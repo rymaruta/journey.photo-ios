@@ -136,7 +136,7 @@ final class MyPageScrollPerfTests: XCTestCase {
     func testClearCacheAlsoClearsTheDecodedImageMemory() throws {
         let view = try source("Sources/JourneyPhoto/Features/Settings/SettingsView.swift")
         let button = String(view[try XCTUnwrap(view.range(of: "URLCache.shared.removeAllCachedResponses()")).lowerBound...].prefix(600))
-        XCTAssertTrue(button.contains("DownsampledRemoteImage.memory.removeAll()"), "控えを空にしても縮めた絵が残る")
+        XCTAssertTrue(button.contains("DownsampledRemoteImage.removeAllMemory()"), "控えを空にしても縮めた絵が残る")
         XCTAssertTrue(button.contains("SettingsActionLabel(title: L(\"控えを空にする\""))
     }
 
@@ -149,8 +149,9 @@ final class MyPageScrollPerfTests: XCTestCase {
         XCTAssertEqual(DownsampledImagePhase.of(hasImage: true, failed: true, hasURL: false), .image)
         let image = try source("Sources/JourneyPhoto/Features/Common/DownsampledRemoteImage.swift")
         XCTAssertTrue(image.contains("} else if DownsampledImagePhase.of(hasImage: false, failed: failed, hasURL: url != nil) == .failed {"))
-        let load = String(image[try XCTUnwrap(image.range(of: "private func load() async {")).lowerBound...].prefix(400))
-        XCTAssertTrue(load.contains("guard let url else {\n            if !failed {\n                failed = true"),
+        let load = String(image[try XCTUnwrap(image.range(of: "private func load() async {")).lowerBound...].prefix(700))
+        // 見本で読めない URL も同じ枝ですぐ出せないと決める（`failsAtOnce`・2026-11-28）
+        XCTAssertTrue(load.contains("guard let url, !Self.failsAtOnce(url) else {\n            if !failed {\n                failed = true"),
                       "URL が無いときに出せないと決めていない")
     }
 

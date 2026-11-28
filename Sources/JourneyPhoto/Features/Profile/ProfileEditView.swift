@@ -643,6 +643,8 @@ struct ProfileEditView: View {
                     CoverOfferStore.shared.noteCoverSet(photoId: pickedCoverId, userId: userId ?? auth.userId)
                 }
                 if let uid = userId ?? auth.userId {
+                    // 顔を替えたら、覚えていた前の顔を捨てる（決まった URL のまま中身が替わる・`FaceImage.forget`）
+                    if kind == .avatar { FaceImage.forget(userId: uid, oldToken: ProfileImageVersions.shared.token(for: uid)) }
                     ProfileImageVersions.shared.bump(uid)
                     imageBust = ProfileImageVersions.shared.token(for: uid)
                 } else {
