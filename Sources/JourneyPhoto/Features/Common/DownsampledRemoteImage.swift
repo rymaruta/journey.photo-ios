@@ -116,6 +116,16 @@ struct DownsampledRemoteImage: View {
         }
     }
 
+    /// 読みに行かずに、すぐ出せないと決めるか（2026-11-28 判断・確かめ役の指摘）。URL が無いときと、
+    /// App Store の見本（`StoreDemo`）の間に見本の置き場でない URL のとき。前の `RemoteImage` は見本で読めない顔に
+    /// すぐ人の影を出していたが、ここでは取りに行って断られ、自動の読み直しを待つ間（約 1.2 秒）読み込み中の輪が出ていた
+    /// `demo` は試験から見本かどうかを渡す口（nil ならいまの起動が見本か）
+    static func failsAtOnce(_ url: URL?, demo: Bool? = nil) -> Bool {
+        guard let url else { return true }
+        guard let demo else { return !StoreDemo.allowsImage(url) }
+        return !StoreDemo.allowsImage(url, demo: demo)
+    }
+
     private struct LoadKey: Equatable {
         let url: URL?
         let pixels: Int?
@@ -123,8 +133,9 @@ struct DownsampledRemoteImage: View {
     }
 
     private func load() async {
-        // URL の無い写真は読みに行かず、出せないと決める（輪を回し続けない・2026-10-28 確かめ役の指摘）
-        guard let url else {
+        // URL の無い写真は読みに行かず、出せないと決める（輪を回し続けない・2026-10-28 確かめ役の指摘）。
+        // App Store の見本の間に見本の置き場でない URL も同じ（読み直しの 1.2 秒を待たずに記号を出す・`failsAtOnce`）
+        guard let url, !Self.failsAtOnce(url) else {
             if !failed {
                 failed = true
                 onSettled?(false)

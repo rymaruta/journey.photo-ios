@@ -182,6 +182,15 @@ struct FaceImage: View {
     /// 顔の画像は四角に近い。縦横比を持たないので、この比までの形と見込んで読む（`DownsampledRemoteImage.assumedRatioLimit`）
     nonisolated static let assumedRatioLimit: CGFloat = 1.5
 
+    /// 本人がこの端末で顔を替えた（`ProfileEditView`）。**その人の顔の控えを捨てる**（2026-11-28 判断・確かめ役の指摘）。
+    /// 多くの画面は `?v=` の無い決まった URL（`profiles/<uid>`）で顔を出し、サーバーは同じ URL のまま中身を上書きするので、
+    /// 捨てないとアプリを開き直すまで前の顔が残る。`?v=` 付きの形は、替える前の印（`oldToken`）の分を捨てる
+    static func forget(userId: String, oldToken: String?) {
+        let urls = [UserProfile.profileAssetURL(userId: userId, suffix: nil, cacheBust: nil),
+                    oldToken.flatMap { UserProfile.profileAssetURL(userId: userId, suffix: nil, cacheBust: $0) }]
+        for url in urls.compactMap({ $0 }) { memory.remove(url) }
+    }
+
     var body: some View {
         DownsampledRemoteImage(url: url, contentMode: .fill, assumedRatioLimit: Self.assumedRatioLimit,
                                // `RemoteImage` の `AsyncImage` と同じ 0.15 秒の淡い出（控えから出す顔には付かない）

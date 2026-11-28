@@ -45,12 +45,22 @@ final class PreviewForgetFollowingSeenTests: XCTestCase {
         XCTAssertEqual(store.seen(for: "u1"), "2026-11-01T00:00:00Z")
     }
 
-    /// 起動で呼び、UI テストが指定を渡す
+    /// コメントでない行（`//` で始まる行と、行の中の `//` より後ろを落とす）
+    private func codeLines(_ text: some StringProtocol) -> [String] {
+        text.components(separatedBy: "\n").map { line in
+            let code = line.components(separatedBy: "//").first ?? ""
+            return code.trimmingCharacters(in: .whitespaces)
+        }.filter { !$0.isEmpty }
+    }
+
+    /// 起動で呼び、UI テストが指定を渡す（どちらもコメントでない行で・2026-11-28 確かめ役の指摘）
     func testWiredAtLaunchAndInTheUITest() throws {
-        XCTAssertTrue(try source("Sources/JourneyPhoto/App/JourneyPhotoApp.swift").contains("PreviewSession.forgetFollowingSeenIfAsked()"))
+        let app = codeLines(try source("Sources/JourneyPhoto/App/JourneyPhotoApp.swift"))
+        XCTAssertTrue(app.contains("PreviewSession.forgetFollowingSeenIfAsked()"), "起動で呼んでいない")
         let shots = try source("UITests/JourneyPhotoUITests/ScreenshotTests.swift")
         guard let range = shots.range(of: "func testCapturesHomeHeaderGapAndFollowingEnd()") else { return XCTFail("UI テストが無い") }
-        XCTAssertTrue(shots[range.upperBound...].prefix(1800).contains("\"-JPPreviewForgetFollowingSeen\", \"YES\""),
+        XCTAssertTrue(codeLines(shots[range.upperBound...].prefix(1800))
+                        .contains("app.launchArguments += [\"-JPPreviewForgetFollowingSeen\", \"YES\"]"),
                       "UI テストが起動のときに印を空にしていない")
     }
 }

@@ -27,24 +27,38 @@ enum PerfChangeLog {
 
     /// `.equatable()` の `==` が「違う」と答えたとき、**渡された値のどれが違ったか**を `chg.<画面>.neq.<値>` で数える
     /// （2026-11-28・札 #594 の2回目の事実取り。`_printChanges` は `@self` としか言わない）。
-    /// 写真のような値は1段だけ中まで見る（`chg.HomeFeedTile.neq.photo.likes`）。比べるのは値の文字の形
-    /// （`String(reflecting:)`）なので遅いが、**UI テストのときだけ**動く。本番は何もしない
+    /// 写真のような値は1段だけ中まで見る（`chg.HomeFeedTile.neq.photo.likes`）。**UI テストのときだけ**動く。本番は何もしない
     nonisolated static func noteDifferences<T>(_ view: String, _ lhs: T, _ rhs: T) {
         guard PerfRecorder.shared.isEnabled else { return }
         for key in differences(lhs, rhs, depth: 1) { PerfTimeline.shared.count("chg.\(view).neq.\(key)") }
     }
 
-    /// 2つの値で違う所の名前（`photo.likes`・`large`）。中を持たない値なら空
+    /// 2つの値で違う所の名前（`photo.likes`・`large`・`siblings.count`）。1回の比較で、名前ごとに1回だけ。
+    ///
+    /// 2026-11-28（確かめ役の指摘）: 前は値を `String(reflecting:)` で文字にして比べていて、数百枚の写真の並びを
+    /// 1枚ずつ文字にしていた（測りたい速さそのものを乱す）。いまは値の `==` で比べ、並びは数が違えば `.count`、
+    /// 同じ数なら最初の違いで止まる（`Array` の `==`）。並びの中へは入らない。`==` を持たない値は数えない
     nonisolated static func differences(_ lhs: Any, _ rhs: Any, depth: Int) -> [String] {
-        let left = Array(Mirror(reflecting: lhs).children), right = Array(Mirror(reflecting: rhs).children)
-        guard left.count == right.count else { return ["count"] }
+        let left = Mirror(reflecting: lhs), right = Mirror(reflecting: rhs)
         var out: [String] = []
-        for (a, b) in zip(left, right) where String(reflecting: a.value) != String(reflecting: b.value) {
-            let label = a.label ?? "item"
-            let inner = depth > 0 && a.label != nil ? differences(a.value, b.value, depth: depth - 1) : []
-            out += inner.isEmpty ? [label] : inner.map { "\(label).\($0)" }
+        func add(_ name: String) { if !out.contains(name) { out.append(name) } }
+        for (a, b) in zip(left.children, right.children) {
+            guard let label = a.label, let same = sameValue(a.value, b.value), !same else { continue }
+            let child = Mirror(reflecting: a.value)
+            if child.displayStyle == .collection || child.displayStyle == .set || child.displayStyle == .dictionary {
+                add(child.children.count != Mirror(reflecting: b.value).children.count ? "\(label).count" : label)
+                continue
+            }
+            let inner = depth > 0 && child.displayStyle == .struct ? differences(a.value, b.value, depth: depth - 1) : []
+            if inner.isEmpty { add(label) } else { inner.forEach { add("\(label).\($0)") } }
         }
         return out
+    }
+
+    /// 同じ型どうしで `==` を持つ値なら比べた結果。持たなければ nil
+    private nonisolated static func sameValue(_ lhs: Any, _ rhs: Any) -> Bool? {
+        guard let left = lhs as? any Equatable else { return nil }
+        return left.isEqual(toAny: rhs)
     }
 
     /// `_printChanges` の 1 行から数える名前を作る（`chg.GalleryView._auth` など）。形が違えば空。
@@ -104,4 +118,9 @@ enum PerfChangeLog {
     #else
     static func start() {}
     #endif
+}
+
+private extension Equatable {
+    /// 型の分からない値と比べる（違う型なら違う）。`PerfChangeLog.differences` だけが使う
+    func isEqual(toAny other: Any) -> Bool { (other as? Self).map { $0 == self } ?? false }
 }
