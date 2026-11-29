@@ -552,14 +552,15 @@ enum PreviewSession {
 
     /// 旅のトランクの最初の画面を、案の状態の1つで出す（Debug のみ・札 #711）。`-JPPreviewTrunkHome coins`
     /// （手持ち0・硬貨あり）・`none`（どちらも0）・`first`（まだ何も届いていない・揺れと光を毎回）・`loading`（読み込み中のまま）・
-    /// `offline`（圏外で前に読んだトランクを出す）。`-JPPreviewTrunk` と一緒のときだけ効く。Release では必ず nil
+    /// `offline`（圏外で前に読んだトランクを出す）・`complete`（部品が全部そろった・札 #763）・`converted`（かけらを硬貨に
+    /// 替えた知らせ・札 #763）。`-JPPreviewTrunk` と一緒のときだけ効く。Release では必ず nil
     static let trunkHomeKey = "JPPreviewTrunkHome"
 
     static var trunkHome: String? {
         #if DEBUG
         guard trunkSample != nil, let raw = UserDefaults.standard.string(forKey: trunkHomeKey)?
             .trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
-              ["coins", "none", "first", "loading", "offline"].contains(raw) else { return nil }
+              ["coins", "none", "first", "loading", "offline", "complete", "converted"].contains(raw) else { return nil }
         return raw
         #else
         return nil

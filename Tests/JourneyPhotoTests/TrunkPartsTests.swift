@@ -4,6 +4,11 @@ import XCTest
 /// 旅のトランクの次の版（2026-10-17）: 部品の台帳・描き方・付け替えの決まり・カプセルの機械・応答の読み方
 final class TrunkPartsTests: XCTestCase {
 
+    private var root: URL {
+        URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    }
+
     private func decode<T: Decodable>(_ type: T.Type, _ json: String) throws -> T {
         try JSONDecoder.api.decode(T.self, from: Data(json.utf8))
     }
@@ -238,13 +243,15 @@ final class TrunkPartsTests: XCTestCase {
             "pos": {"x": 0.5, "y": 0.5, "rot": 45}}
          ],
          "coins": "3", "fragments": 7,
+         "fragmentsConverted": {"at": "2026-11-29T03:00:00.000Z", "fragments": 7, "coins": 2},
          "parts": ["lock.2", "lock.2", "hat.9", "pin.1", "pin.2", "pin.3", "pin.4", 12, "handle.1"],
          "equipped": {"handle": "handle.1", "lock": "lock.9", "corner": "handle.1", "pins": ["pin.1", "pin.4", "pin.2", "pin.3"],
                       "patches": null, "key": 5}}
         """
         let s = try decode(TrunkState.self, json)
         XCTAssertEqual(s.coins, 3, "文字の数を読まなかった")
-        XCTAssertEqual(s.fragments, 7)
+        // 2026-11-29（札 #763）: かけらの数は読まない。替えた知らせだけ読む
+        XCTAssertEqual(s.fragmentsConverted, TrunkFragmentsConverted(at: "2026-11-29T03:00:00.000Z", fragments: 7, coins: 2))
         XCTAssertEqual(s.parts, ["lock.2", "pin.1", "pin.2", "pin.3", "pin.4", "handle.1"], "知らない id・重なり・数を落としていない")
         XCTAssertEqual(s.equipped.handle, "handle.1")
         XCTAssertNil(s.equipped.lock, "持っていない部品を付けたまま")
@@ -260,11 +267,15 @@ final class TrunkPartsTests: XCTestCase {
         let s = try decode(TrunkState.self, #"{"pocket": [], "stuck": []}"#)
         XCTAssertEqual(s.coins, 0)
         XCTAssertEqual(s.parts, [])
-        XCTAssertEqual(s.fragments, 0)
+        XCTAssertNil(s.fragmentsConverted, "替えていないのに知らせを読んだ")
         XCTAssertEqual(s.equipped, .none)
         let broken = try decode(TrunkState.self, #"{"pocket": [], "coins": -4, "fragments": "x", "equipped": "lock.1", "parts": "lock.1"}"#)
         XCTAssertEqual(broken.coins, 0)
-        XCTAssertEqual(broken.fragments, 0)
+        // 知らせの形が違う・null・時刻が空は無いものとして読む（トランクの画面は出す）
+        for bad in [#"null"#, #""x""#, #"{"fragments": 3, "coins": 1}"#, #"{"at": "", "fragments": 3, "coins": 1}"#] {
+            let r = try decode(TrunkState.self, #"{"pocket": [], "fragmentsConverted": "# + bad + "}")
+            XCTAssertNil(r.fragmentsConverted, bad)
+        }
         XCTAssertEqual(broken.parts, [])
         XCTAssertEqual(broken.equipped, .none)
     }
@@ -282,39 +293,51 @@ final class TrunkPartsTests: XCTestCase {
                            #"{"part": {"id": "lock.2", "kind": "lock", "rarity": 1, "name": "菊"}, "duplicate": false, "fragments": 3, "coins": 1}"#)
         XCTAssertEqual(r.part.name, "菊")
         XCTAssertEqual(r.coins, 1)
+        XCTAssertFalse(r.refunded)
+        // 2026-11-29（札 #763）: 新しいサーバーは持っている部品で硬貨を戻し `refunded: true`。古いサーバーは欄が無い → false
+        let refunded = try decode(TrunkGachaResult.self,
+                                  #"{"part": {"id": "lock.2"}, "duplicate": true, "refunded": true, "fragments": 0, "coins": 4}"#)
+        XCTAssertTrue(refunded.refunded)
+        XCTAssertEqual(refunded.coins, 4)
+        let old = try decode(TrunkGachaResult.self, #"{"part": {"id": "lock.2"}, "duplicate": true, "fragments": 4, "coins": 3}"#)
+        XCTAssertFalse(old.refunded, "古いサーバー（硬貨を使ったまま）で戻したと読んだ")
+        XCTAssertFalse(TrunkGachaResult(part: r.part, duplicate: false, refunded: true, coins: 1).refunded, "新しい部品で戻したと言う")
         XCTAssertThrowsError(try decode(TrunkGachaResult.self, #"{"part": {"id": "lock.99"}, "coins": 0}"#),
                              "台帳に無い部品を「出た」と見せた")
         let before = TrunkSample.state(isPro: false)
         let after = r.applied(to: before)
         XCTAssertEqual(after.coins, 1)
-        XCTAssertEqual(after.fragments, 3)
         XCTAssertEqual(after.parts.filter { $0 == "lock.2" }.count, 1, "持っている部品を二重に足した")
-        let fresh = TrunkGachaResult(part: TrunkPartCatalog.part("charm.12")!, duplicate: false, fragments: 3, coins: 1)
+        let fresh = TrunkGachaResult(part: TrunkPartCatalog.part("charm.12")!, duplicate: false, coins: 1)
         XCTAssertEqual(fresh.applied(to: before).parts.first, "charm.12")
         XCTAssertEqual(after.pocket, before.pocket, "部品のほかを書き換えた")
     }
 
-    // MARK: 硬貨 0・かけら不足の表示
+    // MARK: 硬貨 0・全部そろった表示
 
-    func testNoCoinsAndFragmentsWording() {
+    func testNoCoinsAndCompleteWording() {
         // 2026-11-23（札 #716）: どこからも呼ばれていなかった古い `TrunkGachaText.hint`（「ころん」ほか）は消した
         XCTAssertEqual(TrunkGachaText.spinHint(coins: 0, phase: .idle), "公開の投稿1件で、硬貨を1枚もらえます（1日3枚まで）")
-        XCTAssertFalse(TrunkPartsBoxText.canExchange(fragments: 4))
-        XCTAssertTrue(TrunkPartsBoxText.canExchange(fragments: 5))
-        XCTAssertEqual(TrunkPartsBoxText.filledFragments(12), 5)
         XCTAssertEqual(TrunkText.refusal(code: "noCoins", fallback: "x"), "硬貨がありません。公開の投稿1件で1枚もらえます。")
-        XCTAssertEqual(TrunkText.refusal(code: "notEnoughFragments", fallback: "x"), "かけらが足りません。5つで1つ交換できます。")
+        XCTAssertEqual(TrunkText.refusal(code: "allOwned", fallback: "x"), "部品が全部そろいました")
+        XCTAssertEqual(TrunkCompleteText.title, "部品が全部そろいました")
+        XCTAssertEqual(TrunkCompleteText.note, "108 の部品を、すべて集めました。")
+        XCTAssertEqual(TrunkCompleteText.openBox, "部品箱を見る")
+        let all = Set(TrunkPartCatalog.all.map(\.id))
+        XCTAssertTrue(TrunkPartsBoxText.allCollected(all))
+        XCTAssertFalse(TrunkPartsBoxText.allCollected(all.subtracting(["key.12"])), "1つ足りないのに機械を止める")
+        XCTAssertFalse(TrunkPartsBoxText.allCollected([]))
         XCTAssertEqual(TrunkGachaText.title(TrunkPartCatalog.part("lock.2")!), "真鍮の錠前「菊」", "モックの見出しの形")
         XCTAssertEqual(TrunkGachaText.title(TrunkPartCatalog.part("lock.12")!), "錠前「金の星」", "金属の名前を重ねた")
         let kiku = TrunkPartCatalog.part("lock.2")!
-        XCTAssertEqual(TrunkGachaText.arrivedWhileAway(TrunkGachaResult(part: kiku, duplicate: false, fragments: 0, coins: 0)),
+        XCTAssertEqual(TrunkGachaText.arrivedWhileAway(TrunkGachaResult(part: kiku, duplicate: false, coins: 0)),
                        "「菊」が出ました。部品箱に入れました")
-        XCTAssertTrue(TrunkGachaText.arrivedWhileAway(TrunkGachaResult(part: kiku, duplicate: true, fragments: 1, coins: 0))
+        XCTAssertFalse(TrunkGachaText.arrivedWhileAway(TrunkGachaResult(part: kiku, duplicate: true, refunded: true, coins: 1))
             .contains("かけら"))
     }
 
     @MainActor
-    func testPreviewGachaAndExchange() async {
+    func testPreviewGachaRefundsOwnedParts() async {
         let model = TrunkViewModel(preview: .sample, previewPro: false)
         await model.load(offline: false)
         XCTAssertEqual(model.state?.coins, 2)
@@ -324,7 +347,6 @@ final class TrunkPartsTests: XCTestCase {
         // 1回目は見本が持っていない部品（新しい部品の開けた画面「トランクに付ける」を撮る・Mac run 1765）
         XCTAssertEqual(first?.duplicate, false, "見本の1回目が持っている部品になっている（新しい部品の開けた画面を撮れない）")
         XCTAssertEqual(TrunkGachaText.openActions(duplicate: first?.duplicate ?? true, coins: model.state?.coins ?? 0), .equip)
-        XCTAssertEqual(model.state?.fragments, 3, "新しい部品ではかけらは増えない")
         XCTAssertTrue(model.state?.parts.contains(TrunkSample.gachaOrder[0]) ?? false, "出た部品が部品箱に入っていない")
         _ = await model.gacha()
         XCTAssertEqual(model.state?.coins, 0)
@@ -332,10 +354,16 @@ final class TrunkPartsTests: XCTestCase {
         let none = await model.gacha()
         XCTAssertNil(none, "硬貨 0 で回った")
         XCTAssertEqual(model.actionError, TrunkText.refusal(code: "noCoins", fallback: ""))
-        // かけら 3 では交換しない
-        let before = model.state
-        await model.exchange("key.12")
-        XCTAssertEqual(model.state?.parts, before?.parts, "かけらが足りないのに交換した")
+        // 見本の3回目は持っている部品（pin.1）: 硬貨を戻す（札 #763）
+        let owned = TrunkViewModel(preview: .sample, previewPro: false, previewCoins: 3)
+        await owned.load(offline: false)
+        _ = await owned.gacha()
+        _ = await owned.gacha()
+        let third = await owned.gacha()
+        XCTAssertEqual(third?.part.id, TrunkSample.gachaOrder[2])
+        XCTAssertEqual(third?.duplicate, true)
+        XCTAssertEqual(third?.refunded, true)
+        XCTAssertEqual(owned.state?.coins, 1, "持っている部品で硬貨が減った")
     }
 
     @MainActor
@@ -407,5 +435,50 @@ final class TrunkPartsTests: XCTestCase {
             let dx = c.x + 23 - 130, dy = c.y + 23 - 130
             XCTAssertLessThanOrEqual((dx * dx + dy * dy).squareRoot(), 130, "球の外のカプセル")
         }
+    }
+
+    // MARK: かけらを硬貨に替えた知らせ（札 #763）
+
+    /// 🔴 替えた時刻ごとに1回だけ。0 枚・人がいない・形の違う知らせは出さない。退会で印を消す
+    @MainActor
+    func testFragmentsConvertedNoticeShowsOnce() {
+        let defaults = UserDefaults(suiteName: "TrunkFragmentsNotice.\(UUID().uuidString)")!
+        let c = TrunkFragmentsConverted(at: "2026-11-29T03:00:00.000Z", fragments: 7, coins: 2)
+        XCTAssertTrue(TrunkFragmentsNotice.shouldShow(c, userId: "u1", defaults: defaults))
+        TrunkFragmentsNotice.noteShown(c, userId: "u1", defaults: defaults)
+        XCTAssertFalse(TrunkFragmentsNotice.shouldShow(c, userId: "u1", defaults: defaults), "2回出す")
+        XCTAssertTrue(TrunkFragmentsNotice.shouldShow(c, userId: "u2", defaults: defaults), "ほかの人の印で止めた")
+        let again = TrunkFragmentsConverted(at: "2026-11-30T03:00:00.000Z", fragments: 3, coins: 1)
+        XCTAssertTrue(TrunkFragmentsNotice.shouldShow(again, userId: "u1", defaults: defaults), "新しく替えた回を出さない")
+        XCTAssertFalse(TrunkFragmentsNotice.shouldShow(TrunkFragmentsConverted(at: "x", fragments: 7, coins: 0),
+                                                       userId: "u1", defaults: defaults), "硬貨 0 枚にしましたと言う")
+        XCTAssertFalse(TrunkFragmentsNotice.shouldShow(c, userId: nil, defaults: defaults))
+        XCTAssertFalse(TrunkFragmentsNotice.shouldShow(nil, userId: "u1", defaults: defaults))
+        AccountLocalData.remove(userId: "u1", username: nil, defaults: defaults,
+                                draftDirectory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        XCTAssertNil(defaults.string(forKey: TrunkFragmentsNotice.key("u1")), "退会で印が残る")
+    }
+
+    /// 🔴 知らせの言葉（このとおり）。数の行と札は出さない
+    func testFragmentsConvertedWording() {
+        let copy = TrunkCoinNoticeCopy.fragmentsConverted(TrunkFragmentsConverted(at: "a", fragments: 7, coins: 2))
+        XCTAssertEqual(copy.title, "かけらを硬貨に替えました")
+        XCTAssertEqual(copy.thanks, "かけら 7 つを、硬貨 2 枚にしました。")
+        XCTAssertFalse(copy.showsDetails, "見出しと一行のほかを出す")
+        XCTAssertTrue(TrunkCoinNoticeCopy.welcome(TrunkWelcome.Grant(added: 10, coins: 10)).showsDetails, "はじめての硬貨の札が消えた")
+        XCTAssertEqual(TrunkWelcomeText.turn, "カプセルを回す")
+        XCTAssertEqual(TrunkWelcomeText.later, "あとで")
+        let view = try? String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Features/Trunk/TrunkView.swift"), encoding: .utf8)
+        XCTAssertTrue(view?.contains("copy: .fragmentsConverted(c)") == true, "トランクの画面から知らせを出していない")
+        XCTAssertTrue(view?.contains("TrunkFragmentsNotice.noteShown(c, userId: auth.userId)") == true, "出した印を残していない")
+    }
+
+    /// 🔴 説明の文（機械の「中身と確率」・AI のヘルプ）は、硬貨が戻ることを言い、かけらを言わない
+    func testHelpTextSaysCoinsReturn() throws {
+        let gacha = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Features/Trunk/TrunkGachaView.swift"), encoding: .utf8)
+        XCTAssertTrue(gacha.contains("お金では買えません。持っている部品が出たときは、硬貨が戻ります。"))
+        let help = AskHelpPages.all.first { $0.slug == "trunk" }
+        XCTAssertEqual(help?.lines.last, "持っている部品が出たときは、使った硬貨が戻ります。")
+        XCTAssertFalse(help?.keywords.contains("かけら") ?? true)
     }
 }

@@ -88,6 +88,8 @@ enum AccountLocalData {
         TrunkTicketSyncRule.removeData(for: userId, defaults: defaults)
         // はじめての硬貨をもらった印（2026-10-18）
         TrunkWelcome.removeData(for: userId, defaults: defaults)
+        // かけらを硬貨に替えた知らせを出した印（2026-11-29・札 #763）
+        TrunkFragmentsNotice.removeData(for: userId, defaults: defaults)
         // アイコン・カバーのお礼の控えと「この1枚をカバーに」の覚え（#304・2026-10-18）
         ProfileReward.removeData(for: userId, defaults: defaults)
         CoverOfferStore.removeData(for: userId, defaults: defaults)

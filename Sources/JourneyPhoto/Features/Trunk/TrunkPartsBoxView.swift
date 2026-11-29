@@ -6,8 +6,8 @@ import SwiftUI
 /// 見るには「付け替える」の別の画面（同じ部品の一覧がもう1つ）か、前の画面に戻る必要があった。いまは:
 /// 上に小さいトランク（集めた数つき）→ 種類のタブ（真鍮の字と下線・板 05）→ 格子。
 /// **持っている部品を押すとその場で付く**（トランクが少し弾み、軽く震える。下に「付けました」と「元に戻す」を 3 秒）。
-/// もう一度押すと外す。持っていない部品を押すと手に入れ方（かけらが5つあればその部品と交換）と「カプセルを回す」。
-/// 「付け替える」の画面と入口はなくした（付けるまで 3 回 → 1 回）。硬貨とかけらは下の帯にまとめた
+/// もう一度押すと外す。持っていない部品を押すと手に入れ方と「カプセルを回す」（部品はカプセルからだけ出る・#763）。
+/// 「付け替える」の画面と入口はなくした（付けるまで 3 回 → 1 回）。硬貨は下の帯
 struct TrunkPartsBoxView: View {
     @ObservedObject var model: TrunkViewModel
     var ownerName: String?
@@ -263,9 +263,9 @@ struct TrunkPartsBoxView: View {
         }
     }
 
-    // MARK: 下の帯（硬貨とかけら）
+    // MARK: 下の帯（硬貨）
 
-    /// 硬貨（押すとカプセルの機械へ1回で）と、かけらの5つの印をまとめた帯（2026-11-23。前は交換の札と数え札に分かれていた）
+    /// 硬貨（押すとカプセルの機械へ1回で）の帯。2026-11-29 判断（札 #763）: かけらをやめたので「硬貨 3 枚」だけ
     private func dock(_ state: TrunkState) -> some View {
         HStack(spacing: 8) {
             NavigationLink {
@@ -291,22 +291,7 @@ struct TrunkPartsBoxView: View {
             .accessibilityElement(children: .combine)
             .accessibilityLabel(L("硬貨 \(state.coins) 枚、カプセルを回す", "\(Plural.count(state.coins, "coin")), turn the machine"))
             .accessibilityIdentifier("trunk.parts.coins")
-            Spacer(minLength: 8)
-            Text(TrunkPartsBoxText.fragmentsCaption)
-                .font(JPFont.caption)
-                .foregroundStyle(TrunkStyle.faint)
-                .accessibilityHidden(true)
-            // かけらは切符の切れ端の絵と「3 / 5」（札 #713。前は真鍮のひし形5つで数の字が無かった）。
-            // 交換は持っていない部品を押したシートから
-            HStack(spacing: 6) {
-                TrunkFragmentTicketView(filled: state.fragments, width: 40)
-                Text(TrunkFragmentText.count(state.fragments))
-                    .font(JPFont.meta)
-                    .foregroundStyle(WebTheme.text)
-            }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(TrunkPartsBoxText.fragmentsLabel(state.fragments))
-            .accessibilityIdentifier("trunk.parts.fragments")
+            Spacer(minLength: 0)
         }
         .padding(.horizontal, 20)
         .padding(.top, 6)
@@ -317,24 +302,14 @@ struct TrunkPartsBoxView: View {
 }
 
 /// 持っていない部品を押したシート（2026-11-23・札 #711）。手に入れ方と「カプセルを回す」。
-/// かけらが5つあれば、その部品と交換するボタンを主にする（押す前に何と何を替えるかがボタンの字で分かるので、確かめは出さない）
+/// 2026-11-29 判断（札 #763）: かけらの交換をやめた。部品はカプセルからだけ出る。硬貨が無ければボタンは出さず、もらい方だけ言う
 struct TrunkMissingPartSheet: View {
     @ObservedObject var model: TrunkViewModel
     let part: TrunkPart
     var onGacha: () -> Void
 
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @EnvironmentObject private var toasts: ToastCenter
-    /// 交換できた（部品の影に色が付く）・切符が部品に吸いこまれた
-    @State private var exchanged = false
-    @State private var ticketGone = false
-    /// 交換を頼んでから閉じるまで（その間はどのボタンも押せない・確かめ役の指摘 2026-11-23）
-    @State private var exchanging = false
-
     var body: some View {
-        let fragments = model.state?.fragments ?? 0
-        let canExchange = TrunkPartsBoxText.canExchange(fragments: fragments)
+        let coins = model.state?.coins ?? 0
         VStack(spacing: 0) {
             // 閉じるは左上のシートの「閉じる」（2026-11-13 owner 承認・#187）。眉ラベル（種類）はその右
             HStack(spacing: JPSpace.s) {
@@ -347,88 +322,38 @@ struct TrunkMissingPartSheet: View {
             }
             .padding(.horizontal, 20)
             .padding(.top, 8)
-            ZStack {
-                Color.white.opacity(TrunkPartsBoxText.missingShadowOpacity)
-                    .frame(width: 120, height: 120)
-                    .mask { TrunkPartView(part: part, size: 120, shadow: false) }
-                    .opacity(exchanged ? 0 : 1)
-                // 交換できた: 影に色が付く（札 #713）
-                TrunkPartView(part: part, size: 120)
-                    .opacity(exchanged ? 1 : 0)
-            }
-            .frame(height: 130)
-            .accessibilityHidden(true)
-            // かけらの切符（札 #713）。交換すると部品に吸いこまれる
-            if fragments > 0 || exchanged {
-                TrunkFragmentTicketView(filled: exchanged ? TrunkPartsBoxText.fragmentsPerExchange : fragments, width: 84)
-                    .scaleEffect(ticketGone ? 0.3 : 1)
-                    .rotationEffect(.degrees(ticketGone ? -8 : 0))
-                    .offset(y: ticketGone ? -70 : 0)
-                    .opacity(ticketGone ? 0 : 1)
-                    .padding(.bottom, 8)
-                    .accessibilityIdentifier("trunk.missingSheet.ticket")
-            }
+            Color.white.opacity(TrunkPartsBoxText.missingShadowOpacity)
+                .frame(width: 120, height: 120)
+                .mask { TrunkPartView(part: part, size: 120, shadow: false) }
+                .frame(height: 130)
+                .accessibilityHidden(true)
             Text(TrunkPartsBoxText.missingTitle)
                 .font(JPFont.display(20, relativeTo: .title3))
                 .foregroundStyle(WebTheme.text)
+                .multilineTextAlignment(.center)
                 .accessibilityAddTraits(.isHeader)
-            Text(TrunkPartsBoxText.missingNote(fragments: fragments))
+            Text(TrunkPartsBoxText.missingNote(coins: coins))
                 .font(JPFont.footnote)
                 .foregroundStyle(TrunkStyle.muted)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 24)
                 .padding(.top, 6)
+                .accessibilityIdentifier("trunk.missingSheet.note")
             Spacer(minLength: 12)
-            if let error = model.actionError {
-                Text(error)
-                    .font(JPFont.footnote)
-                    .foregroundStyle(WebTheme.danger)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 20)
-                    .padding(.bottom, 8)
-            }
-            VStack(spacing: 8) {
-                if canExchange {
-                    Button { Task { await exchange() } } label: {
-                        TrunkButtonFace(title: TrunkPartsBoxText.exchangeTitle(part), kind: .main)
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(TrunkPartsBoxText.exchangeLocked(busy: model.busy, exchanging: exchanging))
-                    .accessibilityIdentifier("trunk.missingSheet.exchange")
-                }
+            if TrunkPartsBoxText.missingShowsGacha(coins: coins) {
                 Button(action: onGacha) {
-                    TrunkButtonFace(title: L("カプセルを回す", "Turn the capsule machine"), kind: canExchange ? .secondary : .main)
+                    TrunkButtonFace(title: TrunkPartsBoxText.missingGachaTitle, kind: .main)
                 }
                 .buttonStyle(.plain)
-                .disabled(exchanging)
                 .accessibilityIdentifier("trunk.missingSheet.gacha")
+                .padding(.horizontal, 20)
+                .padding(.bottom, 20)
             }
-            .padding(.horizontal, 20)
-            .padding(.bottom, 20)
         }
         .webScreen()
-        .onAppear { model.actionError = nil }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("trunk.missingSheet")
-    }
-
-    /// かけら5つでこの部品と交換する。できたら閉じて知らせる（失敗の一言は `actionError`）
-    private func exchange() async {
-        guard !TrunkPartsBoxText.exchangeLocked(busy: model.busy, exchanging: exchanging) else { return }
-        exchanging = true
-        guard await model.exchange(part.id) else {
-            exchanging = false
-            return
-        }
-        // 切符が部品に吸いこまれ（0.55 秒）、影に色が付いてから閉じる（札 #713）。動きを減らす設定ではすぐ
-        if !reduceMotion {
-            withAnimation(.easeInOut(duration: 0.5)) { exchanged = true }
-            withAnimation(.timingCurve(0.3, 0.7, 0.2, 1, duration: 0.55)) { ticketGone = true }
-            try? await Task.sleep(nanoseconds: 700_000_000)
-        }
-        dismiss()
-        toasts.show(TrunkPartsBoxText.exchangedNotice(part))
     }
 }
 

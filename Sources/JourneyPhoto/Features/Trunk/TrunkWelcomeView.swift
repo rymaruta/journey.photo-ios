@@ -73,8 +73,10 @@ struct TrunkWelcomeView: View {
                     VStack(spacing: 0) {
                         heading
                         stage
-                        amount
-                        explain
+                        if copy.showsDetails {
+                            amount
+                            explain
+                        }
                     }
                 }
                 actions

@@ -199,7 +199,7 @@ final class TrunkEasy183Tests: XCTestCase {
 
     /// 🔴 送ったあとに切れた・時間切れは、読み直した硬貨の数で言い分ける（「硬貨は減っていません」と決めつけない）
     func testGachaUnsureMessages() {
-        XCTAssertEqual(TrunkGachaText.afterUnsure(coinsBefore: 3, coinsAfter: 3), "回せませんでした。硬貨は減っていません")
+        XCTAssertEqual(TrunkGachaText.afterUnsure(coinsBefore: 3, coinsAfter: 3), "回せませんでした。通信できる所で、もう一度お試しください。硬貨は減っていません。")
         XCTAssertEqual(TrunkGachaText.afterUnsure(coinsBefore: 3, coinsAfter: 2), "回せていました。出た部品は部品箱にあります")
         XCTAssertEqual(TrunkGachaText.afterUnsure(coinsBefore: 3, coinsAfter: nil),
                        "回せたか分かりませんでした。電波のある所で部品箱を開くと分かります")
@@ -445,7 +445,7 @@ final class TrunkGachaFailure183Tests: XCTestCase {
         ScriptedProtocol.script = [.init(match: "/user/trunk/gacha", status: 502, body: ""),
                                    .init(match: "/user/trunk", status: 200, body: #"{"pocket":[],"stuck":[],"coins":3}"#)]
         _ = await model.gacha()
-        XCTAssertEqual(model.actionError, "回せませんでした。硬貨は減っていません")
+        XCTAssertEqual(model.actionError, "回せませんでした。通信できる所で、もう一度お試しください。硬貨は減っていません。")
 
         ScriptedProtocol.script = [.init(match: "/user/trunk/gacha", status: 502, body: ""),
                                    .init(match: "/user/trunk", status: 200, body: #"{"pocket":[],"stuck":[],"coins":2}"#)]

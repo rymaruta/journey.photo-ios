@@ -58,26 +58,28 @@ final class TrunkPartsBoxTapTests: XCTestCase {
         let part = TrunkPartCatalog.parts(of: .lock)[0]
         XCTAssertEqual(TrunkPartsBoxText.equippedNotice(part, on: false), "「\(part.name)」を外しました")
         XCTAssertEqual(TrunkPartsBoxText.missingTitle, "まだ持っていない部品です")
-        XCTAssertEqual(TrunkPartsBoxText.missingNote(fragments: 3),
-                       "カプセルを回すと出ることがあります。かけらがあと2つたまると、好きな部品と交換できます。")
-        XCTAssertEqual(TrunkPartsBoxText.missingNote(fragments: 5),
-                       "カプセルを回すと出ることがあります。かけらが5つあるので、この部品と交換できます。")
+        // 2026-11-29（札 #763）: 部品はカプセルからだけ出る。硬貨が無ければボタンを出さず、もらい方を言う
+        XCTAssertEqual(TrunkPartsBoxText.missingNote(coins: 3), "カプセルを回すと出ることがあります。")
+        XCTAssertEqual(TrunkPartsBoxText.missingNote(coins: 0),
+                       "カプセルを回すと出ることがあります。\n硬貨がありません。公開の投稿1件で1枚もらえます。")
+        XCTAssertTrue(TrunkPartsBoxText.missingShowsGacha(coins: 1))
+        XCTAssertFalse(TrunkPartsBoxText.missingShowsGacha(coins: 0), "硬貨が無いのに回すボタンを出す")
+        XCTAssertEqual(TrunkPartsBoxText.missingGachaTitle, "カプセルを回す")
         XCTAssertEqual(TrunkPartsBoxText.collectedCaption(owned: 9, total: 108), "9 / 108 集めました")
         XCTAssertEqual(TrunkPartsBoxText.coinsTitle(3), "硬貨 3 枚")
         XCTAssertEqual(TrunkPartsBoxText.tapHint, "押すと付けます。もう一度押すと外します。")
-        for word in [TrunkPartsBoxText.missingNote(fragments: 0), TrunkPartsBoxText.exchangeTitle(part), TrunkPartsBoxText.tapHint] {
+        for word in [TrunkPartsBoxText.missingNote(coins: 0), TrunkPartsBoxText.missingNote(coins: 2), TrunkPartsBoxText.tapHint] {
             XCTAssertFalse(word.contains("・") || word.contains("·"), word)
+            XCTAssertFalse(word.contains("かけら"), word)
         }
     }
 
-    /// 交換のボタンは、何と交換するかを部品の名前で言う（2026-11-23 確かめ役の指摘）
-    func testExchangeButtonNamesThePart() throws {
-        let part = TrunkPartCatalog.parts(of: .lock)[0]
-        XCTAssertEqual(TrunkPartsBoxText.exchangeTitle(part), "かけら5つで「\(part.name)」と交換する")
+    /// 持っていない部品のシート（札 #763）: 交換のボタンは無く、硬貨があるときだけ「カプセルを回す」
+    func testMissingSheetHasNoExchange() throws {
         let sheet = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Features/Trunk/TrunkPartsBoxView.swift"),
                                encoding: .utf8)
-        XCTAssertTrue(sheet.contains("TrunkButtonFace(title: TrunkPartsBoxText.exchangeTitle(part), kind: .main)"),
-                      "シートの交換のボタンに部品の名前が無い")
+        XCTAssertFalse(sheet.contains("trunk.missingSheet.exchange"), "交換のボタンが残っている")
+        XCTAssertTrue(sheet.contains("if TrunkPartsBoxText.missingShowsGacha(coins: coins) {"), "硬貨が無くても回すボタンを出す")
     }
 
     /// 画面写真の「部品を付けた」は、付けていない錠前を押す（2つ目の lock.2 は見本で付けているので、押すと外れる）

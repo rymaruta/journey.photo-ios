@@ -103,13 +103,17 @@ extension TrunkGachaText {
         if after < coinsBefore {
             return L("回せていました。出た部品は部品箱にあります", "It did turn. The part is in your parts box.")
         }
-        return L("回せませんでした。硬貨は減っていません", "It didn\u{2019}t turn. No coin was used.")
+        return failed
+    }
+
+    /// 回せなかったときの一言（2026-11-29 判断（札 #763）: 何が起きたか・どうすればよいか・硬貨のことを1つに）
+    static var failed: String {
+        L("回せませんでした。通信できる所で、もう一度お試しください。硬貨は減っていません。",
+          "It didn\u{2019}t turn. Please try again where you have a connection. No coin was used.")
     }
 
     /// 送る前から圏外と分かっていて、送らなかった（サーバーに何も届いていないので硬貨は減っていない）
-    static var unreachable: String {
-        L("電波が無いので回せませんでした。硬貨は減っていません", "No signal, so it didn\u{2019}t turn. No coin was used.")
-    }
+    static var unreachable: String { failed }
 }
 
 /// カプセルの機械の流れ（2026-11-12 判断・案: 主ボタンは「硬貨を入れて回す」1つ＋ハンドルを指で回しても出る）。
@@ -155,16 +159,17 @@ enum TrunkGachaFlow {
         let crankTurns: Bool
     }
 
-    /// 0枚は投稿への一手（回せない・ハンドルは揺れる）。圏外は一言を出して押せない（ハンドルは揺れる）
-    static func idle(coins: Int, offline: Bool, busy: Bool = false) -> Idle {
-        guard coins > 0 else { return Idle(canTurn: false, offlineNote: false, crankTurns: false) }
+    /// 0枚は投稿への一手（回せない・ハンドルは揺れる）。圏外は一言を出して押せない（ハンドルは揺れる）。
+    /// 部品が全部そろった（`complete`・2026-11-29 判断（札 #763））は機械を止める（回せない・一言も出さない）
+    static func idle(coins: Int, offline: Bool, busy: Bool = false, complete: Bool = false) -> Idle {
+        guard coins > 0, !complete else { return Idle(canTurn: false, offlineNote: false, crankTurns: false) }
         if offline { return Idle(canTurn: false, offlineNote: true, crankTurns: false) }
         return Idle(canTurn: !busy, offlineNote: false, crankTurns: !busy)
     }
 
     /// 開けた画面を閉じたあと（「もう1回まわす」を押していれば、硬貨を入れて続けて回す。圏外・0枚なら回さない）
-    static func afterOpenClosed(again: Bool, coins: Int, offline: Bool) -> Bool {
-        again && idle(coins: coins, offline: offline).canTurn
+    static func afterOpenClosed(again: Bool, coins: Int, offline: Bool, complete: Bool = false) -> Bool {
+        again && idle(coins: coins, offline: offline, complete: complete).canTurn
     }
 
     static func release(_ crank: TrunkCrank) -> Release {

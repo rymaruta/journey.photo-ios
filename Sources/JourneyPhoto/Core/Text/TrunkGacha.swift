@@ -160,18 +160,22 @@ enum TrunkGachaText {
     /// 開けた画面の一行（新しい部品）
     static var freshNote: String { L("どの型のトランクにも付けられます", "Fits every trunk style") }
 
-    /// 開けた画面の一行（持っている部品・かけらをもらった。数はもらったあと）
-    static func duplicateNote(fragments: Int) -> String {
-        let n = TrunkPartsBoxText.filledFragments(fragments)
-        return L("持っている部品でした。かけらを1つもらいました（\(n) / 5）",
-                 "You already had this. You got a fragment (\(n) / 5)")
+    /// 開けた画面の一行（持っている部品）。2026-11-29 判断（札 #763）: かけらはやめ、サーバーが硬貨を戻す（`refunded`）。
+    /// 戻したと言うのはサーバーが `refunded: true` を返したときだけ（古いサーバーは硬貨を使ったままなので、戻したと言わない）
+    static func duplicateNote(refunded: Bool) -> String {
+        refunded
+            ? L("持っている部品でした。硬貨を1枚戻しました", "You already had this. Your coin was returned.")
+            : L("持っている部品でした", "You already had this.")
     }
 
     /// 部品の札の右（古び方）
     static var agingNote: String { L("トランクと一緒に\n古びていきます", "Ages along\nwith your trunk") }
 
-    /// 開けた画面の副ボタン（閉じる）
+    /// 開けた画面の副ボタン（新しい部品）
     static var keepTitle: String { L("部品箱に入れる", "Put it in the parts box") }
+
+    /// 開けた画面の副ボタン（持っている部品。部品箱には何も入らないので「閉じる」）
+    static var closeTitle: String { L("閉じる", "Close") }
 
     /// 持っている部品が出て、硬貨があるときの主ボタン
     static var againTitle: String { L("もう1回まわす", "Turn again") }
@@ -185,24 +189,37 @@ enum TrunkGachaText {
     enum OpenActions: Equatable {
         /// 新しい部品: 「トランクに付ける」が主、「部品箱に入れる」が副
         case equip
-        /// 持っている部品で硬貨がある: 「もう1回まわす」が主、「部品箱に入れる」が副
+        /// 持っている部品で硬貨がある: 「もう1回まわす」が主、「閉じる」が副（#763）
         case again
-        /// 持っている部品で硬貨が無い: 「部品箱に入れる」だけ
-        case keep
+        /// 持っている部品で硬貨が無い（古いサーバーで最後の1枚を使った）: 「閉じる」だけ
+        case close
     }
 
     static func openActions(duplicate: Bool, coins: Int) -> OpenActions {
         guard duplicate else { return .equip }
-        return coins > 0 ? .again : .keep
+        return coins > 0 ? .again : .close
     }
 
     /// 1周したあと返事を待つ間に戻った人への一言
     static func arrivedWhileAway(_ r: TrunkGachaResult) -> String {
-        r.duplicate
-            ? L("「\(r.part.name)」は持っている部品でした。かけらを1つもらいました",
-                "\u{201C}\(r.part.name)\u{201D} was one you have. You got a fragment.")
-            : L("「\(r.part.name)」が出ました。部品箱に入れました", "\u{201C}\(r.part.name)\u{201D} came out. It\u{2019}s in your parts box.")
+        guard !r.duplicate else {
+            return r.refunded
+                ? L("「\(r.part.name)」は持っている部品でした。硬貨を1枚戻しました",
+                    "\u{201C}\(r.part.name)\u{201D} was one you have. Your coin was returned.")
+                : L("「\(r.part.name)」は持っている部品でした", "\u{201C}\(r.part.name)\u{201D} was one you have.")
+        }
+        return L("「\(r.part.name)」が出ました。部品箱に入れました", "\u{201C}\(r.part.name)\u{201D} came out. It\u{2019}s in your parts box.")
     }
+}
+
+/// 部品が全部そろったときの言葉（2026-11-29 判断（札 #763）: カプセルの機械を止めて、この3つだけを出す）
+enum TrunkCompleteText {
+    static var title: String { L("部品が全部そろいました", "You have every part") }
+    static var note: String {
+        let n = TrunkPartCatalog.all.count
+        return L("\(n) の部品を、すべて集めました。", "You collected all \(n) parts.")
+    }
+    static var openBox: String { L("部品箱を見る", "Open the parts box") }
 }
 
 /// カプセルの機械の段取り
@@ -220,9 +237,6 @@ enum TrunkGachaPhase: Equatable {
 /// 部品箱の数と言葉
 enum TrunkPartsBoxText {
 
-    /// 交換に要るかけら（サーバーの `FRAGMENTS_PER_EXCHANGE`）
-    static let fragmentsPerExchange = 5
-
     /// 持っていない部品の影の不透明度（白の一色の影絵・2026-10-17 owner。板は `brightness(0) opacity(0.35)` の黒だが、
     /// #121212 の札の上でほぼ見えないので白 10% にした。8〜12% の間で動かす）
     static let missingShadowOpacity = 0.10
@@ -237,14 +251,10 @@ enum TrunkPartsBoxText {
         TrunkPartCatalog.parts(of: kind).filter { owned.contains($0.id) }.count
     }
 
-    /// かけらの 5 つの印のうち、埋まっている数（5 以上は 5）
-    static func filledFragments(_ fragments: Int) -> Int { min(fragmentsPerExchange, max(0, fragments)) }
-
-    static func canExchange(fragments: Int) -> Bool { fragments >= fragmentsPerExchange }
-
-    /// かけらの読み上げ
-    static func fragmentsLabel(_ fragments: Int) -> String {
-        L("かけら \(fragmentsPerExchange)つのうち \(filledFragments(fragments))つ", "\(filledFragments(fragments)) of \(fragmentsPerExchange) fragments")
+    /// 部品が全部そろったか（2026-11-29 判断（札 #763）: そろったらカプセルの機械を止める。サーバーも 409 `allOwned`）
+    static func allCollected(_ owned: Set<String>) -> Bool {
+        let c = collected(owned)
+        return c.total > 0 && c.owned >= c.total
     }
 
     /// 付け替えの画面の、その場所の数の行（モック Equip「ベルトに3つまで留められます · 2 / 3」）

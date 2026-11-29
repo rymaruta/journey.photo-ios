@@ -17,8 +17,8 @@ import Foundation
 ///     POST   /user/trunk/labels/{id}/stick { x?, y?, rot? }  → 状態（置き場つきで貼る）
 ///     PUT    /user/trunk/labels/{id}/place { x, y, rot }     → 状態（貼ったラベルを置き直す）
 ///     POST   /user/trunk/labels/{id}/unstick                 → 状態（はがして手持ちに戻す・いっぱいなら 409 full）
-///     POST   /user/trunk/gacha                               → { part, duplicate, fragments, coins }（硬貨 0 は 409 noCoins）
-///     POST   /user/trunk/parts/exchange { partId }           → 状態＋part（かけら5つ）
+///     POST   /user/trunk/gacha                               → { part, duplicate, refunded, coins }（硬貨 0 は 409 noCoins・
+///                                                               全部そろっていれば 409 allOwned。持っている部品なら硬貨を戻す・#763）
 ///     PUT    /user/trunk/equip { handle…key, pins[], patches[] } → 状態
 ///
 /// 人のトランク（2026-10-18）:
@@ -153,15 +153,6 @@ struct TrunkService {
     /// 断り（4xx）も包まずそのまま返す——呼ぶ側（`ProfileReward`）は失敗をみな「知らせない」で扱う
     func reward(_ kind: ProfileReward.Kind) async throws -> TrunkWelcomeResult {
         try await api.authorized(.post, "/user/trunk/reward", body: RewardBody(kind: kind.rawValue), as: TrunkWelcomeResult.self)
-    }
-
-    private struct ExchangeBody: Encodable { let partId: String }
-
-    /// かけら5つで、持っていない部品1つと交換
-    func exchange(_ partId: String) async throws -> TrunkState {
-        try await refusing {
-            try await api.authorized(.post, "/user/trunk/parts/exchange", body: ExchangeBody(partId: partId), as: TrunkState.self)
-        }
     }
 
     /// 付ける部品を全部まとめて送る（外した場所は null）

@@ -18,6 +18,8 @@ struct TrunkCoinNoticeCopy: Equatable {
     let cappedNote: String?
     /// もらい方の行（2行目は使い道で共通）
     let firstRow: Row
+    /// 数の行ともらい方の札を出すか。かけらを硬貨に替えた知らせ（#763）は見出しと一行だけにする
+    var showsDetails = true
 
     /// はじめての硬貨（2026-10-18 owner 承認）
     static func welcome(_ grant: TrunkWelcome.Grant) -> TrunkCoinNoticeCopy {
@@ -33,6 +35,17 @@ struct TrunkCoinNoticeCopy: Equatable {
                             thanks: ProfileRewardText.thanks(grant), breakdown: ProfileRewardText.breakdown(grant),
                             cappedNote: ProfileRewardText.cappedNote(grant),
                             firstRow: Row(symbol: "person.crop.circle", text: ProfileRewardText.onceEach))
+    }
+
+    /// かけらを硬貨に替えた知らせ（2026-11-29 判断（札 #763）・1回だけ・`TrunkFragmentsNotice`）
+    static func fragmentsConverted(_ c: TrunkFragmentsConverted) -> TrunkCoinNoticeCopy {
+        TrunkCoinNoticeCopy(id: "trunk.fragmentsConverted", eyebrow: ProfileRewardText.eyebrow,
+                            title: L("かけらを硬貨に替えました", "Your fragments are now coins"),
+                            thanks: L("かけら \(c.fragments) つを、硬貨 \(c.coins) 枚にしました。",
+                                      "\(Plural.count(c.fragments, "fragment")) became \(Plural.count(c.coins, "coin"))."),
+                            breakdown: nil, cappedNote: nil,
+                            firstRow: Row(symbol: "photo.on.rectangle", text: TrunkWelcomeText.howToEarn),
+                            showsDetails: false)
     }
 }
 

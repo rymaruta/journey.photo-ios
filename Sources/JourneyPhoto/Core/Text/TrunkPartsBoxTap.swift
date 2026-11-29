@@ -23,34 +23,18 @@ extension TrunkPartsBoxText {
     /// 持っていない部品を押したシート
     static var missingTitle: String { L("まだ持っていない部品です", "You don\u{2019}t have this part yet") }
 
-    static func missingNote(fragments: Int) -> String {
-        let need = fragmentsPerExchange
+    /// 持っていない部品のシートの文（2026-11-29 判断（札 #763）: 部品はカプセルからだけ出る）。
+    /// 硬貨が無ければ、回せないので次の行でもらい方を言う（ボタンは出さない・`missingShowsGacha`）
+    static func missingNote(coins: Int) -> String {
         let gacha = L("カプセルを回すと出ることがあります。", "It may come out of the capsule machine.")
-        if canExchange(fragments: fragments) {
-            return gacha + L("かけらが\(need)つあるので、この部品と交換できます。",
-                             " You have \(need) fragments, so you can exchange them for this part.")
-        }
-        let left = need - max(0, fragments)
-        return gacha + L("かけらがあと\(left)つたまると、好きな部品と交換できます。",
-                         " \(left) more fragments and you can exchange them for any part.")
+        guard coins <= 0 else { return gacha }
+        return gacha + "\n" + L("硬貨がありません。公開の投稿1件で1枚もらえます。", "No coins. You get one for each public post.")
     }
 
-    /// 交換のボタン。**何と交換するかを部品の名前で言う**（2026-11-23 確かめ役の指摘: 「かけら5つで交換する」だけでは、
-    /// 確かめを出さずに押す決まりなのに、何が手に入るかがボタンから読めなかった）
-    static func exchangeTitle(_ part: TrunkPart) -> String {
-        let need = fragmentsPerExchange
-        return L("かけら\(need)つで「\(part.name)」と交換する",
-                 "Exchange \(need) fragments for \u{201C}\(part.name)\u{201D}")
-    }
+    static func missingShowsGacha(coins: Int) -> Bool { coins > 0 }
 
-    /// 交換のボタンを押せないか（頼んでいる間・通って閉じるまで）
-    static func exchangeLocked(busy: Bool, exchanging: Bool) -> Bool { busy || exchanging }
-
-    static func exchangedNotice(_ part: TrunkPart) -> String {
-        L("「\(part.name)」を部品箱に入れました", "\u{201C}\(part.name)\u{201D} is in your parts box")
-    }
+    static var missingGachaTitle: String { L("カプセルを回す", "Turn the capsule machine") }
 
     /// 下の帯の硬貨（押すとカプセルの機械）
     static func coinsTitle(_ coins: Int) -> String { L("硬貨 \(coins) 枚", Plural.count(coins, "coin")) }
-    static var fragmentsCaption: String { L("かけら", "Fragments") }
 }

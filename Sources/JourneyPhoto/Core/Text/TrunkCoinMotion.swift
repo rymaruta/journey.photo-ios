@@ -252,33 +252,23 @@ enum TrunkMotion {
     }
     /// 光の放射（20 秒で一回り）
     static let raysSeconds = 20.0
-    /// 持っている部品: 部品が影になり始めるまで（割れてから）と、切れ端が札の切符へ入る長さ
-    static let fragmentAfterOpen = 0.65
-    static let fragmentTilt = -14.0
-    static let fragmentLiftSeconds = 0.28
-    static let fragmentFlySeconds = 0.46
 }
 
 /// 開けた画面の時計（確かめ役の指摘 2026-11-23: 画面全体を毎コマ作り直していた）。
-/// 時計で動かすのは舞台（`stage`）だけ。割れる、輪、切れ端が飛ぶ、までの一度きりの動きは毎コマ（`nil`）、
+/// 時計で動かすのは舞台（`stage`）だけ。割れる、輪、までの一度きりの動きは毎コマ（`nil`）、
 /// 出そろったら回り続ける物（光の筋、きらめき、揺れ）だけを 30 コマ毎秒にする。文は時計ではなく段で出す
 enum TrunkOpenClock {
     /// 回り続ける物のコマの間（秒）
     static let loopInterval = 1.0 / 30
     /// 部品が出始める時刻
     static var partAt: Double { TrunkMotion.openDelay + 0.12 }
-    /// 切れ端が切符へ入り終わる時刻（持っている部品）
-    static var fragmentDoneAt: Double {
-        partAt + TrunkMotion.fragmentAfterOpen + TrunkMotion.fragmentLiftSeconds + TrunkMotion.fragmentFlySeconds
-    }
-
-    /// 一度きりの動きが全部終わる時刻（これより後は回り続ける物だけ）
-    static func settleAt(duplicate: Bool) -> Double {
+    /// 一度きりの動きが全部終わる時刻（これより後は回り続ける物だけ）。
+    /// 2026-11-29 判断（札 #763）: かけらの切れ端が飛ぶ動きをやめたので、持っている部品でも同じ時刻
+    static var settleAt: Double {
         let split = TrunkMotion.openDelay + TrunkMotion.splitSeconds
         let part = partAt + TrunkMotion.splitSeconds
         let shock = partAt + TrunkMotion.shockSeconds
-        let base = max(split, part, shock)
-        return duplicate ? max(base, fragmentDoneAt) : base
+        return max(split, part, shock)
     }
 
     /// 時計のコマの間（nil は毎コマ）。出そろったら 30 コマ毎秒

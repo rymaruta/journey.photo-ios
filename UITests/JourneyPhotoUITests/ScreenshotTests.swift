@@ -6978,7 +6978,7 @@ final class ScreenshotTests: JPUITestCase {
     }
 
     /// **届いた画面の中で、スタンプが押される**（札 #712・1.2.0 の統合・`-JPPreviewTrunkArrivedStamp`）。
-    /// ラベル → 硬貨とかけら → スタンプの順で同じ画面に出る。「旅のスタンプ帳を見る」が 44pt で押せて、帳面が開く
+    /// ラベル → 硬貨 → スタンプの順で同じ画面に出る。「旅のスタンプ帳を見る」が 44pt で押せて、帳面が開く
     func testCapturesTrunkArrivedStamp() {
         let app = launchTrunk(["-JPPreviewTrunkArrived", "YES", "-JPPreviewTrunkArrivedStamp", "YES"])
         let stick = app.buttons["trunk.arrived.stick"].firstMatch
@@ -7349,9 +7349,9 @@ final class ScreenshotTests: JPUITestCase {
         XCTAssertFalse(insert.isEnabled, "圏外なのに「硬貨を入れて回す」が押せる")
     }
 
-    /// **カプセルを開けた（持っている部品・かけら）**（札 #716・#713）: 見本の3回目は持っている部品（`TrunkSample.gachaOrder`）。
-    /// 切符の切れ端が札にはまり、硬貨が残っていれば主ボタンは「もう1回まわす」。押すと閉じて続けて回る
-    func testCapturesTrunkGachaFragment() {
+    /// **カプセルを開けた（持っている部品）**（札 #716・#763）: 見本の3回目は持っている部品（`TrunkSample.gachaOrder`）。
+    /// 一行は「硬貨を1枚戻しました」、主ボタンは「もう1回まわす」、副ボタンは「閉じる」。押すと閉じて続けて回る
+    func testCapturesTrunkGachaRefund() {
         let app = launchTrunk(["-JPPreviewTrunk", "YES", "-JPPreviewTrunkCoins", "5"])
         guard openTrunk(app) else { return XCTFail("旅のトランクを開けない") }
         guard openTrunkRow(app, "trunk.gacha.open") else { return XCTFail("カプセルの機械の入口が無い") }
@@ -7374,10 +7374,12 @@ final class ScreenshotTests: JPUITestCase {
                 Thread.sleep(forTimeInterval: 1)
                 continue
             }
-            // 割れて部品が影になり、切れ端が切符にはまるまで（約 2 秒）
+            // 割れて部品が出て、文が出そろうまで（約 2 秒）
             Thread.sleep(forTimeInterval: 3)
-            shoot(app, "98e-カプセルを開けた（かけら）")
-            XCTAssertTrue(app.descendants(matching: .any)["trunk.gachaOpen.ticket"].firstMatch.exists, "かけらの切符が無い")
+            shoot(app, "98e-カプセルを開けた（持っている部品・硬貨が戻る）")
+            let note = app.staticTexts["trunk.gachaOpen.note"].firstMatch
+            XCTAssertTrue(note.exists && note.label.contains("硬貨を1枚戻しました"), "硬貨を戻した一行が無い: \(note.label)")
+            XCTAssertEqual(keep.label, "閉じる", "持っている部品の副ボタンが「閉じる」でない")
             let again = app.buttons["trunk.gachaOpen.again"].firstMatch
             XCTAssertTrue(again.exists, "持っている部品で硬貨があるのに「もう1回まわす」が無い")
             XCTAssertGreaterThanOrEqual(again.frame.height, 44, "「もう1回まわす」が 44pt 未満")
@@ -7385,6 +7387,55 @@ final class ScreenshotTests: JPUITestCase {
             XCTAssertTrue(app.buttons["trunk.gacha.openCapsule"].firstMatch.waitForExistence(timeout: 10),
                           "「もう1回まわす」で続けて回らない")
         }
+    }
+
+    /// **部品が全部そろった**（札 #763）: カプセルの機械を止め、見出し・一行・「部品箱を見る」だけ。回すボタンは出さない
+    func testCapturesTrunkGachaComplete() {
+        let app = launchTrunk(["-JPPreviewTrunk", "YES", "-JPPreviewTrunkHome", "complete"])
+        guard openTrunk(app) else { return XCTFail("旅のトランクを開けない") }
+        guard openTrunkRow(app, "trunk.gacha.open") else { return XCTFail("カプセルの機械の入口が無い") }
+        let title = app.staticTexts["trunk.gacha.complete"].firstMatch
+        guard title.waitForExistence(timeout: 10) else { return XCTFail("「部品が全部そろいました」が出ない") }
+        Thread.sleep(forTimeInterval: 1)
+        shoot(app, "98g-カプセルの機械（部品が全部そろった）")
+        XCTAssertEqual(title.label, "部品が全部そろいました")
+        XCTAssertFalse(app.buttons["trunk.gacha.insert"].firstMatch.exists, "全部そろったのに回すボタンがある")
+        let open = app.buttons["trunk.gacha.openBox"].firstMatch
+        XCTAssertTrue(open.exists, "「部品箱を見る」が無い")
+        XCTAssertGreaterThanOrEqual(open.frame.height, 43.99, "「部品箱を見る」が 44pt 未満")
+    }
+
+    /// **かけらを硬貨に替えた知らせ**（札 #763）: トランクを開いたときに1回だけ。見出し・一行・「カプセルを回す」「あとで」
+    func testCapturesTrunkFragmentsConverted() {
+        let app = launchTrunk(["-JPPreviewTrunk", "YES", "-JPPreviewTrunkHome", "converted",
+                               "-trunk.fragmentsConverted.seen.\(Self.previewUserId)", "none"])
+        guard openTrunk(app) else { return XCTFail("旅のトランクを開けない") }
+        let later = app.buttons["trunk.fragmentsConverted.later"].firstMatch
+        guard later.waitForExistence(timeout: 15) else { return XCTFail("かけらを硬貨に替えた知らせが出ない") }
+        Thread.sleep(forTimeInterval: 1.5)
+        shoot(app, "98h-かけらを硬貨に替えた知らせ")
+        XCTAssertTrue(app.staticTexts["かけらを硬貨に替えました"].firstMatch.exists, "見出しが違う")
+        XCTAssertTrue(app.staticTexts["かけら 7 つを、硬貨 2 枚にしました。"].firstMatch.exists, "一行が違う")
+        XCTAssertTrue(app.buttons["trunk.fragmentsConverted.turn"].firstMatch.exists, "「カプセルを回す」が無い")
+        XCTAssertGreaterThanOrEqual(later.frame.height, 43.99, "「あとで」が 44pt 未満")
+        later.tap()
+        XCTAssertFalse(later.waitForExistence(timeout: 2) && later.isHittable, "「あとで」で閉じない")
+    }
+
+    /// **持っていない部品（硬貨 0）**（札 #763）: もらい方だけ言い、回すボタンは出さない
+    func testCapturesTrunkMissingPartNoCoins() {
+        let app = launchTrunk(["-JPPreviewTrunk", "YES", "-JPPreviewTrunkCoins", "0"])
+        guard openTrunk(app) else { return XCTFail("旅のトランクを開けない") }
+        guard openTrunkRow(app, "trunk.partsBox") else { return XCTFail("部品箱の入口が無い") }
+        let missing = app.buttons.matching(identifier: "trunk.parts.missing").firstMatch
+        guard missing.waitForExistence(timeout: 10), missing.isHittable else { return XCTFail("持っていない部品が無い") }
+        missing.tap()
+        let note = app.staticTexts["trunk.missingSheet.note"].firstMatch
+        guard note.waitForExistence(timeout: 10) else { return XCTFail("持っていない部品のシートが出ない") }
+        Thread.sleep(forTimeInterval: 1)
+        shoot(app, "99k-持っていない部品（硬貨0）")
+        XCTAssertTrue(note.label.contains("硬貨がありません。公開の投稿1件で1枚もらえます。"), "もらい方が無い: \(note.label)")
+        XCTAssertFalse(app.buttons["trunk.missingSheet.gacha"].firstMatch.exists, "硬貨0なのに「カプセルを回す」がある")
     }
 
     /// **部品箱**: 種類のタブ（錠前）・押して付ける・元に戻す・持っていない部品のシート

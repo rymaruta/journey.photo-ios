@@ -1,7 +1,7 @@
 import XCTest
 @testable import JourneyPhoto
 
-/// 羅針盤の硬貨とカプセルの機械（札 #716）・かけらの切符（札 #713）。2026-11-23 owner 採用の案の頁の時間、曲線、言葉と、
+/// 羅針盤の硬貨とカプセルの機械（札 #716）・かけらをやめる（札 #763）。2026-11-23 owner 採用の案の頁の時間、曲線、言葉と、
 /// 画面のつなぎを見張る
 final class TrunkCoinMachineTests: XCTestCase {
 
@@ -140,54 +140,17 @@ final class TrunkCoinMachineTests: XCTestCase {
         XCTAssertGreaterThan(TrunkMotion.sweep(elapsed: 6 * 0.65).opacity, 0.9)
     }
 
-    // MARK: かけらの切符（札 #713）
+    // MARK: かけらをやめる（札 #763）
 
-    /// 🔴 5つの切れ端で1枚の切符。隣の切れ端は同じ裂け目を分け合い、端は切符の端
-    func testFragmentPiecesTileTheTicket() {
-        XCTAssertEqual(TrunkFragmentTicket.pieces, 5)
-        let first = TrunkFragmentTicket.piece(0), last = TrunkFragmentTicket.piece(4)
-        XCTAssertEqual(first.map(\.x).min(), 0)
-        XCTAssertEqual(last.map(\.x).max(), TrunkFragmentTicket.width)
-        for i in 0..<4 {
-            let right = TrunkFragmentTicket.piece(i).filter { $0.x > Double(i) * 20 + 10 }
-            let nextLeft = TrunkFragmentTicket.piece(i + 1).filter { $0.x < Double(i + 1) * 20 + 10 }
-            XCTAssertEqual(Set(right.map { "\($0.x),\($0.y)" }), Set(nextLeft.map { "\($0.x),\($0.y)" }),
-                           "\(i) と \(i + 1) の裂け目がずれて隙間ができる")
-        }
-        // 裂け目は上から下まで（ぎざぎざ）
-        let cut = TrunkFragmentTicket.cutLine(20)
-        XCTAssertEqual(cut.first?.y, 0)
-        XCTAssertEqual(cut.last?.y ?? 0, TrunkFragmentTicket.height, accuracy: 0.0001)
-        XCTAssertNotEqual(cut[0].x, cut[1].x, "裂け目がまっすぐ")
-        XCTAssertEqual(TrunkFragmentTicket.filled(9), 5)
-        XCTAssertEqual(TrunkFragmentTicket.filled(-1), 0)
-    }
-
-    func testFragmentWording() {
-        XCTAssertEqual(TrunkFragmentText.count(3), "3 / 5")
-        XCTAssertEqual(TrunkFragmentText.tileCaption(3), "3 / 5")
-        XCTAssertEqual(TrunkFragmentText.tileCaption(5), "交換できます")
-        XCTAssertEqual(TrunkFragmentText.chip(1), "かけら +1")
-    }
-
-    /// 🔴 投稿のお礼のかけら（札 #713）: 今のサーバーは返さない（0）。返したら届いた画面の札と知らせに出る
+    /// 🔴 投稿のお礼はラベルと硬貨だけ。応答に `fragment` があっても読まず、知らせも硬貨だけ
     @MainActor
-    func testPostRewardFragmentIsReadWhenTheServerSendsIt() async {
-        XCTAssertEqual(TrunkDealt.read(Data(#"{"coin": 1}"#.utf8)).fragment, 0, "返さないサーバーでかけらを出した")
-        XCTAssertEqual(TrunkDealt.read(Data(#"{"coin": 1, "fragment": 1}"#.utf8)).fragment, 1)
-        XCTAssertEqual(TrunkDealt.read(Data(#"{"fragment": 7}"#.utf8)).fragment, 0, "0 か 1 の外の値を読んだ")
+    func testPostRewardIsCoinsOnly() async {
         let arrivals = TrunkArrivals()
-        arrivals.deliver(TrunkDealt(coin: 1, fragment: 1), photoTitle: "")
-        XCTAssertEqual(arrivals.consumeNotice()?.text, "硬貨を1枚もらいました。カプセルの機械で使えます。 かけらも1つもらいました。",
-                       "文のつなぎに「。」が無い")
-        let onlyFragment = TrunkArrivals()
-        onlyFragment.deliver([], notice: nil, coins: 0, fragments: 1)
-        XCTAssertEqual(onlyFragment.consumeNotice(), .fragments(1))
-        let coinsOnly = TrunkArrivals()
-        coinsOnly.deliver(TrunkDealt(coin: 1), photoTitle: "")
-        XCTAssertEqual(coinsOnly.consumeNotice(), .coins(1), "かけらが無いのに知らせが変わった")
+        arrivals.deliver(TrunkDealt.read(Data(#"{"coin": 1, "fragment": 1}"#.utf8)), photoTitle: "")
+        XCTAssertEqual(arrivals.consumeNotice(), .coins(1), "かけらの知らせが残っている")
+        XCTAssertEqual(TrunkText.coinNotice(1), "硬貨を1枚もらいました。カプセルの機械で使えます")
         let view = try? source("Features/Trunk/LabelArrivedView.swift")
-        XCTAssertTrue(view?.contains("if batch.fragments > 0 {") == true, "届いた画面にかけらの札が無い")
+        XCTAssertEqual(view?.contains("かけら"), false, "届いた画面にかけらが残っている")
     }
 
     // MARK: 言葉（案の頁の「言葉」の表）
@@ -206,13 +169,20 @@ final class TrunkCoinMachineTests: XCTestCase {
         let kiku = TrunkPartCatalog.part("lock.2")!
         XCTAssertEqual(TrunkGachaText.openTitle(kiku), "真鍮の錠前「菊」が出ました")
         XCTAssertEqual(TrunkGachaText.freshNote, "どの型のトランクにも付けられます")
-        XCTAssertEqual(TrunkGachaText.duplicateNote(fragments: 3), "持っている部品でした。かけらを1つもらいました（3 / 5）")
+        XCTAssertEqual(TrunkGachaText.duplicateNote(refunded: true), "持っている部品でした。硬貨を1枚戻しました")
+        XCTAssertEqual(TrunkGachaText.duplicateNote(refunded: false), "持っている部品でした", "古いサーバーで戻したと言った")
         XCTAssertEqual(TrunkGachaText.agingNote, "トランクと一緒に\n古びていきます")
         XCTAssertEqual(TrunkGachaText.keepTitle, "部品箱に入れる")
+        XCTAssertEqual(TrunkGachaText.closeTitle, "閉じる")
         XCTAssertEqual(TrunkGachaText.againTitle, "もう1回まわす")
         XCTAssertEqual(TrunkGachaText.equippedNotice(kiku), "「菊」をトランクに付けました")
-        XCTAssertEqual(TrunkGachaText.arrivedWhileAway(TrunkGachaResult(part: kiku, duplicate: true, fragments: 3, coins: 0)),
-                       "「菊」は持っている部品でした。かけらを1つもらいました")
+        XCTAssertEqual(TrunkGachaText.arrivedWhileAway(TrunkGachaResult(part: kiku, duplicate: true, refunded: true, coins: 1)),
+                       "「菊」は持っている部品でした。硬貨を1枚戻しました")
+        XCTAssertEqual(TrunkGachaText.arrivedWhileAway(TrunkGachaResult(part: kiku, duplicate: true, coins: 0)),
+                       "「菊」は持っている部品でした", "古いサーバーで戻したと言った")
+        XCTAssertEqual(TrunkGachaText.failed, "回せませんでした。通信できる所で、もう一度お試しください。硬貨は減っていません。")
+        XCTAssertEqual(TrunkGachaText.unreachable, TrunkGachaText.failed)
+        XCTAssertEqual(TrunkGachaText.afterUnsure(coinsBefore: 3, coinsAfter: 3), TrunkGachaText.failed)
         XCTAssertEqual(TrunkText.coinNotice(1), "硬貨を1枚もらいました。カプセルの機械で使えます")
         XCTAssertEqual(TrunkText.coinAlsoNotice(1), "硬貨は1枚もらいました。")
         XCTAssertEqual(TrunkText.coinChip(1), "硬貨 +1", "札は変えない")
@@ -221,12 +191,12 @@ final class TrunkCoinMachineTests: XCTestCase {
         }
     }
 
-    /// 🔴 開けた画面のボタン: 新しい部品は「トランクに付ける」、持っている部品は硬貨があれば「もう1回まわす」、無ければ「部品箱に入れる」
+    /// 🔴 開けた画面のボタン: 新しい部品は「トランクに付ける」、持っている部品は硬貨があれば「もう1回まわす」、無ければ「閉じる」だけ
     func testOpenScreenActions() {
         XCTAssertEqual(TrunkGachaText.openActions(duplicate: false, coins: 0), .equip)
         XCTAssertEqual(TrunkGachaText.openActions(duplicate: false, coins: 3), .equip)
         XCTAssertEqual(TrunkGachaText.openActions(duplicate: true, coins: 2), .again)
-        XCTAssertEqual(TrunkGachaText.openActions(duplicate: true, coins: 0), .keep)
+        XCTAssertEqual(TrunkGachaText.openActions(duplicate: true, coins: 0), .close)
     }
 
     // MARK: 画面のつなぎ
@@ -237,7 +207,7 @@ final class TrunkCoinMachineTests: XCTestCase {
         XCTAssertTrue(gacha.contains("Text(TrunkGachaText.offlineNote)"), "圏外の一言を回す前に出していない")
         XCTAssertTrue(gacha.contains("guard !cannotTurn else {\n                        if !wiggledThisTouch { wiggledThisTouch = true; wiggle() }"),
                       "0枚・圏外でハンドルを触っても揺れない")
-        XCTAssertTrue(gacha.contains("guard TrunkGachaFlow.afterOpenClosed(again: again, coins: coins, offline: offline) else { return }"),
+        XCTAssertTrue(gacha.contains("guard TrunkGachaFlow.afterOpenClosed(again: again, coins: coins, offline: offline, complete: complete) else { return }"),
                       "閉じたあとの「もう1回まわす」が決まりを通っていない")
         XCTAssertTrue(gacha.contains("TrunkGachaFlow.shownCoins(stored: model.state?.coins ?? 0, phase: phase, inserting: inserting)"))
         XCTAssertTrue(gacha.contains("await insertCoin()"), "硬貨が入れ口へ飛ばない")
@@ -246,38 +216,31 @@ final class TrunkCoinMachineTests: XCTestCase {
         XCTAssertTrue(gacha.contains("TrunkMotion.dropOffset(elapsed:"), "落ちて弾まない")
         XCTAssertTrue(gacha.contains(".scaleEffect(x: 1, y: flap, anchor: .top)"), "取り出し口のふたが無い")
         XCTAssertTrue(gacha.contains("onAgain: { againRequested = true }"), "「もう1回まわす」が機械へつながらない")
-        XCTAssertTrue(gacha.contains("TrunkFragmentPieceView(index:"), "開けた画面でかけらが札へ飛ばない")
-        XCTAssertTrue(gacha.contains("TrunkFragmentTicketView(filled: ticketCount, width: 84)"))
         XCTAssertTrue(gacha.contains("TrunkGachaRays()"), "光の放射が無い")
-        // 動きを減らす設定では、終わった形をすぐ出す
-        XCTAssertTrue(gacha.contains("if reduceMotion {\n            shownFragments = result.fragments"))
         XCTAssertTrue(gacha.contains("guard !reduceMotion, stackFrame != .zero"), "動きを減らす設定でも硬貨が飛ぶ")
         // 重い描き方は1枚にまとめる
         XCTAssertGreaterThanOrEqual(gacha.components(separatedBy: ".drawingGroup()").count - 1, 3)
-        let box = try source("Features/Trunk/TrunkPartsBoxView.swift")
-        XCTAssertFalse(box.contains("struct TrunkFragmentMark"), "真鍮のひし形が残っている")
-        XCTAssertTrue(box.contains("TrunkFragmentTicketView(filled: exchanged ? TrunkPartsBoxText.fragmentsPerExchange : fragments, width: 84)"),
-                      "交換のシートに切符が無い")
-        let home = try source("Features/Trunk/TrunkView.swift")
-        XCTAssertTrue(home.contains("TrunkFragmentText.tilePlacement(fragments: state.fragments, accessibilitySize: typeSize.isAccessibilitySize)"),
-                      "トランクの部品箱のカードにかけらが無い")
+        // かけら（札 #713）の残り: 機械・部品箱・トランクの画面に出さない（2026-11-29 判断（札 #763））
+        for file in ["Features/Trunk/TrunkGachaView.swift", "Features/Trunk/TrunkPartsBoxView.swift", "Features/Trunk/TrunkView.swift"] {
+            XCTAssertFalse(try source(file).contains("L(\"かけら"), "\(file) にかけらの文が残っている")
+            for name in ["TrunkFragmentTicket", "TrunkFragmentPiece", "TrunkFragmentText", "fragmentsPerExchange"] {
+                XCTAssertFalse(try source(file).contains(name), "\(file) にかけらの部品 \(name) が残っている")
+            }
+        }
         XCTAssertTrue(try source("Features/Trunk/LabelArrivedView.swift").contains("TrunkMotion.coinFallY.value(p)"),
                       "届いた画面で硬貨が落ちてこない")
     }
 
     // MARK: 確かめ役の指摘（2026-11-23）
 
-    /// 🔴 開けた画面の時計: 一度きりの動き（割れる、輪、切れ端が飛ぶ）が終わったら 30 コマ毎秒に落とし、画面に出ていない間は止める
+    /// 🔴 開けた画面の時計: 一度きりの動き（割れる、輪）が終わったら 30 コマ毎秒に落とし、画面に出ていない間は止める
     func testOpenClockSettlesAndStops() {
-        for duplicate in [false, true] {
-            let settle = TrunkOpenClock.settleAt(duplicate: duplicate)
-            XCTAssertGreaterThanOrEqual(settle, TrunkOpenClock.partAt + TrunkMotion.shockSeconds, "輪が広がり切る前に落とす")
-            XCTAssertGreaterThanOrEqual(settle, TrunkMotion.openDelay + TrunkMotion.splitSeconds)
-            XCTAssertLessThan(settle, 3, "一度きりの動きが長すぎる（毎コマの時計が止まらない）")
-            // 落としたあとは一度きりの動きが動かない
-            XCTAssertEqual(TrunkMotion.shock(elapsed: settle - TrunkOpenClock.partAt).opacity, 0)
-        }
-        XCTAssertGreaterThanOrEqual(TrunkOpenClock.settleAt(duplicate: true), TrunkOpenClock.fragmentDoneAt, "切れ端が入る前に落とす")
+        let settle = TrunkOpenClock.settleAt
+        XCTAssertGreaterThanOrEqual(settle, TrunkOpenClock.partAt + TrunkMotion.shockSeconds, "輪が広がり切る前に落とす")
+        XCTAssertGreaterThanOrEqual(settle, TrunkMotion.openDelay + TrunkMotion.splitSeconds)
+        XCTAssertLessThan(settle, 3, "一度きりの動きが長すぎる（毎コマの時計が止まらない）")
+        // 落としたあとは一度きりの動きが動かない
+        XCTAssertEqual(TrunkMotion.shock(elapsed: settle - TrunkOpenClock.partAt).opacity, 0)
         XCTAssertNil(TrunkOpenClock.frameInterval(settled: false))
         XCTAssertEqual(TrunkOpenClock.frameInterval(settled: true), 1.0 / 30)
         XCTAssertTrue(TrunkOpenClock.paused(started: false, visible: true), "動きを減らす設定で時計が回る")
@@ -321,55 +284,15 @@ final class TrunkCoinMachineTests: XCTestCase {
         XCTAssertFalse(TrunkGachaFlow.afterOpenClosed(again: false, coins: 2, offline: false), "閉じただけで回った")
         XCTAssertFalse(TrunkGachaFlow.afterOpenClosed(again: true, coins: 2, offline: true), "圏外なのに続けて回った")
         XCTAssertFalse(TrunkGachaFlow.afterOpenClosed(again: true, coins: 0, offline: false))
+        // 部品が全部そろった（札 #763）: 硬貨があっても回せない・続けても回さない・圏外の一言も出さない
+        let complete = TrunkGachaFlow.idle(coins: 5, offline: true, complete: true)
+        XCTAssertFalse(complete.canTurn, "全部そろったのに回せる")
+        XCTAssertFalse(complete.crankTurns)
+        XCTAssertFalse(complete.offlineNote, "止めた機械に圏外の一言を出す")
+        XCTAssertFalse(TrunkGachaFlow.afterOpenClosed(again: true, coins: 2, offline: false, complete: true))
         // 押しただけ（動きが少ない）は、ボタンと同じ道（硬貨が入れ口へ飛ぶ）
         var tapped = TrunkCrank()
         tapped.begin(dx: 10, dy: 0)
         XCTAssertEqual(TrunkGachaFlow.release(tapped), .autoTurn)
-    }
-
-    /// 🔴 届いた一言: 硬貨・いっぱい・容量のどれと重なっても、かけらを消さず、文は「。」でつなぐ
-    @MainActor
-    func testFragmentNoticeSurvivesOtherNotices() async {
-        let full = TrunkArrivals()
-        full.deliver([], notice: .full, coins: 1, fragments: 1)
-        let fullText = full.consumeNotice()?.text ?? ""
-        XCTAssertTrue(fullText.contains("かけらも1つもらいました。"), "いっぱいの一言でかけらが消えた: \(fullText)")
-        XCTAssertTrue(fullText.contains(TrunkText.coinAlsoNotice(1)), "硬貨が消えた")
-        let storage = TrunkArrivals()
-        storage.deliver([], notice: .storage, coins: 0, fragments: 1)
-        XCTAssertEqual(storage.consumeNotice(), .withFragments(.storage, 1))
-        // サーバーの確かめ役の指摘（#713）: 容量切れで硬貨とかけらが届いた回も、かけらを言う
-        let storageCoins = TrunkArrivals()
-        storageCoins.deliver(TrunkDealt(labelSkipped: .storage, coin: 1, fragment: 1), photoTitle: "")
-        let storageNotice = storageCoins.consumeNotice()
-        XCTAssertEqual(storageNotice, .withFragments(.storageAndCoins(1), 1))
-        XCTAssertTrue(storageNotice?.text.hasSuffix(TrunkText.fragmentAlsoNotice(1)) == true, "容量切れの一言でかけらが黙って増える")
-        let fullCoins = TrunkArrivals()
-        fullCoins.deliver(TrunkDealt(labelSkipped: .full, coin: 1, fragment: 1), photoTitle: "")
-        XCTAssertEqual(fullCoins.consumeNotice(), .withFragments(.fullAndCoins(1), 1), "いっぱいの一言でかけらが黙って増える")
-        XCTAssertEqual(TrunkArrivals.Notice.joined("硬貨をもらいました", "かけらも"), "硬貨をもらいました。 かけらも")
-        XCTAssertEqual(TrunkArrivals.Notice.joined("届きました。", "かけらも"), "届きました。 かけらも")
-    }
-
-    /// 🔴 トランクの部品箱のカード: 既定は印の右、アクセシビリティの大きさは名前の行の下。字は 12pt を下回らない
-    func testTileFragmentsFit() throws {
-        XCTAssertNil(TrunkFragmentText.tilePlacement(fragments: 0, accessibilitySize: false))
-        XCTAssertEqual(TrunkFragmentText.tilePlacement(fragments: 3, accessibilitySize: false), .beside)
-        XCTAssertEqual(TrunkFragmentText.tilePlacement(fragments: 3, accessibilitySize: true), .below)
-        XCTAssertGreaterThanOrEqual(TrunkFragmentText.tileFontSize * TrunkFragmentText.tileMinimumScale, 12 - 1e-9, "12pt を下回って縮む")
-        let home = try source("Features/Trunk/TrunkView.swift")
-        let start = try XCTUnwrap(home.range(of: "private func fragmentCaption("))
-        let caption = String(home[start.lowerBound...].prefix(900))
-        XCTAssertFalse(caption.contains(".fixedSize()"), "字を固定の幅にしてカードの外へ出す")
-        XCTAssertTrue(caption.contains(".minimumScaleFactor(TrunkFragmentText.tileMinimumScale)"))
-    }
-
-    /// 交換のシート: 頼んでから閉じるまでボタンを押せない
-    func testExchangeLocksUntilClosed() throws {
-        XCTAssertTrue(TrunkPartsBoxText.exchangeLocked(busy: false, exchanging: true), "交換が通って閉じるまでの間に押せる")
-        XCTAssertTrue(TrunkPartsBoxText.exchangeLocked(busy: true, exchanging: false))
-        XCTAssertFalse(TrunkPartsBoxText.exchangeLocked(busy: false, exchanging: false))
-        let box = try source("Features/Trunk/TrunkPartsBoxView.swift")
-        XCTAssertTrue(box.contains("exchanging = true\n        guard await model.exchange(part.id) else {\n            exchanging = false"))
     }
 }
