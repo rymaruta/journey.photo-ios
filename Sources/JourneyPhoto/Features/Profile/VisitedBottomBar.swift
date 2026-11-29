@@ -37,7 +37,8 @@ struct VisitedBottomBar: View {
             Text(title)
                 .font(JPFont.bodyEmphasis)
                 .foregroundStyle(WebTheme.accent)
-                .frame(minWidth: WebTheme.minTapTarget, minHeight: WebTheme.minTapTarget)
+                // 札の中（下の高さのシートは 0.9636 倍に縮めて描く）でも 44pt を割らない大きさ。地図の画面の帯もそろえる
+                .frame(minWidth: VisitedPrefectureCard.tapTarget, minHeight: VisitedPrefectureCard.tapTarget)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

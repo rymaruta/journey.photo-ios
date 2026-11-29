@@ -41,4 +41,12 @@ final class PassPhotoLinkTests: XCTestCase {
         XCTAssertEqual(PassPhotoLink.label(.offline), "通信できる所で開けます")
         XCTAssertEqual(PassPhotoLink.label(.checking), "写真を確かめています")
     }
+
+    /// 🔴 札 #763 見直し 4: 狭い画面では券だけを縮める（案内は縮めない）。入るときは 1 倍
+    func testDeckShrinksOnlyWhenItDoesNotFit() {
+        XCTAssertEqual(PassViewerDeckFit.scale(room: 700, hint: 20, deckHeight: 430), 1)
+        // 残り 330 − 26 − 18 − 20 = 266 → 266 / 430
+        XCTAssertEqual(PassViewerDeckFit.scale(room: 330, hint: 20, deckHeight: 430), 266.0 / 430, accuracy: 1e-9)
+        XCTAssertEqual(PassViewerDeckFit.scale(room: 10, hint: 20, deckHeight: 430), PassViewerDeckFit.minScale)
+    }
 }

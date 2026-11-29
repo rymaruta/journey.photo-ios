@@ -22,6 +22,8 @@ struct VisitedPrefectureCard: View {
     @EnvironmentObject private var environment: AppEnvironment
     @EnvironmentObject private var auth: AuthStore
     @ObservedObject private var stamps = StampBookModel.shared
+    /// 日付を直している記録（行を押すと、その下に暦を開く）
+    @State private var editingDay: Int?
 
     private var count: Int { model.record.count(prefecture) }
     private var photoCount: Int { model.photosByPrefecture[prefecture]?.count ?? 0 }
@@ -269,17 +271,43 @@ struct VisitedPrefectureCard: View {
         }
     }
 
+    /// 日付の行。**行全体が押せる**（46pt・札 #763 確かめ役）。押すと、その下に暦を開く。
+    /// 前は系統の小さな日付のボタン（`.compact`）で、押せる所が字の大きさしかなかった
     private func dateRow(index: Int, day: String) -> some View {
+        let editing = editingDay == index
         let binding = Binding<Date>(
             get: { VisitedDay.date(from: day) ?? Date() },
             set: { model.changeDay(prefecture, at: index, to: VisitedDay.string(from: $0)) })
-        return HStack {
-            DatePicker(day, selection: binding,
-                       in: Date(timeIntervalSince1970: 0)...Date(), displayedComponents: .date)
-                .labelsHidden()
-                .frame(minHeight: Self.tapTarget, alignment: .leading)
-                .accessibilityLabel(L("\(day) の記録の日付", "Visit dated \(day)"))
-            Spacer(minLength: 0)
+        return VStack(alignment: .leading, spacing: JPSpace.xs) {
+            Button { editingDay = editing ? nil : index } label: {
+                HStack(spacing: JPSpace.s) {
+                    Text(VisitedMapText.dayText(day))
+                        .font(JPFont.number(JPTypeScale.body, weight: .regular, relativeTo: .body))
+                        .foregroundStyle(WebTheme.foreground)
+                    Spacer(minLength: JPSpace.xs)
+                    Text(editing ? VisitedMapText.doneEditingDay : VisitedMapText.editDay)
+                        .font(JPFont.footnote.weight(.semibold))
+                        .foregroundStyle(WebTheme.accent)
+                }
+                .padding(.horizontal, JPSpace.s)
+                .frame(maxWidth: .infinity, minHeight: Self.tapTarget, alignment: .leading)
+                .background(WebTheme.card, in: RoundedRectangle(cornerRadius: JPRadius.field))
+                .contentShape(RoundedRectangle(cornerRadius: JPRadius.field))
+            }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(L("\(VisitedMapText.dayText(day)) の記録", "Visit on \(VisitedMapText.dayText(day))"))
+            .accessibilityHint(editing ? VisitedMapText.doneEditingDay : VisitedMapText.editDay)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityIdentifier("visitedMap.card.date.\(index)")
+            if editing {
+                DatePicker(day, selection: binding,
+                           in: Date(timeIntervalSince1970: 0)...Date(), displayedComponents: .date)
+                    .datePickerStyle(.graphical)
+                    .labelsHidden()
+                    .tint(WebTheme.accent)
+                    .accessibilityIdentifier("visitedMap.card.date.picker")
+            }
         }
     }
 

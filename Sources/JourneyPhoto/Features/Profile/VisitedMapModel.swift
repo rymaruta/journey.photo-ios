@@ -132,6 +132,13 @@ final class VisitedMapModel: ObservableObject {
     /// 自分の写真から写真の県を塗る。数える写真はメダルと同じ（`VisitedPhotoPrefectures.resolve`）。
     /// 結果は置き場へも書く（マイページの札がこの数を使う）
     func applyPhotos(_ photos: [Photo], spots: [OfficialSpot]) {
+        applyPhotos(photos, spots: spots, readBy: userId)
+    }
+
+    /// 読み始めた人（`reader`）が今の人のときだけ書く。読んでいる間にログアウト・別の人に替わったら、
+    /// 前の人の写真の県を次の人の分として書かない（札 #763 見直し 3）
+    func applyPhotos(_ photos: [Photo], spots: [OfficialSpot], readBy reader: String?) {
+        guard reader == userId else { return }
         let resolver = PrefectureResolver(spots: spots)
         let found = VisitedPhotoPrefectures.resolve(photos, spots: spots)
         photoPrefectures.update(found, for: userId)
@@ -153,7 +160,12 @@ final class VisitedMapModel: ObservableObject {
         return out
     }
 
-    func failPhotos() { photosState = .failed }
+    func failPhotos(readBy reader: String?) {
+        guard reader == userId else { return }
+        photosState = .failed
+    }
+
+    func failPhotos() { failPhotos(readBy: userId) }
 
     /// 読めなかった回に、前に読めた写真の県を塗ったままか（失敗の文を状態に合わせる）
     var showsSavedPhotoPrefectures: Bool { photosState == .failed && !record.photoPrefectures.isEmpty }

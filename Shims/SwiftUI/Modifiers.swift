@@ -131,6 +131,11 @@ public struct PickerStyleShim {
     public static let segmented = PickerStyleShim()
     public static let menu = PickerStyleShim()
 }
+/// 日付の部品の形（本物の `.datePickerStyle(.graphical)`）
+public struct DatePickerStyleShim {
+    public static let graphical = DatePickerStyleShim()
+    public static let compact = DatePickerStyleShim()
+}
 public struct TextFieldStyleShim {
     public static let plain = TextFieldStyleShim()
     public static let roundedBorder = TextFieldStyleShim()
@@ -341,6 +346,7 @@ extension View {
     /// 自前の押し方（本物と同じ）
     public func buttonStyle<S: ButtonStyle>(_ s: S) -> ModifiedContent<Self, Mod.Style> { ModifiedContent() }
     public func pickerStyle(_ s: PickerStyleShim) -> ModifiedContent<Self, Mod.Style> { ModifiedContent() }
+    public func datePickerStyle(_ s: DatePickerStyleShim) -> ModifiedContent<Self, Mod.Style> { ModifiedContent() }
     public func textFieldStyle(_ s: TextFieldStyleShim) -> ModifiedContent<Self, Mod.Style> { ModifiedContent() }
     public func controlSize(_ s: ControlSizeShim) -> ModifiedContent<Self, Mod.Style> { ModifiedContent() }
     public func labelsHidden() -> ModifiedContent<Self, Mod.Style> { ModifiedContent() }

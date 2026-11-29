@@ -31,6 +31,15 @@ final class VisitedPhotoPrefectures: ObservableObject {
         if self.prefectures != prefectures { self.prefectures = prefectures }
     }
 
+    /// 読み始めた人（`reader`）が今の人（`current`）のときだけ書く（途中で人が替わったら書かない・札 #763 見直し 3）。
+    /// 書いたら true
+    @discardableResult
+    func update(_ prefectures: [String], readBy reader: String?, current: String?) -> Bool {
+        guard let reader, reader == current else { return false }
+        update(prefectures, for: reader)
+        return true
+    }
+
     /// その人の写真の県。別の人・まだ読んでいなければ空
     func prefectures(for userId: String?) -> [String] {
         guard let userId, userId == self.userId else { return [] }

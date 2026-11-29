@@ -6025,6 +6025,15 @@ final class ScreenshotTests: JPUITestCase {
         shoot(app, "86c-行った県の札（沖縄県・写真の県）")
         plus.tap()
         XCTAssertTrue(waitForLabel(summary, "行った 2 回"), "「＋ 1 回」で 2 回にならない: \(summary.label)")
+        // 札の中の「取り消す」と日付の行も、画面の上で 44pt を割らない（札 #763 見直し 1・2）
+        let undoInCard = app.buttons["visitedMap.undo"].firstMatch
+        XCTAssertTrue(undoInCard.waitForExistence(timeout: 3), "札の中に「取り消す」が出ない")
+        let dateRow = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "visitedMap.card.date.")).firstMatch
+        XCTAssertTrue(dateRow.waitForExistence(timeout: 3), "札に日付の行が無い")
+        print("measured [visited-card] undo=\(undoInCard.frame.height) dateRow=\(dateRow.frame.height) dateRowWidth=\(dateRow.frame.width)")
+        XCTAssertGreaterThanOrEqual(undoInCard.frame.height, 43.5, "札の中の「取り消す」が画面の上で 44pt 未満")
+        XCTAssertGreaterThanOrEqual(dateRow.frame.height, 43.5, "日付の行が画面の上で 44pt 未満")
+        XCTAssertGreaterThan(dateRow.frame.width, card.frame.width * 0.6, "日付の行の押せる所が行の幅になっていない")
         XCTAssertTrue(minus.isEnabled, "2 回にしても「− 1 回」が押せない")
         shoot(app, "86e-行った県の札（＋ 1 回を押した）")
         // スタンプの節 → 県のページ（札の中で積む）→ 戻る

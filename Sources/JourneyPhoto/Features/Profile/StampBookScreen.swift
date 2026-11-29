@@ -79,7 +79,7 @@ final class StampBookModel: ObservableObject {
     @Published private(set) var showingSaved = false
 
     /// 同じ起動の間だけ覚える前回の帳面と材料の目印（開き直したとき・圏外のときにすぐ出す）。1人分だけ。端末には書かない
-    private var memory: (userId: String, fingerprint: Int, book: StampBook, spots: [OfficialSpot])?
+    private var memory: (userId: String, fingerprint: Int, book: StampBook, spots: [OfficialSpot], prefectures: [String])?
     private var running: (userId: String, task: Task<Void, Never>)?
 
     /// 退会・ログアウトで前の人の帳面を残さない
@@ -162,8 +162,9 @@ final class StampBookModel: ObservableObject {
             async let match = environment.spots.fetchMatchIndex()
             let mine = try await photos
             guard let spotRows = await index else {
-                // 索引が読めなくても、写真の県は画面と同じ当て方（撮影地の文字）で出す（札と画面の数をそろえる）
-                VisitedPhotoPrefectures.shared.update(VisitedPhotoPrefectures.resolve(mine, spots: []), for: userId)
+                // 索引が読めなくても、写真の県は画面と同じ当て方（撮影地の文字）で出す（札と画面の数をそろえる）。
+                // 読んでいる間に人が替わっていたら書かない
+                writePhotoPrefectures(VisitedPhotoPrefectures.resolve(mine, spots: []), readBy: userId)
                 throw StampBookLoadError.noIndex
             }
             let table = await links
@@ -173,7 +174,8 @@ final class StampBookModel: ObservableObject {
                                             matchRows: matchIndex?.rows.count)
             showingSaved = false
             if let memory, memory.userId == userId, memory.fingerprint == key {
-                // 前回と同じ材料: 作り直さない（写真の県も同じ）
+                // 前回と同じ材料: 作り直さない。写真の県は書き直す（索引が読めなかった回の少ない数を残さない・見直し 5）
+                writePhotoPrefectures(memory.prefectures, readBy: userId)
                 phase = .loaded
                 return
             }
@@ -188,10 +190,10 @@ final class StampBookModel: ObservableObject {
             let (built, prefectures) = try await withTaskCancellationHandler { try await job.value } onCancel: { job.cancel() }
             // 作り終えた結果は覚える（閉じたあとでも次に使える）。人が替わっていたら捨てる
             guard memory == nil || memory?.userId == userId, running?.userId == userId else { return }
-            memory = (userId, key, built, spotRows)
+            memory = (userId, key, built, spotRows, prefectures)
             book = built
             spots = spotRows
-            VisitedPhotoPrefectures.shared.update(prefectures, for: userId)
+            writePhotoPrefectures(prefectures, readBy: userId)
             phase = .loaded
         } catch is CancellationError {
             return
@@ -204,6 +206,12 @@ final class StampBookModel: ObservableObject {
                 showingSaved = OfflineTripStore.isOffline(error)
             }
         }
+    }
+
+    /// 写真の県を置き場へ書く。止められていない、かつ今読んでいる人が読み始めた人のときだけ
+    private func writePhotoPrefectures(_ prefectures: [String], readBy userId: String) {
+        guard !Task.isCancelled else { return }
+        VisitedPhotoPrefectures.shared.update(prefectures, readBy: userId, current: running?.userId)
     }
 
     private enum StampBookLoadError: Error { case noIndex }

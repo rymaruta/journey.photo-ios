@@ -166,6 +166,14 @@ enum VisitedMapText {
         L("写真を投稿すると、撮った県が塗られます。地図を押して、行った県を足すこともできます。",
           "Post a photo and the prefecture where you took it is filled in. You can also tap the map to add places you\u{2019}ve been.")
     }
+    /// 記録の日（"2026-11-08" → 「2026年11月8日」）。読めなければそのまま
+    static func dayText(_ day: String) -> String {
+        let parts = day.split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 3 else { return day }
+        return L("\(parts[0])年\(parts[1])月\(parts[2])日", "\(parts[1])/\(parts[2])/\(parts[0])")
+    }
+    static var editDay: String { L("日付を直す", "Change date") }
+    static var doneEditingDay: String { L("閉じる", "Done") }
     static var postPhoto: String { L("写真を投稿する", "Post a photo") }
     /// 写真の県が読めなかった（失敗・圏外）。自分で足した県は端末の中なので出したまま
     static var failedPhotosTitle: String {

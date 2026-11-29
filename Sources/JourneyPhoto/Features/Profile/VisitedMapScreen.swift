@@ -150,6 +150,8 @@ struct VisitedMapScreen: View {
             model.seedPhotosForPreview(PreviewSession.visitedMapPhotoSeed)
             return
         }
+        // 読み始めた人。読み終えたときに今の人と違えば書かない（前の人の県を次の人の分にしない）
+        let reader = auth.userId
         model.beginLoadingPhotos()
         do {
             async let photos = environment.photos.myPhotos()
@@ -157,9 +159,11 @@ struct VisitedMapScreen: View {
             let loaded = try await photos
             // 台帳だけ読めなかった回は、撮影地の文字だけで県を探す（メダルより少なく出ることがある・次に開いたときに直る）
             let index = await spots
-            model.applyPhotos(loaded, spots: index ?? [])
+            guard !Task.isCancelled, auth.userId == reader else { return }
+            model.applyPhotos(loaded, spots: index ?? [], readBy: reader)
         } catch {
-            model.failPhotos()
+            guard !Task.isCancelled, auth.userId == reader else { return }
+            model.failPhotos(readBy: reader)
         }
     }
 

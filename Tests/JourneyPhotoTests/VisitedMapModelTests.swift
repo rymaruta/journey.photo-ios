@@ -141,6 +141,28 @@ final class VisitedMapModelTests: XCTestCase {
         XCTAssertEqual(place.prefectures(for: "u"), [])
     }
 
+    /// 🔴 札 #763 見直し 3: 写真を読んでいる間に人が替わったら、前の人の写真の県を次の人の分として書かない
+    func testPhotosReadByThePreviousPersonAreNotWritten() async throws {
+        let place = VisitedPhotoPrefectures()
+        let m = model(photoStore: place)
+        m.open(userId: "u")
+        m.beginLoadingPhotos()
+        // 読み終わる前に別の人に替わった
+        m.open(userId: "v")
+        m.applyPhotos([try photo("a", location: "長野県")], spots: [], readBy: "u")
+        XCTAssertEqual(m.record.count("長野県"), 0, "前の人の写真の県を次の人に塗った")
+        XCTAssertEqual(place.prefectures(for: "v"), [])
+        XCTAssertEqual(place.prefectures(for: "u"), [], "読み終えた時点の人でない分を置き場に書いた")
+        m.failPhotos(readBy: "u")
+        XCTAssertNotEqual(m.photosState, .failed, "前の人の失敗を次の人に出した")
+        // 置き場も、読み始めた人と今の人が違えば書かない（スタンプ帳の読み込み）
+        XCTAssertFalse(place.update(["長野県"], readBy: "u", current: "v"))
+        XCTAssertFalse(place.update(["長野県"], readBy: "u", current: nil))
+        XCTAssertEqual(place.prefectures(for: "u"), [])
+        XCTAssertTrue(place.update(["長野県"], readBy: "v", current: "v"))
+        XCTAssertEqual(place.prefectures(for: "v"), ["長野県"])
+    }
+
     /// 🔴 札 #763 確かめ役 8: 下書きの写真しかない県は塗らず、写真の帯も「写真 n 枚」も出さない（数える写真にそろえる）
     func testDraftPhotosAreNeitherPaintedNorShown() async throws {
         let m = model()
