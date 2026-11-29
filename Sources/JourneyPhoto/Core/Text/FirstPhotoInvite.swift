@@ -3,8 +3,8 @@ import Foundation
 /// **写真の無い観光スポットへの「この観光スポットの最初の1枚に」の誘い**（2026-11-29 判断・owner 承認「1〜3、全部進めて」・
 /// 集客の計画の案3）。
 ///
-/// 輪の「行く・撮る → 載せる」を太くする。写真0枚の観光スポットの頁は検索から外している（案1）ので、
-/// 写真が1枚入れば検索に戻る。
+/// 輪の「行く・撮る → 載せる」を太くする。写真0枚の観光スポットの頁（代表写真・作例・利用者の写真のどれも無い頁。
+/// Web の `spotPageHasPhotos`）は検索から外している（案1・2026-11-29 時点で 809 頁）ので、写真が1枚入れば検索に戻る。
 ///
 /// **置き場はホームの上の札（2026-11-29 判断）。** 投稿の画面の場所を選ぶ所にも置けるが、そこへ来るには
 /// 投稿 → 写真を選ぶ → 撮影地の欄、と先に3回押す。ホームの札なら、札を押すと**その写真と観光スポットが入った
@@ -14,9 +14,11 @@ import Foundation
 /// 端末の中で観光スポットの索引と突き合わせる。写真も位置もどこにも送らない（`DevelopTrips` と同じ）。
 /// 他人の写真は材料にしない（CLAUDE.md「他人の写真は、その人のもの」）。
 ///
-/// **写真が0枚かは、観光スポットの頁と同じ数え方**（`SpotPhotoLinks.spotId`——本人が選んだ `spotId` と、自動の結び）。
-/// 写しを作らない。数を読めていないとき（一覧・結びの表が読めない・圏外）は誘わない（`FirstPhoto.announces` と同じ
-/// 「言いすぎるより言わない」）。サーバー・DB・AI は使わない（費用 0円）
+/// **写真が0枚かは、Web の頁と同じ判定**（`spotPageHasPhotos`）。写しを作らず2つに分けて読む:
+/// - 代表写真・作例: 索引の行の `pagePhotos`（Web が同じ関数 `spotPageHasEditorialPhotos` で付ける）
+/// - 利用者の写真: 公開の一覧と `SpotPhotoLinks.spotId`（本人が選んだ `spotId` と自動の結び・観光スポットの頁と同じ）
+/// 数を読めていないとき（一覧・結びの表が読めない・`pagePhotos` を持たない古い索引・圏外）は誘わない
+/// （`FirstPhoto.announces` と同じ「言いすぎるより言わない」）。サーバー・DB・AI は使わない（費用 0円）
 enum FirstPhotoInvite {
 
     /// 誘う1件。写真は本人の端末の1枚
@@ -27,6 +29,12 @@ enum FirstPhotoInvite {
         let trip: LibraryTrip
         /// 写真から観光スポットまでの距離（km）
         let km: Double
+    }
+
+    /// 数える公開の一覧（ホームの全件。**ブロックで絞る前**——頁に並ぶ写真を数える）と、読めたか
+    struct Census: Equatable {
+        var photos: [Photo] = []
+        var known = false
     }
 
     /// 写真を観光スポットで撮ったと見なす距離（km）。**自動の結びと同じ線**（`SpotAutoLink.maxKm`・5km）。
@@ -48,7 +56,7 @@ enum FirstPhotoInvite {
         var links: SpotPhotoLinks?
         /// 圏外か（写真の数を確かめ直せないので誘わない）
         var offline: Bool
-        /// 一度出して押した・「出さない」を選んだ観光スポット（`FirstPhotoInviteMemory`）
+        /// 誘いから投稿できた・「出さない」を選んだ観光スポット（`FirstPhotoInviteMemory`）
         var declined: Set<String>
     }
 
@@ -56,13 +64,16 @@ enum FirstPhotoInvite {
     ///
     /// 選び方（2026-11-29 判断）: **新しく終わった旅から**見る（帰ってきたばかりの旅の方が載せたい気持ちが強い）。
     /// その旅で当たった観光スポットのうち、いちばん新しく撮った写真の場所。写真は**その観光スポットにいちばん近い1枚**
-    /// （同じ距離なら新しい方）。候補がたくさんあっても札は1枚で、押すか「出さない」を選ぶと次の候補に替わる
-    static func pick(_ input: Input) -> Hit? {
-        guard input.photosKnown, !input.offline, let links = input.links, !input.spots.isEmpty else { return nil }
-        let grid = SpotGrid(spots: input.spots)
+    /// （同じ距離なら新しい方）。候補がたくさんあっても札は1枚で、投稿するか「出さない」を選ぶと次の候補に替わる
+    /// - Parameter grid: 索引から作った升（控えてあれば渡す・`FirstPhotoInviteModel`）。nil ならここで作る
+    static func pick(_ input: Input, grid prebuilt: SpotGrid? = nil) -> Hit? {
+        guard input.photosKnown, !input.offline, let links = input.links, knowsPagePhotos(input.spots) else { return nil }
+        let grid = prebuilt ?? SpotGrid(spots: input.spots)
         guard !grid.isEmpty else { return nil }
-        // 写真のある観光スポット（自動の結びも数える・`FirstPhoto.count` と同じ数え方を1回で）
-        var photographed = Set<String>()
+        // 写真のある観光スポット: 代表写真か作例のある頁（索引の `pagePhotos`）と、利用者の写真が結ばれた頁
+        // （自動の結びも数える・`FirstPhoto.count` と同じ数え方を1回で）。**いちばん近い観光スポットを選んだあとで**見る
+        // ——写真のある観光スポットの方が近い写真は、そちらで撮ったものとして誘わない
+        var photographed = Set(input.spots.lazy.filter { $0.pagePhotos?.value == true }.map(\.spotId))
         for photo in input.photos {
             if let id = links.spotId(for: photo) { photographed.insert(id) }
         }
@@ -88,6 +99,12 @@ enum FirstPhotoInvite {
         return nil
     }
 
+    /// 索引が `pagePhotos` を持つか（Web が 2026-11-29 に足した印）。**1行も持たない索引は古い**ので、代表写真・作例の
+    /// 有無が分からず誘わない（今の索引では公開 4,733 行のうち 3,924 行が持つ）
+    static func knowsPagePhotos(_ spots: [OfficialSpot]) -> Bool {
+        spots.contains { $0.pagePhotos != nil }
+    }
+
     /// 結びの表を「読めた」と見なすか。**空の表は読めていない扱い**（`fetchPhotoLinks` は読めないと空を返す。
     /// 空のまま数えると、自動で結んだ写真しか無い観光スポットを0枚と言ってしまう）
     static func knownLinks(_ links: SpotPhotoLinks) -> SpotPhotoLinks? {
@@ -99,14 +116,14 @@ enum FirstPhotoInvite {
     // 案の模型は題「（観光スポットの名前）の最初の1枚に」・2行目「この場所の頁には、まだ写真がありません」だった。
     // 上の札は題も2行目も1行（`HomeTopCardView.lineLimit`・背 116）で、字の幅は 6.9 インチでも明朝 18 の約12字。
     // 「ひがし茶屋街の最初の1枚に」（13字）で「最初の1枚に」が切れて意味が消えるので、**題は観光スポットの名前だけ**
-    // （季節の札と同じ）、2行目を「まだ写真がありません」、3行目をどの写真か、にした。「最初の1枚」は眉の読み上げと、
-    // 投稿のあとの知らせ（`FirstPhoto.postedTitle`）で言う
+    // （季節の札と同じ）、2行目を「この観光スポットの写真はまだありません」、3行目をどの写真か、にした。「最初の1枚」は
+    // 眉の読み上げと、投稿のあとの知らせ（`FirstPhoto.postedTitle`）で言う
 
     /// 札の眉（英字）と、その読み上げ
     static let eyebrow = "FIRST PHOTO"
     static var eyebrowSpoken: String { L("最初の1枚", "First photo") }
-    /// 札の2行目（`FirstPhoto.emptyTitle` と同じ言葉）
-    static var line: String { FirstPhoto.emptyTitle }
+    /// 札の2行目（約17字。6.9 インチの札の字の幅に入る）
+    static var line: String { L("この観光スポットの写真はまだありません", "No photos of this spot yet") }
     /// 札の3行目（どの写真か）「11月3日に撮った写真」。日は撮った土地の暦（旅の時間帯）
     static func shotLine(_ date: Date, timeZone: TimeZone) -> String {
         var calendar = Calendar(identifier: .gregorian)
@@ -115,8 +132,8 @@ enum FirstPhotoInvite {
         let month = parts.month ?? 0, day = parts.day ?? 0
         return L("\(month)月\(day)日に撮った写真", "Your photo from \(month)/\(day)")
     }
-    /// 札の右下のボタン（押すと投稿の画面）
-    static var postLabel: String { L("載せる", "Post") }
+    /// 札の右下のボタン（押すと投稿の画面）。投稿の画面の主ボタンと同じ言葉
+    static var postLabel: String { L("投稿する", "Post") }
     /// 札の読み上げの補い
     static var hint: String {
         L("この写真を、この観光スポットの最初の1枚として投稿する画面を開きます", "Opens a new post of this photo as the first one here")
@@ -124,7 +141,7 @@ enum FirstPhotoInvite {
     /// ⋯ の中の「出さない」
     static var muteTitle: String { L("この観光スポットは出さない", "Don't suggest this spot") }
     /// 写真を読めなかったとき（iCloud から落とせなかった）の札の3行目。**その場で知らせる**（真ん中の窓は出さない・
-    /// 人間工学の「必ず」7）。札と「載せる」はそのまま残り、押し直せる。右下の「載せる」に潜らない長さ（約13字）
+    /// 人間工学の「必ず」7）。札と「投稿する」はそのまま残り、押し直せる。右下の「投稿する」に潜らない長さ（約13字）
     static var unreadable: String { L("写真を読み込めませんでした", "Couldn't load the photo") }
 
     /// 投稿の画面を**公開で始める**か（2026-11-29 判断）。この札は観光スポットの頁に載せるための入口なので公開で始める
@@ -183,7 +200,8 @@ struct SpotGrid {
     }
 }
 
-/// 一度出して押した・「出さない」を選んだ観光スポット（端末の中だけ・人ごと）。**同じ観光スポットを何度も誘わない**
+/// 誘いから投稿できた・「出さない」を選んだ観光スポット（端末の中だけ・人ごと）。**同じ観光スポットを何度も誘わない**。
+/// 2026-11-29 判断: 札を押しただけでは付けない——投稿の画面が開かなかった・投稿をやめたときは、また誘ってよい
 final class FirstPhotoInviteMemory {
     /// 覚えておく数の上限（古いものから忘れる）
     static let limit = 300
@@ -200,7 +218,7 @@ final class FirstPhotoInviteMemory {
         Set(list(for: userId))
     }
 
-    /// 出さない印を付ける（押した・「出さない」を選んだ）
+    /// 出さない印を付ける（誘いから投稿できた・「出さない」を選んだ）
     func decline(_ spotId: String, for userId: String?) {
         guard let userId else { return }
         var ids = list(for: userId).filter { $0 != spotId }

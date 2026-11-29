@@ -5845,7 +5845,7 @@ final class ScreenshotTests: JPUITestCase {
             // 入口はタブの頭の、横に送る荷札の列（札 #714）。下に隠れていれば上へ、右の外なら列を左へ払う。
             // **画面の外の要素に `isHittable` を聞かない**（横の列の外の札に聞くと XCTest が落ちる・Mac run 1222）
             let bottom = app.windows.firstMatch.frame.maxY - 100
-            func onScreen() -> Bool { entry.exists && !entry.frame.isEmpty && app.frame.contains(entry.frame) }
+            func onScreen() -> Bool { isOnScreen(entry, in: app) }
             var swipes = 0
             while entry.exists, entry.frame.maxY > bottom || !onScreen() || !entry.isHittable, swipes < 6 {
                 if entry.frame.maxY > bottom {
@@ -7515,10 +7515,7 @@ final class ScreenshotTests: JPUITestCase {
     private func revealTab(_ tab: XCUIElement, in app: XCUIApplication, toLeft: Bool) {
         let width = app.windows.firstMatch.frame.width
         let origin = app.coordinate(withNormalizedOffset: .zero)
-        func onScreen() -> Bool {
-            let f = tab.frame
-            return !f.isEmpty && f.minX >= 0 && f.maxX <= width
-        }
+        func onScreen() -> Bool { isOnScreen(tab, in: app) }
         var slides = 0
         while !onScreen(), slides < 6 {
             let y = tab.frame.midY
@@ -11235,7 +11232,7 @@ final class ScreenshotTests: JPUITestCase {
 
     /// **写真の無い観光スポットへの「最初の1枚に」**（2026-11-29・集客の計画の案3・`FirstPhotoInvite`）。見本の旅（金沢のあたり・
     /// 同梱の絵）の撮影地が、本番の索引で写真の無い観光スポットの近くなら、ホームの上の札に誘いが出る。札 → 「出さない」（次の候補か、
-    /// 札が消える）→ 次の候補の「載せる」→ 観光スポットの入った投稿の画面、の順に撮る。
+    /// 札が消える）→ 次の候補の「投稿する」→ 観光スポットの入った投稿の画面、の順に撮る。
     /// 写真の数は本番の一覧で決まる（見本ではない）ので、**出なければ撮らずに抜ける**（ScreenshotTests の決まり）
     func testCapturesFirstPhotoInvite() {
         // 誘いの印（`FirstPhotoInviteMemory`）は起動の引数で空にしない——引数の値は書いた印より先に読まれ、「出さない」が効かなくなる
@@ -11273,8 +11270,8 @@ final class ScreenshotTests: JPUITestCase {
             return
         }
         bringTopCardIntoView(app.buttons["home.firstPhoto"].firstMatch, in: app)
-        guard expect(isOnScreen(post, in: app), "画面に入った「載せる」", app) else { return }
-        XCTAssertGreaterThanOrEqual(post.frame.height, 44, "「載せる」の当たりが 44pt 未満")
+        guard expect(isOnScreen(post, in: app), "画面に入った「投稿する」", app) else { return }
+        XCTAssertGreaterThanOrEqual(post.frame.height, 44, "「投稿する」の当たりが 44pt 未満")
         post.tap()
         // 投稿の画面の観光スポットの帯（`UploadView.spotBanner`）。投稿はしない（「投稿する」は押さない）
         let banner = app.staticTexts["観光スポットの写真として投稿"].firstMatch
@@ -11297,7 +11294,9 @@ final class ScreenshotTests: JPUITestCase {
         }
     }
 
-    /// 要素の枠が画面の幅の中にあるか（横にめくる並びの外は false）
+    /// 要素の枠が画面の幅の中に入りきっているか（横に送る並びの外は false）。**画面の外の要素に `isHittable` を聞かない**
+    /// ——横の並びの外の札に聞くと XCTest が「押す点を決められない」で落ちる（Mac run 525・1222・1919）。
+    /// 横に送る列を見る試験はこれを使う（2026-11-29 に、同じ形の写しを1つにまとめた）
     private func isOnScreen(_ element: XCUIElement, in app: XCUIApplication) -> Bool {
         guard element.exists else { return false }
         let frame = element.frame, screen = app.frame

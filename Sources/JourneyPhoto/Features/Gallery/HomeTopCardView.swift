@@ -35,9 +35,9 @@ struct HomeTopCardView: View {
     /// 公開の写真の一覧と、フォローしている人（友達が行きたい場所で撮った札・札 #710 の案9・`FriendWish`）
     var friendPhotos: [Photo] = []
     var followingIds: Set<String> = []
-    /// 公開の写真の一覧（`themePhotos`）を読めたか。写真の無い観光スポットへの誘い（`FirstPhotoInvite`）は、読めたときだけ
-    /// 「まだ写真がありません」と言う（2026-11-29）
-    var publicPhotosKnown: Bool = false
+    /// 写真の無い観光スポットへの誘い（`FirstPhotoInvite`）が数える公開の一覧（**ブロックで絞る前**の全件）と、
+    /// 読めたか（読めたときだけ誘う・2026-11-29）
+    var inviteCensus: FirstPhotoInvite.Census = .init()
     var scrolledAway: Bool = false
 
     @EnvironmentObject private var auth: AuthStore
@@ -131,15 +131,8 @@ struct HomeTopCardView: View {
     @State private var friendTalk: FriendWish.Hit?
     private let friendWishMemory = FriendWishMemory()
 
-    /// 写真の無い観光スポットへの誘い（2026-11-29・集客の計画の案3・`FirstPhotoInvite`）。自動の結びの表（nil は読めていない）・
-    /// 表を書き換えた番号・印（押した・出さない）を書き換えた番号・写真を読んでいる間・読めなかった知らせ
-    @State private var photoLinks: SpotPhotoLinks?
-    @State private var linksRevision = 0
-    @State private var inviteRevision = 0
-    @State private var invitePreparing = false
-    /// 読めなかった写真（札の3行目で「もう一度」を出す）
-    @State private var inviteUnreadable: String?
-    private let inviteMemory = FirstPhotoInviteMemory()
+    /// 写真の無い観光スポットへの誘い（2026-11-29・集客の計画の案3・`FirstPhotoInviteModel`）
+    @ObservedObject private var invite = FirstPhotoInviteModel.shared
 
     private let opened = OpenedTripBooks()
     private let developStore = DevelopProgressStore()
@@ -170,7 +163,11 @@ struct HomeTopCardView: View {
             .task(id: "\(auth.userId ?? "-")#\(reloadToken)#\(returnReloads)") { await load() }
             .task { await loadSpots() }
             // 写真の無い観光スポットへの誘いが数える、自動の結びの表（ログイン中だけ・索引と同じ控えの口）
-            .task(id: "links#\(auth.userId ?? "-")#\(reloadToken)") { await loadPhotoLinks() }
+            .task(id: "links#\(auth.userId ?? "-")#\(reloadToken)") {
+                guard auth.userId != nil else { return }
+                let links = await environment.spots.fetchPhotoLinks()
+                if !Task.isCancelled { invite.useLinks(links) }
+            }
             // 札・段・当日の行に出るスポットの詳細（写真・季節の文）。分けた置き場の索引だけの行のときだけ読む
             // （`SpotDetailNeeds`・2026-10-07）。重ねたら鍵が空になって止まる
             .task(id: SpotDetailNeeds.key(detailNeeds(choices))) { await loadDetails(choices) }
@@ -272,44 +269,10 @@ struct HomeTopCardView: View {
         }
     }
 
-    /// 写真の無い観光スポットへの誘い（2026-11-29・`FirstPhotoInvite.pick`）。材料が変わったときだけ探す
+    /// 写真の無い観光スポットへの誘い（2026-11-29・`FirstPhotoInviteModel.hit`。材料が変わったときだけ探す）
     private var firstPhotoHit: FirstPhotoInvite.Hit? {
-        guard let me = auth.userId else { return nil }
-        let books = deviceBooks
-        let offline = connectivity.isOffline
-        let key = HomeTopCardMemo.FirstPhotoKey(trips: books, spotsRevision: spotsRevision, photos: themePhotos,
-                                                photosKnown: publicPhotosKnown, linksRevision: linksRevision, offline: offline,
-                                                me: me, revision: inviteRevision)
-        return memo.firstPhotoHit(key) {
-            FirstPhotoInvite.pick(.init(trips: books, spots: spots, photos: themePhotos, photosKnown: publicPhotosKnown,
-                                        links: photoLinks.flatMap(FirstPhotoInvite.knownLinks), offline: offline,
-                                        declined: inviteMemory.declined(for: me)))
-        }
-    }
-
-    /// 誘いの札を押した: その写真を読み、観光スポットを入れた投稿の画面を開く（`RootView` の投稿のシート・現像と同じ道）。
-    /// **開いたら、その観光スポットはもう誘わない**（投稿をやめても同じ札をくり返さない）。読めなければ知らせて札は残す
-    private func openInvite(_ hit: FirstPhotoInvite.Hit) {
-        guard !invitePreparing else { return }
-        invitePreparing = true
-        Task {
-            let loaded = await DevelopPhotos.prepare(ids: [hit.shot.id], trip: hit.trip)
-            invitePreparing = false
-            guard !loaded.photos.isEmpty else {
-                inviteUnreadable = hit.shot.id
-                return
-            }
-            inviteUnreadable = nil
-            declineInvite(hit)
-            TabRouter.shared.openDevelopUpload(loaded.photos, published: FirstPhotoInvite.startsPublic,
-                                               spot: UploadSpotTarget(hit.spot).announcing(true))
-        }
-    }
-
-    /// その観光スポットをもう誘わない（押した・⋯ の「出さない」）
-    private func declineInvite(_ hit: FirstPhotoInvite.Hit) {
-        inviteMemory.decline(hit.spot.spotId, for: auth.userId)
-        inviteRevision += 1
+        invite.hit(me: auth.userId, trips: deviceBooks, spots: spots, spotsRevision: spotsRevision,
+                   photos: inviteCensus.photos, photosKnown: inviteCensus.known, offline: connectivity.isOffline)
     }
 
     /// 出した札に印を付ける（同じ人と同じ場所の組は1回・1日に1枚）
@@ -584,26 +547,27 @@ struct HomeTopCardView: View {
             .onAppear { recordFriendWish(hit) }
             .accessibilityIdentifier("home.friendWish")
         case .firstPhoto(let hit):
-            // 写真の無い観光スポットへの誘い（2026-11-29・集客の計画の案3）。左は本人の写真（色のまま）、右下の「載せる」と札のどこを
+            // 写真の無い観光スポットへの誘い（2026-11-29・集客の計画の案3）。左は本人の写真（色のまま）、右下の「投稿する」と札のどこを
             // 押しても同じ（投稿の画面）。押す回数: 札 → 投稿する の2回
             Button {
-                openInvite(hit)
+                Task { await invite.open(hit) }
             } label: {
                 card(eyebrow: FirstPhotoInvite.eyebrow, eyebrowLabel: FirstPhotoInvite.eyebrowSpoken,
                      title: hit.spot.name,
                      line: FirstPhotoInvite.line,
-                     detail: inviteUnreadable == hit.shot.id
+                     detail: invite.unreadable == hit.shot.id
                         ? FirstPhotoInvite.unreadable
                         : FirstPhotoInvite.shotLine(hit.shot.date, timeZone: hit.trip.timeZone),
                      backdrop: nil, ownShot: hit.shot.id, trailingSymbol: nil, detailTruncation: .tail,
                      reservesMenu: true, inCarousel: inCarousel)
             }
             .buttonStyle(.plain)
-            .disabled(invitePreparing)
+            .disabled(invite.preparing)
             .accessibilityHint(FirstPhotoInvite.hint)
             .accessibilityIdentifier("home.firstPhoto")
-            .firstPhotoInviteActions(inCarousel: inCarousel, preparing: invitePreparing,
-                                     post: { openInvite(hit) }, mute: { declineInvite(hit) })
+            .firstPhotoInviteActions(inCarousel: inCarousel, preparing: invite.preparing,
+                                     post: { Task { await invite.open(hit) } },
+                                     mute: { invite.decline(hit.spot.spotId, userId: auth.userId) })
         case .swipe(let cover):
             // 押すと全画面の払う画面。**札の上で払う操作は置かない**（札の並びは横にめくるので、指を取り合う）。
             // 未ログインでも開ける（払った「行きたい」は端末に入り、ログインで引き継ぐ）
@@ -779,15 +743,6 @@ struct HomeTopCardView: View {
         spotsRevision &+= 1
         PerfRecorder.shared.mark("home.spots.loaded")
         scheduleSeasonReminder()
-    }
-
-    /// 自動の結びの表（`OfficialSpotService.fetchPhotoLinks`・控え 60秒）。ログインしていなければ読まない（誘いはログイン中だけ）
-    private func loadPhotoLinks() async {
-        guard auth.userId != nil else { return }
-        let links = await environment.spots.fetchPhotoLinks()
-        guard !Task.isCancelled else { return }
-        photoLinks = links
-        linksRevision &+= 1
     }
 
     /// 札・段・当日の行に出る、まだ索引だけのスポット

@@ -1457,9 +1457,14 @@ struct RootView: View {
         }
     }
 
-    /// 投稿画面。旅の写真から来たときは、その写真を並べて**非公開で**始める
+    /// 投稿画面。旅の写真から来たときは、その写真を並べて**非公開で**始める。
+    /// 写真の無い観光スポットへの誘いから来たとき（`pendingTripSpot`・2026-11-29）は、その観光スポットを行き先にして公開で始め、
+    /// その観光スポットの写真が上がったら、もう誘わない（`FirstPhotoInviteModel.notePosted`）
     private var uploadSheet: some View {
-        NavigationStack {
+        // 送るのは画面を閉じたあと（裏の係）なので、行き先と人は**開いたときの値**を持たせる
+        let inviteSpot = pendingTripSpot
+        let userId = auth.userId
+        return NavigationStack {
             UploadView(initialTag: pendingThemeTag, spot: pendingTripSpot, initialPhotos: pendingTripPhotos,
                        startPrivate: DevelopTrips.uploadStartsPrivate(hasTripPhotos: !pendingTripPhotos.isEmpty,
                                                                    chosePublic: pendingTripPublic),
@@ -1467,7 +1472,10 @@ struct RootView: View {
                        resumeJournal: resumeJournalId,
                        openDraft: openPostDraftId,
                        // 上がった写真をマイページ・ホームに先に並べる（`TabRouter.lastPosted`）
-                       onSaved: { tabRouter.notePosted($0) })
+                       onSaved: { photo in
+                           tabRouter.notePosted(photo)
+                           FirstPhotoInviteModel.shared.notePosted(photo, spot: inviteSpot, userId: userId)
+                       })
         }
     }
 

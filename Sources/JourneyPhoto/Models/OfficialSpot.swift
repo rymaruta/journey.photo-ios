@@ -66,6 +66,9 @@ struct OfficialSpot: Decodable, Identifiable, Equatable {
     var timeKinds: LenientStringList? = nil
     /// 索引の「写真が詳細にある」
     var hasImage: LenientFlag? = nil
+    /// 索引の「頁に代表写真か作例がある」（Web の `spotPageHasEditorialPhotos`・利用者の写真は数えない・2026-11-29）。
+    /// 写真の無い観光スポットへの誘い（`FirstPhotoInvite`）が読む。古い索引・古い置き場の行には無い（nil）
+    var pagePhotos: LenientFlag? = nil
     /// 索引の別名（`spot-search.json` と同じもの）。古い置き場の行には無い
     var aliases: LenientStringList? = nil
     /// 詳細の区分（`/app/data/spot-feed/<shard>.json`）。**サービスが付ける**（JSON の鍵ではない）
@@ -76,7 +79,7 @@ struct OfficialSpot: Decodable, Identifiable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case spotId, slug, name, nameEn, reading, region, coords, category, summary, stage,
-             draftedAt, verifiedAt, image, seasonalGuide, timeOfDayGuide, timeZone, hasImage, aliases
+             draftedAt, verifiedAt, image, seasonalGuide, timeOfDayGuide, timeZone, hasImage, pagePhotos, aliases
         case seasonKinds = "seasons"
         case timeKinds = "times"
     }

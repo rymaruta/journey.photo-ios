@@ -11,10 +11,13 @@ final class FirstPhotoInviteTests: XCTestCase {
     /// 2026-11-03 09:00 JST
     private let base = Date(timeIntervalSince1970: 1_793_664_000)
 
-    private func spot(_ id: String, lat: Double, lng: Double, stage: String = "published") throws -> OfficialSpot {
-        let json = "{\"spotId\":\"\(id)\",\"slug\":\"\(id)\",\"name\":\"名所\(id)\",\"stage\":\"\(stage)\","
-            + "\"coords\":{\"lat\":\(lat),\"lng\":\(lng)}}"
-        return try JSONDecoder.api.decode(OfficialSpot.self, from: Data(json.utf8))
+    /// 索引の行。`pagePhotos` は Web の印（代表写真か作例がある）。nil は印を持たない古い索引の行
+    private func spot(_ id: String, lat: Double, lng: Double, stage: String = "published",
+                      pagePhotos: Bool? = false) throws -> OfficialSpot {
+        var json = "{\"spotId\":\"\(id)\",\"slug\":\"\(id)\",\"name\":\"名所\(id)\",\"stage\":\"\(stage)\","
+            + "\"coords\":{\"lat\":\(lat),\"lng\":\(lng)}"
+        if let pagePhotos { json += ",\"pagePhotos\":\(pagePhotos)" }
+        return try JSONDecoder.api.decode(OfficialSpot.self, from: Data((json + "}").utf8))
     }
 
     private func photo(_ id: String, spotId: String? = nil) throws -> Photo {
@@ -85,7 +88,6 @@ final class FirstPhotoInviteTests: XCTestCase {
 
     /// 自動の結びと同じ 5km の線。超えたら誘わない
     func testFartherThanAutoLinkDistanceIsNotInvited() throws {
-        XCTAssertEqual(FirstPhotoInvite.nearKm, SpotAutoLink.maxKm)
         let fuji = try spot("fuji", lat: 35.3606, lng: 138.7274)
         let near = trip("t1", [shot("a", hours: 0, lat: 35.3606 + 4.0 / 111, lng: 138.7274)])
         let far = trip("t2", [shot("b", hours: 0, lat: 35.3606 + 6.0 / 111, lng: 138.7274)])
@@ -188,7 +190,6 @@ final class FirstPhotoInviteTests: XCTestCase {
 
     /// 言葉は案の模型どおり。「この場所」・中黒・急かす言葉は使わない
     func testWords() {
-        XCTAssertEqual(FirstPhotoInvite.line, FirstPhoto.emptyTitle, "観光スポットの頁と言葉が違う")
         XCTAssertEqual(FirstPhotoInvite.shotLine(base, timeZone: tokyo), L("11月3日に撮った写真", "Your photo from 11/3"))
         let words = [FirstPhotoInvite.line, FirstPhotoInvite.shotLine(base, timeZone: tokyo),
                      FirstPhotoInvite.postLabel, FirstPhotoInvite.hint, FirstPhotoInvite.muteTitle, FirstPhotoInvite.unreadable]
@@ -197,7 +198,6 @@ final class FirstPhotoInviteTests: XCTestCase {
             XCTAssertFalse(text.contains("・") || text.contains("·"), text)
             for word in ["急いで", "今だけ", "誰より先に", "一番乗り", "捨てる"] { XCTAssertFalse(text.contains(word), text) }
         }
-        XCTAssertTrue(FirstPhotoInvite.startsPublic, "観光スポットの頁に載せる入口なのに非公開で始めた")
     }
 
     // MARK: - ホームの札の並び
@@ -222,19 +222,112 @@ final class FirstPhotoInviteTests: XCTestCase {
         XCTAssertFalse(HomeTopCard.priority(for: .guest).contains("firstPhoto"))
     }
 
-    /// 材料が同じなら探し直さない（body のたびに索引を突き合わせない）
-    func testMemoComputesOnlyWhenInputsChange() throws {
-        let memo = HomeTopCardMemo()
+    // MARK: - 代表写真・作例（Web の `pagePhotos`）
+
+    /// 🔴 代表写真か作例のある頁（索引の `pagePhotos`）は「写真あり」。誘わない。いちばん近い観光スポットの判定にも入る
+    func testSpotsWithCoverOrSamplesAreNotInvited() throws {
         let t = trip("t1", [shot("a", hours: 0, lat: 36.5625, lng: 136.6620)])
-        let key = HomeTopCardMemo.FirstPhotoKey(trips: [t], spotsRevision: 1, photos: [], photosKnown: true, linksRevision: 1,
-                                                offline: false, me: "me", revision: 0)
-        _ = memo.firstPhotoHit(key) { nil }
-        _ = memo.firstPhotoHit(key) { nil }
-        XCTAssertEqual(memo.firstPhotoComputes, 1)
-        let declined = HomeTopCardMemo.FirstPhotoKey(trips: [t], spotsRevision: 1, photos: [], photosKnown: true,
-                                                     linksRevision: 1, offline: false, me: "me", revision: 1)
-        _ = memo.firstPhotoHit(declined) { nil }
-        XCTAssertEqual(memo.firstPhotoComputes, 2, "「出さない」を選んだのに探し直さない")
+        let withCover = try spot("kenrokuen", lat: 36.5621, lng: 136.6627, pagePhotos: true)
+        XCTAssertNil(FirstPhotoInvite.pick(input(trips: [t], spots: [withCover])),
+                     "代表写真か作例が並ぶ頁に「まだ写真がありません」と誘った")
+        // 代表写真のある観光スポットのすぐ近くの写真を、少し先の写真の無い観光スポットに誘わない
+        let empty = try spot("empty", lat: 36.5800, lng: 136.6620)
+        XCTAssertNil(FirstPhotoInvite.pick(input(trips: [t], spots: [withCover, empty])))
+        // 印の無い（false の）行は今までどおり
+        XCTAssertEqual(FirstPhotoInvite.pick(input(trips: [t], spots: [try spot("kenrokuen", lat: 36.5621, lng: 136.6627)]))?
+            .spot.spotId, "kenrokuen")
+    }
+
+    /// 🔴 `pagePhotos` を1行も持たない索引（古い索引・古い置き場）は、代表写真・作例の有無が分からないので誘わない
+    func testOldIndexWithoutPagePhotosIsNotInvited() throws {
+        let t = trip("t1", [shot("a", hours: 0, lat: 36.5625, lng: 136.6620)])
+        let old = try spot("kenrokuen", lat: 36.5621, lng: 136.6627, pagePhotos: nil)
+        XCTAssertFalse(FirstPhotoInvite.knowsPagePhotos([old]))
+        XCTAssertNil(FirstPhotoInvite.pick(input(trips: [t], spots: [old])), "古い索引で誘った")
+    }
+
+    // MARK: - 誘いの状態（`FirstPhotoInviteModel`）
+
+    @MainActor
+    private func model() throws -> (FirstPhotoInviteModel, UserDefaults) {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "FirstPhotoInviteModel.\(UUID().uuidString)"))
+        return (FirstPhotoInviteModel(memory: FirstPhotoInviteMemory(defaults: defaults)), defaults)
+    }
+
+    @MainActor
+    private func hit(_ m: FirstPhotoInviteModel, trips: [LibraryTrip], spots: [OfficialSpot], photos: [Photo] = [],
+                     revision: Int = 1) -> FirstPhotoInvite.Hit? {
+        m.hit(me: "me", trips: trips, spots: spots, spotsRevision: revision, photos: photos, photosKnown: true, offline: false)
+    }
+
+    /// 🔴 結びの表は「読めた」ときだけ使う（空の表は読めていない扱い・`knownLinks`）。配線を外すと空の表で誘ってしまう
+    @MainActor
+    func testModelTreatsEmptyLinksAsUnknown() throws {
+        let (m, _) = try model()
+        let kenroku = try spot("kenrokuen", lat: 36.5621, lng: 136.6627)
+        let t = trip("t1", [shot("a", hours: 0, lat: 36.5625, lng: 136.6620)])
+        XCTAssertNil(hit(m, trips: [t], spots: [kenroku]), "結びの表を読む前に誘った")
+        m.useLinks(.empty)
+        XCTAssertNil(hit(m, trips: [t], spots: [kenroku]), "空の結びの表（読めなかった）で誘った")
+        m.useLinks(links())
+        XCTAssertEqual(hit(m, trips: [t], spots: [kenroku])?.spot.spotId, "kenrokuen")
+        XCTAssertNil(m.hit(me: nil, trips: [t], spots: [kenroku], spotsRevision: 1, photos: [], photosKnown: true, offline: false),
+                     "ログインしていないのに誘った")
+    }
+
+    /// 結びの表が同じ中身なら番号を上げない（ホームの読み直しのたびに探し直さない）
+    @MainActor
+    func testSameLinksDoNotBumpRevision() throws {
+        let (m, _) = try model()
+        m.useLinks(links())
+        let first = m.revision
+        m.useLinks(links())
+        XCTAssertEqual(m.revision, first, "同じ結びの表で探し直す")
+        m.useLinks(links(["p": "x"]))
+        XCTAssertEqual(m.revision, first + 1)
+    }
+
+    /// 🔴 押しただけでは印を付けない。投稿できた（その観光スポットの `spotId` で上がった）・「出さない」のときだけ
+    @MainActor
+    func testMarksOnlyWhenPostedOrMuted() async throws {
+        let (m, _) = try model()
+        m.useLinks(links())
+        let kenroku = try spot("kenrokuen", lat: 36.5621, lng: 136.6627)
+        let t = trip("t1", [shot("a", hours: 0, lat: 36.5625, lng: 136.6620)])
+        let found = try XCTUnwrap(hit(m, trips: [t], spots: [kenroku]))
+        let router = TabRouter()
+        let prepared = ImagePreparer.Prepared(data: Data([1]), fileName: "photo.jpg", contentType: "image/jpeg", exif: nil,
+                                              coords: nil, takenOn: nil)
+        await m.open(found, prepare: { _ in [prepared] }, router: router)
+        // 投稿の画面へ: 写真・公開で始める・観光スポット（「最初の1枚になりました」と言う）が渡る
+        let request = try XCTUnwrap(router.takePendingDevelopUpload())
+        XCTAssertEqual(request.photos.map(\.data), [Data([1])])
+        XCTAssertTrue(request.published, "誘いから開いた投稿が非公開で始まる")
+        XCTAssertEqual(request.spot?.spotId, "kenrokuen", "投稿の画面に観光スポットが渡らない")
+        XCTAssertEqual(request.spot?.announcesFirst, true)
+        XCTAssertEqual(hit(m, trips: [t], spots: [kenroku])?.spot.spotId, "kenrokuen", "押しただけで誘わなくなった（投稿をやめたら、また誘ってよい）")
+        // 別の観光スポットの写真が上がっても印を付けない
+        m.notePosted(try photo("p1", spotId: "other"), spot: request.spot, userId: "me")
+        XCTAssertNotNil(hit(m, trips: [t], spots: [kenroku]))
+        m.notePosted(try photo("p2", spotId: "kenrokuen"), spot: request.spot, userId: "me")
+        XCTAssertNil(hit(m, trips: [t], spots: [kenroku]), "誘いから投稿できたのに、また誘った")
+    }
+
+    /// 写真を読めなかったら投稿の画面を開かず、札で知らせる（印は付けない）
+    @MainActor
+    func testUnreadablePhotoKeepsTheCard() async throws {
+        let (m, _) = try model()
+        m.useLinks(links())
+        let kenroku = try spot("kenrokuen", lat: 36.5621, lng: 136.6627)
+        let t = trip("t1", [shot("a", hours: 0, lat: 36.5625, lng: 136.6620)])
+        let found = try XCTUnwrap(hit(m, trips: [t], spots: [kenroku]))
+        let router = TabRouter()
+        await m.open(found, prepare: { _ in [] }, router: router)
+        XCTAssertNil(router.takePendingDevelopUpload(), "読めない写真で投稿の画面を開いた")
+        XCTAssertEqual(m.unreadable, "a")
+        XCTAssertFalse(m.preparing)
+        m.decline("kenrokuen", userId: "me")
+        XCTAssertNil(hit(m, trips: [t], spots: [kenroku]), "「出さない」を選んだのに、また誘った")
     }
 
     // MARK: - 投稿の画面

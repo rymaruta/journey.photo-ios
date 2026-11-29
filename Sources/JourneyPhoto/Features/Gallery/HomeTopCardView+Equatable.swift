@@ -23,7 +23,7 @@ extension HomeTopCardView: Equatable {
     nonisolated var drawnInputs: HomeTopCardViewInputs {
         HomeTopCardViewInputs(themePhotos: themePhotos, myPhotos: myPhotos, myPhotosKnown: myPhotosKnown,
                               reloadToken: reloadToken, friendPhotos: friendPhotos, followingIds: followingIds,
-                              scrolledAway: scrolledAway, publicPhotosKnown: publicPhotosKnown)
+                              scrolledAway: scrolledAway, inviteCensus: inviteCensus)
     }
 }
 
@@ -36,5 +36,5 @@ struct HomeTopCardViewInputs: Equatable {
     let friendPhotos: [Photo]
     let followingIds: Set<String>
     let scrolledAway: Bool
-    let publicPhotosKnown: Bool
+    let inviteCensus: FirstPhotoInvite.Census
 }
