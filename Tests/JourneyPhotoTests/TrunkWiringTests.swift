@@ -34,7 +34,7 @@ final class TrunkWiringTests: XCTestCase {
 
     /// 🔴 全画面の点検（2026-10-21・99-部品箱）: 「集めた部品・硬貨・かけら」が同じ大きさの札3つで並び、
     /// どれが大事か読めなかった。2026-11-23（札 #711）: 上は付けた姿が見える小さいトランクと集めた数1つ、
-    /// 硬貨とかけらは下の帯にまとめる
+    /// 硬貨は下の帯（2026-11-29 札 #763: かけらはやめた）
     func testPartsBoxLeadsWithTrunkAndCollectedCount() throws {
         let box = try source("Features/Trunk/TrunkPartsBoxView.swift")
         let start = try XCTUnwrap(box.range(of: "private func preview("))
@@ -43,11 +43,9 @@ final class TrunkWiringTests: XCTestCase {
         XCTAssertTrue(preview.contains("TrunkFigure(model: state.effectiveModel"), "部品箱にトランクが見えない")
         XCTAssertTrue(preview.contains("parts: state.equipped"), "付けた部品がトランクに映らない")
         XCTAssertTrue(preview.contains("\"trunk.parts.collected\""), "集めた数が無い")
-        XCTAssertFalse(preview.contains("TrunkFragmentTicketView"), "かけらが上に戻っている")
         XCTAssertEqual(preview.components(separatedBy: ".trunkCard(").count - 1, 1, "上の札が1枚でない")
         let dock = try XCTUnwrap(box.range(of: "private func dock("))
         let rest = box[dock.lowerBound...]
-        XCTAssertTrue(rest.contains("TrunkFragmentTicketView(filled: state.fragments, width: 40)"), "下の帯にかけらの切符が無い")
         XCTAssertTrue(rest.contains("\"trunk.parts.coins\""), "下の帯から機械へ行けない")
     }
 
@@ -303,7 +301,7 @@ final class TrunkWiringTests: XCTestCase {
         let main = try source("Features/Trunk/TrunkView.swift")
         // 2026-11-23（札 #711）: 入口は大きいボタンと4つのカード。目印は今までの行の名前のまま（`TrunkHome.identifier`）
         XCTAssertEqual(TrunkHome.identifier(TrunkHomeTile.stick), "trunk.stick.open")
-        XCTAssertEqual(TrunkHome.identifier(.parts), "trunk.partsBox")
+        XCTAssertEqual(TrunkHome.identifier(TrunkHomeTile.parts), "trunk.partsBox")
         XCTAssertEqual(TrunkHome.identifier(TrunkHomeTile.gacha), "trunk.gacha.open")
         XCTAssertTrue(main.contains(".accessibilityIdentifier(TrunkHome.identifier(action))"), "大きいボタンに目印が無い")
         XCTAssertTrue(main.contains(".accessibilityIdentifier(TrunkHome.identifier(tile))"), "カードに目印が無い")

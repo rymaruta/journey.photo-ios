@@ -438,14 +438,14 @@ final class StampBookTests: XCTestCase {
         XCTAssertEqual(arrivals.consume()?.stamp, first)
     }
 
-    /// ラベル → 硬貨とかけら → スタンプの順で、同じ画面の中に出す（別の全画面にしない）。投稿の終わりで判定して束に入れる
+    /// ラベル → 硬貨 → スタンプの順で、同じ画面の中に出す（別の全画面にしない）。投稿の終わりで判定して束に入れる
     func testStampIsWiredIntoTheArrivedScreen() throws {
         // 硬貨が札に入ったあとに落ち始める
         let coinRests = ArrivalSequence.labelAt + ArrivalSequence.landAfter + TrunkMotion.coinAfterLabel + TrunkMotion.coinFallSeconds
         XCTAssertGreaterThan(ArrivalSequence.stampAt, coinRests, "スタンプが硬貨より先に落ちる")
         let view = try source("Features/Trunk/LabelArrivedView.swift")
         let chips = try XCTUnwrap(view.range(of: "                        chips\n                        stampMoment\n"),
-                                  "スタンプが硬貨とかけらの札の下に無い")
+                                  "スタンプが硬貨の札の下に無い")
         XCTAssertNotNil(chips)
         XCTAssertTrue(view.contains("StampPressedView(pressed: pressed) { showStampBook = true }"))
         XCTAssertTrue(view.contains("ArrivalSequence.stampAt"))

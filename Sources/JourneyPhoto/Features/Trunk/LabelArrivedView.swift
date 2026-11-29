@@ -133,7 +133,7 @@ struct LabelArrivedView: View {
         .task { await runSequence() }
         // 一文のための自分の写真の一覧（読めなければ nil＝言わない。見本の入り方では読まない）
         .task { await decideSentence() }
-        // スタンプ（札 #712）: ラベル → 硬貨とかけら → スタンプの順。動きを減らす設定では待たずに出す
+        // スタンプ（札 #712）: ラベル → 硬貨 → スタンプの順。動きを減らす設定では待たずに出す
         .task {
             guard batch.stamp != nil, !stampShown else { return }
             if !reduceMotion {
@@ -288,7 +288,7 @@ struct LabelArrivedView: View {
     }
 
     /// 同じ投稿で初めて押されたスタンプ（札 #712・2026-11-23 判断）。投稿のあとの画面を1枚に保つため、
-    /// 別の全画面にせず、この画面の硬貨とかけらの札の下に出す。帳面は本人だけのもの（共有の道は置かない）
+    /// 別の全画面にせず、この画面の硬貨の札の下に出す。帳面は本人だけのもの（共有の道は置かない）
     @ViewBuilder
     private var stampMoment: some View {
         if let pressed = batch.stamp, stampShown {
@@ -424,22 +424,6 @@ struct LabelArrivedView: View {
             .zIndex(1)
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("trunk.arrived.coin")
-        }
-        // 一緒に届いたかけら（札 #713・サーバーが返したときだけ）。切符の切れ端の絵と「かけら +1」
-        if batch.fragments > 0 {
-            HStack(spacing: 6) {
-                TrunkFragmentPieceView(index: 2, size: 10, shadow: false)
-                    .frame(width: 10, height: 16)
-                Text(TrunkFragmentText.chip(batch.fragments))
-                    .font(JPFont.footnote.weight(.semibold))
-                    .lineLimit(1)
-            }
-            .foregroundStyle(WebTheme.accent)
-            .padding(.horizontal, 12)
-            .frame(minHeight: 32)
-            .background(TrunkStyle.chip, in: Capsule())
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("trunk.arrived.fragment")
         }
     }
 
