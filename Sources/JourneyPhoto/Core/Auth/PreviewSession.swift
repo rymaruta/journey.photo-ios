@@ -927,7 +927,8 @@ enum PreviewSession {
 
     /// プロフィールの編集の色の欄に、この色が入っていることにする（`#rrggbb`・見本の利用者だけ）。
     /// 2026-11-29 判断: 前の見本の色（例 #34d399）を持つ人の欄の見え方を撮るため。開いた時点の値として入れるので、
-    /// 触らなければ保存で送らない（サーバーの色は変えない）
+    /// 触らなければ保存で送らない（サーバーの色は変えない）。
+    /// マイページ・人のページの見本の利用者の顔の色の輪もこの色で出す（`ProfileColorRing.shownColor`）
     static let themeColorKey = "JPPreviewThemeColor"
 
     static var themeColorOverride: String? {

@@ -9576,6 +9576,87 @@ final class ScreenshotTests: JPUITestCase {
         }
     }
 
+    /// **顔の周りのプロフィールの色の輪**（2026-11-29 判断・`ProfileColorRing`）。
+    ///
+    /// マイページ: 明るい色（#34d399）はカバーの回とカバーも額縁も無い回、黒い地で見えにくい色（#1a1a2e）は白い線つき。
+    /// 輪が出ているか・形は見えない要素 `profile.colorRing` の値で見る（色は画面の木から取れない）。無ければ落とす。
+    /// ストーリーがある回（見本の通信）は、ストーリーの輪だけで色の輪を出さない。両方出ていれば落とす。
+    /// 人のページは本物の公開の利用者（色はその人しだい）なので、撮って値を残すだけ。サーバーには何も送らない
+    func testCapturesProfileColorRing() {
+        let cases: [(String, [String], String, Bool)] = [
+            ("#34d399", [], "明るい色・カバー", false),
+            ("#34d399", ["-JPPreviewBareHeader", "YES"], "明るい色・カバーなし", false),
+            ("#1a1a2e", [], "見えにくい色", true),
+        ]
+        for (hex, extra, suffix, outlined) in cases {
+            let app = launchProfileLooks(["-JPPreviewThemeColor", hex, "-JPPreviewLayoutProbe", "YES"] + extra)
+            let tabBar = app.tabBars.firstMatch
+            guard tabBar.waitForExistence(timeout: 20), tabBar.buttons.count > 4 else { app.terminate(); continue }
+            tabBar.buttons.element(boundBy: 4).tap()
+            guard app.buttons["mypage.edit"].firstMatch.waitForExistence(timeout: 20) else { app.terminate(); continue }
+            Thread.sleep(forTimeInterval: 4)
+            let probe = app.descendants(matching: .any)["profile.colorRing"].firstMatch
+            shoot(app, "110a-プロフィールの色の輪（マイページ・\(suffix)）")
+            if app.buttons["story.avatar.ring"].firstMatch.exists {
+                // 見本の利用者に本物のストーリーがある回は、輪はストーリーの輪だけ
+                XCTAssertFalse(probe.exists, "\(suffix): ストーリーの輪と色の輪が両方出ている")
+            } else {
+                XCTAssertTrue(probe.waitForExistence(timeout: 5), "\(suffix): 色の輪が出ていない")
+                XCTAssertEqual(probe.value as? String, "hex=\(hex) outlined=\(outlined ? "yes" : "no")", "\(suffix): 輪の形が違う")
+            }
+            app.terminate()
+        }
+
+        // ストーリーがある人は、ストーリーの輪だけ（マイページ → 人のページ）
+        let app = XCUIApplication.jp()
+        app.launchArguments += ["-legal.consent.version", "0"]
+        app.launchArguments += ["-JPSiteBaseURL", "https://journey-photo.com"]
+        app.launchArguments += ["-JPUserApiBaseURL", "https://gu7kxwdc5l.execute-api.ap-northeast-1.amazonaws.com"]
+        app.launchArguments += ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"]
+        app.launchArguments += ["-JPPreviewUserId", Self.previewUserId]
+        app.launchArguments += ["-foundingGift.done.\(Self.previewUserId)", "YES"]
+        app.launchArguments += ["-JPPreviewLocalBackend", "YES", "-JPPreviewStories", "YES", "-JPPreviewFeedProbe", "YES"]
+        app.launchArguments += ["-JPPreviewThemeColor", "#34d399", "-JPPreviewLayoutProbe", "YES"]
+        app.launch()
+        let agree = app.buttons["legal.agree"]
+        if agree.waitForExistence(timeout: 30) { agreeUntilGone(agree) }
+        let tabs = app.tabBars.firstMatch
+        guard tabs.waitForExistence(timeout: 20), tabs.buttons.count > 4 else { return }
+        tabs.buttons.element(boundBy: 4).tap()
+        let myRing = app.buttons["story.avatar.ring"].firstMatch
+        let myShown = myRing.waitForExistence(timeout: 15)
+        Thread.sleep(forTimeInterval: 3)
+        let probe = app.descendants(matching: .any)["profile.colorRing"].firstMatch
+        shoot(app, myShown ? "110b-プロフィールの色の輪（マイページ・ストーリーあり）" : "110b-プロフィールの色の輪（マイページ・ストーリーの輪が出ない）")
+        if myShown {
+            XCTAssertFalse(probe.exists, "マイページ: ストーリーの輪と色の輪が両方出ている")
+        }
+
+        // 人のページ（新しく載った写真の作者）
+        tabs.buttons.element(boundBy: 0).tap()
+        Thread.sleep(forTimeInterval: 2)
+        guard let photo = revealNewestFeedTile(app) else { return }
+        photo.tap()
+        let author = app.buttons["photo.author"].firstMatch
+        var pushes = 0
+        while author.waitForExistence(timeout: 5), !author.isHittable, pushes < 3 {
+            app.swipeUp()
+            Thread.sleep(forTimeInterval: 1)
+            pushes += 1
+        }
+        guard author.exists, author.isHittable else { return }
+        author.tap()
+        Thread.sleep(forTimeInterval: 4)
+        let rings = app.buttons.matching(identifier: "story.avatar.ring")
+        let profileRing = (0..<rings.count).map({ rings.element(boundBy: $0) }).first(where: { $0.isHittable })
+        let probeValue = probe.exists ? (probe.value as? String ?? "-") : "なし"
+        XCTContext.runActivity(named: "人のページの色の輪: \(probeValue) ストーリーの輪: \(profileRing != nil)") { _ in }
+        shoot(app, "110c-プロフィールの色の輪（人のページ・ストーリー\(profileRing != nil ? "あり" : "なし")・色 \(probeValue)）")
+        if profileRing != nil {
+            XCTAssertFalse(probe.exists, "人のページ: ストーリーの輪と色の輪が両方出ている")
+        }
+    }
+
     /// **初めての投稿のあと「この1枚をカバーに」**（板 51・`-JPPreviewCoverOffer first`・サーバーには何も送らない）。
     /// 見本は必ず出るので、出ない・「カバーにする」「あとで」「もう聞かないで」が無い・44pt 未満なら落とす。「あとで」で閉じる
     func testCapturesCoverOffer() {

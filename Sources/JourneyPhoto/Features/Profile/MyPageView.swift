@@ -565,8 +565,7 @@ struct MyPageView: View {
         VStack(alignment: .leading, spacing: JPSpace.s) {
             HStack(alignment: .bottom, spacing: MyPageHeaderLayout.avatarStatsGap) {
                 avatar(profile, side: bandShown ? ProfileCover.avatarSize : ProfileCover.compactAvatarSize)
-                    // **板どおり黒の縁**（写真の上でも丸が割れない）。
-                    // 本人の色の輪（`themeColor`）は板に無いので出さない（人のページも同じ）
+                    // **板どおり黒の縁**（写真の上でも丸が割れない）。本人の色の輪は顔の中（`avatar` の `plain`）
                     .coverCutout(bandShown)
                 stats
                     // カバーが無い人は顔の段が右上の設定の丸と同じ高さに来る。丸の幅だけ右を空けて、
@@ -606,7 +605,8 @@ struct MyPageView: View {
         .padding(.top, bandShown ? -ProfileCover.avatarOverlap : 0)
     }
 
-    /// 自分の顔。**ストーリーがあれば輪を描き、押すと自分のストーリーから**（2026-10-22・`StoryAvatar`）
+    /// 自分の顔。**ストーリーがあれば輪を描き、押すと自分のストーリーから**（2026-10-22・`StoryAvatar`）。
+    /// ストーリーが無いときだけ、選んだプロフィールの色の細い輪（2026-11-29 判断・`ProfileColorRing`。人のページと同じ）
     private func avatar(_ profile: UserProfile, side: CGFloat) -> some View {
         StoryAvatar(userId: profile.userId, name: L("あなた", "You"), diameter: side) {
             FaceImage(url: profile.avatarURL(cacheBust: ProfileImageVersions.shared.token(for: profile.userId)))
@@ -616,6 +616,7 @@ struct MyPageView: View {
                 .frame(width: side, height: side)
                 .background(WebTheme.card)
                 .clipShape(Circle())
+                .profileColorRing(ProfileColorRing.shownColor(profile.themeColor, userId: profile.userId))
         }
         .frame(width: side, height: side)
     }
