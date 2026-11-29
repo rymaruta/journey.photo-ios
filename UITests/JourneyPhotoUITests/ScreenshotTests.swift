@@ -9572,12 +9572,13 @@ final class ScreenshotTests: JPUITestCase {
                 XCTAssertFalse(ringHidden.exists, "ふつうの色なのに「輪には出ません」が出ている（\(suffix)）")
             }
             shoot(app, "109a-プロフィールの色（前の見本の色・\(suffix)）")
-            XCTAssertGreaterThanOrEqual(swatch.frame.height, 44, "虹の丸が 44pt 未満（\(suffix)）")
+            // 大きな字では 43.999999999999886 と出る（run 1951）。浮動小数の誤差は許す（2001 行の丸と同じ 44 - 0.01）
+            XCTAssertGreaterThanOrEqual(swatch.frame.height, 44 - 0.01, "虹の丸が 44pt 未満（\(suffix)）")
             XCTAssertTrue(swatch.isSelected, "前の見本の色なのに虹の丸が選ばれていない（\(suffix)）")
             XCTAssertFalse(none.isSelected, "色があるのに「なし」が選ばれている（\(suffix)）")
             XCTAssertFalse(app.buttons["色 #38bdf8"].exists, "見本の色の丸が残っている（\(suffix)）")
             guard none.exists, none.isHittable else { app.terminate(); continue }
-            XCTAssertGreaterThanOrEqual(none.frame.height, 44, "「なし」が 44pt 未満（\(suffix)）")
+            XCTAssertGreaterThanOrEqual(none.frame.height, 44 - 0.01, "「なし」が 44pt 未満（\(suffix)）")
             none.tap()
             Thread.sleep(forTimeInterval: 1)
             shoot(app, "109b-プロフィールの色（なし・\(suffix)）")
