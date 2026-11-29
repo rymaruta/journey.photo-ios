@@ -457,7 +457,7 @@ struct UserProfileView: View {
                 .frame(width: ProfileCover.avatarSize, height: ProfileCover.avatarSize)
                 // **板どおり黒の 3pt の縁**（板 31）。本人が選んだ色の輪（`themeColor`）は
                 // 出さない——マイページ（板 05c）と揃える（owner の判断・2026-09-26）。
-                // 色はプロフィール編集で選べ、Web（`themeRingGradient`）には出る
+                // 色はプロフィール編集で選べ、Web ではユーザー検索の結果のアイコンの輪に出る
                 .coverCutout(true)
                 Spacer(minLength: 8)
                 if canAct {

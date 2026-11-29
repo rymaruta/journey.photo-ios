@@ -1,11 +1,14 @@
 import SwiftUI
 import UIKit
 
-/// プロフィールの色を選ぶ欄（Web の見本8色＋パレットから自由に選ぶ丸と同じ）。
+/// プロフィールの色を選ぶ欄（Web と同じ、虹の丸＋「なし」）。
+///
+/// **2026-11-29 判断（owner）: 見本の8色の丸は外し、虹の丸と「なし」だけにした。**
+/// 色が入っていれば虹の丸がその色で塗られて真鍮の輪が付き、空なら「なし」が選んだ形になる
 struct ThemeColorField: View {
 
     @Binding var themeColor: String
-    /// 端末の色選び（`ThemeColorPickerSheet`）を出しているか
+    /// 端末の色選び（`ThemeColorPickerPresenter`）を出しているか
     @State private var showsPicker = false
 
     var body: some View {
@@ -13,24 +16,13 @@ struct ThemeColorField: View {
             Text(L("プロフィールの色", "Profile color"))
                 .font(.caption)
                 .foregroundStyle(.secondary)
-            // **丸は Web と同じ 36、押せる枠は 44、並びの間は 0**（見える間は 8。Web は 10）。
-            // 8色＋「なし」を1行に並べると 44×9＝396 で、フォームの行（393pt 幅の端末で約313〜329）
-            // に入らず、端末ごとに違うところで割れる。**4色ずつ2行に決めて並べる**（`ThemeColorLayout`）
-            VStack(alignment: .leading, spacing: 0) {
-                ForEach(Array(ThemeColorLayout.rows.enumerated()), id: \.offset) { index, row in
-                    HStack(spacing: 0) {
-                        ForEach(row, id: \.self) { hex in
-                            swatch(hex)
-                        }
-                        if index == ThemeColorLayout.rows.count - 1 {
-                            customSwatch
-                            noneButton
-                        }
-                    }
-                }
+            // **丸は Web と同じ 36、押せる枠は 44**（`ThemeColorLayout`）
+            HStack(spacing: 0) {
+                customSwatch
+                noneButton
             }
-            // 透明な枠のぶん（上・左・下の 4）を戻す——先頭の丸の左端を見出しにそろえ、
-            // 見出しとの見える間も 8 のまま。最後の行の下にも余りを残さない
+            // 透明な枠のぶん（上・左・下の 4）を戻す——丸の左端を見出しにそろえ、
+            // 見出しとの見える間も 8 のまま。下にも余りを残さない
             .padding(.leading, -ThemeColorLayout.inset)
             .padding(.vertical, -ThemeColorLayout.inset)
             // 2026-10-16 判断: 暗すぎる色も選べるまま・色は変えない。知らせるだけ（`ThemeColor.isHardToSeeOnBlack`）
@@ -52,12 +44,13 @@ struct ThemeColorField: View {
         }
     }
 
-    /// 見本に無い色（ここで選んだ色・Web のパレットで選んだ色）が入っているか
-    private var isCustom: Bool { ThemeColor.isCustom(themeColor) }
+    /// 色が入っているか（ここで選んだ色・Web で選んだ色・前の見本の色）
+    private var isChosen: Bool { ThemeColor.isChosen(themeColor) }
 
-    /// **パレットから自由に選ぶ丸**（Web の `input type="color"` の丸と同じ見せ方）。
-    /// 見本に無い色が入っていればその色で塗り、見本の丸と同じ外側の輪（真鍮）を付ける。
-    /// 入っていなければ虹の丸（Web の `conic-gradient`）に白 30% の輪。
+    /// **虹の丸**（Web の `input type="color"` の丸と同じ見せ方）。押すと端末の色選びが開く。
+    /// 色が入っていればその色で塗り、選んだ印の外側の輪（真鍮・Web の `ring-2 ring-offset-2`）を付ける。
+    /// 間 2・輪 2 で、枠の余白 4 にちょうど収まる（輪の外径 44＝押せる枠）。
+    /// 入っていなければ虹（Web の `conic-gradient`）に白 30% の輪。
     ///
     /// **ふつうの Button（枠 44）で押し、端末の色選びを UIKit で直接 modal に出す**
     /// （`ThemeColorPickerPresenter`）。以前は SwiftUI の `ColorPicker` を広げて透明に近くして
@@ -69,16 +62,16 @@ struct ThemeColorField: View {
             showsPicker = true
         } label: {
             Circle()
-                .fill(isCustom
+                .fill(isChosen
                       ? AnyShapeStyle(Color(hex: themeColor) ?? .gray)
                       : AnyShapeStyle(AngularGradient(colors: ThemeColorLayout.rainbow.compactMap { Color(hex: $0) },
                                                       center: .center,
                                                       startAngle: .degrees(-90), endAngle: .degrees(270))))
                 .frame(width: ThemeColorLayout.swatch, height: ThemeColorLayout.swatch)
-                // 選んでいれば見本と同じ輪（真鍮）、選んでいなければ白 30% の輪（Web の `ring-white/30`）——
+                // 選んでいれば真鍮の輪、選んでいなければ白 30% の輪（Web の `ring-white/30`）——
                 // 暗い色を選んでも丸の在りかが黒い地に消えない
                 .overlay(Circle()
-                    .strokeBorder(isCustom ? WebTheme.accent : Color.white.opacity(0.3),
+                    .strokeBorder(isChosen ? WebTheme.accent : Color.white.opacity(0.3),
                                   lineWidth: ThemeColorLayout.ringWidth)
                     .padding(-(ThemeColorLayout.ringGap + ThemeColorLayout.ringWidth)))
                 .frame(width: ThemeColorLayout.target, height: ThemeColorLayout.target)
@@ -87,12 +80,15 @@ struct ThemeColorField: View {
         .buttonStyle(.borderless)
         // 色選びを出す元（見えない空の画面）。丸の後ろに敷き、iPad の吹き出しの矢印もここを指す
         .background { ThemeColorPickerPresenter(isPresented: $showsPicker, themeColor: $themeColor) }
-        .accessibilityLabel(L("プロフィールの色: 自由に選ぶ", "Profile color: pick any color"))
-        .accessibilityValue(isCustom ? themeColor.lowercased() : L("未選択", "Not chosen"))
-        .accessibilityAddTraits(isCustom ? .isSelected : [])
+        .accessibilityLabel(L("プロフィールの色を選ぶ", "Choose profile color"))
+        .accessibilityValue(isChosen ? themeColor.lowercased() : L("未選択", "Not chosen"))
+        .accessibilityAddTraits(isChosen ? .isSelected : [])
+        .accessibilityIdentifier("profileEdit.themeColor")
     }
 
-    /// **選ばない**に戻せるようにする（押しても何も起きない状態を作らない）
+    /// **選ばない**に戻せるようにする（押しても何も起きない状態を作らない）。
+    /// 2026-11-29 判断: 色が入っていない（空・読めない値）ときに選んだ形にする——虹の丸と
+    /// いつもどちらか1つだけが選ばれる（読めない値で両方とも選ばれていない形を作らない）
     private var noneButton: some View {
         Button {
             themeColor = ""
@@ -102,8 +98,8 @@ struct ThemeColorField: View {
                 .padding(.horizontal, 10)
                 .padding(.vertical, 5)
                 // 選んでいれば真鍮の塗り＋墨（丸の輪と同じ決まり・2026-10-16 判断。`ThemeColorLayout` の注記）
-                .foregroundStyle(themeColor.isEmpty ? WebTheme.accentText : WebTheme.muted)
-                .background(themeColor.isEmpty ? WebTheme.accentFill : WebTheme.surface,
+                .foregroundStyle(isChosen ? WebTheme.muted : WebTheme.accentText)
+                .background(isChosen ? WebTheme.surface : WebTheme.accentFill,
                             in: Capsule())
                 // 札（高さ約26）の外側だけ広げる（`background` より後ろ＝見た目は変えない）
                 .webTappable()
@@ -111,33 +107,12 @@ struct ThemeColorField: View {
         .buttonStyle(.borderless)
         // 丸の枠の余白 4 と足して、丸と札の見える間を 8 以上に
         .padding(.leading, ThemeColorLayout.inset)
-        .accessibilityAddTraits(themeColor.isEmpty ? .isSelected : [])
-    }
-
-    private func swatch(_ hex: String) -> some View {
-        let chosen = themeColor.lowercased() == hex
-        return Button {
-            themeColor = hex
-        } label: {
-            Circle()
-                .fill(Color(hex: hex) ?? .gray)
-                .frame(width: ThemeColorLayout.swatch, height: ThemeColorLayout.swatch)
-                // 選んだ印は **外側の輪**（Web の `ring-2 ring-offset-2`）。間 2・輪 2 で、
-                // 枠の余白 4 にちょうど収まる（輪の外径 44＝押せる枠）
-                .overlay(Circle()
-                    .strokeBorder(WebTheme.accent, lineWidth: ThemeColorLayout.ringWidth)
-                    .padding(-(ThemeColorLayout.ringGap + ThemeColorLayout.ringWidth))
-                    .opacity(chosen ? 1 : 0))
-                .frame(width: ThemeColorLayout.target, height: ThemeColorLayout.target)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.borderless)
-        .accessibilityLabel(L("色 \(hex)", "Color \(hex)"))
-        .accessibilityAddTraits(chosen ? .isSelected : [])
+        .accessibilityAddTraits(isChosen ? [] : .isSelected)
+        .accessibilityIdentifier("profileEdit.themeColor.none")
     }
 }
 
-/// 色の丸の寸法と並べ方（`ThemeColorField`）。
+/// 色の丸の寸法（`ThemeColorField`）。
 enum ThemeColorLayout {
     /// 丸の見た目（Web の `w-9 h-9`＝36）
     static let swatch: CGFloat = 36
@@ -148,32 +123,14 @@ enum ThemeColorLayout {
     /// 選んだ印の輪と丸の間・輪の太さ（Web の `ring-offset-2`・`ring-2`）。足して `inset` に収める
     static let ringGap: CGFloat = 2
     static let ringWidth: CGFloat = 2
-    // **選んでいる印の色（2026-10-16 判断: 真鍮）。** 見本8色の丸・「自由に選ぶ」丸の輪は
+    // **選んでいる印の色（2026-10-16 判断: 真鍮）。** 虹の丸の輪は
     // `WebTheme.accent`（#C9A66B）、「なし」の札は `WebTheme.accentFill`（#B8955A）＋
     // `WebTheme.accentText`（墨・7.11:1）。板は「白＝選択」だが、owner の好み
     // 「選んでいるものは真鍮」（CLAUDE.md）を取った。欄は黒い地の上（プロフィールの編集）なので
-    // 真鍮を置いてよい。以前は輪が白・「なし」が白の塗りで、同じ欄で選択の色が割れないよう3つともそろえる。
+    // 真鍮を置いてよい。同じ欄で選択の色が割れないよう、輪と「なし」をそろえる。
     // 画面がこの定数を使っていることは `ThemeColorFieldSourceTests` が見張る
-    /// 「自由に選ぶ」の丸の虹（Web の `conic-gradient` と同じ並び）
+    /// 虹の丸の虹（Web の `conic-gradient` と同じ並び）
     static let rainbow = ["#f87171", "#fbbf24", "#34d399", "#38bdf8", "#a78bfa", "#f472b6", "#f87171"]
-    /// 1行の色の数
-    static let columns = 4
-    /// 行ごとの色。最後の行の後ろに「自由に選ぶ」の丸と「なし」が付く
-    static var rows: [[String]] {
-        stride(from: 0, to: ThemeColor.presets.count, by: columns).map {
-            Array(ThemeColor.presets[$0..<min($0 + columns, ThemeColor.presets.count)])
-        }
-    }
-    /// 「なし」の札の押せる幅の見積もり（字 2つ＋左右 10 の札を 44 の枠に入れ、左に 4 空ける）。
-    /// 英語の「None」でも札は約 52
-    static let noneWidth: CGFloat = 56
-    /// いちばん広い行の幅（左の余白 4 を戻したあと）
-    static var widestRow: CGFloat {
-        rows.enumerated().map { index, row in
-            // 最後の行は「自由に選ぶ」の丸（枠 44）と「なし」のぶん広い
-            CGFloat(row.count) * target + (index == rows.count - 1 ? target + noneWidth : 0)
-        }.max().map { $0 - inset } ?? 0
-    }
 }
 
 /// 端末の色選び（`UIColorPickerViewController`）を **UIKit の `present` で直接 modal に出す**元。
@@ -185,7 +142,7 @@ enum ThemeColorLayout {
 ///   この丸を指す吹き出しになる（吹き出しは元の場所が無いと落ちるので `sourceView` を必ず渡す）。
 ///   `.pageSheet` を選ばないのは iPad で画面いっぱいの板になるため。**スポイトでどちらが安全かを
 ///   Apple の文書で確かめることはこの環境ではできなかった**——実機で確かめる
-/// - 不透明だけ（`supportsAlpha = false`）。開いたときは今の色（無ければ見本の先頭）
+/// - 不透明だけ（`supportsAlpha = false`）。開いたときは今の色（無ければ `ThemeColor.pickerStart`）
 /// - 色は `didSelect`（指で動かしている間も）で書く。**同じ色なら書かない**（`ThemeColor.nextValue`）。
 ///   閉じる知らせ（DidFinish）では書かない——`selectedColor` は初期色のままのことがある
 /// - **二度出さない**: 出している間（`isShowing`）は出し直さない
@@ -208,7 +165,7 @@ struct ThemeColorPickerPresenter: UIViewControllerRepresentable {
 
         let picker = UIColorPickerViewController()
         picker.supportsAlpha = false
-        if let rgb = ThemeColor.rgb(themeColor) ?? ThemeColor.rgb(ThemeColor.presets[0]) {
+        if let rgb = ThemeColor.rgb(themeColor) ?? ThemeColor.rgb(ThemeColor.pickerStart) {
             picker.selectedColor = UIKit.UIColor(red: rgb.red, green: rgb.green, blue: rgb.blue, alpha: 1)
         }
         picker.delegate = coordinator
@@ -254,7 +211,7 @@ struct ThemeColorPickerPresenter: UIViewControllerRepresentable {
         }
 
         /// 🔴 **閉じるだけ。ここでは書かない。** `selectedColor` は開いたときの初期色のままなので、
-        /// 「なし」のまま開いて何も触らずに閉じると、初期色（見本の先頭 #38bdf8）が書かれて
+        /// 「なし」のまま開いて何も触らずに閉じると、初期色（`ThemeColor.pickerStart` の #38bdf8）が書かれて
         /// 「なし」が空色に化けていた（2026-10-16 見直しの指摘）
         func colorPickerViewControllerDidFinish(_ viewController: UIColorPickerViewController) {
             if viewController.presentingViewController != nil, !viewController.isBeingDismissed {
