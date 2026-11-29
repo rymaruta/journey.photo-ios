@@ -191,12 +191,13 @@ enum SpotPrefectureIndex {
     }
 
     /// 全国の一覧の並び。**撮影スポットの行のある段だけ**（写真だけの段は出さない）。
-    /// 県は北から、国は名前の順、海外（その他）・分けられないものは最後
+    /// 県は北から、国は地域順（ヨーロッパ・北米・オセアニア・中南米・中東アフリカ・アジア。`WorldRegions`）で、地域の中は人気の順、
+    /// 海外（その他）・分けられないものは最後
     static func nationalSections(_ sections: [RegionList.Section]) -> [RegionList.Section] {
         func rank(_ key: RegionList.Key) -> (Int, Int, String) {
             switch key {
             case .prefecture(let name): return (0, RegionList.prefectures.firstIndex(of: name) ?? Int.max, "")
-            case .country(let name): return (1, 0, name)
+            case .country(let name): return (1, WorldRegions.order(of: name), name)
             case .abroad: return (2, 0, "")
             case .unknown: return (3, 0, "")
             }
@@ -206,7 +207,8 @@ enum SpotPrefectureIndex {
             .sorted { rank($0.key) < rank($1.key) }
     }
 
-    /// 全国の一覧の上の「跳ぶ」チップ: 地方（段のある地方だけ・北から）と、海外の段があれば「海外」。
+    /// 全国の一覧の上の「跳ぶ」チップ: 地方（段のある地方だけ・北から）と、海外の地域（段のある地域だけ・ヨーロッパから）。
+    /// 地域の表に無い国があるときだけ、最後に「海外」
     /// `target` はその地方で最初に出る段の id（`RegionList.Section.id`）
     struct Jump: Identifiable, Equatable {
         let id: String
@@ -228,13 +230,25 @@ enum SpotPrefectureIndex {
                                 target: first.id, targetTitle: first.title))
             }
         }
-        if let abroad = national.first(where: { section in
+        // 海外は地域ごとのチップ（ヨーロッパを先に・アジアは後ろ）。地域の表に無い国・国の分からない段は「海外」にまとめる
+        for area in WorldRegions.all {
+            let names = Set(area.countries)
+            if let first = national.first(where: { section in
+                if case .country(let name) = section.key { return names.contains(name) }
+                return false
+            }) {
+                out.append(Jump(id: "world:" + area.name, title: L(area.name, area.english),
+                                target: first.id, targetTitle: first.title))
+            }
+        }
+        if let other = national.first(where: { section in
             switch section.key {
-            case .country, .abroad: return true
+            case .country(let name): return WorldRegions.area(of: name) == nil
+            case .abroad: return true
             default: return false
             }
         }) {
-            out.append(Jump(id: "abroad", title: L("海外", "Outside Japan"), target: abroad.id, targetTitle: abroad.title))
+            out.append(Jump(id: "abroad", title: L("海外", "Outside Japan"), target: other.id, targetTitle: other.title))
         }
         return out
     }

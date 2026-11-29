@@ -138,15 +138,28 @@ final class SpotPrefectureIndexTests: XCTestCase {
         XCTAssertTrue(OfficialSpotIndexView.shown(scoped, scope: .prefecture("京都府")).isEmpty)
     }
 
-    /// 跳ぶチップは段のある地方だけ（北から）と「海外」。行き先はその地方で最初の段
+    /// 跳ぶチップは段のある地方だけ（北から）と、海外の地域（ヨーロッパから）。行き先はその地方で最初の段
     func testJumpsPointAtFirstSectionOfRegion() throws {
         let national = SpotPrefectureIndex.nationalSections(
             RegionList.sections(photos: [], spots: try spots(), from: nil))
         let jumps = SpotPrefectureIndex.jumps(national)
-        XCTAssertEqual(jumps.map(\.id), ["北海道", "関東", "近畿", "abroad"])
+        XCTAssertEqual(jumps.map(\.id), ["北海道", "関東", "近畿", "world:ヨーロッパ"])
         XCTAssertEqual(jumps.map(\.target), ["pref:北海道", "pref:東京都", "pref:京都府", "country:フランス"])
-        XCTAssertEqual(jumps.last?.title, L("海外", "Outside Japan"))
+        XCTAssertEqual(jumps.last?.title, L("ヨーロッパ", "Europe"))
         XCTAssertEqual(jumps.map(\.targetTitle), ["北海道", "東京都", "京都府", "フランス"])
+    }
+
+    /// 海外の国は地域順（ヨーロッパ → 北米 → … → アジア）、地域の中は人気順。表に無い国は最後で、「海外」のチップが付く
+    func testCountriesFollowWorldRegionOrderAndAsiaComesLast() throws {
+        func country(_ name: String, _ slug: String) throws -> OfficialSpot {
+            try spot(slug, prefecture: nil, lat: 10, lng: 10, country: name)
+        }
+        let list = [try country("台湾", "tw"), try country("アメリカ", "us"), try country("イタリア", "it"),
+                    try country("フランス", "fr"), try country("ブータン", "bt")]
+        let national = SpotPrefectureIndex.nationalSections(RegionList.sections(photos: [], spots: list, from: nil))
+        XCTAssertEqual(national.map(\.title), ["フランス", "イタリア", "アメリカ", "台湾", "ブータン"])
+        XCTAssertEqual(SpotPrefectureIndex.jumps(national).map(\.id),
+                       ["world:ヨーロッパ", "world:北米", "world:アジア", "abroad"])
     }
 
     /// 表紙の詳細は、表紙の無い札の「まだ索引だけで、索引が写真ありと言う行」だけを読む
