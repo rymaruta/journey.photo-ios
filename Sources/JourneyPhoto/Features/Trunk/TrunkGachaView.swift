@@ -569,9 +569,12 @@ struct TrunkGachaView: View {
                 }
             }
             .foregroundStyle(WebTheme.text)
-            Text(L("公開の投稿1件で1枚", "One per public post"))
-                .font(JPFont.footnote)
-                .foregroundStyle(TrunkStyle.faint)
+            // 全部そろったら、もらい方の添え書きは出さない（回せないので・札 #763）
+            if let note = TrunkGachaText.coinRowNote(complete: complete) {
+                Text(note)
+                    .font(JPFont.footnote)
+                    .foregroundStyle(TrunkStyle.faint)
+            }
         }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("trunk.gacha.coins")
@@ -1164,6 +1167,14 @@ struct TrunkGachaOpenView: View {
                 .padding(.top, 6)
                 .opacity(sub.opacity).offset(y: sub.y)
                 .accessibilityIdentifier("trunk.gachaOpen.note")
+            if result.duplicate {
+                Text(TrunkGachaText.coinsInHand(model.state?.coins ?? result.coins))
+                    .font(JPFont.mono(12, relativeTo: .caption))
+                    .foregroundStyle(TrunkStyle.faint)
+                    .padding(.top, 4)
+                    .opacity(sub.opacity).offset(y: sub.y)
+                    .accessibilityIdentifier("trunk.gachaOpen.coins")
+            }
         }
     }
 
@@ -1213,14 +1224,30 @@ struct TrunkGachaOpenView: View {
                     .opacity(tw.opacity)
                     .offset(x: s.x, y: s.y)
             }
-            TrunkPartView(part: part, size: 160)
+            // 持っている部品（2026-11-29 判断（札 #763）・模型の案3）: 部品は影の形にし、右に戻った硬貨を大きく出す
+            Group {
+                if result.duplicate {
+                    Color.white.opacity(TrunkPartsBoxText.missingShadowOpacity)
+                        .frame(width: 160, height: 160)
+                        .mask { TrunkPartView(part: part, size: 160, shadow: false) }
+                } else {
+                    TrunkPartView(part: part, size: 160)
+                }
+            }
             .frame(width: 160, height: 160)
             .scaleEffect(TrunkMotion.partFrom + (1 - TrunkMotion.partFrom) * partP)
             .opacity(start == nil ? 1 : shown)
-            .offset(x: 115, y: 80 + bob)
+            .offset(x: result.duplicate ? TrunkGachaText.refundLayout.partX : 115, y: 80 + bob)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(TrunkPartDrawing.accessibilityLabel(part))
             .accessibilityAddTraits(.isImage)
+            if result.duplicate {
+                TrunkCoinMark(size: TrunkGachaText.refundLayout.coinSize)
+                    .scaleEffect(TrunkMotion.partFrom + (1 - TrunkMotion.partFrom) * partP)
+                    .opacity(start == nil ? 1 : shown)
+                    .offset(x: TrunkGachaText.refundLayout.coinX, y: TrunkGachaText.refundLayout.coinY + bob)
+                    .accessibilityHidden(true)
+            }
         }
         .frame(width: 390, height: 360, alignment: .topLeading)
         .frame(maxWidth: .infinity)
@@ -1502,8 +1529,7 @@ struct TrunkGachaOddsView: View {
                 }
                 .trunkCard(radius: 14)
                 .padding(.top, 8)
-                Text(L("硬貨は公開の投稿1件につき1枚（1日3枚まで）。お金では買えません。持っている部品が出たときは、硬貨が戻ります。",
-                       "You get one coin per public post (up to 3 a day). Coins can\u{2019}t be bought. If a part you already have comes out, your coin is returned."))
+                Text(TrunkGachaText.oddsNote)
                     .font(JPFont.footnote)
                     .foregroundStyle(TrunkStyle.faint)
                     .lineSpacing(5)

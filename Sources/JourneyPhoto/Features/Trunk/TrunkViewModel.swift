@@ -483,7 +483,7 @@ final class TrunkViewModel: ObservableObject {
         guard let service else { return nil }
         // 送る前から圏外: 送らない。サーバーに何も届いていないので「硬貨は減っていません」と言い切れる（2026-11-12 判断）
         if offline {
-            actionError = TrunkGachaText.unreachable
+            actionError = TrunkGachaText.failed
             return nil
         }
         do {
@@ -495,12 +495,13 @@ final class TrunkViewModel: ObservableObject {
         } catch let refused as TrunkService.Refused {
             // サーバーの断り（硬貨が無い など）: 回っていない。読み直さない（今までどおり）。
             // 全部そろっている（409 allOwned・#763）ときだけは読み直す——ほかの端末で集め終えた手元の古い状態のままだと、
-            // 機械が止まった形（「部品が全部そろいました」）に替わらない
+            // 機械が止まった形（「部品が全部そろいました」）に替わらない。読み直しても全部そろって見えない
+            // （読めない・食い違う）ときは、黙らずに断りの一言を出す
             if refused.code == "allOwned" {
                 let fresh = try? await service.state()
                 if let fresh {
                     state = fresh.keepingPosts(from: state)
-                    return nil
+                    if TrunkPartsBoxText.allCollected(fresh.ownedParts) { return nil }
                 }
             }
             actionError = Self.message(refused)

@@ -7380,6 +7380,7 @@ final class ScreenshotTests: JPUITestCase {
             let note = app.staticTexts["trunk.gachaOpen.note"].firstMatch
             XCTAssertTrue(note.exists && note.label.contains("硬貨を1枚戻しました"), "硬貨を戻した一行が無い: \(note.label)")
             XCTAssertEqual(keep.label, "閉じる", "持っている部品の副ボタンが「閉じる」でない")
+            XCTAssertTrue(app.staticTexts["trunk.gachaOpen.coins"].firstMatch.label.hasPrefix("手持ちの硬貨"), "手持ちの硬貨の行が無い")
             let again = app.buttons["trunk.gachaOpen.again"].firstMatch
             XCTAssertTrue(again.exists, "持っている部品で硬貨があるのに「もう1回まわす」が無い")
             XCTAssertGreaterThanOrEqual(again.frame.height, 44, "「もう1回まわす」が 44pt 未満")
@@ -7393,6 +7394,14 @@ final class ScreenshotTests: JPUITestCase {
     func testCapturesTrunkGachaComplete() {
         let app = launchTrunk(["-JPPreviewTrunk", "YES", "-JPPreviewTrunkHome", "complete"])
         guard openTrunk(app) else { return XCTFail("旅のトランクを開けない") }
+        // トランクの最初の画面の大きいボタンは「部品箱を見る」（止めた機械へ向けない）
+        let primary = app.buttons["trunk.partsBox"].firstMatch
+        if primary.waitForExistence(timeout: 10) {
+            XCTAssertTrue(primary.label.contains("部品箱を見る"), "全部そろったのに大きいボタンが部品箱でない: \(primary.label)")
+        } else {
+            XCTFail("全部そろったのに部品箱への大きいボタンが無い")
+        }
+        shoot(app, "98g0-トランク（部品が全部そろった）")
         guard openTrunkRow(app, "trunk.gacha.open") else { return XCTFail("カプセルの機械の入口が無い") }
         let title = app.staticTexts["trunk.gacha.complete"].firstMatch
         guard title.waitForExistence(timeout: 10) else { return XCTFail("「部品が全部そろいました」が出ない") }
@@ -7400,6 +7409,8 @@ final class ScreenshotTests: JPUITestCase {
         shoot(app, "98g-カプセルの機械（部品が全部そろった）")
         XCTAssertEqual(title.label, "部品が全部そろいました")
         XCTAssertFalse(app.buttons["trunk.gacha.insert"].firstMatch.exists, "全部そろったのに回すボタンがある")
+        XCTAssertFalse(app.descendants(matching: .any)["trunk.gacha.coins"].firstMatch.label.contains("公開の投稿"),
+                       "全部そろったのに硬貨の行にもらい方が残る")
         let open = app.buttons["trunk.gacha.openBox"].firstMatch
         XCTAssertTrue(open.exists, "「部品箱を見る」が無い")
         XCTAssertGreaterThanOrEqual(open.frame.height, 43.99, "「部品箱を見る」が 44pt 未満")

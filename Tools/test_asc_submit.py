@@ -444,6 +444,11 @@ class Test(unittest.TestCase):
             self.assertNotIn("・", text)
             self.assertNotIn("撮影スポット", text)
             self.assertNotIn("撮りどき", text)
+            # かけらはやめた（2026-11-29 札 #763）。持っている部品が出たら硬貨が戻る
+            self.assertNotIn("かけら", text)
+            self.assertNotIn("ragment", text)
+        self.assertIn("持っている部品が出たら、硬貨が戻ります", sub.WHATS_NEW["ja"])
+        self.assertIn("your coin is returned", sub.WHATS_NEW["en-US"])
         self.assertLessEqual(len(sub.review_notes()), sub.MAX_TEXT)
 
     def test_review_notes_say_what_reviewers_trip_on(self):

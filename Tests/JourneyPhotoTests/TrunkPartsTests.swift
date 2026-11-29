@@ -327,6 +327,21 @@ final class TrunkPartsTests: XCTestCase {
         XCTAssertTrue(TrunkPartsBoxText.allCollected(all))
         XCTAssertFalse(TrunkPartsBoxText.allCollected(all.subtracting(["key.12"])), "1つ足りないのに機械を止める")
         XCTAssertFalse(TrunkPartsBoxText.allCollected([]))
+        // 全部そろった機械では、硬貨の数の行のもらい方を出さない（札 #763）
+        XCTAssertEqual(TrunkGachaText.coinRowNote(complete: false), "公開の投稿1件で1枚")
+        XCTAssertNil(TrunkGachaText.coinRowNote(complete: true), "止めた機械にもらい方が残る")
+        // 全部そろったら、トランクの最初の画面の大きいボタンは「部品箱を見る」（止めた機械へ向けない）
+        let complete = TrunkSample.state(isPro: false, coins: 3).copy(pocket: [], parts: Array(all))
+        XCTAssertEqual(TrunkHome.primary(complete), .parts)
+        XCTAssertEqual(TrunkHome.title(.parts), "部品箱を見る")
+        XCTAssertEqual(TrunkHome.subtitle(.parts, pocket: 0, coins: 3), "部品が全部そろいました")
+        XCTAssertEqual(TrunkHome.identifier(TrunkHomeAction.parts), "trunk.partsBox")
+        XCTAssertFalse(TrunkHome.tiles(for: .parts, showsTags: true).contains(.parts), "部品箱を2つ並べる")
+        XCTAssertEqual(TrunkHome.tiles(for: .parts, showsTags: true).last, .gacha, "止めた機械が前に出る")
+        XCTAssertEqual(TrunkHome.screen(loading: false, offline: false, showingSaved: false, state: complete), .complete)
+        // 貼っていないラベルがあればそちらが先。1つ足りなければ今までどおり「カプセルを回す」
+        XCTAssertEqual(TrunkHome.primary(complete.copy(pocket: TrunkSample.state(isPro: false).pocket)), .stick)
+        XCTAssertEqual(TrunkHome.primary(complete.copy(parts: Array(all.subtracting(["key.12"])))), .gacha)
         XCTAssertEqual(TrunkGachaText.title(TrunkPartCatalog.part("lock.2")!), "真鍮の錠前「菊」", "モックの見出しの形")
         XCTAssertEqual(TrunkGachaText.title(TrunkPartCatalog.part("lock.12")!), "錠前「金の星」", "金属の名前を重ねた")
         let kiku = TrunkPartCatalog.part("lock.2")!
@@ -460,6 +475,7 @@ final class TrunkPartsTests: XCTestCase {
     }
 
     /// 🔴 知らせの言葉（このとおり）。数の行と札は出さない
+    @MainActor
     func testFragmentsConvertedWording() {
         let copy = TrunkCoinNoticeCopy.fragmentsConverted(TrunkFragmentsConverted(at: "a", fragments: 7, coins: 2))
         XCTAssertEqual(copy.title, "かけらを硬貨に替えました")
@@ -468,17 +484,34 @@ final class TrunkPartsTests: XCTestCase {
         XCTAssertTrue(TrunkCoinNoticeCopy.welcome(TrunkWelcome.Grant(added: 10, coins: 10)).showsDetails, "はじめての硬貨の札が消えた")
         XCTAssertEqual(TrunkWelcomeText.turn, "カプセルを回す")
         XCTAssertEqual(TrunkWelcomeText.later, "あとで")
-        let view = try? String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Features/Trunk/TrunkView.swift"), encoding: .utf8)
-        XCTAssertTrue(view?.contains("copy: .fragmentsConverted(c)") == true, "トランクの画面から知らせを出していない")
-        XCTAssertTrue(view?.contains("TrunkFragmentsNotice.noteShown(c, userId: auth.userId)") == true, "出した印を残していない")
+        XCTAssertEqual(copy.id, "trunk.fragmentsConverted")
+        XCTAssertEqual(copy.eyebrow, ProfileRewardText.eyebrow)
+        // 見本の「替えた知らせ」は、実際の知らせと同じ形の値を持つ（画面写真 98h）
+        let preview = TrunkViewModel.previewState(home: "converted", isPro: false, empty: false, coins: nil)
+        XCTAssertEqual(preview.fragmentsConverted, TrunkFragmentsConverted(at: "2026-11-29T03:00:00.000Z", fragments: 7, coins: 2))
     }
 
-    /// 🔴 説明の文（機械の「中身と確率」・AI のヘルプ）は、硬貨が戻ることを言い、かけらを言わない
-    func testHelpTextSaysCoinsReturn() throws {
-        let gacha = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Features/Trunk/TrunkGachaView.swift"), encoding: .utf8)
-        XCTAssertTrue(gacha.contains("お金では買えません。持っている部品が出たときは、硬貨が戻ります。"))
+    /// 🔴 説明の文（機械の「中身と確率」・AI のヘルプ）は、硬貨が戻ることと残りが少ないときの決まりを言い、かけらを言わない
+    func testHelpTextSaysCoinsReturn() {
+        XCTAssertEqual(TrunkGachaText.oddsNote,
+                       "硬貨は公開の投稿1件につき1枚（1日3枚まで）。お金では買えません。持っている部品が出たときは、硬貨が戻ります。"
+                       + "残りが12点以下になると、持っていない部品だけが出ます。")
+        XCTAssertEqual(TrunkGachaText.lastPartsMissingOnly, 12, "サーバーの LAST_PARTS_MISSING_ONLY と食い違う")
+        XCTAssertTrue(TrunkGachaText.oddsNote.contains("\(TrunkGachaText.lastPartsMissingOnly)点以下"))
         let help = AskHelpPages.all.first { $0.slug == "trunk" }
-        XCTAssertEqual(help?.lines.last, "持っている部品が出たときは、使った硬貨が戻ります。")
+        XCTAssertEqual(help?.lines.last, "持っている部品が出たときは、使った硬貨が戻ります。残りが12点以下になると、持っていない部品だけが出ます。")
         XCTAssertFalse(help?.keywords.contains("かけら") ?? true)
+        for line in (help?.lines ?? []) + [TrunkGachaText.oddsNote] { XCTAssertFalse(line.contains("かけら"), line) }
+    }
+
+    /// 🔴 持っている部品が出た画面（模型の案3）: 影の部品の右に硬貨、一行の下に手持ちの硬貨の数
+    func testRefundScreenValues() {
+        XCTAssertEqual(TrunkGachaText.coinsInHand(3), "手持ちの硬貨 3 枚")
+        XCTAssertEqual(TrunkGachaText.coinsInHand(-1), "手持ちの硬貨 0 枚")
+        let l = TrunkGachaText.refundLayout
+        // 舞台 390 の中で、影の部品（160）と硬貨が重ならず、どちらも舞台の中
+        XCTAssertLessThanOrEqual(l.partX + 160, l.coinX, "部品と硬貨が重なる")
+        XCTAssertLessThanOrEqual(l.coinX + l.coinSize, 390, "硬貨が舞台からはみ出す")
+        XCTAssertGreaterThanOrEqual(l.partX, 0)
     }
 }

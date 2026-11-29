@@ -168,6 +168,31 @@ enum TrunkGachaText {
             : L("持っている部品でした", "You already had this.")
     }
 
+    /// 機械の下の硬貨の数の行に添えるもらい方（「公開の投稿1件で1枚」）。
+    /// 2026-11-29 判断（札 #763）: 部品が全部そろって機械を止めたら出さない（回せないのに、もらい方だけ残さない）
+    static func coinRowNote(complete: Bool) -> String? {
+        complete ? nil : L("公開の投稿1件で1枚", "One per public post")
+    }
+
+    /// 持っている部品が出た画面の、硬貨の行（「手持ちの硬貨 3 枚」・模型の案3）
+    static func coinsInHand(_ n: Int) -> String {
+        L("手持ちの硬貨 \(max(0, n)) 枚", "\(Plural.count(max(0, n), "coin")) on hand")
+    }
+
+    /// 持っている部品が出た画面の舞台の置き場（影の部品は左へ寄せ、右に戻った硬貨。舞台は 390×360）
+    static let refundLayout = (partX: 70.0, coinSize: 88.0, coinX: 236.0, coinY: 116.0)
+
+    /// 「中身と確率」の下の説明（2026-11-29 判断（札 #763）: 硬貨が戻ることと、残りが少ないときの決まり）
+    static var oddsNote: String {
+        L("硬貨は公開の投稿1件につき1枚（1日3枚まで）。お金では買えません。持っている部品が出たときは、硬貨が戻ります。"
+          + "残りが12点以下になると、持っていない部品だけが出ます。",
+          "You get one coin per public post (up to 3 a day). Coins can\u{2019}t be bought. If a part you already have comes out, "
+          + "your coin is returned. When 12 or fewer parts are left, only parts you don\u{2019}t have come out.")
+    }
+
+    /// 持っていない部品だけが出るようになる残りの数（サーバーの `LAST_PARTS_MISSING_ONLY`）
+    static let lastPartsMissingOnly = 12
+
     /// 部品の札の右（古び方）
     static var agingNote: String { L("トランクと一緒に\n古びていきます", "Ages along\nwith your trunk") }
 

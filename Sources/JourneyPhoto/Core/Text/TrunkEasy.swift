@@ -112,8 +112,6 @@ extension TrunkGachaText {
           "It didn\u{2019}t turn. Please try again where you have a connection. No coin was used.")
     }
 
-    /// 送る前から圏外と分かっていて、送らなかった（サーバーに何も届いていないので硬貨は減っていない）
-    static var unreachable: String { failed }
 }
 
 /// カプセルの機械の流れ（2026-11-12 判断・案: 主ボタンは「硬貨を入れて回す」1つ＋ハンドルを指で回しても出る）。

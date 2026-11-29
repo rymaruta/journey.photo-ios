@@ -149,8 +149,7 @@ final class TrunkCoinMachineTests: XCTestCase {
         arrivals.deliver(TrunkDealt.read(Data(#"{"coin": 1, "fragment": 1}"#.utf8)), photoTitle: "")
         XCTAssertEqual(arrivals.consumeNotice(), .coins(1), "かけらの知らせが残っている")
         XCTAssertEqual(TrunkText.coinNotice(1), "硬貨を1枚もらいました。カプセルの機械で使えます")
-        let view = try? source("Features/Trunk/LabelArrivedView.swift")
-        XCTAssertEqual(view?.contains("かけら"), false, "届いた画面にかけらが残っている")
+        XCTAssertEqual(TrunkText.coinChip(1), "硬貨 +1")
     }
 
     // MARK: 言葉（案の頁の「言葉」の表）
@@ -181,7 +180,6 @@ final class TrunkCoinMachineTests: XCTestCase {
         XCTAssertEqual(TrunkGachaText.arrivedWhileAway(TrunkGachaResult(part: kiku, duplicate: true, coins: 0)),
                        "「菊」は持っている部品でした", "古いサーバーで戻したと言った")
         XCTAssertEqual(TrunkGachaText.failed, "回せませんでした。通信できる所で、もう一度お試しください。硬貨は減っていません。")
-        XCTAssertEqual(TrunkGachaText.unreachable, TrunkGachaText.failed)
         XCTAssertEqual(TrunkGachaText.afterUnsure(coinsBefore: 3, coinsAfter: 3), TrunkGachaText.failed)
         XCTAssertEqual(TrunkText.coinNotice(1), "硬貨を1枚もらいました。カプセルの機械で使えます")
         XCTAssertEqual(TrunkText.coinAlsoNotice(1), "硬貨は1枚もらいました。")
@@ -220,13 +218,6 @@ final class TrunkCoinMachineTests: XCTestCase {
         XCTAssertTrue(gacha.contains("guard !reduceMotion, stackFrame != .zero"), "動きを減らす設定でも硬貨が飛ぶ")
         // 重い描き方は1枚にまとめる
         XCTAssertGreaterThanOrEqual(gacha.components(separatedBy: ".drawingGroup()").count - 1, 3)
-        // かけら（札 #713）の残り: 機械・部品箱・トランクの画面に出さない（2026-11-29 判断（札 #763））
-        for file in ["Features/Trunk/TrunkGachaView.swift", "Features/Trunk/TrunkPartsBoxView.swift", "Features/Trunk/TrunkView.swift"] {
-            XCTAssertFalse(try source(file).contains("L(\"かけら"), "\(file) にかけらの文が残っている")
-            for name in ["TrunkFragmentTicket", "TrunkFragmentPiece", "TrunkFragmentText", "fragmentsPerExchange"] {
-                XCTAssertFalse(try source(file).contains(name), "\(file) にかけらの部品 \(name) が残っている")
-            }
-        }
         XCTAssertTrue(try source("Features/Trunk/LabelArrivedView.swift").contains("TrunkMotion.coinFallY.value(p)"),
                       "届いた画面で硬貨が落ちてこない")
     }

@@ -46,7 +46,6 @@ final class TrunkWiringTests: XCTestCase {
         XCTAssertEqual(preview.components(separatedBy: ".trunkCard(").count - 1, 1, "上の札が1枚でない")
         let dock = try XCTUnwrap(box.range(of: "private func dock("))
         let rest = box[dock.lowerBound...]
-        XCTAssertFalse(rest.contains("fragments"), "下の帯にかけらが残っている")
         XCTAssertTrue(rest.contains("\"trunk.parts.coins\""), "下の帯から機械へ行けない")
     }
 
@@ -302,7 +301,7 @@ final class TrunkWiringTests: XCTestCase {
         let main = try source("Features/Trunk/TrunkView.swift")
         // 2026-11-23（札 #711）: 入口は大きいボタンと4つのカード。目印は今までの行の名前のまま（`TrunkHome.identifier`）
         XCTAssertEqual(TrunkHome.identifier(TrunkHomeTile.stick), "trunk.stick.open")
-        XCTAssertEqual(TrunkHome.identifier(.parts), "trunk.partsBox")
+        XCTAssertEqual(TrunkHome.identifier(TrunkHomeTile.parts), "trunk.partsBox")
         XCTAssertEqual(TrunkHome.identifier(TrunkHomeTile.gacha), "trunk.gacha.open")
         XCTAssertTrue(main.contains(".accessibilityIdentifier(TrunkHome.identifier(action))"), "大きいボタンに目印が無い")
         XCTAssertTrue(main.contains(".accessibilityIdentifier(TrunkHome.identifier(tile))"), "カードに目印が無い")

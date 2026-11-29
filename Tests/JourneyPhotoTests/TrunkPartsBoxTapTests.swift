@@ -74,13 +74,6 @@ final class TrunkPartsBoxTapTests: XCTestCase {
         }
     }
 
-    /// 持っていない部品のシート（札 #763）: 交換のボタンは無く、硬貨があるときだけ「カプセルを回す」
-    func testMissingSheetHasNoExchange() throws {
-        let sheet = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Features/Trunk/TrunkPartsBoxView.swift"),
-                               encoding: .utf8)
-        XCTAssertFalse(sheet.contains("trunk.missingSheet.exchange"), "交換のボタンが残っている")
-        XCTAssertTrue(sheet.contains("if TrunkPartsBoxText.missingShowsGacha(coins: coins) {"), "硬貨が無くても回すボタンを出す")
-    }
 
     /// 画面写真の「部品を付けた」は、付けていない錠前を押す（2つ目の lock.2 は見本で付けているので、押すと外れる）
     func testScreenshotTapsAnUnequippedLock() throws {

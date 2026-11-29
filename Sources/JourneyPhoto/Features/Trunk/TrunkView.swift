@@ -493,6 +493,7 @@ struct TrunkView: View {
         switch action {
         case .stick: showStick = true
         case .gacha: route = .gacha
+        case .parts: route = .parts
         case .post: tabRouter.openPost(.photo)
         }
     }

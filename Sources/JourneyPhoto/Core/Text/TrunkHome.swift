@@ -9,6 +9,8 @@ enum TrunkHomeAction: Equatable {
     case stick
     /// ラベルは無いが硬貨がある →「カプセルを回す」
     case gacha
+    /// 部品が全部そろった →「部品箱を見る」（機械は止まっている・2026-11-29 判断（札 #763））
+    case parts
     /// どちらも無い・まだ何も届いていない →「写真を投稿」
     case post
 }
@@ -32,6 +34,8 @@ enum TrunkHomeScreen: Equatable {
     case coins
     /// ラベルも硬貨も0
     case none
+    /// 部品が全部そろった（ラベルは0・札 #763）
+    case complete
 }
 
 enum TrunkHome {
@@ -39,15 +43,18 @@ enum TrunkHome {
     // MARK: 大きいボタン
 
     /// 大きいボタンを選ぶ（2026-11-23 判断・案の模型どおり）: 貼っていないラベル → 硬貨 → 投稿の順。
-    /// **まだ何も届いていない人は硬貨があっても「写真を投稿」**（初めの一歩は投稿。硬貨は投稿のお礼で届く）
-    static func primary(pocket: Int, coins: Int, isEmpty: Bool) -> TrunkHomeAction {
+    /// **まだ何も届いていない人は硬貨があっても「写真を投稿」**（初めの一歩は投稿。硬貨は投稿のお礼で届く）。
+    /// 2026-11-29 判断（札 #763）: 部品が全部そろったら、止めた機械へは向けず「部品箱を見る」（貼っていないラベルが先）
+    static func primary(pocket: Int, coins: Int, isEmpty: Bool, complete: Bool = false) -> TrunkHomeAction {
         if pocket > 0 { return .stick }
+        if complete && !isEmpty { return .parts }
         if coins > 0 && !isEmpty { return .gacha }
         return .post
     }
 
     static func primary(_ state: TrunkState) -> TrunkHomeAction {
-        primary(pocket: state.pocket.count, coins: state.coins, isEmpty: state.pocket.isEmpty && state.stuck.isEmpty)
+        primary(pocket: state.pocket.count, coins: state.coins, isEmpty: state.pocket.isEmpty && state.stuck.isEmpty,
+                complete: TrunkPartsBoxText.allCollected(state.ownedParts))
     }
 
     /// 4つのカードの並び。大きいボタンと同じことはカードに出さない（同じ入口を2つ並べない）。
@@ -57,6 +64,8 @@ enum TrunkHome {
         switch action {
         case .stick, .post: order = [.gacha, .parts, .tags, .open]
         case .gacha: order = [.parts, .tags, .open, .stick]
+        // 部品箱は大きいボタン。止めた機械（カプセルを回す）は最後に置く
+        case .parts: order = [.tags, .open, .stick, .gacha]
         }
         return order.filter { showsTags || $0 != .tags }
     }
@@ -72,6 +81,7 @@ enum TrunkHome {
         switch action {
         case .stick: return L("ラベルを貼る", "Stick labels")
         case .gacha: return L("カプセルを回す", "Turn the capsule machine")
+        case .parts: return TrunkCompleteText.openBox
         case .post: return L("写真を投稿", "Post a photo")
         }
     }
@@ -81,6 +91,7 @@ enum TrunkHome {
         switch action {
         case .stick: return L("貼っていないラベルが \(pocket) 枚", "\(Plural.count(pocket, "label")) to stick")
         case .gacha: return L("硬貨が \(coins) 枚あります", "You have \(Plural.count(coins, "coin"))")
+        case .parts: return TrunkCompleteText.title
         case .post: return L("投稿するとラベルと硬貨が届きます", "Posting brings a label and a coin")
         }
     }
@@ -90,6 +101,7 @@ enum TrunkHome {
         switch action {
         case .stick: return "trunk.stick.open"
         case .gacha: return "trunk.gacha.open"
+        case .parts: return "trunk.partsBox"
         case .post: return "trunk.emptyPost"
         }
     }
@@ -145,6 +157,7 @@ enum TrunkHome {
         switch primary(state) {
         case .stick: return .labels
         case .gacha: return .coins
+        case .parts: return .complete
         case .post: return .none
         }
     }
