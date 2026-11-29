@@ -8,6 +8,8 @@ import SwiftUI
 ///
 /// - 束（`.bundle`）: 上の眉は「今日のカード」、下に「ありがとう」と「帳に入れる」。閉じたら開いた印を付ける
 /// - 帳から（`.book`）: 上の眉は「すれちがい帳」、下は「ありがとう」だけ
+/// - どちらも、券の下に「写真のページを開く」の1行（2026-11-29 判断（札 #763）・`PassPhotoLink`）。
+///   この画面の中で写真のページを積むので、戻ると同じ券に帰る
 ///
 /// 「ありがとう」は**そのカードの写真へのいいね**（2026-10-16 判断: サーバーに新しい口を足さない）。
 /// 相手には、ほかのいいねと同じお知らせが届く
@@ -26,6 +28,7 @@ struct PassViewerView: View {
     @EnvironmentObject private var favorites: FavoritesStore
     @EnvironmentObject private var hidden: ModerationStore
     @EnvironmentObject private var toasts: ToastCenter
+    @EnvironmentObject private var connectivity: Connectivity
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -53,6 +56,10 @@ struct PassViewerView: View {
     /// 全面で見ている写真
     @State private var fullPhoto: Photo?
     @State private var blockTarget: PassCardContent?
+    /// 「写真のページを開く」の行の状態（券を替えるたび・電波が戻るたびに確かめ直す）
+    @State private var linkState: PassPhotoLink.State = .checking
+    /// 積んだ写真のページ（持ち主の写真。この画面の中で開き、戻ると同じ券に帰る）
+    @State private var openedPhoto: Photo?
 
     /// 払って次へ進む距離
     nonisolated static let swipeDistance: CGFloat = 90
@@ -78,6 +85,53 @@ struct PassViewerView: View {
     }
 
     var body: some View {
+        NavigationStack {
+            content
+                .toolbar(.hidden, for: .navigationBar)
+                .navigationDestination(isPresented: photoIsOpen) {
+                    if let openedPhoto { PhotoDetailView(photo: openedPhoto, fromPublicFeed: true) }
+                }
+        }
+        .preferredColorScheme(.dark)
+        // 券を替えた・電波が戻った: 写真が今も見られるかを確かめ直す
+        .task(id: linkKey) { await checkLink() }
+        .onAppear {
+            guard !didStart else { return }
+            didStart = true
+            index = min(max(0, start), max(0, cards.count - 1))
+        }
+        // 写真のページを積んでも呼ばれないよう、画面を閉じたときだけ（外側に付ける）
+        .onDisappear {
+            if mode == .bundle { pass.markOpened(cards.map(\.id)) }
+        }
+        .sheet(item: $reportTarget) { target in
+            ReportSheet(photoId: target.photo.id, ownerId: target.card.ownerId,
+                        carriedPassNote: target.card.noteReported == true ? target.card.writtenText : nil)
+        }
+        .sheet(item: $noteReportTarget) { target in
+            ReportSheet(photoId: target.photo.id, ownerId: nil, passNote: target.card.writtenText,
+                        onReported: { pass.markNoteReported(target.id) })
+        }
+        .fullScreenCover(item: $fullPhoto) { photo in PassPhotoFullView(photo: photo) }
+        // **この画面の上にもトーストを重ねる**（全面の上には根のトーストが出ず、ブロックの失敗・通報の受付が
+        // 見えなかった・`PhotoViewerView` と同じ形）
+        .overlay(alignment: .top) { ToastOverlay() }
+        .blockConfirmation(presenting: $blockTarget) { target in
+            Task {
+                if await PassCardModeration.block(target, hidden: hidden, environment: environment, toasts: toasts) {
+                    removed.insert(target.id)
+                }
+            }
+        }
+    }
+
+    private var photoIsOpen: Binding<Bool> {
+        Binding(get: { openedPhoto != nil }, set: { open in
+            if !open { openedPhoto = nil }
+        })
+    }
+
+    private var content: some View {
         ZStack {
             RadialGradient(colors: [Color(red: 21 / 255, green: 18 / 255, blue: 12 / 255), Color.black],
                            center: UnitPoint(x: 0.5, y: 0.4), startRadius: 0, endRadius: 520)
@@ -130,43 +184,15 @@ struct PassViewerView: View {
                 }
             }
         }
-        .preferredColorScheme(.dark)
         // 2026-10-21 判断: この画面は送らない（きっぷは決まった大きさ・`PassCardStyle` の字組の注記）。文字を
         // アクセシビリティの大きさにすると、見出し・手がかり・下のボタンが画面の外へ押し出されて押せなくなるので、
         // 字の伸びを xxxLarge で止める（ストーリーの飾りの `StoryViewerView.chromeTypeLimit` と同じ考え）
         .dynamicTypeSize(...Self.typeLimit)
-        .onAppear {
-            guard !didStart else { return }
-            didStart = true
-            index = min(max(0, start), max(0, cards.count - 1))
-        }
-        .onDisappear {
-            if mode == .bundle { pass.markOpened(cards.map(\.id)) }
-        }
         // 並びが減った（外した・ブロックした・通報した）: 位置を詰め、空になったら閉じる
         .onChange(of: shown.count) { _, count in
             if count == 0 { dismiss(); return }
             if index >= count { index = count - 1 }
             yaw = 0
-        }
-        .sheet(item: $reportTarget) { target in
-            ReportSheet(photoId: target.photo.id, ownerId: target.card.ownerId,
-                        carriedPassNote: target.card.noteReported == true ? target.card.writtenText : nil)
-        }
-        .sheet(item: $noteReportTarget) { target in
-            ReportSheet(photoId: target.photo.id, ownerId: nil, passNote: target.card.writtenText,
-                        onReported: { pass.markNoteReported(target.id) })
-        }
-        .fullScreenCover(item: $fullPhoto) { photo in PassPhotoFullView(photo: photo) }
-        // **この画面の上にもトーストを重ねる**（全面の上には根のトーストが出ず、ブロックの失敗・通報の受付が
-        // 見えなかった・`PhotoViewerView` と同じ形）
-        .overlay(alignment: .top) { ToastOverlay() }
-        .blockConfirmation(presenting: $blockTarget) { target in
-            Task {
-                if await PassCardModeration.block(target, hidden: hidden, environment: environment, toasts: toasts) {
-                    removed.insert(target.id)
-                }
-            }
         }
     }
 
@@ -358,6 +384,7 @@ struct PassViewerView: View {
     private func actions(_ content: PassCardContent) -> some View {
         let thanked = favorites.contains(content.photo.id)
         return VStack(spacing: JPSpace.xs) {
+            photoLink(content)
             // 2つのボタンは、いちばん長い名前が等分した幅に入るときだけ横に並べ、入らなければ縦に積む
             // （`ActionTilesLayout`・線のボタンの字は縮めないので scale 1）。**2026-11-14**: 前の `ViewThatFits` は
             // 理想の幅の合計で横を選び、横では等分するので、標準の大きさでも「ありがとうを返しました」が切れていた
@@ -403,6 +430,80 @@ struct PassViewerView: View {
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("pass.viewer.file")
+        }
+    }
+
+    // MARK: - 写真のページを開く（2026-11-29 判断（札 #763）・案2）
+
+    /// 確かめ直す鍵: 券と電波
+    private var linkKey: String { "\(current?.id ?? "")|\(connectivity.isOffline)" }
+
+    /// 券の写真が今も公開一覧にあるか。見本の束（Debug のみ）は網に出ず、券の写真のまま開ける
+    private func checkLink() async {
+        guard let content = current else { return }
+        linkState = .checking
+        if PreviewSession.passSample {
+            linkState = .ready(content.photo)
+            return
+        }
+        let offline = connectivity.isOffline
+        let fetched = offline ? nil : try? await environment.gallery.fetchPhotos()
+        guard !Task.isCancelled, current?.id == content.id else { return }
+        linkState = PassPhotoLink.state(photoId: content.photo.id, offline: offline, fetched: fetched)
+    }
+
+    /// 券の下の1行（板「集めるものを減らす」案2）。開けるときだけ押せる。消された・非公開は理由だけ出す
+    @ViewBuilder
+    private func photoLink(_ content: PassCardContent) -> some View {
+        let state = linkState
+        if state == .gone {
+            Text(PassPhotoLink.label(state))
+                .font(JPFont.footnote)
+                .foregroundStyle(WebTheme.text2)
+                .frame(maxWidth: .infinity, minHeight: WebTheme.minTapTarget, alignment: .leading)
+                .accessibilityIdentifier(PassPhotoLink.identifier)
+        } else {
+            Button {
+                // 開ける → 写真のページ。読めなかった回（圏外・失敗）→ その場で確かめ直す（「もう一度」を兼ねる）
+                switch state {
+                case .ready(let photo): openedPhoto = photo
+                case .offline: Task { await checkLink() }
+                case .checking, .gone: break
+                }
+            } label: {
+                HStack(spacing: JPSpace.xs) {
+                    if state != .offline {
+                        Group {
+                            if let owner = content.card.ownerId, case .ready = state {
+                                DMAvatar(userId: owner, size: 22)
+                            } else {
+                                Circle().fill(WebTheme.surface4).frame(width: 22, height: 22)
+                            }
+                        }
+                        .accessibilityHidden(true)
+                    }
+                    Text(PassPhotoLink.label(state))
+                        .font(JPFont.footnote)
+                        .foregroundStyle(PassPhotoLink.canOpen(state) ? WebTheme.text : WebTheme.text3)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if PassPhotoLink.canOpen(state) {
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(WebTheme.text2)
+                            .accessibilityHidden(true)
+                    }
+                }
+                .padding(.horizontal, JPSpace.s)
+                .frame(minHeight: WebTheme.minTapTarget)
+                .background(WebTheme.card, in: RoundedRectangle(cornerRadius: JPRadius.field))
+                .contentShape(RoundedRectangle(cornerRadius: JPRadius.field))
+            }
+            .buttonStyle(.plain)
+            .disabled(state == .checking)
+            .accessibilityHint(PassPhotoLink.canOpen(state)
+                               ? L("撮った人の写真のページを開きます", "Opens the photo page of the person who took it")
+                               : L("押すと、もう一度確かめます", "Tap to check again"))
+            .accessibilityIdentifier(PassPhotoLink.identifier)
         }
     }
 

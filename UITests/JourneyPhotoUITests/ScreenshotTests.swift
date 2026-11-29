@@ -2362,6 +2362,62 @@ final class ScreenshotTests: JPUITestCase {
         shoot(app, "83-すれちがい帳")
     }
 
+    /// **乗車券から写真のページへ**（2026-11-29 判断（札 #763）・案2）: 券の下の「写真のページを開く」を押すと、
+    /// この画面の中で持ち主の写真のページが開き、戻ると同じ券（同じ枚数の位置）に帰る。
+    /// 見本の束（`-JPPreviewPass`）は網に出ないので、券の写真のまま開ける。束が開かなければ落とす
+    func testCapturesPassOpenPhoto() {
+        let app = XCUIApplication.jp()
+        app.launchArguments += ["-legal.consent.version", "0"]
+        app.launchArguments += ["-JPSiteBaseURL", "https://journey-photo.com"]
+        app.launchArguments += ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"]
+        app.launchArguments += ["-JPPreviewUserId", Self.previewUserId]
+        app.launchArguments += ["-foundingGift.done.\(Self.previewUserId)", "YES"]
+        app.launchArguments += ["-JPPreviewPass", "YES"]
+        app.launch()
+        defer { app.terminate() }
+        let agree = app.buttons["legal.agree"]
+        if agree.waitForExistence(timeout: 30) { agree.tap() }
+        let open = app.buttons["pass.home.open"].firstMatch
+        guard open.waitForExistence(timeout: 45) else {
+            return XCTFail("見本の乗車券を入れたのに、ホームに札が出ない")
+        }
+        open.tap()
+        let card = app.descendants(matching: .any)["pass.viewer.card"].firstMatch
+        guard card.waitForExistence(timeout: 10) else { return XCTFail("札を押しても束が開かない") }
+        // 2 枚目へ進めてから開く（戻ったときに同じ券に帰るかを見る）
+        let next = app.buttons["pass.viewer.next"].firstMatch
+        let count = app.staticTexts["pass.viewer.count"].firstMatch
+        if next.exists, next.isEnabled { next.tap() }
+        Thread.sleep(forTimeInterval: 1)
+        let before = count.exists ? count.label : ""
+        let link = app.buttons["pass.viewer.openPhoto"].firstMatch
+        let ready = NSPredicate(format: "label == %@", "写真のページを開く")
+        guard link.waitForExistence(timeout: 10),
+              XCTWaiter().wait(for: [expectation(for: ready, evaluatedWith: link)], timeout: 10) == .completed else {
+            shoot(app, "81r-すれちがいの束（写真のページの行が出ない）")
+            return XCTFail("券の下に「写真のページを開く」が出ない（\(link.exists ? link.label : "無し")）")
+        }
+        XCTAssertGreaterThanOrEqual(link.frame.height, 44, "「写真のページを開く」の当たりが 44pt 未満")
+        XCTAssertGreaterThan(link.frame.minY, card.frame.maxY - 1, "「写真のページを開く」が乗車券に重なっている")
+        let thanks = app.buttons["pass.viewer.thanks"].firstMatch
+        if thanks.exists {
+            XCTAssertLessThanOrEqual(link.frame.maxY, thanks.frame.minY + 1, "「写真のページを開く」が「ありがとう」より下にある")
+            XCTAssertLessThanOrEqual(thanks.frame.maxY, app.frame.maxY, "「ありがとう」が画面の外に押し出された")
+        }
+        shoot(app, "81r-すれちがいの束（写真のページを開く）")
+        link.tap()
+        let detail = app.buttons["photo.like"].firstMatch
+        let opened = detail.waitForExistence(timeout: 15)
+        Thread.sleep(forTimeInterval: 1.5)
+        shoot(app, opened ? "81s-乗車券から開いた写真のページ" : "81s-乗車券から写真のページが開かない")
+        guard opened else { return XCTFail("「写真のページを開く」で写真のページが開かない") }
+        // 左の端から払って戻る → 同じ券
+        let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5))
+        edge.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)))
+        XCTAssertTrue(card.waitForExistence(timeout: 10), "写真のページから戻っても乗車券に帰らない")
+        if !before.isEmpty { XCTAssertEqual(count.label, before, "戻ったら別の券になった") }
+    }
+
     /// **すれちがいの束の「‹ 1 / 7 枚 ›」**（2026-11-14・人間工学の点検・WCAG 2.5.1・`PassViewerPager`）: 払わなくても
     /// 押して前・次の乗車券へ行ける。払う操作は今までどおり次へ進む（速さの境目は変えていない）。
     /// 束が開かなければ落とす（見本のカードは端末の中だけで作る・`-JPPreviewPass`）。
