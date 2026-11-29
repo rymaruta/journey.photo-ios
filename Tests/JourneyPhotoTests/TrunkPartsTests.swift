@@ -486,6 +486,9 @@ final class TrunkPartsTests: XCTestCase {
         XCTAssertEqual(TrunkWelcomeText.later, "あとで")
         XCTAssertEqual(copy.id, "trunk.fragmentsConverted")
         XCTAssertEqual(copy.eyebrow, ProfileRewardText.eyebrow)
+        // 見本の「全部そろった」（画面写真 98g0・98g）は、大きいボタンが「部品箱を見る」になる形（Mac run 1905 で手持ちが残っていた）
+        let complete = TrunkViewModel.previewState(home: "complete", isPro: false, empty: false, coins: nil)
+        XCTAssertEqual(TrunkHome.primary(complete), .parts)
         // 見本の「替えた知らせ」は、実際の知らせと同じ形の値を持つ（画面写真 98h）
         let preview = TrunkViewModel.previewState(home: "converted", isPro: false, empty: false, coins: nil)
         XCTAssertEqual(preview.fragmentsConverted, TrunkFragmentsConverted(at: "2026-11-29T03:00:00.000Z", fragments: 7, coins: 2))

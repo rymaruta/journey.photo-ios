@@ -157,8 +157,10 @@ final class TrunkViewModel: ObservableObject {
         case "first": return TrunkSample.state(isPro: isPro, empty: true, coins: coins ?? 1)
         case "coins": return TrunkSample.state(isPro: isPro, empty: empty, coins: coins ?? 3).copy(pocket: [])
         case "none": return TrunkSample.state(isPro: isPro, empty: empty, coins: 0).copy(pocket: [])
-        // 部品が全部そろった（札 #763）: 機械が止まった形
-        case "complete": return TrunkSample.state(isPro: isPro, empty: empty, coins: coins ?? 3).copy(parts: TrunkPartCatalog.all.map(\.id))
+        // 部品が全部そろった（札 #763）: 機械が止まった形。手持ちは空にする（貼っていないラベルがあると大きいボタンは「ラベルを貼る」が先）
+        case "complete":
+            return TrunkSample.state(isPro: isPro, empty: empty, coins: coins ?? 3)
+                .copy(pocket: [], parts: TrunkPartCatalog.all.map(\.id))
         // かけら 7 つを硬貨 2 枚に替えた知らせ（札 #763）
         case "converted":
             return TrunkSample.state(isPro: isPro, empty: empty, coins: coins)
