@@ -127,6 +127,7 @@ final class OthersPhotoExportGuardTests: XCTestCase {
         "Features/Drafts/PreviewDraftsSample.swift": "Debug の見本",
         "Features/Stories/PreviewStorySample.swift": "Debug の見本",
         "Features/Upload/PreviewUploadSample.swift": "Debug の見本",
+        "Features/Trips/DevelopPreview.swift": "Debug の見本の旅（同梱の構図の見本の絵を、投稿の画面に渡す形にするだけ・2026-11-29）",
         "Core/Networking/StoreDemo.swift": "Debug の App Store の見本。同梱の作例写真（CC0・`photo-sources.json`）を JPEG にして返すだけ（利用者の写真は読まない・札 #604）",
     ]
 

@@ -141,6 +141,8 @@ struct RootView: View {
     /// ①現像の表紙で公開を選んでから「題を変える」で来た（2026-11-12 札 #543）。**既定は非公開**のまま
     /// （`DevelopTrips.uploadStartsPrivate`）。投稿の画面を閉じたら下ろす
     @State private var pendingTripPublic = false
+    /// 並べた写真の行き先の観光スポット（写真の無い観光スポットへの誘い・2026-11-29 `FirstPhotoInvite`）。閉じたら忘れる
+    @State private var pendingTripSpot: UploadSpotTarget?
     /// 端末の写真の一冊から「この旅の写真を投稿する」で来たときに開く旅（`TabRouter.openTripImport`）。
     /// 流れを閉じたら忘れる
     @State private var importTrip: LibraryTrip?
@@ -1393,6 +1395,7 @@ struct RootView: View {
                       PostRequestGate.opens(busy: postScreensShown) else { return }
                 pendingTripPhotos = request.photos
                 pendingTripPublic = request.published
+                pendingTripSpot = request.spot
                 showPhotoUpload = true
             }
             // 端末の写真の一冊を後ろで読む（許されていれば・起動とログインのたび）。読むのは前回より新しい写真だけ
@@ -1457,7 +1460,7 @@ struct RootView: View {
     /// 投稿画面。旅の写真から来たときは、その写真を並べて**非公開で**始める
     private var uploadSheet: some View {
         NavigationStack {
-            UploadView(initialTag: pendingThemeTag, initialPhotos: pendingTripPhotos,
+            UploadView(initialTag: pendingThemeTag, spot: pendingTripSpot, initialPhotos: pendingTripPhotos,
                        startPrivate: DevelopTrips.uploadStartsPrivate(hasTripPhotos: !pendingTripPhotos.isEmpty,
                                                                    chosePublic: pendingTripPublic),
                        initialCapture: pendingCapture,
@@ -1480,6 +1483,7 @@ struct RootView: View {
                     // 旅の写真も同じ（次の投稿に同じ写真が並ばない）
                     pendingTripPhotos = []
                     pendingTripPublic = false
+                    pendingTripSpot = nil
                     // 構図を重ねて撮った1枚も同じ
                     pendingCapture = nil
                     // 送れなかった投稿の「続きから」も1回だけ

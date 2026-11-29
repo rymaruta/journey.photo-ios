@@ -11233,6 +11233,66 @@ final class ScreenshotTests: JPUITestCase {
         shoot(offline, "120i-1年前（圏外・送るのはあとで）")
     }
 
+    /// **写真の無い観光スポットへの「最初の1枚に」**（2026-11-29・集客の計画の案3・`FirstPhotoInvite`）。見本の旅（金沢のあたり・
+    /// 同梱の絵）の撮影地が、本番の索引で写真の無い観光スポットの近くなら、ホームの上の札に誘いが出る。札 → 「出さない」（次の候補か、
+    /// 札が消える）→ 次の候補の「載せる」→ 観光スポットの入った投稿の画面、の順に撮る。
+    /// 写真の数は本番の一覧で決まる（見本ではない）ので、**出なければ撮らずに抜ける**（ScreenshotTests の決まり）
+    func testCapturesFirstPhotoInvite() {
+        // 誘いの印（`FirstPhotoInviteMemory`）は起動の引数で空にしない——引数の値は書いた印より先に読まれ、「出さない」が効かなくなる
+        let app = launchTrunk(["-JPPreviewDevelop", "YES"] + Self.freshDevelop)
+        let card = app.buttons["home.firstPhoto"].firstMatch
+        guard card.waitForExistence(timeout: 30) else {
+            note(app, "最初の1枚の誘い", "札が出ない（見本の旅の近くに写真の無い観光スポットが無い・一覧か結びの表が読めない）")
+            return
+        }
+        bringTopCardIntoView(card, in: app)
+        Thread.sleep(forTimeInterval: 2)
+        shoot(app, "120m-ホーム（最初の1枚の誘いの札）")
+        let firstTitle = card.label
+        // 「出さない」: ⋯ → 「この観光スポットは出さない」。次の候補に替わるか、札が消える
+        let menu = app.buttons["home.firstPhoto.menu"].firstMatch
+        if menu.exists, menu.isHittable {
+            XCTAssertGreaterThanOrEqual(menu.frame.height, 44, "誘いの札の ⋯ の当たりが 44pt 未満")
+            menu.tap()
+            let mute = app.buttons["この観光スポットは出さない"].firstMatch
+            if mute.waitForExistence(timeout: 5) {
+                mute.tap()
+                Thread.sleep(forTimeInterval: 2)
+                let next = app.buttons["home.firstPhoto"].firstMatch
+                if next.exists {
+                    bringTopCardIntoView(next, in: app)
+                    XCTAssertNotEqual(next.label, firstTitle, "「出さない」を選んだ観光スポットがまた出た")
+                }
+                shoot(app, "120n-ホーム（最初の1枚の誘い・出さないを選んだ後）")
+            }
+        }
+        let post = app.buttons["home.firstPhoto.post"].firstMatch
+        guard post.exists else {
+            note(app, "最初の1枚の誘い", "次の候補が無い（札が消えた）")
+            return
+        }
+        bringTopCardIntoView(post, in: app)
+        XCTAssertGreaterThanOrEqual(post.frame.height, 44, "「載せる」の当たりが 44pt 未満")
+        post.tap()
+        // 投稿の画面の観光スポットの帯（`UploadView.spotBanner`）。投稿はしない（「投稿する」は押さない）
+        let banner = app.staticTexts["観光スポットの写真として投稿"].firstMatch
+        guard expect(banner.waitForExistence(timeout: 15), "誘いから開いた投稿の画面の観光スポット", app) else { return }
+        Thread.sleep(forTimeInterval: 2)
+        shoot(app, "120o-投稿（最初の1枚の誘いから・観光スポットが入った）")
+    }
+
+    /// 横にめくる上の札の並びで、札（の中のボタン）が見えるまで左へめくる（3回まで）
+    private func bringTopCardIntoView(_ element: XCUIElement, in app: XCUIApplication) {
+        var tries = 0
+        while !element.isHittable, tries < 3 {
+            let y = element.frame.midY / max(app.frame.height, 1)
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: y))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: y)))
+            Thread.sleep(forTimeInterval: 1)
+            tries += 1
+        }
+    }
+
     /// **つまむと地図**（2026-11-12 札 #543・章 段1）。ホームの写真を開き、写真の詳細の写真をつまんで縮め、
     /// 地図（「この近くで撮られた写真」）を撮る。**出なければ落とす**
     ///

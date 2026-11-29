@@ -40,6 +40,19 @@ final class HomeTopCardMemo {
         let revision: Int
     }
 
+    /// 写真の無い観光スポットへの誘いの鍵（2026-11-29・`FirstPhotoInvite.pick`）。索引・結びの表・印は書き換えの番号
+    struct FirstPhotoKey: Equatable {
+        let trips: [LibraryTrip]
+        let spotsRevision: Int
+        let photos: [Photo]
+        let photosKnown: Bool
+        let linksRevision: Int
+        let offline: Bool
+        let me: String
+        /// 印（押した・「出さない」）を書き換えた番号
+        let revision: Int
+    }
+
     /// 自分の写真から決まる2枚の鍵（2026-11-24・札 #594）。写真・開いた印・今日（端末の暦日）と時刻帯
     struct PhotoCardsKey: Equatable {
         let myPhotos: [Photo]
@@ -69,6 +82,7 @@ final class HomeTopCardMemo {
     private let photo = DerivedMemo<PhotoCardsKey, HomeTopCard.PhotoCards?>()
     private let posted = DerivedMemo<[Photo], [LibraryTrips.PostedShot]>()
     private let friendWish = DerivedMemo<FriendWishKey, FriendWish.Hit?>()
+    private let firstPhoto = DerivedMemo<FirstPhotoKey, FirstPhotoInvite.Hit?>()
     private let shelf = DerivedMemo<ShelfKey, HomeSpotShelf.Shelf?>()
     private let needs = DerivedMemo<ShelfKey, [OfficialSpot]>()
 
@@ -108,6 +122,11 @@ final class HomeTopCardMemo {
         friendWish.value(for: key, make)
     }
 
+    /// 写真の無い観光スポットへの誘い（鍵が変わったときだけ探す・2026-11-29）
+    func firstPhotoHit(_ key: FirstPhotoKey, _ make: () -> FirstPhotoInvite.Hit?) -> FirstPhotoInvite.Hit? {
+        firstPhoto.value(for: key, make)
+    }
+
     /// 自分の写真から決まる2枚（一冊ができた・1年前）。写真・開いた印・今日が変わったときだけ計算する（2026-11-24・札 #594）。
     /// 今日が決まらない（暦が作れない）回は nil（`HomeTopCard.cards` が自分で作る）
     func photoCards(_ key: PhotoCardsKey) -> HomeTopCard.PhotoCards? {
@@ -128,6 +147,7 @@ final class HomeTopCardMemo {
     var postedShotsComputes: Int { posted.computeCount }
     var poolBuilds: Int { pool.computeCount }
     var friendWishComputes: Int { friendWish.computeCount }
+    var firstPhotoComputes: Int { firstPhoto.computeCount }
     var shelfComputes: Int { shelf.computeCount }
     var seasonComputes: Int { season.computeCount }
     var swipeComputes: Int { swipe.computeCount }

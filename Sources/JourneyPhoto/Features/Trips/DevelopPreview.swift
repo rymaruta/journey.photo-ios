@@ -23,6 +23,11 @@ enum DevelopPreview {
         return UIImage(named: String(id.dropFirst(idPrefix.count)))
     }
 
+    /// 見本の1枚の本体（投稿の画面に渡す形・`DevelopPhotos.prepare`）。見本でなければ nil
+    static func sampleData(for id: String) -> Data? {
+        image(for: id)?.jpegData(compressionQuality: 0.9)
+    }
+
     /// 見本の旅（帰ってきたばかりの3日の旅と、1年前の今日の旅）。見本でなければ空
     static func trips(now: Date = Date()) -> [LibraryTrip] {
         guard PreviewSession.develop else { return [] }

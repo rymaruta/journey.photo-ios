@@ -525,6 +525,8 @@ struct GalleryView: View {
                                 // 友達が行きたい場所で撮った札（札 #710 の案9）: 公開の一覧とフォローしている人
                                 friendPhotos: dropped.visible(model.allPhotosForTheme),
                                 followingIds: model.followingIds,
+                                // 写真の無い観光スポットへの誘いは、公開の一覧を読めたときだけ（2026-11-29・`FirstPhotoInvite`）
+                                publicPhotosKnown: model.allPhotosKnown,
                                 scrolledAway: topCardsAway)
                     // ホームが描き直されただけでは、札を描き直さない（`HomeTopCardView` の `==`・2026-11-28 判断）
                     .equatable()

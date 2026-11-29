@@ -526,6 +526,14 @@ final class UploadViewModel: ObservableObject {
     ///
     /// 写真は**整えてあるもの**（`LibraryTripPickView` が読みながら1枚ずつ `ImagePreparer` に通した。
     /// EXIF・GPS は落ちていて、撮影日と約1kmに丸めた座標を持つ）。**並びは渡した順のまま**
+    /// 開いたときの行き先（観光スポット）と写真を入れる。🔴 **行き先を写真より先に入れる**（2026-11-29・写真の無い観光スポットへの
+    /// 誘い `FirstPhotoInvite`）: 写真を足すとき（`append`）に行き先があれば、撮影地をその観光スポットの名前にする。後から入れると
+    /// 撮影地が写真から引いた地名のままで、`spotId` が付かない（`UploadSpotTarget.spotIdToSend` は撮影地に名前を含むときだけ付ける）
+    func applyOpening(spot target: UploadSpotTarget?, photos: [ImagePreparer.Prepared], startPrivate: Bool) {
+        if let target { spot = target }
+        applyInitialPhotos(photos, startPrivate: startPrivate)
+    }
+
     func applyInitialPhotos(_ photos: [ImagePreparer.Prepared], startPrivate: Bool) {
         guard !appliedInitialPhotos else { return }
         appliedInitialPhotos = true

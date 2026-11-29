@@ -165,6 +165,17 @@ final class AccountLocalDataTests: XCTestCase {
         XCTAssertEqual(friend.state(for: "stays").muted, ["u"], "別の人の印まで消した")
         XCTAssertEqual(visits.announced(for: "stays"), ["SPOT-hogonin"])
     }
+
+    /// 🔴 写真の無い観光スポットへの誘いで、押した・出さないを選んだ印も、退会した人の分だけ消える（2026-11-29・`FirstPhotoInvite`）
+    func testRemovesFirstPhotoInviteMarksOfThatPersonOnly() async throws {
+        let defaults = suite()
+        let dir = try directory()
+        let memory = FirstPhotoInviteMemory(defaults: defaults)
+        for id in ["gone", "stays"] { memory.decline("SPOT-hogonin", for: id) }
+        AccountLocalData.remove(userId: "gone", username: nil, defaults: defaults, draftDirectory: dir)
+        XCTAssertTrue(memory.declined(for: "gone").isEmpty, "退会した人の誘いの印が残っている")
+        XCTAssertEqual(memory.declined(for: "stays"), ["SPOT-hogonin"], "別の人の印まで消した")
+    }
 }
 
 /// ログアウトの前に通知の宛先を外せなかった回（ログインの期限切れ・圏外）。

@@ -237,15 +237,23 @@ final class TabRouter: ObservableObject {
     /// ①現像の「題・公開範囲を変える」（2026-11-12 札 #543）。**整えた写真を今の投稿の画面に並べて開く**
     /// （`RootView` の投稿のシート・旅の写真から来たときと同じ道）。回数で伝えるのは上と同じ理由
     @Published private(set) var developUploadRequests = 0
-    /// 並べる写真と、公開で始めるか。投稿の画面が受け取ったら消す（`takePendingDevelopUpload`）
-    private(set) var pendingDevelopUpload: (photos: [ImagePreparer.Prepared], published: Bool)?
+    /// 並べる写真と、公開で始めるか、行き先の観光スポット。投稿の画面が受け取ったら消す（`takePendingDevelopUpload`）
+    private(set) var pendingDevelopUpload: DevelopUploadRequest?
 
-    func openDevelopUpload(_ photos: [ImagePreparer.Prepared], published: Bool) {
-        pendingDevelopUpload = (photos, published)
+    /// 整えた写真を投稿の画面で開く頼み
+    struct DevelopUploadRequest {
+        let photos: [ImagePreparer.Prepared]
+        let published: Bool
+        /// 行き先の観光スポット（写真の無い観光スポットへの誘い・2026-11-29 `FirstPhotoInvite`）。無ければふつうの投稿
+        var spot: UploadSpotTarget? = nil
+    }
+
+    func openDevelopUpload(_ photos: [ImagePreparer.Prepared], published: Bool, spot: UploadSpotTarget? = nil) {
+        pendingDevelopUpload = DevelopUploadRequest(photos: photos, published: published, spot: spot)
         developUploadRequests += 1
     }
 
-    func takePendingDevelopUpload() -> (photos: [ImagePreparer.Prepared], published: Bool)? {
+    func takePendingDevelopUpload() -> DevelopUploadRequest? {
         defer { pendingDevelopUpload = nil }
         return pendingDevelopUpload
     }

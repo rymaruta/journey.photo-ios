@@ -103,6 +103,8 @@ enum AccountLocalData {
         // 友達の行きたい場所の札の印と、「行きたい場所に行けました」を知らせた鍵（2026-11-23・札 #710）
         FriendWishMemory(defaults: defaults).removeAll(for: userId)
         WishVisitMemory(defaults: defaults).removeAll(for: userId)
+        // 写真の無い観光スポットへの誘いで、押した・出さないを選んだ観光スポット（2026-11-29・`FirstPhotoInvite`）
+        FirstPhotoInviteMemory(defaults: defaults).removeAll(for: userId)
         // 共有のために書いた旅の一冊の画像（表紙の写真を含む）
         TripBookCard.removeAll()
         if let username, !username.isEmpty {
