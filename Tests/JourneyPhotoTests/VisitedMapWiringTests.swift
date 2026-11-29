@@ -124,7 +124,8 @@ final class VisitedMapWiringTests: XCTestCase {
                        ".navigationDestination(for: StampBookPage.self)",
                        "StampPaper {", "StampEmptySlot(text: VisitedMapText.stampNotYet)",
                        "await stamps.loadIfNeeded(userId: auth.userId, environment: environment)",
-                       "VisitedMapText.stampsUnavailable", "minHeight: WebTheme.minTapTarget"] {
+                       "VisitedMapText.stampsUnavailable", "minHeight: WebTheme.minTapTarget",
+                       "if !(model.record.isFromPhotos(prefecture) && model.record.days(prefecture).isEmpty) { dates }"] {
             XCTAssertTrue(card.contains(needle), "札のつなぎが無い: \(needle)")
         }
     }

@@ -33,7 +33,8 @@ struct VisitedPrefectureCard: View {
                     stampsBlock
                     counter
                     photosBlock
-                    dates
+                    // 写真だけで塗った県（記録の日が無い）には日付の節を出さない（「行った 1 回」と「まだ記録がありません」が並ばないように）
+                    if !(model.record.isFromPhotos(prefecture) && model.record.days(prefecture).isEmpty) { dates }
                     if !nearby.isEmpty { nearbyBlock }
                 }
                 .padding(.horizontal, JPSpace.l)
