@@ -71,6 +71,8 @@ struct SearchView: View {
     @State private var spotIndexRetrying = false
     /// 発見の「撮影スポット」の段の札（索引が変わったときだけ束ね直す）
     @State private var spotGroups: [SpotPrefectureIndex.Group] = []
+    /// 海外の地域ごとの国の札（探すの段の写真・日本の地方のチップの右）
+    @State private var spotWorldGroups: [SpotPrefectureIndex.WorldGroup] = []
     /// 撮影スポットの側で当たるものがある時間帯（`ShootingTime.dayParts(photos: [], spots: officialSpots)`）。
     /// 🔴 **索引が替わったときだけ数える**（2026-11-14 札 #590）。以前は body の中で、時間帯のチップ1つごとに
     /// 全件（3,899 件）を見直していて、×で消した直後・打った直後の止まりの積みに出ていた（Mac の回 1235）
@@ -285,7 +287,9 @@ struct SearchView: View {
         .onChange(of: officialSpots) { old, spots in
             // 書き換わった回数と時間を語ごとに数える（UI テストのときだけ・2026-11-14 札 #590）
             PerfRecorder.shared.searchSpotsChanged {
-                spotGroups = SpotPrefectureIndex.groups(spots: spots)
+                let built = SpotPrefectureIndex.groupsWithWorld(spots: spots)
+                spotGroups = built.groups
+                spotWorldGroups = built.world
                 spotDayParts = ShootingTime.dayParts(photos: [], spots: spots)
                 // 当てる材料が替わったときだけ、語で当てる索引を作り直す（詳細を重ねただけでは作り直さない・札 #590）
                 if !SearchSpotHits.sameMaterial(old, spots) { spotMaterialGeneration += 1 }
@@ -978,7 +982,7 @@ struct SearchView: View {
     }
 
     private var spotIndexSectionBody: some View {
-        SearchSpotIndexSection(groups: spotGroups, load: spotIndexLoad, spots: officialSpots,
+        SearchSpotIndexSection(groups: spotGroups, worldGroups: spotWorldGroups, load: spotIndexLoad, spots: officialSpots,
                                photos: model.everything,
                                photosKnown: SpotScreen.photosKnown(loadFailed: model.loadFailed || !model.hasLoaded,
                                                                    photos: model.everything),
@@ -987,8 +991,8 @@ struct SearchView: View {
             // 出ている地方の札の表紙のために、まだ索引だけの行の詳細を読む（無ければ通信しない）。
             // 鍵は画面に出ている間だけ（出ていない間に届いて捨てた回は、戻ったときに読み直す・`coverTaskKey`）
             .task(id: SpotPrefectureIndex.coverTaskKey(
-                SpotPrefectureIndex.coverNeeds(region: spotRegion, in: spotGroups), onScreen: isOnScreen)) {
-                let needs = SpotPrefectureIndex.coverNeeds(region: spotRegion, in: spotGroups)
+                SpotPrefectureIndex.coverNeeds(region: spotRegion, in: spotGroups, world: spotWorldGroups), onScreen: isOnScreen)) {
+                let needs = SpotPrefectureIndex.coverNeeds(region: spotRegion, in: spotGroups, world: spotWorldGroups)
                 guard isOnScreen, !needs.isEmpty else { return }
                 let merged = await environment.spots.withDetails(officialSpots, for: needs)
                 guard !Task.isCancelled, isOnScreen else { return }

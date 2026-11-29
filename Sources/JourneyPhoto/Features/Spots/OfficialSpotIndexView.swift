@@ -109,7 +109,7 @@ struct OfficialSpotIndexView: View {
 
     private var title: String {
         switch scope {
-        case .prefecture(let name): return name
+        case .prefecture(let name), .country(let name): return name
         case .region(let name):
             let english = PrefectureRegions.all.first { $0.name == name }.map(PrefectureRegions.englishName) ?? name
             return L(name, english)
@@ -145,7 +145,7 @@ struct OfficialSpotIndexView: View {
                         } else if sections.isEmpty {
                             EmptyState(icon: "mappin", message: L("見つかりませんでした", "No results"))
                         } else {
-                            if case .prefecture = scope {
+                            if Self.isPrefecture(scope) {
                                 wantsTop(rows: rows, source: source)
                                 JPEyebrowLine(here != nil ? L("観光スポット\u{2002}近い順", "Photo spots\u{2002}nearest first")
                                                           : L("観光スポット", "Photo spots"),
@@ -213,9 +213,12 @@ struct OfficialSpotIndexView: View {
         }
     }
 
+    /// 1つの県・国だけの一覧か（見出しが題と同じなので、段の見出しを置かない）
     nonisolated static func isPrefecture(_ scope: Scope) -> Bool {
-        if case .prefecture = scope { return true }
-        return false
+        switch scope {
+        case .prefecture, .country: return true
+        case .region, .all: return false
+        }
     }
 
     /// この画面に出す段（県の一覧はその県だけ、全国は撮影スポットのある段を北から）
@@ -225,6 +228,7 @@ struct OfficialSpotIndexView: View {
         case .all: return national
         case .region(let name): return SpotPrefectureIndex.regionSections(national, region: name)
         case .prefecture(let name): return national.filter { $0.key == .prefecture(name) }
+        case .country(let name): return national.filter { $0.key == .country(name) }
         }
     }
 
