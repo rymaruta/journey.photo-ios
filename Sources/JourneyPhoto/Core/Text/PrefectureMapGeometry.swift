@@ -288,11 +288,6 @@ enum VisitedMapStyle {
     /// 0 回の県の境界: 白 20%・0.6pt
     nonisolated static let zeroEdgeWidth: CGFloat = 0.6
     nonisolated static let zeroEdgeWhite: Double = 0.2
-    /// 写真の候補: 真鍮の破線 1.5pt を**県の内側だけ**。県の形で切り、線幅を倍（3）にして内側の 1.5 を残す。
-    /// 2026-11-09 判断（板）: 縁の中央に描くと外へはみ出し、隣の 2 段目（#B08E55）と 1.34 で溶ける。
-    /// 暗い 0 の地の上なら真鍮と 7.57
-    nonisolated static let candidateInsideWidth: CGFloat = 1.5
-    nonisolated static let candidateDash: [CGFloat] = [3, 3]
     /// 選択中: 黒 1.5pt の隙間＋白 2pt の縁（どの段の上でも白と黒 21:1）。
     /// 黒は白の両側に 1.5 ずつ出す（線幅 2 + 1.5×2 = 5 の黒の上に白 2）
     nonisolated static let selectedRingWidth: CGFloat = 2

@@ -3,13 +3,11 @@ import SwiftUI
 /// 県の一覧（行った県マップの補助・提案書 第2版 案 C）。地方ごとに「関東 5/7」の見出しと県の行。
 /// **行は 52pt（押せる 44pt 以上）**。地図が押しにくい小さな県（埼玉・神奈川・滋賀・大阪・奈良・鳥取・香川・佐賀）の
 /// 逃げ道で、VoiceOver の人は地図よりこちらが読みやすい。
-/// 行を押すと地図と同じ（案 A・2026-11-10: 押す＝1 回足して帯・長押し 0.5 秒＝足さずに帯。画面ごとに操作を割らない）。
-/// 段は小さな見本（`VisitedSwatch`）と回数の数字（「9+」まで）で伝え、色だけに頼らない
+/// 行を押すと地図と同じく札が開く（2026-11-29 判断（札 #763）。画面ごとに操作を割らない）。
+/// 段は小さな見本（`VisitedSwatch`）と回数の字（「3+ 回」まで）で伝え、色だけに頼らない
 struct VisitedPrefectureList: View {
 
     @ObservedObject var model: VisitedMapModel
-    /// 長押しで帯を出した行と時刻。指を離したときに来る Button の押下を 1 回だけ飲み込む（足さない）
-    @State private var longPressed: VisitedMapTouch.LongPress?
 
     var body: some View {
         VStack(alignment: .leading, spacing: JPSpace.xl) {
@@ -52,42 +50,25 @@ struct VisitedPrefectureList: View {
     private func row(_ name: String) -> some View {
         let count = model.record.count(name)
         let level = VisitedPrefectures.level(forCount: count)
-        let candidate = model.isCandidate(name)
-        // 2026-11-10 判断（レビュー）: 行は Button のまま（ScrollView のスクロールと押した見た目を保つ）。
-        // 長押しは同時に受ける `LongPressGesture` で帯を出し、そのあと離したときの Button の押下は飲み込む
-        // （`VisitedMapTouch.swallowsTap`）。前の `onTapGesture`＋`onLongPressGesture` はスクロールを邪魔しないか
-        // 確かめていなかった（レビューの指摘）。スクロールと長押しで足さないことは UI テストで確かめる
-        return Button {
-            if VisitedMapTouch.swallowsTap(on: name, after: longPressed, now: Date()) {
-                longPressed = nil
-                return
-            }
-            longPressed = nil
-            model.tap(name)
-        } label: {
-            rowLabel(name, count: count, level: level, candidate: candidate)
+        // 行は Button のまま（ScrollView のスクロールと押した見た目を保つ）
+        return Button { model.openCard(name) } label: {
+            rowLabel(name, count: count, level: level)
         }
-        // 押している間が終わったら（離した・行の外へずらした・スクロールに取られた）長押しの印の寿命を切る
-        .buttonStyle(VisitedRowButtonStyle { pressed in
-            if !pressed { longPressed = VisitedMapTouch.released(longPressed, at: Date()) }
-        })
-        .simultaneousGesture(LongPressGesture(minimumDuration: VisitedMapTouch.longPressSeconds).onEnded { _ in
-            longPressed = VisitedMapTouch.LongPress(prefecture: name, at: Date())
-            model.peek(name)
-        })
+        .buttonStyle(JPRowButtonStyle())
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(VisitedMapText.prefectureAccessibility(name, count: count, isCandidate: candidate))
+        .accessibilityLabel(VisitedMapText.prefectureAccessibility(name, count: count,
+                                                                   fromPhotos: model.record.isFromPhotos(name)))
         .accessibilityHint(VisitedMapText.tapHint)
         .accessibilityAddTraits(.isButton)
-        .accessibilityAction { model.tap(name) }
-        .accessibilityAction(named: VisitedMapText.removeOne) { model.decrease(name) }
-        .accessibilityAction(named: VisitedMapText.details) { model.openCard(name) }
+        .accessibilityAction { model.openCard(name) }
+        .accessibilityAction(named: VisitedMapText.addVisit) { model.add(name) }
+        .accessibilityAction(named: VisitedMapText.removeOne) { model.remove(name) }
         .accessibilityIdentifier("visitedMap.row.\(name)")
     }
 
-    private func rowLabel(_ name: String, count: Int, level: Int, candidate: Bool) -> some View {
+    private func rowLabel(_ name: String, count: Int, level: Int) -> some View {
         HStack(spacing: JPSpace.s) {
-            VisitedSwatch(level: level, isCandidate: candidate)
+            VisitedSwatch(level: level)
                 .frame(width: 24, height: 24)
                 .accessibilityHidden(true)
             Text(name)
@@ -98,10 +79,6 @@ struct VisitedPrefectureList: View {
                 Text(VisitedMapText.visitCount(count))
                     .font(JPFont.mono(JPTypeScale.footnote, relativeTo: .footnote))
                     .foregroundStyle(WebTheme.text2)
-            } else if candidate {
-                Text(VisitedMapText.legendCandidate)
-                    .font(JPFont.caption)
-                    .foregroundStyle(WebTheme.accent)
             }
         }
         .padding(.horizontal, JPSpace.m)
@@ -111,12 +88,11 @@ struct VisitedPrefectureList: View {
 }
 
 /// 段の見本（凡例と一覧の行頭）。地図と同じ塗り（`VisitedMapStyle.fill(forLevel:)`）・模様なし。
-/// 板 04b: 16pt の札（角 4）。0 回は白 20%・0.6pt の縁を内側に、写真の候補は 0 の地に真鍮の破線 1.5pt を内側に
-/// （地図と同じく形で切り、線幅を倍にして内側の半分を残す）。塗った段は縁なし
+/// 板 04b: 16pt の札（角 4）。0 回は白 20%・0.6pt の縁を内側に（地図と同じく形で切り、線幅を倍にして内側の半分を残す）。
+/// 塗った段は縁なし
 struct VisitedSwatch: View {
 
     let level: Int
-    var isCandidate = false
 
     var body: some View {
         Canvas { ctx, size in
@@ -126,27 +102,8 @@ struct VisitedSwatch: View {
             guard level == 0 else { return }
             var inside = ctx
             inside.clip(to: shape)
-            if isCandidate {
-                inside.stroke(shape, with: .color(WebTheme.accent),
-                              style: StrokeStyle(lineWidth: VisitedMapStyle.candidateInsideWidth * 2,
-                                                 dash: VisitedMapStyle.candidateDash))
-            } else {
-                inside.stroke(shape, with: .color(Color.white.opacity(VisitedMapStyle.zeroEdgeWhite)),
-                              lineWidth: VisitedMapStyle.zeroEdgeWidth * 2)
-            }
+            inside.stroke(shape, with: .color(Color.white.opacity(VisitedMapStyle.zeroEdgeWhite)),
+                          lineWidth: VisitedMapStyle.zeroEdgeWidth * 2)
         }
-    }
-}
-
-/// 一覧の行の押し方。押している間は行の地を白 6%（札の中の行と同じ手応え・`JPRowButtonStyle`）にし、
-/// 押している間の始まりと終わりを渡す（長押しの印の寿命を切るため・2026-11-10 再確認）。
-/// 終わりは、離したときだけでなく、行の外へずらした・スクロールに取られたときにも来る
-struct VisitedRowButtonStyle: ButtonStyle {
-    let onPressChange: (Bool) -> Void
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .background(Color.white.opacity(configuration.isPressed ? 0.06 : 0))
-            .onChange(of: configuration.isPressed) { _, pressed in onPressChange(pressed) }
     }
 }

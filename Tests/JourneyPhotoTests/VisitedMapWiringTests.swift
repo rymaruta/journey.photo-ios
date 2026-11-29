@@ -45,7 +45,14 @@ final class VisitedMapWiringTests: XCTestCase {
         XCTAssertTrue(medal.contains("VisitedMapText.openFromBadge"))
 
         let card = try source("Features/Profile/VisitedMapEntryCard.swift")
-        XCTAssertTrue(card.contains("VisitedMapText.entryAccessibility(record.visitedCount)"))
+        XCTAssertTrue(card.contains("VisitedMapText.entryAccessibility(record.visitedCount, stamps: stampCount)"))
+        // 2026-11-29 判断（札 #763）: 札の数は写真の県を重ねたもの・右に「スタンプ 12」
+        XCTAssertTrue(card.contains("record.setPhotoPrefectures(stamps.photoPrefectures)"), "入口の札が写真の県を数えていない")
+        XCTAssertTrue(card.contains("VisitedMapText.stampCount(stampCount)"))
+        XCTAssertTrue(card.contains("await stamps.loadIfNeeded(userId: auth.userId, environment: environment)"))
+        XCTAssertTrue(shelf.contains("mapNote: isMine && badge.key == \"prefectures\" ? prefectureNote : nil"),
+                      "バッジ「都道府県」の詳しい画面に数え方の一行が無い")
+        XCTAssertTrue(medal.contains("if let mapNote {"))
         XCTAssertTrue(card.contains("minHeight: JPHeight.tallRow"), "入口の札は 64pt 以上")
         // 地図タブには混ぜない
         let map = try source("Features/Map/PhotoMapView.swift")
@@ -68,8 +75,12 @@ final class VisitedMapWiringTests: XCTestCase {
             "model.selected == nil",
             ".sensoryFeedback(.warning, trigger: model.warningTick)",
             "model.voiceOverOn = ",
-            "VisitedMapText.quickHint",
             "environment.photos.myPhotos()",
+            "VisitedMapText.breakdown(fromPhotos: b.fromPhotos, byHand: b.byHand)",
+            "model.seedPhotosForPreview(PreviewSession.visitedMapPhotoSeed)",
+            ".navigationDestination(isPresented: $openStamps) { StampBookScreen() }",
+            "VisitedMapText.failedPhotosTitle",
+            "actionIdentifier: \"visitedMap.photos.retry\"",
             "PrefectureMapGeometry.bundled",
             "VisitedPrefectureList(model: model)",
             "VisitedPrefectureCard(model: model",
@@ -89,8 +100,9 @@ final class VisitedMapWiringTests: XCTestCase {
             "guard new != nil, !reduceMotion else { return }",
             "guard !reduceMotion, let start = liftStart else { return 0 }",
             "guard !reduceMotion, old.count == new.count else { return }",
-            "model.openCard(name)",
-            "model.tap(name)",
+            ".accessibilityAction { model.openCard(name) }",
+            ".accessibilityAction(named: VisitedMapText.addVisit) { model.add(name) }",
+            ".accessibilityAction(named: VisitedMapText.removeOne) { model.remove(name) }",
             "MagnifyGesture()",
             "start.isZoomed",
         ] {
@@ -101,12 +113,18 @@ final class VisitedMapWiringTests: XCTestCase {
         XCTAssertFalse(canvas.contains("0x796440"))
     }
 
-    /// 札: 「−」で減らし、候補は「記録する」まで数に入らない
+    /// 札（2026-11-29 判断（札 #763））: 「− 1 回」「＋ 1 回」・写真の県は 1 回より減らせない・その県のスタンプ・
+    /// スタンプの節から県のページへ（札の中で積む）
     func testCardIsWired() throws {
         let card = try source("Features/Profile/VisitedPrefectureCard.swift")
-        for needle in ["model.remove(prefecture)", "model.add(prefecture)", "model.dismissCandidate(prefecture)",
-                       "model.restoreCandidate(prefecture)", "model.changeDay(prefecture", "VisitedMapText.candidateNote",
-                       "jpPillButton(.accent)", "jpPillButton(.outline)", "minHeight: WebTheme.minTapTarget"] {
+        for needle in ["model.remove(prefecture)", "model.add(prefecture)", "model.changeDay(prefecture",
+                       "let canRemove = model.record.canRemove(prefecture)", ".disabled(!canRemove)",
+                       "VisitedMapText.photoFloorNote", "book.stamps(in: prefecture)", "book.totals[prefecture]",
+                       "NavigationLink(value: StampBookPage.prefecture(prefecture))",
+                       ".navigationDestination(for: StampBookPage.self)",
+                       "StampPaper {", "StampEmptySlot(text: VisitedMapText.stampNotYet)",
+                       "await stamps.loadIfNeeded(userId: auth.userId, environment: environment)",
+                       "VisitedMapText.stampsUnavailable", "minHeight: WebTheme.minTapTarget"] {
             XCTAssertTrue(card.contains(needle), "札のつなぎが無い: \(needle)")
         }
     }
@@ -122,7 +140,7 @@ final class VisitedMapWiringTests: XCTestCase {
         XCTAssertTrue(screen.contains("if let celebration = model.celebration, model.selected == nil"),
                       "祝いは札を閉じたあとに出す")
         let bar = try source("Features/Profile/VisitedBottomBar.swift")
-        for needle in ["model.undo()", "toast.offersUndo", "VisitedQuickBar(model: model)"] {
+        for needle in ["model.undo()", "toast.offersUndo"] {
             XCTAssertTrue(bar.contains(needle), "帯のつなぎが無い: \(needle)")
         }
     }
@@ -140,9 +158,9 @@ final class VisitedMapWiringTests: XCTestCase {
         }
     }
 
-    /// 🔴 案 A の配線: 押す＝足す（`model.tap`）・長押し＝足さずに帯（`model.peek`）。地図・一覧とも同じ。
-    /// 動かした・ピンチした指と、長押しで帯を出した指では足さない
-    func testTapAddsAndLongPressPeeksOnMapAndList() throws {
+    /// 🔴 2026-11-29 判断（札 #763）: 押す＝札を開く（地図・一覧とも同じ）。長押しも札を開く。
+    /// 動かした・ピンチした指では開かない。押しただけで回数は増えない
+    func testTapOpensTheCardOnMapAndList() throws {
         let canvas = try source("Features/Profile/VisitedMapCanvasView.swift")
         for needle in ["let outcome = VisitedMapTouch.onRelease(moved: didMove, pinched: didPinch, longPressFired: firedLong,",
                        "model.release(outcome, on: hit.name)",
@@ -151,73 +169,51 @@ final class VisitedMapWiringTests: XCTestCase {
                        ".updating($fingerDown) { _, state, _ in state = true }",
                        ".onChange(of: fingerDown) { _, down in",
                        "if touchBegan == began { resetTouch() }",
-                       "model.peek(hit.name)",
+                       "model.openCard(hit.name)",
                        "longPressFired = began",
-                       "let selected = model.selected ?? model.quickBar?.prefecture",
-                       ".accessibilityAction { model.tap(name) }",
-                       ".accessibilityAction(named: VisitedMapText.removeOne) { model.decrease(name) }",
-                       ".accessibilityAction(named: VisitedMapText.details) { model.openCard(name) }",
+                       "let selected = model.selected\n",
                        "VisitedMapText.tapHint",
                        "guard !reduceMotion, let name = model.addPulsePrefecture else { return }"] {
             XCTAssertTrue(canvas.contains(needle), "地図のつなぎが無い: \(needle)")
         }
-        XCTAssertFalse(canvas.contains("model.openCard(hit.name)"), "長押しで札を開く形に戻った")
         XCTAssertFalse(canvas.contains("nonisolated static let longPressSeconds: Double = 0.5"), "長押しの長さを二重に持っている")
         let list = try source("Features/Profile/VisitedPrefectureList.swift")
-        for needle in ["if VisitedMapTouch.swallowsTap(on: name, after: longPressed, now: Date()) {",
-                       "model.tap(name)",
-                       ".simultaneousGesture(LongPressGesture(minimumDuration: VisitedMapTouch.longPressSeconds).onEnded { _ in",
-                       "model.peek(name)",
-                       ".buttonStyle(VisitedRowButtonStyle { pressed in",
-                       "if !pressed { longPressed = VisitedMapTouch.released(longPressed, at: Date()) }",
-                       ".onChange(of: configuration.isPressed) { _, pressed in onPressChange(pressed) }",
-                       ".accessibilityAction(named: VisitedMapText.removeOne) { model.decrease(name) }"] {
+        for needle in ["return Button { model.openCard(name) } label: {",
+                       ".buttonStyle(JPRowButtonStyle())",
+                       ".accessibilityAction { model.openCard(name) }",
+                       ".accessibilityAction(named: VisitedMapText.addVisit) { model.add(name) }",
+                       ".accessibilityAction(named: VisitedMapText.removeOne) { model.remove(name) }"] {
             XCTAssertTrue(list.contains(needle), "一覧のつなぎが無い: \(needle)")
         }
         // 一覧の器はまとまりにしてから名前を付ける（行の名前を上書きしない・Mac 947）
         XCTAssertTrue(list.contains(".accessibilityElement(children: .contain)\n        .accessibilityIdentifier(\"visitedMap.list\")"),
                       "一覧の器の名前が行の名前を上書きする形に戻った")
-        // 一覧は Button のまま（スクロールと押した見た目を保つ）。手振りを2つ並べる形に戻さない
+        // 一覧は Button のまま（スクロールと押した見た目を保つ）
         XCTAssertFalse(list.contains(".onTapGesture"), "一覧の行が onTapGesture に戻った")
-        XCTAssertFalse(list.contains(".onLongPressGesture"), "一覧の行が onLongPressGesture に戻った")
         let model = try source("Features/Profile/VisitedMapModel.swift")
-        for needle in ["if !quick { record.restoreCandidate(prefecture) }",
-                       "if quickBarHeld { setQuickBarHeld(false) }",
-                       "func release(_ outcome: VisitedMapTouch.Outcome, on prefecture: String)"] {
+        for needle in ["func release(_ outcome: VisitedMapTouch.Outcome, on prefecture: String)",
+                       "case .open: openCard(prefecture)",
+                       "record.setPhotoPrefectures(resolver.found(in: photos))",
+                       "record.settleAfterPhotos()"] {
             XCTAssertTrue(model.contains(needle), "モデルのつなぎが無い: \(needle)")
         }
     }
 
-    /// 🔴 押した県の帯: ［−］［＋］は同じ大きさ（同じ部品 `stepButton`）・0 回で［−］を止める・［詳しく］で札・
-    /// 触っている間は消さない・黒地の上の真鍮は［詳しく］の字だけ・地は surface-2
-    func testQuickBarIsWired() throws {
-        let bar = try source("Features/Profile/VisitedBottomBar.swift")
-        for needle in ["enabled: count > 0,\n                       id: \"visitedMap.quick.minus\") { model.quickRemove() }",
-                       "id: \"visitedMap.quick.plus\") { model.quickAdd() }",
-                       "enabled: count < VisitedPrefectures.maxCount",
-                       "Button { model.openCard(name) }",
-                       "VisitedMapText.details",
-                       ".frame(width: WebTheme.minTapTarget, height: WebTheme.minTapTarget)",
-                       ".updating($touching)",
-                       ".onChange(of: touching) { _, held in model.setQuickBarHeld(held) }",
-                       ".background(WebTheme.sheet, in: RoundedRectangle(cornerRadius: JPRadius.l))",
-                       "if model.quickBar != nil, model.celebration == nil",
-                       ".onDisappear { model.setQuickBarHeld(false) }",
-                       "if typeSize.isAccessibilitySize {",
-                       "ViewThatFits(in: .horizontal) {",
-                       "if count >= VisitedPrefectures.maxCount {",
-                       "VisitedMapText.limitShort",
-                       ".lineLimit(3)",
-                       "guard !reduceMotion, old != new else { return }"] {
-            XCTAssertTrue(bar.contains(needle), "帯のつなぎが無い: \(needle)")
+    /// 🔴 2026-11-29 判断（札 #763）: 押した県の小さな帯（案 A）と写真の候補（印・チップ・「候補から外す」）をなくした。
+    /// 戻したら落ちる
+    func testNoQuickBarOrCandidatesLeft() throws {
+        var files = try visitedSources()
+        files.append(("Core/Text/VisitedMapText.swift", try source("Core/Text/VisitedMapText.swift")))
+        files.append(("Core/Text/VisitedPrefectures.swift", try source("Core/Text/VisitedPrefectures.swift")))
+        files.append(("Core/Text/PrefectureMapGeometry.swift", try source("Core/Text/PrefectureMapGeometry.swift")))
+        for (path, text) in files {
+            for word in ["VisitedQuickBar", "quickBar", "quickAdd", "quickRemove", "peek(", "decrease(", "tap(_",
+                         "candidates(", "isCandidate", "dismissCandidate", "restoreCandidate", "recordCandidate",
+                         "candidateInsideWidth", "legendCandidate", "breakdownNote", "写真の候補", "候補から外す",
+                         "JPVisitedQuickBarSeconds", "swallowsTap"] {
+                XCTAssertFalse(text.contains(word), "\(path) に帯・候補の名残り: \(word)")
+            }
         }
-        // 木に出ない名前を付けない（`children: .ignore` の中の `visitedMap.quick.limit`・再確認 2026-11-10 の 3）
-        XCTAssertFalse(bar.contains("visitedMap.quick.limit"))
-        // ［−］と［＋］は同じ部品（同じ大きさ・同じ押しやすさ）
-        XCTAssertEqual(bar.components(separatedBy: "stepButton(systemName:").count - 1, 3 /* 定義1 + 使う2 */)
-        // 減らすときに確かめのダイアログを出さない（［＋］で戻せる）
-        XCTAssertFalse(bar.contains("confirmationDialog"))
-        XCTAssertFalse(bar.contains("alert("))
     }
 
     /// 🔴 指の途中状態は、`onEnded` が来なくても次の指で作り直す。＋−は実際の枠の大きさで拡大する
@@ -252,13 +248,11 @@ final class VisitedMapWiringTests: XCTestCase {
         }
     }
 
-    /// 🔴 板 04b「縁と状態」: 候補の破線は県の内側だけ（形で切って線幅を倍）・選択中は黒の隙間＋白の縁・
-    /// 押している間の色。縁の中央に破線を描く形に戻ったら落ちる（2 段目の隣で 1.34 に溶ける）
+    /// 🔴 板 04b「縁と状態」: 選択中は黒の隙間＋白の縁・押している間の色。
+    /// 2026-11-29 判断（札 #763）: 写真の候補の破線はなくした（写真の県は塗る）
     func testEdgesAndStatesFollowBoard04b() throws {
         let canvas = try source("Features/Profile/VisitedMapCanvasView.swift")
-        for needle in ["inside.clip(to: item.path)",
-                       "VisitedMapStyle.candidateInsideWidth * 2",
-                       "let selected = model.selected",
+        for needle in ["let selected = model.selected",
                        "VisitedMapStyle.selectedGapWidth * 2",
                        "VisitedMapStyle.pressedFill(forLevel: level)",
                        ".updating($pressed)",
@@ -268,9 +262,7 @@ final class VisitedMapWiringTests: XCTestCase {
                        "VisitedMapStyle.zeroEdgeWidth"] {
             XCTAssertTrue(canvas.contains(needle), "地図に無い: \(needle)")
         }
-        XCTAssertFalse(canvas.contains("StrokeStyle(lineWidth: 1.5, dash: [3, 3])"), "候補の破線が縁の中央に戻った")
-        let swatch = try source("Features/Profile/VisitedPrefectureList.swift")
-        XCTAssertTrue(swatch.contains("VisitedMapStyle.candidateInsideWidth * 2"), "凡例の候補の見本が内側の破線でない")
+        XCTAssertFalse(canvas.contains("dash:"), "破線（写真の候補の印）が地図に戻った")
     }
 
     /// 🔴 凡例の見本・一覧・地図の塗りは、同じ色の表（`VisitedMapStyle.fill(forLevel:)`）だけを読む（色の写しを作らない）
@@ -287,14 +279,13 @@ final class VisitedMapWiringTests: XCTestCase {
         for needle in ["legendZero", "legendTimes(1)", "legendTimes(2)", "legendThreePlus"] {
             XCTAssertTrue(screen.contains(needle), "凡例に無い: \(needle)")
         }
-        XCTAssertEqual(screen.components(separatedBy: "legendItem(level:").count - 1, 6 /* 定義1 + 使う5 */,
-                       "凡例は 0 回・1・2・3 回以上・写真の候補の5つ")
-        // 板 04b: 少ない → 多いの順、区切り線、候補
-        let order = ["legendZero", "legendTimes(1)", "legendTimes(2)", "legendThreePlus",
-                     "Color.white.opacity(0.14)).frame(width: 1, height: 16)", "legendCandidate"]
+        XCTAssertEqual(screen.components(separatedBy: "legendItem(level:").count - 1, 5 /* 定義1 + 使う4 */,
+                       "凡例は 0 回・1・2・3 回以上の4つ")
+        // 板 04b: 少ない → 多いの順
+        let order = ["legendZero", "legendTimes(1)", "legendTimes(2)", "legendThreePlus"]
             .compactMap { screen.range(of: $0)?.lowerBound }
-        XCTAssertEqual(order.count, 6, "凡例の部品が足りない")
-        XCTAssertEqual(order, order.sorted(), "凡例の並びが 0・1・2・3 回以上・区切り線・候補でない")
+        XCTAssertEqual(order.count, 4, "凡例の部品が足りない")
+        XCTAssertEqual(order, order.sorted(), "凡例の並びが 0・1・2・3 回以上でない")
     }
 
     /// 回数の色の作り方に Pro の名前を出さない（`VisitedMapStyle.color` を通す）

@@ -2,9 +2,9 @@ import SwiftUI
 
 // MARK: - 入口（1つの部品）
 
-/// 旅のスタンプ帳の入口（札 #712）。**行の中身と行き先をここ1つにまとめる**——マイページの荷札の列（札 #714・`StampBookToolTag`）と
-/// メニューの「旅の楽しみ」の行が、同じ行き先と最近の3つを使う。
-/// 2026-11-23 判断: とおまわり号の行（札 #709 で消した）があった所に置く。入口の数は前と同じ
+/// 旅のスタンプ帳の入口（札 #712）。**行の中身と行き先をここ1つにまとめる**——メニューの「旅の楽しみ」の行が使う。
+/// 2026-11-29 判断（札 #763）: マイページの「スタンプ帳」の荷札はなくし、入口は行った県の中（県の札のスタンプ・地図の下の
+/// 「スタンプ」の行）とメニューの行にした
 enum StampBookEntry {
     static var title: String { StampBookText.title }
     static var detail: String { StampBookText.entryDetail }
@@ -18,46 +18,16 @@ enum StampBookEntry {
 }
 
 extension StampBookEntry {
-    /// 行の右に出す最近の3つ（案の頁の4）。帳面がまだ無い・空なら出さない。荷札の列（札 #714）も同じ部品を使う
+    /// 行の右に出す最近の3つ（案の頁の4）。帳面がまだ無い・空なら出さない
     @MainActor static func recentAccessory(_ book: StampBook?) -> AnyView? {
         guard let book, recentCount(book) != nil else { return nil }
         return AnyView(StampBookRecentMarks(stamps: book.recent))
-    }
-
-    /// 最近の3つの読み上げ（荷札の値）。出さないときは空
-    static func recentAccessibility(_ book: StampBook?) -> String {
-        guard let book, recentCount(book) != nil else { return "" }
-        return StampBookText.recentAccessibility(book.recent.prefix(3).map(\.name))
     }
 
     /// 行の右に出す数（1〜3）。出さないなら nil
     static func recentCount(_ book: StampBook?) -> Int? {
         guard let book, !book.isEmpty else { return nil }
         return book.recent.count
-    }
-}
-
-/// マイページの旅の道具の荷札（`TripToolTag`・札 #714 の列）。名前の右に最近の3つ。
-/// 2026-11-23 判断（1.2.0 の統合）: #712 の縦の行（`JPRowLabel`）は、#714 で道具の入口が横に送る荷札の列になったので荷札にした。
-/// 荷札の名前は「スタンプ帳」（`TripTool.stampBook.title`）、開いた画面の題は「旅のスタンプ帳」（`StampBookEntry.title`）。
-/// **帳面を見張るのはこの札の中だけ**（マイページ全体を描き直さない・`MyPageTrunkRow` と同じ）
-struct StampBookToolTag: View {
-    @EnvironmentObject private var environment: AppEnvironment
-    @EnvironmentObject private var auth: AuthStore
-    @ObservedObject private var model = StampBookModel.shared
-
-    var body: some View {
-        NavigationLink { StampBookEntry.destination() } label: {
-            TripToolTag(title: TripTool.stampBook.title,
-                        accessory: StampBookEntry.recentAccessory(model.book))
-        }
-        .buttonStyle(TripToolTagStyle())
-        .modifier(TripToolTapFeedback())
-        // 荷札は中の絵を読み上げないので、最近の3つは値で言う（縦の行のときと同じ文）
-        .accessibilityValue(StampBookEntry.recentAccessibility(model.book))
-        .accessibilityIdentifier(TripTool.stampBook.identifier)
-        // この起動でまだ作っていないときだけ読む（マイページを開くたびには読まない）
-        .task(id: auth.userId) { await model.loadIfNeeded(userId: auth.userId, environment: environment) }
     }
 }
 
@@ -81,7 +51,10 @@ struct StampBookMenuRow: View {
 // MARK: - 読み込み
 
 /// 帳面を作る係（1つだけ・`shared`）。自分の写真・観光スポットの索引・結びの表・突き合わせの索引を読んで、端末で作る（保存しない）。
-/// スタンプ帳の画面と入口の行（最近の3つ）が同じものを見る。
+/// スタンプ帳の画面・入口の行（最近の3つ）・行った県の札とマイページの「行った県」の札が同じものを見る。
+///
+/// 2026-11-29 判断（札 #763）: 同じ写真と索引から**写真の県**（`photoPrefectures`・メダル「都道府県」と同じ当て方
+/// `PrefectureResolver`）も出す。マイページの「行った県」の札が、写真で塗る県を数えるのに使う（写真をもう一度読まない）
 ///
 /// 2026-11-23 判断（確かめ役の指摘・重さ）:
 /// - 突き合わせの下ごしらえ（`SpotMatcher(index:)`・約 4,640 行）と帳面づくりは、画面の処理（メインスレッド）の外で
@@ -101,11 +74,13 @@ final class StampBookModel: ObservableObject {
     @Published private(set) var phase: Phase = .loading
     /// 観光スポットの索引（県のページの「まだの観光スポット」と、1つのスタンプの「観光スポットを見る」で使う）
     @Published private(set) var spots: [OfficialSpot] = []
+    /// 写真で分かった県（JIS の順）。帳面と同じ材料から出す
+    @Published private(set) var photoPrefectures: [String] = []
     /// 圏外で、前に読めた帳面を出している（上に一行出す）
     @Published private(set) var showingSaved = false
 
     /// 同じ起動の間だけ覚える前回の帳面と材料の目印（開き直したとき・圏外のときにすぐ出す）。1人分だけ。端末には書かない
-    private var memory: (userId: String, fingerprint: Int, book: StampBook, spots: [OfficialSpot])?
+    private var memory: (userId: String, fingerprint: Int, book: StampBook, spots: [OfficialSpot], prefectures: [String])?
     private var running: (userId: String, task: Task<Void, Never>)?
 
     /// 退会・ログアウトで前の人の帳面を残さない
@@ -118,6 +93,7 @@ final class StampBookModel: ObservableObject {
         pressedThisLaunch = nil
         book = nil
         spots = []
+        photoPrefectures = []
         phase = .loading
         showingSaved = false
     }
@@ -158,12 +134,14 @@ final class StampBookModel: ObservableObject {
         if let sample = PreviewSession.stampBookSample {
             book = sample
             spots = []
+            photoPrefectures = PreviewSession.visitedMapPhotoSeed
             phase = .loaded
             return
         }
         if let memory, memory.userId == userId {
             book = memory.book
             spots = memory.spots
+            photoPrefectures = memory.prefectures
             phase = .loaded
         } else if memory != nil {
             reset()
@@ -198,18 +176,20 @@ final class StampBookModel: ObservableObject {
                 return
             }
             // 下ごしらえも帳面づくりも、画面の処理の外で。止める合図は外の処理へ渡す
-            let job = Task.detached(priority: .userInitiated) { () throws -> StampBook in
+            let job = Task.detached(priority: .userInitiated) { () throws -> (StampBook, [String]) in
                 let matcher = matchIndex.map(SpotMatcher.init(index:))
                 try Task.checkCancellation()
-                return try StampBook.buildCancellable(me: userId, photos: mine, spots: spotRows, links: table,
-                                                      matcher: matcher)
+                let built = try StampBook.buildCancellable(me: userId, photos: mine, spots: spotRows, links: table,
+                                                           matcher: matcher)
+                return (built, PrefectureResolver(spots: spotRows).found(in: mine))
             }
-            let built = try await withTaskCancellationHandler { try await job.value } onCancel: { job.cancel() }
+            let (built, prefectures) = try await withTaskCancellationHandler { try await job.value } onCancel: { job.cancel() }
             // 作り終えた結果は覚える（閉じたあとでも次に使える）。人が替わっていたら捨てる
             guard memory == nil || memory?.userId == userId, running?.userId == userId else { return }
-            memory = (userId, key, built, spotRows)
+            memory = (userId, key, built, spotRows, prefectures)
             book = built
             spots = spotRows
+            photoPrefectures = prefectures
             phase = .loaded
         } catch is CancellationError {
             return

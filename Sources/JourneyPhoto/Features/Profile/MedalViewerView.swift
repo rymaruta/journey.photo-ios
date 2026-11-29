@@ -23,6 +23,8 @@ struct MedalViewerView: View {
     let ownerName: String
     /// 「行った県の地図を見る」（バッジ「都道府県」の詳細だけ・自分の棚だけ。札 #503）。nil なら出さない
     var onShowMap: (() -> Void)?
+    /// 「行った県の地図を見る」の上の一行（都道府県のメダルだけ・`VisitedMapText.badgeNote`）
+    var mapNote: String?
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -112,6 +114,14 @@ struct MedalViewerView: View {
                 .foregroundStyle(WebTheme.faint)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 32)
+            if let mapNote {
+                Text(mapNote)
+                    .font(JPFont.footnote)
+                    .foregroundStyle(WebTheme.text2)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 32)
+                    .accessibilityIdentifier("medalViewer.mapNote")
+            }
             if let onShowMap {
                 Button(action: onShowMap) {
                     Text(VisitedMapText.openFromBadge)

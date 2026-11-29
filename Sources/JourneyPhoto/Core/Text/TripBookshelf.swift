@@ -468,9 +468,10 @@ enum TripBookMotion {
     static func showsCoverBack(angle: Double) -> Bool { angle < -90 }
 }
 
-/// 旅の記録のタブの頭の、荷札の道具の列（札 #714）。**並びは決まった順、新しい道具は最後に足す**
+/// 旅の記録のタブの頭の、荷札の道具の列（札 #714）。**並びは決まった順、新しい道具は最後に足す**。
+/// 2026-11-29 判断（札 #763）: 「スタンプ帳」の荷札はなくした（5 → 4）。スタンプ帳への入口は「行った県」の中
 enum TripTool: String, CaseIterable, Identifiable {
-    case plans, albums, trunk, stampBook, passBook
+    case plans, albums, trunk, passBook
 
     var id: String { rawValue }
 
@@ -480,7 +481,6 @@ enum TripTool: String, CaseIterable, Identifiable {
         case .plans: return "trips.plans"
         case .albums: return "trips.albums"
         case .trunk: return "trips.trunk"
-        case .stampBook: return "trips.stampBook"
         case .passBook: return "trips.passBook"
         }
     }
@@ -490,21 +490,13 @@ enum TripTool: String, CaseIterable, Identifiable {
         case .plans: return L("旅行プラン", "Trip plans")
         case .albums: return Labels.Navigation.albums
         case .trunk: return TrunkEntryText.title
-        case .stampBook: return L("スタンプ帳", "Stamp book")
         case .passBook: return L("すれちがい帳", "Pass book")
         }
     }
 
-    /// 列に出す道具。トランクは口が読めたことのある人だけ（`TrunkAvailability`）。
-    /// スタンプ帳（#712）は 1.2.0 の統合で入ったので、マイページは `stampBookReady: true` で呼ぶ（2026-11-23）
-    static func shown(trunkAvailable: Bool, stampBookReady: Bool = false) -> [TripTool] {
-        allCases.filter { tool in
-            switch tool {
-            case .trunk: return trunkAvailable
-            case .stampBook: return stampBookReady
-            default: return true
-            }
-        }
+    /// 列に出す道具。トランクは口が読めたことのある人だけ（`TrunkAvailability`）
+    static func shown(trunkAvailable: Bool) -> [TripTool] {
+        allCases.filter { $0 != .trunk || trunkAvailable }
     }
 
     /// 荷札を折り返して並べるか（横に送らない）。**アクセシビリティの大きさの字のときだけ**。

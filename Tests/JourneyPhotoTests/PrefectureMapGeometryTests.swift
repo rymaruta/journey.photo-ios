@@ -176,8 +176,6 @@ final class PrefectureMapGeometryTests: XCTestCase {
         XCTAssertEqual(VisitedMapStyle.paintedEdgeWidth, 1)
         XCTAssertEqual(VisitedMapStyle.zeroEdgeWidth, 0.6)
         XCTAssertEqual(VisitedMapStyle.zeroEdgeWhite, 0.2)
-        XCTAssertEqual(VisitedMapStyle.candidateInsideWidth, 1.5)
-        XCTAssertEqual(VisitedMapStyle.candidateDash, [3, 3])
         XCTAssertEqual(VisitedMapStyle.selectedRingWidth, 2)
         XCTAssertEqual(VisitedMapStyle.selectedGapWidth, 1.5)
         XCTAssertEqual(VisitedMapStyle.pressedFill(forLevel: 0), BrandPalette.surface8, "0 の県を押す間は白 8% ＝ surface-8")
@@ -186,7 +184,5 @@ final class PrefectureMapGeometryTests: XCTestCase {
             XCTAssertLessThan(BrandPalette.luminance(VisitedMapStyle.pressedFill(forLevel: level)),
                               BrandPalette.luminance(VisitedMapStyle.fill(forLevel: level)), "押す間は暗くなる")
         }
-        // 候補の破線は 0 の地の上（7.57）。2 段目の上だと 1.34 で溶けるので、内側だけに描く
-        XCTAssertGreaterThanOrEqual(BrandPalette.contrast(BrandPalette.accent, VisitedMapStyle.baseFill), 7.5)
     }
 }

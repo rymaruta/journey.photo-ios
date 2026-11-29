@@ -5,8 +5,13 @@ import Foundation
 ///
 /// 2026-11-08 判断（owner「任せる」・提案書 第2版の決め）:
 /// - **回数は本人のタップ（日付つき）だけで増える。** 写真の枚数・投稿数・撮影日では増えない
-///   （分けて投稿する不正の誘因を作らない）。写真から導いた県は「候補」（`PrefectureResolver`）で、
-///   記録にするのは本人
+///   （分けて投稿する不正の誘因を作らない）
+///
+/// 2026-11-29 判断（札 #763）・案1「行った所を行った県にまとめる」: **写真で分かった県は、押さなくても塗る。**
+/// 写真の県（`photoPrefectures`・メダル「都道府県」と同じ当て方 `PrefectureResolver`）は「1 回以上」として扱う
+/// （回数の下限が 1）。写真の枚数で回数は増やさない。2 回目からは本人が足す——写真だけの県を押すと 2 回になるよう、
+/// 写真の 1 回ぶんの日も今日の日付で記録に入れる（`add`）。写真の候補の印と「候補から外す」はなくした。
+/// 写真の県は端末に書かない（開くたびに自分の写真から出し直す）
 /// - **塗り・回数は報酬（硬貨・バッジ・家具・Pro）にも他人への公開にも結びつけない。** このファイルは
 ///   サーバーにも `Badge`・`Camper`・`Trunk` にも触れない。バッジ「都道府県」の数は変えない
 /// - 保存は端末内だけ（`VisitedPrefectureStore`）。内部の上限は99回
@@ -21,8 +26,8 @@ struct VisitedPrefectures: Equatable {
 
     /// 県の正式名 → 行った日（"yyyy-MM-dd"・古い順）。**空の県は持たない**
     private(set) var visits: [String: [String]] = [:]
-    /// 本人が「候補ではない」と外した県（写真に写っていても出さない）
-    private(set) var dismissed: Set<String> = []
+    /// 写真で分かった県（回数の下限が 1・保存しない）
+    private(set) var photoPrefectures: Set<String> = []
     /// 祝いを出し終えた周の数。nil＝この画面をまだ開いていない（`settleOnOpen`）
     private(set) var seenRounds: Int?
 
@@ -30,20 +35,32 @@ struct VisitedPrefectures: Equatable {
 
     init() {}
 
-    init(visits: [String: [String]], dismissed: Set<String> = [], seenRounds: Int? = nil) {
+    init(visits: [String: [String]], seenRounds: Int? = nil) {
         var clean: [String: [String]] = [:]
         for (name, days) in visits where RegionList.prefectures.contains(name) && !days.isEmpty {
             // 古い順に並べ直す（保存の並びに頼らない）
             clean[name] = Array(days.sorted().prefix(Self.maxCount))
         }
         self.visits = clean
-        self.dismissed = dismissed.filter { RegionList.prefectures.contains($0) }
         self.seenRounds = seenRounds.map { max(0, $0) }
     }
 
     // MARK: - 読む
 
-    func count(_ prefecture: String) -> Int { visits[prefecture]?.count ?? 0 }
+    /// 回数（写真の県は 1 回以上）
+    func count(_ prefecture: String) -> Int { max(recordedCount(prefecture), photoFloor(prefecture)) }
+
+    /// 本人が足した回数（記録の日の数）
+    func recordedCount(_ prefecture: String) -> Int { visits[prefecture]?.count ?? 0 }
+
+    /// 写真で分かった県か
+    func isFromPhotos(_ prefecture: String) -> Bool { photoPrefectures.contains(prefecture) }
+
+    /// 写真の県は 1、ほかは 0（回数の下限）
+    private func photoFloor(_ prefecture: String) -> Int { isFromPhotos(prefecture) ? 1 : 0 }
+
+    /// 1 回減らせるか。写真の県は 1 回より下げない（写真があるかぎり塗る）
+    func canRemove(_ prefecture: String) -> Bool { recordedCount(prefecture) > photoFloor(prefecture) }
 
     func days(_ prefecture: String) -> [String] { visits[prefecture] ?? [] }
 
@@ -62,7 +79,6 @@ struct VisitedPrefectures: Equatable {
         return (rounds + 1, counts.filter { $0 > rounds }.count)
     }
 
-    var recordedPrefectures: [String] { RegionList.prefectures.filter { count($0) >= 1 } }
 
     // MARK: - 見た目の段
 
@@ -75,40 +91,41 @@ struct VisitedPrefectures: Equatable {
         return count > displayCap ? "\(displayCap + 1)+" : String(count)
     }
 
-    // MARK: - 写真の候補
+    // MARK: - 写真の県
 
-    /// 写真から導けた県のうち、まだ記録に無く、本人が外してもいないもの（JIS の順）
-    func candidates(found: [String]) -> [String] {
-        let set = Set(found)
-        return RegionList.prefectures.filter { set.contains($0) && count($0) == 0 && !dismissed.contains($0) }
+    /// 写真で分かった県を入れ替える（47都道府県の名前だけ）
+    mutating func setPhotoPrefectures(_ names: [String]) {
+        photoPrefectures = Set(names.filter { RegionList.prefectures.contains($0) })
     }
 
-    /// 地図の下の内訳（「写真から n・手で m」）。**バッジ「都道府県」の数とは別**（バッジは変えない）。
-    /// - fromPhotos: 写真から導けた県の数
-    /// - recordedOnly: 記録はあるが、写真からは導けない県の数（手で記録した分）
-    func breakdown(found: [String]) -> (fromPhotos: Int, recordedOnly: Int) {
-        let set = Set(found)
-        return (set.count, recordedPrefectures.filter { !set.contains($0) }.count)
+    /// 見出しの内訳（「写真で 13 県、自分で足した 34 県」）。写真の県の数はメダル「都道府県」と同じ数え方。
+    /// - fromPhotos: 写真で分かった県の数
+    /// - recordedOnly: 写真では分からず、本人が足した県の数
+    var breakdown: (fromPhotos: Int, recordedOnly: Int) {
+        (photoPrefectures.count,
+         RegionList.prefectures.filter { recordedCount($0) >= 1 && !isFromPhotos($0) }.count)
     }
 
     // MARK: - 書く（変えたら `VisitedChange` を返す。戻すのに使う）
 
-    /// 1回足す。県名が違う・上限（99）なら nil
+    /// 1回足す。県名が違う・上限（99）なら nil。
+    /// 写真だけで塗った県（記録 0・回数 1）は、写真の 1 回ぶんの日も足して 2 回にする（押したら必ず 1 回増える）
     @discardableResult
     mutating func add(_ prefecture: String, day: String) -> VisitedChange? {
         guard RegionList.prefectures.contains(prefecture), count(prefecture) < Self.maxCount else { return nil }
         let before = visits[prefecture] ?? []
         var after = before
+        after.append(contentsOf: Array(repeating: day, count: max(0, photoFloor(prefecture) - before.count)))
         after.append(day)
         after.sort()
         visits[prefecture] = after
         return VisitedChange(before: [prefecture: before], after: [prefecture: after])
     }
 
-    /// 1回減らす（いちばん新しい日から）。0 回の県は nil。0 になれば記録を外す
+    /// 1回減らす（いちばん新しい日から）。減らせない県（0 回・写真の県の 1 回）は nil。0 になれば記録を外す
     @discardableResult
     mutating func removeLast(_ prefecture: String) -> VisitedChange? {
-        guard let before = visits[prefecture], !before.isEmpty else { return nil }
+        guard canRemove(prefecture), let before = visits[prefecture], !before.isEmpty else { return nil }
         var after = before
         after.removeLast()
         visits[prefecture] = after.isEmpty ? nil : after
@@ -162,17 +179,6 @@ struct VisitedPrefectures: Equatable {
         }
     }
 
-    /// 写真の候補を「候補ではない」と外す（記録は変えない）
-    mutating func dismissCandidate(_ prefecture: String) {
-        guard RegionList.prefectures.contains(prefecture) else { return }
-        dismissed.insert(prefecture)
-    }
-
-    /// 外した候補を戻す（記録を足したときに呼ぶ）
-    mutating func restoreCandidate(_ prefecture: String) {
-        dismissed.remove(prefecture)
-    }
-
     // MARK: - 祝い
 
     /// 祝いの種類。1周目は「47県そろった」、2周目以降は「n 周そろった」
@@ -192,6 +198,12 @@ struct VisitedPrefectures: Equatable {
     /// （そろった周の数を覚えるだけ）。開いたことがあれば何もしない
     mutating func settleOnOpen() {
         if seenRounds == nil { seenRounds = completedRounds }
+    }
+
+    /// 写真の県を読み込んだあと。写真で増えた周は、本人が押して足したものではないので祝わない（見せた周にだけ入れる）
+    mutating func settleAfterPhotos() {
+        guard let seen = seenRounds else { return }
+        seenRounds = max(seen, completedRounds)
     }
 
     /// 記録を変えたあとに呼ぶ。そろった周が増えていれば祝いを1つ返し、見せた周として覚える

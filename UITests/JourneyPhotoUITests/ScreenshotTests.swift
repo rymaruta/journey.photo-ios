@@ -5870,10 +5870,11 @@ final class ScreenshotTests: JPUITestCase {
 
     // MARK: - 旅のスタンプ帳（2026-11-23・札 #712）
 
-    /// 旅のスタンプ帳。マイページの「旅の記録」の行（`trips.stampBook`）から入り、空・少し・たくさんの3つを撮る。
+    /// 旅のスタンプ帳。マイページの「行った県」の札 → 地図の下の「スタンプ」の行から入り、空・少し・たくさんの3つを撮る。
     /// たくさんの回は県のページと、1つのスタンプの札も撮る。
     /// `-JPPreviewStampBook empty|few|many`（Debug のみ・`PreviewSession.stampBookSample`）で見本の帳面を入れる
-    /// （見本の利用者は自分の写真の口を叩けないため）。**出なければ撮らずに抜ける**。サーバーには何も送らない
+    /// （見本の利用者は自分の写真の口を叩けないため）。**出なければ撮らずに抜ける**。サーバーには何も送らない。
+    /// 2026-11-29 判断（札 #763）: マイページの「スタンプ帳」の荷札はなくした（入口は行った県の中）
     func testCapturesStampBook() {
         for (kind, tag) in [("empty", "87a-スタンプ帳（空）"), ("few", "87b-スタンプ帳（少し）"), ("many", "87c-スタンプ帳（たくさん）")] {
             let app = XCUIApplication.jp()
@@ -5883,7 +5884,7 @@ final class ScreenshotTests: JPUITestCase {
             app.launchArguments += ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"]
             app.launchArguments += ["-JPPreviewUserId", Self.previewUserId]
             app.launchArguments += ["-foundingGift.done.\(Self.previewUserId)", "YES"]
-            app.launchArguments += ["-JPPreviewStampBook", kind]
+            app.launchArguments += ["-JPPreviewStampBook", kind, "-JPPreviewVisitedMap", "YES"]
             app.launch()
             defer { app.terminate() }
 
@@ -5892,36 +5893,30 @@ final class ScreenshotTests: JPUITestCase {
             let tabBar = app.tabBars.firstMatch
             guard tabBar.waitForExistence(timeout: 20), tabBar.buttons.count > 4 else { return }
             tabBar.buttons.element(boundBy: 4).tap()
-            let tripsTab = app.buttons["profile.tab.trips"].firstMatch
-            guard tripsTab.waitForExistence(timeout: 20) else { return }
-            tripsTab.tap()
-            let entry = app.buttons["trips.stampBook"].firstMatch
-            // 入口が出ないのは不具合（黙って抜けない・確かめ役の指摘）。メニューの行は `testCapturesSiteMenuTools` が見る
-            guard entry.waitForExistence(timeout: 20) else { return XCTFail("マイページの旅の記録の荷札の列に「スタンプ帳」が無い") }
-            // 入口はタブの頭の、横に送る荷札の列（札 #714）。下に隠れていれば上へ、右の外なら列を左へ払う。
-            // **画面の外の要素に `isHittable` を聞かない**（横の列の外の札に聞くと XCTest が落ちる・Mac run 1222）
-            let bottom = app.windows.firstMatch.frame.maxY - 100
-            func onScreen() -> Bool { entry.exists && !entry.frame.isEmpty && app.frame.contains(entry.frame) }
+            XCTAssertFalse(app.buttons["trips.stampBook"].waitForExistence(timeout: 3), "マイページにスタンプ帳の荷札が残っている")
+            let visited = app.descendants(matching: .any)["profile.visitedMap"].firstMatch
+            guard visited.waitForExistence(timeout: 20) else { return XCTFail("マイページに「行った県」の札が無い") }
             var swipes = 0
-            while entry.exists, entry.frame.maxY > bottom || !onScreen() || !entry.isHittable, swipes < 6 {
-                if entry.frame.maxY > bottom {
-                    app.swipeUp()
-                } else {
-                    // 札の列の高さで、画面の横幅の半分ほどを払う（小さな札の上の `swipeLeft` だと距離が足りないことがある）
-                    let origin = app.coordinate(withNormalizedOffset: .zero)
-                    let y = entry.frame.midY
-                    let width = app.frame.width
-                    origin.withOffset(CGVector(dx: width * 0.8, dy: y))
-                        .press(forDuration: 0.05, thenDragTo: origin.withOffset(CGVector(dx: width * 0.2, dy: y)))
-                }
-                Thread.sleep(forTimeInterval: 1)
+            while !visited.isHittable, swipes < 4 {
+                app.swipeUp()
                 swipes += 1
             }
-            guard onScreen(), entry.isHittable else { return XCTFail("荷札の列の「スタンプ帳」を押せる所まで送れない") }
-            if kind == "empty" { shoot(app, "87-マイページの荷札「スタンプ帳」") }
+            guard visited.isHittable else { return XCTFail("「行った県」の札が押せない") }
+            visited.tap()
+            let entry = app.buttons["visitedMap.stamps"].firstMatch
+            guard entry.waitForExistence(timeout: 15) else { return XCTFail("行った県の画面に「スタンプ」の行が無い") }
+            var pushes = 0
+            while !entry.isHittable, pushes < 6 {
+                app.swipeUp()
+                Thread.sleep(forTimeInterval: 0.5)
+                pushes += 1
+            }
+            guard entry.isHittable else { return XCTFail("「スタンプ」の行が押せない") }
+            XCTAssertGreaterThanOrEqual(entry.frame.height, 44, "「スタンプ」の行が 44pt 未満")
+            if kind == "empty" { shoot(app, "87-行った県の「スタンプ」の行") }
             entry.tap()
 
-            let screen = app.descendants(matching: .any)[kind == "empty" ? "stampBook.empty" : "stampBook.map"].firstMatch
+            let screen = app.descendants(matching: .any)[kind == "empty" ? "stampBook.empty" : "stampBook.map"].firstMatch            let screen = app.descendants(matching: .any)[kind == "empty" ? "stampBook.empty" : "stampBook.map"].firstMatch
             guard screen.waitForExistence(timeout: 15) else { return }
             Thread.sleep(forTimeInterval: 1)
             shoot(app, tag)
@@ -5956,8 +5951,12 @@ final class ScreenshotTests: JPUITestCase {
     // MARK: - 行った県マップ（2026-11-08・札 #503）
 
     /// 行った県マップ。マイページの「旅の記録」の下の札から入り、地図・一覧・県の札を撮る。
-    /// `-JPPreviewVisitedMap YES`（Debug のみ・`PreviewSession.visitedMapSeed`）で、1〜5 回の段が並んだ見本の記録を入れる。
-    /// **出なければ撮らずに抜ける**（札が見つからない・地図が出ない）。サーバーには何も送らない
+    /// `-JPPreviewVisitedMap YES`（Debug のみ・`PreviewSession.visitedMapSeed`）で、北から 31 県の見本の記録と、
+    /// 見本の写真の県（`visitedMapPhotoSeed`: 京都府・福岡県・長崎県・鹿児島県・沖縄県）を入れる。
+    /// `-JPPreviewStampBook many` で県の札のスタンプを出す。サーバーには何も送らない。
+    ///
+    /// 2026-11-29 判断（札 #763）・案1: 写真の県は押さなくても塗る・県を押すと札が開いてスタンプが出る・回数は札の
+    /// 「＋ 1 回」で足す。🔴 ここは本物の動きを守るので、出なければ落とす
     func testCapturesVisitedMap() {
         let app = XCUIApplication.jp()
         app.launchArguments += ["-legal.consent.version", "0"]
@@ -5966,9 +5965,7 @@ final class ScreenshotTests: JPUITestCase {
         app.launchArguments += ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"]
         app.launchArguments += ["-JPPreviewUserId", Self.previewUserId]
         app.launchArguments += ["-foundingGift.done.\(Self.previewUserId)", "YES"]
-        app.launchArguments += ["-JPPreviewVisitedMap", "YES"]
-        // 帯は 5 秒で消えるが、要素を探すのに 1 回 0.5〜2 秒かかり、確かめの途中で消える（Mac 948）。UI テストだけ長くする
-        app.launchArguments += ["-JPVisitedQuickBarSeconds", "30"]
+        app.launchArguments += ["-JPPreviewVisitedMap", "YES", "-JPPreviewStampBook", "many"]
         app.launch()
 
         let agree = app.buttons["legal.agree"]
@@ -5977,83 +5974,75 @@ final class ScreenshotTests: JPUITestCase {
         guard tabBar.waitForExistence(timeout: 20), tabBar.buttons.count > 4 else { return }
         tabBar.buttons.element(boundBy: 4).tap()
         let entry = app.descendants(matching: .any)["profile.visitedMap"].firstMatch
-        guard entry.waitForExistence(timeout: 20) else { return }
+        guard entry.waitForExistence(timeout: 20) else { return XCTFail("マイページに「行った県」の札が無い") }
         var swipes = 0
         while !entry.isHittable, swipes < 4 {
             app.swipeUp()
             swipes += 1
         }
-        guard entry.isHittable else { return }
+        guard entry.isHittable else { return XCTFail("「行った県」の札が押せない") }
+        // 札の数は記録の 31 県に、写真だけの 4 県を足したもの。右にスタンプの数
+        XCTAssertTrue(waitForLabel(entry, "行った県、35 / 47、スタンプ 23", timeout: 10), "入口の札の数: \(entry.label)")
+        XCTAssertFalse(app.buttons["trips.stampBook"].exists, "マイページにスタンプ帳の荷札が残っている")
         shoot(app, "86a-マイページの札「行った県」")
         entry.tap()
 
         let map = app.descendants(matching: .any)["visitedMap.map"].firstMatch
-        guard map.waitForExistence(timeout: 15) else { return }
+        guard map.waitForExistence(timeout: 15) else { return XCTFail("地図が出ない") }
         Thread.sleep(forTimeInterval: 1)
-        shoot(app, "86b-行った県の地図（回数の段）")
+        let count = app.descendants(matching: .any)["visitedMap.count"].firstMatch
+        XCTAssertTrue(waitForLabel(count, "行った県、35 / 47"), "写真の県が塗られていない: \(count.label)")
+        let breakdown = app.staticTexts["visitedMap.breakdown"].firstMatch
+        XCTAssertTrue(breakdown.exists && breakdown.label.hasPrefix("写真で 5 県"), "内訳が無い: \(breakdown.exists ? breakdown.label : "-")")
+        shoot(app, "86b-行った県の地図（写真の県を塗った）")
 
-        // 案 A（札 #510・2026-11-10）: 県を押すたびに 1 回足し、下に小さな帯「東京都 6 回 ［−］［＋］［詳しく］」。
-        // 🔴 ここから先は**本物の動きを守る**ので、出なければ落とす（レビュー 2026-11-10 の 4）。
-        // 見本の東京都は 5 回。長押し（0.6 秒）→ 5 のまま帯だけ、押す 2 回 → 7、帯の［＋］→ 8、［−］→ 7
-        XCTAssertFalse(app.switches["visitedMap.switch"].exists, "スイッチ「タップで回数を足す」が残っている")
-        let tokyo = app.descendants(matching: .any)["visitedMap.pref.東京都"].firstMatch
-        XCTAssertTrue(tokyo.waitForExistence(timeout: 5), "地図に東京都が無い")
-        XCTAssertTrue(tokyo.isHittable, "地図の東京都が押せない")
-        let count = app.descendants(matching: .any)["visitedMap.quick.count"].firstMatch
-
-        tokyo.press(forDuration: 0.6)
-        XCTAssertTrue(count.waitForExistence(timeout: 5), "長押しで帯が出ない")
-        XCTAssertTrue(waitForLabel(count, "東京都、5 回"), "長押しで回数が変わった: \(count.label)")
-        XCTAssertFalse(app.descendants(matching: .any)["visitedMap.card"].firstMatch.exists, "長押しで札が開いた")
-
-        tokyo.tap()
-        XCTAssertTrue(waitForLabel(count, "東京都、6 回"), "押して 1 回足していない: \(count.label)")
-        tokyo.tap()
-        XCTAssertTrue(waitForLabel(count, "東京都、7 回"), "2 回押して 2 回にならない: \(count.label)")
-        XCTAssertFalse(app.descendants(matching: .any)["visitedMap.card"].firstMatch.exists, "押して札が開いた")
-
-        let plus = app.buttons["visitedMap.quick.plus"].firstMatch
-        let minus = app.buttons["visitedMap.quick.minus"].firstMatch
-        XCTAssertTrue(plus.isHittable, "帯の［＋］が押せない")
-        XCTAssertTrue(minus.isHittable, "帯の［−］が押せない")
-        // ［−］と［＋］は同じ大きさ（44pt）
-        XCTAssertEqual(plus.frame.size.width, minus.frame.size.width, accuracy: 0.5)
+        // 写真だけの沖縄県（1 回）を押す → 札が開く・回数は変わらない
+        let okinawa = app.descendants(matching: .any)["visitedMap.pref.沖縄県"].firstMatch
+        XCTAssertTrue(okinawa.waitForExistence(timeout: 5), "地図に沖縄県が無い")
+        XCTAssertEqual(okinawa.label, "沖縄県、1 回、写真から")
+        okinawa.tap()
+        let card = app.descendants(matching: .any)["visitedMap.card"].firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 5), "県を押しても札が開かない")
+        let summary = app.descendants(matching: .any)["visitedMap.card.summary"].firstMatch
+        XCTAssertTrue(waitForLabel(summary, "行った 1 回"), "押しただけで回数が変わった: \(summary.label)")
+        // その県のスタンプ（見本は沖縄県に 2 つ・61 か所）
+        let stamps = app.descendants(matching: .any)["visitedMap.card.stamps"].firstMatch
+        XCTAssertTrue(stamps.waitForExistence(timeout: 10), "札にスタンプの節が無い")
+        XCTAssertEqual(stamps.label, "スタンプ、61 か所のうち 2 か所")
+        XCTAssertGreaterThanOrEqual(stamps.frame.height, 44)
+        let minus = app.buttons["visitedMap.card.minus"].firstMatch
+        let plus = app.buttons["visitedMap.card.plus"].firstMatch
+        XCTAssertTrue(minus.exists && plus.exists, "札に「− 1 回」「＋ 1 回」が無い")
+        XCTAssertFalse(minus.isEnabled, "写真の県なのに 1 回より減らせる")
         XCTAssertEqual(plus.frame.size.height, minus.frame.size.height, accuracy: 0.5)
-        XCTAssertGreaterThanOrEqual(minus.frame.size.height, 43.99)
+        XCTAssertGreaterThanOrEqual(plus.frame.size.height, 43.99)
+        shoot(app, "86c-行った県の札（沖縄県・写真の県）")
         plus.tap()
-        XCTAssertTrue(waitForLabel(count, "東京都、8 回"), "帯の［＋］で足せない: \(count.label)")
-        minus.tap()
-        XCTAssertTrue(waitForLabel(count, "東京都、7 回"), "帯の［−］で減らせない: \(count.label)")
-        // 絵は［−］［＋］を確かめたあとに撮る
-        shoot(app, "86e-行った県の帯（東京都を押した）")
-
-        let details = app.buttons["visitedMap.quick.details"].firstMatch
-        XCTAssertTrue(details.isHittable, "帯の［詳しく］が押せない")
-        details.tap()
-        XCTAssertTrue(app.descendants(matching: .any)["visitedMap.card"].firstMatch.waitForExistence(timeout: 5),
-                      "［詳しく］で札が開かない")
-        shoot(app, "86c-行った県の札（東京都）")
+        XCTAssertTrue(waitForLabel(summary, "行った 2 回"), "「＋ 1 回」で 2 回にならない: \(summary.label)")
+        XCTAssertTrue(minus.isEnabled, "2 回にしても「− 1 回」が押せない")
+        shoot(app, "86e-行った県の札（＋ 1 回を押した）")
+        // スタンプの節 → 県のページ（札の中で積む）→ 戻る
+        stamps.tap()
+        let page = app.descendants(matching: .any)["stampBook.page"].firstMatch
+        XCTAssertTrue(page.waitForExistence(timeout: 10), "スタンプの節から県のページへ行けない")
+        Thread.sleep(forTimeInterval: 1)
+        shoot(app, "86f-行った県の札から開いた県のページ")
+        let back = app.navigationBars["沖縄県"].buttons.element(boundBy: 0)
+        XCTAssertTrue(back.waitForExistence(timeout: 5), "県のページに戻るボタンが無い")
+        back.tap()
+        XCTAssertTrue(summary.waitForExistence(timeout: 5), "県のページから札に戻れない")
         let close = app.buttons["visitedMap.card.close"].firstMatch
         XCTAssertTrue(close.isHittable)
         close.tap()
 
+        // 一覧の行も押すと札が開く（回数は変えない）。見本の北海道は 2 回
         let list = app.buttons["visitedMap.mode.list"].firstMatch
         XCTAssertTrue(list.waitForExistence(timeout: 5), "一覧の切り替えが無い")
         list.tap()
         XCTAssertTrue(app.descendants(matching: .any)["visitedMap.list"].firstMatch.waitForExistence(timeout: 5))
         shoot(app, "86d-行った県の一覧")
-
-        // 一覧の行（レビュー 2026-11-10 の 3）: 長押し 0.6 秒では足さず帯だけ・そのあと押すと 1 回足す
-        // （長押しのあとの押下を飲み込みすぎない）・行から上へスワイプすると一覧が動き、足さない。見本の北海道は 2 回
         let row = app.descendants(matching: .any)["visitedMap.row.北海道"].firstMatch
-        if !row.waitForExistence(timeout: 5) {
-            // 調べ（Mac 945 で行の識別子が見つからなかった）: 要素の木のうち北海道・visitedMap の行をログに出す
-            for line in app.debugDescription.components(separatedBy: "\n")
-            where line.contains("北海道") || line.contains("visitedMap.list") || line.contains("visitedMap.row") {
-                print("VISITED-TREE: \(line)")
-            }
-        }
-        XCTAssertTrue(row.exists, "一覧に北海道の行が無い")
+        XCTAssertTrue(row.waitForExistence(timeout: 5), "一覧に北海道の行が無い")
         var listSwipes = 0
         while !row.isHittable, listSwipes < 3 {
             app.swipeUp()
@@ -6061,17 +6050,9 @@ final class ScreenshotTests: JPUITestCase {
         }
         XCTAssertTrue(row.isHittable, "北海道の行が押せない")
         XCTAssertEqual(row.label, "北海道、2 回")
-        row.press(forDuration: 0.6)
-        XCTAssertTrue(waitForLabel(count, "北海道、2 回"), "一覧の長押しで帯が出ない／回数が変わった: \(count.label)")
-        XCTAssertTrue(waitForLabel(row, "北海道、2 回"), "一覧の長押しで回数が変わった: \(row.label)")
         row.tap()
-        XCTAssertTrue(waitForLabel(row, "北海道、3 回"), "長押しのあとに押して足せない: \(row.label)")
-        let before = row.frame.minY
-        row.swipeUp()
-        XCTAssertLessThan(row.frame.minY, before - 20, "行から上へスワイプしても一覧が動かない")
-        // 待ちは 10 秒（Mac 1113 で調べた: スワイプのあと名前は 0〜3 秒ずっと「3 回」のままだが、行が画面の外
-        // （minY -136）に出たあとは要素を1回読むのに 3〜5 秒かかった。1101 は 3 秒の待ちの中で1回も読み終わらずに落ちた）
-        XCTAssertTrue(waitForLabel(row, "北海道、3 回", timeout: 10), "スワイプで回数が変わった: \(row.label)")
+        XCTAssertTrue(card.waitForExistence(timeout: 5), "一覧の行を押しても札が開かない")
+        XCTAssertTrue(waitForLabel(summary, "行った 2 回"), "一覧の行を押しただけで回数が変わった: \(summary.label)")
     }
 
     /// 要素の読み上げの名前が `text` になるまで待つ（帯の数は押したあとに描き直される）。

@@ -54,7 +54,11 @@ final class VisitedPrefecturesTests: XCTestCase {
         XCTAssertEqual(PrefectureResolver.prefecture(inText: "東京駅"), "東京都")
         XCTAssertEqual(PrefectureResolver.prefecture(inText: "札幌, 北海道"), "北海道")
         XCTAssertEqual(PrefectureResolver.prefecture(inText: "Kyoto, Japan"), "京都府")
-        XCTAssertEqual(PrefectureResolver.prefecture(inText: "Hyōgo Prefecture"), "兵庫県")
+        XCTAssertEqual(PrefectureResolver.prefecture(inText: "Hyogo Prefecture"), "兵庫県")
+        // 2026-11-29 判断（札 #763）: サーバー（`badges.ts prefectureOfText`）と同じく長音の記号は落とさない。
+        // サーバーが数えない写真を、行った県マップで塗らない（メダルとのずれを作らない）
+        XCTAssertNil(PrefectureResolver.prefecture(inText: "Hyōgo Prefecture"))
+        XCTAssertEqual(PrefectureResolver.prefecture(inText: "KYOTO"), "京都府")
         XCTAssertEqual(PrefectureResolver.prefecture(inText: "Tokyo Metropolis"), "東京都")
         XCTAssertNil(PrefectureResolver.prefecture(inText: "Akitaka"), "単語の一部は当てない")
         XCTAssertNil(PrefectureResolver.prefecture(inText: "Paris, France"))
@@ -85,6 +89,19 @@ final class VisitedPrefecturesTests: XCTestCase {
         XCTAssertEqual(r.prefecture(of: try photo("c", location: "どこかの海", lat: 35.66, lng: 139.75)), "東京都")
         // 知らない spotId は文字へ進む
         XCTAssertEqual(r.prefecture(of: try photo("d", location: "京都", spotId: "sp_unknown")), "京都府")
+    }
+
+    /// 2026-11-29 判断（札 #763）: ③の点はサーバーの台帳の写しと同じく小数第2位に丸める（JS の Math.round と同じ向き）
+    func testAnchorsAreRoundedLikeTheServerLedger() throws {
+        XCTAssertEqual(PrefectureResolver.ledgerRound(35.6789), 35.68, accuracy: 1e-9)
+        XCTAssertEqual(PrefectureResolver.ledgerRound(139.745), 139.75, accuracy: 1e-9)
+        XCTAssertEqual(PrefectureResolver.ledgerRound(35.0), 35.0, accuracy: 1e-9)
+        let r = try resolver()
+        XCTAssertEqual(r.anchors.first { $0.prefecture == "東京都" }?.coords, Photo.Coords(lat: 35.66, lng: 139.75))
+        for anchor in r.anchors {
+            XCTAssertEqual(anchor.coords.lat, PrefectureResolver.ledgerRound(anchor.coords.lat), accuracy: 1e-9)
+            XCTAssertEqual(anchor.coords.lng, PrefectureResolver.ledgerRound(anchor.coords.lng), accuracy: 1e-9)
+        }
     }
 
     func testNearestSpotLimitIs40kmAndJapanBox() throws {
@@ -188,31 +205,60 @@ final class VisitedPrefecturesTests: XCTestCase {
         XCTAssertEqual(book.count("東京都"), 3)
     }
 
-    // MARK: - 候補と内訳
+    // MARK: - 写真の県と内訳（2026-11-29 判断（札 #763））
 
-    func testCandidatesAreNotRecordedOrDismissed() {
+    /// 写真の県は押さなくても 1 回。記録と重なる県は記録の回数（写真で増えない）
+    func testPhotoPrefecturesCountAsOneWithoutTapping() {
         var book = VisitedPrefectures()
         book.add("東京都", day: "2026-01-01")
-        book.dismissCandidate("長野県")
-        let found = ["北海道", "東京都", "長野県", "京都府"]
-        XCTAssertEqual(book.candidates(found: found), ["北海道", "京都府"])
-        book.restoreCandidate("長野県")
-        XCTAssertEqual(book.candidates(found: found), ["北海道", "長野県", "京都府"])
+        book.add("東京都", day: "2026-02-01")
+        book.setPhotoPrefectures(["東京都", "長野県", "パリ"])
+        XCTAssertEqual(book.count("長野県"), 1)
+        XCTAssertEqual(book.recordedCount("長野県"), 0)
+        XCTAssertEqual(book.count("東京都"), 2, "記録と重なる県が写真で増えた")
+        XCTAssertEqual(book.visitedCount, 2)
+        XCTAssertEqual(book.photoPrefectures, ["東京都", "長野県"], "47都道府県の外の名前を入れた")
+        XCTAssertTrue(book.isFromPhotos("長野県"))
     }
 
-    /// 候補は記録でも回数でもない（本人のタップまで数に入らない）
-    func testCandidatesDoNotCount() {
-        let book = VisitedPrefectures()
-        _ = book.candidates(found: ["東京都", "京都府"])
-        XCTAssertEqual(book.visitedCount, 0)
-        XCTAssertEqual(book.counts.reduce(0, +), 0)
+    /// 写真だけの県に足すと 2 回（写真の 1 回ぶんも今日の日で記録）。戻すと写真の 1 回へ。写真の 1 回は減らせない
+    func testAddingToAPhotoOnlyPrefectureMakesTwo() {
+        var book = VisitedPrefectures()
+        book.setPhotoPrefectures(["長野県"])
+        XCTAssertFalse(book.canRemove("長野県"))
+        XCTAssertNil(book.removeLast("長野県"))
+        let change = book.add("長野県", day: "2026-11-29")
+        XCTAssertEqual(book.count("長野県"), 2)
+        XCTAssertEqual(book.days("長野県"), ["2026-11-29", "2026-11-29"])
+        XCTAssertEqual(change?.before["長野県"], [])
+        book.removeLast("長野県")
+        XCTAssertEqual(book.count("長野県"), 1)
+        XCTAssertFalse(book.canRemove("長野県"))
+        // 写真が消えたら、記録の 1 回が残る
+        book.setPhotoPrefectures([])
+        XCTAssertEqual(book.count("長野県"), 1)
+        XCTAssertTrue(book.canRemove("長野県"))
+    }
+
+    /// 写真で周がそろっても祝わない（`settleAfterPhotos`）。開く前は何もしない
+    func testSettleAfterPhotosMarksRoundsSeen() {
+        var book = VisitedPrefectures()
+        for name in RegionList.prefectures.dropLast() { book.add(name, day: "2026-01-01") }
+        book.settleAfterPhotos()
+        XCTAssertNil(book.seenRounds, "開く前に覚えた")
+        book.settleOnOpen()
+        book.setPhotoPrefectures(["沖縄県"])
+        book.settleAfterPhotos()
+        XCTAssertEqual(book.seenRounds, 1)
+        XCTAssertNil(book.takeCelebration())
     }
 
     func testBreakdownPhotosAndHand() {
         var book = VisitedPrefectures()
         book.add("東京都", day: "2026-01-01")
         book.add("沖縄県", day: "2026-01-01")
-        let b = book.breakdown(found: ["東京都", "京都府"])
+        book.setPhotoPrefectures(["東京都", "京都府"])
+        let b = book.breakdown
         XCTAssertEqual(b.fromPhotos, 2)
         XCTAssertEqual(b.recordedOnly, 1)
     }
@@ -312,7 +358,6 @@ final class VisitedPrefecturesTests: XCTestCase {
         var book = VisitedPrefectures()
         book.add("東京都", day: "2026-01-01")
         book.add("東京都", day: "2026-02-01")
-        book.dismissCandidate("長野県")
         book.settleOnOpen()
         store.save(book, for: "a")
         XCTAssertEqual(store.load(for: "a"), book)
@@ -461,7 +506,7 @@ final class VisitedPrefecturesTests: XCTestCase {
         XCTAssertEqual(VisitedMapText.visitCount(7), "3+ 回")
         // 読み上げは本当の数で読む（押して足したことが耳で分かるように）
         XCTAssertEqual(VisitedMapText.visitCountSpoken(7), "7 回")
-        XCTAssertEqual(VisitedMapText.prefectureAccessibility("東京都", count: 5, isCandidate: false), "東京都、5 回")
+        XCTAssertEqual(VisitedMapText.prefectureAccessibility("東京都", count: 5), "東京都、5 回")
         XCTAssertEqual(VisitedMapText.recorded("東京都", count: 4), "東京都を記録しました（3+ 回）")
     }
 }

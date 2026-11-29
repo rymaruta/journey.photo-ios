@@ -242,7 +242,8 @@ final class StampBookTests: XCTestCase {
 
     // MARK: - 入口と本人だけ
 
-    /// マイページとメニューが同じ入口の部品を使い、行き先はスタンプ帳。人のページには入口を置かない（owner 2026-11-23）
+    /// 入口の部品はメニューの行。行き先はスタンプ帳。人のページには入口を置かない（owner 2026-11-23）。
+    /// 2026-11-29 判断（札 #763）: マイページの荷札はなくし、入口は行った県の中（県の札・地図の下の「スタンプ」の行）
     func testEntryIsOneSharedPartAndOnlyOnOwnPages() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -250,12 +251,14 @@ final class StampBookTests: XCTestCase {
         func read(_ path: String) throws -> String {
             try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
         }
-        // マイページは荷札の列（札 #714）の札。縦の行（`StampBookMyPageRow`）は 1.2.0 の統合で荷札に替えた
-        XCTAssertTrue(try read("Features/Profile/MyPageView.swift").contains("StampBookToolTag()"))
+        XCTAssertFalse(try read("Features/Profile/MyPageView.swift").contains("StampBookToolTag"), "マイページに荷札が残っている")
         XCTAssertFalse(try read("Features/Profile/MyPageView.swift").contains("StampBookMyPageRow"))
+        XCTAssertTrue(try read("Features/Profile/VisitedMapScreen.swift").contains("StampBookScreen()"), "行った県からスタンプ帳へ行けない")
+        XCTAssertTrue(try read("Features/Profile/VisitedPrefectureCard.swift").contains("StampBookPageView(page: page"),
+                      "県の札から県のページへ行けない")
         XCTAssertTrue(try read("Features/Common/SiteMenuView.swift").contains("StampBookMenuRow()"))
         let entry = try read("Features/Profile/StampBookScreen.swift")
-        XCTAssertEqual(entry.components(separatedBy: "StampBookEntry.destination()").count - 1, 2,
+        XCTAssertEqual(entry.components(separatedBy: "StampBookEntry.destination()").count - 1, 1,
                        "行き先が入口の部品を通っていない")
         let other = try read("Features/Profile/UserProfileView.swift")
         XCTAssertFalse(other.contains("StampBook"), "人のページにスタンプ帳の入口がある（本人だけの帳面）")
@@ -472,8 +475,8 @@ final class StampBookTests: XCTestCase {
 
     func testEntryShowsRecentThreeInBothRows() throws {
         let screen = try source("Features/Profile/StampBookScreen.swift")
-        XCTAssertEqual(screen.components(separatedBy: "accessory: StampBookEntry.recentAccessory(model.book)").count - 1, 2,
-                       "マイページとメニューの行が同じ最近の3つの部品を使っていない")
+        XCTAssertEqual(screen.components(separatedBy: "accessory: StampBookEntry.recentAccessory(model.book)").count - 1, 1,
+                       "メニューの行が最近の3つの部品を使っていない")
         XCTAssertNil(StampBookEntry.recentCount(nil))
         XCTAssertNil(StampBookEntry.recentCount(.empty))
         XCTAssertEqual(StampBookEntry.recentCount(StampBookSamples.book("many")), 3)

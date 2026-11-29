@@ -5,11 +5,11 @@ import UIKit
 /// 提案書（Artifact・第2版。モックで、実画面ではない）: https://claude.ai/artifact/W9TRaGdrv1LJCYGw3i4z8y
 ///
 /// 置き場はマイページ「旅の記録」の下の札（`VisitedMapEntryCard`）とバッジ「都道府県」の詳細。地図タブには混ぜない。
-/// 作りは `VisitedMapModel` の注記のとおり——**回数は本人のタップ（日付つき）だけ・写真は候補・報酬にも公開にも結ばない・
-/// 端末の中だけ**。この画面は自分の写真（`myPhotos`）と撮影スポットの台帳を読むが、書くのは端末の記録だけ。
+/// 作りは `VisitedMapModel` の注記のとおり——**写真の県は自動で塗り（メダルと同じ当て方）、回数は本人が札で足す・
+/// 報酬にも公開にも結ばない・端末の中だけ**。この画面は自分の写真（`myPhotos`）と観光スポットの台帳を読むが、書くのは端末の記録だけ。
 ///
-/// 状態: 読み込み中（写真から県を調べています）・空（記録も候補も無い）・失敗（記録は残し、写真の調べだけやり直す）・
-/// 圏外（地図の形も記録も端末の中なので、そのまま使える。写真の候補の更新だけ待つ）。
+/// 状態（2026-11-29 判断（札 #763）・承認済みの頁の「行った県マップの状態」）: 読み込み中（写真の県を読み込んでいます）・
+/// 空（塗られた県が無い）・失敗と圏外（自分で足した県だけを出し、「もう一度」）。
 ///
 /// 2026-11-08 判断:
 /// - 主ボタンは写真の無い画面なので真鍮の塗り＋墨（板）。数字は SF の等幅数字、題は明朝
@@ -20,9 +20,11 @@ import UIKit
 /// 県を押すたびに 1 回足す（`VisitedMapModel.tap`）。押した県は下の小さな帯（`VisitedQuickBar`）で
 /// ［−］［＋］［詳しく］。長押しは足さずに帯だけ。地図の下にモック A の一言「押す＝1 回足す · 長押し＝見るだけ」
 ///
-/// 2026-11-12 判断（1.1.83 の案「行った県」）: 写真の候補のチップを押すとその場で記録する（札を開いて「＋」の 2 回 →
-/// 1 回・間違えたら帯の「取り消す」）。「47県ぜんぶ行った」「記録をすべて外す」は右上の「…」へ畳み（足元の行を 2 つ減らす）、
+/// 2026-11-12 判断（1.1.83 の案「行った県」）: 「47県ぜんぶ行った」「記録をすべて外す」は右上の「…」へ畳み、
 /// 「ひとつ戻す」は印に。県の札にその県で撮った自分の写真を出す
+///
+/// 2026-11-29 判断（札 #763）・案1: 写真の候補のチップと「押す＝1 回足す」の帯をなくした。県を押すと札が開き、
+/// その県のスタンプが出る。地図の下に「スタンプ」の行（スタンプ帳の全体へ）
 struct VisitedMapScreen: View {
 
     @EnvironmentObject private var environment: AppEnvironment
@@ -37,6 +39,8 @@ struct VisitedMapScreen: View {
     @State private var lastTap: (unit: CGPoint, name: String)?
     @State private var confirmAll = false
     @State private var confirmClear = false
+    @State private var openStamps = false
+    @ObservedObject private var stamps = StampBookModel.shared
 
     enum Mode: Hashable { case map, list }
 
@@ -45,10 +49,10 @@ struct VisitedMapScreen: View {
             VStack(alignment: .leading, spacing: JPSpace.xl) {
                 header
                 modePicker
-                if mode == .map { mapBlock } else { VisitedPrefectureList(model: model) }
+                if model.isEmpty && model.photosState == .loaded { emptyBlock }
                 photoStatus
-                candidatesBlock
-                if model.isEmpty && (model.photosState == .loaded || model.photosState == .failed) { emptyBlock }
+                if mode == .map { mapBlock } else { VisitedPrefectureList(model: model) }
+                stampsRow
                 footer
             }
             .padding(.horizontal, ProfileV2.gutter)
@@ -59,6 +63,7 @@ struct VisitedMapScreen: View {
         .webScreen()
         .navigationTitle(VisitedMapText.title)
         .navigationBarTitleDisplayMode(.inline)
+        .navigationDestination(isPresented: $openStamps) { StampBookScreen() }
         .toolbar {
             ToolbarItem(placement: .principal) {
                 Color.clear.frame(width: 1, height: 1).accessibilityHidden(true)
@@ -128,15 +133,10 @@ struct VisitedMapScreen: View {
         .task(id: auth.userId) {
             model.open(userId: auth.userId)
             if let seed = PreviewSession.visitedMapSeed { model.seedForPreview(seed) }
-            #if DEBUG
-            // UI テストだけ帯を長く出す（`-JPVisitedQuickBarSeconds 30`）。Mac 948 で、要素を探す間（1 回 0.5〜2 秒）に
-            // 5 秒の帯が消えて［−］が見つからなかった（最後に押した 61 秒台 → ［−］を探した 66.2 秒）。
-            // 5 秒で消えることは単体テスト（`testQuickBarDisappearsAfterItsSeconds`）が守る
-            let seconds = UserDefaults.standard.double(forKey: "JPVisitedQuickBarSeconds")
-            if seconds > 0 { model.quickBarSeconds = seconds }
-            #endif
             if geometry == nil { geometry = PrefectureMapGeometry.bundled }
+            async let book: Void = stamps.loadIfNeeded(userId: auth.userId, environment: environment)
             await loadPhotos()
+            await book
         }
     }
 
@@ -144,9 +144,9 @@ struct VisitedMapScreen: View {
 
     private func loadPhotos() async {
         guard auth.userId != nil else { return }
-        // 見本の利用者（UI テスト）は鍵を持たず、自分の写真の口は叩けない。地図の絵だけ出す
+        // 見本の利用者（UI テスト）は鍵を持たず、自分の写真の口は叩けない。見本の写真の県で塗る
         if PreviewSession.userId != nil, PreviewSession.visitedMapSeed != nil {
-            model.applyPhotos([], spots: [])
+            model.seedPhotosForPreview(PreviewSession.visitedMapPhotoSeed)
             return
         }
         model.beginLoadingPhotos()
@@ -154,7 +154,7 @@ struct VisitedMapScreen: View {
             async let photos = environment.photos.myPhotos()
             async let spots = try? await environment.spots.fetchIndex()
             let loaded = try await photos
-            // 台帳だけ読めなかった回は、撮影地の文字だけで県を探す（候補なので足りなくても害は無い）
+            // 台帳だけ読めなかった回は、撮影地の文字だけで県を探す（メダルより少なく出ることがある・次に開いたときに直る）
             let index = await spots
             model.applyPhotos(loaded, spots: index ?? [])
         } catch {
@@ -193,10 +193,8 @@ struct VisitedMapScreen: View {
                 Text(VisitedMapText.breakdown(fromPhotos: b.fromPhotos, byHand: b.byHand))
                     .font(JPFont.caption)
                     .foregroundStyle(WebTheme.text2)
-                Text(VisitedMapText.breakdownNote)
-                    .font(JPFont.caption)
-                    .foregroundStyle(WebTheme.text3)
                     .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("visitedMap.breakdown")
             }
         }
     }
@@ -239,131 +237,67 @@ struct VisitedMapScreen: View {
                     .aspectRatio(geometry.size.width / geometry.size.height, contentMode: .fit)
                     .frame(maxWidth: .infinity)
                 legend
-                quickHint
             }
         } else {
             // 地図の形を読めなかった（同梱のファイルなので通常は起きない）。一覧で続けられる
-            Text(VisitedMapText.failedPhotos)
+            Text(VisitedMapText.mapUnavailable)
                 .font(JPFont.footnote)
                 .foregroundStyle(WebTheme.text2)
         }
     }
 
-    /// 凡例（段の見本＋字。色だけに頼らない）。板 04b: 少ない → 多いの順（0・1・2・3 回以上）に並べ、
-    /// 段ではない印（写真の候補）は区切り線（1×16・白 14%）の後ろに置く。読み上げは1つの要素で順に読む
+    /// 凡例（段の見本＋字。色だけに頼らない）。板 04b: 少ない → 多いの順（0・1・2・3 回以上）に並べる。
+    /// 読み上げは1つの要素で順に読む
     private var legend: some View {
-        // 6 つ（区切り線を含む）は 1 行に収まらない幅があるので、折り返して並べる
+        // 大きな字では 1 行に収まらないので、折り返して並べる
         FlowLayout(spacing: JPSpace.m, lineSpacing: JPSpace.xs) {
-            legendItem(level: 0, candidate: false, text: VisitedMapText.legendZero)
-            legendItem(level: 1, candidate: false, text: VisitedMapText.legendTimes(1))
-            legendItem(level: 2, candidate: false, text: VisitedMapText.legendTimes(2))
-            legendItem(level: 3, candidate: false, text: VisitedMapText.legendThreePlus)
-            Rectangle().fill(Color.white.opacity(0.14)).frame(width: 1, height: 16)
-            legendItem(level: 0, candidate: true, text: VisitedMapText.legendCandidate)
+            legendItem(level: 0, text: VisitedMapText.legendZero)
+            legendItem(level: 1, text: VisitedMapText.legendTimes(1))
+            legendItem(level: 2, text: VisitedMapText.legendTimes(2))
+            legendItem(level: 3, text: VisitedMapText.legendThreePlus)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(L("凡例: 0 回、1 回、2 回、3 回以上、写真の候補",
-                              "Legend: 0, 1, 2, 3 or more, suggested"))
+        .accessibilityLabel(L("凡例: 0 回、1 回、2 回、3 回以上", "Legend: 0, 1, 2, 3 or more"))
     }
 
-    /// 押す・長押しの一言（モック A の地図の下・caption・text-3）。読み上げは県ごとの操作の説明が受け持つ
-    private var quickHint: some View {
-        Text(VisitedMapText.quickHint)
-            .font(JPFont.caption)
-            .foregroundStyle(WebTheme.text3)
-            .fixedSize(horizontal: false, vertical: true)
-            .accessibilityIdentifier("visitedMap.quickHint")
-    }
-
-    private func legendItem(level: Int, candidate: Bool, text: String) -> some View {
+    private func legendItem(level: Int, text: String) -> some View {
         HStack(spacing: JPSpace.xxs) {
-            VisitedSwatch(level: level, isCandidate: candidate).frame(width: 16, height: 16)
+            VisitedSwatch(level: level).frame(width: 16, height: 16)
             Text(text).font(JPFont.caption).foregroundStyle(WebTheme.text2).fixedSize()
         }
     }
 
-    // MARK: - 写真の調べ・候補・空
+    // MARK: - 写真の県の読み込み・空
 
+    /// 地図の上の一行。地図と自分で足した県はすぐ使える。写真の県だけ待つ・読めなければ「もう一度」
     @ViewBuilder
     private var photoStatus: some View {
         switch model.photosState {
         case .loading:
-            // 地図はすぐ使える。候補だけ待つ（回る輪をやめ、候補のチップの形の骨格・2026-11-12 判断）
-            VStack(alignment: .leading, spacing: JPSpace.xs) {
+            HStack(spacing: JPSpace.xs) {
+                ProgressView().tint(WebTheme.text2)
                 Text(VisitedMapText.loadingPhotos)
                     .font(JPFont.footnote)
                     .foregroundStyle(WebTheme.text2)
-                HStack(spacing: JPSpace.xs) {
-                    ForEach([88.0, 72.0], id: \.self) { w in
-                        Capsule().fill(WebTheme.surface4).frame(width: w, height: 34)
-                    }
-                }
             }
+            .frame(minHeight: WebTheme.minTapTarget, alignment: .leading)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(VisitedMapText.loadingPhotos)
             .accessibilityIdentifier("visitedMap.loadingPhotos")
         case .failed:
-            // 記録は端末の中なのでそのまま使える。電波が無いときはそう言う（帯・2026-11-12 判断）
-            ErrorBanner(title: connectivity.isOffline ? L("電波が届いていません", "No signal")
-                                                      : L("写真から県を調べられませんでした", "Couldn\u{2019}t check your photos"),
-                        message: connectivity.isOffline
-                            ? L("記録はできます。写真の候補は電波が戻ってから", "You can still record. Suggestions come back with a signal.")
-                            : L("記録はこの端末に残っています", "Your record is safe on this device.")) {
-                Task { await loadPhotos() }
-            }
+            // 失敗と圏外の帯（どの画面も同じ形）。自分で足した県は端末の中なので出したまま
+            JPStateBand(kind: connectivity.isOffline ? .offline : .partial,
+                        title: connectivity.isOffline ? JPStateBand.offlineTitle : VisitedMapText.failedPhotosTitle,
+                        message: VisitedMapText.failedPhotosMessage,
+                        actionIdentifier: "visitedMap.photos.retry",
+                        action: { Task { await loadPhotos() } })
+            .accessibilityIdentifier("visitedMap.photos.failed")
         case .idle, .loaded:
             EmptyView()
         }
     }
 
-    @ViewBuilder
-    private var candidatesBlock: some View {
-        let names = model.candidates
-        if !names.isEmpty {
-            VStack(alignment: .leading, spacing: JPSpace.xs) {
-                Text(eyebrow: L("写真の候補 \(names.count) 県", "Suggested from photos: \(names.count)"))
-                    .jpEyebrow()
-                    .foregroundStyle(WebTheme.accent)
-                    .accessibilityAddTraits(.isHeader)
-                Text(VisitedMapText.candidateNote)
-                    .font(JPFont.caption)
-                    .foregroundStyle(WebTheme.text3)
-                    .fixedSize(horizontal: false, vertical: true)
-                FlowLayout(spacing: JPSpace.xs) {
-                    ForEach(names, id: \.self) { name in
-                        // 押すとその場で記録（2026-11-12 判断・間違えたら帯の「取り消す」）
-                        Button { model.recordCandidate(name) } label: {
-                            // 県の名前（太字・白）と動き（真鍮）を字の太さと色で分ける（区切りの記号を使わない）
-                            HStack(spacing: JPSpace.xs) {
-                                Text(name)
-                                    .font(JPFont.footnote.weight(.semibold))
-                                    .foregroundStyle(WebTheme.foreground)
-                                Text(VisitedMapText.recordCandidateAction)
-                                    .font(JPFont.footnote)
-                                    .foregroundStyle(WebTheme.accent)
-                            }
-                                .padding(.horizontal, JPSpace.s)
-                                .frame(minHeight: WebTheme.minTapTarget)
-                                .overlay(Capsule().strokeBorder(WebTheme.accent.opacity(0.7),
-                                                                style: StrokeStyle(lineWidth: 1.5, dash: [3, 3])))
-                                .contentShape(Capsule())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(VisitedMapText.prefectureAccessibility(name, count: 0, isCandidate: true))
-                        .accessibilityHint(L("押すと 1 回記録します", "Records one visit"))
-                        // 長押しで札（日付・候補から外す）を開く
-                        .contextMenu {
-                            Button(VisitedMapText.dismissCandidate) { model.dismissCandidate(name) }
-                            Button(L("詳しく見る", "Details")) { model.openCard(name) }
-                        }
-                        .accessibilityIdentifier("visitedMap.candidate.\(name)")
-                    }
-                }
-            }
-        }
-    }
-
-    /// 空（記録も候補も無い）。何が無いか → どうすれば埋まるか → 一手（写真を投稿・写真の無い画面の主ボタン）。
+    /// 空（塗られた県が無い）。何が無いか → どうすれば埋まるか → 一手（写真を投稿・写真の無い画面の主ボタン）。
     /// 「47県ぜんぶ行った」は右上の「…」にある（2026-11-12 判断）
     private var emptyBlock: some View {
         EmptyState(title: VisitedMapText.emptyTitle, message: VisitedMapText.emptyBody,
@@ -371,6 +305,20 @@ struct VisitedMapScreen: View {
             TabRouter.shared.openPost(.photo)
         }
         .jpCardFace()
+    }
+
+    // MARK: - スタンプ（2026-11-29 判断（札 #763）: スタンプ帳の全体への入口）
+
+    /// 地図の下の「スタンプ 12 ›」。帳面がまだ読めていない間は数を出さない（行は出したまま・押せば帳面が読み込む）
+    private var stampsRow: some View {
+        let count = stamps.book?.stamps.count
+        return JPCard {
+            Button { openStamps = true } label: {
+                JPRowLabel(title: VisitedMapText.stamps, value: count.map { "\($0)" })
+            }
+            .buttonStyle(JPRowButtonStyle())
+            .accessibilityIdentifier("visitedMap.stamps")
+        }
     }
 
     // MARK: - 足元
@@ -383,18 +331,6 @@ struct VisitedMapScreen: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("visitedMap.private")
         }
-    }
-
-    private func textButton(_ title: String, id: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(JPFont.footnote)
-                .foregroundStyle(WebTheme.accent)
-                .frame(minHeight: WebTheme.minTapTarget, alignment: .leading)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier(id)
     }
 
     // MARK: - 札・取り消し
