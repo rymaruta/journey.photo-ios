@@ -941,6 +941,17 @@ enum PreviewSession {
         #endif
     }
 
+    /// `-JPPreviewThemeColor none`: 見本の利用者の色を「なし」として顔の色の輪を撮る（サーバーの色は変えない）。
+    /// 編集画面の欄には効かない（欄は `themeColorOverride` だけを読む）
+    static var themeColorCleared: Bool {
+        #if DEBUG
+        guard userId != nil else { return false }
+        return UserDefaults.standard.string(forKey: themeColorKey) == "none"
+        #else
+        return false
+        #endif
+    }
+
     /// マイページでカバーも額縁も出さない（顔 72・設定の丸と数が同じ高さの姿を撮る・#415）。
     /// `-JPPreviewBareHeader YES`。Release では必ず false
     static let bareHeaderKey = "JPPreviewBareHeader"

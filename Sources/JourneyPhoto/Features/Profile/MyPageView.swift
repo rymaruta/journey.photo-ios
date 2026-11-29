@@ -606,7 +606,8 @@ struct MyPageView: View {
     }
 
     /// 自分の顔。**ストーリーがあれば輪を描き、押すと自分のストーリーから**（2026-10-22・`StoryAvatar`）。
-    /// ストーリーが無いときだけ、選んだプロフィールの色の細い輪（2026-11-29 判断・`ProfileColorRing`。人のページと同じ）
+    /// ストーリーが無いときだけ、選んだプロフィールの色の細い輪（2026-11-29 判断・`ProfileColorRing`。人のページと同じ。
+    /// 黒い地で見えにくい色は出さない）
     private func avatar(_ profile: UserProfile, side: CGFloat) -> some View {
         StoryAvatar(userId: profile.userId, name: L("あなた", "You"), diameter: side) {
             FaceImage(url: profile.avatarURL(cacheBust: ProfileImageVersions.shared.token(for: profile.userId)))
@@ -616,7 +617,7 @@ struct MyPageView: View {
                 .frame(width: side, height: side)
                 .background(WebTheme.card)
                 .clipShape(Circle())
-                .profileColorRing(ProfileColorRing.shownColor(profile.themeColor, userId: profile.userId))
+                .profileColorRing(ProfileColorRing.shownColor(profile.themeColor, userId: profile.userId), probe: "mypage.colorRing")
         }
         .frame(width: side, height: side)
     }

@@ -81,7 +81,7 @@ enum ThemeColor {
     /// 黙って明るく寄せると Web と色が割れ、選んだ色が保存されないように見える。
     /// かといって黙って通すと、黒い地の上で輪が消えたことに気づけない。
     /// だから値には触らず、欄の下に一言出す（線は板の「部品 3:1」・`TextOverlay.minContrastOnBlack`）。
-    /// 顔の色の輪（`ProfileColorRing`・2026-11-29）は、この色のとき外に白い細い線を添えて消えないようにする
+    /// 顔の色の輪（`ProfileColorRing`・2026-11-29）は、この色のとき出さない（暗い線が「見た」のストーリーの輪のすき間に見える）
     static func isHardToSeeOnBlack(_ value: String) -> Bool {
         guard let rgb = rgb(value) else { return false }
         let packed = TextOverlay.hex(red: rgb.red, green: rgb.green, blue: rgb.blue)

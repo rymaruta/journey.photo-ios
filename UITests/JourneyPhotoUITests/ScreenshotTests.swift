@@ -9578,64 +9578,48 @@ final class ScreenshotTests: JPUITestCase {
 
     /// **顔の周りのプロフィールの色の輪**（2026-11-29 判断・`ProfileColorRing`）。
     ///
-    /// マイページ: 明るい色（#34d399）はカバーの回とカバーも額縁も無い回、黒い地で見えにくい色（#1a1a2e）は白い線つき。
-    /// 輪が出ているか・形は見えない要素 `profile.colorRing` の値で見る（色は画面の木から取れない）。無ければ落とす。
-    /// ストーリーがある回（見本の通信）は、ストーリーの輪だけで色の輪を出さない。両方出ていれば落とす。
-    /// 人のページは本物の公開の利用者（色はその人しだい）なので、撮って値を残すだけ。サーバーには何も送らない
+    /// すべて見本の通信（`-JPPreviewLocalBackend`）で回し、ストーリーの有る無しを決めておく（「どちらでも通る」分かれ方をしない）。
+    /// 輪が出ているか・色は見えない要素の値で見る（色は画面の木から取れない）。マイページは `mypage.colorRing`、
+    /// 人のページは `profile.colorRing` と名前を分け、隣のタブに残った顔を拾わない。
+    /// - ストーリーなし: 明るい色（カバー・カバーなし）は出す。真鍮に近い色（#c9a66b）は 72pt の顔で撮って目で見る。
+    ///   黒い地で見えにくい色（#1a1a2e）と「なし」は出さない
+    /// - ストーリーあり（`-JPPreviewStories`）: マイページも人のページも、ストーリーの輪だけで色の輪は出さない
+    /// サーバーには何も送らない
     func testCapturesProfileColorRing() {
-        let cases: [(String, [String], String, Bool)] = [
-            ("#34d399", [], "明るい色・カバー", false),
-            ("#34d399", ["-JPPreviewBareHeader", "YES"], "明るい色・カバーなし", false),
-            ("#1a1a2e", [], "見えにくい色", true),
+        let cases: [(color: String, extra: [String], suffix: String, expected: String)] = [
+            ("#34d399", [], "明るい色・カバー", "#34d399"),
+            ("#34d399", ["-JPPreviewBareHeader", "YES"], "明るい色・カバーなし", "#34d399"),
+            ("#c9a66b", ["-JPPreviewBareHeader", "YES"], "真鍮に近い色・カバーなし", "#c9a66b"),
+            ("#1a1a2e", [], "見えにくい色", "none"),
+            ("none", ["-JPPreviewBareHeader", "YES"], "なし", "none"),
         ]
-        for (hex, extra, suffix, outlined) in cases {
-            let app = launchProfileLooks(["-JPPreviewThemeColor", hex, "-JPPreviewLayoutProbe", "YES"] + extra)
-            let tabBar = app.tabBars.firstMatch
-            guard tabBar.waitForExistence(timeout: 20), tabBar.buttons.count > 4 else { app.terminate(); continue }
-            tabBar.buttons.element(boundBy: 4).tap()
-            guard app.buttons["mypage.edit"].firstMatch.waitForExistence(timeout: 20) else { app.terminate(); continue }
-            Thread.sleep(forTimeInterval: 4)
-            let probe = app.descendants(matching: .any)["profile.colorRing"].firstMatch
-            shoot(app, "110a-プロフィールの色の輪（マイページ・\(suffix)）")
-            if app.buttons["story.avatar.ring"].firstMatch.exists {
-                // 見本の利用者に本物のストーリーがある回は、輪はストーリーの輪だけ
-                XCTAssertFalse(probe.exists, "\(suffix): ストーリーの輪と色の輪が両方出ている")
-            } else {
-                XCTAssertTrue(probe.waitForExistence(timeout: 5), "\(suffix): 色の輪が出ていない")
-                XCTAssertEqual(probe.value as? String, "hex=\(hex) outlined=\(outlined ? "yes" : "no")", "\(suffix): 輪の形が違う")
-            }
-            app.terminate()
+        for item in cases {
+            let app = launchProfileLooks(["-JPPreviewLocalBackend", "YES", "-JPPreviewThemeColor", item.color,
+                                          "-JPPreviewLayoutProbe", "YES"] + item.extra)
+            defer { app.terminate() }
+            guard openMyPage(app, item.suffix) else { return }
+            let probe = app.descendants(matching: .any)["mypage.colorRing"].firstMatch
+            XCTAssertTrue(probe.waitForExistence(timeout: 10), "\(item.suffix): 顔の見えない要素が無い（ストーリーの輪が出ているか、顔が描かれていない）")
+            XCTAssertFalse(app.buttons["story.avatar.ring"].firstMatch.exists, "\(item.suffix): ストーリーが無いはずなのに輪が出ている")
+            Thread.sleep(forTimeInterval: 3)
+            shoot(app, "110a-プロフィールの色の輪（マイページ・\(item.suffix)）")
+            XCTAssertEqual(probe.value as? String, item.expected, "\(item.suffix): 輪の色が違う")
         }
 
         // ストーリーがある人は、ストーリーの輪だけ（マイページ → 人のページ）
-        let app = XCUIApplication.jp()
-        app.launchArguments += ["-legal.consent.version", "0"]
-        app.launchArguments += ["-JPSiteBaseURL", "https://journey-photo.com"]
-        app.launchArguments += ["-JPUserApiBaseURL", "https://gu7kxwdc5l.execute-api.ap-northeast-1.amazonaws.com"]
-        app.launchArguments += ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"]
-        app.launchArguments += ["-JPPreviewUserId", Self.previewUserId]
-        app.launchArguments += ["-foundingGift.done.\(Self.previewUserId)", "YES"]
-        app.launchArguments += ["-JPPreviewLocalBackend", "YES", "-JPPreviewStories", "YES", "-JPPreviewFeedProbe", "YES"]
-        app.launchArguments += ["-JPPreviewThemeColor", "#34d399", "-JPPreviewLayoutProbe", "YES"]
-        app.launch()
-        let agree = app.buttons["legal.agree"]
-        if agree.waitForExistence(timeout: 30) { agreeUntilGone(agree) }
-        let tabs = app.tabBars.firstMatch
-        guard tabs.waitForExistence(timeout: 20), tabs.buttons.count > 4 else { return }
-        tabs.buttons.element(boundBy: 4).tap()
-        let myRing = app.buttons["story.avatar.ring"].firstMatch
-        let myShown = myRing.waitForExistence(timeout: 15)
+        let app = launchProfileLooks(["-JPPreviewLocalBackend", "YES", "-JPPreviewStories", "YES", "-JPPreviewFeedProbe", "YES",
+                                      "-JPPreviewThemeColor", "#34d399", "-JPPreviewLayoutProbe", "YES"])
+        defer { app.terminate() }
+        guard openMyPage(app, "ストーリーあり") else { return }
+        XCTAssertTrue(app.buttons["story.avatar.ring"].firstMatch.waitForExistence(timeout: 15), "マイページ: 見本の自分のストーリーの輪が出ない")
         Thread.sleep(forTimeInterval: 3)
-        let probe = app.descendants(matching: .any)["profile.colorRing"].firstMatch
-        shoot(app, myShown ? "110b-プロフィールの色の輪（マイページ・ストーリーあり）" : "110b-プロフィールの色の輪（マイページ・ストーリーの輪が出ない）")
-        if myShown {
-            XCTAssertFalse(probe.exists, "マイページ: ストーリーの輪と色の輪が両方出ている")
-        }
+        shoot(app, "110b-プロフィールの色の輪（マイページ・ストーリーあり）")
+        XCTAssertFalse(app.descendants(matching: .any)["mypage.colorRing"].firstMatch.exists, "マイページ: ストーリーの輪と色の輪が両方出ている")
 
-        // 人のページ（新しく載った写真の作者）
-        tabs.buttons.element(boundBy: 0).tap()
+        // 人のページ（新しく載った写真の作者。見本のストーリーは新着の作者から作るので、この人には輪がある）
+        app.tabBars.firstMatch.buttons.element(boundBy: 0).tap()
         Thread.sleep(forTimeInterval: 2)
-        guard let photo = revealNewestFeedTile(app) else { return }
+        guard let photo = revealNewestFeedTile(app) else { XCTFail("人のページ: 新着の写真が見つからない"); return }
         photo.tap()
         let author = app.buttons["photo.author"].firstMatch
         var pushes = 0
@@ -9644,17 +9628,34 @@ final class ScreenshotTests: JPUITestCase {
             Thread.sleep(forTimeInterval: 1)
             pushes += 1
         }
-        guard author.exists, author.isHittable else { return }
+        guard author.exists, author.isHittable else { XCTFail("人のページ: 写真の作者の行が押せない"); return }
         author.tap()
-        Thread.sleep(forTimeInterval: 4)
+        // 人のページの見出しの顔の輪（前の画面に残った作者の顔は押せないので、押せる輪だけを数える）
         let rings = app.buttons.matching(identifier: "story.avatar.ring")
-        let profileRing = (0..<rings.count).map({ rings.element(boundBy: $0) }).first(where: { $0.isHittable })
-        let probeValue = probe.exists ? (probe.value as? String ?? "-") : "なし"
-        XCTContext.runActivity(named: "人のページの色の輪: \(probeValue) ストーリーの輪: \(profileRing != nil)") { _ in }
-        shoot(app, "110c-プロフィールの色の輪（人のページ・ストーリー\(profileRing != nil ? "あり" : "なし")・色 \(probeValue)）")
-        if profileRing != nil {
-            XCTAssertFalse(probe.exists, "人のページ: ストーリーの輪と色の輪が両方出ている")
+        var found = false
+        for _ in 0..<15 where !found {
+            found = (0..<rings.count).contains { rings.element(boundBy: $0).isHittable }
+            if !found { Thread.sleep(forTimeInterval: 1) }
         }
+        XCTAssertTrue(found, "人のページ: ストーリーの輪が出ない")
+        Thread.sleep(forTimeInterval: 2)
+        shoot(app, "110c-プロフィールの色の輪（人のページ・ストーリーあり）")
+        XCTAssertFalse(app.descendants(matching: .any)["profile.colorRing"].firstMatch.exists, "人のページ: ストーリーの輪と色の輪が両方出ている")
+    }
+
+    /// マイページのタブを開き、見出しが出るまで待つ。出なければ落とす（黙って先へ進めない）
+    private func openMyPage(_ app: XCUIApplication, _ label: String) -> Bool {
+        let tabBar = app.tabBars.firstMatch
+        guard tabBar.waitForExistence(timeout: 20), tabBar.buttons.count > 4 else {
+            XCTFail("\(label): タブが出ない")
+            return false
+        }
+        tabBar.buttons.element(boundBy: 4).tap()
+        guard app.buttons["mypage.edit"].firstMatch.waitForExistence(timeout: 20) else {
+            XCTFail("\(label): マイページの「編集」が出ない")
+            return false
+        }
+        return true
     }
 
     /// **初めての投稿のあと「この1枚をカバーに」**（板 51・`-JPPreviewCoverOffer first`・サーバーには何も送らない）。
