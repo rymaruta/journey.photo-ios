@@ -6009,19 +6009,22 @@ final class ScreenshotTests: JPUITestCase {
         let stamps = app.descendants(matching: .any)["visitedMap.card.stamps"].firstMatch
         XCTAssertTrue(stamps.waitForExistence(timeout: 10), "札にスタンプの節が無い")
         XCTAssertEqual(stamps.label, "スタンプ、61 か所のうち 2 か所")
-        // 下の高さのシートは浮いた形で少し縮んで描かれる（run 1902: 44pt の当たりが 42.4 に見えた）。
-        // 同じシートの「閉じる」（44pt の当たり）を物差しにして、同じ大きさ以上かを見る
-        let sheetClose = app.buttons["visitedMap.card.close"].firstMatch
-        XCTAssertTrue(sheetClose.exists, "札に「閉じる」が無い")
-        let target = sheetClose.frame.height
-        XCTAssertGreaterThanOrEqual(target, 40, "「閉じる」の当たりが小さすぎる: \(target)")
-        XCTAssertGreaterThanOrEqual(stamps.frame.height, target - 0.5, "スタンプの節の当たりが「閉じる」より小さい")
+        // 浮いたシートは縮んで描かれる（run 1902・1907: 44pt の当たりが 42.4 に見えた）。札の中の 100pt の物差し
+        // （`visitedMap.card.probe`）で倍率を出し、44 × 倍率 と比べる（±0.5pt）
+        let probe = app.descendants(matching: .any)["visitedMap.card.probe"].firstMatch
+        XCTAssertTrue(probe.waitForExistence(timeout: 5), "札に物差しが無い")
+        let scale = probe.frame.height / 100
+        let target = 44 * scale
+        print("measured [visited-card] probe=\(probe.frame) scale=\(scale) target=\(target) stamps=\(stamps.frame.height)")
+        XCTAssertGreaterThan(scale, 0.8, "物差しの倍率がおかしい: \(probe.frame)")
+        XCTAssertGreaterThanOrEqual(stamps.frame.height, target - 0.5, "スタンプの節の当たりが 44pt 未満（倍率 \(scale)）")
         let minus = app.buttons["visitedMap.card.minus"].firstMatch
         let plus = app.buttons["visitedMap.card.plus"].firstMatch
         XCTAssertTrue(minus.exists && plus.exists, "札に「− 1 回」「＋ 1 回」が無い")
         XCTAssertFalse(minus.isEnabled, "写真の県なのに 1 回より減らせる")
         XCTAssertEqual(plus.frame.size.height, minus.frame.size.height, accuracy: 0.5)
-        XCTAssertGreaterThanOrEqual(plus.frame.size.height, target - 0.5, "「＋ 1 回」の当たりが「閉じる」より小さい")
+        print("measured [visited-card] plus=\(plus.frame.height) minus=\(minus.frame.height)")
+        XCTAssertGreaterThanOrEqual(plus.frame.size.height, target - 0.5, "「＋ 1 回」の当たりが 44pt 未満（倍率 \(scale)）")
         shoot(app, "86c-行った県の札（沖縄県・写真の県）")
         plus.tap()
         XCTAssertTrue(waitForLabel(summary, "行った 2 回"), "「＋ 1 回」で 2 回にならない: \(summary.label)")

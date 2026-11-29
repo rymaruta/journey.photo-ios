@@ -42,6 +42,17 @@ struct VisitedPrefectureCard: View {
                 .padding(.bottom, JPSpace.xl)
             }
             .background(WebTheme.sheet)
+            // UI テストのときだけ（見本 `-JPPreviewVisitedMap`）: 100pt 四方の見えない物差し。
+            // 浮いたシートは縮んで描かれるので、試験はこの高さ ÷ 100 を倍率にして 44pt の当たりを確かめる（run 1902・1907）
+            .background(alignment: .topLeading) {
+                if PreviewSession.visitedMapSeed != nil {
+                    Color.clear
+                        .frame(width: Self.probeSide, height: Self.probeSide)
+                        .accessibilityElement()
+                        .accessibilityLabel("probe")
+                        .accessibilityIdentifier("visitedMap.card.probe")
+                }
+            }
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: StampBookPage.self) { page in
                 StampBookPageView(page: page, book: stamps.book ?? .empty, spots: stamps.spots)
@@ -53,6 +64,9 @@ struct VisitedPrefectureCard: View {
         .task(id: auth.userId) { await stamps.loadIfNeeded(userId: auth.userId, environment: environment) }
         .accessibilityIdentifier("visitedMap.card")
     }
+
+    /// UI テストの物差しの一辺（組んだ大きさ）
+    static let probeSide: CGFloat = 100
 
     // MARK: - 見出し
 
