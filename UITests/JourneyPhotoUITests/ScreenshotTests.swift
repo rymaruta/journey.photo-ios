@@ -9428,8 +9428,17 @@ final class ScreenshotTests: JPUITestCase {
             let edit = app.buttons["mypage.edit"].firstMatch
             guard edit.waitForExistence(timeout: 20), edit.isHittable else { app.terminate(); continue }
             edit.tap()
+            // 色の欄はフォームの下の方で、List は画面に出るまで行を作らない（run 1896: 20 秒待っても木に無かった）。
+            // 編集の画面が出たのを待ってから、欄が出るまで上へ送る
+            guard app.buttons["profileEdit.avatar"].firstMatch.waitForExistence(timeout: 20) else { app.terminate(); continue }
             let swatch = app.buttons["profileEdit.themeColor"].firstMatch
-            guard swatch.waitForExistence(timeout: 20) else { app.terminate(); continue }
+            var pushes = 0
+            while !swatch.exists, pushes < 8 {
+                app.swipeUp()
+                Thread.sleep(forTimeInterval: 1)
+                pushes += 1
+            }
+            guard swatch.exists else { app.terminate(); continue }
             scrollTo(swatch, in: app)
             let none = app.buttons["profileEdit.themeColor.none"].firstMatch
             Thread.sleep(forTimeInterval: 2)
