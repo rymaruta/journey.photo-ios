@@ -47,7 +47,8 @@ final class VisitedMapWiringTests: XCTestCase {
         let card = try source("Features/Profile/VisitedMapEntryCard.swift")
         XCTAssertTrue(card.contains("VisitedMapText.entryAccessibility(record.visitedCount, stamps: stampCount)"))
         // 2026-11-29 判断（札 #763）: 札の数は写真の県を重ねたもの・右に「スタンプ 12」
-        XCTAssertTrue(card.contains("record.setPhotoPrefectures(stamps.photoPrefectures)"), "入口の札が写真の県を数えていない")
+        XCTAssertTrue(card.contains("record.setPhotoPrefectures(photoPrefectures.prefectures(for: auth.userId))"),
+                      "入口の札が写真の県の置き場を読んでいない")
         XCTAssertTrue(card.contains("VisitedMapText.stampCount(stampCount)"))
         XCTAssertTrue(card.contains("await stamps.loadIfNeeded(userId: auth.userId, environment: environment)"))
         XCTAssertTrue(shelf.contains("mapNote: isMine && badge.key == \"prefectures\" ? prefectureNote : nil"),
@@ -124,7 +125,8 @@ final class VisitedMapWiringTests: XCTestCase {
                        ".navigationDestination(for: StampBookPage.self)",
                        "StampPaper {", "StampEmptySlot(text: VisitedMapText.stampNotYet)",
                        "await stamps.loadIfNeeded(userId: auth.userId, environment: environment)",
-                       "VisitedMapText.stampsUnavailable", "minHeight: WebTheme.minTapTarget",
+                       "VisitedMapText.stampsUnavailable", "minHeight: Self.tapTarget",
+                       ".jpOutlineButton(.confirm, fullWidth: true)",
                        "if !(model.record.isFromPhotos(prefecture) && model.record.days(prefecture).isEmpty) { dates }"] {
             XCTAssertTrue(card.contains(needle), "札のつなぎが無い: \(needle)")
         }
@@ -194,7 +196,7 @@ final class VisitedMapWiringTests: XCTestCase {
         let model = try source("Features/Profile/VisitedMapModel.swift")
         for needle in ["func release(_ outcome: VisitedMapTouch.Outcome, on prefecture: String)",
                        "case .open: openCard(prefecture)",
-                       "record.setPhotoPrefectures(resolver.found(in: photos))",
+                       "let found = VisitedPhotoPrefectures.resolve(photos, spots: spots)", "photoPrefectures.update(found, for: userId)",
                        "record.settleAfterPhotos()"] {
             XCTAssertTrue(model.contains(needle), "モデルのつなぎが無い: \(needle)")
         }

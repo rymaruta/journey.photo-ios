@@ -467,12 +467,12 @@ struct PassViewerView: View {
                 // 開ける → 写真のページ。読めなかった回（圏外・失敗）→ その場で確かめ直す（「もう一度」を兼ねる）
                 switch state {
                 case .ready(let photo): openedPhoto = photo
-                case .offline: Task { await checkLink() }
+                case .offline, .failed: Task { await checkLink() }
                 case .checking, .gone: break
                 }
             } label: {
                 HStack(spacing: JPSpace.xs) {
-                    if state != .offline {
+                    if !PassPhotoLink.retries(state) {
                         Group {
                             if let owner = content.card.ownerId, case .ready = state {
                                 DMAvatar(userId: owner, size: 22)

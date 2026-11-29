@@ -234,6 +234,15 @@ final class VisitedPrefecturesTests: XCTestCase {
         book.removeLast("長野県")
         XCTAssertEqual(book.count("長野県"), 1)
         XCTAssertFalse(book.canRemove("長野県"))
+        // 写真の 1 回ぶんの日は渡された写真の日（今日より後・読めない日は今日）
+        var dated = VisitedPrefectures()
+        dated.setPhotoPrefectures(["長野県"])
+        dated.add("長野県", day: "2026-11-29", photoDay: "2024-03-02")
+        XCTAssertEqual(dated.days("長野県"), ["2024-03-02", "2026-11-29"])
+        var future = VisitedPrefectures()
+        future.setPhotoPrefectures(["長野県"])
+        future.add("長野県", day: "2026-11-29", photoDay: "2027-01-01")
+        XCTAssertEqual(future.days("長野県"), ["2026-11-29", "2026-11-29"])
         // 写真が消えたら、記録の 1 回が残る
         book.setPhotoPrefectures([])
         XCTAssertEqual(book.count("長野県"), 1)

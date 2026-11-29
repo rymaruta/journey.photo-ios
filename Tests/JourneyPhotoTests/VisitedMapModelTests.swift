@@ -11,16 +11,19 @@ final class VisitedMapModelTests: XCTestCase {
         return c
     }
 
-    private func model(day: Int = 8, defaults: UserDefaults? = nil) -> VisitedMapModel {
+    /// 写真の県の置き場は試験ごとに新しく（`shared` を試験の間で持ち越さない）
+    private func model(day: Int = 8, defaults: UserDefaults? = nil,
+                       photoStore: VisitedPhotoPrefectures? = nil) -> VisitedMapModel {
         let calendar = cal
         let date = calendar.date(from: DateComponents(year: 2026, month: 11, day: day, hour: 12))!
         let d = defaults ?? UserDefaults(suiteName: UUID().uuidString)!
-        return VisitedMapModel(store: VisitedPrefectureStore(defaults: d), now: { date }, calendar: calendar)
+        return VisitedMapModel(store: VisitedPrefectureStore(defaults: d), now: { date }, calendar: calendar,
+                               photoPrefectures: photoStore ?? VisitedPhotoPrefectures())
     }
 
-    private func photo(_ id: String, location: String) throws -> Photo {
+    private func photo(_ id: String, location: String, extra: String = "") throws -> Photo {
         try JSONDecoder.api.decode(Photo.self, from: Data(
-            "{\"id\":\"\(id)\",\"src\":\"/uploads/\(id).jpg\",\"location\":\"\(location)\"}".utf8))
+            "{\"id\":\"\(id)\",\"src\":\"/uploads/\(id).jpg\",\"location\":\"\(location)\"\(extra)}".utf8))
     }
 
     // MARK: - 2026-11-29 判断（札 #763）: 押すと札が開く・写真の県は押さなくても塗る
@@ -114,6 +117,84 @@ final class VisitedMapModelTests: XCTestCase {
         let fresh = model(defaults: d)
         fresh.open(userId: "u")
         XCTAssertEqual(fresh.record.count("長野県"), 0, "写真の県を端末に書いた")
+    }
+
+    /// 🔴 札 #763 確かめ役 3: 写真の県を出す所は1つ。画面が読んだ結果を置き場に書き、マイページの札（同じ置き場を読む）と
+    /// 次に開いた画面が同じ数になる。索引が読めなかった回（`spots: []`）も同じ当て方
+    func testPhotoPrefecturesGoToOneSharedPlace() async throws {
+        let place = VisitedPhotoPrefectures()
+        let m = model(photoStore: place)
+        m.open(userId: "u")
+        let photos = [try photo("a", location: "長野県"), try photo("b", location: "京都市")]
+        m.applyPhotos(photos, spots: [])
+        XCTAssertEqual(place.prefectures(for: "u"), ["長野県", "京都府"])
+        XCTAssertEqual(place.prefectures(for: "v"), [], "別の人に前の人の県を見せた")
+        XCTAssertEqual(VisitedPhotoPrefectures.resolve(photos, spots: []), place.prefectures(for: "u"))
+        // 投稿したあと: 画面で読み直すと置き場も新しくなる（札は古い数のままにならない）
+        m.applyPhotos(photos + [try photo("c", location: "沖縄県 那覇市")], spots: [])
+        XCTAssertEqual(place.prefectures(for: "u").count, 3)
+        // 別の画面（次に開いたとき）は、読み終わる前から置き場の数で塗る
+        let again = model(photoStore: place)
+        again.open(userId: "u")
+        XCTAssertEqual(again.record.visitedCount, 3)
+        place.forget()
+        XCTAssertEqual(place.prefectures(for: "u"), [])
+    }
+
+    /// 🔴 札 #763 確かめ役 8: 下書きの写真しかない県は塗らず、写真の帯も「写真 n 枚」も出さない（数える写真にそろえる）
+    func testDraftPhotosAreNeitherPaintedNorShown() async throws {
+        let m = model()
+        m.open(userId: "u")
+        m.applyPhotos([try photo("a", location: "長野県", extra: #","published":false"#),
+                       try photo("b", location: "京都府"),
+                       try photo("c", location: "京都府", extra: #","published":false"#)], spots: [])
+        XCTAssertEqual(m.record.count("長野県"), 0)
+        XCTAssertNil(m.photosByPrefecture["長野県"], "下書きの写真しかない県に写真の帯を出した")
+        XCTAssertEqual(m.photosByPrefecture["京都府"]?.map(\.id), ["b"])
+    }
+
+    /// 🔴 札 #763 確かめ役 7: 写真だけの県で「＋ 1 回」→ 写真の 1 回ぶんの日は、その県のいちばん古い写真の日
+    func testPlusOnAPhotoOnlyPrefectureDatesThePhotoVisitByTheOldestPhoto() async throws {
+        let m = model()
+        m.open(userId: "u")
+        m.applyPhotos([try photo("a", location: "長野県", extra: #","date":"2025-07-20""#),
+                       try photo("b", location: "長野県", extra: #","date":"2024-03-02""#)], spots: [])
+        XCTAssertEqual(m.firstPhotoDay("長野県"), "2024-03-02")
+        m.add("長野県")
+        XCTAssertEqual(m.record.days("長野県"), ["2024-03-02", "2026-11-08"])
+        // 2 回目からは今日
+        m.add("長野県")
+        XCTAssertEqual(m.record.days("長野県"), ["2024-03-02", "2026-11-08", "2026-11-08"])
+    }
+
+    /// 🔴 札 #763 確かめ役 9: 写真の県を読み上げの操作で減らそうとしたら、黙らず理由を読み上げる
+    func testRemovingAPhotoFloorSpeaksTheReason() async throws {
+        let m = model()
+        m.open(userId: "u")
+        m.applyPhotos([try photo("a", location: "長野県")], spots: [])
+        m.remove("長野県")
+        XCTAssertEqual(m.record.count("長野県"), 1)
+        XCTAssertEqual(m.announcement, VisitedMapText.photoFloorNote)
+        XCTAssertEqual(m.warningTick, 1)
+        XCTAssertNil(m.toast)
+    }
+
+    /// 🔴 札 #763 確かめ役 9・6: 読み直しに失敗したら、前の写真の県を塗ったままかで文を変える。
+    /// 「記録をすべて外す」は本人が足した記録があるときだけ
+    func testFailureWordingAndClearAllFollowTheState() async throws {
+        let m = model()
+        m.open(userId: "u")
+        m.failPhotos()
+        XCTAssertFalse(m.showsSavedPhotoPrefectures, "写真の県が無いのに「前に読めた」と言う")
+        m.applyPhotos([try photo("a", location: "長野県")], spots: [])
+        XCTAssertFalse(m.hasRecordedVisits, "写真の県だけなのに「記録をすべて外す」を出す")
+        m.failPhotos()
+        XCTAssertTrue(m.showsSavedPhotoPrefectures)
+        m.add("北海道")
+        XCTAssertTrue(m.hasRecordedVisits)
+        m.clearAll()
+        XCTAssertEqual(m.record.count("長野県"), 1, "写真で塗った県が外れた")
+        XCTAssertEqual(VisitedMapText.clearAllConfirmBody, "写真は消えません。写真で塗った県は残ります。「ひとつ戻す」で戻せます。")
     }
 
     /// 2026-11-21（バグ調べ）: 知らせの帯は画面の字が「3+ 回」でも、読み上げは本当の数（「3 たす」と読ませない）

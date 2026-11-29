@@ -36,7 +36,8 @@ final class VisitedMapModel: ObservableObject {
     @Published private(set) var history = VisitedHistory()
     @Published private(set) var photosState: PhotosState = .idle
     /// 県ごとの自分の写真（新しい順・県の札の写真の帯・2026-11-12 判断）。画面が読んだ自分の写真から県で分けるだけ
-    /// （新しい口なし・塗りと同じ当て方 `PrefectureResolver`）
+    /// （新しい口なし・塗りと同じ当て方 `PrefectureResolver`）。数える写真（公開・`isCountable`）だけ——塗りと
+    /// 「写真 n 枚」をそろえる（下書きの写真しかない県に写真の帯を出さない・札 #763 確かめ役 8）
     @Published private(set) var photosByPrefecture: [String: [Photo]] = [:]
     /// 足した合図の通し番号と県（地図の「＋1」）
     @Published private(set) var addPulse = 0
@@ -58,6 +59,8 @@ final class VisitedMapModel: ObservableObject {
 
     private(set) var userId: String?
     private let store: VisitedPrefectureStore
+    /// 写真の県の置き場（マイページの札と同じ1つ）
+    private let photoPrefectures: VisitedPhotoPrefectures
     private let now: () -> Date
     private let calendar: Calendar
     private var toastCounter = 0
@@ -67,8 +70,9 @@ final class VisitedMapModel: ObservableObject {
     /// VoiceOver のときの秒数（読み上げを聞いてから押せる長さ）
     nonisolated static let voiceOverToastSeconds: Double = 30
     init(store: VisitedPrefectureStore = VisitedPrefectureStore(), now: @escaping () -> Date = Date.init,
-         calendar: Calendar = .current) {
+         calendar: Calendar = .current, photoPrefectures: VisitedPhotoPrefectures = .shared) {
         self.store = store
+        self.photoPrefectures = photoPrefectures
         self.now = now
         self.calendar = calendar
     }
@@ -97,11 +101,10 @@ final class VisitedMapModel: ObservableObject {
             photosByPrefecture = [:]
             photosState = .idle
         }
-        let photoPrefectures = self.userId == userId ? Array(record.photoPrefectures) : []
         self.userId = userId
         record = store.load(for: userId)
-        // 読み直しても、読み込んだ写真の県は持ち続ける（端末には書かない）
-        record.setPhotoPrefectures(photoPrefectures)
+        // 写真の県は置き場から（この起動で読めた分・マイページの札と同じ数）。端末には書かない
+        record.setPhotoPrefectures(photoPrefectures.prefectures(for: userId))
         let before = record
         record.settleOnOpen()
         if record != before { persist() }
@@ -116,6 +119,7 @@ final class VisitedMapModel: ObservableObject {
 
     /// 画面写真のための写真の県（Debug のみ・`PreviewSession.visitedMapPhotoSeed`）。自分の写真の口を叩かずに塗りを出す
     func seedPhotosForPreview(_ prefectures: [String]) {
+        photoPrefectures.update(prefectures, for: userId)
         record.setPhotoPrefectures(prefectures)
         record.settleAfterPhotos()
         photosState = .loaded
@@ -125,10 +129,13 @@ final class VisitedMapModel: ObservableObject {
         if photosState != .loaded { photosState = .loading }
     }
 
-    /// 自分の写真から写真の県を塗る。数える写真はメダルと同じ（`PrefectureResolver.found`）。県の札の写真の帯は全部の写真
+    /// 自分の写真から写真の県を塗る。数える写真はメダルと同じ（`VisitedPhotoPrefectures.resolve`）。
+    /// 結果は置き場へも書く（マイページの札がこの数を使う）
     func applyPhotos(_ photos: [Photo], spots: [OfficialSpot]) {
         let resolver = PrefectureResolver(spots: spots)
-        record.setPhotoPrefectures(resolver.found(in: photos))
+        let found = VisitedPhotoPrefectures.resolve(photos, spots: spots)
+        photoPrefectures.update(found, for: userId)
+        record.setPhotoPrefectures(found)
         // 写真で増えた周は、押して足したものではないので祝わない
         record.settleAfterPhotos()
         photosByPrefecture = Self.group(photos, by: resolver)
@@ -136,10 +143,10 @@ final class VisitedMapModel: ObservableObject {
         persist()
     }
 
-    /// 写真を県で分ける（県の分からない写真は入れない・並びは渡された順のまま）
+    /// 写真を県で分ける（数える写真だけ・県の分からない写真は入れない・並びは渡された順のまま）
     static func group(_ photos: [Photo], by resolver: PrefectureResolver) -> [String: [Photo]] {
         var out: [String: [Photo]] = [:]
-        for photo in photos {
+        for photo in photos where PrefectureResolver.isCountable(photo) {
             guard let name = resolver.prefecture(of: photo) else { continue }
             out[name, default: []].append(photo)
         }
@@ -147,6 +154,12 @@ final class VisitedMapModel: ObservableObject {
     }
 
     func failPhotos() { photosState = .failed }
+
+    /// 読めなかった回に、前に読めた写真の県を塗ったままか（失敗の文を状態に合わせる）
+    var showsSavedPhotoPrefectures: Bool { photosState == .failed && !record.photoPrefectures.isEmpty }
+
+    /// 本人が足した記録があるか（「記録をすべて外す」を出すか。写真の県は外せない）
+    var hasRecordedVisits: Bool { !record.visits.isEmpty }
 
     // MARK: - 地図・一覧を押す
 
@@ -179,7 +192,7 @@ final class VisitedMapModel: ObservableObject {
             scheduleToastEnd(notice.id)
             return
         }
-        guard let change = record.add(prefecture, day: today) else { return }
+        guard let change = record.add(prefecture, day: today, photoDay: firstPhotoDay(prefecture)) else { return }
         history.push(change)
         addPulsePrefecture = prefecture
         addPulse += 1
@@ -187,8 +200,19 @@ final class VisitedMapModel: ObservableObject {
                messageSpoken: VisitedMapText.recorded(prefecture, count: record.count(prefecture), spoken: true))
     }
 
-    /// 札の「−1 回」: 1 回減らす（0 回で記録を外す。写真の県は 1 回より下げない）
+    /// その県のいちばん古い写真の日（写真の 1 回ぶんの日・`VisitedPrefectures.add`）
+    func firstPhotoDay(_ prefecture: String) -> String? {
+        (photosByPrefecture[prefecture] ?? []).compactMap(StampBook.day(of:)).min()
+    }
+
+    /// 札の「−1 回」: 1 回減らす（0 回で記録を外す。写真の県は 1 回より下げない）。
+    /// 写真の県で減らせないとき（読み上げの操作から来る）は、黙らず理由を読み上げる
     func remove(_ prefecture: String) {
+        if record.isFromPhotos(prefecture), !record.canRemove(prefecture) {
+            warningTick += 1
+            announcement = VisitedMapText.photoFloorNote
+            return
+        }
         apply(record.removeLast(prefecture)) { name, count, spoken in VisitedMapText.reduced(name, count: count, spoken: spoken) }
     }
 

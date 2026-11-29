@@ -363,6 +363,9 @@ final class StampBookTests: XCTestCase {
         XCTAssertNotEqual(key(base), key([try photo("a", spotId: "sp_kinkaku", date: "2026-11-22", location: "京都")]))
         XCTAssertNotEqual(key(base), key([try photo("a", spotId: "sp_kinkaku", date: "2026-11-23", location: "京都", spotAuto: "off")]))
         XCTAssertNotEqual(key(base), key(base + [try photo("c")]))
+        // 下書きに戻した写真は数えない（前の県が残らないよう作り直す・札 #763 確かめ役 4）
+        XCTAssertNotEqual(key(base), key([try photo("a", spotId: "sp_kinkaku", date: "2026-11-23", location: "京都",
+                                                     published: false)]))
         XCTAssertNotEqual(key(base), key(base, links: SpotPhotoLinks(links: ["x": "sp_otaru"])))
         XCTAssertNotEqual(key(base), key(base, links: SpotPhotoLinks.empty.with(["a": .off(spotId: "sp_kinkaku")])))
         XCTAssertNotEqual(key(base), key(base, spots: Array(spots.dropLast())))

@@ -86,7 +86,8 @@ struct VisitedMapScreen: View {
                         Button(VisitedMapText.allVisited47) { confirmAll = true }
                             .accessibilityIdentifier("visitedMap.all47")
                     }
-                    if model.record.visitedCount > 0 {
+                    // 外せるのは本人が足した記録だけ（写真で塗った県は外せない・札 #763 確かめ役 6）
+                    if model.hasRecordedVisits {
                         Button(VisitedMapText.clearAll, role: .destructive) { confirmClear = true }
                             .accessibilityIdentifier("visitedMap.clearAll")
                     }
@@ -288,7 +289,8 @@ struct VisitedMapScreen: View {
             // 失敗と圏外の帯（どの画面も同じ形）。自分で足した県は端末の中なので出したまま
             JPStateBand(kind: connectivity.isOffline ? .offline : .partial,
                         title: connectivity.isOffline ? JPStateBand.offlineTitle : VisitedMapText.failedPhotosTitle,
-                        message: VisitedMapText.failedPhotosMessage,
+                        message: model.showsSavedPhotoPrefectures ? VisitedMapText.failedPhotosSavedMessage
+                                                                  : VisitedMapText.failedPhotosMessage,
                         actionIdentifier: "visitedMap.photos.retry",
                         action: { Task { await loadPhotos() } })
             .accessibilityIdentifier("visitedMap.photos.failed")

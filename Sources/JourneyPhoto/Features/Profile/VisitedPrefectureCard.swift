@@ -9,7 +9,9 @@ import SwiftUI
 ///   「＋」は上限（99）で止まる。同じ日でも確かめずに足す（2026-11-10 owner「押した数だけ足す」）
 /// - 最近の日付を 3 つ。日付はあとから直せる
 /// - 近くの県を 3 つ（押し間違えた隣へそのまま移れる）
-/// - 押せるものは 44pt 以上
+/// - 押せるものは、画面の上で 44pt 以上。下の高さ（`.medium`）のシートは浮いた形で中身を縮めて描く
+///   （Mac run 1911 で 0.9636 倍・44pt で組んだ当たりが 42.4pt）。だから札の中の当たりは `tapTarget`（46pt）で組み、
+///   「− 1 回」「＋ 1 回」は確かめの大きさ（`JPOutlineSize.confirm`・50pt）にする（札 #763 確かめ役 1）
 struct VisitedPrefectureCard: View {
 
     @ObservedObject var model: VisitedMapModel
@@ -43,7 +45,7 @@ struct VisitedPrefectureCard: View {
             }
             .background(WebTheme.sheet)
             // UI テストのときだけ（見本 `-JPPreviewVisitedMap`）: 100pt 四方の見えない物差し。
-            // 浮いたシートは縮んで描かれるので、試験はこの高さ ÷ 100 を倍率にして 44pt の当たりを確かめる（run 1902・1907）
+            // 浮いたシートは縮んで描かれる（run 1902・1907・1911）。試験はこの高さ ÷ 100 を倍率として記録する（measured）
             .background(alignment: .topLeading) {
                 if PreviewSession.visitedMapSeed != nil {
                     Color.clear
@@ -67,6 +69,8 @@ struct VisitedPrefectureCard: View {
 
     /// UI テストの物差しの一辺（組んだ大きさ）
     static let probeSide: CGFloat = 100
+    /// 札の中の行の当たり（縮んでも 44pt を割らない: 46 × 0.9636 = 44.3）
+    static let tapTarget: CGFloat = 46
 
     // MARK: - 見出し
 
@@ -151,7 +155,7 @@ struct VisitedPrefectureCard: View {
                             .foregroundStyle(WebTheme.text2)
                             .accessibilityHidden(true)
                     }
-                    .frame(minHeight: WebTheme.minTapTarget)
+                    .frame(minHeight: Self.tapTarget)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -188,7 +192,7 @@ struct VisitedPrefectureCard: View {
                     Text(VisitedMapText.retry)
                         .font(JPFont.footnote.weight(.semibold))
                         .foregroundStyle(WebTheme.accent)
-                        .frame(minWidth: WebTheme.minTapTarget, minHeight: WebTheme.minTapTarget)
+                        .frame(minWidth: Self.tapTarget, minHeight: Self.tapTarget)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -211,7 +215,7 @@ struct VisitedPrefectureCard: View {
             HStack(spacing: JPSpace.xs) {
                 Button { model.remove(prefecture) } label: {
                     Text(VisitedMapText.minusOne)
-                        .jpOutlineButton(fullWidth: true)
+                        .jpOutlineButton(.confirm, fullWidth: true)
                         .opacity(canRemove ? 1 : StampBookEntry.disabledOpacity)
                 }
                 .buttonStyle(.plain)
@@ -220,7 +224,7 @@ struct VisitedPrefectureCard: View {
                 .accessibilityIdentifier("visitedMap.card.minus")
                 Button { model.add(prefecture) } label: {
                     Text(VisitedMapText.plusOne)
-                        .jpOutlineButton(fullWidth: true)
+                        .jpOutlineButton(.confirm, fullWidth: true)
                         .opacity(count < VisitedPrefectures.maxCount ? 1 : StampBookEntry.disabledOpacity)
                 }
                 .buttonStyle(.plain)
@@ -273,7 +277,7 @@ struct VisitedPrefectureCard: View {
             DatePicker(day, selection: binding,
                        in: Date(timeIntervalSince1970: 0)...Date(), displayedComponents: .date)
                 .labelsHidden()
-                .frame(minHeight: WebTheme.minTapTarget, alignment: .leading)
+                .frame(minHeight: Self.tapTarget, alignment: .leading)
                 .accessibilityLabel(L("\(day) の記録の日付", "Visit dated \(day)"))
             Spacer(minLength: 0)
         }
@@ -296,7 +300,7 @@ struct VisitedPrefectureCard: View {
                                                               : VisitedMapText.legendNone)
                                 .font(JPFont.caption).foregroundStyle(WebTheme.text2)
                         }
-                        .frame(maxWidth: .infinity, minHeight: WebTheme.minTapTarget)
+                        .frame(maxWidth: .infinity, minHeight: Self.tapTarget)
                         .overlay(RoundedRectangle(cornerRadius: JPRadius.field)
                             .strokeBorder(WebTheme.line, lineWidth: JPStroke.hairline))
                         .contentShape(Rectangle())

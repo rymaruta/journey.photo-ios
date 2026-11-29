@@ -10,7 +10,7 @@ import Foundation
 /// 2026-11-29 判断（札 #763）・案1「行った所を行った県にまとめる」: **写真で分かった県は、押さなくても塗る。**
 /// 写真の県（`photoPrefectures`・メダル「都道府県」と同じ当て方 `PrefectureResolver`）は「1 回以上」として扱う
 /// （回数の下限が 1）。写真の枚数で回数は増やさない。2 回目からは本人が足す——写真だけの県を押すと 2 回になるよう、
-/// 写真の 1 回ぶんの日も今日の日付で記録に入れる（`add`）。写真の候補の印と「候補から外す」はなくした。
+/// 写真の 1 回ぶんの日も記録に入れる（`add`）。その日は、その県のいちばん古い写真の日（無ければ今日）。写真の候補の印と「候補から外す」はなくした。
 /// 写真の県は端末に書かない（開くたびに自分の写真から出し直す）
 /// - **塗り・回数は報酬（硬貨・バッジ・家具・Pro）にも他人への公開にも結びつけない。** このファイルは
 ///   サーバーにも `Badge`・`Camper`・`Trunk` にも触れない。バッジ「都道府県」の数は変えない
@@ -109,13 +109,15 @@ struct VisitedPrefectures: Equatable {
     // MARK: - 書く（変えたら `VisitedChange` を返す。戻すのに使う）
 
     /// 1回足す。県名が違う・上限（99）なら nil。
-    /// 写真だけで塗った県（記録 0・回数 1）は、写真の 1 回ぶんの日も足して 2 回にする（押したら必ず 1 回増える）
+    /// 写真だけで塗った県（記録 0・回数 1）は、写真の 1 回ぶんの日も足して 2 回にする（押したら必ず 1 回増える）。
+    /// 写真の 1 回ぶんの日は `photoDay`（その県のいちばん古い写真の日）。読めない日なら `day`
     @discardableResult
-    mutating func add(_ prefecture: String, day: String) -> VisitedChange? {
+    mutating func add(_ prefecture: String, day: String, photoDay: String? = nil) -> VisitedChange? {
         guard RegionList.prefectures.contains(prefecture), count(prefecture) < Self.maxCount else { return nil }
         let before = visits[prefecture] ?? []
         var after = before
-        after.append(contentsOf: Array(repeating: day, count: max(0, photoFloor(prefecture) - before.count)))
+        let floorDay = photoDay.flatMap { VisitedDay.isValid($0) && $0 <= day ? $0 : nil } ?? day
+        after.append(contentsOf: Array(repeating: floorDay, count: max(0, photoFloor(prefecture) - before.count)))
         after.append(day)
         after.sort()
         visits[prefecture] = after

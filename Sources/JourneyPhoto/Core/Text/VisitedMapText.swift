@@ -32,11 +32,12 @@ enum VisitedMapText {
         return "\(done)\u{2002}\(next)"
     }
 
-    /// 内訳「写真で 13 県（バッジ「都道府県」と同じ）　自分で足した 34 県」。
-    /// 2026-11-29 判断（札 #763）: 写真の県はメダルと同じ数え方なので、バッジと同じだと言う（前は「バッジとは別」と書いていた）
+    /// 内訳「写真で 13 県（メダルと同じ数え方）　自分で足した 34 県」。
+    /// 2026-11-29 判断（札 #763）: 写真の県はメダルと同じ数え方。確かめ役の指摘で「バッジ「都道府県」と同じ」を
+    /// 「メダルと同じ数え方」にした（数が同じだと言い切らない。足した県はバッジの数を変えない）
     static func breakdown(fromPhotos: Int, byHand: Int) -> String {
-        L("写真で \(fromPhotos) 県（バッジ「都道府県」と同じ）\u{2002}自分で足した \(byHand) 県",
-          "\(fromPhotos) from photos (same as the Prefectures badge)\u{2002}\(byHand) added by you")
+        L("写真で \(fromPhotos) 県（メダルと同じ数え方）\u{2002}自分で足した \(byHand) 県",
+          "\(fromPhotos) from photos (counted like the medal)\u{2002}\(byHand) added by you")
     }
 
     // MARK: - 県の読み上げ・数が変わったとき
@@ -173,6 +174,10 @@ enum VisitedMapText {
     static var failedPhotosMessage: String {
         L("自分で足した県だけを出しています。", "Showing only the ones you added.")
     }
+    /// 読み直しに失敗したが、前に読めた写真の県を塗ったまま（札 #763 確かめ役 9）
+    static var failedPhotosSavedMessage: String {
+        L("前に読めた写真の県を出しています。", "Showing the prefectures from your photos loaded earlier.")
+    }
     /// 地図の形が読めなかった（同梱のファイルなので通常は起きない）
     static var mapUnavailable: String {
         L("地図を出せませんでした。一覧から見られます。", "Couldn\u{2019}t show the map. You can use the list.")
@@ -186,15 +191,18 @@ enum VisitedMapText {
     }
     static var clearAll: String { L("記録をすべて外す", "Clear all records") }
     static var clearAllConfirmTitle: String { L("記録をすべて外しますか", "Clear all records?") }
-    static var clearAllConfirmBody: String { L("写真は消えません。「ひとつ戻す」で戻せます。", "Your photos are not deleted. You can step back.") }
+    static var clearAllConfirmBody: String {
+        L("写真は消えません。写真で塗った県は残ります。「ひとつ戻す」で戻せます。",
+          "Your photos are not deleted. Prefectures from your photos stay. You can step back.")
+    }
     static var confirm: String { L("記録する", "Record") }
     static var clearConfirm: String { L("すべて外す", "Clear all") }
 
     // MARK: - 設定の表示（変えられない）
 
     static var privateNote: String {
-        L("あなただけの記録です。ほかの人には見えません。硬貨、バッジ、Pro には関係しません。",
-          "Only you can see this. It has nothing to do with coins, badges, or Pro.")
+        L("あなただけの記録です。ほかの人には見えません。この記録はバッジの数を変えません。",
+          "Only you can see this. This record doesn\u{2019}t change your badge count.")
     }
 
     // MARK: - 祝い

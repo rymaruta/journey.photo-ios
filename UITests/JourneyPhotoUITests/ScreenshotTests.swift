@@ -6009,22 +6009,19 @@ final class ScreenshotTests: JPUITestCase {
         let stamps = app.descendants(matching: .any)["visitedMap.card.stamps"].firstMatch
         XCTAssertTrue(stamps.waitForExistence(timeout: 10), "札にスタンプの節が無い")
         XCTAssertEqual(stamps.label, "スタンプ、61 か所のうち 2 か所")
-        // 浮いたシートは縮んで描かれる（run 1902・1907: 44pt の当たりが 42.4 に見えた）。札の中の 100pt の物差し
-        // （`visitedMap.card.probe`）で倍率を出し、44 × 倍率 と比べる（±0.5pt）
+        // 浮いたシートは縮んで描かれる（run 1911: 0.9636 倍）。指で押せる範囲は縮んだあとの大きさなので、
+        // 画面の上の値で 44pt（±0.5）を確かめる。倍率は札の中の 100pt の物差しで記録する（次に外れたときの数）
         let probe = app.descendants(matching: .any)["visitedMap.card.probe"].firstMatch
         XCTAssertTrue(probe.waitForExistence(timeout: 5), "札に物差しが無い")
-        let scale = probe.frame.height / 100
-        let target = 44 * scale
-        print("measured [visited-card] probe=\(probe.frame) scale=\(scale) target=\(target) stamps=\(stamps.frame.height)")
-        XCTAssertGreaterThan(scale, 0.8, "物差しの倍率がおかしい: \(probe.frame)")
-        XCTAssertGreaterThanOrEqual(stamps.frame.height, target - 0.5, "スタンプの節の当たりが 44pt 未満（倍率 \(scale)）")
+        print("measured [visited-card] detent=medium probe=\(probe.frame) scale=\(probe.frame.height / 100) stamps=\(stamps.frame.height)")
+        XCTAssertGreaterThanOrEqual(stamps.frame.height, 43.5, "スタンプの節の当たりが画面の上で 44pt 未満")
         let minus = app.buttons["visitedMap.card.minus"].firstMatch
         let plus = app.buttons["visitedMap.card.plus"].firstMatch
         XCTAssertTrue(minus.exists && plus.exists, "札に「− 1 回」「＋ 1 回」が無い")
         XCTAssertFalse(minus.isEnabled, "写真の県なのに 1 回より減らせる")
         XCTAssertEqual(plus.frame.size.height, minus.frame.size.height, accuracy: 0.5)
         print("measured [visited-card] plus=\(plus.frame.height) minus=\(minus.frame.height)")
-        XCTAssertGreaterThanOrEqual(plus.frame.size.height, target - 0.5, "「＋ 1 回」の当たりが 44pt 未満（倍率 \(scale)）")
+        XCTAssertGreaterThanOrEqual(plus.frame.size.height, 43.5, "「＋ 1 回」の当たりが画面の上で 44pt 未満")
         shoot(app, "86c-行った県の札（沖縄県・写真の県）")
         plus.tap()
         XCTAssertTrue(waitForLabel(summary, "行った 2 回"), "「＋ 1 回」で 2 回にならない: \(summary.label)")
@@ -6040,6 +6037,14 @@ final class ScreenshotTests: JPUITestCase {
         XCTAssertTrue(back.waitForExistence(timeout: 5), "県のページに戻るボタンが無い")
         back.tap()
         XCTAssertTrue(summary.waitForExistence(timeout: 5), "県のページから札に戻れない")
+        // 縮みの原因を確かめる数: 札を上まで引き上げた（.large）ときの物差し。100pt に戻れば、縮みは下の高さのシートの形
+        let grab = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: app.frame.midX, dy: card.frame.minY + 8))
+        grab.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: app.frame.midX, dy: 60)))
+        Thread.sleep(forTimeInterval: 1.5)
+        print("measured [visited-card] detent=large card=\(card.frame) probe=\(probe.frame) scale=\(probe.frame.height / 100)"
+              + " stamps=\(stamps.frame.height) plus=\(plus.frame.height)")
+        shoot(app, "86g-行った県の札（上まで引き上げた）")
         let close = app.buttons["visitedMap.card.close"].firstMatch
         XCTAssertTrue(close.isHittable)
         close.tap()
@@ -9551,6 +9556,50 @@ final class ScreenshotTests: JPUITestCase {
         // 3つは縦に積まれる（横並びに戻すと上端がそろって落ちる）
         let ys = ["trunk.pocket.stick", "trunk.pocket.custom", "trunk.pocket.delete"].map { app.buttons[$0].firstMatch.frame.minY }
         XCTAssertTrue(ys[0] < ys[1] && ys[1] < ys[2], "大きい文字なのに手持ちのボタンが縦に積まれていない（上端 \(ys)）")
+    }
+
+    /// **乗車券の「写真のページを開く」（小さい iPhone・文字 xxxLarge）**（札 #763 確かめ役 10）。
+    /// 束の字は xxxLarge で止まる（`PassViewerView.typeLimit`）。いちばん狭い画面で、券の下の1行が増えても、
+    /// 下のボタン（ありがとう・帳に入れる）が画面の外へ押し出されないか。いつもの機種でも流れる（数は同じ決まりで見る）。
+    /// 小さい機種では `screens` に `小さい画面` を足して流す
+    func testCapturesPassOpenPhotoSmallLargeText() {
+        let app = XCUIApplication.jp()
+        app.launchArguments += ["-legal.consent.version", "0"]
+        app.launchArguments += ["-JPSiteBaseURL", "https://journey-photo.com"]
+        app.launchArguments += ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"]
+        app.launchArguments += ["-JPPreviewUserId", Self.previewUserId]
+        app.launchArguments += ["-foundingGift.done.\(Self.previewUserId)", "YES"]
+        app.launchArguments += ["-JPPreviewPass", "YES"]
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXXL"]
+        app.launch()
+        defer { app.terminate() }
+        let agree = app.buttons["legal.agree"]
+        if agree.waitForExistence(timeout: 30) { agree.tap() }
+        let open = app.buttons["pass.home.open"].firstMatch
+        guard open.waitForExistence(timeout: 45) else { return XCTFail("見本の乗車券を入れたのに、ホームに札が出ない") }
+        scrollTo(open, in: app)
+        guard open.isHittable else { return XCTFail("ホームの乗車券の札が押せない") }
+        open.tap()
+        let card = app.descendants(matching: .any)["pass.viewer.card"].firstMatch
+        guard card.waitForExistence(timeout: 10) else { return XCTFail("札を押しても束が開かない") }
+        let link = app.buttons["pass.viewer.openPhoto"].firstMatch
+        let ready = NSPredicate(format: "label == %@", "写真のページを開く")
+        XCTAssertTrue(link.waitForExistence(timeout: 10), "券の下に「写真のページを開く」が無い")
+        _ = XCTWaiter().wait(for: [expectation(for: ready, evaluatedWith: link)], timeout: 10)
+        Thread.sleep(forTimeInterval: 1)
+        let window = app.windows.firstMatch.frame
+        print("measured [pass-small] window=\(window) link=\(link.frame) card=\(card.frame)")
+        shoot(app, "81t-乗車券の写真のページの行（小さい画面・文字 xxxLarge）")
+        for (id, name) in [("pass.viewer.openPhoto", "写真のページを開く"), ("pass.viewer.thanks", "ありがとう"),
+                           ("pass.viewer.file", "帳に入れる"), ("pass.viewer.close", "閉じる")] {
+            let b = app.buttons[id].firstMatch
+            XCTAssertTrue(b.exists, "「\(name)」が無い")
+            guard b.exists else { continue }
+            print("measured [pass-small] \(id)=\(b.frame)")
+            XCTAssertGreaterThanOrEqual(b.frame.height, 44, "「\(name)」が 44pt 未満")
+            XCTAssertTrue(window.contains(b.frame), "「\(name)」が画面の外に押し出された（\(b.frame)）")
+            XCTAssertTrue(b.isHittable, "「\(name)」を押せない")
+        }
     }
 
     /// **すれちがいの束（大きい文字）**: 束の画面は送らないので字の伸びを xxxLarge で止めている（`PassViewerView.typeLimit`）。

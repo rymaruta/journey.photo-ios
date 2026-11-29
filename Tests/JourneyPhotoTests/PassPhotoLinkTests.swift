@@ -30,8 +30,12 @@ final class PassPhotoLinkTests: XCTestCase {
     func testOfflineOrFailedReadIsOfflineNotGone() throws {
         // 圏外なら、手元の控えに写真があっても開かせない（写真のページが読めない）
         XCTAssertEqual(PassPhotoLink.state(photoId: "p1", offline: true, fetched: [try photo("p1")]), .offline)
-        // 読み込めなかった回を「消された」と言わない
-        XCTAssertEqual(PassPhotoLink.state(photoId: "p1", offline: false, fetched: nil), .offline)
+        // 電波があるのに読み込めなかった回は「消された」とも「通信できる所で」とも言わない（札 #763 確かめ役 10）
+        XCTAssertEqual(PassPhotoLink.state(photoId: "p1", offline: false, fetched: nil), .failed)
+        XCTAssertEqual(PassPhotoLink.label(.failed), "写真を読み込めませんでした。押すと、もう一度試します")
+        XCTAssertTrue(PassPhotoLink.retries(.failed) && PassPhotoLink.retries(.offline))
+        XCTAssertFalse(PassPhotoLink.retries(.checking) || PassPhotoLink.retries(.gone))
+        XCTAssertFalse(PassPhotoLink.canOpen(.failed))
         XCTAssertFalse(PassPhotoLink.canOpen(.offline))
         XCTAssertFalse(PassPhotoLink.canOpen(.checking))
         XCTAssertEqual(PassPhotoLink.label(.offline), "通信できる所で開けます")

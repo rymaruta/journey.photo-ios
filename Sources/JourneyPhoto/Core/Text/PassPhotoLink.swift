@@ -16,14 +16,17 @@ enum PassPhotoLink {
         case ready(Photo)
         /// 消された・非公開になった（押す所を出さず、理由だけ出す）
         case gone
-        /// 圏外・読み込めなかった（押せない）
+        /// 圏外（押すと確かめ直す）
         case offline
+        /// 電波はあるが、読み込めなかった（サーバーの失敗など・押すと確かめ直す）
+        case failed
     }
 
     /// 決める。`offline` は端末に電波が無い、`fetched` は公開一覧（読めなければ nil）
     static func state(photoId: String, offline: Bool, fetched: [Photo]?) -> State {
         if offline { return .offline }
-        guard let fetched else { return .offline }
+        // 電波があるのに読めなかった回を「通信できる所で」と言わない（札 #763 確かめ役 10）
+        guard let fetched else { return .failed }
         guard let photo = fetched.first(where: { $0.id == photoId }), PassExchange.isPublicCard(photo) else { return .gone }
         return .ready(photo)
     }
@@ -32,6 +35,9 @@ enum PassPhotoLink {
     static var checkingLabel: String { L("写真を確かめています", "Checking the photo") }
     static var goneLabel: String { L("この写真は見られなくなりました", "This photo is no longer available") }
     static var offlineLabel: String { L("通信できる所で開けます", "You can open it when you\u{2019}re online") }
+    static var failedLabel: String {
+        L("写真を読み込めませんでした。押すと、もう一度試します", "Couldn\u{2019}t load the photo. Tap to try again")
+    }
 
     static let identifier = "pass.viewer.openPhoto"
 
@@ -42,10 +48,14 @@ enum PassPhotoLink {
         case .ready: return openLabel
         case .gone: return goneLabel
         case .offline: return offlineLabel
+        case .failed: return failedLabel
         }
     }
 
-    /// 押せるのは開けるときだけ
+    /// 押すと確かめ直す（圏外・読み込めなかった）
+    static func retries(_ state: State) -> Bool { state == .offline || state == .failed }
+
+    /// 開けるのは、開けるときだけ
     static func canOpen(_ state: State) -> Bool {
         if case .ready = state { return true }
         return false

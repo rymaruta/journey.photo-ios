@@ -155,7 +155,7 @@ struct StampBook: Equatable {
     }
 
     /// 材料の目印（2026-11-23 判断・確かめ役の指摘）。**前回と同じ材料なら作り直さない**ための値。
-    /// 見るのは、自分の id、写真ごとの id、`spotId`、外した印（`spotAuto`）、撮影地、題と説明の要約、位置、日、
+    /// 見るのは、自分の id、写真ごとの id、公開か（`published`）、画像（`src`）、`spotId`、外した印（`spotAuto`）、撮影地、題と説明の要約、位置、日、
     /// それと結びの表と観光スポットの索引と突き合わせの索引の件数。`Hasher` の値は起動ごとに変わるので、
     /// 同じ起動の間の覚え（`StampBookModel`）にだけ使い、端末には書かない
     static func fingerprint(me: String?, photos: [Photo], spots: [OfficialSpot], links: SpotPhotoLinks,
@@ -165,6 +165,9 @@ struct StampBook: Equatable {
         h.combine(photos.count)
         for photo in photos {
             h.combine(photo.id)
+            // 下書きに戻した・画像が消えた写真は数えない（`PrefectureResolver.isCountable`）。変われば作り直す
+            h.combine(photo.published)
+            h.combine(photo.src)
             h.combine(PhotoOwnership.ownerId(of: photo))
             h.combine(photo.spotId)
             h.combine(photo.spotAutoMark)
