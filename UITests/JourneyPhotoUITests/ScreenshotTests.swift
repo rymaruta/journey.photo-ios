@@ -5905,11 +5905,11 @@ final class ScreenshotTests: JPUITestCase {
             visited.tap()
             let entry = app.buttons["visitedMap.stamps"].firstMatch
             guard entry.waitForExistence(timeout: 15) else { return XCTFail("行った県の画面に「スタンプ」の行が無い") }
-            var pushes = 0
-            while !entry.isHittable, pushes < 6 {
+            var entrySwipes = 0
+            while !entry.isHittable, entrySwipes < 6 {
                 app.swipeUp()
                 Thread.sleep(forTimeInterval: 0.5)
-                pushes += 1
+                entrySwipes += 1
             }
             guard entry.isHittable else { return XCTFail("「スタンプ」の行が押せない") }
             XCTAssertGreaterThanOrEqual(entry.frame.height, 44, "「スタンプ」の行が 44pt 未満")
