@@ -62,6 +62,8 @@ struct PassViewerView: View {
     @State private var openedPhoto: Photo?
     /// 触り方の案内の高さ（券を縮める倍率を決めるのに使う）
     @State private var hintHeight: CGFloat = 20
+    /// 今の券の倍率（券の上の指の量を、見た目の量に直すのに使う）
+    @State private var deckScale: CGFloat = 1
 
     /// 払って次へ進む距離
     nonisolated static let swipeDistance: CGFloat = 90
@@ -166,6 +168,7 @@ struct PassViewerView: View {
                         VStack(spacing: 0) {
                             deck(current)
                                 .scaleEffect(scale, anchor: .top)
+                                .onChange(of: scale, initial: true) { _, value in deckScale = value }
                                 .frame(width: space.size.width, height: PassCardStyle.deckSize.height * scale, alignment: .top)
                                 .padding(.top, PassViewerDeckFit.deckTop)
                             touchHint
@@ -321,8 +324,12 @@ struct PassViewerView: View {
     }
 
     /// 指を離した。回す（近い面に吸い付く）か、次／前のカードか（`PassSpinGesture.classify`）
-    private func endDrag(translation: Double, predicted: Double, onCard: Bool) {
+    private func endDrag(translation rawTranslation: Double, predicted rawPredicted: Double, onCard: Bool) {
         let (duration, base) = spin.end()
+        // 券の上の指の量は、縮めた券の中の量（見た目より大きい）。見た目の量に直してから決める（外の余白は 1 倍）
+        let visual = onCard ? Double(deckScale) : 1
+        let translation = rawTranslation * visual
+        let predicted = rawPredicted * visual
         let outcome = PassSpinGesture.classify(translation: translation, predicted: predicted, duration: duration,
                                                onCard: onCard, reduceMotion: reduceMotion,
                                                swipeDistance: Double(Self.swipeDistance))
@@ -331,7 +338,7 @@ struct PassViewerView: View {
                             outcome: outcome)
         }
         // 指の速さのおよそ（勢いの見込みは、離してから約 0.25 秒ぶん）
-        let velocity = SpinMotion.releaseVelocity(vx: (predicted - translation) / 0.25,
+        let velocity = SpinMotion.releaseVelocity(vx: (rawPredicted - rawTranslation) / 0.25,
                                                   width: Double(PassCardStyle.deckSize.width), reduceMotion: reduceMotion)
         // 払いと決まったら、回りを見せずに（動かさずに）指を置いた時の面へ戻してから次へ替える
         if outcome == .next || outcome == .previous, let base { yaw = SpinMotion.nearestFace(base) }
