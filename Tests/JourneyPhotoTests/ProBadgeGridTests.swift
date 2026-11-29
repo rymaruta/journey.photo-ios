@@ -216,21 +216,13 @@ final class ProBadgeGridTests: XCTestCase {
         for item in items { XCTAssertFalse(item.image.hasSuffix("-s"), item.id) }
     }
 
-    /// 🔴 機能の章の大きい絵が絵の入れ物に残っていて、**縮める元として十分大きい**（600px 四方・季節の章と同じ）。
-    /// 並びからは外した（2026-11-26）が、配る仕組みを作るときに戻すので絵は残す
-    func testFeatureChapterLargeArtExists() throws {
+    /// 機能の章（暁・圏外）の絵は、配る仕組みが無いので消した（2026-11-29 判断・札 #763）。
+    /// 絵の入れ物に残っていないこと（使わない絵を App に積まない）
+    func testFeatureChapterArtIsRemoved() {
         let folder = root.appendingPathComponent("Sources/JourneyPhoto/Assets.xcassets/ProMedals")
-        for name in ["medal-pro-dawn", "medal-pro-summit"] {
-            XCTAssertFalse(name.hasSuffix("-s"), name)
+        for name in ["medal-pro-dawn", "medal-pro-summit", "medal-pro-compose"] {
             let set = folder.appendingPathComponent(name + ".imageset")
-            let contents = try String(contentsOf: set.appendingPathComponent("Contents.json"), encoding: .utf8)
-            XCTAssertTrue(contents.contains("\"\(name).png\""), name)
-            let data = try Data(contentsOf: set.appendingPathComponent(name + ".png"))
-            XCTAssertGreaterThan(data.count, 24)
-            let width = data[16..<20].reduce(0) { $0 << 8 | Int($1) }
-            let height = data[20..<24].reduce(0) { $0 << 8 | Int($1) }
-            XCTAssertEqual(width, 600, name)
-            XCTAssertEqual(height, 600, name)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: set.path), name)
         }
     }
 
