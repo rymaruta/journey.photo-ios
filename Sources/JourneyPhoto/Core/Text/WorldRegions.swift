@@ -22,7 +22,7 @@ enum WorldRegions {
         Area(name: "北米", english: "North America", countries: ["アメリカ", "カナダ", "メキシコ"]),
         Area(name: "オセアニア", english: "Oceania", countries: ["オーストラリア", "ニュージーランド"]),
         Area(name: "中南米", english: "Latin America", countries: ["ブラジル", "ペルー", "アルゼンチン", "チリ"]),
-        Area(name: "中東・アフリカ", english: "Middle East & Africa", countries: [
+        Area(name: "中東とアフリカ", english: "Middle East & Africa", countries: [
             "トルコ", "エジプト", "モロッコ", "ヨルダン", "アラブ首長国連邦", "ジョージア", "ウズベキスタン", "イラン",
             "南アフリカ", "ケニア", "タンザニア", "ジンバブエ",
         ]),
