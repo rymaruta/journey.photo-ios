@@ -5916,7 +5916,7 @@ final class ScreenshotTests: JPUITestCase {
             if kind == "empty" { shoot(app, "87-行った県の「スタンプ」の行") }
             entry.tap()
 
-            let screen = app.descendants(matching: .any)[kind == "empty" ? "stampBook.empty" : "stampBook.map"].firstMatch            let screen = app.descendants(matching: .any)[kind == "empty" ? "stampBook.empty" : "stampBook.map"].firstMatch
+            let screen = app.descendants(matching: .any)[kind == "empty" ? "stampBook.empty" : "stampBook.map"].firstMatch
             guard screen.waitForExistence(timeout: 15) else { return }
             Thread.sleep(forTimeInterval: 1)
             shoot(app, tag)
