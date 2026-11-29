@@ -22,7 +22,8 @@ iPhone では版の文・ビルド・審査の情報を入れにくいので、C
 
 すること（順に）
   1. 申請用の版: 無ければ作る（POST /v1/appStoreVersions）。版の名前が違えば直す（PATCH versionString）
-  2. 新機能の説明（whatsNew）を日本語と英語で入れる（PATCH /v1/appStoreVersionLocalizations/{id}）
+  2. 新機能の説明（whatsNew）とプロモーションテキスト（promotionalText）を日本語と英語で入れる
+     （PATCH /v1/appStoreVersionLocalizations/{id}）
   3. ビルド: その版の、処理済み（VALID）で期限の切れていない最新のビルドを選ぶ（PATCH …/relationships/build）
   4. 審査の情報の Notes（`docs/APP_REVIEW.md` の「英語（貼る）」）を入れる（PATCH /v1/appStoreReviewDetails/{id}・notes だけ）
   5. 段階的リリース（7日）を付ける（無ければ POST /v1/appStoreVersionPhasedReleases・`docs/APP_REVIEW.md` の推奨）
@@ -57,29 +58,49 @@ Stop, Unsure, ApiError, tfc = ascs.Stop, ascs.Unsure, ascs.ApiError, ascs.tfc
 
 REVIEW_DOC = _here.parent.parent / "docs" / "APP_REVIEW.md"
 
-# 新機能の説明（2026-11-25 owner 承認の案。1.2.6 の人間工学の直しを1行足した）
+# 新機能の説明（1.0.87 から 1.3.3 まで。2026-11-29 owner 承認「推奨で」）。`testflight/1.0.87..testflight/1.3.3` の
+# 履歴と 1.3.3 の画面の文で、入っている物だけを書く（かけらはやめたので書かない・札 #763）
 WHATS_NEW = {
     "ja": """1.0.87 からの大きな更新です。
-– 旅の本棚：撮りためた旅を、本のように棚に並べます
+– Apple や Google のアカウントでログインできるようになりました。登録は、メールに届く確認コードで済みます
 – 旅のスタンプ帳：行った所の記録がたまります。あなたにだけ見えます
+– 行った県：写真を投稿すると、撮った県が地図に塗られます
+– すれちがい乗車券：旅先ですれちがった人から、写真の乗車券が届きます。押すと、その写真のページが開きます
+– 旅の本棚：撮りためた旅を、本のように棚に並べます
 – 旅のトランク：投稿で硬貨がもらえます。ふたには、行きたい場所の方角を指す羅針盤
 – カプセルの機械：持っている部品が出たら、硬貨が戻ります
-– Apple や Google のアカウントでログインできるようになりました
-– 登録は、メールに届く確認コードで済みます
+– 最初の1枚：まだ写真の無い観光スポットで撮った写真があると、ホームで投稿をすすめます
+– 作例を重ねて撮る：作例の写真をカメラに薄く重ねて、同じ構図で撮れます。だれでも無料です
 – AI で作る旅行プランを直しました。主な行き先で組めて、「もっとゆっくり」「雨なら」を押すとすぐ変わります
 – 片手で使いやすく、文字を大きくしても読みやすくしました
 – アプリ全体の動きを軽くしました""",
     "en-US": """A big update since 1.0.87.
-- Travel bookshelf: your trips line up on a shelf like books
+- Sign in with your Apple or Google account. Sign up with a confirmation code sent to your email
 - Travel stamp book: a record of the places you have been. Only you can see it
+- Prefectures visited: post a photo and the prefecture where you took it is filled in on the map
+- Passing tickets: people you pass on your travels send you photo tickets. Tap one to open that photo's page
+- Travel bookshelf: your trips line up on a shelf like books
 - Travel trunk: earn coins by posting. The lid has a compass that points toward places you want to go
 - Capsule machine: if a part you already have comes out, your coin is returned
-- Sign in with your Apple or Google account
-- Sign up with a confirmation code sent to your email
+- First photo: if you took a photo at a sightseeing spot with no photos yet, Home invites you to post it
+- Composition guide: lay an example photo faintly over your camera to shoot the same composition. Free for everyone
 - Better AI trip plans: built around the main destinations, and "Slower pace" or "If it rains" changes the plan right away
 - Easier to use with one hand, and easier to read with larger text
 - The whole app runs lighter""",
 }
+# プロモーションテキスト（審査なしで変えられる欄・170 字まで。2026-11-29 owner 承認の案1）。数は本番の
+# `/app/data/spot-feed/index.json` の観光スポットの数（2026-11-29 に 5,141 か所）を切り下げて書く。入れるのは申請用の版
+# だけ（公開中の版には書かない）なので、App Store に出るのはこの版が公開されてから
+PROMO_TEXT = {
+    "ja": "観光スポット5,000か所以上。作例の写真と、日の出と日の入りの時刻を見て、行き先を決められます。"
+          "作例をカメラに薄く重ねれば、同じ構図で撮れます（無料）。撮った写真はみんなに見せて、メッセージで話せます。",
+    "en-US": "5,000+ sightseeing spots. Pick a place by example photos and sunrise and sunset times. "
+             "Overlay an example on your camera for the same shot (free). Share photos and chat.",
+}
+MAX_PROMO = 170
+# 版の言語ごとに入れる欄: (欄の名前, 画面の呼び名, 文, 字数の上限)
+LOCALE_TEXTS = (("whatsNew", "新機能の説明", WHATS_NEW, 4000),
+                ("promotionalText", "プロモーションテキスト", PROMO_TEXT, MAX_PROMO))
 REQUIRED_LOCALE = "ja"  # 主要言語。無ければ止める。ほかの言語は版に在るものだけ入れる（作らない）
 
 # 書いてよい版の状態（まだ公開されていない申請用）
@@ -279,7 +300,7 @@ def build_label(b: dict | None) -> str:
 def read_version(c, vid: str) -> dict:
     """版の中身（言語・ビルド・審査の情報・段階的リリース）。審査用のアカウントのパスワードは在るかどうかだけ残す。"""
     locs = c.get_all(f"/v1/appStoreVersions/{vid}/appStoreVersionLocalizations", {
-        "fields[appStoreVersionLocalizations]": "locale,whatsNew,description,keywords", "limit": 50})
+        "fields[appStoreVersionLocalizations]": "locale,whatsNew,promotionalText,description,keywords", "limit": 50})
     build = c.get(f"/v1/appStoreVersions/{vid}/build", {"fields[builds]": "version,uploadedDate,processingState"}
                   ).get("data")
     try:
@@ -490,20 +511,25 @@ def plan_version(c, vid: str, aid: str, version: str, notes: str) -> tuple[list[
     steps = []
     if REQUIRED_LOCALE not in cur["locales"]:
         raise Stop(f"版に言語 {REQUIRED_LOCALE} がありません（言語はここでは作らない）")
-    for loc, text in WHATS_NEW.items():
-        if len(text) > MAX_TEXT:
-            raise Stop(f"新機能の説明（{loc}）が {MAX_TEXT} 字を超えています")
+    for field, what, texts, limit in LOCALE_TEXTS:
+        for loc, text in texts.items():
+            if len(text) > limit:
+                raise Stop(f"{what}（{loc}）が {limit} 字を超えています")
+            have = cur["locales"].get(loc)
+            if not have:
+                print(f"   {what} {loc}: この版に言語が無いので入れません（作らない）")
+                continue
+            if (have.get(field) or "").strip() != text:
+                steps.append({"label": f"{what} {loc}", "now": short(have.get(field)), "new": text,
+                              "method": "PATCH", "path": f"/v1/appStoreVersionLocalizations/{have['id']}",
+                              "body": {"data": {"type": "appStoreVersionLocalizations", "id": have["id"],
+                                                "attributes": {field: text}}}})
+            else:
+                print(f"   {what} {loc}: もう入っています")
+    for loc in WHATS_NEW:
         have = cur["locales"].get(loc)
         if not have:
-            print(f"   新機能の説明 {loc}: この版に言語が無いので入れません（作らない）")
             continue
-        if (have.get("whatsNew") or "").strip() != text:
-            steps.append({"label": f"新機能の説明 {loc}", "now": short(have.get("whatsNew")), "new": text,
-                          "method": "PATCH", "path": f"/v1/appStoreVersionLocalizations/{have['id']}",
-                          "body": {"data": {"type": "appStoreVersionLocalizations", "id": have["id"],
-                                            "attributes": {"whatsNew": text}}}})
-        else:
-            print(f"   新機能の説明 {loc}: もう入っています")
         for key in ("description", "keywords"):
             if not have.get(key):
                 print(f"::warning::{loc} の {key} が空です（App Store Connect で入れる。docs/APP_STORE_METADATA.md）")
