@@ -60,6 +60,8 @@ struct PassViewerView: View {
     @State private var linkState: PassPhotoLink.State = .checking
     /// 積んだ写真のページ（持ち主の写真。この画面の中で開き、戻ると同じ券に帰る）
     @State private var openedPhoto: Photo?
+    /// 券と案内の、縮める前の高さ（残りの高さに入らないときだけ縮める）
+    @State private var deckBlockHeight: CGFloat = 520
 
     /// 払って次へ進む距離
     nonisolated static let swipeDistance: CGFloat = 90
@@ -154,23 +156,21 @@ struct PassViewerView: View {
             LayoutProbe(identifier: "pass.viewer.dragProbe", value: dragProbe.value)
             VStack(spacing: 0) {
                 header
-                if let current {
-                    deck(current)
-                        .padding(.top, 26)
-                    // 次・前は下の「‹ ›」で分かるので、案内は乗車券そのものの触り方だけにする
-                    // （2026-11-14 判断・人間工学の点検。払って次へ行く操作はそのまま残す）
-                    Text(reduceMotion
-                         ? L("写真を押すと全面、下を押すと裏返る",
-                             "Tap the photo to view it, tap below to flip")
-                         : L("写真を押すと全面、指を置いて回す",
-                             "Tap the photo to view it, hold and turn"))
-                        .font(JPFont.caption)
-                        .foregroundStyle(WebTheme.text3)
-                        .multilineTextAlignment(.center)
-                        .padding(.top, 18)
-                        .accessibilityHidden(true)
+                // 券と案内は、下のボタンを押し出さない大きさまで縮める（札 #763 確かめ役 10）。
+                // Mac run 1917（iPhone SE・375×667・文字 xxxLarge）で、券の下に「写真のページを開く」の行を足すと、
+                // 上の × が y=-43、「帳に入れる」の下端が 692 と画面の外へ出た。残りの高さに入らないときだけ縮める
+                GeometryReader { space in
+                    if let current {
+                        let scale = min(1, space.size.height / max(1, deckBlockHeight))
+                        deckBlock(current)
+                            .padding(.horizontal, JPSpace.gutter)
+                            .frame(width: space.size.width)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { deckBlockHeight = $0 }
+                            .scaleEffect(scale, anchor: .top)
+                            .frame(width: space.size.width, height: space.size.height, alignment: .top)
+                    }
                 }
-                Spacer(minLength: 0)
                 if let errorMessage {
                     Text(errorMessage)
                         .font(JPFont.caption)
@@ -280,6 +280,27 @@ struct PassViewerView: View {
             .accessibilityIdentifier("pass.viewer.card")
         }
         .frame(width: PassCardStyle.deckSize.width, height: PassCardStyle.deckSize.height)
+    }
+
+    /// 券と、その下の触り方の案内（縮めるときは一緒に）
+    private func deckBlock(_ content: PassCardContent) -> some View {
+        VStack(spacing: 0) {
+            deck(content)
+                .padding(.top, 26)
+            // 次・前は下の「‹ ›」で分かるので、案内は乗車券そのものの触り方だけにする
+            // （2026-11-14 判断・人間工学の点検。払って次へ行く操作はそのまま残す）
+            Text(reduceMotion
+                 ? L("写真を押すと全面、下を押すと裏返る",
+                     "Tap the photo to view it, tap below to flip")
+                 : L("写真を押すと全面、指を置いて回す",
+                     "Tap the photo to view it, hold and turn"))
+                .font(JPFont.caption)
+                .foregroundStyle(WebTheme.text3)
+                .multilineTextAlignment(.center)
+                .padding(.top, 18)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityHidden(true)
+        }
     }
 
     private func backing(inset: CGFloat, opacity: Double, tilt: Double, fill: Int) -> some View {

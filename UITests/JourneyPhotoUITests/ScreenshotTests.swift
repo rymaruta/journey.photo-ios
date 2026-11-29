@@ -9588,7 +9588,10 @@ final class ScreenshotTests: JPUITestCase {
         _ = XCTWaiter().wait(for: [expectation(for: ready, evaluatedWith: link)], timeout: 10)
         Thread.sleep(forTimeInterval: 1)
         let window = app.windows.firstMatch.frame
-        print("measured [pass-small] window=\(window) link=\(link.frame) card=\(card.frame)")
+        // 狭い画面では券を縮めて、下のボタンを画面の中に残す（run 1917 は × と「帳に入れる」が画面の外だった）
+        print("measured [pass-small] window=\(window) link=\(link.frame) card=\(card.frame) deckScale=\(card.frame.height / 430)")
+        XCTAssertTrue(window.contains(card.frame), "乗車券が画面の外にはみ出した（\(card.frame)）")
+        XCTAssertGreaterThan(link.frame.minY, card.frame.maxY - 1, "「写真のページを開く」が乗車券に重なっている")
         shoot(app, "81t-乗車券の写真のページの行（小さい画面・文字 xxxLarge）")
         for (id, name) in [("pass.viewer.openPhoto", "写真のページを開く"), ("pass.viewer.thanks", "ありがとう"),
                            ("pass.viewer.file", "帳に入れる"), ("pass.viewer.close", "閉じる")] {
