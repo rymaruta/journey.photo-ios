@@ -11231,8 +11231,8 @@ final class ScreenshotTests: JPUITestCase {
     }
 
     /// **写真の無い観光スポットへの「最初の1枚に」**（2026-11-29・集客の計画の案3・`FirstPhotoInvite`）。見本の旅（金沢のあたり・
-    /// 同梱の絵）の撮影地が、本番の索引で写真の無い観光スポットの近くなら、ホームの上の札に誘いが出る。札 → 「出さない」（次の候補か、
-    /// 札が消える）→ 次の候補の「投稿する」→ 観光スポットの入った投稿の画面、の順に撮る。
+    /// 同梱の絵）の撮影地が、本番の索引で写真の無い観光スポットの近くなら、ホームの上の札に誘いが出る。札 → 「投稿する」→
+    /// 観光スポットの入った投稿の画面 → 投稿をやめてホームへ（**押しただけでは印を付けないので札は残る**）→ 「出さない」の順に撮る。
     /// 写真の数は本番の一覧で決まる（見本ではない）ので、**出なければ撮らずに抜ける**（ScreenshotTests の決まり）
     func testCapturesFirstPhotoInvite() {
         // 誘いの印（`FirstPhotoInviteMemory`）は起動の引数で空にしない——引数の値は書いた印より先に読まれ、「出さない」が効かなくなる
@@ -11246,38 +11246,43 @@ final class ScreenshotTests: JPUITestCase {
         Thread.sleep(forTimeInterval: 2)
         shoot(app, "120m-ホーム（最初の1枚の誘いの札）")
         let firstTitle = card.label
-        // 「出さない」: ⋯ → 「この観光スポットは出さない」。次の候補に替わるか、札が消える
-        let menu = app.buttons["home.firstPhoto.menu"].firstMatch
-        if isOnScreen(menu, in: app) {
-            XCTAssertGreaterThanOrEqual(menu.frame.height, 44, "誘いの札の ⋯ の当たりが 44pt 未満")
-            menu.tap()
-            let mute = app.buttons["この観光スポットは出さない"].firstMatch
-            if mute.waitForExistence(timeout: 5) {
-                mute.tap()
-                Thread.sleep(forTimeInterval: 2)
-                let next = app.buttons["home.firstPhoto"].firstMatch
-                if next.exists {
-                    bringTopCardIntoView(next, in: app)
-                    Thread.sleep(forTimeInterval: 1)
-                    XCTAssertNotEqual(next.label, firstTitle, "「出さない」を選んだ観光スポットがまた出た")
-                }
-                shoot(app, "120n-ホーム（最初の1枚の誘い・出さないを選んだ後）")
-            }
-        }
         let post = app.buttons["home.firstPhoto.post"].firstMatch
-        guard post.exists else {
-            note(app, "最初の1枚の誘い", "次の候補が無い（札が消えた）")
-            return
-        }
-        bringTopCardIntoView(app.buttons["home.firstPhoto"].firstMatch, in: app)
         guard expect(isOnScreen(post, in: app), "画面に入った「投稿する」", app) else { return }
         XCTAssertGreaterThanOrEqual(post.frame.height, 44, "「投稿する」の当たりが 44pt 未満")
         post.tap()
-        // 投稿の画面の観光スポットの帯（`UploadView.spotBanner`）。投稿はしない（「投稿する」は押さない）
+        // 投稿の画面の観光スポットの帯（`UploadView.spotBanner`）。投稿はしない
         let banner = app.staticTexts["観光スポットの写真として投稿"].firstMatch
         guard expect(banner.waitForExistence(timeout: 15), "誘いから開いた投稿の画面の観光スポット", app) else { return }
         Thread.sleep(forTimeInterval: 2)
         shoot(app, "120o-投稿（最初の1枚の誘いから・観光スポットが入った）")
+        // 公開で始まる（詳しい設定の行の公開範囲に「非公開」が出ない）
+        XCTAssertFalse(app.staticTexts["非公開"].firstMatch.exists, "誘いから開いた投稿が非公開で始まった")
+        // 投稿をやめてホームへ（左上の「キャンセル」→「投稿をやめる」）
+        let cancel = app.buttons["キャンセル"].firstMatch
+        guard expect(cancel.waitForExistence(timeout: 5), "投稿の画面のキャンセル", app) else { return }
+        cancel.tap()
+        let stop = app.buttons["投稿をやめる"].firstMatch
+        if stop.waitForExistence(timeout: 5) { stop.tap() }
+        let again = app.buttons["home.firstPhoto"].firstMatch
+        guard expect(again.waitForExistence(timeout: 15), "投稿をやめたあとの誘いの札（押しただけでは印を付けない）", app) else { return }
+        bringTopCardIntoView(again, in: app)
+        XCTAssertEqual(again.label, firstTitle, "投稿をやめただけで、誘いが別の観光スポットに替わった")
+        // 「出さない」: ⋯ → 「この観光スポットは出さない」。次の候補に替わるか、札が消える
+        let menu = app.buttons["home.firstPhoto.menu"].firstMatch
+        guard expect(isOnScreen(menu, in: app), "誘いの札の ⋯", app) else { return }
+        XCTAssertGreaterThanOrEqual(menu.frame.height, 44, "誘いの札の ⋯ の当たりが 44pt 未満")
+        menu.tap()
+        let mute = app.buttons["この観光スポットは出さない"].firstMatch
+        guard expect(mute.waitForExistence(timeout: 5), "「この観光スポットは出さない」", app) else { return }
+        mute.tap()
+        Thread.sleep(forTimeInterval: 2)
+        let next = app.buttons["home.firstPhoto"].firstMatch
+        if next.exists {
+            bringTopCardIntoView(next, in: app)
+            Thread.sleep(forTimeInterval: 1)
+            XCTAssertNotEqual(next.label, firstTitle, "「出さない」を選んだ観光スポットがまた出た")
+        }
+        shoot(app, "120n-ホーム（最初の1枚の誘い・出さないを選んだ後）")
     }
 
     /// 横にめくる上の札の並びで、札が画面の幅に入るまで左へめくる（3回まで）。

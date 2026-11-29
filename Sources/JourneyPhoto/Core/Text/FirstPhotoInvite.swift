@@ -116,14 +116,15 @@ enum FirstPhotoInvite {
     // 案の模型は題「（観光スポットの名前）の最初の1枚に」・2行目「この場所の頁には、まだ写真がありません」だった。
     // 上の札は題も2行目も1行（`HomeTopCardView.lineLimit`・背 116）で、字の幅は 6.9 インチでも明朝 18 の約12字。
     // 「ひがし茶屋街の最初の1枚に」（13字）で「最初の1枚に」が切れて意味が消えるので、**題は観光スポットの名前だけ**
-    // （季節の札と同じ）、2行目を「この観光スポットの写真はまだありません」、3行目をどの写真か、にした。「最初の1枚」は
+    // （季節の札と同じ）、2行目を「写真はまだありません」、3行目をどの写真か、にした。「最初の1枚」は
     // 眉の読み上げと、投稿のあとの知らせ（`FirstPhoto.postedTitle`）で言う
 
     /// 札の眉（英字）と、その読み上げ
     static let eyebrow = "FIRST PHOTO"
     static var eyebrowSpoken: String { L("最初の1枚", "First photo") }
-    /// 札の2行目（約17字。6.9 インチの札の字の幅に入る）
-    static var line: String { L("この観光スポットの写真はまだありません", "No photos of this spot yet") }
+    /// 札の2行目。2026-11-29 判断（Mac run 1931 の画面写真）: 「この観光スポットの写真はまだありません」（17字）は、6.9 インチの
+    /// 札でも右上の ⋯ と右下の「投稿する」の分だけ狭く「…まだあり…」で切れた。題が観光スポットの名前なので、言葉を縮めた（10字）
+    static var line: String { L("写真はまだありません", "No photos yet") }
     /// 札の3行目（どの写真か）「11月3日に撮った写真」。日は撮った土地の暦（旅の時間帯）
     static func shotLine(_ date: Date, timeZone: TimeZone) -> String {
         var calendar = Calendar(identifier: .gregorian)
