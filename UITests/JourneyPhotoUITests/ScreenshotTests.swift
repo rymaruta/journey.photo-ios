@@ -2362,6 +2362,62 @@ final class ScreenshotTests: JPUITestCase {
         shoot(app, "83-すれちがい帳")
     }
 
+    /// **乗車券から写真のページへ**（2026-11-29 判断（札 #763）・案2）: 券の下の「写真のページを開く」を押すと、
+    /// この画面の中で持ち主の写真のページが開き、戻ると同じ券（同じ枚数の位置）に帰る。
+    /// 見本の束（`-JPPreviewPass`）は網に出ないので、券の写真のまま開ける。束が開かなければ落とす
+    func testCapturesPassOpenPhoto() {
+        let app = XCUIApplication.jp()
+        app.launchArguments += ["-legal.consent.version", "0"]
+        app.launchArguments += ["-JPSiteBaseURL", "https://journey-photo.com"]
+        app.launchArguments += ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"]
+        app.launchArguments += ["-JPPreviewUserId", Self.previewUserId]
+        app.launchArguments += ["-foundingGift.done.\(Self.previewUserId)", "YES"]
+        app.launchArguments += ["-JPPreviewPass", "YES"]
+        app.launch()
+        defer { app.terminate() }
+        let agree = app.buttons["legal.agree"]
+        if agree.waitForExistence(timeout: 30) { agree.tap() }
+        let open = app.buttons["pass.home.open"].firstMatch
+        guard open.waitForExistence(timeout: 45) else {
+            return XCTFail("見本の乗車券を入れたのに、ホームに札が出ない")
+        }
+        open.tap()
+        let card = app.descendants(matching: .any)["pass.viewer.card"].firstMatch
+        guard card.waitForExistence(timeout: 10) else { return XCTFail("札を押しても束が開かない") }
+        // 2 枚目へ進めてから開く（戻ったときに同じ券に帰るかを見る）
+        let next = app.buttons["pass.viewer.next"].firstMatch
+        let count = app.staticTexts["pass.viewer.count"].firstMatch
+        if next.exists, next.isEnabled { next.tap() }
+        Thread.sleep(forTimeInterval: 1)
+        let before = count.exists ? count.label : ""
+        let link = app.buttons["pass.viewer.openPhoto"].firstMatch
+        let ready = NSPredicate(format: "label == %@", "写真のページを開く")
+        guard link.waitForExistence(timeout: 10),
+              XCTWaiter().wait(for: [expectation(for: ready, evaluatedWith: link)], timeout: 10) == .completed else {
+            shoot(app, "81r-すれちがいの束（写真のページの行が出ない）")
+            return XCTFail("券の下に「写真のページを開く」が出ない（\(link.exists ? link.label : "無し")）")
+        }
+        XCTAssertGreaterThanOrEqual(link.frame.height, 44, "「写真のページを開く」の当たりが 44pt 未満")
+        XCTAssertGreaterThan(link.frame.minY, card.frame.maxY - 1, "「写真のページを開く」が乗車券に重なっている")
+        let thanks = app.buttons["pass.viewer.thanks"].firstMatch
+        if thanks.exists {
+            XCTAssertLessThanOrEqual(link.frame.maxY, thanks.frame.minY + 1, "「写真のページを開く」が「ありがとう」より下にある")
+            XCTAssertLessThanOrEqual(thanks.frame.maxY, app.frame.maxY, "「ありがとう」が画面の外に押し出された")
+        }
+        shoot(app, "81r-すれちがいの束（写真のページを開く）")
+        link.tap()
+        let detail = app.buttons["photo.like"].firstMatch
+        let opened = detail.waitForExistence(timeout: 15)
+        Thread.sleep(forTimeInterval: 1.5)
+        shoot(app, opened ? "81s-乗車券から開いた写真のページ" : "81s-乗車券から写真のページが開かない")
+        guard opened else { return XCTFail("「写真のページを開く」で写真のページが開かない") }
+        // 左の端から払って戻る → 同じ券
+        let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5))
+        edge.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)))
+        XCTAssertTrue(card.waitForExistence(timeout: 10), "写真のページから戻っても乗車券に帰らない")
+        if !before.isEmpty { XCTAssertEqual(count.label, before, "戻ったら別の券になった") }
+    }
+
     /// **すれちがいの束の「‹ 1 / 7 枚 ›」**（2026-11-14・人間工学の点検・WCAG 2.5.1・`PassViewerPager`）: 払わなくても
     /// 押して前・次の乗車券へ行ける。払う操作は今までどおり次へ進む（速さの境目は変えていない）。
     /// 束が開かなければ落とす（見本のカードは端末の中だけで作る・`-JPPreviewPass`）。
@@ -5814,10 +5870,11 @@ final class ScreenshotTests: JPUITestCase {
 
     // MARK: - 旅のスタンプ帳（2026-11-23・札 #712）
 
-    /// 旅のスタンプ帳。マイページの「旅の記録」の行（`trips.stampBook`）から入り、空・少し・たくさんの3つを撮る。
+    /// 旅のスタンプ帳。マイページの「行った県」の札 → 地図の下の「スタンプ」の行から入り、空・少し・たくさんの3つを撮る。
     /// たくさんの回は県のページと、1つのスタンプの札も撮る。
     /// `-JPPreviewStampBook empty|few|many`（Debug のみ・`PreviewSession.stampBookSample`）で見本の帳面を入れる
-    /// （見本の利用者は自分の写真の口を叩けないため）。**出なければ撮らずに抜ける**。サーバーには何も送らない
+    /// （見本の利用者は自分の写真の口を叩けないため）。**出なければ撮らずに抜ける**。サーバーには何も送らない。
+    /// 2026-11-29 判断（札 #763）: マイページの「スタンプ帳」の荷札はなくした（入口は行った県の中）
     func testCapturesStampBook() {
         for (kind, tag) in [("empty", "87a-スタンプ帳（空）"), ("few", "87b-スタンプ帳（少し）"), ("many", "87c-スタンプ帳（たくさん）")] {
             let app = XCUIApplication.jp()
@@ -5827,7 +5884,7 @@ final class ScreenshotTests: JPUITestCase {
             app.launchArguments += ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"]
             app.launchArguments += ["-JPPreviewUserId", Self.previewUserId]
             app.launchArguments += ["-foundingGift.done.\(Self.previewUserId)", "YES"]
-            app.launchArguments += ["-JPPreviewStampBook", kind]
+            app.launchArguments += ["-JPPreviewStampBook", kind, "-JPPreviewVisitedMap", "YES"]
             app.launch()
             defer { app.terminate() }
 
@@ -5836,33 +5893,27 @@ final class ScreenshotTests: JPUITestCase {
             let tabBar = app.tabBars.firstMatch
             guard tabBar.waitForExistence(timeout: 20), tabBar.buttons.count > 4 else { return }
             tabBar.buttons.element(boundBy: 4).tap()
-            let tripsTab = app.buttons["profile.tab.trips"].firstMatch
-            guard tripsTab.waitForExistence(timeout: 20) else { return }
-            tripsTab.tap()
-            let entry = app.buttons["trips.stampBook"].firstMatch
-            // 入口が出ないのは不具合（黙って抜けない・確かめ役の指摘）。メニューの行は `testCapturesSiteMenuTools` が見る
-            guard entry.waitForExistence(timeout: 20) else { return XCTFail("マイページの旅の記録の荷札の列に「スタンプ帳」が無い") }
-            // 入口はタブの頭の、横に送る荷札の列（札 #714）。下に隠れていれば上へ、右の外なら列を左へ払う。
-            // **画面の外の要素に `isHittable` を聞かない**（横の列の外の札に聞くと XCTest が落ちる・Mac run 1222）
-            let bottom = app.windows.firstMatch.frame.maxY - 100
-            func onScreen() -> Bool { entry.exists && !entry.frame.isEmpty && app.frame.contains(entry.frame) }
+            XCTAssertFalse(app.buttons["trips.stampBook"].waitForExistence(timeout: 3), "マイページにスタンプ帳の荷札が残っている")
+            let visited = app.descendants(matching: .any)["profile.visitedMap"].firstMatch
+            guard visited.waitForExistence(timeout: 20) else { return XCTFail("マイページに「行った県」の札が無い") }
             var swipes = 0
-            while entry.exists, entry.frame.maxY > bottom || !onScreen() || !entry.isHittable, swipes < 6 {
-                if entry.frame.maxY > bottom {
-                    app.swipeUp()
-                } else {
-                    // 札の列の高さで、画面の横幅の半分ほどを払う（小さな札の上の `swipeLeft` だと距離が足りないことがある）
-                    let origin = app.coordinate(withNormalizedOffset: .zero)
-                    let y = entry.frame.midY
-                    let width = app.frame.width
-                    origin.withOffset(CGVector(dx: width * 0.8, dy: y))
-                        .press(forDuration: 0.05, thenDragTo: origin.withOffset(CGVector(dx: width * 0.2, dy: y)))
-                }
-                Thread.sleep(forTimeInterval: 1)
+            while !visited.isHittable, swipes < 4 {
+                app.swipeUp()
                 swipes += 1
             }
-            guard onScreen(), entry.isHittable else { return XCTFail("荷札の列の「スタンプ帳」を押せる所まで送れない") }
-            if kind == "empty" { shoot(app, "87-マイページの荷札「スタンプ帳」") }
+            guard visited.isHittable else { return XCTFail("「行った県」の札が押せない") }
+            visited.tap()
+            let entry = app.buttons["visitedMap.stamps"].firstMatch
+            guard entry.waitForExistence(timeout: 15) else { return XCTFail("行った県の画面に「スタンプ」の行が無い") }
+            var entrySwipes = 0
+            while !entry.isHittable, entrySwipes < 6 {
+                app.swipeUp()
+                Thread.sleep(forTimeInterval: 0.5)
+                entrySwipes += 1
+            }
+            guard entry.isHittable else { return XCTFail("「スタンプ」の行が押せない") }
+            XCTAssertGreaterThanOrEqual(entry.frame.height, 44, "「スタンプ」の行が 44pt 未満")
+            if kind == "empty" { shoot(app, "87-行った県の「スタンプ」の行") }
             entry.tap()
 
             let screen = app.descendants(matching: .any)[kind == "empty" ? "stampBook.empty" : "stampBook.map"].firstMatch
@@ -5900,8 +5951,12 @@ final class ScreenshotTests: JPUITestCase {
     // MARK: - 行った県マップ（2026-11-08・札 #503）
 
     /// 行った県マップ。マイページの「旅の記録」の下の札から入り、地図・一覧・県の札を撮る。
-    /// `-JPPreviewVisitedMap YES`（Debug のみ・`PreviewSession.visitedMapSeed`）で、1〜5 回の段が並んだ見本の記録を入れる。
-    /// **出なければ撮らずに抜ける**（札が見つからない・地図が出ない）。サーバーには何も送らない
+    /// `-JPPreviewVisitedMap YES`（Debug のみ・`PreviewSession.visitedMapSeed`）で、北から 31 県の見本の記録と、
+    /// 見本の写真の県（`visitedMapPhotoSeed`: 京都府・福岡県・長崎県・鹿児島県・沖縄県）を入れる。
+    /// `-JPPreviewStampBook many` で県の札のスタンプを出す。サーバーには何も送らない。
+    ///
+    /// 2026-11-29 判断（札 #763）・案1: 写真の県は押さなくても塗る・県を押すと札が開いてスタンプが出る・回数は札の
+    /// 「＋ 1 回」で足す。🔴 ここは本物の動きを守るので、出なければ落とす
     func testCapturesVisitedMap() {
         let app = XCUIApplication.jp()
         app.launchArguments += ["-legal.consent.version", "0"]
@@ -5910,9 +5965,7 @@ final class ScreenshotTests: JPUITestCase {
         app.launchArguments += ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"]
         app.launchArguments += ["-JPPreviewUserId", Self.previewUserId]
         app.launchArguments += ["-foundingGift.done.\(Self.previewUserId)", "YES"]
-        app.launchArguments += ["-JPPreviewVisitedMap", "YES"]
-        // 帯は 5 秒で消えるが、要素を探すのに 1 回 0.5〜2 秒かかり、確かめの途中で消える（Mac 948）。UI テストだけ長くする
-        app.launchArguments += ["-JPVisitedQuickBarSeconds", "30"]
+        app.launchArguments += ["-JPPreviewVisitedMap", "YES", "-JPPreviewStampBook", "many"]
         app.launch()
 
         let agree = app.buttons["legal.agree"]
@@ -5921,83 +5974,98 @@ final class ScreenshotTests: JPUITestCase {
         guard tabBar.waitForExistence(timeout: 20), tabBar.buttons.count > 4 else { return }
         tabBar.buttons.element(boundBy: 4).tap()
         let entry = app.descendants(matching: .any)["profile.visitedMap"].firstMatch
-        guard entry.waitForExistence(timeout: 20) else { return }
+        guard entry.waitForExistence(timeout: 20) else { return XCTFail("マイページに「行った県」の札が無い") }
         var swipes = 0
         while !entry.isHittable, swipes < 4 {
             app.swipeUp()
             swipes += 1
         }
-        guard entry.isHittable else { return }
+        guard entry.isHittable else { return XCTFail("「行った県」の札が押せない") }
+        // 札の数は記録の 31 県に、写真だけの 4 県を足したもの。右にスタンプの数
+        XCTAssertTrue(waitForLabel(entry, "行った県、35 / 47、スタンプ 23", timeout: 10), "入口の札の数: \(entry.label)")
+        XCTAssertFalse(app.buttons["trips.stampBook"].exists, "マイページにスタンプ帳の荷札が残っている")
         shoot(app, "86a-マイページの札「行った県」")
         entry.tap()
 
         let map = app.descendants(matching: .any)["visitedMap.map"].firstMatch
-        guard map.waitForExistence(timeout: 15) else { return }
+        guard map.waitForExistence(timeout: 15) else { return XCTFail("地図が出ない") }
         Thread.sleep(forTimeInterval: 1)
-        shoot(app, "86b-行った県の地図（回数の段）")
+        let count = app.descendants(matching: .any)["visitedMap.count"].firstMatch
+        XCTAssertTrue(waitForLabel(count, "行った県、35 / 47"), "写真の県が塗られていない: \(count.label)")
+        let breakdown = app.staticTexts["visitedMap.breakdown"].firstMatch
+        XCTAssertTrue(breakdown.exists && breakdown.label.hasPrefix("写真で 5 県"), "内訳が無い: \(breakdown.exists ? breakdown.label : "-")")
+        shoot(app, "86b-行った県の地図（写真の県を塗った）")
 
-        // 案 A（札 #510・2026-11-10）: 県を押すたびに 1 回足し、下に小さな帯「東京都 6 回 ［−］［＋］［詳しく］」。
-        // 🔴 ここから先は**本物の動きを守る**ので、出なければ落とす（レビュー 2026-11-10 の 4）。
-        // 見本の東京都は 5 回。長押し（0.6 秒）→ 5 のまま帯だけ、押す 2 回 → 7、帯の［＋］→ 8、［−］→ 7
-        XCTAssertFalse(app.switches["visitedMap.switch"].exists, "スイッチ「タップで回数を足す」が残っている")
-        let tokyo = app.descendants(matching: .any)["visitedMap.pref.東京都"].firstMatch
-        XCTAssertTrue(tokyo.waitForExistence(timeout: 5), "地図に東京都が無い")
-        XCTAssertTrue(tokyo.isHittable, "地図の東京都が押せない")
-        let count = app.descendants(matching: .any)["visitedMap.quick.count"].firstMatch
-
-        tokyo.press(forDuration: 0.6)
-        XCTAssertTrue(count.waitForExistence(timeout: 5), "長押しで帯が出ない")
-        XCTAssertTrue(waitForLabel(count, "東京都、5 回"), "長押しで回数が変わった: \(count.label)")
-        XCTAssertFalse(app.descendants(matching: .any)["visitedMap.card"].firstMatch.exists, "長押しで札が開いた")
-
-        tokyo.tap()
-        XCTAssertTrue(waitForLabel(count, "東京都、6 回"), "押して 1 回足していない: \(count.label)")
-        tokyo.tap()
-        XCTAssertTrue(waitForLabel(count, "東京都、7 回"), "2 回押して 2 回にならない: \(count.label)")
-        XCTAssertFalse(app.descendants(matching: .any)["visitedMap.card"].firstMatch.exists, "押して札が開いた")
-
-        let plus = app.buttons["visitedMap.quick.plus"].firstMatch
-        let minus = app.buttons["visitedMap.quick.minus"].firstMatch
-        XCTAssertTrue(plus.isHittable, "帯の［＋］が押せない")
-        XCTAssertTrue(minus.isHittable, "帯の［−］が押せない")
-        // ［−］と［＋］は同じ大きさ（44pt）
-        XCTAssertEqual(plus.frame.size.width, minus.frame.size.width, accuracy: 0.5)
+        // 写真だけの沖縄県（1 回）を押す → 札が開く・回数は変わらない
+        let okinawa = app.descendants(matching: .any)["visitedMap.pref.沖縄県"].firstMatch
+        XCTAssertTrue(okinawa.waitForExistence(timeout: 5), "地図に沖縄県が無い")
+        XCTAssertEqual(okinawa.label, "沖縄県、1 回、写真から")
+        okinawa.tap()
+        let card = app.descendants(matching: .any)["visitedMap.card"].firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 5), "県を押しても札が開かない")
+        let summary = app.descendants(matching: .any)["visitedMap.card.summary"].firstMatch
+        XCTAssertTrue(waitForLabel(summary, "行った 1 回"), "押しただけで回数が変わった: \(summary.label)")
+        // その県のスタンプ（見本は沖縄県に 2 つ・61 か所）
+        let stamps = app.descendants(matching: .any)["visitedMap.card.stamps"].firstMatch
+        XCTAssertTrue(stamps.waitForExistence(timeout: 10), "札にスタンプの節が無い")
+        XCTAssertEqual(stamps.label, "スタンプ、61 か所のうち 2 か所")
+        // 浮いたシートは縮んで描かれる（run 1911: 0.9636 倍）。指で押せる範囲は縮んだあとの大きさなので、
+        // 画面の上の値で 44pt（±0.5）を確かめる。倍率は札の中の 100pt の物差しで記録する（次に外れたときの数）
+        let probe = app.descendants(matching: .any)["visitedMap.card.probe"].firstMatch
+        XCTAssertTrue(probe.waitForExistence(timeout: 5), "札に物差しが無い")
+        print("measured [visited-card] detent=medium probe=\(probe.frame) scale=\(probe.frame.height / 100) stamps=\(stamps.frame.height)")
+        XCTAssertGreaterThanOrEqual(stamps.frame.height, 43.5, "スタンプの節の当たりが画面の上で 44pt 未満")
+        let minus = app.buttons["visitedMap.card.minus"].firstMatch
+        let plus = app.buttons["visitedMap.card.plus"].firstMatch
+        XCTAssertTrue(minus.exists && plus.exists, "札に「− 1 回」「＋ 1 回」が無い")
+        XCTAssertFalse(minus.isEnabled, "写真の県なのに 1 回より減らせる")
         XCTAssertEqual(plus.frame.size.height, minus.frame.size.height, accuracy: 0.5)
-        XCTAssertGreaterThanOrEqual(minus.frame.size.height, 43.99)
+        print("measured [visited-card] plus=\(plus.frame.height) minus=\(minus.frame.height)")
+        XCTAssertGreaterThanOrEqual(plus.frame.size.height, 43.5, "「＋ 1 回」の当たりが画面の上で 44pt 未満")
+        shoot(app, "86c-行った県の札（沖縄県・写真の県）")
         plus.tap()
-        XCTAssertTrue(waitForLabel(count, "東京都、8 回"), "帯の［＋］で足せない: \(count.label)")
-        minus.tap()
-        XCTAssertTrue(waitForLabel(count, "東京都、7 回"), "帯の［−］で減らせない: \(count.label)")
-        // 絵は［−］［＋］を確かめたあとに撮る
-        shoot(app, "86e-行った県の帯（東京都を押した）")
-
-        let details = app.buttons["visitedMap.quick.details"].firstMatch
-        XCTAssertTrue(details.isHittable, "帯の［詳しく］が押せない")
-        details.tap()
-        XCTAssertTrue(app.descendants(matching: .any)["visitedMap.card"].firstMatch.waitForExistence(timeout: 5),
-                      "［詳しく］で札が開かない")
-        shoot(app, "86c-行った県の札（東京都）")
+        XCTAssertTrue(waitForLabel(summary, "行った 2 回"), "「＋ 1 回」で 2 回にならない: \(summary.label)")
+        // 札の中の「取り消す」と日付の行も、画面の上で 44pt を割らない（札 #763 見直し 1・2）
+        let undoInCard = app.buttons["visitedMap.undo"].firstMatch
+        XCTAssertTrue(undoInCard.waitForExistence(timeout: 3), "札の中に「取り消す」が出ない")
+        let dateRow = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "visitedMap.card.date.")).firstMatch
+        XCTAssertTrue(dateRow.waitForExistence(timeout: 3), "札に日付の行が無い")
+        print("measured [visited-card] undo=\(undoInCard.frame.height) dateRow=\(dateRow.frame.height) dateRowWidth=\(dateRow.frame.width)")
+        XCTAssertGreaterThanOrEqual(undoInCard.frame.height, 43.5, "札の中の「取り消す」が画面の上で 44pt 未満")
+        XCTAssertGreaterThanOrEqual(dateRow.frame.height, 43.5, "日付の行が画面の上で 44pt 未満")
+        XCTAssertGreaterThan(dateRow.frame.width, card.frame.width * 0.6, "日付の行の押せる所が行の幅になっていない")
+        XCTAssertTrue(minus.isEnabled, "2 回にしても「− 1 回」が押せない")
+        shoot(app, "86e-行った県の札（＋ 1 回を押した）")
+        // スタンプの節 → 県のページ（札の中で積む）→ 戻る
+        stamps.tap()
+        let page = app.descendants(matching: .any)["stampBook.page"].firstMatch
+        XCTAssertTrue(page.waitForExistence(timeout: 10), "スタンプの節から県のページへ行けない")
+        Thread.sleep(forTimeInterval: 1)
+        shoot(app, "86f-行った県の札から開いた県のページ")
+        let back = app.navigationBars["沖縄県"].buttons.element(boundBy: 0)
+        XCTAssertTrue(back.waitForExistence(timeout: 5), "県のページに戻るボタンが無い")
+        back.tap()
+        XCTAssertTrue(summary.waitForExistence(timeout: 5), "県のページから札に戻れない")
+        // 縮みの原因を確かめる数: 札を上まで引き上げた（.large）ときの物差し。100pt に戻れば、縮みは下の高さのシートの形
+        let grab = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: app.frame.midX, dy: card.frame.minY + 8))
+        grab.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: app.frame.midX, dy: 60)))
+        Thread.sleep(forTimeInterval: 1.5)
+        print("measured [visited-card] detent=large card=\(card.frame) probe=\(probe.frame) scale=\(probe.frame.height / 100)"
+              + " stamps=\(stamps.frame.height) plus=\(plus.frame.height)")
+        shoot(app, "86g-行った県の札（上まで引き上げた）")
         let close = app.buttons["visitedMap.card.close"].firstMatch
         XCTAssertTrue(close.isHittable)
         close.tap()
 
+        // 一覧の行も押すと札が開く（回数は変えない）。見本の北海道は 2 回
         let list = app.buttons["visitedMap.mode.list"].firstMatch
         XCTAssertTrue(list.waitForExistence(timeout: 5), "一覧の切り替えが無い")
         list.tap()
         XCTAssertTrue(app.descendants(matching: .any)["visitedMap.list"].firstMatch.waitForExistence(timeout: 5))
         shoot(app, "86d-行った県の一覧")
-
-        // 一覧の行（レビュー 2026-11-10 の 3）: 長押し 0.6 秒では足さず帯だけ・そのあと押すと 1 回足す
-        // （長押しのあとの押下を飲み込みすぎない）・行から上へスワイプすると一覧が動き、足さない。見本の北海道は 2 回
         let row = app.descendants(matching: .any)["visitedMap.row.北海道"].firstMatch
-        if !row.waitForExistence(timeout: 5) {
-            // 調べ（Mac 945 で行の識別子が見つからなかった）: 要素の木のうち北海道・visitedMap の行をログに出す
-            for line in app.debugDescription.components(separatedBy: "\n")
-            where line.contains("北海道") || line.contains("visitedMap.list") || line.contains("visitedMap.row") {
-                print("VISITED-TREE: \(line)")
-            }
-        }
-        XCTAssertTrue(row.exists, "一覧に北海道の行が無い")
+        XCTAssertTrue(row.waitForExistence(timeout: 5), "一覧に北海道の行が無い")
         var listSwipes = 0
         while !row.isHittable, listSwipes < 3 {
             app.swipeUp()
@@ -6005,17 +6073,9 @@ final class ScreenshotTests: JPUITestCase {
         }
         XCTAssertTrue(row.isHittable, "北海道の行が押せない")
         XCTAssertEqual(row.label, "北海道、2 回")
-        row.press(forDuration: 0.6)
-        XCTAssertTrue(waitForLabel(count, "北海道、2 回"), "一覧の長押しで帯が出ない／回数が変わった: \(count.label)")
-        XCTAssertTrue(waitForLabel(row, "北海道、2 回"), "一覧の長押しで回数が変わった: \(row.label)")
         row.tap()
-        XCTAssertTrue(waitForLabel(row, "北海道、3 回"), "長押しのあとに押して足せない: \(row.label)")
-        let before = row.frame.minY
-        row.swipeUp()
-        XCTAssertLessThan(row.frame.minY, before - 20, "行から上へスワイプしても一覧が動かない")
-        // 待ちは 10 秒（Mac 1113 で調べた: スワイプのあと名前は 0〜3 秒ずっと「3 回」のままだが、行が画面の外
-        // （minY -136）に出たあとは要素を1回読むのに 3〜5 秒かかった。1101 は 3 秒の待ちの中で1回も読み終わらずに落ちた）
-        XCTAssertTrue(waitForLabel(row, "北海道、3 回", timeout: 10), "スワイプで回数が変わった: \(row.label)")
+        XCTAssertTrue(card.waitForExistence(timeout: 5), "一覧の行を押しても札が開かない")
+        XCTAssertTrue(waitForLabel(summary, "行った 2 回"), "一覧の行を押しただけで回数が変わった: \(summary.label)")
     }
 
     /// 要素の読み上げの名前が `text` になるまで待つ（帯の数は押したあとに描き直される）。
@@ -9628,6 +9688,53 @@ final class ScreenshotTests: JPUITestCase {
         // 3つは縦に積まれる（横並びに戻すと上端がそろって落ちる）
         let ys = ["trunk.pocket.stick", "trunk.pocket.custom", "trunk.pocket.delete"].map { app.buttons[$0].firstMatch.frame.minY }
         XCTAssertTrue(ys[0] < ys[1] && ys[1] < ys[2], "大きい文字なのに手持ちのボタンが縦に積まれていない（上端 \(ys)）")
+    }
+
+    /// **乗車券の「写真のページを開く」（小さい iPhone・文字 xxxLarge）**（札 #763 確かめ役 10）。
+    /// 束の字は xxxLarge で止まる（`PassViewerView.typeLimit`）。いちばん狭い画面で、券の下の1行が増えても、
+    /// 下のボタン（ありがとう・帳に入れる）が画面の外へ押し出されないか。いつもの機種でも流れる（数は同じ決まりで見る）。
+    /// 小さい機種では `screens` に `小さい画面` を足して流す
+    func testCapturesPassOpenPhotoSmallLargeText() {
+        let app = XCUIApplication.jp()
+        app.launchArguments += ["-legal.consent.version", "0"]
+        app.launchArguments += ["-JPSiteBaseURL", "https://journey-photo.com"]
+        app.launchArguments += ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"]
+        app.launchArguments += ["-JPPreviewUserId", Self.previewUserId]
+        app.launchArguments += ["-foundingGift.done.\(Self.previewUserId)", "YES"]
+        app.launchArguments += ["-JPPreviewPass", "YES"]
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXXL"]
+        app.launch()
+        defer { app.terminate() }
+        let agree = app.buttons["legal.agree"]
+        if agree.waitForExistence(timeout: 30) { agree.tap() }
+        let open = app.buttons["pass.home.open"].firstMatch
+        guard open.waitForExistence(timeout: 45) else { return XCTFail("見本の乗車券を入れたのに、ホームに札が出ない") }
+        scrollTo(open, in: app)
+        guard open.isHittable else { return XCTFail("ホームの乗車券の札が押せない") }
+        open.tap()
+        let card = app.descendants(matching: .any)["pass.viewer.card"].firstMatch
+        guard card.waitForExistence(timeout: 10) else { return XCTFail("札を押しても束が開かない") }
+        let link = app.buttons["pass.viewer.openPhoto"].firstMatch
+        let ready = NSPredicate(format: "label == %@", "写真のページを開く")
+        XCTAssertTrue(link.waitForExistence(timeout: 10), "券の下に「写真のページを開く」が無い")
+        _ = XCTWaiter().wait(for: [expectation(for: ready, evaluatedWith: link)], timeout: 10)
+        Thread.sleep(forTimeInterval: 1)
+        let window = app.windows.firstMatch.frame
+        // 狭い画面では券を縮めて、下のボタンを画面の中に残す（run 1917 は × と「帳に入れる」が画面の外だった）
+        print("measured [pass-small] window=\(window) link=\(link.frame) card=\(card.frame) deckScale=\(card.frame.height / 430)")
+        XCTAssertTrue(window.contains(card.frame), "乗車券が画面の外にはみ出した（\(card.frame)）")
+        XCTAssertGreaterThan(link.frame.minY, card.frame.maxY - 1, "「写真のページを開く」が乗車券に重なっている")
+        shoot(app, "81t-乗車券の写真のページの行（小さい画面・文字 xxxLarge）")
+        for (id, name) in [("pass.viewer.openPhoto", "写真のページを開く"), ("pass.viewer.thanks", "ありがとう"),
+                           ("pass.viewer.file", "帳に入れる"), ("pass.viewer.close", "閉じる")] {
+            let b = app.buttons[id].firstMatch
+            XCTAssertTrue(b.exists, "「\(name)」が無い")
+            guard b.exists else { continue }
+            print("measured [pass-small] \(id)=\(b.frame)")
+            XCTAssertGreaterThanOrEqual(b.frame.height, 44, "「\(name)」が 44pt 未満")
+            XCTAssertTrue(window.contains(b.frame), "「\(name)」が画面の外に押し出された（\(b.frame)）")
+            XCTAssertTrue(b.isHittable, "「\(name)」を押せない")
+        }
     }
 
     /// **すれちがいの束（大きい文字）**: 束の画面は送らないので字の伸びを xxxLarge で止めている（`PassViewerView.typeLimit`）。

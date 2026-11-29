@@ -28,13 +28,12 @@ struct VisitedPrefectureStore {
     private struct Stored: Codable {
         var v: Int
         var visits: [String: [String]]
-        var dismissed: [String]
         var seenRounds: Int?
+        // 2026-11-29 判断（札 #763）: 写真の候補をなくしたので、外した候補（`dismissed`）は読まず書かない（古い値は捨ててよい）
 
-        init(v: Int, visits: [String: [String]], dismissed: [String], seenRounds: Int?) {
+        init(v: Int, visits: [String: [String]], seenRounds: Int?) {
             self.v = v
             self.visits = visits
-            self.dismissed = dismissed
             self.seenRounds = seenRounds
         }
 
@@ -42,7 +41,6 @@ struct VisitedPrefectureStore {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             v = try c.decodeIfPresent(Int.self, forKey: .v) ?? 1
             visits = try c.decodeIfPresent([String: [String]].self, forKey: .visits) ?? [:]
-            dismissed = try c.decodeIfPresent([String].self, forKey: .dismissed) ?? []
             seenRounds = try c.decodeIfPresent(Int.self, forKey: .seenRounds)
         }
     }
@@ -60,7 +58,7 @@ struct VisitedPrefectureStore {
         if stored.v > Self.currentVersion { keepBackup(data, for: userId) }
         // 読めない日付の行は落とす
         let visits = stored.visits.mapValues { $0.filter(VisitedDay.isValid) }
-        return VisitedPrefectures(visits: visits, dismissed: Set(stored.dismissed), seenRounds: stored.seenRounds)
+        return VisitedPrefectures(visits: visits, seenRounds: stored.seenRounds)
     }
 
     private func keepBackup(_ data: Data, for userId: String) {
@@ -70,8 +68,7 @@ struct VisitedPrefectureStore {
 
     func save(_ record: VisitedPrefectures, for userId: String?) {
         guard let userId, !userId.isEmpty else { return }
-        let stored = Stored(v: Self.currentVersion, visits: record.visits, dismissed: record.dismissed.sorted(),
-                            seenRounds: record.seenRounds)
+        let stored = Stored(v: Self.currentVersion, visits: record.visits, seenRounds: record.seenRounds)
         guard let data = try? JSONEncoder().encode(stored) else { return }
         defaults.set(data, forKey: Self.key(for: userId))
     }

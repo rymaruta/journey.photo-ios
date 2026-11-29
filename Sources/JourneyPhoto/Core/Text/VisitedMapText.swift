@@ -15,9 +15,11 @@ enum VisitedMapText {
     /// 「31/47」
     static func ratio(_ visited: Int) -> String { "\(visited)/\(VisitedPrefectures.total)" }
 
-    /// 入口の札の読み上げ（「行った県、31 / 47、ボタン」）
-    static func entryAccessibility(_ visited: Int) -> String {
-        L("行った県、\(visited) / 47", "Prefectures visited, \(visited) of 47")
+    /// 入口の札の読み上げ（「行った県、31 / 47、スタンプ 12」）。スタンプの数が無ければ言わない
+    static func entryAccessibility(_ visited: Int, stamps: Int? = nil) -> String {
+        let base = L("行った県、\(visited) / 47", "Prefectures visited, \(visited) of 47")
+        guard let stamps else { return base }
+        return L("\(base)、\(stampCount(stamps))", "\(base), \(stampCount(stamps))")
     }
 
     /// 周の行。1周もそろっていなければ nil（行った県の数がそのまま進み具合）
@@ -30,23 +32,21 @@ enum VisitedMapText {
         return "\(done)\u{2002}\(next)"
     }
 
-    /// 内訳（バッジ「都道府県」の数とは別）。「写真から 28 県 · 手で 3 県」
+    /// 内訳「写真で 13 県（メダルと同じ数え方）　自分で足した 34 県」。
+    /// 2026-11-29 判断（札 #763）: 写真の県はメダルと同じ数え方。確かめ役の指摘で「バッジ「都道府県」と同じ」を
+    /// 「メダルと同じ数え方」にした（数が同じだと言い切らない。足した県はバッジの数を変えない）
     static func breakdown(fromPhotos: Int, byHand: Int) -> String {
-        L("写真から \(fromPhotos) 県\u{2002}手で \(byHand) 県", "From photos \(fromPhotos)\u{2002}by hand \(byHand)")
-    }
-
-    static var breakdownNote: String {
-        L("バッジ「都道府県」の数とは別の、あなたの記録です。",
-          "This is your own record, separate from the Prefectures badge.")
+        L("写真で \(fromPhotos) 県（メダルと同じ数え方）\u{2002}自分で足した \(byHand) 県",
+          "\(fromPhotos) from photos (counted like the medal)\u{2002}\(byHand) added by you")
     }
 
     // MARK: - 県の読み上げ・数が変わったとき
 
-    /// 「東京都、5 回」「東京都、未」「東京都、写真の候補」
-    static func prefectureAccessibility(_ name: String, count: Int, isCandidate: Bool) -> String {
-        if count > 0 { return L("\(name)、\(visitCountSpoken(count))", "\(name), \(visitCountSpoken(count))") }
-        if isCandidate { return L("\(name)、写真の候補", "\(name), suggested from photos") }
-        return L("\(name)、未", "\(name), not yet")
+    /// 「東京都、5 回」「東京都、1 回、写真から」「東京都、未」
+    static func prefectureAccessibility(_ name: String, count: Int, fromPhotos: Bool = false) -> String {
+        guard count > 0 else { return L("\(name)、未", "\(name), not yet") }
+        let base = L("\(name)、\(visitCountSpoken(count))", "\(name), \(visitCountSpoken(count))")
+        return fromPhotos ? L("\(base)、写真から", "\(base), from photos") : base
     }
 
     /// 数が変わったあとの読み上げ「東京都、6 回。行った県 31」
@@ -55,32 +55,10 @@ enum VisitedMapText {
         return L("\(name)、\(visitCountSpoken(count))。行った県 \(visited)", "\(name), \(visitCountSpoken(count)). Visited \(visited)")
     }
 
-    /// 県の読み上げの操作（案 A・2026-11-10）。既定の操作は「1 回足す」、ほかに「1 回減らす」「詳しく」
-    static var tapHint: String { L("ダブルタップで 1 回足す", "Double-tap to add one visit") }
+    /// 県の読み上げの操作（2026-11-29 判断（札 #763）。既定の操作は札を開く、ほかに「1 回足す」「1 回減らす」）
+    static var tapHint: String { L("ダブルタップで詳しく見る", "Double-tap for details") }
 
-    // MARK: - 押した県の帯（案 A・2026-11-10）
-
-    /// 地図の下の一言（モック A の字のまま）
-    static var quickHint: String { L("押す＝1 回足す、長押し＝見るだけ", "Tap adds one, press and hold to just look") }
-
-    static var details: String { L("詳しく", "Details") }
-
-    /// 帯の中の上限の一言「99 回までです」（［＋］を押せない理由）
-    static var limitShort: String {
-        L("\(VisitedPrefectures.maxCount) 回までです", "Up to \(VisitedPrefectures.maxCount)")
-    }
     static var removeOne: String { L("1 回減らす", "Remove one visit") }
-
-    /// 帯から足したあとの読み上げ「東京都、3 回、1 回足しました」
-    static func quickAdded(_ name: String, count: Int) -> String {
-        L("\(name)、\(visitCountSpoken(count))、1 回足しました", "\(name), \(visitCountSpoken(count)), added one")
-    }
-
-    /// 帯から減らしたあとの読み上げ「東京都、2 回、1 回減らしました」（0 回は「未」）
-    static func quickRemoved(_ name: String, count: Int) -> String {
-        count == 0 ? L("\(name)、未、1 回減らしました", "\(name), not yet, removed one")
-                   : L("\(name)、\(visitCountSpoken(count))、1 回減らしました", "\(name), \(visitCountSpoken(count)), removed one")
-    }
 
     // MARK: - 札（県）
 
@@ -98,21 +76,51 @@ enum VisitedMapText {
 
     static var addVisit: String { L("1 回足す", "Add one visit") }
     static var removeVisit: String { L("1 回減らす（0 回で記録を外す）", "Remove one visit (at 0 the record is cleared)") }
-    static var record: String { L("記録する", "Record") }
-    static var candidateNote: String {
-        L("撮影地から見つかった県です。記録にするのはあなたです。", "Found from where your photos were taken. You decide whether to record it.")
+
+    /// 札の「− 1 回」「＋ 1 回」（板「集めるものを減らす」案1の県の札）
+    static var minusOne: String { L("− 1 回", "− 1") }
+    static var plusOne: String { L("＋ 1 回", "+ 1") }
+    /// 写真の県は 1 回より下げない（「− 1 回」を押せない理由）
+    static var photoFloorNote: String {
+        L("写真で塗った県は、1 回より減らせません。", "Prefectures from your photos stay at 1 or more.")
     }
-    static var dismissCandidate: String { L("候補から外す", "Not a candidate") }
-    static var restoreCandidate: String { L("候補に戻す", "Suggest again") }
+
+    /// 札の頭の数「行った 2 回」「写真 5 枚」
+    static func visitedLine(_ count: Int) -> String {
+        count > VisitedPrefectures.displayCap
+            ? L("行った \(VisitedPrefectures.countText(count)) 回", "Visited \(VisitedPrefectures.countText(count)) times")
+            : L("行った \(count) 回", count == 1 ? "Visited once" : "Visited \(count) times")
+    }
+    static func photoCountLine(_ count: Int) -> String { L("写真 \(count) 枚", count == 1 ? "1 photo" : "\(count) photos") }
+
+    // MARK: - スタンプ（2026-11-29 判断（札 #763）: スタンプ帳への入口は行った県の中）
+
+    static var stamps: String { L("スタンプ", "Stamps") }
+    /// 押していない所の札
+    static var stampNotYet: String { L("まだ", "Not yet") }
+    /// 札のスタンプの数「3 / 68」（分母が分からなければ「3」）
+    static func stampRatio(_ have: Int, total: Int?) -> String {
+        total.map { "\(have) / \($0)" } ?? "\(have)"
+    }
+    static func stampRatioSpoken(_ have: Int, total: Int?) -> String {
+        total.map { L("スタンプ、\($0) か所のうち \(have) か所", "Stamps, \(have) of \($0)") }
+            ?? L("スタンプ、\(have) か所", "Stamps, \(have)")
+    }
+    static var noStampsHere: String {
+        L("この県のスタンプはまだありません。観光スポットで撮ると押されます。",
+          "No stamps here yet. Take a photo at a sightseeing spot to get one.")
+    }
+    /// 札のスタンプの節が読めなかった（地図と回数はそのまま使える）
+    static var stampsUnavailable: String {
+        L("スタンプを読み込めませんでした。", "Couldn\u{2019}t load your stamps.")
+    }
+    /// 入口の札の右「スタンプ 12」
+    static func stampCount(_ count: Int) -> String { L("スタンプ \(count)", count == 1 ? "1 stamp" : "\(count) stamps") }
 
     // MARK: - 取り消し・同じ日
 
     static var undo: String { L("取り消す", "Undo") }
     static var undoStep: String { L("ひとつ戻す", "Step back") }
-    /// 写真の候補のチップの動きの字（押すとその場で記録・2026-11-12 判断）。県の名前とは「·」で区切らず、
-    /// 字の太さと色で分ける（`VisitedMapScreen` の候補のチップ）
-    static var recordCandidateAction: String { L("記録する", "Record") }
-
     /// 知らせの字。`spoken` が真なら読み上げの文（回数は本当の数。画面の字は「3+ 回」・2026-11-21 判断 バグ調べ:
     /// 知らせの帯を VoiceOver で触ると「3 たす 回」と読み、足したかどうかが耳で分からなかった）
     static func recorded(_ name: String, count: Int, spoken: Bool = false) -> String {
@@ -144,7 +152,6 @@ enum VisitedMapText {
     // MARK: - 凡例
 
     static var legendNone: String { L("未", "Not yet") }
-    static var legendCandidate: String { L("写真の候補", "Suggested") }
     static var legendZero: String { L("0 回", "0×") }
     /// 凡例の「3 回以上」の段。2026-11-20 owner 判断: 字を短く「3+ 回」と書く（ほかの段の「1 回」「2 回」と単位をそろえる）。
     /// 読み上げは凡例全体の `accessibilityLabel` が「3 回以上」と読む（「3 たす」と読ませない）
@@ -153,14 +160,37 @@ enum VisitedMapText {
 
     // MARK: - 状態
 
-    static var loadingPhotos: String { L("写真から県を調べています", "Looking for prefectures in your photos") }
-    static var emptyTitle: String { L("まだ記録がありません", "Nothing recorded yet") }
-    static var emptyBody: String { L("県をタップして記録することもできます。写真を投稿すると、撮影地から候補が出ます。",
-                                     "Tap a prefecture to record it. Posting photos suggests prefectures from where they were taken.") }
+    static var loadingPhotos: String { L("写真の県を読み込んでいます", "Loading prefectures from your photos") }
+    static var emptyTitle: String { L("まだ塗られた県はありません", "No prefectures yet") }
+    static var emptyBody: String {
+        L("写真を投稿すると、撮った県が塗られます。地図を押して、行った県を足すこともできます。",
+          "Post a photo and the prefecture where you took it is filled in. You can also tap the map to add places you\u{2019}ve been.")
+    }
+    /// 記録の日（"2026-11-08" → 「2026年11月8日」）。読めなければそのまま
+    static func dayText(_ day: String) -> String {
+        let parts = day.split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 3 else { return day }
+        return L("\(parts[0])年\(parts[1])月\(parts[2])日", "\(parts[1])/\(parts[2])/\(parts[0])")
+    }
+    static var editDay: String { L("日付を直す", "Change date") }
+    static var doneEditingDay: String { L("閉じる", "Done") }
     static var postPhoto: String { L("写真を投稿する", "Post a photo") }
-    static var failedPhotos: String { L("写真から県を調べられませんでした。記録はこの端末に残っています。",
-                                        "Couldn’t read your photos. Your record is safe on this device.") }
-    static var retry: String { L("もう一度試す", "Try again") }
+    /// 写真の県が読めなかった（失敗・圏外）。自分で足した県は端末の中なので出したまま
+    static var failedPhotosTitle: String {
+        L("写真の県を読み込めませんでした", "Couldn\u{2019}t load prefectures from your photos")
+    }
+    static var failedPhotosMessage: String {
+        L("自分で足した県だけを出しています。", "Showing only the ones you added.")
+    }
+    /// 読み直しに失敗したが、前に読めた写真の県を塗ったまま（札 #763 確かめ役 9）
+    static var failedPhotosSavedMessage: String {
+        L("前に読めた写真の県を出しています。", "Showing the prefectures from your photos loaded earlier.")
+    }
+    /// 地図の形が読めなかった（同梱のファイルなので通常は起きない）
+    static var mapUnavailable: String {
+        L("地図を出せませんでした。一覧から見られます。", "Couldn\u{2019}t show the map. You can use the list.")
+    }
+    static var retry: String { L("もう一度", "Try again") }
     static var allVisited47: String { L("47県ぜんぶ行った", "I’ve been to all 47") }
     static var allVisitedConfirmTitle: String { L("47県を記録しますか", "Record all 47?") }
     static var allVisitedConfirmBody: String {
@@ -169,15 +199,18 @@ enum VisitedMapText {
     }
     static var clearAll: String { L("記録をすべて外す", "Clear all records") }
     static var clearAllConfirmTitle: String { L("記録をすべて外しますか", "Clear all records?") }
-    static var clearAllConfirmBody: String { L("写真は消えません。「ひとつ戻す」で戻せます。", "Your photos are not deleted. You can step back.") }
+    static var clearAllConfirmBody: String {
+        L("写真は消えません。写真で塗った県は残ります。「ひとつ戻す」で戻せます。",
+          "Your photos are not deleted. Prefectures from your photos stay. You can step back.")
+    }
     static var confirm: String { L("記録する", "Record") }
     static var clearConfirm: String { L("すべて外す", "Clear all") }
 
     // MARK: - 設定の表示（変えられない）
 
     static var privateNote: String {
-        L("あなただけの記録です。ほかの人には見えません。硬貨、バッジ、Pro には関係しません。",
-          "Only you can see this. It has nothing to do with coins, badges, or Pro.")
+        L("あなただけの記録です。ほかの人には見えません。この記録はバッジの数を変えません。",
+          "Only you can see this. This record doesn\u{2019}t change your badge count.")
     }
 
     // MARK: - 祝い
@@ -218,6 +251,15 @@ enum VisitedMapText {
     // MARK: - バッジからの入口
 
     static var openFromBadge: String { L("行った県の地図を見る", "See your prefecture map") }
+
+    /// バッジ「都道府県」の詳しい画面の一行（2026-11-29 判断（札 #763））。何で数えているかと、次の段までの数。
+    /// 「写真の撮影地で 13 県。銀まで、あと 17 県です。」。いちばん上の段なら数だけ
+    static func badgeNote(count: Int, nextTier: String?, remaining: Int?) -> String {
+        let base = L("写真の撮影地で \(count) 県。", "\(count) prefectures from where your photos were taken.")
+        guard let nextTier, let remaining, remaining > 0 else { return base }
+        return L("\(base)\(nextTier)まで、あと \(remaining) 県です。",
+                 "\(base) \(remaining) more for \(nextTier).")
+    }
 
     /// 禁止語（試験が全文言を走査する）
     static let forbiddenWords = ["撮りどき", "捨てる", "注目スポット", "撮影地ガイド", "ガイドを見る", "この場所"]

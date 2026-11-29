@@ -1288,7 +1288,7 @@ struct MyPageView: View {
     /// 荷札の並び（決まった順・`TripTool`）。横に送る列と、大きな字の折り返しで同じものを使う
     @ViewBuilder
     private var tripToolTags: some View {
-        ForEach(TripTool.shown(trunkAvailable: trunkAvailability.isAvailable, stampBookReady: true)) { tool in
+        ForEach(TripTool.shown(trunkAvailable: trunkAvailability.isAvailable)) { tool in
             switch tool {
             case .plans:
                 NavigationLink { TripPlansView() } label: {
@@ -1308,9 +1308,6 @@ struct MyPageView: View {
                 // 旅のトランク（2026-10-17 owner 承認）。**口が読めたことのある人にだけ出す**（`TrunkAvailability`・`TripTool.shown`）。
                 // 貼っていないラベルの枚数を件数バッジで出す。数を見張るのはこの札の中だけ
                 MyPageTrunkRow(ownerName: model.profile?.name)
-            case .stampBook:
-                // 旅のスタンプ帳（札 #712）。荷札と最近の3つ・行き先は `StampBookToolTag`（`StampBookEntry` の1つの部品）。本人だけが見る帳面
-                StampBookToolTag()
             case .passBook:
                 // すれちがい帳（板 PassBook の戻り先がマイページ・2026-10-16）
                 NavigationLink { PassBookView() } label: {

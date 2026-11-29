@@ -1,15 +1,17 @@
 import SwiftUI
 
-/// 県の札（行った県マップ・札 #503・提案書 第2版）。押した県の帯の［詳しく］・候補の一覧・読み上げの操作「詳しく」で開く
-/// （2026-11-10 札 #510・案 A: 地図を押すと 1 回足すので、札は詳しく見る・日付を直す所になった）。
+/// 県の札（行った県マップ・札 #503）。地図・一覧で県を押すと開く。
 ///
-/// - 回数と「−」「＋」。**「−」は 1 回減らし、0 回で記録を外す。**「＋」は上限（99）で止まる。
-///   同じ日でも確かめずに足す（2026-11-10 owner「押した数だけ足す」）
+/// 2026-11-29 判断（札 #763）・案1（承認済みの頁: https://claude.ai/artifact/PUaGFFjg5bxSC8XU5XqMAr の「県を押した」）:
+/// - 頭に「行った 2 回」「写真 5 枚」。その下に**その県のスタンプ**（「スタンプ 3 / 68」・押した所と「まだ」）。
+///   スタンプ帳への入口はここ（マイページの「スタンプ帳」の荷札はなくした）。スタンプの節を押すと県のページ（`StampBookPageView`）
+/// - 「− 1 回」「＋ 1 回」。**「−」は 1 回減らし、0 回で記録を外す。写真の県は 1 回より減らせない**（写真で塗っているため）。
+///   「＋」は上限（99）で止まる。同じ日でも確かめずに足す（2026-11-10 owner「押した数だけ足す」）
 /// - 最近の日付を 3 つ。日付はあとから直せる
-/// - 写真から見つかった県（候補）には、記録にするのは本人だという一言と「記録する」「候補から外す」。
-///   **候補は数にも色にも入らない**
 /// - 近くの県を 3 つ（押し間違えた隣へそのまま移れる）
-/// - 主ボタンは真鍮の塗り＋墨（写真の無い画面・板どおり）。押せるものは 44pt 以上
+/// - 押せるものは、画面の上で 44pt 以上。下の高さ（`.medium`）のシートは浮いた形で中身を縮めて描く
+///   （Mac run 1911 で 0.9636 倍・44pt で組んだ当たりが 42.4pt）。だから札の中の当たりは `tapTarget`（46pt）で組み、
+///   「− 1 回」「＋ 1 回」は確かめの大きさ（`JPOutlineSize.confirm`・50pt）にする（札 #763 確かめ役 1）
 struct VisitedPrefectureCard: View {
 
     @ObservedObject var model: VisitedMapModel
@@ -17,29 +19,60 @@ struct VisitedPrefectureCard: View {
     let nearby: [String]
     let onClose: () -> Void
 
+    @EnvironmentObject private var environment: AppEnvironment
+    @EnvironmentObject private var auth: AuthStore
+    @ObservedObject private var stamps = StampBookModel.shared
+    /// 日付を直している記録（行を押すと、その下に暦を開く）
+    @State private var editingDay: Int?
+
     private var count: Int { model.record.count(prefecture) }
-    private var isCandidate: Bool { model.isCandidate(prefecture) }
-    private var wasDismissed: Bool { model.found.contains(prefecture) && model.record.dismissed.contains(prefecture) && count == 0 }
+    private var photoCount: Int { model.photosByPrefecture[prefecture]?.count ?? 0 }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: JPSpace.xl) {
-                header
-                counter
-                photosBlock
-                if count == 0 { recordBlock }
-                dates
-                if !nearby.isEmpty { nearbyBlock }
+        // スタンプの県のページをこの札の中で積む（閉じずに戻れる）
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: JPSpace.xl) {
+                    header
+                    stampsBlock
+                    counter
+                    photosBlock
+                    // 写真だけで塗った県（記録の日が無い）には日付の節を出さない（「行った 1 回」と「まだ記録がありません」が並ばないように）
+                    if !(model.record.isFromPhotos(prefecture) && model.record.days(prefecture).isEmpty) { dates }
+                    if !nearby.isEmpty { nearbyBlock }
+                }
+                .padding(.horizontal, JPSpace.l)
+                .padding(.top, JPSpace.m)
+                .padding(.bottom, JPSpace.xl)
             }
-            .padding(.horizontal, JPSpace.l)
-            .padding(.top, JPSpace.m)
-            .padding(.bottom, JPSpace.xl)
+            .background(WebTheme.sheet)
+            // UI テストのときだけ（見本 `-JPPreviewVisitedMap`）: 100pt 四方の見えない物差し。
+            // 浮いたシートは縮んで描かれる（run 1902・1907・1911）。試験はこの高さ ÷ 100 を倍率として記録する（measured）
+            .background(alignment: .topLeading) {
+                if PreviewSession.visitedMapSeed != nil {
+                    Color.clear
+                        .frame(width: Self.probeSide, height: Self.probeSide)
+                        .accessibilityElement()
+                        .accessibilityLabel("probe")
+                        .accessibilityIdentifier("visitedMap.card.probe")
+                }
+            }
+            .toolbar(.hidden, for: .navigationBar)
+            .navigationDestination(for: StampBookPage.self) { page in
+                StampBookPageView(page: page, book: stamps.book ?? .empty, spots: stamps.spots)
+            }
         }
-        .background(WebTheme.sheet)
         // 確かめと「取り消す」は札の中にも出す（親の画面の帯は札の下に隠れる）
         .overlay(alignment: .bottom) { VisitedBottomBar(model: model) }
+        // この起動でまだ作っていなければ帳面を作る（マイページの入口の行と同じ1つを見る）
+        .task(id: auth.userId) { await stamps.loadIfNeeded(userId: auth.userId, environment: environment) }
         .accessibilityIdentifier("visitedMap.card")
     }
+
+    /// UI テストの物差しの一辺（組んだ大きさ）
+    static let probeSide: CGFloat = 100
+    /// 札の中の行の当たり（縮んでも 44pt を割らない: 46 × 0.9636 = 44.3）
+    static let tapTarget: CGFloat = 46
 
     // MARK: - 見出し
 
@@ -58,6 +91,15 @@ struct VisitedPrefectureCard: View {
                     .font(JPFont.screenTitle)
                     .foregroundStyle(WebTheme.foreground)
                     .accessibilityAddTraits(.isHeader)
+                // 「行った 2 回」「写真 5 枚」。区切りの記号を使わず、余白で分ける
+                HStack(spacing: JPSpace.s) {
+                    Text(count > 0 ? VisitedMapText.visitedLine(count) : VisitedMapText.legendNone)
+                    if photoCount > 0 { Text(VisitedMapText.photoCountLine(photoCount)) }
+                }
+                .font(JPFont.number(JPTypeScale.footnote, weight: .regular, relativeTo: .footnote))
+                .foregroundStyle(WebTheme.text2)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("visitedMap.card.summary")
             }
             Spacer(minLength: 0)
         }
@@ -71,15 +113,7 @@ struct VisitedPrefectureCard: View {
         let photos = model.photosByPrefecture[prefecture] ?? []
         if !photos.isEmpty {
             VStack(alignment: .leading, spacing: JPSpace.xs) {
-                // 題と枚数は区切りの記号を使わず、余白と字（枚数は等幅の数字）で分ける
-                HStack(alignment: .firstTextBaseline, spacing: JPSpace.xs) {
-                    Text(L("\(prefecture)で撮った写真", "Your photos in \(prefecture)"))
-                        .font(JPFont.footnote)
-                        .foregroundStyle(WebTheme.text2)
-                    Text(L("\(photos.count) 枚", Plural.count(photos.count, "photo")))
-                        .font(JPFont.number(JPTypeScale.footnote, weight: .regular, relativeTo: .footnote))
-                        .foregroundStyle(WebTheme.text3)
-                }
+                // 枚数は頭の「写真 5 枚」で言う
                 HStack(spacing: 2) {
                     ForEach(photos.prefix(4)) { photo in
                         PhotoFrame(photo: photo, aspect: 1, corner: 0)
@@ -96,75 +130,119 @@ struct VisitedPrefectureCard: View {
         }
     }
 
-    // MARK: - 回数
+    // MARK: - スタンプ（2026-11-29 判断（札 #763））
 
-    private var counter: some View {
-        HStack(spacing: JPSpace.m) {
-            stepButton(systemName: "minus", label: VisitedMapText.removeVisit, enabled: count > 0,
-                       id: "visitedMap.card.minus") { model.remove(prefecture) }
-            VStack(spacing: 0) {
-                Text(count > 0 ? VisitedPrefectures.countText(count) : "–")
-                    .font(JPFont.figureLarge)
-                    .foregroundStyle(WebTheme.foreground)
-                Text(count > 0 ? L("回", count == 1 ? "time" : "times") : VisitedMapText.legendNone)
-                    .font(JPFont.caption)
-                    .foregroundStyle(WebTheme.text2)
+    private var stampColumns: [GridItem] { Array(repeating: GridItem(.flexible(), spacing: JPSpace.xs), count: 3) }
+
+    /// その県のスタンプ。紙の地に押す（朱肉の色は黒い地で読めない・`StampBookView` の注記）。
+    /// 札には 5 つまでと「まだ」を1つ。全部は節を押して県のページで見る
+    @ViewBuilder
+    private var stampsBlock: some View {
+        if let book = stamps.book {
+            let here = book.stamps(in: prefecture)
+            let total = book.totals[prefecture]
+            let remaining = book.remaining(in: prefecture) ?? 1
+            VStack(alignment: .leading, spacing: JPSpace.xs) {
+                NavigationLink(value: StampBookPage.prefecture(prefecture)) {
+                    HStack(alignment: .firstTextBaseline, spacing: JPSpace.xs) {
+                        Text(eyebrow: VisitedMapText.stamps)
+                            .jpEyebrow()
+                            .foregroundStyle(WebTheme.accent)
+                        Spacer(minLength: JPSpace.xs)
+                        Text(VisitedMapText.stampRatio(here.count, total: total))
+                            .font(JPFont.number(JPTypeScale.footnote, weight: .regular, relativeTo: .footnote))
+                            .foregroundStyle(WebTheme.text2)
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(WebTheme.text2)
+                            .accessibilityHidden(true)
+                    }
+                    .frame(minHeight: Self.tapTarget)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(VisitedMapText.stampRatioSpoken(here.count, total: total))
+                .accessibilityAddTraits(.isButton)
+                .accessibilityIdentifier("visitedMap.card.stamps")
+                if here.isEmpty && remaining == 0 {
+                    EmptyView()
+                } else if here.isEmpty {
+                    Text(VisitedMapText.noStampsHere)
+                        .font(JPFont.footnote)
+                        .foregroundStyle(WebTheme.text3)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    StampPaper {
+                        LazyVGrid(columns: stampColumns, spacing: JPSpace.xs) {
+                            ForEach(here.prefix(remaining > 0 ? 5 : 6)) { stamp in
+                                StampView(stamp: stamp).padding(JPSpace.xxs)
+                            }
+                            if remaining > 0 { StampEmptySlot(text: VisitedMapText.stampNotYet) }
+                        }
+                    }
+                    .accessibilityElement(children: .contain)
+                }
             }
-            .frame(minWidth: 72)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(count > 0 ? VisitedMapText.visitCountSpoken(count) : VisitedMapText.legendNone)
-            stepButton(systemName: "plus", label: VisitedMapText.addVisit,
-                       enabled: count < VisitedPrefectures.maxCount,
-                       id: "visitedMap.card.plus") { model.add(prefecture) }
-            Spacer(minLength: 0)
-        }
-    }
-
-    private func stepButton(systemName: String, label: String, enabled: Bool, id: String,
-                            action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: systemName)
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(enabled ? WebTheme.foreground : WebTheme.text3)
-                .frame(width: WebTheme.minTapTarget, height: WebTheme.minTapTarget)
-                .background(Circle().strokeBorder(WebTheme.line, lineWidth: JPStroke.hairline))
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .disabled(!enabled)
-        .accessibilityLabel(label)
-        .accessibilityIdentifier(id)
-    }
-
-    // MARK: - 記録する（0 回のとき）
-
-    private var recordBlock: some View {
-        VStack(alignment: .leading, spacing: JPSpace.s) {
-            if isCandidate {
-                Text(VisitedMapText.candidateNote)
+        } else if stamps.phase == .failed {
+            HStack(spacing: JPSpace.xs) {
+                Text(VisitedMapText.stampsUnavailable)
                     .font(JPFont.footnote)
                     .foregroundStyle(WebTheme.text2)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Button { model.add(prefecture) } label: {
-                Text(VisitedMapText.record).jpPillButton(.accent)
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("visitedMap.card.record")
-            if isCandidate {
-                Button { model.dismissCandidate(prefecture) } label: {
-                    Text(VisitedMapText.dismissCandidate).jpPillButton(.outline)
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("visitedMap.card.dismiss")
-            } else if wasDismissed {
-                Button { model.restoreCandidate(prefecture) } label: {
-                    Text(VisitedMapText.restoreCandidate)
-                        .font(JPFont.body)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Button { Task { await stamps.load(userId: auth.userId, environment: environment) } } label: {
+                    Text(VisitedMapText.retry)
+                        .font(JPFont.footnote.weight(.semibold))
                         .foregroundStyle(WebTheme.accent)
-                        .frame(maxWidth: .infinity, minHeight: JPHeight.secondaryButton)
+                        .frame(minWidth: Self.tapTarget, minHeight: Self.tapTarget)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityIdentifier("visitedMap.card.stamps.retry")
+            }
+        } else if stamps.phase == .loading {
+            // 読み込み中は節の高さだけ取っておく（読み終わったあとに下の行が飛ばないよう、骨格の行を1つ）
+            JPLoadingState(kind: .rows)
+                .frame(maxHeight: 120)
+                .accessibilityIdentifier("visitedMap.card.stamps.loading")
+        }
+    }
+
+    // MARK: - 回数
+
+    /// 「− 1 回」「＋ 1 回」（線のボタンを横に2つ）。写真の県は 1 回より減らせない
+    private var counter: some View {
+        let canRemove = model.record.canRemove(prefecture)
+        return VStack(alignment: .leading, spacing: JPSpace.xs) {
+            HStack(spacing: JPSpace.xs) {
+                Button { model.remove(prefecture) } label: {
+                    Text(VisitedMapText.minusOne)
+                        .jpOutlineButton(.confirm, fullWidth: true)
+                        .opacity(canRemove ? 1 : StampBookEntry.disabledOpacity)
+                }
+                .buttonStyle(.plain)
+                .disabled(!canRemove)
+                .accessibilityLabel(VisitedMapText.removeVisit)
+                .accessibilityIdentifier("visitedMap.card.minus")
+                Button { model.add(prefecture) } label: {
+                    Text(VisitedMapText.plusOne)
+                        .jpOutlineButton(.confirm, fullWidth: true)
+                        .opacity(count < VisitedPrefectures.maxCount ? 1 : StampBookEntry.disabledOpacity)
+                }
+                .buttonStyle(.plain)
+                .disabled(count >= VisitedPrefectures.maxCount)
+                .accessibilityLabel(VisitedMapText.addVisit)
+                .accessibilityIdentifier("visitedMap.card.plus")
+            }
+            if model.record.isFromPhotos(prefecture) && !canRemove {
+                Text(VisitedMapText.photoFloorNote)
+                    .font(JPFont.caption)
+                    .foregroundStyle(WebTheme.text3)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if count >= VisitedPrefectures.maxCount {
+                Text(VisitedMapText.limitReached(prefecture))
+                    .font(JPFont.caption)
+                    .foregroundStyle(WebTheme.text3)
             }
         }
     }
@@ -193,17 +271,43 @@ struct VisitedPrefectureCard: View {
         }
     }
 
+    /// 日付の行。**行全体が押せる**（46pt・札 #763 確かめ役）。押すと、その下に暦を開く。
+    /// 前は系統の小さな日付のボタン（`.compact`）で、押せる所が字の大きさしかなかった
     private func dateRow(index: Int, day: String) -> some View {
+        let editing = editingDay == index
         let binding = Binding<Date>(
             get: { VisitedDay.date(from: day) ?? Date() },
             set: { model.changeDay(prefecture, at: index, to: VisitedDay.string(from: $0)) })
-        return HStack {
-            DatePicker(day, selection: binding,
-                       in: Date(timeIntervalSince1970: 0)...Date(), displayedComponents: .date)
-                .labelsHidden()
-                .frame(minHeight: WebTheme.minTapTarget, alignment: .leading)
-                .accessibilityLabel(L("\(day) の記録の日付", "Visit dated \(day)"))
-            Spacer(minLength: 0)
+        return VStack(alignment: .leading, spacing: JPSpace.xs) {
+            Button { editingDay = editing ? nil : index } label: {
+                HStack(spacing: JPSpace.s) {
+                    Text(VisitedMapText.dayText(day))
+                        .font(JPFont.number(JPTypeScale.body, weight: .regular, relativeTo: .body))
+                        .foregroundStyle(WebTheme.foreground)
+                    Spacer(minLength: JPSpace.xs)
+                    Text(editing ? VisitedMapText.doneEditingDay : VisitedMapText.editDay)
+                        .font(JPFont.footnote.weight(.semibold))
+                        .foregroundStyle(WebTheme.accent)
+                }
+                .padding(.horizontal, JPSpace.s)
+                .frame(maxWidth: .infinity, minHeight: Self.tapTarget, alignment: .leading)
+                .background(WebTheme.card, in: RoundedRectangle(cornerRadius: JPRadius.field))
+                .contentShape(RoundedRectangle(cornerRadius: JPRadius.field))
+            }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(L("\(VisitedMapText.dayText(day)) の記録", "Visit on \(VisitedMapText.dayText(day))"))
+            .accessibilityHint(editing ? VisitedMapText.doneEditingDay : VisitedMapText.editDay)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityIdentifier("visitedMap.card.date.\(index)")
+            if editing {
+                DatePicker(day, selection: binding,
+                           in: Date(timeIntervalSince1970: 0)...Date(), displayedComponents: .date)
+                    .datePickerStyle(.graphical)
+                    .labelsHidden()
+                    .tint(WebTheme.accent)
+                    .accessibilityIdentifier("visitedMap.card.date.picker")
+            }
         }
     }
 
@@ -224,14 +328,14 @@ struct VisitedPrefectureCard: View {
                                                               : VisitedMapText.legendNone)
                                 .font(JPFont.caption).foregroundStyle(WebTheme.text2)
                         }
-                        .frame(maxWidth: .infinity, minHeight: WebTheme.minTapTarget)
+                        .frame(maxWidth: .infinity, minHeight: Self.tapTarget)
                         .overlay(RoundedRectangle(cornerRadius: JPRadius.field)
                             .strokeBorder(WebTheme.line, lineWidth: JPStroke.hairline))
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(VisitedMapText.prefectureAccessibility(
-                        name, count: model.record.count(name), isCandidate: model.isCandidate(name)))
+                        name, count: model.record.count(name), fromPhotos: model.record.isFromPhotos(name)))
                     .accessibilityIdentifier("visitedMap.card.nearby.\(name)")
                 }
             }

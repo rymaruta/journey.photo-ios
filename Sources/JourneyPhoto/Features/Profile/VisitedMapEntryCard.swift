@@ -15,14 +15,34 @@ extension PrefectureMapGeometry {
 /// マイページ「旅の記録」の下の札「行った県 31/47」（札 #503・提案書 第2版）。押すと専用の画面（`VisitedMapScreen`）。
 /// 右の薄い絵は**色の段の縮図**（見るだけ。県を押せる地図は画面の中）。
 ///
-/// - 数は端末の記録（`VisitedPrefectureStore`）から。読み上げは「行った県、31 / 47、ボタン」
+/// - 数は端末の記録（`VisitedPrefectureStore`）と、写真で分かった県（`VisitedPhotoPrefectures`・行った県の画面と同じ置き場）を
+///   合わせたもの。画面で写真を読み直したら、戻ったときにこの数も新しくなる
+///   読み上げは「行った県、31 / 47、スタンプ 12、ボタン」
 /// - 形は既存の札と同じ（角 14・行 64・板の `.card`）。数は SF の等幅数字
 /// - 記録が 0 でも出す（空の状態と「47県ぜんぶ行った」はこの先の画面にある）
-/// - **この数は硬貨・バッジ・家具・Pro にも他人にも関係しない**（本人の記録）。バッジ「都道府県」の数とは別
+/// - **この数は硬貨・バッジ・家具・Pro にも他人にも関係しない**（本人の記録）
+///
+/// 2026-11-29 判断（札 #763）: 数の右に「スタンプ 12」（マイページの「スタンプ帳」の荷札をなくし、入口をここへまとめた）。
+/// 帳面はこの起動でまだ作っていないときだけ読む（前の荷札と同じ・マイページを開くたびには読まない）
 struct VisitedMapEntryCard: View {
 
     @EnvironmentObject private var auth: AuthStore
-    @State private var record = VisitedPrefectures()
+    @EnvironmentObject private var environment: AppEnvironment
+    @ObservedObject private var stamps = StampBookModel.shared
+    @ObservedObject private var photoPrefectures = VisitedPhotoPrefectures.shared
+    @State private var stored = VisitedPrefectures()
+
+    /// 札に出す記録（端末の記録に写真の県を重ねる）
+    private var record: VisitedPrefectures {
+        var record = stored
+        record.setPhotoPrefectures(photoPrefectures.prefectures(for: auth.userId))
+        return record
+    }
+
+    private var stampCount: Int? {
+        guard let book = stamps.book, !book.isEmpty else { return nil }
+        return book.stamps.count
+    }
 
     /// 札の縮図の幅と高さ
     nonisolated static let thumbnailSize = CGSize(width: 44, height: 50)
@@ -36,9 +56,13 @@ struct VisitedMapEntryCard: View {
                     Text(VisitedMapText.title)
                         .font(JPFont.rowTitle)
                         .foregroundStyle(WebTheme.foreground)
-                    Text(VisitedMapText.ratio(record.visitedCount))
-                        .font(JPFont.mono(JPTypeScale.footnote, relativeTo: .footnote))
-                        .foregroundStyle(WebTheme.text2)
+                    // 「47 / 47」と「スタンプ 12」は区切りの記号を使わず、余白で分ける
+                    HStack(spacing: JPSpace.s) {
+                        Text(VisitedMapText.ratio(record.visitedCount))
+                        if let stampCount { Text(VisitedMapText.stampCount(stampCount)) }
+                    }
+                    .font(JPFont.mono(JPTypeScale.footnote, relativeTo: .footnote))
+                    .foregroundStyle(WebTheme.text2)
                 }
                 Spacer(minLength: 0)
                 VisitedMapThumbnail(counts: record.counts)
@@ -58,11 +82,14 @@ struct VisitedMapEntryCard: View {
         .buttonStyle(.plain)
         .padding(.horizontal, ProfileV2.gutter)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(VisitedMapText.entryAccessibility(record.visitedCount))
+        .accessibilityLabel(VisitedMapText.entryAccessibility(record.visitedCount, stamps: stampCount))
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("profile.visitedMap")
-        .task(id: auth.userId) { record = Self.load(for: auth.userId) }
-        .onAppear { record = Self.load(for: auth.userId) }
+        .task(id: auth.userId) {
+            stored = Self.load(for: auth.userId)
+            await stamps.loadIfNeeded(userId: auth.userId, environment: environment)
+        }
+        .onAppear { stored = Self.load(for: auth.userId) }
     }
 
     /// 札に出す記録。ふだんは端末の記録（`VisitedPrefectureStore`）。

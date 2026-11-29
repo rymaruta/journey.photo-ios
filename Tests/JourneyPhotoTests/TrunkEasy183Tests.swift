@@ -329,27 +329,17 @@ final class TravelScreens183Tests: XCTestCase {
             "{\"id\":\"\(id)\",\"src\":\"/uploads/\(id).jpg\",\"location\":\"\(location)\"}".utf8))
     }
 
-    /// 🔴 候補のチップを押すとその場で記録（札を開かない）。取り消しで戻る
+    /// 県の札の写真（その県で撮った自分の写真）と、まれに使う2つの「…」への畳み。
+    /// 2026-11-29 判断（札 #763）: 写真の候補のチップはなくした（写真の県は押さなくても塗る・`VisitedMapModelTests`）
     @MainActor
-    func testCandidateChipRecordsAtOnce() async throws {
+    func testCardPhotosAndMoreMenu() async throws {
         let d = UserDefaults(suiteName: UUID().uuidString)!
         let m = VisitedMapModel(store: VisitedPrefectureStore(defaults: d))
         m.open(userId: "u")
         m.applyPhotos([try photo("a", location: "長野県"), try photo("b", location: "長野県")], spots: [])
-        XCTAssertEqual(m.candidates, ["長野県"])
-        m.recordCandidate("長野県")
-        XCTAssertEqual(m.record.count("長野県"), 1)
-        XCTAssertNil(m.selected, "札を開いた")
-        XCTAssertEqual(m.toast?.offersUndo, true, "取り消しが無い")
-        m.undo()
-        XCTAssertEqual(m.record.count("長野県"), 0)
-        // 候補でない県は押しても記録しない
-        m.recordCandidate("沖縄県")
-        XCTAssertEqual(m.record.count("沖縄県"), 0)
-        // 県の札の写真（その県で撮った自分の写真）
         XCTAssertEqual(m.photosByPrefecture["長野県"]?.map(\.id), ["a", "b"])
         let screen = try source("Features/Profile/VisitedMapScreen.swift")
-        XCTAssertTrue(screen.contains("Button { model.recordCandidate(name) }"))
+        XCTAssertFalse(screen.contains("recordCandidate"), "候補のチップが残っている")
         XCTAssertTrue(screen.contains("\"visitedMap.more\""), "「…」に畳んでいない")
         XCTAssertFalse(screen.contains("textButton(VisitedMapText.allVisited47"), "足元の行が残っている")
         XCTAssertTrue(try source("Features/Profile/VisitedPrefectureCard.swift").contains("photosBlock"))
@@ -504,7 +494,7 @@ final class NoDotSeparator183Tests: XCTestCase {
         }
         // 実際の文
         for text in [TrunkLidCopy.hint(0), TrunkLidCopy.hint(1), TrunkPartsOfflineCopy.detail,
-                     TrunkText.arrivalStuckNotice(count: 2, left: 1), VisitedMapText.recordCandidateAction,
+                     TrunkText.arrivalStuckNotice(count: 2, left: 1), VisitedMapText.breakdown(fromPhotos: 13, byHand: 34),
                      TrunkGachaText.afterUnsure(coinsBefore: 1, coinsAfter: nil)] {
             XCTAssertFalse(text.contains(" · "), "「·」で区切っている: \(text)")
         }

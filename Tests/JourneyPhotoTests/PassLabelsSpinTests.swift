@@ -207,6 +207,29 @@ final class PassLabelsSpinTests: XCTestCase {
         XCTAssertEqual(c(-30, -30, 0.6, reduce: true), PassSpinGesture.Outcome.none)
     }
 
+    /// 🔴 2026-11-29（札 #763・Mac run 1926）: 勢いの見込みが境目に届かなくても、短く速く払えば次へ進む。
+    /// 見込みだけで進む・速さだけで進む・どちらも足りなければ回る。距離は見た目の量で渡す
+    func testFlickBySpeedEvenWhenThePredictionIsShort() {
+        func c(_ t: Double, _ p: Double, _ d: Double) -> PassSpinGesture.Outcome {
+            PassSpinGesture.classify(translation: t, predicted: p, duration: d, onCard: true, reduceMotion: false,
+                                     swipeDistance: 90)
+        }
+        // run 1926 の5回目: 80pt を 0.018 秒（見込み -195.4）→ 前は回っていた
+        XCTAssertEqual(c(-80, -195.4, 0.018), .next, "速く払ったのに、見込みが 200 に届かず回った")
+        XCTAssertEqual(c(80, 150, 0.05), .previous, "速さだけで前へ戻らない")
+        // 見込みだけで進む（動いた量が少なくても）
+        XCTAssertEqual(c(-20, -300, 0.1), .next)
+        // どちらも足りない: 少しだけ動かした（速さ 50/0.2 = 250pt/秒）・ゆっくり回した
+        XCTAssertEqual(c(-50, -120, 0.2), .rotate, "ゆっくり回したのに次へ進んだ")
+        XCTAssertEqual(c(-30, -100, 0.01), .rotate, "動いた量が少ないのに払いと数えた")
+        // 0.25 秒を過ぎた・動いた量が大きい（回す）は今までどおり
+        XCTAssertEqual(c(-80, -150, 0.3), .rotate)
+        XCTAssertEqual(c(-130, -150, 0.05), .rotate)
+        // 縮めた券（0.67 倍）: 券の上で 150 動いた指は、見た目では 100。見た目で比べれば払い
+        let scale = 0.67
+        XCTAssertEqual(c(-150 * scale, -195 * scale, 0.03), .next, "縮めた券の上の払いを、縮める前の量で比べた")
+    }
+
     /// 🔴 0.25 秒を過ぎた瞬間に回りが跳ばない（弱めた回りから少しずつ指の量へ寄せる）
     func testLiveYawDoesNotJump() {
         for dx in [-300.0, -120, 80, 300] {
