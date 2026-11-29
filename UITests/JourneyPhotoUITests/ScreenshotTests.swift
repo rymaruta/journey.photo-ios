@@ -11251,7 +11251,7 @@ final class ScreenshotTests: JPUITestCase {
         let firstTitle = card.label
         // 「出さない」: ⋯ → 「この観光スポットは出さない」。次の候補に替わるか、札が消える
         let menu = app.buttons["home.firstPhoto.menu"].firstMatch
-        if menu.exists, menu.isHittable {
+        if isOnScreen(menu, in: app) {
             XCTAssertGreaterThanOrEqual(menu.frame.height, 44, "誘いの札の ⋯ の当たりが 44pt 未満")
             menu.tap()
             let mute = app.buttons["この観光スポットは出さない"].firstMatch
@@ -11261,6 +11261,7 @@ final class ScreenshotTests: JPUITestCase {
                 let next = app.buttons["home.firstPhoto"].firstMatch
                 if next.exists {
                     bringTopCardIntoView(next, in: app)
+                    Thread.sleep(forTimeInterval: 1)
                     XCTAssertNotEqual(next.label, firstTitle, "「出さない」を選んだ観光スポットがまた出た")
                 }
                 shoot(app, "120n-ホーム（最初の1枚の誘い・出さないを選んだ後）")
@@ -11271,7 +11272,8 @@ final class ScreenshotTests: JPUITestCase {
             note(app, "最初の1枚の誘い", "次の候補が無い（札が消えた）")
             return
         }
-        bringTopCardIntoView(post, in: app)
+        bringTopCardIntoView(app.buttons["home.firstPhoto"].firstMatch, in: app)
+        guard expect(isOnScreen(post, in: app), "画面に入った「載せる」", app) else { return }
         XCTAssertGreaterThanOrEqual(post.frame.height, 44, "「載せる」の当たりが 44pt 未満")
         post.tap()
         // 投稿の画面の観光スポットの帯（`UploadView.spotBanner`）。投稿はしない（「投稿する」は押さない）
@@ -11281,16 +11283,25 @@ final class ScreenshotTests: JPUITestCase {
         shoot(app, "120o-投稿（最初の1枚の誘いから・観光スポットが入った）")
     }
 
-    /// 横にめくる上の札の並びで、札（の中のボタン）が見えるまで左へめくる（3回まで）
+    /// 横にめくる上の札の並びで、札が画面の幅に入るまで左へめくる（3回まで）。
+    /// 2026-11-29 Mac run 1919: 画面の外（右）の札でも `isHittable` が true になり、めくらずに先へ進んで、⋯ の当たりを
+    /// 「画面の外で決められない」で落ちた。**枠が画面の幅に入ったか**で見る
     private func bringTopCardIntoView(_ element: XCUIElement, in app: XCUIApplication) {
         var tries = 0
-        while !element.isHittable, tries < 3 {
+        while !isOnScreen(element, in: app), tries < 3 {
             let y = element.frame.midY / max(app.frame.height, 1)
             app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: y))
                 .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: y)))
             Thread.sleep(forTimeInterval: 1)
             tries += 1
         }
+    }
+
+    /// 要素の枠が画面の幅の中にあるか（横にめくる並びの外は false）
+    private func isOnScreen(_ element: XCUIElement, in app: XCUIApplication) -> Bool {
+        guard element.exists else { return false }
+        let frame = element.frame, screen = app.frame
+        return !frame.isEmpty && frame.minX >= screen.minX - 1 && frame.maxX <= screen.maxX + 1
     }
 
     /// **つまむと地図**（2026-11-12 札 #543・章 段1）。ホームの写真を開き、写真の詳細の写真をつまんで縮め、
