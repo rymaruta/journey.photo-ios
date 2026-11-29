@@ -377,23 +377,13 @@ final class PostLimitsTests: XCTestCase {
         XCTAssertEqual(status, String(repeating: "😀", count: 30))
     }
 
-    /// 🔴 **色の丸は Web と同じ 36・押せる枠 44 で、393pt 幅の端末のフォームの行に収まる。**
-    /// 8色＋「なし」を1行（44×9＝396）に並べると行に入らず「7個＋2行目」に割れていた。
-    /// フォームの行の中身は 393 − 左右の外の余白 16〜20 − 行の中の余白 16〜20 ≈ 313〜329
-    func testThemeColorRowsFitAFormRow() {
+    /// 🔴 **色の丸は Web と同じ 36・押せる枠 44。** 虹の丸の継ぎ目が途切れない
+    /// （2026-11-29 判断: 見本の8色は外し、虹の丸と「なし」の1行だけ。幅は 44＋札で行に余る）
+    func testThemeColorSwatchSizesAndRainbow() {
         XCTAssertEqual(ThemeColorLayout.swatch, 36)
         XCTAssertEqual(ThemeColorLayout.target, 44)
-        XCTAssertEqual(ThemeColorLayout.rows.flatMap { $0 }, ThemeColor.presets, "色が抜けた・並びが変わった")
-        XCTAssertLessThanOrEqual(ThemeColorLayout.widestRow, 393 - 2 * 20 - 2 * 20,
-                                 "393pt 幅の端末でフォームの行に入らない")
-    }
-
-    /// 🔴 **「自由に選ぶ」の丸を足しても最後の行は入る**（4色＋丸＋「なし」＝ 44×5＋56−4＝272）
-    func testCustomSwatchFitsTheLastRow() {
-        XCTAssertEqual(ThemeColorLayout.widestRow,
-                       CGFloat(ThemeColorLayout.rows.last?.count ?? 0) * 44 + 44 + ThemeColorLayout.noneWidth - 4,
-                       "最後の行に「自由に選ぶ」の丸の幅が入っていない")
-        XCTAssertLessThanOrEqual(ThemeColorLayout.widestRow, 393 - 2 * 20 - 2 * 20)
+        XCTAssertEqual(ThemeColorLayout.ringGap + ThemeColorLayout.ringWidth, ThemeColorLayout.inset,
+                       "選んだ印の輪が押せる枠からはみ出す")
         XCTAssertEqual(ThemeColorLayout.rainbow.first, ThemeColorLayout.rainbow.last, "虹の継ぎ目が途切れる")
         XCTAssertTrue(ThemeColorLayout.rainbow.allSatisfy(ThemeColor.isValid))
     }

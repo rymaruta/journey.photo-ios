@@ -90,9 +90,10 @@ final class TagChipTests: XCTestCase {
 /// アプリでだけ色が付く（見え方が割れる）。
 final class ThemeColorTests: XCTestCase {
 
-    func testPresetsMatchTheWeb() {
-        XCTAssertEqual(ThemeColor.presets.count, 8)
-        XCTAssertEqual(ThemeColor.presets.first, "#38bdf8")
+    /// 🔴 **2026-11-29 判断（owner）: 見本の8色は無い。** 色選びを空から開いた最初の色だけが残る（Web と同じ空色）
+    func testPickerStartsAtTheWebSkyBlue() {
+        XCTAssertEqual(ThemeColor.pickerStart, "#38bdf8")
+        XCTAssertTrue(ThemeColor.isValid(ThemeColor.pickerStart))
     }
 
     func testOnlySixDigitHexIsAccepted() {
@@ -141,9 +142,9 @@ final class ThemeColorTests: XCTestCase {
         }
     }
 
-    /// 保存した色を読み直して変換し直すと同じ色（見本8色と、段ごとの色）
+    /// 保存した色を読み直して変換し直すと同じ色（前の見本の色と、段ごとの色）
     func testHexRoundTrips() throws {
-        var samples = ThemeColor.presets
+        var samples = Self.formerPresets
         for v in stride(from: 0, through: 255, by: 17) {
             samples.append(ThemeColor.hex(UInt32(v) << 16 | UInt32(255 - v) << 8 | UInt32(v / 2)))
         }
@@ -156,19 +157,42 @@ final class ThemeColorTests: XCTestCase {
         XCTAssertEqual(ThemeColor.hex(red: upper.red, green: upper.green, blue: upper.blue), "#a78bfa")
     }
 
-    /// 🔴 **見本に無い色（Web で選んだ色も）は「自由に選ぶ」の丸が選ばれている。**
-    /// 以前はどの丸にも印が付かず、何も選んでいないように見えた
-    func testColorsOutsideThePresetsAreCustom() {
-        XCTAssertTrue(ThemeColor.isCustom("#123456"))
-        XCTAssertTrue(ThemeColor.isCustom("#ABCDEF"))
-        XCTAssertFalse(ThemeColor.isCustom("#38bdf8"), "見本の色は見本の丸")
-        XCTAssertFalse(ThemeColor.isCustom("#38BDF8"), "大文字でも見本の色")
-        XCTAssertFalse(ThemeColor.isCustom(""), "なし")
-        XCTAssertFalse(ThemeColor.isCustom("red"), "読めない値は塗らない")
-        for preset in ThemeColor.presets { XCTAssertFalse(ThemeColor.isCustom(preset), preset) }
+    /// 2026-11-28 までの見本の8色（Web の `THEME_COLOR_PRESETS`）。**この色で保存してある人がいる**ので、
+    /// 欄から外した後も同じように扱えるかを、この並びで確かめる
+    static let formerPresets = ["#38bdf8", "#34d399", "#f472b6", "#a78bfa",
+                                "#fb7185", "#fbbf24", "#f97316", "#22d3ee"]
+
+    /// 🔴 **2026-11-29 判断: 色が入っていれば虹の丸が選ばれている**（ここ・Web で選んだ色も、前の見本の色も）。
+    /// 見本を外したので、前の見本の色を持つ人が「何も選んでいない」に見えてはいけない
+    func testAnyStoredColorIsChosenOnTheRainbowSwatch() {
+        XCTAssertTrue(ThemeColor.isChosen("#123456"))
+        XCTAssertTrue(ThemeColor.isChosen("#ABCDEF"))
+        XCTAssertTrue(ThemeColor.isChosen("#38BDF8"), "大文字で入っていた前の見本の色")
+        for color in Self.formerPresets { XCTAssertTrue(ThemeColor.isChosen(color), "前の見本の色 \(color)") }
+        XCTAssertFalse(ThemeColor.isChosen(""), "なし")
+        XCTAssertFalse(ThemeColor.isChosen("red"), "読めない値は塗らない（「なし」が選ばれる）")
+        XCTAssertFalse(ThemeColor.isChosen("#fff"), "3桁は Web も無視する")
     }
 
-    /// 🔴 **2026-10-16 判断: 黒い地で見えにくい色（3:1 未満）だけ知らせる。** 見本8色と「なし」には出さない
+    /// 🔴 **前の見本の色を持つ人の保存は変わらない。** 欄を開いて何も触らずに保存しても色は送らない
+    /// （消さない・書き換えない）。「なし」を押せば空文字で送る（＝消す）
+    func testFormerPresetColorSurvivesSaving() throws {
+        let original = ProfileDraft(displayName: "旅人", themeColor: "#34d399")
+        var untouched = original
+        untouched.displayName = "旅人2"
+        let patch = try XCTUnwrap(ProfileDraft.patch(from: original, to: untouched))
+        XCTAssertNil(patch.themeColor, "触っていない色を送っている")
+
+        var cleared = original
+        cleared.themeColor = ""
+        XCTAssertEqual(ProfileDraft.patch(from: original, to: cleared)?.themeColor, "", "「なし」で空にしていない")
+
+        var picked = original
+        picked.themeColor = try XCTUnwrap(ThemeColor.nextValue(picked: "#C0FFEE", current: original.themeColor))
+        XCTAssertEqual(ProfileDraft.patch(from: original, to: picked)?.themeColor, "#c0ffee", "虹で選んだ色を小文字で送っていない")
+    }
+
+    /// 🔴 **2026-10-16 判断: 黒い地で見えにくい色（3:1 未満）だけ知らせる。** 前の見本の色と「なし」には出さない
     func testOnlyColorsTooDarkForBlackAreFlagged() {
         XCTAssertTrue(ThemeColor.isHardToSeeOnBlack("#000000"))
         XCTAssertTrue(ThemeColor.isHardToSeeOnBlack("#202040"))
@@ -177,7 +201,7 @@ final class ThemeColorTests: XCTestCase {
         XCTAssertFalse(ThemeColor.isHardToSeeOnBlack("#ffffff"))
         XCTAssertFalse(ThemeColor.isHardToSeeOnBlack(""))
         XCTAssertFalse(ThemeColor.isHardToSeeOnBlack("garbage"))
-        for preset in ThemeColor.presets { XCTAssertFalse(ThemeColor.isHardToSeeOnBlack(preset), preset) }
+        for color in Self.formerPresets { XCTAssertFalse(ThemeColor.isHardToSeeOnBlack(color), color) }
     }
 
     /// 🔴 **色選びから同じ色が返ってきたら書かない**（開いて閉じただけで「編集した」にならない）。
@@ -221,15 +245,16 @@ final class ThemeColorFieldSourceTests: XCTestCase {
     }
 
     /// 🔴 **2026-10-16 判断: 選んでいる印は真鍮で、既にある `WebTheme` の定数を使う**。
-    /// 輪を `.primary`（白）に戻す・「なし」を白の塗りに戻すと落ちる
+    /// 輪を `.primary`（白）に戻す・「なし」を白の塗りに戻すと落ちる。
+    /// 🔴 **2026-11-29 判断: 見本の丸は無く、虹の丸と「なし」のどちらか1つが選ばれる**（`isChosen` で分ける）
     func testSelectionMarksUseTheBrassTokens() throws {
         let code = try source()
-        XCTAssertTrue(code.contains(".strokeBorder(WebTheme.accent, lineWidth: ThemeColorLayout.ringWidth)"),
-                      "見本の丸の輪が真鍮でない")
-        XCTAssertTrue(code.contains(".strokeBorder(isCustom ? WebTheme.accent : Color.white.opacity(0.3),"),
-                      "「自由に選ぶ」丸の輪が真鍮でない")
-        XCTAssertTrue(code.contains("themeColor.isEmpty ? WebTheme.accentText : WebTheme.muted"), "「なし」の字が墨でない")
-        XCTAssertTrue(code.contains("themeColor.isEmpty ? WebTheme.accentFill : WebTheme.surface"), "「なし」の塗りが真鍮でない")
+        XCTAssertTrue(code.contains(".strokeBorder(isChosen ? WebTheme.accent : Color.white.opacity(0.3),"),
+                      "虹の丸の輪が真鍮でない")
+        XCTAssertTrue(code.contains("isChosen ? WebTheme.muted : WebTheme.accentText"), "「なし」の字が墨でない")
+        XCTAssertTrue(code.contains("isChosen ? WebTheme.surface : WebTheme.accentFill"), "「なし」の塗りが真鍮でない")
+        XCTAssertFalse(code.contains("func swatch("), "見本の色の丸が残っている")
+        XCTAssertFalse(code.contains("ThemeColorLayout.rows"), "見本の色の並びが残っている")
         XCTAssertFalse(code.contains(".primary"), "白（.primary）の選択の印が残っている")
         XCTAssertFalse(code.contains("accentBackground"), "「なし」が白の塗りのまま")
     }

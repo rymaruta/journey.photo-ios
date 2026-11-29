@@ -9396,6 +9396,67 @@ final class ScreenshotTests: JPUITestCase {
         shoot(app, "104d-ほかの人からの見え方")
     }
 
+    /// **プロフィールの編集の「プロフィールの色」**（2026-11-29 owner「虹色のとこだけ残してデフォルト色消そう」）。
+    /// 見本の8色の丸は無く、虹の丸と「なし」だけ。前の見本の色（#34d399）を持つ人は虹の丸がその色で選ばれた形、
+    /// 「なし」を押すと虹に戻って「なし」が選ばれた形。ふつうの字・大きな字（AX3）で撮る。
+    /// 英語は撮らない——アプリは日本語で固定（`Locale.preferredAppLanguage` が "ja"）で、
+    /// `-AppleLanguages (en)` でも日本語の絵になった（run 1903）。英語の文は単体の側で見る
+    /// サーバーには何も送らない（保存は押さない）。出なければ撮らない（この試験の決まり）。丸と「なし」が 44pt 未満なら落とす
+    func testCapturesProfileThemeColor() {
+        let cases: [(String, [String])] = [
+            ("ふつう", []),
+            ("大きな字", ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityExtraLarge"]),
+        ]
+        for (suffix, extra) in cases {
+            let app = XCUIApplication.jp()
+            app.launchArguments += ["-legal.consent.version", "0"]
+            app.launchArguments += ["-JPSiteBaseURL", "https://journey-photo.com"]
+            app.launchArguments += ["-JPUserApiBaseURL", "https://gu7kxwdc5l.execute-api.ap-northeast-1.amazonaws.com"]
+            app.launchArguments += ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"]
+            app.launchArguments += ["-JPPreviewUserId", Self.previewUserId]
+            app.launchArguments += ["-foundingGift.done.\(Self.previewUserId)", "YES"]
+            app.launchArguments += ["-JPPreviewThemeColor", "#34d399"]
+            app.launchArguments += extra
+            app.launch()
+            let agree = app.buttons["legal.agree"]
+            if agree.waitForExistence(timeout: 30) { agreeUntilGone(agree) }
+
+            let tabBar = app.tabBars.firstMatch
+            guard tabBar.waitForExistence(timeout: 20), tabBar.buttons.count > 4 else { app.terminate(); continue }
+            tabBar.buttons.element(boundBy: 4).tap()
+            let edit = app.buttons["mypage.edit"].firstMatch
+            guard edit.waitForExistence(timeout: 20), edit.isHittable else { app.terminate(); continue }
+            edit.tap()
+            // 色の欄はフォームの下の方で、List は画面に出るまで行を作らない（run 1896: 20 秒待っても木に無かった）。
+            // 編集の画面が出たのを待ってから、欄が出るまで上へ送る
+            guard app.buttons["profileEdit.avatar"].firstMatch.waitForExistence(timeout: 20) else { app.terminate(); continue }
+            let swatch = app.buttons["profileEdit.themeColor"].firstMatch
+            var pushes = 0
+            while !swatch.exists, pushes < 8 {
+                app.swipeUp()
+                Thread.sleep(forTimeInterval: 1)
+                pushes += 1
+            }
+            guard swatch.exists else { app.terminate(); continue }
+            scrollTo(swatch, in: app)
+            let none = app.buttons["profileEdit.themeColor.none"].firstMatch
+            Thread.sleep(forTimeInterval: 2)
+            shoot(app, "109a-プロフィールの色（前の見本の色・\(suffix)）")
+            XCTAssertGreaterThanOrEqual(swatch.frame.height, 44, "虹の丸が 44pt 未満（\(suffix)）")
+            XCTAssertTrue(swatch.isSelected, "前の見本の色なのに虹の丸が選ばれていない（\(suffix)）")
+            XCTAssertFalse(none.isSelected, "色があるのに「なし」が選ばれている（\(suffix)）")
+            XCTAssertFalse(app.buttons["色 #38bdf8"].exists, "見本の色の丸が残っている（\(suffix)）")
+            guard none.exists, none.isHittable else { app.terminate(); continue }
+            XCTAssertGreaterThanOrEqual(none.frame.height, 44, "「なし」が 44pt 未満（\(suffix)）")
+            none.tap()
+            Thread.sleep(forTimeInterval: 1)
+            shoot(app, "109b-プロフィールの色（なし・\(suffix)）")
+            XCTAssertTrue(none.isSelected, "「なし」を押しても選ばれない（\(suffix)）")
+            XCTAssertFalse(swatch.isSelected, "「なし」なのに虹の丸が選ばれている（\(suffix)）")
+            app.terminate()
+        }
+    }
+
     /// **初めての投稿のあと「この1枚をカバーに」**（板 51・`-JPPreviewCoverOffer first`・サーバーには何も送らない）。
     /// 見本は必ず出るので、出ない・「カバーにする」「あとで」「もう聞かないで」が無い・44pt 未満なら落とす。「あとで」で閉じる
     func testCapturesCoverOffer() {

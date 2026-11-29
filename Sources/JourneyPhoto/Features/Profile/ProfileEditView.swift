@@ -551,7 +551,9 @@ struct ProfileEditView: View {
         }
         userId = profile.userId
         loadedProfile = profile
-        let draft = ProfileDraft(profile: profile)
+        var draft = ProfileDraft(profile: profile)
+        // 見本の利用者で色の欄を撮るとき（`-JPPreviewThemeColor`・開いた時点の値に入れるので送らない）
+        if let color = PreviewSession.themeColorOverride { draft.themeColor = color }
         original = draft
         displayName = draft.displayName
         username = draft.username

@@ -913,6 +913,21 @@ enum PreviewSession {
         #endif
     }
 
+    /// プロフィールの編集の色の欄に、この色が入っていることにする（`#rrggbb`・見本の利用者だけ）。
+    /// 2026-11-29 判断: 前の見本の色（例 #34d399）を持つ人の欄の見え方を撮るため。開いた時点の値として入れるので、
+    /// 触らなければ保存で送らない（サーバーの色は変えない）
+    static let themeColorKey = "JPPreviewThemeColor"
+
+    static var themeColorOverride: String? {
+        #if DEBUG
+        guard userId != nil, let value = UserDefaults.standard.string(forKey: themeColorKey),
+              ThemeColor.isValid(value) else { return nil }
+        return value.lowercased()
+        #else
+        return nil
+        #endif
+    }
+
     /// マイページでカバーも額縁も出さない（顔 72・設定の丸と数が同じ高さの姿を撮る・#415）。
     /// `-JPPreviewBareHeader YES`。Release では必ず false
     static let bareHeaderKey = "JPPreviewBareHeader"
