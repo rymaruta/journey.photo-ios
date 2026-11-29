@@ -53,6 +53,35 @@ final class ProfileColorRingTests: XCTestCase {
         XCTAssertEqual(BrandPalette.colorDistance(0xC9A66B, 0xD4AF37), 28.1, accuracy: 0.2)
     }
 
+    /// 編集画面の一言は、輪に出ない色（暗い色と真鍮に近い色）のときだけ。「なし」・読めない値・ふつうの色には出さない
+    func testRingHiddenNoticeIsShownForColorsTheRingSkips() {
+        for hex in ["#000000", "#1a1a2e", "#c9a66b", "#C9A66B", "#e0c38c", "#f2a66b"] {
+            XCTAssertTrue(ThemeColor.isHiddenFromRing(hex), hex)
+        }
+        for hex in ["", "garbage", "#34d399", "#ffffff", "#d4af37", "#38bdf8"] {
+            XCTAssertFalse(ThemeColor.isHiddenFromRing(hex), hex)
+        }
+        // 一言の線引きと輪の線引きが割れない（読める色なら「輪に出ない」と「一言が出る」が同じ）
+        for hex in ["#000000", "#1a1a2e", "#3b0a0a", "#c9a66b", "#e0c38c", "#bfa77a", "#a0826d",
+                    "#34d399", "#ffffff", "#d4af37", "#fbbf24", "#f0565a", "#38bdf8"] {
+            XCTAssertEqual(ProfileColorRing.color(hex) == nil, ThemeColor.isHiddenFromRing(hex), hex)
+        }
+    }
+
+    /// 真鍮に近い色を色選びで選んだときも読み上げる（暗い色と同じ）。出たままの色替え・読み込みでは読み上げない
+    func testRingHiddenIsAnnouncedForNearBrassToo() {
+        XCTAssertTrue(ThemeColor.shouldAnnounceRingHidden(old: "#34d399", new: "#c9a66b", picking: true))
+        XCTAssertFalse(ThemeColor.shouldAnnounceRingHidden(old: "#000000", new: "#c9a66b", picking: true), "出たまま")
+        XCTAssertFalse(ThemeColor.shouldAnnounceRingHidden(old: "", new: "#c9a66b", picking: false), "読み込み")
+    }
+
+    /// 一言の文（Web の `RING_HIDDEN_NOTICE` と同じ）。「・」で区切らない
+    func testRingHiddenNoticeWording() {
+        XCTAssertEqual(ThemeColor.ringHiddenNotice(language: "ja"), "この色は顔の周りの輪には出ません。このままでも保存できます")
+        XCTAssertEqual(ThemeColor.ringHiddenNotice(language: "en"), "This color won't show as a ring around your photo. You can still save it.")
+        XCTAssertFalse(ThemeColor.ringHiddenNotice(language: "ja").contains("・"))
+    }
+
     /// 細い輪（2pt・ストーリーの輪の線と同じ太さ）
     func testRingIsThin() {
         XCTAssertEqual(ProfileColorRing.width, 2)

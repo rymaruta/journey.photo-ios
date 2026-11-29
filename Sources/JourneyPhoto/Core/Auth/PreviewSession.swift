@@ -952,6 +952,21 @@ enum PreviewSession {
         #endif
     }
 
+    /// 人のページの顔の色の輪を、見本の利用者でない人もこの色で出す（`#rrggbb`・UI テストだけ・サーバーの色は変えない）。
+    /// `-JPPreviewOthersThemeColor #34d399`。本物の利用者の色はその人しだいなので、値まで確かめるために決めておく。
+    /// Release では必ず nil
+    static let othersThemeColorKey = "JPPreviewOthersThemeColor"
+
+    static var othersThemeColorOverride: String? {
+        #if DEBUG
+        guard userId != nil, let value = UserDefaults.standard.string(forKey: othersThemeColorKey),
+              ThemeColor.isValid(value) else { return nil }
+        return value.lowercased()
+        #else
+        return nil
+        #endif
+    }
+
     /// マイページでカバーも額縁も出さない（顔 72・設定の丸と数が同じ高さの姿を撮る・#415）。
     /// `-JPPreviewBareHeader YES`。Release では必ず false
     static let bareHeaderKey = "JPPreviewBareHeader"

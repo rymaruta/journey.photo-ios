@@ -67,11 +67,26 @@ enum ThemeColor {
         return p == c ? nil : p
     }
 
-    /// 暗い色の注意書きが**新しく出た**か（読み上げで知らせる時）。出たままの色替えでは繰り返さない。
+    /// 「輪には出ません」の一言が**新しく出た**か（読み上げで知らせる時）。出たままの色替えでは繰り返さない。
     /// **本人が色選びで選んでいるときだけ**（`picking`）——画面を開いたときの読み込みで
-    /// 保存してあった暗い色が入っても知らせない（色を選べるのは色選びだけ）
-    static func shouldAnnounceHardToSee(old: String, new: String, picking: Bool) -> Bool {
-        picking && !isHardToSeeOnBlack(old) && isHardToSeeOnBlack(new)
+    /// 保存してあった色が入っても知らせない（色を選べるのは色選びだけ）
+    static func shouldAnnounceRingHidden(old: String, new: String, picking: Bool) -> Bool {
+        picking && !isHiddenFromRing(old) && isHiddenFromRing(new)
+    }
+
+    /// 顔の周りの色の輪（`ProfileColorRing`）に出ない色か。黒い地で見えにくい色と、真鍮に近い色（2026-11-29 判断）。
+    /// 「なし」・読めない値は false（輪は出ないが、一言は要らない）。編集画面の一言と輪の両方がこれを使う
+    static func isHiddenFromRing(_ value: String) -> Bool {
+        isValid(value) && (isHardToSeeOnBlack(value) || isNearBrass(value))
+    }
+
+    /// 輪に出ない色を選んだときに、色の欄の下に出す一言（Web の `RING_HIDDEN_NOTICE` と同じ文）。
+    /// 2026-10-16 から暗い色に出していた「黒い地の上では見えにくい色です」を、真鍮に近い色にも広げた（2026-11-29）
+    static var ringHiddenNotice: String { ringHiddenNotice(language: Locale.preferredAppLanguage) }
+
+    static func ringHiddenNotice(language: String) -> String {
+        L("この色は顔の周りの輪には出ません。このままでも保存できます",
+          "This color won't show as a ring around your photo. You can still save it.", language: language)
     }
 
     /// 黒い地の上で見分けにくい色か（WCAG の部品の線 3:1 を下回る）。
@@ -80,7 +95,7 @@ enum ThemeColor {
     /// Web はどんな色でもそのまま保存し、何も知らせない。プロフィールの色は本人の好みで、
     /// 黙って明るく寄せると Web と色が割れ、選んだ色が保存されないように見える。
     /// かといって黙って通すと、黒い地の上で輪が消えたことに気づけない。
-    /// だから値には触らず、欄の下に一言出す（線は板の「部品 3:1」・`TextOverlay.minContrastOnBlack`）。
+    /// だから値には触らず、欄の下に一言出す（`ringHiddenNotice`・線は板の「部品 3:1」・`TextOverlay.minContrastOnBlack`）。
     /// 顔の色の輪（`ProfileColorRing`・2026-11-29）は、この色のとき出さない（暗い線が「見た」のストーリーの輪のすき間に見える）
     static func isHardToSeeOnBlack(_ value: String) -> Bool {
         guard let rgb = rgb(value) else { return false }
