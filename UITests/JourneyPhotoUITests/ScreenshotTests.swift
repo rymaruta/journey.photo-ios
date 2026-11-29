@@ -9597,6 +9597,7 @@ final class ScreenshotTests: JPUITestCase {
     ///   黒い地で見えにくい色（#1a1a2e）と「なし」は出さない（真鍮は run 1946 で未見のストーリーの輪と見分けがつかなかった）
     /// - ストーリーあり（`-JPPreviewStories`）: マイページも人のページも、ストーリーの輪だけで色の輪は出さない
     /// - ストーリーが無い人の人のページ: 色の輪を出す（`-JPPreviewOthersThemeColor` で色を決め、値まで見る）
+    /// ストーリーの回と人のページは `testCapturesProfileColorRingOnUserPage`（1本 5 分の上限に収めるため分けた）
     /// サーバーには何も送らない
     func testCapturesProfileColorRing() {
         let cases: [(color: String, extra: [String], suffix: String, expected: String)] = [
@@ -9618,7 +9619,11 @@ final class ScreenshotTests: JPUITestCase {
             shoot(app, "110a-プロフィールの色の輪（マイページ・\(item.suffix)）")
             XCTAssertEqual(probe.value as? String, item.expected, "\(item.suffix): 輪の色が違う")
         }
+    }
 
+    /// 顔の色の輪の、ストーリーがある人（マイページ → 人のページ）とストーリーが無い人の人のページ。
+    /// `testCapturesProfileColorRing` から分けた——1本で7回起動すると 1 本 5 分の上限を超えた（run 1951 で 274 秒、run 1954 で超過）
+    func testCapturesProfileColorRingOnUserPage() {
         // ストーリーがある人は、ストーリーの輪だけ（マイページ → 人のページ）
         let app = launchProfileLooks(["-JPPreviewLocalBackend", "YES", "-JPPreviewStories", "YES", "-JPPreviewFeedProbe", "YES",
                                       "-JPPreviewThemeColor", "#34d399", "-JPPreviewLayoutProbe", "YES"])
