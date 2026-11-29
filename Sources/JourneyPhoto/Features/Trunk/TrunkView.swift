@@ -31,6 +31,8 @@ struct TrunkView: View {
     /// 初めて開いたときの揺れ（トランクを左右に少し回す角度）と「回して見る」の光
     @State private var wiggle = 0.0
     @State private var chipGlow = false
+    /// かけらを硬貨に替えた知らせ（2026-11-29 判断（札 #763）・替えた時刻ごとに1回だけ）
+    @State private var converted: TrunkFragmentsConverted?
 
     var body: some View {
         content
@@ -42,6 +44,7 @@ struct TrunkView: View {
                 await model.load(offline: connectivity.isOffline, saved: savedState)
                 noteAging()
                 await playIntroIfNeeded()
+                showConvertedIfNeeded()
             }
             .refreshable { await model.load(offline: connectivity.isOffline, saved: savedState) }
             // 測る起動（`-JPPreviewTrunkDiag rastercost`・Debug のみ）のときだけ: 回す箱の絵を塗る時間の内訳（2026-11-11・測るだけ）
@@ -77,6 +80,16 @@ struct TrunkView: View {
                 Task { await model.refreshAfterPaywall(offline: connectivity.isOffline) }
             }) { PaywallView(origin: .trunk) }
             .fullScreenCover(isPresented: $showStick) { TrunkStickView(model: model, ownerName: ownerName) }
+            // 「カプセルを回す」はこの全画面の中で機械へ進む（はじめての硬貨と同じ画面・`TrunkWelcomeView`）。
+            // 閉じたら硬貨と部品を読み直す（中で回していれば数が変わっている）
+            .fullScreenCover(item: $converted, onDismiss: {
+                Task { await model.load(offline: connectivity.isOffline, saved: savedState) }
+            }) { c in
+                TrunkWelcomeView(grant: TrunkWelcome.Grant(added: c.coins, coins: model.state?.coins ?? c.coins),
+                                 copy: .fragmentsConverted(c)) {
+                    TrunkFragmentsNotice.noteShown(c, userId: auth.userId)
+                }
+            }
             .navigationDestination(item: $route) { tile in destination(tile) }
             // 電波が戻ったら読み直す（圏外で前に読んだトランク・「電波がありません」を出している間だけ。
             // 2026-11-23 確かめ役の指摘: 「もう一度」を押すまで薄いままだった。見張りは他の画面と同じ `Connectivity`）
@@ -92,6 +105,13 @@ struct TrunkView: View {
                 toasts.show(TrunkTagText.pickResetNotice, kind: .info)
             }
             // 知らせは `RootView` の全体の知らせで出る（押して進む画面なので重ねない・2026-10-17 の読み直し）
+    }
+
+    /// かけらを硬貨に替えた知らせを出すか見る（読めたトランクに替えた印があり、この人でまだ出していない）
+    private func showConvertedIfNeeded() {
+        guard let c = model.state?.fragmentsConverted,
+              TrunkFragmentsNotice.shouldShow(c, userId: auth.userId) else { return }
+        converted = c
     }
 
     /// 前に読んだその人のトランク（入口の数のために `TrunkEntryStore` がこの起動の間だけメモリに持つ写し・端末には書かない）。
@@ -433,23 +453,9 @@ struct TrunkView: View {
     /// カード（模型: 札の地・角 14・高さ 84 以上。上に真鍮の印、下に名前 15 と数 12）
     private func tileFace(_ tile: TrunkHomeTile, state: TrunkState) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            // 部品箱のカードに、かけらの切符と数（札 #713・見るまでの押す回数 1 → 0）。5つで真鍮の「交換できます」。
-            // 既定の大きさは印の右、アクセシビリティの大きさは名前の行の下
-            let placement = tile == .parts
-                ? TrunkFragmentText.tilePlacement(fragments: state.fragments, accessibilitySize: typeSize.isAccessibilitySize) : nil
             HStack(spacing: 4) {
                 tileIcon(tile)
                 Spacer(minLength: 4)
-                if placement == .beside {
-                    // 狭い幅（375 など）では切符を外して字だけ
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 4) {
-                            TrunkFragmentTicketView(filled: state.fragments, width: 30)
-                            fragmentCaption(state.fragments)
-                        }
-                        fragmentCaption(state.fragments)
-                    }
-                }
             }
             .frame(height: 22)
             Spacer(minLength: 0)
@@ -460,13 +466,6 @@ struct TrunkView: View {
                 Text(TrunkHome.tileValue(tile, state: state))
                     .font(JPFont.meta)
                     .foregroundStyle(TrunkStyle.muted)
-                if placement == .below {
-                    HStack(spacing: 6) {
-                        TrunkFragmentTicketView(filled: state.fragments, width: 30)
-                        fragmentCaption(state.fragments)
-                    }
-                    .padding(.top, 4)
-                }
             }
             .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
             .minimumScaleFactor(0.8)
@@ -476,18 +475,6 @@ struct TrunkView: View {
         .frame(maxWidth: .infinity, minHeight: 84, alignment: .leading)
         .trunkCard(radius: 14)
         .contentShape(RoundedRectangle(cornerRadius: 14))
-    }
-
-    /// かけらの数（「3 / 5」、5つで真鍮の「交換できます」）。13pt を狭いときだけ 12pt まで縮める
-    private func fragmentCaption(_ fragments: Int) -> some View {
-        let ready = TrunkPartsBoxText.canExchange(fragments: fragments)
-        return Text(TrunkFragmentText.tileCaption(fragments))
-            .jpSystemFont(TrunkFragmentText.tileFontSize, weight: ready ? .semibold : .regular, relativeTo: .footnote)
-            .foregroundStyle(ready ? WebTheme.accent : TrunkStyle.muted)
-            .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
-            .minimumScaleFactor(TrunkFragmentText.tileMinimumScale)
-            .accessibilityLabel(TrunkPartsBoxText.fragmentsLabel(fragments))
-            .accessibilityIdentifier("trunk.partsBox.fragments")
     }
 
     @ViewBuilder
@@ -506,6 +493,7 @@ struct TrunkView: View {
         switch action {
         case .stick: showStick = true
         case .gacha: route = .gacha
+        case .parts: route = .parts
         case .post: tabRouter.openPost(.photo)
         }
     }

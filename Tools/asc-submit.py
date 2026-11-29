@@ -63,7 +63,7 @@ WHATS_NEW = {
 – 旅の本棚：撮りためた旅を、本のように棚に並べます
 – 旅のスタンプ帳：行った所の記録がたまります。あなたにだけ見えます
 – 旅のトランク：投稿で硬貨がもらえます。ふたには、行きたい場所の方角を指す羅針盤
-– かけら：持っている部品が出たら、かけらに。5つで好きな部品と交換できます
+– カプセルの機械：持っている部品が出たら、硬貨が戻ります
 – Apple や Google のアカウントでログインできるようになりました
 – 登録は、メールに届く確認コードで済みます
 – AI で作る旅行プランを直しました。主な行き先で組めて、「もっとゆっくり」「雨なら」を押すとすぐ変わります
@@ -73,7 +73,7 @@ WHATS_NEW = {
 - Travel bookshelf: your trips line up on a shelf like books
 - Travel stamp book: a record of the places you have been. Only you can see it
 - Travel trunk: earn coins by posting. The lid has a compass that points toward places you want to go
-- Fragments: a part you already have turns into a fragment. Trade 5 fragments for any part you like
+- Capsule machine: if a part you already have comes out, your coin is returned
 - Sign in with your Apple or Google account
 - Sign up with a confirmation code sent to your email
 - Better AI trip plans: built around the main destinations, and "Slower pace" or "If it rains" changes the plan right away

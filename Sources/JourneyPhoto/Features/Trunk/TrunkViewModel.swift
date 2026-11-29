@@ -157,6 +157,14 @@ final class TrunkViewModel: ObservableObject {
         case "first": return TrunkSample.state(isPro: isPro, empty: true, coins: coins ?? 1)
         case "coins": return TrunkSample.state(isPro: isPro, empty: empty, coins: coins ?? 3).copy(pocket: [])
         case "none": return TrunkSample.state(isPro: isPro, empty: empty, coins: 0).copy(pocket: [])
+        // 部品が全部そろった（札 #763）: 機械が止まった形。手持ちは空にする（貼っていないラベルがあると大きいボタンは「ラベルを貼る」が先）
+        case "complete":
+            return TrunkSample.state(isPro: isPro, empty: empty, coins: coins ?? 3)
+                .copy(pocket: [], parts: TrunkPartCatalog.all.map(\.id))
+        // かけら 7 つを硬貨 2 枚に替えた知らせ（札 #763）
+        case "converted":
+            return TrunkSample.state(isPro: isPro, empty: empty, coins: coins)
+                .copy(fragmentsConverted: .some(TrunkFragmentsConverted(at: "2026-11-29T03:00:00.000Z", fragments: 7, coins: 2)))
         default: return TrunkSample.state(isPro: isPro, empty: empty, coins: coins)
         }
     }
@@ -458,7 +466,7 @@ final class TrunkViewModel: ObservableObject {
     private var previewDraws = 0
 
     /// 回す（硬貨1枚）。出た部品を返す（断られた・読めなければ nil で、一言は `actionError`）。
-    /// 応答は状態を丸ごと返さないので、硬貨・かけら・部品だけを手元の状態に足す
+    /// 応答は状態を丸ごと返さないので、硬貨・部品だけを手元の状態に足す
     /// `offline`: 送る前から圏外と分かっている（そのときは送らず、硬貨は減っていないと言い切る）
     func gacha(offline: Bool = false) async -> TrunkGachaResult? {
         guard !busy, let current = state else { return nil }
@@ -477,7 +485,7 @@ final class TrunkViewModel: ObservableObject {
         guard let service else { return nil }
         // 送る前から圏外: 送らない。サーバーに何も届いていないので「硬貨は減っていません」と言い切れる（2026-11-12 判断）
         if offline {
-            actionError = TrunkGachaText.unreachable
+            actionError = TrunkGachaText.failed
             return nil
         }
         do {
@@ -487,7 +495,17 @@ final class TrunkViewModel: ObservableObject {
         } catch is CancellationError {
             return nil
         } catch let refused as TrunkService.Refused {
-            // サーバーの断り（硬貨が無い など）: 回っていない。読み直さない（今までどおり）
+            // サーバーの断り（硬貨が無い など）: 回っていない。読み直さない（今までどおり）。
+            // 全部そろっている（409 allOwned・#763）ときだけは読み直す——ほかの端末で集め終えた手元の古い状態のままだと、
+            // 機械が止まった形（「部品が全部そろいました」）に替わらない。読み直しても全部そろって見えない
+            // （読めない・食い違う）ときは、黙らずに断りの一言を出す
+            if refused.code == "allOwned" {
+                let fresh = try? await service.state()
+                if let fresh {
+                    state = fresh.keepingPosts(from: state)
+                    if TrunkPartsBoxText.allCollected(fresh.ownedParts) { return nil }
+                }
+            }
             actionError = Self.message(refused)
             return nil
         } catch {
@@ -503,12 +521,6 @@ final class TrunkViewModel: ObservableObject {
             actionError = TrunkGachaText.afterUnsure(coinsBefore: current.coins, coinsAfter: coinsAfter)
             return nil
         }
-    }
-
-    /// かけら5つで交換
-    @discardableResult
-    func exchange(_ partId: String) async -> Bool {
-        await write({ TrunkLocal.exchange($0, partId: partId) }, { try await $0.exchange(partId) })
     }
 
     /// 付け替えを保存する

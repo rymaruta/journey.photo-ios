@@ -245,7 +245,7 @@ enum TrunkText {
                                   "Couldn\u{2019}t stick it there. Let go over the trunk.")
         case "notStuck": return L("まだ貼っていないラベルです。読み直してください。", "That label isn\u{2019}t stuck yet. Reload and try again.")
         case "noCoins": return L("硬貨がありません。公開の投稿1件で1枚もらえます。", "No coins. You get one for each public post.")
-        case "notEnoughFragments": return L("かけらが足りません。5つで1つ交換できます。", "Not enough fragments. Five make one exchange.")
+        case "allOwned": return TrunkCompleteText.title
         case "owned": return L("もう持っている部品です。", "You already have that part.")
         case "notOwned": return L("持っていない部品は付けられません。読み直してください。", "You can\u{2019}t use a part you don\u{2019}t have. Reload and try again.")
         // 手荷物タグを自分で選ぶ（2026-11-08・札 #501）
@@ -402,11 +402,6 @@ enum TrunkText {
         L("硬貨は\(n)枚もらいました。", "You still got \(Plural.count(n, "coin")).")
     }
 
-    /// 投稿のお礼でかけらも届いたときに添える一言（札 #713。サーバーが `fragment` を返したときだけ）
-    static func fragmentAlsoNotice(_ n: Int) -> String {
-        L("かけらも\(n)つもらいました。", "You also got \(Plural.count(n, "fragment")).")
-    }
-
     /// 届いた画面の硬貨の札（「硬貨 +1」）
     static func coinChip(_ n: Int) -> String { L("硬貨 +\(n)", "+\(n) coin") }
 
@@ -486,18 +481,13 @@ enum TrunkLocal {
         s.copy(receiveLabels: on)
     }
 
-    /// カプセルの機械（見本）。硬貨が無ければ nil。出る部品は見本の並び（`TrunkSample.gachaOrder`）を回す
+    /// カプセルの機械（見本）。硬貨が無ければ nil。出る部品は見本の並び（`TrunkSample.gachaOrder`）を回す。
+    /// サーバーと同じく、持っている部品なら硬貨を戻す（2026-11-29 判断（札 #763））
     static func gacha(_ s: TrunkState, draw: Int) -> TrunkGachaResult? {
         guard s.coins > 0, !TrunkSample.gachaOrder.isEmpty,
               let part = TrunkPartCatalog.part(TrunkSample.gachaOrder[draw % TrunkSample.gachaOrder.count]) else { return nil }
         let duplicate = s.parts.contains(part.id)
-        return TrunkGachaResult(part: part, duplicate: duplicate, fragments: s.fragments + (duplicate ? 1 : 0), coins: s.coins - 1)
-    }
-
-    static func exchange(_ s: TrunkState, partId: String) -> TrunkState {
-        guard TrunkPartCatalog.part(partId) != nil, !s.parts.contains(partId),
-              s.fragments >= TrunkPartsBoxText.fragmentsPerExchange else { return s }
-        return s.copy(parts: [partId] + s.parts, fragments: s.fragments - TrunkPartsBoxText.fragmentsPerExchange)
+        return TrunkGachaResult(part: part, duplicate: duplicate, refunded: duplicate, coins: duplicate ? s.coins : s.coins - 1)
     }
 
     static func equip(_ s: TrunkState, _ equipped: TrunkEquipped) -> TrunkState {
@@ -580,7 +570,7 @@ enum TrunkSample {
                                         tag: "tag.4", charm: "charm.1", key: "key.4",
                                         pins: ["pin.1", "pin.7"], patches: ["patch.1"])
 
-    /// 見本のカプセルの機械で出る順（めずらしい錠前「船の舵」→ まだ持っていない部品 → 持っている部品（かけら））。
+    /// 見本のカプセルの機械で出る順（めずらしい錠前「船の舵」→ まだ持っていない部品 → 持っている部品（硬貨が戻る））。
     ///
     /// 2026-11-23 判断（1.2.0 の統合・Mac run 1765 の `testCapturesTrunkGacha`「開けた画面が出ない」）: 1回目は前は「菊」（`lock.2`）だったが、
     /// 見本は菊を持っていて付けてもいる（`parts`・`equipped`）ので、1回目がいつも「持っている部品」になっていた。
@@ -605,7 +595,7 @@ enum TrunkSample {
                    limit: isPro ? TrunkState.proLimit : TrunkState.freeLimit, isPro: isPro,
                    rerollsLeft: isPro ? 2 : 0, pendingReroll: nil,
                    posts: empty ? 0 : 42, receiveLabels: true,
-                   coins: coins ?? (empty ? 0 : 2), parts: empty ? [] : parts, fragments: empty ? 0 : 3,
+                   coins: coins ?? (empty ? 0 : 2), parts: empty ? [] : parts,
                    equipped: empty ? .none : equipped,
                    custom: TrunkCustomProgress(posts: customPosts ?? 1, tickets: customTickets ?? 0, every: isPro ? 2 : 3))
     }

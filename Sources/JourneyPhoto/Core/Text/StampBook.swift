@@ -462,7 +462,7 @@ enum StampBookText {
 ///
 /// **つなぐ所（2026-11-23・1.2.0 の統合）**: 投稿が終わったとき（`UploadViewModel` の送り終わり）に、写真ごとの観光スポット
 /// （選んだもの → 自動の候補）で `StampBookModel.pressed(spotIds:userId:)` を呼び、値があれば届いたラベルの束に入れる
-/// （`TrunkArrivals.Batch.stamp`）。届いたラベルの画面（`LabelArrivedView`）が、ラベル → 硬貨とかけら → スタンプの順に
+/// （`TrunkArrivals.Batch.stamp`）。届いたラベルの画面（`LabelArrivedView`）が、ラベル → 硬貨 → スタンプの順に
 /// 同じ画面の中で出す（`StampPressedView`・`ArrivalSequence.stampAt`）。ラベルが届かなかった投稿では出さない
 /// （帳面にはスタンプが入っている。開けば在る）
 enum StampMoment {

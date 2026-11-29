@@ -552,14 +552,15 @@ enum PreviewSession {
 
     /// 旅のトランクの最初の画面を、案の状態の1つで出す（Debug のみ・札 #711）。`-JPPreviewTrunkHome coins`
     /// （手持ち0・硬貨あり）・`none`（どちらも0）・`first`（まだ何も届いていない・揺れと光を毎回）・`loading`（読み込み中のまま）・
-    /// `offline`（圏外で前に読んだトランクを出す）。`-JPPreviewTrunk` と一緒のときだけ効く。Release では必ず nil
+    /// `offline`（圏外で前に読んだトランクを出す）・`complete`（部品が全部そろった・札 #763）・`converted`（かけらを硬貨に
+    /// 替えた知らせ・札 #763）。`-JPPreviewTrunk` と一緒のときだけ効く。Release では必ず nil
     static let trunkHomeKey = "JPPreviewTrunkHome"
 
     static var trunkHome: String? {
         #if DEBUG
         guard trunkSample != nil, let raw = UserDefaults.standard.string(forKey: trunkHomeKey)?
             .trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
-              ["coins", "none", "first", "loading", "offline"].contains(raw) else { return nil }
+              ["coins", "none", "first", "loading", "offline", "complete", "converted"].contains(raw) else { return nil }
         return raw
         #else
         return nil
@@ -910,6 +911,21 @@ enum PreviewSession {
         return UserDefaults.standard.bool(forKey: noCoverKey)
         #else
         return false
+        #endif
+    }
+
+    /// プロフィールの編集の色の欄に、この色が入っていることにする（`#rrggbb`・見本の利用者だけ）。
+    /// 2026-11-29 判断: 前の見本の色（例 #34d399）を持つ人の欄の見え方を撮るため。開いた時点の値として入れるので、
+    /// 触らなければ保存で送らない（サーバーの色は変えない）
+    static let themeColorKey = "JPPreviewThemeColor"
+
+    static var themeColorOverride: String? {
+        #if DEBUG
+        guard userId != nil, let value = UserDefaults.standard.string(forKey: themeColorKey),
+              ThemeColor.isValid(value) else { return nil }
+        return value.lowercased()
+        #else
+        return nil
         #endif
     }
 

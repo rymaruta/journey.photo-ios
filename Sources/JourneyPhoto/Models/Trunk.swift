@@ -465,8 +465,8 @@ struct TrunkState: Decodable, Equatable {
     let coins: Int
     /// 持っている部品の id（台帳にあるものだけ・新しい順）
     let parts: [String]
-    /// かけらの数（同じ部品が出たら +1・5つで交換）
-    let fragments: Int
+    /// かけらを硬貨に替えた知らせ（2026-11-29 判断（札 #763）。サーバーが残ったかけらを替えた印）。替えていない・古いサーバーは nil
+    let fragmentsConverted: TrunkFragmentsConverted?
     /// 付けている部品（持っているものだけ）
     let equipped: TrunkEquipped
     /// ほかの人にトランクを見せるか（2026-10-18・人のトランク）。**欄の無い応答（人のトランクの口がまだ無いサーバー）は false**
@@ -488,8 +488,8 @@ struct TrunkState: Decodable, Equatable {
 
     init(model: TrunkModel, effectiveModel: TrunkModel? = nil, pocket: [TrunkLabel], stuck: [TrunkLabel],
          limit: Int, isPro: Bool, rerollsLeft: Int, pendingReroll: TrunkPendingReroll? = nil,
-         posts: Int?, receiveLabels: Bool, coins: Int = 0, parts: [String] = [], fragments: Int = 0,
-         equipped: TrunkEquipped = .none, showTrunk: Bool = true, ticket: TrunkTicket? = nil,
+         posts: Int?, receiveLabels: Bool, coins: Int = 0, parts: [String] = [],
+         fragmentsConverted: TrunkFragmentsConverted? = nil, equipped: TrunkEquipped = .none, showTrunk: Bool = true, ticket: TrunkTicket? = nil,
          supportsSharing: Bool = true, tagPicks: [TrunkTagPick] = [], supportsTagPicks: Bool = true,
          custom: TrunkCustomProgress? = nil) {
         self.model = model
@@ -504,7 +504,7 @@ struct TrunkState: Decodable, Equatable {
         self.receiveLabels = receiveLabels
         self.coins = max(0, coins)
         self.parts = parts
-        self.fragments = max(0, fragments)
+        self.fragmentsConverted = fragmentsConverted
         self.equipped = equipped
         self.showTrunk = showTrunk
         self.ticket = ticket
@@ -518,7 +518,7 @@ struct TrunkState: Decodable, Equatable {
     func copy(pocket: [TrunkLabel]? = nil, stuck: [TrunkLabel]? = nil, model: TrunkModel? = nil,
               effectiveModel: TrunkModel? = nil, rerollsLeft: Int? = nil,
               pendingReroll: TrunkPendingReroll?? = nil, posts: Int?? = nil, receiveLabels: Bool? = nil,
-              coins: Int? = nil, parts: [String]? = nil, fragments: Int? = nil,
+              coins: Int? = nil, parts: [String]? = nil, fragmentsConverted: TrunkFragmentsConverted?? = nil,
               equipped: TrunkEquipped? = nil, showTrunk: Bool? = nil, ticket: TrunkTicket?? = nil,
               tagPicks: [TrunkTagPick]? = nil, custom: TrunkCustomProgress?? = nil) -> TrunkState {
         TrunkState(model: model ?? self.model, effectiveModel: effectiveModel ?? self.effectiveModel,
@@ -526,8 +526,8 @@ struct TrunkState: Decodable, Equatable {
                    rerollsLeft: rerollsLeft ?? self.rerollsLeft,
                    pendingReroll: pendingReroll == nil ? self.pendingReroll : pendingReroll!,
                    posts: posts == nil ? self.posts : posts!, receiveLabels: receiveLabels ?? self.receiveLabels,
-                   coins: coins ?? self.coins, parts: parts ?? self.parts, fragments: fragments ?? self.fragments,
-                   equipped: equipped ?? self.equipped, showTrunk: showTrunk ?? self.showTrunk,
+                   coins: coins ?? self.coins, parts: parts ?? self.parts,
+                   fragmentsConverted: fragmentsConverted == nil ? self.fragmentsConverted : fragmentsConverted!, equipped: equipped ?? self.equipped, showTrunk: showTrunk ?? self.showTrunk,
                    ticket: ticket == nil ? self.ticket : ticket!, supportsSharing: supportsSharing,
                    tagPicks: tagPicks ?? self.tagPicks, supportsTagPicks: supportsTagPicks,
                    custom: custom == nil ? self.custom : custom!)
@@ -550,7 +550,7 @@ struct TrunkState: Decodable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case model, effectiveModel, pocket, stuck, limit, isPro, rerolls, pendingReroll, posts, receiveLabels
-        case coins, parts, fragments, equipped, showTrunk, ticket, tagPicks, custom
+        case coins, parts, fragmentsConverted, equipped, showTrunk, ticket, tagPicks, custom
     }
     private enum RerollKeys: String, CodingKey { case left, month }
     private enum CustomKeys: String, CodingKey { case n, t, every, rerolls }
@@ -593,13 +593,14 @@ struct TrunkState: Decodable, Equatable {
         }
         posts = LenientInt.read(c, .posts).map { max(0, $0) }
         receiveLabels = ((try? c.decodeIfPresent(Bool.self, forKey: .receiveLabels)) ?? nil) ?? true
-        // 硬貨・部品・かけら・付けている部品（2026-10-17 次の版）。**どれも包みで読み、無ければ 0・空**
+        // 硬貨・部品・付けている部品（2026-10-17 次の版）。**どれも包みで読み、無ければ 0・空**
         // （部品の口が無い古いサーバーでも、トランクの画面は今までどおり）
         coins = max(0, LenientInt.read(c, .coins) ?? 0)
         var seen = Set<String>()
         parts = (((try? c.decodeIfPresent([Lenient<String>].self, forKey: .parts)) ?? nil)?.compactMap(\.value) ?? [])
             .filter { TrunkPartCatalog.part($0) != nil && seen.insert($0).inserted }
-        fragments = max(0, LenientInt.read(c, .fragments) ?? 0)
+        // 2026-11-29（札 #763）: `fragments` はもう読まない（かけらはやめた）。替えた知らせだけ包みで読む
+        fragmentsConverted = (try? c.decodeIfPresent(Lenient<TrunkFragmentsConverted>.self, forKey: .fragmentsConverted))??.value
         let rawEquipped = (try? c.decodeIfPresent(Lenient<TrunkEquipped>.self, forKey: .equipped))??.value ?? .none
         equipped = rawEquipped.sanitized(owned: Set(parts))
         // 見せる設定とわたしの乗車券（2026-10-18）。**包みで読む**。欄が無ければ、サーバーが対応していない（見せない・乗車券なし）
@@ -638,19 +639,16 @@ struct TrunkDealt: Decodable, Equatable {
     let labelSkipped: TrunkLabelSkip?
     /// 配った硬貨（0 か 1・2026-10-17 次の版）。**手持ちがいっぱい・受け取らない設定でも配られる**
     let coin: Int
-    /// 配ったかけら（0 か 1・札 #713）。投稿のお礼にかけらを配るのはサーバーの変更（`api-user/src/trunk.ts` の投稿のお礼）で、
-    /// 今のサーバーは返さない（無ければ 0）。返すようになったら、届いた画面の札と知らせにそのまま出る
-    let fragment: Int
+    // 2026-11-29 判断（札 #763）: 投稿のお礼はラベルと硬貨だけ。応答の `fragment` は読まない（サーバーはいつも 0 を返す）
     // 2026-11-23（札 #709）: とおまわり号を消したので、応答の `camper.added` は読まない（サーバーは返し続けても害は無い）
 
-    init(label: TrunkLabel? = nil, labelSkipped: TrunkLabelSkip? = nil, coin: Int = 0, fragment: Int = 0) {
+    init(label: TrunkLabel? = nil, labelSkipped: TrunkLabelSkip? = nil, coin: Int = 0) {
         self.label = label
         self.labelSkipped = labelSkipped
         self.coin = coin
-        self.fragment = fragment
     }
 
-    private enum CodingKeys: String, CodingKey { case label, labelSkipped, coin, fragment }
+    private enum CodingKeys: String, CodingKey { case label, labelSkipped, coin }
 
     init(from decoder: Decoder) throws {
         guard let c = try? decoder.container(keyedBy: CodingKeys.self) else {
@@ -659,11 +657,9 @@ struct TrunkDealt: Decodable, Equatable {
         }
         // 硬貨は 0 か 1 だけ読む（知らない値・負の数・大きい数は 0）
         let coin = LenientInt.read(c, .coin) ?? 0
-        // かけらも 0 か 1 だけ読む（無い・知らない値は 0）
-        let fragment = LenientInt.read(c, .fragment) ?? 0
         self.init(label: (try? c.decodeIfPresent(Lenient<TrunkLabel>.self, forKey: .label))??.value,
                   labelSkipped: ((try? c.decodeIfPresent(String.self, forKey: .labelSkipped)) ?? nil).map(TrunkLabelSkip.init),
-                  coin: coin == 1 ? 1 : 0, fragment: fragment == 1 ? 1 : 0)
+                  coin: coin == 1 ? 1 : 0)
     }
 
     /// 応答の本文から読む（読めなければ空）
@@ -705,25 +701,26 @@ enum TrunkLabelSkip: Equatable {
     }
 }
 
-/// カプセルの機械を回した結果（`POST /user/trunk/gacha` → `{ part, duplicate, fragments, coins }`・2026-10-17 次の版）。
+/// カプセルの機械を回した結果（`POST /user/trunk/gacha` → `{ part, duplicate, refunded, coins }`・2026-10-17 次の版）。
 /// **部品の id がこの版の台帳に無ければ投げる**（描けない部品を「出た」と見せない。画面は読み直す）
 struct TrunkGachaResult: Decodable, Equatable {
     let part: TrunkPart
-    /// 持っている部品だった（かけらが 1 増えた）
+    /// 持っている部品だった
     let duplicate: Bool
-    /// 回したあとのかけらの数
-    let fragments: Int
+    /// 持っている部品が出て、サーバーが硬貨を戻した（2026-11-29 判断（札 #763））。
+    /// **欄の無い応答（古いサーバー）は false**——古いサーバーは硬貨を使ったまま（かけらを足していた）なので、戻したと言わない
+    let refunded: Bool
     /// 回したあとの硬貨の数
     let coins: Int
 
-    init(part: TrunkPart, duplicate: Bool, fragments: Int, coins: Int) {
+    init(part: TrunkPart, duplicate: Bool, refunded: Bool = false, coins: Int) {
         self.part = part
         self.duplicate = duplicate
-        self.fragments = max(0, fragments)
+        self.refunded = duplicate && refunded
         self.coins = max(0, coins)
     }
 
-    private enum CodingKeys: String, CodingKey { case part, duplicate, fragments, coins }
+    private enum CodingKeys: String, CodingKey { case part, duplicate, refunded, coins }
     private enum PartKeys: String, CodingKey { case id }
 
     init(from decoder: Decoder) throws {
@@ -734,12 +731,42 @@ struct TrunkGachaResult: Decodable, Equatable {
             throw DecodingError.dataCorruptedError(forKey: .id, in: p, debugDescription: "台帳に無い部品")
         }
         self.init(part: part, duplicate: ((try? c.decodeIfPresent(Bool.self, forKey: .duplicate)) ?? nil) ?? false,
-                  fragments: LenientInt.read(c, .fragments) ?? 0, coins: LenientInt.read(c, .coins) ?? 0)
+                  refunded: ((try? c.decodeIfPresent(Bool.self, forKey: .refunded)) ?? nil) ?? false,
+                  coins: LenientInt.read(c, .coins) ?? 0)
     }
 
-    /// 回す前の状態に結果を足す（応答は状態を丸ごと返さないので、硬貨・かけら・部品だけを置き換える）
+    /// 回す前の状態に結果を足す（応答は状態を丸ごと返さないので、硬貨・部品だけを置き換える）
     func applied(to state: TrunkState) -> TrunkState {
         let parts = duplicate || state.parts.contains(part.id) ? state.parts : [part.id] + state.parts
-        return state.copy(coins: coins, parts: parts, fragments: fragments)
+        return state.copy(coins: coins, parts: parts)
+    }
+}
+
+/// 残っていたかけらを硬貨に替えた知らせ（`GET /user/trunk` の `fragmentsConverted`・2026-11-29 判断（札 #763））。
+/// サーバーが5つごとに1枚（端数は切り上げ・99 枚まで）に替え、`at` ごとに1回だけ知らせる（`TrunkFragmentsNotice`）
+struct TrunkFragmentsConverted: Decodable, Equatable, Identifiable {
+    var id: String { at }
+    /// 替えた時刻（知らせを出したかの印に使う）
+    let at: String
+    /// 替えたかけらの数
+    let fragments: Int
+    /// 足せた硬貨の枚数（99 枚の上限で、計算より少ないことがある）
+    let coins: Int
+
+    init(at: String, fragments: Int, coins: Int) {
+        self.at = at
+        self.fragments = max(0, fragments)
+        self.coins = max(0, coins)
+    }
+
+    private enum CodingKeys: String, CodingKey { case at, fragments, coins }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let at = try c.decode(String.self, forKey: .at)
+        guard !at.isEmpty else {
+            throw DecodingError.dataCorruptedError(forKey: .at, in: c, debugDescription: "時刻が無い")
+        }
+        self.init(at: at, fragments: LenientInt.read(c, .fragments) ?? 0, coins: LenientInt.read(c, .coins) ?? 0)
     }
 }

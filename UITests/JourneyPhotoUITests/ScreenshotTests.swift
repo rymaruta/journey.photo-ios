@@ -6978,7 +6978,7 @@ final class ScreenshotTests: JPUITestCase {
     }
 
     /// **届いた画面の中で、スタンプが押される**（札 #712・1.2.0 の統合・`-JPPreviewTrunkArrivedStamp`）。
-    /// ラベル → 硬貨とかけら → スタンプの順で同じ画面に出る。「旅のスタンプ帳を見る」が 44pt で押せて、帳面が開く
+    /// ラベル → 硬貨 → スタンプの順で同じ画面に出る。「旅のスタンプ帳を見る」が 44pt で押せて、帳面が開く
     func testCapturesTrunkArrivedStamp() {
         let app = launchTrunk(["-JPPreviewTrunkArrived", "YES", "-JPPreviewTrunkArrivedStamp", "YES"])
         let stick = app.buttons["trunk.arrived.stick"].firstMatch
@@ -7349,9 +7349,9 @@ final class ScreenshotTests: JPUITestCase {
         XCTAssertFalse(insert.isEnabled, "圏外なのに「硬貨を入れて回す」が押せる")
     }
 
-    /// **カプセルを開けた（持っている部品・かけら）**（札 #716・#713）: 見本の3回目は持っている部品（`TrunkSample.gachaOrder`）。
-    /// 切符の切れ端が札にはまり、硬貨が残っていれば主ボタンは「もう1回まわす」。押すと閉じて続けて回る
-    func testCapturesTrunkGachaFragment() {
+    /// **カプセルを開けた（持っている部品）**（札 #716・#763）: 見本の3回目は持っている部品（`TrunkSample.gachaOrder`）。
+    /// 一行は「硬貨を1枚戻しました」、主ボタンは「もう1回まわす」、副ボタンは「閉じる」。押すと閉じて続けて回る
+    func testCapturesTrunkGachaRefund() {
         let app = launchTrunk(["-JPPreviewTrunk", "YES", "-JPPreviewTrunkCoins", "5"])
         guard openTrunk(app) else { return XCTFail("旅のトランクを開けない") }
         guard openTrunkRow(app, "trunk.gacha.open") else { return XCTFail("カプセルの機械の入口が無い") }
@@ -7374,10 +7374,13 @@ final class ScreenshotTests: JPUITestCase {
                 Thread.sleep(forTimeInterval: 1)
                 continue
             }
-            // 割れて部品が影になり、切れ端が切符にはまるまで（約 2 秒）
+            // 割れて部品が出て、文が出そろうまで（約 2 秒）
             Thread.sleep(forTimeInterval: 3)
-            shoot(app, "98e-カプセルを開けた（かけら）")
-            XCTAssertTrue(app.descendants(matching: .any)["trunk.gachaOpen.ticket"].firstMatch.exists, "かけらの切符が無い")
+            shoot(app, "98e-カプセルを開けた（持っている部品・硬貨が戻る）")
+            let note = app.staticTexts["trunk.gachaOpen.note"].firstMatch
+            XCTAssertTrue(note.exists && note.label.contains("硬貨を1枚戻しました"), "硬貨を戻した一行が無い: \(note.label)")
+            XCTAssertEqual(keep.label, "閉じる", "持っている部品の副ボタンが「閉じる」でない")
+            XCTAssertTrue(app.staticTexts["trunk.gachaOpen.coins"].firstMatch.label.hasPrefix("手持ちの硬貨"), "手持ちの硬貨の行が無い")
             let again = app.buttons["trunk.gachaOpen.again"].firstMatch
             XCTAssertTrue(again.exists, "持っている部品で硬貨があるのに「もう1回まわす」が無い")
             XCTAssertGreaterThanOrEqual(again.frame.height, 44, "「もう1回まわす」が 44pt 未満")
@@ -7385,6 +7388,65 @@ final class ScreenshotTests: JPUITestCase {
             XCTAssertTrue(app.buttons["trunk.gacha.openCapsule"].firstMatch.waitForExistence(timeout: 10),
                           "「もう1回まわす」で続けて回らない")
         }
+    }
+
+    /// **部品が全部そろった**（札 #763）: カプセルの機械を止め、見出し・一行・「部品箱を見る」だけ。回すボタンは出さない
+    func testCapturesTrunkGachaComplete() {
+        let app = launchTrunk(["-JPPreviewTrunk", "YES", "-JPPreviewTrunkHome", "complete"])
+        guard openTrunk(app) else { return XCTFail("旅のトランクを開けない") }
+        // トランクの最初の画面の大きいボタンは「部品箱を見る」（止めた機械へ向けない）
+        let primary = app.buttons["trunk.partsBox"].firstMatch
+        if primary.waitForExistence(timeout: 10) {
+            XCTAssertTrue(primary.label.contains("部品箱を見る"), "全部そろったのに大きいボタンが部品箱でない: \(primary.label)")
+        } else {
+            XCTFail("全部そろったのに部品箱への大きいボタンが無い")
+        }
+        shoot(app, "98g0-トランク（部品が全部そろった）")
+        guard openTrunkRow(app, "trunk.gacha.open") else { return XCTFail("カプセルの機械の入口が無い") }
+        let title = app.staticTexts["trunk.gacha.complete"].firstMatch
+        guard title.waitForExistence(timeout: 10) else { return XCTFail("「部品が全部そろいました」が出ない") }
+        Thread.sleep(forTimeInterval: 1)
+        shoot(app, "98g-カプセルの機械（部品が全部そろった）")
+        XCTAssertEqual(title.label, "部品が全部そろいました")
+        XCTAssertFalse(app.buttons["trunk.gacha.insert"].firstMatch.exists, "全部そろったのに回すボタンがある")
+        XCTAssertFalse(app.descendants(matching: .any)["trunk.gacha.coins"].firstMatch.label.contains("公開の投稿"),
+                       "全部そろったのに硬貨の行にもらい方が残る")
+        let open = app.buttons["trunk.gacha.openBox"].firstMatch
+        XCTAssertTrue(open.exists, "「部品箱を見る」が無い")
+        XCTAssertGreaterThanOrEqual(open.frame.height, 43.99, "「部品箱を見る」が 44pt 未満")
+    }
+
+    /// **かけらを硬貨に替えた知らせ**（札 #763）: トランクを開いたときに1回だけ。見出し・一行・「カプセルを回す」「あとで」
+    func testCapturesTrunkFragmentsConverted() {
+        let app = launchTrunk(["-JPPreviewTrunk", "YES", "-JPPreviewTrunkHome", "converted",
+                               "-trunk.fragmentsConverted.seen.\(Self.previewUserId)", "none"])
+        guard openTrunk(app) else { return XCTFail("旅のトランクを開けない") }
+        let later = app.buttons["trunk.fragmentsConverted.later"].firstMatch
+        guard later.waitForExistence(timeout: 15) else { return XCTFail("かけらを硬貨に替えた知らせが出ない") }
+        Thread.sleep(forTimeInterval: 1.5)
+        shoot(app, "98h-かけらを硬貨に替えた知らせ")
+        XCTAssertTrue(app.staticTexts["かけらを硬貨に替えました"].firstMatch.exists, "見出しが違う")
+        XCTAssertTrue(app.staticTexts["かけら 7 つを、硬貨 2 枚にしました。"].firstMatch.exists, "一行が違う")
+        XCTAssertTrue(app.buttons["trunk.fragmentsConverted.turn"].firstMatch.exists, "「カプセルを回す」が無い")
+        XCTAssertGreaterThanOrEqual(later.frame.height, 43.99, "「あとで」が 44pt 未満")
+        later.tap()
+        XCTAssertFalse(later.waitForExistence(timeout: 2) && later.isHittable, "「あとで」で閉じない")
+    }
+
+    /// **持っていない部品（硬貨 0）**（札 #763）: もらい方だけ言い、回すボタンは出さない
+    func testCapturesTrunkMissingPartNoCoins() {
+        let app = launchTrunk(["-JPPreviewTrunk", "YES", "-JPPreviewTrunkCoins", "0"])
+        guard openTrunk(app) else { return XCTFail("旅のトランクを開けない") }
+        guard openTrunkRow(app, "trunk.partsBox") else { return XCTFail("部品箱の入口が無い") }
+        let missing = app.buttons.matching(identifier: "trunk.parts.missing").firstMatch
+        guard missing.waitForExistence(timeout: 10), missing.isHittable else { return XCTFail("持っていない部品が無い") }
+        missing.tap()
+        let note = app.staticTexts["trunk.missingSheet.note"].firstMatch
+        guard note.waitForExistence(timeout: 10) else { return XCTFail("持っていない部品のシートが出ない") }
+        Thread.sleep(forTimeInterval: 1)
+        shoot(app, "99k-持っていない部品（硬貨0）")
+        XCTAssertTrue(note.label.contains("硬貨がありません。公開の投稿1件で1枚もらえます。"), "もらい方が無い: \(note.label)")
+        XCTAssertFalse(app.buttons["trunk.missingSheet.gacha"].firstMatch.exists, "硬貨0なのに「カプセルを回す」がある")
     }
 
     /// **部品箱**: 種類のタブ（錠前）・押して付ける・元に戻す・持っていない部品のシート
@@ -9394,6 +9456,67 @@ final class ScreenshotTests: JPUITestCase {
         }
         Thread.sleep(forTimeInterval: 3)
         shoot(app, "104d-ほかの人からの見え方")
+    }
+
+    /// **プロフィールの編集の「プロフィールの色」**（2026-11-29 owner「虹色のとこだけ残してデフォルト色消そう」）。
+    /// 見本の8色の丸は無く、虹の丸と「なし」だけ。前の見本の色（#34d399）を持つ人は虹の丸がその色で選ばれた形、
+    /// 「なし」を押すと虹に戻って「なし」が選ばれた形。ふつうの字・大きな字（AX3）で撮る。
+    /// 英語は撮らない——アプリは日本語で固定（`Locale.preferredAppLanguage` が "ja"）で、
+    /// `-AppleLanguages (en)` でも日本語の絵になった（run 1903）。英語の文は単体の側で見る
+    /// サーバーには何も送らない（保存は押さない）。出なければ撮らない（この試験の決まり）。丸と「なし」が 44pt 未満なら落とす
+    func testCapturesProfileThemeColor() {
+        let cases: [(String, [String])] = [
+            ("ふつう", []),
+            ("大きな字", ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityExtraLarge"]),
+        ]
+        for (suffix, extra) in cases {
+            let app = XCUIApplication.jp()
+            app.launchArguments += ["-legal.consent.version", "0"]
+            app.launchArguments += ["-JPSiteBaseURL", "https://journey-photo.com"]
+            app.launchArguments += ["-JPUserApiBaseURL", "https://gu7kxwdc5l.execute-api.ap-northeast-1.amazonaws.com"]
+            app.launchArguments += ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"]
+            app.launchArguments += ["-JPPreviewUserId", Self.previewUserId]
+            app.launchArguments += ["-foundingGift.done.\(Self.previewUserId)", "YES"]
+            app.launchArguments += ["-JPPreviewThemeColor", "#34d399"]
+            app.launchArguments += extra
+            app.launch()
+            let agree = app.buttons["legal.agree"]
+            if agree.waitForExistence(timeout: 30) { agreeUntilGone(agree) }
+
+            let tabBar = app.tabBars.firstMatch
+            guard tabBar.waitForExistence(timeout: 20), tabBar.buttons.count > 4 else { app.terminate(); continue }
+            tabBar.buttons.element(boundBy: 4).tap()
+            let edit = app.buttons["mypage.edit"].firstMatch
+            guard edit.waitForExistence(timeout: 20), edit.isHittable else { app.terminate(); continue }
+            edit.tap()
+            // 色の欄はフォームの下の方で、List は画面に出るまで行を作らない（run 1896: 20 秒待っても木に無かった）。
+            // 編集の画面が出たのを待ってから、欄が出るまで上へ送る
+            guard app.buttons["profileEdit.avatar"].firstMatch.waitForExistence(timeout: 20) else { app.terminate(); continue }
+            let swatch = app.buttons["profileEdit.themeColor"].firstMatch
+            var pushes = 0
+            while !swatch.exists, pushes < 8 {
+                app.swipeUp()
+                Thread.sleep(forTimeInterval: 1)
+                pushes += 1
+            }
+            guard swatch.exists else { app.terminate(); continue }
+            scrollTo(swatch, in: app)
+            let none = app.buttons["profileEdit.themeColor.none"].firstMatch
+            Thread.sleep(forTimeInterval: 2)
+            shoot(app, "109a-プロフィールの色（前の見本の色・\(suffix)）")
+            XCTAssertGreaterThanOrEqual(swatch.frame.height, 44, "虹の丸が 44pt 未満（\(suffix)）")
+            XCTAssertTrue(swatch.isSelected, "前の見本の色なのに虹の丸が選ばれていない（\(suffix)）")
+            XCTAssertFalse(none.isSelected, "色があるのに「なし」が選ばれている（\(suffix)）")
+            XCTAssertFalse(app.buttons["色 #38bdf8"].exists, "見本の色の丸が残っている（\(suffix)）")
+            guard none.exists, none.isHittable else { app.terminate(); continue }
+            XCTAssertGreaterThanOrEqual(none.frame.height, 44, "「なし」が 44pt 未満（\(suffix)）")
+            none.tap()
+            Thread.sleep(forTimeInterval: 1)
+            shoot(app, "109b-プロフィールの色（なし・\(suffix)）")
+            XCTAssertTrue(none.isSelected, "「なし」を押しても選ばれない（\(suffix)）")
+            XCTAssertFalse(swatch.isSelected, "「なし」なのに虹の丸が選ばれている（\(suffix)）")
+            app.terminate()
+        }
     }
 
     /// **初めての投稿のあと「この1枚をカバーに」**（板 51・`-JPPreviewCoverOffer first`・サーバーには何も送らない）。

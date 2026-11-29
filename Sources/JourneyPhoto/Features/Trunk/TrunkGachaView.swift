@@ -72,15 +72,17 @@ struct TrunkGachaView: View {
         TrunkGachaFlow.shownCoins(stored: model.state?.coins ?? 0, phase: phase, inserting: inserting)
     }
 
-    /// 待っているときの操作（0枚・圏外は回せず、ハンドルは揺れるだけ・`TrunkGachaFlow.idle`）
+    /// 待っているときの操作（0枚・圏外・全部そろったは回せず、ハンドルは揺れるだけ・`TrunkGachaFlow.idle`）
     private var idleControls: TrunkGachaFlow.Idle {
-        TrunkGachaFlow.idle(coins: coins, offline: offline, busy: model.busy)
+        TrunkGachaFlow.idle(coins: coins, offline: offline, busy: model.busy, complete: complete)
     }
 
     /// 圏外と分かっている（回す前に言い、ボタンを押せない）
     private var offline: Bool { connectivity.isOffline }
-    /// 回せない（0枚・圏外）。入れ口と目盛りを暗く、ハンドルは触ると揺れるだけ
-    private var cannotTurn: Bool { coins == 0 || offline }
+    /// 部品が全部そろった（2026-11-29 判断（札 #763）: 機械を止めて「部品が全部そろいました」）
+    private var complete: Bool { TrunkPartsBoxText.allCollected(model.state?.ownedParts ?? []) }
+    /// 回せない（0枚・圏外・全部そろった）。入れ口と目盛りを暗く、ハンドルは触ると揺れるだけ
+    private var cannotTurn: Bool { coins == 0 || offline || complete }
 
     var body: some View {
         GeometryReader { geo in
@@ -567,9 +569,12 @@ struct TrunkGachaView: View {
                 }
             }
             .foregroundStyle(WebTheme.text)
-            Text(L("公開の投稿1件で1枚", "One per public post"))
-                .font(JPFont.footnote)
-                .foregroundStyle(TrunkStyle.faint)
+            // 全部そろったら、もらい方の添え書きは出さない（回せないので・札 #763）
+            if let note = TrunkGachaText.coinRowNote(complete: complete) {
+                Text(note)
+                    .font(JPFont.footnote)
+                    .foregroundStyle(TrunkStyle.faint)
+            }
         }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("trunk.gacha.coins")
@@ -585,7 +590,9 @@ struct TrunkGachaView: View {
             }
             switch phase {
             case .idle:
-                if coins > 0 {
+                if complete {
+                    completeControls
+                } else if coins > 0 {
                     if idleControls.offlineNote {
                         // 圏外と分かっている: 回す前に言う（押してから1周して断らない・2026-11-23 札 #716）
                         Text(TrunkGachaText.offlineNote)
@@ -626,8 +633,8 @@ struct TrunkGachaView: View {
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("trunk.gacha.openCapsule")
             }
-            // 結果は動きで見せ、文は次にできることだけ（空の回も高さを取って帯を跳ねさせない）
-            let hint = TrunkGachaText.spinHint(coins: coins, phase: phase, offline: offline)
+            // 結果は動きで見せ、文は次にできることだけ（空の回も高さを取って帯を跳ねさせない）。全部そろったら出さない
+            let hint = complete && phase == .idle ? "" : TrunkGachaText.spinHint(coins: coins, phase: phase, offline: offline)
             Text(hint.isEmpty ? " " : hint)
                 .font(JPFont.footnote)
                 .foregroundStyle(TrunkStyle.faint)
@@ -636,6 +643,32 @@ struct TrunkGachaView: View {
         }
         .padding(.horizontal, 20)
         .padding(.bottom, 26)
+    }
+
+    /// 全部そろった（2026-11-29 判断（札 #763））: 見出しと一行と「部品箱を見る」だけ（回すボタンは出さない）
+    private var completeControls: some View {
+        VStack(spacing: 6) {
+            Text(TrunkCompleteText.title)
+                .font(JPFont.display(20, relativeTo: .title3))
+                .foregroundStyle(WebTheme.text)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("trunk.gacha.complete")
+            Text(TrunkCompleteText.note)
+                .font(JPFont.footnote)
+                .foregroundStyle(TrunkStyle.muted)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            NavigationLink {
+                TrunkPartsBoxView(model: model)
+            } label: {
+                TrunkButtonFace(title: TrunkCompleteText.openBox)
+            }
+            .buttonStyle(.plain)
+            .padding(.top, 6)
+            .accessibilityIdentifier("trunk.gacha.openBox")
+        }
     }
 
     /// 1周した: 溜めの間にサーバーに回してもらう
@@ -648,7 +681,7 @@ struct TrunkGachaView: View {
             return
         }
         guard visible else {
-            // 返事を待つ間に戻った: 出た部品は部品箱に入っている（硬貨はもう使った）
+            // 返事を待つ間に戻った: 出た部品は部品箱に入っている（持っている部品なら硬貨は戻っている）
             toasts.show(TrunkGachaText.arrivedWhileAway(got), kind: .info)
             reset()
             return
@@ -685,7 +718,7 @@ struct TrunkGachaView: View {
         visible = true
         let again = againRequested
         againRequested = false
-        guard TrunkGachaFlow.afterOpenClosed(again: again, coins: coins, offline: offline) else { return }
+        guard TrunkGachaFlow.afterOpenClosed(again: again, coins: coins, offline: offline, complete: complete) else { return }
         Task { await autoTurn() }
     }
 
@@ -980,8 +1013,8 @@ enum TrunkGachaColors {
 ///
 /// 全画面が出たあと（0.4 秒）、カプセルの半分2つが離れ（0.46 秒）、部品が 0.6 倍から出る。部品の後ろで光の筋がゆっくり回り、
 /// 衝撃の輪が広がり、きらめきが瞬き、部品はゆっくり上下に揺れる。文は眉、見出し、線、一行、札、ボタンの順に少しずつ出る。
-/// 持っている部品が出たら、部品が影になり、かけら（切符の切れ端・札 #713）が下の札の切符へはまる。主ボタンは
-/// 硬貨があれば「もう1回まわす」（無ければ「部品箱に入れる」）。新しい部品は成功の触覚1回、かけらは軽い1回。
+/// 持っている部品が出たら、一行で「硬貨を1枚戻しました」と言い、主ボタンは「もう1回まわす」、副ボタンは「閉じる」
+/// （2026-11-29 判断（札 #763）: かけらをやめた）。新しい部品は成功の触覚1回、持っている部品は軽い1回。
 /// 「視差効果を減らす」の人には動かさず、終わった形をすぐ出す（触覚は残す）
 struct TrunkGachaOpenView: View {
     @ObservedObject var model: TrunkViewModel
@@ -994,8 +1027,6 @@ struct TrunkGachaOpenView: View {
     @EnvironmentObject private var toasts: ToastCenter
     /// 出た時刻（動きの起点）。動きを減らす設定では nil（終わった形）
     @State private var start: Date?
-    /// 札の切符に見せている切れ端の数（持っている部品: はまったら1つ増える）
-    @State private var shownFragments: Int?
     @State private var successes = 0
     /// カプセルのふたが外れた（音と同じ瞬間の触覚・2026-11-25）
     @State private var pops = 0
@@ -1006,17 +1037,9 @@ struct TrunkGachaOpenView: View {
     @State private var settled = false
     /// 画面に出ている（出ていない間は時計を止める）
     @State private var visible = false
-    /// かけらが飛ぶ元と行き先（`space` の座標）
-    @State private var pieceFrame = CGRect.zero
-    @State private var ticketFrame = CGRect.zero
-
-    nonisolated private static let space = "trunk.gachaOpen.space" // 寸法を測る閉包（@Sendable）からも読む（2026-11-25 Swift 6）
 
     private var part: TrunkPart { result.part }
     private var equippedNow: Bool { model.state?.equipped.ids(part.kind).contains(part.id) ?? false }
-    /// はまる前の数（応答の数はもらったあと）
-    private var fragmentsBefore: Int { max(0, result.fragments - 1) }
-    private var ticketCount: Int { shownFragments ?? (result.duplicate ? fragmentsBefore : result.fragments) }
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -1045,7 +1068,6 @@ struct TrunkGachaOpenView: View {
                 actions
             }
         }
-        .coordinateSpace(.named(Self.space))
         .sensoryFeedback(.impact(weight: .medium), trigger: pops)
         .sensoryFeedback(.success, trigger: successes)
         .sensoryFeedback(.impact(weight: .light), trigger: pieces)
@@ -1059,11 +1081,10 @@ struct TrunkGachaOpenView: View {
         .accessibilityIdentifier("trunk.gachaOpen")
     }
 
-    /// 動きを始める。触覚とかけらの数は時間どおりに進める
+    /// 動きを始める。触覚は時間どおりに鳴らす
     private func begin() {
         guard start == nil else { return }
         if reduceMotion {
-            shownFragments = result.fragments
             texts = TrunkMotion.stageDelays.count
             settled = true
             // 動きを減らす設定でも、開いた音と触覚は残す
@@ -1088,19 +1109,12 @@ struct TrunkGachaOpenView: View {
         }
         // 一度きりの動きが終わったら、舞台の時計を回り続ける物の速さに落とす
         Task { @MainActor in
-            try? await Task.sleep(nanoseconds: UInt64(TrunkOpenClock.settleAt(duplicate: result.duplicate) * 1_000_000_000))
+            try? await Task.sleep(nanoseconds: UInt64(TrunkOpenClock.settleAt * 1_000_000_000))
             settled = true
         }
         Task { @MainActor in
-            if result.duplicate {
-                let done = partAt + TrunkMotion.fragmentAfterOpen + TrunkMotion.fragmentLiftSeconds + TrunkMotion.fragmentFlySeconds
-                try? await Task.sleep(nanoseconds: UInt64(done * 1_000_000_000))
-                shownFragments = result.fragments
-                pieces += 1
-            } else {
-                try? await Task.sleep(nanoseconds: UInt64((partAt + 0.3) * 1_000_000_000))
-                successes += 1
-            }
+            try? await Task.sleep(nanoseconds: UInt64((partAt + 0.3) * 1_000_000_000))
+            if result.duplicate { pieces += 1 } else { successes += 1 }
         }
     }
 
@@ -1144,7 +1158,7 @@ struct TrunkGachaOpenView: View {
                 .padding(.top, 8)
                 .opacity(rule.opacity)
                 .accessibilityHidden(true)
-            Text(result.duplicate ? TrunkGachaText.duplicateNote(fragments: result.fragments) : TrunkGachaText.freshNote)
+            Text(result.duplicate ? TrunkGachaText.duplicateNote(refunded: result.refunded) : TrunkGachaText.freshNote)
                 .font(JPFont.footnote)
                 .foregroundStyle(TrunkStyle.muted)
                 .multilineTextAlignment(.center)
@@ -1153,6 +1167,14 @@ struct TrunkGachaOpenView: View {
                 .padding(.top, 6)
                 .opacity(sub.opacity).offset(y: sub.y)
                 .accessibilityIdentifier("trunk.gachaOpen.note")
+            if result.duplicate {
+                Text(TrunkGachaText.coinsInHand(model.state?.coins ?? result.coins))
+                    .font(JPFont.mono(12, relativeTo: .caption))
+                    .foregroundStyle(TrunkStyle.faint)
+                    .padding(.top, 4)
+                    .opacity(sub.opacity).offset(y: sub.y)
+                    .accessibilityIdentifier("trunk.gachaOpen.coins")
+            }
         }
     }
 
@@ -1165,13 +1187,6 @@ struct TrunkGachaOpenView: View {
         let rays = min(1, max(0, (e - TrunkMotion.openDelay) / 0.5))
         let shock = TrunkMotion.shock(elapsed: e - partAt)
         let bob = start == nil ? 0 : TrunkMotion.bob(elapsed: max(0, e - partAt))
-        // 持っている部品: 部品が影になり、切れ端が浮いて札の切符へ飛ぶ
-        let fragAt = partAt + TrunkMotion.fragmentAfterOpen
-        let toShadow = result.duplicate ? min(1, max(0, (e - fragAt) / 0.4)) : 0
-        let lift = min(1, max(0, (e - fragAt) / TrunkMotion.fragmentLiftSeconds))
-        let fly = TrunkBezier(0.2, 0.8, 0.2, 1).value(min(1, max(0, (e - fragAt - TrunkMotion.fragmentLiftSeconds) / TrunkMotion.fragmentFlySeconds)))
-        let flying = result.duplicate && start != nil && e >= fragAt && e < fragAt + TrunkMotion.fragmentLiftSeconds + TrunkMotion.fragmentFlySeconds
-        let target = pieceTarget
         return ZStack(alignment: .topLeading) {
             TrunkGachaRays()
                 .frame(width: 340, height: 340)
@@ -1209,45 +1224,34 @@ struct TrunkGachaOpenView: View {
                     .opacity(tw.opacity)
                     .offset(x: s.x, y: s.y)
             }
-            ZStack {
-                TrunkPartView(part: part, size: 160)
-                    .opacity(1 - toShadow)
-                Color.white.opacity(TrunkPartsBoxText.missingShadowOpacity)
-                    .frame(width: 160, height: 160)
-                    .mask { TrunkPartView(part: part, size: 160, shadow: false) }
-                    .opacity(toShadow)
+            // 持っている部品（2026-11-29 判断（札 #763）・模型の案3）: 部品は影の形にし、右に戻った硬貨を大きく出す
+            Group {
+                if result.duplicate {
+                    Color.white.opacity(TrunkPartsBoxText.missingShadowOpacity)
+                        .frame(width: 160, height: 160)
+                        .mask { TrunkPartView(part: part, size: 160, shadow: false) }
+                } else {
+                    TrunkPartView(part: part, size: 160)
+                }
             }
             .frame(width: 160, height: 160)
             .scaleEffect(TrunkMotion.partFrom + (1 - TrunkMotion.partFrom) * partP)
             .opacity(start == nil ? 1 : shown)
-            .offset(x: 115, y: 80 + bob)
+            .offset(x: result.duplicate ? TrunkGachaText.refundLayout.partX : 115, y: 80 + bob)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(TrunkPartDrawing.accessibilityLabel(part))
             .accessibilityAddTraits(.isImage)
             if result.duplicate {
-                TrunkFragmentPieceView(index: min(4, fragmentsBefore), size: 40)
-                    .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named(Self.space)) }, action: { pieceFrame = $0 })
-                    .rotationEffect(.degrees(TrunkMotion.fragmentTilt * lift))
-                    .scaleEffect(1 - 0.5 * fly)
-                    .offset(x: 170 + Double(target.width) * fly, y: 130 + Double(target.height) * fly)
-                    .opacity(flying ? lift : 0)
+                TrunkCoinMark(size: TrunkGachaText.refundLayout.coinSize)
+                    .scaleEffect(TrunkMotion.partFrom + (1 - TrunkMotion.partFrom) * partP)
+                    .opacity(start == nil ? 1 : shown)
+                    .offset(x: TrunkGachaText.refundLayout.coinX, y: TrunkGachaText.refundLayout.coinY + bob)
                     .accessibilityHidden(true)
             }
         }
         .frame(width: 390, height: 360, alignment: .topLeading)
         .frame(maxWidth: .infinity)
         .padding(.top, 14)
-    }
-
-    /// 切れ端の行き先（札の切符の、次に埋まる切れ端の真ん中）までのずれ
-    private var pieceTarget: CGSize {
-        guard pieceFrame != .zero, ticketFrame != .zero else { return .zero }
-        let i = Double(min(4, fragmentsBefore))
-        let k = Double(ticketFrame.width) / TrunkFragmentTicket.width
-        let x = Double(ticketFrame.minX) + (i * 20 + 10) * k
-        let y = Double(ticketFrame.midY)
-        // 測った枠は置き場のずれ（170, 130）を入れる前の形
-        return CGSize(width: x - (Double(pieceFrame.midX) + 170), height: y - (Double(pieceFrame.midY) + 130))
     }
 
     /// きらめきの置き場（x・y・遅れ・大きさ）
@@ -1287,41 +1291,22 @@ struct TrunkGachaOpenView: View {
     private var info: some View {
         let s = stagger(4)
         let owned = TrunkPartsBoxText.collected(model.state?.ownedParts ?? [], kind: part.kind)
+        // 持っている部品でも同じ札（種類と集めた数）。2026-11-29（札 #763）: かけらの切符の札はやめた
         return HStack(spacing: 12) {
-            if result.duplicate {
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 6) {
-                        Text(L("かけら", "Fragments"))
-                            .font(.subheadline)
-                        // 数は SF の等幅の数字（`JPFont.mono`）
-                        Text(TrunkFragmentText.count(ticketCount))
-                            .font(JPFont.mono(15, medium: true, relativeTo: .subheadline))
-                    }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(L("\(part.kind.title)の部品", "\(part.kind.title) part"))
+                    .font(.subheadline)
                     .foregroundStyle(WebTheme.text)
-                    Text(L("5つで部品1つと交換できます", "Five get you one part"))
-                        .font(JPFont.caption)
-                        .foregroundStyle(TrunkStyle.faint)
-                }
-                Spacer(minLength: 8)
-                TrunkFragmentTicketView(filled: ticketCount, width: 84)
-                    .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named(Self.space)) }, action: { ticketFrame = $0 })
-                    .accessibilityIdentifier("trunk.gachaOpen.ticket")
-            } else {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(L("\(part.kind.title)の部品", "\(part.kind.title) part"))
-                        .font(.subheadline)
-                        .foregroundStyle(WebTheme.text)
-                    Text(L("集めた\(part.kind.tabName) \(owned) / 12", "\(part.kind.tabName) collected \(owned) / 12"))
-                        .font(JPFont.mono(12))
-                        .foregroundStyle(TrunkStyle.faint)
-                }
-                Spacer()
-                Text(TrunkGachaText.agingNote)
-                    .font(JPFont.footnote)
-                    .foregroundStyle(TrunkStyle.muted)
-                    .multilineTextAlignment(.trailing)
-                    .lineSpacing(3)
+                Text(L("集めた\(part.kind.tabName) \(owned) / 12", "\(part.kind.tabName) collected \(owned) / 12"))
+                    .font(JPFont.mono(12))
+                    .foregroundStyle(TrunkStyle.faint)
             }
+            Spacer()
+            Text(TrunkGachaText.agingNote)
+                .font(JPFont.footnote)
+                .foregroundStyle(TrunkStyle.muted)
+                .multilineTextAlignment(.trailing)
+                .lineSpacing(3)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 14)
@@ -1379,7 +1364,7 @@ struct TrunkGachaOpenView: View {
                 .disabled(model.busy)
                 .accessibilityIdentifier("trunk.gachaOpen.again")
                 keepButton(kind: .secondary)
-            case .keep:
+            case .close:
                 keepButton(kind: .main)
             }
         }
@@ -1389,9 +1374,10 @@ struct TrunkGachaOpenView: View {
         .offset(y: s.y)
     }
 
+    /// 閉じるボタン。新しい部品は「部品箱に入れる」、持っている部品は「閉じる」（何も入らないので・#763）
     private func keepButton(kind: TrunkButtonFace.Kind) -> some View {
         Button { dismiss() } label: {
-            TrunkButtonFace(title: TrunkGachaText.keepTitle, kind: kind)
+            TrunkButtonFace(title: result.duplicate ? TrunkGachaText.closeTitle : TrunkGachaText.keepTitle, kind: kind)
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("trunk.gachaOpen.keep")
@@ -1543,8 +1529,7 @@ struct TrunkGachaOddsView: View {
                 }
                 .trunkCard(radius: 14)
                 .padding(.top, 8)
-                Text(L("硬貨は公開の投稿1件につき1枚（1日3枚まで）。お金では買えません。同じ部品が出たときは「かけら」になり、かけら5つで好きな部品と1つ交換できます。",
-                       "You get one coin per public post (up to 3 a day). Coins can\u{2019}t be bought. A part you already have becomes a fragment; five fragments get you any part you choose."))
+                Text(TrunkGachaText.oddsNote)
                     .font(JPFont.footnote)
                     .foregroundStyle(TrunkStyle.faint)
                     .lineSpacing(5)

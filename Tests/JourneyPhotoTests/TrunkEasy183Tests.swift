@@ -189,7 +189,7 @@ final class TrunkEasy183Tests: XCTestCase {
     func testGachaCopyAndWiring() throws {
         XCTAssertEqual(TrunkGachaText.spinTitle(coins: 3), "硬貨を入れて回す")
         XCTAssertEqual(TrunkGachaText.spinTitle(coins: 0), "硬貨がありません")
-        XCTAssertTrue(TrunkGachaText.unreachable.contains("硬貨は減っていません"))
+        XCTAssertTrue(TrunkGachaText.failed.contains("硬貨は減っていません"))
         let view = try source("Features/Trunk/TrunkGachaView.swift")
         XCTAssertTrue(view.contains("case .springBack: springBack()"), "途中で離しても戻らない")
         XCTAssertTrue(view.contains("TrunkGachaText.spinTitle(coins: coins)"))
@@ -199,7 +199,7 @@ final class TrunkEasy183Tests: XCTestCase {
 
     /// 🔴 送ったあとに切れた・時間切れは、読み直した硬貨の数で言い分ける（「硬貨は減っていません」と決めつけない）
     func testGachaUnsureMessages() {
-        XCTAssertEqual(TrunkGachaText.afterUnsure(coinsBefore: 3, coinsAfter: 3), "回せませんでした。硬貨は減っていません")
+        XCTAssertEqual(TrunkGachaText.afterUnsure(coinsBefore: 3, coinsAfter: 3), "回せませんでした。通信できる所で、もう一度お試しください。硬貨は減っていません。")
         XCTAssertEqual(TrunkGachaText.afterUnsure(coinsBefore: 3, coinsAfter: 2), "回せていました。出た部品は部品箱にあります")
         XCTAssertEqual(TrunkGachaText.afterUnsure(coinsBefore: 3, coinsAfter: nil),
                        "回せたか分かりませんでした。電波のある所で部品箱を開くと分かります")
@@ -435,7 +435,34 @@ final class TrunkGachaFailure183Tests: XCTestCase {
         let got = await model.gacha(offline: true)
         XCTAssertNil(got)
         XCTAssertFalse(ScriptedProtocol.calls.contains { $0.path.contains("/gacha") }, "圏外なのに送った")
-        XCTAssertEqual(model.actionError, TrunkGachaText.unreachable)
+        XCTAssertEqual(model.actionError, TrunkGachaText.failed)
+    }
+
+    /// 409 allOwned（札 #763）: 読み直して全部そろっていれば一言は出さない（機械が止まった形に替わる）。
+    /// 読み直しても全部そろって見えない・読み直しが落ちたときは、断りの一言を出す
+    @MainActor
+    func testAllOwnedReloadsAndSpeaksWhenStillIncomplete() async {
+        let all = TrunkPartCatalog.all.map { "\"\($0.id)\"" }.joined(separator: ",")
+        let refused = #"{"error":"部品が全部そろいました","code":"allOwned"}"#
+        let model = await loadedModel(coins: 3)
+        ScriptedProtocol.script = [.init(match: "/user/trunk/gacha", status: 409, body: refused),
+                                   .init(match: "/user/trunk", status: 200, body: #"{"pocket":[],"stuck":[],"coins":3,"parts":[\#(all)]}"#)]
+        let got = await model.gacha()
+        XCTAssertNil(got)
+        XCTAssertNil(model.actionError, "全部そろったのに断りの一言が出る")
+        XCTAssertTrue(TrunkPartsBoxText.allCollected(model.state?.ownedParts ?? []), "読み直していない")
+
+        let partial = await loadedModel(coins: 3)
+        ScriptedProtocol.script = [.init(match: "/user/trunk/gacha", status: 409, body: refused),
+                                   .init(match: "/user/trunk", status: 200, body: #"{"pocket":[],"stuck":[],"coins":3,"parts":["lock.1"]}"#)]
+        _ = await partial.gacha()
+        XCTAssertEqual(partial.actionError, "部品が全部そろいました", "読み直してもそろっていないのに黙った")
+
+        let failed = await loadedModel(coins: 3)
+        ScriptedProtocol.script = [.init(match: "/user/trunk/gacha", status: 409, body: refused),
+                                   .init(match: "/user/trunk", status: 502, body: "")]
+        _ = await failed.gacha()
+        XCTAssertEqual(failed.actionError, "部品が全部そろいました", "読み直しが落ちたのに黙った")
     }
 
     /// 送ったあとに失敗（サーバーが 502）: 読み直した硬貨が同じなら「減っていません」、減っていたら「部品箱に」
@@ -445,7 +472,7 @@ final class TrunkGachaFailure183Tests: XCTestCase {
         ScriptedProtocol.script = [.init(match: "/user/trunk/gacha", status: 502, body: ""),
                                    .init(match: "/user/trunk", status: 200, body: #"{"pocket":[],"stuck":[],"coins":3}"#)]
         _ = await model.gacha()
-        XCTAssertEqual(model.actionError, "回せませんでした。硬貨は減っていません")
+        XCTAssertEqual(model.actionError, "回せませんでした。通信できる所で、もう一度お試しください。硬貨は減っていません。")
 
         ScriptedProtocol.script = [.init(match: "/user/trunk/gacha", status: 502, body: ""),
                                    .init(match: "/user/trunk", status: 200, body: #"{"pocket":[],"stuck":[],"coins":2}"#)]
