@@ -88,7 +88,8 @@ struct BadgeShelfView: View {
             }
         }) { badge in
             MedalViewerView(badge: badge, ownerName: profile?.name ?? "",
-                            onShowMap: isMine && badge.key == "prefectures" ? { wantsVisitedMap = true; viewing = nil } : nil)
+                            onShowMap: isMine && badge.key == "prefectures" ? { wantsVisitedMap = true; viewing = nil } : nil,
+                            mapNote: isMine && badge.key == "prefectures" ? prefectureNote : nil)
         }
         .navigationDestination(isPresented: $showVisitedMap) { VisitedMapScreen() }
         .sheet(isPresented: $showNameSide, onDismiss: { Task { await load() } }) {
@@ -96,6 +97,14 @@ struct BadgeShelfView: View {
                 NameSideBadgeView(profile: profile, showsShelfLink: false)
             }
         }
+    }
+
+    /// 都道府県のメダルの一行（2026-11-29 判断（札 #763））。進み具合が読めなければ出さない
+    private var prefectureNote: String? {
+        guard let progress = status?.progress["prefectures"] else { return nil }
+        let nextTier = progress.next.map { _ in BadgeCatalog.tierWord("prefectures", progress.tier + 1) }
+        return VisitedMapText.badgeNote(count: progress.count, nextTier: nextTier,
+                                        remaining: progress.next.map { $0 - progress.count })
     }
 
     // MARK: - 名前の横に飾る

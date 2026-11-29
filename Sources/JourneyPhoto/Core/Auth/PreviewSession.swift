@@ -362,6 +362,17 @@ enum PreviewSession {
         #endif
     }
 
+    /// 見本の写真の県（Debug のみ・2026-11-29 判断（札 #763））。押さずに塗られる県を画面写真で見るため、
+    /// 記録の見本（北から 31 県）の外の 4 県と、記録と重なる 1 県（京都府）。Release では空
+    static var visitedMapPhotoSeed: [String] {
+        #if DEBUG
+        guard visitedMapSeed != nil else { return [] }
+        return ["京都府", "福岡県", "長崎県", "鹿児島県", "沖縄県"]
+        #else
+        return []
+        #endif
+    }
+
     /// UI テストで旅のスタンプ帳に見本を入れる（Debug のみ・札 #712）。`-JPPreviewStampBook empty|few|many`。
     /// 見本の利用者は鍵を持たず、自分の写真の口を叩けないので、帳面そのものを入れる（写真は持たない）。
     /// 名前は観光スポットの索引にある実在の行（案の頁の模型と同じ）。日付は例。Release では必ず nil

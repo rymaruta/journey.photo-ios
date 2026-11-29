@@ -5,20 +5,19 @@ import SwiftUI
 /// 形は既存の `japan-prefectures.json`（`PrefectureMapGeometry`）。県ごとに回数の段で塗る:
 /// 板 04b の段の色 0 回＝scale0 #1A1A1C／1 回＝scale1 #705523／2 回＝scale2 #B08E55／3 回以上＝scale3 #F3DCA6
 /// （すべて無地・模様なし。2026-11-09 owner）。縁は塗った県が黒 1pt・0 の県が白 20% 0.6pt。
-/// 写真の候補＝0 の地＋真鍮の破線 1.5pt を県の内側だけ。選択中（札を開いている県）＝黒 1.5pt の隙間＋白 2pt の縁。
+/// 選択中（札を開いている県）＝黒 1.5pt の隙間＋白 2pt の縁。
 /// 押している間＝塗りに黒 20%（0 の県は白 8%）。**色だけに頼らず凡例の字・数字（拡大時）・読み上げ・一覧でも伝える。**
 /// 真鍮は黒い地の上だけ（この画面は黒地）。
 ///
 /// - 拡大（ピンチ・＋−）と移動（拡大中のドラッグ）。押した点は `PrefectureMapGeometry.prefecture(at:)` が
 ///   近い県まで拾う
-/// - 案 A（札 #510・2026-11-10）: **押す＝1 回足す**（`model.tap`）・**長押し＝足さずに帯だけ**（`model.peek`）。
-///   長押しの長さは今までの判定 0.5 秒のまま（モックは 0.45 秒。触覚の合図と同じ長さにそろえるため今のを取った）。
-///   0.5 秒に届いたら指を離す前に帯を出す（モックどおり）。離しても足さない
-/// - 押し間違い対策: 10pt より動いた（移動・スクロール）・ピンチした指では足さない（今の判定のまま）
-/// - 足したら県の上に「＋1」を 0.9 秒かけて浮かべて消す（モック A）。帯の県は選択中の縁で示す
+/// - 2026-11-29 判断（札 #763）: **押す＝札を開く**（`model.openCard`・その県のスタンプと「＋1 回」）。長押しも札を開く
+///   （0.5 秒に届いたら指を離す前に開く）。写真の県は押さなくても塗られている（`VisitedPrefectures.photoPrefectures`）
+/// - 押し間違い対策: 10pt より動いた（移動・スクロール）・ピンチした指では札を開かない（今の判定のまま）
+/// - 札で足したら県の上に「＋1」を 0.9 秒かけて浮かべて消す（モック A）。札を開いている県は選択中の縁で示す
 /// - 色の切り替えは 0.15 秒。そろった周の祝いは、地図が一度だけ 1.6 秒かけて明るくなる。
 ///   **「視差効果を減らす」では動かさない**（すぐ切り替わるだけ・明るくもしない・「＋1」も出さない）
-/// - 読み上げは県ごとの要素（「東京都、5 回」）。既定の操作は「ダブルタップで 1 回足す」、ほかに「1 回減らす」「詳しく」
+/// - 読み上げは県ごとの要素（「東京都、5 回」）。既定の操作は札を開く、ほかに「1 回足す」「1 回減らす」
 /// - 沖縄は左上の挿入図（細い枠）。小笠原・奄美などの島は描かない（`PrefectureMapGeometry`）
 struct VisitedMapCanvasView: View {
 
@@ -43,7 +42,7 @@ struct VisitedMapCanvasView: View {
     @State private var lastMagnification: CGFloat = 1
     /// 長押し（0.5 秒）に届いた合図の触覚（「視差効果を減らす」でも鳴らす）
     @State private var longPressTick = 0
-    /// 長押しで帯を出した指（離したときに足さないため。`touchBegan` と同じ時刻で見分ける）
+    /// 長押しで札を開いた指（離したときに2回開かないため。`touchBegan` と同じ時刻で見分ける）
     @State private var longPressFired: Date?
     /// 足した県の「＋1」（県と、浮かび終えたか）
     @State private var plusOne: PlusOne?
@@ -151,10 +150,9 @@ struct VisitedMapCanvasView: View {
         let content = geometry.size
         let v = viewport
         let counts = model.record.counts
-        let candidates = Set(model.candidates)
         let lift = liftAmount(now)
-        // 札を開いている県か、帯の県（どちらも選択中の縁）
-        let selected = model.selected ?? model.quickBar?.prefecture
+        // 札を開いている県（選択中の縁）
+        let selected = model.selected
         let pressedName = self.pressed
 
         func mapped(_ p: CGPoint) -> CGPoint { v.screenPoint(forUnit: p, content: content, container: container) }
@@ -211,16 +209,7 @@ struct VisitedMapCanvasView: View {
                 ctx.stroke(item.path, with: .color(Color.black), lineWidth: VisitedMapStyle.paintedEdgeWidth)
             }
         }
-        // 3. 写真の候補: 真鍮の破線 1.5pt を県の内側だけ（県の形で切り、線幅を倍にして内側の半分を残す）
-        for item in items where item.level == 0 && candidates.contains(item.piece.prefecture)
-            && visible.intersects(item.screenBounds) {
-            var inside = ctx
-            inside.clip(to: item.path)
-            inside.stroke(item.path, with: .color(WebTheme.accent),
-                          style: StrokeStyle(lineWidth: VisitedMapStyle.candidateInsideWidth * 2,
-                                             dash: VisitedMapStyle.candidateDash))
-        }
-        // 4. 選択中（札を開いている県）: 黒 1.5pt の隙間＋白 2pt の縁。どの段の上でも見えるよう最後に重ねる
+        // 3. 選択中（札を開いている県）: 黒 1.5pt の隙間＋白 2pt の縁。どの段の上でも見えるよう最後に重ねる
         if let selected, let item = items.first(where: { $0.piece.prefecture == selected }),
            visible.intersects(item.screenBounds) {
             let ring = VisitedMapStyle.selectedRingWidth
@@ -228,7 +217,7 @@ struct VisitedMapCanvasView: View {
                        style: StrokeStyle(lineWidth: ring + VisitedMapStyle.selectedGapWidth * 2, lineJoin: .round))
             ctx.stroke(item.path, with: .color(Color.white), style: StrokeStyle(lineWidth: ring, lineJoin: .round))
         }
-        // 5. 沖縄の挿入図の枠
+        // 4. 沖縄の挿入図の枠
         if let inset = geometry.inset {
             let a = mapped(inset.origin)
             let b = mapped(CGPoint(x: inset.maxX, y: inset.maxY))
@@ -335,31 +324,30 @@ struct VisitedMapCanvasView: View {
 
     private func accessibilityLayer(container: CGSize) -> some View {
         let counts = model.record.counts
-        let candidates = Set(model.candidates)
         return ZStack {
             ForEach(Array(RegionList.prefectures.enumerated()), id: \.offset) { item in
-                accessibilityElement(item.element, count: counts[item.offset], isCandidate: candidates.contains(item.element),
+                accessibilityElement(item.element, count: counts[item.offset],
                                      order: Double(RegionList.prefectures.count - item.offset), container: container)
             }
         }
     }
 
     @ViewBuilder
-    private func accessibilityElement(_ name: String, count: Int, isCandidate: Bool,
-                                      order: Double, container: CGSize) -> some View {
+    private func accessibilityElement(_ name: String, count: Int, order: Double, container: CGSize) -> some View {
         if let piece = geometry.piece(name) {
             let at = viewport.screenPoint(forUnit: piece.anchor, content: geometry.size, container: container)
             // 読み上げの枠は 44pt の箱（`position` の外に付けると地図いっぱいの枠になる）
             Color.clear
                 .frame(width: WebTheme.minTapTarget, height: WebTheme.minTapTarget)
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(VisitedMapText.prefectureAccessibility(name, count: count, isCandidate: isCandidate))
+                .accessibilityLabel(VisitedMapText.prefectureAccessibility(name, count: count,
+                                                                           fromPhotos: model.record.isFromPhotos(name)))
                 .accessibilityHint(VisitedMapText.tapHint)
                 .accessibilityAddTraits(.isButton)
                 .accessibilitySortPriority(order)
-                .accessibilityAction { model.tap(name) }
-                .accessibilityAction(named: VisitedMapText.removeOne) { model.decrease(name) }
-                .accessibilityAction(named: VisitedMapText.details) { model.openCard(name) }
+                .accessibilityAction { model.openCard(name) }
+                .accessibilityAction(named: VisitedMapText.addVisit) { model.add(name) }
+                .accessibilityAction(named: VisitedMapText.removeOne) { model.remove(name) }
                 .accessibilityIdentifier("visitedMap.pref.\(name)")
                 .position(x: at.x, y: at.y)
         }
@@ -394,7 +382,7 @@ struct VisitedMapCanvasView: View {
                     moved = false
                     pinched = false
                     longPressFired = nil
-                    // 0.5 秒動かさずに押していたら、長押し: 合図を1回・足さずに帯を出す（離す前に出す・モック A）
+                    // 0.5 秒動かさずに押していたら、長押し: 合図を1回・札を開く（離す前に開く）
                     let start = value.startLocation
                     Task {
                         try? await Task.sleep(nanoseconds: UInt64(Self.longPressSeconds * 1_000_000_000))
@@ -405,7 +393,7 @@ struct VisitedMapCanvasView: View {
                         if let hit = prefecture(at: start, container: container) {
                             longPressFired = began
                             onTap(hit.unit, hit.name)
-                            model.peek(hit.name)
+                            model.openCard(hit.name)
                         }
                     }
                 }
@@ -424,7 +412,7 @@ struct VisitedMapCanvasView: View {
                 let didPinch = pinched
                 let firedLong = began != nil && longPressFired == began
                 resetTouch()
-                // 動かした・ピンチした指では足さない（押し間違い対策）。長押しで帯を出した指も足さない
+                // 動かした・ピンチした指では札を開かない（押し間違い対策）。長押しで札を開いた指も2回開かない
                 let outcome = VisitedMapTouch.onRelease(moved: didMove, pinched: didPinch, longPressFired: firedLong,
                                                         heldSeconds: began.map { Date().timeIntervalSince($0) })
                 release(outcome, at: value.location, container: container)
@@ -501,7 +489,7 @@ struct VisitedMapCanvasView: View {
         return (unit, name)
     }
 
-    /// 指を離した点の県に結果を渡す。押す＝1 回足す・長押し（合図の前に離した回も 0.5 秒押していれば）＝足さずに帯
+    /// 指を離した点の県に結果を渡す（押した＝札を開く）
     private func release(_ outcome: VisitedMapTouch.Outcome, at location: CGPoint, container: CGSize) {
         guard outcome != .none, let hit = prefecture(at: location, container: container) else { return }
         onTap(hit.unit, hit.name)

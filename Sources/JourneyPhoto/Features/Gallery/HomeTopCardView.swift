@@ -35,6 +35,9 @@ struct HomeTopCardView: View {
     /// 公開の写真の一覧と、フォローしている人（友達が行きたい場所で撮った札・札 #710 の案9・`FriendWish`）
     var friendPhotos: [Photo] = []
     var followingIds: Set<String> = []
+    /// 写真の無い観光スポットへの誘い（`FirstPhotoInvite`）が数える公開の一覧（**ブロックで絞る前**の全件）と、
+    /// 読めたか（読めたときだけ誘う・2026-11-29）
+    var inviteCensus: FirstPhotoInvite.Census = .init()
     var scrolledAway: Bool = false
 
     @EnvironmentObject private var auth: AuthStore
@@ -128,6 +131,9 @@ struct HomeTopCardView: View {
     @State private var friendTalk: FriendWish.Hit?
     private let friendWishMemory = FriendWishMemory()
 
+    /// 写真の無い観光スポットへの誘い（2026-11-29・集客の計画の案3・`FirstPhotoInviteModel`）
+    @ObservedObject private var invite = FirstPhotoInviteModel.shared
+
     private let opened = OpenedTripBooks()
     private let developStore = DevelopProgressStore()
 
@@ -156,6 +162,12 @@ struct HomeTopCardView: View {
             }
             .task(id: "\(auth.userId ?? "-")#\(reloadToken)#\(returnReloads)") { await load() }
             .task { await loadSpots() }
+            // 写真の無い観光スポットへの誘いが数える、自動の結びの表（ログイン中だけ・索引と同じ控えの口）
+            .task(id: "links#\(auth.userId ?? "-")#\(reloadToken)") {
+                guard auth.userId != nil else { return }
+                let links = await environment.spots.fetchPhotoLinks()
+                if !Task.isCancelled { invite.useLinks(links) }
+            }
             // 札・段・当日の行に出るスポットの詳細（写真・季節の文）。分けた置き場の索引だけの行のときだけ読む
             // （`SpotDetailNeeds`・2026-10-07）。重ねたら鍵が空になって止まる
             .task(id: SpotDetailNeeds.key(detailNeeds(choices))) { await loadDetails(choices) }
@@ -257,6 +269,12 @@ struct HomeTopCardView: View {
         }
     }
 
+    /// 写真の無い観光スポットへの誘い（2026-11-29・`FirstPhotoInviteModel.hit`。材料が変わったときだけ探す）
+    private var firstPhotoHit: FirstPhotoInvite.Hit? {
+        invite.hit(me: auth.userId, trips: deviceBooks, spots: spots, spotsRevision: spotsRevision,
+                   photos: inviteCensus.photos, photosKnown: inviteCensus.known, offline: connectivity.isOffline)
+    }
+
     /// 出した札に印を付ける（同じ人と同じ場所の組は1回・1日に1枚）
     private func recordFriendWish(_ hit: FriendWish.Hit) {
         guard let me = auth.userId else { return }
@@ -307,6 +325,7 @@ struct HomeTopCardView: View {
                               wishlist: wishedKeys, quiz: quiz,
                               develop: PerfTimeline.shared.measure("home.topCard.develop") { developChoice },
                               friendWish: PerfTimeline.shared.measure("home.topCard.friendWish") { friendWishHit },
+                              firstPhoto: PerfTimeline.shared.measure("home.topCard.firstPhoto") { firstPhotoHit },
                               // 一冊ができた・1年前は写真・開いた印・今日が変わったときだけ（`HomeTopCardMemo.photoCards`・2026-11-24 札 #594）
                               photoCards: memo.photoCards(.init(myPhotos: myPhotos, openedBookDays: openedBooks,
                                                                 today: today, timeZone: .current)),
@@ -527,6 +546,28 @@ struct HomeTopCardView: View {
             }
             .onAppear { recordFriendWish(hit) }
             .accessibilityIdentifier("home.friendWish")
+        case .firstPhoto(let hit):
+            // 写真の無い観光スポットへの誘い（2026-11-29・集客の計画の案3）。左は本人の写真（色のまま）、右下の「投稿する」と札のどこを
+            // 押しても同じ（投稿の画面）。押す回数: 札 → 投稿する の2回
+            Button {
+                Task { await invite.open(hit) }
+            } label: {
+                card(eyebrow: FirstPhotoInvite.eyebrow, eyebrowLabel: FirstPhotoInvite.eyebrowSpoken,
+                     title: hit.spot.name,
+                     line: FirstPhotoInvite.line,
+                     detail: invite.unreadable == hit.shot.id
+                        ? FirstPhotoInvite.unreadable
+                        : FirstPhotoInvite.shotLine(hit.shot.date, timeZone: hit.trip.timeZone),
+                     backdrop: nil, ownShot: hit.shot.id, trailingSymbol: nil, detailTruncation: .tail,
+                     reservesMenu: true, inCarousel: inCarousel)
+            }
+            .buttonStyle(.plain)
+            .disabled(invite.preparing)
+            .accessibilityHint(FirstPhotoInvite.hint)
+            .accessibilityIdentifier("home.firstPhoto")
+            .firstPhotoInviteActions(inCarousel: inCarousel, preparing: invite.preparing,
+                                     post: { Task { await invite.open(hit) } },
+                                     mute: { invite.decline(hit.spot.spotId, userId: auth.userId) })
         case .swipe(let cover):
             // 押すと全画面の払う画面。**札の上で払う操作は置かない**（札の並びは横にめくるので、指を取り合う）。
             // 未ログインでも開ける（払った「行きたい」は端末に入り、ログインで引き継ぐ）
@@ -566,14 +607,15 @@ struct HomeTopCardView: View {
 
     private func card(eyebrow: String, eyebrowLabel: String, title: String, line: String,
                       detail: String?, credit: TopCardCredit? = nil, backdrop: Photo?, backdropURL: URL? = nil,
-                      film: [String] = [],
+                      film: [String] = [], ownShot: String? = nil,
                       trailingSymbol: String? = "chevron.right", detailTruncation: Text.TruncationMode = .middle,
                       reservesMenu: Bool = false, inCarousel: Bool) -> some View {
         // 札の面は探すの「今日の一問」の段と同じ部品（`TopCardFace`・2026-11-12 に切り出した）。
         // ①現像前の旅の札は左の写真の代わりにフィルムの3コマ（`film`・札 #543。1.1.84 のまとめで面に移した）。
         // 旅行プランの札は右上の「⋯」の分を空ける（`reservesMenu`・1.1.84 のまとめで面に移した）
         TopCardFace(eyebrow: eyebrow, eyebrowLabel: eyebrowLabel, title: title, line: line, detail: detail,
-                    credit: credit, backdrop: backdrop, backdropURL: backdropURL, film: film, trailingSymbol: trailingSymbol,
+                    credit: credit, backdrop: backdrop, backdropURL: backdropURL, film: film, ownShot: ownShot,
+                    trailingSymbol: trailingSymbol,
                     detailTruncation: detailTruncation, reservesMenu: reservesMenu, inCarousel: inCarousel)
     }
 

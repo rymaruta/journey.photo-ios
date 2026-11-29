@@ -1,21 +1,28 @@
 import Foundation
 
-/// 写真から**県の候補**を導く（行った県マップ・札 #503）。サーバーの `badges.ts prefectureOfPhoto` と**同じ順序**:
+/// 写真から**県**を導く（行った県マップ・札 #503）。サーバーの `badges.ts prefectureOfPhoto` と**同じ順序**:
 ///
 ///   ① 写真に結んだ撮影スポットの県（`Photo.spotId`）
 ///   ② 撮影地の文字に書かれた県（正式名 → 短い名 → 英語。いちばん前に書かれたもの）
 ///   ③ 座標から、いちばん近い撮影スポットの県（`nearbyLimitKm` 以内）
 ///
 /// 2026-11-08 判断:
-/// - **ここで出るのは候補だけ。** 回数に入れるのは本人のタップ（`VisitedPrefectures.add`）。
-///   写真の枚数・投稿数では回数を増やさない（分けて投稿する不正を作らない）
+/// - 写真の枚数・投稿数では回数を増やさない（分けて投稿する不正を作らない）
 /// - 数えてよい写真はサーバーの `isCountablePhoto` と同じ（実体があり、公開で、下書きでない）。
 ///   ストーリーは `Photo` に持たない（一覧に来ない）
 /// - ②は「東京都」の中の「京都」を京都府に当てない（`PrefectureText.prefecture(in:)` は短い名の
 ///   順序に頼っていて、この除外が無い）。正式名は `RegionList.prefecture(inText:)`、英語の県名の並びは
-///   `ShareCardMap.englishPrefectures` を使い回す。英語は長音の記号を落として比べる（"Hyōgo"）——
-///   サーバーより広く拾うだけで、候補なので害は無い
+///   `ShareCardMap.englishPrefectures` を使い回す
 /// - 県名の無い写真（座標だけ）は③。日本の外枠（北緯20〜46・東経122〜154）の外は引かない（サーバーと同じ）
+///
+/// 2026-11-29 判断（札 #763）: **行った県マップは、ここで出た県を押さなくても塗る**（メダル「都道府県」と数をそろえる）。
+/// サーバーは県の一覧を返さず数だけ（`GET /user/badges` の `progress.prefectures.count`）なので、端末で当てる。
+/// サーバーとの差を小さくするため、次の2つをサーバーに合わせた:
+/// - 英語は**小文字にして単語として**比べるだけ（長音の記号を落とさない。サーバーの "hyogo" は "Hyōgo" に当たらない）。
+///   前は記号を落として広く拾い、サーバーより多く塗る写真があった
+/// - ③の点は**小数第2位（約1km）に丸める**（サーバーの台帳の写し `badgeLedger.json` の `points` と同じ丸め）
+/// そろえきれない差: ③の点の集まりは、サーバーが台帳（`content/spots.json`）の全行、端末が観光スポットの索引
+/// （公開済みの行）。索引に無い行の近くで撮った座標だけの写真は、1〜2県ずれることがある。①の結びも同じ
 ///
 /// 画面を持たない層に置いてあるので、Linux の `swift test` で確かめられる。
 struct PrefectureResolver: Equatable {
@@ -48,10 +55,16 @@ struct PrefectureResolver: Equatable {
         for spot in spots where !spot.isDraft {
             guard let prefecture = spot.region?.prefecture, RegionList.prefectures.contains(prefecture) else { continue }
             byId[spot.spotId] = prefecture
-            if let c = spot.coords { anchors.append(Anchor(coords: c, prefecture: prefecture)) }
+            if let c = spot.coords {
+                anchors.append(Anchor(coords: Photo.Coords(lat: Self.ledgerRound(c.lat), lng: Self.ledgerRound(c.lng)),
+                                      prefecture: prefecture))
+            }
         }
         self.init(spotPrefectures: byId, anchors: anchors)
     }
+
+    /// サーバーの台帳の写しと同じ丸め（小数第2位・`Math.round(x * 100) / 100`。JS の round は .5 を正の向きへ上げる）
+    static func ledgerRound(_ x: Double) -> Double { (x * 100 + 0.5).rounded(.down) / 100 }
 
     // MARK: - 写真 → 県
 
@@ -124,10 +137,8 @@ struct PrefectureResolver: Equatable {
             }
         }
         if let shortBest { return shortBest.name }
-        // ③ 英語（単語として）。"Kyoto"・"Miyagi Prefecture"・"Hyōgo"
-        let lower = text.folding(options: [.diacriticInsensitive, .caseInsensitive],
-                                 locale: Locale(identifier: "en_US_POSIX"))
-        let letters = Array(lower)
+        // ③ 英語（単語として・小文字で）。"Kyoto"・"Miyagi Prefecture"。サーバーと同じく長音の記号は落とさない
+        let letters = Array(text.lowercased())
         var englishBest: (offset: Int, name: String)?
         for (index, en) in ShareCardMap.englishPrefectures.enumerated() {
             let word = Array(en.lowercased())

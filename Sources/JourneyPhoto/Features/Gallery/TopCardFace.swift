@@ -16,6 +16,9 @@ struct TopCardFace: View {
     /// ①現像前の旅の札（2026-11-12 札 #543）: 左の写真の代わりに置く、色を抜いたフィルムの3コマ（端末の写真の id）。
     /// 空なら写真（`backdrop`・`backdropURL`）を置く
     var film: [String] = []
+    /// 本人の端末の写真1枚（写真の無い観光スポットへの誘い・2026-11-29 `FirstPhotoInvite`）。色はそのまま（本人の写真の
+    /// 中身を見せる・フィルムの3コマとは違う）。nil なら `backdrop`・`backdropURL`
+    var ownShot: String? = nil
     /// 右の印。nil は印を置かず、その幅（`trailingReserve`）だけ空ける——札の上に別の押せる物を重ねるとき
     /// （旅の最中の札の右の「＋」・2026-11-16 判断・使い勝手の見直し A2）
     var trailingSymbol: String? = "chevron.right"
@@ -35,10 +38,12 @@ struct TopCardFace: View {
         // 以前は写真を右に 35% の薄さで敷き、題は明朝 26 だった。写真を薄めずに置けるので、
         // 字を写真の上に重ねない（真鍮の眉を黒地の上に置ける・CLAUDE.md）
         HStack(alignment: .center, spacing: 0) {
-            if film.isEmpty {
-                cardPhoto(backdrop: backdrop, backdropURL: backdropURL)
-            } else {
+            if !film.isEmpty {
                 cardFilm(film)
+            } else if let ownShot {
+                TopCardPhotoSlot { LibraryShotImage(id: ownShot, side: HomeTopCardView.photoWidth) }
+            } else {
+                cardPhoto(backdrop: backdrop, backdropURL: backdropURL)
             }
             HStack(alignment: .center, spacing: JPSpace.xs) {
                 VStack(alignment: .leading, spacing: JPSpace.xxs) {

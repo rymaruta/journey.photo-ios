@@ -117,8 +117,8 @@ enum SpinMotion {
 ///
 /// 前は「左右に払って次のカード」だけだった。回すのと競るので、こう分ける:
 /// - **きっぷの上で指を置いて動かす → 回す**（ゆっくりでも速くても指に付いてくる。離すと近い面に吸い付く）
-/// - **きっぷの上で素早く短く払う → 次／前のカード**（`flickDuration` 以内・惰性の見込みが `flickDistance` 以上・
-///   動いた量が `flickTravel` 未満）
+/// - **きっぷの上で素早く短く払う → 次／前のカード**（`flickDuration` 以内・動いた量が `flickTravel` 未満で、
+///   惰性の見込みが `flickDistance` 以上か、平均の速さが `flickSpeed` 以上・2026-11-29 に足した）
 /// - **きっぷの外（上下の余白）で払う → 次／前のカード**（前と同じ・`PassViewerView.swipeDistance`）
 /// - 「視差効果を減らす」では回さない: きっぷの上でも払えば次／前（前と同じ）、押すと裏返る
 ///
@@ -169,6 +169,23 @@ enum PassSpinGesture {
 
     static let flickDistance = 200.0
     static let flickTravel = 120.0
+    /// 勢いの見込みが足りなくても払いと数える、指の平均の速さ（pt/秒）と、そのとき要る動いた量（pt）。
+    ///
+    /// 2026-11-29 判断（札 #763・Mac run 1926）: 80pt を 0.018 秒で払った（平均 4,400pt/秒）のに、SwiftUI の
+    /// 勢いの見込み（`predictedEndTranslation`）が -195.4 しか出ず、境目の 200 に届かずに回った。見込みは最後の数個の
+    /// 指の位置から出すので、短く速い払いでは小さく出ることがある。**動いた量 ÷ 置いていた長さ**でも払いを見る
+    static let flickSpeed = 800.0
+    static let flickMinTravel = 40.0
+    /// 置いていた長さの下限（0 で割らない・画面の1こま）
+    static let minDuration = 1.0 / 120
+
+    /// 払いか。距離は**見た目の大きさ**（縮めた券なら、券の上の量に倍率を掛けた値）で渡す
+    static func isFlick(translation: Double, predicted: Double, duration: Double) -> Bool {
+        guard duration <= flickDuration, abs(translation) < flickTravel else { return false }
+        if abs(predicted) >= flickDistance { return true }
+        let speed = abs(translation) / max(duration, minDuration)
+        return abs(translation) >= flickMinTravel && speed >= flickSpeed
+    }
 
     static func classify(translation: Double, predicted: Double, duration: Double,
                          onCard: Bool, reduceMotion: Bool, swipeDistance: Double) -> Outcome {
@@ -178,8 +195,9 @@ enum PassSpinGesture {
             return .none
         }
         guard onCard, !reduceMotion else { return page(abs(predicted) > abs(translation) ? predicted : translation) }
-        let isFlick = duration <= flickDuration && abs(predicted) >= flickDistance && abs(translation) < flickTravel
-        guard isFlick else { return .rotate }
-        return predicted < 0 ? .next : .previous
+        guard isFlick(translation: translation, predicted: predicted, duration: duration) else { return .rotate }
+        // 向きは、見込みが十分なら見込みで、足りなければ動いた向きで
+        let direction = abs(predicted) >= flickDistance ? predicted : translation
+        return direction < 0 ? .next : .previous
     }
 }

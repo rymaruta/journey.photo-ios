@@ -158,6 +158,7 @@ final class GalleryViewModel: ObservableObject {
         defer { PerfSignpost.end(processInterval) }
         switch result {
         case .success(let photos):
+            allPhotosKnown = true
             // UI テストだけ: 新しい投稿・はじめての投稿・今週のお題の参加の見本（札 #537・Release では何もしない）
             if PreviewSession.snsLoopSample {
                 all = sorted(PreviewSNSLoopSample.stamp(photos))
@@ -526,6 +527,7 @@ final class GalleryViewModel: ObservableObject {
             myPhotosOwner = nil
             myPhotosWanted = next
             snapshotWritten = false
+            allPhotosKnown = false
             state = .loading
             // **前の人の「フォロー中」で絞らない。** 画面はこの読み直しを待ってから
             // 新しい人のフォロー中を渡すので、それまでは空で絞る。
@@ -582,6 +584,11 @@ final class GalleryViewModel: ObservableObject {
     /// 今週のお題の背景とみんなの参加に使う公開写真（絞り込みの影響を受けない全件）。
     /// **2026-10-03 判断:** 日付で全件から選ぶので `photos.json` の全件のまま（ページにしない）
     var allPhotosForTheme: [Photo] { all }
+
+    /// 全件（`allPhotosForTheme`）を今の人で一度でも読めたか。読めなかった回は前に読めた全件を持ち続けるので、そのまま。
+    /// 人が替わったら下ろす。写真の無い観光スポットへの誘い（`FirstPhotoInvite`）が「まだ写真がありません」と言ってよいかに使う
+    /// （2026-11-29）
+    private(set) var allPhotosKnown = false
 
     private struct FollowingNewsKey: Equatable {
         let allRevision: Int

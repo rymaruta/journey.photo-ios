@@ -138,7 +138,7 @@ final class UploadDetailsTests: XCTestCase {
         XCTAssertTrue(source.contains("onAlbums: libraryGridShown ? { openLibrary() } : nil,"))
         // 開いたときの支度（問い・最初から入れる写真）は一覧の段でも走る（画面の外側の onAppear）
         let outer = try XCTUnwrap(source.range(of: ".onChange(of: libraryShownForFlow)"))
-        let setup = try XCTUnwrap(source.range(of: "model.applyInitialPhotos(initialPhotos, startPrivate: startPrivate)"))
+        let setup = try XCTUnwrap(source.range(of: "model.applyOpening(spot: openingSpot, photos: initialPhotos, startPrivate: startPrivate)"))
         let form = try XCTUnwrap(source.range(of: "    private var form: some View {"))
         XCTAssertLessThan(outer.lowerBound, setup.lowerBound)
         XCTAssertLessThan(setup.lowerBound, form.lowerBound, "開いたときの支度が欄にだけ付いている（一覧の段で問いが出ない）")
