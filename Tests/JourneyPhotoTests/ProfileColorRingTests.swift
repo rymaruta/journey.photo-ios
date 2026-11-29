@@ -33,6 +33,26 @@ final class ProfileColorRingTests: XCTestCase {
         }
     }
 
+    /// 真鍮に近い色は出さない（未見のストーリーの輪と見分けがつかない・Mac run 1946 の画面写真）。
+    /// 金・山吹・オレンジのように系統は近くても離れた色は出す
+    func testNearBrassColorIsNotShown() {
+        for hex in ["#c9a66b", "#C9A66B", "#e0c38c", "#bfa77a", "#e5c07b", "#f2a66b", "#a0826d"] {
+            XCTAssertTrue(ThemeColor.isNearBrass(hex), "\(hex) は真鍮に近い")
+            XCTAssertNil(ProfileColorRing.color(hex), hex)
+        }
+        for hex in ["#d4af37", "#b8860b", "#fbbf24", "#ffd700", "#c0c0c0", "#ffffff", "#34d399"] {
+            XCTAssertFalse(ThemeColor.isNearBrass(hex), "\(hex) は真鍮から離れている")
+            XCTAssertNotNil(ProfileColorRing.color(hex), hex)
+        }
+    }
+
+    /// 色の差の式（CIE76）。同じ色は 0、黒と白は 100
+    func testColorDistance() {
+        XCTAssertEqual(BrandPalette.colorDistance(0xC9A66B, 0xC9A66B), 0, accuracy: 0.0001)
+        XCTAssertEqual(BrandPalette.colorDistance(0x000000, 0xFFFFFF), 100, accuracy: 0.1)
+        XCTAssertEqual(BrandPalette.colorDistance(0xC9A66B, 0xD4AF37), 28.1, accuracy: 0.2)
+    }
+
     /// 細い輪（2pt・ストーリーの輪の線と同じ太さ）
     func testRingIsThin() {
         XCTAssertEqual(ProfileColorRing.width, 2)

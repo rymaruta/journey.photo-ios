@@ -87,4 +87,18 @@ enum ThemeColor {
         let packed = TextOverlay.hex(red: rgb.red, green: rgb.green, blue: rgb.blue)
         return BrandPalette.contrast(packed, 0x000000) < TextOverlay.minContrastOnBlack
     }
+
+    /// 真鍮（`BrandPalette.accent`・未見のストーリーの輪の色）に近い色か（見た目の差 ΔE が `nearBrassDistance` 未満）。
+    ///
+    /// **2026-11-29 判断: 顔の色の輪（`ProfileColorRing`）は、この色のとき出さない。** 真鍮に近い色（#c9a66b）を
+    /// 72pt の顔で撮ったら（Mac run 1946）、すき間の有無だけでは未見のストーリーの輪と見分けがつかなかった
+    static func isNearBrass(_ value: String) -> Bool {
+        guard let rgb = rgb(value) else { return false }
+        let packed = TextOverlay.hex(red: rgb.red, green: rgb.green, blue: rgb.blue)
+        return BrandPalette.colorDistance(packed, BrandPalette.accent) < nearBrassDistance
+    }
+
+    /// 真鍮に近いとみなす見た目の差（ΔE）。#e0c38c（11）・#f2a66b（19）・#a0826d（24）は近い、
+    /// #d4af37（28）・#b8860b（30）・#fbbf24（44）は離れている
+    static let nearBrassDistance = 25.0
 }

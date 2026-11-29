@@ -14,6 +14,8 @@ import SwiftUI
 /// - **黒い地で見えにくい色（`ThemeColor.isHardToSeeOnBlack`）は出さない。** 暗い色の線は黒いすき間に見え、
 ///   外に白い線を添えると「見た」のストーリーの輪（白 22% → 黒いすき間 → 写真）と同じ形になる（確かめ役の指摘・2026-11-29）。
 ///   編集画面の「黒い地の上では見えにくい色です」の一言と同じ線引き
+/// - **真鍮に近い色（`ThemeColor.isNearBrass`）も出さない。** 72pt の顔で撮ったら、すき間の有無だけでは
+///   未見のストーリーの輪（真鍮）と見分けがつかなかった（Mac run 1946・2026-11-29）
 /// - **マイページも人のページも同じ部品**（ここ1か所）。Web（`lib/utils/profileColorRing.ts`）も同じ決まり
 enum ProfileColorRing {
 
@@ -21,10 +23,10 @@ enum ProfileColorRing {
     static let width: CGFloat = StoryRingMetrics.stroke
 
     /// 保存してある色から、輪に出す色（小文字の `#rrggbb`）を決める。`nil` は出さない
-    /// （「なし」・読めない値・黒い地で見えにくい色）
+    /// （「なし」・読めない値・黒い地で見えにくい色・真鍮に近い色）
     static func color(_ themeColor: String?) -> String? {
         guard let value = themeColor?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
-              ThemeColor.isValid(value), !ThemeColor.isHardToSeeOnBlack(value) else { return nil }
+              ThemeColor.isValid(value), !ThemeColor.isHardToSeeOnBlack(value), !ThemeColor.isNearBrass(value) else { return nil }
         return value
     }
 

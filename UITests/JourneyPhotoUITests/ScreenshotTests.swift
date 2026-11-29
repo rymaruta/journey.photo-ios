@@ -9581,15 +9581,15 @@ final class ScreenshotTests: JPUITestCase {
     /// すべて見本の通信（`-JPPreviewLocalBackend`）で回し、ストーリーの有る無しを決めておく（「どちらでも通る」分かれ方をしない）。
     /// 輪が出ているか・色は見えない要素の値で見る（色は画面の木から取れない）。マイページは `mypage.colorRing`、
     /// 人のページは `profile.colorRing` と名前を分け、隣のタブに残った顔を拾わない。
-    /// - ストーリーなし: 明るい色（カバー・カバーなし）は出す。真鍮に近い色（#c9a66b）は 72pt の顔で撮って目で見る。
-    ///   黒い地で見えにくい色（#1a1a2e）と「なし」は出さない
+    /// - ストーリーなし: 明るい色（カバー・カバーなし）は出す。真鍮に近い色（#c9a66b・72pt の顔）、
+    ///   黒い地で見えにくい色（#1a1a2e）と「なし」は出さない（真鍮は run 1946 で未見のストーリーの輪と見分けがつかなかった）
     /// - ストーリーあり（`-JPPreviewStories`）: マイページも人のページも、ストーリーの輪だけで色の輪は出さない
     /// サーバーには何も送らない
     func testCapturesProfileColorRing() {
         let cases: [(color: String, extra: [String], suffix: String, expected: String)] = [
             ("#34d399", [], "明るい色・カバー", "#34d399"),
             ("#34d399", ["-JPPreviewBareHeader", "YES"], "明るい色・カバーなし", "#34d399"),
-            ("#c9a66b", ["-JPPreviewBareHeader", "YES"], "真鍮に近い色・カバーなし", "#c9a66b"),
+            ("#c9a66b", ["-JPPreviewBareHeader", "YES"], "真鍮に近い色・カバーなし", "none"),
             ("#1a1a2e", [], "見えにくい色", "none"),
             ("none", ["-JPPreviewBareHeader", "YES"], "なし", "none"),
         ]
