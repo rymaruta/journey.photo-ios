@@ -164,8 +164,15 @@ mkdir -p "$(dirname "$LOG")"
 # （初めての起動 138秒・入れる 189秒・アプリの起動 50秒＋20秒）。残りの長い所はこの初めての起動と入れる時間。
 # 🔴 **組む段の間に裏で起こさない。** run 1886 で試したら、初めての起動の重い仕事とぶつかって組む段が 644 → 2168秒に延び
 # （Resolve Package Graph まで 11秒 → 6分、コンパイル 8 → 20分）、回の全体はかえって長くなった。
+#
+# **App Store 用の絵を撮る回（`STORE_STATUS_BAR=1`）は、UI の段でも温める**（2026-11-29 判断・札 #604）。
+# この回は単体の段を流さない（30分に収める）ので、UI の段がその機種で初めてアプリを入れて立ち上げる。大型と中型は
+# 別の機種なので、中型の段も冷えたまま始まる。根拠（run 1939・1944・1949）: 「アプリが立ち上がった」が 512〜610秒
+# （いつもの UI の段は単体のあとで 19〜99秒・run 1937 ほか）。3回とも大型か中型のどちらかで、テストを動かす側が
+# 支度の途中で落ちた（`handleStalledWait`）か、アプリを立ち上げられずに時間切れになり、絵が欠けて App Store に入れられなかった
 # xcrun の無い所（Linux の検査）では何もしない
-if [ "$mode" = "unit" ] && command -v xcrun >/dev/null 2>&1; then
+if { [ "$mode" = "unit" ] || { [ "$mode" = "ui" ] && [ "${STORE_STATUS_BAR:-}" = "1" ]; }; } \
+    && command -v xcrun >/dev/null 2>&1; then
     products="$(dirname "${XCTESTRUN:-}")"
     [ -n "${XCTESTRUN:-}" ] || products="$(find "$HOME/Library/Developer/Xcode/DerivedData" -maxdepth 3 -type d \
         -path '*/JourneyPhoto-*/Build/Products' 2>/dev/null | head -1 || true)"
