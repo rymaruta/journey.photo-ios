@@ -21,11 +21,11 @@ final class HomeTopCardViewEquatableTests: XCTestCase {
 
     /// ホームが渡すのと同じ形で作る。並びは毎回 `map` で新しい配列にする（ホームの `filter`・`dropped.visible` と同じ）
     private func card(theme: [Photo], mine: [Photo] = [], known: Bool = true, token: Int = 0,
-                      friends: [Photo]? = nil, following: Set<String> = ["u1"], away: Bool = false,
+                      friends: [Photo]? = nil, following: Set<String> = ["u1"], away: Bool = false, census: FirstPhotoInvite.Census = .init(),
                       shelf: Binding<HomeSeasonShelfSlot?> = .constant(nil)) -> HomeTopCardView {
         HomeTopCardView(themePhotos: theme.map { $0 }, myPhotos: mine.map { $0 }, myPhotosKnown: known,
                         reloadToken: token, seasonShelf: shelf, friendPhotos: (friends ?? theme).map { $0 },
-                        followingIds: following, scrolledAway: away)
+                        followingIds: following, inviteCensus: census, scrolledAway: away)
     }
 
     /// 🔴 中身の同じ並びを新しく作り直しただけの札は同じ。描く値が1つでも違えば違う
@@ -46,6 +46,7 @@ final class HomeTopCardViewEquatableTests: XCTestCase {
         XCTAssertFalse(base == card(theme: [a, b], mine: [a], friends: [b]), "友達の写真が替わったのに描き直さない")
         XCTAssertFalse(base == card(theme: [a, b], mine: [a], following: ["u2"]))
         XCTAssertFalse(base == card(theme: [a, b], mine: [a], away: true), "流れ出たのに知らない")
+        XCTAssertFalse(base == card(theme: [a, b], mine: [a], census: .init(photos: [a], known: true)), "誘いが数える一覧が替わったのに描き直さない")
     }
 
     /// 🔴 ホームが札を `.equatable()` で包む。札が親から受け取る値が増えたら、比べる値も見直す
@@ -64,7 +65,8 @@ final class HomeTopCardViewEquatableTests: XCTestCase {
             .filter { !$0.hasSuffix("{") }
             .map { $0.trimmingCharacters(in: .whitespaces).components(separatedBy: ":").first ?? "" }
         XCTAssertEqual(passed, ["let themePhotos", "let myPhotos", "var myPhotosKnown = false", "var reloadToken",
-                                "@Binding var seasonShelf", "var friendPhotos", "var followingIds", "var scrolledAway"],
+                                "@Binding var seasonShelf", "var friendPhotos", "var followingIds", "var inviteCensus",
+                                "var scrolledAway"],
                        "HomeTopCardView が親から受け取る値が変わった。HomeTopCardViewInputs も見直す")
     }
 }

@@ -521,6 +521,14 @@ final class UploadViewModel: ObservableObject {
     /// 公開範囲の初期値（`startsPrivate` の裏返し）
     var initialPublished: Bool { !startsPrivate }
 
+    /// 開いたときの行き先（観光スポット）と写真を入れる。🔴 **行き先を写真より先に入れる**（2026-11-29・写真の無い観光スポットへの
+    /// 誘い `FirstPhotoInvite`）: 写真を足すとき（`append`）に行き先があれば、撮影地をその観光スポットの名前にする。後から入れると
+    /// 撮影地が写真から引いた地名のままで、`spotId` が付かない（`UploadSpotTarget.spotIdToSend` は撮影地に名前を含むときだけ付ける）
+    func applyOpening(spot target: UploadSpotTarget?, photos: [ImagePreparer.Prepared], startPrivate: Bool) {
+        if let target { spot = target }
+        applyInitialPhotos(photos, startPrivate: startPrivate)
+    }
+
     /// 旅の写真からまとめて来たときの初期値を入れる（画面が出たとき・一度だけ）。
     /// 2枚以上なら「1つの投稿にまとめる」にする（同じ旅の写真なので）。
     ///

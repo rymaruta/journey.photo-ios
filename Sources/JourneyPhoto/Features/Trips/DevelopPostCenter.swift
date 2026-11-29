@@ -105,7 +105,7 @@ enum DevelopPhotos {
         var failed = 0
         for id in ids {
             if Task.isCancelled { break }
-            guard let shot = byId[id], let data = await PhotoLibrary.imageData(for: id) else {
+            guard let shot = byId[id], let data = await imageData(for: id) else {
                 failed += 1
                 continue
             }
@@ -117,5 +117,11 @@ enum DevelopPhotos {
             if let prepared { photos.append(prepared) } else { failed += 1 }
         }
         return (photos, failed)
+    }
+
+    /// 端末の写真の本体。画面写真の試験の見本の旅は同梱の絵（`DevelopPreview.sampleData`・ふだんは見本の id が無いので通らない）
+    private static func imageData(for id: String) async -> Data? {
+        if let sample = DevelopPreview.sampleData(for: id) { return sample }
+        return await PhotoLibrary.imageData(for: id)
     }
 }

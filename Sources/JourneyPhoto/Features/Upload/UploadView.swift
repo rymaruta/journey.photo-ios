@@ -215,13 +215,11 @@ struct UploadView: View {
             // 利用者が空にしたタグがまた入る（印は model が持つ・送ったあとの reset で下ろす）
             model.initialTag = initialTag
             model.applyInitialTag()
-            // 旅の写真と「非公開で始める」も一度だけ（印は model が持つ）
-            model.applyInitialPhotos(initialPhotos, startPrivate: startPrivate)
-            // **一度だけ入れる**（外したあとに戻さない）
-            if let initialSpot, !appliedInitialSpot {
-                appliedInitialSpot = true
-                model.spot = initialSpot
-            }
+            // 観光スポットの行き先は**一度だけ入れる**（外したあとに戻さない）。旅の写真と「非公開で始める」も一度だけ
+            // （印は model が持つ）。行き先は写真より先に入れる（`UploadViewModel.applyOpening`・2026-11-29）
+            let openingSpot = appliedInitialSpot ? nil : initialSpot
+            if openingSpot != nil { appliedInitialSpot = true }
+            model.applyOpening(spot: openingSpot, photos: initialPhotos, startPrivate: startPrivate)
             // 撮った1枚も一度だけ（外したあとに戻さない）
             if let initialCapture, !appliedInitialCapture {
                 appliedInitialCapture = true

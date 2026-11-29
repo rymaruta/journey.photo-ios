@@ -75,6 +75,8 @@ enum HomeTopCard {
         case swipe(cover: OfficialSpot?)
         /// 友達が、自分の行きたい場所で撮った写真（札 #710 の案9・`FriendWish`）。1日に1枚まで
         case friendWish(FriendWish.Hit)
+        /// 本人の写真が、写真の無い観光スポットの近くで撮られていた（2026-11-29・集客の計画の案3・`FirstPhotoInvite`）
+        case firstPhoto(FirstPhotoInvite.Hit)
 
         /// 並びの中の目印。**種類ごとに1枚まで**なので種類で足りる（並び順で持つと、
         /// 一冊の札が下がったときに隣の札と取り違える）
@@ -91,6 +93,7 @@ enum HomeTopCard {
             case .quiz: return "quiz"
             case .swipe: return "spotSwipe"
             case .friendWish: return "friendWish"
+            case .firstPhoto: return "firstPhoto"
             }
         }
     }
@@ -138,11 +141,14 @@ enum HomeTopCard {
             return ["spotSwipe", "theme", "wishlistSeason", "inSeason"]
         // 2026-11-23（札 #710 の案9）: 友達の行きたい場所の札（`friendWish`）は、旅の札のすぐ後ろ（話す・計画するの入口）。
         // 新しい人は今週のお題と払う入口の後ろ。未ログインには出さない
+        // 2026-11-29 判断（集客の計画の案3）: 写真の無い観光スポットへの誘い（`firstPhoto`）は、新しい人には今週のお題の次
+        // （最初の1枚を載せる入口）、常連には友達の札の次。未ログインには出さない（投稿はログインしてから）
         case .newcomer:
-            return ["theme", "spotSwipe", "friendWish", "wishlistSeason", "inSeason", "departure", "onTrip", "bookReady", "develop"]
+            return ["theme", "firstPhoto", "spotSwipe", "friendWish", "wishlistSeason", "inSeason", "departure", "onTrip", "bookReady",
+                    "develop"]
         case .regular:
-            return ["departure", "onTrip", "bookReady", "develop", "friendWish", "theme", "oneYearAgo", "wishlistSeason", "inSeason",
-                    "spotSwipe"]
+            return ["departure", "onTrip", "bookReady", "develop", "friendWish", "firstPhoto", "theme", "oneYearAgo", "wishlistSeason",
+                    "inSeason", "spotSwipe"]
         }
     }
 
@@ -152,10 +158,11 @@ enum HomeTopCard {
         case .guest:
             return ["spotSwipe", "theme", "wishlistSeason", "inSeason"]
         case .newcomer:
-            return ["theme", "spotSwipe", "friendWish", "departure", "onTrip", "bookReady", "develop", "wishlistSeason", "inSeason"]
+            return ["theme", "spotSwipe", "firstPhoto", "friendWish", "departure", "onTrip", "bookReady", "develop", "wishlistSeason",
+                    "inSeason"]
         case .regular:
-            return ["departure", "onTrip", "bookReady", "develop", "friendWish", "theme", "wishlistSeason", "inSeason", "spotSwipe",
-                    "oneYearAgo"]
+            return ["departure", "onTrip", "bookReady", "develop", "friendWish", "firstPhoto", "theme", "wishlistSeason", "inSeason",
+                    "spotSwipe", "oneYearAgo"]
         }
     }
 
@@ -211,6 +218,7 @@ enum HomeTopCard {
     ///   - spots: 撮影スポットの索引（取れなかった回は空＝季節の札が出ないだけ）
     ///   - wishlist: 「行きたい」の鍵（`WishlistStore.spotIds`・`SavedSpotKey`）
     ///   - develop: 現像前の旅（①・`DevelopTrips.candidate` が選んだもの）。旅の札（一冊ができた）の後ろに置く
+    ///   - firstPhoto: 写真の無い観光スポットへの誘い（`FirstPhotoInvite.pick`・2026-11-29）
     ///   - photoCards: 自分の写真から決まる2枚（`photoCards(today:myPhotos:openedBookDays:timeZone:)`）。控えてあれば渡す
     ///     （2026-11-24 札 #594・`HomeTopCardMemo.photoCards`）。nil ならここで作る
     static func cards(now: Date, plans: [TripPlan], myPhotos: [Photo],
@@ -219,6 +227,7 @@ enum HomeTopCard {
                       quiz: DailyQuiz? = nil,
                       develop: Choice? = nil,
                       friendWish: FriendWish.Hit? = nil,
+                      firstPhoto: FirstPhotoInvite.Hit? = nil,
                       photoCards: PhotoCards? = nil,
                       seasonCards: SeasonCards? = nil,
                       timeZone: TimeZone = .current) -> [Choice] {
@@ -237,6 +246,7 @@ enum HomeTopCard {
             develop.flatMap { if case .develop = $0 { return $0 } else { return nil } },
             // 友達が行きたい場所で撮った（札 #710 の案9）。選ぶ順と並べる順は人ごとの表で決める
             friendWish.map { Choice.friendWish($0) },
+            firstPhoto.map { Choice.firstPhoto($0) },
         ]
         let seasonal = seasonCards ?? Self.seasonCards(today: today, spots: spots, wishlist: wishlist, quiz: quiz)
         // 旅の札 → 季節の札（今月の見ごろ）→ 今日のテーマ → 振り返り（owner・2026-09-29）
