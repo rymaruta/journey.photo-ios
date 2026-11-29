@@ -43,18 +43,20 @@ App Store Connect に貼る文面。**2026-11-15 に 1.1.91 で書き、2026-11-
 
 ## プロモーション用テキスト（170字以内、審査なしで変えられる）
 
-2026-11-15（札 #621・owner「登録してもらう入口に」）: AI の旅行プランを先頭に置いた。
+2026-11-29（owner 承認「推奨で」の案1）: 観光スポットの数、作例と日の出と日の入りで行き先を決める、作例を重ねて撮る、
+みんなに見せて話す、の順にした。数は本番の `/app/data/spot-feed/index.json`（2026-11-29 に 5,141 か所）を切り下げて書く。
+入れるのは `asc-submit.yml`（`Tools/asc-submit.py` の `PROMO_TEXT`・申請用の版だけ）。ここと台本の文をそろえる。
 
-日本語（106字）:
-
-```
-「来月、金沢に1泊2日。紅葉」と書くだけで、AI が観光スポットから旅行プランを組みます。みんなの写真から次の行き先を見つけて、撮った写真を載せ、ストーリーやメッセージで話せます。観光スポットは約4,600か所。
-```
-
-英語（153字）:
+日本語（102字）:
 
 ```
-Write one line like "Kanazawa, 2 days, autumn leaves" and AI plans your trip from real spots. Find places in everyone's photos, post your shots and chat.
+観光スポット5,000か所以上。作例の写真と、日の出と日の入りの時刻を見て、行き先を決められます。作例をカメラに薄く重ねれば、同じ構図で撮れます（無料）。撮った写真はみんなに見せて、メッセージで話せます。
+```
+
+英語（169字）:
+
+```
+5,000+ sightseeing spots. Pick a place by example photos and sunrise and sunset times. Overlay an example on your camera for the same shot (free). Share photos and chat.
 ```
 
 ## 説明（4000字以内）

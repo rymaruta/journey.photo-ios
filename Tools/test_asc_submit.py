@@ -10,6 +10,7 @@
 - もう審査に出ている版は何も書かずに終える
 - 販売をやめた定期購入は問題として出す。進んでいる申請があるときは定期購入だけを出さない。初めての定期購入を単独で出さない
 - 下見で、利用規約のリンクか EULA、プライバシーポリシーの URL、定期購入でない課金の商品を確かめる（読むだけ）
+- プロモーションテキストも新機能の説明と同じく「今 → 入れる」を出し、170 字を超えたら止める。1つの PATCH に1つの欄だけ
 """
 import contextlib
 import copy
@@ -42,7 +43,7 @@ class Fake:
         self.writes = []
         self.state_after_reads = None  # 何回か読んだあとに申請用の版の状態を変える
         self.reads = 0
-        self.locs = {"loc-ja": {"locale": "ja", "whatsNew": "前の文",
+        self.locs = {"loc-ja": {"locale": "ja", "whatsNew": "前の文", "promotionalText": "前の宣伝の文",
                                 "description": "説明\n利用規約 https://journey-photo.com/terms", "keywords": "旅"},
                      "loc-en": {"locale": "en-US", "whatsNew": "",
                                 "description": "desc\nTerms https://journey-photo.com/terms", "keywords": "trip"}}
@@ -147,7 +148,7 @@ class Fake:
             self.versions[path.split("/")[3]]["versionString"] = d["attributes"]["versionString"]
             return {}
         if method == "PATCH" and path.startswith("/v1/appStoreVersionLocalizations/"):
-            self.locs[path.split("/")[3]]["whatsNew"] = d["attributes"]["whatsNew"]
+            self.locs[path.split("/")[3]].update(d["attributes"])
             return {}
         if method == "PATCH" and path.endswith("/relationships/build"):
             self.build = {"id": d["id"], "attributes": {"version": "2", "uploadedDate": "2026-11-25T01:00"}}
@@ -208,6 +209,50 @@ class Test(unittest.TestCase):
         self.assertIn("旅の本棚", out)
         self.assertIn("ビルド 2", out)
         self.assertIn("1.0.87: READY_FOR_SALE（書きません）", out)
+
+    def test_dry_run_shows_promotional_text_now_and_new(self):
+        """プロモーションテキスト（2026-11-29 owner 承認の案1）も下見で「今 → 入れる」が出る。en は空 →（空）"""
+        f = Fake()
+        code, out = go(f, Args(apply=False))
+        self.assertEqual(code, 0, out)
+        self.assertEqual(f.writes, [])
+        self.assertIn("-- プロモーションテキスト ja\n   今: 「前の宣伝の文」", out)
+        self.assertIn("-- プロモーションテキスト en-US\n   今: （空）", out)
+        self.assertIn("入れる: " + sub.PROMO_TEXT["ja"], out)
+
+    def test_apply_writes_promotional_text_alone_in_each_patch(self):
+        f = Fake()
+        code, out = go(f, Args(apply=True))
+        self.assertEqual(code, 0, out)
+        self.assertEqual(touches_live(f), [])
+        for loc_id, loc in (("loc-ja", "ja"), ("loc-en", "en-US")):
+            bodies = [b["data"]["attributes"] for m, p, b in f.writes
+                      if p == f"/v1/appStoreVersionLocalizations/{loc_id}"]
+            self.assertIn({"promotionalText": sub.PROMO_TEXT[loc]}, bodies)
+            self.assertIn({"whatsNew": sub.WHATS_NEW[loc]}, bodies)
+            self.assertEqual(f.locs[loc_id]["promotionalText"], sub.PROMO_TEXT[loc])
+            # 説明文などほかの欄は送らない（そのまま残る）
+            self.assertTrue(all(set(b) <= {"whatsNew", "promotionalText"} for b in bodies), bodies)
+
+    def test_promotional_text_already_set_is_not_sent(self):
+        f = Fake()
+        f.locs["loc-ja"]["promotionalText"] = sub.PROMO_TEXT["ja"]
+        code, out = go(f, Args(apply=False))
+        self.assertEqual(code, 0, out)
+        self.assertIn("プロモーションテキスト ja: もう入っています", out)
+
+    def test_too_long_promotional_text_stops_before_writing(self):
+        f = Fake()
+        saved = dict(sub.PROMO_TEXT)
+        try:
+            sub.PROMO_TEXT["en-US"] = "x" * (sub.MAX_PROMO + 1)
+            code, out = go(f, Args(apply=True))
+        finally:
+            sub.PROMO_TEXT.clear()
+            sub.PROMO_TEXT.update(saved)
+        self.assertEqual(code, "stop", out)
+        self.assertIn("プロモーションテキスト（en-US）が 170 字を超えています", out)
+        self.assertFalse([w for w in f.writes if "Localizations" in w[1]], f.writes)
 
     def test_dry_run_without_version_says_create(self):
         f = Fake(editable=None)
@@ -447,6 +492,19 @@ class Test(unittest.TestCase):
             # かけらはやめた（2026-11-29 札 #763）。持っている部品が出たら硬貨が戻る
             self.assertNotIn("かけら", text)
             self.assertNotIn("ragment", text)
+        for loc, text in sub.PROMO_TEXT.items():
+            self.assertLessEqual(len(text), sub.MAX_PROMO, loc)
+            self.assertNotIn("・", text)
+            self.assertNotIn("撮りどき", text)
+            self.assertNotIn("\n", text)
+        self.assertEqual(set(sub.PROMO_TEXT), set(sub.WHATS_NEW))
+        self.assertIn("5,000", sub.PROMO_TEXT["ja"])
+        self.assertIn("5,000", sub.PROMO_TEXT["en-US"])
+        # 1.0.87 から 1.3.3 までに入った主なもの（2026-11-29）
+        for line in ("Apple や Google のアカウントでログイン", "旅のスタンプ帳", "行った県", "すれちがい乗車券",
+                     "その写真のページが開きます", "旅のトランク", "最初の1枚", "作例を重ねて撮る", "アプリ全体の動きを軽く"):
+            self.assertIn(line, sub.WHATS_NEW["ja"])
+        self.assertEqual(sub.WHATS_NEW["ja"].count("\n– "), sub.WHATS_NEW["en-US"].count("\n- "), "日英の行の数をそろえる")
         self.assertIn("持っている部品が出たら、硬貨が戻ります", sub.WHATS_NEW["ja"])
         self.assertIn("your coin is returned", sub.WHATS_NEW["en-US"])
         self.assertLessEqual(len(sub.review_notes()), sub.MAX_TEXT)
