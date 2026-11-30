@@ -390,7 +390,7 @@ enum MagazineCard {
                       camera: String?, aperture: String?, exposure: String?, iso: Int?, volume: Int?) -> Texts {
         let ownTitle = title.flatMap(oneLine)
         let placeText = place.flatMap(oneLine)
-        let date = showsDate ? takenDay.map { KoyomiCard.dateText($0) } : nil
+        let date = showsDate ? takenDay.map(KoyomiCard.dateText) : nil
         // 大きい単位だけの字は、撮影地を出すときだけ（撮影地を伏せたら出さない）
         let fallback = placeText == nil ? nil : placeFallback.flatMap(oneLine).flatMap { $0 == placeText ? nil : $0 }
         let values = [aperture.flatMap(oneLine), exposure.flatMap(oneLine), iso.map { "ISO \($0)" }].compactMap { $0 }

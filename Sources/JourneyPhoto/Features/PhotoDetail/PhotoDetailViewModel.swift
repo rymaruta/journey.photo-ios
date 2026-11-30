@@ -410,8 +410,8 @@ final class PhotoDetailViewModel: ObservableObject {
             // 送った相手への返信中だけ外す（送っている間に別の人へ押し替えていたら残す）
             if replyingTo?.id == target?.id { replyingTo = nil }
         } catch {
-            // **送った先の1枚でも失敗は出す。** 書きかけは送ったときに `show` が
-            // 消しているので、黙ると「入った」と思われたまま文も残らない。
+            // **送った先の1枚でも失敗は出す。** 送れなかった文は欄と `TypingDrafts` に残る（送れたときだけ忘れる・
+            // 隣へ送っていても、戻ったら `show` が欄に戻す）が、黙ると「入った」と思われる。
             // **隣へ送った後の失敗は、その1枚の欄に出さない**（いま見ている1枚の欄の上に出ると、
             // そこに書いた文が送れなかったと読まれる）——そのときだけ操作の段の知らせに出す
             let message = (error as? LocalizedError)?.errorDescription ?? L("コメントできませんでした", "Couldn't post the comment")

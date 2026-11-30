@@ -485,7 +485,7 @@ enum TravelStory {
     /// **2026-11-18 判断（確かめ役の指摘・直さない）:** 場所を「出さない」にしても、南半球の写真では節気が出ないので、
     /// 見る人が「南半球で撮った」と推し量れる。漏れるのは南半球かどうか（地球の半分）だけで、国・地名・座標は出ない。
     /// 南半球でも節気を出すと季節が逆の言葉（立冬に夏の写真）になるので、こちらを取った
-    static func koyomi(_ facts: Facts, choice: Choice, now: Date = Date()) -> KoyomiCard.Texts {
+    static func koyomi(_ facts: Facts, choice: Choice) -> KoyomiCard.Texts {
         let texts = texts(facts, choice: choice)
         let country = KoyomiCard.country(of: facts.location)
         return KoyomiCard.texts(takenDay: facts.takenDay, showsDate: choice.dateLevel != .none,
@@ -496,8 +496,7 @@ enum TravelStory {
                                 placeFallback: choice.placeLevel == .city
                                     ? placeText(facts.location, level: .prefecture) : nil,
                                 // 日付を切ったときの英字（日本は都道府県の英名・場所を出さないなら出さない）
-                                regionLatin: choice.placeLevel == .none ? nil : KoyomiCard.prefectureLatin(facts.location),
-                                now: now)
+                                regionLatin: choice.placeLevel == .none ? nil : KoyomiCard.prefectureLatin(facts.location))
     }
 
     // MARK: - 写真の色の文字

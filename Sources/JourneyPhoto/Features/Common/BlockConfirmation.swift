@@ -52,9 +52,12 @@ enum BlockConfirmationText {
         L("\(name)さんをブロックしますか？", "Block \(name)?")
     }
     static var confirm: String { L("ブロック", "Block") }
-    /// ブロックで何が起きるか（「ブロックした人」の説明、通報の「この人をブロックする」の説明）
+    /// ブロックで何が起きるか（「ブロックした人」の説明、通報の「この人をブロックする」の説明）。
+    /// 2026-11-30 判断（確かめ役の指摘）: 見えなくなる物を4つとも言う。「投稿とメッセージ」だけだと、ストーリーと通知は
+    /// 残ると読まれる（実際はどれも見えなくなる）
     static var effect: String {
-        L("おたがいの投稿とメッセージが見えなくなります。", "You won't see each other's posts or messages.")
+        L("おたがいの投稿、ストーリー、メッセージ、通知が見えなくなります。",
+          "You won't see each other's posts, stories, messages or notifications.")
     }
     /// 戻し方
     static var undo: String { L("設定から解除できます。", "You can undo this in Settings.") }

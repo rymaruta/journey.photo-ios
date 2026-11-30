@@ -6,7 +6,7 @@ import Foundation
 /// - 以前は欄の文を画面の中（`@State`・ViewModel）だけに持っていたので、会話や写真から戻ると打ちかけの文が消えた。
 ///   ストーリーの返信だけは同じ日に `StoryPlayback.ReplyDrafts` で覚えるようにしていたので、それをここへまとめた（写しを作らない）
 /// - 覚えるのは**アプリを開いている間だけ**（`session`・端末には保存しない）。場所（会話の id・写真の id など）ごとに1つ
-/// - 空白だけの文は覚えない。送れたら空で覚え直して忘れる
+/// - 空白だけの文は覚えない。**送れたときだけ**忘れる（`sent`）。送るために欄を空にしただけでは忘れない（`fieldChanged`）
 /// - 期限のある場所（ストーリー）は、期限が過ぎたら返さず、次に覚えるときに捨てる
 /// - **人が替わったら捨てる**（`use(owner:)`）。ログアウトしただけ（nil）なら残す——同じ人が入り直せば続きを書ける
 struct TypingDrafts: Equatable {
@@ -74,6 +74,15 @@ struct TypingDrafts: Equatable {
     static func remember(_ text: String, on place: Place, expiresAt: Date? = nil,
                          in store: Locked<TypingDrafts> = session, now: Date = Date()) {
         store.withLock { $0.set(text, on: place, expiresAt: expiresAt, now: now) }
+    }
+
+    /// 欄の文が変わったときに覚える（メッセージとグループの欄）。**送るために欄を空にした回（`clearedToSend`）は覚え直さない**——
+    /// 送れるまで送った文を覚えておき、送れたら `sent` で忘れる。断られて欄に戻したら `remember` で覚え直す。
+    /// 2026-11-30 判断（確かめ役の指摘）: 前は送るを押した時点で空で覚え直して忘れていたので、送っている間に会話から戻ると
+    /// 送れなかった文が消えた。写真のコメント（`PhotoDetailViewModel.postComment`・送れるまで欄を空にしない）と同じ持ち方にした
+    static func fieldChanged(_ text: String, on place: Place, clearedToSend: Bool, in store: Locked<TypingDrafts> = session) {
+        guard !clearedToSend else { return }
+        remember(text, on: place, in: store)
     }
 
     /// 送れた文を忘れる。**覚えている文が送った文と同じときだけ**（送っている間に別の文を打ち始めていたら残す）

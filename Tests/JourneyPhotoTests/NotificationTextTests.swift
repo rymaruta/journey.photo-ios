@@ -53,7 +53,7 @@ final class NotificationTextTests: XCTestCase {
     func testGroupedLikeWording() throws {
         let entry = NotificationText.Entry(lead: try row("like"), others: 3, unread: false)
         XCTAssertEqual(NotificationText.line(for: entry)?.plain,
-                       L("Aki ほか3人 がいいねしました", "Aki and 3 others liked your photo"))
+                       L("Aki ほか3人がいいねしました", "Aki and 3 others liked your photo"))
     }
 
     /// アイコンの読み上げ。名前の無い通知でも「だれか」で補う（行の文言と同じ）

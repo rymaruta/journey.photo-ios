@@ -1424,13 +1424,16 @@ struct SearchView: View {
         } else if users.isEmpty, peopleLoadFailed {
             // **「読み込めなかった」と「見つからなかった」を分ける**。2026-11-30 判断: 失敗は共通の帯
             // （文と「もう一度試す」を合わせる。前は「引き下げて読み直せます」の文の下に「もう一度試す」があった）。
-            // 探している間は押せない（`isSearching`。語ごとの回の番号で古い答えも捨てている）
-            ErrorBanner(title: Labels.Common.loadFailed, message: Labels.Common.checkConnection,
-                        isBusy: model.isSearching) {
-                Task { await model.search(searched, environment: environment) }
+            // 探している間は押せない（`isSearching`。語ごとの回の番号で古い答えも捨てている）。
+            // 圏外で読めなかった回は、上の圏外の帯だけ（帯を2本重ねない・「見つかりませんでした」とも言わない・`DMOfflineStrip.showsFailure`）
+            if DMOfflineStrip.showsFailure(offline: connectivity.isOffline) {
+                ErrorBanner(title: Labels.Common.loadFailed, message: Labels.Common.checkConnection,
+                            isBusy: model.isSearching) {
+                    Task { await model.search(searched, environment: environment) }
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 24)
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 24)
         } else if users.isEmpty {
             // 人だけを探しているとき。**打つ前と見つからなかったを分ける**
             Text(searched.isEmpty
@@ -1676,12 +1679,15 @@ struct SearchView: View {
     @ViewBuilder
     private var emptyPhotoResults: some View {
         if model.loadFailed && model.everything.isEmpty {
-            ErrorBanner(title: Labels.Common.loadFailed, message: Labels.Common.checkConnection,
-                        isBusy: isReloading) {
-                Task { await reloadAll() }
+            // 圏外で読めなかった回は、上の圏外の帯だけ（帯を2本重ねない・0件の文にも落とさない・`DMOfflineStrip.showsFailure`）
+            if DMOfflineStrip.showsFailure(offline: connectivity.isOffline) {
+                ErrorBanner(title: Labels.Common.loadFailed, message: Labels.Common.checkConnection,
+                            isBusy: isReloading) {
+                    Task { await reloadAll() }
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 24)
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 24)
         } else {
             VStack(spacing: 18) {
                 // 上に撮影スポットが当たっているとき・まだ分からないとき（索引を作っている最中）は

@@ -130,7 +130,7 @@ enum NotificationText {
         switch row.kind {
         case .like:
             if entry.others > 0 {
-                rest = L(" ほか\(entry.others)人 がいいねしました",
+                rest = L(" ほか\(entry.others)人がいいねしました",
                          entry.others == 1 ? " and 1 other liked your photo"
                                            : " and \(entry.others) others liked your photo")
             } else {

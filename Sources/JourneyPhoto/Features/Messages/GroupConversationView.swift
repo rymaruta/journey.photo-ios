@@ -47,6 +47,8 @@ struct GroupConversationView: View {
     @State private var draft = ""
     @State private var fieldError: String?
     @State private var restoredDraft: String?
+    /// 送るために欄を空にした（1対1の会話と同じ・`TypingDrafts.fieldChanged`）
+    @State private var clearedToSend = false
     @State private var actionError: String?
     @State private var working = false
     @FocusState private var fieldFocused: Bool
@@ -203,8 +205,9 @@ struct GroupConversationView: View {
         .onChange(of: draft) { old, new in
             let kept = PostLimits.limited(old: old, new: new, limit: DMRules.textMax)
             if kept != new { draft = kept }
-            // 打ちかけの文を覚える（送ったら空になって忘れる）
-            TypingDrafts.remember(kept, on: .group(groupId))
+            // 打ちかけの文を覚える。送るために空にした回は忘れない（送れたら `deliver` が忘れる）
+            TypingDrafts.fieldChanged(kept, on: .group(groupId), clearedToSend: clearedToSend)
+            clearedToSend = false
             if new == restoredDraft { return }
             restoredDraft = nil
             if fieldError != nil, !new.isEmpty, new != old { fieldError = nil }
@@ -528,6 +531,7 @@ struct GroupConversationView: View {
         guard sendEnabled, !text.isEmpty else { return }
         let clientId = DMRules.newClientId()
         guard log.begin(text: text, clientId: clientId) else { return }
+        clearedToSend = true
         draft = ""
         fieldError = nil
         await deliver(text: text, clientId: clientId)
@@ -543,6 +547,8 @@ struct GroupConversationView: View {
         do {
             let sent = try await environment.groups.send(groupId, text: text, clientId: clientId)
             log.succeed(clientId, with: sent.asDM)
+            // 送れたときだけ打ちかけの文を忘れる（送っている間に打ち直した文は残す）
+            TypingDrafts.sent(text, on: .group(groupId))
         } catch let refused as DMService.Refused {
             if refused.status == 404 && refused.code == "notFound" {
                 _ = log.withdraw(clientId)
@@ -553,6 +559,8 @@ struct GroupConversationView: View {
                     let restored = DMUnsend.draft(current: draft, returning: back)
                     restoredDraft = restored
                     draft = restored
+                    // 会話から戻っていても、欄に戻した文を覚え直す（次に開いたときに欄に戻す）
+                    TypingDrafts.remember(restored, on: .group(groupId))
                 }
                 fieldError = refused.groupMessage
             } else {

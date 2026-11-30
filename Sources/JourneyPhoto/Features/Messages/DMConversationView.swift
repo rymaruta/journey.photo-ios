@@ -64,6 +64,8 @@ struct DMConversationView: View {
     /// 断られて欄に戻した本文。**戻したこと自体は「打ち始めた」に数えない**（2026-11-10 run 937 の数:
     /// 送った 1・断られた 1・断りの文が消えた 1——欄に戻した変化で、出したばかりの断りの文を消していた）
     @State private var restoredDraft: String?
+    /// 送るために欄を空にした（その変化では打ちかけの文を忘れない・送れたときだけ忘れる・`TypingDrafts.fieldChanged`）
+    @State private var clearedToSend = false
     @State private var working = false
     @State private var showDeleteConfirm = false
     @State private var showBlockConfirm = false
@@ -335,8 +337,9 @@ struct DMConversationView: View {
         .onChange(of: draft) { old, new in
             let kept = PostLimits.limited(old: old, new: new, limit: DMRules.textMax)
             if kept != new { draft = kept }
-            // 打ちかけの文を覚える（送ったら空になって忘れる・断られて欄に戻した文も覚え直す）
-            TypingDrafts.remember(kept, on: .dm(conversationId))
+            // 打ちかけの文を覚える。送るために空にした回は忘れない（送れたら `deliver` が忘れる）
+            TypingDrafts.fieldChanged(kept, on: .dm(conversationId), clearedToSend: clearedToSend)
+            clearedToSend = false
             if new == restoredDraft { return }
             restoredDraft = nil
             if fieldError != nil, !new.isEmpty, new != old {
@@ -936,6 +939,7 @@ struct DMConversationView: View {
         guard sendEnabled, !text.isEmpty else { return }
         let clientId = DMRules.newClientId()
         guard log.begin(text: text, clientId: clientId) else { return }
+        clearedToSend = true
         draft = ""
         fieldError = nil
         await deliver(text: text, clientId: clientId)
@@ -952,6 +956,8 @@ struct DMConversationView: View {
         do {
             let result = try await environment.dm.send(conversationId, text: text, clientId: clientId)
             log.succeed(clientId, with: result.message)
+            // 送れたときだけ打ちかけの文を忘れる（送っている間に打ち直した文は残す）
+            TypingDrafts.sent(text, on: .dm(conversationId))
             // 受け取ったリクエストに返信した＝承認（受信箱へ移す）
             if isIncomingRequest { store.apply { $0.accepting(conversationId) } }
             if isNew {
@@ -974,6 +980,8 @@ struct DMConversationView: View {
                     let restored = DMUnsend.draft(current: draft, returning: back)
                     restoredDraft = restored
                     draft = restored
+                    // 会話から戻っていても、欄に戻した文を覚え直す（次に開いたときに欄に戻す）
+                    TypingDrafts.remember(restored, on: .dm(conversationId))
                 }
                 fieldError = refused.errorDescription
                 if refused.code == "requestLimit" { await refreshSince() }

@@ -49,12 +49,17 @@ final class WordingConsistencyTests: XCTestCase {
 
     /// ブロックの文は1つずつ（確認、知らせ、説明）。前は5通りあった
     func testBlockTextsAreShared() {
+        // 見えなくなる物は4つとも言う（「ブロックした人」の説明と通報の説明で同じ・2026-11-30 確かめ役）
+        XCTAssertEqual(BlockConfirmationText.effect,
+                       L("おたがいの投稿、ストーリー、メッセージ、通知が見えなくなります。",
+                         "You won't see each other's posts, stories, messages or notifications."))
+        XCTAssertTrue(BlockConfirmationText.effectAndUndo.hasPrefix(BlockConfirmationText.effect))
         XCTAssertEqual(BlockConfirmationText.effectAndUndo,
-                       L("おたがいの投稿とメッセージが見えなくなります。設定から解除できます。",
-                         "You won't see each other's posts or messages. You can undo this in Settings."))
+                       L("おたがいの投稿、ストーリー、メッセージ、通知が見えなくなります。設定から解除できます。",
+                         "You won't see each other's posts, stories, messages or notifications. You can undo this in Settings."))
         XCTAssertEqual(BlockConfirmationText.message,
-                       L("おたがいの投稿とメッセージが見えなくなります。相手には知らされません。設定から解除できます。",
-                         "You won't see each other's posts or messages. They won't be told. You can undo this in Settings."))
+                       L("おたがいの投稿、ストーリー、メッセージ、通知が見えなくなります。相手には知らされません。設定から解除できます。",
+                         "You won't see each other's posts, stories, messages or notifications. They won't be told. You can undo this in Settings."))
         XCTAssertEqual(BlockConfirmationText.done,
                        L("ブロックしました。設定から解除できます。", "Blocked. You can undo this in Settings."))
     }
@@ -82,7 +87,7 @@ final class WordingConsistencyTests: XCTestCase {
     func testRegionNameIsShownWithoutMiddleDot() throws {
         let kyushu = try XCTUnwrap(PrefectureRegions.region(of: "沖縄県"))
         XCTAssertEqual(kyushu.name, "九州・沖縄")
-        XCTAssertEqual(PrefectureRegions.displayName(kyushu), L("九州、沖縄", PrefectureRegions.englishName(kyushu)))
+        XCTAssertEqual(PrefectureRegions.displayName(kyushu), L("九州と沖縄", PrefectureRegions.englishName(kyushu)))
         for region in PrefectureRegions.all {
             XCTAssertFalse(PrefectureRegions.displayName(region).contains("・"), region.name)
         }

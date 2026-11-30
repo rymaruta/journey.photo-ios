@@ -86,6 +86,27 @@ final class DetailBehaviorTests: XCTestCase {
         XCTAssertEqual(TypingDrafts.recalled(.comment("p1"), from: store), "続きを書いている", "送っていない文を消した")
     }
 
+    /// メッセージとグループ: 送るを押して欄を空にしただけでは忘れない。送れたら忘れ、断られて欄に戻したら覚え直す
+    /// （2026-11-30 確かめ役: 前は押した時点で忘れ、送っている間に会話から戻ると送れなかった文が消えた）
+    func testMessageDraftIsForgottenOnlyAfterSending() {
+        for place in [TypingDrafts.Place.dm("c1"), .group("g1")] {
+            let store = Locked(TypingDrafts())
+            TypingDrafts.fieldChanged("明日行きます", on: place, clearedToSend: false, in: store)
+            // 送るを押す → 欄は空になる
+            TypingDrafts.fieldChanged("", on: place, clearedToSend: true, in: store)
+            XCTAssertEqual(TypingDrafts.recalled(place, from: store), "明日行きます", "\(place): 送れる前に打ちかけの文を忘れた")
+            // 送れた
+            TypingDrafts.sent("明日行きます", on: place, in: store)
+            XCTAssertEqual(TypingDrafts.recalled(place, from: store), "", "\(place): 送れた文が欄に戻る")
+            // 断られて欄に戻した（会話から戻っていても覚え直す）
+            TypingDrafts.remember("明日行きます https://x", on: place, in: store)
+            XCTAssertEqual(TypingDrafts.recalled(place, from: store), "明日行きます https://x")
+            // 自分で全部消したときは忘れる
+            TypingDrafts.fieldChanged("", on: place, clearedToSend: false, in: store)
+            XCTAssertEqual(TypingDrafts.recalled(place, from: store), "", "\(place): 消した文を覚えている")
+        }
+    }
+
     /// 別の人が入ったら前の人の書きかけを捨てる。ログアウト（nil）・同じ人の入り直しでは残す
     func testDraftsAreDroppedWhenAnotherPersonSignsIn() {
         let store = Locked(TypingDrafts())
@@ -193,6 +214,21 @@ final class DetailBehaviorTests: XCTestCase {
         // 探すの観光スポットの段と同じ答え
         XCTAssertEqual(DMOfflineStrip.showsFailure(offline: true),
                        SearchSpotIndexSection.shows(load: .failed, offline: true))
+    }
+
+    /// 探すの人・写真の「読み込めませんでした」の帯も、圏外なら出さない（上の圏外の帯と重ねない・2026-11-30 確かめ役）。
+    /// 画面は Linux で描けないので、帯ごとに同じ決まり（`DMOfflineStrip.showsFailure`）の中に置いているかを見る
+    func testSearchFailureBannersHideWhileOffline() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let view = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Features/Search/SearchView.swift"),
+                              encoding: .utf8)
+        let lines = view.components(separatedBy: "\n")
+        let banners = lines.indices.filter { lines[$0].contains("ErrorBanner(") }
+        XCTAssertEqual(banners.count, 2, "探すの失敗の帯の数が変わった（人と写真の2本）")
+        for index in banners {
+            XCTAssertTrue(lines[index - 1].contains("if DMOfflineStrip.showsFailure(offline: connectivity.isOffline) {"),
+                          "探すの \(index + 1) 行の失敗の帯が、圏外でも出る")
+        }
     }
 
     // MARK: - 4. 写真の通知を押したとき

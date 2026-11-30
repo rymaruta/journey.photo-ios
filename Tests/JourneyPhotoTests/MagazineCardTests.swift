@@ -234,7 +234,7 @@ final class MagazineCardTests: XCTestCase {
         XCTAssertEqual(t.title, "緑に包まれた水面の静寂")
         XCTAssertEqual(t.place, "石川県 金沢市")
         XCTAssertEqual(t.placeFallback, "石川県")
-        XCTAssertEqual(t.date, KoyomiCard.dateText(Self.october10))
+        XCTAssertEqual(t.date, "2026.10.10")
         XCTAssertEqual(t.camera, "Hasselblad X2D II 100C")
         XCTAssertEqual(t.values, ["f/4.5", "1/90s", "ISO 50"])
         XCTAssertEqual(t.volume, 12)
@@ -250,7 +250,7 @@ final class MagazineCardTests: XCTestCase {
         XCTAssertEqual(t.title, "石川県 金沢市")
         XCTAssertNil(t.place)
         XCTAssertNil(t.placeFallback)
-        XCTAssertEqual(t.date, KoyomiCard.dateText(Self.october10))
+        XCTAssertEqual(t.date, "2026.10.10")
         // 改行の入った題は1行にそろえる
         XCTAssertEqual(M.texts(for: Self.credit(title: "朝の\n金沢")).title, "朝の 金沢")
     }
@@ -320,7 +320,7 @@ final class MagazineCardTests: XCTestCase {
         XCTAssertEqual(TravelStory.magazine(facts, choice: choice).place, "石川県 金沢市")
         XCTAssertEqual(TravelStory.magazine(facts, choice: choice).placeFallback, "石川県")
         // 日付は「出さない」以外なら撮った日（「今日」も日付で書く）
-        XCTAssertEqual(TravelStory.magazine(facts, choice: choice).date, KoyomiCard.dateText(Self.october10))
+        XCTAssertEqual(TravelStory.magazine(facts, choice: choice).date, "2026.10.10")
         choice.dateLevel = .none
         XCTAssertNil(TravelStory.magazine(facts, choice: choice).date)
     }
@@ -572,7 +572,7 @@ final class MagazineCardRenderTests: XCTestCase {
         let with = Self.render(photo, M.texts(for: MagazineCardTests.credit()), .post(.portrait)).1.map(\.text)
         XCTAssertTrue(with.contains("Vol."), "\(with)")
         XCTAssertTrue(with.contains("12"))
-        XCTAssertTrue(with.contains(KoyomiCard.dateText(Self.october10)))
+        XCTAssertTrue(with.contains("2026.10.10"))
         let without = Self.render(photo, M.texts(for: MagazineCardTests.credit(showsDate: false, volume: nil)),
                                   .post(.portrait)).1.map(\.text)
         XCTAssertFalse(without.contains("Vol."), "\(without)")

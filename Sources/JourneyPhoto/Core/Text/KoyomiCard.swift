@@ -189,8 +189,8 @@ enum KoyomiCard {
     /// - `regionLatin`: 日本の都道府県の英名（ISHIKAWA）。節気を出さないときの英字（国の英字が無いとき・2026-11-18 確かめ役）
     static func texts(takenDay: Date?, showsDate: Bool, latitude: Double?, place: String?,
                       country: String?, hemisphereCountry: String?? = nil, placeFallback: String? = nil,
-                      regionLatin: String? = nil, now: Date = Date()) -> Texts {
-        let date = showsDate ? takenDay.map { dateText($0, now: now) } : nil
+                      regionLatin: String? = nil) -> Texts {
+        let date = showsDate ? takenDay.map(dateText) : nil
         let south = isSouthern(latitude: latitude, country: hemisphereCountry ?? country)
         let placeValue = place.flatMap(clean).map(withoutDistrict)
         let fallback = placeFallback.flatMap(clean).map(withoutDistrict).flatMap { $0 == placeValue ? nil : $0 }
@@ -268,10 +268,13 @@ enum KoyomiCard {
         return isCountryName(primary) ? primary : nil
     }
 
-    /// 「10月10日」（今年）か「2025年10月10日」（撮った日は UTC 0 時で持つ暦の日なので UTC で書く）。
-    /// 2026-11-30 判断: アプリの日付の書き方（`TakenDay.label`）にそろえた。前は「2026.10.10」だった
-    static func dateText(_ day: Date, now: Date = Date()) -> String {
-        TakenDay.label(day, now: now, calendar: TripBook.utcCalendar)
+    /// 「2026.10.10」（撮った日は UTC 0 時で持つ暦の日なので UTC で書く）。年はいつも付ける。
+    /// 2026-11-30 判断（確かめ役の指摘）: カードの日付は画面の文ではなく、絵に焼いて載せる板どおりの字なので、
+    /// アプリの日付の書き方（`TakenDay.label` の「10月10日」）にはそろえない。旅のストーリーの `TravelStory.dateText` と同じ形。
+    /// 雑誌のカード（`MagazineCard`）もこの関数を使う
+    static func dateText(_ day: Date) -> String {
+        let parts = TripBook.utcCalendar.dateComponents([.year, .month, .day], from: day)
+        return String(format: "%04d.%02d.%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
     }
 
     /// 前後の空白を落とし、空なら nil
