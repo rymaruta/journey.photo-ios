@@ -11,7 +11,7 @@ import SwiftUI
 ///    「Aa 明朝」の書体ボタン（押すたびに次の書体）・背景ボタン（無し → 帯 → 縁取り）・
 ///    色の丸5つ（板 v2: 白・黒・真鍮・空色・珊瑚。「ほかの色」で12色と好きな色の列に替わる）・
 ///    消す（ゴミ箱・危険の赤）。回し方と色の寄せ方は `StorySimpleRules`
-///  - 上の段は板 v2 `StoryComposerText` どおり「キャンセル／文字と札／完了」の3つ（2026-10-16）。
+///  - 上の段は板 v2 `StoryComposerText` どおり「キャンセル／文字とスタンプ／完了」の3つ（2026-10-16。真ん中の題は 2026-11-30 に「文字と札」から替えた）。
 ///    キャンセルは打ち始める前に戻す（呼ぶ側が `StoryTextEditing.cancel` を通す）
 ///  - 揃えのボタンは板 v2 に無い。2026-10-16 判断: 消さずに今の場所（上の段の左）に残し、
 ///    「キャンセル」の右に置く。押すたびに次へ
@@ -190,11 +190,11 @@ struct StoryTextTypingView: View {
 
     // MARK: - 上のバー
 
-    /// 板 v2 `StoryComposerText` の上の段: 左「キャンセル」・真ん中「文字と札」・右「完了」（どれも 17pt）。
+    /// 板 v2 `StoryComposerText` の上の段: 左「キャンセル」・真ん中「文字とスタンプ」・右「完了」（どれも 17pt）。
     /// 写真の上なので字は白（板「黒塗りの真鍮」: 写真の上に真鍮を置かない）
     private var topBar: some View {
         ZStack {
-            Text(L("文字と札", "Text & stickers"))
+            Text(L("文字とスタンプ", "Text & stickers"))
                 .font(.system(size: Self.barFontSize, weight: .semibold))
                 .foregroundStyle(.white)
                 .lineLimit(1)

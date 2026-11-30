@@ -226,5 +226,11 @@ final class StorySimpleRulesTests: XCTestCase {
     func testAccessibilityLabelReadsState() {
         XCTAssertEqual(StoryTool.text.accessibilityLabel(used: true), L("文字、入れてあります", "Text, added"))
         XCTAssertEqual(StoryTool.text.accessibilityLabel(used: false), L("文字", "Text"))
+        // 道具の札の名前は、開くシートの題とそろえる（2026-11-30・「場所」から「撮影地」へ）
+        XCTAssertEqual(StoryTool.place.label, L("撮影地", "Place"))
+        XCTAssertEqual(StoryTool.sticker.label, L("スタンプ", "Stickers"))
+        // 置ける数を超えた知らせは作る画面と並びで同じ文（呼び名は「文字とスタンプ」）
+        XCTAssertEqual(StoryTextEditing.fullMessage,
+                       L("文字とスタンプは1枚に\(TextOverlay.maxCount)個までです", "Up to \(TextOverlay.maxCount) items per photo"))
     }
 }

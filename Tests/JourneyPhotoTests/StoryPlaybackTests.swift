@@ -598,7 +598,11 @@ final class StoryPlaybackTests: XCTestCase {
         let tokyo = TimeZone(identifier: "Asia/Tokyo")!
         XCTAssertEqual(StoryPlayback.postedAt("2026-09-24T09:20:00.000Z", timeZone: tokyo),
                        L("9月24日 18:20に投稿", "Posted Sep 24, 18:20"))
-        XCTAssertEqual(StoryPlayback.dotDate("2026-09-11T20:00:00Z", timeZone: tokyo), "2026.09.12")
+        // 日付はほかの画面と同じ書き方（`TakenDay.label`・2026-11-30）。日は端末の時刻帯で決める（UTC では 11日）
+        XCTAssertEqual(StoryPlayback.dotDate("2026-09-11T20:00:00Z", timeZone: tokyo),
+                       L("2026年9月12日", "September 12, 2026"))
+        XCTAssertEqual(StoryPlayback.dotDate("2026-09-11T20:00:00Z", timeZone: TimeZone(identifier: "UTC")!),
+                       L("2026年9月11日", "September 11, 2026"))
         XCTAssertNil(StoryPlayback.postedAt(nil))
         XCTAssertNil(StoryPlayback.dotDate("?"))
     }

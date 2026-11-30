@@ -240,6 +240,10 @@ final class DirectMessageRedesignTests: XCTestCase {
         XCTAssertEqual(DMText.photoSpoken(title: "桜", location: "弘前", mine: true), "あなたが送った写真、桜、撮影地 弘前")
         XCTAssertEqual(DMText.photoSpoken(title: nil, location: nil, mine: false), "届いた写真")
         XCTAssertEqual(DMText.storyCardSpoken(owner: "A", mine: true, state: .ended), "A さんのストーリーへの返信、ストーリーは終了しました")
+        // ほかの読み上げと同じ「押すと」（2026-11-30・「タップで」から）
+        XCTAssertEqual(DMText.storyCardSpoken(owner: "A", mine: false, state: .live(storyId: "s", image: nil, isVideo: false)),
+                       L("あなたのストーリーへの返信、押すとストーリーを見られます", "Reply to your story, tap to view the story"))
+        XCTAssertEqual(DMText.storyEnded, L("ストーリーは終了しました", "This story has ended"))
     }
 
     // MARK: - 寸法（案C）

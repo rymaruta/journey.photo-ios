@@ -29,7 +29,8 @@ enum StoryTool: CaseIterable, Identifiable {
         case .text: return L("文字", "Text")
         case .sticker: return L("スタンプ", "Stickers")
         case .song: return L("曲", "Song")
-        case .place: return L("場所", "Place")
+        // 開くシート（`StoryPlaceSheet`）の題と同じ「撮影地」（2026-11-30 判断・写真が撮られた所の呼び名）
+        case .place: return L("撮影地", "Place")
         }
     }
 

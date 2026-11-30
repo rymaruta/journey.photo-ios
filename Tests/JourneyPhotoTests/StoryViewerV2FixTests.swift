@@ -214,8 +214,9 @@ final class StoryViewerV2FixTests: XCTestCase {
                        L("4本中2本目", "2 of 4"))
         XCTAssertEqual(StoryPlayback.progressLabel(count: 4, index: 1, paused: true, inHighlight: false),
                        L("4本中2本目、止まっています", "2 of 4, paused"))
+        // ハイライトも単位は「本」（2026-11-30・見出しの「ストーリーハイライト 5本」とそろえた）
         XCTAssertEqual(StoryPlayback.progressLabel(count: 5, index: 0, paused: false, inHighlight: true),
-                       L("5件中1件目", "1 of 5"))
+                       L("5本中1本目", "1 of 5"))
         let bar = member("private func progressBar(for story: Story)", in: try viewer())
         XCTAssertTrue(bar.contains("paused: spokenAsPaused, inHighlight: highlight != nil"))
         let paused = member("private var spokenAsPaused: Bool", in: try viewer())

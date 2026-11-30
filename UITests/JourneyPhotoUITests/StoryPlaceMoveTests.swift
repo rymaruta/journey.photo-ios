@@ -168,7 +168,7 @@ final class StoryPlaceMoveTests: JPUITestCase {
         log("開いた probe=\(probe(app))")
         dragTrials(app, name: "song(場所の前)") { app.descendants(matching: .any)["story.songSticker"].firstMatch }
 
-        let placeTool = tool(app, "場所")
+        let placeTool = tool(app, "撮影地")
         guard placeTool.waitForExistence(timeout: 5) else { log("場所の道具が無い"); return }
         placeTool.tap()
         // 2026-11-14: 撮影地は候補つきの欄のシート（`StoryPlaceSheet`）。候補に無い名前は打って「決める」
@@ -196,7 +196,7 @@ final class StoryPlaceMoveTests: JPUITestCase {
     /// 開いたらすぐ打てる（欄を押さない）・候補を押したら決まる（「決める」を押さない）まで、出なければ落とす
     func testPlaceToolPicksSuggestion() {
         guard let app = launch() else { XCTFail("作る画面まで行けない"); return }
-        let placeTool = tool(app, "場所")
+        let placeTool = tool(app, "撮影地")
         XCTAssertTrue(placeTool.waitForExistence(timeout: 5), "場所の道具が無い")
         placeTool.tap()
         let field = app.textFields["story.place.field"].firstMatch

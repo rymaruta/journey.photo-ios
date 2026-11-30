@@ -14,6 +14,12 @@ enum StoryTextEditing {
     /// 新しい文字を置く位置（真ん中より少し上。真ん中だと写真の主役に重なりやすい）
     static let newTextY = 0.35
 
+    /// 1枚に置ける数を超えたときの知らせ。作る画面（`StoryComposerView`）と並び（`StickerTray`）で同じ文
+    /// （2026-11-30 判断: 呼び名は道具の札と同じ「文字とスタンプ」にそろえた。前は「文字と札」で、英語も2通りあった）
+    static var fullMessage: String {
+        L("文字とスタンプは1枚に\(TextOverlay.maxCount)個までです", "Up to \(TextOverlay.maxCount) items per photo")
+    }
+
     /// 新しい自由な文字（空・明朝）。**1枚の上限（`TextOverlay.maxCount`）に達していれば nil**
     static func newText(in overlays: [TextOverlay]) -> TextOverlay? {
         guard overlays.count < TextOverlay.maxCount else { return nil }
