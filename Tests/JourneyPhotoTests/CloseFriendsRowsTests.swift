@@ -100,7 +100,7 @@ final class CloseFriendsSaveTests: XCTestCase {
         // **文そのもので比べる**（数字が含まれるかだけでは、保存できた数と
         // 残りの取り違えを捕まえられない）
         XCTAssertEqual(CloseFriendsRows.partialMessage(outcome),
-                       "変更 3 件のうち 1 件を保存しました。残りの 2 件は保存できていません。もう一度「保存」を押してください。")
+                       "変更3件のうち1件を保存しました。残りの2件は保存できていません。もう一度「保存」を押してください。")
         // もう一度押したときに送るのは残りだけ
         let rest = CloseFriendsRows.changes(saved: outcome.saved, picked: ["b", "c"], order: ["a", "b", "c"])
         XCTAssertEqual(rest.map(\.userId), ["b", "c"])

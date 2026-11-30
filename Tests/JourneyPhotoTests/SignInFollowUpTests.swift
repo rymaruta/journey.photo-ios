@@ -82,7 +82,7 @@ final class SignInFollowUpTests: XCTestCase {
         XCTAssertFalse(ProfileLine.showsSignedOutFollow(viewerId: "me", resolving: false, userId: "u", blocked: []),
                        "ログイン中は今までどおり canAct の側で出す")
         XCTAssertFalse(ProfileLine.showsSignedOutFollow(viewerId: nil, resolving: false, userId: "u", blocked: ["u"]))
-        XCTAssertEqual(ProfileLine.followedNotice(name: "丸田 竜平"), "丸田 竜平 さんをフォローしました")
+        XCTAssertEqual(ProfileLine.followedNotice(name: "丸田 竜平"), "丸田 竜平さんをフォローしました")
         XCTAssertEqual(ProfileLine.followedNotice(name: nil), "フォローしました")
     }
 

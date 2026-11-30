@@ -204,7 +204,7 @@ final class PhotoMapViewModel: ObservableObject {
     }
 
     /// **カテゴリで絞っているせいで、打った語に当たる撮影スポットを隠しているか**（2026-10-09）。
-    /// 帯の「見つかりませんでした」の代わりに理由を短く言う（`PhotoMapView.categoryHidesSpotsBannerText`。
+    /// 帯の「見つかりませんでした」の代わりに理由を短く言う（`PhotoMapView.categoryHidesSpotsLine`。
     /// 全文はリストの `RegionList.categoryHidesSpotsNote`・#181）。
     /// 黙ると「その名前のスポットは無い」と読める。帯を出す回（`hasNothingToShow`）だけ読まれる
     var categoryHidesMatchingSpots: Bool {
@@ -529,21 +529,21 @@ extension PhotoMapViewModel {
         L("\(count)地点", count == 1 ? "1 place" : "\(count) places")
     }
 
-    /// 範囲で絞っているときの帯「この範囲の写真 3枚・2地点」／「3 photos · 1 place here」。
+    /// 範囲で絞っているときの帯「この範囲の写真3枚 2地点」／「3 photos · 1 place here」。
     /// 枚数と地点数は上の2つの関数で数える（単数形をここで書き直さない）
     nonisolated static func areaCountLabel(photos: Int, places: Int) -> String {
-        L("この範囲の写真 \(photoCountLabel(photos))\u{2002}\(placeCountLabel(places))",
+        L("この範囲の写真\(photoCountLabel(photos))\u{2002}\(placeCountLabel(places))",
           "\(photoCountLabel(photos))\u{2002}\(placeCountLabel(places)) here")
     }
 
     /// ピンの札の「この周辺の写真 3枚」
     nonisolated static func nearbyCountLabel(_ count: Int) -> String {
-        L("この周辺の写真 \(count)枚", count == 1 ? "1 photo nearby" : "\(count) photos nearby")
+        L("この周辺の写真\(count)枚", count == 1 ? "1 photo nearby" : "\(count) photos nearby")
     }
 
     /// 束ねたピン（`MapPinClusters`）の読み上げ名（「3地点の写真 12枚。押すと寄ります」）
     nonisolated static func clusterSpokenLabel(photos: Int, places: Int) -> String {
-        L("\(placeCountLabel(places))の写真 \(photos)枚。押すと寄ります",
+        L("\(placeCountLabel(places))の写真\(photos)枚。押すと寄ります",
           "\(photoCountLabel(photos)) at \(placeCountLabel(places)). Tap to zoom in")
     }
 
@@ -552,6 +552,6 @@ extension PhotoMapViewModel {
     nonisolated static func pinSpokenLabel(place: String?, count: Int) -> String {
         let name = place?.trimmingCharacters(in: .whitespacesAndNewlines)
         let shown = (name?.isEmpty == false) ? name! : L("場所の名前なし", "No place name")
-        return L("\(shown)、写真 \(count)枚", "\(shown), \(photoCountLabel(count))")
+        return L("\(shown)、写真\(count)枚", "\(shown), \(photoCountLabel(count))")
     }
 }

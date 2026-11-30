@@ -11,7 +11,7 @@ extension TrunkText {
     /// まとめて貼る途中で貼れなかった分（`left`）があれば、貼れた枚数と手持ちに残った枚数を言う
     static func arrivalStuckNotice(count: Int, left: Int = 0) -> String {
         if left > 0 {
-            return L("\(count) 枚貼りました。\(left) 枚は手持ちにあります",
+            return L("\(count)枚貼りました。\(left)枚は手持ちにあります",
                      "Stuck \(count). \(left) still in your pocket")
         }
         return count > 1 ? L("空いている所へおまかせで貼りました", "Stuck them in free spots for you")
@@ -28,7 +28,7 @@ extension TrunkText {
 enum TrunkArrivalCopy {
     /// 見出し（1 枚は「京都のラベルが届きました」、何枚もは「ラベルが 3 枚届きました」）
     static func title(count: Int, place: String) -> String {
-        if count > 1 { return L("ラベルが \(count) 枚届きました", "\(count) labels arrived") }
+        if count > 1 { return L("ラベルが\(count)枚届きました", "\(count) labels arrived") }
         return place.isEmpty ? L("ラベルが届きました", "A label arrived")
             : L("\(place)のラベルが届きました", "A label from \(place)")
     }
@@ -37,8 +37,8 @@ enum TrunkArrivalCopy {
     static func thanks(count: Int, photoTitle: String) -> String {
         if count > 1 {
             return photoTitle.isEmpty
-                ? L("写真 \(count) 枚を投稿したお礼です", "Thank you for posting \(Plural.count(count, "photo"))")
-                : L("「\(photoTitle)」ほか \(count - 1) 枚を投稿したお礼です",
+                ? L("写真\(count)枚を投稿したお礼です", "Thank you for posting \(Plural.count(count, "photo"))")
+                : L("「\(photoTitle)」ほか\(count - 1)枚を投稿したお礼です",
                     "Thank you for posting \u{201C}\(photoTitle)\u{201D} and \(count - 1) more")
         }
         return photoTitle.isEmpty ? L("写真を投稿したお礼です", "Thank you for posting a photo")
@@ -47,7 +47,7 @@ enum TrunkArrivalCopy {
 
     /// 主ボタン（何枚もは「3 枚まとめて貼る」）
     static func stickTitle(count: Int) -> String {
-        count > 1 ? L("\(count) 枚まとめて貼る", "Stick all \(count)") : L("トランクに貼る", "Stick on my trunk")
+        count > 1 ? L("\(count)枚まとめて貼る", "Stick all \(count)") : L("トランクに貼る", "Stick on my trunk")
     }
 
     /// 副ボタン（手持ちへ入れて閉じる）

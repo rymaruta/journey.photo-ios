@@ -461,7 +461,7 @@ enum UploadEditRules {
         var label: String { L("書き出し中 \(index)/\(total)", "Exporting \(index)/\(total)") }
         /// 読み上げ
         var accessibilityLabel: String {
-            L("編集した写真を書き出し中 \(index) / \(total) 枚目", "Exporting edited photo \(index) of \(total)")
+            L("編集した写真を書き出し中 \(index) / \(total)枚目", "Exporting edited photo \(index) of \(total)")
         }
     }
 

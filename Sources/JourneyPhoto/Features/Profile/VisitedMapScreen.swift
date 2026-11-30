@@ -262,7 +262,7 @@ struct VisitedMapScreen: View {
             legendItem(level: 3, text: VisitedMapText.legendThreePlus)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(L("凡例: 0 回、1 回、2 回、3 回以上", "Legend: 0, 1, 2, 3 or more"))
+        .accessibilityLabel(L("凡例: 0回、1回、2回、3回以上", "Legend: 0, 1, 2, 3 or more"))
     }
 
     private func legendItem(level: Int, text: String) -> some View {

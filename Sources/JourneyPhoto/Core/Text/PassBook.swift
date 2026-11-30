@@ -225,7 +225,7 @@ enum PassBook {
             }.map { owner in
                 let list = groups[owner]!.sorted { $0.number > $1.number }
                 let name = names[owner] ?? L("名前の無い人", "Unnamed")
-                return Section(id: "person-\(owner)", title: L("\(name)\u{2002}\(list.count) 回", "\(name)\u{2002}\(list.count)×"),
+                return Section(id: "person-\(owner)", title: L("\(name)\u{2002}\(list.count)回", "\(name)\u{2002}\(list.count)×"),
                                cards: list)
             }
         }
@@ -267,7 +267,7 @@ enum PassBook {
         let farLabel = L("いちばん遠く", "farthest")
         let prefecture = stats.prefectures > 0
             ? StatItem(value: String(stats.prefectures), unit: nil, label: prefectureLabel,
-                       spoken: L("\(stats.prefectures) 都道府県から", "From \(Plural.count(stats.prefectures, "prefecture"))"))
+                       spoken: L("\(stats.prefectures)都道府県から", "From \(Plural.count(stats.prefectures, "prefecture"))"))
             : StatItem(value: unknownValue, unit: nil, label: prefectureLabel,
                        spoken: L("都道府県はまだ分かりません", "Prefectures not known yet"))
         let far = stats.farthestKm.map { km in
@@ -277,7 +277,7 @@ enum PassBook {
                       spoken: L("いちばん遠くはまだ分かりません", "Farthest not known yet"))
         return [
             StatItem(value: cards, unit: nil, label: cardLabel,
-                     spoken: L("乗車券 \(cards) 枚", Plural.count(stats.cards, "ticket"))),
+                     spoken: L("乗車券\(cards)枚", Plural.count(stats.cards, "ticket"))),
             prefecture, far,
         ]
     }
@@ -310,7 +310,7 @@ enum PassBook {
             if names.count == 2 { break }
         }
         guard !names.isEmpty else {
-            return L("\(cards.count) 人とすれちがいました", "You passed \(Plural.count(cards.count, "person", "people"))")
+            return L("\(cards.count)人とすれちがいました", "You passed \(Plural.count(cards.count, "person", "people"))")
         }
         let joined = names.joined(separator: L("、", " / "))
         return L("\(joined)のあたりで すれちがい", "Passed around \(joined)")

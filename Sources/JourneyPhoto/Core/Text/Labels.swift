@@ -82,11 +82,29 @@ enum Labels {
         static var save: String { L("保存する", "Save") }
         static var retry: String { L("もう一度試す", "Try again") }
         static var send: String { L("送信", "Send") }
+        /// 「通報する」と旗の印（2026-11-30 判断）。写真、人、コメント、DM、グループ、旅行プランの共有で同じ。
+        /// 前は DM とグループが「通報」と吹き出しの印で、ほかの「通報する」と旗に割れていた
+        static var report: String { L("通報する", "Report") }
+        static let reportSymbol = "flag"
+        /// 「共有」（2026-11-30 判断・観光スポットと撮影地、写真の束の頁だけ「シェア」だった）
+        static var share: String { L("共有", "Share") }
+        /// 撮影地の頁へのリンク（写真の詳細の撮影地の行、地図の札。2026-11-30 判断で地図の札もこの呼び名に）
+        static var placeDetails: String { L("撮影地の詳細", "Place details") }
+        /// 一覧の右の「すべて見る」（2026-11-30 判断・「いまの季節の写真」だけ「すべて」だった）
+        static var seeAll: String { L("すべて見る", "See all") }
         static var unreachable: String {
             L("通信できませんでした。電波の良いところでもう一度お試しください",
               "Couldn't connect. Please try again with a better signal.")
         }
         static var loadFailed: String { L("読み込めませんでした", "Couldn't load") }
+        /// 通信で失敗したときの、次にすることの一文（「もう一度試す」のボタンと合わせる・2026-11-30 判断）
+        static var checkConnection: String {
+            L("通信を確かめて、もう一度お試しください。", "Check your connection and try again.")
+        }
+        /// 見出しを持たない帯（マイページの古い形 `ErrorBanner.Look.classic`）に出す一続きの文
+        static var loadFailedCheckConnection: String {
+            L("読み込めませんでした。", "Couldn't load. ") + checkConnection
+        }
         static var signInRequired: String { L("ログインが必要です", "Please sign in") }
         static var deletedUser: String { L("退会したユーザー", "Deleted user") }
 

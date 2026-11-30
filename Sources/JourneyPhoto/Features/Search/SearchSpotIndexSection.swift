@@ -98,7 +98,7 @@ struct SearchSpotIndexSection: View {
                     NavigationLink {
                         OfficialSpotIndexView(scope: .all, spots: spots, photos: photos, photosKnown: photosKnown)
                     } label: {
-                        MoreLink(text: L("すべて見る", "See all"),
+                        MoreLink(text: Labels.Common.seeAll,
                                  count: SpotPrefectureIndex.countLabel(groups.reduce(0) { $0 + $1.count }))
                     }
                     .buttonStyle(.plain)
@@ -238,7 +238,7 @@ struct SearchSpotIndexSection: View {
                 .foregroundStyle(WebTheme.text)
                 .lineLimit(1)
                 .accessibilityAddTraits(.isHeader)
-            Text(L("観光スポット \(area.count)件", area.count == 1 ? "1 photo spot" : "\(area.count) photo spots"))
+            Text(L("観光スポット\(area.count)件", area.count == 1 ? "1 photo spot" : "\(area.count) photo spots"))
                 .font(JPFont.meta)
                 .foregroundStyle(WebTheme.text2)
                 .lineLimit(1)
@@ -283,7 +283,7 @@ struct SearchSpotIndexSection: View {
                 .foregroundStyle(WebTheme.text)
                 .lineLimit(1)
                 .accessibilityAddTraits(.isHeader)
-            Text(L("観光スポット \(total)件", total == 1 ? "1 photo spot" : "\(total) photo spots"))
+            Text(L("観光スポット\(total)件", total == 1 ? "1 photo spot" : "\(total) photo spots"))
                 .font(JPFont.meta)
                 .foregroundStyle(WebTheme.text2)
                 .lineLimit(1)

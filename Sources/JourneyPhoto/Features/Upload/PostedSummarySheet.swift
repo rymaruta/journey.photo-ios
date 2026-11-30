@@ -197,7 +197,7 @@ enum PostedSummaryText {
     static func coverRow(showsCoins: Bool) -> String {
         guard showsCoins else { return L("この写真をカバーに", "Use this photo as your cover") }
         let n = ProfileRewardText.coinsPerKind
-        return L("この写真をカバーに（硬貨 \(n) 枚）", "Use this photo as your cover (\(n) coins)")
+        return L("この写真をカバーに（硬貨\(n)枚）", "Use this photo as your cover (\(n) coins)")
     }
     static var coverAction: String { L("する", "Use") }
     static var coverDone: String { L("カバーにしました", "Cover updated") }

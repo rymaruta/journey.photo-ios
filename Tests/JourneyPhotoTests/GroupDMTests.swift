@@ -120,7 +120,7 @@ final class GroupDMTests: XCTestCase {
         guard case .invited(let group, let by) = detail else { return XCTFail("招待の形で読めない") }
         XCTAssertEqual(group.displayName, "週末の写真散歩")
         XCTAssertEqual(by.name, "山の朝")
-        XCTAssertEqual(GroupText.invitedLine(by: "ゆう", language: "ja"), "ゆう さんがあなたを入れようとしています")
+        XCTAssertEqual(GroupText.invitedLine(by: "ゆう", language: "ja"), "ゆうさんがあなたを入れようとしています")
         XCTAssertEqual(GroupText.groupSize(3, language: "ja"), "3人のグループ")
         // 招待の画面は会話を読まない（参加するまで話は1通も見えない）
         let view = try source("Features/Messages/GroupInviteView.swift")

@@ -152,7 +152,7 @@ struct CollectionPhotosScreen: View {
                     Image(systemName: "square.and.arrow.up")
                 }
                 .webToolbarIcon()
-                .accessibilityLabel(L("シェア", "Share"))
+                .accessibilityLabel(Labels.Common.share)
             }
         }
     }

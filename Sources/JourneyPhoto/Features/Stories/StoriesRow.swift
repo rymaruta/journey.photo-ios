@@ -604,7 +604,7 @@ struct StoriesRow: View {
     /// 人の輪の読み上げ（板 v2 StoryRings の「haru_t のストーリー 3本（まだ見ていない）」）
     nonisolated static func ringLabel(name: String, count: Int, unseen: Bool) -> String {
         let n = max(1, count)
-        return L("\(name) のストーリー \(n)本（\(unseen ? "まだ見ていない" : "見た")）",
+        return L("\(name) のストーリー\(n)本（\(unseen ? "まだ見ていない" : "見た")）",
                  "\(name)'s story, \(n == 1 ? "1 item" : "\(n) items") (\(unseen ? "not seen yet" : "seen"))")
     }
 

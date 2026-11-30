@@ -415,7 +415,7 @@ struct HomeTopCardView: View {
                      title: planTitle(plan),
                      line: daysUntil == 0
                         ? L("今日から\u{2002}1日目", "Starts today\u{2002}Day 1")
-                        : L("出発まで \(daysUntil) 日", daysUntil == 1 ? "1 day to go" : "\(daysUntil) days to go"),
+                        : L("出発まで\(daysUntil)日", daysUntil == 1 ? "1 day to go" : "\(daysUntil) days to go"),
                      // 前日と当日は、予定した撮影スポットの光の時刻（当日モード・`TripLight`）
                      detail: tripLight(plan) ?? (plan.itemCount > 0 ? TripPlanText.placeCount(plan.itemCount) : nil),
                      backdrop: nil, detailTruncation: .tail, reservesMenu: true, inCarousel: inCarousel)

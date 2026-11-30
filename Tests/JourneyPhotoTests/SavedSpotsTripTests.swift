@@ -132,7 +132,7 @@ final class SavedSpotsTripTests: XCTestCase {
     }
 
     func testCreateLabel() {
-        XCTAssertEqual(SavedSpotsTrip.createLabel(count: 3), "この 3 か所で旅行プランを作る")
+        XCTAssertEqual(SavedSpotsTrip.createLabel(count: 3), "この3か所で旅行プランを作る")
     }
 
     // MARK: - どのプランに入っているか
@@ -153,7 +153,7 @@ final class SavedSpotsTripTests: XCTestCase {
         XCTAssertEqual(SavedSpotsTrip.plans(containing: osaka, in: m), ["関西の旅"], "ひとことが付いていても同じ場所")
         XCTAssertEqual(SavedSpotsTrip.plans(containing: other, in: m), [])
         XCTAssertEqual(SavedSpotsTrip.membershipPhrase(["関西の旅"]), "旅行プラン「関西の旅」に入っています")
-        XCTAssertEqual(SavedSpotsTrip.membershipPhrase(["a", "b"]), "旅行プラン 2 件に入っています")
+        XCTAssertEqual(SavedSpotsTrip.membershipPhrase(["a", "b"]), "旅行プラン2件に入っています")
         XCTAssertNil(SavedSpotsTrip.membershipPhrase([]))
     }
 }

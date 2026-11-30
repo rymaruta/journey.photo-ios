@@ -31,7 +31,7 @@ final class PassViewerPagerTests: XCTestCase {
 
     /// 枚数の字・読み上げの名前は「乗車券」・押せない側は板の 32%
     func testWordsAndDim() {
-        XCTAssertEqual(PassViewerPager.countText(index: 1, count: 7), "2 / 7 枚")
+        XCTAssertEqual(PassViewerPager.countText(index: 1, count: 7), "2 / 7枚")
         XCTAssertEqual(PassViewerPager.previousLabel, "前の乗車券")
         XCTAssertEqual(PassViewerPager.nextLabel, "次の乗車券")
         XCTAssertEqual(PassViewerPager.disabledOpacity, 0.32)

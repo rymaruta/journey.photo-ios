@@ -49,7 +49,7 @@ struct PhotoService {
     /// 空で上書きする（公開一覧の `fetchStaticList` と同じ守り）
     private static func kept(_ list: LenientPhotoList, from path: String) throws -> [Photo] {
         if list.dropped > 0 {
-            print("[photos] \(path): 読めなかった写真の行を \(list.dropped) 件落としました")
+            print("[photos] \(path): 読めなかった写真の行を\(list.dropped)件落としました")
         }
         if list.photos.isEmpty && list.dropped > 0 {
             throw APIError.decoding("\(path): 写真の行を1件も読めませんでした")

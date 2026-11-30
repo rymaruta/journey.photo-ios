@@ -571,9 +571,9 @@ final class StoryPlaybackTests: XCTestCase {
             return f.string(from: now.addingTimeInterval(seconds))
         }
         XCTAssertEqual(StoryPlayback.remaining(until: iso(22 * 3600 + 120), now: now),
-                       L("あと 22 時間で消えます", "Disappears in 22h"))
+                       L("あと22時間で消えます", "Disappears in 22h"))
         XCTAssertEqual(StoryPlayback.remaining(until: iso(30 * 60 + 5), now: now),
-                       L("あと 30 分で消えます", "Disappears in 30m"))
+                       L("あと30分で消えます", "Disappears in 30m"))
         XCTAssertNil(StoryPlayback.remaining(until: iso(-60), now: now))
         XCTAssertNil(StoryPlayback.remaining(until: "not a date", now: now))
     }

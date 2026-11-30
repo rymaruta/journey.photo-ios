@@ -41,7 +41,7 @@ struct TrunkCoinNoticeCopy: Equatable {
     static func fragmentsConverted(_ c: TrunkFragmentsConverted) -> TrunkCoinNoticeCopy {
         TrunkCoinNoticeCopy(id: "trunk.fragmentsConverted", eyebrow: ProfileRewardText.eyebrow,
                             title: L("かけらを硬貨に替えました", "Your fragments are now coins"),
-                            thanks: L("かけら \(c.fragments) つを、硬貨 \(c.coins) 枚にしました。",
+                            thanks: L("かけら\(c.fragments)つを、硬貨\(c.coins)枚にしました。",
                                       "\(Plural.count(c.fragments, "fragment")) became \(Plural.count(c.coins, "coin"))."),
                             breakdown: nil, cappedNote: nil,
                             firstRow: Row(symbol: "photo.on.rectangle", text: TrunkWelcomeText.howToEarn),
@@ -58,7 +58,7 @@ enum ProfileRewardText {
 
     /// お礼の知らせ（札 #628・2026-11-22 判断: 全画面で割り込まず、知らせ「硬貨 3 枚が届きました　見る」に）
     static func notice(_ grant: ProfileReward.Grant) -> String {
-        L("硬貨 \(grant.added) 枚が届きました", grant.added == 1 ? "1 coin arrived" : "\(grant.added) coins arrived")
+        L("硬貨\(grant.added)枚が届きました", grant.added == 1 ? "1 coin arrived" : "\(grant.added) coins arrived")
     }
 
     /// 知らせの「見る」（今までのお礼の全画面を開く）

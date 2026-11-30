@@ -527,14 +527,14 @@ final class PassStoreTests: XCTestCase {
     func testTextsSayInstantAndKeepLockScreenPlain() async {
         let point = PassPrivacyText.introPoints.map(\.text).joined()
         XCTAssertTrue(point.contains("すれちがうとすぐ届きます"), "オンにする前の説明が「すぐ」になっていない")
-        XCTAssertTrue(point.contains("夕方 18 時にまとめて受け取ることもできます"))
-        XCTAssertFalse(point.contains("その日の夕方 18 時に束でまとめて届きます"), "前の「夕方に届く」が残っている")
+        XCTAssertTrue(point.contains("夕方18時にまとめて受け取ることもできます"))
+        XCTAssertFalse(point.contains("その日の夕方18時に束でまとめて届きます"), "前の「夕方に届く」が残っている")
         XCTAssertTrue(PassPrivacyText.noteBody.contains("近くにいたことが相手に分かります"),
                       "すぐ届くと相手に分かることを書いていない")
         XCTAssertFalse(PassPrivacyText.noteBody.contains("その日の夕方にまとめて届きます"))
-        XCTAssertTrue(PassPrivacyText.eveningDetail.contains("15 分に1回"))
+        XCTAssertTrue(PassPrivacyText.eveningDetail.contains("15分に1回"))
         let body = PassBundleNotifier.instantBody(count: 3)
-        XCTAssertTrue(body.contains("3 枚"))
+        XCTAssertTrue(body.contains("3枚"))
         for word in ["のあたり", "時ごろ", "さん"] { XCTAssertFalse(body.contains(word), "知らせに \(word) が出る") }
         XCTAssertNotEqual(PassBundleNotifier.instantIdentifier(day: "2026-10-16"),
                           PassBundleNotifier.identifier(day: "2026-10-16"), "夕方の束と同じ識別子")

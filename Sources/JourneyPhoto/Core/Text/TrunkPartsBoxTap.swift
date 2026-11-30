@@ -36,5 +36,5 @@ extension TrunkPartsBoxText {
     static var missingGachaTitle: String { L("カプセルを回す", "Turn the capsule machine") }
 
     /// 下の帯の硬貨（押すとカプセルの機械）
-    static func coinsTitle(_ coins: Int) -> String { L("硬貨 \(coins) 枚", Plural.count(coins, "coin")) }
+    static func coinsTitle(_ coins: Int) -> String { L("硬貨\(coins)枚", Plural.count(coins, "coin")) }
 }

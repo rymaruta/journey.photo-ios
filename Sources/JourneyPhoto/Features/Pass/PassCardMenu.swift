@@ -90,11 +90,11 @@ enum PassCardModeration {
         do {
             try await hidden.blockAndHide(owner, environment: environment)
             guard PassCardBlockRule.keepsResult(sender: sender, viewer: hidden.owner) else { return false }
-            toasts.show(L("ブロックしました", "Blocked"))
+            toasts.show(BlockConfirmationText.done)
             return true
         } catch {
             guard PassCardBlockRule.keepsResult(sender: sender, viewer: hidden.owner) else { return false }
-            toasts.show((error as? LocalizedError)?.errorDescription ?? L("ブロックできませんでした", "Couldn't block"),
+            toasts.show((error as? LocalizedError)?.errorDescription ?? BlockConfirmationText.failed,
                         kind: .failure)
             return false
         }

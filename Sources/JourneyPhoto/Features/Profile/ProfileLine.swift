@@ -112,7 +112,7 @@ enum ProfileLine {
     /// ログインしたあとにフォローを済ませた知らせ（2026-11-16 A4）。名前が分からなければ名前を言わない
     static func followedNotice(name: String?) -> String {
         guard let name, !name.isEmpty else { return L("フォローしました", "Followed") }
-        return L("\(name) さんをフォローしました", "Followed \(name)")
+        return L("\(name)さんをフォローしました", "Followed \(name)")
     }
 
     /// ログインしていない人に「フォローする」を出すか（2026-11-16 判断・使い勝手の見直し A4）。

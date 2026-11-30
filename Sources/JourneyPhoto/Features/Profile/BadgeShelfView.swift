@@ -222,7 +222,7 @@ struct BadgeShelfView: View {
                     }
                         .font(JPFont.mono(JPTypeScale.footnote, relativeTo: .footnote))
                         .accessibilityElement(children: .ignore)
-                        .accessibilityLabel(L("\(count.total) 個のうち \(count.earned) 個", "\(count.earned) of \(count.total)"))
+                        .accessibilityLabel(L("\(count.total)個のうち\(count.earned)個", "\(count.earned) of \(count.total)"))
                 }
             }
             if isMine, !shown.isEmpty {

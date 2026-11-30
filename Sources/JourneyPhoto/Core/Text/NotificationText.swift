@@ -123,7 +123,7 @@ enum NotificationText {
         switch row.kind {
         case .like:
             if entry.others > 0 {
-                rest = L(" ほか \(entry.others)人 がいいねしました",
+                rest = L(" ほか\(entry.others)人 がいいねしました",
                          entry.others == 1 ? " and 1 other liked your photo"
                                            : " and \(entry.others) others liked your photo")
             } else {
@@ -167,15 +167,15 @@ enum NotificationText {
 
     // MARK: - 経過時間
 
-    /// 行の下の時刻（今日は「12分前」、昨日は「昨日」、6日前までは「3日前」、それより前は「10/9」）。
+    /// 「何分前」の書き方はアプリで1つ（2026-11-30 判断）。今日は「12分前」「3時間前」、昨日は「昨日」、
+    /// 6日前までは「3日前」、それより前は「9月12日」（今年）か「2025年9月12日」（`TakenDay.label`）。
     ///
-    /// 2026-11-12 判断: お知らせと DM の受信箱・リクエストの行（`DMText.listTime`）で**同じ決まり**を
-    /// 使う（ここが1か所の元）。Web のお知らせ（`NotificationsBell`）も7日前から「10/9」の形。
-    /// 前は上限が無く「34日前」と出ていた。7日前からは月/日で、年は付けない（受信箱の作りと同じ。
-    /// 年をまたいでも「12/20」）。
+    /// 使う所: お知らせ、DM の受信箱とリクエスト（`DMText.listTime`）、写真のコメント、ホームの大きい札。
+    /// Web のコメント（`lib/utils/relativeTime.ts`）も同じ決まり。
+    /// 前はコメントだけ「24時間で昨日」「2026.09.12」、お知らせと DM は「10/9」と、画面ごとに割れていた。
     ///
-    /// 今日のうちは分・時間で（`StoryPlayback.ago` と同じ書き方）、それより前は**暦の日数**で
-    /// 数える——見出し（`NotificationGroups` の今日／昨日／今週＝7日未満）と食い違わないように。
+    /// 今日のうちは分・時間で（`elapsed`）、それより前は**暦の日数**で数える——見出し
+    /// （`NotificationGroups` の今日／昨日／今週＝7日未満）と食い違わないように。
     /// 端末の時計より先の時刻（サーバーの時計が少し進んでいる）は「たった今」——見出しはその行を
     /// 「今日」に入れるので、何も出さないと時刻の無い行になっていた（2026-11-12 判断）。
     /// 読めない時刻は何も出さない。
@@ -183,14 +183,24 @@ enum NotificationText {
         guard let iso, let date = NotificationGroups.parse(iso) else { return nil }
         if date > now { return L("たった今", "just now") }
         if calendar.isDate(date, inSameDayAs: now) {
-            return StoryPlayback.ago(from: iso, now: now)
+            return elapsed(now.timeIntervalSince(date))
         }
         let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: date),
                                            to: calendar.startOfDay(for: now)).day ?? 0
-        if days <= 1 { return L("昨日", "Yesterday") }
+        if days <= 1 { return L("昨日", "yesterday") }
         if days <= 6 { return L("\(days)日前", "\(days)d ago") }
-        let parts = calendar.dateComponents([.month, .day], from: date)
-        return "\(parts.month ?? 0)/\(parts.day ?? 0)"
+        return TakenDay.label(date, now: now, calendar: calendar)
+    }
+
+    /// 経った時間の書き方（「たった今」「12分前」「3時間前」「2日前」）。`ago` の今日の分と、
+    /// 24時間で消えるストーリーの時刻（`StoryPlayback.ago`。暦の日をまたいでも「20時間前」）が使う
+    static func elapsed(_ seconds: TimeInterval) -> String {
+        let minutes = Int(max(0, seconds) / 60)
+        if minutes < 1 { return L("たった今", "just now") }
+        if minutes < 60 { return L("\(minutes)分前", "\(minutes)m ago") }
+        let hours = minutes / 60
+        if hours < 24 { return L("\(hours)時間前", "\(hours)h ago") }
+        return L("\(hours / 24)日前", "\(hours / 24)d ago")
     }
 
     /// 行の読み上げの文。未読・初めての印を足す。（ビューの中で変数を書き換えないよう、ここに出してある）

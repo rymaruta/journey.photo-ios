@@ -51,7 +51,7 @@ struct FoundingGiftView: View {
                         .foregroundStyle(WebTheme.text)
                         .accessibilityAddTraits(.isHeader)
                     if !name.isEmpty {
-                        Text(L("\(name) さんへ", "For \(name)"))
+                        Text(L("\(name)さんへ", "For \(name)"))
                             .font(JPFont.body)
                             .foregroundStyle(WebTheme.text2)
                     }

@@ -309,7 +309,7 @@ struct PhotoViewerView: View {
                         .jpGlass(in: Circle())
                         .contentShape(Circle())
                 }
-                .accessibilityLabel(L("共有", "Share"))
+                .accessibilityLabel(Labels.Common.share)
             } else {
                 // 真ん中の数をずらさないための空き（閉じるボタンと同じ幅）
                 Color.clear.frame(width: WebTheme.minTapTarget, height: WebTheme.minTapTarget)

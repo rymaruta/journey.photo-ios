@@ -418,7 +418,7 @@ struct GalleryView: View {
                     NavigationLink {
                         TagPhotosView(kind: .category(group.id))
                     } label: {
-                        MoreLink(text: L("すべて見る", "See all"))
+                        MoreLink(text: Labels.Common.seeAll)
                     }
                     .buttonStyle(.plain)
                 }

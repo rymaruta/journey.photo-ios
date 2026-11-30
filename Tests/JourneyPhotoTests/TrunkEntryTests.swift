@@ -68,10 +68,10 @@ final class TrunkEntryTests: XCTestCase {
     /// 読み上げで、硬貨の枚数と貼っていないラベルの有無が伝わる（点の色だけで伝えない）
     func testAccessibilityValueSaysCoinsAndLabels() async {
         let with = TrunkEntryText.accessibilityValue(TrunkEntrySummary(coins: 3, unstuck: 2))
-        XCTAssertTrue(with.contains(L("硬貨 3枚", "3 coins")), with)
-        XCTAssertTrue(with.contains(L("まだ貼っていないラベルが 2枚あります", "2 labels not stuck yet")), with)
+        XCTAssertTrue(with.contains(L("硬貨3枚", "3 coins")), with)
+        XCTAssertTrue(with.contains(L("まだ貼っていないラベルが2枚あります", "2 labels not stuck yet")), with)
         let without = TrunkEntryText.accessibilityValue(TrunkEntrySummary(coins: 0, unstuck: 0))
-        XCTAssertTrue(without.contains(L("硬貨 0枚", "0 coins")), without)
+        XCTAssertTrue(without.contains(L("硬貨0枚", "0 coins")), without)
         XCTAssertTrue(without.contains(L("貼っていないラベルはありません", "No labels waiting")), without)
         XCTAssertEqual(TrunkEntryText.accessibilityValue(nil), "")
     }

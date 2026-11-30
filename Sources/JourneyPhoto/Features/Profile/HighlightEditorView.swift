@@ -83,7 +83,7 @@ struct HighlightEditorView: View {
                                canSave: canSave,
                                saveTitle: L("保存して閉じる", "Save and close"),
                                discardTitle: L("保存せずに閉じる", "Close without saving"),
-                               message: L("保存しないで閉じると、選んだストーリーと名前は残りません。",
+                               message: L("保存せずに閉じると、選んだストーリーと名前は残りません。",
                                           "If you close without saving, your picks and name will be lost."),
                                onSave: {
                                    // 右上の「保存」と同じ門。成功したら `save` が閉じる

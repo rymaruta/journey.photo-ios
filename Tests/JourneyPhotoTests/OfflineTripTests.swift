@@ -157,8 +157,8 @@ final class OfflineTripTests: XCTestCase {
     func testStaleMessages() {
         XCTAssertNil(OfflineTripText.staleMessage(.none))
         XCTAssertEqual(OfflineTripText.staleMessage(.added(1)),
-                       "保存したあとに場所が 1 か所増えました。増えた場所は、保存し直すまで圏外では出ません。")
-        XCTAssertTrue(OfflineTripText.staleMessage(.removed(2))!.contains("2 か所減りました"))
+                       "保存したあとに場所が1か所増えました。増えた場所は、保存し直すまで圏外では出ません。")
+        XCTAssertTrue(OfflineTripText.staleMessage(.removed(2))!.contains("2か所減りました"))
         XCTAssertTrue(OfflineTripText.staleMessage(.other)!.contains("保存し直すまで"))
     }
 
@@ -233,12 +233,12 @@ final class OfflineTripTests: XCTestCase {
         let utc = TimeZone(identifier: "UTC")!
         let at = TripPlanText.date(fromYMD: "2026-10-09")!
         XCTAssertEqual(OfflineTripText.savedLine(bytes: 24_000_000, savedAt: at, zone: utc), "24 MB\u{2002}10月9日に保存")
-        XCTAssertEqual(OfflineTripText.settingsDetail(count: 2, bytes: 48_000_000), "2 件\u{2002}48 MB")
-        XCTAssertEqual(OfflineTripText.progressPlaces(done: 3, total: 6), "3 / 6 か所")
+        XCTAssertEqual(OfflineTripText.settingsDetail(count: 2, bytes: 48_000_000), "2件\u{2002}48 MB")
+        XCTAssertEqual(OfflineTripText.progressPlaces(done: 3, total: 6), "3 / 6か所")
         XCTAssertEqual(OfflineTripText.progressBytes(bytes: 12_000_000, estimate: 24_000_000), "12 / 24 MB")
         XCTAssertEqual(OfflineTripText.progressBytes(bytes: 30_000_000, estimate: 24_000_000), "30 / 30 MB",
                        "見込みを超えたら見込みを合わせる")
-        XCTAssertEqual(OfflineTripText.progressAccessibility(done: 3, total: 6), "6 か所のうち 3 か所")
+        XCTAssertEqual(OfflineTripText.progressAccessibility(done: 3, total: 6), "6か所のうち3か所")
         XCTAssertEqual(OfflineTripText.dateRange(start: "2026-12-24", end: "2026-12-25", short: true), "12月24日〜25日")
         XCTAssertEqual(OfflineTripText.dateRange(start: "2026-11-30", end: "2026-12-01", short: true), "11月30日〜12月1日")
         XCTAssertEqual(OfflineTripText.dateRange(start: "2026-12-24", end: "2026-12-25", short: false),
@@ -246,7 +246,7 @@ final class OfflineTripTests: XCTestCase {
         XCTAssertNil(OfflineTripText.dateRange(start: nil, end: nil, short: true))
         XCTAssertEqual(OfflineTripText.coordinates(.init(lat: 35.658584, lng: 139.745433)), "35.65858, 139.74543")
         XCTAssertEqual(OfflineTripText.mapsNote, "電波が無いと開けないことがあります")
-        XCTAssertTrue(OfflineTripText.beforeBody(stops: 6).hasPrefix("6 か所の作例"))
+        XCTAssertTrue(OfflineTripText.beforeBody(stops: 6).hasPrefix("6か所の作例"))
         XCTAssertTrue(OfflineTripText.estimateLine(stops: 6).hasPrefix("約 "))
     }
 
@@ -259,7 +259,7 @@ final class OfflineTripTests: XCTestCase {
                                     overviewMap: nil, bytes: 24_000_000)
         XCTAssertEqual(m.stopCount, 4)
         XCTAssertEqual(OfflineTripText.savedRow(m, zone: TimeZone(identifier: "UTC")!),
-                       "12月24日〜25日\u{2002}4 か所\u{2002}24 MB\u{2002}10月9日に保存")
+                       "12月24日〜25日\u{2002}4か所\u{2002}24 MB\u{2002}10月9日に保存")
     }
 
     private func stop(_ n: Int) -> OfflineTripManifest.Stop {

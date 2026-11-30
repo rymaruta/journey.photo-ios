@@ -320,7 +320,7 @@ struct TripPickerView: View {
     private func choose(_ choice: TripPickerModel.Choice) {
         guard !flying, model.current != nil else { return }
         if choice == .want && model.isFull {
-            toasts.show(L("選べるのは \(TripPicker.pickMax) か所までです",
+            toasts.show(L("選べるのは\(TripPicker.pickMax)か所までです",
                           "You can pick up to \(TripPicker.pickMax) places."), kind: .failure)
             withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { dragX = 0 }
             return

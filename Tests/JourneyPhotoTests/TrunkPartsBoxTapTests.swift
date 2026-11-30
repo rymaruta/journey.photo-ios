@@ -66,7 +66,7 @@ final class TrunkPartsBoxTapTests: XCTestCase {
         XCTAssertFalse(TrunkPartsBoxText.missingShowsGacha(coins: 0), "硬貨が無いのに回すボタンを出す")
         XCTAssertEqual(TrunkPartsBoxText.missingGachaTitle, "カプセルを回す")
         XCTAssertEqual(TrunkPartsBoxText.collectedCaption(owned: 9, total: 108), "9 / 108 集めました")
-        XCTAssertEqual(TrunkPartsBoxText.coinsTitle(3), "硬貨 3 枚")
+        XCTAssertEqual(TrunkPartsBoxText.coinsTitle(3), "硬貨3枚")
         XCTAssertEqual(TrunkPartsBoxText.tapHint, "押すと付けます。もう一度押すと外します。")
         for word in [TrunkPartsBoxText.missingNote(coins: 0), TrunkPartsBoxText.missingNote(coins: 2), TrunkPartsBoxText.tapHint] {
             XCTAssertFalse(word.contains("・") || word.contains("·"), word)

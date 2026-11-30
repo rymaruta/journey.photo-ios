@@ -169,7 +169,7 @@ struct SpotRegionMap: Identifiable {
                         pieces: Set(group.region.prefectures),
                         coveredPieces: Set(group.cards.map(\.prefecture)),
                         scope: .region(group.region.name),
-                        seeAll: L("\(group.region.name)の観光スポットをすべて見る",
+                        seeAll: L("\(PrefectureRegions.displayName(group.region))の観光スポットをすべて見る",
                                   "See all photo spots in \(PrefectureRegions.englishName(group.region))"))
         }
     }

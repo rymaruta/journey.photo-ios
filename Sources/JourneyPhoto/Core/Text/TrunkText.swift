@@ -30,7 +30,7 @@ enum TrunkText {
     }
 
     static var proPocketLink: String {
-        L("Pro なら \(TrunkState.proLimit) 枚まで持てます", "With Pro you can hold \(TrunkState.proLimit)")
+        L("Pro なら\(TrunkState.proLimit)枚まで持てます", "With Pro you can hold \(TrunkState.proLimit)")
     }
 
     /// 投稿が上がったのに、手持ちがいっぱいでラベルが届かなかった（`labelSkipped: "full"`）ときの一言
@@ -66,13 +66,13 @@ enum TrunkText {
     /// 「作り直す　あと 3 回」（区切りは空白・中黒を使わない）
     static func redoTitle(left: Int, again: Bool = false) -> String {
         let n = max(0, left)
-        return again ? L("もう一度作り直す\u{2002}あと \(n) 回", "Try again\u{2002}\(n) left")
-                     : L("作り直す\u{2002}あと \(n) 回", "Redo\u{2002}\(n) left")
+        return again ? L("もう一度作り直す\u{2002}あと\(n)回", "Try again\u{2002}\(n) left")
+                     : L("作り直す\u{2002}あと\(n)回", "Redo\u{2002}\(n) left")
     }
 
     /// 読み上げ（「作り直す、あと 3 回」）
     static func redoAccessibility(left: Int) -> String {
-        L("作り直す、あと \(max(0, left)) 回", "Redo, \(max(0, left)) left")
+        L("作り直す、あと\(max(0, left))回", "Redo, \(max(0, left)) left")
     }
 
     static var redoUsedUp: String {
@@ -115,12 +115,12 @@ enum TrunkText {
 
     /// 進み具合の2行目の数（「あと 2 回の投稿」）
     static func customPostsLeft(_ n: Int) -> String {
-        L("あと \(max(1, n)) 回の投稿", "\(max(1, n)) more post\(max(1, n) == 1 ? "" : "s")")
+        L("あと\(max(1, n))回の投稿", "\(max(1, n)) more post\(max(1, n) == 1 ? "" : "s")")
     }
 
     /// 作れる回数があるとき（進み具合の代わり）
     static func customReady(tickets: Int) -> String {
-        tickets > 1 ? L("好きなデザインで作れます（\(tickets) 回分）", "You can make your own design (\(tickets) left)")
+        tickets > 1 ? L("好きなデザインで作れます（\(tickets)回分）", "You can make your own design (\(tickets) left)")
                     : L("好きなデザインで作れます", "You can make your own design")
     }
 
@@ -128,7 +128,7 @@ enum TrunkText {
     static func customProgressAccessibility(_ p: TrunkCustomProgress) -> String {
         p.canMake
             ? customReady(tickets: p.tickets)
-            : L("好きなデザインで作れるまで、あと \(p.postsLeft) 回の投稿", "\(p.postsLeft) more posts until you can make your own design")
+            : L("好きなデザインで作れるまで、あと\(p.postsLeft)回の投稿", "\(p.postsLeft) more posts until you can make your own design")
     }
 
     static var customTitle: String { L("好きなデザインで作る", "Make your own design") }

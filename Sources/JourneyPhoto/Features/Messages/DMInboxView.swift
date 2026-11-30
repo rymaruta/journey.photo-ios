@@ -316,7 +316,7 @@ struct DMInboxView: View {
                         .font(JPFont.body.weight(.semibold))
                         .foregroundStyle(WebTheme.text)
                     Text(inviteCount > 0 && inviteCount == requestCount
-                         ? L("招待 \(inviteCount)件", inviteCount == 1 ? "1 invite" : "\(inviteCount) invites")
+                         ? L("招待\(inviteCount)件", inviteCount == 1 ? "1 invite" : "\(inviteCount) invites")
                          : L("承認すると受信箱に移ります", "Accept to move them to your inbox"))
                         .jpSystemFont(14)
                         .foregroundStyle(WebTheme.text3)
@@ -336,7 +336,7 @@ struct DMInboxView: View {
             }
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(L("リクエスト \(requestCount)件", "Requests, \(requestCount)"))
+        .accessibilityLabel(L("リクエスト\(requestCount)件", "Requests, \(requestCount)"))
         .accessibilityIdentifier("dm.requests.entry")
     }
 }

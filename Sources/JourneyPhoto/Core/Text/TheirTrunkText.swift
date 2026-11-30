@@ -67,7 +67,7 @@ enum TheirTrunkText {
         let who = owner(name)
         guard let place else { return L("\(who)さんの旅のラベル", "A travel label from \(who)") }
         guard let count, count > 0 else { return L("\(who)さんが\(place)で撮った写真", "Photos \(who) took in \(place)") }
-        return L("\(who)さんが\(place)で撮った写真\u{2002}\(count) 枚", "Photos \(who) took in \(place)\u{2002}\(count)")
+        return L("\(who)さんが\(place)で撮った写真\u{2002}\(count)枚", "Photos \(who) took in \(place)\u{2002}\(count)")
     }
 
     /// その土地の写真が一覧に無いとき（読み終えて0枚）

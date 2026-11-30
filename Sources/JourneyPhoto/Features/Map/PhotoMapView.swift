@@ -76,7 +76,7 @@ struct PhotoMapView: View {
     @State private var firstPost: TripStopPostTarget?
     /// 撮影スポットの「経路」の検索。押し直し・札の切り替え・画面を離れたら止める
     @State private var directionsTask: Task<Void, Never>?
-    /// 一覧を開くとき（札の「写真を見る →」）
+    /// 一覧を開くとき（札の「写真を見る」）
     @State private var listing: MapPin?
     /// リストの県の開閉。**押した県**だけを持つ（押した県は起点が動いても押したまま）
     @State private var regionOpen: [String: Bool] = [:]
@@ -509,7 +509,10 @@ struct PhotoMapView: View {
     /// 知らせの帯の高さ（案の模型 A9 の 36）
     nonisolated static let categoryNoteHeight: CGFloat = 36
 
-    /// 知らせの字。選んだ種類の名前で言う（名前が無ければ「種類」）。帯は1行なので短く
+    /// 知らせの字。選んだ種類の名前で言う（名前が無ければ「種類」）。帯は1行なので短く。
+    /// 2026-11-30 判断: 地図の上の段の知らせと、何も出ていないときの帯で同じ文（前は帯だけ
+    /// 「カテゴリで絞っている間はスポットを出しません」だった）。リストの全文（`RegionList.categoryHidesSpotsNote`）は
+    /// 約3行に折れて右の操作列に重なるので、地図には出さない
     nonisolated static func categoryHidesSpotsLine(_ category: String?) -> String {
         let name = category ?? L("種類", "category")
         return L("「\(name)」で絞っている間は、観光スポットを出しません", "Spots are hidden while “\(name)” is selected")
@@ -982,7 +985,7 @@ struct PhotoMapView: View {
                                 filtering: model.isFiltering,
                                 categoryHidesSpots: model.categoryHidesMatchingSpots && !model.categoryHidesSpotsHere) {
         case .failed: return Self.loadFailedText
-        case .categoryHidesSpots: return Self.categoryHidesSpotsBannerText
+        case .categoryHidesSpots: return Self.categoryHidesSpotsLine(model.category.map { Labels.Category.name($0) })
         case .noResults: return L("見つかりませんでした", "No results")
         case .noPlaces: return L("撮影地の分かる写真がありません", "No photos with a place yet")
         }
@@ -1039,7 +1042,7 @@ struct PhotoMapView: View {
     enum EmptyBanner: Equatable {
         /// 写真を読めなかった（「もう一度試す」を添える）
         case failed
-        /// カテゴリで絞っているせいで、語に当たる撮影スポットを隠している（`categoryHidesSpotsBannerText`）
+        /// カテゴリで絞っているせいで、語に当たる撮影スポットを隠している（`categoryHidesSpotsLine`）
         case categoryHidesSpots
         /// 絞り込んで当たらなかった
         case noResults
@@ -1049,21 +1052,12 @@ struct PhotoMapView: View {
 
     /// 🔴 2026-10-09: カテゴリを選んだままスポットの名前を打つと、帯は理由なしの
     /// 「見つかりませんでした」だった（リストは `categoryHidesSpotsNote` で理由を言う・#181）。
-    /// 語に当たるスポットをカテゴリが隠している回は、理由を短く言う（`categoryHidesSpotsBannerText`）
+    /// 語に当たるスポットをカテゴリが隠している回は、理由を短く言う（`categoryHidesSpotsLine`）
     nonisolated static func emptyBanner(loadFailed: Bool, photosEmpty: Bool, filtering: Bool,
                                         categoryHidesSpots: Bool) -> EmptyBanner {
         if loadFailed && photosEmpty { return .failed }
         if categoryHidesSpots { return .categoryHidesSpots }
         return filtering ? .noResults : .noPlaces
-    }
-
-    /// カテゴリがスポットを隠している回の帯の字。**地図の帯は1行に収まる短い字**にする
-    /// （2026-10-09 のレビュー）。リストの全文（`RegionList.categoryHidesSpotsNote`）は約3行に折れ、
-    /// 右の操作列（上から 56pt）に重なり、大きい文字ではカプセルの角からはみ出した。
-    /// 全文（「すべて」に戻すと出る）はリストの上の1行にだけ出す
-    /// 2026-10-11 判断: 呼び名の決まりでは「撮影スポット」だが、ここは1行に収める狭い帯なので「スポット」のまま
-    nonisolated static var categoryHidesSpotsBannerText: String {
-        L("カテゴリで絞っている間はスポットを出しません", "Spots are hidden while a category is selected")
     }
 
     /// 🔴 **読めなかった回は「もう一度試す」を添える**（以前は「開き直すと読み直します」と
@@ -1393,7 +1387,21 @@ struct PhotoMapView: View {
     ///
     ///     ┌──┐ 日本・宮城県
     ///     │📷│ この周辺の写真 12枚
-    ///     └──┘ 写真を見る →   詳細を見る（台帳にあるときだけ）
+    ///     └──┘ 写真を見る ›   撮影地の詳細 ›（名前のある地点だけ）
+    /// 札のリンクの形（印、字、右の ›）。押せる高さは 44
+    private func pinCardLink(icon: String, title: String) -> some View {
+        HStack(spacing: 4) {
+            Image(systemName: icon)
+            Text(title)
+            Image(systemName: "chevron.right").font(.caption2)
+                .accessibilityHidden(true)
+        }
+        .font(.subheadline.weight(.semibold))
+        .foregroundStyle(WebTheme.foreground)
+        .frame(minHeight: WebTheme.minTapTarget)
+        .contentShape(Rectangle())
+    }
+
     private func pinCard(_ pin: MapPin) -> some View {
         // **撮影地を地点として引く。** 名前の無いピンには出さない。
         // 1枚だけの地点も出さない——その写真の個別ページと中身が同じになる
@@ -1450,14 +1458,11 @@ struct PhotoMapView: View {
                     .accessibilityLabel(L("この撮影地の写真を見る", "See photos here"))
                 }
 
+                // 2026-11-30 判断: 2つのリンクは同じ形（印、字、右の ›）。前は「写真を見る →」だけ矢印の字だった
                 Button {
                     listing = pin
                 } label: {
-                    Text(L("写真を見る →", "See photos →"))
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(WebTheme.foreground)
-                        .frame(minHeight: WebTheme.minTapTarget)
-                        .contentShape(Rectangle())
+                    pinCardLink(icon: "photo.on.rectangle", title: L("写真を見る", "See photos"))
                 }
                 .buttonStyle(.plain)
                 // **撮影地を地点として開く。** 台帳（`OfficialSpot`）は
@@ -1468,15 +1473,9 @@ struct PhotoMapView: View {
                     NavigationLink {
                         SpotDetailView(spot: place, photos: model.photos)
                     } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: "mappin.and.ellipse")
-                            Text(L("\(place.label) の詳細を見る", "About \(place.label)"))
-                            Image(systemName: "chevron.right").font(.caption2)
-                        }
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(WebTheme.foreground)
-                        .frame(minHeight: WebTheme.minTapTarget)
-                        .contentShape(Rectangle())
+                        // 呼び名は写真の詳細と同じ「撮影地の詳細」。名前は札の上に出ているので繰り返さない（読み上げだけ名前を添える）
+                        pinCardLink(icon: "mappin.and.ellipse", title: Labels.Common.placeDetails)
+                            .accessibilityLabel(L("\(place.label)の撮影地の詳細", "Place details for \(place.label)"))
                     }
                     .buttonStyle(.plain)
                 }

@@ -171,13 +171,13 @@ struct GroupConversationView: View {
         .sheet(item: $reportTarget) { target in
             ReportSheet(photoId: "", ownerId: target.authorId, group: target.report)
         }
-        .alert(blockTarget.map { DMBlockText.title($0.name) } ?? "",
+        .alert(blockTarget.map { BlockConfirmationText.title($0.name) } ?? "",
                isPresented: Binding(get: { blockTarget != nil }, set: { if !$0 { blockTarget = nil } }),
                presenting: blockTarget) { target in
             Button(L("ブロック", "Block"), role: .destructive) { Task { await block(target.userId) } }
             Button(Labels.Common.cancel, role: .cancel) {}
         } message: { _ in
-            Text(DMBlockText.message)
+            Text(BlockConfirmationText.message)
         }
         .task(id: groupId) {
             if let notice { shownNotice = ShownNotice(text: notice) }
@@ -366,7 +366,7 @@ struct GroupConversationView: View {
         Button {
             reportTarget = ReportTarget(report: .init(groupId: groupId, messageId: message.id, authorName: name, text: text),
                                         authorId: message.from)
-        } label: { Label(L("通報", "Report"), systemImage: "exclamationmark.bubble") }
+        } label: { Label(Labels.Common.report, systemImage: Labels.Common.reportSymbol) }
         Button(role: .destructive) { blockTarget = BlockTarget(userId: message.from, name: name) } label: {
             Label(L("ブロック", "Block"), systemImage: "hand.raised")
         }
@@ -574,7 +574,7 @@ struct GroupConversationView: View {
         do {
             try await hidden.blockAndHide(userId, environment: environment)
         } catch {
-            actionError = (error as? LocalizedError)?.errorDescription ?? L("ブロックできませんでした", "Couldn't block")
+            actionError = (error as? LocalizedError)?.errorDescription ?? BlockConfirmationText.failed
         }
     }
 

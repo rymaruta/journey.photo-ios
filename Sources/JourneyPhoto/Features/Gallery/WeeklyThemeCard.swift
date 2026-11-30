@@ -177,7 +177,7 @@ struct WeeklyThemeCard: View {
 enum WeeklyThemeText {
     /// 「今週 3件の投稿」
     static func participantsLine(_ count: Int) -> String {
-        L("今週 \(count)件の投稿", count == 1 ? "1 post this week" : "\(count) posts this week")
+        L("今週\(count)件の投稿", count == 1 ? "1 post this week" : "\(count) posts this week")
     }
 
     /// 読み上げ: 「みんなの参加、今週 3件の投稿」

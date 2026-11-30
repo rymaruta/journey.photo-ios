@@ -470,7 +470,7 @@ struct TripAIOpenView: View {
             if model.plan(planId) != nil {
                 TripPlanDetailView(planId: planId, model: model)
             } else if model.status == .failed {
-                ErrorBanner(title: Labels.Common.loadFailed, message: L("通信を確かめて、もう一度お試しください。", "Check your connection and try again.")) {
+                ErrorBanner(title: Labels.Common.loadFailed, message: Labels.Common.checkConnection) {
                     Task { await model.load(environment: environment) }
                 }
             } else if model.status == .loaded {

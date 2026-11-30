@@ -43,10 +43,14 @@ struct SettingsView: View {
         return "\(short) (\(build))"
     }
 
-    /// 最下部の1行。接続先は**いつも出す**（本番かどうかを見分けるため）
-    private var versionLine: String {
-        let env = AppConfig.environment == .staging ? "staging" : L("本番", "production")
-        return L("バージョン \(version)\u{2002}接続先 \(env)", "Version \(version)\u{2002}\(env)")
+    /// 最下部の1行
+    private var versionLine: String { Self.versionLine(version: version, environment: AppConfig.environment) }
+
+    /// 2026-11-30 判断: 接続先は **staging のときだけ**出す。利用者が見るのはいつも本番なので、「接続先 本番」は
+    /// 意味の分からない言葉だった。確かめる人が staging の版を見分けられれば足りる
+    nonisolated static func versionLine(version: String, environment: AppConfig.Environment) -> String {
+        let base = L("バージョン \(version)", "Version \(version)")
+        return environment == .staging ? base + "\u{2002}" + L("接続先 staging", "staging") : base
     }
 
     var body: some View {
@@ -131,8 +135,7 @@ struct SettingsView: View {
                     logoutSection
                     deleteSection
                 }
-                // 板の最下部の1行「バージョン [0.0.0] · 接続先 [本番]」。
-                // 接続先は**いつも出す**（本番かどうかを見分けるため）
+                // 板の最下部の1行「バージョン [0.0.0]」。接続先は staging のときだけ（`versionLine`）
                 Text(versionLine)
                     .font(JPFont.meta)
                     // 白 45% は黒地で 4.43:1 と文字の線（4.5:1）を割る。注記の text-3（v2 の #9A9A9A・黒地だけ）
@@ -379,7 +382,7 @@ enum SettingsOutline {
         var title: String? {
             switch self {
             case .pro: return "Pro"
-            case .notifications: return L("お知らせ", "Activity")
+            case .notifications: return L("通知", "Notifications")
             case .privacy: return L("公開範囲とプライバシー", "Sharing & privacy")
             case .photos: return L("写真と撮影", "Photos & shooting")
             case .help: return L("ヘルプと規約", "Help & terms")

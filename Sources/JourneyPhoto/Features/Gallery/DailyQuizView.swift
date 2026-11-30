@@ -253,7 +253,7 @@ struct DailyQuizView: View {
                     .accessibilityIdentifier("quiz.spot")
                 }
                 ShareLink(item: DailyQuiz.shareText(date: quiz.date, correct: correct, url: AppConfig.quizPageURL)) {
-                    Text(L("共有", "Share"))
+                    Text(Labels.Common.share)
                         .jpOutlineButton()
                 }
                 .accessibilityLabel(L("結果を共有", "Share the result"))

@@ -473,7 +473,7 @@ actor PublicGalleryService {
             let list = try JSONDecoder.api.decode(LenientPhotoList.self, from: data)
             if list.dropped > 0 {
                 // 黙って捨てない。**どの写真が出ていないのか**を追えるように
-                print("[gallery] 読めなかった写真の行を \(list.dropped) 件落としました")
+                print("[gallery] 読めなかった写真の行を\(list.dropped)件落としました")
             }
             let photos = list.photos
             // 自分より新しい取得がもう書いていれば、呼び手には返すが何も書かない（`staticWrittenSeq`）

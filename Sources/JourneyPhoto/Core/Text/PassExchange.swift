@@ -364,7 +364,7 @@ enum PassExchange {
         let y = c.year ?? 0, m = c.month ?? 0, d = c.day ?? 0, h = c.hour ?? 0
         let day = String(format: "%04d.%02d.%02d", y, m, d)
         let hour12 = h % 12 == 0 ? 12 : h % 12
-        return L("\(day)\u{2002}\(h) 時ごろ", "\(day)\u{2002}around \(hour12) \(h < 12 ? "AM" : "PM")")
+        return L("\(day)\u{2002}\(h)時ごろ", "\(day)\u{2002}around \(hour12) \(h < 12 ? "AM" : "PM")")
     }
 
     /// 帳の日の見出し（板「2026.10.16 · 京都」）
