@@ -36,13 +36,16 @@ struct SheetCloseButton: View {
                     .padding(.horizontal, JPSpace.s)
                     .frame(minWidth: WebTheme.minTapTarget, minHeight: WebTheme.minTapTarget)
                     .jpGlass(in: Capsule())
-                    // 見出しの行の左端＝シートの左上の角。当たりは角の側へ 60pt 四方まで（`CornerTapArea`・2026-11-14）
+                    // 見出しの行の左端＝シートの左上の角。当たりは角の側へ 60pt 四方まで（`CornerTapArea`・2026-11-14）。
+                    // 見た目のガラスは 44 のまま。下の高さのシートで縮んでも当たりは 57pt ある（Mac run 1907・札 #768）
                     .cornerTapArea(.topLeading)
             }
             .buttonStyle(.plain)
         } else {
             // バーの中は系統の形のまま（iOS 26 はガラス）。当たりは 44pt（板の決まり）——
-            // 近くの写真の「閉じる」が前からこの形でバーに置き、UI テストで 44pt を確かめていた
+            // 近くの写真の「閉じる」が前からこの形でバーに置き、UI テストで 44pt を確かめていた。
+            // 🔴 バーの項目の高さは系統が決める: 下の高さのシートでは 46 で組んでも、画面の上で 34.7pt（36 × 0.9636）だった
+            // （Mac run 1967・札 #768）。ここで枠を広げても効かないので 44 のまま。残りの差は札に置く
             Button(action: close) {
                 Text(Labels.Common.close)
                     .frame(minWidth: WebTheme.minTapTarget, minHeight: WebTheme.minTapTarget)

@@ -7,9 +7,9 @@ import SwiftUI
 ///
 /// **出す数は「サーバーが数えているもの」だけ。**
 ///
-///     閲覧  … `viewers` の数              ある
-///     返信  … `replies` の数              ある
-///     いいね … 定型の反応をした人の数（1人1つ）  ある（返信の一種として届く）
+///     見た人     … `viewers` の数              ある
+///     リアクション … 定型の反応をした人の数（1人1つ）  ある（返信の一種として届く）
+///     返信      … `replies` の数              ある
 ///     シェア … **無い**                    出さない
 ///
 /// 提案の絵には「シェア 16」があったが、サーバーは数えていない。
@@ -67,7 +67,7 @@ struct StoryInsightsView: View {
     @State private var repliesLoaded = false
     /// 直近の読み込みで返信・反応が引けなかった
     @State private var repliesFailed = false
-    /// 見た人を**一度でも読めたか**。読めていない間は「閲覧」も「—」
+    /// 見た人を**一度でも読めたか**。読めていない間は「見た人」の数も「—」
     @State private var viewersLoaded = false
     /// 一覧の絞り（モック7）。**同じ一覧を絞るだけ**——別の口から
     /// 引き直さない（リアクションは見た人の一部で、数え方も1つ）
@@ -82,9 +82,10 @@ struct StoryInsightsView: View {
         var tabTitle: String { label }
         var tabIdentifier: String { "storyInsights.tab.\(rawValue)" }
         var label: String {
+            // 2026-11-30: 呼び名を「見た人」「リアクション」にそろえた（閲覧画面の足元・上の升と同じ言葉）
             switch self {
-            case .viewers: return L("閲覧者", "Viewers")
-            case .reactions: return L("リアクション", "Reactions")
+            case .viewers: return StoryInsightsView.viewersTitle
+            case .reactions: return StoryInsightsView.reactionsTitle
             }
         }
     }
@@ -105,16 +106,16 @@ struct StoryInsightsView: View {
                             .font(.footnote)
                             .foregroundStyle(WebTheme.danger)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            // **少しで消す**（閲覧画面の知らせと同じ 2.5 秒）
+                            // **少しで消す**（閲覧画面の知らせと同じ長さ・`DMActionToast.duration`）
                             .task(id: refreshNotice) {
-                                try? await Task.sleep(nanoseconds: 2_500_000_000)
+                                try? await Task.sleep(for: DMActionToast.duration)
                                 if !Task.isCancelled { self.refreshNotice = nil }
                             }
                     }
                     summary
                 }
                 .padding(.horizontal, JPSpace.l)
-                // 閲覧者 / リアクション。2026-10-31 判断（#426）: マイページと同じ札（下線が滑る・当たりが広い・
+                // 見た人 / リアクション。2026-10-31 判断（#426）: マイページと同じ札（下線が滑る・当たりが広い・
                 // 中身を横にめくる）。**同じ一覧を絞るだけ**なので、めくった先もすぐ出る（引き直さない）。
                 // 札の行は画面の端から端まで（区切り線も端まで）、字と中身は左右 24 にそろえる
                 ProfileTabSection(tabs: Scope.allCases, selection: $scope, viewport: viewport,
@@ -210,9 +211,22 @@ struct StoryInsightsView: View {
     /// 写真の大きさ（板 48×64）
     static let thumbSize = (width: CGFloat(48), height: CGFloat(64))
 
-    /// 行の右の印の読み上げ（板 v2 の `aria-label`）。**何をしたかを言う**（「いいね」だけだと押すボタンに聞こえる）
-    nonisolated static var likedLabel: String { L("いいねしました", "Liked") }
+    /// 見た人・リアクションの呼び名（札・上の升・閲覧画面の足元で同じ言葉・2026-11-30）
+    nonisolated static var viewersTitle: String { L("見た人", "Viewers") }
+    nonisolated static var reactionsTitle: String { L("リアクション", "Reactions") }
+
+    /// 行の右の印の読み上げ（板 v2 の `aria-label`）。**どの反応を送ったかを言う**（2026-11-30。前は何を
+    /// 送られても「いいねしました」と読んでいた）
+    nonisolated static func reactionLabel(_ emoji: String) -> String {
+        let name = StoryPlayback.reactionName(emoji)
+        return L("\(name)のリアクション", "\(name) reaction")
+    }
     nonisolated static var repliedLabel: String { L("返信しました", "Replied") }
+
+    /// 行の右に真鍮のハートを出す反応か（❤️ だけ・板 v2 の真鍮のハート）。ほかは送られた絵文字をそのまま出す
+    nonisolated static func showsHeart(for emoji: String) -> Bool {
+        emoji == StoryService.reactions.first
+    }
     /// 返信した人の印。閲覧画面の自分の足元の返信の丸と同じ記号
     nonisolated static let replySymbol = "message"
 
@@ -221,9 +235,10 @@ struct StoryInsightsView: View {
         HStack(spacing: 0) {
             // 2026-10-07 判断: 数は**ブロックした人を落としてから**数える（下の一覧と同じ `dropped`）。
             // 落とす前の数だと、一覧に居ない人の分まで数えて合わなかった
-            countCell(L("閲覧", "Views"), value: viewersLoaded ? dropped.viewers(viewers).count : nil)
+            countCell(Self.viewersTitle, value: viewersLoaded ? dropped.viewers(viewers).count : nil)
             InsightsCellDivider()
-            countCell(L("いいね", "Likes"), value: repliesLoaded ? dropped.replies(replies).reactionCount : nil)
+            // 反応は ❤️ だけでなく6つある（2026-11-30 に「いいね」から「リアクション」へ）
+            countCell(Self.reactionsTitle, value: repliesLoaded ? dropped.replies(replies).reactionCount : nil)
             InsightsCellDivider()
             countCell(L("返信", "Replies"), value: repliesLoaded ? dropped.replies(replies).textReplies.count : nil)
         }
@@ -265,8 +280,8 @@ struct StoryInsightsView: View {
             } else if scope == .reactions && repliesFailed && !repliesLoaded {
                 // 反応だけ引けなかった回に「まだリアクションはありません」と言わない。
                 // 前に読めていれば、その一覧と数を出し続ける（上の升と食い違わせない）
-                Text(L("リアクションを読み込めませんでした。引き下げて読み直せます",
-                       "Couldn't load reactions. Pull to retry"))
+                // 読み直しは下の「もう一度試す」で言う（引き下げの案内を重ねない・2026-11-30）
+                Text(L("リアクションを読み込めませんでした", "Couldn't load reactions"))
                     .font(.subheadline)
                     .foregroundStyle(WebTheme.faint)
                     .padding(.top, 12)
@@ -293,7 +308,7 @@ struct StoryInsightsView: View {
         return scope == .reactions ? visible.filter { hasReaction(from: $0.userId) } : visible
     }
 
-    /// 顔・名前・時刻。右に、反応なら真鍮のハート、文章の返信なら「…」。
+    /// 顔・名前・時刻。右に、反応ならその絵文字（❤️ は真鍮のハート）、文章の返信なら吹き出し。
     /// **押すとその人のページ**
     private func viewerRow(_ viewer: StoryViewer) -> some View {
         HStack(spacing: 12) {
@@ -325,11 +340,20 @@ struct StoryInsightsView: View {
             }
             .buttonStyle(.plain)
             .disabled(viewer.deleted == true)
-            if hasReaction(from: viewer.userId) {
-                // 真鍮（owner「デザインの箇所は白より真鍮色が好き」（2026-09-29）。黒地の行の上）
-                Image(systemName: "heart.fill")
-                    .foregroundStyle(WebTheme.accent)
-                    .accessibilityLabel(Self.likedLabel)
+            if let emoji = reactionEmoji(from: viewer.userId) {
+                // 送られた反応を出す（2026-11-30。前は何でも真鍮のハートだった）。❤️ は真鍮のハート
+                // （owner「デザインの箇所は白より真鍮色が好き」（2026-09-29）。黒地の行の上）
+                Group {
+                    if Self.showsHeart(for: emoji) {
+                        Image(systemName: "heart.fill")
+                            .foregroundStyle(WebTheme.accent)
+                    } else {
+                        Text(emoji)
+                            .font(.body)
+                    }
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Self.reactionLabel(emoji))
             } else if replyText(from: viewer.userId) != nil {
                 // 返信した人は吹き出しの印（一言は名前の下に出している）。**閲覧画面の足元の返信の丸と
                 // 同じ丸い吹き出し**（`message`）——角の吹き出し（`bubble.left`）は owner が安っぽいと言った形
@@ -377,7 +401,12 @@ struct StoryInsightsView: View {
     }
 
     private func hasReaction(from userId: String) -> Bool {
-        replies.contains { $0.uid == userId && ($0.emoji ?? "").isEmpty == false }
+        reactionEmoji(from: userId) != nil
+    }
+
+    /// その人が送った反応の絵文字（無ければ nil）
+    private func reactionEmoji(from userId: String) -> String? {
+        replies.first { $0.uid == userId && ($0.emoji ?? "").isEmpty == false }?.emoji
     }
 
     /// 「2時間前」。決まりは閲覧画面と共用（`StoryPlayback.ago`）

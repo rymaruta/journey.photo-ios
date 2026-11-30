@@ -49,7 +49,7 @@ struct CompositionPicker: View {
             }
             opacityRow
         }
-        .presentationDetents([.medium, .large])
+        .jpSheetDetents([.medium, .large])
         .presentationDragIndicator(.visible)
         .presentationBackground(Self.sheetBackground)
         .preferredColorScheme(.dark)
@@ -88,9 +88,8 @@ struct CompositionPicker: View {
                             .frame(minHeight: 32)
                             .background(WebTheme.surface, in: Capsule())
                             .overlay(Capsule().strokeBorder(WebTheme.hairline, lineWidth: JPStroke.hairline))
-                            // 見た目 32・当たり 44（板の決まり）
-                            .padding(.vertical, 6)
-                            .contentShape(Rectangle())
+                            // 見た目 32・当たり 44（板の決まり。下の高さのシートの中は 46・札 #768）
+                            .webTappable(width: false)
                     }
                     .buttonStyle(.plain)
                     .accessibilityHint(L("この段まで送ります", "Scrolls to this group"))

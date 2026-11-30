@@ -87,12 +87,13 @@ final class StoryV2RingsFixTests: XCTestCase {
 
     func testInsightsRowMarksMatchTheViewer() throws {
         XCTAssertEqual(StoryInsightsView.replySymbol, "message")
-        XCTAssertEqual(StoryInsightsView.likedLabel, L("いいねしました", "Liked"))
+        // 2026-11-30: 反応は送られた絵文字の名前で読む（何でも「いいねしました」にしない）
+        XCTAssertEqual(StoryInsightsView.reactionLabel("❤️"), L("いいねのリアクション", "Like reaction"))
+        XCTAssertEqual(StoryInsightsView.reactionLabel("😂"), L("笑ったのリアクション", "Haha reaction"))
         XCTAssertEqual(StoryInsightsView.repliedLabel, L("返信しました", "Replied"))
         let insights = try source("Features/Stories/StoryInsightsView.swift")
         XCTAssertFalse(insights.contains("bubble.left"), "角の吹き出しが残っている")
         XCTAssertTrue(insights.contains("Image(systemName: Self.replySymbol)"))
-        XCTAssertTrue(insights.contains(".accessibilityLabel(Self.likedLabel)"))
         XCTAssertTrue(insights.contains(".accessibilityLabel(Self.repliedLabel)"))
         // 閲覧画面の自分の足元の返信の丸と同じ記号
         let viewer = try source("Features/Stories/StoryViewerView.swift")
@@ -121,7 +122,8 @@ final class StoryV2RingsFixTests: XCTestCase {
         XCTAssertEqual(StoryRepliesSheet.boardTop, 160)
         XCTAssertEqual(Double(StoryRepliesSheet.detentFraction), 1 - 160.0 / 844.0, accuracy: 0.0001)
         let sheet = try source("Features/Stories/StoryRepliesSheet.swift")
-        XCTAssertTrue(sheet.contains(".presentationDetents([.fraction(Self.detentFraction)])"))
+        // 下の高さのシートなので当たりを 46 にする開き方（札 #768）
+        XCTAssertTrue(sheet.contains(".jpSheetDetents([.fraction(Self.detentFraction)])"))
     }
 
     func testRepliesLockNoteSitsAtTheSheetBottom() throws {
@@ -158,6 +160,34 @@ final class StoryV2RingsFixTests: XCTestCase {
         // 読み込み中も出口を置く（バーを隠すので戻るが無い）
         let loading = slice(body, from: "ProgressView()", to: ".webScreen()")
         XCTAssertTrue(loading.contains("loadingClose"), "読み込み中に出口が無い")
+    }
+
+    /// 中身が空のハイライト（2026-11-30）: 見る人には「まだストーリーがありません」だけ（持ち主の事情を言わない）、
+    /// 本人には札の中に「編集」。もう無い札の言葉は編集の画面と同じ
+    func testEmptyHighlightNote() throws {
+        let theirs = HighlightPlayerView.emptyNote(isMine: false)
+        XCTAssertEqual(theirs.title, L("まだストーリーがありません", "No stories yet"))
+        XCTAssertNil(theirs.actionTitle, "見る人に編集の一手を出した")
+        XCTAssertFalse(theirs.message.contains(L("アーカイブ", "archive")), "見る人に持ち主のアーカイブの話をした")
+        let mine = HighlightPlayerView.emptyNote(isMine: true)
+        XCTAssertEqual(mine.title, theirs.title)
+        XCTAssertEqual(mine.actionTitle, L("編集", "Edit"))
+        XCTAssertEqual(HighlightPlayerView.goneMessage, L("削除されたか、見られなくなりました。", "It was deleted or is no longer available."))
+        // 「もう一度」は共通の部品（`ErrorBanner` の中の `RetryButton`）。自前の `.bordered` を残さない
+        let player = try source("Features/Profile/HighlightPlayerView.swift")
+        XCTAssertFalse(player.contains(".buttonStyle(.bordered)"))
+        let editor = try source("Features/Profile/HighlightEditorView.swift")
+        XCTAssertTrue(editor.contains("EmptyState(title: HighlightPlayerView.goneTitle, message: HighlightPlayerView.goneMessage)"))
+        // 単位は「本」（ストーリーの数・見出しの「ストーリーハイライト 5本」とそろえる）
+        XCTAssertTrue(editor.contains("L(\"\\(picked.count)本を選択\""))
+        XCTAssertTrue(editor.contains("L(\"\\(index + 1)本目\""))
+        XCTAssertFalse(editor.contains("件を選択"))
+        // 一覧の字は JPFont（系統の字の直書きを残さない）
+        let list = String(player[player.range(of: "struct HighlightsListView")!.lowerBound...])
+        XCTAssertFalse(list.contains(".font(.subheadline") || list.contains(".font(.caption)") || list.contains(".font(.callout)"))
+        // 「＋」は文字の大きさの設定に合わせる（固定の 20pt にしない）
+        let row = try source("Features/Profile/HighlightsRow.swift")
+        XCTAssertFalse(row.contains(".font(.system(size: 20))"))
     }
 
     // MARK: - 37 自分のハイライトの「…」

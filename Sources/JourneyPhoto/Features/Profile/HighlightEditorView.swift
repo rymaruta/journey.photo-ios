@@ -269,8 +269,7 @@ struct HighlightEditorView: View {
                 JPLoadingState(kind: .grid)
             }
         } else if gone {
-            EmptyState(title: L("このハイライトはもうありません", "This highlight no longer exists"),
-                       message: L("消されたか、見られなくなりました。", "It was deleted or is no longer available."))
+            EmptyState(title: HighlightPlayerView.goneTitle, message: HighlightPlayerView.goneMessage)
         } else if loadFailed {
             // **空と失敗を分ける。** 一緒にすると、圏外の人に
             // 「1本も残していない」と言うことになる。
@@ -294,10 +293,10 @@ struct HighlightEditorView: View {
         }
     }
 
-    /// 「残したストーリー ——— 3件を選択」（眉ラベルは黒地の上なので真鍮）
+    /// 「残したストーリー ——— 3本を選択」（眉ラベルは黒地の上なので真鍮）
     private var eyebrow: some View {
         JPEyebrowLine(L("残したストーリー", "Kept stories"),
-                      trailing: picked.isEmpty ? nil : L("\(picked.count)件を選択", "\(picked.count) selected"))
+                      trailing: picked.isEmpty ? nil : L("\(picked.count)本を選択", "\(picked.count) selected"))
             .padding(.horizontal, JPSpace.m)
     }
 
@@ -346,7 +345,7 @@ struct HighlightEditorView: View {
                             .font(JPFont.mono(13, medium: true, relativeTo: .footnote))
                             .foregroundStyle(WebTheme.accentText)
                             .lineLimit(1)
-                            // 1桁は 24pt の丸、2・3桁（最大 100 件）は中身に合わせて横に伸ばす
+                            // 1桁は 24pt の丸、2・3桁（最大 100 本）は中身に合わせて横に伸ばす
                             .padding(.horizontal, 5)
                             .frame(minWidth: 24, minHeight: 24)
                             .background(WebTheme.accentBackground, in: Capsule())
@@ -412,7 +411,7 @@ struct HighlightEditorView: View {
                                         }
                                 }
                                 .buttonStyle(.plain)
-                                .accessibilityLabel(L("\(index + 1)件目", "Item \(index + 1)"))
+                                .accessibilityLabel(L("\(index + 1)本目", "Item \(index + 1)"))
                                 .accessibilityAddTraits(id == coverId ? [.isButton, .isSelected] : .isButton)
                             }
                         }
@@ -439,7 +438,7 @@ struct HighlightEditorView: View {
             }
             .sensoryFeedback(.selection, trigger: coverTick)
         }
-        .presentationDetents([.medium])
+        .jpSheetDetents([.medium])
         .presentationDragIndicator(.visible)
     }
 

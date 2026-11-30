@@ -217,8 +217,14 @@ final class DirectMessageWiringTests: XCTestCase {
     /// ストーリーの返信欄（画面案 A〜E）
     func testStoryReplyField() async throws {
         let viewer = try source("Features/Stories/StoryViewerView.swift")
-        XCTAssertTrue(viewer.contains("返信はメッセージとして残ります"))
-        XCTAssertFalse(viewer.contains("さんにだけ届きます"), "返信はメッセージに残るのに「だけ届きます」のまま")
+        // 2026-11-30: 返信がどこに残るかは1つの言い方（`StoryPlayback.repliesStayInMessages`）。値で確かめる
+        let stays = StoryPlayback.repliesStayInMessages
+        XCTAssertTrue(stays.contains("メッセージに残ります"), stays)
+        XCTAssertFalse(stays.contains("だけ届きます"), "返信はメッセージに残るのに「だけ届きます」のまま")
+        XCTAssertFalse(stays.contains("一緒に消え"), "返信はメッセージに残るのに「消える」と言っている")
+        // 自分のストーリーを消す確認も、返信は残ると言う（「返信も消えます」と言わない）
+        XCTAssertTrue(StoryPlayback.deleteMessage.contains("メッセージに残ります"), StoryPlayback.deleteMessage)
+        XCTAssertFalse(StoryPlayback.deleteMessage.contains("返信も消えます"))
         let send = slice(viewer, from: "private func sendReply(_ text: String, to story: Story, clearsDraft: Bool = false) async {",
                          to: "\n    }\n")
         if let gate = index(of: "gate.refusesURL(in: text)", in: send),
@@ -230,7 +236,6 @@ final class DirectMessageWiringTests: XCTestCase {
         XCTAssertTrue(send.contains("outcome.conversationToOpen(me: viewerId, owner: story.userId)"))
         XCTAssertTrue(viewer.contains("DMConversationView(conversationId: target.id)"))
         let replies = try source("Features/Stories/StoryRepliesSheet.swift")
-        XCTAssertTrue(replies.contains("返信はメッセージにも残ります。ストーリーが消えても、メッセージは残ります。"))
         XCTAssertTrue(replies.contains("DMConversationView(conversationId: conversationId)"))
         // 矢印は受信箱に在る会話だけ（写らなかった返信へ誘わない・2026-11-10）
         XCTAssertTrue(replies.contains("StoryReplyConversation.id(me: me, replier: uid, hasText: !item.body.isEmpty, inbox: messages.inbox)"))

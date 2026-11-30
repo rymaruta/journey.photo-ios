@@ -172,7 +172,6 @@ final class TrunkCoinMachineTests: XCTestCase {
         XCTAssertEqual(TrunkGachaText.duplicateNote(refunded: false), "持っている部品でした", "古いサーバーで戻したと言った")
         XCTAssertEqual(TrunkGachaText.agingNote, "トランクと一緒に\n古びていきます")
         XCTAssertEqual(TrunkGachaText.keepTitle, "部品箱に入れる")
-        XCTAssertEqual(TrunkGachaText.closeTitle, "閉じる")
         XCTAssertEqual(TrunkGachaText.againTitle, "もう1回まわす")
         XCTAssertEqual(TrunkGachaText.equippedNotice(kiku), "「菊」をトランクに付けました")
         XCTAssertEqual(TrunkGachaText.arrivedWhileAway(TrunkGachaResult(part: kiku, duplicate: true, refunded: true, coins: 1)),
@@ -189,12 +188,24 @@ final class TrunkCoinMachineTests: XCTestCase {
         }
     }
 
-    /// 🔴 開けた画面のボタン: 新しい部品は「トランクに付ける」、持っている部品は硬貨があれば「もう1回まわす」、無ければ「閉じる」だけ
-    func testOpenScreenActions() {
+    /// 🔴 開けた画面の下のボタン: 新しい部品は「トランクに付ける」、持っている部品は硬貨があれば「もう1回まわす」、
+    /// 無ければ何も出さない。閉じるは左上の「閉じる」1つだけ（下に「閉じる」を重ねない・2026-11-30 札 #766 の1）
+    func testOpenScreenActions() throws {
         XCTAssertEqual(TrunkGachaText.openActions(duplicate: false, coins: 0), .equip)
         XCTAssertEqual(TrunkGachaText.openActions(duplicate: false, coins: 3), .equip)
         XCTAssertEqual(TrunkGachaText.openActions(duplicate: true, coins: 2), .again)
-        XCTAssertEqual(TrunkGachaText.openActions(duplicate: true, coins: 0), .close)
+        XCTAssertEqual(TrunkGachaText.openActions(duplicate: true, coins: 0), .closeOnly)
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("Sources/JourneyPhoto")
+        let view = try String(contentsOf: root.appendingPathComponent("Features/Trunk/TrunkGachaView.swift"), encoding: .utf8)
+        guard let start = view.range(of: "struct TrunkGachaOpenView: View {"),
+              let end = view.range(of: "/// 開けた画面の光の放射", range: start.upperBound..<view.endIndex) else {
+            return XCTFail("開けた画面が見つからない")
+        }
+        let open = String(view[start.upperBound..<end.lowerBound])
+        XCTAssertEqual(open.components(separatedBy: "SheetCloseButton(").count - 1, 1, "左上の「閉じる」が1つでない")
+        XCTAssertFalse(open.contains("Labels.Common.close"), "下にも「閉じる」の字のボタンがある")
+        XCTAssertFalse(open.contains("closeTitle"), "下にも「閉じる」の字のボタンがある")
     }
 
     // MARK: 画面のつなぎ

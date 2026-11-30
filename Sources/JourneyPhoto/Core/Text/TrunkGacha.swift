@@ -199,9 +199,6 @@ enum TrunkGachaText {
     /// 開けた画面の副ボタン（新しい部品）
     static var keepTitle: String { L("部品箱に入れる", "Put it in the parts box") }
 
-    /// 開けた画面の副ボタン（持っている部品。部品箱には何も入らないので「閉じる」）
-    static var closeTitle: String { L("閉じる", "Close") }
-
     /// 持っている部品が出て、硬貨があるときの主ボタン
     static var againTitle: String { L("もう1回まわす", "Turn again") }
 
@@ -210,19 +207,24 @@ enum TrunkGachaText {
         L("「\(part.name)」をトランクに付けました", "Put \u{201C}\(part.name)\u{201D} on your trunk")
     }
 
-    /// 開けた画面のボタンの組（2026-11-23 札 #716）
+    /// 開けた画面の下のボタンの組（2026-11-23 札 #716）。
+    ///
+    /// 2026-11-30 判断（札 #766 の1）: **閉じるは左上のシートの「閉じる」1つだけ。** 持っている部品のとき、
+    /// 下にも副ボタンの「閉じる」があり、同じ画面に「閉じる」が2つ並んでいた。左上を残すのは、板の決まり
+    /// （Components「シート」: 閉じるは左上のガラスの「閉じる」・2026-11-13 owner 承認・#187）と、ほかの全画面
+    /// （届いたラベル・好きなデザインで作る・部品箱の札）が左上にそろっているため。下は「進む」操作だけにする
     enum OpenActions: Equatable {
         /// 新しい部品: 「トランクに付ける」が主、「部品箱に入れる」が副
         case equip
-        /// 持っている部品で硬貨がある: 「もう1回まわす」が主、「閉じる」が副（#763）
+        /// 持っている部品で硬貨がある: 「もう1回まわす」だけ（閉じるは左上）
         case again
-        /// 持っている部品で硬貨が無い（古いサーバーで最後の1枚を使った）: 「閉じる」だけ
-        case close
+        /// 持っている部品で硬貨が無い（古いサーバーで最後の1枚を使った）: 下にボタンを出さない（閉じるは左上）
+        case closeOnly
     }
 
     static func openActions(duplicate: Bool, coins: Int) -> OpenActions {
         guard duplicate else { return .equip }
-        return coins > 0 ? .again : .close
+        return coins > 0 ? .again : .closeOnly
     }
 
     /// 1周したあと返事を待つ間に戻った人への一言

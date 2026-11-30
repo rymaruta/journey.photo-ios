@@ -89,11 +89,42 @@ enum StoryQueue {
 
     /// 途中で失敗したときの知らせ。
     ///
-    /// **「何枚出て、何枚残ったか」を言う。** 「投稿できませんでした」だけだと、
+    /// **「何本出て、何本残ったか」を言う。** 「投稿できませんでした」だけだと、
     /// 出たぶんが在ることが伝わらず、押し直して二重に出すことになる。
+    /// 数え方はストーリーの「本」（`stoppedMessage`・`discardNote` と同じ・2026-11-30）
     static func partialFailure(posted: Int, total: Int, reason: String) -> String {
         if posted == 0 { return reason }
-        return L("\(posted)枚は出せましたが、残り\(total - posted)枚は出せませんでした（\(reason)）",
+        return L("\(posted)本は出せましたが、残り\(total - posted)本は出せませんでした（\(reason)）",
                  "Posted \(posted), but \(total - posted) failed (\(reason))")
+    }
+
+    // MARK: - 輪から送信をやめる・送れなかった残りを消す（2026-11-30）
+
+    /// 送っている間に自分の輪を押したときの確かめ（写真の投稿の「送信をやめる」と同じ形・`StoriesRow`）
+    static var sendingTitle: String { L("ストーリーを送っています", "Sending your story") }
+    static var stopSendingTitle: String { L("送信をやめる", "Stop sending") }
+    static var stopSendingMessage: String {
+        L("いま送っている1本のあと、残りは送りません。送れていない分は残ります",
+          "The story being sent now will finish. The rest won't be sent and will be kept.")
+    }
+
+    /// 本人が送信をやめたときの知らせ（輪の確かめに出す）
+    static func stoppedMessage(posted: Int, total: Int) -> String {
+        let reason = L("送信をやめました", "Stopped sending")
+        if posted == 0 { return reason }
+        return L("\(posted)本は出しました。残り\(total - posted)本は送っていません（\(reason)）",
+                 "Posted \(posted). The other \(total - posted) weren't sent (\(reason))")
+    }
+
+    /// 送れなかった残りを消すボタン。**何が消えるかを言う**（前は「やめる」「送るのをやめる」で、残りを残す
+    /// 「送信をやめる」と見分けにくかった・2026-11-30 確かめ役の指摘）
+    static var discardTitle: String { L("送れていない分を削除", "Delete unsent") }
+
+    /// 送れなかった確かめの説明に足す一文。**押すと何本消えるかを言う**
+    static func discardNote(remaining: Int) -> String {
+        let n = max(1, remaining)
+        return L("削除すると、送れていない\(n)本は消えます",
+                 n == 1 ? "Deleting removes the 1 unsent story"
+                        : "Deleting removes the \(n) unsent stories")
     }
 }

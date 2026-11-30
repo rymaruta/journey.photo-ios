@@ -56,7 +56,7 @@ final class StoryQueueTests: XCTestCase {
         XCTAssertTrue(text.contains("通信に失敗"))
     }
 
-    /// 1枚も出ていない回は、理由だけを出す（「0枚は出せました」と言わない）
+    /// 1本も出ていない回は、理由だけを出す（「0本は出せました」と言わない）
     func testNothingPostedJustSaysWhy() {
         XCTAssertEqual(StoryQueue.partialFailure(posted: 0, total: 3, reason: "通信に失敗"),
                        "通信に失敗")

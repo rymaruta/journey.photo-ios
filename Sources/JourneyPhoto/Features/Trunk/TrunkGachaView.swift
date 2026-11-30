@@ -1013,8 +1013,8 @@ enum TrunkGachaColors {
 ///
 /// 全画面が出たあと（0.4 秒）、カプセルの半分2つが離れ（0.46 秒）、部品が 0.6 倍から出る。部品の後ろで光の筋がゆっくり回り、
 /// 衝撃の輪が広がり、きらめきが瞬き、部品はゆっくり上下に揺れる。文は眉、見出し、線、一行、札、ボタンの順に少しずつ出る。
-/// 持っている部品が出たら、一行で「硬貨を1枚戻しました」と言い、主ボタンは「もう1回まわす」、副ボタンは「閉じる」
-/// （2026-11-29 判断（札 #763）: かけらをやめた）。新しい部品は成功の触覚1回、持っている部品は軽い1回。
+/// 持っている部品が出たら、一行で「硬貨を1枚戻しました」と言い、下のボタンは「もう1回まわす」だけ
+/// （2026-11-29 判断（札 #763）: かけらをやめた。閉じるは左上の1つだけ・2026-11-30 札 #766 の1・`TrunkGachaText.OpenActions`）。新しい部品は成功の触覚1回、持っている部品は軽い1回。
 /// 「視差効果を減らす」の人には動かさず、終わった形をすぐ出す（触覚は残す）
 struct TrunkGachaOpenView: View {
     @ObservedObject var model: TrunkViewModel
@@ -1045,7 +1045,8 @@ struct TrunkGachaOpenView: View {
         ZStack(alignment: .top) {
             TrunkStyle.stageBackground(centerY: 0.36)
             VStack(spacing: 0) {
-                // 閉じるは左上のシートの「閉じる」（2026-11-13 owner 承認・#187。前は右上の白の字だけ）
+                // 閉じるは左上のシートの「閉じる」（2026-11-13 owner 承認・#187。前は右上の白の字だけ）。
+                // この画面の「閉じる」はここ1つ（下に副ボタンの「閉じる」を重ねない・2026-11-30 札 #766 の1）
                 HStack {
                     SheetCloseButton(onContent: true)
                         .accessibilityIdentifier("trunk.gachaOpen.close")
@@ -1352,7 +1353,7 @@ struct TrunkGachaOpenView: View {
                 .buttonStyle(.plain)
                 .disabled(model.busy || equippedNow)
                 .accessibilityIdentifier("trunk.gachaOpen.equip")
-                keepButton(kind: .secondary)
+                keepButton
             case .again:
                 Button {
                     onAgain()
@@ -1363,9 +1364,8 @@ struct TrunkGachaOpenView: View {
                 .buttonStyle(.plain)
                 .disabled(model.busy)
                 .accessibilityIdentifier("trunk.gachaOpen.again")
-                keepButton(kind: .secondary)
-            case .close:
-                keepButton(kind: .main)
+            case .closeOnly:
+                EmptyView()
             }
         }
         .padding(.horizontal, 20)
@@ -1374,10 +1374,10 @@ struct TrunkGachaOpenView: View {
         .offset(y: s.y)
     }
 
-    /// 閉じるボタン。新しい部品は「部品箱に入れる」、持っている部品は「閉じる」（何も入らないので・#763）
-    private func keepButton(kind: TrunkButtonFace.Kind) -> some View {
+    /// 新しい部品の副ボタン「部品箱に入れる」（付けずにしまって閉じる）
+    private var keepButton: some View {
         Button { dismiss() } label: {
-            TrunkButtonFace(title: result.duplicate ? TrunkGachaText.closeTitle : TrunkGachaText.keepTitle, kind: kind)
+            TrunkButtonFace(title: TrunkGachaText.keepTitle, kind: .secondary)
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("trunk.gachaOpen.keep")

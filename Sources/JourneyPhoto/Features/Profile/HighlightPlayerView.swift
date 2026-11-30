@@ -40,24 +40,24 @@ struct HighlightPlayerView: View {
                 // 並びの外を指したまま残り、真っ黒な画面から出られなくなった（バーも隠している）
                 .id(contents.items.map(\.id))
             } else if gone {
-                note(icon: "sparkles",
-                     title: L("このハイライトはもうありません", "This highlight no longer exists"),
-                     message: L("削除されたか、見られなくなりました。",
-                                "It was deleted or is no longer visible to you."))
+                EmptyState(icon: Self.noteIcon, title: Self.goneTitle, message: Self.goneMessage)
+                    .frame(maxHeight: .infinity)
             } else if failed {
                 // **「取れなかった」と「空」を分ける。** 同じ絵にすると、
-                // 圏外で開いた人が「消えた」と思う
-                note(icon: "wifi.slash",
-                     title: L("開けませんでした", "Couldn't open it"),
-                     message: L("通信を確かめて、もう一度お試しください。",
-                                "Check your connection and try again."),
-                     // 「もう一度お試しください」と言うなら、試す手段を置く
-                     retry: { Task { await load() } })
+                // 圏外で開いた人が「消えた」と思う。形はほかの画面と同じ共通の札（`ErrorBanner`・「もう一度」は `RetryButton`）
+                ErrorBanner(title: L("開けませんでした", "Couldn't open it"),
+                            message: L("通信を確かめて、もう一度お試しください。",
+                                       "Check your connection and try again."),
+                            retry: { Task { await load() } })
+                    .frame(maxHeight: .infinity)
             } else if contents != nil {
-                note(icon: "sparkles",
-                     title: L("中身がありません", "Nothing inside"),
-                     message: L("入れていたストーリーが、アーカイブから外れています。",
-                                "The stories in it are no longer in your archive."))
+                // 2026-11-30 判断: 見る人に「アーカイブから外れています」と言わない（持ち主の事情で、見る人には分からない）。
+                // 本人には札の中に「編集」を置き、その場で入れ直せるようにする（上のバーの「編集」を探させない）
+                let note = Self.emptyNote(isMine: isMine)
+                EmptyState(icon: Self.noteIcon, title: note.title, message: note.message,
+                           actionTitle: note.actionTitle,
+                           action: note.actionTitle == nil ? nil : { showEditor = true })
+                    .frame(maxHeight: .infinity)
             } else {
                 // 読み込み中。**上のバーと題は出さない**——出してから中身が出た瞬間にバーを隠すと、
                 // 画面が跳ねた。出口は中身が出たときと同じ右上の ✕（2026-10-16 判断）
@@ -77,9 +77,9 @@ struct HighlightPlayerView: View {
         // 読み込み中から隠しておく（中身が出た瞬間に下が跳ねない）
         .toolbar(.hidden, for: .tabBar)
         .toolbar {
-            // 中身が出ている間は写真の上の「編集」を使う。空・失敗のときだけバーに
+            // 中身が出ている間は写真の上の「編集」、空の間は札の中の「編集」を使う。読めなかったときだけバーに
             // もう無い輪には出さない（開いても直すものが無い）
-            if isMine && !gone && (contents?.items.isEmpty ?? true) {
+            if isMine && failed && (contents?.items.isEmpty ?? true) {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(L("編集", "Edit")) { showEditor = true }
                 }
@@ -118,23 +118,22 @@ struct HighlightPlayerView: View {
         .padding(.top, 16)
     }
 
-    /// 空と失敗を分けて出す小さな札。**共通の部品は作らない**
-    /// （この画面でしか使わないものを外に出すと、次の人が探しに行く）
-    private func note(icon: String, title: String, message: String,
-                      retry: (() -> Void)? = nil) -> some View {
-        VStack(spacing: 10) {
-            Image(systemName: icon).font(.largeTitle).foregroundStyle(WebTheme.faint)
-            Text(title).font(.headline).foregroundStyle(WebTheme.foreground)
-            Text(message).font(.callout).foregroundStyle(WebTheme.muted2)
-                .multilineTextAlignment(.center)
-            // ボタンの形は `ErrorBanner` と同じ
-            if let retry {
-                Button(Labels.Common.retry, action: retry)
-                    .buttonStyle(.bordered)
-            }
+    /// 空・もう無いの札の印（線画のきらめき＝ハイライト）
+    nonisolated static let noteIcon = "sparkles"
+    /// もう無い（消した・見えなくなった）。編集の画面の同じ場面もこの言葉（`HighlightEditorView`）
+    nonisolated static var goneTitle: String { L("このハイライトはもうありません", "This highlight no longer exists") }
+    nonisolated static var goneMessage: String {
+        L("削除されたか、見られなくなりました。", "It was deleted or is no longer available.")
+    }
+
+    /// 中身が空のときの札。見る人には「まだ無い」だけ、本人には入れ直す一手（「編集」）を添える
+    nonisolated static func emptyNote(isMine: Bool) -> (title: String, message: String, actionTitle: String?) {
+        let title = L("まだストーリーがありません", "No stories yet")
+        guard isMine else {
+            return (title, L("ストーリーが入ると、ここで見られます。", "Stories added here will show up."), nil)
         }
-        .padding(24)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        return (title, L("「編集」から、残したストーリーを入れられます。", "Add your kept stories from Edit."),
+                L("編集", "Edit"))
     }
 
     private func load() async {
@@ -182,12 +181,12 @@ struct HighlightsListView: View {
                         .clipShape(Circle())
                         VStack(alignment: .leading, spacing: 2) {
                             Text(highlight.displayTitle)
-                                .font(.subheadline.weight(.semibold))
+                                .font(JPFont.bodyEmphasis)
                                 .foregroundStyle(WebTheme.foreground)
                             // **数えた値だけ出す**（サーバーが並びの長さを返す）
                             if let count = highlight.count {
-                                Text(L("\(count)件", count == 1 ? "1 story" : "\(count) stories"))
-                                    .font(.caption)
+                                Text(L("\(count)本", count == 1 ? "1 story" : "\(count) stories"))
+                                    .font(JPFont.caption)
                                     .foregroundStyle(WebTheme.faint)
                             }
                         }
@@ -196,11 +195,12 @@ struct HighlightsListView: View {
                 .listRowBackground(Color.clear)
             }
             if loaded && highlights.isEmpty && failed {
+                // 共通の札（「もう一度」は `RetryButton`・2026-11-30 判断でほかの画面とそろえた）
                 ErrorBanner(message: Labels.Common.loadFailed) { Task { await load() } }
                     .listRowBackground(Color.clear)
             } else if loaded && highlights.isEmpty {
                 Text(L("まだハイライトがありません。", "No highlights yet."))
-                    .font(.callout)
+                    .font(JPFont.body)
                     .foregroundStyle(WebTheme.faint)
                     .listRowBackground(Color.clear)
             }

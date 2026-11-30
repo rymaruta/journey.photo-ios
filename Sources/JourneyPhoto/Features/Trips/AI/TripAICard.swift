@@ -322,6 +322,6 @@ struct TripAISwapSheet: View {
                 ToolbarItem(placement: .cancellationAction) { SheetCloseButton() }
             }
         }
-        .presentationDetents([.medium])
+        .jpSheetDetents([.medium])
     }
 }

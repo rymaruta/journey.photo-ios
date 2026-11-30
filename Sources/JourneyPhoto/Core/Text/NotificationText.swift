@@ -143,6 +143,10 @@ enum NotificationText {
         // 文言はプッシュの `NOTIF_STORY_MENTION` と同じ
         case .storymention: rest = L(" がストーリーであなたをメンションしました", " mentioned you in a story")
         // 文言はプッシュの `NOTIF_STORY_SHARE`・`NOTIF_COMMENT_REPLY` と同じ（札 #541）
+        // 2026-11-30 確かめた: `storyshare` は 2026-11-12 から作られない（#577・`stories.ts`）が、お知らせは日数では消えず、
+        // 1人につき新しい方から50件まで残る（`notify.ts` の `NOTIFS_MAX`）。11-11〜12 に届いた行は、その人に新しいお知らせが
+        // 50件届くまで一覧に残るので、行の文言と行き先（紹介された自分の写真）は残す。消してよいのは、そのころの行が
+        // 押し出されたと言えるとき（サーバーで古い `storyshare` を消す作業をしたときなど）
         case .storyshare: rest = L(" があなたの写真をストーリーで紹介しました", " shared your photo in a story")
         case .commentreply: rest = L(" があなたのコメントに返信しました", " replied to your comment")
         // 光と天気の知らせは一覧の行にならない（プッシュだけ）

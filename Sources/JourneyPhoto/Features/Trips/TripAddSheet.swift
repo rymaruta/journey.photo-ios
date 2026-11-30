@@ -207,7 +207,8 @@ struct TripAddSheet: View {
             .frame(minHeight: WebTheme.minTapTarget)
             .background(on ? WebTheme.accentFill : Color.clear, in: Capsule())
             .overlay(Capsule().strokeBorder(on ? Color.clear : WebTheme.line, lineWidth: JPStroke.hairline))
-            .contentShape(Capsule())
+            // 見た目 44 のまま、当たりは枠で広げる（下の高さのシートの中は 46・札 #768）
+            .webTappable(width: false)
         }
         .buttonStyle(.plain)
         .disabled(disabled)
@@ -332,7 +333,7 @@ extension View {
             NavigationStack {
                 TripAddSheet(place: t.place, wishKey: t.wishKey)
             }
-            .presentationDetents([.medium, .large])
+            .jpSheetDetents([.medium, .large])
         }
     }
 }

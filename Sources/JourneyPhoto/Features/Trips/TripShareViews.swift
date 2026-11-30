@@ -176,13 +176,10 @@ struct TripInviteSheet: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(WebTheme.surface3, in: RoundedRectangle(cornerRadius: JPRadius.s))
                     .accessibilityIdentifier("tripShare.inviteURL")
+                // 主ボタンは 50（写真の無い画面の主ボタン・真鍮の塗り＋墨。前は自前の 48・札 #768）
                 Button { sendByLine(url) } label: {
                     Text(L("LINE で送る", "Send with LINE"))
-                        .font(JPFont.bodyEmphasis)
-                        .foregroundStyle(WebTheme.accentText)
-                        .frame(maxWidth: .infinity, minHeight: 48)
-                        .background(WebTheme.accentFill, in: Capsule())
-                        .contentShape(Capsule())
+                        .jpPillButton(.main(onPhoto: false))
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("tripShare.line")
@@ -208,7 +205,7 @@ struct TripInviteSheet: View {
         }
         .padding(JPSpace.gutter)
         .webScreen()
-        .presentationDetents([.medium])
+        .jpSheetDetents([.medium])
         .accessibilityIdentifier("tripShare.inviteSheet")
     }
 

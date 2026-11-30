@@ -87,7 +87,7 @@ struct PushPrimerView: View {
         .presentationBackground(WebTheme.sheet)
         // 読めなかった回は**分かっている値のまま**（`PushPrimerPoint.resolvedPro`・2026-10-21）
         .task { isPro = PushPrimerPoint.resolvedPro(loaded: (try? await environment.profiles.myProfile())?.isPro, known: isPro) }
-        .presentationDetents([.medium, .large])
+        .jpSheetDetents([.medium, .large])
         // 下に引いて閉じさせない（審査 5.1.1(iv)・説明のあとは必ず iOS の確認へ）。つまみも出さない
         .presentationDragIndicator(.hidden)
         .sheetSwipeGuard(.hold)

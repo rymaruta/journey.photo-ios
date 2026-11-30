@@ -2,7 +2,7 @@ import SwiftUI
 
 /// **札とスタンプのトレイ**（下から出るシート・owner・2026-09-30「使いづらい」）。
 ///
-/// 以前は「文字と札」の編集に入り、写真の上の横に流れる列から選んでいた（文字もここにあった）。
+/// 以前は「文字と札」（今の「文字とスタンプ」）の編集に入り、写真の上の横に流れる列から選んでいた（文字もここにあった）。
 /// いまは文字は右の列の「Aa」から直接打ち、**それ以外の札はここから選ぶ**。押したら閉じて置く。
 ///
 ///  - 撮影地・タグ・曲は置いたらすぐ打つ画面へ（呼ぶ側）。時刻・日付は端末から採って置く
@@ -62,8 +62,7 @@ struct StickerTray: View {
                     }
                 }
                 if full {
-                    Text(L("文字と札は1枚に\(TextOverlay.maxCount)個までです",
-                           "Up to \(TextOverlay.maxCount) items per photo"))
+                    Text(StoryTextEditing.fullMessage)
                         .font(.caption)
                         .foregroundStyle(WebTheme.muted2)
                 }
