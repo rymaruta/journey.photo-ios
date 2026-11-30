@@ -56,8 +56,21 @@ struct OfficialSpotIndexView: View {
     @Environment(\.scenePhase) private var scenePhase
     private let foldStore = SpotIndexFoldStore()
 
+    /// 消えた id は、次に何かが出たときにまとめて外す。画面を離れるときは行が一斉に消えるが、そのあとに出るものは無いので、
+    /// 離れる直前に見えていたものが残る（行の `onDisappear` が画面の `onDisappear` より先に来ても、覚える位置が空にならない）
     @MainActor private final class VisibleIds {
-        var ids: Set<String> = []
+        private(set) var ids: Set<String> = []
+        private var gone: Set<String> = []
+
+        func appear(_ id: String) {
+            ids.subtract(gone)
+            gone.removeAll()
+            ids.insert(id)
+        }
+
+        func disappear(_ id: String) {
+            gone.insert(id)
+        }
     }
 
     /// 段を作り直す材料。**body のたびに全件を束ね直さない**（確かめ役の指摘・2026-11-11）
@@ -207,8 +220,8 @@ struct OfficialSpotIndexView: View {
                                         toggle(section, among: sections.count)
                                     }
                                     .id(section.id)
-                                    .onAppear { visible.ids.insert(section.id) }
-                                    .onDisappear { visible.ids.remove(section.id) }
+                                    .onAppear { visible.appear(section.id) }
+                                    .onDisappear { visible.disappear(section.id) }
                                 }
                                 ForEach(open ? section.spots : []) { row in
                                     NavigationLink {
@@ -220,9 +233,9 @@ struct OfficialSpotIndexView: View {
                                     .buttonStyle(.plain)
                                     .accessibilityIdentifier("spotIndex.row")
                                     .id(row.id)
-                                    .onDisappear { visible.ids.remove(row.id) }
+                                    .onDisappear { visible.disappear(row.id) }
                                     .onAppear {
-                                        visible.ids.insert(row.id)
+                                        visible.appear(row.id)
                                         guard let index = rows.firstIndex(where: { $0.id == row.id }) else { return }
                                         let next = depth.seen(index, query: query, category: nil)
                                         if next != depth { depth = next }
