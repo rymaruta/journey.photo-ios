@@ -140,13 +140,22 @@ final class KoyomiCardTests: XCTestCase {
 
     static let october10 = SolarTermTests.day(2026, 10, 10)
 
+    /// 2026-11-30 判断: 日付はアプリの書き方（今年は「10月10日」、ほかの年は「2025年10月10日」）。前は「2026.10.10」
+    func testDateTextUsesTheAppDateFormat() {
+        let now = SolarTermTests.day(2026, 11, 30)
+        XCTAssertEqual(K.dateText(Self.october10, now: now), L("10月10日", "October 10"))
+        XCTAssertEqual(K.dateText(SolarTermTests.day(2025, 10, 10), now: now), L("2025年10月10日", "October 10, 2025"))
+        let t = K.texts(takenDay: Self.october10, showsDate: true, latitude: 36.56, place: "兼六園", country: nil, now: now)
+        XCTAssertEqual(t.columns.first?.value, L("10月10日", "October 10"))
+    }
+
     func testNorthernPhotoShowsTheSolarTerm() {
         let t = K.texts(takenDay: Self.october10, showsDate: true, latitude: 36.56, place: "兼六園", country: nil)
         XCTAssertEqual(t.heading, "寒露")
         XCTAssertTrue(t.isSolarTerm)
         XCTAssertEqual(t.latin, "KANRO")
         XCTAssertEqual(t.columns.map(\.key), ["DATE", "PLACE", "SOLAR TERM"])
-        XCTAssertEqual(t.columns.map(\.value), ["2026.10.10", "兼六園", "17 / 24"])
+        XCTAssertEqual(t.columns.map(\.value), [K.dateText(Self.october10), "兼六園", "17 / 24"])
         XCTAssertEqual(t.columns.map(\.serif), [false, true, false])
         XCTAssertEqual(t.meaning, SolarTerm.all[16].meaning)
         // 北半球の海外（パリ）はそのまま節気
@@ -260,7 +269,7 @@ final class KoyomiCardTests: XCTestCase {
     func testCreditTexts() {
         let kanazawa = K.texts(for: Self.credit("兼六園, 兼六町, 金沢市, 石川県, 920-0936, 日本", lat: 36.56, lng: 136.66))
         XCTAssertEqual(kanazawa.heading, "寒露")
-        XCTAssertEqual(kanazawa.columns.map(\.value), ["2026.10.10", "金沢市", "17 / 24"])
+        XCTAssertEqual(kanazawa.columns.map(\.value), [K.dateText(Self.october10), "金沢市", "17 / 24"])
         XCTAssertEqual(kanazawa.columns[1].fallback, "石川県")
 
         // 座標の無いシドニー（英文・和文）: 国を撮影地の2行から取り、南半球と見なす（節気を出さない）
@@ -486,7 +495,7 @@ final class KoyomiCardTests: XCTestCase {
         var choice = TravelStory.Choice()
         let pref = TravelStory.koyomi(facts, choice: choice)
         XCTAssertEqual(pref.heading, "寒露")
-        XCTAssertEqual(pref.columns.map(\.value), ["2026.10.10", "石川県", "17 / 24"])
+        XCTAssertEqual(pref.columns.map(\.value), [K.dateText(Self.october10), "石川県", "17 / 24"])
         XCTAssertNil(pref.columns[1].fallback)
         choice.placeLevel = .city
         XCTAssertEqual(TravelStory.koyomi(facts, choice: choice).columns[1].fallback, "石川県")
