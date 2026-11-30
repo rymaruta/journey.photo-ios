@@ -26,8 +26,6 @@ struct SheetCloseButton: View {
     var action: (() -> Void)? = nil
 
     @Environment(\.dismiss) private var dismiss
-    /// 当たりの一辺。下の高さのシートの中は 46（縮んで描かれても 44 を割らない・`jpSheetDetents`・札 #768）
-    @Environment(\.jpTapTarget) private var tapTarget
 
     var body: some View {
         if onContent {
@@ -44,11 +42,13 @@ struct SheetCloseButton: View {
             }
             .buttonStyle(.plain)
         } else {
-            // バーの中は系統の形のまま（iOS 26 はガラス）。当たりは 44pt（板の決まり・下の高さのシートは 46）——
-            // 近くの写真の「閉じる」が前からこの形でバーに置き、UI テストで 44pt を確かめていた
+            // バーの中は系統の形のまま（iOS 26 はガラス）。当たりは 44pt（板の決まり）——
+            // 近くの写真の「閉じる」が前からこの形でバーに置き、UI テストで 44pt を確かめていた。
+            // 🔴 バーの項目の高さは系統が決める: 下の高さのシートでは 46 で組んでも、画面の上で 34.7pt（36 × 0.9636）だった
+            // （Mac run 1967・札 #768）。ここで枠を広げても効かないので 44 のまま。残りの差は札に置く
             Button(action: close) {
                 Text(Labels.Common.close)
-                    .frame(minWidth: tapTarget, minHeight: tapTarget)
+                    .frame(minWidth: WebTheme.minTapTarget, minHeight: WebTheme.minTapTarget)
             }
         }
     }

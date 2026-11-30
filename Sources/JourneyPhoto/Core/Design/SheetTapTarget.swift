@@ -9,7 +9,8 @@ import SwiftUI
 ///
 /// だから**下の高さのシートは `jpSheetDetents` で開き**、中の押せる部品は環境の `jpTapTarget`（46pt）で当たりを組む。
 /// 46 × 0.9636 = 44.3 で、縮んでも 44pt を割らない。**見た目の大きさは板のまま**で、当たりだけ広げる
-/// （`webTappable`・共通のボタンの面・`SheetCloseButton` が環境の値を読む）。シートの外では 44 のまま。
+/// （`webTappable`・共通のボタンの面が環境の値を読む）。シートの外では 44 のまま。
+/// 上のバーの項目（バーの「閉じる」）の高さは系統が決め、ここでは広げられない（Mac run 1967: 34.7pt・札 #768 の残り）。
 /// 主なボタンは前から 50pt（`JPHeight.primaryButton`・`JPOutlineSize.confirm`）で、縮んでも 48 ある。
 enum JPSheetTap {
     /// 浮いたシートの縮み（Mac run 1911 の物差し）

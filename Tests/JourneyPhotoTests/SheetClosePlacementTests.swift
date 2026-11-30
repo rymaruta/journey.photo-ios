@@ -273,10 +273,9 @@ final class SheetClosePlacementTests: XCTestCase {
     func testSheetCloseButtonShape() throws {
         let text = try source("Features/Common/SheetCloseButton.swift")
         XCTAssertEqual(text.components(separatedBy: "Text(Labels.Common.close)").count - 1, 2, "バーの中と外で字が違う")
-        // バーの外（ガラス）は見た目 44 で、当たりは角へ 60pt。バーの中は環境の当たり（44、下の高さのシートは 46・札 #768）
-        XCTAssertEqual(text.components(separatedBy: ".frame(minWidth: WebTheme.minTapTarget, minHeight: WebTheme.minTapTarget)").count - 1, 1,
-                       "ガラスの「閉じる」の見た目が 44pt でない")
-        XCTAssertTrue(text.contains(".frame(minWidth: tapTarget, minHeight: tapTarget)"), "バーの中の「閉じる」が環境の当たりを使っていない")
+        // バーの外（ガラス）は見た目 44 で、当たりは角へ 60pt。バーの中の高さは系統が決める（Mac run 1967・札 #768）
+        XCTAssertEqual(text.components(separatedBy: ".frame(minWidth: WebTheme.minTapTarget, minHeight: WebTheme.minTapTarget)").count - 1, 2,
+                       "当たりが 44pt でない形がある")
         XCTAssertTrue(text.contains(".cornerTapArea(.topLeading)"), "ガラスの「閉じる」の当たりが角へ広がらない")
         XCTAssertTrue(text.contains(".jpGlass(in: Capsule())"), "バーの外の「閉じる」がガラスでない")
     }
