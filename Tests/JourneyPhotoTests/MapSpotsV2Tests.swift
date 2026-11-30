@@ -260,17 +260,21 @@ final class MapSpotsV2Tests: XCTestCase {
     }
 
     /// 県の見出しは明朝 20・高さ 56・下に線。いまいる県は真鍮の字と真鍮 50% の縁の札（黒地の上）。
-    /// 県の写真は 4:3
+    /// 見出しは観光スポットの一覧と同じ部品（`RegionFoldHeader`・2026-11-30）。県の写真は 4:3
     func testRegionHeaderIsV2() throws {
-        XCTAssertEqual(PhotoMapView.regionHeaderHeight, 56)
+        XCTAssertEqual(RegionFoldHeader.height, 56)
         XCTAssertEqual(PhotoMapView.regionPhotoSize.width / PhotoMapView.regionPhotoSize.height, 4.0 / 3.0, accuracy: 0.01)
         let text = try source(map)
-        XCTAssertTrue(text.contains("static let regionTitleFont = JPFont.display(JPTypeScale.stateTitle, relativeTo: .title3)"))
         let section = segment(text, from: "private func regionSection(")
-        assertInOrder([".font(Self.regionTitleFont)", "regionCurrentTag(", "RegionList.countLabel(section)",
-                       ".frame(minHeight: Self.regionHeaderHeight)", ".overlay(alignment: .bottom)",
-                       ".accessibilityIdentifier(\"map.region\")"], in: section, "県の見出し")
-        let tag = segment(text, from: "private func regionCurrentTag(")
+        assertInOrder(["RegionFoldHeader(title: section.title, count: RegionList.countLabel(section)",
+                       "tag: section.isCurrent ? currentTagText(section) : nil", "identifier: \"map.region\""],
+                      in: section, "県の見出し")
+        let header = try source("Features/Spots/RegionFoldHeader.swift")
+        XCTAssertTrue(header.contains("static let titleFont = JPFont.display(JPTypeScale.stateTitle, relativeTo: .title3)"))
+        assertInOrder([".font(Self.titleFont)", "Self.tagLabel(tag)", ".frame(minHeight: Self.height)",
+                       ".overlay(alignment: .bottom)", ".accessibilityValue(SpotIndexFolds.spokenState(open: open))"],
+                      in: header, "県の見出し")
+        let tag = segment(header, from: "static func tagLabel(")
         assertInOrder([".foregroundStyle(WebTheme.accent)",
                        ".strokeBorder(WebTheme.accent.opacity(0.5), lineWidth: JPStroke.hairline)"], in: tag, "いまいる県の札")
         let photos = segment(text, from: "private func regionPhotos(")

@@ -3806,7 +3806,8 @@ final class ScreenshotTests: JPUITestCase {
                 break
             }
             if let jump, let target = jump.value as? String, !target.isEmpty {
-                let heading = app.scrollViews["spotIndex.list"].staticTexts[target].firstMatch
+                // 見出しは押すと閉じる・開くボタン（2026-11-30・読み上げの名前は「県の名前、件数」）
+                let heading = Self.spotIndexSection(app, target)
                 print("spotIndex.jump target=\(target) visibleBefore=\(heading.exists && heading.isHittable)")
                 jump.tap()
                 Thread.sleep(forTimeInterval: 2)
@@ -3821,6 +3822,127 @@ final class ScreenshotTests: JPUITestCase {
         field.typeText("寺")
         Thread.sleep(forTimeInterval: 2)
         shoot(app, "11k-撮影スポットの一覧（全国・「寺」で絞った）")
+    }
+
+    /// 観光スポットの一覧の見出し（押すと閉じる・開く）。読み上げの名前は「県・国の名前、件数」
+    private static func spotIndexSection(_ app: XCUIApplication, _ title: String) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "identifier == 'spotIndex.section' AND label BEGINSWITH %@",
+                                         title + "、")).firstMatch
+    }
+
+    /// **観光スポットの一覧の見出しを閉じる・開く**（2026-11-30 owner「海外とかアイスランドの他に違うのみたいのに
+    /// 閉じれないからスクロールするしかないのめんどくさすぎる」・`SpotIndexFolds`）。
+    ///
+    /// 1. 「すべて見る」の先（全国の一覧）は、県・国の見出しが閉じて並ぶ（目次の形）。値が「閉じている」かを見て撮る
+    /// 2. 「海外」のチップで国の見出しへ跳び、いちばん前の国を開いて撮る（値が「開いている」・行が出る）
+    /// 3. 戻って開き直し、**開いた国と見ていた位置が残っている**か（見出しが画面に出ていて、値が「開いている」）を見て撮る
+    /// 4. 閉じると、次の国の見出しがすぐ下に出る（行を越えるスクロールが要らない）
+    ///
+    /// 最後に開いた国を閉じ、頭へ戻してから抜ける（覚えた形を、ほかの試験の絵に持ち越さない）
+    func testCapturesSpotIndexFolds() {
+        let app = XCUIApplication.jp()
+        // 一巡と同じ立ち上げ方（意味は `testCapturesEveryScreen` の注記）
+        app.launchArguments += ["-legal.consent.version", "0"]
+        app.launchArguments += ["-JPSiteBaseURL", "https://journey-photo.com"]
+        app.launchArguments += ["-JPUserApiBaseURL", "https://gu7kxwdc5l.execute-api.ap-northeast-1.amazonaws.com"]
+        app.launchArguments += ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"]
+        app.launchArguments += ["-JPPreviewUserId", Self.previewUserId]
+        app.launchArguments += ["-foundingGift.done.\(Self.previewUserId)", "YES"]
+        app.launch()
+
+        let agree = app.buttons["legal.agree"]
+        if agree.waitForExistence(timeout: 30) { agree.tap() }
+        let tabBar = app.tabBars.firstMatch
+        guard tabBar.waitForExistence(timeout: 20), tabBar.buttons.count > 1 else {
+            return unreached(app, "タブ")
+        }
+        tabBar.buttons.element(boundBy: 1).tap()
+
+        // 「すべて見る」（段の見出しの右）。索引が届くまで待ち、見えるまで少しずつ送る
+        let all = app.buttons["search.spotIndex.all"].firstMatch
+        guard all.waitForExistence(timeout: 30) else { return unreached(app, "すべて見る", probes: ["search.spotIndex"]) }
+        var swipes = 0
+        while !all.isHittable, swipes < 6 {
+            app.swipeUp(velocity: .slow)
+            Thread.sleep(forTimeInterval: 1)
+            swipes += 1
+        }
+        guard all.isHittable else { return unreached(app, "すべて見る（押せない）") }
+
+        func openAll() -> Bool {
+            all.tap()
+            return app.buttons.matching(identifier: "spotIndex.section").firstMatch.waitForExistence(timeout: 15)
+        }
+        guard openAll() else { return unreached(app, "全国の一覧", probes: ["spotIndex.field", "spotIndex.list"]) }
+        Thread.sleep(forTimeInterval: 2)
+        let first = app.buttons.matching(identifier: "spotIndex.section").firstMatch
+        print("spotIndex.fold first=\(first.label) value=\(String(describing: first.value))")
+        XCTAssertEqual(first.value as? String, "閉じている", "全国の一覧の見出しが、開いたときに閉じていない")
+        let anyRow = app.buttons.matching(identifier: "spotIndex.row").firstMatch
+        XCTAssertFalse(anyRow.exists && anyRow.isHittable, "閉じた見出しの下に行が出ている")
+        shoot(app, "11l-観光スポットの一覧（全国・見出しを閉じた形）")
+
+        // 「海外」のチップ（地方のチップの最後）。見えるまで横に送る
+        let abroad = app.buttons.matching(NSPredicate(format: "identifier == 'spotIndex.jump' AND label == '海外'")).firstMatch
+        guard abroad.waitForExistence(timeout: 5) else { return unreached(app, "海外のチップ") }
+        var slides = 0
+        while !abroad.isHittable, slides < 6 {
+            app.buttons.matching(identifier: "spotIndex.jump").firstMatch.swipeLeft()
+            Thread.sleep(forTimeInterval: 0.5)
+            slides += 1
+        }
+        guard abroad.isHittable, let country = abroad.value as? String, !country.isEmpty else {
+            return unreached(app, "海外のチップ（押せない）")
+        }
+        abroad.tap()
+        Thread.sleep(forTimeInterval: 2)
+        let header = Self.spotIndexSection(app, country)
+        guard header.waitForExistence(timeout: 5), header.isHittable else {
+            return unreached(app, "国の見出し（\(country)）")
+        }
+        header.tap()
+        Thread.sleep(forTimeInterval: 2)
+        XCTAssertEqual(header.value as? String, "開いている", "「\(country)」を押しても開かない")
+        XCTAssertTrue(app.buttons.matching(identifier: "spotIndex.row").firstMatch.waitForExistence(timeout: 5),
+                      "「\(country)」を開いても行が出ない")
+        shoot(app, "11m-観光スポットの一覧（全国・国を開いた）")
+
+        // 戻って開き直す。開いた国と見ていた位置が残っている
+        goBack(app)
+        guard all.waitForExistence(timeout: 10), all.isHittable else { return unreached(app, "すべて見る（戻った後）") }
+        guard openAll() else { return unreached(app, "全国の一覧（開き直し）") }
+        Thread.sleep(forTimeInterval: 2)
+        let again = Self.spotIndexSection(app, country)
+        print("spotIndex.fold reopen exists=\(again.exists) hittable=\(again.exists && again.isHittable) value=\(String(describing: again.value))")
+        XCTAssertTrue(again.waitForExistence(timeout: 5) && again.isHittable,
+                      "開き直したら「\(country)」の位置に戻っていない")
+        XCTAssertEqual(again.value as? String, "開いている", "開き直したら「\(country)」が閉じていた")
+        shoot(app, "11n-観光スポットの一覧（全国・開き直した）")
+
+        // 閉じると、次の見出しがすぐ下に出る（行を越えるスクロールが要らない）
+        guard again.isHittable else { return }
+        again.tap()
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertEqual(again.value as? String, "閉じている")
+        let sections = app.buttons.matching(identifier: "spotIndex.section")
+        var next: XCUIElement?
+        for i in 0..<sections.count {
+            let element = sections.element(boundBy: i)
+            if element.label.hasPrefix(country + "、") {
+                if i + 1 < sections.count { next = sections.element(boundBy: i + 1) }
+                break
+            }
+        }
+        if let next {
+            XCTAssertTrue(next.isHittable, "「\(country)」を閉じても次の見出しが画面に出ない")
+        }
+        shoot(app, "11o-観光スポットの一覧（全国・国を閉じた）")
+
+        // 頭へ戻してから抜ける（覚えた位置を、ほかの試験の絵に持ち越さない）
+        // （開き直した一覧のチップの列は頭から並んでいるので、いちばん前の地方のチップが押せる）
+        let firstJump = app.buttons.matching(identifier: "spotIndex.jump").firstMatch
+        if firstJump.exists, firstJump.isHittable { firstJump.tap(); Thread.sleep(forTimeInterval: 1) }
+        goBack(app)
     }
 
     /// **探すの「撮影スポット」の段の地図**（2026-11-11 owner「iOS 側にもこの機能欲しい」）。
