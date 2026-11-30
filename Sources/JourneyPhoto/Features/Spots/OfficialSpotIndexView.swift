@@ -60,7 +60,18 @@ struct OfficialSpotIndexView: View {
     /// 2026-11-30 判断: 前は行の `onAppear` で見えた id を集めていたが、`LazyVStack` は画面の上の外にある行も
     /// 描いたまま持つので、開き直すと約1画面ぶん上に戻っていた（run 1997 の画面写真）。いちばん上の子は SwiftUI に聞く
     @MainActor private final class TopId {
-        var id: String?
+        var id: String? { didSet { writes += 1 } }
+        /// `scrollPosition(id:)` が書いた回数（UI テストの計測 `spotIndex.foldProbe` に出す）
+        private(set) var writes = 0
+    }
+
+    /// UI テストのときだけ、開け閉めと位置の値を見えない要素に出す（`-JPSpotFoldProbe YES`・2026-11-30 run 2000 の調べ）
+    private static let probeOn = UserDefaults.standard.bool(forKey: "JPSpotFoldProbe")
+    @State private var probe = ""
+
+    private func note(_ text: String) {
+        guard Self.probeOn else { return }
+        probe = probe.isEmpty ? text : probe + " | " + text
     }
 
     /// 段を作り直す材料。**body のたびに全件を束ね直さない**（確かめ役の指摘・2026-11-11）
@@ -154,6 +165,7 @@ struct OfficialSpotIndexView: View {
             folds.toggle(section.id, default: fallback)
             foldStore.save(folds, for: scope)
         }
+        note("toggle=\(section.id) top=\(top.id ?? "nil") writes=\(top.writes)")
     }
 
     /// 見ていた位置を覚える（画面を離れたとき・アプリが裏へ回ったとき）。絞っている間の位置は覚えない
@@ -237,16 +249,30 @@ struct OfficialSpotIndexView: View {
                 .scrollPosition(id: Binding(get: { top.id }, set: { top.id = $0 }), anchor: .top)
                 .scrollDismissesKeyboard(.immediately)
                 .accessibilityIdentifier("spotIndex.list")
+                .overlay(alignment: .topLeading) {
+                    if Self.probeOn {
+                        Text(" ")
+                            .font(.system(size: 1))
+                            .accessibilityLabel("spot fold probe")
+                            .accessibilityValue(probe)
+                            .accessibilityIdentifier("spotIndex.foldProbe")
+                    }
+                }
                 // 開き直したとき: 覚えた位置へ1度だけ戻す（閉じた段の中の行なら、その段の見出しへ）
                 .task(id: built != nil) {
                     guard built != nil, !restored else { return }
                     restored = true
-                    guard let target = SpotIndexFolds.restoreTarget(folds.anchor, in: sections,
-                                                                    isOpen: { isOpen($0, among: sections.count) })
-                    else { return }
+                    let target = SpotIndexFolds.restoreTarget(folds.anchor, in: sections,
+                                                              isOpen: { isOpen($0, among: sections.count) })
+                    note("loaded=\(folds.anchor ?? "nil") target=\(target ?? "nil") sections=\(sections.count)")
+                    guard let target else { return }
                     // 段を描き終えてから跳ぶ
                     await Task.yield()
                     proxy.scrollTo(target, anchor: .top)
+                    if Self.probeOn {
+                        try? await Task.sleep(for: .seconds(1))
+                        note("afterRestore top=\(top.id ?? "nil") writes=\(top.writes)")
+                    }
                 }
             }
         }
