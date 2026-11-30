@@ -1,0 +1,92 @@
+import Foundation
+
+/// **打ちかけの文**（ストーリーへの返信・1対1とグループのメッセージ・写真のコメント）。
+/// 別の画面へ移っても、戻ったら欄に戻す（2026-11-30 判断・owner「細かいとこまでこだわりたい」）。
+///
+/// - 以前は欄の文を画面の中（`@State`・ViewModel）だけに持っていたので、会話や写真から戻ると打ちかけの文が消えた。
+///   ストーリーの返信だけは同じ日に `StoryPlayback.ReplyDrafts` で覚えるようにしていたので、それをここへまとめた（写しを作らない）
+/// - 覚えるのは**アプリを開いている間だけ**（`session`・端末には保存しない）。場所（会話の id・写真の id など）ごとに1つ
+/// - 空白だけの文は覚えない。送れたら空で覚え直して忘れる
+/// - 期限のある場所（ストーリー）は、期限が過ぎたら返さず、次に覚えるときに捨てる
+/// - **人が替わったら捨てる**（`use(owner:)`）。ログアウトしただけ（nil）なら残す——同じ人が入り直せば続きを書ける
+struct TypingDrafts: Equatable {
+
+    /// 文を打つ場所
+    enum Place: Hashable {
+        /// ストーリーへの返信（ストーリーの id）
+        case story(String)
+        /// 1対1のメッセージ（会話の id）
+        case dm(String)
+        /// グループのメッセージ（グループの id）
+        case group(String)
+        /// 写真のコメント（写真の id）
+        case comment(String)
+    }
+
+    private struct Entry: Equatable {
+        let text: String
+        /// その場所が消える時刻（nil＝期限で消さない）
+        let expiresAt: Date?
+
+        func isExpired(_ now: Date) -> Bool { expiresAt.map { $0 <= now } ?? false }
+    }
+
+    private var drafts: [Place: Entry] = [:]
+    /// 書きかけを持っている人（人が替わったら捨てる）
+    private var owner: String?
+
+    init() {}
+
+    /// アプリを開いている間の書きかけ（どの画面からも同じもの）
+    static let session = Locked(TypingDrafts())
+
+    /// その場所の書きかけ（無い・期限が過ぎたなら空）
+    func text(on place: Place, now: Date = Date()) -> String {
+        guard let entry = drafts[place], !entry.isExpired(now) else { return "" }
+        return entry.text
+    }
+
+    /// 書きかけを覚える。**空白だけなら忘れる**（空の欄を「書きかけ」と数えない）。
+    /// 期限が過ぎた書きかけは、ここで一緒に捨てる
+    mutating func set(_ text: String, on place: Place, expiresAt: Date? = nil, now: Date = Date()) {
+        drafts = drafts.filter { !$0.value.isExpired(now) }
+        drafts[place] = Self.hasText(text) ? Entry(text: text, expiresAt: expiresAt) : nil
+    }
+
+    /// 今の人を知らせる。**別の人が入ったら、前の人の書きかけを捨てる**（ログアウトの nil では捨てない）
+    mutating func use(owner next: String?) {
+        guard let next else { return }
+        if let owner, owner != next { drafts = [:] }
+        owner = next
+    }
+
+    /// 送れる文字が入っているか（空白・改行だけは数えない）
+    static func hasText(_ text: String) -> Bool {
+        !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    /// その場所の書きかけを `store` から読む（画面を開いたとき・別の場所へ移ったとき）
+    static func recalled(_ place: Place, from store: Locked<TypingDrafts> = session, now: Date = Date()) -> String {
+        store.withLock { $0.text(on: place, now: now) }
+    }
+
+    /// その場所の書きかけを `store` に覚える（空なら忘れる・送ったあとは空で呼ぶ）
+    static func remember(_ text: String, on place: Place, expiresAt: Date? = nil,
+                         in store: Locked<TypingDrafts> = session, now: Date = Date()) {
+        store.withLock { $0.set(text, on: place, expiresAt: expiresAt, now: now) }
+    }
+
+    /// 送れた文を忘れる。**覚えている文が送った文と同じときだけ**（送っている間に別の文を打ち始めていたら残す）
+    static func sent(_ text: String, on place: Place, in store: Locked<TypingDrafts> = session) {
+        let sent = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        store.withLock { drafts in
+            guard drafts.text(on: place).trimmingCharacters(in: .whitespacesAndNewlines) == sent else { return }
+            drafts.set("", on: place)
+        }
+    }
+
+    /// 人が替わった（`RootView` が知らせる）
+    static func userChanged(to userId: String?, in store: Locked<TypingDrafts> = session) {
+        store.withLock { $0.use(owner: userId) }
+    }
+}

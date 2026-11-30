@@ -84,17 +84,21 @@ struct UserProfileView: View {
 
     var body: some View {
         GeometryReader { geo in
-            ZStack(alignment: .top) {
-                scroll(topInset: geo.safeAreaInsets.top, viewport: geo.size.height)
-                    // カバーがあれば画面の上端から敷く（戻るの丸がカバーの上に乗る）。
-                    // 無ければ帯も灰色の空き地も置かず、バーの下から始める
-                    .ignoresSafeArea(edges: hasCover ? .top : [])
-                // **時計とバーの裏に黒のぼかし**（マイページと同じ `TopBarScrim`）。
-                // バーの地を透かしているので、敷かないと上へ送った写真が時計・戻る・
-                // 「…」の真下を流れて読めない。iOS 17〜25 は丸に地が無く、明るい
-                // カバーの上でも矢印が沈む
-                TopBarScrim(topInset: geo.safeAreaInsets.top, covered: scrolledUnderClock)
-                    .animation(.easeOut(duration: 0.2), value: scrolledUnderClock)
+            if model.isMissing {
+                missingState
+            } else {
+                ZStack(alignment: .top) {
+                    scroll(topInset: geo.safeAreaInsets.top, viewport: geo.size.height)
+                        // カバーがあれば画面の上端から敷く（戻るの丸がカバーの上に乗る）。
+                        // 無ければ帯も灰色の空き地も置かず、バーの下から始める
+                        .ignoresSafeArea(edges: hasCover ? .top : [])
+                    // **時計とバーの裏に黒のぼかし**（マイページと同じ `TopBarScrim`）。
+                    // バーの地を透かしているので、敷かないと上へ送った写真が時計・戻る・
+                    // 「…」の真下を流れて読めない。iOS 17〜25 は丸に地が無く、明るい
+                    // カバーの上でも矢印が沈む
+                    TopBarScrim(topInset: geo.safeAreaInsets.top, covered: scrolledUnderClock)
+                        .animation(.easeOut(duration: 0.2), value: scrolledUnderClock)
+                }
             }
         }
         .webScreen()
@@ -175,6 +179,19 @@ struct UserProfileView: View {
         })
         // トランクは写真の一覧と別に読む（遅くても見出し・格子を待たせない）
         .task(id: "trunk|\(userId)|\(auth.userId ?? "")") { await loadTrunk() }
+    }
+
+    /// 退会した・見つからない人（404）の頁（2026-11-30 判断）。**「もう一度試す」は出さない**（読み直しても同じ）。
+    /// 空の形で「見られない」と言い、戻る一手を置く（会話の「この会話は表示できません」と同じ並び）
+    private var missingState: some View {
+        ScrollView {
+            EmptyState(icon: nil, title: UserProfileEmpty.missingTitle, message: UserProfileEmpty.missingMessage,
+                       actionTitle: L("もどる", "Go back"), actionIdentifier: "profile.missing.back") {
+                dismiss()
+            }
+            .padding(.top, JPSpace.emptyTop)
+        }
+        .accessibilityIdentifier("profile.missing")
     }
 
     private func loadTrunk() async {
@@ -299,7 +316,8 @@ struct UserProfileView: View {
             Color.clear.frame(width: 1, height: 1)
                 .accessibilityHidden(true)
         }
-        if canAct || shareURL != nil {
+        // 見られないアカウントには「…」を出さない（共有・通報・ブロックする相手の頁が無い）
+        if (canAct || shareURL != nil) && !model.isMissing {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     // プロフィールのリンクを共有（2026-11-15・札 #545 段1）。リンクだけ（画像は渡さない・`ProfileShareLink`）。
@@ -677,6 +695,8 @@ final class UserProfileViewModel: ObservableObject {
     @Published private(set) var isLoading = false
     @Published private(set) var isWorking = false
     @Published var errorMessage: String?
+    /// 退会した・見つからない人（`/profile/{id}` が 404）。頁ごと「見られません」に替える（`errorMessage` には入れない）
+    @Published private(set) var isMissing = false
     /// フォロー・ブロックの失敗。**読み込みの失敗（`errorMessage`）と分ける**
     /// ——同じ欄だと、押し損ねただけで格子と地図が知らせ1枚に置き換わっていた
     @Published private(set) var actionMessage: String?
@@ -749,11 +769,12 @@ final class UserProfileViewModel: ObservableObject {
             let fetched = try await environment.profiles.publicProfile(userId: userId)
             guard current() else { return }
             profile = fetched
+            isMissing = false
         } catch let error as APIError {
             guard current(), !keepsShown() else { return }
-            // **「取れなかった」と「退会した」を混ぜない**
+            // **「取れなかった」と「退会した」を混ぜない**。退会・見つからないは読み直しても同じなので「もう一度」を出さない
             if case .server(let status, _) = error, status == 404 {
-                errorMessage = L("このユーザーは見つかりません（退会した可能性があります）", "This user was not found (they may have deleted their account)")
+                isMissing = true
                 return
             }
             errorMessage = error.errorDescription
@@ -937,6 +958,12 @@ final class UserProfileViewModel: ObservableObject {
 /// （「この人が」と言わず、写真を投稿へ）
 struct UserProfileEmpty: Equatable {
     let isSelf: Bool
+
+    /// 退会した・見つからない人の頁（2026-11-30 判断）
+    static var missingTitle: String { L("このアカウントは見られません", "This account isn't available") }
+    static var missingMessage: String {
+        L("退会したか、見られない状態になっています。", "It was deleted or can't be viewed right now.")
+    }
 
     static var title: String { L("公開された写真はまだありません", "No public photos yet") }
 

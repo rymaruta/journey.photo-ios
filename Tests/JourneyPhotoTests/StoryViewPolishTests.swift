@@ -10,18 +10,18 @@ final class StoryViewPolishTests: XCTestCase {
 
     /// 別の1本へ移っても書きかけを覚え、戻ったら同じ文を返す。空白だけは覚えない
     func testReplyDraftsRememberPerStory() {
-        var drafts = StoryPlayback.ReplyDrafts()
-        XCTAssertEqual(drafts.text(on: "a"), "")
-        drafts.set("夕焼けの色がすごい", on: "a")
-        drafts.set("行ってみたい", on: "b")
-        XCTAssertEqual(drafts.text(on: "a"), "夕焼けの色がすごい")
-        XCTAssertEqual(drafts.text(on: "b"), "行ってみたい")
+        var drafts = TypingDrafts()
+        XCTAssertEqual(drafts.text(on: .story("a")), "")
+        drafts.set("夕焼けの色がすごい", on: .story("a"))
+        drafts.set("行ってみたい", on: .story("b"))
+        XCTAssertEqual(drafts.text(on: .story("a")), "夕焼けの色がすごい")
+        XCTAssertEqual(drafts.text(on: .story("b")), "行ってみたい")
         // 消した（空白だけにした）ら忘れる
-        drafts.set("  \n", on: "a")
-        XCTAssertEqual(drafts.text(on: "a"), "")
+        drafts.set("  \n", on: .story("a"))
+        XCTAssertEqual(drafts.text(on: .story("a")), "")
         XCTAssertEqual(drafts, {
-            var only = StoryPlayback.ReplyDrafts()
-            only.set("行ってみたい", on: "b")
+            var only = TypingDrafts()
+            only.set("行ってみたい", on: .story("b"))
             return only
         }(), "空白だけの書きかけを持ち続けている")
     }
@@ -35,7 +35,7 @@ final class StoryViewPolishTests: XCTestCase {
     /// 並びを閉じてまた開くと、書きかけが欄に戻る（閲覧画面は開くたびに作り直される・2026-11-30 確かめ役の指摘）。
     /// 送ったら（空で覚え直したら）戻らない
     func testReplyDraftSurvivesClosingAndClearsAfterSending() throws {
-        let store = Locked(StoryPlayback.ReplyDrafts())
+        let store = Locked(TypingDrafts())
         let s = try story("s1")
         let other = try story("s2")
         // 1回目に開いた閲覧画面で打つ（欄の onChange が覚える）
@@ -48,12 +48,12 @@ final class StoryViewPolishTests: XCTestCase {
         // 送った（`sendReply` が空で覚え直す）
         StoryPlayback.ReplyDrafts.remember("", on: s, in: store)
         XCTAssertEqual(StoryViewerView.openingReply(stories: [s], start: 0, from: store), "", "送った返信が欄に戻った")
-        XCTAssertEqual(store.value, StoryPlayback.ReplyDrafts())
+        XCTAssertEqual(store.value, TypingDrafts())
     }
 
     /// 期限が過ぎたストーリーの書きかけは返さず、次に覚えるときに捨てる。期限の読めない1本は期限で消さない
     func testReplyDraftForgetsExpiredStories() throws {
-        let store = Locked(StoryPlayback.ReplyDrafts())
+        let store = Locked(TypingDrafts())
         let now = Date(timeIntervalSince1970: 1_799_996_400)   // 2027-01-15T07:00:00Z
         let soon = try story("soon", expiresAt: "2027-01-15T08:00:00.000Z")   // now の1時間あと
         let unknown = try story("unknown", expiresAt: nil)
@@ -65,7 +65,7 @@ final class StoryViewPolishTests: XCTestCase {
                        "期限が過ぎたストーリーの書きかけを戻した")
         // 次に覚えるとき、過ぎた分は捨てる（覚え続けない）
         StoryPlayback.ReplyDrafts.remember("", on: unknown, in: store, now: later)
-        XCTAssertEqual(store.value, StoryPlayback.ReplyDrafts(), "期限の過ぎた書きかけを持ち続けている")
+        XCTAssertEqual(store.value, TypingDrafts(), "期限の過ぎた書きかけを持ち続けている")
     }
 
     /// 書きかけで止めるのは「文字があり、打っていない・送っていない」間だけ

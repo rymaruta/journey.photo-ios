@@ -13,6 +13,13 @@ import FoundationNetworking
 @MainActor
 final class RestrictedAuthedReadsTests: XCTestCase {
 
+    /// 打ちかけのコメントはアプリ全体で1つの控え（`TypingDrafts.session`）。前の試験の書きかけを持ち越さない
+    override func setUp() async throws {
+        try await super.setUp()
+        TypingDrafts.session.value = TypingDrafts()
+    }
+
+
     private var session: URLSession!
 
     /// `setUp` はメインアクタではないので、用意は各テストの頭で行う（`ViewModelTests` と同じ）

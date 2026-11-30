@@ -312,6 +312,16 @@ enum DMText {
         L("通信を確かめて、もう一度お試しください。", "Check your connection and try again.")
     }
 
+    /// 会話を消す前の確かめ（会話の「…」と、受信箱の行を左へ払う・長押しで同じ文・2026-11-30 判断）
+    static var deleteConfirmTitle: String { L("この会話を削除しますか？", "Delete this conversation?") }
+    static var deleteConfirmMessage: String {
+        L("あなたの画面から会話が消えます。相手の画面には残ります。", "The conversation is removed from your screen. It stays on theirs.")
+    }
+    /// 会話を消すボタン（「…」・長押しのメニュー・確かめ）
+    static var deleteConversation: String { L("会話を削除", "Delete conversation") }
+    /// 消せなかったときの一言
+    static var deleteFailed: String { L("削除できませんでした", "Couldn't delete") }
+
     /// 相手の名前（退会していれば「退会したユーザー」・空なら「ユーザー」）
     static func name(_ raw: String?, deleted: Bool) -> String {
         if deleted { return deletedName }

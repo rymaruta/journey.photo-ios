@@ -11356,23 +11356,86 @@ final class ScreenshotTests: JPUITestCase {
         XCTAssertFalse(conversation.exists, "会話から開いたプロフィールの「メッセージ」で、同じ会話がもう1枚積まれた")
     }
 
-    /// **グループの DM（2026-11-20・札 #582・案「グループチャットを簡単に」の推奨 C）**。見本の通信に `-JPPreviewGroups` を足すと、
-    /// `/groups` も端末の中で答える（`PreviewBackend.groupReply`: 名前の無いグループ1つ・招待1つ）。
-    /// 受信箱（時刻の順に混ざる・重ねた顔）→ 新しいメッセージで2人選ぶ → 作った直後の空の会話 → 会話 → 詳しい画面 →
-    /// リクエストの招待 → 招待の札、の順に撮る。模型と突き合わせるための絵（**出なければ撮らずに抜ける**）
-    func testCapturesGroupDM() {
+    /// メッセージの見本（`-JPPreviewLocalBackend` と `-JPPreviewDM`）で起動し、規約に同意してタブが出るまで待つ。
+    /// 出なければ nil（撮らずに抜ける）。`extra` は足す起動の引数（グループの見本など）
+    private func launchDMPreview(_ extra: [String] = []) -> XCUIApplication? {
         let app = XCUIApplication.jp()
+        app.launchArguments += extra
         app.launchArguments += ["-legal.consent.version", "0"]
         app.launchArguments += ["-JPSiteBaseURL", "https://journey-photo.com"]
         app.launchArguments += ["-JPUserApiBaseURL", "https://gu7kxwdc5l.execute-api.ap-northeast-1.amazonaws.com"]
         app.launchArguments += ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"]
         app.launchArguments += ["-JPPreviewUserId", Self.previewUserId]
         app.launchArguments += ["-foundingGift.done.\(Self.previewUserId)", "YES"]
-        app.launchArguments += ["-JPPreviewLocalBackend", "YES", "-JPPreviewDM", "YES", "-JPPreviewGroups", "YES"]
+        app.launchArguments += ["-JPPreviewLocalBackend", "YES", "-JPPreviewDM", "YES"]
         app.launch()
         let agree = app.buttons["legal.agree"]
         if agree.waitForExistence(timeout: 30) { agree.tap() }
-        guard app.tabBars.firstMatch.waitForExistence(timeout: 20) else { return }
+        return app.tabBars.firstMatch.waitForExistence(timeout: 20) ? app : nil
+    }
+
+    /// **受信箱の行から会話を消す・見られないアカウントの頁**（2026-11-30・動きの細かい直し）。
+    /// 受信箱の1対1の行を左へ払う →「削除」→ 確かめ（会話の「…」と同じ文）→ キャンセル。
+    /// 続けて会話 → 見出し → 相手の頁（見本の相手は本番にいない人なので `/profile/{id}` が 404）→「このアカウントは見られません」。
+    /// **出なければ撮らずに抜ける**
+    func testCapturesDMInboxDeleteAndMissingProfile() {
+        guard let app = launchDMPreview() else { return }
+        let bubble = app.buttons["header.messages"].firstMatch
+        guard bubble.waitForExistence(timeout: 20) else { return }
+        bubble.tap()
+        let row = app.buttons["dm.thread"].firstMatch
+        guard row.waitForExistence(timeout: 20) else {
+            shoot(app, "86m9-メッセージ（受信箱に行が出ない）")
+            return
+        }
+        Thread.sleep(forTimeInterval: 2)
+        row.swipeLeft()
+        let byId = app.buttons["dm.thread.swipeDelete"].firstMatch
+        let swipeDelete = byId.waitForExistence(timeout: 3) ? byId : app.buttons["削除"].firstMatch
+        guard swipeDelete.waitForExistence(timeout: 5) else {
+            shoot(app, "86m9-メッセージ（行を払っても削除が出ない）")
+            return
+        }
+        Thread.sleep(forTimeInterval: 1)
+        shoot(app, "86m9-メッセージ（受信箱の行を払って削除）")
+        swipeDelete.tap()
+        let confirm = app.alerts.firstMatch
+        guard confirm.waitForExistence(timeout: 5) else {
+            shoot(app, "86m9a-メッセージ（削除の確かめが出ない）")
+            return
+        }
+        Thread.sleep(forTimeInterval: 1)
+        shoot(app, "86m9a-メッセージ（会話を削除する前の確かめ）")
+        XCTAssertTrue(confirm.buttons["会話を削除"].exists, "確かめのボタンが会話の「…」と同じ文でない")
+        confirm.buttons["キャンセル"].tap()
+        XCTAssertTrue(row.waitForExistence(timeout: 5), "キャンセルしたのに行が消えた")
+
+        // 会話 → 見出し → 相手の頁（払った行が開いたままなら、1回目の押しは閉じるだけ）
+        let conversation = app.descendants(matching: .any)["dm.conversation"].firstMatch
+        for _ in 0..<2 where !conversation.exists {
+            if row.isHittable { row.tap() }
+            _ = conversation.waitForExistence(timeout: 5)
+        }
+        let header = app.buttons["dm.header"].firstMatch
+        guard conversation.exists, header.waitForExistence(timeout: 10), header.isHittable else { return }
+        header.tap()
+        let missing = app.descendants(matching: .any)["profile.missing"].firstMatch
+        guard missing.waitForExistence(timeout: 20) else {
+            shoot(app, "86p-プロフィール（見られないアカウントの頁が出ない）")
+            return
+        }
+        Thread.sleep(forTimeInterval: 1)
+        shoot(app, "86p-プロフィール（見られないアカウント）")
+        XCTAssertFalse(app.buttons["もう一度試す"].exists, "見られないアカウントに「もう一度試す」を出している")
+        XCTAssertTrue(app.buttons["profile.missing.back"].exists, "戻る一手が無い")
+    }
+
+    /// **グループの DM（2026-11-20・札 #582・案「グループチャットを簡単に」の推奨 C）**。見本の通信に `-JPPreviewGroups` を足すと、
+    /// `/groups` も端末の中で答える（`PreviewBackend.groupReply`: 名前の無いグループ1つ・招待1つ）。
+    /// 受信箱（時刻の順に混ざる・重ねた顔）→ 新しいメッセージで2人選ぶ → 作った直後の空の会話 → 会話 → 詳しい画面 →
+    /// リクエストの招待 → 招待の札、の順に撮る。模型と突き合わせるための絵（**出なければ撮らずに抜ける**）
+    func testCapturesGroupDM() {
+        guard let app = launchDMPreview(["-JPPreviewGroups", "YES"]) else { return }
         let bubble = app.buttons["header.messages"].firstMatch
         guard bubble.waitForExistence(timeout: 20) else { return }
         bubble.tap()

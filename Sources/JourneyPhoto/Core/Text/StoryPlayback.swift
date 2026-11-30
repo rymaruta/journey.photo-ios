@@ -765,60 +765,26 @@ enum StoryPlayback {
     /// 書きかけの返信で止めるか。**文字が入っていて、打っていない（キーボードを閉じた）・送っていない間。**
     /// 打っている間・送っている間は、それぞれ別の理由（`replyFocused`・`isSending`）で止まっていて札は出さない
     static func draftHolds(reply: String, replyFocused: Bool, isSending: Bool) -> Bool {
-        !replyFocused && !isSending && ReplyDrafts.hasText(reply)
+        !replyFocused && !isSending && TypingDrafts.hasText(reply)
     }
 
-    /// 打ちかけの返信（ストーリー id → 文）。**別の1本へ移っても、並びを閉じても消さず、また開いたら欄に戻す**（2026-11-30 判断）。
+    /// 打ちかけの返信（ストーリーごと）。**別の1本へ移っても、並びを閉じても消さず、また開いたら欄に戻す**（2026-11-30 判断）。
     ///
     /// 以前は `go(to:)` が欄を空にしていたので、打ちかけのまま次へ進む（右を押す・時間が来る）と文が消えた。
-    /// 覚えるのは**アプリを開いている間だけ**（`session`・端末には保存しない）。閲覧画面は人ごと・開くたびに
-    /// 作り直されるので、画面の中ではなくここで覚える（確かめ役の指摘・並びを閉じると忘れていた）。
-    /// 送ったら消す（欄が空になる）。**ストーリーの期限が過ぎた書きかけは返さず、次に覚えるときに捨てる**
-    struct ReplyDrafts: Equatable {
-        private struct Entry: Equatable {
-            let text: String
-            /// そのストーリーが消える時刻（読めなければ nil＝期限で消さない）
-            let expiresAt: Date?
-
-            func isExpired(_ now: Date) -> Bool { expiresAt.map { $0 <= now } ?? false }
-        }
-
-        private var drafts: [String: Entry] = [:]
-
-        init() {}
-
-        /// アプリを開いている間の書きかけ（閲覧画面のどれからも同じもの）
-        static let session = Locked(ReplyDrafts())
-
-        /// その1本の書きかけ（無い・期限が過ぎたなら空）
-        func text(on storyId: String, now: Date = Date()) -> String {
-            guard let entry = drafts[storyId], !entry.isExpired(now) else { return "" }
-            return entry.text
-        }
-
-        /// 書きかけを覚える。**空白だけなら忘れる**（空の欄を「書きかけ」と数えない）。
-        /// 期限が過ぎた書きかけは、ここで一緒に捨てる
-        mutating func set(_ text: String, on storyId: String, expiresAt: String? = nil, now: Date = Date()) {
-            drafts = drafts.filter { !$0.value.isExpired(now) }
-            drafts[storyId] = Self.hasText(text)
-                ? Entry(text: text, expiresAt: expiresAt.flatMap(StoryPlayback.parse))
-                : nil
-        }
-
-        /// 送れる文字が入っているか（空白・改行だけは数えない）
-        static func hasText(_ text: String) -> Bool {
-            !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        }
-
+    /// 覚える所はメッセージ・コメントと同じ `TypingDrafts`（2026-11-30 にまとめた・アプリを開いている間だけ）。
+    /// ここはストーリーの期限を渡すだけ: **期限が過ぎた書きかけは返さず、次に覚えるときに捨てる**。送ったら空で覚え直す
+    enum ReplyDrafts {
         /// その1本の書きかけを `store` から読む（閲覧画面を開いたとき・別の1本へ移ったとき）
-        static func recalled(on story: Story, from store: Locked<ReplyDrafts> = session, now: Date = Date()) -> String {
-            store.withLock { $0.text(on: story.id, now: now) }
+        static func recalled(on story: Story, from store: Locked<TypingDrafts> = TypingDrafts.session,
+                             now: Date = Date()) -> String {
+            TypingDrafts.recalled(.story(story.id), from: store, now: now)
         }
 
         /// その1本の書きかけを `store` に覚える（空なら忘れる・送ったあとは空で呼ぶ）
-        static func remember(_ text: String, on story: Story, in store: Locked<ReplyDrafts> = session,
+        static func remember(_ text: String, on story: Story, in store: Locked<TypingDrafts> = TypingDrafts.session,
                              now: Date = Date()) {
-            store.withLock { $0.set(text, on: story.id, expiresAt: story.expiresAt, now: now) }
+            TypingDrafts.remember(text, on: .story(story.id), expiresAt: story.expiresAt.flatMap(StoryPlayback.parse),
+                                  in: store, now: now)
         }
     }
 

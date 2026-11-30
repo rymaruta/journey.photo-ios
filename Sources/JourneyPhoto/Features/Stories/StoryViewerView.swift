@@ -2952,9 +2952,9 @@ enum ViewTypeDepth {
 }
 
 extension StoryViewerView {
-    /// 開いたときに欄へ入れる文（開いた1本の書きかけ・`StoryPlayback.ReplyDrafts.session`）
+    /// 開いたときに欄へ入れる文（開いた1本の書きかけ・`TypingDrafts.session`）
     static func openingReply(stories: [Story], start: Int,
-                             from store: Locked<StoryPlayback.ReplyDrafts> = StoryPlayback.ReplyDrafts.session) -> String {
+                             from store: Locked<TypingDrafts> = TypingDrafts.session) -> String {
         stories.indices.contains(start) ? StoryPlayback.ReplyDrafts.recalled(on: stories[start], from: store) : ""
     }
 }

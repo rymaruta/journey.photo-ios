@@ -7,6 +7,13 @@ import Foundation
 /// 抜粋を持たない古い行と、ストーリー返信の本文（`storyReplies.ts` が焼き込んでいない）は出さない。
 enum NotificationText {
 
+    /// 押した写真が一覧に無かった（消された・見られなくなった・2026-11-30 判断。前は通信の失敗と同じ「今は開けません」だった）
+    static var photoGoneMessage: String {
+        L("この写真は削除されたか、見られなくなりました", "This photo was deleted or is no longer available")
+    }
+    /// 押した写真を読めなかった（通信の失敗・圏外）。知らせに「もう一度」を添える
+    static var photoOpenFailedMessage: String { L("写真を開けませんでした", "Couldn't open the photo") }
+
     /// 画面の1行。いいねは同じ写真のぶんを1行にまとめるので、
     /// 先頭（いちばん新しい）1件と「ほか何人」を持つ。
     struct Entry: Identifiable, Equatable {
