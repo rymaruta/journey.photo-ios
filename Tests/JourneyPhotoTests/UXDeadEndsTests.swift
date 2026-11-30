@@ -270,10 +270,47 @@ final class UXDeadEndsTests: XCTestCase {
         XCTAssertNil(model.route(for: reply), "分からない間に押せる行にした")
         model.setLiveStoryIdsForTesting(["S1"])
         XCTAssertEqual(model.route(for: reply), .storyReplies("S1"))
-        XCTAssertNil(model.route(for: try storyReply("S2")), "消えたストーリーの空の一覧を開いた")
+        // 終わったと分かったストーリーは、押すと「終了しました」と言う（空の一覧は開かない・2026-11-30）
+        XCTAssertEqual(model.route(for: try storyReply("S2")), .storyEnded, "終わったストーリーの返信を押して何も起きない")
         XCTAssertNil(model.route(for: try storyReply(nil)))
         model.forget()
         XCTAssertNil(model.route(for: reply), "人が替わっても前の人のストーリーを覚えている")
+        XCTAssertNil(model.route(for: try storyReply("S2")), "出ているか分からない間に「終了しました」と言った")
+    }
+
+    /// 終わったストーリーへの文字の返信が受信箱に入っていたら、その会話を開く（2026-11-30）。
+    /// まだ出ていれば今までどおり返信の一覧
+    func testEndedStoryReplyOpensTheConversation() async throws {
+        let model = NotificationsViewModel()
+        let reply = try JSONDecoder.api.decode(AppNotification.self, from: Data(
+            #"{"type":"storyreply","byId":"x","t":"1","photoId":"S2","dmConvId":"a_b"}"#.utf8))
+        XCTAssertEqual(model.route(for: reply), .conversation("a_b"), "会話が分かっているのに開かない")
+        model.setLiveStoryIdsForTesting(["S1"])
+        XCTAssertEqual(model.route(for: reply), .conversation("a_b"))
+        model.setLiveStoryIdsForTesting(["S2"])
+        XCTAssertEqual(model.route(for: reply), .storyReplies("S2"))
+    }
+
+    /// メンションは、ストーリーがまだ出ていればその1本を直接開く（押す回数 2→1・2026-11-30）。
+    /// 終わった・分からない・投稿者が違う行はプロフィールへ
+    func testStoryMentionOpensTheLiveStory() async throws {
+        let model = NotificationsViewModel()
+        let mention = try JSONDecoder.api.decode(AppNotification.self, from: Data(
+            #"{"type":"storymention","byId":"u2","t":"1","photoId":"S9"}"#.utf8))
+        XCTAssertEqual(model.route(for: mention), .user("u2"), "分からない間はプロフィール")
+        let live = try story("S9", owner: "u2")
+        model.setOthersLiveStoriesForTesting([live, try story("S1", owner: "me")])
+        XCTAssertEqual(model.route(for: mention), .story(live))
+        model.setOthersLiveStoriesForTesting([try story("S9", owner: "u3")])
+        XCTAssertEqual(model.route(for: mention), .user("u2"), "投稿者の違う1本を開いた")
+        model.setOthersLiveStoriesForTesting([])
+        XCTAssertEqual(model.route(for: mention), .user("u2"), "終わったストーリーを開こうとした")
+        model.setOthersLiveStoriesForTesting([live])
+        model.forget()
+        XCTAssertEqual(model.route(for: mention), .user("u2"), "人が替わっても前の人の並びを覚えている")
+        // 自分のストーリーはメンションの行き先に入れない（自分をメンションする道は無い）
+        XCTAssertEqual(NotificationsViewModel.othersLiveStories([try story("S1", owner: "me"), live], viewerId: "me").keys.sorted(),
+                       ["S9"])
     }
 
     func testLiveStoryIdsAreOnlyMine() async throws {

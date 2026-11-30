@@ -18,7 +18,7 @@ struct StoryComposerView: View {
     @EnvironmentObject private var environment: AppEnvironment
     /// この画面の下書き（**1件**・2026-10-29・#400「下書きを複数持つ」）。新しいストーリーは新しい ID
     /// （保存するまで記録は無い）、一覧から開いた下書きはその ID（`select(entry:)`）。
-    /// 「下書き保存」「この下書きを更新」はこの1件に書き、ほかの下書きには触らない
+    /// 「下書きに保存」「この下書きを更新」はこの1件に書き、ほかの下書きには触らない
     @StateObject private var drafts = StoryDraftStore(slot: .entry(UUID().uuidString))
     /// 下書きの一覧（件数・入口）
     @ObservedObject private var draftLibrary = DraftLibrary.shared
@@ -29,7 +29,7 @@ struct StoryComposerView: View {
     /// 下書きの件数（上限に数えるもの）と合計の大きさ
     @State private var draftCount = 0
     @State private var draftMegabytes = 0
-    /// 「…」の「下書き保存」を下書きから開いた回に押した（「この下書きを更新／別の下書きとして保存」）
+    /// 「…」の「下書きに保存」を下書きから開いた回に押した（「この下書きを更新／別の下書きとして保存」）
     @State private var showSaveChoice = false
     /// 下書きの一覧から開いた下書き（`DraftLibrary.Entry.id`）。尋ねずに戻す
     private let openDraft: String?
@@ -426,7 +426,7 @@ struct StoryComposerView: View {
                 }
             }
         }
-        // 見出しのバーは使わない（板 24 は写真の上に ✕ と「下書き保存」を重ねる）
+        // 見出しのバーは使わない（板 24 は写真の上に ✕ と「下書きに保存」を重ねる）
         .toolbar(.hidden, for: .navigationBar)
         // 写真が入ったら、埋め込みの写真選びの選択は空にする（全部外して戻ったとき、前の選択のまま
         // 「次へ」を押すと同じ写真がもう一度入る）
@@ -650,7 +650,7 @@ struct StoryComposerView: View {
             autoSlotOwned = StorySimpleRules.ownsAutoSlot(hasAutoDraft: hasAuto, asked: showRestoreAuto)
             openCameraFirstIfAsked()
         }
-        // 🔴 **裏に回ったら書きかけを黙って残す**（2026-10-16）。以前は「下書き保存」を押した人の分しか残らず、
+        // 🔴 **裏に回ったら書きかけを黙って残す**（2026-10-16）。以前は「下書きに保存」を押した人の分しか残らず、
         // 裏に回ったまま OS にアプリを終了されると、並べた写真と置いた文字が全部消えた
         .onChange(of: scenePhase) { _, phase in
             // 前面にいない間は曲を止めておく（戻ったら続きから）
@@ -729,7 +729,7 @@ struct StoryComposerView: View {
         }
         // 🔴 **選んだ写真・置いた文字を黙って消さない。** 以前は ✕ も下へ払うのも
         // 確かめずに閉じ、下書きにも残らなかった。「下書きに保存」は上の
-        // 「下書き保存」と同じ道（`saveDraft`）で、**書けたときだけ閉じる**
+        // 「下書きに保存」と同じ道（`saveDraft`）で、**書けたときだけ閉じる**
         //
         // 🔴 **前の下書きを残すと決めた（「続きから」でキャンセル・まだ答えていない）間は
         // 「下書きに保存」を出さない。** 下書きは1件だけなので、保存すると残すと決めた
@@ -765,7 +765,7 @@ struct StoryComposerView: View {
                                clearAutoDraft()
                                dismiss()
                            })
-        // 「…」の「下書き保存」を下書きから開いた回に押した
+        // 「…」の「下書きに保存」を下書きから開いた回に押した
         .confirmationDialog(DraftsText.updateTitle, isPresented: $showSaveChoice, titleVisibility: .visible) {
             Button(DraftsText.update) { saveDraft() }
             if !DraftLibrary.isFull(count: draftCount) {
@@ -1526,7 +1526,7 @@ struct StoryComposerView: View {
         let placed = String(text.prefix(TextOverlay.maxLength))
         guard !shots.contains(where: { $0.overlays.contains { $0.kind == .song && $0.text == placed } })
         else { return nil }
-        return L("文字と札がいっぱいなので、曲の札は置けません",
+        return L("文字とスタンプがいっぱいなので、曲は置けません",
                  "No room for the song sticker on this photo")
     }
 
@@ -1633,9 +1633,9 @@ struct StoryComposerView: View {
                 durationSec = sec
             } label: {
                 if sec == durationSec {
-                    Label(L("\(sec) 秒", "\(sec)s"), systemImage: "checkmark")
+                    Label(L("\(sec)秒", "\(sec)s"), systemImage: "checkmark")
                 } else {
-                    Text(L("\(sec) 秒", "\(sec)s"))
+                    Text(L("\(sec)秒", "\(sec)s"))
                 }
             }
         }
@@ -1775,7 +1775,7 @@ struct StoryComposerView: View {
                 Menu {
                     durationOptions
                 } label: {
-                    Label(L("表示秒数（\(durationSec) 秒）", "Duration (\(durationSec)s)"), systemImage: "timer")
+                    Label(L("表示秒数（\(durationSec)秒）", "Duration (\(durationSec)s)"), systemImage: "timer")
                 }
             }
             // 動画の切り取り（2026-11-09）。長さの札からも開く
@@ -1805,15 +1805,15 @@ struct StoryComposerView: View {
                       systemImage: "character.cursor.ibeam")
             }
             // **写真が無ければ下書きにできない。** 文字だけ残しても「続きから」で出すものが無い。
-            // 残すと決めた下書きがある間・読み込み中も止める（前の「下書き保存」と同じ条件）
+            // 残すと決めた下書きがある間・読み込み中も止める（前の「下書きに保存」と同じ条件）
             Button {
                 // 下書きから開いた回は「この下書きを更新／別の下書きとして保存」を尋ねる（#400）
                 if openedSavedDraft { showSaveChoice = true } else { saveDraft() }
             } label: {
                 // 動画が入っていて押せないときは、理由を名前に出す(押せない理由が見えない行を置かない)
-                Label(hasVideoShot ? L("下書き保存（動画が入っていると保存できません）",
+                Label(hasVideoShot ? L("下書きに保存（動画が入っていると保存できません）",
                                       "Save draft (not available with a video)")
-                                   : L("下書き保存", "Save draft"),
+                                   : L("下書きに保存", "Save draft"),
                       systemImage: "square.and.arrow.down")
             }
             .disabled(prepared == nil || !canSaveDraft || loadingPicks > 0)
@@ -1915,8 +1915,7 @@ struct StoryComposerView: View {
     private func startNewText() {
         guard shots.indices.contains(current) else { return }
         guard let overlay = StoryTextEditing.newText(in: overlays.wrappedValue) else {
-            message = L("文字と札は1枚に\(TextOverlay.maxCount)個までです",
-                        "Up to \(TextOverlay.maxCount) text items per photo")
+            message = StoryTextEditing.fullMessage
             return
         }
         overlays.wrappedValue.append(overlay)
@@ -2611,8 +2610,8 @@ struct StoryComposerView: View {
         guard !loading else {
             return LeaveDialog(
                 title: L("閉じますか？", "Close?"), canSave: false,
-                message: L("写真を読み込んでいる間は下書きに保存できません。保存するならキャンセルして、読み込み終わるまでお待ちください。閉じると、選んだ写真と置いた文字は消えます。",
-                           "You can't save a draft while photos are loading. To save, tap Cancel and wait for them to finish. If you close now, the photos and text you added will be lost."))
+                message: L("写真を読み込んでいる間は、下書きに保存できません。閉じると、選んだ写真と置いた文字は消えます。",
+                           "You can't save a draft while photos are loading. If you close now, the photos and text you added will be lost."))
         }
         if openedDraft {
             return LeaveDialog(title: DraftsText.updateTitle, canSave: true, message: DraftsText.updateMessage,
@@ -3015,7 +3014,7 @@ struct StoryComposerView: View {
         }
     }
 
-    /// 並べた写真と欄を本人の下書きに書く（「下書き保存」）
+    /// 並べた写真と欄を本人の下書きに書く（「下書きに保存」）
     private func write(to store: StoryDraftStore) -> Bool {
         store.save(
             shots: shotInputs,
@@ -3079,7 +3078,7 @@ struct StoryComposerView: View {
 
     /// この画面から下書きに保存してよいか。**残すと決めた（まだ答えていない）下書きがある
     /// 間は保存しない**——下書きは1件だけなので、保存すると黙って置き換える。
-    /// 閉じる確認と上の「下書き保存」の両方がこれを見る（片方だけ守ると別の口から素通りした）
+    /// 閉じる確認と上の「下書きに保存」の両方がこれを見る（片方だけ守ると別の口から素通りした）
     private var canSaveDraft: Bool {
         // 動画は下書きに残せない（札 #500・下書きは写真の中身だけを書く。残すと動画が表紙の写真に化ける）
         !hasVideoShot && !Self.keepsDraft(stamp: drafts.draft?.savedAt, keptStamp: keptDraftStamp,

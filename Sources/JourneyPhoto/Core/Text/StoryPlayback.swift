@@ -267,11 +267,11 @@ enum StoryPlayback {
     // MARK: - 読み上げ
 
     /// 進み線の読み上げ。「4本中2本目」、**止めている間は「・止まっています」**（板 StoryViewerMenu・
-    /// Paused・Reply の `aria-label`）。ハイライトは単位が「件」（板 HighlightPlayer「5件中1件目」）
+    /// Paused・Reply の `aria-label`）。ハイライトも同じ「本」（2026-11-30 判断: 中身はストーリーなので、
+    /// 板 HighlightPlayer の「5件中1件目」から単位をそろえた。見出しの「ストーリーハイライト 5本」・一覧の「5本」と同じ）
     static func progressLabel(count: Int, index: Int, paused: Bool, inHighlight: Bool) -> String {
         let n = index + 1
-        let base = inHighlight ? L("\(count)件中\(n)件目", "\(n) of \(count)")
-                               : L("\(count)本中\(n)本目", "\(n) of \(count)")
+        let base = L("\(count)本中\(n)本目", "\(n) of \(count)")
         return paused ? base + L("、止まっています", ", paused") : base
     }
 
@@ -826,10 +826,11 @@ enum StoryPlayback {
                  "Posted \(format(date, "MMM d, HH:mm", locale: "en_US_POSIX", timeZone))")
     }
 
-    /// ハイライトの左下の日付（「2026.09.12」・等幅で出す）
+    /// ハイライトの左下の日付（「2026年9月12日」「September 12, 2026」）。**端末の時刻帯で**日を決め、
+    /// 書き方はほかの画面と同じ `TakenDay.label`（2026-11-30 判断: 板の「2026.09.12」はアプリの中でここだけの形だった）
     static func dotDate(_ iso: String?, timeZone: TimeZone = .current) -> String? {
         guard let iso, let date = parse(iso) else { return nil }
-        return format(date, "yyyy.MM.dd", locale: "en_US_POSIX", timeZone)
+        return TakenDay.label(format(date, "yyyy-MM-dd", locale: "en_US_POSIX", timeZone))
     }
 
     /// **書式器は使い回す。** ハイライトの足元は閲覧画面が描き直されるたびに

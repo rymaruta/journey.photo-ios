@@ -1257,7 +1257,7 @@ struct StoryViewerView: View {
                     .font(JPFont.bodyEmphasis)
                     .foregroundStyle(.white)
                     .lineLimit(1)
-                Text(L("ストーリーハイライト\u{2002}\(highlight.count)件", "Story highlight\u{2002}\(highlight.count)"))
+                Text(L("ストーリーハイライト\u{2002}\(highlight.count)本", "Story highlight\u{2002}\(highlight.count)"))
                     .font(JPFont.meta)
                     .foregroundStyle(WebTheme.muted)
                 songRow(for: story)

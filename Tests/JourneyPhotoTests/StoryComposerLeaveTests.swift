@@ -20,6 +20,9 @@ final class StoryComposerLeaveTests: XCTestCase {
         let loading = StoryComposerView.leaveDialog(canSaveDraft: true, loading: true, restored: false)
         XCTAssertFalse(loading.canSave, "読み込み中に「下書きに保存」が出ている")
         XCTAssertEqual(loading.title, L("閉じますか？", "Close?"))
+        // 何が起きるかを2文で（2026-11-30・待ち方の案内は長いので外した）
+        XCTAssertEqual(loading.message, L("写真を読み込んでいる間は、下書きに保存できません。閉じると、選んだ写真と置いた文字は消えます。",
+                                          "You can't save a draft while photos are loading. If you close now, the photos and text you added will be lost."))
 
         let idle = StoryComposerView.leaveDialog(canSaveDraft: true, loading: false, restored: false)
         XCTAssertTrue(idle.canSave)

@@ -161,6 +161,34 @@ final class StoryV2RingsFixTests: XCTestCase {
         XCTAssertTrue(loading.contains("loadingClose"), "読み込み中に出口が無い")
     }
 
+    /// 中身が空のハイライト（2026-11-30）: 見る人には「まだストーリーがありません」だけ（持ち主の事情を言わない）、
+    /// 本人には札の中に「編集」。もう無い札の言葉は編集の画面と同じ
+    func testEmptyHighlightNote() throws {
+        let theirs = HighlightPlayerView.emptyNote(isMine: false)
+        XCTAssertEqual(theirs.title, L("まだストーリーがありません", "No stories yet"))
+        XCTAssertNil(theirs.actionTitle, "見る人に編集の一手を出した")
+        XCTAssertFalse(theirs.message.contains(L("アーカイブ", "archive")), "見る人に持ち主のアーカイブの話をした")
+        let mine = HighlightPlayerView.emptyNote(isMine: true)
+        XCTAssertEqual(mine.title, theirs.title)
+        XCTAssertEqual(mine.actionTitle, L("編集", "Edit"))
+        XCTAssertEqual(HighlightPlayerView.goneMessage, L("削除されたか、見られなくなりました。", "It was deleted or is no longer available."))
+        // 「もう一度」は共通の部品（`ErrorBanner` の中の `RetryButton`）。自前の `.bordered` を残さない
+        let player = try source("Features/Profile/HighlightPlayerView.swift")
+        XCTAssertFalse(player.contains(".buttonStyle(.bordered)"))
+        let editor = try source("Features/Profile/HighlightEditorView.swift")
+        XCTAssertTrue(editor.contains("EmptyState(title: HighlightPlayerView.goneTitle, message: HighlightPlayerView.goneMessage)"))
+        // 単位は「本」（ストーリーの数・見出しの「ストーリーハイライト 5本」とそろえる）
+        XCTAssertTrue(editor.contains("L(\"\\(picked.count)本を選択\""))
+        XCTAssertTrue(editor.contains("L(\"\\(index + 1)本目\""))
+        XCTAssertFalse(editor.contains("件を選択"))
+        // 一覧の字は JPFont（系統の字の直書きを残さない）
+        let list = String(player[player.range(of: "struct HighlightsListView")!.lowerBound...])
+        XCTAssertFalse(list.contains(".font(.subheadline") || list.contains(".font(.caption)") || list.contains(".font(.callout)"))
+        // 「＋」は文字の大きさの設定に合わせる（固定の 20pt にしない）
+        let row = try source("Features/Profile/HighlightsRow.swift")
+        XCTAssertFalse(row.contains(".font(.system(size: 20))"))
+    }
+
     // MARK: - 37 自分のハイライトの「…」
 
     func testOwnHighlightAlwaysHasTheTopMenu() {

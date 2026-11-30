@@ -31,6 +31,8 @@ struct NotificationsView: View {
     /// ストーリーへの返信の通知から開く返信の一覧（シート・2026-10-16）。`StoryRepliesSheet` は
     /// シートとして作られている（自分の見出しのバーを持つ）ので、積まずに下から出す
     @State private var repliesStory: StoryRepliesTarget?
+    /// メンションの通知から開くストーリー（1本だけ・全画面。DM の札から開くのと同じ形）
+    @State private var mentionedStory: Story?
     /// 「通知をオンにする」の帯（`ActivityPushBanner`・2026-10-11）から許可を尋ねている最中（二度押しで重ねない）
     @State private var isTurningOnPush = false
     @Environment(\.openURL) private var openURL
@@ -52,6 +54,7 @@ struct NotificationsView: View {
         .onChange(of: auth.userId) { _, _ in
             model.forget()
             route = nil
+            mentionedStory = nil
         }
         .navigationTitle(L("お知らせ", "Activity"))
         // 題は上のバーの真ん中に 17 の太字（板 Notifications の見出し・板 02 の Headline「ナビ、シートの題」）。
@@ -114,7 +117,8 @@ struct NotificationsView: View {
                                onOpenProfile: { route = .user($0) })
     }
 
-    /// 行き先を開く。ストーリーの返信の一覧だけシートで出す（ほかは積む）
+    /// 行き先を開く。ストーリーの返信の一覧はシート、メンションのストーリーは全画面、
+    /// 終わったストーリーは短い知らせで出す（ほかは積む）
     private func open(_ target: NotificationsViewModel.Route) {
         if case .findPhoto(let photoId, let commentId) = target {
             // 手元に無い写真は取り直して引き当てる。無ければ（見られない・消えた・読めない）開かずに言う
@@ -125,6 +129,15 @@ struct NotificationsView: View {
                     toasts.show(StorySharedPhoto.unavailableMessage, kind: .failure)
                 }
             }
+            return
+        }
+        if case .storyEnded = target {
+            toasts.show(DMText.storyEnded, kind: .info)
+            return
+        }
+        if case .story(let story) = target {
+            repliesStory = nil
+            mentionedStory = story
             return
         }
         if case .storyReplies(let storyId) = target {
@@ -155,10 +168,12 @@ struct NotificationsView: View {
         case .light:
             // 光と天気の知らせ（プッシュだけ）→ 行きたい場所の光（板 LightAlert）
             LightForecastView()
-        case .storyReplies:
-            // **ここへは来ない**: 返信の一覧は必ずシートで出す（`open` が `route` に入れない）。
-            // `StoryRepliesSheet` は自分の `NavigationStack` を持つので、積むと入れ子になる。何も出さない
+        case .storyReplies, .story, .storyEnded:
+            // **ここへは来ない**: 返信の一覧はシート、ストーリーは全画面、終わった知らせは短い知らせで出す
+            // （`open` が `route` に入れない）。`StoryRepliesSheet` は自分の `NavigationStack` を持つので、積むと入れ子になる
             EmptyView()
+        case .conversation(let id):
+            DMConversationView(conversationId: id)
         }
     }
 
@@ -271,6 +286,9 @@ struct NotificationsView: View {
         }
         .sheet(item: $repliesStory) { target in
             StoryRepliesLoader(storyId: target.storyId)
+        }
+        .fullScreenCover(item: $mentionedStory) { story in
+            StoryViewerView(stories: [story], startIndex: 0, viewerId: auth.userId)
         }
         // 許可の段階をまだ読んでいなければ読む（帯を出すか決める。前面に戻ったときは `PushCenter.use` が読み直す）
         .task { if push.permission == .unknown { await push.refreshAuthorization() } }
@@ -599,6 +617,12 @@ final class NotificationsViewModel: ObservableObject {
         /// 手元の一覧に無い写真（範囲を絞った写真・一覧の控えが古い）。押したら取り直して引き当て、
         /// 無ければ「今は開けません」（コメントへの返信だけ・札 #541）
         case findPhoto(photoId: String, commentId: String?)
+        /// まだ出ているストーリーを1本だけ開く（メンションされたストーリー・2026-11-30）
+        case story(Story)
+        /// メッセージの会話（終わったストーリーへの文字の返信が受信箱に入っていた回・2026-11-30）
+        case conversation(String)
+        /// 終わったストーリーへの返信。押すと「ストーリーは終了しました」と言う（押して何も起きない行にしない）
+        case storyEnded
         case none
     }
 
@@ -615,6 +639,9 @@ final class NotificationsViewModel: ObservableObject {
         case storyReplies(String)
         case comment(Photo, fromPublicFeed: Bool, commentId: String)
         case findPhoto(photoId: String, commentId: String?)
+        case story(Story)
+        case conversation(String)
+        case storyEnded
 
         static func == (lhs: Route, rhs: Route) -> Bool {
             switch (lhs, rhs) {
@@ -625,6 +652,9 @@ final class NotificationsViewModel: ObservableObject {
             case (.shelf, .shelf): return true
             case (.light, .light): return true
             case let (.storyReplies(a), .storyReplies(b)): return a == b
+            case let (.story(a), .story(b)): return a.id == b.id
+            case let (.conversation(a), .conversation(b)): return a == b
+            case (.storyEnded, .storyEnded): return true
             default: return false
             }
         }
@@ -645,6 +675,12 @@ final class NotificationsViewModel: ObservableObject {
                 hasher.combine(5); hasher.combine(photo.id); hasher.combine(fromPublicFeed); hasher.combine(commentId)
             case .findPhoto(let photoId, let commentId):
                 hasher.combine(6); hasher.combine(photoId); hasher.combine(commentId)
+            case .story(let story):
+                hasher.combine(7); hasher.combine(story.id)
+            case .conversation(let id):
+                hasher.combine(8); hasher.combine(id)
+            case .storyEnded:
+                hasher.combine(9)
             }
         }
     }
@@ -674,6 +710,9 @@ final class NotificationsViewModel: ObservableObject {
     /// **まだ出ている自分のストーリー**の id（`GET /stories` のうち自分の行）。ストーリーへの返信の
     /// 行き先を決めるのに使う（2026-10-16）。nil は「まだ分からない」——押せないまま出す
     @Published private(set) var liveStoryIds: Set<String>?
+    /// **まだ出ているほかの人のストーリー**（同じ `GET /stories` の自分以外の行・id → 1本）。メンションの行き先を
+    /// 決めるのに使う（2026-11-30）。nil は「まだ分からない」——メンションは今までどおり投稿者のプロフィールへ
+    @Published private(set) var othersLiveStories: [String: Story]?
     @Published private(set) var isLoading = false
     @Published var errorMessage: String?
     /// フォローバックの失敗。**読み込みの失敗（`errorMessage`）と分ける**——同じ所に出すと
@@ -719,6 +758,7 @@ final class NotificationsViewModel: ObservableObject {
         firstReactions = [:]
         following = nil
         liveStoryIds = nil
+        othersLiveStories = nil
         isLoading = false
         errorMessage = nil
         followBackError = nil
@@ -728,10 +768,18 @@ final class NotificationsViewModel: ObservableObject {
     func setFeedForTesting(_ photos: [Photo]) { feed = photos }
     func setMineForTesting(_ photos: [Photo]) { mine = photos }
     func setLiveStoryIdsForTesting(_ ids: Set<String>?) { liveStoryIds = ids }
+    func setOthersLiveStoriesForTesting(_ stories: [Story]?, viewerId: String = "me") {
+        othersLiveStories = stories.map { Self.othersLiveStories($0, viewerId: viewerId) }
+    }
 
     /// 自分のストーリーのうち、まだ出ているものの id（一覧の自分の行だけ）
     nonisolated static func liveStoryIds(_ stories: [Story], viewerId: String) -> Set<String> {
         Set(stories.filter { $0.userId == viewerId }.map(\.id))
+    }
+
+    /// まだ出ているほかの人のストーリー（id → 1本）。同じ id が2度来たら先の方
+    nonisolated static func othersLiveStories(_ stories: [Story], viewerId: String) -> [String: Story] {
+        Dictionary(stories.filter { $0.userId != viewerId }.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     }
 
     /// 行き先を決める。
@@ -745,17 +793,25 @@ final class NotificationsViewModel: ObservableObject {
     ///   いいね・コメントと同じ（公開でしか届かないので、ふつうは公開一覧に居る）
     /// - ストーリーへの返信は、**そのストーリーがまだ出ている間だけ**自分の返信の一覧（2026-10-16）。
     ///   サーバーは `photoId` にストーリーの id を入れて送る（`api-user/src/storyReplies.ts`）。
-    ///   消えた（24時間・削除）・分からない間は押せないまま（空振りの一覧を開かない）
+    ///   終わった（24時間・削除）と分かったら、受信箱に入った会話（`dmConvId`）があればそこ、無ければ押すと
+    ///   「ストーリーは終了しました」と言う（2026-11-30・押して何も起きない行にしない）。
+    ///   出ているか分からない間は、会話があればそこ、無ければ押せないまま（終わったと嘘を言わない）
+    /// - メンションは、そのストーリーがまだ出ていればその1本を直接開く（押す回数 2→1・2026-11-30）。
+    ///   終わった・分からない間は投稿者のプロフィール
     /// - 新しいメダルは自分のバッジの棚（知らない鍵は行が描かれないので押せない）
     /// - 光と天気の知らせ（プッシュだけ）は行きたい場所の光。Pro でなくなっていたら、その画面が
     ///   「Pro の機能です」と言う（ここでは Pro かを見ない——見るのはサーバー）
     func destination(for notification: AppNotification) -> Destination {
         switch notification.kind {
         case .follow, .storymention:
-            // メンションは投稿者（`byId`）のプロフィールへ（2026-11-09）
-            if let id = notification.targetUserId ?? notification.byId, notification.deleted != true {
-                return .user(id)
+            guard notification.deleted != true else { return .none }
+            // メンションされたストーリーがまだ出ていれば、その1本へ（投稿者が違う行は開かない）
+            if notification.kind == .storymention, let storyId = notification.photoId,
+               let story = othersLiveStories?[storyId], story.userId == notification.byId {
+                return .story(story)
             }
+            // フォローは相手、メンションは投稿者（`byId`）のプロフィールへ（2026-11-09）
+            if let id = notification.targetUserId ?? notification.byId { return .user(id) }
             return .none
         // 紹介（`storyshare`）は紹介された自分の写真、返信（`commentreply`）はコメントの付いた写真（札 #541）
         case .like, .comment, .inspired, .storyshare, .commentreply:
@@ -781,8 +837,11 @@ final class NotificationsViewModel: ObservableObject {
         case .light:
             return .light
         case .storyreply:
-            guard let id = notification.photoId, liveStoryIds?.contains(id) == true else { return .none }
-            return .storyReplies(id)
+            if let id = notification.photoId, liveStoryIds?.contains(id) == true { return .storyReplies(id) }
+            if let conversation = notification.dmConvId { return .conversation(conversation) }
+            // 終わったと分かったときだけ言う（分からない間・どのストーリーか分からない行は押せないまま）
+            if notification.photoId != nil, liveStoryIds != nil { return .storyEnded }
+            return .none
         case .none:
             return .none
         }
@@ -809,6 +868,9 @@ final class NotificationsViewModel: ObservableObject {
         case .comment(let photo, let fromPublicFeed, let commentId):
             return .comment(photo, fromPublicFeed: fromPublicFeed, commentId: commentId)
         case .findPhoto(let photoId, let commentId): return .findPhoto(photoId: photoId, commentId: commentId)
+        case .story(let story): return .story(story)
+        case .conversation(let id): return .conversation(id)
+        case .storyEnded: return .storyEnded
         case .none: return nil
         }
     }
@@ -831,13 +893,15 @@ final class NotificationsViewModel: ObservableObject {
         following = Set(ids)
     }
 
-    /// まだ出ている自分のストーリーを読む（ストーリーへの返信の行き先・2026-10-16）。
-    /// 返信の行が無ければ読みに行かない。人が替わった後に返った答えは書かない
+    /// まだ出ているストーリーを読む（返信の行き先・2026-10-16、メンションの行き先・2026-11-30）。
+    /// 返信・メンションの行が無ければ読みに行かない。人が替わった後に返った答えは書かない
     private func loadLiveStories(_ items: [AppNotification], environment: AppEnvironment,
                                  viewerId: String?, era: Int) async {
-        guard let me = viewerId, !me.isEmpty, items.contains(where: { $0.kind == .storyreply }) else { return }
+        guard let me = viewerId, !me.isEmpty,
+              items.contains(where: { $0.kind == .storyreply || $0.kind == .storymention }) else { return }
         guard let stories = try? await environment.stories.list(), era == userEra else { return }
         liveStoryIds = Self.liveStoryIds(stories, viewerId: me)
+        othersLiveStories = Self.othersLiveStories(stories, viewerId: me)
     }
 
     /// フォローバックを出すか。**フォロー中が分からない間（nil）は出さない**
