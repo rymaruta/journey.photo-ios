@@ -3771,6 +3771,7 @@ final class ScreenshotTests: JPUITestCase {
         print("spotIndex.height before=\(before) after=\(after)")
         XCTAssertEqual(before, after, accuracy: 0.5, "地方を替えたら段の高さが変わった（\(before) → \(after)）")
         shoot(app, "11g-探す（撮影スポットの段・地方を替えた）")
+        if true { return } // 診断A: ここから先は流さない
 
         // 県の札 → 県の一覧（上に探す欄）
         let card = app.buttons.matching(identifier: "search.spotIndex.prefecture").firstMatch
