@@ -102,6 +102,56 @@ class HangSampleTests(unittest.TestCase):
         time.sleep(1)
         self.assertEqual(self.log.read_text().count("主スレッドが返らない"), 1)
 
+    def test_animation_timeout_also_takes_the_stack(self):
+        # 札 #776・run 1944 の行そのもの（見本の地図のタブを押したあと、主スレッドが 8 分返らなかった）
+        self.append("    t =    84.47s App animations complete notification not received, will attempt to continue.")
+        self.wait_for(f"pid={self.app.pid} 主スレッドが返らない（idle にならない）。積みを取る")
+        self.wait_for("VisitedMapModel.persist()")
+
+
+class HangSampleSlowToolTests(unittest.TestCase):
+    """札 #776: CI の Mac では sample が 10 秒で終わらず（run 1944・1958 の終わりの値 137）、積みが一度も取れなかった。
+    既定の上限で、10 秒より遅い sample の積みも取れること"""
+
+    def test_sample_slower_than_ten_seconds_still_gives_the_stack(self):
+        with tempfile.TemporaryDirectory() as name:
+            d = pathlib.Path(name)
+            log = d / "xcodebuild-full.log"
+            log.write_text("")
+            tool = d / "slow-sample"
+            tool.write_text(
+                "#!/bin/bash\n"
+                'out=""; while [ $# -gt 0 ]; do [ "$1" = -file ] && out="$2"; shift; done\n'
+                "sleep 12\n"
+                'printf "Call graph:\\n    10 Thread_1   DispatchQueue_1: com.apple.main-thread  (serial)\\n'
+                '    + 10 SlowFrame.run()  (in JourneyPhoto.debug.dylib)\\n" > "$out"\n')
+            tool.chmod(0o755)
+            app = subprocess.Popen(["sleep", "62.5"])
+            env = dict(os.environ, HANG_SAMPLE_TOOL=str(tool), HANG_SAMPLE_APP_PATTERN="sleep 62.5",
+                       HANG_SAMPLE_GONE_MARK=str(d / "last-gone"))
+            env.pop("HANG_SAMPLE_LIMIT", None)
+            watcher = subprocess.Popen(["bash", str(SCRIPT), str(log)], env=env, stdout=subprocess.PIPE,
+                                       stderr=subprocess.STDOUT, text=True, start_new_session=True)
+            try:
+                deadline = time.time() + 10
+                while "見張りを始めた" not in log.read_text() and time.time() < deadline:
+                    time.sleep(0.1)
+                with log.open("a") as f:
+                    f.write("    t =    97.34s         App event loop idle notification not received, will attempt to continue.\n")
+                deadline = time.time() + 25
+                while "SlowFrame.run()" not in log.read_text() and time.time() < deadline:
+                    time.sleep(0.2)
+                text = log.read_text()
+                self.assertIn("SlowFrame.run()", text, f"10 秒より遅い sample の積みが出ない:\n{text}")
+                self.assertNotIn("Broken pipe", text)
+            finally:
+                app.kill()
+                try:
+                    os.killpg(watcher.pid, 9)
+                except ProcessLookupError:
+                    pass
+                watcher.wait()
+
 
 if __name__ == "__main__":
     unittest.main()
