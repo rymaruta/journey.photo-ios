@@ -584,7 +584,9 @@ if testflight_yml.exists() and pr_yml.exists():
         for tool in ("xcrun", "xcodebuild"):
             Path(tmp, tool).write_text(
                 '#!/bin/sh\nprintf "%s\\n" "$(basename "$0") $*" >> "$FAKE_CALLS"\n'
-                'case "$*" in *"list devices booted"*) echo "    iPhone Test (X) (Booted)";; esac\n', encoding="utf-8")
+                'case "$*" in *"list devices booted"*) echo "    iPhone Test (X) (Booted)";;\n'
+                '  *"list devices available -j"*) echo \'{"devices": {"r": [{"name": "iPhone Test", "udid": "U1", '
+                '"isAvailable": true}]}}\';; esac\n', encoding="utf-8")
             Path(tmp, tool).chmod(0o755)
         products = Path(tmp, "Products")
         Path(products, "Debug-iphonesimulator/JourneyPhoto.app").mkdir(parents=True)
@@ -593,23 +595,29 @@ if testflight_yml.exists() and pr_yml.exists():
                "XCODE_LOG": str(Path(tmp, "x.log")), "FAKE_CALLS": str(calls), "WARM_OPEN_SECONDS": "0",
                "XCTESTRUN": str(Path(products, "a.xctestrun"))}
         seen = {}
-        for mode, extra in (("build", {"XCTESTRUN": ""}), ("unit", {})):
+        # App Store 用の絵の回（`STORE_STATUS_BAR=1`）は単体を流さないので、UI の段でも温める（2026-11-29・run 1939・1944・1949）。
+        # いつもの UI の段は単体のあとなので温めない（温め直すと1台 2.5〜7.6 分延びる）
+        for key, mode, extra in (("build", "build", {"XCTESTRUN": ""}), ("unit", "unit", {}),
+                                 ("ui", "ui", {"STORE_STATUS_BAR": ""}), ("store", "ui", {"STORE_STATUS_BAR": "1"})):
             calls.write_text("", encoding="utf-8")
-            args = ["bash", str(ROOT / "Tools/xcode-test.sh"), mode] + ([str(Path(tmp, "u.xcresult"))] if mode == "unit" else [])
+            args = ["bash", str(ROOT / "Tools/xcode-test.sh"), mode] + ([str(Path(tmp, "u.xcresult"))] if mode != "build" else [])
             run = _sp.run(args, capture_output=True, text=True, timeout=120, env={**env, **extra})
-            seen[mode] = [line for line in calls.read_text(encoding="utf-8").splitlines()
-                          if not line.startswith("xcrun simctl list")]
+            seen[key] = [line for line in calls.read_text(encoding="utf-8").splitlines()
+                         if not line.startswith("xcrun simctl list")]
             if run.returncode != 0:
-                fail(f"Tools/xcode-test.sh {mode} が偽の xcrun で落ちました: {run.stderr[-300:]}")
+                fail(f"Tools/xcode-test.sh {key} が偽の xcrun で落ちました: {run.stderr[-300:]}")
         # 組む段の間に起こすと、初めての起動の重い仕事とぶつかって組む段が 3倍に延びた（run 1886）
         if any(line.startswith("xcrun simctl") for line in seen["build"]):
             fail(f"Tools/xcode-test.sh build がシミュレーターに触っています（組む段が延びる・run 1886）: {seen['build']}")
-        unit = seen["unit"]
-        firsts = [next((i for i, line in enumerate(unit) if line.startswith(head)), -1)
-                  for head in ("xcrun simctl bootstatus iPhone Test", "xcrun simctl install iPhone Test",
-                               "xcodebuild ")]
-        if -1 in firsts or firsts != sorted(firsts):
-            fail(f"Tools/xcode-test.sh unit が、起動しきるのを待ってアプリを入れてから xcodebuild を呼んでいません: {unit}")
+        for key in ("unit", "store"):
+            got = seen[key]
+            firsts = [next((i for i, line in enumerate(got) if line.startswith(head)), -1)
+                      for head in ("xcrun simctl bootstatus iPhone Test", "xcrun simctl install iPhone Test",
+                                   "xcodebuild ")]
+            if -1 in firsts or firsts != sorted(firsts):
+                fail(f"Tools/xcode-test.sh {key} が、起動しきるのを待ってアプリを入れてから xcodebuild を呼んでいません: {got}")
+        if any(line.startswith("xcrun simctl install") for line in seen["ui"]):
+            fail(f"Tools/xcode-test.sh ui が、単体のあとなのに温め直しています（段が延びる）: {seen['ui']}")
     # 配信時の自動選択と、storeShots の絵に要るテストだけの指定を検査する（2026-11-22・札 #604）。
     scope = step_block(flow, "どこまで流すかを決める") or ""
     for required in ('SCREENS="auto"', 'SCREENS="none"',
