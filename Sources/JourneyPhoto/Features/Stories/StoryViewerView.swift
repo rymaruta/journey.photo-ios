@@ -128,6 +128,12 @@ struct StoryViewerView: View {
     @State private var dmGate: DMReplyGate?
     /// 返信を断った訳（URL・3通を使い切った）。欄の上に出す（入力は消さない・板の案 D）
     @State private var replyRefusal: String?
+    /// 返信を送れなかった（圏外・サーバーの失敗）。**欄のすぐ上に危険の色で出し、「もう一度送る」を置く**
+    /// （板 DesignSystem 06「起きた所のすぐ上に、危険の色で。トーストにしない」・2026-11-30）。打った文は欄に残す
+    @State private var replyFailure: StoryPlayback.ReplyFailure?
+    /// 打ちかけの返信（1本ごと・`StoryPlayback.ReplyDrafts`）。**別の1本へ移っても消さず、戻ったら欄に戻す**。
+    /// 人から人への並びでは `StoryReelView` が覚えて渡す（`sentReactions` と同じ形）
+    @State private var replyDrafts: StoryPlayback.ReplyDrafts
     /// 送った直後の「送りました ›メッセージを見る」の会話（板の案 C・4秒）
     @State private var sentConversation: String?
     /// 「メッセージを見る」で開いた会話（シート）
@@ -218,6 +224,9 @@ struct StoryViewerView: View {
     /// 外（並び）が覚えている反応。**変わったら写し直す**——返事を待つ間に人を回して戻ると、作り直した
     /// 閲覧画面は塗った写しを持ち、あとで届いた失敗（並びの `rollback`）を知らずに塗ったままだった
     let providedReactions: StoryPlayback.SentReactions
+    /// 打ちかけの返信が変わった（ストーリー id・文）。**人を行き来して閲覧画面が作り直されても書きかけを
+    /// 消さない**ため（`StoryReelView` が覚えて `replyDrafts` で戻す）
+    let onDraftChange: ((String, String) -> Void)?
 
     init(stories: [Story], startIndex: Int, viewerId: String?,
          highlight: HighlightContext? = nil,
@@ -234,6 +243,8 @@ struct StoryViewerView: View {
          sentReactions: StoryPlayback.SentReactions = StoryPlayback.SentReactions(),
          onReacted: ((String, String) -> Void)? = nil,
          onReactionFailed: ((String, String) -> Void)? = nil,
+         replyDrafts: StoryPlayback.ReplyDrafts = StoryPlayback.ReplyDrafts(),
+         onDraftChange: ((String, String) -> Void)? = nil,
          onSeen: ((String) -> Void)? = nil,
          onDeleted: ((String) -> Void)? = nil,
          onPhotoDeleted: ((String) -> Void)? = nil) {
@@ -260,6 +271,10 @@ struct StoryViewerView: View {
         self.onSeen = onSeen
         let start = stories.indices.contains(startIndex) ? startIndex : 0
         _index = State(initialValue: start)
+        _replyDrafts = State(initialValue: replyDrafts)
+        self.onDraftChange = onDraftChange
+        // 開いた1本に書きかけがあれば欄に戻す（人を回して戻ってきた）
+        _reply = State(initialValue: stories.indices.contains(start) ? replyDrafts.text(on: stories[start].id) : "")
         _mediaReady = State(initialValue: stories.indices.contains(start) ? stories[start].isVideo : false)
     }
 
@@ -286,8 +301,15 @@ struct StoryViewerView: View {
             isSending: isSending,
             mediaReady: mediaReady,
             // 前面に居ない間は止める（動画も止まり、戻ると続きから）
-            inBackground: !isForeground
+            inBackground: !isForeground,
+            // 送っていない返信が欄に残っている間も止める（2026-11-30・札を出す）
+            draftHeld: draftHeld
         )
+    }
+
+    /// 送っていない返信が欄に残っていて、キーボードは閉じている（`StoryPlayback.draftHolds`）
+    private var draftHeld: Bool {
+        StoryPlayback.draftHolds(reply: reply, replyFocused: replyFocused, isSending: isSending)
     }
 
     /// 撮影スポットの索引（渡されたもの、無ければ自分で読んだもの）
@@ -365,7 +387,7 @@ struct StoryViewerView: View {
             syncSong(restart: false)
             settlePendingEnd()
         }
-        // 知らせが消えたら（2.5秒で消える）、待たせていた1本を進める
+        // 知らせが消えたら（`DMActionToast.duration` で消える）、待たせていた1本を進める
         .onChange(of: message) { _, _ in settlePendingEnd() }
         .onChange(of: holds) { _, now in isHeld = now }
         .onChange(of: providedReactions) { _, now in sentReactions = now }
@@ -823,9 +845,10 @@ struct StoryViewerView: View {
                     .padding(.bottom, 24)
                     .allowsHitTesting(false)
                     // **少しで消す。** 画面の外の知らせ（`ToastCenter`）は全画面の
-                    // 上には出ないので、ここで出して自分で片づける
+                    // 上には出ないので、ここで出して自分で片づける。長さは「送りました ›メッセージを見る」と
+                    // 同じ（`DMActionToast.duration`・2026-11-30 にそろえた。前は 2.5秒で、読み切る前に消えた）
                     .task(id: message) {
-                        try? await Task.sleep(nanoseconds: 2_500_000_000)
+                        try? await Task.sleep(for: DMActionToast.duration)
                         if !Task.isCancelled { self.message = nil }
                     }
             }
@@ -1025,7 +1048,7 @@ struct StoryViewerView: View {
                     } label: {
                         HStack(spacing: 4) {
                             Image(systemName: "mappin").font(JPFont.footnote)
-                            Text(L("観光スポットを見る", "See the photo spot")).font(JPFont.footnote)
+                            Text(L("観光スポットを見る", "See the tourist spot")).font(JPFont.footnote)
                             Image(systemName: "chevron.right").font(.caption.weight(.semibold))
                         }
                         .foregroundStyle(Color.white.opacity(StoryViewerMetrics.metaOpacity))
@@ -1036,12 +1059,12 @@ struct StoryViewerView: View {
                         .padding(.vertical, -15)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(L("観光スポットの画面を開く", "Open the photo spot"))
+                    .accessibilityLabel(L("観光スポットの画面を開く", "Open the tourist spot"))
                     .accessibilityIdentifier("story.viewer.spotEntry")
                 }
                 if let place {
                     if let spot = spotLink?.storyId == story.id ? spotLink?.spot : nil {
-                        // 撮影地 → 撮影スポットのガイド（「行きたい」もそこで押せる）
+                        // 撮影地 → 観光スポットの画面（「行きたい」もそこで押せる）
                         Button {
                             guideSpot = spot
                         } label: {
@@ -1062,7 +1085,7 @@ struct StoryViewerView: View {
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel(L("撮影地 \(place)。観光スポットの画面を開く",
-                                              "Location \(place). Open the photo spot"))
+                                              "Location \(place). Open the tourist spot"))
                     } else {
                         // 結べた行と同じく詰める（索引が届いた瞬間に文字が変わらないように）
                         photoMeta(symbol: "mappin", text: StorySpotLink.shortened(place))
@@ -1487,7 +1510,7 @@ struct StoryViewerView: View {
     /// 動画の終わり（読めずに諦めた回も）。`StoryPlayback.mediaEnded`
     ///
     /// **知らせ（「送りました」・失敗）が出ている間も待つ。** 進むと `go` が消し、
-    /// 一瞬も読めなかった。知らせは2.5秒で消え、そこで `settlePendingEnd` が進める
+    /// 一瞬も読めなかった。知らせは `DMActionToast.duration` で消え、そこで `settlePendingEnd` が進める
     private func mediaEnded(_ id: String) {
         switch StoryPlayback.mediaEnded(storyId: id, currentId: current?.id,
                                         frozen: frozen || message != nil,
@@ -1524,6 +1547,8 @@ struct StoryViewerView: View {
     /// 「送りました」・見た人・返信の一覧が別のストーリーの画面に出ないように
     private func go(to target: Int) {
         guard visible.indices.contains(target) else { return }
+        // 打ちかけの返信は消さずに覚え、移った先の書きかけを欄に戻す（2026-11-30・`StoryPlayback.ReplyDrafts`）
+        if let leaving = current?.id { replyDrafts.set(reply, on: leaving) }
         index = target
         // 反応の並びは前の1本のもの（開いたまま次へ持ち越さない）
         showReactions = false
@@ -1539,7 +1564,9 @@ struct StoryViewerView: View {
         mediaRetries = 0
         captionHidden = false
         mediaImageSize = nil
-        reply = ""
+        reply = replyDrafts.text(on: visible[target].id)
+        replyRefusal = nil
+        replyFailure = nil
         message = nil
         viewers = []
         replies = []
@@ -1591,7 +1618,7 @@ struct StoryViewerView: View {
             // `onChange(of: frozen)` の取りこぼしに備えて、ここでも合わせる
             syncClock(frozen: frozen)
             // 知らせ（「送りました」など）が出ている間は進めない（`go` が消して読めない）。
-            // 知らせは2.5秒で消える
+            // 知らせは `DMActionToast.duration` で消える
             // 読み上げが動いている間は送らない（`StoryPlayback.timeUp`）
             if StoryPlayback.timeUp(elapsed: clock.elapsed(at: Date()), duration: duration,
                                     frozen: frozen, messageShown: message != nil,
@@ -1671,7 +1698,7 @@ struct StoryViewerView: View {
     /// 札を出さず、見出し・足元・ひとことを隠す**（板 StoryViewerMenu・StoryDeleteConfirm）
     private var chrome: StoryPlayback.Chrome {
         StoryPlayback.chrome(longHeld: longHeld, paused: paused,
-                             overlayOpen: showMenu || showDeleteConfirm)
+                             overlayOpen: showMenu || showDeleteConfirm, draftHeld: draftHeld)
     }
 
     /// 画面全体の暗幕（v2 の板: 削除の確認 60%・「…」50%）。足元の黒帯と見出しの上まで敷く
@@ -1686,9 +1713,9 @@ struct StoryViewerView: View {
         replyFocused && overlayDimOpacity == 0 ? StoryViewerMetrics.replyDim : 0
     }
 
-    /// 読み上げで「止まっています」と言うか（長押し・一時停止・メニュー・削除の確認・返信を書いている間）
+    /// 読み上げで「止まっています」と言うか（長押し・一時停止・メニュー・削除の確認・返信を書いている間・書きかけがある間）
     private var spokenAsPaused: Bool {
-        paused || longHeld || showMenu || showDeleteConfirm || replyFocused
+        paused || longHeld || showMenu || showDeleteConfirm || replyFocused || draftHeld
     }
 
     /// 危ない操作の文字（ブロック・通報・削除）。**危険の色 `WebTheme.danger`（#F0565A）**。
@@ -1702,7 +1729,7 @@ struct StoryViewerView: View {
             Image(systemName: "pause.fill")
                 .font(JPFont.footnote)
             // 板 14
-            Text(StoryPlayback.pausedNote(pressing: chrome.pillSaysRelease))
+            Text(StoryPlayback.pausedNote(chrome.note))
                 .jpSystemFont(StoryViewerMetrics.smallTextSize)
                 .lineLimit(1)
                 .minimumScaleFactor(WebTheme.minimumScale(forTextSize: StoryViewerMetrics.smallTextSize))
@@ -1769,13 +1796,13 @@ struct StoryViewerView: View {
                 if items.contains(.block) {
                     // 「非表示」とは書かない。サーバーにあるのは両向きのブロックだけで、
                     // 片向きに隠す口は無い（相手からも見えなくなる）
-                    menuRow(symbol: "nosign", title: L("\(story.authorName) をブロック", "Block \(story.authorName)"),
+                    menuRow(symbol: "nosign", title: StoryPlayback.blockTitle(story.authorName),
                             danger: true) {
                         showBlockConfirm = true
                     }
                 }
                 if items.contains(.report) {
-                    menuRow(symbol: "flag", title: L("通報する", "Report"), danger: true) {
+                    menuRow(symbol: "flag", title: StoryPlayback.reportTitle, danger: true) {
                         reportingStory = story
                         showReport = true
                     }
@@ -1926,8 +1953,7 @@ struct StoryViewerView: View {
                 Text(L("このストーリーを削除しますか？", "Delete this story?"))
                     .font(JPFont.headline)
                 Text(keptPhotoId(story) == nil
-                     ? L("見た人の記録と返信も消えます。元に戻せません。",
-                         "Viewers and replies are deleted too. This can't be undone.")
+                     ? StoryPlayback.deleteMessage
                      : StoryPhotoLink.storyDeleteMessage(likes: keptCounts?.likes, comments: keptCounts?.comments))
                     .font(JPFont.footnote)
                     .foregroundStyle(WebTheme.muted2)
@@ -2135,6 +2161,10 @@ struct StoryViewerView: View {
                 if let replyRefusal {
                     // 型の境目（札 #596・`storyTypeBoundary`）
                     replyRefusalNote(replyRefusal).storyTypeBoundary()
+                } else if let replyFailure, replyFailure.storyId == story.id {
+                    // 送れなかった（板 DesignSystem 06: 起きた所のすぐ上に危険の色で・その場で「もう一度送る」）
+                    // 型の境目（札 #596・`storyTypeBoundary`）
+                    replyFailureNote(replyFailure, story: story).storyTypeBoundary()
                 }
                 HStack(spacing: 6) {
                     // 型の境目（札 #596・`storyTypeBoundary`）
@@ -2160,11 +2190,13 @@ struct StoryViewerView: View {
                 }
                 // 2026-10-16: 板 StoryViewerReply の並び「一言の候補 → 欄 → だれに届くか」。**欄の下**に置く。
                 // 2026-11-10（札 #505・画面案 A・B・E）: 返信はメッセージとして残るので、その一言に替えた。
+                // 2026-11-30: 返信の一覧の下と同じ言い方（`StoryPlayback.repliesStayInMessages`）。
                 // 承認前の相手には2行目で上限を先に伝える
                 if replyFocused {
-                    Text(L("返信はメッセージとして残ります", "Your reply stays in Messages"))
+                    Text(StoryPlayback.repliesStayInMessages)
                         .font(.caption)
                         .foregroundStyle(WebTheme.muted2)
+                        .fixedSize(horizontal: false, vertical: true)
                         .padding(.leading, 6)
                     if let note = replyGate(for: story)?.note(name: story.authorName) {
                         Text(note)
@@ -2232,6 +2264,43 @@ struct StoryViewerView: View {
         .accessibilityIdentifier("story.reply.refusal")
     }
 
+    /// 返信を送れなかった知らせ（板 DesignSystem 06: 危険の色・footnote 13・丸に！の印・トーストにしない）。
+    /// 形は断りの訳の札（`replyRefusalNote`）と同じ角 16 の札。**地は不透明の #1C1C1E**——札は写真の下の端に
+    /// かかることがあり、黒 55% の地では明るい写真の上で危険の色の字が 4.5:1 を切る（#1C1C1E の上で 5.0:1）。
+    /// 縁は危険の色 30%（退会の警告の札と同じ）。右に「もう一度送る」（当たり 44pt）
+    private func replyFailureNote(_ failure: StoryPlayback.ReplyFailure, story: Story) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: "exclamationmark.circle").accessibilityHidden(true)
+            Text(StoryPlayback.replyFailedMessage)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Button {
+                Task { await retryReply(failure, to: story) }
+            } label: {
+                Text(StoryPlayback.replyRetryTitle)
+                    .font(JPFont.footnote.weight(.semibold))
+                    .foregroundStyle(.white)
+                    // 見た目は札の高さのまま、押せる所は 44pt（上下に広げて並びは変えない）
+                    .padding(.vertical, 12)
+                    .contentShape(Rectangle())
+                    .padding(.vertical, -12)
+            }
+            .buttonStyle(.plain)
+            .disabled(isSending)
+            .opacity(isSending ? 0.4 : 1)
+            .accessibilityIdentifier("story.reply.retry")
+        }
+        .font(JPFont.footnote)
+        .foregroundStyle(Self.storyDanger)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(WebTheme.surface4, in: RoundedRectangle(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 16)
+            .strokeBorder(Self.storyDanger.opacity(0.3), lineWidth: JPStroke.hairline))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("story.reply.failure")
+    }
+
     /// 返信欄（線だけの丸い欄・書いている間は暗い地）。`footer` から分けた（札 #596）
     private func replyField(for story: Story) -> some View {
         JPTextField(L("返信する", "Reply"), text: $reply)
@@ -2239,8 +2308,15 @@ struct StoryViewerView: View {
             .onChange(of: reply) { old, value in
                 let kept = PostLimits.limited(old: old, new: value, limit: PostLimits.storyReply)
                 if kept != value { reply = kept }
-                // 打ち直したら断りの訳を消す（URL を消した・書き直した）
+                // 打ち直したら断りの訳・送れなかった知らせを消す（URL を消した・書き直した）
                 if replyRefusal != nil, value != old { replyRefusal = nil }
+                if replyFailure?.clearsOnEdit == true, value != old { replyFailure = nil }
+                // 書きかけを覚える（人を回して戻っても欄に戻す・`StoryReelView`）。**今の1本の id で**
+                // （`go(to:)` が欄を入れ替えたときも、ここが読むのは移った先の id）
+                if let id = current?.id {
+                    replyDrafts.set(kept, on: id)
+                    onDraftChange?(id, kept)
+                }
             }
             .accessibilityLabel(L("\(story.authorName) さんに返信", "Reply to \(story.authorName)"))
             .font(.subheadline)
@@ -2342,7 +2418,7 @@ struct StoryViewerView: View {
         !reply.trimmingCharacters(in: .whitespaces).isEmpty
     }
 
-    /// 出す返信の数。**文章の返信だけ**（反応は「いいね」に数える）。
+    /// 出す返信の数。**文章の返信だけ**（反応は「リアクション」に数える）。
     /// 一覧をまだ読めていなければサーバーの `replyCount`（反応も含む数）
     private func replyBadge(for story: Story) -> Int? {
         if repliesLoaded { return replies.textReplies.count }
@@ -2410,7 +2486,7 @@ struct StoryViewerView: View {
         .accessibilityHidden(true)
     }
 
-    /// 反応（左）。顔と「見た人 N」、下に「いいね N」。押すと反応の画面。
+    /// 反応（左）。顔と「見た人 N」「リアクション N」。押すと反応の画面。
     /// **読み込み中も場所を取る**——読み終えてから出すと、右の丸が押す直前にずれる。
     /// まだ誰も見ていないときは顔の代わりに目の印を置き、0 を並べない
     private var insightsButton: some View {
@@ -2427,7 +2503,7 @@ struct StoryViewerView: View {
                 } else {
                     viewerFaces
                 }
-                // v2 StoryMine: **「見た人 12　いいね 4」を1行に**。名札は 13 の灰、数は 15 の SF 600 の白
+                // v2 StoryMine: **「見た人 12　リアクション 4」を1行に**（2026-11-30 に「いいね」から。反応は6つある）。名札は 13 の灰、数は 15 の SF 600 の白
                 // （数は合図ではないので白・件数バッジだけ真鍮）
                 HStack(alignment: .firstTextBaseline, spacing: JPSpace.s) {
                     if viewersLoaded != true {
@@ -2438,11 +2514,11 @@ struct StoryViewerView: View {
                         Text(L("まだ誰も見ていません", "No views yet"))
                             .font(JPFont.bodyEmphasis)
                     } else {
-                        ownCount(L("見た人", "Viewers"), viewers.count)
-                        // **返信を読めていなければ「いいね」の数は言わない**
+                        ownCount(StoryInsightsView.viewersTitle, viewers.count)
+                        // **返信を読めていなければリアクションの数は言わない**
                         // （読めなかった回に空の一覧から「いいね 0」と言い切っていた）
                         if repliesLoaded {
-                            ownCount(L("いいね", "Likes"), replies.reactionCount)
+                            ownCount(StoryInsightsView.reactionsTitle, replies.reactionCount)
                         }
                     }
                 }
@@ -2471,7 +2547,7 @@ struct StoryViewerView: View {
         }
     }
 
-    /// 誰も見ておらず、いいねも（読めた範囲で）無い
+    /// 誰も見ておらず、リアクションも（読めた範囲で）無い
     private var isQuiet: Bool {
         viewers.isEmpty && (!repliesLoaded || replies.reactionCount == 0)
     }
@@ -2483,8 +2559,8 @@ struct StoryViewerView: View {
         // 英語は1つなら単数（「1 viewers」「1 likes」にしない）
         let seen = L("見た人 \(viewers.count)人", viewers.count == 1 ? "1 viewer" : "\(viewers.count) viewers")
         guard repliesLoaded else { return seen }
-        let likes = replies.reactionCount
-        return seen + L("、いいね \(likes)", likes == 1 ? ", 1 like" : ", \(likes) likes")
+        let reactions = replies.reactionCount
+        return seen + L("、リアクション \(reactions)", reactions == 1 ? ", 1 reaction" : ", \(reactions) reactions")
     }
 
     /// 返信（届いた返信の一覧）。**丸い吹き出し**（`message`・メッセージの App と同じ形）。
@@ -2705,14 +2781,17 @@ struct StoryViewerView: View {
         // 承認前の会話に写せない返信は送らない（3通を使い切った・URL。板の案 D・E）
         if let gate = replyGate(for: story) {
             if gate.limitReached {
+                replyFailure = nil
                 replyRefusal = gate.note(name: story.authorName)
                 return
             }
             if gate.refusesURL(in: text) {
+                replyFailure = nil
                 replyRefusal = DMReplyGate.urlRefusal
                 return
             }
         }
+        replyFailure = nil
         isSending = true
         defer { isSending = false }
         do {
@@ -2736,8 +2815,15 @@ struct StoryViewerView: View {
             // 言葉の判定の断り（2026-11-26）: 欄の下に出す。書いた文は欄に残す（打ち直させない）
             replyRefusal = APIError.contentRejectedText()
         } catch {
-            message = (error as? LocalizedError)?.errorDescription ?? L("送れませんでした", "Couldn't send")
+            // 2026-11-30: 写真の下の知らせ（`message`）は遠く、すぐ消えて「黙って失敗した」に見えた。
+            // 欄のすぐ上に危険の色で残し、「もう一度送る」を置く。打った文は欄に残す
+            replyFailure = StoryPlayback.ReplyFailure(storyId: story.id, text: text, fromDraft: clearsDraft)
         }
+    }
+
+    /// 「もう一度送る」。欄の文を送った回は欄の今の文、一言の候補はその文を送り直す
+    private func retryReply(_ failure: StoryPlayback.ReplyFailure, to story: Story) async {
+        await sendReply(failure.retryText(draft: reply), to: story, clearsDraft: failure.fromDraft)
     }
 
     /// 残している間も止める（Web の `keeping`）。終わる前に次へ送られると
@@ -2915,6 +3001,7 @@ extension StoryViewerView {
             ("replyReactionRow", D.name(v.replyReactionRow(for:))),
             ("quickReplyRow", D.name(v.quickReplyRow(for:))),
             ("replyRefusalNote", D.name(v.replyRefusalNote(_:))),
+            ("replyFailureNote", D.name(v.replyFailureNote(_:story:))),
             ("replyField", D.name(v.replyField(for:))),
             ("heartImage", D.name(v.heartImage(for:))),
             ("heartButton", D.name(v.heartButton(for:))),

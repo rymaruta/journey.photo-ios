@@ -199,11 +199,13 @@ enum StoryPlayback {
         return elapsed >= duration
     }
 
+    /// - Parameter draftHeld: 送っていない返信が欄に残っている（`draftHolds`）。**キーボードを閉じても
+    ///   止めたまま**にする——進むと書きかけが画面から消え、送ったのか消えたのか分からなかった
     static func isFrozen(pressing: Bool, paused: Bool, menuOpen: Bool, sheetOpen: Bool,
                          replyFocused: Bool, isSending: Bool, mediaReady: Bool,
-                         inBackground: Bool = false) -> Bool {
+                         inBackground: Bool = false, draftHeld: Bool = false) -> Bool {
         pressing || paused || menuOpen || sheetOpen || replyFocused || isSending || !mediaReady
-            || inBackground
+            || inBackground || draftHeld
     }
 
     /// 時計の見回りの間で、**数えてよい長さの上限**。
@@ -719,27 +721,73 @@ enum StoryPlayback {
     struct Chrome: Equatable {
         let hidesChrome: Bool
         let showsPill: Bool
-        /// 札の言い方。長押しなら「指を離すと」
-        let pillSaysRelease: Bool
+        /// 札の言い方（`pausedNote`）
+        let note: PauseNote
     }
 
-    static func chrome(longHeld: Bool, paused: Bool, overlayOpen: Bool) -> Chrome {
+    /// 札の言い方。何で止まっているかで、どうすれば続くかを言い分ける
+    enum PauseNote: Equatable {
+        /// 長押しで止めた（指を離すと続く）
+        case release
+        /// メニューの「一時停止」で止めた（押すと続く）
+        case tap
+        /// 送っていない返信が欄に残っている（送るか消すまで止める・2026-11-30 判断）
+        case draft
+    }
+
+    /// - Parameter draftHeld: 送っていない返信が欄に残っていて、キーボードは閉じている（`draftHolds`）。
+    ///   **見出しと足元は隠さない**（返信欄に手が届かなくなる）。札だけで止まっていることを言う
+    static func chrome(longHeld: Bool, paused: Bool, overlayOpen: Bool, draftHeld: Bool = false) -> Chrome {
         guard !overlayOpen else {
-            return Chrome(hidesChrome: true, showsPill: false, pillSaysRelease: false)
+            return Chrome(hidesChrome: true, showsPill: false, note: .tap)
         }
+        // 長押しだけなら「指を離すと」。メニューでも止めているなら離しても続かないので「押すと」。
+        // 書きかけがあると、離しても押しても続かないので、書きかけの話をする
+        let note: PauseNote = draftHeld ? .draft : (longHeld && !paused ? .release : .tap)
         return Chrome(hidesChrome: longHeld,
-                      showsPill: longHeld || paused,
-                      // 両方立っているときは、離しても続かないので「押すと」
-                      pillSaysRelease: longHeld && !paused)
+                      showsPill: longHeld || paused || draftHeld,
+                      note: note)
     }
 
     /// 止めている間に出す札の文言。**長押しなら「指を離すと」、メニューから
     /// 止めたなら「押すと」**——メニューで止めた人に「指を離すと」と言っても
-    /// 離す指が無い
-    static func pausedNote(pressing: Bool) -> String {
-        pressing
-            ? L("一時停止中 — 指を離すと続きから", "Paused — release to continue")
-            : L("一時停止中 — 押すと続きから", "Paused — tap to continue")
+    /// 離す指が無い。書きかけの返信で止めているなら、そう言う
+    static func pausedNote(_ note: PauseNote) -> String {
+        switch note {
+        case .release: return L("一時停止中 — 指を離すと続きから", "Paused — release to continue")
+        case .tap: return L("一時停止中 — 押すと続きから", "Paused — tap to continue")
+        case .draft: return L("一時停止中 — 書きかけの返信があります", "Paused — you have an unsent reply")
+        }
+    }
+
+    /// 書きかけの返信で止めるか。**文字が入っていて、打っていない（キーボードを閉じた）・送っていない間。**
+    /// 打っている間・送っている間は、それぞれ別の理由（`replyFocused`・`isSending`）で止まっていて札は出さない
+    static func draftHolds(reply: String, replyFocused: Bool, isSending: Bool) -> Bool {
+        !replyFocused && !isSending && ReplyDrafts.hasText(reply)
+    }
+
+    /// 打ちかけの返信（ストーリー id → 文）。**別の1本へ移っても消さず、戻ったら欄に戻す**（2026-11-30 判断）。
+    ///
+    /// 以前は `go(to:)` が欄を空にしていたので、打ちかけのまま次へ進む（右を押す・時間が来る）と文が消えた。
+    /// 人から人への並びでは `StoryReelView` が覚えて渡す（`SentReactions` と同じ形・人を回して戻っても忘れない）。
+    /// 並びを閉じたら忘れる（端末には残さない）
+    struct ReplyDrafts: Equatable {
+        private var drafts: [String: String] = [:]
+
+        init() {}
+
+        /// その1本の書きかけ（無ければ空）
+        func text(on storyId: String) -> String { drafts[storyId] ?? "" }
+
+        /// 書きかけを覚える。**空白だけなら忘れる**（空の欄を「書きかけ」と数えない）
+        mutating func set(_ text: String, on storyId: String) {
+            drafts[storyId] = Self.hasText(text) ? text : nil
+        }
+
+        /// 送れる文字が入っているか（空白・改行だけは数えない）
+        static func hasText(_ text: String) -> Bool {
+            !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
     }
 
     // MARK: - 時刻
@@ -881,6 +929,55 @@ enum StoryPlayback {
         mutating func rollback(_ emoji: String, on storyId: String) {
             if sent[storyId] == emoji { sent[storyId] = nil }
         }
+    }
+
+    /// 返信を送れなかった知らせ（欄のすぐ上に危険の色で出し、「もう一度送る」を並べる・板 DesignSystem 06）。
+    /// **打った文は欄に残す**ので、何をすればよいかはボタンで言う
+    static var replyFailedMessage: String {
+        L("返信を送れませんでした", "Couldn't send your reply")
+    }
+
+    /// 返信を送れなかった（どの1本に、何を送ろうとしたか）。欄のすぐ上に危険の色で出し、「もう一度送る」で送り直す
+    struct ReplyFailure: Equatable {
+        let storyId: String
+        /// 送ろうとした文（一言の候補なら候補の文）
+        let text: String
+        /// 欄の文を送った（一言の候補ではない）。**送り直すときは欄の今の文を送る**
+        let fromDraft: Bool
+
+        /// 送り直す文。欄の文を送った回は欄の今の文（打ち直していても今のもの）、一言の候補はその文
+        func retryText(draft: String) -> String { fromDraft ? draft : text }
+
+        /// 欄を打ち直したら知らせを消すか（板 DesignSystem 06「打ち直したら知らせを消す」）。
+        /// 一言の候補の失敗は欄と関係ないので残す
+        var clearsOnEdit: Bool { fromDraft }
+    }
+
+    /// 返信を送れなかった知らせのボタン
+    static var replyRetryTitle: String {
+        L("もう一度送る", "Send again")
+    }
+
+    /// 返信がどこに残るか（返信を打つ画面の欄の下と、返信の一覧の下・2026-11-30 に1つの言い方にそろえた）。
+    /// 文字の返信は会話の1通として写る（札 #505）
+    static var repliesStayInMessages: String {
+        L("返信はメッセージに残ります。ストーリーが消えても残ります。",
+          "Replies stay in Messages, even after the story is gone.")
+    }
+
+    /// 通報の項目（ストーリーの「…」と返信の「…」で同じ言葉・2026-11-30）
+    static var reportTitle: String { L("通報する", "Report") }
+
+    /// ブロックの項目（ストーリーの「…」と返信の「…」で同じ言葉）。**だれをブロックするかを書く**
+    static func blockTitle(_ name: String) -> String {
+        L("\(name) をブロック", "Block \(name)")
+    }
+
+    /// 自分のストーリーを消す確認の説明（写真にしていない1本）。**返信は会話に写っているので消えない**
+    /// （札 #505・返信はメッセージの1通として残る）。前は「返信も消えます」と言っていた
+    static var deleteMessage: String {
+        L("見た人の記録が消えます。届いた返信はメッセージに残ります。元に戻せません。",
+          "Your viewer list is deleted. Replies you received stay in Messages. This can't be undone.")
     }
 
     /// 反応を送れなかったときの知らせ（先に塗った ♡ は戻す）。**控えめに・何が送れなかったかを言う**

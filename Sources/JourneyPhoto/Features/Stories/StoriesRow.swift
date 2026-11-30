@@ -34,6 +34,10 @@ struct StoriesRow: View {
     @State private var showPostFailure = false
     /// 写真の投稿を送っている間に輪を押した（「送信をやめる」）
     @State private var showPostSending = false
+    /// ストーリーを送っている間に輪を押した（「送信をやめる」・2026-11-30。前は押しても何も起きなかった）
+    @State private var showStorySending = false
+    /// 一覧を一度も読めなかった回の「もう一度」の読み直しの最中（重ねて走らせない）
+    @State private var retryingRings = false
     /// 輪の列の幅（見えている輪の数を出す・`StoryPlayback.visibleRingCount`）
     @State private var rowWidth: CGFloat = 0
 
@@ -89,6 +93,11 @@ struct StoriesRow: View {
                         }
                         // ②「1年前」の輪: 自分の輪の右、人の輪より前（章）
                         yearAgoRing
+                        // 一度も一覧を読めなかった（圏外で開いた）: 自分の輪の右に小さな「もう一度」（2026-11-30）
+                        if Self.offersRetry(settled: model.settled, loaded: model.loaded,
+                                            hasRings: !model.stories.isEmpty) {
+                            ringsRetry
+                        }
                         ForEach(ordered.others) { story in
                             // **見たものは輪を落とす。** 全部同じ輪だと
                             // 「どれがまだか」が分からず、行が意味を失う
@@ -178,6 +187,13 @@ struct StoriesRow: View {
                 Text(message)
             }
         }
+        // ストーリーを送っている間に輪を押した: 写真の投稿と同じ「送信をやめる」（2026-11-30）
+        .confirmationDialog(StoryQueue.sendingTitle, isPresented: $showStorySending, titleVisibility: .visible) {
+            Button(StoryQueue.stopSendingTitle, role: .destructive) { uploads.cancelSending() }
+            Button(Labels.Common.cancel, role: .cancel) {}
+        } message: {
+            Text(StoryQueue.stopSendingMessage)
+        }
         // 送っている間に輪を押した: やめる口（2026-11-18・前は投稿の画面の「やめる」。画面を閉じて送るので輪に移した）。
         // いま送っている1枚は最後まで通し、残りは上げ始めない。写真と文は持ったまま（送れなかった投稿として残る）
         .confirmationDialog(L("投稿を送っています", "Sending your post"), isPresented: $showPostSending,
@@ -199,15 +215,16 @@ struct StoriesRow: View {
             } else {
                 Button(L("もう一度送る", "Try again")) { uploads.retry() }
             }
-            Button(L("やめる", "Stop sending"), role: .destructive) {
+            // 2026-11-30: 「やめる」では何が消えるか分からなかった。説明に消える本数を足した
+            Button(StoryQueue.discardTitle, role: .destructive) {
                 uploads.discard()
                 // 出せたぶんがあれば並べる
                 Task { await reload() }
             }
             Button(Labels.Common.cancel, role: .cancel) {}
         } message: {
-            if case .failed(let message, _) = uploads.phase {
-                Text(message)
+            if case .failed(let message, let remaining) = uploads.phase {
+                Text(message + "\n" + StoryQueue.discardNote(remaining: remaining))
             }
         }
         // 閲覧画面で通報・ブロックしたら読み直す（`GalleryView` と同じ形）。
@@ -463,13 +480,14 @@ struct StoriesRow: View {
         let failed = ring.failed != nil
         let progress = ring.progress
         let postSending: Bool = { if case .sending = posts.phase { return true }; return false }()
+        let storySending: Bool = { if case .sending = uploads.phase { return true }; return false }()
         Button {
             switch ring.failed {
             case .story?: showUploadFailure = true
             case .post?: showPostFailure = true
             case nil:
-                // 写真の投稿を送っている間は、やめる口を出す（ストーリーは今まで通り押せない）
-                if postSending { showPostSending = true }
+                // 送っている間は、やめる口を出す（写真の投稿もストーリーも同じ・2026-11-30 にストーリーも足した）
+                if storySending { showStorySending = true } else if postSending { showPostSending = true }
             }
         } label: {
             VStack(spacing: StoryRingMetrics.nameSpacing) {
@@ -509,7 +527,7 @@ struct StoriesRow: View {
             .frame(width: StoryRingMetrics.size)
         }
         .buttonStyle(.plain)
-        .disabled(!failed && !postSending)
+        .disabled(!failed && !postSending && !storySending)
         .accessibilityLabel(uploadAccessibilityLabel)
         .accessibilityIdentifier("stories.uploading")
     }
@@ -530,7 +548,8 @@ struct StoriesRow: View {
         }
         switch uploads.phase {
         case .sending(let done, let total):
-            return L("ストーリーを送信中（\(total)本中\(done)本）", "Sending your story (\(done) of \(total))")
+            return L("ストーリーを送信中（\(total)本中\(done)本）。押すと送信をやめられます",
+                     "Sending your story (\(done) of \(total)). Tap to stop sending.")
         case .failed:
             return L("ストーリーを送れませんでした。押すと送り直すかやめるかを選べます",
                      "Couldn't send your story. Tap to retry or discard.")
@@ -543,6 +562,38 @@ struct StoriesRow: View {
     /// 既に輪を持っている（読み直し中）・送っている輪があるなら出したまま（ちらつかせない）
     nonisolated static func showsRings(settled: Bool, hasRings: Bool, uploading: Bool) -> Bool {
         settled || hasRings || uploading
+    }
+
+    /// 小さな「もう一度」を出すか。**一度も一覧を読めていない（読み込みは終わった）ときだけ**（2026-11-30）。
+    /// 一度でも読めたあとの失敗は前の輪を出し続けるので出さない（`StoryPlayback.afterLoad`）
+    nonisolated static func offersRetry(settled: Bool, loaded: Bool, hasRings: Bool) -> Bool {
+        settled && !loaded && !hasRings
+    }
+
+    /// 一覧を読めなかったときの小さな「もう一度」（`RetryButton` の小さい形）。輪の高さの真ん中にそろえる
+    private var ringsRetry: some View {
+        VStack(spacing: StoryRingMetrics.nameSpacing) {
+            RetryButton(isBusy: retryingRings, compact: true) {
+                guard !retryingRings else { return }
+                retryingRings = true
+                Task {
+                    await reload()
+                    retryingRings = false
+                }
+            }
+            .frame(height: StoryRingMetrics.size)
+            .accessibilityLabel(L("ストーリーを読み込めませんでした。もう一度読み込む",
+                                  "Couldn't load stories. Try again"))
+            .accessibilityIdentifier("stories.retry")
+            // 輪の名前と同じ字（12・灰）。輪の幅（64）には収まらないので幅は文字に合わせる
+            Text(L("読み込めませんでした", "Couldn't load"))
+                .font(JPFont.caption)
+                .dynamicTypeSize(...StoryViewerView.chromeTypeLimit)
+                .foregroundStyle(WebTheme.text3)
+                .lineLimit(1)
+                .fixedSize()
+                .accessibilityHidden(true)
+        }
     }
 
     /// 輪の列を出さない間に置く、高さ 0 の見えない1枚。**これが無いと入れ物が空になり、`.task` が走らない**

@@ -116,6 +116,8 @@ final class StoryUploadCenter: ObservableObject {
     /// 🔴 **捨てた並びの送信を続けさせない番号。** 送信の返事を待つ間に捨てる
     /// （ログアウト・やめる）と、戻ってきた `run` が空の並びから取り出して落ちる
     private var generation = 0
+    /// 本人が輪の「送信をやめる」を押した（`cancelSending`）。いま送っている1本のあとで止める
+    private var stopRequested = false
 
     /// 起動し直して戻した並びを送るための手順（`configure`）。
     /// 戻した並びには投稿画面が渡した手順が無いので、アプリが起動時に渡す
@@ -193,10 +195,19 @@ final class StoryUploadCenter: ObservableObject {
         return true
     }
 
+    /// 送っているストーリーをやめる（輪の「送信をやめる」・写真の投稿の `PostUploadCenter.cancelSending` と同じ形）。
+    /// **いま送っている1本は最後まで通し、残りは上げ始めない。** 残りは捨てずに持ち、送れなかった並びとして
+    /// 輪から「もう一度送る」「送るのをやめる」を選べる（2026-11-30。前は送っている間に輪を押しても何も起きなかった）
+    func cancelSending() {
+        guard case .sending = phase else { return }
+        stopRequested = true
+    }
+
     /// 失敗した残りをもう一度送る
     func retry() {
         // 言葉の判定で断られた並びは送り直さない（同じ文では何度送っても断られる）
         guard case .failed = phase, !pending.isEmpty, !needsEditing else { return }
+        stopRequested = false
         phase = .sending(done: total - pending.count, total: total)
         Task { await run() }
     }
@@ -302,8 +313,16 @@ final class StoryUploadCenter: ObservableObject {
                 phase = .sending(done: total - pending.count, total: total)
                 removeImage(of: job)
                 persist(writingImages: false)
+                // 本人が「送信をやめる」を押していたら、残りは上げ始めない（送れなかった並びとして持つ）
+                if stopRequested, !pending.isEmpty {
+                    stopRequested = false
+                    phase = .failed(message: StoryQueue.stoppedMessage(posted: total - pending.count, total: total),
+                                    remaining: pending.count)
+                    return
+                }
             } catch {
                 guard myGeneration == generation else { return }
+                stopRequested = false
                 let reason = (error as? LocalizedError)?.errorDescription
                     ?? L("投稿できませんでした", "Couldn't post")
                 needsEditing = APIError.isContentRejected(error)
@@ -327,6 +346,7 @@ final class StoryUploadCenter: ObservableObject {
 
     private func reset() {
         generation += 1
+        stopRequested = false
         pending = []
         total = 0
         send = nil

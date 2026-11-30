@@ -111,13 +111,13 @@ final class StoryViewerV2FixTests: XCTestCase {
     // MARK: - 5〜8. 返信
 
     /// 板 StoryViewerReply の並び: 一言の候補 → 入力欄 → だれに届くか。2026-11-10（札 #505・DM の画面案 A）から
-    /// 「返信はメッセージとして残ります」（返信は会話の1通として写る）
+    /// 返信がメッセージに残ることを言う（返信は会話の1通として写る・言い方は `StoryPlayback.repliesStayInMessages`）
     func testReplyOrder() throws {
         // 一言の候補・入力欄は札 #596 で `quickReplyRow`・`replyField` に分けた（型の境目）
         let text = try viewer()
         let footer = member("private func footer(for story: Story)", in: text)
         assertInOrder(["quickReplyRow(for: story)", "replyField(for: story)",
-                       "if replyFocused {", "返信はメッセージとして残ります"],
+                       "if replyFocused {", "StoryPlayback.repliesStayInMessages"],
                       in: footer, "返信の並び")
         XCTAssertTrue(member("private func quickReplyRow(for story: Story)", in: text)
             .contains("StoryPlayback.quickReplies.indices"))
