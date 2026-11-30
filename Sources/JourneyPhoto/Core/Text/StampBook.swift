@@ -383,6 +383,8 @@ enum StampBookText {
           "Post a photo taken at a sightseeing spot\nand its stamp goes here")
     }
     static var emptySlot: String { L("ここに\n押されます", "Your stamp\ngoes here") }
+    /// 押していない所の空きの枠（県のページと行った県の札で同じ言葉・2026-11-30 札 #767 の2）。
+    /// 札だけ「まだ」だったのを、何の枠かが分かるこちらにそろえた（「まだ」だけでは何がまだか分からない）
     static var nextSlot: String { L("つぎの\nひとつ", "Your\nnext one") }
     static var browseSpots: String { L("観光スポットを見る", "Browse sightseeing spots") }
     static var remainingTitle: String { L("まだの観光スポット", "Spots still to visit") }

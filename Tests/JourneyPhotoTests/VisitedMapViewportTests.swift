@@ -117,7 +117,7 @@ final class VisitedMapViewportTests: XCTestCase {
             VisitedMapText.recentDates, VisitedMapText.noDates, VisitedMapText.addVisit, VisitedMapText.removeVisit,
             VisitedMapText.minusOne, VisitedMapText.plusOne, VisitedMapText.photoFloorNote,
             VisitedMapText.visitedLine(2), VisitedMapText.photoCountLine(5),
-            VisitedMapText.stamps, VisitedMapText.stampNotYet, VisitedMapText.noStampsHere,
+            VisitedMapText.stamps, VisitedMapText.noStampsHere,
             VisitedMapText.stampsUnavailable, VisitedMapText.stampCount(12),
             VisitedMapText.badgeNote(count: 13, nextTier: "銀", remaining: 17),
             VisitedMapText.undo, VisitedMapText.undoStep,

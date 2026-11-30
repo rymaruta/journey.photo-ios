@@ -103,6 +103,8 @@ struct FriendWishTalkSheet: View {
     @State private var text = ""
     @State private var sending = false
     @State private var failure: String?
+    /// 当たりの一辺（下の高さのシートの中は 46・`jpSheetDetents`・札 #768）
+    @Environment(\.jpTapTarget) private var tapTarget
 
     var body: some View {
         NavigationStack {
@@ -142,8 +144,8 @@ struct FriendWishTalkSheet: View {
                                     .frame(height: 34)
                                     .background(Color.white.opacity(0.07), in: Capsule())
                                     .overlay(Capsule().strokeBorder(WebTheme.hairline, lineWidth: JPStroke.hairline))
-                                    .padding(.vertical, 5)
-                                    .contentShape(Rectangle())
+                                    // 見た目 34・当たりは枠で広げる
+                                    .webTappable(width: false)
                             }
                             .buttonStyle(.plain)
                             .accessibilityIdentifier("friendWish.suggestion")
@@ -159,7 +161,8 @@ struct FriendWishTalkSheet: View {
                     JPTextField(L("メッセージを書く", "Write a message"), text: $text, axis: .vertical)
                         .lineLimit(1...4)
                         .padding(.horizontal, 16)
-                        .frame(minHeight: 44)
+                        // 欄は当たりだけを広げられないので、欄そのものを当たりの高さにする
+                        .frame(minHeight: tapTarget)
                         .overlay(RoundedRectangle(cornerRadius: 22).strokeBorder(WebTheme.outline, lineWidth: JPStroke.hairline))
                         .accessibilityIdentifier("friendWish.field")
                     Button { Task { await send() } } label: {
@@ -168,6 +171,7 @@ struct FriendWishTalkSheet: View {
                             .foregroundStyle(WebTheme.accentText)
                             .frame(width: 44, height: 44)
                             .background(WebTheme.accentBackground, in: Circle())
+                            .webTappable()
                     }
                     .buttonStyle(.plain)
                     .disabled(sending)
@@ -186,7 +190,7 @@ struct FriendWishTalkSheet: View {
                 }
             }
         }
-        .presentationDetents([.medium])
+        .jpSheetDetents([.medium])
     }
 
     /// 写真の引用と文を1通で送る（相手には「行きたい場所と合った」とは知らせない）

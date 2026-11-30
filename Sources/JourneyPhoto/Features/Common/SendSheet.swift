@@ -76,7 +76,7 @@ struct SendSheet<People: View>: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(WebTheme.sheet)
-        .presentationDetents([.height(SendSheetLayout.height(hasPeople: hasPeople))])
+        .jpSheetDetents([.height(SendSheetLayout.height(hasPeople: hasPeople))])
         .presentationDragIndicator(.visible)
         .accessibilityIdentifier("sendSheet")
     }

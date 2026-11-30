@@ -438,7 +438,7 @@ struct HighlightEditorView: View {
             }
             .sensoryFeedback(.selection, trigger: coverTick)
         }
-        .presentationDetents([.medium])
+        .jpSheetDetents([.medium])
         .presentationDragIndicator(.visible)
     }
 

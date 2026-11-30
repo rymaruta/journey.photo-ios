@@ -46,7 +46,7 @@ final class ToolbarIconTests: XCTestCase {
     func testToolbarIconDoesNotInflateTheGlassBand() throws {
         let theme = try source("Core/Design/WebTheme.swift")
         guard let start = theme.range(of: "func webToolbarIcon()"),
-              let end = theme.range(of: "func webTappable()") else {
+              let end = theme.range(of: "func webTappable(") else {
             return XCTFail("webToolbarIcon / webTappable が見つからない")
         }
         let body = String(theme[start.lowerBound..<end.lowerBound])

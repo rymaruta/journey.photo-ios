@@ -107,7 +107,7 @@ struct VisitedMapScreen: View {
         .sheet(isPresented: cardBinding) {
             VisitedPrefectureCard(model: model, prefecture: model.selected ?? "", nearby: nearbyNames,
                                   onClose: { model.selected = nil })
-                .presentationDetents([.medium, .large])
+                .jpSheetDetents([.medium, .large])
         }
         .confirmationDialog(VisitedMapText.allVisitedConfirmTitle, isPresented: $confirmAll, titleVisibility: .visible) {
             Button(VisitedMapText.confirm) { model.markAllVisited() }

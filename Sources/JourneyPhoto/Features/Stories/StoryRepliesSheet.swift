@@ -31,6 +31,8 @@ struct StoryRepliesSheet: View {
     /// メッセージの受信箱（返信の人がリクエストの棚にいるか・2026-11-10 札 #505）
     @EnvironmentObject private var messages: DMInboxStore
     @Environment(\.openURL) private var openURL
+    /// 当たりの一辺（このシートは下の高さで縮んで描かれるので 46・`jpSheetDetents`・札 #768）
+    @Environment(\.jpTapTarget) private var tapTarget
 
     /// ブロックの確認を出している返信（押した時点の相手を持つ・`blockConfirmation(presenting:)`）
     @State private var pendingBlock: StoryReply?
@@ -120,7 +122,7 @@ struct StoryRepliesSheet: View {
         .presentationBackground(WebTheme.card)
         // 板 v2 StoryReplies: シートは**上から約 160 で止まる**（後ろにストーリーの写真が覗く）。
         // 画面の高さは機種で違うので、板の画面（844）に対する割合で持つ（2026-10-16 判断）
-        .presentationDetents([.fraction(Self.detentFraction)])
+        .jpSheetDetents([.fraction(Self.detentFraction)])
         .presentationDragIndicator(.visible)
     }
 
@@ -139,6 +141,9 @@ struct StoryRepliesSheet: View {
         .accessibilityAddTraits(.isHeader)
     }
 
+    /// 顔の外へ広げる当たりの余白（片側）
+    private var avatarSlack: CGFloat { max(0, (tapTarget - Self.avatarSize) / 2) }
+
     private func row(_ item: StoryReply) -> some View {
         HStack(alignment: .top, spacing: JPSpace.s) {
             if let uid = item.profileUserId {
@@ -147,11 +152,11 @@ struct StoryRepliesSheet: View {
                     UserProfileView(userId: uid)
                         .environment(\.insideStoryViewer, true)
                 } label: {
-                    // 顔は 36pt、押せるのは 44pt 四方。外へ広げて同じだけ詰めるので、並びは変わらない
+                    // 顔は 36pt、押せるのは当たりの一辺の四方（46）。外へ広げて同じだけ詰めるので、並びは変わらない
                     avatar(uid)
-                        .padding(4)
+                        .padding(avatarSlack)
                         .contentShape(Rectangle())
-                        .padding(-4)
+                        .padding(-avatarSlack)
                 }
                 .accessibilityLabel(L("\(item.displayName) のプロフィール", "\(item.displayName)'s profile"))
             } else if let uid = item.uid {
@@ -245,8 +250,7 @@ struct StoryRepliesSheet: View {
             Image(systemName: "ellipsis")
                 .font(.caption)
                 .foregroundStyle(WebTheme.muted2)
-                .frame(minWidth: WebTheme.minTapTarget, minHeight: WebTheme.minTapTarget)
-                .contentShape(Rectangle())
+                .webTappable()
         }
         .accessibilityLabel(L("\(item.displayName)さんの返信の操作", "More actions for reply from \(item.displayName)"))
         .accessibilityIdentifier("storyReplies.menu")

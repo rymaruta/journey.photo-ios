@@ -943,7 +943,7 @@ struct DraftsAboutSheet: View {
             .padding(.top, JPSpace.l)
             .padding(.bottom, JPSpace.xl)
         }
-        .presentationDetents([.medium, .large])
+        .jpSheetDetents([.medium, .large])
         .presentationDragIndicator(.visible)
         .presentationBackground(WebTheme.sheet)
     }

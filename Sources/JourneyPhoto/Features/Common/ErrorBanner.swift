@@ -237,9 +237,8 @@ struct RetryButton: View {
     var body: some View {
         Button(action: action) {
             label
-                // 見た目の札の外まで当たりを広げる（見た目は変えない）
-                .frame(minHeight: WebTheme.minTapTarget)
-                .contentShape(Rectangle())
+                // 見た目の札の外まで当たりを広げる（見た目は変えない。下の高さのシートの中は 46・札 #768）
+                .webTappable(width: false)
         }
         .buttonStyle(.plain)
         .disabled(isBusy)
