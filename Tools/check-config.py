@@ -1035,6 +1035,96 @@ else:
         fail(f"apple-app-site-association の webcredentials.apps に {_app_id} がありません"
              f"——アプリの権限だけでは保存したパスワードの候補が出ません（札 #661）")
 
+# ---- Swift の部品と Dependabot の写し ---------------------------------------
+# 2026-11-30 判断: Dependabot は project.yml（XcodeGen）を読めないので、`.github/dependabot-swift/Package.swift` に
+# 同じ部品を「下限の版を exact:」で写して見せる。Dependabot の PR は写しだけを上げるので、
+# **project.yml の下限も同じ版にそろうまで、ここで落とす**（そろえずにマージすると、アプリは古い版のまま）。
+# もう1つ、CLAUDE.md「使っている部品は新しい版にする」: project.yml で `exactVersion:` / `version:` で止めない。
+SPM_MIRROR = ROOT / ".github/dependabot-swift/Package.swift"
+_SPM_LOWER_KEYS = ("from", "minVersion", "majorVersion", "minorVersion")
+
+
+def _spm_url(url):
+    url = url.strip().rstrip("/")
+    return url[:-4] if url.endswith(".git") else url
+
+
+def _spm_mirror_problems(packages, mirror_text):
+    """project.yml の `packages:`（辞書）と写しの本文を比べて、食い違いの文を返す。"""
+    problems = []
+    want = {}
+    for name, spec in (packages or {}).items():
+        spec = spec or {}
+        if "path" in spec:
+            continue  # 手元の部品は Dependabot の外
+        for key in ("exactVersion", "version"):
+            if key in spec:
+                problems.append(f"project.yml の部品 {name} が `{key}:` で版を止めています。"
+                                f"「この版以上」（`from:` か `minVersion:`）にする（CLAUDE.md の部品の決まり）")
+        lower = next((str(spec[k]) for k in _SPM_LOWER_KEYS if k in spec), None)
+        if "url" not in spec or lower is None:
+            if not any(k in spec for k in ("exactVersion", "version", "branch", "revision")):
+                problems.append(f"project.yml の部品 {name} の URL か版の下限が読めません")
+            continue
+        want[_spm_url(spec["url"])] = (name, lower)
+    got = {}
+    for url, req, version in re.findall(
+            r'\.package\(\s*url:\s*"([^"]+)"\s*,\s*([A-Za-z]+):\s*"([^"]+)"\s*\)', mirror_text):
+        if req != "exact":
+            problems.append(f"Dependabot の写しの {url} は `exact:` にする（`{req}:` だと小さい版の上げで PR が来ない）")
+        got[_spm_url(url)] = version
+    for url, (name, lower) in want.items():
+        if url not in got:
+            problems.append(f"project.yml の部品 {name}（{url}）が Dependabot の写しにありません")
+        elif got[url] != lower:
+            problems.append(f"部品 {name} の版が食い違っています: project.yml の下限 {lower}・Dependabot の写し {got[url]}。"
+                            f"Dependabot の PR なら、project.yml の下限を {got[url]} に上げる")
+    for url in got.keys() - want.keys():
+        problems.append(f"Dependabot の写しの {url} が project.yml にありません（消した部品なら写しからも消す）")
+    return problems
+
+
+# 比べ方そのものを、作った例で確かめる（本物の設定に頼らず、食い違いを見逃さないことを見る）
+_amp = "https://github.com/aws-amplify/amplify-swift"
+for label, packages, mirror, expect_ok in [
+    ("そろっていれば通る", {"A": {"url": _amp, "from": "2.64.0"}},
+     f'.package(url: "{_amp}.git", exact: "2.64.0")', True),
+    ("写しだけ上がったら落ちる", {"A": {"url": _amp, "from": "2.64.0"}},
+     f'.package(url: "{_amp}", exact: "2.65.0")', False),
+    ("写しに無い部品は落ちる", {"A": {"url": _amp, "minVersion": "1.0.0", "maxVersion": "100.0.0"}}, "", False),
+    ("exactVersion は落ちる", {"A": {"url": _amp, "exactVersion": "2.64.0"}},
+     f'.package(url: "{_amp}", exact: "2.64.0")', False),
+    ("写しが from: なら落ちる", {"A": {"url": _amp, "from": "2.64.0"}},
+     f'.package(url: "{_amp}", from: "2.64.0")', False),
+]:
+    if (not _spm_mirror_problems(packages, mirror)) != expect_ok:
+        fail(f"Tools/check-config.py の部品の写しの比べ方: 「{label}」になりません")
+
+if project is not None:
+    if not SPM_MIRROR.exists():
+        fail(f"{SPM_MIRROR.relative_to(ROOT)} がありません（Dependabot が Swift の部品を見られない）")
+    else:
+        for problem in _spm_mirror_problems(project.get("packages"), SPM_MIRROR.read_text(encoding="utf-8")):
+            fail(problem)
+    try:
+        _dependabot = yaml.safe_load((ROOT / ".github/dependabot.yml").read_text(encoding="utf-8")) or {}
+    except Exception as e:  # noqa: BLE001
+        fail(f".github/dependabot.yml を読めません: {e}")
+        _dependabot = {}
+    _updates = {u.get("package-ecosystem"): u for u in _dependabot.get("updates") or []}
+    _mirror_dir = "/" + str(SPM_MIRROR.parent.relative_to(ROOT))
+    if (_updates.get("swift") or {}).get("directory") != _mirror_dir:
+        fail(f".github/dependabot.yml の swift が {_mirror_dir} を見ていません")
+    for eco in ("swift", "github-actions"):
+        update = _updates.get(eco)
+        if not update:
+            fail(f".github/dependabot.yml に {eco} がありません")
+            continue
+        if (update.get("schedule") or {}).get("interval") != "weekly":
+            fail(f".github/dependabot.yml の {eco} は週1回（weekly）にする（Web とそろえる・2026-11-30）")
+        if ((update.get("cooldown") or {}).get("default-days") or 0) < 3:
+            fail(f".github/dependabot.yml の {eco} に3日の cooldown がありません（出て間もない版を待つ）")
+
 # ---- 結果 -----------------------------------------------------------------
 if errors:
     for message in errors:
