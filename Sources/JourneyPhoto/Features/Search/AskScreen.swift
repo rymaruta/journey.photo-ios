@@ -383,18 +383,7 @@ struct AskScreen: View {
         VStack(spacing: 0) {
             ForEach(listed) { conversation in
                 Button { openConversation(conversation) } label: {
-                    HStack(spacing: 12) {
-                        Image(systemName: "clock")
-                            .foregroundStyle(WebTheme.text3)
-                            .accessibilityHidden(true)
-                        Text(conversation.question)
-                            .font(JPFont.body)
-                            .foregroundStyle(WebTheme.text2)
-                            .lineLimit(1)
-                        Spacer(minLength: 0)
-                    }
-                    .frame(minHeight: WebTheme.minTapTarget)
-                    .contentShape(Rectangle())
+                    conversationLabel(conversation)
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("ask.conversation")
@@ -407,6 +396,22 @@ struct AskScreen: View {
                 JPCardDivider()
             }
         }
+    }
+
+    /// 前の会話の行の中身（時計の印と問い）。画面の行と上の帯の一覧（シート）で同じ1つを使う。
+    /// 当たりは 44（下の高さのシートの中は 46・`webTappable`・札 #768）
+    private func conversationLabel(_ conversation: AskHistoryStore.Conversation) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: "clock")
+                .foregroundStyle(WebTheme.text3)
+                .accessibilityHidden(true)
+            Text(conversation.question)
+                .font(JPFont.body)
+                .foregroundStyle(WebTheme.text2)
+                .lineLimit(1)
+            Spacer(minLength: 0)
+        }
+        .webTappable(width: false)
     }
 
     /// 前の会話の見出し（眉ラベルと「すべて消す」）
@@ -422,8 +427,7 @@ struct AskScreen: View {
             Text(L("すべて消す", "Clear all"))
                 .font(JPFont.footnote)
                 .foregroundStyle(WebTheme.text3)
-                .frame(minWidth: WebTheme.minTapTarget, minHeight: WebTheme.minTapTarget, alignment: .trailing)
-                .contentShape(Rectangle())
+                .webTappable(alignment: .trailing)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(L("前の会話をすべて消す", "Clear all earlier conversations"))
@@ -447,18 +451,7 @@ struct AskScreen: View {
             List {
                 ForEach(listed) { conversation in
                     Button { openConversation(conversation) } label: {
-                        HStack(spacing: 12) {
-                            Image(systemName: "clock")
-                                .foregroundStyle(WebTheme.text3)
-                                .accessibilityHidden(true)
-                            Text(conversation.question)
-                                .font(JPFont.body)
-                                .foregroundStyle(WebTheme.text2)
-                                .lineLimit(1)
-                            Spacer(minLength: 0)
-                        }
-                        .frame(minHeight: WebTheme.minTapTarget)
-                        .contentShape(Rectangle())
+                        conversationLabel(conversation)
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("ask.conversation")
@@ -486,7 +479,7 @@ struct AskScreen: View {
                 Button(L("キャンセル", "Cancel"), role: .cancel) {}
             }
         }
-        .presentationDetents([.medium, .large])
+        .jpSheetDetents([.medium, .large])
     }
 
     private var clearConfirmTitle: String { L("前の会話をすべて消しますか", "Clear all earlier conversations?") }

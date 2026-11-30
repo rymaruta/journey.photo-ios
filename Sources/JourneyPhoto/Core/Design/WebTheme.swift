@@ -260,10 +260,13 @@ extension View {
     }
 
     /// 押せるものの当たり判定を 44pt 以上にする（見た目は変えない）。
-    func webTappable() -> some View {
-        self
-            .frame(minWidth: WebTheme.minTapTarget, minHeight: WebTheme.minTapTarget)
-            .contentShape(Rectangle())
+    /// 下の高さのシートの中（`jpSheetDetents`）では 46pt（縮んで描かれても 44 を割らない・札 #768）。
+    ///
+    /// - Parameters:
+    ///   - width: 幅も当たりの一辺にするか。行・幅いっぱいのボタン・チップは false（高さだけ）
+    ///   - alignment: 枠の中の置き場（右寄せの字のボタンなど）
+    func webTappable(width: Bool = true, alignment: Alignment = .center) -> some View {
+        JPTapFrame(content: self, width: width, alignment: alignment)
     }
 
     /// Web の丸いチップ。`bg-white/5`＋`ring-white/10`＋小さめの字。

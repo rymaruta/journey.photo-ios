@@ -521,8 +521,8 @@ final class StoryPlaybackTests: XCTestCase {
 
     /// 止め方で札の言い方を変える（メニューで止めた人に「指を離すと」と言わない）
     func testPausedNoteDependsOnHowItWasPaused() {
-        XCTAssertNotEqual(StoryPlayback.pausedNote(pressing: true),
-                          StoryPlayback.pausedNote(pressing: false))
+        XCTAssertNotEqual(StoryPlayback.pausedNote(.release), StoryPlayback.pausedNote(.tap))
+        XCTAssertNotEqual(StoryPlayback.pausedNote(.draft), StoryPlayback.pausedNote(.tap))
     }
 
     /// 🔴 **触れただけでは隠さない。** 長押しが決まるまで何も変えない
@@ -538,7 +538,7 @@ final class StoryPlaybackTests: XCTestCase {
         let c = StoryPlayback.chrome(longHeld: true, paused: false, overlayOpen: false)
         XCTAssertTrue(c.hidesChrome)
         XCTAssertTrue(c.showsPill)
-        XCTAssertTrue(c.pillSaysRelease)
+        XCTAssertEqual(c.note, .release)
     }
 
     /// 🔴 **メニューで止めたときは見出しを残す**（隠すと ✕ と「再開」に届かない）
@@ -546,13 +546,13 @@ final class StoryPlaybackTests: XCTestCase {
         let c = StoryPlayback.chrome(longHeld: false, paused: true, overlayOpen: false)
         XCTAssertFalse(c.hidesChrome)
         XCTAssertTrue(c.showsPill)
-        XCTAssertFalse(c.pillSaysRelease)
+        XCTAssertEqual(c.note, .tap)
     }
 
     /// 止めている間に長押ししても、離して続くとは言わない
     func testHoldWhilePausedDoesNotPromiseRelease() {
         let c = StoryPlayback.chrome(longHeld: true, paused: true, overlayOpen: false)
-        XCTAssertFalse(c.pillSaysRelease)
+        XCTAssertEqual(c.note, .tap)
     }
 
     /// メニューや確認を開いている間は札を出さず、**見出し・足元を隠す**（2026-10-16・板 StoryViewerMenu・
@@ -598,7 +598,11 @@ final class StoryPlaybackTests: XCTestCase {
         let tokyo = TimeZone(identifier: "Asia/Tokyo")!
         XCTAssertEqual(StoryPlayback.postedAt("2026-09-24T09:20:00.000Z", timeZone: tokyo),
                        L("9月24日 18:20に投稿", "Posted Sep 24, 18:20"))
-        XCTAssertEqual(StoryPlayback.dotDate("2026-09-11T20:00:00Z", timeZone: tokyo), "2026.09.12")
+        // 日付はほかの画面と同じ書き方（`TakenDay.label`・2026-11-30）。日は端末の時刻帯で決める（UTC では 11日）
+        XCTAssertEqual(StoryPlayback.dotDate("2026-09-11T20:00:00Z", timeZone: tokyo),
+                       L("2026年9月12日", "September 12, 2026"))
+        XCTAssertEqual(StoryPlayback.dotDate("2026-09-11T20:00:00Z", timeZone: TimeZone(identifier: "UTC")!),
+                       L("2026年9月11日", "September 11, 2026"))
         XCTAssertNil(StoryPlayback.postedAt(nil))
         XCTAssertNil(StoryPlayback.dotDate("?"))
     }

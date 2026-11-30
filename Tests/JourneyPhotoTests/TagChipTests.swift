@@ -217,16 +217,16 @@ final class ThemeColorTests: XCTestCase {
 
     /// 暗い色の注意書きは**新しく出たときだけ**読み上げる（出たままの色替えでは繰り返さない）
     func testHardToSeeIsAnnouncedOnlyWhenItAppears() {
-        XCTAssertTrue(ThemeColor.shouldAnnounceHardToSee(old: "#38bdf8", new: "#101010", picking: true))
-        XCTAssertTrue(ThemeColor.shouldAnnounceHardToSee(old: "", new: "#000000", picking: true))
-        XCTAssertFalse(ThemeColor.shouldAnnounceHardToSee(old: "#101010", new: "#000000", picking: true), "出たまま")
-        XCTAssertFalse(ThemeColor.shouldAnnounceHardToSee(old: "#000000", new: "#38bdf8", picking: true), "消えた")
-        XCTAssertFalse(ThemeColor.shouldAnnounceHardToSee(old: "", new: "#38bdf8", picking: true))
+        XCTAssertTrue(ThemeColor.shouldAnnounceRingHidden(old: "#38bdf8", new: "#101010", picking: true))
+        XCTAssertTrue(ThemeColor.shouldAnnounceRingHidden(old: "", new: "#000000", picking: true))
+        XCTAssertFalse(ThemeColor.shouldAnnounceRingHidden(old: "#101010", new: "#000000", picking: true), "出たまま")
+        XCTAssertFalse(ThemeColor.shouldAnnounceRingHidden(old: "#000000", new: "#38bdf8", picking: true), "消えた")
+        XCTAssertFalse(ThemeColor.shouldAnnounceRingHidden(old: "", new: "#38bdf8", picking: true))
     }
 
     /// 🔴 **読み込み（色選びを開いていない）で暗い色が入っても読み上げない**
     func testHardToSeeIsNotAnnouncedWhileLoading() {
-        XCTAssertFalse(ThemeColor.shouldAnnounceHardToSee(old: "", new: "#000000", picking: false))
+        XCTAssertFalse(ThemeColor.shouldAnnounceRingHidden(old: "", new: "#000000", picking: false))
     }
 }
 
@@ -317,7 +317,7 @@ final class ThemeColorFieldSourceTests: XCTestCase {
         XCTAssertTrue(code.contains("ThemeColor.nextValue(picked: picked, current: themeColor)"),
                       "同じ色でも書いてしまう")
         XCTAssertTrue(code.contains("UIAccessibility.post(notification: .announcement"), "暗い色の注意を読み上げない")
-        XCTAssertTrue(code.contains("shouldAnnounceHardToSee(old: old, new: new, picking: showsPicker)"),
+        XCTAssertTrue(code.contains("shouldAnnounceRingHidden(old: old, new: new, picking: showsPicker)"),
                       "読み込みでも読み上げてしまう")
         // 丸の枠は 44（ボタンの label の中で）
         XCTAssertTrue(code.contains(".frame(width: ThemeColorLayout.target, height: ThemeColorLayout.target)"))

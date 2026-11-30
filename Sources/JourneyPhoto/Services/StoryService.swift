@@ -508,6 +508,10 @@ struct StoryReply: Decodable, Identifiable, Equatable {
         return name ?? L("だれか", "Someone")
     }
 
+    /// ブロックの項目に出す名前（`StoryPlayback.blockTitle`）。**名前が無い人・退会した人は nil**
+    /// ——「だれか をブロック」「退会したユーザー をブロック」と言わず「この人をブロック」にする（2026-11-30）
+    var blockName: String? { deleted == true ? nil : name }
+
     /// 画面に出す中身。絵文字の反応は `emoji` に入っている。
     var body: String { (text?.isEmpty == false ? text : nil) ?? emoji ?? "" }
 

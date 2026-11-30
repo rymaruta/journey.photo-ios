@@ -33,6 +33,23 @@ class JPUITestCase: XCTestCase {
         super.invokeTest()
     }
 
+    /// 下の高さのシートの中の当たりの下限（札 #768）。浮いたシートは 0.9636 倍に縮んで描かれ、画面の上の大きさで
+    /// 当たりが決まる。アプリは 46pt で組む（46 × 0.9636 = 44.3）ので、縮んだあとの値で 43.5 以上を見る
+    static let sheetTapFloor: CGFloat = 43.5
+
+    /// 下の高さのシートの中の押せる部品の当たりを確かめ、値をログに出す（`measured [sheet-tap]`）
+    func assertSheetTap(_ element: XCUIElement, _ name: String, width: Bool = false,
+                        file: StaticString = #filePath, line: UInt = #line) {
+        let frame = element.frame
+        print("measured [sheet-tap] \(name) h=\(frame.height) w=\(frame.width)")
+        XCTAssertGreaterThanOrEqual(frame.height, Self.sheetTapFloor,
+                                    "\(name) の当たりが縮んだあと 43.5pt 未満（高さ \(frame.height)）", file: file, line: line)
+        if width {
+            XCTAssertGreaterThanOrEqual(frame.width, Self.sheetTapFloor,
+                                        "\(name) の当たりが縮んだあと 43.5pt 未満（幅 \(frame.width)）", file: file, line: line)
+        }
+    }
+
     /// `jp()` が作ったアプリを、この試験の終わりに閉じる
     func closeAtEnd(_ app: XCUIApplication) {
         addTeardownBlock { JPAppClose.close(app) }

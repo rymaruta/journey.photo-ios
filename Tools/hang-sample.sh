@@ -15,7 +15,7 @@
 # つかない）。だから次の4つを足した:
 # - 見張りを始めた行と、閉じると言われたアプリを見つけた行を、いつも出す
 # - 5・15・30・45 秒の時点で、残っているか（ps の状態）か消えたかを出す（消えていれば「XCTest の気づき漏れ」の手がかり）
-# - `sample` に時間の上限（20 秒）を付け、断りの文（stderr）もログに出す。取れなければ lldb の `bt all` を試す
+# - `sample` に時間の上限（`SAMPLE_LIMIT`）を付け、断りの文（stderr）もログに出す。取れなければ lldb の `bt all` を試す
 # - 「Failed to terminate …:<pid>」の行を見たら、その pid と、残っている JourneyPhoto のプロセスを全部出す
 set -u
 LOG="${1:-/tmp/xcodebuild-full.log}"
@@ -27,20 +27,27 @@ WAIT_FIRST="${HANG_SAMPLE_CHECKS:-2 5 15 30 45}"
 SAMPLE_AT="${HANG_SAMPLE_AT:-2}"
 # 残っているアプリを探す形（ps の command に当てる）
 APP_PATTERN="${HANG_SAMPLE_APP_PATTERN:-/JourneyPhoto.app/JourneyPhoto}"
+# 2026-11-30 判断（札 #776・run 1944・1958）: 積みを取る上限は sample 45 秒・lldb 60 秒（前は両方 10 秒）。
+# 10 秒では一度も取れていなかった: run 1944・1958 の固まった回も、ほかの閉じるのが遅い回も、sample は 10 秒で止められ
+# （終わりの値 137）、lldb も同じ上限で止められていた（「Broken pipe」は上限で止めたときの見張りの行が壊れたもの）
+SAMPLE_LIMIT="${HANG_SAMPLE_LIMIT:-45}"
+LLDB_LIMIT="${HANG_SAMPLE_LLDB_LIMIT:-60}"
 command -v "$TOOL" >/dev/null 2>&1 || exit 0
 # 段のログ（job の出力）と、成果物の xcodebuild-full.log の両方に出す（読む側はどちらでも探せる）
 say() { echo "measured [hang-sample] $*" | tee -a "$LOG"; }
 
-# 上限つきで走らせる（macOS には timeout が無い）。上限を越えたら止めて、その旨を出す
+# 上限つきで走らせる（macOS には timeout が無い）。上限を越えたら止めて、その旨を出す。
+# 時間切れの行は呼んだ側で出す（見張りの側で出すと、止めた見張りの中で行が壊れて「Broken pipe」だけが残った）
 bounded() {
     local limit="$1"; shift
     "$@" &
     local p=$!
-    ( sleep "$limit"; kill -9 "$p" 2>/dev/null && say "時間切れ（${limit}s）: $1" ) &
+    ( sleep "$limit"; kill -9 "$p" 2>/dev/null ) &
     local guard=$!
     wait "$p" 2>/dev/null
     local status=$?
     kill "$guard" 2>/dev/null
+    [ "$status" = 137 ] && say "時間切れ（${limit}s）: $1"
     return $status
 }
 
@@ -49,12 +56,12 @@ state() { ps -o stat=,etime=,rss= -p "$1" 2>/dev/null | tr -s ' ' | sed 's/^ //'
 
 stack() {
     local pid="$1" out="/tmp/hang-$1.txt" err="/tmp/hang-$1.err"
-    bounded 10 "$TOOL" "$pid" 2 -mayDie -file "$out" >/dev/null 2>"$err"
+    bounded "$SAMPLE_LIMIT" "$TOOL" "$pid" 2 -mayDie -file "$out" >/dev/null 2>"$err"
     local status=$?
     if [ ! -s "$out" ]; then
         say "pid=$pid sample が取れない（終わりの値 ${status}）: $(head -c 300 "$err" 2>/dev/null | tr '\n' ' ')"
         if command -v xcrun >/dev/null 2>&1; then
-            bounded 10 xcrun lldb --batch -p "$pid" -o "thread backtrace all" -o "detach" >"$out" 2>"$err"
+            bounded "$LLDB_LIMIT" xcrun lldb --batch -p "$pid" -o "thread backtrace all" -o "detach" >"$out" 2>"$err"
             [ -s "$out" ] || say "pid=$pid lldb でも取れない: $(head -c 300 "$err" 2>/dev/null | tr '\n' ' ')"
         fi
     fi
@@ -76,11 +83,14 @@ watch_pid() {
     asked=$(now_ms)
     for at in $WAIT_FIRST; do
         # 2026-11-21 判断（札 #681）: 消えるまでの時間を細かく出すため、最初の確かめまでは 0.2 秒ごとに見る
+        # 2026-11-30: 確かめの時刻は「閉じると言われてから at 秒」で数える（積みを取る間〔最長 sample 45 秒＋lldb 60 秒〕に
+        # 次の確かめがずれないように）。過ぎていればすぐ確かめる
         if [ "$waited" = 0 ]; then
             local deadline=$((asked + at * 1000))
             while [ "$(now_ms)" -lt "$deadline" ] && kill -0 "$pid" 2>/dev/null; do sleep 0.2; done
         else
-            sleep $((at - waited))
+            local left=$(( (asked + at * 1000 - $(now_ms)) / 1000 ))
+            [ "$left" -gt 0 ] && sleep "$left"
         fi
         waited=$at
         if ! kill -0 "$pid" 2>/dev/null; then
@@ -122,10 +132,12 @@ tail -n 0 -F "$LOG" 2>/dev/null | while IFS= read -r line; do
             ps -axo pid,stat,etime,command 2>/dev/null | grep -F -- "$APP_PATTERN" | grep -v grep \
                 | cut -c1-60 | sed 's/^/measured [hang-sample] ps /' | tee -a "$LOG"
             ;;
-        *"App event loop idle notification not received"*)
+        *"App event loop idle notification not received"*|*"App animations complete notification not received"*)
             # 2026-11-21 判断（run 1691）: グループの詳しい画面を開いたあと、アプリの主スレッドが4分ほど返らず
             # （XCTest の「idle にならない」の行のあと、試験の時間切れ）。閉じる時ではなく、この行が出た時に積みを取る。
-            # 同じアプリは1回だけ取る
+            # 同じアプリは1回だけ取る。
+            # 2026-11-30 判断（札 #776）: 「動きが終わらない」の行でも取る。run 1944・1949 の見本の地図のタブは、この行のあと
+            # 主スレッドが 2〜8 分返らなかったのに、この行では積みを取らず、閉じる時（8 分後）まで何も取れなかった
             for pid in $(ps -axo pid=,command= 2>/dev/null | grep -F -- "$APP_PATTERN" | grep -v grep | awk '{print $1}'); do
                 case "$idle" in *" $pid "*) continue ;; esac
                 idle="$idle$pid "

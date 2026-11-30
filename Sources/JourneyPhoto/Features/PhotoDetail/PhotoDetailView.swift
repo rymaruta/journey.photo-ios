@@ -40,6 +40,9 @@ struct PhotoDetailView: View {
     /// （`@State` の初期値だと、格子のマスが行き先を作るたびに箱が割り当てられる・`PhotoDetailPullHolder`）。
     /// 入れ物は何も知らせないので、引いている間もこの画面の `body` は描き直さない（見張るのは `DetailPullFollow` だけ）
     @StateObject private var pullHolder = PhotoDetailPullHolder()
+    /// 知らせから来たコメントを入力欄より上に留める箱（`ArrivalCommentPin`）と、留めるコメントの id
+    @StateObject private var arrivalPin = ArrivalCommentPin()
+    @State private var arrivalPinId: String?
     private var pull: PhotoDetailPullDrag { pullHolder.drag }
     @StateObject private var model: PhotoDetailViewModel
     /// 保存（しおり）を送っている最中の写真。**写真ごとに持つ**（2026-10-09）——1つの印だと、
@@ -386,6 +389,10 @@ struct PhotoDetailView: View {
         // 足してくれるので、最後のコメントが入力欄の下に隠れない
         .safeAreaInset(edge: .bottom) {
             DetailPullFollow(drag: pull, part: .rest, reduceMotion: reduceMotion, content: composer)
+                // 帯の上端（「〇〇さんに返信中」の行を含む）。知らせから来たコメントをこれより上に留める（`ArrivalCommentPin`）
+                .onGeometryChange(for: Double.self, of: { Double($0.frame(in: .global).minY) }) { [arrivalPin] top in
+                    arrivalPin.composerTop = top
+                }
         }
         .navigationBarTitleDisplayMode(.inline)
         // **上のバーの地を消す**（板 02: 戻る・「…」は写真の上のガラスの丸）。
@@ -1623,8 +1630,8 @@ struct PhotoDetailView: View {
     /// `replyTargetOnArrival`）。2026-11-18 判断（案 B4、owner 採用）: 前は送ったあと2秒だけ地を白くしていたが、
     /// 光らせるのはやめ、「〇〇さんに返信中 ×」を付けてキーボードを出す（「返信」を押したときと同じ仕組み）。
     /// 返せないコメント（ログアウト中・受け付けない写真・退会した人）は送るだけ。
-    /// 送る位置は画面の上から 3 割（`arrivalAnchor`）。着いたあとキーボードが出て見える高さが下から縮むので、上寄りに置く
-    /// （キーボードと入力欄より上に出ていることは UI テスト `testCommentNoticeOpensReply` が数で確かめる）
+    /// 送る位置は画面の上から 3 割（`arrivalAnchor`）。返信の欄を開いたときは、そのあとキーボードと入力欄の帯より上に
+    /// 留める（`ArrivalCommentPin`・実際の位置で比べる。数は UI テスト `testCommentNoticeOpensReply` が確かめる）
     private func focusComment(_ loadedIds: [String], proxy: ScrollViewProxy) {
         let shown = dropped.comments(model.comments)
         guard let decision = PhotoDetailRules.commentToFocus(focusCommentId, done: commentFocusDone,
@@ -1641,23 +1648,8 @@ struct PhotoDetailView: View {
                                                               acceptsComments: acceptsReactions) {
             model.replyingTo = target
             commentFieldFocused = true
-            scrollAboveKeyboard(to: id, proxy: proxy)
-        }
-    }
-
-    /// キーボードが出終わったら、もう一度そのコメントへ送る（下端をキーボードと入力欄のすぐ上に）。
-    ///
-    /// 2026-11-18 の数（Mac の回 1462・1466、iPhone の画面 440×956）: 着いたコメントは一覧の終わりの近くにあるので、
-    /// 上から 3 割へは送れず、送れる端で止まる（送るだけの回: 写真が −156 まで上がって止まり、コメントは y=772）。
-    /// そのあとキーボード（上端 y=655）と入力欄の帯（上端 y=529）が出ても、送った位置はそのままで、
-    /// コメント（y=736〜754）がキーボードの裏に入っていた。キーボードが出て見える高さが縮んだ後なら、送れる端も上がる。
-    /// キーボードが出ない（外付けのキーボード）ときは 3 秒で待つのをやめる
-    private func scrollAboveKeyboard(to id: String, proxy: ScrollViewProxy) {
-        let wait = KeyboardShowWait()
-        wait.start { proxy.scrollTo(PhotoDetailRules.commentAnchor(id), anchor: .bottom) }
-        Task {
-            try? await Task.sleep(for: .seconds(3))
-            wait.cancel()
+            arrivalPinId = id
+            arrivalPin.start()
         }
     }
 
@@ -2503,6 +2495,10 @@ struct PhotoDetailView: View {
                 // 返信は顔 32 と間 12 のぶん下げる（相手の本文の頭に揃える）
                 .padding(.leading, entry.isReply ? Self.commentAvatarSize + JPSpace.s : 0)
                 .id(PhotoDetailRules.commentAnchor(comment.id))
+                // 知らせから来たコメントだけ、入力欄より上に留める目印を裏に置く（`ArrivalCommentPin`）
+                .background {
+                    if arrivalPinId == comment.id { ArrivalPinAnchor(pin: arrivalPin) }
+                }
                 .overlay(alignment: .top) {
                     // 返信の上には線を引かない（相手と1つの会話に見せる）
                     if !entry.isReply {
@@ -3219,38 +3215,6 @@ struct FlowLayout: Layout {
             rowHeight = max(rowHeight, size.height)
         }
         return (origins, CGSize(width: widest, height: y + rowHeight))
-    }
-}
-
-/// キーボードが出終わった合図を1回だけ待つ（`PhotoDetailView.scrollAboveKeyboard`・2026-11-18 案 B4）
-@MainActor
-final class KeyboardShowWait {
-    /// UIKit の `UIResponder.keyboardDidShowNotification`（Linux の模型では同じ名前の文字）
-    static var didShow: Notification.Name {
-        #if os(iOS)
-        UIResponder.keyboardDidShowNotification
-        #else
-        Notification.Name("UIKeyboardDidShowNotification")
-        #endif
-    }
-
-    private var token: NSObjectProtocol?
-
-    // 知らせの受け手（@Sendable）がつかむので、渡す動きも @Sendable（2026-11-25 Swift 6）
-    func start(center: NotificationCenter = .default, _ action: @escaping @MainActor @Sendable () -> Void) {
-        // 受ける列は指定しない（UIKit はキーボードの合図を主の列で出すので、その場で動く）
-        token = center.addObserver(forName: Self.didShow, object: nil, queue: nil) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self, self.token != nil else { return }
-                self.cancel(center: center)
-                withAnimation { action() }
-            }
-        }
-    }
-
-    func cancel(center: NotificationCenter = .default) {
-        if let token { center.removeObserver(token) }
-        token = nil
     }
 }
 

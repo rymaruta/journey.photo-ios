@@ -106,8 +106,9 @@ struct HighlightsRow: View {
                     .strokeBorder(Color.white.opacity(0.22),
                                   style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
                     .frame(width: Self.ringSide, height: Self.ringSide)
+                    // 文字の大きさの設定に合わせる（既定で 20・`title3`。丸 64 に収まる）
                     .overlay(Image(systemName: "plus")
-                        .font(.system(size: 20))
+                        .font(.title3)
                         .foregroundStyle(Color.white))
                 Text(L("新規", "New"))
                     .font(JPFont.caption)

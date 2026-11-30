@@ -695,7 +695,7 @@ struct DMConversationView: View {
             RoundedRectangle(cornerRadius: JPRadius.m)
                 .strokeBorder(WebTheme.outline, style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
                 .overlay(
-                    Text(L("ストーリーは終了しました", "This story has ended"))
+                    Text(DMText.storyEnded)
                         .font(JPFont.caption)
                         .foregroundStyle(WebTheme.text3)
                         .multilineTextAlignment(.center)

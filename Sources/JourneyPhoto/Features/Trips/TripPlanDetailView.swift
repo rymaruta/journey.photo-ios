@@ -457,7 +457,7 @@ struct TripPlanDetailView: View {
                              sun: target.sun, destinationTimes: target.destinationTimes,
                              previousTimes: target.previousTimes, long: target.long, date: target.date)
             }
-            .presentationDetents([.medium, .large])
+            .jpSheetDetents([.medium, .large])
         }
         // 日程が変わったら日の削除の札を閉じる。控えを残すと、日程が元の形に戻ったときに
         // 押していない札がまた開いた（a229438 のレビュー）

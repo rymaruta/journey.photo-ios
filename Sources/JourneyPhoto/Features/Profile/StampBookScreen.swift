@@ -489,7 +489,7 @@ struct StampBookPageView: View {
         }
         .sheet(item: $opened) { stamp in
             StampDetailSheet(stamp: stamp, spot: spots.first { $0.spotId == stamp.spotId }, spots: spots)
-                .presentationDetents([.medium, .large])
+                .jpSheetDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
         }
         .accessibilityIdentifier("stampBook.page")

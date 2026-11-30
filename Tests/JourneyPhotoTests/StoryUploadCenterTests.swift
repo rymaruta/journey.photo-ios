@@ -62,7 +62,7 @@ final class StoryUploadCenterTests: XCTestCase {
             return XCTFail("失敗で止まっていない: \(center.phase)")
         }
         XCTAssertEqual(remaining, 2)
-        XCTAssertTrue(message.contains("1枚は出せました"), message)
+        XCTAssertTrue(message.contains("1本は出せました"), message)
         XCTAssertFalse(cleared, "出し切っていないのに下書きを消した")
         XCTAssertEqual(center.finished, 0)
     }

@@ -11,7 +11,7 @@ import UIKit
 /// - 見出し: 明朝 22 の「返信」と、SF の細い数字（読めていない間は数を出さない）。右に「閉じる」
 /// - 行: 顔 36（押すとその人のページ・退会した人は顔だけ）、名前 13 の太字と時刻、吹き出し（#1A1A1C・
 ///   左上だけ角 4）に本文 15
-/// - 下: 錠の印と「返信はメッセージにも残ります…」（2026-11-10 札 #505）
+/// - 下: 錠の印と「返信はメッセージに残ります…」（2026-11-10 札 #505・言い方は `StoryPlayback.repliesStayInMessages`）
 struct StoryRepliesSheet: View {
 
     /// 文章の返信だけ（反応は「いいね」に数える）
@@ -31,6 +31,8 @@ struct StoryRepliesSheet: View {
     /// メッセージの受信箱（返信の人がリクエストの棚にいるか・2026-11-10 札 #505）
     @EnvironmentObject private var messages: DMInboxStore
     @Environment(\.openURL) private var openURL
+    /// 当たりの一辺（このシートは下の高さで縮んで描かれるので 46・`jpSheetDetents`・札 #768）
+    @Environment(\.jpTapTarget) private var tapTarget
 
     /// ブロックの確認を出している返信（押した時点の相手を持つ・`blockConfirmation(presenting:)`）
     @State private var pendingBlock: StoryReply?
@@ -120,7 +122,7 @@ struct StoryRepliesSheet: View {
         .presentationBackground(WebTheme.card)
         // 板 v2 StoryReplies: シートは**上から約 160 で止まる**（後ろにストーリーの写真が覗く）。
         // 画面の高さは機種で違うので、板の画面（844）に対する割合で持つ（2026-10-16 判断）
-        .presentationDetents([.fraction(Self.detentFraction)])
+        .jpSheetDetents([.fraction(Self.detentFraction)])
         .presentationDragIndicator(.visible)
     }
 
@@ -139,6 +141,9 @@ struct StoryRepliesSheet: View {
         .accessibilityAddTraits(.isHeader)
     }
 
+    /// 顔の外へ広げる当たりの余白（片側）
+    private var avatarSlack: CGFloat { max(0, (tapTarget - Self.avatarSize) / 2) }
+
     private func row(_ item: StoryReply) -> some View {
         HStack(alignment: .top, spacing: JPSpace.s) {
             if let uid = item.profileUserId {
@@ -147,11 +152,11 @@ struct StoryRepliesSheet: View {
                     UserProfileView(userId: uid)
                         .environment(\.insideStoryViewer, true)
                 } label: {
-                    // 顔は 36pt、押せるのは 44pt 四方。外へ広げて同じだけ詰めるので、並びは変わらない
+                    // 顔は 36pt、押せるのは当たりの一辺の四方（46）。外へ広げて同じだけ詰めるので、並びは変わらない
                     avatar(uid)
-                        .padding(4)
+                        .padding(avatarSlack)
                         .contentShape(Rectangle())
-                        .padding(-4)
+                        .padding(-avatarSlack)
                 }
                 .accessibilityLabel(L("\(item.displayName) のプロフィール", "\(item.displayName)'s profile"))
             } else if let uid = item.uid {
@@ -226,27 +231,26 @@ struct StoryRepliesSheet: View {
         messages.inbox.items.contains { $0.id == conversationId && $0.isRequest }
     }
 
-    /// 返信の「…」（通報・この人をブロック・審査 1.2・2026-10-16）。形はコメントの「…」と同じ
+    /// 返信の「…」（通報する・〇〇 をブロック・審査 1.2・2026-10-16。言葉と印はストーリーの「…」と同じ・2026-11-30）。形はコメントの「…」と同じ
     /// （`PhotoDetailView.commentMenu`: 系統のメニュー・ブロックは `role: .destructive`・印は小さく当たりは 44pt）。
     /// 板（StoryReplies）に「…」は無いが、審査で要る口なので行の右上に足した
     private func replyMenu(_ item: StoryReply, actions: StoryReplyActions) -> some View {
         Menu {
             if actions.report {
                 Button { report(item) } label: {
-                    Label(L("通報", "Report"), systemImage: "flag")
+                    Label(StoryPlayback.reportTitle, systemImage: "flag")
                 }
             }
             if actions.block {
                 Button(role: .destructive) { pendingBlock = item } label: {
-                    Label(L("この人をブロック", "Block this person"), systemImage: "hand.raised")
+                    Label(StoryPlayback.blockTitle(item.blockName), systemImage: "nosign")
                 }
             }
         } label: {
             Image(systemName: "ellipsis")
                 .font(.caption)
                 .foregroundStyle(WebTheme.muted2)
-                .frame(minWidth: WebTheme.minTapTarget, minHeight: WebTheme.minTapTarget)
-                .contentShape(Rectangle())
+                .webTappable()
         }
         .accessibilityLabel(L("\(item.displayName)さんの返信の操作", "More actions for reply from \(item.displayName)"))
         .accessibilityIdentifier("storyReplies.menu")
@@ -293,9 +297,9 @@ struct StoryRepliesSheet: View {
             Image(systemName: "lock")
                 .font(JPFont.caption)
                 .accessibilityHidden(true)
-            // 2026-11-10（札 #505・画面案）: 文字の返信はメッセージにも残る（絵文字だけの反応は今までどおり消える）
-            Text(L("返信はメッセージにも残ります。ストーリーが消えても、メッセージは残ります。",
-                   "Replies also stay in Messages, even after the story is gone."))
+            // 2026-11-10（札 #505・画面案）: 文字の返信はメッセージにも残る（絵文字だけの反応は今までどおり消える）。
+            // 2026-11-30: 返信を打つ画面の欄の下と同じ言い方（`StoryPlayback.repliesStayInMessages`）
+            Text(StoryPlayback.repliesStayInMessages)
                 .font(JPFont.caption)
                 .lineSpacing(4)
                 .fixedSize(horizontal: false, vertical: true)

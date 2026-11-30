@@ -102,6 +102,9 @@ jobs:
         run: python3 Tools/test_api_parity.py
       - name: ビルドだけの回のエラーの拾い方の回帰テスト
         run: python3 Tools/test_compile_errors.py
+      # 2026-11-30（札 #776）: UI テストの見張り（固まったアプリの積みを取る）が、時間の上限と拾う行で取りこぼさないこと
+      - name: UI テストの固まりの見張りの回帰テスト
+        run: python3 Tools/test_hang_sample.py
       - name: 表に出る版の決め方の回帰テスト
         run: python3 Tools/test_version_rule.py
       - name: アプリの大きさの内訳（リンクの地図・Assets.car）の数え方の回帰テスト

@@ -96,8 +96,6 @@ enum VisitedMapText {
     // MARK: - スタンプ（2026-11-29 判断（札 #763）: スタンプ帳への入口は行った県の中）
 
     static var stamps: String { L("スタンプ", "Stamps") }
-    /// 押していない所の札
-    static var stampNotYet: String { L("まだ", "Not yet") }
     /// 札のスタンプの数「3 / 68」（分母が分からなければ「3」）
     static func stampRatio(_ have: Int, total: Int?) -> String {
         total.map { "\(have) / \($0)" } ?? "\(have)"

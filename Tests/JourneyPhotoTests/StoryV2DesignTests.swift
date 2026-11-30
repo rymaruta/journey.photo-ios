@@ -420,11 +420,11 @@ final class StoryV2DesignTests: XCTestCase {
         XCTAssertFalse(typing.contains("Color.red"))
     }
 
-    /// 板 v2 `StoryComposerText` の上の段: 「キャンセル／文字と札／完了」（17pt・白）。揃えはキャンセルの右に残す
+    /// 板 v2 `StoryComposerText` の上の段: 「キャンセル／文字とスタンプ／完了」（17pt・白）。揃えはキャンセルの右に残す
     func testTextTypingTopBar() throws {
         let typing = try source("Features/Stories/StoryTextTypingView.swift")
         let bar = member("private var topBar: some View", in: typing)
-        assertInOrder(["L(\"文字と札\", \"Text & stickers\")",
+        assertInOrder(["L(\"文字とスタンプ\", \"Text & stickers\")",
                        "barButton(L(\"キャンセル\", \"Cancel\"), weight: .regular, action: onCancel)",
                        "StoryTextEditing.nextAlign(overlay)",
                        "barButton(L(\"完了\", \"Done\"), weight: .bold, action: onDone)"], in: bar, "上の段")

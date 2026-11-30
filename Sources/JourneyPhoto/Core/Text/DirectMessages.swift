@@ -444,13 +444,17 @@ enum DMText {
         return !showsTime(current: previous, next: current)
     }
 
-    /// 札の読み上げ（「mika さんのストーリーへの返信、タップで見られます」）
+    /// 終わったストーリーの札・知らせ（会話の破線の札、お知らせの返信の行を押したとき）
+    static var storyEnded: String { L("ストーリーは終了しました", "This story has ended") }
+
+    /// 札の読み上げ（「mika さんのストーリーへの返信、押すとストーリーを見られます」）
     static func storyCardSpoken(owner: String, mine: Bool, state: DMStoryCardState) -> String {
         let head = mine ? L("\(owner) さんのストーリーへの返信", "Reply to \(owner)'s story")
                         : L("あなたのストーリーへの返信", "Reply to your story")
         switch state {
-        case .live: return head + "、" + L("タップでストーリーを見る", "tap to view the story")
-        case .ended: return head + "、" + L("ストーリーは終了しました", "this story has ended")
+        // 「タップで」ではなく、ほかの読み上げと同じ「押すと」（2026-11-30）。区切りも英語では「, 」
+        case .live: return head + L("、", ", ") + L("押すとストーリーを見られます", "tap to view the story")
+        case .ended: return head + L("、", ", ") + L("ストーリーは終了しました", "this story has ended")
         case .none, .unknown: return head
         }
     }

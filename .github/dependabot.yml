@@ -1,13 +1,50 @@
-# GitHub Actions の更新は毎日確認し、PR にまとめ、CI で検証してから取り込む。
-# Swift Package Manager の依存関係は Xcode 側の解決・検証方法を確認してから追加する。
+# 部品（Swift の部品と GitHub Actions）の新しい版を、週に1回 PR にする（2026-11-30 判断・Web の journey.photo-web とそろえた）。
+#
+# - 毎週月曜 9:00（日本時間）。前は Actions を毎日見ていたが、Web と同じ週1回にした
+# - 出て間もない版は3日待つ（cooldown）。壊れた版・乗っ取られた版がすぐ取り下げられることが多いため
+# - Swift の部品: 小さい版の上げ（minor・patch）は1本にまとめ、大きい版の上げ（major）は部品ごとの PR にする
+# - GitHub Actions: 全部を1本にまとめる（下の注記）
+# - PR の向き先は main。PR の検証（ios-pr.yml）は Secrets を使わないので、Dependabot の PR でもそのまま全部走る
+#
+# Swift の部品は `project.yml`（XcodeGen）で決めていて Dependabot が読めないので、
+# `.github/dependabot-swift/Package.swift` の写しを見せる（取り込み方はそのファイルの頭の注記）。
+# 設定の形は `Tools/check-config.py` が確かめる（週1回・3日の cooldown・写しと project.yml の版がそろっていること）。
 version: 2
 updates:
+  - package-ecosystem: "swift"
+    directory: "/.github/dependabot-swift"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "Asia/Tokyo"
+    cooldown:
+      default-days: 3
+    # まとめた1本（minor・patch）＋大きい版の上げを部品ごとに（今の部品は3つ）
+    open-pull-requests-limit: 4
+    groups:
+      swift-minor-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+    labels:
+      - "dependencies"
+    commit-message:
+      prefix: "deps"
+
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
-      interval: "daily"
+      interval: "weekly"
+      day: "monday"
       time: "09:00"
       timezone: "Asia/Tokyo"
+    cooldown:
+      default-days: 3
+    # Actions は `@v7` のように大きい版で書くので、上げはほぼ大きい版になる。部品ごとに分けると PR が増えるだけなので、
+    # Web と同じく全部を1本にまとめる（ワークフローだけの変更なので、PR の検証は静的な検査だけで Mac を起こさない）
     open-pull-requests-limit: 1
     groups:
       github-actions:
@@ -15,3 +52,5 @@ updates:
           - "*"
     labels:
       - "dependencies"
+    commit-message:
+      prefix: "ci"

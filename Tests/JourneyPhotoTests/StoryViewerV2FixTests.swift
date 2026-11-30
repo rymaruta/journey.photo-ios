@@ -111,13 +111,13 @@ final class StoryViewerV2FixTests: XCTestCase {
     // MARK: - 5〜8. 返信
 
     /// 板 StoryViewerReply の並び: 一言の候補 → 入力欄 → だれに届くか。2026-11-10（札 #505・DM の画面案 A）から
-    /// 「返信はメッセージとして残ります」（返信は会話の1通として写る）
+    /// 返信がメッセージに残ることを言う（返信は会話の1通として写る・言い方は `StoryPlayback.repliesStayInMessages`）
     func testReplyOrder() throws {
         // 一言の候補・入力欄は札 #596 で `quickReplyRow`・`replyField` に分けた（型の境目）
         let text = try viewer()
         let footer = member("private func footer(for story: Story)", in: text)
         assertInOrder(["quickReplyRow(for: story)", "replyField(for: story)",
-                       "if replyFocused {", "返信はメッセージとして残ります"],
+                       "if replyFocused {", "StoryPlayback.repliesStayInMessages"],
                       in: footer, "返信の並び")
         XCTAssertTrue(member("private func quickReplyRow(for story: Story)", in: text)
             .contains("StoryPlayback.quickReplies.indices"))
@@ -214,8 +214,9 @@ final class StoryViewerV2FixTests: XCTestCase {
                        L("4本中2本目", "2 of 4"))
         XCTAssertEqual(StoryPlayback.progressLabel(count: 4, index: 1, paused: true, inHighlight: false),
                        L("4本中2本目、止まっています", "2 of 4, paused"))
+        // ハイライトも単位は「本」（2026-11-30・見出しの「ストーリーハイライト 5本」とそろえた）
         XCTAssertEqual(StoryPlayback.progressLabel(count: 5, index: 0, paused: false, inHighlight: true),
-                       L("5件中1件目", "1 of 5"))
+                       L("5本中1本目", "1 of 5"))
         let bar = member("private func progressBar(for story: Story)", in: try viewer())
         XCTAssertTrue(bar.contains("paused: spokenAsPaused, inHighlight: highlight != nil"))
         let paused = member("private var spokenAsPaused: Bool", in: try viewer())

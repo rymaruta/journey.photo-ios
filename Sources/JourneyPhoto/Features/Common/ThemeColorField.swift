@@ -25,22 +25,21 @@ struct ThemeColorField: View {
             // 見出しとの見える間も 8 のまま。下にも余りを残さない
             .padding(.leading, -ThemeColorLayout.inset)
             .padding(.vertical, -ThemeColorLayout.inset)
-            // 2026-10-16 判断: 暗すぎる色も選べるまま・色は変えない。知らせるだけ（`ThemeColor.isHardToSeeOnBlack`）
-            if ThemeColor.isHardToSeeOnBlack(themeColor) {
-                Text(L("黒い地の上では見えにくい色です。このままでも保存できます",
-                       "This color is hard to see on black. You can still save it."))
+            // 2026-10-16 判断: 暗すぎる色も選べるまま・色は変えない。知らせるだけ。
+            // 2026-11-29: 顔の輪に出ない色（暗い色と真鍮に近い色・`ThemeColor.isHiddenFromRing`）に同じ一言を出す
+            if ThemeColor.isHiddenFromRing(themeColor) {
+                Text(ThemeColor.ringHiddenNotice)
+                    .accessibilityIdentifier("profileEdit.themeColor.ringHidden")
                     .font(.caption)
                     .foregroundStyle(WebTheme.text2)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        // 注意書きが**出た**ときだけ読み上げでも知らせる（目で見えない人には出たことが分からない）。
-        // 本人が色選びで選んだときだけ——読み込み（保存してあった暗い色が入る）では知らせない
+        // 一言が**出た**ときだけ読み上げでも知らせる（目で見えない人には出たことが分からない）。
+        // 本人が色選びで選んだときだけ——読み込み（保存してあった色が入る）では知らせない
         .onChange(of: themeColor) { old, new in
-            guard ThemeColor.shouldAnnounceHardToSee(old: old, new: new, picking: showsPicker) else { return }
-            UIAccessibility.post(notification: .announcement,
-                                 argument: L("黒い地の上では見えにくい色です。このままでも保存できます",
-                                             "This color is hard to see on black. You can still save it."))
+            guard ThemeColor.shouldAnnounceRingHidden(old: old, new: new, picking: showsPicker) else { return }
+            UIAccessibility.post(notification: .announcement, argument: ThemeColor.ringHiddenNotice)
         }
     }
 
