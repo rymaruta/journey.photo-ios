@@ -43,6 +43,17 @@ struct SpotIndexFolds: Equatable, Codable {
         open[id] = !isOpen(id, default: fallback)
     }
 
+    /// いちばん上に見えているもの（覚える位置）。`frames` は見出しと行の、一覧の窓の中での上下（窓の上端が 0）。
+    /// **半分以上見えている**もの（真ん中が窓の上端より下）のうち、いちばん上。同じ高さなら id の順
+    static func topmost(_ frames: [String: ClosedRange<Double>]) -> String? {
+        frames
+            .filter { ($0.value.lowerBound + $0.value.upperBound) / 2 >= 0 }
+            .min { a, b in
+                a.value.lowerBound != b.value.lowerBound ? a.value.lowerBound < b.value.lowerBound : a.key < b.key
+            }?
+            .key
+    }
+
     /// 開き直したときに戻す先。覚えた位置が今の一覧に無ければ nil（頭から）。
     /// 行が閉じた段の中にあれば、その段の見出しへ（行は描かれていないので跳べない）
     static func restoreTarget(_ anchor: String?, in sections: [RegionList.Section],

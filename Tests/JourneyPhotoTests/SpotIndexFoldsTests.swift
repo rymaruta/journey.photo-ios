@@ -57,6 +57,21 @@ final class SpotIndexFoldsTests: XCTestCase {
 
     // MARK: - 位置
 
+    /// 覚える位置は、窓の上端に半分以上かかっているもののうちいちばん上。窓の上の外に持っている行（`LazyVStack`）は選ばない
+    /// （run 1997: 窓の外の行を数えて約1画面上に戻った）
+    func testTopmostIgnoresRowsAboveTheWindow() {
+        let frames: [String: ClosedRange<Double>] = [
+            "pref:徳島県": -700 ... -644,       // 窓の上の外（描いたまま持っている）
+            "sp_iceland0": -40 ... 8,           // 上端に少しだけ残る（半分以上は隠れている）
+            "country:アイスランド": -10 ... 46,  // 半分以上見えている
+            "sp_iceland1": 46 ... 94,
+        ]
+        XCTAssertEqual(SpotIndexFolds.topmost(frames), "country:アイスランド")
+        XCTAssertEqual(SpotIndexFolds.topmost(["a": 0 ... 56, "b": 56 ... 112]), "a")
+        XCTAssertNil(SpotIndexFolds.topmost([:]))
+        XCTAssertNil(SpotIndexFolds.topmost(["gone": -300 ... -244]), "窓の上の外しか無ければ覚えない")
+    }
+
     /// 開き直したときの戻り先: 開いた段の行ならその行、閉じた段の行ならその段の見出し、今の一覧に無ければ頭から
     func testRestoreTarget() throws {
         let sections = try national()

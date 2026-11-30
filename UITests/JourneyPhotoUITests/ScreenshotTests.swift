@@ -3936,7 +3936,7 @@ final class ScreenshotTests: JPUITestCase {
         foldProbe("reopened")
         let chipBottom = app.buttons.matching(identifier: "spotIndex.jump").firstMatch.frame.maxY
         let gap = again.exists ? again.frame.minY - chipBottom : -1
-        print("spotIndex.fold reopen exists=\(again.exists) onScreen=\(onScreen(again)) gap=\(gap) value=\(String(describing: again.value))")
+        print("spotIndex.fold reopen exists=\(again.exists) onScreen=\(onScreen(again)) gap=\(gap) value=\(again.exists ? String(describing: again.value) : "-")")
         XCTAssertTrue(onScreen(again) && gap >= 0 && gap < 72,
                       "開き直したら「\(country)」の位置に戻っていない（チップの列の下から \(gap)pt）")
         XCTAssertEqual(again.exists ? again.value as? String : nil, "開いている", "開き直したら「\(country)」が閉じていた")

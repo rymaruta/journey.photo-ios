@@ -51,19 +51,43 @@ struct OfficialSpotIndexView: View {
     @State private var filterFolds = SpotIndexFolds()
     /// 開き直したときに、覚えた位置へ1度だけ戻したか
     @State private var restored = false
-    /// いちばん上に見えている見出しか行の id（`scrollPosition(id:)` が書く・覚える位置）。
+    /// 描いている見出しと行の、一覧の窓の中での上下の位置（覚える位置を決める）。
     /// **流すたびに画面を描き直さない**ように箱に入れる（読むのは画面を離れるときだけ）
     @State private var top = TopId()
     @Environment(\.scenePhase) private var scenePhase
     private let foldStore = SpotIndexFoldStore()
 
-    /// 2026-11-30 判断: 前は行の `onAppear` で見えた id を集めていたが、`LazyVStack` は画面の上の外にある行も
-    /// 描いたまま持つので、開き直すと約1画面ぶん上に戻っていた（run 1997 の画面写真）。いちばん上の子は SwiftUI に聞く
-    @MainActor private final class TopId {
-        var id: String? { didSet { writes += 1 } }
-        /// `scrollPosition(id:)` が書いた回数（UI テストの計測 `spotIndex.foldProbe` に出す）
-        private(set) var writes = 0
+    /// 2026-11-30 判断（run 1997・2005 の数字）:
+    /// - 行の `onAppear` で集めた id は、`LazyVStack` が窓の上の外に持っている行も含み、約1画面上に戻った（run 1997）
+    /// - `scrollPosition(id:)` は、この入れ子の並び（段の `ForEach` の中に見出しと行の `ForEach`）では一度も書かれなかった
+    ///   （run 2005: `writes=0`、アイスランドへ跳んだ後も `top=nil`）
+    /// だから、見出しと行が自分の位置（一覧の窓の座標）を箱に書き、いちばん上に半分以上見えているものを選ぶ
+    /// （`SpotIndexFolds.topmost`）。消えた id は次に位置が届いたときに外す——画面を離れるときは行が一斉に消えるが、
+    /// そのあとに届く位置は無いので、離れる直前の位置が残る
+    @MainActor final class TopId {
+        private var frames: [String: ClosedRange<Double>] = [:]
+        private var gone: Set<String> = []
+        /// 位置が届いた回数（UI テストの計測 `spotIndex.foldProbe` に出す）
+        private(set) var updates = 0
+
+        var id: String? { SpotIndexFolds.topmost(frames) }
+
+        func place(_ id: String, minY: Double, maxY: Double) {
+            if !gone.isEmpty {
+                for key in gone { frames[key] = nil }
+                gone.removeAll()
+            }
+            frames[id] = minY...max(minY, maxY)
+            updates += 1
+        }
+
+        func leave(_ id: String) {
+            gone.insert(id)
+        }
     }
+
+    /// 一覧の窓の座標の名前
+    static let listSpace = "spotIndex.list.space"
 
     /// UI テストのときだけ、開け閉めと位置の値を見えない要素に出す（`-JPSpotFoldProbe YES`・2026-11-30 run 2000 の調べ）
     private static let probeOn = UserDefaults.standard.bool(forKey: "JPSpotFoldProbe")
@@ -165,7 +189,7 @@ struct OfficialSpotIndexView: View {
             folds.toggle(section.id, default: fallback)
             foldStore.save(folds, for: scope)
         }
-        note("toggle=\(section.id) top=\(top.id ?? "nil") writes=\(top.writes)")
+        note("toggle=\(section.id) top=\(top.id ?? "nil") updates=\(top.updates)")
     }
 
     /// 見ていた位置を覚える（画面を離れたとき・アプリが裏へ回ったとき）。絞っている間の位置は覚えない
@@ -221,6 +245,7 @@ struct OfficialSpotIndexView: View {
                                         toggle(section, among: sections.count)
                                     }
                                     .id(section.id)
+                                    .modifier(TracksTop(id: section.id, box: top))
                                 }
                                 ForEach(open ? section.spots : []) { row in
                                     NavigationLink {
@@ -232,6 +257,7 @@ struct OfficialSpotIndexView: View {
                                     .buttonStyle(.plain)
                                     .accessibilityIdentifier("spotIndex.row")
                                     .id(row.id)
+                                    .modifier(TracksTop(id: row.id, box: top))
                                     .onAppear {
                                         guard let index = rows.firstIndex(where: { $0.id == row.id }) else { return }
                                         let next = depth.seen(index, query: query, category: nil)
@@ -241,12 +267,11 @@ struct OfficialSpotIndexView: View {
                             }
                         }
                     }
-                    .scrollTargetLayout()
                     .padding(.horizontal, JPSpace.gutter)
                     .padding(.top, JPSpace.xs)
                     .padding(.bottom, JPSpace.xl)
                 }
-                .scrollPosition(id: Binding(get: { top.id }, set: { top.id = $0 }), anchor: .top)
+                .coordinateSpace(.named(Self.listSpace))
                 .scrollDismissesKeyboard(.immediately)
                 .accessibilityIdentifier("spotIndex.list")
                 .overlay(alignment: .topLeading) {
@@ -271,7 +296,7 @@ struct OfficialSpotIndexView: View {
                     proxy.scrollTo(target, anchor: .top)
                     if Self.probeOn {
                         try? await Task.sleep(for: .seconds(1))
-                        note("afterRestore top=\(top.id ?? "nil") writes=\(top.writes)")
+                        note("afterRestore top=\(top.id ?? "nil") updates=\(top.updates)")
                     }
                 }
             }
@@ -346,5 +371,25 @@ struct OfficialSpotIndexView: View {
             .padding(.horizontal, JPSpace.gutter)
         }
         .padding(.vertical, -PillChip.tapSlack)
+    }
+}
+
+/// 見出しと行が、一覧の窓の中での自分の上下の位置を箱に書く（`OfficialSpotIndexView.TopId`・覚える位置を決める）。
+/// 箱は画面を描き直さないので、流している間に一覧の body は走らない
+private struct TracksTop: ViewModifier {
+    let id: String
+    let box: OfficialSpotIndexView.TopId
+
+    func body(content: Content) -> some View {
+        content
+            .background {
+                GeometryReader { geometry in
+                    let frame = geometry.frame(in: .named(OfficialSpotIndexView.listSpace))
+                    Color.clear
+                        .onAppear { box.place(id, minY: frame.minY, maxY: frame.maxY) }
+                        .onChange(of: frame.minY) { _, _ in box.place(id, minY: frame.minY, maxY: frame.maxY) }
+                }
+            }
+            .onDisappear { box.leave(id) }
     }
 }
