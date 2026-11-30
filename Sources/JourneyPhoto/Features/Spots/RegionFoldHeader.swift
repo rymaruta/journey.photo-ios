@@ -16,8 +16,6 @@ struct RegionFoldHeader: View {
     let open: Bool
     /// 名前の右の札（「いまいる県」など）。無ければ nil
     var tag: String? = nil
-    /// 読み上げの名前（無ければ「名前、件数」）
-    var spokenTitle: String? = nil
     let identifier: String
     let toggle: () -> Void
 
@@ -59,7 +57,7 @@ struct RegionFoldHeader: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(spokenTitle ?? [title, tag, count].compactMap { $0 }.joined(separator: L("、", ", ")))
+        .accessibilityLabel(SpotIndexFolds.spokenTitle(title, tag: tag, count: count))
         .accessibilityValue(SpotIndexFolds.spokenState(open: open))
         .accessibilityAddTraits([.isButton, .isHeader])
         .accessibilityIdentifier(identifier)

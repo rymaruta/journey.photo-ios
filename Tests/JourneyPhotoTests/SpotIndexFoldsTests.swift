@@ -29,12 +29,22 @@ final class SpotIndexFoldsTests: XCTestCase {
 
     // MARK: - 既定
 
-    /// 段が2つ以上なら閉じておく。1つだけなら開く。絞っている間は開く（結果を見出しの下に隠さない）
+    /// 全国の一覧は、段が2つ以上なら閉じておく。1つだけなら開く。絞っている間は開く（結果を見出しの下に隠さない）。
+    /// 地方の一覧（「関東」の「すべて見る」）は開いておく（行まで1回のまま・確かめ役の指摘 2026-11-30）
     func testDefaultOpen() {
-        XCTAssertFalse(SpotIndexFolds.defaultOpen(sectionCount: 3, filtering: false))
-        XCTAssertTrue(SpotIndexFolds.defaultOpen(sectionCount: 1, filtering: false))
-        XCTAssertTrue(SpotIndexFolds.defaultOpen(sectionCount: 0, filtering: false))
-        XCTAssertTrue(SpotIndexFolds.defaultOpen(sectionCount: 40, filtering: true))
+        XCTAssertFalse(SpotIndexFolds.defaultOpen(scope: .all, sectionCount: 3, filtering: false))
+        XCTAssertTrue(SpotIndexFolds.defaultOpen(scope: .all, sectionCount: 1, filtering: false))
+        XCTAssertTrue(SpotIndexFolds.defaultOpen(scope: .all, sectionCount: 0, filtering: false))
+        XCTAssertTrue(SpotIndexFolds.defaultOpen(scope: .all, sectionCount: 40, filtering: true))
+        XCTAssertTrue(SpotIndexFolds.defaultOpen(scope: .region("関東"), sectionCount: 7, filtering: false))
+        XCTAssertTrue(SpotIndexFolds.defaultOpen(scope: .prefecture("東京都"), sectionCount: 1, filtering: false))
+    }
+
+    /// 位置を覚えるのは全国と地方の一覧だけ（県の一覧の行には位置を書く仕組みを付けない）
+    func testRemembersPositionExceptPrefecture() {
+        XCTAssertTrue(SpotIndexFolds.remembersPosition(.all))
+        XCTAssertTrue(SpotIndexFolds.remembersPosition(.region("関東")))
+        XCTAssertFalse(SpotIndexFolds.remembersPosition(.prefecture("東京都")))
     }
 
     /// 押した段は押したとおり。押していない段は既定のまま。2度押すと元に戻る
@@ -81,6 +91,11 @@ final class SpotIndexFoldsTests: XCTestCase {
         XCTAssertNil(SpotIndexFolds.restoreTarget("sp_gone", in: sections) { _ in true })
         XCTAssertNil(SpotIndexFolds.restoreTarget(nil, in: sections) { _ in true })
         XCTAssertNil(SpotIndexFolds.restoreTarget("country:イタリア", in: []) { _ in true })
+        // いちばん上の段の見出しなら跳ばない（頭のままと同じ所・跳ぶと上の余白の分ずれる）
+        XCTAssertEqual(sections.first?.id, "pref:京都府")
+        XCTAssertNil(SpotIndexFolds.restoreTarget("pref:京都府", in: sections) { _ in false })
+        // いちばん上の段の中の行は跳ぶ
+        XCTAssertEqual(SpotIndexFolds.restoreTarget("sp_kinkakuji", in: sections) { _ in true }, "sp_kinkakuji")
     }
 
     // MARK: - 読み上げ
@@ -88,7 +103,9 @@ final class SpotIndexFoldsTests: XCTestCase {
     /// 読み上げは「名前、件数」と、開いているか閉じているか（矢印の向きだけで伝えない）
     func testSpokenTitleAndState() throws {
         let sections = try national()
-        XCTAssertEqual(SpotIndexFolds.spokenTitle(sections[1]), "アイスランド、30件")
+        XCTAssertEqual(SpotIndexFolds.spokenTitle(sections[1].title, count: RegionList.countLabel(sections[1])),
+                       "アイスランド、30件")
+        XCTAssertEqual(SpotIndexFolds.spokenTitle("石川県", tag: "いまいる県", count: "6件"), "石川県、いまいる県、6件")
         XCTAssertEqual(SpotIndexFolds.spokenState(open: true), "開いている")
         XCTAssertEqual(SpotIndexFolds.spokenState(open: false), "閉じている")
     }

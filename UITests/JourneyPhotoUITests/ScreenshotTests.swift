@@ -3848,13 +3848,7 @@ final class ScreenshotTests: JPUITestCase {
         app.launchArguments += ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"]
         app.launchArguments += ["-JPPreviewUserId", Self.previewUserId]
         app.launchArguments += ["-foundingGift.done.\(Self.previewUserId)", "YES"]
-        // 開け閉めと位置の値を見えない要素 `spotIndex.foldProbe` に出す（2026-11-30 run 2000 の調べ）
-        app.launchArguments += ["-JPSpotFoldProbe", "YES"]
         app.launch()
-        func foldProbe(_ step: String) {
-            let probe = app.descendants(matching: .any)["spotIndex.foldProbe"].firstMatch
-            print("measured [spot-fold] \(step) \(probe.exists ? (probe.value as? String ?? "") : "(no probe)")")
-        }
 
         let agree = app.buttons["legal.agree"]
         if agree.waitForExistence(timeout: 30) { agree.tap() }
@@ -3918,7 +3912,6 @@ final class ScreenshotTests: JPUITestCase {
         header.tap()
         Thread.sleep(forTimeInterval: 2)
         XCTAssertEqual(header.value as? String, "開いている", "「\(country)」を押しても開かない")
-        foldProbe("opened")
         XCTAssertTrue(app.buttons.matching(identifier: "spotIndex.row").firstMatch.waitForExistence(timeout: 5),
                       "「\(country)」を開いても行が出ない")
         shoot(app, "11m-観光スポットの一覧（全国・国を開いた）")
@@ -3933,7 +3926,6 @@ final class ScreenshotTests: JPUITestCase {
         // 離れたときは「\(country)」の見出しがいちばん上だった（11m）。開き直しても、チップの列のすぐ下（見出し1つ分の内）にある。
         // 2026-11-30: 画面の中かだけを見ていた回（run 1997）は、約1画面上に戻ってタブの裏に見出しが隠れていても緑だった
         Thread.sleep(forTimeInterval: 1)
-        foldProbe("reopened")
         let chipBottom = app.buttons.matching(identifier: "spotIndex.jump").firstMatch.frame.maxY
         let gap = again.exists ? again.frame.minY - chipBottom : -1
         print("spotIndex.fold reopen exists=\(again.exists) onScreen=\(onScreen(again)) gap=\(gap) value=\(again.exists ? String(describing: again.value) : "-")")

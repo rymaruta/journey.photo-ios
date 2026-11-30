@@ -9,8 +9,10 @@ import Foundation
 /// 2026-11-30 判断（案A を選んだ・案B の地方のチップは前からあるので残す）:
 /// - **見出しを押すと閉じる・開く。** 地図の「リスト」（`PhotoMapView.regionSection`）と同じ見出し・同じ矢印・同じ読み上げ
 ///   （`RegionFoldHeader`）。同じ形の一覧が画面ごとに違う動きをしない
-/// - **開いたときは閉じておく**（段が2つ以上のとき）。全国の一覧は県と国の見出しが並ぶ目次になり、
-///   見たい県・国を1回押せば中が出る。段が1つしかない一覧（地方に県が1つ）は閉じる意味が無いので開いておく
+/// - **全国の一覧だけ、開いたときは閉じておく**（段が2つ以上のとき）。県と国の見出しが並ぶ目次になり、
+///   見たい県・国を1回押せば中が出る。段が1つしかない一覧は閉じる意味が無いので開いておく
+/// - **地方の一覧（「関東」の「すべて見る」から）は開いておく**（確かめ役の指摘・2026-11-30）。「すべて見る」を押した人は
+///   行を見に来ていて、閉じておくと行までの押す回数が1回から2回に増える。見出しを押せば閉じられるのは同じ
 /// - **いくつでも開ける**（「開いているのは1つだけ」にしない）。下の段を開くと上の段が勝手に閉じて、
 ///   押した見出しが画面の上へ飛んでいく動きになるため
 /// - **探す欄で絞っている間は開いておく。** 絞った結果を閉じた見出しの下に隠さない。絞っている間に押した開け閉めは
@@ -29,9 +31,16 @@ struct SpotIndexFolds: Equatable, Codable {
     /// 見ていた位置（いちばん上に見えていた見出しか行の id）。無ければ頭から
     var anchor: String?
 
-    /// 押していない段の既定。**絞っている間と、段が1つしかないときだけ開く**
-    static func defaultOpen(sectionCount: Int, filtering: Bool) -> Bool {
-        filtering || sectionCount <= 1
+    /// 押していない段の既定。**閉じておくのは、全国の一覧で段が2つ以上あり、絞っていないときだけ**
+    static func defaultOpen(scope: SpotIndexScope, sectionCount: Int, filtering: Bool) -> Bool {
+        filtering || scope != .all || sectionCount <= 1
+    }
+
+    /// 見ていた位置を覚える一覧か。**県の一覧は覚えない**（見出しが無く、開き直しても1県の短い並び）。
+    /// 覚えない一覧の行は、位置を書く仕組み（`TracksTop`）も付けない
+    static func remembersPosition(_ scope: SpotIndexScope) -> Bool {
+        if case .prefecture = scope { return false }
+        return true
     }
 
     func isOpen(_ id: String, default fallback: Bool) -> Bool {
@@ -55,10 +64,11 @@ struct SpotIndexFolds: Equatable, Codable {
     }
 
     /// 開き直したときに戻す先。覚えた位置が今の一覧に無ければ nil（頭から）。
-    /// 行が閉じた段の中にあれば、その段の見出しへ（行は描かれていないので跳べない）
+    /// 行が閉じた段の中にあれば、その段の見出しへ（行は描かれていないので跳べない）。
+    /// **いちばん上の段の見出しなら跳ばない**（頭のままと同じ所。跳ぶと一覧の上の余白の分だけずれる）
     static func restoreTarget(_ anchor: String?, in sections: [RegionList.Section],
                               isOpen: (RegionList.Section) -> Bool) -> String? {
-        guard let anchor else { return nil }
+        guard let anchor, anchor != sections.first?.id else { return nil }
         for section in sections {
             if section.id == anchor { return anchor }
             if section.spots.contains(where: { $0.id == anchor }) {
@@ -68,9 +78,10 @@ struct SpotIndexFolds: Equatable, Codable {
         return nil
     }
 
-    /// 見出しの読み上げの名前（「アイスランド、120件」）。開いているかは値で言う（`spokenState`）
-    static func spokenTitle(_ section: RegionList.Section) -> String {
-        [section.title, RegionList.countLabel(section)].joined(separator: L("、", ", "))
+    /// 見出しの読み上げの名前（「アイスランド、120件」「石川県、いまいる県、6件」）。開いているかは値で言う（`spokenState`）。
+    /// 見出しの部品（`RegionFoldHeader`）がここだけを使う
+    static func spokenTitle(_ title: String, tag: String? = nil, count: String) -> String {
+        [title, tag, count].compactMap { $0 }.joined(separator: L("、", ", "))
     }
 
     /// 見出しの読み上げの値（開いている・閉じている）。色や矢印の向きだけで伝えない

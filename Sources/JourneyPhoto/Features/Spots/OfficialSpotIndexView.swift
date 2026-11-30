@@ -6,7 +6,7 @@ import SwiftUI
 /// - **全国の一覧**（`.all`）: 段の「すべて見る」から。県・国ごとの見出しで区切り、上の地方のチップで跳べる
 ///   （県は北から・`SpotPrefectureIndex.nationalSections`）
 /// - **見出しを押すと閉じる・開く**（全国と地方の一覧・2026-11-30 owner「閉じれないからスクロールするしかない」）。
-///   段が2つ以上なら開いたときは閉じておき、見たい県・国だけを開く。開け閉めと見ていた位置は範囲ごとに覚える
+///   全国の一覧は開いたときは閉じておき、見たい県・国だけを開く（地方の一覧は開いておく）。開け閉めと見ていた位置は範囲ごとに覚える
 ///   （決まりと理由は `SpotIndexFolds`）
 ///
 /// どちらも上に探す欄（`SearchBox`）を置き、**名前・読み・別名**で絞る（地図・探すと同じ
@@ -67,8 +67,6 @@ struct OfficialSpotIndexView: View {
     @MainActor final class TopId {
         private var frames: [String: ClosedRange<Double>] = [:]
         private var gone: Set<String> = []
-        /// 位置が届いた回数（UI テストの計測 `spotIndex.foldProbe` に出す）
-        private(set) var updates = 0
 
         var id: String? { SpotIndexFolds.topmost(frames) }
 
@@ -78,7 +76,6 @@ struct OfficialSpotIndexView: View {
                 gone.removeAll()
             }
             frames[id] = minY...max(minY, maxY)
-            updates += 1
         }
 
         func leave(_ id: String) {
@@ -88,15 +85,6 @@ struct OfficialSpotIndexView: View {
 
     /// 一覧の窓の座標の名前
     static let listSpace = "spotIndex.list.space"
-
-    /// UI テストのときだけ、開け閉めと位置の値を見えない要素に出す（`-JPSpotFoldProbe YES`・2026-11-30 run 2000 の調べ）
-    private static let probeOn = UserDefaults.standard.bool(forKey: "JPSpotFoldProbe")
-    @State private var probe = ""
-
-    private func note(_ text: String) {
-        guard Self.probeOn else { return }
-        probe = probe.isEmpty ? text : probe + " | " + text
-    }
 
     /// 段を作り直す材料。**body のたびに全件を束ね直さない**（確かめ役の指摘・2026-11-11）
     private struct Inputs: Equatable {
@@ -177,24 +165,23 @@ struct OfficialSpotIndexView: View {
     /// 段が開いているか。県の一覧は見出しが無いのでいつも開く。絞っている間は絞っている間の開け閉め
     private func isOpen(_ section: RegionList.Section, among count: Int) -> Bool {
         if Self.isPrefecture(scope) { return true }
-        let fallback = SpotIndexFolds.defaultOpen(sectionCount: count, filtering: filtering)
+        let fallback = SpotIndexFolds.defaultOpen(scope: scope, sectionCount: count, filtering: filtering)
         return (filtering ? filterFolds : folds).isOpen(section.id, default: fallback)
     }
 
     private func toggle(_ section: RegionList.Section, among count: Int) {
-        let fallback = SpotIndexFolds.defaultOpen(sectionCount: count, filtering: filtering)
+        let fallback = SpotIndexFolds.defaultOpen(scope: scope, sectionCount: count, filtering: filtering)
         if filtering {
             filterFolds.toggle(section.id, default: fallback)
         } else {
             folds.toggle(section.id, default: fallback)
             foldStore.save(folds, for: scope)
         }
-        note("toggle=\(section.id) top=\(top.id ?? "nil") updates=\(top.updates)")
     }
 
     /// 見ていた位置を覚える（画面を離れたとき・アプリが裏へ回ったとき）。絞っている間の位置は覚えない
     private func saveAnchor(_ sections: [RegionList.Section]) {
-        guard built != nil, !filtering, !Self.isPrefecture(scope) else { return }
+        guard built != nil, !filtering, SpotIndexFolds.remembersPosition(scope) else { return }
         folds.anchor = top.id
         foldStore.save(folds, for: scope)
     }
@@ -257,7 +244,9 @@ struct OfficialSpotIndexView: View {
                                     .buttonStyle(.plain)
                                     .accessibilityIdentifier("spotIndex.row")
                                     .id(row.id)
-                                    .modifier(TracksTop(id: row.id, box: top))
+                                    // 県の一覧は位置を覚えないので書かない
+                                    .modifier(TracksTop(id: row.id,
+                                                        box: SpotIndexFolds.remembersPosition(scope) ? top : nil))
                                     .onAppear {
                                         guard let index = rows.firstIndex(where: { $0.id == row.id }) else { return }
                                         let next = depth.seen(index, query: query, category: nil)
@@ -274,30 +263,16 @@ struct OfficialSpotIndexView: View {
                 .coordinateSpace(.named(Self.listSpace))
                 .scrollDismissesKeyboard(.immediately)
                 .accessibilityIdentifier("spotIndex.list")
-                .overlay(alignment: .topLeading) {
-                    if Self.probeOn {
-                        Text(" ")
-                            .font(.system(size: 1))
-                            .accessibilityLabel("spot fold probe")
-                            .accessibilityValue(probe)
-                            .accessibilityIdentifier("spotIndex.foldProbe")
-                    }
-                }
                 // 開き直したとき: 覚えた位置へ1度だけ戻す（閉じた段の中の行なら、その段の見出しへ）
                 .task(id: built != nil) {
                     guard built != nil, !restored else { return }
                     restored = true
-                    let target = SpotIndexFolds.restoreTarget(folds.anchor, in: sections,
-                                                              isOpen: { isOpen($0, among: sections.count) })
-                    note("loaded=\(folds.anchor ?? "nil") target=\(target ?? "nil") sections=\(sections.count)")
-                    guard let target else { return }
+                    guard let target = SpotIndexFolds.restoreTarget(folds.anchor, in: sections,
+                                                                    isOpen: { isOpen($0, among: sections.count) })
+                    else { return }
                     // 段を描き終えてから跳ぶ
                     await Task.yield()
                     proxy.scrollTo(target, anchor: .top)
-                    if Self.probeOn {
-                        try? await Task.sleep(for: .seconds(1))
-                        note("afterRestore top=\(top.id ?? "nil") updates=\(top.updates)")
-                    }
                 }
             }
         }
@@ -378,18 +353,24 @@ struct OfficialSpotIndexView: View {
 /// 箱は画面を描き直さないので、流している間に一覧の body は走らない
 private struct TracksTop: ViewModifier {
     let id: String
-    let box: OfficialSpotIndexView.TopId
+    /// nil なら書かない（県の一覧の行）
+    let box: OfficialSpotIndexView.TopId?
 
+    @ViewBuilder
     func body(content: Content) -> some View {
-        content
-            .background {
-                GeometryReader { geometry in
-                    let frame = geometry.frame(in: .named(OfficialSpotIndexView.listSpace))
-                    Color.clear
-                        .onAppear { box.place(id, minY: frame.minY, maxY: frame.maxY) }
-                        .onChange(of: frame.minY) { _, _ in box.place(id, minY: frame.minY, maxY: frame.maxY) }
+        if let box {
+            content
+                .background {
+                    GeometryReader { geometry in
+                        let frame = geometry.frame(in: .named(OfficialSpotIndexView.listSpace))
+                        Color.clear
+                            .onAppear { box.place(id, minY: frame.minY, maxY: frame.maxY) }
+                            .onChange(of: frame.minY) { _, _ in box.place(id, minY: frame.minY, maxY: frame.maxY) }
+                    }
                 }
-            }
-            .onDisappear { box.leave(id) }
+                .onDisappear { box.leave(id) }
+        } else {
+            content
+        }
     }
 }
