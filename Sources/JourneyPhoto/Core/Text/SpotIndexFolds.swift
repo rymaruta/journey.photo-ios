@@ -43,18 +43,6 @@ struct SpotIndexFolds: Equatable, Codable {
         open[id] = !isOpen(id, default: fallback)
     }
 
-    /// 画面に描いている見出しと行の id を、上から並べたもの（閉じた段の行は描かないので入れない）
-    static func order(_ sections: [RegionList.Section], isOpen: (RegionList.Section) -> Bool) -> [String] {
-        sections.flatMap { section in
-            [section.id] + (isOpen(section) ? section.spots.map(\.id) : [])
-        }
-    }
-
-    /// 見えている id のうち、いちばん上のもの（覚える位置）
-    static func topmost(_ visible: Set<String>, order: [String]) -> String? {
-        order.first { visible.contains($0) }
-    }
-
     /// 開き直したときに戻す先。覚えた位置が今の一覧に無ければ nil（頭から）。
     /// 行が閉じた段の中にあれば、その段の見出しへ（行は描かれていないので跳べない）
     static func restoreTarget(_ anchor: String?, in sections: [RegionList.Section],

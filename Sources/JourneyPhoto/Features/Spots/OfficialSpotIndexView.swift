@@ -51,26 +51,16 @@ struct OfficialSpotIndexView: View {
     @State private var filterFolds = SpotIndexFolds()
     /// 開き直したときに、覚えた位置へ1度だけ戻したか
     @State private var restored = false
-    /// いま描かれている見出しと行の id（覚える位置を決める）。**変えても画面を描き直さない**ように箱に入れる
-    @State private var visible = VisibleIds()
+    /// いちばん上に見えている見出しか行の id（`scrollPosition(id:)` が書く・覚える位置）。
+    /// **流すたびに画面を描き直さない**ように箱に入れる（読むのは画面を離れるときだけ）
+    @State private var top = TopId()
     @Environment(\.scenePhase) private var scenePhase
     private let foldStore = SpotIndexFoldStore()
 
-    /// 消えた id は、次に何かが出たときにまとめて外す。画面を離れるときは行が一斉に消えるが、そのあとに出るものは無いので、
-    /// 離れる直前に見えていたものが残る（行の `onDisappear` が画面の `onDisappear` より先に来ても、覚える位置が空にならない）
-    @MainActor private final class VisibleIds {
-        private(set) var ids: Set<String> = []
-        private var gone: Set<String> = []
-
-        func appear(_ id: String) {
-            ids.subtract(gone)
-            gone.removeAll()
-            ids.insert(id)
-        }
-
-        func disappear(_ id: String) {
-            gone.insert(id)
-        }
+    /// 2026-11-30 判断: 前は行の `onAppear` で見えた id を集めていたが、`LazyVStack` は画面の上の外にある行も
+    /// 描いたまま持つので、開き直すと約1画面ぶん上に戻っていた（run 1997 の画面写真）。いちばん上の子は SwiftUI に聞く
+    @MainActor private final class TopId {
+        var id: String?
     }
 
     /// 段を作り直す材料。**body のたびに全件を束ね直さない**（確かめ役の指摘・2026-11-11）
@@ -169,8 +159,7 @@ struct OfficialSpotIndexView: View {
     /// 見ていた位置を覚える（画面を離れたとき・アプリが裏へ回ったとき）。絞っている間の位置は覚えない
     private func saveAnchor(_ sections: [RegionList.Section]) {
         guard built != nil, !filtering, !Self.isPrefecture(scope) else { return }
-        let order = SpotIndexFolds.order(sections) { isOpen($0, among: sections.count) }
-        folds.anchor = SpotIndexFolds.topmost(visible.ids, order: order)
+        folds.anchor = top.id
         foldStore.save(folds, for: scope)
     }
 
@@ -220,8 +209,6 @@ struct OfficialSpotIndexView: View {
                                         toggle(section, among: sections.count)
                                     }
                                     .id(section.id)
-                                    .onAppear { visible.appear(section.id) }
-                                    .onDisappear { visible.disappear(section.id) }
                                 }
                                 ForEach(open ? section.spots : []) { row in
                                     NavigationLink {
@@ -233,9 +220,7 @@ struct OfficialSpotIndexView: View {
                                     .buttonStyle(.plain)
                                     .accessibilityIdentifier("spotIndex.row")
                                     .id(row.id)
-                                    .onDisappear { visible.disappear(row.id) }
                                     .onAppear {
-                                        visible.appear(row.id)
                                         guard let index = rows.firstIndex(where: { $0.id == row.id }) else { return }
                                         let next = depth.seen(index, query: query, category: nil)
                                         if next != depth { depth = next }
@@ -244,10 +229,12 @@ struct OfficialSpotIndexView: View {
                             }
                         }
                     }
+                    .scrollTargetLayout()
                     .padding(.horizontal, JPSpace.gutter)
                     .padding(.top, JPSpace.xs)
                     .padding(.bottom, JPSpace.xl)
                 }
+                .scrollPosition(id: Binding(get: { top.id }, set: { top.id = $0 }), anchor: .top)
                 .scrollDismissesKeyboard(.immediately)
                 .accessibilityIdentifier("spotIndex.list")
                 // 開き直したとき: 覚えた位置へ1度だけ戻す（閉じた段の中の行なら、その段の見出しへ）

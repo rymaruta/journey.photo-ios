@@ -55,29 +55,7 @@ final class SpotIndexFoldsTests: XCTestCase {
         XCTAssertFalse(single.isOpen("pref:東京都", default: true))
     }
 
-    // MARK: - 描く順と位置
-
-    /// 閉じた段は見出しだけ。アイスランドを閉じていれば、見出しの次はすぐイタリアの見出し（owner の困りごと）
-    func testOrderSkipsRowsOfClosedSections() throws {
-        let sections = try national()
-        XCTAssertEqual(sections.map(\.id), ["pref:京都府", "country:アイスランド", "country:イタリア"])
-        let closed = SpotIndexFolds.order(sections) { _ in false }
-        XCTAssertEqual(closed, ["pref:京都府", "country:アイスランド", "country:イタリア"])
-        let iceland = SpotIndexFolds.order(sections) { $0.id == "country:アイスランド" }
-        XCTAssertEqual(iceland.count, 3 + 30)
-        XCTAssertEqual(iceland.firstIndex(of: "country:イタリア"), 32)
-    }
-
-    /// 覚える位置は、見えているもののうち描く順でいちばん上
-    func testTopmostFollowsDrawOrder() throws {
-        let sections = try national()
-        let order = SpotIndexFolds.order(sections) { _ in true }
-        XCTAssertEqual(SpotIndexFolds.topmost(["country:イタリア", "sp_iceland5", "sp_iceland4"], order: order), "sp_iceland4")
-        XCTAssertNil(SpotIndexFolds.topmost([], order: order))
-        // 閉じた段の行は描かないので、見えていても数えない
-        let closed = SpotIndexFolds.order(sections) { _ in false }
-        XCTAssertEqual(SpotIndexFolds.topmost(["sp_iceland4", "country:イタリア"], order: closed), "country:イタリア")
-    }
+    // MARK: - 位置
 
     /// 開き直したときの戻り先: 開いた段の行ならその行、閉じた段の行ならその段の見出し、今の一覧に無ければ頭から
     func testRestoreTarget() throws {

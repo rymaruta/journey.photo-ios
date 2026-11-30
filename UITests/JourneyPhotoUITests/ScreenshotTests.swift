@@ -3923,9 +3923,13 @@ final class ScreenshotTests: JPUITestCase {
         Thread.sleep(forTimeInterval: 2)
         let again = Self.spotIndexSection(app, country)
         _ = again.waitForExistence(timeout: 5)
-        print("spotIndex.fold reopen exists=\(again.exists) onScreen=\(onScreen(again)) value=\(String(describing: again.value))")
-        XCTAssertTrue(onScreen(again),
-                      "開き直したら「\(country)」の位置に戻っていない")
+        // 離れたときは「\(country)」の見出しがいちばん上だった（11m）。開き直しても、チップの列のすぐ下（見出し1つ分の内）にある。
+        // 2026-11-30: 画面の中かだけを見ていた回（run 1997）は、約1画面上に戻ってタブの裏に見出しが隠れていても緑だった
+        let chipBottom = app.buttons.matching(identifier: "spotIndex.jump").firstMatch.frame.maxY
+        let gap = again.exists ? again.frame.minY - chipBottom : -1
+        print("spotIndex.fold reopen exists=\(again.exists) onScreen=\(onScreen(again)) gap=\(gap) value=\(String(describing: again.value))")
+        XCTAssertTrue(onScreen(again) && gap >= 0 && gap < 72,
+                      "開き直したら「\(country)」の位置に戻っていない（チップの列の下から \(gap)pt）")
         XCTAssertEqual(again.value as? String, "開いている", "開き直したら「\(country)」が閉じていた")
         shoot(app, "11n-観光スポットの一覧（全国・開き直した）")
 
