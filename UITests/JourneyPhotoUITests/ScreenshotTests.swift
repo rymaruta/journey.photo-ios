@@ -3799,7 +3799,8 @@ final class ScreenshotTests: JPUITestCase {
             jumps.element(boundBy: 0).swipeLeft()
             Thread.sleep(forTimeInterval: 1)
             var jump: XCUIElement?
-            for i in stride(from: jumps.count - 1, through: 1, by: -1) where jumps.element(boundBy: i).isHittable {
+            // 診断B: 最後ではなく、いちばん前の海外のチップ（ヨーロッパ）を選ぶ
+            for i in stride(from: jumps.count - 1, through: 1, by: -1) where jumps.element(boundBy: i).isHittable && (jumps.element(boundBy: i).value as? String == "フランス") {
                 jump = jumps.element(boundBy: i)
                 break
             }
