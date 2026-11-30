@@ -927,12 +927,39 @@ enum PreviewSession {
 
     /// プロフィールの編集の色の欄に、この色が入っていることにする（`#rrggbb`・見本の利用者だけ）。
     /// 2026-11-29 判断: 前の見本の色（例 #34d399）を持つ人の欄の見え方を撮るため。開いた時点の値として入れるので、
-    /// 触らなければ保存で送らない（サーバーの色は変えない）
+    /// 触らなければ保存で送らない（サーバーの色は変えない）。
+    /// マイページ・人のページの見本の利用者の顔の色の輪もこの色で出す（`ProfileColorRing.shownColor`）
     static let themeColorKey = "JPPreviewThemeColor"
 
     static var themeColorOverride: String? {
         #if DEBUG
         guard userId != nil, let value = UserDefaults.standard.string(forKey: themeColorKey),
+              ThemeColor.isValid(value) else { return nil }
+        return value.lowercased()
+        #else
+        return nil
+        #endif
+    }
+
+    /// `-JPPreviewThemeColor none`: 見本の利用者の色を「なし」として顔の色の輪を撮る（サーバーの色は変えない）。
+    /// 編集画面の欄には効かない（欄は `themeColorOverride` だけを読む）
+    static var themeColorCleared: Bool {
+        #if DEBUG
+        guard userId != nil else { return false }
+        return UserDefaults.standard.string(forKey: themeColorKey) == "none"
+        #else
+        return false
+        #endif
+    }
+
+    /// 人のページの顔の色の輪を、見本の利用者でない人もこの色で出す（`#rrggbb`・UI テストだけ・サーバーの色は変えない）。
+    /// `-JPPreviewOthersThemeColor #34d399`。本物の利用者の色はその人しだいなので、値まで確かめるために決めておく。
+    /// Release では必ず nil
+    static let othersThemeColorKey = "JPPreviewOthersThemeColor"
+
+    static var othersThemeColorOverride: String? {
+        #if DEBUG
+        guard userId != nil, let value = UserDefaults.standard.string(forKey: othersThemeColorKey),
               ThemeColor.isValid(value) else { return nil }
         return value.lowercased()
         #else

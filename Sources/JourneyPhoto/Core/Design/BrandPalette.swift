@@ -154,5 +154,28 @@ enum BrandPalette {
         let (x, y) = (luminance(a), luminance(b))
         return (max(x, y) + 0.05) / (min(x, y) + 0.05)
     }
+
+    // MARK: 色の近さ
+
+    /// 2色の見た目の差（CIE76 の ΔE。sRGB → D65 の Lab の距離）。おおむね 2 で差が分かり、20 前後までは「同じ系統の色」に見える。
+    /// Web の `lib/utils/profileColorRing.ts` の `colorDistance` と同じ式
+    static func colorDistance(_ a: UInt32, _ b: UInt32) -> Double {
+        let (x, y) = (lab(a), lab(b))
+        return ((x.l - y.l) * (x.l - y.l) + (x.a - y.a) * (x.a - y.a) + (x.b - y.b) * (x.b - y.b)).squareRoot()
+    }
+
+    private static func lab(_ rgb: UInt32) -> (l: Double, a: Double, b: Double) {
+        func linear(_ shift: UInt32) -> Double {
+            let v = Double((rgb >> shift) & 0xFF) / 255
+            return v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4)
+        }
+        let (r, g, b) = (linear(16), linear(8), linear(0))
+        let x = (0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047
+        let y = 0.2126 * r + 0.7152 * g + 0.0722 * b
+        let z = (0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883
+        func f(_ t: Double) -> Double { t > 0.008856 ? pow(t, 1.0 / 3) : 7.787 * t + 16.0 / 116 }
+        let (fx, fy, fz) = (f(x), f(y), f(z))
+        return (116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz))
+    }
 }
 

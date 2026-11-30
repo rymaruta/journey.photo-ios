@@ -444,7 +444,9 @@ struct UserProfileView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .bottom) {
-                // **ストーリーがあれば顔に輪を描き、押すとその人のストーリーから**（2026-10-22・`StoryAvatar`）
+                // **ストーリーがあれば顔に輪を描き、押すとその人のストーリーから**（2026-10-22・`StoryAvatar`）。
+                // ストーリーが無いときだけ、その人が選んだプロフィールの色の細い輪（2026-11-29 判断・`ProfileColorRing`。
+                // マイページと Web の人のページも同じ形。黒い地で見えにくい色は出さない）
                 StoryAvatar(userId: userId, name: model.shownName ?? "", diameter: ProfileCover.avatarSize) {
                     FaceImage(url: model.profile?.avatarURL(cacheBust: model.cacheBust))
                         .background(WebTheme.card)
@@ -453,11 +455,10 @@ struct UserProfileView: View {
                         .frame(width: ProfileCover.avatarSize, height: ProfileCover.avatarSize)
                         .background(WebTheme.card)
                         .clipShape(Circle())
+                        .profileColorRing(ProfileColorRing.shownColor(model.profile?.themeColor, userId: userId), probe: "profile.colorRing")
                 }
                 .frame(width: ProfileCover.avatarSize, height: ProfileCover.avatarSize)
-                // **板どおり黒の 3pt の縁**（板 31）。本人が選んだ色の輪（`themeColor`）は
-                // 出さない——マイページ（板 05c）と揃える（owner の判断・2026-09-26）。
-                // 色はプロフィール編集で選べ、Web ではユーザー検索の結果のアイコンの輪に出る
+                // **板どおり黒の縁**（板 31）。カバーの写真の上でも丸が割れない。色の輪はこの縁の内側（顔の縁）
                 .coverCutout(true)
                 Spacer(minLength: 8)
                 if canAct {
