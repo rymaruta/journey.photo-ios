@@ -57,6 +57,7 @@ struct DMConversationView: View {
     @State private var phase: Phase = .loading
     @State private var meta: DMConversation?
     @State private var log = DMThreadLog()
+    /// 欄の文。**開いたときは、この会話の打ちかけの文から始める**（戻っても消さない・`TypingDrafts`・2026-11-30）
     @State private var draft = ""
     /// 欄の上の断りの文（URL・上限など）。次に打ち始めたら消す
     @State private var fieldError: String?
@@ -183,11 +184,14 @@ struct DMConversationView: View {
                 composer.disabled(true)
             case .failed:
                 ScrollView {
-                    ErrorBanner(title: L("会話を読み込めませんでした", "Couldn't load the conversation"),
-                                message: DMText.loadFailedMessage) {
-                        Task { await load() }
+                    // 圏外で読めなかった回は、上の圏外の帯だけ（帯を2本重ねない・つながったら読み直す・`DMOfflineStrip.showsFailure`）
+                    if DMOfflineStrip.showsFailure(offline: connectivity.isOffline) {
+                        ErrorBanner(title: L("会話を読み込めませんでした", "Couldn't load the conversation"),
+                                    message: DMText.loadFailedMessage) {
+                            Task { await load() }
+                        }
+                        .padding(.top, JPSpace.emptyTop)
                     }
-                    .padding(.top, JPSpace.emptyTop)
                 }
             case .unavailable:
                 unavailableState
@@ -317,6 +321,8 @@ struct DMConversationView: View {
         }
         // 開いている会話を知らせる（この会話の通知は前面で帯を出さない）
         .onAppear { router.conversationOpened(conversationId) }
+        // 打ちかけの文を欄に戻す（会話から戻って開き直したとき。積んだ画面から戻っただけなら欄はそのまま）
+        .onAppear { if draft.isEmpty { draft = TypingDrafts.recalled(.dm(conversationId)) } }
         .onDisappear { router.conversationClosed(conversationId) }
         // この会話の通知が前面で届いた: 10秒を待たずに読み直す
         .onChange(of: router.dmArrival) { _, arrival in
@@ -329,6 +335,8 @@ struct DMConversationView: View {
         .onChange(of: draft) { old, new in
             let kept = PostLimits.limited(old: old, new: new, limit: DMRules.textMax)
             if kept != new { draft = kept }
+            // 打ちかけの文を覚える（送ったら空になって忘れる・断られて欄に戻した文も覚え直す）
+            TypingDrafts.remember(kept, on: .dm(conversationId))
             if new == restoredDraft { return }
             restoredDraft = nil
             if fieldError != nil, !new.isEmpty, new != old {
@@ -336,13 +344,7 @@ struct DMConversationView: View {
                 probe.errorCleared += 1
             }
         }
-        .alert(L("この会話を削除しますか？", "Delete this conversation?"), isPresented: $showDeleteConfirm) {
-            Button(L("会話を削除", "Delete conversation"), role: .destructive) { Task { await removeConversation() } }
-            Button(Labels.Common.cancel, role: .cancel) {}
-        } message: {
-            Text(L("あなたの画面から会話が消えます。相手の画面には残ります。",
-                   "The conversation is removed from your screen. It stays on theirs."))
-        }
+        .dmDeleteConfirm(isPresented: $showDeleteConfirm) { Task { await removeConversation() } }
         .alert(DMBlockText.title(peerName), isPresented: $showBlockConfirm) {
             Button(L("ブロック", "Block"), role: .destructive) { Task { await block() } }
             Button(Labels.Common.cancel, role: .cancel) {}
@@ -418,7 +420,7 @@ struct DMConversationView: View {
                 }
             }
             Button(role: .destructive) { showDeleteConfirm = true } label: {
-                Label(L("会話を削除", "Delete conversation"), systemImage: "trash")
+                Label(DMText.deleteConversation, systemImage: "trash")
             }
         } label: {
             Image(systemName: "ellipsis").webToolbarIcon().appHeaderHitArea()
@@ -1090,11 +1092,10 @@ struct DMConversationView: View {
         defer { working = false }
         actionError = nil
         do {
-            try await environment.dm.remove(conversationId)
-            store.apply { $0.removing(conversationId) }
+            try await store.remove(conversationId, service: environment.dm)
             dismiss()
         } catch {
-            actionError = (error as? LocalizedError)?.errorDescription ?? L("削除できませんでした", "Couldn't delete")
+            actionError = (error as? LocalizedError)?.errorDescription ?? DMText.deleteFailed
         }
     }
 

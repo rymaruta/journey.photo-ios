@@ -255,6 +255,10 @@ struct DMPeopleFacesRow: View {
 struct DMOfflineStrip: View {
     let text: String
 
+    /// 読めなかった知らせ（「もう一度」の帯）を出すか。**圏外なら出さない**——上の圏外の帯が言っていて、
+    /// つながったら読み直す（帯を2本重ねない・探すの観光スポットの段 `SearchSpotIndexSection.shows` と同じ決まり・2026-11-30）
+    static func showsFailure(offline: Bool) -> Bool { !offline }
+
     var body: some View {
         OfflineBanner(title: text)
             .padding(.horizontal, JPSpace.gutter)
@@ -522,5 +526,18 @@ struct DMNoteRow: View {
         .foregroundStyle(error ? WebTheme.danger : WebTheme.muted)
         .padding(.horizontal, JPSpace.xxs)
         .accessibilityElement(children: .combine)
+    }
+}
+
+extension View {
+    /// 会話を消す前の確かめ（会話の「…」と、受信箱の行を払う・長押しで同じ文・2026-11-30 判断）。
+    /// 消すと戻せないので、どこから消すときも1回だけ確かめる
+    func dmDeleteConfirm(isPresented: Binding<Bool>, onDelete: @escaping () -> Void) -> some View {
+        alert(DMText.deleteConfirmTitle, isPresented: isPresented) {
+            Button(DMText.deleteConversation, role: .destructive, action: onDelete)
+            Button(Labels.Common.cancel, role: .cancel) {}
+        } message: {
+            Text(DMText.deleteConfirmMessage)
+        }
     }
 }

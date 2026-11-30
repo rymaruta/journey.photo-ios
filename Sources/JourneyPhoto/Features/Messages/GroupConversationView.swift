@@ -43,6 +43,7 @@ struct GroupConversationView: View {
     /// 名前を引く表（メンバーと、見えている通を書いた人）
     @State private var names: [String: String] = [:]
     @State private var log = DMThreadLog()
+    /// 欄の文（開いたときは、このグループの打ちかけの文から・`TypingDrafts`）
     @State private var draft = ""
     @State private var fieldError: String?
     @State private var restoredDraft: String?
@@ -107,11 +108,14 @@ struct GroupConversationView: View {
                 composer.disabled(true)
             case .failed:
                 ScrollView {
-                    ErrorBanner(title: L("会話を読み込めませんでした", "Couldn't load the conversation"),
-                                message: DMText.loadFailedMessage) {
-                        Task { await load() }
+                    // 圏外で読めなかった回は、上の圏外の帯だけ（帯を2本重ねない・1対1の会話と同じ・`DMOfflineStrip.showsFailure`）
+                    if DMOfflineStrip.showsFailure(offline: connectivity.isOffline) {
+                        ErrorBanner(title: L("会話を読み込めませんでした", "Couldn't load the conversation"),
+                                    message: DMText.loadFailedMessage) {
+                            Task { await load() }
+                        }
+                        .padding(.top, JPSpace.emptyTop)
                     }
-                    .padding(.top, JPSpace.emptyTop)
                 }
                 .frame(maxHeight: .infinity)
                 composer.disabled(true)
@@ -185,6 +189,8 @@ struct GroupConversationView: View {
         }
         .task(id: "\(groupId)#\(scenePhase == .active)") { await poll() }
         .onAppear { router.conversationOpened(conversationKey) }
+        // 打ちかけの文を欄に戻す（1対1の会話と同じ・`TypingDrafts`・2026-11-30）
+        .onAppear { if draft.isEmpty { draft = TypingDrafts.recalled(.group(groupId)) } }
         .onDisappear { router.conversationClosed(conversationKey) }
         // この会話の知らせが前面で届いた: 待たずに読み直す
         .onChange(of: router.dmArrival) { _, arrival in
@@ -197,6 +203,8 @@ struct GroupConversationView: View {
         .onChange(of: draft) { old, new in
             let kept = PostLimits.limited(old: old, new: new, limit: DMRules.textMax)
             if kept != new { draft = kept }
+            // 打ちかけの文を覚える（送ったら空になって忘れる）
+            TypingDrafts.remember(kept, on: .group(groupId))
             if new == restoredDraft { return }
             restoredDraft = nil
             if fieldError != nil, !new.isEmpty, new != old { fieldError = nil }

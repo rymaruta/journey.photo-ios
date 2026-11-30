@@ -171,6 +171,13 @@ final class DMInboxStore: ObservableObject {
         }
     }
 
+    /// 会話を自分の側から消す（会話の「…」・受信箱の行を払う・長押し）。**サーバーが消せたときだけ行を外す**。
+    /// 既読は送らない（消すだけ・2026-11-30 判断）。消せなければ投げ直す（呼ぶ側が一言を出す）
+    func remove(_ conversationId: String, service: DMService) async throws {
+        try await service.remove(conversationId)
+        apply { $0.removing(conversationId) }
+    }
+
     /// 試験・見本のため（画面を持たない試験で、控えを置いた状態から始める）
     func setForTesting(_ inbox: DMInbox, owner: String?, groups: GroupInbox? = nil) {
         self.owner = owner
