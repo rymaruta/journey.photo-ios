@@ -70,7 +70,7 @@ final class PassWordingTests: XCTestCase {
     func testRenamedTexts() {
         XCTAssertEqual(PassBundleNotifier.title(), L("乗車券が届きました", "Tickets have arrived"))
         XCTAssertEqual(PassBundleNotifier.body(count: 3),
-                       L("今日すれちがった 3 人から乗車券が届きました", "Tickets have arrived from 3 people you passed today"))
+                       L("今日すれちがった3人から乗車券が届きました", "Tickets have arrived from 3 people you passed today"))
         XCTAssertEqual(PassTicket.sectionTitle, L("区間", "Route"))
         XCTAssertTrue(PassTicket.receivedFootnote.hasPrefix(L("この乗車券は", "This ticket")))
         XCTAssertTrue(PassPrivacyText.introPoints.map(\.text).joined().contains(L("届くことがあります", "may still reach")))

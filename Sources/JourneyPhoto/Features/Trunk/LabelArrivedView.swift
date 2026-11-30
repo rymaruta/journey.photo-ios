@@ -489,7 +489,7 @@ struct LabelArrivedView: View {
                             Image(systemName: "square.and.arrow.up")
                                 .font(.callout)
                                 .accessibilityHidden(true)
-                            Text(L("共有", "Share"))
+                            Text(Labels.Common.share)
                                 .font(.subheadline)
                         }
                         .foregroundStyle(WebTheme.accent)

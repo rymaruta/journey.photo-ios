@@ -88,7 +88,7 @@ final class TrunkDesignTests: XCTestCase {
         XCTAssertEqual(dusk.t3, "SUNSET\u{2002}夕焼け", "時刻のラベルは季節より時刻を刷る")
         let ten = TrunkLabelDesign.texts(label(kind: .milestone, name: "", latin: nil, milestone: .posts10))
         XCTAssertEqual(ten.t1, "TEN")
-        XCTAssertEqual(ten.t2, "10 枚目")
+        XCTAssertEqual(ten.t2, "10枚目")
         XCTAssertEqual(ten.t3, "PHOTOS")
         let blank = TrunkLabelDesign.texts(label(kind: .place, name: "", latin: nil, country: nil, season: nil))
         XCTAssertEqual(blank.t2, "旅の記録", "撮影地も日付も無い投稿でも空の札にしない")

@@ -29,9 +29,14 @@ final class PhotoDetailViewModel: ObservableObject {
     /// 1つの枠にすると、別の1枚の読み直しで上書きされて守りが外れる（集合で持つ）
     var isReloadingComments: Bool { reloadingComments.contains(photoId) }
     @Published private(set) var reloadingComments: Set<String> = []
-    /// 打ち直したら、送れなかった知らせ（`commentPostError`）を消す——古い失敗を新しい文の上に残さない
+    /// 打ち直したら、送れなかった知らせ（`commentPostError`）を消す——古い失敗を新しい文の上に残さない。
+    /// **打ちかけの文は写真ごとに覚える**（写真から戻っても、隣へ送って戻っても欄に戻す・`TypingDrafts`・2026-11-30）
     @Published var draftComment = "" {
-        didSet { if draftComment != oldValue { commentPostError = nil } }
+        didSet {
+            guard draftComment != oldValue else { return }
+            commentPostError = nil
+            TypingDrafts.remember(draftComment, on: .comment(photoId))
+        }
     }
     @Published var errorMessage: String?
     /// **返信している相手のコメント**（2026-11-11・札 #541 の ②）。コメントの下の「返信」で入り、
@@ -105,6 +110,8 @@ final class PhotoDetailViewModel: ObservableObject {
         self.photoId = photoId
         self.social = social
         self.likes = initialLikes
+        // 前に開いたときの打ちかけのコメント（init の中なので覚え直さない）
+        self.draftComment = TypingDrafts.recalled(.comment(photoId))
     }
 
     /// 今の人（`auth.userId`）。**ログインの有無ではなく人で見る**——A から B へ直接切り替えた
@@ -125,7 +132,7 @@ final class PhotoDetailViewModel: ObservableObject {
     /// 束の別の1枚へ送った。**数・ハート・コメントをその1枚のものに入れ替える。**
     ///
     /// 🔴 送っても開いた1枚のままだったので、2枚目を見ながら押したいいねや
-    /// コメントが1枚目に付いていた。書きかけのコメントも前の1枚のものなので消す
+    /// コメントが1枚目に付いていた。書きかけのコメントは1枚ごとに覚えて入れ替える（2026-11-30・`TypingDrafts`）
     ///
     /// - Parameter liked: 端末の控え（`FavoritesStore`）が言う「押してある」。
     ///   **読めるまではこれを出す**——白で始めると、圏外で開いたいいね済みの写真が
@@ -143,7 +150,8 @@ final class PhotoDetailViewModel: ObservableObject {
             commentsPhotoId = nil
             commentCount = nil
             commentsUnavailable = false
-            draftComment = ""
+            // 前の1枚の書きかけは前の1枚に覚えてある。この1枚の書きかけを欄に戻す
+            draftComment = TypingDrafts.recalled(.comment(photoId))
             replyingTo = nil
             errorMessage = nil
             commentPostError = nil
@@ -381,6 +389,8 @@ final class PhotoDetailViewModel: ObservableObject {
             let comment = try await social.postComment(photoId: id, text: text, replyTo: target?.id)
             // 送った先の1枚に控える（隣へ送った後に届いても、戻ったときに出す）
             postedComments[id, default: []].append(comment)
+            // 送れた文は忘れる（隣へ送った後でも、戻ったときに送った文を欄に戻さない）
+            TypingDrafts.sent(text, on: .comment(id))
             // 消したときの 404 の読み方を分けるため、投稿した時刻を控える（`deleteComment`）
             postedAt[comment.id] = now()
             guard id == photoId else { return }
@@ -400,8 +410,8 @@ final class PhotoDetailViewModel: ObservableObject {
             // 送った相手への返信中だけ外す（送っている間に別の人へ押し替えていたら残す）
             if replyingTo?.id == target?.id { replyingTo = nil }
         } catch {
-            // **送った先の1枚でも失敗は出す。** 書きかけは送ったときに `show` が
-            // 消しているので、黙ると「入った」と思われたまま文も残らない。
+            // **送った先の1枚でも失敗は出す。** 送れなかった文は欄と `TypingDrafts` に残る（送れたときだけ忘れる・
+            // 隣へ送っていても、戻ったら `show` が欄に戻す）が、黙ると「入った」と思われる。
             // **隣へ送った後の失敗は、その1枚の欄に出さない**（いま見ている1枚の欄の上に出ると、
             // そこに書いた文が送れなかったと読まれる）——そのときだけ操作の段の知らせに出す
             let message = (error as? LocalizedError)?.errorDescription ?? L("コメントできませんでした", "Couldn't post the comment")

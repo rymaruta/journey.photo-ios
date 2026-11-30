@@ -6,7 +6,8 @@ import XCTest
 ///   1.1.84 のまとめで画面の文から消えたので、戻らないことを見る。「理由・補足」のような語の並びの「・」はよい——
 ///   見るのは「·」（U+00B7）と、差し込み（`\(…)`）の隣・文の頭や終わりに置いた「・」（区切りとして使った形）
 /// - **和文の中で半角カンマ「,」を使わない**（2026-11-23・投稿の撮影地の欄の例「高屋神社, 香川」）。並べるときは「、」
-/// - **例の書き出しは「例：」**（全角のコロン。「例: 」と混ざっていた）
+/// - **例の書き出しは「例: 」**（半角のコロンと空き）。2026-11-30 に全角の「例：」から半角へ戻した——デザインの板の見本の文が「例: 」で、
+///   画面ごとに「例：」と混ざっていたので板にそろえた（`testExamplesUseTheBoardColon`）
 ///
 /// 画面は Linux で描けないので、`L("…")` の日本語（1つ目の引数）を書いてあるもので見る（`NoDiscardWordingTests` と同じ形）
 final class JapaneseSeparatorWordingTests: XCTestCase {
@@ -74,9 +75,10 @@ final class JapaneseSeparatorWordingTests: XCTestCase {
         XCTAssertEqual(bad.map(\.at), [], "和文に半角カンマがある: \(bad.map(\.text))")
     }
 
-    func testExamplesUseFullWidthColon() throws {
-        let bad = try japaneseStrings().filter { $0.text.contains("例: ") && !$0.text.contains("凡例") }
-        XCTAssertEqual(bad.map(\.at), [], "例の書き出しが「例: 」: \(bad.map(\.text))")
+    /// 2026-11-30 判断: 見本の文の書き出しは板と同じ「例: 」（半角のコロンと空き）。前は「例：」で、板と割れていた
+    func testExamplesUseTheBoardColon() throws {
+        let bad = try japaneseStrings().filter { $0.text.contains("例：") }
+        XCTAssertEqual(bad.map(\.at), [], "例の書き出しが「例：」: \(bad.map(\.text))")
     }
 
     /// 投稿の撮影地の欄の例（ストアの画面写真で「高屋神社, 香川」と半角カンマだった）
@@ -84,6 +86,6 @@ final class JapaneseSeparatorWordingTests: XCTestCase {
         let field = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Sources/JourneyPhoto/Features/Upload/PlaceSearchField.swift"), encoding: .utf8)
-        XCTAssertTrue(field.contains(#"L("撮影地（例：高屋神社、香川）""#))
+        XCTAssertTrue(field.contains(#"L("撮影地（例: 高屋神社、香川）""#))
     }
 }

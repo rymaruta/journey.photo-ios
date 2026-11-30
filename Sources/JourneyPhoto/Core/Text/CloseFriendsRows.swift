@@ -111,7 +111,7 @@ enum CloseFriendsRows {
                      "Couldn't save. Tap Save to try again.")
         }
         let rest = outcome.total - outcome.done
-        return L("変更 \(outcome.total) 件のうち \(outcome.done) 件を保存しました。残りの \(rest) 件は保存できていません。もう一度「保存」を押してください。",
+        return L("変更\(outcome.total)件のうち\(outcome.done)件を保存しました。残りの\(rest)件は保存できていません。もう一度「保存」を押してください。",
                  "Saved \(outcome.done) of \(outcome.total) changes. \(rest) not saved yet. Tap Save to try again.")
     }
 }

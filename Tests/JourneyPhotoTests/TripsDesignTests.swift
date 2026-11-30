@@ -114,7 +114,7 @@ final class TripsDesignTests: XCTestCase {
     func testDepartureEyebrowOnlyForSoonTrips() {
         XCTAssertEqual(TripStyle.daysUntil(start: "2026-10-17", today: "2026-10-14"), 3)
         XCTAssertEqual(TripStyle.departureEyebrow(start: "2026-10-17", today: "2026-10-14"),
-                       L("出発まで 3 日", "3 days to go"))
+                       L("出発まで3日", "3 days to go"))
         XCTAssertEqual(TripStyle.departureEyebrow(start: "2026-10-14", today: "2026-10-14"),
                        L("今日出発", "Leaving today"))
         XCTAssertNil(TripStyle.departureEyebrow(start: "2026-12-24", today: "2026-10-14"), "遠い旅には出さない")

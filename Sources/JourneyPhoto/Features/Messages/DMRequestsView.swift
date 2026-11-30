@@ -94,19 +94,19 @@ struct DMRequestsView: View {
                 }
             }
             // 押した札は `menuTarget` に残す（閉じるときの `isPresented = false` で消えない・ボタンの中で読む）
-            .confirmationDialog(menuTarget.map { L("\(DMText.name($0.name, deleted: $0.isDeleted)) さん", $0.name) } ?? "",
+            .confirmationDialog(menuTarget.map { L("\(DMText.name($0.name, deleted: $0.isDeleted))さん", $0.name) } ?? "",
                                 isPresented: $showMenu, titleVisibility: .visible) {
-                Button(L("通報", "Report"), role: .destructive) { reportTarget = menuTarget }
+                Button(Labels.Common.report, role: .destructive) { reportTarget = menuTarget }
                 Button(L("ブロック", "Block"), role: .destructive) { blockTarget = menuTarget }
                 Button(Labels.Common.cancel, role: .cancel) {}
             }
-            .alert(blockTarget.map { DMBlockText.title(DMText.name($0.name, deleted: $0.isDeleted)) } ?? "",
+            .alert(blockTarget.map { BlockConfirmationText.title(DMText.name($0.name, deleted: $0.isDeleted)) } ?? "",
                    isPresented: Binding(get: { blockTarget != nil }, set: { if !$0 { blockTarget = nil } }),
                    presenting: blockTarget) { target in
                 Button(L("ブロック", "Block"), role: .destructive) { Task { await block(target) } }
                 Button(Labels.Common.cancel, role: .cancel) {}
             } message: { _ in
-                Text(DMBlockText.message)
+                Text(BlockConfirmationText.message)
             }
             .alert(L("リクエストをすべて削除しますか？", "Delete all requests?"), isPresented: $confirmDeleteAll) {
                 Button(L("すべて削除", "Delete all"), role: .destructive) { Task { await declineAll() } }
@@ -373,7 +373,7 @@ struct DMRequestsView: View {
             // ブロックした相手の会話は両者の画面から隠れる（サーバーは消さずに隠す・解除で戻る）
             store.apply { $0.removing(target.id) }
         } catch {
-            errorMessage = (error as? LocalizedError)?.errorDescription ?? L("ブロックできませんでした", "Couldn't block")
+            errorMessage = (error as? LocalizedError)?.errorDescription ?? BlockConfirmationText.failed
         }
     }
 }

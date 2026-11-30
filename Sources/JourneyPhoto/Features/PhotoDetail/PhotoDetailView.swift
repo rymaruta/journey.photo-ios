@@ -1345,7 +1345,7 @@ struct PhotoDetailView: View {
                 .accessibilityLabel(PhotoTrip.placeSpokenName(LocationMatch.display(location), joined: spokenAsPlace))
                 .lineLimit(1)
             if spotSuffix {
-                Text(PhotoMetaLine.separator + L("撮影地の詳細", "Place details"))
+                Text(PhotoMetaLine.separator + Labels.Common.placeDetails)
                     .foregroundStyle(WebTheme.muted2)
                     .lineLimit(1)
             }
@@ -1783,7 +1783,7 @@ struct PhotoDetailView: View {
             // 共有シートなら入っているアプリだけが並ぶ
             // 2026-11-11（札 #541）: メニューの「共有」も同じ「送る」シートへ（行き先を割らない）
             if shareURL(for: current) != nil {
-                Button { Task { await openSendSheet() } } label: { Label(L("共有", "Share"), systemImage: "square.and.arrow.up") }
+                Button { Task { await openSendSheet() } } label: { Label(Labels.Common.share, systemImage: "square.and.arrow.up") }
             }
             if isMine {
                 // **Menu の中に NavigationLink を置かない。** メニューの中身は
@@ -1827,7 +1827,7 @@ struct PhotoDetailView: View {
                     ownerBlockedWhenReporting = ownerId.map(hidden.blockedUserIds.contains) ?? false
                     showReport = true
                 } label: {
-                    Label(L("通報する", "Report"), systemImage: "flag")
+                    Label(Labels.Common.report, systemImage: Labels.Common.reportSymbol)
                 }
                 if let ownerId {
                     // **押したらまず確かめる**（ほかの3か所と同じ部品・2026-10-11）。
@@ -2108,7 +2108,7 @@ struct PhotoDetailView: View {
                         actionLabel(systemImage: "square.and.arrow.up")
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(L("共有", "Share"))
+                    .accessibilityLabel(Labels.Common.share)
                     .accessibilityIdentifier("photo.share")
                 }
             }
@@ -2427,7 +2427,7 @@ struct PhotoDetailView: View {
                             }
                             .buttonStyle(.plain)
                         }
-                        if let age = CommentsHeading.age(comment.t, now: Date()) {
+                        if let age = NotificationText.ago(comment.t) {
                             Text(age)
                                 .font(JPFont.caption)
                                 .foregroundStyle(WebTheme.text3)
@@ -2540,7 +2540,7 @@ struct PhotoDetailView: View {
                     commentAuthorBlockedWhenReporting = hidden.blockedUserIds.contains(comment.uid)
                     commentReporting = comment
                 } label: {
-                    Label(L("通報", "Report"), systemImage: "flag")
+                    Label(Labels.Common.report, systemImage: Labels.Common.reportSymbol)
                 }
             }
             if block {
@@ -2839,7 +2839,7 @@ struct PhotoDetailView: View {
                                                sender: sender, viewer: auth.userId) else { return }
             // **成功は赤字で出さない**（失敗の欄 `actionError` は空けたまま）。
             // ブロックするとフォローも外れるので、ボタンも外した姿にする
-            actionNotice = L("ブロックしました。おたがいの投稿が見えなくなります。", "Blocked. You won't see each other's posts.")
+            actionNotice = BlockConfirmationText.done
             // **ブロックした相手にフォローボタンを出さない**（false だと「フォロー」が出る）
             if userId == ownerId {
                 isFollowing = nil
@@ -2848,7 +2848,7 @@ struct PhotoDetailView: View {
         } catch {
             guard PhotoDetailRules.appliesHere(photoId: photoId, currentId: current.id,
                                                sender: sender, viewer: auth.userId) else { return }
-            actionError = (error as? LocalizedError)?.errorDescription ?? L("ブロックできませんでした", "Couldn't block")
+            actionError = (error as? LocalizedError)?.errorDescription ?? BlockConfirmationText.failed
         }
     }
 

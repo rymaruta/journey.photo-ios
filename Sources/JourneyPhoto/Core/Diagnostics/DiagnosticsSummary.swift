@@ -51,7 +51,7 @@ enum DiagnosticsSummary {
             result.append(String(clipped[index..<end]))
             index = end
         }
-        if text.count > limit { result.append("…(\(text.count - limit) 文字を省略)") }
+        if text.count > limit { result.append("…(\(text.count - limit)文字を省略)") }
         return result
     }
 

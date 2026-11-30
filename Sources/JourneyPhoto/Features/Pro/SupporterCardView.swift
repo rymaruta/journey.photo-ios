@@ -160,7 +160,7 @@ struct SupporterCardView: View {
             Text(L(" か月目", "")).font(JPFont.footnote).foregroundStyle(WebTheme.text2)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(L("\(month) か月目", "Month \(month)"))
+        .accessibilityLabel(L("\(month)か月目", "Month \(month)"))
     }
 
     private func yearMedal(_ year: Int, side: Double) -> some View {

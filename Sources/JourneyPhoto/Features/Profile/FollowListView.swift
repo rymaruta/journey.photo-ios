@@ -240,7 +240,7 @@ struct FollowListView: View {
         // 追いついていないぶん・ブロックで落としたぶんがある
         // （api-user/src/follow.ts の注記）。黙って食い違わせない
         if count > shown.count {
-            Text(L("全 \(count) 人のうち \(shown.count) 人を表示しています", "Showing \(shown.count) of \(count)"))
+            Text(L("全\(count)人のうち\(shown.count)人を表示しています", "Showing \(shown.count) of \(count)"))
                 .font(JPFont.caption.monospacedDigit())
                 .foregroundStyle(WebTheme.text3)
                 .frame(maxWidth: .infinity)

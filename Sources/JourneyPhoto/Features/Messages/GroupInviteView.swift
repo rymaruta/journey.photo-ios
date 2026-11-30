@@ -56,7 +56,7 @@ struct GroupInviteView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Button(role: .destructive) { showBlock = true } label: {
-                        Label(L("\(invite.invitedBy.name) さんをブロック", "Block \(invite.invitedBy.name)"), systemImage: "hand.raised")
+                        Label(L("\(invite.invitedBy.name)さんをブロック", "Block \(invite.invitedBy.name)"), systemImage: "hand.raised")
                     }
                 } label: {
                     Image(systemName: "ellipsis").webToolbarIcon().appHeaderHitArea()
@@ -65,11 +65,11 @@ struct GroupInviteView: View {
                 .accessibilityIdentifier("group.invite.more")
             }
         }
-        .alert(DMBlockText.title(invite.invitedBy.name), isPresented: $showBlock) {
+        .alert(BlockConfirmationText.title(invite.invitedBy.name), isPresented: $showBlock) {
             Button(L("ブロック", "Block"), role: .destructive) { Task { await block() } }
             Button(Labels.Common.cancel, role: .cancel) {}
         } message: {
-            Text(DMBlockText.message)
+            Text(BlockConfirmationText.message)
         }
         .accessibilityIdentifier("group.invite")
     }
@@ -154,7 +154,7 @@ struct GroupInviteView: View {
             store.applyGroups { $0.removing(invite.id) }
             dismiss()
         } catch {
-            errorMessage = (error as? LocalizedError)?.errorDescription ?? L("ブロックできませんでした", "Couldn't block")
+            errorMessage = (error as? LocalizedError)?.errorDescription ?? BlockConfirmationText.failed
         }
     }
 }

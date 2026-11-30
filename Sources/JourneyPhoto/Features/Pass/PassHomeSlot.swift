@@ -102,13 +102,13 @@ struct PassHomeCard: View {
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(isToday
-            ? L("今日届いた乗車券 \(cards.count) 枚を見る", "View \(Plural.count(cards.count, "ticket")) that arrived today")
-            : L("届いた乗車券 \(cards.count) 枚を見る", "View \(Plural.count(cards.count, "ticket")) that arrived"))
+            ? L("今日届いた乗車券\(cards.count)枚を見る", "View \(Plural.count(cards.count, "ticket")) that arrived today")
+            : L("届いた乗車券\(cards.count)枚を見る", "View \(Plural.count(cards.count, "ticket")) that arrived"))
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("pass.home.open")
     }
 
-    /// 「今日 N 枚」。**数だけ SF の等幅数字**（板: 明朝の中の数は system・tabular-nums。CLAUDE.md の数字の決まり）
+    /// 「今日N枚」。**数だけ SF の等幅数字**（板: 明朝の中の数は system・tabular-nums。CLAUDE.md の数字の決まり）
     private var countTitle: Text {
         let parts = Self.countParts(count: cards.count, isToday: isToday)
         return Text(parts.prefix)
@@ -116,8 +116,8 @@ struct PassHomeCard: View {
             + Text(parts.suffix)
     }
 
-    /// 数の前後の字（「今日 」「 枚」）。英語は「N today」「N cards」
+    /// 数の前後の字（「今日」「枚」・数と単位のあいだは空けない 2026-11-30）。英語は「N today」「N tickets」
     nonisolated static func countParts(count: Int, isToday: Bool) -> (prefix: String, suffix: String) {
-        isToday ? (L("今日 ", ""), L(" 枚", " today")) : ("", L(" 枚", Plural.word(count, " ticket", " tickets")))
+        isToday ? (L("今日", ""), L("枚", " today")) : ("", L("枚", Plural.word(count, " ticket", " tickets")))
     }
 }

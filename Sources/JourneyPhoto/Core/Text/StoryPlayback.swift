@@ -765,60 +765,26 @@ enum StoryPlayback {
     /// 書きかけの返信で止めるか。**文字が入っていて、打っていない（キーボードを閉じた）・送っていない間。**
     /// 打っている間・送っている間は、それぞれ別の理由（`replyFocused`・`isSending`）で止まっていて札は出さない
     static func draftHolds(reply: String, replyFocused: Bool, isSending: Bool) -> Bool {
-        !replyFocused && !isSending && ReplyDrafts.hasText(reply)
+        !replyFocused && !isSending && TypingDrafts.hasText(reply)
     }
 
-    /// 打ちかけの返信（ストーリー id → 文）。**別の1本へ移っても、並びを閉じても消さず、また開いたら欄に戻す**（2026-11-30 判断）。
+    /// 打ちかけの返信（ストーリーごと）。**別の1本へ移っても、並びを閉じても消さず、また開いたら欄に戻す**（2026-11-30 判断）。
     ///
     /// 以前は `go(to:)` が欄を空にしていたので、打ちかけのまま次へ進む（右を押す・時間が来る）と文が消えた。
-    /// 覚えるのは**アプリを開いている間だけ**（`session`・端末には保存しない）。閲覧画面は人ごと・開くたびに
-    /// 作り直されるので、画面の中ではなくここで覚える（確かめ役の指摘・並びを閉じると忘れていた）。
-    /// 送ったら消す（欄が空になる）。**ストーリーの期限が過ぎた書きかけは返さず、次に覚えるときに捨てる**
-    struct ReplyDrafts: Equatable {
-        private struct Entry: Equatable {
-            let text: String
-            /// そのストーリーが消える時刻（読めなければ nil＝期限で消さない）
-            let expiresAt: Date?
-
-            func isExpired(_ now: Date) -> Bool { expiresAt.map { $0 <= now } ?? false }
-        }
-
-        private var drafts: [String: Entry] = [:]
-
-        init() {}
-
-        /// アプリを開いている間の書きかけ（閲覧画面のどれからも同じもの）
-        static let session = Locked(ReplyDrafts())
-
-        /// その1本の書きかけ（無い・期限が過ぎたなら空）
-        func text(on storyId: String, now: Date = Date()) -> String {
-            guard let entry = drafts[storyId], !entry.isExpired(now) else { return "" }
-            return entry.text
-        }
-
-        /// 書きかけを覚える。**空白だけなら忘れる**（空の欄を「書きかけ」と数えない）。
-        /// 期限が過ぎた書きかけは、ここで一緒に捨てる
-        mutating func set(_ text: String, on storyId: String, expiresAt: String? = nil, now: Date = Date()) {
-            drafts = drafts.filter { !$0.value.isExpired(now) }
-            drafts[storyId] = Self.hasText(text)
-                ? Entry(text: text, expiresAt: expiresAt.flatMap(StoryPlayback.parse))
-                : nil
-        }
-
-        /// 送れる文字が入っているか（空白・改行だけは数えない）
-        static func hasText(_ text: String) -> Bool {
-            !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        }
-
+    /// 覚える所はメッセージ・コメントと同じ `TypingDrafts`（2026-11-30 にまとめた・アプリを開いている間だけ）。
+    /// ここはストーリーの期限を渡すだけ: **期限が過ぎた書きかけは返さず、次に覚えるときに捨てる**。送ったら空で覚え直す
+    enum ReplyDrafts {
         /// その1本の書きかけを `store` から読む（閲覧画面を開いたとき・別の1本へ移ったとき）
-        static func recalled(on story: Story, from store: Locked<ReplyDrafts> = session, now: Date = Date()) -> String {
-            store.withLock { $0.text(on: story.id, now: now) }
+        static func recalled(on story: Story, from store: Locked<TypingDrafts> = TypingDrafts.session,
+                             now: Date = Date()) -> String {
+            TypingDrafts.recalled(.story(story.id), from: store, now: now)
         }
 
         /// その1本の書きかけを `store` に覚える（空なら忘れる・送ったあとは空で呼ぶ）
-        static func remember(_ text: String, on story: Story, in store: Locked<ReplyDrafts> = session,
+        static func remember(_ text: String, on story: Story, in store: Locked<TypingDrafts> = TypingDrafts.session,
                              now: Date = Date()) {
-            store.withLock { $0.set(text, on: story.id, expiresAt: story.expiresAt, now: now) }
+            TypingDrafts.remember(text, on: .story(story.id), expiresAt: story.expiresAt.flatMap(StoryPlayback.parse),
+                                  in: store, now: now)
         }
     }
 
@@ -826,16 +792,12 @@ enum StoryPlayback {
 
     /// 「2時間前」。**サーバーの時刻が読めなければ何も出さない**
     /// （「0分前」と書くより、書かない方が正しい）。未来も出さない。
+    /// 書き方は `NotificationText.elapsed`（アプリで1つ）。ストーリーは24時間で消えるので、暦の日ではなく経った時間で言う
     static func ago(from iso: String?, now: Date = Date()) -> String? {
         guard let iso, let date = parse(iso) else { return nil }
         let seconds = now.timeIntervalSince(date)
         guard seconds >= 0 else { return nil }
-        let minutes = Int(seconds / 60)
-        if minutes < 1 { return L("たった今", "just now") }
-        if minutes < 60 { return L("\(minutes)分前", "\(minutes)m ago") }
-        let hours = minutes / 60
-        if hours < 24 { return L("\(hours)時間前", "\(hours)h ago") }
-        return L("\(hours / 24)日前", "\(hours / 24)d ago")
+        return NotificationText.elapsed(seconds)
     }
 
     /// 「あと 22 時間で消えます」（自分のストーリーの見出し・板 25e）。
@@ -846,9 +808,9 @@ enum StoryPlayback {
         guard seconds > 0 else { return nil }
         let minutes = Int(seconds / 60)
         if minutes < 60 {
-            return L("あと \(max(1, minutes)) 分で消えます", "Disappears in \(max(1, minutes))m")
+            return L("あと\(max(1, minutes))分で消えます", "Disappears in \(max(1, minutes))m")
         }
-        return L("あと \(minutes / 60) 時間で消えます", "Disappears in \(minutes / 60)h")
+        return L("あと\(minutes / 60)時間で消えます", "Disappears in \(minutes / 60)h")
     }
 
     /// 投稿した日時（反応の画面の副題「9月24日 18:20に投稿」）。**端末の時刻帯で**
@@ -999,7 +961,7 @@ enum StoryPlayback {
     }
 
     /// 通報の項目（ストーリーの「…」と返信の「…」で同じ言葉・2026-11-30）
-    static var reportTitle: String { L("通報する", "Report") }
+    static var reportTitle: String { Labels.Common.report }
 
     /// ブロックの項目（ストーリーの「…」と返信の「…」で同じ言葉）。**だれをブロックするかを書く**。
     /// 名前が無い人・退会した人は `nil` で渡し、「この人をブロック」と言う（2026-11-30 判断・「ユーザー をブロック」

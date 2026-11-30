@@ -560,19 +560,19 @@ extension PhotoMapViewModelTests {
 final class PhotoMapTextTests: XCTestCase {
     func testCounts() {
         XCTAssertEqual(PhotoMapViewModel.photoCountLabel(1), "1枚")
-        XCTAssertEqual(PhotoMapViewModel.nearbyCountLabel(3), "この周辺の写真 3枚")
+        XCTAssertEqual(PhotoMapViewModel.nearbyCountLabel(3), "この周辺の写真3枚")
     }
 
     /// B12: 範囲の帯は枚数・地点数の関数を通す（英語の単数形「1 place」はその関数が持つ）
     func testAreaCountLabel() {
         XCTAssertEqual(PhotoMapViewModel.placeCountLabel(1), "1地点")
-        XCTAssertEqual(PhotoMapViewModel.areaCountLabel(photos: 3, places: 1), "この範囲の写真 3枚\u{2002}1地点")
+        XCTAssertEqual(PhotoMapViewModel.areaCountLabel(photos: 3, places: 1), "この範囲の写真3枚\u{2002}1地点")
     }
 
     /// 写真のピンは撮影地と枚数を読み上げる。撮影地が無ければ札と同じ語
     func testPinSpokenLabel() {
-        XCTAssertEqual(PhotoMapViewModel.pinSpokenLabel(place: "パリ", count: 3), "パリ、写真 3枚")
-        XCTAssertEqual(PhotoMapViewModel.pinSpokenLabel(place: nil, count: 1), "場所の名前なし、写真 1枚")
-        XCTAssertEqual(PhotoMapViewModel.pinSpokenLabel(place: " ", count: 1), "場所の名前なし、写真 1枚")
+        XCTAssertEqual(PhotoMapViewModel.pinSpokenLabel(place: "パリ", count: 3), "パリ、写真3枚")
+        XCTAssertEqual(PhotoMapViewModel.pinSpokenLabel(place: nil, count: 1), "場所の名前なし、写真1枚")
+        XCTAssertEqual(PhotoMapViewModel.pinSpokenLabel(place: " ", count: 1), "場所の名前なし、写真1枚")
     }
 }

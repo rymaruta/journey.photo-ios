@@ -89,8 +89,8 @@ enum TrunkHome {
     /// 大きいボタンの2行目（何があるから押すのか）
     static func subtitle(_ action: TrunkHomeAction, pocket: Int, coins: Int) -> String {
         switch action {
-        case .stick: return L("貼っていないラベルが \(pocket) 枚", "\(Plural.count(pocket, "label")) to stick")
-        case .gacha: return L("硬貨が \(coins) 枚あります", "You have \(Plural.count(coins, "coin"))")
+        case .stick: return L("貼っていないラベルが\(pocket)枚", "\(Plural.count(pocket, "label")) to stick")
+        case .gacha: return L("硬貨が\(coins)枚あります", "You have \(Plural.count(coins, "coin"))")
         case .parts: return TrunkCompleteText.title
         case .post: return L("投稿するとラベルと硬貨が届きます", "Posting brings a label and a coin")
         }
@@ -129,7 +129,7 @@ enum TrunkHome {
     /// カードの2行目（数は等幅の数字で出す）
     static func tileValue(_ tile: TrunkHomeTile, state: TrunkState) -> String {
         switch tile {
-        case .gacha: return L("硬貨 \(state.coins) 枚", Plural.count(state.coins, "coin"))
+        case .gacha: return L("硬貨\(state.coins)枚", Plural.count(state.coins, "coin"))
         case .parts:
             let c = TrunkPartsBoxText.collected(state.ownedParts)
             return L("\(c.owned) / \(c.total) 集めた", "\(c.owned) / \(c.total) collected")
@@ -138,7 +138,7 @@ enum TrunkHome {
             let shown = TrunkLooks.tags(stuck: state.stuck, posts: posts, picks: state.tagPicks).count
             return TrunkTagText.rowValue(shown: shown, open: TrunkAging.tagCount(posts: posts))
         case .open: return L("メダルと乗車券", "Medals and tickets")
-        case .stick: return L("手持ち \(state.pocket.count) 枚", "\(state.pocket.count) in pocket")
+        case .stick: return L("手持ち\(state.pocket.count)枚", "\(state.pocket.count) in pocket")
         }
     }
 

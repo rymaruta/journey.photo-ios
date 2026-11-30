@@ -369,7 +369,7 @@ enum StampBookText {
     static func stampUnit(_ count: Int) -> String { L("個", count == 1 ? "stamp" : "stamps") }
     static func prefectureUnit(_ count: Int) -> String { L("県", count == 1 ? "prefecture" : "prefectures") }
     /// 海外の行の右「2 か国」
-    static func countries(_ count: Int) -> String { L("\(count) か国", count == 1 ? "1 country" : "\(count) countries") }
+    static func countries(_ count: Int) -> String { L("\(count)か国", count == 1 ? "1 country" : "\(count) countries") }
     /// 県の行の右「3 / 68」
     static func ratio(_ have: Int, _ total: Int?) -> String {
         total.map { "\(have) / \($0)" } ?? "\(have)"
@@ -393,7 +393,7 @@ enum StampBookText {
     }
     static var firstDayLabel: String { L("はじめて撮った日", "First photo") }
     static var photosHere: String { L("ここで撮った写真", "Your photos here") }
-    static func photoCount(_ count: Int) -> String { L("\(count) 枚", count == 1 ? "1 photo" : "\(count) photos") }
+    static func photoCount(_ count: Int) -> String { L("\(count)枚", count == 1 ? "1 photo" : "\(count) photos") }
     static var openSpot: String { L("観光スポットを見る", "Open the spot") }
     static var close: String { L("閉じる", "Close") }
     static var loadFailed: String {
@@ -442,15 +442,15 @@ enum StampBookText {
 
     /// 表紙の数の読み上げ
     static func countsAccessibility(stamps: Int, prefectures: Int) -> String {
-        L("スタンプ \(stamps) 個、\(prefectures) 県", "\(stamps) stamps in \(prefectures) prefectures")
+        L("スタンプ\(stamps)個、\(prefectures)県", "\(stamps) stamps in \(prefectures) prefectures")
     }
 
     /// 県の行の読み上げ「京都府、スタンプ 3 個、観光スポット 68 か所のうち」
     static func rowAccessibility(prefecture: String, have: Int, total: Int?) -> String {
         if let total {
-            return L("\(prefecture)、観光スポット \(total) か所のうち \(have) 個", "\(prefecture), \(have) of \(total) spots")
+            return L("\(prefecture)、観光スポット\(total)か所のうち\(have)個", "\(prefecture), \(have) of \(total) spots")
         }
-        return L("\(prefecture)、スタンプ \(have) 個", "\(prefecture), \(have) stamps")
+        return L("\(prefecture)、スタンプ\(have)個", "\(prefecture), \(have) stamps")
     }
 }
 

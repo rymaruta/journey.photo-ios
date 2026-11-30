@@ -127,7 +127,7 @@ final class TripPlanTests: XCTestCase {
 
     /// 副文は**聞けたときだけ数**。聞けていなければ説明文
     func testListSubtitle() {
-        XCTAssertEqual(TripPlanText.listSubtitle(count: 4), "旅行プラン 4 件")
+        XCTAssertEqual(TripPlanText.listSubtitle(count: 4), "旅行プラン4件")
         XCTAssertEqual(TripPlanText.listSubtitle(count: nil), "行きたい場所を、いつ、どの順で回るかに並べる。")
     }
 

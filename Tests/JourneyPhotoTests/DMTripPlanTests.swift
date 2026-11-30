@@ -134,8 +134,8 @@ final class DMTripPlanTests: XCTestCase {
     }
 
     func testLabels() {
-        XCTAssertEqual(DMTripPlaces.countLabel(2), "2 か所")
-        XCTAssertEqual(DMTripPlaces.nextTitle(count: 2), "2 か所で 日付を選ぶ")
+        XCTAssertEqual(DMTripPlaces.countLabel(2), "2か所")
+        XCTAssertEqual(DMTripPlaces.nextTitle(count: 2), "2か所で日付を選ぶ")
         XCTAssertEqual(DMTripPlaces.bandTitle, "この会話から旅行プランを作る")
     }
 

@@ -217,7 +217,7 @@ enum CoverOfferText {
     static func eyebrow(_ kind: CoverOfferStore.Offer.Kind) -> String {
         switch kind {
         case .firstPost: return L("はじめての1枚", "Your first photo")
-        case .liked(let n): return L("いいね \(n) 件", "\(n) \(likes(n))")
+        case .liked(let n): return L("いいね\(n)件", "\(n) \(likes(n))")
         }
     }
 
@@ -234,9 +234,9 @@ enum CoverOfferText {
         case .liked(let n):
             let title = offer.title.isEmpty ? "" : L("「\(offer.title)」に、", "\u{201C}\(offer.title)\u{201D} got ")
             return offer.title.isEmpty
-                ? L("この写真に、いいねが \(n) 件届きました。たくさんの人が足を止めた1枚です。",
+                ? L("この写真に、いいねが\(n)件届きました。たくさんの人が足を止めた1枚です。",
                     "This photo got \(n) \(likes(n)). Lots of people stopped to look.")
-                : L("\(title)いいねが \(n) 件届きました。たくさんの人が足を止めた1枚です。",
+                : L("\(title)いいねが\(n)件届きました。たくさんの人が足を止めた1枚です。",
                     "\(title)\(n) \(likes(n)). Lots of people stopped to look.")
         }
     }
@@ -246,7 +246,7 @@ enum CoverOfferText {
         case .firstPost:
             // 2026-10-18 見直し: 実装どおりに言う（いいねが決まった件数に届いた写真ごとに1回・`CoverOfferRules.likedCandidate`）
             let n = CoverOfferRules.likedThreshold
-            return L("「あとで」なら、いいねが \(n) 件に届いた写真が出たときに、その写真でまた聞きます（写真ごとに1回）。\nプロフィールの編集から、いつでも選べます。",
+            return L("「あとで」なら、いいねが\(n)件に届いた写真が出たときに、その写真でまた聞きます（写真ごとに1回）。\nプロフィールの編集から、いつでも選べます。",
                      "Choose Later and we'll ask again when a photo reaches \(n) \(likes(n)) (once per photo).\nYou can pick a cover anytime in Edit profile.")
         case .liked:
             return L("プロフィールの編集から、いつでも選び直せます。", "You can change it anytime in Edit profile.")

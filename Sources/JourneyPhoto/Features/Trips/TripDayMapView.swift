@@ -78,7 +78,7 @@ struct TripDayMapView: View {
 
     /// 「清水寺、1 か所目」
     static func spokenLabel(_ stop: TripDayMap.Stop) -> String {
-        L("\(stop.name)、\(stop.number) か所目", "\(stop.name), stop \(stop.number)")
+        L("\(stop.name)、\(stop.number)か所目", "\(stop.name), stop \(stop.number)")
     }
 
     private func row(_ stop: TripDayMap.Stop) -> some View {

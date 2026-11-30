@@ -204,7 +204,7 @@ final class PostScreensDesign183Tests: XCTestCase {
         XCTAssertTrue(root.contains(".fullScreenCover(isPresented: $showPostChoice, onDismiss: createFlowDismissed) {\n                CreateFlowView(flow: createFlow)"))
         let list = try source("Features/Trips/LibraryTripListView.swift")
         let card = slice(list, from: "struct LibraryTripCard: View {", to: "\n}\n")
-        assertInOrder(["if postedDays > 0 {", "L(\"投稿済み \\(postedDays)日\"", ".foregroundStyle(WebTheme.foreground)",
+        assertInOrder(["if postedDays > 0 {", "L(\"投稿済み\\(postedDays)日\"", ".foregroundStyle(WebTheme.foreground)",
                        ".background(Color.black.opacity(0.55), in: Capsule())"], in: card, "投稿済みの札")
     }
 

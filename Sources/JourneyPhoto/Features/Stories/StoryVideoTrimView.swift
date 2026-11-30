@@ -218,7 +218,7 @@ struct StoryVideoTrimSheet: View {
                     .jpGlass(in: Capsule())
                     .padding(12)
                     .padding(.bottom, 7)
-                    .accessibilityLabel(L("\(positionLabel) 枚目", "Item \(positionLabel)"))
+                    .accessibilityLabel(L("\(positionLabel)枚目", "Item \(positionLabel)"))
             }
         }
         .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: JPRadius.xl, bottomTrailingRadius: JPRadius.xl))
@@ -528,7 +528,7 @@ struct StoryVideoTrimSheet: View {
         return Button {
             nudge(which, by: back ? -StoryVideoTrim.nudgeStep : StoryVideoTrim.nudgeStep)
         } label: {
-            Text(back ? L("− 1秒", "− 1s") : L("＋ 1秒", "+ 1s"))
+            Text(back ? L("−1秒", "−1s") : L("＋1秒", "+1s"))
                 .font(JPFont.mono(13, relativeTo: .footnote))
                 .foregroundStyle(.white)
                 .lineLimit(1)

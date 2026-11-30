@@ -96,7 +96,7 @@ enum FriendWish {
     // MARK: - 言葉
 
     static var eyebrowLabel: String { L("行きたい場所", "Wish list") }
-    static func takenBy(_ name: String) -> String { L("\(name) さんが撮りました", "Taken by \(name)") }
+    static func takenBy(_ name: String) -> String { L("\(name)さんが撮りました", "Taken by \(name)") }
     static var yourPlace: String { L("あなたの行きたい場所です", "It's on your wish list") }
     static var talk: String { L("話す", "Message") }
     static var muteTitle: String { L("この知らせは出さない", "Don't show these") }

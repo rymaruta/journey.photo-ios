@@ -12,16 +12,39 @@ import Foundation
 /// （`date` が空のときにサーバーが埋める経路は無いが、過去の行は分からない）。
 /// 分からない精度を出さない。
 ///
-/// 画面に出す書式は `PhotoMetaLine.stamp`（板 02 の「2026.09.12 · 17:42」）。
-/// 時刻はそちらが EXIF の撮影時刻からだけ足す。
-/// 「2026年9月19日」の書き方（`label`）は旅行プランの日の見出しが使う。
+/// 日付の書き方はアプリで1つ（2026-11-30 判断）: 「2026年9月19日」（英語は「September 19, 2026」）。
+/// 写真の撮影日・コメント・お知らせと DM の受信箱・DM の会話の区切りは、**今年なら年を省く**
+/// （「9月19日」「September 19」・`label(year:month:day:now:calendar:locale:)`）。
+/// 旅行プランの日の見出しのように年をまたいで見比べる所は、いつも年を付ける（`label(_:locale:)`）。
+/// 写真の撮影日の時刻は `PhotoMetaLine.stamp` が EXIF の撮影時刻からだけ足す。
 enum TakenDay {
 
     /// 「2026年9月19日」。**読めない値は nil**（生のまま出すくらいなら出さない）
     static func label(_ raw: String?, locale: String = L("ja", "en")) -> String? {
         guard let head = ymd(raw) else { return nil }
         let (y, m, d) = head
-        return locale == "ja" ? "\(y)年\(m)月\(d)日" : "\(monthName(m)) \(d), \(y)"
+        return label(year: y, month: m, day: d, showsYear: true, locale: locale)
+    }
+
+    /// 「9月19日」（今年）か「2025年9月19日」（それより前・先の年）。英語は「September 19」「September 19, 2025」。
+    /// 年は `now` の暦の年と比べる
+    static func label(year: Int, month: Int, day: Int, now: Date, calendar: Calendar = .current,
+                      locale: String = L("ja", "en")) -> String {
+        label(year: year, month: month, day: day,
+              showsYear: calendar.component(.year, from: now) != year, locale: locale)
+    }
+
+    /// 時刻のある日付（コメント・お知らせ・DM）を、端末の暦で同じ書き方にする。今年なら年を省く
+    static func label(_ date: Date, now: Date, calendar: Calendar = .current,
+                      locale: String = L("ja", "en")) -> String {
+        let p = calendar.dateComponents([.year, .month, .day], from: date)
+        return label(year: p.year ?? 0, month: p.month ?? 1, day: p.day ?? 1,
+                     now: now, calendar: calendar, locale: locale)
+    }
+
+    private static func label(year y: Int, month m: Int, day d: Int, showsYear: Bool, locale: String) -> String {
+        if locale == "ja" { return showsYear ? "\(y)年\(m)月\(d)日" : "\(m)月\(d)日" }
+        return showsYear ? "\(monthName(m)) \(d), \(y)" : "\(monthName(m)) \(d)"
     }
 
     /// `YYYY-MM-DD` の頭だけを取り出して数にする。

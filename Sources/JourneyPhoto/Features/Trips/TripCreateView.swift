@@ -274,7 +274,7 @@ struct TripCreatePickStep: View {
                     TripChoiceRow(place: place, isOn: model.isSelected(place.id),
                                   locked: model.isFull && !model.isSelected(place.id)) {
                         if !model.toggle(place) {
-                            toasts.show(L("選べるのは \(TripPicker.pickMax) か所までです",
+                            toasts.show(L("選べるのは\(TripPicker.pickMax)か所までです",
                                           "You can pick up to \(TripPicker.pickMax) places."), kind: .failure)
                         }
                     }
@@ -286,7 +286,7 @@ struct TripCreatePickStep: View {
     /// 「5 か所で次へ」（0 のときは「次へ」）
     nonisolated static func nextTitle(count: Int) -> String {
         guard count > 0 else { return L("次へ", "Next") }
-        return L("\(count) か所で次へ", count == 1 ? "Next with 1 place" : "Next with \(count) places")
+        return L("\(count)か所で次へ", count == 1 ? "Next with 1 place" : "Next with \(count) places")
     }
 }
 
@@ -515,7 +515,7 @@ struct TripCreateDatesStep: View {
     private var undatedCard: some View {
         VStack(alignment: .leading, spacing: JPSpace.xs) {
             Stepper(value: $model.dayCount, in: 1...TripPlanService.daysMax) {
-                Text(L("\(model.dayCount) 日", Plural.count(model.dayCount, "day")))
+                Text(L("\(model.dayCount)日", Plural.count(model.dayCount, "day")))
                     .font(JPFont.figureLarge)
                     .foregroundStyle(WebTheme.foreground)
             }

@@ -289,7 +289,7 @@ struct TrunkPartsBoxView: View {
             }
             .buttonStyle(.plain)
             .accessibilityElement(children: .combine)
-            .accessibilityLabel(L("硬貨 \(state.coins) 枚、カプセルを回す", "\(Plural.count(state.coins, "coin")), turn the machine"))
+            .accessibilityLabel(L("硬貨\(state.coins)枚、カプセルを回す", "\(Plural.count(state.coins, "coin")), turn the machine"))
             .accessibilityIdentifier("trunk.parts.coins")
             Spacer(minLength: 0)
         }

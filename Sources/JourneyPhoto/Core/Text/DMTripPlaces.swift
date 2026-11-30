@@ -244,12 +244,12 @@ enum DMTripPlaces {
     static var bandTitle: String { L("この会話から旅行プランを作る", "Make a trip plan from this chat") }
 
     static func countLabel(_ n: Int) -> String {
-        L("\(n) か所", Plural.count(n, "place"))
+        L("\(n)か所", Plural.count(n, "place"))
     }
 
-    /// 下書きの「2 か所で 日付を選ぶ」
+    /// 下書きの「2か所で日付を選ぶ」
     static func nextTitle(count: Int) -> String {
         guard count > 0 else { return L("日付を選ぶ", "Choose dates") }
-        return L("\(count) か所で 日付を選ぶ", count == 1 ? "Choose dates for 1 place" : "Choose dates for \(count) places")
+        return L("\(count)か所で日付を選ぶ", count == 1 ? "Choose dates for 1 place" : "Choose dates for \(count) places")
     }
 }

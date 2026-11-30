@@ -33,10 +33,10 @@ enum PassPrivacyText {
             ("moon",
              L(PassPrivacyText.backgroundUse.ja, PassPrivacyText.backgroundUse.en)),
             ("clock",
-             L("受け取った乗車券は、すれちがうとすぐ届きます。知らせは \(PassPrivacyText.noticeMinutes) 分に1回まで。設定で、夕方 18 時にまとめて受け取ることもできます。",
+             L("受け取った乗車券は、すれちがうとすぐ届きます。知らせは\(PassPrivacyText.noticeMinutes)分に1回まで。設定で、夕方18時にまとめて受け取ることもできます。",
                "Tickets you receive arrive as soon as you pass. Alerts come at most once every \(PassPrivacyText.noticeMinutes) minutes. In Settings, you can get them together at 6 PM instead.")),
             ("mappin",
-             L("すれちがった場所は「〇〇のあたり」、時刻は「15 時ごろ」くらいの大まかさで、この iPhone の中にだけ残ります。",
+             L("すれちがった場所は「〇〇のあたり」、時刻は「15時ごろ」くらいの大まかさで、この iPhone の中にだけ残ります。",
                "Where and when you passed is kept only on this iPhone, roughly (\u{201C}around \u{2026}\u{201D}, \u{201C}around 3 PM\u{201D}).")),
             ("hand.raised",
              L("ブロックした人の乗車券はあなたには出ませんが、あなたの乗車券はブロックした人にも届くことがあります。いつでもオフにできます。",
@@ -64,7 +64,7 @@ enum PassPrivacyText {
 
     /// 設定の「夕方にまとめて受け取る」の説明（2026-11-10）
     static var eveningDetail: String {
-        L("オフなら、すれちがうとすぐ届きます（知らせは \(noticeMinutes) 分に1回まで）。オンなら、その日の分を夕方 18 時にまとめて届けます。",
+        L("オフなら、すれちがうとすぐ届きます（知らせは\(noticeMinutes)分に1回まで）。オンなら、その日の分を夕方18時にまとめて届けます。",
           "When off, tickets arrive as soon as you pass (alerts at most once every \(noticeMinutes) minutes). When on, the day\u{2019}s tickets arrive together at 6 PM.")
     }
 

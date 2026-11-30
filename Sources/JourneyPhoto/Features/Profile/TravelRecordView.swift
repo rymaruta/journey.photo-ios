@@ -79,7 +79,7 @@ struct TravelRecordView: View {
     private var eyebrow: some View {
         JPEyebrowLine(L("旅の記録", "TRAVEL LOG"),
                       spoken: L("旅の記録", "Travel log"),
-                      trailing: firstYear.map { L("\(String($0)) 年から", "Since \(String($0))") })
+                      trailing: firstYear.map { L("\(String($0))年から", "Since \(String($0))") })
     }
 
     /// 線の開け閉め（眉ラベルの右・「線を見る ⌄」「畳む ⌃」）。見た目は「すべて見る ›」（`MoreLink`）と同じ

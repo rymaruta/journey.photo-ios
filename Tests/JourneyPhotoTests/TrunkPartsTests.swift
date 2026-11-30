@@ -479,7 +479,7 @@ final class TrunkPartsTests: XCTestCase {
     func testFragmentsConvertedWording() {
         let copy = TrunkCoinNoticeCopy.fragmentsConverted(TrunkFragmentsConverted(at: "a", fragments: 7, coins: 2))
         XCTAssertEqual(copy.title, "かけらを硬貨に替えました")
-        XCTAssertEqual(copy.thanks, "かけら 7 つを、硬貨 2 枚にしました。")
+        XCTAssertEqual(copy.thanks, "かけら7つを、硬貨2枚にしました。")
         XCTAssertFalse(copy.showsDetails, "見出しと一行のほかを出す")
         XCTAssertTrue(TrunkCoinNoticeCopy.welcome(TrunkWelcome.Grant(added: 10, coins: 10)).showsDetails, "はじめての硬貨の札が消えた")
         XCTAssertEqual(TrunkWelcomeText.turn, "カプセルを回す")
@@ -509,8 +509,8 @@ final class TrunkPartsTests: XCTestCase {
 
     /// 🔴 持っている部品が出た画面（模型の案3）: 影の部品の右に硬貨、一行の下に手持ちの硬貨の数
     func testRefundScreenValues() {
-        XCTAssertEqual(TrunkGachaText.coinsInHand(3), "手持ちの硬貨 3 枚")
-        XCTAssertEqual(TrunkGachaText.coinsInHand(-1), "手持ちの硬貨 0 枚")
+        XCTAssertEqual(TrunkGachaText.coinsInHand(3), "手持ちの硬貨3枚")
+        XCTAssertEqual(TrunkGachaText.coinsInHand(-1), "手持ちの硬貨0枚")
         let l = TrunkGachaText.refundLayout
         // 舞台 390 の中で、影の部品（160）と硬貨が重ならず、どちらも舞台の中
         XCTAssertLessThanOrEqual(l.partX + 160, l.coinX, "部品と硬貨が重なる")

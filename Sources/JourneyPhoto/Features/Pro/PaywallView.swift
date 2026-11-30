@@ -405,7 +405,7 @@ struct ProBenefit: Identifiable, Equatable {
         let free = TrunkState.freeLimit
         return ProBenefit(icon: .trunk,
                           title: L("旅のトランクをもっと", "More from your Travel trunk"),
-                          body: L("特別なトランク \(models) 型、好きなデザインを \(every) 投稿ごとに、手持ち \(pro) 枚（無料は \(free) 枚）",
+                          body: L("特別なトランク\(models)型、好きなデザインを\(every)投稿ごとに、手持ち\(pro)枚（無料は\(free)枚）",
                                   "\(models) special trunks, your own label design every \(every) posts, hold \(pro) labels (\(free) free)"))
     }
 

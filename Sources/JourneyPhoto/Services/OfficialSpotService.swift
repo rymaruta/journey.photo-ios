@@ -200,7 +200,7 @@ actor OfficialSpotService {
             let list = try JSONDecoder.api.decode(LenientOfficialSpotList.self, from: data)
             if list.dropped > 0 {
                 // 黙って捨てない。**どの行が出ていないのか**を追えるように
-                print("[spots] 読めなかった・重複した索引の行を \(list.dropped) 件落としました")
+                print("[spots] 読めなかった・重複した索引の行を\(list.dropped)件落としました")
             }
             let spots = list.spots
             // **読めたものだけを控える。** 1件も読めなかった回も控えない
@@ -312,7 +312,7 @@ actor OfficialSpotService {
                 switch decodeIndex(data) {
                 case .ok(let parsed):
                     if parsed.dropped > 0 {
-                        print("[spots] 読めなかった・重複した索引の行・区分を \(parsed.dropped) 件落としました")
+                        print("[spots] 読めなかった・重複した索引の行・区分を\(parsed.dropped)件落としました")
                     }
                     // 読めた索引だけを控える（1件も読めず何か捨てた回は `.broken` で、ここに来ない）。
                     // 解析した結果も、控えた中身の指紋つきで持つ（次の 304・圏外で解析し直さない）
@@ -567,7 +567,7 @@ actor OfficialSpotService {
     static func decodeShard(_ data: Data) -> [String: OfficialSpot]? {
         guard let list = try? JSONDecoder.api.decode(LenientOfficialSpotList.self, from: data) else { return nil }
         if list.dropped > 0 {
-            print("[spots] 読めなかった・重複した区分の行を \(list.dropped) 件落としました")
+            print("[spots] 読めなかった・重複した区分の行を\(list.dropped)件落としました")
         }
         return Dictionary(list.spots.map { ($0.spotId, $0) }, uniquingKeysWith: { first, _ in first })
     }

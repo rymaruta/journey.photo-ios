@@ -100,7 +100,7 @@ final class SpotSwipeTests: XCTestCase {
     // MARK: - 3. 入口の一行
 
     func testCardLineSaysContinueFromSecondTime() {
-        XCTAssertEqual(SpotSwipe.cardLine(started: true, wishCount: 3, signedIn: false), "行きたい 3 か所\u{2002}続きから")
+        XCTAssertEqual(SpotSwipe.cardLine(started: true, wishCount: 3, signedIn: false), "行きたい3か所\u{2002}続きから")
         XCTAssertEqual(SpotSwipe.cardLine(started: false, wishCount: 0, signedIn: false), "ログインなしではじめる")
         XCTAssertEqual(SpotSwipe.cardLine(started: false, wishCount: 0, signedIn: true), "右へ払うと行きたい")
         // 札の題・一行は1行（#417 ③）。札の字の幅に収まる長さに抑える
@@ -109,7 +109,7 @@ final class SpotSwipeTests: XCTestCase {
     }
 
     func testPauseWordsSayWhatYouSee() {
-        XCTAssertEqual(SpotSwipe.pauseTitle(wants: 3), "選んだ 3 か所を\n地図と旅行プランで見る")
+        XCTAssertEqual(SpotSwipe.pauseTitle(wants: 3), "選んだ3か所を\n地図と旅行プランで見る")
         // 2行目が1字だけにならない（「で」だけが次の行に落ちていた・2026-11-13）
         let lines = SpotSwipe.pauseTitle(wants: 12).components(separatedBy: "\n")
         XCTAssertEqual(lines.count, 2)
@@ -119,7 +119,7 @@ final class SpotSwipeTests: XCTestCase {
         XCTAssertEqual(SpotSwipe.loginTitle, "ログインして見る")
         XCTAssertEqual(SpotSwipe.actionTitle(signedIn: true), "旅行プランにする")
         XCTAssertEqual(SpotSwipe.footerAction(signedIn: false), "地図で見る")
-        XCTAssertEqual(SpotSwipe.footerCount(2), "行きたい 2 か所")
+        XCTAssertEqual(SpotSwipe.footerCount(2), "行きたい2か所")
     }
 
     // MARK: - 4. 続き

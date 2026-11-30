@@ -211,7 +211,7 @@ final class NoDataLossTests: XCTestCase {
         // 次の起動（アプリが終了されていた）
         let notice = UploadDraftRules.interruptedNotice(left)
         XCTAssertEqual(notice?.resumeId, left.first?.id, "送れなかった投稿を知らせない")
-        XCTAssertTrue(notice?.message.contains(L("1 件", "1 post")) == true, notice?.message ?? "")
+        XCTAssertTrue(notice?.message.contains(L("1件", "1 post")) == true, notice?.message ?? "")
 
         let next = model(owner: "a")
         let restored = await next.restoreDraft(from: .send(left[0].id))
@@ -746,7 +746,7 @@ final class NoDataLossTests: XCTestCase {
                                                          entry("new", "2026-10-15T12:00:00Z"),
                                                          entry("unsure", "2026-10-15T13:00:00Z", unsure: true)], now: now)
         XCTAssertEqual(notice?.resumeId, "old", "古い順に1件ではない")
-        XCTAssertTrue(notice?.message.contains(L("2 件", "2 post")) == true, notice?.message ?? "")
+        XCTAssertTrue(notice?.message.contains(L("2件", "2 post")) == true, notice?.message ?? "")
         XCTAssertEqual(notice?.unsureOnlyIds, ["unsure"])
         XCTAssertEqual(notice?.cleanupIds, [], "少なく新しいのに片づけを勧めた")
 
@@ -860,7 +860,7 @@ final class NoDataLossTests: XCTestCase {
     /// 「古いものを片づける」は何を何件消すかを言う。投稿画面の問いには控えに触らない「あとで」がある。
     /// 届いたか分からない間は控えを書き直さないことを注記している
     func testCleanupWordingAndLaterButton() async throws {
-        XCTAssertEqual(UploadDraftRules.cleanupButtonTitle(count: 2), L("まだ送っていない写真の投稿 2 件を削除",
+        XCTAssertEqual(UploadDraftRules.cleanupButtonTitle(count: 2), L("まだ送っていない写真の投稿2件を削除",
                                                                          "Delete 2 unsent post(s) and their photos"))
         let root = try source("Sources/JourneyPhoto/App/RootView.swift")
         XCTAssertTrue(root.contains("UploadDraftRules.cleanupButtonTitle(count: notice.cleanupIds.count)"))

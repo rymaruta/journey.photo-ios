@@ -255,10 +255,10 @@ final class DirectMessageTests: XCTestCase {
     /// 承認前の残りの案内（板: 2通目のあとは「あと1通」・使い切ったら 3/3）
     func testRequestNote() {
         XCTAssertNil(DMText.requestNote(name: "B", remaining: nil, language: "ja"))
-        XCTAssertEqual(DMText.requestNote(name: "B", remaining: 3, language: "ja"), "B さんが承認するまで、送れるのは文字3通までです")
-        XCTAssertEqual(DMText.requestNote(name: "B", remaining: 2, language: "ja"), "B さんが承認するまで、送れるのは文字3通までです")
-        XCTAssertEqual(DMText.requestNote(name: "B", remaining: 1, language: "ja"), "B さんが承認するまで、あと1通送れます")
-        XCTAssertEqual(DMText.requestNote(name: "B", remaining: 0, language: "ja"), "B さんが承認するまで、送れるのは文字3通までです（3/3）")
+        XCTAssertEqual(DMText.requestNote(name: "B", remaining: 3, language: "ja"), "Bさんが承認するまで、送れるのは文字3通までです")
+        XCTAssertEqual(DMText.requestNote(name: "B", remaining: 2, language: "ja"), "Bさんが承認するまで、送れるのは文字3通までです")
+        XCTAssertEqual(DMText.requestNote(name: "B", remaining: 1, language: "ja"), "Bさんが承認するまで、あと1通送れます")
+        XCTAssertEqual(DMText.requestNote(name: "B", remaining: 0, language: "ja"), "Bさんが承認するまで、送れるのは文字3通までです（3/3）")
     }
 
     // MARK: - 未読の数え方
@@ -373,7 +373,7 @@ final class DirectMessageTests: XCTestCase {
                                   requestRemaining: 0, t: nil, items: [])
         let gate = DMReplyGate.from(used, peerId: Self.peer)
         XCTAssertTrue(gate.limitReached)
-        XCTAssertEqual(gate.note(name: "B", language: "ja"), "B さんが承認するまで、これ以上送れません（3/3）")
+        XCTAssertEqual(gate.note(name: "B", language: "ja"), "Bさんが承認するまで、これ以上送れません（3/3）")
     }
 
     // MARK: - 2026-11-10 に足した欄（journey.photo-web 8b03528db・本番 main 2b9a4384）。欄が無いときは今までどおり

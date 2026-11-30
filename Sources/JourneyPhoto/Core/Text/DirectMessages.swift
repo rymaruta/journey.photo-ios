@@ -308,9 +308,17 @@ enum DMText {
     /// 退会した相手の名前（サーバーの `DELETED_USER_NAME` と同じ語）
     static var deletedName: String { L("退会したユーザー", "Deleted user") }
     /// 読めなかったときの説明（画面案「失敗」）
-    static var loadFailedMessage: String {
-        L("通信を確かめて、もう一度お試しください。", "Check your connection and try again.")
+    static var loadFailedMessage: String { Labels.Common.checkConnection }
+
+    /// 会話を消す前の確かめ（会話の「…」と、受信箱の行を左へ払う・長押しで同じ文・2026-11-30 判断）
+    static var deleteConfirmTitle: String { L("この会話を削除しますか？", "Delete this conversation?") }
+    static var deleteConfirmMessage: String {
+        L("あなたの画面から会話が消えます。相手の画面には残ります。", "The conversation is removed from your screen. It stays on theirs.")
     }
+    /// 会話を消すボタン（「…」・長押しのメニュー・確かめ）
+    static var deleteConversation: String { L("会話を削除", "Delete conversation") }
+    /// 消せなかったときの一言
+    static var deleteFailed: String { L("削除できませんでした", "Couldn't delete") }
 
     /// 相手の名前（退会していれば「退会したユーザー」・空なら「ユーザー」）
     static func name(_ raw: String?, deleted: Bool) -> String {
@@ -379,13 +387,13 @@ enum DMText {
         let limit = DMRules.requestLimit
         switch remaining {
         case ...0:
-            return t("\(name) さんが承認するまで、送れるのは文字\(limit)通までです（\(limit)/\(limit)）",
+            return t("\(name)さんが承認するまで、送れるのは文字\(limit)通までです（\(limit)/\(limit)）",
                      "Until \(name) accepts, you can send up to \(limit) messages (\(limit)/\(limit)).")
         case 1:
-            return t("\(name) さんが承認するまで、あと1通送れます",
+            return t("\(name)さんが承認するまで、あと1通送れます",
                      "You can send 1 more message until \(name) accepts.")
         default:
-            return t("\(name) さんが承認するまで、送れるのは文字\(limit)通までです",
+            return t("\(name)さんが承認するまで、送れるのは文字\(limit)通までです",
                      "Until \(name) accepts, you can send up to \(limit) messages.")
         }
     }
@@ -396,29 +404,26 @@ enum DMText {
     /// リクエスト一覧の説明（「相手が送れるのは文字3通までで、リンクは送れません」）にそろえる
     static func firstMessageNote(name: String, language: String = Locale.preferredAppLanguage) -> String {
         let limit = DMRules.requestLimit
-        return L("\(name) さんが承認するまで、送れるのは文字\(limit)通までで、リンクは送れません",
+        return L("\(name)さんが承認するまで、送れるのは文字\(limit)通までで、リンクは送れません",
                  "Until \(name) accepts, you can send up to \(limit) text messages, without links.",
                  language: language)
     }
 
-    /// 受信箱・リクエストの行の時刻（今日は「12分前」、昨日は「昨日」、6日前までは「3日前」、それより前は「10/12」）。
+    /// 受信箱・リクエストの行の時刻（今日は「12分前」、昨日は「昨日」、6日前までは「3日前」、それより前は「10月12日」）。
     /// 2026-11-12 判断: 決まりはお知らせの行と共通（`NotificationText.ago` が元）。未来の時刻は「たった今」
     static func listTime(_ iso: String, now: Date = Date(), calendar: Calendar = .current) -> String? {
         NotificationText.ago(iso, now: now, calendar: calendar)
     }
 
-    /// 会話の日付の区切り（「今日」「昨日」「11月3日」）
+    /// 会話の日付の区切り（「今日」「昨日」「11月3日」「2025年11月3日」）
     static func dayLabel(_ date: Date, now: Date = Date(), calendar: Calendar = .current,
                          language: String = Locale.preferredAppLanguage) -> String {
         if calendar.isDate(date, inSameDayAs: now) { return L("今日", "Today", language: language) }
         if let yesterday = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(date, inSameDayAs: yesterday) {
             return L("昨日", "Yesterday", language: language)
         }
-        let p = calendar.dateComponents([.year, .month, .day], from: date)
-        let sameYear = calendar.component(.year, from: now) == p.year
-        let month = p.month ?? 0, day = p.day ?? 0
-        if language == "en" { return sameYear ? "\(month)/\(day)" : "\(month)/\(day)/\(p.year ?? 0)" }
-        return sameYear ? "\(month)月\(day)日" : "\(p.year ?? 0)年\(month)月\(day)日"
+        // 2026-11-30 判断: それより前はアプリで1つの日付の書き方（`TakenDay.label`・今年なら年を省く）
+        return TakenDay.label(date, now: now, calendar: calendar, locale: language)
     }
 
     /// 吹き出しの下の時刻（「18:02」・24時間・2桁）
@@ -449,7 +454,7 @@ enum DMText {
 
     /// 札の読み上げ（「mika さんのストーリーへの返信、押すとストーリーを見られます」）
     static func storyCardSpoken(owner: String, mine: Bool, state: DMStoryCardState) -> String {
-        let head = mine ? L("\(owner) さんのストーリーへの返信", "Reply to \(owner)'s story")
+        let head = mine ? L("\(owner)さんのストーリーへの返信", "Reply to \(owner)'s story")
                         : L("あなたのストーリーへの返信", "Reply to your story")
         switch state {
         // 「タップで」ではなく、ほかの読み上げと同じ「押すと」（2026-11-30）。区切りも英語では「, 」
@@ -516,7 +521,7 @@ struct DMReplyGate: Equatable {
     func note(name: String, language: String = Locale.preferredAppLanguage) -> String? {
         guard let remaining else { return nil }
         if remaining <= 0 {
-            return L("\(name) さんが承認するまで、これ以上送れません（\(DMRules.requestLimit)/\(DMRules.requestLimit)）",
+            return L("\(name)さんが承認するまで、これ以上送れません（\(DMRules.requestLimit)/\(DMRules.requestLimit)）",
                      "You can't send more until \(name) accepts (\(DMRules.requestLimit)/\(DMRules.requestLimit)).",
                      language: language)
         }

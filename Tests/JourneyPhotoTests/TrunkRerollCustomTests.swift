@@ -169,8 +169,8 @@ final class TrunkRerollCustomTests: XCTestCase {
         XCTAssertEqual(TrunkText.customProgressAccessibility(kept), TrunkText.customReady(tickets: 1))
         XCTAssertFalse(TrunkCustomProgress(posts: 0, tickets: 0, every: 3).canMake)
         XCTAssertEqual(TrunkText.customProgressAccessibility(TrunkCustomProgress(posts: 1, tickets: 0, every: 3)),
-                       L("好きなデザインで作れるまで、あと 2 回の投稿", "2 more posts until you can make your own design"))
-        XCTAssertEqual(TrunkText.customPostsLeft(2), L("あと 2 回の投稿", "2 more posts"))
+                       L("好きなデザインで作れるまで、あと2回の投稿", "2 more posts until you can make your own design"))
+        XCTAssertEqual(TrunkText.customPostsLeft(2), L("あと2回の投稿", "2 more posts"))
         XCTAssertEqual(TrunkText.customProgressTitle, L("好きなデザインで作れるまで", "Until you can make your own design"))
     }
 
@@ -333,8 +333,8 @@ final class TrunkRerollCustomTests: XCTestCase {
     }
 
     func testRedoWording() {
-        XCTAssertEqual(TrunkText.redoTitle(left: 3), L("作り直す\u{2002}あと 3 回", "Redo\u{2002}3 left"))
-        XCTAssertEqual(TrunkText.redoTitle(left: 1, again: true), L("もう一度作り直す\u{2002}あと 1 回", "Try again\u{2002}1 left"))
+        XCTAssertEqual(TrunkText.redoTitle(left: 3), L("作り直す\u{2002}あと3回", "Redo\u{2002}3 left"))
+        XCTAssertEqual(TrunkText.redoTitle(left: 1, again: true), L("もう一度作り直す\u{2002}あと1回", "Try again\u{2002}1 left"))
         XCTAssertEqual(TrunkText.candidateCaption(0), L("最初", "First"))
         XCTAssertEqual(TrunkText.candidateCaption(2), L("2回目", "Redo 2"))
     }

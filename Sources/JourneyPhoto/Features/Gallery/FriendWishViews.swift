@@ -123,7 +123,7 @@ struct FriendWishTalkSheet: View {
                             .font(.footnote)
                             .foregroundStyle(WebTheme.foreground)
                             .lineLimit(1)
-                        Text(L("\(photo.displayName ?? "") さんの写真", "Photo by \(photo.displayName ?? "")"))
+                        Text(L("\(photo.displayName ?? "")さんの写真", "Photo by \(photo.displayName ?? "")"))
                             .font(JPFont.caption)
                             .foregroundStyle(WebTheme.text3)
                             .lineLimit(1)
