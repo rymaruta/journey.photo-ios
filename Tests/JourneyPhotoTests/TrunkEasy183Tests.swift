@@ -32,9 +32,10 @@ final class TrunkEasy183Tests: XCTestCase {
         XCTAssertTrue(parts.contains("jpCapsuleFace("), "ボタンが丸いボタンの面を通っていない")
         XCTAssertFalse(parts.contains("RoundedRectangle(cornerRadius: 14))\n            .contentShape(RoundedRectangle(cornerRadius: 14))"),
                        "角 14 の自前のボタンが残っている")
-        // 呼び手が 48・52 の高さを渡していない（手荷物タグのシートの Mac の実測の 48 だけは残す）
+        // 呼び手が高さを渡せない（下の高さのシートの当たりは `jpSheetDetents` で広げる・札 #768。前は手荷物タグのシートだけ 48）
+        XCTAssertFalse(parts.contains("var height: Double?"), "ボタンの高さを呼び手が変えられる")
         let dir = root.appendingPathComponent("Sources/JourneyPhoto/Features/Trunk")
-        for name in try FileManager.default.contentsOfDirectory(atPath: dir.path) where name.hasSuffix(".swift") && name != "TrunkTagsView.swift" {
+        for name in try FileManager.default.contentsOfDirectory(atPath: dir.path) where name.hasSuffix(".swift") {
             let text = try source("Features/Trunk/" + name)
             XCTAssertFalse(text.contains("kind: .secondary, height:"), "\(name) が副ボタンの高さを渡している")
         }

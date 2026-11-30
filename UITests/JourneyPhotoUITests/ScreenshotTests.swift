@@ -3030,6 +3030,8 @@ final class ScreenshotTests: JPUITestCase {
         }
         Thread.sleep(forTimeInterval: 1)
         shoot(app, "13j-構図のシート")
+        // 段へ飛ぶチップは見た目 32、当たりは縮んだあとも 44 前後（札 #768）
+        assertSheetTap(golden, "composition.chip.golden")
         if golden.isHittable { golden.tap() }
         Thread.sleep(forTimeInterval: 1)
         let spiral = app.buttons["composition.card.goldenSpiral"].firstMatch
@@ -5945,6 +5947,12 @@ final class ScreenshotTests: JPUITestCase {
             guard detail.waitForExistence(timeout: 10) else { return }
             Thread.sleep(forTimeInterval: 1)
             shoot(app, "87f-スタンプ帳（1つのスタンプ）")
+            // 上のバーの「閉じる」（下の高さのシートで縮んで描かれる・札 #768）
+            // 下に重なった画面のバーを拾わないよう、押せるものの最後（いちばん上のシート）を見る
+            let closes = app.navigationBars.buttons.matching(NSPredicate(format: "label == %@", "閉じる"))
+            if let close = closes.allElementsBoundByIndex.filter({ $0.isHittable }).last {
+                assertSheetTap(close, "stampBook.detail.close", width: true)
+            }
         }
     }
 
@@ -7410,7 +7418,8 @@ final class ScreenshotTests: JPUITestCase {
     }
 
     /// **カプセルを開けた（持っている部品）**（札 #716・#763）: 見本の3回目は持っている部品（`TrunkSample.gachaOrder`）。
-    /// 一行は「硬貨を1枚戻しました」、主ボタンは「もう1回まわす」、副ボタンは「閉じる」。押すと閉じて続けて回る
+    /// 一行は「硬貨を1枚戻しました」、下のボタンは「もう1回まわす」だけ。押すと閉じて続けて回る。
+    /// 閉じるは左上の「閉じる」1つだけ（下に「閉じる」を重ねない・2026-11-30 札 #766 の1）
     func testCapturesTrunkGachaRefund() {
         let app = launchTrunk(["-JPPreviewTrunk", "YES", "-JPPreviewTrunkCoins", "5"])
         guard openTrunk(app) else { return XCTFail("旅のトランクを開けない") }
@@ -7426,9 +7435,11 @@ final class ScreenshotTests: JPUITestCase {
                 shoot(app, "98-カプセルの機械（出てきた、ふたと重ねた硬貨）")
             }
             capsule.tap()
+            let close = app.buttons["trunk.gachaOpen.close"].firstMatch
+            guard close.waitForExistence(timeout: 10) else { return XCTFail("開けた画面が出ない") }
             let keep = app.buttons["trunk.gachaOpen.keep"].firstMatch
-            guard keep.waitForExistence(timeout: 10) else { return XCTFail("開けた画面が出ない") }
             guard draw == 2 else {
+                guard keep.waitForExistence(timeout: 5) else { return XCTFail("新しい部品に「部品箱に入れる」が無い") }
                 Thread.sleep(forTimeInterval: 1)
                 keep.tap()
                 Thread.sleep(forTimeInterval: 1)
@@ -7439,7 +7450,8 @@ final class ScreenshotTests: JPUITestCase {
             shoot(app, "98e-カプセルを開けた（持っている部品・硬貨が戻る）")
             let note = app.staticTexts["trunk.gachaOpen.note"].firstMatch
             XCTAssertTrue(note.exists && note.label.contains("硬貨を1枚戻しました"), "硬貨を戻した一行が無い: \(note.label)")
-            XCTAssertEqual(keep.label, "閉じる", "持っている部品の副ボタンが「閉じる」でない")
+            XCTAssertFalse(keep.exists, "持っている部品なのに下に副ボタンがある（閉じるは左上だけ）")
+            XCTAssertGreaterThanOrEqual(close.frame.height, 44, "左上の「閉じる」が 44pt 未満")
             XCTAssertTrue(app.staticTexts["trunk.gachaOpen.coins"].firstMatch.label.hasPrefix("手持ちの硬貨"), "手持ちの硬貨の行が無い")
             let again = app.buttons["trunk.gachaOpen.again"].firstMatch
             XCTAssertTrue(again.exists, "持っている部品で硬貨があるのに「もう1回まわす」が無い")
@@ -7549,8 +7561,9 @@ final class ScreenshotTests: JPUITestCase {
             guard gacha.waitForExistence(timeout: 10) else { return XCTFail("持っていない部品を押しても手に入れ方が出ない") }
             Thread.sleep(forTimeInterval: 1)
             shoot(app, "99j-持っていない部品")
-            XCTAssertGreaterThanOrEqual(gacha.frame.height, 43.99, "シートのボタンが 44pt 未満")
+            assertSheetTap(gacha, "trunk.missingSheet.gacha")
             let close = app.buttons["trunk.missingSheet.close"].firstMatch
+            if close.exists { assertSheetTap(close, "trunk.missingSheet.close", width: true) }
             if close.exists, close.isHittable { close.tap() }
         }
     }
@@ -7574,14 +7587,15 @@ final class ScreenshotTests: JPUITestCase {
         guard done.waitForExistence(timeout: 10) else { return XCTFail("載せるラベルを選ぶシートが開かない") }
         Thread.sleep(forTimeInterval: 1)
         shoot(app, "99u-手荷物タグ（載せるラベルを選ぶ）")
+        // 下の高さのシートは縮んで描かれる。縮んだあとの当たりを見る（札 #768）
         for id in ["trunk.tags.auto", "trunk.tags.remove", "trunk.tags.done"] {
-            XCTAssertGreaterThanOrEqual(app.buttons[id].firstMatch.frame.height, 44, "\(id) が 44pt 未満")
+            assertSheetTap(app.buttons[id].firstMatch, id)
         }
         // 押せる行（使用中・地名なしは押せない）の最初の1つを選ぶ
         let picks = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'trunk.tags.pick.' AND enabled == true"))
         if picks.count > 0 {
             let pick = picks.element(boundBy: picks.count - 1)
-            XCTAssertGreaterThanOrEqual(pick.frame.height, 44, "ラベルの行が 44pt 未満")
+            assertSheetTap(pick, "trunk.tags.pick")
             pick.tap()
             Thread.sleep(forTimeInterval: 1)
             shoot(app, "99v-手荷物タグ（ラベルを選んだ）")

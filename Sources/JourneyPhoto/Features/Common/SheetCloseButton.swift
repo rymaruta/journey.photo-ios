@@ -26,6 +26,8 @@ struct SheetCloseButton: View {
     var action: (() -> Void)? = nil
 
     @Environment(\.dismiss) private var dismiss
+    /// 当たりの一辺。下の高さのシートの中は 46（縮んで描かれても 44 を割らない・`jpSheetDetents`・札 #768）
+    @Environment(\.jpTapTarget) private var tapTarget
 
     var body: some View {
         if onContent {
@@ -36,16 +38,17 @@ struct SheetCloseButton: View {
                     .padding(.horizontal, JPSpace.s)
                     .frame(minWidth: WebTheme.minTapTarget, minHeight: WebTheme.minTapTarget)
                     .jpGlass(in: Capsule())
-                    // 見出しの行の左端＝シートの左上の角。当たりは角の側へ 60pt 四方まで（`CornerTapArea`・2026-11-14）
+                    // 見出しの行の左端＝シートの左上の角。当たりは角の側へ 60pt 四方まで（`CornerTapArea`・2026-11-14）。
+                    // 見た目のガラスは 44 のまま。下の高さのシートで縮んでも当たりは 57pt ある（Mac run 1907・札 #768）
                     .cornerTapArea(.topLeading)
             }
             .buttonStyle(.plain)
         } else {
-            // バーの中は系統の形のまま（iOS 26 はガラス）。当たりは 44pt（板の決まり）——
+            // バーの中は系統の形のまま（iOS 26 はガラス）。当たりは 44pt（板の決まり・下の高さのシートは 46）——
             // 近くの写真の「閉じる」が前からこの形でバーに置き、UI テストで 44pt を確かめていた
             Button(action: close) {
                 Text(Labels.Common.close)
-                    .frame(minWidth: WebTheme.minTapTarget, minHeight: WebTheme.minTapTarget)
+                    .frame(minWidth: tapTarget, minHeight: tapTarget)
             }
         }
     }

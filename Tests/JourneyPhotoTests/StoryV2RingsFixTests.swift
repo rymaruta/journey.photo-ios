@@ -121,7 +121,8 @@ final class StoryV2RingsFixTests: XCTestCase {
         XCTAssertEqual(StoryRepliesSheet.boardTop, 160)
         XCTAssertEqual(Double(StoryRepliesSheet.detentFraction), 1 - 160.0 / 844.0, accuracy: 0.0001)
         let sheet = try source("Features/Stories/StoryRepliesSheet.swift")
-        XCTAssertTrue(sheet.contains(".presentationDetents([.fraction(Self.detentFraction)])"))
+        // 下の高さのシートなので当たりを 46 にする開き方（札 #768）
+        XCTAssertTrue(sheet.contains(".jpSheetDetents([.fraction(Self.detentFraction)])"))
     }
 
     func testRepliesLockNoteSitsAtTheSheetBottom() throws {

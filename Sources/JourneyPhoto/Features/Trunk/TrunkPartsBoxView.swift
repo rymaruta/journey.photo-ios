@@ -45,7 +45,7 @@ struct TrunkPartsBoxView: View {
                 missing = nil
                 showGacha = true
             }
-            .presentationDetents([.medium])
+            .jpSheetDetents([.medium])
             .presentationDragIndicator(.visible)
         }
         .sensoryFeedback(.impact(weight: .light), trigger: picks)

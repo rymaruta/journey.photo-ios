@@ -277,7 +277,8 @@ extension View {
                            fullWidth: true,
                            minHeight: height ?? style.height,
                            textInset: nil)
-            .contentShape(Capsule())
+            // 当たり: 44（下の高さのシートは 46・`webTappable`・札 #768）。見た目の高さは変えない
+            .webTappable(width: false)
     }
 
     /// **線の小ボタン**（板 Components 01 の `.bo`・「行の中の小ボタン」・危険の線）。幅は中身に合わせる
@@ -285,21 +286,14 @@ extension View {
     ///
     /// 旅（`TripOutlineButton`）・人のページ（`ProfileOutlinePill`）がそれぞれ同じ形を書いていたのを、
     /// `jpPillButton(.outline)` と同じ面（`jpCapsuleFace`）に寄せた（2026-10-14 判断）。
-    /// `.inline` は見た目 36・**当たりは 44**（上下に余白を足して四角で押せるようにする）
-    @ViewBuilder
+    /// `.inline` は見た目 36・**当たりは 44**（枠を広げて四角で押せるようにする・`webTappable`）。
+    /// 下の高さのシートの中は、どの大きさも当たりを 46 にする（縮んで描かれても 44 を割らない・札 #768）
     func jpOutlineButton(_ size: JPOutlineSize = .regular, tone: JPOutlineTone = .plain,
                          fullWidth: Bool = false) -> some View {
-        let face = self.jpCapsuleFace(font: size.font, text: tone.text, fill: tone.fill, border: tone.border,
-                                      fullWidth: fullWidth, minHeight: size.height, textInset: JPSpace.m,
-                                      wraps: size.wraps)
-        switch size {
-        case .regular, .confirm:
-            face.contentShape(Capsule())
-        case .inline:
-            face
-                .padding(.vertical, size.tapSlack)
-                .contentShape(Rectangle())
-        }
+        self.jpCapsuleFace(font: size.font, text: tone.text, fill: tone.fill, border: tone.border,
+                           fullWidth: fullWidth, minHeight: size.height, textInset: JPSpace.m,
+                           wraps: size.wraps)
+            .webTappable(width: false)
     }
 
     /// 丸いボタンの面（字・地・縁・高さ）。**丸いボタンの値はここ1つを通る**——幅いっぱいのカプセル

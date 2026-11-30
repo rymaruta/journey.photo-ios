@@ -450,7 +450,7 @@ struct StoryComposerView: View {
                                keepToggle: StorySharedPhoto.keepToggle(sharedFlags: shots.map { $0.sharedPhotoId != nil })) {
                 showAudience = false
             }
-            .presentationDetents([.medium, .large])
+            .jpSheetDetents([.medium, .large])
             .presentationBackground(WebTheme.background)
         }
         .sheet(isPresented: $showStickerTray, onDismiss: {
@@ -463,7 +463,7 @@ struct StoryComposerView: View {
                 pendingPick = pick
                 showStickerTray = false
             }
-            .presentationDetents([.medium, .large])
+            .jpSheetDetents([.medium, .large])
         }
     }
 

@@ -128,9 +128,6 @@ struct TrunkMenuRow: View {
 struct TrunkButtonFace: View {
     let title: String
     var kind: Kind = .main
-    /// 高さを上げたいときだけ（手荷物タグのシートは Mac の実測で 44 が 42.4 に出たので 48・`TrunkTagSheet`）。
-    /// 板の高さより低くはしない
-    var height: Double?
 
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -146,8 +143,9 @@ struct TrunkButtonFace: View {
                            text: main ? WebTheme.accentText : (kind == .danger ? JPOutlineTone.danger.text : WebTheme.foreground),
                            fill: Self.fill(kind),
                            border: kind == .danger ? JPOutlineTone.danger.border : (main ? Color.clear : WebTheme.line),
-                           fullWidth: true, minHeight: max(Self.height(kind), height ?? 0), textInset: nil)
-            .contentShape(Capsule())
+                           fullWidth: true, minHeight: Self.height(kind), textInset: nil)
+            // 当たり: 44（下の高さのシートは 46・`webTappable`・札 #768）。見た目は板の 50・44 のまま
+            .webTappable(width: false)
     }
 }
 

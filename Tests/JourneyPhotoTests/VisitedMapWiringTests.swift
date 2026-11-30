@@ -123,7 +123,7 @@ final class VisitedMapWiringTests: XCTestCase {
                        "VisitedMapText.photoFloorNote", "book.stamps(in: prefecture)", "book.totals[prefecture]",
                        "NavigationLink(value: StampBookPage.prefecture(prefecture))",
                        ".navigationDestination(for: StampBookPage.self)",
-                       "StampPaper {", "StampEmptySlot(text: VisitedMapText.stampNotYet)",
+                       "StampPaper {", "StampEmptySlot(text: StampBookText.nextSlot)",
                        "await stamps.loadIfNeeded(userId: auth.userId, environment: environment)",
                        "VisitedMapText.stampsUnavailable", "minHeight: Self.tapTarget",
                        ".jpOutlineButton(.confirm, fullWidth: true)",
