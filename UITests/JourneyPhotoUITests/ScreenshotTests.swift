@@ -3869,6 +3869,12 @@ final class ScreenshotTests: JPUITestCase {
         }
         guard all.isHittable else { return unreached(app, "すべて見る（押せない）") }
 
+        // 画面の中にあるか（`isHittable` は画面の外の要素で「押せる所が無い」と落ちるので、枠の真ん中で見る・run 1990）
+        func onScreen(_ element: XCUIElement) -> Bool {
+            guard element.exists else { return false }
+            let frame = element.frame
+            return !frame.isEmpty && app.windows.firstMatch.frame.contains(CGPoint(x: frame.midX, y: frame.midY))
+        }
         func openAll() -> Bool {
             all.tap()
             return app.buttons.matching(identifier: "spotIndex.section").firstMatch.waitForExistence(timeout: 15)
@@ -3879,25 +3885,28 @@ final class ScreenshotTests: JPUITestCase {
         print("spotIndex.fold first=\(first.label) value=\(String(describing: first.value))")
         XCTAssertEqual(first.value as? String, "閉じている", "全国の一覧の見出しが、開いたときに閉じていない")
         let anyRow = app.buttons.matching(identifier: "spotIndex.row").firstMatch
-        XCTAssertFalse(anyRow.exists && anyRow.isHittable, "閉じた見出しの下に行が出ている")
+        XCTAssertFalse(onScreen(anyRow), "閉じた見出しの下に行が出ている")
         shoot(app, "11l-観光スポットの一覧（全国・見出しを閉じた形）")
 
-        // 「海外」のチップ（地方のチップの最後）。見えるまで横に送る
+        // 「海外」のチップ（地方のチップの最後）。見えるまでチップの列を横に送る（列の高さの所を指でなぞる）
         let abroad = app.buttons.matching(NSPredicate(format: "identifier == 'spotIndex.jump' AND label == '海外'")).firstMatch
-        guard abroad.waitForExistence(timeout: 5) else { return unreached(app, "海外のチップ") }
+        let chipRow = app.buttons.matching(identifier: "spotIndex.jump").firstMatch
+        guard abroad.waitForExistence(timeout: 5), chipRow.exists else { return unreached(app, "海外のチップ") }
+        let rowY = chipRow.frame.midY / max(app.windows.firstMatch.frame.height, 1)
         var slides = 0
-        while !abroad.isHittable, slides < 6 {
-            app.buttons.matching(identifier: "spotIndex.jump").firstMatch.swipeLeft()
+        while !onScreen(abroad), slides < 8 {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: rowY))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: rowY)))
             Thread.sleep(forTimeInterval: 0.5)
             slides += 1
         }
-        guard abroad.isHittable, let country = abroad.value as? String, !country.isEmpty else {
+        guard onScreen(abroad), let country = abroad.value as? String, !country.isEmpty else {
             return unreached(app, "海外のチップ（押せない）")
         }
         abroad.tap()
         Thread.sleep(forTimeInterval: 2)
         let header = Self.spotIndexSection(app, country)
-        guard header.waitForExistence(timeout: 5), header.isHittable else {
+        guard header.waitForExistence(timeout: 5), onScreen(header) else {
             return unreached(app, "国の見出し（\(country)）")
         }
         header.tap()
@@ -3909,18 +3918,19 @@ final class ScreenshotTests: JPUITestCase {
 
         // 戻って開き直す。開いた国と見ていた位置が残っている
         goBack(app)
-        guard all.waitForExistence(timeout: 10), all.isHittable else { return unreached(app, "すべて見る（戻った後）") }
+        guard all.waitForExistence(timeout: 10), onScreen(all) else { return unreached(app, "すべて見る（戻った後）") }
         guard openAll() else { return unreached(app, "全国の一覧（開き直し）") }
         Thread.sleep(forTimeInterval: 2)
         let again = Self.spotIndexSection(app, country)
-        print("spotIndex.fold reopen exists=\(again.exists) hittable=\(again.exists && again.isHittable) value=\(String(describing: again.value))")
-        XCTAssertTrue(again.waitForExistence(timeout: 5) && again.isHittable,
+        _ = again.waitForExistence(timeout: 5)
+        print("spotIndex.fold reopen exists=\(again.exists) onScreen=\(onScreen(again)) value=\(String(describing: again.value))")
+        XCTAssertTrue(onScreen(again),
                       "開き直したら「\(country)」の位置に戻っていない")
         XCTAssertEqual(again.value as? String, "開いている", "開き直したら「\(country)」が閉じていた")
         shoot(app, "11n-観光スポットの一覧（全国・開き直した）")
 
         // 閉じると、次の見出しがすぐ下に出る（行を越えるスクロールが要らない）
-        guard again.isHittable else { return }
+        guard onScreen(again) else { return }
         again.tap()
         Thread.sleep(forTimeInterval: 1)
         XCTAssertEqual(again.value as? String, "閉じている")
@@ -3934,14 +3944,14 @@ final class ScreenshotTests: JPUITestCase {
             }
         }
         if let next {
-            XCTAssertTrue(next.isHittable, "「\(country)」を閉じても次の見出しが画面に出ない")
+            XCTAssertTrue(onScreen(next), "「\(country)」を閉じても次の見出しが画面に出ない")
         }
         shoot(app, "11o-観光スポットの一覧（全国・国を閉じた）")
 
         // 頭へ戻してから抜ける（覚えた位置を、ほかの試験の絵に持ち越さない）
         // （開き直した一覧のチップの列は頭から並んでいるので、いちばん前の地方のチップが押せる）
         let firstJump = app.buttons.matching(identifier: "spotIndex.jump").firstMatch
-        if firstJump.exists, firstJump.isHittable { firstJump.tap(); Thread.sleep(forTimeInterval: 1) }
+        if onScreen(firstJump) { firstJump.tap(); Thread.sleep(forTimeInterval: 1) }
         goBack(app)
     }
 
