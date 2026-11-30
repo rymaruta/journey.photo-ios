@@ -82,7 +82,7 @@ struct OfficialSpotRow: View {
         guard loaded else { return distance ?? "" }
         let photos = row.photoCount == 0
             ? SpotScreen.firstPhotoInvite
-            : L("写真 \(row.photoCount)枚", PhotoMapViewModel.photoCountLabel(row.photoCount))
+            : L("写真\(row.photoCount)枚", PhotoMapViewModel.photoCountLabel(row.photoCount))
         guard let distance else { return photos }
         return "\(distance)\u{2002}\(photos)"
     }

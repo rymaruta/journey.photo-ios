@@ -269,7 +269,7 @@ struct LibraryTripCard: View {
         }
         .overlay(alignment: .topLeading) {
             if postedDays > 0 {
-                Text(L("投稿済み \(postedDays)日", "Posted on \(postedDays) day(s)"))
+                Text(L("投稿済み\(postedDays)日", "Posted on \(postedDays) day(s)"))
                     .font(JPFont.caption)
                     .foregroundStyle(WebTheme.foreground)
                     .padding(.horizontal, 10)

@@ -53,7 +53,7 @@ final class NotificationTextTests: XCTestCase {
     func testGroupedLikeWording() throws {
         let entry = NotificationText.Entry(lead: try row("like"), others: 3, unread: false)
         XCTAssertEqual(NotificationText.line(for: entry)?.plain,
-                       L("Aki ほか 3人 がいいねしました", "Aki and 3 others liked your photo"))
+                       L("Aki ほか3人がいいねしました", "Aki and 3 others liked your photo"))
     }
 
     /// アイコンの読み上げ。名前の無い通知でも「だれか」で補う（行の文言と同じ）
@@ -234,7 +234,7 @@ final class NotificationTextTests: XCTestCase {
         func ago(_ t: String?) -> String? { NotificationText.ago(t, now: now, calendar: calendar) }
         XCTAssertEqual(ago("2026-09-21T10:00:00.000Z"), L("2時間前", "2h ago"))
         XCTAssertEqual(ago("2026-09-21T11:55:00Z"), L("5分前", "5m ago"))
-        XCTAssertEqual(ago("2026-09-20T23:00:00.000Z"), L("昨日", "Yesterday"))
+        XCTAssertEqual(ago("2026-09-20T23:00:00.000Z"), L("昨日", "yesterday"))
         XCTAssertEqual(ago("2026-09-18T20:00:00.000Z"), L("3日前", "3d ago"))
         XCTAssertNil(ago(nil))
         XCTAssertNil(ago("壊れた値"))
@@ -242,22 +242,24 @@ final class NotificationTextTests: XCTestCase {
         // 何も出さないと時刻の無い行になる
         XCTAssertEqual(ago("2026-09-22T10:00:00.000Z"), L("たった今", "just now"))
         XCTAssertEqual(ago("2026-09-21T12:00:30.000Z"), L("たった今", "just now"))
-        // 6日前までは「N日前」、7日前からは月/日（DM の受信箱・Web と同じ。前は上限が無く「34日前」）
+        // 6日前までは「N日前」、7日前からは日付（2026-11-30: アプリの日付と同じ「9月14日」。今年は年を省く）
         XCTAssertEqual(ago("2026-09-15T09:00:00.000Z"), L("6日前", "6d ago"))
-        XCTAssertEqual(ago("2026-09-14T23:00:00.000Z"), "9/14")
-        XCTAssertEqual(ago("2026-09-13T10:00:00.000Z"), "9/13")
-        XCTAssertEqual(ago("2026-08-18T10:00:00.000Z"), "8/18")   // 34日前
+        XCTAssertEqual(ago("2026-09-14T23:00:00.000Z"), L("9月14日", "September 14"))
+        XCTAssertEqual(ago("2026-09-13T10:00:00.000Z"), L("9月13日", "September 13"))
+        XCTAssertEqual(ago("2026-08-18T10:00:00.000Z"), L("8月18日", "August 18"))   // 34日前
+        // 去年より前は年を付ける（アプリのほかの日付と同じ「2025年9月12日」・`TakenDay.label`）
+        XCTAssertEqual(ago("2025-09-12T10:00:00.000Z"), L("2025年9月12日", "September 12, 2025"))
     }
 
-    /// 年をまたぐ: 6日前までは「N日前」、それより前は年を付けずに月/日（DM の受信箱の作りと同じ）
+    /// 年をまたぐ: 6日前までは「N日前」、それより前の去年の日付は年を付ける（「2025年12月27日」）
     func testAgoAcrossTheYear() {
         let newYear = NotificationGroups.parse("2026-01-03T12:00:00.000Z")!
         func ago(_ t: String) -> String? { NotificationText.ago(t, now: newYear, calendar: calendar) }
-        XCTAssertEqual(ago("2026-01-02T08:00:00.000Z"), L("昨日", "Yesterday"))
+        XCTAssertEqual(ago("2026-01-02T08:00:00.000Z"), L("昨日", "yesterday"))
         XCTAssertEqual(ago("2025-12-30T08:00:00.000Z"), L("4日前", "4d ago"))
         XCTAssertEqual(ago("2025-12-28T08:00:00.000Z"), L("6日前", "6d ago"))
-        XCTAssertEqual(ago("2025-12-27T08:00:00.000Z"), "12/27")   // 7日前
-        XCTAssertEqual(ago("2025-11-20T08:00:00.000Z"), "11/20")
+        XCTAssertEqual(ago("2025-12-27T08:00:00.000Z"), L("2025年12月27日", "December 27, 2025"))   // 7日前
+        XCTAssertEqual(ago("2025-11-20T08:00:00.000Z"), L("2025年11月20日", "November 20, 2025"))
     }
 
     /// 日本時間で日をまたぐ境目: `2026-10-08T15:30:00Z` は日本時間で 10/9 0:30。
@@ -269,15 +271,27 @@ final class NotificationTextTests: XCTestCase {
         // 日本時間 10/15 21:00 → 6日前
         XCTAssertEqual(NotificationText.ago(t, now: NotificationGroups.parse("2026-10-15T12:00:00Z")!, calendar: tokyo),
                        L("6日前", "6d ago"))
-        // 日本時間 10/16 21:00 → 7日前なので月/日（日本時間の日付）
+        // 日本時間 10/16 21:00 → 7日前なので日付（日本時間の日付）
         XCTAssertEqual(NotificationText.ago(t, now: NotificationGroups.parse("2026-10-16T12:00:00Z")!, calendar: tokyo),
-                       "10/9")
+                       L("10月9日", "October 9"))
         // 日本時間 10/9 7:30 → 同じ日
         XCTAssertEqual(NotificationText.ago(t, now: NotificationGroups.parse("2026-10-08T22:30:00Z")!, calendar: tokyo),
                        L("7時間前", "7h ago"))
         // 日本時間 10/10 0:10（40分後だが暦では昨日）
         XCTAssertEqual(NotificationText.ago(t, now: NotificationGroups.parse("2026-10-09T15:10:00Z")!, calendar: tokyo),
-                       L("昨日", "Yesterday"))
+                       L("昨日", "yesterday"))
+    }
+
+    /// DM の会話の日付の区切りも、アプリの日付と同じ書き方（2026-11-30 判断・前の英語は「11/3」）
+    func testDMDayLabelUsesTheAppDateFormat() {
+        let d = { NotificationGroups.parse($0)! }
+        XCTAssertEqual(DMText.dayLabel(d("2026-09-21T09:00:00Z"), now: now, calendar: calendar, language: "ja"), "今日")
+        XCTAssertEqual(DMText.dayLabel(d("2026-09-20T09:00:00Z"), now: now, calendar: calendar, language: "en"), "Yesterday")
+        XCTAssertEqual(DMText.dayLabel(d("2026-09-03T09:00:00Z"), now: now, calendar: calendar, language: "ja"), "9月3日")
+        XCTAssertEqual(DMText.dayLabel(d("2026-09-03T09:00:00Z"), now: now, calendar: calendar, language: "en"), "September 3")
+        XCTAssertEqual(DMText.dayLabel(d("2025-11-03T09:00:00Z"), now: now, calendar: calendar, language: "ja"), "2025年11月3日")
+        XCTAssertEqual(DMText.dayLabel(d("2025-11-03T09:00:00Z"), now: now, calendar: calendar, language: "en"),
+                       "November 3, 2025")
     }
 
     /// DM の受信箱の行も同じ決まり（2026-11-12 判断・決まりは1か所）

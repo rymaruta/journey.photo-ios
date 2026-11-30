@@ -306,7 +306,7 @@ final class TrunkWiringTests: XCTestCase {
         XCTAssertTrue(main.contains(".accessibilityIdentifier(TrunkHome.identifier(action))"), "大きいボタンに目印が無い")
         XCTAssertTrue(main.contains(".accessibilityIdentifier(TrunkHome.identifier(tile))"), "カードに目印が無い")
         let coins = TrunkSample.state(isPro: false, coins: 3)
-        XCTAssertEqual(TrunkHome.tileValue(.gacha, state: coins), "硬貨 3 枚", "入口に硬貨の数が無い")
+        XCTAssertEqual(TrunkHome.tileValue(.gacha, state: coins), "硬貨3枚", "入口に硬貨の数が無い")
         XCTAssertTrue(main.contains("parts: state.equipped"), "トランクの絵に付けた部品を渡していない")
         let shots = try String(contentsOf: root.appendingPathComponent("UITests/JourneyPhotoUITests/ScreenshotTests.swift"), encoding: .utf8)
         for name in ["97-ラベルを貼る", "98-カプセルの機械", "98a-カプセルを開けた", "98b-中身と確率", "99-部品箱", "99a-部品を付けた",

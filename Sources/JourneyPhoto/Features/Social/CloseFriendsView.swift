@@ -104,7 +104,7 @@ struct CloseFriendsView: View {
                     searchField
                     if overLimit {
                         // **保存を押せない理由を出す**（黙って灰色にしない）
-                        Text(L("選べるのは \(CloseFriendsRows.limit) 人までです（いま \(chosen.count) 人）。減らすと保存できます。",
+                        Text(L("選べるのは\(CloseFriendsRows.limit)人までです（いま\(chosen.count)人）。減らすと保存できます。",
                                "You can pick up to \(CloseFriendsRows.limit) people (now \(chosen.count)). Remove some to save."))
                             .font(.footnote)
                             .foregroundStyle(WebTheme.danger)
@@ -155,7 +155,7 @@ struct CloseFriendsView: View {
         // （左端から払って戻るのも止まる）。上限を超えている間は保存できないので、
         // 「保存して戻る」を選択肢に出さない
         .unsavedLeaveGuard(leave, isPresented: $confirmLeave, canSave: !overLimit,
-                           message: L("保存しないで戻ると、選んだ人は「親しい友達」に入りません。",
+                           message: L("保存せずに戻ると、選んだ人は「親しい友達」に入りません。",
                                       "If you go back without saving, your picks won't be applied."),
                            onSave: { Task { await save() } },
                            onDiscard: { dismiss() })

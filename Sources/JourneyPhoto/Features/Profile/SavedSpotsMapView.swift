@@ -188,17 +188,17 @@ struct SavedSpotsMapView: View {
             return
         }
         createError = nil
-        announce(wasSelected ? removedText(item) : L("\(item.name) を選びました。選んだ場所 \(selection.count) か所",
+        announce(wasSelected ? removedText(item) : L("\(item.name) を選びました。選んだ場所\(selection.count)か所",
                                                      "Selected \(item.name). \(selection.count) selected"))
     }
 
     private func removedText(_ item: SavedSpotsMap.Item) -> String {
-        L("\(item.name) を外しました。選んだ場所 \(selection.count) か所",
+        L("\(item.name) を外しました。選んだ場所\(selection.count)か所",
           "Removed \(item.name). \(selection.count) selected")
     }
 
     private var limitText: String {
-        L("一度に選べるのは \(SavedSpotsTrip.selectMax) か所までです",
+        L("一度に選べるのは\(SavedSpotsTrip.selectMax)か所までです",
           "You can select up to \(SavedSpotsTrip.selectMax) places at a time")
     }
 
@@ -303,7 +303,7 @@ struct SavedSpotsMapView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(L("\(offset + 1) 番目\u{2002}", "Stop \(offset + 1)\u{2002}") + pinLabel(item, inPlans: inPlans))
+            .accessibilityLabel(L("\(offset + 1)番目\u{2002}", "Stop \(offset + 1)\u{2002}") + pinLabel(item, inPlans: inPlans))
             .accessibilityHint(SavedSpotsMap.openHint(item))
             .accessibilityIdentifier("savedMap.selected")
 

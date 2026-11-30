@@ -300,7 +300,7 @@ struct TripPlanDetailView: View {
         .alert(L("ひとこと", "Note"),
                isPresented: Binding(get: { noteTarget != nil },
                                     set: { if !$0 { noteTarget = nil } })) {
-            TextField(L("例：朝いちばんに行く", "e.g. Go first thing in the morning"), text: $noteText)
+            TextField(L("例: 朝いちばんに行く", "e.g. Go first thing in the morning"), text: $noteText)
             Button(Labels.Common.save) {
                 let target = noteTarget
                 noteTarget = nil
@@ -583,7 +583,7 @@ struct TripPlanDetailView: View {
         }
         guard let fresh = await model.fetchFresh(environment: environment) else {
             problem = isOffline ? .offline
-                : .failed(L("通信を確かめて、もう一度お試しください。", "Check your connection and try again."))
+                : .failed(Labels.Common.checkConnection)
             return false
         }
         if TripAutosave.conflicted(base: loadedFrom, server: fresh.first { $0.planId == planId }) {
@@ -1057,7 +1057,7 @@ struct TripPlanDetailView: View {
                             .webTappable()
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(L("\(di + 1) 日目を地図で見る", "Show day \(di + 1) on a map"))
+                    .accessibilityLabel(L("\(di + 1)日目を地図で見る", "Show day \(di + 1) on a map"))
                 }
                 // 日の操作（板 F34: 日の削除は「…」に畳む。赤いゴミ箱はプランの削除の1つだけ）
                 Menu {
@@ -1076,7 +1076,7 @@ struct TripPlanDetailView: View {
                         .foregroundStyle(WebTheme.text2)
                         .webTappable()
                 }
-                .accessibilityLabel(L("\(di + 1) 日目の操作", "Day \(di + 1) actions"))
+                .accessibilityLabel(L("\(di + 1)日目の操作", "Day \(di + 1) actions"))
                 .accessibilityIdentifier("tripPlan.dayMenu")
             }
 
@@ -1330,7 +1330,7 @@ struct TripPlanDetailView: View {
         guard let next = TripPlanEdit.removeDay(days, at: di, snapshot: snapshot) else { return }
         days = next
         removedShelf = TripPlanEdit.shelfAfterRemovingDay(removedShelf, removedDay: di)
-        announce(L("\(di + 1) 日目を削除しました", "Removed day \(di + 1)"))
+        announce(L("\(di + 1)日目を削除しました", "Removed day \(di + 1)"))
     }
 
     /// 日を消す前の札（プランの削除の札と同じ形・v2 の板 OfflineSaveStates 5 の確かめと同じ部品）
@@ -1409,7 +1409,7 @@ struct TripPlanDetailView: View {
             .contentShape(Rectangle())
             .draggable(TripPlanEdit.dragPayload(day: di, item: ii, of: item)) { dragPreview(name) }
             .accessibilityLabel(L("「\(name)」を運ぶ", "Move \(name)"))
-            .accessibilityValue(L("\(di + 1) 日目、\(ii + 1) 番目", "Day \(di + 1), item \(ii + 1)"))
+            .accessibilityValue(L("\(di + 1)日目、\(ii + 1)番目", "Day \(di + 1), item \(ii + 1)"))
             .accessibilityHint(L("上か下にスワイプで並べ替えます。押さえたまま運ぶと別の日へも移せます",
                                  "Swipe up or down to reorder. Touch and hold, then drag to move to another day."))
             .accessibilityAdjustableAction { direction in
@@ -1444,13 +1444,13 @@ struct TripPlanDetailView: View {
         switch move {
         case .up:
             guard let next = TripPlanEdit.moveUp(days, day: di, item: at) else { return notMoved(name) }
-            apply(next, said: L("「\(name)」を \(di + 1) 日目の \(at) 番目へ移しました", "Moved \(name) to position \(at) on day \(di + 1)"))
+            apply(next, said: L("「\(name)」を\(di + 1)日目の\(at)番目へ移しました", "Moved \(name) to position \(at) on day \(di + 1)"))
         case .down:
             guard let next = TripPlanEdit.moveDown(days, day: di, item: at) else { return notMoved(name) }
-            apply(next, said: L("「\(name)」を \(di + 1) 日目の \(at + 2) 番目へ移しました", "Moved \(name) to position \(at + 2) on day \(di + 1)"))
+            apply(next, said: L("「\(name)」を\(di + 1)日目の\(at + 2)番目へ移しました", "Moved \(name) to position \(at + 2) on day \(di + 1)"))
         case .toDay(let to):
             guard let next = TripPlanEdit.moveToDay(days, day: di, item: at, toDay: to) else { return notMoved(name) }
-            apply(next, said: L("「\(name)」を \(to + 1) 日目へ移しました", "Moved \(name) to day \(to + 1)"))
+            apply(next, said: L("「\(name)」を\(to + 1)日目へ移しました", "Moved \(name) to day \(to + 1)"))
         case .remove:
             // `removing` も押した時点の日程で探し直す（外した位置 `at` は控えに残す）
             guard let next = TripPlanEdit.removing(days, day: di, item: ii, original: item) else { return notMoved(name) }
@@ -1593,7 +1593,7 @@ struct TripPlanDetailView: View {
         .accessibilityLabel(L("「\(name)」の操作", "Actions for \(name)"))
         // 行の身元は位置なので、並べ替えのあと読み上げの焦点は同じ位置に残る。
         // 位置を値として読ませ、動かした結果は `apply` が読み上げる
-        .accessibilityValue(L("\(di + 1) 日目、\(ii + 1) 番目", "Day \(di + 1), item \(ii + 1)"))
+        .accessibilityValue(L("\(di + 1)日目、\(ii + 1)番目", "Day \(di + 1), item \(ii + 1)"))
     }
 
     // MARK: - AI で作ったプラン（札 #621）
@@ -2078,7 +2078,7 @@ struct TripPlanDetailView: View {
             .frame(minHeight: compact ? WebTheme.minTapTarget : JPHeight.field)
             .contentShape(Rectangle())
         }
-        .accessibilityLabel(L("\(di + 1) 日目に場所を足す", "Add places to day \(di + 1)"))
+        .accessibilityLabel(L("\(di + 1)日目に場所を足す", "Add places to day \(di + 1)"))
         .buttonStyle(.plain)
         .accessibilityIdentifier("tripPlan.addRow.\(di)")
         // 1日に置ける数はサーバーと対（超えると保存で断られる）

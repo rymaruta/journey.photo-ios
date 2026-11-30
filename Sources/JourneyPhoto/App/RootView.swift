@@ -611,6 +611,8 @@ struct RootView: View {
                 profileReward.noteUser(userId)
                 coverOffers.noteUser(userId)
                 postedSummary.userChanged(to: userId)
+                // 別の人が入ったら、前の人の打ちかけの文（返信・メッセージ・コメント）を捨てる
+                TypingDrafts.userChanged(to: userId)
             }
     }
 

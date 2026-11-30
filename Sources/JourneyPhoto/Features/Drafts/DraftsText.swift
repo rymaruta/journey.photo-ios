@@ -204,7 +204,7 @@ enum DraftsText {
                  detail: L("消える\(DraftLibrary.warnDays)日前から、一覧でお知らせします。",
                            "We\u{2019}ll let you know in this list \(DraftLibrary.warnDays) days before.")),
             Fact(symbol: "shippingbox",
-                 headline: L("\(DraftLibrary.limit)件まで\u{2002}いま \(count)件\u{2002}\(megabytes) MB",
+                 headline: L("\(DraftLibrary.limit)件まで\u{2002}いま\(count)件\u{2002}\(megabytes) MB",
                              "Up to \(DraftLibrary.limit)\u{2002}now \(count), \(megabytes) MB"),
                  detail: L("写真は下書きの中に写しを持つので、写真アプリで元の写真を消しても開けます。アプリを削除すると消えます。",
                            "Drafts keep their own copy of each photo, so deleting the original from Photos is fine. Deleting the app removes them.")),
@@ -254,6 +254,6 @@ enum DraftsText {
 
     /// 作る画面の上の入口（「下書き n ›」）の読み上げ
     static func entryAccessibility(_ count: Int) -> String {
-        L("下書き \(count)件", count == 1 ? "Drafts, 1" : "Drafts, \(count)")
+        L("下書き\(count)件", count == 1 ? "Drafts, 1" : "Drafts, \(count)")
     }
 }

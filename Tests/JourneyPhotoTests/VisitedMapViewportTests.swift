@@ -67,10 +67,10 @@ final class VisitedMapViewportTests: XCTestCase {
     // MARK: - 文言
 
     func testReadAloudForms() {
-        XCTAssertEqual(VisitedMapText.prefectureAccessibility("東京都", count: 5), "東京都、5 回")
+        XCTAssertEqual(VisitedMapText.prefectureAccessibility("東京都", count: 5), "東京都、5回")
         XCTAssertEqual(VisitedMapText.prefectureAccessibility("東京都", count: 0), "東京都、未")
-        XCTAssertEqual(VisitedMapText.prefectureAccessibility("東京都", count: 1, fromPhotos: true), "東京都、1 回、写真から")
-        XCTAssertEqual(VisitedMapText.changeAnnouncement("東京都", count: 6, visited: 31), "東京都、6 回。行った県 31")
+        XCTAssertEqual(VisitedMapText.prefectureAccessibility("東京都", count: 1, fromPhotos: true), "東京都、1回、写真から")
+        XCTAssertEqual(VisitedMapText.changeAnnouncement("東京都", count: 6, visited: 31), "東京都、6回。行った県 31")
         XCTAssertEqual(VisitedMapText.tapHint, "ダブルタップで詳しく見る")
         XCTAssertEqual(VisitedMapText.entryAccessibility(31), "行った県、31 / 47")
         XCTAssertEqual(VisitedMapText.entryAccessibility(31, stamps: 12), "行った県、31 / 47、スタンプ 12")
@@ -79,8 +79,8 @@ final class VisitedMapViewportTests: XCTestCase {
 
     func testRoundsLine() {
         XCTAssertNil(VisitedMapText.roundsLine(completed: 0, inProgress: (1, 12)))
-        XCTAssertEqual(VisitedMapText.roundsLine(completed: 1, inProgress: (2, 0)), "1 周そろった")
-        XCTAssertEqual(VisitedMapText.roundsLine(completed: 2, inProgress: (3, 12)), "2 周そろった\u{2002}3 周目 12/47")
+        XCTAssertEqual(VisitedMapText.roundsLine(completed: 1, inProgress: (2, 0)), "1周そろった")
+        XCTAssertEqual(VisitedMapText.roundsLine(completed: 2, inProgress: (3, 12)), "2周そろった\u{2002}3周目 12/47")
     }
 
     // MARK: - 地図・一覧の指の判定（札 #510・レビュー 2026-11-10 の 3・4・7）

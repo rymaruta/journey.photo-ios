@@ -9,6 +9,13 @@ import FoundationNetworking
 @MainActor
 final class SyncRaceTests: XCTestCase {
 
+    /// 打ちかけのコメントはアプリ全体で1つの控え（`TypingDrafts.session`）。前の試験の書きかけを持ち越さない
+    override func setUp() async throws {
+        try await super.setUp()
+        TypingDrafts.session.value = TypingDrafts()
+    }
+
+
     private func defaults() -> UserDefaults {
         UserDefaults(suiteName: UUID().uuidString)!
     }

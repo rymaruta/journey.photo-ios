@@ -162,7 +162,7 @@ final class AskFormTests: XCTestCase {
         XCTAssertEqual(links.count, AskShareLinks.maxLinks)
         XCTAssertFalse(links.contains { $0.name == "下書きの所" }, "下書きのリンクを送る")
         XCTAssertTrue(links.allSatisfy { $0.url.absoluteString.hasPrefix("https://journey.example/") })
-        XCTAssertEqual(AskShareLinks.what(["永観堂", "東福寺"]), "観光スポット 2つ（永観堂、東福寺）をリンクで送ります")
+        XCTAssertEqual(AskShareLinks.what(["永観堂", "東福寺"]), "観光スポット2つ（永観堂、東福寺）をリンクで送ります")
         let parts = try source("Sources/JourneyPhoto/Features/Search/AskAnswerParts.swift")
         for banned in ["UIImage", "Image(uiImage", "ImageRenderer", ".otherApps(image", "PHPhotoLibrary", "UIImageWriteToSavedPhotosAlbum"] {
             XCTAssertFalse(parts.contains(banned), "仲間に送るで画像を渡している: \(banned)")
@@ -180,7 +180,7 @@ final class AskFormTests: XCTestCase {
         XCTAssertEqual(AskFold.summary(.refused(care: false), names: []), "お答えできない質問")
         var plan = answer(spots: ["a", "b", "c"], kind: .plan)
         plan.plan = AskPlanAnswer(title: "京都の旅", planId: "p1", days: [["a", "b"], ["c"]])
-        XCTAssertEqual(AskFold.summary(plan, names: []), "旅行プラン 2日（3か所）")
+        XCTAssertEqual(AskFold.summary(plan, names: []), "旅行プラン2日（3か所）")
         let thread = try source("Sources/JourneyPhoto/Features/Search/AskThreadView.swift")
         XCTAssertTrue(thread.contains("if inScreen, !isLatest, !expanded.contains(exchange.id)"), "前の答えを畳んでいない")
     }

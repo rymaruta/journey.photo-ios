@@ -115,7 +115,7 @@ final class FewerInterstitialsTests: XCTestCase {
     /// アイコン・カバーのお礼は全画面で割り込まず、知らせ「硬貨 N 枚が届きました　見る」
     func testRewardBecomesNotice() async throws {
         let grant = ProfileReward.Grant(kinds: [.cover], added: 3, coins: 5)
-        XCTAssertEqual(ProfileRewardText.notice(grant), "硬貨 3 枚が届きました")
+        XCTAssertEqual(ProfileRewardText.notice(grant), "硬貨3枚が届きました")
         XCTAssertEqual(ProfileRewardText.noticeAction, "見る")
         let root = try source("App/RootView.swift")
         XCTAssertTrue(root.contains("toasts.show(ProfileRewardText.notice(grant), kind: .success, actionTitle: ProfileRewardText.noticeAction)"),
@@ -293,6 +293,6 @@ final class FewerInterstitialsTests: XCTestCase {
     /// カバーの行は、初めてのカバーで硬貨が届くときだけ枚数を言う
     func testCoverRowMentionsCoins() async {
         XCTAssertEqual(PostedSummaryText.coverRow(showsCoins: false), "この写真をカバーに")
-        XCTAssertEqual(PostedSummaryText.coverRow(showsCoins: true), "この写真をカバーに（硬貨 \(ProfileRewardText.coinsPerKind) 枚）")
+        XCTAssertEqual(PostedSummaryText.coverRow(showsCoins: true), "この写真をカバーに（硬貨\(ProfileRewardText.coinsPerKind)枚）")
     }
 }

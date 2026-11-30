@@ -244,7 +244,7 @@ final class EditPostDeviceFixesTests: XCTestCase {
     func testExportProgressText() {
         let progress = UploadEditRules.ExportProgress(index: 2, total: 3)
         XCTAssertEqual(progress.label, "書き出し中 2/3")
-        XCTAssertEqual(progress.accessibilityLabel, "編集した写真を書き出し中 2 / 3 枚目")
+        XCTAssertEqual(progress.accessibilityLabel, "編集した写真を書き出し中 2 / 3枚目")
     }
 
     /// 編集後の最初の絵を描けなかったら、スピナーを回し続けず元の写真に添えて知らせる

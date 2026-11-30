@@ -335,9 +335,9 @@ enum TrunkLabelDesign {
     static func milestoneWords(_ m: TrunkLabel.Milestone) -> (en: String, ja: String) {
         switch m {
         case .first: return ("FIRST", "はじめて")
-        case .posts10: return ("TEN", "10 枚目")
-        case .posts50: return ("FIFTY", "50 枚目")
-        case .posts100: return ("HUNDRED", "100 枚目")
+        case .posts10: return ("TEN", "10枚目")
+        case .posts50: return ("FIFTY", "50枚目")
+        case .posts100: return ("HUNDRED", "100枚目")
         case .firstCountry: return ("NEW COUNTRY", "はじめての国")
         }
     }

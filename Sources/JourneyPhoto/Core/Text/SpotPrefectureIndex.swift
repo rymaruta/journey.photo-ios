@@ -35,7 +35,7 @@ enum SpotPrefectureIndex {
         var names: [String] = []
 
         var id: String { region.name }
-        var title: String { L(region.name, PrefectureRegions.englishName(region)) }
+        var title: String { PrefectureRegions.displayName(region) }
         /// 地方の中の撮影スポットの数（チップに添える）
         var count: Int { cards.reduce(0) { $0 + $1.count } }
     }
@@ -224,7 +224,7 @@ enum SpotPrefectureIndex {
                 if case .prefecture(let name) = section.key { return names.contains(name) }
                 return false
             }) {
-                out.append(Jump(id: region.name, title: L(region.name, PrefectureRegions.englishName(region)),
+                out.append(Jump(id: region.name, title: PrefectureRegions.displayName(region),
                                 target: first.id, targetTitle: first.title))
             }
         }

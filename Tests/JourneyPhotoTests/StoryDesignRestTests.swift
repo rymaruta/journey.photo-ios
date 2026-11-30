@@ -188,7 +188,7 @@ final class StoryDesignRestTests: XCTestCase {
         XCTAssertEqual(SongStartStrip.start(touchSeconds: 1, grab: 2.5, window: 5), 0)
         XCTAssertEqual(SongStartStrip.seconds(atX: 150, width: 300), 15)
         XCTAssertEqual(SongStartStrip.clock(12), "0:12")
-        XCTAssertEqual(SongStartStrip.lengthNote(window: 5), "から 5秒")
+        XCTAssertEqual(SongStartStrip.lengthNote(window: 5), "から5秒")
     }
 
     /// 試聴の状態: 自分で止めていないのに鳴っていなければ「流せない」

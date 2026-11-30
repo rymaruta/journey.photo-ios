@@ -178,7 +178,7 @@ struct DMNewMessageView: View {
                 }
                 if hasMoreThanShown && query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     // 黙って食い違わせない（フォロー一覧と同じ文に、探し方を1つ足す）
-                    Text(L("全 \(total) 人のうち \(following.count) 人を表示しています。ほかの人は名前で探せます",
+                    Text(L("全\(total)人のうち\(following.count)人を表示しています。ほかの人は名前で探せます",
                            "Showing \(following.count) of \(total). Search by name to find others."))
                         .font(JPFont.caption.monospacedDigit())
                         .foregroundStyle(WebTheme.text3)
@@ -222,7 +222,7 @@ struct DMNewMessageView: View {
             }
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(L("\(user.displayName) さんにメッセージ", "Message \(user.displayName)"))
+        .accessibilityLabel(L("\(user.displayName)さんにメッセージ", "Message \(user.displayName)"))
         .accessibilityIdentifier("dm.new.person")
     }
 

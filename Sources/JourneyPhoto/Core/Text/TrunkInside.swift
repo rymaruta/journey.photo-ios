@@ -487,10 +487,10 @@ struct TrunkInsideContents: Equatable {
     /// トランクの中の読み上げ（「革の旅行鞄の中。内張りは紺の天鵞絨。メダル 10 枚、会員証、乗車券 12 枚」）
     func accessibilityLabel(model: TrunkModel, lining: TrunkLining) -> String {
         var items: [String] = [medals.isEmpty ? L("メダルはまだありません", "no medals yet")
-                                              : L("メダル \(medals.count) 枚", Plural.count(medals.count, "medal"))]
+                                              : L("メダル\(medals.count)枚", Plural.count(medals.count, "medal"))]
         if showsCard { items.append(L("会員証", "member card")) }
         if ticketCount > 0 {
-            items.append(isTheirs ? ticketLabel : L("乗車券 \(ticketCount) 枚", Plural.count(ticketCount, "ticket")))
+            items.append(isTheirs ? ticketLabel : L("乗車券\(ticketCount)枚", Plural.count(ticketCount, "ticket")))
         }
         let name = TrunkText.info(model).name
         return L("\(name)の中。内張りは\(lining.name)。\(items.joined(separator: "、"))",
@@ -503,7 +503,7 @@ struct TrunkInsideContents: Equatable {
         case .medal(let badge):
             let name = BadgeCatalog.fullName(badge.key, tier: badge.tier)
             return L("メダル: \(name)", "Medal: \(name)")
-        case .more(let n): return L("ほかのメダル \(n) 枚", "\(n) more medals")
+        case .more(let n): return L("ほかのメダル\(n)枚", "\(n) more medals")
         case .empty: return L("空いている枠", "Empty slot")
         }
     }
@@ -511,7 +511,7 @@ struct TrunkInsideContents: Equatable {
     /// 乗車券の束の読み上げ
     var ticketLabel: String {
         if case .theirs(let name) = owner { return TheirTrunkText.ticketTitle(name) }
-        return L("すれちがい乗車券 \(ticketCount) 枚", "\(ticketCount) pass tickets")
+        return L("すれちがい乗車券\(ticketCount)枚", "\(ticketCount) pass tickets")
     }
 
     // MARK: 持ち上げたとき（板 InsideHold）
@@ -519,7 +519,7 @@ struct TrunkInsideContents: Equatable {
     func title(_ held: TrunkHeld) -> String {
         switch held {
         case .medal(let badge): return BadgeCatalog.fullName(badge.key, tier: badge.tier)
-        case .more: return L("ほかのメダル \(overflow) 枚", "\(overflow) more medals")
+        case .more: return L("ほかのメダル\(overflow)枚", "\(overflow) more medals")
         case .card: return L("サポーター証", "Supporter card")
         case .tickets: return isTheirs ? ticketLabel : PassTicket.featureName
         }
@@ -532,7 +532,7 @@ struct TrunkInsideContents: Equatable {
         case .more:
             let shown = hiddenMedals.prefix(3).map { BadgeCatalog.name($0.key) }
             let names = shown.joined(separator: L("、", ", ")) + (hiddenMedals.count > 3 ? L(" ほか", " and more") : "")
-            return L("\(names)。ふたの裏に留められるのは \(Self.medalSlots) 枚までです",
+            return L("\(names)。ふたの裏に留められるのは\(Self.medalSlots)枚までです",
                      "\(names). The lid holds up to \(Self.medalSlots) medals")
         case .card:
             if isTheirs {
@@ -544,7 +544,7 @@ struct TrunkInsideContents: Equatable {
             return L("\(ticketLabel)。押すと表と裏を回せます",
                      "\(ticketLabel). Open it to turn it over")
         case .tickets:
-            return L("旅先ですれちがった人から届いた \(ticketCount) 枚。すれちがい帳を開くと、全部を受け取った順に見られます",
+            return L("旅先ですれちがった人から届いた\(ticketCount)枚。すれちがい帳を開くと、全部を受け取った順に見られます",
                      "\(Plural.count(ticketCount, "ticket")) from people you passed on your travels. Open Pass book to see \(ticketCount == 1 ? "it" : "them all in the order you received them")")
         }
     }

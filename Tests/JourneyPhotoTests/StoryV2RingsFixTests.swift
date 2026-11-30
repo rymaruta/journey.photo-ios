@@ -248,9 +248,9 @@ final class StoryV2RingsFixTests: XCTestCase {
 
     func testRingAccessibilityLabel() throws {
         XCTAssertEqual(StoriesRow.ringLabel(name: "haru_t", count: 3, unseen: true),
-                       L("haru_t のストーリー 3本（まだ見ていない）", "haru_t's story, 3 items (not seen yet)"))
+                       L("haru_t のストーリー3本（まだ見ていない）", "haru_t's story, 3 items (not seen yet)"))
         XCTAssertEqual(StoriesRow.ringLabel(name: "nagi", count: 1, unseen: false),
-                       L("nagi のストーリー 1本（見た）", "nagi's story, 1 item (seen)"))
+                       L("nagi のストーリー1本（見た）", "nagi's story, 1 item (seen)"))
         let row = try source("Features/Stories/StoriesRow.swift")
         let others = slice(row, from: "ForEach(ordered.others)", to: ".padding(.horizontal, 16)")
         assertInOrder(["ringItem(story: story", ".accessibilityLabel(Self.ringLabel(name: story.authorName",

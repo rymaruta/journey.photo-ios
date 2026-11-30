@@ -194,14 +194,14 @@ final class UXPlanStageTests: XCTestCase {
     /// 「日付　1 泊 2 日」と「12月16日（水）〜 17日（木）」
     func testPeriodFieldForARange() throws {
         let field = try XCTUnwrap(TripDraft.periodField(start: "2026-12-16", end: "2026-12-17"))
-        XCTAssertEqual(field.label, L("日付\u{3000}1 泊 2 日", "Dates\u{3000}1 night, 2 days"))
+        XCTAssertEqual(field.label, L("日付\u{3000}1泊2日", "Dates\u{3000}1 night, 2 days"))
         XCTAssertEqual(field.value, L("12月16日（水）〜 17日（木）", "Dec 16 (Wed)〜 17 (Thu)"))
     }
 
     /// 月をまたぐ・日帰り
     func testPeriodFieldAcrossMonthsAndDayTrip() throws {
         let across = try XCTUnwrap(TripDraft.periodField(start: "2026-12-31", end: "2027-01-02"))
-        XCTAssertEqual(across.label, L("日付\u{3000}2 泊 3 日", "Dates\u{3000}2 nights, 3 days"))
+        XCTAssertEqual(across.label, L("日付\u{3000}2泊3日", "Dates\u{3000}2 nights, 3 days"))
         XCTAssertEqual(across.value, L("12月31日（木）〜 1月2日（土）", "Dec 31 (Thu)〜 Jan 2 (Sat)"))
         let day = try XCTUnwrap(TripDraft.periodField(start: "2026-12-16", end: "2026-12-16"))
         XCTAssertEqual(day.label, L("日付\u{3000}日帰り", "Dates\u{3000}Day trip"))
@@ -227,7 +227,7 @@ final class UXPlanStageTests: XCTestCase {
     /// 作る流れの1行は今までどおり
     func testRangeLineUnchanged() {
         XCTAssertEqual(TripDraft.rangeLine(start: "2026-12-24", end: "2026-12-25"),
-                       L("12月24日（木）〜 25日（金）\u{2002}1 泊 2 日", "Dec 24 (Thu)〜 25 (Fri)\u{2002}1 night, 2 days"))
+                       L("12月24日（木）〜 25日（金）\u{2002}1泊2日", "Dec 24 (Thu)〜 25 (Fri)\u{2002}1 night, 2 days"))
         XCTAssertEqual(TripDraft.rangeLine(start: "2026-12-24", end: nil), L("12月24日（木）\u{2002}日帰り", "Dec 24 (Thu)\u{2002}Day trip"))
     }
 

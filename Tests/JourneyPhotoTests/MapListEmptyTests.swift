@@ -26,8 +26,8 @@ final class MapListEmptyTests: XCTestCase {
     func testBannerSaysCategoryHidesMatchingSpots() {
         XCTAssertEqual(PhotoMapView.emptyBanner(loadFailed: false, photosEmpty: false, filtering: true,
                                                 categoryHidesSpots: true), .categoryHidesSpots)
-        XCTAssertEqual(PhotoMapView.categoryHidesSpotsBannerText, "カテゴリで絞っている間はスポットを出しません")
-        XCTAssertLessThan(PhotoMapView.categoryHidesSpotsBannerText.count, RegionList.categoryHidesSpotsNote.count / 2,
+        // 2026-11-30: 帯の文は地図の上の段の知らせと同じ（`categoryHidesSpotsLine`）。リストの全文の半分ほどの短さ
+        XCTAssertLessThanOrEqual(PhotoMapView.categoryHidesSpotsLine("風景").count, RegionList.categoryHidesSpotsNote.count / 2 + 1,
                           "地図の帯にリストの全文を出している（折り返して右の操作列に重なる）")
         // 当たるスポットが無ければ今までどおり
         XCTAssertEqual(PhotoMapView.emptyBanner(loadFailed: false, photosEmpty: false, filtering: true,

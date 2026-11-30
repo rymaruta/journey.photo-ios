@@ -138,7 +138,6 @@ final class PhotoScreensV2Tests: XCTestCase {
         XCTAssertFalse(exif.contains("Color.white.opacity(0.5)"))
         XCTAssertFalse(exif.contains("WebTheme.accent"), "撮影情報に真鍮（合図ではない）")
         let comments = member("private var commentSection", in: view)
-        XCTAssertTrue(comments.contains("CommentsHeading.age(comment.t, now: Date())"))
         XCTAssertTrue(comments.contains(".foregroundStyle(WebTheme.text2)"))
         XCTAssertEqual(PhotoDetailView.commentAvatarSize, 32)
         XCTAssertEqual(PhotoDetailView.nearbyColumns, 4)
@@ -225,22 +224,22 @@ final class PhotoScreensV2Tests: XCTestCase {
 
     // MARK: - コメントの時刻
 
-    func testCommentAge() {
-        let now = Date(timeIntervalSince1970: 1_800_000_000)
-        func iso(_ ago: TimeInterval) -> String {
-            let f = ISO8601DateFormatter()
-            return f.string(from: now.addingTimeInterval(-ago))
-        }
-        XCTAssertEqual(CommentsHeading.age(iso(10), now: now), L("たった今", "Just now"))
-        XCTAssertEqual(CommentsHeading.age(iso(5 * 60), now: now), L("5分前", "5m ago"))
-        XCTAssertEqual(CommentsHeading.age(iso(2 * 3600), now: now), L("2時間前", "2h ago"))
-        XCTAssertEqual(CommentsHeading.age(iso(30 * 3600), now: now), L("昨日", "Yesterday"))
-        XCTAssertEqual(CommentsHeading.age(iso(3 * 86_400), now: now), L("3日前", "3d ago"))
-        XCTAssertEqual(CommentsHeading.age(iso(30 * 86_400), now: now)?.count, 10)  // 2026.xx.xx
-        XCTAssertEqual(CommentsHeading.age("2026-01-02T03:04:05.678Z", now: now)?.count, 10)
-        // 読めない・未来の時刻は出さない
-        XCTAssertNil(CommentsHeading.age(nil, now: now))
-        XCTAssertNil(CommentsHeading.age("きのう", now: now))
-        XCTAssertNil(CommentsHeading.age(iso(-3600), now: now))
+    /// 2026-11-30 判断: コメントの時刻はお知らせ・DM と同じ決まり（`NotificationText.ago`）。
+    /// 昨日は暦の日で数え（前は「24時間を過ぎたら昨日」）、7日前からは「9月12日」（前は「2026.09.12」）
+    func testCommentAgeSharesTheNotificationRule() throws {
+        var tokyo = Calendar(identifier: .gregorian)
+        tokyo.timeZone = TimeZone(identifier: "Asia/Tokyo")!
+        // 日本時間 2026-11-30 1:00
+        let now = try XCTUnwrap(NotificationGroups.parse("2026-11-29T16:00:00Z"))
+        func ago(_ t: String?) -> String? { NotificationText.ago(t, now: now, calendar: tokyo) }
+        XCTAssertEqual(ago("2026-11-29T15:59:50Z"), L("たった今", "just now"))
+        XCTAssertEqual(ago("2026-11-29T15:55:00Z"), L("5分前", "5m ago"))
+        // 日本時間 11/29 23:00 は2時間前だが、暦では昨日
+        XCTAssertEqual(ago("2026-11-29T14:00:00Z"), L("昨日", "yesterday"))
+        XCTAssertEqual(ago("2026-11-27T14:00:00Z"), L("3日前", "3d ago"))
+        XCTAssertEqual(ago("2026-09-12T03:00:00Z"), L("9月12日", "September 12"))
+        XCTAssertEqual(ago("2025-09-12T03:00:00Z"), L("2025年9月12日", "September 12, 2025"))
+        XCTAssertNil(ago(nil))
+        XCTAssertNil(ago("きのう"))
     }
 }

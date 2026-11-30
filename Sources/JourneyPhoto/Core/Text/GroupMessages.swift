@@ -402,7 +402,7 @@ enum GroupText {
     }
 
     static func invitedLine(by name: String, language: String = Locale.preferredAppLanguage) -> String {
-        L("\(name) さんがあなたを入れようとしています", "\(name) wants to add you", language: language)
+        L("\(name)さんがあなたを入れようとしています", "\(name) wants to add you", language: language)
     }
 
     static func emptyTitle(_ info: GroupInfo, language: String = Locale.preferredAppLanguage) -> String {

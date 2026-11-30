@@ -113,7 +113,7 @@ enum SavedSpotsTrip {
 
     /// 主ボタンの文言（板 WishlistTab「この3か所で旅行プランを作る」）
     static func createLabel(count: Int) -> String {
-        L("この \(count) か所で旅行プランを作る",
+        L("この\(count)か所で旅行プランを作る",
           count == 1 ? "Plan a trip with this place" : "Plan a trip with these \(count) places")
     }
 
@@ -153,7 +153,7 @@ enum SavedSpotsTrip {
         switch titles.count {
         case 0: return nil
         case 1: return L("旅行プラン「\(titles[0])」に入っています", "In trip “\(titles[0])”")
-        default: return L("旅行プラン \(titles.count) 件に入っています", "In \(titles.count) trips")
+        default: return L("旅行プラン\(titles.count)件に入っています", "In \(titles.count) trips")
         }
     }
 }

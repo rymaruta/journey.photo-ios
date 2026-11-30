@@ -88,7 +88,7 @@ enum SuggestedPeople {
 
     /// 行の2行目の数（「41 枚」）。撮影地は別の字（`recentLine`）で、中黒で区切らない（2026-11-12 の決まり）
     static func countLine(_ person: Person) -> String {
-        L("\(person.count) 枚", "\(person.count) photo\(person.count == 1 ? "" : "s")")
+        L("\(person.count)枚", "\(person.count) photo\(person.count == 1 ? "" : "s")")
     }
 
     /// 行の2行目の撮影地（「最近 金沢」）。無ければ nil

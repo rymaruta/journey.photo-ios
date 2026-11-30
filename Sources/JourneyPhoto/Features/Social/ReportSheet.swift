@@ -164,10 +164,7 @@ struct ReportSheet: View {
                             JPCard(fill: WebTheme.surface) {
                                 JPToggleRow(
                                     title: L("この人をブロックする", "Also block this person"),
-                                    detail: isChatReport
-                                        ? L("ブロックすると、おたがいの投稿、ストーリー、メッセージ、通知が見えなくなります。",
-                                            "Blocking hides each other's posts, stories, messages and notifications.")
-                                        : L("ブロックすると、おたがいの投稿、ストーリー、通知が見えなくなります。", "Blocking hides each other's posts, stories and notifications."),
+                                    detail: BlockConfirmationText.effectAndUndo,
                                     isOn: $alsoBlock)
                             }
                         }
@@ -301,7 +298,7 @@ struct ReportSheet: View {
                             Text(L("送っています…", "Sending…"))
                         }
                     } else {
-                        Text(done ? Labels.Common.close : L("通報する", "Report"))
+                        Text(done ? Labels.Common.close : Labels.Common.report)
                     }
                 }
                 // 写真の無い画面の主ボタンは真鍮の塗り（owner「デザインの箇所は白より真鍮色が好き」（2026-09-29）・

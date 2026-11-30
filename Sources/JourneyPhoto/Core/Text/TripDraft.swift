@@ -112,7 +112,7 @@ enum TripDraft {
         for window in shortWindows {
             let n = primaries.filter { $0 == window }.count
             if n >= 2, let label = SpotBodyText.timeLabel(window) {
-                return L("\(label)が \(n) か所あります。1 日では回りきれないかもしれません",
+                return L("\(label)が\(n)か所あります。1日では回りきれないかもしれません",
                          "\(Plural.count(n, "place")) for \(label.lowercased()). You may not make it to all of them in one day.")
             }
         }
@@ -250,7 +250,7 @@ enum TripDraft {
         guard let ed = TripPlanText.date(fromYMD: e), ed >= sd,
               let days = TripPicker.dayCount(start: s, end: e) else { return nil }
         let stay = days == 1 ? L("日帰り", "Day trip")
-            : L("\(days - 1) 泊 \(days) 日", "\(Plural.count(days - 1, "night")), \(Plural.count(days, "day"))")
+            : L("\(days - 1)泊\(days)日", "\(Plural.count(days - 1, "night")), \(Plural.count(days, "day"))")
         let c1 = TripPlanText.calendar.dateComponents([.year, .month, .day], from: sd)
         let c2 = TripPlanText.calendar.dateComponents([.year, .month, .day], from: ed)
         let first = monthDay(c1.month ?? 0, c1.day ?? 0, weekday(sd))
@@ -320,7 +320,7 @@ enum TripDraft {
 
     /// 日付の段の下の1行（「5 か所を 2 日に割り振ります。日付は後から変えられます。」）
     static func allocationNote(places: Int, days: Int) -> String {
-        L("\(places) か所を \(days) 日に割り振ります。日付は後から変えられます。",
+        L("\(places)か所を\(days)日に割り振ります。日付は後から変えられます。",
           "\(Plural.count(places, "place")) will be spread over \(Plural.count(days, "day")). You can change dates later.")
     }
 }

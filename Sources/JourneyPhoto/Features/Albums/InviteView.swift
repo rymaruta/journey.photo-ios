@@ -138,7 +138,7 @@ struct InviteView: View {
                         .foregroundStyle(WebTheme.foreground)
                         .accessibilityAddTraits(.isHeader)
                     // 英語は1人なら単数（「1 members」にしない）
-                    Text(L("\(preview.album.members) 人", preview.album.members == 1 ? "1 member" : "\(preview.album.members) members")
+                    Text(L("\(preview.album.members)人", preview.album.members == 1 ? "1 member" : "\(preview.album.members) members")
                          + "\u{2002}" + L("\(photos.count)枚", photos.count == 1 ? "1 photo" : "\(photos.count) photos"))
                         .font(JPFont.number(JPTypeScale.footnote, weight: .regular, relativeTo: .footnote))
                         .foregroundStyle(WebTheme.text2)

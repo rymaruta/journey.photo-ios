@@ -338,16 +338,16 @@ final class ProPurchaseTests: XCTestCase {
     func testSettingsDetailForPro() {
         let state = ProSubscriptionState(plan: .monthly, renewalDate: date("2026-11-09T03:00:00Z"),
                                          willAutoRenew: true, displayPrice: "¥500")
-        XCTAssertEqual(ProStatusText.settingsDetail(isPro: true, state: state, timeZone: tokyo),
-                       "月 ¥500\u{2002}次の更新 2026.11.09\u{2002}App Store で管理")
+        XCTAssertEqual(ProStatusText.settingsDetail(isPro: true, state: state, now: date("2026-11-30T03:00:00Z"), timeZone: tokyo),
+                       "月 ¥500\u{2002}次の更新 11月9日\u{2002}App Store で管理")
     }
 
-    /// 解約を予約している → 「2026.11.09 まで」
+    /// 解約を予約している → 「2027年10月9日まで」（今年でない日付は年を付ける・`TakenDay.label`）
     func testSettingsDetailWhenCancelled() {
         let state = ProSubscriptionState(plan: .yearly, renewalDate: date("2027-10-09T03:00:00Z"),
                                          willAutoRenew: false, displayPrice: nil)
-        XCTAssertEqual(ProStatusText.settingsDetail(isPro: true, state: state, timeZone: tokyo),
-                       "年 ¥5,000\u{2002}2027.10.09 まで\u{2002}App Store で管理")
+        XCTAssertEqual(ProStatusText.settingsDetail(isPro: true, state: state, now: date("2026-11-30T03:00:00Z"), timeZone: tokyo),
+                       "年 ¥5,000\u{2002}2027年10月9日まで\u{2002}App Store で管理")
     }
 
     /// Pro だが、この端末の App Store では読めない（別の Apple ID など）

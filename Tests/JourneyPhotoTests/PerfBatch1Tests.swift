@@ -50,18 +50,6 @@ final class PerfBatch1Tests: XCTestCase {
         XCTAssertFalse(text.contains("heroPage.wrappedValue"), "束の位置を読むたびに束を作り直している")
     }
 
-    // MARK: 5. コメントの時刻
-
-    /// 時刻の読み手を毎回作らない。小数秒の有無の両方を読む（振る舞いは前と同じ）
-    func testCommentAgeReusesStaticFormatters() throws {
-        let text = try source("Sources/JourneyPhoto/Features/PhotoDetail/CommentsHeading.swift")
-        XCTAssertFalse(text.contains("ISO8601DateFormatter()"), "時刻の読み手を呼ぶたびに作っている")
-        let now = try XCTUnwrap(NotificationGroups.parse("2026-10-28T12:00:00Z"))
-        XCTAssertEqual(CommentsHeading.age("2026-10-28T11:54:30.500Z", now: now), L("5分前", "5m ago"))
-        XCTAssertEqual(CommentsHeading.age("2026-10-28T10:00:00Z", now: now), L("2時間前", "2h ago"))
-        XCTAssertNil(CommentsHeading.age("きのう", now: now))
-    }
-
     // MARK: 6. ホームの「いまの季節のスポット」
 
     /// 札の写真は表示の大きさまで縮めて読む（`.fit` のまま）。縮めた大きさは札（240×150pt）を

@@ -72,7 +72,7 @@ enum ComposeGuide {
     /// 上の札の読み上げ（「鍋ヶ滝、作例 2 枚目、全 6 枚」）
     static func counterAccessibility(spotName: String, index: Int, count: Int) -> String {
         let shown = count > 0 ? normalized(index, count: count) + 1 : 0
-        return L("\(spotName)、作例 \(shown) 枚目、全 \(count) 枚",
+        return L("\(spotName)、作例\(shown)枚目、全\(count)枚",
                  "\(spotName), example \(shown) of \(count)")
     }
 

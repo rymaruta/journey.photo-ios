@@ -140,6 +140,16 @@ final class KoyomiCardTests: XCTestCase {
 
     static let october10 = SolarTermTests.day(2026, 10, 10)
 
+    /// 2026-11-30 判断: カードの日付は板どおりの絵の字「2026.10.10」。今年の写真でも年を付け、
+    /// 旅のストーリーの日付（`TravelStory.dateText`）と同じ形にする（アプリの「10月10日」にはしない）
+    func testDateTextKeepsTheBoardFormatWithYear() {
+        XCTAssertEqual(K.dateText(Self.october10), "2026.10.10")
+        XCTAssertEqual(K.dateText(SolarTermTests.day(2025, 1, 5)), "2025.01.05")
+        let now = SolarTermTests.day(2026, 11, 30)
+        XCTAssertEqual(K.dateText(Self.october10),
+                       TravelStory.dateText(Self.october10, level: .date, now: now, timeZone: TimeZone(identifier: "UTC")!))
+    }
+
     func testNorthernPhotoShowsTheSolarTerm() {
         let t = K.texts(takenDay: Self.october10, showsDate: true, latitude: 36.56, place: "兼六園", country: nil)
         XCTAssertEqual(t.heading, "寒露")

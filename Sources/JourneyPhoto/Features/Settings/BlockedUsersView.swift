@@ -34,10 +34,9 @@ struct BlockedUsersView: View {
                 .padding(.horizontal, JPSpace.xxs)
                 .accessibilityAddTraits(.isHeader)
                 .plainRow(top: JPSpace.xs, bottom: 0)
-            // 板の説明。**同じ言い方をアプリの他の入口（通報・プロフィール）でも使っている**
+            // 板の説明。**同じ文をアプリの他の入口（確認・通報）でも使っている**（`BlockConfirmationText`）
             // 板 v2: 13・text-2
-            Text(L("ブロックすると、おたがいの投稿、ストーリー、通知が見えなくなります。",
-                   "Blocking hides each other's posts, stories and notifications."))
+            Text(BlockConfirmationText.effect)
                 .font(JPFont.footnote)
                 .foregroundStyle(WebTheme.text2)
                 .padding(.horizontal, JPSpace.xxs)

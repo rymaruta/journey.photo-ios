@@ -35,6 +35,6 @@ enum PassViewerPager {
 
     /// 「1 / 7 枚」
     static func countText(index: Int, count: Int) -> String {
-        L("\(index + 1) / \(count) 枚", "\(index + 1) of \(count)")
+        L("\(index + 1) / \(count)枚", "\(index + 1) of \(count)")
     }
 }

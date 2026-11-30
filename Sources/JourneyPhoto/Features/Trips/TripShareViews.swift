@@ -266,7 +266,7 @@ struct TripChatPane: View {
                             JPLoadingState(kind: .bubbles)
                         case .failed:
                             ErrorBanner(title: Labels.Common.loadFailed,
-                                        message: L("通信を確かめて、もう一度お試しください。", "Check your connection and try again.")) {
+                                        message: Labels.Common.checkConnection) {
                                 Task { await reload() }
                             }
                         case .loaded:
@@ -297,14 +297,14 @@ struct TripChatPane: View {
         .sheet(item: $reportTarget) { target in
             ReportSheet(photoId: "", ownerId: target.authorId, tripMessage: target.message)
         }
-        // ブロックの確かめは DM の「…」のブロックと同じ言葉（`DMBlockText`）。取り消せない操作なので確かめる
-        .alert(blockTarget.map { DMBlockText.title($0.name) } ?? "",
+        // ブロックの確かめは DM の「…」のブロックと同じ言葉（`BlockConfirmationText`）。取り消せない操作なので確かめる
+        .alert(blockTarget.map { BlockConfirmationText.title($0.name) } ?? "",
                isPresented: Binding(get: { blockTarget != nil }, set: { if !$0 { blockTarget = nil } }),
                presenting: blockTarget) { target in
             Button(L("ブロック", "Block"), role: .destructive) { Task { await block(target.userId) } }
             Button(Labels.Common.cancel, role: .cancel) {}
         } message: { _ in
-            Text(DMBlockText.message)
+            Text(BlockConfirmationText.message)
         }
         // 1通の上限（500 字）を越えて打てない（DM の入力欄と同じ・2026-11-12 確かめ役の指摘10）
         .onChange(of: draft) { old, new in
@@ -392,7 +392,7 @@ struct TripChatPane: View {
         do {
             try await hidden.blockAndHide(userId, environment: environment)
         } catch {
-            blockError = (error as? LocalizedError)?.errorDescription ?? L("ブロックできませんでした", "Couldn't block")
+            blockError = (error as? LocalizedError)?.errorDescription ?? BlockConfirmationText.failed
         }
     }
 
@@ -484,7 +484,7 @@ private struct TripMessageMenu: ViewModifier {
                         Button(action: copy) { Label(L("コピー", "Copy"), systemImage: "doc.on.doc") }
                     }
                     if actions.contains(.report) {
-                        Button(action: report) { Label(L("通報", "Report"), systemImage: "exclamationmark.bubble") }
+                        Button(action: report) { Label(Labels.Common.report, systemImage: Labels.Common.reportSymbol) }
                     }
                     if actions.contains(.block) {
                         Button(role: .destructive, action: block) { Label(L("ブロック", "Block"), systemImage: "hand.raised") }
@@ -553,7 +553,7 @@ struct TripPlanOpenView: View {
             if model.plan(planId) != nil {
                 TripPlanDetailView(planId: planId, model: model, startTab: startTab, opensToday: opensToday)
             } else if model.status == .failed {
-                ErrorBanner(title: Labels.Common.loadFailed, message: L("通信を確かめて、もう一度お試しください。", "Check your connection and try again.")) {
+                ErrorBanner(title: Labels.Common.loadFailed, message: Labels.Common.checkConnection) {
                     Task { await model.load(environment: environment) }
                 }
             } else if model.status == .loaded {

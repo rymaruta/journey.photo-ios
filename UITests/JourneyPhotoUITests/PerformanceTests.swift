@@ -602,7 +602,7 @@ final class PerformanceTests: JPUITestCase {
                 return
             }
             target.tap()
-            XCTAssertTrue(app.buttons["photo.author"].firstMatch.waitForExistence(timeout: 20), "\(round) 回目: 写真の詳細が出ない")
+            XCTAssertTrue(app.buttons["photo.author"].firstMatch.waitForExistence(timeout: 20), "\(round)回目: 写真の詳細が出ない")
             Thread.sleep(forTimeInterval: 1.5)
             goBack(app)
             XCTAssertTrue(photo.waitForExistence(timeout: 10), "\(round) 回目: ホームに戻らない")

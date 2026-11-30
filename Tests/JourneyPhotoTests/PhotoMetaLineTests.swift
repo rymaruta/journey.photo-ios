@@ -4,34 +4,42 @@ import XCTest
 /// 写真の詳細（板 02）とビューア（板 14）の小さい1行。
 final class PhotoMetaLineTests: XCTestCase {
 
+    /// 2026-11-30 判断: 撮影日はアプリの日付と同じ書き方（今年なら年を省く）。試験は「今」を 2026 年に止める
+    private let now = NotificationGroups.parse("2026-11-30T12:00:00Z")!
+
+    private func stamp(_ date: String?, _ exif: String?) -> String? {
+        PhotoMetaLine.stamp(date: date, exifDateTime: exif, now: now)
+    }
+
     private func exif(_ json: String) throws -> Photo.Exif {
         try JSONDecoder.api.decode(Photo.Exif.self, from: Data(json.utf8))
     }
 
     // MARK: - 撮影日時
 
-    /// 板の形「2026.09.12 · 17:42」。時刻は EXIF から
+    /// 「9月12日 17:42」。時刻は EXIF から。今年は年を省く
     func testStampJoinsDayAndExifTime() {
-        XCTAssertEqual(PhotoMetaLine.stamp(date: "2026-09-12", exifDateTime: "2026-09-12T17:42:05"),
-                       "2026.09.12\u{2002}17:42")
+        XCTAssertEqual(stamp("2026-09-12", "2026-09-12T17:42:05"), L("9月12日", "September 12") + "\u{2002}17:42")
+    }
+
+    /// 去年より前は年を付ける（「2025年9月12日」・アプリのほかの日付と同じ）
+    func testStampShowsTheYearForPastYears() {
+        XCTAssertEqual(stamp("2025-09-12", nil), L("2025年9月12日", "September 12, 2025"))
     }
 
     /// アプリは EXIF の生の書式（`2026:09:12 17:42:05`）で送っている
     func testStampReadsRawExifFormat() {
-        XCTAssertEqual(PhotoMetaLine.stamp(date: nil, exifDateTime: "2026:09:12 07:05:00"),
-                       "2026.09.12\u{2002}07:05")
+        XCTAssertEqual(stamp(nil, "2026:09:12 07:05:00"), L("9月12日", "September 12") + "\u{2002}07:05")
     }
 
     /// 🔴 **`date` に付いている時刻は出さない**（撮った時刻とは限らない・`TakenDay`）
     func testTimeFromDateFieldIsNotShown() {
-        XCTAssertEqual(PhotoMetaLine.stamp(date: "2026-09-19T17:46:27", exifDateTime: nil),
-                       "2026.09.19")
+        XCTAssertEqual(stamp("2026-09-19T17:46:27", nil), L("9月19日", "September 19"))
     }
 
     /// 持ち主が撮影日を直した写真に、別の日の時刻を添えない
     func testExifTimeFromAnotherDayIsDropped() {
-        XCTAssertEqual(PhotoMetaLine.stamp(date: "2024-10-11", exifDateTime: "2024-10-12T09:00:00"),
-                       "2024.10.11")
+        XCTAssertEqual(stamp("2024-10-11", "2024-10-12T09:00:00"), L("2024年10月11日", "October 11, 2024"))
     }
 
     /// 読めない値は出さない（生のまま描かない）
@@ -53,8 +61,8 @@ final class PhotoMetaLineTests: XCTestCase {
         XCTAssertEqual(PhotoMetaLine.headline(date: nil, exifDateTime: nil, position: 1, of: 4),
                        L("1/4枚", "1 of 4"))
         XCTAssertEqual(PhotoMetaLine.headline(date: "2026-09-12", exifDateTime: "2026-09-12T17:42",
-                                              position: 1, of: 3),
-                       "2026.09.12\u{2002}17:42\u{2002}" + L("1/3枚", "1 of 3"))
+                                              position: 1, of: 3, now: now),
+                       L("9月12日", "September 12") + "\u{2002}17:42\u{2002}" + L("1/3枚", "1 of 3"))
         XCTAssertNil(PhotoMetaLine.headline(date: nil, exifDateTime: nil, position: 1, of: 1))
     }
 

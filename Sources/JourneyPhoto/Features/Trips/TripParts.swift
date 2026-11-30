@@ -105,7 +105,7 @@ enum TripStyle {
     nonisolated static func departureEyebrow(start: String?, today: String) -> String? {
         guard let days = daysUntil(start: start, today: today), days >= 0, days <= departureWindowDays else { return nil }
         if days == 0 { return L("今日出発", "Leaving today") }
-        return L("出発まで \(days) 日", days == 1 ? "1 day to go" : "\(days) days to go")
+        return L("出発まで\(days)日", days == 1 ? "1 day to go" : "\(days) days to go")
     }
 
     /// 帰ってきたプラン（帰着の日が今日より前）。札を灰にして「帰着済み」と添える（板）

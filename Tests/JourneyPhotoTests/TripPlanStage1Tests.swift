@@ -77,11 +77,11 @@ final class TripPlanStage1Tests: XCTestCase {
     }
 
     func testRangeLineSaysNightsAndDays() {
-        XCTAssertEqual(TripDraft.rangeLine(start: "2026-12-24", end: "2026-12-25"), "12月24日（木）〜 25日（金）\u{2002}1 泊 2 日")
+        XCTAssertEqual(TripDraft.rangeLine(start: "2026-12-24", end: "2026-12-25"), "12月24日（木）〜 25日（金）\u{2002}1泊2日")
         XCTAssertEqual(TripDraft.rangeLine(start: "2026-12-24", end: nil), "12月24日（木）\u{2002}日帰り")
-        XCTAssertEqual(TripDraft.rangeLine(start: "2026-12-31", end: "2027-01-02"), "12月31日（木）〜 1月2日（土）\u{2002}2 泊 3 日")
+        XCTAssertEqual(TripDraft.rangeLine(start: "2026-12-31", end: "2027-01-02"), "12月31日（木）〜 1月2日（土）\u{2002}2泊3日")
         XCTAssertNil(TripDraft.rangeLine(start: nil, end: nil))
-        XCTAssertEqual(TripDraft.allocationNote(places: 5, days: 2), "5 か所を 2 日に割り振ります。日付は後から変えられます。")
+        XCTAssertEqual(TripDraft.allocationNote(places: 5, days: 2), "5か所を2日に割り振ります。日付は後から変えられます。")
     }
 
     func testMonthGridStartsOnSunday() {
@@ -112,7 +112,7 @@ final class TripPlanStage1Tests: XCTestCase {
         model.dayCount = 3
         XCTAssertEqual(model.days.count, 3)
         XCTAssertNil(model.sendDates.start, "日付を決めないときは送らない")
-        XCTAssertEqual(TripCreatePickStep.nextTitle(count: 5), "5 か所で次へ")
+        XCTAssertEqual(TripCreatePickStep.nextTitle(count: 5), "5か所で次へ")
     }
 
     /// 一覧の主ボタンは1つ（題から作る欄・写真から選ぶ入口は作る流れの中へ）
@@ -150,7 +150,7 @@ final class TripPlanStage1Tests: XCTestCase {
     /// 短い時間帯（夜明け・夕方の斜光・日没後）が同じ日に2つ以上なら1行。朝が重なっても言わない
     func testOverlapNoteOnlyForShortWindows() {
         XCTAssertEqual(TripDraft.overlapNote([["goldenHour"], ["goldenHour"], ["morning"]]),
-                       "夕方の斜光が 2 か所あります。1 日では回りきれないかもしれません")
+                       "夕方の斜光が2か所あります。1日では回りきれないかもしれません")
         XCTAssertNil(TripDraft.overlapNote([["morning"], ["morning"]]))
         XCTAssertNil(TripDraft.overlapNote([["morning", "goldenHour"], ["goldenHour"]]),
                      "並べるときの時間帯（いちばん早いもの）で数える")
@@ -286,11 +286,11 @@ final class TripPlanStage1Tests: XCTestCase {
     }
 
     func testDurationWords() {
-        XCTAssertEqual(TripTravel.duration(900), "約 15 分")
-        XCTAssertEqual(TripTravel.duration(20), "約 1 分")
-        XCTAssertEqual(TripTravel.duration(80 * 60), "約 1 時間 20 分")
-        XCTAssertEqual(TripTravel.duration(127 * 60), "約 2 時間 10 分")
-        XCTAssertEqual(TripTravel.duration(118 * 60), "約 2 時間")
+        XCTAssertEqual(TripTravel.duration(900), "約15分")
+        XCTAssertEqual(TripTravel.duration(20), "約1分")
+        XCTAssertEqual(TripTravel.duration(80 * 60), "約1時間20分")
+        XCTAssertEqual(TripTravel.duration(127 * 60), "約2時間10分")
+        XCTAssertEqual(TripTravel.duration(118 * 60), "約2時間")
     }
 
     /// 区間: 座標の無い場所は飛ばす・番号は通し番号のまま
@@ -309,7 +309,7 @@ final class TripPlanStage1Tests: XCTestCase {
                                 sunsetDate: rise.addingTimeInterval(10 * 3600), zone: TimeZone(identifier: "Asia/Tokyo")!)
         XCTAssertNil(TripTravel.dayWarning(travel: [3600, 1800], lateNames: [nil, nil], sun: sun))
         let long = try XCTUnwrap(TripTravel.dayWarning(travel: [3 * 3600, 2 * 3600], lateNames: [nil, nil], sun: sun))
-        XCTAssertTrue(long.hasPrefix("移動だけで約 5 時間"))
+        XCTAssertTrue(long.hasPrefix("移動だけで約5時間"))
         let late = try XCTUnwrap(TripTravel.dayWarning(travel: [4 * 3600, 7 * 3600], lateNames: [nil, "越前岬"], sun: sun))
         XCTAssertTrue(late.contains("越前岬は夕方の案内があり、日の入りに間に合わないかもしれません"))
         XCTAssertNil(TripTravel.dayWarning(travel: [nil, nil], lateNames: [nil, nil], sun: sun), "見込みが無ければ言わない")
@@ -499,7 +499,7 @@ final class TripPlanStage1FollowUpTests: XCTestCase {
             [TripTravel.Estimate(mode: .automobile, seconds: 3000), TripTravel.Estimate(mode: .transit, seconds: 4800)]
                 .filter { _ in leg.from.number != 2 }   // どの区間にも見込みがある（日をまたぐ区間も）
         }
-        XCTAssertEqual(out.map(\.travel), [nil, nil, "前の場所から 車 約 50 分\u{2002}電車など 約 1 時間 20 分", nil],
+        XCTAssertEqual(out.map(\.travel), [nil, nil, "前の場所から 車 約50分\u{2002}電車など 約1時間20分", nil],
                        "座標の無い場所を飛ばし、日をまたいでは添えない")
         XCTAssertTrue(try source("Features/Trips/OfflineTripCard.swift").contains("OfflineTripPlan.withTravel(planned.stops)"))
         XCTAssertTrue(try source("Core/Storage/OfflineTripStore.swift").contains("samples: samples, map: map, travel: stop.travel)"))

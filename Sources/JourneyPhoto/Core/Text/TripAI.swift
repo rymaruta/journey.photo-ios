@@ -392,7 +392,7 @@ enum TripAIText {
         "鳥取", "島根", "岡山", "広島", "山口", "徳島", "香川", "愛媛", "高知", "福岡", "佐賀", "長崎", "熊本", "大分", "宮崎", "鹿児島", "沖縄"]
 
     /// 2026-11-24 判断: 行き先もここに打てると分かる例にする（前の「ひとこと足す（なくてよい）」では、札に無い行き先を打てると分からなかった）
-    static var placeholder: String { L("例：京都 2泊3日 紅葉（行き先も書けます）", "e.g. Kyoto, 3 days, autumn leaves") }
+    static var placeholder: String { L("例: 京都2泊3日 紅葉（行き先も書けます）", "e.g. Kyoto, 3 days, autumn leaves") }
 
     /// 題が無いときの題（「金沢の旅」「石川の日帰り」）
     static func defaultTitle(place: String, days: Int) -> String {

@@ -1378,7 +1378,7 @@ final class UploadViewModel: ObservableObject {
             if let key = unsure.key { drafts.removeItem(key: key, for: draftOwner) }
         }
         let droppedNote = dropped > 0
-            ? L("送っている途中だった写真 \(dropped) 枚は、投稿済みの可能性があるため下書きから外しました。プロフィールで確かめてください。",
+            ? L("送っている途中だった写真\(dropped)枚は、投稿済みの可能性があるため下書きから外しました。プロフィールで確かめてください。",
                 "\(dropped) photo(s) were partway sent and may already be posted, so they were taken out of the draft. Check your profile.")
             : nil
         guard !restorable.isEmpty else {
@@ -1936,7 +1936,7 @@ final class UploadViewModel: ObservableObject {
             // **黙って減らさない。** 「なぜか1枚少ない」まま公開させない
             errorMessage = items.isEmpty
                 ? L("写真を読み込めませんでした", "Couldn't load the photos")
-                : L("\(failed) 枚は読み込めませんでした", "\(failed) photo(s) couldn't be loaded")
+                : L("\(failed)枚は読み込めませんでした", "\(failed) photo(s) couldn't be loaded")
         }
     }
 
@@ -2004,7 +2004,7 @@ final class UploadViewModel: ObservableObject {
             // **黙って減らさない**（`loadPicked` と同じ言い方）
             errorMessage = items.isEmpty
                 ? L("写真を読み込めませんでした", "Couldn't load the photos")
-                : L("\(failed) 枚は読み込めませんでした", "\(failed) photo(s) couldn't be loaded")
+                : L("\(failed)枚は読み込めませんでした", "\(failed) photo(s) couldn't be loaded")
         }
     }
 

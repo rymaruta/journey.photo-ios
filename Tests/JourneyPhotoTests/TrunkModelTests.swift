@@ -153,8 +153,8 @@ final class TrunkModelTests: XCTestCase {
         XCTAssertEqual(TrunkText.remaining(count: 30, limit: 30), L("いっぱいです", "Full"))
         XCTAssertTrue(TrunkText.isFull(count: 30, limit: 30))
         XCTAssertFalse(TrunkText.isFull(count: 29, limit: 30))
-        XCTAssertEqual(TrunkText.redoTitle(left: 2), L("作り直す\u{2002}あと 2 回", "Redo\u{2002}2 left"))
-        XCTAssertEqual(TrunkText.redoTitle(left: -1), L("作り直す\u{2002}あと 0 回", "Redo\u{2002}0 left"))
+        XCTAssertEqual(TrunkText.redoTitle(left: 2), L("作り直す\u{2002}あと2回", "Redo\u{2002}2 left"))
+        XCTAssertEqual(TrunkText.redoTitle(left: -1), L("作り直す\u{2002}あと0回", "Redo\u{2002}0 left"))
     }
 
     /// 数え札（貼ったラベル・か国・地域・年から）

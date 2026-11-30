@@ -59,7 +59,7 @@ enum TrunkTagText {
             let first = TrunkAging.tagThresholds[0]
             return L("投稿\(first)件で1枚目", "1st tag at \(first) posts")
         }
-        return L("\(shown) / \(open) 枚", "\(shown) / \(open) tags")
+        return L("\(shown) / \(open)枚", "\(shown) / \(open) tags")
     }
 
     // MARK: 枠
@@ -82,7 +82,7 @@ enum TrunkTagText {
         case .locked:
             let need = slot < TrunkAging.tagThresholds.count ? TrunkAging.tagThresholds[slot] : TrunkAging.tagThresholds[0]
             let more = max(1, need - max(0, posts))
-            return L("あと \(more) 件の投稿で、\(slot + 1)枚目が吊るせます", "\(more) more posts to hang tag \(slot + 1)")
+            return L("あと\(more)件の投稿で、\(slot + 1)枚目が吊るせます", "\(more) more posts to hang tag \(slot + 1)")
         case .auto:
             return result.label == nil
                 ? L("おまかせ、載せられる地名がまだありません", "Auto, no place to show yet")

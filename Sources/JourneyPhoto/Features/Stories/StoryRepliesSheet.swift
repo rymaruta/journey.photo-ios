@@ -238,7 +238,7 @@ struct StoryRepliesSheet: View {
         Menu {
             if actions.report {
                 Button { report(item) } label: {
-                    Label(StoryPlayback.reportTitle, systemImage: "flag")
+                    Label(StoryPlayback.reportTitle, systemImage: Labels.Common.reportSymbol)
                 }
             }
             if actions.block {
@@ -278,10 +278,10 @@ struct StoryRepliesSheet: View {
             try await hidden.blockAndHide(uid, environment: environment)
             guard StoryReplyActions.keepsBlock(sender: sender, viewer: hidden.owner) else { return }
             blockedHere.insert(uid)
-            toasts.show(L("ブロックしました。設定から解除できます。", "Blocked. You can undo this in Settings."))
+            toasts.show(BlockConfirmationText.done)
         } catch {
             guard StoryReplyActions.keepsBlock(sender: sender, viewer: hidden.owner) else { return }
-            toasts.show((error as? LocalizedError)?.errorDescription ?? L("ブロックできませんでした", "Couldn't block"),
+            toasts.show((error as? LocalizedError)?.errorDescription ?? BlockConfirmationText.failed,
                         kind: .failure)
         }
     }

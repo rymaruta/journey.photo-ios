@@ -116,7 +116,7 @@ struct PushSettingsGroup: View {
 /// 前は設定のいちばん上（Pro の節）が開き、入切を探して下へ送る必要があった。設定の下の画面と同じ入れ物（`SettingsPage`）
 struct NotificationSettingsPage: View {
     var body: some View {
-        SettingsPage(SettingsOutline.Part.notifications.title ?? L("お知らせ", "Activity")) {
+        SettingsPage(SettingsOutline.Part.notifications.title ?? L("通知", "Notifications")) {
             PushSettingsGroup(title: nil)
         }
     }
