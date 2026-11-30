@@ -87,12 +87,13 @@ final class StoryV2RingsFixTests: XCTestCase {
 
     func testInsightsRowMarksMatchTheViewer() throws {
         XCTAssertEqual(StoryInsightsView.replySymbol, "message")
-        XCTAssertEqual(StoryInsightsView.likedLabel, L("いいねしました", "Liked"))
+        // 2026-11-30: 反応は送られた絵文字の名前で読む（何でも「いいねしました」にしない）
+        XCTAssertEqual(StoryInsightsView.reactionLabel("❤️"), L("いいねのリアクション", "Like reaction"))
+        XCTAssertEqual(StoryInsightsView.reactionLabel("😂"), L("笑ったのリアクション", "Haha reaction"))
         XCTAssertEqual(StoryInsightsView.repliedLabel, L("返信しました", "Replied"))
         let insights = try source("Features/Stories/StoryInsightsView.swift")
         XCTAssertFalse(insights.contains("bubble.left"), "角の吹き出しが残っている")
         XCTAssertTrue(insights.contains("Image(systemName: Self.replySymbol)"))
-        XCTAssertTrue(insights.contains(".accessibilityLabel(Self.likedLabel)"))
         XCTAssertTrue(insights.contains(".accessibilityLabel(Self.repliedLabel)"))
         // 閲覧画面の自分の足元の返信の丸と同じ記号
         let viewer = try source("Features/Stories/StoryViewerView.swift")

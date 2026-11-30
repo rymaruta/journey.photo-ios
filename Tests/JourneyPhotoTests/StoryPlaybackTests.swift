@@ -521,8 +521,8 @@ final class StoryPlaybackTests: XCTestCase {
 
     /// 止め方で札の言い方を変える（メニューで止めた人に「指を離すと」と言わない）
     func testPausedNoteDependsOnHowItWasPaused() {
-        XCTAssertNotEqual(StoryPlayback.pausedNote(pressing: true),
-                          StoryPlayback.pausedNote(pressing: false))
+        XCTAssertNotEqual(StoryPlayback.pausedNote(.release), StoryPlayback.pausedNote(.tap))
+        XCTAssertNotEqual(StoryPlayback.pausedNote(.draft), StoryPlayback.pausedNote(.tap))
     }
 
     /// 🔴 **触れただけでは隠さない。** 長押しが決まるまで何も変えない
@@ -538,7 +538,7 @@ final class StoryPlaybackTests: XCTestCase {
         let c = StoryPlayback.chrome(longHeld: true, paused: false, overlayOpen: false)
         XCTAssertTrue(c.hidesChrome)
         XCTAssertTrue(c.showsPill)
-        XCTAssertTrue(c.pillSaysRelease)
+        XCTAssertEqual(c.note, .release)
     }
 
     /// 🔴 **メニューで止めたときは見出しを残す**（隠すと ✕ と「再開」に届かない）
@@ -546,13 +546,13 @@ final class StoryPlaybackTests: XCTestCase {
         let c = StoryPlayback.chrome(longHeld: false, paused: true, overlayOpen: false)
         XCTAssertFalse(c.hidesChrome)
         XCTAssertTrue(c.showsPill)
-        XCTAssertFalse(c.pillSaysRelease)
+        XCTAssertEqual(c.note, .tap)
     }
 
     /// 止めている間に長押ししても、離して続くとは言わない
     func testHoldWhilePausedDoesNotPromiseRelease() {
         let c = StoryPlayback.chrome(longHeld: true, paused: true, overlayOpen: false)
-        XCTAssertFalse(c.pillSaysRelease)
+        XCTAssertEqual(c.note, .tap)
     }
 
     /// メニューや確認を開いている間は札を出さず、**見出し・足元を隠す**（2026-10-16・板 StoryViewerMenu・

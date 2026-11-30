@@ -11,7 +11,7 @@ import UIKit
 /// - 見出し: 明朝 22 の「返信」と、SF の細い数字（読めていない間は数を出さない）。右に「閉じる」
 /// - 行: 顔 36（押すとその人のページ・退会した人は顔だけ）、名前 13 の太字と時刻、吹き出し（#1A1A1C・
 ///   左上だけ角 4）に本文 15
-/// - 下: 錠の印と「返信はメッセージにも残ります…」（2026-11-10 札 #505）
+/// - 下: 錠の印と「返信はメッセージに残ります…」（2026-11-10 札 #505・言い方は `StoryPlayback.repliesStayInMessages`）
 struct StoryRepliesSheet: View {
 
     /// 文章の返信だけ（反応は「いいね」に数える）
@@ -226,19 +226,19 @@ struct StoryRepliesSheet: View {
         messages.inbox.items.contains { $0.id == conversationId && $0.isRequest }
     }
 
-    /// 返信の「…」（通報・この人をブロック・審査 1.2・2026-10-16）。形はコメントの「…」と同じ
+    /// 返信の「…」（通報する・〇〇 をブロック・審査 1.2・2026-10-16。言葉はストーリーの「…」と同じ・2026-11-30）。形はコメントの「…」と同じ
     /// （`PhotoDetailView.commentMenu`: 系統のメニュー・ブロックは `role: .destructive`・印は小さく当たりは 44pt）。
     /// 板（StoryReplies）に「…」は無いが、審査で要る口なので行の右上に足した
     private func replyMenu(_ item: StoryReply, actions: StoryReplyActions) -> some View {
         Menu {
             if actions.report {
                 Button { report(item) } label: {
-                    Label(L("通報", "Report"), systemImage: "flag")
+                    Label(StoryPlayback.reportTitle, systemImage: "flag")
                 }
             }
             if actions.block {
                 Button(role: .destructive) { pendingBlock = item } label: {
-                    Label(L("この人をブロック", "Block this person"), systemImage: "hand.raised")
+                    Label(StoryPlayback.blockTitle(item.displayName), systemImage: "hand.raised")
                 }
             }
         } label: {
@@ -293,9 +293,9 @@ struct StoryRepliesSheet: View {
             Image(systemName: "lock")
                 .font(JPFont.caption)
                 .accessibilityHidden(true)
-            // 2026-11-10（札 #505・画面案）: 文字の返信はメッセージにも残る（絵文字だけの反応は今までどおり消える）
-            Text(L("返信はメッセージにも残ります。ストーリーが消えても、メッセージは残ります。",
-                   "Replies also stay in Messages, even after the story is gone."))
+            // 2026-11-10（札 #505・画面案）: 文字の返信はメッセージにも残る（絵文字だけの反応は今までどおり消える）。
+            // 2026-11-30: 返信を打つ画面の欄の下と同じ言い方（`StoryPlayback.repliesStayInMessages`）
+            Text(StoryPlayback.repliesStayInMessages)
                 .font(JPFont.caption)
                 .lineSpacing(4)
                 .fixedSize(horizontal: false, vertical: true)
