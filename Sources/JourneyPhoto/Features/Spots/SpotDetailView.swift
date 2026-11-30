@@ -119,7 +119,7 @@ struct SpotDetailView: View {
                 }
                 .webToolbarIcon()
                 // 絵だけのボタン。名前を明示する（OS 任せにすると版によって読まれ方が揺れる）
-                .accessibilityLabel(L("シェア", "Share"))
+                .accessibilityLabel(Labels.Common.share)
             }
         }
     }
@@ -276,7 +276,7 @@ struct SpotDetailView: View {
             // （2026-10-07。共有されたリンクが検索に強いページへ人を戻す）。
             // 公開の写真が無い撮影地には付けない（ページが建たない・`SpotScreen.locationPageURL`）
             ShareLink(item: shareText) {
-                SpotDetailParts.actionLabel(icon: "square.and.arrow.up", title: L("シェア", "Share"), filled: false)
+                SpotDetailParts.actionLabel(icon: "square.and.arrow.up", title: Labels.Common.share, filled: false)
             }
             .buttonStyle(.plain)
 
@@ -389,7 +389,7 @@ struct SpotDetailView: View {
     @ViewBuilder
     private var spotPhotos: some View {
         VStack(alignment: .leading, spacing: 10) {
-            JPSectionHeading(eyebrow: nil, title: L("この撮影地の写真 \(linked.count) 枚", "Photos here: \(linked.count)"),
+            JPSectionHeading(eyebrow: nil, title: L("この撮影地の写真\(linked.count)枚", "Photos here: \(linked.count)"),
                              titleLineLimit: nil) {
                 if linked.count > SpotPhotoGrid.previewCount {
                     NavigationLink {

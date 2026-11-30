@@ -171,7 +171,7 @@ struct PhotoLiftOverlay: View {
                     }
                     .buttonStyle(.plain)
                     .disabled(center.facesOpenFor == nil)
-                    .accessibilityLabel(L("\(user.displayName) さんへ送る", "Send to \(user.displayName)"))
+                    .accessibilityLabel(L("\(user.displayName)さんへ送る", "Send to \(user.displayName)"))
                 }
                 if faces.isEmpty {
                     Text(L("フォロー中の人がいません", "You're not following anyone yet"))
@@ -262,7 +262,7 @@ struct PhotoLiftOverlay: View {
             Task {
                 do {
                     _ = try await dm.send(conversation, text: text, clientId: UUID().uuidString)
-                    toasts.show(L("\(user.displayName) さんへ送りました", "Sent to \(user.displayName)"))
+                    toasts.show(L("\(user.displayName)さんへ送りました", "Sent to \(user.displayName)"))
                 } catch {
                     toasts.show((error as? LocalizedError)?.errorDescription ?? L("送れませんでした", "Couldn't send"),
                                 kind: .failure)

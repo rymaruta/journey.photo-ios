@@ -224,6 +224,6 @@ final class PassMiniTicketTests: XCTestCase {
         XCTAssertTrue(cards[stack.lowerBound..<full.lowerBound].contains(".accessibilityHidden(true)"), "束を読み上げている")
         let home = try source("Features/Pass/PassHomeSlot.swift")
         XCTAssertTrue(home.contains(".accessibilityElement(children: .ignore)"))
-        XCTAssertTrue(home.contains("今日届いた乗車券 \\(cards.count) 枚を見る"))
+        XCTAssertTrue(home.contains("今日届いた乗車券\\(cards.count)枚を見る"))
     }
 }

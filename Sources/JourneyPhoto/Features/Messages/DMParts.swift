@@ -240,7 +240,7 @@ struct DMPeopleFacesRow: View {
                         .opacity(dimmed.contains(user.id) ? DMLook.unreachableFaceOpacity : 1)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(L("\(user.displayName) さんにメッセージ", "Message \(user.displayName)"))
+                    .accessibilityLabel(L("\(user.displayName)さんにメッセージ", "Message \(user.displayName)"))
                     .accessibilityIdentifier("dm.face")
                 }
             }
@@ -314,17 +314,6 @@ struct DMActionToast: View {
 
     /// 出している時間（画面案「4 秒」）
     nonisolated static let duration: Duration = .seconds(4)
-}
-
-/// ブロックの確認（画面案「ブロックの確認」: 「ブロックした人」の板の文に、メッセージを足した）
-enum DMBlockText {
-    static func title(_ name: String) -> String {
-        L("\(name) さんをブロックしますか？", "Block \(name)?")
-    }
-    static var message: String {
-        L("おたがいの投稿、ストーリー、メッセージ、通知が見えなくなります。相手には知らされません。解除は 設定 › ブロックした人 から。",
-          "You won't see each other's posts, stories, messages or notifications. They won't be told. Undo it in Settings › Blocked.")
-    }
 }
 
 /// 送信欄（画面案: 欄 44・送る丸 44。案内・断りの文は欄の上）。**1対1とグループの会話で同じ部品**（2026-11-20・札 #582 で

@@ -49,7 +49,7 @@ struct FeedPage: Decodable, Equatable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let list = try container.decode(LenientPhotoList.self, forKey: .items)
         if list.dropped > 0 {
-            print("[feed] 読めなかった写真の行を \(list.dropped) 件落としました")
+            print("[feed] 読めなかった写真の行を\(list.dropped)件落としました")
         }
         items = list.photos
         nextCursor = try container.decodeIfPresent(String.self, forKey: .nextCursor)

@@ -337,7 +337,7 @@ struct PassSettingsView: View {
                 .buttonStyle(JPRowButtonStyle())
                 JPCardDivider()
                 JPRowLabel(title: L("すれちがった場所と時刻", "Where and when you passed"),
-                           detail: L("「京都市のあたり\u{2002}15 時ごろ」くらいの大まかさ。番地や分は載せません",
+                           detail: L("「京都市のあたり\u{2002}15時ごろ」くらいの大まかさ。番地や分は載せません",
                                      "As rough as \u{201C}around Kyoto\u{2002}around 3 PM\u{201D}. Never street addresses or minutes."),
                            chevron: false)
             }
@@ -371,7 +371,7 @@ struct PassSettingsView: View {
             JPCardDivider()
             NavigationLink { PassBookView(fromSettings: true) } label: {
                 JPRowLabel(title: L("すれちがい帳", "Pass book"),
-                           detail: L("\(pass.book(hiding: hidden.snapshot).count) 枚",
+                           detail: L("\(pass.book(hiding: hidden.snapshot).count)枚",
                                      Plural.count(pass.book(hiding: hidden.snapshot).count, "ticket")))
             }
             .buttonStyle(JPRowButtonStyle())

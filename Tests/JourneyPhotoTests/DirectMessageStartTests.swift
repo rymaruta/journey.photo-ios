@@ -98,7 +98,7 @@ final class DirectMessageStartTests: XCTestCase {
     /// 1通目の前の一言（送る前に決まりを言う）。サーバーの断り（3通・リンク）と同じ数・同じ言い方
     func testFirstMessageNoteSaysTheRulesBeforeSending() async {
         XCTAssertEqual(DMText.firstMessageNote(name: "B", language: "ja"),
-                       "B さんが承認するまで、送れるのは文字3通までで、リンクは送れません")
+                       "Bさんが承認するまで、送れるのは文字3通までで、リンクは送れません")
         XCTAssertEqual(DMText.firstMessageNote(name: "B", language: "en"),
                        "Until B accepts, you can send up to 3 text messages, without links.")
         XCTAssertEqual(DMRules.requestLimit, 3)
@@ -240,7 +240,7 @@ final class DirectMessageStartTests: XCTestCase {
         XCTAssertTrue(picker.contains("PeopleSearchField(query: $query"), "名前で探す欄が共通の部品でない")
         XCTAssertTrue(picker.contains("onPick(DMStart.seed(user))"))
         for part in ["JPLoadingState(kind: .people)", "ErrorBanner(", "フォローしている人がいません", "見つかりませんでした",
-                     "圏外です。つながると一覧を読めます", "全 \\(total) 人のうち \\(following.count) 人を表示しています"] {
+                     "圏外です。つながると一覧を読めます", "全\\(total)人のうち\\(following.count)人を表示しています"] {
             XCTAssertTrue(picker.contains(part), part)
         }
         // 50人の外の検索は、フォロー中の全員の ID が読めたときだけ

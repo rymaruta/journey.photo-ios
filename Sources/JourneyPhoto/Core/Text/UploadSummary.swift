@@ -51,18 +51,18 @@ enum UploadSummary {
                         songFailures: Int = 0) -> String? {
         if failures.isEmpty && !cancelled {
             guard songFailures > 0 else { return nil }
-            return L("\(done) 枚を投稿しましたが、曲を付けられませんでした",
+            return L("\(done)枚を投稿しましたが、曲を付けられませんでした",
                      "Posted \(done), but the song couldn't be attached")
         }
         if cancelled && failures.isEmpty {
             let head = done == 0
                 ? L("やめました", "Stopped")
-                : L("やめました（\(done) 枚は投稿しました）", "Stopped (\(done) posted)")
+                : L("やめました（\(done)枚は投稿しました）", "Stopped (\(done) posted)")
             return head + songNote(songFailures)
         }
         let head = done == 0
             ? L("投稿できませんでした", "Couldn't post")
-            : L("\(done) 枚は投稿しました。残りは投稿できていません", "\(done) posted; the rest didn't go through")
+            : L("\(done)枚は投稿しました。残りは投稿できていません", "\(done) posted; the rest didn't go through")
         guard let reason = failures.first else { return head + songNote(songFailures) }
         return "\(head)（\(reason)）" + songNote(songFailures)
     }
@@ -79,10 +79,10 @@ enum UploadSummary {
     static func afterCapture(unreadable: Int, songFailures: Int) -> String? {
         var parts: [String] = []
         if unreadable > 0 {
-            parts.append(L("\(unreadable) 枚は読み込めませんでした", "\(unreadable) photo(s) couldn't be loaded"))
+            parts.append(L("\(unreadable)枚は読み込めませんでした", "\(unreadable) photo(s) couldn't be loaded"))
         }
         if songFailures > 0 {
-            parts.append(L("前に投稿した \(songFailures) 枚に曲を付けられませんでした",
+            parts.append(L("前に投稿した\(songFailures)枚に曲を付けられませんでした",
                            "The song couldn't be attached to \(songFailures) photo(s) posted earlier"))
         }
         // 一文ならこれまでの知らせと同じく句点なし。二文なら両方に付けて揃える
@@ -107,7 +107,7 @@ enum UploadSummary {
         let note = savedEarlier == 1
             ? L("前に選んだ公開範囲で投稿済みです。公開範囲は写真の編集から変えられます",
                 "This photo was already posted with the visibility you chose before. You can change it from Edit photo.")
-            : L("\(savedEarlier) 枚は前に選んだ公開範囲で投稿済みです。公開範囲は写真の編集から変えられます",
+            : L("\(savedEarlier)枚は前に選んだ公開範囲で投稿済みです。公開範囲は写真の編集から変えられます",
                 "\(savedEarlier) photos were already posted with the visibility you chose before. You can change it from Edit photo.")
         guard let summary else { return note }
         return summary + L("　", " ") + note

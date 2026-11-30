@@ -332,7 +332,7 @@ struct AlbumsView: View {
                         .font(JPFont.rowTitle)
                         .foregroundStyle(album.title.isEmpty ? WebTheme.text2 : WebTheme.foreground)
                     // 英語は1人なら単数（「1 members」にしない）
-                    Text(L("\(album.members) 人", album.members == 1 ? "1 member" : "\(album.members) members"))
+                    Text(L("\(album.members)人", album.members == 1 ? "1 member" : "\(album.members) members"))
                         .font(JPFont.meta)
                         .foregroundStyle(WebTheme.text3)
                 }

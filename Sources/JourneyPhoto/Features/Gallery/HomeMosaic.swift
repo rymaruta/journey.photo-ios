@@ -232,7 +232,7 @@ struct HomeFeedTile: View {
 
     private var byline: String {
         HomeTileText.byline(author: AuthorName.shown(profile: nil, photoDisplayName: photo.displayName),
-                            ago: large ? StoryPlayback.ago(from: photo.createdAt) : nil)
+                            ago: large ? NotificationText.ago(photo.createdAt) : nil)
     }
 
     /// 撮影地と撮った人（板: 明朝の撮影地、その下に 11pt。本文系の最小に合わせて 12pt）。**撮影地が無い写真は
@@ -334,7 +334,7 @@ struct HomeTileMoreMenu: View {
     var body: some View {
         Menu {
             Button { onReport(photo) } label: {
-                Label(L("通報する", "Report"), systemImage: "flag")
+                Label(Labels.Common.report, systemImage: Labels.Common.reportSymbol)
             }
             if ownerId != nil {
                 Button(role: .destructive) { showBlockConfirm = true } label: {
@@ -364,10 +364,10 @@ struct HomeTileMoreMenu: View {
         do {
             try await hidden.blockAndHide(ownerId, environment: environment)
             guard sender != nil, hidden.owner == sender else { return }
-            toasts.show(L("ブロックしました", "Blocked"))
+            toasts.show(BlockConfirmationText.done)
         } catch {
             guard sender != nil, hidden.owner == sender else { return }
-            toasts.show((error as? LocalizedError)?.errorDescription ?? L("ブロックできませんでした", "Couldn't block"),
+            toasts.show((error as? LocalizedError)?.errorDescription ?? BlockConfirmationText.failed,
                         kind: .failure)
         }
     }

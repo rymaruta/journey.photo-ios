@@ -332,7 +332,7 @@ struct UserProfileView: View {
                     // 問い合わせの宛先へのメールで送る(`ModerationService.profileReportURL`)
                     if canAct {
                         Button { reportProfile() } label: {
-                            Label(L("通報する", "Report"), systemImage: "flag")
+                            Label(Labels.Common.report, systemImage: Labels.Common.reportSymbol)
                         }
                         Button(role: .destructive) { showBlockConfirm = true } label: {
                             Label(L("この人をブロック", "Block this person"), systemImage: "hand.raised")
@@ -941,12 +941,11 @@ final class UserProfileViewModel: ObservableObject {
             photoCount = .pending
             // **成功を赤字で出さない。** それまで `errorMessage` に入れて
             // いたので、うまくいった操作が「失敗」の見た目で出ていた
-            toasts.show(L("ブロックしました。設定から解除できます。",
-                          "Blocked. You can undo this in Settings."))
+            toasts.show(BlockConfirmationText.done)
             await environment.gallery.setHidden(store.snapshot)
         } catch {
             guard lastViewerId == viewer else { return }
-            actionMessage = (error as? LocalizedError)?.errorDescription ?? L("ブロックできませんでした", "Couldn't block")
+            actionMessage = (error as? LocalizedError)?.errorDescription ?? BlockConfirmationText.failed
         }
     }
 }

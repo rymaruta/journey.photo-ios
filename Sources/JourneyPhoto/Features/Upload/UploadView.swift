@@ -1151,7 +1151,7 @@ struct UploadView: View {
         .opacity(model.canSubmit || model.isWorking ? 1 : UploadSubmitBar.disabledOpacity)
         .disabled(!model.canSubmit)
         .accessibilityLabel(model.exportProgress?.accessibilityLabel ?? (model.isWorking
-                            ? L("送信中 \(model.uploadingIndex) / \(model.items.count) 枚目",
+                            ? L("送信中 \(model.uploadingIndex) / \(model.items.count)枚目",
                                 "Sending \(model.uploadingIndex) of \(model.items.count)")
                             : UploadSubmitBar.title(count: model.items.count)))
         // UI テストが名指しで押す（`CriticalFlowTests`・2026-10-22）
@@ -1483,7 +1483,7 @@ struct UploadView: View {
             VStack(alignment: .leading, spacing: 14) {
                 // 何枚目かの見出しは写真ごとに書くときだけ（1組のときは全部の写真の欄）
                 if model.items.count > 1 && !model.sharesFields {
-                    JPSectionTitle(L("\(indexOf(item)) 枚目", "Photo \(indexOf(item))"))
+                    JPSectionTitle(L("\(indexOf(item))枚目", "Photo \(indexOf(item))"))
                 }
                 // 2026-10-03 判断: **撮影地を題・説明より先に**（いちばん多い道は 写真 → 撮影地 → 投稿。
                 // 題と説明は任意）。撮影地は写真の位置から自動で入る（`fillPlaceName`）
@@ -1531,7 +1531,7 @@ struct UploadView: View {
                 // 欄の名前は写真の編集・写真の詳細の見出しと同じ「題」「説明」（2026-11-14 判断・前回の点検の残り。
                 // 前は投稿が「タイトル」「説明文」、編集が「題」「説明」で、同じ欄が2つの名前だった）
                 JPField(L("題", "Title")) {
-                    JPTextField(L("例：高屋神社の雲海", "e.g. Sea of clouds at Takaya"),
+                    JPTextField(L("例: 高屋神社の雲海", "e.g. Sea of clouds at Takaya"),
                               text: photo.title)
                         .focused($focusedField, equals: .title(item.id))
                         // UI テストが名指しで打つ（`CriticalFlowTests`・2026-10-22）

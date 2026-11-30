@@ -21,7 +21,7 @@ struct VisitedPrefectures: Equatable {
     /// 内部の上限（札の「＋」はここで止まる）。数え間違いを直せるよう、9 で止めない
     nonisolated static let maxCount = 99
     /// 地図に出す数字の上限。これ以上は「3+」（2026-11-20 owner 判断「地図での表示も4回とかは消したい」。
-    /// 色の段 `level(forCount:)` と同じ 3 で止め、凡例の「3+ 回」とそろえる。前は 8 で、9 以上を「9+」と出していた）
+    /// 色の段 `level(forCount:)` と同じ 3 で止め、凡例の「3+回」とそろえる。前は 8 で、9 以上を「9+」と出していた）
     nonisolated static let displayCap = 2
 
     /// 県の正式名 → 行った日（"yyyy-MM-dd"・古い順）。**空の県は持たない**

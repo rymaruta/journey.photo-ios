@@ -520,7 +520,7 @@ enum OfflineTripText {
 
     /// 保存前の札の説明（板 72b-1）
     static func beforeBody(stops: Int) -> String {
-        L("\(stops) か所の作例、光の時刻、メモと、周りの地図を画像で端末に保存します。圏外でも、どこで、いつ、何を撮るかを確かめられます。",
+        L("\(stops)か所の作例、光の時刻、メモと、周りの地図を画像で端末に保存します。圏外でも、どこで、いつ、何を撮るかを確かめられます。",
           "Saves examples, light times and notes for \(stops) \(stops == 1 ? "place" : "places"), plus map images, to this iPhone. Even with no signal, you can check where, when and what to shoot.")
     }
 
@@ -532,7 +532,7 @@ enum OfflineTripText {
 
     /// 保存中の左「3 / 6 か所」
     static func progressPlaces(done: Int, total: Int) -> String {
-        L("\(done) / \(total) か所", total == 1 ? "\(done) / 1 place" : "\(done) / \(total) places")
+        L("\(done) / \(total)か所", total == 1 ? "\(done) / 1 place" : "\(done) / \(total) places")
     }
 
     /// 保存中の右「12 / 24 MB」。大きさの見込みを超えたら、見込みは数えた値に合わせる
@@ -543,13 +543,13 @@ enum OfflineTripText {
 
     /// 読み上げ「6 か所のうち 3 か所」
     static func progressAccessibility(done: Int, total: Int) -> String {
-        L("\(total) か所のうち \(done) か所", total == 1 ? "\(done) of 1 place" : "\(done) of \(total) places")
+        L("\(total)か所のうち\(done)か所", total == 1 ? "\(done) of 1 place" : "\(done) of \(total) places")
     }
 
     /// 途中で止まった札の説明（owner 2026-10-09「続きから保存」）
     static func interruptedBody(done: Int, total: Int) -> String {
         let places = total == 1 ? "1 place" : "\(total) places"
-        return L("\(total) か所のうち \(done) か所まで保存しました。電波のあるところで、続きから保存できます。",
+        return L("\(total)か所のうち\(done)か所まで保存しました。電波のあるところで、続きから保存できます。",
                  "Saved \(done) of \(places). You can continue saving where you have a signal.")
     }
 
@@ -559,10 +559,10 @@ enum OfflineTripText {
         case .none:
             return nil
         case .added(let n):
-            return L("保存したあとに場所が \(n) か所増えました。増えた場所は、保存し直すまで圏外では出ません。",
+            return L("保存したあとに場所が\(n)か所増えました。増えた場所は、保存し直すまで圏外では出ません。",
                      "\(n) \(n == 1 ? "place was" : "places were") added after saving. They won't appear offline until you save again.")
         case .removed(let n):
-            return L("保存したあとに場所が \(n) か所減りました。保存し直すまで、圏外では外した場所も出ます。",
+            return L("保存したあとに場所が\(n)か所減りました。保存し直すまで、圏外では外した場所も出ます。",
                      "\(n) \(n == 1 ? "place was" : "places were") removed after saving. Offline, they'll still appear until you save again.")
         case .other:
             return L("保存したあとにプランが変わりました。保存し直すまで、圏外では保存したときの内容が出ます。",
@@ -574,7 +574,7 @@ enum OfflineTripText {
     static func savedRow(_ m: OfflineTripManifest, zone: TimeZone = .current) -> String {
         var parts: [String] = []
         if let range = dateRange(start: m.startDate, end: m.endDate, short: true) { parts.append(range) }
-        parts.append(L("\(m.stopCount) か所", "\(m.stopCount) \(m.stopCount == 1 ? "place" : "places")"))
+        parts.append(L("\(m.stopCount)か所", "\(m.stopCount) \(m.stopCount == 1 ? "place" : "places")"))
         parts.append(OfflineTripBytes.label(m.bytes))
         parts.append(L("\(shortDate(m.savedAt, in: zone))に保存", "Saved \(shortDate(m.savedAt, in: zone))"))
         return parts.joined(separator: "\u{2002}")
@@ -597,7 +597,7 @@ enum OfflineTripText {
 
     /// 設定の行「2 件 · 48 MB」
     static func settingsDetail(count: Int, bytes: Int64) -> String {
-        L("\(count) 件\u{2002}\(OfflineTripBytes.label(bytes))", "\(count) \(count == 1 ? "trip" : "trips")\u{2002}\(OfflineTripBytes.label(bytes))")
+        L("\(count)件\u{2002}\(OfflineTripBytes.label(bytes))", "\(count) \(count == 1 ? "trip" : "trips")\u{2002}\(OfflineTripBytes.label(bytes))")
     }
 
     /// 圏外の帯（板 72c・72d）

@@ -1095,7 +1095,7 @@ struct SearchView: View {
                                                photos: model.seasonalAll,
                                                eyebrow: "THIS SEASON", eyebrowSpoken: L("いまの季節", "This season"))
                     } label: {
-                        MoreLink(text: L("すべて", "All"))
+                        MoreLink(text: Labels.Common.seeAll)
                     }
                     .buttonStyle(.plain)
                 }
@@ -1129,7 +1129,7 @@ struct SearchView: View {
                     NavigationLink {
                         TagPhotosView(kind: .category(group.id))
                     } label: {
-                        MoreLink(text: L("すべて見る", "See all"))
+                        MoreLink(text: Labels.Common.seeAll)
                     }
                     .buttonStyle(.plain)
                 }
@@ -1421,36 +1421,33 @@ struct SearchView: View {
                        actionIdentifier: "search.people.noHit") {
                 model.select(scope: .all)
             }
+        } else if users.isEmpty, peopleLoadFailed {
+            // **「読み込めなかった」と「見つからなかった」を分ける**。2026-11-30 判断: 失敗は共通の帯
+            // （文と「もう一度試す」を合わせる。前は「引き下げて読み直せます」の文の下に「もう一度試す」があった）。
+            // 探している間は押せない（`isSearching`。語ごとの回の番号で古い答えも捨てている）
+            ErrorBanner(title: Labels.Common.loadFailed, message: Labels.Common.checkConnection,
+                        isBusy: model.isSearching) {
+                Task { await model.search(searched, environment: environment) }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 24)
         } else if users.isEmpty {
             // 人だけを探しているとき。**打つ前と見つからなかったを分ける**
             Text(searched.isEmpty
                  ? L("名前を入れると人を探せます", "Type a name to find people")
                  : (model.isSearching ? L("探しています…", "Searching…")
-                    // **「読み込めなかった」と「見つからなかった」を分ける**（写真と同じ言い方）
-                    : (model.usersFailed
-                       ? L("人を読み込めませんでした。引き下げて読み直せます", "Couldn't load people. Pull to retry")
-                       : (model.peopleQueryTooShort
-                          ? L("英数字は2文字から探せます", "Type at least 2 letters or numbers")
-                          : L("見つかりませんでした", "No results")))))
+                    : (model.peopleQueryTooShort
+                       ? L("英数字は2文字から探せます", "Type at least 2 letters or numbers")
+                       : L("見つかりませんでした", "No results"))))
                 .font(JPFont.body)
                 .foregroundStyle(WebTheme.text2)
                 .padding(.horizontal, 16)
-                .padding(.top, 24)
-                .padding(.bottom, peopleRetryShown ? 8 : 24)
-            if peopleRetryShown {
-                // 引き下げを知らない人にも出口を（2026-10-02 の調査）
-                // 探している間は押せない（`isSearching`。語ごとの回の番号で古い答えも捨てている）
-                RetryButton(isBusy: model.isSearching) {
-                    Task { await model.search(searched, environment: environment) }
-                }
-                .padding(.horizontal, 16)
-                .padding(.bottom, 24)
-            }
+                .padding(.vertical, 24)
         }
     }
 
-    /// 人を読み込めなかった回の「もう一度試す」を出すか
-    private var peopleRetryShown: Bool {
+    /// 人を読み込めなかった（打った語があり、探し終わって失敗した）
+    private var peopleLoadFailed: Bool {
         !searched.isEmpty && !model.isSearching && model.usersFailed
     }
 
@@ -1628,8 +1625,8 @@ struct SearchView: View {
         HStack {
             // 撮影スポットの節が上に出るので、ここは「写真」と名乗る（スポットまで0件に読ませない）
             Text(searched.isEmpty
-                 ? L("検索結果: \(model.shown.count) 件", "\(model.shown.count) results")
-                 : L("写真: \(model.shown.count) 件", "Photos: \(model.shown.count)"))
+                 ? L("検索結果: \(model.shown.count)件", "\(model.shown.count) results")
+                 : L("写真: \(model.shown.count)件", "Photos: \(model.shown.count)"))
                 .font(JPFont.footnote.monospacedDigit())
                 .foregroundStyle(WebTheme.text2)
             Spacer()
@@ -1671,42 +1668,47 @@ struct SearchView: View {
     }
 
     /// 写真が0件・読み込めなかったときの文と一手
+    ///
+    /// **「読み込めなかった」と「見つからなかった」を分ける。**
+    /// 2026-11-30 判断: 読み込めなかったときは共通の帯（文と「もう一度試す」を合わせる。前は
+    /// 「引き下げて読み直せます」の文の下に「もう一度試す」があった）。
+    /// 0件なら検索語を捨てさせず、地図で同じ目的を続けられる出口を出す。
+    @ViewBuilder
     private var emptyPhotoResults: some View {
-            // **「読み込めなかった」と「見つからなかった」を分ける。**
-            // 0件なら検索語を捨てさせず、地図で同じ目的を続けられる出口を出す。
+        if model.loadFailed && model.everything.isEmpty {
+            ErrorBanner(title: Labels.Common.loadFailed, message: Labels.Common.checkConnection,
+                        isBusy: isReloading) {
+                Task { await reloadAll() }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 24)
+        } else {
             VStack(spacing: 18) {
-                let failed = model.loadFailed && model.everything.isEmpty
-                Text(failed
-                     ? L("写真を読み込めませんでした。引き下げて読み直せます", "Couldn't load photos. Pull to retry")
-                     // 上に撮影スポットが当たっているとき・まだ分からないとき（索引を作っている最中）は
-                     // 「写真は」と言う（全部0件に読ませない・2026-11-13 札 #590）
-                     : (spotHitsResult.isEmpty ? L("見つかりませんでした", "No results")
-                        : L("写真は見つかりませんでした", "No photos found")))
-                    // 2026-11-16 判断（A10・案の模型）: 0件の見出しは明朝 20（空の部品 `EmptyState` と同じ段）。読み込めなかった文は本文のまま
-                    .font(failed ? JPFont.body : JPFont.stateTitle)
-                    .foregroundStyle(failed ? WebTheme.text2 : WebTheme.text)
+                // 上に撮影スポットが当たっているとき・まだ分からないとき（索引を作っている最中）は
+                // 「写真は」と言う（全部0件に読ませない・2026-11-13 札 #590）
+                Text(spotHitsResult.isEmpty ? L("見つかりませんでした", "No results")
+                     : L("写真は見つかりませんでした", "No photos found"))
+                    // 2026-11-16 判断（A10・案の模型）: 0件の見出しは明朝 20（空の部品 `EmptyState` と同じ段）
+                    .font(JPFont.stateTitle)
+                    .foregroundStyle(WebTheme.text)
                     .multilineTextAlignment(.center)
-                if !failed {
-                    // 打った語を地図へ持っていく（地図で打ち直させない。タグの語は除く）。
-                    // 2026-11-16 判断（A10・案の模型）: 0件の画面の一手なので**主ボタン**（写真の無い画面＝真鍮の塗りに墨・高さ 50）
-                    Button { tabRouter.openMap(query: model.scope.mapQuery(for: searched)) } label: {
-                        Label(L("地図で撮影地を探す", "Explore shooting places on the map"), systemImage: "map")
-                            .jpCapsuleFace(font: .callout.weight(.semibold), text: WebTheme.accentText,
-                                           fill: JPPillStyle.accent.fill, border: Color.clear, fullWidth: false,
-                                           minHeight: JPHeight.primaryButton, textInset: JPSpace.l)
-                            // `.plain` は字と絵の上だけが当たる——塗りの全体を押せるように
-                            .contentShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("search.emptyMap")
-                } else {
-                    // 引き下げを知らない人にも出口を（2026-10-02 の調査）
-                    RetryButton(isBusy: isReloading) { Task { await reloadAll() } }
+                // 打った語を地図へ持っていく（地図で打ち直させない。タグの語は除く）。
+                // 2026-11-16 判断（A10・案の模型）: 0件の画面の一手なので**主ボタン**（写真の無い画面＝真鍮の塗りに墨・高さ 50）
+                Button { tabRouter.openMap(query: model.scope.mapQuery(for: searched)) } label: {
+                    Label(L("地図で撮影地を探す", "Explore shooting places on the map"), systemImage: "map")
+                        .jpCapsuleFace(font: .callout.weight(.semibold), text: WebTheme.accentText,
+                                       fill: JPPillStyle.accent.fill, border: Color.clear, fullWidth: false,
+                                       minHeight: JPHeight.primaryButton, textInset: JPSpace.l)
+                        // `.plain` は字と絵の上だけが当たる——塗りの全体を押せるように
+                        .contentShape(Capsule())
                 }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("search.emptyMap")
             }
             .frame(maxWidth: .infinity)
             .padding(.horizontal, 16)
             .padding(.vertical, 24)
+        }
     }
 }
 

@@ -54,7 +54,7 @@ final class PaywallTrunkBenefitTests: XCTestCase {
         let trunk = ProBenefit.trunk
         XCTAssertEqual(trunk.icon, .trunk)
         XCTAssertEqual(trunk.title, "旅のトランクをもっと")
-        XCTAssertEqual(trunk.body, "特別なトランク 6 型、好きなデザインを 2 投稿ごとに、手持ち 150 枚（無料は 30 枚）")
+        XCTAssertEqual(trunk.body, "特別なトランク6型、好きなデザインを2投稿ごとに、手持ち150枚（無料は30枚）")
         XCTAssertEqual(TrunkModel.pro.count, 6)
         XCTAssertEqual(ProBenefit.trunkCustomEveryPro, 2)
         XCTAssertEqual(TrunkState.proLimit, 150)

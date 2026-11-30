@@ -792,16 +792,12 @@ enum StoryPlayback {
 
     /// 「2時間前」。**サーバーの時刻が読めなければ何も出さない**
     /// （「0分前」と書くより、書かない方が正しい）。未来も出さない。
+    /// 書き方は `NotificationText.elapsed`（アプリで1つ）。ストーリーは24時間で消えるので、暦の日ではなく経った時間で言う
     static func ago(from iso: String?, now: Date = Date()) -> String? {
         guard let iso, let date = parse(iso) else { return nil }
         let seconds = now.timeIntervalSince(date)
         guard seconds >= 0 else { return nil }
-        let minutes = Int(seconds / 60)
-        if minutes < 1 { return L("たった今", "just now") }
-        if minutes < 60 { return L("\(minutes)分前", "\(minutes)m ago") }
-        let hours = minutes / 60
-        if hours < 24 { return L("\(hours)時間前", "\(hours)h ago") }
-        return L("\(hours / 24)日前", "\(hours / 24)d ago")
+        return NotificationText.elapsed(seconds)
     }
 
     /// 「あと 22 時間で消えます」（自分のストーリーの見出し・板 25e）。
@@ -812,9 +808,9 @@ enum StoryPlayback {
         guard seconds > 0 else { return nil }
         let minutes = Int(seconds / 60)
         if minutes < 60 {
-            return L("あと \(max(1, minutes)) 分で消えます", "Disappears in \(max(1, minutes))m")
+            return L("あと\(max(1, minutes))分で消えます", "Disappears in \(max(1, minutes))m")
         }
-        return L("あと \(minutes / 60) 時間で消えます", "Disappears in \(minutes / 60)h")
+        return L("あと\(minutes / 60)時間で消えます", "Disappears in \(minutes / 60)h")
     }
 
     /// 投稿した日時（反応の画面の副題「9月24日 18:20に投稿」）。**端末の時刻帯で**
@@ -965,7 +961,7 @@ enum StoryPlayback {
     }
 
     /// 通報の項目（ストーリーの「…」と返信の「…」で同じ言葉・2026-11-30）
-    static var reportTitle: String { L("通報する", "Report") }
+    static var reportTitle: String { Labels.Common.report }
 
     /// ブロックの項目（ストーリーの「…」と返信の「…」で同じ言葉）。**だれをブロックするかを書く**。
     /// 名前が無い人・退会した人は `nil` で渡し、「この人をブロック」と言う（2026-11-30 判断・「ユーザー をブロック」

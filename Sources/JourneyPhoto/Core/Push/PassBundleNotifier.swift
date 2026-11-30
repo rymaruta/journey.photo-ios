@@ -28,13 +28,13 @@ enum PassBundleNotifier {
     static func title() -> String { L("乗車券が届きました", "Tickets have arrived") }
 
     static func body(count: Int) -> String {
-        L("今日すれちがった \(count) 人から乗車券が届きました",
+        L("今日すれちがった\(count)人から乗車券が届きました",
           "Tickets have arrived from \(Plural.count(count, "person", "people")) you passed today")
     }
 
     /// すぐ届く形の本文。数は**まだ開いていない枚数**（束に入っている分）。名前・場所・時刻は書かない
     static func instantBody(count: Int) -> String {
-        L("すれちがった人から乗車券が \(count) 枚届いています",
+        L("すれちがった人から乗車券が\(count)枚届いています",
           "\(Plural.count(count, "ticket")) from people you passed \(count == 1 ? "has" : "have") arrived")
     }
 

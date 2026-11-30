@@ -345,11 +345,11 @@ struct DMConversationView: View {
             }
         }
         .dmDeleteConfirm(isPresented: $showDeleteConfirm) { Task { await removeConversation() } }
-        .alert(DMBlockText.title(peerName), isPresented: $showBlockConfirm) {
+        .alert(BlockConfirmationText.title(peerName), isPresented: $showBlockConfirm) {
             Button(L("ブロック", "Block"), role: .destructive) { Task { await block() } }
             Button(Labels.Common.cancel, role: .cancel) {}
         } message: {
-            Text(DMBlockText.message)
+            Text(BlockConfirmationText.message)
         }
         .fullScreenCover(item: $openedStory) { story in
             StoryViewerView(stories: [story], startIndex: 0, viewerId: auth.userId)
@@ -413,7 +413,7 @@ struct DMConversationView: View {
             if !isDeletedPeer {
                 Button { showProfile = true } label: { Label(L("相手のプロフィール", "View profile"), systemImage: "person") }
             }
-            Button { showReport = true } label: { Label(L("通報", "Report"), systemImage: "exclamationmark.bubble") }
+            Button { showReport = true } label: { Label(Labels.Common.report, systemImage: Labels.Common.reportSymbol) }
             if !isDeletedPeer {
                 Button(role: .destructive) { showBlockConfirm = true } label: {
                     Label(L("ブロック", "Block"), systemImage: "hand.raised")
@@ -434,7 +434,7 @@ struct DMConversationView: View {
     /// リクエストの会話の案内の帯（画面案: 真鍮 8% の地・承認／削除）
     private var requestBand: some View {
         VStack(alignment: .leading, spacing: JPSpace.xxs) {
-            Text(L("\(peerName) さんからのリクエストです。返信すると承認したことになり、受信箱に移ります。",
+            Text(L("\(peerName)さんからのリクエストです。返信すると承認したことになり、受信箱に移ります。",
                    "\(peerName) sent you a request. Reply to accept it and move it to your inbox."))
                 .font(JPFont.footnote)
                 .foregroundStyle(WebTheme.text)
@@ -782,7 +782,7 @@ struct DMConversationView: View {
         DMComposer(draft: $draft, focus: $fieldFocused, canType: canSend, sendEnabled: sendEnabled,
                    hasError: fieldError != nil,
                    fieldLabel: remaining == 0 ? L("承認されるまで送れません", "You can't send until they accept")
-                                              : L("\(peerName) さんへのメッセージ", "Message to \(peerName)"),
+                                              : L("\(peerName)さんへのメッセージ", "Message to \(peerName)"),
                    onSend: { Task { await send() } }) {
             if let actionError {
                 noteRow(actionError, error: true)
@@ -820,7 +820,7 @@ struct DMConversationView: View {
         ScrollView {
             if iBlockedPeer {
                 EmptyState(icon: nil, title: L("ブロック中です", "You've blocked this person"),
-                           message: L("\(peerName) さんをブロックしているため、会話は表示されません。解除すると、また見られるようになります。",
+                           message: L("\(peerName)さんをブロックしているため、会話は表示されません。解除すると、また見られるようになります。",
                                       "You blocked \(peerName), so this conversation is hidden. Unblock to see it again."),
                            actionTitle: L("ブロックを解除", "Unblock"),
                            actionIdentifier: "dm.unblock") {
@@ -1107,7 +1107,7 @@ struct DMConversationView: View {
             store.apply { $0.removing(conversationId) }
             dismiss()
         } catch {
-            actionError = (error as? LocalizedError)?.errorDescription ?? L("ブロックできませんでした", "Couldn't block")
+            actionError = (error as? LocalizedError)?.errorDescription ?? BlockConfirmationText.failed
         }
     }
 

@@ -228,7 +228,7 @@ final class TrunkInsideTests: XCTestCase {
         XCTAssertEqual(nine.slots.last, .more(2))
         XCTAssertEqual(nine.hiddenMedals.map(\.key), ["books", "wish"])
         XCTAssertEqual(nine.fanMedals.count, 2)
-        XCTAssertEqual(nine.title(.more), L("ほかのメダル 2 枚", "2 more medals"))
+        XCTAssertEqual(nine.title(.more), L("ほかのメダル2枚", "2 more medals"))
 
         let none = TrunkInsideContents(medals: [], showsCard: true, ticketCount: 0)
         XCTAssertTrue(none.slots.allSatisfy { $0 == .empty })
@@ -326,7 +326,7 @@ final class TrunkInsideTests: XCTestCase {
         let label = c.accessibilityLabel(model: .leather, lining: TrunkInsideLooks.lining(model: .leather, equipped: .none))
         XCTAssertTrue(label.contains(TrunkText.info(.leather).name))
         XCTAssertTrue(label.contains("12"))
-        XCTAssertEqual(TrunkInsideContents.slotLabel(.more(3)), L("ほかのメダル 3 枚", "3 more medals"))
+        XCTAssertEqual(TrunkInsideContents.slotLabel(.more(3)), L("ほかのメダル3枚", "3 more medals"))
     }
 
     // MARK: - 見直し（2026-10-18）

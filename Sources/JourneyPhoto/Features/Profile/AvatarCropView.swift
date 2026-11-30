@@ -216,7 +216,7 @@ struct AvatarCropView: View {
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel(L("\(index + 1) 枚目の写真をアイコンにする", "Use photo \(index + 1) as your avatar"))
+                        .accessibilityLabel(L("\(index + 1)枚目の写真をアイコンにする", "Use photo \(index + 1) as your avatar"))
                         .accessibilityAddTraits(on ? .isSelected : [])
                         .accessibilityIdentifier("avatarCrop.photo.\(index)")
                     }

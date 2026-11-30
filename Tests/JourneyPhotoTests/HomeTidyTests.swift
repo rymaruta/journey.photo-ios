@@ -84,9 +84,9 @@ final class HomeTidyTests: XCTestCase {
 
     func testPassBandCountWords() {
         let today = PassHomeCard.countParts(count: 7, isToday: true)
-        XCTAssertEqual(today.prefix + "7" + today.suffix, L("今日 7 枚", "7 today"))
+        XCTAssertEqual(today.prefix + "7" + today.suffix, L("今日7枚", "7 today"))
         let other = PassHomeCard.countParts(count: 3, isToday: false)
-        XCTAssertEqual(other.prefix + "3" + other.suffix, L("3 枚", "3 cards"))
+        XCTAssertEqual(other.prefix + "3" + other.suffix, L("3枚", "3 cards"))
     }
 
     // MARK: - ② 「すべて見る ›」は眉と同じ行

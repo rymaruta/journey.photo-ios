@@ -410,7 +410,7 @@ struct TrunkStickView: View {
                 .jpEyebrow()
                 .foregroundStyle(WebTheme.accent)
             Spacer()
-            Text(L("\(pocket.count) 枚", "\(pocket.count)"))
+            Text(L("\(pocket.count)枚", "\(pocket.count)"))
                 .font(JPFont.mono(12))
                 .foregroundStyle(TrunkStyle.faint)
         }

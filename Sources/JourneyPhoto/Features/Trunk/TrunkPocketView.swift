@@ -98,12 +98,12 @@ struct TrunkPocketView: View {
             Text(String(state.pocket.count))
                 .font(JPFont.number(22, weight: .semibold, relativeTo: .title2))
                 .foregroundStyle(WebTheme.text)
-            Text(L(" / \(state.limit) 枚", " / \(state.limit)"))
+            Text(L(" / \(state.limit)枚", " / \(state.limit)"))
                 .font(JPFont.mono(15, relativeTo: .subheadline))
                 .foregroundStyle(TrunkStyle.muted)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(L("\(state.limit) 枚のうち \(state.pocket.count) 枚",
+        .accessibilityLabel(L("\(state.limit)枚のうち\(state.pocket.count)枚",
                               "\(state.pocket.count) of \(state.limit)"))
     }
 

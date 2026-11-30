@@ -244,6 +244,12 @@ enum PrefectureRegions {
         Region(name: "九州・沖縄", range: 39..<47),
     ]
 
+    /// 画面に出す地方の名前（2026-11-30 判断）。`name` は索引・地図の鍵なので「九州・沖縄」のまま持ち、
+    /// 出すときだけ「九州、沖縄」にする（画面の文は「・」で区切らない・owner の好み）
+    static func displayName(_ region: Region) -> String {
+        L(region.name.replacingOccurrences(of: "・", with: "、"), englishName(region))
+    }
+
     /// 地方の英語名（`L` の第2引数）
     static func englishName(_ region: Region) -> String {
         switch region.name {

@@ -192,7 +192,7 @@ final class WeeklyThemeTests: XCTestCase {
 
     /// 参加の行の文と読み上げ
     func testParticipantsWording() {
-        XCTAssertEqual(WeeklyThemeText.participantsLine(3), L("今週 3件の投稿", "3 posts this week"))
+        XCTAssertEqual(WeeklyThemeText.participantsLine(3), L("今週3件の投稿", "3 posts this week"))
         XCTAssertTrue(WeeklyThemeText.participantsSpoken(1).contains(WeeklyThemeText.participantsLine(1)))
     }
 

@@ -2,7 +2,7 @@ import Foundation
 
 /// 写真の詳細（板 02）とビューア（板 14）の小さい1行たち。
 ///
-///     題の下      2026.09.12 · 17:42 · 1/3枚
+///     題の下      9月12日 17:42 · 1/3枚
 ///     ビューア上  1 / 3（読み上げは「3枚中1枚目」）
 ///     ビューア下  SONY ILCE-7M3 · E 28-200mm · f/3.2 · 1/400s · ISO 500
 ///
@@ -15,7 +15,10 @@ enum PhotoMetaLine {
 
     // MARK: - 撮影日時
 
-    /// 「2026.09.12 · 17:42」。
+    /// 「9月12日 17:42」（今年）か「2025年9月12日 17:42」。
+    ///
+    /// 2026-11-30 判断: 日付はアプリで1つの書き方（`TakenDay.label`・今年なら年を省く）。
+    /// 前は板 02 の「2026.09.12」で、ここだけ別の形だった。
     ///
     /// **日付は `date`、時刻は EXIF の `dateTimeOriginal` からだけ取る。**
     /// `date` に時刻が付いている行はあるが、それは撮った時刻とは限らない
@@ -26,11 +29,12 @@ enum PhotoMetaLine {
     ///
     /// 書式は2通り来る: Web は `2024-10-12T09:00:00`、アプリは
     /// EXIF の生の `2024:10:12 09:00:00`（`ImagePreparer`）。
-    static func stamp(date: String?, exifDateTime: String?) -> String? {
+    static func stamp(date: String?, exifDateTime: String?, now: Date = Date(),
+                      calendar: Calendar = .current) -> String? {
         let exif = parts(exifDateTime)
         guard let day = TakenDay.ymd(date) ?? exif.map({ ($0.y, $0.m, $0.d) }) else { return nil }
         let (y, m, d) = day
-        var line = "\(y).\(pad(m)).\(pad(d))"
+        var line = TakenDay.label(year: y, month: m, day: d, now: now, calendar: calendar)
         if let exif, let hh = exif.hh, let mm = exif.mm,
            exif.y == y, exif.m == m, exif.d == d {
             line += separator + "\(pad(hh)):\(pad(mm))"
@@ -48,8 +52,8 @@ enum PhotoMetaLine {
 
     /// 題の下の1行（板 02）。日時も枚数も無ければ nil（行ごと出さない）
     static func headline(date: String?, exifDateTime: String?,
-                         position: Int, of total: Int) -> String? {
-        let parts = [stamp(date: date, exifDateTime: exifDateTime),
+                         position: Int, of total: Int, now: Date = Date()) -> String? {
+        let parts = [stamp(date: date, exifDateTime: exifDateTime, now: now),
                      groupPosition(position, of: total)].compactMap { $0 }
         return parts.isEmpty ? nil : parts.joined(separator: separator)
     }

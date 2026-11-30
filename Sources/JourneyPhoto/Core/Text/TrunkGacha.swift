@@ -176,7 +176,7 @@ enum TrunkGachaText {
 
     /// 持っている部品が出た画面の、硬貨の行（「手持ちの硬貨 3 枚」・模型の案3）
     static func coinsInHand(_ n: Int) -> String {
-        L("手持ちの硬貨 \(max(0, n)) 枚", "\(Plural.count(max(0, n), "coin")) on hand")
+        L("手持ちの硬貨\(max(0, n))枚", "\(Plural.count(max(0, n), "coin")) on hand")
     }
 
     /// 持っている部品が出た画面の舞台の置き場（影の部品は左へ寄せ、右に戻った硬貨。舞台は 390×360）

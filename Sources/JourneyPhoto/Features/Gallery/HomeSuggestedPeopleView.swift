@@ -112,8 +112,8 @@ struct HomeSuggestedPeopleView: View {
         }
         .buttonStyle(.plain)
         .disabled(busy.contains(person.userId))
-        .accessibilityLabel(on ? L("\(person.name) さんをフォロー中", "Following \(person.name)")
-                               : L("\(person.name) さんをフォロー", "Follow \(person.name)"))
+        .accessibilityLabel(on ? L("\(person.name)さんをフォロー中", "Following \(person.name)")
+                               : L("\(person.name)さんをフォロー", "Follow \(person.name)"))
         .accessibilityIdentifier("home.suggested.follow")
     }
 

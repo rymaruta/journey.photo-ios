@@ -177,8 +177,8 @@ enum StoryCameraRules {
         var accessibilityLabel: String {
             switch self {
             case .off: return L("タイマー オフ", "Timer off")
-            case .three: return L("タイマー 3秒", "Timer 3 seconds")
-            case .ten: return L("タイマー 10秒", "Timer 10 seconds")
+            case .three: return L("タイマー3秒", "Timer 3 seconds")
+            case .ten: return L("タイマー10秒", "Timer 10 seconds")
             }
         }
     }

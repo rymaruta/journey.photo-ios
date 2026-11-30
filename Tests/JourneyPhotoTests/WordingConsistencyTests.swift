@@ -1,0 +1,103 @@
+import XCTest
+@testable import JourneyPhoto
+
+/// 画面をまたぐ言葉と書き方のずれ（2026-11-30 判断・owner「細かいとこのデザインなどよろしく、こだわりたい」）。
+/// 文字列のソースは照らさず、関数が返す値で確かめる。
+final class WordingConsistencyTests: XCTestCase {
+
+    /// 数と単位のあいだに空きを入れない（「3件」「12枚」）。前は「3 件」と「3件」が画面ごとに割れていた
+    private static let spacedUnit = try! NSRegularExpression(
+        pattern: "[0-9] (件|枚|人|回|日|分|時間|か所|か月|年|通|本|個|つ|週|秒|泊|冊|周|県)")
+
+    private func assertNoSpacedUnit(_ text: String?, file: StaticString = #filePath, line: UInt = #line) {
+        guard let text else { return XCTFail("文が無い", file: file, line: line) }
+        let range = NSRange(text.startIndex..., in: text)
+        XCTAssertNil(Self.spacedUnit.firstMatch(in: text, range: range), "数と単位のあいだに空き: \(text)",
+                     file: file, line: line)
+    }
+
+    func testNumbersAndUnitsAreJoined() throws {
+        let now = try XCTUnwrap(NotificationGroups.parse("2027-01-15T08:00:00Z"))
+        let samples: [String?] = [
+            TrunkText.redoTitle(left: 2),
+            TrunkGachaText.coinsInHand(3),
+            OfflineTripText.progressPlaces(done: 3, total: 6),
+            OfflineTripText.progressAccessibility(done: 3, total: 6),
+            OfflineTripText.settingsDetail(count: 2, bytes: 48_000_000),
+            SavedSpotsTrip.createLabel(count: 3),
+            TripPlanText.listSubtitle(count: 4),
+            VisitedMapText.prefectureAccessibility("東京都", count: 5),
+            StoryPlayback.remaining(until: "2027-01-16T06:00:00Z", now: now),
+            StoryPlayback.remaining(until: "2027-01-15T08:30:00Z", now: now),
+            DMText.requestNote(name: "B", remaining: 3, language: "ja"),
+            DMText.firstMessageNote(name: "B", language: "ja"),
+            PhotoMetaLine.groupPosition(2, of: 3),
+            NotificationText.ago("2027-01-12T08:00:00Z", now: now),
+        ]
+        for text in samples { assertNoSpacedUnit(text) }
+        XCTAssertEqual(StoryPlayback.remaining(until: "2027-01-16T06:00:00Z", now: now),
+                       L("あと22時間で消えます", "Disappears in 22h"))
+    }
+
+    /// 名前とつなぐ「さん」は空きなし（「Bさん」）
+    func testHonorificIsJoinedToTheName() {
+        XCTAssertEqual(DMText.firstMessageNote(name: "B", language: "ja"),
+                       "Bさんが承認するまで、送れるのは文字3通までで、リンクは送れません")
+        XCTAssertEqual(DMText.requestNote(name: "B", remaining: 1, language: "ja"), "Bさんが承認するまで、あと1通送れます")
+        XCTAssertEqual(BlockConfirmationText.title("mika"), L("mikaさんをブロックしますか？", "Block mika?"))
+    }
+
+    /// ブロックの文は1つずつ（確認、知らせ、説明）。前は5通りあった
+    func testBlockTextsAreShared() {
+        XCTAssertEqual(BlockConfirmationText.effectAndUndo,
+                       L("おたがいの投稿とメッセージが見えなくなります。設定から解除できます。",
+                         "You won't see each other's posts or messages. You can undo this in Settings."))
+        XCTAssertEqual(BlockConfirmationText.message,
+                       L("おたがいの投稿とメッセージが見えなくなります。相手には知らされません。設定から解除できます。",
+                         "You won't see each other's posts or messages. They won't be told. You can undo this in Settings."))
+        XCTAssertEqual(BlockConfirmationText.done,
+                       L("ブロックしました。設定から解除できます。", "Blocked. You can undo this in Settings."))
+    }
+
+    /// 「通報する」と旗、「すべて見る」、「共有」、「撮影地の詳細」はアプリで1つの言い方
+    func testSharedActionWords() {
+        XCTAssertEqual(Labels.Common.report, L("通報する", "Report"))
+        XCTAssertEqual(Labels.Common.reportSymbol, "flag")
+        XCTAssertEqual(StoryPlayback.reportTitle, Labels.Common.report)
+        XCTAssertEqual(Labels.Common.seeAll, L("すべて見る", "See all"))
+        XCTAssertEqual(Labels.Common.share, L("共有", "Share"))
+        XCTAssertEqual(Labels.Common.placeDetails, L("撮影地の詳細", "Place details"))
+    }
+
+    /// 読めなかったときの文は、下の「もう一度試す」と合う（「引き下げて読み直せます」と言わない）
+    func testLoadFailedTextMatchesTheRetryButton() {
+        XCTAssertEqual(Labels.Common.loadFailedCheckConnection,
+                       L("読み込めませんでした。通信を確かめて、もう一度お試しください。",
+                         "Couldn't load. Check your connection and try again."))
+        XCTAssertEqual(DMText.loadFailedMessage, Labels.Common.checkConnection)
+        XCTAssertFalse(Labels.Common.loadFailedCheckConnection.contains("引き下げ"))
+    }
+
+    /// 地方の名前は「・」で区切らずに出す。鍵（`name`）は「九州・沖縄」のまま
+    func testRegionNameIsShownWithoutMiddleDot() throws {
+        let kyushu = try XCTUnwrap(PrefectureRegions.region(of: "沖縄県"))
+        XCTAssertEqual(kyushu.name, "九州・沖縄")
+        XCTAssertEqual(PrefectureRegions.displayName(kyushu), L("九州、沖縄", PrefectureRegions.englishName(kyushu)))
+        for region in PrefectureRegions.all {
+            XCTAssertFalse(PrefectureRegions.displayName(region).contains("・"), region.name)
+        }
+    }
+
+    /// 設定のいちばん下の接続先は staging のときだけ
+    func testVersionLineShowsTheServerOnlyOnStaging() {
+        XCTAssertEqual(SettingsView.versionLine(version: "1.2.3 (1)", environment: .production),
+                       L("バージョン 1.2.3 (1)", "Version 1.2.3 (1)"))
+        XCTAssertTrue(SettingsView.versionLine(version: "1.2.3 (1)", environment: .staging).hasSuffix("staging"))
+    }
+
+    /// 設定の中の画面の名前は「通知」。ベルの画面「お知らせ」と分ける
+    func testSettingsSectionIsCalledNotifications() {
+        XCTAssertEqual(SettingsOutline.Part.notifications.title, L("通知", "Notifications"))
+        XCTAssertNotEqual(SettingsOutline.Part.notifications.title, AppHeaderInbox.bellLabel(unread: false))
+    }
+}

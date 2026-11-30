@@ -277,7 +277,7 @@ struct TripAddSheet: View {
         error = nil
         Task {
             guard let fresh = await plans.fetchFresh(environment: environment) else {
-                error = L("通信を確かめて、もう一度お試しください。", "Check your connection and try again.")
+                error = Labels.Common.checkConnection
                 return
             }
             guard let next = Self.daysAdding(place.item, to: plan.planId, day: chosenDay, in: fresh) else {

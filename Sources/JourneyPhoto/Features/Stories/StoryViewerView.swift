@@ -2069,12 +2069,11 @@ struct StoryViewerView: View {
             await environment.gallery.setHidden(hidden.snapshot)
             // 人が替わった、または別の1本を見ているなら、束を飛ばさない
             guard hidden.owner == owner, owner != nil, current?.id == storyId else { return }
-            toasts.show(L("ブロックしました。設定から解除できます。",
-                          "Blocked. You can undo this in Settings."))
+            toasts.show(BlockConfirmationText.done)
             leaveGroup()
         } catch {
             guard hidden.owner == owner, owner != nil, current?.id == storyId else { return }
-            message = (error as? LocalizedError)?.errorDescription ?? L("ブロックできませんでした", "Couldn't block")
+            message = (error as? LocalizedError)?.errorDescription ?? BlockConfirmationText.failed
         }
     }
 
@@ -2305,7 +2304,7 @@ struct StoryViewerView: View {
                 // （`go(to:)` が欄を入れ替えたときも、ここが読むのは移った先の1本）
                 if let story = current { StoryPlayback.ReplyDrafts.remember(kept, on: story) }
             }
-            .accessibilityLabel(L("\(story.authorName) さんに返信", "Reply to \(story.authorName)"))
+            .accessibilityLabel(L("\(story.authorName)さんに返信", "Reply to \(story.authorName)"))
             .font(.subheadline)
             .foregroundStyle(.white)
             // 打っている間は止める（打ち終わる前に次へ送られない）
@@ -2544,7 +2543,7 @@ struct StoryViewerView: View {
         if viewersLoaded != true { return L("反応を見る", "Insights") }
         if isQuiet { return L("まだ誰も見ていません", "No views yet") }
         // 英語は1つなら単数（「1 viewers」「1 likes」にしない）
-        let seen = L("見た人 \(viewers.count)人", viewers.count == 1 ? "1 viewer" : "\(viewers.count) viewers")
+        let seen = L("見た人\(viewers.count)人", viewers.count == 1 ? "1 viewer" : "\(viewers.count) viewers")
         guard repliesLoaded else { return seen }
         let reactions = replies.reactionCount
         return seen + L("、リアクション \(reactions)", reactions == 1 ? ", 1 reaction" : ", \(reactions) reactions")

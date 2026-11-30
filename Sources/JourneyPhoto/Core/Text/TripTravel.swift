@@ -229,10 +229,10 @@ enum TripTravel {
     static func singlePlaceHint(locatedPlaces: Int, allPlaces: Int? = nil) -> String? {
         guard locatedPlaces == 1 else { return nil }
         if let allPlaces, allPlaces > 1 {
-            return L("地図の場所が分かる所が 2 つ以上になると、間の移動の目安（車、歩き、電車など）が出ます",
+            return L("地図の場所が分かる所が2つ以上になると、間の移動の目安（車、歩き、電車など）が出ます",
                      "Travel times appear when two or more places have a map location.")
         }
-        return L("場所が 2 つ以上になると、間の移動の目安（車、歩き、電車など）が出ます",
+        return L("場所が2つ以上になると、間の移動の目安（車、歩き、電車など）が出ます",
                  "Add another place to see travel times (car, walking, transit) between them.")
     }
 
@@ -274,11 +274,11 @@ enum TripTravel {
     /// 「約 15 分」「約 1 時間 20 分」。1時間を越えたら10分の単位に丸める（見込みなので細かく言わない）
     static func duration(_ seconds: Int) -> String {
         let minutes = max(1, Int((Double(seconds) / 60).rounded()))
-        if minutes < 60 { return L("約 \(minutes) 分", "about \(minutes) min") }
+        if minutes < 60 { return L("約\(minutes)分", "about \(minutes) min") }
         let rounded = Int((Double(minutes) / 10).rounded()) * 10
         let h = rounded / 60, m = rounded % 60
-        if m == 0 { return L("約 \(h) 時間", "about \(h) h") }
-        return L("約 \(h) 時間 \(m) 分", "about \(h) h \(m) min")
+        if m == 0 { return L("約\(h)時間", "about \(h) h") }
+        return L("約\(h)時間\(m)分", "about \(h) h \(m) min")
     }
 
     /// 1行の読み上げ（「歩き 約 15 分、車 約 6 分」）

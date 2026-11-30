@@ -102,7 +102,7 @@ struct CoverPickRow: View {
                 }
                 .buttonStyle(.borderless)
                 .disabled(disabled)
-                .accessibilityLabel(L("\(sort.title)の \(index + 1) 枚目をカバーにする",
+                .accessibilityLabel(L("\(sort.title)の\(index + 1)枚目をカバーにする",
                                       "Use photo \(index + 1) (\(sort.title)) as cover"))
                 .accessibilityAddTraits(on ? .isSelected : [])
                 .accessibilityIdentifier("profileEdit.coverPick.\(index)")

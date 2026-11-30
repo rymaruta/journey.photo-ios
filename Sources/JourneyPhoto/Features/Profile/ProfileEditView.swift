@@ -118,7 +118,7 @@ struct ProfileEditView: View {
 
             Section {
                 labeled(L("居住地", "Where you're based"), over: PostLimits.overLimitNote(homeLocation, limit: PostLimits.Profile.homeLocation)) {
-                    JPTextField(L("例：東京都", "e.g. Tokyo"), text: $homeLocation)
+                    JPTextField(L("例: 東京都", "e.g. Tokyo"), text: $homeLocation)
                         .onChange(of: homeLocation, limitLength($homeLocation, to: PostLimits.Profile.homeLocation, loaded: \.homeLocation))
                 }
                 labeled(L("Instagram", "Instagram"), over: PostLimits.overLimitNote(instagram, limit: PostLimits.Profile.instagram)) {
@@ -189,7 +189,7 @@ struct ProfileEditView: View {
         // 確かめる（親しい友達・旅行プランと同じ `unsavedLeaveGuard`）。画像の準備中・保存中は
         // 戻らせない（戻れると保存の結果を見届けられない。以前の戻るを隠す門と同じ）
         .unsavedLeaveGuard(leave, isPresented: $showLeaveConfirm, canSave: loaded,
-                           message: L("保存しないで戻ると、直した内容は残りません。",
+                           message: L("保存せずに戻ると、直した内容は残りません。",
                                       "If you go back without saving, your edits will be lost."),
                            onSave: {
                                // 右上の「保存」と同じ門（押したその場で閉じる）。成功したら `save` が閉じる

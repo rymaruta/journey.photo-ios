@@ -26,7 +26,7 @@ final class VisitedMapModel: ObservableObject {
     struct Toast: Equatable {
         let id: Int
         let message: String
-        /// 読み上げの文（無ければ `message`）。回数は本当の数で読む（画面の字は「3+ 回」）
+        /// 読み上げの文（無ければ `message`）。回数は本当の数で読む（画面の字は「3+回」）
         var spoken: String? = nil
         /// 「取り消す」を添えるか（上限の知らせには添えない）
         var offersUndo = true

@@ -36,8 +36,8 @@ final class TrunkHomeTests: XCTestCase {
         XCTAssertEqual(TrunkHome.title(.stick), "ラベルを貼る")
         XCTAssertEqual(TrunkHome.title(.gacha), "カプセルを回す")
         XCTAssertEqual(TrunkHome.title(.post), "写真を投稿")
-        XCTAssertEqual(TrunkHome.subtitle(.stick, pocket: 2, coins: 3), "貼っていないラベルが 2 枚")
-        XCTAssertEqual(TrunkHome.subtitle(.gacha, pocket: 0, coins: 3), "硬貨が 3 枚あります")
+        XCTAssertEqual(TrunkHome.subtitle(.stick, pocket: 2, coins: 3), "貼っていないラベルが2枚")
+        XCTAssertEqual(TrunkHome.subtitle(.gacha, pocket: 0, coins: 3), "硬貨が3枚あります")
         XCTAssertEqual(TrunkHome.subtitle(.post, pocket: 0, coins: 0), "投稿するとラベルと硬貨が届きます")
     }
 
@@ -78,8 +78,8 @@ final class TrunkHomeTests: XCTestCase {
 
     func testTileWording() {
         let state = TrunkSample.state(isPro: false, coins: 3)
-        XCTAssertEqual(TrunkHome.tileValue(.gacha, state: state), "硬貨 3 枚")
-        XCTAssertEqual(TrunkHome.tileValue(.stick, state: state), "手持ち \(state.pocket.count) 枚")
+        XCTAssertEqual(TrunkHome.tileValue(.gacha, state: state), "硬貨3枚")
+        XCTAssertEqual(TrunkHome.tileValue(.stick, state: state), "手持ち\(state.pocket.count)枚")
         XCTAssertEqual(TrunkHome.tileValue(.open, state: state), "メダルと乗車券")
         let c = TrunkPartsBoxText.collected(state.ownedParts)
         XCTAssertEqual(TrunkHome.tileValue(.parts, state: state), "\(c.owned) / \(c.total) 集めた")

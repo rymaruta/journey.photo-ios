@@ -234,7 +234,7 @@ struct PassCardPickView: View {
             HStack {
                 // 打っている途中では切らない（かな漢字の変換中に字数で切ると、変換が壊れる）。
                 // 超えたら数を危険の色にして、主ボタンを押せなくする
-                JPTextField(L("例：霧の朝が好きです", "e.g. I love misty mornings"), text: $note)
+                JPTextField(L("例: 霧の朝が好きです", "e.g. I love misty mornings"), text: $note)
                 Text("\(note.count)/\(PassExchange.noteLimit)")
                     .font(JPFont.meta)
                     .foregroundStyle(PassExchange.noteProblem(note) == nil ? WebTheme.text3 : WebTheme.danger)
@@ -275,7 +275,7 @@ struct PassCardPickView: View {
             }
             if originChoice == .custom {
                 labelField(L("出発地（\(PassExchange.labelLimit)字まで）", "From (up to \(PassExchange.labelLimit))"),
-                           placeholder: L("例：雪国", "e.g. Snow"), text: $originText, id: "pass.pick.origin.text")
+                           placeholder: L("例: 雪国", "e.g. Snow"), text: $originText, id: "pass.pick.origin.text")
             }
             Text(L("着（旅先）", "To"))
                 .font(.caption.weight(.medium))
@@ -293,7 +293,7 @@ struct PassCardPickView: View {
             }
             if destinationCustom {
                 labelField(L("行き先（\(PassExchange.labelLimit)字まで）", "To (up to \(PassExchange.labelLimit))"),
-                           placeholder: L("例：北陸ひとり旅", "e.g. Hokuriku"), text: $destinationText,
+                           placeholder: L("例: 北陸ひとり旅", "e.g. Hokuriku"), text: $destinationText,
                            id: "pass.pick.destination.text")
             }
             Text(L("書いた言葉は、そのまま相手に届きます（署名はありません）。「経由 〇〇のあたり」は、受け取った人の位置で自動で入ります。",

@@ -116,7 +116,7 @@ enum TripPlanText {
 
     /// 「00 か所」。**数えた値**
     static func placeCount(_ n: Int) -> String {
-        L("\(n) か所", n == 1 ? "1 place" : "\(n) places")
+        L("\(n)か所", n == 1 ? "1 place" : "\(n) places")
     }
 
     /// 一覧の副文。**聞けたときだけ数を出す**（失敗した回に「0件」と言い切らない）
@@ -124,7 +124,7 @@ enum TripPlanText {
         guard let count else {
             return L("行きたい場所を、いつ、どの順で回るかに並べる。", "Plan where to go, and when.")
         }
-        return L("旅行プラン \(count) 件", count == 1 ? "1 trip" : "\(count) trips")
+        return L("旅行プラン\(count)件", count == 1 ? "1 trip" : "\(count) trips")
     }
 
     // MARK: - 行きたい場所から選ぶ
