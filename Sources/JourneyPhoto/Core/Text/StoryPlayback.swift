@@ -756,7 +756,9 @@ enum StoryPlayback {
         switch note {
         case .release: return L("一時停止中 — 指を離すと続きから", "Paused — release to continue")
         case .tap: return L("一時停止中 — 押すと続きから", "Paused — tap to continue")
-        case .draft: return L("一時停止中 — 書きかけの返信があります", "Paused — you have an unsent reply")
+        // 2026-11-30 判断: 「—」「・」で区切らず、どうすれば続くかまで言う（確かめ役の指摘）
+        case .draft: return L("書きかけの返信があります。送るか消すと続きが流れます",
+                              "You have an unsent reply. Send or clear it to continue.")
         }
     }
 
@@ -766,27 +768,57 @@ enum StoryPlayback {
         !replyFocused && !isSending && ReplyDrafts.hasText(reply)
     }
 
-    /// 打ちかけの返信（ストーリー id → 文）。**別の1本へ移っても消さず、戻ったら欄に戻す**（2026-11-30 判断）。
+    /// 打ちかけの返信（ストーリー id → 文）。**別の1本へ移っても、並びを閉じても消さず、また開いたら欄に戻す**（2026-11-30 判断）。
     ///
     /// 以前は `go(to:)` が欄を空にしていたので、打ちかけのまま次へ進む（右を押す・時間が来る）と文が消えた。
-    /// 人から人への並びでは `StoryReelView` が覚えて渡す（`SentReactions` と同じ形・人を回して戻っても忘れない）。
-    /// 並びを閉じたら忘れる（端末には残さない）
+    /// 覚えるのは**アプリを開いている間だけ**（`session`・端末には保存しない）。閲覧画面は人ごと・開くたびに
+    /// 作り直されるので、画面の中ではなくここで覚える（確かめ役の指摘・並びを閉じると忘れていた）。
+    /// 送ったら消す（欄が空になる）。**ストーリーの期限が過ぎた書きかけは返さず、次に覚えるときに捨てる**
     struct ReplyDrafts: Equatable {
-        private var drafts: [String: String] = [:]
+        private struct Entry: Equatable {
+            let text: String
+            /// そのストーリーが消える時刻（読めなければ nil＝期限で消さない）
+            let expiresAt: Date?
+
+            func isExpired(_ now: Date) -> Bool { expiresAt.map { $0 <= now } ?? false }
+        }
+
+        private var drafts: [String: Entry] = [:]
 
         init() {}
 
-        /// その1本の書きかけ（無ければ空）
-        func text(on storyId: String) -> String { drafts[storyId] ?? "" }
+        /// アプリを開いている間の書きかけ（閲覧画面のどれからも同じもの）
+        static let session = Locked(ReplyDrafts())
 
-        /// 書きかけを覚える。**空白だけなら忘れる**（空の欄を「書きかけ」と数えない）
-        mutating func set(_ text: String, on storyId: String) {
-            drafts[storyId] = Self.hasText(text) ? text : nil
+        /// その1本の書きかけ（無い・期限が過ぎたなら空）
+        func text(on storyId: String, now: Date = Date()) -> String {
+            guard let entry = drafts[storyId], !entry.isExpired(now) else { return "" }
+            return entry.text
+        }
+
+        /// 書きかけを覚える。**空白だけなら忘れる**（空の欄を「書きかけ」と数えない）。
+        /// 期限が過ぎた書きかけは、ここで一緒に捨てる
+        mutating func set(_ text: String, on storyId: String, expiresAt: String? = nil, now: Date = Date()) {
+            drafts = drafts.filter { !$0.value.isExpired(now) }
+            drafts[storyId] = Self.hasText(text)
+                ? Entry(text: text, expiresAt: expiresAt.flatMap(StoryPlayback.parse))
+                : nil
         }
 
         /// 送れる文字が入っているか（空白・改行だけは数えない）
         static func hasText(_ text: String) -> Bool {
             !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+
+        /// その1本の書きかけを `store` から読む（閲覧画面を開いたとき・別の1本へ移ったとき）
+        static func recalled(on story: Story, from store: Locked<ReplyDrafts> = session, now: Date = Date()) -> String {
+            store.withLock { $0.text(on: story.id, now: now) }
+        }
+
+        /// その1本の書きかけを `store` に覚える（空なら忘れる・送ったあとは空で呼ぶ）
+        static func remember(_ text: String, on story: Story, in store: Locked<ReplyDrafts> = session,
+                             now: Date = Date()) {
+            store.withLock { $0.set(text, on: story.id, expiresAt: story.expiresAt, now: now) }
         }
     }
 
@@ -969,16 +1001,22 @@ enum StoryPlayback {
     /// 通報の項目（ストーリーの「…」と返信の「…」で同じ言葉・2026-11-30）
     static var reportTitle: String { L("通報する", "Report") }
 
-    /// ブロックの項目（ストーリーの「…」と返信の「…」で同じ言葉）。**だれをブロックするかを書く**
-    static func blockTitle(_ name: String) -> String {
-        L("\(name) をブロック", "Block \(name)")
+    /// ブロックの項目（ストーリーの「…」と返信の「…」で同じ言葉）。**だれをブロックするかを書く**。
+    /// 名前が無い人・退会した人は `nil` で渡し、「この人をブロック」と言う（2026-11-30 判断・「ユーザー をブロック」
+    /// 「退会したユーザー をブロック」は読みにくい）
+    static func blockTitle(_ name: String?) -> String {
+        guard let name = name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else {
+            return L("この人をブロック", "Block this person")
+        }
+        return L("\(name) をブロック", "Block \(name)")
     }
 
-    /// 自分のストーリーを消す確認の説明（写真にしていない1本）。**返信は会話に写っているので消えない**
-    /// （札 #505・返信はメッセージの1通として残る）。前は「返信も消えます」と言っていた
+    /// 自分のストーリーを消す確認の説明（写真にしていない1本）。サーバーは見た人・返信・反応・票の記録を消すが、
+    /// **文字の返信は会話の1通として写っているので残る**（札 #505）。反応（絵文字）は会話に写らないので消える
+    /// （2026-11-30 確かめ役の指摘: 前の「届いた返信はメッセージに残ります」は反応も残るように読めた）
     static var deleteMessage: String {
-        L("見た人の記録が消えます。届いた返信はメッセージに残ります。元に戻せません。",
-          "Your viewer list is deleted. Replies you received stay in Messages. This can't be undone.")
+        L("見た人とリアクションの記録が消えます。文字の返信はメッセージに残ります。元に戻せません。",
+          "Your viewers and reactions will be deleted. Text replies stay in Messages. This can't be undone.")
     }
 
     /// 反応を送れなかったときの知らせ（先に塗った ♡ は戻す）。**控えめに・何が送れなかったかを言う**

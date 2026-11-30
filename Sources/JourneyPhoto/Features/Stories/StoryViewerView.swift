@@ -131,9 +131,6 @@ struct StoryViewerView: View {
     /// 返信を送れなかった（圏外・サーバーの失敗）。**欄のすぐ上に危険の色で出し、「もう一度送る」を置く**
     /// （板 DesignSystem 06「起きた所のすぐ上に、危険の色で。トーストにしない」・2026-11-30）。打った文は欄に残す
     @State private var replyFailure: StoryPlayback.ReplyFailure?
-    /// 打ちかけの返信（1本ごと・`StoryPlayback.ReplyDrafts`）。**別の1本へ移っても消さず、戻ったら欄に戻す**。
-    /// 人から人への並びでは `StoryReelView` が覚えて渡す（`sentReactions` と同じ形）
-    @State private var replyDrafts: StoryPlayback.ReplyDrafts
     /// 送った直後の「送りました ›メッセージを見る」の会話（板の案 C・4秒）
     @State private var sentConversation: String?
     /// 「メッセージを見る」で開いた会話（シート）
@@ -224,9 +221,6 @@ struct StoryViewerView: View {
     /// 外（並び）が覚えている反応。**変わったら写し直す**——返事を待つ間に人を回して戻ると、作り直した
     /// 閲覧画面は塗った写しを持ち、あとで届いた失敗（並びの `rollback`）を知らずに塗ったままだった
     let providedReactions: StoryPlayback.SentReactions
-    /// 打ちかけの返信が変わった（ストーリー id・文）。**人を行き来して閲覧画面が作り直されても書きかけを
-    /// 消さない**ため（`StoryReelView` が覚えて `replyDrafts` で戻す）
-    let onDraftChange: ((String, String) -> Void)?
 
     init(stories: [Story], startIndex: Int, viewerId: String?,
          highlight: HighlightContext? = nil,
@@ -243,8 +237,6 @@ struct StoryViewerView: View {
          sentReactions: StoryPlayback.SentReactions = StoryPlayback.SentReactions(),
          onReacted: ((String, String) -> Void)? = nil,
          onReactionFailed: ((String, String) -> Void)? = nil,
-         replyDrafts: StoryPlayback.ReplyDrafts = StoryPlayback.ReplyDrafts(),
-         onDraftChange: ((String, String) -> Void)? = nil,
          onSeen: ((String) -> Void)? = nil,
          onDeleted: ((String) -> Void)? = nil,
          onPhotoDeleted: ((String) -> Void)? = nil) {
@@ -271,10 +263,8 @@ struct StoryViewerView: View {
         self.onSeen = onSeen
         let start = stories.indices.contains(startIndex) ? startIndex : 0
         _index = State(initialValue: start)
-        _replyDrafts = State(initialValue: replyDrafts)
-        self.onDraftChange = onDraftChange
-        // 開いた1本に書きかけがあれば欄に戻す（人を回して戻ってきた）
-        _reply = State(initialValue: stories.indices.contains(start) ? replyDrafts.text(on: stories[start].id) : "")
+        // 開いた1本に書きかけがあれば欄に戻す（人を回して戻ってきた・並びを閉じてまた開いた）
+        _reply = State(initialValue: Self.openingReply(stories: stories, start: start))
         _mediaReady = State(initialValue: stories.indices.contains(start) ? stories[start].isVideo : false)
     }
 
@@ -1548,7 +1538,7 @@ struct StoryViewerView: View {
     private func go(to target: Int) {
         guard visible.indices.contains(target) else { return }
         // 打ちかけの返信は消さずに覚え、移った先の書きかけを欄に戻す（2026-11-30・`StoryPlayback.ReplyDrafts`）
-        if let leaving = current?.id { replyDrafts.set(reply, on: leaving) }
+        if let leaving = current { StoryPlayback.ReplyDrafts.remember(reply, on: leaving) }
         index = target
         // 反応の並びは前の1本のもの（開いたまま次へ持ち越さない）
         showReactions = false
@@ -1564,7 +1554,7 @@ struct StoryViewerView: View {
         mediaRetries = 0
         captionHidden = false
         mediaImageSize = nil
-        reply = replyDrafts.text(on: visible[target].id)
+        reply = StoryPlayback.ReplyDrafts.recalled(on: visible[target])
         replyRefusal = nil
         replyFailure = nil
         message = nil
@@ -1796,7 +1786,7 @@ struct StoryViewerView: View {
                 if items.contains(.block) {
                     // 「非表示」とは書かない。サーバーにあるのは両向きのブロックだけで、
                     // 片向きに隠す口は無い（相手からも見えなくなる）
-                    menuRow(symbol: "nosign", title: StoryPlayback.blockTitle(story.authorName),
+                    menuRow(symbol: "nosign", title: StoryPlayback.blockTitle(story.displayName),
                             danger: true) {
                         showBlockConfirm = true
                     }
@@ -2311,12 +2301,9 @@ struct StoryViewerView: View {
                 // 打ち直したら断りの訳・送れなかった知らせを消す（URL を消した・書き直した）
                 if replyRefusal != nil, value != old { replyRefusal = nil }
                 if replyFailure?.clearsOnEdit == true, value != old { replyFailure = nil }
-                // 書きかけを覚える（人を回して戻っても欄に戻す・`StoryReelView`）。**今の1本の id で**
-                // （`go(to:)` が欄を入れ替えたときも、ここが読むのは移った先の id）
-                if let id = current?.id {
-                    replyDrafts.set(kept, on: id)
-                    onDraftChange?(id, kept)
-                }
+                // 書きかけを覚える（人を回して戻っても、並びを閉じてまた開いても欄に戻す）。**今の1本で**
+                // （`go(to:)` が欄を入れ替えたときも、ここが読むのは移った先の1本）
+                if let story = current { StoryPlayback.ReplyDrafts.remember(kept, on: story) }
             }
             .accessibilityLabel(L("\(story.authorName) さんに返信", "Reply to \(story.authorName)"))
             .font(.subheadline)
@@ -2796,7 +2783,11 @@ struct StoryViewerView: View {
         defer { isSending = false }
         do {
             let outcome = try await environment.stories.reply(id: story.id, text: text)
-            if clearsDraft { reply = "" }
+            // 送った書きかけは忘れる（閉じてまた開いても欄に戻さない）
+            if clearsDraft {
+                reply = ""
+                StoryPlayback.ReplyDrafts.remember("", on: story)
+            }
             replyFocused = false
             replyRefusal = nil
             // 返信は会話の1通として写る（板の案 C: 「送りました ›メッセージを見る」を4秒）
@@ -2958,6 +2949,14 @@ enum ViewTypeDepth {
     static func name<A, R>(_ f: (A) -> R) -> String { String(reflecting: R.self) }
     static func name<A, B, R>(_ f: (A, B) -> R) -> String { String(reflecting: R.self) }
     static func name<A, B, C, D, R>(_ f: (A, B, C, D) -> R) -> String { String(reflecting: R.self) }
+}
+
+extension StoryViewerView {
+    /// 開いたときに欄へ入れる文（開いた1本の書きかけ・`StoryPlayback.ReplyDrafts.session`）
+    static func openingReply(stories: [Story], start: Int,
+                             from store: Locked<StoryPlayback.ReplyDrafts> = StoryPlayback.ReplyDrafts.session) -> String {
+        stories.indices.contains(start) ? StoryPlayback.ReplyDrafts.recalled(on: stories[start], from: store) : ""
+    }
 }
 
 extension StoryViewerView {

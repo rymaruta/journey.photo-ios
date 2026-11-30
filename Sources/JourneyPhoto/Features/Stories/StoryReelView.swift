@@ -52,9 +52,6 @@ struct StoryReelView: View {
     /// 送った反応（1本ごと・`StoryPlayback.SentReactions`）。票と同じく**ここで覚える**
     /// ——閲覧画面の中だけに持つと、次の人へ回って戻ると ♡ の印が消え、2回目を送れた
     @State private var sentReactions = StoryPlayback.SentReactions()
-    /// 打ちかけの返信（1本ごと・`StoryPlayback.ReplyDrafts`）。反応と同じく**ここで覚える**
-    /// ——閲覧画面の中だけに持つと、次の人へ回って戻ると書きかけが消えていた（2026-11-30）
-    @State private var replyDrafts = StoryPlayback.ReplyDrafts()
     /// 閲覧画面が「いまは払えない」（返信欄に入力中・メニュー・送信中）と言っている。
     /// **止めるのは横（人を替える）だけ**——下へ払って閉じるのは止めない（圏外で返事を
     /// 待つ間に閉じられなくなる。`StoryViewerView.leftTap` の注記と同じ）
@@ -256,8 +253,6 @@ struct StoryReelView: View {
                 sentReactions.rollback(emoji, on: storyId)
                 toasts.show(StoryPlayback.reactionFailedMessage(emoji), kind: .failure)
             },
-            replyDrafts: replyDrafts,
-            onDraftChange: { replyDrafts.set($1, on: $0) },
             onSeen: onSeen,
             onDeleted: onDeleted)
     }

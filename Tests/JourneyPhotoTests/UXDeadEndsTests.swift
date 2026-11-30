@@ -258,9 +258,9 @@ final class UXDeadEndsTests: XCTestCase {
             "{\"type\":\"storyreply\",\"byId\":\"x\",\"t\":\"2026-10-16T01:00:00Z\"\(id)}".utf8))
     }
 
-    private func story(_ id: String, owner: String) throws -> Story {
+    private func story(_ id: String, owner: String, expiresAt: String = "2099-01-01T00:00:00.000Z") throws -> Story {
         try JSONDecoder.api.decode(Story.self, from: Data(
-            "{\"id\":\"\(id)\",\"src\":\"/uploads/\(id).jpg\",\"userId\":\"\(owner)\"}".utf8))
+            "{\"id\":\"\(id)\",\"src\":\"/uploads/\(id).jpg\",\"userId\":\"\(owner)\",\"expiresAt\":\"\(expiresAt)\"}".utf8))
     }
 
     /// まだ出ている自分のストーリーなら返信の一覧へ。消えた・分からない・id が無いなら押せないまま
@@ -305,6 +305,9 @@ final class UXDeadEndsTests: XCTestCase {
         XCTAssertEqual(model.route(for: mention), .user("u2"), "投稿者の違う1本を開いた")
         model.setOthersLiveStoriesForTesting([])
         XCTAssertEqual(model.route(for: mention), .user("u2"), "終わったストーリーを開こうとした")
+        // 並びを読んだあとに期限が過ぎた1本は開かない（開くと何も映らない・2026-11-30 確かめ役の指摘）
+        model.setOthersLiveStoriesForTesting([try story("S9", owner: "u2", expiresAt: "2020-01-01T00:00:00.000Z")])
+        XCTAssertEqual(model.route(for: mention), .user("u2"), "期限切れの1本を開こうとした")
         model.setOthersLiveStoriesForTesting([live])
         model.forget()
         XCTAssertEqual(model.route(for: mention), .user("u2"), "人が替わっても前の人の並びを覚えている")

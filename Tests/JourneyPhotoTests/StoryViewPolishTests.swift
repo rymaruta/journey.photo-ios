@@ -26,6 +26,48 @@ final class StoryViewPolishTests: XCTestCase {
         }(), "空白だけの書きかけを持ち続けている")
     }
 
+    private func story(_ id: String, expiresAt: String? = "2099-01-01T00:00:00.000Z") throws -> Story {
+        let expiry = expiresAt.map { ",\"expiresAt\":\"\($0)\"" } ?? ""
+        return try JSONDecoder.api.decode(Story.self, from: Data(
+            "{\"id\":\"\(id)\",\"src\":\"/uploads/\(id).jpg\",\"userId\":\"u2\"\(expiry)}".utf8))
+    }
+
+    /// 並びを閉じてまた開くと、書きかけが欄に戻る（閲覧画面は開くたびに作り直される・2026-11-30 確かめ役の指摘）。
+    /// 送ったら（空で覚え直したら）戻らない
+    func testReplyDraftSurvivesClosingAndClearsAfterSending() throws {
+        let store = Locked(StoryPlayback.ReplyDrafts())
+        let s = try story("s1")
+        let other = try story("s2")
+        // 1回目に開いた閲覧画面で打つ（欄の onChange が覚える）
+        StoryPlayback.ReplyDrafts.remember("夕焼けの色がすごい", on: s, in: store)
+        // 閉じて、また開く（新しい閲覧画面は store から欄を作る）
+        XCTAssertEqual(StoryViewerView.openingReply(stories: [s, other], start: 0, from: store), "夕焼けの色がすごい",
+                       "並びを閉じてまた開いたら書きかけが消えた")
+        XCTAssertEqual(StoryViewerView.openingReply(stories: [s, other], start: 1, from: store), "")
+        XCTAssertEqual(StoryViewerView.openingReply(stories: [], start: 0, from: store), "")
+        // 送った（`sendReply` が空で覚え直す）
+        StoryPlayback.ReplyDrafts.remember("", on: s, in: store)
+        XCTAssertEqual(StoryViewerView.openingReply(stories: [s], start: 0, from: store), "", "送った返信が欄に戻った")
+        XCTAssertEqual(store.value, StoryPlayback.ReplyDrafts())
+    }
+
+    /// 期限が過ぎたストーリーの書きかけは返さず、次に覚えるときに捨てる。期限の読めない1本は期限で消さない
+    func testReplyDraftForgetsExpiredStories() throws {
+        let store = Locked(StoryPlayback.ReplyDrafts())
+        let now = Date(timeIntervalSince1970: 1_799_996_400)   // 2027-01-15T07:00:00Z
+        let soon = try story("soon", expiresAt: "2027-01-15T08:00:00.000Z")   // now の1時間あと
+        let unknown = try story("unknown", expiresAt: nil)
+        StoryPlayback.ReplyDrafts.remember("また行きたい", on: soon, in: store, now: now)
+        StoryPlayback.ReplyDrafts.remember("どこですか", on: unknown, in: store, now: now)
+        XCTAssertEqual(StoryPlayback.ReplyDrafts.recalled(on: soon, from: store, now: now), "また行きたい")
+        let later = now.addingTimeInterval(86_400 * 30)
+        XCTAssertEqual(StoryPlayback.ReplyDrafts.recalled(on: soon, from: store, now: later), "",
+                       "期限が過ぎたストーリーの書きかけを戻した")
+        // 次に覚えるとき、過ぎた分は捨てる（覚え続けない）
+        StoryPlayback.ReplyDrafts.remember("", on: unknown, in: store, now: later)
+        XCTAssertEqual(store.value, StoryPlayback.ReplyDrafts(), "期限の過ぎた書きかけを持ち続けている")
+    }
+
     /// 書きかけで止めるのは「文字があり、打っていない・送っていない」間だけ
     func testDraftHoldsOnlyWhileTextIsLeftUnsent() {
         XCTAssertTrue(StoryPlayback.draftHolds(reply: "きれい", replyFocused: false, isSending: false))
@@ -52,7 +94,11 @@ final class StoryViewPolishTests: XCTestCase {
         XCTAssertTrue(c.showsPill)
         XCTAssertFalse(c.hidesChrome, "書きかけで止めた間に返信欄を隠している")
         XCTAssertEqual(c.note, .draft)
-        XCTAssertTrue(StoryPlayback.pausedNote(c.note).contains("返信"), StoryPlayback.pausedNote(c.note))
+        XCTAssertEqual(StoryPlayback.pausedNote(c.note),
+                       L("書きかけの返信があります。送るか消すと続きが流れます",
+                         "You have an unsent reply. Send or clear it to continue."))
+        XCTAssertFalse(StoryPlayback.pausedNote(c.note).contains("—"))
+        XCTAssertFalse(StoryPlayback.pausedNote(c.note).contains("・"))
         // 長押ししても「指を離すと続きから」とは言わない（離しても書きかけで止まったまま）
         XCTAssertEqual(StoryPlayback.chrome(longHeld: true, paused: false, overlayOpen: false, draftHeld: true).note,
                        .draft)
@@ -78,14 +124,30 @@ final class StoryViewPolishTests: XCTestCase {
 
     func testDeleteMessageSaysRepliesStay() {
         XCTAssertEqual(StoryPlayback.deleteMessage,
-                       L("見た人の記録が消えます。届いた返信はメッセージに残ります。元に戻せません。",
-                         "Your viewer list is deleted. Replies you received stay in Messages. This can't be undone."))
+                       L("見た人とリアクションの記録が消えます。文字の返信はメッセージに残ります。元に戻せません。",
+                         "Your viewers and reactions will be deleted. Text replies stay in Messages. This can't be undone."))
     }
 
     /// 返信の「…」もストーリーの「…」と同じ言葉（「通報」「この人をブロック」にしない）
     func testMenuWordsMatchTheStoryMenu() {
         XCTAssertEqual(StoryPlayback.reportTitle, L("通報する", "Report"))
         XCTAssertEqual(StoryPlayback.blockTitle("mio.k"), L("mio.k をブロック", "Block mio.k"))
+    }
+
+    /// 名前が無い人・退会した人は「この人をブロック」（「ユーザー をブロック」「退会したユーザー をブロック」にしない）
+    func testBlockTitleWithoutAName() throws {
+        let person = L("この人をブロック", "Block this person")
+        XCTAssertEqual(StoryPlayback.blockTitle(nil), person)
+        XCTAssertEqual(StoryPlayback.blockTitle("  "), person)
+        // ストーリーの「…」は名前の欄そのもの（`authorName` の「ユーザー」を使わない）
+        let unnamed = try JSONDecoder.api.decode(Story.self, from: Data(#"{"id":"s","src":"/u/s.jpg","userId":"u2"}"#.utf8))
+        XCTAssertEqual(StoryPlayback.blockTitle(unnamed.displayName), person)
+        // 返信の一覧: 退会した人・名前の無い人
+        func reply(_ json: String) throws -> StoryReply { try JSONDecoder.api.decode(StoryReply.self, from: Data(json.utf8)) }
+        XCTAssertEqual(StoryPlayback.blockTitle(try reply(#"{"uid":"u3","name":"Mio","text":"x","deleted":true}"#).blockName), person)
+        XCTAssertEqual(StoryPlayback.blockTitle(try reply(#"{"uid":"u3","text":"x"}"#).blockName), person)
+        XCTAssertEqual(StoryPlayback.blockTitle(try reply(#"{"uid":"u3","name":"Mio","text":"x"}"#).blockName),
+                       L("Mio をブロック", "Block Mio"))
     }
 
     // MARK: - B 反応の画面
@@ -174,10 +236,17 @@ final class StoryViewPolishTests: XCTestCase {
     // MARK: - D2 送れなかったときの確かめ
 
     func testDiscardWordsSayWhatIsDeleted() {
-        XCTAssertEqual(StoryQueue.discardTitle, L("送るのをやめる", "Stop sending"))
+        XCTAssertEqual(StoryQueue.discardTitle, L("送れていない分を削除", "Delete unsent"))
+        // 残りを残す「送信をやめる」とは別の言葉（押すと何が起きるかで見分ける）
+        XCTAssertNotEqual(StoryQueue.discardTitle, StoryQueue.stopSendingTitle)
+        XCTAssertEqual(StoryQueue.stopSendingTitle, L("送信をやめる", "Stop sending"))
         XCTAssertEqual(StoryQueue.discardNote(remaining: 2),
-                       L("送るのをやめると、送れていない2本は消えます",
-                         "If you stop, the 2 unsent stories will be deleted"))
+                       L("削除すると、送れていない2本は消えます", "Deleting removes the 2 unsent stories"))
+        XCTAssertEqual(StoryQueue.discardNote(remaining: 1),
+                       L("削除すると、送れていない1本は消えます", "Deleting removes the 1 unsent story"))
+        // 数え方はストーリーの「本」にそろえる（「枚」と混ぜない）
+        XCTAssertEqual(StoryQueue.partialFailure(posted: 2, total: 5, reason: "x"),
+                       L("2本は出せましたが、残り3本は出せませんでした（x）", "Posted 2, but 3 failed (x)"))
         XCTAssertEqual(StoryQueue.stoppedMessage(posted: 0, total: 2), L("送信をやめました", "Stopped sending"))
     }
 

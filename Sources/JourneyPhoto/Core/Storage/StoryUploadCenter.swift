@@ -197,7 +197,7 @@ final class StoryUploadCenter: ObservableObject {
 
     /// 送っているストーリーをやめる（輪の「送信をやめる」・写真の投稿の `PostUploadCenter.cancelSending` と同じ形）。
     /// **いま送っている1本は最後まで通し、残りは上げ始めない。** 残りは捨てずに持ち、送れなかった並びとして
-    /// 輪から「もう一度送る」「送るのをやめる」を選べる（2026-11-30。前は送っている間に輪を押しても何も起きなかった）
+    /// 輪から「もう一度送る」「送れていない分を削除」を選べる（2026-11-30。前は送っている間に輪を押しても何も起きなかった）
     func cancelSending() {
         guard case .sending = phase else { return }
         stopRequested = true

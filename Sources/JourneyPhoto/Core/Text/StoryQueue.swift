@@ -89,11 +89,12 @@ enum StoryQueue {
 
     /// 途中で失敗したときの知らせ。
     ///
-    /// **「何枚出て、何枚残ったか」を言う。** 「投稿できませんでした」だけだと、
+    /// **「何本出て、何本残ったか」を言う。** 「投稿できませんでした」だけだと、
     /// 出たぶんが在ることが伝わらず、押し直して二重に出すことになる。
+    /// 数え方はストーリーの「本」（`stoppedMessage`・`discardNote` と同じ・2026-11-30）
     static func partialFailure(posted: Int, total: Int, reason: String) -> String {
         if posted == 0 { return reason }
-        return L("\(posted)枚は出せましたが、残り\(total - posted)枚は出せませんでした（\(reason)）",
+        return L("\(posted)本は出せましたが、残り\(total - posted)本は出せませんでした（\(reason)）",
                  "Posted \(posted), but \(total - posted) failed (\(reason))")
     }
 
@@ -115,14 +116,15 @@ enum StoryQueue {
                  "Posted \(posted). The other \(total - posted) weren't sent (\(reason))")
     }
 
-    /// 送れなかった残りを消すボタン（前は「やめる」で、何が消えるか分からなかった）
-    static var discardTitle: String { L("送るのをやめる", "Stop sending") }
+    /// 送れなかった残りを消すボタン。**何が消えるかを言う**（前は「やめる」「送るのをやめる」で、残りを残す
+    /// 「送信をやめる」と見分けにくかった・2026-11-30 確かめ役の指摘）
+    static var discardTitle: String { L("送れていない分を削除", "Delete unsent") }
 
     /// 送れなかった確かめの説明に足す一文。**押すと何本消えるかを言う**
     static func discardNote(remaining: Int) -> String {
         let n = max(1, remaining)
-        return L("送るのをやめると、送れていない\(n)本は消えます",
-                 n == 1 ? "If you stop, the 1 unsent story will be deleted"
-                        : "If you stop, the \(n) unsent stories will be deleted")
+        return L("削除すると、送れていない\(n)本は消えます",
+                 n == 1 ? "Deleting removes the 1 unsent story"
+                        : "Deleting removes the \(n) unsent stories")
     }
 }

@@ -797,7 +797,8 @@ final class NotificationsViewModel: ObservableObject {
     ///   「ストーリーは終了しました」と言う（2026-11-30・押して何も起きない行にしない）。
     ///   出ているか分からない間は、会話があればそこ、無ければ押せないまま（終わったと嘘を言わない）
     /// - メンションは、そのストーリーがまだ出ていればその1本を直接開く（押す回数 2→1・2026-11-30）。
-    ///   終わった・分からない間は投稿者のプロフィール
+    ///   終わった・分からない間は投稿者のプロフィール。**並びを読んだあとに期限が過ぎた1本も開かない**
+    ///   （`StoryPlayback.remaining` が nil＝過ぎた・読めない。開くと何も映らず閉じるだけになる・確かめ役の指摘）
     /// - 新しいメダルは自分のバッジの棚（知らない鍵は行が描かれないので押せない）
     /// - 光と天気の知らせ（プッシュだけ）は行きたい場所の光。Pro でなくなっていたら、その画面が
     ///   「Pro の機能です」と言う（ここでは Pro かを見ない——見るのはサーバー）
@@ -807,7 +808,8 @@ final class NotificationsViewModel: ObservableObject {
             guard notification.deleted != true else { return .none }
             // メンションされたストーリーがまだ出ていれば、その1本へ（投稿者が違う行は開かない）
             if notification.kind == .storymention, let storyId = notification.photoId,
-               let story = othersLiveStories?[storyId], story.userId == notification.byId {
+               let story = othersLiveStories?[storyId], story.userId == notification.byId,
+               StoryPlayback.remaining(until: story.expiresAt) != nil {
                 return .story(story)
             }
             // フォローは相手、メンションは投稿者（`byId`）のプロフィールへ（2026-11-09）

@@ -231,7 +231,7 @@ struct StoryRepliesSheet: View {
         messages.inbox.items.contains { $0.id == conversationId && $0.isRequest }
     }
 
-    /// 返信の「…」（通報する・〇〇 をブロック・審査 1.2・2026-10-16。言葉はストーリーの「…」と同じ・2026-11-30）。形はコメントの「…」と同じ
+    /// 返信の「…」（通報する・〇〇 をブロック・審査 1.2・2026-10-16。言葉と印はストーリーの「…」と同じ・2026-11-30）。形はコメントの「…」と同じ
     /// （`PhotoDetailView.commentMenu`: 系統のメニュー・ブロックは `role: .destructive`・印は小さく当たりは 44pt）。
     /// 板（StoryReplies）に「…」は無いが、審査で要る口なので行の右上に足した
     private func replyMenu(_ item: StoryReply, actions: StoryReplyActions) -> some View {
@@ -243,7 +243,7 @@ struct StoryRepliesSheet: View {
             }
             if actions.block {
                 Button(role: .destructive) { pendingBlock = item } label: {
-                    Label(StoryPlayback.blockTitle(item.displayName), systemImage: "hand.raised")
+                    Label(StoryPlayback.blockTitle(item.blockName), systemImage: "nosign")
                 }
             }
         } label: {
