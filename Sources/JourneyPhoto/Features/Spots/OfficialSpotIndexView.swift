@@ -242,6 +242,12 @@ struct OfficialSpotIndexView: View {
                 ForEach(jumps) { jump in
                     PillChip(title: jump.title, selected: false) {
                         withAnimation { proxy.scrollTo(jump.target, anchor: .top) }
+                        // 遠い段（海外の地域・南の地方）は、描いていない行の高さが見積もりで、1回では着ききらないことがある。
+                        // 少し待ってもう1回、同じ見出しへ合わせる（2026-11-29）
+                        Task { @MainActor in
+                            try? await Task.sleep(nanoseconds: 400_000_000)
+                            proxy.scrollTo(jump.target, anchor: .top)
+                        }
                     }
                     // 跳ぶ先の見出しの字（読み上げ・UI テストが着いたかを見る）
                     .accessibilityValue(jump.targetTitle)
