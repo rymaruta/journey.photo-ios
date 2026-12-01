@@ -295,9 +295,10 @@ struct UploadView: View {
             }
         }
         // 🔴 **人が替わったら、この画面の書きかけを誰の下書きにも保存しない**（前の人の写真が
-        // 次の人の下書きに入る）。下書きは人ごと（`UploadDraftStore`）
+        // 次の人の下書きに入る）。下書きは人ごと（`UploadDraftStore`）。開いた時にまだ人が分かっていなかった
+        // （起動直後の確認中・ログインの前）なら、分かった人を持ち主にする（`UploadViewModel.noteSignedInUser`・2026-12-01）
         .onChange(of: auth.userId) { _, id in
-            if model.draftOwner != id { model.draftOwner = nil }
+            model.noteSignedInUser(id)
             // 「撮影地の位置を付ける」も次の人の値に替える（前の人の値を使わない・2026-10-18）
             model.useLocationOwner(id)
             recentPlaceNames = model.recentPlaceNames()
@@ -838,8 +839,9 @@ struct UploadView: View {
         let showsNext = libraryGridShown ? librarySelecting : !systemPicks.isEmpty
         let next = StorySimpleRules.nextButton(selected: picked, loading: model.isLoadingPicked)
         let message = model.errorMessage
-        // OS の写真選び（アルバム・埋め込み）から読んでいる間は、どのマスにも丸が出ないので下に出す
-        let loadingElsewhere = model.isLoadingPicked && loadingAssetId == nil && !showsNext
+        // OS の写真選び（アルバム・埋め込み）から読んでいる間は、どのマスにも丸が出ないので下に出す。
+        // マスの丸が出ていても、iCloud から落としている間は遅い理由を下に言う（2026-12-01）
+        let loadingElsewhere = model.isLoadingPicked && (loadingAssetId == nil || model.loadingFromCloud) && !showsNext
         if message != nil || showsNext || loadingElsewhere {
             VStack(spacing: 10) {
                 if let message {
@@ -848,7 +850,7 @@ struct UploadView: View {
                 if loadingElsewhere {
                     HStack(spacing: 8) {
                         ProgressView().tint(WebTheme.foreground)
-                        Text(L("写真を読み込んでいます", "Loading photos"))
+                        Text(UploadSubmitBar.loadingText(progress: model.loadProgress, fromCloud: model.loadingFromCloud))
                             .font(JPFont.footnote)
                             .foregroundStyle(WebTheme.text2)
                     }
@@ -1075,7 +1077,9 @@ struct UploadView: View {
         let loading = model.isLoadingPicked || model.preparingCaptures > 0 || model.isRestoringDraft
         let reason = UploadSubmitBar.blockedReason(hasPhotos: !model.items.isEmpty,
                                                    loading: loading,
-                                                   working: model.isWorking)
+                                                   working: model.isWorking,
+                                                   progress: model.loadProgress,
+                                                   fromCloud: model.loadingFromCloud)
         return VStack(spacing: JPSpace.xs) {
             if PostPreview.stacksBar(accessibilitySize: dynamicTypeSize.isAccessibilitySize) {
                 VStack(spacing: JPSpace.xs) {
@@ -1098,7 +1102,20 @@ struct UploadView: View {
                 Text(reason)
                     .font(JPFont.footnote)
                     .foregroundStyle(WebTheme.text3)
+                    .multilineTextAlignment(.center)
                     .accessibilityIdentifier("upload.submitReason")
+            }
+            // 読めた写真があれば、残りの読み込みをやめて投稿できる（2026-12-01・iCloud から落とす写真で数分押せなかった）。
+            // 黒地の上の文字のボタンは真鍮（出典・規約のリンクと同じ扱い）。やめた写真は上の「もう一度読み込む」で読み直せる
+            if model.canStopLoading {
+                Button { model.stopLoading() } label: {
+                    Text(UploadSubmitBar.stopLoadingTitle)
+                        .font(JPFont.footnote.weight(.semibold))
+                        .foregroundStyle(WebTheme.accent)
+                        .webTappable(width: true)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("upload.stopLoading")
             }
         }
         .jpBottomBar()

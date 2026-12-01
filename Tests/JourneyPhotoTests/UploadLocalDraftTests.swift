@@ -524,7 +524,8 @@ final class UploadLocalDraftTests: XCTestCase {
         XCTAssertTrue(view.contains(#".alert(L("下書きを続けますか？", "Continue your draft?"), isPresented: $showRestore)"#))
         XCTAssertTrue(view.contains(#"Button(L("続ける", "Continue")) { restoreDraft() }"#))
         XCTAssertTrue(view.contains("model.discardDraft()"))
-        XCTAssertTrue(view.contains("if model.draftOwner != id { model.draftOwner = nil }"),
+        // 外す・開いた後に分かった人を持ち主にする決まりは `UploadLoadingWaysOutTests` が値で確かめる（2026-12-01）
+        XCTAssertTrue(view.contains("model.noteSignedInUser(id)"),
                       "人が替わっても前の人の書きかけを次の人の下書きに保存できる")
         // 2026-11-18（案 B1）: 写真を選ぶ画面を自動で開く道は無くした（写真が無い間は画面そのものが一覧）。
         // 問いの最中に OS の写真選びを重ねて開くことは無い

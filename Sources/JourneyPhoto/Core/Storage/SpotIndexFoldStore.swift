@@ -19,7 +19,8 @@ struct SpotIndexFoldStore {
         switch scope {
         case .all: return "\(key):all"
         case .region(let name): return "\(key):region:\(name)"
-        case .prefecture: return nil
+        // 国の一覧も県と同じく見出しを出さないので覚えない（#785 と #787 が同時に入って抜けていた・2026-12-01）
+        case .prefecture, .country: return nil
         }
     }
 

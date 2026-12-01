@@ -122,6 +122,8 @@ open class PHImageRequestOptions: NSObject {
     /// iCloud にしか無い写真を落としてよいか
     open var isNetworkAccessAllowed = false
     open var isSynchronous = false
+    /// iCloud から落としている間の進み具合（0〜1・エラー・止める印・中身）。iCloud から落とすときだけ呼ばれる
+    open var progressHandler: ((Double, Error?, UnsafeMutablePointer<ObjCBool>, [AnyHashable: Any]?) -> Void)?
     public override init() {}
 }
 
