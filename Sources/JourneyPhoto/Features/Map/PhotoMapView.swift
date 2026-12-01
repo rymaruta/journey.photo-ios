@@ -2140,40 +2140,12 @@ struct PhotoMapView: View {
         // **中も Lazy に。** 開いた県の行を一斉に描くと、丸写真を全部同時に取りに行く
         // （「スポット」の札で「読めない」記号になった穴・`spotsArea` の注記）
         return LazyVStack(spacing: 0) {
-            Button {
+            // 見出しは観光スポットの一覧と同じ部品（板 MapList・`RegionFoldHeader`）
+            RegionFoldHeader(title: section.title, count: RegionList.countLabel(section), open: open,
+                             tag: section.isCurrent ? currentTagText(section) : nil,
+                             identifier: "map.region") {
                 regionOpen[section.id] = !open
-            } label: {
-                // v2 の板 MapList の県の見出し: 明朝 20・いまいる県は真鍮の縁の札・件数は 13 の text-3・
-                // 高さ 56・下に白 8% の線
-                HStack(spacing: JPSpace.xs) {
-                    Text(section.title)
-                        .font(Self.regionTitleFont)
-                        .foregroundStyle(WebTheme.foreground)
-                        .lineLimit(1)
-                    if section.isCurrent {
-                        // 現在地が無ければ地図の中心から決めている（「スポット」の札の見出しと同じ言い分け）
-                        regionCurrentTag(here != nil ? (section.key.isCountry ? L("いまいる国", "You're here") : L("いまいる県", "You're here"))
-                                         : L("地図の中心", "Map center"))
-                    }
-                    Spacer(minLength: JPSpace.xs)
-                    Text(RegionList.countLabel(section))
-                        .font(JPFont.mono(JPTypeScale.footnote, relativeTo: .footnote))
-                        .foregroundStyle(WebTheme.text3)
-                    Image(systemName: open ? "chevron.up" : "chevron.down")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(WebTheme.text3)
-                        .accessibilityHidden(true)
-                }
-                .frame(minHeight: Self.regionHeaderHeight)
-                .overlay(alignment: .bottom) {
-                    Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
-                }
-                .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
-            .accessibilityAddTraits(.isHeader)
-            .accessibilityValue(open ? L("開いている", "Expanded") : L("閉じている", "Collapsed"))
-            .accessibilityIdentifier("map.region")
             if open {
                 if !section.photos.isEmpty {
                     regionPhotos(section.photos)
@@ -2197,23 +2169,10 @@ struct PhotoMapView: View {
         }
     }
 
-    /// 県の見出しの字（板 MapList の明朝 20・空の状態の見出しと同じ段）・行の高さ（板 56）
-    static let regionTitleFont = JPFont.display(JPTypeScale.stateTitle, relativeTo: .title3)
-    nonisolated static let regionHeaderHeight: CGFloat = 56
-
-    /// 「いまいる県」の札（板 MapList: 11pt 600・字間 0.08em・真鍮の字と真鍮 50% の縁・角 10）。
-    /// **黒地の上なので真鍮**（CLAUDE.md）。色だけでなく字で言う
-    private func regionCurrentTag(_ text: String) -> some View {
-        Text(text)
-            .font(JPFont.eyebrow)
-            .tracking(JPTypeScale.eyebrow * 0.08)
-            .foregroundStyle(WebTheme.accent)
-            .padding(.horizontal, JPSpace.xs)
-            .padding(.vertical, 2)
-            .overlay(RoundedRectangle(cornerRadius: JPRadius.s)
-                .strokeBorder(WebTheme.accent.opacity(0.5), lineWidth: JPStroke.hairline))
-            .lineLimit(1)
-            .fixedSize()
+    /// 見出しの「いまいる県」の札の字。現在地が無ければ地図の中心から決めている（「スポット」の札の見出しと同じ言い分け）
+    private func currentTagText(_ section: RegionList.Section) -> String {
+        here != nil ? (section.key.isCountry ? L("いまいる国", "You're here") : L("いまいる県", "You're here"))
+            : L("地図の中心", "Map center")
     }
 
     /// その県で撮られた写真を横に並べる。押すと写真の詳細。

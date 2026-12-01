@@ -3,8 +3,11 @@ import SwiftUI
 /// 撮影スポットの一覧（探すの「撮影スポット」の段から開く・札 #524・2026-11-11）。
 ///
 /// - **県の一覧**（`.prefecture`）: 段の県の札から。その県の撮影スポットを並べる
-/// - **全国の一覧**（`.all`）: 段の「すべて見る」から。県ごとの見出しで区切り、上の地方のチップで跳べる
+/// - **全国の一覧**（`.all`）: 段の「すべて見る」から。県・国ごとの見出しで区切り、上の地方のチップで跳べる
 ///   （県は北から・`SpotPrefectureIndex.nationalSections`）
+/// - **見出しを押すと閉じる・開く**（全国と地方の一覧・2026-11-30 owner「閉じれないからスクロールするしかない」）。
+///   全国の一覧は開いたときは閉じておき、見たい県・国だけを開く（地方の一覧は開いておく）。開け閉めと見ていた位置は範囲ごとに覚える
+///   （決まりと理由は `SpotIndexFolds`）
 ///
 /// どちらも上に探す欄（`SearchBox`）を置き、**名前・読み・別名**で絞る（地図・探すと同じ
 /// `OfficialSpotIndex.matches`。`RegionList.sections` の `query`・`aliases` から通す）。
@@ -42,6 +45,46 @@ struct OfficialSpotIndexView: View {
     @State private var built: [RegionList.Section]?
     /// みんなの「行きたい」（県の一覧の頭の3つ・2026-11-11 撮影スポットを払うの②）
     @State private var wants: SpotWants.File?
+    /// 見出しの開け閉めと見ていた位置（範囲ごとに端末に覚える・`SpotIndexFolds`）
+    @State private var folds = SpotIndexFolds()
+    /// 探す欄で絞っている間だけの開け閉め（覚えない・字を替えたら既定に戻す）
+    @State private var filterFolds = SpotIndexFolds()
+    /// 開き直したときに、覚えた位置へ1度だけ戻したか
+    @State private var restored = false
+    /// 描いている見出しと行の、一覧の窓の中での上下の位置（覚える位置を決める）。
+    /// **流すたびに画面を描き直さない**ように箱に入れる（読むのは画面を離れるときだけ）
+    @State private var top = TopId()
+    @Environment(\.scenePhase) private var scenePhase
+    private let foldStore = SpotIndexFoldStore()
+
+    /// 2026-11-30 判断（run 1997・2005 の数字）:
+    /// - 行の `onAppear` で集めた id は、`LazyVStack` が窓の上の外に持っている行も含み、約1画面上に戻った（run 1997）
+    /// - `scrollPosition(id:)` は、この入れ子の並び（段の `ForEach` の中に見出しと行の `ForEach`）では一度も書かれなかった
+    ///   （run 2005: `writes=0`、アイスランドへ跳んだ後も `top=nil`）
+    /// だから、見出しと行が自分の位置（一覧の窓の座標）を箱に書き、いちばん上に半分以上見えているものを選ぶ
+    /// （`SpotIndexFolds.topmost`）。消えた id は次に位置が届いたときに外す——画面を離れるときは行が一斉に消えるが、
+    /// そのあとに届く位置は無いので、離れる直前の位置が残る
+    @MainActor final class TopId {
+        private var frames: [String: ClosedRange<Double>] = [:]
+        private var gone: Set<String> = []
+
+        var id: String? { SpotIndexFolds.topmost(frames) }
+
+        func place(_ id: String, minY: Double, maxY: Double) {
+            if !gone.isEmpty {
+                for key in gone { frames[key] = nil }
+                gone.removeAll()
+            }
+            frames[id] = minY...max(minY, maxY)
+        }
+
+        func leave(_ id: String) {
+            gone.insert(id)
+        }
+    }
+
+    /// 一覧の窓の座標の名前
+    static let listSpace = "spotIndex.list.space"
 
     /// 段を作り直す材料。**body のたびに全件を束ね直さない**（確かめ役の指摘・2026-11-11）
     private struct Inputs: Equatable {
@@ -117,10 +160,37 @@ struct OfficialSpotIndexView: View {
         }
     }
 
+    private var filtering: Bool { !MapSearch.fold(query).isEmpty }
+
+    /// 段が開いているか。県の一覧は見出しが無いのでいつも開く。絞っている間は絞っている間の開け閉め
+    private func isOpen(_ section: RegionList.Section, among count: Int) -> Bool {
+        if Self.isPrefecture(scope) { return true }
+        let fallback = SpotIndexFolds.defaultOpen(scope: scope, sectionCount: count, filtering: filtering)
+        return (filtering ? filterFolds : folds).isOpen(section.id, default: fallback)
+    }
+
+    private func toggle(_ section: RegionList.Section, among count: Int) {
+        let fallback = SpotIndexFolds.defaultOpen(scope: scope, sectionCount: count, filtering: filtering)
+        if filtering {
+            filterFolds.toggle(section.id, default: fallback)
+        } else {
+            folds.toggle(section.id, default: fallback)
+            foldStore.save(folds, for: scope)
+        }
+    }
+
+    /// 見ていた位置を覚える（画面を離れたとき・アプリが裏へ回ったとき）。絞っている間の位置は覚えない
+    private func saveAnchor(_ sections: [RegionList.Section]) {
+        guard built != nil, !filtering, SpotIndexFolds.remembersPosition(scope) else { return }
+        folds.anchor = top.id
+        foldStore.save(folds, for: scope)
+    }
+
     var body: some View {
         let source = detailed ?? spots
         let sections = built ?? []
-        let rows = sections.flatMap(\.spots)
+        // 開いている段の行（閉じた段の行は描かないので、丸写真の詳細も読まない）
+        let rows = sections.filter { isOpen($0, among: sections.count) }.flatMap(\.spots)
         let needs = SpotDetailNeeds.mapSpotList(rows, through: depth.depth(query: query, category: nil))
         ScrollViewReader { proxy in
             VStack(spacing: 0) {
@@ -153,15 +223,18 @@ struct OfficialSpotIndexView: View {
                                     .padding(.bottom, JPSpace.xs)
                             }
                             ForEach(sections) { section in
-                                // 県の見出しは全国と地方の一覧（県の一覧は見出しが題と同じなので置かない）
+                                let open = isOpen(section, among: sections.count)
+                                // 県・国の見出しは全国と地方の一覧（県の一覧は見出しが題と同じなので置かない）。
+                                // 押すと閉じる・開く（地図の「リスト」と同じ部品）。跳ぶ先と覚える位置の目印
                                 if !Self.isPrefecture(scope) {
-                                    // 県の見出し（真鍮の眉と消える線・黒地の上）。跳ぶ先の目印
-                                    JPEyebrowLine(section.title, trailing: SpotPrefectureIndex.countLabel(section.spots.count))
-                                        .padding(.top, JPSpace.l)
-                                        .padding(.bottom, JPSpace.xs)
-                                        .id(section.id)
+                                    RegionFoldHeader(title: section.title, count: RegionList.countLabel(section),
+                                                     open: open, identifier: "spotIndex.section") {
+                                        toggle(section, among: sections.count)
+                                    }
+                                    .id(section.id)
+                                    .modifier(TracksTop(id: section.id, box: top))
                                 }
-                                ForEach(section.spots) { row in
+                                ForEach(open ? section.spots : []) { row in
                                     NavigationLink {
                                         OfficialSpotView(spot: row.spot, spots: source, photos: photos,
                                                          photosKnown: photosKnown)
@@ -170,6 +243,10 @@ struct OfficialSpotIndexView: View {
                                     }
                                     .buttonStyle(.plain)
                                     .accessibilityIdentifier("spotIndex.row")
+                                    .id(row.id)
+                                    // 県の一覧は位置を覚えないので書かない
+                                    .modifier(TracksTop(id: row.id,
+                                                        box: SpotIndexFolds.remembersPosition(scope) ? top : nil))
                                     .onAppear {
                                         guard let index = rows.firstIndex(where: { $0.id == row.id }) else { return }
                                         let next = depth.seen(index, query: query, category: nil)
@@ -183,8 +260,20 @@ struct OfficialSpotIndexView: View {
                     .padding(.top, JPSpace.xs)
                     .padding(.bottom, JPSpace.xl)
                 }
+                .coordinateSpace(.named(Self.listSpace))
                 .scrollDismissesKeyboard(.immediately)
                 .accessibilityIdentifier("spotIndex.list")
+                // 開き直したとき: 覚えた位置へ1度だけ戻す（閉じた段の中の行なら、その段の見出しへ）
+                .task(id: built != nil) {
+                    guard built != nil, !restored else { return }
+                    restored = true
+                    guard let target = SpotIndexFolds.restoreTarget(folds.anchor, in: sections,
+                                                                    isOpen: { isOpen($0, among: sections.count) })
+                    else { return }
+                    // 段を描き終えてから跳ぶ
+                    await Task.yield()
+                    proxy.scrollTo(target, anchor: .top)
+                }
             }
         }
         .webScreen()
@@ -192,8 +281,18 @@ struct OfficialSpotIndexView: View {
         .navigationBarTitleDisplayMode(.inline)
         // 許可済みのときだけ・まだ一度も取っていないときだけ（戻るたびに取り直して並びを動かさない）
         .onAppear { location.locateIfAllowed() }
-        .onAppear { if built == nil { counter.refresh(photos, links: links); rebuild() } }
+        .onAppear {
+            guard built == nil else { return }
+            // 覚えた開け閉めは段を作る前に読む（既定の形を一瞬出してから閉じ直さない）
+            folds = foldStore.load(scope)
+            counter.refresh(photos, links: links)
+            rebuild()
+        }
         .onChange(of: inputs) { _, _ in rebuild() }
+        // 絞る字を替えたら、絞っている間の開け閉めは既定（開く）に戻す
+        .onChange(of: query) { _, _ in filterFolds = SpotIndexFolds() }
+        .onDisappear { saveAnchor(built ?? []) }
+        .onChange(of: scenePhase) { _, phase in if phase != .active { saveAnchor(built ?? []) } }
         // 写真が後から届いた（探すの読み込みが一覧を開いた後に終わった）・結びが変わったら数え直す
         .onChange(of: SpotPrefectureIndex.PhotoCounter.key(photos, links: links)) { _, _ in
             counter.refresh(photos, links: links)
@@ -247,5 +346,31 @@ struct OfficialSpotIndexView: View {
             .padding(.horizontal, JPSpace.gutter)
         }
         .padding(.vertical, -PillChip.tapSlack)
+    }
+}
+
+/// 見出しと行が、一覧の窓の中での自分の上下の位置を箱に書く（`OfficialSpotIndexView.TopId`・覚える位置を決める）。
+/// 箱は画面を描き直さないので、流している間に一覧の body は走らない
+private struct TracksTop: ViewModifier {
+    let id: String
+    /// nil なら書かない（県の一覧の行）
+    let box: OfficialSpotIndexView.TopId?
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if let box {
+            content
+                .background {
+                    GeometryReader { geometry in
+                        let frame = geometry.frame(in: .named(OfficialSpotIndexView.listSpace))
+                        Color.clear
+                            .onAppear { box.place(id, minY: frame.minY, maxY: frame.maxY) }
+                            .onChange(of: frame.minY) { _, _ in box.place(id, minY: frame.minY, maxY: frame.maxY) }
+                    }
+                }
+                .onDisappear { box.leave(id) }
+        } else {
+            content
+        }
     }
 }
