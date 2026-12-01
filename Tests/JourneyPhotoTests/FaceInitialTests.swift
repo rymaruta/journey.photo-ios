@@ -46,6 +46,9 @@ final class FaceInitialTests: XCTestCase {
         for item in table.cases {
             let got = FaceInitial.of(displayName: item.displayName, username: item.username)
             XCTAssertEqual(got, item.expect, item.why)
+            // 字の並びまで同じ（`String` の `==` は正準等価で比べるので、NFC にまとめていなくても通ってしまう）
+            XCTAssertEqual(got.map { Array($0.unicodeScalars) }, item.expect.map { Array($0.unicodeScalars) },
+                           "\(item.why): 字の並びが違う（NFC にまとめていない）")
             // 書記素で1字（`==` は正準等価で比べるので、数も見る）
             if let got { XCTAssertEqual(got.count, 1, "\(item.why): 1字でない") }
         }
