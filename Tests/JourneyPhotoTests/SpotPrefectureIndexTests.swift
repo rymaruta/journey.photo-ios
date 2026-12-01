@@ -138,15 +138,59 @@ final class SpotPrefectureIndexTests: XCTestCase {
         XCTAssertTrue(OfficialSpotIndexView.shown(scoped, scope: .prefecture("京都府")).isEmpty)
     }
 
-    /// 跳ぶチップは段のある地方だけ（北から）と「海外」。行き先はその地方で最初の段
+    /// 跳ぶチップは段のある地方だけ（北から）と、海外の地域（ヨーロッパから）。行き先はその地方で最初の段
     func testJumpsPointAtFirstSectionOfRegion() throws {
         let national = SpotPrefectureIndex.nationalSections(
             RegionList.sections(photos: [], spots: try spots(), from: nil))
         let jumps = SpotPrefectureIndex.jumps(national)
-        XCTAssertEqual(jumps.map(\.id), ["北海道", "関東", "近畿", "abroad"])
+        XCTAssertEqual(jumps.map(\.id), ["北海道", "関東", "近畿", "world:ヨーロッパ"])
         XCTAssertEqual(jumps.map(\.target), ["pref:北海道", "pref:東京都", "pref:京都府", "country:フランス"])
-        XCTAssertEqual(jumps.last?.title, L("海外", "Outside Japan"))
+        XCTAssertEqual(jumps.last?.title, L("ヨーロッパ", "Europe"))
         XCTAssertEqual(jumps.map(\.targetTitle), ["北海道", "東京都", "京都府", "フランス"])
+    }
+
+    /// 海外の国は地域順（ヨーロッパ → 北米 → … → アジア）、地域の中は人気順。表に無い国は最後で、「海外」のチップが付く
+    func testCountriesFollowWorldRegionOrderAndAsiaComesLast() throws {
+        func country(_ name: String, _ slug: String) throws -> OfficialSpot {
+            try spot(slug, prefecture: nil, lat: 10, lng: 10, country: name)
+        }
+        let list = [try country("台湾", "tw"), try country("アメリカ", "us"), try country("イタリア", "it"),
+                    try country("フランス", "fr"), try country("ブータン", "bt")]
+        let national = SpotPrefectureIndex.nationalSections(RegionList.sections(photos: [], spots: list, from: nil))
+        XCTAssertEqual(national.map(\.title), ["フランス", "イタリア", "アメリカ", "台湾", "ブータン"])
+        XCTAssertEqual(SpotPrefectureIndex.jumps(national).map(\.id),
+                       ["world:ヨーロッパ", "world:北米", "world:アジア", "abroad"])
+    }
+
+    /// 探すの写真の海外のチップ: 地域はヨーロッパから・アジアは後ろ、札は人気の順。表に無い国は最後の「海外のほか」
+    func testWorldGroupsOrderAreasAndCountries() throws {
+        let list = [try spot("tw", prefecture: nil, lat: 25, lng: 121, country: "台湾"),
+                    try spot("us", prefecture: nil, lat: 40, lng: -74, country: "アメリカ"),
+                    try spot("it1", prefecture: nil, lat: 41, lng: 12, country: "イタリア"),
+                    try spot("it2", prefecture: nil, lat: 41.5, lng: 12.5, country: "イタリア"),
+                    try spot("fr", prefecture: nil, lat: 48, lng: 2, country: "フランス"),
+                    try spot("bt", prefecture: nil, lat: 27, lng: 90, country: "ブータン"),
+                    try spot("kyoto", prefecture: "京都府", lat: 35, lng: 135.7)]
+        let built = SpotPrefectureIndex.groupsWithWorld(spots: list)
+        XCTAssertEqual(built.groups.map(\.region.name), ["近畿"])
+        XCTAssertEqual(built.world.map(\.id), ["world:ヨーロッパ", "world:北米", "world:アジア", "world:その他"])
+        XCTAssertEqual(built.world[0].cards.map(\.prefecture), ["フランス", "イタリア"])
+        XCTAssertEqual(built.world[0].count, 3)
+        XCTAssertEqual(built.world[3].title, L("海外のほか", "Other countries"))
+        // 地域の印は日本の地方の名前と混ざらない・選べる
+        XCTAssertEqual(SpotPrefectureIndex.selectedWorld("world:北米", in: built.world)?.cards.map(\.prefecture), ["アメリカ"])
+        XCTAssertNil(SpotPrefectureIndex.selectedWorld("近畿", in: built.world))
+        XCTAssertNil(SpotPrefectureIndex.selected("world:北米", in: built.groups))
+    }
+
+    /// 国の札を押した先は、その国だけの一覧（県の一覧と同じく見出しを置かない）
+    func testCountryScopeShowsOnlyThatCountry() throws {
+        let list = [try spot("fr", prefecture: nil, lat: 48, lng: 2, country: "フランス"),
+                    try spot("it", prefecture: nil, lat: 41, lng: 12, country: "イタリア")]
+        let sections = RegionList.sections(photos: [], spots: list, from: nil)
+        let shown = OfficialSpotIndexView.shown(sections, scope: .country("イタリア"))
+        XCTAssertEqual(shown.flatMap(\.spots).map(\.spot.slug), ["it"])
+        XCTAssertTrue(OfficialSpotIndexView.isPrefecture(.country("イタリア")))
     }
 
     /// 表紙の詳細は、表紙の無い札の「まだ索引だけで、索引が写真ありと言う行」だけを読む

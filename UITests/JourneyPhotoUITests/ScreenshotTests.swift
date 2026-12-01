@@ -3801,8 +3801,13 @@ final class ScreenshotTests: JPUITestCase {
             jumps.element(boundBy: 0).swipeLeft()
             Thread.sleep(forTimeInterval: 1)
             var jump: XCUIElement?
-            for i in stride(from: jumps.count - 1, through: 1, by: -1) where jumps.element(boundBy: i).isHittable {
-                jump = jumps.element(boundBy: i)
+            // 画面の外へ送られたチップは `isHittable` が「押す点が無い」の失敗で落ちる（海外の地域のチップが増えて、
+            // 1回送っても右の端が外に残るようになった・2026-11-30 の run 46380652377 の log）。枠が画面の中かで見る
+            let windowWidth = app.windows.firstMatch.frame.width
+            for i in stride(from: jumps.count - 1, through: 1, by: -1) {
+                let chip = jumps.element(boundBy: i)
+                guard chip.exists, chip.frame.minX >= 0, chip.frame.maxX <= windowWidth else { continue }
+                jump = chip
                 break
             }
             if let jump, let target = jump.value as? String, !target.isEmpty {

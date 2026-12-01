@@ -9,6 +9,8 @@ enum SpotIndexScope: Hashable {
     case prefecture(String)
     /// 地方（`PrefectureRegions.Region.name`）。探すの段の地図の札の「すべて見る」から
     case region(String)
+    /// 日本の外の国（探すの段の写真の札から・台帳の日本語表記。2026-11-29）
+    case country(String)
     /// 全国（段の見出しの「すべて見る」から）
     case all
 }
