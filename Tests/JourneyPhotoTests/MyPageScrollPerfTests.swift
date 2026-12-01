@@ -141,18 +141,23 @@ final class MyPageScrollPerfTests: XCTestCase {
     }
 
     /// 🔴 URL の無い写真は写真の記号（読み込み中の輪を回し続けない）
+    @MainActor
     func testMissingURLShowsThePhotoSymbol() throws {
         XCTAssertEqual(DownsampledImagePhase.of(hasImage: false, failed: false, hasURL: false), .failed,
                        "URL が無いのに読み込み中の輪を出す")
         XCTAssertEqual(DownsampledImagePhase.of(hasImage: false, failed: false, hasURL: true), .loading)
         XCTAssertEqual(DownsampledImagePhase.of(hasImage: false, failed: true, hasURL: true), .failed)
         XCTAssertEqual(DownsampledImagePhase.of(hasImage: true, failed: true, hasURL: false), .image)
-        let image = try source("Sources/JourneyPhoto/Features/Common/DownsampledRemoteImage.swift")
-        XCTAssertTrue(image.contains("} else if DownsampledImagePhase.of(hasImage: false, failed: failed || knownMissing, hasURL: url != nil) == .failed {"))
-        let load = String(image[try XCTUnwrap(image.range(of: "private func load() async {")).lowerBound...].prefix(700))
-        // 見本で読めない URL も同じ枝ですぐ出せないと決める（`failsAtOnce`・2026-11-28）
-        XCTAssertTrue(load.contains("guard let url, !Self.failsAtOnce(url), !knownMissing else {\n            if !failed {\n                failed = true"),
+        // 読み込みの頭で、取りに行かずに出せないと決める（URL が無い・見本で読めない・「無い」と覚えている）
+        XCTAssertTrue(DownsampledRemoteImage.settlesAtOnce(nil, missingMemory: nil, demo: false),
                       "URL が無いときに出せないと決めていない")
+        let url = try XCTUnwrap(URL(string: "https://example.test/u/p1.jpg"))
+        XCTAssertFalse(DownsampledRemoteImage.settlesAtOnce(url, missingMemory: nil, demo: false), "URL があるのに読まない")
+        let missing = MissingImageMemory()
+        XCTAssertFalse(DownsampledRemoteImage.settlesAtOnce(url, missingMemory: missing, demo: false))
+        missing.insert(url)
+        XCTAssertTrue(DownsampledRemoteImage.settlesAtOnce(url, missingMemory: missing, demo: false),
+                      "「無い」と言われた URL をまた取りに行く")
     }
 
     /// 🔴 旅の記録のタブの行を待つのは共通の助け（長めに待ち、出なければタブを押し直す）。

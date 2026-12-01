@@ -26,6 +26,7 @@ final class FaceInitialTests: XCTestCase {
     override func setUp() {
         super.setUp()
         FaceImage.missing.removeAll()
+        FaceImage.setOwner(userId: nil)
         AppConfig.testOverrides = ["JPEnvironmentName": "staging", "JPSiteBaseURL": "https://example.test",
                                    "JPUserApiBaseURL": "https://api.example.test", "JPCognitoUserPoolId": "ap-northeast-1_TEST",
                                    "JPCognitoClientId": "testclient", "JPCognitoRegion": "ap-northeast-1"]
@@ -33,6 +34,7 @@ final class FaceInitialTests: XCTestCase {
 
     override func tearDown() {
         FaceImage.missing.removeAll()
+        FaceImage.setOwner(userId: nil)
         AppConfig.testOverrides = nil
         super.tearDown()
     }
@@ -110,6 +112,96 @@ final class FaceInitialTests: XCTestCase {
         FaceImage.missing.insert(mine)
         DownsampledRemoteImage.removeAllMemory()
         XCTAssertFalse(FaceImage.missing.contains(mine), "ログアウトのあとに前の人の覚えが残る")
+    }
+
+    /// 🔴 「無い」の覚えは60秒まで（CDN が 404 を約10秒覚えている間に覚え直しても、アプリを開き直さずに写真に替わる）
+    func testMissingMemoryExpires() throws {
+        var clock = Date(timeIntervalSince1970: 1_000)
+        let memory = MissingImageMemory(now: { clock })
+        XCTAssertEqual(memory.lifetime, 60)
+        let a = try XCTUnwrap(URL(string: "https://example.test/profiles/a"))
+        memory.insert(a)
+        clock.addTimeInterval(59)
+        XCTAssertTrue(memory.contains(a), "60秒より前に取りに行き直している")
+        clock.addTimeInterval(2)
+        XCTAssertFalse(memory.contains(a), "60秒を過ぎても「無い」のまま（顔写真を入れた人が頭文字のまま残る）")
+        // 覚え直したら、そこから60秒
+        memory.insert(a)
+        clock.addTimeInterval(30)
+        XCTAssertTrue(memory.contains(a))
+    }
+
+    /// 🔴 自分の顔は「無い」を覚えない（`?v=` 付きも）。ログインの人が替われば、前の人の顔はまた覚える
+    func testOwnFaceIsNeverRememberedAsMissing() throws {
+        let mine = try XCTUnwrap(UserProfile.profileAssetURL(userId: "me", suffix: nil, cacheBust: nil))
+        let mineV = try XCTUnwrap(UserProfile.profileAssetURL(userId: "me", suffix: nil, cacheBust: "abc"))
+        let other = try XCTUnwrap(UserProfile.profileAssetURL(userId: "you", suffix: nil, cacheBust: nil))
+        // ログインの前に覚えていた分も、ログインで消える
+        FaceImage.missing.insert(mine)
+        FaceImage.setOwner(userId: "me")
+        XCTAssertFalse(FaceImage.missing.contains(mine))
+        FaceImage.missing.insert(mine)
+        FaceImage.missing.insert(mineV)
+        FaceImage.missing.insert(other)
+        XCTAssertFalse(FaceImage.missing.contains(mine), "自分の顔を「無い」と覚えた（顔写真を入れた直後に頭文字のまま残る）")
+        XCTAssertFalse(FaceImage.missing.contains(mineV))
+        XCTAssertTrue(FaceImage.missing.contains(other), "ほかの人の顔は覚える")
+        FaceImage.setOwner(userId: nil)
+        FaceImage.missing.insert(mine)
+        XCTAssertTrue(FaceImage.missing.contains(mine))
+    }
+
+    /// 🔴 頭文字は自分で地の丸（`WebTheme.card`）と白 12% の縁を敷く。地を塗らない画面・明るい写真の上でも読める
+    /// （2026-12-01 確かめ役の指摘: ストーリーの見出しなどで白い字だけが浮いていた）
+    #if !os(Linux)
+    func testInitialMarkDrawsItsOwnGround() throws {
+        let side = 40
+        let view = FaceInitialMark(initial: "み")
+            .frame(width: CGFloat(side), height: CGFloat(side))
+            .background(Color.white) // 明るい写真の上
+        let renderer = ImageRenderer(content: view)
+        renderer.scale = 1
+        let image = try XCTUnwrap(renderer.cgImage)
+        XCTAssertEqual(image.width, side)
+        var rgba = [UInt8](repeating: 0, count: side * side * 4)
+        let context = try XCTUnwrap(CGContext(data: &rgba, width: side, height: side, bitsPerComponent: 8,
+                                              bytesPerRow: side * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.draw(image, in: CGRect(x: 0, y: 0, width: side, height: side))
+        // 上から数えた行（CGContext の並びは上の行から）
+        func red(_ x: Int, _ y: Int) -> Int { Int(rgba[(y * side + x) * 4]) }
+        let ground = Int((BrandPalette.surface >> 16) & 0xFF)
+        // 丸の内側で字の無い所（上の縁の少し内）は地の色
+        XCTAssertLessThan(abs(red(side / 2, 4) - ground), 8, "頭文字の地が無い（白い字だけが浮く）")
+        XCTAssertLessThan(abs(red(4, side / 2) - ground), 8)
+        // 丸の外（角）は下の色のまま（四角く塗らない）
+        XCTAssertGreaterThan(red(0, 0), 240, "地を四角く塗っている")
+        // 縁は地より明るい（白 12%: 0x0E → 約 0x2B）
+        XCTAssertGreaterThan(red(side / 2, 0), red(side / 2, 4) + 10, "地の丸の内側の縁が無い")
+        XCTAssertEqual(FaceInitialMark.rimOpacity, 0.12)
+        XCTAssertEqual(FaceInitialMark.rimWidth, 1)
+    }
+    #endif
+
+    /// UI テストの見本の通信: `-JPPreviewFaceSamples` で、見た人とユーザー検索に顔写真の無い人を返す（頭文字の地を撮る）
+    func testPreviewFaceSamplesAnswerViewersAndSearch() async throws {
+        let viewers = await PreviewBackend.reply(method: "GET", route: ["stories", "s1", "viewers"], body: nil, userId: "me",
+                                                 stories: true, faceSamples: true, publicLikes: { _ in nil })
+        let decoded = try JSONDecoder().decode([String: [StoryViewer]].self, from: viewers.body)["viewers"] ?? []
+        XCTAssertEqual(decoded.map(\.userId), ["preview-face-1", "preview-face-2", "preview-face-3"])
+        XCTAssertEqual(decoded.map { FaceInitial.of(displayName: $0.displayName, username: nil) }, ["み", "K", nil])
+        let search = await PreviewBackend.reply(method: "GET", route: ["users", "search"], body: nil, userId: nil,
+                                                faceSamples: true, publicLikes: { _ in nil })
+        let users = try XCTUnwrap(JSONSerialization.jsonObject(with: search.body) as? [String: Any])["users"] as? [[String: Any]]
+        XCTAssertEqual(users?.count, 3)
+        XCTAssertEqual(users?.last?["username"] as? String, "sora")
+        // 旗が無ければ今までどおり（見た人は空・検索は答えない）
+        let quiet = await PreviewBackend.reply(method: "GET", route: ["stories", "s1", "viewers"], body: nil, userId: "me",
+                                               stories: true, publicLikes: { _ in nil })
+        XCTAssertEqual(try JSONDecoder().decode([String: [StoryViewer]].self, from: quiet.body)["viewers"], [])
+        let off = await PreviewBackend.reply(method: "GET", route: ["users", "search"], body: nil, userId: nil,
+                                             publicLikes: { _ in nil })
+        XCTAssertNotEqual(off.status, 200)
     }
 
     /// 🔴 404 だけを「無い」とする（通信の失敗・500・403 は今までどおり読み直す）
