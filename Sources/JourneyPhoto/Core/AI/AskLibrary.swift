@@ -101,7 +101,9 @@ struct AskLibrary {
             w = String(w.dropLast(tail.count))
             break
         }
-        let fillers: Set<String> = ["観光スポット", "スポット", "観光", "観光地", "所", "場所", "おすすめ", "オススメ", "旅行プラン", "プラン"]
+        // 2026-12-01 判断: 語が当たらないと札を出さないので、探す物でない言い回し（「撮影地」「見どころ」）も語にしない
+        let fillers: Set<String> = ["観光スポット", "スポット", "観光", "観光地", "所", "場所", "おすすめ", "オススメ", "旅行プラン", "プラン",
+                                    "撮影地", "見どころ", "観光名所", "名所"]
         guard !w.isEmpty, !fillers.contains(w), !SearchSentence.fillerWords.contains(w) else { return nil }
         return w
     }
@@ -119,9 +121,10 @@ struct AskLibrary {
         }
         if !q.filter.isEmpty { pool = ShootingTime.spots(pool, filter: q.filter) }
         if let keyword = q.keyword, !keyword.isEmpty {
-            let hit = pool.filter { Self.matches($0, keyword: keyword) }
-            // 語で1件も当たらなければ、語は使わない（「きれいな」のような言い回しで0件にしない）
-            if !hit.isEmpty { pool = hit }
+            // 2026-12-01 判断: 語で1件も当たらなければ札を出さない（前は語を外して、頼みと関係ない所を並べていた）。
+            // 言い回し（「きれいな」）は語にしない（`keywordWord`）。0件の答えは「観光スポットの情報に〜とある所はありません」と言い、
+            // 語を外した言い替えを出す（`relaxed`）
+            pool = pool.filter { Self.matches($0, keyword: keyword) }
         }
         var picks = pool.map { Pick(spot: $0, distanceKm: distance(to: $0)) }
         if q.near, here != nil {
@@ -147,6 +150,17 @@ struct AskLibrary {
         if next.near { next.near = false; return next }
         if next.season != nil, next.place != nil { next.season = nil; return next }
         return nil
+    }
+
+    /// 探す語に合う所が無いときの1行（端末の AI の道具が返す。札も出さない）
+    static func noKeywordLine(_ keyword: String) -> String {
+        L("観光スポットの情報に「\(keyword)」とある所はありません。", "No spots in our spot info mention \(keyword).")
+    }
+
+    /// 前の答えの札の観光スポットだけの棚（「この中で朝に向く所は？」・2026-12-01 判断）。並びは札の順
+    func narrowed(to spotIds: [String]) -> AskLibrary {
+        let byId = Dictionary(spots.map { ($0.spotId, $0) }, uniquingKeysWith: { a, _ in a })
+        return AskLibrary(spots: spotIds.compactMap { byId[$0] }, photos: photos, wishlist: wishlist, trips: trips, here: here)
     }
 
     /// 言い替えの文（「沖縄で冬に向く所」）

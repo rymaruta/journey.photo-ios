@@ -181,8 +181,9 @@ struct AskThreadView: View {
                 case .empty:
                     emptyState(exchange)
                 case .failed:
-                    ErrorBanner(title: a.kind == .plan ? a.text : AskText.failedTitle,
-                                message: a.kind == .plan ? L("もう一度押すと作り直します。", "Tap to try again.") : AskText.failedDetail) {
+                    // 旅行プランは作り直し、AI が答えられなかった回は聞き直し（2026-12-01 判断・`AskText.failedBanner`）
+                    let banner = AskText.failedBanner(a)
+                    ErrorBanner(title: banner.title, message: banner.message) {
                         onFollowUp(exchange.question)
                     }
                 default:

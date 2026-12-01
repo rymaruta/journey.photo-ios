@@ -78,14 +78,28 @@ final class AskFormTests: XCTestCase {
         XCTAssertTrue(AskLeadCheck.hasUnknownPlace("架空寺がおすすめです。", shown: shown, ledger: ledger))
         XCTAssertFalse(AskLeadCheck.hasUnknownPlace("お寺の多い町です。", shown: shown, ledger: ledger), "「お寺」を場所の名前とした")
         XCTAssertFalse(AskLeadCheck.hasUnknownPlace("秋の京都なら、東山の寺が向いています。", shown: shown, ledger: ledger))
-        XCTAssertEqual(AskLeadCheck.safeLead("架空滝が見頃です。", shown: shown, ledger: ledger, season: "秋"), "秋に向く所を1つ選びました。")
-        XCTAssertEqual(AskLeadCheck.safeLead("池に映る紅葉で知られる寺です。", shown: shown, ledger: ledger, season: "秋"),
+        XCTAssertEqual(AskLeadCheck.cardLead("架空滝が見頃です。", shown: shown, ledger: ledger, season: "秋"), "秋に向く所を1つ選びました。")
+        XCTAssertEqual(AskLeadCheck.cardLead("池に映る紅葉で知られる寺です。", shown: shown, ledger: ledger, season: "秋"),
                        "池に映る紅葉で知られる寺です。")
-        // 2026-11-21 判断（確かめ役の指摘）: 札の無い答え（文だけ、形が読めなかった）も台帳全体と照らす
-        XCTAssertEqual(AskLeadCheck.safeLead("架空寺の話です。", shown: [], ledger: ledger, season: nil), AskLeadCheck.unknownPlaceLine)
-        XCTAssertEqual(AskLeadCheck.safeLead("永観堂は紅葉の寺です。", shown: [], ledger: ledger, season: nil), "永観堂は紅葉の寺です。",
-                       "台帳にある名前の文を替えた")
-        XCTAssertEqual(AskLeadCheck.safeLead("太陽は画面の端に置きます。", shown: [], ledger: ledger, season: nil), "太陽は画面の端に置きます。")
+        // 2026-12-01 判断: 札の無い文だけの答えは替えない（前は「観光スポットの情報に無い場所なので、ここでは答えられません。」に替え、
+        // 「金閣寺はどうやって作られたの？」のような質問が答えにならなかった）
+        XCTAssertEqual(AskLeadCheck.cardLead("金閣寺は室町時代に建てられました。", shown: [], ledger: ledger, season: nil),
+                       "金閣寺は室町時代に建てられました。")
+        // 札の理由は、台帳に無い名前を含むものだけ外す
+        let reasons = AskLeadCheck.knownReasons(["sp_eikando": "架空寺から歩けます。", "sp_yashima": "夕日が見えます。"],
+                                                shown: shown, ledger: ledger)
+        XCTAssertEqual(reasons, ["sp_yashima": "夕日が見えます。"])
+    }
+
+    /// 2026-12-01 判断: 「駅」と一般の語（国立公園、日本庭園）は場所の名前にしない。地域名は前の部分が合えばよい
+    func testPlaceNamesSkipStationsGenericWordsAndRegionPrefixes() throws {
+        let ledger = try AskSamples.ledger()
+        XCTAssertTrue(AskLeadCheck.placeNames(in: "京都駅から歩けます。").isEmpty, "駅を場所の名前とした")
+        XCTAssertTrue(AskLeadCheck.placeNames(in: "美しい日本庭園です。").isEmpty)
+        XCTAssertTrue(AskLeadCheck.placeNames(in: "国立公園の中にあります。").isEmpty)
+        XCTAssertFalse(AskLeadCheck.hasUnknownPlace("高松市の公園です。", shown: [], ledger: ledger), "地域名の前の部分が合う")
+        XCTAssertFalse(AskLeadCheck.hasUnknownPlace("高松温泉でひと休み。", shown: [], ledger: ledger), "「高松市」の前の部分「高松」が合う")
+        XCTAssertTrue(AskLeadCheck.hasUnknownPlace("架空温泉でひと休み。", shown: [], ledger: ledger))
     }
 
     // MARK: - 一手（アプリが決める・押しても AI は呼ばない）

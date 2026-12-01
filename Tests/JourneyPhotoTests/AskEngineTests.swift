@@ -250,8 +250,9 @@ final class AskEngineTests: XCTestCase {
         XCTAssertTrue(e.photosById.isEmpty)
     }
 
-    /// 控えに残すのは AI で答えた回と断った回だけ。ログインしていない回の答えは残さず、入ったあとは AI で答え直す
-    func testOnlyAIAndRefusedAnswersAreKept() async throws {
+    /// 控えに残すのは AI で答えた回だけ。ログインしていない回の答えは残さず、入ったあとは AI で答え直す。
+    /// 2026-12-01 判断: 断った回も残さない（断りの決まりを直したあと、同じ日でも聞き直せるように）
+    func testOnlyAIAnswersAreKept() async throws {
         var setup = Setup()
         setup.signedIn = false
         let calls = Calls()
@@ -264,7 +265,10 @@ final class AskEngineTests: XCTestCase {
         XCTAssertEqual(calls.reserves.count, 1, "言葉の表の答えを控えから出して、AI で答え直さなかった")
         XCTAssertEqual(e.thread.first?.answer.engine, .device)
         XCTAssertEqual(AskEngine.keepable([AskExchange(question: "a", answer: AskAnswer(engine: .refused)),
-                                           AskExchange(question: "b", answer: AskAnswer(engine: .table))]).count, 1)
+                                           AskExchange(question: "b", answer: AskAnswer(engine: .table))]).count, 0,
+                       "断った回を控えに残した")
+        XCTAssertEqual(AskEngine.keepable([AskExchange(question: "a", answer: AskAnswer(engine: .device)),
+                                           AskExchange(question: "b", answer: AskAnswer(engine: .refused))]).count, 1)
     }
 
     /// 端末の AI が無い iPhone: 無料（serverAllowed=false）は言葉の表、Pro だけサーバーの AI。

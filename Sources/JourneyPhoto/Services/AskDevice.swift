@@ -9,9 +9,11 @@ import FoundationModels
 ///   観光スポットの台帳、公開の写真、その人の行きたい場所、その人の旅行プラン、使い方の頁（`AskLibrary`）。
 ///   **作りの資料、コード、設定、DM、ほかの人の非公開の物を読む道具は作らない**（CLAUDE.md・絶対）
 /// - 引いたものは `AskCollector` に残し、答えの下に札で見せる。何も引かなかった答えは「一般的な答え」
-/// - 指示には答えないもの（`AskGuard.safetyInstructions`）を書き、利用者の文と台帳の文はデータとして囲む
+/// - 指示には答えないもの（`AskGuard.safetyInstructions`）を書き、台帳の文、写真、前のやりとりはデータとして囲む。
+///   質問は囲まずに渡す（質問には答え、質問の中の、決まりを変える頼みには従わない・2026-12-01 判断）
 /// - 答えの文は呼び手（`AskEngine`）が見張り（`AskGuard.screened`）を通してから出す
-/// - 文脈は 4,096 トークン。直前の2往復だけを渡す
+/// - 文脈は 4,096 トークン。直前の2往復だけを渡す。文脈が長すぎて落ちたら、前のやりとりを外し、道具が返す行を
+///   `retryLines` 件に減らして、もう1回だけ端末で試す（回数は答えを出す直前に1回だけ取るので増えない）
 enum AskDevice {
 
     struct Result {
@@ -34,7 +36,9 @@ enum AskDevice {
         あなたは日本の旅と写真のアプリの案内係です。今日は\(today)です。
         利用者の質問に、日本語で答えます。最初に答えの種類（kind）を決めます: 観光スポットをすすめるときは cards、
         2つ以上を比べるときは compare、使い方の手順は steps、写真のことは photos、それ以外は text です。
-        答えの文（lead）ははじめの1〜2文、60字までにします。箇条書きにしません。次に聞けることは書きません。
+        答えの文（lead）の長さは種類で変えます。cards、compare、photos のときは、はじめの1〜2文、60字までにし、箇条書きにしません。
+        text と steps のときは、300字までで質問にきちんと答えます。手順や要点は「- 」で始める短い箇条書きにしてよいです。
+        次に聞けることは書きません。
         観光スポットをすすめるときは、必ず道具 findSpots で台帳から引き、引いた所だけを挙げます。台帳に無い場所を作りません。
         観光スポットごとの理由は lead に書かず、reasons に、道具が返した名前のまま1つずつ、1文で書きます。
         写真のことは findPhotos、利用者自身の行きたい場所は myWishlist、利用者自身の旅行プランは myTrips、
@@ -45,15 +49,35 @@ enum AskDevice {
         """
     }
 
-    /// 渡す文（直前の2往復と質問。どれもデータとして囲む）
-    static func prompt(_ question: String, history: [AskExchange]) -> String {
+    /// 渡す文（直前の2往復と質問）。前のやりとりはデータとして囲む。2026-12-01 判断: 質問は囲まない
+    /// （囲むと、AI が質問をデータとみて答えないことがあった）。区切りの印の字だけは質問から消す（`AskGuard.plain`）。
+    /// 前の答えは、文と挙げた所の名前（`AskContext.answerText`）
+    static func prompt(_ question: String, history: [AskService.Turn]) -> String {
         var lines: [String] = []
-        for e in history.suffix(AskService.historyTurns) {
-            lines.append("前の質問: " + AskGuard.dataBlock(e.question, limit: 200))
-            lines.append("前の答え: " + AskGuard.dataBlock(e.answer.text, limit: 300))
+        for turn in history.suffix(AskService.historyTurns) {
+            lines.append("前の質問: " + AskGuard.dataBlock(turn.question, limit: 200))
+            lines.append("前の答え: " + AskGuard.dataBlock(turn.answer, limit: 400))
         }
-        lines.append("質問: " + AskGuard.dataBlock(question, limit: AskQuery.maxLength))
+        lines.append("質問: " + AskGuard.plain(question, limit: AskQuery.maxLength))
         return lines.joined(separator: "\n")
+    }
+
+    /// 文脈が長すぎて落ちたときに、もう1回試す回で道具が返す行の数
+    static let retryLines = 4
+
+    /// ログに残すエラーの種類の名前（型と、列挙の場合の名前だけ。中身は残さない・2026-12-01 判断）。
+    /// 列挙に付いた値（文脈の説明など）は質問や答えを含みうるので出さない
+    static func errorKind(_ error: Error) -> String {
+        let mirror = Mirror(reflecting: error)
+        let type = String(describing: Swift.type(of: error))
+        guard mirror.displayStyle == .enum else { return type }
+        if let label = mirror.children.first?.label { return "\(type).\(label)" }
+        return "\(type).\(String(describing: error))"
+    }
+
+    /// 文脈（4,096 トークン）を超えて落ちたか（Foundation Models の `exceededContextWindowSize`）
+    static func exceededContext(_ error: Error) -> Bool {
+        errorKind(error).hasSuffix(".exceededContextWindowSize")
     }
 
     /// 決まった形の答えを、文と「- 名前: 理由」の行にそろえる（`AskAnswerShape.shape` が読む形）
@@ -75,39 +99,30 @@ enum AskDevice {
     }
 
     /// 本物（端末の AI）。使えない、失敗、時間切れは nil
-    static func live(_ question: String, history: [AskExchange], library: AskLibrary) async -> Result? {
+    static func live(_ question: String, history: [AskService.Turn], library: AskLibrary) async -> Result? {
         #if canImport(FoundationModels)
         if #available(iOS 26.0, macOS 26.0, *) {
             // 2026-11-23 判断: 頼んだ数（「5選」）と月（「11月下旬」）は文から読み、道具と札の数に使う（AI の読み落としに任せない）
             let asked = AskLibrary.requested(question)
-            let collector = AskCollector(limit: asked.count ?? AskLibrary.maxSpots)
             let box = AskLibraryBox(library, count: asked.count, month: asked.month)
+            let shortBox = AskLibraryBox(library, count: asked.count, month: asked.month, lineLimit: retryLines)
+            let limit = asked.count ?? AskLibrary.maxSpots
             return await withTaskGroup(of: Result?.self) { group in
                 group.addTask {
                     do {
-                        let tools: [any Tool] = [
-                            AskSpotsTool(box: box, collector: collector),
-                            AskPhotosTool(box: box, collector: collector),
-                            AskWishlistTool(box: box, collector: collector),
-                            AskTripsTool(box: box, collector: collector),
-                            AskHelpTool(collector: collector),
-                        ]
-                        let session = LanguageModelSession(model: SystemLanguageModel.default, tools: tools,
-                                                           instructions: instructions(today: todayText()))
-                        // 2026-11-20 判断（札 #663）: 決まった形（はじめの1〜2文と、観光スポットごとの理由）で受ける。
-                        // 受けた形は「文＋- 名前: 理由」の行にそろえ、呼び手が `AskAnswerShape` で札に振り分ける
-                        // （サーバーの答えと同じ道。名前が札に合わない理由は出さない）
-                        let response = try await session.respond(to: prompt(question, history: history),
-                                                                 generating: AskDeviceReply.self,
-                                                                 options: GenerationOptions(temperature: 0.3))
-                        let reply = response.content
-                        let text = AskDevice.joined(lead: reply.lead, reasons: reply.reasons.map { ($0.spotName, $0.reason) })
-                        let snap = collector.snapshot()
-                        return Result(text: text, general: snap.sources.isEmpty,
-                                      picks: snap.picks, photoIds: snap.photoIds, sources: snap.sources, kind: reply.kind)
+                        return try await respond(question, history: history, box: box, collector: AskCollector(limit: limit))
+                    } catch let error where AskDevice.exceededContext(error) {
+                        // 2026-12-01 判断: 文脈が長すぎた。前のやりとりを外し、渡す行を減らして、もう1回だけ試す
+                        print("[ask] device failed \(errorKind(error)), retrying shorter")
+                        do {
+                            return try await respond(question, history: [], box: shortBox, collector: AskCollector(limit: limit))
+                        } catch {
+                            print("[ask] device failed \(errorKind(error))")
+                            return nil
+                        }
                     } catch {
-                        // 中身（質問と答え）はログに残さない。種類だけ
-                        print("[ask] device failed \(type(of: error))")
+                        // 中身（質問と答え）はログに残さない。エラーの種類の名前だけ
+                        print("[ask] device failed \(errorKind(error))")
                         return nil
                     }
                 }
@@ -123,6 +138,34 @@ enum AskDevice {
         #endif
         return nil
     }
+
+    #if canImport(FoundationModels)
+    /// 端末の AI に1回聞く（道具が AI に返す行の数は `box.lineLimit`）
+    @available(iOS 26.0, macOS 26.0, *)
+    private static func respond(_ question: String, history: [AskService.Turn], box: AskLibraryBox,
+                                collector: AskCollector) async throws -> Result {
+        let tools: [any Tool] = [
+            AskSpotsTool(box: box, collector: collector),
+            AskPhotosTool(box: box, collector: collector),
+            AskWishlistTool(box: box, collector: collector),
+            AskTripsTool(box: box, collector: collector),
+            AskHelpTool(collector: collector),
+        ]
+        let session = LanguageModelSession(model: SystemLanguageModel.default, tools: tools,
+                                           instructions: instructions(today: todayText()))
+        // 2026-11-20 判断（札 #663）: 決まった形（頭の文と、観光スポットごとの理由）で受ける。
+        // 受けた形は「文＋- 名前: 理由」の行にそろえ、呼び手が `AskAnswerShape` で札に振り分ける
+        // （サーバーの答えと同じ道。名前が札に合わない理由は出さない）
+        let response = try await session.respond(to: prompt(question, history: history),
+                                                 generating: AskDeviceReply.self,
+                                                 options: GenerationOptions(temperature: 0.3))
+        let reply = response.content
+        let text = AskDevice.joined(lead: reply.lead, reasons: reply.reasons.map { ($0.spotName, $0.reason) })
+        let snap = collector.snapshot()
+        return Result(text: text, general: snap.sources.isEmpty,
+                      picks: snap.picks, photoIds: snap.photoIds, sources: snap.sources, kind: reply.kind)
+    }
+    #endif
 }
 
 /// 道具が引いたものを貯める（答えの下の札）。道具は別の流れから呼ばれるので鍵をかける
@@ -164,10 +207,18 @@ final class AskLibraryBox: @unchecked Sendable {
     /// 頼みの文から読んだ数と月（`AskLibrary.requested`）
     let count: Int?
     let month: Int?
-    init(_ library: AskLibrary, count: Int? = nil, month: Int? = nil) {
+    /// 道具が AI に返す行の数（文脈が長すぎてもう1回試すときだけ `AskDevice.retryLines`。nil なら絞らない）
+    let lineLimit: Int?
+    init(_ library: AskLibrary, count: Int? = nil, month: Int? = nil, lineLimit: Int? = nil) {
         self.library = library
         self.count = count
         self.month = month
+        self.lineLimit = lineLimit
+    }
+
+    /// AI に返す行に絞る（札にはすべて出す）
+    func lines<T>(_ items: [T]) -> [T] {
+        lineLimit.map { Array(items.prefix($0)) } ?? items
     }
 
     /// 道具に渡された条件に、頼みの文から読んだ数と月を重ねる。月を書いた頼みは、AI が選んだ季節より月の季節を使う
@@ -190,7 +241,8 @@ struct AskDeviceReply {
     @Guide(description: "答えの種類", .anyOf(AskAnswerKind.deviceChoices))
     var kind: String
 
-    @Guide(description: "質問への答えの文。はじめの1〜2文、60字まで。箇条書きにしない。観光スポットの理由はここに書かない")
+    // 2026-12-01 判断: 長さは種類で分ける（文だけの答えは 60 字では答えきれず、答えになっていないことがあった）
+    @Guide(description: "質問への答えの文。cards、compare、photos は1〜2文で60字まで、箇条書きにしない。text と steps は300字まで、「- 」で始める短い箇条書きにしてよい。観光スポットの理由はここに書かない")
     var lead: String
 
     @Guide(description: "道具 findSpots が返した観光スポットごとの理由。0〜8個", .maximumCount(8))
@@ -238,9 +290,13 @@ struct AskSpotsTool: Tool {
                           dayPart: SearchSentence.dayPart(choice: arguments.timeOfDay),
                           keyword: Self.word(arguments.keyword), near: arguments.near)
         var picks = lib.pickSpots(q)
+        // 2026-12-01 判断: 探す語（温泉、雪など）に合う所が無いときは、語を外して関係ない所を返さない。無いことを返す
+        if picks.isEmpty, let keyword = q.keyword {
+            return AskLibrary.noKeywordLine(keyword)
+        }
         if picks.isEmpty, let relaxed = AskLibrary.relaxed(q) { picks = lib.pickSpots(relaxed) }
         collector.add(picks: picks, source: .init(kind: .spots, label: AskText.spotsSource))
-        return AskLibrary.spotLines(picks, query: q)
+        return AskLibrary.spotLines(box.lines(picks), query: q)
     }
 
     static func word(_ raw: String) -> String? {
@@ -266,7 +322,7 @@ struct AskPhotosTool: Tool {
     func call(arguments: Arguments) async throws -> String {
         let photos = box.library.pickPhotos(near: [], keyword: AskSpotsTool.word(arguments.keyword))
         collector.add(photoIds: photos.map(\.id), source: .init(kind: .photos, label: L("公開の写真", "Public photos")))
-        return AskLibrary.photoLines(photos)
+        return AskLibrary.photoLines(box.lines(photos))
     }
 }
 
@@ -314,7 +370,7 @@ struct AskTripsTool: Tool {
 @available(iOS 26.0, macOS 26.0, *)
 struct AskHelpTool: Tool {
     let name = "appHelp"
-    let description = "このアプリの使い方の頁を引く（ストーリー、投稿、行きたい場所、メッセージ、アルバムなど）"
+    let description = "このアプリの使い方の頁を引く（ストーリー、投稿、行きたい場所、メッセージ、アルバム、プロフィール、通知、退会、Pro、マップ、作例を重ねて撮るなど）"
     let collector: AskCollector
 
     @Generable
