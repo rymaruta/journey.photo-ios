@@ -1390,12 +1390,12 @@ struct PhotoDetailView: View {
                 StoryAvatar(userId: ownerId,
                             name: AuthorName.shown(profile: model.owner, photoDisplayName: shown.displayName),
                             diameter: Self.authorAvatarSize) {
-                    authorFace(ownerId)
+                    authorFace(ownerId, photoDisplayName: shown.displayName)
                 } plain: {
                     NavigationLink {
                         UserProfileView(userId: ownerId)
                     } label: {
-                        authorFace(ownerId)
+                        authorFace(ownerId, photoDisplayName: shown.displayName)
                             // v2 の板: 40pt（押せる高さは行の 44pt）
                             .frame(width: Self.authorAvatarSize, height: Self.authorAvatarSize)
                             .clipShape(Circle())
@@ -1456,9 +1456,10 @@ struct PhotoDetailView: View {
         }
     }
 
-    /// 作者の顔の写真だけ（枠と丸めは呼ぶ側・`StoryAvatar`）
-    private func authorFace(_ ownerId: String) -> some View {
-        FaceImage(url: UserProfile.profileAssetURL(userId: ownerId, suffix: nil, cacheBust: nil))
+    /// 作者の顔の写真だけ（枠と丸めは呼ぶ側・`StoryAvatar`）。頭文字は作者のプロフィールの名前、読めていなければ写真の名前
+    private func authorFace(_ ownerId: String, photoDisplayName: String?) -> some View {
+        FaceImage(url: UserProfile.profileAssetURL(userId: ownerId, suffix: nil, cacheBust: nil),
+                  name: model.owner?.displayName ?? photoDisplayName, username: model.owner?.username)
     }
 
     private func followButton(_ userId: String, following isFollowing: Bool) -> some View {
@@ -2524,7 +2525,8 @@ struct PhotoDetailView: View {
     private func commentAvatar(_ comment: PhotoComment, size: CGFloat = PhotoDetailView.commentAvatarSize) -> some View {
         // 退会した人は URL を渡さない（顔写真の無い人と同じ人の影・`FaceImage`）
         FaceImage(url: comment.isFromDeletedUser ? nil
-                  : UserProfile.profileAssetURL(userId: comment.uid, suffix: nil, cacheBust: nil))
+                  : UserProfile.profileAssetURL(userId: comment.uid, suffix: nil, cacheBust: nil),
+                  name: comment.isFromDeletedUser ? nil : comment.name)
         .frame(width: size, height: size)
         .clipShape(Circle())
         .accessibilityHidden(true)

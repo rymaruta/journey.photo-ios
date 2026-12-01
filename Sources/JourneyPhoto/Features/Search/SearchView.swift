@@ -1384,7 +1384,7 @@ struct SearchView: View {
                         UserProfileView(userId: user.userId)
                     } label: {
                         HStack(spacing: 12) {
-                            FaceImage(url: user.avatarURL())
+                            FaceImage(profile: user, url: user.avatarURL())
                                 .frame(width: 44, height: 44)
                                 .clipShape(Circle())
                             Text(user.name)

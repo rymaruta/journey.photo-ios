@@ -148,10 +148,10 @@ final class MyPageScrollPerfTests: XCTestCase {
         XCTAssertEqual(DownsampledImagePhase.of(hasImage: false, failed: true, hasURL: true), .failed)
         XCTAssertEqual(DownsampledImagePhase.of(hasImage: true, failed: true, hasURL: false), .image)
         let image = try source("Sources/JourneyPhoto/Features/Common/DownsampledRemoteImage.swift")
-        XCTAssertTrue(image.contains("} else if DownsampledImagePhase.of(hasImage: false, failed: failed, hasURL: url != nil) == .failed {"))
+        XCTAssertTrue(image.contains("} else if DownsampledImagePhase.of(hasImage: false, failed: failed || knownMissing, hasURL: url != nil) == .failed {"))
         let load = String(image[try XCTUnwrap(image.range(of: "private func load() async {")).lowerBound...].prefix(700))
         // 見本で読めない URL も同じ枝ですぐ出せないと決める（`failsAtOnce`・2026-11-28）
-        XCTAssertTrue(load.contains("guard let url, !Self.failsAtOnce(url) else {\n            if !failed {\n                failed = true"),
+        XCTAssertTrue(load.contains("guard let url, !Self.failsAtOnce(url), !knownMissing else {\n            if !failed {\n                failed = true"),
                       "URL が無いときに出せないと決めていない")
     }
 

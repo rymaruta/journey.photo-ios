@@ -94,7 +94,7 @@ final class FaceImageMemoryTests: XCTestCase {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let text = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Features/Common/DownsampledRemoteImage.swift"),
                               encoding: .utf8)
-        XCTAssertTrue(text.components(separatedBy: "\n").contains { $0.trimmingCharacters(in: .whitespaces) == "guard let url, !Self.failsAtOnce(url) else {" },
+        XCTAssertTrue(text.components(separatedBy: "\n").contains { $0.trimmingCharacters(in: .whitespaces) == "guard let url, !Self.failsAtOnce(url), !knownMissing else {" },
                       "読み込みの頭で見本の見張りを見ていない")
     }
 

@@ -124,7 +124,11 @@ struct DMConversationView: View {
     }
     private var isDeletedPeer: Bool { meta?.deleted == true || seed?.isDeleted == true }
     private var peerName: String {
-        DMText.name(meta?.name ?? seed?.name ?? startingWith?.name, deleted: isDeletedPeer)
+        DMText.name(rawPeerName, deleted: isDeletedPeer)
+    }
+    /// サーバーの表示名のまま（顔の頭文字のもと・`DMAvatar`）。退会した人は nil
+    private var rawPeerName: String? {
+        isDeletedPeer ? nil : (meta?.name ?? seed?.name ?? startingWith?.name)
     }
     private var username: String? {
         isDeletedPeer ? nil : (meta?.username ?? seed?.username ?? startingWith?.username)
@@ -370,7 +374,8 @@ struct DMConversationView: View {
     private var header: some View {
         HStack(spacing: 6) {
             if let peerId {
-                DMStoryFace(userId: peerId, deleted: isDeletedPeer, name: peerName, size: DMLook.headerAvatar) {
+                DMStoryFace(userId: peerId, deleted: isDeletedPeer, name: peerName, faceName: rawPeerName, username: username,
+                            size: DMLook.headerAvatar) {
                     if !isDeletedPeer { showProfile = true }
                 }
             }
@@ -613,7 +618,7 @@ struct DMConversationView: View {
     private var newIntro: some View {
         VStack(spacing: JPSpace.xs) {
             if let peerId {
-                DMAvatar(userId: peerId, size: DMLook.newIntroAvatar)
+                DMAvatar(userId: peerId, name: rawPeerName, username: username, size: DMLook.newIntroAvatar)
             }
             VStack(spacing: 2) {
                 Text(peerName)

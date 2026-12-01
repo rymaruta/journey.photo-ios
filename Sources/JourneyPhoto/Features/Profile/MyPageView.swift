@@ -610,10 +610,10 @@ struct MyPageView: View {
     /// 黒い地で見えにくい色は出さない）
     private func avatar(_ profile: UserProfile, side: CGFloat) -> some View {
         StoryAvatar(userId: profile.userId, name: L("あなた", "You"), diameter: side) {
-            FaceImage(url: profile.avatarURL(cacheBust: ProfileImageVersions.shared.token(for: profile.userId)))
+            FaceImage(profile: profile, url: profile.avatarURL(cacheBust: ProfileImageVersions.shared.token(for: profile.userId)))
                 .background(WebTheme.card)
         } plain: {
-            FaceImage(url: profile.avatarURL(cacheBust: ProfileImageVersions.shared.token(for: profile.userId)))
+            FaceImage(profile: profile, url: profile.avatarURL(cacheBust: ProfileImageVersions.shared.token(for: profile.userId)))
                 .frame(width: side, height: side)
                 .background(WebTheme.card)
                 .clipShape(Circle())

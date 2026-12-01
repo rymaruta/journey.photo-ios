@@ -84,14 +84,18 @@ struct BrassDot: View {
     }
 }
 
-/// 相手の顔。退会した人は顔を出さない（灰の人型）
+/// 相手の顔。退会した人は顔を出さない（灰の人型）。顔写真の無い人は名前の頭文字（`FaceImage`）。
+/// `name`・`username` はサーバーの欄のまま渡す（画面の言い換え「ユーザー」などは渡さない）
 struct DMAvatar: View {
     let userId: String
     var deleted = false
+    var name: String? = nil
+    var username: String? = nil
     let size: CGFloat
 
     var body: some View {
-        FaceImage(url: deleted ? nil : UserProfile.profileAssetURL(userId: userId, suffix: nil, cacheBust: nil))
+        FaceImage(url: deleted ? nil : UserProfile.profileAssetURL(userId: userId, suffix: nil, cacheBust: nil),
+                  name: deleted ? nil : name, username: deleted ? nil : username)
             .frame(width: size, height: size)
             .background(WebTheme.card)
             .clipShape(Circle())
@@ -106,7 +110,11 @@ struct DMAvatar: View {
 struct DMStoryFace: View {
     let userId: String
     var deleted = false
+    /// 読み上げと輪に使う名前（画面に出す形）
     let name: String
+    /// 頭文字のもと（サーバーの表示名と @ユーザー名のまま・`DMAvatar`）
+    var faceName: String? = nil
+    var username: String? = nil
     let size: CGFloat
     var plainTap: (() -> Void)?
 
@@ -115,19 +123,20 @@ struct DMStoryFace: View {
             DMAvatar(userId: userId, deleted: true, size: size)
         } else {
             StoryAvatar(userId: userId, name: name, diameter: size) {
-                FaceImage(url: UserProfile.profileAssetURL(userId: userId, suffix: nil, cacheBust: nil))
+                FaceImage(url: UserProfile.profileAssetURL(userId: userId, suffix: nil, cacheBust: nil),
+                          name: faceName, username: username)
                     .background(WebTheme.card)
             } plain: {
                 if let plainTap {
                     Button(action: plainTap) {
-                        DMAvatar(userId: userId, size: size)
+                        DMAvatar(userId: userId, name: faceName, username: username, size: size)
                             .frame(minWidth: WebTheme.minTapTarget, minHeight: WebTheme.minTapTarget)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityHidden(true)
                 } else {
-                    DMAvatar(userId: userId, size: size)
+                    DMAvatar(userId: userId, name: faceName, username: username, size: size)
                 }
             }
         }
@@ -227,7 +236,8 @@ struct DMPeopleFacesRow: View {
                 ForEach(people) { user in
                     Button { onPick(user) } label: {
                         VStack(spacing: 6) {
-                            DMAvatar(userId: user.id, size: DMLook.faceAvatar)
+                            DMAvatar(userId: user.id, name: user.deleted == true ? nil : user.name,
+                                     username: user.deleted == true ? nil : user.username, size: DMLook.faceAvatar)
                             Text(user.displayName)
                                 .font(JPFont.caption)
                                 .foregroundStyle(WebTheme.text2)

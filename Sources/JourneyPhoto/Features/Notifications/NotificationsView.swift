@@ -577,7 +577,8 @@ private struct NotificationRow: View {
     private var personAvatar: some View {
         let userId = notification.byId.flatMap { $0.isEmpty ? nil : $0 }
         let face = FaceImage(url: notification.deleted == true ? nil
-                             : userId.flatMap { UserProfile.profileAssetURL(userId: $0, suffix: nil, cacheBust: nil) })
+                             : userId.flatMap { UserProfile.profileAssetURL(userId: $0, suffix: nil, cacheBust: nil) },
+                             name: notification.deleted == true || userId == nil ? nil : notification.byName)
             .frame(width: 42, height: 42)
             .background(WebTheme.surface)
             .clipShape(Circle())

@@ -153,7 +153,7 @@ struct StoryRepliesSheet: View {
                         .environment(\.insideStoryViewer, true)
                 } label: {
                     // 顔は 36pt、押せるのは当たりの一辺の四方（46）。外へ広げて同じだけ詰めるので、並びは変わらない
-                    avatar(uid)
+                    avatar(uid, name: item.name)
                         .padding(avatarSlack)
                         .contentShape(Rectangle())
                         .padding(-avatarSlack)
@@ -161,7 +161,7 @@ struct StoryRepliesSheet: View {
                 .accessibilityLabel(L("\(item.displayName) のプロフィール", "\(item.displayName)'s profile"))
             } else if let uid = item.uid {
                 // **退会した人はその人のページへ行かせない**（`StoryInsightsView` の行と同じ）。顔だけ出す
-                avatar(uid)
+                avatar(uid, name: item.deleted == true ? nil : item.name)
             }
             // 2026-11-10（札 #505・画面案「自分のストーリーの返信一覧」）: 文字の返信はメッセージにも残るので、
             // 行を押すとその人との会話へ（行の右に矢印）。リクエストの棚にいる人には「リクエスト」の札
@@ -286,8 +286,8 @@ struct StoryRepliesSheet: View {
         }
     }
 
-    private func avatar(_ uid: String) -> some View {
-        FaceImage(url: UserProfile.profileAssetURL(userId: uid, suffix: nil, cacheBust: nil))
+    private func avatar(_ uid: String, name: String?) -> some View {
+        FaceImage(url: UserProfile.profileAssetURL(userId: uid, suffix: nil, cacheBust: nil), name: name)
             .frame(width: Self.avatarSize, height: Self.avatarSize)
             .clipShape(Circle())
     }

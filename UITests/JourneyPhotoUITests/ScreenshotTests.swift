@@ -11511,6 +11511,32 @@ final class ScreenshotTests: JPUITestCase {
         return app.tabBars.firstMatch.waitForExistence(timeout: 20) ? app : nil
     }
 
+    /// **顔写真の無い人の顔は名前の頭文字**（2026-12-01 owner「推奨でお願い」・案の頁「顔写真が無い人の顔」の案A）。
+    /// メッセージの見本の相手は本番にいない人なので、顔の画像は「無い」（404）＝みんな顔写真の無い人。
+    /// 受信箱（顔 52）→ 鉛筆 → 新しいメッセージ（フォロー中の人の一覧）の順に撮る。**出なければ撮らずに抜ける**
+    func testCapturesFaceInitials() {
+        guard let app = launchDMPreview() else { return }
+        let bubble = app.buttons["header.messages"].firstMatch
+        guard bubble.waitForExistence(timeout: 20) else { return }
+        bubble.tap()
+        guard app.buttons["dm.thread"].firstMatch.waitForExistence(timeout: 20) else {
+            shoot(app, "86h1-顔写真の無い人の顔（受信箱が出ない）")
+            return
+        }
+        // 顔の画像が「無い」と返るのを待つ（読み込み中は地の色だけ）
+        Thread.sleep(forTimeInterval: 3)
+        shoot(app, "86h1-顔写真の無い人の顔（受信箱）")
+        let open = app.buttons["dm.new.open"].firstMatch
+        guard open.waitForExistence(timeout: 10), open.isHittable else { return }
+        open.tap()
+        guard app.buttons["dm.new.person"].firstMatch.waitForExistence(timeout: 15) else {
+            shoot(app, "86h2-顔写真の無い人の顔（新しいメッセージが出ない）")
+            return
+        }
+        Thread.sleep(forTimeInterval: 3)
+        shoot(app, "86h2-顔写真の無い人の顔（新しいメッセージ）")
+    }
+
     /// **受信箱の行から会話を消す・見られないアカウントの頁**（2026-11-30・動きの細かい直し）。
     /// 受信箱の1対1の行を左へ払う →「削除」→ 確かめ（会話の「…」と同じ文）→ キャンセル。
     /// 続けて会話 → 見出し → 相手の頁（見本の相手は本番にいない人なので `/profile/{id}` が 404）→「このアカウントは見られません」。

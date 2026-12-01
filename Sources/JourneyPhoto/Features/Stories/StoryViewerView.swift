@@ -1291,7 +1291,7 @@ struct StoryViewerView: View {
     private func authorLabel(for story: Story) -> some View {
         HStack(spacing: 10) {
             if let userId = story.userId {
-                FaceImage(url: UserProfile.profileAssetURL(userId: userId, suffix: nil, cacheBust: nil))
+                FaceImage(url: UserProfile.profileAssetURL(userId: userId, suffix: nil, cacheBust: nil), name: story.displayName)
                     .frame(width: 34, height: 34)
                     .clipShape(Circle())
             }
@@ -1859,7 +1859,7 @@ struct StoryViewerView: View {
                 .frame(width: StoryViewerMetrics.menuAvatar, height: StoryViewerMetrics.menuAvatar)
                 .clipShape(Circle())
             } else if let userId = story.userId {
-                FaceImage(url: UserProfile.profileAssetURL(userId: userId, suffix: nil, cacheBust: nil))
+                FaceImage(url: UserProfile.profileAssetURL(userId: userId, suffix: nil, cacheBust: nil), name: story.displayName)
                     .frame(width: StoryViewerMetrics.menuAvatar, height: StoryViewerMetrics.menuAvatar)
                     .clipShape(Circle())
             }
@@ -2463,7 +2463,8 @@ struct StoryViewerView: View {
     private var viewerFaces: some View {
         HStack(spacing: -8) {
             ForEach(Array(viewers.prefix(3))) { viewer in
-                FaceImage(url: UserProfile.profileAssetURL(userId: viewer.userId, suffix: nil, cacheBust: nil))
+                FaceImage(url: UserProfile.profileAssetURL(userId: viewer.userId, suffix: nil, cacheBust: nil),
+                          name: viewer.deleted == true ? nil : viewer.displayName)
                     .frame(width: 26, height: 26)
                     .clipShape(Circle())
                     .overlay(Circle().strokeBorder(Color.black, lineWidth: 2))

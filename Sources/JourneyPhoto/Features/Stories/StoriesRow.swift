@@ -418,9 +418,10 @@ struct StoriesRow: View {
         StoryRingMetrics.size - (StoryRingMetrics.plusSize / 2 + StoryRingMetrics.gap) + 2
     }
 
-    /// 自分の顔（無ければ人の印）
+    /// 自分の顔（顔写真が無ければ名前の頭文字。プロフィールをまだ読んでいなければ人の印・`MyProfileCache`）
     private var myFace: some View {
-        FaceImage(url: auth.userId.flatMap { UserProfile.profileAssetURL(userId: $0, suffix: nil, cacheBust: nil) })
+        FaceImage(profile: MyProfileCache.shared.profile(for: auth.userId),
+                  url: auth.userId.flatMap { UserProfile.profileAssetURL(userId: $0, suffix: nil, cacheBust: nil) })
     }
 
     /// 「＋」の白い丸（22・墨の「＋」・黒 3 の縁。板の `.plus`）。

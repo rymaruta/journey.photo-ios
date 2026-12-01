@@ -206,7 +206,7 @@ struct DMNewMessageView: View {
             onPick(DMStart.seed(user))
         } label: {
             HStack(spacing: JPSpace.s) {
-                DMAvatar(userId: user.id, size: DMLook.pickerAvatar)
+                DMAvatar(userId: user.id, name: user.name, username: user.username, size: DMLook.pickerAvatar)
                 PersonNameLines(user: user)
                     .foregroundStyle(WebTheme.foreground)
                 Spacer(minLength: 0)
@@ -241,7 +241,7 @@ struct DMNewMessageView: View {
             mutualHint = false
         } label: {
             HStack(spacing: JPSpace.s) {
-                DMAvatar(userId: user.id, size: DMLook.pickerAvatar)
+                DMAvatar(userId: user.id, name: user.name, username: user.username, size: DMLook.pickerAvatar)
                 PersonNameLines(user: user)
                     .foregroundStyle(WebTheme.foreground)
                 Spacer(minLength: 0)
