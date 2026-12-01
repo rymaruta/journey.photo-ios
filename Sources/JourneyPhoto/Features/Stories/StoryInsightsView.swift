@@ -319,7 +319,8 @@ struct StoryInsightsView: View {
             } label: {
                 HStack(spacing: JPSpace.s) {
                     FaceImage(url: UserProfile.profileAssetURL(
-                        userId: viewer.userId, suffix: nil, cacheBust: nil))
+                        userId: viewer.userId, suffix: nil, cacheBust: nil),
+                              name: viewer.deleted == true ? nil : viewer.displayName)
                         .frame(width: Self.avatarSize, height: Self.avatarSize)
                         .clipShape(Circle())
                     VStack(alignment: .leading, spacing: 2) {

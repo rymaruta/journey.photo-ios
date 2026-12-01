@@ -15,6 +15,15 @@ final class PassPhotoLinkTests: XCTestCase {
         XCTAssertEqual(PassPhotoLink.label(.ready(p)), "写真のページを開く")
     }
 
+    /// 行の頭の顔に持ち主の表示名を渡す（顔写真の無い人は頭文字・2026-12-01 確かめ役の指摘）
+    func testFaceGetsTheOwnerName() throws {
+        let p = try photo("p1", #","displayName":"みなと""#)
+        XCTAssertEqual(PassPhotoLink.ownerName(.ready(p)), "みなと")
+        XCTAssertEqual(FaceInitial.of(displayName: PassPhotoLink.ownerName(.ready(p)), username: nil), "み")
+        XCTAssertNil(PassPhotoLink.ownerName(.checking))
+        XCTAssertNil(PassPhotoLink.ownerName(.gone))
+    }
+
     func testDeletedOrMadePrivateIsGone() throws {
         // 消された（一覧に無い）
         XCTAssertEqual(PassPhotoLink.state(photoId: "p1", offline: false, fetched: [try photo("p2")]), .gone)

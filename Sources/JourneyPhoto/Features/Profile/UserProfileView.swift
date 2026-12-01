@@ -466,10 +466,10 @@ struct UserProfileView: View {
                 // ストーリーが無いときだけ、その人が選んだプロフィールの色の細い輪（2026-11-29 判断・`ProfileColorRing`。
                 // マイページと Web の人のページも同じ形。黒い地で見えにくい色は出さない）
                 StoryAvatar(userId: userId, name: model.shownName ?? "", diameter: ProfileCover.avatarSize) {
-                    FaceImage(url: model.profile?.avatarURL(cacheBust: model.cacheBust))
+                    FaceImage(profile: model.profile, url: model.profile?.avatarURL(cacheBust: model.cacheBust))
                         .background(WebTheme.card)
                 } plain: {
-                    FaceImage(url: model.profile?.avatarURL(cacheBust: model.cacheBust))
+                    FaceImage(profile: model.profile, url: model.profile?.avatarURL(cacheBust: model.cacheBust))
                         .frame(width: ProfileCover.avatarSize, height: ProfileCover.avatarSize)
                         .background(WebTheme.card)
                         .clipShape(Circle())

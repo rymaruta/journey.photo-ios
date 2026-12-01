@@ -19,7 +19,10 @@ final class AuthStore: ObservableObject {
         case signedIn(userId: String)
     }
 
-    @Published private(set) var state: State = .unknown
+    @Published private(set) var state: State = .unknown {
+        // 自分の顔は「無い」を覚えない（顔写真を入れた直後に頭文字のまま残らない・`FaceImage.setOwner`）
+        didSet { if oldValue != state { FaceImage.setOwner(userId: userId) } }
+    }
     @Published var errorMessage: String?
     @Published private(set) var isWorking = false
     /// 管理者か（ID トークンの `cognito:groups` に admin）。**メニューの「管理」の

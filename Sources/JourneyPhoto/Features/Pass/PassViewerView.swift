@@ -501,8 +501,8 @@ struct PassViewerView: View {
                 HStack(spacing: JPSpace.xs) {
                     if !PassPhotoLink.retries(state) {
                         Group {
-                            if let owner = content.card.ownerId, case .ready = state {
-                                DMAvatar(userId: owner, size: 22)
+                            if let owner = content.card.ownerId, PassPhotoLink.canOpen(state) {
+                                DMAvatar(userId: owner, name: PassPhotoLink.ownerName(state), size: 22)
                             } else {
                                 Circle().fill(WebTheme.surface4).frame(width: 22, height: 22)
                             }

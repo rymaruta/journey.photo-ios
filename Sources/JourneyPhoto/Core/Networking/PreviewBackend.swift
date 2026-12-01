@@ -122,6 +122,8 @@ enum PreviewBackend {
         // プロフィールの QR の合図を人に引く口（`GET /qr/{合図}`・ログイン不要なので鍵が付かない・2026-11-12）。
         // 見本の合図は端末の中にしか無いので、本物の口へは出さずにここで答える
         if let url = request.url, isPassLookup(url) { return true }
+        // 顔写真の無い人の見本（`-JPPreviewFaceSamples`）のユーザー検索も、本物の口へ出さない
+        if PreviewSession.faceSamples, let url = request.url, isFaceSampleSearch(url) { return true }
         return request.value(forHTTPHeaderField: "Authorization") == "Bearer \(token)"
     }
 
@@ -222,6 +224,20 @@ enum PreviewBackend {
         return Array(parts.dropFirst(base.count))
     }
 
+    /// 顔写真の無い人の見本（`-JPPreviewFaceSamples`）。本番にいない人なので、顔の画像は「無い」（404）＝頭文字。
+    /// 表示名の頭の ＠ を飛ばす人と、表示名の無い人（@ユーザー名から）を混ぜる
+    static let faceSamplePeople: [(userId: String, displayName: String?, username: String)] = [
+        ("preview-face-1", "みなと", "minato_trip"),
+        ("preview-face-2", "＠Kai", "kai_camera"),
+        ("preview-face-3", nil, "sora"),
+    ]
+
+    /// `GET /users/search`（ログイン不要の口なので鍵が付かない）を、顔の見本のときだけ端末の中で答えるか
+    static func isFaceSampleSearch(_ url: URL, base: URL = AppConfig.userAPIBaseURL) -> Bool {
+        guard url.host == base.host else { return false }
+        return route(url, basePath: base.path) == ["users", "search"]
+    }
+
     /// 1本の要求に答える。`publicLikes` は押す前の公開のいいね数（本物を読む・読めなければ nil）
     static func reply(method: String, route parts: [String], body: Data?, userId: String?, now: Date = Date(),
                       store: Store = PreviewBackend.store,
@@ -231,6 +247,7 @@ enum PreviewBackend {
                       signinMethods: String? = nil,
                       followNone: Bool = false,
                       commentNotice: Bool = false,
+                      faceSamples: Bool = false,
                       // 2026-11-25（Swift 6）: 呼んだ側（試験はメインアクタ）から別の糸へ渡すので @Sendable
                       publicFeed: @Sendable () async -> [[String: Any]] = { [] },
                       publicLikes: @Sendable (String) async -> Int?) async -> Reply {
@@ -421,7 +438,18 @@ enum PreviewBackend {
         case ("POST", let p) where stories && p.count == 3 && p[0] == "stories" && (p[2] == "view" || p[2] == "replies"):
             return .json([:])
         case ("GET", let p) where stories && p.count == 3 && p[0] == "stories" && p[2] == "viewers":
-            return .json(["viewers": [Any]()])
+            // 顔写真の無い人の見本（`-JPPreviewFaceSamples`）のときだけ、見た人を3人
+            let viewers: [[String: Any]] = faceSamples
+                ? faceSamplePeople.map { ["userId": $0.userId, "displayName": $0.displayName ?? "", "at": stamp] }
+                : []
+            return .json(["viewers": viewers])
+        // ユーザー検索（顔写真の無い人の見本のときだけ・何を探しても同じ3人）
+        case ("GET", let p) where faceSamples && p == ["users", "search"]:
+            return .json(["users": faceSamplePeople.map { person -> [String: Any] in
+                var row: [String: Any] = ["userId": person.userId, "username": person.username]
+                if let name = person.displayName { row["displayName"] = name }
+                return row
+            }])
         case ("GET", let p) where stories && p.count == 3 && p[0] == "stories" && p[2] == "replies":
             return .json(["items": [Any]()])
 
@@ -484,6 +512,7 @@ enum PreviewBackend {
             signinMethods: PreviewSession.signinMethods,
             followNone: PreviewSession.followNone,
             commentNotice: PreviewSession.commentNotice,
+            faceSamples: PreviewSession.faceSamples,
             publicFeed: { demo ? StoreDemo.feed() : await readPublicFeed() },
             publicLikes: { id in
                 if demo { return StoreDemo.photos.first { StoreDemo.photoId($0.asset) == id }?.likes ?? 0 }

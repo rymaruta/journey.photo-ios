@@ -40,15 +40,15 @@ struct GroupFaces: View {
         let face = (size * GroupLook.faceRatio).rounded()
         ZStack {
             if faces.count >= 2 {
-                DMAvatar(userId: faces[0].id, size: face)
+                DMAvatar(userId: faces[0].id, name: faces[0].name, size: face)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                DMAvatar(userId: faces[1].id, size: face)
+                DMAvatar(userId: faces[1].id, name: faces[1].name, size: face)
                     .padding(GroupLook.faceRing)
                     .background(WebTheme.background, in: Circle())
                     .padding(-GroupLook.faceRing)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
             } else if let only = faces.first {
-                DMAvatar(userId: only.id, size: size)
+                DMAvatar(userId: only.id, name: only.name, size: size)
             } else {
                 Image(systemName: "person.2.fill")
                     .font(.system(size: size * 0.36))
@@ -158,7 +158,7 @@ struct GroupPickedChip: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            DMAvatar(userId: user.id, size: 26)
+            DMAvatar(userId: user.id, name: user.name, username: user.username, size: 26)
             Text(user.displayName)
                 .font(JPFont.footnote)
                 .foregroundStyle(WebTheme.text)

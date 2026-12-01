@@ -153,12 +153,9 @@ struct ProfileLooksView: View {
             .overlay {
                 if let avatarPreview {
                     Image(uiImage: avatarPreview).resizable().scaledToFill()
-                } else if avatarSet {
-                    FaceImage(url: assetURL(nil))
                 } else {
-                    Text(String(name.prefix(1)))
-                        .font(JPFont.display(side * 0.4, relativeTo: .body))
-                        .foregroundStyle(WebTheme.text2)
+                    // 置いていなければ名前の頭文字（ほかの人の画面と同じ部品・`FaceImage`）
+                    FaceImage(url: avatarSet ? assetURL(nil) : nil, name: name, username: username)
                 }
             }
             .clipShape(Circle())

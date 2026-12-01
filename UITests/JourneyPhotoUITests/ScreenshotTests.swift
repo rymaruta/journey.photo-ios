@@ -11511,6 +11511,72 @@ final class ScreenshotTests: JPUITestCase {
         return app.tabBars.firstMatch.waitForExistence(timeout: 20) ? app : nil
     }
 
+    /// **顔写真の無い人の顔は名前の頭文字**（2026-12-01 owner「推奨でお願い」・案の頁「顔写真が無い人の顔」の案A）。
+    /// メッセージの見本の相手は本番にいない人なので、顔の画像は「無い」（404）＝みんな顔写真の無い人。
+    /// 受信箱（顔 52）→ 鉛筆 → 新しいメッセージ（フォロー中の人の一覧）の順に撮る。**出なければ撮らずに抜ける**
+    func testCapturesFaceInitials() {
+        guard let app = launchDMPreview() else { return }
+        let bubble = app.buttons["header.messages"].firstMatch
+        guard bubble.waitForExistence(timeout: 20) else { return }
+        bubble.tap()
+        guard app.buttons["dm.thread"].firstMatch.waitForExistence(timeout: 20) else {
+            shoot(app, "86h1-顔写真の無い人の顔（受信箱が出ない）")
+            return
+        }
+        // 顔の画像が「無い」と返るのを待つ（読み込み中は地の色だけ）
+        Thread.sleep(forTimeInterval: 3)
+        shoot(app, "86h1-顔写真の無い人の顔（受信箱）")
+        let open = app.buttons["dm.new.open"].firstMatch
+        guard open.waitForExistence(timeout: 10), open.isHittable else { return }
+        open.tap()
+        guard app.buttons["dm.new.person"].firstMatch.waitForExistence(timeout: 15) else {
+            shoot(app, "86h2-顔写真の無い人の顔（新しいメッセージが出ない）")
+            return
+        }
+        Thread.sleep(forTimeInterval: 3)
+        shoot(app, "86h2-顔写真の無い人の顔（新しいメッセージ）")
+    }
+
+    /// **顔写真の無い人の頭文字の地**（2026-12-01 確かめ役の指摘: 地を塗らない画面で白い字だけが浮いていた）。
+    /// 見本の通信の `-JPPreviewFaceSamples` で、見た人とユーザー検索に本番にいない人（顔は「無い」＝頭文字）を3人返す。
+    /// マイページの自分のストーリー → 見出し（86h3）→「見た人」（86h4）、探す → 名前で探す（86h5）。**出なければ撮らずに抜ける**
+    func testCapturesFaceInitialGrounds() {
+        let app = launchProfileLooks(["-JPPreviewLocalBackend", "YES", "-JPPreviewStories", "YES", "-JPPreviewFeedProbe", "YES",
+                                      "-JPPreviewFaceSamples", "YES", "-story.captionHintShown", "YES"])
+        defer { app.terminate() }
+        if openMyPage(app, "顔の地") {
+            let ring = app.buttons["story.avatar.ring"].firstMatch
+            if ring.waitForExistence(timeout: 15), ring.isHittable {
+                ring.tap()
+                Thread.sleep(forTimeInterval: 2)
+                shoot(app, "86h3-顔写真の無い人の顔（自分のストーリーの見出し）")
+                let insights = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "見た人")).firstMatch
+                if insights.waitForExistence(timeout: 10), insights.isHittable {
+                    insights.tap()
+                    Thread.sleep(forTimeInterval: 3)
+                    shoot(app, "86h4-顔写真の無い人の顔（ストーリーの見た人）")
+                } else {
+                    shoot(app, "86h4-顔写真の無い人の顔（見た人が出ない）")
+                }
+            }
+        }
+        app.terminate()
+
+        let search = launchProfileLooks(["-JPPreviewLocalBackend", "YES", "-JPPreviewFaceSamples", "YES", "-JPOnDeviceAI", "off"])
+        defer { search.terminate() }
+        let tabBar = search.tabBars.firstMatch
+        guard tabBar.waitForExistence(timeout: 20), tabBar.buttons.count > 1 else { return }
+        tabBar.buttons.element(boundBy: 1).tap()
+        let field = search.textFields["search.field"].firstMatch
+        guard field.waitForExistence(timeout: 20) else { return }
+        field.tap()
+        guard waitForKeyboardFocus(field) else { return }
+        field.typeText("みなと\n")
+        let found = search.staticTexts["みなと"].firstMatch.waitForExistence(timeout: 15)
+        Thread.sleep(forTimeInterval: 3)
+        shoot(search, found ? "86h5-顔写真の無い人の顔（ユーザー検索）" : "86h5-顔写真の無い人の顔（ユーザー検索の人が出ない）")
+    }
+
     /// **受信箱の行から会話を消す・見られないアカウントの頁**（2026-11-30・動きの細かい直し）。
     /// 受信箱の1対1の行を左へ払う →「削除」→ 確かめ（会話の「…」と同じ文）→ キャンセル。
     /// 続けて会話 → 見出し → 相手の頁（見本の相手は本番にいない人なので `/profile/{id}` が 404）→「このアカウントは見られません」。

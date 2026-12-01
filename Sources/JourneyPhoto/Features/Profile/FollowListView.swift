@@ -268,8 +268,7 @@ struct FollowListView: View {
 
     private func person(_ user: FollowUser) -> some View {
         HStack(spacing: 12) {
-            FaceImage(url: user.deleted == true ? nil
-                      : UserProfile.profileAssetURL(userId: user.id, suffix: nil, cacheBust: nil))
+            FaceImage(user: user)
                 .frame(width: 44, height: 44)
                 .background(WebTheme.card)
                 .clipShape(Circle())

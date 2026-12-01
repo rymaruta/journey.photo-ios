@@ -230,7 +230,7 @@ struct GroupDetailView: View {
         let isMe = member.id == auth.userId
         return Button { if !isMe { profileTarget = member.id } } label: {
             HStack(spacing: JPSpace.s) {
-                DMAvatar(userId: member.id, size: GroupLook.addCircle)
+                DMAvatar(userId: member.id, name: member.name, username: member.username, size: GroupLook.addCircle)
                 Text(isMe ? L("あなた", "You") : DMText.name(member.name, deleted: false))
                     .font(JPFont.body)
                     .foregroundStyle(WebTheme.text)
@@ -252,7 +252,7 @@ struct GroupDetailView: View {
 
     private func invitedRow(_ invitee: GroupInvitee, owner: Bool) -> some View {
         HStack(spacing: JPSpace.s) {
-            DMAvatar(userId: invitee.id, size: GroupLook.addCircle)
+            DMAvatar(userId: invitee.id, name: invitee.name, size: GroupLook.addCircle)
                 .opacity(0.6)
             Text(DMText.name(invitee.name, deleted: false))
                 .font(JPFont.body)

@@ -45,6 +45,13 @@ struct DownsampledRemoteImage: View {
     /// 使う控え。既定は写真の控え（`memory`）。人の顔は件数で切る別の控え（`FaceImage.memory`）——
     /// 小さな顔が大きな写真に押し出されない・顔が写真の枠を食わない
     var imageMemory: DecodedImageMemory<UIImage> = DownsampledRemoteImage.memory
+    /// 出せないときに、記号の代わりに置く頭文字（人の顔・`FaceImage`）。nil なら記号
+    var placeholderInitial: String? = nil
+    /// 読み込み中に輪を出すか。人の顔は出さない（`FaceImage`）
+    var showsProgress = true
+    /// サーバーに「無い」（404）と言われた URL の覚え。渡せば、覚えている URL は取りに行かずにすぐ出せないと決め、
+    /// 404 では自動の読み直しを待たない。人の顔だけ（`FaceImage.missing`）
+    var missingMemory: MissingImageMemory? = nil
 
     /// 縮めて展開した絵の控え（2026-10-28 判断・マイページの送りの重さ）。`@State` の絵は格子のマスが
     /// 画面の外へ出ると捨てられ、戻るたびに取り直し・展開し直していた。URL ごとに1枚、いちばん大きく
@@ -70,13 +77,17 @@ struct DownsampledRemoteImage: View {
             if let image = (imageURL == url ? image : nil) ?? url.flatMap({ imageMemory.entry(for: $0, atLeast: neededPixels ?? DownsampledImageSize.maximum)?.image }) {
                 Image(uiImage: image).resizable().aspectRatio(contentMode: contentMode)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: alignment)
-            } else if DownsampledImagePhase.of(hasImage: false, failed: failed, hasURL: url != nil) == .failed {
+            } else if DownsampledImagePhase.of(hasImage: false, failed: failed || knownMissing, hasURL: url != nil) == .failed {
                 // URL の無い写真も記号（読み込み中の輪を回し続けない・前の `RemoteImage` と同じ）
-                Image(systemName: placeholderSymbol)
-                    .font(.title2)
-                    .foregroundStyle(.tertiary)
-                    .accessibilityHidden(true)
-            } else {
+                if let placeholderInitial {
+                    FaceInitialMark(initial: placeholderInitial)
+                } else {
+                    Image(systemName: placeholderSymbol)
+                        .font(.title2)
+                        .foregroundStyle(.tertiary)
+                        .accessibilityHidden(true)
+                }
+            } else if showsProgress {
                 ProgressView()
             }
         }
@@ -105,6 +116,12 @@ struct DownsampledRemoteImage: View {
         }
     }
 
+    /// 前に「無い」と言われた URL（取りに行く前から出せないと決める・`missingMemory`）
+    private var knownMissing: Bool {
+        guard let url, let missingMemory else { return false }
+        return missingMemory.contains(url)
+    }
+
     /// いまの枠で要る長い辺の画素数（敷き方で決め方が違う）
     private var neededPixels: Int? {
         switch contentMode {
@@ -126,6 +143,14 @@ struct DownsampledRemoteImage: View {
         return !StoreDemo.allowsImage(url, demo: demo)
     }
 
+    /// 取りに行かずに、すぐ出せないと決めるか（読み込みの頭・`load`）: URL が無い・見本で読めない（`failsAtOnce`）・
+    /// サーバーに「無い」と言われて覚えている（`missingMemory`・60秒まで）
+    static func settlesAtOnce(_ url: URL?, missingMemory: MissingImageMemory?, demo: Bool? = nil) -> Bool {
+        guard let url else { return true }
+        if failsAtOnce(url, demo: demo) { return true }
+        return missingMemory?.contains(url) == true
+    }
+
     private struct LoadKey: Equatable {
         let url: URL?
         let pixels: Int?
@@ -135,7 +160,7 @@ struct DownsampledRemoteImage: View {
     private func load() async {
         // URL の無い写真は読みに行かず、出せないと決める（輪を回し続けない・2026-10-28 確かめ役の指摘）。
         // App Store の見本の間に見本の置き場でない URL も同じ（読み直しの 1.2 秒を待たずに記号を出す・`failsAtOnce`）
-        guard let url, !Self.failsAtOnce(url) else {
+        guard let url, !Self.settlesAtOnce(url, missingMemory: missingMemory) else {
             if !failed {
                 failed = true
                 onSettled?(false)
@@ -174,6 +199,13 @@ struct DownsampledRemoteImage: View {
             // 期限の切れた署名つき URL なら、一覧を取り直す合図を出す（読み直しても 403 のまま。
             // 2026-10-18・札 #294。署名の無い URL・期限内の失敗では何もしない）
             SignedImageExpiry.report(url)
+            // 「無い」と言われた（顔写真を入れていない人）。読み直しても無いので、待たずに出せないと決めて覚える
+            if let missingMemory, (error as? ImageHTTPStatusError)?.isNotFound == true {
+                missingMemory.insert(url)
+                failed = true
+                onSettled?(false)
+                return
+            }
             if case .retryAutomatically(let seconds) = RemoteImageRetry.step(automaticDone: automaticRetries,
                                                                                manualDone: 0) {
                 try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
@@ -198,6 +230,80 @@ enum DownsampledImagePhase: Equatable {
         if hasImage { return .image }
         if failed || !hasURL { return .failed }
         return .loading
+    }
+}
+
+/// 画像の取り寄せで、サーバーが 2xx 以外を返した（`GridImageInFlight`）。
+/// 「無い」（404）だけを見分けたい所（人の顔・`MissingImageMemory`）のために番号を持つ
+struct ImageHTTPStatusError: Error, Equatable {
+    let statusCode: Int
+    var isNotFound: Bool { statusCode == 404 }
+}
+
+/// サーバーに「無い」（404）と言われた画像の URL を、**少しの間だけ**覚える（2026-12-01 判断）。
+///
+/// 人の顔は `profiles/<uid>` の決まった URL で取りに行くので、顔写真を入れていない人は毎回 404 になる。
+/// 覚えないと、一覧で顔が画面に出るたびに取りに行き、空の丸のあとに頭文字が出る（`FaceImage`）。
+///
+/// 2026-12-01 確かめ役の指摘で決まりを2つ足した:
+/// - **覚えるのは `lifetime`（60秒）まで。** 過ぎたら取りに行き直す。CDN は 404 を約10秒覚えるので、相手が顔写真を
+///   入れた直後にもう一度「無い」を覚え直すことがある。期限が無いと、アプリを開き直すまで頭文字のまま残る
+/// - **自分の顔は覚えない**（`exempt(path:)`）。初めて顔写真を入れた直後に、自分の顔が頭文字のまま残らないように
+///
+/// 本人がこの端末で替えたときは `FaceImage.forget` が消す。ログアウトと「控えを空にする」で空にする
+final class MissingImageMemory: @unchecked Sendable {
+    private var urls: [String: Date] = [:]
+    private var exemptPath: String?
+    private let lock = NSLock()
+    /// 覚える数の上限。超えたら全部忘れる（取りに行き直すだけ）
+    let countLimit: Int
+    /// 覚えておく秒数
+    let lifetime: TimeInterval
+    /// いまの時刻（試験から時計を進める口）
+    private let now: () -> Date
+
+    nonisolated static let defaultLifetime: TimeInterval = 60
+
+    init(countLimit: Int = 2000, lifetime: TimeInterval = MissingImageMemory.defaultLifetime,
+         now: @escaping () -> Date = Date.init) {
+        self.countLimit = countLimit
+        self.lifetime = lifetime
+        self.now = now
+    }
+
+    func contains(_ url: URL) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        let key = url.absoluteString
+        guard let since = urls[key] else { return false }
+        if now().timeIntervalSince(since) < lifetime { return true }
+        urls[key] = nil
+        return false
+    }
+
+    func insert(_ url: URL) {
+        lock.lock(); defer { lock.unlock() }
+        if let exemptPath, url.path.hasSuffix(exemptPath) { return }
+        if urls.count >= countLimit { urls.removeAll() }
+        urls[url.absoluteString] = now()
+    }
+
+    func remove(_ url: URL) {
+        lock.lock(); defer { lock.unlock() }
+        urls[url.absoluteString] = nil
+    }
+
+    func removeAll() {
+        lock.lock(); defer { lock.unlock() }
+        urls.removeAll()
+    }
+
+    /// この道で終わる（`URL.path`。`?v=` の有無を問わない）画像は「無い」を覚えない。nil で外す。
+    /// 替えたときに、その道の覚えも消す
+    func exempt(path: String?) {
+        lock.lock(); defer { lock.unlock() }
+        exemptPath = path
+        guard let path else { return }
+        urls = urls.filter { URL(string: $0.key)?.path.hasSuffix(path) != true }
     }
 }
 
@@ -339,7 +445,7 @@ actor GridImageInFlight {
         let task = Task.detached(priority: .userInitiated) {
             let (data, response) = try await URLSession.shared.data(from: url)
             if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
-                throw URLError(.badServerResponse)
+                throw ImageHTTPStatusError(statusCode: http.statusCode)
             }
             return data
         }
@@ -406,9 +512,10 @@ extension DownsampledRemoteImage {
         memory.entry(for: url, atLeast: pixels)?.image
     }
 
-    /// 縮めて展開した絵の控えを全部空にする（写真と人の顔）。ログアウト（`AuthStore.settleSignedOut`）と設定の「控えを空にする」
+    /// 縮めて展開した絵の控えを全部空にする（写真と人の顔。顔の「無い」の覚えも）。ログアウト（`AuthStore.settleSignedOut`）と設定の「控えを空にする」
     static func removeAllMemory() {
         memory.removeAll()
         FaceImage.memory.removeAll()
+        FaceImage.missing.removeAll()
     }
 }

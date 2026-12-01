@@ -192,7 +192,8 @@ struct DMRequestsView: View {
             HStack(spacing: JPSpace.s) {
                 Button { route = Route(id: request.id) } label: {
                     HStack(spacing: JPSpace.s) {
-                        DMAvatar(userId: request.peerId, deleted: request.isDeleted, size: DMLook.requestAvatar)
+                        DMAvatar(userId: request.peerId, deleted: request.isDeleted, name: request.name, username: request.username,
+                                 size: DMLook.requestAvatar)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(name)
                                 .font(JPFont.body.weight(.medium))

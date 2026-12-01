@@ -33,7 +33,8 @@ struct RemoteImage: View {
     /// 「読み込みに失敗した」ように見えていた（実機の絵・run 40）。
     /// 人を指す場所では人型を置く——顔は `FaceImage` を使う（印は `personSymbol` の1つ）。
     var placeholderSymbol: String = "photo"
-    /// 顔写真の無い人の印（人の影）。**顔を出す所はすべてこれ**（`FaceImage`）。
+    /// 顔写真の無い人のうち、**名前の頭文字を出せない人**（名前を知らない・退会した）の印（人の影）。
+    /// 顔を出す所はすべて `FaceImage` を通す（名前が分かれば頭文字・2026-12-01）。
     ///
     /// 2026-11-13 判断（デザインの点検「顔写真の無い人の印が画面で違う」）: 人のページ・マイページ・お知らせ・
     /// フォロー一覧は既定の「写真」の印（風景）、DM は `person.fill`、ストーリー・写真の詳細などは
@@ -162,7 +163,15 @@ struct RemoteImage: View {
     }
 }
 
-/// **人の顔**（アイコン）。顔写真が無い・読めない・退会した人（`url` が nil）は人の影（`RemoteImage.personSymbol`）。
+/// **人の顔**（アイコン）。顔写真が無い・読めない人は**名前の頭文字**（`FaceInitial`）、名前を知らない人と
+/// 退会した人（`url` も名前も渡さない）は人の影（`RemoteImage.personSymbol`）。
+///
+/// 2026-12-01 判断（owner「推奨でお願い」・案の頁の案A）: 頭文字を出すのは、**写真を出せないと決まったときだけ**。
+/// - URL が無い（顔写真が無いと分かっている）: すぐ頭文字
+/// - サーバーが「無い」（404）と言った: すぐ頭文字にして URL を60秒覚える（その間は取りに行かずに頭文字・`missing`。自分の顔は覚えない）
+/// - 通信の失敗: 自動で1回読み直したあと頭文字（写真の部品と同じ）
+/// - **読み込み中は何も置かない**（地の色だけ。輪も頭文字も出さない）——写真のある人に頭文字を一瞬出してから
+///   写真に替えると、ちらつくため。控えに在る顔は最初から写真で出る
 ///
 /// 顔を出す所はどこもこの部品にする（2026-11-13・画面ごとに印が割れていた件）。大きさ・丸く切る・地の色は呼ぶ側
 ///
@@ -174,6 +183,15 @@ struct RemoteImage: View {
 /// 次にアプリを開いたときに映る**（それまでは前の顔のまま）。ログアウトと設定の「控えを空にする」で空にする
 struct FaceImage: View {
     let url: URL?
+    /// 写真を出せないときに置く頭文字（`FaceInitial.of`）。nil なら人の影
+    let initial: String?
+
+    /// `name` は表示名、`username` は @ユーザー名（**サーバーの欄のまま**渡す。画面の言い換え「ユーザー」などは渡さない）。
+    /// 退会した人は名前を渡さない（人の影のまま）
+    init(url: URL?, name: String? = nil, username: String? = nil) {
+        self.url = url
+        self.initial = FaceInitial.of(displayName: name, username: username)
+    }
 
     /// 顔の控え。顔は小さい（縮めて 256〜512px・1枚 0.25〜1MB）ので、枚数で 200 まで・大きさで 32MB まで
     static let memory = DecodedImageMemory<UIImage>(costLimit: memoryCostLimit, countLimit: memoryCountLimit)
@@ -188,14 +206,29 @@ struct FaceImage: View {
     static func forget(userId: String, oldToken: String?) {
         let urls = [UserProfile.profileAssetURL(userId: userId, suffix: nil, cacheBust: nil),
                     oldToken.flatMap { UserProfile.profileAssetURL(userId: userId, suffix: nil, cacheBust: $0) }]
-        for url in urls.compactMap({ $0 }) { memory.remove(url) }
+        for url in urls.compactMap({ $0 }) {
+            memory.remove(url)
+            missing.remove(url)
+        }
+    }
+
+    /// サーバーに「無い」と言われた顔の URL（顔写真を入れていない人・`MissingImageMemory`・60秒まで）
+    nonisolated static let missing = MissingImageMemory()
+
+    /// ログインしている人を知らせる（`AuthStore.state`）。**自分の顔は「無い」を覚えない**
+    /// （2026-12-01 確かめ役の指摘: 初めて顔写真を入れた直後に CDN がまだ 404 を返し、自分の顔が頭文字のまま残った）
+    nonisolated static func setOwner(userId: String?) {
+        // 道だけで決める（`AppConfig` を読まない。ログインの切り替えは設定を読む前の試験でも起きる）。
+        // `URL.path` は %の形を戻した道なので、ID もそのまま
+        missing.exempt(path: userId.map { "/profiles/\($0)" })
     }
 
     var body: some View {
         DownsampledRemoteImage(url: url, contentMode: .fill, assumedRatioLimit: Self.assumedRatioLimit,
                                // `RemoteImage` の `AsyncImage` と同じ 0.15 秒の淡い出（控えから出す顔には付かない）
                                appearAnimation: .easeOut(duration: 0.15),
-                               placeholderSymbol: RemoteImage.personSymbol, imageMemory: Self.memory)
+                               placeholderSymbol: RemoteImage.personSymbol, imageMemory: Self.memory,
+                               placeholderInitial: initial, showsProgress: false, missingMemory: Self.missing)
     }
 }
 

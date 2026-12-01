@@ -196,7 +196,7 @@ struct CloseFriendsView: View {
             if picked { chosen.remove(user.id) } else { chosen.insert(user.id) }
         } label: {
             HStack(spacing: 12) {
-                FaceImage(url: UserProfile.profileAssetURL(userId: user.id, suffix: nil, cacheBust: nil))
+                FaceImage(user: user)
                     .frame(width: 44, height: 44)
                     .clipShape(Circle())
                 PersonNameLines(user: user)

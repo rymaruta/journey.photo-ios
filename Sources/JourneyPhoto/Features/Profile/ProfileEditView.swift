@@ -329,7 +329,8 @@ struct ProfileEditView: View {
                         if let avatarPreview {
                             Image(uiImage: avatarPreview).resizable().scaledToFill()
                         } else {
-                            FaceImage(url: (userId ?? auth.userId).flatMap { UserProfile.profileAssetURL(userId: $0, suffix: nil, cacheBust: imageBust) })
+                            FaceImage(url: (userId ?? auth.userId).flatMap { UserProfile.profileAssetURL(userId: $0, suffix: nil, cacheBust: imageBust) },
+                                      name: displayName, username: username)
                         }
                     }
                         .frame(width: Self.avatarSide, height: Self.avatarSide)

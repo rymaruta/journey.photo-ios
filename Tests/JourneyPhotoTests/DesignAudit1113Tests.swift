@@ -214,7 +214,7 @@ final class DesignAudit1113Tests: XCTestCase {
         for path in ["Features/Profile/UserProfileView.swift", "Features/Profile/MyPageView.swift",
                      "Features/Notifications/NotificationsView.swift", "Features/Profile/FollowListView.swift",
                      "Features/Messages/DMParts.swift", "Features/PhotoDetail/PhotoDetailView.swift"] {
-            XCTAssertTrue(try source(path).contains("FaceImage(url:"), "\(path) の顔が FaceImage でない")
+            XCTAssertTrue(try source(path).contains("FaceImage("), "\(path) の顔が FaceImage でない")
         }
     }
 }
