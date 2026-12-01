@@ -236,6 +236,13 @@ enum AskAnswerShape {
         return nil
     }
 
+    /// 本文の字の札で出す AI の答えか: 札の無い文だけの答え（種類が text と steps）で、頭の文の長さ（`leadLargeMaxChars`）を
+    /// 超えるか、2行以上あるもの（2026-12-01 判断）。短い答えは今までどおり明朝の頭の文
+    static func bodyText(_ a: AskAnswer) -> Bool {
+        guard a.usedAI, a.spotIds.isEmpty, a.kind == .text || a.kind == .steps else { return false }
+        return a.text.count > leadLargeMaxChars || a.text.contains("\n")
+    }
+
     struct Shaped: Equatable {
         var lead: String
         var reasons: [String: String]

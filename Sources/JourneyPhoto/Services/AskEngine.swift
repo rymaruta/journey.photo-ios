@@ -521,6 +521,12 @@ final class AskEngine: ObservableObject {
             if let quota = reply.quota { self.usage = quota }
             // サーバーが断った（呼ぶ前の断り・AI の断り・答えの前の見張り）。アプリの断りの1行にそろえ、札も出さない
             if reply.refused { return .refused(care: AskGuard.needsCare(question)) }
+            // 2026-12-01 判断: サーバーの AI が答えられなかった（`unreadable`、古い版は「いまは答えられませんでした」の文）。
+            // AI の答えとして控えに残さず、端末の AI が答えなかった回と同じ失敗の帯と「もう一度」にする
+            if reply.isFailure {
+                return await tableAnswer(question, library: library, backend: backend, note: AskText.silentLine,
+                                         state: .answered, aiFailed: true)
+            }
             let sources: [AskAnswer.Source] = picks.isEmpty ? [] : [.init(kind: .spots, label: AskText.spotsSource)]
             // 2026-11-21 判断: サーバーが種類と頭の文を返したら使う（今のサーバーは返さない。返す形はサーバーの担当に頼む）
             let text = reply.lead.map { $0.isEmpty ? reply.answer : $0 + "\n" + reply.answer } ?? reply.answer

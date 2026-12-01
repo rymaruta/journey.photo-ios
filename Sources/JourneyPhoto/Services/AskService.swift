@@ -46,17 +46,28 @@ struct AskService {
         /// 無ければ `answer` の文から頭の文を作り、札の有無でアプリが形を決める（今のまま）
         var kind: String? = nil
         var lead: String? = nil
+        /// AI が答えられなかった（2026-12-01 判断・サーバーが付ける）。アプリは失敗の帯と「もう一度」にし、控えに残さない
+        var unreadable: Bool = false
 
-        init(answer: String, general: Bool, refused: Bool = false, quota: AskUsage? = nil, kind: String? = nil, lead: String? = nil) {
+        /// サーバーが「いまは答えられませんでした」の文を答えとして返したか（`unreadable` を付けない古い版のサーバーに備える）
+        var isFailure: Bool {
+            if unreadable { return true }
+            let text = answer.trimmingCharacters(in: .whitespacesAndNewlines)
+            return text.count <= 40 && text.contains("答えられませんでした")
+        }
+
+        init(answer: String, general: Bool, refused: Bool = false, quota: AskUsage? = nil, kind: String? = nil, lead: String? = nil,
+             unreadable: Bool = false) {
             self.answer = answer
             self.general = general
             self.refused = refused
             self.quota = quota
             self.kind = kind
             self.lead = lead
+            self.unreadable = unreadable
         }
 
-        private enum CodingKeys: String, CodingKey { case answer, general, refused, quota, kind, lead }
+        private enum CodingKeys: String, CodingKey { case answer, general, refused, quota, kind, lead, unreadable }
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             answer = try c.decode(String.self, forKey: .answer)
@@ -65,6 +76,7 @@ struct AskService {
             quota = try? c.decode(AskUsage.self, forKey: .quota)
             kind = try? c.decode(String.self, forKey: .kind)
             lead = try? c.decode(String.self, forKey: .lead)
+            unreadable = (try? c.decode(Bool.self, forKey: .unreadable)) ?? false
         }
     }
 

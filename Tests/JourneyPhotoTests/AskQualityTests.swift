@@ -218,6 +218,49 @@ final class AskQualityTests: XCTestCase {
         XCTAssertFalse(e.thread.last?.answer.spotIds.isEmpty ?? true)
     }
 
+    /// サーバーの AI が答えられなかった（`unreadable`、古い版は「いまは答えられませんでした」の文）: 失敗の帯と「もう一度」にし、
+    /// 今日の控えに残さない（同じ日に聞き直しても同じ文を出さない）
+    func testServerUnreadableIsFailureAndNotKept() async throws {
+        let rows = try AskSamples.ledger()
+        for reply in [AskService.ServerAnswer(answer: "うまく答えられませんでした", general: false, unreadable: true),
+                      AskService.ServerAnswer(answer: "いまは答えられませんでした。", general: false)] {
+            let defaults = UserDefaults(suiteName: "AskQualityTests.\(UUID().uuidString)")!
+            let e = AskEngine(history: AskHistoryStore(defaults: defaults))
+            var asks = 0
+            var b = Self.backend(rows: rows, signedIn: true)
+            b.deviceAI = { false }
+            b.reserve = { kind, _ in
+                AskUsage(tier: "pro", kind: kind.rawValue, day: .init(used: 1, limit: 20, remaining: 19),
+                         month: .init(used: 1, limit: 300, remaining: 299), serverAllowed: true)
+            }
+            b.serverAsk = { _, _, _ in asks += 1; return reply }
+            await e.start("夕日をきれいに撮るコツは？", backend: b)
+            let a = try XCTUnwrap(e.thread.last?.answer)
+            XCTAssertEqual(a.state, .failed)
+            XCTAssertEqual(a.text, AskText.aiFailedLine)
+            XCTAssertFalse(a.usedAI)
+            XCTAssertNil(AskHistoryStore(defaults: defaults).today("夕日をきれいに撮るコツは？", userId: "u1"), "答えられなかった回を控えに残した")
+            e.reset()
+            await e.start("夕日をきれいに撮るコツは？", backend: b)
+            XCTAssertEqual(asks, 2, "同じ日に聞き直したとき、控えの文を出してサーバーに聞き直さなかった")
+        }
+        XCTAssertFalse(AskService.ServerAnswer(answer: "夕方は5時ごろです。", general: false).isFailure)
+    }
+
+    /// 文だけの長い答えは本文の字の札で出す（見出し用の明朝で 300 字を出さない）
+    func testLongTextAnswerUsesBodyCard() {
+        var a = AskAnswer(engine: .device, text: String(repeating: "あ", count: 120))
+        a.kind = .text
+        XCTAssertTrue(AskAnswerShape.bodyText(a))
+        a.text = "短い答えです。"
+        XCTAssertFalse(AskAnswerShape.bodyText(a), "短い答えは明朝の頭の文のまま")
+        a.text = "手順です。\n1. 開く"
+        a.kind = .steps
+        XCTAssertTrue(AskAnswerShape.bodyText(a))
+        a.spotIds = ["sp_x"]
+        XCTAssertFalse(AskAnswerShape.bodyText(a), "札のある答えは頭の文")
+    }
+
     /// 続けて聞くと、前の答えに挙げた所の名前を渡す。断った往復は渡さない
     func testFollowUpCarriesNamesAndSkipsRefusals() async throws {
         let rows = try AskSamples.ledger()
