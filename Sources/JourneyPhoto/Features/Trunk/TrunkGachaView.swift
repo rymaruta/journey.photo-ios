@@ -1498,7 +1498,7 @@ struct TrunkGachaOddsView: View {
                     .padding(.horizontal, 4)
                     .padding(.top, 8)
                     .accessibilityIdentifier("trunk.odds.perPart")
-                Text(eyebrow: L("入っている部品\u{2002}9 種類\u{2002}108 点", "Inside\u{2002}9 kinds\u{2002}108 parts"))
+                Text(eyebrow: L("入っている部品\u{2002}9種類\u{2002}108点", "Inside\u{2002}9 kinds\u{2002}108 parts"))
                     .jpEyebrow()
                     .foregroundStyle(WebTheme.accent)
                     .padding(.top, 24)
@@ -1514,7 +1514,7 @@ struct TrunkGachaOddsView: View {
                                     .foregroundStyle(TrunkStyle.faint)
                             }
                             Spacer()
-                            Text(L("\(TrunkPartKind.perKind) 点", "\(TrunkPartKind.perKind)"))
+                            Text(L("\(TrunkPartKind.perKind)点", "\(TrunkPartKind.perKind)"))
                                 .font(JPFont.mono(13))
                                 .foregroundStyle(TrunkStyle.muted)
                         }

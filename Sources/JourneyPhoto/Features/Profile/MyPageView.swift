@@ -943,8 +943,8 @@ struct MyPageView: View {
                 JPLoadingState(kind: .rows)
                     .padding(.horizontal, ProfileV2.gutter)
             case .couldNotLoad:
-                ErrorBanner(message: L("写真の一覧を取れませんでした。通信を確かめて、引き下げて読み直してください",
-                                       "Couldn't load the photos. Pull to refresh."),
+                // 2026-11-30 判断: 文は下の「もう一度試す」と合わせる（前は「引き下げて読み直してください」）。形は古いまま
+                ErrorBanner(message: Labels.Common.loadFailedCheckConnection,
                             isBusy: isReloading, look: .classic) {
                     Task { await reloadAll() }
                 }

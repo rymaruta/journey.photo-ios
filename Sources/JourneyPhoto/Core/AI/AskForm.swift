@@ -275,7 +275,7 @@ enum AskFold {
         if answer.state == .failed { return answer.kind == .plan ? L("旅行プランを作れませんでした", "Couldn't make the trip") : AskText.failedTitle }
         if answer.kind == .plan, let plan = answer.plan {
             let days = plan.days.filter { !$0.isEmpty }
-            return L("旅行プラン \(days.count)日（\(days.joined().count)か所）", "Trip plan, \(days.count) days (\(days.joined().count) spots)")
+            return L("旅行プラン\(days.count)日（\(days.joined().count)か所）", "Trip plan, \(days.count) days (\(days.joined().count) spots)")
         }
         if !names.isEmpty {
             let head = names.prefix(2).joined(separator: L("、", ", "))
@@ -407,7 +407,7 @@ enum AskShareLinks {
 
     /// シートの説明の1行（「観光スポット 2つ（永観堂、東福寺）をリンクで送ります」）
     static func what(_ names: [String]) -> String {
-        L("観光スポット \(names.count)つ（\(names.joined(separator: "、"))）をリンクで送ります",
+        L("観光スポット\(names.count)つ（\(names.joined(separator: "、"))）をリンクで送ります",
           "Sends \(names.count) spot link(s): \(names.joined(separator: ", "))")
     }
 

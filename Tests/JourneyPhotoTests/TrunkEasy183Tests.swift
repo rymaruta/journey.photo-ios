@@ -95,11 +95,11 @@ final class TrunkEasy183Tests: XCTestCase {
     // MARK: ラベルが届いた（何枚もは「まとめて貼る」1回）
 
     func testArrivalCopy() {
-        XCTAssertEqual(TrunkArrivalCopy.stickTitle(count: 3), "3 枚まとめて貼る")
+        XCTAssertEqual(TrunkArrivalCopy.stickTitle(count: 3), "3枚まとめて貼る")
         XCTAssertEqual(TrunkArrivalCopy.stickTitle(count: 1), "トランクに貼る")
-        XCTAssertEqual(TrunkArrivalCopy.title(count: 3, place: "京都"), "ラベルが 3 枚届きました")
+        XCTAssertEqual(TrunkArrivalCopy.title(count: 3, place: "京都"), "ラベルが3枚届きました")
         XCTAssertEqual(TrunkArrivalCopy.title(count: 1, place: "京都"), "京都のラベルが届きました")
-        XCTAssertEqual(TrunkArrivalCopy.thanks(count: 3, photoTitle: "鴨川の夕暮れ"), "「鴨川の夕暮れ」ほか 2 枚を投稿したお礼です")
+        XCTAssertEqual(TrunkArrivalCopy.thanks(count: 3, photoTitle: "鴨川の夕暮れ"), "「鴨川の夕暮れ」ほか2枚を投稿したお礼です")
         XCTAssertEqual(TrunkArrivalCopy.laterTitle, "あとで貼る（手持ちへ）")
         XCTAssertEqual(TrunkText.arrivalStuckNotice(count: 3), "空いている所へおまかせで貼りました")
         XCTAssertEqual(TrunkText.arrivalStuckNotice(count: 1), "トランクに貼りました")
@@ -147,10 +147,10 @@ final class TrunkEasy183Tests: XCTestCase {
     /// まとめて貼る途中で貼れなかった分は「N 枚は手持ちにあります」と言う（黙って閉じない）
     @MainActor
     func testArrivalPartialStickSaysWhatIsLeft() async throws {
-        XCTAssertEqual(TrunkText.arrivalStuckNotice(count: 1, left: 2), "1 枚貼りました。2 枚は手持ちにあります")
+        XCTAssertEqual(TrunkText.arrivalStuckNotice(count: 1, left: 2), "1枚貼りました。2枚は手持ちにあります")
         let arrivals = TrunkArrivals()
         arrivals.noteStuckFromArrival(count: 2, left: 1)
-        XCTAssertEqual(arrivals.stuckNotice, "2 枚貼りました。1 枚は手持ちにあります")
+        XCTAssertEqual(arrivals.stuckNotice, "2枚貼りました。1枚は手持ちにあります")
         XCTAssertTrue(try source("Features/Trunk/LabelArrivedView.swift").contains("left: ids.count + customStuck.count - stuck.count"), "好きなデザインで貼った分（#706）も数えて残りを言っていない")
     }
 

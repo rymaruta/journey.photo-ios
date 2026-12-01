@@ -10,6 +10,8 @@ struct NotificationsView: View {
     /// ブロックした人の行・プッシュの行き先を手元で落とすため（`shown`・`opensPushTarget`）
     @EnvironmentObject private var hidden: ModerationStore
     @EnvironmentObject private var toasts: ToastCenter
+    /// 手元に無い写真を引き当てられなかったとき、圏外なら「消された」と言わない（`findPhoto`）
+    @EnvironmentObject private var connectivity: Connectivity
     /// メッセージの未読会話（アイコンの数字に残す分・2026-11-10 札 #505）
     @EnvironmentObject private var messages: DMInboxStore
     /// **通知を押すたびに読み直すため**に見ている。
@@ -50,6 +52,9 @@ struct NotificationsView: View {
             }
         }
         .webScreen()
+        // お知らせはシートなので、アプリの根の知らせはシートの下に隠れて見えなかった（写真を開けない・ストーリーの終了の一言）。
+        // ここに重ねる（2026-11-30・`ProfileQRView` と同じ）
+        .overlay(alignment: .bottom) { ToastOverlay().padding(.bottom, JPSpace.l) }
         // 人が替わったら前の人の中身を捨て、開いていた行き先も閉じる
         .onChange(of: auth.userId) { _, _ in
             model.forget()
@@ -114,19 +119,28 @@ struct NotificationsView: View {
                                followBackSending: model.followBackSending,
                                onFollowBack: { await model.followBack($0, environment: environment) },
                                onOpen: target.map { target in { open(target) } },
-                               onOpenProfile: { route = .user($0) })
+                               onOpenProfile: { route = .user($0) },
+                               isOpening: target.map(model.isFinding) ?? false)
     }
 
     /// 行き先を開く。ストーリーの返信の一覧はシート、メンションのストーリーは全画面、
     /// 終わったストーリーは短い知らせで出す（ほかは積む）
     private func open(_ target: NotificationsViewModel.Route) {
         if case .findPhoto(let photoId, let commentId) = target {
-            // 手元に無い写真は取り直して引き当てる。無ければ（見られない・消えた・読めない）開かずに言う
+            // 手元に無い写真は取り直して引き当てる（2026-11-30 判断）。読んでいる間は押した行に印を出し、二度押しは受けない。
+            // 無ければ「削除されたか、見られなくなった」、読めなければ「もう一度」を添えて言う（どちらも開かない）
             Task {
-                if let found = await model.findPhoto(photoId, commentId: commentId, environment: environment) {
+                switch await model.findPhoto(photoId, commentId: commentId, environment: environment,
+                                             offline: connectivity.isOffline) {
+                case .found(let found)?:
                     open(found)
-                } else {
-                    toasts.show(StorySharedPhoto.unavailableMessage, kind: .failure)
+                case .gone?:
+                    toasts.show(NotificationText.photoGoneMessage, kind: .failure)
+                case .failed?:
+                    toasts.show(NotificationText.photoOpenFailedMessage, kind: .failure,
+                                actionTitle: PostUploadOutcome.retryAction) { open(target) }
+                case nil:
+                    break
                 }
             }
             return
@@ -420,6 +434,8 @@ private struct NotificationRow: View {
     var onOpen: (() -> Void)?
     /// 左のアイコンを押したとき（相手のプロフィールを開く）
     var onOpenProfile: ((String) -> Void)?
+    /// 押した行き先を読んでいる最中（手元に無い写真を引き当てている間・2026-11-30）。小窓に回る印を出し、もう押させない
+    var isOpening = false
 
     private var notification: AppNotification { entry.lead }
 
@@ -454,7 +470,9 @@ private struct NotificationRow: View {
         if let onOpen {
             Button(action: onOpen) { mainContent(line) }
                 .buttonStyle(.plain)
+                .disabled(isOpening)
                 .accessibilityLabel(label)
+                .accessibilityValue(isOpening ? L("開いています", "Opening") : "")
         } else {
             mainContent(line)
                 .accessibilityElement(children: .combine)
@@ -509,7 +527,10 @@ private struct NotificationRow: View {
                         .background(WebTheme.surface)
                         // v2: 小さい写真の角（radius-xs 6）
                         .clipShape(RoundedRectangle(cornerRadius: JPRadius.xs))
+                        .overlay { if isOpening { openingMark } }
                         .accessibilityHidden(true)
+                } else if isOpening {
+                    openingMark.frame(width: 44, height: 44)
                 }
                 // メダルは押すと棚へ進む（板 15 の右の矢印）
                 if notification.kind == .badge {
@@ -522,6 +543,16 @@ private struct NotificationRow: View {
             }
             .frame(maxWidth: .infinity, minHeight: NotificationsView.rowHeight, alignment: .leading)
             .contentShape(Rectangle())
+    }
+
+    /// 読んでいる間の印（写真の小窓の上に暗い幕と白の回る印。写真の上なので白）
+    private var openingMark: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: JPRadius.xs).fill(Color.black.opacity(0.5))
+            ProgressView().tint(WebTheme.text)
+        }
+        .accessibilityHidden(true)
+        .accessibilityIdentifier("notifications.row.opening")
     }
 
     /// 相手のアイコン（左・丸）。**押すとプロフィール。**
@@ -849,15 +880,49 @@ final class NotificationsViewModel: ObservableObject {
         }
     }
 
+    /// 手元に無い写真を引き当てた答え（2026-11-30 判断: 「消えた」と「読めなかった」で言うことを分ける）
+    enum PhotoLookup: Equatable {
+        /// 見つかった（開く）
+        case found(Route)
+        /// 一覧に無い（消された・見られなくなった）
+        case gone
+        /// 読めなかった（通信の失敗・圏外）。「もう一度」を添える
+        case failed
+    }
+
+    /// いま引き当てている写真（押した行に印を出し、二度押しを止める）。1度に1枚だけ
+    @Published private(set) var findingPhotoId: String?
+
+    /// その行き先を読んでいる最中か（行の印）
+    func isFinding(_ route: Route) -> Bool {
+        if case .findPhoto(let photoId, _) = route { return findingPhotoId == photoId }
+        return false
+    }
+
     /// 手元の一覧に無い写真を、**取り直した一覧**（公開・範囲を絞った写真・自分の写真）から引き当てる（`findPhoto`）。
-    /// 手元の一覧（`feed`）は書き換えない（読み直しの順番の印を持つのは `load` の側）。無ければ nil
-    func findPhoto(_ photoId: String, commentId: String?, environment: AppEnvironment) async -> Route? {
+    /// 手元の一覧（`feed`）は書き換えない（読み直しの順番の印を持つのは `load` の側）。
+    ///
+    /// - 引き当てている間に押されたら（どの行でも）nil（何もしない・二度押しで2本読まない）。人が替わった回も nil
+    /// - **圏外では「消えた」と言わない**: 一覧は圏外だと端末の控えを返すので、控えに無いだけかもしれない（`offline`）
+    func findPhoto(_ photoId: String, commentId: String?, environment: AppEnvironment,
+                   offline: Bool = false) async -> PhotoLookup? {
+        guard findingPhotoId == nil else { return nil }
+        findingPhotoId = photoId
+        defer { findingPhotoId = nil }
         let era = userEra
-        guard let fetched = try? await environment.gallery.fetchPhotos(force: true), era == userEra else { return nil }
-        guard let photo = fetched.first(where: { $0.id == photoId }) ?? mine.first(where: { $0.id == photoId }) else { return nil }
+        let fetched: [Photo]
+        do {
+            fetched = try await environment.gallery.fetchPhotos(force: true)
+        } catch {
+            return era == userEra ? .failed : nil
+        }
+        guard era == userEra else { return nil }
+        guard let photo = fetched.first(where: { $0.id == photoId }) ?? mine.first(where: { $0.id == photoId }) else {
+            return offline ? .failed : .gone
+        }
         let fromPublicFeed = fetched.contains { $0.id == photoId }
-        return commentId.map { .comment(photo, fromPublicFeed: fromPublicFeed, commentId: $0) }
-            ?? .photo(photo, fromPublicFeed: fromPublicFeed)
+        return .found(commentId.map { .comment(photo, fromPublicFeed: fromPublicFeed, commentId: $0) }
+            ?? .photo(photo, fromPublicFeed: fromPublicFeed))
     }
 
     func route(for notification: AppNotification) -> Route? {

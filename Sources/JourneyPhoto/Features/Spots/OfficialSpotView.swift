@@ -233,7 +233,7 @@ struct OfficialSpotView: View {
                 }
                 .webToolbarIcon()
                 // 絵だけのボタン。名前を明示する（OS 任せにすると版によって読まれ方が揺れる）
-                .accessibilityLabel(L("シェア", "Share"))
+                .accessibilityLabel(Labels.Common.share)
                 // シェアは頁にこの1つだけ（2026-10-11・`SpotScreen.officialActions`）
                 .accessibilityIdentifier("spot.official.share")
             }

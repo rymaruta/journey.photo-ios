@@ -232,11 +232,11 @@ final class TrunkTagPicksTests: XCTestCase {
     }
 
     func testRowTextsAndWording() {
-        XCTAssertEqual(TrunkTagText.rowValue(shown: 2, open: 3), L("2 / 3 枚", "2 / 3 tags"))
+        XCTAssertEqual(TrunkTagText.rowValue(shown: 2, open: 3), L("2 / 3枚", "2 / 3 tags"))
         XCTAssertTrue(TrunkTagText.rowValue(shown: 0, open: 0).contains("20"), "まだ吊るせない人にいつ吊るせるかを言わない")
         let locked = TrunkLooks.tagSlotResults(stuck: stuck, posts: 68, picks: [])[2]
         XCTAssertEqual(locked.source, .locked)
-        XCTAssertEqual(TrunkTagText.slotNote(2, locked, posts: 68), L("あと 12 件の投稿で、3枚目が吊るせます", "12 more posts to hang tag 3"))
+        XCTAssertEqual(TrunkTagText.slotNote(2, locked, posts: 68), L("あと12件の投稿で、3枚目が吊るせます", "12 more posts to hang tag 3"))
         // 「捨てる」を画面に出さない（owner の好み・2026-10-09）
         let all = [TrunkTagText.title, TrunkTagText.candidateNote(
                        TrunkTagText.Candidate(label: stuck[0], availability: .usedInSlot(0)), selected: false), TrunkTagText.intro, TrunkTagText.footer, TrunkTagText.sheetNote, TrunkTagText.backToAuto,

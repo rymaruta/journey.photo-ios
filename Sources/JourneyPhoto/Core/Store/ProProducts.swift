@@ -320,24 +320,24 @@ struct ProSubscriptionState: Equatable {
 
 enum ProStatusText {
 
-    /// 「2026.11.09」
-    static func day(_ date: Date, timeZone: TimeZone = .current) -> String {
+    /// 「11月9日」（今年）か「2027年10月9日」。2026-11-30 判断: アプリの日付の書き方（`TakenDay.label`）にそろえた。
+    /// 前は板 43 の「2026.11.09」で、ここだけ別の形だった
+    static func day(_ date: Date, now: Date = Date(), timeZone: TimeZone = .current) -> String {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
-        let c = calendar.dateComponents([.year, .month, .day], from: date)
-        return String(format: "%04d.%02d.%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
+        return TakenDay.label(date, now: now, calendar: calendar)
     }
 
-    /// 設定の「Journey Photo Pro」の行の2行目（板 43: 「月 ¥500 · 次の更新 2026.11.09 · App Store で管理」）。
+    /// 設定の「Journey Photo Pro」の行の2行目（板 43: 「月 ¥500 · 次の更新 11月9日 · App Store で管理」）。
     ///
     /// - Pro で、この端末の App Store で買った定期購入が読めた → 板の形。
-    ///   解約を予約していれば「次の更新」の代わりに「2026.11.09 まで」
+    ///   解約を予約していれば「次の更新」の代わりに「11月9日まで」
     /// - Pro だが読めない（別の Apple ID・読み込み中）→ 「App Store で管理」だけ
     /// - Pro でない → 値段と、案内の一言。**値段は App Store の字**（`monthlyPrice`・`Product.displayPrice`）。
     ///   読めないときだけ板の値段（2026-10-09 判断: 日本以外の App Store では円ではないのに「¥500」と出ていた）
     /// - プロフィールが読めていない（`isPro` が nil）→ Pro と同じ形（「App Store で管理」）。案内の値段は出さない
     static func settingsDetail(isPro: Bool?, state: ProSubscriptionState?, monthlyPrice: String? = nil,
-                               timeZone: TimeZone = .current) -> String {
+                               now: Date = Date(), timeZone: TimeZone = .current) -> String {
         let manage = L("App Store で管理", "Manage in App Store")
         if isPro == false {
             let price = monthlyPrice ?? ProPlan.monthly.fallbackPrice
@@ -347,8 +347,8 @@ enum ProStatusText {
         guard let state else { return manage }
         var parts = ["\(state.plan.shortUnit) \(state.displayPrice ?? state.plan.fallbackPrice)"]
         if let date = state.renewalDate {
-            let day = self.day(date, timeZone: timeZone)
-            parts.append(state.willAutoRenew ? L("次の更新 \(day)", "Renews \(day)") : L("\(day) まで", "Until \(day)"))
+            let day = self.day(date, now: now, timeZone: timeZone)
+            parts.append(state.willAutoRenew ? L("次の更新 \(day)", "Renews \(day)") : L("\(day)まで", "Until \(day)"))
         }
         parts.append(manage)
         return parts.joined(separator: "\u{2002}")

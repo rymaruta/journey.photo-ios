@@ -83,7 +83,7 @@ struct VisitedPrefectureCard: View {
                 .accessibilityIdentifier("visitedMap.card.close")
             VStack(alignment: .leading, spacing: JPSpace.xxs) {
                 if let region = PrefectureRegions.region(of: prefecture) {
-                    Text(eyebrow: L(region.name, PrefectureRegions.englishName(region)))
+                    Text(eyebrow: PrefectureRegions.displayName(region))
                         .jpEyebrow()
                         .foregroundStyle(WebTheme.accent)
                 }
@@ -124,7 +124,7 @@ struct VisitedPrefectureCard: View {
                 }
                 .clipShape(RoundedRectangle(cornerRadius: JPRadius.s))
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(L("\(prefecture)で撮った写真 \(photos.count) 枚", "\(photos.count) of your photos in \(prefecture)"))
+                .accessibilityLabel(L("\(prefecture)で撮った写真\(photos.count)枚", "\(photos.count) of your photos in \(prefecture)"))
                 .accessibilityIdentifier("visitedMap.card.photos")
             }
         }

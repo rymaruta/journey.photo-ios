@@ -314,9 +314,9 @@ enum TrunkEntryText {
     /// 読み上げの値: 硬貨の枚数・貼っていないラベルの有無（色の点だけで伝えない）
     static func accessibilityValue(_ summary: TrunkEntrySummary?) -> String {
         guard let summary else { return "" }
-        let coins = L("硬貨 \(summary.coins)枚", summary.coins == 1 ? "1 coin" : "\(summary.coins) coins")
+        let coins = L("硬貨\(summary.coins)枚", summary.coins == 1 ? "1 coin" : "\(summary.coins) coins")
         let labels = summary.hasUnstuck
-            ? L("まだ貼っていないラベルが \(summary.unstuck)枚あります",
+            ? L("まだ貼っていないラベルが\(summary.unstuck)枚あります",
                 summary.unstuck == 1 ? "1 label not stuck yet" : "\(summary.unstuck) labels not stuck yet")
             : L("貼っていないラベルはありません", "No labels waiting")
         return L("\(coins)、\(labels)", "\(coins), \(labels)")

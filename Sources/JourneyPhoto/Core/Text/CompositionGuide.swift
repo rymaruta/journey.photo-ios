@@ -916,7 +916,7 @@ enum CompositionKind: String, CaseIterable, Identifiable {
         case .dynamicSymmetry:
             return L("線の交わる点に主役、線に沿って流れを", "Put subjects where lines cross; run lines along the guides")
         case .armature:
-            return L("14 本の線のどれかに、形や視線を乗せる", "Rest shapes and gazes on any of the 14 lines")
+            return L("14本の線のどれかに、形や視線を乗せる", "Rest shapes and gazes on any of the 14 lines")
         case .rootRectangle:
             return L("√2 の枠で切る前提で、交点に主役を", "Shoot for a √2 crop; subject on a crossing")
         case .triangle:

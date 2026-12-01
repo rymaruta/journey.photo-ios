@@ -219,17 +219,17 @@ final class VisitedMapModelTests: XCTestCase {
         XCTAssertEqual(VisitedMapText.clearAllConfirmBody, "写真は消えません。写真で塗った県は残ります。「ひとつ戻す」で戻せます。")
     }
 
-    /// 2026-11-21（バグ調べ）: 知らせの帯は画面の字が「3+ 回」でも、読み上げは本当の数（「3 たす」と読ませない）
+    /// 2026-11-21（バグ調べ）: 知らせの帯は画面の字が「3+回」でも、読み上げは本当の数（「3 たす」と読ませない）
     func testToastSpeaksTheRealCount() async {
         let m = model()
         m.open(userId: "u")
         for _ in 0..<4 { m.add("北海道") }
         XCTAssertEqual(m.record.count("北海道"), 4)
-        XCTAssertEqual(m.toast?.message, "北海道を記録しました（3+ 回）")
-        XCTAssertEqual(m.toast?.spoken, "北海道を記録しました（4 回）", "知らせの読み上げが「3+」のまま")
+        XCTAssertEqual(m.toast?.message, "北海道を記録しました（3+回）")
+        XCTAssertEqual(m.toast?.spoken, "北海道を記録しました（4回）", "知らせの読み上げが「3+」のまま")
         m.remove("北海道")
-        XCTAssertEqual(m.toast?.message, "北海道を 1 回減らしました（3+ 回）")
-        XCTAssertEqual(m.toast?.spoken, "北海道を 1 回減らしました（3 回）")
+        XCTAssertEqual(m.toast?.message, "北海道を1回減らしました（3+回）")
+        XCTAssertEqual(m.toast?.spoken, "北海道を1回減らしました（3回）")
         // 帯は読み上げの文を使う
         let bar = (try? String(contentsOfFile: Self.sourceRoot + "/Features/Profile/VisitedBottomBar.swift", encoding: .utf8)) ?? ""
         XCTAssertTrue(bar.contains(".accessibilityLabel(toast.spoken ?? toast.message)"))
@@ -340,7 +340,7 @@ final class VisitedMapModelTests: XCTestCase {
         let m = model()
         m.open(userId: "u")
         m.add("東京都")
-        XCTAssertEqual(m.announcement, "東京都、1 回。行った県 1")
+        XCTAssertEqual(m.announcement, "東京都、1回。行った県 1")
     }
 
     func testUnknownPrefectureIsIgnored() async {

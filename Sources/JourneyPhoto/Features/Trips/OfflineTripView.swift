@@ -208,7 +208,7 @@ struct OfflineTripContent: View {
         if let range = OfflineTripText.dateRange(start: manifest.startDate, end: manifest.endDate, short: false) {
             parts.append(range)
         }
-        parts.append(L("\(manifest.stopCount) か所", "\(manifest.stopCount) \(manifest.stopCount == 1 ? "place" : "places")"))
+        parts.append(L("\(manifest.stopCount)か所", "\(manifest.stopCount) \(manifest.stopCount == 1 ? "place" : "places")"))
         return parts.joined(separator: "\u{2002}")
     }
 
@@ -385,7 +385,7 @@ struct OfflineSpotView: View {
     private var samplesSection: some View {
         if !stop.samples.isEmpty {
             VStack(alignment: .leading, spacing: JPSpace.xs) {
-                JPEyebrowLine(L("保存した作例\u{2002}\(stop.samples.count) 枚", "Saved examples\u{2002}\(stop.samples.count)"))
+                JPEyebrowLine(L("保存した作例\u{2002}\(stop.samples.count)枚", "Saved examples\u{2002}\(stop.samples.count)"))
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 3), spacing: 6) {
                     ForEach(Array(stop.samples.enumerated()), id: \.offset) { i, sample in
                         Button {

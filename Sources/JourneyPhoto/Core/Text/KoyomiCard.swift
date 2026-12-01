@@ -268,7 +268,10 @@ enum KoyomiCard {
         return isCountryName(primary) ? primary : nil
     }
 
-    /// 「2026.10.10」（撮った日は UTC 0 時で持つ暦の日なので UTC で書く）
+    /// 「2026.10.10」（撮った日は UTC 0 時で持つ暦の日なので UTC で書く）。年はいつも付ける。
+    /// 2026-11-30 判断（確かめ役の指摘）: カードの日付は画面の文ではなく、絵に焼いて載せる板どおりの字なので、
+    /// アプリの日付の書き方（`TakenDay.label` の「10月10日」）にはそろえない。旅のストーリーの `TravelStory.dateText` と同じ形。
+    /// 雑誌のカード（`MagazineCard`）もこの関数を使う
     static func dateText(_ day: Date) -> String {
         let parts = TripBook.utcCalendar.dateComponents([.year, .month, .day], from: day)
         return String(format: "%04d.%02d.%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)

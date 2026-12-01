@@ -43,9 +43,12 @@ struct GroupConversationView: View {
     /// 名前を引く表（メンバーと、見えている通を書いた人）
     @State private var names: [String: String] = [:]
     @State private var log = DMThreadLog()
+    /// 欄の文（開いたときは、このグループの打ちかけの文から・`TypingDrafts`）
     @State private var draft = ""
     @State private var fieldError: String?
     @State private var restoredDraft: String?
+    /// 送るために欄を空にした（1対1の会話と同じ・`TypingDrafts.fieldChanged`）
+    @State private var clearedToSend = false
     @State private var actionError: String?
     @State private var working = false
     @FocusState private var fieldFocused: Bool
@@ -107,11 +110,14 @@ struct GroupConversationView: View {
                 composer.disabled(true)
             case .failed:
                 ScrollView {
-                    ErrorBanner(title: L("会話を読み込めませんでした", "Couldn't load the conversation"),
-                                message: DMText.loadFailedMessage) {
-                        Task { await load() }
+                    // 圏外で読めなかった回は、上の圏外の帯だけ（帯を2本重ねない・1対1の会話と同じ・`DMOfflineStrip.showsFailure`）
+                    if DMOfflineStrip.showsFailure(offline: connectivity.isOffline) {
+                        ErrorBanner(title: L("会話を読み込めませんでした", "Couldn't load the conversation"),
+                                    message: DMText.loadFailedMessage) {
+                            Task { await load() }
+                        }
+                        .padding(.top, JPSpace.emptyTop)
                     }
-                    .padding(.top, JPSpace.emptyTop)
                 }
                 .frame(maxHeight: .infinity)
                 composer.disabled(true)
@@ -171,13 +177,13 @@ struct GroupConversationView: View {
         .sheet(item: $reportTarget) { target in
             ReportSheet(photoId: "", ownerId: target.authorId, group: target.report)
         }
-        .alert(blockTarget.map { DMBlockText.title($0.name) } ?? "",
+        .alert(blockTarget.map { BlockConfirmationText.title($0.name) } ?? "",
                isPresented: Binding(get: { blockTarget != nil }, set: { if !$0 { blockTarget = nil } }),
                presenting: blockTarget) { target in
             Button(L("ブロック", "Block"), role: .destructive) { Task { await block(target.userId) } }
             Button(Labels.Common.cancel, role: .cancel) {}
         } message: { _ in
-            Text(DMBlockText.message)
+            Text(BlockConfirmationText.message)
         }
         .task(id: groupId) {
             if let notice { shownNotice = ShownNotice(text: notice) }
@@ -185,6 +191,8 @@ struct GroupConversationView: View {
         }
         .task(id: "\(groupId)#\(scenePhase == .active)") { await poll() }
         .onAppear { router.conversationOpened(conversationKey) }
+        // 打ちかけの文を欄に戻す（1対1の会話と同じ・`TypingDrafts`・2026-11-30）
+        .onAppear { if draft.isEmpty { draft = TypingDrafts.recalled(.group(groupId)) } }
         .onDisappear { router.conversationClosed(conversationKey) }
         // この会話の知らせが前面で届いた: 待たずに読み直す
         .onChange(of: router.dmArrival) { _, arrival in
@@ -197,6 +205,9 @@ struct GroupConversationView: View {
         .onChange(of: draft) { old, new in
             let kept = PostLimits.limited(old: old, new: new, limit: DMRules.textMax)
             if kept != new { draft = kept }
+            // 打ちかけの文を覚える。送るために空にした回は忘れない（送れたら `deliver` が忘れる）
+            TypingDrafts.fieldChanged(kept, on: .group(groupId), clearedToSend: clearedToSend)
+            clearedToSend = false
             if new == restoredDraft { return }
             restoredDraft = nil
             if fieldError != nil, !new.isEmpty, new != old { fieldError = nil }
@@ -366,7 +377,7 @@ struct GroupConversationView: View {
         Button {
             reportTarget = ReportTarget(report: .init(groupId: groupId, messageId: message.id, authorName: name, text: text),
                                         authorId: message.from)
-        } label: { Label(L("通報", "Report"), systemImage: "exclamationmark.bubble") }
+        } label: { Label(Labels.Common.report, systemImage: Labels.Common.reportSymbol) }
         Button(role: .destructive) { blockTarget = BlockTarget(userId: message.from, name: name) } label: {
             Label(L("ブロック", "Block"), systemImage: "hand.raised")
         }
@@ -520,6 +531,7 @@ struct GroupConversationView: View {
         guard sendEnabled, !text.isEmpty else { return }
         let clientId = DMRules.newClientId()
         guard log.begin(text: text, clientId: clientId) else { return }
+        clearedToSend = true
         draft = ""
         fieldError = nil
         await deliver(text: text, clientId: clientId)
@@ -535,6 +547,8 @@ struct GroupConversationView: View {
         do {
             let sent = try await environment.groups.send(groupId, text: text, clientId: clientId)
             log.succeed(clientId, with: sent.asDM)
+            // 送れたときだけ打ちかけの文を忘れる（送っている間に打ち直した文は残す）
+            TypingDrafts.sent(text, on: .group(groupId))
         } catch let refused as DMService.Refused {
             if refused.status == 404 && refused.code == "notFound" {
                 _ = log.withdraw(clientId)
@@ -545,6 +559,8 @@ struct GroupConversationView: View {
                     let restored = DMUnsend.draft(current: draft, returning: back)
                     restoredDraft = restored
                     draft = restored
+                    // 会話から戻っていても、欄に戻した文を覚え直す（次に開いたときに欄に戻す）
+                    TypingDrafts.remember(restored, on: .group(groupId))
                 }
                 fieldError = refused.groupMessage
             } else {
@@ -574,7 +590,7 @@ struct GroupConversationView: View {
         do {
             try await hidden.blockAndHide(userId, environment: environment)
         } catch {
-            actionError = (error as? LocalizedError)?.errorDescription ?? L("ブロックできませんでした", "Couldn't block")
+            actionError = (error as? LocalizedError)?.errorDescription ?? BlockConfirmationText.failed
         }
     }
 

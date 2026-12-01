@@ -661,7 +661,7 @@ final class UploadPhotoEditTests: XCTestCase {
         XCTAssertFalse(model.isLoadingPicked, "返らない1枚のために読み込み中が解けない")
         XCTAssertEqual(model.items.map(\.pickerItem?.itemIdentifier), ["fast"])
         XCTAssertTrue(model.canSubmit, "読めた分だけで投稿できる")
-        XCTAssertEqual(model.errorMessage, "1 枚は読み込めませんでした")
+        XCTAssertEqual(model.errorMessage, "1枚は読み込めませんでした")
         XCTAssertTrue(model.canRetryUnreadable)
 
         // 「もう一度読み込む」

@@ -173,7 +173,7 @@ struct DMTripCreateView: View {
     }
 }
 
-/// ① 下書き（模型「旅行プランの下書き」: 眉ラベル「[名前] との会話から」・題・案内の1行・場所の行・「2 か所で 日付を選ぶ」）
+/// ① 下書き（模型「旅行プランの下書き」: 眉ラベル「[名前] との会話から」・題・案内の1行・場所の行・「2か所で日付を選ぶ」）
 struct DMTripDraftStep: View {
 
     let peerName: String

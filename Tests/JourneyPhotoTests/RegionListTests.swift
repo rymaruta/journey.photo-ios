@@ -233,7 +233,7 @@ final class RegionListTests: XCTestCase {
         let sections = RegionList.sections(photos: photos, spots: try spots(), category: "city", from: tokyo)
         XCTAssertEqual(sections.map(\.key), [.prefecture("京都府")])
         XCTAssertTrue(sections.allSatisfy { $0.spots.isEmpty }, "カテゴリで絞っている間に観光スポットの行がある")
-        XCTAssertEqual(RegionList.countLabel(sections[0]), L("写真 1枚", "1 photo"))
+        XCTAssertEqual(RegionList.countLabel(sections[0]), L("写真1枚", "1 photo"))
         // カテゴリを外せば戻る
         let all = RegionList.sections(photos: photos, spots: try spots(), from: tokyo)
         XCTAssertEqual(all.flatMap(\.spots).count, 6)
@@ -268,7 +268,7 @@ final class RegionListTests: XCTestCase {
 
     func testCountLabel() throws {
         let s = RegionList.sections(photos: [try photo("p", location: "東京都")], spots: try spots(), from: tokyo)
-        XCTAssertEqual(RegionList.countLabel(s[0]), L("2件\u{2002}写真 1枚", "2 spots · 1 photo"))
+        XCTAssertEqual(RegionList.countLabel(s[0]), L("2件\u{2002}写真1枚", "2 spots · 1 photo"))
         XCTAssertEqual(RegionList.countLabel(s[1]), L("1件", "1 spot"))
     }
 

@@ -153,7 +153,7 @@ struct GroupDetailView: View {
         } message: {
             Text(L("自分では戻れません。会話は受信箱から消えます", "You can't rejoin by yourself. The chat is removed from your inbox."))
         }
-        .alert(removeTarget.map { L("\($0.name) さんを外しますか", "Remove \($0.name)?") } ?? "",
+        .alert(removeTarget.map { L("\($0.name)さんを外しますか", "Remove \($0.name)?") } ?? "",
                isPresented: Binding(get: { removeTarget != nil }, set: { if !$0 { removeTarget = nil } }),
                presenting: removeTarget) { target in
             Button(L("外す", "Remove"), role: .destructive) { Task { await remove(target) } }
@@ -291,7 +291,7 @@ struct GroupDetailView: View {
 
     private var reportRow: some View {
         Button { showReport = true } label: {
-            Text(L("通報する", "Report"))
+            Text(Labels.Common.report)
                 .font(JPFont.body)
                 .foregroundStyle(WebTheme.text)
                 .frame(maxWidth: .infinity, minHeight: GroupLook.infoRowHeight, alignment: .leading)

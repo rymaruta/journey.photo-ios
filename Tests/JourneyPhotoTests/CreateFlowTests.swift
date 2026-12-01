@@ -176,7 +176,7 @@ final class CreateFlowTests: XCTestCase {
         await model.loadLibraryAssets(["c", "b", "a"])
         XCTAssertEqual(model.items.map { $0.prepared.data }, [Data([3]), Data([1])], "選んだ順に並ばない")
         XCTAssertFalse(model.isLoadingPicked)
-        XCTAssertEqual(model.errorMessage, L("1 枚は読み込めませんでした", "1 photo(s) couldn't be loaded"))
+        XCTAssertEqual(model.errorMessage, L("1枚は読み込めませんでした", "1 photo(s) couldn't be loaded"))
     }
 
     /// 1回に扱う枚数（10）を超えて並べない（並んでいる写真と合わせて）

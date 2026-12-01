@@ -211,8 +211,8 @@ final class ScreenshotTests: JPUITestCase {
         XCTAssertTrue(app.buttons["spot.official.directions"].firstMatch.exists, "スポットの頁に「経路」が無い")
         // 2026-11-10（札 #521）: 「旅行プランに入れる」が札の行にある（地図で見るは札の行の下の1行）
         XCTAssertTrue(app.buttons["spot.official.trip"].firstMatch.exists, "スポットの頁に「旅行プランに入れる」が無い")
-        let shares = app.buttons.matching(NSPredicate(format: "label == %@", "シェア"))
-        XCTAssertEqual(shares.count, 1, "スポットの頁にシェアが2つある")
+        let shares = app.buttons.matching(NSPredicate(format: "label == %@", "共有"))
+        XCTAssertEqual(shares.count, 1, "スポットの頁に共有が2つある")
         guard toMap.exists, toMap.isHittable else { return }
         toMap.tap()
         let screen = app.descendants(matching: .any).matching(identifier: "spot.official.mapScreen").firstMatch
@@ -375,7 +375,7 @@ final class ScreenshotTests: JPUITestCase {
         let counter = app.descendants(matching: .any).matching(identifier: "composeGuide.counter").firstMatch
         XCTAssertTrue(counter.waitForExistence(timeout: 5), "撮る画面の上の札（作例の番号）が出ない")
         if counter.exists {
-            XCTAssertTrue(counter.label.contains("作例 2 枚目") || counter.label.contains("example 2 of"),
+            XCTAssertTrue(counter.label.contains("作例2枚目") || counter.label.contains("example 2 of"),
                           "2枚目の作例から開いていない: \(counter.label)")
         }
         Thread.sleep(forTimeInterval: 3)
@@ -2483,13 +2483,13 @@ final class ScreenshotTests: JPUITestCase {
         shoot(app, "81p-すれちがいの束（‹ 1 / 7 枚 ›）")
         // 2. › → 2 枚目
         next.tap()
-        XCTAssertTrue(waitCount("2 / \(n) 枚"), "「›」を押しても 2 枚目にならない（\(count.label)）")
+        XCTAssertTrue(waitCount("2 / \(n)枚"), "「›」を押しても2枚目にならない（\(count.label)）")
         XCTAssertTrue(previous.isEnabled, "2 枚目で「‹」が押せない")
         Thread.sleep(forTimeInterval: 1)
         shoot(app, "81q-すれちがいの束（› を押した）")
         // 3. ‹ → 1 枚目
         previous.tap()
-        XCTAssertTrue(waitCount("1 / \(n) 枚"), "「‹」を押しても 1 枚目に戻らない（\(count.label)）")
+        XCTAssertTrue(waitCount("1 / \(n)枚"), "「‹」を押しても1枚目に戻らない（\(count.label)）")
         XCTAssertFalse(previous.isEnabled, "1 枚目に戻っても「‹」が押せる")
         Thread.sleep(forTimeInterval: 1)
         // 4. 払う操作は今までどおり: きっぷの下（写真ではない所）で左へ素早く短く払う
@@ -2505,7 +2505,7 @@ final class ScreenshotTests: JPUITestCase {
         var missed: [String] = []
         for page in 1..<n {
             flick()
-            let advanced = waitCount("\(page + 1) / \(n) 枚")
+            let advanced = waitCount("\(page + 1) / \(n)枚")
             let line = "PASSFLICK from=\(page) advanced=\(advanced) count=\(count.label) "
                 + "probe=\(probe.exists ? (probe.value as? String ?? "nil") : "無し")"
             print(line)
@@ -2617,7 +2617,7 @@ final class ScreenshotTests: JPUITestCase {
         guard status.exists, status.isHittable else { return }
         XCTAssertEqual(status.label, "すれちがい乗車券はオンです")
         XCTAssertEqual(status.value as? String, "乗車券を選ぶまで、交換は止まっています")
-        XCTAssertFalse(app.buttons["passBook.emptyTurnOn"].firstMatch.exists, "オンで 0 枚なのに主ボタンが出る")
+        XCTAssertFalse(app.buttons["passBook.emptyTurnOn"].firstMatch.exists, "オンで0枚なのに主ボタンが出る")
         shoot(app, "83d-すれちがい帳（オン・乗車券を選んでいない）")
     }
 
@@ -5464,8 +5464,8 @@ final class ScreenshotTests: JPUITestCase {
                 .matching(NSPredicate(format: "label == %@", "「金沢城公園」を運ぶ")).firstMatch
         }
         XCTAssertTrue(castleHandle().waitForExistence(timeout: 10), "持ち手 ≡ が出ていない")
-        XCTAssertEqual(castleMenu.value as? String, "1 日目、2 番目")
-        XCTAssertEqual(castleHandle().value as? String, "1 日目、2 番目", "持ち手の読み上げの位置")
+        XCTAssertEqual(castleMenu.value as? String, "1日目、2番目")
+        XCTAssertEqual(castleHandle().value as? String, "1日目、2番目", "持ち手の読み上げの位置")
         func menuPick(_ title: String) {
             castleMenu.tap()
             let item = app.buttons[title].firstMatch
@@ -5474,9 +5474,9 @@ final class ScreenshotTests: JPUITestCase {
             Thread.sleep(forTimeInterval: 1)
         }
         menuPick("上へ")
-        XCTAssertEqual(castleMenu.value as? String, "1 日目、1 番目", "「上へ」で動かない")
+        XCTAssertEqual(castleMenu.value as? String, "1日目、1番目", "「上へ」で動かない")
         menuPick("下へ")
-        XCTAssertEqual(castleMenu.value as? String, "1 日目、2 番目", "「下へ」で動かない")
+        XCTAssertEqual(castleMenu.value as? String, "1日目、2番目", "「下へ」で動かない")
 
         // 2. 「2日目へ移す」（日を選ぶ段を挟まない）
         castleMenu.tap()
@@ -5485,7 +5485,7 @@ final class ScreenshotTests: JPUITestCase {
         shoot(app, "65h-旅行プランの日程（…の2日目へ移す）")
         direct.tap()
         Thread.sleep(forTimeInterval: 1)
-        XCTAssertEqual(app.buttons["「金沢城公園」の操作"].firstMatch.value as? String, "2 日目、3 番目")
+        XCTAssertEqual(app.buttons["「金沢城公園」の操作"].firstMatch.value as? String, "2日目、3番目")
 
         // 3. 外して戻す
         let capeMenu = app.buttons["「越前岬」の操作"].firstMatch
@@ -5502,7 +5502,7 @@ final class ScreenshotTests: JPUITestCase {
         shoot(app, "65i-旅行プランの日程（外して戻す）")
         restore.tap()
         XCTAssertTrue(app.buttons["「越前岬」の操作"].firstMatch.waitForExistence(timeout: 5), "「戻す」で戻らない")
-        XCTAssertEqual(app.buttons["「越前岬」の操作"].firstMatch.value as? String, "2 日目、2 番目", "外したときの位置へ戻らない")
+        XCTAssertEqual(app.buttons["「越前岬」の操作"].firstMatch.value as? String, "2日目、2番目", "外したときの位置へ戻らない")
 
         // 4. 場所を探して足す
         for _ in 0..<pushes { app.swipeDown(); Thread.sleep(forTimeInterval: 0.5) }
@@ -5526,7 +5526,7 @@ final class ScreenshotTests: JPUITestCase {
         let close = app.buttons["閉じる"].firstMatch
         if close.exists { close.tap() }
         XCTAssertTrue(app.buttons["「東尋坊」の操作"].firstMatch.waitForExistence(timeout: 5), "入れた場所が日程に無い")
-        XCTAssertEqual(app.buttons["「東尋坊」の操作"].firstMatch.value as? String, "1 日目、3 番目")
+        XCTAssertEqual(app.buttons["「東尋坊」の操作"].firstMatch.value as? String, "1日目、3番目")
     }
 
     /// **日をまたぐ区間と長い移動**（2026-11-11 owner の実機「バスとか出てこないよ」「日本からブラジルとか無理じゃん」）。
@@ -5655,7 +5655,7 @@ final class ScreenshotTests: JPUITestCase {
         if mine.exists {
             mine.press(forDuration: 1.0)
             XCTAssertTrue(app.buttons["コピー"].firstMatch.waitForExistence(timeout: 5), "自分の通の長押しに「コピー」が出ない")
-            XCTAssertFalse(app.buttons["通報"].exists, "自分の通の長押しに「通報」が出ている")
+            XCTAssertFalse(app.buttons["通報する"].exists, "自分の通の長押しに「通報」が出ている")
             XCTAssertFalse(app.buttons["ブロック"].exists, "自分の通の長押しに「ブロック」が出ている")
             // メニューの外を押して閉じる
             app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
@@ -5665,7 +5665,7 @@ final class ScreenshotTests: JPUITestCase {
         XCTAssertTrue(theirs.waitForExistence(timeout: 10), "あおの通が出ない")
         guard theirs.exists else { return }
         theirs.press(forDuration: 1.0)
-        let report = app.buttons["通報"].firstMatch
+        let report = app.buttons["通報する"].firstMatch
         XCTAssertTrue(report.waitForExistence(timeout: 5), "あおの通の長押しに「通報」が出ない")
         XCTAssertTrue(app.buttons["ブロック"].firstMatch.exists, "あおの通の長押しに「ブロック」が出ない")
         XCTAssertTrue(app.buttons["コピー"].firstMatch.exists, "あおの通の長押しに「コピー」が出ない")
@@ -6006,22 +6006,22 @@ final class ScreenshotTests: JPUITestCase {
         let count = app.descendants(matching: .any)["visitedMap.count"].firstMatch
         XCTAssertTrue(waitForLabel(count, "行った県、35 / 47"), "写真の県が塗られていない: \(count.label)")
         let breakdown = app.staticTexts["visitedMap.breakdown"].firstMatch
-        XCTAssertTrue(breakdown.exists && breakdown.label.hasPrefix("写真で 5 県"), "内訳が無い: \(breakdown.exists ? breakdown.label : "-")")
+        XCTAssertTrue(breakdown.exists && breakdown.label.hasPrefix("写真で5県"), "内訳が無い: \(breakdown.exists ? breakdown.label : "-")")
         shoot(app, "86b-行った県の地図（写真の県を塗った）")
 
         // 写真だけの沖縄県（1 回）を押す → 札が開く・回数は変わらない
         let okinawa = app.descendants(matching: .any)["visitedMap.pref.沖縄県"].firstMatch
         XCTAssertTrue(okinawa.waitForExistence(timeout: 5), "地図に沖縄県が無い")
-        XCTAssertEqual(okinawa.label, "沖縄県、1 回、写真から")
+        XCTAssertEqual(okinawa.label, "沖縄県、1回、写真から")
         okinawa.tap()
         let card = app.descendants(matching: .any)["visitedMap.card"].firstMatch
         XCTAssertTrue(card.waitForExistence(timeout: 5), "県を押しても札が開かない")
         let summary = app.descendants(matching: .any)["visitedMap.card.summary"].firstMatch
-        XCTAssertTrue(waitForLabel(summary, "行った 1 回"), "押しただけで回数が変わった: \(summary.label)")
+        XCTAssertTrue(waitForLabel(summary, "行った1回"), "押しただけで回数が変わった: \(summary.label)")
         // その県のスタンプ（見本は沖縄県に 2 つ・61 か所）
         let stamps = app.descendants(matching: .any)["visitedMap.card.stamps"].firstMatch
         XCTAssertTrue(stamps.waitForExistence(timeout: 10), "札にスタンプの節が無い")
-        XCTAssertEqual(stamps.label, "スタンプ、61 か所のうち 2 か所")
+        XCTAssertEqual(stamps.label, "スタンプ、61か所のうち2か所")
         // 浮いたシートは縮んで描かれる（run 1911: 0.9636 倍）。指で押せる範囲は縮んだあとの大きさなので、
         // 画面の上の値で 44pt（±0.5）を確かめる。倍率は札の中の 100pt の物差しで記録する（次に外れたときの数）
         let probe = app.descendants(matching: .any)["visitedMap.card.probe"].firstMatch
@@ -6037,7 +6037,7 @@ final class ScreenshotTests: JPUITestCase {
         XCTAssertGreaterThanOrEqual(plus.frame.size.height, 43.5, "「＋ 1 回」の当たりが画面の上で 44pt 未満")
         shoot(app, "86c-行った県の札（沖縄県・写真の県）")
         plus.tap()
-        XCTAssertTrue(waitForLabel(summary, "行った 2 回"), "「＋ 1 回」で 2 回にならない: \(summary.label)")
+        XCTAssertTrue(waitForLabel(summary, "行った2回"), "「＋ 1回」で2回にならない: \(summary.label)")
         // 札の中の「取り消す」と日付の行も、画面の上で 44pt を割らない（札 #763 見直し 1・2）
         let undoInCard = app.buttons["visitedMap.undo"].firstMatch
         XCTAssertTrue(undoInCard.waitForExistence(timeout: 3), "札の中に「取り消す」が出ない")
@@ -6085,10 +6085,10 @@ final class ScreenshotTests: JPUITestCase {
             listSwipes += 1
         }
         XCTAssertTrue(row.isHittable, "北海道の行が押せない")
-        XCTAssertEqual(row.label, "北海道、2 回")
+        XCTAssertEqual(row.label, "北海道、2回")
         row.tap()
         XCTAssertTrue(card.waitForExistence(timeout: 5), "一覧の行を押しても札が開かない")
-        XCTAssertTrue(waitForLabel(summary, "行った 2 回"), "一覧の行を押しただけで回数が変わった: \(summary.label)")
+        XCTAssertTrue(waitForLabel(summary, "行った2回"), "一覧の行を押しただけで回数が変わった: \(summary.label)")
     }
 
     /// 要素の読み上げの名前が `text` になるまで待つ（帯の数は押したあとに描き直される）。
@@ -7156,7 +7156,7 @@ final class ScreenshotTests: JPUITestCase {
         guard stick.waitForExistence(timeout: 30) else { return }
         Thread.sleep(forTimeInterval: 2)
         shoot(app, "96f-ラベルが届いた（3 枚まとめて）")
-        XCTAssertTrue(stick.label.contains("3"), "主ボタンが「3 枚まとめて貼る」でない: \(stick.label)")
+        XCTAssertTrue(stick.label.contains("3"), "主ボタンが「3枚まとめて貼る」でない: \(stick.label)")
         XCTAssertGreaterThanOrEqual(stick.frame.height, 44)
         guard stick.isHittable else { return XCTFail("「まとめて貼る」を押せない") }
         stick.tap()
@@ -7503,7 +7503,7 @@ final class ScreenshotTests: JPUITestCase {
         Thread.sleep(forTimeInterval: 1.5)
         shoot(app, "98h-かけらを硬貨に替えた知らせ")
         XCTAssertTrue(app.staticTexts["かけらを硬貨に替えました"].firstMatch.exists, "見出しが違う")
-        XCTAssertTrue(app.staticTexts["かけら 7 つを、硬貨 2 枚にしました。"].firstMatch.exists, "一行が違う")
+        XCTAssertTrue(app.staticTexts["かけら7つを、硬貨2枚にしました。"].firstMatch.exists, "一行が違う")
         XCTAssertTrue(app.buttons["trunk.fragmentsConverted.turn"].firstMatch.exists, "「カプセルを回す」が無い")
         XCTAssertGreaterThanOrEqual(later.frame.height, 43.99, "「あとで」が 44pt 未満")
         later.tap()
@@ -7822,7 +7822,7 @@ final class ScreenshotTests: JPUITestCase {
         Thread.sleep(forTimeInterval: 2)
         shoot(app, "100a-ふたを開けた")
         XCTAssertTrue(app.buttons["trunk.inside.card"].firstMatch.exists, "Pro の人の内ポケットに会員証が無い")
-        XCTAssertTrue(app.buttons["trunk.inside.more"].firstMatch.exists, "メダル 10 枚なのに「ほか N」が無い")
+        XCTAssertTrue(app.buttons["trunk.inside.more"].firstMatch.exists, "メダル10枚なのに「ほか N」が無い")
         let go = app.buttons["trunk.hold.go"].firstMatch
         guard pickUp(medal, go: go, in: app) else { return XCTFail("メダルを押しても持ち上がらない") }
         Thread.sleep(forTimeInterval: 1)
@@ -11361,23 +11361,86 @@ final class ScreenshotTests: JPUITestCase {
         XCTAssertFalse(conversation.exists, "会話から開いたプロフィールの「メッセージ」で、同じ会話がもう1枚積まれた")
     }
 
-    /// **グループの DM（2026-11-20・札 #582・案「グループチャットを簡単に」の推奨 C）**。見本の通信に `-JPPreviewGroups` を足すと、
-    /// `/groups` も端末の中で答える（`PreviewBackend.groupReply`: 名前の無いグループ1つ・招待1つ）。
-    /// 受信箱（時刻の順に混ざる・重ねた顔）→ 新しいメッセージで2人選ぶ → 作った直後の空の会話 → 会話 → 詳しい画面 →
-    /// リクエストの招待 → 招待の札、の順に撮る。模型と突き合わせるための絵（**出なければ撮らずに抜ける**）
-    func testCapturesGroupDM() {
+    /// メッセージの見本（`-JPPreviewLocalBackend` と `-JPPreviewDM`）で起動し、規約に同意してタブが出るまで待つ。
+    /// 出なければ nil（撮らずに抜ける）。`extra` は足す起動の引数（グループの見本など）
+    private func launchDMPreview(_ extra: [String] = []) -> XCUIApplication? {
         let app = XCUIApplication.jp()
+        app.launchArguments += extra
         app.launchArguments += ["-legal.consent.version", "0"]
         app.launchArguments += ["-JPSiteBaseURL", "https://journey-photo.com"]
         app.launchArguments += ["-JPUserApiBaseURL", "https://gu7kxwdc5l.execute-api.ap-northeast-1.amazonaws.com"]
         app.launchArguments += ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"]
         app.launchArguments += ["-JPPreviewUserId", Self.previewUserId]
         app.launchArguments += ["-foundingGift.done.\(Self.previewUserId)", "YES"]
-        app.launchArguments += ["-JPPreviewLocalBackend", "YES", "-JPPreviewDM", "YES", "-JPPreviewGroups", "YES"]
+        app.launchArguments += ["-JPPreviewLocalBackend", "YES", "-JPPreviewDM", "YES"]
         app.launch()
         let agree = app.buttons["legal.agree"]
         if agree.waitForExistence(timeout: 30) { agree.tap() }
-        guard app.tabBars.firstMatch.waitForExistence(timeout: 20) else { return }
+        return app.tabBars.firstMatch.waitForExistence(timeout: 20) ? app : nil
+    }
+
+    /// **受信箱の行から会話を消す・見られないアカウントの頁**（2026-11-30・動きの細かい直し）。
+    /// 受信箱の1対1の行を左へ払う →「削除」→ 確かめ（会話の「…」と同じ文）→ キャンセル。
+    /// 続けて会話 → 見出し → 相手の頁（見本の相手は本番にいない人なので `/profile/{id}` が 404）→「このアカウントは見られません」。
+    /// **出なければ撮らずに抜ける**
+    func testCapturesDMInboxDeleteAndMissingProfile() {
+        guard let app = launchDMPreview() else { return }
+        let bubble = app.buttons["header.messages"].firstMatch
+        guard bubble.waitForExistence(timeout: 20) else { return }
+        bubble.tap()
+        let row = app.buttons["dm.thread"].firstMatch
+        guard row.waitForExistence(timeout: 20) else {
+            shoot(app, "86m9-メッセージ（受信箱に行が出ない）")
+            return
+        }
+        Thread.sleep(forTimeInterval: 2)
+        row.swipeLeft()
+        let byId = app.buttons["dm.thread.swipeDelete"].firstMatch
+        let swipeDelete = byId.waitForExistence(timeout: 3) ? byId : app.buttons["削除"].firstMatch
+        guard swipeDelete.waitForExistence(timeout: 5) else {
+            shoot(app, "86m9-メッセージ（行を払っても削除が出ない）")
+            return
+        }
+        Thread.sleep(forTimeInterval: 1)
+        shoot(app, "86m9-メッセージ（受信箱の行を払って削除）")
+        swipeDelete.tap()
+        let confirm = app.alerts.firstMatch
+        guard confirm.waitForExistence(timeout: 5) else {
+            shoot(app, "86m9a-メッセージ（削除の確かめが出ない）")
+            return
+        }
+        Thread.sleep(forTimeInterval: 1)
+        shoot(app, "86m9a-メッセージ（会話を削除する前の確かめ）")
+        XCTAssertTrue(confirm.buttons["会話を削除"].exists, "確かめのボタンが会話の「…」と同じ文でない")
+        confirm.buttons["キャンセル"].tap()
+        XCTAssertTrue(row.waitForExistence(timeout: 5), "キャンセルしたのに行が消えた")
+
+        // 会話 → 見出し → 相手の頁（払った行が開いたままなら、1回目の押しは閉じるだけ）
+        let conversation = app.descendants(matching: .any)["dm.conversation"].firstMatch
+        for _ in 0..<2 where !conversation.exists {
+            if row.isHittable { row.tap() }
+            _ = conversation.waitForExistence(timeout: 5)
+        }
+        let header = app.buttons["dm.header"].firstMatch
+        guard conversation.exists, header.waitForExistence(timeout: 10), header.isHittable else { return }
+        header.tap()
+        let missing = app.descendants(matching: .any)["profile.missing"].firstMatch
+        guard missing.waitForExistence(timeout: 20) else {
+            shoot(app, "86p-プロフィール（見られないアカウントの頁が出ない）")
+            return
+        }
+        Thread.sleep(forTimeInterval: 1)
+        shoot(app, "86p-プロフィール（見られないアカウント）")
+        XCTAssertFalse(app.buttons["もう一度試す"].exists, "見られないアカウントに「もう一度試す」を出している")
+        XCTAssertTrue(app.buttons["profile.missing.back"].exists, "戻る一手が無い")
+    }
+
+    /// **グループの DM（2026-11-20・札 #582・案「グループチャットを簡単に」の推奨 C）**。見本の通信に `-JPPreviewGroups` を足すと、
+    /// `/groups` も端末の中で答える（`PreviewBackend.groupReply`: 名前の無いグループ1つ・招待1つ）。
+    /// 受信箱（時刻の順に混ざる・重ねた顔）→ 新しいメッセージで2人選ぶ → 作った直後の空の会話 → 会話 → 詳しい画面 →
+    /// リクエストの招待 → 招待の札、の順に撮る。模型と突き合わせるための絵（**出なければ撮らずに抜ける**）
+    func testCapturesGroupDM() {
+        guard let app = launchDMPreview(["-JPPreviewGroups", "YES"]) else { return }
         let bubble = app.buttons["header.messages"].firstMatch
         guard bubble.waitForExistence(timeout: 20) else { return }
         bubble.tap()

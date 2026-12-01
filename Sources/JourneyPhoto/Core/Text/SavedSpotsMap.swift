@@ -173,9 +173,9 @@ enum SavedSpotsMap {
     /// 見出しの下の一行。「地図に 5 か所 · 場所の分からないもの 2 か所」
     static func summary(_ split: Split) -> String {
         if split.unplaced.isEmpty {
-            return L("地図に \(split.pinned.count) か所", "\(split.pinned.count) on the map")
+            return L("地図に\(split.pinned.count)か所", "\(split.pinned.count) on the map")
         }
-        return L("地図に \(split.pinned.count) か所、場所の分からないもの \(split.unplaced.count) か所",
+        return L("地図に\(split.pinned.count)か所、場所の分からないもの\(split.unplaced.count)か所",
                  "\(split.pinned.count) on the map, \(split.unplaced.count) without a location")
     }
 }

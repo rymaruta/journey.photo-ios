@@ -37,6 +37,10 @@ struct GroupOpen: Hashable {
 /// `DMStoryFace`）。時刻は名前の横・未読の点は行の右の真ん中・行の間の線をやめて 72 の余白で区切る（リクエストの下だけ線）。
 /// 一覧の下の説明文はやめた（右上の鉛筆で分かる・説明は空の受信箱だけ・「見れば分かる」）。
 /// 空の受信箱には「フォロー中」の顔の列（押すとその人との会話・最初の1通が 4 → 3 押し）
+///
+/// **2026-11-30 判断（会話を行から消す）**: 1対1の行を左へ払うと「削除」、長押しで「会話を削除」（会話の「…」と同じ文）。
+/// 消すと戻せないので確かめを1回（`dmDeleteConfirm`）。既読は送らない（`DMInboxStore.remove`）。払うために一覧を `List` にした
+/// （`swipeActions` は `List` の中だけで効く）。行の形・余白は前の `LazyVStack` と同じ（線なし・左右 gutter）
 struct DMInboxView: View {
 
     @EnvironmentObject private var environment: AppEnvironment
@@ -44,6 +48,8 @@ struct DMInboxView: View {
     @EnvironmentObject private var hidden: ModerationStore
     @EnvironmentObject private var connectivity: Connectivity
     @EnvironmentObject private var store: DMInboxStore
+    /// 会話を消せなかった一言（受信箱はシートなので、知らせはこの画面に重ねて出す）
+    @EnvironmentObject private var toasts: ToastCenter
 
     /// 通知から開く会話（`RootView` が置く。受け取ったら空にする）
     @Binding var openConversation: String?
@@ -58,6 +64,11 @@ struct DMInboxView: View {
     @State private var faces: [FollowUser] = []
     /// 旅行プランの会話（入っている共有プラン・2026-11-12）。読めなければ出さない（DM の一覧は止めない）
     @State private var trips: [TripInboxItem] = []
+    /// 消す確かめを出している会話（払う・長押しの「削除」）。確かめを閉じても、消し終えるまで持つ
+    @State private var deleting: DMThread?
+    @State private var showDeleteConfirm = false
+    /// 消している途中の会話（行を薄くして押せなくする・二度押しで2回送らない）
+    @State private var removing: Set<String> = []
 
     var body: some View {
         // UI テストのときだけ: body の評価を数える（`PerfTimeline`・札 #594 の下調べ。無効なら何もしない）
@@ -120,6 +131,11 @@ struct DMInboxView: View {
                 }
             }
         }
+        .dmDeleteConfirm(isPresented: $showDeleteConfirm) {
+            if let thread = deleting { Task { await remove(thread) } }
+        }
+        // 受信箱はシートなので、アプリの根の知らせはシートの下に隠れる。ここに重ねる（`ProfileQRView` と同じ）
+        .overlay(alignment: .bottom) { ToastOverlay().padding(.bottom, JPSpace.l) }
         .task(id: auth.userId) { await reload() }
         // つながったら読み直す（画面案「圏外: つながったら自動で更新する」）
         .onChange(of: connectivity.isOffline) { _, offline in
@@ -150,6 +166,29 @@ struct DMInboxView: View {
         await reloadTrips()
         // グループ（2026-11-20 札 #582）。口が無いサーバーでは読めず、一覧も入口も今のまま
         await store.refreshGroups(service: environment.groups, owner: auth.userId)
+    }
+
+    /// 払う・長押しの「削除」→ 確かめ
+    private func askDelete(_ thread: DMThread) {
+        guard !removing.contains(thread.id) else { return }
+        deleting = thread
+        showDeleteConfirm = true
+    }
+
+    /// 会話を消す。消せたら行が消える（サーバーが消せたときだけ）。消せなければ一言と「もう一度」（確かめは済んでいるので
+    /// もう一度は確かめずに消す）。行は残る
+    private func remove(_ thread: DMThread) async {
+        deleting = nil
+        guard removing.insert(thread.id).inserted else { return }
+        defer { removing.remove(thread.id) }
+        do {
+            try await store.remove(thread.id, service: environment.dm)
+        } catch {
+            toasts.show((error as? LocalizedError)?.errorDescription ?? DMText.deleteFailed, kind: .failure,
+                        actionTitle: PostUploadOutcome.retryAction) {
+                Task { await remove(thread) }
+            }
+        }
     }
 
     private func reloadTrips() async {
@@ -204,11 +243,14 @@ struct DMInboxView: View {
                 ScrollView { JPLoadingState(kind: .people).padding(.horizontal, JPSpace.gutter) }
             case .failed:
                 ScrollView {
-                    ErrorBanner(title: Labels.Common.loadFailed, message: DMText.loadFailedMessage,
-                                isBusy: store.isRefreshing) {
-                        Task { await reload() }
+                    // 圏外で読めなかった回は、上の圏外の帯だけ（帯を2本重ねない・つながったら読み直す・`DMOfflineStrip.showsFailure`）
+                    if DMOfflineStrip.showsFailure(offline: connectivity.isOffline) {
+                        ErrorBanner(title: Labels.Common.loadFailed, message: DMText.loadFailedMessage,
+                                    isBusy: store.isRefreshing) {
+                            Task { await reload() }
+                        }
+                        .padding(.top, JPSpace.emptyTop)
                     }
-                    .padding(.top, JPSpace.emptyTop)
                 }
             case .loaded:
                 list
@@ -217,42 +259,42 @@ struct DMInboxView: View {
     }
 
     private var list: some View {
-        ScrollView {
-            LazyVStack(spacing: 0) {
-                if requestCount > 0 {
-                    requestEntry
+        List {
+            if requestCount > 0 {
+                requestEntry.inboxRow()
+            }
+            if items.isEmpty && requestCount == 0 {
+                // 2026-11-10 判断: 一手は「新しいメッセージ」（フォロー中の人から選ぶ）。ストーリーへの返信も残るが、
+                // 始め方の主はこちら
+                EmptyState(icon: "bubble.left.and.bubble.right", title: L("まだメッセージはありません", "No messages yet"),
+                           message: DMText.startHint,
+                           actionTitle: DMText.newMessageTitle,
+                           actionIdentifier: "dm.empty.new") {
+                    showNewMessage = true
                 }
-                if items.isEmpty && requestCount == 0 {
-                    // 2026-11-10 判断: 一手は「新しいメッセージ」（フォロー中の人から選ぶ）。ストーリーへの返信も残るが、
-                    // 始め方の主はこちら
-                    EmptyState(icon: "bubble.left.and.bubble.right", title: L("まだメッセージはありません", "No messages yet"),
-                               message: DMText.startHint,
-                               actionTitle: DMText.newMessageTitle,
-                               actionIdentifier: "dm.empty.new") {
-                        showNewMessage = true
-                    }
-                    .padding(.top, JPSpace.emptyTop)
-                    if !faces.isEmpty {
-                        VStack(alignment: .leading, spacing: JPSpace.xs) {
-                            JPEyebrowLine(L("フォロー中", "Following"))
-                                .padding(.horizontal, JPSpace.gutter)
-                            DMPeopleFacesRow(people: faces) { user in
-                                route = .start(DMStart.seed(user))
-                            }
+                .padding(.top, JPSpace.emptyTop)
+                .inboxRow()
+                if !faces.isEmpty {
+                    VStack(alignment: .leading, spacing: JPSpace.xs) {
+                        JPEyebrowLine(L("フォロー中", "Following"))
+                            .padding(.horizontal, JPSpace.gutter)
+                        DMPeopleFacesRow(people: faces) { user in
+                            route = .start(DMStart.seed(user))
                         }
-                        // 顔の列は端まで流す（左右の余白は列の中で取る）
-                        .padding(.horizontal, -JPSpace.gutter)
-                        .padding(.top, JPSpace.xl)
                     }
-                } else {
-                    ForEach(items) { item in
-                        itemRow(item)
-                    }
+                    .padding(.top, JPSpace.xl)
+                    // 顔の列は端まで流す（左右の余白は列の中で取る）
+                    .inboxRow(gutter: 0)
+                }
+            } else {
+                ForEach(items) { item in
+                    itemRow(item).inboxRow()
                 }
             }
-            .padding(.horizontal, JPSpace.gutter)
-            .padding(.bottom, JPSpace.screenEnd)
         }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .contentMargins(.bottom, JPSpace.screenEnd, for: .scrollContent)
         .task(id: "\(auth.userId ?? "-")#\(store.phase == .loaded && threads.isEmpty && requestCount == 0)") {
             await loadFaces()
         }
@@ -265,6 +307,7 @@ struct DMInboxView: View {
     private func itemRow(_ item: MessagesInboxItem) -> some View {
         switch item {
         case .dm(let thread):
+            let isRemoving = removing.contains(thread.id)
             HStack(spacing: JPSpace.s) {
                 DMStoryFace(userId: thread.peerId, deleted: thread.isDeleted,
                             name: DMText.name(thread.name, deleted: thread.isDeleted),
@@ -278,6 +321,24 @@ struct DMInboxView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("dm.thread")
+            }
+            // 消している間は薄くして押せなくする（消せたら行ごと消える）
+            .opacity(isRemoving ? 0.4 : 1)
+            .disabled(isRemoving)
+            // 左へ払うと「削除」。**払い切りでは消さない**（戻せないので、押してから確かめを1回・`AlbumsView` と同じ）。
+            // 役割を `.destructive` にすると、確かめる前に行が流れて消える動きが出るので、色だけ危険の色にする
+            .swipeActions(allowsFullSwipe: false) {
+                Button { askDelete(thread) } label: {
+                    Label(Labels.Common.delete, systemImage: "trash")
+                }
+                .tint(WebTheme.danger)
+                .accessibilityIdentifier("dm.thread.swipeDelete")
+            }
+            // 長押しでも同じ（会話の「…」と同じ文）
+            .contextMenu {
+                Button(role: .destructive) { askDelete(thread) } label: {
+                    Label(DMText.deleteConversation, systemImage: "trash")
+                }
             }
         case .trip(let trip):
             Button { route = .trip(trip.planId) } label: { TripInboxRow(item: trip, me: auth.userId) }
@@ -316,7 +377,7 @@ struct DMInboxView: View {
                         .font(JPFont.body.weight(.semibold))
                         .foregroundStyle(WebTheme.text)
                     Text(inviteCount > 0 && inviteCount == requestCount
-                         ? L("招待 \(inviteCount)件", inviteCount == 1 ? "1 invite" : "\(inviteCount) invites")
+                         ? L("招待\(inviteCount)件", inviteCount == 1 ? "1 invite" : "\(inviteCount) invites")
                          : L("承認すると受信箱に移ります", "Accept to move them to your inbox"))
                         .jpSystemFont(14)
                         .foregroundStyle(WebTheme.text3)
@@ -336,7 +397,16 @@ struct DMInboxView: View {
             }
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(L("リクエスト \(requestCount)件", "Requests, \(requestCount)"))
+        .accessibilityLabel(L("リクエスト\(requestCount)件", "Requests, \(requestCount)"))
         .accessibilityIdentifier("dm.requests.entry")
+    }
+}
+
+extension View {
+    /// 受信箱の1行（線なし・地は黒・左右は gutter。払ったときに下の「削除」が透けないよう地を塗る）
+    fileprivate func inboxRow(gutter: CGFloat = JPSpace.gutter) -> some View {
+        listRowInsets(EdgeInsets(top: 0, leading: gutter, bottom: 0, trailing: gutter))
+            .listRowSeparator(.hidden)
+            .listRowBackground(WebTheme.background)
     }
 }

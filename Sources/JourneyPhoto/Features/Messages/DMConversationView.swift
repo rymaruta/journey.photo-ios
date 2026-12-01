@@ -57,12 +57,15 @@ struct DMConversationView: View {
     @State private var phase: Phase = .loading
     @State private var meta: DMConversation?
     @State private var log = DMThreadLog()
+    /// 欄の文。**開いたときは、この会話の打ちかけの文から始める**（戻っても消さない・`TypingDrafts`・2026-11-30）
     @State private var draft = ""
     /// 欄の上の断りの文（URL・上限など）。次に打ち始めたら消す
     @State private var fieldError: String?
     /// 断られて欄に戻した本文。**戻したこと自体は「打ち始めた」に数えない**（2026-11-10 run 937 の数:
     /// 送った 1・断られた 1・断りの文が消えた 1——欄に戻した変化で、出したばかりの断りの文を消していた）
     @State private var restoredDraft: String?
+    /// 送るために欄を空にした（その変化では打ちかけの文を忘れない・送れたときだけ忘れる・`TypingDrafts.fieldChanged`）
+    @State private var clearedToSend = false
     @State private var working = false
     @State private var showDeleteConfirm = false
     @State private var showBlockConfirm = false
@@ -183,11 +186,14 @@ struct DMConversationView: View {
                 composer.disabled(true)
             case .failed:
                 ScrollView {
-                    ErrorBanner(title: L("会話を読み込めませんでした", "Couldn't load the conversation"),
-                                message: DMText.loadFailedMessage) {
-                        Task { await load() }
+                    // 圏外で読めなかった回は、上の圏外の帯だけ（帯を2本重ねない・つながったら読み直す・`DMOfflineStrip.showsFailure`）
+                    if DMOfflineStrip.showsFailure(offline: connectivity.isOffline) {
+                        ErrorBanner(title: L("会話を読み込めませんでした", "Couldn't load the conversation"),
+                                    message: DMText.loadFailedMessage) {
+                            Task { await load() }
+                        }
+                        .padding(.top, JPSpace.emptyTop)
                     }
-                    .padding(.top, JPSpace.emptyTop)
                 }
             case .unavailable:
                 unavailableState
@@ -317,6 +323,8 @@ struct DMConversationView: View {
         }
         // 開いている会話を知らせる（この会話の通知は前面で帯を出さない）
         .onAppear { router.conversationOpened(conversationId) }
+        // 打ちかけの文を欄に戻す（会話から戻って開き直したとき。積んだ画面から戻っただけなら欄はそのまま）
+        .onAppear { if draft.isEmpty { draft = TypingDrafts.recalled(.dm(conversationId)) } }
         .onDisappear { router.conversationClosed(conversationId) }
         // この会話の通知が前面で届いた: 10秒を待たずに読み直す
         .onChange(of: router.dmArrival) { _, arrival in
@@ -329,6 +337,9 @@ struct DMConversationView: View {
         .onChange(of: draft) { old, new in
             let kept = PostLimits.limited(old: old, new: new, limit: DMRules.textMax)
             if kept != new { draft = kept }
+            // 打ちかけの文を覚える。送るために空にした回は忘れない（送れたら `deliver` が忘れる）
+            TypingDrafts.fieldChanged(kept, on: .dm(conversationId), clearedToSend: clearedToSend)
+            clearedToSend = false
             if new == restoredDraft { return }
             restoredDraft = nil
             if fieldError != nil, !new.isEmpty, new != old {
@@ -336,18 +347,12 @@ struct DMConversationView: View {
                 probe.errorCleared += 1
             }
         }
-        .alert(L("この会話を削除しますか？", "Delete this conversation?"), isPresented: $showDeleteConfirm) {
-            Button(L("会話を削除", "Delete conversation"), role: .destructive) { Task { await removeConversation() } }
-            Button(Labels.Common.cancel, role: .cancel) {}
-        } message: {
-            Text(L("あなたの画面から会話が消えます。相手の画面には残ります。",
-                   "The conversation is removed from your screen. It stays on theirs."))
-        }
-        .alert(DMBlockText.title(peerName), isPresented: $showBlockConfirm) {
+        .dmDeleteConfirm(isPresented: $showDeleteConfirm) { Task { await removeConversation() } }
+        .alert(BlockConfirmationText.title(peerName), isPresented: $showBlockConfirm) {
             Button(L("ブロック", "Block"), role: .destructive) { Task { await block() } }
             Button(Labels.Common.cancel, role: .cancel) {}
         } message: {
-            Text(DMBlockText.message)
+            Text(BlockConfirmationText.message)
         }
         .fullScreenCover(item: $openedStory) { story in
             StoryViewerView(stories: [story], startIndex: 0, viewerId: auth.userId)
@@ -411,14 +416,14 @@ struct DMConversationView: View {
             if !isDeletedPeer {
                 Button { showProfile = true } label: { Label(L("相手のプロフィール", "View profile"), systemImage: "person") }
             }
-            Button { showReport = true } label: { Label(L("通報", "Report"), systemImage: "exclamationmark.bubble") }
+            Button { showReport = true } label: { Label(Labels.Common.report, systemImage: Labels.Common.reportSymbol) }
             if !isDeletedPeer {
                 Button(role: .destructive) { showBlockConfirm = true } label: {
                     Label(L("ブロック", "Block"), systemImage: "hand.raised")
                 }
             }
             Button(role: .destructive) { showDeleteConfirm = true } label: {
-                Label(L("会話を削除", "Delete conversation"), systemImage: "trash")
+                Label(DMText.deleteConversation, systemImage: "trash")
             }
         } label: {
             Image(systemName: "ellipsis").webToolbarIcon().appHeaderHitArea()
@@ -432,7 +437,7 @@ struct DMConversationView: View {
     /// リクエストの会話の案内の帯（画面案: 真鍮 8% の地・承認／削除）
     private var requestBand: some View {
         VStack(alignment: .leading, spacing: JPSpace.xxs) {
-            Text(L("\(peerName) さんからのリクエストです。返信すると承認したことになり、受信箱に移ります。",
+            Text(L("\(peerName)さんからのリクエストです。返信すると承認したことになり、受信箱に移ります。",
                    "\(peerName) sent you a request. Reply to accept it and move it to your inbox."))
                 .font(JPFont.footnote)
                 .foregroundStyle(WebTheme.text)
@@ -780,7 +785,7 @@ struct DMConversationView: View {
         DMComposer(draft: $draft, focus: $fieldFocused, canType: canSend, sendEnabled: sendEnabled,
                    hasError: fieldError != nil,
                    fieldLabel: remaining == 0 ? L("承認されるまで送れません", "You can't send until they accept")
-                                              : L("\(peerName) さんへのメッセージ", "Message to \(peerName)"),
+                                              : L("\(peerName)さんへのメッセージ", "Message to \(peerName)"),
                    onSend: { Task { await send() } }) {
             if let actionError {
                 noteRow(actionError, error: true)
@@ -818,7 +823,7 @@ struct DMConversationView: View {
         ScrollView {
             if iBlockedPeer {
                 EmptyState(icon: nil, title: L("ブロック中です", "You've blocked this person"),
-                           message: L("\(peerName) さんをブロックしているため、会話は表示されません。解除すると、また見られるようになります。",
+                           message: L("\(peerName)さんをブロックしているため、会話は表示されません。解除すると、また見られるようになります。",
                                       "You blocked \(peerName), so this conversation is hidden. Unblock to see it again."),
                            actionTitle: L("ブロックを解除", "Unblock"),
                            actionIdentifier: "dm.unblock") {
@@ -934,6 +939,7 @@ struct DMConversationView: View {
         guard sendEnabled, !text.isEmpty else { return }
         let clientId = DMRules.newClientId()
         guard log.begin(text: text, clientId: clientId) else { return }
+        clearedToSend = true
         draft = ""
         fieldError = nil
         await deliver(text: text, clientId: clientId)
@@ -950,6 +956,8 @@ struct DMConversationView: View {
         do {
             let result = try await environment.dm.send(conversationId, text: text, clientId: clientId)
             log.succeed(clientId, with: result.message)
+            // 送れたときだけ打ちかけの文を忘れる（送っている間に打ち直した文は残す）
+            TypingDrafts.sent(text, on: .dm(conversationId))
             // 受け取ったリクエストに返信した＝承認（受信箱へ移す）
             if isIncomingRequest { store.apply { $0.accepting(conversationId) } }
             if isNew {
@@ -972,6 +980,8 @@ struct DMConversationView: View {
                     let restored = DMUnsend.draft(current: draft, returning: back)
                     restoredDraft = restored
                     draft = restored
+                    // 会話から戻っていても、欄に戻した文を覚え直す（次に開いたときに欄に戻す）
+                    TypingDrafts.remember(restored, on: .dm(conversationId))
                 }
                 fieldError = refused.errorDescription
                 if refused.code == "requestLimit" { await refreshSince() }
@@ -1090,11 +1100,10 @@ struct DMConversationView: View {
         defer { working = false }
         actionError = nil
         do {
-            try await environment.dm.remove(conversationId)
-            store.apply { $0.removing(conversationId) }
+            try await store.remove(conversationId, service: environment.dm)
             dismiss()
         } catch {
-            actionError = (error as? LocalizedError)?.errorDescription ?? L("削除できませんでした", "Couldn't delete")
+            actionError = (error as? LocalizedError)?.errorDescription ?? DMText.deleteFailed
         }
     }
 
@@ -1106,7 +1115,7 @@ struct DMConversationView: View {
             store.apply { $0.removing(conversationId) }
             dismiss()
         } catch {
-            actionError = (error as? LocalizedError)?.errorDescription ?? L("ブロックできませんでした", "Couldn't block")
+            actionError = (error as? LocalizedError)?.errorDescription ?? BlockConfirmationText.failed
         }
     }
 

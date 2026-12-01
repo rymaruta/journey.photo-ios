@@ -8,7 +8,7 @@ final class TakenDayTests: XCTestCase {
     /// 出ていた（run 51）。時刻まで入っている行が実在する
     func testTimestampIsNotShownRaw() {
         let label = PhotoMetaLine.stamp(date: "2026-09-19T17:46:27", exifDateTime: nil)
-        XCTAssertEqual(label, "2026.09.19")
+        XCTAssertNotNil(label)
         XCTAssertFalse(label?.contains("T") ?? true)
         XCTAssertFalse(label?.contains(":") ?? true)
     }
@@ -74,5 +74,19 @@ final class UnnamedUserTests: XCTestCase {
         XCTAssertEqual(TakenDay.label("2024-05-12", locale: "en"), "May 12, 2024")
         XCTAssertEqual(TakenDay.label("2026-09-19T17:46:27", locale: "ja"), "2026年9月19日")
         XCTAssertNil(TakenDay.label("2026-13-01"))
+    }
+
+    /// 2026-11-30 判断: 日付の書き方はアプリで1つ。今年なら年を省く（「9月12日」）、ほかの年は付ける
+    func testLabelOmitsTheCurrentYear() throws {
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(identifier: "UTC")!
+        let now = try XCTUnwrap(NotificationGroups.parse("2026-11-30T12:00:00Z"))
+        XCTAssertEqual(TakenDay.label(year: 2026, month: 9, day: 12, now: now, calendar: utc, locale: "ja"), "9月12日")
+        XCTAssertEqual(TakenDay.label(year: 2026, month: 9, day: 12, now: now, calendar: utc, locale: "en"), "September 12")
+        XCTAssertEqual(TakenDay.label(year: 2025, month: 9, day: 12, now: now, calendar: utc, locale: "ja"), "2025年9月12日")
+        XCTAssertEqual(TakenDay.label(year: 2025, month: 9, day: 12, now: now, calendar: utc, locale: "en"),
+                       "September 12, 2025")
+        let date = try XCTUnwrap(NotificationGroups.parse("2026-01-02T03:04:05.678Z"))
+        XCTAssertEqual(TakenDay.label(date, now: now, calendar: utc, locale: "ja"), "1月2日")
     }
 }

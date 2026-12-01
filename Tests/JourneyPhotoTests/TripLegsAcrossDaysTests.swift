@@ -218,8 +218,8 @@ final class TripLegsAcrossDaysTests: XCTestCase {
     /// 場所が1か所だけの1行: 地図の場所の分からない場所があるときは、そう言う
     func testSinglePlaceHintWithUnlocatedPlaces() {
         XCTAssertEqual(TripTravel.singlePlaceHint(locatedPlaces: 1, allPlaces: 1),
-                       "場所が 2 つ以上になると、間の移動の目安（車、歩き、電車など）が出ます")
+                       "場所が2つ以上になると、間の移動の目安（車、歩き、電車など）が出ます")
         XCTAssertEqual(TripTravel.singlePlaceHint(locatedPlaces: 1, allPlaces: 3),
-                       "地図の場所が分かる所が 2 つ以上になると、間の移動の目安（車、歩き、電車など）が出ます")
+                       "地図の場所が分かる所が2つ以上になると、間の移動の目安（車、歩き、電車など）が出ます")
     }
 }

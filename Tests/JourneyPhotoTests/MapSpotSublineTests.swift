@@ -15,7 +15,7 @@ final class MapSpotSublineTests: XCTestCase {
     }
 
     func testAfterLoadSaysCount() throws {
-        let photos = L("写真 3枚", "3 photos")
+        let photos = L("写真3枚", "3 photos")
         XCTAssertEqual(OfficialSpotRow.subline(try row(km: 0.8, count: 3), loaded: true),
                        "\(NearbyPhotos.label(km: 0.8))\u{2002}\(photos)")
         XCTAssertEqual(OfficialSpotRow.subline(try row(km: nil, count: 3), loaded: true), photos)

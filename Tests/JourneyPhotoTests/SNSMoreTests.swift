@@ -40,9 +40,9 @@ final class SNSMoreTests: XCTestCase {
         XCTAssertEqual(a.photos.map(\.id), ["a2", "a1", "a3"], "新しい順に3枚")
         XCTAssertEqual(a.latestLocation, "金沢")
         XCTAssertEqual(a.name, "あや")
-        XCTAssertEqual(SuggestedPeople.countLine(a), L("4 枚", "4 photos"))
+        XCTAssertEqual(SuggestedPeople.countLine(a), L("4枚", "4 photos"))
         XCTAssertEqual(SuggestedPeople.recentLine(a), L("最近 金沢", "Recently 金沢"))
-        XCTAssertEqual(SuggestedPeople.spoken(a), L("あや、4 枚、最近 金沢", "あや、4 photos、Recently 金沢"), "読み上げの区切りは「、」")
+        XCTAssertEqual(SuggestedPeople.spoken(a), L("あや、4枚、最近 金沢", "あや、4 photos、Recently 金沢"), "読み上げの区切りは「、」")
     }
 
     /// 自分・フォロー中の人・公開範囲を絞った写真は並べない。上限で切る

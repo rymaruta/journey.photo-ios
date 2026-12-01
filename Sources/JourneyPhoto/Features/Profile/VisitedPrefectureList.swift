@@ -4,7 +4,7 @@ import SwiftUI
 /// **行は 52pt（押せる 44pt 以上）**。地図が押しにくい小さな県（埼玉・神奈川・滋賀・大阪・奈良・鳥取・香川・佐賀）の
 /// 逃げ道で、VoiceOver の人は地図よりこちらが読みやすい。
 /// 行を押すと地図と同じく札が開く（2026-11-29 判断（札 #763）。画面ごとに操作を割らない）。
-/// 段は小さな見本（`VisitedSwatch`）と回数の字（「3+ 回」まで）で伝え、色だけに頼らない
+/// 段は小さな見本（`VisitedSwatch`）と回数の字（「3+回」まで）で伝え、色だけに頼らない
 struct VisitedPrefectureList: View {
 
     @ObservedObject var model: VisitedMapModel
@@ -26,7 +26,7 @@ struct VisitedPrefectureList: View {
         let done = names.filter { model.record.count($0) >= 1 }.count
         return VStack(alignment: .leading, spacing: JPSpace.xs) {
             HStack {
-                Text(eyebrow: L(region.name, PrefectureRegions.englishName(region)))
+                Text(eyebrow: PrefectureRegions.displayName(region))
                     .jpEyebrow()
                     .foregroundStyle(WebTheme.accent)
                     .accessibilityAddTraits(.isHeader)
@@ -34,7 +34,7 @@ struct VisitedPrefectureList: View {
                 Text("\(done)/\(names.count)")
                     .font(JPFont.mono(JPTypeScale.footnote, relativeTo: .footnote))
                     .foregroundStyle(WebTheme.text2)
-                    .accessibilityLabel(L("\(names.count) 県のうち \(done) 県", "\(done) of \(names.count)"))
+                    .accessibilityLabel(L("\(names.count)県のうち\(done)県", "\(done) of \(names.count)"))
             }
             VStack(spacing: 0) {
                 ForEach(names, id: \.self) { name in
