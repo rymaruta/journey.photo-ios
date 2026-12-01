@@ -1512,14 +1512,23 @@ final class CriticalFlowTests: JPUITestCase {
         // Mac の回 1798: 正規の座標どうしの引き＋0.5 秒では probe が moves=2;moveAgeMs=0;endVy=235 で、止めた指になっていなかった
         // （止めずに 235pt/秒で払った指は、写真の詳細と同じく 40 + 235 × 0.499 ≒ 157pt で閉じる＝正しい）。
         // 写真の詳細と同じ「座標からのずらし」で引き、止めた指になったか（moveAgeMs > 100・endVy=0）を先に確かめる
-        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
-        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: 50)),
-                    withVelocity: .slow, thenHoldForDuration: 1.5)
-        Thread.sleep(forTimeInterval: 1.5)
-        let small = probe()
-        print("measured askPull small probe=\(small)")
+        // 2026-12-01（AI に頼むの枝の回 2020、2025、2031）: 試験の指の知らせが離す直前にまとめて届き、止めた指にならない回があった。
+        // 回 2031 で測ると、離す前の 2.7 秒にメインの流れの 100ms を超える止まりは無かった（probe の hitchMs=152、hitchBeforeEndMs=2765）。
+        // アプリが詰まったのではなく、試験の指の作り方の揺れ。前提（止めた指）が崩れた回だけ、画面を開き直して3回まで引き直す
+        var small = "-"
         func number(_ key: String) -> Int? {
             small.components(separatedBy: ";").first { $0.hasPrefix(key + "=") }.flatMap { Int($0.dropFirst(key.count + 1)) }
+        }
+        for attempt in 1...3 {
+            // 前の回で閉じていたら（止めた指にならず払った指で閉じた）、開き直す
+            if attempt > 1, field.waitForNonExistence(timeout: 3) { _ = openAsk(app) }
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: 50)),
+                        withVelocity: .slow, thenHoldForDuration: 1.5)
+            Thread.sleep(forTimeInterval: 1.5)
+            small = probe()
+            print("measured askPull small attempt=\(attempt) probe=\(small)")
+            if (number("moveAgeMs") ?? 0) > 100 { break }
         }
         XCTAssertGreaterThan(number("moveAgeMs") ?? 0, 100, "試験の指が止まってから離れていない（probe=\(small)）")
         XCTAssertEqual(number("endVy"), 0, "止めて離した指に速さが残っている（probe=\(small)）")
