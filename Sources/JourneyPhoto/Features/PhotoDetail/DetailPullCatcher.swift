@@ -61,6 +61,9 @@ final class PhotoDetailPullHolder: ObservableObject {
 /// - `moves`: 最後の指で量が変わった回数（`.changed` で縦の量が前と違った回）
 /// - `moveAgeMs`: 最後に量が変わってから離すまでの時間（ms）。止めてから離したのに速さが残っていれば、ここが大きく `endVy` も大きい
 /// - `peakVy`: 最後の指で動いている間の縦の速さの最大
+/// - `hitchMs`・`hitchBeforeEndMs`: 離す前の4秒の間で、メインの流れがいちばん長く止まった時間（ms）と、それが離す何 ms 前に
+///   終わったか（2026-12-01 判断・AI に頼むの枝で `moveAgeMs` が 0 になった回 2020、2025 の事実取り。止まっていると、
+///   止めていた指の知らせがまとめて届き、止めずに払った指に見える）
 @MainActor  // 指の操作の受け手（メインスレッド）からだけ書く（2026-11-25 Swift 6）
 final class DetailPullProbe: ObservableObject {
     static let shared = DetailPullProbe()
@@ -72,6 +75,31 @@ final class DetailPullProbe: ObservableObject {
     private var pullMax = 0.0, dropWhilePull = 0.0, dropMax = 0.0
     private var endDy = 0.0, endVyRaw = 0.0, endVy = 0.0, endProj = 0.0, endCloses = false
     private var moves = 0, moveAgeMs = 0.0, peakVy = 0.0
+    private var hitchMs = 0.0, hitchBeforeEndMs = 0.0
+    /// メインの流れの止まり（終わった時刻と長さ）。直近の 10 秒だけ持つ
+    private var hitches: [(at: TimeInterval, ms: Double)] = []
+    private var lastTick: TimeInterval = 0
+    private var watch: Timer?
+
+    /// メインの流れの止まりを測り始める（UI テストの事実取りのときだけ・`DetailPullProbeView` が出たとき）。
+    /// 10ms ごとの合図が 100ms より遅れた所を、止まりとして控える
+    func startHitchWatch() {
+        guard watch == nil else { return }
+        lastTick = ProcessInfo.processInfo.systemUptime
+        let timer = Timer(timeInterval: 0.01, repeats: true) { _ in
+            MainActor.assumeIsolated { DetailPullProbe.shared.tick() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        watch = timer
+    }
+
+    private func tick() {
+        let now = ProcessInfo.processInfo.systemUptime
+        let gap = (now - lastTick) * 1000
+        lastTick = now
+        if gap > 100 { hitches.append((now, gap)) }
+        hitches.removeAll { now - $0.at > 10 }
+    }
     /// 指が写真に触れた時の器の上端（窓の向き）
     private(set) var baseline: Double?
 
@@ -125,6 +153,10 @@ final class DetailPullProbe: ObservableObject {
         endProj = dy + velocityY * PhotoDetailPull.projectionSeconds
         endCloses = willClose
         moveAgeMs = age
+        let now = ProcessInfo.processInfo.systemUptime
+        let recent = hitches.filter { now - $0.at <= 4 }.max { $0.ms < $1.ms }
+        hitchMs = recent?.ms ?? 0
+        hitchBeforeEndMs = recent.map { (now - $0.at) * 1000 } ?? 0
         publish()
     }
 
@@ -133,6 +165,7 @@ final class DetailPullProbe: ObservableObject {
             + ";dropWhilePull=\(Int(dropWhilePull.rounded()));dropMax=\(Int(dropMax.rounded()))"
             + ";endDy=\(Int(endDy.rounded()));endVyRaw=\(Int(endVyRaw.rounded()));endVy=\(Int(endVy.rounded()));endProj=\(Int(endProj.rounded()))"
             + ";endCloses=\(endCloses ? 1 : 0);moves=\(moves);moveAgeMs=\(Int(moveAgeMs.rounded()));peakVy=\(Int(peakVy.rounded()))"
+            + ";hitchMs=\(Int(hitchMs.rounded()));hitchBeforeEndMs=\(Int(hitchBeforeEndMs.rounded()))"
     }
 }
 
@@ -147,6 +180,7 @@ struct DetailPullProbeView: View {
             .allowsHitTesting(false)
             .accessibilityIdentifier(DetailPullProbe.identifier)
             .accessibilityValue(probe.value)
+            .onAppear { probe.startHitchWatch() }
     }
 }
 
