@@ -10,9 +10,17 @@ import XCTest
 ///
 /// **端末の AI が使えない環境（Apple Intelligence の無い Mac のシミュレーター）では、理由を書いて抜ける。**
 /// 失敗にはしない——使えないことが答え（「確かめられない」と報告する）。表の側は `SearchSentenceTests` が毎回数える
+///
+/// **計測のための試しなので、名指しした回だけ走る**（`MeasureGate`・札 #811・2026-12-02 判断）。
+/// Xcode 27 のシミュレーターで端末の AI が使えるようになり、ふだんの単体テストの回でも 20件を AI に通して 7.3 秒かかっていた（run 2120）。
+/// 流すときは `inputs[screens]=SearchSentenceDeviceEvalTests`（手元は `JP_MEASURE=SearchSentenceDeviceEvalTests`）
 final class SearchSentenceDeviceEvalTests: XCTestCase {
+    static let measureName = "SearchSentenceDeviceEvalTests"
 
-    func testOnDeviceAIReadsTheTwentyExamples() async {
+    func testOnDeviceAIReadsTheTwentyExamples() async throws {
+        guard MeasureGate.isNamed(Self.measureName) else {
+            throw XCTSkip(MeasureGate.skipReason(Self.measureName))
+        }
         let status = OnDeviceAI.systemStatus
         print("measured [search-sentence] engine=ai status=\(status)")
         guard status.isAvailable else { return }

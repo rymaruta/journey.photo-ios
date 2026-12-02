@@ -459,6 +459,7 @@ for label, got, want in _bump_build_cases():
 MARK = "全部のテストが通った（PR の検証が数える印）"
 pr_yml = ROOT / ".github/workflows/ios-pr.yml"
 if testflight_yml.exists() and pr_yml.exists():
+    import importlib.util as _ilu_reuse
     flow = testflight_yml.read_text(encoding="utf-8")
     pr_flow = pr_yml.read_text(encoding="utf-8")
     # 印の段の `if:` は**完全一致**で見る（`|| …` を足すだけで絞った回にも付く）
@@ -472,26 +473,83 @@ if testflight_yml.exists() and pr_yml.exists():
         fail(f"ios-testflight.yml の「{MARK}」の if が変わっています（絞った回にも付きうる）: {mark.group(1).strip()}")
     # **別々の Mac に分けて流す回の印**（2026-10-31・#429）。「まとめ」の job の同じ名前の段で、
     # 単体・先に流す分・分けた組の**全部**が success のときだけ付く。`always()` や `|| …` を足すと、落ちた回にも付く
-    FINISH_MARK_IF = ("needs.test-build.result == 'success' && needs.pre.result == 'success'"
-                      " && needs.ui.result == 'success'")
+    # 2026-12-02（札 #811）: 組んだ品はビルドだけの回の物を使い回すことがある（「テスト用ビルドを準備」が skipped）。
+    # 先に流す分（単体を含む）が通った＝品があって流れたので、印は先に流す分と分けた組の両方が success のときだけ
+    FINISH_MARK_IF = "needs.pre.result == 'success' && needs.ui.result == 'success'"
     marks = re.findall(r"- name: " + re.escape(MARK) + r"\n\s+if: \$\{\{(.+?)\}\}\s*\n", flow)
     if len(marks) != 2 or marks[1].strip() != FINISH_MARK_IF:
         fail(f"ios-testflight.yml の「まとめ」の「{MARK}」の if が変わっています（分けた組が落ちても付きうる）: {marks[1:]}")
-    # 分けた組は、単体と先に流す分の両方を待つ（`needs: [test-build, pre]`・job の if を足さない＝どれかが落ちたら skipped）
+    # 分けた組は、単体と先に流す分の両方を待つ（`needs` に test-build と pre）。job の if は全部の回（split）と
+    # 「先に流す分が success」だけ（`always()` や `|| …` を足すと、単体が落ちても分けた組が走る）
     ui_job = re.search(r"^  ui:\n(.*?)(?=^  \w[\w-]*:\n|\Z)", flow, re.M | re.S)
-    if not ui_job or "needs: [test-build, pre]" not in ui_job.group(1) or re.search(r"^    if:", ui_job.group(1), re.M):
-        fail("ios-testflight.yml の `ui`（分けた組）が、単体テストと先に流す分の両方を待っていません（needs: [test-build, pre]・if なし）")
+    UI_IF = "${{ !cancelled() && needs.shard-plan.outputs.split == 'true' && needs.pre.result == 'success' }}"
+    if not ui_job or "needs: [shard-plan, test-build, pre]" not in ui_job.group(1) \
+            or re.findall(r"^    if: (.+)$", ui_job.group(1), re.M) != [UI_IF]:
+        fail("ios-testflight.yml の `ui`（分けた組）が、単体テストと先に流す分の両方を待っていません"
+             f"（needs: [shard-plan, test-build, pre]・if: {UI_IF}）")
     else:
         # 組の数は `--plan <数>` と matrix で揃える（ずれると、流れない組・空の組ができる）
         parts = re.search(r"part: \[([0-9, ]+)\]", ui_job.group(1))
         plan_n = re.search(r"pick-ui-tests\.py --plan (\d+) ", flow)
         if not parts or not plan_n or [int(x) for x in parts.group(1).split(",")] != list(range(1, int(plan_n.group(1)) + 1)):
             fail("ios-testflight.yml の分けた組の matrix と `pick-ui-tests.py --plan <数>` の数が揃っていません")
-    # **分けて流すかの決め方は1か所**（2026-10-31・見直しの指摘）。`build` の job と「分けて流すかを決める」の
-    # job が同じ `--sharded` を呼び、「テストの品を組む」はその答えだけで走る（式を2つ書くとずれる）
-    if len(re.findall(r'pick-ui-tests\.py --sharded "\$\{SUBMIT:-\}" "\$\{STORE_SHOTS:-\}" "\$\{SCREENS:-\}"', flow)) != 2 \
-            or "if: ${{ needs.shard-plan.outputs.sharded == 'true' }}" not in flow:
-        fail("ios-testflight.yml の「分けて流すか」が `pick-ui-tests.py --sharded` の1か所で決まっていません")
+    # **どの job を流すかの決め方は1か所**（2026-10-31・見直しの指摘。2026-12-02 に `--jobs` へまとめた・札 #811）。
+    # 「UIテストの分割実行を判定」だけが `--jobs` を呼び、`build` の job もその答え（needs.shard-plan.outputs）を読む（式を2つ書くとずれる）
+    if len(re.findall(r'pick-ui-tests\.py --jobs "\$\{SUBMIT:-\}" "\$\{STORE_SHOTS:-\}" "\$\{SCREENS:-\}"', flow)) != 1 \
+            or "--sharded" in flow or "steps.scope.outputs.sharded" in flow \
+            or "if: ${{ needs.shard-plan.outputs.sharded == 'true' && needs.shard-plan.outputs.products-run == '' }}" not in flow \
+            or "if: ${{ inputs.screens != 'build' && needs.shard-plan.outputs.build-job == 'true' }}" not in flow:
+        fail("ios-testflight.yml の「分けて流すか」が `pick-ui-tests.py --jobs` の1か所で決まっていません")
+    # **使い回す品の探し方**（2026-12-02・札 #811）: 同じ sha・成功・「ビルドだけ」・品が消えていない回だけ。
+    # GitHub の `head_sha=` の絞り込みは在る回を 0 件と返した（run 2129）ので、一覧を読んで手元で絞る
+    _tp_spec = _ilu_reuse.spec_from_file_location("test_products", ROOT / "Tools/test-products.py")
+    tp_mod = _ilu_reuse.module_from_spec(_tp_spec)
+    _tp_spec.loader.exec_module(tp_mod)
+    # 使うのは 20 時間より新しい回だけ（成果物は 1日で消える・2026-12-02 見直しの指摘）
+    import datetime as _dt
+    sha = "a" * 40
+    now = _dt.datetime(2026, 12, 2, 12, 0, tzinfo=_dt.timezone.utc)
+    fresh, stale = "2026-12-02T01:00:00Z", "2026-12-01T15:00:00Z"
+    listing = {"workflow_runs": [
+        {"id": 1, "display_title": "TestFlight", "head_sha": sha, "status": "completed", "conclusion": "success", "created_at": fresh},
+        {"id": 2, "display_title": "ビルドだけ", "head_sha": sha, "status": "in_progress", "conclusion": None, "created_at": fresh},
+        {"id": 3, "display_title": "ビルドだけ", "head_sha": "b" * 40, "status": "completed", "conclusion": "success", "created_at": fresh},
+        {"id": 4, "display_title": "ビルドだけ", "head_sha": sha, "status": "completed", "conclusion": "success", "created_at": fresh},
+        {"id": 6, "display_title": "ビルドだけ", "head_sha": sha, "status": "completed", "conclusion": "success", "created_at": stale},
+        {"id": 5, "display_title": "ビルドだけ", "head_sha": sha, "status": "completed", "conclusion": "success", "created_at": fresh}]}
+    arts = {"4": [{"name": "test-products", "expired": True}], "5": [{"name": "test-products", "expired": False}],
+            "6": [{"name": "test-products", "expired": False}]}
+    def fake_api(path):
+        if "?" in path.split("/runs")[-1] and "head_sha=" in path:
+            return {"workflow_runs": []}  # 絞り込みは当てにしない（run 2129）
+        if path.endswith("runs?per_page=100"):
+            return listing
+        return {"artifacts": arts.get(path.split("/runs/")[1].split("/")[0], [])}
+    listing_stale_first = {"workflow_runs": [r for r in listing["workflow_runs"] if r["id"] == 6]}
+    if tp_mod.reuse("o/r", sha, api=fake_api, now=now) != "5" or tp_mod.reuse("o/r", "c" * 40, api=fake_api, now=now) != "" \
+            or tp_mod.reuse("o/r", "not-a-sha", api=fake_api, now=now) != "" \
+            or tp_mod.reuse("o/r", sha, api=lambda path: listing_stale_first if "per_page=100" in path else fake_api(path), now=now) != "":
+        fail("Tools/test-products.py reuse が、同じ sha・成功・ビルドだけ・品の残っている・20 時間より新しい回を選びません")
+    # 成果物の名前はどの回も build-logs（docs/TESTFLIGHT.md・2026-12-02 見直しの指摘）
+    if "name: build-logs" not in flow or "part-build" in flow:
+        fail("ios-testflight.yml の build の job の成果物の名前が、どの回も build-logs になっていません")
+    # **設定の検査は Mac を動かす前に Linux で**（2026-12-02・札 #811）。Mac の job はどれも「UIテストの分割実行を判定」を待つ
+    plan_job = re.search(r"^  shard-plan:\n(.*?)(?=^  \w[\w-]*:\n|\Z)", flow, re.M | re.S)
+    plan_body = plan_job.group(1) if plan_job else ""
+    if "runs-on: ubuntu-latest" not in plan_body or "run: python3 Tools/check-config.py" not in plan_body \
+            or flow.count("python3 Tools/check-config.py") != 1:
+        fail("ios-testflight.yml の設定の検査（Tools/check-config.py）が、Linux の「UIテストの分割実行を判定」の1か所にありません")
+    for job in ("build", "test-build", "pre", "ui"):
+        body = re.search(r"^  " + job + r":\n(.*?)(?=^  \w[\w-]*:\n|\Z)", flow, re.M | re.S)
+        needs = re.search(r"^    needs: (.+)$", body.group(1), re.M) if body else None
+        if not needs or "shard-plan" not in needs.group(1):
+            fail(f"ios-testflight.yml の job「{job}」が「UIテストの分割実行を判定」（設定の検査）を待っていません")
+    # **ビルドだけの回の品を使い回す**（2026-12-02・札 #811）: ビルドだけの回が包んで置き、テストの回が探して落とす
+    only_job = re.search(r"^  build-only:\n(.*?)(?=^  \w[\w-]*:\n|\Z)", flow, re.M | re.S)
+    only_body = only_job.group(1) if only_job else ""
+    if "python3 Tools/test-products.py pack derived" not in only_body or "name: test-products" not in only_body \
+            or 'python3 Tools/test-products.py reuse "$GITHUB_REPOSITORY" "$GITHUB_SHA"' not in plan_body:
+        fail("ios-testflight.yml のビルドだけの回が組んだ品を置いていないか、テストの回がそれを探していません（札 #811）")
     # 数える側の jq の `select(...)` は**印の名前の完全一致だけ**
     selects = re.findall(r"select\((\.name[^|]*?)\)\s*\|", pr_flow)
     if selects != [f'.name == "{MARK}"']:
@@ -512,6 +570,11 @@ if testflight_yml.exists() and pr_yml.exists():
                 fail(f"{file} に「{name}」の段がありません")
             elif "continue-on-error" in block:
                 fail(f"{file} の「{name}」に continue-on-error があります（落ちても印まで進む）")
+    # 組んだ品は REST で落とし、切れていれば取り直してからほどく（run 2129・札 #811。download-artifact が切れた包みを「成功」で置いた）
+    part_text = part_action.read_text(encoding="utf-8") if (part_action := ROOT / ".github/actions/mac-test-part/action.yml").exists() else ""
+    unpack_at = part_text.find("python3 Tools/test-products.py unpack")
+    if not (-1 < part_text.find("python3 Tools/test-products.py fetch") < unpack_at) or "uses: actions/download-artifact" in part_text:
+        fail(".github/actions/mac-test-part/action.yml が、組んだ品を REST で落として確かめてからほどいていません（札 #811）")
     # 分けて流す回のテストの段（組む・組ごとに流す）にも continue-on-error を付けない
     part_action = ROOT / ".github/actions/mac-test-part/action.yml"
     if "continue-on-error" in (part_action.read_text(encoding="utf-8") if part_action.exists() else "continue-on-error"):
@@ -609,6 +672,7 @@ if testflight_yml.exists() and pr_yml.exists():
         # 組む段の間に起こすと、初めての起動の重い仕事とぶつかって組む段が 3倍に延びた（run 1886）
         if any(line.startswith("xcrun simctl") for line in seen["build"]):
             fail(f"Tools/xcode-test.sh build がシミュレーターに触っています（組む段が延びる・run 1886）: {seen['build']}")
+        # 2026-12-02（札 #811）: 単体の温めを外すと通知の最初の1回が 171.8秒に戻った（run 2135）ので、入れて立ち上げる温めは残す
         for key in ("unit", "store"):
             got = seen[key]
             firsts = [next((i for i, line in enumerate(got) if line.startswith(head)), -1)
@@ -781,12 +845,38 @@ if testflight_yml.exists() and pr_yml.exists():
             pick_mod.plan = saved_plan
         if Path(tmp, "part-1.txt").read_text(encoding="utf-8") != "":
             fail("pick-ui-tests.py --plan が、空の組に改行を書きます（xcode-test.sh が中身ありと読み、UI を全部流す）")
-    # **分けて流すかは `--sharded` の1か所で決め、`wants_all` と同じに読む**
-    for args, want in [((False, False, ""), True), ((False, False, "  "), True), ((False, False, "all, 撮影スポット"), True),
-                       ((False, False, "撮影スポット"), False), ((False, True, "撮影スポット"), False), ((False, True, ""), False),
-                       ((True, False, ""), False), ((True, True, ""), False)]:
-        if pick_mod.sharded(*args) != want:
-            fail(f"pick-ui-tests.py の sharded{args} が {want} になりません")
+    # **どの job を流すかは `--jobs` の1か所で決め、全部かどうかは `wants_all` と同じに読む**。
+    # 2026-12-02（札 #811・owner が B を承認）: 絞った回も単体と UI を2台に分ける（分けた組 1〜3 と Archive は無し）。
+    # auto・小さい画面・上げる回・storeShots・ビルドだけは分けない（`build` の job が1台で流す）
+    for args, want in [((False, False, ""), (True, True, True)), ((False, False, "  "), (True, True, True)),
+                       ((False, False, "all, 撮影スポット"), (True, True, True)),
+                       ((False, False, "撮影スポット"), (True, False, False)),
+                       ((False, False, "auto"), (False, False, True)),
+                       ((False, False, "testCapturesSignInLayout, 小さい画面"), (False, False, True)),
+                       ((False, False, "build"), (False, False, False)),
+                       ((False, True, "撮影スポット"), (False, False, True)), ((False, True, ""), (False, False, True)),
+                       ((True, False, ""), (False, False, True)), ((True, True, ""), (False, False, True)),
+                       ((True, False, "撮影スポット"), (False, False, True))]:
+        got = pick_mod.jobs(*args)
+        if (got["sharded"], got["split"], got["build-job"]) != want:
+            fail(f"pick-ui-tests.py の jobs{args} が sharded・split・build-job = {want} になりません: {got}")
+    # **`build` はワークフローの if と同じ完全一致で読み、空白つきの build は止める**（2026-12-02 見直しの指摘。
+    # `" build"` だと build・build-only・pre のどれも動かず緑で終わり、submit=true なら上げずに緑だった）
+    for screens, want_code in ((" build", 2), ("build ", 2), ("build", 0)):
+        run = subprocess.run([sys.executable, str(picker), "--jobs", "false", "false", screens], capture_output=True, text=True)
+        if run.returncode != want_code:
+            fail(f"pick-ui-tests.py --jobs が screens「{screens}」で {want_code} で終わりません（{run.returncode}）")
+    if "if: ${{ inputs.screens == 'build' }}" not in flow or "if: ${{ inputs.screens != 'build' }}" not in flow:
+        fail("ios-testflight.yml のビルドだけの回の if が、pick-ui-tests.py と同じ完全一致（screens == 'build'）ではありません")
+    # **計測の試し（単体テスト・MeasureGate）の名前は、UI テストに当たらなくても止めない**（2026-12-02 見直しの指摘。
+    # 案内どおり `inputs[screens]=SearchSentenceDeviceEvalTests` で流すと「当たる UI テストがありません」で止まっていた）
+    measures = pick_mod.measure_names()
+    if not {"OnDeviceAIProbeTests", "SearchSentenceDeviceEvalTests", "TripAIDeviceEvalTests"} <= measures:
+        fail(f"pick-ui-tests.py が計測の試しの名前（measureName）を読めていません: {sorted(measures)}")
+    for name in sorted(measures):
+        args, missing = pick_mod.pick(name, pick_mod.read_tests())
+        if missing:
+            fail(f"pick-ui-tests.py が計測の試しの名前「{name}」を、当たる UI テストが無いとして止めます")
     # **App Store 用の絵の回（storeShots）が、材料を撮るテストを流しているか**（2026-11-22・札 #604）。
     # `store-screenshots.py` の STORE_TESTS だけを流すので、材料の名前がそのテストの中から消えると絵が作れない
     import importlib.util as _ilu

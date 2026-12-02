@@ -9,7 +9,11 @@ import FoundationModels
 /// - 使えるときだけ、日本語の頼み方 30件（`TripAIEvalFixture`）を流し、日数・番号が候補の中か・好みに合うかを数える。
 ///   使えないときは数えずに抜ける（失敗にしない。使えないこと自体が取りたい事実）。
 /// - 数は成果物 `build-logs` の `xcodebuild-full.log` の `measured [trip-ai]` の行。
+/// - **計測のための試しなので、名指しした回だけ走る**（`MeasureGate`・札 #811・2026-12-02 判断）。ふだんの単体テストの回でも
+///   30件を端末の AI に通して 3.1 秒かかっていた（run 2120）。流すときは `inputs[screens]=TripAIDeviceEvalTests`
 final class TripAIDeviceEvalTests: XCTestCase {
+    static let measureName = "TripAIDeviceEvalTests"
+
     struct Case: Decodable {
         let id: Int
         let text: String
@@ -23,6 +27,9 @@ final class TripAIDeviceEvalTests: XCTestCase {
     }
 
     func testDeviceModelOnJapaneseRequests() async throws {
+        guard MeasureGate.isNamed(Self.measureName) else {
+            throw XCTSkip(MeasureGate.skipReason(Self.measureName))
+        }
         #if canImport(FoundationModels)
         guard #available(iOS 26.0, *) else {
             print("measured [trip-ai] availability=os-too-old")

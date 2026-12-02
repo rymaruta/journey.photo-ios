@@ -34,22 +34,17 @@ final class NoMiddleDotSweepTests: XCTestCase {
         "AskAnswer.swift|-・•*●○◆■▪︎–—",              // AI の答えの箇条の頭の印を読む字（札 #663・区切りではない）
     ]
 
-    private var sources: URL {
-        URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("Sources/JourneyPhoto")
-    }
-
     func testNoMiddleDotSeparatorsInScreenText() throws {
         var found: [String] = []
-        let files = FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil)?
-            .compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" } ?? []
+        // ソースは1回だけ読んで、ほかの見張りと使い回す（`AppSources`・札 #811）
+        let files = try AppSources.swiftFiles()
         XCTAssertGreaterThan(files.count, 100)
         for file in files {
-            let text = try String(contentsOf: file, encoding: .utf8)
+            let text = file.text
             // 中黒の無いファイルは、どの文字列にも中黒が無い（文字列を拾う前に飛ばす・札 #610）
             guard text.contains("・") || text.contains("·") else { continue }
             for literal in Self.literals(text) where literal.contains("・") || literal.contains("·") {
-                let key = "\(file.lastPathComponent)|\(literal)"
+                let key = "\(file.name)|\(literal)"
                 if !Self.allowed.contains(key) { found.append(key) }
             }
         }
@@ -65,6 +60,14 @@ final class NoMiddleDotSweepTests: XCTestCase {
         let inner = bs + "(f(" + q + "・" + q + ")) と"
         let code2 = code + "let b = " + q + inner + q + "\n"
         XCTAssertEqual(Self.literals(code2), ["名前 · 時刻", "x", inner])
+        // 生の文字列（`#"…"#`）と複数行の文字列（3つの引用符）も拾う（2026-12-02・札 #811 の見直し。
+        // 頭の字で先に飛ばす速い道が `#` と引用符を飛ばさないこと）
+        // 生の文字列の中の引用符は、終わりの印（引用符と #）まで続く
+        let rawInner = "生 " + q + "引用" + q + " · 字"
+        let raw = "let c = #" + q + rawInner + q + "#\n"
+        let triple = "let d = " + q + q + q + "\n複数 · 行\n" + q + q + q + "\n"
+        XCTAssertEqual(Self.literals(raw + triple), [rawInner, "\n複数 · 行\n"])
+        XCTAssertEqual(Self.literals(code2 + raw + triple), ["名前 · 時刻", "x", inner, rawInner, "\n複数 · 行\n"])
     }
 
     /// Swift の文字列リテラルの中身（注記を飛ばす・補間の中の文字列は外側の中身に含める）
@@ -75,6 +78,8 @@ final class NoMiddleDotSweepTests: XCTestCase {
     private static let open = Unicode.Scalar(0x28)
     private static let close = Unicode.Scalar(0x29)
     private static let newline = Unicode.Scalar(0x0A)
+    private static let slash = Unicode.Scalar(0x2F)
+    private static let hash = Unicode.Scalar(0x23)
 
     static func literals(_ text: String) -> [String] {
         let s = Array(text.unicodeScalars)
@@ -97,7 +102,16 @@ final class NoMiddleDotSweepTests: XCTestCase {
             v.append(contentsOf: s[a..<max(a, b)])
             return String(v)
         }
+        let slash = Self.slash, hash = Self.hash
         while i < s.count {
+            // **注記・文字列の始まりになりうる字（`/` `"` `#`）でなければ、すぐ次へ**（札 #811・2026-12-02 判断）。
+            // 下の4つの `starts` は、どれもこの3字のどれかで始まる並びなので、拾う文字列は前と同じ。
+            // 本文の大半の字で、4回の比べを1回にする（Mac の単体テストで、この組の見張りが 6.5 秒・run 2120）
+            let c = s[i]
+            if c != slash, c != quoteScalar, c != hash {
+                i += 1
+                continue
+            }
             if starts(lineComment, i) {
                 while i < s.count, s[i] != newline { i += 1 }
                 continue

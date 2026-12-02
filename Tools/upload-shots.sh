@@ -13,7 +13,7 @@
 # **落とさない**（`Tools/export-screenshots.sh` と同じ約束）。置けなくても警告を出して 0 で終わる。
 #
 #     bash Tools/upload-shots.sh <組> <xcresult>…
-#       組: build（1台で流した回）・first・1〜3（分けて流した回の組）
+#       組: build（1台で流した回）・unit・first・1〜3（分けて流した回の組。unit は単体テストが添付した絵）
 #
 # 置く場所: s3://<バケット>/<run の印>/<組>.tar（run の印の決め方と置き方は `Tools/private-s3.sh`）
 set -uo pipefail

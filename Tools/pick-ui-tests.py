@@ -82,6 +82,15 @@ MEMBER = re.compile(r"^    (?:@\w+\s+)*(?:(?:private|fileprivate|override|static
 # 2026-11-21（札 #681）: UI テストの組は共通の基 `JPUITestCase` に乗る。基そのものは試験を持たないので数えない
 CLASS = re.compile(r"^(?:final\s+)?class\s+(?!JPUITestCase\b)(\w+)\s*:\s*(?:XCTestCase|JPUITestCase)", re.M)
 STRING = re.compile(r'"((?:[^"\\\n]|\\.)*)"')
+# 関数を呼ぶ所（`name(`・`name (`）。補助の関数をたどるのに、本文ごとに1回だけ拾う
+CALL = re.compile(r"\b(\w+)\s*\(")
+
+
+def calls(bodies):
+    """{関数: その本文から呼ぶ、同じクラスの補助の関数の集合}。
+    2026-12-02 判断（札 #811）: 前は補助の関数1つごとに `\bname\s*\(` を全部の本文で探し（約 198 万回）、
+    `Tools/check-config.py` が Mac でも Linux でも約 100 秒かかっていた。本文ごとに呼ぶ名前を1回拾えば同じ答えになる"""
+    return {name: {c for c in CALL.findall(body) if c != name and c in bodies} for name, body in bodies.items()}
 
 
 # 小さい iPhone（375pt）でも流す印（2026-11-25 判断）。テストの名前・絵の名前としては探さない
@@ -108,14 +117,16 @@ def read_tests(directory=UI_DIR):
             end = members[index + 1].start() if index + 1 < len(members) else len(source)
             bodies[member.group(1)] = source[member.start():end]
 
+        called = calls(bodies)
+
         def texts(name, seen):
             if name in seen or name not in bodies:
                 return []
             seen.add(name)
-            body = bodies[name]
-            out = STRING.findall(body)
+            out = STRING.findall(bodies[name])
+            # 呼ぶ順は本文に書いた関数の順（前と同じ並び）
             for helper in bodies:
-                if helper != name and re.search(r"\b" + re.escape(helper) + r"\s*\(", body):
+                if helper in called[name]:
                     out += texts(helper, seen)
             return out
 
@@ -131,11 +142,42 @@ def only_when_named(test):
 
 
 def sharded(submit, store_shots, screens):
-    """UI テストを別々の Mac に分けて流す回か（2026-10-31・#429）。上げない回（submit=false）で、全部を流すとき
-    （screens が空・all・全部 を含む——`wants_all` と同じ決め方）。
-    2026-11-22 判断（札 #604）: storeShots の回は分けない。絵に要る UI テスト（`store-screenshots.py` の STORE_TESTS）だけを
-    1台で流す（前は全部を4台で流していた。30分に収める）"""
-    return not submit and not store_shots and wants_all(screens)
+    """単体テストと UI テストを別々の Mac で同時に流す回か（2026-10-31・#429）。
+    `ios-testflight.yml` の「テスト用ビルドを準備」→「単体テスト」と「UI テスト（先に流す分）」の2台の形で流す。
+    - 全部を流す回（screens が空・all・全部 を含む——`wants_all` と同じ決め方）は、UI を分けた組 1〜3 にも分ける（`split`）
+    - 2026-12-02 判断（札 #811・owner が B を承認）: **絞った回（screens に名前を書いた回）も分ける。** 前は1台で単体（約 20 分）の
+      あとに UI を流し、押してから結果まで 44〜58 分かかっていた（run 2094・2104・2120・2121）。名指しした UI テストは
+      「先に流す分」の台で単体と同時に流す（`--narrow`）。分けた組 1〜3 は流さない
+    分けないもの（`build` の job が1台で流す）:
+    - 上げる回（submit=true）と storeShots の回（2026-11-22 判断・札 #604。絵に要る UI テストだけを1台で流す）
+    - `auto`（差分から選ぶ。選べないと全部に倒れ、Archive と「全部のテストが通った」の印をその場で決める）
+    - `小さい画面`（小さい iPhone でも流す段は `build` の job にある）
+    - `build`（ビルドだけの回。テストを流さない）"""
+    if submit or store_shots:
+        return False
+    if wants_all(screens):
+        return True
+    # `build` はワークフローの if（build-only・shard-plan）と同じく完全一致で読む（前後の空白を落とさない・2026-12-02 見直し）。
+    # 空白つきの `" build"` などは `misread_build` で「UIテストの分割実行を判定」が止める
+    return nfc((screens or "").strip()) != "auto" and screens != "build" and not wants_small(screens)
+
+
+def misread_build(screens):
+    """空白を落とすと `build` になるのに `build` そのものではない値か（`" build"` など）。
+    ワークフローの if は完全一致なので、ビルドだけの回にもテストの回にもならず、どの Mac も動かずに緑で終わっていた
+    （submit=true なら TestFlight に上げずに緑・2026-12-02 見直しの指摘）。「UIテストの分割実行を判定」で赤にする"""
+    return screens != "build" and nfc((screens or "").strip()) == "build"
+
+
+def jobs(submit, store_shots, screens):
+    """どの job を流すか（`ios-testflight.yml` の「UIテストの分割実行を判定」が GITHUB_OUTPUT に書く）。
+    - sharded: 単体と UI を別々の Mac で流す（上の `sharded`）
+    - split: UI を分けた組 1〜3 にも分ける（全部を流す回だけ）
+    - build-job: `build` の job が要る（分けない回のテストか、Archive。絞った回の分ける形では Archive もしないので要らない）"""
+    split = sharded(submit, store_shots, screens) and wants_all(screens)
+    build_only = screens == "build"
+    return {"sharded": sharded(submit, store_shots, screens), "split": split,
+            "build-job": not build_only and (not sharded(submit, store_shots, screens) or split)}
 
 
 def wants_small(screens):
@@ -163,8 +205,22 @@ def wants_all(screens):
     return not words or any(nfc(w) in ("all", "全部") for w in words)
 
 
-def pick(screens, tests):
-    """xcodebuild の引数の並びと、当たらなかった語を返す"""
+UNIT_DIR = ROOT / "Tests" / "JourneyPhotoTests"
+
+
+def measure_names(directory=UNIT_DIR):
+    """名指しした回だけ走る単体テストの計測の試し（`MeasureGate`）の名前（`static let measureName = "…"`）"""
+    names = set()
+    for path in sorted(pathlib.Path(directory).glob("*.swift")):
+        names.update(re.findall(r'static let measureName = "(\w+)"', path.read_text(encoding="utf-8")))
+    return names
+
+
+def pick(screens, tests, measures=None):
+    """xcodebuild の引数の並びと、当たらなかった語を返す。
+    2026-12-02（見直しの指摘）: 計測の試しの案内どおり `inputs[screens]=SearchSentenceDeviceEvalTests` と書くと、
+    UI テストに当たらないので「当たる UI テストがありません」で止まっていた。`MeasureGate` が名指しと読む語
+    （計測の試しの名前の一部・大文字小文字を問わない）は、UI テストに当たらなくても止めない（単体テストの台に届く）"""
     words = [w.strip() for w in re.split(r"[,、]", screens or "") if w.strip()]
     if wants_all(screens):
         return [f"-only-testing:{TARGET}"], []
@@ -175,7 +231,10 @@ def pick(screens, tests):
             continue
         hits = [name for name, text in tests.items() if nfc(word) in nfc(text)]
         if not hits:
-            missing.append(word)
+            if measures is None:
+                measures = measure_names()
+            if not any(nfc(word) in nfc(name) for name in measures):
+                missing.append(word)
         chosen.update(hits)
     # `SmokeTests` は全件なのでクラスごと渡す（1件ずつより短い）
     args = [f"-only-testing:{TARGET}/{ALWAYS}"]
@@ -219,12 +278,15 @@ def read_index(directory=UI_DIR):
         # クラスの頭（最初の関数より前・性質や定数）を変えたら、そのクラスのテストは全部が当たる
         head = (1, spans[members[0].group(1)][0]) if members else (1, source.count("\n") + 2)
 
+        called = calls(bodies)
+
         def reach(name, seen):
             if name in seen or name not in bodies:
                 return
             seen.add(name)
+            # たどる順は本文に書いた関数の順（前と同じ順。本文をつなぐ `text` の並びが変わらない）
             for helper in bodies:
-                if helper != name and re.search(r"\b" + re.escape(helper) + r"\s*\(", bodies[name]):
+                if helper in called[name]:
                     reach(helper, seen)
 
         for name in bodies:
@@ -522,12 +584,32 @@ def main():
     if len(sys.argv) > 1 and sys.argv[1] == "--only-when-named":
         print("\n".join(ONLY_WHEN_NAMED))
         return 0
-    if len(sys.argv) > 1 and sys.argv[1] == "--sharded":
-        # 全部の回を別々の Mac に分けて流すか（`ios-testflight.yml` の2か所がこれを呼ぶ・式を2つ書かない）。
-        # python3 Tools/pick-ui-tests.py --sharded <submit> <storeShots> <screens>
+    if len(sys.argv) > 1 and sys.argv[1] == "--jobs":
+        # どの job を流すか（`ios-testflight.yml` の「UIテストの分割実行を判定」の1か所だけが呼ぶ・式を2つ書かない）。
+        # python3 Tools/pick-ui-tests.py --jobs <submit> <storeShots> <screens>  → 「名前=true|false」を1行ずつ
         submit, store = (sys.argv[2:4] + ["", ""])[:2]
         screens = sys.argv[4] if len(sys.argv) > 4 else ""
-        print("true" if sharded(submit == "true", store == "true", screens) else "false")
+        if misread_build(screens):
+            print(f"::error::screens が「{screens}」です。ビルドだけの回は前後に空白を付けずに build と書いてください", file=sys.stderr)
+            return 2
+        for name, value in jobs(submit == "true", store == "true", screens).items():
+            print(f"{name}={'true' if value else 'false'}")
+        return 0
+    if len(sys.argv) > 1 and sys.argv[1] == "--narrow":
+        # 絞った回を分けて流すときの割り振り（先に流す分だけ・分けた組 1〜3 は流さない）。中身は1台の回と同じ `pick`
+        # python3 Tools/pick-ui-tests.py --narrow <出す場所> <screens>
+        out, screens = pathlib.Path(sys.argv[2]), (sys.argv[3] if len(sys.argv) > 3 else "")
+        args, missing = pick(screens, read_tests())
+        if missing:
+            print("::error::次の語に当たる UI テストがありません: " + " / ".join(missing), file=sys.stderr)
+            return 2
+        out.mkdir(parents=True, exist_ok=True)
+        (out / "first.txt").write_text("\n".join(args) + "\n", encoding="utf-8")
+        lines = [f"- 先に流す段（単体テストと同時・別の Mac）: screens に名指しした UI テストと起動の見張り（{len(args)} 行）"]
+        lines += [f"  - {a.split(f'{TARGET}/', 1)[-1]}" for a in args]
+        lines += ["- 分けた組 1〜3: 流さない（絞った回）"]
+        (out / "plan.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+        print("\n".join(lines))
         return 0
     if len(sys.argv) > 1 and sys.argv[1] == "--small":
         # 小さい iPhone（375pt）で流す一覧。印が無ければ何も出さずに 0（流さない）

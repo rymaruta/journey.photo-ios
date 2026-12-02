@@ -20,7 +20,11 @@ final class ReviewPrivacyTests: XCTestCase {
 
     /// 注記（`//`・`///`）の行を落としたソース
     private func code(_ path: String) throws -> String {
-        try read(path).components(separatedBy: "\n")
+        Self.droppingCommentLines(try read(path))
+    }
+
+    private static func droppingCommentLines(_ text: String) -> String {
+        text.components(separatedBy: "\n")
             .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
             .joined(separator: "\n")
     }
@@ -61,17 +65,10 @@ final class ReviewPrivacyTests: XCTestCase {
         return out
     }
 
+    /// 注記の行を落としたアプリのソース。ソースは `AppSources` が1回だけ読んだもの（札 #811）。
+    /// 2026-12-02: 先に `contains` で語の無いファイルを外す形も試したが、Mac で 6.3 → 8.7 秒に延びた（run 2135）ので、全部を落とす形のまま
     private func allSwiftSources() throws -> [(path: String, text: String)] {
-        let base = root.appendingPathComponent("Sources/JourneyPhoto")
-        guard let walker = FileManager.default.enumerator(at: base, includingPropertiesForKeys: nil) else { return [] }
-        var out: [(String, String)] = []
-        for case let url as URL in walker where url.pathExtension == "swift" {
-            let text = try String(contentsOf: url, encoding: .utf8).components(separatedBy: "\n")
-                .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-                .joined(separator: "\n")
-            out.append((url.lastPathComponent, text))
-        }
-        return out
+        try AppSources.swiftFiles().map { ($0.name, Self.droppingCommentLines($0.text)) }
     }
 
     // MARK: - 1. 理由の要る API
