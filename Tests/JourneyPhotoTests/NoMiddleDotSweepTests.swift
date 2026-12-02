@@ -61,6 +61,14 @@ final class NoMiddleDotSweepTests: XCTestCase {
         let inner = bs + "(f(" + q + "・" + q + ")) と"
         let code2 = code + "let b = " + q + inner + q + "\n"
         XCTAssertEqual(Self.literals(code2), ["名前 · 時刻", "x", inner])
+        // 生の文字列（`#"…"#`）と複数行の文字列（3つの引用符）も拾う（2026-12-02・札 #811 の見直し。
+        // 頭の字で先に飛ばす速い道が `#` と引用符を飛ばさないこと）
+        // 生の文字列の中の引用符は、終わりの印（引用符と #）まで続く
+        let rawInner = "生 " + q + "引用" + q + " · 字"
+        let raw = "let c = #" + q + rawInner + q + "#\n"
+        let triple = "let d = " + q + q + q + "\n複数 · 行\n" + q + q + q + "\n"
+        XCTAssertEqual(Self.literals(raw + triple), [rawInner, "\n複数 · 行\n"])
+        XCTAssertEqual(Self.literals(code2 + raw + triple), ["名前 · 時刻", "x", inner, rawInner, "\n複数 · 行\n"])
     }
 
     /// Swift の文字列リテラルの中身（注記を飛ばす・補間の中の文字列は外側の中身に含める）

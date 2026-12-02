@@ -157,7 +157,16 @@ def sharded(submit, store_shots, screens):
         return False
     if wants_all(screens):
         return True
-    return nfc((screens or "").strip()) not in ("auto", "build") and not wants_small(screens)
+    # `build` はワークフローの if（build-only・shard-plan）と同じく完全一致で読む（前後の空白を落とさない・2026-12-02 見直し）。
+    # 空白つきの `" build"` などは `misread_build` で「UIテストの分割実行を判定」が止める
+    return nfc((screens or "").strip()) != "auto" and screens != "build" and not wants_small(screens)
+
+
+def misread_build(screens):
+    """空白を落とすと `build` になるのに `build` そのものではない値か（`" build"` など）。
+    ワークフローの if は完全一致なので、ビルドだけの回にもテストの回にもならず、どの Mac も動かずに緑で終わっていた
+    （submit=true なら TestFlight に上げずに緑・2026-12-02 見直しの指摘）。「UIテストの分割実行を判定」で赤にする"""
+    return screens != "build" and nfc((screens or "").strip()) == "build"
 
 
 def jobs(submit, store_shots, screens):
@@ -166,7 +175,7 @@ def jobs(submit, store_shots, screens):
     - split: UI を分けた組 1〜3 にも分ける（全部を流す回だけ）
     - build-job: `build` の job が要る（分けない回のテストか、Archive。絞った回の分ける形では Archive もしないので要らない）"""
     split = sharded(submit, store_shots, screens) and wants_all(screens)
-    build_only = nfc((screens or "").strip()) == "build"
+    build_only = screens == "build"
     return {"sharded": sharded(submit, store_shots, screens), "split": split,
             "build-job": not build_only and (not sharded(submit, store_shots, screens) or split)}
 
@@ -196,8 +205,22 @@ def wants_all(screens):
     return not words or any(nfc(w) in ("all", "全部") for w in words)
 
 
-def pick(screens, tests):
-    """xcodebuild の引数の並びと、当たらなかった語を返す"""
+UNIT_DIR = ROOT / "Tests" / "JourneyPhotoTests"
+
+
+def measure_names(directory=UNIT_DIR):
+    """名指しした回だけ走る単体テストの計測の試し（`MeasureGate`）の名前（`static let measureName = "…"`）"""
+    names = set()
+    for path in sorted(pathlib.Path(directory).glob("*.swift")):
+        names.update(re.findall(r'static let measureName = "(\w+)"', path.read_text(encoding="utf-8")))
+    return names
+
+
+def pick(screens, tests, measures=None):
+    """xcodebuild の引数の並びと、当たらなかった語を返す。
+    2026-12-02（見直しの指摘）: 計測の試しの案内どおり `inputs[screens]=SearchSentenceDeviceEvalTests` と書くと、
+    UI テストに当たらないので「当たる UI テストがありません」で止まっていた。`MeasureGate` が名指しと読む語
+    （計測の試しの名前の一部・大文字小文字を問わない）は、UI テストに当たらなくても止めない（単体テストの台に届く）"""
     words = [w.strip() for w in re.split(r"[,、]", screens or "") if w.strip()]
     if wants_all(screens):
         return [f"-only-testing:{TARGET}"], []
@@ -208,7 +231,10 @@ def pick(screens, tests):
             continue
         hits = [name for name, text in tests.items() if nfc(word) in nfc(text)]
         if not hits:
-            missing.append(word)
+            if measures is None:
+                measures = measure_names()
+            if not any(nfc(word) in nfc(name) for name in measures):
+                missing.append(word)
         chosen.update(hits)
     # `SmokeTests` は全件なのでクラスごと渡す（1件ずつより短い）
     args = [f"-only-testing:{TARGET}/{ALWAYS}"]
@@ -563,6 +589,9 @@ def main():
         # python3 Tools/pick-ui-tests.py --jobs <submit> <storeShots> <screens>  → 「名前=true|false」を1行ずつ
         submit, store = (sys.argv[2:4] + ["", ""])[:2]
         screens = sys.argv[4] if len(sys.argv) > 4 else ""
+        if misread_build(screens):
+            print(f"::error::screens が「{screens}」です。ビルドだけの回は前後に空白を付けずに build と書いてください", file=sys.stderr)
+            return 2
         for name, value in jobs(submit == "true", store == "true", screens).items():
             print(f"{name}={'true' if value else 'false'}")
         return 0

@@ -134,9 +134,16 @@ def github(path):
         return None
 
 
-def reuse(repo, sha, api=github):
-    """同じ sha の「ビルドだけ」の回で、成功して成果物 `test-products` が消えていないものの run の id（新しい順で最初）。
-    無ければ空"""
+# 使い回す品の古さの上限（時間）。成果物は 1日（retention-days: 1）で消えるので、消える前の余裕を見て 20 時間
+# （2026-12-02 見直しの指摘。消える間際の品を選ぶと、単体・UI の台が落とすときには無い）
+REUSE_HOURS = 20
+
+
+def reuse(repo, sha, api=github, now=None):
+    """同じ sha の「ビルドだけ」の回で、成功して成果物 `test-products` が消えていない、REUSE_HOURS より新しいものの
+    run の id（新しい順で最初）。無ければ空"""
+    import datetime
+    now = now or datetime.datetime.now(datetime.timezone.utc)
     if not re.fullmatch(r"[0-9a-f]{40}", sha or "") or not re.fullmatch(r"[\w.-]+/[\w.-]+", repo or ""):
         return ""
     # 🔴 **絞り込み（`head_sha=`・`branch=`）を使わず、新しい回の一覧を読んでここで絞る**（`Tools/wait-mac-run.sh` と同じ形）。
@@ -146,6 +153,12 @@ def reuse(repo, sha, api=github):
     for run in (runs or {}).get("workflow_runs", []):
         if (run.get("display_title") != BUILD_ONLY_TITLE or run.get("head_sha") != sha
                 or run.get("status") != "completed" or run.get("conclusion") != "success"):
+            continue
+        try:
+            created = datetime.datetime.fromisoformat((run.get("created_at") or "").replace("Z", "+00:00"))
+        except ValueError:
+            continue
+        if now - created > datetime.timedelta(hours=REUSE_HOURS):
             continue
         artifacts = api(f"repos/{repo}/actions/runs/{run['id']}/artifacts?name=test-products")
         if any(a.get("name") == "test-products" and not a.get("expired")
@@ -176,7 +189,9 @@ def fetch(repo, run_id, name, dest, tries=3):
     found = github(f"repos/{repo}/actions/runs/{run_id}/artifacts?name={name}")
     ids = [a["id"] for a in (found or {}).get("artifacts", []) if a.get("name") == name and not a.get("expired")]
     if not ids:
-        print(f"::error::成果物 {name} が run {run_id} に見つかりません", file=sys.stderr)
+        print(f"::error::成果物 {name} が run {run_id} に見つかりません（消えた・まだ置かれていない）", file=sys.stderr)
+        if name == "test-products" and run_id != os.environ.get("GITHUB_RUN_ID"):
+            print("::error::同じ sha でビルドだけの回（screens=build）を流し直してから、テストの回を流し直してください", file=sys.stderr)
         return 1
     dest = pathlib.Path(dest)
     dest.mkdir(parents=True, exist_ok=True)
@@ -197,6 +212,10 @@ def fetch(repo, run_id, name, dest, tries=3):
         finally:
             archive.unlink(missing_ok=True)
     print(f"::error::成果物 {name} を壊れずに落とせませんでした", file=sys.stderr)
+    if name == "test-products" and run_id != os.environ.get("GITHUB_RUN_ID"):
+        # 同じ sha のビルドだけの回の品を使い回した回（札 #811）。この台では組み直さない（控えから戻す・組むの段を持たない）
+        print(f"::error::使い回したビルドだけの回（run id {run_id}）の品が落とせません。"
+              "同じ sha でビルドだけの回（screens=build）を流し直してから、テストの回を流し直してください", file=sys.stderr)
     return 1
 
 

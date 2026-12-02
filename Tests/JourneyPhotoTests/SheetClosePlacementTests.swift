@@ -21,10 +21,14 @@ final class SheetClosePlacementTests: XCTestCase {
     /// 下の見張りは、置き場や行の中身（ファイルの一部）に `words` があるかを見るので、ファイルに1つも無ければ当たらない。
     /// 括弧をたどる前に外す（札 #811・2026-12-02 判断。前は3つの見張りが全部のファイルを読み直して、全部の置き場をたどっていた）。
     /// ソースは `AppSources` が1回だけ読んだもの
-    private func sources(mentioning words: [String]) throws -> [(name: String, text: String)] {
-        try AppSources.swiftFiles()
-            .filter { file in words.contains { file.text.contains($0) } }
-            .map { ($0.path, $0.text) }
+    /// `atLeast`: 語を書いてあるファイルの数の下限（探し方が壊れて 0 件のまま通らないように・2026-12-02 札 #811 の見直し）
+    private func sources(mentioning words: [String], atLeast: Int = 0,
+                         file: StaticString = #filePath, line: UInt = #line) throws -> [(name: String, text: String)] {
+        let all = try AppSources.swiftFiles()
+        XCTAssertGreaterThan(all.count, 500, "アプリのソースを読めていない", file: file, line: line)
+        let found = all.filter { source in words.contains { source.text.contains($0) } }
+        XCTAssertGreaterThanOrEqual(found.count, atLeast, "見るファイルが少なすぎる（探し方が古い）: \(words)", file: file, line: line)
+        return found.map { ($0.path, $0.text) }
     }
 
     /// `text` の中で `parts` がこの順に出ること
@@ -64,7 +68,7 @@ final class SheetClosePlacementTests: XCTestCase {
         let closeLike = ["SheetCloseButton", "Labels.Common.close", "L(\"閉じる\"", "VisitedMapText.close",
                          "TrunkTagText.close", "systemName: \"xmark\""]
         var bad: [String] = []
-        for (name, text) in try sources(mentioning: closeLike) {
+        for (name, text) in try sources(mentioning: closeLike, atLeast: 30) {
             var search = text.startIndex..<text.endIndex
             while let found = text.range(of: slot, options: .regularExpression, range: search) {
                 let body = Self.braceBody(text, after: found.upperBound)
@@ -86,7 +90,7 @@ final class SheetClosePlacementTests: XCTestCase {
         let closeWords = ["SheetCloseButton", "Text(L(\"閉じる\"", "Text(Labels.Common.close)", "Button(L(\"閉じる\"",
                           "Button(Labels.Common.close", "Text(VisitedMapText.close)", "Text(TrunkTagText.close)"]
         var bad: [String] = []
-        for (name, text) in try sources(mentioning: closeWords) {
+        for (name, text) in try sources(mentioning: closeWords, atLeast: 30) {
             var search = text.startIndex..<text.endIndex
             while let found = text.range(of: #"\bHStack\b"#, options: .regularExpression, range: search) {
                 search = found.upperBound..<text.endIndex

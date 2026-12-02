@@ -505,23 +505,34 @@ if testflight_yml.exists() and pr_yml.exists():
     _tp_spec = _ilu_reuse.spec_from_file_location("test_products", ROOT / "Tools/test-products.py")
     tp_mod = _ilu_reuse.module_from_spec(_tp_spec)
     _tp_spec.loader.exec_module(tp_mod)
+    # 使うのは 20 時間より新しい回だけ（成果物は 1日で消える・2026-12-02 見直しの指摘）
+    import datetime as _dt
     sha = "a" * 40
+    now = _dt.datetime(2026, 12, 2, 12, 0, tzinfo=_dt.timezone.utc)
+    fresh, stale = "2026-12-02T01:00:00Z", "2026-12-01T15:00:00Z"
     listing = {"workflow_runs": [
-        {"id": 1, "display_title": "TestFlight", "head_sha": sha, "status": "completed", "conclusion": "success"},
-        {"id": 2, "display_title": "ビルドだけ", "head_sha": sha, "status": "in_progress", "conclusion": None},
-        {"id": 3, "display_title": "ビルドだけ", "head_sha": "b" * 40, "status": "completed", "conclusion": "success"},
-        {"id": 4, "display_title": "ビルドだけ", "head_sha": sha, "status": "completed", "conclusion": "success"},
-        {"id": 5, "display_title": "ビルドだけ", "head_sha": sha, "status": "completed", "conclusion": "success"}]}
-    arts = {"4": [{"name": "test-products", "expired": True}], "5": [{"name": "test-products", "expired": False}]}
+        {"id": 1, "display_title": "TestFlight", "head_sha": sha, "status": "completed", "conclusion": "success", "created_at": fresh},
+        {"id": 2, "display_title": "ビルドだけ", "head_sha": sha, "status": "in_progress", "conclusion": None, "created_at": fresh},
+        {"id": 3, "display_title": "ビルドだけ", "head_sha": "b" * 40, "status": "completed", "conclusion": "success", "created_at": fresh},
+        {"id": 4, "display_title": "ビルドだけ", "head_sha": sha, "status": "completed", "conclusion": "success", "created_at": fresh},
+        {"id": 6, "display_title": "ビルドだけ", "head_sha": sha, "status": "completed", "conclusion": "success", "created_at": stale},
+        {"id": 5, "display_title": "ビルドだけ", "head_sha": sha, "status": "completed", "conclusion": "success", "created_at": fresh}]}
+    arts = {"4": [{"name": "test-products", "expired": True}], "5": [{"name": "test-products", "expired": False}],
+            "6": [{"name": "test-products", "expired": False}]}
     def fake_api(path):
         if "?" in path.split("/runs")[-1] and "head_sha=" in path:
             return {"workflow_runs": []}  # 絞り込みは当てにしない（run 2129）
         if path.endswith("runs?per_page=100"):
             return listing
         return {"artifacts": arts.get(path.split("/runs/")[1].split("/")[0], [])}
-    if tp_mod.reuse("o/r", sha, api=fake_api) != "5" or tp_mod.reuse("o/r", "c" * 40, api=fake_api) != "" \
-            or tp_mod.reuse("o/r", "not-a-sha", api=fake_api) != "":
-        fail("Tools/test-products.py reuse が、同じ sha・成功・ビルドだけ・品の残っている回を選びません")
+    listing_stale_first = {"workflow_runs": [r for r in listing["workflow_runs"] if r["id"] == 6]}
+    if tp_mod.reuse("o/r", sha, api=fake_api, now=now) != "5" or tp_mod.reuse("o/r", "c" * 40, api=fake_api, now=now) != "" \
+            or tp_mod.reuse("o/r", "not-a-sha", api=fake_api, now=now) != "" \
+            or tp_mod.reuse("o/r", sha, api=lambda path: listing_stale_first if "per_page=100" in path else fake_api(path), now=now) != "":
+        fail("Tools/test-products.py reuse が、同じ sha・成功・ビルドだけ・品の残っている・20 時間より新しい回を選びません")
+    # 成果物の名前はどの回も build-logs（docs/TESTFLIGHT.md・2026-12-02 見直しの指摘）
+    if "name: build-logs" not in flow or "part-build" in flow:
+        fail("ios-testflight.yml の build の job の成果物の名前が、どの回も build-logs になっていません")
     # **設定の検査は Mac を動かす前に Linux で**（2026-12-02・札 #811）。Mac の job はどれも「UIテストの分割実行を判定」を待つ
     plan_job = re.search(r"^  shard-plan:\n(.*?)(?=^  \w[\w-]*:\n|\Z)", flow, re.M | re.S)
     plan_body = plan_job.group(1) if plan_job else ""
@@ -849,6 +860,23 @@ if testflight_yml.exists() and pr_yml.exists():
         got = pick_mod.jobs(*args)
         if (got["sharded"], got["split"], got["build-job"]) != want:
             fail(f"pick-ui-tests.py の jobs{args} が sharded・split・build-job = {want} になりません: {got}")
+    # **`build` はワークフローの if と同じ完全一致で読み、空白つきの build は止める**（2026-12-02 見直しの指摘。
+    # `" build"` だと build・build-only・pre のどれも動かず緑で終わり、submit=true なら上げずに緑だった）
+    for screens, want_code in ((" build", 2), ("build ", 2), ("build", 0)):
+        run = subprocess.run([sys.executable, str(picker), "--jobs", "false", "false", screens], capture_output=True, text=True)
+        if run.returncode != want_code:
+            fail(f"pick-ui-tests.py --jobs が screens「{screens}」で {want_code} で終わりません（{run.returncode}）")
+    if "if: ${{ inputs.screens == 'build' }}" not in flow or "if: ${{ inputs.screens != 'build' }}" not in flow:
+        fail("ios-testflight.yml のビルドだけの回の if が、pick-ui-tests.py と同じ完全一致（screens == 'build'）ではありません")
+    # **計測の試し（単体テスト・MeasureGate）の名前は、UI テストに当たらなくても止めない**（2026-12-02 見直しの指摘。
+    # 案内どおり `inputs[screens]=SearchSentenceDeviceEvalTests` で流すと「当たる UI テストがありません」で止まっていた）
+    measures = pick_mod.measure_names()
+    if not {"OnDeviceAIProbeTests", "SearchSentenceDeviceEvalTests", "TripAIDeviceEvalTests"} <= measures:
+        fail(f"pick-ui-tests.py が計測の試しの名前（measureName）を読めていません: {sorted(measures)}")
+    for name in sorted(measures):
+        args, missing = pick_mod.pick(name, pick_mod.read_tests())
+        if missing:
+            fail(f"pick-ui-tests.py が計測の試しの名前「{name}」を、当たる UI テストが無いとして止めます")
     # **App Store 用の絵の回（storeShots）が、材料を撮るテストを流しているか**（2026-11-22・札 #604）。
     # `store-screenshots.py` の STORE_TESTS だけを流すので、材料の名前がそのテストの中から消えると絵が作れない
     import importlib.util as _ilu

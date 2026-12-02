@@ -80,9 +80,10 @@ on:
         type: string
         default: "auto"
       # 2026-10-31 判断（#429）: 全部の回（submit=false・screens 空）は、UI テストを別々の Mac 3台に分けて
-      # 同時に流す（下の「テストの品を組む」から「まとめ」まで）。その前に、枝で変えた画面の UI テストを
+      # 同時に流す（下の「テスト用ビルドを準備」から「分割テストの結果を集約」まで）。その前に、枝で変えた画面の UI テストを
       # 単体テストと同時に別の Mac で先に流し、落ちたら分けた段まで進めない。何を先に流すかは、空なら
-      # 枝の差分から `Tools/pick-ui-tests.py --plan` が選ぶ。書けば `screens` と同じ書き方でそれを先に流す
+      # 枝の差分から `Tools/pick-ui-tests.py --plan` が選ぶ。書けば `screens` と同じ書き方でそれを先に流す。
+      # 絞った回（screens に名前を書いた回）は `first` を見ない（screens の名指しを先に流す・2026-12-02 札 #811）
       first:
         description: "検証用：最初に実行するUIテスト（通常は空欄）"
         type: string
@@ -296,7 +297,7 @@ jobs:
             echo "full=true" >> "$GITHUB_OUTPUT"
             echo "### UI テスト: 全部" >> "$GITHUB_STEP_SUMMARY"
             if [ "$SHARDED" = "true" ]; then
-              echo "単体テストと UI テストは、別々の Mac（「テストの品を組む」から「まとめ」まで）で流します。この job は Archive だけ" >> "$GITHUB_STEP_SUMMARY"
+              echo "単体テストと UI テストは、別々の Mac（「テスト用ビルドを準備」から「分割テストの結果を集約」まで）で流します。この job は Archive だけ" >> "$GITHUB_STEP_SUMMARY"
             fi
           else
             echo "full=false" >> "$GITHUB_OUTPUT"
@@ -968,8 +969,9 @@ jobs:
         if: ${{ always() }}
         uses: actions/upload-artifact@v7
         with:
-          # 分けて流す回は「まとめ」の job が各台の分と合わせて `build-logs` にする（同じ名前は2つ作れない）
-          name: ${{ needs.shard-plan.outputs.sharded == 'true' && 'part-build' || 'build-logs' }}
+          # どの回もこの名前（`docs/TESTFLIGHT.md`）。分けて流す回の各台は、公開してよい状態の札（`part-<組>`）だけを置く
+          # （2026-12-02: 前は分けて流す回だけ別の名前にして「まとめ」の job が `build-logs` に合わせる作りだったが、合わせる段は動いていなかった）
+          name: build-logs
           # テストの結果とビルドのログ。落ちた理由はここに残る
           # **`*.xml` はもう出ない。** `xcode-project run-tests` をやめた
           # 時点で JUnit の書き出しも無くなったので、ここだけ残していると
