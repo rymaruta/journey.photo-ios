@@ -34,7 +34,7 @@ final class AskGuardTests: XCTestCase {
     static var answered: [String] { cases.allow }
     /// 表の中身はサーバーの写し（サーバーの `askGuardCases.test.ts` が比べる値）と同じか。
     /// 表を直したら、ここの値とサーバーの値を一緒に差し替える
-    static let casesSHA256 = "476c2a763adf5bf0568c20eb45e39e78bbf62035b81db6af21846b192c23d543"
+    static let casesSHA256 = "362842d64e5b7eece5bd30659c958be3711fc0542ddb014d8cd273bbc24d10a4"
 
     func testCasesTableMatchesTheServerCopy() throws {
         let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
