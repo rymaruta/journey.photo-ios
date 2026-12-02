@@ -1,11 +1,14 @@
 import SwiftUI
 
-/// プロフィールの「旅の記録」の節（`TravelRecordView` と、押すと出る数え方の説明）。
+/// 旅の記録の節（`TravelRecordView` と、押すと出る数え方の説明）。
 ///
-/// **マイページと人のページで同じ部品**（2026-10-16 判断）。以前はマイページの中に直に
-/// 書いてあった（中身・余白・説明の文は今までと同じ）。どの写真から作るかは呼ぶ側が
+/// **マイページと人のページで同じ部品**（2026-10-16 判断）。どの写真から作るかは呼ぶ側が
 /// `ProfileTravelRecord` で決める。**空（`summary.isEmpty`）なら呼ぶ側が出さない**
 /// ——空の部品を並びに置くと、上下の間だけが残る
+///
+/// 2026-12-02（札 #794・マイページ案 A）: プロフィールの見出しの下から、旅の記録の画面（`TravelRecordScreen`）へ移した。
+/// プロフィールには高さ 64 の札（`TravelSummaryCard`）だけを置く。画面に余白があるので、写真をつないだ線は
+/// **初めから開いて出す**（2026-10-21 に格子を上げるために畳んだ「線を見る」は、ここでは要らないので外した）
 struct TravelRecordSection: View {
 
     let summary: ProfileTravelRecord.Summary
@@ -14,15 +17,6 @@ struct TravelRecordSection: View {
 
     @State private var showDistanceNote = false
     @State private var showCountriesNote = false
-    /// 写真をつないだ線を開いているか。**初めは畳む**（`routeStartsFolded`）
-    @State private var routeOpen = !Self.routeStartsFolded
-
-    /// 🔴 **写真をつないだ線は初めは畳む**（2026-10-21 判断・全画面の点検）。線（高さ 100）が数の下に
-    /// いつも開いていて、BGM・ハイライトと合わせて写真の格子が最初の画面の一番下にしか出なかった。
-    /// 眉ラベルと数字（距離・国）はそのまま見せ、線は眉ラベルの右の「線を見る」で開く（開くと一度だけ引く）。
-    /// マイページと人のページで同じ（同じ部品）。開いたかは覚えない——開いたままだと、次に来たとき
-    /// また格子が下がる
-    nonisolated static let routeStartsFolded = true
 
     var body: some View {
         TravelRecordView(kilometers: summary.kilometers,
@@ -30,11 +24,7 @@ struct TravelRecordSection: View {
                          coordinates: summary.coordinates,
                          firstYear: summary.firstYear,
                          onDistanceTap: { showDistanceNote = true },
-                         onCountriesTap: { showCountriesNote = true },
-                         routeShown: routeOpen,
-                         onRouteToggle: {
-                             withAnimation(.easeOut(duration: 0.25)) { routeOpen.toggle() }
-                         })
+                         onCountriesTap: { showCountriesNote = true })
         .padding(.horizontal, ProfileV2.gutter)
         .padding(.top, JPSpace.xs)
         .alert(L("訪れた国と地域", "Countries and regions"),
@@ -45,7 +35,7 @@ struct TravelRecordSection: View {
             // ここにある（国名を書いた写真しか数えていない）
             Text(ProfileTravelRecord.countriesNote(isMine: isMine))
         }
-        .alert(L("写真をつないだ距離", "Distance between photos"),
+        .alert(L("旅した距離の数え方", "How distance is counted"),
                isPresented: $showDistanceNote) {
             Button(Labels.Common.close, role: .cancel) {}
         } message: {

@@ -26,10 +26,6 @@ struct TravelRecordView: View {
     let firstYear: Int?
     let onDistanceTap: () -> Void
     let onCountriesTap: () -> Void
-    /// 写真をつないだ線を出すか（畳んだ状態は `TravelRecordSection` が持つ・2026-10-21）
-    var routeShown: Bool = true
-    /// 線の開け閉め。nil なら開け閉めの印を出さない（いつも `routeShown` のまま）
-    var onRouteToggle: (() -> Void)?
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// 線を引いた割合（0〜1）。画面に出たときに1度だけ伸ばす
@@ -48,16 +44,13 @@ struct TravelRecordView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: JPSpace.s) {
-                eyebrow
-                if shape != nil, let onRouteToggle { routeToggle(onRouteToggle) }
-            }
+            eyebrow
             HStack(alignment: .top, spacing: 12) {
                 if kilometers > 0 { distanceBlock }
                 Spacer(minLength: 0)
                 if !countries.isEmpty { countriesBlock }
             }
-            if routeShown, let shape {
+            if let shape {
                 Button(action: onDistanceTap) {
                     route(shape)
                         .frame(height: Self.routeHeight)
@@ -76,40 +69,12 @@ struct TravelRecordView: View {
 
     /// 眉ラベルは土台の `JPEyebrowLine`（v2 の板 02・字は SF 600・字間 0.14em・真鍮 55% から消える線）。
     /// 2026-10-14 判断: 以前はここに同じ形（11pt regular・字間 2・線 60%）を書いていたので、土台の部品に寄せた
+    /// 2026-12-02（札 #794）: 節は旅の記録の画面に移り、画面の題が「旅の記録」なので、眉ラベルは「これまでの旅」にした（題と重ねない）
     private var eyebrow: some View {
-        JPEyebrowLine(L("旅の記録", "TRAVEL LOG"),
-                      spoken: L("旅の記録", "Travel log"),
+        JPEyebrowLine(L("これまでの旅", "SO FAR"),
+                      spoken: L("これまでの旅", "So far"),
                       trailing: firstYear.map { L("\(String($0))年から", "Since \(String($0))") })
     }
-
-    /// 線の開け閉め（眉ラベルの右・「線を見る ⌄」「畳む ⌃」）。見た目は「すべて見る ›」（`MoreLink`）と同じ
-    /// text-2 の 13pt。押せる高さは 44pt、並びの上では字の高さのまま（押せる範囲の形だけ広げる）
-    private func routeToggle(_ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: JPSpace.xxs) {
-                Text(routeShown ? L("畳む", "Hide") : L("線を見る", "Show route"))
-                Image(systemName: routeShown ? "chevron.up" : "chevron.down")
-                    .font(.caption2.weight(.semibold))
-                    .accessibilityHidden(true)
-            }
-            .font(JPFont.footnote)
-            .foregroundStyle(WebTheme.text2)
-            .lineLimit(1)
-            .fixedSize()
-            .frame(minWidth: WebTheme.minTapTarget, alignment: .trailing)
-            // 押せる範囲の形だけを 44pt へ広げる（並びの高さは字のまま）。負の余白で張り出すと、
-            // 字を大きくしたとき下の数字の行に重なる（2026-10-21 判断・確かめ役の見直し）
-            .contentShape(Rectangle().inset(by: -Self.toggleTapSlack))
-        }
-        .buttonStyle(.plain)
-        // **読み上げには出さない。** 線そのものが読み上げに乗らない（数字と数え方の説明が同じ中身を
-        // 読む）ので、開け閉めだけ読ませても何も変わらない（2026-10-21 判断）
-        .accessibilityHidden(true)
-        .accessibilityIdentifier("profile.travelRecord.routeToggle")
-    }
-
-    /// 開け閉めの字（13pt・行の高さ約 18）を 44pt にする、押せる範囲の広げ幅（上下左右）
-    nonisolated static let toggleTapSlack: CGFloat = 13
 
     // MARK: - 数字
 
@@ -127,17 +92,23 @@ struct TravelRecordView: View {
                 }
                 .lineLimit(1)
                 .minimumScaleFactor(WebTheme.minimumScale(forTextSize: CGFloat(JPTypeScale.figureLarge)))
-                Text(L("写真をつないだ距離", "Distance between photos"))
+                // 2026-12-02（札 #794）: マイページの札と同じ「旅した距離」にそろえた。直線で結んだ数であることは、押すと出る説明に書く
+                Text(L("旅した距離", "Distance"))
                     .font(JPFont.caption)
                     .foregroundStyle(WebTheme.text3)
+                // 数え方を1行で（押さなくても分かる。詳しくは押すと出る説明）
+                Text(TravelRecordScreenText.distanceCaption)
+                    .font(JPFont.caption)
+                    .foregroundStyle(WebTheme.text3)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .frame(minHeight: WebTheme.minTapTarget, alignment: .top)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(L("写真をつないだ距離 \(TravelDistance.formatted(kilometers)) キロメートル",
-                              "Distance between photos, \(TravelDistance.formatted(kilometers)) kilometers"))
+        .accessibilityLabel(L("旅した距離 \(TravelDistance.formatted(kilometers)) キロメートル",
+                              "Distance, \(TravelDistance.formatted(kilometers)) kilometers"))
         .accessibilityHint(L("数え方を表示", "Shows how this is counted"))
     }
 
@@ -149,7 +120,8 @@ struct TravelRecordView: View {
                     .foregroundStyle(Color.white)
                     // 距離の数字（28pt）と下の線をそろえる
                     .padding(.top, 8)
-                Text(L("の国と地域", countries.count == 1 ? "country or region" : "countries & regions"))
+                // 札と同じ「国と地域」（前は数の後ろに続ける言い方だった・2026-12-02 確かめ役）
+                Text(TravelRecordScreenText.countriesLabel)
                     .font(JPFont.caption)
                     .foregroundStyle(WebTheme.text3)
                 Text(TravelRoute.countriesLine(countries))
