@@ -101,6 +101,9 @@ struct TravelSummaryCard: View {
                 // 写真で分かった県は、スタンプ帳を読んだときに出る（`VisitedPhotoPrefectures`）。この起動でまだ読んでいなければ
                 // ここで読む（前のマイページの「行った県」の札と同じ。読まないと、札の数が行った県の画面より少なく出る・Mac run 2063）
                 await StampBookModel.shared.loadIfNeeded(userId: userId, environment: environment)
+                // UI テストのときだけ（`-JPPreviewNoTravel`・Release では必ず false）: 旅の記録が0の人は写真の県も0県として
+                // 読み終えた形にする。見本の利用者は鍵が無くスタンプ帳を読めず「—」になり、0 の姿を撮れない（Mac run 2101）
+                if PreviewSession.forcesNoTravel { VisitedPhotoPrefectures.shared.update([], for: userId) }
                 // 読めなかった回も、ここで骨組みをやめて「—」にする（ずっと骨組みのままにしない。端末の記録だけの数は出さない）
                 photoCheckDone = true
             }
