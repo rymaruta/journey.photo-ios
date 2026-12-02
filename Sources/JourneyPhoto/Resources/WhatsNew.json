@@ -98,7 +98,7 @@
         {
           "symbol": "eye",
           "title": { "ja": "投稿する前に見え方をプレビュー", "en": "Preview your post before you share it" },
-          "detail": { "ja": "投稿の画面の下の「プレビュー」を押すと、投稿したあとに写真の詳細、ホーム、マイページでどう見えるかを確かめられます。左右に払うとページが替わります。", "en": "Tap Preview at the bottom of the post screen to see how your post will look in the photo details, on Home, and on My page. Swipe left or right to switch pages." }
+          "detail": { "ja": "投稿の画面の下の「プレビュー」を押すと、投稿したあとに写真の詳細、ホーム、マイページでどう見えるかを確かめられます。左右にスワイプするとページが替わります。", "en": "Tap Preview at the bottom of the post screen to see how your post will look in the photo details, on Home, and on My page. Swipe left or right to switch pages." }
         },
         {
           "symbol": "qrcode",
@@ -188,8 +188,8 @@
         },
         {
           "symbol": "hand.draw",
-          "title": { "ja": "書きかけでも下へ払うと確かめが出る", "en": "Swiping away asks first if you have unsaved text" },
-          "detail": { "ja": "書きかけの投稿などを下へ払って閉じようとすると、保存せずに閉じるかを確かめます。何も書いていなければ、そのまま閉じます。", "en": "If you swipe down on something you haven't finished, such as a post, we ask before closing without saving. If nothing is written, it just closes." }
+          "title": { "ja": "書きかけでも下へスワイプすると確かめが出る", "en": "Swiping away asks first if you have unsaved text" },
+          "detail": { "ja": "書きかけの投稿などを下へスワイプして閉じようとすると、保存せずに閉じるかを確かめます。何も書いていなければ、そのまま閉じます。", "en": "If you swipe down on something you haven't finished, such as a post, we ask before closing without saving. If nothing is written, it just closes." }
         },
         {
           "symbol": "textformat",
@@ -231,7 +231,7 @@
         {
           "symbol": "ticket",
           "title": { "ja": "乗車券は ‹ › でもめくれる", "en": "Flip passes with ‹ ›" },
-          "detail": { "ja": "すれちがい乗車券は、払うほかに下の ‹ › のボタンでもめくれます。何枚目かも分かります。", "en": "You can flip through your Pass tickets with the ‹ › buttons as well as by swiping, and see which one you're on." }
+          "detail": { "ja": "すれちがい乗車券は、スワイプのほかに下の ‹ › のボタンでもめくれます。何枚目かも分かります。", "en": "You can flip through your Pass tickets with the ‹ › buttons as well as by swiping, and see which one you're on." }
         },
         {
           "symbol": "text.quote",
@@ -406,7 +406,7 @@
         {
           "symbol": "film",
           "title": { "ja": "旅から帰ったら写真を現像", "en": "Develop your trip photos" },
-          "detail": { "ja": "ホームの「現像前の旅」から、旅の写真を1枚ずつ払って選べます。1年前の旅はストーリーに出せます。", "en": "From “Trip to develop” on Home, swipe through your trip photos one by one. You can also post last year's trip to your story." }
+          "detail": { "ja": "ホームの「現像前の旅」から、旅の写真を1枚ずつスワイプで選べます。1年前の旅はストーリーに出せます。", "en": "From “Trip to develop” on Home, swipe through your trip photos one by one. You can also post last year's trip to your story." }
         },
         {
           "symbol": "ticket",
@@ -445,8 +445,8 @@
         },
         {
           "symbol": "hand.draw",
-          "title": { "ja": "観光スポットを払って探す", "en": "Swipe through sightseeing spots" },
-          "detail": { "ja": "ホームの札から観光スポットを1枚ずつ払い、行きたい場所に入れられます。観光スポットの頁には今月の「行きたい」の数が出ます。", "en": "Swipe through sightseeing spots from a Home card and save the ones you like. Spot pages show how many people want to go this month." }
+          "title": { "ja": "観光スポットをスワイプで探す", "en": "Swipe through sightseeing spots" },
+          "detail": { "ja": "ホームの札から観光スポットを1枚ずつスワイプで選び、行きたい場所に入れられます。観光スポットの頁には今月の「行きたい」の数が出ます。", "en": "Swipe through sightseeing spots from a Home card and save the ones you like. Spot pages show how many people want to go this month." }
         },
         {
           "symbol": "envelope",
@@ -532,7 +532,7 @@
         {
           "symbol": "tram",
           "title": { "ja": "旅行プランに、移動の目安が出る", "en": "Travel times in trip plans" },
-          "detail": { "ja": "場所と場所の間に、車・歩き・電車とバスでどれくらいかかるかが出ます。押すと、Apple のマップや Google マップで乗り換えを見られます。", "en": "See roughly how long it takes between places by car, on foot, or by train and bus. Tap to see transit in Apple Maps or Google Maps." }
+          "detail": { "ja": "場所と場所の間に、車、歩き、電車とバスでどれくらいかかるかが出ます。押すと、Apple のマップや Google マップで乗り換えを見られます。", "en": "See roughly how long it takes between places by car, on foot, or by train and bus. Tap to see transit in Apple Maps or Google Maps." }
         },
         {
           "symbol": "calendar.badge.plus",
@@ -554,7 +554,7 @@
         {
           "symbol": "ticket",
           "title": { "ja": "すれちがい帳で、乗車券の状態が分かる", "en": "See your Pass ticket status in the Pass book" },
-          "detail": { "ja": "帳のいちばん上に、オンかオフか・止まっている訳が出ます。押すと設定を開けます。", "en": "The top of the Pass book shows whether Pass tickets are on or off, and why swaps are paused. Tap it to open the settings." },
+          "detail": { "ja": "帳のいちばん上に、オンかオフかと、止まっている訳が出ます。押すと設定を開けます。", "en": "The top of the Pass book shows whether Pass tickets are on or off, and why swaps are paused. Tap it to open the settings." },
           "destination": "passBook"
         },
         {
@@ -623,7 +623,7 @@
             "en": "Easier-to-read visited prefectures map"
           },
           "detail": {
-            "ja": "行った回数（1回・2回・3回以上）を、模様ではなく色の明るさだけで分けました。選んだ県には白い縁が付き、押している間は色が沈みます。",
+            "ja": "行った回数（1回、2回、3回以上）を、模様ではなく色の明るさだけで分けました。選んだ県には白い縁が付き、押している間は色が沈みます。",
             "en": "Visit counts (once, twice, three or more) are now shown by brightness alone, without patterns. The selected prefecture gets a white outline, and a prefecture dims while you press it."
           },
           "destination": "mypage"
@@ -637,11 +637,11 @@
         {
           "symbol": "camera.viewfinder",
           "title": {
-            "ja": "ストーリーのカメラにズーム・フラッシュ・タイマー",
+            "ja": "ストーリーのカメラにズーム、フラッシュ、タイマー",
             "en": "Zoom, flash and timer in the Story camera"
           },
           "detail": {
-            "ja": "ストーリーのカメラで、ピンチやボタンでズームでき、フラッシュとタイマー（3秒・10秒）も使えます。ひとりで撮るときや暗い場所でも、構えたまま撮れます。",
+            "ja": "ストーリーのカメラで、ピンチやボタンでズームでき、フラッシュとタイマー（3秒と10秒）も使えます。ひとりで撮るときや暗い場所でも、構えたまま撮れます。",
             "en": "In the Story camera you can zoom by pinching or with the buttons, and use the flash and a timer (3 or 10 seconds). Handy for shooting alone or in dim places."
           },
           "destination": "home"
@@ -719,7 +719,7 @@
             "en": "A quiet celebration after you post"
           },
           "detail": {
-            "ja": "投稿すると、写真にラベルが落ちて貼りつきます。はじめての1枚や、はじめての県には一言が添えます。はじめてのいいね・コメントも、お知らせで一度だけお知らせします。",
+            "ja": "投稿すると、写真にラベルが落ちて貼りつきます。はじめての1枚や、はじめての県には一言が添えます。はじめてのいいねやコメントも、お知らせで一度だけお知らせします。",
             "en": "After you post, your label settles onto the photo. Firsts get a short note — your first photo, a new prefecture, and your first like or comment (shown once in Notifications)."
           }
         }
@@ -736,7 +736,7 @@
             "en": "A refreshed look"
           },
           "detail": {
-            "ja": "ホーム・探す・マップ・マイページ・設定まで、黒と白に真鍮の差し色で、写真がいちばん引き立つ見た目にそろえました。",
+            "ja": "ホーム、探す、マップ、マイページ、設定まで、黒と白に真鍮の差し色で、写真がいちばん引き立つ見た目にそろえました。",
             "en": "Home, Search, Map, My Page and Settings share one look: black and white with a brass accent, so your photos stand out."
           }
         },
@@ -759,7 +759,7 @@
             "en": "Trip records on profiles too"
           },
           "detail": {
-            "ja": "人のプロフィールで、その人の旅の記録（つないだ距離・訪れた国と地域）と旅の一覧を見られます。誰にでも公開している写真だけが使われます。",
+            "ja": "人のプロフィールで、その人の旅の記録（つないだ距離、訪れた国と地域）と旅の一覧を見られます。誰にでも公開している写真だけが使われます。",
             "en": "See a person's trip record (distance, countries and regions visited) and their trips on their profile. Only photos shared with everyone are used."
           }
         },
@@ -770,7 +770,7 @@
             "en": "Easier Stories"
           },
           "detail": {
-            "ja": "ストーリーがある人の顔に輪が付き、押すとその人のストーリーが開きます。左をタップで前へ戻り、上へ払って返信、絵文字6つですぐ反応できます。曲の札は6つの形から選べます。",
+            "ja": "ストーリーがある人の顔に輪が付き、押すとその人のストーリーが開きます。左をタップで前へ戻り、上へスワイプして返信、絵文字6つですぐ反応できます。曲の札は6つの形から選べます。",
             "en": "People with a story get a ring around their face; tap it to watch. Tap the left side to go back, swipe up to reply, or react with one of 6 emoji. Song stickers come in 6 styles."
           },
           "destination": "home"
@@ -782,7 +782,7 @@
             "en": "Keep several drafts"
           },
           "detail": {
-            "ja": "投稿もストーリーも、下書きをいくつでも残せます。マイページの「下書き」を長押しすると、続ける・削除ができます。",
+            "ja": "投稿もストーリーも、下書きをいくつでも残せます。マイページの「下書き」を長押しすると、続けるか削除するかを選べます。",
             "en": "Keep as many drafts as you like for posts and stories. Press and hold Drafts on My Page to continue or delete one."
           },
           "destination": "mypage"
@@ -817,7 +817,7 @@
             "en": "Pick a share card style"
           },
           "detail": {
-            "ja": "SNS に載せる共有カードを、帯・フェード・表紙・展示札の4つの型から選べます。選んだ型は次回も使われます。",
+            "ja": "SNS に載せる共有カードを、帯、フェード、表紙、展示札の4つの型から選べます。選んだ型は次回も使われます。",
             "en": "Share cards for social media come in 4 styles: Band, Fade, Cover and Label. The style you pick is remembered."
           }
         },
@@ -828,7 +828,7 @@
             "en": "New posts show up sooner"
           },
           "detail": {
-            "ja": "ホーム・探す・マップ・人のプロフィールに、Web で見える新しい投稿がアプリにも出るようになりました。",
+            "ja": "ホーム、探す、マップ、人のプロフィールに、Web で見える新しい投稿がアプリにも出るようになりました。",
             "en": "New posts you can see on the web now also appear in Home, Search, Map and profiles in the app."
           },
           "destination": "home"
@@ -854,13 +854,13 @@
         {
           "symbol": "suitcase",
           "title": { "ja": "トランクの部品がきれいに付く", "en": "Trunk parts fit properly" },
-          "detail": { "ja": "錠前・角金具・タグ・チャーム・鍵が、トランクの決まった場所に正しい形で付くようになりました。指で回したときの向きも自然になりました。", "en": "Locks, corner guards, tags, charms and keys now sit in the right places on your trunk, in the right shapes. Turning it with a finger feels more natural, too." },
+          "detail": { "ja": "錠前、角金具、タグ、チャーム、鍵が、トランクの決まった場所に正しい形で付くようになりました。指で回したときの向きも自然になりました。", "en": "Locks, corner guards, tags, charms and keys now sit in the right places on your trunk, in the right shapes. Turning it with a finger feels more natural, too." },
           "destination": "mypage"
         },
         {
           "symbol": "sparkles",
           "title": { "ja": "特別な券面は裏まで", "en": "Special designs on the back, too" },
-          "detail": { "ja": "Pro の5つの券面は、裏も表と同じ素材と飾りになりました。真鍮の板・大圏航路の地図・箔の罫・漆の金粉・型押しの革で届きます。", "en": "The five Pro ticket designs now carry the same material and details on the back: brass plate, great-circle map, foil rules, gold dust on lacquer, and embossed leather." }
+          "detail": { "ja": "Pro の5つの券面は、裏も表と同じ素材と飾りになりました。真鍮の板、大圏航路の地図、箔の罫、漆の金粉、型押しの革で届きます。", "en": "The five Pro ticket designs now carry the same material and details on the back: brass plate, great-circle map, foil rules, gold dust on lacquer, and embossed leather." }
         },
         {
           "symbol": "ticket",
@@ -876,13 +876,13 @@
         {
           "symbol": "rotate.3d",
           "title": { "ja": "トランクを回すと裏も横も見える", "en": "Turn your trunk to see every side" },
-          "detail": { "ja": "手に取って回すと、裏・横・上・底まで、素材と付けた部品のまま見られます。", "en": "Pick it up and turn it to see the back, sides, top and bottom, with its material and the parts you've added." },
+          "detail": { "ja": "手に取って回すと、裏、横、上、底まで、素材と付けた部品のまま見られます。", "en": "Pick it up and turn it to see the back, sides, top and bottom, with its material and the parts you've added." },
           "destination": "mypage"
         },
         {
           "symbol": "archivebox",
           "title": { "ja": "トランクを開けて中を見る", "en": "Open your trunk and look inside" },
-          "detail": { "ja": "ふたを開けると、メダル・会員証・乗車券が入っています。", "en": "Open the lid to find your medals, member card and tickets." },
+          "detail": { "ja": "ふたを開けると、メダル、会員証、乗車券が入っています。", "en": "Open the lid to find your medals, member card and tickets." },
           "destination": "mypage"
         },
         {
@@ -914,7 +914,7 @@
         {
           "symbol": "sparkles",
           "title": { "ja": "Pro の特別な券面", "en": "Special ticket designs with Pro" },
-          "detail": { "ja": "真鍮の金属板・大圏航路・箔押しの硬券・漆と蒔絵・型押しの革から選べます。", "en": "Choose from brass plate, great circle, foil-stamped, urushi lacquer and embossed leather." }
+          "detail": { "ja": "真鍮の金属板、大圏航路、箔押しの硬券、漆と蒔絵、型押しの革から選べます。", "en": "Choose from brass plate, great circle, foil-stamped, urushi lacquer and embossed leather." }
         },
         {
           "symbol": "camera.viewfinder",
@@ -980,7 +980,7 @@
         {
           "symbol": "icloud.slash",
           "title": { "ja": "電波なしで使える旅", "en": "Offline trips" },
-          "detail": { "ja": "旅の計画の地図・作例・光の時刻を端末に入れておけば、圏外でもどこで何を撮るか分かります。", "en": "Save a trip's maps, sample photos and light times to your device to know where and what to shoot, even with no signal." },
+          "detail": { "ja": "旅の計画の地図、作例、光の時刻を端末に入れておけば、圏外でもどこで何を撮るか分かります。", "en": "Save a trip's maps, sample photos and light times to your device to know where and what to shoot, even with no signal." },
           "destination": "mypage"
         }
       ]
@@ -998,7 +998,7 @@
         {
           "symbol": "medal",
           "title": { "ja": "メダルが集まる", "en": "Earn medals" },
-          "detail": { "ja": "写真や旅の記録に合わせて、都道府県・四季・朝の光などのメダルが自動で届きます。", "en": "Medals for prefectures, seasons, morning light and more arrive automatically as you post and travel." }
+          "detail": { "ja": "写真や旅の記録に合わせて、都道府県、四季、朝の光などのメダルが自動で届きます。", "en": "Medals for prefectures, seasons, morning light and more arrive automatically as you post and travel." }
         },
         {
           "symbol": "person.text.rectangle",
@@ -1020,17 +1020,17 @@
         {
           "symbol": "photo.on.rectangle.angled",
           "title": { "ja": "撮影スポットに作例写真", "en": "Sample photos at photo spots" },
-          "detail": { "ja": "全国約1,000か所に、作者・出典つきの写真が付きました。", "en": "About 1,000 spots across Japan now show credited sample photos." },
+          "detail": { "ja": "全国約1,000か所に、作者と出典つきの写真が付きました。", "en": "About 1,000 spots across Japan now show credited sample photos." },
           "destination": "map"
         },
         {
           "symbol": "sun.horizon",
           "title": { "ja": "光の時刻", "en": "Light times" },
-          "detail": { "ja": "日の出・日の入り、ゴールデンアワー・ブルーアワーと太陽の方角が分かります。", "en": "See sunrise, sunset, golden and blue hours, and where the sun will be." }
+          "detail": { "ja": "日の出と日の入り、ゴールデンアワーとブルーアワー、太陽の方角が分かります。", "en": "See sunrise, sunset, golden and blue hours, and where the sun will be." }
         },
         {
           "symbol": "leaf",
-          "title": { "ja": "季節・時間帯で探す", "en": "Search by season and time" },
+          "title": { "ja": "季節と時間帯で探す", "en": "Search by season and time" },
           "detail": { "ja": "「秋」「夕」などで、写真と撮影地を絞り込めます。", "en": "Narrow photos and spots down by season or time of day." },
           "destination": "search"
         },

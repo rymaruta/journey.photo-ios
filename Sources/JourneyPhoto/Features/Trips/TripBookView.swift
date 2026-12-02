@@ -216,7 +216,7 @@ struct TripBookView: View {
             VStack(alignment: .leading, spacing: 6) {
                 // 眉ラベル。**写真の上なので白**（板は真鍮だが、真鍮は夕日の
                 // 写真の上で読めなくなる・`BrandPalette` の規則）
-                Text(eyebrow: L("TRIP BOOK\u{2002}自動でまとまった旅", "TRIP BOOK\u{2002}Put together for you"))
+                Text(eyebrow: L("旅の一冊\u{2002}自動でまとまった旅", "TRIP BOOK\u{2002}Put together for you"))
                     .jpEyebrow()
                     .foregroundStyle(Color.white.opacity(0.88))
                     // 読み上げは「旅の一冊」（「トリップブック」と英語で読ませない）
@@ -362,7 +362,7 @@ struct TripBookView: View {
                 // 低い点は下に、高い点は上に札を出す（線と重ねない）。
                 // 2行にして地名に札の幅を丸ごと使う（1行に「DAY n · 」と並べると地名がほぼ切れた）
                 VStack(spacing: 0) {
-                    Text("DAY \(stop.day)")
+                    Text(L("\(stop.day)日目", "DAY \(stop.day)"))
                         .font(JPFont.meta)
                     // 画面に出す形（`LocationMatch.display`）。同じ日かどうかの比べは元の文字のまま
                     Text(LocationMatch.display(stop.place))
@@ -402,10 +402,10 @@ struct TripBookView: View {
         .padding(.top, JPSpace.section)
     }
 
-    /// 日の見出し（v2 の板 TripBook: 真鍮の眉「DAY 1 · 09.12」と右へ消える線 → 明朝 22 の地名）。
+    /// 日の見出し（v2 の板 TripBook: 真鍮の眉「1日目　09.12」と右へ消える線 → 明朝 22 の地名。英語の表示は「DAY 1」）。
     /// 形は共通の節の見出し（`JPSectionHeading`・2026-10-14 判断）。地名が無い日は眉だけ
     private func dayHeader(_ day: TripBook.Day) -> some View {
-        JPSectionHeading(eyebrow: "DAY \(day.number)\u{2002}\(TripBook.monthDay(day.date))",
+        JPSectionHeading(eyebrow: L("\(day.number)日目", "DAY \(day.number)") + "\u{2002}\(TripBook.monthDay(day.date))",
                          spoken: Self.spokenDayHeader(day.number, monthDay: TripBook.monthDay(day.date)),
                          title: day.place.isEmpty ? nil : LocationMatch.display(day.place))
             .padding(.bottom, JPSpace.s)

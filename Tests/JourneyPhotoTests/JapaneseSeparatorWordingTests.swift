@@ -3,8 +3,8 @@ import XCTest
 /// 画面の日本語の区切り（2026-11-23）。
 ///
 /// - **「・」「·」で名前と時刻・件数・種類を区切らない**（owner の好み・2026-11-12）。区切りは字の太さ・色・余白か「、」。
-///   1.1.84 のまとめで画面の文から消えたので、戻らないことを見る。「理由・補足」のような語の並びの「・」はよい——
-///   見るのは「·」（U+00B7）と、差し込み（`\(…)`）の隣・文の頭や終わりに置いた「・」（区切りとして使った形）
+///   1.1.84 のまとめで画面の文から消えたので、戻らないことを見る。2026-12-02 から語の並びの「・」（前の「理由・補足」）も
+///   使わない（Web にそろえて「理由や補足」）——`L("…")` の日本語に「・」「·」が1つも無いことを見る
 /// - **和文の中で半角カンマ「,」を使わない**（2026-11-23・投稿の撮影地の欄の例「高屋神社, 香川」）。並べるときは「、」
 /// - **例の書き出しは「例: 」**（半角のコロンと空き）。2026-11-30 に全角の「例：」から半角へ戻した——デザインの板の見本の文が「例: 」で、
 ///   画面ごとに「例：」と混ざっていたので板にそろえた（`testExamplesUseTheBoardColon`）
@@ -64,8 +64,7 @@ final class JapaneseSeparatorWordingTests: XCTestCase {
         XCTAssertFalse(strings.isEmpty)
         let bad = strings.filter { item in
             let t = withoutInterpolation(item.text)
-            return t.contains("·") || t.contains("{}・") || t.contains("・{}")
-                || t.hasPrefix("・") || t.hasSuffix("・")
+            return t.contains("·") || t.contains("・")
         }
         XCTAssertEqual(bad.map(\.at), [], "画面の文が中黒で区切っている: \(bad.map(\.text))")
     }

@@ -414,7 +414,7 @@ struct GalleryView: View {
         ForEach(groups) { group in
             VStack(alignment: .leading, spacing: JPSpace.s) {
                 // v2（Search の板の節の見出しと同じ型）: 眉（真鍮＋消える線）→ 明朝 22 → 右に「すべて ›」
-                JPSectionHeading(eyebrow: "PICKS", spoken: L("選ばれた写真", "Picks"), title: group.label) {
+                JPSectionHeading(eyebrow: L("ピックアップ", "PICKS"), spoken: L("ピックアップ", "Picks"), title: group.label) {
                     NavigationLink {
                         TagPhotosView(kind: .category(group.id))
                     } label: {
@@ -622,7 +622,7 @@ struct GalleryView: View {
         if !rows.following.isEmpty {
             VStack(alignment: .leading, spacing: JPSpace.s) {
                 // 眉は真鍮（黒地の上の合図）・題は明朝（板の節の見出し・PICKS と同じ型）
-                JPSectionHeading(eyebrow: "FOLLOWING", spoken: L("フォロー中", "Following"),
+                JPSectionHeading(eyebrow: L("フォロー中", "FOLLOWING"), spoken: L("フォロー中", "Following"),
                                  title: L("フォロー中の人の新しい写真", "New from people you follow"))
                     .padding(.horizontal, JPSpace.gutter)
                 HomeMosaic(groups: rows.following, onReport: { reportTarget = $0 }, firstPostIds: firstPosts)

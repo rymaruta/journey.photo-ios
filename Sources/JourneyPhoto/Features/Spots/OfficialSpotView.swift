@@ -578,7 +578,7 @@ struct OfficialSpotView: View {
             if body.description != nil || !body.highlights.isEmpty {
                 VStack(alignment: .leading, spacing: JPSpace.s) {
                     SpotDetailParts.sectionHeader(L("この観光スポットの魅力", "What makes it special"),
-                                                  eyebrow: "ABOUT", spoken: L("概要", "About"))
+                                                  eyebrow: L("概要", "ABOUT"), spoken: L("概要", "About"))
                     if let text = body.description {
                         Text(text)
                             .font(JPFont.body)
@@ -603,7 +603,7 @@ struct OfficialSpotView: View {
             if !seasons.isEmpty || !times.isEmpty || !body.compositionTips.isEmpty {
                 VStack(alignment: .leading, spacing: JPSpace.s) {
                     SpotDetailParts.sectionHeader(L("撮影ガイド", "Shooting guide"),
-                                                  eyebrow: "GUIDE", spoken: L("撮影ガイド", "Guide"))
+                                                  eyebrow: L("撮り方", "GUIDE"), spoken: L("撮り方", "Guide"))
                     if !seasons.isEmpty {
                         seasonGroup(seasons)
                     }
@@ -669,7 +669,7 @@ struct OfficialSpotView: View {
         if !samples.isEmpty {
             VStack(alignment: .leading, spacing: JPSpace.s) {
                 SpotDetailParts.sectionHeader(SpotSampleText.heading(samples),
-                                              eyebrow: "EXAMPLES", spoken: L("作例", "Examples"))
+                                              eyebrow: L("作例", "EXAMPLES"), spoken: L("作例", "Examples"))
                 Text(SpotSampleText.note(samples))
                     .font(.caption)
                     .foregroundStyle(WebTheme.text3)
@@ -808,7 +808,7 @@ struct OfficialSpotView: View {
             let guides = SpotLight.guides(spotBody?.timeOfDayGuide ?? [])
             VStack(alignment: .leading, spacing: JPSpace.s) {
                 SpotDetailParts.sectionHeader(L("光の時刻", "Light"),
-                                              eyebrow: "LIGHT", spoken: L("光", "Light"))
+                                              eyebrow: L("光", "LIGHT"), spoken: L("光", "Light"))
                 lightDateBar(SpotLight.dateLabel(sheet.ymd, offset: lightOffset, todayYMD: sheet.todayYMD))
                 // v2 の札（`JPCard`・surface-1 と白 8% の縁）。朝と夕の間は札の中の線
                 JPCard {
@@ -1054,7 +1054,7 @@ struct OfficialSpotView: View {
                                     .font(JPFont.rowTitle)
                                     .foregroundStyle(WebTheme.foreground)
                                 // 今の季節の札（真鍮の塗りに墨・字でも「いま」と言う）
-                                Text("NOW")
+                                Text(L("いま", "NOW"))
                                     .font(JPFont.eyebrow)
                                     .tracking(JPTypeScale.eyebrow * 0.12)
                                     .foregroundStyle(WebTheme.accentText)

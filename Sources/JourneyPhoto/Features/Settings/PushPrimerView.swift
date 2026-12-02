@@ -32,7 +32,7 @@ struct PushPrimerView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: JPSpace.l) {
                 VStack(alignment: .leading, spacing: JPSpace.xs) {
-                    Text("NOTIFICATIONS")
+                    Text(eyebrow: L("通知", "NOTIFICATIONS"))
                         .jpEyebrow()
                         .foregroundStyle(WebTheme.accent)
                     Text(PushPrimerPoint.title(moment))

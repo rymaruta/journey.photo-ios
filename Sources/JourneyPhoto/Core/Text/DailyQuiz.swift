@@ -72,9 +72,9 @@ struct DailyQuiz: Equatable {
     static func shareText(date: String, correct: Bool, url: URL) -> String {
         let head = correct
             ? L("Journey Photo 今日の一問 \(shortDate(date)) ✓ 正解",
-                "Journey Photo · Where is this? \(shortDate(date)) ✓")
+                "Journey Photo: Where is this? \(shortDate(date)) ✓")
             : L("Journey Photo 今日の一問 \(shortDate(date)) ✗",
-                "Journey Photo · Where is this? \(shortDate(date)) ✗")
+                "Journey Photo: Where is this? \(shortDate(date)) ✗")
         return "\(head)\n\(url.absoluteString)"
     }
 

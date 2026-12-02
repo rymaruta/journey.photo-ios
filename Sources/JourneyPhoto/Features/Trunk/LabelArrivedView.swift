@@ -163,7 +163,7 @@ struct LabelArrivedView: View {
 
     private var heading: some View {
         VStack(spacing: 0) {
-            Text("NEW LABEL\u{2002}" + L("投稿のお礼", "THANK YOU"))
+            Text(L("新しいラベル\u{2002}投稿のお礼", "NEW LABEL\u{2002}THANK YOU"))
                 .font(JPFont.eyebrow)
                 .tracking(11 * 0.12)
                 .foregroundStyle(WebTheme.accent)

@@ -14,9 +14,9 @@ import SwiftUI
 /// 札の上の小さい灰の見出し（`JPSectionTitle`・12pt）は形が違う部品なので寄せない
 struct JPSectionHeading<Trailing: View>: View {
 
-    /// 眉（英字の大文字や「THIS SEASON · 秋」）。nil なら題だけ（撮影スポットの「地図」のような段）
+    /// 眉（「いまの季節は秋」など。英語の表示は英字の大文字）。nil なら題だけ（撮影スポットの「地図」のような段）
     let eyebrow: String?
-    /// 眉の読み上げ（英字の眉を日本語で読ませる）。無ければ眉の字
+    /// 眉の読み上げ（英語の表示の大文字の眉を、ふつうの書き方で読ませる）。無ければ眉の字
     var spoken: String?
     /// 明朝の題。nil なら眉だけ（板 PlacesSearch の「種類から」のような小さい段）
     var title: String?

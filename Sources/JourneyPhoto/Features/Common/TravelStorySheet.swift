@@ -170,7 +170,7 @@ struct TravelStorySheet: View {
         }
         .padding(.vertical, JPSpace.xs)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(L("型。左右に払って替える", "Style. Swipe left or right to change"))
+        .accessibilityLabel(L("型。左右にスワイプして替える", "Style. Swipe left or right to change"))
         .accessibilityValue("\(choice.kind.name)（\(index + 1)/\(kinds.count)）")
         .accessibilityAdjustableAction { direction in
             switch direction {

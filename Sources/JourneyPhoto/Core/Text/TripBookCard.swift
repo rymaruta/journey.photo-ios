@@ -46,7 +46,7 @@ enum TripBookCard {
                            "\(TripBook.distanceText(distance)) km (straight line)"))
         }
         let place = splitPlace(LocationMatch.display(trip.place))
-        return Lines(eyebrow: "TRIP BOOK",
+        return Lines(eyebrow: L("旅の一冊", "TRIP BOOK"),
                      title: place.region.isEmpty ? TripBook.tripTitle(of: trip)
                                                  : L("\(place.name)の旅", "Trip to \(place.name)"),
                      region: place.region,

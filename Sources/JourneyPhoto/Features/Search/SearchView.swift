@@ -928,7 +928,7 @@ struct SearchView: View {
     /// （語・種類・カテゴリと重ねられる——「秋」を押してから「京都」と打てば秋の京都）
     private var shootingTimeSection: some View {
         VStack(alignment: .leading, spacing: JPSpace.s) {
-            sectionHeader(eyebrow: "SEASON\u{2002}TIME", spoken: L("季節と時間帯", "Season and time"),
+            sectionHeader(eyebrow: L("季節と時間帯", "SEASON\u{2002}TIME"), spoken: L("季節と時間帯", "Season and time"),
                           title: L("季節、時間帯から探す", "Browse by season & time of day"))
             shootingTimeChips
         }
@@ -957,7 +957,7 @@ struct SearchView: View {
             NavigationLink {
                 DailyQuizView(photos: model.everything)
             } label: {
-                TopCardFace(eyebrow: "DAILY QUIZ", eyebrowLabel: L("今日の一問", "Today's question"),
+                TopCardFace(eyebrow: L("今日の一問", "DAILY QUIZ"), eyebrowLabel: L("今日の一問", "Today's question"),
                             title: L("この写真はどこ？", "Where is this?"),
                             line: quizAnswered
                                 ? L("答えました、明日また新しい写真", "Answered, a new photo tomorrow")
@@ -1031,7 +1031,7 @@ struct SearchView: View {
         let spots = model.popularSpots
         if !spots.isEmpty {
             VStack(alignment: .leading, spacing: JPSpace.s) {
-                sectionHeader(eyebrow: "PLACES", spoken: L("撮影地", "Places"),
+                sectionHeader(eyebrow: L("撮影地", "PLACES"), spoken: L("撮影地", "Places"),
                               title: L("人気の撮影地", "Popular places")) {
                     // 行き先はマップの札（板 11）。撮影地のピンが並ぶ
                     Button {
@@ -1091,13 +1091,13 @@ struct SearchView: View {
                 // **「おすすめ」とは書かない**——推薦の口は無く、
                 // 中身は「いまの季節のタグが付いた写真」そのもの。
                 // どのタグで集めたかは「すべて」の先の注記に出す（板 11 はこの段に説明を置かない）
-                sectionHeader(eyebrow: "THIS SEASON", spoken: L("いまの季節", "This season"),
+                sectionHeader(eyebrow: L("いまの季節", "THIS SEASON"), spoken: L("いまの季節", "This season"),
                               title: L("いまの季節の写真", "This season")) {
                     NavigationLink {
                         CollectionPhotosScreen(title: L("いまの季節の写真", "This season"),
                                                note: model.seasonalNote,
                                                photos: model.seasonalAll,
-                                               eyebrow: "THIS SEASON", eyebrowSpoken: L("いまの季節", "This season"))
+                                               eyebrow: L("いまの季節", "THIS SEASON"), eyebrowSpoken: L("いまの季節", "This season"))
                     } label: {
                         MoreLink(text: Labels.Common.seeAll)
                     }
@@ -1128,7 +1128,7 @@ struct SearchView: View {
     private var featured: some View {
         if let group = model.featured {
             VStack(alignment: .leading, spacing: JPSpace.s) {
-                sectionHeader(eyebrow: "PICKS\u{2002}\(group.label)", spoken: L("おすすめ\u{2002}\(group.label)", "Picks\u{2002}\(group.label)"),
+                sectionHeader(eyebrow: L(group.label, "PICKS\u{2002}\(group.label)"), spoken: L(group.label, "Picks\u{2002}\(group.label)"),
                               title: L("おすすめ", "Picks")) {
                     NavigationLink {
                         TagPhotosView(kind: .category(group.id))
@@ -1202,7 +1202,7 @@ struct SearchView: View {
         let sections = model.colors
         if !sections.isEmpty {
             VStack(alignment: .leading, spacing: JPSpace.s) {
-                sectionHeader(eyebrow: "COLORS", spoken: L("色", "Colors"), title: L("色から探す", "Browse by color"))
+                sectionHeader(eyebrow: L("色", "COLORS"), spoken: L("色", "Colors"), title: L("色から探す", "Browse by color"))
                 // 丸い写真に名前（板 11）。**幅を5つに割り、左から詰めて置く**——色味は最大5つ。
                 //
                 // 2026-10-30 判断（owner 採用・#419・Search の板の③）: 以前は並んだ数で幅を割っていたので、
@@ -1269,7 +1269,7 @@ struct SearchView: View {
         let sections = model.gear
         if !sections.isEmpty {
             VStack(alignment: .leading, spacing: JPSpace.s) {
-                sectionHeader(eyebrow: "GEAR", spoken: L("機材", "Gear"), title: L("機材から探す", "Browse by gear"))
+                sectionHeader(eyebrow: L("機材", "GEAR"), spoken: L("機材", "Gear"), title: L("機材から探す", "Browse by gear"))
                 HStack(spacing: Self.gearCardSpacing) {
                     ForEach(sections) { section in
                         NavigationLink {

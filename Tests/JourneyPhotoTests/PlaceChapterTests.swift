@@ -46,7 +46,7 @@ final class PlaceChapterTests: XCTestCase {
         XCTAssertTrue(search.contains("model.discovery(spots: officialSpots, hasQuiz: quiz != nil)"))
         XCTAssertTrue(search.contains("case .quiz: quizSection"))
         XCTAssertTrue(search.contains("DailyQuizView(photos: model.everything)"))
-        XCTAssertTrue(search.contains("TopCardFace(eyebrow: \"DAILY QUIZ\""))
+        XCTAssertTrue(search.contains("TopCardFace(eyebrow: L(\"今日の一問\", \"DAILY QUIZ\")"))
         // 開いている間は差し替えない
         XCTAssertTrue(search.contains("guard !Task.isCancelled, quiz == nil || isOnScreen else { return }"))
         // 読むのは前面に出たとき（初めても戻りも）の1か所だけ（2026-11-12 確かめ役: 初めての表示で2回読んでいた）

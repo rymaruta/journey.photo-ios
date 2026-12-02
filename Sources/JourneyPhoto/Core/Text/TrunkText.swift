@@ -140,8 +140,8 @@ enum TrunkText {
 
     static var customLaterNote: String { L("あとでも手持ちから作れます", "You can also make it later from your pocket") }
 
-    /// 作る画面の眉ラベル（英字の刷り。画面の言語で変えない）
-    static let customEyebrow = "YOUR DESIGN"
+    /// 作る画面の眉ラベル（2026-12-02 判断: 日本語の表示は日本語。前は英字の刷りのまま出していた）
+    static var customEyebrow: String { L("あなたのデザイン", "YOUR DESIGN") }
 
     static var customFixedNote: String { L("字は投稿の土地と季節のまま", "The words stay as the place and season of your post") }
 
@@ -364,10 +364,11 @@ enum TrunkText {
         }
     }
 
-    /// 眉ラベル（モック Main の「MY TRUNK · 革の旅行鞄」）。
-    /// **人のトランクでは「TRUNK · 型」**（2026-10-21・run 609 の 101c: 人のトランクの中なのに「MY TRUNK」と出ていた）
+    /// 眉ラベル（「わたしのトランク　革の旅行鞄」。英語の表示はモック Main の「MY TRUNK」）。
+    /// 2026-12-02 判断: 日本語の表示に英字の眉を出さない（owner「言葉を揃えるをしよう」）。
+    /// **人のトランクでは「トランク　型」**（2026-10-21・run 609 の 101c: 人のトランクの中なのに「MY TRUNK」と出ていた）
     static func eyebrow(_ model: TrunkModel, theirs: Bool = false) -> String {
-        "\(theirs ? "TRUNK" : "MY TRUNK")\u{2002}\(info(model).name)"
+        "\(theirs ? L("トランク", "TRUNK") : L("わたしのトランク", "MY TRUNK"))\u{2002}\(info(model).name)"
     }
 
     /// トランクの読み上げ（モック Trunk の `ariaLabel`）。付けている部品があれば名前を添える

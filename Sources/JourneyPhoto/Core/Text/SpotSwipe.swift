@@ -34,12 +34,13 @@ enum SpotSwipe {
     // MARK: - 入口の札（ホーム）
 
     /// 入口の札の題。**札の幅で1行に収まる長さ**（札の題は1行・#417 ③。2026-11-11 Web の 390 幅で
-    /// 「写真を払って、…」と切れたのを見て短くした）。払うことは眉（`eyebrowLabel`）で言う
+    /// 長い題が切れたのを見て短くした）。スワイプで選ぶことは眉（`eyebrowLabel`）で言う
     static var cardTitle: String { L("行きたい場所を探す", "Find where to go") }
-    /// 入口の札の眉の読み上げ（字は英字の眉「WHERE TO NEXT」）
-    static var eyebrowLabel: String { L("写真を払う", "Swipe photos") }
+    /// 入口の札の眉（Web の札と同じ「スワイプで探す」。英語の表示の眉は「WHERE TO NEXT」）。
+    /// 2026-12-02 判断（owner「言葉を揃えるをしよう」）: 「払う」はふだん使わない言い方なので「スワイプ」にした（Web と同じ）
+    static var eyebrowLabel: String { L("スワイプで探す", "Swipe photos") }
 
-    /// 入口の札の一行。**2回目からは「行きたい n か所 · 続きから」**（1回目は払い方と、ログインが要らないこと）
+    /// 入口の札の一行。**2回目からは「行きたい n か所　続きから」**（1回目は選び方と、ログインが要らないこと）
     ///
     /// - Parameters:
     ///   - started: 一度でも払う画面を開いたか（`SpotSwipeProgress.started`）
@@ -51,7 +52,7 @@ enum SpotSwipe {
                      wishCount == 1 ? "1 place saved\u{2002}Continue" : "\(wishCount) places saved\u{2002}Continue")
         }
         return signedIn
-            ? L("右へ払うと行きたい", "Swipe right to save")
+            ? L("右へスワイプで保存", "Swipe right to save")
             : L("ログインなしではじめる", "No sign-in needed")
     }
 

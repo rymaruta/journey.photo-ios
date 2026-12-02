@@ -411,7 +411,7 @@ struct HomeTopCardView: View {
                         .onAppear { reloadPlansOnReturn = true }
                 }
             } label: {
-                card(eyebrow: "TRIP PLAN", eyebrowLabel: L("旅行プラン", "Trip plan"),
+                card(eyebrow: L("旅行プラン", "TRIP PLAN"), eyebrowLabel: L("旅行プラン", "Trip plan"),
                      title: planTitle(plan),
                      line: daysUntil == 0
                         ? L("今日から\u{2002}1日目", "Starts today\u{2002}Day 1")
@@ -432,7 +432,7 @@ struct HomeTopCardView: View {
                 TripPlanOpenView(planId: plan.planId, opensToday: true)
                     .onAppear { reloadPlansOnReturn = true }
             } label: {
-                card(eyebrow: "ON TRIP", eyebrowLabel: L("旅の最中", "On a trip"),
+                card(eyebrow: L("旅の途中", "ON TRIP"), eyebrowLabel: L("旅の途中", "On a trip"),
                      title: planTitle(plan),
                      line: Self.onTripLine(dayNumber: dayNumber),
                      detail: tripLight(plan),
@@ -457,7 +457,7 @@ struct HomeTopCardView: View {
                     // 差し替えはホームに戻ってきたとき（`body` の `onAppear`）
                     .onAppear { opened.mark(HomeTopCard.bookKey(trip), for: auth.userId) }
             } label: {
-                card(eyebrow: "TRIP BOOK", eyebrowLabel: L("旅の一冊", "Trip book"),
+                card(eyebrow: L("旅の一冊", "TRIP BOOK"), eyebrowLabel: L("旅の一冊", "Trip book"),
                      title: L("旅の一冊ができました", "Your trip book is ready"),
                      line: "\(TripBook.tripTitle(of: trip))\u{2002}\(TripBook.daysLabel(trip.days))\u{2002}"
                         + PhotoMapViewModel.photoCountLabel(trip.photos.count),
@@ -489,7 +489,7 @@ struct HomeTopCardView: View {
                 PhotoDetailView(photo: photo, fromPublicFeed: LikedPhotos.fromPublicFeed(themePhotos)(photo),
                                 context: [photo])
             } label: {
-                card(eyebrow: "ONE YEAR AGO", eyebrowLabel: L("1年前", "A year ago"),
+                card(eyebrow: L("1年前の今日", "ONE YEAR AGO"), eyebrowLabel: L("1年前の今日", "A year ago"),
                      title: byUploadDate ? L("1年前に投稿", "Posted a year ago")
                                          : L("1年前の今ごろ", "A year ago"),
                      line: yearAgoLine(photo),
@@ -502,7 +502,7 @@ struct HomeTopCardView: View {
                 OfficialSpotView(spot: spot, spots: spots, photos: themePhotos)
             } label: {
                 // 見出しは**季節の名前**（「秋の撮影スポット」）。「いま見頃」とは言わない
-                card(eyebrow: "\(season.uppercased()) SPOT",
+                card(eyebrow: L(HomeTopCard.seasonEyebrow(season), "\(season.uppercased()) SPOT"),
                      eyebrowLabel: HomeTopCard.seasonEyebrow(season),
                      title: spot.name,
                      line: guide,
@@ -516,7 +516,7 @@ struct HomeTopCardView: View {
             NavigationLink {
                 OfficialSpotView(spot: spot, spots: spots, photos: themePhotos)
             } label: {
-                card(eyebrow: "WISHLIST",
+                card(eyebrow: L(HomeTopCard.wishlistEyebrow(season), "WISHLIST"),
                      eyebrowLabel: HomeTopCard.wishlistEyebrow(season),
                      title: spot.name,
                      line: guide,
@@ -531,7 +531,7 @@ struct HomeTopCardView: View {
                 PhotoDetailView(photo: hit.photo, fromPublicFeed: LikedPhotos.fromPublicFeed(themePhotos)(hit.photo),
                                 context: [hit.photo])
             } label: {
-                card(eyebrow: "WISH LIST", eyebrowLabel: FriendWish.eyebrowLabel,
+                card(eyebrow: L(FriendWish.eyebrowLabel, "WISH LIST"), eyebrowLabel: FriendWish.eyebrowLabel,
                      title: hit.place,
                      line: FriendWish.takenBy(hit.photo.displayName ?? ""),
                      detail: FriendWish.yourPlace,
@@ -574,7 +574,7 @@ struct HomeTopCardView: View {
             Button {
                 showSwipe = true
             } label: {
-                card(eyebrow: "WHERE TO NEXT", eyebrowLabel: SpotSwipe.eyebrowLabel,
+                card(eyebrow: L(SpotSwipe.eyebrowLabel, "WHERE TO NEXT"), eyebrowLabel: SpotSwipe.eyebrowLabel,
                      title: SpotSwipe.cardTitle,
                      line: SpotSwipe.cardLine(started: swipeStarted, wishCount: wishlist.spotIds.count,
                                               signedIn: auth.userId != nil),
@@ -590,7 +590,7 @@ struct HomeTopCardView: View {
             NavigationLink {
                 DailyQuizView(photos: themePhotos)
             } label: {
-                card(eyebrow: "DAILY QUIZ", eyebrowLabel: L("今日の一問", "Today's question"),
+                card(eyebrow: L("今日の一問", "DAILY QUIZ"), eyebrowLabel: L("今日の一問", "Today's question"),
                      title: L("この写真はどこ？", "Where is this?"),
                      line: quizAnswered
                         ? L("答えました、明日また新しい写真", "Answered, a new photo tomorrow")

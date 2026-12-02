@@ -110,7 +110,7 @@ struct WhatsNewView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("WHAT'S NEW")
+            Text(eyebrow: L("お知らせ", "WHAT'S NEW"))
                 .jpEyebrow()
                 .foregroundStyle(WebTheme.accent)
             Text(L("新しくなったこと", "What's new"))

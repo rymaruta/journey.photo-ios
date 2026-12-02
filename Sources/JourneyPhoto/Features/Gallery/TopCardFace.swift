@@ -47,7 +47,7 @@ struct TopCardFace: View {
             }
             HStack(alignment: .center, spacing: JPSpace.xs) {
                 VStack(alignment: .leading, spacing: JPSpace.xxs) {
-                    // 英字の眉は読み上げでは日本語で（今日のテーマの札と同じ）
+                    // 眉の読み上げは `eyebrowLabel`（英語の表示の大文字の眉を、ふつうの書き方で読ませる）
                     JPEyebrowLine(eyebrow, spoken: eyebrowLabel)
                         .padding(.trailing, reservesMenu ? HomeTopCardView.menuReserve : 0)
                     // **#417 ③（2026-10-30 owner 採用）: 題・一行・出典は1行ずつ**（背を板の 116 に）。

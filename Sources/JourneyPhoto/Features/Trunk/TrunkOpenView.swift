@@ -863,7 +863,7 @@ private struct StageAccessibility: ViewModifier {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(label)
                 .accessibilityValue(value)
-                .accessibilityHint(L("上下に払うと、ふたを開け閉めします", "Swipe up or down to open or close the lid"))
+                .accessibilityHint(L("上下にスワイプすると、ふたを開け閉めします", "Swipe up or down to open or close the lid"))
                 .accessibilityAdjustableAction { direction in
                     switch direction {
                     case .increment: onAdjust(true)
