@@ -36,6 +36,15 @@ enum PhotoZoom {
         PhotoDetailPull.starts(dx: dx, dy: dy, atTop: true)
     }
 
+    /// 見張りが待たせる**指の種類**（`DetailPullCatcher.holdsOtherPulls`）。
+    /// - パン（下へ引いて閉じる）と**つまみ**（2026-12-02 Mac の回 2085: 広がって開いた詳細で写真をつまむと、
+    ///   移りの「つまんで閉じる」が詳細を閉じ、つまむと地図 `PinchToMapHero` が開かなかった）
+    /// - 端からの戻る・送り（`UIScrollView`）の指は止めない
+    /// - **SwiftUI の指は止めない**（つまむと地図・2回押しのいいねは SwiftUI のジェスチャー）
+    static func holdsKind(pan: Bool, pinch: Bool, edgePan: Bool, onScrollView: Bool, swiftUI: Bool) -> Bool {
+        (pan || pinch) && !edgePan && !onScrollView && !swiftUI
+    }
+
     /// 写真を引く指と見張りが**待たせるほかのパン**か（`DetailPullCatcher.holdsOtherPulls`・2026-12-02 確かめ役）。
     /// - 詳細の送りの祖先に付いたパンだけ（`aboveDetail`。端からの戻る・送りのパンは呼ぶ側で除く）
     /// - **シート（や全画面）で開いた中では、詳細を積んだナビゲーションの中のパンだけ**（`insideStack`）。

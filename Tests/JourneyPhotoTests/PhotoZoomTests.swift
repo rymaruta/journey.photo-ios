@@ -49,6 +49,22 @@ final class PhotoZoomTests: XCTestCase {
                        "詳細の祖先でないパンを止めた")
     }
 
+    /// 見張りが待たせる指の種類: 移りのパンとつまみ。端からの戻る・送り・SwiftUI の指（つまむと地図）は止めない
+    /// （2026-12-02 Mac の回 2085: つまむと、つまむと地図でなく移りが詳細を閉じた）
+    func testHoldsPanAndPinchButNotSwiftUIOrScroll() {
+        XCTAssertTrue(PhotoZoom.holdsKind(pan: true, pinch: false, edgePan: false, onScrollView: false, swiftUI: false))
+        XCTAssertTrue(PhotoZoom.holdsKind(pan: false, pinch: true, edgePan: false, onScrollView: false, swiftUI: false),
+                      "移りの「つまんで閉じる」を止めなかった（つまむと地図が開かずに詳細が閉じる）")
+        XCTAssertFalse(PhotoZoom.holdsKind(pan: false, pinch: true, edgePan: false, onScrollView: false, swiftUI: true),
+                       "つまむと地図（SwiftUI の指）を止めた")
+        XCTAssertFalse(PhotoZoom.holdsKind(pan: true, pinch: false, edgePan: true, onScrollView: false, swiftUI: false),
+                       "端からの戻るを止めた")
+        XCTAssertFalse(PhotoZoom.holdsKind(pan: true, pinch: false, edgePan: false, onScrollView: true, swiftUI: false),
+                       "送りのパンを止めた")
+        XCTAssertFalse(PhotoZoom.holdsKind(pan: false, pinch: false, edgePan: false, onScrollView: false, swiftUI: false),
+                       "押す指（パンでもつまみでもない）を止めた")
+    }
+
     /// 元は写真の id だけで比べる（`PhotoZoomSpace` は `Equatable`）
     func testSpaceComparesSourceIds() {
         // 本物の SwiftUI の `Namespace.ID` は作り口が公開されていない。画面の外で読むと新しい1つを返す（試験だけ）
