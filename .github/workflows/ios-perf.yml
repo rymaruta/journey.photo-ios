@@ -121,6 +121,9 @@ jobs:
   perf:
     name: 重さを測って記録する
     needs: build
+    permissions:
+      contents: read
+      actions: read
     runs-on: xcode-27
     # PerformanceTests は約 9〜15 分。1本ごとの上限は `Tools/xcode-test.sh`（300 秒）
     timeout-minutes: 60
@@ -133,6 +136,8 @@ jobs:
         with:
           part: first
           xcode: ${{ needs.build.outputs.xcode }}
+          # 落とした品が切れていたときに取り直す鍵（actions: read・2026-12-02 札 #811）
+          github-token: ${{ github.token }}
 
       # 値を行ごとに拾う（`measured [...]` の行と、試験が残す `PERF …` の行）。落ちた回の分も拾う。
       # 数が1つも拾えなければ異常終了（仕組みが壊れている）

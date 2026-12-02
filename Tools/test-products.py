@@ -5,6 +5,8 @@
     python3 Tools/test-products.py pack derived <包み.tar>            # 置き場は DerivedData の JourneyPhoto-*/Build/Products
     python3 Tools/test-products.py unpack <包み.tar> <置き場>          # ほどいて、xctestrun の置き場を出す
     python3 Tools/test-products.py reuse <repo> <sha>                # 同じ sha のビルドだけの回の品があれば、その run の id
+    python3 Tools/test-products.py intact <包み.tar>                  # 包みが終わりまで読めるか（読めなければ 1）
+    python3 Tools/test-products.py fetch <repo> <run id> <置き場>     # 成果物 test-products を REST から取り直す
 
 **なぜ渡すか**: UI テストを3台の Mac に分けて同時に流す（`ios-testflight.yml`）。各台で組み直すと
 控えから戻す 2 分＋組む 6 分（run 778 の実測）がかかる。組むのは1回にして、組んだ品を成果物で渡す。
@@ -152,11 +154,55 @@ def reuse(repo, sha, api=github):
     return ""
 
 
+def intact(tarball):
+    """包みが終わりまで読めるか（`tar -tf`）"""
+    path = pathlib.Path(tarball)
+    return path.is_file() and subprocess.run(["tar", "-tf", str(path)], capture_output=True).returncode == 0
+
+
+def fetch(repo, run_id, dest, tries=3):
+    """成果物 `test-products` を GitHub の REST から取り直す（zip の CRC を確かめてほどく）。
+    2026-12-02（札 #811・run 2129 の単体の台）: `actions/download-artifact@v4` が完了の行も digest の確かめの行も出さずに
+    「成功」で終わり、落とした包みが途中で切れていた（`Truncated tar archive`）。ほどく前に `intact` で確かめ、
+    切れていればここで取り直す"""
+    import zipfile
+    if not re.fullmatch(r"[0-9]+", run_id or "") or not re.fullmatch(r"[\w.-]+/[\w.-]+", repo or ""):
+        return 1
+    found = github(f"repos/{repo}/actions/runs/{run_id}/artifacts?name=test-products")
+    ids = [a["id"] for a in (found or {}).get("artifacts", []) if a.get("name") == "test-products" and not a.get("expired")]
+    if not ids:
+        print("::error::取り直す成果物 test-products が見つかりません", file=sys.stderr)
+        return 1
+    dest = pathlib.Path(dest)
+    dest.mkdir(parents=True, exist_ok=True)
+    archive = dest / "test-products.zip"
+    for attempt in range(1, tries + 1):
+        with open(archive, "wb") as out:
+            got = subprocess.run(["gh", "api", f"repos/{repo}/actions/artifacts/{ids[0]}/zip"], stdout=out)
+        try:
+            if got.returncode == 0:
+                with zipfile.ZipFile(archive) as zipped:
+                    zipped.extractall(dest)  # 読みながら CRC を確かめる（切れていれば例外）
+                if intact(dest / "test-products.tar"):
+                    print(f"成果物 test-products を取り直しました（{attempt} 回目）")
+                    return 0
+        except (zipfile.BadZipFile, OSError) as error:
+            print(f"::warning::取り直し {attempt} 回目が壊れていました: {error}", file=sys.stderr)
+        finally:
+            archive.unlink(missing_ok=True)
+    print("::error::成果物 test-products を壊れずに取れませんでした", file=sys.stderr)
+    return 1
+
+
 def main():
     if len(sys.argv) == 4 and sys.argv[1] == "pack":
         return pack(sys.argv[2], sys.argv[3])
     if len(sys.argv) == 4 and sys.argv[1] == "unpack":
         return unpack(sys.argv[2], sys.argv[3])
+    if len(sys.argv) == 3 and sys.argv[1] == "intact":
+        return 0 if intact(sys.argv[2]) else 1
+    if len(sys.argv) == 5 and sys.argv[1] == "fetch":
+        return fetch(sys.argv[2], sys.argv[3], sys.argv[4])
     if len(sys.argv) == 4 and sys.argv[1] == "reuse":
         print(reuse(sys.argv[2], sys.argv[3]))
         return 0

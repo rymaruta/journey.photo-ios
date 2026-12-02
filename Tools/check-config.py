@@ -559,6 +559,11 @@ if testflight_yml.exists() and pr_yml.exists():
                 fail(f"{file} に「{name}」の段がありません")
             elif "continue-on-error" in block:
                 fail(f"{file} の「{name}」に continue-on-error があります（落ちても印まで進む）")
+    # 落とした品が切れていれば、ほどく前に取り直す（run 2129・札 #811。download-artifact が切れた包みを「成功」で置いた）
+    part_text = part_action.read_text(encoding="utf-8") if (part_action := ROOT / ".github/actions/mac-test-part/action.yml").exists() else ""
+    unpack_at = part_text.find("python3 Tools/test-products.py unpack")
+    if not (-1 < part_text.find("python3 Tools/test-products.py intact") < part_text.find("python3 Tools/test-products.py fetch") < unpack_at):
+        fail(".github/actions/mac-test-part/action.yml が、落とした品が切れていないかを確かめてからほどいていません（札 #811）")
     # 分けて流す回のテストの段（組む・組ごとに流す）にも continue-on-error を付けない
     part_action = ROOT / ".github/actions/mac-test-part/action.yml"
     if "continue-on-error" in (part_action.read_text(encoding="utf-8") if part_action.exists() else "continue-on-error"):

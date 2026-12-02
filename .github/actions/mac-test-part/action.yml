@@ -83,8 +83,16 @@ runs:
 
     - name: 組んだ品をほどく
       shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        PRODUCTS_RUN: ${{ inputs.products-run }}
       run: |
         set -euo pipefail
+        # 落とした包みが途中で切れていれば、REST から取り直す（run 2129 の単体の台で download-artifact が切れた包みを「成功」で置いた・札 #811）
+        if ! python3 Tools/test-products.py intact build/products-in/test-products.tar; then
+          echo "::warning::落とした品（test-products.tar）が途中で切れています。取り直します"
+          python3 Tools/test-products.py fetch "$GITHUB_REPOSITORY" "${PRODUCTS_RUN:-$GITHUB_RUN_ID}" build/products-in
+        fi
         xctestrun="$(python3 Tools/test-products.py unpack build/products-in/test-products.tar build/products)"
         echo "XCTESTRUN=$xctestrun" >> "$GITHUB_ENV"
         # 組んだ台の Xcode と違えば、組んだ版を選び直す（無ければ警告して今のまま・`Tools/select-xcode.sh`）
