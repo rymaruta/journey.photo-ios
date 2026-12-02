@@ -1058,8 +1058,29 @@ final class UploadViewModel: ObservableObject {
     /// 新しい投稿は新しい ID（保存するまで記録は無い）、一覧から開いた下書きはその ID（`openEntry`）。
     /// 「下書きに保存」「この下書きを更新」はこの1件に書き、ほかの下書きには触らない
     var drafts: UploadDraftStore?
-    /// 下書きの持ち主（ログインしている人）。**人ごとに分ける**——画面が `auth.userId` を入れる
+    /// 下書きの持ち主（ログインしている人）。**人ごとに分ける**——画面が `auth.userId` を入れる。
+    /// 投稿の持ち主でもある（`PostUploadCenter.start` は持ち主の分からない投稿を受けない）
     var draftOwner: String?
+    /// 持ち主がいたのに、ログインしている人が替わって外した（`noteSignedInUser`）
+    private var ownerReleased = false
+
+    /// ログインしている人が分かった・替わった（画面の `onChange(of: auth.userId)`）。
+    ///
+    /// 🔴 **2026-12-01: 画面を開いた時にまだ人が分かっていなかったら、分かった人を持ち主にする。**
+    /// 起動直後の確認中（`AuthStore.isResolving`）に下の「投稿」から開くと、開いた時の持ち主が nil のまま残り、
+    /// 前はここで nil を入れ直していた。写真は選べて「投稿する」も押せる見た目なのに、係（`PostUploadCenter.start`）が
+    /// 持ち主の分からない投稿として受けず、何も送られなかった（owner「選べるけど投稿できないときある」の道の1つ）。
+    /// **持ち主がいて別の人に替わったら外す**のは前のまま（前の人の写真を次の人の下書き・投稿にしない）。一度外したら、
+    /// 同じ人が入り直しても戻さない（外したあとの書きかけは誰のものか決められない）
+    func noteSignedInUser(_ id: String?) {
+        guard draftOwner != id else { return }
+        if draftOwner == nil, !ownerReleased, let id {
+            draftOwner = id
+            return
+        }
+        if draftOwner != nil { ownerReleased = true }
+        draftOwner = nil
+    }
     /// この画面で下書きを開き直した（または保存した）か（閉じる確認の言い方を決める）
     private(set) var restoredDraft = false
     /// 開き直した写真 → 下書きの中のその1枚の印（`UploadDraftStore.Item.key`）。
@@ -1884,11 +1905,14 @@ final class UploadViewModel: ObservableObject {
         errorMessage = nil
         songFailuresShown = 0
         didPostAll = false
-        defer { if generation == pickGeneration { isLoadingPicked = false } }
+        loadProgress = LoadProgress(done: 0, total: added.count)
+        defer { if generation == pickGeneration { finishLoading() } }
 
         var failedItems: [PhotosPickerItem] = []
         let load = loadPickedData
         for item in added {
+            // 読み終えた枚数（読めなかった分も数える・帯の「5枚中2枚」）
+            defer { if generation == pickGeneration { loadProgress?.done += 1 } }
             if Task.isCancelled { return }
             do {
                 // **1枚ごとに上限時間を設ける**（`pickedLoadTimeout` の注記）。過ぎた・読めなかった写真は
@@ -1940,52 +1964,169 @@ final class UploadViewModel: ObservableObject {
         }
     }
 
-    /// 読めなかったライブラリの写真があるか（画面が「もう一度読み込む」を出す）。
-    /// 読み込み中・送信中は出さない
-    var canRetryUnreadable: Bool { !unreadable.isEmpty && !isLoadingPicked && !isWorking }
+    /// 読めなかった写真があるか（画面が「もう一度読み込む」を出す）。OS の写真選びの分（`unreadable`）と、
+    /// 写真の一覧の分（`unreadableAssets`）の両方を見る。読み込み中・送信中は出さない
+    var canRetryUnreadable: Bool {
+        (!unreadable.isEmpty || !unreadableAssets.isEmpty) && !isLoadingPicked && !isWorking
+    }
 
-    /// 読めなかった写真（時間切れ・iCloud から落とせなかった）を**もう一度読む**（2026-10-03）。
+    /// 読めなかった写真（時間切れ・iCloud から落とせなかった・読み込みをやめた）を**もう一度読む**（2026-10-03）。
     ///
     /// 今までは選び足したときに一緒に読み直すだけで（`PickerReconcile.toLoad` の注記）、
-    /// 読めなかった写真を読み直す口が画面に無かった。読めた写真・打った題はそのまま残る
+    /// 読めなかった写真を読み直す口が画面に無かった。読めた写真・打った題はそのまま残る。
+    /// 写真の一覧の分を先に読み、OS の写真選びの分は、そのあともう一度押したときに読む（読み込みは1本ずつ）
     func retryUnreadable() {
         guard canRetryUnreadable else { return }
+        if !unreadableAssets.isEmpty {
+            let ids = unreadableAssets
+            Task { [weak self] in await self?.loadLibraryAssets(ids, retrying: true) }
+            return
+        }
         loadTask?.cancel()
         let picked = pickerItems
         loadTask = Task { [weak self] in await self?.loadPicked(picked, retryingUnreadable: true) }
     }
 
-    /// 写真の一覧（`LibraryGrid`）のマスの中身を読む口（端末の写真ライブラリの1枚）。試験でだけ差し替える
-    var readLibraryAsset: (String) async -> Data? = { await PhotoLibrary.imageData(for: $0) }
+    /// 読み込みの進み具合（何枚中何枚を読み終えたか・読めなかった分も数える）。読み込み中だけ。
+    /// 下の帯の理由の1行が「写真を読み込んでいます（2/5）」と出す（`UploadSubmitBar.blockedReason`）
+    struct LoadProgress: Equatable {
+        var done: Int
+        let total: Int
+    }
+    @Published private(set) var loadProgress: LoadProgress?
+    /// 読んでいる写真を iCloud から落としている（端末に元の画像が無い・「iPhone のストレージを最適化」）。
+    /// 遅い理由を帯の1行で言う（2026-12-01・owner「選べるけど投稿できないときある」）
+    @Published private(set) var loadingFromCloud = false
+    /// 写真の一覧の分で、読めなかった・読むのをやめた写真の id（「もう一度読み込む」で読み直す）
+    @Published private(set) var unreadableAssets: [String] = []
+    /// 写真の一覧の分で、まだ読み終えていない写真の id（「残りの読み込みをやめる」で `unreadableAssets` へ移す）
+    private var pendingAssets: [String] = []
+
+    /// 読み込みをやめられるか。**1枚も読めていない間もやめられる**（2026-12-01 確かめ役の指摘）——全部が iCloud にあって
+    /// 圏外だと、60 秒×枚数のあいだ抜け道が無かった。やめると、写真が無ければ一覧の段に戻り、選び直せる
+    var canStopLoading: Bool { isLoadingPicked && !isWorking }
+
+    /// 「残りの読み込みをやめる」（2026-12-01 判断）。読めた写真だけで投稿できるようにする。
+    ///
+    /// iCloud から落とす写真は1枚に数十秒かかり、上限（`pickedLoadTimeout`・1枚 60 秒）まで1枚ずつ待つので、
+    /// 何枚も選んだ回は数分「投稿する」が押せなかった（owner「写真選んだ時に選べるけど投稿できないときある」）。
+    /// やめた写真は読めなかった写真と同じ扱いで残し、「もう一度読み込む」で読み直せる。黙って減らさない
+    ///
+    /// 🔴 **1枚も読めていないうちにやめたら、選び直す前に戻す**（2026-12-02 確かめ役の指摘）。やめた写真を「読めなかった」に
+    /// 残すと、一覧の段で同じ写真を選び直しても `PickerReconcile.toLoad` が読み直さず（読めなかった分だけの選び直しは読まない）、
+    /// 「写真の読み込みをやめました」のまま何も起きなかった。読めなかった印も選択も空にする
+    func stopLoading() {
+        guard canStopLoading else { return }
+        // 走っている読み込みの結果を捨てさせてから止める（`generation` が合わなくなる）
+        pickGeneration += 1
+        loadTask?.cancel()
+        loadTask = nil
+        if items.isEmpty {
+            unreadable = []
+            unreadableAssets = []
+            pendingAssets = []
+            setSelectionQuietly([])
+            finishLoading()
+            errorMessage = L("写真の読み込みをやめました", "Stopped loading the photos")
+            return
+        }
+        // OS の写真選びの分: 選んだのにまだ並んでいない写真
+        let present = Set(items.compactMap(\.pickerItem))
+        let notLoaded = pickerItems.filter { !present.contains($0) }
+        unreadable.formUnion(notLoaded)
+        // 写真の一覧の分
+        unreadableAssets.append(contentsOf: pendingAssets.filter { !unreadableAssets.contains($0) })
+        pendingAssets = []
+        let left = notLoaded.count + unreadableAssets.count
+        finishLoading()
+        errorMessage = left > 0
+            ? L("読み込んでいない写真が\(left)枚あります", "\(left) photo(s) weren\u{2019}t loaded")
+            : nil
+    }
+
+    /// 読み込み中の印と進み具合を下ろす（読み込みの終わり・やめたとき）
+    private func finishLoading() {
+        isLoadingPicked = false
+        loadProgress = nil
+        loadingFromCloud = false
+    }
+
+    /// 写真の一覧（`LibraryGrid`）のマスの中身を読む口（端末の写真ライブラリの1枚）。試験でだけ差し替える。
+    /// 2つ目の引数は、iCloud から落とし始めたときに呼ぶ（`PhotoLibrary.imageData` の `onDownload`）
+    var readLibraryAsset: (String, @escaping @Sendable () -> Void) async -> Data? = { id, onDownload in
+        await PhotoLibrary.imageData(for: id, onDownload: onDownload)
+    }
 
     /// 写真の一覧（`LibraryGrid`・2026-11-18 判断・案 B1）で選んだ写真を、選んだ順に読み込んで並べる。
     ///
     /// 読み方の決まりは OS の写真選び（`loadPicked`）と同じ: **1枚ごとに上限時間**（`pickedLoadTimeout`）、
     /// 読めた分だけ受け、読めなかった枚数は黙らずに言う。整えるのは画面の処理の外（`prepareOffMain`）。
     /// 一度に扱うのは `maxSelection` まで（並んでいる写真と合わせて）。送っている間・読み込み中は受けない
-    func loadLibraryAssets(_ ids: [String]) async {
-        guard !ids.isEmpty, !isWorking, !isLoadingPicked else { return }
+    ///
+    /// 2026-12-01: 読めなかった写真は `unreadableAssets` に残して「もう一度読み込む」で読み直せるようにし（`retrying`）、
+    /// 読む仕事は `loadTask` に置く（「残りの読み込みをやめる」で iCloud からの読み込みも止める）
+    ///
+    /// - Returns: 最後まで読んだか。受けなかった（読み込み中・送っている）回と、途中でやめた・選び直された回は false
+    ///   （画面は true のときだけ一覧の「選択」の印を下ろす。やめた回は印を残して選び直しやすくする）
+    @discardableResult
+    func loadLibraryAssets(_ ids: [String], retrying: Bool = false) async -> Bool {
+        guard !ids.isEmpty, !isWorking, !isLoadingPicked else { return false }
         let room = max(0, Self.maxSelection - items.count)
         let wanted = Array(ids.prefix(room))
-        guard !wanted.isEmpty else { return }
+        guard !wanted.isEmpty else { return false }
         pickGeneration += 1
         let generation = pickGeneration
         isLoadingPicked = true
+        loadProgress = LoadProgress(done: 0, total: wanted.count)
         errorMessage = nil
         songFailuresShown = 0
         didPostAll = false
-        defer { if generation == pickGeneration { isLoadingPicked = false } }
+        // 新しく選んだ回は前の「読めなかった」を忘れる（一覧から選ぶのは写真がまだ無いときだけ）
+        unreadableAssets = retrying ? unreadableAssets.filter { !wanted.contains($0) } : []
+        pendingAssets = wanted
+        loadTask?.cancel()
+        let task = Task { [weak self] in _ = await self?.readLibraryAssets(wanted, generation: generation) }
+        loadTask = task
+        await task.value
+        return generation == pickGeneration
+    }
+
+    private func readLibraryAssets(_ wanted: [String], generation: Int) async {
+        defer { if generation == pickGeneration { finishLoading() } }
         var failed = 0
+        /// 読めなかった1枚。🔴 **その場で `unreadableAssets` に入れる**（2026-12-01 確かめ役の指摘）: 最後にまとめて入れると、
+        /// あとの写真を読んでいる間に「残りの読み込みをやめる」を押したとき、先に読めなかった写真が読み直しの対象から消えた
+        func fail(_ id: String) {
+            pendingAssets.removeAll { $0 == id }
+            loadProgress?.done += 1
+            if !unreadableAssets.contains(id) { unreadableAssets.append(id) }
+            failed += 1
+        }
+
         let read = readLibraryAsset
+        // iCloud から落とし始めた（PhotoKit の進み具合の口は別の糸から何度も呼ばれる）。
+        // 印を立てる仕事は**この読み込みの中で1回だけ**積む（一度だけの印・2026-12-01 確かめ役の指摘）
+        let notified = Locked(false)
+        let onDownload: @Sendable () -> Void = { [weak self] in
+            let first = notified.withLock { sent -> Bool in
+                defer { sent = true }
+                return !sent
+            }
+            guard first else { return }
+            Task { @MainActor in
+                guard let self, generation == self.pickGeneration else { return }
+                self.loadingFromCloud = true
+            }
+        }
         for id in wanted {
             // nil は時間切れ（`firstWithin`）、`.some(nil)` は読めなかった
             let outcome: Data?? = await AsyncTimeout.firstWithin(seconds: pickedLoadTimeout) { () async -> Data?? in
-                .some(await read(id))
+                .some(await read(id, onDownload))
             }
-            // 読んでいる間に OS の写真選びで選び直された・閉じた
+            // 読んでいる間に OS の写真選びで選び直された・閉じた・読み込みをやめた
             guard generation == pickGeneration else { return }
             guard let data = outcome ?? nil else {
-                failed += 1
+                fail(id)
                 continue
             }
             let result = await Self.prepareOffMain(data, with: prepareData, keep: keepEditSource)
@@ -1993,11 +2134,14 @@ final class UploadViewModel: ObservableObject {
                 if case .success(let (_, url)) = result, let url { try? FileManager.default.removeItem(at: url) }
                 return
             }
+            // 並べ終えるまでは「まだ」に数える（整えている間にやめたら、この1枚も読み直せるように残す）
             switch result {
             case .success(let (prepared, source)):
+                pendingAssets.removeAll { $0 == id }
+                loadProgress?.done += 1
                 append(prepared, editSource: source)
             case .failure:
-                failed += 1
+                fail(id)
             }
         }
         if failed > 0 {
@@ -2490,7 +2634,8 @@ final class UploadViewModel: ObservableObject {
     /// didSet を通しても、今は読めなかった写真を読み直さない（`unreadable`）が、
     /// 送信の後始末で走らせる理由も無い（一部だけ上がった回の「残りは投稿できて
     /// いません」を、読み込みの知らせで消しかけた経緯がある）。
-    /// **送信の後始末専用。** 送信中は選び直せないので、走っている読み込みは無い
+    /// **送信の後始末と、1枚も読めていないうちに読み込みをやめたとき（`stopLoading`）だけ。** どちらも走っている読み込みは無い
+    /// （送信中は選び直せない。やめたときは先に止めている）
     private func setSelectionQuietly(_ selection: [PhotosPickerItem]) {
         isSettingSelectionQuietly = true
         defer { isSettingSelectionQuietly = false }
@@ -2508,6 +2653,7 @@ final class UploadViewModel: ObservableObject {
 
     private func reset() {
         pickerItems = []
+        unreadableAssets = []
         placeTasks.values.forEach { $0.cancel() }
         placeTasks = [:]
         stripRenders.values.forEach { $0.cancel() }

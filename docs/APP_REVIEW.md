@@ -249,9 +249,9 @@ Apple の新しい質問票（区分は 4+、9+、13+、16+、18+）。**画面�
 
 **審査に出すのは Actions の「App Store submit」（`.github/workflows/asc-submit.yml`・2026-11-25 札 #604）。**
 先に `ios-testflight.yml` を `storeShots=true`・`ascVersion=<版>`・`ascApply=true` で流して画面写真を入れ、
-`asc-submit.yml` を `apply=false`（下見）→ `apply=true` で流す。新機能の説明・プロモーションテキスト・ビルド・上の Notes・段階的リリースを入れて審査に出す。
+`asc-submit.yml` を `apply=false`（下見）→ `apply=true` で流す。説明・キーワード・新機能の説明・プロモーションテキスト・ビルド・上の Notes・段階的リリースを入れて審査に出す。
 公開中の版には書かない。審査用のアカウントのパスワードは App Store Connect の値を残す（上書きしない）。
-新機能の説明の文は `Tools/asc-submit.py` の `WHATS_NEW`、プロモーションテキストは `PROMO_TEXT`。
+説明・キーワード・新機能の説明・プロモーションテキストの文は `docs/APP_STORE_METADATA.md` の ```asc:<欄>:<言語> の囲み（台本はそこから読む・2026-12-02）。
 
 - [ ] ビルドは、出すときの最新の TestFlight の版（2026-11-23 時点は `testflight/1.1.119`、df0eea4）。App Store Connect の「バージョン」をその版にし、同じ版のビルドを選ぶ
 - [ ] TestFlight の実機で一巡（AI で旅行プラン、AI に頼む、投稿、ストーリーの動画、メッセージ、旅行プランの会話の通報、通報、ブロック、退会、機内モード）
@@ -259,7 +259,7 @@ Apple の新しい質問票（区分は 4+、9+、13+、16+、18+）。**画面�
 - [ ] 審査用アカウント A（owner の本番のテスト用アカウント）で写真を1枚投稿、owner のアカウントと互いにフォロー、owner から A にメッセージ1通、A の旅行プランに owner を仲間に入れて会話に1通（上の手順）
 - [ ] App のプライバシーの回答が `PrivacyInfo.xcprivacy` と一致（上の表）
 - [ ] 年齢制限の質問票（上の表）
-- [ ] 名前、サブタイトル、説明、キーワード、最新情報、サポート URL、プライバシーポリシー URL、カテゴリ（`docs/APP_STORE_METADATA.md`）
+- [ ] 名前、サブタイトル、サポート URL、プライバシーポリシー URL、カテゴリ（`docs/APP_STORE_METADATA.md`。説明、キーワード、最新情報は `asc-submit.yml` が入れる）
 - [ ] Web のプライバシーポリシーが 2026年11月15日版になっている（journey.photo-web #650 が本番に出た）
 - [ ] Notes に上の英語を貼った（すれちがいの動画を撮ったら、上の「すれちがいの動画」のとおり URL の一文に替える）
 - [ ] `asc-submit.yml` の下見（`apply=false`）に、利用規約のリンクか EULA、プライバシーポリシーの URL、定期購入でない課金の商品、販売をやめた定期購入の警告が出ていない

@@ -158,7 +158,7 @@ final class CreateFlowTests: XCTestCase {
         let api = APIClient(baseURL: URL(string: "https://api.example.test")!, tokenProvider: StubTokenProvider(token: "t"))
         let model = UploadViewModel(uploads: UploadService(api: api), albums: AlbumService(api: api),
                                     photos: PhotoService(api: api), discovery: DiscoveryService(api: api))
-        model.readLibraryAsset = { id in assets[id] ?? nil }
+        model.readLibraryAsset = { id, _ in assets[id] ?? nil }
         model.prepareData = { data in
             ImagePreparer.Prepared(data: data, fileName: "p.jpg", contentType: "image/jpeg",
                                    exif: nil, coords: nil, takenOn: nil)
@@ -197,7 +197,7 @@ final class CreateFlowTests: XCTestCase {
     func testLibraryAssetTimesOut() async {
         let model = model(reading: [:])
         model.pickedLoadTimeout = 0.2
-        model.readLibraryAsset = { _ in
+        model.readLibraryAsset = { _, _ in
             try? await Task.sleep(nanoseconds: 5_000_000_000)
             return Data([9])
         }
@@ -213,7 +213,7 @@ final class CreateFlowTests: XCTestCase {
     @MainActor
     func testLibraryAssetsIgnoredWhileLoading() async {
         let model = model(reading: ["a": Data([1]), "b": Data([2])])
-        model.readLibraryAsset = { id in
+        model.readLibraryAsset = { id, _ in
             try? await Task.sleep(nanoseconds: 100_000_000)
             return id == "a" ? Data([1]) : Data([2])
         }

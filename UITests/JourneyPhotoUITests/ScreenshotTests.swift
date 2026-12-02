@@ -3893,8 +3893,9 @@ final class ScreenshotTests: JPUITestCase {
         XCTAssertFalse(onScreen(anyRow), "閉じた見出しの下に行が出ている")
         shoot(app, "11l-観光スポットの一覧（全国・見出しを閉じた形）")
 
-        // 「海外」のチップ（地方のチップの最後）。見えるまでチップの列を横に送る（列の高さの所を指でなぞる）
-        let abroad = app.buttons.matching(NSPredicate(format: "identifier == 'spotIndex.jump' AND label == '海外'")).firstMatch
+        // 海外の国へ跳ぶチップ。#785 から海外は地域ごとのチップになったので、国内の地方のすぐ後の「ヨーロッパ」を使う
+        // （「海外」は地域の表に無い国だけのまとめで、見本のデータには無い）。見えるまでチップの列を横に送る
+        let abroad = app.buttons.matching(NSPredicate(format: "identifier == 'spotIndex.jump' AND label == 'ヨーロッパ'")).firstMatch
         let chipRow = app.buttons.matching(identifier: "spotIndex.jump").firstMatch
         guard abroad.waitForExistence(timeout: 5), chipRow.exists else { return unreached(app, "海外のチップ") }
         let rowY = chipRow.frame.midY / max(app.windows.firstMatch.frame.height, 1)
