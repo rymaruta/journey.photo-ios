@@ -178,6 +178,9 @@ struct SearchSuggestionsView: View {
                 .font(JPFont.stateTitle)
                 .foregroundStyle(WebTheme.text)
                 .multilineTextAlignment(.center)
+                // 名前は見出しの字に付ける。入れ物の VStack に付けても、要素の木には入れ物が出ない
+                // （Mac の回 2107 の要素の木: 見出しと出口のボタンは `search.suggest` の直下に並び、`search.suggest.empty` が無かった）
+                .accessibilityIdentifier("search.suggest.empty")
             Text(L("字を短くするか、ひらがなで打ってみてください。県から選ぶこともできます。",
                    "Try fewer letters, or pick a prefecture."))
                 .font(JPFont.body)
@@ -200,9 +203,6 @@ struct SearchSuggestionsView: View {
         .padding(.horizontal, JPSpace.xl)
         .padding(.top, JPSpace.emptyTop)
         .frame(maxWidth: .infinity)
-        // 入れ物にしてから名前を付ける（付けないと中のボタンの名前まで上書きされ、出口を名指しで探せない・Mac の回 2080）
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("search.suggest.empty")
     }
 
     // MARK: - 部品

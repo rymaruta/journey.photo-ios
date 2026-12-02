@@ -1610,9 +1610,14 @@ final class CriticalFlowTests: JPUITestCase {
             Thread.sleep(forTimeInterval: 0.5)
             pushes += 1
         }
+        print("measured prefectureJump chip=\(okinawaChip.frame) pushes=\(pushes)")
         okinawaChip.tap()
         let okinawa = app.buttons["prefectures.tile.沖縄県"].firstMatch
-        XCTAssertTrue(okinawa.waitForExistence(timeout: 10), "沖縄のチップで沖縄県の札へ跳ばない")
+        let arrived = okinawa.waitForExistence(timeout: 10)
+        // 着かなかったときは、どこで止まったかを数で残す（2回外したので値を取る・CLAUDE.md の直し方）
+        let tiles = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'prefectures.tile.'")).allElementsBoundByIndex
+        print("measured prefectureJump arrived=\(arrived) tiles=\(tiles.map { "\($0.identifier)@\(Int($0.frame.minY))" })")
+        XCTAssertTrue(arrived, "沖縄のチップで沖縄県の札へ跳ばない")
         Thread.sleep(forTimeInterval: 1)
         let window = app.windows.firstMatch.frame
         XCTAssertTrue(window.contains(CGPoint(x: okinawa.frame.midX, y: okinawa.frame.midY)), "沖縄県の札が画面に出ない")

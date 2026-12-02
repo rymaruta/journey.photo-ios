@@ -62,7 +62,11 @@ struct PrefectureGridView: View {
                     }
                     Section {
                         ForEach(PrefectureAreas.all) { area in
+                            // 段ごとの名前（`block.`）は ForEach の直下に付ける。遅延の並びは、まだ描いていない段の
+                            // 中の目印（`area.`）を知らないので、そこへは送れない（Mac の回 2107: 沖縄のチップを押しても
+                            // 東海と近畿の所で止まり、沖縄県の札が要素の木に無かった）
                             areaBlock(area, counts: counts)
+                                .id("block." + area.name)
                         }
                         overseas
                         HStack {
@@ -179,17 +183,26 @@ struct PrefectureGridView: View {
         PrefectureAreas.all.map(\.name) + (abroadCount > 0 ? [Self.abroad] : [])
     }
 
+    /// 跳ぶ。まず段（`block.`）へ送って描かせ、描けたら段の頭の目印（`area.`・チップの帯の高さだけ上）へ合わせ直す
+    /// （帯の下に見出しを出す）。全国の一覧の跳ぶチップと同じ2回の合わせ方（`OfficialSpotIndexView.jumpChips`）
     private func jump(to name: String, _ proxy: ScrollViewProxy) {
         tops.jumpedAt = Date()
         current = name
         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.3)) {
-            proxy.scrollTo("area." + name, anchor: .top)
+            proxy.scrollTo("block." + name, anchor: .top)
+        }
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 350_000_000)
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
+                proxy.scrollTo("area." + name, anchor: .top)
+            }
         }
     }
 
     /// 流れに合わせて今の地方を決める（チップで跳んだ直後は動かさない）
     private func track() {
-        if let at = tops.jumpedAt, Date().timeIntervalSince(at) < 0.6 { return }
+        // 2回の合わせ（0.35 秒後に 0.2 秒）が終わるまでは、流れで印を動かさない
+        if let at = tops.jumpedAt, Date().timeIntervalSince(at) < 1.0 { return }
         let next = PrefectureAreas.current(tops: tops.values, line: barHeight + 24,
                                            atEnd: tops.end < viewport, names: jumpNames)
         if next != current { current = next }
@@ -266,38 +279,44 @@ struct PrefectureGridView: View {
     private var overseas: some View {
         let n = abroadCount
         if n > 0 {
-            // 跳んだ先の目印（地方の段と同じ）
-            Color.clear
-                .frame(height: barHeight)
-                .id("area." + Self.abroad)
-                .padding(.top, -barHeight)
-                .accessibilityHidden(true)
-                .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .named(Self.space)).minY }) { y in
-                    tops.values[Self.abroad] = y + barHeight
-                    track()
-                }
-                .onDisappear { tops.values[Self.abroad] = nil }
-            HStack(alignment: .firstTextBaseline, spacing: JPSpace.xs) {
-                Text(L("海外", "Overseas"))
-                    .font(JPFont.rowTitle)
-                    .foregroundStyle(WebTheme.text)
-                    .accessibilityAddTraits(.isHeader)
-                Text(PlaceTile.spotCount(n))
-                    .font(JPFont.caption.monospacedDigit())
-                    .foregroundStyle(WebTheme.text3)
-            }
-            .padding(.horizontal, JPSpace.gutter)
-            .padding(.top, JPSpace.l)
-            .padding(.bottom, 10)
-            NavigationLink {
-                OfficialSpotIndexView(scope: .abroad, spots: source, photos: photos, photosKnown: photosKnown)
-            } label: {
-                Text(L("海外の国と地域", "Countries and regions")).jpPillButton(.outline)
-            }
-            .buttonStyle(.plain)
-            .padding(.horizontal, JPSpace.gutter)
-            .accessibilityIdentifier("prefectures.abroad")
+            VStack(alignment: .leading, spacing: 0) { overseasBlock(n) }
+                .id("block." + Self.abroad)
         }
+    }
+
+    @ViewBuilder
+    private func overseasBlock(_ n: Int) -> some View {
+        // 跳んだ先の目印（地方の段と同じ）
+        Color.clear
+            .frame(height: barHeight)
+            .id("area." + Self.abroad)
+            .padding(.top, -barHeight)
+            .accessibilityHidden(true)
+            .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .named(Self.space)).minY }) { y in
+                tops.values[Self.abroad] = y + barHeight
+                track()
+            }
+            .onDisappear { tops.values[Self.abroad] = nil }
+        HStack(alignment: .firstTextBaseline, spacing: JPSpace.xs) {
+            Text(L("海外", "Overseas"))
+                .font(JPFont.rowTitle)
+                .foregroundStyle(WebTheme.text)
+                .accessibilityAddTraits(.isHeader)
+            Text(PlaceTile.spotCount(n))
+                .font(JPFont.caption.monospacedDigit())
+                .foregroundStyle(WebTheme.text3)
+        }
+        .padding(.horizontal, JPSpace.gutter)
+        .padding(.top, JPSpace.l)
+        .padding(.bottom, 10)
+        NavigationLink {
+            OfficialSpotIndexView(scope: .abroad, spots: source, photos: photos, photosKnown: photosKnown)
+        } label: {
+            Text(L("海外の国と地域", "Countries and regions")).jpPillButton(.outline)
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, JPSpace.gutter)
+        .accessibilityIdentifier("prefectures.abroad")
     }
 }
 
