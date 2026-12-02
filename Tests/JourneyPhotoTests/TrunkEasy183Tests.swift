@@ -261,7 +261,7 @@ final class TrunkEasy183Tests: XCTestCase {
         XCTAssertTrue(TrunkLidCopy.opensOnAppear(p: 0, dragging: false, holding: false))
         XCTAssertFalse(TrunkLidCopy.opensOnAppear(p: 1, dragging: false, holding: false))
         XCTAssertFalse(TrunkLidCopy.opensOnAppear(p: 0, dragging: true, holding: false))
-        XCTAssertEqual(TrunkLidCopy.hint(1), "押すと手に取れます\nふたを上へ払うと閉じます")
+        XCTAssertEqual(TrunkLidCopy.hint(1), "押すと手に取れます\nふたを上へスワイプすると閉じます")
         let open = try source("Features/Trunk/TrunkOpenView.swift")
         XCTAssertTrue(open.contains("if TrunkLidCopy.opensOnAppear(p: p, dragging: dragStart != nil, holding: held != nil) { settle(to: 1) }"))
         XCTAssertFalse(open.contains("\"trunk.open.toggle\""), "「ふたを開ける」のボタンが残っている")

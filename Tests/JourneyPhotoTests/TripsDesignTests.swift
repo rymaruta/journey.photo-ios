@@ -219,7 +219,7 @@ final class TripsDesignTests: XCTestCase {
         XCTAssertTrue(book.contains("JPEyebrowLine(L(\"たどった場所\""))
         let header = section("private func dayHeader(", in: book)
         // 形は共通の節の見出し（眉 → 明朝 22。2026-10-14: ここだけ間が 4 だった）
-        assertInOrder(["JPSectionHeading(eyebrow: \"DAY", "spoken: Self.spokenDayHeader(",
+        assertInOrder(["JPSectionHeading(eyebrow: L(\"\\(day.number)日目\", \"DAY", "spoken: Self.spokenDayHeader(",
                        "title: day.place.isEmpty ? nil : LocationMatch.display(day.place)"], in: header, "日の見出しは眉 → 明朝の地名")
         let page = section("private func page(", in: book)
         assertInOrder(["pageImage(photo)", ".padding(.horizontal, -JPSpace.xs)", "JPFont.rowTitle",

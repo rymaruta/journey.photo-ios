@@ -39,7 +39,7 @@ struct FoundingGiftView: View {
                     }
                     .padding(.top, FoundingGiftLayout.topInset)
                     .accessibilityLabel(L("初期ユーザー章", "Founding member medal"))
-                Text("FOR OUR FIRST MEMBERS")
+                Text(eyebrow: L("初期ユーザーのみなさんへ", "FOR OUR FIRST MEMBERS"))
                     .jpEyebrow()
                     .foregroundStyle(WebTheme.accent)
                     .padding(.top, 28)

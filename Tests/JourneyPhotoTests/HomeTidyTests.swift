@@ -141,7 +141,7 @@ final class HomeTidyTests: XCTestCase {
     func testThemeJoinSitsRightOfTheTitle() throws {
         let theme = try source("Features/Gallery/WeeklyThemeCard.swift")
         let body = slice(theme, from: "var body: some View", to: ".background(alignment: .trailing)")
-        assertInOrder(["JPEyebrowLine(\"THIS WEEK\"", "HStack(alignment: .center", "Text(theme.title)",
+        assertInOrder(["JPEyebrowLine(L(\"今週のお題\", \"THIS WEEK\")", "HStack(alignment: .center", "Text(theme.title)",
                        ".lineLimit(1)", "joinControl", "Text(theme.prompt)", ".lineLimit(1)",
                        "minHeight: HomeTopCardView.cardHeight"], in: body, "題の右に「参加する」")
         let join = slice(theme, from: "private var joinControl: some View", to: "static let joinInset")
@@ -261,7 +261,7 @@ final class HomeTidyTests: XCTestCase {
         let section = slice(gallery, from: "private func feedSection(_ rows: HomeFeedPageMemo.Rows, featured: [FeaturedGroups.Group]) -> some View {",
                             to: "nonisolated static let seasonShelfTopTrim")
         assertInOrder(["if !rows.following.isEmpty {",
-                       "JPSectionHeading(eyebrow: \"FOLLOWING\"",
+                       "JPSectionHeading(eyebrow: L(\"フォロー中\", \"FOLLOWING\")",
                        "HomeMosaic(groups: rows.following",
                        "featuredSections(featured)",
                        "HomeMosaic(groups: rows.lead"], in: section, "フォロー中の人の新しい写真がいちばん上")

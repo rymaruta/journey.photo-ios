@@ -87,7 +87,7 @@ struct SearchSpotIndexSection: View {
     static var failedMessage: String { L("写真と撮影地はそのまま探せます", "You can still search photos and places") }
 
     /// 段の眉ラベル
-    static let eyebrow = "SPOTS"
+    static var eyebrow: String { L("観光スポット", "SPOTS") }
 
     var body: some View {
         let selected = SpotPrefectureIndex.selected(region, in: groups)

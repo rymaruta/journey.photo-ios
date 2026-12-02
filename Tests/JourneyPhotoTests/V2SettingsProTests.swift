@@ -193,7 +193,7 @@ final class V2SettingsProTests: XCTestCase {
         XCTAssertEqual(FoundingGiftLayout.glowOpacity, 0.22)
         let view = try source("Features/Profile/FoundingGiftView.swift")
         assertInOrder(["Image(BadgeCatalog.largeImage(\"earlyUser\", tier: 1))", "RadialGradient(colors: [WebTheme.accent.opacity",
-                       "Text(\"FOR OUR FIRST MEMBERS\")", ".jpEyebrow()",
+                       "Text(eyebrow: L(\"初期ユーザーのみなさんへ\", \"FOR OUR FIRST MEMBERS\"))", ".jpEyebrow()",
                        ".font(JPFont.display(FoundingGiftLayout.titleSize",
                        ".jpPillButton(FoundingGiftLayout.acceptStyle)",
                        "Text(L(\"あとで\", \"Later\"))", ".frame(maxWidth: .infinity, minHeight: WebTheme.minTapTarget)"],

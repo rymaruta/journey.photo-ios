@@ -115,13 +115,15 @@ enum DevelopTrips {
         return [cover] + kept.filter { $0 != cover }
     }
 
-    /// 一番上の札の文字「4 / 10  DAY 1  金沢市」（地名が無ければ「4 / 10  DAY 1  9.12」）
+    /// 一番上の札の文字「4 / 10  1日目  金沢市」（地名が無ければ「4 / 10  1日目  9.12」）。
+    /// 2026-12-02 判断（owner「言葉を揃えるをしよう」）: 日本語の表示は「n日目」（Web の旅の一冊と同じ）。英語の表示は「DAY n」のまま
     static func counter(index: Int, total: Int, day: LibraryTrip.Day?, place: String?) -> String {
         let head = "\(min(index + 1, total)) / \(total)"
         guard let day else { return head }
         // 中黒で区切らず余白で（2026-11-12 確かめ役）
-        if let place, !place.isEmpty { return "\(head)  DAY \(day.number)  \(place)" }
-        return "\(head)  DAY \(day.number)  \(day.month).\(day.day)"
+        let dayName = L("\(day.number)日目", "DAY \(day.number)")
+        if let place, !place.isEmpty { return "\(head)  \(dayName)  \(place)" }
+        return "\(head)  \(dayName)  \(day.month).\(day.day)"
     }
 
     /// コマの写真の日（無ければ nil）
@@ -129,7 +131,7 @@ enum DevelopTrips {
         trip.days.first { day in day.shots.contains { $0.id == shotId } }
     }
 
-    /// 表紙の眉「TRIP 9.12 – 9.14」（1日なら「TRIP 9.12」）。**旅の時間帯で出す**
+    /// 表紙の眉「9.12 – 9.14の旅」（1日なら「9.12の旅」。英語の表示は「TRIP 9.12 – 9.14」）。**旅の時間帯で出す**
     static func coverEyebrow(_ trip: LibraryTrip) -> String {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = trip.timeZone
@@ -137,7 +139,8 @@ enum DevelopTrips {
         let b = calendar.dateComponents([.month, .day], from: trip.end)
         let head = "\(a.month ?? 0).\(a.day ?? 0)"
         let tail = "\(b.month ?? 0).\(b.day ?? 0)"
-        return head == tail ? "TRIP \(head)" : "TRIP \(head) – \(tail)"
+        let range = head == tail ? head : "\(head) – \(tail)"
+        return L("\(range)の旅", "TRIP \(range)")
     }
 
     // MARK: - 公開範囲と送ったあと（2026-11-12 確かめ役）
@@ -192,8 +195,8 @@ enum DevelopTrips {
     static func remainingLabel(_ count: Int) -> String {
         L("残り\(count)枚", count == 1 ? "1 left" : "\(count) left")
     }
-    /// 札の眉（英字）と、その読み上げ
-    static let cardEyebrow = "WELCOME BACK"
+    /// 札の眉と、その読み上げ（2026-12-02 判断: 日本語の表示は日本語の眉。英語の表示だけ英字）
+    static var cardEyebrow: String { L("おかえりなさい", "WELCOME BACK") }
     static var cardEyebrowSpoken: String { L("おかえりなさい", "Welcome back") }
     /// 途中で閉じた旅の2行目の頭（「続きから 4 / 10、」）。押すと続きから開く
     static func resumePrefix(done: Int, total: Int) -> String {

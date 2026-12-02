@@ -415,8 +415,10 @@ final class HomeSpotShelfTests: XCTestCase {
     // MARK: - 言葉
 
     func testEyebrowNamesTheSeason() {
-        XCTAssertEqual(HomeSpotShelf.eyebrow("autumn"), "THIS SEASON\u{2002}秋")
-        XCTAssertEqual(HomeSpotShelf.eyebrow("???"), "THIS SEASON")
+        // 2026-12-02: 日本語の表示は日本語の眉（Web の「いまの季節は〜」と同じ）。英語の表示だけ英字
+        XCTAssertEqual(HomeSpotShelf.eyebrow("autumn"), L("いまの季節は秋", "THIS SEASON\u{2002}\(SpotBodyText.seasonLabel("autumn") ?? "")"))
+        XCTAssertEqual(HomeSpotShelf.eyebrow("???"), L("いまの季節", "THIS SEASON"))
+        XCTAssertEqual(HomeSpotShelf.eyebrow("autumn"), HomeSpotShelf.eyebrowSpoken("autumn"), "日本語の表示は眉と読み上げが同じ字")
         // 作例の撮影者は利用者ではないと添える。2026-10-21 から角の立たない言い方（「アプリの外の撮影者」）
         XCTAssertTrue(HomeSpotShelf.note.contains("アプリの外の撮影者"), "作例の撮影者は利用者ではないと添える")
         XCTAssertTrue(HomeSpotShelf.note.contains("出典は写真の下"), "出典の在りかを消した")

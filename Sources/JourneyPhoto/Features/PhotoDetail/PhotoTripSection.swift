@@ -47,7 +47,7 @@ struct PhotoTripSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            JPEyebrowLine(L("NEXT TRIP\u{2002}次の旅へ", "NEXT TRIP"),
+            JPEyebrowLine(L("次の旅へ", "NEXT TRIP"),
                           spoken: L("写真から、次の旅へ", "From this photo to your next trip"))
             // 観光スポットの頁と同じ並び（同じ幅の札を 8 のすき間で1段に。名前が入らない字の大きさでは縦に積む・
             // `ActionTilesLayout`・`OfficialSpotView.actions`）

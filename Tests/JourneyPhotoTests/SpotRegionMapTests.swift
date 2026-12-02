@@ -325,7 +325,7 @@ final class SpotRegionMapTests: XCTestCase {
         // 画面を離れたら、なぞっている地方を探すの画面からも消す（スクロールが止まったまま残らない）
         XCTAssertTrue(view.contains(".onDisappear { tracing = nil }"))
         // 読み上げ: 「地方」と言う・ダブルタップはいまの地方の一覧へ（地図の真ん中を押して選ばない）
-        XCTAssertTrue(view.contains("上下に払うと地方を替えられます"))
+        XCTAssertTrue(view.contains("上下にスワイプすると地方を替えられます"))
         XCTAssertFalse(view.contains("区分を替えられます"))
         XCTAssertTrue(view.contains(".accessibilityAction { onActivate() }"))
         let section = try source("Features/Search/SearchSpotIndexSection.swift")

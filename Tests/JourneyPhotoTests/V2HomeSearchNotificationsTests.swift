@@ -74,10 +74,11 @@ final class V2HomeSearchNotificationsTests: XCTestCase {
 
     /// タグの写真の眉は、何で集めた一覧かを言う
     func testCollectionEyebrowNamesTheKind() {
-        XCTAssertEqual(CollectionScreen.eyebrow(for: .tag("夕焼け"))?.text, "TAG")
-        XCTAssertEqual(CollectionScreen.eyebrow(for: .location("金沢"))?.text, "PLACE")
-        XCTAssertEqual(CollectionScreen.eyebrow(for: .category("landscape"))?.text, "CATEGORY")
-        XCTAssertEqual(CollectionScreen.eyebrow(for: .camera("X100V"))?.text, "CAMERA")
+        // 2026-12-02: 日本語の表示は Web と同じ日本語（タグ・撮影地・カテゴリ・カメラ）。英語の表示は英字
+        XCTAssertEqual(CollectionScreen.eyebrow(for: .tag("夕焼け"))?.text, L("タグ", "TAG"))
+        XCTAssertEqual(CollectionScreen.eyebrow(for: .location("金沢"))?.text, L("撮影地", "PLACE"))
+        XCTAssertEqual(CollectionScreen.eyebrow(for: .category("landscape"))?.text, L("カテゴリ", "CATEGORY"))
+        XCTAssertEqual(CollectionScreen.eyebrow(for: .camera("X100V"))?.text, L("カメラ", "CAMERA"))
         XCTAssertNil(CollectionScreen.eyebrow(for: nil), "種類の無い入口は呼ぶ側が渡す")
         XCTAssertFalse(CollectionScreen.eyebrow(for: .tag("x"))?.spoken.isEmpty ?? true, "眉の読み上げが空")
     }
@@ -120,7 +121,7 @@ final class V2HomeSearchNotificationsTests: XCTestCase {
         XCTAssertFalse(gallery.contains("ProfileTabBar("), "ホームに切り替えの札が戻っている")
         XCTAssertFalse(gallery.contains("ProfileTabPager("), "ホームに横に払う入れ物が戻っている")
         XCTAssertFalse(gallery.contains("home.feed.pinned"), "留まる札の行が戻っている")
-        XCTAssertTrue(gallery.contains("JPSectionHeading(eyebrow: \"FOLLOWING\""),
+        XCTAssertTrue(gallery.contains("JPSectionHeading(eyebrow: L(\"フォロー中\", \"FOLLOWING\")"),
                       "フォロー中の人の新しい写真の段が板の見出しの型でない")
         let heading = try source("Features/Common/SectionHeading.swift")
         XCTAssertTrue(heading.contains("JPEyebrowLine(eyebrow, spoken: spoken)"), "眉が共通の眉ラベルでない")
@@ -156,7 +157,7 @@ final class V2HomeSearchNotificationsTests: XCTestCase {
         XCTAssertFalse(card.contains(".opacity(0.35)"), "写真を薄く敷く v1 の形に戻っている")
         XCTAssertFalse(card.contains("WebTheme.surface"), "札の地が v1 の白 7% のまま")
         let theme = try source("Features/Gallery/WeeklyThemeCard.swift")
-        XCTAssertTrue(theme.contains("JPEyebrowLine(\"THIS WEEK\""), "今週のお題の眉が v2 でない")
+        XCTAssertTrue(theme.contains("JPEyebrowLine(L(\"今週のお題\", \"THIS WEEK\")"), "今週のお題の眉が v2 でない")
         // #417 ③: 「参加する」は題の右の小ボタン（見た目 36・当たり 44）。色は写真のある画面の主ボタン（白）のまま
         XCTAssertTrue(theme.contains("fill: JPPillStyle.main(onPhoto: true).fill"),
                       "「参加する」が写真のある画面の主ボタン（白）でない")
@@ -296,9 +297,9 @@ final class V2HomeSearchNotificationsTests: XCTestCase {
         let toolbar = slice(screen, from: ".toolbar {", to: "ShareLink(")
         XCTAssertFalse(toolbar.contains("Text(title)"), "バーにも題を出している（二重）")
         XCTAssertTrue(screen.contains("PillChip(title: option.chipLabel, selected: sort == option)"))
-        for (path, mark) in [("Features/Search/ColorPhotosView.swift", "eyebrow: \"COLOR\""),
-                             ("Features/Search/GearPhotosView.swift", "eyebrow: \"GEAR\""),
-                             ("Features/Search/SearchView.swift", "eyebrow: \"THIS SEASON\", eyebrowSpoken:")] {
+        for (path, mark) in [("Features/Search/ColorPhotosView.swift", "eyebrow: L(\"色\", \"COLOR\")"),
+                             ("Features/Search/GearPhotosView.swift", "eyebrow: L(\"機材\", \"GEAR\")"),
+                             ("Features/Search/SearchView.swift", "eyebrow: L(\"いまの季節\", \"THIS SEASON\"), eyebrowSpoken:")] {
             XCTAssertTrue(try source(path).contains(mark), "\(path) が眉を渡していない")
         }
     }

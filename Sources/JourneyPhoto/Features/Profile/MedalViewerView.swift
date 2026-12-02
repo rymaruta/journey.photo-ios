@@ -108,7 +108,7 @@ struct MedalViewerView: View {
                     .font(JPFont.mono(12))
                     .foregroundStyle(WebTheme.muted2)
             }
-            Text(L("指で横に払うと裏返ります。裏には名前と日付が入っています。",
+            Text(L("横にスワイプすると裏返ります。裏には名前と日付が入っています。",
                    "Swipe sideways to turn it over. Your name and the date are on the back."))
                 .font(.caption)
                 .foregroundStyle(WebTheme.faint)

@@ -127,7 +127,7 @@ struct ModerationService {
         if let storyId, !storyId.isEmpty { lines.append("ストーリーID / Story ID: \(storyId)") }
         lines.append("本文 / Text: \(reply.text)")
         lines.append("")
-        lines.append(L("理由・補足（任意）:", "Reason / details (optional):"))
+        lines.append(L("理由や補足（任意）:", "Reason / details (optional):"))
         lines.append("")
         return lines.joined(separator: "\n")
     }
@@ -167,7 +167,7 @@ struct ModerationService {
             profileReportMarker,
             displayName.isEmpty ? "対象 / User: \(userId)" : "対象 / User: \(displayName) (\(userId))",
             "",
-            L("理由・補足（任意）:", "Reason / details (optional):"),
+            L("理由や補足（任意）:", "Reason / details (optional):"),
             "",
         ].joined(separator: "\n")
     }

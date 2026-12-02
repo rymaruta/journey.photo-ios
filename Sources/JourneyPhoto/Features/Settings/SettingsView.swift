@@ -276,7 +276,7 @@ struct SettingsView: View {
             .accessibilityIdentifier("settings.whatsNew")
             JPCardDivider()
             NavigationLink { LegalLinksView() } label: {
-                JPRowLabel(title: L("利用規約、プライバシーポリシー", "Terms & Privacy"))
+                JPRowLabel(title: L("利用規約とプライバシーポリシー", "Terms & Privacy"))
             }
             .buttonStyle(JPRowButtonStyle())
             .accessibilityIdentifier("settings.legal")

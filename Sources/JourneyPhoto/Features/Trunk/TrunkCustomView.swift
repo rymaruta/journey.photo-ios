@@ -69,9 +69,8 @@ struct TrunkCustomView: View {
         return VStack(spacing: 0) {
             ScrollView {
                 VStack(spacing: 0) {
-                    Text(TrunkText.customEyebrow)
+                    Text(eyebrow: TrunkText.customEyebrow)
                         .font(JPFont.eyebrow)
-                        .tracking(11 * 0.12)
                         .foregroundStyle(WebTheme.accent)
                         .padding(.top, 4)
                     Text(TrunkText.customTitle)

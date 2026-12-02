@@ -100,9 +100,9 @@ final class SpotSwipeTests: XCTestCase {
     // MARK: - 3. 入口の一行
 
     func testCardLineSaysContinueFromSecondTime() {
-        XCTAssertEqual(SpotSwipe.cardLine(started: true, wishCount: 3, signedIn: false), "行きたい3か所\u{2002}続きから")
+        XCTAssertEqual(SpotSwipe.cardLine(started: true, wishCount: 3, signedIn: false), "行きたい場所 3か所、続きから")
         XCTAssertEqual(SpotSwipe.cardLine(started: false, wishCount: 0, signedIn: false), "ログインなしではじめる")
-        XCTAssertEqual(SpotSwipe.cardLine(started: false, wishCount: 0, signedIn: true), "右へ払うと行きたい")
+        XCTAssertEqual(SpotSwipe.cardLine(started: false, wishCount: 0, signedIn: true), "右へスワイプで行きたい場所に", "Web の札と同じ字")
         // 札の題・一行は1行（#417 ③）。札の字の幅に収まる長さに抑える
         XCTAssertLessThanOrEqual(SpotSwipe.cardTitle.count, 10)
         XCTAssertLessThanOrEqual(SpotSwipe.cardLine(started: true, wishCount: 40, signedIn: false).count, 17)

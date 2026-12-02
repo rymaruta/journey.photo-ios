@@ -119,8 +119,8 @@ enum FirstPhotoInvite {
     // （季節の札と同じ）、2行目を「写真はまだありません」、3行目をどの写真か、にした。「最初の1枚」は
     // 眉の読み上げと、投稿のあとの知らせ（`FirstPhoto.postedTitle`）で言う
 
-    /// 札の眉（英字）と、その読み上げ
-    static let eyebrow = "FIRST PHOTO"
+    /// 札の眉と、その読み上げ（2026-12-02 判断: 日本語の表示は日本語の眉。英語の表示だけ英字）
+    static var eyebrow: String { L("最初の1枚", "FIRST PHOTO") }
     static var eyebrowSpoken: String { L("最初の1枚", "First photo") }
     /// 札の2行目。2026-11-29 判断（Mac run 1931 の画面写真）: 「この観光スポットの写真はまだありません」（17字）は、6.9 インチの
     /// 札でも右上の ⋯ と右下の「投稿する」の分だけ狭く「…まだあり…」で切れた。題が観光スポットの名前なので、言葉を縮めた（10字）

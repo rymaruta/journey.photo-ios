@@ -138,9 +138,8 @@ struct TheirTrunkCard: View {
                 .rotation3DEffect(.degrees(-6), axis: (x: 0, y: 1, z: 0), perspective: 0.36)
                 .frame(width: 140, height: 117, alignment: .topLeading)
             VStack(alignment: .leading, spacing: 5) {
-                Text(TheirTrunkText.cardEyebrow)
+                Text(eyebrow: TheirTrunkText.cardEyebrow)
                     .font(JPFont.eyebrow)
-                    .tracking(11 * 0.12)
                     .foregroundStyle(WebTheme.accent)
                 Text(TrunkText.info(trunk.model).name)
                     .font(JPFont.display(18, relativeTo: .headline))
@@ -277,9 +276,8 @@ struct TheirTrunkView: View {
         GeometryReader { geo in
             ScrollView {
                 VStack(spacing: 0) {
-                    Text(TrunkText.info(trunk.model).name)
+                    Text(eyebrow: TrunkText.info(trunk.model).name)
                         .font(JPFont.eyebrow)
-                        .tracking(11 * 0.12)
                         .foregroundStyle(WebTheme.accent)
                         .lineLimit(1)
                         .padding(.top, 4)

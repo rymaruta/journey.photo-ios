@@ -102,10 +102,10 @@ struct TripPickerView: View {
     private var intro: some View {
         VStack(alignment: .leading, spacing: 4) {
             // 眉ラベル。黒地なので真鍮
-            Text("Where to next")
+            Text(eyebrow: L(SpotSwipe.eyebrowLabel, "Where to next"))
                 .jpEyebrow()
                 .foregroundStyle(WebTheme.accent)
-            Text(L("右へ払うと行きたい、左へ払うと見送る",
+            Text(L("右へスワイプすると行きたい、左へスワイプすると見送る",
                    "Swipe right if you want to go, left to pass."))
                 .font(.caption)
                 .foregroundStyle(WebTheme.faint)
@@ -403,7 +403,7 @@ struct TripPickerView: View {
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("tripPicker.pause.action")
                 Button { continueFromPause(pause) } label: {
-                    Text(L("続けて払う", "Keep swiping"))
+                    Text(L("続けて選ぶ", "Keep swiping"))
                         .jpPillButton(.outline)
                 }
                 .buttonStyle(.plain)
@@ -452,7 +452,7 @@ struct TripPickerView: View {
         .offset(x: dragX)
         .gesture(pauseSwipe(pause))
         .accessibilityElement(children: .combine)
-        .accessibilityAction(named: L("続けて払う", "Keep swiping")) { continueFromPause(pause) }
+        .accessibilityAction(named: L("続けて選ぶ", "Keep swiping")) { continueFromPause(pause) }
         .accessibilityIdentifier("tripPicker.pause")
     }
 

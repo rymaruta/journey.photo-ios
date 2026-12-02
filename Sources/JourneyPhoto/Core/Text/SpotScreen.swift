@@ -123,6 +123,22 @@ enum SpotScreen {
         review ? L("下書き\u{2002}未確認", "DRAFT\u{2002}UNREVIEWED") : L("観光スポット", "PHOTO SPOT")
     }
 
+    /// 観光スポットの頁の節（見出しの眉を持つもの）
+    enum Section: CaseIterable {
+        case about, guide, examples, light
+    }
+
+    /// 節の見出しの眉（字）と、その読み上げ。2026-12-02 判断（owner「言葉を揃えるをしよう」）: 日本語の表示は Web と同じ日本語の眉
+    /// （「概要」は読み上げで使っていた言い方で、Web もこれにした）。英語の表示は英字の大文字の眉
+    static func sectionEyebrow(_ section: Section) -> (text: String, spoken: String) {
+        switch section {
+        case .about: return (L("概要", "ABOUT"), L("概要", "About"))
+        case .guide: return (L("撮り方", "GUIDE"), L("撮り方", "Guide"))
+        case .examples: return (L("作例", "EXAMPLES"), L("作例", "Examples"))
+        case .light: return (L("光", "LIGHT"), L("光", "Light"))
+        }
+    }
+
     /// 下書きの注意文。**下書きでなければ nil**（帯ごと出さない）。
     ///
     /// **日付は文に組み込んで返す**——生の値を `Text` に渡さない（4.6d の趣旨）。

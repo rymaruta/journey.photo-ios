@@ -93,9 +93,6 @@ enum TripBookCardRenderer {
         static func region(_ size: Double) -> UIFont { UIFont.systemFont(ofSize: size, weight: .medium) }
     }
 
-    /// 眉ラベルの字の間（板の letter-spacing .14em）
-    private static let eyebrowKern = TripBookCard.Font.eyebrow * 0.14
-
     /// 置き方を先に決める（暗くし始める高さは文字の上端から決まる）
     private struct Layout {
         let width: Double
@@ -151,7 +148,7 @@ enum TripBookCardRenderer {
         var y = layout.top
         (lines.eyebrow as NSString).draw(at: CGPoint(x: x, y: y),
                                          withAttributes: [.font: Fonts.eyebrow, .foregroundColor: eyebrowColor,
-                                                          .kern: eyebrowKern])
+                                                          .kern: TripBookCard.Font.eyebrowKern(for: lines.eyebrow)])
         y += Fonts.eyebrow.lineHeight + TripBookCard.gapAfterEyebrow
         // 題は**折った行を1行ずつ**描く（UIKit に折らせると和文を字の間で折る・`ShareCardText`）
         let titleFont = Fonts.display(layout.title.size)
