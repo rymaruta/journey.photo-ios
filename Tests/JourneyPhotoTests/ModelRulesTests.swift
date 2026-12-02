@@ -63,7 +63,7 @@ final class UserProfileNameTests: XCTestCase {
 /// 確認コードの控えが生きているか。
 ///
 /// **境目を見張る。** 切れていない控えを捨てると、登録の途中で詰んだ人は
-/// アカウントを作り直すしかなくなる（CLAUDE.md の「行き止まりを作らない」）。
+/// アカウントを作り直すしかなくなる（行き止まりを作らない。CLAUDE.md「細かい所まで整える」の、次に何をすればよいか分かること）。
 final class PendingVerificationFreshnessTests: XCTestCase {
 
     private let ttl: TimeInterval = 24 * 60 * 60

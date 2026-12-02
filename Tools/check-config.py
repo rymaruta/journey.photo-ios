@@ -1039,7 +1039,7 @@ else:
 # 2026-11-30 判断: Dependabot は project.yml（XcodeGen）を読めないので、`.github/dependabot-swift/Package.swift` に
 # 同じ部品を「下限の版を exact:」で写して見せる。Dependabot の PR は写しだけを上げるので、
 # **project.yml の下限も同じ版にそろうまで、ここで落とす**（そろえずにマージすると、アプリは古い版のまま）。
-# もう1つ、CLAUDE.md「使っている部品は新しい版にする」: project.yml で `exactVersion:` / `version:` で止めない。
+# もう1つ、CLAUDE.md「使っている部品（ライブラリ）は新しい版にする」: project.yml で `exactVersion:` / `version:` で止めない。
 SPM_MIRROR = ROOT / ".github/dependabot-swift/Package.swift"
 _SPM_LOWER_KEYS = ("from", "minVersion", "majorVersion", "minorVersion")
 
