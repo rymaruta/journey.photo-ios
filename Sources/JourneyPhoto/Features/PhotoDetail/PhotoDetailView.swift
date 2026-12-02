@@ -34,6 +34,8 @@ struct PhotoDetailView: View {
     @Environment(\.isPresented) private var isPresented
     /// 「視差効果を減らす」: 下へ引いている間に写真を縮めない・戻すばねを弾ませない（札 #592）
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// 写真の格子から開いたときの、広がる動きの元（`PhotoZoomLink`・`PhotoZoom`）。格子の外から開いた詳細では nil
+    @Environment(\.photoZoomSpace) private var zoomSpace
     /// 大きな字（AX）では撮影地と観光スポットを1行にまとめない（`PhotoTrip.joinsPlaceAndSpot`・2026-11-23 判断）
     @Environment(\.dynamicTypeSize) private var placeTypeSize
     /// 写真を下へ引いている量（札 #592・`PhotoDetailPull`）の入れ物。**画面が出たときに1回だけ作る**
@@ -298,11 +300,42 @@ struct PhotoDetailView: View {
     // 型検査が現実的な時間で終わらなくなることがある
     // （"unable to type-check this expression in reasonable time"）。
     var body: some View {
-        if postPreview {
-            previewBody
-        } else {
-            screenBody
+        Group {
+            if postPreview {
+                previewBody
+            } else {
+                screenBody
+            }
         }
+        // 中から開く画面には元を渡さない（無いマスへ縮ませない・見張りを付けない）。
+        // 2026-12-02 Mac の回 2113 で確かめた: 積む次の詳細（近くの写真など `NavigationLink` の行き先）は、これが無くても
+        // 元を受け継がない（行き先はナビゲーションの根の環境を受け継ぐ。だから `PhotoZoomLink` は行き先へ手で渡す）。
+        // これが効くのは**ここから出すシート・全画面**（作者の輪 → ストーリー → 「写真を見る」のシートの詳細など）。
+        // 守る試験は `testDetailPullInStorySheet`（シートの詳細が `zoom=0`）
+        .environment(\.photoZoomSpace, nil)
+        // 写真の格子のマスから広がって開き、閉じるときは今見ている写真のマスへ縮む（2026-12-02 owner・`PhotoZoom`）。
+        // 2026-12-02 判断（確かめ役）: 詳細を開いたまま「視差効果を減らす」を切り替えると、移りを付ける・外すで
+        // 中身の型が替わり、詳細の中身が作り直される（送りの位置・打ちかけのコメントが戻る）。設定を切り替えるのは
+        // 設定の App へ出たときだけで、めったに無いので受け入れる。開いた時の値で固定すると、閉じる移りが設定とずれる
+        .photoZoomTransition(zoomReturnPhotoId, in: zoomSpace, enabled: zoomOn)
+    }
+
+    /// 広がる動きを使うか（iOS 18・格子から開いた・動きを減らす設定でない・プレビューでない・`PhotoZoom.isOn`）
+    private var zoomOn: Bool {
+        PhotoZoom.isOn(canZoom: Self.canZoom, hasSource: zoomSpace != nil,
+                       reduceMotion: reduceMotion, postPreview: postPreview)
+    }
+
+    /// 拡大の移り（`navigationTransition(.zoom)`）が使える OS か。**OS の版を見るのはここだけ**（`PhotoZoom.isOn`）。
+    /// iOS 17 では偽なので、見張り（`DetailPullCatcher.zoomSource`）も付かず、祖先のパンを止めない
+    private static var canZoom: Bool {
+        if #available(iOS 18.0, *) { return true }
+        return false
+    }
+
+    /// 閉じるときに縮んで戻るマスの写真（束を送ったら今の1枚のマス・無ければ開いたマス・`PhotoZoom.returnPhotoId`）
+    private var zoomReturnPhotoId: String {
+        PhotoZoom.returnPhotoId(opened: photo.id, current: current.id, sourceIds: zoomSpace?.sourceIds ?? [])
     }
 
     /// 投稿の前のプレビューの中身（`postPreview`・札 #409）。並びと部品は下の `screenBody` と同じ
@@ -696,7 +729,10 @@ struct PhotoDetailView: View {
                 // 写真は引いた所に残したまま閉じる・届かなければ戻す（`PhotoDetailPullDrag.release`）
                 if pull.release(dy: dy, velocityY: velocityY, reduceMotion: reduceMotion) { dismiss() }
             },
-            onCancel: { pullReset() }
+            onCancel: { pullReset() },
+            // 2026-12-02 判断: 格子から広がって開いた詳細では、拡大の移りの「下へ引いて閉じる」を止め、この指だけにする
+            // （写真の上の指だけ・止めて離した指では閉じない・打っている間は閉じない、を保つ）。閉じると移りがマスへ縮める
+            zoomSource: zoomOn ? zoomReturnPhotoId : nil
         )
     }
 
@@ -2196,6 +2232,8 @@ struct PhotoDetailView: View {
                                 .accessibilityLabel(item.accessibilityText)
                         }
                         .buttonStyle(.plain)
+                        // UI テストの目印（積んだ次の詳細は広がらない・`testPhotoZoomReturnsToGridCell`）
+                        .accessibilityIdentifier("photo.nearby")
                     }
                 }
                 .clipShape(RoundedRectangle(cornerRadius: JPRadius.field))

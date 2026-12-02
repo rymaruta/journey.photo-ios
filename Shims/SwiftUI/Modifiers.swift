@@ -623,6 +623,10 @@ extension View {
                                                     isSource: Bool = true) -> ModifiedContent<Self, Mod.Layout> { ModifiedContent() }
     /// 積む画面の移り変わりの元（本物と同じ・iOS 18。旅の記録の背表紙から一冊を広げる）
     public func matchedTransitionSource<ID: Hashable>(id: ID, in namespace: Namespace.ID) -> ModifiedContent<Self, Mod.Layout> { ModifiedContent() }
+    /// 元の形を決める版（本物と同じ・iOS 18。写真の格子のマスの角で縮む `PhotoZoomLink`）
+    public func matchedTransitionSource<ID: Hashable, C: MatchedTransitionSourceConfiguration>(
+        id: ID, in namespace: Namespace.ID,
+        configuration: (EmptyMatchedTransitionSourceConfiguration) -> C) -> ModifiedContent<Self, Mod.Layout> { ModifiedContent() }
     /// 積む画面の移り変わり（本物と同じ・iOS 18）
     public func navigationTransition<T: NavigationTransition>(_ style: T) -> ModifiedContent<Self, Mod.Navigation> { ModifiedContent() }
     public func onTapGesture(count: Int = 1, perform action: @escaping () -> Void) -> ModifiedContent<Self, Mod.Input> { ModifiedContent() }
@@ -770,6 +774,13 @@ public struct ZoomNavigationTransition: NavigationTransition {}
 public struct AutomaticNavigationTransition: NavigationTransition {}
 extension NavigationTransition where Self == ZoomNavigationTransition {
     public static func zoom<ID: Hashable>(sourceID: ID, in namespace: Namespace.ID) -> ZoomNavigationTransition { ZoomNavigationTransition() }
+}
+/// 移り変わりの元の形（本物と同じ・iOS 18。角の丸み・地・影）
+public protocol MatchedTransitionSourceConfiguration {}
+public struct EmptyMatchedTransitionSourceConfiguration: MatchedTransitionSourceConfiguration {}
+public struct ShapedMatchedTransitionSourceConfiguration: MatchedTransitionSourceConfiguration {}
+extension MatchedTransitionSourceConfiguration {
+    public func clipShape(_ shape: RoundedRectangle) -> ShapedMatchedTransitionSourceConfiguration { ShapedMatchedTransitionSourceConfiguration() }
 }
 extension NavigationTransition where Self == AutomaticNavigationTransition {
     public static var automatic: AutomaticNavigationTransition { AutomaticNavigationTransition() }

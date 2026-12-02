@@ -1187,6 +1187,8 @@ struct StoryViewerView: View {
                     authorLabel(for: story).storyTypeBoundary()
                 }
                 .buttonStyle(.plain)
+                // UI テストの目印（作者のページのシートの中の写真の詳細・`testPhotoZoomSheetPullClosesSheet`）
+                .accessibilityIdentifier("story.viewer.author")
                 // 字の大きさに上限を置いた写真の上の字。長押しで大きく見せる（Large Content Viewer・2026-11-14）
                 .accessibilityShowsLargeContentViewer()
             }
