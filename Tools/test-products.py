@@ -6,7 +6,7 @@
     python3 Tools/test-products.py unpack <包み.tar> <置き場>          # ほどいて、xctestrun の置き場を出す
     python3 Tools/test-products.py reuse <repo> <sha>                # 同じ sha のビルドだけの回の品があれば、その run の id
     python3 Tools/test-products.py intact <包み.tar>                  # 包みが終わりまで読めるか（読めなければ 1）
-    python3 Tools/test-products.py fetch <repo> <run id> <置き場>     # 成果物 test-products を REST から取り直す
+    python3 Tools/test-products.py fetch <repo> <run id> <名前> <置き場>  # 成果物を REST から落としてほどく（壊れていれば取り直す）
 
 **なぜ渡すか**: UI テストを3台の Mac に分けて同時に流す（`ios-testflight.yml`）。各台で組み直すと
 控えから戻す 2 分＋組む 6 分（run 778 の実測）がかかる。組むのは1回にして、組んだ品を成果物で渡す。
@@ -160,22 +160,27 @@ def intact(tarball):
     return path.is_file() and subprocess.run(["tar", "-tf", str(path)], capture_output=True).returncode == 0
 
 
-def fetch(repo, run_id, dest, tries=3):
-    """成果物 `test-products` を GitHub の REST から取り直す（zip の CRC を確かめてほどく）。
-    2026-12-02（札 #811・run 2129 の単体の台）: `actions/download-artifact@v4` が完了の行も digest の確かめの行も出さずに
-    「成功」で終わり、落とした包みが途中で切れていた（`Truncated tar archive`）。ほどく前に `intact` で確かめ、
-    切れていればここで取り直す"""
+def fetch(repo, run_id, name, dest, tries=3):
+    """成果物（`test-products`・`ui-plan`）を GitHub の REST から落としてほどく（zip の CRC を確かめる。包みは `intact` も）。
+    2026-12-02（札 #811・run 2129）: `actions/download-artifact@v4` で落としていたら、単体の台では 136 秒かけて
+    完了の行も digest の確かめの行も出さずに「成功」で終わり、包みが途中で切れていた（`Truncated tar archive`）。
+    UI の台でも同じ 115MB に 372 秒かかった。同じ成果物を REST の zip で落とすと、手元（Linux）で 8.6 秒だった。
+    呼ぶ所に `GH_TOKEN`（actions: read）が要る。落とした秒は `measured [products]` の行で出す"""
+    import time
     import zipfile
-    if not re.fullmatch(r"[0-9]+", run_id or "") or not re.fullmatch(r"[\w.-]+/[\w.-]+", repo or ""):
+    if not re.fullmatch(r"[0-9]+", run_id or "") or not re.fullmatch(r"[\w.-]+/[\w.-]+", repo or "") \
+            or not re.fullmatch(r"[\w.-]+", name or ""):
+        print(f"::error::成果物を落とす引数が変です: {repo} {run_id} {name}", file=sys.stderr)
         return 1
-    found = github(f"repos/{repo}/actions/runs/{run_id}/artifacts?name=test-products")
-    ids = [a["id"] for a in (found or {}).get("artifacts", []) if a.get("name") == "test-products" and not a.get("expired")]
+    started = time.time()
+    found = github(f"repos/{repo}/actions/runs/{run_id}/artifacts?name={name}")
+    ids = [a["id"] for a in (found or {}).get("artifacts", []) if a.get("name") == name and not a.get("expired")]
     if not ids:
-        print("::error::取り直す成果物 test-products が見つかりません", file=sys.stderr)
+        print(f"::error::成果物 {name} が run {run_id} に見つかりません", file=sys.stderr)
         return 1
     dest = pathlib.Path(dest)
     dest.mkdir(parents=True, exist_ok=True)
-    archive = dest / "test-products.zip"
+    archive = dest / f".{name}.zip"
     for attempt in range(1, tries + 1):
         with open(archive, "wb") as out:
             got = subprocess.run(["gh", "api", f"repos/{repo}/actions/artifacts/{ids[0]}/zip"], stdout=out)
@@ -183,14 +188,15 @@ def fetch(repo, run_id, dest, tries=3):
             if got.returncode == 0:
                 with zipfile.ZipFile(archive) as zipped:
                     zipped.extractall(dest)  # 読みながら CRC を確かめる（切れていれば例外）
-                if intact(dest / "test-products.tar"):
-                    print(f"成果物 test-products を取り直しました（{attempt} 回目）")
+                if name != "test-products" or intact(dest / "test-products.tar"):
+                    print(f"measured [products] {name} を落とした {time.time() - started:.1f}s（{attempt} 回目）")
                     return 0
+                print(f"::warning::{name} の {attempt} 回目は包みが途中で切れていました", file=sys.stderr)
         except (zipfile.BadZipFile, OSError) as error:
-            print(f"::warning::取り直し {attempt} 回目が壊れていました: {error}", file=sys.stderr)
+            print(f"::warning::{name} の {attempt} 回目が壊れていました: {error}", file=sys.stderr)
         finally:
             archive.unlink(missing_ok=True)
-    print("::error::成果物 test-products を壊れずに取れませんでした", file=sys.stderr)
+    print(f"::error::成果物 {name} を壊れずに落とせませんでした", file=sys.stderr)
     return 1
 
 
@@ -201,8 +207,8 @@ def main():
         return unpack(sys.argv[2], sys.argv[3])
     if len(sys.argv) == 3 and sys.argv[1] == "intact":
         return 0 if intact(sys.argv[2]) else 1
-    if len(sys.argv) == 5 and sys.argv[1] == "fetch":
-        return fetch(sys.argv[2], sys.argv[3], sys.argv[4])
+    if len(sys.argv) == 6 and sys.argv[1] == "fetch":
+        return fetch(sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5])
     if len(sys.argv) == 4 and sys.argv[1] == "reuse":
         print(reuse(sys.argv[2], sys.argv[3]))
         return 0
