@@ -4273,7 +4273,8 @@ final class ScreenshotTests: JPUITestCase {
         shoot(app, "67a-ホーム（旅の最中の札と＋）")
         XCTAssertGreaterThanOrEqual(post.frame.width, 44, "「＋」の当たりが 44pt 未満")
         XCTAssertGreaterThanOrEqual(post.frame.height, 44, "「＋」の当たりが 44pt 未満")
-        let card = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "旅の最中")).firstMatch
+        // 札の眉の読み上げ（2026-12-02 に「旅の最中」から「旅の途中」へ。アプリの中の同じ意味の言葉 `TravelStory.onTheRoad` にそろえた）
+        let card = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "旅の途中")).firstMatch
         guard card.waitForExistence(timeout: 5), card.isHittable else {
             note(app, "旅の最中の札", "札が押せない")
             return
@@ -5019,6 +5020,30 @@ final class ScreenshotTests: JPUITestCase {
         XCTAssertTrue(app.staticTexts["登録すると、選んだ場所を地図と旅行プランで見られます"].firstMatch.waitForExistence(timeout: 5),
                       "登録の側の上の一言が登録の文でない（払う画面）")
         shoot(app, "66d-撮影スポットを払う（ログインの板の登録の側）")
+    }
+
+    /// **ホームの上の札の眉（文字 xxxLarge）**（2026-12-02 確かめ役の指摘）。眉を日本語にしたので、いちばん大きな字（AX の手前）で
+    /// 眉が札の外へはみ出さないかを絵で見る。見積もりは `HomeTopCard.seasonCardEyebrow` の注記（375pt で9字まで）。
+    /// 小さい機種では `screens` に `小さい画面` を足して流す。未ログインで札を左へ送り、1枚ずつ撮る。出なければ撮らずに抜ける
+    func testCapturesHomeTopCardsLargeText() {
+        let app = launchSignedOutHome(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXXL",
+                                       "-journey-photo-spot-swipe-started", "NO"])
+        defer { app.terminate() }
+        let entry = app.buttons["home.spotSwipe"].firstMatch
+        guard entry.waitForExistence(timeout: 30) else { return }
+        Thread.sleep(forTimeInterval: 3)
+        let window = app.windows.firstMatch.frame
+        print("measured [topcard-large] window=\(window) entry=\(entry.frame)")
+        shoot(app, "66l-ホームの上の札（文字 xxxLarge・1枚目）")
+        // 札の行を横に送る。`swipeLeft()` は札を押したと取られて選ぶ画面が開いた（run 2069 の3枚目）ので、札の右端から左端へ速く引く
+        for index in 2...3 {
+            let from = entry.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5))
+            let to = entry.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.5))
+            from.press(forDuration: 0.01, thenDragTo: to, withVelocity: .fast, thenHoldForDuration: 0)
+            Thread.sleep(forTimeInterval: 2)
+            guard !app.descendants(matching: .any)["tripPicker.card"].firstMatch.exists else { return }
+            shoot(app, "66l-ホームの上の札（文字 xxxLarge・\(index)枚目）")
+        }
     }
 
     /// ホームの上の札の出典の行の幅（渡された幅・全文の要る幅）と札の背を書き出す（`home.topCard.probe`・2026-11-14）。
@@ -6770,7 +6795,7 @@ final class ScreenshotTests: JPUITestCase {
         shoot(app, "102i-使い方（アプリの中の Safari）")
     }
 
-    /// **データの出典**（2026-11-19・`LegalLinksView`・`DataSources`）: 設定 → 利用規約、プライバシーポリシー の下の
+    /// **データの出典**（2026-11-19・`LegalLinksView`・`DataSources`）: 設定 → 利用規約とプライバシーポリシー の下の
     /// 「データの出典」に、国土数値情報・総務省のコード・Natural Earth の3行。行は必ずある——無ければ落とす。押せる行が 44pt 未満なら落とす
     func testCapturesSettingsDataSources() {
         let app = launchTrunk(["-JPPreviewTrunk", "YES"])
@@ -6783,14 +6808,14 @@ final class ScreenshotTests: JPUITestCase {
         scrollTo(gear, in: app)
         gear.tap()
         let legal = app.buttons["settings.legal"].firstMatch
-        guard legal.waitForExistence(timeout: 10) else { return XCTFail("設定に「利用規約、プライバシーポリシー」の行が無い") }
+        guard legal.waitForExistence(timeout: 10) else { return XCTFail("設定に「利用規約とプライバシーポリシー」の行が無い") }
         var swipes = 0
         while !legal.isHittable || legal.frame.maxY > app.windows.firstMatch.frame.maxY - 60, swipes < 10 {
             app.swipeUp()
             Thread.sleep(forTimeInterval: 1)
             swipes += 1
         }
-        guard legal.isHittable else { return XCTFail("「利用規約、プライバシーポリシー」の行に届かない") }
+        guard legal.isHittable else { return XCTFail("「利用規約とプライバシーポリシー」の行に届かない") }
         legal.tap()
         for id in ["legal.terms", "legal.privacy", "legal.source.ksj", "legal.license.ksj", "legal.source.soumu",
                    "legal.source.naturalEarth"] {

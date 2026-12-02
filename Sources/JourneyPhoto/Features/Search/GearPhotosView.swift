@@ -14,6 +14,6 @@ struct GearPhotosView: View {
                                note: L("焦点距離 \(section.group.range)", "\(section.group.range)"),
                                photos: section.photos,
                                lede: section.group.note,
-                               eyebrow: "GEAR", eyebrowSpoken: L("機材", "Gear"))
+                               eyebrow: L("機材", "GEAR"), eyebrowSpoken: L("機材", "Gear"))
     }
 }

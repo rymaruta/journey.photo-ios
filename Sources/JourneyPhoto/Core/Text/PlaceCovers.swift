@@ -26,8 +26,15 @@ struct PlaceCover: Equatable, Identifiable {
     /// ライセンスの文面。パブリックドメインは無い
     var licenseURL: URL? { Self.licenseURL(license) }
 
-    /// 出典の1行（「写真: 作者 / ライセンス」・スポットの写真と同じ形 `SpotImage.credit`）
-    var credit: String { L("写真: \(author) / \(license)", "Photo: \(author) / \(license)") }
+    /// 元の写真を 4:3 に切り抜いたか（元の縦横の比が 4:3 でない写真。`croppedAssets`）
+    var cropped: Bool { Self.croppedAssets.contains(asset) }
+
+    /// 出典の1行（「写真: 作者 / ライセンス」・スポットの写真と同じ形 `SpotImage.credit`）。
+    /// 切り抜いた写真は「一部を切り抜き」と書く（CC BY・CC BY-SA は手を加えたことを示す条件がある）
+    var credit: String {
+        let base = L("写真: \(author) / \(license)", "Photo: \(author) / \(license)")
+        return cropped ? base + L(" / 一部を切り抜き", " / cropped") : base
+    }
 
     /// 出典の1行から開ける先（出典のページ → ライセンスの文面）
     var creditLinks: [CreditLink] {
@@ -52,6 +59,18 @@ struct PlaceCover: Equatable, Identifiable {
     /// 見どころの写真（「季節で探す」の札）
     static func sight(_ sight: SpotSight) -> PlaceCover? {
         sights.first { $0.key == sight.rawValue }
+    }
+
+    /// 「季節で探す」の札の写真。季節の札は、その季節の見どころの写真を使い回す（冬は雪景色、春は桜、秋は紅葉）。
+    /// 夏は見どころが無いので、夏に撮られた千葉県の札の写真（大山千枚田）を使う（同じ写真を2つ持たない）
+    static func filter(_ filter: SpotListFilter) -> PlaceCover? {
+        switch filter {
+        case .sight(let s): return sight(s)
+        case .season(.winter): return sight(.snow)
+        case .season(.spring): return sight(.sakura)
+        case .season(.autumn): return sight(.koyo)
+        case .season(.summer): return prefecture("千葉県")
+        }
     }
 
     /// 県の写真（JIS の順・富山県と鳥取県は無い）
@@ -191,6 +210,16 @@ struct PlaceCover: Equatable, Identifiable {
         PlaceCover(key: "沖縄県", asset: "prefcover-okinawa", spot: "川平湾",
                    author: "Tokyo-Good", license: "CC BY-SA 4.0",
                    page: "https://commons.wikimedia.org/wiki/File:Kabira-Bay-Kabira-park-2019.jpg"),
+    ]
+
+    /// 元の縦横の比が 4:3 でなく、札に合わせて切り抜いた写真（2026-12-02 に Commons の元の大きさで確かめた）
+    static let croppedAssets: Set<String> = [
+        "prefcover-aomori", "prefcover-iwate", "prefcover-yamagata", "prefcover-fukushima", "prefcover-tochigi",
+        "prefcover-gunma", "prefcover-saitama", "prefcover-niigata", "prefcover-ishikawa", "prefcover-fukui",
+        "prefcover-yamanashi", "prefcover-nagano", "prefcover-shizuoka", "prefcover-shiga", "prefcover-kyoto",
+        "prefcover-wakayama", "prefcover-shimane", "prefcover-kagawa", "prefcover-ehime", "prefcover-kochi",
+        "prefcover-fukuoka", "prefcover-kumamoto", "prefcover-oita", "prefcover-kagoshima",
+        "sightcover-sakura", "sightcover-koyo",
     ]
 
     /// 見どころの写真

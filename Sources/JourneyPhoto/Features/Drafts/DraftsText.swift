@@ -249,7 +249,7 @@ enum DraftsText {
     }
     /// 枠の読み上げの説明（押すと一覧・長押しで操作）
     static var tileHint: String {
-        L("開くと下書きの一覧。長押しで続きから編集、削除", "Opens all drafts. Touch and hold to continue editing or delete.")
+        L("開くと下書きの一覧。長押しで続きから編集または削除", "Opens all drafts. Touch and hold to continue editing or delete.")
     }
 
     /// 作る画面の上の入口（「下書き n ›」）の読み上げ

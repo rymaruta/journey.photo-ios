@@ -10,7 +10,7 @@ final class PlaceSearchTests: XCTestCase {
     private func spot(_ slug: String, name: String, reading: String? = nil, prefecture: String = "北海道",
                       city: String? = nil, category: String? = nil, lat: Double = 43, lng: Double = 141,
                       stage: String = "published", photo: Bool = false, seasons: [(String, String)] = [],
-                      sights: [String]? = nil) throws -> OfficialSpot {
+                      sights: [String]? = nil, seasonKinds: [String]? = nil) throws -> OfficialSpot {
         var fields = ["\"spotId\":\"sp_\(slug)\"", "\"slug\":\"\(slug)\"", "\"name\":\"\(name)\"", "\"stage\":\"\(stage)\"",
                       "\"coords\":{\"lat\":\(lat),\"lng\":\(lng)}"]
         if let reading { fields.append("\"reading\":\"\(reading)\"") }
@@ -23,6 +23,8 @@ final class PlaceSearchTests: XCTestCase {
             fields.append("\"seasonalGuide\":[" + seasons.map { "{\"season\":\"\($0.0)\",\"text\":\"\($0.1)\"}" }.joined(separator: ",") + "]")
         }
         if let sights { fields.append("\"sights\":[" + sights.map { "\"\($0)\"" }.joined(separator: ",") + "]") }
+        // 索引の季節の印（鍵は `seasons`・`OfficialSpot.seasonKinds`）
+        if let seasonKinds { fields.append("\"seasons\":[" + seasonKinds.map { "\"\($0)\"" }.joined(separator: ",") + "]") }
         return try JSONDecoder.api.decode(OfficialSpot.self, from: Data(("{" + fields.joined(separator: ",") + "}").utf8))
     }
 
@@ -92,12 +94,24 @@ final class PlaceSearchTests: XCTestCase {
         XCTAssertEqual(PrefectureAreas.area(of: "沖縄県")?.name, "沖縄")
         XCTAssertEqual(PrefectureAreas.area(of: "鹿児島県")?.name, "九州")
         XCTAssertNil(PrefectureAreas.area(of: "イヴリーヌ県"))
-        // 地図と索引の鍵（8つの区分）は変えない。画面の地方はどれも8つの区分のどれか1つの中
-        XCTAssertEqual(PrefectureRegions.all.count, 8)
-        for area in PrefectureAreas.all {
-            XCTAssertEqual(Set(area.prefectures.compactMap { PrefectureRegions.region(of: $0)?.name }).count, 1,
-                           "\(area.name) が8地方区分をまたいだ")
+    }
+
+    /// 全国の一覧の跳ぶチップも同じ9地方（九州と沖縄を分ける・2026-12-02 に地方の表を1つにまとめた）
+    func testNationalJumpsSplitKyushuAndOkinawa() {
+        let sections = RegionList.prefectures.map { name in
+            RegionList.Section(key: .prefecture(name), isCurrent: false, photos: [], spots: [])
         }
+        let jumps = SpotPrefectureIndex.jumps(sections).map(\.id)
+        XCTAssertTrue(jumps.contains("九州") && jumps.contains("沖縄"), "九州と沖縄が1つのチップ: \(jumps)")
+        XCTAssertFalse(jumps.contains { $0.contains("・") })
+    }
+
+    /// 「47都道府県」の跳ぶチップの最後は「海外」。いちばん下まで流したら海外に印
+    func testCurrentAreaIncludesAbroad() {
+        let names = PrefectureAreas.all.map(\.name) + ["海外"]
+        XCTAssertEqual(PrefectureAreas.current(tops: [:], line: 80, atEnd: true, names: names), "海外")
+        XCTAssertEqual(PrefectureAreas.current(tops: ["沖縄": -300, "海外": 40], line: 80, atEnd: false, names: names), "海外")
+        XCTAssertEqual(PrefectureAreas.current(tops: ["沖縄": 40, "海外": 400], line: 80, atEnd: false, names: names), "沖縄")
     }
 
     /// 中部の中は 北陸、甲信越、東海 の小見出し。中部の9県をちょうど1回ずつ
@@ -180,6 +194,16 @@ final class PlaceSearchTests: XCTestCase {
         XCTAssertTrue(r.places.contains { $0.city == "京都市東山区" }, "市町村の頭で当たらない")
     }
 
+    /// ローマ字で「ちょうどその県」とみなすのは、全部が合うときだけ（頭の4字では組み合わせの段を出さない）
+    func testExactPrefectureNeedsWholeRomaji() throws {
+        XCTAssertEqual(SearchSuggestions.exactPrefecture("kyoto"), "京都府")
+        XCTAssertEqual(SearchSuggestions.exactPrefecture("hokkaido"), "北海道")
+        XCTAssertEqual(SearchSuggestions.exactPrefecture("tokyoto"), "東京都")
+        XCTAssertNil(SearchSuggestions.exactPrefecture("toky"), "頭の4字で東京都と決めた")
+        XCTAssertNil(SearchSuggestions.exactPrefecture("hokk"), "頭の4字で北海道と決めた")
+        XCTAssertNil(SearchSuggestions.build("toky aki", index: try index(), month: 12).combo, "途中の字で組み合わせの段を出した")
+    }
+
     /// 「hokkaido」「hokkaidou」「ほっか」「北海」が同じ北海道に当たる
     func testHokkaidoByRomajiKanaKanji() throws {
         let idx = try index()
@@ -224,6 +248,19 @@ final class PlaceSearchTests: XCTestCase {
         XCTAssertEqual(r.places.map(\.prefecture), ["京都府"])
         XCTAssertTrue(r.spots.isEmpty)
         XCTAssertEqual(SearchSuggestions.build("きょうと あき", index: try index(), month: 12).combo?.filter, .season(.autumn))
+    }
+
+    /// 索引に見どころの印がまだ無い間は、「京都 紅葉」を京都の「秋に楽しめる」に替える（0件の一覧へ連れて行かない）
+    func testComboFallsBackToSeasonWithoutSights() throws {
+        let idx = SearchSuggestions.Index(spots: [
+            try spot("k1", name: "k1", prefecture: "京都府", seasonKinds: ["autumn"]),
+            try spot("k2", name: "k2", prefecture: "京都府", seasonKinds: ["spring", "autumn"]),
+        ])
+        let r = SearchSuggestions.build("京都 紅葉", index: idx, month: 12)
+        XCTAssertEqual(r.combo, SearchSuggestions.Combo(prefecture: "京都府", filter: .season(.autumn), count: 2))
+        let one = SearchSuggestions.build("もみじ", index: idx, month: 12)
+        XCTAssertEqual(one.seasons.map(\.filter), [.season(.autumn)], "印の無い見どころを0件のまま出した")
+        XCTAssertEqual(one.seasons.first?.title.text, L("秋に楽しめる", "Enjoy in autumn"))
     }
 
     /// 季節の段（1語で季節や見どころの頭）。0件の季節は出さない
@@ -278,17 +315,25 @@ final class PlaceSearchTests: XCTestCase {
         XCTAssertTrue(SpotListRules.chips([], month: 12).isEmpty)
     }
 
-    /// 見どころの印が無い行は、季節の案内の文から読む（配る側が印を載せるまでの形）
-    func testSightsFallBackToGuideText() throws {
+    /// 見どころは索引の印（`sights`）だけで読む。案内の文（「雪の」「しだれ桜」）からは読まない
+    /// （2026-12-02 確かめ役の指摘: 詳細を読んだ数で件数と一覧が変わっていた）
+    func testSightsComeOnlyFromIndexMarks() throws {
         let marked = try spot("m", name: "m", seasons: [("spring", "ふつう")], sights: ["sakura"])
-        XCTAssertEqual(SpotSight.sights(of: marked), [.sakura], "印があるのに文を読んだ")
-        let text = try spot("t", name: "t", seasons: [("spring", "しだれ桜が見事"), ("autumn", "紅葉の名所"), ("winter", "雪景色")])
-        XCTAssertEqual(SpotSight.sights(of: text), [.sakura, .koyo, .snow])
-        let wrongSeason = try spot("w", name: "w", seasons: [("summer", "桜の葉が茂る")])
-        XCTAssertTrue(SpotSight.sights(of: wrongSeason).isEmpty, "夏の文の「桜」を桜の見どころにした")
+        XCTAssertEqual(SpotSight.sights(of: marked), [.sakura])
+        let text = try spot("t", name: "t", seasons: [("spring", "しだれ桜が見事"), ("autumn", "紅葉の名所"), ("winter", "雪の夜")])
+        XCTAssertTrue(SpotSight.sights(of: text).isEmpty, "案内の文から見どころを読んだ")
     }
 
-    /// おすすめ: 写真がある → いまの季節の案内がある → 読みの順。名前順: 読みの順。近い順: いる所から
+    /// 季節は索引の季節の印で当てる。詳細を重ねても（案内の文が増えても）答えは同じ
+    func testSeasonMatchUsesIndexMarks() throws {
+        let indexed = try spot("i", name: "i", seasonKinds: ["winter"])
+        XCTAssertTrue(SpotListFilter.season(.winter).matches(indexed))
+        let detailed = indexed.merged(with: try spot("i", name: "i", seasons: [("summer", "夏")]))
+        XCTAssertTrue(SpotListFilter.season(.winter).matches(detailed), "詳細を重ねたら冬から外れた")
+        XCTAssertFalse(SpotListFilter.season(.summer).matches(detailed), "詳細を重ねたら夏に入った")
+    }
+
+    /// おすすめ: 写真がある → いまの季節の案内がある → 読みの順。名前順: 読みの順。近い順: 現在地から
     func testSorts() throws {
         let spots = try listSpots()
         XCTAssertEqual(SpotListRules.sorted(spots, by: .recommended, month: 12, here: nil).map(\.spot.slug), ["b", "a", "c", "d"])
@@ -346,6 +391,13 @@ final class PlaceSearchTests: XCTestCase {
         XCTAssertEqual(store.slugs(userId: "u2"), [], "別の人の見た所が混ざった")
         let spots = [try spot("s10", name: "残る"), try spot("s24", name: "下書き", stage: "review")]
         XCTAssertEqual(RecentSpotsStore.shown(["gone", "s24", "s10"], in: spots).map(\.slug), ["s10"])
+        // 「×」で1つ、「すべて消す」で全部
+        XCTAssertFalse(store.remove("s10", userId: "u1").contains("s10"))
+        XCTAssertEqual(store.slugs(userId: "u1").count, 19)
+        store.remember("other", userId: "u2")
+        store.removeAll(userId: "u1")
+        XCTAssertEqual(store.slugs(userId: "u1"), [])
+        XCTAssertEqual(store.slugs(userId: "u2"), ["other"], "別の人の見た所まで消した")
     }
 
     // MARK: - 行きたい
@@ -370,39 +422,90 @@ final class PlaceSearchTests: XCTestCase {
             try spot("c", name: "c", prefecture: "京都府", stage: "review", sights: ["sakura"]),
         ])
         XCTAssertEqual(counts.prefectures, ["北海道": 1, "京都府": 1], "下書きを数えた")
-        XCTAssertEqual(counts.sightTiles(month: 12).map(\.sight), [.snow, .koyo], "0件の見どころの札を出した")
-        XCTAssertTrue(SearchPlaceCounts().sightTiles(month: 12).isEmpty, "数える前に札を出した")
+        XCTAssertEqual(counts.seasonTiles(month: 12).map(\.filter), [.sight(.snow), .sight(.koyo)], "0件の見どころの札を出した")
+        XCTAssertTrue(SearchPlaceCounts().seasonTiles(month: 12).isEmpty, "数える前に札を出した")
     }
 
-    // MARK: - 画面のつなぎ（Linux では描けないので、決まりを通っているかを見る）
-
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/" + path), encoding: .utf8)
-    }
-
-    /// 探すは、欄を押した後は候補（キーボードが下りても候補のまま）。札6つは季節の表と県を開いた回数から。
-    /// 積む画面は1つの道（`SearchDestination`）
-    func testSearchViewWiring() throws {
-        let search = try source("Features/Search/SearchView.swift")
-        XCTAssertTrue(search.contains("if suggesting {\n"), "候補を焦点で出し分けている（流すと候補が消える）")
-        XCTAssertFalse(search.contains("if fieldFocused {"), "候補を焦点で出し分けている")
-        XCTAssertTrue(search.contains("SearchPlacesSection(prefectures: PlaceTilePicker.pick(month: month, counts: placeViews),"))
-        XCTAssertTrue(search.contains(".navigationDestination(item: $destination)"))
-        XCTAssertTrue(search.contains("RecentSpotsStore.shown(recentSpotSlugs, in: officialSpots)"), "消された観光スポットを最近見た所に出す")
-        // 候補は主スレッドの外で作る（3,000件を超える行に当てる）
-        XCTAssertTrue(search.contains("SearchSuggestions.build(text, index: index, month: month)"))
-        let list = try source("Features/Search/PlaceSpotListView.swift")
-        XCTAssertTrue(list.contains("PrefectureViewLog().record(p, userId: auth.userId)"), "県を開いた回数を数えていない")
-        XCTAssertTrue(list.contains(".onChange(of: state.sort) { _, sort in SpotListSortStore().save(sort, userId: auth.userId) }"))
-        let spot = try source("Features/Spots/OfficialSpotView.swift")
-        XCTAssertTrue(spot.contains("if !spot.isDraft { RecentSpotsStore().remember(spot.slug, userId: auth.userId) }"),
-                      "観光スポットの頁が最近見た所に覚えない")
-        XCTAssertTrue(spot.contains("showWishNotice(outcome)"), "行きたいの知らせに一手を付けていない")
-        let account = try source("Core/Storage/AccountLocalData.swift")
-        for store in ["PrefectureViewLog", "RecentSpotsStore", "SpotListSortStore"] {
-            XCTAssertTrue(account.contains("\(store)(defaults: defaults).removeData(for: userId)"), "退会で \(store) を消さない")
+    /// 索引に見どころの印が無い間は、季節の札（今の季節から3つ・0件は出さない）。名前は「冬に楽しめる」
+    func testSeasonTilesWithoutSightMarks() throws {
+        let counts = SearchPlaceCounts.count([
+            try spot("a", name: "a", seasonKinds: ["winter", "spring"]),
+            try spot("b", name: "b", seasonKinds: ["autumn"]),
+            try spot("c", name: "c", seasonKinds: ["summer"]),
+        ])
+        XCTAssertEqual(counts.seasonTiles(month: 12).map(\.filter), [.season(.winter), .season(.spring), .season(.summer)])
+        XCTAssertEqual(counts.seasonTiles(month: 9).map(\.filter), [.season(.autumn), .season(.winter), .season(.spring)])
+        XCTAssertEqual(SpotListFilter.season(.winter).tileTitle, L("冬に楽しめる", "Enjoy in winter"))
+        XCTAssertEqual(PlaceSpotListView.filteredTitle(.season(.winter)), L("冬に楽しめる観光スポット", "Spots to enjoy in winter"))
+        let empty = SearchPlaceCounts.count([try spot("x", name: "x", seasonKinds: ["winter"])])
+        XCTAssertEqual(empty.seasonTiles(month: 12).map(\.filter), [.season(.winter)], "0件の季節の札を出した")
+        // 札の写真は季節ごとに1枚（夏は千葉の千枚田）
+        for season in ShootingTime.Season.allCases {
+            XCTAssertNotNil(PlaceCover.filter(.season(season)), "\(season) の札に写真が無い")
         }
+    }
+
+    // MARK: - 一覧を作る（`SpotListBuild`）
+
+    /// 県の一覧は、その県の公開中の行だけ。季節のチップと行は同じ入力から作る。季節の一覧は県のチップで絞れる
+    func testListBuild() throws {
+        let spots = try listSpots() + [
+            try spot("k", name: "か", reading: "か", prefecture: "京都府", seasonKinds: ["winter"]),
+            try spot("r", name: "下書き", prefecture: "北海道", stage: "review"),
+        ]
+        func input(_ kind: SpotListKind, state: SpotListState = SpotListState(), chip: String? = nil) -> SpotListBuild.Input {
+            SpotListBuild.Input(kind: kind, state: state, prefectureChip: chip, month: 12, here: nil,
+                                generation: 0, spotsGeneration: 0, hasSource: true, aliasesCount: 0)
+        }
+        let hokkaido = SpotListBuild.make(spots, input: input(.prefecture("北海道")), aliases: [:])
+        XCTAssertEqual(hokkaido.total, 4, "下書きか別の県を数えた")
+        XCTAssertEqual(hokkaido.rows.map(\.spot.slug), ["b", "a", "c", "d"])
+        XCTAssertEqual(hokkaido.seasonChips.first?.count, 4)
+        var winter = SpotListState()
+        winter.choose(.season(.winter))
+        XCTAssertEqual(SpotListBuild.make(spots, input: input(.prefecture("北海道"), state: winter), aliases: [:]).rows.count,
+                       hokkaido.seasonChips.first { $0.filter == .season(.winter) }?.count)
+        let season = SpotListBuild.make(spots, input: input(.filtered(.season(.winter))), aliases: [:])
+        XCTAssertEqual(Set(season.prefectureChips.map(\.prefecture)), ["北海道", "京都府"])
+        let kyoto = SpotListBuild.make(spots, input: input(.filtered(.season(.winter)), chip: "京都府"), aliases: [:])
+        XCTAssertEqual(kyoto.rows.map(\.spot.slug), ["k"])
+        XCTAssertEqual(kyoto.total, season.total, "県のチップで題の件数まで変わった")
+        let matched = SpotListBuild.make(spots, input: input(.matched(query: "x", slugs: ["d", "a"])), aliases: [:])
+        XCTAssertEqual(matched.rows.map(\.spot.slug), ["d", "a"], "候補と同じ並びにならない")
+    }
+
+    // MARK: - 退会と取り消し
+
+    /// 退会で、探すが覚えたもの（県を開いた回数・最近見た観光スポット・並び）を消す
+    @MainActor
+    func testAccountRemovalClearsPlaceMemory() throws {
+        let d = try defaults()
+        PrefectureViewLog(defaults: d).record("北海道", userId: "u1")
+        RecentSpotsStore(defaults: d).remember("otaru", userId: "u1")
+        SpotListSortStore(defaults: d).save(.name, userId: "u1")
+        AccountLocalData.remove(userId: "u1", username: nil, defaults: d,
+                                draftDirectory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        XCTAssertTrue(PrefectureViewLog(defaults: d).counts(userId: "u1").isEmpty, "退会で県を開いた回数が残る")
+        XCTAssertTrue(RecentSpotsStore(defaults: d).slugs(userId: "u1").isEmpty, "退会で最近見た所が残る")
+        XCTAssertEqual(SpotListSortStore(defaults: d).load(userId: "u1"), .recommended, "退会で並びが残る")
+    }
+
+    /// 取り消せる裏の処理: 呼んだ側を取り消すと、作っている途中の物も取り消しを受け取る
+    func testOffMainCancelsWork() async {
+        let started = Locked(false)
+        let task = Task {
+            await OffMain.run { () -> Bool in
+                started.value = true
+                for _ in 0..<500 {
+                    if Task.isCancelled { return true }
+                    Thread.sleep(forTimeInterval: 0.01)
+                }
+                return false
+            }
+        }
+        for _ in 0..<500 where !started.value { try? await Task.sleep(nanoseconds: 10_000_000) }
+        task.cancel()
+        let sawCancel = await task.value
+        XCTAssertTrue(sawCancel, "取り消しが裏の処理に届かない")
     }
 }

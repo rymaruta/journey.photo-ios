@@ -69,13 +69,13 @@ enum SpotPrefectureIndex {
 
     static func jumps(_ national: [RegionList.Section]) -> [Jump] {
         var out: [Jump] = []
-        for region in PrefectureRegions.all {
-            let names = Set(region.prefectures)
+        for area in PrefectureAreas.all {
+            let names = Set(area.prefectures)
             if let first = national.first(where: { section in
                 if case .prefecture(let name) = section.key { return names.contains(name) }
                 return false
             }) {
-                out.append(Jump(id: region.name, title: PrefectureRegions.displayName(region),
+                out.append(Jump(id: area.name, title: area.title,
                                 target: first.id, targetTitle: first.title))
             }
         }

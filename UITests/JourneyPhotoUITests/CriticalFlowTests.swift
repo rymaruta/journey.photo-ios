@@ -1569,7 +1569,7 @@ final class CriticalFlowTests: JPUITestCase {
         add(shot)
         // もう一度押すと外れ、「元に戻す」（ダイアログは出さない）
         wish.tap()
-        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier == 'toast.action' AND label == '元に戻す'"))
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier == 'toast.undo' AND label == '元に戻す'"))
             .firstMatch.waitForExistence(timeout: 10), "外したのに「元に戻す」が無い")
         XCTAssertEqual(app.alerts.count, 0, "確かめのダイアログを出した")
 

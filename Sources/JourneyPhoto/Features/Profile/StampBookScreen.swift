@@ -484,7 +484,7 @@ struct StampBookPageView: View {
         .navigationBarTitleDisplayMode(.inline)
         .navigationDestination(isPresented: $browsing) {
             if let prefecture {
-                PlaceSpotListView(kind: .prefecture(prefecture), spots: spots, photos: [], photosKnown: false)
+                PlaceSpotListView(kind: .prefecture(prefecture), spots: spots, photos: [], photosKnown: false, countsView: false)
             }
         }
         .sheet(item: $opened) { stamp in

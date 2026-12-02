@@ -4,8 +4,9 @@ import SwiftUI
 ///
 /// - 47の県を**写真の札**で北から並べる（最初の画面の札と同じ `PlaceTile`・3列）。押すとその県の一覧（`PlaceSpotListView`）
 /// - 地方は9つ（`PrefectureAreas`）。中部の中は小見出しで 北陸、甲信越、東海。北海道と沖縄は横長の札1枚（見出しなし）
-/// - 上に地方へ跳ぶチップ（横に送る・流しても上に残る）。**今見ている地方のチップに印**を付け、印のチップが見える所まで帯を送る
-/// - 頭の右に「全国の一覧」（県と国の見出しで閉じた一覧・`OfficialSpotIndexView(.all)`）、最後に「海外」
+/// - 上に地方へ移動するチップ（横に送る・流しても上に残る）。**今見ている地方のチップに印**を付け、印のチップが見える所まで帯を送る
+/// - 頭の右に「全国の一覧」（県と国の見出しで閉じた一覧・`OfficialSpotIndexView(.all)`）、最後に「海外」（跳ぶチップにも「海外」）
+/// - 索引を読めなかったときは、その場に「もう一度」（`ErrorBanner`）
 /// - 戻ったら見ていた位置のまま（画面が持ち続ける）
 ///
 /// 押す回数: 前は 探す → 地方のチップ → 県の札（6つに入らない県も同じ）。今は 探す → 「47都道府県から選ぶ」→ 県の札
@@ -38,21 +39,12 @@ struct PrefectureGridView: View {
 
     private var source: [OfficialSpot] { index.spots ?? spots }
 
-    /// 県ごとの観光スポットの数（公開中だけ）。索引がまだ無ければ nil（札は骨格）
-    private var counts: [String: Int]? {
-        guard !source.isEmpty else { return nil }
-        var out: [String: Int] = [:]
-        for spot in source where !spot.isDraft {
-            if let p = spot.region?.prefecture, RegionList.prefectures.contains(p) { out[p, default: 0] += 1 }
-        }
-        return out
-    }
+    /// 県ごとの観光スポットの数と海外の数（公開中だけ）。**索引が替わったときだけ、主スレッドの外で数える**
+    /// （流すたびに全件を数え直さない）。数える前は nil（札は骨格）
+    @State private var tally: PrefectureTally?
 
-    private var abroadCount: Int {
-        source.reduce(0) { n, spot in
-            !spot.isDraft && spot.isAbroad ? n + 1 : n
-        }
-    }
+    private var counts: [String: Int]? { tally?.prefectures }
+    private var abroadCount: Int { tally?.abroad ?? 0 }
 
     var body: some View {
         let counts = counts
@@ -60,6 +52,14 @@ struct PrefectureGridView: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
                     header(total: counts.map { $0.values.reduce(0, +) })
+                    if source.isEmpty && index.failed {
+                        ErrorBanner(title: Labels.Common.loadFailed, message: Labels.Common.checkConnection,
+                                    isBusy: index.loading) {
+                            Task { await index.load(environment: environment, force: true) }
+                        }
+                        .padding(.bottom, JPSpace.s)
+                        .accessibilityIdentifier("prefectures.retry")
+                    }
                     Section {
                         ForEach(PrefectureAreas.all) { area in
                             areaBlock(area, counts: counts)
@@ -105,6 +105,13 @@ struct PrefectureGridView: View {
             }
         }
         .task { if spots.isEmpty { await index.load(environment: environment) } }
+        .task(id: "\(index.generation)|\(spots.count)") {
+            let rows = source
+            guard !rows.isEmpty else { return }
+            let next = await OffMain.run { PrefectureTally(rows) }
+            guard !Task.isCancelled else { return }
+            tally = next
+        }
     }
 
     // MARK: - 頭と跳ぶチップ
@@ -118,10 +125,6 @@ struct PrefectureGridView: View {
             if let total {
                 Text(PlaceSpotListView.countLine(total))
                     .font(JPFont.footnote.monospacedDigit())
-                    .foregroundStyle(WebTheme.text2)
-            } else if index.failed {
-                Text(Labels.Common.loadFailed)
-                    .font(JPFont.footnote)
                     .foregroundStyle(WebTheme.text2)
             }
         }
@@ -137,10 +140,18 @@ struct PrefectureGridView: View {
                 HStack(spacing: JPSpace.xs) {
                     ForEach(PrefectureAreas.all) { area in
                         PillChip(title: area.title, selected: area.name == current) {
-                            jump(to: area, proxy)
+                            jump(to: area.name, proxy)
                         }
                         .id("chip." + area.name)
                         .accessibilityIdentifier("prefectures.jump.\(area.name)")
+                    }
+                    // 海外（観光スポットがあるときだけ・最後の段へ跳ぶ）
+                    if abroadCount > 0 {
+                        PillChip(title: L("海外", "Overseas"), selected: current == Self.abroad) {
+                            jump(to: Self.abroad, proxy)
+                        }
+                        .id("chip." + Self.abroad)
+                        .accessibilityIdentifier("prefectures.jump.abroad")
                     }
                 }
                 .padding(.horizontal, JPSpace.gutter)
@@ -157,14 +168,22 @@ struct PrefectureGridView: View {
         .overlay(alignment: .bottom) { Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline) }
         .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { barHeight = $0 }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(L("地方へ跳ぶ", "Jump to region"))
+        .accessibilityLabel(L("地方へ移動", "Go to region"))
     }
 
-    private func jump(to area: PrefectureAreas.Area, _ proxy: ScrollViewProxy) {
+    /// 海外の段とチップの名前（地方の名前と重ならない）
+    static let abroad = "海外"
+
+    /// 跳ぶチップの並び（地方と、観光スポットがあれば海外）
+    private var jumpNames: [String] {
+        PrefectureAreas.all.map(\.name) + (abroadCount > 0 ? [Self.abroad] : [])
+    }
+
+    private func jump(to name: String, _ proxy: ScrollViewProxy) {
         tops.jumpedAt = Date()
-        current = area.name
+        current = name
         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.3)) {
-            proxy.scrollTo("area." + area.name, anchor: .top)
+            proxy.scrollTo("area." + name, anchor: .top)
         }
     }
 
@@ -172,7 +191,7 @@ struct PrefectureGridView: View {
     private func track() {
         if let at = tops.jumpedAt, Date().timeIntervalSince(at) < 0.6 { return }
         let next = PrefectureAreas.current(tops: tops.values, line: barHeight + 24,
-                                           atEnd: tops.end < viewport)
+                                           atEnd: tops.end < viewport, names: jumpNames)
         if next != current { current = next }
     }
 
@@ -247,6 +266,17 @@ struct PrefectureGridView: View {
     private var overseas: some View {
         let n = abroadCount
         if n > 0 {
+            // 跳んだ先の目印（地方の段と同じ）
+            Color.clear
+                .frame(height: barHeight)
+                .id("area." + Self.abroad)
+                .padding(.top, -barHeight)
+                .accessibilityHidden(true)
+                .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .named(Self.space)).minY }) { y in
+                    tops.values[Self.abroad] = y + barHeight
+                    track()
+                }
+                .onDisappear { tops.values[Self.abroad] = nil }
             HStack(alignment: .firstTextBaseline, spacing: JPSpace.xs) {
                 Text(L("海外", "Overseas"))
                     .font(JPFont.rowTitle)
@@ -277,6 +307,8 @@ final class SpotIndexHolder: ObservableObject {
     @Published private(set) var spots: [OfficialSpot]?
     @Published private(set) var failed = false
     @Published private(set) var loading = false
+    /// 中身が替わった回数（一覧を作り直す合図。配列を比べずに済む）
+    @Published private(set) var generation = 0
 
     func load(environment: AppEnvironment, force: Bool = false) async {
         guard !loading else { return }
@@ -284,6 +316,7 @@ final class SpotIndexHolder: ObservableObject {
         defer { loading = false }
         do {
             spots = try await environment.spots.fetchIndex(force: force)
+            generation += 1
             failed = false
         } catch {
             if !(error is CancellationError) { failed = true }
@@ -291,5 +324,8 @@ final class SpotIndexHolder: ObservableObject {
     }
 
     /// 詳細を重ねた索引に入れ替える（一覧の行の写真）
-    func replace(_ next: [OfficialSpot]) { spots = next }
+    func replace(_ next: [OfficialSpot]) {
+        spots = next
+        generation += 1
+    }
 }

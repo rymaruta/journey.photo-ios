@@ -169,8 +169,8 @@ struct PlaceCoverCreditsSheet: View {
         NavigationStack {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    Text(L("札の写真は Wikimedia Commons の作例です。押すと出典のページとライセンスを開けます。",
-                           "Tile photos are from Wikimedia Commons. Tap one to open its source page and license."))
+                    Text(L("この画面の写真は Wikimedia Commons から使っています。押すと出典のページとライセンスを開けます。",
+                           "Photos on this screen are from Wikimedia Commons. Tap one to open its source page and license."))
                         .font(JPFont.footnote)
                         .foregroundStyle(WebTheme.text2)
                         .fixedSize(horizontal: false, vertical: true)

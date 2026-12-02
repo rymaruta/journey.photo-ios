@@ -1,10 +1,10 @@
 import Foundation
 
-/// 探すの「47都道府県」の画面の地方の分け方（札 #797・2026-12-02 owner 決定）。**画面に出すためだけの区分**。
+/// 地方の分け方（札 #797・2026-12-02 owner 決定）。**アプリの地方の表はこれ1つ**（2026-12-02 確かめ役の指摘で、
+/// 8つの区分の `PrefectureRegions` をここにまとめた）。
 ///
-/// - 地方は9つ: 北海道、東北、関東、中部、近畿、中国、四国、九州、沖縄。ふだん使われる8地方区分（`PrefectureRegions`）の
-///   「九州・沖縄」から沖縄を分けた形。**地図と索引の鍵（`PrefectureRegions.Region.name`）は変えない**——
-///   行った県マップ・スタンプ帳・観光スポットの一覧の跳ぶチップは、今までどおり8つの区分の名前で持つ
+/// - 地方は9つ: 北海道、東北、関東、中部、近畿、中国、四国、九州、沖縄。ふだん使われる8地方区分の「九州・沖縄」から
+///   沖縄を分けた形。探すの「47都道府県」、全国の一覧の跳ぶチップ、行った県の一覧、スタンプ帳の朱肉の色が同じ表を読む
 /// - 中部（9県）だけは、中を小見出しで3つに分ける: 北陸（富山、石川、福井）、甲信越（新潟、長野、山梨）、東海（岐阜、静岡、愛知）。
 ///   旅行では北陸、甲信越、東海で考える人が多い（じゃらん、楽天トラベルのエリアの分け方も同じ）。1つの塊だと3段の札が続き、
 ///   どこに何があるか分かりにくい。三重県は8地方区分どおり近畿のまま（地方のチップの「近畿」で探す人を迷わせない）。
@@ -56,7 +56,7 @@ enum PrefectureAreas {
         Area(name: "沖縄", english: "Okinawa", range: 46..<47),
     ]
 
-    /// 県の画面の地方。日本の県でなければ nil
+    /// 県の地方。日本の県でなければ nil
     static func area(of prefecture: String) -> Area? {
         guard let index = RegionList.prefectures.firstIndex(of: prefecture) else { return nil }
         return all.first { $0.range.contains(index) }
@@ -65,11 +65,13 @@ enum PrefectureAreas {
     /// 「47都道府県」の画面で今見ている地方（跳ぶチップの印）。`tops` は地方の段の上端（窓の中・上が 0）。
     /// **上端が `line`（チップの帯の下＋少し）より上に来た地方のうち、いちばん下の地方**。どれもまだなら最初の地方。
     /// いちばん下まで流したら（`atEnd`）最後の地方（沖縄は短く、上端が線まで上がらないことがある）
-    static func current(tops: [String: CGFloat], line: CGFloat, atEnd: Bool) -> String {
-        if atEnd, let last = all.last { return last.name }
-        var picked = all[0].name
-        for area in all {
-            if let y = tops[area.name], y <= line { picked = area.name }
+    /// `names` は跳ぶチップの並び（地方と「海外」）
+    static func current(tops: [String: CGFloat], line: CGFloat, atEnd: Bool,
+                        names: [String] = all.map(\.name)) -> String {
+        if atEnd, let last = names.last { return last }
+        var picked = names.first ?? all[0].name
+        for name in names {
+            if let y = tops[name], y <= line { picked = name }
         }
         return picked
     }

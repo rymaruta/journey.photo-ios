@@ -192,7 +192,7 @@ enum TrunkLidCopy {
     static func hint(_ p: Double) -> String {
         if p <= 0.02 { return L("トランクを押すと、ふたが開きます", "Tap the trunk to open the lid") }
         // 2つの手は改行で分ける（区切りの記号を使わない）
-        if p >= 0.98 { return L("押すと手に取れます\nふたを上へ払うと閉じます", "Tap to pick up\nSwipe the lid up to close it") }
+        if p >= 0.98 { return L("押すと手に取れます\nふたを上へスワイプすると閉じます", "Tap to pick up\nSwipe the lid up to close it") }
         return TrunkLid.hint(p)
     }
 

@@ -50,7 +50,8 @@ enum SearchSuggestions {
     }
 
     struct SpotHit: Equatable, Identifiable {
-        let spot: OfficialSpot
+        /// 詳細を重ねたら差し替える（写真を出す・`Result.withDetails`）
+        var spot: OfficialSpot
         let match: Match
         let title: Marked
         /// 2行目（名前で当たったときは「県　市町村」、読みとローマ字で当たったときは読みかローマ字）
@@ -79,6 +80,18 @@ enum SearchSuggestions {
         /// 当たった観光スポットの全部（「すべて見る」の先）
         var allSpots: [OfficialSpot] = []
         var seasons: [Seasonal] = []
+
+        /// 段に出す観光スポットに、詳細を重ねた行を差し替える（写真を出す）。当たった順と太字はそのまま
+        func withDetails(_ rows: [OfficialSpot]) -> Result {
+            let byId = Dictionary(rows.filter { !$0.isIndexOnly }.map { ($0.spotId, $0) }, uniquingKeysWith: { a, _ in a })
+            var next = self
+            next.spots = spots.map { hit in
+                var hit = hit
+                if let row = byId[hit.spot.spotId] { hit.spot = row }
+                return hit
+            }
+            return next
+        }
 
         /// 索引から作る段が1つも無い（画面は人の段も見て「合う物が無い」を決める）
         var isEmpty: Bool { combo == nil && places.isEmpty && spots.isEmpty && seasons.isEmpty }
@@ -181,9 +194,14 @@ enum SearchSuggestions {
                 || token == reading || token == PrefectureAreas.shortReading(reading) {
                 return name
             }
-            if KanaRomaji.isRomaji(token), token.count > 3,
-               KanaRomaji.fold(KanaRomaji.romaji(reading)).hasPrefix(KanaRomaji.fold(token)) {
-                return name
+            // ローマ字は**全部が合うときだけ**（「kyoto」「kyotofu」）。頭の数字だけで県と決めない
+            // （2026-12-02 確かめ役の指摘: 「toky」で東京都、「hokk」で北海道と決めて、組み合わせの段を出していた）
+            if KanaRomaji.isRomaji(token) {
+                let folded = KanaRomaji.fold(token)
+                if folded == KanaRomaji.fold(KanaRomaji.romaji(reading))
+                    || folded == KanaRomaji.fold(KanaRomaji.romaji(PrefectureAreas.shortReading(reading))) {
+                    return name
+                }
             }
         }
         return nil
@@ -205,8 +223,16 @@ enum SearchSuggestions {
 
     private static func combo(_ tokens: [String], index: Index) -> Combo? {
         guard let p = tokens.lazy.compactMap(exactPrefecture).first,
-              let filter = tokens.lazy.compactMap(exactFilter).first else { return nil }
+              let typed = tokens.lazy.compactMap(exactFilter).first else { return nil }
+        let filter = usable(typed, index: index)
         return Combo(prefecture: p, filter: filter, count: index.count(filter, prefecture: p))
+    }
+
+    /// 見どころの印が索引にまだ無い間は、見どころをその季節に替える（「京都 紅葉」→ 京都の「秋に楽しめる」）。
+    /// 0件の見どころの一覧へ連れて行かない
+    static func usable(_ filter: SpotListFilter, index: Index) -> SpotListFilter {
+        if case .sight(let sight) = filter, index.count(filter) == 0 { return .season(sight.season) }
+        return filter
     }
 
     // MARK: - 場所
@@ -248,10 +274,14 @@ enum SearchSuggestions {
             case .sight(let s): words = s.words
             }
             guard words.map(KanaRomaji.normalized).contains(where: { !$0.isEmpty && $0.hasPrefix(needle) }) else { return nil }
-            let count = index.count(filter)
+            let target = usable(filter, index: index)
+            let count = index.count(target)
             guard count > 0 else { return nil }
-            return Seasonal(filter: filter, count: count, title: mark(filter.label, needle))
+            // 見どころを季節に替えたときは、打った字に当たる所が無いので太字なし
+            let title = target == filter ? mark(filter.tileTitle, needle) : .plain(target.tileTitle)
+            return Seasonal(filter: target, count: count, title: title)
         }
+        .reduce(into: [Seasonal]()) { out, row in if !out.contains(where: { $0.filter == row.filter }) { out.append(row) } }
     }
 
     // MARK: - 観光スポット
@@ -259,7 +289,9 @@ enum SearchSuggestions {
     private static func spots(_ needle: String, roman: Bool, index: Index) -> [SpotHit] {
         let folded = KanaRomaji.fold(needle)
         var found: [(Index.Row, Match)] = []
-        for row in index.rows {
+        for (i, row) in index.rows.enumerated() {
+            // 次の字を打って取り消された（`OffMain.run`）。前の字の分を最後まで作らない
+            if i % 256 == 0, Task.isCancelled { return [] }
             let match: Match?
             if row.name.hasPrefix(needle) { match = .namePrefix }
             else if !row.reading.isEmpty, row.reading.hasPrefix(needle) { match = .readingPrefix }
@@ -270,14 +302,13 @@ enum SearchSuggestions {
             else { match = nil }
             if let match { found.append((row, match)) }
         }
-        let ja = Locale(identifier: "ja_JP")
         return found
             .sorted { a, b in
                 if a.1 != b.1 { return a.1 < b.1 }
                 let (pa, pb) = (a.0.spot.hasPhoto, b.0.spot.hasPhoto)
                 if pa != pb { return pa }
                 let ka = a.0.spot.reading ?? a.0.spot.name, kb = b.0.spot.reading ?? b.0.spot.name
-                let order = ka.compare(kb, locale: ja)
+                let order = ka.compare(kb, locale: SpotListRules.japanese)
                 return order != .orderedSame ? order == .orderedAscending : a.0.spot.spotId < b.0.spot.spotId
             }
             .map { row, match in

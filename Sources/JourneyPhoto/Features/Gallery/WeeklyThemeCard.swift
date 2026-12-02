@@ -53,7 +53,7 @@ struct WeeklyThemeCard: View {
         let participants = WeeklyTheme.participants(theme, photos: photos)
         VStack(alignment: .leading, spacing: JPSpace.xxs) {
             // 眉ラベル。札の地は黒なので真鍮。タグは右に添え書き
-            JPEyebrowLine("THIS WEEK", spoken: L("今週のお題", "This week's theme"),
+            JPEyebrowLine(L("今週のお題", "THIS WEEK"), spoken: L("今週のお題", "This week's theme"),
                           trailing: "#\(theme.tag)")
 
             HStack(alignment: .center, spacing: JPSpace.xs) {

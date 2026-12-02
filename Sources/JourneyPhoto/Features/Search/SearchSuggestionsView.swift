@@ -20,7 +20,8 @@ struct SearchSuggestionsView: View {
     /// 欄が空のときの県のチップ（最初の画面の札6つと同じ）
     let picks: [String]
     let counts: [String: Int]?
-    let sights: [(sight: SpotSight, count: Int)]
+    /// 「季節で探す」と同じ札（見どころか季節・0件は渡さない・`SearchPlaceCounts.seasonTiles`）
+    let sights: [(filter: SpotListFilter, count: Int)]
     let recentSpots: [OfficialSpot]
     let recentWords: [String]
     let open: (SearchDestination) -> Void
@@ -53,7 +54,7 @@ struct SearchSuggestionsView: View {
     @ViewBuilder
     private var blank: some View {
         row(icon: .symbol("location.fill", round: true), title: Text(L("近くの観光スポット", "Spots near you")),
-            sub: Text(L("いる所から近い順", "Closest first")), identifier: "search.suggest.near") { open(.near) }
+            sub: Text(L("現在地から近い順", "Closest first")), identifier: "search.suggest.near") { open(.near) }
         heading(L("場所から探す", "Browse by place"))
         chips {
             ForEach(picks, id: \.self) { p in
@@ -66,9 +67,9 @@ struct SearchSuggestionsView: View {
         if !sights.isEmpty {
             heading(L("季節", "Seasons"))
             chips {
-                ForEach(sights, id: \.sight) { item in
-                    PillChip(title: item.sight.label, count: item.count, selected: false) { open(.filtered(.sight(item.sight))) }
-                        .accessibilityIdentifier("search.suggest.sight.\(item.sight.rawValue)")
+                ForEach(sights, id: \.filter) { item in
+                    PillChip(title: item.filter.tileTitle, count: item.count, selected: false) { open(.filtered(item.filter)) }
+                        .accessibilityIdentifier("search.suggest.sight.\(SearchSightsSection.identifier(item.filter))")
                 }
             }
         }
@@ -100,7 +101,7 @@ struct SearchSuggestionsView: View {
                         title: Text(PrefectureAreas.displayName(combo.prefecture)).bold()
                             + Text(L("と", " and ")) + Text(combo.filter.label).bold(),
                         kind: L("都道府県と季節", "Place and season"),
-                        sub: Text(L("\(combo.filter.label)の案内がある観光スポット", "Spots with \(combo.filter.label.lowercased()) notes")),
+                        sub: Text(PlaceSpotListView.filteredTitle(combo.filter)),
                         count: combo.count, identifier: "search.suggest.combo") {
                         open(.prefecture(combo.prefecture, filter: combo.filter))
                     }
@@ -133,7 +134,7 @@ struct SearchSuggestionsView: View {
                     heading(L("季節", "Seasons"))
                     ForEach(result.seasons) { item in
                         row(icon: .symbol("leaf", round: false), title: marked(item.title), kind: L("季節", "Season"),
-                            sub: Text(L("案内がある観光スポット", "Spots with notes")), count: item.count,
+                            sub: Text(PlaceSpotListView.filteredTitle(item.filter)), count: item.count,
                             identifier: "search.suggest.season") { open(.filtered(item.filter)) }
                     }
                 }

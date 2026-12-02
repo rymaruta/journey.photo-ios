@@ -497,7 +497,7 @@ private struct NotificationRow: View {
                     }
                     // 新しいメダルは眉ラベル（黒地の上なので真鍮・板 15）
                     if notification.kind == .badge {
-                        Text("NEW MEDAL")
+                        Text(eyebrow: L("新しいメダル", "NEW MEDAL"))
                             .jpEyebrow()
                             .foregroundStyle(WebTheme.accent)
                             .accessibilityLabel(L("新しいメダル", "New medal"))

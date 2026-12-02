@@ -1397,7 +1397,7 @@ struct StoryViewerView: View {
         // 画面いっぱいの1つの要素にして、上下に払う操作で選ぶ
         .accessibilityElement()
         .accessibilityLabel(storyAccessibilityLabel)
-        .accessibilityHint(L("上下に払って、次へ、前へ、一時停止を選べます",
+        .accessibilityHint(L("上下にスワイプして、次へ、前へ、一時停止を選べます",
                              "Swipe up or down to choose next, previous or pause"))
         // 「次へ」は右を押したときと同じ判定（返信を打っている間は閉じるだけ）
         .accessibilityAction(named: L("次へ", "Next")) { forward() }

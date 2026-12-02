@@ -6,14 +6,14 @@ import Foundation
 /// どの入口から来ても同じ形にする（`CollectionPhotosScreen`）。
 enum CollectionScreen {
 
-    /// 題の上の眉（v2 の板 TagPhotos の「TAG」・2026-10-14）。**何で集めた一覧か**を先に読ませる。
+    /// 題の上の眉（v2 の板 TagPhotos の「TAG」・2026-10-14。2026-12-02 から日本語の表示は「タグ」など日本語・Web と同じ）。**何で集めた一覧か**を先に読ませる。
     /// 集約の種類が無い入口（色・機材・いまの季節）は、呼ぶ側が渡す（`CollectionPhotosScreen.eyebrow`）
     static func eyebrow(for kind: PhotoQuery.Collection?) -> (text: String, spoken: String)? {
         switch kind {
-        case .tag: return ("TAG", L("タグ", "Tag"))
-        case .location: return ("PLACE", L("撮影地", "Place"))
-        case .category: return ("CATEGORY", L("カテゴリ", "Category"))
-        case .camera: return ("CAMERA", L("カメラ", "Camera"))
+        case .tag: return (L("タグ", "TAG"), L("タグ", "Tag"))
+        case .location: return (L("撮影地", "PLACE"), L("撮影地", "Place"))
+        case .category: return (L("カテゴリ", "CATEGORY"), L("カテゴリ", "Category"))
+        case .camera: return (L("カメラ", "CAMERA"), L("カメラ", "Camera"))
         case nil: return nil
         }
     }

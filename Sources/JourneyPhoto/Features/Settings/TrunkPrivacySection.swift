@@ -258,9 +258,8 @@ struct TrunkPrivacyPreview: View {
                                 ownerName: profile?.name, parts: figure.parts, width: 84, tagPicks: figure.tagPicks)
                         .frame(width: 84, height: 70, alignment: .topLeading)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(TheirTrunkText.cardEyebrow)
+                        Text(eyebrow: TheirTrunkText.cardEyebrow)
                             .font(JPFont.eyebrow)
-                            .tracking(11 * 0.12)
                             .foregroundStyle(WebTheme.accent)
                         Text(TrunkText.info(figure.model).name)
                             .font(JPFont.display(15, relativeTo: .subheadline))

@@ -200,9 +200,8 @@ struct TrunkOpenView: View {
             let overflows = TrunkLid.overflows(width: width, height: room)
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(spacing: 0) {
-                    Text(TrunkText.eyebrow(model, theirs: theirs != nil))
+                    Text(eyebrow: TrunkText.eyebrow(model, theirs: theirs != nil))
                         .font(JPFont.eyebrow)
-                        .tracking(11 * 0.12)
                         .foregroundStyle(WebTheme.accent)
                         .lineLimit(1)
                         .padding(.top, 4)
@@ -587,9 +586,8 @@ struct TrunkOpenView: View {
         VStack(spacing: 0) {
             ScrollView {
                 VStack(spacing: 0) {
-                    Text(TrunkText.eyebrow(model, theirs: theirs != nil))
+                    Text(eyebrow: TrunkText.eyebrow(model, theirs: theirs != nil))
                         .font(JPFont.eyebrow)
-                        .tracking(11 * 0.12)
                         .foregroundStyle(WebTheme.accent)
                         .lineLimit(1)
                         .padding(.top, 4)
@@ -863,7 +861,7 @@ private struct StageAccessibility: ViewModifier {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(label)
                 .accessibilityValue(value)
-                .accessibilityHint(L("上下に払うと、ふたを開け閉めします", "Swipe up or down to open or close the lid"))
+                .accessibilityHint(L("上下にスワイプすると、ふたを開け閉めします", "Swipe up or down to open or close the lid"))
                 .accessibilityAdjustableAction { direction in
                     switch direction {
                     case .increment: onAdjust(true)

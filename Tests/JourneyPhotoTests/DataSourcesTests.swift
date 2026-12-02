@@ -1,7 +1,7 @@
 import XCTest
 @testable import JourneyPhoto
 
-/// 設定 → 利用規約、プライバシーポリシー の「データの出典」（2026-11-19・`DataSources`・`LegalLinksView`）
+/// 設定 → 利用規約とプライバシーポリシー の「データの出典」（2026-11-19・`DataSources`・`LegalLinksView`）
 final class DataSourcesTests: XCTestCase {
     private static let root = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -48,7 +48,7 @@ final class DataSourcesTests: XCTestCase {
     func testLegalScreenShowsTheSourcesSection() throws {
         let view = try String(contentsOf: Self.root.appendingPathComponent("Sources/JourneyPhoto/Features/Settings/LegalLinksView.swift"),
                               encoding: .utf8)
-        XCTAssertTrue(view.contains("SettingsPage(L(\"利用規約、プライバシーポリシー\""))
+        XCTAssertTrue(view.contains("SettingsPage(L(\"利用規約とプライバシーポリシー\""))
         XCTAssertTrue(view.contains("SettingsGroup(L(\"データの出典\", \"Data sources\"))"))
         XCTAssertTrue(view.contains("ForEach(Array(DataSources.all.enumerated())"))
         XCTAssertTrue(view.contains("Link(destination: source.url)"))

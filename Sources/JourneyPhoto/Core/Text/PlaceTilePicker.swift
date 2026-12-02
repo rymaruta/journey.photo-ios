@@ -60,30 +60,72 @@ enum PlaceTilePicker {
     }
 }
 
-/// 場所の札と季節の札の件数（公開中の観光スポット・札 #797）。**索引が替わったときだけ数える**（`SearchView`）。
+/// 場所の札と季節の札の件数（公開中の観光スポット・札 #797）。**索引が替わったときだけ、主スレッドの外で数える**（`SearchView`）。
 /// 読み込む前は nil（札の件数は骨格・「0件」と言わない）
-struct SearchPlaceCounts: Equatable {
+struct SearchPlaceCounts: Equatable, Sendable {
     /// 県 → 観光スポットの数
     var prefectures: [String: Int]?
-    /// 見どころ → 観光スポットの数
+    /// 見どころ → 観光スポットの数（索引の `sights` の印で数える）
     var sights: [SpotSight: Int]?
+    /// 季節 → 季節の案内がある観光スポットの数（索引の季節の印で数える・`SpotListFilter.matches`）
+    var seasons: [ShootingTime.Season: Int]?
+
+    /// 「季節で探す」に並べる札の数（3列で1段）
+    static let tileCount = 3
 
     static func count(_ spots: [OfficialSpot]) -> SearchPlaceCounts {
         var byPrefecture: [String: Int] = [:]
         var bySight: [SpotSight: Int] = [:]
+        var bySeason: [ShootingTime.Season: Int] = [:]
         for spot in spots where !spot.isDraft {
             if let p = spot.region?.prefecture, RegionList.prefectures.contains(p) { byPrefecture[p, default: 0] += 1 }
             for sight in SpotSight.sights(of: spot) { bySight[sight, default: 0] += 1 }
+            for season in ShootingTime.Season.allCases where SpotListFilter.season(season).matches(spot) {
+                bySeason[season, default: 0] += 1
+            }
         }
-        return SearchPlaceCounts(prefectures: byPrefecture, sights: bySight)
+        return SearchPlaceCounts(prefectures: byPrefecture, sights: bySight, seasons: bySeason)
     }
 
-    /// 「季節で探す」に並べる見どころ（月で回した順・**0件は出さない**）。数える前は空
-    func sightTiles(month: Int) -> [(sight: SpotSight, count: Int)] {
-        guard let sights else { return [] }
-        return SpotSight.ordered(month: month).compactMap { s in
-            let n = sights[s] ?? 0
-            return n > 0 ? (sight: s, count: n) : nil
+    /// 「季節で探す」に並べる札（**0件は出さない**・数える前は空）。
+    /// - 索引に見どころの印（`sights`）があれば、桜、紅葉、雪景色（月で回した順）
+    /// - 印がまだ無い間は、季節の札（「冬に楽しめる」など）を**今の季節から3つ**（12月なら 冬、春、夏）。
+    ///   2026-12-02 判断（確かめ役の指摘）: 印が届くまで見どころの札は出さない。季節の印は索引にあるので、
+    ///   詳細を読んだ数で件数が変わらない
+    func seasonTiles(month: Int) -> [(filter: SpotListFilter, count: Int)] {
+        if let sights, sights.values.contains(where: { $0 > 0 }) {
+            return SpotSight.ordered(month: month).compactMap { s in
+                let n = sights[s] ?? 0
+                return n > 0 ? (filter: .sight(s), count: n) : nil
+            }
+        }
+        guard let seasons else { return [] }
+        let all = ShootingTime.Season.allCases
+        let now = PlaceTilePicker.season(month: month)
+        let start = all.firstIndex(of: now) ?? 0
+        return (0..<all.count)
+            .map { all[(start + $0) % all.count] }
+            .compactMap { s in
+                let n = seasons[s] ?? 0
+                return n > 0 ? (filter: .season(s), count: n) : nil
+            }
+            .prefix(Self.tileCount)
+            .map { $0 }
+    }
+}
+
+/// 「47都道府県」の画面の数（県ごとの観光スポットの数と海外の数・公開中だけ）。索引が替わったときだけ数える
+struct PrefectureTally: Equatable, Sendable {
+    var prefectures: [String: Int] = [:]
+    var abroad = 0
+
+    init(_ spots: [OfficialSpot]) {
+        for spot in spots where !spot.isDraft {
+            if let p = spot.region?.prefecture, RegionList.prefectures.contains(p) {
+                prefectures[p, default: 0] += 1
+            } else if spot.isAbroad {
+                abroad += 1
+            }
         }
     }
 }

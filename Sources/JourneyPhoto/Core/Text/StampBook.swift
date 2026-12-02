@@ -243,10 +243,11 @@ enum StampFrame: String, Equatable, Sendable, CaseIterable {
     }
 }
 
-/// 朱肉の色（地方で8色＋海外）。0xRRGGBB。紙（`paper`）の上に置く色で、黒い地の上には置かない
+/// 朱肉の色（地方の色＋海外）。0xRRGGBB。紙（`paper`）の上に置く色で、黒い地の上には置かない
 enum StampInk {
-    /// 地方ごとの色（`PrefectureRegions.all` と同じ並び: 北海道、東北、関東、中部、近畿、中国、四国、九州と沖縄）。案の頁の模型と同じ値
-    static let byRegion: [UInt32] = [0x2F4E8C, 0x2D6E62, 0x5A3F85, 0x86562A, 0xB8342C, 0x8C2A48, 0x1E6C87, 0xBF5418]
+    /// 地方ごとの色（`PrefectureAreas.all` と同じ並び: 北海道、東北、関東、中部、近畿、中国、四国、九州、沖縄）。案の頁の模型と同じ値。
+    /// 2026-12-02 に地方の表を1つ（9つ）にまとめた。沖縄は前と同じ色（九州と同じ朱）のまま——押したスタンプの色を変えない
+    static let byRegion: [UInt32] = [0x2F4E8C, 0x2D6E62, 0x5A3F85, 0x86562A, 0xB8342C, 0x8C2A48, 0x1E6C87, 0xBF5418, 0xBF5418]
     static let abroad: UInt32 = 0x34302B
 
     /// 紙の色（帳面の地）・紙の二段目（スタンプの無い県）・紙の線（点線の丸）・墨（紙の上の字）
@@ -257,8 +258,8 @@ enum StampInk {
     static let sumiSoft: UInt32 = 0x6B6255
 
     static func color(prefecture: String?) -> UInt32 {
-        guard let prefecture, let region = PrefectureRegions.region(of: prefecture),
-              let index = PrefectureRegions.all.firstIndex(of: region), index < byRegion.count else { return abroad }
+        guard let prefecture, let area = PrefectureAreas.area(of: prefecture),
+              let index = PrefectureAreas.all.firstIndex(of: area), index < byRegion.count else { return abroad }
         return byRegion[index]
     }
 }

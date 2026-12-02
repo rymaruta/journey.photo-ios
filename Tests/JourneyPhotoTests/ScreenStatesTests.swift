@@ -264,7 +264,7 @@ final class ScreenStatesTests: XCTestCase {
     /// 探す: 場所の札の件数は読み込み中は骨格（札は写真のまま）・失敗は帯。電波が無いときは上に帯（札 #797）
     func testSearchStates() throws {
         let search = try source("Features/Search/SearchView.swift")
-        let places = slice(search, from: "private var placesSection: some View {", to: "private var recentSpots: [OfficialSpot] {")
+        let places = slice(search, from: "private var placesSection: some View {", to: "private func refreshRecentSpots(")
         assertInOrder(["counts: spotIndexLoad == .loading ? nil : placeCounts.prefectures", "loading: spotIndexLoad == .loading",
                        "if spotIndexLoad == .failed, !connectivity.isOffline {", "JPStateBand(kind: .partial"],
                       in: places, "場所の段の状態")

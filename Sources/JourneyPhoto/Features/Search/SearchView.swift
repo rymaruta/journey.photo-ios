@@ -84,6 +84,11 @@ struct SearchView: View {
     @State private var placeViews: [String: Int] = [:]
     /// 最近見た観光スポット（slug・`RecentSpotsStore`）
     @State private var recentSpotSlugs: [String] = []
+    /// 最近見た観光スポットの行（索引にある物だけ）。**覚えた所を読み直したとき・索引が替わったときだけ作る**
+    /// （body のたびに索引の辞書を作らない・`refreshRecentSpots`）
+    @State private var recentSpots: [OfficialSpot] = []
+    /// 場所の札と季節の札の件数を数え直す合図（索引が替わった回数。数えるのは主スレッドの外）
+    @State private var placeCountGeneration = 0
     /// 探すから積む画面（最初の画面の段と候補・`SearchDestination`）
     @State private var destination: SearchDestination?
     /// 撮影スポットの側で当たるものがある時間帯（`ShootingTime.dayParts(photos: [], spots: officialSpots)`）。
@@ -187,7 +192,8 @@ struct SearchView: View {
                         // **何も打っていないときは「発見」の顔**（板 11）。段の並びは
                         // `SearchDiscovery`、段の間は v2 で 32（`JPSpace.section`・板は 36）
                         ForEach(model.discovery(hasQuiz: quiz != nil, hasRecentSpots: !recentSpots.isEmpty,
-                                                hasSights: !placeCounts.sightTiles(month: month).isEmpty)) { section in
+                                                hasSights: !placeCounts.seasonTiles(month: month).isEmpty
+                                                    || !availableDayParts.isDisjoint(with: SearchSightsSection.shownDayParts))) { section in
                             discoverySection(section)
                         }
                     } else {
@@ -293,7 +299,9 @@ struct SearchView: View {
         .onChange(of: officialSpots) { old, spots in
             // 書き換わった回数と時間を語ごとに数える（UI テストのときだけ・2026-11-14 札 #590）
             PerfRecorder.shared.searchSpotsChanged {
-                placeCounts = SearchPlaceCounts.count(spots)
+                // 札の件数は主スレッドの外で数える（`placeCountGeneration` の task）
+                placeCountGeneration += 1
+                refreshRecentSpots(in: spots)
                 spotDayParts = ShootingTime.dayParts(photos: [], spots: spots)
                 // 当てる材料が替わったときだけ、語で当てる索引を作り直す（詳細を重ねただけでは作り直さない・札 #590）
                 if !SearchSpotHits.sameMaterial(old, spots) { spotMaterialGeneration += 1 }
@@ -302,24 +310,40 @@ struct SearchView: View {
         .onChange(of: spotAliases) { _, _ in
             spotMaterialGeneration += 1
         }
+        // 場所の札と季節の札の件数（札 #797）。索引が替わったときだけ、主スレッドの外で数える
+        .task(id: placeCountGeneration) {
+            let spots = officialSpots
+            guard !spots.isEmpty else { return }
+            let counted = await OffMain.run { SearchPlaceCounts.count(spots) }
+            guard !Task.isCancelled else { return }
+            placeCounts = counted
+        }
         // 打っている途中の候補の材料（札 #797）。当てる材料が替わったときだけ、主スレッドの外で作る
         .task(id: spotMaterialGeneration) {
             let spots = officialSpots
             guard !spots.isEmpty else { return }
-            let built = await Task.detached(priority: .userInitiated) { SearchSuggestions.Index(spots: spots) }.value
+            let built = await OffMain.run { SearchSuggestions.Index(spots: spots) }
             guard !Task.isCancelled else { return }
             suggestIndex = built
         }
-        // 打つたびに候補を作り直す（主スレッドの外・3,000件を超える行に当てる）。欄を押している間だけ
+        // 打つたびに候補を作り直す（主スレッドの外・3,000件を超える行に当てる）。欄を押している間だけ。
+        // 次の字を打ったら、前の字の分は取り消す（`OffMain.run`）
         .task(id: SuggestNeed(query: query, focused: suggesting, ready: suggestIndex != nil)) {
             guard suggesting, let index = suggestIndex else { return }
             let text = query, month = month
-            let built = await Task.detached(priority: .userInitiated) {
-                SearchSuggestions.build(text, index: index, month: month)
-            }.value
+            let built = await OffMain.run { SearchSuggestions.build(text, index: index, month: month) }
             guard !Task.isCancelled else { return }
             suggestions = built
             suggestionsFor = text
+        }
+        // 候補の観光スポットの上位4つと最近見た観光スポットは、詳細を重ねて写真を出す（索引だけの行は写真を持たない）
+        .task(id: SpotDetailNeeds.key(placePhotoNeeds)) {
+            let needs = placePhotoNeeds
+            guard !needs.isEmpty else { return }
+            let merged = await environment.spots.withDetails(officialSpots, for: needs)
+            guard !Task.isCancelled else { return }
+            officialSpots = merged
+            suggestions = suggestions?.withDetails(merged)
         }
         // 🔴 語で当てる相手の索引（字をそろえ終えたもの）は、**語があるときだけ**、当てる材料か別名が替わったときに
         // **主スレッドの外で**作る（2026-11-13 判断・札 #590。Linux の Release で約 220ms、シミュレータでその約2倍。
@@ -968,9 +992,21 @@ struct SearchView: View {
     private func discoverySection(_ section: SearchDiscovery.Section) -> some View {
         switch section {
         case .places: placesSection
-        case .recentSpots: SearchRecentSpotsSection(spots: recentSpots, open: openDestination)
+        case .recentSpots:
+            SearchRecentSpotsSection(spots: recentSpots, open: openDestination,
+                                     onRemove: { slug in
+                                         let left = RecentSpotsStore().remove(slug, userId: auth.userId)
+                                         recentSpotSlugs = left
+                                         refreshRecentSpots(in: officialSpots, slugs: left)
+                                     },
+                                     onRemoveAll: {
+                                         RecentSpotsStore().removeAll(userId: auth.userId)
+                                         recentSpotSlugs = []
+                                         recentSpots = []
+                                     })
         case .sights:
-            SearchSightsSection(sights: placeCounts.sightTiles(month: month), open: openDestination)
+            SearchSightsSection(tiles: placeCounts.seasonTiles(month: month), dayParts: availableDayParts,
+                                open: openDestination, onDayPart: { model.select(dayPart: $0) })
                 .opacity(connectivity.isOffline && officialSpots.isEmpty ? 0.45 : 1)
         case .quiz: quizSection
         case .spots: popularSpots
@@ -1004,15 +1040,24 @@ struct SearchView: View {
         }
     }
 
-    /// 最近見た観光スポット（索引にある物だけ・消された物と下書きは出さない・`RecentSpotsStore.shown`）
-    private var recentSpots: [OfficialSpot] {
-        RecentSpotsStore.shown(recentSpotSlugs, in: officialSpots)
+    /// 最近見た観光スポットの行を作り直す（索引にある物だけ・消された物と下書きは出さない・`RecentSpotsStore.shown`）
+    private func refreshRecentSpots(in spots: [OfficialSpot], slugs: [String]? = nil) {
+        let next = RecentSpotsStore.shown(slugs ?? recentSpotSlugs, in: spots)
+        if next != recentSpots { recentSpots = next }
     }
 
     /// 最近見た所と県を開いた回数を読み直す（画面に戻ったとき・人が替わったとき）
     private func refreshPlaceMemory() {
         placeViews = PrefectureViewLog().counts(userId: auth.userId)
-        recentSpotSlugs = RecentSpotsStore().slugs(userId: auth.userId)
+        let slugs = RecentSpotsStore().slugs(userId: auth.userId)
+        recentSpotSlugs = slugs
+        refreshRecentSpots(in: officialSpots, slugs: slugs)
+    }
+
+    /// 写真を出すために詳細を重ねる行: 候補の観光スポットの上位4つ（欄を押している間）と、最近見た観光スポット（候補は2つ、段は全部）
+    private var placePhotoNeeds: [OfficialSpot] {
+        let hits = suggesting ? (suggestions?.spots.map(\.spot) ?? []) : []
+        return SpotDetailNeeds.indexOnly(hits + recentSpots)
     }
 
     /// 積む。候補からは焦点を外してから（キーボードを下ろし、戻ったときに最初の画面か結果に戻る）
@@ -1057,7 +1102,7 @@ struct SearchView: View {
             peopleSearching: typed && model.isSearching,
             picks: PlaceTilePicker.pick(month: month, counts: placeViews),
             counts: placeCounts.prefectures,
-            sights: placeCounts.sightTiles(month: month),
+            sights: placeCounts.seasonTiles(month: month),
             recentSpots: recentSpots,
             recentWords: RecentSearchesStore.shows(query: query, words: recentWords) ? recentWords : [],
             open: openDestination,
@@ -1088,7 +1133,7 @@ struct SearchView: View {
             NavigationLink {
                 DailyQuizView(photos: model.everything)
             } label: {
-                TopCardFace(eyebrow: "DAILY QUIZ", eyebrowLabel: L("今日の一問", "Today's question"),
+                TopCardFace(eyebrow: L("今日の一問", "DAILY QUIZ"), eyebrowLabel: L("今日の一問", "Today's question"),
                             title: L("この写真はどこ？", "Where is this?"),
                             line: quizAnswered
                                 ? L("答えました、明日また新しい写真", "Answered, a new photo tomorrow")
@@ -1133,7 +1178,7 @@ struct SearchView: View {
         let spots = model.popularSpots
         if !spots.isEmpty {
             VStack(alignment: .leading, spacing: JPSpace.s) {
-                sectionHeader(eyebrow: "PLACES", spoken: L("撮影地", "Places"),
+                sectionHeader(eyebrow: L("撮影地", "PLACES"), spoken: L("撮影地", "Places"),
                               title: L("人気の撮影地", "Popular places")) {
                     // 行き先はマップの札（板 11）。撮影地のピンが並ぶ
                     Button {
@@ -1193,13 +1238,13 @@ struct SearchView: View {
                 // **「おすすめ」とは書かない**——推薦の口は無く、
                 // 中身は「いまの季節のタグが付いた写真」そのもの。
                 // どのタグで集めたかは「すべて」の先の注記に出す（板 11 はこの段に説明を置かない）
-                sectionHeader(eyebrow: "THIS SEASON", spoken: L("いまの季節", "This season"),
+                sectionHeader(eyebrow: L("いまの季節", "THIS SEASON"), spoken: L("いまの季節", "This season"),
                               title: L("いまの季節の写真", "This season")) {
                     NavigationLink {
                         CollectionPhotosScreen(title: L("いまの季節の写真", "This season"),
                                                note: model.seasonalNote,
                                                photos: model.seasonalAll,
-                                               eyebrow: "THIS SEASON", eyebrowSpoken: L("いまの季節", "This season"))
+                                               eyebrow: L("いまの季節", "THIS SEASON"), eyebrowSpoken: L("いまの季節", "This season"))
                     } label: {
                         MoreLink(text: Labels.Common.seeAll)
                     }
@@ -1230,7 +1275,10 @@ struct SearchView: View {
     private var featured: some View {
         if let group = model.featured {
             VStack(alignment: .leading, spacing: JPSpace.s) {
-                sectionHeader(eyebrow: "PICKS\u{2002}\(group.label)", spoken: L("おすすめ\u{2002}\(group.label)", "Picks\u{2002}\(group.label)"),
+                // 2026-12-02 判断: 眉は「ピックアップ」、題は「おすすめ」（Web のホームの節と同じ順）。何のカテゴリかは眉の後ろに添える
+                // （「すべて見る」の行き先がそのカテゴリなので、名前を消さない。英語の表示と同じ形）
+                sectionHeader(eyebrow: L("ピックアップ\u{2002}\(group.label)", "PICKS\u{2002}\(group.label)"),
+                              spoken: L("ピックアップ\u{2002}\(group.label)", "Picks\u{2002}\(group.label)"),
                               title: L("おすすめ", "Picks")) {
                     NavigationLink {
                         TagPhotosView(kind: .category(group.id))
@@ -1304,7 +1352,7 @@ struct SearchView: View {
         let sections = model.colors
         if !sections.isEmpty {
             VStack(alignment: .leading, spacing: JPSpace.s) {
-                sectionHeader(eyebrow: "COLORS", spoken: L("色", "Colors"), title: L("色から探す", "Browse by color"))
+                sectionHeader(eyebrow: L("色", "COLORS"), spoken: L("色", "Colors"), title: L("色から探す", "Browse by color"))
                 // 丸い写真に名前（板 11）。**幅を5つに割り、左から詰めて置く**——色味は最大5つ。
                 //
                 // 2026-10-30 判断（owner 採用・#419・Search の板の③）: 以前は並んだ数で幅を割っていたので、
@@ -1371,7 +1419,7 @@ struct SearchView: View {
         let sections = model.gear
         if !sections.isEmpty {
             VStack(alignment: .leading, spacing: JPSpace.s) {
-                sectionHeader(eyebrow: "GEAR", spoken: L("機材", "Gear"), title: L("機材から探す", "Browse by gear"))
+                sectionHeader(eyebrow: L("機材", "GEAR"), spoken: L("機材", "Gear"), title: L("機材から探す", "Browse by gear"))
                 HStack(spacing: Self.gearCardSpacing) {
                     ForEach(sections) { section in
                         NavigationLink {
@@ -1981,7 +2029,7 @@ final class SearchViewModel: ObservableObject {
     /// 発見の段（`SearchDiscovery.order` の並び）。中身の無い段は出さない。
     /// - Parameter hasQuiz: 今日の一問が取れた（取れた日だけ段を置く・2026-11-12）
     /// - Parameter hasRecentSpots: 最近見た観光スポットがある（初めての人には出さない・札 #797）
-    /// - Parameter hasSights: 「季節で探す」の札が1つ以上ある（0件の札は出さない）
+    /// - Parameter hasSights: 「季節で探す」の札か、当たるものがある時間帯が1つ以上ある（0件の札は出さない）
     func discovery(hasQuiz: Bool = false, hasRecentSpots: Bool = false, hasSights: Bool = false) -> [SearchDiscovery.Section] {
         var present = Set<SearchDiscovery.Section>()
         if hasQuiz { present.insert(.quiz) }

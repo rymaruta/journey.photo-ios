@@ -15,12 +15,7 @@ import UIKit
 /// 並びは次に開いたときも同じ（近い順は覚えない・`SpotListSortStore`）
 struct PlaceSpotListView: View {
 
-    enum Kind: Hashable {
-        case prefecture(String, city: String? = nil)
-        case filtered(SpotListFilter)
-        case near
-        case matched(query: String, slugs: [String])
-    }
+    typealias Kind = SpotListKind
 
     let kind: Kind
     /// 探すが持っている観光スポットの索引（空なら自分で読む）
@@ -29,15 +24,17 @@ struct PlaceSpotListView: View {
     let photosKnown: Bool
     /// 開いたときに選んでおく季節のチップ（候補の「京都 紅葉」から）
     var initialFilter: SpotListFilter?
+    /// 県を開いた回数に数えるか（場所の札6つの選び方・`PrefectureViewLog`）。
+    /// スタンプ帳から開いたときは数えない（探すで「よく見る県」と言えるのは、探すから開いた回だけ・2026-12-02 判断）
+    var countsView = true
 
     @EnvironmentObject private var environment: AppEnvironment
     @EnvironmentObject private var auth: AuthStore
     @EnvironmentObject private var toasts: ToastCenter
-    @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @StateObject private var location = CurrentLocation()
     @State private var state = SpotListState()
-    /// 見どころの一覧の県のチップ（nil は全国）
+    /// 季節の一覧の県のチップ（nil は全国）
     @State private var prefectureChip: String?
     /// 自分で読んだ索引（`spots` が空のとき）・詳細を重ねた索引
     @StateObject private var index = SpotIndexHolder()
@@ -49,6 +46,10 @@ struct PlaceSpotListView: View {
     @State private var prepared = false
     /// みんなの「行きたい」（県の一覧の頭の3つ・2026-11-11 撮影スポットを払うの②。数が無ければ置かない）
     @State private var wants: SpotWants.File?
+    /// 出す物（範囲の件数・チップ・行）。入力が替わったときだけ主スレッドの外で作る（`SpotListBuild`）
+    @State private var built: SpotListBuild?
+    /// 探すから渡された索引が替わった回数（配列を比べずに作り直す合図）
+    @State private var spotsGeneration = 0
 
     private var month: Int { Calendar.current.component(.month, from: Date()) }
     private var source: [OfficialSpot] { index.spots ?? spots }
@@ -60,58 +61,27 @@ struct PlaceSpotListView: View {
         return nil
     }
 
-    /// この一覧の範囲の観光スポット（絞る前・下書きは除く）
-    private var scoped: [OfficialSpot] {
-        let published = source.filter { !$0.isDraft }
-        switch kind {
-        case .prefecture(let p, let city):
-            return published.filter { spot in
-                spot.region?.prefecture == p
-                    && (city.map { c in spot.region?.city.map(SpotListRules.cityName) == c } ?? true)
-            }
-        case .filtered(let filter):
-            return published.filter(filter.matches)
-        case .near:
-            guard let here else { return [] }
-            return published.filter { spot in
-                spot.coords.map { TravelDistance.kilometers(from: here, to: $0) <= OfficialSpotIndex.nearbyMaxKm } ?? false
-            }
-        case .matched(_, let slugs):
-            let order = Dictionary(slugs.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
-            return published.filter { order[$0.slug] != nil }.sorted { (order[$0.slug] ?? 0) < (order[$1.slug] ?? 0) }
-        }
-    }
-
-    private var rows: [SpotListRules.Row] {
-        var base = scoped
-        if case .filtered = kind, let p = prefectureChip { base = base.filter { $0.region?.prefecture == p } }
-        switch kind {
-        case .near:
-            return SpotListRules.sorted(SpotListRules.named(base, query: state.name, aliases: aliases),
-                                        by: .nearest, month: month, here: here)
-        case .matched:
-            // 候補と同じ並び（名前の頭で当たった物から）
-            return SpotListRules.named(base, query: state.name, aliases: aliases).map { SpotListRules.Row(spot: $0, km: nil) }
-        default:
-            return SpotListRules.rows(base, state: state, month: month, here: here, aliases: aliases)
-        }
+    /// 作り直す合図（自分で読んだ索引・探すの索引・別名のどれかが替わったら）
+    private var buildInput: SpotListBuild.Input {
+        SpotListBuild.Input(kind: kind, state: state, prefectureChip: prefectureChip, month: month, here: here,
+                            generation: index.generation, spotsGeneration: spotsGeneration,
+                            hasSource: !source.isEmpty, aliasesCount: aliases.count)
     }
 
     var body: some View {
-        let scope = scoped
-        let shown = rows
+        let list = built ?? SpotListBuild()
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
-                header(total: scope.count)
-                if showsFilterBox(scope) {
+                header(total: list.total)
+                if showsFilterBox(total: list.total) {
                     SearchBox(prompt: filterPrompt, text: $state.name, identifier: "placeList.field")
                         .padding(.horizontal, JPSpace.gutter)
                         .padding(.top, JPSpace.xs)
                         .padding(.bottom, JPSpace.xxs)
                 }
-                chips(scope)
-                if sortable, !scope.isEmpty { sortBar(count: shown.count) }
-                content(scope: scope, shown: shown)
+                chips(list)
+                if sortable, list.total > 0 { sortBar(count: list.rows.count) }
+                content(list)
             }
             .padding(.bottom, JPSpace.screenEnd)
         }
@@ -141,14 +111,23 @@ struct PlaceSpotListView: View {
         .task {
             if case .prefecture = kind { wants = await environment.spotWants.file() }
         }
+        // 入力（絞り込み・並び・県のチップ・現在地・索引）が替わったときだけ、主スレッドの外で作り直す。
+        // 作っている間は前の行を出したまま（ちらつかせない）。次の字を打ったら前の分は取り消す（`OffMain.run`）
+        .task(id: buildInput) {
+            let input = buildInput, rows = source, names = aliases
+            let next = await OffMain.run { SpotListBuild.make(rows, input: input, aliases: names) }
+            guard !Task.isCancelled else { return }
+            built = next
+        }
         // 見えた所までの行の写真（索引だけの行は写真を持たない）。重ねたら鍵が空になって止まる
-        .task(id: SpotDetailNeeds.key(detailNeeds(shown))) {
-            let needs = detailNeeds(shown)
+        .task(id: SpotDetailNeeds.key(detailNeeds(list.rows))) {
+            let needs = detailNeeds(list.rows)
             guard !needs.isEmpty else { return }
             let merged = await environment.spots.withDetails(source, for: needs)
             guard !Task.isCancelled else { return }
             index.replace(SpotDetailNeeds.overlay(source, with: merged))
         }
+        .onChange(of: spots.count) { _, _ in spotsGeneration += 1 }
         .onChange(of: location.state) { _, next in locationChanged(next) }
         .onChange(of: state.sort) { _, sort in SpotListSortStore().save(sort, userId: auth.userId) }
     }
@@ -164,11 +143,10 @@ struct PlaceSpotListView: View {
         }
     }
 
-    /// 季節の一覧の題。季節は「冬の案内がある観光スポット」（案内が「冬季は通行止め」のこともある・`ShootingTime.Filter.spotsHeading`）、
-    /// 見どころは「桜の観光スポット」
+    /// 季節の一覧の題。季節は「冬に楽しめる観光スポット」（札の「冬に楽しめる」と同じ言い方）、見どころは「桜の観光スポット」
     nonisolated static func filteredTitle(_ filter: SpotListFilter) -> String {
         switch filter {
-        case .season(let s): return L("\(s.label)の案内がある観光スポット", "Spots with \(s.label.lowercased()) notes")
+        case .season(let s): return L("\(s.label)に楽しめる観光スポット", "Spots to enjoy in \(s.label.lowercased())")
         case .sight(let s): return L("\(s.label)の観光スポット", "\(s.label) spots")
         }
     }
@@ -202,7 +180,7 @@ struct PlaceSpotListView: View {
         case .prefecture(let p, .some):
             return PrefectureAreas.displayName(p) + "\u{3000}" + Self.countLine(total)
         case .near:
-            return L("いる所から近い順", "Closest first")
+            return L("現在地から近い順", "Closest first")
         default:
             return Self.countLine(total)
         }
@@ -220,9 +198,9 @@ struct PlaceSpotListView: View {
         return false
     }
 
-    private func showsFilterBox(_ scope: [OfficialSpot]) -> Bool {
+    private func showsFilterBox(total: Int) -> Bool {
         if case .near = kind { return false }
-        return !scope.isEmpty
+        return total > 0
     }
 
     private var filterPrompt: String {
@@ -238,13 +216,12 @@ struct PlaceSpotListView: View {
     // MARK: - チップと並び
 
     @ViewBuilder
-    private func chips(_ scope: [OfficialSpot]) -> some View {
+    private func chips(_ list: SpotListBuild) -> some View {
         switch kind {
         case .prefecture:
-            let list = SpotListRules.chips(scope, month: month)
-            if list.count > 1 {
+            if list.seasonChips.count > 1 {
                 chipRow {
-                    ForEach(list) { chip in
+                    ForEach(list.seasonChips) { chip in
                         PillChip(title: chip.label, count: chip.count, selected: chip.filter == state.filter) {
                             state.choose(chip.filter)
                         }
@@ -254,14 +231,13 @@ struct PlaceSpotListView: View {
                 }
             }
         case .filtered:
-            let list = SpotListRules.prefectureChips(scope)
-            if !list.isEmpty {
+            if !list.prefectureChips.isEmpty {
                 chipRow {
-                    PillChip(title: L("全国", "All Japan"), count: scope.count, selected: prefectureChip == nil) {
+                    PillChip(title: L("全国", "All Japan"), count: list.total, selected: prefectureChip == nil) {
                         prefectureChip = nil
                     }
                     .accessibilityIdentifier("placeList.chip.all")
-                    ForEach(list, id: \.prefecture) { item in
+                    ForEach(list.prefectureChips, id: \.prefecture) { item in
                         PillChip(title: PrefectureAreas.displayName(item.prefecture), count: item.count,
                                  selected: prefectureChip == item.prefecture) {
                             prefectureChip = item.prefecture
@@ -348,7 +324,7 @@ struct PlaceSpotListView: View {
         case .failed:
             guard awaitingNearest else { return }
             awaitingNearest = false
-            toasts.show(L("いる所が分かりませんでした。もう一度お試しください", "Couldn't find your location. Please try again"),
+            toasts.show(L("現在地が分かりませんでした。もう一度お試しください", "Couldn't find your location. Please try again"),
                         kind: .failure)
         default:
             break
@@ -358,29 +334,30 @@ struct PlaceSpotListView: View {
     // MARK: - 中身
 
     @ViewBuilder
-    private func content(scope: [OfficialSpot], shown: [SpotListRules.Row]) -> some View {
+    private func content(_ list: SpotListBuild) -> some View {
+        let shown = list.rows
         if source.isEmpty && index.failed {
             ErrorBanner(title: Labels.Common.loadFailed, message: Labels.Common.checkConnection, isBusy: index.loading) {
                 Task { await index.load(environment: environment, force: true) }
             }
             .padding(.top, JPSpace.l)
-        } else if source.isEmpty || nearWaiting {
+        } else if source.isEmpty || nearWaiting || built == nil {
             JPLoadingState(kind: .places)
         } else if case .near = kind, location.state == .denied {
             nearDenied
         } else if case .near = kind, location.state == .failed {
-            // いる所が分からなかった（屋内で測れないなど）。「近くに無い」とは言わず、その場で測り直す
-            ErrorBanner(title: L("いる所が分かりませんでした", "Couldn't find your location"),
+            // 現在地が分からなかった（屋内で測れないなど）。「近くに無い」とは言わず、その場で測り直す
+            ErrorBanner(title: L("現在地が分かりませんでした", "Couldn't find your location"),
                         message: L("少し待ってから、もう一度お試しください", "Wait a moment and try again")) {
                 location.locate()
             }
             .padding(.top, JPSpace.l)
-        } else if scope.isEmpty {
+        } else if list.total == 0 {
             emptyScope
         } else if shown.isEmpty {
             EmptyState(icon: "line.3.horizontal.decrease.circle",
                        title: L("当てはまる観光スポットはありません", "No matching spots"),
-                       message: noMatchMessage(total: scope.count),
+                       message: noMatchMessage(total: list.total),
                        actionTitle: L("絞り込みを外す", "Clear filters"),
                        actionIdentifier: "placeList.unfilter") {
                 state.clearFilters()
@@ -457,7 +434,7 @@ struct PlaceSpotListView: View {
         return state.sort == .nearest
     }
 
-    /// 近くの一覧で、いる所を待っている間
+    /// 近くの一覧で、現在地を待っている間
     private var nearWaiting: Bool {
         guard case .near = kind else { return false }
         switch location.state {
@@ -488,9 +465,12 @@ struct PlaceSpotListView: View {
                                   "No spots within \(Int(OfficialSpotIndex.nearbyMaxKm)) km. You can also pick a prefecture."))
             prefecturesLink
         default:
+            // 観光スポットは編集部が載せる物で、投稿しても増えない（2026-12-02 確かめ役の指摘で「投稿すると載ります」をやめた）。
+            // 行き先のあるボタンにする: ほかの都道府県を選ぶ（47都道府県）
             EmptyState(icon: "mappin", title: L("まだ観光スポットがありません", "No spots yet"),
-                       message: L("ここで撮った写真を投稿すると、撮影地として載ります。", "Post a photo taken here and it will show up."),
-                       actionTitle: L("戻る", "Back"), actionIdentifier: "placeList.emptyBack") { dismiss() }
+                       message: L("観光スポットは順に増やしています。ほかの都道府県から探せます。",
+                                  "We're adding spots over time. Try another prefecture."))
+            prefecturesLink
         }
     }
 
@@ -527,7 +507,7 @@ struct PlaceSpotListView: View {
         state.filter = initialFilter
         switch kind {
         case .prefecture(let p, _):
-            PrefectureViewLog().record(p, userId: auth.userId)
+            if countsView { PrefectureViewLog().record(p, userId: auth.userId) }
         case .near:
             location.locate()
         default:

@@ -582,7 +582,7 @@ final class WhatsNewTests: XCTestCase {
         XCTAssertEqual(v.items.map(\.title.ja), ["写真を大きく見る画面は下に引いて閉じる", "投稿するは下の大きなボタンに",
                                                  "ストーリーに載せる画面の背景を写真の色に",
                                                  "SNS に載せるカードに新しいデザイン3つ", "カードの文字を端から離して見やすく",
-                                                 "書きかけでも下へ払うと確かめが出る", "入力欄の見本の字を読みやすく",
+                                                 "書きかけでも下へスワイプすると確かめが出る", "入力欄の見本の字を読みやすく",
                                                  "大きい文字やコントラストを上げる設定でも見やすく", "角の閉じるを押しやすく",
                                                  "探すをもう一度押すとすぐ打てる", "探すで前に探した言葉を出す",
                                                  "ストーリーの場所は数文字で候補から選べる", "ログインはキーボードの右下で次へ進める",
@@ -820,7 +820,7 @@ final class WhatsNewTests: XCTestCase {
         XCTAssertEqual(newest.items.map(\.title.ja), ["プロフィールからメッセージを送れる", "すれちがい帳で、乗車券の状態が分かる", "撮影スポットから構図一覧を開ける"])
         XCTAssertEqual(newest.items.map(\.detail.ja), [
             "フォローしている人のプロフィールの「メッセージ」と、メッセージの画面の右上の鉛筆から、会話を始められます。",
-            "帳のいちばん上に、オンかオフか・止まっている訳が出ます。押すと設定を開けます。",
+            "帳のいちばん上に、オンかオフかと、止まっている訳が出ます。押すと設定を開けます。",
             "構図のヒントの下の「構図一覧を見る」から、説明と作例を見られます。",
         ])
         // メッセージはホーム（右上の吹き出し）へ、帳の項目はすれちがい帳を積む。構図一覧の項目は説明だけ（矢印なし）
@@ -867,7 +867,7 @@ final class WhatsNewTests: XCTestCase {
         XCTAssertEqual(releases[2].items.compactMap(\.destination), [.mypage])
         XCTAssertEqual(releases[3].version, "1.1.75")
         XCTAssertEqual(releases[3].date, WhatsNew.Day(year: 2026, month: 11, day: 9))
-        XCTAssertEqual(releases[3].items.map(\.title.ja), ["ストーリーのカメラにズーム・フラッシュ・タイマー", "動画の切り取りとフィルター", "ストーリーに手描き"])
+        XCTAssertEqual(releases[3].items.map(\.title.ja), ["ストーリーのカメラにズーム、フラッシュ、タイマー", "動画の切り取りとフィルター", "ストーリーに手描き"])
         XCTAssertEqual(releases[4].version, "1.1.74")
         let latest = try XCTUnwrap(releases.dropFirst(5).first)
         XCTAssertEqual(latest.version, "1.1.72")

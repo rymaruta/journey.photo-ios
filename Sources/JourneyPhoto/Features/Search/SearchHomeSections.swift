@@ -33,7 +33,7 @@ struct SearchNearRow: View {
                     Text(L("近くの観光スポット", "Spots near you"))
                         .font(JPFont.bodyEmphasis)
                         .foregroundStyle(WebTheme.text)
-                    Text(L("いる所から近い順", "Closest first"))
+                    Text(L("現在地から近い順", "Closest first"))
                         .font(JPFont.caption)
                         .foregroundStyle(WebTheme.text3)
                 }
@@ -68,9 +68,12 @@ struct SearchPlacesSection: View {
     var loading = false
     let open: (SearchDestination) -> Void
 
+    /// 眉（日本語の表示は和文・`WebWordingAlignmentTests`）
+    static var eyebrow: String { L("場所", "PLACES") }
+
     var body: some View {
         VStack(alignment: .leading, spacing: JPSpace.s) {
-            JPSectionHeading(eyebrow: L("場所", "PLACES"), spoken: L("場所", "Places"), title: L("場所から探す", "Browse by place")) {
+            JPSectionHeading(eyebrow: Self.eyebrow, spoken: L("場所", "Places"), title: L("場所から探す", "Browse by place")) {
                 PlaceCoverCreditsButton(covers: prefectures.compactMap(PlaceCover.prefecture))
             }
             .padding(.horizontal, JPSpace.gutter)
@@ -98,30 +101,65 @@ struct SearchPlacesSection: View {
     }
 }
 
-/// 「最近見た観光スポット」の段（横に送る札・案A の模型 `.p-card`）。**見たことのある人だけ**（初めての人には出さない）
+/// 「最近見た観光スポット」の段（横に送る札・案A の模型 `.p-card`）。**見たことのある人だけ**（初めての人には出さない）。
+/// 札ごとの「×」と、見出しの「すべて消す」で消せる（最近の検索と同じ形・`RecentSearchesSection`）
 struct SearchRecentSpotsSection: View {
     let spots: [OfficialSpot]
     let open: (SearchDestination) -> Void
+    let onRemove: (String) -> Void
+    let onRemoveAll: () -> Void
 
     nonisolated static let cardWidth: CGFloat = 132
     nonisolated static let photoHeight: CGFloat = 92
 
+    static var eyebrow: String { L("最近見た", "RECENT") }
+
     var body: some View {
         VStack(alignment: .leading, spacing: JPSpace.s) {
-            JPSectionHeading(eyebrow: L("最近見た", "RECENT"), spoken: L("最近見た", "Recent"),
-                             title: L("最近見た観光スポット", "Recently viewed"))
-                .padding(.horizontal, JPSpace.gutter)
+            JPSectionHeading(eyebrow: Self.eyebrow, spoken: L("最近見た", "Recent"),
+                             title: L("最近見た観光スポット", "Recently viewed")) {
+                Button(action: onRemoveAll) {
+                    Text(L("すべて消す", "Clear all"))
+                        .font(JPFont.footnote)
+                        .foregroundStyle(WebTheme.text3)
+                        .frame(minWidth: WebTheme.minTapTarget, minHeight: WebTheme.minTapTarget, alignment: .trailing)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(L("最近見た観光スポットをすべて消す", "Clear all recently viewed spots"))
+                .accessibilityIdentifier("search.recentSpot.clearAll")
+            }
+            .padding(.horizontal, JPSpace.gutter)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(alignment: .top, spacing: 10) {
                     ForEach(spots) { spot in
-                        Button { open(.spot(slug: spot.slug)) } label: { card(spot) }
-                            .buttonStyle(.plain)
-                            .accessibilityIdentifier("search.recentSpot")
+                        ZStack(alignment: .topTrailing) {
+                            Button { open(.spot(slug: spot.slug)) } label: { card(spot) }
+                                .buttonStyle(.plain)
+                                .accessibilityIdentifier("search.recentSpot")
+                            removeButton(spot)
+                        }
                     }
                 }
                 .padding(.horizontal, JPSpace.gutter)
             }
         }
+    }
+
+    /// 写真の右上の「×」。押せる所は 44pt、見える丸は 24pt（写真の上なので黒の半透明の地に白）
+    private func removeButton(_ spot: OfficialSpot) -> some View {
+        Button { onRemove(spot.slug) } label: {
+            Image(systemName: "xmark")
+                .font(.system(size: 11, weight: .bold))
+                .foregroundStyle(.white)
+                .frame(width: 24, height: 24)
+                .background(Color.black.opacity(0.55), in: Circle())
+                .frame(width: WebTheme.minTapTarget, height: WebTheme.minTapTarget)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(L("「\(spot.name)」を最近見た観光スポットから消す", "Remove \"\(spot.name)\" from recently viewed"))
+        .accessibilityIdentifier("search.recentSpot.remove")
     }
 
     private func card(_ spot: OfficialSpot) -> some View {
@@ -156,30 +194,83 @@ struct SearchRecentSpotsSection: View {
     }
 }
 
-/// 「季節で探す」の段（桜、紅葉、雪景色の札・案A の模型 `.p-season`）。**0件の札は出さない**（`SpotSight`）
+/// 「季節で探す」の段（案A の模型 `.p-season`）と、その下の時間帯のチップの1行。**0件の札は出さない**。
+/// - 札は索引に見どころの印があれば 桜、紅葉、雪景色。無い間は「冬に楽しめる」など季節の札（`SearchPlaceCounts.seasonTiles`）
+/// - 時間帯のチップ（朝、夕方、夜）は、字を打たずに「夕方の撮影地」を探す道（2026-12-02 判断・確かめ役の指摘。
+///   最初の画面から季節と時間帯の段を外したので、時間帯で探す道が無くなっていた）。押すと、その時間帯で絞った結果へ移る
 struct SearchSightsSection: View {
-    /// 並べる見どころと件数（0件は渡さない）
-    let sights: [(sight: SpotSight, count: Int)]
+    /// 並べる札と件数（0件は渡さない）
+    let tiles: [(filter: SpotListFilter, count: Int)]
+    /// 当たるものがある時間帯（無い時間帯は薄く出して押せない）
+    let dayParts: Set<ShootingTime.DayPart>
     let open: (SearchDestination) -> Void
+    let onDayPart: (ShootingTime.DayPart) -> Void
+
+    static var eyebrow: String { L("季節", "SEASON") }
+
+    /// 最初の画面に出す時間帯（日中は「いつでも」に近いので出さない）
+    static let shownDayParts: [ShootingTime.DayPart] = [.morning, .evening, .night]
+
+    /// 時間帯のチップの字（「夕」では何の札か分かりにくいので「夕方」）
+    static func dayPartTitle(_ part: ShootingTime.DayPart) -> String {
+        switch part {
+        case .morning: return L("朝", "Morning")
+        case .day: return L("日中", "Daytime")
+        case .evening: return L("夕方", "Evening")
+        case .night: return L("夜", "Night")
+        }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: JPSpace.s) {
-            JPSectionHeading(eyebrow: L("季節", "SEASON"), spoken: L("季節", "Season"), title: L("季節で探す", "Browse by season")) {
-                PlaceCoverCreditsButton(covers: sights.compactMap { PlaceCover.sight($0.sight) })
+            JPSectionHeading(eyebrow: Self.eyebrow, spoken: L("季節", "Season"), title: L("季節で探す", "Browse by season")) {
+                PlaceCoverCreditsButton(covers: tiles.compactMap { PlaceCover.filter($0.filter) })
             }
             .padding(.horizontal, JPSpace.gutter)
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: JPSpace.xs, alignment: .top), count: 3),
-                      alignment: .leading, spacing: JPSpace.xs) {
-                ForEach(sights, id: \.sight) { item in
-                    Button { open(.filtered(.sight(item.sight))) } label: {
-                        PlaceTile(title: item.sight.label, count: item.count, cover: PlaceCover.sight(item.sight),
-                                  shape: .season)
+            if !tiles.isEmpty {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: JPSpace.xs, alignment: .top), count: 3),
+                          alignment: .leading, spacing: JPSpace.xs) {
+                    ForEach(tiles, id: \.filter) { item in
+                        Button { open(.filtered(item.filter)) } label: {
+                            PlaceTile(title: item.filter.tileTitle, count: item.count, cover: PlaceCover.filter(item.filter),
+                                      shape: .season)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("search.sight.\(Self.identifier(item.filter))")
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("search.sight.\(item.sight.rawValue)")
                 }
+                .padding(.horizontal, JPSpace.gutter)
             }
-            .padding(.horizontal, JPSpace.gutter)
+            dayPartRow
         }
+    }
+
+    /// 札の名前（UI テスト）: 見どころは `snow` など、季節は `season-winter` など
+    static func identifier(_ filter: SpotListFilter) -> String {
+        switch filter {
+        case .sight(let s): return s.rawValue
+        case .season(let s): return "season-\(s.rawValue)"
+        }
+    }
+
+    private var dayPartRow: some View {
+        HStack(spacing: JPSpace.xs) {
+            Text(L("時間帯", "Time of day"))
+                .font(JPFont.footnote)
+                .foregroundStyle(WebTheme.text3)
+                .padding(.trailing, JPSpace.xxs)
+            ForEach(Self.shownDayParts) { part in
+                let usable = dayParts.contains(part)
+                PillChip(title: Self.dayPartTitle(part), selected: false) { onDayPart(part) }
+                    .disabled(!usable)
+                    .opacity(usable ? 1 : 0.35)
+                    .accessibilityLabel(L("時間帯 \(Self.dayPartTitle(part))（\(part.hours)）",
+                                          "Time of day: \(Self.dayPartTitle(part)) (\(part.hours))"))
+                    .accessibilityIdentifier("search.homeDayPart.\(part.rawValue)")
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, JPSpace.gutter)
+        .padding(.top, JPSpace.xxs)
     }
 }

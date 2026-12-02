@@ -223,55 +223,6 @@ struct PrefectureMapGeometry {
     private func indexOf(_ name: String) -> Int { RegionList.prefectures.firstIndex(of: name) ?? Int.max }
 }
 
-/// 地方ごとのまとまり（県の一覧・「関東 5/7」）。`RegionList.prefectures` の並びの区切り
-enum PrefectureRegions {
-
-    struct Region: Equatable {
-        let name: String
-        let range: Range<Int>
-
-        var prefectures: [String] { Array(RegionList.prefectures[range]) }
-    }
-
-    static let all: [Region] = [
-        Region(name: "北海道", range: 0..<1),
-        Region(name: "東北", range: 1..<7),
-        Region(name: "関東", range: 7..<14),
-        Region(name: "中部", range: 14..<23),
-        Region(name: "近畿", range: 23..<30),
-        Region(name: "中国", range: 30..<35),
-        Region(name: "四国", range: 35..<39),
-        Region(name: "九州・沖縄", range: 39..<47),
-    ]
-
-    /// 画面に出す地方の名前（2026-11-30 判断）。`name` は索引・地図の鍵なので「九州・沖縄」のまま持ち、
-    /// 出すときだけ「九州と沖縄」にする（画面の文は「・」で区切らない・owner の好み）。
-    /// 2つの名前で1つの地方なので、並べる「、」ではなく「と」でつなぐ（確かめ役の指摘・「九州、沖縄」だと2つの地方に読める）
-    static func displayName(_ region: Region) -> String {
-        L(region.name.replacingOccurrences(of: "・", with: "と"), englishName(region))
-    }
-
-    /// 地方の英語名（`L` の第2引数）
-    static func englishName(_ region: Region) -> String {
-        switch region.name {
-        case "北海道": return "Hokkaido"
-        case "東北": return "Tohoku"
-        case "関東": return "Kanto"
-        case "中部": return "Chubu"
-        case "近畿": return "Kinki"
-        case "中国": return "Chugoku"
-        case "四国": return "Shikoku"
-        default: return "Kyushu & Okinawa"
-        }
-    }
-
-    /// 県の地方
-    static func region(of prefecture: String) -> Region? {
-        guard let index = RegionList.prefectures.firstIndex(of: prefecture) else { return nil }
-        return all.first { $0.range.contains(index) }
-    }
-}
-
 /// 色の段（板「黒塗りの真鍮」04b 段の色・2026-11-09）。
 /// **2026-11-09 owner 判断: 模様（点・線・格子）はやめ、色だけで分ける。** 0 回・1 回・2 回・3 回以上の4段。
 /// 色は板 04b の `BrandPalette.scale0`〜`scale3`（真鍮 1 色の明るさ・隣の段の比 ×2.2 以上）。

@@ -69,12 +69,14 @@ struct DailyQuiz: Equatable {
     static func dottedDate(_ ymd: String) -> String { ymd.replacingOccurrences(of: "-", with: ".") }
 
     /// 共有する文。**答えの名前は書かない**（日付と ✓／✗ だけ）
-    static func shareText(date: String, correct: Bool, url: URL) -> String {
+    /// 2026-12-02 判断: 英語の文も中黒で区切らない（「Journey Photo: Where is this?」）。`language` は試験が英語の文を作るため
+    static func shareText(date: String, correct: Bool, url: URL,
+                          language: String = Locale.preferredAppLanguage) -> String {
         let head = correct
             ? L("Journey Photo 今日の一問 \(shortDate(date)) ✓ 正解",
-                "Journey Photo · Where is this? \(shortDate(date)) ✓")
+                "Journey Photo: Where is this? \(shortDate(date)) ✓", language: language)
             : L("Journey Photo 今日の一問 \(shortDate(date)) ✗",
-                "Journey Photo · Where is this? \(shortDate(date)) ✗")
+                "Journey Photo: Where is this? \(shortDate(date)) ✗", language: language)
         return "\(head)\n\(url.absoluteString)"
     }
 

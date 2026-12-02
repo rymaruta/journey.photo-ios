@@ -79,8 +79,21 @@ struct RecentSpotsStore {
         return next
     }
 
-    func removeData(for userId: String) {
+    /// 1つ消す（最近見た観光スポットの「×」）。残りを返す
+    @discardableResult
+    func remove(_ slug: String, userId: String?) -> [String] {
+        let next = slugs(userId: userId).filter { $0 != slug }
+        defaults.set(next, forKey: SearchPlaceMemory.key(Self.baseKey, userId: userId))
+        return next
+    }
+
+    /// すべて消す（「すべて消す」）
+    func removeAll(userId: String?) {
         defaults.removeObject(forKey: SearchPlaceMemory.key(Self.baseKey, userId: userId))
+    }
+
+    func removeData(for userId: String) {
+        removeAll(userId: userId)
     }
 
     static func remembering(_ slug: String, in slugs: [String]) -> [String] {

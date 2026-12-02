@@ -83,13 +83,12 @@ final class WordingConsistencyTests: XCTestCase {
         XCTAssertFalse(Labels.Common.loadFailedCheckConnection.contains("引き下げ"))
     }
 
-    /// 地方の名前は「・」で区切らずに出す。鍵（`name`）は「九州・沖縄」のまま
+    /// 地方の名前は「・」で区切らずに出す（2026-12-02 から九州と沖縄は別の地方・`PrefectureAreas`）
     func testRegionNameIsShownWithoutMiddleDot() throws {
-        let kyushu = try XCTUnwrap(PrefectureRegions.region(of: "沖縄県"))
-        XCTAssertEqual(kyushu.name, "九州・沖縄")
-        XCTAssertEqual(PrefectureRegions.displayName(kyushu), L("九州と沖縄", PrefectureRegions.englishName(kyushu)))
-        for region in PrefectureRegions.all {
-            XCTAssertFalse(PrefectureRegions.displayName(region).contains("・"), region.name)
+        XCTAssertEqual(try XCTUnwrap(PrefectureAreas.area(of: "沖縄県")).title, L("沖縄", "Okinawa"))
+        for area in PrefectureAreas.all {
+            XCTAssertFalse(area.title.contains("・"), area.name)
+            XCTAssertFalse(area.name.contains("・"), area.name)
         }
     }
 

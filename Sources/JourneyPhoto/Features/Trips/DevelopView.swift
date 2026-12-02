@@ -132,7 +132,7 @@ struct DevelopView: View {
             strip
                 .padding(.top, JPSpace.xs)
             if unreadable.isEmpty {
-                Text(L("右へ払うと載せる、左で外す", "Swipe right to keep, left to skip"))
+                Text(L("右へスワイプすると載せる、左で外す", "Swipe right to keep, left to skip"))
                     .font(JPFont.caption)
                     .foregroundStyle(WebTheme.text3)
                     .padding(.top, JPSpace.xs)
@@ -606,7 +606,7 @@ struct DevelopView: View {
                 cover = nil
                 persist()
             } label: {
-                Text(L("もう一度払う", "Swipe again")).jpPillButton(.main(onPhoto: false))
+                Text(L("もう一度選ぶ", "Swipe again")).jpPillButton(.main(onPhoto: false))
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("develop.again")
