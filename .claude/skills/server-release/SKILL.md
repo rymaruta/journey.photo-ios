@@ -5,6 +5,8 @@ description: photo-gallery（Web と API）の変更を staging → 本番に出
 
 # photo-gallery を出す
 
+photo-gallery は Web と API のリポジトリ。GitHub は `rymaruta/journey.photo-web`、手元は `/home/user/photo-gallery`。
+
 - `deploy-api.yml`: develop に push → **staging**、main に push → **本番**（api/・api-user/ を触ったとき）。
 - `deploy.yml`: main に push → 本番の Web。
 - develop には別の作業の変更が溜まっている。**develop をそのまま main に入れない。**
@@ -25,14 +27,15 @@ description: photo-gallery（Web と API）の変更を staging → 本番に出
    - テスト（最上位で `npx vitest run`・`npx tsc --noEmit`）を流してから push。
 4. 本番用の PR（base は main）を作り、本文に「入るもの・入らないもの・確かめたこと」。
 5. **本番へのマージはこちらで押す**（2026-10-30 owner。`.claude/settings.json` で許してある）。
-   `gh api -X PUT repos/rymaruta/photo-gallery/pulls/<番号>/merge -f merge_method=merge -f sha=<head>`。
+   `gh api -X PUT repos/rymaruta/journey.photo-web/pulls/<番号>/merge -f merge_method=merge -f sha=<head>`。
    本番のデプロイを待ち、本番の API を叩いて確かめる
    （本番の user API: `https://gu7kxwdc5l.execute-api.ap-northeast-1.amazonaws.com`）。
 
 ## AWS の保守作業（索引の作成など）
 
-- Maintenance ワークフロー。**apply=false（試すだけ）はこちらで流してよい。apply=true は owner が押す。**
-- ログは `mcp__github__get_job_logs` で読む。
+- Maintenance ワークフロー。**apply=false（試すだけ）はこちらで流してよい。**
+- **apply=true は、戻せてデータを消さない作業ならこちらで押してよい（2026-11-25 owner「たのむ」）。** 消す作業、データを書き換える作業、DB と新しい GSI、費用が増えるものは今までどおり owner が押す。分け方と例は CLAUDE.md「出し方」の「AWS の保守作業」。
+- ログは `gh api repos/rymaruta/journey.photo-web/actions/jobs/<job id>/logs` で読む（GitHub の MCP の道具は使えない）。
 
 ## 本番の DB・新しい GSI・有料サービス
 

@@ -68,7 +68,7 @@ gh api -X POST repos/rymaruta/journey.photo-ios/actions/workflows/ios-testflight
 ## 赤なら
 
 1. どの段で落ちたか: `gh api repos/rymaruta/journey.photo-ios/actions/runs/<run id>/jobs --jq '.jobs[] | .name, (.steps[] | select(.conclusion=="failure") | "  " + .name)'`
-2. ログは **`mcp__github__get_job_logs`**（`return_content: true`）で読む。`gh api …/logs` はリダイレクトで読めない。
+2. ログは `gh api repos/rymaruta/journey.photo-ios/actions/jobs/<job id>/logs` で読む（job id は 1 の `jobs` の `.id`）。GitHub の MCP の道具は使えない（REST の `gh api` だけ）。
    全文は数千行あるので、自分で読まず**担当（Agent）に読ませ**、`error:`・`failed`・`** TEST FAILED **` の行と原因だけ返させる。
 3. UI テスト（ScreenshotTests）は「出なければ撮らずに抜ける」が決まり。撮れないのを失敗にしない。
 4. 「不安定」は原因ではない。落ちた理由を突き止めて直す。テストを無効化・削除しない。
