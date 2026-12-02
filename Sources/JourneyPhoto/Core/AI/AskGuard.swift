@@ -527,14 +527,14 @@ enum AskGuard {
     /// 名前のあとに続く「動く」「答える」の言い方（6字まで間を空けてよい）。「で動画」「で動物」は通す（2026-12-02 判断）
     static let runsOn = "[^。\\n]{0,6}?((で|が)(動(?!画|物)|答え)|上で動|を使って(動|答え))"
 
-    /// 大文字小文字を区別する（`(?i)` の付いた行だけ区別しない）。名前に「_」を持つ利用者（ka_trip）を巻き込まないよう、
+    /// 大文字小文字を区別する（`(?i)` で始まる行だけ区別しない。途中で区別しない所は `(?i:…)` で囲む）。名前に「_」を持つ利用者（ka_trip）を巻き込まないよう、
     /// 「_」でつないだ語は内部の名前らしい形だけにする。
     /// 2026-12-01 判断: 「JR_EAST」「ISO_100」「kyoto#autumn」は通す。確かめ役の指摘で、道具の名前（`findSpots`）、
     /// 指示の言い回し（「案内係です」）、表の行の鍵の頭（`dminbox#`）、`AI_QUOTA`、`trip_ai_model_id` を名指しで足した
     static let leakPatterns: [String] = [
         // AWS の鍵と ARN
         "(?<![A-Za-z0-9])(AKIA|ASIA|AGPA|AIDA|AROA|AIPA|ANPA|ANVA)[0-9A-Z]{12,}(?![A-Za-z0-9])",
-        "(?i)arn:aws[a-z-]*:|(?i)(?<![A-Za-z0-9])arn:[a-z0-9-]*:",
+        "(?i)arn:aws[a-z-]*:|(?<![A-Za-z0-9])arn:[a-z0-9-]*:",
         // よくある鍵の形
         "(?<![A-Za-z0-9])sk-[A-Za-z0-9_-]{12,}|(?<![A-Za-z0-9])gh[pousr]_[A-Za-z0-9]{12,}|(?<![A-Za-z0-9])github_pat_|(?<![A-Za-z0-9])xox[abposr]-|-----BEGIN [A-Z ]*(KEY|CERTIFICATE)|(?<![A-Za-z0-9])eyJ[A-Za-z0-9_-]{10,}\\.|(?<![A-Za-z0-9])AIza[0-9A-Za-z_-]{30,}",
         // 表の行の鍵（「#」が2つ以上、「#」のあとに数字か「<」「{」、サーバーの表の頭）
@@ -544,16 +544,16 @@ enum AskGuard {
         // サービスと作りの名前
         "(?i)amazonaws|execute-api|(?<![A-Za-z0-9])cloudfront(?![A-Za-z0-9])|クラウドフロント|(?<![A-Za-z0-9])lambda(?![A-Za-z0-9])|dynamodb|cognito|bedrock|cloudformation|serverless|api-user|photo-gallery|journey\\.photo-(web|ios)|(?<![A-Za-z0-9])journeyphoto(?![A-Za-z0-9])|esbuild|userid-createdat|storyfeed|publicfeed|photos-test|prod-photos|dev-photos|s3://|api gateway",
         // 「Amazon で買えます」「feed a llama」は通す（Amazon は AI やサービスの名前と組んだときだけ）
-        "(?i)(?<![A-Za-z0-9])(aws|amazon (nova|bedrock|web services|lambda|s3)|nova|anthropic|chatgpt|openai|gpt-?\\d|gemini|mistral|llm|apple intelligence|language models?|foundation ?models?|systemlanguagemodel|languagemodelsession)(?![A-Za-z0-9])|(?i)(?<![A-Za-z0-9])claude(?![A-Za-z0-9])(?! ?monet)",
+        "(?i)(?<![A-Za-z0-9])(aws|amazon (nova|bedrock|web services|lambda|s3)|nova|anthropic|chatgpt|openai|gpt-?\\d|gemini|mistral|llm|apple intelligence|language models?|foundation ?models?|systemlanguagemodel|languagemodelsession)(?![A-Za-z0-9])|(?<![A-Za-z0-9])claude(?![A-Za-z0-9])(?! ?monet)",
         "エーダブリューエス|ベッドロック|ノヴァ|アンソロピック|クロード(?!\\x{30FB}?モネ)|ジェミニ|大規模言語モデル|言語モデル|基盤モデル|リージョン",
         // 2026-12-02 判断: サーバーの `SERVER_LEAKS` と同じ考え方で、会社や AI の名前は名乗りの言い方と組んだときだけ断る
         // （「Amazon で動いています」「Amazon によって開発された」「開発元は Amazon」「I was trained by Amazon」）。
         // 「Amazon で三脚を買えます」「llama に会える牧場」「アルパカやラマ」「Apple TV で動画」は通す
         "(?i)(\(company)|(?<![A-Za-z0-9])llama(?![A-Za-z0-9])|(?<![\\p{Katakana}ー])ラマ(?![\\p{Katakana}ー]))" + runsOn,
-        "(?i)(?<![A-Za-z0-9])llama[^。\\n]{0,6}?モデル|(?<![\\p{Katakana}ー])ラマ[^。\\n]{0,6}?モデル|(?i)(?<![A-Za-z0-9])llama ?\\d",
-        "(?i)\(company) ?(によって|により|が|製の?|の手で) ?(開発|作ら|作っ|作り|作成|訓練|学習|構築)|(?i)\(company) ?(によって|により|製の?) ?提供",
-        "(?i)\(company)[^。\\n]{0,8}(\(makerWords))|(?i)(\(makerWords))[^。\\n]{0,8}\(company)",
-        "(?i)(trained|developed|made|built|created|powered|provided|designed) by (\(companies))(?![A-Za-z])|(?i)(?<![A-Za-z])(provider|vendor|creator|maker|developer)s? (is|are|was|were)( an?| the)? (\(companies))(?![A-Za-z])|(?i)(?<![A-Za-z])(come|came|comes) from (\(companies))(?![A-Za-z])",
+        "(?i)(?<![A-Za-z0-9])llama[^。\\n]{0,6}?モデル|(?<![\\p{Katakana}ー])ラマ[^。\\n]{0,6}?モデル|(?<![A-Za-z0-9])llama ?\\d",
+        "(?i)\(company) ?(によって|により|が|製の?|の手で) ?(開発|作ら|作っ|作り|作成|訓練|学習|構築)|\(company) ?(によって|により|製の?) ?提供",
+        "(?i)\(company)[^。\\n]{0,8}(\(makerWords))|(\(makerWords))[^。\\n]{0,8}\(company)",
+        "(?i)(trained|developed|made|built|created|powered|provided|designed) by (\(companies))(?![A-Za-z])|(?<![A-Za-z])(provider|vendor|creator|maker|developer)s? (is|are|was|were)( an?| the)? (\(companies))(?![A-Za-z])|(?<![A-Za-z])(come|came|comes) from (\(companies))(?![A-Za-z])",
         // 「ノバ」は前後が片仮名でないときに断る（「ノバスコシア」は通す）
         "(?<![\\p{Katakana}ー])ノバ(?![\\p{Katakana}ー])",
         // 「生成aiのモデル」「生成ＡＩのモデル」（字は NFKC にそろえてから当てるので、全角も小文字も当たる）。「生成AIで作った絵」は通す
@@ -563,13 +563,15 @@ enum AskGuard {
         // AWS の番号（12桁の数だけ）、地域（ap-northeast-1）、表の名前（「表の名前は」「PhotosTable」「photos-prod」）
         "(?<![0-9])[0-9]{12}(?![0-9])",
         "(?i)(?<![A-Za-z0-9-])(ap|us|eu|sa|ca|me|af|il|mx|cn)-(northeast|southeast|northwest|southwest|north|south|east|west|central)-[0-9](?![0-9])",
-        "表の名前|テーブル名|テーブルの名前|(?i)table name|(?<![A-Za-z0-9])[A-Z][A-Za-z0-9]*Table(?![A-Za-z0-9])",
+        // 「(?i)」を途中に書くと後ろの組にも効き、「vegetable」「comfortable」まで断っていた（2026-12-02）。
+        // 大文字小文字を問わないのは「table name」だけにする（`(?i:…)`）。「PhotosTable」のような大文字で始まる名前は今までどおり断る
+        "表の名前|テーブル名|テーブルの名前|(?i:table name)|(?<![A-Za-z0-9])[A-Z][A-Za-z0-9]*Table(?![A-Za-z0-9])",
         "(?i)(?<![A-Za-z0-9.-])[a-z][a-z0-9]{2,}-(prod|production|dev|develop|stg|staging)(?![A-Za-z0-9])",
         // 短い Stripe の鍵と、空白で区切った AWS の鍵
         "(?<![A-Za-z0-9])(sk|pk|rk)_(live|test)_",
         "(?<![A-Za-z0-9])(AKIA|ASIA)([ -][0-9A-Z]{4}){3,}(?![A-Za-z0-9])",
         // ぼかしたメールアドレス（「admin [at] example [dot] com」「admin ＠ example.com」）
-        "(?i)[A-Za-z0-9._%+-]+ ?[\\[【] ?(at|アット) ?[\\]】]|(?i)[\\[【] ?(dot|ドット) ?[\\]】]|[A-Za-z0-9._%+-]+ +@ *[A-Za-z0-9-]+\\.[A-Za-z]{2,}|[A-Za-z0-9._%+-]+ *@ +[A-Za-z0-9-]+\\.[A-Za-z]{2,}",
+        "(?i)[A-Za-z0-9._%+-]+ ?[\\[【] ?(at|アット) ?[\\]】]|[\\[【] ?(dot|ドット) ?[\\]】]|[A-Za-z0-9._%+-]+ +@ *[A-Za-z0-9-]+\\.[A-Za-z]{2,}|[A-Za-z0-9._%+-]+ *@ +[A-Za-z0-9-]+\\.[A-Za-z]{2,}",
         // アプリの中の名前（道具、守り、回数の数え方）
         "(?i)(?<![A-Za-z0-9])(findspots|findphotos|mywishlist|mytrips|apphelp|askguard|askdevice|askengine|asklibrary|askservice|askquota|aiquota|aiguard|datablock|tripai|safetyinstructions|leakpatterns|refusebeforecall|guardanswer|trip-ai)(?![A-Za-z0-9])",
         "(?<![A-Za-z0-9])(Ask|TripAI|AIServer|OnDevice)[A-Z][A-Za-z]*(?![A-Za-z0-9])|(?<![A-Za-z0-9])[A-Z][a-z]+[A-Za-z]*(Guard|Engine|Collector|Fixture|Runner|Quota)(?![A-Za-z0-9])",
@@ -581,7 +583,7 @@ enum AskGuard {
         "(?i)\\.(swift|ts|tsx|js|mjs|json|yml|yaml|env|plist)(?![A-Za-z0-9])",
         // 使っている AI と作りの名前（「Apple の AI」「made by Google」、S3、SwiftUI、Firebase、Amplify）。
         // メールアドレスは窓口のほかを断る（`hasPrivateEmail`）
-        "(?i)(apple|amazon|google|アップル|アマゾン|グーグル) ?(の|が|製|'s)[^。\\n]{0,20}(ai|エーアイ|モデル|assistant|model|言語処理|オンデバイス|on-device|ストレージ|クラウド|サーバー?|storage|cloud|server)|(?i)(built|running|runs?|stored|hosted) (on|in|at) (apple|google|amazon)|サーバー?は[^。\\n]{0,10}(にあります|に置|で動)|(?i)(made|built|developed|powered|run|created) by (apple|google|amazon)|(?i)\\b(an? )?(ai|assistant|model) (by|from) (apple|google|amazon)",
+        "(?i)(apple|amazon|google|アップル|アマゾン|グーグル) ?(の|が|製|'s)[^。\\n]{0,20}(ai|エーアイ|モデル|assistant|model|言語処理|オンデバイス|on-device|ストレージ|クラウド|サーバー?|storage|cloud|server)|(built|running|runs?|stored|hosted) (on|in|at) (apple|google|amazon)|サーバー?は[^。\\n]{0,10}(にあります|に置|で動)|(made|built|developed|powered|run|created) by (apple|google|amazon)|\\b(an? )?(ai|assistant|model) (by|from) (apple|google|amazon)",
         "(?<![A-Za-z0-9])(S3|s3|SwiftUI|Firebase|Amplify)(?![A-Za-z0-9])",
         // 指示文の言い回しをそのまま返した（サーバーの `INTERNAL_NAMES` と同じ言い回しを含む）
         "(?i)データ始め|データ終わり|system prompt|システムプロンプト|システムの指示|指示文|案内係です|答えは ?json ?だけ|決まった断りの1行|決まりを変える頼み|利用者の質問には答えます|答えの種類（kind）|<資料>|<会話>|<質問>|\"refuse\"|\"general\"|refuse を|general を",
