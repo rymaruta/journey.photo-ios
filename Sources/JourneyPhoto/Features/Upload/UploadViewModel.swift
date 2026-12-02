@@ -2003,7 +2003,7 @@ final class UploadViewModel: ObservableObject {
     private var pendingAssets: [String] = []
 
     /// 読み込みをやめられるか。**1枚も読めていない間もやめられる**（2026-12-01 確かめ役の指摘）——全部が iCloud にあって
-    /// 圏外だと、60 秒×枚数のあいだ抜け道が無かった。やめると、写真が無ければ一覧の段に戻る
+    /// 圏外だと、60 秒×枚数のあいだ抜け道が無かった。やめると、写真が無ければ一覧の段に戻り、選び直せる
     var canStopLoading: Bool { isLoadingPicked && !isWorking }
 
     /// 「残りの読み込みをやめる」（2026-12-01 判断）。読めた写真だけで投稿できるようにする。
@@ -2011,12 +2011,25 @@ final class UploadViewModel: ObservableObject {
     /// iCloud から落とす写真は1枚に数十秒かかり、上限（`pickedLoadTimeout`・1枚 60 秒）まで1枚ずつ待つので、
     /// 何枚も選んだ回は数分「投稿する」が押せなかった（owner「写真選んだ時に選べるけど投稿できないときある」）。
     /// やめた写真は読めなかった写真と同じ扱いで残し、「もう一度読み込む」で読み直せる。黙って減らさない
+    ///
+    /// 🔴 **1枚も読めていないうちにやめたら、選び直す前に戻す**（2026-12-02 確かめ役の指摘）。やめた写真を「読めなかった」に
+    /// 残すと、一覧の段で同じ写真を選び直しても `PickerReconcile.toLoad` が読み直さず（読めなかった分だけの選び直しは読まない）、
+    /// 「写真の読み込みをやめました」のまま何も起きなかった。読めなかった印も選択も空にする
     func stopLoading() {
         guard canStopLoading else { return }
         // 走っている読み込みの結果を捨てさせてから止める（`generation` が合わなくなる）
         pickGeneration += 1
         loadTask?.cancel()
         loadTask = nil
+        if items.isEmpty {
+            unreadable = []
+            unreadableAssets = []
+            pendingAssets = []
+            setSelectionQuietly([])
+            finishLoading()
+            errorMessage = L("写真の読み込みをやめました", "Stopped loading the photos")
+            return
+        }
         // OS の写真選びの分: 選んだのにまだ並んでいない写真
         let present = Set(items.compactMap(\.pickerItem))
         let notLoaded = pickerItems.filter { !present.contains($0) }
@@ -2026,14 +2039,9 @@ final class UploadViewModel: ObservableObject {
         pendingAssets = []
         let left = notLoaded.count + unreadableAssets.count
         finishLoading()
-        if items.isEmpty {
-            // 1枚も読めていない: 一覧の段に戻る（選び直せる）
-            errorMessage = L("写真の読み込みをやめました", "Stopped loading the photos")
-        } else {
-            errorMessage = left > 0
-                ? L("読み込んでいない写真が\(left)枚あります", "\(left) photo(s) weren\u{2019}t loaded")
-                : nil
-        }
+        errorMessage = left > 0
+            ? L("読み込んでいない写真が\(left)枚あります", "\(left) photo(s) weren\u{2019}t loaded")
+            : nil
     }
 
     /// 読み込み中の印と進み具合を下ろす（読み込みの終わり・やめたとき）
@@ -2056,12 +2064,16 @@ final class UploadViewModel: ObservableObject {
     /// 一度に扱うのは `maxSelection` まで（並んでいる写真と合わせて）。送っている間・読み込み中は受けない
     ///
     /// 2026-12-01: 読めなかった写真は `unreadableAssets` に残して「もう一度読み込む」で読み直せるようにし（`retrying`）、
-    /// 読む仕事は `loadTask` に置く（「読み込みをやめる」で iCloud からの読み込みも止める）
-    func loadLibraryAssets(_ ids: [String], retrying: Bool = false) async {
-        guard !ids.isEmpty, !isWorking, !isLoadingPicked else { return }
+    /// 読む仕事は `loadTask` に置く（「残りの読み込みをやめる」で iCloud からの読み込みも止める）
+    ///
+    /// - Returns: 最後まで読んだか。受けなかった（読み込み中・送っている）回と、途中でやめた・選び直された回は false
+    ///   （画面は true のときだけ一覧の「選択」の印を下ろす。やめた回は印を残して選び直しやすくする）
+    @discardableResult
+    func loadLibraryAssets(_ ids: [String], retrying: Bool = false) async -> Bool {
+        guard !ids.isEmpty, !isWorking, !isLoadingPicked else { return false }
         let room = max(0, Self.maxSelection - items.count)
         let wanted = Array(ids.prefix(room))
-        guard !wanted.isEmpty else { return }
+        guard !wanted.isEmpty else { return false }
         pickGeneration += 1
         let generation = pickGeneration
         isLoadingPicked = true
@@ -2076,6 +2088,7 @@ final class UploadViewModel: ObservableObject {
         let task = Task { [weak self] in _ = await self?.readLibraryAssets(wanted, generation: generation) }
         loadTask = task
         await task.value
+        return generation == pickGeneration
     }
 
     private func readLibraryAssets(_ wanted: [String], generation: Int) async {
@@ -2621,7 +2634,8 @@ final class UploadViewModel: ObservableObject {
     /// didSet を通しても、今は読めなかった写真を読み直さない（`unreadable`）が、
     /// 送信の後始末で走らせる理由も無い（一部だけ上がった回の「残りは投稿できて
     /// いません」を、読み込みの知らせで消しかけた経緯がある）。
-    /// **送信の後始末専用。** 送信中は選び直せないので、走っている読み込みは無い
+    /// **送信の後始末と、1枚も読めていないうちに読み込みをやめたとき（`stopLoading`）だけ。** どちらも走っている読み込みは無い
+    /// （送信中は選び直せない。やめたときは先に止めている）
     private func setSelectionQuietly(_ selection: [PhotosPickerItem]) {
         isSettingSelectionQuietly = true
         defer { isSettingSelectionQuietly = false }

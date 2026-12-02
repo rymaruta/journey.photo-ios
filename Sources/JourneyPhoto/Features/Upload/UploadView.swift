@@ -861,10 +861,11 @@ struct UploadView: View {
                 if showsNext {
                     Button {
                         if libraryGridShown {
-                            // 選んだ順に読む。読み終えたら「選択」を下ろす
+                            // 選んだ順に読む。読み終えたら「選択」を下ろす。途中でやめた回は印を残す
+                            // （一覧の段に戻ったとき、同じ写真を選び直しやすい・2026-12-02 確かめ役の指摘）
                             let ids = libraryMarked
                             Task {
-                                await model.loadLibraryAssets(ids)
+                                guard await model.loadLibraryAssets(ids) else { return }
                                 librarySelecting = false
                                 libraryMarked = []
                             }

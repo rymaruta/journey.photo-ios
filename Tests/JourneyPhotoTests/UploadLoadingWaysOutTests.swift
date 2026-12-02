@@ -92,7 +92,7 @@ final class UploadLoadingWaysOutTests: XCTestCase {
     }
 
     /// まだ1枚も読めていない間もやめられる（全部が iCloud にあって圏外でも、60 秒×枚数待たせない）。
-    /// やめた写真は読めなかった写真として残り、写真が無いので一覧の段に戻る
+    /// 写真が無いので一覧の段に戻り、選び直す前に戻る（読めなかった印・「もう一度読み込む」を残さない・2026-12-02）
     func testCanStopBeforeAnyPhotoIsLoaded() async {
         let model = model()
         let gate = Gate()
@@ -103,15 +103,55 @@ final class UploadLoadingWaysOutTests: XCTestCase {
         model.stopLoading()
         XCTAssertFalse(model.isLoadingPicked)
         XCTAssertTrue(model.items.isEmpty)
-        XCTAssertEqual(model.unreadableAssets, ["cloud1", "cloud2"], "やめた写真を黙って減らした")
+        XCTAssertTrue(model.unreadableAssets.isEmpty, "選び直す段に戻ったのに、あきらめた写真を読み直しの対象に残した")
+        XCTAssertFalse(model.canRetryUnreadable)
         XCTAssertEqual(model.errorMessage, L("写真の読み込みをやめました", "Stopped loading the photos"))
         XCTAssertTrue(UploadDetails.showsLibraryStage(hasPhotos: !model.items.isEmpty, restoring: false,
                                                       preparingCaptures: model.preparingCaptures,
                                                       isWorking: model.isWorking, awaitingInitial: false),
                       "やめたあと一覧の段に戻らない")
         gate.open()
-        await load.value
+        let finished = await load.value
+        XCTAssertFalse(finished, "やめた読み込みを、最後まで読んだと答えた（画面が選択の印を消してしまう）")
         XCTAssertTrue(model.items.isEmpty, "やめた読み込みが後から並んだ")
+    }
+
+    /// 写真の一覧の道: 1枚も読めていないうちにやめても、同じ写真を選び直せば並ぶ（2026-12-02 確かめ役の指摘）
+    func testStopThenReselectSameLibraryPhoto() async {
+        let model = model()
+        let gate = Gate()
+        model.readLibraryAsset = { _, _ in await gate.wait(); return Data([1]) }
+        let load = Task { await model.loadLibraryAssets(["a", "b"]) }
+        await waitUntil("読み込み中") { model.isLoadingPicked }
+        model.stopLoading()
+        gate.open()
+        _ = await load.value
+        let finished = await model.loadLibraryAssets(["a"])
+        XCTAssertTrue(finished)
+        XCTAssertEqual(model.items.count, 1, "やめたあと、同じ写真を選び直しても並ばない")
+        XCTAssertTrue(model.unreadableAssets.isEmpty, "あきらめた写真が、次の読み直しの対象に混ざった")
+        XCTAssertNil(model.errorMessage)
+    }
+
+    /// OS の写真選びの道: 1枚も読めていないうちにやめても、同じ写真を選び直せば並ぶ（2026-12-02 確かめ役の指摘）。
+    /// 前は、やめた写真が「読めなかった」と選択の両方に残り、選び直しが読み込まれなかった
+    func testStopThenReselectSameSystemPickerPhoto() async {
+        let model = model()
+        let gate = Gate()
+        model.loadPickedData = { _ in await gate.wait(); return Data([1]) }
+        let picked = PhotosPickerItem(itemIdentifier: "cloud")
+        model.pickerItems = [picked]
+        await waitUntil("読み込み中") { model.isLoadingPicked }
+        model.stopLoading()
+        XCTAssertTrue(model.items.isEmpty)
+        XCTAssertTrue(model.pickerItems.isEmpty, "やめた写真が選択に残った")
+        XCTAssertFalse(model.canRetryUnreadable, "選び直す段に戻ったのに「もう一度読み込む」が残った")
+        gate.open()
+        // 一覧の段で同じ写真を選び直して「次へ」
+        model.pickerItems = [picked]
+        await waitUntil("選び直した写真が並ぶ") { model.items.count == 1 && !model.isLoadingPicked }
+        XCTAssertEqual(model.items.map(\.pickerItem?.itemIdentifier), ["cloud"])
+        XCTAssertNil(model.errorMessage)
     }
 
     /// 2枚目が読めず、3枚目を iCloud から読んでいる間にやめても、2枚目は読み直しの対象に残る（確かめ役の指摘・2026-12-01）
