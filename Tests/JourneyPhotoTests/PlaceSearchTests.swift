@@ -108,10 +108,10 @@ final class PlaceSearchTests: XCTestCase {
 
     /// 「47都道府県」の跳ぶチップの最後は「海外」。いちばん下まで流したら海外に印
     func testCurrentAreaIncludesAbroad() {
-        let names = PrefectureAreas.all.map(\.name) + ["海外"]
-        XCTAssertEqual(PrefectureAreas.current(tops: [:], line: 80, atEnd: true, names: names), "海外")
-        XCTAssertEqual(PrefectureAreas.current(tops: ["沖縄": -300, "海外": 40], line: 80, atEnd: false, names: names), "海外")
-        XCTAssertEqual(PrefectureAreas.current(tops: ["沖縄": 40, "海外": 400], line: 80, atEnd: false, names: names), "沖縄")
+        let names = PrefectureAreas.all.map(\.name) + ["abroad"]
+        XCTAssertEqual(PrefectureAreas.current(tops: [:], line: 80, atEnd: true, names: names), "abroad")
+        XCTAssertEqual(PrefectureAreas.current(tops: ["沖縄": -300, "abroad": 40], line: 80, atEnd: false, names: names), "abroad")
+        XCTAssertEqual(PrefectureAreas.current(tops: ["沖縄": 40, "abroad": 400], line: 80, atEnd: false, names: names), "沖縄")
     }
 
     /// 中部の中は 北陸、甲信越、東海 の小見出し。中部の9県をちょうど1回ずつ

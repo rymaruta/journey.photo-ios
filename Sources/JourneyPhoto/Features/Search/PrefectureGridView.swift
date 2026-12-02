@@ -171,8 +171,8 @@ struct PrefectureGridView: View {
         .accessibilityLabel(L("地方へ移動", "Go to region"))
     }
 
-    /// 海外の段とチップの名前（地方の名前と重ならない）
-    static let abroad = "海外"
+    /// 海外の段とチップの鍵（画面には出さない・地方の名前と重ならない）
+    static let abroad = "abroad"
 
     /// 跳ぶチップの並び（地方と、観光スポットがあれば海外）
     private var jumpNames: [String] {
