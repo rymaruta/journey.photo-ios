@@ -137,9 +137,13 @@ def reuse(repo, sha, api=github):
     無ければ空"""
     if not re.fullmatch(r"[0-9a-f]{40}", sha or "") or not re.fullmatch(r"[\w.-]+/[\w.-]+", repo or ""):
         return ""
-    runs = api(f"repos/{repo}/actions/workflows/ios-testflight.yml/runs?head_sha={sha}&status=success&per_page=20")
+    # 🔴 **絞り込み（`head_sha=`・`branch=`）を使わず、新しい回の一覧を読んでここで絞る**（`Tools/wait-mac-run.sh` と同じ形）。
+    # 2026-12-02 の run 2129 で、`?head_sha=<sha>`（`&status=success` つき・無し）も `?branch=<枝>` も、在る回を 0 件と返し、
+    # 使い回せずに組んだ。ビルドだけの回はテストの回の直前に流すので、新しい 100 回の中にある
+    runs = api(f"repos/{repo}/actions/workflows/ios-testflight.yml/runs?per_page=100")
     for run in (runs or {}).get("workflow_runs", []):
-        if run.get("display_title") != BUILD_ONLY_TITLE or run.get("head_sha") != sha:
+        if (run.get("display_title") != BUILD_ONLY_TITLE or run.get("head_sha") != sha
+                or run.get("status") != "completed" or run.get("conclusion") != "success"):
             continue
         artifacts = api(f"repos/{repo}/actions/runs/{run['id']}/artifacts?name=test-products")
         if any(a.get("name") == "test-products" and not a.get("expired")

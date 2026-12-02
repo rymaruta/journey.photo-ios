@@ -459,6 +459,7 @@ for label, got, want in _bump_build_cases():
 MARK = "全部のテストが通った（PR の検証が数える印）"
 pr_yml = ROOT / ".github/workflows/ios-pr.yml"
 if testflight_yml.exists() and pr_yml.exists():
+    import importlib.util as _ilu_reuse
     flow = testflight_yml.read_text(encoding="utf-8")
     pr_flow = pr_yml.read_text(encoding="utf-8")
     # 印の段の `if:` は**完全一致**で見る（`|| …` を足すだけで絞った回にも付く）
@@ -499,6 +500,28 @@ if testflight_yml.exists() and pr_yml.exists():
             or "if: ${{ needs.shard-plan.outputs.sharded == 'true' && needs.shard-plan.outputs.products-run == '' }}" not in flow \
             or "if: ${{ inputs.screens != 'build' && needs.shard-plan.outputs.build-job == 'true' }}" not in flow:
         fail("ios-testflight.yml の「分けて流すか」が `pick-ui-tests.py --jobs` の1か所で決まっていません")
+    # **使い回す品の探し方**（2026-12-02・札 #811）: 同じ sha・成功・「ビルドだけ」・品が消えていない回だけ。
+    # GitHub の `head_sha=` の絞り込みは在る回を 0 件と返した（run 2129）ので、一覧を読んで手元で絞る
+    _tp_spec = _ilu_reuse.spec_from_file_location("test_products", ROOT / "Tools/test-products.py")
+    tp_mod = _ilu_reuse.module_from_spec(_tp_spec)
+    _tp_spec.loader.exec_module(tp_mod)
+    sha = "a" * 40
+    listing = {"workflow_runs": [
+        {"id": 1, "display_title": "TestFlight", "head_sha": sha, "status": "completed", "conclusion": "success"},
+        {"id": 2, "display_title": "ビルドだけ", "head_sha": sha, "status": "in_progress", "conclusion": None},
+        {"id": 3, "display_title": "ビルドだけ", "head_sha": "b" * 40, "status": "completed", "conclusion": "success"},
+        {"id": 4, "display_title": "ビルドだけ", "head_sha": sha, "status": "completed", "conclusion": "success"},
+        {"id": 5, "display_title": "ビルドだけ", "head_sha": sha, "status": "completed", "conclusion": "success"}]}
+    arts = {"4": [{"name": "test-products", "expired": True}], "5": [{"name": "test-products", "expired": False}]}
+    def fake_api(path):
+        if "?" in path.split("/runs")[-1] and "head_sha=" in path:
+            return {"workflow_runs": []}  # 絞り込みは当てにしない（run 2129）
+        if path.endswith("runs?per_page=100"):
+            return listing
+        return {"artifacts": arts.get(path.split("/runs/")[1].split("/")[0], [])}
+    if tp_mod.reuse("o/r", sha, api=fake_api) != "5" or tp_mod.reuse("o/r", "c" * 40, api=fake_api) != "" \
+            or tp_mod.reuse("o/r", "not-a-sha", api=fake_api) != "":
+        fail("Tools/test-products.py reuse が、同じ sha・成功・ビルドだけ・品の残っている回を選びません")
     # **設定の検査は Mac を動かす前に Linux で**（2026-12-02・札 #811）。Mac の job はどれも「UIテストの分割実行を判定」を待つ
     plan_job = re.search(r"^  shard-plan:\n(.*?)(?=^  \w[\w-]*:\n|\Z)", flow, re.M | re.S)
     plan_body = plan_job.group(1) if plan_job else ""
