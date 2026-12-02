@@ -4406,7 +4406,8 @@ final class ScreenshotTests: JPUITestCase {
         shoot(app, "67a-ホーム（旅の最中の札と＋）")
         XCTAssertGreaterThanOrEqual(post.frame.width, 44, "「＋」の当たりが 44pt 未満")
         XCTAssertGreaterThanOrEqual(post.frame.height, 44, "「＋」の当たりが 44pt 未満")
-        let card = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "旅の最中")).firstMatch
+        // 札の眉の読み上げ（2026-12-02 に「旅の最中」から Web にそろえて「旅の途中」）
+        let card = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "旅の途中")).firstMatch
         guard card.waitForExistence(timeout: 5), card.isHittable else {
             note(app, "旅の最中の札", "札が押せない")
             return
