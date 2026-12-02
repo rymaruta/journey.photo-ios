@@ -51,7 +51,8 @@ final class PhotoZoomTests: XCTestCase {
 
     /// 元は写真の id だけで比べる（`PhotoZoomSpace` は `Equatable`）
     func testSpaceComparesSourceIds() {
-        let namespace = Namespace.ID()
+        // 本物の SwiftUI の `Namespace.ID` は作り口が公開されていない。画面の外で読むと新しい1つを返す（試験だけ）
+        let namespace = Namespace().wrappedValue
         XCTAssertEqual(PhotoZoomSpace(namespace: namespace, sourceIds: ["a", "b"]),
                        PhotoZoomSpace(namespace: namespace, sourceIds: ["a", "b"]))
         XCTAssertNotEqual(PhotoZoomSpace(namespace: namespace, sourceIds: ["a", "b"]),
