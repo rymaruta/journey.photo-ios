@@ -842,7 +842,7 @@ struct UploadView: View {
         // OS の写真選び（アルバム・埋め込み）から読んでいる間は、どのマスにも丸が出ないので下に出す。
         // マスの丸が出ていても、iCloud から落としている間は遅い理由を下に言う（2026-12-01）
         let loadingElsewhere = model.isLoadingPicked && (loadingAssetId == nil || model.loadingFromCloud) && !showsNext
-        if message != nil || showsNext || loadingElsewhere {
+        if message != nil || showsNext || loadingElsewhere || model.canStopLoading {
             VStack(spacing: 10) {
                 if let message {
                     alertLine(message)
@@ -856,6 +856,8 @@ struct UploadView: View {
                     }
                     .frame(minHeight: WebTheme.minTapTarget)
                 }
+                // 読み込み中はいつでもやめられる（全部が iCloud にあって圏外だと、60 秒×枚数待つことになる）
+                if model.canStopLoading { stopLoadingButton }
                 if showsNext {
                     Button {
                         if libraryGridShown {
@@ -1105,20 +1107,21 @@ struct UploadView: View {
                     .multilineTextAlignment(.center)
                     .accessibilityIdentifier("upload.submitReason")
             }
-            // 読めた写真があれば、残りの読み込みをやめて投稿できる（2026-12-01・iCloud から落とす写真で数分押せなかった）。
-            // 黒地の上の文字のボタンは真鍮（出典・規約のリンクと同じ扱い）。やめた写真は上の「もう一度読み込む」で読み直せる
-            if model.canStopLoading {
-                Button { model.stopLoading() } label: {
-                    Text(UploadSubmitBar.stopLoadingTitle)
-                        .font(JPFont.footnote.weight(.semibold))
-                        .foregroundStyle(WebTheme.accent)
-                        .webTappable(width: true)
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("upload.stopLoading")
-            }
+            if model.canStopLoading { stopLoadingButton }
         }
         .jpBottomBar()
+    }
+
+    /// 「残りの読み込みをやめる」（2026-12-01・iCloud から落とす写真で数分「投稿する」が押せなかった）。
+    /// 下の帯と一覧の段の下に出す。帯は写真が透けるぼかしの上なので真鍮にせず、上の「もう一度読み込む」と同じ線の丸ボタン。
+    /// やめた写真は「もう一度読み込む」で読み直せる。写真が1枚も無ければ一覧の段に戻る
+    private var stopLoadingButton: some View {
+        Button { model.stopLoading() } label: {
+            Text(UploadSubmitBar.stopLoadingTitle).jpPillButton(.outline)
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint(model.items.isEmpty ? "" : UploadSubmitBar.stopLoadingHint)
+        .accessibilityIdentifier("upload.stopLoading")
     }
 
     /// 帯の副ボタン「プレビュー」（札 #409）。目の印と字・線の 44。押すと投稿したあとの見え方のシート

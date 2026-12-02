@@ -102,9 +102,8 @@ final class SpotIndexFoldsTests: XCTestCase {
 
     /// 読み上げは「名前、件数」と、開いているか閉じているか（矢印の向きだけで伝えない）
     func testSpokenTitleAndState() throws {
-        let sections = try national()
-        // 国の段の並びは #785（海外の地域）で変わるので、番号ではなく名前で引く（#787 と同時に入って落ちていた・2026-12-01）
-        let iceland = try XCTUnwrap(sections.first { $0.title == "アイスランド" })
+        // 国の段の並びは地域の順（#785）で変わるので、番号ではなく名前で引く
+        let iceland = try XCTUnwrap(try national().first { $0.title == "アイスランド" })
         XCTAssertEqual(SpotIndexFolds.spokenTitle(iceland.title, count: RegionList.countLabel(iceland)),
                        "アイスランド、30件")
         XCTAssertEqual(SpotIndexFolds.spokenTitle("石川県", tag: "いまいる県", count: "6件"), "石川県、いまいる県、6件")
@@ -134,6 +133,7 @@ final class SpotIndexFoldsTests: XCTestCase {
 
         store.save(folds, for: .prefecture("東京都"))
         XCTAssertNil(SpotIndexFoldStore.key(for: .prefecture("東京都")))
+        XCTAssertNil(SpotIndexFoldStore.key(for: .country("アイスランド")))
         XCTAssertEqual(store.load(.prefecture("東京都")), SpotIndexFolds())
     }
 }

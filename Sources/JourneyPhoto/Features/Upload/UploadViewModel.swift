@@ -1988,7 +1988,7 @@ final class UploadViewModel: ObservableObject {
     }
 
     /// 読み込みの進み具合（何枚中何枚を読み終えたか・読めなかった分も数える）。読み込み中だけ。
-    /// 下の帯の理由の1行が「写真を読み込んでいます（5枚中2枚）」と出す（`UploadSubmitBar.blockedReason`）
+    /// 下の帯の理由の1行が「写真を読み込んでいます（2/5）」と出す（`UploadSubmitBar.blockedReason`）
     struct LoadProgress: Equatable {
         var done: Int
         let total: Int
@@ -1999,13 +1999,14 @@ final class UploadViewModel: ObservableObject {
     @Published private(set) var loadingFromCloud = false
     /// 写真の一覧の分で、読めなかった・読むのをやめた写真の id（「もう一度読み込む」で読み直す）
     @Published private(set) var unreadableAssets: [String] = []
-    /// 写真の一覧の分で、まだ読み終えていない写真の id（「読み込みをやめる」で `unreadableAssets` へ移す）
+    /// 写真の一覧の分で、まだ読み終えていない写真の id（「残りの読み込みをやめる」で `unreadableAssets` へ移す）
     private var pendingAssets: [String] = []
 
-    /// 読み込みをやめられるか。**読めた写真が1枚でもあるときだけ**（やめれば、読めた分で投稿できる）
-    var canStopLoading: Bool { isLoadingPicked && !items.isEmpty && !isWorking }
+    /// 読み込みをやめられるか。**1枚も読めていない間もやめられる**（2026-12-01 確かめ役の指摘）——全部が iCloud にあって
+    /// 圏外だと、60 秒×枚数のあいだ抜け道が無かった。やめると、写真が無ければ一覧の段に戻る
+    var canStopLoading: Bool { isLoadingPicked && !isWorking }
 
-    /// 「読み込みをやめる」（2026-12-01 判断）。読めた写真だけで投稿できるようにする。
+    /// 「残りの読み込みをやめる」（2026-12-01 判断）。読めた写真だけで投稿できるようにする。
     ///
     /// iCloud から落とす写真は1枚に数十秒かかり、上限（`pickedLoadTimeout`・1枚 60 秒）まで1枚ずつ待つので、
     /// 何枚も選んだ回は数分「投稿する」が押せなかった（owner「写真選んだ時に選べるけど投稿できないときある」）。
@@ -2025,9 +2026,14 @@ final class UploadViewModel: ObservableObject {
         pendingAssets = []
         let left = notLoaded.count + unreadableAssets.count
         finishLoading()
-        errorMessage = left > 0
-            ? L("読み込んでいない写真が\(left)枚あります", "\(left) photo(s) weren\u{2019}t loaded")
-            : nil
+        if items.isEmpty {
+            // 1枚も読めていない: 一覧の段に戻る（選び直せる）
+            errorMessage = L("写真の読み込みをやめました", "Stopped loading the photos")
+        } else {
+            errorMessage = left > 0
+                ? L("読み込んでいない写真が\(left)枚あります", "\(left) photo(s) weren\u{2019}t loaded")
+                : nil
+        }
     }
 
     /// 読み込み中の印と進み具合を下ろす（読み込みの終わり・やめたとき）
@@ -2074,10 +2080,26 @@ final class UploadViewModel: ObservableObject {
 
     private func readLibraryAssets(_ wanted: [String], generation: Int) async {
         defer { if generation == pickGeneration { finishLoading() } }
-        var failed: [String] = []
+        var failed = 0
+        /// 読めなかった1枚。🔴 **その場で `unreadableAssets` に入れる**（2026-12-01 確かめ役の指摘）: 最後にまとめて入れると、
+        /// あとの写真を読んでいる間に「残りの読み込みをやめる」を押したとき、先に読めなかった写真が読み直しの対象から消えた
+        func fail(_ id: String) {
+            pendingAssets.removeAll { $0 == id }
+            loadProgress?.done += 1
+            if !unreadableAssets.contains(id) { unreadableAssets.append(id) }
+            failed += 1
+        }
+
         let read = readLibraryAsset
-        // iCloud から落とし始めた（PhotoKit の進み具合の口は別の糸から呼ばれる）
+        // iCloud から落とし始めた（PhotoKit の進み具合の口は別の糸から何度も呼ばれる）。
+        // 印を立てる仕事は**この読み込みの中で1回だけ**積む（一度だけの印・2026-12-01 確かめ役の指摘）
+        let notified = Locked(false)
         let onDownload: @Sendable () -> Void = { [weak self] in
+            let first = notified.withLock { sent -> Bool in
+                defer { sent = true }
+                return !sent
+            }
+            guard first else { return }
             Task { @MainActor in
                 guard let self, generation == self.pickGeneration else { return }
                 self.loadingFromCloud = true
@@ -2091,9 +2113,7 @@ final class UploadViewModel: ObservableObject {
             // 読んでいる間に OS の写真選びで選び直された・閉じた・読み込みをやめた
             guard generation == pickGeneration else { return }
             guard let data = outcome ?? nil else {
-                pendingAssets.removeAll { $0 == id }
-                loadProgress?.done += 1
-                failed.append(id)
+                fail(id)
                 continue
             }
             let result = await Self.prepareOffMain(data, with: prepareData, keep: keepEditSource)
@@ -2102,21 +2122,20 @@ final class UploadViewModel: ObservableObject {
                 return
             }
             // 並べ終えるまでは「まだ」に数える（整えている間にやめたら、この1枚も読み直せるように残す）
-            pendingAssets.removeAll { $0 == id }
-            loadProgress?.done += 1
             switch result {
             case .success(let (prepared, source)):
+                pendingAssets.removeAll { $0 == id }
+                loadProgress?.done += 1
                 append(prepared, editSource: source)
             case .failure:
-                failed.append(id)
+                fail(id)
             }
         }
-        unreadableAssets.append(contentsOf: failed)
-        if !failed.isEmpty {
+        if failed > 0 {
             // **黙って減らさない**（`loadPicked` と同じ言い方）
             errorMessage = items.isEmpty
                 ? L("写真を読み込めませんでした", "Couldn't load the photos")
-                : L("\(failed.count)枚は読み込めませんでした", "\(failed.count) photo(s) couldn't be loaded")
+                : L("\(failed)枚は読み込めませんでした", "\(failed) photo(s) couldn't be loaded")
         }
     }
 

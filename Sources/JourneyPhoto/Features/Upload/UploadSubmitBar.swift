@@ -28,7 +28,7 @@ enum UploadSubmitBar {
 
     /// 押せないときの理由（ボタンの下に1行）。押せる・送っている最中は nil
     ///
-    /// 2026-12-01（owner「写真選んだ時に選べるけど投稿できないときある」）: 読み込み中は**何枚中何枚か**と、
+    /// 2026-12-01（owner「写真選んだ時に選べるけど投稿できないときある」）: 読み込み中は**何枚のうち何枚読んだか**と、
     /// iCloud から落としているならそれを言う（端末に元の画像が無い写真は1枚に数十秒かかり、ただ「読み込んでいます」
     /// だけでは止まって見えた）。1枚だけのときは枚数を言わない
     static func blockedReason(hasPhotos: Bool, loading: Bool, working: Bool,
@@ -39,16 +39,18 @@ enum UploadSubmitBar {
         return nil
     }
 
-    /// 読み込み中の1行（「iCloud から写真を読み込んでいます（5枚中2枚）」）
+    /// 読み込み中の1行（「iCloud から写真を読み込んでいます（2/5）」）
     static func loadingText(progress: UploadViewModel.LoadProgress?, fromCloud: Bool) -> String {
         let head = fromCloud
             ? L("iCloud から写真を読み込んでいます", "Downloading photos from iCloud")
             : L("写真を読み込んでいます", "Loading photos")
         guard let progress, progress.total > 1 else { return head }
         let done = min(progress.done, progress.total)
-        return head + L("（\(progress.total)枚中\(done)枚）", " (\(done) of \(progress.total))")
+        return head + L("（\(done)/\(progress.total)）", " (\(done)/\(progress.total))")
     }
 
-    /// 読み込みをやめて、読めた写真だけで投稿できるようにするボタンの字（`UploadViewModel.stopLoading`）
-    static let stopLoadingTitle = L("読み込みをやめる", "Stop loading")
+    /// 残りの読み込みをやめて、読めた写真だけで投稿できるようにするボタンの字（`UploadViewModel.stopLoading`）
+    static let stopLoadingTitle = L("残りの読み込みをやめる", "Stop loading the rest")
+    /// 読み上げのヒント（読めた写真があるときだけ付ける）
+    static let stopLoadingHint = L("読めた写真だけで投稿できます", "You can post the photos that have loaded")
 }

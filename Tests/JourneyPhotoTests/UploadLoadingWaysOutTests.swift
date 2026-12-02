@@ -1,13 +1,16 @@
 import XCTest
+import PhotosUI
+import SwiftUI
 @testable import JourneyPhoto
 
 /// **写真を選んだのに「投稿する」が押せない**（2026-12-01 owner「写真選んだ時に選べるけど投稿できないときある。機種によって違うのかな？」）。
 ///
 /// 🔴 守ること:
-/// - iCloud から落とす写真は1枚に数十秒かかり、1枚ずつ上限（60 秒）まで待つ。待っている間も、読めた写真があれば
-///   「読み込みをやめる」で読めた分だけ投稿できる。やめた写真は黙って減らさず、「もう一度読み込む」で読み直せる
+/// - iCloud から落とす写真は1枚に数十秒かかり、1枚ずつ上限（60 秒）まで待つ。待っている間はいつでも
+///   「残りの読み込みをやめる」でやめられ、読めた分だけで投稿できる。やめた写真・読めなかった写真は黙って減らさず、
+///   「もう一度読み込む」で読み直せる
 /// - 写真の一覧（`LibraryGrid`）から選んで読めなかった写真も「もう一度読み込む」で読み直せる（前は口が無かった）
-/// - 読み込み中は「何枚中何枚」と、iCloud から落としているかを帯の1行で言う（止まって見えない）
+/// - 読み込み中は「（2/5）」と、iCloud から落としているかを帯の1行で言う（止まって見えない）
 /// - 起動直後の確認中に開いた投稿の画面でも、人が分かったらその人を持ち主にする（持ち主が無いと係が受けず、押しても送られない）
 @MainActor
 final class UploadLoadingWaysOutTests: XCTestCase {
@@ -88,20 +91,73 @@ final class UploadLoadingWaysOutTests: XCTestCase {
         XCTAssertTrue(model.canSubmit)
     }
 
-    /// まだ1枚も読めていない間は、やめる口を出さない（やめても投稿できるものが無い）
-    func testCannotStopBeforeAnyPhotoIsLoaded() async {
+    /// まだ1枚も読めていない間もやめられる（全部が iCloud にあって圏外でも、60 秒×枚数待たせない）。
+    /// やめた写真は読めなかった写真として残り、写真が無いので一覧の段に戻る
+    func testCanStopBeforeAnyPhotoIsLoaded() async {
         let model = model()
         let gate = Gate()
         model.readLibraryAsset = { _, _ in await gate.wait(); return Data([1]) }
-        let load = Task { await model.loadLibraryAssets(["cloud"]) }
+        let load = Task { await model.loadLibraryAssets(["cloud1", "cloud2"]) }
         await waitUntil("読み込み中") { model.isLoadingPicked }
-        XCTAssertFalse(model.canStopLoading)
+        XCTAssertTrue(model.canStopLoading, "1枚も読めていない間は抜け道が無い")
         model.stopLoading()
-        XCTAssertTrue(model.isLoadingPicked, "読めた写真が無いのに、やめられた")
+        XCTAssertFalse(model.isLoadingPicked)
+        XCTAssertTrue(model.items.isEmpty)
+        XCTAssertEqual(model.unreadableAssets, ["cloud1", "cloud2"], "やめた写真を黙って減らした")
+        XCTAssertEqual(model.errorMessage, L("写真の読み込みをやめました", "Stopped loading the photos"))
+        XCTAssertTrue(UploadDetails.showsLibraryStage(hasPhotos: !model.items.isEmpty, restoring: false,
+                                                      preparingCaptures: model.preparingCaptures,
+                                                      isWorking: model.isWorking, awaitingInitial: false),
+                      "やめたあと一覧の段に戻らない")
         gate.open()
         await load.value
-        XCTAssertFalse(model.isLoadingPicked)
-        XCTAssertEqual(model.items.count, 1)
+        XCTAssertTrue(model.items.isEmpty, "やめた読み込みが後から並んだ")
+    }
+
+    /// 2枚目が読めず、3枚目を iCloud から読んでいる間にやめても、2枚目は読み直しの対象に残る（確かめ役の指摘・2026-12-01）
+    func testFailedThenStopKeepsFailed() async {
+        let model = model()
+        let gate = Gate()
+        model.readLibraryAsset = { id, _ in
+            switch id {
+            case "a": return Data([1])
+            case "b": return nil
+            default:
+                await gate.wait()
+                return Data([3])
+            }
+        }
+        let load = Task { await model.loadLibraryAssets(["a", "b", "c"]) }
+        await waitUntil("3枚目を読み始める") { model.loadProgress?.done == 2 }
+        model.stopLoading()
+        XCTAssertEqual(Set(model.unreadableAssets), ["b", "c"], "先に読めなかった写真が、やめたときに消えた")
+        XCTAssertEqual(model.errorMessage, L("読み込んでいない写真が2枚あります", "2 photo(s) weren\u{2019}t loaded"))
+        XCTAssertTrue(model.canRetryUnreadable)
+        gate.open()
+        await load.value
+        XCTAssertEqual(model.items.map { $0.prepared.data }, [Data([1])])
+    }
+
+    /// OS の写真選びの道（`loadPicked`）でも、やめれば読めた分で投稿でき、やめた写真を読み直せる
+    func testStopLoadingFromSystemPicker() async {
+        let model = model()
+        let gate = Gate()
+        model.loadPickedData = { item in
+            if item.itemIdentifier == "cloud" { await gate.wait() }
+            return item.itemIdentifier == "local" ? Data([1]) : Data([2])
+        }
+        model.pickerItems = [PhotosPickerItem(itemIdentifier: "local"), PhotosPickerItem(itemIdentifier: "cloud")]
+        await waitUntil("1枚目が並ぶ") { model.items.count == 1 }
+        XCTAssertFalse(model.canSubmit)
+        model.stopLoading()
+        XCTAssertTrue(model.canSubmit, "やめたのに、読めた1枚で投稿できない")
+        XCTAssertTrue(model.canRetryUnreadable, "やめた写真を読み直す口が無い")
+        XCTAssertEqual(model.errorMessage, L("読み込んでいない写真が1枚あります", "1 photo(s) weren\u{2019}t loaded"))
+        gate.open()
+        model.retryUnreadable()
+        await waitUntil("読み直した1枚が並ぶ") { model.items.count == 2 && !model.isLoadingPicked }
+        XCTAssertEqual(model.items.map(\.pickerItem?.itemIdentifier), ["local", "cloud"])
+        XCTAssertFalse(model.canRetryUnreadable)
     }
 
     /// 写真の一覧から選んで読めなかった写真も、「もう一度読み込む」で読み直せる
@@ -156,15 +212,15 @@ final class UploadLoadingWaysOutTests: XCTestCase {
         XCTAssertFalse(model.loadingFromCloud, "読み終えたのに iCloud の印が残った")
     }
 
-    /// 帯の1行: iCloud から・何枚中何枚。1枚だけなら枚数は言わない
+    /// 帯の1行: iCloud から・（読んだ枚数/選んだ枚数）。1枚だけなら枚数は言わない
     func testLoadingTextSaysWhereAndHowMany() {
         XCTAssertEqual(UploadSubmitBar.loadingText(progress: .init(done: 2, total: 5), fromCloud: true),
-                       L("iCloud から写真を読み込んでいます（5枚中2枚）", "Downloading photos from iCloud (2 of 5)"))
+                       L("iCloud から写真を読み込んでいます（2/5）", "Downloading photos from iCloud (2/5)"))
         XCTAssertEqual(UploadSubmitBar.loadingText(progress: .init(done: 0, total: 1), fromCloud: false),
                        L("写真を読み込んでいます", "Loading photos"))
         XCTAssertEqual(UploadSubmitBar.blockedReason(hasPhotos: true, loading: true, working: false,
                                                      progress: .init(done: 1, total: 3), fromCloud: false),
-                       L("写真を読み込んでいます（3枚中1枚）", "Loading photos (1 of 3)"))
+                       L("写真を読み込んでいます（1/3）", "Loading photos (1/3)"))
     }
 
     // MARK: - 開いた時にまだ人が分かっていなかった
