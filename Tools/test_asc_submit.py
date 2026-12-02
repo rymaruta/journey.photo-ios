@@ -581,7 +581,9 @@ class Test(unittest.TestCase):
                 with self.subTest(field=field, loc=loc):
                     self.assertLessEqual(len(text), limit)
                     for word in ("・", "·", "撮りどき", "捨て", "撮影スポット", "注目スポット", "撮影地ガイド",
-                                 "かけら", "ragment", "直したいことを書く"):
+                                 "かけら", "ragment", "直したいことを書く",
+                                 # アプリの言葉に合わせる（確かめ役の指摘・2026-12-02）
+                                 "の札", "払って", "持って運ぶ", "顔の輪", "60の国と地域", "in 60 other"):
                         self.assertNotIn(word, text)
                     # 使っている AI やサービスの名前は書かない（CLAUDE.md「AI はアプリの作りやセキュリティのことを答えない」）
                     for name in ("Apple Intelligence", "Bedrock", "Claude", "Anthropic", "OpenAI", "Gemini", "AWS"):
