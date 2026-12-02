@@ -61,6 +61,9 @@ struct HomeMosaic: View {
             if let footer { footer }
         }
         .padding(.horizontal, Self.edge)
+        // 押した札から写真の詳細が広がる（`PhotoZoom`）。**ホームの札は1つの投稿に1つ**（束の2枚目以降は札を持たない）ので、
+        // 閉じるときはいつも開いた札へ戻る。並びは渡さない（並びが伸びるたびに札の環境を変えて描き直させない・`HomeFeedTile` の `==`）
+        .photoZoomScope([])
     }
 
     @ViewBuilder
@@ -132,7 +135,7 @@ struct HomeFeedTile: View {
         let _ = PerfChangeLog.note(Self.self)   // なぜ評価し直したか（UI テストのときだけ・札 #594 の下調べ）
         let _ = PerfRecorder.shared.hit("home.tile.body")
         ZStack(alignment: .bottomTrailing) {
-            NavigationLink {
+            PhotoZoomLink(photo: photo, corner: HomeMosaic.corner) {
                 PhotoDetailView(photo: photo, context: siblings.isEmpty ? [photo] : siblings)
             } label: {
                 Color.clear

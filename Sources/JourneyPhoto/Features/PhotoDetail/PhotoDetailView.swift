@@ -34,6 +34,8 @@ struct PhotoDetailView: View {
     @Environment(\.isPresented) private var isPresented
     /// 「視差効果を減らす」: 下へ引いている間に写真を縮めない・戻すばねを弾ませない（札 #592）
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// 写真の格子から開いたときの、広がる動きの元（`PhotoZoomLink`・`PhotoZoom`）。格子の外から開いた詳細では nil
+    @Environment(\.photoZoomSpace) private var zoomSpace
     /// 大きな字（AX）では撮影地と観光スポットを1行にまとめない（`PhotoTrip.joinsPlaceAndSpot`・2026-11-23 判断）
     @Environment(\.dynamicTypeSize) private var placeTypeSize
     /// 写真を下へ引いている量（札 #592・`PhotoDetailPull`）の入れ物。**画面が出たときに1回だけ作る**
@@ -298,11 +300,28 @@ struct PhotoDetailView: View {
     // 型検査が現実的な時間で終わらなくなることがある
     // （"unable to type-check this expression in reasonable time"）。
     var body: some View {
-        if postPreview {
-            previewBody
-        } else {
-            screenBody
+        Group {
+            if postPreview {
+                previewBody
+            } else {
+                screenBody
+            }
         }
+        // 中から積む次の詳細（近くの写真・撮影地・人のページの格子の外）には元を渡さない（無いマスへ縮ませない）
+        .environment(\.photoZoomSpace, nil)
+        // 写真の格子のマスから広がって開き、閉じるときは今見ている写真のマスへ縮む（2026-12-02 owner・`PhotoZoom`）
+        .photoZoomTransition(zoomReturnPhotoId, in: zoomSpace, enabled: zoomOn)
+    }
+
+    /// 広がる動きを使うか（格子から開いた・動きを減らす設定でない・プレビューでない・`PhotoZoom.isOn`）
+    private var zoomOn: Bool {
+        PhotoZoom.isOn(hasSource: zoomSpace != nil, reduceMotion: reduceMotion, postPreview: postPreview)
+    }
+
+    /// 閉じるときに縮んで戻るマスの写真（束を送ったら今の1枚のマス・無ければ開いたマス・`PhotoZoom.returnPhotoId`）
+    private var zoomReturnPhotoId: String {
+        PhotoZoom.returnPhotoId(opened: photo.id, current: current.id,
+                                sourceIds: (zoomSpace?.sources ?? []).lazy.map(\.id))
     }
 
     /// 投稿の前のプレビューの中身（`postPreview`・札 #409）。並びと部品は下の `screenBody` と同じ
@@ -696,7 +715,10 @@ struct PhotoDetailView: View {
                 // 写真は引いた所に残したまま閉じる・届かなければ戻す（`PhotoDetailPullDrag.release`）
                 if pull.release(dy: dy, velocityY: velocityY, reduceMotion: reduceMotion) { dismiss() }
             },
-            onCancel: { pullReset() }
+            onCancel: { pullReset() },
+            // 2026-12-02 判断: 格子から広がって開いた詳細では、拡大の移りの「下へ引いて閉じる」を止め、この指だけにする
+            // （写真の上の指だけ・止めて離した指では閉じない・打っている間は閉じない、を保つ）。閉じると移りがマスへ縮める
+            holdsOtherPulls: zoomOn
         )
     }
 

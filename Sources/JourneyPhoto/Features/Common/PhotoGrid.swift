@@ -30,7 +30,7 @@ struct PhotoGrid<Destination: View>: View {
                 switch row {
                 case .hero(let photo):
                     if captionsLead && photo.id == photos.first?.id {
-                        NavigationLink {
+                        PhotoZoomLink(photo: photo, corner: PhotoTile.corner) {
                             destination(photo)
                         } label: {
                             // **札自身の字は消す。** 残すと題の帯の上に
@@ -60,10 +60,12 @@ struct PhotoGrid<Destination: View>: View {
             }
         }
         .padding(.horizontal, gap)
+        // 押した札から写真の詳細が広がる（`PhotoZoom`）
+        .photoZoomScope(photos)
     }
 
     private func link(_ photo: Photo, aspect: CGFloat, multiple: Set<String>) -> some View {
-        NavigationLink {
+        PhotoZoomLink(photo: photo, corner: PhotoTile.corner) {
             destination(photo)
         } label: {
             PhotoTile(photo: photo, aspect: aspect, isMultiple: multiple.contains(photo.id))

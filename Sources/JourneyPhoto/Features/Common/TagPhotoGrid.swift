@@ -20,7 +20,7 @@ struct TagPhotoGrid<Destination: View>: View {
         let multiple = PhotoGroups.multiPhotoIds(photos)
         VStack(spacing: Self.spacing) {
             if let lead = photos.first {
-                NavigationLink {
+                PhotoZoomLink(photo: lead) {
                     destination(lead)
                 } label: {
                     Color.clear
@@ -44,7 +44,7 @@ struct TagPhotoGrid<Destination: View>: View {
                                      count: Self.columnCount),
                       spacing: Self.spacing) {
                 ForEach(photos.dropFirst()) { photo in
-                    NavigationLink {
+                    PhotoZoomLink(photo: photo) {
                         destination(photo)
                     } label: {
                         PhotoFrame(photo: photo, aspect: 1, corner: 0)
@@ -64,6 +64,8 @@ struct TagPhotoGrid<Destination: View>: View {
                 }
             }
         }
+        // 押したマスから写真の詳細が広がる（`PhotoZoom`）
+        .photoZoomScope(photos)
     }
 }
 

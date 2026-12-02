@@ -443,13 +443,17 @@ struct UserProfileView: View {
         } else {
             LazyVGrid(columns: columns, spacing: ProfileV2.gridSpacing) {
                 ForEach(shownPhotos) { photo in
-                    NavigationLink { PhotoDetailView(photo: photo, context: shownPhotos) } label: {
+                    PhotoZoomLink(photo: photo) { PhotoDetailView(photo: photo, context: shownPhotos) } label: {
                         PhotoFrame(photo: photo, aspect: ProfileV2.gridAspect, corner: 0)
                             .background(WebTheme.card)
                     }
                     .buttonStyle(.plain)
+                    // 写真を開いて閉じる試験が人のページの写真を見分ける目印（`testPhotoZoomReturnsToGridCell`）
+                    .accessibilityIdentifier("profile.photo")
                 }
             }
+            // 押したマスから写真の詳細が広がる（`PhotoZoom`）
+            .photoZoomScope(shownPhotos)
         }
     }
 

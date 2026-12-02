@@ -234,6 +234,12 @@ struct DetailPullCatcher: View {
     /// 離した（縦の量・縦の速さ）。取り消し（2本目の指・電話・画面を離れた）は `onCancel`
     var onEnd: (Double, Double) -> Void
     var onCancel: () -> Void
+    /// **ほかの「下へ引いて閉じる」を止めるか**（写真の格子から広がって開いた詳細・`PhotoZoom`・2026-12-02 判断）。
+    /// iOS 18 の拡大の移りは、自前の「下へ引いて閉じる」を持ち込む（画面のどこからでも・止めた指でも閉じる）。
+    /// こちらの決まり（写真の上の指だけ・止めて離した指では閉じない・打っている間は閉じない）を保つため、
+    /// 送りの祖先に付いた下へ引くパンは、こちらが「始めない」と決まるまで待たせ、下へ引く指では始めさせない。
+    /// 端からの戻る（`UIScreenEdgePanGestureRecognizer`）と送り（`UIScrollView`）のパンは止めない
+    var holdsOtherPulls = false
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -288,6 +294,19 @@ struct DetailPullPanHost: UIViewRepresentable {
         var handlers: DetailPullCatcher?
         private weak var probe: UIView?
         private weak var host: UIScrollView?
+        /// 下へ引く指を、ほかの「下へ引いて閉じる」（拡大の移りのパン）へ渡さないための見張り（`holdsOtherPulls`）。
+        /// 何もしない。写真の外（説明・コメント）の指も見て、下向きの指で始まり、送りとは同時に動く
+        private lazy var hold: UIPanGestureRecognizer = {
+            let hold = UIPanGestureRecognizer(target: self, action: #selector(holdMoved(_:)))
+            // 見張るだけ。下の部品（コメントの行・ボタン）への指を取り消さない
+            hold.cancelsTouchesInView = false
+            hold.delaysTouchesEnded = false
+            hold.delegate = self
+            return hold
+        }()
+
+        @objc private func holdMoved(_ hold: UIPanGestureRecognizer) {}
+
         private lazy var pan: UIPanGestureRecognizer = {
             let pan = UIPanGestureRecognizer(target: self, action: #selector(handle(_:)))
             // 2本目の指も数える（1 にすると2本目を数えず、引いている途中のつまみを見分けられない）。
@@ -308,6 +327,7 @@ struct DetailPullPanHost: UIViewRepresentable {
             guard scroll !== host || pan.view !== scroll else { return }
             detach()
             scroll.addGestureRecognizer(pan)
+            scroll.addGestureRecognizer(hold)
             host = scroll
             startProbeIfNeeded()
         }
@@ -316,6 +336,7 @@ struct DetailPullPanHost: UIViewRepresentable {
         func detach() {
             if pan.state == .began || pan.state == .changed { handlers?.onCancel() }
             pan.view?.removeGestureRecognizer(pan)
+            hold.view?.removeGestureRecognizer(hold)
             host = nil
             probeLink?.invalidate()
             probeLink = nil
@@ -394,6 +415,7 @@ struct DetailPullPanHost: UIViewRepresentable {
 
         /// 写真の枠の中で始まった指だけ（説明・コメントの上の指には関わらない）
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            if gestureRecognizer === hold { return handlers?.holdsOtherPulls == true && probe?.window != nil }
             guard gestureRecognizer === pan, let probe, probe.window != nil, handlers?.isEnabled == true else {
                 return false
             }
@@ -403,6 +425,11 @@ struct DetailPullPanHost: UIViewRepresentable {
         }
 
         func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            if gestureRecognizer === hold {
+                var move = hold.translation(in: nil)
+                if move == .zero { move = hold.velocity(in: nil) }
+                return handlers?.holdsOtherPulls == true && PhotoZoom.holdsPull(dx: Double(move.x), dy: Double(move.y))
+            }
             guard gestureRecognizer === pan, let handlers, let host else { return true }
             guard handlers.isEnabled, pan.numberOfTouches <= 1 else { return false }
             var move = pan.translation(in: nil)
@@ -415,7 +442,23 @@ struct DetailPullPanHost: UIViewRepresentable {
         /// 縦の送りは、こちらが「始めない」と決まってから（上へ払う指は送りへ・下へ引く指はこちらへ）
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
                                shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer) -> Bool {
-            gestureRecognizer === pan && otherGestureRecognizer === host?.panGestureRecognizer
+            if gestureRecognizer === pan && otherGestureRecognizer === host?.panGestureRecognizer { return true }
+            // 拡大の移りの「下へ引いて閉じる」は、こちら（写真を引く指・見張り）が始めないと決まるまで待つ（`holdsOtherPulls`）
+            return (gestureRecognizer === pan || gestureRecognizer === hold) && holdsBack(otherGestureRecognizer)
+        }
+
+        /// 見張りは送りと写真を引く指の両方と同時に動く（送りの伸びと、写真を引く動きは今までどおり）
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                               shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+            gestureRecognizer === hold && (otherGestureRecognizer === host?.panGestureRecognizer || otherGestureRecognizer === pan)
+        }
+
+        /// 待たせるほかのパン: 送りの祖先に付いた、端からの戻るでも送りでもないパン（拡大の移りの閉じる指）
+        private func holdsBack(_ other: UIGestureRecognizer) -> Bool {
+            guard handlers?.holdsOtherPulls == true, other !== pan, other !== hold,
+                  other is UIPanGestureRecognizer, !(other is UIScreenEdgePanGestureRecognizer),
+                  let view = other.view, !(view is UIScrollView), let host else { return false }
+            return host.isDescendant(of: view)
         }
     }
 }

@@ -880,7 +880,7 @@ struct MyPageView: View {
             // 板 v2 MyPage（保存）: 投稿と同じ 3 列・縦長 4:5 の格子と、何の一覧かの一行
             LazyVGrid(columns: columns, spacing: ProfileV2.gridSpacing) {
                 ForEach(saved) { photo in
-                    NavigationLink {
+                    PhotoZoomLink(photo: photo) {
                         PhotoDetailView(photo: photo, fromPublicFeed: isPublic(photo), context: saved)
                     } label: {
                         PhotoFrame(photo: photo, aspect: ProfileV2.gridAspect, corner: 0)
@@ -890,6 +890,8 @@ struct MyPageView: View {
                     .accessibilityLabel(photo.accessibilityText)
                 }
             }
+            // 押したマスから写真の詳細が広がる（`PhotoZoom`）
+            .photoZoomScope(saved)
             Text(L("保存した写真。あなただけに見え、作者には届きません（いいねした写真はメニューの「いいねした写真」）",
                    "Photos you saved. Only you can see them, and the photographer isn't notified (liked photos are under Liked Photos in the menu)."))
                 .font(JPFont.caption)
@@ -1417,7 +1419,7 @@ struct MyPageView: View {
                 // 写真の並びの先頭に「下書き」の札（インスタのプロフィールと同じ置き方・2026-10-29・#400）
                 if draftCount > 0 { draftsTile }
                 ForEach(model.photos) { photo in
-                    NavigationLink {
+                    PhotoZoomLink(photo: photo) {
                         PhotoDetailView(photo: photo, fromPublicFeed: false, context: model.photos)
                     } label: {
                         gridCell(photo, multiple: multiple.contains(photo.id))
@@ -1446,6 +1448,8 @@ struct MyPageView: View {
                     }
                 }
             }
+            // 押したマスから写真の詳細が広がる（`PhotoZoom`）
+            .photoZoomScope(model.photos)
         }
     }
 

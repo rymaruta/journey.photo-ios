@@ -1,0 +1,48 @@
+import Foundation
+
+/// **写真の格子から写真の詳細を開く動き**（2026-12-02 owner「写真を開く動きも推奨で」・案の模型「5 写真を開く動き」）。
+///
+/// 押した写真が格子のその場所から広がって詳細になり、左上の ‹ で閉じても下へ引いて閉じても、元の場所へ縮んで戻る。
+/// 作りは iOS 18 の拡大の移り（`matchedTransitionSource` と `navigationTransition(.zoom)`・旅の本棚と同じ）。
+/// 部品は `PhotoZoomLink`（格子のマス）と `photoZoomScope`（格子）、詳細の側は `PhotoDetailView` が付ける。
+///
+/// 画面を持たない決まり（どの id で広がるか・使うか・閉じるときにどこへ戻るか）。単体テストは `PhotoZoomTests`
+enum PhotoZoom {
+
+    /// 格子のマスと詳細をつなぐ id。**写真の id から作る**（同じ格子に同じ写真は1つ）
+    static func sourceID(_ photoId: String) -> String {
+        "photo.zoom.\(photoId)"
+    }
+
+    /// 広がる動きを使うか。
+    /// - 格子から開いたときだけ（`hasSource`）。知らせ・DM・近くの写真など、格子の外から開いた詳細は今の動きのまま
+    /// - **「視差効果を減らす」の設定では使わない**（広げずに、ふつうの切り替えですぐ開く・人間工学の「必ず」10）
+    /// - 投稿の前のプレビュー（`PhotoDetailView(postPreview:)`）は積まない画面なので使わない
+    static func isOn(hasSource: Bool, reduceMotion: Bool, postPreview: Bool) -> Bool {
+        hasSource && !reduceMotion && !postPreview
+    }
+
+    /// 広がって開いた詳細で、**移りの「下へ引いて閉じる」を止める指**（`DetailPullCatcher.holdsOtherPulls`）。
+    /// 下向きで縦が横より大きい指（画面のどこでも・送りの上に居なくても）。
+    /// 横に払う指（端からの戻る・束の写真の送り）と上へ払う指（説明へ送る）は止めない。
+    ///
+    /// **2026-12-02 判断: 下へ引いて閉じるのは自前の方（`PhotoDetailPull`）だけにする。** 移りの方は画面のどこからでも、
+    /// 止めて離した指でも閉じる。自前の決まり（写真の上の指だけ・止めて離した指では閉じない・打っている間は閉じない・
+    /// 指に付いて縮む）と UI テスト（`testDetailPullDownGoesBack` など）を保つ。閉じる動き自体は移りがマスへ縮めて戻す
+    static func holdsPull(dx: Double, dy: Double) -> Bool {
+        PhotoDetailPull.starts(dx: dx, dy: dy, atTop: true)
+    }
+
+    /// 閉じるときに戻る格子のマスの写真の id。
+    ///
+    /// 詳細の中で左右に送れるのは同じ投稿の束だけ（`PhotoDetailView.heroPage`）。
+    /// - 今見ている写真が格子に在れば、その写真の場所へ戻る
+    /// - 格子に無ければ（束の2枚目以降を格子が1つのマスで見せている・ホームの札など）、開いた写真の場所へ戻る。
+    ///   **2026-12-02 判断**: 束の写真は、格子の上では開いた1マスが「その投稿の場所」。ふつうの閉じ方（横へ戻る）に
+    ///   替えるより、同じ投稿のマスへ縮む方が「どこへ戻ったか」が分かる。移りの種類を閉じる途中で替えると
+    ///   詳細の画面を作り直すことにもなる（打ちかけのコメントが消える）
+    static func returnPhotoId(opened: String, current: String, sourceIds: some Sequence<String>) -> String {
+        guard current != opened, sourceIds.contains(current) else { return opened }
+        return current
+    }
+}
