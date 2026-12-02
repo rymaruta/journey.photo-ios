@@ -5168,9 +5168,13 @@ final class ScreenshotTests: JPUITestCase {
         let window = app.windows.firstMatch.frame
         print("measured [topcard-large] window=\(window) entry=\(entry.frame)")
         shoot(app, "66l-ホームの上の札（文字 xxxLarge・1枚目）")
+        // 札の行を横に送る。`swipeLeft()` は札を押したと取られて選ぶ画面が開いた（run 2069 の3枚目）ので、札の右端から左端へ速く引く
         for index in 2...3 {
-            entry.swipeLeft()
+            let from = entry.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5))
+            let to = entry.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.5))
+            from.press(forDuration: 0.01, thenDragTo: to, withVelocity: .fast, thenHoldForDuration: 0)
             Thread.sleep(forTimeInterval: 2)
+            guard !app.descendants(matching: .any)["tripPicker.card"].firstMatch.exists else { return }
             shoot(app, "66l-ホームの上の札（文字 xxxLarge・\(index)枚目）")
         }
     }
