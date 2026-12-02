@@ -12152,7 +12152,9 @@ final class ScreenshotTests: JPUITestCase {
 
     /// **詳細の中から積んだ次の詳細（「この近くで撮られた写真」の1枚）は広がらない**（2026-12-02 確かめ役・`PhotoZoom`）。
     /// 格子のマスから開いた詳細は `zoom=1`、その中の近くの写真から積んだ詳細は `zoom=0`（無いマスへ縮まない）、戻ると元の詳細は
-    /// また `zoom=1`。中身へ元を渡さない `.environment(\.photoZoomSpace, nil)`（`PhotoDetailView.body`）を戻すと落ちる。
+    /// また `zoom=1`。積んだ行き先はナビゲーションの根の環境を受け継ぐので、`PhotoZoomLink` が元を手で渡す先（格子のマスの行き先）
+    /// だけが広がる。`PhotoDetailView.body` の `.environment(\.photoZoomSpace, nil)` を外しても、ここは `zoom=0` のまま
+    /// （2026-12-02 Mac の回 2113 で確かめた）。あの配線はシート・全画面を守る（`testDetailPullInStorySheet`）
     ///
     /// 本番の公開写真では近くの写真が見つからないことがある（Mac の回 2085・2094 はホームの5枚とも無かった）ので、見本の表示
     /// （`-JPStoreDemo`）で開く。事実取りの鍵（`-JPPreviewPullProbe`）の間だけ、見本の写真にスポットの位置が付き
@@ -12328,6 +12330,9 @@ final class ScreenshotTests: JPUITestCase {
         // 「写真を見る」が無いまま落ちた（回 1228 は1枚目が人の写真だった）。新着の写真を順に開き、輪が「2本」の写真を探す
         // 2026-11-13 回 1228: 輪の存在を確かめた直後の1回きりの「押せるか」で落ちた（落ちた時の木には輪が在った）ので、押せるまで待つ
         guard let ring = openSharedStoryAuthorPhoto(app) else { return }
+        // 2026-12-02 確かめ役（`PhotoZoom`）: 開いた詳細が格子から広がった形か。広がった詳細から出したシートの詳細には、
+        // 元を渡さない（`PhotoDetailView.body` の `.environment(\.photoZoomSpace, nil)`・下で `zoom=0` を見る）
+        let outer = pullProbeValue(app)
         ring.tap()
         Thread.sleep(forTimeInterval: 3)
         let viewPhoto = app.buttons["story.viewer.sharedPhoto"].firstMatch
@@ -12343,6 +12348,14 @@ final class ScreenshotTests: JPUITestCase {
         guard let hero else { return XCTFail("シートの写真の詳細の写真が押せない") }
         let probe = app.descendants(matching: .any)["detail.pull.probe"].firstMatch
         guard expect(probe.waitForExistence(timeout: 5), "下に引く動きの目印（detail.pull.probe）", app) else { return }
+        let inSheet = pullProbeValue(app)
+        let zoomLine = "[detailPull.sheet] 元の詳細 zoom=\(Self.probeNumber(outer, "zoom").map(String.init) ?? "-")"
+            + "・シートの詳細 zoom=\(Self.probeNumber(inSheet, "zoom").map(String.init) ?? "-")"
+            + "・presented=\(Self.probeNumber(inSheet, "presented").map(String.init) ?? "-")"
+        print(zoomLine)
+        XCTContext.runActivity(named: zoomLine) { _ in }
+        XCTAssertEqual(Self.probeNumber(inSheet, "zoom"), 0,
+                       "広がって開いた詳細から出したシートの詳細が、広がる元を受け継いだ: \(inSheet)")
 
         hero.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4))
             .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85)))
