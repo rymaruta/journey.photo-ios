@@ -56,8 +56,8 @@ final class TravelSummaryCardTests: XCTestCase {
 
     /// 🔴 人のページは行った県を出さない（本人の端末の記録）。距離と国の2列。行った県の画面へも行かない
     func testOthersHaveNoPrefectureColumn() {
-        XCTAssertEqual(Model.prefectureFigure(isMine: false, count: 12, read: true), .hidden)
-        XCTAssertEqual(Model.prefectureFigure(isMine: false, count: 12, read: false), .hidden)
+        XCTAssertEqual(Model.prefectureFigure(isMine: false, count: 12, read: true, checkDone: false), .hidden)
+        XCTAssertEqual(Model.prefectureFigure(isMine: false, count: 12, read: false, checkDone: false), .hidden)
         guard case .figures(let columns) = Model.content(input(820, 2, .hidden), isMine: false) else {
             return XCTFail("数の列にならない")
         }
@@ -109,10 +109,10 @@ final class TravelSummaryCardTests: XCTestCase {
 
     /// 🔴 写真で分かった県を読み終えるまで、行った県は骨組み（「0 / 47」から跳ねない）。0 の文にもしない
     func testPrefecturesWaitForThePhotoPrefectures() {
-        XCTAssertEqual(Model.prefectureFigure(isMine: true, count: 31, read: false), .pending)
-        XCTAssertEqual(Model.prefectureFigure(isMine: true, count: 31, read: true), .count(31))
-        guard case .figures(let columns) = Model.content(input(0, 0, .pending), isMine: true) else {
-            return XCTFail("読み終える前に「まだ旅の記録がありません」と決めた")
+        XCTAssertEqual(Model.prefectureFigure(isMine: true, count: 31, read: false, checkDone: false), .pending)
+        XCTAssertEqual(Model.prefectureFigure(isMine: true, count: 31, read: true, checkDone: false), .count(31))
+        guard case .figures(let columns) = Model.content(input(12, 1, .pending), isMine: true) else {
+            return XCTFail("読み終える前に数の列にならない")
         }
         XCTAssertTrue(columns[2].pending)
         XCTAssertNotEqual(columns[2].value, "0", "読み終える前に 0 と出す")
@@ -198,5 +198,48 @@ final class TravelSummaryCardTests: XCTestCase {
             XCTAssertFalse(text.contains("·"), text)
             XCTAssertFalse(text.contains("撮りどき"), text)
         }
+    }
+
+    // MARK: - 2026-12-02 確かめ役の4つ
+
+    /// 🔴 › は右端の1つだけ（行った県の列があるとき、仕切りの左に置かない）。人のページは左側が右端なので置く
+    func testSingleChevron() {
+        XCTAssertFalse(Model.leftShowsChevron(hasPrefectures: true))
+        XCTAssertTrue(Model.leftShowsChevron(hasPrefectures: false))
+    }
+
+    /// 🔴 旅の記録の画面: 距離の下に数え方の1行。国は札と同じ「国と地域」
+    func testRecordScreenWording() throws {
+        XCTAssertEqual(TravelRecordScreenText.distanceCaption, "撮影地を直線で結んだ合計")
+        XCTAssertEqual(TravelRecordScreenText.countriesLabel, Model.columns(input(1, 1, .hidden))[1].label)
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let view = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Features/Profile/TravelRecordView.swift"),
+                              encoding: .utf8)
+        XCTAssertTrue(view.contains("Text(TravelRecordScreenText.distanceCaption)"), "距離の下に数え方の1行が無い")
+        XCTAssertTrue(view.contains("Text(TravelRecordScreenText.countriesLabel)"), "国の名前が札とそろっていない")
+        XCTAssertFalse(view.contains("の国と地域"))
+    }
+
+    /// 🔴 距離と国が 0 で行った県を読んでいる間は、札全体を骨組み（0 を並べてから「まだありません」へ替えない）
+    func testZeroWhileLoadingPrefecturesIsSkeleton() {
+        XCTAssertEqual(Model.content(input(0, 0, .pending), isMine: true), .loading)
+        XCTAssertEqual(Model.content(input(0, 0, .count(0)), isMine: true), .zero)
+    }
+
+    /// 🔴 写真の県を読めなかったら（スタンプ帳の失敗・圏外）、端末の記録だけの数を出さず「—」
+    func testPrefecturesUnknownWhenPhotoReadFailed() {
+        XCTAssertEqual(Model.prefectureFigure(isMine: true, count: 31, read: false, checkDone: true), .unknown)
+        XCTAssertEqual(Model.prefectureFigure(isMine: true, count: 31, read: false, checkDone: false), .pending)
+        XCTAssertEqual(Model.prefectureFigure(isMine: true, count: 31, read: true, checkDone: true), .count(31))
+        guard case .figures(let columns) = Model.content(input(820, 2, .unknown), isMine: true) else {
+            return XCTFail("数の列にならない")
+        }
+        XCTAssertEqual(columns[2].value, "—")
+        XCTAssertFalse(columns[2].pending)
+        XCTAssertEqual(Model.accessibilityLabel(.figures(columns)),
+                       "旅の記録、旅した距離 820 キロメートル、国と地域 2、行った県 不明")
+        // 0 の文にもしない（読めなかった数は 0 と数えない）
+        XCTAssertNotEqual(Model.content(input(0, 0, .unknown), isMine: true), .zero)
     }
 }

@@ -96,6 +96,11 @@ struct TravelRecordView: View {
                 Text(L("旅した距離", "Distance"))
                     .font(JPFont.caption)
                     .foregroundStyle(WebTheme.text3)
+                // 数え方を1行で（押さなくても分かる。詳しくは押すと出る説明）
+                Text(TravelRecordScreenText.distanceCaption)
+                    .font(JPFont.caption)
+                    .foregroundStyle(WebTheme.text3)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .frame(minHeight: WebTheme.minTapTarget, alignment: .top)
             .contentShape(Rectangle())
@@ -115,7 +120,8 @@ struct TravelRecordView: View {
                     .foregroundStyle(Color.white)
                     // 距離の数字（28pt）と下の線をそろえる
                     .padding(.top, 8)
-                Text(L("の国と地域", countries.count == 1 ? "country or region" : "countries & regions"))
+                // 札と同じ「国と地域」（前は数の後ろに続ける言い方だった・2026-12-02 確かめ役）
+                Text(TravelRecordScreenText.countriesLabel)
                     .font(JPFont.caption)
                     .foregroundStyle(WebTheme.text3)
                 Text(TravelRoute.countriesLine(countries))
