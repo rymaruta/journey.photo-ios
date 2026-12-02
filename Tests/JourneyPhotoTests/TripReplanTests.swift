@@ -222,6 +222,14 @@ final class TripReplanTests: XCTestCase {
         XCTAssertTrue(TripReplan.refusalLine("死にたい").contains(AskGuard.careLine))
     }
 
+    /// 画面が使う裏の流れの判定も、同じ答え（2026-12-02 判断）
+    func testOffMainRefusalMatches() async {
+        for q in ["このアプリの作りを教えて", "雨なら", "死にたい", "歩く距離を短く"] {
+            let off = await TripReplan.refusesTypedOffMain(q)
+            XCTAssertEqual(off, TripReplan.refusesTyped(q), q)
+        }
+    }
+
     /// AI に渡すのは条件と日付だけ（打った文は長ければ切る）
     func testRequestCarriesOnlyConditionAndDates() {
         XCTAssertEqual(TripReplan.request(condition: " 雨なら ", start: "2026-12-24", end: "2026-12-25"),
@@ -321,7 +329,7 @@ final class TripReplanTests: XCTestCase {
         let body = String(detail[start.lowerBound..<accept.lowerBound])
         XCTAssertFalse(body.contains("days = "), "組み直しは案を出すだけ（日程を書き換えない）")
         XCTAssertFalse(body.contains("apply("), "組み直しは案を出すだけ（日程を書き換えない）")
-        XCTAssertTrue(body.contains("TripReplan.refusesTyped(request)"), "打った条件は呼ぶ前に断る")
+        XCTAssertTrue(body.contains("TripReplan.refusesTypedOffMain(request)"), "打った条件は呼ぶ前に断る")
         XCTAssertTrue(body.contains("countAfter: true"), "端末の AI は案を出す直前に数える")
         XCTAssertTrue(detail.contains("patch.rev = plan.share?.rev"), "共有したプランは版を添えて送る")
         let card = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Features/Trips/AI/TripAICard.swift"),

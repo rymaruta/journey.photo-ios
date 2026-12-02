@@ -452,10 +452,11 @@ final class AskEngine: ObservableObject {
     // MARK: - 1問に答える
 
     func answer(_ question: String, backend: Backend) async -> AskAnswer {
-        // 1. 先に断る（AI を呼ばない・回数も使わない・何も引かない）
-        if AskGuard.declinesBeforeAsking(question) || AskGuard.needsCare(question) {
-            return .refused(care: AskGuard.needsCare(question))
-        }
+        // 1. 先に断る（AI を呼ばない・回数も使わない・何も引かない）。
+        // 2026-12-02 判断: 判定は裏の流れで行う（メインの流れで規則を組んで当てると、画面が止まった・回 2051）
+        let check = await AskGuard.checkOffMain(question)
+        if check.declines { return .refused(care: check.care) }
+        guard !Task.isCancelled else { return AskAnswer(engine: .table) }
         let reading = SearchSentence.readByTable(question)
         let intent = AskQuery.intent(question, reading: reading)
         var library = await backend.library(intent.near)
@@ -595,7 +596,8 @@ final class AskEngine: ObservableObject {
     private func aiAnswer(_ question: String, text: String, general: Bool, picks: [AskLibrary.Pick], photoIds: [String],
                           sources: [AskAnswer.Source], engine: AskAnswer.Engine, aiKind: String? = nil,
                           library: AskLibrary, backend: Backend) async -> AskAnswer {
-        let screened = AskGuard.screened(text.trimmingCharacters(in: .whitespacesAndNewlines))
+        // 見張りも裏の流れで（2026-12-02 判断）
+        let screened = await AskGuard.screenedOffMain(text.trimmingCharacters(in: .whitespacesAndNewlines))
         if screened.refused { return .refused(care: false) }
         let reading = SearchSentence.readByTable(question)
         let intent = AskQuery.intent(question, reading: reading)

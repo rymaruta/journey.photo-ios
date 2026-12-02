@@ -190,13 +190,21 @@ struct AskScreen: View {
             ToastOverlay().padding(.bottom, AskScreen.toastBottomPadding(composer: composerHeight))
         }
         .task {
+            probeMark("loadStart")
             await load()
+            probeMark("loadEnd")
             // 控えから戻した会話の札の中身（観光スポットと写真）を、索引を読んでから重ねる（AI は呼ばない）
             let backend = backend
             await engine.refill(backend: backend)
+            probeMark("refillEnd")
         }
         .task(id: auth.userId) { await loadPro() }
         .onAppear {
+            #if DEBUG
+            if PreviewSession.pullProbe { DetailPullProbe.shared.mark("open", reset: true) }
+            #endif
+            // 守りの規則を裏の流れで先に組む（送るときにメインの流れで組まない・2026-12-02 判断）
+            AskGuard.prepare()
             AskScreen.freshFixtureConversations(engine: engine, userId: auth.userId)
             // 最後の会話の続き（札 #678）。控えから消えていたら外し、何も出していなければ控えの今の会話を戻す
             engine.resume(userId: auth.userId)
@@ -207,6 +215,7 @@ struct AskScreen: View {
             reloadConversations()
         }
         .onChange(of: engine.thread.count) { _, _ in reloadConversations() }
+        .onChange(of: draft) { _, _ in probeMark("key") }
         .onChange(of: auth.userId) { _, _ in
             task?.cancel()
             stopWatchingPlan()
@@ -611,6 +620,13 @@ struct AskScreen: View {
         planJob = nil
         planQuestion = nil
         engine.cancelPlan()
+    }
+
+    /// UI テストの事実取り（`-JPPreviewPullProbe`・Debug のみ）: 画面を開いてからの出来事の時刻（`DetailPullProbe.mark`）
+    private func probeMark(_ label: String) {
+        #if DEBUG
+        if PreviewSession.pullProbe { DetailPullProbe.shared.mark(label) }
+        #endif
     }
 
     /// 観光スポットの索引と公開の写真（探すと同じ読み方。控えがあれば通信しない）

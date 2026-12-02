@@ -64,6 +64,9 @@ final class PhotoDetailPullHolder: ObservableObject {
 /// - `hitchMs`・`hitchBeforeEndMs`: 離す前の4秒の間で、メインの流れがいちばん長く止まった時間（ms）と、それが離す何 ms 前に
 ///   終わったか（2026-12-01 判断・AI に頼むの枝で `moveAgeMs` が 0 になった回 2020、2025 の事実取り。止まっていると、
 ///   止めていた指の知らせがまとめて届き、止めずに払った指に見える）
+/// - `timeline`: 印（`mark`）からの時刻（ms）の並び（2026-12-02 判断・回 2051 の事実取り）。画面を開いた・読み込みの始めと終わり・
+///   字を打った・指が触れた・引き始め・最初と最後に動いた・離した、と、メインの流れが 33ms を超えて止まった所（`hitch<長さ>@<終わった時刻>`）。
+///   アプリが止まって指の知らせが遅れたのか、指の知らせが遅れて届いたのか（アプリは空いていた）を見分ける
 @MainActor  // 指の操作の受け手（メインスレッド）からだけ書く（2026-11-25 Swift 6）
 final class DetailPullProbe: ObservableObject {
     static let shared = DetailPullProbe()
@@ -80,6 +83,10 @@ final class DetailPullProbe: ObservableObject {
     private var hitches: [(at: TimeInterval, ms: Double)] = []
     private var lastTick: TimeInterval = 0
     private var watch: Timer?
+    /// 印の時刻（`mark(reset:)`）と、そこからの出来事
+    private var origin: TimeInterval = ProcessInfo.processInfo.systemUptime
+    private var timeline: [String] = []
+    private var firstMoveMs: Int?, lastMoveMs = 0
 
     /// メインの流れの止まりを測り始める（UI テストの事実取りのときだけ・`DetailPullProbeView` が出たとき）。
     /// 10ms ごとの合図が 100ms より遅れた所を、止まりとして控える
@@ -99,12 +106,27 @@ final class DetailPullProbe: ObservableObject {
         lastTick = now
         if gap > 100 { hitches.append((now, gap)) }
         hitches.removeAll { now - $0.at > 10 }
+        if gap > 33 { mark("hitch\(Int(gap.rounded()))") }
+    }
+
+    private var sinceOrigin: Int { Int(((ProcessInfo.processInfo.systemUptime - origin) * 1000).rounded()) }
+
+    /// 出来事を時刻つきで控える（`reset` で印を今にし、前の出来事を消す）。新しい 40 件だけ持つ
+    func mark(_ label: String, reset: Bool = false) {
+        if reset {
+            origin = ProcessInfo.processInfo.systemUptime
+            timeline = []
+        }
+        timeline.append("\(label)@\(sinceOrigin)")
+        if timeline.count > 40 { timeline.removeFirst(timeline.count - 40) }
+        publish()
     }
     /// 指が写真に触れた時の器の上端（窓の向き）
     private(set) var baseline: Double?
 
     /// 指が写真に触れた: 器の上端を控え、この指の分の最大を0から数える
     func touchDown(top: Double) {
+        timeline.append("touch@\(sinceOrigin)")
         baseline = top
         pullMax = 0
         dropWhilePull = 0
@@ -126,13 +148,16 @@ final class DetailPullProbe: ObservableObject {
         began += 1
         moves = 0
         peakVy = 0
-        publish()
+        firstMoveMs = nil
+        mark("began")
     }
 
     /// 量が変わった（`.changed` で縦の量が前と違った）。そのときの縦の速さ
     func moved(velocityY: Double) {
         moves += 1
         peakVy = max(peakVy, velocityY)
+        if firstMoveMs == nil { firstMoveMs = sinceOrigin }
+        lastMoveMs = sinceOrigin
     }
 
     func pullCancelled() { cancels += 1; publish() }
@@ -157,7 +182,9 @@ final class DetailPullProbe: ObservableObject {
         let recent = hitches.filter { now - $0.at <= 4 }.max { $0.ms < $1.ms }
         hitchMs = recent?.ms ?? 0
         hitchBeforeEndMs = recent.map { (now - $0.at) * 1000 } ?? 0
-        publish()
+        timeline.append("move1@\(firstMoveMs ?? -1)")
+        timeline.append("moveN@\(lastMoveMs)")
+        mark("ended")
     }
 
     private func publish() {
@@ -166,6 +193,7 @@ final class DetailPullProbe: ObservableObject {
             + ";endDy=\(Int(endDy.rounded()));endVyRaw=\(Int(endVyRaw.rounded()));endVy=\(Int(endVy.rounded()));endProj=\(Int(endProj.rounded()))"
             + ";endCloses=\(endCloses ? 1 : 0);moves=\(moves);moveAgeMs=\(Int(moveAgeMs.rounded()));peakVy=\(Int(peakVy.rounded()))"
             + ";hitchMs=\(Int(hitchMs.rounded()));hitchBeforeEndMs=\(Int(hitchBeforeEndMs.rounded()))"
+            + ";timeline=" + timeline.joined(separator: ",")
     }
 }
 

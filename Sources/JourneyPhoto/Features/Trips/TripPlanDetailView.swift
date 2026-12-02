@@ -1668,7 +1668,7 @@ struct TripPlanDetailView: View {
         guard replanWorking == nil, let plan else { return }
         replanNotice = nil
         replanNoticePro = false
-        if typed, TripReplan.refusesTyped(request) {
+        if typed, await TripReplan.refusesTypedOffMain(request) {
             replanNotice = TripReplan.refusalLine(request)
             return
         }

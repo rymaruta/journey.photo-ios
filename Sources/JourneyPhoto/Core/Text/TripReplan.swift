@@ -21,6 +21,11 @@ enum TripReplan {
         AskGuard.declinesBeforeAsking(text) || AskGuard.needsCare(text)
     }
 
+    /// `refusesTyped` を裏の流れで（画面から呼ぶ形。メインの流れで規則を組んで当てない・2026-12-02 判断）
+    static func refusesTypedOffMain(_ text: String) async -> Bool {
+        await AskGuard.checkOffMain(text).declines
+    }
+
     /// 断ったときの1行（「AI に頼む」と同じ文。命や体の相談には窓口の1行を足す）
     static func refusalLine(_ text: String) -> String {
         AskGuard.needsCare(text) ? AskGuard.refusal + "\n" + AskGuard.careLine : AskGuard.refusal
