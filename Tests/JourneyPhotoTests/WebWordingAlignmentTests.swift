@@ -65,7 +65,17 @@ final class WebWordingAlignmentTests: XCTestCase {
     /// スワイプの入口と画面の字は Web と同じ
     func testSwipeWordsMatchTheWeb() {
         XCTAssertEqual(SpotSwipe.eyebrowLabel, "スワイプで探す")
-        XCTAssertEqual(SpotSwipe.cardLine(started: false, wishCount: 0, signedIn: true), "右へスワイプで保存")
+        XCTAssertEqual(SpotSwipe.cardLine(started: false, wishCount: 0, signedIn: true), "右へスワイプで行きたい場所に", "「保存」は写真の保存とまぎれる（Web と同じ）")
+        XCTAssertEqual(SpotSwipe.cardLine(started: true, wishCount: 2, signedIn: true), "行きたい場所 2か所、続きから")
+    }
+
+    /// 設定の規約の行と頁の題は Web と同じ「利用規約とプライバシーポリシー」（2つで1つの物は「と」）
+    func testLegalRowMatchesTheWeb() throws {
+        for path in ["Features/Settings/SettingsView.swift", "Features/Settings/LegalLinksView.swift"] {
+            let text = try String(contentsOf: sources.appendingPathComponent(path), encoding: .utf8)
+            XCTAssertTrue(text.contains("L(\"利用規約とプライバシーポリシー\", \"Terms & Privacy\")"), path)
+            XCTAssertFalse(text.contains("利用規約、プライバシーポリシー"), path)
+        }
         XCTAssertTrue(SpotSwipe.pauseTitle(wants: 3).hasPrefix("選んだ3か所を"))
     }
 

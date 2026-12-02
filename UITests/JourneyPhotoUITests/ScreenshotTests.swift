@@ -6904,7 +6904,7 @@ final class ScreenshotTests: JPUITestCase {
         shoot(app, "102i-使い方（アプリの中の Safari）")
     }
 
-    /// **データの出典**（2026-11-19・`LegalLinksView`・`DataSources`）: 設定 → 利用規約、プライバシーポリシー の下の
+    /// **データの出典**（2026-11-19・`LegalLinksView`・`DataSources`）: 設定 → 利用規約とプライバシーポリシー の下の
     /// 「データの出典」に、国土数値情報・総務省のコード・Natural Earth の3行。行は必ずある——無ければ落とす。押せる行が 44pt 未満なら落とす
     func testCapturesSettingsDataSources() {
         let app = launchTrunk(["-JPPreviewTrunk", "YES"])
@@ -6917,14 +6917,14 @@ final class ScreenshotTests: JPUITestCase {
         scrollTo(gear, in: app)
         gear.tap()
         let legal = app.buttons["settings.legal"].firstMatch
-        guard legal.waitForExistence(timeout: 10) else { return XCTFail("設定に「利用規約、プライバシーポリシー」の行が無い") }
+        guard legal.waitForExistence(timeout: 10) else { return XCTFail("設定に「利用規約とプライバシーポリシー」の行が無い") }
         var swipes = 0
         while !legal.isHittable || legal.frame.maxY > app.windows.firstMatch.frame.maxY - 60, swipes < 10 {
             app.swipeUp()
             Thread.sleep(forTimeInterval: 1)
             swipes += 1
         }
-        guard legal.isHittable else { return XCTFail("「利用規約、プライバシーポリシー」の行に届かない") }
+        guard legal.isHittable else { return XCTFail("「利用規約とプライバシーポリシー」の行に届かない") }
         legal.tap()
         for id in ["legal.terms", "legal.privacy", "legal.source.ksj", "legal.license.ksj", "legal.source.soumu",
                    "legal.source.naturalEarth"] {

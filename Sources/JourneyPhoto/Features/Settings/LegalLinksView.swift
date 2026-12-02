@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// 利用規約とプライバシーポリシー、データの出典。設定の1行（アーティファクト 43 の
-/// 「利用規約、プライバシーポリシー」）から開く。規約の**中身はサイトのページ**
+/// 「利用規約とプライバシーポリシー」）から開く。規約の**中身はサイトのページ**
 /// （`LegalConsent` の URL・同意画面と同じ宛先）。
 ///
 /// 2026-11-19: 「データの出典」の節を足した（`DataSources`・国土数値情報と総務省のコードの CC BY などの出典の表示）。
@@ -9,7 +9,7 @@ import SwiftUI
 /// リンクは黒地の上の外へ出るリンクなので真鍮（同意画面 `LegalGateView.links` と同じ）、右に外へ出る矢印（板の ↗）
 struct LegalLinksView: View {
     var body: some View {
-        SettingsPage(L("利用規約、プライバシーポリシー", "Terms & Privacy")) {
+        SettingsPage(L("利用規約とプライバシーポリシー", "Terms & Privacy")) {
             SettingsGroup(nil) {
                 Link(destination: LegalConsent.termsURL) {
                     LegalLinkRow(title: L("利用規約", "Terms of Use"))
