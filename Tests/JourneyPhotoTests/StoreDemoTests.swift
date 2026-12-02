@@ -122,6 +122,22 @@ final class StoreDemoTests: XCTestCase {
 
     // MARK: - 本物の読み手で読める
 
+    /// UI テストの事実取りの間だけ、スポットの付いた写真に撮影地を付ける。伏見稲荷大社の写真から近くの写真（八坂の塔）が
+    /// 必ず引ける（積んだ次の詳細を開く試験 `testPhotoZoomNestedDetailStaysPlain`）。ストアの絵では撮影地を付けない
+    func testFeedHasNearbyPlacesOnlyForProbe() throws {
+        let decode = { (rows: [[String: Any]]) throws -> [Photo] in
+            try JSONDecoder.api.decode(LenientPhotoList.self,
+                                       from: JSONSerialization.data(withJSONObject: rows)).photos
+        }
+        let plain = try decode(StoreDemo.feed(withPlaces: false))
+        XCTAssertTrue(plain.allSatisfy { $0.coords == nil }, "ストアの絵の見本に撮影地が付いた（絵が変わる）")
+        let placed = try decode(StoreDemo.feed(withPlaces: true))
+        let fushimi = try XCTUnwrap(placed.first { $0.id == StoreDemo.photoId("tunnel") })
+        let nearby = NearbyPhotos.around(fushimi, in: placed)
+        XCTAssertTrue(nearby.contains { $0.id == StoreDemo.photoId("ratio4x5") },
+                      "伏見稲荷大社の写真から、近くの八坂の塔の写真が引けない: \(nearby.map(\.id))")
+    }
+
     func testFeedSpotsAndBodiesDecodeWithTheRealReaders() throws {
         let site = { (path: String) -> Data in
             let reply = StoreDemo.answer(method: "GET", url: URL(string: "https://journey-photo.com\(path)")!, hosts: self.hosts)

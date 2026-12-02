@@ -483,7 +483,7 @@ public struct RadialGradient: View, ShapeStyle {
 /// `@Namespace`。地図の操作部品を地図の外に置く（`mapScope` / `MapCompass(scope:)`）のに使う
 @propertyWrapper
 public struct Namespace {
-    public struct ID: Hashable { public init() {} }
+    public struct ID: Hashable, Sendable { public init() {} }
     public init() {}
     public var wrappedValue: ID { ID() }
 }

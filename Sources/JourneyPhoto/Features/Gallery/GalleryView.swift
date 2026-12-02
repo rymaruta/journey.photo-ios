@@ -427,7 +427,7 @@ struct GalleryView: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: WebTheme.gridSpacing) {
                         ForEach(group.photos) { photo in
-                            NavigationLink {
+                            PhotoZoomLink(photo: photo, corner: PhotoTile.corner) {
                                 PhotoDetailView(photo: photo, context: group.photos)
                             } label: {
                                 PhotoTile(photo: photo, aspect: 3.0 / 4.0)
@@ -437,6 +437,8 @@ struct GalleryView: View {
                         }
                     }
                     .padding(.horizontal, JPSpace.gutter)
+                    // 押した札から写真の詳細が広がる（`PhotoZoom`）
+                    .photoZoomScope(group.photos)
                 }
             }
             .accessibilityElement(children: .contain)

@@ -11,6 +11,9 @@ struct SearchGrid: View {
     /// サーバーが答えたいいねの数。**詳細で押して戻ったぶんを出す**
     @EnvironmentObject private var likeCounts: LikeCountStore
 
+    /// 札の角（縮んで戻るときも同じ角）
+    private static let corner: CGFloat = 14
+
     private let columns = [
         GridItem(.flexible(), spacing: 10),
         GridItem(.flexible(), spacing: 10),
@@ -19,7 +22,7 @@ struct SearchGrid: View {
     var body: some View {
         LazyVGrid(columns: columns, spacing: 10) {
             ForEach(photos) { photo in
-                NavigationLink {
+                PhotoZoomLink(photo: photo, corner: Self.corner) {
                     PhotoDetailView(photo: photo, context: photos)
                 } label: {
                     tile(photo)
@@ -28,6 +31,8 @@ struct SearchGrid: View {
             }
         }
         .padding(.horizontal, 16)
+        // 押した札から写真の詳細が広がる（`PhotoZoom`）
+        .photoZoomScope(photos)
     }
 
     private func tile(_ photo: Photo) -> some View {
@@ -37,8 +42,8 @@ struct SearchGrid: View {
                 RemoteImage(url: photo.gridImageURL, alignment: photo.gridAlignment)
             }
             .overlay(alignment: .bottomLeading) { caption(photo) }
-            .clipShape(RoundedRectangle(cornerRadius: 14))
-            .contentShape(RoundedRectangle(cornerRadius: 14))
+            .clipShape(RoundedRectangle(cornerRadius: Self.corner))
+            .contentShape(RoundedRectangle(cornerRadius: Self.corner))
             .accessibilityLabel(photo.accessibilityText)
     }
 

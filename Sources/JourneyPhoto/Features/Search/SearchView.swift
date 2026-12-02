@@ -1254,7 +1254,7 @@ struct SearchView: View {
                                          count: 3),
                           spacing: WebTheme.gridSpacing) {
                     ForEach(photos) { photo in
-                        NavigationLink {
+                        PhotoZoomLink(photo: photo) {
                             PhotoDetailView(photo: photo, context: model.seasonalAll)
                         } label: {
                             PhotoFrame(photo: photo, aspect: 1, corner: 0)
@@ -1262,6 +1262,8 @@ struct SearchView: View {
                         .buttonStyle(.plain)
                     }
                 }
+                // 押したマスから写真の詳細が広がる（`PhotoZoom`）
+                .photoZoomScope(photos)
                 // v2（Search の板の `.grid3`）: 格子は端 16 の内側に置き、外枠だけ角 14 で丸める（中のすき間 2 はそのまま）
                 .clipShape(RoundedRectangle(cornerRadius: JPRadius.m))
                 .padding(.horizontal, JPSpace.gutter)
@@ -1290,7 +1292,7 @@ struct SearchView: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: WebTheme.gridSpacing) {
                         ForEach(group.photos) { photo in
-                            NavigationLink {
+                            PhotoZoomLink(photo: photo, corner: JPRadius.s) {
                                 PhotoDetailView(photo: photo, context: group.photos)
                             } label: {
                                 PhotoFrame(photo: photo, aspect: 3.0 / 4.0, corner: JPRadius.s)
@@ -1300,6 +1302,8 @@ struct SearchView: View {
                         }
                     }
                     .padding(.horizontal, 16)
+                    // 押した札から写真の詳細が広がる（`PhotoZoom`）
+                    .photoZoomScope(group.photos)
                 }
             }
         }
