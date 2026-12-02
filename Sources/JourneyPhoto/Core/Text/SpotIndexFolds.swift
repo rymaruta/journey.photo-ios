@@ -39,8 +39,10 @@ struct SpotIndexFolds: Equatable, Codable {
     /// 見ていた位置を覚える一覧か。**県の一覧は覚えない**（見出しが無く、開き直しても1県の短い並び）。
     /// 覚えない一覧の行は、位置を書く仕組み（`TracksTop`）も付けない
     static func remembersPosition(_ scope: SpotIndexScope) -> Bool {
-        if case .prefecture = scope { return false }
-        return true
+        switch scope {
+        case .prefecture, .country: return false
+        case .all, .region: return true
+        }
     }
 
     func isOpen(_ id: String, default fallback: Bool) -> Bool {

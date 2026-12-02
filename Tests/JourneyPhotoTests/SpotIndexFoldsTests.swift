@@ -45,6 +45,9 @@ final class SpotIndexFoldsTests: XCTestCase {
         XCTAssertTrue(SpotIndexFolds.remembersPosition(.all))
         XCTAssertTrue(SpotIndexFolds.remembersPosition(.region("関東")))
         XCTAssertFalse(SpotIndexFolds.remembersPosition(.prefecture("東京都")))
+        // 国の一覧も県の一覧と同じ（見出しが無い1か所の短い並び・2026-12-02）
+        XCTAssertFalse(SpotIndexFolds.remembersPosition(.country("フランス")))
+        XCTAssertTrue(SpotIndexFolds.defaultOpen(scope: .country("フランス"), sectionCount: 1, filtering: false))
     }
 
     /// 押した段は押したとおり。押していない段は既定のまま。2度押すと元に戻る
@@ -132,6 +135,7 @@ final class SpotIndexFoldsTests: XCTestCase {
 
         store.save(folds, for: .prefecture("東京都"))
         XCTAssertNil(SpotIndexFoldStore.key(for: .prefecture("東京都")))
+        XCTAssertNil(SpotIndexFoldStore.key(for: .country("フランス")))
         XCTAssertEqual(store.load(.prefecture("東京都")), SpotIndexFolds())
     }
 }

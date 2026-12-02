@@ -19,7 +19,7 @@ struct SpotIndexFoldStore {
         switch scope {
         case .all: return "\(key):all"
         case .region(let name): return "\(key):region:\(name)"
-        case .prefecture: return nil
+        case .prefecture, .country: return nil
         }
     }
 
