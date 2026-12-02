@@ -48,7 +48,8 @@ struct HighlightsRow: View {
         }
         // 人が替わったとき・作った／直した／消したとき（`HighlightRevision`）に読み直す
         .task(id: "\(userId)#\(revision.value)") { await load() }
-        .sheet(isPresented: $showEditor, onDismiss: { Task { await load() } }) {
+        // 閉じたあとの読み直しは `HighlightRevision`（保存・削除で上がる）に任せる（閉じたときにもう一度読まない）
+        .sheet(isPresented: $showEditor) {
             HighlightEditorView(existing: nil)
         }
     }

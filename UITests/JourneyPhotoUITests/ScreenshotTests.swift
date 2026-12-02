@@ -6265,8 +6265,8 @@ final class ScreenshotTests: JPUITestCase {
     }
 
     /// マイページの旅の記録の札（`profile.travelSummary`）の中の「行った県」の列の横の位置（札の幅に対する割合）。
-    /// 札は画面の端 16 の内側、列は 1.3 : 1 : 1 で、行った県の列は右の › の手前（模型の 251〜346pt / 390pt あたり）
-    private static let travelSummaryPrefectureX: CGFloat = 0.76
+    /// 札は画面の端 16 の内側。仕切りの右（行った県と ›）は札の幅の約 71% から右の端まで（札 #794 の確かめ役の指摘で仕切りを足した）
+    private static let travelSummaryPrefectureX: CGFloat = 0.85
 
     /// マイページで旅の記録の札を押し、旅の記録の画面を開く（札の左の距離の所を押す）。開けなければ false
     private func openTravelRecord(_ app: XCUIApplication) -> Bool {

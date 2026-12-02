@@ -92,7 +92,8 @@ enum ProfileTravelRecord {
                  "Counts only public photos whose location text names a country or region. We don't guess a country from a place name.")
     }
 
-    /// 距離の数え方。**「旅した距離」とだけ書かない**——実際に歩いた・乗った距離だと読まれる（指示書 8-3）
+    /// 距離の数え方。画面の名前は「旅した距離」（2026-12-02 札 #794 でそろえた）なので、ここで**実際に歩いた・乗った
+    /// 距離ではない**ことを必ず書く（指示書 8-3）
     static func distanceNote(isMine: Bool) -> String {
         if isMine {
             return L("撮影地の分かる写真を、古い順に直線で結んだ合計です。実際に歩いた、乗った距離ではありません（道のりではなく直線で、撮っていない区間は飛び、座標は約1kmに丸めてあります）。",

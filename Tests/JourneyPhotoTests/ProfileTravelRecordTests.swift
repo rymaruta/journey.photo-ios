@@ -173,7 +173,7 @@ final class ProfileTravelRecordTests: XCTestCase {
         // 2026-12-02（札 #794）: マイページは旅の記録の札。節は札を押した先の画面（同じ部品）
         XCTAssertTrue(mine.contains("TravelSummaryCard(summary: summary,"))
         let card = try source("Features/Profile/TravelSummaryCard.swift")
-        XCTAssertTrue(card.contains("TravelRecordSection(summary: summary, isMine: isMine)"))
+        XCTAssertTrue(card.contains("TravelRecordSection(summary: shown, isMine: isMine)"))
         XCTAssertFalse(mine.contains("othersSummary"), "マイページが公開写真だけに絞られた")
         XCTAssertFalse(mine.contains("TravelRecordView("), "旅の記録の部品の写しを残している")
         // 余白は今までの値（端 16・上 8）を部品が持つ

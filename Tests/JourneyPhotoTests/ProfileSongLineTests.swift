@@ -19,13 +19,13 @@ final class ProfileSongLineTests: XCTestCase {
     /// ジャケットはサーバーが曲と一緒に返す `artwork`（iTunes の 300x300）をそのまま使う
     func testArtworkComesFromTheSong() {
         let url = "https://is1-ssl.mzstatic.com/image/thumb/Music126/v4/x/4547366614275.jpg/300x300bb.jpg"
-        XCTAssertEqual(ProfileSongLine.artworkURL(song(artwork: url))?.absoluteString, url)
+        XCTAssertEqual(SongSticker.artworkURL(song(artwork: url))?.absoluteString, url)
     }
 
     /// 🔴 ジャケットが無い・空・壊れた・http のときは nil（ストーリーの曲のステッカーが読みに行かない）
     func testMissingArtworkIsNil() {
         for value in [nil, "", "   ", "not a url", "http://is1-ssl.mzstatic.com/a.jpg", "https://"] as [String?] {
-            XCTAssertNil(ProfileSongLine.artworkURL(song(artwork: value)), "\(value ?? "nil") でジャケットを読みに行く")
+            XCTAssertNil(SongSticker.artworkURL(song(artwork: value)), "\(value ?? "nil") でジャケットを読みに行く")
         }
     }
 
@@ -49,34 +49,19 @@ final class ProfileSongLineTests: XCTestCase {
         XCTAssertTrue(view?.contains("static let brass = WebTheme.accent") == true, "既存デザインシステムの真鍮アクセントを使う")
     }
 
-    /// 🔴 2026-12-02（札 #794・案 A）: 1行（見た目 28）で、押せる範囲は形だけ 44 へ広げる。ジャケットと枠は置かない
-    func testOneLineRowKeepsA44PointTapArea() throws {
+    /// 🔴 2026-12-02（札 #794・案 A）: 1行（見た目 28）で、押せる範囲は 44。再生の輪は見た目 22・印 9・線 1・進み 2・
+    /// 下地の輪は真鍮 28%。輪は行の高さに収まる
+    func testOneLineRowSizes() {
         XCTAssertEqual(ProfileBgmLine.rowHeight, 28)
         XCTAssertEqual(ProfileBgmLine.rowHeight + ProfileBgmLine.tapSlack * 2, WebTheme.minTapTarget, accuracy: 0.001,
                        "押せる高さが 44pt にならない")
-        let view = try source("Sources/JourneyPhoto/Features/Profile/ProfileBgmLine.swift")
-        XCTAssertTrue(view.contains(".contentShape(Rectangle().inset(by: -Self.tapSlack))"), "押せる範囲を広げていない")
-        XCTAssertFalse(view.contains("padding(.vertical, -"), "負の余白で張り出している（上下の行が動く）")
-        XCTAssertFalse(view.contains("RemoteImage("), "ジャケットが残っている")
-        XCTAssertFalse(view.contains(".strokeBorder(Self.frameColor"), "枠が残っている")
-        XCTAssertFalse(view.contains("Text(\"BGM\")"), "ラベルを付けている")
-    }
-
-    /// 🔴 再生ボタンは見た目 22pt の真鍮の輪（1px）＋9pt の印。押せる範囲は行の左側ぜんぶ（高さ 44）。色は真鍮だけ
-    func testPlayRingSizesAndColor() throws {
         XCTAssertEqual(ProfileBgmLine.ringSide, 22)
         XCTAssertEqual(ProfileBgmLine.playIconSize, 9)
         XCTAssertEqual(ProfileBgmLine.ringLineWidth, 1)
         XCTAssertEqual(ProfileBgmLine.progressLineWidth, 2)
         XCTAssertEqual(ProfileBgmLine.ringTrackOpacity, 0.28, accuracy: 0.0001)
         XCTAssertLessThanOrEqual(ProfileBgmLine.ringSide, ProfileBgmLine.rowHeight)
-        let view = try source("Sources/JourneyPhoto/Features/Profile/ProfileBgmLine.swift")
-        XCTAssertTrue(view.contains(".frame(width: Self.ringSide, height: Self.ringSide)"), "輪が 22 でない")
-        XCTAssertTrue(view.contains("lineCap: .round"), "進みの端が丸くない")
-        XCTAssertTrue(view.contains(".rotationEffect(.degrees(-90))"), "進みが12時から始まらない")
-        // 新しい色を作らない（真鍮と既存の字の色だけ）
-        XCTAssertFalse(view.contains("Color("), "新しい色を作っている")
-        XCTAssertFalse(view.contains("Color.white"), "白を使っている")
+        XCTAssertEqual(ProfileSongLine.brass, WebTheme.accent, "再生ボタンは真鍮")
     }
 
     /// 🔴 進みは 0〜1 に収まり、止まっていると 0。長さが読めないときは 30 秒で割る

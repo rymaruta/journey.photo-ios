@@ -805,8 +805,10 @@ struct MyPageView: View {
         case .pending, .failed:
             summary = nil
         }
+        // 読めなかった回は、押した先の旅の記録の画面に失敗の状態と「もう一度」（引き下げと同じ読み直し）
         return TravelSummaryCard(summary: summary, failed: model.photoCount == .failed,
-                                 isMine: true, userId: auth.userId)
+                                 isMine: true, userId: auth.userId,
+                                 retrying: isReloading, retry: { Task { await reloadAll() } })
     }
 
     /// プロフィールのBGM（モック2-4）。

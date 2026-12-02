@@ -35,7 +35,7 @@ struct TravelRecordSection: View {
             // ここにある（国名を書いた写真しか数えていない）
             Text(ProfileTravelRecord.countriesNote(isMine: isMine))
         }
-        .alert(L("写真をつないだ距離", "Distance between photos"),
+        .alert(L("旅した距離の数え方", "How distance is counted"),
                isPresented: $showDistanceNote) {
             Button(Labels.Common.close, role: .cancel) {}
         } message: {

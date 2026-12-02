@@ -176,16 +176,6 @@ enum ProfileSongLine {
     /// 黒地のアイコン・合図に使う既定色。独自の金色を増やさない。
     static let brass = WebTheme.accent
 
-    /// ジャケットの URL。**https だけ**（サーバーも https の決まった配信元しか保存しない）。
-    /// 空・壊れた値・http は nil。いまはストーリーの曲のステッカー（`SongStickerView`）が使う
-    /// （マイページの行は 2026-12-02 にジャケットを外した）
-    static func artworkURL(_ song: Photo.Song) -> URL? {
-        guard let raw = song.artwork?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty,
-              let url = URL(string: raw), url.scheme?.lowercased() == "https", url.host?.isEmpty == false
-        else { return nil }
-        return url
-    }
-
     /// 曲名の右の歌手名。空なら nil（曲名だけを出す）
     static func artist(_ song: Photo.Song) -> String? {
         guard let artist = song.artist?.trimmingCharacters(in: .whitespacesAndNewlines), !artist.isEmpty

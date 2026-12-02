@@ -14,6 +14,15 @@ import Foundation
 /// ——どれも文字（「曲名 · 歌手」）で札を見分け、形は見ない。
 enum SongSticker {
 
+    /// ジャケットの URL。**https だけ**（サーバーも https の決まった配信元しか保存しない）。空・壊れた値・http は nil。
+    /// 2026-12-02（札 #794）: マイページの BGM の行がジャケットを外したので、使う側（ステッカー）へ移した
+    static func artworkURL(_ song: Photo.Song) -> URL? {
+        guard let raw = song.artwork?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty,
+              let url = URL(string: raw), url.scheme?.lowercased() == "https", url.host?.isEmpty == false
+        else { return nil }
+        return url
+    }
+
     /// 札の文字（「曲名 · アーティスト」）。題が空なら置かない
     /// **改行は空白にする**（札は1行・`TextOverlay.cleaned` が改行を空白に置き換える）。そのままだと
     /// 置いた札と文字が食い違い、札が「付けた曲の札」と見なされず帯と二重に出た（27430f2b のレビュー）

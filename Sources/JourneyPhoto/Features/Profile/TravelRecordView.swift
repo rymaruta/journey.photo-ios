@@ -69,9 +69,10 @@ struct TravelRecordView: View {
 
     /// 眉ラベルは土台の `JPEyebrowLine`（v2 の板 02・字は SF 600・字間 0.14em・真鍮 55% から消える線）。
     /// 2026-10-14 判断: 以前はここに同じ形（11pt regular・字間 2・線 60%）を書いていたので、土台の部品に寄せた
+    /// 2026-12-02（札 #794）: 節は旅の記録の画面に移り、画面の題が「旅の記録」なので、眉ラベルは「これまでの旅」にした（題と重ねない）
     private var eyebrow: some View {
-        JPEyebrowLine(L("旅の記録", "TRAVEL LOG"),
-                      spoken: L("旅の記録", "Travel log"),
+        JPEyebrowLine(L("これまでの旅", "SO FAR"),
+                      spoken: L("これまでの旅", "So far"),
                       trailing: firstYear.map { L("\(String($0))年から", "Since \(String($0))") })
     }
 
@@ -91,7 +92,8 @@ struct TravelRecordView: View {
                 }
                 .lineLimit(1)
                 .minimumScaleFactor(WebTheme.minimumScale(forTextSize: CGFloat(JPTypeScale.figureLarge)))
-                Text(L("写真をつないだ距離", "Distance between photos"))
+                // 2026-12-02（札 #794）: マイページの札と同じ「旅した距離」にそろえた。直線で結んだ数であることは、押すと出る説明に書く
+                Text(L("旅した距離", "Distance"))
                     .font(JPFont.caption)
                     .foregroundStyle(WebTheme.text3)
             }
@@ -100,8 +102,8 @@ struct TravelRecordView: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(L("写真をつないだ距離 \(TravelDistance.formatted(kilometers)) キロメートル",
-                              "Distance between photos, \(TravelDistance.formatted(kilometers)) kilometers"))
+        .accessibilityLabel(L("旅した距離 \(TravelDistance.formatted(kilometers)) キロメートル",
+                              "Distance, \(TravelDistance.formatted(kilometers)) kilometers"))
         .accessibilityHint(L("数え方を表示", "Shows how this is counted"))
     }
 

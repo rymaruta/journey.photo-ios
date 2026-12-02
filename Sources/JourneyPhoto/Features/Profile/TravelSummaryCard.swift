@@ -10,12 +10,14 @@ import SwiftUI
 /// - 数字は SF の等幅数字 20 の白（`JPFont.statNumber`・数の段と同じ）、単位（km・/ 47）と名前は text-3
 /// - 列の幅は模型どおり 1.3 : 1 : 1（距離がいちばん長い）。大きな文字の設定では3つを縦に積む
 ///
-/// 押した行き先（2026-12-02 判断）:
-/// - **札を押すと旅の記録の画面**（`TravelRecordScreen`・今までの距離と国の節と、写真をつないだ線）
-/// - **「行った県」の列を押すと行った県の画面**（`VisitedMapScreen`）。今まで札1枚で行けた所へ、同じ1回で行ける。
-///   列は右端の › の隣にあり、県の数を見て押す人がそのまま地図へ行ける。旅の記録の画面の中にも「行った県」の札を置く
-///   （列の押し分けに気づかなくても行ける）
+/// 押した行き先（2026-12-02 判断・確かめ役の指摘で仕切りを足した）:
+/// - **仕切りの線（白 8%）の左（距離と国と地域）を押すと旅の記録の画面**（`TravelRecordScreen`・今までの距離と国の節と、
+///   写真をつないだ線）。国と地域の右に › を置く
+/// - **仕切りの右（行った県）を押すと行った県の画面**（`VisitedMapScreen`）。行った県の右にも › を置く。今まで札1枚で
+///   行けた所へ、同じ1回で行ける。› はどちらも、すぐ左の列と同じ行き先（押した所と行き先がずれない）。
+///   旅の記録の画面の中にも「行った県」の札を置く（列の押し分けに気づかなくても行ける）
 /// - 読み上げは札1つで3つの値をまとめて読み、ダブルタップで旅の記録の画面、操作の一覧の「行った県を開く」で行った県
+/// - 行った県の数は、写真で分かった県を読み終えるまで骨組みにする（「0 / 47」から数が跳ねない）
 ///
 /// 行った県の列は**自分のページだけ**（端末の記録と自分の写真から作る本人の記録・`VisitedMapEntryCard` と同じ）。
 /// 人のページは距離と国の2列で、0 のときは札ごと出さない（灰色の空き地を置かない・板 UserProfile F33）
@@ -23,34 +25,41 @@ struct TravelSummaryCard: View {
 
     /// nil は読み込み中（同じ形の骨組みを出し、読み終わっても札の高さが動かない）
     let summary: ProfileTravelRecord.Summary?
-    /// 写真が読めなかった（距離と国は「—」）
+    /// 写真が読めなかった（距離と国は「—」。押した先の画面は失敗の状態と「もう一度」）
     var failed = false
     /// 自分のページか（行った県の列と、0 のときの文はこちらだけ）
     let isMine: Bool
     /// 行った県の記録の持ち主（自分のページだけ使う）
     var userId: String?
+    /// 読み直し（旅の記録の画面の「もう一度」）。読み直している間は `retrying`
+    var retrying = false
+    var retry: (() -> Void)?
 
     @ObservedObject private var photoPrefectures = VisitedPhotoPrefectures.shared
     @EnvironmentObject private var environment: AppEnvironment
     @State private var stored: VisitedPrefectures
     @State private var opened: TravelSummaryCardModel.Destination?
+    /// 写真で分かった県を読みに行き終えたか（読めなかった回も終わり。終わるまで行った県の列は骨組み）
+    @State private var photoCheckDone = false
     @Environment(\.dynamicTypeSize) private var typeSize
 
-    init(summary: ProfileTravelRecord.Summary?, failed: Bool = false, isMine: Bool, userId: String? = nil) {
+    init(summary: ProfileTravelRecord.Summary?, failed: Bool = false, isMine: Bool, userId: String? = nil,
+         retrying: Bool = false, retry: (() -> Void)? = nil) {
         self.summary = summary
         self.failed = failed
         self.isMine = isMine
         self.userId = userId
+        self.retrying = retrying
+        self.retry = retry
         // 端末の記録は開いた時点で読む（0 から数に跳ねない）。人が替わったら `.task(id:)` で読み直す
         _stored = State(initialValue: isMine ? VisitedMapEntryCard.load(for: userId) : VisitedPrefectures())
     }
 
     private var input: TravelSummaryCardModel.Input? {
-        guard summary != nil || failed else { return nil }
-        let prefectures = isMine
-            ? VisitedMapEntryCard.shown(stored: stored, photoPrefectures: photoPrefectures.prefectures(for: userId)).visitedCount
-            : nil
-        return TravelSummaryCardModel.Input(summary: failed ? nil : summary, prefectures: prefectures)
+        let count = VisitedMapEntryCard.shown(stored: stored, photoPrefectures: photoPrefectures.prefectures(for: userId)).visitedCount
+        let figure = TravelSummaryCardModel.prefectureFigure(isMine: isMine, count: count,
+                                                             read: photoCheckDone || photoPrefectures.hasRead(for: userId))
+        return TravelSummaryCardModel.input(summary: summary, failed: failed, prefectures: figure)
     }
 
     var body: some View {
@@ -58,7 +67,6 @@ struct TravelSummaryCard: View {
         let stacked = TravelSummaryCardModel.stacks(isAccessibilitySize: typeSize.isAccessibilitySize)
         inner(content, stacked: stacked)
             .padding(.leading, JPSpace.m)
-            .padding(.trailing, TravelSummaryCardModel.trailingPadding)
             .padding(.vertical, stacked ? JPSpace.s : 0)
             .frame(maxWidth: .infinity, minHeight: TravelSummaryCardModel.height, alignment: .leading)
             // 札の地と縁は、札を押すボタンの見た目（押している間は少し明るく）。中の字は押しを下へ通す
@@ -71,15 +79,17 @@ struct TravelSummaryCard: View {
             .padding(.horizontal, ProfileV2.gutter)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(TravelSummaryCardModel.accessibilityLabel(content))
-            .accessibilityHint(content == .loading ? "" : TravelSummaryCardModel.accessibilityHint)
+            .accessibilityHint(content == .loading ? "" : TravelSummaryCardModel.accessibilityHint(isMine: isMine))
             .accessibilityAddTraits(content == .loading ? [] : .isButton)
             .accessibilityAction { if content != .loading { open(.record) } }
-            .modifier(VisitedMapAction(shows: isMine && content != .loading) { open(.visitedMap) })
+            .modifier(VisitedMapAction(shows: TravelSummaryCardModel.opensVisitedMap(isMine: isMine) && content != .loading) {
+                open(.visitedMap)
+            })
             .accessibilityIdentifier("profile.travelSummary")
             .navigationDestination(item: $opened) { destination in
                 switch destination {
                 case .record:
-                    TravelRecordScreen(summary: summary ?? ProfileTravelRecord.Summary(photos: []), isMine: isMine)
+                    TravelRecordScreen(summary: summary, failed: failed, isMine: isMine, retrying: retrying, retry: retry)
                 case .visitedMap:
                     VisitedMapScreen()
                 }
@@ -90,6 +100,8 @@ struct TravelSummaryCard: View {
                 // 写真で分かった県は、スタンプ帳を読んだときに出る（`VisitedPhotoPrefectures`）。この起動でまだ読んでいなければ
                 // ここで読む（前のマイページの「行った県」の札と同じ。読まないと、札の数が行った県の画面より少なく出る・Mac run 2063）
                 await StampBookModel.shared.loadIfNeeded(userId: userId, environment: environment)
+                // 読めなかった回も、ここで骨組みをやめて端末の記録の数を出す（ずっと骨組みのままにしない）
+                photoCheckDone = true
             }
             // 行った県の画面で記録を変えて戻ったとき、数を新しくする
             .onAppear { if isMine { stored = VisitedMapEntryCard.load(for: userId) } }
@@ -113,44 +125,79 @@ struct TravelSummaryCard: View {
 
     // MARK: - 数の列
 
+    /// 距離と国と地域（仕切りの左）と、行った県（仕切りの右・自分のページだけ）
     @ViewBuilder
     private func figures(_ columns: [TravelSummaryCardModel.Column], stacked: Bool) -> some View {
+        let left = columns.filter { TravelSummaryCardModel.destination(of: $0.id) == .record }
+        let right = columns.first { TravelSummaryCardModel.destination(of: $0.id) == .visitedMap }
         if stacked {
-            // 大きな文字: 3つを縦に積む（数字を縮めずに読める大きさのまま）。› は右の真ん中
-            HStack(spacing: JPSpace.s) {
-                VStack(alignment: .leading, spacing: JPSpace.s) {
-                    ForEach(columns, id: \.id) { column(ColumnView(column: $0), stacked: true) }
+            // 大きな文字: 縦に積む。仕切りは横の線、行った県は下の段（押せる高さ 44）
+            VStack(alignment: .leading, spacing: JPSpace.s) {
+                HStack(spacing: JPSpace.s) {
+                    VStack(alignment: .leading, spacing: JPSpace.s) {
+                        ForEach(left, id: \.id) { ColumnView(column: $0) }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    chevron
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                chevron
+                .padding(.trailing, TravelSummaryCardModel.trailingPadding)
+                .allowsHitTesting(false)
+                if let right {
+                    Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
+                        .allowsHitTesting(false)
+                    visitedMapButton {
+                        HStack(spacing: JPSpace.s) {
+                            ColumnView(column: right).frame(maxWidth: .infinity, alignment: .leading)
+                            chevron
+                        }
+                        .padding(.trailing, TravelSummaryCardModel.trailingPadding)
+                        .frame(minHeight: WebTheme.minTapTarget)
+                    }
+                }
+            }
+        } else if let right {
+            TravelSummaryColumns(weights: [TravelSummaryCardModel.weight(of: .distance) + TravelSummaryCardModel.weight(of: .countries),
+                                           TravelSummaryCardModel.weight(of: .prefectures)]) {
+                leftSide(left)
+                visitedMapButton {
+                    HStack(spacing: 0) {
+                        // 仕切り（白 8%・札の高さの半分）。押す所が分かれていることを形で見せる
+                        Rectangle().fill(WebTheme.hairline)
+                            .frame(width: JPStroke.hairline, height: TravelSummaryCardModel.dividerHeight)
+                        ColumnView(column: right)
+                            .padding(.leading, TravelSummaryCardModel.dividerGap)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        chevron
+                    }
+                    .padding(.trailing, TravelSummaryCardModel.trailingPadding)
+                    .frame(minHeight: TravelSummaryCardModel.height)
+                }
             }
         } else {
-            HStack(spacing: 0) {
-                TravelSummaryColumns(weights: columns.map { TravelSummaryCardModel.weight(of: $0.id) }) {
-                    ForEach(columns, id: \.id) { column(ColumnView(column: $0), stacked: false) }
-                }
-                chevron
-            }
+            leftSide(left)
         }
     }
 
-    /// 1つの列。**行った県の列だけ**は押すと行った県の画面（読み上げでは札の操作の一覧から）。
-    /// 押せる高さは横に並べるときは札の高さ（64）、縦に積むときは 44
-    @ViewBuilder
-    private func column(_ view: ColumnView, stacked: Bool) -> some View {
-        if view.column.id == .prefectures {
-            Button { open(TravelSummaryCardModel.destination(of: view.column.id)) } label: {
-                view.frame(maxWidth: .infinity,
-                           minHeight: stacked ? WebTheme.minTapTarget : TravelSummaryCardModel.height,
-                           alignment: .leading)
-                    .contentShape(Rectangle())
+    /// 仕切りの左（距離と国と地域と ›）。押しは下の札（旅の記録の画面）へ通す
+    private func leftSide(_ columns: [TravelSummaryCardModel.Column]) -> some View {
+        HStack(spacing: 0) {
+            TravelSummaryColumns(weights: columns.map { TravelSummaryCardModel.weight(of: $0.id) }) {
+                ForEach(columns, id: \.id) { column in
+                    ColumnView(column: column).frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
-            .buttonStyle(TravelSummaryColumnStyle())
-        } else {
-            // 押しは下の札（旅の記録の画面）へ通す
-            view.frame(maxWidth: .infinity, alignment: .leading)
-                .allowsHitTesting(false)
+            chevron
         }
+        .padding(.trailing, TravelSummaryCardModel.trailingPadding)
+        .allowsHitTesting(false)
+    }
+
+    /// 行った県の画面へ行くボタン（仕切りから札の右の端まで）
+    private func visitedMapButton<Label: View>(@ViewBuilder _ label: () -> Label) -> some View {
+        Button { open(.visitedMap) } label: {
+            label().contentShape(Rectangle())
+        }
+        .buttonStyle(TravelSummaryColumnStyle())
     }
 
     private var chevron: some View {
@@ -180,6 +227,7 @@ struct TravelSummaryCard: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             chevron
         }
+        .padding(.trailing, TravelSummaryCardModel.trailingPadding)
         .allowsHitTesting(false)
     }
 
@@ -197,6 +245,7 @@ struct TravelSummaryCard: View {
             }
             Color.clear.frame(width: TravelSummaryCardModel.chevronWidth, height: 1)
         }
+        .padding(.trailing, TravelSummaryCardModel.trailingPadding)
         .allowsHitTesting(false)
     }
 }
@@ -208,9 +257,16 @@ private struct ColumnView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .firstTextBaseline, spacing: 3) {
-                Text(column.value)
+                Text(column.pending ? "00" : column.value)
                     .font(JPFont.statNumber)
                     .foregroundStyle(WebTheme.foreground)
+                    // 読み終えるまでは、数字と同じ大きさの骨組み（後から幅と高さが動かない）
+                    .opacity(column.pending ? 0 : 1)
+                    .overlay {
+                        if column.pending {
+                            RoundedRectangle(cornerRadius: JPRadius.xs).fill(WebTheme.surface4)
+                        }
+                    }
                 if let unit = column.unit {
                     Text(unit)
                         .font(JPFont.mono(JPTypeScale.caption, relativeTo: .caption))
@@ -220,11 +276,12 @@ private struct ColumnView: View {
             .lineLimit(1)
             // 6 桁の距離（123,456 km）でも1行に保つ。等幅の数字は折り返さない（板 03）
             .minimumScaleFactor(TravelSummaryCardModel.figureMinimumScale)
+            // 名前は縮めない（12pt を割らない）。入らなければ2行に折り返す
             Text(column.label)
                 .font(JPFont.caption)
                 .foregroundStyle(WebTheme.text3)
-                .lineLimit(1)
-                .minimumScaleFactor(TravelSummaryCardModel.figureMinimumScale)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 }
@@ -292,24 +349,35 @@ private struct VisitedMapAction: ViewModifier {
 
 /// 旅の記録の画面（札を押した先）。今まで見出しの下にあった旅の記録の節（距離・国と地域・写真をつないだ線と、
 /// 押すと出る数え方の説明）を、そのまま1画面に置く。自分のページは下に「行った県」の札（行った県の画面の入口）。
-/// 記録がまだ無いときは空の状態（何が無いか → どうすれば埋まるか → 押せる一手）
+/// 記録がまだ無いときは空の状態（何が無いか → どうすれば埋まるか → 押せる一手）。写真が読めなかったときは
+/// 失敗の状態（何が起きたか → どうすればよいか → その場で「もう一度」）。「まだありません」と言わない
 struct TravelRecordScreen: View {
 
-    let summary: ProfileTravelRecord.Summary
+    let summary: ProfileTravelRecord.Summary?
+    var failed = false
     let isMine: Bool
+    var retrying = false
+    var retry: (() -> Void)?
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: JPSpace.xl) {
-                if summary.isEmpty {
+                switch TravelSummaryCardModel.screenState(summary: summary, failed: failed) {
+                case .failed:
+                    ErrorBanner(title: TravelRecordScreenText.failedTitle, message: ErrorBanner.defaultMessage,
+                                isBusy: retrying, retry: retry)
+                case .loading:
+                    JPLoadingState(kind: .rows)
+                        .padding(.horizontal, ProfileV2.gutter)
+                case .empty:
                     EmptyState(icon: "map",
                                title: TravelSummaryCardModel.zeroTitle,
                                message: TravelRecordScreenText.emptyMessage(isMine: isMine),
-                               actionTitle: isMine ? MyPageEmpty.postTitle : nil,
+                               actionTitle: TravelRecordScreenText.emptyActionTitle(isMine: isMine),
                                actionIdentifier: "travelRecord.post",
                                action: isMine ? { TabRouter.shared.openPost(.photo) } : nil)
-                } else {
-                    TravelRecordSection(summary: summary, isMine: isMine)
+                case .record(let shown):
+                    TravelRecordSection(summary: shown, isMine: isMine)
                 }
                 if isMine { VisitedMapEntryCard() }
             }
@@ -325,6 +393,7 @@ struct TravelRecordScreen: View {
 /// 旅の記録の画面の言葉（画面を持たない・試験で見張る）
 enum TravelRecordScreenText {
     static var title: String { L("旅の記録", "Travel log") }
+    static var failedTitle: String { L("旅の記録を読み込めませんでした", "Couldn't load the travel log") }
 
     static func emptyMessage(isMine: Bool) -> String {
         isMine
@@ -332,6 +401,11 @@ enum TravelRecordScreenText {
                 "Post photos with a location to see your distance and countries here.")
             : L("撮影地のある写真が増えると、旅した距離と国と地域がここに出ます",
                 "Distance and countries appear here as photos with a location are posted.")
+    }
+
+    /// 空のときの一手。人のページには出さない（その人の代わりに投稿はできない）
+    static func emptyActionTitle(isMine: Bool) -> String? {
+        isMine ? MyPageEmpty.postTitle : nil
     }
 }
 
@@ -343,8 +417,11 @@ enum TravelSummaryCardModel {
     /// 札の右の内側（模型 10）と › の箱の幅（模型の 18 の印）
     static let trailingPadding: CGFloat = 10
     static let chevronWidth: CGFloat = 18
-    /// 数字と名前を1行に保つために縮めてよい下限
+    /// 数字を1行に保つために縮めてよい下限（名前は縮めない・12pt を割らない）
     static let figureMinimumScale: CGFloat = 0.7
+    /// 行った県の前の仕切りの高さ（札 64 の半分）と、仕切りから数字までの間
+    static let dividerHeight: CGFloat = 32
+    static let dividerGap: CGFloat = 12
 
     /// 押した行き先
     enum Destination: Hashable {
@@ -364,6 +441,23 @@ enum TravelSummaryCardModel {
         let value: String
         let unit: String?
         let label: String
+        /// まだ読み終えていない（数字の所を骨組みにする）
+        var pending = false
+    }
+
+    /// 行った県の列に出すもの
+    enum Prefectures: Equatable {
+        /// 列を出さない（人のページ）
+        case hidden
+        /// 写真で分かった県をまだ読み終えていない（骨組み）
+        case pending
+        case count(Int)
+    }
+
+    /// 行った県の列。人のページは出さない。自分のページは、写真で分かった県を読み終えるまで骨組み
+    static func prefectureFigure(isMine: Bool, count: Int, read: Bool) -> Prefectures {
+        guard isMine else { return .hidden }
+        return read ? .count(count) : .pending
     }
 
     /// 札に渡す数
@@ -372,19 +466,40 @@ enum TravelSummaryCardModel {
         var kilometers: Double?
         /// 国と地域の数。nil は写真が読めなかった（「—」）
         var countries: Int?
-        /// 行った県の数。nil は列を出さない（人のページ）
-        var prefectures: Int?
+        var prefectures: Prefectures
 
-        init(kilometers: Double?, countries: Int?, prefectures: Int?) {
+        init(kilometers: Double?, countries: Int?, prefectures: Prefectures) {
             self.kilometers = kilometers
             self.countries = countries
             self.prefectures = prefectures
         }
 
         /// - Parameter summary: nil は写真が読めなかった
-        init(summary: ProfileTravelRecord.Summary?, prefectures: Int?) {
+        init(summary: ProfileTravelRecord.Summary?, prefectures: Prefectures) {
             self.init(kilometers: summary?.kilometers, countries: summary?.countries.count, prefectures: prefectures)
         }
+    }
+
+    /// 札に渡す数。読み込み中（数がまだ無く、失敗でもない）なら nil。
+    /// 🔴 **読めなかった回は数を使わない**（前の回の数が残っていても「—」。0 や古い数を事実のように出さない）
+    static func input(summary: ProfileTravelRecord.Summary?, failed: Bool, prefectures: Prefectures) -> Input? {
+        guard summary != nil || failed else { return nil }
+        return Input(summary: failed ? nil : summary, prefectures: prefectures)
+    }
+
+    /// 旅の記録の画面に出すもの
+    enum ScreenState: Equatable {
+        case failed
+        case loading
+        case empty
+        case record(ProfileTravelRecord.Summary)
+    }
+
+    /// 🔴 読めなかった回は失敗の状態（「まだありません」と言わない）
+    static func screenState(summary: ProfileTravelRecord.Summary?, failed: Bool) -> ScreenState {
+        if failed { return .failed }
+        guard let summary else { return .loading }
+        return summary.isEmpty ? .empty : .record(summary)
     }
 
     enum Content: Equatable {
@@ -401,8 +516,9 @@ enum TravelSummaryCardModel {
     static func content(_ input: Input?, isMine: Bool) -> Content {
         guard let input else { return .loading }
         // 距離は整数の km で出す（0.4 km は「0」）。読めなかった数（nil）は 0 と数えない
+        // 行った県を読み終える前（骨組み）は、0 と決めない
         if isMine, let kilometers = input.kilometers, kilometers < 0.5,
-           input.countries == 0, (input.prefectures ?? 0) == 0 {
+           input.countries == 0, input.prefectures == .count(0) {
             return .zero
         }
         return .figures(columns(input))
@@ -416,11 +532,16 @@ enum TravelSummaryCardModel {
             Column(id: .countries, value: input.countries.map { "\($0)" } ?? unknown,
                    unit: nil, label: L("国と地域", "Countries")),
         ]
-        if let prefectures = input.prefectures {
-            columns.append(Column(id: .prefectures, value: "\(prefectures)",
-                                  unit: "/ \(VisitedPrefectures.total)",
-                                  // 英語は狭い列に入る短い語（行った県の画面の題は "Prefectures visited"）
-                                  label: L("行った県", "Prefectures")))
+        // 英語は狭い列に入る短い語（行った県の画面の題は "Prefectures visited"）
+        let label = L("行った県", "Prefectures")
+        let unit = "/ \(VisitedPrefectures.total)"
+        switch input.prefectures {
+        case .hidden:
+            break
+        case .pending:
+            columns.append(Column(id: .prefectures, value: unknown, unit: unit, label: label, pending: true))
+        case .count(let count):
+            columns.append(Column(id: .prefectures, value: "\(count)", unit: unit, label: label))
         }
         return columns
     }
@@ -475,12 +596,18 @@ enum TravelSummaryCardModel {
             guard column.value != unknown else { return L("国と地域 \(unknownWord)", "countries \(unknownWord)") }
             return L("国と地域 \(column.value)", "\(column.value) countries and regions")
         case .prefectures:
+            guard !column.pending else { return L("行った県 読み込み中", "prefectures loading") }
             return L("行った県 \(column.value) / \(VisitedPrefectures.total)",
                      "\(column.value) of \(VisitedPrefectures.total) prefectures visited")
         }
     }
 
-    static var accessibilityHint: String { L("旅の記録を開く", "Opens your travel log") }
+    /// 読み上げの案内（人のページは「your」と言わない）
+    static func accessibilityHint(isMine: Bool) -> String {
+        L("旅の記録を開く", isMine ? "Opens your travel log" : "Opens the travel log")
+    }
+    /// 行った県の画面へ行けるか（行った県は本人の記録なので自分のページだけ）
+    static func opensVisitedMap(isMine: Bool) -> Bool { isMine }
     static var visitedMapActionName: String { L("行った県を開く", "Open prefectures visited") }
 
     /// 列を押した行き先。行った県の列だけ行った県の画面、ほかは札と同じ旅の記録の画面

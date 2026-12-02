@@ -233,7 +233,7 @@ final class ProfileV2DesignTests: XCTestCase {
     /// 旅の記録の眉ラベルは土台の部品（同じ形を画面に書かない）
     func testTravelRecordUsesFoundationEyebrow() throws {
         let view = try source("Features/Profile/TravelRecordView.swift")
-        XCTAssertTrue(view.contains("JPEyebrowLine(L(\"旅の記録\""), "土台の JPEyebrowLine を使っていない")
+        XCTAssertTrue(view.contains("JPEyebrowLine(L(\"これまでの旅\""), "土台の JPEyebrowLine を使っていない")
         XCTAssertFalse(view.contains(".tracking(2)"), "眉ラベルを画面に書き直している")
         XCTAssertFalse(view.contains("LinearGradient(colors: [WebTheme.accent.opacity(0.6)"), "消える線を画面に書き直している")
         XCTAssertTrue(view.contains(".font(JPFont.figureLarge)"), "距離は字の段の Figure L")

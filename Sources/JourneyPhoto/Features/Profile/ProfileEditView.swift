@@ -114,6 +114,10 @@ struct ProfileEditView: View {
             }
             .listRowBackground(Color.clear)
 
+            // ストーリーハイライトの1件目はここから（マイページの列は0件の間は出さない・2026-12-02 札 #794）。
+            // 基本情報のすぐ下（編集を開いてすぐ見える所・送らずに押せる。確かめ役の指摘で下から上げた）
+            HighlightCreateSection()
+
             looksSection
 
             Section {
@@ -150,9 +154,6 @@ struct ProfileEditView: View {
             .listRowBackground(Color.clear)
 
             bgmSection
-
-            // ストーリーハイライトの1件目はここから（マイページの列は0件の間は出さない・2026-12-02 札 #794）
-            HighlightCreateSection()
 
             // 2026-11-12 owner 案 A: 「バッジ」の節（名前の横のバッジの行）は外した。入口はマイページの名前の横
             // （飾っていない人には点線の丸・`MyPageNameSlot`）。バッジは「書く」物ではなく「飾る」物なので、
