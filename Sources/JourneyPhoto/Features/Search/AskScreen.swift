@@ -598,7 +598,8 @@ struct AskScreen: View {
             return
         case .saved(let planId):
             if let result = job.result {
-                engine.finishPlan(question, result: result, planId: planId, onDevice: job.runner.onDevice, userId: auth.userId)
+                let onDevice = job.runner.onDevice, userId = auth.userId
+                Task { await engine.finishPlan(question, result: result, planId: planId, onDevice: onDevice, userId: userId) }
             } else {
                 engine.failPlan(question, line: TripAIJobText.failureLine(.noCandidates, title: job.title), userId: auth.userId)
             }

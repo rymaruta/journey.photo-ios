@@ -388,7 +388,7 @@ final class AskFormTests: XCTestCase {
         let q = try XCTUnwrap(e.beginPlan("香川で2日の旅行プランにして"))
         let result = TripAIResult(title: "香川の旅", days: [[rows[0]], [rows[1]]], reason: "1日目は高松、2日目は三豊にまとめました。移動は短めです。",
                                   removed: [], mode: .ai, candidates: [])
-        e.finishPlan(q, result: result, planId: "plan_1", onDevice: true, userId: "u1")
+        await e.finishPlan(q, result: result, planId: "plan_1", onDevice: true, userId: "u1")
         let a = try XCTUnwrap(e.thread.last?.answer)
         XCTAssertEqual(a.kind, .plan)
         XCTAssertEqual(a.engine, .device)
@@ -412,7 +412,7 @@ final class AskFormTests: XCTestCase {
         // 理由の文に作りの話が混じったら断りに替える（見張り）
         let q2 = try XCTUnwrap(e.beginPlan("香川で2日の旅行プランにして"))
         let leak = TripAIResult(title: "香川の旅", days: [[rows[0]]], reason: "TRIP_AI_MODEL_ID を使って並べました。", removed: [], mode: .ai, candidates: [])
-        e.finishPlan(q2, result: leak, planId: "plan_2", onDevice: true, userId: "u1")
+        await e.finishPlan(q2, result: leak, planId: "plan_2", onDevice: true, userId: "u1")
         XCTAssertEqual(e.thread.last?.answer.engine, .refused, "作りの話が混じった理由を出した")
         // 画面を閉じたら待つのをやめる（仕事は旅行プランの AI が続ける）
         _ = e.beginPlan("香川で2日の旅行プランにして")

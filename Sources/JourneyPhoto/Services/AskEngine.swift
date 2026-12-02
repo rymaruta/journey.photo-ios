@@ -305,14 +305,16 @@ final class AskEngine: ObservableObject {
 
     /// 旅行プランの AI ができた（保存まで終わった）。頭の文、日ごとの観光スポット、保存したプランを答えにする。
     /// 理由の文は見張り（`AskGuard.screened`）を通し、台帳に無い場所らしい名前があれば決まり文に替える
-    func finishPlan(_ question: String, result: TripAIResult, planId: String?, onDevice: Bool, userId: String?) {
+    /// 見張りは裏の流れで当てる（メインの流れで規則を当てない・2026-12-02 判断）。待つ間に取り消したら何もしない
+    func finishPlan(_ question: String, result: TripAIResult, planId: String?, onDevice: Bool, userId: String?) async {
         guard pending == question else { return }
         let refusal = AskAnswer.refused(care: false)
         if result.refused {
             appendPlain(AskExchange(question: question, answer: refusal), userId: userId)
             return
         }
-        let screened = AskGuard.screened(result.reason)
+        let screened = await AskGuard.screenedOffMain(result.reason)
+        guard pending == question else { return }
         if screened.refused {
             appendPlain(AskExchange(question: question, answer: refusal), userId: userId)
             return

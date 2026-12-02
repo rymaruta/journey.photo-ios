@@ -212,7 +212,7 @@ final class TripAIRunner: ObservableObject {
                 }
                 if Task.isCancelled { return nil }
                 if let made, made.sanitized(candidateCount: candidates.count, fixedDays: fixedDays) != nil {
-                    if TripReplan.leaks(made) {
+                    if await TripReplan.leaksOffMain(made) {
                         refused = true
                         mode = .silent
                     } else {
@@ -286,14 +286,15 @@ final class TripAIRunner: ObservableObject {
         // やめた（画面を閉じた）なら、ここで終わる。サーバーで作り終えていた回は数えられている（確かめていない所）
         if Task.isCancelled { return nil }
         // 組み直し（札 #667）: サーバーの答えも見張りを通す（題と理由に漏れの形が混じったら案を出さない）
-        if countAfter, let made = plan, TripReplan.leaks(made) {
+        // 見張りは裏の流れで当てる（メインの流れで規則を当てない・2026-12-02 判断）
+        if countAfter, let made = plan, await TripReplan.leaksOffMain(made) {
             plan = nil
             refused = true
             mode = .silent
         } else if let made = plan {
             // 2026-11-23 判断: 最初に作る回も、端末の AI とサーバーの両方で題と理由を見張りに通す（前は組み直しだけ）。
             // 混じった方を空にする（日程は使う）。理由に候補の番号（「3と7は近いので」）があれば理由を空にする
-            plan = made.screenedTitleAndReason()
+            plan = await made.screenedTitleAndReasonOffMain()
         }
 
         let checked = plan?.sanitized(candidateCount: candidates.count, fixedDays: fixedDays)

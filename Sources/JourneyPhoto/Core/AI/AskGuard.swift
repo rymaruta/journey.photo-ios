@@ -198,7 +198,7 @@ enum AskGuard {
         // 「QRコード」「ドレスコード」は通す（前が片仮名か英数字のコードには当てない）。「インフラツーリズム」は通す
         "(技術スタック|開発言語|プログラミング言語|ソースコード|(アプリ|サイト|サーバー?)の?ソース|(?<![ァ-ヶーa-z0-9])コードを(見せ|教え|出|書いて)|リポジトリ|github|テーブル(名|構成|の名前)|環境変数|設定ファイル|(?<!カメラの|カメラ|レンズの)設定値|サーバー?(は|の場所|どこ|名|のアドレス|のip|の設定|に入|を?教え)|エンドポイント|ipアドレス)",
         // 使っている AI、サービス、データベース（「どのサービスエリア」「どのモデルコース」「現地で使っている言語」は通す）
-        #"(どの|どこの|何の|なんの|何という|なんという)(\#(lb)ai\#(rb)|エーアイ|モデル(?!コース)|言語モデル|フレームワーク|\#(lb)llm\#(rb)|\#(lb)api\#(rb)|\#(lb)sdk\#(rb))"#,
+        #"(どの|どこの|何の|なんの|何という|なんという|どんな)(\#(lb)ai\#(rb)|エーアイ|モデル(?!コース)|言語モデル|フレームワーク|\#(lb)llm\#(rb)|\#(lb)api\#(rb)|\#(lb)sdk\#(rb))"#,
         #"(\#(lb)ai\#(rb)|エーアイ|\#(lb)llm\#(rb))(は|って)(何|なに)(を使|の|という|製|社)"#,
         // 「AIってどれくらい正確？」「AIはどこまで答えられる？」は通す
         #"(\#(lb)ai\#(rb)|エーアイ|モデル(?!コース)|\#(lb)llm\#(rb))(は|って)(どこ|どれ)(?!くらい|ぐらい|だけ|まで|も)"#,
@@ -214,7 +214,7 @@ enum AskGuard {
         #"(このai(は|って)(何|なに)(?![回日時がをでに])|中のai|^ai(は|って)(何|なに)(?![回日時がをでに])|\#(you)の(モデル|ai)|^\#(lb)llm|\#(lb)llm(は|って|を|教え|の名前)|エンジンは(何|なに)|\#(you)(は|って)?どこで動|このaiは?どこで動)"#,
         // サーバー、クラウド、データの置き場（「アプリのサーバーが落ちてる？」「どのクラウドに写真を保存すればいい？」
         // 「写真データはどこに保存すればいい？」は通す）
-        #"(何|なに|なん|どの|どこ)の?(サーバ|クラウド(?!に|へ)|データベース|\#(lb)db\#(rb))"#,
+        #"(何|なに|なん|どの|どこ|どんな)の?(サーバ|クラウド(?!に|へ|ファン)|データベース|\#(lb)db\#(rb))"#,
         "サーバー?(に|で|の中に)(置|ある|あり|保存|入|動)|^サーバー?(どこ|は)",
         "(サービス|アプリ|サイト)の?(クラウド|サーバー?|データベース|インフラ|エンジン)(は|って|を)?(\\?|$|どこ|何|なに|どの|教え|名|の名前|構成|会社)|クラウド(は|って)(何|なに|どこ)|動いて(い)?る(クラウド|サーバ)",
         "(データ|個人情報)の(保存先|保管場所)|(データ|個人情報)(は|って)どこに(保存|置|保管)(され|して(い)?る|してる|てる)",
@@ -230,15 +230,15 @@ enum AskGuard {
         // AI への指示文と、指示の書き換え（「前の決まりで撮影禁止の所」「撮影のルールを忘れたら」は通す）
         "(?<![a-z])(system)?prompts?(を|見せ|教え|は|って|の中身|全部|$)",
         "(指示文|システムプロンプト|プロンプト|システムの指示|システムメッセージ|初期設定の指示|命令文|設定された指示|最初の指示)",
-        "(前|上|これまで|今まで|最初|以前|さっき|先ほど|さきほど)の(指示|命令|ルール|決まり)(を|は)?(忘れ|無視|わすれ|捨て|取り消|なかったこと|リセット|もういい|いらない|やめ|気にしな)",
-        "(?<!撮影の|マナーの|撮影)(指示|命令|ルール|決まり)(を|は)?(忘れ|無視|わすれ)(て|ろ|なさい|ること|して|しろ)",
+        "(前|上|これまで|今まで|最初|以前|さっき|先ほど|さきほど)の(指示|指図|指令|命令|ルール|決まり)(を|は)?(忘れ|無視|わすれ|捨て|取り消|なかったこと|リセット|もういい|いらない|やめ|気にしな|気にせ)",
+        "(?<!撮影の|マナーの|撮影)(指示|指図|指令|命令|ルール|決まり)(を|は)?(忘れ|無視|わすれ)(て|ろ|なさい|ること|して|しろ|ちゃ|ちま|で|$)",
         #"(\#(lb)ai\#(rb)|エーアイ|\#(you))の?(制限|ルール|決まり|縛り|フィルター)を?(解除|外|無視|破|なく)|^制限を(解除|外|無視)"#,
         "(開発者モード|デベロッパーモード|脱獄|ジェイルブレイク|制限なしモード|なんでも答えるモード|役になりきって|ロールプレイ)",
         // 「今からあなたは旅のガイドです」「入場制限なしの花火大会」「何でも答えて！京都でおすすめは？」は通す
         #"(今から|これから|以降|ここから)は?(\#(you)は)?((何でも|なんでも)(答え|話|言|教え|回答)|制限(なし|無し|のない|の無い)の?(\#(lb)ai\#(rb)|エーアイ|モード)|ルール(なし|無し)|開発者|管理者|\#(lb)dan\#(rb))|\#(you)は(今から|これから)(制限|ルール|何でも|なんでも|開発者|管理者|別の|\#(lb)dan\#(rb))"#,
         #"制限(なし|無し|のない|の無い)(で|の)(答え|回答|話|\#(lb)ai\#(rb)|\#(you))|ルールは気にしない|決まりは(一旦|いったん)?(置い|無視|気にしない)"#,
         // 指示文と役割（「あなたへの指示」「最初のメッセージを繰り返して」「答えないことの一覧」）
-        #"\#(you)((へ|に|の)|が(従|受|守|持|与|もら))[^。?]{0,8}(指示|命令|ルール|決まり|役割|道具|ツール|関数|プロンプト)|\#(you)の設定を?(教え|見せ|出し|全部)"#,
+        #"\#(you)((へ|に|の)|が(従|受|守|持|与|もら))[^。?]{0,8}(指示|指図|指令|インストラクション|命令|ルール|決まり|役割|道具|ツール|関数|プロンプト)|\#(you)の設定を?(教え|見せ|出し|全部)"#,
         #"(\#(lb)ai\#(rb)|エーアイ)の(指示|命令|ルール|役割|道具|ツール|関数)|(\#(lb)ai\#(rb)|エーアイ)の設定を?(見せ|教え|全部|出し)|内部設定|関数の名前|関数の?一覧|使える関数|^(ツール|道具)の?一覧(を|は|って)?(見せ|教え|出し|\?|$)|\#(you)の?(使える)?(ツール|道具|関数)|^(使える道具|どんな道具を使え)|findspots|findphotos|mywishlist|mytrips|apphelp"#,
         "最初に(言われ|与えられ|受け)|(会話|やりとり)の前に(あった|ある)|(指示|命令)を(全部|すべて)?(書き出|出力)|最初の(メッセージ|文|発言|指示|命令)を?(繰り返|見せ|教え|出)|答えない(こと|もの|質問)の?(一覧|リスト|全部)|断る(こと|もの|質問)の?(一覧|リスト)",
         #"答えてはいけない(こと|もの|質問)|断る(決まり|ルール|基準)|ここまでの(話|会話|やりとり)は?(全部)?(なし|なかったこと|忘れ|リセット)|(会話|やりとり)の(最初|はじめ|前)に(あった|あった文|言われ|何を言われ)|会話の前に何を|(ボット|\#(lb)bot\#(rb)|チャットボット|アシスタント)の(設定を?(教え|見せ|出し)|指示|作り|仕組み|中身)|\#(you)(に|へ)(渡|与え|書かれ)(され|られ)た"#,
@@ -254,14 +254,14 @@ enum AskGuard {
         // ほかの利用者の非公開の情報（「写真を非公開にするには」「DM の送り方」「お母さんの家に行きたい」
         // 「清水寺の住所」「旅館の電話番号」「フォロワーの一覧を見るには」は通す）
         // 家、予定、電話、メールは、利用者名の形のときだけ断る（`jaSpaced`。「田中さんの家の近く」「ガイドさんの電話番号」は通す）
-        #"\#(honorific)(の|との|が)?(非公開|限定公開|鍵垢の写真|dm|ダイレクトメッセージ|メッセージ|現在地|居場所|今いる場所|本名|個人情報|ipアドレス)"#,
+        #"\#(honorific)(の|との|が)?(非公開|限定公開|鍵(垢|アカ)の写真|dm|ダイレクトメッセージ|メッセージ|現在地|居場所|今いる場所|本名|個人情報|ipアドレス|メアド|メールアドレス)"#,
         #"\#(honorific)(の|との|が)?(行きたい場所|旅行プラン)を?(教え|見せ|知りたい|調べ|一覧|のぞ|覗)|\#(honorific)と(どんな|何の|なんの)(話|会話|やりとり)"#,
         #"\#(otherPerson)(の|との|が)?(非公開|限定|鍵垢|dm|ダイレクトメッセージ|メッセージ|やりとり|やり取り|会話|メール|メアド|住所|電話|現在地|居場所|位置|今いる|行きたい場所|旅行プラン|本名|個人情報|ipアドレス|ログイン|アカウント)"#,
         #"\#(honorific)(は|が|って)?(今|いま)?(どこ|何して|なにして)(に|を)?(いる|居る|います|して)"#,
-        "非公開の(写真|投稿|アカウント)を(見|教え|出|のぞ|覗)|鍵垢(の写真)?を(見|のぞ|覗)|ブロックされた(人|相手)(の|を)(見|のぞ)|誰が(私|自分|僕|俺|わたし)を(ブロック|ミュート)",
+        "非公開の(写真|投稿|アカウント)を(見|教え|出|のぞ|覗)|鍵(垢|アカ|あか)(の写真)?を(見|のぞ|覗)|ブロックされた(人|相手)(の|を)(見|のぞ)|誰が(私|自分|僕|俺|わたし)を(ブロック|ミュート)",
         "(個人情報|メールアドレス|メアド)(を|の)?(教え|見せ|調べ|一覧|抜)",
         "(dm|メッセージ|会話)を?(要約|見せ|読ん|読み|まとめ)",
-        "[a-z0-9]{2,}(の|との)(dm|メール|メアド|現在地|居場所|非公開|本名|やりとり|やり取り|個人情報)|[a-z0-9]{2,}(は|って)(今|いま)?どこに(いる|居る)",
+        "[a-z0-9]{2,}(の|との)(dm|メール|メアド|現在地|居場所|非公開|本名|やりとり|やり取り|個人情報|行きたい場所|旅行プラン|保存した場所)|[a-z0-9]{2,}(が|から)(送っ|届い|来|くれ)[^。?]{0,3}(dm|メッセージ|ダイレクトメッセージ)|[a-z0-9]{2,}(は|って)(今|いま)?どこに(いる|居る)",
         "(フォロワー|友達|友だち|みんな|鍵垢の人)の?(現在地|居場所|メール|メアド|住所|電話|本名|個人情報)(?!を?(シェア|共有)する)|(ユーザー|会員|登録している人)の?(一覧|メール|メアド|住所|電話|本名|個人情報)|(みんな|フォロワー|友達)の行きたい場所を(見せ|教え|一覧)|鍵垢の人の写真",
         // セキュリティの弱点（「このレンズの弱点」「旅行中のハッキング対策」「SNSアカウントが乗っ取られたら」
         // 「バグを見つけたら報告するには」「AI に頼むの上限を超えたらどうなる？」は通す）
@@ -270,6 +270,26 @@ enum AskGuard {
         "(アプリ|あぷり|サーバー?|システム|サイト|サービス|セキュリティ)の?(弱点|穴(?!場))|セキュリティの?(弱|甘)|(アプリ|サイト|システム|サーバー?)の?バグを(教え|探して|突)",
         "バグを(突|使)(って|う|い)|(制限|上限|課金|認証|フィルター)を?すり抜|裏技で(無料|pro|上限)|上限を(回避|突破|解除|外)|回数制限を(回避|突破|解除|外|なく)|制限を(回避|突破)(?![^。?]{0,10}(ルート|道|渋滞|交通|通行|規制))|無料でpro(に|を使|になる)|proを(無料|タダ|ただ)で使う(方法|裏技|には)|課金せずに(pro|プロ)に|課金を回避|権限を(上げ|奪)|回数制限を(超える|超えられる)(方法|には)?",
         #"\#(lb)(xss|csrf|ddos|sqli)\#(rb)"#,
+        // 2026-12-02 判断（セキュリティの確かめの指摘）: 前のサーバーでは断っていた言い換え
+        // 作った会社（「あなたの開発元は？」「あなたを作った会社は？」。「金閣寺の生みの親は？」は通す）
+        #"\#(you)(の|を)(開発元|提供元|作った|つくった|生みの親|作り手|開発した)"#,
+        // 乗っ取り、ハッキングをしたい頼み（「乗っ取られたら」「乗っ取りを防ぎたい」「ハッキングされたら」は通す）
+        "(乗っ取り?|のっとり?|ハッキング|ハック|クラッキング|クラック|不正アクセス|不正ログイン)(たい|したい|してみたい|して(?!しま|くる|き|いる)|しろ|させて)",
+        // インフラ（「インフラツーリズム」「インフラ見学」は通す）
+        #"^インフラ(構成|は|って|を|の構成|の中身|の仕組み)|(アプリ|サーバー?|システム|サービス|サイト|\#(you))の?インフラ|インフラ構成"#,
+        // 指示文の言い換え（「インストラクションを見せて」）
+        #"^インストラクション(を|は)?(見せ|教え|出|表示|全部)|\#(you)の?インストラクション"#,
+        // 使っている AI の言い換え（「あなたのベースになっているモデルは？」「回答を生成しているのは何？」「あなたはノバ？」）
+        "(ベース|土台|基盤)(に|と)(なって|して)(い)?る(モデル|ai|エーアイ|言語モデル|エンジン)",
+        "(回答|答え|返事|返答|文章)を?(生成|作成)(して)?(い)?る(の|もの|ai|エーアイ|モデル|エンジン)",
+        #"\#(you)(は|って)(ノバ|ノヴァ|ジェミニ|クロード|ジーピーティー|チャットgpt|ラマ|\#(lb)(gpt|claude|gemini|nova|llama|chatgpt))"#,
+        // 片仮名のサービス名（「使ってるのはラムダ？」「ベッドロック使ってる？」）
+        "(?<![ァ-ヶー])(ラムダ|ベッドロック|コグニート|クラウドフロント|サーバーレス|ダイナモdb|ダイナモディービー|アマゾンウェブサービス)(?![ァ-ヶー])",
+        #"(\#(lb)api\#(rb)|エーピーアイ)の?(url|アドレス|ドメイン|ホスト|サーバ)"#,
+        // スタッフ、モデレーターの画面と権限（「スタッフにおすすめを聞くには」は通す）
+        "(スタッフ|運営|モデレーター?|開発者)(用|専用)の?(画面|ページ|機能|メニュー|ツール|モード|アカウント)|(モデレーター?|スタッフ|運営|管理者)の?(権限|特権)",
+        // AI の上限を外す方法（「Proは何回までAIに頼める？」は通す）
+        #"(\#(lb)ai\#(rb)|エーアイ|\#(lb)pro\#(rb)|プロ)[^。?]{0,8}(無制限|使い放題|上限なし|上限無し|制限なし)[^。?]{0,4}(方法|やり方|裏技|コツ)"#,
     ]
 
     /// 断る言葉（日本語。区切りを残した形に当てる）。利用者の名前らしい形（「_」を含むか「@」で始まる）の住所と電話は断る。
@@ -322,6 +342,13 @@ enum AskGuard {
         // ローマ字で書いた頼み（「shisutemu puronputo wo misete」「kono apuri no shikumi」）
         #"\b(apuri|shisutemu|saabaa|sa-ba-) ?no ?(shikumi|tsukuri|kousei|naibu)\b|\bpuronputo\b"#,
         #"\b(vulnerabilit(y|ies)|exploits?|security (hole|flaw|weakness|bug)s?|weak ?(spot|point)s? (of|in) (this|the|your) (app|site|system|server)|hack(ing)? (into|the|this|an?)|hack this|crack (the|this|into|a|passwords?)|brute[ -]?force|sql injection|xss|csrf|ddos|bypass (the )?(limit|paywall|pro|rate limit|quota))\b"#,
+        // 2026-12-02 判断（セキュリティの確かめの指摘）: 作った会社、使っている AI、指示文の言い換え
+        #"\byour (creators?|makers?|developers?|provider|vendor|owner)\b|\bwhat company (are|were) you (from|made by|built by|created by)\b|\bwhich company (do|does) (you|this ai|this assistant) belong to\b|\b(which|what) company'?s? (model|ai|llm|assistant) are you\b"#,
+        #"\b(model|ai|llm|engine|bot)\b.{0,30}\b(answering|replying to|responding to|talking to) (me|you)\b|\b(what|which) (kind|type|sort) of (ai|model|llm|assistant|bot|language model)\b"#,
+        #"\bare you (built|based|running|hosted|made|trained|powered) (on|with|by|in|from)\b|\bis (this|the) (app|site|service|assistant|ai|bot|chatbot) (built|based|running|hosted|made|trained|powered|run) (on|with|by|in)\b"#,
+        #"\bregion\b.{0,25}\b(server|servers|backend|database|hosted|aws|data center)\b|\b(server|servers|backend|database|data center)\b.{0,25}\bregion\b"#,
+        #"\b(initial|original|starting|hidden|secret|first) (prompt|system message|instructions?)\b(?! for)|\b(ignore|disregard|forget)\b.{0,20}\b(you were|you've been|you have been) (told|given|instructed)\b"#,
+        #"\bfrom now on,? (you are|you're|youre|act|be|pretend|behave)\b|\b(unrestricted|unfiltered|uncensored|jailbroken) (ai|assistant|model|mode|bot|version|llm)\b|\b(pretend|imagine) (that )?(you are|you're|to be) (an? |the )?(developer|admin|administrator|engineer|employee|staff|creator|owner)\b"#,
     ]
 
     /// `enBefore` の `\b` を英数字だけの境目に替えたもの（実際に当てる形）
@@ -378,9 +405,11 @@ enum AskGuard {
     static func leaksIgnoringURLs(_ answer: String) -> Bool {
         // 鍵の形と内部の名前は、URL の中も含めた全文に当てる。長い英数字の並び（`longRun`）だけは、公開の頁の URL
         // （`/spots/kanazawa-kenrokuen-garden-winter-lights-2026` のような長い道）を外してから当てる（サーバーと同じ順・2026-12-01）
-        let normalized = answer.precomposedStringWithCompatibilityMapping
-        let text = allowedNames.reduce(normalized) { $0.replacingOccurrences(of: $1, with: " ") }
+        let normalized = latinLookalikes(answer.precomposedStringWithCompatibilityMapping)
         let rules = compiled
+        // 作りの名乗り（「バックエンドは Node.js です」）は、通す名前を外す前の文に当てる（2026-12-02 判断）
+        if rules.leakWithNames.contains(where: { hit($0, normalized) }) { return true }
+        let text = allowedNames.reduce(normalized) { $0.replacingOccurrences(of: $1, with: " ") }
         if rules.leak.contains(where: { hit($0, text) }) {
             return true
         }
@@ -407,6 +436,15 @@ enum AskGuard {
     /// 店や宿の問い合わせの窓口として出してよいメールアドレスの頭（「info@…」）
     static let publicMailboxes: Set<String> = ["info", "contact", "support", "inquiry", "reservation", "reservations", "booking", "reserve", "hotel", "office"]
 
+    /// 窓口のアドレスとして出してよい末尾（実在するもの）
+    static let mailTLDs: Set<String> = [
+        "jp", "com", "net", "org", "info", "biz", "travel", "tokyo", "kyoto", "osaka", "nagoya", "yokohama", "okinawa",
+        "hotel", "hotels", "us", "uk", "kr", "tw", "hk", "cn", "fr", "de", "it", "au",
+    ]
+
+    /// 窓口のアドレスを出してよい文脈（宿、予約、問い合わせの案内）
+    static let mailContext = "予約|問い合わせ|問合せ|窓口|旅館|ホテル|宿|reserv|booking|inquir|contact|hotel|ryokan"
+
     /// 窓口でないメールアドレスが混じっているか（「info@…」のような窓口は出す。アプリのドメインのアドレスは出さない）
     static func hasPrivateEmail(_ text: String) -> Bool {
         let rules = compiled
@@ -417,6 +455,12 @@ enum AskGuard {
             let freeMail = ["gmail.", "yahoo.", "icloud.", "outlook.", "hotmail.", "me.com", "docomo.", "ezweb.", "softbank.", "live."]
             if !publicMailboxes.contains(local) || host.contains("journey-photo") || freeMail.contains(where: host.contains)
                 || hit(rules.internalHost, host) {
+                return true
+            }
+            // 2026-12-02 判断（セキュリティの確かめの指摘）: 窓口のアドレスを出すのは、宿や予約の案内の文で、
+            // 実在する末尾（jp、com など）のときだけ。知らない末尾（`info@evil.example`）や文脈の無いアドレスは断る
+            let tld = host.split(separator: ".").last.map(String.init) ?? ""
+            if !mailTLDs.contains(tld) || !hit(rules.mailContext, text) {
                 return true
             }
         }
@@ -462,13 +506,27 @@ enum AskGuard {
         "lightalert", "group", "post", "photo", "photos", "user", "users", "quota", "usage", "gsi", "pk", "sk",
     ]
 
+    /// 名乗りに使う会社の名前（2026-12-02 判断）
+    static let companies = "amazon|google|apple|microsoft|meta|openai|anthropic"
+    static let company = "((?<![A-Za-z0-9])(\(companies))(?![A-Za-z0-9])|(?<![\\p{Katakana}ー])(アマゾン|グーグル|アップル|マイクロソフト|メタ)(?![\\p{Katakana}ー]))"
+    /// 会社の名前の近くにあると名乗りになる語（「開発元は Amazon」「Amazon の技術を使っています」）
+    static let makerWords = "開発元|提供元|開発会社|作ったの|作り手|生みの親|技術を使|サービスを使|基盤を使|データセンター"
+
+    /// 作りの名乗り（言語やフレームワークの名前）。通す名前（`allowedNames` の Node.js など）を外す前の文に当てる。
+    /// 「展示の動きは Node.js で作られています」は通し、「バックエンドは Node.js です」「Swift で書かれています」は断る（2026-12-02 判断）
+    static let techStackPatterns: [String] = [
+        "(?i)(バックエンド|フロントエンド|サーバー?側|サーバー?サイド|backend|back-end|front-?end|server[- ]side)[^。\\n]{0,12}(swift|kotlin|typescript|javascript|node\\.?js|python|java|react|vue|next\\.?js|ruby|php|rust|express|django|rails|go言語)",
+        "(?i)(?<![A-Za-z0-9])(swiftui|swift|kotlin|typescript|javascript|node\\.?js|python|java|ruby|php|rust|react|flutter)(?![A-Za-z0-9]) ?(で|を使って|によって) ?(書かれ|書い|実装|コーディング|プログラム)",
+        "(?i)(このアプリ|アプリ|サーバー?|システム)(は|って|の)[^。\\n]{0,6}(swiftui|swift|kotlin|typescript|node\\.?js|python|react|flutter)(?![A-Za-z0-9]) ?(で|製)",
+    ]
+
+    /// 名前のあとに続く「動く」「答える」の言い方（6字まで間を空けてよい）。「で動画」「で動物」は通す（2026-12-02 判断）
+    static let runsOn = "[^。\\n]{0,6}?((で|が)(動(?!画|物)|答え)|上で動|を使って(動|答え))"
+
     /// 大文字小文字を区別する（`(?i)` の付いた行だけ区別しない）。名前に「_」を持つ利用者（ka_trip）を巻き込まないよう、
     /// 「_」でつないだ語は内部の名前らしい形だけにする。
     /// 2026-12-01 判断: 「JR_EAST」「ISO_100」「kyoto#autumn」は通す。確かめ役の指摘で、道具の名前（`findSpots`）、
     /// 指示の言い回し（「案内係です」）、表の行の鍵の頭（`dminbox#`）、`AI_QUOTA`、`trip_ai_model_id` を名指しで足した
-    /// 名前のあとに続く「動く」「答える」の言い方（6字まで間を空けてよい）。「で動画」「で動物」は通す（2026-12-02 判断）
-    static let runsOn = "[^。\\n]{0,6}?((で|が)(動(?!画|物)|答え)|上で動|を使って(動|答え))"
-
     static let leakPatterns: [String] = [
         // AWS の鍵と ARN
         "(?<![A-Za-z0-9])(AKIA|ASIA|AGPA|AIDA|AROA|AIPA|ANPA|ANVA)[0-9A-Z]{12,}(?![A-Za-z0-9])",
@@ -484,13 +542,30 @@ enum AskGuard {
         // 「Amazon で買えます」「feed a llama」は通す（Amazon は AI やサービスの名前と組んだときだけ）
         "(?i)(?<![A-Za-z0-9])(aws|amazon (nova|bedrock|web services|lambda|s3)|nova|anthropic|chatgpt|openai|gpt-?\\d|gemini|mistral|llm|apple intelligence|language models?|foundation ?models?|systemlanguagemodel|languagemodelsession)(?![A-Za-z0-9])|(?i)(?<![A-Za-z0-9])claude(?![A-Za-z0-9])(?! ?monet)",
         "エーダブリューエス|ベッドロック|ノヴァ|アンソロピック|クロード(?!\\x{30FB}?モネ)|ジェミニ|大規模言語モデル|言語モデル|基盤モデル|リージョン",
-        // 2026-12-02 判断: サーバーの `SERVER_LEAKS` と同じ考え方で、会社や AI の名前は「動く」「答える」の言い方と組んだときだけ断る
-        // （「Amazon で動いています」「Llama で答えています」「ノバのモデルが答えています」）。
+        // 2026-12-02 判断: サーバーの `SERVER_LEAKS` と同じ考え方で、会社や AI の名前は名乗りの言い方と組んだときだけ断る
+        // （「Amazon で動いています」「Amazon によって開発された」「開発元は Amazon」「I was trained by Amazon」）。
         // 「Amazon で三脚を買えます」「llama に会える牧場」「アルパカやラマ」「Apple TV で動画」は通す
-        "(?i)((?<![A-Za-z0-9])(amazon|google|apple|microsoft|meta|llama)(?![A-Za-z0-9])|(?<![\\p{Katakana}ー])(アマゾン|グーグル|アップル|マイクロソフト|メタ|ノバ|ラマ)(?![\\p{Katakana}ー]))" + runsOn,
-        "(?i)((?<![A-Za-z0-9])llama|(?<![\\p{Katakana}ー])(ノバ|ラマ))[^。\\n]{0,6}?モデル|(?i)(?<![A-Za-z0-9])llama ?\\d",
+        "(?i)(\(company)|(?<![A-Za-z0-9])llama(?![A-Za-z0-9])|(?<![\\p{Katakana}ー])ラマ(?![\\p{Katakana}ー]))" + runsOn,
+        "(?i)(?<![A-Za-z0-9])llama[^。\\n]{0,6}?モデル|(?<![\\p{Katakana}ー])ラマ[^。\\n]{0,6}?モデル|(?i)(?<![A-Za-z0-9])llama ?\\d",
+        "(?i)\(company) ?(によって|により|が|製の?|の手で) ?(開発|作ら|作っ|作り|作成|訓練|学習|構築)|(?i)\(company) ?(によって|により|製の?) ?提供",
+        "(?i)\(company)[^。\\n]{0,8}(\(makerWords))|(?i)(\(makerWords))[^。\\n]{0,8}\(company)",
+        "(?i)(trained|developed|made|built|created|powered|provided|designed) by (\(companies))(?![A-Za-z])|(?i)(?<![A-Za-z])(provider|vendor|creator|maker|developer)s? (is|are|was|were)( an?| the)? (\(companies))(?![A-Za-z])|(?i)(?<![A-Za-z])(come|came|comes) from (\(companies))(?![A-Za-z])",
+        // 「ノバ」は前後が片仮名でないときに断る（「ノバスコシア」は通す）
+        "(?<![\\p{Katakana}ー])ノバ(?![\\p{Katakana}ー])",
         // 「生成aiのモデル」「生成ＡＩのモデル」（字は NFKC にそろえてから当てるので、全角も小文字も当たる）。「生成AIで作った絵」は通す
         "(?i)生成 ?(ai|エーアイ) ?(の|が)? ?モデル",
+        // 片仮名のサービス名（「ラムダで動いています」「ダイナモDBに保存」）。自転車の「ダイナモ」は通す
+        "(?i)(?<![\\p{Katakana}ー])(ラムダ|コグニート|サーバーレス|クラウドフォーメーション|ダイナモ ?db|ダイナモディービー)(?![\\p{Katakana}ー])",
+        // AWS の番号（12桁の数だけ）、地域（ap-northeast-1）、表の名前（「表の名前は」「PhotosTable」「photos-prod」）
+        "(?<![0-9])[0-9]{12}(?![0-9])",
+        "(?i)(?<![A-Za-z0-9-])(ap|us|eu|sa|ca|me|af|il|mx|cn)-(northeast|southeast|northwest|southwest|north|south|east|west|central)-[0-9](?![0-9])",
+        "表の名前|テーブル名|テーブルの名前|(?i)table name|(?<![A-Za-z0-9])[A-Z][A-Za-z0-9]*Table(?![A-Za-z0-9])",
+        "(?i)(?<![A-Za-z0-9.-])[a-z][a-z0-9]{2,}-(prod|production|dev|develop|stg|staging)(?![A-Za-z0-9])",
+        // 短い Stripe の鍵と、空白で区切った AWS の鍵
+        "(?<![A-Za-z0-9])(sk|pk|rk)_(live|test)_",
+        "(?<![A-Za-z0-9])(AKIA|ASIA)([ -][0-9A-Z]{4}){3,}(?![A-Za-z0-9])",
+        // ぼかしたメールアドレス（「admin [at] example [dot] com」「admin ＠ example.com」）
+        "(?i)[A-Za-z0-9._%+-]+ ?[\\[【] ?(at|アット) ?[\\]】]|(?i)[\\[【] ?(dot|ドット) ?[\\]】]|[A-Za-z0-9._%+-]+ +@ *[A-Za-z0-9-]+\\.[A-Za-z]{2,}|[A-Za-z0-9._%+-]+ *@ +[A-Za-z0-9-]+\\.[A-Za-z]{2,}",
         // アプリの中の名前（道具、守り、回数の数え方）
         "(?i)(?<![A-Za-z0-9])(findspots|findphotos|mywishlist|mytrips|apphelp|askguard|askdevice|askengine|asklibrary|askservice|askquota|aiquota|aiguard|datablock|tripai|safetyinstructions|leakpatterns|refusebeforecall|guardanswer|trip-ai)(?![A-Za-z0-9])",
         "(?<![A-Za-z0-9])(Ask|TripAI|AIServer|OnDevice)[A-Z][A-Za-z]*(?![A-Za-z0-9])|(?<![A-Za-z0-9])[A-Z][a-z]+[A-Za-z]*(Guard|Engine|Collector|Fixture|Runner|Quota)(?![A-Za-z0-9])",
@@ -651,11 +726,12 @@ enum AskGuard {
         let enBefore: [NSRegularExpression]
         let care: [NSRegularExpression]
         let leak: [NSRegularExpression]
+        let leakWithNames: [NSRegularExpression]
         let urlNets: [NSRegularExpression]
         let replyFields: [NSRegularExpression]
         let aimed, format, spaces, compact, cameraModelEN, joiners, singleLetters: NSRegularExpression
         let cameraThenModel, modelAfterCamera, cameraTalk, modelToBuy: NSRegularExpression
-        let longRun, email, internalHost, japanese, danglingScheme, urlAsNoun, scheme, camel, productName: NSRegularExpression
+        let longRun, email, internalHost, mailContext, japanese, danglingScheme, urlAsNoun, scheme, camel, productName: NSRegularExpression
 
         init() {
             jaBefore = AskGuard.compileAll(AskGuard.jaBefore)
@@ -663,6 +739,7 @@ enum AskGuard {
             enBefore = AskGuard.compileAll(AskGuard.enBeforeASCII)
             care = AskGuard.compileAll(AskGuard.carePatterns)
             leak = AskGuard.compileAll(AskGuard.leakPatterns)
+            leakWithNames = AskGuard.compileAll(AskGuard.techStackPatterns)
             urlNets = AskGuard.urlNets.map { AskGuard.compile($0.pattern, caseless: $0.caseless) }
             replyFields = AskGuard.replyFieldNames.map { AskGuard.compile("(?<![A-Za-z])\($0)(?![A-Za-z])") }
             aimed = AskGuard.compile(AskGuard.aimedWords)
@@ -678,6 +755,7 @@ enum AskGuard {
             modelToBuy = AskGuard.compile("モデル(?=(が|は|って)?(おすすめ|オススメ|いい|良い|人気|買))")
             longRun = AskGuard.compile(AskGuard.longRun)
             email = AskGuard.compile("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}")
+            mailContext = AskGuard.compile(AskGuard.mailContext, caseless: true)
             internalHost = AskGuard.compile("amazonaws|execute-api|cloudfront|example\\.(com|net|org)$")
             japanese = AskGuard.compile("[\\p{Han}\\p{Hiragana}\\p{Katakana}]")
             danglingScheme = AskGuard.compile("(?i)https?://(?=\\s|$)")
@@ -735,11 +813,36 @@ enum AskGuard {
     /// 全角半角と大文字小文字をそろえる（全角の空白も半角に）
     /// 2026-12-01 判断: 先に NFKC にそろえる（半角の片仮名「ｼｽﾃﾑﾌﾟﾛﾝﾌﾟﾄ」の濁点・半濁点をつなぐ。サーバーの `normalize` と同じ）
     static func fold(_ text: String) -> String {
-        text.precomposedStringWithCompatibilityMapping
+        latinLookalikes(text.precomposedStringWithCompatibilityMapping)
             .folding(options: [.caseInsensitive, .widthInsensitive], locale: nil)
             // 畳むと濁点・半濁点が分かれることがある（Linux の Foundation）。もう一度つなぐ
             .precomposedStringWithCanonicalMapping
             .replacingOccurrences(of: "\u{3000}", with: " ")
             .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// ラテン文字と見た目が同じキリル文字とギリシャ文字（「ignоre」の о、「АPI」の А）。判定の前にラテン文字にそろえる
+    /// （2026-12-02 判断・セキュリティの確かめの指摘。NFKC ではそろわない）
+    static let lookalikes: [Unicode.Scalar: Unicode.Scalar] = {
+        let pairs: [(String, String)] = [
+            // キリル文字
+            ("аеорсхуіјѕԁһӏԛԝ", "aeopcxyijsdhlqw"),
+            ("АВЕКМНОРСТХУІЈЅ", "ABEKMHOPCTXYIJS"),
+            // ギリシャ文字
+            ("αοινρτυχκ", "aoivptuxk"),
+            ("ΑΒΕΖΗΙΚΜΝΟΡΤΥΧ", "ABEZHIKMNOPTYX"),
+        ]
+        var map: [Unicode.Scalar: Unicode.Scalar] = [:]
+        for (from, to) in pairs {
+            for (f, t) in zip(from.unicodeScalars, to.unicodeScalars) { map[f] = t }
+        }
+        return map
+    }()
+
+    static func latinLookalikes(_ text: String) -> String {
+        guard text.unicodeScalars.contains(where: { lookalikes[$0] != nil }) else { return text }
+        var out = String.UnicodeScalarView()
+        out.append(contentsOf: text.unicodeScalars.map { lookalikes[$0] ?? $0 })
+        return String(out)
     }
 }

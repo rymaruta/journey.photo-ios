@@ -45,6 +45,11 @@ enum TripReplan {
         AskGuard.leaks(plan.title) || AskGuard.leaks(plan.reason)
     }
 
+    /// `leaks` を裏の流れで（画面の流れから呼ぶ形。メインの流れで規則を当てない・2026-12-02 判断）
+    static func leaksOffMain(_ plan: TripAIPlan) async -> Bool {
+        await Task.detached(priority: .userInitiated) { leaks(plan) }.value
+    }
+
     // MARK: - 案
 
     /// 組み直した案。`before` は案を作ったときの今の日程（置き換えるまで画面の日程は変えない）
