@@ -1519,7 +1519,9 @@ final class CriticalFlowTests: JPUITestCase {
         func number(_ key: String) -> Int? {
             small.components(separatedBy: ";").first { $0.hasPrefix(key + "=") }.flatMap { Int($0.dropFirst(key.count + 1)) }
         }
+        var attempts = 0
         for attempt in 1...3 {
+            attempts = attempt
             // 前の回で閉じていたら（止めた指にならず払った指で閉じた）、開き直す
             if attempt > 1, field.waitForNonExistence(timeout: 3) { _ = openAsk(app) }
             let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
@@ -1528,9 +1530,19 @@ final class CriticalFlowTests: JPUITestCase {
             Thread.sleep(forTimeInterval: 1.5)
             small = probe()
             print("measured askPull small attempt=\(attempt) probe=\(small)")
+            // 捨てる回も、閉じるかの決め方は決まりの式どおりか確かめる（`PhotoDetailPull.closes`:
+            // 行き先 = 引いた量 + 速さ × 0.499 秒、行き先が 120pt 以上なら閉じる）
+            if let dy = number("endDy"), let vy = number("endVy"), let proj = number("endProj"), let closes = number("endCloses") {
+                XCTAssertLessThanOrEqual(abs(Double(proj) - (Double(dy) + Double(vy) * 0.499)), 2,
+                                         "行き先の量が決まりの式と合わない（attempt=\(attempt) probe=\(small)）")
+                XCTAssertEqual(closes == 1, proj >= 120, "閉じるかの決め方が決まりと合わない（attempt=\(attempt) probe=\(small)）")
+            } else {
+                XCTFail("probe が読めない（attempt=\(attempt) probe=\(small)）")
+            }
             if (number("moveAgeMs") ?? 0) > 100 { break }
         }
-        XCTAssertGreaterThan(number("moveAgeMs") ?? 0, 100, "試験の指が止まってから離れていない（probe=\(small)）")
+        XCTAssertGreaterThan(number("moveAgeMs") ?? 0, 100,
+                             "\(attempts) 回引き直しても、試験の指が止まってから離れていない（probe=\(small)）")
         XCTAssertEqual(number("endVy"), 0, "止めて離した指に速さが残っている（probe=\(small)）")
         XCTAssertTrue(field.exists, "少し引いて止めただけで閉じた（probe=\(small)）")
         guard field.exists else { return }

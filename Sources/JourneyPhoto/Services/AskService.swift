@@ -49,7 +49,8 @@ struct AskService {
         /// AI が答えられなかった（2026-12-01 判断・サーバーが付ける）。アプリは失敗の帯と「もう一度」にし、控えに残さない
         var unreadable: Bool = false
 
-        /// サーバーが「いまは答えられませんでした」の文を答えとして返したか（`unreadable` を付けない古い版のサーバーに備える）
+        /// サーバーの AI が答えられなかったか。文で見分ける所は古いサーバー向け（新しいサーバーは `unreadable` を付ける）。
+        /// 古いサーバーがすべて入れ替わったら、文で見分ける所は消す
         var isFailure: Bool {
             if unreadable { return true }
             let text = answer.trimmingCharacters(in: .whitespacesAndNewlines)
