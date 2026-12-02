@@ -31,6 +31,7 @@ struct TravelSummaryCard: View {
     var userId: String?
 
     @ObservedObject private var photoPrefectures = VisitedPhotoPrefectures.shared
+    @EnvironmentObject private var environment: AppEnvironment
     @State private var stored: VisitedPrefectures
     @State private var opened: TravelSummaryCardModel.Destination?
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -86,6 +87,9 @@ struct TravelSummaryCard: View {
             .task(id: userId) {
                 guard isMine else { return }
                 stored = VisitedMapEntryCard.load(for: userId)
+                // 写真で分かった県は、スタンプ帳を読んだときに出る（`VisitedPhotoPrefectures`）。この起動でまだ読んでいなければ
+                // ここで読む（前のマイページの「行った県」の札と同じ。読まないと、札の数が行った県の画面より少なく出る・Mac run 2063）
+                await StampBookModel.shared.loadIfNeeded(userId: userId, environment: environment)
             }
             // 行った県の画面で記録を変えて戻ったとき、数を新しくする
             .onAppear { if isMine { stored = VisitedMapEntryCard.load(for: userId) } }

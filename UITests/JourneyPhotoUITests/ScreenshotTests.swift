@@ -8734,8 +8734,9 @@ final class ScreenshotTests: JPUITestCase {
                     XCTAssertGreaterThan(link.frame.minX, song.frame.minX, "\(c.tag): リンクが曲の右に無い")
                 }
                 XCTAssertLessThan(song.frame.maxY, summary.frame.minY + 1, "\(c.tag): 曲の行が札に重なる")
-                XCTAssertTrue(waitForLabel(summary, c.lang == "en" ? "Travel log, distance" : "旅の記録、旅した距離",
-                                           timeout: 5, contains: true), "\(c.tag): 札の読み上げ（\(summary.label)）")
+                // アプリの言葉は日本語で固定（`Locale.preferredAppLanguage`）。英語の端末でも読み上げは日本語（Mac run 2063）
+                XCTAssertTrue(waitForLabel(summary, "旅の記録、旅した距離", timeout: 5, contains: true),
+                              "\(c.tag): 札の読み上げ（\(summary.label)）")
             }
             // 開いてすぐ写真の格子が2段見える: 2段目の上端が下のタブより上（大きい文字の回は見るだけ）
             let photos = app.buttons.matching(identifier: "mypage.photo").allElementsBoundByIndex.prefix(9).map(\.frame)
