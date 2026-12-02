@@ -502,7 +502,7 @@ struct HomeTopCardView: View {
                 OfficialSpotView(spot: spot, spots: spots, photos: themePhotos)
             } label: {
                 // 見出しは**季節の名前**（「秋の撮影スポット」）。「いま見頃」とは言わない
-                card(eyebrow: L(HomeTopCard.seasonEyebrow(season), "\(season.uppercased()) SPOT"),
+                card(eyebrow: HomeTopCard.seasonCardEyebrow(season),
                      eyebrowLabel: HomeTopCard.seasonEyebrow(season),
                      title: spot.name,
                      line: guide,

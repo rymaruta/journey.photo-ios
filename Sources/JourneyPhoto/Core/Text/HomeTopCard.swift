@@ -520,7 +520,7 @@ enum HomeTopCard {
     nonisolated(unsafe) private static var seasonGuidesCache: SeasonGuidesCache?
     private static let seasonGuidesLock = NSLock()
 
-    /// 行きたい場所の札の見出しの読み（「行きたい場所・秋」）
+    /// 行きたい場所の札の眉と読み（「行きたい場所　秋」。2026-12-02 から日本語の表示は眉の字もこれ。英語の表示の眉は「WISHLIST」）
     static func wishlistEyebrow(_ season: String) -> String {
         guard let label = SpotBodyText.seasonLabel(season) else {
             return L("行きたい場所", "Your wishlist")
@@ -528,14 +528,27 @@ enum HomeTopCard {
         return L("行きたい場所\u{2002}\(label)", "Your wishlist\u{2002}\(label)")
     }
 
-    /// 季節の札の見出しの読み（「今日の撮影スポット・秋」）。**日替わり**なのでそう名乗る（2026-10-18・
-    /// 週替わりの間は「今週の」）。知らない季節は季節を付けない
+    /// 季節の札の眉の読み（「今日の観光スポット　秋」）。**日替わり**なのでそう名乗る（2026-10-18・
+    /// 週替わりの間は「今週の」）。知らない季節は季節を付けない。見える眉の字は `seasonCardEyebrow`（季節を付けない）
     static func seasonEyebrow(_ season: String) -> String {
         guard let label = SpotBodyText.seasonLabel(season) else {
             return L("今日の観光スポット", "Today's photo spot")
         }
         return L("今日の観光スポット\u{2002}\(label)", "Today's photo spot\u{2002}\(label)")
     }
+
+    /// 季節の札の見える眉（「今日の観光スポット」。英語の表示は「AUTUMN SPOT」の形）。
+    ///
+    /// 2026-12-02 判断（確かめ役の指摘）: 眉は1行で幅を固定する（`JPEyebrowLine`。AX の大きさまでは折り返さない）。
+    /// 375pt の並びの札の字の幅は、375 − 余白 32 − 次の札の見せ幅 8 − すき間 8 − 写真 112 − 内の余白 28 − 「›」と間 約 20 ＝ 約 167pt。
+    /// 文字 xxxLarge では眉（caption2）が 17pt になり、「今日の観光スポット　秋」（11.5 字）は約 203pt ではみ出す。
+    /// 季節を外した9字なら約 159pt で収まる。季節は読み上げ（`seasonEyebrow`）と札の一行（季節の撮影の案内）で伝わる
+    static func seasonCardEyebrow(_ season: String) -> String {
+        L("今日の観光スポット", "\(season.uppercased()) SPOT")
+    }
+
+    /// ホームの上の札の眉の字の数の上限（日本語の表示）。上の見積もりで 9 字まで1行に収まる
+    static let cardEyebrowMaxCharacters = 9
 
     // MARK: - 5. 行きたい場所のこの季節
 

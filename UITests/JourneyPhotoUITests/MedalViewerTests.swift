@@ -78,11 +78,12 @@ final class MedalViewerTests: JPUITestCase {
         XCTAssertTrue(inside, "\(tag): × が画面の外にある（\(frame) / 画面 \(window)）")
         XCTAssertTrue(closeButton.isHittable, "\(tag): × が押せない")
         // 説明の文が画面の幅の中に収まっている（折り返さず右端で切れていた）
-        let hint = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '指で横に払うと'")).firstMatch
-        if hint.exists {
-            note("\(tag)-説明の位置", "hint=\(hint.frame)")
-            XCTAssertTrue(window.contains(hint.frame), "\(tag): 説明の文が画面からはみ出している")
-        }
+        // 2026-12-02: 説明の文は「横にスワイプすると裏返ります。」（「払う」をやめた）。見つからなければ落とす
+        // （前は見つからないと黙って飛ばしていて、言葉が変わっても確かめが抜けたことに気づけなかった）
+        let hint = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '横にスワイプすると'")).firstMatch
+        XCTAssertTrue(hint.waitForExistence(timeout: 5), "\(tag): 説明の文「横にスワイプすると…」が無い")
+        note("\(tag)-説明の位置", "hint=\(hint.frame)")
+        XCTAssertTrue(window.contains(hint.frame), "\(tag): 説明の文が画面からはみ出している")
 
         let coin = element(app, "medalViewer.coin")
         switch close {

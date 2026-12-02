@@ -66,7 +66,15 @@ final class WebWordingAlignmentTests: XCTestCase {
     func testSwipeWordsMatchTheWeb() {
         XCTAssertEqual(SpotSwipe.eyebrowLabel, "スワイプで探す")
         XCTAssertEqual(SpotSwipe.cardLine(started: false, wishCount: 0, signedIn: true), "右へスワイプで行きたい場所に", "「保存」は写真の保存とまぎれる（Web と同じ）")
-        XCTAssertEqual(SpotSwipe.cardLine(started: true, wishCount: 2, signedIn: true), "行きたい場所 2か所、続きから")
+        XCTAssertEqual(SpotSwipe.cardLine(started: false, wishCount: 0, signedIn: false), "ログインなしではじめる")
+        XCTAssertEqual(SpotSwipe.cardLine(started: true, wishCount: 2, signedIn: true), "続きから選ぶ")
+        XCTAssertEqual(SpotSwipe.cardLine(started: true, wishCount: 2, signedIn: false), "行きたい場所 2か所、続きから")
+        for signedIn in [true, false] {
+            for started in [true, false] {
+                XCTAssertFalse(SpotSwipe.cardLine(started: started, wishCount: 1, signedIn: signedIn).contains("保存"),
+                               "「保存」は写真の保存とまぎれる")
+            }
+        }
     }
 
     /// 設定の規約の行と頁の題は Web と同じ「利用規約とプライバシーポリシー」（2つで1つの物は「と」）
@@ -228,28 +236,56 @@ final class WebWordingAlignmentTests: XCTestCase {
 
     // MARK: - そのほかの細かい所
 
-    /// 国の並びの残りの数は「ほかN」のまま（2026-12-02 判断: 台湾や香港などの地域も数えるので「か国」は付けない。Web も同じ）
+    /// 国の並びの残りの数は「ほかN」のまま（2026-12-02 判断: 台湾や香港などの地域も数えるので「か国」は付けない）。
+    /// 区切りは owner が 2026-10-24 に選んだ「/」のまま。Web も「/」にそろえる（2026-12-02）
     func testCountriesLineHasNoCountryUnit() {
         XCTAssertEqual(TravelRoute.countriesLine(["日本", "台湾", "フランス", "スペイン"]), "日本/台湾/フランス ほか1")
     }
 
     /// 観光スポットの頁の「ABOUT」の眉は「概要」（読み上げと同じ言い方。Web も「概要」）
-    func testSpotAboutEyebrowIsGaiyou() throws {
-        let text = try String(contentsOf: sources.appendingPathComponent("Features/Spots/OfficialSpotView.swift"), encoding: .utf8)
-        XCTAssertTrue(text.contains("eyebrow: L(\"概要\", \"ABOUT\"), spoken: L(\"概要\", \"About\")"))
+    func testSpotAboutEyebrowIsGaiyou() {
+        let about = SpotScreen.sectionEyebrow(.about)
+        XCTAssertEqual(about.text, "概要")
+        XCTAssertEqual(about.text, about.spoken, "見える眉と読み上げが同じ言い方")
+        for section in SpotScreen.Section.allCases {
+            XCTAssertTrue(LocationMatch.hasJapaneseScript(SpotScreen.sectionEyebrow(section).text), "\(section) の眉が英字のまま")
+        }
     }
 
-    /// 返信の通報の本文は「理由や補足」（中黒で並べない）
-    func testReportBodyHasNoMiddleDot() throws {
-        let text = try String(contentsOf: sources.appendingPathComponent("Services/ModerationService.swift"), encoding: .utf8)
-        XCTAssertFalse(text.contains("理由・補足"))
-        XCTAssertEqual(text.components(separatedBy: "L(\"理由や補足（任意）:\"").count - 1, 2)
+    /// 通報の本文は「理由や補足」（中黒で並べない）
+    func testReportBodyHasNoMiddleDot() {
+        let reply = ModerationService.ReportedComment(id: "r1", authorId: "u1", authorName: "aki", text: "こんにちは")
+        for body in [ModerationService.storyReplyReportBody(reply, storyId: "s1"),
+                     ModerationService.profileReportBody(userId: "u1", displayName: "aki")] {
+            XCTAssertTrue(body.contains("理由や補足（任意）:"), body)
+            XCTAssertFalse(body.contains("理由・補足"), body)
+        }
     }
 
-    /// 今日の一問の共有の文（英語）は中黒で区切らない
-    func testQuizShareTextHasNoMiddleDot() throws {
-        let text = try String(contentsOf: sources.appendingPathComponent("Core/Text/DailyQuiz.swift"), encoding: .utf8)
-        XCTAssertFalse(text.contains("Journey Photo · "))
-        XCTAssertEqual(text.components(separatedBy: "\"Journey Photo: Where is this? ").count - 1, 2)
+    /// 今日の一問の共有の文は、英語も日本語も中黒で区切らない（英語は「Journey Photo: Where is this?」）
+    func testQuizShareTextHasNoMiddleDot() {
+        let url = URL(string: "https://journey-photo.com/q")!
+        for correct in [true, false] {
+            let en = DailyQuiz.shareText(date: "2026-10-01", correct: correct, url: url, language: "en")
+            XCTAssertTrue(en.hasPrefix("Journey Photo: Where is this? 10/1 "), en)
+            let ja = DailyQuiz.shareText(date: "2026-10-01", correct: correct, url: url, language: "ja")
+            XCTAssertTrue(ja.hasPrefix("Journey Photo 今日の一問 10/1 "), ja)
+            for text in [en, ja] {
+                XCTAssertFalse(text.contains("·") || text.contains("・"), text)
+            }
+        }
+    }
+
+    /// ホームの上の札の眉は、375pt で文字 xxxLarge でも1行に収まる字の数（見積もりは `HomeTopCard.seasonCardEyebrow` の注記）
+    func testHomeCardEyebrowsFitAtLargestText() {
+        for season in ["spring", "summer", "autumn", "winter", "???"] {
+            for text in [HomeTopCard.seasonCardEyebrow(season), HomeTopCard.wishlistEyebrow(season)] {
+                XCTAssertLessThanOrEqual(text.count, HomeTopCard.cardEyebrowMaxCharacters, "\(text) が札の幅を越える")
+            }
+        }
+        for text in ["旅行プラン", "旅の途中", "旅の一冊", "1年前の今日", "今日の一問", FriendWish.eyebrowLabel,
+                     SpotSwipe.eyebrowLabel, DevelopTrips.cardEyebrow, FirstPhotoInvite.eyebrow] {
+            XCTAssertLessThanOrEqual(text.count, HomeTopCard.cardEyebrowMaxCharacters, "\(text) が札の幅を越える")
+        }
     }
 }

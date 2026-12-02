@@ -40,15 +40,17 @@ enum SpotSwipe {
     /// 2026-12-02 判断（owner「言葉を揃えるをしよう」）: 「払う」はふだん使わない言い方なので「スワイプ」にした（Web と同じ）
     static var eyebrowLabel: String { L("スワイプで探す", "Swipe photos") }
 
-    /// 入口の札の一行。**2回目からは「行きたい場所 n か所、続きから」**（1回目は選び方と、ログインが要らないこと）。
-    /// 2026-12-02 判断（Web b60c67f と同じ）: 「保存」は写真の保存とまぎれるので「右へスワイプで行きたい場所に」
+    /// 入口の札の一行（Web b60c67f の札と同じ4通り・2026-12-02 判断）。
+    /// - 1回目: ログイン中は「右へスワイプで行きたい場所に」（「保存」は写真の保存とまぎれるのでやめた）、未ログインは「ログインなしではじめる」
+    /// - 2回目から: ログイン中は「続きから選ぶ」、未ログインは「行きたい場所 n か所、続きから」
     ///
     /// - Parameters:
-    ///   - started: 一度でも払う画面を開いたか（`SpotSwipeProgress.started`）
+    ///   - started: 一度でも選ぶ画面を開いたか（`SpotSwipeProgress.started`）
     ///   - wishCount: 「行きたい」の数（`WishlistStore.spotIds.count`）
     ///   - signedIn: ログイン中か
     static func cardLine(started: Bool, wishCount: Int, signedIn: Bool) -> String {
         if started {
+            if signedIn { return L("続きから選ぶ", "Continue") }
             return L("行きたい場所 \(wishCount)か所、続きから",
                      wishCount == 1 ? "1 place saved, continue" : "\(wishCount) places saved, continue")
         }

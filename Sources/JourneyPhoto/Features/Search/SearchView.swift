@@ -929,7 +929,7 @@ struct SearchView: View {
     private var shootingTimeSection: some View {
         VStack(alignment: .leading, spacing: JPSpace.s) {
             sectionHeader(eyebrow: L("季節と時間帯", "SEASON\u{2002}TIME"), spoken: L("季節と時間帯", "Season and time"),
-                          title: L("季節、時間帯から探す", "Browse by season & time of day"))
+                          title: L("季節と時間帯から探す", "Browse by season & time of day"))
             shootingTimeChips
         }
     }
@@ -1128,7 +1128,10 @@ struct SearchView: View {
     private var featured: some View {
         if let group = model.featured {
             VStack(alignment: .leading, spacing: JPSpace.s) {
-                sectionHeader(eyebrow: L(group.label, "PICKS\u{2002}\(group.label)"), spoken: L(group.label, "Picks\u{2002}\(group.label)"),
+                // 2026-12-02 判断: 眉は「ピックアップ」、題は「おすすめ」（Web のホームの節と同じ順）。何のカテゴリかは眉の後ろに添える
+                // （「すべて見る」の行き先がそのカテゴリなので、名前を消さない。英語の表示と同じ形）
+                sectionHeader(eyebrow: L("ピックアップ\u{2002}\(group.label)", "PICKS\u{2002}\(group.label)"),
+                              spoken: L("ピックアップ\u{2002}\(group.label)", "Picks\u{2002}\(group.label)"),
                               title: L("おすすめ", "Picks")) {
                     NavigationLink {
                         TagPhotosView(kind: .category(group.id))

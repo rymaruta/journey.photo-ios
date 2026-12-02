@@ -4406,7 +4406,7 @@ final class ScreenshotTests: JPUITestCase {
         shoot(app, "67a-ホーム（旅の最中の札と＋）")
         XCTAssertGreaterThanOrEqual(post.frame.width, 44, "「＋」の当たりが 44pt 未満")
         XCTAssertGreaterThanOrEqual(post.frame.height, 44, "「＋」の当たりが 44pt 未満")
-        // 札の眉の読み上げ（2026-12-02 に「旅の最中」から Web にそろえて「旅の途中」）
+        // 札の眉の読み上げ（2026-12-02 に「旅の最中」から「旅の途中」へ。アプリの中の同じ意味の言葉 `TravelStory.onTheRoad` にそろえた）
         let card = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "旅の途中")).firstMatch
         guard card.waitForExistence(timeout: 5), card.isHittable else {
             note(app, "旅の最中の札", "札が押せない")
@@ -5153,6 +5153,26 @@ final class ScreenshotTests: JPUITestCase {
         XCTAssertTrue(app.staticTexts["登録すると、選んだ場所を地図と旅行プランで見られます"].firstMatch.waitForExistence(timeout: 5),
                       "登録の側の上の一言が登録の文でない（払う画面）")
         shoot(app, "66d-撮影スポットを払う（ログインの板の登録の側）")
+    }
+
+    /// **ホームの上の札の眉（文字 xxxLarge）**（2026-12-02 確かめ役の指摘）。眉を日本語にしたので、いちばん大きな字（AX の手前）で
+    /// 眉が札の外へはみ出さないかを絵で見る。見積もりは `HomeTopCard.seasonCardEyebrow` の注記（375pt で9字まで）。
+    /// 小さい機種では `screens` に `小さい画面` を足して流す。未ログインで札を左へ送り、1枚ずつ撮る。出なければ撮らずに抜ける
+    func testCapturesHomeTopCardsLargeText() {
+        let app = launchSignedOutHome(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXXL",
+                                       "-journey-photo-spot-swipe-started", "NO"])
+        defer { app.terminate() }
+        let entry = app.buttons["home.spotSwipe"].firstMatch
+        guard entry.waitForExistence(timeout: 30) else { return }
+        Thread.sleep(forTimeInterval: 3)
+        let window = app.windows.firstMatch.frame
+        print("measured [topcard-large] window=\(window) entry=\(entry.frame)")
+        shoot(app, "66l-ホームの上の札（文字 xxxLarge・1枚目）")
+        for index in 2...3 {
+            entry.swipeLeft()
+            Thread.sleep(forTimeInterval: 2)
+            shoot(app, "66l-ホームの上の札（文字 xxxLarge・\(index)枚目）")
+        }
     }
 
     /// ホームの上の札の出典の行の幅（渡された幅・全文の要る幅）と札の背を書き出す（`home.topCard.probe`・2026-11-14）。

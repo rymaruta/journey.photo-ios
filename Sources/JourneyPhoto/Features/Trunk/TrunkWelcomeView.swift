@@ -86,9 +86,8 @@ struct TrunkWelcomeView: View {
 
     private var heading: some View {
         VStack(spacing: 0) {
-            Text(copy.eyebrow)
+            Text(eyebrow: copy.eyebrow)
                 .font(JPFont.eyebrow)
-                .tracking(11 * 0.12)
                 .foregroundStyle(WebTheme.accent)
                 .padding(.top, 18)
             Text(copy.title)

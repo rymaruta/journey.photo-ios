@@ -59,11 +59,17 @@ final class JapaneseSeparatorWordingTests: XCTestCase {
         return out
     }
 
+    /// 中黒を置いてよい日本語の文（ファイル名と、`L("…")` の日本語。`NoMiddleDotSweepTests.allowed` と同じ形）。
+    /// 区切りではない「・」——外国の地名の中の「・」（「ボスニア・ヘルツェゴビナ」）など——を足す所。今は空
+    static let allowed: Set<String> = []
+
     func testNoMiddleDotSeparatorsInUIStrings() throws {
         let strings = try japaneseStrings()
         XCTAssertFalse(strings.isEmpty)
         let bad = strings.filter { item in
             let t = withoutInterpolation(item.text)
+            let file = item.at.components(separatedBy: ":").first ?? item.at
+            guard !Self.allowed.contains("\(file)|\(item.text)") else { return false }
             return t.contains("·") || t.contains("・")
         }
         XCTAssertEqual(bad.map(\.at), [], "画面の文が中黒で区切っている: \(bad.map(\.text))")

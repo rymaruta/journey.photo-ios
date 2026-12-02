@@ -103,6 +103,12 @@ enum TripBookCard {
         static let region: Double = 38
         static let regionMinimum: Double = 28
         static let eyebrow: Double = 28
+
+        /// 眉ラベルの字の間。画面の眉と同じ割合（英字の大文字は 0.14em、和文が入れば 0.04em・`JPTypeScale.eyebrowTracking(for:)`）。
+        /// 2026-12-02 判断: 眉が「旅の一冊」と和文になったので、英字の字間のままだと一字ずつ離れて間延びする
+        static func eyebrowKern(for text: String) -> Double {
+            eyebrow * JPTypeScale.eyebrowTracking(for: text) / JPTypeScale.eyebrow
+        }
         static let period: Double = 36
         static let stats: Double = 32
         static let footer: Double = 28
