@@ -219,14 +219,15 @@ struct HighlightCreateSection: View {
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("profileEdit.highlight")
+            // シートは行に付ける（一覧の節そのものには付けない）
+            .sheet(isPresented: $showEditor) {
+                HighlightEditorView(existing: nil)
+            }
             .listRowInsets(EdgeInsets(top: 0, leading: ProfileV2.gutter, bottom: 0, trailing: ProfileV2.gutter))
         } header: {
             Text(L("ストーリーハイライト", "Story highlights"))
         }
         .listRowBackground(Color.clear)
-        .sheet(isPresented: $showEditor) {
-            HighlightEditorView(existing: nil)
-        }
     }
 
     nonisolated static var title: String { L("ハイライトを作る", "Create a highlight") }
