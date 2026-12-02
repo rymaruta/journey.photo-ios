@@ -309,19 +309,29 @@ struct PhotoDetailView: View {
         }
         // 中から積む次の詳細（近くの写真・撮影地・人のページの格子の外）には元を渡さない（無いマスへ縮ませない）
         .environment(\.photoZoomSpace, nil)
-        // 写真の格子のマスから広がって開き、閉じるときは今見ている写真のマスへ縮む（2026-12-02 owner・`PhotoZoom`）
+        // 写真の格子のマスから広がって開き、閉じるときは今見ている写真のマスへ縮む（2026-12-02 owner・`PhotoZoom`）。
+        // 2026-12-02 判断（確かめ役）: 詳細を開いたまま「視差効果を減らす」を切り替えると、移りを付ける・外すで
+        // 中身の型が替わり、詳細の中身が作り直される（送りの位置・打ちかけのコメントが戻る）。設定を切り替えるのは
+        // 設定の App へ出たときだけで、めったに無いので受け入れる。開いた時の値で固定すると、閉じる移りが設定とずれる
         .photoZoomTransition(zoomReturnPhotoId, in: zoomSpace, enabled: zoomOn)
     }
 
-    /// 広がる動きを使うか（格子から開いた・動きを減らす設定でない・プレビューでない・`PhotoZoom.isOn`）
+    /// 広がる動きを使うか（iOS 18・格子から開いた・動きを減らす設定でない・プレビューでない・`PhotoZoom.isOn`）
     private var zoomOn: Bool {
-        PhotoZoom.isOn(hasSource: zoomSpace != nil, reduceMotion: reduceMotion, postPreview: postPreview)
+        PhotoZoom.isOn(canZoom: Self.canZoom, hasSource: zoomSpace != nil,
+                       reduceMotion: reduceMotion, postPreview: postPreview)
+    }
+
+    /// 拡大の移り（`navigationTransition(.zoom)`）が使える OS か。**OS の版を見るのはここだけ**（`PhotoZoom.isOn`）。
+    /// iOS 17 では偽なので、見張り（`DetailPullCatcher.zoomSource`）も付かず、祖先のパンを止めない
+    private static var canZoom: Bool {
+        if #available(iOS 18.0, *) { return true }
+        return false
     }
 
     /// 閉じるときに縮んで戻るマスの写真（束を送ったら今の1枚のマス・無ければ開いたマス・`PhotoZoom.returnPhotoId`）
     private var zoomReturnPhotoId: String {
-        PhotoZoom.returnPhotoId(opened: photo.id, current: current.id,
-                                sourceIds: (zoomSpace?.sources ?? []).lazy.map(\.id))
+        PhotoZoom.returnPhotoId(opened: photo.id, current: current.id, sourceIds: zoomSpace?.sourceIds ?? [])
     }
 
     /// 投稿の前のプレビューの中身（`postPreview`・札 #409）。並びと部品は下の `screenBody` と同じ
@@ -718,7 +728,7 @@ struct PhotoDetailView: View {
             onCancel: { pullReset() },
             // 2026-12-02 判断: 格子から広がって開いた詳細では、拡大の移りの「下へ引いて閉じる」を止め、この指だけにする
             // （写真の上の指だけ・止めて離した指では閉じない・打っている間は閉じない、を保つ）。閉じると移りがマスへ縮める
-            holdsOtherPulls: zoomOn
+            zoomSource: zoomOn ? zoomReturnPhotoId : nil
         )
     }
 
@@ -2218,6 +2228,8 @@ struct PhotoDetailView: View {
                                 .accessibilityLabel(item.accessibilityText)
                         }
                         .buttonStyle(.plain)
+                        // UI テストの目印（積んだ次の詳細は広がらない・`testPhotoZoomReturnsToGridCell`）
+                        .accessibilityIdentifier("photo.nearby")
                     }
                 }
                 .clipShape(RoundedRectangle(cornerRadius: JPRadius.field))

@@ -1,4 +1,5 @@
 import XCTest
+import SwiftUI
 @testable import JourneyPhoto
 
 /// 写真の格子から写真の詳細を開く動き（2026-12-02 owner・`PhotoZoom`）
@@ -12,13 +13,49 @@ final class PhotoZoomTests: XCTestCase {
 
     /// 格子から開いたときだけ広げる。動きを減らす設定・プレビューでは広げない
     func testIsOnOnlyFromGridWithoutReduceMotion() {
-        XCTAssertTrue(PhotoZoom.isOn(hasSource: true, reduceMotion: false, postPreview: false))
-        XCTAssertFalse(PhotoZoom.isOn(hasSource: true, reduceMotion: true, postPreview: false),
+        XCTAssertTrue(PhotoZoom.isOn(canZoom: true, hasSource: true, reduceMotion: false, postPreview: false))
+        XCTAssertFalse(PhotoZoom.isOn(canZoom: true, hasSource: true, reduceMotion: true, postPreview: false),
                        "「視差効果を減らす」の設定でも広げた（すぐ切り替える決まり）")
-        XCTAssertFalse(PhotoZoom.isOn(hasSource: false, reduceMotion: false, postPreview: false),
+        XCTAssertFalse(PhotoZoom.isOn(canZoom: true, hasSource: false, reduceMotion: false, postPreview: false),
                        "格子の外（知らせ・DM・近くの写真）から開いた詳細を、無いマスから広げた")
-        XCTAssertFalse(PhotoZoom.isOn(hasSource: true, reduceMotion: false, postPreview: true),
+        XCTAssertFalse(PhotoZoom.isOn(canZoom: true, hasSource: true, reduceMotion: false, postPreview: true),
                        "投稿の前のプレビューを広げた")
+    }
+
+    /// **iOS 17（拡大の移りが無い）では広げない。** 見張り（`DetailPullCatcher.holdsOtherPulls`）も付かず、
+    /// 祖先のパンを止めない（2026-12-02 確かめ役: OS の版を見ずに iOS 17 でも止めていた）
+    @MainActor
+    func testIsOffWithoutZoomTransition() {
+        XCTAssertFalse(PhotoZoom.isOn(canZoom: false, hasSource: true, reduceMotion: false, postPreview: false),
+                       "拡大の移りの無い OS で、広げる詳細として扱った（見張りが祖先のパンを止める）")
+        let catcher = DetailPullCatcher(isEnabled: true, shouldBegin: { _, _, _ in true }, onChange: { _, _ in },
+                                        onEnd: { _, _ in }, onCancel: {}, zoomSource: nil)
+        XCTAssertFalse(catcher.holdsOtherPulls, "広がらない詳細で、ほかの下へ引くパンを止めた")
+        let zoomed = DetailPullCatcher(isEnabled: true, shouldBegin: { _, _, _ in true }, onChange: { _, _ in },
+                                       onEnd: { _, _ in }, onCancel: {}, zoomSource: "a")
+        XCTAssertTrue(zoomed.holdsOtherPulls)
+    }
+
+    /// 見張りが待たせるパン: 詳細の祖先のパンだけ。**シートの中では、詳細を積んだナビゲーションの中のパンだけ**
+    /// （シートを下へ引いて閉じる指は止めない・2026-12-02 確かめ役）
+    func testHoldsOtherPanOutsideSheetOnlyInsideStack() {
+        XCTAssertTrue(PhotoZoom.holdsOtherPan(aboveDetail: true, presented: false, insideStack: false),
+                      "シートの外で、拡大の移りの閉じる指を止めなかった")
+        XCTAssertTrue(PhotoZoom.holdsOtherPan(aboveDetail: true, presented: true, insideStack: true),
+                      "シートの中のナビゲーションに付いた、拡大の移りの閉じる指を止めなかった")
+        XCTAssertFalse(PhotoZoom.holdsOtherPan(aboveDetail: true, presented: true, insideStack: false),
+                       "シートの「下へ引いて閉じる」を止めた")
+        XCTAssertFalse(PhotoZoom.holdsOtherPan(aboveDetail: false, presented: false, insideStack: false),
+                       "詳細の祖先でないパンを止めた")
+    }
+
+    /// 元は写真の id だけで比べる（`PhotoZoomSpace` は `Equatable`）
+    func testSpaceComparesSourceIds() {
+        let namespace = Namespace.ID()
+        XCTAssertEqual(PhotoZoomSpace(namespace: namespace, sourceIds: ["a", "b"]),
+                       PhotoZoomSpace(namespace: namespace, sourceIds: ["a", "b"]))
+        XCTAssertNotEqual(PhotoZoomSpace(namespace: namespace, sourceIds: ["a", "b"]),
+                          PhotoZoomSpace(namespace: namespace, sourceIds: ["a"]))
     }
 
     /// 開いた写真のまま閉じれば、開いたマスへ戻る

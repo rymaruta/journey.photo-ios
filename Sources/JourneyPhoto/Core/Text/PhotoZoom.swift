@@ -15,11 +15,14 @@ enum PhotoZoom {
     }
 
     /// 広がる動きを使うか。
+    /// - **拡大の移りが使える OS だけ（`canZoom`・iOS 18 から）。** iOS 17 は今までどおりの積み方で、
+    ///   詳細の見張り（`DetailPullCatcher.holdsOtherPulls`）も付けない（止める相手の移りが無い）。
+    ///   OS の版を見るのは呼ぶ側の1か所（`PhotoDetailView.zoomOn`）
     /// - 格子から開いたときだけ（`hasSource`）。知らせ・DM・近くの写真など、格子の外から開いた詳細は今の動きのまま
     /// - **「視差効果を減らす」の設定では使わない**（広げずに、ふつうの切り替えですぐ開く・人間工学の「必ず」10）
     /// - 投稿の前のプレビュー（`PhotoDetailView(postPreview:)`）は積まない画面なので使わない
-    static func isOn(hasSource: Bool, reduceMotion: Bool, postPreview: Bool) -> Bool {
-        hasSource && !reduceMotion && !postPreview
+    static func isOn(canZoom: Bool, hasSource: Bool, reduceMotion: Bool, postPreview: Bool) -> Bool {
+        canZoom && hasSource && !reduceMotion && !postPreview
     }
 
     /// 広がって開いた詳細で、**移りの「下へ引いて閉じる」を止める指**（`DetailPullCatcher.holdsOtherPulls`）。
@@ -31,6 +34,16 @@ enum PhotoZoom {
     /// 指に付いて縮む）と UI テスト（`testDetailPullDownGoesBack` など）を保つ。閉じる動き自体は移りがマスへ縮めて戻す
     static func holdsPull(dx: Double, dy: Double) -> Bool {
         PhotoDetailPull.starts(dx: dx, dy: dy, atTop: true)
+    }
+
+    /// 写真を引く指と見張りが**待たせるほかのパン**か（`DetailPullCatcher.holdsOtherPulls`・2026-12-02 確かめ役）。
+    /// - 詳細の送りの祖先に付いたパンだけ（`aboveDetail`。端からの戻る・送りのパンは呼ぶ側で除く）
+    /// - **シート（や全画面）で開いた中では、詳細を積んだナビゲーションの中のパンだけ**（`insideStack`）。
+    ///   シートの「下へ引いて閉じる」はナビゲーションの外（シートの器）に付いている。それまで待たせると、
+    ///   写真の外を下へ引いてもシートが下がらなかった（地図のピンのシート・ストーリーの作者のシート）
+    /// - シートの外（`presented` が偽）は今までどおり祖先のどれでも（拡大の移りの閉じる指がどこに付くかに頼らない）
+    static func holdsOtherPan(aboveDetail: Bool, presented: Bool, insideStack: Bool) -> Bool {
+        aboveDetail && (!presented || insideStack)
     }
 
     /// 閉じるときに戻る格子のマスの写真の id。

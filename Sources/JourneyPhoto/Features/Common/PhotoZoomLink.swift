@@ -3,10 +3,11 @@ import SwiftUI
 /// 写真の格子から開いた詳細へ渡す、広がる動きの元（`PhotoZoom`）。
 ///
 /// - `namespace`: 格子1つにつき1つ（`photoZoomScope`）。同じ写真が別の格子にも在る画面（探すの節など）で取り違えない
-/// - `sources`: その格子に並ぶ写真。閉じるときに今見ている写真のマスが在るかを引く（`PhotoZoom.returnPhotoId`）
-struct PhotoZoomSpace: Sendable {
+/// - `sourceIds`: その格子に並ぶ写真の id。閉じるときに今見ている写真のマスが在るかを引く（`PhotoZoom.returnPhotoId`）。
+///   写真まるごとでなく id だけを持つ（環境の値が変わったかを安く比べられるように `Equatable`）
+struct PhotoZoomSpace: Sendable, Equatable {
     let namespace: Namespace.ID
-    let sources: [Photo]
+    let sourceIds: [String]
 }
 
 struct PhotoZoomSpaceKey: EnvironmentKey {
@@ -28,7 +29,7 @@ private struct PhotoZoomScope: ViewModifier {
     @Namespace private var namespace
 
     func body(content: Content) -> some View {
-        content.environment(\.photoZoomSpace, PhotoZoomSpace(namespace: namespace, sources: photos))
+        content.environment(\.photoZoomSpace, PhotoZoomSpace(namespace: namespace, sourceIds: photos.map(\.id)))
     }
 }
 

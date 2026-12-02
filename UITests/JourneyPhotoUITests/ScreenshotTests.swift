@@ -12067,10 +12067,15 @@ final class ScreenshotTests: JPUITestCase {
 
     /// `a=1;b=2` の形の値から1つ取る（`detail.pull.probe`）
     private static func probeNumber(_ value: String, _ key: String) -> Int? {
-        value.split(separator: ";").lazy.compactMap { pair -> Int? in
-            let parts = pair.split(separator: "=", maxSplits: 1)
+        probeText(value, key).flatMap { Int($0) }
+    }
+
+    /// `a=1;b=x` の形の値から1つ取る（字のまま・空の値は ""）。キーが無ければ nil
+    private static func probeText(_ value: String, _ key: String) -> String? {
+        value.split(separator: ";").lazy.compactMap { pair -> String? in
+            let parts = pair.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
             guard parts.count == 2, parts[0] == key else { return nil }
-            return Int(parts[1])
+            return String(parts[1])
         }.first
     }
 
@@ -12078,10 +12083,14 @@ final class ScreenshotTests: JPUITestCase {
     /// 押した写真がマスから広がって開き、閉じるとマスへ縮んで戻る。絵は撮らない。**戻った格子で写真の場所がずれたら落とす**
     ///
     /// 1. ホームの札 → 左上の ‹ で閉じる
-    /// 2. 写真の作者 → 人のページ（自分ならマイページ）の格子のマス → 左上の ‹ で閉じる
-    /// 3. 同じマス → 写真を下へ引いて閉じる
+    /// 2. ホームの札 → 「この近くで撮られた写真」の1枚 → **積んだ次の詳細は広がらない**（`zoom=0`）・戻ると元の詳細は `zoom=1`
+    /// 3. 写真の作者 → 人のページ（自分ならマイページ）の格子のマス → 左上の ‹ で閉じる
+    /// 4. 同じマス → 写真を下へ引いて閉じる（同じマスへ戻る `source`）
+    ///
+    /// 2026-12-02 確かめ役: 配線（格子の `photoZoomScope`・詳細の `zoomSource`・中身へ元を渡さない
+    /// `.environment(\.photoZoomSpace, nil)`）を `detail.pull.probe` の `zoom`・`source` で見る。どれを戻しても落ちる
     func testPhotoZoomReturnsToGridCell() {
-        let app = launchTrunk([])
+        let app = launchTrunk(["-JPPreviewPullProbe", "YES"])
         defer { app.terminate() }
         let recommended = app.buttons["おすすめ"].firstMatch
         if recommended.waitForExistence(timeout: 15), recommended.isHittable { recommended.tap() }
@@ -12097,9 +12106,12 @@ final class ScreenshotTests: JPUITestCase {
         Thread.sleep(forTimeInterval: 1.5)
 
         // 1. ホーム
-        guard zoomRoundTrip(app, identifier: "feed.photo", cell: photo, close: .back, place: "ホーム") else { return }
+        guard zoomRoundTrip(app, identifier: "feed.photo", cell: photo, close: .back, place: "ホーム") != nil else { return }
 
-        // 2. 作者の頁の格子（見本の最初の札が自分の写真なら、マイページの格子）
+        // 2. 詳細の中から積んだ次の詳細（近くの写真）は広がらない
+        guard zoomNestedStaysPlain(app) else { return }
+
+        // 3. 作者の頁の格子（見本の最初の札が自分の写真なら、マイページの格子）
         photo.tap()
         let author = app.buttons["photo.author"].firstMatch
         var authorPushes = 0
@@ -12123,29 +12135,84 @@ final class ScreenshotTests: JPUITestCase {
         }
         guard expect(cell.exists && cell.isHittable, "人のページの格子の写真（\(identifier)）", app) else { return }
         Thread.sleep(forTimeInterval: 1.5)
-        guard zoomRoundTrip(app, identifier: identifier, cell: cell, close: .back, place: "人のページ") else { return }
+        guard let source = zoomRoundTrip(app, identifier: identifier, cell: cell, close: .back, place: "人のページ") else { return }
 
-        // 3. 下へ引いて閉じても同じマスへ戻る
-        _ = zoomRoundTrip(app, identifier: identifier, cell: cell, close: .pull, place: "人のページ（下へ引く）")
+        // 4. 下へ引いて閉じても同じマスへ戻る
+        let pulled = zoomRoundTrip(app, identifier: identifier, cell: cell, close: .pull, place: "人のページ（下へ引く）")
+        if let pulled { XCTAssertEqual(pulled, source, "同じマスから開いたのに、縮んで戻るマスの写真が違う") }
+    }
+
+    /// ホームの札から開いた詳細の「この近くで撮られた写真」の1枚を開き、**積んだ次の詳細が広がらない**（`zoom=0`）かを見る。
+    /// 戻ると元の詳細は広がって開いたまま（`zoom=1`）。近くの写真のある札を3枚まで探す。最後はホームへ戻す
+    private func zoomNestedStaysPlain(_ app: XCUIApplication) -> Bool {
+        let back = app.navigationBars.buttons["BackButton"].firstMatch
+        for index in 0..<3 {
+            let cells = app.buttons.matching(identifier: "feed.photo").allElementsBoundByIndex.filter { $0.isHittable }
+            guard index < cells.count else { break }
+            cells[index].tap()
+            let hero = app.buttons["detail.hero"].firstMatch
+            guard expect(hero.waitForExistence(timeout: 10), "ホームから開いた写真の詳細（近くの写真を探す）", app) else { return false }
+            Thread.sleep(forTimeInterval: 2)
+            let opened = pullProbeValue(app)
+            XCTAssertEqual(Self.probeNumber(opened, "zoom"), 1, "ホームの札から開いた詳細が広がっていない: \(opened)")
+            let nearby = app.buttons["photo.nearby"].firstMatch
+            var swipes = 0
+            while !(nearby.exists && nearby.isHittable), swipes < 6 {
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
+                    .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)))
+                Thread.sleep(forTimeInterval: 0.8)
+                swipes += 1
+            }
+            guard nearby.exists && nearby.isHittable else {
+                XCTContext.runActivity(named: "[photoZoom] ホームの \(index + 1) 枚目: 近くの写真が無い") { _ in }
+                guard back.waitForExistence(timeout: 5) else { return false }
+                back.tap()
+                Thread.sleep(forTimeInterval: 1.5)
+                continue
+            }
+            nearby.tap()
+            // 積んだ詳細が窓に載ると目印が書き替わる（`DetailPullProbe.detailShown`）
+            let probe = app.descendants(matching: .any)["detail.pull.probe"].firstMatch
+            let plain = XCTWaiter().wait(for: [XCTNSPredicateExpectation(
+                predicate: NSPredicate(format: "value CONTAINS ';zoom=0;'"), object: probe)], timeout: 10) == .completed
+            let nested = pullProbeValue(app)
+            XCTContext.runActivity(named: "[photoZoom] 近くの写真から積んだ詳細: \(nested)") { _ in }
+            XCTAssertTrue(plain, "詳細の中から積んだ次の詳細（近くの写真）が、無いマスから広がる形で開いた: \(nested)")
+            XCTAssertEqual(Self.probeText(nested, "source"), "", "積んだ次の詳細に縮んで戻るマスが残っている: \(nested)")
+            guard back.waitForExistence(timeout: 5) else { return false }
+            back.tap()
+            let again = XCTWaiter().wait(for: [XCTNSPredicateExpectation(
+                predicate: NSPredicate(format: "value CONTAINS ';zoom=1;'"), object: probe)], timeout: 8) == .completed
+            XCTAssertTrue(again, "近くの写真から戻った元の詳細が、広がって開いた詳細でなくなった: \(pullProbeValue(app))")
+            back.tap()
+            return expect(app.buttons["feed.photo"].firstMatch.waitForExistence(timeout: 8), "近くの写真を見た後のホーム", app)
+        }
+        return expect(false, "近くの写真のある写真の詳細（ホームの3枚）", app)
     }
 
     private enum ZoomClose { case back, pull }
 
-    /// 格子のマスを押して詳細を開き、閉じて、**同じ写真（名前）が同じ場所に押せる形で在る**かを見る
+    /// 格子のマスを押して詳細を開き、閉じて、**同じ写真（名前）が同じ場所に押せる形で在る**かを見る。
+    /// 開いた詳細が広がる形か（`zoom=1`・縮んで戻るマスの写真 `source`）も見る。戻せたら `source` を返す（落ちたら nil）
     private func zoomRoundTrip(_ app: XCUIApplication, identifier: String, cell: XCUIElement,
-                               close: ZoomClose, place: String) -> Bool {
+                               close: ZoomClose, place: String) -> String? {
         let label = cell.label
         let before = cell.frame
         cell.tap()
         let hero = app.buttons["detail.hero"].firstMatch
         let menu = app.buttons["photo.menu"].firstMatch
         guard expect(hero.waitForExistence(timeout: 10) && menu.waitForExistence(timeout: 5),
-                     "\(place)から開いた写真の詳細", app) else { return false }
+                     "\(place)から開いた写真の詳細", app) else { return nil }
         Thread.sleep(forTimeInterval: 2)
+        let opened = pullProbeValue(app)
+        let source = Self.probeText(opened, "source") ?? ""
+        XCTContext.runActivity(named: "[photoZoom] \(place)から開いた詳細: \(opened)") { _ in }
+        XCTAssertEqual(Self.probeNumber(opened, "zoom"), 1, "\(place): 格子のマスから開いた詳細が広がる形で開いていない: \(opened)")
+        XCTAssertFalse(source.isEmpty, "\(place): 縮んで戻るマスの写真が無い: \(opened)")
         switch close {
         case .back:
             let back = app.navigationBars.buttons["BackButton"].firstMatch
-            guard expect(back.waitForExistence(timeout: 5) && back.isHittable, "\(place)の詳細の戻る", app) else { return false }
+            guard expect(back.waitForExistence(timeout: 5) && back.isHittable, "\(place)の詳細の戻る", app) else { return nil }
             back.tap()
         case .pull:
             hero.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4))
@@ -12155,15 +12222,15 @@ final class ScreenshotTests: JPUITestCase {
         let same = app.buttons.matching(identifier: identifier).matching(NSPredicate(format: "label == %@", label)).firstMatch
         let back = XCTWaiter().wait(for: [XCTNSPredicateExpectation(
             predicate: NSPredicate(format: "exists == true AND hittable == true"), object: same)], timeout: 6) == .completed
-        guard expect(back, "\(place)の詳細を閉じた後の格子", app) else { return false }
+        guard expect(back, "\(place)の詳細を閉じた後の格子", app) else { return nil }
         Thread.sleep(forTimeInterval: 1.5)
         let after = same.exists ? same.frame : .null
         XCTContext.runActivity(named: "[photoZoom] \(place): 「\(label)」 \(before) → \(after)・押せる=\(same.exists && same.isHittable)") { _ in }
-        guard expect(same.exists && same.isHittable, "\(place)で閉じた後の同じ写真", app) else { return false }
+        guard expect(same.exists && same.isHittable, "\(place)で閉じた後の同じ写真", app) else { return nil }
         XCTAssertLessThan(abs(after.minX - before.minX), 2, "\(place): 閉じた後に写真の場所が横にずれた")
         XCTAssertLessThan(abs(after.minY - before.minY), 2, "\(place): 閉じた後に写真の場所が縦にずれた")
         XCTAssertLessThan(abs(after.width - before.width), 2, "\(place): 閉じた後に写真の大きさが変わった")
-        return true
+        return source
     }
 
     /// 新着の写真を順に開き、作者の輪が「2本」（紹介の写真の付いた見本のストーリーの人）の写真の詳細で止まる。
@@ -12294,6 +12361,54 @@ final class ScreenshotTests: JPUITestCase {
         } else {
             XCTFail("下に引く動きの目印が読めない: \(raw)")
         }
+    }
+
+    /// **シートの中の、格子から広がって開いた詳細で、写真の外を下へ引くとシートが閉じる**
+    /// （2026-12-02 確かめ役・`PhotoZoom.holdsOtherPan`）。ストーリーの作者の名前 → 作者のページ（シート）の格子のマス →
+    /// 写真の詳細（広がって開く・`zoom=1;presented=1`）→ 写真の下（説明）を下へ引く → シートが閉じてストーリーに戻る。
+    /// 見張り（`DetailPullCatcher.holdsOtherPulls`）がシートの「下へ引いて閉じる」まで止めていたら、シートが下がらずに落ちる。
+    /// 絵は撮らない
+    func testPhotoZoomSheetPullClosesSheet() {
+        guard let app = launchSNSPreviewWith(["-JPPreviewPullProbe", "YES"]) else {
+            return XCTFail("見本の通信で起動できない")
+        }
+        defer { app.terminate() }
+        guard let ring = openSharedStoryAuthorPhoto(app) else { return }
+        ring.tap()
+        let author = app.buttons["story.viewer.author"].firstMatch
+        guard expect(author.waitForExistence(timeout: 10) && author.isHittable, "ストーリーの作者の名前", app) else { return }
+        author.tap()
+        let cell = app.buttons["profile.photo"].firstMatch
+        var pushes = 0
+        while !(cell.waitForExistence(timeout: 5) && cell.isHittable), pushes < 4 {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)))
+            Thread.sleep(forTimeInterval: 1)
+            pushes += 1
+        }
+        guard expect(cell.exists && cell.isHittable, "作者のページ（シート）の格子の写真", app) else { return }
+        cell.tap()
+        guard expect(app.buttons["photo.menu"].firstMatch.waitForExistence(timeout: 10), "シートの中の写真の詳細", app) else { return }
+        Thread.sleep(forTimeInterval: 2)
+        let hero = app.buttons.matching(identifier: "detail.hero").allElementsBoundByIndex.first { $0.isHittable }
+        guard let hero else { return XCTFail("シートの中の写真の詳細の写真が押せない") }
+        let opened = pullProbeValue(app)
+        XCTContext.runActivity(named: "[photoZoom.sheet] 開いた詳細: \(opened)") { _ in }
+        XCTAssertEqual(Self.probeNumber(opened, "zoom"), 1, "シートの格子のマスから開いた詳細が広がっていない: \(opened)")
+        XCTAssertEqual(Self.probeNumber(opened, "presented"), 1, "シートの中の詳細と分かっていない: \(opened)")
+
+        // 写真の下（説明・いいねの段）から下へ引く。写真の上の指は詳細を閉じる指（`PhotoDetailPull`）なので使わない
+        let window = app.windows.firstMatch.frame
+        let startY = min(hero.frame.maxY + 40, window.height * 0.75)
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: window.width / 2, dy: startY))
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.97)))
+        let closed = XCTWaiter().wait(for: [XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "exists == true AND hittable == true"), object: author)], timeout: 6) == .completed
+        let raw = pullProbeValue(app)
+        let line = "[photoZoom.sheet] 写真の下を下へ引いた: シートが閉じた=\(closed)・始めの高さ \(startY)・目印=\(raw)"
+        print(line)
+        XCTContext.runActivity(named: line) { _ in }
+        XCTAssertTrue(closed, "シートの中の詳細で写真の下を下へ引いても、シートが閉じない（見張りがシートの指まで止めた）: \(raw)")
     }
 
     /// **写真を大きく見る画面で、1回押すと上下の情報が消え、もう1回で戻る**（2026-11-12 owner の要望・`ViewerChrome`）。
