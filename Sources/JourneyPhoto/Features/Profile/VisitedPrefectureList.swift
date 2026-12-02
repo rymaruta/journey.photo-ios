@@ -11,8 +11,8 @@ struct VisitedPrefectureList: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: JPSpace.xl) {
-            ForEach(PrefectureRegions.all, id: \.name) { region in
-                section(region)
+            ForEach(PrefectureAreas.all) { area in
+                section(area)
             }
         }
         // 🔴 まとまりにしてから名前を付ける。器の VStack に直に付けると、中の行の名前（`visitedMap.row.<県>`）が
@@ -21,12 +21,12 @@ struct VisitedPrefectureList: View {
         .accessibilityIdentifier("visitedMap.list")
     }
 
-    private func section(_ region: PrefectureRegions.Region) -> some View {
-        let names = region.prefectures
+    private func section(_ area: PrefectureAreas.Area) -> some View {
+        let names = area.prefectures
         let done = names.filter { model.record.count($0) >= 1 }.count
         return VStack(alignment: .leading, spacing: JPSpace.xs) {
             HStack {
-                Text(eyebrow: PrefectureRegions.displayName(region))
+                Text(eyebrow: area.title)
                     .jpEyebrow()
                     .foregroundStyle(WebTheme.accent)
                     .accessibilityAddTraits(.isHeader)

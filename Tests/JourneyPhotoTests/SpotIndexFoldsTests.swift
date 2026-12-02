@@ -23,28 +23,18 @@ final class SpotIndexFoldsTests: XCTestCase {
         }
         spots.append(try spot("colosseo", country: "イタリア", lat: 41.89, lng: 12.49))
         return OfficialSpotIndexView.shown(
-            SpotPrefectureIndex.listSections(spots: spots, query: "", aliases: [:], counts: [:], from: nil),
+            SpotPrefectureIndex.listSections(spots: spots, query: "", aliases: [:], from: nil),
             scope: .all)
     }
 
     // MARK: - 既定
 
-    /// 全国の一覧は、段が2つ以上なら閉じておく。1つだけなら開く。絞っている間は開く（結果を見出しの下に隠さない）。
-    /// 地方の一覧（「関東」の「すべて見る」）は開いておく（行まで1回のまま・確かめ役の指摘 2026-11-30）
+    /// 段が2つ以上なら閉じておく（全国も海外も）。1つだけなら開く。絞っている間は開く（結果を見出しの下に隠さない）
     func testDefaultOpen() {
-        XCTAssertFalse(SpotIndexFolds.defaultOpen(scope: .all, sectionCount: 3, filtering: false))
-        XCTAssertTrue(SpotIndexFolds.defaultOpen(scope: .all, sectionCount: 1, filtering: false))
-        XCTAssertTrue(SpotIndexFolds.defaultOpen(scope: .all, sectionCount: 0, filtering: false))
-        XCTAssertTrue(SpotIndexFolds.defaultOpen(scope: .all, sectionCount: 40, filtering: true))
-        XCTAssertTrue(SpotIndexFolds.defaultOpen(scope: .region("関東"), sectionCount: 7, filtering: false))
-        XCTAssertTrue(SpotIndexFolds.defaultOpen(scope: .prefecture("東京都"), sectionCount: 1, filtering: false))
-    }
-
-    /// 位置を覚えるのは全国と地方の一覧だけ（県の一覧の行には位置を書く仕組みを付けない）
-    func testRemembersPositionExceptPrefecture() {
-        XCTAssertTrue(SpotIndexFolds.remembersPosition(.all))
-        XCTAssertTrue(SpotIndexFolds.remembersPosition(.region("関東")))
-        XCTAssertFalse(SpotIndexFolds.remembersPosition(.prefecture("東京都")))
+        XCTAssertFalse(SpotIndexFolds.defaultOpen(sectionCount: 3, filtering: false))
+        XCTAssertTrue(SpotIndexFolds.defaultOpen(sectionCount: 1, filtering: false))
+        XCTAssertTrue(SpotIndexFolds.defaultOpen(sectionCount: 0, filtering: false))
+        XCTAssertTrue(SpotIndexFolds.defaultOpen(sectionCount: 40, filtering: true))
     }
 
     /// 押した段は押したとおり。押していない段は既定のまま。2度押すと元に戻る
@@ -113,7 +103,7 @@ final class SpotIndexFoldsTests: XCTestCase {
 
     // MARK: - 覚える
 
-    /// 範囲ごとに別に覚える。県の一覧は見出しが無いので覚えない。開き直すと同じものが戻る
+    /// 範囲ごとに別に覚える（全国と海外）。開き直すと同じものが戻る
     func testStoreKeepsFoldsPerScope() throws {
         let suite = "SpotIndexFoldsTests.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
@@ -129,11 +119,7 @@ final class SpotIndexFoldsTests: XCTestCase {
         let again = SpotIndexFoldStore(defaults: defaults).load(.all)
         XCTAssertEqual(again, folds)
         XCTAssertTrue(again.isOpen("country:イタリア", default: false))
-        XCTAssertEqual(store.load(.region("関東")), SpotIndexFolds(), "地方の一覧は全国と別")
-
-        store.save(folds, for: .prefecture("東京都"))
-        XCTAssertNil(SpotIndexFoldStore.key(for: .prefecture("東京都")))
-        XCTAssertNil(SpotIndexFoldStore.key(for: .country("アイスランド")))
-        XCTAssertEqual(store.load(.prefecture("東京都")), SpotIndexFolds())
+        XCTAssertEqual(store.load(.abroad), SpotIndexFolds(), "海外の一覧は全国と別")
+        XCTAssertNotEqual(SpotIndexFoldStore.key(for: .all), SpotIndexFoldStore.key(for: .abroad))
     }
 }

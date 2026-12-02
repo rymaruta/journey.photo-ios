@@ -87,3 +87,71 @@ struct OfficialSpotRow: View {
         return "\(distance)\u{2002}\(photos)"
     }
 }
+
+/// 場所の札の行（板 Components 05 の「場所の札 写真 56、角 10、題は明朝 17」・札 #797 の県の一覧）。
+///
+/// 探すの県の一覧・季節の一覧・近くの一覧・観光スポットの一覧・スタンプ帳の県の一覧で同じ部品。地図の「スポット」の行
+/// （`OfficialSpotRow`・40 の丸）は地図のピンと同じ見分け方の別の部品なので、ここには寄せない。
+/// - 写真 56・角 10（地 surface-3）。写真の無い観光スポットは灰のカメラ
+/// - 名前は明朝 18（明朝の下限・板 17）。長い名前は2行まで折る（切らない）
+/// - 2行目は「市町村　種類」（郡は落とす・`SpotListRules.subline`）。区切りは全角の空白（「・」で区切らない）
+/// - 右は ›。近い順のときだけ距離（「約1.2km」・`NearbyPhotos.label`）
+/// - 行の高さは 72 以上・下に白 8% の線
+struct PlaceSpotRow: View {
+    let spot: OfficialSpot
+    var km: Double?
+
+    nonisolated static let photoSize: CGFloat = 56
+    nonisolated static let rowHeight: CGFloat = 72
+
+    var body: some View {
+        HStack(spacing: JPSpace.s) {
+            Group {
+                if let photo = spot.photo {
+                    SpotThumbImage(image: photo)
+                } else {
+                    Image(systemName: "camera")
+                        .font(.system(size: 20))
+                        .foregroundStyle(WebTheme.text3)
+                }
+            }
+            .frame(width: Self.photoSize, height: Self.photoSize)
+            .background(WebTheme.surface3)
+            .clipShape(RoundedRectangle(cornerRadius: JPRadius.s))
+            .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(spot.name)
+                    .font(JPFont.rowTitle)
+                    .foregroundStyle(WebTheme.text)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                let sub = SpotListRules.subline(spot)
+                if !sub.isEmpty {
+                    Text(sub)
+                        .font(JPFont.caption)
+                        .foregroundStyle(WebTheme.text3)
+                        .lineLimit(1)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if let km {
+                Text(NearbyPhotos.label(km: km))
+                    .font(JPFont.footnote.monospacedDigit())
+                    .foregroundStyle(WebTheme.text2)
+                    .fixedSize()
+            } else {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(WebTheme.text3)
+                    .accessibilityHidden(true)
+            }
+        }
+        .padding(.vertical, JPSpace.xs)
+        .frame(minHeight: Self.rowHeight)
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
+        }
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+}

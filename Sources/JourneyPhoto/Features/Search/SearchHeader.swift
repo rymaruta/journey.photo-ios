@@ -6,6 +6,8 @@ import Foundation
 /// 上の約 80pt を占めていた。範囲のチップは字を打つ前に押しても効く中身が無い。
 /// - 大見出しは、**下へ送ったら・字を打ったら畳む**（頭に戻って空なら出し直す）
 /// - 範囲のチップは**字を打ってから**出す。範囲を選んだまま字を消したら、外せるように残す
+/// - 2026-12-02（札 #797・案A）: **欄に焦点がある間は、大見出しも範囲のチップも出さない**。欄を押した後は結果の代わりに
+///   候補（`SearchSuggestionsView`）を画面の上から出す。範囲のチップは検索を送った後の結果のためのもの
 enum SearchHeader {
 
     /// 畳み始める送りの量（頭の印が見えている枠の上からこれだけ上へ出たら畳む）
@@ -18,12 +20,12 @@ enum SearchHeader {
         was ? top < -expandBefore : top < -collapseAfter
     }
 
-    static func showsTitle(scrolledDown: Bool, query: String) -> Bool {
-        !scrolledDown && isBlank(query)
+    static func showsTitle(scrolledDown: Bool, query: String, focused: Bool = false) -> Bool {
+        !scrolledDown && isBlank(query) && !focused
     }
 
-    static func showsScopeChips(query: String, scopeIsAll: Bool) -> Bool {
-        !isBlank(query) || !scopeIsAll
+    static func showsScopeChips(query: String, scopeIsAll: Bool, focused: Bool = false) -> Bool {
+        !focused && (!isBlank(query) || !scopeIsAll)
     }
 
     private static func isBlank(_ query: String) -> Bool {

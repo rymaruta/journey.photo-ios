@@ -158,12 +158,6 @@ final class ErgonomicsRestTests: XCTestCase {
         XCTAssertTrue(when.contains("NavigationLink { ProfileEditView() }"), "居住地を入れる道が無い")
     }
 
-    /// 探すの観光スポットの段の眉は「観光スポット」（Web のホームの段と同じ。英語の表示は「SPOTS」・「PHOTO SPOTS」は前の呼び名）
-    func testSpotIndexEyebrow() async throws {
-        XCTAssertEqual(SearchSpotIndexSection.eyebrow, L("観光スポット", "SPOTS"))
-        XCTAssertFalse(try source("Features/Search/SearchSpotIndexSection.swift").contains("\"PHOTO SPOTS\""))
-    }
-
     /// ストーリーハイライトの見出しは眉ラベル（板 06「段の見出しは眉ラベル」・すぐ上の旅の記録と同じ）
     func testHighlightsHeadingIsEyebrow() async throws {
         let text = try source("Features/Profile/HighlightsRow.swift")

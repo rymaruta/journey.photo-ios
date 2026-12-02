@@ -85,15 +85,11 @@ final class EaseOfUseFollowupTests: XCTestCase {
         XCTAssertEqual(store.words(userId: "u2"), ["札幌"], "全部消すで別の人の言葉まで消した")
     }
 
-    /// 欄が空の間だけ出す。カテゴリだけで絞っている間は、欄を押したときだけ
+    /// 欄が空の間だけ出す（出すのは欄を押した後の候補の中だけ・札 #797）
     func testShowsOnlyWhileFieldIsEmpty() {
-        XCTAssertTrue(RecentSearchesStore.shows(query: "", words: ["京都"], discovering: true, focused: false))
-        XCTAssertTrue(RecentSearchesStore.shows(query: "", words: ["京都"], discovering: false, focused: true))
-        XCTAssertFalse(RecentSearchesStore.shows(query: "京", words: ["京都"], discovering: false, focused: true),
-                       "打っている間も出した")
-        XCTAssertFalse(RecentSearchesStore.shows(query: "", words: [], discovering: true, focused: true), "空の段を出した")
-        XCTAssertFalse(RecentSearchesStore.shows(query: "", words: ["京都"], discovering: false, focused: false),
-                       "カテゴリの結果の上に割り込んだ")
+        XCTAssertTrue(RecentSearchesStore.shows(query: "", words: ["京都"]))
+        XCTAssertFalse(RecentSearchesStore.shows(query: "京", words: ["京都"]), "打っている間も出した")
+        XCTAssertFalse(RecentSearchesStore.shows(query: "", words: []), "空の段を出した")
     }
 
     /// 🔴 探す画面が言葉を覚え（右下の「検索」・欄を離れたとき）、欄が空なら段を出す
@@ -105,10 +101,13 @@ final class EaseOfUseFollowupTests: XCTestCase {
         XCTAssertTrue(view[submit.upperBound...].prefix(200).contains("submitFromKeyboard()"), "右下の「検索」で何もしない")
         let keyboard = try XCTUnwrap(view.range(of: "private func submitFromKeyboard() {"))
         XCTAssertTrue(view[keyboard.upperBound...].prefix(200).contains("rememberQuery(query)"), "右下の「検索」で言葉を覚えない")
-        XCTAssertTrue(view.contains(".onChange(of: fieldFocused) { _, focused in if !focused { rememberQuery(searched) } }"),
+        XCTAssertTrue(view.contains(".onChange(of: fieldFocused) { _, focused in\n                    if !focused { rememberQuery(searched) }"),
                       "欄を離れたときに言葉を覚えない")
-        XCTAssertTrue(view.contains("if showsRecentSearches {"), "最近の検索の段を出さない")
-        XCTAssertTrue(view.contains("RecentSearchesSection(words: recentWords"))
+        // 2026-12-02（札 #797）: 最近の検索は欄を押した後の候補の中に出す
+        XCTAssertTrue(view.contains("recentWords: RecentSearchesStore.shows(query: query, words: recentWords) ? recentWords : []"),
+                      "最近の検索を候補に渡さない")
+        let suggest = try source("Sources/JourneyPhoto/Features/Search/SearchSuggestionsView.swift")
+        XCTAssertTrue(suggest.contains("RecentSearchesSection(words: recentWords"), "候補に最近の検索の段が無い")
         // サーバーには送らない（端末の中だけ）
         let store = try source("Sources/JourneyPhoto/Core/Storage/RecentSearchesStore.swift")
         XCTAssertFalse(store.contains("environment") || store.contains("APIClient") || store.contains("URLSession"),

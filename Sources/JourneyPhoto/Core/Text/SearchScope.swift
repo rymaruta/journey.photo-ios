@@ -43,11 +43,12 @@ enum SearchScope: String, CaseIterable, Identifiable {
 
     /// 検索欄の案内。人を探しているときは人向けに。
     /// 2026-11-15 判断（札 #623）: 文で探せる（「京都 紅葉 夜」→ 京都、秋、夜）と分かる例にした。
-    /// 前は「写真を検索（題、説明、タグなど）」で、文を打てることが見て分からなかった
+    /// 前は「写真を検索（題、説明、タグなど）」で、文を打てることが見て分からなかった。
+    /// 2026-12-02 判断（札 #797・案A の模型）: 打つと候補が段に分かれて出る（場所、観光スポット、人）ので、何で探せるかを言う
     var prompt: String {
         switch self {
         case .people: return L("人を検索（名前）", "Search people")
-        default: return L("例: 京都 紅葉 夜", "e.g. Kyoto autumn night")
+        default: return L("場所、観光スポット、人", "Places, spots, people")
         }
     }
 
@@ -97,26 +98,26 @@ enum SearchScope: String, CaseIterable, Identifiable {
     }
 }
 
-/// 探すの「発見」の段（板 11）。**並びは板どおり**:
-/// 注目スポット → おすすめ → 色 → いまの季節 → 機材。
-/// 「季節・時間帯から探す」（2026-10-03・板に無い段）は、いまの季節の写真の次に置く
-/// （同じ「いつ撮るか」の話をまとめる）。
+/// 探すの「発見」の段（何も打っていない最初の画面・板 11）。
 /// 中身の無い段は出さない（押しても空になる段を置かない）。
 enum SearchDiscovery {
 
     enum Section: String, CaseIterable, Identifiable {
-        /// `officialSpots`: 撮影スポット（台帳）を地方 → 県で選ぶ段（札 #524・`SearchSpotIndexSection`）。
-        /// `quiz`: 今日の一問（2026-11-12 にホームの上の札から移した・その日の問題が取れた日だけ）
-        case spots, officialSpots, quiz, featured, colors, seasonal, shootingTime, gear
+        /// `places`: 近くの観光スポットの1行と、場所から探す（札6つと「47都道府県から選ぶ」・札 #797）。
+        /// `recentSpots`: 最近見た観光スポット（見たことのある人だけ）。`sights`: 季節で探す（桜、紅葉、雪景色・0件の札は出さない）。
+        /// `quiz`: 今日の一問（その日の問題が取れた日だけ）。`spots`・`featured`・`seasonal` は みんなの写真の段
+        case places, recentSpots, sights, quiz, spots, featured, seasonal, colors, gear
         var id: String { rawValue }
     }
 
     /// 段の順。`CaseIterable` の並びに頼らず、ここに書いておく。
     ///
-    /// 2026-11-12 判断（デザインの案 第10章「どこに何を置くか」・探すは「見つける」）: **撮影スポットを県から探す段を先頭**に、
-    /// 次に今日の一問（ホームの札から移した）。色・機材は下へ（いまの季節 → 季節・時間帯の後ろ）。
-    /// 以前は 人気の撮影地 → 撮影スポット → おすすめ → 色 → いまの季節 → 季節・時間帯 → 機材
-    static let order: [Section] = [.officialSpots, .quiz, .spots, .featured, .seasonal, .shootingTime, .colors, .gear]
+    /// 2026-12-02 判断（札 #797・案A「場所から探す」・owner「案Aいいかも」）: 近くの観光スポット（1行）→ 場所から探す →
+    /// 最近見た観光スポット → 季節で探す → 今日の一問 → みんなの写真（人気の撮影地、おすすめ、いまの季節の写真）→ 色 → 機材。
+    /// 「近く」は1行で場所を取らず、旅の途中に使う回数が多いので頭。最近見た所は欄を押した後の候補にも出るので、場所の後で足りる。
+    /// 前（2026-11-12）は 撮影スポット（地方 → 県の段）→ 今日の一問 → 人気の撮影地 → おすすめ → いまの季節 → 季節と時間帯 → 色 → 機材。
+    /// 季節と時間帯のチップは分けた: 季節は「季節で探す」と県の一覧のチップ、時間帯は検索を送った後の絞り込みに残す
+    static let order: [Section] = [.places, .recentSpots, .sights, .quiz, .spots, .featured, .seasonal, .colors, .gear]
 
     static func sections(present: Set<Section>) -> [Section] {
         order.filter { present.contains($0) }

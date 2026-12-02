@@ -3182,6 +3182,11 @@ final class ScreenshotTests: JPUITestCase {
         let tabBar = app.tabBars.firstMatch
         guard tabBar.waitForExistence(timeout: 20), tabBar.buttons.count > 1 else { return unreached(app, "tabBar.waitForExistence(timeout: 20), tabBar.buttons.count > 1") }
         tabBar.buttons.element(boundBy: 1).tap()
+        // 2026-12-02（札 #797・案A）: 季節と時間帯のチップは最初の画面から外し、検索を送った後の絞り込みに残した
+        let searchField = app.textFields["search.field"].firstMatch
+        guard searchField.waitForExistence(timeout: 20) else { return unreached(app, "search.field") }
+        searchField.tap()
+        searchField.typeText("京都\n")
 
         let autumn = app.buttons["search.season.autumn"].firstMatch
         guard autumn.waitForExistence(timeout: 20) else { return unreached(app, "autumn.waitForExistence(timeout: 20)") }
@@ -3717,16 +3722,17 @@ final class ScreenshotTests: JPUITestCase {
         shoot(app, mapFound ? "13h-マップ（電波なし・ガラスの帯）" : "13h-マップ（電波なし・帯の無い回）")
     }
 
-    /// **探すの「撮影スポット」の段と、そこから開く一覧**（札 #524・2026-11-11）。
+    /// **探すの「場所から探す」**（札 #797・2026-12-02・案A。案の頁の模型と見比べる絵）。
     ///
-    /// 1. 段（地方のチップ＋県の札の横1列）を撮り、**段の高さを数で取る**（`search.spotIndex` の枠）
-    /// 2. 別の地方のチップを押して撮り、**高さが変わらないこと**を確かめる（owner「縦長になる」への答え）
-    /// 3. 県の札を押した先（県の一覧・上に探す欄）を撮る
-    /// 4. 戻って「すべて見る」の先（全国の一覧・探す欄と地方へ跳ぶチップ）を撮り、欄に字を入れて絞った絵も撮る
+    /// 1. 最初の画面（近くの1行・場所の札6つ・「47都道府県から選ぶ」）。札6つまでが欄の上に収まるかを数で取る
+    /// 2. 欄を押した後の候補（欄が空）と、「京都」「hokkaido」と打っている途中の候補
+    /// 3. 「47都道府県」の画面（頭と、跳ぶチップで「中部」へ跳んだ小見出し）
+    /// 4. 県の一覧（季節のチップと並び・冬で絞った形）、並びのメニュー
+    /// 5. 観光スポットの頁で「行きたい」を押した知らせ
     ///
-    /// 高さはログに `spotIndex.height before=… after=…` で出す。**別の試験にしてある**（一巡の「11-探す」は上のまま）。
-    /// 段が出なければ撮らない（この試験の決まり）——ただし段が出て高さが違えば落とす
-    func testCapturesSearchSpotIndex() {
+    /// 位置は `measured placeTiles …` でログに出す。**別の試験にしてある**（一巡の「11-探す」は上のまま）。
+    /// 出なければ落とす（`unreached`・前は撮らずに抜けて黙って緑だった）
+    func testCapturesSearchPlaces() {
         let app = XCUIApplication.jp()
         // 一巡と同じ立ち上げ方（意味は `testCapturesEveryScreen` の注記）
         app.launchArguments += ["-legal.consent.version", "0"]
@@ -3740,93 +3746,108 @@ final class ScreenshotTests: JPUITestCase {
         let agree = app.buttons["legal.agree"]
         if agree.waitForExistence(timeout: 30) { agree.tap() }
         let tabBar = app.tabBars.firstMatch
-        guard tabBar.waitForExistence(timeout: 20), tabBar.buttons.count > 1 else { return }
+        guard tabBar.waitForExistence(timeout: 20), tabBar.buttons.count > 1 else { return unreached(app, "タブ") }
         tabBar.buttons.element(boundBy: 1).tap()
 
-        // 段（地方のチップと県の札の入れ物）。索引が届くまで待つ
-        let strip = app.otherElements["search.spotIndex"].firstMatch
-        guard strip.waitForExistence(timeout: 30) else { return }
-        let firstCard = app.buttons.matching(identifier: "search.spotIndex.prefecture").firstMatch
-        var swipes = 0
-        while !firstCard.isHittable, swipes < 6 {
-            app.swipeUp(velocity: .slow)
+        // 1. 最初の画面。件数が入るまで待つ（札の写真はアプリに持つので、件数だけが後から入る）
+        let tiles = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'search.place.'"))
+        guard tiles.firstMatch.waitForExistence(timeout: 30) else { return unreached(app, "場所の札", probes: ["search.places"]) }
+        Thread.sleep(forTimeInterval: 4)
+        let field = app.textFields["search.field"].firstMatch
+        let sixth = tiles.element(boundBy: min(5, tiles.count - 1))
+        print("measured placeTiles count=\(tiles.count) sixthMaxY=\(sixth.frame.maxY) fieldMinY=\(field.frame.minY)")
+        XCTAssertEqual(tiles.count, 6, "場所の札が6つでない")
+        XCTAssertLessThan(sixth.frame.maxY, field.frame.minY, "場所の札6つが欄の上に収まらない")
+        shoot(app, "11f-探す（場所から探す）")
+
+        // 2. 欄を押した後の候補（空）→ 打っている途中
+        field.tap()
+        guard app.descendants(matching: .any)["search.suggest"].firstMatch.waitForExistence(timeout: 10) else {
+            return unreached(app, "欄を押した後の候補")
+        }
+        Thread.sleep(forTimeInterval: 1)
+        shoot(app, "11g-探す（欄を押した後の候補）")
+        field.typeText("京都")
+        guard app.buttons["search.suggest.prefecture"].firstMatch.waitForExistence(timeout: 10) else {
+            return unreached(app, "「京都」の候補の都道府県", probes: ["search.suggest"])
+        }
+        Thread.sleep(forTimeInterval: 2)
+        shoot(app, "11h-探す（打っている途中の候補・京都）")
+        let clear = app.buttons["search.clear"].firstMatch
+        if clear.exists { clear.tap() }
+        field.typeText("hokkaido")
+        if app.buttons["search.suggest.prefecture"].firstMatch.waitForExistence(timeout: 10) {
             Thread.sleep(forTimeInterval: 1)
-            swipes += 1
+            shoot(app, "11h2-探す（打っている途中の候補・ローマ字）")
         }
-        guard firstCard.isHittable else { return }
-        // 札の写真が描かれるのを待つ（枠だけの絵を「壊れている」と読み違えない）
-        Thread.sleep(forTimeInterval: 3)
-        let before = strip.frame.height
-        shoot(app, "11f-探す（撮影スポットの段）")
+        let cancel = app.buttons["search.cancel"].firstMatch
+        guard cancel.waitForExistence(timeout: 5) else { return unreached(app, "キャンセル") }
+        cancel.tap()
 
-        // 選んでいない地方のチップで、いま押せるもの
-        let chips = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'search.spotIndex.region.'"))
-        var other: XCUIElement?
-        for i in 0..<chips.count {
-            let chip = chips.element(boundBy: i)
-            if chip.isHittable, !chip.isSelected { other = chip; break }
+        // 3. 47都道府県
+        let grid = app.buttons["search.prefectures"].firstMatch
+        guard grid.waitForExistence(timeout: 10) else { return unreached(app, "47都道府県から選ぶ") }
+        if !grid.isHittable { app.swipeUp(velocity: .slow); Thread.sleep(forTimeInterval: 1) }
+        grid.tap()
+        guard app.buttons["prefectures.jump.北海道"].firstMatch.waitForExistence(timeout: 15) else {
+            return unreached(app, "47都道府県の画面", probes: ["prefectures.list"])
         }
-        guard let other else { return }
-        other.tap()
-        Thread.sleep(forTimeInterval: 3)
-        let after = strip.frame.height
-        print("spotIndex.height before=\(before) after=\(after)")
-        XCTAssertEqual(before, after, accuracy: 0.5, "地方を替えたら段の高さが変わった（\(before) → \(after)）")
-        shoot(app, "11g-探す（撮影スポットの段・地方を替えた）")
-
-        // 県の札 → 県の一覧（上に探す欄）
-        let card = app.buttons.matching(identifier: "search.spotIndex.prefecture").firstMatch
-        guard card.waitForExistence(timeout: 5), card.isHittable else { return }
-        card.tap()
-        guard app.textFields["spotIndex.field"].waitForExistence(timeout: 10) else { return }
-        Thread.sleep(forTimeInterval: 3)
-        shoot(app, "11h-撮影スポットの一覧（県）")
+        Thread.sleep(forTimeInterval: 2)
+        shoot(app, "11i-47都道府県")
+        let chubu = app.buttons["prefectures.jump.中部"].firstMatch
+        if chubu.exists, chubu.isHittable {
+            chubu.tap()
+            Thread.sleep(forTimeInterval: 2)
+            shoot(app, "11j-47都道府県（中部へ跳んだ・小見出し）")
+        }
         goBack(app)
 
-        // 「すべて見る」→ 全国の一覧（探す欄・地方へ跳ぶチップ）
-        let all = app.buttons["search.spotIndex.all"].firstMatch
-        guard all.waitForExistence(timeout: 10) else { return }
-        if !all.isHittable { app.swipeDown(velocity: .slow); Thread.sleep(forTimeInterval: 1) }
-        guard all.isHittable else { return }
-        all.tap()
-        let field = app.textFields["spotIndex.field"].firstMatch
-        guard field.waitForExistence(timeout: 10) else { return }
+        // 4. 県の一覧（北海道は冬と夏と秋の札にある。無い月は47都道府県から）
+        let hokkaido = app.buttons["search.place.北海道"].firstMatch
+        if hokkaido.waitForExistence(timeout: 5), hokkaido.isHittable {
+            hokkaido.tap()
+        } else {
+            grid.tap()
+            let tile = app.buttons["prefectures.tile.北海道"].firstMatch
+            guard tile.waitForExistence(timeout: 10) else { return unreached(app, "北海道の札") }
+            tile.tap()
+        }
+        guard app.buttons.matching(identifier: "placeList.row").firstMatch.waitForExistence(timeout: 30) else {
+            return unreached(app, "県の一覧の行", probes: ["placeList.header", "placeList.list"])
+        }
         Thread.sleep(forTimeInterval: 3)
-        shoot(app, "11i-撮影スポットの一覧（全国）")
-
-        // 地方へ跳ぶ。**まだ描いていない県**へ届くかを見るため、押せるチップのうちいちばん後ろ（南）を押す。
-        // チップの値は跳ぶ先の見出しの字（`SpotPrefectureIndex.Jump.targetTitle`）。着いたら見出しが画面に出ている
-        let jumps = app.buttons.matching(identifier: "spotIndex.jump")
-        if jumps.count > 1 {
-            jumps.element(boundBy: 0).swipeLeft()
+        shoot(app, "11k-県の一覧（北海道）")
+        let winter = app.buttons["placeList.chip.season.winter"].firstMatch
+        if winter.exists, winter.isHittable {
+            winter.tap()
+            Thread.sleep(forTimeInterval: 2)
+            shoot(app, "11l-県の一覧（冬で絞った）")
+        }
+        let sort = app.buttons["placeList.sort"].firstMatch
+        if sort.exists, sort.isHittable {
+            sort.tap()
             Thread.sleep(forTimeInterval: 1)
-            var jump: XCUIElement?
-            // 画面の外へ送られたチップは `isHittable` が「押す点が無い」の失敗で落ちる（海外の地域のチップが増えて、
-            // 1回送っても右の端が外に残るようになった・2026-11-30 の run 46380652377 の log）。枠が画面の中かで見る
-            let windowWidth = app.windows.firstMatch.frame.width
-            for i in stride(from: jumps.count - 1, through: 1, by: -1) {
-                let chip = jumps.element(boundBy: i)
-                guard chip.exists, chip.frame.minX >= 0, chip.frame.maxX <= windowWidth else { continue }
-                jump = chip
-                break
-            }
-            if let jump, let target = jump.value as? String, !target.isEmpty {
-                // 見出しは押すと閉じる・開くボタン（2026-11-30・読み上げの名前は「県の名前、件数」）
-                let heading = Self.spotIndexSection(app, target)
-                print("spotIndex.jump target=\(target) visibleBefore=\(heading.exists && heading.isHittable)")
-                jump.tap()
-                Thread.sleep(forTimeInterval: 2)
-                XCTAssertTrue(heading.waitForExistence(timeout: 5) && heading.isHittable,
-                              "地方のチップで「\(target)」の見出しへ跳べていない")
-                shoot(app, "11j-撮影スポットの一覧（全国・地方へ跳んだ）")
-            }
+            shoot(app, "11m-県の一覧（並びのメニュー）")
+            // メニューの外を押して閉じる
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15)).tap()
+            Thread.sleep(forTimeInterval: 1)
         }
 
-        // 探す欄で絞る（名前・別名に当てる）
-        field.tap()
-        field.typeText("寺")
+        // 5. 観光スポットの頁で「行きたい」
+        let row = app.buttons.matching(identifier: "placeList.row").firstMatch
+        guard row.exists, row.isHittable else { return unreached(app, "県の一覧の行（押せない）") }
+        row.tap()
+        let wish = app.buttons["spot.official.wish"].firstMatch
+        guard wish.waitForExistence(timeout: 20) else { return unreached(app, "行きたい") }
+        if !wish.isHittable { app.swipeUp(velocity: .slow); Thread.sleep(forTimeInterval: 1) }
+        wish.tap()
+        if app.buttons["toast.action"].firstMatch.waitForExistence(timeout: 10) {
+            shoot(app, "11n-観光スポット（行きたい場所に入れました）")
+        }
+        // 外して元に戻す（ほかの試験の絵に「行きたい」を持ち越さない）
+        wish.tap()
         Thread.sleep(forTimeInterval: 2)
-        shoot(app, "11k-撮影スポットの一覧（全国・「寺」で絞った）")
+        goBack(app)
     }
 
     /// 観光スポットの一覧の見出し（押すと閉じる・開く）。読み上げの名前は「県・国の名前、件数」
@@ -3863,16 +3884,19 @@ final class ScreenshotTests: JPUITestCase {
         }
         tabBar.buttons.element(boundBy: 1).tap()
 
-        // 「すべて見る」（段の見出しの右）。索引が届くまで待ち、見えるまで少しずつ送る
-        let all = app.buttons["search.spotIndex.all"].firstMatch
-        guard all.waitForExistence(timeout: 30) else { return unreached(app, "すべて見る", probes: ["search.spotIndex"]) }
+        // 2026-12-02（札 #797・案A）: 全国の一覧は「47都道府県から選ぶ」→ 右上の「全国の一覧」から
+        let grid = app.buttons["search.prefectures"].firstMatch
+        guard grid.waitForExistence(timeout: 30) else { return unreached(app, "47都道府県から選ぶ", probes: ["search.places"]) }
         var swipes = 0
-        while !all.isHittable, swipes < 6 {
+        while !grid.isHittable, swipes < 6 {
             app.swipeUp(velocity: .slow)
             Thread.sleep(forTimeInterval: 1)
             swipes += 1
         }
-        guard all.isHittable else { return unreached(app, "すべて見る（押せない）") }
+        guard grid.isHittable else { return unreached(app, "47都道府県から選ぶ（押せない）") }
+        grid.tap()
+        let all = app.buttons["prefectures.all"].firstMatch
+        guard all.waitForExistence(timeout: 15) else { return unreached(app, "全国の一覧", probes: ["prefectures.list"]) }
 
         // 画面の中にあるか（`isHittable` は画面の外の要素で「押せる所が無い」と落ちるので、枠の真ん中で見る・run 1990）
         func onScreen(_ element: XCUIElement) -> Bool {
@@ -3964,163 +3988,6 @@ final class ScreenshotTests: JPUITestCase {
         let firstJump = app.buttons.matching(identifier: "spotIndex.jump").firstMatch
         if onScreen(firstJump) { firstJump.tap(); Thread.sleep(forTimeInterval: 1) }
         goBack(app)
-    }
-
-    /// **探すの「撮影スポット」の段の地図**（2026-11-11 owner「iOS 側にもこの機能欲しい」）。
-    ///
-    /// 1. 「写真」の段ぜんたい（`search.spotIndex.block`）の高さを取り、「地図」に替えて**同じ高さか**を数で確かめる
-    /// 2. 地図の右上（北海道）をひと押しして、右の札が北海道になったことを確かめて撮る
-    /// 3. 長押し（0.6 秒）してから南西へなぞって離し、別の地方に替わったことを撮る
-    /// 4. 札の「すべて見る」→ その地方の撮影スポットの一覧を撮る
-    ///
-    /// 高さはログに `spotMap.height photos=… map=…`。段が出なければ撮らない（この試験の決まり）
-    func testCapturesSearchSpotMap() {
-        let app = XCUIApplication.jp()
-        // 一巡と同じ立ち上げ方（意味は `testCapturesEveryScreen` の注記）
-        app.launchArguments += ["-legal.consent.version", "0"]
-        app.launchArguments += ["-JPSiteBaseURL", "https://journey-photo.com"]
-        app.launchArguments += ["-JPUserApiBaseURL", "https://gu7kxwdc5l.execute-api.ap-northeast-1.amazonaws.com"]
-        app.launchArguments += ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"]
-        app.launchArguments += ["-JPPreviewUserId", Self.previewUserId]
-        app.launchArguments += ["-foundingGift.done.\(Self.previewUserId)", "YES"]
-        app.launch()
-
-        let agree = app.buttons["legal.agree"]
-        if agree.waitForExistence(timeout: 30) { agree.tap() }
-        let tabBar = app.tabBars.firstMatch
-        guard tabBar.waitForExistence(timeout: 20), tabBar.buttons.count > 1 else { return }
-        tabBar.buttons.element(boundBy: 1).tap()
-
-        let block = app.otherElements["search.spotIndex.block"].firstMatch
-        guard block.waitForExistence(timeout: 30) else { return }
-        let mapTab = app.buttons["search.spotIndex.mode.map"].firstMatch
-        guard mapTab.waitForExistence(timeout: 5) else { return }
-        // 段の下の端まで見えるように送る（札の行が押せるまで）
-        let firstCard = app.buttons.matching(identifier: "search.spotIndex.prefecture").firstMatch
-        var swipes = 0
-        while !(mapTab.isHittable && firstCard.isHittable), swipes < 6 {
-            app.swipeUp(velocity: .slow)
-            Thread.sleep(forTimeInterval: 1)
-            swipes += 1
-        }
-        guard mapTab.isHittable, firstCard.isHittable else { return }
-        Thread.sleep(forTimeInterval: 2)
-        let photosHeight = block.frame.height
-
-        mapTab.tap()
-        // 型を問わずに探す（run 1032 で Other では見つからなかった。この回で足したのは読み上げの既定の操作。型はログに出す）
-        let map = app.descendants(matching: .any).matching(identifier: "search.spotIndex.map").firstMatch
-        if map.waitForExistence(timeout: 5) { print("spotMap.elementType \(map.elementType.rawValue)") }
-        XCTAssertTrue(map.waitForExistence(timeout: 5), "「地図」に替えても地図が出ない")
-        Thread.sleep(forTimeInterval: 1)
-        let mapHeight = block.frame.height
-        print("spotMap.height photos=\(photosHeight) map=\(mapHeight)")
-        XCTAssertEqual(photosHeight, mapHeight, accuracy: 0.5, "「写真｜地図」で段の高さが変わった（\(photosHeight) → \(mapHeight)）")
-        shoot(app, "11l-探す（撮影スポットの段・地図）")
-
-        // 右上（北海道）をひと押し
-        let card = app.otherElements["search.spotIndex.regionCard"].firstMatch
-        map.coordinate(withNormalizedOffset: CGVector(dx: 0.82, dy: 0.14)).tap()
-        Thread.sleep(forTimeInterval: 1)
-        XCTAssertTrue(card.staticTexts["北海道"].waitForExistence(timeout: 3), "地図で北海道を押しても札が替わらない")
-        shoot(app, "11m-探す（撮影スポットの段・地図で北海道）")
-
-        // 長押ししてから南西（九州の辺り）へなぞって離す。**なぞる間は画面が流れない**（地図の y が前後で同じ）
-        let mapTop = map.frame.minY
-        map.coordinate(withNormalizedOffset: CGVector(dx: 0.55, dy: 0.62))
-            .press(forDuration: 0.6, thenDragTo: map.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.85)))
-        Thread.sleep(forTimeInterval: 1)
-        print("spotMap.trace mapTop before=\(mapTop) after=\(map.frame.minY)")
-        XCTAssertEqual(map.frame.minY, mapTop, accuracy: 0.5, "なぞっている間に画面が流れた")
-        XCTAssertFalse(card.staticTexts["北海道"].exists, "なぞって離しても地方が替わらない")
-        shoot(app, "11n-探す（撮影スポットの段・地図をなぞった）")
-
-        let seeAll = app.buttons["search.spotIndex.mapSeeAll"].firstMatch
-        guard seeAll.waitForExistence(timeout: 5), seeAll.isHittable else { return }
-        seeAll.tap()
-        guard app.textFields["spotIndex.field"].waitForExistence(timeout: 10) else { return }
-        Thread.sleep(forTimeInterval: 3)
-        shoot(app, "11o-撮影スポットの一覧（地方）")
-
-        // 戻って、地図の上から払うと段（画面）が流れる（長押しをしない指はスクロールに渡す）
-        goBack(app)
-        guard map.waitForExistence(timeout: 5), map.isHittable else { return }
-        // 地図の上から払っても流れなかった件（run 1009〜1018）は、SwiftUI の「長押し → 引く」が指を取っていた（run 1022）
-        let before = map.frame.minY
-        map.swipeUp()
-        Thread.sleep(forTimeInterval: 1)
-        print("spotMap.swipe mapTop before=\(before) after=\(map.frame.minY)")
-        XCTAssertLessThan(map.frame.minY, before - 20, "地図の上から払っても画面が流れない")
-    }
-
-    /// **開いたときは何も選んでいない**（2026-11-12 owner「なんも押してないのに県を選ぶというのわかりづらいな。ガイドもないし」）。
-    ///
-    /// 1. 「写真」: チップは先頭の「全国」だけが選ばれた形（地方のチップは選ばれていない）
-    /// 2. 「地図」: 右の札は「全国」と「地方を押すと、ここに出ます」・「〇〇をすべて見る」は無い。撮る
-    /// 3. 地図の上の名前の札「近畿 ›」を1回押すと、札が近畿になり「近畿をすべて見る」が出る。撮る
-    ///
-    /// 直しを戻す（件数のいちばん多い地方を選んでおく）と、1 で地方のチップが選ばれ、2 で一言が無く「すべて見る」が出て落ちる。
-    /// 段が出なければ撮らない（この試験の決まり）
-    func testSearchSpotMapStartsWithNothingSelected() {
-        let app = XCUIApplication.jp()
-        // 一巡と同じ立ち上げ方（意味は `testCapturesEveryScreen` の注記）
-        app.launchArguments += ["-legal.consent.version", "0"]
-        app.launchArguments += ["-JPSiteBaseURL", "https://journey-photo.com"]
-        app.launchArguments += ["-JPUserApiBaseURL", "https://gu7kxwdc5l.execute-api.ap-northeast-1.amazonaws.com"]
-        app.launchArguments += ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"]
-        app.launchArguments += ["-JPPreviewUserId", Self.previewUserId]
-        app.launchArguments += ["-foundingGift.done.\(Self.previewUserId)", "YES"]
-        app.launch()
-
-        let agree = app.buttons["legal.agree"]
-        if agree.waitForExistence(timeout: 30) { agree.tap() }
-        let tabBar = app.tabBars.firstMatch
-        guard tabBar.waitForExistence(timeout: 20), tabBar.buttons.count > 1 else { return }
-        tabBar.buttons.element(boundBy: 1).tap()
-
-        let block = app.otherElements["search.spotIndex.block"].firstMatch
-        guard block.waitForExistence(timeout: 30) else { return }
-        let mapTab = app.buttons["search.spotIndex.mode.map"].firstMatch
-        guard mapTab.waitForExistence(timeout: 5) else { return }
-        let firstCard = app.buttons.matching(identifier: "search.spotIndex.prefecture").firstMatch
-        var swipes = 0
-        while !(mapTab.isHittable && firstCard.isHittable), swipes < 6 {
-            app.swipeUp(velocity: .slow)
-            Thread.sleep(forTimeInterval: 1)
-            swipes += 1
-        }
-        guard mapTab.isHittable, firstCard.isHittable else { return }
-
-        // 1. 写真: 「全国」だけが選ばれている
-        let all = app.buttons["search.spotIndex.region.all"].firstMatch
-        XCTAssertTrue(all.waitForExistence(timeout: 5), "先頭の「全国」のチップが無い")
-        print("spotIndex.allChip selected=\(all.isSelected)")
-        XCTAssertTrue(all.isSelected, "開いたときに「全国」が選ばれていない")
-        let chips = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'search.spotIndex.region.' AND identifier != 'search.spotIndex.region.all'"))
-        let picked = (0..<chips.count).map { chips.element(boundBy: $0) }.filter(\.isSelected).map(\.identifier)
-        print("spotIndex.selectedChips \(picked)")
-        XCTAssertTrue(picked.isEmpty, "何も押していないのに地方のチップが選ばれている: \(picked)")
-
-        // 2. 地図: 何も塗らず、右の札は「全国」と一言
-        mapTab.tap()
-        let map = app.descendants(matching: .any).matching(identifier: "search.spotIndex.map").firstMatch
-        XCTAssertTrue(map.waitForExistence(timeout: 5), "「地図」に替えても地図が出ない")
-        Thread.sleep(forTimeInterval: 1)
-        let hint = app.staticTexts["search.spotIndex.mapHint"].firstMatch
-        let seeAll = app.buttons["search.spotIndex.mapSeeAll"].firstMatch
-        print("spotMap.idle hint=\(hint.exists) seeAll=\(seeAll.exists) mapFrame=\(map.frame)")
-        XCTAssertTrue(hint.waitForExistence(timeout: 3), "何も選んでいないときの一言（地方を押すと、ここに出ます）が無い")
-        XCTAssertFalse(seeAll.exists, "何も押していないのに地方の「すべて見る」が出ている（地方を選んでいる）")
-        shoot(app, "11p-探す（撮影スポットの段・地図・何も選んでいない）")
-
-        // 3. 名前の札「近畿 ›」（地図の枠 189×212 の (78, 151)）を1回押す
-        map.coordinate(withNormalizedOffset: CGVector(dx: 78.0 / 189, dy: 151.0 / 212)).tap()
-        Thread.sleep(forTimeInterval: 1)
-        let card = app.otherElements["search.spotIndex.regionCard"].firstMatch
-        XCTAssertTrue(card.staticTexts["近畿"].waitForExistence(timeout: 3), "「近畿 ›」の札を押しても近畿にならない")
-        XCTAssertTrue(seeAll.waitForExistence(timeout: 3), "地方を押しても「すべて見る」が出ない")
-        XCTAssertFalse(hint.exists, "地方を選んだのに一言が残っている")
-        shoot(app, "11q-探す（撮影スポットの段・地図・名前の札で近畿）")
     }
 
     /// **「行きたい場所」を地図で見る**（2026-10-03・3か月の計画の7の第一歩）。マイページの

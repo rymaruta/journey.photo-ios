@@ -116,7 +116,7 @@ struct DMSpotCard: View {
             .accessibilityIdentifier("dm.spotCard.wish")
             // 出典（CC BY・BY-SA の表示条件）。写真の下ではなく札の下端に置く（押す先を重ねない）
             if let photo = spot.photo {
-                DMSpotCardCredit(text: SpotPrefectureIndex.creditText(photo))
+                DMSpotCardCredit(text: photo.compactCredit)
             }
         }
         .frame(width: Self.width)

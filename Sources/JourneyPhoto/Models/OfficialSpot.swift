@@ -71,6 +71,9 @@ struct OfficialSpot: Decodable, Identifiable, Equatable {
     var pagePhotos: LenientFlag? = nil
     /// 索引の別名（`spot-search.json` と同じもの）。古い置き場の行には無い
     var aliases: LenientStringList? = nil
+    /// 索引の見どころ（`sakura`・`koyo`・`snow`・札 #797）。季節の案内の文から作る印で、配る側が載せたら読む。
+    /// **今の索引には無い**（2026-12-02）。無い行は、詳細を重ねた後の季節の案内の文から読む（`SpotSight.sights(of:)`）
+    var sightKinds: LenientStringList? = nil
     /// 詳細の区分（`/app/data/spot-feed/<shard>.json`）。**サービスが付ける**（JSON の鍵ではない）
     var shard: String? = nil
     /// **索引だけで読み、まだ詳細を重ねていない行。** 写真・概要・季節/時間帯の文・時刻帯が無い。
@@ -82,6 +85,7 @@ struct OfficialSpot: Decodable, Identifiable, Equatable {
              draftedAt, verifiedAt, image, seasonalGuide, timeOfDayGuide, timeZone, hasImage, pagePhotos, aliases
         case seasonKinds = "seasons"
         case timeKinds = "times"
+        case sightKinds = "sights"
     }
 
     /// 季節の案内がある季節（台帳の綴り）。**絞り込み・候補選びはこちらを使う**——
@@ -153,6 +157,12 @@ struct OfficialSpot: Decodable, Identifiable, Equatable {
     /// **確かめたと言えるのは `published` だけ。** 知らない値も下書きに倒す
     var isDraft: Bool { stage != "published" }
 
+    /// 日本の外の観光スポットか（国はサイトが日本の外の行だけに載せる。「日本」と書かれていても日本の行として扱う）
+    var isAbroad: Bool {
+        guard let country = region?.country?.trimmingCharacters(in: .whitespaces), !country.isEmpty else { return false }
+        return country != "日本"
+    }
+
     /// 「[都道府県] · [市区町村]」。どちらも無ければ nil（空の行を置かない）
     var regionLabel: String? {
         let parts = [region?.prefecture, region?.city]
@@ -194,6 +204,9 @@ struct SpotImage: Equatable {
 
     /// 出典の1行の前半（「写真: 作者」）
     var creditAuthor: String { L("写真: \(author)", "Photo: \(author)") }
+
+    /// 狭い札の下の出典の字。開ける先があれば作者だけ（ライセンスは押した先のメニュー）、無ければ作者とライセンス
+    var compactCredit: String { creditLinks.isEmpty ? credit : creditAuthor }
 
     /// 出典の1行を、**文字は `credit` と同じまま**、部分にリンクを付けて返す:
     /// 「写真: 作者」→ 出典のページ（`pageUrl`）・「ライセンス」→ 文面（`licenseUrl`）。

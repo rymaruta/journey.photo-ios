@@ -43,7 +43,7 @@ final class PlaceChapterTests: XCTestCase {
     /// 今日の一問は探すの段（取れた日だけ）。札の面はホームの上の札と同じ部品
     func testQuizLivesInSearch() throws {
         let search = try source("Features/Search/SearchView.swift")
-        XCTAssertTrue(search.contains("model.discovery(spots: officialSpots, hasQuiz: quiz != nil)"))
+        XCTAssertTrue(search.contains("model.discovery(hasQuiz: quiz != nil"))
         XCTAssertTrue(search.contains("case .quiz: quizSection"))
         XCTAssertTrue(search.contains("DailyQuizView(photos: model.everything)"))
         XCTAssertTrue(search.contains("TopCardFace(eyebrow: L(\"今日の一問\", \"DAILY QUIZ\")"))

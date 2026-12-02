@@ -1,22 +1,21 @@
 import SwiftUI
 
-/// 撮影スポットの一覧（探すの「撮影スポット」の段から開く・札 #524・2026-11-11）。
+/// 観光スポットの見出しで閉じた一覧（札 #524・2026-11-11。2026-12-02 札 #797 で全国と海外の2つにした）。
 ///
-/// - **県の一覧**（`.prefecture`）: 段の県の札から。その県の撮影スポットを並べる
-/// - **全国の一覧**（`.all`）: 段の「すべて見る」から。県・国ごとの見出しで区切り、上の地方のチップで跳べる
-///   （県は北から・`SpotPrefectureIndex.nationalSections`）
-/// - **見出しを押すと閉じる・開く**（全国と地方の一覧・2026-11-30 owner「閉じれないからスクロールするしかない」）。
-///   全国の一覧は開いたときは閉じておき、見たい県・国だけを開く（地方の一覧は開いておく）。開け閉めと見ていた位置は範囲ごとに覚える
-///   （決まりと理由は `SpotIndexFolds`）
+/// - **全国の一覧**（`.all`）: 「47都道府県」の「全国の一覧」・スタンプ帳の「すべて」から。県・国ごとの見出しで区切り、
+///   上の地方と海外の地域のチップで跳べる（県は北から・`SpotPrefectureIndex.nationalSections`）
+/// - **海外の国と地域**（`.abroad`）: 「47都道府県」の最後の「海外」から。国の見出しで区切り、上の地域のチップで跳べる
+/// - **見出しを押すと閉じる・開く**（2026-11-30 owner「閉じれないからスクロールするしかない」）。開いたときは閉じておき、
+///   見たい県・国だけを開く。開け閉めと見ていた位置は範囲ごとに覚える（決まりと理由は `SpotIndexFolds`）
 ///
-/// どちらも上に探す欄（`SearchBox`）を置き、**名前・読み・別名**で絞る（地図・探すと同じ
-/// `OfficialSpotIndex.matches`。`RegionList.sections` の `query`・`aliases` から通す）。
-/// 県の決め方・行の部品（`OfficialSpotRow`）・行き先（`OfficialSpotView`）は地図の「スポット」「リスト」と同じ。
+/// 上に探す欄（`SearchBox`）を置き、**名前・読み・別名**で絞る（地図・探すと同じ `OfficialSpotIndex.matches`。
+/// `RegionList.sections` の `query`・`aliases` から通す）。行は「場所から探す」の一覧と同じ場所の札の行（`PlaceSpotRow`）。
+/// 県の一覧（1県だけ）は「場所から探す」の一覧（`PlaceSpotListView`）に移した（季節のチップと並びを持つ）。
 ///
-/// 並び: 位置を**もう許している人だけ**近い順（`CurrentLocation.locateIfAllowed`・尋ねない）。
+/// 並び: 位置を**もう許している人だけ**県の中を近い順（`CurrentLocation.locateIfAllowed`・尋ねない）。
 /// 許していない人は名前の順（`OfficialSpotList.rows`）。
 ///
-/// 行の写真（丸）の詳細は、頭から見えた所までだけ読む（`SpotDetailNeeds.ListDepth`・地図の一覧と同じ）
+/// 行の写真の詳細は、頭から見えた所までだけ読む（`SpotDetailNeeds.ListDepth`・地図の一覧と同じ）
 struct OfficialSpotIndexView: View {
 
     /// 一覧の範囲（画面を持たない層の `SpotIndexScope`・地図の区分も同じ型を持つ）
@@ -34,17 +33,11 @@ struct OfficialSpotIndexView: View {
     @StateObject private var location = CurrentLocation()
     @State private var query = ""
     @State private var aliases: [String: [String]] = [:]
-    @State private var links = SpotPhotoLinks.empty
     /// 詳細を重ねた索引（最初は受け取ったまま）
     @State private var detailed: [OfficialSpot]?
     @State private var depth = SpotDetailNeeds.ListDepth()
-    /// 写真の枚数（撮影スポット id → 枚数）。**写真か結びが変わったときだけ**数え直す（`SpotPrefectureIndex.PhotoCounter`）
-    @State private var counter = SpotPrefectureIndex.PhotoCounter()
-    private var counts: [String: Int] { counter.counts }
     /// 出す段（入力が変わったときだけ作る・`Inputs`）。作る前は nil（「見つかりませんでした」と言わない）
     @State private var built: [RegionList.Section]?
-    /// みんなの「行きたい」（県の一覧の頭の3つ・2026-11-11 撮影スポットを払うの②）
-    @State private var wants: SpotWants.File?
     /// 見出しの開け閉めと見ていた位置（範囲ごとに端末に覚える・`SpotIndexFolds`）
     @State private var folds = SpotIndexFolds()
     /// 探す欄で絞っている間だけの開け閉め（覚えない・字を替えたら既定に戻す）
@@ -92,16 +85,15 @@ struct OfficialSpotIndexView: View {
         let here: Photo.Coords?
         let detailed: [OfficialSpot]?
         let aliases: [String: [String]]
-        let counts: [String: Int]
     }
 
     private var inputs: Inputs {
-        Inputs(query: query, here: here, detailed: detailed, aliases: aliases, counts: counts)
+        Inputs(query: query, here: here, detailed: detailed, aliases: aliases)
     }
 
     private func rebuild() {
         built = Self.shown(SpotPrefectureIndex.listSections(spots: detailed ?? spots, query: query, aliases: aliases,
-                                                            counts: counts, from: here), scope: scope)
+                                                            from: here), scope: scope)
     }
 
     private var here: Photo.Coords? {
@@ -111,66 +103,23 @@ struct OfficialSpotIndexView: View {
         return nil
     }
 
-    /// 県の一覧の頭の「今月いちばん行きたい」3つ（並びの既定は変えない・数が無ければ置かない）
-    @ViewBuilder
-    private func wantsTop(rows: [OfficialSpotList.Row], source: [OfficialSpot]) -> some View {
-        let top = SpotWants.areaTop(wants, slugs: rows.map(\.spot.slug))
-        if !top.isEmpty {
-            VStack(alignment: .leading, spacing: 0) {
-                JPEyebrowLine(L("今月いちばん行きたい", "Most wanted this month"))
-                    .padding(.bottom, JPSpace.xs)
-                ForEach(Array(top.enumerated()), id: \.element.slug) { index, entry in
-                    if let row = rows.first(where: { $0.spot.slug == entry.slug }) {
-                        NavigationLink {
-                            OfficialSpotView(spot: row.spot, spots: source, photos: photos, photosKnown: photosKnown)
-                        } label: {
-                            HStack(spacing: JPSpace.s) {
-                                Text("\(index + 1)")
-                                    .font(JPFont.rowTitle)
-                                    .foregroundStyle(WebTheme.accent)
-                                    .frame(width: 24)
-                                Text(row.spot.name)
-                                    .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(WebTheme.foreground)
-                                    .lineLimit(1)
-                                Spacer(minLength: 0)
-                                Text(SpotWants.count(entry.n))
-                                    .font(JPFont.mono(JPTypeScale.footnote, relativeTo: .footnote))
-                                    .foregroundStyle(WebTheme.text2)
-                            }
-                            .frame(minHeight: JPHeight.row)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("spotIndex.wantsTop")
-                    }
-                }
-            }
-            .padding(.bottom, JPSpace.l)
-        }
-    }
-
     private var title: String {
         switch scope {
-        case .prefecture(let name), .country(let name): return name
-        case .region(let name):
-            let english = PrefectureRegions.all.first { $0.name == name }.map(PrefectureRegions.englishName) ?? name
-            return L(name, english)
-        case .all: return L("観光スポット", "Photo spots")
+        case .all: return L("全国の一覧", "All spots")
+        case .abroad: return L("海外の国と地域", "Countries and regions")
         }
     }
 
     private var filtering: Bool { !MapSearch.fold(query).isEmpty }
 
-    /// 段が開いているか。県の一覧は見出しが無いのでいつも開く。絞っている間は絞っている間の開け閉め
+    /// 段が開いているか。絞っている間は絞っている間の開け閉め
     private func isOpen(_ section: RegionList.Section, among count: Int) -> Bool {
-        if Self.isPrefecture(scope) { return true }
-        let fallback = SpotIndexFolds.defaultOpen(scope: scope, sectionCount: count, filtering: filtering)
+        let fallback = SpotIndexFolds.defaultOpen(sectionCount: count, filtering: filtering)
         return (filtering ? filterFolds : folds).isOpen(section.id, default: fallback)
     }
 
     private func toggle(_ section: RegionList.Section, among count: Int) {
-        let fallback = SpotIndexFolds.defaultOpen(scope: scope, sectionCount: count, filtering: filtering)
+        let fallback = SpotIndexFolds.defaultOpen(sectionCount: count, filtering: filtering)
         if filtering {
             filterFolds.toggle(section.id, default: fallback)
         } else {
@@ -181,7 +130,7 @@ struct OfficialSpotIndexView: View {
 
     /// 見ていた位置を覚える（画面を離れたとき・アプリが裏へ回ったとき）。絞っている間の位置は覚えない
     private func saveAnchor(_ sections: [RegionList.Section]) {
-        guard built != nil, !filtering, SpotIndexFolds.remembersPosition(scope) else { return }
+        guard built != nil, !filtering else { return }
         folds.anchor = top.id
         foldStore.save(folds, for: scope)
     }
@@ -198,9 +147,7 @@ struct OfficialSpotIndexView: View {
                     SearchBox(prompt: L("観光スポットの名前で絞る", "Filter photo spots by name"),
                               text: $query, identifier: "spotIndex.field")
                         .padding(.horizontal, JPSpace.gutter)
-                    if scope == .all {
-                        jumpChips(SpotPrefectureIndex.jumps(sections), proxy: proxy)
-                    }
+                    jumpChips(SpotPrefectureIndex.jumps(sections), proxy: proxy)
                 }
                 .padding(.top, JPSpace.xs)
                 .padding(.bottom, JPSpace.s)
@@ -215,38 +162,26 @@ struct OfficialSpotIndexView: View {
                         } else if sections.isEmpty {
                             EmptyState(icon: "mappin", message: L("見つかりませんでした", "No results"))
                         } else {
-                            if Self.isPrefecture(scope) {
-                                wantsTop(rows: rows, source: source)
-                                JPEyebrowLine(here != nil ? L("観光スポット\u{2002}近い順", "Photo spots\u{2002}nearest first")
-                                                          : L("観光スポット", "Photo spots"),
-                                              trailing: SpotPrefectureIndex.countLabel(rows.count))
-                                    .padding(.bottom, JPSpace.xs)
-                            }
                             ForEach(sections) { section in
                                 let open = isOpen(section, among: sections.count)
-                                // 県・国の見出しは全国と地方の一覧（県の一覧は見出しが題と同じなので置かない）。
-                                // 押すと閉じる・開く（地図の「リスト」と同じ部品）。跳ぶ先と覚える位置の目印
-                                if !Self.isPrefecture(scope) {
-                                    RegionFoldHeader(title: section.title, count: RegionList.countLabel(section),
-                                                     open: open, identifier: "spotIndex.section") {
-                                        toggle(section, among: sections.count)
-                                    }
-                                    .id(section.id)
-                                    .modifier(TracksTop(id: section.id, box: top))
+                                // 県・国の見出し。押すと閉じる・開く（地図の「リスト」と同じ部品）。跳ぶ先と覚える位置の目印
+                                RegionFoldHeader(title: section.title, count: RegionList.countLabel(section),
+                                                 open: open, identifier: "spotIndex.section") {
+                                    toggle(section, among: sections.count)
                                 }
+                                .id(section.id)
+                                .modifier(TracksTop(id: section.id, box: top))
                                 ForEach(open ? section.spots : []) { row in
                                     NavigationLink {
                                         OfficialSpotView(spot: row.spot, spots: source, photos: photos,
                                                          photosKnown: photosKnown)
                                     } label: {
-                                        OfficialSpotRow(row: row, photosKnown: photosKnown)
+                                        PlaceSpotRow(spot: row.spot, km: row.km)
                                     }
                                     .buttonStyle(.plain)
                                     .accessibilityIdentifier("spotIndex.row")
                                     .id(row.id)
-                                    // 県の一覧は位置を覚えないので書かない
-                                    .modifier(TracksTop(id: row.id,
-                                                        box: SpotIndexFolds.remembersPosition(scope) ? top : nil))
+                                    .modifier(TracksTop(id: row.id, box: top))
                                     .onAppear {
                                         guard let index = rows.firstIndex(where: { $0.id == row.id }) else { return }
                                         let next = depth.seen(index, query: query, category: nil)
@@ -285,7 +220,6 @@ struct OfficialSpotIndexView: View {
             guard built == nil else { return }
             // 覚えた開け閉めは段を作る前に読む（既定の形を一瞬出してから閉じ直さない）
             folds = foldStore.load(scope)
-            counter.refresh(photos, links: links)
             rebuild()
         }
         .onChange(of: inputs) { _, _ in rebuild() }
@@ -293,14 +227,8 @@ struct OfficialSpotIndexView: View {
         .onChange(of: query) { _, _ in filterFolds = SpotIndexFolds() }
         .onDisappear { saveAnchor(built ?? []) }
         .onChange(of: scenePhase) { _, phase in if phase != .active { saveAnchor(built ?? []) } }
-        // 写真が後から届いた（探すの読み込みが一覧を開いた後に終わった）・結びが変わったら数え直す
-        .onChange(of: SpotPrefectureIndex.PhotoCounter.key(photos, links: links)) { _, _ in
-            counter.refresh(photos, links: links)
-        }
-        .task { wants = await environment.spotWants.file() }
         .task {
-            // 別名と写真の結びは控えから返る（無ければ1度だけ取る）。取れなければ名前と spotId だけで当てる
-            links = await environment.spots.fetchPhotoLinks()
+            // 別名は控えから返る（無ければ1度だけ取る）。取れなければ名前と読みだけで当てる
             aliases = await environment.spots.fetchAliases()
         }
         // 見えた所までの行の詳細（丸の写真）。重ねたら鍵が空になって止まる
@@ -312,26 +240,22 @@ struct OfficialSpotIndexView: View {
         }
     }
 
-    /// 1つの県・国だけの一覧か（見出しが題と同じなので、段の見出しを置かない）
-    nonisolated static func isPrefecture(_ scope: Scope) -> Bool {
-        switch scope {
-        case .prefecture, .country: return true
-        case .region, .all: return false
-        }
-    }
-
-    /// この画面に出す段（県の一覧はその県だけ、全国は撮影スポットのある段を北から）
+    /// この画面に出す段（全国は観光スポットのある段を北から、海外は国と国の分からない海外の段）
     nonisolated static func shown(_ sections: [RegionList.Section], scope: Scope) -> [RegionList.Section] {
         let national = SpotPrefectureIndex.nationalSections(sections)
         switch scope {
         case .all: return national
-        case .region(let name): return SpotPrefectureIndex.regionSections(national, region: name)
-        case .prefecture(let name): return national.filter { $0.key == .prefecture(name) }
-        case .country(let name): return national.filter { $0.key == .country(name) }
+        case .abroad:
+            return national.filter { section in
+                switch section.key {
+                case .country, .abroad: return true
+                case .prefecture, .unknown: return false
+                }
+            }
         }
     }
 
-    /// 地方へ跳ぶチップ（探すの種類のチップと同じ `PillChip`・横に送る）。
+    /// 地方へ移動するチップ（探すの種類のチップと同じ `PillChip`・横に送る）。
     ///
     /// 2026-11-11 判断（確かめ役の指摘）: **選んだ印を付けない。** 押すと見出しへ移るだけの「行き先」で、
     /// 絞り込みではない。印を残すと、指で送ったあとも別の地方を指したまま残る
@@ -363,24 +287,18 @@ struct OfficialSpotIndexView: View {
 /// 箱は画面を描き直さないので、流している間に一覧の body は走らない
 private struct TracksTop: ViewModifier {
     let id: String
-    /// nil なら書かない（県の一覧の行）
-    let box: OfficialSpotIndexView.TopId?
+    let box: OfficialSpotIndexView.TopId
 
-    @ViewBuilder
     func body(content: Content) -> some View {
-        if let box {
-            content
-                .background {
-                    GeometryReader { geometry in
-                        let frame = geometry.frame(in: .named(OfficialSpotIndexView.listSpace))
-                        Color.clear
-                            .onAppear { box.place(id, minY: frame.minY, maxY: frame.maxY) }
-                            .onChange(of: frame.minY) { _, _ in box.place(id, minY: frame.minY, maxY: frame.maxY) }
-                    }
+        content
+            .background {
+                GeometryReader { geometry in
+                    let frame = geometry.frame(in: .named(OfficialSpotIndexView.listSpace))
+                    Color.clear
+                        .onAppear { box.place(id, minY: frame.minY, maxY: frame.maxY) }
+                        .onChange(of: frame.minY) { _, _ in box.place(id, minY: frame.minY, maxY: frame.maxY) }
                 }
-                .onDisappear { box.leave(id) }
-        } else {
-            content
-        }
+            }
+            .onDisappear { box.leave(id) }
     }
 }

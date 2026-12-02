@@ -266,7 +266,7 @@ struct DMOfflineStrip: View {
     let text: String
 
     /// 読めなかった知らせ（「もう一度」の帯）を出すか。**圏外なら出さない**——上の圏外の帯が言っていて、
-    /// つながったら読み直す（帯を2本重ねない・探すの観光スポットの段 `SearchSpotIndexSection.shows` と同じ決まり・2026-11-30）
+    /// つながったら読み直す（帯を2本重ねない・探すの場所の段の「読み込めませんでした」の帯と同じ決まり・2026-11-30）
     static func showsFailure(offline: Bool) -> Bool { !offline }
 
     var body: some View {

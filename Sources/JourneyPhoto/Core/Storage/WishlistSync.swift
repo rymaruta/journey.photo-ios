@@ -111,15 +111,15 @@ enum WishlistSync {
     static func notice(for outcome: Outcome) -> (text: String, kind: ToastCenter.Message.Kind)? {
         switch outcome {
         case .synced(true):
-            return (L("「行きたい」に追加しました", "Added to your wishlist"), .success)
+            return (L("行きたい場所に入れました", "Added to Want to go"), .success)
         case .local(true):
-            return (L("「行きたい」に追加しました（この端末に保存）", "Added to your wishlist on this device"), .success)
+            return (L("行きたい場所に入れました（この端末に保存）", "Added to Want to go on this device"), .success)
         case .synced(false), .local(false):
-            return (L("「行きたい」から外しました", "Removed from your wishlist"), .success)
+            return (L("行きたい場所から外しました", "Removed from Want to go"), .success)
         case .failed(let wanted, let message):
             let head = wanted
-                ? L("「行きたい」に追加できませんでした", "Couldn't add to your wishlist")
-                : L("「行きたい」から外せませんでした", "Couldn't remove from your wishlist")
+                ? L("行きたい場所に入れられませんでした", "Couldn't add to Want to go")
+                : L("行きたい場所から外せませんでした", "Couldn't remove from Want to go")
             return ("\(head)（\(message)）", .failure)
         case .removedOnThisDevice:
             // 知らせは2行まで（`ToastOverlay`）。注意の印で出す（✓ だと「残るかも」と食い違う）
@@ -132,6 +132,21 @@ enum WishlistSync {
             return nil
         }
     }
+
+    /// 知らせに添える一手（2026-12-02 札 #797・案A）: 入れたら「見る」（行きたい場所の一覧へ）、外したら「元に戻す」。
+    /// 確かめのダイアログは出さない（取り消せるので）。失敗・この端末だけ外した回は一手を付けない
+    enum NoticeAction: Equatable { case view, undo }
+
+    static func noticeAction(for outcome: Outcome) -> NoticeAction? {
+        switch outcome {
+        case .synced(true), .local(true): return .view
+        case .synced(false), .local(false): return .undo
+        case .failed, .removedOnThisDevice, .ignored: return nil
+        }
+    }
+
+    /// 「元に戻す」で戻したときの知らせ
+    static var restoredNotice: String { L("行きたい場所に戻しました", "Back in Want to go") }
 
     /// 外した直後に**黙って済ませない**知らせ（一覧の外すボタン用——成功は行が消えるので言わない）。
     /// 失敗と「この端末だけ外した」は言う

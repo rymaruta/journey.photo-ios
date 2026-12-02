@@ -119,11 +119,13 @@ final class PrefectureMapGeometryTests: XCTestCase {
     // MARK: - 地方・色の段
 
     func testRegionsCoverAll47Once() {
-        XCTAssertEqual(PrefectureRegions.all.flatMap(\.prefectures), RegionList.prefectures)
-        XCTAssertEqual(PrefectureRegions.all.map { $0.prefectures.count }, [1, 6, 7, 9, 7, 5, 4, 8])
-        XCTAssertEqual(PrefectureRegions.region(of: "東京都")?.name, "関東")
-        XCTAssertEqual(PrefectureRegions.region(of: "沖縄県")?.name, "九州・沖縄")
-        XCTAssertNil(PrefectureRegions.region(of: "パリ"))
+        // 地方の表は1つ（`PrefectureAreas`・2026-12-02 に8つの区分の表をまとめた）。沖縄は九州と分ける
+        XCTAssertEqual(PrefectureAreas.all.flatMap(\.prefectures), RegionList.prefectures)
+        XCTAssertEqual(PrefectureAreas.all.map { $0.prefectures.count }, [1, 6, 7, 9, 7, 5, 4, 7, 1])
+        XCTAssertEqual(PrefectureAreas.area(of: "東京都")?.name, "関東")
+        XCTAssertEqual(PrefectureAreas.area(of: "沖縄県")?.name, "沖縄")
+        XCTAssertEqual(PrefectureAreas.area(of: "鹿児島県")?.name, "九州")
+        XCTAssertNil(PrefectureAreas.area(of: "パリ"))
     }
 
     func testMixAndFill() {

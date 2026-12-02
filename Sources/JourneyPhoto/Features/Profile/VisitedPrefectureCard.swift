@@ -82,8 +82,8 @@ struct VisitedPrefectureCard: View {
             SheetCloseButton(onContent: true, action: onClose)
                 .accessibilityIdentifier("visitedMap.card.close")
             VStack(alignment: .leading, spacing: JPSpace.xxs) {
-                if let region = PrefectureRegions.region(of: prefecture) {
-                    Text(eyebrow: PrefectureRegions.displayName(region))
+                if let area = PrefectureAreas.area(of: prefecture) {
+                    Text(eyebrow: area.title)
                         .jpEyebrow()
                         .foregroundStyle(WebTheme.accent)
                 }

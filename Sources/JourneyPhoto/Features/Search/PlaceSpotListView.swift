@@ -1,0 +1,517 @@
+import SwiftUI
+import UIKit
+
+/// 探すの「場所から探す」の一覧（札 #797・2026-12-02・案A の模型の「一覧」）。
+///
+/// - **県の一覧**（`prefecture`）: 場所の札・47都道府県・候補の県から。市町村の候補からは、その市町村だけ（`city`）
+/// - **季節の一覧**（`filtered`）: 「季節で探す」の札・候補の季節から。上に県のチップ（全国と多い県から8つ）
+/// - **近くの一覧**（`near`）: 「近くの観光スポット」から。開いたときに位置を聞く（まだ聞いていなければ）
+/// - **当たった観光スポット**（`matched`）: 候補の観光スポットの「すべて見る」から
+///
+/// 並び（上から）: 題と件数 → 名前で絞る欄 → 季節のチップ → 件数と並び → 場所の札の行（`PlaceSpotRow`）。
+/// 季節のチップは今の季節から（12月なら 冬、春、夏、秋、雪景色、桜、紅葉）、0件のチップは出さない（`SpotListRules.chips`）。
+/// 並びは おすすめ・近い順・名前順（`SpotListSort`）。近い順は選んだときに位置を聞き、許されなければ おすすめ のまま知らせる。
+/// **観光スポットの頁から戻ったら、見ていた位置・絞り込み・並びはそのまま**（画面が持ち続ける・`SpotListState`）。
+/// 並びは次に開いたときも同じ（近い順は覚えない・`SpotListSortStore`）
+struct PlaceSpotListView: View {
+
+    typealias Kind = SpotListKind
+
+    let kind: Kind
+    /// 探すが持っている観光スポットの索引（空なら自分で読む）
+    let spots: [OfficialSpot]
+    let photos: [Photo]
+    let photosKnown: Bool
+    /// 開いたときに選んでおく季節のチップ（候補の「京都 紅葉」から）
+    var initialFilter: SpotListFilter?
+    /// 県を開いた回数に数えるか（場所の札6つの選び方・`PrefectureViewLog`）。
+    /// スタンプ帳から開いたときは数えない（探すで「よく見る県」と言えるのは、探すから開いた回だけ・2026-12-02 判断）
+    var countsView = true
+
+    @EnvironmentObject private var environment: AppEnvironment
+    @EnvironmentObject private var auth: AuthStore
+    @EnvironmentObject private var toasts: ToastCenter
+    @Environment(\.openURL) private var openURL
+    @StateObject private var location = CurrentLocation()
+    @State private var state = SpotListState()
+    /// 季節の一覧の県のチップ（nil は全国）
+    @State private var prefectureChip: String?
+    /// 自分で読んだ索引（`spots` が空のとき）・詳細を重ねた索引
+    @StateObject private var index = SpotIndexHolder()
+    @State private var aliases: [String: [String]] = [:]
+    @State private var depth = SpotDetailNeeds.ListDepth()
+    /// 近い順を選んで、位置を待っている
+    @State private var awaitingNearest = false
+    /// 開いたときの一度だけの準備（並びを読む・県を開いた回数を数える）
+    @State private var prepared = false
+    /// みんなの「行きたい」（県の一覧の頭の3つ・2026-11-11 撮影スポットを払うの②。数が無ければ置かない）
+    @State private var wants: SpotWants.File?
+    /// 出す物（範囲の件数・チップ・行）。入力が替わったときだけ主スレッドの外で作る（`SpotListBuild`）
+    @State private var built: SpotListBuild?
+    /// 探すから渡された索引が替わった回数（配列を比べずに作り直す合図）
+    @State private var spotsGeneration = 0
+
+    private var month: Int { Calendar.current.component(.month, from: Date()) }
+    private var source: [OfficialSpot] { index.spots ?? spots }
+
+    private var here: Photo.Coords? {
+        if case .located(let latitude, let longitude) = location.state {
+            return Photo.Coords(lat: latitude, lng: longitude)
+        }
+        return nil
+    }
+
+    /// 作り直す合図（自分で読んだ索引・探すの索引・別名のどれかが替わったら）
+    private var buildInput: SpotListBuild.Input {
+        SpotListBuild.Input(kind: kind, state: state, prefectureChip: prefectureChip, month: month, here: here,
+                            generation: index.generation, spotsGeneration: spotsGeneration,
+                            hasSource: !source.isEmpty, aliasesCount: aliases.count)
+    }
+
+    var body: some View {
+        let list = built ?? SpotListBuild()
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                header(total: list.total)
+                if showsFilterBox(total: list.total) {
+                    SearchBox(prompt: filterPrompt, text: $state.name, identifier: "placeList.field")
+                        .padding(.horizontal, JPSpace.gutter)
+                        .padding(.top, JPSpace.xs)
+                        .padding(.bottom, JPSpace.xxs)
+                }
+                chips(list)
+                if sortable, list.total > 0 { sortBar(count: list.rows.count) }
+                content(list)
+            }
+            .padding(.bottom, JPSpace.screenEnd)
+        }
+        .scrollDismissesKeyboard(.immediately)
+        .accessibilityIdentifier("placeList.list")
+        .webScreen()
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            // 題は中身の頭に大きく出す（案の模型）。上の帯には出さない（戻るの字と読み上げには `navigationTitle` を使う）
+            ToolbarItem(placement: .principal) { Text("").accessibilityHidden(true) }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { TabRouter.shared.openMap(query: mapQuery) } label: {
+                    Text(L("地図で見る", "Map"))
+                        .font(JPFont.footnote)
+                        .foregroundStyle(WebTheme.text2)
+                        .frame(minWidth: WebTheme.minTapTarget, minHeight: WebTheme.minTapTarget)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("placeList.map")
+            }
+        }
+        .onAppear(perform: prepare)
+        .task { if spots.isEmpty { await index.load(environment: environment) } }
+        .task { aliases = await environment.spots.fetchAliases() }
+        .task {
+            if case .prefecture = kind { wants = await environment.spotWants.file() }
+        }
+        // 入力（絞り込み・並び・県のチップ・現在地・索引）が替わったときだけ、主スレッドの外で作り直す。
+        // 作っている間は前の行を出したまま（ちらつかせない）。次の字を打ったら前の分は取り消す（`OffMain.run`）
+        .task(id: buildInput) {
+            let input = buildInput, rows = source, names = aliases
+            let next = await OffMain.run { SpotListBuild.make(rows, input: input, aliases: names) }
+            guard !Task.isCancelled else { return }
+            built = next
+        }
+        // 見えた所までの行の写真（索引だけの行は写真を持たない）。重ねたら鍵が空になって止まる
+        .task(id: SpotDetailNeeds.key(detailNeeds(list.rows))) {
+            let needs = detailNeeds(list.rows)
+            guard !needs.isEmpty else { return }
+            let merged = await environment.spots.withDetails(source, for: needs)
+            guard !Task.isCancelled else { return }
+            index.replace(SpotDetailNeeds.overlay(source, with: merged))
+        }
+        .onChange(of: spots.count) { _, _ in spotsGeneration += 1 }
+        .onChange(of: location.state) { _, next in locationChanged(next) }
+        .onChange(of: state.sort) { _, sort in SpotListSortStore().save(sort, userId: auth.userId) }
+    }
+
+    // MARK: - 頭
+
+    private var title: String {
+        switch kind {
+        case .prefecture(let p, let city): return city ?? PrefectureAreas.displayName(p)
+        case .filtered(let filter): return Self.filteredTitle(filter)
+        case .near: return L("近くの観光スポット", "Spots near you")
+        case .matched(let query, _): return L("「\(query)」", "\"\(query)\"")
+        }
+    }
+
+    /// 季節の一覧の題。季節は「冬に楽しめる観光スポット」（札の「冬に楽しめる」と同じ言い方）、見どころは「桜の観光スポット」
+    nonisolated static func filteredTitle(_ filter: SpotListFilter) -> String {
+        switch filter {
+        case .season(let s): return L("\(s.label)に楽しめる観光スポット", "Spots to enjoy in \(s.label.lowercased())")
+        case .sight(let s): return L("\(s.label)の観光スポット", "\(s.label) spots")
+        }
+    }
+
+    /// 「観光スポット 75件」
+    nonisolated static func countLine(_ n: Int) -> String {
+        L("観光スポット \(n.formatted())件", n == 1 ? "1 spot" : "\(n.formatted()) spots")
+    }
+
+    private func header(total: Int) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(JPFont.screenTitle)
+                .foregroundStyle(WebTheme.text)
+                .lineLimit(3)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+            Text(subline(total: total))
+                .font(JPFont.footnote.monospacedDigit())
+                .foregroundStyle(WebTheme.text2)
+        }
+        .padding(.horizontal, JPSpace.gutter)
+        .padding(.top, JPSpace.xxs)
+        .padding(.bottom, JPSpace.xxs)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("placeList.header")
+    }
+
+    private func subline(total: Int) -> String {
+        switch kind {
+        case .prefecture(let p, .some):
+            return PrefectureAreas.displayName(p) + "\u{3000}" + Self.countLine(total)
+        case .near:
+            return L("現在地から近い順", "Closest first")
+        default:
+            return Self.countLine(total)
+        }
+    }
+
+    private var mapQuery: String? {
+        switch kind {
+        case .prefecture(let p, let city): return city ?? PrefectureAreas.shortName(p)
+        default: return nil
+        }
+    }
+
+    private var sortable: Bool {
+        if case .prefecture = kind { return true }
+        return false
+    }
+
+    private func showsFilterBox(total: Int) -> Bool {
+        if case .near = kind { return false }
+        return total > 0
+    }
+
+    private var filterPrompt: String {
+        switch kind {
+        case .prefecture(let p, let city):
+            let place = city ?? PrefectureAreas.displayName(p)
+            return L("\(place)の観光スポットを名前で絞る", "Filter \(place) spots by name")
+        default:
+            return L("観光スポットの名前で絞る", "Filter spots by name")
+        }
+    }
+
+    // MARK: - チップと並び
+
+    @ViewBuilder
+    private func chips(_ list: SpotListBuild) -> some View {
+        switch kind {
+        case .prefecture:
+            if list.seasonChips.count > 1 {
+                chipRow {
+                    ForEach(list.seasonChips) { chip in
+                        PillChip(title: chip.label, count: chip.count, selected: chip.filter == state.filter) {
+                            state.choose(chip.filter)
+                        }
+                        .id("placeList.chip.\(chip.id)")
+                        .accessibilityIdentifier("placeList.chip.\(chip.id)")
+                    }
+                }
+            }
+        case .filtered:
+            if !list.prefectureChips.isEmpty {
+                chipRow {
+                    PillChip(title: L("全国", "All Japan"), count: list.total, selected: prefectureChip == nil) {
+                        prefectureChip = nil
+                    }
+                    .accessibilityIdentifier("placeList.chip.all")
+                    ForEach(list.prefectureChips, id: \.prefecture) { item in
+                        PillChip(title: PrefectureAreas.displayName(item.prefecture), count: item.count,
+                                 selected: prefectureChip == item.prefecture) {
+                            prefectureChip = item.prefecture
+                        }
+                        .accessibilityIdentifier("placeList.chip.\(item.prefecture)")
+                    }
+                }
+            }
+        case .near, .matched:
+            EmptyView()
+        }
+    }
+
+    private func chipRow<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        let chips = content()
+        return ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: JPSpace.xs) { chips }
+                    .padding(.horizontal, JPSpace.gutter)
+            }
+            // 戻ったときに選んでいるチップが見える所まで送る
+            .onAppear { proxy.scrollTo("placeList.chip.\(state.filter?.id ?? "all")", anchor: .center) }
+        }
+        .padding(.vertical, JPSpace.xxs)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(L("季節で絞る", "Filter by season"))
+    }
+
+    private func sortBar(count: Int) -> some View {
+        HStack {
+            Text(L("\(count.formatted())件", count == 1 ? "1 spot" : "\(count.formatted()) spots"))
+                .font(JPFont.caption.monospacedDigit())
+                .foregroundStyle(WebTheme.text3)
+            Spacer()
+            Menu {
+                ForEach(SpotListSort.allCases) { sort in
+                    Button { choose(sort) } label: {
+                        if sort == state.sort {
+                            Label(sort.label, systemImage: "checkmark")
+                        } else {
+                            Text(sort.label)
+                        }
+                        Text(sort.detail)
+                    }
+                    .accessibilityIdentifier("placeList.sort.\(sort.rawValue)")
+                }
+            } label: {
+                HStack(spacing: 4) {
+                    Text(L("並び: \(state.sort.label)", "Sort: \(state.sort.label)"))
+                    Image(systemName: "chevron.down").font(.caption2.weight(.semibold))
+                }
+                .font(JPFont.footnote.weight(.semibold))
+                .foregroundStyle(WebTheme.text2)
+                .frame(minHeight: WebTheme.minTapTarget)
+                .padding(.leading, JPSpace.s)
+                .contentShape(Rectangle())
+            }
+            .accessibilityIdentifier("placeList.sort")
+        }
+        .padding(.horizontal, JPSpace.gutter)
+    }
+
+    /// 並びを選んだ。近い順は位置が要る（まだ聞いていなければ聞く。許されなければ おすすめ のまま知らせる）
+    private func choose(_ sort: SpotListSort) {
+        guard sort == .nearest, here == nil else {
+            state.sort = sort
+            return
+        }
+        awaitingNearest = true
+        location.locate()
+        if location.state == .denied { locationChanged(.denied) }
+    }
+
+    private func locationChanged(_ next: CurrentLocation.State) {
+        switch next {
+        case .located:
+            if awaitingNearest { state.sort = .nearest }
+            awaitingNearest = false
+        case .denied:
+            guard awaitingNearest else { return }
+            awaitingNearest = false
+            toasts.show(L("位置情報がオフのため、おすすめ順のままです", "Location is off, so the list stays in recommended order"),
+                        kind: .info)
+        case .failed:
+            guard awaitingNearest else { return }
+            awaitingNearest = false
+            toasts.show(L("現在地が分かりませんでした。もう一度お試しください", "Couldn't find your location. Please try again"),
+                        kind: .failure)
+        default:
+            break
+        }
+    }
+
+    // MARK: - 中身
+
+    @ViewBuilder
+    private func content(_ list: SpotListBuild) -> some View {
+        let shown = list.rows
+        if source.isEmpty && index.failed {
+            ErrorBanner(title: Labels.Common.loadFailed, message: Labels.Common.checkConnection, isBusy: index.loading) {
+                Task { await index.load(environment: environment, force: true) }
+            }
+            .padding(.top, JPSpace.l)
+        } else if source.isEmpty || nearWaiting || built == nil {
+            JPLoadingState(kind: .places)
+        } else if case .near = kind, location.state == .denied {
+            nearDenied
+        } else if case .near = kind, location.state == .failed {
+            // 現在地が分からなかった（屋内で測れないなど）。「近くに無い」とは言わず、その場で測り直す
+            ErrorBanner(title: L("現在地が分かりませんでした", "Couldn't find your location"),
+                        message: L("少し待ってから、もう一度お試しください", "Wait a moment and try again")) {
+                location.locate()
+            }
+            .padding(.top, JPSpace.l)
+        } else if list.total == 0 {
+            emptyScope
+        } else if shown.isEmpty {
+            EmptyState(icon: "line.3.horizontal.decrease.circle",
+                       title: L("当てはまる観光スポットはありません", "No matching spots"),
+                       message: noMatchMessage(total: list.total),
+                       actionTitle: L("絞り込みを外す", "Clear filters"),
+                       actionIdentifier: "placeList.unfilter") {
+                state.clearFilters()
+                prefectureChip = nil
+            }
+        } else {
+            // 絞っていない県の一覧の頭に「今月いちばん行きたい」3つ（並びの既定は変えない）
+            if case .prefecture = kind, state.filter == nil, state.name.isEmpty { wantsTop(shown) }
+            ForEach(Array(shown.enumerated()), id: \.element.id) { i, row in
+                NavigationLink {
+                    OfficialSpotView(spot: row.spot, spots: source, photos: photos, photosKnown: photosKnown)
+                } label: {
+                    PlaceSpotRow(spot: row.spot, km: showsDistance ? row.km : nil)
+                        .padding(.horizontal, JPSpace.gutter)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("placeList.row")
+                .onAppear {
+                    let next = depth.seen(i, query: depthKey, category: nil)
+                    if next != depth { depth = next }
+                }
+            }
+            Text(L("\(shown.count.formatted())件", shown.count == 1 ? "1 spot" : "\(shown.count.formatted()) spots"))
+                .font(JPFont.caption.monospacedDigit())
+                .foregroundStyle(WebTheme.text3)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, JPSpace.l)
+        }
+    }
+
+    /// 「今月いちばん行きたい」3つ（数が無ければ置かない・`SpotWants.areaTop`）
+    @ViewBuilder
+    private func wantsTop(_ shown: [SpotListRules.Row]) -> some View {
+        let top = SpotWants.areaTop(wants, slugs: shown.map(\.spot.slug))
+        if !top.isEmpty {
+            VStack(alignment: .leading, spacing: 0) {
+                JPEyebrowLine(L("今月いちばん行きたい", "Most wanted this month"))
+                    .padding(.bottom, JPSpace.xs)
+                ForEach(Array(top.enumerated()), id: \.element.slug) { index, entry in
+                    if let row = shown.first(where: { $0.spot.slug == entry.slug }) {
+                        NavigationLink {
+                            OfficialSpotView(spot: row.spot, spots: source, photos: photos, photosKnown: photosKnown)
+                        } label: {
+                            HStack(spacing: JPSpace.s) {
+                                Text("\(index + 1)")
+                                    .font(JPFont.rowTitle)
+                                    .foregroundStyle(WebTheme.accent)
+                                    .frame(width: 24)
+                                Text(row.spot.name)
+                                    .font(JPFont.bodyEmphasis)
+                                    .foregroundStyle(WebTheme.foreground)
+                                    .lineLimit(1)
+                                Spacer(minLength: 0)
+                                Text(SpotWants.count(entry.n))
+                                    .font(JPFont.mono(JPTypeScale.footnote, relativeTo: .footnote))
+                                    .foregroundStyle(WebTheme.text2)
+                            }
+                            .frame(minHeight: JPHeight.row)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("spotIndex.wantsTop")
+                    }
+                }
+            }
+            .padding(.horizontal, JPSpace.gutter)
+            .padding(.top, JPSpace.s)
+            .padding(.bottom, JPSpace.m)
+        }
+    }
+
+    private var showsDistance: Bool {
+        if case .near = kind { return true }
+        return state.sort == .nearest
+    }
+
+    /// 近くの一覧で、現在地を待っている間
+    private var nearWaiting: Bool {
+        guard case .near = kind else { return false }
+        switch location.state {
+        case .idle, .asking, .locating: return true
+        default: return false
+        }
+    }
+
+    /// 並びや絞り込みが替わったら、写真を読む深さを頭に戻す
+    private var depthKey: String { "\(state.filter?.id ?? "")|\(state.name)|\(state.sort.rawValue)|\(prefectureChip ?? "")" }
+
+    private func detailNeeds(_ shown: [SpotListRules.Row]) -> [OfficialSpot] {
+        SpotDetailNeeds.listed(shown.map(\.spot), through: depth.depth(query: depthKey, category: nil))
+    }
+
+    private func noMatchMessage(total: Int) -> String {
+        let name = state.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let head = name.isEmpty ? "" : L("「\(name)」に合う名前はありません。", "No names match \"\(name)\". ")
+        return head + L("絞り込みを外すと \(total.formatted())件あります。", "Clear filters to see \(total.formatted()).")
+    }
+
+    @ViewBuilder
+    private var emptyScope: some View {
+        switch kind {
+        case .near:
+            EmptyState(icon: "location", title: L("近くに観光スポットはありません", "No spots nearby"),
+                       message: L("\(Int(OfficialSpotIndex.nearbyMaxKm))km以内に観光スポットがありません。県から選ぶこともできます。",
+                                  "No spots within \(Int(OfficialSpotIndex.nearbyMaxKm)) km. You can also pick a prefecture."))
+            prefecturesLink
+        default:
+            // 観光スポットは編集部が載せる物で、投稿しても増えない（2026-12-02 確かめ役の指摘で「投稿すると載ります」をやめた）。
+            // 行き先のあるボタンにする: ほかの都道府県を選ぶ（47都道府県）
+            EmptyState(icon: "mappin", title: L("まだ観光スポットがありません", "No spots yet"),
+                       message: L("観光スポットは順に増やしています。ほかの都道府県から探せます。",
+                                  "We're adding spots over time. Try another prefecture."))
+            prefecturesLink
+        }
+    }
+
+    /// 位置を許していない（近くの一覧）
+    @ViewBuilder
+    private var nearDenied: some View {
+        EmptyState(icon: "location.slash", title: L("位置情報がオフです", "Location is off"),
+                   message: L("近い順に並べるには、設定で位置情報をオンにしてください。県から選ぶこともできます。",
+                              "Turn on location in Settings, or pick a prefecture."),
+                   actionTitle: L("設定を開く", "Open Settings"), actionIdentifier: "placeList.openSettings") {
+            if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+        }
+        prefecturesLink
+    }
+
+    private var prefecturesLink: some View {
+        NavigationLink {
+            PrefectureGridView(spots: source, photos: photos, photosKnown: photosKnown)
+        } label: {
+            Text(L("47都道府県から選ぶ", "All 47 prefectures"))
+                .jpPillButton(.outline)
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, JPSpace.xl)
+        .accessibilityIdentifier("placeList.prefectures")
+    }
+
+    // MARK: - 読み込み
+
+    private func prepare() {
+        guard !prepared else { return }
+        prepared = true
+        state.sort = SpotListSortStore().load(userId: auth.userId)
+        state.filter = initialFilter
+        switch kind {
+        case .prefecture(let p, _):
+            if countsView { PrefectureViewLog().record(p, userId: auth.userId) }
+        case .near:
+            location.locate()
+        default:
+            break
+        }
+    }
+}

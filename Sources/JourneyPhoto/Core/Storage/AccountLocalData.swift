@@ -46,6 +46,10 @@ enum AccountLocalData {
         RecentSongsStore(defaults: defaults).removeData(for: userId)
         // 探すの「最近の検索」（2026-11-14）
         RecentSearchesStore(defaults: defaults).removeData(for: userId)
+        // 探すの「場所から探す」が覚えたもの（県を開いた回数・最近見た観光スポット・並び・2026-12-02 札 #797）
+        PrefectureViewLog(defaults: defaults).removeData(for: userId)
+        RecentSpotsStore(defaults: defaults).removeData(for: userId)
+        SpotListSortStore(defaults: defaults).removeData(for: userId)
         // 探すの「AI に頼む」の答えの控え（2026-11-20・札 #652）
         AskHistoryStore(defaults: defaults).removeAll(userId: userId)
         // 投稿の撮影地の候補に出す「最近使った撮影地」（2026-11-16・A11）

@@ -1,16 +1,13 @@
 import Foundation
 
-/// 撮影スポットの一覧の範囲（`OfficialSpotIndexView` の `Scope`・札 #524）。
+/// 見出しで区切った観光スポットの一覧（`OfficialSpotIndexView`）の範囲（札 #524）。
 ///
-/// 2026-11-11（確かめ役の指摘）: 地図の区分（`SpotMapArea.scope`）が「すべて見る」の行き先として持つので、
-/// 画面の型の中ではなく、画面を持たない層に置く（画面の側は `typealias`）
+/// 2026-12-02 判断（札 #797・案A）: 県・季節・近くの一覧は「場所から探す」の一覧（`PlaceSpotListView`）に移した。
+/// 地図の区分（地方）の「すべて見る」は、探すの「写真｜地図」の段をやめたので無くなった。
+/// ここに残るのは、県と国の見出しで閉じた2つの一覧だけ
 enum SpotIndexScope: Hashable {
-    /// 県（探すの段の写真の札から）
-    case prefecture(String)
-    /// 地方（`PrefectureRegions.Region.name`）。探すの段の地図の札の「すべて見る」から
-    case region(String)
-    /// 日本の外の国（探すの段の写真の札から・台帳の日本語表記。2026-11-29）
-    case country(String)
-    /// 全国（段の見出しの「すべて見る」から）
+    /// 全国（「47都道府県」の「全国の一覧」・スタンプ帳の「すべて」から）。県と国の見出しで閉じた一覧
     case all
+    /// 海外の国と地域（「47都道府県」の最後の「海外」から）。国の見出しで閉じた一覧
+    case abroad
 }

@@ -163,10 +163,11 @@ final class StampBookTests: XCTestCase {
         XCTAssertTrue(StampFrame.historyKinds.isDisjoint(with: StampFrame.townKinds))
     }
 
-    /// 地方で8色。47県すべてに色があり、同じ地方は同じ色
+    /// 地方の色（8色・沖縄は九州と同じ朱のまま）。47県すべてに色があり、同じ地方は同じ色
     func testInkByRegion() {
-        XCTAssertEqual(StampInk.byRegion.count, PrefectureRegions.all.count)
+        XCTAssertEqual(StampInk.byRegion.count, PrefectureAreas.all.count)
         XCTAssertEqual(Set(StampInk.byRegion).count, 8)
+        XCTAssertEqual(StampInk.color(prefecture: "沖縄県"), StampInk.color(prefecture: "鹿児島県"), "沖縄のスタンプの色が替わった")
         for prefecture in RegionList.prefectures {
             XCTAssertNotEqual(StampInk.color(prefecture: prefecture), StampInk.abroad, "\(prefecture) に地方の色が無い")
         }

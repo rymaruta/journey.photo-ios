@@ -258,6 +258,8 @@ extension View {
     /// 流す欄で「1枚ずつ止まる」並びの印（iOS 17）
     public func scrollTargetLayout(isEnabled: Bool = true) -> ModifiedContent<Self, Mod.Layout> { ModifiedContent() }
     public func scrollTargetBehavior(_ behavior: some ScrollTargetBehavior) -> ModifiedContent<Self, Mod.Layout> { ModifiedContent() }
+    /// 流す欄の位置を、並びの id で読み書きする（iOS 17）。模型は素通し——送った先は Mac で見る
+    public func scrollPosition<ID: Hashable>(id: Binding<ID?>, anchor: UnitPoint? = nil) -> ModifiedContent<Self, Mod.Layout> { ModifiedContent() }
     /// 流す欄の中身の余白（端で止まる位置もこの内側になる・iOS 17）
     public func contentMargins(_ edges: Edge.Set = .all, _ length: CGFloat?,
                                for placement: ContentMarginPlacement = .automatic) -> ModifiedContent<Self, Mod.Layout> { ModifiedContent() }

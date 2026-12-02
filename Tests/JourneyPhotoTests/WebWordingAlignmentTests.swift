@@ -106,7 +106,9 @@ final class WebWordingAlignmentTests: XCTestCase {
             ("FirstPhotoInvite.eyebrow", FirstPhotoInvite.eyebrow),
             ("HomeSpotShelf.eyebrow", HomeSpotShelf.eyebrow("autumn")),
             ("HomeSpotShelf.eyebrow(?)", HomeSpotShelf.eyebrow("???")),
-            ("SearchSpotIndexSection.eyebrow", SearchSpotIndexSection.eyebrow),
+            ("SearchPlacesSection.eyebrow", SearchPlacesSection.eyebrow),
+            ("SearchRecentSpotsSection.eyebrow", SearchRecentSpotsSection.eyebrow),
+            ("SearchSightsSection.eyebrow", SearchSightsSection.eyebrow),
             ("SpotSwipe.eyebrowLabel", SpotSwipe.eyebrowLabel),
             ("TrunkText.customEyebrow", TrunkText.customEyebrow),
             ("TrunkWelcomeText.eyebrow", TrunkWelcomeText.eyebrow),
@@ -123,7 +125,11 @@ final class WebWordingAlignmentTests: XCTestCase {
             XCTAssertFalse(TrunkText.eyebrow(model, theirs: true).contains("TRUNK"), "人のトランクの眉が英字のまま")
         }
         XCTAssertEqual(DevelopTrips.cardEyebrow, "おかえりなさい")
-        XCTAssertEqual(SearchSpotIndexSection.eyebrow, "観光スポット", "Web のホームの段と同じ")
+        // 探すの場所の段の眉は和文（2026-12-02 札 #797 で観光スポットの段を「場所から探す」に替えた）
+        XCTAssertEqual(SearchPlacesSection.eyebrow, "場所")
+        XCTAssertEqual(SearchRecentSpotsSection.eyebrow, "最近見た")
+        XCTAssertEqual(SearchSightsSection.eyebrow, "季節")
+        XCTAssertEqual(L("場所", "PLACES", language: "en"), "PLACES")
         XCTAssertEqual(HomeSpotShelf.eyebrow("autumn"), "いまの季節は秋", "Web の「いまの季節は〜」と同じ")
         // 英語の表示は英字のまま
         XCTAssertEqual(L("いまの季節", "THIS SEASON", language: "en"), "THIS SEASON")

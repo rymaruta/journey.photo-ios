@@ -103,7 +103,7 @@ final class SearchScopeTests: XCTestCase {
         XCTAssertEqual(SearchScope.allCases.filter(\.showsPhotos), [.all, .photos, .tags, .places])
         XCTAssertNotEqual(SearchScope.people.prompt, SearchScope.photos.prompt)
         XCTAssertEqual(SearchScope.people.prompt, L("人を検索（名前）", "Search people"))
-        XCTAssertEqual(SearchScope.all.prompt, L("例: 京都 紅葉 夜", "e.g. Kyoto autumn night"))
+        XCTAssertEqual(SearchScope.all.prompt, L("場所、観光スポット、人", "Places, spots, people"))
     }
 
     /// **撮影地ではタグのチップを出さない。** 押すとタグの語が撮影地に当たり、
@@ -118,14 +118,14 @@ final class SearchScopeTests: XCTestCase {
 
     // MARK: - 段
 
-    /// 2026-11-12（案 第10章）: 撮影スポットを県から → 今日の一問 → 人気の撮影地 → おすすめ → いまの季節 →
-    /// 季節・時間帯 → 色 → 機材。無い段は飛ばす
+    /// 2026-12-02（札 #797・案A）: 近くと場所から探す → 最近見た観光スポット → 季節で探す → 今日の一問 →
+    /// みんなの写真（人気の撮影地 → おすすめ → いまの季節）→ 色 → 機材。無い段は飛ばす
     func testDiscoveryOrderFollowsBoard() {
         XCTAssertEqual(SearchDiscovery.sections(present: Set(SearchDiscovery.Section.allCases)),
-                       [.officialSpots, .quiz, .spots, .featured, .seasonal, .shootingTime, .colors, .gear])
+                       [.places, .recentSpots, .sights, .quiz, .spots, .featured, .seasonal, .colors, .gear])
         XCTAssertEqual(SearchDiscovery.sections(present: [.gear, .seasonal, .colors]),
                        [.seasonal, .colors, .gear])
-        XCTAssertEqual(SearchDiscovery.order.first, .officialSpots, "観光スポットを県から探す段が先頭でない")
+        XCTAssertEqual(SearchDiscovery.order.first, .places, "場所から探す段が先頭でない")
     }
 
     /// おすすめは**ホームと同じ塊の先頭**（owner が選んだ公開写真が多いカテゴリ）

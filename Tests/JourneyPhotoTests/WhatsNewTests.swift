@@ -392,7 +392,7 @@ final class WhatsNewTests: XCTestCase {
     /// 1.1.95（2026-11-15）: 投稿の題、説明、タグの候補を端末の AI で出す（札 #622・`PostSuggest`・`OnDeviceAI`）と、
     /// 探すで文を打つと季節と時間帯で絞り込む（札 #623 案2・`SearchSentence`）。
     /// AI の候補は Apple Intelligence が使える iPhone だけで、写真は外に送らない（Vision と `SystemLanguageModel` は端末の中で動く）。
-    /// 中黒、禁止語なし、例の文は検索欄の案内と同じ
+    /// 中黒、禁止語なし、例の文は書いたとおりに読む
     func testVersion1195() async throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -411,10 +411,11 @@ final class WhatsNewTests: XCTestCase {
         XCTAssertTrue(ai.contains("題") && ai.contains("説明") && ai.contains("タグ"), ai)
         // 使えない機種では候補を出さない（説明の「だけ」と合う。設定を書き換えず、使えない答えのときの判定で見る）
         XCTAssertFalse(OnDeviceAI.Status.unavailable("deviceNotEligible").isAvailable)
-        // 文で探す: 例の文は検索欄の案内と同じで、書いたとおり季節と時間帯に読む
+        // 文で探す: 例の文は、書いたとおり季節と時間帯に読む。
+        // 2026-12-02（札 #797・案A）: 検索欄の案内は「場所、観光スポット、人」に替えた（例の文は欄の案内ではなくなった）。
+        // 文はキーボードの「検索」で送れば今も同じに読む
         let search = v.items[1].detail.ja
         XCTAssertTrue(search.contains("「京都 紅葉 夜」"), search)
-        XCTAssertTrue(SearchScope.all.prompt.contains("京都 紅葉 夜"), SearchScope.all.prompt)
         let r = SearchSentence.readByTable("京都 紅葉 夜")
         XCTAssertEqual(r.text, "京都")
         XCTAssertEqual(r.season, .autumn)

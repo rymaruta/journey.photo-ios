@@ -178,7 +178,7 @@ final class ProfileTabColumnTests: XCTestCase {
         XCTAssertTrue(user.contains("iconColumns: true, follow: tabPager.drag"), "人のページがマイページと違う札")
         XCTAssertTrue(user.contains("control: tabPager"), "人のページの中身の横の量を札の行と分け合っていない")
 
-        for other in ["Gallery/GalleryView.swift", "Profile/ProfileTabPager.swift", "Search/SearchSpotIndexSection.swift",
+        for other in ["Gallery/GalleryView.swift", "Profile/ProfileTabPager.swift",
                       "Upload/PhotoEditView.swift", "Map/PhotoMapView.swift"] {
             XCTAssertFalse(try source(other).contains("iconColumns: true"), "\(other) まで絵と字に広げている")
         }

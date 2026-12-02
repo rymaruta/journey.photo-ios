@@ -973,9 +973,11 @@ final class CriticalFlowTests: JPUITestCase {
         let clear = app.buttons["search.clear"].firstMatch
         XCTAssertTrue(clear.waitForExistence(timeout: 5), "打っても欄の「消す」が出ない")
         clear.tap()
+        // 2026-12-02（札 #797・案A）: 最近の検索は欄を押した後の候補の中に出す
+        field.tap()
 
         let recent = app.buttons["\(word)で探す"].firstMatch
-        XCTAssertTrue(recent.waitForExistence(timeout: 5), "探した言葉が、欄を空にしても最近の検索に出ない")
+        XCTAssertTrue(recent.waitForExistence(timeout: 5), "探した言葉が、欄を空にして押しても最近の検索に出ない")
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = "最近の検索"
         shot.lifetime = .keepAlways
@@ -984,6 +986,7 @@ final class CriticalFlowTests: JPUITestCase {
         XCTAssertTrue(wait(field, "value == %@", [word], timeout: 5), "最近の言葉を押しても、その言葉で探さない")
 
         clear.tap()
+        field.tap()
         let remove = app.buttons["「\(word)」を最近の検索から消す"].firstMatch
         XCTAssertTrue(remove.waitForExistence(timeout: 5), "最近の言葉に消す印が無い")
         remove.tap()
@@ -1469,7 +1472,9 @@ final class CriticalFlowTests: JPUITestCase {
     }
 
     /// A10: 探すの範囲のチップは字を打ってから出る。明朝の「探す」は字を打つと畳む。
-    /// 0件はキーボードの上に「見つかりませんでした」と「地図で撮影地を探す」
+    /// 0件は「見つかりませんでした」と「地図で撮影地を探す」。
+    /// 2026-12-02（札 #797・案A）: 打っている間は候補（「合う場所と観光スポットはありません」と出口）。
+    /// キーボードの「検索」で送ると、今までの結果（0件の文と地図への出口・範囲のチップ）
     func testSearchHeaderAndZeroHit() {
         let app = launch()
         tab(app, 1)
@@ -1478,8 +1483,12 @@ final class CriticalFlowTests: JPUITestCase {
         let title = app.staticTexts["search.title"].firstMatch
         XCTAssertTrue(title.waitForExistence(timeout: 5), "頭にいる間は明朝の「探す」を出す")
         XCTAssertFalse(app.buttons["search.scope.people"].firstMatch.exists, "字を打つ前から範囲のチップが出ている")
-        // 2026-11-21 判断（札 #675）: 探すは打つたびに結果を出す（AI を呼ばないので、送るまで待たない）
         enter("zzzz-no-photo-result", into: field, "探すの欄")
+        XCTAssertTrue(app.descendants(matching: .any)["search.suggest.empty"].firstMatch.waitForExistence(timeout: 20),
+                      "打っている間に合う物が無いと言わない")
+        XCTAssertTrue(app.buttons["search.suggest.empty.prefectures"].firstMatch.exists, "0件の候補に47都道府県への出口が無い")
+        XCTAssertFalse(app.buttons["search.scope.people"].firstMatch.exists, "打っている間に範囲のチップを出した")
+        field.typeText("\n")
         let toMap = app.buttons["search.emptyMap"].firstMatch
         XCTAssertTrue(toMap.waitForExistence(timeout: 20), "0件でも「地図で撮影地を探す」が出ない")
         XCTAssertTrue(app.buttons["search.scope.people"].firstMatch.waitForExistence(timeout: 5), "字を打っても範囲のチップが出ない")
@@ -1492,6 +1501,164 @@ final class CriticalFlowTests: JPUITestCase {
         XCTAssertGreaterThanOrEqual(toMap.frame.height, 44, "「地図で撮影地を探す」の当たりが 44pt 未満")
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = "A10-探す（0件）"
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
+    // MARK: - 探す: 場所から探す（札 #797・2026-12-02・案A）
+
+    /// 積んだ画面から1つ戻る（標準の戻るボタン → 左端から払う）
+    private func goBack(_ app: XCUIApplication) {
+        let standard = app.navigationBars.buttons["BackButton"].firstMatch
+        if standard.exists, standard.isHittable {
+            standard.tap()
+            return
+        }
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5))
+            .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5)))
+    }
+
+    /// 探すから県の一覧を開く。最初の画面の札に無い月は「47都道府県から選ぶ」から
+    private func openPrefecture(_ app: XCUIApplication, _ prefecture: String) {
+        tab(app, 1)
+        let tile = app.buttons["search.place.\(prefecture)"].firstMatch
+        if tile.waitForExistence(timeout: 20), tile.isHittable {
+            tile.tap()
+        } else {
+            let all = app.buttons["search.prefectures"].firstMatch
+            XCTAssertTrue(all.waitForExistence(timeout: 10), "「47都道府県から選ぶ」が無い")
+            reveal(all, in: app, "「47都道府県から選ぶ」")
+            all.tap()
+            let grid = app.buttons["prefectures.tile.\(prefecture)"].firstMatch
+            XCTAssertTrue(grid.waitForExistence(timeout: 15), "47都道府県の画面に\(prefecture)の札が無い")
+            grid.tap()
+        }
+        XCTAssertTrue(app.descendants(matching: .any)["placeList.header"].firstMatch.waitForExistence(timeout: 30),
+                      "\(prefecture)の札を押しても県の一覧が開かない")
+    }
+
+    /// **探す → 北海道 → 冬 → 観光スポット → 行きたい → 戻る**（札 #797）。
+    /// 戻ったら、選んだ季節のチップと見ていた行がそのまま。行きたいは「行きたい場所に入れました」と「見る」、
+    /// もう一度押すと「元に戻す」（確かめのダイアログは出さない）
+    func testSearchPlaceToWishAndBack() {
+        let app = launch()
+        // ログインしていない人で見る（行きたい場所は端末に残るだけ・見本の通信は保存の口を持たない。地図の札の試験と同じ・回 2080）
+        _ = signOutToForm(app)
+        openPrefecture(app, "北海道")
+        let row = app.buttons.matching(identifier: "placeList.row").firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 30), "北海道の一覧に観光スポットが並ばない")
+        let winter = app.buttons["placeList.chip.season.winter"].firstMatch
+        XCTAssertTrue(winter.waitForExistence(timeout: 10), "冬のチップが無い（冬の案内がある観光スポットが0件？）")
+        winter.tap()
+        XCTAssertTrue(wait(winter, "isSelected == true", timeout: 5), "冬のチップを押しても選ばれない")
+        let picked = app.buttons.matching(identifier: "placeList.row").firstMatch
+        XCTAssertTrue(picked.waitForExistence(timeout: 10), "冬で絞ると行が無い")
+        let name = picked.label
+        picked.tap()
+
+        let wish = app.buttons["spot.official.wish"].firstMatch
+        XCTAssertTrue(wish.waitForExistence(timeout: 20), "観光スポットの頁に「行きたい」が無い")
+        wish.tap()
+        let added = app.staticTexts.containing(NSPredicate(format: "label BEGINSWITH %@", "行きたい場所に入れました")).firstMatch
+        XCTAssertTrue(added.waitForExistence(timeout: 10), "「行きたい場所に入れました」と知らせない")
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier == 'toast.action' AND label == '見る'")).firstMatch.exists,
+                      "知らせに「見る」が無い")
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "探す-行きたい（入れた）"
+        shot.lifetime = .keepAlways
+        add(shot)
+        // もう一度押すと外れ、「元に戻す」（ダイアログは出さない）
+        wish.tap()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier == 'toast.undo' AND label == '元に戻す'"))
+            .firstMatch.waitForExistence(timeout: 10), "外したのに「元に戻す」が無い")
+        XCTAssertEqual(app.alerts.count, 0, "確かめのダイアログを出した")
+
+        goBack(app)
+        XCTAssertTrue(app.descendants(matching: .any)["placeList.header"].firstMatch.waitForExistence(timeout: 10), "一覧に戻らない")
+        XCTAssertTrue(app.buttons["placeList.chip.season.winter"].firstMatch.isSelected, "戻ったら冬のチップが外れた")
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier == 'placeList.row' AND label BEGINSWITH %@", name))
+            .firstMatch.exists, "戻ったら見ていた行が無い")
+    }
+
+    /// **47都道府県 → 地方のチップ「沖縄」→ 沖縄県 → 一覧**。流すと今の地方のチップに印が移る（札 #797）
+    func testPrefectureGridJumpsToOkinawa() {
+        let app = launch()
+        tab(app, 1)
+        let all = app.buttons["search.prefectures"].firstMatch
+        XCTAssertTrue(all.waitForExistence(timeout: 20), "「47都道府県から選ぶ」が無い")
+        reveal(all, in: app, "「47都道府県から選ぶ」")
+        all.tap()
+        let hokkaido = app.buttons["prefectures.jump.北海道"].firstMatch
+        XCTAssertTrue(hokkaido.waitForExistence(timeout: 15), "地方へ跳ぶチップが無い")
+        XCTAssertTrue(hokkaido.isSelected, "開いたときに北海道のチップに印が無い")
+        // 指で下へ流すと、印が北海道から次の地方へ移る
+        for _ in 0..<3 { app.swipeUp(velocity: .slow) }
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertTrue(wait(hokkaido, "isSelected == false", timeout: 5), "流しても印が北海道に残る")
+        // 地方のチップ「沖縄」で跳ぶ。画面の外のチップは `isHittable` が落ちる（回 2080）ので、枠が画面の中に来るまで帯を左へ送る
+        let okinawaChip = app.buttons["prefectures.jump.沖縄"].firstMatch
+        XCTAssertTrue(okinawaChip.waitForExistence(timeout: 5))
+        let width = app.windows.firstMatch.frame.width
+        var pushes = 0
+        let chips = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'prefectures.jump.'"))
+        while okinawaChip.frame.maxX > width, pushes < 4 {
+            // 画面の中にあるチップの上で左へ払う（帯ごと送る）
+            if let visible = chips.allElementsBoundByIndex.first(where: { $0.frame.minX >= 0 && $0.frame.maxX <= width }) {
+                let start = visible.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+                start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: -200, dy: 0)))
+            }
+            Thread.sleep(forTimeInterval: 0.5)
+            pushes += 1
+        }
+        // 帯が止まってから押す（流れている帯への1回目の指は、帯を止めるだけでボタンに届かない）
+        var last = okinawaChip.frame
+        for _ in 0..<6 {
+            Thread.sleep(forTimeInterval: 0.3)
+            let now = okinawaChip.frame
+            if now == last { break }
+            last = now
+        }
+        let tileQuery = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'prefectures.tile.'"))
+        func tilePlaces() -> [String] {
+            tileQuery.allElementsBoundByIndex.map { "\($0.identifier)@\(Int($0.frame.minY))" }
+        }
+        // 押す前と押した後の札の位置を数で残す（回 2107、2122 で外した・CLAUDE.md の直し方）
+        print("measured prefectureJump chip=\(okinawaChip.frame) pushes=\(pushes) before=\(tilePlaces())")
+        okinawaChip.tap()
+        let okinawa = app.buttons["prefectures.tile.沖縄県"].firstMatch
+        let window = app.windows.firstMatch.frame
+        // 地方の段は遅延させない並びなので、沖縄県の札は画面の外でも木にある。**画面の中に来たか**で着いたかを見る
+        let onScreen = NSPredicate { _, _ in
+            okinawa.exists && window.contains(CGPoint(x: okinawa.frame.midX, y: okinawa.frame.midY))
+        }
+        let arrived = XCTWaiter().wait(for: [expectation(for: onScreen, evaluatedWith: NSObject())], timeout: 10) == .completed
+        print("measured prefectureJump arrived=\(arrived) selected=\(okinawaChip.isSelected) after=\(tilePlaces())")
+        XCTAssertTrue(arrived, "沖縄のチップで沖縄県の札へ跳ばない")
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertTrue(window.contains(CGPoint(x: okinawa.frame.midX, y: okinawa.frame.midY)), "沖縄県の札が画面に出ない")
+        XCTAssertTrue(wait(okinawaChip, "isSelected == true", timeout: 5), "沖縄へ跳んでも沖縄のチップに印が移らない")
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "探す-47都道府県（沖縄へ跳んだ）"
+        shot.lifetime = .keepAlways
+        add(shot)
+        okinawa.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["placeList.header"].firstMatch.waitForExistence(timeout: 20),
+                      "沖縄県の札を押しても一覧が開かない")
+    }
+
+    /// 大きな文字では場所の札を2列にして、名前を切らない（札 #797・案の「大きな文字」）
+    func testPlaceTilesTwoColumnsWithLargeText() {
+        let app = launch(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXL"])
+        tab(app, 1)
+        let tiles = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'search.place.'"))
+        XCTAssertTrue(tiles.firstMatch.waitForExistence(timeout: 20), "場所の札が無い")
+        let first = tiles.element(boundBy: 0).frame, second = tiles.element(boundBy: 1).frame
+        let third = tiles.element(boundBy: 2).frame
+        print("measured placeTiles large first=\(first) second=\(second) third=\(third)")
+        XCTAssertEqual(first.minY, second.minY, accuracy: 1, "1段目に2枚並ばない")
+        XCTAssertGreaterThan(third.minY, first.maxY - 1, "大きな文字でも3列のまま")
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "探す-場所の札（大きな文字）"
         shot.lifetime = .keepAlways
         add(shot)
     }

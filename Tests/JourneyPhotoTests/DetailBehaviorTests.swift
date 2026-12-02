@@ -211,9 +211,6 @@ final class DetailBehaviorTests: XCTestCase {
     func testFailureBannerHidesWhileOffline() {
         XCTAssertFalse(DMOfflineStrip.showsFailure(offline: true), "圏外の帯と失敗の帯を重ねている")
         XCTAssertTrue(DMOfflineStrip.showsFailure(offline: false))
-        // 探すの観光スポットの段と同じ答え
-        XCTAssertEqual(DMOfflineStrip.showsFailure(offline: true),
-                       SearchSpotIndexSection.shows(load: .failed, offline: true))
     }
 
     /// 探すの人・写真の「読み込めませんでした」の帯も、圏外なら出さない（上の圏外の帯と重ねない・2026-11-30 確かめ役）。
