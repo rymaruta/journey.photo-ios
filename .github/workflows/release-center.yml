@@ -128,8 +128,10 @@ jobs:
     needs: plan
     # The called Mac jobs put XCTest screenshots to a private S3 bucket via GitHub OIDC
     # (Tools/upload-shots.sh). A called workflow cannot ask for more than this job grants.
+    # actions: read は、同じ sha のビルドだけの回が組んだ品を探して落とすため（ios-testflight.yml の shard-plan・pre・ui・2026-12-02 札 #811）
     permissions:
       contents: write
+      actions: read
       id-token: write
     uses: ./.github/workflows/ios-testflight.yml
     with:

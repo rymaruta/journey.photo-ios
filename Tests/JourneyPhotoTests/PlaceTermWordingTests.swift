@@ -20,23 +20,31 @@ final class PlaceTermWordingTests: XCTestCase {
 
     /// `L("日本語"` の日本語の部分だけを、ファイル:行 と一緒に返す
     private func japaneseStrings(in file: URL) throws -> [(at: String, text: String)] {
-        let lines = try String(contentsOf: file, encoding: .utf8).components(separatedBy: "\n")
-        let pattern = try NSRegularExpression(pattern: #"L\("((?:[^"\\]|\\.)*)""#)
+        Self.japaneseStrings(name: file.lastPathComponent, text: try String(contentsOf: file, encoding: .utf8))
+    }
+
+    private static func japaneseStrings(name: String, text: String) -> [(at: String, text: String)] {
+        // 字の並びは固定なので、作れないことは無い
+        let pattern = try! NSRegularExpression(pattern: #"L\("((?:[^"\\]|\\.)*)""#)
         var out: [(String, String)] = []
-        for (i, line) in lines.enumerated() {
+        for (i, line) in text.components(separatedBy: "\n").enumerated() where line.contains("L(\"") {
+            // `L("` の無い行には当たらない（探す前に飛ばす・札 #811。拾うものは前と同じ）
             let range = NSRange(line.startIndex..., in: line)
             for match in pattern.matches(in: line, range: range) {
                 guard let r = Range(match.range(at: 1), in: line) else { continue }
-                out.append(("\(file.lastPathComponent):\(i + 1)", String(line[r])))
+                out.append(("\(name):\(i + 1)", String(line[r])))
             }
         }
         return out
     }
 
+    /// 全部のソースの `L("…")`。3つの試験が使うので、テストの1回の流れで1回だけ拾う（`AppSources`・札 #811）
+    private static let allJapanese: Result<[(at: String, text: String)], any Error> = Result(catching: {
+        try AppSources.swiftFiles().flatMap { japaneseStrings(name: $0.name, text: $0.text) }
+    })
+
     private func allJapaneseStrings() throws -> [(at: String, text: String)] {
-        let files = FileManager.default.enumerator(at: sourcesRoot, includingPropertiesForKeys: nil)!
-            .compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" }
-        return try files.flatMap { try japaneseStrings(in: $0) }
+        try Self.allJapanese.get()
     }
 
     /// 古い呼び名を画面に出すのではなく、直すために書いた字
@@ -44,15 +52,13 @@ final class PlaceTermWordingTests: XCTestCase {
 
     /// 公式の頁・一覧の古い呼び名「撮影スポット」が、画面の文（コードの文字列）に戻ってこない（1.1.84 で替えた）
     func testOldOfficialSpotNameIsGone() throws {
-        let files = FileManager.default.enumerator(at: sourcesRoot, includingPropertiesForKeys: nil)!
-            .compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" }
         var left: [String] = []
-        for file in files {
-            let text = try String(contentsOf: file, encoding: .utf8)
+        for file in try AppSources.swiftFiles() {
+            let text = file.text
             // 古い呼び名の無いファイルは、どの文字列にも無い（文字列を拾う前に飛ばす・札 #610）
             guard text.contains("撮影スポット") else { continue }
             for literal in NoMiddleDotSweepTests.literals(text) where literal.contains("撮影スポット") {
-                let key = "\(file.lastPathComponent): \(literal)"
+                let key = "\(file.name): \(literal)"
                 // 古い呼び名を直す側の字（端末の AI の答えの「撮影スポット」を「観光スポット」に替える・#622）
                 if Self.allowedOldName.contains(key) { continue }
                 left.append(key)

@@ -96,21 +96,26 @@ jobs:
           XCODE_LOG=build/logs/xcodebuild-build.log bash Tools/xcode-test.sh build
 
       - name: ビルド成果物を圧縮
-        run: |
-          set -euo pipefail
-          products="$(find "$HOME/Library/Developer/Xcode/DerivedData" -maxdepth 3 -type d -path '*/JourneyPhoto-*/Build/Products' | head -1)"
-          python3 Tools/test-products.py pack "$products" build/test-products.tar
-          ls -la build/test-products.tar
+        run: python3 Tools/test-products.py pack derived build/test-products/test-products.tar
 
+      # 組んだ品（test-products）と割り振り（ui-plan）は別の成果物（`mac-test-part` がそれぞれ落とす・2026-12-02 札 #811）
       - name: ビルド成果物をアップロード
         uses: actions/upload-artifact@v7
         with:
           name: test-products
           path: |
-            build/test-products.tar
-            build/ui-plan
+            build/test-products/test-products.tar
+            build/test-products/xcode.txt
           retention-days: 1
           compression-level: 1
+          if-no-files-found: error
+
+      - name: 流す試験の一覧をアップロード
+        uses: actions/upload-artifact@v7
+        with:
+          name: ui-plan
+          path: build/ui-plan
+          retention-days: 1
           if-no-files-found: error
 
   perf:

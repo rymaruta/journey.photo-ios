@@ -16,18 +16,15 @@ import XCTest
 final class PrepareOffMainTests: XCTestCase {
 
     func testEveryPrepareCallRunsInADetachedTask() throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let sources = root.appendingPathComponent("Sources/JourneyPhoto")
-        let files = try XCTUnwrap(FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil))
-            .compactMap { $0 as? URL }
-            .filter { $0.pathExtension == "swift" && $0.lastPathComponent != "ImagePreparer.swift" }
+        // ソースは1回だけ読んで、ほかの見張りと使い回す（`AppSources`・札 #811）
+        let files = try AppSources.swiftFiles().filter { $0.name != "ImagePreparer.swift" }
         var calls = 0
         for file in files {
-            let source = try String(contentsOf: file, encoding: .utf8)
-            for call in Self.prepareCalls(in: source) {
+            // 呼び出しの字の無いファイルには、呼び出しが無い（注記を外しても字は増えない）。1字ずつたどる前に飛ばす（札 #811）
+            guard file.text.contains(Self.needle) else { continue }
+            for call in Self.prepareCalls(in: file.text) {
                 calls += 1
-                XCTAssertTrue(call.offMain, "\(file.lastPathComponent):\(call.line) が画面の処理の上で画像を整えている")
+                XCTAssertTrue(call.offMain, "\(file.name):\(call.line) が画面の処理の上で画像を整えている")
             }
         }
         XCTAssertGreaterThanOrEqual(calls, 5, "呼び出しを見つけられていない（探し方が古い）")
@@ -68,6 +65,8 @@ final class PrepareOffMainTests: XCTestCase {
         XCTAssertEqual(Self.prepareCalls(in: onMain).map(\.offMain), [false], "ただの Task（画面の処理の上）で通した")
     }
 
+    static let needle = "ImagePreparer.prepare("
+
     /// `ImagePreparer.prepare(` の呼び出しごとに、行と「detached のブロックの中か」
     static func prepareCalls(in source: String) -> [(line: Int, offMain: Bool)] {
         // `//` から行末を外す（行頭か空白の後ろの `//` だけ。URL の `https://` は残す）
@@ -84,7 +83,7 @@ final class PrepareOffMainTests: XCTestCase {
             return String(line[..<cut])
         }.joined(separator: "\n")
         let chars = Array(code)
-        let needle = Array("ImagePreparer.prepare(")
+        let needle = Array(Self.needle)
         var result: [(Int, Bool)] = []
         var i = 0
         while i + needle.count <= chars.count {

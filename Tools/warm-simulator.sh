@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 #
 # テストの前に、シミュレーターを起動し、組んだアプリを1回起動して閉じる（2026-10-31・#429 の試し）。
-# 分けて流す回の UI の組（`.github/actions/mac-test-part/action.yml`）と、単体の段の頭（`Tools/xcode-test.sh unit`・
-# 2026-11-28・札 #610。lockdown の 120秒待ちと通知の最初の1回の遅さを、起動しきってから流して避ける）が呼ぶ。
+# 分けて流す回の UI の組（`.github/actions/mac-test-part/action.yml`）と、App Store 用の絵の回の UI の段（`Tools/xcode-test.sh ui`・
+# 2026-11-29・札 #604）が呼ぶ。単体の段（2026-11-28・札 #610 から温めていた）は、2026-12-02（札 #811）から起動を待つだけにした
+# （アプリを入れるのが xcodebuild と2回になっていた・`Tools/boot-simulator.sh`・`Tools/xcode-test.sh` の注記）。
+# 起こすのは `Tools/boot-simulator.sh wait` と同じ（起こし始めていれば、待つだけ）
 #
 #     DEVICE="iPhone 17 Pro Max" bash Tools/warm-simulator.sh build/products
 #
@@ -35,8 +37,7 @@ now() { python3 -c 'import time; print(time.time())'; }
 since() { python3 -c "import sys; print(f'{float(sys.argv[2]) - float(sys.argv[1]):.1f}')" "$1" "$(now)"; }
 
 t0="$(now)"
-xcrun simctl boot "$DEVICE" 2>/dev/null || true
-xcrun simctl bootstatus "$DEVICE" -b >/dev/null 2>&1 || true
+DEVICE="$DEVICE" bash "$(dirname "$0")/boot-simulator.sh" wait
 boot="$(since "$t0")"
 
 t1="$(now)"

@@ -2,7 +2,9 @@
 """組んだテストの品（`build-for-testing` の出来上がり）を、別の Mac に渡すために包む・ほどく（2026-10-31・#429）。
 
     python3 Tools/test-products.py pack <Build/Products> <包み.tar>   # 包む（xctestrun が指す品だけ）
+    python3 Tools/test-products.py pack derived <包み.tar>            # 置き場は DerivedData の JourneyPhoto-*/Build/Products
     python3 Tools/test-products.py unpack <包み.tar> <置き場>          # ほどいて、xctestrun の置き場を出す
+    python3 Tools/test-products.py reuse <repo> <sha>                # 同じ sha のビルドだけの回の品があれば、その run の id
 
 **なぜ渡すか**: UI テストを3台の Mac に分けて同時に流す（`ios-testflight.yml`）。各台で組み直すと
 控えから戻す 2 分＋組む 6 分（run 778 の実測）がかかる。組むのは1回にして、組んだ品を成果物で渡す。
@@ -13,9 +15,20 @@
 **包むのは xctestrun が指す品だけ**: `__TESTROOT__/…` で書かれた道（アプリ・テストの束・テストの実行役）を
 xctestrun から読み、その最上位の束だけを包む（パッケージの中間物 `.o`・`.swiftmodule` は運ばない）。
 xctestrun 自体は `__TESTROOT__` を自分の置き場として読むので、同じ並びでほどけばそのまま動く。
+
+包むときは、組んだ Xcode の版（`DEVELOPER_DIR` の `Xcode_<版>.app`）を包みの隣の `xcode.txt` に書く
+（流す台が同じ版を選ぶ・`.github/actions/mac-test-part`）。
+
+**ビルドだけの回の品を使い回す**（2026-12-02 判断・札 #811）: テストの回の前に、同じ sha の「ビルドだけの回」（`screens=build`）を
+必ず通す決まり（CLAUDE.md）なので、同じものを2回組んでいた（テストの回の控えから戻す約 4 分＋組む 7〜11 分・run 2104・2120）。
+ビルドだけの回が組んだ品を成果物 `test-products`（1日で消える）に置き、テストの回は `reuse` で見つけたらそれを落として流す。
+見つからなければ（ビルドだけの回がまだ・落ちた・`size` の回・1日を過ぎた・GitHub に問い合わせられない）今までどおり組む
 """
+import json
+import os
 import pathlib
 import plistlib
+import re
 import subprocess
 import sys
 
@@ -23,6 +36,8 @@ ROOT_MARK = "__TESTROOT__/"
 # 品の道を書く鍵だけを見る。環境変数（`DYLD_FRAMEWORK_PATH: __TESTROOT__/Debug-iphonesimulator:…`）は
 # 置き場の全体を指すので拾わない（拾うとパッケージの中間物まで丸ごと運ぶ）
 PRODUCT_KEYS = {"TestHostPath", "TestBundlePath", "UITargetAppPath", "DependentProductPaths"}
+# 回の名前（`ios-testflight.yml` の run-name。`Tools/wait-mac-run.sh` も同じ名前で見分ける）
+BUILD_ONLY_TITLE = "ビルドだけ"
 
 
 def referenced(value, out, key=None):
@@ -52,7 +67,24 @@ def bundles(paths):
     return sorted(t for t in tops if not any(t != o and t.startswith(o + "/") for o in tops))
 
 
+def derived_products():
+    """`Tools/xcode-test.sh build` が組んだ置き場（DerivedData の JourneyPhoto-*/Build/Products）。無ければ空"""
+    found = sorted((pathlib.Path.home() / "Library/Developer/Xcode/DerivedData").glob("JourneyPhoto-*/Build/Products"))
+    return found[0] if found else ""
+
+
+def xcode_version(developer_dir):
+    """`/Applications/Xcode_27.2.0.app/Contents/Developer` → `27.2.0`（読めなければ空・`Tools/select-xcode.sh` と同じ読み方）"""
+    found = re.search(r"/Xcode_([0-9]+(?:\.[0-9]+)*)\.app(?:/|$)", developer_dir or "")
+    return found.group(1) if found else ""
+
+
 def pack(products, tarball):
+    if products == "derived":
+        products = derived_products()
+        if not products:
+            print("::error::DerivedData に組んだ品（JourneyPhoto-*/Build/Products）がありません", file=sys.stderr)
+            return 1
     products = pathlib.Path(products)
     runs = sorted(products.glob("*.xctestrun"))
     if len(runs) != 1:
@@ -66,8 +98,12 @@ def pack(products, tarball):
         print(f"::error::xctestrun が指す品が見つかりません: {missing or '（0件）'}", file=sys.stderr)
         return 1
     print("包む: " + " / ".join([runs[0].name, *items]))
-    subprocess.run(["tar", "-cf", str(pathlib.Path(tarball).resolve()), runs[0].name, *items],
-                   cwd=products, check=True)
+    tarball = pathlib.Path(tarball).resolve()
+    tarball.parent.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["tar", "-cf", str(tarball), runs[0].name, *items], cwd=products, check=True)
+    version = xcode_version(os.environ.get("DEVELOPER_DIR", ""))
+    (tarball.parent / "xcode.txt").write_text(version + "\n", encoding="utf-8")
+    print(f"組んだ Xcode: {version or '（読めない）'}")
     return 0
 
 
@@ -83,11 +119,43 @@ def unpack(tarball, dest):
     return 0
 
 
+def github(path):
+    """GitHub の REST を読む（`gh api`）。読めなければ None（使い回さずに組む側に倒す）"""
+    run = subprocess.run(["gh", "api", path], capture_output=True, text=True)
+    if run.returncode != 0:
+        print(f"::warning::{path} が読めませんでした（組んだ品を使い回さずに組みます）: {run.stderr.strip()[:200]}",
+              file=sys.stderr)
+        return None
+    try:
+        return json.loads(run.stdout or "{}")
+    except ValueError:
+        return None
+
+
+def reuse(repo, sha, api=github):
+    """同じ sha の「ビルドだけ」の回で、成功して成果物 `test-products` が消えていないものの run の id（新しい順で最初）。
+    無ければ空"""
+    if not re.fullmatch(r"[0-9a-f]{40}", sha or "") or not re.fullmatch(r"[\w.-]+/[\w.-]+", repo or ""):
+        return ""
+    runs = api(f"repos/{repo}/actions/workflows/ios-testflight.yml/runs?head_sha={sha}&status=success&per_page=20")
+    for run in (runs or {}).get("workflow_runs", []):
+        if run.get("display_title") != BUILD_ONLY_TITLE or run.get("head_sha") != sha:
+            continue
+        artifacts = api(f"repos/{repo}/actions/runs/{run['id']}/artifacts?name=test-products")
+        if any(a.get("name") == "test-products" and not a.get("expired")
+               for a in (artifacts or {}).get("artifacts", [])):
+            return str(run["id"])
+    return ""
+
+
 def main():
     if len(sys.argv) == 4 and sys.argv[1] == "pack":
         return pack(sys.argv[2], sys.argv[3])
     if len(sys.argv) == 4 and sys.argv[1] == "unpack":
         return unpack(sys.argv[2], sys.argv[3])
+    if len(sys.argv) == 4 and sys.argv[1] == "reuse":
+        print(reuse(sys.argv[2], sys.argv[3]))
+        return 0
     print(__doc__, file=sys.stderr)
     return 2
 

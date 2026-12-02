@@ -472,26 +472,50 @@ if testflight_yml.exists() and pr_yml.exists():
         fail(f"ios-testflight.yml の「{MARK}」の if が変わっています（絞った回にも付きうる）: {mark.group(1).strip()}")
     # **別々の Mac に分けて流す回の印**（2026-10-31・#429）。「まとめ」の job の同じ名前の段で、
     # 単体・先に流す分・分けた組の**全部**が success のときだけ付く。`always()` や `|| …` を足すと、落ちた回にも付く
-    FINISH_MARK_IF = ("needs.test-build.result == 'success' && needs.pre.result == 'success'"
-                      " && needs.ui.result == 'success'")
+    # 2026-12-02（札 #811）: 組んだ品はビルドだけの回の物を使い回すことがある（「テスト用ビルドを準備」が skipped）。
+    # 先に流す分（単体を含む）が通った＝品があって流れたので、印は先に流す分と分けた組の両方が success のときだけ
+    FINISH_MARK_IF = "needs.pre.result == 'success' && needs.ui.result == 'success'"
     marks = re.findall(r"- name: " + re.escape(MARK) + r"\n\s+if: \$\{\{(.+?)\}\}\s*\n", flow)
     if len(marks) != 2 or marks[1].strip() != FINISH_MARK_IF:
         fail(f"ios-testflight.yml の「まとめ」の「{MARK}」の if が変わっています（分けた組が落ちても付きうる）: {marks[1:]}")
-    # 分けた組は、単体と先に流す分の両方を待つ（`needs: [test-build, pre]`・job の if を足さない＝どれかが落ちたら skipped）
+    # 分けた組は、単体と先に流す分の両方を待つ（`needs` に test-build と pre）。job の if は全部の回（split）と
+    # 「先に流す分が success」だけ（`always()` や `|| …` を足すと、単体が落ちても分けた組が走る）
     ui_job = re.search(r"^  ui:\n(.*?)(?=^  \w[\w-]*:\n|\Z)", flow, re.M | re.S)
-    if not ui_job or "needs: [test-build, pre]" not in ui_job.group(1) or re.search(r"^    if:", ui_job.group(1), re.M):
-        fail("ios-testflight.yml の `ui`（分けた組）が、単体テストと先に流す分の両方を待っていません（needs: [test-build, pre]・if なし）")
+    UI_IF = "${{ !cancelled() && needs.shard-plan.outputs.split == 'true' && needs.pre.result == 'success' }}"
+    if not ui_job or "needs: [shard-plan, test-build, pre]" not in ui_job.group(1) \
+            or re.findall(r"^    if: (.+)$", ui_job.group(1), re.M) != [UI_IF]:
+        fail("ios-testflight.yml の `ui`（分けた組）が、単体テストと先に流す分の両方を待っていません"
+             f"（needs: [shard-plan, test-build, pre]・if: {UI_IF}）")
     else:
         # 組の数は `--plan <数>` と matrix で揃える（ずれると、流れない組・空の組ができる）
         parts = re.search(r"part: \[([0-9, ]+)\]", ui_job.group(1))
         plan_n = re.search(r"pick-ui-tests\.py --plan (\d+) ", flow)
         if not parts or not plan_n or [int(x) for x in parts.group(1).split(",")] != list(range(1, int(plan_n.group(1)) + 1)):
             fail("ios-testflight.yml の分けた組の matrix と `pick-ui-tests.py --plan <数>` の数が揃っていません")
-    # **分けて流すかの決め方は1か所**（2026-10-31・見直しの指摘）。`build` の job と「分けて流すかを決める」の
-    # job が同じ `--sharded` を呼び、「テストの品を組む」はその答えだけで走る（式を2つ書くとずれる）
-    if len(re.findall(r'pick-ui-tests\.py --sharded "\$\{SUBMIT:-\}" "\$\{STORE_SHOTS:-\}" "\$\{SCREENS:-\}"', flow)) != 2 \
-            or "if: ${{ needs.shard-plan.outputs.sharded == 'true' }}" not in flow:
-        fail("ios-testflight.yml の「分けて流すか」が `pick-ui-tests.py --sharded` の1か所で決まっていません")
+    # **どの job を流すかの決め方は1か所**（2026-10-31・見直しの指摘。2026-12-02 に `--jobs` へまとめた・札 #811）。
+    # 「UIテストの分割実行を判定」だけが `--jobs` を呼び、`build` の job もその答え（needs.shard-plan.outputs）を読む（式を2つ書くとずれる）
+    if len(re.findall(r'pick-ui-tests\.py --jobs "\$\{SUBMIT:-\}" "\$\{STORE_SHOTS:-\}" "\$\{SCREENS:-\}"', flow)) != 1 \
+            or "--sharded" in flow or "steps.scope.outputs.sharded" in flow \
+            or "if: ${{ needs.shard-plan.outputs.sharded == 'true' && needs.shard-plan.outputs.products-run == '' }}" not in flow \
+            or "if: ${{ inputs.screens != 'build' && needs.shard-plan.outputs.build-job == 'true' }}" not in flow:
+        fail("ios-testflight.yml の「分けて流すか」が `pick-ui-tests.py --jobs` の1か所で決まっていません")
+    # **設定の検査は Mac を動かす前に Linux で**（2026-12-02・札 #811）。Mac の job はどれも「UIテストの分割実行を判定」を待つ
+    plan_job = re.search(r"^  shard-plan:\n(.*?)(?=^  \w[\w-]*:\n|\Z)", flow, re.M | re.S)
+    plan_body = plan_job.group(1) if plan_job else ""
+    if "runs-on: ubuntu-latest" not in plan_body or "run: python3 Tools/check-config.py" not in plan_body \
+            or flow.count("python3 Tools/check-config.py") != 1:
+        fail("ios-testflight.yml の設定の検査（Tools/check-config.py）が、Linux の「UIテストの分割実行を判定」の1か所にありません")
+    for job in ("build", "test-build", "pre", "ui"):
+        body = re.search(r"^  " + job + r":\n(.*?)(?=^  \w[\w-]*:\n|\Z)", flow, re.M | re.S)
+        needs = re.search(r"^    needs: (.+)$", body.group(1), re.M) if body else None
+        if not needs or "shard-plan" not in needs.group(1):
+            fail(f"ios-testflight.yml の job「{job}」が「UIテストの分割実行を判定」（設定の検査）を待っていません")
+    # **ビルドだけの回の品を使い回す**（2026-12-02・札 #811）: ビルドだけの回が包んで置き、テストの回が探して落とす
+    only_job = re.search(r"^  build-only:\n(.*?)(?=^  \w[\w-]*:\n|\Z)", flow, re.M | re.S)
+    only_body = only_job.group(1) if only_job else ""
+    if "python3 Tools/test-products.py pack derived" not in only_body or "name: test-products" not in only_body \
+            or 'python3 Tools/test-products.py reuse "$GITHUB_REPOSITORY" "$GITHUB_SHA"' not in plan_body:
+        fail("ios-testflight.yml のビルドだけの回が組んだ品を置いていないか、テストの回がそれを探していません（札 #811）")
     # 数える側の jq の `select(...)` は**印の名前の完全一致だけ**
     selects = re.findall(r"select\((\.name[^|]*?)\)\s*\|", pr_flow)
     if selects != [f'.name == "{MARK}"']:
@@ -609,13 +633,15 @@ if testflight_yml.exists() and pr_yml.exists():
         # 組む段の間に起こすと、初めての起動の重い仕事とぶつかって組む段が 3倍に延びた（run 1886）
         if any(line.startswith("xcrun simctl") for line in seen["build"]):
             fail(f"Tools/xcode-test.sh build がシミュレーターに触っています（組む段が延びる・run 1886）: {seen['build']}")
-        for key in ("unit", "store"):
+        for key, heads in (("unit", ("xcrun simctl bootstatus iPhone Test", "xcodebuild ")),
+                           ("store", ("xcrun simctl bootstatus iPhone Test", "xcrun simctl install iPhone Test", "xcodebuild "))):
             got = seen[key]
-            firsts = [next((i for i, line in enumerate(got) if line.startswith(head)), -1)
-                      for head in ("xcrun simctl bootstatus iPhone Test", "xcrun simctl install iPhone Test",
-                                   "xcodebuild ")]
+            firsts = [next((i for i, line in enumerate(got) if line.startswith(head)), -1) for head in heads]
             if -1 in firsts or firsts != sorted(firsts):
-                fail(f"Tools/xcode-test.sh {key} が、起動しきるのを待ってアプリを入れてから xcodebuild を呼んでいません: {got}")
+                fail(f"Tools/xcode-test.sh {key} が、起動しきるのを待って（storeShots はアプリも入れて）から xcodebuild を呼んでいません: {got}")
+        # 2026-12-02（札 #811）: 単体の段でアプリを入れるのは xcodebuild の1回だけ（温めで入れると2回になる・run 2104・2120 で 163〜280秒）
+        if any(line.startswith("xcrun simctl install") for line in seen["unit"]):
+            fail(f"Tools/xcode-test.sh unit が、xcodebuild の前にアプリを入れています（入れるのが2回になる）: {seen['unit']}")
         if any(line.startswith("xcrun simctl install") for line in seen["ui"]):
             fail(f"Tools/xcode-test.sh ui が、単体のあとなのに温め直しています（段が延びる）: {seen['ui']}")
     # 配信時の自動選択と、storeShots の絵に要るテストだけの指定を検査する（2026-11-22・札 #604）。
@@ -781,12 +807,21 @@ if testflight_yml.exists() and pr_yml.exists():
             pick_mod.plan = saved_plan
         if Path(tmp, "part-1.txt").read_text(encoding="utf-8") != "":
             fail("pick-ui-tests.py --plan が、空の組に改行を書きます（xcode-test.sh が中身ありと読み、UI を全部流す）")
-    # **分けて流すかは `--sharded` の1か所で決め、`wants_all` と同じに読む**
-    for args, want in [((False, False, ""), True), ((False, False, "  "), True), ((False, False, "all, 撮影スポット"), True),
-                       ((False, False, "撮影スポット"), False), ((False, True, "撮影スポット"), False), ((False, True, ""), False),
-                       ((True, False, ""), False), ((True, True, ""), False)]:
-        if pick_mod.sharded(*args) != want:
-            fail(f"pick-ui-tests.py の sharded{args} が {want} になりません")
+    # **どの job を流すかは `--jobs` の1か所で決め、全部かどうかは `wants_all` と同じに読む**。
+    # 2026-12-02（札 #811・owner が B を承認）: 絞った回も単体と UI を2台に分ける（分けた組 1〜3 と Archive は無し）。
+    # auto・小さい画面・上げる回・storeShots・ビルドだけは分けない（`build` の job が1台で流す）
+    for args, want in [((False, False, ""), (True, True, True)), ((False, False, "  "), (True, True, True)),
+                       ((False, False, "all, 撮影スポット"), (True, True, True)),
+                       ((False, False, "撮影スポット"), (True, False, False)),
+                       ((False, False, "auto"), (False, False, True)),
+                       ((False, False, "testCapturesSignInLayout, 小さい画面"), (False, False, True)),
+                       ((False, False, "build"), (False, False, False)),
+                       ((False, True, "撮影スポット"), (False, False, True)), ((False, True, ""), (False, False, True)),
+                       ((True, False, ""), (False, False, True)), ((True, True, ""), (False, False, True)),
+                       ((True, False, "撮影スポット"), (False, False, True))]:
+        got = pick_mod.jobs(*args)
+        if (got["sharded"], got["split"], got["build-job"]) != want:
+            fail(f"pick-ui-tests.py の jobs{args} が sharded・split・build-job = {want} になりません: {got}")
     # **App Store 用の絵の回（storeShots）が、材料を撮るテストを流しているか**（2026-11-22・札 #604）。
     # `store-screenshots.py` の STORE_TESTS だけを流すので、材料の名前がそのテストの中から消えると絵が作れない
     import importlib.util as _ilu

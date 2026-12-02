@@ -20,8 +20,18 @@ final class ReviewPrivacyTests: XCTestCase {
 
     /// 注記（`//`・`///`）の行を落としたソース
     private func code(_ path: String) throws -> String {
-        try read(path).components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
+        Self.droppingCommentLines(try read(path))
+    }
+
+    /// 頭の空白（`CharacterSet.whitespaces`）の次が `//` の行を落とす。
+    /// 前の `trimmingCharacters(in: .whitespaces).hasPrefix("//")` と同じ行を落とす（行ごとに字の列を作らない・札 #811）
+    private static func droppingCommentLines(_ text: String) -> String {
+        let slash = Unicode.Scalar(0x2F)
+        return text.components(separatedBy: "\n")
+            .filter { line in
+                var rest = line.unicodeScalars.drop { CharacterSet.whitespaces.contains($0) }.makeIterator()
+                return !(rest.next() == slash && rest.next() == slash)
+            }
             .joined(separator: "\n")
     }
 
@@ -61,17 +71,13 @@ final class ReviewPrivacyTests: XCTestCase {
         return out
     }
 
-    private func allSwiftSources() throws -> [(path: String, text: String)] {
-        let base = root.appendingPathComponent("Sources/JourneyPhoto")
-        guard let walker = FileManager.default.enumerator(at: base, includingPropertiesForKeys: nil) else { return [] }
-        var out: [(String, String)] = []
-        for case let url as URL in walker where url.pathExtension == "swift" {
-            let text = try String(contentsOf: url, encoding: .utf8).components(separatedBy: "\n")
-                .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-                .joined(separator: "\n")
-            out.append((url.lastPathComponent, text))
-        }
-        return out
+    /// 注記の行を落としたアプリのソースのうち、`words` のどれかを書いてあるもの。
+    /// 書いていないファイルは、注記の行を落としても書いていないので、落とす前に外す（札 #811・2026-12-02 判断。
+    /// 前は約 840 のファイルを全部読み直して行に分けていた）。ソースは `AppSources` が1回だけ読んだもの
+    private func swiftSources(mentioning words: [String]) throws -> [(path: String, text: String)] {
+        try AppSources.swiftFiles()
+            .filter { file in words.contains { file.text.contains($0) } }
+            .map { ($0.name, Self.droppingCommentLines($0.text)) }
     }
 
     // MARK: - 1. 理由の要る API
@@ -102,7 +108,7 @@ final class ReviewPrivacyTests: XCTestCase {
             "NSPrivacyAccessedAPICategoryUserDefaults": ["UserDefaults"],
         ]
         let declared = try accessedAPIs()
-        let sources = try allSwiftSources()
+        let sources = try swiftSources(mentioning: symbols.values.flatMap { $0 })
         for (category, words) in symbols {
             let users = sources.filter { file in words.contains { file.text.contains($0) } }.map(\.path)
             if !users.isEmpty {

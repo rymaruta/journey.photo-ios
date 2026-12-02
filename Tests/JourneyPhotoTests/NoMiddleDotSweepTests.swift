@@ -35,22 +35,17 @@ final class NoMiddleDotSweepTests: XCTestCase {
         "AskAnswer.swift|-・•*●○◆■▪︎–—",              // AI の答えの箇条の頭の印を読む字（札 #663・区切りではない）
     ]
 
-    private var sources: URL {
-        URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("Sources/JourneyPhoto")
-    }
-
     func testNoMiddleDotSeparatorsInScreenText() throws {
         var found: [String] = []
-        let files = FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil)?
-            .compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" } ?? []
+        // ソースは1回だけ読んで、ほかの見張りと使い回す（`AppSources`・札 #811）
+        let files = try AppSources.swiftFiles()
         XCTAssertGreaterThan(files.count, 100)
         for file in files {
-            let text = try String(contentsOf: file, encoding: .utf8)
+            let text = file.text
             // 中黒の無いファイルは、どの文字列にも中黒が無い（文字列を拾う前に飛ばす・札 #610）
             guard text.contains("・") || text.contains("·") else { continue }
             for literal in Self.literals(text) where literal.contains("・") || literal.contains("·") {
-                let key = "\(file.lastPathComponent)|\(literal)"
+                let key = "\(file.name)|\(literal)"
                 if !Self.allowed.contains(key) { found.append(key) }
             }
         }
@@ -76,6 +71,8 @@ final class NoMiddleDotSweepTests: XCTestCase {
     private static let open = Unicode.Scalar(0x28)
     private static let close = Unicode.Scalar(0x29)
     private static let newline = Unicode.Scalar(0x0A)
+    private static let slash = Unicode.Scalar(0x2F)
+    private static let hash = Unicode.Scalar(0x23)
 
     static func literals(_ text: String) -> [String] {
         let s = Array(text.unicodeScalars)
@@ -98,7 +95,16 @@ final class NoMiddleDotSweepTests: XCTestCase {
             v.append(contentsOf: s[a..<max(a, b)])
             return String(v)
         }
+        let slash = Self.slash, hash = Self.hash
         while i < s.count {
+            // **注記・文字列の始まりになりうる字（`/` `"` `#`）でなければ、すぐ次へ**（札 #811・2026-12-02 判断）。
+            // 下の4つの `starts` は、どれもこの3字のどれかで始まる並びなので、拾う文字列は前と同じ。
+            // 本文の大半の字で、4回の比べを1回にする（Mac の単体テストで、この組の見張りが 6.5 秒・run 2120）
+            let c = s[i]
+            if c != slash, c != quoteScalar, c != hash {
+                i += 1
+                continue
+            }
             if starts(lineComment, i) {
                 while i < s.count, s[i] != newline { i += 1 }
                 continue
