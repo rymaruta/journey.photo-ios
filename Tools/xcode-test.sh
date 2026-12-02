@@ -150,7 +150,7 @@ fi
 
 mkdir -p "$(dirname "$LOG")"
 
-# **単体の前に、シミュレーターが起動しきるのを待つ**（札 #610・2026-11-28 判断。2026-12-02 にアプリを入れる温めを外した・下の 🔴）。
+# **単体の前に、シミュレーターが起動しきるのを待ってアプリを1回立ち上げておく**（札 #610・2026-11-28 判断）。
 # 根拠（run 1870・1873・1875・1876・1882 の単体の段）: xcodebuild が自分でシミュレーターを起こしたその足で、
 #   - `com.apple.instruments.deviceservice.lockdown` につなげず 120秒待つ（5回とも単体だけ。1873 は「service hub を bless できない」で
 #     起動の約1分後に失敗）。UI の段では一度も出ない
@@ -171,24 +171,19 @@ mkdir -p "$(dirname "$LOG")"
 # （いつもの UI の段は単体のあとで 19〜99秒・run 1937 ほか）。3回とも大型か中型のどちらかで、テストを動かす側が
 # 支度の途中で落ちた（`handleStalledWait`）か、アプリを立ち上げられずに時間切れになり、絵が欠けて App Store に入れられなかった
 #
-# 🔴 **単体の段は、起動しきるのを待つだけにする（アプリを入れて立ち上げるのは xcodebuild の1回だけ）**（2026-12-02 判断・札 #811）。
-# 上の温めは、アプリを `simctl install` で入れて立ち上げ、そのあと xcodebuild がテストを載せるアプリをもう一度入れていた
-# （入れるのが2回）。温めの内訳は run 2104 で 起動 202秒・入れる 280秒・立ち上げ 4秒＋20秒、run 2120 で 204秒・163秒・73秒＋20秒で、
-# 段の頭の 8 分あまりが温めだった。lockdown の 120秒待ちは「xcodebuild が自分でシミュレーターを起こしたその足で」出ていた
-# （上の根拠）ので、起こすのは先に済ませ（`Tools/boot-simulator.sh wait`・分けて流す台は job の頭から裏で起こしている）、
-# 入れるのは xcodebuild に任せる。待ちが戻っていないかは、`measured [sim]` の行と lockdown の行の数で run ごとに見る
-# App Store 用の絵の回の UI の段は、前のまま温める（機種ごとに初めて入れる・上の根拠）
+# 🔴 **アプリを入れて立ち上げる温めは外さない（入れるのは温めと xcodebuild の2回のまま）**（2026-12-02・札 #811 で試して戻した）。
+# 温めを外して「起動を待つだけ」にした run 2135 の単体の段: lockdown の 120秒待ちは出なかったが、通知の予約を消す最初の1回
+# （`[test-warmup]`）が 171.8秒に戻った（温めのある run 2120 は 35.1秒）。いまの温めは、起動を job の頭から裏で進めておく
+# （`Tools/boot-simulator.sh`）ので、入れる 24〜27秒・立ち上げ 4秒＋20秒（run 2129・2135 の UI の台）で、外して得る分より失う分が大きい。
+# 前に温めが 8 分あまりかかったのは、起こしたその足で入れていたから（run 2104 で 起動 202秒・入れる 280秒、run 2120 で 204秒・163秒）
 # xcrun の無い所（Linux の検査）では何もしない
-if command -v xcrun >/dev/null 2>&1; then
-    if [ "$mode" = "unit" ]; then
-        DEVICE="$DEVICE" bash Tools/boot-simulator.sh wait | tee -a "$LOG"
-    elif [ "$mode" = "ui" ] && [ "${STORE_STATUS_BAR:-}" = "1" ]; then
-        products="$(dirname "${XCTESTRUN:-}")"
-        [ -n "${XCTESTRUN:-}" ] || products="$(find "$HOME/Library/Developer/Xcode/DerivedData" -maxdepth 3 -type d \
-            -path '*/JourneyPhoto-*/Build/Products' 2>/dev/null | head -1 || true)"
-        if [ -n "$products" ]; then
-            DEVICE="$DEVICE" bash Tools/warm-simulator.sh "$products" | tee -a "$LOG"
-        fi
+if { [ "$mode" = "unit" ] || { [ "$mode" = "ui" ] && [ "${STORE_STATUS_BAR:-}" = "1" ]; }; } \
+    && command -v xcrun >/dev/null 2>&1; then
+    products="$(dirname "${XCTESTRUN:-}")"
+    [ -n "${XCTESTRUN:-}" ] || products="$(find "$HOME/Library/Developer/Xcode/DerivedData" -maxdepth 3 -type d \
+        -path '*/JourneyPhoto-*/Build/Products' 2>/dev/null | head -1 || true)"
+    if [ -n "$products" ]; then
+        DEVICE="$DEVICE" bash Tools/warm-simulator.sh "$products" | tee -a "$LOG"
     fi
 fi
 

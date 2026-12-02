@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 #
 # テストの前に、シミュレーターを起動し、組んだアプリを1回起動して閉じる（2026-10-31・#429 の試し）。
-# 分けて流す回の UI の組（`.github/actions/mac-test-part/action.yml`）と、App Store 用の絵の回の UI の段（`Tools/xcode-test.sh ui`・
-# 2026-11-29・札 #604）が呼ぶ。単体の段（2026-11-28・札 #610 から温めていた）は、2026-12-02（札 #811）から起動を待つだけにした
-# （アプリを入れるのが xcodebuild と2回になっていた・`Tools/boot-simulator.sh`・`Tools/xcode-test.sh` の注記）。
-# 起こすのは `Tools/boot-simulator.sh wait` と同じ（起こし始めていれば、待つだけ）
+# 分けて流す回の UI の組（`.github/actions/mac-test-part/action.yml`）と、単体の段の頭（`Tools/xcode-test.sh unit`・
+# 2026-11-28・札 #610。lockdown の 120秒待ちと通知の最初の1回の遅さを、起動しきってから流して避ける）と、
+# App Store 用の絵の回の UI の段（2026-11-29・札 #604）が呼ぶ。
+# 起こすのは `Tools/boot-simulator.sh wait` と同じ（job の頭から裏で起こし始めていれば、待つだけ・2026-12-02 札 #811）
 #
 #     DEVICE="iPhone 17 Pro Max" bash Tools/warm-simulator.sh build/products
 #

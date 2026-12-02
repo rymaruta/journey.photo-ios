@@ -661,15 +661,14 @@ if testflight_yml.exists() and pr_yml.exists():
         # 組む段の間に起こすと、初めての起動の重い仕事とぶつかって組む段が 3倍に延びた（run 1886）
         if any(line.startswith("xcrun simctl") for line in seen["build"]):
             fail(f"Tools/xcode-test.sh build がシミュレーターに触っています（組む段が延びる・run 1886）: {seen['build']}")
-        for key, heads in (("unit", ("xcrun simctl bootstatus iPhone Test", "xcodebuild ")),
-                           ("store", ("xcrun simctl bootstatus iPhone Test", "xcrun simctl install iPhone Test", "xcodebuild "))):
+        # 2026-12-02（札 #811）: 単体の温めを外すと通知の最初の1回が 171.8秒に戻った（run 2135）ので、入れて立ち上げる温めは残す
+        for key in ("unit", "store"):
             got = seen[key]
-            firsts = [next((i for i, line in enumerate(got) if line.startswith(head)), -1) for head in heads]
+            firsts = [next((i for i, line in enumerate(got) if line.startswith(head)), -1)
+                      for head in ("xcrun simctl bootstatus iPhone Test", "xcrun simctl install iPhone Test",
+                                   "xcodebuild ")]
             if -1 in firsts or firsts != sorted(firsts):
-                fail(f"Tools/xcode-test.sh {key} が、起動しきるのを待って（storeShots はアプリも入れて）から xcodebuild を呼んでいません: {got}")
-        # 2026-12-02（札 #811）: 単体の段でアプリを入れるのは xcodebuild の1回だけ（温めで入れると2回になる・run 2104・2120 で 163〜280秒）
-        if any(line.startswith("xcrun simctl install") for line in seen["unit"]):
-            fail(f"Tools/xcode-test.sh unit が、xcodebuild の前にアプリを入れています（入れるのが2回になる）: {seen['unit']}")
+                fail(f"Tools/xcode-test.sh {key} が、起動しきるのを待ってアプリを入れてから xcodebuild を呼んでいません: {got}")
         if any(line.startswith("xcrun simctl install") for line in seen["ui"]):
             fail(f"Tools/xcode-test.sh ui が、単体のあとなのに温め直しています（段が延びる）: {seen['ui']}")
     # 配信時の自動選択と、storeShots の絵に要るテストだけの指定を検査する（2026-11-22・札 #604）。
