@@ -1610,16 +1610,31 @@ final class CriticalFlowTests: JPUITestCase {
             Thread.sleep(forTimeInterval: 0.5)
             pushes += 1
         }
-        print("measured prefectureJump chip=\(okinawaChip.frame) pushes=\(pushes)")
+        // 帯が止まってから押す（流れている帯への1回目の指は、帯を止めるだけでボタンに届かない）
+        var last = okinawaChip.frame
+        for _ in 0..<6 {
+            Thread.sleep(forTimeInterval: 0.3)
+            let now = okinawaChip.frame
+            if now == last { break }
+            last = now
+        }
+        let tileQuery = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'prefectures.tile.'"))
+        func tilePlaces() -> [String] {
+            tileQuery.allElementsBoundByIndex.map { "\($0.identifier)@\(Int($0.frame.minY))" }
+        }
+        // 押す前と押した後の札の位置を数で残す（回 2107、2122 で外した・CLAUDE.md の直し方）
+        print("measured prefectureJump chip=\(okinawaChip.frame) pushes=\(pushes) before=\(tilePlaces())")
         okinawaChip.tap()
         let okinawa = app.buttons["prefectures.tile.沖縄県"].firstMatch
-        let arrived = okinawa.waitForExistence(timeout: 10)
-        // 着かなかったときは、どこで止まったかを数で残す（2回外したので値を取る・CLAUDE.md の直し方）
-        let tiles = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'prefectures.tile.'")).allElementsBoundByIndex
-        print("measured prefectureJump arrived=\(arrived) tiles=\(tiles.map { "\($0.identifier)@\(Int($0.frame.minY))" })")
+        let window = app.windows.firstMatch.frame
+        // 地方の段は遅延させない並びなので、沖縄県の札は画面の外でも木にある。**画面の中に来たか**で着いたかを見る
+        let onScreen = NSPredicate { _, _ in
+            okinawa.exists && window.contains(CGPoint(x: okinawa.frame.midX, y: okinawa.frame.midY))
+        }
+        let arrived = XCTWaiter().wait(for: [expectation(for: onScreen, evaluatedWith: NSObject())], timeout: 10) == .completed
+        print("measured prefectureJump arrived=\(arrived) selected=\(okinawaChip.isSelected) after=\(tilePlaces())")
         XCTAssertTrue(arrived, "沖縄のチップで沖縄県の札へ跳ばない")
         Thread.sleep(forTimeInterval: 1)
-        let window = app.windows.firstMatch.frame
         XCTAssertTrue(window.contains(CGPoint(x: okinawa.frame.midX, y: okinawa.frame.midY)), "沖縄県の札が画面に出ない")
         XCTAssertTrue(wait(okinawaChip, "isSelected == true", timeout: 5), "沖縄へ跳んでも沖縄のチップに印が移らない")
         let shot = XCTAttachment(screenshot: app.screenshot())

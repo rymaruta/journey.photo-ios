@@ -5,6 +5,7 @@ import SwiftUI
 /// - 47の県を**写真の札**で北から並べる（最初の画面の札と同じ `PlaceTile`・3列）。押すとその県の一覧（`PlaceSpotListView`）
 /// - 地方は9つ（`PrefectureAreas`）。中部の中は小見出しで 北陸、甲信越、東海。北海道と沖縄は横長の札1枚（見出しなし）
 /// - 上に地方へ移動するチップ（横に送る・流しても上に残る）。**今見ている地方のチップに印**を付け、印のチップが見える所まで帯を送る
+/// - 地方の段は**遅延させない1つの並び**に入れる（札の並びの中は遅延のまま）。跳ぶ先の目印がいつも木にあり、遠い沖縄へも1回で着く
 /// - 頭の右に「全国の一覧」（県と国の見出しで閉じた一覧・`OfficialSpotIndexView(.all)`）、最後に「海外」（跳ぶチップにも「海外」）
 /// - 索引を読めなかったときは、その場に「もう一度」（`ErrorBanner`）
 /// - 戻ったら見ていた位置のまま（画面が持ち続ける）
@@ -27,6 +28,10 @@ struct PrefectureGridView: View {
     /// 跳ぶチップの帯の高さ（跳んだ先の見出しを帯の下に出す）
     @State private var barHeight: CGFloat = 58
     @State private var viewport: CGFloat = 800
+    /// 跳ぶチップの帯の位置（印のチップを帯の真ん中へ送る。この帯だけを動かす）
+    @State private var chipFocus: String?
+    /// 跳んだあとの合わせ直し（続けて押したら前の分は取り消す）
+    @State private var settle: Task<Void, Never>?
 
     static let space = "prefectureGrid.space"
 
@@ -61,23 +66,25 @@ struct PrefectureGridView: View {
                         .accessibilityIdentifier("prefectures.retry")
                     }
                     Section {
-                        ForEach(PrefectureAreas.all) { area in
-                            // 段ごとの名前（`block.`）は ForEach の直下に付ける。遅延の並びは、まだ描いていない段の
-                            // 中の目印（`area.`）を知らないので、そこへは送れない（Mac の回 2107: 沖縄のチップを押しても
-                            // 東海と近畿の所で止まり、沖縄県の札が要素の木に無かった）
-                            areaBlock(area, counts: counts)
-                                .id("block." + area.name)
-                        }
-                        overseas
-                        HStack {
-                            Spacer()
-                            PlaceCoverCreditsButton(covers: PlaceCover.prefectures)
-                        }
-                        .padding(.horizontal, JPSpace.gutter)
-                        .padding(.top, JPSpace.l)
-                        .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .named(Self.space)).minY }) { y in
-                            tops.end = y
-                            track()
+                        // 2026-12-02 判断（Mac の回 2107、2122）: 地方の段は遅延させない1つの並びに入れる。
+                        // 遅延の並びに段を1つずつ置くと、まだ描いていない段の目印へは送れず、沖縄のチップを押しても
+                        // 東海と近畿の所で止まった（回 2122 の要素の木: 沖縄のチップに印が付き、札の並びは動いていない）。
+                        // 札の並び（`PlaceTileGrid`）の中は遅延のままなので、写真は見える所の分だけ読む
+                        VStack(alignment: .leading, spacing: 0) {
+                            ForEach(PrefectureAreas.all) { area in
+                                areaBlock(area, counts: counts)
+                            }
+                            overseas
+                            HStack {
+                                Spacer()
+                                PlaceCoverCreditsButton(covers: PlaceCover.prefectures)
+                            }
+                            .padding(.horizontal, JPSpace.gutter)
+                            .padding(.top, JPSpace.l)
+                            .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .named(Self.space)).minY }) { y in
+                                tops.end = y
+                                track()
+                            }
                         }
                     } header: {
                         jumpBar(proxy)
@@ -138,33 +145,34 @@ struct PrefectureGridView: View {
         .accessibilityElement(children: .combine)
     }
 
+    /// 跳ぶチップの帯。印のチップを帯の真ん中へ送るのは**この帯の位置**（`scrollPosition`）で行う。
+    /// 2026-12-02 判断: 帯の中で `ScrollViewProxy.scrollTo` を使うと、外の縦の並びも一緒に動かそうとし、
+    /// 跳んでいる途中の縦の送りとぶつかる（回 2122: 沖縄のチップに印が付いたのに、縦の並びが動かなかった）
     private func jumpBar(_ proxy: ScrollViewProxy) -> some View {
-        ScrollViewReader { chips in
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: JPSpace.xs) {
-                    ForEach(PrefectureAreas.all) { area in
-                        PillChip(title: area.title, selected: area.name == current) {
-                            jump(to: area.name, proxy)
-                        }
-                        .id("chip." + area.name)
-                        .accessibilityIdentifier("prefectures.jump.\(area.name)")
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: JPSpace.xs) {
+                ForEach(PrefectureAreas.all) { area in
+                    PillChip(title: area.title, selected: area.name == current) {
+                        jump(to: area.name, proxy)
                     }
-                    // 海外（観光スポットがあるときだけ・最後の段へ跳ぶ）
-                    if abroadCount > 0 {
-                        PillChip(title: L("海外", "Overseas"), selected: current == Self.abroad) {
-                            jump(to: Self.abroad, proxy)
-                        }
-                        .id("chip." + Self.abroad)
-                        .accessibilityIdentifier("prefectures.jump.abroad")
-                    }
+                    .id(area.name)
+                    .accessibilityIdentifier("prefectures.jump.\(area.name)")
                 }
-                .padding(.horizontal, JPSpace.gutter)
-            }
-            .onChange(of: current) { _, name in
-                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
-                    chips.scrollTo("chip." + name, anchor: .center)
+                // 海外（観光スポットがあるときだけ・最後の段へ跳ぶ）
+                if abroadCount > 0 {
+                    PillChip(title: L("海外", "Overseas"), selected: current == Self.abroad) {
+                        jump(to: Self.abroad, proxy)
+                    }
+                    .id(Self.abroad)
+                    .accessibilityIdentifier("prefectures.jump.abroad")
                 }
             }
+            .scrollTargetLayout()
+            .padding(.horizontal, JPSpace.gutter)
+        }
+        .scrollPosition(id: $chipFocus, anchor: .center)
+        .onChange(of: current) { _, name in
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { chipFocus = name }
         }
         .padding(.top, JPSpace.xxs)
         .padding(.bottom, JPSpace.xxs)
@@ -183,19 +191,21 @@ struct PrefectureGridView: View {
         PrefectureAreas.all.map(\.name) + (abroadCount > 0 ? [Self.abroad] : [])
     }
 
-    /// 跳ぶ。まず段（`block.`）へ送って描かせ、描けたら段の頭の目印（`area.`・チップの帯の高さだけ上）へ合わせ直す
-    /// （帯の下に見出しを出す）。全国の一覧の跳ぶチップと同じ2回の合わせ方（`OfficialSpotIndexView.jumpChips`）
+    /// 跳ぶ。段の頭の目印（`area.`・チップの帯の高さだけ上）へ送り、帯の下に見出しを出す。
+    /// 札の並びの中は遅延なので、描いていない札の行の高さは見積もり。少し待ってもう1回、同じ目印へ合わせる
+    /// （全国の一覧の跳ぶチップと同じ・`OfficialSpotIndexView.jumpChips`）
     private func jump(to name: String, _ proxy: ScrollViewProxy) {
         tops.jumpedAt = Date()
         current = name
         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.3)) {
-            proxy.scrollTo("block." + name, anchor: .top)
+            proxy.scrollTo("area." + name, anchor: .top)
         }
-        Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 350_000_000)
-            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
-                proxy.scrollTo("area." + name, anchor: .top)
-            }
+        settle?.cancel()
+        settle = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 400_000_000)
+            guard !Task.isCancelled else { return }
+            tops.jumpedAt = Date()
+            proxy.scrollTo("area." + name, anchor: .top)
         }
     }
 
@@ -258,8 +268,6 @@ struct PrefectureGridView: View {
             tops.values[area.name] = y
             track()
         }
-        // 描いていない段の古い位置で印を決めない（遠くへ跳んだ後に、前の段の位置が残っていた）
-        .onDisappear { tops.values[area.name] = nil }
     }
 
     private func tile(_ prefecture: String, counts: [String: Int]?, shape: PlaceTile.Shape = .square) -> some View {
@@ -278,10 +286,7 @@ struct PrefectureGridView: View {
     @ViewBuilder
     private var overseas: some View {
         let n = abroadCount
-        if n > 0 {
-            VStack(alignment: .leading, spacing: 0) { overseasBlock(n) }
-                .id("block." + Self.abroad)
-        }
+        if n > 0 { overseasBlock(n) }
     }
 
     @ViewBuilder
@@ -296,7 +301,6 @@ struct PrefectureGridView: View {
                 tops.values[Self.abroad] = y + barHeight
                 track()
             }
-            .onDisappear { tops.values[Self.abroad] = nil }
         HStack(alignment: .firstTextBaseline, spacing: JPSpace.xs) {
             Text(L("海外", "Overseas"))
                 .font(JPFont.rowTitle)
