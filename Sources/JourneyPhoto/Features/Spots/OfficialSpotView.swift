@@ -184,6 +184,8 @@ struct OfficialSpotView: View {
         }
         // 下書き→公開に差し替わったら取り直す（slug だけだと走り直さない）
         .task(id: "\(spot.slug)|\(spot.isDraft)") {
+            // 探すの「最近見た観光スポット」に覚える（端末の中だけ・下書きは覚えない・札 #797）
+            if !spot.isDraft { RecentSpotsStore().remember(spot.slug, userId: auth.userId) }
             brokenSamples = []
             // 下書きは取りに行かない（本文は公開済みの場所にしか無い）
             guard !spot.isDraft else {
@@ -447,6 +449,31 @@ struct OfficialSpotView: View {
 
     // MARK: - 行動（行きたい・地図で見る・経路）
 
+    /// 「行きたい」を押した知らせ（2026-12-02 札 #797・案A）。入れたら「見る」で行きたい場所の一覧（マイページの札）、
+    /// 外したら「元に戻す」で入れ直す。確かめのダイアログは出さない（取り消せるので）
+    private func showWishNotice(_ outcome: WishlistSync.Outcome) {
+        guard let notice = WishlistSync.notice(for: outcome) else { return }
+        switch WishlistSync.noticeAction(for: outcome) {
+        case .view:
+            toasts.show(notice.text, kind: notice.kind, actionTitle: L("見る", "View")) {
+                TabRouter.shared.openMyPage(tab: .wishlist)
+            }
+        case .undo:
+            toasts.show(notice.text, kind: notice.kind, actionTitle: L("元に戻す", "Undo")) {
+                Task {
+                    let back = await WishlistSync.set(wishKey, wanted: true, store: wishlist, service: environment.savedSpots)
+                    if WishlistSync.noticeAction(for: back) == .view {
+                        toasts.show(WishlistSync.restoredNotice)
+                    } else if let failed = WishlistSync.notice(for: back) {
+                        toasts.show(failed.text, kind: failed.kind)
+                    }
+                }
+            }
+        case nil:
+            toasts.show(notice.text, kind: notice.kind)
+        }
+    }
+
     /// 札の行（`SpotScreen.officialActions`）。**シェアは右上の1つだけ**（判断は `officialActions` の注記）
     private var actions: some View {
         // v2 の板 SpotDetail: 同じ幅の札を 8 のすき間で並べる（札は `SpotDetailParts.actionLabel`）
@@ -489,7 +516,7 @@ struct OfficialSpotView: View {
                 // ログイン中はサーバーへ送る。失敗したら戻して知らせる（`WishlistSync`）
                 Task {
                     let outcome = await WishlistSync.toggle(wishKey, store: wishlist, service: environment.savedSpots)
-                    if let notice = WishlistSync.notice(for: outcome) { toasts.show(notice.text, kind: notice.kind) }
+                    showWishNotice(outcome)
                     // みんなの「行きたい」に数える（2026-11-11・撮影スポットを払うの②）。入れたときだけ・その場で送る
                     if SpotWants.counts(outcome), !spot.isDraft {
                         SpotWantSender.want(spot.slug, service: environment.spotWants)

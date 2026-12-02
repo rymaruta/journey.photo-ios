@@ -19,7 +19,6 @@ final class NoMiddleDotSweepTests: XCTestCase {
         "DailyQuiz.swift|Journey Photo · Where is this? \\(shortDate(date)) ✗",
         "PrefectureMapGeometry.swift|九州・沖縄",          // 地方の名前（索引・地図の鍵と同じ）
         "PrefectureMapGeometry.swift|・",                // 出すときに「、」へ替える字（`displayName`）
-        "SpotRegionMap.swift|九州・沖縄",
         "StorySpotLink.swift|旧・",                      // 撮影スポットの旧名を読むための目印
         "SunTimes.swift|ボスニア・ヘルツェゴビナ",          // 国の名前
         "OfficialSpotView.swift|・",                    // 箇条書きの頭の印（区切りではない）

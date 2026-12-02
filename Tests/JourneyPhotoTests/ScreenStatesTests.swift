@@ -139,6 +139,7 @@ final class ScreenStatesTests: XCTestCase {
             ("Features/Messages/DMNewMessageView.swift", "EmptyState(icon: \"person.2\""),
             ("Features/Albums/AlbumsView.swift", "EmptyState(icon: \"rectangle.stack\""),
             ("Features/Spots/OfficialSpotIndexView.swift", "EmptyState(icon: \"mappin\", message: L(\"見つかりませんでした\""),
+            ("Features/Search/PlaceSpotListView.swift", "EmptyState(icon: \"mappin\", title: L(\"まだ観光スポットがありません\""),
         ]
         for (path, call) in none {
             XCTAssertTrue(try source(path).contains(call), "\(path) の空の印が「\(call)」でない")
@@ -260,13 +261,14 @@ final class ScreenStatesTests: XCTestCase {
 
     // MARK: - 02 主要画面
 
-    /// 探す: 撮影スポットの節は札の形の骨格・失敗は帯。電波が無いときは上に帯
+    /// 探す: 場所の札の件数は読み込み中は骨格（札は写真のまま）・失敗は帯。電波が無いときは上に帯（札 #797）
     func testSearchStates() throws {
-        let section = try source("Features/Search/SearchSpotIndexSection.swift")
-        assertInOrder(["case .loading:", "JPLoadingState(kind: .cards(width: Self.cardWidth, height: Self.cardHeight))",
-                       "case .failed:", "JPStateBand(kind: .partial, title: Self.failedTitle"], in: section, "節の状態")
-        XCTAssertFalse(section.contains("ErrorBanner("), "節の失敗が大きな中央の失敗に戻っている")
         let search = try source("Features/Search/SearchView.swift")
+        let places = slice(search, from: "private var placesSection: some View {", to: "private var recentSpots: [OfficialSpot] {")
+        assertInOrder(["counts: spotIndexLoad == .loading ? nil : placeCounts.prefectures", "loading: spotIndexLoad == .loading",
+                       "if spotIndexLoad == .failed, !connectivity.isOffline {", "JPStateBand(kind: .partial"],
+                      in: places, "場所の段の状態")
+        XCTAssertFalse(places.contains("ErrorBanner("), "段の失敗が大きな中央の失敗に戻っている")
         XCTAssertTrue(search.contains("if connectivity.isOffline {\n                    JPStateBand(kind: .offline"),
                       "探すの電波なしの帯が無い")
     }
@@ -324,14 +326,10 @@ final class ScreenStatesTests: XCTestCase {
                                    hasLocationNote: false, photosFailed: false), .none)
     }
 
-    /// 探す: 圏外で索引が読めなかった回は節ごと出さない（上の電波なしの帯と2本重ねない）
+    /// 探す: 圏外で索引が読めなかった回は、場所の段の「読み込めませんでした」の帯を出さない（上の電波なしの帯と2本重ねない）
     func testSearchDoesNotStackTwoBands() throws {
-        XCTAssertFalse(SearchSpotIndexSection.shows(load: .failed, offline: true))
-        XCTAssertTrue(SearchSpotIndexSection.shows(load: .failed, offline: false))
-        XCTAssertTrue(SearchSpotIndexSection.shows(load: .ready, offline: true))
-        XCTAssertTrue(SearchSpotIndexSection.shows(load: .loading, offline: true))
         let search = try source("Features/Search/SearchView.swift")
-        XCTAssertTrue(search.contains("if SearchSpotIndexSection.shows(load: spotIndexLoad, offline: connectivity.isOffline) {"))
+        XCTAssertTrue(search.contains("if spotIndexLoad == .failed, !connectivity.isOffline {"))
     }
 
     /// 一覧の読み込み中は中身と同じ形（お知らせ・フォロー一覧・地図のリスト・コメント・アルバム）。回る輪を外す

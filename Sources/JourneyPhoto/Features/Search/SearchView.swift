@@ -34,6 +34,10 @@ struct SearchView: View {
     /// 探す口に焦点があるか。**探すの札の上で見出しの「探す」を押したら、ここに字を打てるようにする**
     /// （2026-10-21・見出しの3つをどのタブにも置いたので、探すの札では押しても何も起きなかった）
     @FocusState private var fieldFocused: Bool
+    /// 候補を出しているか（札 #797・案A）。**欄を押したら出し、送った・キャンセルした・最近の言葉を押したら閉じる**。
+    /// 焦点（`fieldFocused`）とは分ける——候補を流してキーボードが下りても、候補は残す（流して下の候補を見られる）。
+    /// 候補から積んだ画面から戻ったときも候補のまま（打った字も残る）
+    @State private var suggesting = false
     /// 前に探した言葉（新しい順に5つまで・端末の中だけ。2026-11-14 判断・`RecentSearchesStore`）
     @State private var recentWords: [String] = []
     /// 「✦ AI に頼む」の1行で AI の画面へ渡した字（最近の検索に覚えない・札 #678。キーボードで探し直したら外す）
@@ -65,24 +69,27 @@ struct SearchView: View {
     @State private var spotMaterialGeneration = 0
     /// 撮影スポットの節を全部出しているか（語が変わったら畳む）
     @State private var spotsExpandedFor: String? = nil
-    /// 撮影スポットの索引の読み込みの段階（発見の「撮影スポット」の段の読み込み中・失敗・空・札 #524）
+    /// 観光スポットの索引の読み込みの段階（場所の札の件数の読み込み中・失敗・札 #524）
     @State private var spotIndexLoad = SpotPrefectureIndex.Load.loading
     /// 「もう一度試す」で読み直している最中
     @State private var spotIndexRetrying = false
-    /// 発見の「撮影スポット」の段の札（索引が変わったときだけ束ね直す）
-    @State private var spotGroups: [SpotPrefectureIndex.Group] = []
-    /// 海外の地域ごとの国の札（探すの段の写真・日本の地方のチップの右）
-    @State private var spotWorldGroups: [SpotPrefectureIndex.WorldGroup] = []
+    /// 県ごと・見どころごとの観光スポットの数（場所の札と季節の札・索引が変わったときだけ数える・札 #797）
+    @State private var placeCounts = SearchPlaceCounts()
+    /// 打っている途中の候補の材料（索引が替わったときだけ、主スレッドの外で作る・`SearchSuggestions.Index`）
+    @State private var suggestIndex: SearchSuggestions.Index?
+    /// 打っている途中の候補（`suggestionsFor` の字で作ったもの）
+    @State private var suggestions: SearchSuggestions.Result?
+    @State private var suggestionsFor: String?
+    /// 県の一覧を開いた回数（直近60日・場所の札6つの選び方・`PrefectureViewLog`）
+    @State private var placeViews: [String: Int] = [:]
+    /// 最近見た観光スポット（slug・`RecentSpotsStore`）
+    @State private var recentSpotSlugs: [String] = []
+    /// 探すから積む画面（最初の画面の段と候補・`SearchDestination`）
+    @State private var destination: SearchDestination?
     /// 撮影スポットの側で当たるものがある時間帯（`ShootingTime.dayParts(photos: [], spots: officialSpots)`）。
     /// 🔴 **索引が替わったときだけ数える**（2026-11-14 札 #590）。以前は body の中で、時間帯のチップ1つごとに
     /// 全件（3,899 件）を見直していて、×で消した直後・打った直後の止まりの積みに出ていた（Mac の回 1235）
     @State private var spotDayParts = Set<ShootingTime.DayPart>()
-    /// 段で選んでいる地方。nil は何も選んでいない（全国・開いたときはここから・2026-11-12 判断）
-    @State private var spotRegion: String?
-    /// 段の「写真｜地図」
-    @State private var spotIndexMode = SpotIndexMode.photos
-    /// 段の地図をなぞっている区分。**なぞっている間は画面のスクロールを止める**（指が地図から外れて画面が流れない）
-    @State private var spotTracing: String?
     /// 今日の一問（2026-11-12 にホームの上の札から移した）。**取れた日だけ段を出す**（空き地を作らない）
     @State private var quiz: DailyQuiz?
     /// 今日の一問に答えたか（札の2行目を変える）
@@ -124,7 +131,7 @@ struct SearchView: View {
                 // いちばん近い Display の 32（`JPFont.photoTitle`・タグの写真の題と同じ段）
                 // 2026-11-16 判断（使い勝手の見直し A10）: **下へ送ったら・字を打ったら畳む**（`SearchHeader.showsTitle`）。
                 // 最初の画面に見える中身を約 80pt 増やす。何も打たずに頭にいる間は今までどおり出す
-                if SearchHeader.showsTitle(scrolledDown: scrolledDown, query: query) {
+                if SearchHeader.showsTitle(scrolledDown: scrolledDown, query: query, focused: suggesting) {
                     Text(Labels.Navigation.searchTab)
                         .font(JPFont.photoTitle)
                         .foregroundStyle(WebTheme.text)
@@ -138,15 +145,15 @@ struct SearchView: View {
                 // 2026-11-25 判断（人間工学の案 4）: 探すの欄は下（下のタブのすぐ上・`SearchBottomField`）。ここには置かない
                 // 2026-11-16 判断（A10）: 範囲のチップ（すべて・写真・人・タグ・撮影地）は**字を打ってから**出す。
                 // 打つ前に押しても効く中身が無い。選んでいる範囲があれば、外せるように残す（`SearchHeader.showsScopeChips`）
-                if SearchHeader.showsScopeChips(query: query, scopeIsAll: model.scope == .all) {
+                if SearchHeader.showsScopeChips(query: query, scopeIsAll: model.scope == .all, focused: suggesting) {
                     scopeChips
                         .transition(.opacity)
                 }
             }
             .animation(reduceMotion ? nil : .easeOut(duration: 0.2),
-                       value: SearchHeader.showsTitle(scrolledDown: scrolledDown, query: query))
+                       value: SearchHeader.showsTitle(scrolledDown: scrolledDown, query: query, focused: suggesting))
             .animation(reduceMotion ? nil : .easeOut(duration: 0.2),
-                       value: SearchHeader.showsScopeChips(query: query, scopeIsAll: model.scope == .all))
+                       value: SearchHeader.showsScopeChips(query: query, scopeIsAll: model.scope == .all, focused: suggesting))
             .padding(.top, JPSpace.xs)
             .padding(.bottom, JPSpace.s)
             .background(WebTheme.background)
@@ -160,33 +167,27 @@ struct SearchView: View {
                         let next = SearchHeader.scrolledDown(top: top, was: scrolledDown)
                         if next != scrolledDown { scrolledDown = next }
                     }
-                VStack(alignment: .leading, spacing: isDiscovering ? JPSpace.section : 20) {
-                    // 2026-11-21 判断（札 #675）: 頼みの形の字を打ったときは、結果のいちばん上に「✦ AI に頼む」の1行。
+                VStack(alignment: .leading, spacing: suggesting ? 0 : (isDiscovering ? JPSpace.section : 20)) {
+                    // 2026-11-21 判断（札 #675）: 頼みの形の字を打ったときは、結果（候補）のいちばん上に「✦ AI に頼む」の1行。
                     // 押すと AI の画面へ字を持って移る（押すまで AI は呼ばない）
                     if SearchSubmit.showsAskRow(text: query, scope: model.scope) {
                         askRow
                     }
+                    if suggesting {
+                        // 2026-12-02 判断（札 #797・案A）: **欄を押した後は、結果の代わりに候補**（`SearchSuggestionsView`）。
+                        // 欄が空なら 近く・場所・季節・最近見た所・最近の検索、打っている途中は段に分けた候補。
+                        // キーボードの「検索」・候補の「写真を見る」で送ると、今までの結果（写真・観光スポット・人）に戻る
+                        suggestionsPanel
+                    } else {
                     // 文で探したら、どう読んだかを結果のいちばん上に（札 #623・押すと外れる）
                     if isReadingSentence || SearchSentence.showsReading(reading, query: searched, filter: model.timeFilter) {
                         readingSection
                     }
-                    // 欄が空の間は、前に探した言葉を上に（押すとその言葉で探す・2026-11-14 判断）
-                    if showsRecentSearches {
-                        RecentSearchesSection(words: recentWords,
-                                              onPick: { word in pickRecent(word) },
-                                              onRemove: { word in
-                                                  recentWords = RecentSearchesStore().remove(word, userId: auth.userId)
-                                              },
-                                              // 2026-11-21 判断（札 #678）: 探すの言葉だけを消す。AI の会話は AI の画面で消す
-                                              onRemoveAll: {
-                                                  RecentSearchesStore().removeAll(userId: auth.userId)
-                                                  recentWords = []
-                                              })
-                    }
                     if isDiscovering {
                         // **何も打っていないときは「発見」の顔**（板 11）。段の並びは
                         // `SearchDiscovery`、段の間は v2 で 32（`JPSpace.section`・板は 36）
-                        ForEach(model.discovery(spots: officialSpots, hasQuiz: quiz != nil)) { section in
+                        ForEach(model.discovery(hasQuiz: quiz != nil, hasRecentSpots: !recentSpots.isEmpty,
+                                                hasSights: !placeCounts.sightTiles(month: month).isEmpty)) { section in
                             discoverySection(section)
                         }
                     } else {
@@ -216,14 +217,15 @@ struct SearchView: View {
                         }
                     }
                     results
+                    }
                 }
                 .padding(.top, 8)
                 .padding(.bottom, 24)
             }
             // 結果だけを引き下げて読み直す。検索欄は固定したまま。
             .refreshable { await reloadAll() }
-            // 撮影スポットの段の地図をなぞっている間は流さない（札 #524・確かめ役の指摘 2026-11-11）
-            .scrollDisabled(spotTracing != nil)
+            // 候補を流したらキーボードを下ろす（候補の下の方を見られるように）
+            .scrollDismissesKeyboard(.immediately)
             // 2026-11-14 判断（点検「画面と手ざわり」）: **探すを開いたまま下の「探す」をもう一度押したら、
             // 結果を頭へ戻して探す口に字を打てるようにする。** 詳細を積んでいた回は iOS が根へ戻すだけ
             // （`TabRouter.searchRootOnScreen` を押した瞬間に見る）
@@ -241,6 +243,10 @@ struct SearchView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             SearchBottomField(content: searchField)
                 .accessibilitySortPriority(SearchReadOrder.field)
+        }
+        // 最初の画面の段と候補から積む画面（`SearchDestination`）。候補は焦点を外してから積む
+        .navigationDestination(item: $destination) { target in
+            destinationView(target)
         }
         .webScreen()
         .navigationTitle(Labels.Navigation.searchTab)  // 見た目はロゴ（AppHeaderItems）。この字は次の画面の「戻る」と読み上げに使う
@@ -283,13 +289,11 @@ struct SearchView: View {
             }
             Task { await model.search(newValue, environment: environment) }
         }
-        // 発見の「撮影スポット」の段の札は、索引が変わったとき（届いた・詳細を重ねた）だけ束ね直す
+        // 場所の札と季節の札の件数・時間帯の控えは、索引が変わったとき（届いた・詳細を重ねた）だけ数え直す
         .onChange(of: officialSpots) { old, spots in
             // 書き換わった回数と時間を語ごとに数える（UI テストのときだけ・2026-11-14 札 #590）
             PerfRecorder.shared.searchSpotsChanged {
-                let built = SpotPrefectureIndex.groupsWithWorld(spots: spots)
-                spotGroups = built.groups
-                spotWorldGroups = built.world
+                placeCounts = SearchPlaceCounts.count(spots)
                 spotDayParts = ShootingTime.dayParts(photos: [], spots: spots)
                 // 当てる材料が替わったときだけ、語で当てる索引を作り直す（詳細を重ねただけでは作り直さない・札 #590）
                 if !SearchSpotHits.sameMaterial(old, spots) { spotMaterialGeneration += 1 }
@@ -297,6 +301,25 @@ struct SearchView: View {
         }
         .onChange(of: spotAliases) { _, _ in
             spotMaterialGeneration += 1
+        }
+        // 打っている途中の候補の材料（札 #797）。当てる材料が替わったときだけ、主スレッドの外で作る
+        .task(id: spotMaterialGeneration) {
+            let spots = officialSpots
+            guard !spots.isEmpty else { return }
+            let built = await Task.detached(priority: .userInitiated) { SearchSuggestions.Index(spots: spots) }.value
+            guard !Task.isCancelled else { return }
+            suggestIndex = built
+        }
+        // 打つたびに候補を作り直す（主スレッドの外・3,000件を超える行に当てる）。欄を押している間だけ
+        .task(id: SuggestNeed(query: query, focused: suggesting, ready: suggestIndex != nil)) {
+            guard suggesting, let index = suggestIndex else { return }
+            let text = query, month = month
+            let built = await Task.detached(priority: .userInitiated) {
+                SearchSuggestions.build(text, index: index, month: month)
+            }.value
+            guard !Task.isCancelled else { return }
+            suggestions = built
+            suggestionsFor = text
         }
         // 🔴 語で当てる相手の索引（字をそろえ終えたもの）は、**語があるときだけ**、当てる材料か別名が替わったときに
         // **主スレッドの外で**作る（2026-11-13 判断・札 #590。Linux の Release で約 220ms、シミュレータでその約2倍。
@@ -406,6 +429,8 @@ struct SearchView: View {
         isOnScreen = true
         tabRouter.searchRootOnScreen = true
         dropped = hidden.snapshot
+        // 最近見た観光スポット・県を開いた回数（観光スポットの頁・県の一覧から戻ったときに増えている）
+        refreshPlaceMemory()
         // 手元の一覧を写しで絞る（読み直し完了を待たない——ブロックのフラッシュ止め）
         model.applyHidden(dropped)
         if reloadIfNeeded, needsReload { reloadHidden() }
@@ -438,12 +463,6 @@ struct SearchView: View {
         }
     }
 
-    /// 最近の検索を出すか: 欄が空で、言葉が1つ以上あり、「発見」の顔か欄を押しているとき
-    /// （カテゴリだけで絞っている間は結果の上に割り込ませない）
-    private var showsRecentSearches: Bool {
-        RecentSearchesStore.shows(query: searched, words: recentWords, discovering: isDiscovering, focused: fieldFocused)
-    }
-
     /// 送った言葉を最近の検索に覚える（空・覚えている言葉のままなら並びを上げるだけ）。
     /// 送っていない欄の字は覚えない（2026-11-20 札 #662: 打ちかけで欄を離れた字を残さない）
     private func rememberQuery(_ text: String) {
@@ -464,6 +483,7 @@ struct SearchView: View {
     private func pickRecent(_ word: String) {
         query = word
         fieldFocused = false
+        suggesting = false
         recentWords = RecentSearchesStore().remember(word, userId: auth.userId)
         apply(SearchSubmit.plan(.recent, text: word, scope: model.scope, searched: searched))
     }
@@ -473,6 +493,7 @@ struct SearchView: View {
         handedToAsk = nil
         rememberQuery(query)
         fieldFocused = false
+        suggesting = false
         apply(SearchSubmit.plan(.keyboard, text: query, scope: model.scope, searched: searched))
     }
 
@@ -727,9 +748,16 @@ struct SearchView: View {
                 .submitLabel(.search)
                 .onSubmit { submitFromKeyboard() }
                 .accessibilityLabel(model.scope.prompt)
-                .onChange(of: fieldFocused) { _, focused in if !focused { rememberQuery(searched) } }
+                .onChange(of: fieldFocused) { _, focused in
+                    if !focused { rememberQuery(searched) }
+                    // 欄を押したら候補を出す（下りるときは閉じない・`suggesting`）
+                    if focused { suggesting = true }
+                }
                 // 人が替わったら、その人の言葉を読み直す（前の人の言葉を並べない）
-                .onChange(of: auth.userId) { _, id in recentWords = Self.recentSearchWords(userId: id) }
+                .onChange(of: auth.userId) { _, id in
+                    recentWords = Self.recentSearchWords(userId: id)
+                    refreshPlaceMemory()
+                }
                 .onAppear { recentWords = Self.recentSearchWords(userId: auth.userId) }
             if !query.isEmpty {
                 Button {
@@ -751,7 +779,17 @@ struct SearchView: View {
         .onTapGesture { fieldFocused = true }
         // 地・縁・高さは撮影スポットの一覧の探す欄と同じ（`jpSearchBoxFace`・札 #524 で切り出した）
         .jpSearchBoxFace()
+        // 2026-12-02（札 #797・案A）: 欄を押している間は右に「キャンセル」。字を消して最初の画面に戻る
+        .modifier(SearchCancelSlot(focused: suggesting) { cancelSearch() })
         .padding(.horizontal, JPSpace.gutter)
+    }
+
+    /// 「キャンセル」: 字を消し、焦点を外して最初の画面へ（送っていた字の結果も外す）
+    private func cancelSearch() {
+        query = ""
+        apply(SearchSubmit.plan(.cleared, text: "", scope: model.scope, searched: searched))
+        fieldFocused = false
+        suggesting = false
     }
 
     /// 種類（板 11 の「すべて／写真／人／タグ／撮影地」）。
@@ -924,30 +962,123 @@ struct SearchView: View {
         model.dayPartsWithPhotos.union(spotDayParts)
     }
 
-    /// 発見の顔の「季節・時間帯から探す」。札を押すと結果の顔に移り、同じ札の列が上に残る
-    /// （語・種類・カテゴリと重ねられる——「秋」を押してから「京都」と打てば秋の京都）
-    private var shootingTimeSection: some View {
-        VStack(alignment: .leading, spacing: JPSpace.s) {
-            sectionHeader(eyebrow: "SEASON\u{2002}TIME", spoken: L("季節と時間帯", "Season and time"),
-                          title: L("季節、時間帯から探す", "Browse by season & time of day"))
-            shootingTimeChips
-        }
-    }
-
     // MARK: - 発見
 
     @ViewBuilder
     private func discoverySection(_ section: SearchDiscovery.Section) -> some View {
         switch section {
-        case .spots: popularSpots
-        case .officialSpots: spotIndexSection
+        case .places: placesSection
+        case .recentSpots: SearchRecentSpotsSection(spots: recentSpots, open: openDestination)
+        case .sights:
+            SearchSightsSection(sights: placeCounts.sightTiles(month: month), open: openDestination)
+                .opacity(connectivity.isOffline && officialSpots.isEmpty ? 0.45 : 1)
         case .quiz: quizSection
+        case .spots: popularSpots
         case .featured: featured
         case .colors: colors
         case .seasonal: seasonal
-        case .shootingTime: shootingTimeSection
         case .gear: gear
         }
+    }
+
+    /// いまの月（場所の札6つ・季節の並び）
+    private var month: Int { Calendar.current.component(.month, from: Date()) }
+
+    /// 近くの観光スポットの1行と「場所から探す」（札 #797・案A）。近くの1行と場所の段の間は 24（案の模型）
+    private var placesSection: some View {
+        VStack(alignment: .leading, spacing: JPSpace.xl) {
+            // 索引が無い（圏外で読めていない）間は、近くの一覧を作れないので薄く出す
+            SearchNearRow(unavailable: officialSpots.isEmpty && spotIndexLoad == .failed) { openDestination(.near) }
+            VStack(alignment: .leading, spacing: JPSpace.s) {
+                SearchPlacesSection(prefectures: PlaceTilePicker.pick(month: month, counts: placeViews),
+                                    counts: spotIndexLoad == .loading ? nil : placeCounts.prefectures,
+                                    loading: spotIndexLoad == .loading, open: openDestination)
+                // 索引が読めなかった（電波はある）ときだけ帯。圏外は上の電波なしの帯が言う（帯を2本重ねない）
+                if spotIndexLoad == .failed, !connectivity.isOffline {
+                    JPStateBand(kind: .partial, title: L("観光スポットを読み込めませんでした", "Couldn't load spots"),
+                                message: L("写真と撮影地はそのまま探せます", "You can still search photos and places"),
+                                isBusy: spotIndexRetrying, actionIdentifier: "search.spotIndex.retry", action: retrySpotIndex)
+                        .padding(.horizontal, JPSpace.gutter)
+                }
+            }
+        }
+    }
+
+    /// 最近見た観光スポット（索引にある物だけ・消された物と下書きは出さない・`RecentSpotsStore.shown`）
+    private var recentSpots: [OfficialSpot] {
+        RecentSpotsStore.shown(recentSpotSlugs, in: officialSpots)
+    }
+
+    /// 最近見た所と県を開いた回数を読み直す（画面に戻ったとき・人が替わったとき）
+    private func refreshPlaceMemory() {
+        placeViews = PrefectureViewLog().counts(userId: auth.userId)
+        recentSpotSlugs = RecentSpotsStore().slugs(userId: auth.userId)
+    }
+
+    /// 積む。候補からは焦点を外してから（キーボードを下ろし、戻ったときに最初の画面か結果に戻る）
+    private func openDestination(_ target: SearchDestination) {
+        fieldFocused = false
+        destination = target
+    }
+
+    @ViewBuilder
+    private func destinationView(_ target: SearchDestination) -> some View {
+        let known = SpotScreen.photosKnown(loadFailed: model.loadFailed || !model.hasLoaded, photos: model.everything)
+        switch target {
+        case .prefecture(let p, let city, let filter):
+            PlaceSpotListView(kind: .prefecture(p, city: city), spots: officialSpots, photos: model.everything,
+                              photosKnown: known, initialFilter: filter)
+        case .filtered(let filter):
+            PlaceSpotListView(kind: .filtered(filter), spots: officialSpots, photos: model.everything, photosKnown: known)
+        case .near:
+            PlaceSpotListView(kind: .near, spots: officialSpots, photos: model.everything, photosKnown: known)
+        case .matched(let q, let slugs):
+            PlaceSpotListView(kind: .matched(query: q, slugs: slugs), spots: officialSpots, photos: model.everything,
+                              photosKnown: known)
+        case .prefectures:
+            PrefectureGridView(spots: officialSpots, photos: model.everything, photosKnown: known)
+        case .spot(let slug):
+            if let spot = officialSpots.first(where: { $0.slug == slug }) {
+                OfficialSpotView(spot: spot, spots: officialSpots, photos: model.everything, photosKnown: known)
+            }
+        case .person(let userId):
+            UserProfileView(userId: userId)
+        }
+    }
+
+    /// 欄を押している間の候補（札 #797・`SearchSuggestionsView`）
+    private var suggestionsPanel: some View {
+        let typed = !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return SearchSuggestionsView(
+            query: query,
+            // 今の字で作り終えた候補だけ（前の字の候補を出さない・作っている間は「ありません」と言わない）
+            result: suggestionsFor == query ? suggestions : (typed ? nil : SearchSuggestions.Result()),
+            people: typed && SearchViewModel.isSearchablePeopleQuery(query) ? dropped.users(model.users) : [],
+            peopleSearching: typed && model.isSearching,
+            picks: PlaceTilePicker.pick(month: month, counts: placeViews),
+            counts: placeCounts.prefectures,
+            sights: placeCounts.sightTiles(month: month),
+            recentSpots: recentSpots,
+            recentWords: RecentSearchesStore.shows(query: query, words: recentWords) ? recentWords : [],
+            open: openDestination,
+            onRecentWord: { pickRecent($0) },
+            onRemoveWord: { recentWords = RecentSearchesStore().remove($0, userId: auth.userId) },
+            // 2026-11-21 判断（札 #678）: 探すの言葉だけを消す。AI の会話は AI の画面で消す
+            onRemoveAllWords: {
+                RecentSearchesStore().removeAll(userId: auth.userId)
+                recentWords = []
+            },
+            onPhotos: { submitFromKeyboard() },
+            onTag: { tag in
+                fieldFocused = false
+                suggesting = false
+                model.select(scope: .tags)
+                setSearched(tag)
+            },
+            onPeople: {
+                model.select(scope: .people)
+                submitFromKeyboard()
+            })
     }
 
     /// 今日の一問の段（2026-11-12 にホームの上の札から移した・案 第10章）。札の面はホームの上の札と同じ（`TopCardFace`）
@@ -971,37 +1102,8 @@ struct SearchView: View {
         }
     }
 
-    /// 撮影スポットを地方 → 県で選ぶ段（札 #524・`SearchSpotIndexSection`）。
-    /// 2026-11-12（第2章・確かめ役の指摘）: 圏外で索引が読めなかった回は段ごと出さない——上の「電波が届いていません」の
-    /// 帯と、節の「撮影スポットを読み込めませんでした」の帯が2本重なっていた（`SearchSpotIndexSection.shows`）
-    @ViewBuilder
-    private var spotIndexSection: some View {
-        if SearchSpotIndexSection.shows(load: spotIndexLoad, offline: connectivity.isOffline) {
-            spotIndexSectionBody
-        }
-    }
-
-    private var spotIndexSectionBody: some View {
-        SearchSpotIndexSection(groups: spotGroups, worldGroups: spotWorldGroups, load: spotIndexLoad, spots: officialSpots,
-                               photos: model.everything,
-                               photosKnown: SpotScreen.photosKnown(loadFailed: model.loadFailed || !model.hasLoaded,
-                                                                   photos: model.everything),
-                               isRetrying: spotIndexRetrying, retry: retrySpotIndex, region: $spotRegion,
-                               mode: $spotIndexMode, tracing: $spotTracing)
-            // 出ている地方の札の表紙のために、まだ索引だけの行の詳細を読む（無ければ通信しない）。
-            // 鍵は画面に出ている間だけ（出ていない間に届いて捨てた回は、戻ったときに読み直す・`coverTaskKey`）
-            .task(id: SpotPrefectureIndex.coverTaskKey(
-                SpotPrefectureIndex.coverNeeds(region: spotRegion, in: spotGroups, world: spotWorldGroups), onScreen: isOnScreen)) {
-                let needs = SpotPrefectureIndex.coverNeeds(region: spotRegion, in: spotGroups, world: spotWorldGroups)
-                guard isOnScreen, !needs.isEmpty else { return }
-                let merged = await environment.spots.withDetails(officialSpots, for: needs)
-                guard !Task.isCancelled, isOnScreen else { return }
-                officialSpots = SpotDetailNeeds.overlay(officialSpots, with: merged)
-            }
-    }
-
     /// 撮影スポットの索引を読む**ただ1つの口**（最初の `.task`・段の「もう一度試す」・引き下げの `reloadAll`）。
-    /// 失敗を空と分けて覚える（発見の「撮影スポット」の段が「読み込めませんでした」を言う・札 #524）。
+    /// 失敗を空と分けて覚える（場所の段が「読み込めませんでした」の帯を出し、札の件数を骨格のままにしない・札 #524・#797）。
     /// 語の検索での使い方は前と同じ（取れなければ空で、節を出さないだけ）。
     /// 2026-11-11（確かめ役の指摘）: 以前は引き下げが索引を別に読んでいて、取れても段が「読み込めませんでした」のままだった
     private func loadSpotIndex(force: Bool) async {
@@ -1722,6 +1824,38 @@ struct SearchView: View {
     }
 }
 
+/// 打っている途中の候補を作り直す鍵（字・焦点・材料ができたか）
+private struct SuggestNeed: Hashable {
+    let query: String
+    let focused: Bool
+    let ready: Bool
+}
+
+/// 欄の右の「キャンセル」（欄を押している間だけ・案A の模型 `.p-cancel`）。当たりは 44
+private struct SearchCancelSlot: ViewModifier {
+    let focused: Bool
+    let cancel: () -> Void
+
+    func body(content: Content) -> some View {
+        HStack(spacing: JPSpace.xs) {
+            content
+            if focused {
+                Button(action: cancel) {
+                    Text(L("キャンセル", "Cancel"))
+                        .font(JPFont.body)
+                        .foregroundStyle(WebTheme.text)
+                        .frame(minHeight: WebTheme.minTapTarget)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .fixedSize()
+                .accessibilityIdentifier("search.cancel")
+                .transition(.move(edge: .trailing).combined(with: .opacity))
+            }
+        }
+    }
+}
+
 /// 撮影スポットの索引を取りに行く鍵（語と季節・時間帯。どちらかが変わったら見直す）
 private struct SpotIndexNeed: Hashable {
     let query: String
@@ -1770,8 +1904,6 @@ final class SearchViewModel: ObservableObject {
     @Published private(set) var sort: GallerySort = .new
     /// 季節・時間帯で絞る（2026-10-03・戦略の計画6）。写真と撮影スポットの両方に効く（`ShootingTime`）
     @Published private(set) var timeFilter = ShootingTime.Filter()
-    /// 「季節・時間帯から探す」の段を出すか（写真の側。撮影地の側は画面が索引から足す）
-    @Published private(set) var hasShootingTimes = false
     /// 撮影時刻の分かる写真がある時間帯（無い札は薄く出す）
     @Published private(set) var dayPartsWithPhotos = Set<ShootingTime.DayPart>()
 
@@ -1846,16 +1978,18 @@ final class SearchViewModel: ObservableObject {
     /// **変わったら描き直す**——写真の絞り込みはここから導く
     @Published private var query = ""
 
-    /// 発見の段（板 11 の並び）。中身の無い段は出さない。
-    /// - Parameter spots: 撮影スポットの索引（「季節・時間帯から探す」は撮影地だけでも出す）
+    /// 発見の段（`SearchDiscovery.order` の並び）。中身の無い段は出さない。
     /// - Parameter hasQuiz: 今日の一問が取れた（取れた日だけ段を置く・2026-11-12）
-    func discovery(spots: [OfficialSpot] = [], hasQuiz: Bool = false) -> [SearchDiscovery.Section] {
+    /// - Parameter hasRecentSpots: 最近見た観光スポットがある（初めての人には出さない・札 #797）
+    /// - Parameter hasSights: 「季節で探す」の札が1つ以上ある（0件の札は出さない）
+    func discovery(hasQuiz: Bool = false, hasRecentSpots: Bool = false, hasSights: Bool = false) -> [SearchDiscovery.Section] {
         var present = Set<SearchDiscovery.Section>()
         if hasQuiz { present.insert(.quiz) }
-        if hasShootingTimes || ShootingTime.hasAnything(photos: [], spots: spots) { present.insert(.shootingTime) }
+        if hasRecentSpots { present.insert(.recentSpots) }
+        if hasSights { present.insert(.sights) }
         if !popularSpots.isEmpty { present.insert(.spots) }
-        // 撮影スポットの段はいつも置く（中身の読み込み中・失敗・空は段が自分で言う・札 #524）
-        present.insert(.officialSpots)
+        // 場所から探すの段はいつも置く（札はアプリに持つ写真・件数の読み込み中は札が骨格を出す・札 #797）
+        present.insert(.places)
         if featured != nil { present.insert(.featured) }
         if !colors.isEmpty { present.insert(.colors) }
         if !seasonal.isEmpty { present.insert(.seasonal) }
@@ -2043,7 +2177,6 @@ final class SearchViewModel: ObservableObject {
         categoryCovers = CategoryCovers.items(in: allPhotos)
         colors = ColorFamilies.sections(in: allPhotos, limit: .max)
         categories = CategoryChoices.present(in: allPhotos)
-        hasShootingTimes = ShootingTime.hasAnything(photos: allPhotos, spots: [])
         dayPartsWithPhotos = ShootingTime.dayParts(photos: allPhotos, spots: [])
     }
 

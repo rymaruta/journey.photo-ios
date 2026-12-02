@@ -122,10 +122,10 @@ struct RecentSearchesStore {
         return Array(kept.prefix(Self.limit))
     }
 
-    /// 探す画面に出すか。**欄が空の間だけ**、言葉があり、「発見」の顔か欄を押しているとき
-    /// （カテゴリだけで絞って結果を見ている間は、結果の上に割り込ませない）
-    static func shows(query: String, words: [String], discovering: Bool, focused: Bool) -> Bool {
-        query.isEmpty && !words.isEmpty && (discovering || focused)
+    /// 探す画面に出すか。**欄が空の間だけ**、言葉があるとき。出すのは欄を押した後の候補の中だけ
+    /// （2026-12-02 札 #797・案A: 最初の画面の上には置かない。場所の札6つまでを欄の上に収める）
+    static func shows(query: String, words: [String]) -> Bool {
+        query.isEmpty && !words.isEmpty
     }
 
     /// 同じ言葉かを比べる形（前後の空白・大文字小文字・全角半角の違いを無視）

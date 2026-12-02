@@ -144,6 +144,8 @@ final class FindStageUXTests: XCTestCase {
         XCTAssertFalse(SearchHeader.showsTitle(scrolledDown: true, query: ""), "下へ送っても大見出しが残る")
         XCTAssertFalse(SearchHeader.showsTitle(scrolledDown: false, query: "京都"), "字を打っても大見出しが残る")
         XCTAssertTrue(SearchHeader.showsTitle(scrolledDown: false, query: "  "))
+        // 2026-12-02（札 #797）: 欄を押している間は候補を上から出すので、大見出しも畳む
+        XCTAssertFalse(SearchHeader.showsTitle(scrolledDown: false, query: "", focused: true), "欄を押しても大見出しが残る")
         // 畳む・出すの行き来でちらつかない（畳むのは 24 送ってから、出すのは 4 まで戻ってから）
         XCTAssertFalse(SearchHeader.scrolledDown(top: -10, was: false))
         XCTAssertTrue(SearchHeader.scrolledDown(top: -30, was: false))
@@ -156,5 +158,7 @@ final class FindStageUXTests: XCTestCase {
         XCTAssertFalse(SearchHeader.showsScopeChips(query: "", scopeIsAll: true), "打つ前に範囲のチップを出した")
         XCTAssertTrue(SearchHeader.showsScopeChips(query: "京都", scopeIsAll: true))
         XCTAssertTrue(SearchHeader.showsScopeChips(query: "", scopeIsAll: false), "選んだ範囲を外す口を消した")
+        // 打っている間（欄に焦点）は候補を出すので、範囲のチップは送った後の結果だけ
+        XCTAssertFalse(SearchHeader.showsScopeChips(query: "京都", scopeIsAll: true, focused: true), "候補の上に範囲のチップを出した")
     }
 }
