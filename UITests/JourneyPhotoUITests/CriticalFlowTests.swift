@@ -1530,12 +1530,10 @@ final class CriticalFlowTests: JPUITestCase {
             Thread.sleep(forTimeInterval: 1.5)
             small = probe()
             print("measured askPull small attempt=\(attempt) probe=\(small)")
-            // 捨てる回も、閉じるかの決め方は決まりの式どおりか確かめる（`PhotoDetailPull.closes`:
-            // 行き先 = 引いた量 + 速さ × 0.499 秒、行き先が 120pt 以上なら閉じる）
-            if let dy = number("endDy"), let vy = number("endVy"), let proj = number("endProj"), let closes = number("endCloses") {
-                XCTAssertLessThanOrEqual(abs(Double(proj) - (Double(dy) + Double(vy) * 0.499)), 2,
-                                         "行き先の量が決まりの式と合わない（attempt=\(attempt) probe=\(small)）")
-                XCTAssertEqual(closes == 1, proj >= 120, "閉じるかの決め方が決まりと合わない（attempt=\(attempt) probe=\(small)）")
+            // 捨てる回も、アプリが「閉じる」と決めたか（probe の endCloses）と、画面が本当に閉じたかが合うかを確かめる
+            // （決めた値どうしを比べるのでなく、画面の結果と比べる。待ちのあとなので閉じる動きは終わっている）
+            if let closes = number("endCloses") {
+                XCTAssertEqual(field.exists, closes == 0, "閉じると決めた値と画面が合わない（attempt=\(attempt) probe=\(small)）")
             } else {
                 XCTFail("probe が読めない（attempt=\(attempt) probe=\(small)）")
             }

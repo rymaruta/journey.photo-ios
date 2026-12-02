@@ -250,7 +250,7 @@ struct AskLibrary {
     static func spotLines(_ picks: [Pick], query: Query) -> String {
         // 2026-12-01 判断（確かめ役の指摘）: 先に断る所に当たる文（作りや指示を聞く文）を持つ行は、AI に渡さない
         // （サーバーの `refuseBeforeCall` が渡す行を見るのと同じ）
-        let picks = picks.filter { passesGuard([$0.spot.name, guide(for: $0.spot, query: query) ?? ""]) }
+        let picks = guarded(picks, query: query)
         guard !picks.isEmpty else { return L("合う観光スポットはありませんでした。", "No matching spots.") }
         return picks.enumerated().map { i, p in
             let s = p.spot
@@ -270,13 +270,23 @@ struct AskLibrary {
     /// 写真の行（題と撮影地だけ。写真そのもの、作者のメールなどは渡さない）
     static func photoLines(_ photos: [Photo]) -> String {
         // 写真の題と撮影地は、ほかの人が書いた文。先に断る所に当たる行は AI に渡さない
-        let photos = photos.filter { passesGuard([$0.title?.resolved() ?? "", $0.location ?? ""]) }
+        let photos = guarded(photos)
         guard !photos.isEmpty else { return L("合う写真はありませんでした。", "No matching photos.") }
         return photos.enumerated().map { i, p in
             let title = p.title?.resolved() ?? ""
             return "\(i + 1). " + AskGuard.dataBlock(title.isEmpty ? L("題なし", "Untitled") : title, limit: 60)
                 + (p.location.map { " 撮影地:" + AskGuard.dataBlock($0, limit: 60) } ?? "")
         }.joined(separator: "\n")
+    }
+
+    /// AI に渡してよい観光スポットだけ（名前と案内の文が先に断る所に当たらない）。札にもこれだけを出す（道具の答えと札をそろえる）
+    static func guarded(_ picks: [Pick], query: Query) -> [Pick] {
+        picks.filter { passesGuard([$0.spot.name, guide(for: $0.spot, query: query) ?? ""]) }
+    }
+
+    /// AI に渡してよい写真だけ（題と撮影地が先に断る所に当たらない）
+    static func guarded(_ photos: [Photo]) -> [Photo] {
+        photos.filter { passesGuard([$0.title?.resolved() ?? "", $0.location ?? ""]) }
     }
 
     /// AI に渡してよい文か（どれも先に断る所に当たらない）

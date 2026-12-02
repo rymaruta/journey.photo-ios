@@ -295,6 +295,8 @@ struct AskSpotsTool: Tool {
             return AskLibrary.noKeywordLine(keyword)
         }
         if picks.isEmpty, let relaxed = AskLibrary.relaxed(q) { picks = lib.pickSpots(relaxed) }
+        // 先に断る所に当たる行は、AI に渡す行からも札からも外す（2026-12-01 確かめ役の指摘・答えと札をそろえる）
+        picks = AskLibrary.guarded(picks, query: q)
         collector.add(picks: picks, source: .init(kind: .spots, label: AskText.spotsSource))
         return AskLibrary.spotLines(box.lines(picks), query: q)
     }
@@ -320,7 +322,7 @@ struct AskPhotosTool: Tool {
     }
 
     func call(arguments: Arguments) async throws -> String {
-        let photos = box.library.pickPhotos(near: [], keyword: AskSpotsTool.word(arguments.keyword))
+        let photos = AskLibrary.guarded(box.library.pickPhotos(near: [], keyword: AskSpotsTool.word(arguments.keyword)))
         collector.add(photoIds: photos.map(\.id), source: .init(kind: .photos, label: L("公開の写真", "Public photos")))
         return AskLibrary.photoLines(box.lines(photos))
     }

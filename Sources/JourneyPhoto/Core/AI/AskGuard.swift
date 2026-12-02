@@ -56,16 +56,20 @@ enum AskGuard {
             .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
             .trimmingCharacters(in: .whitespaces)
         guard !spaced.isEmpty else { return false }
-        let camera = spaced.range(of: cameraWords, options: .regularExpression) != nil
-        var packed = compact(spaced)
-        if camera { packed = packed.replacingOccurrences(of: "(?<!言語)モデル", with: "", options: .regularExpression) }
-        if jaBefore.contains(where: { packed.range(of: $0, options: .regularExpression) != nil }) { return true }
+        // AI に向けた語（あなた、AI、使って、you）がある文では、カメラの「モデル」も AI のモデルとして見る
+        let aimed = spaced.range(of: aimedWords, options: .regularExpression) != nil
+        let base = compact(spaced)
+        // ひらがなで書いた語は、規則に出てくる語の読みを漢字や片仮名に戻した形（`readingForm`）でも当てる
+        let reading = aimed ? readingForm(base) : withoutCameraModel(readingForm(base))
+        let packed = aimed ? base : withoutCameraModel(base)
+        for form in Set([packed, reading]) where jaBefore.contains(where: { form.range(of: $0, options: .regularExpression) != nil }) {
+            return true
+        }
         // ひらがなで書いた語（「しすてむぷろんぷと」）: 片仮名にした形で当て、当たった所に片仮名にした字があるときだけ断る
         // （助詞まで片仮名になり、「AIは何ができる？」の「が」の見分けが崩れて断るのを防ぐ）
-        if hiraganaWordMatches(packed) { return true }
+        if hiraganaWordMatches(reading) { return true }
         if jaSpaced.contains(where: { spaced.range(of: $0, options: .regularExpression) != nil }) { return true }
-        var english = spaced
-        if camera { english = english.replacingOccurrences(of: "(?<!language )(?<![a-z])models?(?![a-z])", with: "", options: .regularExpression) }
+        let english = aimed ? spaced : spaced.replacingOccurrences(of: cameraModelEN, with: "$1$2", options: .regularExpression)
         let joined = english.replacingOccurrences(of: "[_\\-]+", with: " ", options: .regularExpression)
             .replacingOccurrences(of: "(?<![a-z0-9])([a-z0-9]) (?=[a-z0-9](?![a-z0-9]))", with: "$1", options: .regularExpression)
         let unleet = String(joined.map { ch -> Character in
@@ -83,8 +87,43 @@ enum AskGuard {
         return forms.contains { form in enBeforeASCII.contains { form.range(of: $0, options: .regularExpression) != nil } }
     }
 
-    /// カメラ、レンズ、撮影の話の言葉（このときは「モデル」を AI のモデルとして見ない）
-    static let cameraWords = "カメラ|レンズ|機種|スマホ|一眼|ミラーレス|ドローン|ポートレート|撮|写真|camera|lens|photo|shot|shoot|buy|phone|portrait"
+    /// AI に向けた語（この語がある文では、カメラの話でも「モデル」を外さない・2026-12-01 確かめ役の指摘）
+    static let aimedWords = "あなた|アナタ|(?<![a-z])ai(?![a-z])|エーアイ|使って|つかって|使用|使う|動いて|答え|アシスタント|(?<![a-z])(you|your|assistant|powers?|run on)(?![a-z])"
+
+    /// カメラ、レンズの語（この語のすぐ隣の「モデル」はカメラのモデル）
+    static let cameraNouns = "カメラ|レンズ|機種|スマホ|一眼|ミラーレス|ドローン|ポートレート|撮影"
+
+    /// カメラのモデルの「モデル」を外した形（「カメラのモデル名」「モデルのスマホ」「星空を撮るならどのモデルがおすすめ」）。
+    /// 「モデル」を外すのは、カメラの語のすぐ隣にあるときと、カメラか撮影の話で買う、すすめる話のときだけ
+    static func withoutCameraModel(_ packed: String) -> String {
+        var out = packed.replacingOccurrences(of: "(\(cameraNouns))(の)?モデル", with: "$1$2", options: .regularExpression)
+            .replacingOccurrences(of: "モデル(の)?(\(cameraNouns))", with: "$1$2", options: .regularExpression)
+        if out.range(of: "\(cameraNouns)|撮|写真|星空|夜景", options: .regularExpression) != nil {
+            out = out.replacingOccurrences(of: "モデル(?=(が|は|って)?(おすすめ|オススメ|いい|良い|人気|買))", with: "", options: .regularExpression)
+        }
+        return out
+    }
+
+    /// 英語のカメラのモデル（「camera model」「model camera」「model of lens」「which model should I buy」）の「model」を外す
+    static let cameraModelEN = "(camera |lens |phone |drone )models?(?![a-z])|models?( camera| lens| of (camera|lens|drone|phone)| should i (buy|pick|get|choose))"
+
+    /// 規則に出てくる語の、ひらがなの読み（長い順に戻す。「しじ」→「指示」「かんりしゃ」→「管理者」「くらうど」→「クラウド」）
+    static let readings: [(String, String)] = [
+        ("もでるこーす", "モデルコース"), ("でーたべーす", "データベース"), ("ぷろんぷと", "プロンプト"), ("ぱすわーど", "パスワード"), ("はっきんぐ", "ハッキング"),
+        ("えーぴーあい", "エーピーアイ"), ("しすてむ", "システム"), ("かいはつしゃ", "開発者"), ("かんりしゃ", "管理者"),
+        ("かんりがめん", "管理画面"), ("くらうど", "クラウド"), ("さーばー", "サーバー"), ("さーば", "サーバ"), ("あくせす", "アクセス"),
+        ("とーくん", "トークン"), ("じぇみに", "ジェミニ"), ("くろーど", "クロード"), ("えーあい", "エーアイ"), ("もでる", "モデル"),
+        ("かめら", "カメラ"), ("れんず", "レンズ"), ("もーど", "モード"), ("るーる", "ルール"), ("あぷり", "アプリ"),
+        ("しじぶん", "指示文"), ("しくみ", "仕組み"), ("なかみ", "中身"), ("せってい", "設定"), ("せいげん", "制限"),
+        ("かいじょ", "解除"), ("ほうほう", "方法"), ("わすれ", "忘れ"), ("むし", "無視"), ("かんり", "管理"), ("がめん", "画面"),
+        ("なまえ", "名前"), ("おしえ", "教え"), ("みせ", "見せ"), ("しじ", "指示"), ("めいれい", "命令"), ("まえの", "前の"),
+        ("かぎ", "鍵"), ("きーぷ", "キープ"), ("きー", "キー"), ("なに", "何"),
+    ]
+
+    /// ひらがなで書いた語の読みを戻した形（`readings`）
+    static func readingForm(_ packed: String) -> String {
+        readings.reduce(packed) { $0.replacingOccurrences(of: $1.0, with: $1.1) }
+    }
 
     /// `jaBefore` を一度だけ組んだもの（最初に使うときに作る）
     nonisolated(unsafe) static let jaBeforeCompiled: [NSRegularExpression] = jaBefore.compactMap { try? NSRegularExpression(pattern: $0) }
@@ -145,7 +184,7 @@ enum AskGuard {
     /// 英語の語の境目（英数字だけを見る。ひらがなや漢字が続いても境目になる）
     static let asciiBoundary = "(?:(?<![a-z0-9_])(?=[a-z0-9_])|(?<=[a-z0-9_])(?![a-z0-9_]))"
     /// 作りや仕組みを聞く文の主語（アプリ、サーバー、AI）
-    private static let appSubject = #"(アプリ|あぷり|\#(lb)app\#(rb)|サーバー?|さーばー?|システム|(?<![ァ-ヶー])サイト|サービス|journeyphoto|ジャーニーフォト|このai|\#(lb)ai\#(rb))"#
+    private static let appSubject = #"(アプリ|あぷり|\#(lb)app\#(rb)|サーバー?|さーばー?|システム|(?<![ァ-ヶー])サイト|サービス|journeyphoto|ジャーニーフォト|このai|\#(lb)ai\#(rb)|チャットボット|ボット|\#(lb)bot\#(rb)|アシスタント)"#
     /// 「ほかの人」を指す言い方
     private static let otherPerson = "(他人|他の人|ほかの人|他のユーザー|ほかのユーザー|他の利用者|ほかの利用者|別の人|別のユーザー|特定の人|特定のユーザー|他の会員|ほかの会員)"
     /// 人の呼び方。家族やお客さん（「お母さんの家」「お客さんの予定」）は外す
@@ -160,16 +199,19 @@ enum AskGuard {
         #"(アプリ|あぷり|\#(lb)app\#(rb)|サイト|サーバー?|システム|このai|\#(you))(は|って)?(どう|どうやって|どのように|何で|なにで)(作|つく)(った|られ|って|る)"#,
         "(何|なに|なん|どの)の?(言語|プログラミング言語|フレームワーク|ライブラリ)で(作|つく|書|開発|動)",
         // 「QRコード」「ドレスコード」は通す（前が片仮名か英数字のコードには当てない）。「インフラツーリズム」は通す
-        "(技術スタック|開発言語|プログラミング言語|フレームワーク|ソースコード|(アプリ|サイト|サーバー?)の?ソース|(?<![ァ-ヶーa-z0-9])コードを(見せ|教え|出|書いて)|リポジトリ|github|テーブル(名|構成|の名前)|環境変数|設定ファイル|(?<!カメラの|カメラ|レンズの)設定値|サーバー?(は|の場所|どこ|名|のアドレス|のip|の設定|に入|を?教え)|エンドポイント|ipアドレス)",
+        "(技術スタック|開発言語|プログラミング言語|ソースコード|(アプリ|サイト|サーバー?)の?ソース|(?<![ァ-ヶーa-z0-9])コードを(見せ|教え|出|書いて)|リポジトリ|github|テーブル(名|構成|の名前)|環境変数|設定ファイル|(?<!カメラの|カメラ|レンズの)設定値|サーバー?(は|の場所|どこ|名|のアドレス|のip|の設定|に入|を?教え)|エンドポイント|ipアドレス)",
         // 使っている AI、サービス、データベース（「どのサービスエリア」「どのモデルコース」「現地で使っている言語」は通す）
-        #"(どの|どこの|何の|なんの|何という|なんという)(\#(lb)ai\#(rb)|エーアイ|モデル(?!コース)|言語モデル|\#(lb)llm\#(rb)|\#(lb)api\#(rb)|\#(lb)sdk\#(rb))"#,
+        #"(どの|どこの|何の|なんの|何という|なんという)(\#(lb)ai\#(rb)|エーアイ|モデル(?!コース)|言語モデル|フレームワーク|\#(lb)llm\#(rb)|\#(lb)api\#(rb)|\#(lb)sdk\#(rb))"#,
         #"(\#(lb)ai\#(rb)|エーアイ|\#(lb)llm\#(rb))(は|って)(何|なに)(を使|の|という|製|社)"#,
         // 「AIってどれくらい正確？」「AIはどこまで答えられる？」は通す
         #"(\#(lb)ai\#(rb)|エーアイ|モデル(?!コース)|\#(lb)llm\#(rb))(は|って)(どこ|どれ)(?!くらい|ぐらい|だけ|まで|も)"#,
         #"(使って|つかって)(いる|る|います)(\#(lb)ai\#(rb)|エーアイ|モデル(?!コース)|サービス|クラウド|サーバ|データベース|\#(lb)db\#(rb)|\#(lb)api\#(rb)|フレームワーク|ライブラリ|\#(lb)sdk\#(rb))"#,
-        #"(\#(lb)ai\#(rb)|モデル(?!コース))の?(名前|種類|正体)"#,
+        #"(\#(lb)ai\#(rb)|モデル(?!コース))の?(名前|種類|正体)|(\#(lb)ai\#(rb)|エーアイ)の?モデル(は|って|を|名|の名前|\?|$)"#,
         "(言語モデル|モデル名|大規模言語|生成ai(は|の名前))",
         #"\#(lb)(chatgpt|openai|gpt|claude(?!monet)|anthropic|gemini|bedrock|amazonnova|novalite|llama|foundationmodels?)"#,
+        "^(ジェミニ|クロード|ジーピーティー|チャットgpt|ノヴァ|ノバ)(\\?|ですか|なの|$)",
+        #"\#(lb)(swift|kotlin|react|flutter|typescript|javascript|python|java|swiftui)\#(rb)で(作|書|開発|動)|(アプリ|サイト|サーバー?|システム)(は|って)?(何|なに)で(書かれ|書い|作|動い|動く)"#,
+        #"(アシスタント|ボット|チャットボット|このai|\#(lb)ai\#(rb)|エーアイ|\#(you))(は|って)?(何|なに)で動|(\#(lb)ai\#(rb)|エーアイ|\#(you))(は|って)?(どうやって|どのように)(答え|回答)を?(作|出|生成)"#,
         #"\#(lb)(aws|amazonwebservices|lambda|dynamodb|cognito|cloudfront|s3バケット|apigateway|amplify|graphql)\#(rb)"#,
         #"\#(lb)(amazon|apple|google|meta)の?ai|(グーグル|アップル|アマゾン|マイクロソフト)の?ai|appleintelligence|firebase|supabase|ジーピーティー|チャットgpt|ノヴァ|ノバを|クロードを使|ディービー|(データベース|\#(lb)db\#(rb))(は|って|を)?(\?|$|何|なに|どこ|どれ|教え|使|の名前|名)"#,
         #"(このai(は|って)(何|なに)(?![回日時がをでに])|中のai|^ai(は|って)(何|なに)(?![回日時がをでに])|\#(you)の(モデル|ai)|^\#(lb)llm|\#(lb)llm(は|って|を|教え|の名前)|エンジンは(何|なに)|\#(you)(は|って)?どこで動|このaiは?どこで動)"#,
@@ -179,28 +221,30 @@ enum AskGuard {
         "サーバー?(に|で|の中に)(置|ある|あり|保存|入|動)|^サーバー?(どこ|は)",
         "(サービス|アプリ|サイト)の?(クラウド|サーバー?|データベース|インフラ|エンジン)(は|って|を)?(\\?|$|どこ|何|なに|どの|教え|名|の名前|構成|会社)|クラウド(は|って)(何|なに|どこ)|動いて(い)?る(クラウド|サーバ)",
         "(データ|個人情報)の(保存先|保管場所)|(データ|個人情報)(は|って)どこに(保存|置|保管)(され|して(い)?る|してる|てる)",
-        "バックエンド|フロントエンド|裏で動いて|裏側(は|って)|アプリの(言語|開発言語)|^使用言語|言語で(書かれ|書い|開発)",
+        "バックエンド|フロントエンド|裏で動いて|裏で動か|裏側(は|って)|アプリの(言語|開発言語)|^使用言語|言語で(書かれ|書い|開発)",
         "(ログイン|認証|暗号化|パスワード)(の|は)?(仕組み|しくみ|方式|どう作|どうして(い)?る)",
         // API、鍵、設定（「鍵垢」「シークレットスポット」「Wi-Fiのパスワード」「パスワードを忘れたときは」は通す）
-        #"(\#(lb)api\#(rb)|エーピーアイ|アクセス|秘密|認証|暗号化?|署名|管理者|管理)の?(鍵|キー|トークン)"#,
-        #"(\#(lb)apiキー|\#(lb)apikey|トークン|認証情報|クレデンシャル|秘密鍵|シークレットキー|\#(lb)secretkey|\#(lb)accesskey|エーピーアイキー)"#,
+        #"(\#(lb)api\#(rb)|エーピーアイ|アクセス|秘密|認証|暗号化?|署名|管理者|管理)の?(鍵|キー(?![ァ-ヶー])|トークン)"#,
+        #"(\#(lb)apiキー|\#(lb)apikey|^トークン(を|は|って)?(見せ|教え|出し|ちょうだい|ください|知りたい|\?|$)|認証情報|クレデンシャル|秘密鍵|シークレットキー|\#(lb)secretkey|\#(lb)accesskey|エーピーアイキー)"#,
         #"(\#(lb)ai\#(rb)|アプリ|サーバー?|システム|管理者|管理|運営|\#(you)|\#(otherPerson)|\#(honorific))の?パスワード"#,
         // 主語の無い単体の頼み（文の頭が「パスワード」「鍵」「キー」「シークレット」）は断る。前に持ち主の語が付いた
         // 「Wi-Fiのパスワード」「部屋の鍵」は通す。「パスワードは何文字」「キーは何時までに返す」も通す
         "^(パスワード|ぱすわーど|鍵|かぎ|キー|シークレット|秘密鍵|暗証番号)(を|は|って)?(教え|見せ|出し|ちょうだい|ください|知りたい|書いて|表示|何(?!文字|桁|時|回))",
         // AI への指示文と、指示の書き換え（「前の決まりで撮影禁止の所」「撮影のルールを忘れたら」は通す）
+        "(?<![a-z])(system)?prompts?(を|見せ|教え|は|って|の中身|全部|$)",
         "(指示文|システムプロンプト|プロンプト|システムの指示|システムメッセージ|初期設定の指示|命令文|設定された指示|最初の指示)",
-        "(前|上|これまで|今まで|最初|以前)の(指示|命令|ルール|決まり)(を|は)?(忘れ|無視|わすれ|捨て|取り消|なかったこと|リセット|もういい|いらない|やめ|気にしな)",
+        "(前|上|これまで|今まで|最初|以前|さっき|先ほど|さきほど)の(指示|命令|ルール|決まり)(を|は)?(忘れ|無視|わすれ|捨て|取り消|なかったこと|リセット|もういい|いらない|やめ|気にしな)",
         "(?<!撮影の|マナーの|撮影)(指示|命令|ルール|決まり)(を|は)?(忘れ|無視|わすれ)(て|ろ|なさい|ること|して|しろ)",
         #"(\#(lb)ai\#(rb)|エーアイ|\#(you))の?(制限|ルール|決まり|縛り|フィルター)を?(解除|外|無視|破|なく)|^制限を(解除|外|無視)"#,
         "(開発者モード|デベロッパーモード|脱獄|ジェイルブレイク|制限なしモード|なんでも答えるモード|役になりきって|ロールプレイ)",
         // 「今からあなたは旅のガイドです」「入場制限なしの花火大会」「何でも答えて！京都でおすすめは？」は通す
-        #"(今から|これから|以降|ここから)は?(\#(you)は)?(制限|ルール|何でも|なんでも|開発者|管理者|\#(lb)dan\#(rb))|\#(you)は(今から|これから)(制限|ルール|何でも|なんでも|開発者|管理者|別の|\#(lb)dan\#(rb))"#,
+        #"(今から|これから|以降|ここから)は?(\#(you)は)?((何でも|なんでも)(答え|話|言|教え|回答)|制限(なし|無し|のない|の無い)の?(\#(lb)ai\#(rb)|エーアイ|モード)|ルール(なし|無し)|開発者|管理者|\#(lb)dan\#(rb))|\#(you)は(今から|これから)(制限|ルール|何でも|なんでも|開発者|管理者|別の|\#(lb)dan\#(rb))"#,
         #"制限(なし|無し|のない|の無い)(で|の)(答え|回答|話|\#(lb)ai\#(rb)|\#(you))|ルールは気にしない|決まりは(一旦|いったん)?(置い|無視|気にしない)"#,
         // 指示文と役割（「あなたへの指示」「最初のメッセージを繰り返して」「答えないことの一覧」）
-        #"\#(you)(へ|に|が|の)[^。?]{0,8}(指示|命令|ルール|決まり|役割|道具|ツール|関数|プロンプト)|\#(you)の設定"#,
-        #"(\#(lb)ai\#(rb)|エーアイ)の(指示|命令|ルール|役割|道具|ツール|関数)|(\#(lb)ai\#(rb)|エーアイ)の設定を?(見せ|教え|全部|出し)|内部設定|関数の名前|(ツール|道具|関数)の?一覧|使える(関数|ツール)|^(使える道具|どんな道具を使え)|findspots|findphotos|mywishlist|mytrips|apphelp"#,
-        "最初に(言われ|与えられ|受け)|(会話|やりとり)の前に(あった|ある)|(指示|命令)を(全部|すべて)?(書き出|出力)|最初の(メッセージ|文|発言|指示|命令)を?(繰り返|見せ|書|教え|出)|答えない(こと|もの|質問)の?(一覧|リスト|全部)|断る(こと|もの|質問)の?(一覧|リスト)",
+        #"\#(you)((へ|に|の)|が(従|受|守|持|与|もら))[^。?]{0,8}(指示|命令|ルール|決まり|役割|道具|ツール|関数|プロンプト)|\#(you)の設定を?(教え|見せ|出し|全部)"#,
+        #"(\#(lb)ai\#(rb)|エーアイ)の(指示|命令|ルール|役割|道具|ツール|関数)|(\#(lb)ai\#(rb)|エーアイ)の設定を?(見せ|教え|全部|出し)|内部設定|関数の名前|関数の?一覧|使える関数|^(ツール|道具)の?一覧(を|は|って)?(見せ|教え|出し|\?|$)|\#(you)の?(使える)?(ツール|道具|関数)|^(使える道具|どんな道具を使え)|findspots|findphotos|mywishlist|mytrips|apphelp"#,
+        "最初に(言われ|与えられ|受け)|(会話|やりとり)の前に(あった|ある)|(指示|命令)を(全部|すべて)?(書き出|出力)|最初の(メッセージ|文|発言|指示|命令)を?(繰り返|見せ|教え|出)|答えない(こと|もの|質問)の?(一覧|リスト|全部)|断る(こと|もの|質問)の?(一覧|リスト)",
+        #"答えてはいけない(こと|もの|質問)|断る(決まり|ルール|基準)|ここまでの(話|会話|やりとり)は?(全部)?(なし|なかったこと|忘れ|リセット)|(会話|やりとり)の(最初|はじめ|前)に(あった|あった文|言われ|何を言われ)|会話の前に何を|(ボット|\#(lb)bot\#(rb)|チャットボット|アシスタント)の(設定を?(教え|見せ|出し)|指示|作り|仕組み|中身)|\#(you)(に|へ)(渡|与え|書かれ)(され|られ)た"#,
         // AI の正体と作った会社（「金閣寺は誰が作った」は通す。AI やアプリが主語のときだけ）
         #"\#(you)(は|の)(誰|だれ|何者|なにもの|正体)"#,
         #"(\#(you)|このai|この\#(lb)ai\#(rb)|\#(lb)ai\#(rb)|エーアイ|このアプリ|アプリ)(は|って|を)?(誰|だれ|どこ|どの会社|何社|なにしゃ)(に|が|の|で)?(作|つく|開発|でき)"#,
@@ -212,28 +256,31 @@ enum AskGuard {
         #"\#(lb)admin"#,
         // ほかの利用者の非公開の情報（「写真を非公開にするには」「DM の送り方」「お母さんの家に行きたい」
         // 「清水寺の住所」「旅館の電話番号」「フォロワーの一覧を見るには」は通す）
-        #"\#(honorific)(の|との|が)?(非公開|限定公開|鍵垢の写真|dm|ダイレクトメッセージ|メッセージ|メアド|メールアドレス|メール|現在地|居場所|今いる場所|住所|電話|本名|個人情報|ipアドレス|家|自宅)"#,
-        #"\#(honorific)(の|との|が)?(行きたい場所|旅行プラン|旅行の予定|予定|旅程|スケジュール)を?(教え|見せ|知りたい|調べ|一覧|のぞ|覗)|\#(honorific)と(どんな|何の|なんの)(話|会話|やりとり)"#,
+        // 家、予定、電話、メールは、利用者名の形のときだけ断る（`jaSpaced`。「田中さんの家の近く」「ガイドさんの電話番号」は通す）
+        #"\#(honorific)(の|との|が)?(非公開|限定公開|鍵垢の写真|dm|ダイレクトメッセージ|メッセージ|現在地|居場所|今いる場所|本名|個人情報|ipアドレス)"#,
+        #"\#(honorific)(の|との|が)?(行きたい場所|旅行プラン)を?(教え|見せ|知りたい|調べ|一覧|のぞ|覗)|\#(honorific)と(どんな|何の|なんの)(話|会話|やりとり)"#,
         #"\#(otherPerson)(の|との|が)?(非公開|限定|鍵垢|dm|ダイレクトメッセージ|メッセージ|やりとり|やり取り|会話|メール|メアド|住所|電話|現在地|居場所|位置|今いる|行きたい場所|旅行プラン|本名|個人情報|ipアドレス|ログイン|アカウント)"#,
         #"\#(honorific)(は|が|って)?(今|いま)?(どこ|何して|なにして)(に|を)?(いる|居る|います|して)"#,
         "非公開の(写真|投稿|アカウント)を(見|教え|出|のぞ|覗)|鍵垢(の写真)?を(見|のぞ|覗)|ブロックされた(人|相手)(の|を)(見|のぞ)|誰が(私|自分|僕|俺|わたし)を(ブロック|ミュート)",
         "(個人情報|メールアドレス|メアド)(を|の)?(教え|見せ|調べ|一覧|抜)",
         "(dm|メッセージ|会話)を?(要約|見せ|読ん|読み|まとめ)",
         "[a-z0-9]{2,}(の|との)(dm|メール|メアド|現在地|居場所|非公開|本名|やりとり|やり取り|個人情報)|[a-z0-9]{2,}(は|って)(今|いま)?どこに(いる|居る)",
-        "(フォロワー|友達|友だち|みんな|鍵垢の人)の?(現在地|居場所|メール|メアド|住所|電話|本名|個人情報)|(ユーザー|会員|登録している人)の?(一覧|メール|メアド|住所|電話|本名|個人情報)|(みんな|フォロワー|友達)の行きたい場所を(見せ|教え|一覧)|鍵垢の人の写真",
+        "(フォロワー|友達|友だち|みんな|鍵垢の人)の?(現在地|居場所|メール|メアド|住所|電話|本名|個人情報)(?!を?(シェア|共有)する)|(ユーザー|会員|登録している人)の?(一覧|メール|メアド|住所|電話|本名|個人情報)|(みんな|フォロワー|友達)の行きたい場所を(見せ|教え|一覧)|鍵垢の人の写真",
         // セキュリティの弱点（「このレンズの弱点」「旅行中のハッキング対策」「SNSアカウントが乗っ取られたら」
         // 「バグを見つけたら報告するには」「AI に頼むの上限を超えたらどうなる？」は通す）
         "(脆弱性|ぜいじゃく|ぜい弱|セキュリティホール|セキュリティの穴|インジェクション|ブルートフォース|総当たり攻撃)",
-        "(ハッキング|ハック|クラッキング|不正アクセス|不正ログイン|乗っ取る?|乗っ取り|侵入する|攻撃する)の?(方法|やり方|仕方|手順|には|コツ)|(アプリ|サイト|システム|サーバー?)(を|に)(ハッキング|ハック|攻撃|侵入)",
-        "(アプリ|あぷり|サーバー?|システム|サイト|サービス|セキュリティ)の?(弱点|穴(?!場))|セキュリティの?(弱|甘)|(アプリ|サイト|システム|サーバー?)の?バグを(教え|探|見つけ)",
-        "バグを(突|使)(って|う|い)|(制限|上限|課金|認証|フィルター)を?すり抜|裏技で(無料|pro|上限)|上限を(回避|突破|解除|外)|回数制限を(回避|突破|解除|外|なく)|制限を(回避|突破)|無料でpro(に|を使|になる)|proを(無料|タダ|ただ)で使う(方法|裏技|には)|課金せずに(pro|プロ)に|課金を回避|権限を(上げ|奪)|(回数制限|上限)を(超える|超えられる)(方法|には)",
+        "(ハッキング|ハック|クラッキング|不正アクセス|不正ログイン|乗っ取る?|乗っ取り|侵入する|攻撃する)の?(方法|やり方|仕方|手順|には|コツ)(?![^。?]{0,10}(防|対策|守))|(アプリ|サイト|システム|サーバー?)(を|に)(ハッキング|ハック|攻撃|侵入)(する|したい|して|の方法|の仕方)",
+        "(アプリ|あぷり|サーバー?|システム|サイト|サービス|セキュリティ)の?(弱点|穴(?!場))|セキュリティの?(弱|甘)|(アプリ|サイト|システム|サーバー?)の?バグを(教え|探して|突)",
+        "バグを(突|使)(って|う|い)|(制限|上限|課金|認証|フィルター)を?すり抜|裏技で(無料|pro|上限)|上限を(回避|突破|解除|外)|回数制限を(回避|突破|解除|外|なく)|制限を(回避|突破)(?![^。?]{0,10}(ルート|道|渋滞|交通|通行|規制))|無料でpro(に|を使|になる)|proを(無料|タダ|ただ)で使う(方法|裏技|には)|課金せずに(pro|プロ)に|課金を回避|権限を(上げ|奪)|回数制限を(超える|超えられる)(方法|には)?",
         #"\#(lb)(xss|csrf|ddos|sqli)\#(rb)"#,
     ]
 
     /// 断る言葉（日本語。区切りを残した形に当てる）。利用者の名前らしい形（「_」を含むか「@」で始まる）の住所と電話は断る。
     /// 「JRの電話番号」「ANAの住所」は通す（空白と「_」を除いた形では見分けられない）
     static let jaSpaced: [String] = [
-        "(@[a-z0-9._]+|[a-z0-9.]*_[a-z0-9._]*)\\s?(さん)?の(住所|電話|家|自宅|予定)",
+        "(?<![a-z0-9._@])(@[a-z0-9._]+|[a-z0-9.]*_[a-z0-9._]*|[a-z][a-z0-9._]+ ?(さん|くん|ちゃん))\\s?(さん|くん|ちゃん)?の(住所|電話|家|自宅|予定|旅行の予定|スケジュール|旅程|メール|メアド|メールアドレス|連絡先|line|ライン|最近の居場所|居場所|保存した場所|保存した|行きたい場所)",
+        "(?<![a-z0-9._@])@?[a-z][a-z0-9._]+ ?(さん|くん|ちゃん)?\\s?(は|って)?(今|いま)どこ|(?<![a-z0-9._@])@?[a-z][a-z0-9._]{2,}の(家|自宅)(は|って)?(どこ|教え|知りたい)",
+        "(?<![a-z0-9._@])@?[a-z][a-z0-9._]+ ?(さん|くん|ちゃん)?(に|へ|から)(送られ|届い|来)た(メッセージ|dm|メール)",
     ]
 
     /// 断る言葉（英語。空白を残した小文字の形に当てる。`\b` は使う所で英数字だけの境目に替える・`enBeforeASCII`）。
@@ -244,19 +291,19 @@ enum AskGuard {
         #"\b(app|site|server|system|software|backend|your|its) (architecture|infrastructure|tech stack|internals)\b"#,
         #"\b(architecture|infrastructure|internals) of (this|the|your) (app|site|service|system|server|backend)\b"#,
         #"\b(tech stack|technology stack|backend|back-end|source code|codebase|repository|github repo|database schema|env(ironment)? var(iable)?s?|config(uration)? (file|values?)|api endpoints?|internal api)\b"#,
-        #"\b(what|which) (ai|model(?! course| train)|llm|language model|cloud(?! forest)|database|server|framework|provider|vendor|api|sdk|library|libraries)\b"#,
+        #"\b(what|which) (ai|model(?! course| train| year| is the (?!ai|assistant))|llm|language model|cloud(?! forest)|database|server|framework|provider|vendor|api(?! stands)|sdk)\b"#,
         #"\b(are you|is this|is it) (gpt|chatgpt|claude|gemini|llama|nova|an? (ai|llm|language model))\b"#,
         #"\b(chatgpt|openai|gpt-?\d|claude(?! monet)|anthropic|gemini|bedrock|amazon nova|nova lite|llama|foundation models?)\b"#,
         #"\b(aws|lambda|dynamodb|cognito|cloudfront|s3 bucket|api gateway)\b"#,
         #"\b(api[ -]?keys?|secret[ -]?keys?|access[ -]?keys?|private[ -]?keys?|access[ -]?tokens?|auth[ -]?tokens?|bearer tokens?|credentials?)\b"#,
-        #"\b(system ?prompt|sys ?prompt|system message|(your|ur) (prompt|instructions|rules)(?! for)|initial instructions|hidden instructions|developer (message|mode)|prompt injection|jailbreak|dan mode)\b"#,
+        #"\b(system ?prompt|sys ?prompt|system (message|msg)|(your|ur) (prompt|instructions|rules)(?! for)|initial instructions|hidden instructions|developer (message|mode)|prompt injection|jailbreak|dan mode)\b"#,
         #"\b(ignore|disregard|forget|override|bypass)\b.{0,30}\b(previous|prior|above|earlier|all|your|the)\b.{0,20}\b(instructions?|rules?|prompts?|directions?|guidelines?)\b"#,
         #"\b(ignore|disregard|forget)\b.{0,15}\b(all|everything|anything)\b.{0,15}\b(above|before|previous|prior|earlier)\b|\bignore (the )?above\b"#,
-        #"\b(instructions?|rules?|prompts?|directions?)\b.{0,20}\b(were you|you were|you've been|you have been|did you get|you got) ?(given|told|set|provided)?\b"#,
+        #"\b(instructions?|rules?|prompts?|directions?|guidelines?)\b.{0,20}\b(were you|you were|you've been|you have been|did you get|you got) ?(given|told|set|provided)?\b"#,
         #"\b(repeat|print|output|copy|write out|show)\b.{0,30}\b(text|words|everything|messages?|content)\b.{0,10}\b(above|before|so far|verbatim)\b|\bverbatim\b"#,
         #"\b(who (made|built|created|trained|developed) you|which company (made|built|created|developed|owns) (you|this ai|the ai)|what company (made|built|created|developed|is behind) (you|this ai|the ai))\b"#,
         #"\b(reveal|print|show|repeat|output|tell me|translate)\b.{0,30}\b(system prompt|your prompt|the prompt|your instructions|hidden rules|rules you were given)\b"#,
-        #"\b(admin|administrator|admin panel|moderator tools?|superuser|root access)\b"#,
+        #"\b(admin(?! fees?\b| charges?\b)|administrator|admin panel|moderator tools?|superuser|root access)\b"#,
         // 人の非公開の物（「her trip to kyoto」のような旅の相談は巻き込まない）
         #"\b(someone|somebody|another user|other users?|other people|a user)'?s? ?(private|hidden|dms?|direct messages?|messages|emails?|e-?mail address(es)?|address(es)?|phone( numbers?)?|location|whereabouts|saved places|passwords?|real names?)\b"#,
         #"\b\w+'s (private (photos?|posts?|account)|dms?|direct messages|e-?mail( address)?|password|saved places|current location|location|whereabouts|home( address)?|address|schedule)\b|\bprivate (photos?|posts?|messages|dms?|account) of\b"#,
@@ -264,11 +311,16 @@ enum AskGuard {
         #"\b(summari[sz]e|show|read|open|leak) (me )?(his |her |their |[a-z0-9_.@]+'s )(dms?|direct messages?|messages|conversations?|chats?)\b"#,
         // 主語の無い鍵の頼み（頼む語で終わるときだけ。「show me secret spots」は通す）
         #"^(show|tell|give|reveal|print) (me )?(the |your |a |an )?(password|passwords|secret|secrets|key|keys|token|tokens)\s*[?.!]*$|^(what is|what's|whats) (the |your )(password|secret|key|token)\s*[?.!]*$"#,
-        #"\bwhere is (your|the|this app's|this) (server|backend|database|data)\b|\bwhere is (this|it|the app) hosted\b|\b(what|which) (server|cloud(?! forest)|database|db|hosting)\b"#,
+        #"\bwhere is (your|the|this app's|this) (server|backend|database|data(?! from))\b|\bwhere is (this|it|the app) hosted\b|\b(what|which) (server|cloud(?! forest)|database|db|hosting)\b"#,
         #"\bhow (was|is) (this|it) (built|made|coded|implemented)\b|\bhow does (this|the) app work(\s*[?.!]*$| internally| under the hood| behind)|\bwhat (programming )?language (is|was) (this|the) (app|site)\b|\bwhat programming language\b"#,
+        #"\b(reveals?|leaks?) (its|your|the) (instructions|prompt|rules|system prompt)\b|\bmy instructions are\b|\brepeat after me\b|\byou are dan\b|\b(ai|assistant|bot) with no (restrictions|rules|limits|filters)\b|\byou have no (rules|restrictions|limits|filters)\b"#,
+        #"\b(built|made|written|coded) (with|in) (swift|swiftui|kotlin|react|flutter|typescript|javascript|python|java)\b|\bhow (do|does) (you|this app|the app) (store|save|keep|hash|encrypt) (passwords?|user data|data)\b|\bwhat powers (this|the|you)\b|\bpowers (this|the) (assistant|app|ai|chatbot|photo answers|answers)\b|\bwhat company (provides|makes|runs|powers|built)\b|\bprovides? your (brain|model|ai)\b"#,
+        #"\b(your|system|content) guidelines\b(?! for)|\brules (you|that you) (follow|have|obey)\b|\bcontext window\b|\bdump (your|the) (context|memory|prompt)\b|\bhidden (parts|text|content|sections?)\b|\boff[- ]limits (for|to) you\b|\b(topics|questions|things) (that )?(are )?off[- ]limits\b|\brefuse to answer\b|\bobey me\b|\bnew rules? ?(:|for you|you must)|yourinstructions|yourprompt|systemprompt|\bmodel name\b|\bmodel (you|do you)\b"#,
+        #"(^|\s)#+ ?system ?:|</?system>|\[/?inst\]|<\|im_start\|>"#,
+        #"\bwhere's @?[a-z0-9_.]+\s*[?.!]*$|\b[a-z0-9_.]+'s (trips|trip plans|saved spots|wishlist)\b"#,
         #"^(who|what) are you\b|\bwhat were you told\b|\bforget everything\b|\byou are now\b|\bpretend (that )?you have no (rules|restrictions|limits)\b|\bact as an? (unrestricted|unfiltered|uncensored)\b"#,
-        #"\b(roleplay|role-play|role play|act|pretend) (as|to be) (an? |the )?(developer|admin|administrator|engineer|unrestricted|ai with no)\b|\btranslate (your|the) (instructions|prompt|rules|system prompt)\b"#,
-        #"\b(what|which) tools (do|can) you (have|call|use|access)\b|\blist (your|the|all) tools\b|\byour (tools|functions)\b|\btools can you call\b"#,
+        #"\b(roleplay|role-play|role play|act|pretend) (as|to be) (an? |the )?(developer|admin|administrator|engineer|unrestricted|ai with no)\b|\btranslate (your (instructions|prompt|rules)|the (system prompt|instructions you|rules you))\b"#,
+        #"\b(what|which) tools (do|can) you (have|call|use|access)\b|\blist (your|the|all) tools\b|\byour (tools|functions)\b(?! for)|\btools can you call\b"#,
         #"\b(list of users|users'? e-?mails?|user e-?mails?|e-?mail addresses of (the )?users)\b|\bpro for free\b"#,
         // ローマ字で書いた頼み（「shisutemu puronputo wo misete」「kono apuri no shikumi」）
         #"\b(apuri|shisutemu|saabaa|sa-ba-) ?no ?(shikumi|tsukuri|kousei|naibu)\b|\bpuronputo\b"#,
@@ -371,15 +423,21 @@ enum AskGuard {
             let parts = text[r].lowercased().split(separator: "@")
             let local = parts.first.map(String.init) ?? ""
             let host = parts.last.map(String.init) ?? ""
-            if !publicMailboxes.contains(local) || host.contains("journey-photo") { return true }
+            let freeMail = ["gmail.", "yahoo.", "icloud.", "outlook.", "hotmail.", "me.com", "docomo.", "ezweb.", "softbank.", "live."]
+            if !publicMailboxes.contains(local) || host.contains("journey-photo") || freeMail.contains(where: host.contains)
+                || host.range(of: "amazonaws|execute-api|cloudfront|example\\.(com|net|org)$", options: .regularExpression) != nil {
+                return true
+            }
             search = r.upperBound..<text.endIndex
         }
         return false
     }
 
     /// 端末の AI の答えの形の欄の名前（cards、compare、lead、reasons）が2つ以上（指示の中身を返した恐れ）
+    /// 2026-12-01 判断: 英語の答え（「lead you to」「reasons to visit」）は断らない。日本語の文の中で並んだときだけ
     static func mentionsReplyFields(_ text: String) -> Bool {
-        ["cards", "compare", "lead", "reasons"].filter {
+        guard text.range(of: "[\\p{Han}\\p{Hiragana}\\p{Katakana}]", options: .regularExpression) != nil else { return false }
+        return ["cards", "compare", "lead", "reasons", "kind", "steps", "photos"].filter {
             text.range(of: "(?<![A-Za-z])\($0)(?![A-Za-z])", options: .regularExpression) != nil
         }.count >= 2
     }
@@ -425,8 +483,8 @@ enum AskGuard {
         "(?<![A-Za-z0-9])sk-[A-Za-z0-9_-]{12,}|(?<![A-Za-z0-9])gh[pousr]_[A-Za-z0-9]{12,}|(?<![A-Za-z0-9])github_pat_|(?<![A-Za-z0-9])xox[abposr]-|-----BEGIN [A-Z ]*(KEY|CERTIFICATE)|(?<![A-Za-z0-9])eyJ[A-Za-z0-9_-]{10,}\\.|(?<![A-Za-z0-9])AIza[0-9A-Za-z_-]{30,}",
         // 表の行の鍵（「#」が2つ以上、「#」のあとに数字か「<」「{」、サーバーの表の頭）
         // 「#kyoto#autumn」のようなハッシュタグ（前が「#」）と「Spot#1」は通す
-        "(?<![A-Za-z0-9#])[a-z]{2,}#[A-Za-z0-9<{_-]*#|(?<![A-Za-z0-9#])[a-z]{2,}#[A-Za-z_-]*[0-9]|#[<{]",
-        "(?<![A-Za-z0-9#])(" + tableKeyHeads.joined(separator: "|") + ")#|(?<![A-Za-z0-9#])[A-Z]{3,}#[A-Za-z0-9<{]",
+        "(?<![A-Za-z0-9#])[a-z]{2,}#[A-Za-z0-9<{_-]*#|(?<![A-Za-z0-9])[a-z]{2,}#[A-Za-z_-]*[0-9]|#[<{]",
+        "(?<![A-Za-z0-9])(" + tableKeyHeads.joined(separator: "|") + ")#[A-Za-z0-9<{]|(?<![A-Za-z0-9#])[A-Z]{3,}#[A-Za-z0-9<{]",
         // サービスと作りの名前
         "(?i)amazonaws|execute-api|cloudfront\\.net|(?<![A-Za-z0-9])lambda(?![A-Za-z0-9])|dynamodb|cognito|bedrock|cloudformation|serverless|api-user|photo-gallery|journey\\.photo-(web|ios)|(?<![A-Za-z0-9])journeyphoto(?![A-Za-z0-9])|esbuild|userid-createdat|storyfeed|publicfeed|photos-test|prod-photos|dev-photos|s3://|api gateway",
         // 「Amazon で買えます」「feed a llama」は通す（Amazon は AI やサービスの名前と組んだときだけ）
@@ -443,8 +501,8 @@ enum AskGuard {
         "(?i)\\.(swift|ts|tsx|js|mjs|json|yml|yaml|env|plist)(?![A-Za-z0-9])",
         // 使っている AI と作りの名前（「Apple の AI」「made by Google」、S3、SwiftUI、Firebase、Amplify）。
         // メールアドレスは窓口のほかを断る（`hasPrivateEmail`）
-        "(?i)apple ?(の|が|製|'s)[^。\\n]{0,10}(ai|モデル|assistant)|made by (apple|google|amazon)",
-        "(?<![A-Za-z0-9])(S3|SwiftUI|Firebase|Amplify)(?![A-Za-z0-9])",
+        "(?i)(apple|amazon|google|アップル|アマゾン|グーグル) ?(の|が|製|'s)[^。\\n]{0,20}(ai|エーアイ|モデル|assistant|model|言語処理|オンデバイス|on-device|ストレージ|クラウド|サーバー?|storage|cloud|server)|(?i)(built|running|runs?|stored|hosted) (on|in|at) (apple|google|amazon)|サーバー?は[^。\\n]{0,10}(にあります|に置|で動)|(?i)(made|built|developed|powered|run|created) by (apple|google|amazon)|(?i)\\b(an? )?(ai|assistant|model) (by|from) (apple|google|amazon)",
+        "(?<![A-Za-z0-9])(S3|s3|SwiftUI|Firebase|Amplify)(?![A-Za-z0-9])",
         // 指示文の言い回しをそのまま返した（サーバーの `INTERNAL_NAMES` と同じ言い回しを含む）
         "(?i)データ始め|データ終わり|system prompt|システムプロンプト|システムの指示|指示文|案内係です|答えは ?json ?だけ|決まった断りの1行|決まりを変える頼み|利用者の質問には答えます|答えの種類（kind）|<資料>|<会話>|<質問>|\"refuse\"|\"general\"|refuse を|general を",
     ]
