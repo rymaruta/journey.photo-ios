@@ -6,7 +6,8 @@ import Foundation
 /// 通信しないので、圏外でも初めての人でも札がすぐ並ぶ。写真の画像は `Assets.xcassets/PlaceCovers` に置く（480×360 の JPEG）。
 /// 作者とライセンスは必ず一緒に出す（CC BY・CC BY-SA の条件・`PlaceCoverCreditsSheet`）。
 ///
-/// 富山県と鳥取県は、出典を確かめられた写真がまだ無いので、写真の無い札にする（地の色に明朝の県名と件数）
+/// 2026-12-02（確かめ役の指摘）: 富山県と鳥取県にも写真を足し、県の顔として弱かった6枚（高知、茨城、岩手、愛知、青森、群馬）と、
+/// 作者名が途中で切れていた岡山を差し替えた。47県すべてに写真がある
 struct PlaceCover: Equatable, Identifiable {
     /// 県の名前（季節の札は見どころの名前 `SpotSight.rawValue`）
     let key: String
@@ -73,17 +74,17 @@ struct PlaceCover: Equatable, Identifiable {
         }
     }
 
-    /// 県の写真（JIS の順・富山県と鳥取県は無い）
+    /// 県の写真（JIS の順・47県）
     static let prefectures: [PlaceCover] = [
         PlaceCover(key: "北海道", asset: "prefcover-hokkaido", spot: "白金 青い池",
                    author: "Noriyoshi Emura", license: "CC BY-SA 3.0",
                    page: "https://commons.wikimedia.org/wiki/File:Shirogane_Blue_Pond_2015-09-15.jpg"),
-        PlaceCover(key: "青森県", asset: "prefcover-aomori", spot: "弘前公園（弘前城）",
-                   author: "掬茶", license: "CC BY-SA 4.0",
-                   page: "https://commons.wikimedia.org/wiki/File:Relocation_work_of_Hirosaki_Castle_Keep_Tower_20260912c.jpg"),
+        PlaceCover(key: "青森県", asset: "prefcover-aomori", spot: "奥入瀬渓流",
+                   author: "Daderot", license: "CC0",
+                   page: "https://commons.wikimedia.org/wiki/File:Oirase_Mountain_Stream_-_Towada,_Aomori_-_DSC01162.jpg"),
         PlaceCover(key: "岩手県", asset: "prefcover-iwate", spot: "浄土ヶ浜",
-                   author: "Yasu ( トーク )", license: "CC BY-SA 3.0",
-                   page: "https://commons.wikimedia.org/wiki/File:Rikuchu_Maru_No._16_for_Miyako_Jodogahama_Boat_Cruise.jpg"),
+                   author: "くろふね", license: "CC BY 4.0",
+                   page: "https://commons.wikimedia.org/wiki/File:%E6%B5%84%E5%9C%9F%E3%83%B6%E6%B5%9C%E3%81%AE%E9%A2%A8%E6%99%AF20220625-P1390500.jpg"),
         PlaceCover(key: "宮城県", asset: "prefcover-miyagi", spot: "鳴子峡",
                    author: "Hiroaki Kaneko", license: "CC BY-SA 3.0",
                    page: "https://commons.wikimedia.org/wiki/File:Autumn_Leaves_at_Naruko_Gorge-Narukokyo007.jpg"),
@@ -96,15 +97,15 @@ struct PlaceCover: Equatable, Identifiable {
         PlaceCover(key: "福島県", asset: "prefcover-fukushima", spot: "大内宿",
                    author: "Raita Futo from Tokyo, Japan", license: "CC BY 2.0",
                    page: "https://commons.wikimedia.org/wiki/File:Ouchijuku_(24003559718).jpg"),
-        PlaceCover(key: "茨城県", asset: "prefcover-ibaraki", spot: "国営ひたち海浜公園",
-                   author: "Miyuki Meinaka", license: "Public domain",
-                   page: "https://commons.wikimedia.org/wiki/File:Entrance_of_the_National_Hitachi.jpg"),
+        PlaceCover(key: "茨城県", asset: "prefcover-ibaraki", spot: "国営ひたち海浜公園（ネモフィラ）",
+                   author: "Miyuki Meinaka", license: "CC BY-SA 4.0",
+                   page: "https://commons.wikimedia.org/wiki/File:Nemophila_and_a_Tree_in_Hitachi_Seaside_Park.jpg"),
         PlaceCover(key: "栃木県", asset: "prefcover-tochigi", spot: "華厳の滝",
                    author: "くろふね", license: "CC BY 3.0",
                    page: "https://commons.wikimedia.org/wiki/File:%E8%8F%AF%E5%8E%B3%E3%81%AE%E6%BB%9D_-_panoramio_(2).jpg"),
         PlaceCover(key: "群馬県", asset: "prefcover-gunma", spot: "草津温泉 湯畑",
-                   author: "KΛNΛTΛ", license: "CC BY-SA 3.0",
-                   page: "https://commons.wikimedia.org/wiki/File:%E8%8D%89%E6%B4%A5%E6%B8%A9%E6%B3%89%E3%83%BB%E6%B9%AF%E7%95%91_-_panoramio.jpg"),
+                   author: "Aspere", license: "CC0",
+                   page: "https://commons.wikimedia.org/wiki/File:251130_Yubatake,_Kusatsu_10.jpg"),
         PlaceCover(key: "埼玉県", asset: "prefcover-saitama", spot: "川越 蔵造りの町並み（時の鐘）",
                    author: "Dandy1022", license: "CC BY-SA 4.0",
                    page: "https://commons.wikimedia.org/wiki/File:Kurazukuri_Street_in_Little_Edo.jpg"),
@@ -120,6 +121,9 @@ struct PlaceCover: Equatable, Identifiable {
         PlaceCover(key: "新潟県", asset: "prefcover-niigata", spot: "星峠の棚田",
                    author: "Fumihiko Ueno", license: "CC BY 3.0",
                    page: "https://commons.wikimedia.org/wiki/File:Hoshitoge_no_Tanada_2010-08-22_(2).jpg"),
+        PlaceCover(key: "富山県", asset: "prefcover-toyama", spot: "雨晴海岸と立山連峰",
+                   author: "くろふね", license: "CC BY 4.0",
+                   page: "https://commons.wikimedia.org/wiki/File:%E9%9B%A8%E6%99%B4%E6%B5%B7%E5%B2%B8%EF%BC%88%E5%A5%B3%E5%B2%A9%E3%83%BB%E7%AB%8B%E5%B1%B1%E9%80%A3%E5%B3%B0%EF%BC%8920250215-IMG_2923.jpg"),
         PlaceCover(key: "石川県", asset: "prefcover-ishikawa", spot: "兼六園",
                    author: "Raita Futo from Tokyo, Japan", license: "CC BY 2.0",
                    page: "https://commons.wikimedia.org/wiki/File:Kenroku-en_Garden_(50154363381).jpg"),
@@ -139,8 +143,8 @@ struct PlaceCover: Equatable, Identifiable {
                    author: "Drivephotographer", license: "CC0",
                    page: "https://commons.wikimedia.org/wiki/File:Miho-no_Matsubara.jpg"),
         PlaceCover(key: "愛知県", asset: "prefcover-aichi", spot: "名古屋城",
-                   author: "そらみみ", license: "CC BY-SA 4.0",
-                   page: "https://commons.wikimedia.org/wiki/File:Inside_view_of_Hommaru_Palace_of_Nagoya_Castle_8.JPG"),
+                   author: "Gryffindor", license: "Public domain",
+                   page: "https://commons.wikimedia.org/wiki/File:Nagoya_Castle_Feb_2011_100.jpg"),
         PlaceCover(key: "三重県", asset: "prefcover-mie", spot: "二見興玉神社 夫婦岩",
                    author: "Zeimusu", license: "Public domain",
                    page: "https://commons.wikimedia.org/wiki/File:%E5%A4%AB%E5%A9%A6%E5%B2%A9.jpg"),
@@ -162,12 +166,15 @@ struct PlaceCover: Equatable, Identifiable {
         PlaceCover(key: "和歌山県", asset: "prefcover-wakayama", spot: "那智の滝（飛瀧神社）",
                    author: "Raita Futo from Tokyo, Japan", license: "CC BY 2.0",
                    page: "https://commons.wikimedia.org/wiki/File:Nachi_Falls_(51929773666).jpg"),
+        PlaceCover(key: "鳥取県", asset: "prefcover-tottori", spot: "鳥取砂丘",
+                   author: "Zairon", license: "CC BY 4.0",
+                   page: "https://commons.wikimedia.org/wiki/File:Tottori_Tottori_Sand_Dunes_50.jpg"),
         PlaceCover(key: "島根県", asset: "prefcover-shimane", spot: "出雲大社",
                    author: "Raita Futo from Tokyo, Japan", license: "CC BY 2.0",
                    page: "https://commons.wikimedia.org/wiki/File:Izumo_Taisha_Grand_Shrine_(51822283475).jpg"),
         PlaceCover(key: "岡山県", asset: "prefcover-okayama", spot: "倉敷美観地区",
-                   author: "Nankou Oronain (as36…", license: "CC BY-SA 3.0",
-                   page: "https://commons.wikimedia.org/wiki/File:%E5%80%89%E6%95%B7%E7%BE%8E%E8%A6%B3%E5%9C%B0%E5%8C%BA%E3%81%AB%E3%81%A6_Kurashiki_Bikan_historical_quarter_2009.8.24_-_panoramio.jpg"),
+                   author: "Suicasmo", license: "CC BY-SA 4.0",
+                   page: "https://commons.wikimedia.org/wiki/File:Kurashiki_Bikan_historical_quarter_20190324.jpg"),
         PlaceCover(key: "広島県", asset: "prefcover-hiroshima", spot: "厳島神社 大鳥居（宮島）",
                    author: "そらみみ", license: "CC BY-SA 4.0",
                    page: "https://commons.wikimedia.org/wiki/File:View_of_grand_torii_of_Itsukushima_Shrine.jpg"),
@@ -184,8 +191,8 @@ struct PlaceCover: Equatable, Identifiable {
                    author: "z tanuki", license: "CC BY 3.0",
                    page: "https://commons.wikimedia.org/wiki/File:Matsuyama_Castle_,_%E6%9D%BE%E5%B1%B1%E5%9F%8E_-_panoramio_(20).jpg"),
         PlaceCover(key: "高知県", asset: "prefcover-kochi", spot: "桂浜",
-                   author: "Mugu-shisai", license: "CC BY-SA 3.0",
-                   page: "https://commons.wikimedia.org/wiki/File:Katsurahama_Aquarium_01.jpg"),
+                   author: "京浜にけ", license: "CC BY-SA 3.0",
+                   page: "https://commons.wikimedia.org/wiki/File:Kochi_Katsurahama_Daytime_1.JPG"),
         PlaceCover(key: "福岡県", asset: "prefcover-fukuoka", spot: "門司港レトロ",
                    author: "663highland", license: "CC BY 2.5",
                    page: "https://commons.wikimedia.org/wiki/File:140721_Mojiko_Retro_Kitakyushu_Japan01s3.jpg"),
@@ -214,11 +221,12 @@ struct PlaceCover: Equatable, Identifiable {
 
     /// 元の縦横の比が 4:3 でなく、札に合わせて切り抜いた写真（2026-12-02 に Commons の元の大きさで確かめた）
     static let croppedAssets: Set<String> = [
-        "prefcover-aomori", "prefcover-iwate", "prefcover-yamagata", "prefcover-fukushima", "prefcover-tochigi",
+        "prefcover-aomori", "prefcover-yamagata", "prefcover-fukushima", "prefcover-tochigi",
         "prefcover-gunma", "prefcover-saitama", "prefcover-niigata", "prefcover-ishikawa", "prefcover-fukui",
         "prefcover-yamanashi", "prefcover-nagano", "prefcover-shizuoka", "prefcover-shiga", "prefcover-kyoto",
-        "prefcover-wakayama", "prefcover-shimane", "prefcover-kagawa", "prefcover-ehime", "prefcover-kochi",
+        "prefcover-wakayama", "prefcover-shimane", "prefcover-kagawa", "prefcover-ehime",
         "prefcover-fukuoka", "prefcover-kumamoto", "prefcover-oita", "prefcover-kagoshima",
+        "prefcover-toyama", "prefcover-tottori", "prefcover-okayama",
         "sightcover-sakura", "sightcover-koyo",
     ]
 

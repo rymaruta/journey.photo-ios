@@ -133,12 +133,21 @@ final class PlaceSearchTests: XCTestCase {
         XCTAssertEqual(PrefectureAreas.current(tops: ["九州": 20, "沖縄": 500], line: 80, atEnd: true), "沖縄")
     }
 
-    /// 県の札の写真は45県（富山県と鳥取県は写真の無い札）。出典のページとライセンスを開ける
+    /// 県の札の写真は47県すべて（2026-12-02 に富山県と鳥取県を足した）。出典のページとライセンスを開ける。
+    /// 作者名は途中で切らない。切り抜いた写真は出典に「一部を切り抜き」
     func testPrefectureCoversCarryCredits() {
-        XCTAssertEqual(PlaceCover.prefectures.count, 45)
-        XCTAssertNil(PlaceCover.prefecture("富山県"))
-        XCTAssertNil(PlaceCover.prefecture("鳥取県"))
-        XCTAssertEqual(Set(PlaceCover.prefectures.map(\.asset)).count, 45, "画像の名前が重なった")
+        XCTAssertEqual(PlaceCover.prefectures.map(\.key), RegionList.prefectures, "47県を北から1枚ずつ持っていない")
+        XCTAssertEqual(Set(PlaceCover.prefectures.map(\.asset)).count, 47, "画像の名前が重なった")
+        for cover in PlaceCover.prefectures + PlaceCover.sights {
+            XCTAssertFalse(cover.author.contains("…"), "作者名が途中で切れている: \(cover.spot)")
+            XCTAssertFalse(cover.spot.contains("・"), "「・」で区切っている: \(cover.spot)")
+        }
+        let toyama = try? XCTUnwrap(PlaceCover.prefecture("富山県"))
+        XCTAssertEqual(toyama?.cropped, true)
+        XCTAssertTrue(toyama?.credit.hasSuffix(L(" / 一部を切り抜き", " / cropped")) == true, "切り抜いたと書いていない")
+        XCTAssertEqual(PlaceCover.prefecture("愛知県")?.credit.contains(L("切り抜き", "cropped")), false, "切り抜いていない写真に書いた")
+        XCTAssertTrue(PlaceCover.croppedAssets.isSubset(of: Set((PlaceCover.prefectures + PlaceCover.sights).map(\.asset))),
+                      "無い写真を切り抜いたと書いている")
         XCTAssertTrue(PlaceCover.prefectures.allSatisfy { RegionList.prefectures.contains($0.key) })
         for cover in PlaceCover.prefectures + PlaceCover.sights {
             XCTAssertNotNil(cover.pageURL, cover.spot)
