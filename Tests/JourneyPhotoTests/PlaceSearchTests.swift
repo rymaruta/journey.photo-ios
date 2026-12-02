@@ -26,11 +26,19 @@ final class PlaceSearchTests: XCTestCase {
         return try JSONDecoder.api.decode(OfficialSpot.self, from: Data(("{" + fields.joined(separator: ",") + "}").utf8))
     }
 
+    /// 試験ごとの控えの置き場（終わったら消す）
+    private var suites: [String] = []
+
     private func defaults() throws -> UserDefaults {
         let suite = "PlaceSearchTests.\(UUID().uuidString)"
-        let d = try XCTUnwrap(UserDefaults(suiteName: suite))
-        addTeardownBlock { d.removePersistentDomain(forName: suite) }
-        return d
+        suites.append(suite)
+        return try XCTUnwrap(UserDefaults(suiteName: suite))
+    }
+
+    override func tearDown() {
+        for suite in suites { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
+        suites = []
+        super.tearDown()
     }
 
     // MARK: - 札の選び方（`PlaceTilePicker`）
