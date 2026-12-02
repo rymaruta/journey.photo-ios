@@ -12,7 +12,8 @@ import XCTest
 @MainActor
 final class UploadLoadingWaysOutTests: XCTestCase {
 
-    /// 読むのを待たせる口（試験が `open` を呼ぶまで返さない）
+    /// 読むのを待たせる口（試験が `open` を呼ぶまで返さない）。メインアクタに置いて、読む口の閉包へ安全に渡す
+    @MainActor
     private final class Gate {
         private var waiting: [CheckedContinuation<Void, Never>] = []
         private var opened = false
