@@ -95,7 +95,10 @@ enum PhotoLibrary {
 
     /// 写真の本体（元のファイルの中身）。**iCloud にしか無い写真も落とす。**
     /// 落とせなかった（通信が無い・消された）ときは nil
-    static func imageData(for id: String) async -> Data? {
+    ///
+    /// - Parameter onDownload: iCloud から落とし始めたときに呼ぶ（PhotoKit の進み具合の口から・別の糸。何度か呼ばれる）。
+    ///   投稿の画面が「iCloud から写真を読み込んでいます」と遅い理由を出すのに使う（2026-12-01）
+    static func imageData(for id: String, onDownload: (@Sendable () -> Void)? = nil) async -> Data? {
         guard let asset = PHAsset.fetchAssets(withLocalIdentifiers: [id], options: nil).firstObject else {
             return nil
         }
@@ -104,6 +107,9 @@ enum PhotoLibrary {
         // 1回だけ呼ばれる形（`.opportunistic` は粗い版と本番で2回呼ばれる）
         options.deliveryMode = .highQualityFormat
         options.version = .current
+        if let onDownload {
+            options.progressHandler = { _, _, _, _ in onDownload() }
+        }
         // **取り消せるようにする**（「やめる」・画面を離れた）。iCloud から落とす読み込みには
         // 時間の上限が無いので、取り消しで PhotoKit の要求も止める。
         // 続きは箱が**一度だけ**再開する——取り消しの口からも nil で再開するので、PhotoKit が

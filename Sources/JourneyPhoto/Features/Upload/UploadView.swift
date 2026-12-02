@@ -295,9 +295,10 @@ struct UploadView: View {
             }
         }
         // 🔴 **人が替わったら、この画面の書きかけを誰の下書きにも保存しない**（前の人の写真が
-        // 次の人の下書きに入る）。下書きは人ごと（`UploadDraftStore`）
+        // 次の人の下書きに入る）。下書きは人ごと（`UploadDraftStore`）。開いた時にまだ人が分かっていなかった
+        // （起動直後の確認中・ログインの前）なら、分かった人を持ち主にする（`UploadViewModel.noteSignedInUser`・2026-12-01）
         .onChange(of: auth.userId) { _, id in
-            if model.draftOwner != id { model.draftOwner = nil }
+            model.noteSignedInUser(id)
             // 「撮影地の位置を付ける」も次の人の値に替える（前の人の値を使わない・2026-10-18）
             model.useLocationOwner(id)
             recentPlaceNames = model.recentPlaceNames()
@@ -838,9 +839,10 @@ struct UploadView: View {
         let showsNext = libraryGridShown ? librarySelecting : !systemPicks.isEmpty
         let next = StorySimpleRules.nextButton(selected: picked, loading: model.isLoadingPicked)
         let message = model.errorMessage
-        // OS の写真選び（アルバム・埋め込み）から読んでいる間は、どのマスにも丸が出ないので下に出す
-        let loadingElsewhere = model.isLoadingPicked && loadingAssetId == nil && !showsNext
-        if message != nil || showsNext || loadingElsewhere {
+        // OS の写真選び（アルバム・埋め込み）から読んでいる間は、どのマスにも丸が出ないので下に出す。
+        // マスの丸が出ていても、iCloud から落としている間は遅い理由を下に言う（2026-12-01）
+        let loadingElsewhere = model.isLoadingPicked && (loadingAssetId == nil || model.loadingFromCloud) && !showsNext
+        if message != nil || showsNext || loadingElsewhere || model.canStopLoading {
             VStack(spacing: 10) {
                 if let message {
                     alertLine(message)
@@ -848,19 +850,22 @@ struct UploadView: View {
                 if loadingElsewhere {
                     HStack(spacing: 8) {
                         ProgressView().tint(WebTheme.foreground)
-                        Text(L("写真を読み込んでいます", "Loading photos"))
+                        Text(UploadSubmitBar.loadingText(progress: model.loadProgress, fromCloud: model.loadingFromCloud))
                             .font(JPFont.footnote)
                             .foregroundStyle(WebTheme.text2)
                     }
                     .frame(minHeight: WebTheme.minTapTarget)
                 }
+                // 読み込み中はいつでもやめられる（全部が iCloud にあって圏外だと、60 秒×枚数待つことになる）
+                if model.canStopLoading { stopLoadingButton }
                 if showsNext {
                     Button {
                         if libraryGridShown {
-                            // 選んだ順に読む。読み終えたら「選択」を下ろす
+                            // 選んだ順に読む。読み終えたら「選択」を下ろす。途中でやめた回は印を残す
+                            // （一覧の段に戻ったとき、同じ写真を選び直しやすい・2026-12-02 確かめ役の指摘）
                             let ids = libraryMarked
                             Task {
-                                await model.loadLibraryAssets(ids)
+                                guard await model.loadLibraryAssets(ids) else { return }
                                 librarySelecting = false
                                 libraryMarked = []
                             }
@@ -1075,7 +1080,9 @@ struct UploadView: View {
         let loading = model.isLoadingPicked || model.preparingCaptures > 0 || model.isRestoringDraft
         let reason = UploadSubmitBar.blockedReason(hasPhotos: !model.items.isEmpty,
                                                    loading: loading,
-                                                   working: model.isWorking)
+                                                   working: model.isWorking,
+                                                   progress: model.loadProgress,
+                                                   fromCloud: model.loadingFromCloud)
         return VStack(spacing: JPSpace.xs) {
             if PostPreview.stacksBar(accessibilitySize: dynamicTypeSize.isAccessibilitySize) {
                 VStack(spacing: JPSpace.xs) {
@@ -1098,10 +1105,24 @@ struct UploadView: View {
                 Text(reason)
                     .font(JPFont.footnote)
                     .foregroundStyle(WebTheme.text3)
+                    .multilineTextAlignment(.center)
                     .accessibilityIdentifier("upload.submitReason")
             }
+            if model.canStopLoading { stopLoadingButton }
         }
         .jpBottomBar()
+    }
+
+    /// 「残りの読み込みをやめる」（2026-12-01・iCloud から落とす写真で数分「投稿する」が押せなかった）。
+    /// 下の帯と一覧の段の下に出す。帯は写真が透けるぼかしの上なので真鍮にせず、上の「もう一度読み込む」と同じ線の丸ボタン。
+    /// やめた写真は「もう一度読み込む」で読み直せる。写真が1枚も無ければ一覧の段に戻る
+    private var stopLoadingButton: some View {
+        Button { model.stopLoading() } label: {
+            Text(UploadSubmitBar.stopLoadingTitle).jpPillButton(.outline)
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint(model.items.isEmpty ? "" : UploadSubmitBar.stopLoadingHint)
+        .accessibilityIdentifier("upload.stopLoading")
     }
 
     /// 帯の副ボタン「プレビュー」（札 #409）。目の印と字・線の 44。押すと投稿したあとの見え方のシート
