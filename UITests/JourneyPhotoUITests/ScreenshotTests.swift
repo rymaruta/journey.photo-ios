@@ -6126,9 +6126,9 @@ final class ScreenshotTests: JPUITestCase {
         guard tabBar.waitForExistence(timeout: 20), tabBar.buttons.count > 4 else { return }
         tabBar.buttons.element(boundBy: 4).tap()
         // 2026-12-02（札 #794・案 A）: マイページは旅の記録の札1枚。「行った県」の列に、記録の 31 県と写真だけの 4 県
-        let summary = app.descendants(matching: .any)["profile.travelSummary"].firstMatch
-        guard summary.waitForExistence(timeout: 20) else { return XCTFail("マイページに旅の記録の札が無い") }
-        XCTAssertTrue(waitForLabel(summary, "行った県 35 / 47", timeout: 10, contains: true), "旅の記録の札の数: \(summary.label)")
+        let travelSummary = app.descendants(matching: .any)["profile.travelSummary"].firstMatch
+        guard travelSummary.waitForExistence(timeout: 20) else { return XCTFail("マイページに旅の記録の札が無い") }
+        XCTAssertTrue(waitForLabel(travelSummary, "行った県 35 / 47", timeout: 10, contains: true), "旅の記録の札の数: \(travelSummary.label)")
         XCTAssertFalse(app.buttons["trips.stampBook"].exists, "マイページにスタンプ帳の荷札が残っている")
         shoot(app, "86a-マイページの旅の記録の札（行った県の列）")
         // 旅の記録の画面の「行った県」の札（右にスタンプの数）
@@ -6139,8 +6139,8 @@ final class ScreenshotTests: JPUITestCase {
         shoot(app, "86b-旅の記録の画面（行った県の札）")
         app.navigationBars.buttons.element(boundBy: 0).tap()
         // マイページの札の「行った県」の列を押すと、行った県の画面へ1回で行く
-        guard summary.waitForExistence(timeout: 10) else { return XCTFail("マイページに戻れない") }
-        summary.coordinate(withNormalizedOffset: CGVector(dx: Self.travelSummaryPrefectureX, dy: 0.5)).tap()
+        guard travelSummary.waitForExistence(timeout: 10) else { return XCTFail("マイページに戻れない") }
+        travelSummary.coordinate(withNormalizedOffset: CGVector(dx: Self.travelSummaryPrefectureX, dy: 0.5)).tap()
 
         let map = app.descendants(matching: .any)["visitedMap.map"].firstMatch
         guard map.waitForExistence(timeout: 15) else { return XCTFail("地図が出ない") }
