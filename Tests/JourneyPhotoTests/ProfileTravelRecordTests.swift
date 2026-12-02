@@ -149,7 +149,8 @@ final class ProfileTravelRecordTests: XCTestCase {
         let memo = try source("Features/Profile/ProfileTabPager.swift")
         XCTAssertTrue(memo.contains("ProfileTravelRecord.othersSummary(photos, blocked: blocked)"))
         XCTAssertTrue(memo.contains("ProfileTravelRecord.othersShelf(photos, blocked: blocked)"))
-        XCTAssertTrue(user.contains("TravelRecordSection(summary: summary, isMine: false)"))
+        // 2026-12-02（札 #794）: 人のページもマイページと同じ旅の記録の札（押すと節の画面）
+        XCTAssertTrue(user.contains("TravelSummaryCard(summary: summary, isMine: false)"))
         XCTAssertTrue(user.contains("ProfileTripsLine(shelf: shelf)"))
         XCTAssertFalse(user.contains("TravelDistance.total(of: model.photos)"), "限定の写真まで数える")
         XCTAssertFalse(user.contains("TripBook.shelfTrips(from: model.photos)"), "限定の写真まで束ねる")
@@ -169,7 +170,10 @@ final class ProfileTravelRecordTests: XCTestCase {
         XCTAssertTrue(mine.contains("tabMemo.travelSummary(model.photos)"))
         let memo = try source("Features/Profile/ProfileTabPager.swift")
         XCTAssertTrue(memo.contains("travel.value(for: photos) { ProfileTravelRecord.Summary(photos: photos) }"))
-        XCTAssertTrue(mine.contains("TravelRecordSection(summary: summary, isMine: true)"))
+        // 2026-12-02（札 #794）: マイページは旅の記録の札。節は札を押した先の画面（同じ部品）
+        XCTAssertTrue(mine.contains("TravelSummaryCard(summary: summary,"))
+        let card = try source("Features/Profile/TravelSummaryCard.swift")
+        XCTAssertTrue(card.contains("TravelRecordSection(summary: summary, isMine: isMine)"))
         XCTAssertFalse(mine.contains("othersSummary"), "マイページが公開写真だけに絞られた")
         XCTAssertFalse(mine.contains("TravelRecordView("), "旅の記録の部品の写しを残している")
         // 余白は今までの値（端 16・上 8）を部品が持つ

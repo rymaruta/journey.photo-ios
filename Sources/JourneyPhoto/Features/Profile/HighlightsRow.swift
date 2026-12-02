@@ -2,7 +2,7 @@ import SwiftUI
 
 /// ストーリーハイライト（モック2-5）。マイページと人のページ（板 31）の丸い並び。
 ///
-/// **読み直すのは `userId` が変わったときだけ**（`.task(id:)`）。人のページは
+/// **読み直すのは `userId` が変わったときと、作った・直した・消したときだけ**（`.task(id:)`・`HighlightRevision`）。人のページは
 /// フォローの状態で見えるものが変わるので、呼ぶ側が `.id(...)` に状態を含めて
 /// 作り直す（`ProfileLine.highlightsKey`）。
 ///
@@ -15,6 +15,8 @@ struct HighlightsRow: View {
     let userId: String
     /// 自分のページか。**新規と編集はここだけ**
     let isMine: Bool
+    /// 列を出しているときだけ下に空ける間。0件で列を出さない間は、間も残さない（呼ぶ側の並びの間 0 と組む・マイページ）
+    var bottomGap: CGFloat = 0
 
     @EnvironmentObject private var environment: AppEnvironment
     @EnvironmentObject private var auth: AuthStore
@@ -22,6 +24,8 @@ struct HighlightsRow: View {
     @State private var highlights: [Highlight] = []
     @State private var loaded = false
     @State private var showEditor = false
+    /// 作った・直した・消した回数（プロフィールの編集の「ハイライトを作る」から戻ったときに列を出す）
+    @ObservedObject private var revision = HighlightRevision.shared
 
     var body: some View {
         // **入れ物は必ず1つ置く。** 中身の有無で枝を分けて、それぞれに
@@ -31,16 +35,19 @@ struct HighlightsRow: View {
         VStack(alignment: .leading, spacing: 8) {
             // **取れる前は何も出さない。** 空と「まだ読んでいない」を分ける
             // ——先に「まだありません」を出すと、読み終わった瞬間に入れ替わる
-            if ProfileSections.showsHighlights(loaded: loaded, isMine: isMine,
-                                               count: highlights.count) {
-                header
-                circles
+            if ProfileSections.showsHighlights(loaded: loaded, count: highlights.count) {
+                VStack(alignment: .leading, spacing: 8) {
+                    header
+                    circles
+                }
+                .padding(.bottom, bottomGap)
             } else {
                 // 読み終わる前も中身を1つ置き、`.task` を必ず走らせる（StoriesRow の 1.1.5 と同じ守り・2026-10-16）
                 StoriesRow.loadingAnchor
             }
         }
-        .task(id: userId) { await load() }
+        // 人が替わったとき・作った／直した／消したとき（`HighlightRevision`）に読み直す
+        .task(id: "\(userId)#\(revision.value)") { await load() }
         .sheet(isPresented: $showEditor, onDismiss: { Task { await load() } }) {
             HighlightEditorView(existing: nil)
         }
@@ -163,5 +170,67 @@ struct HighlightsRow: View {
         let list = try? await environment.highlights.list(userId: userId)
         if let list { highlights = list }
         loaded = true
+    }
+}
+
+/// ハイライトを作った・直した・消した回数（`HighlightEditorView` が上げる）。プロフィールの列（`HighlightsRow`）が見張って読み直す。
+/// 2026-12-02（札 #794）: マイページの列は0件の間は出さず、1件目はプロフィールの編集から作るので、戻ったときに列が出るように
+@MainActor
+final class HighlightRevision: ObservableObject {
+    static let shared = HighlightRevision()
+    @Published private(set) var value = 0
+
+    func bump() { value += 1 }
+}
+
+/// プロフィールの編集の「ストーリーハイライト」の節（2026-12-02・札 #794・マイページ案 A）。
+/// マイページのハイライトの列は0件の間は出さないので、**1件目はここから作る**（名前の段の「編集」→ この行）。
+/// 1件以上あるときも同じ行を出す（マイページの列の「新規」と同じ行き先）
+struct HighlightCreateSection: View {
+
+    @State private var showEditor = false
+
+    var body: some View {
+        Section {
+            Button { showEditor = true } label: {
+                HStack(spacing: JPSpace.s) {
+                    Image(systemName: "plus.circle")
+                        .font(.system(size: 18))
+                        .foregroundStyle(WebTheme.accent)
+                        .frame(width: 24)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(HighlightCreateSection.title)
+                            .font(JPFont.body)
+                            .foregroundStyle(WebTheme.text)
+                        Text(HighlightCreateSection.detail)
+                            .font(JPFont.caption)
+                            .foregroundStyle(WebTheme.text3)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(WebTheme.text3)
+                        .accessibilityHidden(true)
+                }
+                .frame(minHeight: JPHeight.tallRow)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("profileEdit.highlight")
+            .listRowInsets(EdgeInsets(top: 0, leading: ProfileV2.gutter, bottom: 0, trailing: ProfileV2.gutter))
+        } header: {
+            Text(L("ストーリーハイライト", "Story highlights"))
+        }
+        .listRowBackground(Color.clear)
+        .sheet(isPresented: $showEditor) {
+            HighlightEditorView(existing: nil)
+        }
+    }
+
+    nonisolated static var title: String { L("ハイライトを作る", "Create a highlight") }
+    nonisolated static var detail: String {
+        L("残したストーリーをまとめて、マイページに並べます", "Keep stories together on your profile")
     }
 }

@@ -32,9 +32,10 @@ final class ProfileV2DesignTests: XCTestCase {
         XCTAssertEqual(ProfileTabStyle.gap, 24, "区分の札の間は 24（#418 案A。v2 の 22 に戻っている）")
     }
 
-    /// カバーとアイコン（帯 240＝2026-10-28 owner の要望・板 v2 は 196。アイコン 88 を 44 重ねる・黒 4 の縁。カバーの無い人は 72）
+    /// カバーとアイコン（帯 150＝2026-12-02 owner の決定・札 #794 の案 A「表紙は細く残す」。前は 240・板 v2 は 196。
+    /// アイコン 88 を 44 重ねる・黒 4 の縁。カバーの無い人は 72）
     func testCoverMetrics() {
-        XCTAssertEqual(ProfileCover.height, 240, "owner の要望（2026-10-28）は 240。板 v2 の 196 に戻っている")
+        XCTAssertEqual(ProfileCover.height, 150, "owner の決定（2026-12-02・案 A）は 150。前の 240 に戻っている")
         XCTAssertEqual(ProfileCover.avatarSize, 88)
         XCTAssertEqual(ProfileCover.avatarOverlap, 44)
         XCTAssertEqual(ProfileCover.compactAvatarSize, 72)
@@ -43,28 +44,26 @@ final class ProfileV2DesignTests: XCTestCase {
 
     /// カバーの下端は**多段で溶かす**（2026-10-28 owner が案A を選び、値を直した・`ProfileCoverFade`）。
     /// 初めは 40% の透明から下端の黒まで1本の直線で「バッサリ黒」。案A の1回目は 40% から濃くして
-    /// 帯の 6 割から下がほぼ黒になり、owner「元の写真のほとんど映ってないかも」
+    /// 帯の 6 割から下がほぼ黒になり、owner「元の写真のほとんど映ってないかも」。
+    /// 2026-12-02（札 #794・帯を 150 に）: 溶かし始めを 80% に下げた（マイページ案 A の模型の下 30pt）。段の濃さはそのまま
     func testCoverBottomFadesInSteps() throws {
         let stops = ProfileCoverFade.stops
         XCTAssertEqual(stops.map(\.opacity), [0.25, 0, 0, 0.03, 0.10, 0.22, 0.42, 0.70, 1.0],
-                       "段（60% から 0, .03, .10, .22, .42, .70, 1.0）でない")
+                       "段（80% から 0, .03, .10, .22, .42, .70, 1.0）でない")
         let locations = stops.map(\.location)
-        let want: [CGFloat] = [0, 0.4, 0.6] + (1...6).map { 0.6 + 0.4 * CGFloat($0) / 6 }
+        let want: [CGFloat] = [0, 0.4, 0.8] + (1...6).map { 0.8 + 0.2 * CGFloat($0) / 6 }
         XCTAssertEqual(locations.count, want.count)
         for (got, expected) in zip(locations, want) {
-            XCTAssertEqual(got, expected, accuracy: 0.0001, "段の位置がずれている（60% から下端まで等間隔）")
+            XCTAssertEqual(got, expected, accuracy: 0.0001, "段の位置がずれている（80% から下端まで等間隔）")
         }
         XCTAssertEqual(stops.last?.location, 1)
         XCTAssertEqual(stops.last?.opacity, 1, "下端でちょうど黒（地の黒と継ぎ目が出ない）")
-        // 帯の上 6 割は写真がそのまま見える（上端の歯車の地は前と同じく 40% で消え、60% まで透明）
-        XCTAssertEqual(ProfileCoverFade.fadeStart, 0.6, accuracy: 0.0001, "透明の所が上がっている（写真が隠れる）")
-        // 黒は下端の 2 割に寄せる: 80% の所でも 1/4 より薄い（1回目は .70 で写真が消えた）
-        let at80 = try XCTUnwrap(stops.first { abs($0.location - 0.8) < 0.0001 })
-        XCTAssertLessThan(at80.opacity, 0.25, "80% の所が濃すぎる（写真の下半分が消える）")
-        // 入りはごく緩い（継ぎ目の上端に線を出さない）
+        // 帯の上 8 割は写真がそのまま見える（上端の歯車の地は 40% で消え、80% まで透明）
+        XCTAssertEqual(ProfileCoverFade.fadeStart, 0.8, accuracy: 0.0001, "透明の所が上がっている（細い帯の写真が隠れる）")
+        // 入りは緩い（継ぎ目の上端に線を出さない）: 最初の段の濃さの上がり方は 1pt あたり 1% 未満
         let fade = Array(stops.dropFirst(2))
-        let slopes = zip(fade, fade.dropFirst()).map { ($1.opacity - $0.opacity) / Double($1.location - $0.location) }
-        XCTAssertLessThan(slopes.first!, 0.5, "入りが急")
+        let first = (fade[1].opacity - fade[0].opacity) / Double((fade[1].location - fade[0].location) * ProfileCover.height)
+        XCTAssertLessThan(first, 0.01, "入りが急")
 
         // マイページ・人のページは同じ部品（`ProfileCover`）で、掛けは共通の `ProfileCoverFade` だけ
         let cover = try source("Features/Profile/ProfileCover.swift")
@@ -211,7 +210,7 @@ final class ProfileV2DesignTests: XCTestCase {
     /// マイページの列だけ（人のページの `ProfileStat` には付けない）
     func testMyPageStatStaysOnOneLine() throws {
         let mine = try source("Features/Profile/MyPageView.swift")
-        let cell = try slice(mine, from: "private func statCell(", to: "private var travelRecord")
+        let cell = try slice(mine, from: "private func statCell(", to: "private var travelSummary")
         XCTAssertTrue(cell.contains(".lineLimit(1)"), "数が2行に折れうる")
         XCTAssertTrue(cell.contains(".minimumScaleFactor(MyPageHeaderLayout.statMinimumScale)"), "狭い列で縮めない")
         XCTAssertGreaterThan(MyPageHeaderLayout.statMinimumScale, 0.5, "縮めすぎ")

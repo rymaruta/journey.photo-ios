@@ -171,7 +171,7 @@ final class MusicPreviewPlayer: ObservableObject {
 
     /// 試聴の進み（0〜1）。**`@Published` にしない**——毎フレーム publish すると、
     /// この再生器を見ている画面（マイページ全体・ミニプレイヤー）が毎回描き直される。
-    /// 見たい行が `TimelineView` の中で自分から読みに来る（`ProfileBgmCard`）。
+    /// 見たい行が `TimelineView` の中で自分から読みに来る（`ProfileBgmLine`）。
     /// その曲が鳴っていない（止めた・一時停止・別の曲）ときは 0
     func previewProgress(for url: URL?) -> Double {
         guard isPlaying(url), let player else { return 0 }

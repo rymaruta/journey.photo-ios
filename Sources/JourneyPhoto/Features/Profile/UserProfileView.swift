@@ -371,14 +371,15 @@ struct UserProfileView: View {
         }
     }
 
-    /// 旅の記録（マイページと同じ `TravelRecordSection`）。**この人の公開写真だけ**から作り、
-    /// ブロックの関係なら出さない（`ProfileTravelRecord.othersPhotos`・2026-10-16 判断）。
-    /// 国も距離も無い人・読み込み中・取れなかった回は節ごと出さない（板 F33「灰色の空き地も置かない」）
+    /// 旅の記録の札（マイページと同じ `TravelSummaryCard`・2026-12-02 札 #794 の案 A で人のページもそろえた）。
+    /// 旅した距離と国と地域の2列（行った県は本人の端末の記録なので出さない）。押すと旅の記録の画面（線と数え方の説明）。
+    /// **この人の公開写真だけ**から作り、ブロックの関係なら出さない（`ProfileTravelRecord.othersPhotos`・2026-10-16 判断）。
+    /// 国も距離も無い人・読み込み中・取れなかった回は札ごと出さない（板 F33「灰色の空き地も置かない」）
     @ViewBuilder
     private var travelRecord: some View {
         let summary = travelMemo.othersSummary(shownPhotos, blocked: isBlocked)
         if !summary.isEmpty {
-            TravelRecordSection(summary: summary, isMine: false)
+            TravelSummaryCard(summary: summary, isMine: false)
         }
     }
 

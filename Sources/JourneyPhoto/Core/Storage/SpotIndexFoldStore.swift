@@ -12,14 +12,15 @@ struct SpotIndexFoldStore {
         self.defaults = defaults
     }
 
-    /// 範囲ごとの鍵。県の一覧は見出しを出さないので覚えない（nil）。
+    /// 範囲ごとの鍵。県の一覧と国の一覧（その国の1節だけ・`OfficialSpotIndexView`）は見出しを出さないので覚えない（nil）。
+    /// 2026-12-02: 国の範囲（`.country`・#785）がこの switch に無く、main がコンパイルできなかったので足した
     /// 探すの「すべて見る」とスタンプ帳の「すべて」は同じ `.all` の一覧なので、開け閉めと位置を分け合う
     /// （2026-11-30 判断・意図どおり。どちらから開いても、同じ全国の一覧の続きから見られる）
     static func key(for scope: SpotIndexScope) -> String? {
         switch scope {
         case .all: return "\(key):all"
         case .region(let name): return "\(key):region:\(name)"
-        case .prefecture: return nil
+        case .prefecture, .country: return nil
         }
     }
 

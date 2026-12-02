@@ -27,7 +27,7 @@ final class PlaybackScrollLoadTests: XCTestCase {
     /// 🔴 鳴っている間でも、見えていない BGM の輪は描き直さない（毎秒 10 回 → 0 回）。
     /// 直す前は、送って画面の外へ出しても・別の札や次の画面へ移っても 0.1 秒ごとに描き直していた
     func testBgmRingStopsTickingWhenNotOnScreen() async {
-        let rate = ProfileBgmCard.progressTicksPerSecond
+        let rate = ProfileBgmLine.progressTicksPerSecond
         XCTAssertEqual(rate(true, true, true, false), 10, accuracy: 0.001, "見えている間は今までどおり 0.1 秒ごと")
         XCTAssertEqual(rate(true, true, true, true), 1, accuracy: 0.001, "動きを減らすなら 1 秒ごと")
         XCTAssertEqual(rate(true, true, false, false), 0, "送って画面の外へ出しても描き直している")
@@ -43,23 +43,23 @@ final class PlaybackScrollLoadTests: XCTestCase {
         for frame in 0..<120 {
             // 輪の座標で見た、見えている枠の上端（送るほど下へ＝輪が上へ抜ける）
             let top = CGFloat(frame) * 2 - 100
-            let now = ProfileBgmCard.isInViewport(size: size,
+            let now = ProfileBgmLine.isInViewport(size: size,
                                                   visibleBounds: CGRect(x: 0, y: top, width: 393, height: 800))
             if now != visible { writes += 1; visible = now }
             ticks += rate(true, true, now, false) / 120
         }
         XCTAssertEqual(writes, 2, "見えている→見えていないの境目以外でも状態を書いている")
         XCTAssertLessThan(ticks, 10, "画面の外へ出たあとも描き直している")
-        XCTAssertTrue(ProfileBgmCard.isInViewport(size: size, visibleBounds: nil), "スクロールの外は出ている扱い")
-        XCTAssertTrue(ProfileBgmCard.isInViewport(size: size, visibleBounds: CGRect(x: 0, y: 71, width: 393, height: 800)),
+        XCTAssertTrue(ProfileBgmLine.isInViewport(size: size, visibleBounds: nil), "スクロールの外は出ている扱い")
+        XCTAssertTrue(ProfileBgmLine.isInViewport(size: size, visibleBounds: CGRect(x: 0, y: 71, width: 393, height: 800)),
                       "1pt でも掛かれば動かす")
-        XCTAssertFalse(ProfileBgmCard.isInViewport(size: size, visibleBounds: CGRect(x: 0, y: -800, width: 393, height: 800)),
+        XCTAssertFalse(ProfileBgmLine.isInViewport(size: size, visibleBounds: CGRect(x: 0, y: -800, width: 393, height: 800)),
                        "枠のちょうど外（上）")
     }
 
     /// 輪の `TimelineView` が上の計算で止まること（計算だけあって画面が使っていない、を防ぐ）
     func testBgmRingUsesTheVisibilityToPause() async throws {
-        let view = try source("Sources/JourneyPhoto/Features/Profile/ProfileBgmCard.swift")
+        let view = try source("Sources/JourneyPhoto/Features/Profile/ProfileBgmLine.swift")
         XCTAssertTrue(view.contains("paused: Self.progressTicksPerSecond(playing: true, appeared: appeared,"),
                       "輪の時計が見えているかで止まらない")
         XCTAssertTrue(view.contains(".onAppear { appeared = true }"))

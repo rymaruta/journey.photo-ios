@@ -60,7 +60,7 @@ final class MyPageScrollPerfTests: XCTestCase {
         let view = try source("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
         XCTAssertFalse(view.contains("ProfileTravelRecord.Summary(photos: model.photos)"), "描き直しのたびに旅の記録を数えている")
         XCTAssertFalse(view.contains("PhotoGroups.multiPhotoIds(model.photos)"), "描き直しのたびに複数枚を数えている")
-        XCTAssertTrue(view.contains("let summary = tabMemo.travelSummary(model.photos)"))
+        XCTAssertTrue(view.contains(": tabMemo.travelSummary(model.photos)"))
         XCTAssertTrue(view.contains("let multiple = tabMemo.multiPhotoIds(model.photos)"))
     }
 

@@ -304,6 +304,6 @@ final class StoryV2RingsFixTests: XCTestCase {
         let highlights = try source("Features/Profile/HighlightsRow.swift")
         let hBody = slice(highlights, from: "var body: some View {", to: ".sheet(isPresented: $showEditor")
         assertInOrder(["if ProfileSections.showsHighlights(", "} else {", "StoriesRow.loadingAnchor",
-                       ".task(id: userId) { await load() }"], in: hBody, "ハイライトの読み込み")
+                       ".task(id: \"\\(userId)#\\(revision.value)\") { await load() }"], in: hBody, "ハイライトの読み込み")
     }
 }

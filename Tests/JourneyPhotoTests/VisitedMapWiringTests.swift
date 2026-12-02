@@ -28,14 +28,16 @@ final class VisitedMapWiringTests: XCTestCase {
             .map { ("Features/Profile/" + $0, try source("Features/Profile/" + $0)) }
     }
 
-    /// 入口: マイページの「旅の記録」の下に札。バッジ「都道府県」の詳細からも入れる
+    /// 入口: マイページの旅の記録の札の「行った県」の列（札 #794・2026-12-02 案 A）と、その札を押した先の
+    /// 旅の記録の画面の札。バッジ「都道府県」の詳細からも入れる
     func testEntriesAreWired() throws {
         let myPage = try source("Features/Profile/MyPageView.swift")
-        let travel = myPage.range(of: "                        travelRecord\n")
-        let entry = myPage.range(of: "VisitedMapEntryCard()")
-        XCTAssertNotNil(travel, "マイページの旅の記録が見つからない")
-        XCTAssertNotNil(entry, "マイページに入口の札が無い")
-        if let travel, let entry { XCTAssertLessThan(travel.lowerBound, entry.lowerBound, "札は旅の記録の下") }
+        XCTAssertTrue(myPage.contains("TravelSummaryCard(summary: summary,"), "マイページに旅の記録の札が無い")
+        let summary = try source("Features/Profile/TravelSummaryCard.swift")
+        XCTAssertTrue(summary.contains("case .visitedMap:\n                    VisitedMapScreen()"), "札の「行った県」の列から行けない")
+        XCTAssertTrue(summary.contains("if isMine { VisitedMapEntryCard() }"), "旅の記録の画面に入口の札が無い")
+        // 札の数は入口の札と同じ作り方（写真の県を重ねる・写しを作らない）
+        XCTAssertTrue(summary.contains("VisitedMapEntryCard.shown(stored: stored, photoPrefectures: photoPrefectures.prefectures(for: userId))"))
 
         let shelf = try source("Features/Profile/BadgeShelfView.swift")
         XCTAssertTrue(shelf.contains(#"badge.key == "prefectures""#), "バッジ「都道府県」だけに出す")
@@ -47,8 +49,9 @@ final class VisitedMapWiringTests: XCTestCase {
         let card = try source("Features/Profile/VisitedMapEntryCard.swift")
         XCTAssertTrue(card.contains("VisitedMapText.entryAccessibility(record.visitedCount, stamps: stampCount)"))
         // 2026-11-29 判断（札 #763）: 札の数は写真の県を重ねたもの・右に「スタンプ 12」
-        XCTAssertTrue(card.contains("record.setPhotoPrefectures(photoPrefectures.prefectures(for: auth.userId))"),
+        XCTAssertTrue(card.contains("Self.shown(stored: stored, photoPrefectures: photoPrefectures.prefectures(for: auth.userId))"),
                       "入口の札が写真の県の置き場を読んでいない")
+        XCTAssertTrue(card.contains("record.setPhotoPrefectures(photoPrefectures)"))
         XCTAssertTrue(card.contains("VisitedMapText.stampCount(stampCount)"))
         XCTAssertTrue(card.contains("await stamps.loadIfNeeded(userId: auth.userId, environment: environment)"))
         XCTAssertTrue(shelf.contains("mapNote: isMine && badge.key == \"prefectures\" ? prefectureNote : nil"),
