@@ -132,6 +132,7 @@ final class SpotIndexFoldsTests: XCTestCase {
 
         store.save(folds, for: .prefecture("東京都"))
         XCTAssertNil(SpotIndexFoldStore.key(for: .prefecture("東京都")))
+        XCTAssertNil(SpotIndexFoldStore.key(for: .country("アイスランド")))
         XCTAssertEqual(store.load(.prefecture("東京都")), SpotIndexFolds())
     }
 }
