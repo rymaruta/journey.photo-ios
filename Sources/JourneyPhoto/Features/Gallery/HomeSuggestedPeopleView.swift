@@ -67,7 +67,7 @@ struct HomeSuggestedPeopleView: View {
                     UserProfileView(userId: person.userId)
                 } label: {
                     HStack(spacing: JPSpace.s) {
-                        DMAvatar(userId: person.userId, size: 44)
+                        DMAvatar(userId: person.userId, name: person.name, size: 44)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(person.name)
                                 .font(JPFont.bodyEmphasis)

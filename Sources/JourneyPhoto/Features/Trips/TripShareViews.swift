@@ -86,7 +86,7 @@ struct TripShareStrip: View {
     private func peerCard(_ peer: TripSharePeer) -> some View {
         Button(action: onShareWithPeer) {
             HStack(spacing: JPSpace.xs) {
-                DMAvatar(userId: peer.id, size: 28)
+                DMAvatar(userId: peer.id, name: peer.name, size: 28)
                 Text(TripShareText.shareWith(peer.name))
                     .font(JPFont.bodyEmphasis)
                     .foregroundStyle(WebTheme.accentText)
@@ -109,7 +109,7 @@ struct TripShareStrip: View {
         HStack(spacing: -8) {
             ForEach(Array(ids.prefix(5)), id: \.self) { id in
                 let member = members.first { $0.id == id }
-                DMAvatar(userId: id, deleted: member?.deleted == true, size: 28)
+                DMAvatar(userId: id, deleted: member?.deleted == true, name: member?.name, username: member?.username, size: 28)
                     .overlay(Circle().strokeBorder(WebTheme.background, lineWidth: 2))
             }
         }

@@ -71,6 +71,8 @@ struct SearchView: View {
     @State private var spotIndexRetrying = false
     /// 発見の「撮影スポット」の段の札（索引が変わったときだけ束ね直す）
     @State private var spotGroups: [SpotPrefectureIndex.Group] = []
+    /// 海外の地域ごとの国の札（探すの段の写真・日本の地方のチップの右）
+    @State private var spotWorldGroups: [SpotPrefectureIndex.WorldGroup] = []
     /// 撮影スポットの側で当たるものがある時間帯（`ShootingTime.dayParts(photos: [], spots: officialSpots)`）。
     /// 🔴 **索引が替わったときだけ数える**（2026-11-14 札 #590）。以前は body の中で、時間帯のチップ1つごとに
     /// 全件（3,899 件）を見直していて、×で消した直後・打った直後の止まりの積みに出ていた（Mac の回 1235）
@@ -285,7 +287,9 @@ struct SearchView: View {
         .onChange(of: officialSpots) { old, spots in
             // 書き換わった回数と時間を語ごとに数える（UI テストのときだけ・2026-11-14 札 #590）
             PerfRecorder.shared.searchSpotsChanged {
-                spotGroups = SpotPrefectureIndex.groups(spots: spots)
+                let built = SpotPrefectureIndex.groupsWithWorld(spots: spots)
+                spotGroups = built.groups
+                spotWorldGroups = built.world
                 spotDayParts = ShootingTime.dayParts(photos: [], spots: spots)
                 // 当てる材料が替わったときだけ、語で当てる索引を作り直す（詳細を重ねただけでは作り直さない・札 #590）
                 if !SearchSpotHits.sameMaterial(old, spots) { spotMaterialGeneration += 1 }
@@ -924,8 +928,8 @@ struct SearchView: View {
     /// （語・種類・カテゴリと重ねられる——「秋」を押してから「京都」と打てば秋の京都）
     private var shootingTimeSection: some View {
         VStack(alignment: .leading, spacing: JPSpace.s) {
-            sectionHeader(eyebrow: "SEASON\u{2002}TIME", spoken: L("季節と時間帯", "Season and time"),
-                          title: L("季節、時間帯から探す", "Browse by season & time of day"))
+            sectionHeader(eyebrow: L("季節と時間帯", "SEASON\u{2002}TIME"), spoken: L("季節と時間帯", "Season and time"),
+                          title: L("季節と時間帯から探す", "Browse by season & time of day"))
             shootingTimeChips
         }
     }
@@ -953,7 +957,7 @@ struct SearchView: View {
             NavigationLink {
                 DailyQuizView(photos: model.everything)
             } label: {
-                TopCardFace(eyebrow: "DAILY QUIZ", eyebrowLabel: L("今日の一問", "Today's question"),
+                TopCardFace(eyebrow: L("今日の一問", "DAILY QUIZ"), eyebrowLabel: L("今日の一問", "Today's question"),
                             title: L("この写真はどこ？", "Where is this?"),
                             line: quizAnswered
                                 ? L("答えました、明日また新しい写真", "Answered, a new photo tomorrow")
@@ -978,7 +982,7 @@ struct SearchView: View {
     }
 
     private var spotIndexSectionBody: some View {
-        SearchSpotIndexSection(groups: spotGroups, load: spotIndexLoad, spots: officialSpots,
+        SearchSpotIndexSection(groups: spotGroups, worldGroups: spotWorldGroups, load: spotIndexLoad, spots: officialSpots,
                                photos: model.everything,
                                photosKnown: SpotScreen.photosKnown(loadFailed: model.loadFailed || !model.hasLoaded,
                                                                    photos: model.everything),
@@ -987,8 +991,8 @@ struct SearchView: View {
             // 出ている地方の札の表紙のために、まだ索引だけの行の詳細を読む（無ければ通信しない）。
             // 鍵は画面に出ている間だけ（出ていない間に届いて捨てた回は、戻ったときに読み直す・`coverTaskKey`）
             .task(id: SpotPrefectureIndex.coverTaskKey(
-                SpotPrefectureIndex.coverNeeds(region: spotRegion, in: spotGroups), onScreen: isOnScreen)) {
-                let needs = SpotPrefectureIndex.coverNeeds(region: spotRegion, in: spotGroups)
+                SpotPrefectureIndex.coverNeeds(region: spotRegion, in: spotGroups, world: spotWorldGroups), onScreen: isOnScreen)) {
+                let needs = SpotPrefectureIndex.coverNeeds(region: spotRegion, in: spotGroups, world: spotWorldGroups)
                 guard isOnScreen, !needs.isEmpty else { return }
                 let merged = await environment.spots.withDetails(officialSpots, for: needs)
                 guard !Task.isCancelled, isOnScreen else { return }
@@ -1027,7 +1031,7 @@ struct SearchView: View {
         let spots = model.popularSpots
         if !spots.isEmpty {
             VStack(alignment: .leading, spacing: JPSpace.s) {
-                sectionHeader(eyebrow: "PLACES", spoken: L("撮影地", "Places"),
+                sectionHeader(eyebrow: L("撮影地", "PLACES"), spoken: L("撮影地", "Places"),
                               title: L("人気の撮影地", "Popular places")) {
                     // 行き先はマップの札（板 11）。撮影地のピンが並ぶ
                     Button {
@@ -1087,13 +1091,13 @@ struct SearchView: View {
                 // **「おすすめ」とは書かない**——推薦の口は無く、
                 // 中身は「いまの季節のタグが付いた写真」そのもの。
                 // どのタグで集めたかは「すべて」の先の注記に出す（板 11 はこの段に説明を置かない）
-                sectionHeader(eyebrow: "THIS SEASON", spoken: L("いまの季節", "This season"),
+                sectionHeader(eyebrow: L("いまの季節", "THIS SEASON"), spoken: L("いまの季節", "This season"),
                               title: L("いまの季節の写真", "This season")) {
                     NavigationLink {
                         CollectionPhotosScreen(title: L("いまの季節の写真", "This season"),
                                                note: model.seasonalNote,
                                                photos: model.seasonalAll,
-                                               eyebrow: "THIS SEASON", eyebrowSpoken: L("いまの季節", "This season"))
+                                               eyebrow: L("いまの季節", "THIS SEASON"), eyebrowSpoken: L("いまの季節", "This season"))
                     } label: {
                         MoreLink(text: Labels.Common.seeAll)
                     }
@@ -1103,7 +1107,7 @@ struct SearchView: View {
                                          count: 3),
                           spacing: WebTheme.gridSpacing) {
                     ForEach(photos) { photo in
-                        NavigationLink {
+                        PhotoZoomLink(photo: photo) {
                             PhotoDetailView(photo: photo, context: model.seasonalAll)
                         } label: {
                             PhotoFrame(photo: photo, aspect: 1, corner: 0)
@@ -1111,6 +1115,8 @@ struct SearchView: View {
                         .buttonStyle(.plain)
                     }
                 }
+                // 押したマスから写真の詳細が広がる（`PhotoZoom`）
+                .photoZoomScope(photos)
                 // v2（Search の板の `.grid3`）: 格子は端 16 の内側に置き、外枠だけ角 14 で丸める（中のすき間 2 はそのまま）
                 .clipShape(RoundedRectangle(cornerRadius: JPRadius.m))
                 .padding(.horizontal, JPSpace.gutter)
@@ -1124,7 +1130,10 @@ struct SearchView: View {
     private var featured: some View {
         if let group = model.featured {
             VStack(alignment: .leading, spacing: JPSpace.s) {
-                sectionHeader(eyebrow: "PICKS\u{2002}\(group.label)", spoken: L("おすすめ\u{2002}\(group.label)", "Picks\u{2002}\(group.label)"),
+                // 2026-12-02 判断: 眉は「ピックアップ」、題は「おすすめ」（Web のホームの節と同じ順）。何のカテゴリかは眉の後ろに添える
+                // （「すべて見る」の行き先がそのカテゴリなので、名前を消さない。英語の表示と同じ形）
+                sectionHeader(eyebrow: L("ピックアップ\u{2002}\(group.label)", "PICKS\u{2002}\(group.label)"),
+                              spoken: L("ピックアップ\u{2002}\(group.label)", "Picks\u{2002}\(group.label)"),
                               title: L("おすすめ", "Picks")) {
                     NavigationLink {
                         TagPhotosView(kind: .category(group.id))
@@ -1136,7 +1145,7 @@ struct SearchView: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: WebTheme.gridSpacing) {
                         ForEach(group.photos) { photo in
-                            NavigationLink {
+                            PhotoZoomLink(photo: photo, corner: JPRadius.s) {
                                 PhotoDetailView(photo: photo, context: group.photos)
                             } label: {
                                 PhotoFrame(photo: photo, aspect: 3.0 / 4.0, corner: JPRadius.s)
@@ -1146,6 +1155,8 @@ struct SearchView: View {
                         }
                     }
                     .padding(.horizontal, 16)
+                    // 押した札から写真の詳細が広がる（`PhotoZoom`）
+                    .photoZoomScope(group.photos)
                 }
             }
         }
@@ -1198,7 +1209,7 @@ struct SearchView: View {
         let sections = model.colors
         if !sections.isEmpty {
             VStack(alignment: .leading, spacing: JPSpace.s) {
-                sectionHeader(eyebrow: "COLORS", spoken: L("色", "Colors"), title: L("色から探す", "Browse by color"))
+                sectionHeader(eyebrow: L("色", "COLORS"), spoken: L("色", "Colors"), title: L("色から探す", "Browse by color"))
                 // 丸い写真に名前（板 11）。**幅を5つに割り、左から詰めて置く**——色味は最大5つ。
                 //
                 // 2026-10-30 判断（owner 採用・#419・Search の板の③）: 以前は並んだ数で幅を割っていたので、
@@ -1265,7 +1276,7 @@ struct SearchView: View {
         let sections = model.gear
         if !sections.isEmpty {
             VStack(alignment: .leading, spacing: JPSpace.s) {
-                sectionHeader(eyebrow: "GEAR", spoken: L("機材", "Gear"), title: L("機材から探す", "Browse by gear"))
+                sectionHeader(eyebrow: L("機材", "GEAR"), spoken: L("機材", "Gear"), title: L("機材から探す", "Browse by gear"))
                 HStack(spacing: Self.gearCardSpacing) {
                     ForEach(sections) { section in
                         NavigationLink {
@@ -1384,7 +1395,7 @@ struct SearchView: View {
                         UserProfileView(userId: user.userId)
                     } label: {
                         HStack(spacing: 12) {
-                            FaceImage(url: user.avatarURL())
+                            FaceImage(profile: user, url: user.avatarURL())
                                 .frame(width: 44, height: 44)
                                 .clipShape(Circle())
                             Text(user.name)

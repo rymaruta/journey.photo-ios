@@ -22,6 +22,8 @@ import SwiftUI
 struct SearchSpotIndexSection: View {
 
     let groups: [SpotPrefectureIndex.Group]
+    /// 海外の地域（ヨーロッパから・アジアは後ろ）。日本の地方のチップの右に並ぶ（2026-11-29 owner「探すの写真に海外も」）
+    var worldGroups: [SpotPrefectureIndex.WorldGroup] = []
     let load: SpotPrefectureIndex.Load
     /// 一覧へ渡す索引・写真
     let spots: [OfficialSpot]
@@ -85,21 +87,23 @@ struct SearchSpotIndexSection: View {
     static var failedMessage: String { L("写真と撮影地はそのまま探せます", "You can still search photos and places") }
 
     /// 段の眉ラベル
-    static let eyebrow = "SPOTS"
+    static var eyebrow: String { L("観光スポット", "SPOTS") }
 
     var body: some View {
         let selected = SpotPrefectureIndex.selected(region, in: groups)
+        let selectedWorld = SpotPrefectureIndex.selectedWorld(region, in: worldGroups)
+        let total = groups.reduce(0) { $0 + $1.count } + worldGroups.reduce(0) { $0 + $1.count }
         VStack(alignment: .leading, spacing: JPSpace.s) {
             // 眉は「SPOTS」（2026-11-14 判断・前回の点検の残り。呼び名を「観光スポット」に替えた後も英語の眉が
             // 前の呼び名「PHOTO SPOTS」のままだった。短く、どちらの呼び名とも合う）
             JPSectionHeading(eyebrow: Self.eyebrow, spoken: L("観光スポット", "Photo spots"),
                              title: L("観光スポット", "Photo spots")) {
-                if load == .ready, !groups.isEmpty {
+                if load == .ready, !(groups.isEmpty && worldGroups.isEmpty) {
                     NavigationLink {
                         OfficialSpotIndexView(scope: .all, spots: spots, photos: photos, photosKnown: photosKnown)
                     } label: {
                         MoreLink(text: Labels.Common.seeAll,
-                                 count: SpotPrefectureIndex.countLabel(groups.reduce(0) { $0 + $1.count }))
+                                 count: SpotPrefectureIndex.countLabel(total))
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("search.spotIndex.all")
@@ -121,14 +125,14 @@ struct SearchSpotIndexSection: View {
                             isBusy: isRetrying, actionIdentifier: "search.spotIndex.retry", action: retry)
                     .padding(.horizontal, JPSpace.gutter)
             case .ready:
-                if !groups.isEmpty {
+                if !(groups.isEmpty && worldGroups.isEmpty) {
                     VStack(alignment: .leading, spacing: 0) {
                         // 「写真｜地図」。地図の形が読めなければ札を出さない（写真だけ）
                         if !maps.isEmpty {
                             ProfileTabBar(tabs: SpotIndexMode.allCases, selection: $mode, movesContent: false)
                                 .padding(.bottom, JPSpace.xs)
                         }
-                        strip(selected)
+                        strip(selected, world: selectedWorld)
                     }
                     // UI テストが「写真」と「地図」で段ぜんたいの高さが同じかを測る目印
                     .accessibilityElement(children: .contain)
@@ -145,14 +149,14 @@ struct SearchSpotIndexSection: View {
 
     /// 写真: 地方のチップと、その地方（選んでいなければ全国）の県の札（どちらも横に送る）。
     /// 地図: 地図と右の札（チップは出さない・地図の上の名前の札で選ぶ）
-    private func strip(_ selected: SpotPrefectureIndex.Group?) -> some View {
+    private func strip(_ selected: SpotPrefectureIndex.Group?, world: SpotPrefectureIndex.WorldGroup?) -> some View {
         VStack(alignment: .leading, spacing: Self.rowGap) {
             if mode == .map, let map = maps.first(where: { $0.id == mapId }) ?? maps.first {
                 mapRow(selected, map: map)
                     .frame(height: Self.mapHeight)
             } else {
-                regionChips(selected)
-                cardsRow(selected)
+                regionChips(selected, world: world)
+                cardsRow(selected, world: world)
             }
         }
         // **写真と地図で同じ高さ**（替えても下の段が動かない・`bodyHeight`）
@@ -164,16 +168,23 @@ struct SearchSpotIndexSection: View {
 
     /// 地方のチップ。先頭は「全国」（何も選んでいない形・開いたときはこれ）。2026-11-12 判断: 何も選ばずに開くので、
     /// 選んだ地方から全国へ戻る口も要る（Web のチップの先頭も「全国」）
-    private func regionChips(_ selected: SpotPrefectureIndex.Group?) -> some View {
+    private func regionChips(_ selected: SpotPrefectureIndex.Group?, world: SpotPrefectureIndex.WorldGroup?) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 PillChip(title: L("全国", "All Japan"), count: groups.reduce(0) { $0 + $1.count },
-                         selected: selected == nil) {
+                         selected: selected == nil && world == nil) {
                     region = nil
                 }
                 .accessibilityIdentifier("search.spotIndex.region.all")
                 ForEach(groups) { group in
                     PillChip(title: group.title, count: group.count, selected: group.id == selected?.id) {
+                        region = group.id
+                    }
+                    .accessibilityIdentifier("search.spotIndex.region.\(group.id)")
+                }
+                // 海外の地域（ヨーロッパから・アジアは後ろ）。日本の地方と同じ形のチップで、押すとその国の札が並ぶ
+                ForEach(worldGroups) { group in
+                    PillChip(title: group.title, count: group.count, selected: group.id == world?.id) {
                         region = group.id
                     }
                     .accessibilityIdentifier("search.spotIndex.region.\(group.id)")
@@ -307,13 +318,14 @@ struct SearchSpotIndexSection: View {
     nonisolated static var idleHint: String { L("地方を押すと、ここに出ます", "Tap a region to see its spots here") }
 
     /// その地方（選んでいなければ全国）の県の札の列（横に送る）
-    private func cardsRow(_ selected: SpotPrefectureIndex.Group?) -> some View {
+    private func cardsRow(_ selected: SpotPrefectureIndex.Group?, world: SpotPrefectureIndex.WorldGroup?) -> some View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(alignment: .top, spacing: 8) {
-                    ForEach(selected?.cards ?? SpotPrefectureIndex.nationalCards(groups)) { card in
+                    ForEach(world?.cards ?? selected?.cards ?? SpotPrefectureIndex.nationalCards(groups)) { card in
                         VStack(alignment: .leading, spacing: Self.creditGap) {
                             NavigationLink {
-                                OfficialSpotIndexView(scope: .prefecture(card.prefecture), spots: spots,
+                                OfficialSpotIndexView(scope: world == nil ? .prefecture(card.prefecture) : .country(card.prefecture),
+                                                      spots: spots,
                                                       photos: photos, photosKnown: photosKnown)
                             } label: {
                                 prefectureCard(card)
@@ -328,7 +340,7 @@ struct SearchSpotIndexSection: View {
             }
             .frame(height: Self.cardColumnHeight)
             // 地方を替えたら札の列は頭から（前の地方の送った位置を持ち越さない）
-            .id(selected?.id ?? "all")
+            .id(world?.id ?? selected?.id ?? "all")
     }
 
     /// 県の札（写真・明朝の県名・件数）。写真が無ければ札の地に真鍮のピン（黒地の上）

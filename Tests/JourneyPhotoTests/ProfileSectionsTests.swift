@@ -11,20 +11,20 @@ final class ProfileSectionsTests: XCTestCase {
     /// **読み終わるまで出さない**（先に空を出すと、読み終わった瞬間に
     /// 入れ替わってちらつく）
     func testNothingBeforeItIsLoaded() {
-        XCTAssertFalse(ProfileSections.showsHighlights(loaded: false, isMine: true, count: 3))
-        XCTAssertFalse(ProfileSections.showsHighlights(loaded: false, isMine: false, count: 3))
+        XCTAssertFalse(ProfileSections.showsHighlights(loaded: false, count: 3))
     }
 
-    /// 自分のページは0件でも出す（そこにしか「新規」が無い）
-    func testOwnPageShowsEvenWhenEmpty() {
-        XCTAssertTrue(ProfileSections.showsHighlights(loaded: true, isMine: true, count: 0))
+    /// 🔴 **0件なら、自分のページでも行ごと消す**（2026-12-02 owner 案 A・札 #794）。「新規」の丸だけの列が
+    /// 写真の格子を押し下げていた。1件目はプロフィールの編集の「ハイライトを作る」から
+    func testOwnPageHidesTheRowWhenEmpty() {
+        XCTAssertFalse(ProfileSections.showsHighlights(loaded: true, count: 0))
+        XCTAssertEqual(HighlightCreateSection.title, "ハイライトを作る")
     }
 
     /// 🔴 **他人のページで0件なら、行ごと消す。** サーバーは「追っていない人」にも
     /// 0件を返すので、「見られません」と書くと**在ることを教える**ことになる
-    func testOtherPageHidesTheRowWhenEmpty() {
-        XCTAssertFalse(ProfileSections.showsHighlights(loaded: true, isMine: false, count: 0))
-        XCTAssertTrue(ProfileSections.showsHighlights(loaded: true, isMine: false, count: 2))
+    func testRowShowsWhenThereAreHighlights() {
+        XCTAssertTrue(ProfileSections.showsHighlights(loaded: true, count: 2))
     }
 
     // MARK: - 行きたい場所（モック2-6）

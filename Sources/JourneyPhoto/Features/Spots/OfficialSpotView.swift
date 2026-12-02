@@ -578,7 +578,8 @@ struct OfficialSpotView: View {
             if body.description != nil || !body.highlights.isEmpty {
                 VStack(alignment: .leading, spacing: JPSpace.s) {
                     SpotDetailParts.sectionHeader(L("この観光スポットの魅力", "What makes it special"),
-                                                  eyebrow: "ABOUT", spoken: L("概要", "About"))
+                                                  eyebrow: SpotScreen.sectionEyebrow(.about).text,
+                                                  spoken: SpotScreen.sectionEyebrow(.about).spoken)
                     if let text = body.description {
                         Text(text)
                             .font(JPFont.body)
@@ -603,7 +604,8 @@ struct OfficialSpotView: View {
             if !seasons.isEmpty || !times.isEmpty || !body.compositionTips.isEmpty {
                 VStack(alignment: .leading, spacing: JPSpace.s) {
                     SpotDetailParts.sectionHeader(L("撮影ガイド", "Shooting guide"),
-                                                  eyebrow: "GUIDE", spoken: L("撮影ガイド", "Guide"))
+                                                  eyebrow: SpotScreen.sectionEyebrow(.guide).text,
+                                                  spoken: SpotScreen.sectionEyebrow(.guide).spoken)
                     if !seasons.isEmpty {
                         seasonGroup(seasons)
                     }
@@ -669,7 +671,8 @@ struct OfficialSpotView: View {
         if !samples.isEmpty {
             VStack(alignment: .leading, spacing: JPSpace.s) {
                 SpotDetailParts.sectionHeader(SpotSampleText.heading(samples),
-                                              eyebrow: "EXAMPLES", spoken: L("作例", "Examples"))
+                                              eyebrow: SpotScreen.sectionEyebrow(.examples).text,
+                                              spoken: SpotScreen.sectionEyebrow(.examples).spoken)
                 Text(SpotSampleText.note(samples))
                     .font(.caption)
                     .foregroundStyle(WebTheme.text3)
@@ -808,7 +811,8 @@ struct OfficialSpotView: View {
             let guides = SpotLight.guides(spotBody?.timeOfDayGuide ?? [])
             VStack(alignment: .leading, spacing: JPSpace.s) {
                 SpotDetailParts.sectionHeader(L("光の時刻", "Light"),
-                                              eyebrow: "LIGHT", spoken: L("光", "Light"))
+                                              eyebrow: SpotScreen.sectionEyebrow(.light).text,
+                                              spoken: SpotScreen.sectionEyebrow(.light).spoken)
                 lightDateBar(SpotLight.dateLabel(sheet.ymd, offset: lightOffset, todayYMD: sheet.todayYMD))
                 // v2 の札（`JPCard`・surface-1 と白 8% の縁）。朝と夕の間は札の中の線
                 JPCard {
@@ -1054,9 +1058,8 @@ struct OfficialSpotView: View {
                                     .font(JPFont.rowTitle)
                                     .foregroundStyle(WebTheme.foreground)
                                 // 今の季節の札（真鍮の塗りに墨・字でも「いま」と言う）
-                                Text("NOW")
+                                Text(eyebrow: L("いま", "NOW"))
                                     .font(JPFont.eyebrow)
-                                    .tracking(JPTypeScale.eyebrow * 0.12)
                                     .foregroundStyle(WebTheme.accentText)
                                     .padding(.horizontal, 6)
                                     .padding(.vertical, 1)

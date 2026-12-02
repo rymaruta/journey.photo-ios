@@ -74,13 +74,13 @@ final class VisitedMapViewportTests: XCTestCase {
         XCTAssertEqual(VisitedMapText.tapHint, "ダブルタップで詳しく見る")
         XCTAssertEqual(VisitedMapText.entryAccessibility(31), "行った県、31 / 47")
         XCTAssertEqual(VisitedMapText.entryAccessibility(31, stamps: 12), "行った県、31 / 47、スタンプ 12")
-        XCTAssertEqual(VisitedMapText.ratio(31), "31/47")
+        XCTAssertEqual(VisitedMapText.ratio(31), "31 / 47")
     }
 
     func testRoundsLine() {
         XCTAssertNil(VisitedMapText.roundsLine(completed: 0, inProgress: (1, 12)))
         XCTAssertEqual(VisitedMapText.roundsLine(completed: 1, inProgress: (2, 0)), "1周そろった")
-        XCTAssertEqual(VisitedMapText.roundsLine(completed: 2, inProgress: (3, 12)), "2周そろった\u{2002}3周目 12/47")
+        XCTAssertEqual(VisitedMapText.roundsLine(completed: 2, inProgress: (3, 12)), "2周そろった\u{2002}3周目 12 / 47")
     }
 
     // MARK: - 地図・一覧の指の判定（札 #510・レビュー 2026-11-10 の 3・4・7）

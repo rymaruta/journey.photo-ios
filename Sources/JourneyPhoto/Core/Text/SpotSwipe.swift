@@ -34,24 +34,28 @@ enum SpotSwipe {
     // MARK: - 入口の札（ホーム）
 
     /// 入口の札の題。**札の幅で1行に収まる長さ**（札の題は1行・#417 ③。2026-11-11 Web の 390 幅で
-    /// 「写真を払って、…」と切れたのを見て短くした）。払うことは眉（`eyebrowLabel`）で言う
+    /// 長い題が切れたのを見て短くした）。スワイプで選ぶことは眉（`eyebrowLabel`）で言う
     static var cardTitle: String { L("行きたい場所を探す", "Find where to go") }
-    /// 入口の札の眉の読み上げ（字は英字の眉「WHERE TO NEXT」）
-    static var eyebrowLabel: String { L("写真を払う", "Swipe photos") }
+    /// 入口の札の眉（Web の札と同じ「スワイプで探す」。英語の表示の眉は「WHERE TO NEXT」）。
+    /// 2026-12-02 判断（owner「言葉を揃えるをしよう」）: 「払う」はふだん使わない言い方なので「スワイプ」にした（Web と同じ）
+    static var eyebrowLabel: String { L("スワイプで探す", "Swipe photos") }
 
-    /// 入口の札の一行。**2回目からは「行きたい n か所 · 続きから」**（1回目は払い方と、ログインが要らないこと）
+    /// 入口の札の一行（Web b60c67f の札と同じ4通り・2026-12-02 判断）。
+    /// - 1回目: ログイン中は「右へスワイプで行きたい場所に」（「保存」は写真の保存とまぎれるのでやめた）、未ログインは「ログインなしではじめる」
+    /// - 2回目から: ログイン中は「続きから選ぶ」、未ログインは「行きたい場所 n か所、続きから」
     ///
     /// - Parameters:
-    ///   - started: 一度でも払う画面を開いたか（`SpotSwipeProgress.started`）
+    ///   - started: 一度でも選ぶ画面を開いたか（`SpotSwipeProgress.started`）
     ///   - wishCount: 「行きたい」の数（`WishlistStore.spotIds.count`）
     ///   - signedIn: ログイン中か
     static func cardLine(started: Bool, wishCount: Int, signedIn: Bool) -> String {
         if started {
-            return L("行きたい\(wishCount)か所\u{2002}続きから",
-                     wishCount == 1 ? "1 place saved\u{2002}Continue" : "\(wishCount) places saved\u{2002}Continue")
+            if signedIn { return L("続きから選ぶ", "Continue") }
+            return L("行きたい場所 \(wishCount)か所、続きから",
+                     wishCount == 1 ? "1 place saved, continue" : "\(wishCount) places saved, continue")
         }
         return signedIn
-            ? L("右へ払うと行きたい", "Swipe right to save")
+            ? L("右へスワイプで行きたい場所に", "Swipe right to save")
             : L("ログインなしではじめる", "No sign-in needed")
     }
 

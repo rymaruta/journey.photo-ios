@@ -311,6 +311,7 @@ struct DMInboxView: View {
             HStack(spacing: JPSpace.s) {
                 DMStoryFace(userId: thread.peerId, deleted: thread.isDeleted,
                             name: DMText.name(thread.name, deleted: thread.isDeleted),
+                            faceName: thread.name, username: thread.username,
                             size: DMLook.rowAvatar) {
                     route = .conversation(thread.id)
                 }

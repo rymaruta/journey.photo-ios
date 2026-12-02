@@ -1187,6 +1187,8 @@ struct StoryViewerView: View {
                     authorLabel(for: story).storyTypeBoundary()
                 }
                 .buttonStyle(.plain)
+                // UI テストの目印（作者のページのシートの中の写真の詳細・`testPhotoZoomSheetPullClosesSheet`）
+                .accessibilityIdentifier("story.viewer.author")
                 // 字の大きさに上限を置いた写真の上の字。長押しで大きく見せる（Large Content Viewer・2026-11-14）
                 .accessibilityShowsLargeContentViewer()
             }
@@ -1291,7 +1293,7 @@ struct StoryViewerView: View {
     private func authorLabel(for story: Story) -> some View {
         HStack(spacing: 10) {
             if let userId = story.userId {
-                FaceImage(url: UserProfile.profileAssetURL(userId: userId, suffix: nil, cacheBust: nil))
+                FaceImage(url: UserProfile.profileAssetURL(userId: userId, suffix: nil, cacheBust: nil), name: story.displayName)
                     .frame(width: 34, height: 34)
                     .clipShape(Circle())
             }
@@ -1397,7 +1399,7 @@ struct StoryViewerView: View {
         // 画面いっぱいの1つの要素にして、上下に払う操作で選ぶ
         .accessibilityElement()
         .accessibilityLabel(storyAccessibilityLabel)
-        .accessibilityHint(L("上下に払って、次へ、前へ、一時停止を選べます",
+        .accessibilityHint(L("上下にスワイプして、次へ、前へ、一時停止を選べます",
                              "Swipe up or down to choose next, previous or pause"))
         // 「次へ」は右を押したときと同じ判定（返信を打っている間は閉じるだけ）
         .accessibilityAction(named: L("次へ", "Next")) { forward() }
@@ -1859,7 +1861,7 @@ struct StoryViewerView: View {
                 .frame(width: StoryViewerMetrics.menuAvatar, height: StoryViewerMetrics.menuAvatar)
                 .clipShape(Circle())
             } else if let userId = story.userId {
-                FaceImage(url: UserProfile.profileAssetURL(userId: userId, suffix: nil, cacheBust: nil))
+                FaceImage(url: UserProfile.profileAssetURL(userId: userId, suffix: nil, cacheBust: nil), name: story.displayName)
                     .frame(width: StoryViewerMetrics.menuAvatar, height: StoryViewerMetrics.menuAvatar)
                     .clipShape(Circle())
             }
@@ -2463,7 +2465,8 @@ struct StoryViewerView: View {
     private var viewerFaces: some View {
         HStack(spacing: -8) {
             ForEach(Array(viewers.prefix(3))) { viewer in
-                FaceImage(url: UserProfile.profileAssetURL(userId: viewer.userId, suffix: nil, cacheBust: nil))
+                FaceImage(url: UserProfile.profileAssetURL(userId: viewer.userId, suffix: nil, cacheBust: nil),
+                          name: viewer.deleted == true ? nil : viewer.displayName)
                     .frame(width: 26, height: 26)
                     .clipShape(Circle())
                     .overlay(Circle().strokeBorder(Color.black, lineWidth: 2))

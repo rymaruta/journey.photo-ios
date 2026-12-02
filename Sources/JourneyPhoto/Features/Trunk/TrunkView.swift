@@ -199,9 +199,8 @@ struct TrunkView: View {
                         .padding(.horizontal, 20)
                         .padding(.bottom, 8)
                 }
-                Text(TrunkText.eyebrow(state.effectiveModel))
+                Text(eyebrow: TrunkText.eyebrow(state.effectiveModel))
                     .font(JPFont.eyebrow)
-                    .tracking(11 * 0.12)
                     .foregroundStyle(WebTheme.accent)
                     .lineLimit(1)
                     .padding(.top, 4)

@@ -52,6 +52,12 @@ enum PassPhotoLink {
         }
     }
 
+    /// 行の頭の顔に渡す持ち主の表示名（顔写真の無い人の頭文字・`DMAvatar`）。開けるときだけ
+    static func ownerName(_ state: State) -> String? {
+        if case .ready(let photo) = state { return photo.displayName }
+        return nil
+    }
+
     /// 押すと確かめ直す（圏外・読み込めなかった）
     static func retries(_ state: State) -> Bool { state == .offline || state == .failed }
 

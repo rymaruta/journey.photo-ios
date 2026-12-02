@@ -497,7 +497,7 @@ private struct NotificationRow: View {
                     }
                     // 新しいメダルは眉ラベル（黒地の上なので真鍮・板 15）
                     if notification.kind == .badge {
-                        Text("NEW MEDAL")
+                        Text(eyebrow: L("新しいメダル", "NEW MEDAL"))
                             .jpEyebrow()
                             .foregroundStyle(WebTheme.accent)
                             .accessibilityLabel(L("新しいメダル", "New medal"))
@@ -577,7 +577,8 @@ private struct NotificationRow: View {
     private var personAvatar: some View {
         let userId = notification.byId.flatMap { $0.isEmpty ? nil : $0 }
         let face = FaceImage(url: notification.deleted == true ? nil
-                             : userId.flatMap { UserProfile.profileAssetURL(userId: $0, suffix: nil, cacheBust: nil) })
+                             : userId.flatMap { UserProfile.profileAssetURL(userId: $0, suffix: nil, cacheBust: nil) },
+                             name: notification.deleted == true || userId == nil ? nil : notification.byName)
             .frame(width: 42, height: 42)
             .background(WebTheme.surface)
             .clipShape(Circle())

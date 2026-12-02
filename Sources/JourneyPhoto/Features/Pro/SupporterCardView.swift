@@ -239,7 +239,7 @@ struct SupporterCardViewer: View {
                                 .foregroundStyle(WebTheme.muted2)
                                 .accessibilityIdentifier("supporter.viewer.number")
                         }
-                        Text(L("指で横に払うと裏返ります。", "Swipe sideways to turn it over."))
+                        Text(L("横にスワイプすると裏返ります。", "Swipe sideways to turn it over."))
                             .font(.caption)
                             .foregroundStyle(WebTheme.faint)
                             .multilineTextAlignment(.center)

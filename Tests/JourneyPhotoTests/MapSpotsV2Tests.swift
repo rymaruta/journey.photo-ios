@@ -355,12 +355,13 @@ final class MapSpotsV2Tests: XCTestCase {
         XCTAssertTrue(header.contains("JPSectionHeading(eyebrow: eyebrow, spoken: spoken, title: title, titleLineLimit: nil)"),
                       "観光スポットの節の見出しが共通の JPSectionHeading を通っていない")
         let text = try source(official)
-        for eyebrow in ["\"ABOUT\"", "\"GUIDE\"", "\"LIGHT\"", "\"EXAMPLES\""] {
-            XCTAssertTrue(text.contains("eyebrow: \(eyebrow)"), "\(eyebrow) の眉が無い")
+        for section in ["about", "guide", "light", "examples"] {
+            XCTAssertTrue(text.contains("eyebrow: SpotScreen.sectionEyebrow(.\(section)).text"), "\(section) の眉が無い")
         }
+        XCTAssertEqual(SpotScreen.Section.allCases.map { SpotScreen.sectionEyebrow($0).text }, ["概要", "撮り方", "作例", "光"])
     }
 
-    /// 見どころは真鍮の等幅番号「01」と線の行。今の季節は札に「NOW」
+    /// 見どころは真鍮の等幅番号「01」と線の行。今の季節は札に「いま」（英語の表示は「NOW」）
     func testHighlightsAndSeasonAreV2() throws {
         XCTAssertEqual(OfficialSpotView.highlightNumber(0), "01")
         XCTAssertEqual(OfficialSpotView.highlightNumber(9), "10")
@@ -373,7 +374,7 @@ final class MapSpotsV2Tests: XCTestCase {
         assertInOrder(["Text(Self.highlightNumber(index))", ".font(JPFont.mono(JPTypeScale.footnote",
                        ".foregroundStyle(WebTheme.accent)", "JPCardDivider()"], in: list, "見どころ")
         let seasons = segment(text, from: "private func seasonGroup(")
-        assertInOrder(["Self.isCurrentSeason(season.season, current: current)", "JPCard {", "Text(\"NOW\")",
+        assertInOrder(["Self.isCurrentSeason(season.season, current: current)", "JPCard {", "Text(eyebrow: L(\"いま\", \"NOW\"))",
                        ".background(WebTheme.accent, in: RoundedRectangle(cornerRadius: 4))"], in: seasons, "季節")
         // 光の時刻は v2 の札（JPCard）
         XCTAssertTrue(segment(text, from: "private var lightSection: some View {").contains("JPCard {"))

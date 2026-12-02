@@ -40,6 +40,20 @@ enum SpotPrefectureIndex {
         var count: Int { cards.reduce(0) { $0 + $1.count } }
     }
 
+    /// 海外の地域と、その中の国の札（探すの段の写真。`Card.prefecture` に国名を入れる）
+    struct WorldGroup: Identifiable, Equatable {
+        /// 地域の表に無い国をまとめる段の名前（`WorldRegions` に無い国）
+        static let otherName = "その他"
+
+        let area: WorldRegions.Area
+        let cards: [Card]
+
+        /// 選んでいる印（地方の名前と混ざらないよう "world:" を付ける）
+        var id: String { "world:" + area.name }
+        var title: String { L(area.name == Self.otherName ? "海外のほか" : area.name, area.english) }
+        var count: Int { cards.reduce(0) { $0 + $1.count } }
+    }
+
     /// 読み込みの段階（段の「読み込み中・失敗・空」を分ける）
     enum Load: Equatable {
         case loading
@@ -49,9 +63,15 @@ enum SpotPrefectureIndex {
 
     /// 撮影スポットから地方ごとの県の札。県の決め方は地図の「リスト」と同じ（`RegionList.sections`）
     static func groups(spots: [OfficialSpot]) -> [Group] {
+        groupsWithWorld(spots: spots).groups
+    }
+
+    /// 日本の地方の札と、海外の地域の札を一度に（段の材料。区分けの計算は1回だけ）
+    static func groupsWithWorld(spots: [OfficialSpot]) -> (groups: [Group], world: [WorldGroup]) {
         // 台帳の並び（索引に載っている順）。地図の札の上位の名前で、同じ段のときに使う
         let order = Dictionary(spots.enumerated().map { ($1.spotId, $0) }, uniquingKeysWith: { first, _ in first })
-        return groups(RegionList.sections(photos: [], spots: spots, from: nil), order: order)
+        let sections = RegionList.sections(photos: [], spots: spots, from: nil)
+        return (groups(sections, order: order), worldGroups(sections))
     }
 
     /// 地図の札に出す名前の数（Web の札と同じ 4 件）
@@ -89,6 +109,33 @@ enum SpotPrefectureIndex {
             let rows = region.prefectures.flatMap { byPrefecture[$0] ?? [] }
             return Group(region: region, cards: cards, names: topNames(rows, order: order))
         }
+    }
+
+    /// 海外の国の札を地域ごとに束ねる（ヨーロッパから・アジアは後ろ。地域の中は人気の順）。
+    /// 札の写真は日本の県の札と同じ決め方（`cover`・`pendingCover`）。地域の表に無い国は最後の「海外のほか」にまとめる
+    static func worldGroups(_ sections: [RegionList.Section]) -> [WorldGroup] {
+        var byCountry: [String: [OfficialSpotList.Row]] = [:]
+        for section in sections {
+            guard case .country(let name) = section.key, !section.spots.isEmpty else { continue }
+            byCountry[name, default: []].append(contentsOf: section.spots)
+        }
+        func card(_ name: String) -> Card? {
+            guard let rows = byCountry[name], !rows.isEmpty else { return nil }
+            let picked = cover(rows)
+            return Card(prefecture: name, count: rows.count, cover: picked,
+                        pending: picked == nil ? pendingCover(rows) : nil)
+        }
+        var out: [WorldGroup] = WorldRegions.all.compactMap { area in
+            let cards = area.countries.compactMap(card)
+            return cards.isEmpty ? nil : WorldGroup(area: area, cards: cards)
+        }
+        let known = Set(WorldRegions.all.flatMap(\.countries))
+        let others = byCountry.keys.filter { !known.contains($0) }.sorted().compactMap(card)
+        if !others.isEmpty {
+            out.append(WorldGroup(area: WorldRegions.Area(name: WorldGroup.otherName, english: "Other countries",
+                                                          countries: []), cards: others))
+        }
+        return out
     }
 
     /// 表紙の写真。**写真の数が多い撮影スポット**の代表写真（同じなら名前の順で先）。
@@ -175,9 +222,17 @@ enum SpotPrefectureIndex {
         selected(name, in: groups)?.cards ?? nationalCards(groups)
     }
 
-    /// 段に出ている県の札で、表紙のために詳細を読む行（全国のときも、出ている札の分だけ）
-    static func coverNeeds(region name: String?, in groups: [Group]) -> [OfficialSpot] {
-        shownCards(name, in: groups).compactMap(\.pending)
+    /// 段で選んでいる海外の地域（印は `WorldGroup.id`）。選んでいなければ・索引から消えていれば nil
+    static func selectedWorld(_ id: String?, in world: [WorldGroup]) -> WorldGroup? {
+        guard let id else { return nil }
+        return world.first { $0.id == id }
+    }
+
+    /// 段に出ている県の札で、表紙のために詳細を読む行（全国のときも、出ている札の分だけ）。
+    /// 海外の地域を選んでいるときは、その国の札の分
+    static func coverNeeds(region name: String?, in groups: [Group], world: [WorldGroup] = []) -> [OfficialSpot] {
+        if let picked = selectedWorld(name, in: world) { return picked.cards.compactMap(\.pending) }
+        return shownCards(name, in: groups).compactMap(\.pending)
     }
 
     /// 地方の段だけ（地図の札の「すべて見る」の先・県は北から）
@@ -191,12 +246,13 @@ enum SpotPrefectureIndex {
     }
 
     /// 全国の一覧の並び。**撮影スポットの行のある段だけ**（写真だけの段は出さない）。
-    /// 県は北から、国は名前の順、海外（その他）・分けられないものは最後
+    /// 県は北から、国は地域順（ヨーロッパ・北米・オセアニア・中南米・中東アフリカ・アジア。`WorldRegions`）で、地域の中は人気の順、
+    /// 海外（その他）・分けられないものは最後
     static func nationalSections(_ sections: [RegionList.Section]) -> [RegionList.Section] {
         func rank(_ key: RegionList.Key) -> (Int, Int, String) {
             switch key {
             case .prefecture(let name): return (0, RegionList.prefectures.firstIndex(of: name) ?? Int.max, "")
-            case .country(let name): return (1, 0, name)
+            case .country(let name): return (1, WorldRegions.order(of: name), name)
             case .abroad: return (2, 0, "")
             case .unknown: return (3, 0, "")
             }
@@ -206,7 +262,8 @@ enum SpotPrefectureIndex {
             .sorted { rank($0.key) < rank($1.key) }
     }
 
-    /// 全国の一覧の上の「跳ぶ」チップ: 地方（段のある地方だけ・北から）と、海外の段があれば「海外」。
+    /// 全国の一覧の上の「跳ぶ」チップ: 地方（段のある地方だけ・北から）と、海外の地域（段のある地域だけ・ヨーロッパから）。
+    /// 地域の表に無い国があるときだけ、最後に「海外」
     /// `target` はその地方で最初に出る段の id（`RegionList.Section.id`）
     struct Jump: Identifiable, Equatable {
         let id: String
@@ -228,13 +285,25 @@ enum SpotPrefectureIndex {
                                 target: first.id, targetTitle: first.title))
             }
         }
-        if let abroad = national.first(where: { section in
+        // 海外は地域ごとのチップ（ヨーロッパを先に・アジアは後ろ）。地域の表に無い国・国の分からない段は「海外」にまとめる
+        for area in WorldRegions.all {
+            let names = Set(area.countries)
+            if let first = national.first(where: { section in
+                if case .country(let name) = section.key { return names.contains(name) }
+                return false
+            }) {
+                out.append(Jump(id: "world:" + area.name, title: L(area.name, area.english),
+                                target: first.id, targetTitle: first.title))
+            }
+        }
+        if let other = national.first(where: { section in
             switch section.key {
-            case .country, .abroad: return true
+            case .country(let name): return WorldRegions.area(of: name) == nil
+            case .abroad: return true
             default: return false
             }
         }) {
-            out.append(Jump(id: "abroad", title: L("海外", "Outside Japan"), target: abroad.id, targetTitle: abroad.title))
+            out.append(Jump(id: "abroad", title: L("海外", "Outside Japan"), target: other.id, targetTitle: other.title))
         }
         return out
     }

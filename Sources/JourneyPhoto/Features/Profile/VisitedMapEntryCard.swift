@@ -12,7 +12,9 @@ extension PrefectureMapGeometry {
         PrefectureMapGeometry.build(shapes: ShareCardMap.loadShapes(resource: "japan-prefectures"))
 }
 
-/// マイページ「旅の記録」の下の札「行った県 31/47」（札 #503・提案書 第2版）。押すと専用の画面（`VisitedMapScreen`）。
+/// 旅の記録の画面（`TravelRecordScreen`）の札「行った県 31/47」（札 #503・提案書 第2版）。押すと専用の画面（`VisitedMapScreen`）。
+/// 2026-12-02（札 #794・マイページ案 A）: マイページの見出しの下から、旅の記録の画面へ移した。マイページでは
+/// 旅の記録の札（`TravelSummaryCard`）の「行った県」の列から、同じ画面へ1回で行ける
 /// 右の薄い絵は**色の段の縮図**（見るだけ。県を押せる地図は画面の中）。
 ///
 /// - 数は端末の記録（`VisitedPrefectureStore`）と、写真で分かった県（`VisitedPhotoPrefectures`・行った県の画面と同じ置き場）を
@@ -34,8 +36,14 @@ struct VisitedMapEntryCard: View {
 
     /// 札に出す記録（端末の記録に写真の県を重ねる）
     private var record: VisitedPrefectures {
+        Self.shown(stored: stored, photoPrefectures: photoPrefectures.prefectures(for: auth.userId))
+    }
+
+    /// 端末の記録に写真で分かった県を重ねた、画面に出す記録。マイページの旅の記録の札（`TravelSummaryCard`）と
+    /// この札で同じ数を出す（2026-12-02・写しを作らない）
+    nonisolated static func shown(stored: VisitedPrefectures, photoPrefectures: [String]) -> VisitedPrefectures {
         var record = stored
-        record.setPhotoPrefectures(photoPrefectures.prefectures(for: auth.userId))
+        record.setPhotoPrefectures(photoPrefectures)
         return record
     }
 

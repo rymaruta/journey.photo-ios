@@ -114,6 +114,10 @@ struct ProfileEditView: View {
             }
             .listRowBackground(Color.clear)
 
+            // ストーリーハイライトの1件目はここから（マイページの列は0件の間は出さない・2026-12-02 札 #794）。
+            // 基本情報のすぐ下（編集を開いてすぐ見える所・送らずに押せる。確かめ役の指摘で下から上げた）
+            HighlightCreateSection()
+
             looksSection
 
             Section {
@@ -329,7 +333,8 @@ struct ProfileEditView: View {
                         if let avatarPreview {
                             Image(uiImage: avatarPreview).resizable().scaledToFill()
                         } else {
-                            FaceImage(url: (userId ?? auth.userId).flatMap { UserProfile.profileAssetURL(userId: $0, suffix: nil, cacheBust: imageBust) })
+                            FaceImage(url: (userId ?? auth.userId).flatMap { UserProfile.profileAssetURL(userId: $0, suffix: nil, cacheBust: imageBust) },
+                                      name: displayName, username: username)
                         }
                     }
                         .frame(width: Self.avatarSide, height: Self.avatarSide)

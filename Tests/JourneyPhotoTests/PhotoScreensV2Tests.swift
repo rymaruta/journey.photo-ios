@@ -146,7 +146,7 @@ final class PhotoScreensV2Tests: XCTestCase {
     /// 行き先の段: 眉ラベル（真鍮・黒地）と、観光スポットの頁と同じ行動の札（2026-11-13 点検で 48 の横の札から替えた）
     func testTripSectionBrassOnBlackAndTall() throws {
         let section = try source("Features/PhotoDetail/PhotoTripSection.swift")
-        XCTAssertTrue(section.contains("JPEyebrowLine(L(\"NEXT TRIP\\u{2002}次の旅へ\""))
+        XCTAssertTrue(section.contains("JPEyebrowLine(L(\"次の旅へ\", \"NEXT TRIP\")"))
         XCTAssertTrue(section.contains(".foregroundStyle(WebTheme.accent)"), "「いつ」の太陽が真鍮でない")
         XCTAssertEqual(section.components(separatedBy: "Parts.actionLabel(").count - 1, 3,
                        "行きたい・旅行プランに入れる・経路が観光スポットの頁と同じ札でない")

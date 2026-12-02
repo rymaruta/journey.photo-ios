@@ -483,7 +483,7 @@ struct SpotPhotoGrid: View {
     var body: some View {
         LazyVGrid(columns: columns, spacing: 2) {
             ForEach(photos) { photo in
-                NavigationLink {
+                PhotoZoomLink(photo: photo) {
                     PhotoDetailView(photo: photo, context: context ?? photos)
                 } label: {
                     PhotoFrame(photo: photo, aspect: 1, corner: 0)
@@ -491,6 +491,8 @@ struct SpotPhotoGrid: View {
                 .buttonStyle(.plain)
             }
         }
+        // 押したマスから写真の詳細が広がる（`PhotoZoom`）
+        .photoZoomScope(photos)
         .accessibilityIdentifier("spot.place.photos")
     }
 }

@@ -3801,8 +3801,13 @@ final class ScreenshotTests: JPUITestCase {
             jumps.element(boundBy: 0).swipeLeft()
             Thread.sleep(forTimeInterval: 1)
             var jump: XCUIElement?
-            for i in stride(from: jumps.count - 1, through: 1, by: -1) where jumps.element(boundBy: i).isHittable {
-                jump = jumps.element(boundBy: i)
+            // 画面の外へ送られたチップは `isHittable` が「押す点が無い」の失敗で落ちる（海外の地域のチップが増えて、
+            // 1回送っても右の端が外に残るようになった・2026-11-30 の run 46380652377 の log）。枠が画面の中かで見る
+            let windowWidth = app.windows.firstMatch.frame.width
+            for i in stride(from: jumps.count - 1, through: 1, by: -1) {
+                let chip = jumps.element(boundBy: i)
+                guard chip.exists, chip.frame.minX >= 0, chip.frame.maxX <= windowWidth else { continue }
+                jump = chip
                 break
             }
             if let jump, let target = jump.value as? String, !target.isEmpty {
@@ -3888,8 +3893,9 @@ final class ScreenshotTests: JPUITestCase {
         XCTAssertFalse(onScreen(anyRow), "閉じた見出しの下に行が出ている")
         shoot(app, "11l-観光スポットの一覧（全国・見出しを閉じた形）")
 
-        // 「海外」のチップ（地方のチップの最後）。見えるまでチップの列を横に送る（列の高さの所を指でなぞる）
-        let abroad = app.buttons.matching(NSPredicate(format: "identifier == 'spotIndex.jump' AND label == '海外'")).firstMatch
+        // 海外の国へ跳ぶチップ。#785 から海外は地域ごとのチップになったので、国内の地方のすぐ後の「ヨーロッパ」を使う
+        // （「海外」は地域の表に無い国だけのまとめで、見本のデータには無い）。見えるまでチップの列を横に送る
+        let abroad = app.buttons.matching(NSPredicate(format: "identifier == 'spotIndex.jump' AND label == 'ヨーロッパ'")).firstMatch
         let chipRow = app.buttons.matching(identifier: "spotIndex.jump").firstMatch
         guard abroad.waitForExistence(timeout: 5), chipRow.exists else { return unreached(app, "海外のチップ") }
         let rowY = chipRow.frame.midY / max(app.windows.firstMatch.frame.height, 1)
@@ -4400,7 +4406,8 @@ final class ScreenshotTests: JPUITestCase {
         shoot(app, "67a-ホーム（旅の最中の札と＋）")
         XCTAssertGreaterThanOrEqual(post.frame.width, 44, "「＋」の当たりが 44pt 未満")
         XCTAssertGreaterThanOrEqual(post.frame.height, 44, "「＋」の当たりが 44pt 未満")
-        let card = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "旅の最中")).firstMatch
+        // 札の眉の読み上げ（2026-12-02 に「旅の最中」から「旅の途中」へ。アプリの中の同じ意味の言葉 `TravelStory.onTheRoad` にそろえた）
+        let card = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "旅の途中")).firstMatch
         guard card.waitForExistence(timeout: 5), card.isHittable else {
             note(app, "旅の最中の札", "札が押せない")
             return
@@ -5146,6 +5153,30 @@ final class ScreenshotTests: JPUITestCase {
         XCTAssertTrue(app.staticTexts["登録すると、選んだ場所を地図と旅行プランで見られます"].firstMatch.waitForExistence(timeout: 5),
                       "登録の側の上の一言が登録の文でない（払う画面）")
         shoot(app, "66d-撮影スポットを払う（ログインの板の登録の側）")
+    }
+
+    /// **ホームの上の札の眉（文字 xxxLarge）**（2026-12-02 確かめ役の指摘）。眉を日本語にしたので、いちばん大きな字（AX の手前）で
+    /// 眉が札の外へはみ出さないかを絵で見る。見積もりは `HomeTopCard.seasonCardEyebrow` の注記（375pt で9字まで）。
+    /// 小さい機種では `screens` に `小さい画面` を足して流す。未ログインで札を左へ送り、1枚ずつ撮る。出なければ撮らずに抜ける
+    func testCapturesHomeTopCardsLargeText() {
+        let app = launchSignedOutHome(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXXL",
+                                       "-journey-photo-spot-swipe-started", "NO"])
+        defer { app.terminate() }
+        let entry = app.buttons["home.spotSwipe"].firstMatch
+        guard entry.waitForExistence(timeout: 30) else { return }
+        Thread.sleep(forTimeInterval: 3)
+        let window = app.windows.firstMatch.frame
+        print("measured [topcard-large] window=\(window) entry=\(entry.frame)")
+        shoot(app, "66l-ホームの上の札（文字 xxxLarge・1枚目）")
+        // 札の行を横に送る。`swipeLeft()` は札を押したと取られて選ぶ画面が開いた（run 2069 の3枚目）ので、札の右端から左端へ速く引く
+        for index in 2...3 {
+            let from = entry.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5))
+            let to = entry.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.5))
+            from.press(forDuration: 0.01, thenDragTo: to, withVelocity: .fast, thenHoldForDuration: 0)
+            Thread.sleep(forTimeInterval: 2)
+            guard !app.descendants(matching: .any)["tripPicker.card"].firstMatch.exists else { return }
+            shoot(app, "66l-ホームの上の札（文字 xxxLarge・\(index)枚目）")
+        }
     }
 
     /// ホームの上の札の出典の行の幅（渡された幅・全文の要る幅）と札の背を書き出す（`home.topCard.probe`・2026-11-14）。
@@ -6033,8 +6064,10 @@ final class ScreenshotTests: JPUITestCase {
             guard tabBar.waitForExistence(timeout: 20), tabBar.buttons.count > 4 else { return }
             tabBar.buttons.element(boundBy: 4).tap()
             XCTAssertFalse(app.buttons["trips.stampBook"].waitForExistence(timeout: 3), "マイページにスタンプ帳の荷札が残っている")
+            // 2026-12-02（札 #794）: 「行った県」の札は、マイページの旅の記録の札を押した先の画面にある
+            guard openTravelRecord(app) else { return XCTFail("マイページの旅の記録の札から旅の記録の画面へ行けない") }
             let visited = app.descendants(matching: .any)["profile.visitedMap"].firstMatch
-            guard visited.waitForExistence(timeout: 20) else { return XCTFail("マイページに「行った県」の札が無い") }
+            guard visited.waitForExistence(timeout: 20) else { return XCTFail("旅の記録の画面に「行った県」の札が無い") }
             var swipes = 0
             while !visited.isHittable, swipes < 4 {
                 app.swipeUp()
@@ -6118,19 +6151,22 @@ final class ScreenshotTests: JPUITestCase {
         let tabBar = app.tabBars.firstMatch
         guard tabBar.waitForExistence(timeout: 20), tabBar.buttons.count > 4 else { return }
         tabBar.buttons.element(boundBy: 4).tap()
-        let entry = app.descendants(matching: .any)["profile.visitedMap"].firstMatch
-        guard entry.waitForExistence(timeout: 20) else { return XCTFail("マイページに「行った県」の札が無い") }
-        var swipes = 0
-        while !entry.isHittable, swipes < 4 {
-            app.swipeUp()
-            swipes += 1
-        }
-        guard entry.isHittable else { return XCTFail("「行った県」の札が押せない") }
-        // 札の数は記録の 31 県に、写真だけの 4 県を足したもの。右にスタンプの数
-        XCTAssertTrue(waitForLabel(entry, "行った県、35 / 47、スタンプ 23", timeout: 10), "入口の札の数: \(entry.label)")
+        // 2026-12-02（札 #794・案 A）: マイページは旅の記録の札1枚。「行った県」の列に、記録の 31 県と写真だけの 4 県
+        let travelSummary = app.descendants(matching: .any)["profile.travelSummary"].firstMatch
+        guard travelSummary.waitForExistence(timeout: 20) else { return XCTFail("マイページに旅の記録の札が無い") }
+        XCTAssertTrue(waitForLabel(travelSummary, "行った県 35 / 47", timeout: 10, contains: true), "旅の記録の札の数: \(travelSummary.label)")
         XCTAssertFalse(app.buttons["trips.stampBook"].exists, "マイページにスタンプ帳の荷札が残っている")
-        shoot(app, "86a-マイページの札「行った県」")
-        entry.tap()
+        shoot(app, "86a-マイページの旅の記録の札（行った県の列）")
+        // 旅の記録の画面の「行った県」の札（右にスタンプの数）
+        guard openTravelRecord(app) else { return XCTFail("旅の記録の札から旅の記録の画面へ行けない") }
+        let entry = app.descendants(matching: .any)["profile.visitedMap"].firstMatch
+        guard entry.waitForExistence(timeout: 10) else { return XCTFail("旅の記録の画面に「行った県」の札が無い") }
+        XCTAssertTrue(waitForLabel(entry, "行った県、35 / 47、スタンプ 23", timeout: 10), "入口の札の数: \(entry.label)")
+        shoot(app, "86b-旅の記録の画面（行った県の札）")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        // マイページの札の「行った県」の列を押すと、行った県の画面へ1回で行く
+        guard travelSummary.waitForExistence(timeout: 10) else { return XCTFail("マイページに戻れない") }
+        travelSummary.coordinate(withNormalizedOffset: CGVector(dx: Self.travelSummaryPrefectureX, dy: 0.5)).tap()
 
         let map = app.descendants(matching: .any)["visitedMap.map"].firstMatch
         guard map.waitForExistence(timeout: 15) else { return XCTFail("地図が出ない") }
@@ -6229,7 +6265,9 @@ final class ScreenshotTests: JPUITestCase {
     /// 3 秒の待ちの中で読めたのは 1 回（探すのに 2.2 秒）で、その値はログに残らず、直後に読み直した値は正しかった。
     /// 原因（アプリの描き直しが遅いのか・読んだ値が古いのか）を決めるため、0.3 秒ごとに読み、読み始めの時刻・
     /// 読むのにかかった秒・在るか・値を `[labelWait]` で記録する（ログの行と XCTest の活動の両方）
-    private func waitForLabel(_ element: XCUIElement, _ text: String, timeout: TimeInterval = 3) -> Bool {
+    /// `contains` が true なら、名前に `text` が含まれれば合う（3つの値をまとめて読む札の一部だけを見るとき）
+    private func waitForLabel(_ element: XCUIElement, _ text: String, timeout: TimeInterval = 3,
+                              contains: Bool = false) -> Bool {
         let start = Date()
         var reads: [String] = []
         var matched = false
@@ -6240,7 +6278,7 @@ final class ScreenshotTests: JPUITestCase {
             let label = exists ? element.label : "-"
             let took = Date().timeIntervalSince(start) - readStart
             reads.append(String(format: "t=%.2f took=%.2f exists=%@ got=%@", readStart, took, exists ? "1" : "0", label))
-            if exists, label == text { matched = true; break }
+            if exists, contains ? label.contains(text) : label == text { matched = true; break }
             if Date().timeIntervalSince(start) >= timeout { break }
             Thread.sleep(forTimeInterval: 0.3)
         }
@@ -6249,6 +6287,24 @@ final class ScreenshotTests: JPUITestCase {
         print(line)
         XCTContext.runActivity(named: line) { _ in }
         return matched
+    }
+
+    /// マイページの旅の記録の札（`profile.travelSummary`）の中の「行った県」の列の横の位置（札の幅に対する割合）。
+    /// 札は画面の端 16 の内側。仕切りの右（行った県と ›）は札の幅の約 71% から右の端まで（札 #794 の確かめ役の指摘で仕切りを足した）
+    private static let travelSummaryPrefectureX: CGFloat = 0.85
+
+    /// マイページで旅の記録の札を押し、旅の記録の画面を開く（札の左の距離の所を押す）。開けなければ false
+    private func openTravelRecord(_ app: XCUIApplication) -> Bool {
+        let summary = app.descendants(matching: .any)["profile.travelSummary"].firstMatch
+        guard summary.waitForExistence(timeout: 20) else { return false }
+        var swipes = 0
+        while !summary.isHittable, swipes < 3 {
+            app.swipeUp()
+            swipes += 1
+        }
+        guard summary.isHittable else { return false }
+        summary.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.5)).tap()
+        return app.navigationBars["旅の記録"].firstMatch.waitForExistence(timeout: 10)
     }
 
     // MARK: - 旅のトランク（2026-10-17・モック「旅のトランク」）
@@ -6897,7 +6953,7 @@ final class ScreenshotTests: JPUITestCase {
         shoot(app, "102i-使い方（アプリの中の Safari）")
     }
 
-    /// **データの出典**（2026-11-19・`LegalLinksView`・`DataSources`）: 設定 → 利用規約、プライバシーポリシー の下の
+    /// **データの出典**（2026-11-19・`LegalLinksView`・`DataSources`）: 設定 → 利用規約とプライバシーポリシー の下の
     /// 「データの出典」に、国土数値情報・総務省のコード・Natural Earth の3行。行は必ずある——無ければ落とす。押せる行が 44pt 未満なら落とす
     func testCapturesSettingsDataSources() {
         let app = launchTrunk(["-JPPreviewTrunk", "YES"])
@@ -6910,14 +6966,14 @@ final class ScreenshotTests: JPUITestCase {
         scrollTo(gear, in: app)
         gear.tap()
         let legal = app.buttons["settings.legal"].firstMatch
-        guard legal.waitForExistence(timeout: 10) else { return XCTFail("設定に「利用規約、プライバシーポリシー」の行が無い") }
+        guard legal.waitForExistence(timeout: 10) else { return XCTFail("設定に「利用規約とプライバシーポリシー」の行が無い") }
         var swipes = 0
         while !legal.isHittable || legal.frame.maxY > app.windows.firstMatch.frame.maxY - 60, swipes < 10 {
             app.swipeUp()
             Thread.sleep(forTimeInterval: 1)
             swipes += 1
         }
-        guard legal.isHittable else { return XCTFail("「利用規約、プライバシーポリシー」の行に届かない") }
+        guard legal.isHittable else { return XCTFail("「利用規約とプライバシーポリシー」の行に届かない") }
         legal.tap()
         for id in ["legal.terms", "legal.privacy", "legal.source.ksj", "legal.license.ksj", "legal.source.soumu",
                    "legal.source.naturalEarth"] {
@@ -8651,45 +8707,82 @@ final class ScreenshotTests: JPUITestCase {
         XCTAssertFalse(agree.exists, "同意の画面が閉じない（「同意して…」を押しても進まない）")
     }
 
-    /// **マイページの曲の行と旅の記録**（2026-10-24 owner の要望）。曲の行（ジャケット・曲名・歌手名・再生）と、
-    /// 旅の記録の国の並び（区切りは「/」）を、日本語と英語で1枚ずつ撮る。見本の利用者は公開プロフィールに
-    /// 曲が入っていて、公開写真に国名の入った撮影地がある。出なければ撮らない（この試験の決まり）。
-    /// 曲の行が 44pt 未満なら落とす
-    func testCapturesMyPageSongAndCountries() {
-        for (lang, locale, suffix) in [("ja", "ja_JP", "日本語"), ("en", "en_US", "英語")] {
+    /// **マイページ 案 A**（2026-12-02 owner「マイページは確かにこのかんじいいね！」・札 #794）。表紙は 150 に細く、
+    /// 曲は1行（右に「Apple Music で聴く ↗」）、旅の記録と行った県は高さ 64 の札1枚、0件のハイライトは列を出さない。
+    /// 開いてすぐ写真の格子が2段見える（2段目の上端が下のタブより上）ことを値で見て、日本語・英語・大きい文字と長い名前・
+    /// 旅の記録が0で曲も表紙も無い姿を1枚ずつ撮る。札を押した先の旅の記録の画面も撮る。
+    /// 出なければ撮らない（この試験の決まり）。曲の行とリンクが同じ段に無い・札が 64pt 未満・2段目が見えないなら落とす
+    func testCapturesMyPageCompactHeader() {
+        struct Case { let lang: String; let locale: String; let extra: [String]; let tag: String }
+        let longName = ["-JPPreviewDisplayName", "とても長い名前の旅人さんのアカウント名です"]
+        let cases = [
+            Case(lang: "ja", locale: "ja_JP", extra: [], tag: "日本語"),
+            Case(lang: "en", locale: "en_US", extra: [], tag: "英語"),
+            Case(lang: "ja", locale: "ja_JP", extra: longName + Self.largeText, tag: "長い名前と大きい文字"),
+            Case(lang: "ja", locale: "ja_JP",
+                 extra: ["-JPPreviewNoTravel", "YES", "-JPPreviewNoSong", "YES", "-JPPreviewBareHeader", "YES"],
+                 tag: "旅の記録が0、曲と表紙なし"),
+        ]
+        for c in cases {
             let app = XCUIApplication.jp()
             app.launchArguments += ["-legal.consent.version", "0"]
             app.launchArguments += ["-JPSiteBaseURL", "https://journey-photo.com"]
             app.launchArguments += ["-JPUserApiBaseURL", "https://gu7kxwdc5l.execute-api.ap-northeast-1.amazonaws.com"]
-            app.launchArguments += ["-AppleLanguages", "(\(lang))", "-AppleLocale", locale]
+            app.launchArguments += ["-AppleLanguages", "(\(c.lang))", "-AppleLocale", c.locale]
             app.launchArguments += ["-JPPreviewUserId", Self.previewUserId]
             app.launchArguments += ["-foundingGift.done.\(Self.previewUserId)", "YES"]
+            app.launchArguments += c.extra
             app.launch()
+            defer { app.terminate() }
 
             let agree = app.buttons["legal.agree"]
-            if agree.waitForExistence(timeout: 30) { agree.tap() }
+            if agree.waitForExistence(timeout: 30) { agreeUntilGone(agree) }
             let tabBar = app.tabBars.firstMatch
             guard tabBar.waitForExistence(timeout: 20), tabBar.buttons.count > 4 else { return }
             tabBar.buttons.element(boundBy: 4).tap()
             guard app.buttons["mypage.edit"].firstMatch.waitForExistence(timeout: 20) else { return }
+            let summary = app.descendants(matching: .any)["profile.travelSummary"].firstMatch
+            guard summary.waitForExistence(timeout: 20) else { return XCTFail("\(c.tag): 旅の記録の札が無い") }
+            // カバー・写真・数は通信で来る
+            Thread.sleep(forTimeInterval: 4)
+            XCTAssertGreaterThanOrEqual(summary.frame.height, 64 - 0.5, "\(c.tag): 旅の記録の札が 64pt 未満")
             let song = app.descendants(matching: .any)["mypage.bgm"].firstMatch
-            guard song.waitForExistence(timeout: 20) else {
-                app.terminate()
-                continue
+            let link = app.buttons["song.appleMusic"].firstMatch
+            if c.extra.contains("-JPPreviewNoSong") {
+                XCTAssertFalse(song.exists, "\(c.tag): 曲の行が出ている")
+                XCTAssertTrue(waitForLabel(summary, "まだ旅の記録がありません", timeout: 5, contains: true),
+                              "\(c.tag): 0 のときの文が無い（\(summary.label)）")
+            } else if song.exists {
+                // 曲の行は1行（見た目 28）。Apple Music のリンクは同じ段の右（大きい文字では曲の下）
+                XCTAssertTrue(link.exists, "\(c.tag): Apple Music のリンクが無い（審査 5.2.5）")
+                if !c.extra.contains(Self.largeText[0]) {
+                    XCTAssertLessThan(abs(link.frame.midY - song.frame.midY), 12, "\(c.tag): リンクが曲の行の右に無い")
+                    XCTAssertGreaterThan(link.frame.minX, song.frame.minX, "\(c.tag): リンクが曲の右に無い")
+                }
+                XCTAssertLessThan(song.frame.maxY, summary.frame.minY + 1, "\(c.tag): 曲の行が札に重なる")
+                // アプリの言葉は日本語で固定（`Locale.preferredAppLanguage`）。英語の端末でも読み上げは日本語（Mac run 2063）
+                XCTAssertTrue(waitForLabel(summary, "旅の記録、旅した距離", timeout: 5, contains: true),
+                              "\(c.tag): 札の読み上げ（\(summary.label)）")
             }
-            XCTAssertGreaterThanOrEqual(song.frame.height, 44, "曲の行の押せる高さが 44pt 未満")
-            // 国の並びが画面の下に隠れていたら少し送る（上限あり）
-            let countries = app.descendants(matching: .any)["profile.travelRecord.countries"].firstMatch
-            var pushes = 0
-            while countries.exists, !countries.isHittable, pushes < 2 {
-                app.swipeUp()
-                Thread.sleep(forTimeInterval: 1)
-                pushes += 1
+            // 開いてすぐ写真の格子が2段見える: 2段目の上端が下のタブより上（大きい文字の回は見るだけ）
+            let photos = app.buttons.matching(identifier: "mypage.photo").allElementsBoundByIndex.prefix(9).map(\.frame)
+            let rows = Array(Set(photos.map { ($0.minY * 2).rounded() / 2 })).sorted()
+            let bar = tabBar.frame
+            print("measured mypageCompact tag=\(c.tag) summary=\(summary.frame) song=\(song.exists ? "\(song.frame)" : "none") "
+                  + "rows=\(rows) tabBar=\(bar) window=\(app.windows.firstMatch.frame)")
+            if !c.extra.contains(Self.largeText[0]), rows.count >= 2 {
+                XCTAssertLessThan(rows[1], bar.minY, "\(c.tag): 写真の格子の2段目が最初の画面に入らない（rows=\(rows) tabBar=\(bar)）")
             }
-            // ジャケットは通信で来るので少し待つ
-            Thread.sleep(forTimeInterval: 3)
-            shoot(app, "14m-マイページ（曲の行と旅の記録・\(suffix)）")
-            app.terminate()
+            shoot(app, "14m-マイページ（案 A・\(c.tag)）")
+
+            // 札を押すと旅の記録の画面（線と数え方、行った県の札・0 なら空の状態）
+            if c.lang == "ja", !c.extra.contains(Self.largeText[0]) {
+                guard openTravelRecord(app) else { return XCTFail("\(c.tag): 札を押しても旅の記録の画面へ行かない") }
+                XCTAssertTrue(app.descendants(matching: .any)["profile.visitedMap"].firstMatch.waitForExistence(timeout: 10),
+                              "\(c.tag): 旅の記録の画面に「行った県」の札が無い")
+                Thread.sleep(forTimeInterval: 2)
+                shoot(app, "14m2-旅の記録の画面（\(c.tag)）")
+            }
         }
     }
 
@@ -8763,9 +8856,8 @@ final class ScreenshotTests: JPUITestCase {
         XCTAssertTrue(app.buttons["photo.menu"].firstMatch.waitForExistence(timeout: 10), "格子の写真を押しても詳細が開かない")
     }
 
-    /// **マイページの BGM の枠と再生の輪**（2026-10-28 owner の決定・モック A）。止まっているとき（真鍮の輪と ▶）と、
-    /// 押して試聴が進んだとき（⏸ と満ちていく輪）を1枚ずつ撮る。曲の行が出なければ撮らない（この試験の決まり）。
-    /// 枠の中の行が 44pt 未満なら落とす
+    /// **マイページの BGM の再生の輪**（2026-10-28 owner の決定・モック A。2026-12-02 札 #794 で1行に）。止まっているとき
+    /// （真鍮の輪と ▶）と、押して試聴が進んだとき（⏸ と満ちていく輪）を1枚ずつ撮る。曲の行が出なければ撮らない（この試験の決まり）
     func testCapturesMyPageBgmRing() {
         let app = XCUIApplication.jp()
         app.launchArguments += ["-legal.consent.version", "0"]
@@ -8784,14 +8876,14 @@ final class ScreenshotTests: JPUITestCase {
         guard app.buttons["mypage.edit"].firstMatch.waitForExistence(timeout: 20) else { return }
         let song = app.descendants(matching: .any)["mypage.bgm"].firstMatch
         guard song.waitForExistence(timeout: 20) else { return }
-        XCTAssertGreaterThanOrEqual(song.frame.height, 44, "曲の行の押せる高さが 44pt 未満")
-        // ジャケットは通信で来るので少し待つ
-        Thread.sleep(forTimeInterval: 3)
-        shoot(app, "14n-マイページ（BGM の枠と再生の輪・止まっているとき）")
+        // 2026-12-02（札 #794）: 1行（見た目 28）。押せる範囲は形だけ 44 へ広げる（frame は見た目のまま・単体テストで見張る）
+        XCTAssertGreaterThanOrEqual(song.frame.height, 28 - 0.5, "曲の行が1行の高さより低い")
+        Thread.sleep(forTimeInterval: 1)
+        shoot(app, "14n-マイページ（BGM の1行と再生の輪・止まっているとき）")
         song.tap()
         // 試聴の読み込みと進みを待つ（輪が数割満ちたところ）
         Thread.sleep(forTimeInterval: 8)
-        shoot(app, "14n-マイページ（BGM の枠と再生の輪・再生中）")
+        shoot(app, "14n-マイページ（BGM の1行と再生の輪・再生中）")
         song.tap()
         app.terminate()
     }
@@ -9532,12 +9624,12 @@ final class ScreenshotTests: JPUITestCase {
         let edit = app.buttons["mypage.edit"].firstMatch
         guard edit.waitForExistence(timeout: 20) else { return unreached(app, "edit.waitForExistence(timeout: 20)") }
         // カバーは通信で来る。「編集」はカバーの有無にかかわらず名前の段にある（#415）ので、
-        // カバーが出たかは名前の段の高さで見る: カバー（240）の下端に顔（88）を 44 重ねた下＝200pt より下。
-        // 無い人は設定の丸の高さから 72pt の顔の下（約 150pt）
+        // カバーが出たかは名前の段の高さで見る: カバー（150・2026-12-02 札 #794）の下端に顔（88）を 44 重ねた下＝約 200pt。
+        // 無い人は時計の下の設定の丸の高さから 72pt の顔の下（約 140pt）。間の 170pt で分ける
         Thread.sleep(forTimeInterval: 4)
         let nameLine = app.descendants(matching: .any)["mypage.nameLine"].firstMatch
         guard nameLine.exists, !app.descendants(matching: .any)["mypage.coverFrame"].firstMatch.exists,
-              nameLine.frame.minY > 200 else { return unreached(app, "nameLine.exists, !app.descendants(matching: .any)[\"mypage.coverFrame\"].firstMatch.exists, nameLine.frame.minY > 200") }
+              nameLine.frame.minY > 170 else { return unreached(app, "nameLine.exists, !app.descendants(matching: .any)[\"mypage.coverFrame\"].firstMatch.exists, nameLine.frame.minY > 170") }
         shoot(app, "106-マイページ（カバーの下端のフェード）")
 
         // 継ぎ目の寄り: 帯の下の方（60% の透明 → 下端の黒）と、その下の黒い地。
@@ -10668,21 +10760,29 @@ final class ScreenshotTests: JPUITestCase {
         XCTAssertGreaterThanOrEqual(done.frame.height, 44, "「この位置にする」の当たりが 44pt 未満")
     }
 
-    /// **ハイライトを作る**（2026-11-12・設計の案 04）: マイページのハイライトの「新規」から開き、輪・名前・残したストーリーの
-    /// 3 列の格子（見本に残したストーリーが無ければ空の状態「ストーリーを作る」・読めなければ失敗の状態）を撮る。
-    /// **出なければ撮らずに抜ける**
+    /// **ハイライトを作る**（2026-11-12・設計の案 04）: 輪・名前・残したストーリーの 3 列の格子（見本に残したストーリーが
+    /// 無ければ空の状態「ストーリーを作る」・読めなければ失敗の状態）を撮る。
+    /// 2026-12-02（札 #794・案 A）: マイページのハイライトの列は0件の間は出さないので、1件目はプロフィールの編集の
+    /// 「ハイライトを作る」から開く（列があればその「新規」から）。**出なければ撮らずに抜ける**
     func testCapturesHighlightEditor() {
         let app = launchTrunk(["-JPPreviewLocalBackend", "YES", "-JPPreviewStories", "YES"])
         let tabBar = app.tabBars.firstMatch
         guard tabBar.waitForExistence(timeout: 20), tabBar.buttons.count > 4 else { return }
         tabBar.buttons.element(boundBy: 4).tap()
-        let create = app.buttons["ハイライトを作る"].firstMatch
+        guard app.buttons["mypage.edit"].firstMatch.waitForExistence(timeout: 20) else { return }
+        var create = app.buttons["ハイライトを作る"].firstMatch
+        if !create.waitForExistence(timeout: 3) {
+            // 0件: 名前の段の「編集」→「ハイライトを作る」
+            app.buttons["mypage.edit"].firstMatch.tap()
+            create = app.buttons["profileEdit.highlight"].firstMatch
+        }
         var pushes = 0
-        while !(create.waitForExistence(timeout: 5) && create.isHittable), pushes < 3 {
+        while !(create.waitForExistence(timeout: 5) && create.isHittable), pushes < 5 {
             app.swipeUp()
             pushes += 1
         }
-        guard create.exists, create.isHittable else { return }
+        guard create.exists, create.isHittable else { return XCTFail("ハイライトを作る入口が無い（列にも編集にも）") }
+        XCTAssertGreaterThanOrEqual(create.frame.height, 44 - 0.5, "「ハイライトを作る」の当たりが 44pt 未満")
         create.tap()
         let ring = app.buttons["highlightEditor.ring"].firstMatch
         guard ring.waitForExistence(timeout: 10) else { return }
@@ -11511,6 +11611,72 @@ final class ScreenshotTests: JPUITestCase {
         return app.tabBars.firstMatch.waitForExistence(timeout: 20) ? app : nil
     }
 
+    /// **顔写真の無い人の顔は名前の頭文字**（2026-12-01 owner「推奨でお願い」・案の頁「顔写真が無い人の顔」の案A）。
+    /// メッセージの見本の相手は本番にいない人なので、顔の画像は「無い」（404）＝みんな顔写真の無い人。
+    /// 受信箱（顔 52）→ 鉛筆 → 新しいメッセージ（フォロー中の人の一覧）の順に撮る。**出なければ撮らずに抜ける**
+    func testCapturesFaceInitials() {
+        guard let app = launchDMPreview() else { return }
+        let bubble = app.buttons["header.messages"].firstMatch
+        guard bubble.waitForExistence(timeout: 20) else { return }
+        bubble.tap()
+        guard app.buttons["dm.thread"].firstMatch.waitForExistence(timeout: 20) else {
+            shoot(app, "86h1-顔写真の無い人の顔（受信箱が出ない）")
+            return
+        }
+        // 顔の画像が「無い」と返るのを待つ（読み込み中は地の色だけ）
+        Thread.sleep(forTimeInterval: 3)
+        shoot(app, "86h1-顔写真の無い人の顔（受信箱）")
+        let open = app.buttons["dm.new.open"].firstMatch
+        guard open.waitForExistence(timeout: 10), open.isHittable else { return }
+        open.tap()
+        guard app.buttons["dm.new.person"].firstMatch.waitForExistence(timeout: 15) else {
+            shoot(app, "86h2-顔写真の無い人の顔（新しいメッセージが出ない）")
+            return
+        }
+        Thread.sleep(forTimeInterval: 3)
+        shoot(app, "86h2-顔写真の無い人の顔（新しいメッセージ）")
+    }
+
+    /// **顔写真の無い人の頭文字の地**（2026-12-01 確かめ役の指摘: 地を塗らない画面で白い字だけが浮いていた）。
+    /// 見本の通信の `-JPPreviewFaceSamples` で、見た人とユーザー検索に本番にいない人（顔は「無い」＝頭文字）を3人返す。
+    /// マイページの自分のストーリー → 見出し（86h3）→「見た人」（86h4）、探す → 名前で探す（86h5）。**出なければ撮らずに抜ける**
+    func testCapturesFaceInitialGrounds() {
+        let app = launchProfileLooks(["-JPPreviewLocalBackend", "YES", "-JPPreviewStories", "YES", "-JPPreviewFeedProbe", "YES",
+                                      "-JPPreviewFaceSamples", "YES", "-story.captionHintShown", "YES"])
+        defer { app.terminate() }
+        if openMyPage(app, "顔の地") {
+            let ring = app.buttons["story.avatar.ring"].firstMatch
+            if ring.waitForExistence(timeout: 15), ring.isHittable {
+                ring.tap()
+                Thread.sleep(forTimeInterval: 2)
+                shoot(app, "86h3-顔写真の無い人の顔（自分のストーリーの見出し）")
+                let insights = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "見た人")).firstMatch
+                if insights.waitForExistence(timeout: 10), insights.isHittable {
+                    insights.tap()
+                    Thread.sleep(forTimeInterval: 3)
+                    shoot(app, "86h4-顔写真の無い人の顔（ストーリーの見た人）")
+                } else {
+                    shoot(app, "86h4-顔写真の無い人の顔（見た人が出ない）")
+                }
+            }
+        }
+        app.terminate()
+
+        let search = launchProfileLooks(["-JPPreviewLocalBackend", "YES", "-JPPreviewFaceSamples", "YES", "-JPOnDeviceAI", "off"])
+        defer { search.terminate() }
+        let tabBar = search.tabBars.firstMatch
+        guard tabBar.waitForExistence(timeout: 20), tabBar.buttons.count > 1 else { return }
+        tabBar.buttons.element(boundBy: 1).tap()
+        let field = search.textFields["search.field"].firstMatch
+        guard field.waitForExistence(timeout: 20) else { return }
+        field.tap()
+        guard waitForKeyboardFocus(field) else { return }
+        field.typeText("みなと\n")
+        let found = search.staticTexts["みなと"].firstMatch.waitForExistence(timeout: 15)
+        Thread.sleep(forTimeInterval: 3)
+        shoot(search, found ? "86h5-顔写真の無い人の顔（ユーザー検索）" : "86h5-顔写真の無い人の顔（ユーザー検索の人が出ない）")
+    }
+
     /// **受信箱の行から会話を消す・見られないアカウントの頁**（2026-11-30・動きの細かい直し）。
     /// 受信箱の1対1の行を左へ払う →「削除」→ 確かめ（会話の「…」と同じ文）→ キャンセル。
     /// 続けて会話 → 見出し → 相手の頁（見本の相手は本番にいない人なので `/profile/{id}` が 404）→「このアカウントは見られません」。
@@ -11882,7 +12048,8 @@ final class ScreenshotTests: JPUITestCase {
     /// 1.1.84 からホームの札の身振りを使わず、2026-11-25（札 #733）に身振りのコードも消した。
     /// その段は毎回落ちていた（run 1201「運んだ後の「取り消す」 が出ない」）
     func testCapturesPinchToMap() {
-        let app = launchTrunk([])
+        // `detail.pull.probe`: 格子から広がって開いた詳細か（`zoom`）と、見張りが待たせた指（`held`・2026-12-02 Mac の回 2085）
+        let app = launchTrunk(["-JPPreviewPullProbe", "YES"])
         let photo = app.buttons["feed.photo"].firstMatch
         var pushes = 0
         while !(photo.waitForExistence(timeout: 2) && photo.isHittable), pushes < 8 {
@@ -11898,7 +12065,18 @@ final class ScreenshotTests: JPUITestCase {
         Thread.sleep(forTimeInterval: 2)
         hero.pinch(withScale: 0.4, velocity: -1)
         let map = app.navigationBars["この近くで撮られた写真"].firstMatch
-        guard expect(map.waitForExistence(timeout: 8), "つまんだ後の地図", app) else { return }
+        let opened = map.waitForExistence(timeout: 8)
+        // 2026-12-02 Mac の回 2094: つまむと詳細ごと閉じた。見張りへの問い合わせ・指の状態の移り（`trace`）・祖先の指
+        // （`ancestors`）を全部残す（活動の名前は長いと切れるので、ログと添付にも出す）
+        let raw = pullProbeValue(app)
+        let line = "[pinchToMap] 地図=\(opened)・詳細=\(hero.exists)・目印=\(raw)"
+        print(line)
+        XCTContext.runActivity(named: "[pinchToMap] 地図=\(opened)・詳細=\(hero.exists)") { _ in }
+        let note = XCTAttachment(string: line)
+        note.name = "pinchToMap probe"
+        note.lifetime = .keepAlways
+        add(note)
+        guard expect(opened, "つまんだ後の地図", app) else { return }
         Thread.sleep(forTimeInterval: 2)
         shoot(app, "121b-写真の詳細（つまんで地図）")
     }
@@ -11983,6 +12161,186 @@ final class ScreenshotTests: JPUITestCase {
         XCTContext.runActivity(named: "[detailPull] 下へ引く: 閉じた=\(gone)・ホームの写真=\(photo.exists)・probe=\(pullProbeValue(app))") { _ in }
         guard expect(gone, "写真を下に引いた後に前の画面へ戻る", app) else { return }
         XCTAssertTrue(photo.waitForExistence(timeout: 5) && photo.isHittable, "下に引いて戻った先にホームの写真が無い")
+        // 2026-12-02（`PhotoZoom`）: ホームの札から広がって開いた詳細でも、閉じるのは写真を引く指だけ。
+        // 拡大の移りの「下へ引いて閉じる」が一緒に動けば、写真を引いている間に画面の器が下がる
+        let probe = pullProbeValue(app)
+        if let drop = Self.probeNumber(probe, "dropWhilePull") {
+            XCTAssertLessThan(drop, 2, "写真を引いている間に画面ごと下がった（拡大の移りの閉じる指と二重）: \(probe)")
+        } else {
+            XCTFail("detail.pull.probe が読めない: \(probe)")
+        }
+    }
+
+    /// `a=1;b=2` の形の値から1つ取る（`detail.pull.probe`）
+    private static func probeNumber(_ value: String, _ key: String) -> Int? {
+        probeText(value, key).flatMap { Int($0) }
+    }
+
+    /// `a=1;b=x` の形の値から1つ取る（字のまま・空の値は ""）。キーが無ければ nil
+    private static func probeText(_ value: String, _ key: String) -> String? {
+        value.split(separator: ";").lazy.compactMap { pair -> String? in
+            let parts = pair.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
+            guard parts.count == 2, parts[0] == key else { return nil }
+            return String(parts[1])
+        }.first
+    }
+
+    /// **写真の格子から開いた詳細を閉じると、元の格子の同じ場所に同じ写真がある**（2026-12-02 owner・`PhotoZoom`）。
+    /// 押した写真がマスから広がって開き、閉じるとマスへ縮んで戻る。絵は撮らない。**戻った格子で写真の場所がずれたら落とす**
+    ///
+    /// 1. ホームの札 → 左上の ‹ で閉じる
+    /// 2. 写真の作者 → 人のページ（自分ならマイページ）の格子のマス → 左上の ‹ で閉じる
+    /// 3. 同じマス → 写真を下へ引いて閉じる（同じマスへ戻る `source`）
+    ///
+    /// 2026-12-02 確かめ役: 配線（格子の `photoZoomScope`・詳細の `zoomSource`）を `detail.pull.probe` の `zoom`・`source` で見る。
+    /// 中身へ元を渡さない `.environment(\.photoZoomSpace, nil)` は `testPhotoZoomNestedDetailStaysPlain` が見る
+    func testPhotoZoomReturnsToGridCell() {
+        let app = launchTrunk(["-JPPreviewPullProbe", "YES"])
+        defer { app.terminate() }
+        let recommended = app.buttons["おすすめ"].firstMatch
+        if recommended.waitForExistence(timeout: 15), recommended.isHittable { recommended.tap() }
+        let photo = app.buttons["feed.photo"].firstMatch
+        var pushes = 0
+        while !(photo.waitForExistence(timeout: 2) && photo.isHittable), pushes < 8 {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)))
+            Thread.sleep(forTimeInterval: 1)
+            pushes += 1
+        }
+        guard expect(photo.exists && photo.isHittable, "ホームの写真", app) else { return }
+        Thread.sleep(forTimeInterval: 1.5)
+
+        // 1. ホーム
+        guard zoomRoundTrip(app, identifier: "feed.photo", cell: photo, close: .back, place: "ホーム") != nil else { return }
+
+        // 2. 作者の頁の格子（見本の最初の札が自分の写真なら、マイページの格子）
+        photo.tap()
+        let author = app.buttons["photo.author"].firstMatch
+        var authorPushes = 0
+        while author.waitForExistence(timeout: 8), !author.isHittable, authorPushes < 3 {
+            app.swipeUp()
+            Thread.sleep(forTimeInterval: 1)
+            authorPushes += 1
+        }
+        guard expect(author.exists && author.isHittable, "写真の詳細の作者", app) else { return }
+        author.tap()
+        let theirs = app.buttons["profile.photo"].firstMatch
+        let mine = app.buttons["mypage.photo"].firstMatch
+        let found = XCTWaiter().wait(for: [XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "exists == true"), object: theirs)], timeout: 15) == .completed
+        let (identifier, cell) = found || !mine.exists ? ("profile.photo", theirs) : ("mypage.photo", mine)
+        var gridPushes = 0
+        while !(cell.waitForExistence(timeout: 3) && cell.isHittable), gridPushes < 4 {
+            app.swipeUp()
+            Thread.sleep(forTimeInterval: 1)
+            gridPushes += 1
+        }
+        guard expect(cell.exists && cell.isHittable, "人のページの格子の写真（\(identifier)）", app) else { return }
+        Thread.sleep(forTimeInterval: 1.5)
+        guard let source = zoomRoundTrip(app, identifier: identifier, cell: cell, close: .back, place: "人のページ") else { return }
+
+        // 3. 下へ引いて閉じても同じマスへ戻る
+        let pulled = zoomRoundTrip(app, identifier: identifier, cell: cell, close: .pull, place: "人のページ（下へ引く）")
+        if let pulled { XCTAssertEqual(pulled, source, "同じマスから開いたのに、縮んで戻るマスの写真が違う") }
+    }
+
+    /// **詳細の中から積んだ次の詳細（「この近くで撮られた写真」の1枚）は広がらない**（2026-12-02 確かめ役・`PhotoZoom`）。
+    /// 格子のマスから開いた詳細は `zoom=1`、その中の近くの写真から積んだ詳細は `zoom=0`（無いマスへ縮まない）、戻ると元の詳細は
+    /// また `zoom=1`。積んだ行き先はナビゲーションの根の環境を受け継ぐので、`PhotoZoomLink` が元を手で渡す先（格子のマスの行き先）
+    /// だけが広がる。`PhotoDetailView.body` の `.environment(\.photoZoomSpace, nil)` を外しても、ここは `zoom=0` のまま
+    /// （2026-12-02 Mac の回 2113 で確かめた）。あの配線はシート・全画面を守る（`testDetailPullInStorySheet`）
+    ///
+    /// 本番の公開写真では近くの写真が見つからないことがある（Mac の回 2085・2094 はホームの5枚とも無かった）ので、見本の表示
+    /// （`-JPStoreDemo`）で開く。事実取りの鍵（`-JPPreviewPullProbe`）の間だけ、見本の写真にスポットの位置が付き
+    /// （`StoreDemo.feed(withPlaces:)`）、伏見稲荷大社の写真から 5km 以内の八坂の塔の写真が必ず引ける。絵は撮らない
+    func testPhotoZoomNestedDetailStaysPlain() {
+        let app = launchStoreDemo(["-JPPreviewPullProbe", "YES"])
+        defer { app.terminate() }
+        let cell = app.buttons.matching(identifier: "feed.photo")
+            .matching(NSPredicate(format: "label CONTAINS %@", "朱の鳥居をくぐって")).firstMatch
+        var pushes = 0
+        while !(cell.waitForExistence(timeout: 3) && cell.isHittable), pushes < 8 {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)))
+            Thread.sleep(forTimeInterval: 1)
+            pushes += 1
+        }
+        guard expect(cell.exists && cell.isHittable, "見本のホームの「朱の鳥居をくぐって」の札", app) else { return }
+        cell.tap()
+        let probe = app.descendants(matching: .any)["detail.pull.probe"].firstMatch
+        guard expect(app.buttons["detail.hero"].firstMatch.waitForExistence(timeout: 10), "ホームから開いた写真の詳細", app) else { return }
+        let zoomed = XCTWaiter().wait(for: [XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "value CONTAINS ';zoom=1;'"), object: probe)], timeout: 8) == .completed
+        XCTAssertTrue(zoomed, "ホームの札から開いた詳細が広がる形で開いていない: \(pullProbeValue(app))")
+        let nearby = app.buttons["photo.nearby"].firstMatch
+        var swipes = 0
+        while !(nearby.exists && nearby.isHittable), swipes < 8 {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)))
+            Thread.sleep(forTimeInterval: 0.8)
+            swipes += 1
+        }
+        guard expect(nearby.exists && nearby.isHittable, "写真の詳細の「この近くで撮られた写真」の1枚", app) else { return }
+        nearby.tap()
+        // 積んだ詳細が窓に載ると目印が書き替わる（`DetailPullProbe.detailShown`）
+        let plain = XCTWaiter().wait(for: [XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "value CONTAINS ';zoom=0;'"), object: probe)], timeout: 10) == .completed
+        let nested = pullProbeValue(app)
+        let line = "[photoZoom.nested] 近くの写真から積んだ詳細: zoom=\(Self.probeNumber(nested, "zoom").map(String.init) ?? "-")"
+            + "・source=\(Self.probeText(nested, "source") ?? "-")"
+        print(line)
+        XCTContext.runActivity(named: line) { _ in }
+        XCTAssertTrue(plain, "詳細の中から積んだ次の詳細（近くの写真）が、無いマスから広がる形で開いた: \(nested)")
+        XCTAssertEqual(Self.probeText(nested, "source"), "", "積んだ次の詳細に縮んで戻るマスが残っている: \(nested)")
+        let back = app.navigationBars.buttons["BackButton"].firstMatch
+        guard expect(back.waitForExistence(timeout: 5), "積んだ詳細の戻る", app) else { return }
+        back.tap()
+        let again = XCTWaiter().wait(for: [XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "value CONTAINS ';zoom=1;'"), object: probe)], timeout: 8) == .completed
+        XCTAssertTrue(again, "近くの写真から戻った元の詳細が、広がって開いた詳細でなくなった: \(pullProbeValue(app))")
+    }
+
+    private enum ZoomClose { case back, pull }
+
+    /// 格子のマスを押して詳細を開き、閉じて、**同じ写真（名前）が同じ場所に押せる形で在る**かを見る。
+    /// 開いた詳細が広がる形か（`zoom=1`・縮んで戻るマスの写真 `source`）も見る。戻せたら `source` を返す（落ちたら nil）
+    private func zoomRoundTrip(_ app: XCUIApplication, identifier: String, cell: XCUIElement,
+                               close: ZoomClose, place: String) -> String? {
+        let label = cell.label
+        let before = cell.frame
+        cell.tap()
+        let hero = app.buttons["detail.hero"].firstMatch
+        let menu = app.buttons["photo.menu"].firstMatch
+        guard expect(hero.waitForExistence(timeout: 10) && menu.waitForExistence(timeout: 5),
+                     "\(place)から開いた写真の詳細", app) else { return nil }
+        Thread.sleep(forTimeInterval: 2)
+        let opened = pullProbeValue(app)
+        let source = Self.probeText(opened, "source") ?? ""
+        XCTContext.runActivity(named: "[photoZoom] \(place)から開いた詳細: \(opened)") { _ in }
+        XCTAssertEqual(Self.probeNumber(opened, "zoom"), 1, "\(place): 格子のマスから開いた詳細が広がる形で開いていない: \(opened)")
+        XCTAssertFalse(source.isEmpty, "\(place): 縮んで戻るマスの写真が無い: \(opened)")
+        switch close {
+        case .back:
+            let back = app.navigationBars.buttons["BackButton"].firstMatch
+            guard expect(back.waitForExistence(timeout: 5) && back.isHittable, "\(place)の詳細の戻る", app) else { return nil }
+            back.tap()
+        case .pull:
+            hero.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)))
+        }
+        // 戻った格子の同じ写真が押せるまで待つ（下に積んだ別の詳細の「…」は木に残りうるので、それでは見ない）
+        let same = app.buttons.matching(identifier: identifier).matching(NSPredicate(format: "label == %@", label)).firstMatch
+        let back = XCTWaiter().wait(for: [XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "exists == true AND hittable == true"), object: same)], timeout: 6) == .completed
+        guard expect(back, "\(place)の詳細を閉じた後の格子", app) else { return nil }
+        Thread.sleep(forTimeInterval: 1.5)
+        let after = same.exists ? same.frame : .null
+        XCTContext.runActivity(named: "[photoZoom] \(place): 「\(label)」 \(before) → \(after)・押せる=\(same.exists && same.isHittable)") { _ in }
+        guard expect(same.exists && same.isHittable, "\(place)で閉じた後の同じ写真", app) else { return nil }
+        XCTAssertLessThan(abs(after.minX - before.minX), 2, "\(place): 閉じた後に写真の場所が横にずれた")
+        XCTAssertLessThan(abs(after.minY - before.minY), 2, "\(place): 閉じた後に写真の場所が縦にずれた")
+        XCTAssertLessThan(abs(after.width - before.width), 2, "\(place): 閉じた後に写真の大きさが変わった")
+        return source
     }
 
     /// 新着の写真を順に開き、作者の輪が「2本」（紹介の写真の付いた見本のストーリーの人）の写真の詳細で止まる。
@@ -12066,6 +12424,9 @@ final class ScreenshotTests: JPUITestCase {
         // 「写真を見る」が無いまま落ちた（回 1228 は1枚目が人の写真だった）。新着の写真を順に開き、輪が「2本」の写真を探す
         // 2026-11-13 回 1228: 輪の存在を確かめた直後の1回きりの「押せるか」で落ちた（落ちた時の木には輪が在った）ので、押せるまで待つ
         guard let ring = openSharedStoryAuthorPhoto(app) else { return }
+        // 2026-12-02 確かめ役（`PhotoZoom`）: 開いた詳細が格子から広がった形か。広がった詳細から出したシートの詳細には、
+        // 元を渡さない（`PhotoDetailView.body` の `.environment(\.photoZoomSpace, nil)`・下で `zoom=0` を見る）
+        let outer = pullProbeValue(app)
         ring.tap()
         Thread.sleep(forTimeInterval: 3)
         let viewPhoto = app.buttons["story.viewer.sharedPhoto"].firstMatch
@@ -12081,6 +12442,14 @@ final class ScreenshotTests: JPUITestCase {
         guard let hero else { return XCTFail("シートの写真の詳細の写真が押せない") }
         let probe = app.descendants(matching: .any)["detail.pull.probe"].firstMatch
         guard expect(probe.waitForExistence(timeout: 5), "下に引く動きの目印（detail.pull.probe）", app) else { return }
+        let inSheet = pullProbeValue(app)
+        let zoomLine = "[detailPull.sheet] 元の詳細 zoom=\(Self.probeNumber(outer, "zoom").map(String.init) ?? "-")"
+            + "・シートの詳細 zoom=\(Self.probeNumber(inSheet, "zoom").map(String.init) ?? "-")"
+            + "・presented=\(Self.probeNumber(inSheet, "presented").map(String.init) ?? "-")"
+        print(zoomLine)
+        XCTContext.runActivity(named: zoomLine) { _ in }
+        XCTAssertEqual(Self.probeNumber(inSheet, "zoom"), 0,
+                       "広がって開いた詳細から出したシートの詳細が、広がる元を受け継いだ: \(inSheet)")
 
         hero.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4))
             .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85)))
@@ -12113,6 +12482,54 @@ final class ScreenshotTests: JPUITestCase {
         } else {
             XCTFail("下に引く動きの目印が読めない: \(raw)")
         }
+    }
+
+    /// **シートの中の、格子から広がって開いた詳細で、写真の外を下へ引くとシートが閉じる**
+    /// （2026-12-02 確かめ役・`PhotoZoom.holdsOtherPan`）。ストーリーの作者の名前 → 作者のページ（シート）の格子のマス →
+    /// 写真の詳細（広がって開く・`zoom=1;presented=1`）→ 写真の下（説明）を下へ引く → シートが閉じてストーリーに戻る。
+    /// 見張り（`DetailPullCatcher.holdsOtherPulls`）がシートの「下へ引いて閉じる」まで止めていたら、シートが下がらずに落ちる。
+    /// 絵は撮らない
+    func testPhotoZoomSheetPullClosesSheet() {
+        guard let app = launchSNSPreviewWith(["-JPPreviewPullProbe", "YES"]) else {
+            return XCTFail("見本の通信で起動できない")
+        }
+        defer { app.terminate() }
+        guard let ring = openSharedStoryAuthorPhoto(app) else { return }
+        ring.tap()
+        let author = app.buttons["story.viewer.author"].firstMatch
+        guard expect(author.waitForExistence(timeout: 10) && author.isHittable, "ストーリーの作者の名前", app) else { return }
+        author.tap()
+        let cell = app.buttons["profile.photo"].firstMatch
+        var pushes = 0
+        while !(cell.waitForExistence(timeout: 5) && cell.isHittable), pushes < 4 {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)))
+            Thread.sleep(forTimeInterval: 1)
+            pushes += 1
+        }
+        guard expect(cell.exists && cell.isHittable, "作者のページ（シート）の格子の写真", app) else { return }
+        cell.tap()
+        guard expect(app.buttons["photo.menu"].firstMatch.waitForExistence(timeout: 10), "シートの中の写真の詳細", app) else { return }
+        Thread.sleep(forTimeInterval: 2)
+        let hero = app.buttons.matching(identifier: "detail.hero").allElementsBoundByIndex.first { $0.isHittable }
+        guard let hero else { return XCTFail("シートの中の写真の詳細の写真が押せない") }
+        let opened = pullProbeValue(app)
+        XCTContext.runActivity(named: "[photoZoom.sheet] 開いた詳細: \(opened)") { _ in }
+        XCTAssertEqual(Self.probeNumber(opened, "zoom"), 1, "シートの格子のマスから開いた詳細が広がっていない: \(opened)")
+        XCTAssertEqual(Self.probeNumber(opened, "presented"), 1, "シートの中の詳細と分かっていない: \(opened)")
+
+        // 写真の下（説明・いいねの段）から下へ引く。写真の上の指は詳細を閉じる指（`PhotoDetailPull`）なので使わない
+        let window = app.windows.firstMatch.frame
+        let startY = min(hero.frame.maxY + 40, window.height * 0.75)
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: window.width / 2, dy: startY))
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.97)))
+        let closed = XCTWaiter().wait(for: [XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "exists == true AND hittable == true"), object: author)], timeout: 6) == .completed
+        let raw = pullProbeValue(app)
+        let line = "[photoZoom.sheet] 写真の下を下へ引いた: シートが閉じた=\(closed)・始めの高さ \(startY)・目印=\(raw)"
+        print(line)
+        XCTContext.runActivity(named: line) { _ in }
+        XCTAssertTrue(closed, "シートの中の詳細で写真の下を下へ引いても、シートが閉じない（見張りがシートの指まで止めた）: \(raw)")
     }
 
     /// **写真を大きく見る画面で、1回押すと上下の情報が消え、もう1回で戻る**（2026-11-12 owner の要望・`ViewerChrome`）。

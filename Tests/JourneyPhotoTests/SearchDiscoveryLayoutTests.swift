@@ -90,7 +90,7 @@ final class SearchDiscoveryLayoutTests: XCTestCase {
         XCTAssertTrue(gear.contains("HStack(spacing: Self.gearCardSpacing)"), "札を横に並べていない")
         XCTAssertFalse(gear.contains("JPCardDivider"), "縦の行の区切り線が残っている")
         XCTAssertFalse(search.contains("func gearRow("), "縦の行が残っている")
-        assertInOrder(["sectionHeader(eyebrow: \"GEAR\"", "L(\"機材から探す\", \"Browse by gear\")",
+        assertInOrder(["sectionHeader(eyebrow: L(\"機材\", \"GEAR\")", "L(\"機材から探す\", \"Browse by gear\")",
                        "GearPhotosView(section: section)", "gearCard(section)",
                        ".accessibilityLabel(section.group.accessibilityLabel)",
                        ".accessibilityIdentifier(\"search.gear.", ".padding(.horizontal, JPSpace.gutter)"],

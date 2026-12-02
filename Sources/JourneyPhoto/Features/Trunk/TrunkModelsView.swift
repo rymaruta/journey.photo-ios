@@ -158,7 +158,7 @@ struct TrunkProModelsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                Text(eyebrow: L("SPECIAL TRUNKS\u{2002}Pro に含まれる\(TrunkModel.pro.count)型",
+                Text(eyebrow: L("Pro に含まれる\(TrunkModel.pro.count)型",
                        "SPECIAL TRUNKS\u{2002}\(TrunkModel.pro.count) styles with Pro"))
                     .jpEyebrow()
                     .foregroundStyle(WebTheme.accent)

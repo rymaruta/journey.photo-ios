@@ -179,16 +179,17 @@ enum HomeSpotShelf {
 
     // MARK: - 言葉
 
-    /// 眉ラベル（「THIS SEASON · 秋」）。知らない季節は季節を付けない
+    /// 眉ラベル（「いまの季節は秋」・Web の「いまの季節は〜」と同じ。英語の表示は「THIS SEASON」と季節の名前）。
+    /// 知らない季節は季節を付けない（2026-12-02 判断: 日本語の表示に英字の眉を出さない）
     static func eyebrow(_ season: String) -> String {
-        guard let label = SpotBodyText.seasonLabel(season) else { return "THIS SEASON" }
-        return "THIS SEASON\u{2002}\(label)"
+        guard let label = SpotBodyText.seasonLabel(season) else { return L("いまの季節", "THIS SEASON") }
+        return L("いまの季節は\(label)", "THIS SEASON\u{2002}\(label)")
     }
 
-    /// 眉ラベルの読み上げ（英字の眉は日本語で読ませる）
+    /// 眉ラベルの読み上げ（英語の表示は大文字の眉を一語ずつ読ませないよう、ふつうの書き方で）
     static func eyebrowSpoken(_ season: String) -> String {
         guard let label = SpotBodyText.seasonLabel(season) else { return L("いまの季節", "This season") }
-        return L("いまの季節\u{2002}\(label)", "This season\u{2002}\(label)")
+        return L("いまの季節は\(label)", "This season\u{2002}\(label)")
     }
 
     static var heading: String { L("いまの季節の観光スポット", "Photo spots for this season") }

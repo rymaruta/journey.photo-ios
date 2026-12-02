@@ -371,14 +371,15 @@ struct UserProfileView: View {
         }
     }
 
-    /// 旅の記録（マイページと同じ `TravelRecordSection`）。**この人の公開写真だけ**から作り、
-    /// ブロックの関係なら出さない（`ProfileTravelRecord.othersPhotos`・2026-10-16 判断）。
-    /// 国も距離も無い人・読み込み中・取れなかった回は節ごと出さない（板 F33「灰色の空き地も置かない」）
+    /// 旅の記録の札（マイページと同じ `TravelSummaryCard`・2026-12-02 札 #794 の案 A で人のページもそろえた）。
+    /// 旅した距離と国と地域の2列（行った県は本人の端末の記録なので出さない）。押すと旅の記録の画面（線と数え方の説明）。
+    /// **この人の公開写真だけ**から作り、ブロックの関係なら出さない（`ProfileTravelRecord.othersPhotos`・2026-10-16 判断）。
+    /// 国も距離も無い人・読み込み中・取れなかった回は札ごと出さない（板 F33「灰色の空き地も置かない」）
     @ViewBuilder
     private var travelRecord: some View {
         let summary = travelMemo.othersSummary(shownPhotos, blocked: isBlocked)
         if !summary.isEmpty {
-            TravelRecordSection(summary: summary, isMine: false)
+            TravelSummaryCard(summary: summary, isMine: false)
         }
     }
 
@@ -443,13 +444,17 @@ struct UserProfileView: View {
         } else {
             LazyVGrid(columns: columns, spacing: ProfileV2.gridSpacing) {
                 ForEach(shownPhotos) { photo in
-                    NavigationLink { PhotoDetailView(photo: photo, context: shownPhotos) } label: {
+                    PhotoZoomLink(photo: photo) { PhotoDetailView(photo: photo, context: shownPhotos) } label: {
                         PhotoFrame(photo: photo, aspect: ProfileV2.gridAspect, corner: 0)
                             .background(WebTheme.card)
                     }
                     .buttonStyle(.plain)
+                    // 写真を開いて閉じる試験が人のページの写真を見分ける目印（`testPhotoZoomReturnsToGridCell`）
+                    .accessibilityIdentifier("profile.photo")
                 }
             }
+            // 押したマスから写真の詳細が広がる（`PhotoZoom`）
+            .photoZoomScope(shownPhotos)
         }
     }
 
@@ -466,10 +471,10 @@ struct UserProfileView: View {
                 // ストーリーが無いときだけ、その人が選んだプロフィールの色の細い輪（2026-11-29 判断・`ProfileColorRing`。
                 // マイページと Web の人のページも同じ形。黒い地で見えにくい色は出さない）
                 StoryAvatar(userId: userId, name: model.shownName ?? "", diameter: ProfileCover.avatarSize) {
-                    FaceImage(url: model.profile?.avatarURL(cacheBust: model.cacheBust))
+                    FaceImage(profile: model.profile, url: model.profile?.avatarURL(cacheBust: model.cacheBust))
                         .background(WebTheme.card)
                 } plain: {
-                    FaceImage(url: model.profile?.avatarURL(cacheBust: model.cacheBust))
+                    FaceImage(profile: model.profile, url: model.profile?.avatarURL(cacheBust: model.cacheBust))
                         .frame(width: ProfileCover.avatarSize, height: ProfileCover.avatarSize)
                         .background(WebTheme.card)
                         .clipShape(Circle())

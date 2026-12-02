@@ -830,6 +830,20 @@ enum PreviewSession {
         #endif
     }
 
+    /// 見本の通信（`localBackend`）で、**顔写真の無い人**の見本を返す（2026-12-01 顔の頭文字の地を撮る）。
+    /// ストーリーの見た人（`GET /stories/{id}/viewers`）とユーザー検索（`GET /users/search`）に、本番にいない人
+    /// （顔の画像が「無い」＝頭文字）を3人返す。Release では必ず false
+    static let faceSamplesKey = "JPPreviewFaceSamples"
+
+    static var faceSamples: Bool {
+        #if DEBUG
+        guard localBackend else { return false }
+        return UserDefaults.standard.bool(forKey: faceSamplesKey)
+        #else
+        return false
+        #endif
+    }
+
     /// 見本の通信（`localBackend`）で、お知らせ（`GET /user/notifications`）に**この端末で書いたコメント**を
     /// 写真へのコメントの知らせとして返す（2026-11-18 案 B4・本文の1行と、押すとそのコメントで返信の欄が開くことを
     /// UI テストで確かめる）。Release では必ず false
@@ -975,6 +989,32 @@ enum PreviewSession {
         #if DEBUG
         guard userId != nil else { return false }
         return UserDefaults.standard.bool(forKey: bareHeaderKey)
+        #else
+        return false
+        #endif
+    }
+
+    /// マイページの旅の記録の札を「まだ旅の記録がありません」（3つとも 0）で撮る（札 #794・2026-12-02）。
+    /// 見本の利用者は撮影地のある写真を持っているので、そのままでは 0 の姿を撮れない。`-JPPreviewNoTravel YES`。Release では必ず false
+    static let noTravelKey = "JPPreviewNoTravel"
+
+    static var forcesNoTravel: Bool {
+        #if DEBUG
+        guard userId != nil else { return false }
+        return UserDefaults.standard.bool(forKey: noTravelKey)
+        #else
+        return false
+        #endif
+    }
+
+    /// マイページの曲の行を出さない姿を撮る（札 #794・2026-12-02。見本の利用者は曲を入れている）。
+    /// `-JPPreviewNoSong YES`。Release では必ず false
+    static let noSongKey = "JPPreviewNoSong"
+
+    static var forcesNoSong: Bool {
+        #if DEBUG
+        guard userId != nil else { return false }
+        return UserDefaults.standard.bool(forKey: noSongKey)
         #else
         return false
         #endif

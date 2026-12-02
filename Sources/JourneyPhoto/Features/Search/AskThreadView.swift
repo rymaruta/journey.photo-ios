@@ -417,7 +417,7 @@ struct AskThreadView: View {
     /// 空（何が無いか → 理由 → 押せる言い替えを1つ）。言い替えは AI を呼ばず、回数も使わない
     private func emptyState(_ exchange: AskExchange) -> some View {
         VStack(alignment: .leading, spacing: JPSpace.xs) {
-            Text("EMPTY")
+            Text(L("0件", "EMPTY"))
                 .font(JPFont.eyebrow)
                 .foregroundStyle(WebTheme.text3)
                 .accessibilityHidden(true)

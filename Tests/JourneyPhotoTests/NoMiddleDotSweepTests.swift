@@ -15,15 +15,12 @@ final class NoMiddleDotSweepTests: XCTestCase {
     /// 区切りではない・画面に出ない中黒（ファイル名と、文字列の中身）
     static let allowed: Set<String> = [
         "ContactText.swift|・",                         // 電話番号を読むときに読み飛ばす字
-        "DailyQuiz.swift|Journey Photo · Where is this? \\(shortDate(date)) ✓",  // ほかの SNS に貼る共有の文
-        "DailyQuiz.swift|Journey Photo · Where is this? \\(shortDate(date)) ✗",
         "PrefectureMapGeometry.swift|九州・沖縄",          // 地方の名前（索引・地図の鍵と同じ）
         "PrefectureMapGeometry.swift|・",                // 出すときに「、」へ替える字（`displayName`）
         "SpotRegionMap.swift|九州・沖縄",
         "StorySpotLink.swift|旧・",                      // 撮影スポットの旧名を読むための目印
         "SunTimes.swift|ボスニア・ヘルツェゴビナ",          // 国の名前
         "OfficialSpotView.swift|・",                    // 箇条書きの頭の印（区切りではない）
-        "ModerationService.swift|理由・補足（任意）:",      // 運営に届く通報の本文（画面に出ない）
         "ModerationService.swift|\\(passNoteMarker) 署名なし（写真の持ち主が書いたとは限らない・写真の通報ではない）",
         "OfficialSpotService.swift|[spots] 読めなかった・重複した索引の行を\\(list.dropped)件落としました",  // ログ
         "OfficialSpotService.swift|[spots] 読めなかった・重複した索引の行・区分を\\(parsed.dropped)件落としました",

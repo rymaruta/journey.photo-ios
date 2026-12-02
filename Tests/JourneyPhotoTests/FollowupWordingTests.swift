@@ -16,7 +16,7 @@ final class FollowupWordingTests: XCTestCase {
         let json = try source("Sources/JourneyPhoto/Resources/WhatsNew.json")
         XCTAssertFalse(json.contains("ホーム・さがす"), "タブは「探す」")
         XCTAssertFalse(json.contains("さがす・地図"), "タブは「マップ」")
-        XCTAssertTrue(json.contains("ホーム・探す・マップ・"))
+        XCTAssertTrue(json.contains("ホーム、探す、マップ、"))
     }
 
     /// 移した下書きは保存日時より後から数えるので、期限は「保存から」ではなく「作ってから」と言う

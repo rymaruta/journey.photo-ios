@@ -337,7 +337,7 @@ struct GroupConversationView: View {
                 if row.showsSender {
                     // 見た目は 28、当たりは 44（外へ 8 ずつ広げ、並びの幅は 28 のまま）
                     Button { profileTarget = message.from } label: {
-                        DMAvatar(userId: message.from, size: GroupLook.senderAvatar)
+                        DMAvatar(userId: message.from, name: names[message.from], size: GroupLook.senderAvatar)
                             .frame(minWidth: WebTheme.minTapTarget, minHeight: WebTheme.minTapTarget)
                             .contentShape(Rectangle())
                     }

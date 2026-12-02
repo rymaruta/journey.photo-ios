@@ -10,7 +10,7 @@ enum PreviewStorySample {
     static let photoAsset = PreviewUploadSample.assetName
     /// ジャケットの代わり（構図の見本の1枚）
     static let artworkAsset = "composition-ai-goldenSpiral"
-    /// ジャケットの見分けに使う印（通信はしない・`ProfileSongLine.artworkURL` に通る形だけ）
+    /// ジャケットの見分けに使う印（通信はしない・`SongSticker.artworkURL` に通る形だけ）
     static let artworkMarker = "https://preview.journey-photo.invalid/artwork.jpg"
 
     /// 見本の曲。曲名は長め（札の「…」と見る画面の流れる行を撮る）。App Store の見本（`StoreDemo`）では、

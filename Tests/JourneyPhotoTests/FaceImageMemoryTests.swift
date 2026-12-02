@@ -91,11 +91,10 @@ final class FaceImageMemoryTests: XCTestCase {
         XCTAssertFalse(DownsampledRemoteImage.failsAtOnce(face, demo: false), "見本でないのに顔を読まない")
         XCTAssertTrue(DownsampledRemoteImage.failsAtOnce(nil, demo: false))
         XCTAssertFalse(DownsampledRemoteImage.failsAtOnce(URL(fileURLWithPath: "/tmp/a.jpg"), demo: true))
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let text = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Features/Common/DownsampledRemoteImage.swift"),
-                              encoding: .utf8)
-        XCTAssertTrue(text.components(separatedBy: "\n").contains { $0.trimmingCharacters(in: .whitespaces) == "guard let url, !Self.failsAtOnce(url) else {" },
+        // 読み込みの頭の決め方（`settlesAtOnce`）も、見本の見張りを見る
+        XCTAssertTrue(DownsampledRemoteImage.settlesAtOnce(face, missingMemory: MissingImageMemory(), demo: true),
                       "読み込みの頭で見本の見張りを見ていない")
+        XCTAssertFalse(DownsampledRemoteImage.settlesAtOnce(face, missingMemory: MissingImageMemory(), demo: false))
     }
 
     /// 🔴 ログアウトで顔の控えも空にする（次の人に残さない）

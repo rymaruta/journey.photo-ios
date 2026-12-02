@@ -87,7 +87,7 @@ struct FavoritesView: View {
                 let isPublic = LikedPhotos.fromPublicFeed(hidden.visible(screen.shown.feed))
                 // 板 v2 Favorites: 先頭を大きな1枚に（題は写真の上に白・写真の上は白だけ）
                 if let first = photos.first {
-                    NavigationLink {
+                    PhotoZoomLink(photo: first) {
                         PhotoDetailView(photo: first, fromPublicFeed: isPublic(first), context: photos)
                     } label: {
                         hero(first)
@@ -95,10 +95,12 @@ struct FavoritesView: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel(first.accessibilityText)
                     .padding(.top, JPSpace.m)
+                    // 押した写真から写真の詳細が広がる（`PhotoZoom`）。先頭の1枚と格子は別の元（並ぶ写真をそれぞれに渡す）
+                    .photoZoomScope([first])
                 }
                 LazyVGrid(columns: columns, spacing: ProfileV2.gridSpacing) {
                     ForEach(photos.dropFirst()) { photo in
-                        NavigationLink {
+                        PhotoZoomLink(photo: photo) {
                             PhotoDetailView(photo: photo, fromPublicFeed: isPublic(photo), context: photos)
                         } label: {
                             PhotoFrame(photo: photo, corner: 0)
@@ -108,6 +110,7 @@ struct FavoritesView: View {
                     }
                 }
                 .padding(.top, ProfileV2.gridSpacing)
+                .photoZoomScope(Array(photos.dropFirst()))
             }
         }
         .webScreen()
@@ -150,7 +153,7 @@ struct FavoritesView: View {
     /// 板の題は明朝 30 だが、字の段（`JPTypeScale`）に 30 は無いので画面の題の 26（`JPFont.screenTitle`）
     private var header: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(eyebrow: photos.isEmpty ? L("LIKED", "LIKED") : L("LIKED\u{2002}\(photos.count)枚", "LIKED\u{2002}\(photos.count)"))
+            Text(eyebrow: photos.isEmpty ? L("いいね", "LIKED") : L("いいね\u{2002}\(photos.count)枚", "LIKED\u{2002}\(photos.count)"))
                 .jpEyebrow()
                 .foregroundStyle(WebTheme.accent)
                 .accessibilityHidden(true)

@@ -157,7 +157,7 @@ struct PhotoLiftOverlay: View {
                         if let photo = center.facesOpenFor { send(photo, to: user) }
                     } label: {
                         VStack(spacing: JPSpace.xxs) {
-                            FaceImage(url: UserProfile.profileAssetURL(userId: user.id, suffix: nil, cacheBust: nil))
+                            FaceImage(user: user)
                                 .frame(width: 52, height: 52)
                                 .clipShape(Circle())
                                 .overlay(Circle().strokeBorder(Color.white.opacity(0.3), lineWidth: 1))

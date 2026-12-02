@@ -12,8 +12,8 @@ enum VisitedMapText {
 
     static var title: String { L("行った県", "Prefectures visited") }
 
-    /// 「31/47」
-    static func ratio(_ visited: Int) -> String { "\(visited)/\(VisitedPrefectures.total)" }
+    /// 「31 / 47」（2026-12-02 札 #794: 読み上げ・旅の記録の札・スタンプ帳の「3 / 68」と同じく、/ の前後に空き）
+    static func ratio(_ visited: Int) -> String { "\(visited) / \(VisitedPrefectures.total)" }
 
     /// 入口の札の読み上げ（「行った県、31 / 47、スタンプ 12」）。スタンプの数が無ければ言わない
     static func entryAccessibility(_ visited: Int, stamps: Int? = nil) -> String {
@@ -23,12 +23,12 @@ enum VisitedMapText {
     }
 
     /// 周の行。1周もそろっていなければ nil（行った県の数がそのまま進み具合）
-    /// 例「2 周そろった · 3 周目 12/47」「1 周そろった」（進行中が0県なら周目を出さない）
+    /// 例「2周そろった　3周目 12 / 47」「1 周そろった」（進行中が0県なら周目を出さない）
     static func roundsLine(completed: Int, inProgress: (round: Int, done: Int)) -> String? {
         guard completed >= 1 else { return nil }
         let done = L("\(completed)周そろった", completed == 1 ? "1 round complete" : "\(completed) rounds complete")
         guard inProgress.done > 0 else { return done }
-        let next = L("\(inProgress.round)周目 \(inProgress.done)/47", "Round \(inProgress.round): \(inProgress.done)/47")
+        let next = L("\(inProgress.round)周目 \(ratio(inProgress.done))", "Round \(inProgress.round): \(ratio(inProgress.done))")
         return "\(done)\u{2002}\(next)"
     }
 

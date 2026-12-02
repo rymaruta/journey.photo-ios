@@ -22,8 +22,10 @@ iPhone では版の文・ビルド・審査の情報を入れにくいので、C
 
 すること（順に）
   1. 申請用の版: 無ければ作る（POST /v1/appStoreVersions）。版の名前が違えば直す（PATCH versionString）
-  2. 新機能の説明（whatsNew）とプロモーションテキスト（promotionalText）を日本語と英語で入れる
-     （PATCH /v1/appStoreVersionLocalizations/{id}）
+  2. 説明（description）、キーワード（keywords）、新機能の説明（whatsNew）、プロモーションテキスト（promotionalText）を
+     日本語と英語で入れる（PATCH /v1/appStoreVersionLocalizations/{id}・1つの PATCH に1つの欄）。文は
+     `docs/APP_STORE_METADATA.md` の ```asc:<欄>:<言語> の囲みから読む（`listing_texts`・2026-12-02）。
+     抜け・二重・字数の超え・説明に利用規約とプライバシーポリシーのリンクが無い、のどれかなら何も読まずに止める
   3. ビルド: その版の、処理済み（VALID）で期限の切れていない最新のビルドを選ぶ（PATCH …/relationships/build）
   4. 審査の情報の Notes（`docs/APP_REVIEW.md` の「英語（貼る）」）を入れる（PATCH /v1/appStoreReviewDetails/{id}・notes だけ）
   5. 段階的リリース（7日）を付ける（無ければ POST /v1/appStoreVersionPhasedReleases・`docs/APP_REVIEW.md` の推奨）
@@ -31,8 +33,8 @@ iPhone では版の文・ビルド・審査の情報を入れにくいので、C
      先に、進んでいる審査の申請が無いかを見る（版を出せないのに定期購入だけ出さない）。初めての定期購入を
      単独で出すのは止める（Apple の決まりで版と一緒にしか出せない）。販売をやめた定期購入は問題として出す
   7. 審査に出す: reviewSubmissions を作り（下書きがあれば使い回す）、版を足して、submitted=true
-  下見では、さらに読むだけで確かめる: 説明文の利用規約のリンクか EULA の欄、プライバシーポリシーの URL、
-  定期購入でない課金の商品（`listing_problems`）
+  下見では、さらに読むだけで確かめる: 説明文（入れる文。入れない言語は今の文）の利用規約のリンクか EULA の欄、
+  プライバシーポリシーの URL、定期購入でない課金の商品（`listing_problems`）
   使う口は Apple の App Store Connect API の文書（appStoreVersions・appStoreVersionLocalizations・builds・
   appStoreReviewDetails・appStoreVersionPhasedReleases・subscriptionSubmissions・reviewSubmissions・reviewSubmissionItems）
 """
@@ -57,50 +59,12 @@ _spec.loader.exec_module(ascs)
 Stop, Unsure, ApiError, tfc = ascs.Stop, ascs.Unsure, ascs.ApiError, ascs.tfc
 
 REVIEW_DOC = _here.parent.parent / "docs" / "APP_REVIEW.md"
-
-# 新機能の説明（1.0.87 から 1.3.3 まで。2026-11-29 owner 承認「推奨で」）。`testflight/1.0.87..testflight/1.3.3` の
-# 履歴と 1.3.3 の画面の文で、入っている物だけを書く（かけらはやめたので書かない・札 #763）
-WHATS_NEW = {
-    "ja": """1.0.87 からの大きな更新です。
-– Apple や Google のアカウントでログインできるようになりました。登録は、メールに届く確認コードで済みます
-– 旅のスタンプ帳：行った所の記録がたまります。あなたにだけ見えます
-– 行った県：写真を投稿すると、撮った県が地図に塗られます
-– すれちがい乗車券：旅先ですれちがった人から、写真の乗車券が届きます。押すと、その写真のページが開きます
-– 旅の本棚：撮りためた旅を、本のように棚に並べます
-– 旅のトランク：投稿で硬貨がもらえます。ふたには、行きたい場所の方角を指す羅針盤
-– カプセルの機械：持っている部品が出たら、硬貨が戻ります
-– 最初の1枚：まだ写真の無い観光スポットで撮った写真があると、ホームで投稿をすすめます
-– 作例を重ねて撮る：作例の写真をカメラに薄く重ねて、同じ構図で撮れます。だれでも無料です
-– AI で作る旅行プランを直しました。主な行き先で組めて、「もっとゆっくり」「雨なら」を押すとすぐ変わります
-– 片手で使いやすく、文字を大きくしても読みやすくしました
-– アプリ全体の動きを軽くしました""",
-    "en-US": """A big update since 1.0.87.
-- Sign in with your Apple or Google account. Sign up with a confirmation code sent to your email
-- Travel stamp book: a record of the places you have been. Only you can see it
-- Prefectures visited: post a photo and the prefecture where you took it is filled in on the map
-- Passing tickets: people you pass on your travels send you photo tickets. Tap one to open that photo's page
-- Travel bookshelf: your trips line up on a shelf like books
-- Travel trunk: earn coins by posting. The lid has a compass that points toward places you want to go
-- Capsule machine: if a part you already have comes out, your coin is returned
-- First photo: if you took a photo at a sightseeing spot with no photos yet, Home invites you to post it
-- Composition guide: lay an example photo faintly over your camera to shoot the same composition. Free for everyone
-- Better AI trip plans: built around the main destinations, and "Slower pace" or "If it rains" changes the plan right away
-- Easier to use with one hand, and easier to read with larger text
-- The whole app runs lighter""",
-}
-# プロモーションテキスト（審査なしで変えられる欄・170 字まで。2026-11-29 owner 承認の案1）。数は本番の
-# `/app/data/spot-feed/index.json` の観光スポットの数（2026-11-29 に 5,141 か所）を切り下げて書く。入れるのは申請用の版
-# だけ（公開中の版には書かない）なので、App Store に出るのはこの版が公開されてから
-PROMO_TEXT = {
-    "ja": "観光スポット5,000か所以上。作例の写真と、日の出と日の入りの時刻を見て、行き先を決められます。"
-          "作例をカメラに薄く重ねれば、同じ構図で撮れます（無料）。撮った写真はみんなに見せて、メッセージで話せます。",
-    "en-US": "5,000+ sightseeing spots. Pick a place by example photos and sunrise and sunset times. "
-             "Overlay an example on your camera for the same shot (free). Share photos and chat.",
-}
-MAX_PROMO = 170
-# 版の言語ごとに入れる欄: (欄の名前, 画面の呼び名, 文, 字数の上限)
-LOCALE_TEXTS = (("whatsNew", "新機能の説明", WHATS_NEW, 4000),
-                ("promotionalText", "プロモーションテキスト", PROMO_TEXT, MAX_PROMO))
+METADATA_DOC = _here.parent.parent / "docs" / "APP_STORE_METADATA.md"
+# 版の言語ごとに入れる欄: (欄の名前, 画面の呼び名, 字数の上限)。順に1欄ずつ PATCH する。
+# 文は `docs/APP_STORE_METADATA.md` の ```asc:<欄>:<言語> の囲みから読む（2026-12-02・文を二重に持たない）
+LOCALE_FIELDS = (("description", "説明", 4000), ("keywords", "キーワード", 100),
+                 ("whatsNew", "新機能の説明", 4000), ("promotionalText", "プロモーションテキスト", 170))
+LISTING_LOCALES = ("ja", "en-US")
 REQUIRED_LOCALE = "ja"  # 主要言語。無ければ止める。ほかの言語は版に在るものだけ入れる（作らない）
 
 # 書いてよい版の状態（まだ公開されていない申請用）
@@ -115,6 +79,8 @@ SUB_OK = {"APPROVED", "WAITING_FOR_REVIEW", "IN_REVIEW", "PENDING_BINARY_APPROVA
 SUB_REMOVED = {"DEVELOPER_REMOVED_FROM_SALE", "REMOVED_FROM_SALE"}
 # 利用規約（EULA）のリンク。説明文にこれが無く、App Store Connect の EULA の欄も空なら警告（審査の 3.1.2）
 TERMS_URL = "journey-photo.com/terms"
+# 説明文の末尾に置くプライバシーポリシーのリンク（`listing_texts` が見る）
+PRIVACY_URL = "journey-photo.com/privacy"
 MAX_TEXT = 4000
 
 
@@ -130,6 +96,43 @@ def review_notes(path: pathlib.Path = REVIEW_DOC) -> str:
     if not notes or len(notes) > MAX_TEXT:
         raise Stop(f"審査の Notes の長さが {len(notes)} 字です（1〜{MAX_TEXT} 字）")
     return notes
+
+
+# ```asc:<欄>:<言語> の囲み（行の頭から。閉じも行の頭の ```）
+_LISTING_BLOCK = re.compile(r"^```asc:([A-Za-z]+):([A-Za-z-]+)[ \t]*\n(.*?)\n```[ \t]*$", re.S | re.M)
+
+
+def listing_texts(path: pathlib.Path | None = None) -> dict[str, dict[str, str]]:
+    """`docs/APP_STORE_METADATA.md` の ```asc:<欄>:<言語> の囲みを {欄: {言語: 文}} で返す（2026-12-02）。
+
+    欄（`LOCALE_FIELDS`）と言語（`LISTING_LOCALES`）の組がどれか1つでも足りない・空・二重・知らない欄・
+    字数の上限を超える、のどれかなら止める（何も書く前に）。キーワードとプロモーションテキストは1行。
+    説明には利用規約とプライバシーポリシーのリンクが要る（定期購入の審査 3.1.2）。"""
+    text = (path or METADATA_DOC).read_text(encoding="utf-8")
+    limits = {f: (what, limit) for f, what, limit in LOCALE_FIELDS}
+    out: dict[str, dict[str, str]] = {}
+    for m in _LISTING_BLOCK.finditer(text):
+        field, loc, body = m.group(1), m.group(2), m.group(3).strip()
+        if field not in limits or loc not in LISTING_LOCALES:
+            raise Stop(f"掲載の文に知らない囲み asc:{field}:{loc} があります（docs/APP_STORE_METADATA.md）")
+        if loc in out.setdefault(field, {}):
+            raise Stop(f"掲載の文の {limits[field][0]}（{loc}）が2つあります（docs/APP_STORE_METADATA.md）")
+        out[field][loc] = body
+    for field, (what, limit) in limits.items():
+        for loc in LISTING_LOCALES:
+            body = out.get(field, {}).get(loc, "")
+            if not body:
+                raise Stop(f"掲載の文の {what}（{loc}）がありません（docs/APP_STORE_METADATA.md の asc:{field}:{loc}）")
+            if len(body) > limit:
+                raise Stop(f"{what}（{loc}）が {limit} 字を超えています（{len(body)} 字）")
+            if field in ("keywords", "promotionalText") and "\n" in body:
+                raise Stop(f"{what}（{loc}）は1行にします")
+        if field == "description":
+            for loc, body in out[field].items():
+                for url in (TERMS_URL, PRIVACY_URL):
+                    if url not in body:
+                        raise Stop(f"説明（{loc}）に {url} がありません（定期購入の審査 3.1.2）")
+    return out
 
 
 def short(text: str | None, n: int = 50) -> str:
@@ -409,13 +412,14 @@ def subscription_details(c, aid: str, subs: list[dict]) -> list[str]:
     return missing
 
 
-def listing_problems(c, aid: str, locales: dict | None) -> list[str]:
+def listing_problems(c, aid: str, locales: dict | None, planned: dict[str, str] | None = None) -> list[str]:
     """下見のときだけ・読むだけ（2026-11-26 判断）: 審査で差し戻されやすい、アプリの情報の抜けを文で返す。
 
     - 利用規約: 版の説明文に `TERMS_URL` が無い言語があり、EULA の欄（endUserLicenseAgreement）も空（3.1.2）
     - プライバシーポリシーの URL（appInfoLocalizations.privacyPolicyUrl）が空の言語（5.1.1）
     - 定期購入でない課金の商品（inAppPurchasesV2）が1件以上（このアプリは Pro の定期購入だけ。アプリに無い商品は 2.1）
-    `locales` は版の言語（`read_version` の locales）。版がまだ無い（None）ときは説明文を見ない。"""
+    `locales` は版の言語（`read_version` の locales）。版がまだ無い（None）ときは説明文を見ない。
+    `planned` はこれから入れる説明文（言語 → 文）。入れる言語は、今の値ではなく入れる文で見る（2026-12-02）。"""
     out: list[str] = []
 
     def read_eula():
@@ -429,7 +433,8 @@ def listing_problems(c, aid: str, locales: dict | None) -> list[str]:
     if eula is not None:
         print(f"   利用規約（EULA）の欄: {'あり' if eula else 'なし（Apple の標準の規約）'}")
     if locales is not None and eula is not None and not eula:
-        lacking = sorted(loc for loc, x in locales.items() if TERMS_URL not in (x.get("description") or ""))
+        lacking = sorted(loc for loc, x in locales.items()
+                         if TERMS_URL not in ((planned or {}).get(loc) or x.get("description") or ""))
         print(f"   説明文の利用規約のリンク（{TERMS_URL}）: "
               + (f"無い言語 {', '.join(lacking)}" if lacking else "すべての言語にあり"))
         if lacking:
@@ -505,14 +510,16 @@ def review_problems(review: dict | None) -> list[str]:
 
 # ---- 計画と実行 -----------------------------------------------------------------------------
 
-def plan_version(c, vid: str, aid: str, version: str, notes: str) -> tuple[list[dict], dict]:
-    """版の中身について「今 → 入れる」の一覧。各項目: {"label", "now", "new", "method", "path", "body"}"""
+def plan_version(c, vid: str, aid: str, version: str, notes: str,
+                 texts: dict[str, dict[str, str]]) -> tuple[list[dict], dict]:
+    """版の中身について「今 → 入れる」の一覧。各項目: {"label", "now", "new", "method", "path", "body"}
+    `texts` は `listing_texts()`（掲載の文）。1つの PATCH に1つの欄だけ入れる（ほかの欄はそのまま残る）"""
     cur = read_version(c, vid)
     steps = []
     if REQUIRED_LOCALE not in cur["locales"]:
         raise Stop(f"版に言語 {REQUIRED_LOCALE} がありません（言語はここでは作らない）")
-    for field, what, texts, limit in LOCALE_TEXTS:
-        for loc, text in texts.items():
+    for field, what, limit in LOCALE_FIELDS:
+        for loc, text in texts[field].items():
             if len(text) > limit:
                 raise Stop(f"{what}（{loc}）が {limit} 字を超えています")
             have = cur["locales"].get(loc)
@@ -526,13 +533,6 @@ def plan_version(c, vid: str, aid: str, version: str, notes: str) -> tuple[list[
                                                 "attributes": {field: text}}}})
             else:
                 print(f"   {what} {loc}: もう入っています")
-    for loc in WHATS_NEW:
-        have = cur["locales"].get(loc)
-        if not have:
-            continue
-        for key in ("description", "keywords"):
-            if not have.get(key):
-                print(f"::warning::{loc} の {key} が空です（App Store Connect で入れる。docs/APP_STORE_METADATA.md）")
     build = latest_build(c, aid, version)
     if not cur["build"] or cur["build"]["id"] != build["id"]:
         steps.append({"label": "ビルド", "now": build_label(cur["build"]), "new": build_label(build),
@@ -695,6 +695,7 @@ def submit(w: Writer, c, aid: str, vid: str, draft: str | None) -> str:
 
 def run(c, a) -> int:
     notes = review_notes()
+    texts = listing_texts()  # 文に抜けや字数の超えがあれば、App Store Connect を読む前に止める
     aid = app_id(c, a.bundle_id)
     versions = all_versions(c, aid)
     for v in versions:
@@ -720,7 +721,10 @@ def run(c, a) -> int:
         for m in subscription_details(c, aid, [x for x in subs if x["state"] not in SUB_OK]):
             print(f"::warning::{m}")
         if how == "create":
-            print("   版がまだ無いので、版の中身（新機能の説明・ビルド・審査の情報・画面写真）は作ってから読みます")
+            print("   版がまだ無いので、版の中身（掲載の文・ビルド・審査の情報・画面写真）は作ってから読みます")
+            for field, what, _ in LOCALE_FIELDS:
+                for loc, text in texts[field].items():
+                    print(f"-- {what} {loc}\n   今: （版が無い）\n   入れる: {short(text, 60)}")
             build = latest_build(c, aid, a.version)
             print(f"-- ビルド\n   今: （版が無い）\n   入れる: {build_label(build)}")
             print(f"-- 審査の Notes\n   入れる: {short(notes, 60)}")
@@ -728,10 +732,10 @@ def run(c, a) -> int:
             problems = (sub_problems + ["画面写真: 版がまだ無い（作ってから storeShots の回で入れる）"]
                         + listing_problems(c, aid, None))
         else:
-            steps, cur = plan_version(c, target["id"], aid, a.version, notes)
+            steps, cur = plan_version(c, target["id"], aid, a.version, notes, texts)
             print_steps(steps + sub_steps)
             problems = (sub_problems + review_problems(cur["review"]) + screenshot_problems(c, target["id"])
-                        + listing_problems(c, aid, cur["locales"]))
+                        + listing_problems(c, aid, cur["locales"], texts["description"]))
         if problems:
             print("== このままでは審査に出せません（下見）")
             for p in problems:
@@ -740,7 +744,7 @@ def run(c, a) -> int:
             print("== 下見だけで終わりました。審査に出すときは apply=true で流し直す")
         return 0
     vid = ensure_version(w, c, aid, target, how, a.version)
-    steps, _ = plan_version(c, vid, aid, a.version, notes)
+    steps, _ = plan_version(c, vid, aid, a.version, notes, texts)
     print_steps(steps)
     run_steps(w, c, vid, steps)
     # 書いたあとに読み直して、審査に出せるかを確かめる

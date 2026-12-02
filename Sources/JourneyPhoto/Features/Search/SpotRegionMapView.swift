@@ -71,7 +71,7 @@ struct SpotRegionMapView: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(L("\(map.title)の地図", "Map of \(map.title)"))
         .accessibilityValue(areas.first { $0.id == selected }?.title ?? "")
-        .accessibilityHint(L("上下に払うと地方を替えられます。ダブルタップで観光スポットの一覧へ進みます",
+        .accessibilityHint(L("上下にスワイプすると地方を替えられます。ダブルタップで観光スポットの一覧へ進みます",
                              "Swipe up or down to change the region. Double-tap to see the photo spots"))
         .accessibilityAction { onActivate() }
         .accessibilityAdjustableAction { direction in

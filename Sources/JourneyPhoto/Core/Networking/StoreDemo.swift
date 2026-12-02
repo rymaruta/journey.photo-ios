@@ -215,8 +215,13 @@ enum StoreDemo {
         return assets.contains(name) ? name : nil
     }
 
-    /// 公開の一覧の行（`photos.json`・`GET /feed` の `items` と同じ形）
-    static func feed(now: Date = Date()) -> [[String: Any]] {
+    /// 公開の一覧の行（`photos.json`・`GET /feed` の `items` と同じ形）。
+    ///
+    /// `withPlaces`: 観光スポットの付いた写真に、そのスポットの位置を撮影地（`coords`）として付ける。
+    /// **UI テストの事実取り（`PreviewSession.pullProbe`）の間だけ**（2026-12-02 判断）。写真の詳細の「この近くで撮られた写真」
+    /// （伏見稲荷大社と八坂の塔は 5km 以内）から積んだ次の詳細を必ず開けるようにするため。
+    /// ストアの絵（事実取りなし）は今までどおり撮影地なしで、絵は変わらない
+    static func feed(now: Date = Date(), withPlaces: Bool = PreviewSession.pullProbe) -> [[String: Any]] {
         let iso = ISO8601DateFormatter()
         return photos.map { p in
             let person = people[p.person]
@@ -229,6 +234,9 @@ enum StoreDemo {
             ]
             if let location = p.location { row["location"] = location }
             if let spotId = p.spotId { row["spotId"] = spotId }
+            if withPlaces, let spot = spots.first(where: { $0.spotId == p.spotId }) {
+                row["coords"] = ["lat": spot.lat, "lng": spot.lng]
+            }
             return row
         }
     }

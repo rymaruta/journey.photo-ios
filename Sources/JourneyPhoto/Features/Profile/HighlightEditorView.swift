@@ -545,6 +545,7 @@ struct HighlightEditorView: View {
                 try await environment.highlights.create(title: name, storyIds: picked,
                                                         coverStoryId: coverId)
             }
+            HighlightRevision.shared.bump()
             dismiss()
         } catch {
             // サーバーの断り文を出す（上限・アーカイブに無い など）
@@ -561,10 +562,12 @@ struct HighlightEditorView: View {
         saving = true
         do {
             try await environment.highlights.delete(id: existing.id)
+            HighlightRevision.shared.bump()
             dismiss()
         } catch where HighlightService.isGone(error) {
             // **もう無い（404）は消せたのと同じ。** サーバーは本体が無くても
             // 自分の一覧からは外してから 404 を返す（`highlights.ts` の `deleteHighlight`）
+            HighlightRevision.shared.bump()
             dismiss()
         } catch {
             message = HighlightService.failureMessage(

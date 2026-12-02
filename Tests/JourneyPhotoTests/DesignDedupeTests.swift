@@ -105,7 +105,7 @@ final class DesignDedupeTests: XCTestCase {
         let spot = try source("Features/Spots/SpotDetailParts.swift")
         XCTAssertTrue(spot.contains("JPSectionHeading(eyebrow: eyebrow, spoken: spoken, title: title, titleLineLimit: nil)"))
         let book = try source("Features/Trips/TripBookView.swift")
-        XCTAssertTrue(book.contains("JPSectionHeading(eyebrow: \"DAY"))
+        XCTAssertTrue(book.contains("JPSectionHeading(eyebrow: L(\"\\(day.number)日目\", \"DAY"))
     }
 
     // MARK: - 灰の面

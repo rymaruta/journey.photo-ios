@@ -67,6 +67,18 @@ final class PhotoDetailPullHolder: ObservableObject {
 /// - `timeline`: 印（`mark`）からの時刻（ms）の並び（2026-12-02 判断・回 2051 の事実取り）。画面を開いた・読み込みの始めと終わり・
 ///   字を打った・指が触れた・引き始め・最初と最後に動いた・離した、と、メインの流れが 33ms を超えて止まった所（`hitch<長さ>@<終わった時刻>`）。
 ///   アプリが止まって指の知らせが遅れたのか、指の知らせが遅れて届いたのか（アプリは空いていた）を見分ける
+///
+/// 2026-12-02 確かめ役（写真の格子から広がって開く・`PhotoZoom`）: 広がる動きの配線を UI テストで守るため、
+/// いちばん最近に窓へ載った写真の詳細の値を足した（`detailShown`）:
+/// - `zoom`: 格子のマスから広がって開いたか（1/0・`DetailPullCatcher.zoomSource`）
+/// - `source`: 閉じるときに縮んで戻るマスの写真の id（広がらない詳細は空）
+/// - `presented`: シート（や全画面）の中の詳細か（1/0・`PhotoZoom.holdsOtherPan`）
+/// - `held`: 見張りが待たせたほかの指の型の名前（`,` 区切り・拡大の移りの閉じる指を本当に止めているかを見る）
+/// - `trace`: 見張りへの問い合わせと、指の状態の移り（`|` 区切り・詳細が窓に載ってからの ms・2026-12-02 Mac の回 2094）。
+///   `<ms>:ask/<問い>/<こちらの指>/<相手の型>/n<相手の指の本数>/<答え 1/0>` と `<ms>:state/<指の型>/<状態>/n<指の本数>`。
+///   回 2094 で、つまむと移りが詳細を閉じたのに `held` が空だった。閉じる指の正体と、いつ何本の指で始まったかを数で見る
+/// - `ancestors`: 詳細が窓に載ったときに、送りの祖先（窓まで）に付いていた指の型と、付いていた部品の型（`,` 区切り）。
+///   問い合わせの来ない指も、状態の移りを `trace` に出す
 @MainActor  // 指の操作の受け手（メインスレッド）からだけ書く（2026-11-25 Swift 6）
 final class DetailPullProbe: ObservableObject {
     static let shared = DetailPullProbe()
@@ -121,6 +133,15 @@ final class DetailPullProbe: ObservableObject {
         if timeline.count > 40 { timeline.removeFirst(timeline.count - 40) }
         publish()
     }
+    private var zoom = false, source = "", presented = false
+    /// 見張りが待たせたほかの指の型の名前（UI テストの事実取り・2026-12-02 Mac の回 2085）
+    private var heldKinds: [String] = []
+    /// 指の問い合わせと状態の移り（`trace`）。多すぎると目印の値が長くなるので 120 件まで
+    private var traces: [String] = []
+    private var lastTrace = ""
+    private var traceStart: Date?
+    private var ancestorKinds: [String] = []
+    private static let traceLimit = 120
     /// 指が写真に触れた時の器の上端（窓の向き）
     private(set) var baseline: Double?
 
@@ -162,6 +183,43 @@ final class DetailPullProbe: ObservableObject {
 
     func pullCancelled() { cancels += 1; publish() }
 
+    /// 写真の詳細が窓に載った（積んだ次の詳細から戻ったときも）。広がって開いたか・戻るマス・シートの中か
+    func detailShown(zoom: Bool, source: String, presented: Bool) {
+        self.zoom = zoom
+        self.source = source
+        self.presented = presented
+        heldKinds = []
+        traces = []
+        lastTrace = ""
+        traceStart = Date()
+        ancestorKinds = []
+        publish()
+    }
+
+    /// 送りの祖先に付いていた指（`<指の型>@<部品の型>`）
+    func ancestors(_ kinds: [String]) {
+        ancestorKinds = kinds
+        publish()
+    }
+
+    /// 指の問い合わせ・状態の移りを1つ足す（同じ行が続くときは足さない）
+    func trace(_ entry: String) {
+        guard entry != lastTrace, traces.count < Self.traceLimit else { return }
+        lastTrace = entry
+        let start = traceStart ?? Date()
+        traceStart = start
+        traces.append("\(Int((Date().timeIntervalSince(start) * 1000).rounded())):\(entry)")
+        publish()
+    }
+
+    /// 見張りがほかの指を待たせた（型の名前。同じ名前は1回だけ）
+    func held(_ kind: String) {
+        let name = kind.split(separator: ".").last.map(String.init) ?? kind
+        guard !heldKinds.contains(name) else { return }
+        heldKinds.append(name)
+        publish()
+    }
+
     func pulled(dy: Double) {
         guard dy > pullMax + 0.5 else { return }
         pullMax = dy
@@ -188,12 +246,17 @@ final class DetailPullProbe: ObservableObject {
     }
 
     private func publish() {
-        value = "began=\(began);ended=\(ended);closes=\(closes);cancels=\(cancels);pullMax=\(Int(pullMax.rounded()))"
+        // 段ごとに分けて組む（1本の長い `+` の式は型検査が長くかかる）
+        let pull = "began=\(began);ended=\(ended);closes=\(closes);cancels=\(cancels);pullMax=\(Int(pullMax.rounded()))"
             + ";dropWhilePull=\(Int(dropWhilePull.rounded()));dropMax=\(Int(dropMax.rounded()))"
-            + ";endDy=\(Int(endDy.rounded()));endVyRaw=\(Int(endVyRaw.rounded()));endVy=\(Int(endVy.rounded()));endProj=\(Int(endProj.rounded()))"
-            + ";endCloses=\(endCloses ? 1 : 0);moves=\(moves);moveAgeMs=\(Int(moveAgeMs.rounded()));peakVy=\(Int(peakVy.rounded()))"
-            + ";hitchMs=\(Int(hitchMs.rounded()));hitchBeforeEndMs=\(Int(hitchBeforeEndMs.rounded()))"
+        let end = "endDy=\(Int(endDy.rounded()));endVyRaw=\(Int(endVyRaw.rounded()));endVy=\(Int(endVy.rounded()))"
+            + ";endProj=\(Int(endProj.rounded()));endCloses=\(endCloses ? 1 : 0)"
+        let moving = "moves=\(moves);moveAgeMs=\(Int(moveAgeMs.rounded()));peakVy=\(Int(peakVy.rounded()))"
+        let shown = "zoom=\(zoom ? 1 : 0);source=\(source);presented=\(presented ? 1 : 0)"
+            + ";held=\(heldKinds.joined(separator: ","));ancestors=\(ancestorKinds.joined(separator: ","));trace=\(traces.joined(separator: "|"))"
+        let hitch = "hitchMs=\(Int(hitchMs.rounded()));hitchBeforeEndMs=\(Int(hitchBeforeEndMs.rounded()))"
             + ";timeline=" + timeline.joined(separator: ",")
+        value = [pull, end, moving, hitch, shown].joined(separator: ";")
     }
 }
 
@@ -296,6 +359,18 @@ struct DetailPullCatcher: View {
     /// 離した（縦の量・縦の速さ）。取り消し（2本目の指・電話・画面を離れた）は `onCancel`
     var onEnd: (Double, Double) -> Void
     var onCancel: () -> Void
+    /// 格子のマスから広がって開いた詳細の、**縮んで戻るマスの写真の id**（`PhotoZoom`・2026-12-02 判断）。
+    /// 広がらない詳細（格子の外から開いた・iOS 17・動きを減らす設定）は nil。UI テストの目印にも出す（`DetailPullProbe`）
+    var zoomSource: String? = nil
+
+    /// **ほかの「下へ引いて閉じる」を止めるか**（広がって開いた詳細だけ・`zoomSource`）。
+    /// iOS 18 の拡大の移りは、自前の「下へ引いて閉じる」を持ち込む（画面のどこからでも・止めた指でも閉じる）。
+    /// こちらの決まり（写真の上の指だけ・止めて離した指では閉じない・打っている間は閉じない）を保つため、
+    /// 送りの祖先に付いた下へ引くパンは、こちらが「始めない」と決まるまで待たせ、下へ引く指では始めさせない。
+    /// 端からの戻る（`UIScreenEdgePanGestureRecognizer`）と送り（`UIScrollView`）のパンは止めない。
+    /// シートの中では、詳細を積んだナビゲーションの中のパンだけを止める（シートを下へ引いて閉じる指は止めない・
+    /// `PhotoZoom.holdsOtherPan`）
+    var holdsOtherPulls: Bool { zoomSource != nil }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -350,6 +425,35 @@ struct DetailPullPanHost: UIViewRepresentable {
         var handlers: DetailPullCatcher?
         private weak var probe: UIView?
         private weak var host: UIScrollView?
+        /// 下へ引く指を、ほかの「下へ引いて閉じる」（拡大の移りのパン）へ渡さないための見張り（`holdsOtherPulls`）。
+        /// 何もしない。写真の外（説明・コメント）の指も見て、下向きの1本の指で始まり、止める相手のほかとは同時に動く
+        private lazy var hold: UIPanGestureRecognizer = {
+            let hold = UIPanGestureRecognizer(target: self, action: #selector(holdMoved(_:)))
+            // 見張るだけ。下の部品（コメントの行・ボタン）への指を取り消さない
+            hold.cancelsTouchesInView = false
+            hold.delaysTouchesEnded = false
+            hold.delegate = self
+            return hold
+        }()
+
+        /// つまむ指を、拡大の移りの「つまんで閉じる」（`_UITransformGestureRecognizer`）へ渡さないための見張り
+        /// （`holdsOtherPulls`・2026-12-02 Mac の回 2085・2102）。広がって開いた詳細で写真をつまむと、つまむと地図
+        /// （`PinchToMapHero`）でなく、移りが詳細を閉じて格子へ戻っていた。何もしない。つまむ指で始まって最後まで失敗しないので、
+        /// これを待つ移りの指は始まらない。止める相手のほかとは同時に動く（つまむと地図の指はそのまま届く）
+        private lazy var pinchHold: UIPinchGestureRecognizer = {
+            let hold = UIPinchGestureRecognizer(target: self, action: #selector(holdMoved(_:)))
+            hold.cancelsTouchesInView = false
+            hold.delaysTouchesEnded = false
+            hold.delegate = self
+            return hold
+        }()
+
+        @objc private func holdMoved(_ hold: UIGestureRecognizer) { traceState(hold) }
+
+        private func isHold(_ recognizer: UIGestureRecognizer) -> Bool {
+            recognizer === hold || recognizer === pinchHold
+        }
+
         private lazy var pan: UIPanGestureRecognizer = {
             let pan = UIPanGestureRecognizer(target: self, action: #selector(handle(_:)))
             // 2本目の指も数える（1 にすると2本目を数えず、引いている途中のつまみを見分けられない）。
@@ -370,14 +474,36 @@ struct DetailPullPanHost: UIViewRepresentable {
             guard scroll !== host || pan.view !== scroll else { return }
             detach()
             scroll.addGestureRecognizer(pan)
+            scroll.addGestureRecognizer(hold)
+            scroll.addGestureRecognizer(pinchHold)
             host = scroll
             startProbeIfNeeded()
+            if PreviewSession.pullProbe {
+                DetailPullProbe.shared.detailShown(zoom: handlers?.zoomSource != nil, source: handlers?.zoomSource ?? "",
+                                                   presented: stack?.presentingViewController != nil)
+                watchAncestors(of: scroll)
+            }
+        }
+
+        /// 詳細を積んだナビゲーション（いちばん近い祖先の `UINavigationController`）
+        private var stack: UINavigationController? {
+            var responder: UIResponder? = host
+            while let current = responder {
+                if let controller = current as? UIViewController {
+                    return controller as? UINavigationController ?? controller.navigationController
+                }
+                responder = current.next
+            }
+            return nil
         }
 
         /// 外す。**引いている途中なら取り消しとして終える**（画面を離れたときにずらしを残さない）
         func detach() {
             if pan.state == .began || pan.state == .changed { handlers?.onCancel() }
             pan.view?.removeGestureRecognizer(pan)
+            hold.view?.removeGestureRecognizer(hold)
+            pinchHold.view?.removeGestureRecognizer(pinchHold)
+            unwatchAll()
             host = nil
             probeLink?.invalidate()
             probeLink = nil
@@ -412,6 +538,7 @@ struct DetailPullPanHost: UIViewRepresentable {
         private var lastMoveTime: CFTimeInterval = 0
 
         @objc private func handle(_ pan: UIPanGestureRecognizer) {
+            traceState(pan)
             guard let handlers else { return }
             // 量と速さは窓の向きで取る（写真の枠は指に付いて動き・縮むので、枠の向きで取ると量が狂う）
             let move = pan.translation(in: nil)
@@ -456,6 +583,16 @@ struct DetailPullPanHost: UIViewRepresentable {
 
         /// 写真の枠の中で始まった指だけ（説明・コメントの上の指には関わらない）
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            if gestureRecognizer === pinchHold { return handlers?.holdsOtherPulls == true && probe?.window != nil }
+            if gestureRecognizer === hold {
+                guard handlers?.holdsOtherPulls == true, let probe, probe.window != nil else { return false }
+                // UI テストの事実取り: 写真の外（説明・コメント）の指でも器の下がりを数える（シートが下がったか）。
+                // 写真の上の指は下の写真を引く指（`pan`）が数える
+                if PreviewSession.pullProbe, !probe.bounds.contains(touch.location(in: probe)), let top = hostTop {
+                    DetailPullProbe.shared.touchDown(top: top)
+                }
+                return true
+            }
             guard gestureRecognizer === pan, let probe, probe.window != nil, handlers?.isEnabled == true else {
                 return false
             }
@@ -465,6 +602,20 @@ struct DetailPullPanHost: UIViewRepresentable {
         }
 
         func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            let begins = shouldBegin(gestureRecognizer)
+            traceAsk("begin", gestureRecognizer, nil, begins)
+            return begins
+        }
+
+        private func shouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            if gestureRecognizer === pinchHold { return handlers?.holdsOtherPulls == true }
+            if gestureRecognizer === hold {
+                var move = hold.translation(in: nil)
+                if move == .zero { move = hold.velocity(in: nil) }
+                // 1本の指のときだけ（2本指のつまむと地図 `PinchToMapHero` には関わらない・写真を引く指と同じ）
+                return handlers?.holdsOtherPulls == true && hold.numberOfTouches <= 1
+                    && PhotoZoom.holdsPull(dx: Double(move.x), dy: Double(move.y))
+            }
             guard gestureRecognizer === pan, let handlers, let host else { return true }
             guard handlers.isEnabled, pan.numberOfTouches <= 1 else { return false }
             var move = pan.translation(in: nil)
@@ -477,7 +628,130 @@ struct DetailPullPanHost: UIViewRepresentable {
         /// 縦の送りは、こちらが「始めない」と決まってから（上へ払う指は送りへ・下へ引く指はこちらへ）
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
                                shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer) -> Bool {
-            gestureRecognizer === pan && otherGestureRecognizer === host?.panGestureRecognizer
+            let answer: Bool
+            if gestureRecognizer === pan && otherGestureRecognizer === host?.panGestureRecognizer {
+                answer = true
+            } else {
+                // 拡大の移りの「下へ引いて閉じる」は、こちら（写真を引く指・見張り）が始めないと決まるまで待つ（`holdsOtherPulls`）
+                answer = (gestureRecognizer === pan || isHold(gestureRecognizer)) && holdsBack(otherGestureRecognizer)
+            }
+            traceAsk("failBy", gestureRecognizer, otherGestureRecognizer, answer)
+            return answer
+        }
+
+        /// 何も待たない（UI テストの事実取りで、問い合わせが来た相手を記録するためだけに置く）
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                               shouldRequireFailureOf otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+            traceAsk("requires", gestureRecognizer, otherGestureRecognizer, false)
+            return false
+        }
+
+        /// 見張りは、止める相手（`holdsBack`）のほかとは同時に動く。送りの伸び・写真を引く動き・
+        /// シートを下へ引いて閉じる指は今までどおり（見張りが先に始まっても、ほかを取り消さない）
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                               shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+            let answer = isHold(gestureRecognizer) && !holdsBack(otherGestureRecognizer)
+            traceAsk("simul", gestureRecognizer, otherGestureRecognizer, answer)
+            return answer
+        }
+
+        /// 待たせるほかの指: 送りの祖先に付いた、端からの戻るでも送りでもない指（拡大の移りの閉じる指）。
+        /// 1本ならパン（下へ引いて閉じる）、2本ならパンでない指も（つまんで閉じる）。SwiftUI の指（つまむと地図・2回押し）は止めない。
+        /// 決まりは `PhotoZoom.holdsKind` と `PhotoZoom.holdsOtherPan`
+        private func holdsBack(_ other: UIGestureRecognizer) -> Bool {
+            guard handlers?.holdsOtherPulls == true, other !== pan, !isHold(other),
+                  let view = other.view, let host else { return false }
+            let twoFingers = other.numberOfTouches >= 2
+            let kind = PhotoZoom.holdsKind(touches: other.numberOfTouches, pan: other is UIPanGestureRecognizer,
+                                           edgePan: other is UIScreenEdgePanGestureRecognizer,
+                                           onScrollView: view is UIScrollView,
+                                           swiftUI: Self.isSwiftUI(other))
+            guard kind else { return false }
+            let stack = self.stack
+            let holds = PhotoZoom.holdsOtherPan(aboveDetail: host.isDescendant(of: view),
+                                                presented: stack?.presentingViewController != nil,
+                                                insideStack: stack.map { view.isDescendant(of: $0.view) } ?? false,
+                                                twoFingers: twoFingers)
+            if holds, PreviewSession.pullProbe { DetailPullProbe.shared.held(NSStringFromClass(type(of: other))) }
+            return holds
+        }
+
+        /// SwiftUI の指か（型の名前か、型の入っている部品が SwiftUI）。つまむと地図・2回押しの指を待たせないため
+        private static func isSwiftUI(_ recognizer: UIGestureRecognizer) -> Bool {
+            NSStringFromClass(type(of: recognizer)).contains("SwiftUI")
+                || Bundle(for: type(of: recognizer)).bundlePath.contains("SwiftUI.framework")
+        }
+
+        // MARK: UI テストの事実取り: 指の問い合わせと状態の移り（`DetailPullProbe.trace`・2026-12-02 Mac の回 2094）
+
+        /// 問い合わせが来た相手の指（状態の移りを見るため、こちらを的に足したもの）。外すときに的を外す
+        private var watched: [ObjectIdentifier: WeakRecognizer] = [:]
+
+        private final class WeakRecognizer {
+            weak var recognizer: UIGestureRecognizer?
+            init(_ recognizer: UIGestureRecognizer) { self.recognizer = recognizer }
+        }
+
+        private func traceName(_ recognizer: UIGestureRecognizer) -> String {
+            if recognizer === pan { return "pan" }
+            if recognizer === hold { return "hold" }
+            if recognizer === pinchHold { return "pinchHold" }
+            let name = NSStringFromClass(type(of: recognizer))
+            return name.split(separator: ".").last.map(String.init) ?? name
+        }
+
+        private func traceAsk(_ question: String, _ mine: UIGestureRecognizer, _ other: UIGestureRecognizer?, _ answer: Bool) {
+            guard PreviewSession.pullProbe else { return }
+            let touches = (other ?? mine).numberOfTouches
+            DetailPullProbe.shared.trace("ask/\(question)/\(traceName(mine))/\(other.map(traceName) ?? "-")/n\(touches)/\(answer ? 1 : 0)")
+            if let other { watch(other) }
+        }
+
+        /// 相手の指の状態の移りを受ける（的を足すだけ。相手の動きは変えない）
+        private func watch(_ recognizer: UIGestureRecognizer) {
+            let key = ObjectIdentifier(recognizer)
+            guard watched[key]?.recognizer == nil else { return }
+            recognizer.addTarget(self, action: #selector(watchedMoved(_:)))
+            watched[key] = WeakRecognizer(recognizer)
+        }
+
+        /// 送りの祖先（窓まで）に付いた指を全部見る（問い合わせの来ない指も状態の移りを出す）
+        private func watchAncestors(of scroll: UIScrollView) {
+            var kinds: [String] = []
+            var view = scroll.superview
+            while let current = view {
+                let viewName = NSStringFromClass(type(of: current)).split(separator: ".").last.map(String.init) ?? ""
+                for recognizer in current.gestureRecognizers ?? [] {
+                    kinds.append("\(traceName(recognizer))@\(viewName)")
+                    watch(recognizer)
+                }
+                view = current.superview
+            }
+            DetailPullProbe.shared.ancestors(kinds)
+        }
+
+        private func unwatchAll() {
+            for box in watched.values {
+                box.recognizer?.removeTarget(self, action: #selector(watchedMoved(_:)))
+            }
+            watched = [:]
+        }
+
+        @objc private func watchedMoved(_ recognizer: UIGestureRecognizer) { traceState(recognizer) }
+
+        private func traceState(_ recognizer: UIGestureRecognizer) {
+            guard PreviewSession.pullProbe else { return }
+            let state: String
+            switch recognizer.state {
+            case .possible: state = "possible"
+            case .began: state = "began"
+            case .changed: state = "changed"
+            case .ended: state = "ended"
+            case .cancelled: state = "cancelled"
+            case .failed: state = "failed"
+            @unknown default: state = "other"
+            }
+            DetailPullProbe.shared.trace("state/\(traceName(recognizer))/\(state)/n\(recognizer.numberOfTouches)")
         }
     }
 }

@@ -72,17 +72,23 @@ final class MedalViewerTests: JPUITestCase {
 
         // × が画面（窓）の中にあり、押せること（owner の絵では画面の外へ押し出されていた）
         let window = app.windows.firstMatch.frame
-        let frame = closeButton.frame
-        let inside = window.contains(frame)
+        // 2026-12-02 判断（Mac run 2069）: × は 2026-11-14 から角の当たり（`cornerTapArea(.topTrailing)`）を持ち、読み上げの枠は
+        // 当たりの形（右と上へ 60pt 四方）になる。run 2069 は枠 (384, 62, 60, 52) で、見た目の × は左下の 44 四方（右端 428）なのに、
+        // 当たりの右の張り出し 16pt で窓（幅 440）の外と言っていた。`CornerTapArea` の注記どおり、見た目の枠で比べる
+        let hit = closeButton.frame
+        let visual = CGRect(x: hit.minX, y: hit.maxY - min(hit.height, 44), width: min(hit.width, 44), height: min(hit.height, 44))
+        let frame = visual
+        let inside = window.contains(visual)
         note("\(tag)-×の位置", "window=\(window) close=\(frame) inside=\(inside) hittable=\(closeButton.isHittable)")
         XCTAssertTrue(inside, "\(tag): × が画面の外にある（\(frame) / 画面 \(window)）")
         XCTAssertTrue(closeButton.isHittable, "\(tag): × が押せない")
         // 説明の文が画面の幅の中に収まっている（折り返さず右端で切れていた）
-        let hint = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '指で横に払うと'")).firstMatch
-        if hint.exists {
-            note("\(tag)-説明の位置", "hint=\(hint.frame)")
-            XCTAssertTrue(window.contains(hint.frame), "\(tag): 説明の文が画面からはみ出している")
-        }
+        // 2026-12-02: 説明の文は「横にスワイプすると裏返ります。」（「払う」をやめた）。見つからなければ落とす
+        // （前は見つからないと黙って飛ばしていて、言葉が変わっても確かめが抜けたことに気づけなかった）
+        let hint = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '横にスワイプすると'")).firstMatch
+        XCTAssertTrue(hint.waitForExistence(timeout: 5), "\(tag): 説明の文「横にスワイプすると…」が無い")
+        note("\(tag)-説明の位置", "hint=\(hint.frame)")
+        XCTAssertTrue(window.contains(hint.frame), "\(tag): 説明の文が画面からはみ出している")
 
         let coin = element(app, "medalViewer.coin")
         switch close {

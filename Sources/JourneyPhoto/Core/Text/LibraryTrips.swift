@@ -462,9 +462,9 @@ enum LibraryTrips {
         L("\(count)枚で投稿をつくる", count == 1 ? "Make a post with 1 photo" : "Make a post with \(count) photos")
     }
 
-    /// 日の眉ラベル「DAY 1 · 9.12 · 京都市」。地名が引けなければ「DAY 1 · 9.12」
+    /// 日の眉ラベル「1日目　9.12　京都市」。地名が引けなければ「1日目　9.12」（英語の表示は「DAY 1」。2026-12-02 判断）
     static func dayLabel(_ day: LibraryTrip.Day, place: String?) -> String {
-        let head = "DAY \(day.number)\u{2002}\(day.month).\(day.day)"
+        let head = L("\(day.number)日目", "DAY \(day.number)") + "\u{2002}\(day.month).\(day.day)"
         guard let place, !place.isEmpty else { return head }
         return "\(head)\u{2002}\(place)"
     }

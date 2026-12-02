@@ -1135,9 +1135,8 @@ struct TrunkGachaOpenView: View {
         return VStack(spacing: 0) {
             HStack(spacing: 6) {
                 TrunkRarityMark(rarity: part.rarity, size: 9)
-                Text(TrunkGachaText.eyebrow(part))
+                Text(eyebrow: TrunkGachaText.eyebrow(part))
                     .font(JPFont.eyebrow)
-                    .tracking(11 * 0.12)
                     .foregroundStyle(WebTheme.accent)
             }
             .padding(.top, 8)

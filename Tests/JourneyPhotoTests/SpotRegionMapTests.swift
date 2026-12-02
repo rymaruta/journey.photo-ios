@@ -325,7 +325,7 @@ final class SpotRegionMapTests: XCTestCase {
         // 画面を離れたら、なぞっている地方を探すの画面からも消す（スクロールが止まったまま残らない）
         XCTAssertTrue(view.contains(".onDisappear { tracing = nil }"))
         // 読み上げ: 「地方」と言う・ダブルタップはいまの地方の一覧へ（地図の真ん中を押して選ばない）
-        XCTAssertTrue(view.contains("上下に払うと地方を替えられます"))
+        XCTAssertTrue(view.contains("上下にスワイプすると地方を替えられます"))
         XCTAssertFalse(view.contains("区分を替えられます"))
         XCTAssertTrue(view.contains(".accessibilityAction { onActivate() }"))
         let section = try source("Features/Search/SearchSpotIndexSection.swift")
@@ -504,14 +504,14 @@ final class SpotRegionMapTests: XCTestCase {
         XCTAssertTrue(section.contains("openArea = areas.first { $0.id == chosen }?.scope ?? .all"),
                       "何も選んでいないときの読み上げのダブルタップの行き先が無い")
         // 写真: 先頭の「全国」チップ（何も選んでいない形）・札は全国の県
-        XCTAssertTrue(section.contains("selected: selected == nil) {\n                    region = nil\n                }\n                .accessibilityIdentifier(\"search.spotIndex.region.all\")"))
-        XCTAssertTrue(section.contains("ForEach(selected?.cards ?? SpotPrefectureIndex.nationalCards(groups)) { card in"))
+        XCTAssertTrue(section.contains("selected: selected == nil && world == nil) {\n                    region = nil\n                }\n                .accessibilityIdentifier(\"search.spotIndex.region.all\")"))
+        XCTAssertTrue(section.contains("ForEach(world?.cards ?? selected?.cards ?? SpotPrefectureIndex.nationalCards(groups)) { card in"))
         // 地図のときはチップを出さない
         let strip = try XCTUnwrap(section.range(of: "private func strip(")).upperBound
         let stripBody = String(section[strip...].prefix(600))
-        XCTAssertTrue(stripBody.contains("mapRow(selected, map: map)\n                    .frame(height: Self.mapHeight)\n            } else {\n                regionChips(selected)\n                cardsRow(selected)"))
+        XCTAssertTrue(stripBody.contains("mapRow(selected, map: map)\n                    .frame(height: Self.mapHeight)\n            } else {\n                regionChips(selected, world: world)\n                cardsRow(selected, world: world)"))
         // 探すの画面は、出ている札（全国のときも）の表紙だけを読む
         let search = try source("Features/Search/SearchView.swift")
-        XCTAssertTrue(search.contains("SpotPrefectureIndex.coverNeeds(region: spotRegion, in: spotGroups)"))
+        XCTAssertTrue(search.contains("SpotPrefectureIndex.coverNeeds(region: spotRegion, in: spotGroups, world: spotWorldGroups)"))
     }
 }

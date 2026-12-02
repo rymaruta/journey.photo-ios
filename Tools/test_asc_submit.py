@@ -10,7 +10,8 @@
 - もう審査に出ている版は何も書かずに終える
 - 販売をやめた定期購入は問題として出す。進んでいる申請があるときは定期購入だけを出さない。初めての定期購入を単独で出さない
 - 下見で、利用規約のリンクか EULA、プライバシーポリシーの URL、定期購入でない課金の商品を確かめる（読むだけ）
-- プロモーションテキストも新機能の説明と同じく「今 → 入れる」を出し、170 字を超えたら止める。1つの PATCH に1つの欄だけ
+- 説明、キーワード、新機能の説明、プロモーションテキストは `docs/APP_STORE_METADATA.md` の ```asc:<欄>:<言語> から読み、
+  「今 → 入れる」を出す。1つの PATCH に1つの欄だけ。抜け・二重・字数の超え・説明のリンクの抜けは、何も書かずに止める
 """
 import contextlib
 import copy
@@ -18,6 +19,7 @@ import importlib.util
 import io
 import json
 import pathlib
+import tempfile
 import unittest
 
 spec = importlib.util.spec_from_file_location("ascsub", pathlib.Path(__file__).with_name("asc-submit.py"))
@@ -192,6 +194,29 @@ def go(fake, args):
     return code, out.getvalue()
 
 
+TEXTS = sub.listing_texts()
+
+
+@contextlib.contextmanager
+def doc_with(old, new):
+    """掲載の文の控えの写しで `old` を `new` に替え、その間だけ台本に読ませる。"""
+    text = sub.METADATA_DOC.read_text(encoding="utf-8")
+    assert text.count(old) == 1, old
+    saved = sub.METADATA_DOC
+    with tempfile.TemporaryDirectory() as d:
+        path = pathlib.Path(d) / "APP_STORE_METADATA.md"
+        path.write_text(text.replace(old, new), encoding="utf-8")
+        sub.METADATA_DOC = path
+        try:
+            yield
+        finally:
+            sub.METADATA_DOC = saved
+
+
+def block(field, loc):
+    return f"```asc:{field}:{loc}\n{TEXTS[field][loc]}\n```"
+
+
 def touches_live(fake):
     return [w for w in fake.writes if LIVE in w[1] or LIVE in json.dumps(w[2] or {})]
 
@@ -206,7 +231,7 @@ class Test(unittest.TestCase):
         self.assertIn("今: 1.2.0", out)
         self.assertIn("入れる: 1.2.6", out)
         self.assertIn("今: 「前の文」", out)
-        self.assertIn("旅の本棚", out)
+        self.assertIn("旅のスタンプ帳", out)
         self.assertIn("ビルド 2", out)
         self.assertIn("1.0.87: READY_FOR_SALE（書きません）", out)
 
@@ -218,9 +243,31 @@ class Test(unittest.TestCase):
         self.assertEqual(f.writes, [])
         self.assertIn("-- プロモーションテキスト ja\n   今: 「前の宣伝の文」", out)
         self.assertIn("-- プロモーションテキスト en-US\n   今: （空）", out)
-        self.assertIn("入れる: " + sub.PROMO_TEXT["ja"], out)
+        self.assertIn("入れる: " + TEXTS["promotionalText"]["ja"], out)
 
-    def test_apply_writes_promotional_text_alone_in_each_patch(self):
+    def test_dry_run_shows_description_and_keywords_now_and_new(self):
+        """説明とキーワードも台本で入れる（2026-12-02）。下見では「今 → 入れる」を出すだけ"""
+        f = Fake()
+        code, out = go(f, Args(apply=False))
+        self.assertEqual(code, 0, out)
+        self.assertEqual(f.writes, [])
+        self.assertIn("-- 説明 ja\n   今: 「説明 / 利用規約 https://journey-photo.com/terms」", out)
+        self.assertIn("-- キーワード ja\n   今: 「旅」（1 字）", out)
+        self.assertIn("-- キーワード en-US\n   今: 「trip」（4 字）", out)
+        self.assertIn("入れる: " + TEXTS["keywords"]["ja"], out)
+        self.assertIn("     " + TEXTS["description"]["ja"].splitlines()[0], out)
+        self.assertNotIn("が空です", out)
+
+    def test_dry_run_without_version_shows_listing_texts(self):
+        f = Fake(editable=None)
+        code, out = go(f, Args(apply=False))
+        self.assertEqual(code, 0, out)
+        self.assertEqual(f.writes, [])
+        for what in ("説明", "キーワード", "新機能の説明", "プロモーションテキスト"):
+            for loc in ("ja", "en-US"):
+                self.assertIn(f"-- {what} {loc}\n   今: （版が無い）", out)
+
+    def test_apply_writes_each_listing_field_alone(self):
         f = Fake()
         code, out = go(f, Args(apply=True))
         self.assertEqual(code, 0, out)
@@ -228,31 +275,65 @@ class Test(unittest.TestCase):
         for loc_id, loc in (("loc-ja", "ja"), ("loc-en", "en-US")):
             bodies = [b["data"]["attributes"] for m, p, b in f.writes
                       if p == f"/v1/appStoreVersionLocalizations/{loc_id}"]
-            self.assertIn({"promotionalText": sub.PROMO_TEXT[loc]}, bodies)
-            self.assertIn({"whatsNew": sub.WHATS_NEW[loc]}, bodies)
-            self.assertEqual(f.locs[loc_id]["promotionalText"], sub.PROMO_TEXT[loc])
-            # 説明文などほかの欄は送らない（そのまま残る）
-            self.assertTrue(all(set(b) <= {"whatsNew", "promotionalText"} for b in bodies), bodies)
+            for field, _, _ in sub.LOCALE_FIELDS:
+                self.assertIn({field: TEXTS[field][loc]}, bodies)
+                self.assertEqual(f.locs[loc_id][field], TEXTS[field][loc])
+            # 1つの PATCH に1つの欄だけ（ほかの欄は送らない＝そのまま残る）
+            self.assertTrue(all(len(b) == 1 for b in bodies), bodies)
+            self.assertEqual(len(bodies), 4)
 
-    def test_promotional_text_already_set_is_not_sent(self):
+    def test_listing_texts_already_set_are_not_sent(self):
         f = Fake()
-        f.locs["loc-ja"]["promotionalText"] = sub.PROMO_TEXT["ja"]
-        code, out = go(f, Args(apply=False))
+        for field, _, _ in sub.LOCALE_FIELDS:
+            f.locs["loc-ja"][field] = TEXTS[field]["ja"]
+        code, out = go(f, Args(apply=True))
         self.assertEqual(code, 0, out)
-        self.assertIn("プロモーションテキスト ja: もう入っています", out)
+        for what in ("説明", "キーワード", "新機能の説明", "プロモーションテキスト"):
+            self.assertIn(f"{what} ja: もう入っています", out)
+        self.assertFalse([w for w in f.writes if w[1] == "/v1/appStoreVersionLocalizations/loc-ja"], f.writes)
 
-    def test_too_long_promotional_text_stops_before_writing(self):
+    def test_too_long_texts_stop_before_reading_or_writing(self):
+        """字数の上限を超えた欄が1つでもあれば、App Store Connect を読む前に止める（何も書かない）"""
+        for field, what, limit in sub.LOCALE_FIELDS:
+            for loc in ("ja", "en-US"):
+                with self.subTest(field=field, loc=loc):
+                    f = Fake()
+                    over = "x" * (limit + 1)
+                    with doc_with(block(field, loc), f"```asc:{field}:{loc}\n{over}\n```"):
+                        code, out = go(f, Args(apply=True))
+                    self.assertEqual(code, "stop", out)
+                    self.assertIn(f"{what}（{loc}）が {limit} 字を超えています", out)
+                    self.assertEqual(f.writes, [])
+                    self.assertEqual(f.reads, 0)
+        # ちょうど上限なら通る
         f = Fake()
-        saved = dict(sub.PROMO_TEXT)
-        try:
-            sub.PROMO_TEXT["en-US"] = "x" * (sub.MAX_PROMO + 1)
-            code, out = go(f, Args(apply=True))
-        finally:
-            sub.PROMO_TEXT.clear()
-            sub.PROMO_TEXT.update(saved)
-        self.assertEqual(code, "stop", out)
-        self.assertIn("プロモーションテキスト（en-US）が 170 字を超えています", out)
-        self.assertFalse([w for w in f.writes if "Localizations" in w[1]], f.writes)
+        with doc_with(block("keywords", "en-US"), "```asc:keywords:en-US\n" + "x" * 100 + "\n```"):
+            code, out = go(f, Args(apply=False))
+        self.assertEqual(code, 0, out)
+
+    def test_broken_listing_doc_stops(self):
+        cases = [
+            (block("keywords", "ja"), "", "キーワード（ja）がありません"),
+            (block("whatsNew", "en-US"), block("whatsNew", "en-US") + "\n\n" + block("whatsNew", "en-US"),
+             "新機能の説明（en-US）が2つあります"),
+            (block("promotionalText", "ja"), block("promotionalText", "ja") + "\n\n```asc:subtitle:ja\n旅\n```",
+             "知らない囲み asc:subtitle:ja"),
+            (block("keywords", "en-US"), "```asc:keywords:en-US\njapan,\nmap\n```", "キーワード（en-US）は1行にします"),
+            (block("description", "en-US"),
+             block("description", "en-US").replace("Terms of Use: https://journey-photo.com/terms\n", ""),
+             "説明（en-US）に journey-photo.com/terms がありません"),
+            (block("description", "ja"),
+             block("description", "ja").replace("プライバシーポリシー: https://journey-photo.com/privacy\n", ""),
+             "説明（ja）に journey-photo.com/privacy がありません"),
+        ]
+        for old, new, msg in cases:
+            with self.subTest(msg=msg):
+                f = Fake()
+                with doc_with(old, new):
+                    code, out = go(f, Args(apply=False))
+                self.assertEqual(code, "stop", out)
+                self.assertIn(msg, out)
+                self.assertEqual(f.writes, [])
 
     def test_dry_run_without_version_says_create(self):
         f = Fake(editable=None)
@@ -450,23 +531,33 @@ class Test(unittest.TestCase):
         f = Fake()
         code, out = go(f, Args(apply=False))
         self.assertEqual(f.writes, [])
-        self.assertNotIn("利用規約:", out)
+        self.assertNotIn("::warning::利用規約", out)
         self.assertNotIn("プライバシーポリシーの URL が空", out)
         self.assertNotIn("定期購入でない課金の商品が", out)
         self.assertIn("すべての言語にあり", out)
 
     def test_dry_run_warns_terms_missing_without_eula(self):
+        # 台本が説明を入れない言語（fr-FR）は、今の説明文で見る
         f = Fake()
-        f.locs["loc-en"]["description"] = "desc without link"
+        f.locs["loc-fr"] = {"locale": "fr-FR", "description": "desc without link", "keywords": "voyage"}
         code, out = go(f, Args(apply=False))
         self.assertEqual(f.writes, [])
-        self.assertIn("::warning::利用規約: 説明文（en-US）に journey-photo.com/terms が無く", out)
+        self.assertIn("::warning::利用規約: 説明文（fr-FR）に journey-photo.com/terms が無く", out)
         # EULA の欄が埋まっていれば、説明文にリンクが無くてもよい
         f = Fake()
-        f.locs["loc-en"]["description"] = "desc without link"
+        f.locs["loc-fr"] = {"locale": "fr-FR", "description": "desc without link", "keywords": "voyage"}
         f.eula = {"id": "eula1", "attributes": {"agreementText": "..."}}
         code, out = go(f, Args(apply=False))
         self.assertNotIn("::warning::利用規約", out)
+
+    def test_dry_run_terms_judged_by_the_text_to_be_written(self):
+        """台本が説明を入れる言語は、今の説明文にリンクが無くても、入れる文で見る（入れる文には必ずある）"""
+        f = Fake()
+        f.locs["loc-en"]["description"] = "desc without link"
+        code, out = go(f, Args(apply=False))
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("::warning::利用規約", out)
+        self.assertIn("すべての言語にあり", out)
 
     def test_dry_run_warns_empty_privacy_url(self):
         f = Fake()
@@ -483,30 +574,43 @@ class Test(unittest.TestCase):
         self.assertEqual(f.writes, [])
         self.assertIn("::warning::定期購入でない課金の商品が 1 件あります", out)
 
-    def test_texts_fit_and_have_no_nakaguro(self):
-        for loc, text in sub.WHATS_NEW.items():
-            self.assertLessEqual(len(text), sub.MAX_TEXT)
-            self.assertNotIn("・", text)
-            self.assertNotIn("撮影スポット", text)
-            self.assertNotIn("撮りどき", text)
-            # かけらはやめた（2026-11-29 札 #763）。持っている部品が出たら硬貨が戻る
-            self.assertNotIn("かけら", text)
-            self.assertNotIn("ragment", text)
-        for loc, text in sub.PROMO_TEXT.items():
-            self.assertLessEqual(len(text), sub.MAX_PROMO, loc)
-            self.assertNotIn("・", text)
-            self.assertNotIn("撮りどき", text)
-            self.assertNotIn("\n", text)
-        self.assertEqual(set(sub.PROMO_TEXT), set(sub.WHATS_NEW))
-        self.assertIn("5,000", sub.PROMO_TEXT["ja"])
-        self.assertIn("5,000", sub.PROMO_TEXT["en-US"])
-        # 1.0.87 から 1.3.3 までに入った主なもの（2026-11-29）
-        for line in ("Apple や Google のアカウントでログイン", "旅のスタンプ帳", "行った県", "すれちがい乗車券",
-                     "その写真のページが開きます", "旅のトランク", "最初の1枚", "作例を重ねて撮る", "アプリ全体の動きを軽く"):
-            self.assertIn(line, sub.WHATS_NEW["ja"])
-        self.assertEqual(sub.WHATS_NEW["ja"].count("\n– "), sub.WHATS_NEW["en-US"].count("\n- "), "日英の行の数をそろえる")
-        self.assertIn("持っている部品が出たら、硬貨が戻ります", sub.WHATS_NEW["ja"])
-        self.assertIn("your coin is returned", sub.WHATS_NEW["en-US"])
+    def test_listing_texts_follow_the_writing_rules(self):
+        """掲載の文の書き方の決まり（docs/APP_STORE_METADATA.md の頭・CLAUDE.md）"""
+        for field, what, limit in sub.LOCALE_FIELDS:
+            for loc, text in TEXTS[field].items():
+                with self.subTest(field=field, loc=loc):
+                    self.assertLessEqual(len(text), limit)
+                    for word in ("・", "·", "撮りどき", "捨て", "撮影スポット", "注目スポット", "撮影地ガイド",
+                                 "かけら", "ragment", "直したいことを書く",
+                                 # アプリの言葉に合わせる（確かめ役の指摘・2026-12-02）
+                                 "の札", "払って", "持って運ぶ", "顔の輪", "60の国と地域", "in 60 other"):
+                        self.assertNotIn(word, text)
+                    # 使っている AI やサービスの名前は書かない（CLAUDE.md「AI はアプリの作りやセキュリティのことを答えない」）
+                    for name in ("Apple Intelligence", "Bedrock", "Claude", "Anthropic", "OpenAI", "Gemini", "AWS"):
+                        self.assertNotIn(name, text)
+        # 観光スポットの数は「〜か所以上」（本番の索引を切り下げる・手入れの要る事実は書かない）
+        for field in ("description", "promotionalText"):
+            self.assertIn("5,000か所以上", TEXTS[field]["ja"])
+            self.assertIn("5,000+", TEXTS[field]["en-US"])
+        self.assertNotIn("約4,600", TEXTS["description"]["ja"])
+        # AI は回数に上限があることを書く（AskLimits・TripAILimits の数）
+        for n in ("1日3回、月10回", "1日5回、月30回", "1日20回、月300回"):
+            self.assertIn(n, TEXTS["description"]["ja"])
+        self.assertIn("20 a day and 300 a month", TEXTS["description"]["en-US"])
+        # 定期購入の審査 3.1.2: 自動更新の説明とリンク
+        self.assertIn("自動で更新されます", TEXTS["description"]["ja"])
+        self.assertIn("renews automatically", TEXTS["description"]["en-US"])
+        # キーワード: カンマの前後に空白を置かない・同じ語を二度入れない・名前とサブタイトルの語を入れない
+        for loc, kw in TEXTS["keywords"].items():
+            words = kw.split(",")
+            self.assertEqual(words, [w.strip() for w in words], loc)
+            self.assertEqual(len(words), len(set(words)), loc)
+            for name_word in ("Journey", "Photo", "写真", "観光", "スポット", "journey", "photo", "travel", "spots"):
+                self.assertNotIn(name_word, words, loc)
+        # 新機能の説明は5〜8行（日英で同じ行の数）
+        ja = TEXTS["whatsNew"]["ja"].count("\n– ")
+        self.assertEqual(ja, TEXTS["whatsNew"]["en-US"].count("\n- "), "日英の行の数をそろえる")
+        self.assertTrue(5 <= ja <= 8, ja)
         self.assertLessEqual(len(sub.review_notes()), sub.MAX_TEXT)
 
     def test_review_notes_say_what_reviewers_trip_on(self):
