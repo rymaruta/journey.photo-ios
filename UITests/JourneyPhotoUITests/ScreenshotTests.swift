@@ -3893,10 +3893,11 @@ final class ScreenshotTests: JPUITestCase {
         XCTAssertFalse(onScreen(anyRow), "閉じた見出しの下に行が出ている")
         shoot(app, "11l-観光スポットの一覧（全国・見出しを閉じた形）")
 
-        // 「海外」のチップ（地方のチップの最後）。見えるまでチップの列を横に送る（列の高さの所を指でなぞる）
-        let abroad = app.buttons.matching(NSPredicate(format: "identifier == 'spotIndex.jump' AND label == '海外'")).firstMatch
+        // 海外の地域のチップ（日本の地方のチップの右・ヨーロッパが先。2026-12-02 まで「海外」1つだった）。
+        // 見えるまでチップの列を横に送る（列の高さの所を指でなぞる）。押すと、その地域の最初の国の見出しへ跳ぶ
+        let abroad = app.buttons.matching(NSPredicate(format: "identifier == 'spotIndex.jump' AND label == 'ヨーロッパ'")).firstMatch
         let chipRow = app.buttons.matching(identifier: "spotIndex.jump").firstMatch
-        guard abroad.waitForExistence(timeout: 5), chipRow.exists else { return unreached(app, "海外のチップ") }
+        guard abroad.waitForExistence(timeout: 5), chipRow.exists else { return unreached(app, "ヨーロッパのチップ") }
         let rowY = chipRow.frame.midY / max(app.windows.firstMatch.frame.height, 1)
         var slides = 0
         while !onScreen(abroad), slides < 8 {
@@ -3906,7 +3907,7 @@ final class ScreenshotTests: JPUITestCase {
             slides += 1
         }
         guard onScreen(abroad), let country = abroad.value as? String, !country.isEmpty else {
-            return unreached(app, "海外のチップ（押せない）")
+            return unreached(app, "ヨーロッパのチップ（押せない）")
         }
         abroad.tap()
         Thread.sleep(forTimeInterval: 2)
