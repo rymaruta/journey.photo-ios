@@ -43,11 +43,12 @@ enum SearchScope: String, CaseIterable, Identifiable {
 
     /// 検索欄の案内。人を探しているときは人向けに。
     /// 2026-11-15 判断（札 #623）: 文で探せる（「京都 紅葉 夜」→ 京都、秋、夜）と分かる例にした。
-    /// 前は「写真を検索（題、説明、タグなど）」で、文を打てることが見て分からなかった
+    /// 前は「写真を検索（題、説明、タグなど）」で、文を打てることが見て分からなかった。
+    /// 2026-12-02 判断（札 #797・案A の模型）: 打つと候補が段に分かれて出る（場所、観光スポット、人）ので、何で探せるかを言う
     var prompt: String {
         switch self {
         case .people: return L("人を検索（名前）", "Search people")
-        default: return L("例: 京都 紅葉 夜", "e.g. Kyoto autumn night")
+        default: return L("場所、観光スポット、人", "Places, spots, people")
         }
     }
 

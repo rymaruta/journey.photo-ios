@@ -1542,6 +1542,8 @@ final class CriticalFlowTests: JPUITestCase {
     /// もう一度押すと「元に戻す」（確かめのダイアログは出さない）
     func testSearchPlaceToWishAndBack() {
         let app = launch()
+        // ログインしていない人で見る（行きたい場所は端末に残るだけ・見本の通信は保存の口を持たない。地図の札の試験と同じ・回 2080）
+        _ = signOutToForm(app)
         openPrefecture(app, "北海道")
         let row = app.buttons.matching(identifier: "placeList.row").firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 30), "北海道の一覧に観光スポットが並ばない")
@@ -1589,24 +1591,36 @@ final class CriticalFlowTests: JPUITestCase {
         let hokkaido = app.buttons["prefectures.jump.北海道"].firstMatch
         XCTAssertTrue(hokkaido.waitForExistence(timeout: 15), "地方へ跳ぶチップが無い")
         XCTAssertTrue(hokkaido.isSelected, "開いたときに北海道のチップに印が無い")
-        // 地方の札（中部の小見出し）
+        // 指で下へ流すと、印が北海道から次の地方へ移る
+        for _ in 0..<3 { app.swipeUp(velocity: .slow) }
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertTrue(wait(hokkaido, "isSelected == false", timeout: 5), "流しても印が北海道に残る")
+        // 地方のチップ「沖縄」で跳ぶ。画面の外のチップは `isHittable` が落ちる（回 2080）ので、枠が画面の中に来るまで帯を左へ送る
         let okinawaChip = app.buttons["prefectures.jump.沖縄"].firstMatch
-        if !okinawaChip.isHittable { hokkaido.swipeLeft() }
         XCTAssertTrue(okinawaChip.waitForExistence(timeout: 5))
+        let width = app.windows.firstMatch.frame.width
+        var pushes = 0
+        let chips = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'prefectures.jump.'"))
+        while okinawaChip.frame.maxX > width, pushes < 4 {
+            // 画面の中にあるチップの上で左へ払う（帯ごと送る）
+            if let visible = chips.allElementsBoundByIndex.first(where: { $0.frame.minX >= 0 && $0.frame.maxX <= width }) {
+                let start = visible.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+                start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: -200, dy: 0)))
+            }
+            Thread.sleep(forTimeInterval: 0.5)
+            pushes += 1
+        }
         okinawaChip.tap()
         let okinawa = app.buttons["prefectures.tile.沖縄県"].firstMatch
-        XCTAssertTrue(okinawa.waitForExistence(timeout: 10) && okinawa.isHittable, "沖縄のチップで沖縄県の札へ跳ばない")
+        XCTAssertTrue(okinawa.waitForExistence(timeout: 10), "沖縄のチップで沖縄県の札へ跳ばない")
+        Thread.sleep(forTimeInterval: 1)
+        let window = app.windows.firstMatch.frame
+        XCTAssertTrue(window.contains(CGPoint(x: okinawa.frame.midX, y: okinawa.frame.midY)), "沖縄県の札が画面に出ない")
         XCTAssertTrue(wait(okinawaChip, "isSelected == true", timeout: 5), "沖縄へ跳んでも沖縄のチップに印が移らない")
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = "探す-47都道府県（沖縄へ跳んだ）"
         shot.lifetime = .keepAlways
         add(shot)
-        // 指で上へ流すと、印が前の地方へ移る
-        for _ in 0..<3 { app.swipeDown(velocity: .slow) }
-        Thread.sleep(forTimeInterval: 1)
-        XCTAssertFalse(okinawaChip.isSelected, "流しても印が沖縄に残る")
-        if !okinawa.isHittable { okinawaChip.tap() }
-        XCTAssertTrue(wait(okinawa, "isHittable == true", timeout: 5))
         okinawa.tap()
         XCTAssertTrue(app.descendants(matching: .any)["placeList.header"].firstMatch.waitForExistence(timeout: 20),
                       "沖縄県の札を押しても一覧が開かない")

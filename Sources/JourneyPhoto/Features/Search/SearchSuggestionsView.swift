@@ -199,6 +199,8 @@ struct SearchSuggestionsView: View {
         .padding(.horizontal, JPSpace.xl)
         .padding(.top, JPSpace.emptyTop)
         .frame(maxWidth: .infinity)
+        // 入れ物にしてから名前を付ける（付けないと中のボタンの名前まで上書きされ、出口を名指しで探せない・Mac の回 2080）
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("search.suggest.empty")
     }
 

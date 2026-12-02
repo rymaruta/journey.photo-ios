@@ -103,7 +103,7 @@ final class SearchScopeTests: XCTestCase {
         XCTAssertEqual(SearchScope.allCases.filter(\.showsPhotos), [.all, .photos, .tags, .places])
         XCTAssertNotEqual(SearchScope.people.prompt, SearchScope.photos.prompt)
         XCTAssertEqual(SearchScope.people.prompt, L("人を検索（名前）", "Search people"))
-        XCTAssertEqual(SearchScope.all.prompt, L("例: 京都 紅葉 夜", "e.g. Kyoto autumn night"))
+        XCTAssertEqual(SearchScope.all.prompt, L("場所、観光スポット、人", "Places, spots, people"))
     }
 
     /// **撮影地ではタグのチップを出さない。** 押すとタグの語が撮影地に当たり、
