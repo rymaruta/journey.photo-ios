@@ -994,6 +994,32 @@ enum PreviewSession {
         #endif
     }
 
+    /// マイページの旅の記録の札を「まだ旅の記録がありません」（3つとも 0）で撮る（札 #794・2026-12-02）。
+    /// 見本の利用者は撮影地のある写真を持っているので、そのままでは 0 の姿を撮れない。`-JPPreviewNoTravel YES`。Release では必ず false
+    static let noTravelKey = "JPPreviewNoTravel"
+
+    static var forcesNoTravel: Bool {
+        #if DEBUG
+        guard userId != nil else { return false }
+        return UserDefaults.standard.bool(forKey: noTravelKey)
+        #else
+        return false
+        #endif
+    }
+
+    /// マイページの曲の行を出さない姿を撮る（札 #794・2026-12-02。見本の利用者は曲を入れている）。
+    /// `-JPPreviewNoSong YES`。Release では必ず false
+    static let noSongKey = "JPPreviewNoSong"
+
+    static var forcesNoSong: Bool {
+        #if DEBUG
+        guard userId != nil else { return false }
+        return UserDefaults.standard.bool(forKey: noSongKey)
+        #else
+        return false
+        #endif
+    }
+
     /// ①現像の札と画面・②「1年前」の輪と閲覧を撮る（2026-11-12 札 #543）。端末の写真の代わりに
     /// 同梱の見本の絵で旅を作る（`DevelopPreview`）。`-JPPreviewDevelop YES`。Release では必ず false
     static let developKey = "JPPreviewDevelop"

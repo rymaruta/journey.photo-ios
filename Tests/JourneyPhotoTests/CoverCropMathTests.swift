@@ -20,8 +20,8 @@ final class CoverCropMathTests: XCTestCase {
         XCTAssertEqual(wide.width, 440, accuracy: 0.0001)
         XCTAssertEqual(wide.width / wide.height, ratio, accuracy: 0.0001)
         // iPad（横置き・高さが足りない）: 高さに収め、比は同じ
-        let pad = CoverCropMath.frame(fitting: CGSize(width: 1366, height: 600))
-        XCTAssertEqual(pad.height, 600, accuracy: 0.0001)
+        let pad = CoverCropMath.frame(fitting: CGSize(width: 1366, height: 400))
+        XCTAssertEqual(pad.height, 400, accuracy: 0.0001)
         XCTAssertLessThanOrEqual(pad.width, 1366)
         XCTAssertEqual(pad.width / pad.height, ratio, accuracy: 0.0001)
         // iPad（縦置き）: 幅いっぱい

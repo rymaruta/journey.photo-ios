@@ -70,7 +70,7 @@ struct SongStickerView: View {
 }
 
 /// 曲のジャケットを読む（2026-10-28・曲の札に描く）。**新しい通信先を足さない**——曲の `artwork`
-/// （サーバーが曲と一緒に返す画像・BGM の行と同じ `ProfileSongLine.artworkURL`・https だけ）を読むだけ。
+/// （サーバーが曲と一緒に返す画像・`SongSticker.artworkURL`・https だけ）を読むだけ。
 /// 読めないときは nil（札は ♪ の四角）。読んだ絵は覚えておく（投稿の焼き込みでも同じ絵を使う）
 enum SongArtwork {
 
@@ -87,12 +87,12 @@ enum SongArtwork {
     }()
 
     static func cached(_ song: Photo.Song?) -> UIImage? {
-        guard let song, let url = ProfileSongLine.artworkURL(song) else { return nil }
+        guard let song, let url = SongSticker.artworkURL(song) else { return nil }
         return cache.object(forKey: url.absoluteString as NSString)?.image
     }
 
     static func load(_ song: Photo.Song?) async -> UIImage? {
-        guard let song, let url = ProfileSongLine.artworkURL(song) else { return nil }
+        guard let song, let url = SongSticker.artworkURL(song) else { return nil }
         if let hit = cache.object(forKey: url.absoluteString as NSString) { return hit.image }
         var request = URLRequest(url: url)
         request.timeoutInterval = 10

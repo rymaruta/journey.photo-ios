@@ -129,8 +129,12 @@ final class AppReview1126Tests: XCTestCase {
         XCTAssertTrue(try app("Features/Common/MiniPlayerBar.swift")
             .contains("AppleMusicLink(song: song, ground: inSongPicker ? .dark : .photo, compact: true)"))
         XCTAssertTrue(try app("Features/Common/SongRow.swift").contains("AppleMusicLink(song: song)"))
+        // マイページの BGM は1行（2026-12-02 札 #794）。リンクは行の右（大きな文字では曲の下）に、どちらの形でも残す
         let myPage = try slice(try app("Features/Profile/MyPageView.swift"), from: "private func bgmLine(", to: "private var highlightsRow")
-        XCTAssertTrue(myPage.contains("ProfileBgmCard(song: song)\n                AppleMusicLink(song: song)"))
+        XCTAssertTrue(myPage.contains("ProfileBgmLine(song: song)"))
+        let bgm = try app("Features/Profile/ProfileBgmLine.swift")
+        XCTAssertEqual(bgm.components(separatedBy: "AppleMusicLink(song: song)").count - 1, 2,
+                       "マイページの BGM の行の横か下に Apple Music のリンクが無い")
         let viewer = try app("Features/Stories/StoryViewerView.swift")
         let header = try slice(viewer, from: "private func header(for story: Story)", to: "private func highlightLabel(")
         XCTAssertTrue(header.contains("AppleMusicLink(song: song, ground: .photo, compact: true)"), "ストーリーの曲にリンクが無い")

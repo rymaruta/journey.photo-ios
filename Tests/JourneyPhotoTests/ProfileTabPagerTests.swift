@@ -139,7 +139,7 @@ final class ProfileTabPagerTests: XCTestCase {
         XCTAssertTrue(mine.contains("ProfileTabPager(tabs: ProfileTab.tabs(isMe: true), selection: $tab,"))
         XCTAssertTrue(mine.contains("minHeight: ProfileTabScroll.minPageHeight(viewport: scrollHeight, visibleTop: visibleTop,"))
         // 流れている札の行で払える（上に留まった札は重ねて描く・2026-10-30 #418）
-        XCTAssertTrue(mine.contains("tabPicker(stuck: false)\n                        .modifier(ProfileTabSwipe("))
+        XCTAssertTrue(mine.contains("tabPicker(stuck: false)\n                            .modifier(ProfileTabSwipe("))
         XCTAssertFalse(mine.contains("private var photoArea"), "選んだ札だけを作る枝が残っている")
         XCTAssertFalse(mine.contains("simultaneousGesture(tabSwipe)"))
         let theirs = try source("Sources/JourneyPhoto/Features/Profile/UserProfileView.swift")

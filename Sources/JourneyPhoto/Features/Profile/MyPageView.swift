@@ -444,16 +444,19 @@ struct MyPageView: View {
                                 if showsCoverFrame { CoverFrameBand() }
                                 header(profile)
                             }
+                        } else if model.isLoading {
+                            // 読み込み中: 頭の形の骨組み（顔 88・名前・数・人のページと同じ）。上は設定の丸の高さだけ空ける
+                            JPLoadingState(kind: .profile)
+                                .padding(.top, WebTheme.minTapTarget)
                         } else {
-                            // 読み込み中・失敗: 丸の高さだけ空けて、下の中身に被せない
+                            // 失敗: 丸の高さだけ空けて、下の中身に被せない（知らせは下の札の中身が出す）
                             Color.clear.frame(height: 44)
                         }
                     }
                     // 数は見出しの中（顔の右）へ移した（`header`・2026-10-30 owner #415）
                     if model.profile != nil {
-                        travelRecord
-                        // 行った県マップの入口（札 #503・2026-11-08）。旅の記録の下。記録が0でも出す
-                        VisitedMapEntryCard()
+                        // 旅の記録と行った県は札1枚（2026-12-02 owner 案 A・札 #794・`TravelSummaryCard`）。記録が0でも出す
+                        travelSummary
                     }
                 }
                 if let profile = model.profile {
@@ -465,41 +468,45 @@ struct MyPageView: View {
                 // 旅の記録は下のタブへ移した。**編集・アルバム・お気に入りの
                 // ボタンの列も置かない**——編集は見出しの右、お気に入りは下のタブ、
                 // アルバムと旅行プランは下の「旅の記録」のタブの札（`tripToolsCard`）
-                highlightsRow
-                // **札と中身は横に払っても切り替わる**（札を押すのと同じ）。
-                // 払いを受けるのは札から下だけ——上のハイライトの列は横に流れる
-                VStack(alignment: .leading, spacing: 14) {
-                    // 上に留まっている間（`tabRowPinned`）は、元の行を見せず・押させず・読ませない
-                    // （重ねた札と二重にしない。場所は取り続けるので、位置の控えと「替えたら頭から」の目印はそのまま）
-                    // 札の行の払いも中身と線を指に付ける（横の量の箱 `tabPager` を分け合う・2026-11-13 #187 案 B）
-                    tabPicker(stuck: false)
-                        .modifier(ProfileTabSwipe(tabs: ProfileTab.tabs(isMe: true), selection: $tab,
-                                                  follow: tabPager.drag,
-                                                  willShow: { next in tabPager.willShow?(next) },
-                                                  probeTag: "row", yieldsToHorizontalScrollers: false))
-                        .opacity(tabRowPinned ? 0 : 1)
-                        .allowsHitTesting(!tabRowPinned)
-                        .accessibilityHidden(tabRowPinned)
-                        .id(ProfileTabScroll.rowID)
-                        .onGeometryChange(for: CGRect.self) { proxy in
-                            proxy.frame(in: .scrollView)
-                        } action: { frame in
-                            if let height = tabRow.record(frame, height: tabRowHeight) { tabRowHeight = height }
-                        }
-                        // 上端を越えたかは、越えた・戻ったときだけ値が変わる（送るたびに描き直さない）
-                        .onGeometryChange(for: Bool.self) { proxy in
-                            ProfileTabScroll.pinsRow(rowMinY: proxy.frame(in: .scrollView).minY, visibleTop: visibleTop)
-                        } action: { tabRowPinned = $0 }
-                    photoBanners
-                    // 一度開いた札の中身は持ち続ける（`ProfileTabPager`・2026-10-24 判断）。最低の高さは
-                    // 「見えている高さ − 札の行と間」——いちばん下まで送っても札の行が上端に残る
-                    ProfileTabPager(tabs: ProfileTab.tabs(isMe: true), selection: $tab,
-                                    minHeight: ProfileTabScroll.minPageHeight(viewport: scrollHeight, visibleTop: visibleTop,
-                                                                              rowHeight: tabRowHeight, spacing: 14),
-                                    rowOverflow: { ProfileTabScroll.rowOverflow(rowMinY: tabRow.minY, visibleTop: visibleTop) },
-                                    control: tabPager) { page in
-                        VStack(alignment: .leading, spacing: 14) {
-                            tabContent(page)
+                // ハイライトは0件の間は列ごと出さない（2026-12-02 案 A）。出ないときに上下の間が二重に残らないよう、
+                // 札の行と同じ入れ物（間 0）に入れ、出ているときだけ下に 14 を空ける
+                VStack(alignment: .leading, spacing: 0) {
+                    highlightsRow
+                    // **札と中身は横に払っても切り替わる**（札を押すのと同じ）。
+                    // 払いを受けるのは札から下だけ——上のハイライトの列は横に流れる
+                    VStack(alignment: .leading, spacing: 14) {
+                        // 上に留まっている間（`tabRowPinned`）は、元の行を見せず・押させず・読ませない
+                        // （重ねた札と二重にしない。場所は取り続けるので、位置の控えと「替えたら頭から」の目印はそのまま）
+                        // 札の行の払いも中身と線を指に付ける（横の量の箱 `tabPager` を分け合う・2026-11-13 #187 案 B）
+                        tabPicker(stuck: false)
+                            .modifier(ProfileTabSwipe(tabs: ProfileTab.tabs(isMe: true), selection: $tab,
+                                                      follow: tabPager.drag,
+                                                      willShow: { next in tabPager.willShow?(next) },
+                                                      probeTag: "row", yieldsToHorizontalScrollers: false))
+                            .opacity(tabRowPinned ? 0 : 1)
+                            .allowsHitTesting(!tabRowPinned)
+                            .accessibilityHidden(tabRowPinned)
+                            .id(ProfileTabScroll.rowID)
+                            .onGeometryChange(for: CGRect.self) { proxy in
+                                proxy.frame(in: .scrollView)
+                            } action: { frame in
+                                if let height = tabRow.record(frame, height: tabRowHeight) { tabRowHeight = height }
+                            }
+                            // 上端を越えたかは、越えた・戻ったときだけ値が変わる（送るたびに描き直さない）
+                            .onGeometryChange(for: Bool.self) { proxy in
+                                ProfileTabScroll.pinsRow(rowMinY: proxy.frame(in: .scrollView).minY, visibleTop: visibleTop)
+                            } action: { tabRowPinned = $0 }
+                        photoBanners
+                        // 一度開いた札の中身は持ち続ける（`ProfileTabPager`・2026-10-24 判断）。最低の高さは
+                        // 「見えている高さ − 札の行と間」——いちばん下まで送っても札の行が上端に残る
+                        ProfileTabPager(tabs: ProfileTab.tabs(isMe: true), selection: $tab,
+                                        minHeight: ProfileTabScroll.minPageHeight(viewport: scrollHeight, visibleTop: visibleTop,
+                                                                                  rowHeight: tabRowHeight, spacing: 14),
+                                        rowOverflow: { ProfileTabScroll.rowOverflow(rowMinY: tabRow.minY, visibleTop: visibleTop) },
+                                        control: tabPager) { page in
+                            VStack(alignment: .leading, spacing: 14) {
+                                tabContent(page)
+                            }
                         }
                     }
                 }
@@ -782,23 +789,26 @@ struct MyPageView: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// 旅の記録（モック2-3 → 案 H1「星図」2026-10-14）。**訪れた国・地域**と**写真をつないだ距離**、
-    /// その距離の元になった**写真をつないだ線**（`TravelRecordView`）。
+    /// 旅の記録の札（2026-12-02 owner「マイページは確かにこのかんじいいね！」・札 #794・案 A）。旅した距離・国と地域・
+    /// 行った県の3つを高さ 64 の札1枚にまとめた（`TravelSummaryCard`）。今までの距離と国の節（写真をつないだ線）は札を押した先の
+    /// 旅の記録の画面へ、行った県の札はその画面の中と、札の「行った県」の列から。
     ///
-    /// どちらも**数えた値**で、どちらも**そのままの意味ではない**ので、
-    /// それぞれ押すと計算の中身が出る。**0 のものは出さない**——
-    /// 「訪れた国 0」は実績にならず、「まだ国名を書いていない」を
-    /// 「行っていない」と読ませてしまう。
-    ///
-    /// 節は人のページと同じ部品（`TravelRecordSection`・2026-10-16 判断）。マイページは
-    /// **自分の写真すべて**から作る（今までどおり・人のページは公開写真だけ）
-    @ViewBuilder
-    private var travelRecord: some View {
-        // 計算は控えから（写真が変わったときだけ数える・`MyPageTabMemo`・2026-10-28）
-        let summary = tabMemo.travelSummary(model.photos)
-        if !summary.isEmpty {
-            TravelRecordSection(summary: summary, isMine: true)
+    /// マイページは**自分の写真すべて**から作る（今までどおり・人のページは公開写真だけ）。写真を読み終えるまでは骨組み、
+    /// 読めなければ距離と国は「—」。計算は控えから（写真が変わったときだけ数える・`MyPageTabMemo`・2026-10-28）
+    private var travelSummary: some View {
+        let summary: ProfileTravelRecord.Summary?
+        switch model.photoCount {
+        case .loaded:
+            // UI テストのときだけ: 旅の記録が0の姿を撮る（`-JPPreviewNoTravel`・Release では必ず false）
+            summary = PreviewSession.forcesNoTravel ? ProfileTravelRecord.Summary(photos: [])
+                                                    : tabMemo.travelSummary(model.photos)
+        case .pending, .failed:
+            summary = nil
         }
+        // 読めなかった回は、押した先の旅の記録の画面に失敗の状態と「もう一度」（引き下げと同じ読み直し）
+        return TravelSummaryCard(summary: summary, failed: model.photoCount == .failed,
+                                 isMine: true, userId: auth.userId,
+                                 retrying: isReloading, retry: { Task { await reloadAll() } })
     }
 
     /// プロフィールのBGM（モック2-4）。
@@ -808,16 +818,14 @@ struct MyPageView: View {
     /// 曲は `MusicPreviewPlayer` に通す——**専用の再生器を作らない**
     /// （画面をまたいだ操作は `MiniPlayerBar` が受け持っている）。
     ///
-    /// 見た目は `ProfileBgmCard`（再生器の見張りを行の中に閉じる）。**見出しの中の1行**
-    /// （2026-10-21 判断・左右の余白は見出しが持つ）
+    /// 見た目は `ProfileBgmLine`（再生器の見張りを行の中に閉じる）。**見出しの中の1行**
+    /// （2026-10-21 判断・左右の余白は見出しが持つ）。2026-12-02（札 #794・案 A）: 札をやめ、
+    /// 「(▶) 曲名 歌手名 …… Apple Music で聴く ↗」の1行にした（リンクは審査 5.2.5 のため行の右に残す）
     @ViewBuilder
     private func bgmLine(_ profile: UserProfile) -> some View {
-        if let song = profile.bgm {
-            // 曲の頁へのリンクを枠のすぐ下に（2026-11-26・審査 5.2.5）。枠の中の行は全体が再生のボタンなので、中に入れない
-            VStack(alignment: .trailing, spacing: JPSpace.xxs) {
-                ProfileBgmCard(song: song)
-                AppleMusicLink(song: song)
-            }
+        // UI テストのときだけ: 曲の無い姿を撮る（`-JPPreviewNoSong`・Release では必ず false）
+        if let song = profile.bgm, !PreviewSession.forcesNoSong {
+            ProfileBgmLine(song: song)
         }
     }
 
@@ -828,10 +836,13 @@ struct MyPageView: View {
     /// ハイライトが無かったので、いちばん近いものを当てていた。
     /// develop でハイライトそのものが入ったので、本物に差し替える。
     /// **旅の一冊は消していない**（下のタブの「旅の記録」から入る）。
+    ///
+    /// 2026-12-02（札 #794・案 A）: **0件の間は列を出さない**（空の「新規」の丸だけの列が格子を押し下げていた）。
+    /// 1件目はプロフィールの編集（名前の段の「編集」）の「ハイライトを作る」から。1件以上あれば今までどおり「新規」も並ぶ
     @ViewBuilder
     private var highlightsRow: some View {
         if let userId = auth.userId {
-            HighlightsRow(userId: userId, isMine: true)
+            HighlightsRow(userId: userId, isMine: true, bottomGap: 14)
         }
     }
 

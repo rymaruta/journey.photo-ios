@@ -15,10 +15,10 @@ enum ProfileSections {
     /// - **他人のページで0件なら、行ごと消す。** サーバーは「追っていない人」にも
     ///   0件を返す（`canSeeHighlights`）ので、「見られません」と書くと
     ///   **在ることを教える**ことになる
-    /// - 自分のページは0件でも出す（そこにしか「新規」が無い）
-    static func showsHighlights(loaded: Bool, isMine: Bool, count: Int) -> Bool {
-        guard loaded else { return false }
-        return isMine || count > 0
+    /// - **自分のページも0件なら出さない**（2026-12-02 owner 案 A・札 #794）。「新規」の丸だけの列が
+    ///   写真の格子を押し下げていた。1件目はプロフィールの編集の「ハイライトを作る」から（`HighlightCreateSection`）
+    static func showsHighlights(loaded: Bool, count: Int) -> Bool {
+        loaded && count > 0
     }
 
     /// 「行きたい場所」の札に何を出すか（モック2-6）。
