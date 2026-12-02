@@ -37,22 +37,28 @@ enum PhotoZoom {
     }
 
     /// 見張りが待たせる**指の種類**（`DetailPullCatcher.holdsOtherPulls`）。
-    /// - パン（下へ引いて閉じる）と**つまみ**（2026-12-02 Mac の回 2085: 広がって開いた詳細で写真をつまむと、
-    ///   移りの「つまんで閉じる」が詳細を閉じ、つまむと地図 `PinchToMapHero` が開かなかった）
+    /// - 1本の指: パンだけ（移りの「下へ引いて閉じる」`_UIContentSwipeDismissGestureRecognizer`）
+    /// - **2本の指: パンでない指も**（移りの「つまんで閉じる」`_UITransformGestureRecognizer`）。2026-12-02 Mac の回 2102 で数を取った:
+    ///   写真をつまむと、つまむと地図（SwiftUI の指 `UIKitResponderGestureRecognizer`）が 6317ms に始まったが、
+    ///   移りの `_UITransformGestureRecognizer`（詳細の画面の部品に付いた2本指の指・つまみでもパンでもない型）が 7830ms に始まり、
+    ///   8202ms につまむと地図を取り消して詳細を閉じた。見張りはこの指を種類で外していた（`held` が空）
     /// - 端からの戻る・送り（`UIScrollView`）の指は止めない
     /// - **SwiftUI の指は止めない**（つまむと地図・2回押しのいいねは SwiftUI のジェスチャー）
-    static func holdsKind(pan: Bool, pinch: Bool, edgePan: Bool, onScrollView: Bool, swiftUI: Bool) -> Bool {
-        (pan || pinch) && !edgePan && !onScrollView && !swiftUI
+    static func holdsKind(touches: Int, pan: Bool, edgePan: Bool, onScrollView: Bool, swiftUI: Bool) -> Bool {
+        guard !edgePan, !onScrollView, !swiftUI else { return false }
+        return touches >= 2 || pan
     }
 
-    /// 写真を引く指と見張りが**待たせるほかのパン**か（`DetailPullCatcher.holdsOtherPulls`・2026-12-02 確かめ役）。
-    /// - 詳細の送りの祖先に付いたパンだけ（`aboveDetail`。端からの戻る・送りのパンは呼ぶ側で除く）
-    /// - **シート（や全画面）で開いた中では、詳細を積んだナビゲーションの中のパンだけ**（`insideStack`）。
+    /// 写真を引く指と見張りが**待たせるほかの指**か（`DetailPullCatcher.holdsOtherPulls`・2026-12-02 確かめ役）。
+    /// - 詳細の送りの祖先に付いた指だけ（`aboveDetail`。端からの戻る・送りの指は `holdsKind` で除く）
+    /// - **シート（や全画面）で開いた中では、詳細を積んだナビゲーションの中の指だけ**（`insideStack`）。
     ///   シートの「下へ引いて閉じる」はナビゲーションの外（シートの器）に付いている。それまで待たせると、
     ///   写真の外を下へ引いてもシートが下がらなかった（地図のピンのシート・ストーリーの作者のシート）
-    /// - シートの外（`presented` が偽）は今までどおり祖先のどれでも（拡大の移りの閉じる指がどこに付くかに頼らない）
-    static func holdsOtherPan(aboveDetail: Bool, presented: Bool, insideStack: Bool) -> Bool {
-        aboveDetail && (!presented || insideStack)
+    /// - **2本の指もナビゲーションの中の指だけ**（`twoFingers`）。窓に付いた OS の指（`_UISystemGestureGateGestureRecognizer` など）は
+    ///   待たせない。移りのつまんで閉じる指は詳細の画面の部品に付いている（回 2102 の `ancestors`）
+    /// - シートの外の1本の指は今までどおり祖先のどれでも（移りの下へ引いて閉じる指がどこに付くかに頼らない）
+    static func holdsOtherPan(aboveDetail: Bool, presented: Bool, insideStack: Bool, twoFingers: Bool = false) -> Bool {
+        aboveDetail && ((!presented && !twoFingers) || insideStack)
     }
 
     /// 閉じるときに戻る格子のマスの写真の id。

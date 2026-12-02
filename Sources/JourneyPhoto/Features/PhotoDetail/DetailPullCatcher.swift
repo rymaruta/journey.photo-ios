@@ -374,9 +374,10 @@ struct DetailPullPanHost: UIViewRepresentable {
             return hold
         }()
 
-        /// つまむ指を、拡大の移りの「つまんで閉じる」へ渡さないための見張り（`holdsOtherPulls`・2026-12-02 Mac の回 2085）。
-        /// 広がって開いた詳細で写真をつまむと、つまむと地図（`PinchToMapHero`）でなく、移りが詳細を閉じて格子へ戻っていた。
-        /// 何もしない。つまむ指で始まり、止める相手のほかとは同時に動く（つまむと地図の指はそのまま届く）
+        /// つまむ指を、拡大の移りの「つまんで閉じる」（`_UITransformGestureRecognizer`）へ渡さないための見張り
+        /// （`holdsOtherPulls`・2026-12-02 Mac の回 2085・2102）。広がって開いた詳細で写真をつまむと、つまむと地図
+        /// （`PinchToMapHero`）でなく、移りが詳細を閉じて格子へ戻っていた。何もしない。つまむ指で始まって最後まで失敗しないので、
+        /// これを待つ移りの指は始まらない。止める相手のほかとは同時に動く（つまむと地図の指はそのまま届く）
         private lazy var pinchHold: UIPinchGestureRecognizer = {
             let hold = UIPinchGestureRecognizer(target: self, action: #selector(holdMoved(_:)))
             hold.cancelsTouchesInView = false
@@ -592,23 +593,31 @@ struct DetailPullPanHost: UIViewRepresentable {
             return answer
         }
 
-        /// 待たせるほかの指: 送りの祖先に付いた、端からの戻るでも送りでもないパンとつまみ（拡大の移りの閉じる指）。
-        /// SwiftUI の指（つまむと地図・2回押し）は止めない。種類の決まりは `PhotoZoom.holdsKind`、
-        /// シートの中では詳細を積んだナビゲーションの中の指だけ（`PhotoZoom.holdsOtherPan`）
+        /// 待たせるほかの指: 送りの祖先に付いた、端からの戻るでも送りでもない指（拡大の移りの閉じる指）。
+        /// 1本ならパン（下へ引いて閉じる）、2本ならパンでない指も（つまんで閉じる）。SwiftUI の指（つまむと地図・2回押し）は止めない。
+        /// 決まりは `PhotoZoom.holdsKind` と `PhotoZoom.holdsOtherPan`
         private func holdsBack(_ other: UIGestureRecognizer) -> Bool {
             guard handlers?.holdsOtherPulls == true, other !== pan, !isHold(other),
                   let view = other.view, let host else { return false }
-            let kind = PhotoZoom.holdsKind(pan: other is UIPanGestureRecognizer, pinch: other is UIPinchGestureRecognizer,
+            let twoFingers = other.numberOfTouches >= 2
+            let kind = PhotoZoom.holdsKind(touches: other.numberOfTouches, pan: other is UIPanGestureRecognizer,
                                            edgePan: other is UIScreenEdgePanGestureRecognizer,
                                            onScrollView: view is UIScrollView,
-                                           swiftUI: NSStringFromClass(type(of: other)).contains("SwiftUI"))
+                                           swiftUI: Self.isSwiftUI(other))
             guard kind else { return false }
             let stack = self.stack
             let holds = PhotoZoom.holdsOtherPan(aboveDetail: host.isDescendant(of: view),
                                                 presented: stack?.presentingViewController != nil,
-                                                insideStack: stack.map { view.isDescendant(of: $0.view) } ?? false)
+                                                insideStack: stack.map { view.isDescendant(of: $0.view) } ?? false,
+                                                twoFingers: twoFingers)
             if holds, PreviewSession.pullProbe { DetailPullProbe.shared.held(NSStringFromClass(type(of: other))) }
             return holds
+        }
+
+        /// SwiftUI の指か（型の名前か、型の入っている部品が SwiftUI）。つまむと地図・2回押しの指を待たせないため
+        private static func isSwiftUI(_ recognizer: UIGestureRecognizer) -> Bool {
+            NSStringFromClass(type(of: recognizer)).contains("SwiftUI")
+                || Bundle(for: type(of: recognizer)).bundlePath.contains("SwiftUI.framework")
         }
 
         // MARK: UI テストの事実取り: 指の問い合わせと状態の移り（`DetailPullProbe.trace`・2026-12-02 Mac の回 2094）

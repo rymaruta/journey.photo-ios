@@ -49,20 +49,30 @@ final class PhotoZoomTests: XCTestCase {
                        "詳細の祖先でないパンを止めた")
     }
 
-    /// 見張りが待たせる指の種類: 移りのパンとつまみ。端からの戻る・送り・SwiftUI の指（つまむと地図）は止めない
-    /// （2026-12-02 Mac の回 2085: つまむと、つまむと地図でなく移りが詳細を閉じた）
-    func testHoldsPanAndPinchButNotSwiftUIOrScroll() {
-        XCTAssertTrue(PhotoZoom.holdsKind(pan: true, pinch: false, edgePan: false, onScrollView: false, swiftUI: false))
-        XCTAssertTrue(PhotoZoom.holdsKind(pan: false, pinch: true, edgePan: false, onScrollView: false, swiftUI: false),
-                      "移りの「つまんで閉じる」を止めなかった（つまむと地図が開かずに詳細が閉じる）")
-        XCTAssertFalse(PhotoZoom.holdsKind(pan: false, pinch: true, edgePan: false, onScrollView: false, swiftUI: true),
+    /// 見張りが待たせる指の種類: 1本ならパン、2本ならパンでない指も（移りのつまんで閉じる `_UITransformGestureRecognizer`）。
+    /// 端からの戻る・送り・SwiftUI の指（つまむと地図）は止めない（2026-12-02 Mac の回 2102）
+    func testHoldsOneFingerPansAndTwoFingerGestures() {
+        XCTAssertTrue(PhotoZoom.holdsKind(touches: 1, pan: true, edgePan: false, onScrollView: false, swiftUI: false),
+                      "移りの「下へ引いて閉じる」を止めなかった")
+        XCTAssertFalse(PhotoZoom.holdsKind(touches: 1, pan: false, edgePan: false, onScrollView: false, swiftUI: false),
+                       "1本の指で押す指（パンでない）を止めた")
+        XCTAssertTrue(PhotoZoom.holdsKind(touches: 2, pan: false, edgePan: false, onScrollView: false, swiftUI: false),
+                      "移りの「つまんで閉じる」（2本指・パンでない）を止めなかった（つまむと地図が開かずに詳細が閉じる）")
+        XCTAssertFalse(PhotoZoom.holdsKind(touches: 2, pan: false, edgePan: false, onScrollView: false, swiftUI: true),
                        "つまむと地図（SwiftUI の指）を止めた")
-        XCTAssertFalse(PhotoZoom.holdsKind(pan: true, pinch: false, edgePan: true, onScrollView: false, swiftUI: false),
+        XCTAssertFalse(PhotoZoom.holdsKind(touches: 1, pan: true, edgePan: true, onScrollView: false, swiftUI: false),
                        "端からの戻るを止めた")
-        XCTAssertFalse(PhotoZoom.holdsKind(pan: true, pinch: false, edgePan: false, onScrollView: true, swiftUI: false),
-                       "送りのパンを止めた")
-        XCTAssertFalse(PhotoZoom.holdsKind(pan: false, pinch: false, edgePan: false, onScrollView: false, swiftUI: false),
-                       "押す指（パンでもつまみでもない）を止めた")
+        XCTAssertFalse(PhotoZoom.holdsKind(touches: 2, pan: true, edgePan: false, onScrollView: true, swiftUI: false),
+                       "送りの指を止めた")
+    }
+
+    /// 2本の指は、詳細を積んだナビゲーションの中の指だけ止める（窓に付いた OS の指は止めない）
+    func testHoldsTwoFingerGesturesOnlyInsideStack() {
+        XCTAssertTrue(PhotoZoom.holdsOtherPan(aboveDetail: true, presented: false, insideStack: true, twoFingers: true))
+        XCTAssertFalse(PhotoZoom.holdsOtherPan(aboveDetail: true, presented: false, insideStack: false, twoFingers: true),
+                       "窓に付いた OS の2本指の指を止めた")
+        XCTAssertTrue(PhotoZoom.holdsOtherPan(aboveDetail: true, presented: false, insideStack: false, twoFingers: false),
+                      "シートの外で、1本の指の移りの閉じる指を止めなかった")
     }
 
     /// 元は写真の id だけで比べる（`PhotoZoomSpace` は `Equatable`）
