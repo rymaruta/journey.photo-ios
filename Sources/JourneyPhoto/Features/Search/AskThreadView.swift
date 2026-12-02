@@ -181,8 +181,9 @@ struct AskThreadView: View {
                 case .empty:
                     emptyState(exchange)
                 case .failed:
-                    ErrorBanner(title: a.kind == .plan ? a.text : AskText.failedTitle,
-                                message: a.kind == .plan ? L("もう一度押すと作り直します。", "Tap to try again.") : AskText.failedDetail) {
+                    // 旅行プランは作り直し、AI が答えられなかった回は聞き直し（2026-12-01 判断・`AskText.failedBanner`）
+                    let banner = AskText.failedBanner(a)
+                    ErrorBanner(title: banner.title, message: banner.message) {
                         onFollowUp(exchange.question)
                     }
                 default:
@@ -227,10 +228,11 @@ struct AskThreadView: View {
         .accessibilityIdentifier("search.ask.answer")
     }
 
-    /// 頭の文（明朝 20、長いときは 18）。使い方の頁の行（AI を使わない答え）は札の中にそのまま
+    /// 頭の文（明朝 20、長いときは 18）。使い方の頁の行（AI を使わない答え）と、AI の文だけの長い答え（`AskAnswerShape.bodyText`）は
+    /// 本文の字の札で出す（2026-12-01 判断: 300 字の答えを見出し用の明朝で出していた）
     @ViewBuilder
     private func leadView(_ a: AskAnswer, layout: AskAnswerLayout, spots: [OfficialSpot]) -> some View {
-        if a.engine == .table, layout == .leadOnly, !a.text.isEmpty {
+        if layout == .leadOnly, !a.text.isEmpty, a.engine == .table || AskAnswerShape.bodyText(a) {
             textCard(a.text, general: a.general)
         } else if let lead = AskAnswerShape.leadLine(a) {
             VStack(alignment: .leading, spacing: JPSpace.xs) {

@@ -91,6 +91,38 @@ struct AskAnswer: Equatable, Codable {
     }
 }
 
+/// AI に渡す前のやりとり（2026-12-01 判断・owner「回答になってないときある」）。続けて聞くと「そこ」「2つ目」が何か分からず、
+/// 文脈が抜けていた。前の答えの文に、挙げた観光スポットの名前を足して渡す（端末の AI にもサーバーの AI にも）
+enum AskContext {
+    /// 挙げた所の名前の上限（字）
+    static let namesLimit = 100
+
+    /// 前の答えを渡す形（「文\n挙げた所: A、B、C」）。名前は `namesLimit` 字まで、名前の切れ目で切る
+    static func answerText(_ a: AskAnswer, name: (String) -> String?) -> String {
+        let ids = a.spotIds + (a.plan?.days.flatMap { $0 } ?? []).filter { !a.spotIds.contains($0) }
+        var names: [String] = []
+        var used = 0
+        for id in ids {
+            guard let n = name(id), !n.isEmpty, !names.contains(n) else { continue }
+            let extra = n.count + (names.isEmpty ? 0 : 1)
+            guard used + extra <= namesLimit else { break }
+            names.append(n)
+            used += extra
+        }
+        let text = a.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !names.isEmpty else { return text }
+        let line = "挙げた所: " + names.joined(separator: "、")
+        return text.isEmpty ? line : text + "\n" + line
+    }
+
+    /// AI に渡す往復（断った往復は外す。断りの1行を文脈にしない）
+    static func turns(_ thread: [AskExchange], name: (String) -> String?) -> [AskService.Turn] {
+        thread.filter { $0.answer.engine != .refused }
+            .suffix(AskService.historyTurns)
+            .map { AskService.Turn(question: $0.question, answer: answerText($0.answer, name: name)) }
+    }
+}
+
 /// 「AI の答えは間違うことがあります」（答えの下にいつも）
 enum AskText {
     /// 2026-11-23 owner 判断（「注釈長すぎる」）: owner が決めた文。「※」を付け、2文の間で改行して2行にする。
@@ -118,6 +150,17 @@ enum AskText {
     static var noDeviceAILine: String { L("この iPhone では AI に聞けないため、言葉で探しました", "AI isn't available on this iPhone, so we searched by your words.") }
     static var unansweredLine: String { L("この質問は AI でないと答えられません。", "Only AI can answer this question.") }
     static var silentLine: String { L("AI が答えなかったので、言葉で読んで探しました", "AI didn't answer, so we searched by reading your words.") }
+    /// AI が答えられず、観光スポットの札も使い方の頁も出せなかったとき（その場で「もう一度」を出す・2026-12-01 判断）。
+    /// 前は「この質問は AI でないと答えられません。」と出し、AI に聞いたのに AI でないとと言う、答えにならない形だった
+    static var aiFailedLine: String { L("いまは AI が答えられませんでした", "AI couldn't answer right now") }
+    static var aiRetryLine: String { L("もう一度押すと、AI に聞き直します。", "Tap to ask AI again.") }
+
+    /// 失敗の帯の見出しと説明（旅行プランは作り直し、AI が答えられなかった回は聞き直し）
+    static func failedBanner(_ a: AskAnswer) -> (title: String, message: String) {
+        if a.kind == .plan { return (a.text, L("もう一度押すと作り直します。", "Tap to try again.")) }
+        if !a.text.isEmpty { return (a.text, aiRetryLine) }
+        return (failedTitle, failedDetail)
+    }
     static var noLocationLine: String { L("現在地が分からないので、近さでは絞っていません", "Couldn't get your location, so results aren't sorted by distance.") }
     static var weeklyLine: String { L("観光スポットの情報に週ごとの見頃は無いので、季節の案内がある所を出しました", "Spot info has no weekly timing, so these have notes for the season.") }
 
@@ -156,9 +199,15 @@ enum AskServerNotice {
 /// - 「- 名前: 説明」（「・」「•」「*」、番号付きも）の行は、名前が札の観光スポットに合えば、その札の理由（1行）にする
 /// - **札に無い名前の行は出さない**（台帳に無い所を AI が作った恐れがある）
 /// - 端末の AI の答えにもサーバーの答えにも使う（サーバーは変えない）
+///
+/// 2026-12-01 判断（owner「AI機能の品質上げたいね。回答になってないときある」）: 札の無い文だけの答え（種類が text と steps）は、
+/// 1〜2文、80字では答えきれず、箇条の中身を捨てて答えになっていなかった。文だけの答えは、合わない箇条も文として残し、
+/// **300字まで**にする（`shape(_:spots:textOnly:)`）。札のある答えは今までどおり頭の1〜2文
 enum AskAnswerShape {
 
     static let leadLimit = 80
+    /// 文だけの答え（種類が text と steps）の上限
+    static let textLimit = 300
 
     // MARK: - 案A の頭の1〜2文（2026-11-20 owner 承認・Artifact「AI に頼む 答えの見た目」）
 
@@ -187,33 +236,75 @@ enum AskAnswerShape {
         return nil
     }
 
+    /// 本文の字の札で出す AI の答えか: 札の無い文だけの答え（種類が text と steps）で、頭の文の長さ（`leadLargeMaxChars`）を
+    /// 超えるか、2行以上あるもの（2026-12-01 判断）。短い答えは今までどおり明朝の頭の文
+    static func bodyText(_ a: AskAnswer) -> Bool {
+        guard a.usedAI, a.spotIds.isEmpty, a.kind == .text || a.kind == .steps else { return false }
+        return a.text.count > leadLargeMaxChars || a.text.contains("\n")
+    }
+
     struct Shaped: Equatable {
         var lead: String
         var reasons: [String: String]
     }
 
-    static func shape(_ text: String, spots: [OfficialSpot]) -> Shaped {
+    /// `textOnly`: 札の無い文だけの答え（種類が text と steps）。合わない箇条も1行ずつ文として残し、`textLimit` 字まで
+    static func shape(_ text: String, spots: [OfficialSpot], textOnly: Bool = false) -> Shaped {
         var leadLines: [String] = []
         var reasons: [String: String] = [:]
         for raw in text.components(separatedBy: .newlines) {
             let line = raw.trimmingCharacters(in: .whitespaces)
             guard !line.isEmpty else { continue }
-            if let item = listItem(line) {
-                if let spot = match(item.name, in: spots), reasons[spot.spotId] == nil, !item.reason.isEmpty {
-                    reasons[spot.spotId] = item.reason
-                }
+            if let item = listItem(line), let spot = match(item.name, in: spots) {
+                if reasons[spot.spotId] == nil, !item.reason.isEmpty { reasons[spot.spotId] = item.reason }
                 continue
             }
             // 印の無い行でも「名前: 説明」で名前が札に合えば理由にする（AI が印を付け忘れた形）
-            if let pair = namePair(line), let spot = match(pair.name, in: spots) {
+            if !hasListMark(line), let pair = namePair(line), let spot = match(pair.name, in: spots) {
                 if reasons[spot.spotId] == nil, !pair.reason.isEmpty { reasons[spot.spotId] = pair.reason }
                 continue
             }
-            // 箇条の印だけ付いた行（名前と説明に分かれない）は文に混ぜない
-            if hasListMark(line) { continue }
+            if hasListMark(line) {
+                // 札のある答えでは、札に合わない箇条は文に混ぜない（台帳に無い所を AI が作った恐れがある）
+                if textOnly { leadLines.append(itemLine(line)) }
+                continue
+            }
             leadLines.append(line)
         }
-        return Shaped(lead: lead(leadLines.joined()), reasons: reasons)
+        return Shaped(lead: textOnly ? body(leadLines) : lead(leadLines.joined()), reasons: reasons)
+    }
+
+    /// 文だけの答えの1行。記号の印（「-」「•」）は外し、番号の印（「1.」）は手順の順なので残す
+    static func itemLine(_ line: String) -> String {
+        guard let first = line.first, !first.isNumber else { return line }
+        return dropListMark(line)
+    }
+
+    /// 文だけの答え（`textLimit` 字まで）。行の切れ目で区切り、入りきらない行は文の切れ目まで入れる
+    static func body(_ lines: [String]) -> String {
+        var out: [String] = []
+        var used = 0
+        for raw in lines {
+            // 太字の印（**）だけ外す。「投稿」のようなかぎかっこは、押す所の名前なので残す
+            var line = raw.replacingOccurrences(of: "**", with: "").trimmingCharacters(in: .whitespaces)
+            if line.hasSuffix(":") || line.hasSuffix("：") { line = String(line.dropLast()) + "。" }
+            guard !line.isEmpty else { continue }
+            let extra = line.count + (out.isEmpty ? 0 : 1)
+            if used + extra <= textLimit {
+                out.append(line)
+                used += extra
+                continue
+            }
+            // 入りきらない行は、入る文だけ（1文も入らず、何も出していなければ「、」で切る）
+            var part = ""
+            for sentence in splitSentences(line) {
+                guard used + (out.isEmpty ? 0 : 1) + part.count + sentence.count <= textLimit else { break }
+                part += sentence
+            }
+            if !part.isEmpty { out.append(part) } else if out.isEmpty { out.append(cut(line, limit: textLimit)) }
+            break
+        }
+        return out.joined(separator: "\n")
     }
 
     /// はじめの1〜2文（80字まで）
@@ -244,13 +335,13 @@ enum AskAnswerShape {
         return out
     }
 
-    /// 1文が80字を超えたら、80字までの最後の「、」で切って「…」
-    static func cut(_ sentence: String) -> String {
-        let head = String(sentence.prefix(leadLimit))
+    /// 1文が上限（ふだんは80字）を超えたら、上限までの最後の「、」で切って「…」
+    static func cut(_ sentence: String, limit: Int = leadLimit) -> String {
+        let head = String(sentence.prefix(limit))
         if let comma = head.lastIndex(where: { $0 == "、" || $0 == "," }), head.distance(from: head.startIndex, to: comma) >= 10 {
             return String(head[..<comma]) + "…"
         }
-        return String(sentence.prefix(leadLimit - 1)) + "…"
+        return String(sentence.prefix(limit - 1)) + "…"
     }
 
     /// 箇条の行（「- 名前: 説明」「・名前：説明」「1. 名前: 説明」）

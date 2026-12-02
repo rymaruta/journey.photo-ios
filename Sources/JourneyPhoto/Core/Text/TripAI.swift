@@ -316,6 +316,12 @@ struct TripAIPlan: Codable, Equatable {
         return out
     }
 
+    /// `screenedTitleAndReason` を裏の流れで（メインの流れで規則を当てない・2026-12-02 判断）
+    func screenedTitleAndReasonOffMain() async -> TripAIPlan {
+        let plan = self
+        return await Task.detached(priority: .userInitiated) { plan.screenedTitleAndReason() }.value
+    }
+
     /// 候補の番号の言い方（AI に渡した「1. 名前」の番号が答えに漏れた形）
     static let candidateNumberPatterns: [String] = [
         // 「候補3」「候補の3」「候補 No.3」

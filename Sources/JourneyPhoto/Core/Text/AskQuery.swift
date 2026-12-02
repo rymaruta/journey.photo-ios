@@ -87,10 +87,20 @@ enum AskQuery {
         "公開範囲", "ブロック", "通報", "下書き", "how do i", "how to", "how can i",
     ]
     static let adviceWords = ["コツ", "こつ", "撮り方", "方法", "やり方", "設定", "持ち物", "持って", "服装", "tips", "how to shoot", "what to pack"]
-    static let spotWords = [
-        "所", "ところ", "場所", "スポット", "名所", "観光", "絶景", "景色", "見どころ", "行ける", "撮れる", "撮影地",
-        "place", "spot", "where", "sightseeing", "view",
+    static let spotWords = ["場所", "スポット", "名所", "観光", "絶景", "景色", "見どころ", "行ける", "撮れる", "撮影地"]
+    /// 「所」「ところ」と英語の語は、語として当てる（2026-12-01 判断）。前は「所要時間」「観光案内所」「今のところ」
+    /// 「review」でも観光スポットを探す頼みと読み、関係ない札を出していた
+    static let spotPatterns = [
+        "(?<![案内務役究住台便長短近])所(?![要持属得在有])",
+        "(?<!今の|この|その)ところ",
+        "\\b(places?|spots?|where|sightseeing|views?)\\b",
     ]
+
+    /// 観光スポットを探す言葉があるか（畳んだ小文字の字に当てる）
+    static func mentionsSpot(_ text: String) -> Bool {
+        spotWords.contains { text.contains($0) }
+            || spotPatterns.contains { text.range(of: $0, options: .regularExpression) != nil }
+    }
 
     /// 旅の計画の言い方（2026-11-24 判断・owner「メジャーなところで旅行プラン組みたいのに組めなかった」）。
     /// 前は「プラン」「旅程」「泊」などに「作」「組」が無いと旅行プランの AI へ行かず、「京都旅行のプラン」「東京 3日間」
@@ -121,7 +131,7 @@ enum AskQuery {
                                   // 2026-11-21 判断（札 #675 の答えの形）: 「2日の旅行プランにして」（次に頼めること、版3の例）も旅行プランの頼み
                                   || text.contains("プランにし") || text.contains("プランにす"))
             || asksForTrip(text)
-        let spotish = spotWords.contains { text.contains($0) } || text.contains("おすすめ") || text.contains("オススメ")
+        let spotish = mentionsSpot(text) || text.contains("おすすめ") || text.contains("オススメ")
         // 撮り方や持ち物の相談（「夕日を撮るコツは」）は、場所の言葉が無ければ観光スポットを探していない
         let advice = adviceWords.contains { text.contains($0) }
         let readable = reading.season != nil || reading.dayPart != nil
@@ -130,6 +140,13 @@ enum AskQuery {
         // 使い方: 機能の名前か「〜には」「方法」があり、観光スポットを探していない
         intent.howTo = !intent.spots && howToWords.contains { text.contains($0) }
         return intent
+    }
+
+    /// 前の答えの札の中から選ぶ頼み（「この中で朝に向く所は？」・次に頼めること `AskNextAsks`）。
+    /// 2026-12-01 判断: 前は台帳全体から選び直し、前の答えに無い所を出していた
+    static func narrowsToShown(_ raw: String) -> Bool {
+        let text = SearchSentence.fold(raw).lowercased()
+        return ["この中で", "この中から", "この中の", "このうち", "これらの中", "among these", "of these"].contains { text.contains($0) }
     }
 
     // MARK: - 欄の見本の字
@@ -194,7 +211,7 @@ enum AskQuery {
         if last == "は" {
             guard stem.count <= 4, !predicateEnds.contains(stemLast) else { return false }
             let reading = SearchSentence.readByTable(stem)
-            let hasContent = spotWords.contains { stem.contains($0) } || reading.season != nil || reading.dayPart != nil
+            let hasContent = mentionsSpot(stem.lowercased()) || reading.season != nil || reading.dayPart != nil
                 || RegionList.prefecture(named: stem) != nil || RegionList.prefectures.contains(stem)
             return !hasContent
         }

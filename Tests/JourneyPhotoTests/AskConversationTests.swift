@@ -107,8 +107,8 @@ final class AskConversationTests: XCTestCase {
         XCTAssertEqual(kept[1].answer.engine, .refused, "断りが残らない")
         XCTAssertEqual(kept[2].answer.state, .offline, "圏外の答えが残らない")
         XCTAssertEqual(kept[3].answer.limit, .day, "使い切った帯が残らない")
-        // 回数を使わない控え（AI で答えた回と断った回だけ）は今の決まりのまま
-        XCTAssertEqual(AskHistoryStore(defaults: d).today("京都で紅葉がきれいな所は？", userId: "u1")?.count, 2)
+        // 回数を使わない控えは AI で答えた回だけ（2026-12-01 判断: 断った回は残さない。断りの決まりを直したら、同じ日でも聞き直せる）
+        XCTAssertEqual(AskHistoryStore(defaults: d).today("京都で紅葉がきれいな所は？", userId: "u1")?.count, 1)
     }
 
     /// 旅行プランの流れの答えも会話に残る

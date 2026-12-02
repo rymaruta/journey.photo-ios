@@ -1502,26 +1502,56 @@ final class CriticalFlowTests: JPUITestCase {
     func testErgo1125AskPullDownCloses() {
         // `-JPPreviewPullProbe`: 離したときの量・速さ・閉じると決めたか（`detail.pull.probe`・Mac の回 1796 で外したあとの事実取り）
         let app = launch(["-JPAskFixture", "YES", "-JPPreviewPullProbe", "YES"])
-        let field = openAsk(app)
-        XCTAssertTrue(app.buttons["ask.close"].firstMatch.exists, "左上の × を外した")
         func probe() -> String {
             let element = app.descendants(matching: .any)["detail.pull.probe"].firstMatch
             return (element.exists ? element.value as? String : nil) ?? "-"
         }
+        // 開いてから操作できるまで（試験の側: 押してから欄が出るまで。アプリの側: probe の timeline の open、loadEnd、hitch）
+        let entry = app.buttons["header.ask"].firstMatch
+        XCTAssertTrue(entry.waitForExistence(timeout: 20), "上の帯に「AI に頼む」が無い")
+        let tapped = Date()
+        entry.tap()
+        let field = app.textFields["ask.field"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10), "AI に頼むの画面が開かない")
+        print("measured askOpen tapToFieldMs=\(Int(Date().timeIntervalSince(tapped) * 1000)) probe=\(probe())")
+        XCTAssertTrue(app.buttons["ask.close"].firstMatch.exists, "左上の × を外した")
         // 少しだけ（50pt）ゆっくり引いて 1.5 秒止めて離す: 戻る（写真の詳細の `testDetailPull…` の「少し引いて離す」と同じ指）。
         // Mac の回 1798: 正規の座標どうしの引き＋0.5 秒では probe が moves=2;moveAgeMs=0;endVy=235 で、止めた指になっていなかった
         // （止めずに 235pt/秒で払った指は、写真の詳細と同じく 40 + 235 × 0.499 ≒ 157pt で閉じる＝正しい）。
         // 写真の詳細と同じ「座標からのずらし」で引き、止めた指になったか（moveAgeMs > 100・endVy=0）を先に確かめる
-        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
-        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: 50)),
-                    withVelocity: .slow, thenHoldForDuration: 1.5)
-        Thread.sleep(forTimeInterval: 1.5)
-        let small = probe()
-        print("measured askPull small probe=\(small)")
+        // 2026-12-01〜02（AI に頼むの枝の回 2020、2025、2031、2051）: 止めた指の知らせが離す直前にまとめて届き、止めた指にならない回があった。
+        // 回 2051 では3回とも、引いた直後にメインの流れの合図が 1.7〜3.1 秒止まっていた（hitchMs）。
+        // 回 2066 の timeline で見ると、守りの判定（`AskGuard`）は開くときも引くときも走っていない（送るときだけ。今は裏の流れ）。
+        // 長い止まり（開いた直後 3.6 秒、離した直後 2.8 秒、1字打つごとに 0.9〜2.4 秒）は、この試験が画面の要素を読みに行く
+        // 時（欄を待つ、probe を読む、字を打つ）に重なっていた。試験の道具が画面の中身を読む間、アプリのメインの流れが
+        // ふだんの合図を出せない見込み（確かめていない）。引き直しは残し、1回目で止めた指になることを最後に確かめる
+        var small = "-"
         func number(_ key: String) -> Int? {
             small.components(separatedBy: ";").first { $0.hasPrefix(key + "=") }.flatMap { Int($0.dropFirst(key.count + 1)) }
         }
-        XCTAssertGreaterThan(number("moveAgeMs") ?? 0, 100, "試験の指が止まってから離れていない（probe=\(small)）")
+        var attempts = 0
+        for attempt in 1...3 {
+            attempts = attempt
+            // 前の回で閉じていたら（止めた指にならず払った指で閉じた）、開き直す
+            if attempt > 1, field.waitForNonExistence(timeout: 3) { _ = openAsk(app) }
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: 50)),
+                        withVelocity: .slow, thenHoldForDuration: 1.5)
+            Thread.sleep(forTimeInterval: 1.5)
+            small = probe()
+            print("measured askPull small attempt=\(attempt) probe=\(small)")
+            // 捨てる回も、アプリが「閉じる」と決めたか（probe の endCloses）と、画面が本当に閉じたかが合うかを確かめる
+            // （決めた値どうしを比べるのでなく、画面の結果と比べる。待ちのあとなので閉じる動きは終わっている）
+            if let closes = number("endCloses") {
+                XCTAssertEqual(field.exists, closes == 0, "閉じると決めた値と画面が合わない（attempt=\(attempt) probe=\(small)）")
+            } else {
+                XCTFail("probe が読めない（attempt=\(attempt) probe=\(small)）")
+            }
+            if (number("moveAgeMs") ?? 0) > 100 { break }
+        }
+        XCTAssertGreaterThan(number("moveAgeMs") ?? 0, 100,
+                             "\(attempts) 回引き直しても、試験の指が止まってから離れていない（probe=\(small)）")
+        XCTAssertEqual(attempts, 1, "1回目の指が止めた指にならず、引き直した（probe=\(small)）")
         XCTAssertEqual(number("endVy"), 0, "止めて離した指に速さが残っている（probe=\(small)）")
         XCTAssertTrue(field.exists, "少し引いて止めただけで閉じた（probe=\(small)）")
         guard field.exists else { return }
@@ -1530,6 +1560,17 @@ final class CriticalFlowTests: JPUITestCase {
             .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85)))
         XCTAssertTrue(field.waitForNonExistence(timeout: 5), "下へ引いても AI に頼むの画面が閉じない")
         XCTAssertTrue(app.buttons["header.ask"].firstMatch.waitForExistence(timeout: 5), "閉じた後に元の画面へ戻らない")
+        // 字を打つごとの時間（試験の側の1字ごとの ms と、アプリの側の timeline の key と hitch）
+        let typing = openAsk(app)
+        typing.tap()
+        var perKey: [Int] = []
+        for ch in "京都の紅葉の名所" {
+            let at = Date()
+            typing.typeText(String(ch))
+            perKey.append(Int(Date().timeIntervalSince(at) * 1000))
+        }
+        Thread.sleep(forTimeInterval: 0.5)
+        print("measured askTyping perKeyMs=\(perKey) probe=\(probe())")
     }
 
     /// **探すの欄は下**（案 4）。下のタブのすぐ上にあり、打ち始めるとキーボードのすぐ上に乗る

@@ -102,48 +102,65 @@ enum AskFormCheck {
     }
 }
 
-/// 頭の文に、台帳に無い場所らしい名前が混じっていないか（札は台帳からだけ・版3「台帳に無い場所を出さない仕組み」）。
+/// 札の理由と旅行プランの理由に、台帳に無い場所らしい名前が混じっていないか（札は台帳からだけ・版3「台帳に無い場所を出さない仕組み」）。
 /// 場所らしい名前（漢字かカタカナに「寺」「神社」「城」「公園」「滝」「温泉」などが付いた語）が、答えの札、台帳の観光スポット、
-/// 地域の名前のどれにも合わなければ、アプリの決まり文（「秋に向く所を2つ選びました。」）に替える
+/// 地域の名前のどれにも合わなければ、その理由を出さない（札には台帳の案内の文が出る）。札のある答えの頭の文は決まり文に替える。
+///
+/// 2026-12-01 判断（owner「回答になってないときある」）: 決まり文に替えるのは札にかかわる文（札の理由と、札のある答えの頭の文）だけにした。
+/// 前は札の無い文だけの答えも、「金閣寺」「京都駅」のような名前があるだけで、答え全体を
+/// 「観光スポットの情報に無い場所なので、ここでは答えられません。」に替えていた（文だけの答えの多くが、答えにならなかった）
 enum AskLeadCheck {
 
-    static let placeSuffixes = ["神社", "神宮", "大社", "寺", "城", "公園", "庭園", "滝", "温泉", "岬", "渓谷", "峡", "海岸", "高原", "駅"]
+    /// 場所らしい名前の終わり。2026-12-01 判断: 「駅」は外した（行き方の答えに駅の名前はふつうに出る）
+    static let placeSuffixes = ["神社", "神宮", "大社", "寺", "城", "公園", "庭園", "滝", "温泉", "岬", "渓谷", "峡", "海岸", "高原"]
 
-    /// 頭の文の中の、場所らしい名前
+    /// 場所の名前ではない一般の語（「国立公園」「日本庭園」）。この語そのものと、この語で終わる名前の前の部分が地域名のときは合う
+    static let genericPlaces: Set<String> = [
+        "国立公園", "国定公園", "県立公園", "都立公園", "府立公園", "道立公園", "市立公園", "自然公園", "海浜公園", "森林公園",
+        "日本庭園", "回遊式庭園", "枯山水庭園", "日帰り温泉", "天然温泉", "露天風呂温泉",
+    ]
+
+    /// 文の中の、場所らしい名前（一般の語は外す）
     static func placeNames(in text: String) -> [String] {
         let suffix = placeSuffixes.map(NSRegularExpression.escapedPattern(for:)).joined(separator: "|")
         // 前に漢字かカタカナが1字以上（「お寺」「古い城」は場所の名前としない）
         guard let re = try? NSRegularExpression(pattern: "[\\p{Han}\\p{Katakana}ー]{1,12}(?:\(suffix))") else { return [] }
         let ns = text as NSString
         return re.matches(in: text, range: NSRange(location: 0, length: ns.length)).map { ns.substring(with: $0.range) }
+            .filter { !genericPlaces.contains($0) }
     }
 
-    /// 台帳に無い名前があるか
+    /// 台帳に無い名前があるか。地域名は前の部分が合えばよい（「箱根温泉」は地域の「箱根町」、「伊勢志摩国立公園」は「伊勢」）
     static func hasUnknownPlace(_ text: String, shown: [OfficialSpot], ledger: [OfficialSpot]) -> Bool {
         let names = placeNames(in: text)
         guard !names.isEmpty else { return false }
         let known = (shown + ledger).map { AskAnswerShape.normalized($0.name) }.filter { $0.count >= 2 }
-        let regions = (shown + ledger).flatMap { [$0.region?.prefecture, $0.region?.city] }.compactMap { $0 }
-            .map(AskAnswerShape.normalized).filter { $0.count >= 2 }
+        let regions = Set((shown + ledger).flatMap { [$0.region?.prefecture, $0.region?.city] }.compactMap { $0 }
+            .map(AskAnswerShape.normalized).flatMap { [$0, regionStem($0)] }.filter { $0.count >= 2 })
         return names.contains { raw in
             let n = AskAnswerShape.normalized(raw)
             let matchesSpot = known.contains { $0.contains(n) || n.contains($0) }
-            let matchesRegion = regions.contains { n == $0 }
+            let matchesRegion = regions.contains { n.hasPrefix($0) }
             return !matchesSpot && !matchesRegion
         }
     }
 
-    /// 出す頭の文。台帳に無い名前が混じれば決まり文
-    /// 2026-11-21 判断（確かめ役の指摘）: 札の無い答え（文だけ、形が読めなかった）も台帳全体と照らす。
-    /// 合わない名前があれば、札のある答えは「〜を2つ選びました。」、札の無い答えは `unknownPlaceLine`
-    static func safeLead(_ lead: String, shown: [OfficialSpot], ledger: [OfficialSpot], season: String?) -> String {
-        guard hasUnknownPlace(lead, shown: shown, ledger: ledger) else { return lead }
-        return shown.isEmpty ? unknownPlaceLine : pickedLine(count: shown.count, season: season)
+    /// 地域名の終わりの「都」「府」「県」「市」「区」「町」「村」を外した形（「箱根町」→「箱根」）
+    static func regionStem(_ name: String) -> String {
+        guard let last = name.last, "都道府県市区町村".contains(last), name.count >= 3 else { return name }
+        return String(name.dropLast())
     }
 
-    /// 札の無い答えの頭の文に台帳に無い場所の名前があったとき
-    static var unknownPlaceLine: String {
-        L("観光スポットの情報に無い場所なので、ここでは答えられません。", "That place isn't in our spot info, so we can't answer here.")
+    /// 札のある答えの頭の文。台帳に無い名前が混じれば決まり文（「秋に向く所を2つ選びました。」。札の横に無い所の名前を出さない）。
+    /// 札の無い文だけの答えには使わない（2026-12-01 判断）
+    static func cardLead(_ lead: String, shown: [OfficialSpot], ledger: [OfficialSpot], season: String?) -> String {
+        guard !shown.isEmpty, hasUnknownPlace(lead, shown: shown, ledger: ledger) else { return lead }
+        return pickedLine(count: shown.count, season: season)
+    }
+
+    /// 札の理由のうち、台帳に無い場所らしい名前を含まないものだけ（含む理由は出さず、札には台帳の案内の文が出る）
+    static func knownReasons(_ reasons: [String: String], shown: [OfficialSpot], ledger: [OfficialSpot]) -> [String: String] {
+        reasons.filter { !hasUnknownPlace($0.value, shown: shown, ledger: ledger) }
     }
 
     /// 決まり文（「秋に向く所を2つ選びました。」・圏外と使い切ったときの頭の文と同じ形）
@@ -272,7 +289,7 @@ enum AskFold {
     static func summary(_ answer: AskAnswer, names: [String]) -> String {
         if answer.engine == .refused { return L("お答えできない質問", "A question we can't answer") }
         if answer.state == .empty { return AskText.emptyTitle }
-        if answer.state == .failed { return answer.kind == .plan ? L("旅行プランを作れませんでした", "Couldn't make the trip") : AskText.failedTitle }
+        if answer.state == .failed { return answer.kind == .plan ? L("旅行プランを作れませんでした", "Couldn't make the trip") : AskText.failedBanner(answer).title }
         if answer.kind == .plan, let plan = answer.plan {
             let days = plan.days.filter { !$0.isEmpty }
             return L("旅行プラン\(days.count)日（\(days.joined().count)か所）", "Trip plan, \(days.count) days (\(days.joined().count) spots)")

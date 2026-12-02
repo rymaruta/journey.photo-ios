@@ -77,7 +77,7 @@ final class AskSpotDetailsTests: XCTestCase {
         let q = try XCTUnwrap(e.beginPlan("金沢で2日の旅行プランにして"))
         let result = TripAIResult(title: "金沢の旅", days: [[kenrokuen], [yashima]], reason: "1日目は金沢、2日目は高松です。",
                                   removed: [], mode: .ai, candidates: [])
-        e.finishPlan(q, result: result, planId: "plan_1", onDevice: true, userId: "u1")
+        await e.finishPlan(q, result: result, planId: "plan_1", onDevice: true, userId: "u1")
         let shown: (AskExchange) -> Bool = { _ in true }
 
         let needs = SpotDetailNeeds.asked(e.thread, shown: shown, spotsById: e.spotsById)

@@ -27,8 +27,8 @@ final class AskEngine: ObservableObject {
         var library: (_ needsLocation: Bool) async -> AskLibrary
         var reserve: (AskService.Kind, AskService.Via) async throws -> AskUsage
         var serverAsk: (String, [AskService.Turn], [OfficialSpot]) async throws -> AskService.ServerAnswer
-        /// 端末の AI で答える。失敗、時間切れ、使えないときは nil
-        var deviceAsk: (String, [AskExchange], AskLibrary) async -> AskDevice.Result?
+        /// 端末の AI で答える（前のやりとりは `AskContext.turns` の形）。失敗、時間切れ、使えないときは nil
+        var deviceAsk: (String, [AskService.Turn], AskLibrary) async -> AskDevice.Result?
         /// 札に出す観光スポットに、案内の文（詳細）を重ねる
         var details: ([OfficialSpot]) async -> [OfficialSpot]
         var userId: () -> String?
@@ -135,6 +135,12 @@ final class AskEngine: ObservableObject {
     var contextThread: [AskExchange] {
         let today = AskHistoryStore.day(Date())
         return thread.filter { $0.askedAt.map { AskHistoryStore.day($0) == today } ?? false }
+    }
+
+    /// AI に渡す往復（断った往復を外し、答えに挙げた所の名前を足す・`AskContext`）
+    func contextTurns(library: AskLibrary) -> [AskService.Turn] {
+        let ledger = Dictionary(library.spots.map { ($0.spotId, $0.name) }, uniquingKeysWith: { a, _ in a })
+        return AskContext.turns(contextThread) { spotsById[$0]?.name ?? ledger[$0] }
     }
 
     /// 画面を開いた: 端末の控えとそろえる。**AI は呼ばない、回数も使わない。**
@@ -299,14 +305,16 @@ final class AskEngine: ObservableObject {
 
     /// 旅行プランの AI ができた（保存まで終わった）。頭の文、日ごとの観光スポット、保存したプランを答えにする。
     /// 理由の文は見張り（`AskGuard.screened`）を通し、台帳に無い場所らしい名前があれば決まり文に替える
-    func finishPlan(_ question: String, result: TripAIResult, planId: String?, onDevice: Bool, userId: String?) {
+    /// 見張りは裏の流れで当てる（メインの流れで規則を当てない・2026-12-02 判断）。待つ間に取り消したら何もしない
+    func finishPlan(_ question: String, result: TripAIResult, planId: String?, onDevice: Bool, userId: String?) async {
         guard pending == question else { return }
         let refusal = AskAnswer.refused(care: false)
         if result.refused {
             appendPlain(AskExchange(question: question, answer: refusal), userId: userId)
             return
         }
-        let screened = AskGuard.screened(result.reason)
+        let screened = await AskGuard.screenedOffMain(result.reason)
+        guard pending == question else { return }
         if screened.refused {
             appendPlain(AskExchange(question: question, answer: refusal), userId: userId)
             return
@@ -415,10 +423,12 @@ final class AskEngine: ObservableObject {
         persist(userId: backend.userId())
     }
 
-    /// 控えに残す往復（2026-11-20 判断）: **AI で答えた回と断った回だけ**。圏外、ログインしていない、上限、AI が答えない回の
-    /// 言葉の表の答えは残さない（同じ日に開き直したとき、AI で答え直せるように）。頭から続く分だけ
+    /// 控えに残す往復（2026-11-20 判断）: **AI で答えた回だけ**。圏外、ログインしていない、上限、AI が答えない回の
+    /// 言葉の表の答えは残さない（同じ日に開き直したとき、AI で答え直せるように）。頭から続く分だけ。
+    /// 2026-12-01 判断: 断った回も残さない（断りは回数を使わないので残す得が無く、断りの決まりを直したあとも同じ日は
+    /// 断りの答えを出し続けていた）
     static func keepable(_ thread: [AskExchange]) -> [AskExchange] {
-        Array(thread.prefix { $0.answer.usedAI || $0.answer.engine == .refused })
+        Array(thread.prefix { $0.answer.usedAI })
     }
 
     /// 会話の頭から、今日（日本時間）頼んだ往復が続く分だけ。
@@ -444,13 +454,18 @@ final class AskEngine: ObservableObject {
     // MARK: - 1問に答える
 
     func answer(_ question: String, backend: Backend) async -> AskAnswer {
-        // 1. 先に断る（AI を呼ばない・回数も使わない・何も引かない）
-        if AskGuard.declinesBeforeAsking(question) || AskGuard.needsCare(question) {
-            return .refused(care: AskGuard.needsCare(question))
-        }
+        // 1. 先に断る（AI を呼ばない・回数も使わない・何も引かない）。
+        // 2026-12-02 判断: 判定は裏の流れで行う（メインの流れで規則を組んで当てると、画面が止まった・回 2051）
+        let check = await AskGuard.checkOffMain(question)
+        if check.declines { return .refused(care: check.care) }
+        guard !Task.isCancelled else { return AskAnswer(engine: .table) }
         let reading = SearchSentence.readByTable(question)
         let intent = AskQuery.intent(question, reading: reading)
-        let library = await backend.library(intent.near)
+        var library = await backend.library(intent.near)
+        // 「この中で朝に向く所は？」は、前の答えの札の中から選ぶ（2026-12-01 判断）
+        if AskQuery.narrowsToShown(question), let shown = thread.last?.answer.spotIds, !shown.isEmpty {
+            library = library.narrowed(to: shown)
+        }
 
         // 4. 回数を取る
         guard backend.signedIn() else {
@@ -465,10 +480,12 @@ final class AskEngine: ObservableObject {
         // AI が答えなかった、時間切れ、欄を打ち替えて取り消した回は数えない（Artifact「数えない回」）。取れなければ答えを出さない
         if onDevice {
             mark("deviceAsking")
-            let result = await backend.deviceAsk(question, contextThread, library)
+            let result = await backend.deviceAsk(question, contextTurns(library: library), library)
             if Task.isCancelled { return AskAnswer(engine: .table) }
-            guard let result else {
-                return await tableAnswer(question, library: library, backend: backend, note: AskText.silentLine, state: .answered)
+            // 2026-12-01 判断: 頭の文が空の答え（理由の行だけ、空白だけ）も、答えなかった回と同じにする（数えない）
+            guard let result, !Self.emptyLead(result.text) else {
+                return await tableAnswer(question, library: library, backend: backend, note: AskText.silentLine,
+                                         state: .answered, aiFailed: true)
             }
             if let fallback = await reserveOrFallback(.device, question: question, library: library, backend: backend) {
                 return fallback
@@ -501,13 +518,18 @@ final class AskEngine: ObservableObject {
         let query = AskLibrary.query(reading: reading, intent: intent, sentence: question, spots: library.spots)
         let picks = intent.spots ? library.pickSpots(query) : []
         do {
-            let turns = contextThread.suffix(AskService.historyTurns).map { AskService.Turn(question: $0.question, answer: $0.answer.text) }
             mark("serverAsking")
-            let reply = try await backend.serverAsk(question, Array(turns), picks.map(\.spot))
+            let reply = try await backend.serverAsk(question, contextTurns(library: library), picks.map(\.spot))
             if Task.isCancelled { return AskAnswer(engine: .table) }
             if let quota = reply.quota { self.usage = quota }
             // サーバーが断った（呼ぶ前の断り・AI の断り・答えの前の見張り）。アプリの断りの1行にそろえ、札も出さない
             if reply.refused { return .refused(care: AskGuard.needsCare(question)) }
+            // 2026-12-01 判断: サーバーの AI が答えられなかった（`unreadable`、古い版は「いまは答えられませんでした」の文）。
+            // AI の答えとして控えに残さず、端末の AI が答えなかった回と同じ失敗の帯と「もう一度」にする
+            if reply.isFailure {
+                return await tableAnswer(question, library: library, backend: backend, note: AskText.silentLine,
+                                         state: .answered, aiFailed: true)
+            }
             let sources: [AskAnswer.Source] = picks.isEmpty ? [] : [.init(kind: .spots, label: AskText.spotsSource)]
             // 2026-11-21 判断: サーバーが種類と頭の文を返したら使う（今のサーバーは返さない。返す形はサーバーの担当に頼む）
             let text = reply.lead.map { $0.isEmpty ? reply.answer : $0 + "\n" + reply.answer } ?? reply.answer
@@ -521,8 +543,14 @@ final class AskEngine: ObservableObject {
         } catch AskService.Failure.proOnly {
             return await tableAnswer(question, library: library, backend: backend, note: AskText.noDeviceAILine, state: .answered)
         } catch {
-            return await tableAnswer(question, library: library, backend: backend, note: AskText.silentLine, state: .answered)
+            return await tableAnswer(question, library: library, backend: backend, note: AskText.silentLine,
+                                     state: .answered, aiFailed: true)
         }
+    }
+
+    /// AI の答えの頭の文が空か（理由の行「- 名前: 理由」だけ、空白だけ）
+    static func emptyLead(_ text: String) -> Bool {
+        AskAnswerShape.shape(text, spots: []).lead.isEmpty
     }
 
     /// サーバーの AI に送ってよいか。この会話で「やめる」と答えていたら聞かずに false（同意済みなら聞かずに true）
@@ -570,24 +598,32 @@ final class AskEngine: ObservableObject {
     private func aiAnswer(_ question: String, text: String, general: Bool, picks: [AskLibrary.Pick], photoIds: [String],
                           sources: [AskAnswer.Source], engine: AskAnswer.Engine, aiKind: String? = nil,
                           library: AskLibrary, backend: Backend) async -> AskAnswer {
-        let screened = AskGuard.screened(text.trimmingCharacters(in: .whitespacesAndNewlines))
+        // 見張りも裏の流れで（2026-12-02 判断）
+        let screened = await AskGuard.screenedOffMain(text.trimmingCharacters(in: .whitespacesAndNewlines))
         if screened.refused { return .refused(care: false) }
         let reading = SearchSentence.readByTable(question)
         let intent = AskQuery.intent(question, reading: reading)
         let query = AskLibrary.query(reading: reading, intent: intent, sentence: question, spots: library.spots)
-        // AI が台帳を引かなかったときも、観光スポットを探す頼みなら、アプリが選んだ札を出す
-        // 2026-11-23 判断: 端末の AI が道具を何度か呼んで多く引いても、札は頼んだ数まで（見出しの数と札の数をそろえる）
-        let shown = !picks.isEmpty ? Array(picks.prefix(query.limit)) : (intent.spots ? library.pickSpots(query) : [])
-        var answer = AskAnswer(engine: engine)
-        // 2026-11-20 判断（札 #663）: 文ははじめの1〜2文だけ。「- 名前: 説明」の行は札の理由に振り分け、札に無い名前の行は出さない
-        let shaped = AskAnswerShape.shape(screened.text, spots: shown.map(\.spot))
-        // 2026-11-21 判断（札 #675 の答えの形・版3）: 頭の文に台帳に無い場所らしい名前があれば決まり文に替える。
-        // 種類は AI が返したもの → 字から分かるもの → 札の有無。AI が札と言ったのに札が無ければ「形が読めなかった」（頭の文だけ）
-        answer.text = AskLeadCheck.safeLead(shaped.lead, shown: shown.map(\.spot), ledger: library.spots, season: query.season?.label)
-        answer.reasons = shaped.reasons.isEmpty ? nil : shaped.reasons
         let declared = AskAnswerKind.parse(aiKind)
-        answer.kind = AskFormCheck.kind(ai: declared, words: AskAnswerKind.byWords(question), spotCount: shown.count)
+        // AI が台帳を引かなかったときも、観光スポットを探す頼みなら、アプリが選んだ札を出す。
+        // 2026-12-01 判断: AI が文だけの答え（text、steps）と言ったら、札を足さない（「所要時間は？」に関係ない札が並んでいた）
+        // 2026-11-23 判断: 端末の AI が道具を何度か呼んで多く引いても、札は頼んだ数まで（見出しの数と札の数をそろえる）
+        let addsCards = intent.spots && declared != .text && declared != .steps
+        let shown = !picks.isEmpty ? Array(picks.prefix(query.limit)) : (addsCards ? library.pickSpots(query) : [])
+        var answer = AskAnswer(engine: engine)
+        // 種類は AI が返したもの → 字から分かるもの → 札の有無。AI が札と言ったのに札が無ければ「形が読めなかった」（頭の文だけ）
+        let kind = AskFormCheck.kind(ai: declared, words: AskAnswerKind.byWords(question), spotCount: shown.count)
+        answer.kind = kind
         if AskFormCheck.unreadable(ai: declared, spotCount: shown.count) { answer.unreadable = true }
+        // 2026-11-20 判断（札 #663）: 札のある答えの文ははじめの1〜2文だけ。「- 名前: 説明」の行は札の理由に振り分け、札に無い名前の行は出さない。
+        // 2026-12-01 判断: 札の無い文だけの答え（text、steps）は、箇条も文として残して 300 字まで（`AskAnswerShape.textLimit`）
+        let textOnly = shown.isEmpty && (kind == .text || kind == .steps)
+        let shaped = AskAnswerShape.shape(screened.text, spots: shown.map(\.spot), textOnly: textOnly)
+        // 2026-12-01 判断: 台帳に無い場所らしい名前で替えるのは、札のある答えの頭の文と札の理由だけ
+        // （文だけの答えは替えない・`AskLeadCheck`）
+        answer.text = AskLeadCheck.cardLead(shaped.lead, shown: shown.map(\.spot), ledger: library.spots, season: query.season?.label)
+        let reasons = AskLeadCheck.knownReasons(shaped.reasons, shown: shown.map(\.spot), ledger: library.spots)
+        answer.reasons = reasons.isEmpty ? nil : reasons
         answer.general = general && shown.isEmpty && photoIds.isEmpty
         answer.sources = sources
         await fill(&answer, picks: shown, query: query, intent: intent, question: question,
@@ -595,9 +631,11 @@ final class AskEngine: ObservableObject {
         return answer
     }
 
-    /// AI を使わない答え（言葉の表と台帳。使い方の質問は使い方の頁の3行）
+    /// AI を使わない答え（言葉の表と台帳。使い方の質問は使い方の頁の3行）。
+    /// `aiFailed`: AI に聞いたが答えられなかった回。札も使い方の頁も出せなければ、「いまは AI が答えられませんでした」と
+    /// その場の「もう一度」（失敗の帯）にする（2026-12-01 判断。前は「AI でないと答えられません」と出していた）
     func tableAnswer(_ question: String, library: AskLibrary, backend: Backend, note: String?,
-                     state: AskAnswer.State) async -> AskAnswer {
+                     state: AskAnswer.State, aiFailed: Bool = false) async -> AskAnswer {
         let reading = SearchSentence.readByTable(question)
         let intent = AskQuery.intent(question, reading: reading)
         let query = AskLibrary.query(reading: reading, intent: intent, sentence: question, spots: library.spots)
@@ -609,6 +647,10 @@ final class AskEngine: ObservableObject {
             if let page = pages.first {
                 answer.text = page.lines.joined(separator: "\n")
                 answer.sources = pages.map { .init(kind: .help, label: L("使い方の頁「\($0.title)」", "Help: \($0.title)")) }
+            } else if aiFailed {
+                answer.state = .failed
+                answer.text = AskText.aiFailedLine
+                answer.note = nil
             } else {
                 answer.text = AskText.unansweredLine
             }
@@ -619,7 +661,7 @@ final class AskEngine: ObservableObject {
             if state != .offline { answer.state = .empty }
             answer.relaxedQuery = AskLibrary.relaxed(query).map(AskLibrary.phrase)
             answer.chips = chips(query: query, library: library)
-            answer.text = emptyReason(query)
+            answer.text = Self.emptyReason(query)
             return answer
         }
         await fill(&answer, picks: picks, query: query, intent: intent, question: question,
@@ -662,8 +704,10 @@ final class AskEngine: ObservableObject {
         return out
     }
 
-    /// 空のときの理由の1行（「沖縄県で冬の案内に雪とある所はありませんでした。」）
-    private func emptyReason(_ q: AskLibrary.Query) -> String {
+    /// 空のときの理由の1行（「沖縄県で冬の案内に雪とある所はありませんでした。」）。
+    /// 2026-12-01 判断: 探す語だけで0件のとき（場所、季節、時間帯の条件が無い）は「観光スポットの情報に「温泉」とある所はありません。」
+    static func emptyReason(_ q: AskLibrary.Query) -> String {
+        if let k = q.keyword, q.place == nil, !q.near, q.season == nil, q.dayPart == nil { return AskLibrary.noKeywordLine(k) }
         let place = q.place.map { L("\($0)で", "in \($0) ") } ?? (q.near ? L("近くで", "nearby ") : "")
         let cond = [q.season?.label, q.dayPart?.phrase].compactMap { $0 }.joined(separator: L("、", " "))
         let guide = cond.isEmpty ? "" : L("\(cond)の案内に", "with \(cond) notes ")
