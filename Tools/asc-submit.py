@@ -33,6 +33,7 @@ iPhone では版の文・ビルド・審査の情報を入れにくいので、C
      先に、進んでいる審査の申請が無いかを見る（版を出せないのに定期購入だけ出さない）。初めての定期購入を
      単独で出すのは止める（Apple の決まりで版と一緒にしか出せない）。販売をやめた定期購入は問題として出す
   7. 審査に出す: reviewSubmissions を作り（下書きがあれば使い回す）、版を足して、submitted=true
+     （6 の定期購入は、7 で版を足した後・submitted の前に出す。2026-12-03 判断）
   下見では、さらに読むだけで確かめる: 説明文（入れる文。入れない言語は今の文）の利用規約のリンクか EULA の欄、
   プライバシーポリシーの URL、定期購入でない課金の商品（`listing_problems`）
   使う口は Apple の App Store Connect API の文書（appStoreVersions・appStoreVersionLocalizations・builds・
@@ -659,8 +660,10 @@ def open_draft(c, aid: str) -> str | None:
     return draft[0] if draft else None
 
 
-def submit(w: Writer, c, aid: str, vid: str, draft: str | None) -> str:
-    """審査に出す（`open_draft` のあとで）。下書きがあれば使い回す。"""
+def prepare_submission(w: Writer, c, aid: str, vid: str, draft: str | None) -> str:
+    """審査の申請の下書きを用意して版を足し、その id を返す（`open_draft` のあとで）。下書きがあれば使い回す。
+    2026-12-03 判断: 定期購入（subscriptionSubmissions）は、版が入った下書きがあってから出す。
+    先に出すと Apple が「has no pending version for submission」（409）で断る（1.3.11 の提出で起きた）"""
     recheck(c, vid)
     if draft:
         sid = draft
@@ -686,6 +689,11 @@ def submit(w: Writer, c, aid: str, vid: str, draft: str | None) -> str:
         except Unsure:
             raise Stop("審査の申請に版を足せたか分かりません（送り直していません）。流し直す")
         print("   審査の申請に版を足しました")
+    return sid
+
+
+def finish_submission(w: Writer, c, vid: str, sid: str) -> str:
+    """用意した申請を審査に出し、申請の状態を返す。"""
     recheck(c, vid)
     w.call("PATCH", f"/v1/reviewSubmissions/{sid}", {"data": {
         "type": "reviewSubmissions", "id": sid, "attributes": {"submitted": True}}})
@@ -763,9 +771,10 @@ def run(c, a) -> int:
             print("::notice::定期購入も出していません。初めての定期購入は版と一緒に出す（submit=true で流す）")
         return 0
     draft = open_draft(c, aid)
+    sid = prepare_submission(w, c, aid, vid, draft)
     print_steps(sub_steps)
     submit_subscriptions(w, c, vid, sub_steps, subs, with_version=True)
-    state = submit(w, c, aid, vid, draft)
+    state = finish_submission(w, c, vid, sid)
     v = c.get(f"/v1/appStoreVersions/{vid}", {"fields[appStoreVersions]": "versionString,appVersionState,appStoreState"})
     print(f"== 審査に出しました: 申請 {state}、版 {a.version} {'、'.join(sorted(states(v['data'])))}")
     return 0

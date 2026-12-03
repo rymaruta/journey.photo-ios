@@ -162,6 +162,9 @@ class Fake:
             self.phased = {"id": "ph1", "attributes": {"phasedReleaseState": "INACTIVE"}}
             return {"data": self.phased}
         if method == "POST" and path == "/v1/subscriptionSubmissions":
+            # 初めての定期購入は、版が入った申請の下書きが無いと Apple が 409 で断る（2026-12-03、1.3.11 の提出で起きた）
+            if self.subs != "APPROVED" and not any(p == "/v1/reviewSubmissionItems" for _, p, _ in self.writes):
+                raise sub.ApiError(409, "Subscription has no pending version for submission")
             return {"data": {"id": "ss1"}}
         if method == "POST" and path == "/v1/reviewSubmissions":
             self.submissions["rs1"] = "READY_FOR_REVIEW"
