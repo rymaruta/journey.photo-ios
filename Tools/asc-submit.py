@@ -668,7 +668,7 @@ def prepare_submission(w: Writer, c, aid: str, vid: str, draft: str | None) -> s
     if draft:
         sid = draft
         items = c.get_all(f"/v1/reviewSubmissions/{sid}/items", {"include": "appStoreVersion", "limit": 50})
-        has = any(((i.get("relationships") or {}).get("appStoreVersion") or {}).get("data", {}).get("id") == vid
+        has = any((((i.get("relationships") or {}).get("appStoreVersion") or {}).get("data") or {}).get("id") == vid
                   for i in items)
         print(f"   審査の申請の下書きを使います（項目 {len(items)} 件）")
     else:

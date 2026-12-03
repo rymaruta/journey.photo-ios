@@ -134,7 +134,7 @@ class Fake:
         if path == "/v1/appInfos/info-live/appInfoLocalizations":
             return [{"id": f"il-{k}", "attributes": {"locale": k, "privacyPolicyUrl": v}} for k, v in self.privacy.items()]
         if path.endswith("/items"):
-            return []
+            return list(getattr(self, "draft_items", []))
         raise AssertionError(f"知らない GET: {path}")
 
     # ---- 書く
@@ -507,6 +507,18 @@ class Test(unittest.TestCase):
         code, out = go(f, Args(apply=True))
         self.assertEqual(code, "stop", out)
         self.assertFalse([w for w in f.writes if "subscriptionSubmissions" in w[1]])
+
+    def test_reuses_draft_whose_item_has_no_version(self):
+        # 2026-12-03: 下書きの項目に版の無いもの（data が null）があると落ちていた
+        f = Fake(subs="READY_TO_SUBMIT")
+        f.submissions["rs-old"] = "READY_FOR_REVIEW"
+        f.draft_items = [{"id": "it0", "relationships": {"appStoreVersion": {"data": None}}}]
+        code, out = go(f, Args(apply=True))
+        self.assertEqual(code, 0, out)
+        methods = [(m, p) for m, p, _ in f.writes]
+        self.assertNotIn(("POST", "/v1/reviewSubmissions"), methods)
+        self.assertIn(("POST", "/v1/reviewSubmissionItems"), methods)
+        self.assertEqual(methods[-1], ("PATCH", "/v1/reviewSubmissions/rs-old"))
 
     def test_first_subscription_alone_stops(self):
         subs = [{"id": "subm", "productId": "pro.monthly", "state": "READY_TO_SUBMIT", "group": "grp1"}]
