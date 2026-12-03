@@ -135,6 +135,10 @@ class Fake:
             return [{"id": f"il-{k}", "attributes": {"locale": k, "privacyPolicyUrl": v}} for k, v in self.privacy.items()]
         if path.endswith("/items"):
             return list(getattr(self, "draft_items", []))
+        if path.startswith("/v1/subscriptionGroups/") and path.endswith("/versions"):
+            return [{"id": "gv-" + path.split("/")[3], "attributes": {"state": "PREPARE_FOR_SUBMISSION"}}]
+        if path.startswith("/v1/subscriptions/") and path.endswith("/versions"):
+            return [{"id": "sv-" + path.split("/")[3], "attributes": {"state": "PREPARE_FOR_SUBMISSION"}}]
         raise AssertionError(f"知らない GET: {path}")
 
     # ---- 書く
@@ -163,10 +167,9 @@ class Fake:
             return {"data": self.phased}
         if method == "POST" and path == "/v1/subscriptionSubmissions":
             # 初めての定期購入は、版が入った申請の下書きが無いと Apple が 409 で断る（2026-12-03、1.3.11 の提出で起きた）
-            in_draft = any(p == "/v1/reviewSubmissionItems" for _, p, _ in self.writes) or any(
-                ((i.get("relationships") or {}).get("appStoreVersion") or {}).get("data")
-                for i in getattr(self, "draft_items", []))
-            if self.subs != "APPROVED" and not in_draft:
+            # 初めての定期購入は、ここでは出せない。Apple は 409 で断る（2026-12-03、1.3.11 の提出で、
+            # 版の入った下書きがあっても断った）。申請の下書きに定期購入の版を項目として足す
+            if self.subs != "APPROVED":
                 raise sub.ApiError(409, "Subscription has no pending version for submission")
             return {"data": {"id": "ss1"}}
         if method == "POST" and path == "/v1/reviewSubmissions":
@@ -174,8 +177,9 @@ class Fake:
             return {"data": {"id": "rs1"}}
         if method == "POST" and path == "/v1/reviewSubmissionItems":
             # Apple は、下書きに足した版を READY_FOR_REVIEW にする（2026-12-03、1.3.11 の提出で起きた）
-            vid = d["relationships"]["appStoreVersion"]["data"]["id"]
-            self.versions[vid]["appVersionState"] = self.versions[vid]["appStoreState"] = "READY_FOR_REVIEW"
+            if "appStoreVersion" in d["relationships"]:
+                vid = d["relationships"]["appStoreVersion"]["data"]["id"]
+                self.versions[vid]["appVersionState"] = self.versions[vid]["appStoreState"] = "READY_FOR_REVIEW"
             return {"data": {"id": "item1"}}
         if method == "PATCH" and path.startswith("/v1/reviewSubmissions/"):
             self.submissions[path.split("/")[3]] = "WAITING_FOR_REVIEW"
@@ -361,7 +365,11 @@ class Test(unittest.TestCase):
         self.assertIn(("PATCH", "/v1/appStoreVersions/ver-edit/relationships/build"), methods)
         self.assertIn(("POST", "/v1/reviewSubmissionItems"), methods)
         self.assertEqual(methods[-1], ("PATCH", "/v1/reviewSubmissions/rs1"))
-        self.assertEqual(sum(1 for m, p in methods if p == "/v1/subscriptionSubmissions"), 2)
+        self.assertNotIn(("POST", "/v1/subscriptionSubmissions"), methods)
+        items = [list(b["data"]["relationships"])[1] for m, p, b in f.writes if p == "/v1/reviewSubmissionItems"]
+        # 版 → グループの版 → 定期購入の版（2つ）の順に、同じ申請の下書きへ
+        self.assertEqual(items, ["appStoreVersion", "subscriptionGroupVersion",
+                                 "subscriptionVersion", "subscriptionVersion"])
         build = next(b for m, p, b in f.writes if p.endswith("/relationships/build"))
         self.assertEqual(build["data"]["id"], "build-new")
         self.assertEqual(f.versions[LIVE]["versionString"], "1.0.87")
@@ -534,8 +542,16 @@ class Test(unittest.TestCase):
         code, out = go(f, Args(apply=True))
         self.assertEqual(code, 0, out)
         methods = [(m, p) for m, p, _ in f.writes]
-        self.assertEqual(methods, [("POST", "/v1/subscriptionSubmissions")] * 2
+        self.assertEqual(methods, [("POST", "/v1/reviewSubmissionItems")] * 3
                          + [("PATCH", "/v1/reviewSubmissions/rs-old")])
+        # もう下書きに入っている定期購入の版は足さない
+        f3 = Fake(editable=("1.2.6", "READY_FOR_REVIEW"), subs="READY_TO_SUBMIT")
+        f3.submissions["rs-old"] = "READY_FOR_REVIEW"
+        f3.draft_items = f.draft_items + [{"id": "it1", "relationships": {
+            "subscriptionGroupVersion": {"data": {"id": "gv-grp1"}}}}]
+        code, out = go(f3, Args(apply=True))
+        self.assertEqual(code, 0, out)
+        self.assertEqual(sum(1 for m, p, _ in f3.writes if p == "/v1/reviewSubmissionItems"), 2)
         self.assertEqual(touches_live(f), [])
         # 下見では書かない
         f2 = Fake(editable=("1.2.6", "READY_FOR_REVIEW"), subs="READY_TO_SUBMIT")
