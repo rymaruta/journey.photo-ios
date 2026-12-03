@@ -228,11 +228,14 @@ class Writer:
         return self.c.call(method, path, body)
 
 
-def recheck(c, vid: str) -> None:
-    """書く直前に版の状態を読み直す（下見のあとで審査に出された・公開された版に触らない）。"""
+def recheck(c, vid: str, in_draft: bool = False) -> None:
+    """書く直前に版の状態を読み直す（下見のあとで審査に出された・公開された版に触らない）。
+    in_draft: 版をこちらの申請の下書きに足したあと。Apple はそこで版を READY_FOR_REVIEW にするので、それも通す
+    （2026-12-03、1.3.11 の提出で、版を足したあとの定期購入の手前で止まった）"""
     v = c.get(f"/v1/appStoreVersions/{vid}",
               {"fields[appStoreVersions]": "versionString,appVersionState,appStoreState"})["data"]
-    if not is_editable(v):
+    ok = EDITABLE | ({"READY_FOR_REVIEW"} if in_draft else set())
+    if not (states(v) and states(v) <= ok):
         raise Stop(f"版 {name_of(v)} の状態が {'、'.join(sorted(states(v))) or '?'} に変わりました。書かずに止めます")
 
 
@@ -589,11 +592,12 @@ def first_subscription(subs: list[dict]) -> bool:
     return not any(s["state"] == "APPROVED" for s in subs)
 
 
-def submit_subscriptions(w: Writer, c, vid: str, steps: list[dict], subs: list[dict], with_version: bool) -> None:
+def submit_subscriptions(w: Writer, c, vid: str, steps: list[dict], subs: list[dict], with_version: bool,
+                         in_draft: bool = False) -> None:
     """定期購入を審査に出す。初めての定期購入を、版を出さずに単独で出すのは止める（2026-11-26 判断）。"""
     if steps and first_subscription(subs) and not with_version:
         raise Stop("初めての定期購入は単独では審査に出せません。版と一緒に出す（submit=true で流す）")
-    run_steps(w, c, vid, steps)
+    run_steps(w, c, vid, steps, in_draft=in_draft)
 
 
 def print_steps(steps: list[dict]) -> None:
@@ -611,9 +615,9 @@ def print_steps(steps: list[dict]) -> None:
             print(f"   入れる: {new}")
 
 
-def run_steps(w: Writer, c, vid: str, steps: list[dict]) -> None:
+def run_steps(w: Writer, c, vid: str, steps: list[dict], in_draft: bool = False) -> None:
     for s in steps:
-        recheck(c, vid)
+        recheck(c, vid, in_draft)
         try:
             w.call(s["method"], s["path"], s["body"])
         except Unsure:
@@ -660,6 +664,12 @@ def open_draft(c, aid: str) -> str | None:
     return draft[0] if draft else None
 
 
+def draft_has_version(c, sid: str, vid: str) -> bool:
+    items = c.get_all(f"/v1/reviewSubmissions/{sid}/items", {"include": "appStoreVersion", "limit": 50})
+    return any((((i.get("relationships") or {}).get("appStoreVersion") or {}).get("data") or {}).get("id") == vid
+               for i in items)
+
+
 def prepare_submission(w: Writer, c, aid: str, vid: str, draft: str | None) -> str:
     """審査の申請の下書きを用意して版を足し、その id を返す（`open_draft` のあとで）。下書きがあれば使い回す。
     2026-12-03 判断: 定期購入（subscriptionSubmissions）は、版が入った下書きがあってから出す。
@@ -667,10 +677,8 @@ def prepare_submission(w: Writer, c, aid: str, vid: str, draft: str | None) -> s
     recheck(c, vid)
     if draft:
         sid = draft
-        items = c.get_all(f"/v1/reviewSubmissions/{sid}/items", {"include": "appStoreVersion", "limit": 50})
-        has = any((((i.get("relationships") or {}).get("appStoreVersion") or {}).get("data") or {}).get("id") == vid
-                  for i in items)
-        print(f"   審査の申請の下書きを使います（項目 {len(items)} 件）")
+        has = draft_has_version(c, sid, vid)
+        print("   審査の申請の下書きを使います" + ("（版はもう入っています）" if has else ""))
     else:
         try:
             sid = w.call("POST", "/v1/reviewSubmissions", {"data": {
@@ -694,11 +702,36 @@ def prepare_submission(w: Writer, c, aid: str, vid: str, draft: str | None) -> s
 
 def finish_submission(w: Writer, c, vid: str, sid: str) -> str:
     """用意した申請を審査に出し、申請の状態を返す。"""
-    recheck(c, vid)
+    recheck(c, vid, in_draft=True)
     w.call("PATCH", f"/v1/reviewSubmissions/{sid}", {"data": {
         "type": "reviewSubmissions", "id": sid, "attributes": {"submitted": True}}})
     after = c.get(f"/v1/reviewSubmissions/{sid}", {"fields[reviewSubmissions]": "state,submittedDate"})["data"]
     return (after.get("attributes") or {}).get("state", "?")
+
+
+def resume_draft(c, aid: str, target: dict, protected: set[str], version: str) -> int:
+    """版が申請の下書きに入ったまま（READY_FOR_REVIEW）止まった回の続き。定期購入を足して審査に出す。
+    版の中身は書かない（下書きに入った版は Apple が書かせない）。2026-12-03 判断"""
+    vid = target["id"]
+    draft = open_draft(c, aid)
+    if not draft or not draft_has_version(c, draft, vid):
+        print(f"::error::版 {version} は READY_FOR_REVIEW ですが、申請の下書きに見当たりません。App Store Connect で確かめる")
+        return 1
+    print(f"   版 {version} はもう申請の下書きに入っています。続きから審査に出します")
+    w = Writer(c, True, protected - {vid})
+    subs = read_subscriptions(c, aid)
+    sub_steps, sub_problems = plan_subscriptions(subs)
+    if sub_problems:
+        for p in sub_problems:
+            print(f"::error::{p}")
+        print("審査には出していません（上を直してから流し直す）")
+        return 1
+    print_steps(sub_steps)
+    submit_subscriptions(w, c, vid, sub_steps, subs, with_version=True, in_draft=True)
+    state = finish_submission(w, c, vid, draft)
+    v = c.get(f"/v1/appStoreVersions/{vid}", {"fields[appStoreVersions]": "versionString,appVersionState,appStoreState"})
+    print(f"== 審査に出しました: 申請 {state}、版 {version} {'、'.join(sorted(states(v['data'])))}")
+    return 0
 
 
 def run(c, a) -> int:
@@ -713,6 +746,8 @@ def run(c, a) -> int:
     mode = "" if a.apply else "（下見・何も書きません）"
     print(f"== 版 {a.version} を審査に出す準備{mode}")
     if how == "submitted":
+        if a.apply and not a.no_submit and states(target) == {"READY_FOR_REVIEW"}:
+            return resume_draft(c, aid, target, protected, a.version)
         print(f"版 {a.version} はもう審査に出ています（{'、'.join(sorted(states(target)))}）。何も書きません")
         return 0
     w = Writer(c, a.apply, protected)
@@ -773,7 +808,7 @@ def run(c, a) -> int:
     draft = open_draft(c, aid)
     sid = prepare_submission(w, c, aid, vid, draft)
     print_steps(sub_steps)
-    submit_subscriptions(w, c, vid, sub_steps, subs, with_version=True)
+    submit_subscriptions(w, c, vid, sub_steps, subs, with_version=True, in_draft=True)
     state = finish_submission(w, c, vid, sid)
     v = c.get(f"/v1/appStoreVersions/{vid}", {"fields[appStoreVersions]": "versionString,appVersionState,appStoreState"})
     print(f"== 審査に出しました: 申請 {state}、版 {a.version} {'、'.join(sorted(states(v['data'])))}")
