@@ -592,11 +592,73 @@ def first_subscription(subs: list[dict]) -> bool:
     return not any(s["state"] == "APPROVED" for s in subs)
 
 
+# 定期購入の版と定期購入のグループの版のうち、申請の下書きに足してよい状態
+PENDING_SUB_VERSION = {"PREPARE_FOR_SUBMISSION", "READY_FOR_REVIEW", "REJECTED", "DEVELOPER_REJECTED"}
+
+
+def pending_version(w: Writer, c, list_path: str, vtype: str, rel: str, rtype: str, oid: str) -> str | None:
+    """審査に出せる版の id。無ければ作る。承認済みの版しか無ければ None（足さなくてよい）。"""
+    rows = c.get_all(list_path, {f"fields[{vtype}]": "state", "limit": 50})
+    for r in rows:
+        if (r.get("attributes") or {}).get("state") in PENDING_SUB_VERSION:
+            return r["id"]
+    if any((r.get("attributes") or {}).get("state") == "APPROVED" for r in rows):
+        return None
+    try:
+        return w.call("POST", f"/v1/{vtype}", {"data": {"type": vtype, "relationships": {
+            rel: {"data": {"type": rtype, "id": oid}}}}})["data"]["id"]
+    except Unsure:
+        raise Stop(f"{vtype} を作れたか分かりません（送り直していません）。流し直す")
+
+
+def attach_first_subscriptions(w: Writer, c, vid: str, sid: str, subs: list[dict]) -> None:
+    """初めての定期購入を、版と同じ申請の下書きに項目として足す（グループの版 → 定期購入の版の順）。
+    2026-12-03 判断: POST /v1/subscriptionSubmissions は、初めての定期購入を
+    「has no pending version for submission」（409）で断った。申請の下書きの項目（reviewSubmissionItems の
+    subscriptionGroupVersion・subscriptionVersion）として足すのが、版と一緒に出す形"""
+    items = c.get_all(f"/v1/reviewSubmissions/{sid}/items", {
+        "fields[reviewSubmissionItems]": "subscriptionVersion,subscriptionGroupVersion", "limit": 200})
+    have = set()
+    for i in items:
+        rels = i.get("relationships") or {}
+        for key in ("subscriptionVersion", "subscriptionGroupVersion"):
+            d = (rels.get(key) or {}).get("data") or {}
+            if d.get("id"):
+                have.add(d["id"])
+    todo = []
+    ready = [x for x in subs if x["state"] == "READY_TO_SUBMIT"]
+    for gid in sorted({x["group"] for x in ready}):
+        gv = pending_version(w, c, f"/v1/subscriptionGroups/{gid}/versions", "subscriptionGroupVersions",
+                             "subscriptionGroup", "subscriptionGroups", gid)
+        if gv:
+            todo.append(("subscriptionGroupVersion", "subscriptionGroupVersions", gv, f"定期購入のグループ {gid}"))
+    for x in ready:
+        sv = pending_version(w, c, f"/v1/subscriptions/{x['id']}/versions", "subscriptionVersions",
+                             "subscription", "subscriptions", x["id"])
+        if sv:
+            todo.append(("subscriptionVersion", "subscriptionVersions", sv, f"定期購入 {x['productId']}"))
+    for key, vtype, oid, label in todo:
+        if oid in have:
+            print(f"   {label}: もう申請の下書きに入っています")
+            continue
+        recheck(c, vid, in_draft=True)
+        try:
+            w.call("POST", "/v1/reviewSubmissionItems", {"data": {"type": "reviewSubmissionItems", "relationships": {
+                "reviewSubmission": {"data": {"type": "reviewSubmissions", "id": sid}},
+                key: {"data": {"type": vtype, "id": oid}}}}})
+        except Unsure:
+            raise Stop(f"{label} を申請に足せたか分かりません（送り直していません）。流し直すと下書きを見て続けます")
+        print(f"   申請に足しました: {label}")
+
+
 def submit_subscriptions(w: Writer, c, vid: str, steps: list[dict], subs: list[dict], with_version: bool,
-                         in_draft: bool = False) -> None:
+                         in_draft: bool = False, sid: str | None = None) -> None:
     """定期購入を審査に出す。初めての定期購入を、版を出さずに単独で出すのは止める（2026-11-26 判断）。"""
     if steps and first_subscription(subs) and not with_version:
         raise Stop("初めての定期購入は単独では審査に出せません。版と一緒に出す（submit=true で流す）")
+    if steps and first_subscription(subs) and sid:
+        attach_first_subscriptions(w, c, vid, sid, subs)
+        return
     run_steps(w, c, vid, steps, in_draft=in_draft)
 
 
@@ -727,7 +789,7 @@ def resume_draft(c, aid: str, target: dict, protected: set[str], version: str) -
         print("審査には出していません（上を直してから流し直す）")
         return 1
     print_steps(sub_steps)
-    submit_subscriptions(w, c, vid, sub_steps, subs, with_version=True, in_draft=True)
+    submit_subscriptions(w, c, vid, sub_steps, subs, with_version=True, in_draft=True, sid=draft)
     state = finish_submission(w, c, vid, draft)
     v = c.get(f"/v1/appStoreVersions/{vid}", {"fields[appStoreVersions]": "versionString,appVersionState,appStoreState"})
     print(f"== 審査に出しました: 申請 {state}、版 {version} {'、'.join(sorted(states(v['data'])))}")
@@ -808,7 +870,7 @@ def run(c, a) -> int:
     draft = open_draft(c, aid)
     sid = prepare_submission(w, c, aid, vid, draft)
     print_steps(sub_steps)
-    submit_subscriptions(w, c, vid, sub_steps, subs, with_version=True, in_draft=True)
+    submit_subscriptions(w, c, vid, sub_steps, subs, with_version=True, in_draft=True, sid=sid)
     state = finish_submission(w, c, vid, sid)
     v = c.get(f"/v1/appStoreVersions/{vid}", {"fields[appStoreVersions]": "versionString,appVersionState,appStoreState"})
     print(f"== 審査に出しました: 申請 {state}、版 {a.version} {'、'.join(sorted(states(v['data'])))}")
