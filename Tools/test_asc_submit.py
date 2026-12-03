@@ -163,18 +163,24 @@ class Fake:
             return {"data": self.phased}
         if method == "POST" and path == "/v1/subscriptionSubmissions":
             # 初めての定期購入は、版が入った申請の下書きが無いと Apple が 409 で断る（2026-12-03、1.3.11 の提出で起きた）
-            if self.subs != "APPROVED" and not any(p == "/v1/reviewSubmissionItems" for _, p, _ in self.writes):
+            in_draft = any(p == "/v1/reviewSubmissionItems" for _, p, _ in self.writes) or any(
+                ((i.get("relationships") or {}).get("appStoreVersion") or {}).get("data")
+                for i in getattr(self, "draft_items", []))
+            if self.subs != "APPROVED" and not in_draft:
                 raise sub.ApiError(409, "Subscription has no pending version for submission")
             return {"data": {"id": "ss1"}}
         if method == "POST" and path == "/v1/reviewSubmissions":
             self.submissions["rs1"] = "READY_FOR_REVIEW"
             return {"data": {"id": "rs1"}}
         if method == "POST" and path == "/v1/reviewSubmissionItems":
+            # Apple は、下書きに足した版を READY_FOR_REVIEW にする（2026-12-03、1.3.11 の提出で起きた）
+            vid = d["relationships"]["appStoreVersion"]["data"]["id"]
+            self.versions[vid]["appVersionState"] = self.versions[vid]["appStoreState"] = "READY_FOR_REVIEW"
             return {"data": {"id": "item1"}}
         if method == "PATCH" and path.startswith("/v1/reviewSubmissions/"):
             self.submissions[path.split("/")[3]] = "WAITING_FOR_REVIEW"
             for v in self.versions.values():
-                if v["appVersionState"] == "PREPARE_FOR_SUBMISSION":
+                if v["appVersionState"] in ("PREPARE_FOR_SUBMISSION", "READY_FOR_REVIEW"):
                     v["appVersionState"] = v["appStoreState"] = "WAITING_FOR_REVIEW"
             return {}
         raise AssertionError(f"知らない書き込み: {method} {path}")
@@ -519,6 +525,28 @@ class Test(unittest.TestCase):
         self.assertNotIn(("POST", "/v1/reviewSubmissions"), methods)
         self.assertIn(("POST", "/v1/reviewSubmissionItems"), methods)
         self.assertEqual(methods[-1], ("PATCH", "/v1/reviewSubmissions/rs-old"))
+
+    def test_resumes_when_version_already_in_draft(self):
+        # 2026-12-03: 版を下書きに足したあと（READY_FOR_REVIEW）で止まった回の続き
+        f = Fake(editable=("1.2.6", "READY_FOR_REVIEW"), subs="READY_TO_SUBMIT")
+        f.submissions["rs-old"] = "READY_FOR_REVIEW"
+        f.draft_items = [{"id": "it0", "relationships": {"appStoreVersion": {"data": {"id": "ver-edit"}}}}]
+        code, out = go(f, Args(apply=True))
+        self.assertEqual(code, 0, out)
+        methods = [(m, p) for m, p, _ in f.writes]
+        self.assertEqual(methods, [("POST", "/v1/subscriptionSubmissions")] * 2
+                         + [("PATCH", "/v1/reviewSubmissions/rs-old")])
+        self.assertEqual(touches_live(f), [])
+        # 下見では書かない
+        f2 = Fake(editable=("1.2.6", "READY_FOR_REVIEW"), subs="READY_TO_SUBMIT")
+        code, out = go(f2, Args(apply=False))
+        self.assertEqual(f2.writes, [])
+
+    def test_ready_for_review_without_draft_does_not_write(self):
+        f = Fake(editable=("1.2.6", "READY_FOR_REVIEW"), subs="READY_TO_SUBMIT")
+        code, out = go(f, Args(apply=True))
+        self.assertEqual(code, 1, out)
+        self.assertEqual(f.writes, [])
 
     def test_first_subscription_alone_stops(self):
         subs = [{"id": "subm", "productId": "pro.monthly", "state": "READY_TO_SUBMIT", "group": "grp1"}]
