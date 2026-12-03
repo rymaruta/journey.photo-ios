@@ -646,6 +646,13 @@ def attach_first_subscriptions(w: Writer, c, vid: str, sid: str, subs: list[dict
             w.call("POST", "/v1/reviewSubmissionItems", {"data": {"type": "reviewSubmissionItems", "relationships": {
                 "reviewSubmission": {"data": {"type": "reviewSubmissions", "id": sid}},
                 key: {"data": {"type": vtype, "id": oid}}}}})
+        except ApiError as e:
+            # 2026-12-03: Apple はグループの版の項目を NOT_ALLOWED（409）で断った（1.3.11）。
+            # グループは定期購入の版と一緒に審査されるので、足さずに進む。定期購入の版で断られたら止める
+            if key == "subscriptionGroupVersion" and e.status == 409 and "NOT_ALLOWED" in str(e):
+                print(f"   {label}: 項目としては足せません（Apple が受け付けない）。定期購入の版だけを足します")
+                continue
+            raise
         except Unsure:
             raise Stop(f"{label} を申請に足せたか分かりません（送り直していません）。流し直すと下書きを見て続けます")
         print(f"   申請に足しました: {label}")

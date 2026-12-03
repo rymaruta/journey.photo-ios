@@ -175,6 +175,9 @@ class Fake:
         if method == "POST" and path == "/v1/reviewSubmissions":
             self.submissions["rs1"] = "READY_FOR_REVIEW"
             return {"data": {"id": "rs1"}}
+        if method == "POST" and path == "/v1/reviewSubmissionItems" and "subscriptionGroupVersion" in d["relationships"]:
+            # Apple はグループの版の項目を断る（2026-12-03、1.3.11 の提出で起きた）
+            raise sub.ApiError(409, "ENTITY_ERROR.RELATIONSHIP.INVALID.NOT_ALLOWED")
         if method == "POST" and path == "/v1/reviewSubmissionItems":
             # Apple は、下書きに足した版を READY_FOR_REVIEW にする（2026-12-03、1.3.11 の提出で起きた）
             if "appStoreVersion" in d["relationships"]:
@@ -368,8 +371,10 @@ class Test(unittest.TestCase):
         self.assertNotIn(("POST", "/v1/subscriptionSubmissions"), methods)
         items = [list(b["data"]["relationships"])[1] for m, p, b in f.writes if p == "/v1/reviewSubmissionItems"]
         # 版 → グループの版 → 定期購入の版（2つ）の順に、同じ申請の下書きへ
+        # グループの版は Apple が断るので、試したうえで飛ばす
         self.assertEqual(items, ["appStoreVersion", "subscriptionGroupVersion",
                                  "subscriptionVersion", "subscriptionVersion"])
+        self.assertIn("定期購入の版だけを足します", out)
         build = next(b for m, p, b in f.writes if p.endswith("/relationships/build"))
         self.assertEqual(build["data"]["id"], "build-new")
         self.assertEqual(f.versions[LIVE]["versionString"], "1.0.87")
