@@ -32,7 +32,11 @@ struct AskScreen: View {
     /// 答えの「みんなの写真」に使う公開の写真（探すと同じ読み方を使い回す）
     @StateObject private var library = SearchViewModel()
     @State private var officialSpots: [OfficialSpot] = []
-    @State private var draft = ""
+    /// 下の欄の字。**打っている間にこの画面の `body` を描き直さない**（2026-12-04 判断・owner「入力枠で文字を打つ時や変換するとき重い」）。
+    /// 前は `@State var draft: String` で、1字打つたび（変換の途中の字も）に画面全体（会話、地図、写真、例の札、前の会話の一覧）を
+    /// 描き直していた。字は箱（`AskDraft`）に入れ、見張るのは下の欄（`AskComposerField` の `@ObservedObject`）だけにする。
+    /// この画面は箱を `@State` で持つだけで見張らない（`@StateObject` にしない）。字を読むのは押したとき（送る、閉じる）だけ
+    @State private var draft = AskDraft()
     @FocusState private var focused: Bool
     @State private var task: Task<Void, Never>?
     /// 旅行プランを作る頼みのとき、旅行プランの AI のシートに渡す頼み（`AskPlanFlow`）
@@ -93,7 +97,7 @@ struct AskScreen: View {
                                           inScreen: true,
                                           onFill: { text in
                                               // 次に頼めること: 欄に入れるだけ（送るのは送信のボタン・AI は呼ばない）
-                                              draft = text
+                                              draft.text = text
                                               focused = true
                                           })
                         } else {
@@ -211,11 +215,10 @@ struct AskScreen: View {
             // 探すの1行から来た字（回 1658: 渡した字が古い値で届かなかったので、道しるべ（`TabRouter`）からも受け取る）
             let carried = TabRouter.shared.takePendingAskText()
             let left = engine.takeCarriedDraft()
-            if let text = prefill ?? carried ?? left, draft.isEmpty { draft = AskQuery.clipped(text) }
+            if let text = prefill ?? carried ?? left, draft.text.isEmpty { draft.text = AskQuery.clipped(text) }
             reloadConversations()
         }
         .onChange(of: engine.thread.count) { _, _ in reloadConversations() }
-        .onChange(of: draft) { _, _ in probeMark("key") }
         .onChange(of: auth.userId) { _, _ in
             task?.cancel()
             stopWatchingPlan()
@@ -238,7 +241,7 @@ struct AskScreen: View {
             ForEach(AskEntry.starters(month: Calendar(identifier: .gregorian).component(.month, from: Date()))) { s in
                 // 押すと欄に入るだけ（送るのは送信のボタン・押すまで AI は呼ばない）
                 Button {
-                    draft = s.text
+                    draft.text = s.text
                     focused = true
                 } label: {
                     VStack(alignment: .leading, spacing: 2) {
@@ -286,34 +289,8 @@ struct AskScreen: View {
 
     private var composer: some View {
         VStack(spacing: 6) {
-            HStack(spacing: 8) {
-                JPTextField(AskEntry.fieldPrompt, text: $draft)
-                    .focused($focused)
-                    .textFieldStyle(.plain)
-                    .font(JPFont.body)
-                    .foregroundStyle(WebTheme.text)
-                    // 2026-11-21 判断（#662 の決まり）: キーボードのキーでは送らない（「完了」で閉じるだけ）
-                    .submitLabel(.done)
-                    .onSubmit { focused = false }
-                    .disabled(engine.pending != nil)
-                    .accessibilityLabel(AskEntry.fieldPrompt)
-                    .accessibilityIdentifier("ask.field")
-                if !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    AskSendButton(enabled: AskEntry.sendEnabled(draft) && engine.pending == nil) { send(draft) }
-                        .accessibilityIdentifier("ask.send")
-                }
-            }
-            .padding(.leading, 16)
-            .padding(.trailing, 4)
-            .frame(minHeight: 46)
-            .background(WebTheme.sheet, in: RoundedRectangle(cornerRadius: 23))
-            .overlay(RoundedRectangle(cornerRadius: 23).strokeBorder(WebTheme.hairline, lineWidth: JPStroke.hairline))
-            if AskEntry.showsKeepTyping(draft) {
-                Text(AskQuery.keepTypingLine)
-                    .font(JPFont.caption)
-                    .foregroundStyle(WebTheme.text3)
-                    .accessibilityIdentifier("ask.keepTyping")
-            }
+            AskComposerField(draft: draft, focused: $focused, pending: engine.pending != nil,
+                             onSend: { text in send(text) }, onKey: { probeMark("key") })
             // 2026-11-23 owner 判断: 下の欄は短い注意書きだけ。「サーバーに送信し、委託先の AI で処理します」は出さない
             // （送る前の同意の画面 `AIServerConsentSheet` で知らせて許可を取っている・`AskText` の注記）。字の大きさに上限を付ける
             Text(AskText.disclaimer)
@@ -351,7 +328,7 @@ struct AskScreen: View {
             return
         }
         focused = false
-        draft = ""
+        draft.text = ""
         switch AskEntry.route(text) {
         case .tripPlan:
             let ask = TripAIAsk.reading(text, spots: officialSpots)
@@ -509,7 +486,7 @@ struct AskScreen: View {
         task?.cancel()
         stopWatchingPlan()
         showConversations = false
-        draft = ""
+        draft.text = ""
         task = Task {
             await engine.open(conversation, backend: backend)
             reloadConversations()
@@ -529,7 +506,7 @@ struct AskScreen: View {
         task?.cancel()
         stopWatchingPlan()
         engine.startNew(keep: AskConversationRule.keepsOnNew(plan: plan), userId: auth.userId)
-        draft = ""
+        draft.text = ""
         reloadConversations()
     }
 
@@ -578,9 +555,9 @@ struct AskScreen: View {
         let interrupted = engine.interrupt()
         task?.cancel()
         stopWatchingPlan()
-        let typed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        let typed = draft.text.trimmingCharacters(in: .whitespacesAndNewlines)
         // 打ち始めていた字があればそれを優先して残す。無ければ取り消した頼み
-        engine.carriedDraft = typed.isEmpty ? interrupted : draft
+        engine.carriedDraft = typed.isEmpty ? interrupted : draft.text
         onClose()
     }
 
@@ -801,5 +778,58 @@ struct AskPlanFlow: ViewModifier {
         }
         // 会話の県のあとに、よく行かれる行き先（2026-11-24 判断・会話が無いと札が「おまかせ」だけだった）
         return TripAIPlaceChoices.make(first: prefs, spots: spots)
+    }
+}
+
+/// 「AI に頼む」の下の欄の字の箱（2026-12-04 判断・`AskScreen.draft` の注記）。
+/// 字が変わって描き直されるのは、箱を `@ObservedObject` で見張る部品（`AskComposerField`）だけ
+@MainActor
+final class AskDraft: ObservableObject {
+    @Published var text = ""
+}
+
+/// 「AI に頼む」の下の欄と送信のボタン、「続けて書いてください」の1行（2026-12-04 判断・`AskScreen.draft` の注記）。
+/// 1字打つたびに描き直されるのは、この部品だけ
+struct AskComposerField: View {
+    @ObservedObject var draft: AskDraft
+    var focused: FocusState<Bool>.Binding
+    /// 答えを待っている間は打てない（送れない）
+    let pending: Bool
+    let onSend: (String) -> Void
+    /// 1字ごとの印（UI テストの事実取りだけ・`AskScreen.probeMark`）
+    let onKey: () -> Void
+
+    var body: some View {
+        VStack(spacing: 6) {
+            HStack(spacing: 8) {
+                JPTextField(AskEntry.fieldPrompt, text: $draft.text)
+                    .focused(focused)
+                    .textFieldStyle(.plain)
+                    .font(JPFont.body)
+                    .foregroundStyle(WebTheme.text)
+                    // 2026-11-21 判断（#662 の決まり）: キーボードのキーでは送らない（「完了」で閉じるだけ）
+                    .submitLabel(.done)
+                    .onSubmit { focused.wrappedValue = false }
+                    .disabled(pending)
+                    .accessibilityLabel(AskEntry.fieldPrompt)
+                    .accessibilityIdentifier("ask.field")
+                if !draft.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    AskSendButton(enabled: AskEntry.sendEnabled(draft.text) && !pending) { onSend(draft.text) }
+                        .accessibilityIdentifier("ask.send")
+                }
+            }
+            .padding(.leading, 16)
+            .padding(.trailing, 4)
+            .frame(minHeight: 46)
+            .background(WebTheme.sheet, in: RoundedRectangle(cornerRadius: 23))
+            .overlay(RoundedRectangle(cornerRadius: 23).strokeBorder(WebTheme.hairline, lineWidth: JPStroke.hairline))
+            if AskEntry.showsKeepTyping(draft.text) {
+                Text(AskQuery.keepTypingLine)
+                    .font(JPFont.caption)
+                    .foregroundStyle(WebTheme.text3)
+                    .accessibilityIdentifier("ask.keepTyping")
+            }
+        }
+        .onChange(of: draft.text) { _, _ in onKey() }
     }
 }

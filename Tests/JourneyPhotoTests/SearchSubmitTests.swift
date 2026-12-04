@@ -60,11 +60,11 @@ final class SearchSubmitTests: XCTestCase {
         // キーボードのキーは「完了」で閉じるだけ
         let submit = try XCTUnwrap(screen.range(of: ".submitLabel(.done)"), "欄のキーが「完了」でない")
         let after = screen[submit.upperBound...].prefix(120)
-        XCTAssertTrue(after.contains(".onSubmit { focused = false }"), "キーボードのキーで送っている")
+        XCTAssertTrue(after.contains(".onSubmit { focused.wrappedValue = false }"), "キーボードのキーで送っている")
         XCTAssertFalse(after.contains("send("), "キーボードのキーで送っている")
-        XCTAssertTrue(screen.contains("AskSendButton(enabled: AskEntry.sendEnabled(draft)"), "送信のボタンが無い")
+        XCTAssertTrue(screen.contains("AskSendButton(enabled: AskEntry.sendEnabled(draft.text)"), "送信のボタンが無い")
         // 例の札は欄に入れるだけ（押すまで AI は呼ばない）
-        let starter = try XCTUnwrap(screen.range(of: "draft = s.text"))
+        let starter = try XCTUnwrap(screen.range(of: "draft.text = s.text"))
         XCTAssertFalse(screen[starter.upperBound...].prefix(80).contains("send("), "例の札を押しただけで送った")
         // 途中の字では送らない
         for text in ["おすすめの", "京都で", "近くで", ""] {
