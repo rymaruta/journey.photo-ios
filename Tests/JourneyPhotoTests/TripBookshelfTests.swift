@@ -274,12 +274,134 @@ final class TripBookshelfTests: XCTestCase {
         }
     }
 
-    /// 白い県名とのコントラストは、布のいちばん明るい所（`BookCloth` で白 7% が重なる所）でも 4.5:1 以上
+    /// 白い県名とのコントラストは、布のいちばん明るい所（布の色 `clothLook` に、丸みの陰のいちばん強い白と、
+    /// 織り目のいちばん強い白が重なる所）でも 4.5:1 以上（2026-12-04 布装で、前の白 7% の値から替えた）
     func testWhiteTitleIsReadableOnEveryCloth() {
+        let shine = TripBookshelf.clothShade.filter(\.white).map(\.opacity).max() ?? 0
+        let weave = TripBookshelf.weaveOpacity
         for (index, cloth) in TripBookshelf.cloths.enumerated() {
-            let lightest = Self.rgb(cloth).map { $0 * 0.93 + 255 * 0.07 }
+            let lightest = Self.rgb(TripBookshelf.clothLook(cloth))
+                .map { $0 * (1 - shine) + 255 * shine }
+                .map { $0 * (1 - weave) + 255 * weave }
             let ratio = 1.05 / (Self.luminance(lightest) + 0.05)
             XCTAssertGreaterThanOrEqual(ratio, 4.5, "\(index + 1)月の背で白い字が読みにくい（\(ratio):1）")
+        }
+    }
+
+    // MARK: - 布装（2026-12-04 判断・案A）
+
+    /// 布の色は月の色の彩度を少し落として深くしたもの。元の月の色（`cloths`）は変えない
+    func testClothLookIsDeeperAndCalmer() {
+        XCTAssertEqual(TripBookshelf.clothDesaturation, 0.15)
+        XCTAssertEqual(TripBookshelf.clothDepth, 0.88)
+        XCTAssertEqual(TripBookshelf.clothLook(0x9C4F31), 0x814731, "10月 柿の布の色")
+        XCTAssertEqual(TripBookshelf.clothLook(0xD0104C), 0xA41441, "11月 韓紅の布の色")
+        XCTAssertEqual(TripBookshelf.clothLook(0x000000), 0x000000)
+        for (index, cloth) in TripBookshelf.cloths.enumerated() {
+            let before = Self.rgb(cloth), after = Self.rgb(TripBookshelf.clothLook(cloth))
+            XCTAssertLessThan(Self.luminance(after), Self.luminance(before), "\(index + 1)月の布が深くなっていない")
+            let spread = { (c: [Double]) in (c.max() ?? 0) - (c.min() ?? 0) }
+            XCTAssertLessThan(spread(after), spread(before), "\(index + 1)月の布の彩度が落ちていない")
+        }
+    }
+
+    /// 布の色にしても、隣り合う月と 9〜11月は並べて見分けられる（彩度を落とした分、元の 0.075 より少し近い）
+    func testClothLooksStayDistinct() {
+        let looks = TripBookshelf.cloths.map(TripBookshelf.clothLook)
+        XCTAssertEqual(Set(looks).count, 12)
+        for i in 0..<12 {
+            let j = (i + 1) % 12
+            let d = Self.oklabDistance(looks[i], looks[j])
+            XCTAssertGreaterThanOrEqual(d, 0.06, "\(i + 1)月と\(j + 1)月の布の色が近すぎる（\(d)）")
+        }
+        for (a, b) in [(9, 10), (10, 11), (9, 11)] {
+            XCTAssertGreaterThanOrEqual(Self.oklabDistance(looks[a - 1], looks[b - 1]), 0.06)
+        }
+    }
+
+    /// 丸みの陰: 端は前（黒 38%・28%）より少し暗く、光は前（白 7%・1点）より弱く広い
+    func testClothShadeIsSoft() {
+        let shade = TripBookshelf.clothShade
+        XCTAssertEqual(shade.first?.location, 0)
+        XCTAssertEqual(shade.last?.location, 1)
+        XCTAssertEqual(shade.map(\.location), shade.map(\.location).sorted(), "左から右へ並んでいない")
+        XCTAssertFalse(shade.first?.white ?? true)
+        XCTAssertFalse(shade.last?.white ?? true)
+        XCTAssertGreaterThan(shade.first?.opacity ?? 0, 0.38)
+        XCTAssertGreaterThan(shade.last?.opacity ?? 0, 0.28)
+        let lights = shade.filter(\.white)
+        XCTAssertLessThanOrEqual(lights.map(\.opacity).max() ?? 1, 0.05, "光が強い（プラスチックに見える）")
+        XCTAssertGreaterThanOrEqual((lights.last?.location ?? 0) - (lights.first?.location ?? 0), 0.2, "光が細い")
+    }
+
+    /// 織り目はごく弱く（3〜5%）、明るい糸と暗い糸があり、敷き詰めて継ぎ目が出ない（一辺 64 で巡る）
+    func testWeaveIsFaintAndTiles() {
+        XCTAssertEqual(TripBookshelf.weaveTile, 64)
+        XCTAssertGreaterThanOrEqual(TripBookshelf.weaveOpacity, 0.03)
+        XCTAssertLessThanOrEqual(TripBookshelf.weaveOpacity, 0.05)
+        var values: [Double] = []
+        for y in 0..<64 {
+            for x in 0..<64 {
+                let v = TripBookshelf.weave(x: x, y: y)
+                XCTAssertLessThanOrEqual(abs(v), 1)
+                XCTAssertEqual(v, TripBookshelf.weave(x: x + 64, y: y + 64), "敷き詰めの継ぎ目")
+                values.append(v)
+            }
+        }
+        XCTAssertGreaterThan(values.filter { $0 > 0 }.count, 1000, "明るい糸が少ない")
+        XCTAssertGreaterThan(values.filter { $0 < 0 }.count, 1000, "暗い糸が少ない")
+        XCTAssertGreaterThan(Set(values).count, 6, "糸のむらが無い")
+    }
+
+    /// 織り目の絵はアプリで1回だけ作る（背を描くたびに作らない）
+    @MainActor
+    func testWeaveTileIsMadeOnce() {
+        _ = ClothWeave.tile
+        _ = ClothWeave.tile
+        _ = BookCloth(color: TripBookshelf.cloths[0]).body
+        XCTAssertEqual(ClothWeave.madeCount, 1)
+    }
+
+    /// 窓・空押しの帯・棚の板は、背と段の大きさを変えない
+    func testClothDetailsKeepTheSizes() {
+        // 窓は背の幅の中に収まり、窓の塊の高さは前と同じ
+        XCTAssertEqual(TripBookshelf.windowHeight, 34)
+        XCTAssertLessThan(TripBookshelf.spineMinWidth - TripBookshelf.windowInset * 2, TripBookshelf.spineMinWidth)
+        XCTAssertGreaterThanOrEqual(TripBookshelf.spineMinWidth - TripBookshelf.windowInset * 2, 20)
+        // 帯は暗い 1pt と明るい 1pt の組が2本
+        XCTAssertEqual(TripBookshelf.bandLine, 1)
+        XCTAssertEqual(TripBookshelf.bandBlock, 8)
+        // 棚の板は前と同じ 6pt
+        XCTAssertEqual(TripBookshelf.plankEdge + TripBookshelf.plankBoard + TripBookshelf.plankUnder, 6)
+        XCTAssertGreaterThan(TripBookshelf.plankEdgeOpacity, 0)
+        func light(_ c: UInt32) -> Double { Self.luminance(Self.rgb(c)) }
+        XCTAssertLessThan(light(TripBookshelf.plankTop), light(0x2B2927), "板が前の灰より暗くない")
+        XCTAssertLessThan(light(TripBookshelf.plankBottom), light(TripBookshelf.plankTop))
+    }
+
+    /// 空押しの帯は、題の下に帯の分の余りがあるときだけ（背の大きさと題の字の数は変えない）
+    func testBandsOnlyWhereThereIsRoom() {
+        // 印なしのいちばん低い背（200）に2字: 余りがある
+        XCTAssertTrue(TripBookshelf.showsBands(height: 200, marks: 0, characters: 2))
+        // 印1つのいちばん低い背に5字（いっぱい）: 置かない
+        let full = TripBookshelf.spineTitleCapacity(height: 200, marks: 1)
+        XCTAssertEqual(full, 5)
+        XCTAssertFalse(TripBookshelf.showsBands(height: 200, marks: 1, characters: full))
+        // 3字の県名なら、どの高さでも印があっても置ける
+        for days in 1...5 {
+            let height = TripBookshelf.spineHeight(days: days)
+            XCTAssertTrue(TripBookshelf.showsBands(height: height, marks: 1, characters: 3), "\(days)日の背")
+        }
+    }
+
+    /// 布の上に真鍮を置かない（真鍮は黒地の上だけ・板の決まり）
+    func testNoBrassOnTheCloth() throws {
+        let shelf = try source("Features/Trips/TripShelf.swift")
+        for name in ["struct BookSpine: View", "struct BookCloth: View", "struct ShelfPlank: View"] {
+            let start = try XCTUnwrap(shelf.range(of: name), name)
+            let rest = shelf[start.upperBound...]
+            let body = rest.range(of: "\n}\n").map { String(rest[..<$0.lowerBound]) } ?? String(rest)
+            XCTAssertFalse(body.contains("WebTheme.accent") || body.contains("C9A66B"), "\(name) に真鍮")
         }
     }
 
