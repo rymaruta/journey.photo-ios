@@ -185,5 +185,38 @@ class StoreScreenshotsTests(unittest.TestCase):
             self.assertIn("本番の向き先", bad[0])
 
 
+class DeviceForTests(unittest.TestCase):
+    """2026-12-04（run 2146）: 寸法の分からない機種を1台ずつ起こして測り、中型を選ぶだけで16分かかった。
+    受け付ける寸法の機種が起こさずに見つかるときは、起こさない"""
+
+    def setUp(self):
+        self.calls = []
+        self.saved = (store.simctl_json, store.measured_types)
+        payload = {"devices": {"com.apple.CoreSimulator.SimRuntime.iOS-27-2": [
+            {"isAvailable": True, "deviceTypeIdentifier": "pro", "name": "iPhone 18 Pro"},
+            {"isAvailable": True, "deviceTypeIdentifier": "old", "name": "iPhone 11"}]}}
+        store.simctl_json = lambda *args: payload if args[0] == "devices" else {"runtimes": []}
+
+    def tearDown(self):
+        store.simctl_json, store.measured_types = self.saved
+
+    def fake_types(self, known):
+        def measured(payload, boot=True):
+            self.calls.append(boot)
+            return [{"identifier": "pro", "name": "iPhone 18 Pro", "size": (1206, 2622) if known or boot else None},
+                    {"identifier": "old", "name": "iPhone 11", "size": None}]
+        store.measured_types = measured
+
+    def test_known_size_does_not_boot(self):
+        self.fake_types(known=True)
+        self.assertEqual(store.device_for("medium"), "iPhone 18 Pro")
+        self.assertEqual(self.calls, [False])
+
+    def test_boots_only_when_nothing_matches(self):
+        self.fake_types(known=False)
+        self.assertEqual(store.device_for("medium"), "iPhone 18 Pro")
+        self.assertEqual(self.calls, [False, True])
+
+
 if __name__ == "__main__":
     unittest.main()
