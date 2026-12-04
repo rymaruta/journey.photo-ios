@@ -698,6 +698,9 @@ jobs:
       # `simctl bootstatus -b` に上限が無い（`store-status-bar.sh`・`boot-simulator.sh`）。2台が同時に起きていると
       # メモリが足りず起動も入れるのも遅くなる。大型はもう撮り終えているので落とし、起動の待ちには上限を置いた。
       # 段にも上限を置く（大型の UI の段は 22〜33分・中型はその上に起動と温め）。時間切れでも下の段（絵を置く・ログを集める）は走る
+      # run 2149 の Mac の重さの記録（`Tools/heartbeat.sh`）で原因が分かった: 同じ名前の台が iOS ごとに2台あり、名前で渡すと
+      # `simctl` と xcodebuild が別の台を起こしていた（大型の段で2台、この段で3台。負荷 900、スワップ）。名前で大型を落としても
+      # 片方しか落ちない。いまは名前を1台の UDID に決めて渡し（`pick-simulator.py --udid`）、この段の頭で全部の台を落とす
       - name: App Store 用の中型の画面を撮る
         id: uimedium
         if: ${{ always() && inputs.storeShots && (steps.ui.outcome == 'success' || steps.ui.outcome == 'failure') }}
@@ -707,7 +710,7 @@ jobs:
           MEDIUM="$(python3 Tools/store-screenshots.py --device medium)"
           echo "STORE_DEVICE_MEDIUM=$MEDIUM" >> "$GITHUB_ENV"
           echo "大型を落とす: $(date -u +%T)（${DEVICE}）"
-          xcrun simctl shutdown "$DEVICE" 2>/dev/null || true
+          xcrun simctl shutdown all 2>/dev/null || true
           echo "中型を流し始め: $(date -u +%T)（${MEDIUM}）"
           bash Tools/hang-sample.sh /tmp/xcodebuild-full.log &
           watcher=$!

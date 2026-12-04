@@ -11,15 +11,8 @@
 set -euo pipefail
 
 name="${1:?シミュレータの名前を渡す}"
-udid="$(xcrun simctl list devices available -j | python3 -I -c '
-import json, sys
-name = sys.argv[1]
-for devices in json.load(sys.stdin).get("devices", {}).values():
-    for d in devices:
-        if d.get("name") == name and d.get("isAvailable"):
-            print(d["udid"]); sys.exit(0)
-sys.exit(1)
-' "$name")" || { echo "::error::シミュレータ「${name}」がありません"; exit 1; }
+# 名前から1台に決める（同じ名前の台が iOS ごとにある。`pick-simulator.py --udid`・2026-12-04 判断）
+udid="$(python3 "$(dirname "$0")/pick-simulator.py" --udid "$name")" || { echo "::error::シミュレータ「${name}」がありません"; exit 1; }
 
 xcrun simctl boot "$udid" 2>/dev/null || true
 # 起動の待ちに上限を置く（2026-12-04 判断）。`bootstatus -b` は起動しきらないと戻らず、
