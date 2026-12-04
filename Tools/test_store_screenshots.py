@@ -217,6 +217,16 @@ class DeviceForTests(unittest.TestCase):
         self.assertEqual(store.device_for("medium"), "iPhone 18 Pro")
         self.assertEqual(self.calls, [False, True])
 
+    def test_known_sizes_cover_store_frames(self):
+        """run 2147: Xcode 27.2 の新しい機種は profile.plist から寸法が出ない。それでも起こさずに大型と中型が選べる"""
+        names = ["iPhone 18 Pro Max", "iPhone 18 Pro", "iPhone Duo"]
+        store.simctl_json = lambda *args: {"devicetypes": [{"identifier": n, "name": n} for n in names]}
+        types = store.measured_types({}, boot=False)
+        payload = {"devices": {"com.apple.CoreSimulator.SimRuntime.iOS-27-2": [
+            {"isAvailable": True, "deviceTypeIdentifier": n, "name": n} for n in names]}}
+        self.assertEqual(store.select_device("large", types, payload)[1], "iPhone 18 Pro Max")
+        self.assertEqual(store.select_device("medium", types, payload)[1], "iPhone 18 Pro")
+
 
 if __name__ == "__main__":
     unittest.main()

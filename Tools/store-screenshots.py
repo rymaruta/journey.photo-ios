@@ -244,9 +244,16 @@ def simctl_json(*args):
                                      capture_output=True, text=True, check=True).stdout)
 
 
-# 機種の情報（profile.plist）が読めないときの、幅 375pt の機種の画面写真の寸法（Apple の機種の仕様・2026-11-25）。
-# 小さい画面の機種を選ぶときは、シミュレータを起動して測らない（1台ずつ起動すると何分もかかる）
+# 機種の情報（profile.plist）が読めないときの、画面写真の寸法（Apple の機種の仕様・2026-11-25）。
+# シミュレータを起動して測らずに選ぶため（1台ずつ起動すると何分もかかる）。
+# 2026-12-04（run 2146・2147）: Xcode 27.2 の新しい機種は profile.plist から寸法が出ない。起こして撮った1枚で測った寸法を足した。
+# 測らずに大型・中型が選べないと、組む段と並んで1台ずつ起こし、47分かかって測りきれずに落ちた（run 2147）
 KNOWN_SIZES = {
+    "iPhone 18 Pro Max": (1320, 2868),
+    "iPhone 18 Pro": (1206, 2622),
+    "iPhone Air": (1260, 2736),
+    "iPhone 17": (1206, 2622),
+    "iPhone 17e": (1170, 2532),
     "iPhone SE (2nd generation)": (750, 1334),
     "iPhone SE (3rd generation)": (750, 1334),
     "iPhone 12 mini": (1080, 2340),
