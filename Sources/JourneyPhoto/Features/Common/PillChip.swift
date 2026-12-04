@@ -25,7 +25,23 @@ struct PillChip: View {
     /// 押すと外れる札（探すの「こう読みました」・札 #623・2026-11-15 判断）。選んだ見た目のまま、
     /// チェックの代わりに右に × を置く（押す前に「外れる」と分かる形）
     var removable = false
+    /// 選んだときの塗り。既定は白。**今いる所の印**（探すの段へ飛ぶチップ・2026-12-04）は真鍮（黒地の上だけ）
+    var fill: Fill = .white
     let action: () -> Void
+
+    enum Fill {
+        /// 白 94% の塗り＋墨の字＋チェック（選び取る札）
+        case white
+        /// 真鍮の塗り＋墨の字（今いる所の印。押して選び取る札ではないので、チェックは付けない。選んでいることは太さと読み上げでも伝える）
+        case brass
+    }
+
+    /// チェックの印を付けるか。選んだ白の札だけ（外せる札は ×、真鍮の「今いる所」の札は付けない）
+    nonisolated static func showsCheckmark(selected: Bool, removable: Bool, fill: Fill) -> Bool {
+        selected && !removable && fill == .white
+    }
+
+    private var selectedBackground: Color { fill == .brass ? WebTheme.accent : WebTheme.accentBackground }
 
     /// 見た目の札の高さ（板の chip 34。土台の `JPHeight` に無いのでここに持つ）
     nonisolated static let height: CGFloat = 34
@@ -33,25 +49,24 @@ struct PillChip: View {
     nonisolated static let tapSlack: CGFloat = (WebTheme.minTapTarget - height) / 2
 
     init(title: String, count: Int? = nil, countText: String? = nil, selected: Bool,
-         removable: Bool = false, action: @escaping () -> Void) {
+         removable: Bool = false, fill: Fill = .white, action: @escaping () -> Void) {
         self.title = title
         self.count = count
         self.countText = countText
         self.selected = selected
         self.removable = removable
+        self.fill = fill
         self.action = action
     }
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: JPSpace.xxs) {
-                if selected {
-                    // 選んだ印（板: 白の塗り＋チェック）。色だけに頼らない。外せる札はチェックの代わりに右の × で見せる
-                    if !removable {
-                        Image(systemName: "checkmark")
-                            .font(.caption2.weight(.bold))
-                            .accessibilityHidden(true)
-                    }
+                // 選んだ印（板: 白の塗り＋チェック）。色だけに頼らない。外せる札はチェックの代わりに右の × で見せる
+                if Self.showsCheckmark(selected: selected, removable: removable, fill: fill) {
+                    Image(systemName: "checkmark")
+                        .font(.caption2.weight(.bold))
+                        .accessibilityHidden(true)
                 }
                 Text(title)
                     .font(JPFont.footnote.weight(selected ? .semibold : .regular))
@@ -70,7 +85,7 @@ struct PillChip: View {
             }
             .padding(.horizontal, 14)
             .frame(minWidth: WebTheme.minTapTarget, minHeight: Self.height)
-            .background(selected ? WebTheme.accentBackground : WebTheme.surface, in: Capsule())
+            .background(selected ? selectedBackground : WebTheme.surface, in: Capsule())
             .overlay(Capsule().strokeBorder(selected ? Color.clear : WebTheme.hairline,
                                             lineWidth: JPStroke.hairline))
             .foregroundStyle(selected ? WebTheme.accentText : WebTheme.text)

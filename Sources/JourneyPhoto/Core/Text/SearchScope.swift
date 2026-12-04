@@ -105,9 +105,91 @@ enum SearchDiscovery {
     enum Section: String, CaseIterable, Identifiable {
         /// `places`: 近くの観光スポットの1行と、場所から探す（札6つと「47都道府県から選ぶ」・札 #797）。
         /// `recentSpots`: 最近見た観光スポット（見たことのある人だけ）。`sights`: 季節で探す（桜、紅葉、雪景色・0件の札は出さない）。
+        /// `dayParts`: 時間帯で探す（朝、日中、夕方、夜・0件の札は出さない・2026-12-04）。
         /// `quiz`: 今日の一問（その日の問題が取れた日だけ）。`spots`・`featured`・`seasonal` は みんなの写真の段
-        case places, recentSpots, sights, quiz, spots, featured, seasonal, colors, gear
+        case places, recentSpots, sights, dayParts, quiz, spots, featured, seasonal, colors, gear
         var id: String { rawValue }
+
+        /// この段へ飛ぶチップ。チップを持たない段は nil
+        var jump: Jump? {
+            switch self {
+            case .places: return .places
+            case .sights: return .seasons
+            case .dayParts: return .dayParts
+            case .colors: return .colors
+            case .gear: return .gear
+            case .recentSpots, .quiz, .spots, .featured, .seasonal: return nil
+            }
+        }
+    }
+
+    /// 段へ飛ぶチップ（最初の画面の頭の1列・2026-12-04 owner 採用の案「探すのチップ」）。
+    /// 押すとその段まで画面が動くだけで、新しい画面は開かない
+    enum Jump: String, CaseIterable, Identifiable {
+        case places, seasons, dayParts, colors, gear
+        var id: String { rawValue }
+
+        var label: String {
+            switch self {
+            case .places: return L("場所", "Places")
+            case .seasons: return L("季節", "Seasons")
+            case .dayParts: return L("時間帯", "Time of day")
+            case .colors: return L("色", "Colors")
+            case .gear: return L("機材", "Gear")
+            }
+        }
+
+        /// 飛ぶ先の段
+        var section: Section {
+            switch self {
+            case .places: return .places
+            case .seasons: return .sights
+            case .dayParts: return .dayParts
+            case .colors: return .colors
+            case .gear: return .gear
+            }
+        }
+    }
+
+    /// 出すチップ。**出している段のチップだけ**を段の順に（段が無いのにチップを置くと、押しても何も起きない）
+    static func jumps(in sections: [Section]) -> [Jump] {
+        sections.compactMap(\.jump)
+    }
+
+    /// チップの列の出し方
+    enum JumpRow: Equatable {
+        /// 出さない（最初の画面でない、または飛ぶ先が1つしかない）
+        case hidden
+        /// 読み込みの途中。5つ分の薄い骨組み（読み終えてから数を決める。途中でチップの数を変えない）
+        case skeleton
+        case chips([Jump])
+    }
+
+    /// 骨組みのチップの数（チップの種類の数と同じ）
+    static let skeletonCount = Jump.allCases.count
+
+    /// チップの列を出すか（2026-12-04 確かめ役の指摘）。
+    /// - 読み込みの途中は骨組み（読み終えて段が無いと決まってから外す）
+    /// - 読み終えて飛ぶ先が1つ（「場所」だけ）なら列ごと出さない（飛んでも今いる所と同じ）
+    static func jumpRow(discovering: Bool, loading: Bool, jumps: [Jump]) -> JumpRow {
+        guard discovering else { return .hidden }
+        if loading { return .skeleton }
+        return jumps.count > 1 ? .chips(jumps) : .hidden
+    }
+
+    /// 段の頭がここ（送りの枠の上から）より上に来たら「今見ている段」とする
+    static let jumpLine: CGFloat = 24
+
+    /// 今見ている段のチップ（真鍮にする）。
+    /// - `tops`: 出している段の頭の位置（送りの枠の上からの距離・上へ出ると負）
+    /// - 頭にいる間（`scrolled` が false）はどれも塗らない
+    /// - いちばん下まで送ったら最後の段（短い段は頭が線まで上がらないので）
+    /// - 今見ている段がチップを持たない段（今日の一問など）なら、どれも塗らない
+    static func current(tops: [Section: CGFloat], scrolled: Bool, atBottom: Bool) -> Jump? {
+        guard scrolled else { return nil }
+        let shown = order.filter { tops[$0] != nil }
+        if atBottom { return shown.last?.jump }
+        return shown.last { (tops[$0] ?? .infinity) <= jumpLine }?.jump
     }
 
     /// 段の順。`CaseIterable` の並びに頼らず、ここに書いておく。
@@ -116,8 +198,9 @@ enum SearchDiscovery {
     /// 最近見た観光スポット → 季節で探す → 今日の一問 → みんなの写真（人気の撮影地、おすすめ、いまの季節の写真）→ 色 → 機材。
     /// 「近く」は1行で場所を取らず、旅の途中に使う回数が多いので頭。最近見た所は欄を押した後の候補にも出るので、場所の後で足りる。
     /// 前（2026-11-12）は 撮影スポット（地方 → 県の段）→ 今日の一問 → 人気の撮影地 → おすすめ → いまの季節 → 季節と時間帯 → 色 → 機材。
-    /// 季節と時間帯のチップは分けた: 季節は「季節で探す」と県の一覧のチップ、時間帯は検索を送った後の絞り込みに残す
-    static let order: [Section] = [.places, .recentSpots, .sights, .quiz, .spots, .featured, .seasonal, .colors, .gear]
+    /// 2026-12-04 判断（owner 採用の案「探すのチップ」）: 時間帯で探す（朝、日中、夕方、夜）を季節で探すの次に置いた。
+    /// 前は季節で探すの下に時間帯のチップ（朝、夕方、夜）の1行があった。字を打たずに時間帯で探す道は残したまま、段に分けてチップから飛べるようにした
+    static let order: [Section] = [.places, .recentSpots, .sights, .dayParts, .quiz, .spots, .featured, .seasonal, .colors, .gear]
 
     static func sections(present: Set<Section>) -> [Section] {
         order.filter { present.contains($0) }

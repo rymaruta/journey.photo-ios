@@ -33,6 +33,8 @@ struct JPSectionHeading<Trailing: View>: View {
         self.trailing = trailing()
     }
 
+    @Environment(\.jpHeadingFocus) private var headingFocus
+
     var body: some View {
         // **#417 ②（2026-10-30 owner 採用）: 右の「すべて見る ›」は眉と同じ行・中央揃え。**
         // 以前は眉と題の組の右下（`.bottom` 揃え）に置いていたので、題のある段では「すべて見る ›」が
@@ -53,6 +55,8 @@ struct JPSectionHeading<Trailing: View>: View {
                         .foregroundStyle(WebTheme.text)
                         .lineLimit(titleLineLimit)
                         .accessibilityAddTraits(.isHeader)
+                        // 読み上げの焦点をこの題へ移せる（探すの段へ飛ぶチップで飛んだ後・`jpHeadingFocus`）
+                        .modifier(JPHeadingFocusModifier(focus: headingFocus))
                         // 題は押す物ではない。長い題が眉の行の「すべて見る」の当たりの下側を塞がない
                         .allowsHitTesting(false)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -113,5 +117,31 @@ struct MoreLink: View {
         .fixedSize()
         .frame(minWidth: WebTheme.minTapTarget, minHeight: WebTheme.minTapTarget, alignment: .trailing)
         .contentShape(Rectangle())
+    }
+}
+
+/// 節の見出しの題へ読み上げの焦点を移す口（2026-12-04・探すの段へ飛ぶチップ）。
+/// 飛ぶ先の段にだけ渡し、ほかの段は nil（焦点を当てない）
+struct JPHeadingFocusKey: EnvironmentKey {
+    static var defaultValue: AccessibilityFocusState<Bool>.Binding? { nil }
+}
+
+extension EnvironmentValues {
+    var jpHeadingFocus: AccessibilityFocusState<Bool>.Binding? {
+        get { self[JPHeadingFocusKey.self] }
+        set { self[JPHeadingFocusKey.self] = newValue }
+    }
+}
+
+/// 渡されたときだけ `accessibilityFocused` を付ける
+struct JPHeadingFocusModifier: ViewModifier {
+    let focus: AccessibilityFocusState<Bool>.Binding?
+
+    func body(content: Content) -> some View {
+        if let focus {
+            content.accessibilityFocused(focus)
+        } else {
+            content
+        }
     }
 }

@@ -3722,6 +3722,78 @@ final class ScreenshotTests: JPUITestCase {
         shoot(app, mapFound ? "13h-マップ（電波なし・ガラスの帯）" : "13h-マップ（電波なし・帯の無い回）")
     }
 
+    /// **探すの段へ飛ぶチップ**（2026-12-04 owner 採用の案「探すのチップ」。案の頁の模型と見比べる絵）。
+    ///
+    /// 1. 最初の画面の頭のチップの1列（頭にいる間はどれも塗らない）
+    /// 2. 「機材」を押して、いちばん下の段まで動いた絵（「機材」が真鍮で、列は上に留まっている）。
+    ///    手で少し戻してから、もう一度「機材」を押しても届くか（同じチップを続けて押す）
+    /// 3. 「時間帯」を押して、時間帯で探すの段（出ていれば）
+    ///
+    /// **別の試験にしてある**（一巡の「11-探す」は上のまま）。出なければ落とす（`unreached`）
+    func testCapturesSearchJumpChips() {
+        let app = XCUIApplication.jp()
+        // 一巡と同じ立ち上げ方（意味は `testCapturesEveryScreen` の注記）
+        app.launchArguments += ["-legal.consent.version", "0"]
+        app.launchArguments += ["-JPSiteBaseURL", "https://journey-photo.com"]
+        app.launchArguments += ["-JPUserApiBaseURL", "https://gu7kxwdc5l.execute-api.ap-northeast-1.amazonaws.com"]
+        app.launchArguments += ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"]
+        app.launchArguments += ["-JPPreviewUserId", Self.previewUserId]
+        app.launchArguments += ["-foundingGift.done.\(Self.previewUserId)", "YES"]
+        app.launch()
+
+        let agree = app.buttons["legal.agree"]
+        if agree.waitForExistence(timeout: 30) { agree.tap() }
+        let tabBar = app.tabBars.firstMatch
+        guard tabBar.waitForExistence(timeout: 20), tabBar.buttons.count > 1 else { return unreached(app, "タブ") }
+        tabBar.buttons.element(boundBy: 1).tap()
+
+        // 1. 頭のチップ。「場所」の段はいつも出すので、「場所」のチップはいつも在る
+        let places = app.buttons["search.jump.places"].firstMatch
+        guard places.waitForExistence(timeout: 30) else { return unreached(app, "段へ飛ぶチップ（場所）", probes: ["search.jumps"]) }
+        Thread.sleep(forTimeInterval: 4)
+        let chips = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'search.jump.'"))
+        print("measured jumpChips count=\(chips.count) selected=\(places.isSelected)")
+        XCTAssertFalse(places.isSelected, "頭にいる間にチップを塗っている")
+        shoot(app, "11f2-探す（段へ飛ぶチップ）")
+
+        // 2. 機材へ飛ぶ（写真が無い区分は段を出さないので、チップが無ければ飛ばす）
+        let gear = app.buttons["search.jump.gear"].firstMatch
+        if gear.waitForExistence(timeout: 20) {
+            gear.tap()
+            let card = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'search.gear.'")).firstMatch
+            guard card.waitForExistence(timeout: 10) else { return unreached(app, "機材へ飛んだ後の機材の札") }
+            Thread.sleep(forTimeInterval: 2)
+            print("measured jumpGear selected=\(gear.isSelected) hittable=\(card.isHittable) chipY=\(gear.frame.minY)")
+            XCTAssertTrue(card.isHittable, "機材のチップを押しても機材の段まで動かない")
+            XCTAssertTrue(gear.isHittable, "下へ動いた後にチップの列が上に留まっていない")
+            XCTAssertTrue(gear.isSelected, "機材の段にいるのに機材のチップを塗っていない")
+            shoot(app, "11f3-探す（機材へ飛んだ）")
+
+            // 同じチップを続けて押す: 手で少し戻してから、もう一度「機材」（2回目も届き、機材の段へ戻る）
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4))
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: 320)),
+                        withVelocity: .slow, thenHoldForDuration: 0.3)
+            Thread.sleep(forTimeInterval: 1)
+            print("measured jumpGearBack selected=\(gear.isSelected) hittable=\(card.isHittable)")
+            gear.tap()
+            Thread.sleep(forTimeInterval: 2)
+            print("measured jumpGearAgain selected=\(gear.isSelected) hittable=\(card.isHittable)")
+            XCTAssertTrue(card.isHittable, "同じチップを続けて押しても機材の段へ戻らない")
+            XCTAssertTrue(gear.isSelected, "同じチップを続けて押した後に機材のチップを塗っていない")
+        }
+
+        // 3. 時間帯へ飛ぶ（当たる時間帯が無い日は段もチップも出さない）
+        let dayParts = app.buttons["search.jump.dayParts"].firstMatch
+        if dayParts.exists {
+            dayParts.tap()
+            let tile = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'search.homeDayPart.'")).firstMatch
+            guard tile.waitForExistence(timeout: 10) else { return unreached(app, "時間帯へ飛んだ後の時間帯の札") }
+            Thread.sleep(forTimeInterval: 2)
+            XCTAssertTrue(tile.isHittable, "時間帯のチップを押しても時間帯の段まで動かない")
+            shoot(app, "11f4-探す（時間帯で探す）")
+        }
+    }
+
     /// **探すの「場所から探す」**（札 #797・2026-12-02・案A。案の頁の模型と見比べる絵）。
     ///
     /// 1. 最初の画面（近くの1行・場所の札6つ・「47都道府県から選ぶ」）。札6つまでが欄の上に収まるかを数で取る
