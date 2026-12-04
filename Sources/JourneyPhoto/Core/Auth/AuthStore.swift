@@ -90,6 +90,8 @@ final class AuthStore: ObservableObject {
     var trailDefaults: UserDefaults = .standard
     /// サーバーの AI への同意の置き場（`AIServerConsent`。ログアウト・退会でその人の分を消す。試験で差し替える）
     var consentDefaults: UserDefaults = .standard
+    /// 探すの「AI に頼む」の履歴の置き場（`AskHistoryStore`。ログアウトでその人の分を消す。試験で差し替える）
+    var askHistoryDefaults: UserDefaults = .standard
     /// ログイン画面の Apple・Google のボタンの前回の答え（`ExternalSignInMemory`。ログアウト・退会で消す。試験で差し替える）
     var externalSignInMemory = ExternalSignInMemory()
 
@@ -268,7 +270,8 @@ final class AuthStore: ObservableObject {
         // **ID が取れなかった回も見る**——見ないと、期限切れなのに「本当に
         // ログアウトしたか分からない」扱いになり、通知の宛先を外さない
         if await gateway.isSessionExpired() {
-            await signOut(byExpiry: true, cause: .expiredLaunch)
+            // まだ `.unknown` で `userId` が nil なので、取れた id の人の控え（AI の同意と頼みの履歴）を名指しで消す（札 #826）
+            await signOut(byExpiry: true, cause: .expiredLaunch, leaving: id)
             errorMessage = L("ログインの期限が切れました。もう一度ログインしてください。",
                              "Your session has expired. Please sign in again.")
             return
@@ -431,18 +434,21 @@ final class AuthStore: ObservableObject {
     /// - Parameters:
     ///   - cause: どの道でログアウトしたか（端末の中の記録だけに使う・`ExitTrail.keepSignOut`・札 #617）
     ///   - detail: エラーの種類・口の形（人の情報は入れない）
-    func signOut(byExpiry: Bool = false, cause: ExitTrail.SignOutCause = .user, detail: String? = nil) async {
+    ///   - leaving: 出ていく人。nil なら今ログインしている人（起動の確かめの途中は `userId` が nil なので渡す）
+    func signOut(byExpiry: Bool = false, cause: ExitTrail.SignOutCause = .user, detail: String? = nil,
+                 leaving: String? = nil) async {
+        let leaving = leaving ?? userId
         ExitTrail.keepSignOut(cause, detail: detail, defaults: trailDefaults)
         // 雑誌の Vol. の番号のために覚えた自分の写真の一覧を手放す（`MagazineVolume`・2026-11-19）
         MagazineVolume.forget()
         // 探すの「AI に頼む」の履歴（答えの控えと、最近の検索に混ぜた頼みの文）はログアウトで消す（札 #652・2026-11-20 owner 承認）
-        AskHistoryStore().forgetOnSignOut(userId: userId)
+        AskHistoryStore(defaults: askHistoryDefaults).forgetOnSignOut(userId: leaving)
         isSignedOutUncertain = false
         signedOutByExpiry = byExpiry
         // 端末から消せなくても**画面はログアウトの扱いにする**（ここで止めると、押したのに
         // 何も起きない）。次の起動でログイン中に戻さないのは `SignOutLatch` の役目
         _ = await gateway.signOut()
-        settleSignedOut()
+        settleSignedOut(leaving: leaving)
     }
 
     /// サインアウトした扱いにする（サインアウトと退会の両方）。
@@ -450,7 +456,8 @@ final class AuthStore: ObservableObject {
     /// **前の画面の失敗（パスワード変更など）をログイン画面に持ち越さない。** 退会の道は
     /// これを通っていなかったので、パスワード変更で間違えたあと退会すると、ログイン画面に
     /// 「いまのパスワードが違います」が赤字で残っていた
-    func settleSignedOut() {
+    /// - Parameter leaving: 出ていく人。nil なら今ログインしている人
+    func settleSignedOut(leaving: String? = nil) {
         // 退会の途中の知らせは、その人がログインしている間だけのもの
         deletionPending = false
         deletionFailure = nil
@@ -482,7 +489,7 @@ final class AuthStore: ObservableObject {
         // ログイン画面の Apple・Google のボタンの前回の答えも消す（2026-11-23 判断。次の人は「覚えが無い」から始める）
         externalSignInMemory.forget()
         // サーバーの AI への同意も次の人に引き継がない（札 #826・2026-12-04 判断）。同じ人が入り直したら、次に送る前にまた聞く
-        AIServerConsent.removeData(for: userId, defaults: consentDefaults)
+        AIServerConsent.removeData(for: leaving ?? userId, defaults: consentDefaults)
         state = .signedOut
         isAdmin = false
         errorMessage = nil

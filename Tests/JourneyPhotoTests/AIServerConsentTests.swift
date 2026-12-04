@@ -191,6 +191,72 @@ final class AIServerConsentTests: XCTestCase {
         XCTAssertFalse(consent.isAccepted, "答えが次の人の同意になった")
     }
 
+    /// A のシートの間に B に替わったら、相乗りして待っていた頼みも送らない（待ちに相乗りしても人を確かめる）
+    func testJoinedWaitDoesNotPassWhenThePersonChanges() async throws {
+        let d = defaults(), shown = Count()
+        let consent = AIServerConsent(defaults: d, userId: "a", presenter: { _, _ in
+            shown.n += 1
+            try? await Task.sleep(nanoseconds: 200_000_000)
+            return true
+        })
+        let first = Task { @MainActor in await consent.request() }
+        try await Task.sleep(nanoseconds: 30_000_000)
+        let joined = Task { @MainActor in await consent.request() }
+        try await Task.sleep(nanoseconds: 30_000_000)
+        consent.use(userId: "b")
+        let firstOk = await first.value
+        let joinedOk = await joined.value
+        XCTAssertEqual(shown.n, 1, "下ごしらえ: シートは1枚")
+        XCTAssertFalse(firstOk)
+        XCTAssertFalse(joinedOk, "相乗りした待ちが、替わった人の送信を通した")
+        XCTAssertTrue(AIServerConsent.accepted(defaults: d, userId: "a"))
+        XCTAssertFalse(consent.isAccepted)
+    }
+
+    /// 🔴 起動のときに期限切れが見つかった回（まだ `.unknown` で `userId` が nil）も、取れた id の人の同意と頼みの履歴を消す
+    func testExpiredLaunchForgetsThatPersonsConsentAndAskHistory() async throws {
+        let d = defaults()
+        let before = AIServerConsent.currentUserId
+        defer { AIServerConsent.userChanged(to: before) }
+        let auth = AuthStore(gateway: AuthStoreGateway(
+            isSignedIn: { true }, currentUserId: { "u1" }, currentUsername: { "name-u1" },
+            isSessionExpired: { true }, signOut: { .signedOut }, deleteUser: {}, prepare: {}, latch: .forTesting()))
+        auth.trailDefaults = d
+        auth.consentDefaults = d
+        auth.askHistoryDefaults = d
+        auth.externalSignInMemory = ExternalSignInMemory(defaults: d)
+        d.set(AIServerConsent.currentVersion, forKey: try XCTUnwrap(AIServerConsent.key(for: "u1")))
+        AskHistoryStore(defaults: d).remember([AskExchange(question: "香川の夕日", answer: AskAnswer(engine: .device, text: "答え"))],
+                                              userId: "u1")
+        XCTAssertFalse(AskHistoryStore(defaults: d).all(userId: "u1").isEmpty, "下ごしらえ: 頼みの履歴がある")
+        await auth.restore()
+        XCTAssertNil(auth.userId, "下ごしらえ: 期限切れでログアウトになる")
+        XCTAssertFalse(AIServerConsent.accepted(defaults: d, userId: "u1"), "起動の期限切れで同意が残った")
+        XCTAssertTrue(AskHistoryStore(defaults: d).all(userId: "u1").isEmpty, "起動の期限切れで頼みの履歴が残った")
+    }
+
+    /// 人が替わったら、前の人がこの会話で答えた「やめる」を持ち越さない（次の人には送る前に聞く）
+    func testDeclineIsNotCarriedOverToTheNextPerson() async throws {
+        let calls = Calls(), e = engine()
+        let rows = try AskSamples.ledger()
+        final class Who { var id = "u1" }
+        let who = Who()
+        let b = AskEngine.Backend(
+            signedIn: { true }, offline: { false }, deviceAI: { false },
+            library: { _ in AskLibrary(spots: rows, photos: []) },
+            reserve: { _, via in calls.reserves.append(via); return self.pro },
+            serverAsk: { _, _, _ in calls.serverAsks += 1; return .init(answer: "夕方に向く所を選びました。", general: false) },
+            deviceAsk: { _, _, _ in AskDevice.Result(text: "", general: false, picks: [], photoIds: [], sources: []) },
+            details: { $0 }, userId: { who.id },
+            serverConsent: { calls.consents += 1; return false },
+            serverLikely: { true }, consentAccepted: { false })
+        await e.start("香川で夕日がきれいな所を教えて", backend: b)
+        XCTAssertTrue(e.consentDeclined, "下ごしらえ: u1 が「やめる」と答えた")
+        who.id = "u2"
+        await e.followUp("おすすめの観光スポット教えて", backend: b)
+        XCTAssertEqual(calls.consents, 2, "前の人の「やめる」で、次の人に聞かずに AI なしで答えた")
+    }
+
     /// 前の端末共通の鍵（人の id が無い）は同意として数えず、消す
     func testLegacyDeviceWideKeyIsNotConsent() {
         let d = defaults()

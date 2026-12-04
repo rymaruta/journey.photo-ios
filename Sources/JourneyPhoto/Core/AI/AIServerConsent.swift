@@ -30,7 +30,8 @@ final class AIServerConsent: ObservableObject {
     nonisolated static let currentVersion = 1
     /// 鍵の元。人ごとの鍵は `key(for:)`
     nonisolated static let baseKey = "ai.server.consent.version"
-    /// 2026-12-04 までの端末共通の鍵（人の id が無い）。同意として数えず、見つけたら消す（札 #826）
+    /// 2026-12-04 までの端末共通の鍵（札 #826）。**綴りは `baseKey` と同じ**（前は人の id を付けずにこの名前で覚えていた）。
+    /// 人ごとの鍵は `baseKey:<userId>` なので重ならない。同意として数えず、見つけたら消す
     nonisolated static let legacyKey = baseKey
     /// UI テストだけ: 同意のシートを出す形で始める（前の回の同意を消す・Debug のときだけ）
     nonisolated static let askKey = "JPAIConsentAsk"
@@ -82,7 +83,7 @@ final class AIServerConsent: ObservableObject {
 
     /// ログインしている人が替わった（`AuthStore.state`）。送る口（画面を持たない層）が読む人と、設定の行の値をそろえる
     static func userChanged(to userId: String?) {
-        owner.set(userId)
+        owner.value = userId
         shared.use(userId: userId)
     }
 
@@ -93,7 +94,11 @@ final class AIServerConsent: ObservableObject {
     /// 時間切れで返すときは、出ているシートも閉じる（`AIConsentSheetHandle`・2026-11-22 確かめ役の指摘: 残ると次の頼みで2枚目が重なる）
     func request(_ context: Context = .send) async -> Bool {
         if isAccepted { return true }
-        if let pending { return await pending.value }
+        // 相乗りした待ちも、答えが今の人のものかを確かめる（待つ間に人が替わったら送らない）
+        if let pending {
+            let asking = userId
+            return await pending.value && userId == asking
+        }
         // ログインしていない人は覚えられない（サーバーの AI もログインが要る）。シートを出さずに送らない
         guard let presenter, let asked = userId, !asked.isEmpty else { return false }
         let limit = timeout
@@ -163,17 +168,10 @@ final class AIServerConsent: ObservableObject {
     }
 
     /// 今ログインしている人（画面を持たない層から読む・`userChanged(to:)` が書く）
-    nonisolated static var currentUserId: String? { owner.get() }
+    nonisolated static var currentUserId: String? { owner.value }
 
-    nonisolated private static let owner = Owner()
-
-    /// 今の人の置き場（主の流れの外の送る口からも読むので鍵をかける）
-    private final class Owner: @unchecked Sendable {
-        private let lock = NSLock()
-        private var userId: String?
-        func get() -> String? { lock.lock(); defer { lock.unlock() }; return userId }
-        func set(_ id: String?) { lock.lock(); defer { lock.unlock() }; userId = id }
-    }
+    /// 今の人の置き場（主の流れの外の送る口からも読むので `Locked` で守る）
+    nonisolated private static let owner = Locked<String?>(nil)
 
     // MARK: - 送る口の見張り（画面を持たない層から読む）
 
