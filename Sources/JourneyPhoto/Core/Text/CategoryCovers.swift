@@ -19,7 +19,7 @@ enum CategoryCovers {
     static func items(in photos: [Photo]) -> [Item] {
         CategoryChoices.all.compactMap { choice in
             let matched = photos.filter { CategoryChoices.isChosen(current: $0.category ?? "", choice: choice) }
-            guard let cover = GallerySort.popular.apply(matched).first else { return nil }
+            guard let cover = GallerySort.mostPopular(in: matched) else { return nil }
             return Item(category: choice, cover: cover, count: matched.count)
         }
     }

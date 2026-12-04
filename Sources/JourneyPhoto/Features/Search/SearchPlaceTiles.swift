@@ -43,6 +43,13 @@ struct PlaceTile: View {
     /// かげの始まり（上から 38%）
     nonisolated static let shadeStart: CGFloat = 0.38
 
+    /// 写真の上のかげ（下 62% に黒 0 → 80%）。時間帯の写真の札（`SearchDayPartCard`）も同じかげ
+    static var shade: LinearGradient {
+        LinearGradient(stops: [.init(color: .black.opacity(0), location: shadeStart),
+                               .init(color: .black.opacity(0.8), location: 1)],
+                       startPoint: .top, endPoint: .bottom)
+    }
+
     /// 件数の字（「75件」。0件は「まだありません」）
     nonisolated static func spotCount(_ n: Int) -> String {
         n == 0 ? L("まだありません", "None yet") : L("\(n)件", n == 1 ? "1 spot" : "\(n) spots")
@@ -64,11 +71,7 @@ struct PlaceTile: View {
                 }
             }
             .overlay {
-                if cover != nil {
-                    LinearGradient(stops: [.init(color: .black.opacity(0), location: Self.shadeStart),
-                                           .init(color: .black.opacity(0.8), location: 1)],
-                                   startPoint: .top, endPoint: .bottom)
-                }
+                if cover != nil { Self.shade }
             }
             .overlay(alignment: cover == nil ? .topLeading : .bottomLeading) { label }
             .clipShape(RoundedRectangle(cornerRadius: Self.corner))

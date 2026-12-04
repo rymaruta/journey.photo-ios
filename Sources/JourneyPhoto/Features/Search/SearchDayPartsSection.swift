@@ -7,10 +7,15 @@ import SwiftUI
 /// - **当たるものが無い時間帯の札は出さない**（「季節で探す」と同じ決まり・`shown(available:)`）。1つも無ければ段ごと出さない
 /// - 当たるかどうかは、検索を送った後の時間帯の絞り込みと同じ物差し（`SearchView.availableDayParts`）
 /// - 押すと、その時間帯で絞った結果へ移る（検索の後の絞り込みと同じ `SearchViewModel.select(dayPart:)`）
-/// - 札は機材の札と同じ形（`SearchIconCard`）。時間帯の写真はアプリに持っていないので、印と時刻の区切りで見せる
+/// - 札は写真の札（案の模型 82×110 の縦長・`SearchDayPartCard`）。写真はその時間帯に撮られた写真の中でいちばん人気の1枚
+///   （`ShootingTime.covers`・カテゴリの札と同じ決まり）。読んでいる間は骨組み、写真が無い・読めないときは印の札（`SearchIconCard`）
 struct SearchDayPartsSection: View {
     /// 出す時間帯（`shown(available:)` で絞った物）
     let parts: [ShootingTime.DayPart]
+    /// 札の写真（`SearchViewModel.dayPartCovers`）。nil はまだ選んでいない
+    let covers: [ShootingTime.DayPart: Photo]?
+    /// 写真の一覧の読み込みが（成功でも失敗でも）返ったか
+    let photosLoaded: Bool
     let onSelect: (ShootingTime.DayPart) -> Void
 
     static var eyebrow: String { L("時間帯", "TIME OF DAY") }
@@ -40,6 +45,21 @@ struct SearchDayPartsSection: View {
         }
     }
 
+    /// 札の顔。写真の一覧と札の写真が決まるまでは骨組み（写真の札か印の札か、途中で形を変えない）。
+    /// 決まったら、写真がある時間帯は写真、無い時間帯（撮影地の案内だけで当たる）と読めなかったときは印の札
+    enum Face: Equatable {
+        case loading
+        case photo(URL)
+        case icon
+    }
+
+    nonisolated static func face(_ part: ShootingTime.DayPart, covers: [ShootingTime.DayPart: Photo]?,
+                                 photosLoaded: Bool) -> Face {
+        guard photosLoaded, let covers else { return .loading }
+        guard let url = covers[part]?.gridImageURL else { return .icon }
+        return .photo(url)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: JPSpace.s) {
             JPSectionHeading(eyebrow: Self.eyebrow, spoken: L("時間帯", "Time of day"),
@@ -49,7 +69,7 @@ struct SearchDayPartsSection: View {
             SearchCardRows(spacing: SearchView.gearCardSpacing) {
                 ForEach(parts) { part in
                     Button { onSelect(part) } label: {
-                        SearchIconCard(symbol: Self.symbol(part), title: Self.title(part), detail: part.hours)
+                        SearchDayPartCard(part: part, face: Self.face(part, covers: covers, photosLoaded: photosLoaded))
                     }
                     .buttonStyle(.plain)
                     .accessibilityElement(children: .ignore)
@@ -64,7 +84,87 @@ struct SearchDayPartsSection: View {
     }
 }
 
-/// 印と名前と小さい字の札（板 Search の②の機材の札・2026-10-30 owner 採用）。機材と時間帯で同じ部品。
+/// 時間帯の写真の札（案の模型 `.card` 82×110・2026-12-04 owner「探すは案で」）。
+///
+/// - 角、かげ、写真の上の字は「季節で探す」の札と同じ（`PlaceTile`）。字は白だけ（写真の上に真鍮は置かない）
+/// - 写真は縮めた画像だけを読む（`DownsampledRemoteImage`）。他人の写真なので、見せて押すだけ（長押しのメニュー、保存の道は置かない）
+/// - 読んでいる間は同じ形の骨組み。写真が読めなかったら印の札に戻す（`SearchIconCard`）
+/// - 大きな文字では2列に折る（場所の札と同じ境目・`PlaceTileGrid.columns(for:)`）
+struct SearchDayPartCard: View {
+    let part: ShootingTime.DayPart
+    let face: SearchDayPartsSection.Face
+
+    @Environment(\.dynamicTypeSize) private var typeSize
+    /// 読めなかった写真（印の札に戻す）
+    @State private var failedURL: URL?
+
+    /// 縦横（幅 ÷ 高さ・案の模型の 82×110）
+    nonisolated static let aspect: CGFloat = 82.0 / 110.0
+    /// 折らずに並べられる札の幅の下限（`SearchCardRows` が列の数を決める物差し）。
+    /// 幅 375 の iPhone（左右 16 を除いて 343）でも4枚が1列に入る幅にする。実際の幅は列の等分で、幅 390 で約 84（案の模型の 82）。
+    /// 大きな文字では `wideIdealWidth` にして2列に折る
+    nonisolated static let idealWidth: CGFloat = 76
+    nonisolated static let wideIdealWidth: CGFloat = 160
+
+    private var ideal: CGFloat {
+        PlaceTileGrid<EmptyView>.columns(for: typeSize) == 2 ? Self.wideIdealWidth : Self.idealWidth
+    }
+
+    var body: some View {
+        switch face {
+        case .photo(let url) where failedURL != url:
+            frame
+                .overlay {
+                    DownsampledRemoteImage(url: url, contentMode: .fill,
+                                           assumedRatioLimit: PhotoFrame.assumedRatioLimit,
+                                           onSettled: { shown in if !shown { failedURL = url } })
+                        .accessibilityHidden(true)
+                }
+                .overlay { PlaceTile.shade }
+                .overlay(alignment: .bottomLeading) { label }
+                .clipShape(RoundedRectangle(cornerRadius: PlaceTile.corner))
+                .contentShape(RoundedRectangle(cornerRadius: PlaceTile.corner))
+        case .loading:
+            // 骨組み（字は出さない・「0件」と言わない）
+            frame
+                .background(WebTheme.surface, in: RoundedRectangle(cornerRadius: PlaceTile.corner))
+                .overlay(RoundedRectangle(cornerRadius: PlaceTile.corner)
+                    .strokeBorder(WebTheme.hairline, lineWidth: JPStroke.hairline))
+        default:
+            SearchIconCard(symbol: SearchDayPartsSection.symbol(part), title: SearchDayPartsSection.title(part),
+                           detail: part.hours)
+        }
+    }
+
+    /// 札の枠（幅は並べ方が決め、高さは縦横の比から）
+    private var frame: some View {
+        Color.clear
+            .frame(idealWidth: ideal, idealHeight: ideal / Self.aspect)
+            .aspectRatio(Self.aspect, contentMode: .fit)
+    }
+
+    private var label: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(SearchDayPartsSection.title(part))
+                .font(JPFont.rowTitle)
+                .foregroundStyle(Color.white)
+                .lineLimit(2)
+                .minimumScaleFactor(0.85)
+                .fixedSize(horizontal: false, vertical: true)
+                .shadow(color: .black.opacity(0.6), radius: 4, y: 1)
+            Text(part.hours)
+                .font(JPFont.caption.monospacedDigit())
+                .foregroundStyle(Color.white.opacity(0.75))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        .padding(.leading, 10)
+        .padding(.trailing, 8)
+        .padding(.bottom, 9)
+    }
+}
+
+/// 印と名前と小さい字の札（板 Search の②の機材の札・2026-10-30 owner 採用）。機材の札と、時間帯の写真の札が出せないときで同じ部品。
 /// 内側 上下10 左右12・角14・地 surface-1・縁 白8%・高さは 88 以上（押せる所の 44 を上回る）
 struct SearchIconCard: View {
     let symbol: String
