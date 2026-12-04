@@ -159,7 +159,7 @@ final class AskFormTests: XCTestCase {
         let screen = try source("Sources/JourneyPhoto/Features/Search/AskScreen.swift")
         let fill = try XCTUnwrap(screen.range(of: "onFill: { text in"))
         let body = screen[fill.upperBound...].prefix(160)
-        XCTAssertTrue(body.contains("draft = text"), "次に頼めることが欄に入らない")
+        XCTAssertTrue(body.contains("draft.text = text"), "次に頼めることが欄に入らない")
         XCTAssertFalse(body.contains("send("), "次に頼めることを押しただけで送った")
         // 旅行プランにするは AI を使わない（座標で並べて保存するだけ）
         let make = try XCTUnwrap(thread.range(of: "private func makePlan("))
@@ -233,13 +233,25 @@ final class AskFormTests: XCTestCase {
         }
     }
 
+    /// 2026-12-04（owner「AIに頼むの入力枠で文字を打つ時や変換するとき重い」）: 1字ごとに画面全体（会話、地図、写真、例の札）を
+    /// 描き直していた。欄の字は箱（`AskDraft`）に入れ、見張るのは下の欄の部品だけ。画面は箱を見張らずに持つ
+    func testTypingRedrawsOnlyTheComposer() throws {
+        let screen = try source("Sources/JourneyPhoto/Features/Search/AskScreen.swift")
+        XCTAssertTrue(screen.contains("@State private var draft = AskDraft()"), "画面が欄の字を持っている（1字ごとに画面全体を描き直す）")
+        XCTAssertFalse(screen.contains("@StateObject private var draft"), "画面が欄の字の箱を見張っている（1字ごとに画面全体を描き直す）")
+        XCTAssertFalse(screen.contains("@State private var draft = \"\""), "画面が欄の字を持っている（1字ごとに画面全体を描き直す）")
+        let field = try XCTUnwrap(screen.range(of: "struct AskComposerField: View {"), "下の欄の部品が無い")
+        XCTAssertTrue(screen[field.upperBound...].contains("JPTextField(AskEntry.fieldPrompt, text: $draft.text)"), "欄が下の欄の部品の中に無い")
+        XCTAssertEqual(screen.components(separatedBy: "JPTextField(").count - 1, 1, "欄が2つある")
+    }
+
     /// ログインしていない人の旅行プランの頼みは、今のログインの画面で案内する（シートの「この内容で作る」で黙って止まらない）
     func testTripPlanSignedOutAsksToSignIn() throws {
         let screen = try source("Sources/JourneyPhoto/Features/Search/AskScreen.swift")
         let send = try XCTUnwrap(screen.range(of: "private func send(_ raw: String) {"))
         let body = String(screen[send.upperBound...].prefix(900))
         let gate = try XCTUnwrap(body.range(of: "SignInPrompt.request(AskEntry.planSignIn"), "旅行プランの頼みでログインを確かめていない")
-        let clear = try XCTUnwrap(body.range(of: "draft = \"\""))
+        let clear = try XCTUnwrap(body.range(of: "draft.text = \"\""))
         XCTAssertLessThan(gate.lowerBound, clear.lowerBound, "ログインを確かめる前に欄の字を消している")
         XCTAssertTrue(screen.contains("SignInSheet(reason: request.reason, entry: request.entry)"), "ログインの画面を開いていない")
         XCTAssertEqual(AskEntry.planSignIn, "旅行プランを作るにはログインしてください")
