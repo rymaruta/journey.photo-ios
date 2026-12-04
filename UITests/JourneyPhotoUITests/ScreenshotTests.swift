@@ -6440,7 +6440,8 @@ final class ScreenshotTests: JPUITestCase {
         for id in ["trips.plans", "trips.albums"] {
             let tag = app.buttons[id].firstMatch
             guard tag.waitForExistence(timeout: 10) else { XCTFail("荷札 \(id) が無い"); continue }
-            XCTAssertGreaterThanOrEqual(tag.frame.height, 44, "荷札 \(id) が 44pt 未満")
+            // 端数の丸め（run 2156: 43.99999999999994）を許す。ほかの 44pt の見張りと同じ `44 - 0.01`
+            XCTAssertGreaterThanOrEqual(tag.frame.height, 44 - 0.01, "荷札 \(id) が 44pt 未満")
         }
     }
 
