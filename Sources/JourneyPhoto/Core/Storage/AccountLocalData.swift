@@ -5,7 +5,7 @@ import Foundation
 /// 🔴 **退会しても端末に本人の控えが残っていた。** 控えは人ごとの鍵に分けて
 /// あるので次の人には見えないが、消えるべきもの（いいね・保存・行きたい場所・
 /// ブロック・参加したアルバム・見たストーリー・すれちがいの帳・最近の曲・最近の検索・ストーリーと写真の投稿の書きかけ
-/// とその画像・登録の確認の控え・通知の設定・投稿の「撮影地の位置を付ける」・ホームの札から開いた一冊の印・電波なしで使える旅）が端末に残り続けていた。
+/// とその画像・登録の確認の控え・通知の設定・サーバーの AI への同意・投稿の「撮影地の位置を付ける」・ホームの札から開いた一冊の印・電波なしで使える旅）が端末に残り続けていた。
 /// 審査 5.1.1(v) の「アカウントの削除」は、端末に残した本人のデータも含む。
 ///
 /// **鍵の形は各控えが持つ**（ここで綴りを写すと、片方だけ変えたときに
@@ -52,6 +52,8 @@ enum AccountLocalData {
         SpotListSortStore(defaults: defaults).removeData(for: userId)
         // 探すの「AI に頼む」の答えの控え（2026-11-20・札 #652）
         AskHistoryStore(defaults: defaults).removeAll(userId: userId)
+        // サーバーの AI への同意（札 #826・2026-12-04。人ごとの鍵）
+        AIServerConsent.removeData(for: userId, defaults: defaults)
         // 投稿の撮影地の候補に出す「最近使った撮影地」（2026-11-16・A11）
         RecentSearchesStore.places(defaults: defaults).removeData(for: userId)
         StoryDraftStore(defaults: defaults, directory: draftDirectory).removeData(for: userId)

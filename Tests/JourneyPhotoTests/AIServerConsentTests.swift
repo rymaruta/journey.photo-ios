@@ -21,7 +21,7 @@ final class AIServerConsentTests: XCTestCase {
 
     func testAsksOnceAndRemembersAgreement() async {
         let d = defaults(), shown = Count()
-        let consent = AIServerConsent(defaults: d, presenter: { _, _ in shown.n += 1; return true })
+        let consent = AIServerConsent(defaults: d, userId: "a", presenter: { _, _ in shown.n += 1; return true })
         XCTAssertFalse(consent.isAccepted)
         let first = await consent.request()
         XCTAssertTrue(first)
@@ -30,48 +30,48 @@ final class AIServerConsentTests: XCTestCase {
         XCTAssertTrue(second)
         XCTAssertEqual(shown.n, 1, "同意したあとにまた聞いた")
         // 端末に覚えている（アプリを開き直しても聞かない）
-        XCTAssertTrue(AIServerConsent(defaults: d, presenter: { _, _ in shown.n += 1; return false }).isAccepted)
-        XCTAssertTrue(AIServerConsent.accepted(defaults: d))
+        XCTAssertTrue(AIServerConsent(defaults: d, userId: "a", presenter: { _, _ in shown.n += 1; return false }).isAccepted)
+        XCTAssertTrue(AIServerConsent.accepted(defaults: d, userId: "a"))
     }
 
     func testCancelDoesNotRememberAndAsksAgainNextTime() async {
         let d = defaults(), shown = Count()
-        let consent = AIServerConsent(defaults: d, presenter: { _, _ in shown.n += 1; return false })
+        let consent = AIServerConsent(defaults: d, userId: "a", presenter: { _, _ in shown.n += 1; return false })
         let first = await consent.request()
         XCTAssertFalse(first)
         XCTAssertFalse(consent.isAccepted)
-        XCTAssertFalse(AIServerConsent.accepted(defaults: d))
+        XCTAssertFalse(AIServerConsent.accepted(defaults: d, userId: "a"))
         _ = await consent.request()
         XCTAssertEqual(shown.n, 2)
     }
 
     func testRevokeAsksAgainBeforeNextSend() async {
         let d = defaults(), shown = Count()
-        let consent = AIServerConsent(defaults: d, presenter: { _, _ in shown.n += 1; return true })
+        let consent = AIServerConsent(defaults: d, userId: "a", presenter: { _, _ in shown.n += 1; return true })
         _ = await consent.request()
         consent.revoke()
         XCTAssertFalse(consent.isAccepted)
-        XCTAssertThrowsError(try AIServerConsent.requireAccepted(defaults: d))
+        XCTAssertThrowsError(try AIServerConsent.requireAccepted(defaults: d, userId: "a"))
         _ = await consent.request()
         XCTAssertEqual(shown.n, 2, "取り消したのに次の送信の前に聞かなかった")
     }
 
     func testNoPresenterMeansNotSent() async {
-        let consent = AIServerConsent(defaults: defaults(), presenter: nil)
+        let consent = AIServerConsent(defaults: defaults(), userId: "a", presenter: nil)
         let ok = await consent.request()
         XCTAssertFalse(ok, "シートを出せないのに送ってよいことにした")
     }
 
     func testNewerVersionAsksAgain() async {
         let d = defaults()
-        AIServerConsent(defaults: d, requiredVersion: 1).accept()
-        XCTAssertTrue(AIServerConsent(defaults: d, requiredVersion: 1).isAccepted)
-        XCTAssertFalse(AIServerConsent(defaults: d, requiredVersion: 2).isAccepted)
+        AIServerConsent(defaults: d, requiredVersion: 1, userId: "a").accept()
+        XCTAssertTrue(AIServerConsent(defaults: d, requiredVersion: 1, userId: "a").isAccepted)
+        XCTAssertFalse(AIServerConsent(defaults: d, requiredVersion: 2, userId: "a").isAccepted)
     }
 
     func testTwoPathsAtOnceShowOneSheet() async {
         let shown = Count()
-        let consent = AIServerConsent(defaults: defaults(), presenter: { _, _ in
+        let consent = AIServerConsent(defaults: defaults(), userId: "a", presenter: { _, _ in
             shown.n += 1
             try? await Task.sleep(nanoseconds: 50_000_000)
             return true
@@ -85,11 +85,22 @@ final class AIServerConsentTests: XCTestCase {
 
     // MARK: - 送る口が止める（画面で聞き忘れても送らない）
 
+    /// 送る口が読む「今の人」を、試験の間だけ `person` にする（`AuthStore.state` が知らせる口と同じ `userChanged`）。
+    /// 終わったら前の人に戻し、試験で置いた同意を消す
+    private func signedIn(as person: String) -> () -> Void {
+        let before = AIServerConsent.currentUserId
+        AIServerConsent.userChanged(to: person)
+        return {
+            AIServerConsent.removeData(for: person)
+            AIServerConsent.userChanged(to: before)
+        }
+    }
+
     func testAskServiceRefusesToSendWithoutConsent() async throws {
         let std = UserDefaults.standard
-        let saved = std.object(forKey: AIServerConsent.key)
-        defer { if let saved { std.set(saved, forKey: AIServerConsent.key) } else { std.removeObject(forKey: AIServerConsent.key) } }
-        std.removeObject(forKey: AIServerConsent.key)
+        let restore = signedIn(as: "consent-test-ask")
+        defer { restore() }
+        AIServerConsent.removeData(for: "consent-test-ask")
         do {
             _ = try await AskService(api: nil).ask(text: "夕日がきれいな所", history: [], sources: [])
             XCTFail("同意の無いまま送った")
@@ -97,7 +108,7 @@ final class AIServerConsentTests: XCTestCase {
             XCTAssertEqual(e, AIServerConsent.NotAccepted())
         }
         // 同意したら送る口まで進む（ここでは送り先が無いので「使えない」）
-        std.set(AIServerConsent.currentVersion, forKey: AIServerConsent.key)
+        std.set(AIServerConsent.currentVersion, forKey: try XCTUnwrap(AIServerConsent.key(for: "consent-test-ask")))
         do {
             _ = try await AskService(api: nil).ask(text: "夕日がきれいな所", history: [], sources: [])
             XCTFail("送り先が無いのに答えた")
@@ -108,14 +119,14 @@ final class AIServerConsentTests: XCTestCase {
 
     func testTripPlanRefusesToSendWithoutConsent() async throws {
         let std = UserDefaults.standard
-        let saved = std.object(forKey: AIServerConsent.key)
-        std.removeObject(forKey: AIServerConsent.key)
+        let restore = signedIn(as: "consent-test-trip")
+        AIServerConsent.removeData(for: "consent-test-trip")
         // 見本の AI でも、シートを出す試験の形（`JPAIConsentAsk`）なら同意を求める
         std.set(true, forKey: TripAIFixture.key)
         std.set(true, forKey: AIServerConsent.askKey)
         std.set(0.0, forKey: TripAIFixture.delayKey)
         defer {
-            if let saved { std.set(saved, forKey: AIServerConsent.key) } else { std.removeObject(forKey: AIServerConsent.key) }
+            restore()
             std.removeObject(forKey: TripAIFixture.key)
             std.removeObject(forKey: AIServerConsent.askKey)
             std.removeObject(forKey: TripAIFixture.delayKey)
@@ -126,9 +137,106 @@ final class AIServerConsentTests: XCTestCase {
             _ = try await TripAIService(api: api).plan(request: "香川で日帰り", days: 1, candidates: Array(rows.prefix(3)))
             XCTFail("同意の無いまま旅行プランの頼みを送った")
         } catch is AIServerConsent.NotAccepted {}
-        std.set(AIServerConsent.currentVersion, forKey: AIServerConsent.key)
+        std.set(AIServerConsent.currentVersion, forKey: try XCTUnwrap(AIServerConsent.key(for: "consent-test-trip")))
         let (plan, _) = try await TripAIService(api: api).plan(request: "香川で日帰り", days: 1, candidates: Array(rows.prefix(3)))
         XCTAssertFalse(plan.stops.isEmpty)
+    }
+
+    // MARK: - 人ごとに覚える（札 #826・2026-12-04）
+
+    /// 🔴 A が同意したあと B に替わると、B は同意なし（シートを出す）。A に戻ると A の同意は残っている
+    func testConsentDoesNotCarryOverToTheNextPerson() async {
+        let d = defaults(), shown = Count()
+        let consent = AIServerConsent(defaults: d, userId: "a", presenter: { _, _ in shown.n += 1; return true })
+        let agreed = await consent.request()
+        XCTAssertTrue(agreed)
+        XCTAssertEqual(consent.acceptedVersion, AIServerConsent.currentVersion)
+        consent.use(userId: "b")
+        XCTAssertFalse(consent.isAccepted, "前の人の同意が次の人に引き継がれた")
+        XCTAssertEqual(consent.acceptedVersion, 0)
+        XCTAssertFalse(AIServerConsent.accepted(defaults: d, userId: "b"))
+        XCTAssertThrowsError(try AIServerConsent.requireAccepted(defaults: d, userId: "b"))
+        _ = await consent.request()
+        XCTAssertEqual(shown.n, 2, "次の人に聞かずに送った")
+        consent.use(userId: "a")
+        XCTAssertTrue(consent.isAccepted)
+        XCTAssertEqual(d.integer(forKey: AIServerConsent.key(for: "a")!), AIServerConsent.currentVersion)
+    }
+
+    /// ログインしていない人は同意なし。シートも出さない（覚えられない。サーバーの AI もログインが要る）
+    func testSignedOutIsNeverAccepted() async {
+        let d = defaults(), shown = Count()
+        let consent = AIServerConsent(defaults: d, userId: nil, presenter: { _, _ in shown.n += 1; return true })
+        let ok = await consent.request()
+        XCTAssertFalse(ok)
+        XCTAssertEqual(shown.n, 0)
+        consent.accept()
+        XCTAssertFalse(consent.isAccepted)
+        XCTAssertNil(AIServerConsent.key(for: nil))
+        XCTAssertNil(AIServerConsent.key(for: ""))
+        XCTAssertFalse(AIServerConsent.accepted(defaults: d, userId: nil))
+    }
+
+    /// 待つ間に人が替わったら、答えは聞いた人のものにして、次の人の送信には使わない
+    func testAnswerBelongsToThePersonWhoWasAsked() async {
+        let d = defaults()
+        var consent: AIServerConsent!
+        consent = AIServerConsent(defaults: d, userId: "a", presenter: { _, _ in
+            consent.use(userId: "b")
+            return true
+        })
+        let ok = await consent.request()
+        XCTAssertFalse(ok, "聞いた人と違う人の送信を通した")
+        XCTAssertTrue(AIServerConsent.accepted(defaults: d, userId: "a"))
+        XCTAssertFalse(consent.isAccepted, "答えが次の人の同意になった")
+    }
+
+    /// 前の端末共通の鍵（人の id が無い）は同意として数えず、消す
+    func testLegacyDeviceWideKeyIsNotConsent() {
+        let d = defaults()
+        d.set(AIServerConsent.currentVersion, forKey: "ai.server.consent.version")
+        XCTAssertFalse(AIServerConsent.accepted(defaults: d, userId: "a"), "古い端末共通の鍵を同意として数えた")
+        XCTAssertThrowsError(try AIServerConsent.requireAccepted(defaults: d, userId: "a"))
+        let consent = AIServerConsent(defaults: d, userId: "a")
+        XCTAssertFalse(consent.isAccepted)
+        XCTAssertNil(d.object(forKey: "ai.server.consent.version"), "古い鍵が残った")
+    }
+
+    /// 🔴 ログアウトでその人の同意が消える（`AuthStore.settleSignedOut`）。次に同じ人が入っても、送る前にまた聞く
+    func testSignOutForgetsThatPersonsConsent() async throws {
+        let d = defaults()
+        let before = AIServerConsent.currentUserId
+        defer { AIServerConsent.userChanged(to: before) }
+        let auth = AuthStore(gateway: AuthStoreGateway(
+            isSignedIn: { true }, currentUserId: { "u1" }, currentUsername: { "name-u1" },
+            isSessionExpired: { false }, signOut: { .signedOut }, deleteUser: {}, prepare: {}, latch: .forTesting()))
+        auth.trailDefaults = d
+        auth.consentDefaults = d
+        auth.externalSignInMemory = ExternalSignInMemory(defaults: d)
+        await auth.restore()
+        XCTAssertEqual(auth.userId, "u1", "下ごしらえ: ログイン中になる")
+        XCTAssertEqual(AIServerConsent.currentUserId, "u1", "ログインした人を送る口に知らせていない")
+        d.set(AIServerConsent.currentVersion, forKey: try XCTUnwrap(AIServerConsent.key(for: "u1")))
+        d.set(AIServerConsent.currentVersion, forKey: try XCTUnwrap(AIServerConsent.key(for: "other")))
+        XCTAssertTrue(AIServerConsent.accepted(defaults: d))
+        await auth.signOut()
+        XCTAssertNil(AIServerConsent.currentUserId)
+        XCTAssertFalse(AIServerConsent.accepted(defaults: d, userId: "u1"), "ログアウトしても同意が残った")
+        XCTAssertTrue(AIServerConsent.accepted(defaults: d, userId: "other"), "別の人の同意まで消した")
+        XCTAssertFalse(AIServerConsent.accepted(defaults: d), "ログアウトの後に同意ありになった")
+    }
+
+    /// 🔴 退会でその人の同意が消える（`AccountLocalData`）。別の人の同意は残る
+    func testAccountDeletionForgetsThatPersonsConsent() throws {
+        let d = defaults()
+        for id in ["gone", "stays"] { AIServerConsent(defaults: d, userId: id).accept() }
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        AccountLocalData.remove(userId: "gone", username: nil, defaults: d, draftDirectory: dir,
+                                offlineTripsRoot: dir, passRoot: dir, feedbackRoot: dir)
+        XCTAssertFalse(AIServerConsent.accepted(defaults: d, userId: "gone"), "退会したのに同意が残った")
+        XCTAssertTrue(AIServerConsent.accepted(defaults: d, userId: "stays"))
     }
 
     // MARK: - AI に頼む
@@ -300,7 +408,7 @@ final class AIServerConsentTests: XCTestCase {
     /// シートが返事をしない（出し損ねた、下の画面ごと閉じられた）ままでも、時間切れで「やめる」になり、待ちが残らない
     func testTimeoutReleasesTheWait() async {
         let shown = Count()
-        let consent = AIServerConsent(defaults: defaults(), timeout: 0.05, presenter: { _, _ in
+        let consent = AIServerConsent(defaults: defaults(), timeout: 0.05, userId: "a", presenter: { _, _ in
             shown.n += 1
             try? await Task.sleep(nanoseconds: 5_000_000_000)
             return false
@@ -318,7 +426,7 @@ final class AIServerConsentTests: XCTestCase {
     /// 時間切れで返したら、出ているシートも閉じる（次の頼みで2枚目を重ねない）。ボタンで答えた回は閉じる口を呼ばない
     func testTimeoutClosesTheOpenSheet() async throws {
         let closed = Count()
-        let consent = AIServerConsent(defaults: defaults(), timeout: 0.05, presenter: { _, handle in
+        let consent = AIServerConsent(defaults: defaults(), timeout: 0.05, userId: "a", presenter: { _, handle in
             handle.close = { closed.n += 1 }
             try? await Task.sleep(nanoseconds: 2_000_000_000)
             return false
@@ -327,7 +435,7 @@ final class AIServerConsentTests: XCTestCase {
         XCTAssertFalse(ok)
         XCTAssertEqual(closed.n, 1, "時間切れなのに出ているシートを閉じなかった")
         let answered = Count()
-        let byButton = AIServerConsent(defaults: defaults(), timeout: 5, presenter: { _, handle in
+        let byButton = AIServerConsent(defaults: defaults(), timeout: 5, userId: "a", presenter: { _, handle in
             handle.close = { answered.n += 1 }
             handle.close = nil   // ボタンで答えたとき、出す側は閉じる口を外す
             return true
@@ -345,7 +453,7 @@ final class AIServerConsentTests: XCTestCase {
     /// 時間切れのあとで「同意して続ける」が押されたら、同意は覚える（その回は送らない）
     func testLateAgreeIsRemembered() async throws {
         let d = defaults()
-        let consent = AIServerConsent(defaults: d, timeout: 0.05, presenter: { _, _ in
+        let consent = AIServerConsent(defaults: d, timeout: 0.05, userId: "a", presenter: { _, _ in
             try? await Task.sleep(nanoseconds: 200_000_000)
             return true
         })

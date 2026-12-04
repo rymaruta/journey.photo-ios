@@ -20,8 +20,13 @@ final class AuthStore: ObservableObject {
     }
 
     @Published private(set) var state: State = .unknown {
-        // 自分の顔は「無い」を覚えない（顔写真を入れた直後に頭文字のまま残らない・`FaceImage.setOwner`）
-        didSet { if oldValue != state { FaceImage.setOwner(userId: userId) } }
+        // 自分の顔は「無い」を覚えない（顔写真を入れた直後に頭文字のまま残らない・`FaceImage.setOwner`）。
+        // サーバーの AI への同意も今の人のものを見る（札 #826・`AIServerConsent.userChanged`）
+        didSet {
+            guard oldValue != state else { return }
+            FaceImage.setOwner(userId: userId)
+            AIServerConsent.userChanged(to: userId)
+        }
     }
     @Published var errorMessage: String?
     @Published private(set) var isWorking = false
@@ -83,6 +88,8 @@ final class AuthStore: ObservableObject {
     var responseCache: URLCache = .shared
     /// ログアウトした時と道を残す置き場（`ExitTrail.keepSignOut`・札 #617。試験で差し替える）
     var trailDefaults: UserDefaults = .standard
+    /// サーバーの AI への同意の置き場（`AIServerConsent`。ログアウト・退会でその人の分を消す。試験で差し替える）
+    var consentDefaults: UserDefaults = .standard
     /// ログイン画面の Apple・Google のボタンの前回の答え（`ExternalSignInMemory`。ログアウト・退会で消す。試験で差し替える）
     var externalSignInMemory = ExternalSignInMemory()
 
@@ -474,6 +481,8 @@ final class AuthStore: ObservableObject {
         gateway.forgetProviderSessions()
         // ログイン画面の Apple・Google のボタンの前回の答えも消す（2026-11-23 判断。次の人は「覚えが無い」から始める）
         externalSignInMemory.forget()
+        // サーバーの AI への同意も次の人に引き継がない（札 #826・2026-12-04 判断）。同じ人が入り直したら、次に送る前にまた聞く
+        AIServerConsent.removeData(for: userId, defaults: consentDefaults)
         state = .signedOut
         isAdmin = false
         errorMessage = nil
