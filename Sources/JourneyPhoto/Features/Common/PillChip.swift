@@ -36,6 +36,11 @@ struct PillChip: View {
         case brass
     }
 
+    /// チェックの印を付けるか。選んだ白の札だけ（外せる札は ×、真鍮の「今いる所」の札は付けない）
+    nonisolated static func showsCheckmark(selected: Bool, removable: Bool, fill: Fill) -> Bool {
+        selected && !removable && fill == .white
+    }
+
     private var selectedBackground: Color { fill == .brass ? WebTheme.accent : WebTheme.accentBackground }
 
     /// 見た目の札の高さ（板の chip 34。土台の `JPHeight` に無いのでここに持つ）
@@ -57,13 +62,11 @@ struct PillChip: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: JPSpace.xxs) {
-                if selected {
-                    // 選んだ印（板: 白の塗り＋チェック）。色だけに頼らない。外せる札はチェックの代わりに右の × で見せる
-                    if !removable && fill == .white {
-                        Image(systemName: "checkmark")
-                            .font(.caption2.weight(.bold))
-                            .accessibilityHidden(true)
-                    }
+                // 選んだ印（板: 白の塗り＋チェック）。色だけに頼らない。外せる札はチェックの代わりに右の × で見せる
+                if Self.showsCheckmark(selected: selected, removable: removable, fill: fill) {
+                    Image(systemName: "checkmark")
+                        .font(.caption2.weight(.bold))
+                        .accessibilityHidden(true)
                 }
                 Text(title)
                     .font(JPFont.footnote.weight(selected ? .semibold : .regular))

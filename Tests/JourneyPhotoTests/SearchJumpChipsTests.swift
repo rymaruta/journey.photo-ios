@@ -84,6 +84,58 @@ final class SearchJumpChipsTests: XCTestCase {
         XCTAssertEqual(SearchDiscovery.current(tops: tops, scrolled: true, atBottom: true), .gear)
     }
 
+    /// 印の次の姿（値で）: 飛んでいる途中は動かさない。止める時間が切れたら、変わったかを返す
+    func testTrackerFollowReturnsNextMarkAndChange() {
+        let tracker = SearchJumpTracker()
+        let now = Date(timeIntervalSince1970: 1_000)
+        tracker.tops = [.places: 8, .sights: 400]
+        tracker.contentBottom = 2000
+        tracker.visibleBottom = 700
+
+        // 頭で「場所」を押した: 止めている間は nil（押した札のまま）
+        let settle = tracker.lock(now: now, reduceMotion: false)
+        XCTAssertEqual(settle, SearchJumpTracker.lockDuration)
+        XCTAssertNil(tracker.follow(from: .places, scrolled: false, now: now.addingTimeInterval(0.1)))
+        // 時間が切れたら、頭にいるので印は外れる（「場所」が真鍮のまま残らない）
+        XCTAssertEqual(tracker.follow(from: .places, scrolled: false, now: now.addingTimeInterval(settle)),
+                       SearchJumpTracker.Follow(jump: nil, changed: true))
+        // 変わらないときは changed が false（画面の状態を書かない）
+        XCTAssertEqual(tracker.follow(from: nil, scrolled: false, now: now.addingTimeInterval(settle)),
+                       SearchJumpTracker.Follow(jump: nil, changed: false))
+        // 流した: 季節の段が線の上
+        tracker.tops = [.places: -500, .sights: 10]
+        XCTAssertEqual(tracker.follow(from: nil, scrolled: true, now: now.addingTimeInterval(5)),
+                       SearchJumpTracker.Follow(jump: .seasons, changed: true))
+        // 動きを減らす設定では短く止める（動かないので、並べ直しを待つだけ）
+        XCTAssertLessThan(tracker.lock(now: now, reduceMotion: true), SearchJumpTracker.lockDuration)
+    }
+
+    // MARK: - 骨組みと「1つなら出さない」
+
+    func testJumpRowSkeletonWhileLoadingAndHiddenWhenSingle() {
+        let all = SearchDiscovery.Jump.allCases
+        // 読み込みの途中は、チップの数が決まっていなくても骨組み（数を途中で変えない）
+        XCTAssertEqual(SearchDiscovery.jumpRow(discovering: true, loading: true, jumps: [.places]), .skeleton)
+        XCTAssertEqual(SearchDiscovery.jumpRow(discovering: true, loading: true, jumps: all), .skeleton)
+        XCTAssertEqual(SearchDiscovery.skeletonCount, 5)
+        // 読み終えて飛ぶ先が1つなら列ごと出さない
+        XCTAssertEqual(SearchDiscovery.jumpRow(discovering: true, loading: false, jumps: [.places]), .hidden)
+        XCTAssertEqual(SearchDiscovery.jumpRow(discovering: true, loading: false, jumps: []), .hidden)
+        XCTAssertEqual(SearchDiscovery.jumpRow(discovering: true, loading: false, jumps: [.places, .gear]), .chips([.places, .gear]))
+        // 最初の画面でない（探した後、欄を押した後）は出さない
+        XCTAssertEqual(SearchDiscovery.jumpRow(discovering: false, loading: true, jumps: all), .hidden)
+        XCTAssertEqual(SearchDiscovery.jumpRow(discovering: false, loading: false, jumps: all), .hidden)
+    }
+
+    // MARK: - 真鍮のチップ
+
+    /// 真鍮の「今いる所」の札にはチェックの印を付けない（選び取る白の札だけ）
+    func testBrassChipHasNoCheckmark() {
+        XCTAssertFalse(PillChip.showsCheckmark(selected: true, removable: false, fill: .brass), "真鍮の札にチェックを付けている")
+        XCTAssertTrue(PillChip.showsCheckmark(selected: true, removable: false, fill: .white))
+        XCTAssertFalse(PillChip.showsCheckmark(selected: true, removable: true, fill: .white), "外せる札は × で見せる")
+    }
+
     func testBottomIsMeasuredAgainstVisibleArea() {
         XCTAssertTrue(SearchJumpTracker.isAtBottom(contentBottom: 600, visibleBottom: 600))
         XCTAssertTrue(SearchJumpTracker.isAtBottom(contentBottom: 600.5, visibleBottom: 600))
@@ -106,11 +158,28 @@ final class SearchJumpChipsTests: XCTestCase {
         XCTAssertEqual(SearchDayPartsSection.shown(available: available), [.evening], "写真の無い時間帯の札を出している")
     }
 
-    func testDayPartTitlesAndColumns() {
+    func testDayPartTitles() {
         XCTAssertEqual(ShootingTime.DayPart.allCases.map(SearchDayPartsSection.title), ["朝", "日中", "夕方", "夜"])
         XCTAssertEqual(Set(ShootingTime.DayPart.allCases.map(SearchDayPartsSection.symbol)).count, 4, "印が重なっている")
-        XCTAssertEqual(SearchDayPartsSection.columns(for: .large), 4)
-        XCTAssertEqual(SearchDayPartsSection.columns(for: .accessibility1), 2, "大きな文字で4列のまま")
+    }
+
+    /// 札は、いちばん広い札が等分の幅に収まるときだけ1列。収まらなければ2列（「Daytime」を単語の途中で折らない）
+    func testDayPartCardsFoldToTwoColumnsWhenNarrow() {
+        let gap = SearchView.gearCardSpacing
+        // 幅 390 の iPhone（左右 16）で、日本語の札（いちばん広い札が約 79）は4つ1列
+        XCTAssertEqual(SearchCardRows.columns(count: 4, maxIdeal: 79, available: 358, spacing: gap), 4)
+        // 幅 375 の iPhone、英語（「Morning」の札が約 86）。4つ並べると 368 で入らないので2列
+        XCTAssertEqual(SearchCardRows.columns(count: 4, maxIdeal: 86, available: 343, spacing: gap), 2)
+        // 等分した幅に、いちばん広い札がちょうど収まる境目は1列のまま
+        let exact = 86 * 4 + gap * 3
+        XCTAssertEqual(SearchCardRows.columns(count: 4, maxIdeal: 86, available: exact, spacing: gap), 4)
+        XCTAssertEqual(SearchCardRows.columns(count: 4, maxIdeal: 86, available: exact - 1, spacing: gap), 2)
+        // 1枚なら1列
+        XCTAssertEqual(SearchCardRows.columns(count: 1, maxIdeal: 300, available: 100, spacing: gap), 1)
+        // 1列で決めた幅は、いちばん広い札より狭くならない
+        let width = SearchCardRows.columnWidth(available: 358, columns: 4, spacing: gap)
+        XCTAssertGreaterThanOrEqual(width, 79)
+        XCTAssertEqual(SearchCardRows.columnWidth(available: 343, columns: 2, spacing: gap), (343 - gap) / 2)
     }
 
     // MARK: - チップの寸法

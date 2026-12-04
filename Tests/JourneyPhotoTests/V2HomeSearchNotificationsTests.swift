@@ -89,8 +89,11 @@ final class V2HomeSearchNotificationsTests: XCTestCase {
     func testPillChipIsTheV2Chip() throws {
         let chip = try source("Features/Common/PillChip.swift")
         let body = slice(chip, from: "var body: some View", to: ".buttonStyle(.plain)")
-        assertInOrder(["if selected {", "Image(systemName: \"checkmark\")", "Text(title)"], in: body,
+        assertInOrder(["if Self.showsCheckmark(selected: selected, removable: removable, fill: fill) {",
+                       "Image(systemName: \"checkmark\")", "Text(title)"], in: body,
                       "選んだチップのチェックの印")
+        XCTAssertTrue(PillChip.showsCheckmark(selected: true, removable: false, fill: .white), "選んだ白の札にチェックが無い")
+        XCTAssertFalse(PillChip.showsCheckmark(selected: false, removable: false, fill: .white))
         XCTAssertTrue(body.contains("selected ? WebTheme.accentText : WebTheme.text3"), "件数が灰の数字でない")
         XCTAssertTrue(body.contains("JPFont.number("), "件数が等幅の数字でない")
         XCTAssertTrue(body.contains(".background(selected ? selectedBackground : WebTheme.surface, in: Capsule())"))

@@ -113,6 +113,11 @@ struct SearchView: View {
     @State private var jumpSelected: SearchDiscovery.Jump?
     @State private var jumpTracker = SearchJumpTracker()
     @State private var jumpRequest: SearchJumpRequest?
+    /// 飛んで動き終えたら、印を1回追い直し、読み上げの焦点を移った先の段の見出しへ移す（取り消せる待ち）
+    @State private var jumpSettle: Task<Void, Never>?
+    /// 読み上げの焦点を移す先の段（その段の見出しにだけ `jpHeadingFocus` を渡す）
+    @State private var jumpFocusSection: SearchDiscovery.Section?
+    @AccessibilityFocusState private var jumpHeadingFocused: Bool
     // 2026-11-21 判断（札 #675）: AI に頼むは別の画面（`AskScreen`）。探すの欄は探すだけで、AI を呼ばない
 
     var body: some View {
@@ -160,8 +165,15 @@ struct SearchView: View {
                 }
                 // 2026-12-04 判断（owner 採用の案「探すのチップ」）: 最初の画面だけ、段へ飛ぶチップの1列。
                 // 送りの外に置くので、下へ流しても上に留まる（`SearchJumpChips`）
-                let jumps = isDiscovering && !suggesting ? SearchDiscovery.jumps(in: discoverySections) : []
-                if !jumps.isEmpty {
+                // 読み込みの途中は5つ分の骨組み、読み終えて飛ぶ先が1つなら出さない（`SearchDiscovery.jumpRow`）
+                switch SearchDiscovery.jumpRow(discovering: isDiscovering && !suggesting, loading: jumpsLoading,
+                                               jumps: SearchDiscovery.jumps(in: discoverySections)) {
+                case .hidden:
+                    EmptyView()
+                case .skeleton:
+                    SearchJumpChipsSkeleton()
+                        .transition(.opacity)
+                case .chips(let jumps):
                     SearchJumpChips(jumps: jumps, selected: jumpSelected) { jump in
                         jumpRequest = SearchJumpRequest(jump: jump, serial: (jumpRequest?.serial ?? 0) + 1)
                     }
@@ -212,6 +224,8 @@ struct SearchView: View {
                                     followJump()
                                 }
                                 .onDisappear { jumpTracker.tops[section] = nil }
+                                // 飛んだ後の読み上げの焦点（飛ぶ先の段の見出しだけ）
+                                .environment(\.jpHeadingFocus, jumpFocusSection == section ? $jumpHeadingFocused : nil)
                                 .searchJumpAnchor(section)
                         }
                     } else {
@@ -259,11 +273,25 @@ struct SearchView: View {
             .onChange(of: jumpRequest) { _, request in
                 guard let request else { return }
                 jumpSelected = request.jump
-                jumpTracker.lockedUntil = Date().addingTimeInterval(SearchJumpTracker.lockDuration)
+                jumpFocusSection = request.jump.section
+                let settle = jumpTracker.lock(reduceMotion: reduceMotion)
                 withAnimation(reduceMotion ? nil : .easeOut(duration: SearchJumpTracker.jumpDuration)) {
                     proxy.scrollTo(request.jump.section, anchor: .top)
                 }
+                // 動き終えたら（印を止める時間が切れたら）印を1回追い直す。飛んだ先で画面の位置が動かないと
+                // 位置の知らせが来ず、押した札のまま残る（頭で「場所」を押したときなど）。
+                // 読み上げの焦点は、押したチップから移った先の段の見出しへ移す
+                jumpSettle?.cancel()
+                jumpSettle = Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: UInt64(settle * 1_000_000_000))
+                    guard !Task.isCancelled else { return }
+                    followJump()
+                    jumpHeadingFocused = true
+                }
             }
+            // 頭に戻った・頭から出たときも印を追い直す（頭にいる間はどれも塗らない）
+            .onChange(of: scrolledDown) { _, _ in followJump() }
+            .onDisappear { jumpSettle?.cancel() }
             // 結果だけを引き下げて読み直す。検索欄は固定したまま。
             .refreshable { await reloadAll() }
             // 候補を流したらキーボードを下ろす（候補の下の方を見られるように）
@@ -1031,9 +1059,14 @@ struct SearchView: View {
 
     /// 今見ている段のチップの印を追う。**替わったときだけ** `@State` を書き換える（送るたびに body を描き直さない）
     private func followJump() {
-        guard isDiscovering, Date() >= jumpTracker.lockedUntil else { return }
-        let next = SearchDiscovery.current(tops: jumpTracker.tops, scrolled: scrolledDown, atBottom: jumpTracker.atBottom)
-        if next != jumpSelected { jumpSelected = next }
+        guard isDiscovering, let next = jumpTracker.follow(from: jumpSelected, scrolled: scrolledDown), next.changed else { return }
+        jumpSelected = next.jump
+    }
+
+    /// 最初の画面の中身（写真、観光スポットの索引、札の件数）を読んでいる途中か。
+    /// 途中はチップの数が決まらないので、チップの列は骨組みにする
+    private var jumpsLoading: Bool {
+        !model.hasLoaded || spotIndexLoad == .loading || (!officialSpots.isEmpty && placeCounts.prefectures == nil)
     }
 
     // MARK: - 発見

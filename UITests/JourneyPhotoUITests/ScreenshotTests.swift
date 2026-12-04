@@ -3725,7 +3725,8 @@ final class ScreenshotTests: JPUITestCase {
     /// **探すの段へ飛ぶチップ**（2026-12-04 owner 採用の案「探すのチップ」。案の頁の模型と見比べる絵）。
     ///
     /// 1. 最初の画面の頭のチップの1列（頭にいる間はどれも塗らない）
-    /// 2. 「機材」を押して、いちばん下の段まで動いた絵（「機材」が真鍮で、列は上に留まっている）
+    /// 2. 「機材」を押して、いちばん下の段まで動いた絵（「機材」が真鍮で、列は上に留まっている）。
+    ///    手で少し戻してから、もう一度「機材」を押しても届くか（同じチップを続けて押す）
     /// 3. 「時間帯」を押して、時間帯で探すの段（出ていれば）
     ///
     /// **別の試験にしてある**（一巡の「11-探す」は上のまま）。出なければ落とす（`unreached`）
@@ -3767,6 +3768,18 @@ final class ScreenshotTests: JPUITestCase {
             XCTAssertTrue(gear.isHittable, "下へ動いた後にチップの列が上に留まっていない")
             XCTAssertTrue(gear.isSelected, "機材の段にいるのに機材のチップを塗っていない")
             shoot(app, "11f3-探す（機材へ飛んだ）")
+
+            // 同じチップを続けて押す: 手で少し戻してから、もう一度「機材」（2回目も届き、機材の段へ戻る）
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4))
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: 320)),
+                        withVelocity: .slow, thenHoldForDuration: 0.3)
+            Thread.sleep(forTimeInterval: 1)
+            print("measured jumpGearBack selected=\(gear.isSelected) hittable=\(card.isHittable)")
+            gear.tap()
+            Thread.sleep(forTimeInterval: 2)
+            print("measured jumpGearAgain selected=\(gear.isSelected) hittable=\(card.isHittable)")
+            XCTAssertTrue(card.isHittable, "同じチップを続けて押しても機材の段へ戻らない")
+            XCTAssertTrue(gear.isSelected, "同じチップを続けて押した後に機材のチップを塗っていない")
         }
 
         // 3. 時間帯へ飛ぶ（当たる時間帯が無い日は段もチップも出さない）

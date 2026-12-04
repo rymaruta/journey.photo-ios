@@ -156,6 +156,27 @@ enum SearchDiscovery {
         sections.compactMap(\.jump)
     }
 
+    /// チップの列の出し方
+    enum JumpRow: Equatable {
+        /// 出さない（最初の画面でない、または飛ぶ先が1つしかない）
+        case hidden
+        /// 読み込みの途中。5つ分の薄い骨組み（読み終えてから数を決める。途中でチップの数を変えない）
+        case skeleton
+        case chips([Jump])
+    }
+
+    /// 骨組みのチップの数（チップの種類の数と同じ）
+    static let skeletonCount = Jump.allCases.count
+
+    /// チップの列を出すか（2026-12-04 確かめ役の指摘）。
+    /// - 読み込みの途中は骨組み（読み終えて段が無いと決まってから外す）
+    /// - 読み終えて飛ぶ先が1つ（「場所」だけ）なら列ごと出さない（飛んでも今いる所と同じ）
+    static func jumpRow(discovering: Bool, loading: Bool, jumps: [Jump]) -> JumpRow {
+        guard discovering else { return .hidden }
+        if loading { return .skeleton }
+        return jumps.count > 1 ? .chips(jumps) : .hidden
+    }
+
     /// 段の頭がここ（送りの枠の上から）より上に来たら「今見ている段」とする
     static let jumpLine: CGFloat = 24
 

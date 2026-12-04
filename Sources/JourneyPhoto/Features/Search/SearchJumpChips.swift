@@ -46,6 +46,29 @@ struct SearchJumpChips: View {
     }
 }
 
+/// 読み込みの途中に出す、チップ5つ分の薄い骨組み（2026-12-04 確かめ役の指摘）。
+/// 読み終えてから数を決める——途中で「場所」1つ → 5つと数を変えて、列が跳ねないようにする。
+/// 札の形は `PillChip` と同じ寸法（字は見せずに幅だけ取る）なので、大きな文字でも読み終えた列と高さがそろう
+struct SearchJumpChipsSkeleton: View {
+    var body: some View {
+        HStack(spacing: JPSpace.xs) {
+            ForEach(SearchDiscovery.Jump.allCases.prefix(SearchDiscovery.skeletonCount)) { jump in
+                Text(jump.label)
+                    .font(JPFont.footnote)
+                    .lineLimit(1)
+                    .hidden()
+                    .padding(.horizontal, 14)
+                    .frame(minWidth: WebTheme.minTapTarget, minHeight: PillChip.height)
+                    .background(WebTheme.surface, in: Capsule())
+                    .overlay(Capsule().strokeBorder(WebTheme.hairline, lineWidth: JPStroke.hairline))
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, JPSpace.gutter)
+        .accessibilityHidden(true)
+    }
+}
+
 /// 段の頭の位置の控え（送るたびに変わる値）。**`@State` に入れる参照**なので、書き換えても画面は描き直さない。
 /// 今見ている段が替わったときだけ、画面の側の `@State` を書き換える（探すの body は大きいので、送るたびに描き直さない）
 @MainActor
@@ -57,6 +80,33 @@ final class SearchJumpTracker {
     var visibleBottom: CGFloat = 0
     /// チップで飛んでいる間は、途中の段で印を動かさない（押した札のまま動き終える）
     var lockedUntil = Date.distantPast
+
+    /// 印の次の姿
+    struct Follow: Equatable {
+        let jump: SearchDiscovery.Jump?
+        /// 今の印から変わったか（変わったときだけ画面の `@State` を書く）
+        let changed: Bool
+    }
+
+    /// 次の印。飛んでいる途中（止めている間）は nil（印を動かさない）
+    func follow(from current: SearchDiscovery.Jump?, scrolled: Bool, now: Date = Date()) -> Follow? {
+        guard now >= lockedUntil else { return nil }
+        let next = SearchDiscovery.current(tops: tops, scrolled: scrolled, atBottom: atBottom)
+        return Follow(jump: next, changed: next != current)
+    }
+
+    /// チップを押した: 印を止める。止める時間が切れたら、画面の側が `follow` を1回呼び直す
+    /// （飛んだ先で画面の位置が動かないと、位置の知らせが来ず、印が押した札のまま残るため）
+    func lock(now: Date = Date(), reduceMotion: Bool) -> TimeInterval {
+        let duration = Self.lockDuration(reduceMotion: reduceMotion)
+        lockedUntil = now.addingTimeInterval(duration)
+        return duration
+    }
+
+    /// 印を止める長さ。動きを減らす設定では動かないので、並べ直しを待つだけの短さ
+    nonisolated static func lockDuration(reduceMotion: Bool) -> TimeInterval {
+        reduceMotion ? 0.15 : lockDuration
+    }
 
     /// 飛ぶ動きの長さと、印を止めておく長さ（動きより少し長く）
     nonisolated static let jumpDuration: Double = 0.35

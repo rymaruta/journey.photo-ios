@@ -13,8 +13,6 @@ struct SearchDayPartsSection: View {
     let parts: [ShootingTime.DayPart]
     let onSelect: (ShootingTime.DayPart) -> Void
 
-    @Environment(\.dynamicTypeSize) private var typeSize
-
     static var eyebrow: String { L("時間帯", "TIME OF DAY") }
 
     /// 出す時間帯。並びは朝 → 日中 → 夕方 → 夜で、**当たるものがある物だけ**
@@ -42,19 +40,13 @@ struct SearchDayPartsSection: View {
         }
     }
 
-    /// 列の数。ふだんは4つを1列に、大きな文字では2列に折る（字を切らない）
-    nonisolated static func columns(for size: DynamicTypeSize) -> Int {
-        size >= .xLarge ? 2 : 4
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: JPSpace.s) {
             JPSectionHeading(eyebrow: Self.eyebrow, spoken: L("時間帯", "Time of day"),
                              title: L("時間帯で探す", "Browse by time of day"))
                 .padding(.horizontal, JPSpace.gutter)
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: SearchView.gearCardSpacing, alignment: .top),
-                                     count: Self.columns(for: typeSize)),
-                      alignment: .leading, spacing: SearchView.gearCardSpacing) {
+            // 札は同じ幅、同じ高さ（`SearchCardRows`）。4枚が1列に入らなければ2列に折る
+            SearchCardRows(spacing: SearchView.gearCardSpacing) {
                 ForEach(parts) { part in
                     Button { onSelect(part) } label: {
                         SearchIconCard(symbol: Self.symbol(part), title: Self.title(part), detail: part.hours)
@@ -107,5 +99,57 @@ struct SearchIconCard: View {
         .overlay(RoundedRectangle(cornerRadius: JPRadius.m)
             .strokeBorder(WebTheme.hairline, lineWidth: JPStroke.hairline))
         .contentShape(RoundedRectangle(cornerRadius: JPRadius.m))
+    }
+}
+
+/// 札を同じ幅、同じ高さで並べる（「時間帯で探す」の札・2026-12-04 確かめ役の指摘）。
+///
+/// - **全部が1列に入るなら1列**。入るかは「いちばん広い札の幅 × 枚数」で見る（等分した幅で、どの札の名前も折れない）。
+///   入らなければ2列に折る（幅 375 の iPhone や英語の表示で「Daytime」が単語の途中で折れないように）
+/// - 高さは、いちばん高い札にそろえる（英語で2行に折れた札だけ背が伸びて、下の端がずれる、を作らない）。
+///   `LazyVGrid` は札の高さをそろえない
+struct SearchCardRows: Layout {
+    var spacing: CGFloat
+
+    /// 列の数。`maxIdeal` はいちばん広い札の、折らないときの幅
+    nonisolated static func columns(count: Int, maxIdeal: CGFloat, available: CGFloat, spacing: CGFloat) -> Int {
+        guard count > 1 else { return max(count, 1) }
+        let oneRow = maxIdeal * CGFloat(count) + spacing * CGFloat(count - 1)
+        return oneRow <= available ? count : 2
+    }
+
+    /// 1つの札の幅（列の数で等分）
+    nonisolated static func columnWidth(available: CGFloat, columns: Int, spacing: CGFloat) -> CGFloat {
+        let cols = max(columns, 1)
+        return max((available - spacing * CGFloat(cols - 1)) / CGFloat(cols), 0)
+    }
+
+    private func measure(_ width: CGFloat?, _ subviews: Subviews) -> (columns: Int, column: CGFloat, row: CGFloat, width: CGFloat) {
+        let ideals = subviews.map { $0.sizeThatFits(.unspecified).width }
+        let maxIdeal = ideals.max() ?? 0
+        let n = subviews.count
+        let available = width ?? (maxIdeal * CGFloat(n) + spacing * CGFloat(max(n - 1, 0)))
+        let cols = Self.columns(count: n, maxIdeal: maxIdeal, available: available, spacing: spacing)
+        let column = Self.columnWidth(available: available, columns: cols, spacing: spacing)
+        let row = subviews.map { $0.sizeThatFits(ProposedViewSize(width: column, height: nil)).height }.max() ?? 0
+        return (cols, column, row, available)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard !subviews.isEmpty else { return .zero }
+        let m = measure(proposal.width.map { CGFloat($0) }, subviews)
+        let rows = (subviews.count + m.columns - 1) / m.columns
+        return CGSize(width: m.width, height: m.row * CGFloat(rows) + spacing * CGFloat(rows - 1))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard !subviews.isEmpty else { return }
+        let m = measure(bounds.width, subviews)
+        for (i, subview) in subviews.enumerated() {
+            let c = i % m.columns, r = i / m.columns
+            subview.place(at: CGPoint(x: bounds.minX + CGFloat(c) * (m.column + spacing),
+                                      y: bounds.minY + CGFloat(r) * (m.row + spacing)),
+                          proposal: ProposedViewSize(width: m.column, height: m.row))
+        }
     }
 }
