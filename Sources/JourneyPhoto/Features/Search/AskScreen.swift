@@ -68,7 +68,8 @@ struct AskScreen: View {
         // 左上の × と VoiceOver の「戻る」は残す（引くだけの操作には押して済む道も残す・WCAG 2.2 の 2.5.7）
         // 地は不透明に塗って一緒に下げる（全画面の器は透明・`RootView` の `presentationBackground(.clear)`）。
         // 引いた所から下にだけ、後ろの画面が見える
-        DetailPullFollow(drag: pull, part: .screen, reduceMotion: reduceMotion,
+        DetailPullProbe.stamp("body")
+        return DetailPullFollow(drag: pull, part: .screen, reduceMotion: reduceMotion,
                          content: screen.background { WebTheme.background.ignoresSafeArea() })
             .accessibilityAction(.escape) { close() }
     }
@@ -196,24 +197,30 @@ struct AskScreen: View {
             probeMark("loadEnd")
             // 控えから戻した会話の札の中身（観光スポットと写真）を、索引を読んでから重ねる（AI は呼ばない）
             let backend = backend
+            probeMark("refillStart")
             await engine.refill(backend: backend)
             probeMark("refillEnd")
         }
         .task(id: auth.userId) { await loadPro() }
         .onAppear {
             #if DEBUG
-            if PreviewSession.pullProbe { DetailPullProbe.shared.mark("open", reset: true) }
+            // 開いた時刻の印は、開く頼みを受けた所（`RootView` の `askTap`）。ここは画面が出た時刻（札 #837・2026-12-04）
+            if PreviewSession.pullProbe { DetailPullProbe.shared.mark("open") }
             #endif
             // 守りの規則を裏の流れで先に組む（送るときにメインの流れで組まない・2026-12-02 判断）
             AskGuard.prepare()
+            DetailPullProbe.stamp("guard")
             AskScreen.freshFixtureConversations(engine: engine, userId: auth.userId)
+            DetailPullProbe.stamp("fixture")
             // 最後の会話の続き（札 #678）。控えから消えていたら外し、何も出していなければ控えの今の会話を戻す
             engine.resume(userId: auth.userId)
+            DetailPullProbe.stamp("resume")
             // 探すの1行から来た字（回 1658: 渡した字が古い値で届かなかったので、道しるべ（`TabRouter`）からも受け取る）
             let carried = TabRouter.shared.takePendingAskText()
             let left = engine.takeCarriedDraft()
             if let text = prefill ?? carried ?? left, draft.isEmpty { draft = AskQuery.clipped(text) }
             reloadConversations()
+            DetailPullProbe.stamp("appearEnd")
         }
         .onChange(of: engine.thread.count) { _, _ in reloadConversations() }
         .onChange(of: draft) { _, _ in probeMark("key") }
@@ -229,7 +236,8 @@ struct AskScreen: View {
     // MARK: - 何も頼んでいない間（例の札と、前に頼んだこと）
 
     private var starters: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        DetailPullProbe.stamp("starters")
+        return VStack(alignment: .leading, spacing: 10) {
             Text(AskEntry.startersLead)
                 .font(JPFont.display(22, relativeTo: .title2))
                 .foregroundStyle(WebTheme.text)
@@ -632,24 +640,38 @@ struct AskScreen: View {
     }
 
     /// 観光スポットの索引と公開の写真（控えがあれば通信しない）
+    /// 段ごとに `DetailPullProbe.stamp` の印を付ける（UI テストの事実取りだけ・札 #837。ふだんは何もしない）
     private func load() async {
         if officialSpots.isEmpty,
            let result = await SpotPrefectureIndex.loaded({ try await environment.spots.fetchIndex(force: false) }),
            let spots = result.spots {
+            DetailPullProbe.stamp("index\(spots.count)")
             officialSpots = spots
+            DetailPullProbe.stamp("spotsSet")
         }
         if !photosLoaded {
             // 取るのは控えの公開一覧、「見せない」を掛けるのはメインの外（`AskPhotoSource`・札 #837）
             let gallery = environment.gallery, snapshot = hidden.snapshot
-            let photos = await AskPhotoSource.load(fetch: { try await gallery.fetchPhotos() },
-                                                   filter: { snapshot.visible($0) })
+            let photos = await AskPhotoSource.load(fetch: {
+                let photos = try await gallery.fetchPhotos()
+                DetailPullProbe.stamp("photosFetched\(photos.count)")
+                return photos
+            }, filter: { photos in
+                DetailPullProbe.stamp("filterStart")
+                defer { DetailPullProbe.stamp("filterEnd") }
+                return snapshot.visible(photos)
+            })
+            DetailPullProbe.stamp("photosBack")
             publicPhotos = photos ?? []
             photosLoaded = true
+            DetailPullProbe.stamp("photosSet")
         }
     }
 
     private var placeChoices: [TripAIPlaceChoice] {
-        AskPlanFlow.placeChoices(engine: engine, spots: officialSpots)
+        DetailPullProbe.stamp("choicesStart")
+        defer { DetailPullProbe.stamp("choicesEnd") }
+        return AskPlanFlow.placeChoices(engine: engine, spots: officialSpots)
     }
 
     /// 答えの外の口（台帳、公開の写真、行きたい場所、旅行プラン、現在地、回数、AI）。2026-11-21 に探すの画面から移した

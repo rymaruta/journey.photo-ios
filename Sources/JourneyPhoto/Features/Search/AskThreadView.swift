@@ -53,7 +53,9 @@ struct AskThreadView: View {
     private var largeText: Bool { dynamicType >= .xxLarge }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: JPSpace.m) {
+        // UI テストの事実取りだけ（`-JPPreviewPullProbe`・札 #837）: 会話を組み始めた時刻と、組み終えて出た時刻（`onAppear`）
+        DetailPullProbe.stamp("threadBody")
+        return VStack(alignment: .leading, spacing: JPSpace.m) {
             // UI テストのときだけ（見本の口 `-JPAskFixture`）: いまの段と経過（ms）。落ちた試験が失敗の文に出す（run 1612 の調べ）
             if AskFixture.isOn {
                 Text(".")
@@ -110,6 +112,7 @@ struct AskThreadView: View {
         .coordinateSpace(.named(AskCarouselStats.space))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("search.ask.thread")
+        .onAppear { DetailPullProbe.stamp("threadAppear") }
         // 出ている答えの観光スポットのうち、まだ索引だけの行の詳細（写真）を読み足す（2026-11-22 判断・owner「画像出てこないの悲しい」）。
         // 旅行プランの流れ・控えから戻した会話も含む。同じ鍵では読み直さず、圏外と答えのあとの読み込みの最中は読まない
         .task(id: SpotDetailNeeds.askTaskKey(detailNeeds, offline: connectivity.isOffline, loading: engine.detailsLoading)) {

@@ -170,8 +170,10 @@ final class AskEngine: ObservableObject {
     func refill(backend: Backend) async {
         guard needsRefill else { return }
         let library = await backend.library(false)
+        DetailPullProbe.stamp("refillLibrary")
         guard !Task.isCancelled else { return }
         remember(library: library, thread: thread)
+        DetailPullProbe.stamp("refillRemember")
         needsRefill = false
     }
 

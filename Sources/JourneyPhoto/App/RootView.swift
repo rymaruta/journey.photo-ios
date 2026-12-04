@@ -1077,9 +1077,14 @@ struct RootView: View {
                 showMenu = false
                 // 字は覗くだけ。受け取って消すのは AI の画面（回 1658: 全画面の中身が古い askPrefill（nil）で作られ、字が欄に入らなかった）
                 askPrefill = tabRouter.pendingAskText
+                #if DEBUG
+                // UI テストの事実取り（`-JPPreviewPullProbe`）: 開く頼みを受けた時刻を印にする（札 #837・2026-12-04）
+                if PreviewSession.pullProbe { DetailPullProbe.shared.mark("askTap", reset: true) }
+                #endif
                 showAsk = true
             }
             .fullScreenCover(isPresented: $showAsk) {
+                let _ = DetailPullProbe.stamp("cover")
                 AskScreen(engine: askEngine, prefill: askPrefill, onClose: { showAsk = false })
                     // 下へ引いている間、引いた所から下の画面（探す・ホーム）が見える（2026-11-25 確かめ役の指摘: 後ろが黒かった）。
                     // 地は AI の画面が自分で塗る（`AskScreen.body`）

@@ -1669,7 +1669,13 @@ final class CriticalFlowTests: JPUITestCase {
     func testErgo1125AskPullDownCloses() {
         // `-JPPreviewPullProbe`: 離したときの量・速さ・閉じると決めたか（`detail.pull.probe`・Mac の回 1796 で外したあとの事実取り）
         let app = launch(["-JPAskFixture", "YES", "-JPPreviewPullProbe", "YES"])
+        // 試験の側の時刻（端末が起きてからの ms）。アプリの probe の `originUp` と同じ時計なので、試験の道具が画面を読んだ時刻と
+        // アプリの止まり（timeline の hitch）を並べて見られる（2026-12-04 札 #837・試験の前提「読む間、アプリの合図が止まる」を数で確かめる）
+        var clock: [String] = []
+        func note(_ label: String) { clock.append("\(label)@\(Int((ProcessInfo.processInfo.systemUptime * 1000).rounded()))") }
         func probe() -> String {
+            note("probe<")
+            defer { note("probe>") }
             let element = app.descendants(matching: .any)["detail.pull.probe"].firstMatch
             return (element.exists ? element.value as? String : nil) ?? "-"
         }
@@ -1677,10 +1683,14 @@ final class CriticalFlowTests: JPUITestCase {
         let entry = app.buttons["header.ask"].firstMatch
         XCTAssertTrue(entry.waitForExistence(timeout: 20), "上の帯に「AI に頼む」が無い")
         let tapped = Date()
+        note("tap<")
         entry.tap()
+        note("tap>")
         let field = app.textFields["ask.field"].firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 10), "AI に頼むの画面が開かない")
-        print("measured askOpen tapToFieldMs=\(Int(Date().timeIntervalSince(tapped) * 1000)) probe=\(probe())")
+        note("field")
+        let opened = probe()
+        print("measured askOpen tapToFieldMs=\(Int(Date().timeIntervalSince(tapped) * 1000)) clock=\(clock) probe=\(opened)")
         XCTAssertTrue(app.buttons["ask.close"].firstMatch.exists, "左上の × を外した")
         // 少しだけ（50pt）ゆっくり引いて 1.5 秒止めて離す: 戻る（写真の詳細の `testDetailPull…` の「少し引いて離す」と同じ指）。
         // Mac の回 1798: 正規の座標どうしの引き＋0.5 秒では probe が moves=2;moveAgeMs=0;endVy=235 で、止めた指になっていなかった
@@ -1700,13 +1710,16 @@ final class CriticalFlowTests: JPUITestCase {
         for attempt in 1...3 {
             attempts = attempt
             // 前の回で閉じていたら（止めた指にならず払った指で閉じた）、開き直す
+            clock = []
             if attempt > 1, field.waitForNonExistence(timeout: 3) { _ = openAsk(app) }
             let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
+            note("press<")
             start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: 50)),
                         withVelocity: .slow, thenHoldForDuration: 1.5)
+            note("press>")
             Thread.sleep(forTimeInterval: 1.5)
             small = probe()
-            print("measured askPull small attempt=\(attempt) probe=\(small)")
+            print("measured askPull small attempt=\(attempt) clock=\(clock) probe=\(small)")
             // 捨てる回も、アプリが「閉じる」と決めたか（probe の endCloses）と、画面が本当に閉じたかが合うかを確かめる
             // （決めた値どうしを比べるのでなく、画面の結果と比べる。待ちのあとなので閉じる動きは終わっている）
             if let closes = number("endCloses") {
