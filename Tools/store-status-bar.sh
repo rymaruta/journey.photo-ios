@@ -11,18 +11,24 @@
 set -euo pipefail
 
 name="${1:?シミュレータの名前を渡す}"
-udid="$(xcrun simctl list devices available -j | python3 -I -c '
-import json, sys
-name = sys.argv[1]
-for devices in json.load(sys.stdin).get("devices", {}).values():
-    for d in devices:
-        if d.get("name") == name and d.get("isAvailable"):
-            print(d["udid"]); sys.exit(0)
-sys.exit(1)
-' "$name")" || { echo "::error::シミュレータ「${name}」がありません"; exit 1; }
+# 名前から1台に決める（同じ名前の台が iOS ごとにある。`pick-simulator.py --udid`・2026-12-04 判断）
+udid="$(python3 "$(dirname "$0")/pick-simulator.py" --udid "$name")" || { echo "::error::シミュレータ「${name}」がありません"; exit 1; }
 
 xcrun simctl boot "$udid" 2>/dev/null || true
-xcrun simctl bootstatus "$udid" -b > /dev/null
+# 起動の待ちに上限を置く（2026-12-04 判断）。`bootstatus -b` は起動しきらないと戻らず、
+# App Store 用の中型の段が 30〜65分止まった回（run 2138・2144）の一番の候補がここ（`ios-testflight.yml` の中型の段の注記）
+limit="${STORE_BOOT_LIMIT:-600}"
+xcrun simctl bootstatus "$udid" -b > /dev/null &
+boot_pid=$!
+( sleep "$limit"; kill "$boot_pid" 2>/dev/null ) >/dev/null 2>&1 &
+guard=$!
+boot_status=0
+wait "$boot_pid" || boot_status=$?
+kill "$guard" 2>/dev/null || true
+if [ "$boot_status" != 0 ]; then
+    echo "::error::シミュレータ「${name}」が ${limit} 秒で起動しきりませんでした"
+    exit 1
+fi
 xcrun simctl status_bar "$udid" override \
     --time "9:41" \
     --dataNetwork wifi --wifiMode active --wifiBars 3 \

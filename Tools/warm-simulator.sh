@@ -26,6 +26,8 @@ set -u
 
 products="${1:?組んだ品の置き場（build/products）を渡す}"
 DEVICE="${DEVICE:-$(python3 "$(dirname "$0")/pick-simulator.py")}"
+# 名前から1台に決めて UDID で扱う（`boot-simulator.sh` と同じ台。2026-12-04 判断・run 2149）
+UDID="$(python3 "$(dirname "$0")/pick-simulator.py" --udid "$DEVICE" 2>/dev/null || echo "$DEVICE")"
 app="$(find "$products" -maxdepth 2 -name 'JourneyPhoto.app' -type d | head -1)"
 if [ -z "$app" ]; then
     echo "::warning::温め: JourneyPhoto.app が見つかりません（${products}）。温めずに進みます"
@@ -41,17 +43,17 @@ DEVICE="$DEVICE" bash "$(dirname "$0")/boot-simulator.sh" wait
 boot="$(since "$t0")"
 
 t1="$(now)"
-xcrun simctl install "$DEVICE" "$app" || echo "::warning::温め: 入れられませんでした"
+xcrun simctl install "$UDID" "$app" || echo "::warning::温め: 入れられませんでした"
 install="$(since "$t1")"
 
 t2="$(now)"
-xcrun simctl launch "$DEVICE" "$bundle" >/dev/null || echo "::warning::温め: 起動できませんでした"
+xcrun simctl launch "$UDID" "$bundle" >/dev/null || echo "::warning::温め: 起動できませんでした"
 launch="$(since "$t2")"
 # 起動のあとの読み込み（一覧・字体・3D の初回の支度）が進むよう、しばらく開いたままにする
 # （`WARM_OPEN_SECONDS` は Linux の検査が偽の xcrun で流すときだけ 0 にする）
 open_seconds="${WARM_OPEN_SECONDS:-20}"
 sleep "$open_seconds"
-xcrun simctl terminate "$DEVICE" "$bundle" 2>/dev/null || true
+xcrun simctl terminate "$UDID" "$bundle" 2>/dev/null || true
 
 line="温め（${DEVICE}・${bundle}）: 起動 ${boot} 秒・入れる ${install} 秒・アプリの起動 ${launch} 秒＋開いたまま ${open_seconds} 秒"
 echo "$line"
