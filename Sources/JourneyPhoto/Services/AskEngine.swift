@@ -71,7 +71,7 @@ final class AskEngine: ObservableObject {
     /// 答えを出したあとに案内の文（詳細）を重ねる観光スポット（`fill` が積み、`loadPendingDetails` が読む）
     private var pendingDetails: [OfficialSpot] = []
     /// この会話でサーバーの AI への送信を「やめる」と答えた（2026-11-22 判断）。会話の間は聞き直さず、言葉の表で答える。
-    /// 新しい会話（`clearThread`）で忘れる。同意は設定からもできる
+    /// 新しい会話（`clearThread`）と、人が替わったとき（`claimOwner`）に忘れる。同意は設定からもできる
     private(set) var consentDeclined = false
 
     /// いまの段（UI テストのときだけ見える要素 `search.ask.stage` に出す・2026-11-20 run 1612 の帯の試験の調べ）。
@@ -121,6 +121,8 @@ final class AskEngine: ObservableObject {
 
     /// この人の頼みとして控えに書いてよいかを覚える（頼み始めたとき）
     private func claimOwner(_ userId: String?) {
+        // 人が替わったら、前の人の「やめる」を持ち越さない（札 #826。次の人には送る前に聞く）
+        if userId != askOwner { consentDeclined = false }
         askOwner = userId
         ownerGeneration = AskHistoryStore.generation(userId)
     }

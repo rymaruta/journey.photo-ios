@@ -12,6 +12,11 @@ import Combine
 /// - **初めて送る直前に1回だけ**聞く（シート `AIServerConsentSheet`）。「同意して続ける」で覚え、次からは聞かない
 ///   （CLAUDE.md「直感的で簡単に」: 聞くのはこの1回だけ）
 /// - 覚えるのは**端末だけ**（`UserDefaults`）。サーバーに同意を残す口は無い（規約の同意 `LegalConsent` も端末だけ）。サーバーは変えない
+/// - **人ごとに覚える**（2026-12-04 判断・札 #826）。鍵は `ai.server.consent.version:<userId>`（形は `RecentSearchesStore.key`）。
+///   前は端末で1つだけ覚えていて、ログアウトしても次に入った人に同意が引き継がれていた。
+///   今の人は `AuthStore.state` が `userChanged(to:)` で知らせる。ログアウト（`AuthStore.settleSignedOut`）と
+///   退会（`AccountLocalData`）でその人の同意を消す。ログインしていない人は同意なし（サーバーの AI はログインが要る）。
+///   前の端末共通の鍵（`legacyKey`）は引き継がずに消す（次に送る前にもう一度聞く。安全な側）
 /// - 「やめる」は送らない。AI に頼むはその会話の間は聞き直さない（`AskEngine`）。旅行プランは押した回ごと
 ///   （「AI で作る」「整えて」は利用者がはっきり頼む操作なので、押したらまた聞く）
 /// - 設定の「公開範囲とプライバシー」の1行（`AIServerConsentSettingRow`）で取り消せる。取り消したら次の送信の前にまた聞く
@@ -23,7 +28,11 @@ final class AIServerConsent: ObservableObject {
 
     /// 送る内容や送り先を変えたら上げる。上げると全員にもう一度聞く
     nonisolated static let currentVersion = 1
-    nonisolated static let key = "ai.server.consent.version"
+    /// 鍵の元。人ごとの鍵は `key(for:)`
+    nonisolated static let baseKey = "ai.server.consent.version"
+    /// 2026-12-04 までの端末共通の鍵（札 #826）。**綴りは `baseKey` と同じ**（前は人の id を付けずにこの名前で覚えていた）。
+    /// 人ごとの鍵は `baseKey:<userId>` なので重ならない。同意として数えず、見つけたら消す
+    nonisolated static let legacyKey = baseKey
     /// UI テストだけ: 同意のシートを出す形で始める（前の回の同意を消す・Debug のときだけ）
     nonisolated static let askKey = "JPAIConsentAsk"
 
@@ -42,6 +51,8 @@ final class AIServerConsent: ObservableObject {
     /// シートを出して答えを待つ口。nil なら出せない（送らない側に倒す）。本物は `AIServerConsentPresenter.present`
     var presenter: (@MainActor (Context, AIConsentSheetHandle) async -> Bool)?
 
+    /// 今ログインしている人（`use(userId:)`）。nil は同意なし
+    private(set) var userId: String?
     private let defaults: UserDefaults
     private let requiredVersion: Int
     /// 答えを待っているシート（同時に2つの道から頼まれても、シートは1枚だけ）
@@ -50,16 +61,31 @@ final class AIServerConsent: ObservableObject {
 
     init(defaults: UserDefaults = .standard, requiredVersion: Int = AIServerConsent.currentVersion,
          timeout: TimeInterval = AIServerConsent.answerTimeout,
+         userId: String? = AIServerConsent.currentUserId,
          presenter: (@MainActor (Context, AIConsentSheetHandle) async -> Bool)? = nil) {
         self.timeout = timeout
-        if Self.uiTestAsks(defaults) { defaults.removeObject(forKey: Self.key) }
+        defaults.removeObject(forKey: Self.legacyKey)
+        if Self.uiTestAsks(defaults) { Self.removeAll(defaults: defaults) }
         self.defaults = defaults
         self.requiredVersion = requiredVersion
-        self.acceptedVersion = defaults.integer(forKey: Self.key)
+        self.userId = userId
+        self.acceptedVersion = Self.storedVersion(defaults: defaults, userId: userId)
         self.presenter = presenter
     }
 
-    var isAccepted: Bool { Self.accepted(defaults: defaults, requiredVersion: requiredVersion) }
+    var isAccepted: Bool { Self.accepted(defaults: defaults, requiredVersion: requiredVersion, userId: userId) }
+
+    /// 人が替わった（ログイン、ログアウト、別の人）。その人の同意を読み直す
+    func use(userId: String?) {
+        self.userId = userId
+        acceptedVersion = Self.storedVersion(defaults: defaults, userId: userId)
+    }
+
+    /// ログインしている人が替わった（`AuthStore.state`）。送る口（画面を持たない層）が読む人と、設定の行の値をそろえる
+    static func userChanged(to userId: String?) {
+        owner.value = userId
+        shared.use(userId: userId)
+    }
 
     /// 送ってよいか（同意済みなら聞かずに true）。まだならシートを出し、「同意して続ける」で true（覚える）、「やめる」で false
     ///
@@ -68,8 +94,13 @@ final class AIServerConsent: ObservableObject {
     /// 時間切れで返すときは、出ているシートも閉じる（`AIConsentSheetHandle`・2026-11-22 確かめ役の指摘: 残ると次の頼みで2枚目が重なる）
     func request(_ context: Context = .send) async -> Bool {
         if isAccepted { return true }
-        if let pending { return await pending.value }
-        guard let presenter else { return false }
+        // 相乗りした待ちも、答えが今の人のものかを確かめる（待つ間に人が替わったら送らない）
+        if let pending {
+            let asking = userId
+            return await pending.value && userId == asking
+        }
+        // ログインしていない人は覚えられない（サーバーの AI もログインが要る）。シートを出さずに送らない
+        guard let presenter, let asked = userId, !asked.isEmpty else { return false }
         let limit = timeout
         let task = Task { @MainActor [weak self] () -> Bool in
             await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
@@ -77,7 +108,8 @@ final class AIServerConsent: ObservableObject {
                 let handle = AIConsentSheetHandle()
                 Task { @MainActor in
                     let ok = await presenter(context, handle)
-                    if ok { self?.accept() }
+                    // 答えたのは聞いた人（待つ間に人が替わっても、次の人の同意にしない）
+                    if ok { self?.accept(for: asked) }
                     once.finish(ok)
                 }
                 Task { @MainActor in
@@ -91,19 +123,55 @@ final class AIServerConsent: ObservableObject {
         pending = task
         let ok = await task.value
         pending = nil
-        return ok
+        return ok && userId == asked
     }
 
     func accept() {
-        defaults.set(requiredVersion, forKey: Self.key)
-        acceptedVersion = requiredVersion
+        guard let userId else { return }
+        accept(for: userId)
+    }
+
+    private func accept(for person: String) {
+        guard let key = Self.key(for: person) else { return }
+        defaults.set(requiredVersion, forKey: key)
+        if person == userId { acceptedVersion = requiredVersion }
     }
 
     /// 設定から取り消す。次にサーバーへ送る前にまた聞く
     func revoke() {
-        defaults.removeObject(forKey: Self.key)
+        if let key = Self.key(for: userId) { defaults.removeObject(forKey: key) }
         acceptedVersion = 0
     }
+
+    // MARK: - 人ごとの鍵
+
+    /// その人の鍵。ログインしていなければ nil（覚えない、同意なし）
+    nonisolated static func key(for userId: String?) -> String? {
+        guard let userId, !userId.isEmpty else { return nil }
+        return RecentSearchesStore.key(base: baseKey, userId: userId)
+    }
+
+    nonisolated private static func storedVersion(defaults: UserDefaults, userId: String?) -> Int {
+        key(for: userId).map { defaults.integer(forKey: $0) } ?? 0
+    }
+
+    /// その人の同意を消す（ログアウト `AuthStore.settleSignedOut`、退会 `AccountLocalData`）
+    nonisolated static func removeData(for userId: String?, defaults: UserDefaults = .standard) {
+        if let key = key(for: userId) { defaults.removeObject(forKey: key) }
+    }
+
+    /// 全員の同意を消す（UI テストのシートを出す形の始め）
+    nonisolated private static func removeAll(defaults: UserDefaults) {
+        for key in defaults.dictionaryRepresentation().keys where key == legacyKey || key.hasPrefix(baseKey + ":") {
+            defaults.removeObject(forKey: key)
+        }
+    }
+
+    /// 今ログインしている人（画面を持たない層から読む・`userChanged(to:)` が書く）
+    nonisolated static var currentUserId: String? { owner.value }
+
+    /// 今の人の置き場（主の流れの外の送る口からも読むので `Locked` で守る）
+    nonisolated private static let owner = Locked<String?>(nil)
 
     // MARK: - 送る口の見張り（画面を持たない層から読む）
 
@@ -113,9 +181,11 @@ final class AIServerConsent: ObservableObject {
     /// 同意の無いまま送ろうとした（送る口が投げる。呼び手は AI なしで答える）
     struct NotAccepted: Error, Equatable {}
 
-    /// 同意済みか。見本の AI（UI テスト・サーバーへは送らない）のときは、シートを出す試験のとき以外は同意済みとみなす
-    nonisolated static func accepted(defaults: UserDefaults = .standard, requiredVersion: Int = currentVersion) -> Bool {
-        if defaults.integer(forKey: key) >= requiredVersion { return true }
+    /// 同意済みか（`userId` の人が。既定は今ログインしている人）。見本の AI（UI テスト・サーバーへは送らない）のときは、
+    /// シートを出す試験のとき以外は同意済みとみなす
+    nonisolated static func accepted(defaults: UserDefaults = .standard, requiredVersion: Int = currentVersion,
+                                     userId: String? = currentUserId) -> Bool {
+        if storedVersion(defaults: defaults, userId: userId) >= requiredVersion { return true }
         #if DEBUG
         if (defaults.bool(forKey: AskFixture.key) || defaults.bool(forKey: TripAIFixture.key)) && !uiTestAsks(defaults) {
             return true
@@ -124,9 +194,9 @@ final class AIServerConsent: ObservableObject {
         return false
     }
 
-    /// サーバーの AI へ送る直前に呼ぶ（`AskService.ask`・`TripAIService.plan`）。同意が無ければ投げて送らない
-    nonisolated static func requireAccepted(defaults: UserDefaults = .standard) throws {
-        guard accepted(defaults: defaults) else { throw NotAccepted() }
+    /// サーバーの AI へ送る直前に呼ぶ（`AskService.ask`・`TripAIService.plan`）。今ログインしている人の同意が無ければ投げて送らない
+    nonisolated static func requireAccepted(defaults: UserDefaults = .standard, userId: String? = currentUserId) throws {
+        guard accepted(defaults: defaults, userId: userId) else { throw NotAccepted() }
     }
 
     nonisolated static func uiTestAsks(_ defaults: UserDefaults) -> Bool {

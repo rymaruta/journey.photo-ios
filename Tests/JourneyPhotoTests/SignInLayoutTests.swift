@@ -139,7 +139,7 @@ final class SignInLayoutTests: XCTestCase {
         XCTAssertTrue(refresh.contains("ExternalSignInMemory.changeDuration(reduceMotion: reduceMotion)"),
                       "動きを減らす設定を見ていない")
         let store = try source("Core/Auth/AuthStore.swift")
-        let settle = try slice(store, from: "func settleSignedOut()", to: "state = .signedOut")
+        let settle = try slice(store, from: "func settleSignedOut(", to: "state = .signedOut")
         XCTAssertTrue(settle.contains("externalSignInMemory.forget()"))
     }
 
