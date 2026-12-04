@@ -15,6 +15,13 @@ import XCTest
 ///
 /// そこで、**この手順の間だけ割り込みの見張りを置き、許可の札が操作を塞いだら「フルアクセスを許可」で答える**
 /// （既定の「許可しない」より先に呼ばれる）。見張りが答えた回は、答えたものとして扱う
+///
+/// 2026-12-04 判断（札 #835・run 2154・2157・2161 の記録から）: 見張りは「OK」を押す途中の割り込みの確かめで呼ばれ、
+/// 「Allow Full Access」を押して許可は決まっていた（`Confirmed successful handling`）。ところが許可が決まると
+/// プライベートアクセスの札がそのまま消え、続きの「OK」の押しが「Failed to compute hit point … label: 'OK'」→
+/// 「no matches found」で試験ごと落ちていた（3回とも同じ。「OK」が見つからなかったのではない）。
+/// そこで「OK」の前に、画面の上の端（ステータスバー）を1回押して割り込みの確かめだけを先に起こす。見張りが答えたら、
+/// 札は消えるので「OK」を押さない
 extension JPUITestCase {
 
     /// 許可の札の「すべて許可」の言葉。シミュレータの言葉（英語・日本語）と iOS の版で違うので、知っている言葉を順に探す
@@ -55,7 +62,7 @@ extension JPUITestCase {
             if answered || byMonitor.value { break }
             // 許可の札が来ない: アプリの中のプライベートアクセスの札が前にいる。閉じる
             // （閉じたときに裏の許可の札が前に出て「OK」を塞げば、上の見張りが「すべて許可」で答える）
-            guard dismissPrivateAccessNotice(app, note: note) else { break }
+            guard dismissPrivateAccessNotice(app, answered: byMonitor, note: note) else { break }
             if byMonitor.value { continue }
             // 閉じても許可の札が出なければ、1回だけ1行を押し直す
             guard !retapped, !springboard.alerts.firstMatch.waitForExistence(timeout: 3) else { continue }
@@ -68,12 +75,24 @@ extension JPUITestCase {
     }
 
     /// 組み込みの写真選びの「写真へのプライベートアクセス」（英語は Private Access to Photos）の札を「OK」で閉じる。
-    /// 札はアプリの中（SpringBoard ではない）に出る。出ていなければ何もしない
+    /// 札はアプリの中（SpringBoard ではない）に出る。出ていなければ何もしない。
+    /// `answered` は `allowFullPhotoAccess` の見張りの印。渡されたら、「OK」の前に割り込みの確かめを先に起こし、
+    /// 見張りが許可の札に答えたら（札は消えるので）「OK」を押さずに真を返す
     @discardableResult
-    func dismissPrivateAccessNotice(_ app: XCUIApplication, note: @MainActor (String, String) -> Void) -> Bool {
+    func dismissPrivateAccessNotice(_ app: XCUIApplication, answered: PhotoAccessAnswered? = nil,
+                                    note: @MainActor (String, String) -> Void) -> Bool {
         let title = NSPredicate(format: "label CONTAINS %@ OR label CONTAINS[c] %@", "プライベートアクセス", "Private Access")
         let notice = app.descendants(matching: .any).matching(title).firstMatch
         guard notice.waitForExistence(timeout: 3) else { return false }
+        if let answered {
+            // 上の端（ステータスバー）は押しても札にも一覧にも当たらない。押す前の割り込みの確かめで、
+            // 裏の許可の札（`kTCCServicePhotos-staged-alert`）があれば見張りが「すべて許可」で答える
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.01)).tap()
+            if answered.value {
+                note("プライベートアクセスの札", "OK の前に見張りが許可の札に答えた（札は許可で消える）")
+                return true
+            }
+        }
         let ok = app.buttons["OK"].firstMatch
         guard ok.waitForExistence(timeout: 2) else {
             note("プライベートアクセスの札", "OK が見つからない: \(notice.label)")
