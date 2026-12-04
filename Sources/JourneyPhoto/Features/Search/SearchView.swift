@@ -1093,6 +1093,7 @@ struct SearchView: View {
         case .dayParts:
             // 押すと、検索の後の絞り込みと同じ時間帯で絞った結果へ移る
             SearchDayPartsSection(parts: SearchDayPartsSection.shown(available: availableDayParts),
+                                  covers: model.dayPartCovers, photosLoaded: model.hasLoaded,
                                   onSelect: { model.select(dayPart: $0) })
         case .quiz: quizSection
         case .spots: popularSpots
@@ -2018,6 +2019,11 @@ final class SearchViewModel: ObservableObject {
     @Published private(set) var timeFilter = ShootingTime.Filter()
     /// 撮影時刻の分かる写真がある時間帯（無い札は薄く出す）
     @Published private(set) var dayPartsWithPhotos = Set<ShootingTime.DayPart>()
+    /// 「時間帯で探す」の札の写真（`ShootingTime.covers`）。**nil はまだ選んでいない**（札は骨組み）。
+    /// 写真の一覧が替わったときだけ、主スレッドの外で選び直す（`refreshDayPartCovers`）
+    @Published private(set) var dayPartCovers: [ShootingTime.DayPart: Photo]?
+    /// 札の写真を選んでいる途中の仕事。一覧が続けて替わったら前の分は取り消す
+    private var dayPartCoverTask: Task<Void, Never>?
 
     /// 画面に出す写真。**打っていないときはカテゴリ／タグの結果を出す**
     /// ——空の画面にしない（探しに来た人を手ぶらで帰さない）
@@ -2293,6 +2299,25 @@ final class SearchViewModel: ObservableObject {
         colors = ColorFamilies.sections(in: allPhotos, limit: .max)
         categories = CategoryChoices.present(in: allPhotos)
         dayPartsWithPhotos = ShootingTime.dayParts(photos: allPhotos, spots: [])
+        refreshDayPartCovers()
+    }
+
+    /// 時間帯の札の写真を選び直す（全部の写真をなめるので主スレッドの外・`OffMain.run`）。
+    /// 選び終わるまでは前の札を残す（戻るたびに骨組みへ瞬かない）。ただし**一覧から消えた写真**
+    /// （ブロック、通報、人の切り替え）は、待たずにすぐ外す
+    private func refreshDayPartCovers() {
+        let photos = allPhotos
+        let version = photosVersion
+        if let current = dayPartCovers {
+            let left = current.filter { cover in photos.contains { $0.id == cover.value.id } }
+            if left.count != current.count { dayPartCovers = left }
+        }
+        dayPartCoverTask?.cancel()
+        dayPartCoverTask = Task { [weak self] in
+            let covers = await OffMain.run { ShootingTime.covers(photos: photos) }
+            guard !Task.isCancelled, let self, self.photosVersion == version else { return }
+            self.dayPartCovers = covers
+        }
     }
 
     func search(_ query: String, environment: AppEnvironment) async {

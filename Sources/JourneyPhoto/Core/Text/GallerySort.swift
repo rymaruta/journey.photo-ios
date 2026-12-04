@@ -56,13 +56,7 @@ enum GallerySort: String, CaseIterable, Identifiable {
         case .old:
             return photos.sorted { Self.byDate($0, $1, newestFirst: false) }
         case .popular:
-            // **同点は新しい順。** そうしないと押すたびに並びが変わって見える
-            return photos.sorted {
-                let left = $0.likes ?? 0
-                let right = $1.likes ?? 0
-                if left != right { return left > right }
-                return Self.byDate($0, $1, newestFirst: true)
-            }
+            return photos.sorted(by: Self.morePopular)
         case .taken:
             // **撮った日が新しい順。** 持たない写真は末尾（実データで持つのは少数）。
             // 同じ日・どちらも無いときは投稿の新しい順
@@ -75,6 +69,20 @@ enum GallerySort: String, CaseIterable, Identifiable {
                 }
             }
         }
+    }
+
+    /// `popular` の並びで `lhs` が先か。`likes` の多い順で、**同点は新しい順**（そうしないと押すたびに並びが変わって見える）
+    static func morePopular(_ lhs: Photo, _ rhs: Photo) -> Bool {
+        let left = lhs.likes ?? 0
+        let right = rhs.likes ?? 0
+        if left != right { return left > right }
+        return byDate(lhs, rhs, newestFirst: true)
+    }
+
+    /// 札の顔にする1枚（`popular` の並びの先頭）。全部を並べ替えずに1回なめて選ぶ。
+    /// カテゴリの札（`CategoryCovers`）と時間帯の札（`ShootingTime.covers`）で同じ決まり
+    static func mostPopular(in photos: [Photo]) -> Photo? {
+        photos.min(by: morePopular)
     }
 
     /// 撮影日を 20260919 のような数に。`date`（YYYY-MM-DD）を先に、

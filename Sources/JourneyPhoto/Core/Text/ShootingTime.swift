@@ -228,6 +228,21 @@ enum ShootingTime {
         return found
     }
 
+    /// 「時間帯で探す」の札の写真（時間帯ごとに1枚）。2026-12-04 判断（owner「探すは案で」・案の模型の写真の札）:
+    /// **その時間帯に撮られた写真（`dayPart(of:)`・押した先の絞り込みと同じ物差し）の中で、いちばん人気の1枚**。
+    /// カテゴリの札と同じ決まり（`GallerySort.mostPopular`）。写真が増えれば札の顔も変わり、中身と札が食い違わない。
+    /// 写真の無い時間帯は入れない（撮影地の案内だけで当たる時間帯は、印の札のまま）。
+    /// 全部の写真を1回なめるので、**写真の一覧が替わったときだけ、主スレッドの外で呼ぶ**（`SearchViewModel.rebuildDerived`）
+    static func covers(photos: [Photo]) -> [DayPart: Photo] {
+        var best: [DayPart: Photo] = [:]
+        for photo in photos {
+            guard let part = dayPart(of: photo) else { continue }
+            if let current = best[part], !GallerySort.morePopular(photo, current) { continue }
+            best[part] = photo
+        }
+        return best
+    }
+
     /// 発見の段（「季節・時間帯から探す」）を出すか。**押しても空になる段を置かない**
     /// ——季節か時間帯の分かる写真が1枚でもあるか、季節・時間帯の案内を持つ公開済みの撮影地があるとき
     static func hasAnything(photos: [Photo], spots: [OfficialSpot]) -> Bool {

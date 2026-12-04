@@ -959,6 +959,30 @@ final class ViewModelTests: XCTestCase {
         XCTAssertEqual(model.shown.map(\.id), ["a"], "applyHidden してもブロックした人の写真が残る")
     }
 
+    /// 「時間帯で探す」の札の写真（2026-12-04）。写真の一覧が届いたら、主スレッドの外で時間帯ごとに1枚選ぶ。
+    /// 🔴 一覧から消えた写真（ブロックした人）は、選び直しを待たずにすぐ外す
+    func testSearchDayPartCoversFollowThePhotoList() async throws {
+        let service = gallery("""
+        [{"id":"a","src":"https://x/a.jpg","userId":"u1","likes":1,"exif":{"dateTimeOriginal":"2026:10:01 06:00:00"}},
+         {"id":"b","src":"https://x/b.jpg","userId":"u2","likes":5,"exif":{"dateTimeOriginal":"2026:10:01 07:00:00"}},
+         {"id":"c","src":"https://x/c.jpg","userId":"u1","exif":{"dateTimeOriginal":"2026:10:01 20:00:00"}}]
+        """)
+        let env = AppEnvironment(tokenProvider: StubTokenProvider(token: "t"), gallery: service)
+        let model = SearchViewModel()
+        XCTAssertNil(model.dayPartCovers, "読む前に札の写真を決めている")
+        await model.loadPhotos(environment: env, epoch: 0)
+        for _ in 0..<100 where model.dayPartCovers == nil { try await Task.sleep(nanoseconds: 10_000_000) }
+        XCTAssertEqual(model.dayPartCovers?[.morning]?.id, "b", "朝の札がいちばん人気の写真でない")
+        XCTAssertEqual(model.dayPartCovers?[.night]?.id, "c")
+        XCTAssertNil(model.dayPartCovers?[.day])
+
+        model.applyHidden(ModerationSnapshot(blocked: ["u2"], reported: []))
+        XCTAssertNotEqual(model.dayPartCovers?[.morning]?.id, "b", "ブロックした人の写真が札に残っている")
+        XCTAssertEqual(model.dayPartCovers?[.night]?.id, "c", "消えていない写真の札まで外した")
+        for _ in 0..<100 where model.dayPartCovers?[.morning] == nil { try await Task.sleep(nanoseconds: 10_000_000) }
+        XCTAssertEqual(model.dayPartCovers?[.morning]?.id, "a", "残った写真から選び直していない")
+    }
+
     /// 2026-10-28: **`shown` は材料が同じ間は1回だけ作る**（画面は1回の描き直しで5〜6回読む）。
     /// 語・並び・種類・カテゴリ・季節・一覧のどれかが替われば作り直し、結果は毎回作ったときと同じ
     func testSearchShownBuiltOncePerInputChange() async {

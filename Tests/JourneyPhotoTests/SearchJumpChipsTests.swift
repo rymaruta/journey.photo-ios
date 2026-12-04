@@ -6,10 +6,12 @@ import XCTest
 @MainActor
 final class SearchJumpChipsTests: XCTestCase {
 
-    private func photo(_ id: String, taken: String?) throws -> Photo {
+    private func photo(_ id: String, taken: String?, likes: Int? = nil, createdAt: String? = nil) throws -> Photo {
         let exif = taken.map { ",\"exif\":{\"dateTimeOriginal\":\"\($0)\"}" } ?? ""
+        let l = likes.map { ",\"likes\":\($0)" } ?? ""
+        let c = createdAt.map { ",\"createdAt\":\"\($0)\"" } ?? ""
         return try JSONDecoder.api.decode(Photo.self, from: Data(
-            "{\"id\":\"\(id)\",\"src\":\"/uploads/\(id).jpg\"\(exif)}".utf8))
+            "{\"id\":\"\(id)\",\"src\":\"https://img.example.test/\(id).jpg\"\(exif)\(l)\(c)}".utf8))
     }
 
     // MARK: - 段があるものだけチップを出す
@@ -180,6 +182,72 @@ final class SearchJumpChipsTests: XCTestCase {
         let width = SearchCardRows.columnWidth(available: 358, columns: 4, spacing: gap)
         XCTAssertGreaterThanOrEqual(width, 79)
         XCTAssertEqual(SearchCardRows.columnWidth(available: 343, columns: 2, spacing: gap), (343 - gap) / 2)
+    }
+
+    // MARK: - 時間帯の札の写真（2026-12-04 owner「探すは案で」）
+
+    /// 札の写真は、その時間帯に撮られた写真の中で**いちばん人気の1枚**（カテゴリの札と同じ決まり）。
+    /// 撮影時刻の無い写真は使わず、写真の無い時間帯は入れない
+    func testDayPartCoverIsTheMostLikedPhotoTakenThen() throws {
+        let photos = [
+            try photo("m1", taken: "2026:10:01 06:10:00", likes: 2),
+            try photo("m2", taken: "2026:10:02 08:59:00", likes: 9),
+            try photo("e1", taken: "2026:10:01 17:30:00"),
+            try photo("x", taken: nil, likes: 99),
+            try photo("d1", taken: "2026:10:01 12:00:00", likes: 1),
+            try photo("d2", taken: "2026:10:01 13:00:00", likes: 4),
+        ]
+        let covers = ShootingTime.covers(photos: photos)
+        XCTAssertEqual(covers[.morning]?.id, "m2", "朝の札がいちばん人気の写真でない")
+        XCTAssertEqual(covers[.day]?.id, "d2")
+        XCTAssertEqual(covers[.evening]?.id, "e1")
+        XCTAssertNil(covers[.night], "写真の無い時間帯に写真を置いている")
+        XCTAssertFalse(covers.values.contains { $0.id == "x" }, "撮影時刻の無い写真を札にしている")
+        // 押した先の絞り込みと同じ物差し（`ShootingTime.dayParts`）で、札のある時間帯が決まる
+        XCTAssertEqual(Set(covers.keys), ShootingTime.dayParts(photos: photos, spots: []))
+        // カテゴリの札と同じ決まり（人気順の先頭）
+        for (part, cover) in covers {
+            let same = GallerySort.popular.apply(photos.filter { ShootingTime.dayPart(of: $0) == part }).first
+            XCTAssertEqual(cover.id, same?.id, "\(part) の札が人気順の先頭と違う")
+        }
+    }
+
+    /// 人気が同じなら新しい投稿（人気順の並びと同じ・押すたびに顔が替わらない）
+    func testDayPartCoverTieGoesToNewest() throws {
+        let photos = [
+            try photo("old", taken: "2026:10:01 21:00:00", likes: 3, createdAt: "2026-01-01T00:00:00Z"),
+            try photo("new", taken: "2026:10:01 22:00:00", likes: 3, createdAt: "2026-05-01T00:00:00Z"),
+        ]
+        XCTAssertEqual(ShootingTime.covers(photos: photos)[.night]?.id, "new")
+        XCTAssertEqual(ShootingTime.covers(photos: photos.reversed())[.night]?.id, "new", "並びで顔が替わる")
+        XCTAssertEqual(GallerySort.mostPopular(in: photos)?.id, "new")
+        XCTAssertNil(GallerySort.mostPopular(in: []))
+    }
+
+    /// 札の顔: 読んでいる間は骨組み、写真があれば写真、無い・読めなかった時間帯は印の札（数を偽らない）
+    func testDayPartCardFace() throws {
+        let morning = try photo("m", taken: "2026:10:01 06:10:00")
+        let covers: [ShootingTime.DayPart: Photo] = [.morning: morning]
+        // 写真の一覧がまだ返っていない、札の写真をまだ選んでいない間は骨組み（印の札 → 写真と形を変えない）
+        XCTAssertEqual(SearchDayPartsSection.face(.morning, covers: covers, photosLoaded: false), .loading)
+        XCTAssertEqual(SearchDayPartsSection.face(.morning, covers: nil, photosLoaded: true), .loading)
+        // 写真がある時間帯は、縮めた画像（一覧と同じ `gridImageURL`）
+        XCTAssertEqual(SearchDayPartsSection.face(.morning, covers: covers, photosLoaded: true),
+                       .photo(try XCTUnwrap(morning.gridImageURL)))
+        // 撮影地の案内だけで当たる時間帯・読めなかったとき（一覧が空）は印の札
+        XCTAssertEqual(SearchDayPartsSection.face(.night, covers: covers, photosLoaded: true), .icon)
+        XCTAssertEqual(SearchDayPartsSection.face(.morning, covers: [:], photosLoaded: true), .icon)
+    }
+
+    /// 写真の札は、幅 375 の iPhone でも4枚1列（案の模型）。大きな文字では2列に折る
+    func testDayPartPhotoCardsFitFourAcross() {
+        let gap = SearchView.gearCardSpacing
+        XCTAssertEqual(SearchCardRows.columns(count: 4, maxIdeal: SearchDayPartCard.idealWidth, available: 343, spacing: gap), 4)
+        XCTAssertEqual(SearchCardRows.columns(count: 4, maxIdeal: SearchDayPartCard.wideIdealWidth, available: 358, spacing: gap), 2)
+        // 幅 390 で、等分した札は案の模型（82×110）の大きさ
+        let width = SearchCardRows.columnWidth(available: 358, columns: 4, spacing: gap)
+        XCTAssertEqual(width, 82, accuracy: 3)
+        XCTAssertEqual(width / SearchDayPartCard.aspect, 110, accuracy: 4)
     }
 
     // MARK: - チップの寸法
