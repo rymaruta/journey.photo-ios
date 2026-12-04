@@ -194,10 +194,10 @@ struct LibraryEntryChips: View {
     private func chipLabel(symbol: String, title: String, count: Int?) -> some View {
         HStack(spacing: 6) {
             Image(systemName: symbol)
-                .font(.footnote.weight(.semibold))
+                .font(.subheadline.weight(.semibold))
                 .accessibilityHidden(true)
             Text(title)
-                .font(JPFont.footnote)
+                .font(.subheadline)
                 .lineLimit(1)
             if let count {
                 // 件数は真鍮のバッジ（黒地の上の合図・前の「下書き n ›」と同じ）
@@ -205,17 +205,26 @@ struct LibraryEntryChips: View {
             }
         }
         .foregroundStyle(WebTheme.chipText)
-        .padding(.horizontal, 14)
-        .frame(height: 34)
+        .padding(.horizontal, 16)
+        .frame(minHeight: CreateFlowRules.chipHeight)
         .background(Color.white.opacity(0.07), in: Capsule())
         .overlay(Capsule().strokeBorder(WebTheme.hairline, lineWidth: 1))
-        .padding(.vertical, 5)
         .contentShape(Capsule())
     }
 }
 
-/// 一覧の下の「投稿 | ストーリー」（案 B1: ガラスのカプセル 220×48・選んでいる側 #2C2C2E・字 13 600）
+/// 一覧の下の「投稿 | ストーリー」（ガラスのカプセル 260×56・字 15 600。寸法は `CreateFlowRules.capsuleWidth` の注記）。
+///
+/// **選んでいる側は真鍮の塗り（`accentFill` #B8955A）に墨の字**（2026-12-04 判断・owner「どっち選んでるかわからないよ。。
+/// デザインの真鍮の色とかにしたらわかりやすい」）。前は #2C2C2E（`surface8`）の塗りに白の字で、ガラス越しの暗い写真の上では
+/// 選んでいない側（灰の字）との差がほとんど見えなかった。板は「真鍮は写真、ガラスの上に置かない」だが、それは細い字や線が
+/// 写真の色に溶けるため。ここは字ではなく塗りの面で、上の字（墨）は塗りに対して 7.11:1（`accentFill` の決まり）なので、
+/// 下の写真の色によらず読める。owner の好み（デザインの箇所は白より真鍮）を板より先にする（CLAUDE.md）
 struct CreateModeSwitcher: View {
+
+    /// 選んでいる側の塗りと字（`StoryV2DesignTests` が見張る）
+    static let selectedFill = WebTheme.accentFill
+    static let selectedText = WebTheme.accentText
 
     let mode: CreateFlowRules.Mode
     let onSelect: (CreateFlowRules.Mode) -> Void
@@ -226,12 +235,12 @@ struct CreateModeSwitcher: View {
             ForEach(CreateFlowRules.Mode.allCases) { item in
                 Button { onSelect(item) } label: {
                     Text(CreateFlowRules.segmentTitle(item))
-                        .font(JPFont.footnote.weight(.semibold))
-                        .foregroundStyle(item == mode ? WebTheme.text : WebTheme.text2)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(item == mode ? Self.selectedText : WebTheme.text2)
                         .frame(maxWidth: .infinity, minHeight: CreateFlowRules.capsuleHeight - 2 * CreateFlowRules.capsuleInset)
                         .background {
                             if item == mode {
-                                Capsule().fill(WebTheme.surface8)
+                                Capsule().fill(Self.selectedFill)
                             }
                         }
                         .contentShape(Capsule())
