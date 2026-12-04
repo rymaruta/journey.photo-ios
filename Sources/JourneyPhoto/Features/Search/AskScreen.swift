@@ -33,6 +33,11 @@ struct AskScreen: View {
     @State private var publicPhotos: [Photo] = []
     @State private var photosLoaded = false
     @State private var officialSpots: [OfficialSpot] = []
+    /// 旅行プランの行き先の札（`AskPlanFlow.placeChoices`）。2026-12-04 判断（札 #837・Mac の回 2179 の timeline）:
+    /// **`body` で作らない。** 6,043 件の台帳を 20 の行き先で読むので 1 回 0.9〜1.3 秒かかり、描き直すたびに（索引が届いた、
+    /// 引き始めた、閉じた）メインの流れが止まっていた（`choicesStart@1014, choicesEnd@2315, hitch2404@2342`）。
+    /// 手がかりの県か台帳が変わったときだけ、メインの外で作る
+    @State private var placeChoices: [TripAIPlaceChoice] = []
     @State private var draft = ""
     @FocusState private var focused: Bool
     @State private var task: Task<Void, Never>?
@@ -202,6 +207,12 @@ struct AskScreen: View {
             probeMark("refillEnd")
         }
         .task(id: auth.userId) { await loadPro() }
+        .task(id: AskPlanFlow.ChoicesKey(prefectures: AskPlanFlow.firstPrefectures(engine: engine), spots: officialSpots.count)) {
+            let first = AskPlanFlow.firstPrefectures(engine: engine), spots = officialSpots
+            let choices = await AskPlanFlow.placeChoices(first: first, spots: spots)
+            guard !Task.isCancelled else { return }
+            placeChoices = choices
+        }
         .onAppear {
             #if DEBUG
             // 開いた時刻の印は、開く頼みを受けた所（`RootView` の `askTap`）。ここは画面が出た時刻（札 #837・2026-12-04）
@@ -668,11 +679,6 @@ struct AskScreen: View {
         }
     }
 
-    private var placeChoices: [TripAIPlaceChoice] {
-        DetailPullProbe.stamp("choicesStart")
-        defer { DetailPullProbe.stamp("choicesEnd") }
-        return AskPlanFlow.placeChoices(engine: engine, spots: officialSpots)
-    }
 
     /// 答えの外の口（台帳、公開の写真、行きたい場所、旅行プラン、現在地、回数、AI）。2026-11-21 に探すの画面から移した
     private var backend: AskEngine.Backend {
@@ -819,14 +825,32 @@ struct AskPlanFlow: ViewModifier {
         }
     }
 
-    /// 行き先の選択肢（答えに出た観光スポットの県から6つまで）
+    /// 行き先の札を作り直す鍵（手がかりの県と、台帳の件数）
+    struct ChoicesKey: Equatable {
+        let prefectures: [String]
+        let spots: Int
+    }
+
+    /// 行き先の手がかり: 答えに出た観光スポットの県（6つまで・軽い）
     @MainActor
-    static func placeChoices(engine: AskEngine, spots: [OfficialSpot]) -> [TripAIPlaceChoice] {
+    static func firstPrefectures(engine: AskEngine) -> [String] {
         var prefs: [String] = []
         for id in engine.thread.flatMap(\.answer.spotIds) {
             if let p = engine.spotsById[id]?.region?.prefecture, !prefs.contains(p), prefs.count < 6 { prefs.append(p) }
         }
-        // 会話の県のあとに、よく行かれる行き先（2026-11-24 判断・会話が無いと札が「おまかせ」だけだった）
-        return TripAIPlaceChoices.make(first: prefs, spots: spots)
+        return prefs
+    }
+
+    /// 行き先の選択肢。会話の県のあとに、よく行かれる行き先（2026-11-24 判断・会話が無いと札が「おまかせ」だけだった）。
+    /// 台帳を全部読むので重い（6,043 件で 0.9〜1.3 秒・Mac の回 2179）。**メインの外で作る**（呼び手がメインでも・札 #837）
+    /// - Parameter make: 作り方（試験が、メインの外で走ったかを見るために差し替える）
+    nonisolated static func placeChoices(
+        first: [String], spots: [OfficialSpot],
+        make: @escaping @Sendable ([String], [OfficialSpot]) -> [TripAIPlaceChoice] = { TripAIPlaceChoices.make(first: $0, spots: $1) }
+    ) async -> [TripAIPlaceChoice] {
+        DetailPullProbe.stamp("choicesStart")
+        defer { DetailPullProbe.stamp("choicesEnd") }
+        // 呼び手（画面）の流れを継がない（`AskPhotoSource` と同じ）
+        return await Task.detached(priority: .userInitiated) { make(first, spots) }.value
     }
 }
