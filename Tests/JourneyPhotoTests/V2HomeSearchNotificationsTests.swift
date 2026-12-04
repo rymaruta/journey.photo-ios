@@ -89,11 +89,17 @@ final class V2HomeSearchNotificationsTests: XCTestCase {
     func testPillChipIsTheV2Chip() throws {
         let chip = try source("Features/Common/PillChip.swift")
         let body = slice(chip, from: "var body: some View", to: ".buttonStyle(.plain)")
-        assertInOrder(["if selected {", "Image(systemName: \"checkmark\")", "Text(title)"], in: body,
+        assertInOrder(["if Self.showsCheckmark(selected: selected, removable: removable, fill: fill) {",
+                       "Image(systemName: \"checkmark\")", "Text(title)"], in: body,
                       "選んだチップのチェックの印")
+        XCTAssertTrue(PillChip.showsCheckmark(selected: true, removable: false, fill: .white), "選んだ白の札にチェックが無い")
+        XCTAssertFalse(PillChip.showsCheckmark(selected: false, removable: false, fill: .white))
         XCTAssertTrue(body.contains("selected ? WebTheme.accentText : WebTheme.text3"), "件数が灰の数字でない")
         XCTAssertTrue(body.contains("JPFont.number("), "件数が等幅の数字でない")
-        XCTAssertTrue(body.contains(".background(selected ? WebTheme.accentBackground : WebTheme.surface, in: Capsule())"))
+        XCTAssertTrue(body.contains(".background(selected ? selectedBackground : WebTheme.surface, in: Capsule())"))
+        // 選ぶと白（既定）。真鍮は今いる所の印だけ（探すの段へ飛ぶチップ・2026-12-04）
+        XCTAssertTrue(chip.contains("fill == .brass ? WebTheme.accent : WebTheme.accentBackground"))
+        XCTAssertTrue(chip.contains("var fill: Fill = .white"), "既定の塗りが白でない")
         XCTAssertTrue(body.contains("WebTheme.hairline"), "選んでいないチップの縁が白 8% でない")
         XCTAssertTrue(body.contains(".padding(.vertical, Self.tapSlack)"), "当たりを 44 に広げていない")
         XCTAssertFalse(body.contains("WebTheme.accent)"), "チップに真鍮を使っている（選択は白）")

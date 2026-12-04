@@ -118,11 +118,11 @@ final class SearchScopeTests: XCTestCase {
 
     // MARK: - 段
 
-    /// 2026-12-02（札 #797・案A）: 近くと場所から探す → 最近見た観光スポット → 季節で探す → 今日の一問 →
+    /// 2026-12-02（札 #797・案A）: 近くと場所から探す → 最近見た観光スポット → 季節で探す →（2026-12-04 から）時間帯で探す → 今日の一問 →
     /// みんなの写真（人気の撮影地 → おすすめ → いまの季節）→ 色 → 機材。無い段は飛ばす
     func testDiscoveryOrderFollowsBoard() {
         XCTAssertEqual(SearchDiscovery.sections(present: Set(SearchDiscovery.Section.allCases)),
-                       [.places, .recentSpots, .sights, .quiz, .spots, .featured, .seasonal, .colors, .gear])
+                       [.places, .recentSpots, .sights, .dayParts, .quiz, .spots, .featured, .seasonal, .colors, .gear])
         XCTAssertEqual(SearchDiscovery.sections(present: [.gear, .seasonal, .colors]),
                        [.seasonal, .colors, .gear])
         XCTAssertEqual(SearchDiscovery.order.first, .places, "場所から探す段が先頭でない")

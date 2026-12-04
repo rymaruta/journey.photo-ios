@@ -33,6 +33,9 @@ public struct Image: View {
     /// アセットカタログの名前で引く（`BrandMark` など）
     public init(_ name: String) {}
     public func resizable() -> Image { self }
+    /// 敷き詰め（布の織り目 `ClothWeave`・本物と同じ形）
+    public func resizable(capInsets: EdgeInsets = EdgeInsets(), resizingMode: ResizingMode) -> Image { self }
+    public enum ResizingMode { case stretch, tile }
     public func renderingMode(_ mode: TemplateRenderingMode?) -> Image { self }
     public func interpolation(_ interpolation: Interpolation) -> Image { self }
     /// 縮めた絵の縁をなめらかに（本物と同じ）

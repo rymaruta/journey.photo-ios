@@ -114,7 +114,9 @@ final class SearchSubmitTests: XCTestCase {
         let root = try source("Sources/JourneyPhoto/App/RootView.swift")
         XCTAssertTrue(root.contains("AskScreen(engine: askEngine, prefill: askPrefill"), "AI の画面を全画面で開いていない")
         // 会話は画面の外で持つ（閉じて開き直しても続きが出る・札 #678）
-        XCTAssertTrue(root.contains("@StateObject private var askEngine = AskEngine()"), "会話を画面の外で持っていない")
+        XCTAssertTrue(root.contains("@State private var askEngine = AskEngine()"), "会話を画面の外で持っていない")
+        // 札 #837: アプリの根は会話の変わるたびの知らせを受けない（受けると、開いた直後に根を丸ごと描き直してメインが止まる）
+        XCTAssertFalse(root.contains("@StateObject private var askEngine"), "アプリの根が会話の変化で描き直される")
         XCTAssertEqual(AskEntry.buttonLabel, "AI に頼む")
         XCTAssertTrue(AskEntryButton.iconOnly(largeText: true))
         XCTAssertFalse(AskEntryButton.iconOnly(largeText: false))

@@ -194,32 +194,15 @@ struct SearchRecentSpotsSection: View {
     }
 }
 
-/// 「季節で探す」の段（案A の模型 `.p-season`）と、その下の時間帯のチップの1行。**0件の札は出さない**。
+/// 「季節で探す」の段（案A の模型 `.p-season`）。**0件の札は出さない**。
 /// - 札は索引に見どころの印があれば 桜、紅葉、雪景色。無い間は「冬に楽しめる」など季節の札（`SearchPlaceCounts.seasonTiles`）
-/// - 時間帯のチップ（朝、夕方、夜）は、字を打たずに「夕方の撮影地」を探す道（2026-12-02 判断・確かめ役の指摘。
-///   最初の画面から季節と時間帯の段を外したので、時間帯で探す道が無くなっていた）。押すと、その時間帯で絞った結果へ移る
+/// - 2026-12-04: 下にあった時間帯のチップの1行は、次の段「時間帯で探す」（`SearchDayPartsSection`）に移した
 struct SearchSightsSection: View {
     /// 並べる札と件数（0件は渡さない）
     let tiles: [(filter: SpotListFilter, count: Int)]
-    /// 当たるものがある時間帯（無い時間帯は薄く出して押せない）
-    let dayParts: Set<ShootingTime.DayPart>
     let open: (SearchDestination) -> Void
-    let onDayPart: (ShootingTime.DayPart) -> Void
 
     static var eyebrow: String { L("季節", "SEASON") }
-
-    /// 最初の画面に出す時間帯（日中は「いつでも」に近いので出さない）
-    static let shownDayParts: [ShootingTime.DayPart] = [.morning, .evening, .night]
-
-    /// 時間帯のチップの字（「夕」では何の札か分かりにくいので「夕方」）
-    static func dayPartTitle(_ part: ShootingTime.DayPart) -> String {
-        switch part {
-        case .morning: return L("朝", "Morning")
-        case .day: return L("日中", "Daytime")
-        case .evening: return L("夕方", "Evening")
-        case .night: return L("夜", "Night")
-        }
-    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: JPSpace.s) {
@@ -241,7 +224,6 @@ struct SearchSightsSection: View {
                 }
                 .padding(.horizontal, JPSpace.gutter)
             }
-            dayPartRow
         }
     }
 
@@ -251,26 +233,5 @@ struct SearchSightsSection: View {
         case .sight(let s): return s.rawValue
         case .season(let s): return "season-\(s.rawValue)"
         }
-    }
-
-    private var dayPartRow: some View {
-        HStack(spacing: JPSpace.xs) {
-            Text(L("時間帯", "Time of day"))
-                .font(JPFont.footnote)
-                .foregroundStyle(WebTheme.text3)
-                .padding(.trailing, JPSpace.xxs)
-            ForEach(Self.shownDayParts) { part in
-                let usable = dayParts.contains(part)
-                PillChip(title: Self.dayPartTitle(part), selected: false) { onDayPart(part) }
-                    .disabled(!usable)
-                    .opacity(usable ? 1 : 0.35)
-                    .accessibilityLabel(L("時間帯 \(Self.dayPartTitle(part))（\(part.hours)）",
-                                          "Time of day: \(Self.dayPartTitle(part)) (\(part.hours))"))
-                    .accessibilityIdentifier("search.homeDayPart.\(part.rawValue)")
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, JPSpace.gutter)
-        .padding(.top, JPSpace.xxs)
     }
 }

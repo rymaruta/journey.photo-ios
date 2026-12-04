@@ -18,20 +18,29 @@ set -u
 
 mode="${1:?start か wait を渡す}"
 DEVICE="${DEVICE:-$(python3 "$(dirname "$0")/pick-simulator.py")}"
+# 名前から1台に決めて UDID で扱う（同じ名前の台が iOS ごとにあり、名前だと別の台を起こす。2026-12-04 判断・run 2149）
+UDID="$(python3 "$(dirname "$0")/pick-simulator.py" --udid "$DEVICE" 2>/dev/null || echo "$DEVICE")"
 mark="${RUNNER_TEMP:-/tmp}/jp-sim-boot-started"
 
 case "$mode" in
     start)
         date +%s > "$mark"
         # job の段をまたいで動かす（段が終わっても止めない）。出力は捨てる（起動の可否は wait で見る）
-        nohup sh -c 'xcrun simctl boot "$1"; xcrun simctl bootstatus "$1" -b' _ "$DEVICE" >/dev/null 2>&1 &
+        nohup sh -c 'xcrun simctl boot "$1"; xcrun simctl bootstatus "$1" -b' _ "$UDID" >/dev/null 2>&1 &
         echo "シミュレーターを裏で起こし始めました: $DEVICE"
         ;;
     wait)
         t0=$(date +%s)
         # 起こし始めていない・起こしている途中なら boot は「今の状態では起こせない」で戻る。どちらも bootstatus が待つ
-        xcrun simctl boot "$DEVICE" >/dev/null 2>&1 || true
-        xcrun simctl bootstatus "$DEVICE" -b >/dev/null 2>&1 || echo "::warning::シミュレーター（${DEVICE}）の起動を確かめられませんでした"
+        xcrun simctl boot "$UDID" >/dev/null 2>&1 || true
+        # 起動の待ちに上限を置く（2026-12-04 判断・`store-status-bar.sh` と同じ理由）
+        limit="${BOOT_WAIT_LIMIT:-600}"
+        xcrun simctl bootstatus "$UDID" -b >/dev/null 2>&1 &
+        boot_pid=$!
+        ( sleep "$limit"; kill "$boot_pid" 2>/dev/null ) >/dev/null 2>&1 &
+        guard=$!
+        wait "$boot_pid" || echo "::warning::シミュレーター（${DEVICE}）の起動を ${limit} 秒で確かめられませんでした"
+        kill "$guard" 2>/dev/null || true
         waited=$(( $(date +%s) - t0 ))
         if [ -f "$mark" ]; then
             echo "measured [sim] 起動を待った ${waited}s（起こし始めてから $(( $(date +%s) - $(cat "$mark") ))s）"

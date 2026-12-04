@@ -23,8 +23,11 @@ struct RootView: View {
     /// 「AI に頼む」の画面（札 #675）と、開くときに欄に入れる字
     @State private var showAsk = false
     @State private var askPrefill: String?
-    /// AI に頼むの会話（札 #678・2026-11-21 判断）。画面を閉じても手放さない（開き直すと続きが出る）。人が替わったら空にする
-    @StateObject private var askEngine = AskEngine()
+    /// AI に頼むの会話（札 #678・2026-11-21 判断）。画面を閉じても手放さない（開き直すと続きが出る）。人が替わったら空にする。
+    /// 2026-12-04 判断（札 #837）: `@StateObject` にしない（持つだけで、変わるたびの知らせを受けない）。`@StateObject` だと、
+    /// 会話が1つ変わるたびに（開いたときの `reset`・`resume`、答えの段の進み）アプリの根（この `body`）を丸ごと描き直し、
+    /// AI に頼むを開いた直後にメインの流れが 1.3〜3.1 秒止まっていた。描き直すのは会話を見ている `AskScreen` だけでよい
+    @State private var askEngine = AskEngine()
     /// 通知から開く会話（受信箱が受け取って積む）
     @State private var messagesTarget: String?
     /// メッセージの通知を押したあと、ほかの画面が閉じるのを待つ仕事
@@ -1074,9 +1077,14 @@ struct RootView: View {
                 showMenu = false
                 // 字は覗くだけ。受け取って消すのは AI の画面（回 1658: 全画面の中身が古い askPrefill（nil）で作られ、字が欄に入らなかった）
                 askPrefill = tabRouter.pendingAskText
+                #if DEBUG
+                // UI テストの事実取り（`-JPPreviewPullProbe`）: 開く頼みを受けた時刻を印にする（札 #837・2026-12-04）
+                if PreviewSession.pullProbe { DetailPullProbe.shared.mark("askTap", reset: true) }
+                #endif
                 showAsk = true
             }
             .fullScreenCover(isPresented: $showAsk) {
+                let _ = DetailPullProbe.stamp("cover")
                 AskScreen(engine: askEngine, prefill: askPrefill, onClose: { showAsk = false })
                     // 下へ引いている間、引いた所から下の画面（探す・ホーム）が見える（2026-11-25 確かめ役の指摘: 後ろが黒かった）。
                     // 地は AI の画面が自分で塗る（`AskScreen.body`）

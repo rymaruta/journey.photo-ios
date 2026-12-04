@@ -67,6 +67,8 @@ final class PhotoDetailPullHolder: ObservableObject {
 /// - `timeline`: 印（`mark`）からの時刻（ms）の並び（2026-12-02 判断・回 2051 の事実取り）。画面を開いた・読み込みの始めと終わり・
 ///   字を打った・指が触れた・引き始め・最初と最後に動いた・離した、と、メインの流れが 33ms を超えて止まった所（`hitch<長さ>@<終わった時刻>`）。
 ///   アプリが止まって指の知らせが遅れたのか、指の知らせが遅れて届いたのか（アプリは空いていた）を見分ける
+/// - `originUp`: 印（`mark(reset:)`）の時刻（端末が起きてからの ms・`systemUptime`）。試験の側も同じ時計で時刻を出し、
+///   試験の道具が画面を読んだ時刻と、アプリの止まり（`hitch`）を並べて見る（2026-12-04 札 #837）
 ///
 /// 2026-12-02 確かめ役（写真の格子から広がって開く・`PhotoZoom`）: 広がる動きの配線を UI テストで守るため、
 /// いちばん最近に窓へ載った写真の詳細の値を足した（`detailShown`）:
@@ -98,6 +100,31 @@ final class DetailPullProbe: ObservableObject {
     /// 印の時刻（`mark(reset:)`）と、そこからの出来事
     private var origin: TimeInterval = ProcessInfo.processInfo.systemUptime
     private var timeline: [String] = []
+    /// timeline に持つ数（新しい分だけ）。AI に頼むの開く段の印を足したので 80（2026-12-04 札 #837）
+    private static let timelineLimit = 80
+
+    /// メインの外の処理と、画面を組んでいる最中（`body`）からの印（2026-12-04 札 #837・AI に頼むを開いた直後の止まりの事実取り）。
+    /// 時刻だけを控え、次の合図（`tick`）か `mark` で timeline に入れる（`body` の中で `@Published` を変えない、
+    /// メインの外から MainActor に触らない）。事実取りでないとき（ふだんの起動・本番）は何もしない
+    nonisolated static func stamp(_ label: String) {
+        guard stampsOn else { return }
+        stamps.add(label, at: ProcessInfo.processInfo.systemUptime)
+    }
+    nonisolated private static let stampsOn: Bool = PreviewSession.pullProbe
+    nonisolated private static let stamps = DetailPullStamps()
+
+    /// 控えた印を timeline に入れる（入れたら真）
+    private func drainStamps() -> Bool {
+        let taken = Self.stamps.take()
+        guard !taken.isEmpty else { return false }
+        for (label, at) in taken { timeline.append("\(label)@\(Int(((at - origin) * 1000).rounded()))") }
+        trimTimeline()
+        return true
+    }
+
+    private func trimTimeline() {
+        if timeline.count > Self.timelineLimit { timeline.removeFirst(timeline.count - Self.timelineLimit) }
+    }
     private var firstMoveMs: Int?, lastMoveMs = 0
 
     /// メインの流れの止まりを測り始める（UI テストの事実取りのときだけ・`DetailPullProbeView` が出たとき）。
@@ -118,7 +145,11 @@ final class DetailPullProbe: ObservableObject {
         lastTick = now
         if gap > 100 { hitches.append((now, gap)) }
         hitches.removeAll { now - $0.at > 10 }
-        if gap > 33 { mark("hitch\(Int(gap.rounded()))") }
+        if gap > 33 {
+            mark("hitch\(Int(gap.rounded()))")
+        } else if drainStamps() {
+            publish()
+        }
     }
 
     private var sinceOrigin: Int { Int(((ProcessInfo.processInfo.systemUptime - origin) * 1000).rounded()) }
@@ -129,8 +160,10 @@ final class DetailPullProbe: ObservableObject {
             origin = ProcessInfo.processInfo.systemUptime
             timeline = []
         }
+        // 先に控えた印（その時刻のまま。印より前なら負の ms）
+        _ = drainStamps()
         timeline.append("\(label)@\(sinceOrigin)")
-        if timeline.count > 40 { timeline.removeFirst(timeline.count - 40) }
+        trimTimeline()
         publish()
     }
     private var zoom = false, source = "", presented = false
@@ -255,8 +288,26 @@ final class DetailPullProbe: ObservableObject {
         let shown = "zoom=\(zoom ? 1 : 0);source=\(source);presented=\(presented ? 1 : 0)"
             + ";held=\(heldKinds.joined(separator: ","));ancestors=\(ancestorKinds.joined(separator: ","));trace=\(traces.joined(separator: "|"))"
         let hitch = "hitchMs=\(Int(hitchMs.rounded()));hitchBeforeEndMs=\(Int(hitchBeforeEndMs.rounded()))"
-            + ";timeline=" + timeline.joined(separator: ",")
+            + ";originUp=\(Int((origin * 1000).rounded()));timeline=" + timeline.joined(separator: ",")
         value = [pull, end, moving, hitch, shown].joined(separator: ";")
+    }
+}
+
+/// `DetailPullProbe.stamp` の控え（どの糸からも書ける・2026-12-04 札 #837）
+final class DetailPullStamps: @unchecked Sendable {
+    private let lock = NSLock()
+    private var items: [(String, TimeInterval)] = []
+
+    func add(_ label: String, at: TimeInterval) {
+        lock.lock(); defer { lock.unlock() }
+        items.append((label, at))
+    }
+
+    /// 控えをすべて受け取る（受け取ったら空にする）。時刻の順
+    func take() -> [(String, TimeInterval)] {
+        lock.lock(); defer { lock.unlock() }
+        defer { items = [] }
+        return items.sorted { $0.1 < $1.1 }
     }
 }
 

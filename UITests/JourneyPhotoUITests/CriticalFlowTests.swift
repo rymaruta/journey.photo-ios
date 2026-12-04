@@ -1669,7 +1669,13 @@ final class CriticalFlowTests: JPUITestCase {
     func testErgo1125AskPullDownCloses() {
         // `-JPPreviewPullProbe`: 離したときの量・速さ・閉じると決めたか（`detail.pull.probe`・Mac の回 1796 で外したあとの事実取り）
         let app = launch(["-JPAskFixture", "YES", "-JPPreviewPullProbe", "YES"])
+        // 試験の側の時刻（端末が起きてからの ms）。アプリの probe の `originUp` と同じ時計なので、試験の道具が画面を読んだ時刻と
+        // アプリの止まり（timeline の hitch）を並べて見られる（2026-12-04 札 #837・試験の前提「読む間、アプリの合図が止まる」を数で確かめる）
+        var clock: [String] = []
+        func note(_ label: String) { clock.append("\(label)@\(Int((ProcessInfo.processInfo.systemUptime * 1000).rounded()))") }
         func probe() -> String {
+            note("probe<")
+            defer { note("probe>") }
             let element = app.descendants(matching: .any)["detail.pull.probe"].firstMatch
             return (element.exists ? element.value as? String : nil) ?? "-"
         }
@@ -1677,10 +1683,14 @@ final class CriticalFlowTests: JPUITestCase {
         let entry = app.buttons["header.ask"].firstMatch
         XCTAssertTrue(entry.waitForExistence(timeout: 20), "上の帯に「AI に頼む」が無い")
         let tapped = Date()
+        note("tap<")
         entry.tap()
+        note("tap>")
         let field = app.textFields["ask.field"].firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 10), "AI に頼むの画面が開かない")
-        print("measured askOpen tapToFieldMs=\(Int(Date().timeIntervalSince(tapped) * 1000)) probe=\(probe())")
+        note("field")
+        let opened = probe()
+        print("measured askOpen tapToFieldMs=\(Int(Date().timeIntervalSince(tapped) * 1000)) clock=\(clock) probe=\(opened)")
         XCTAssertTrue(app.buttons["ask.close"].firstMatch.exists, "左上の × を外した")
         // 少しだけ（50pt）ゆっくり引いて 1.5 秒止めて離す: 戻る（写真の詳細の `testDetailPull…` の「少し引いて離す」と同じ指）。
         // Mac の回 1798: 正規の座標どうしの引き＋0.5 秒では probe が moves=2;moveAgeMs=0;endVy=235 で、止めた指になっていなかった
@@ -1690,8 +1700,11 @@ final class CriticalFlowTests: JPUITestCase {
         // 回 2051 では3回とも、引いた直後にメインの流れの合図が 1.7〜3.1 秒止まっていた（hitchMs）。
         // 回 2066 の timeline で見ると、守りの判定（`AskGuard`）は開くときも引くときも走っていない（送るときだけ。今は裏の流れ）。
         // 長い止まり（開いた直後 3.6 秒、離した直後 2.8 秒、1字打つごとに 0.9〜2.4 秒）は、この試験が画面の要素を読みに行く
-        // 時（欄を待つ、probe を読む、字を打つ）に重なっていた。試験の道具が画面の中身を読む間、アプリのメインの流れが
-        // ふだんの合図を出せない見込み（確かめていない）。引き直しは残し、1回目で止めた指になることを最後に確かめる
+        // 時（欄を待つ、probe を読む、字を打つ）に重なっていた。
+        // 2026-12-04（札 #837・回 2179 と 2181 の timeline と、試験の側の時刻 clock）: 1〜3 秒の止まりの正体は試験の道具ではなく、
+        // 画面の body で行き先の札（6,043 件の台帳を読む）を作り直していたこと（描き直すたびに 0.9〜1.3 秒）。メインの外に移して、
+        // 1回目で止めた指になった（moveAgeMs=1523、endVy=0）。試験の道具が押す前に画面を読む間の止まりは 100〜250ms ずつ
+        // （回 2181: press< から touch までの 1.6 秒に hitch178〜242 が続く）。引き直しは残し、1回目で止めた指になることを最後に確かめる
         var small = "-"
         func number(_ key: String) -> Int? {
             small.components(separatedBy: ";").first { $0.hasPrefix(key + "=") }.flatMap { Int($0.dropFirst(key.count + 1)) }
@@ -1700,13 +1713,16 @@ final class CriticalFlowTests: JPUITestCase {
         for attempt in 1...3 {
             attempts = attempt
             // 前の回で閉じていたら（止めた指にならず払った指で閉じた）、開き直す
+            clock = []
             if attempt > 1, field.waitForNonExistence(timeout: 3) { _ = openAsk(app) }
             let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
+            note("press<")
             start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: 50)),
                         withVelocity: .slow, thenHoldForDuration: 1.5)
+            note("press>")
             Thread.sleep(forTimeInterval: 1.5)
             small = probe()
-            print("measured askPull small attempt=\(attempt) probe=\(small)")
+            print("measured askPull small attempt=\(attempt) clock=\(clock) probe=\(small)")
             // 捨てる回も、アプリが「閉じる」と決めたか（probe の endCloses）と、画面が本当に閉じたかが合うかを確かめる
             // （決めた値どうしを比べるのでなく、画面の結果と比べる。待ちのあとなので閉じる動きは終わっている）
             if let closes = number("endCloses") {

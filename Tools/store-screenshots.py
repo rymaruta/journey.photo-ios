@@ -244,9 +244,16 @@ def simctl_json(*args):
                                      capture_output=True, text=True, check=True).stdout)
 
 
-# 機種の情報（profile.plist）が読めないときの、幅 375pt の機種の画面写真の寸法（Apple の機種の仕様・2026-11-25）。
-# 小さい画面の機種を選ぶときは、シミュレータを起動して測らない（1台ずつ起動すると何分もかかる）
+# 機種の情報（profile.plist）が読めないときの、画面写真の寸法（Apple の機種の仕様・2026-11-25）。
+# シミュレータを起動して測らずに選ぶため（1台ずつ起動すると何分もかかる）。
+# 2026-12-04（run 2146・2147）: Xcode 27.2 の新しい機種は profile.plist から寸法が出ない。起こして撮った1枚で測った寸法を足した。
+# 測らずに大型・中型が選べないと、組む段と並んで1台ずつ起こし、47分かかって測りきれずに落ちた（run 2147）
 KNOWN_SIZES = {
+    "iPhone 18 Pro Max": (1320, 2868),
+    "iPhone 18 Pro": (1206, 2622),
+    "iPhone Air": (1260, 2736),
+    "iPhone 17": (1206, 2622),
+    "iPhone 17e": (1170, 2532),
     "iPhone SE (2nd generation)": (750, 1334),
     "iPhone SE (3rd generation)": (750, 1334),
     "iPhone 12 mini": (1080, 2340),
@@ -257,11 +264,24 @@ KNOWN_SIZES = {
 }
 
 
+# 測るためにシミュレータを起こすときの上限（秒）。2026-12-04（run 2146）: 寸法の分からない機種を上限なしで1台ずつ起こして、
+# 中型の機種を選ぶだけで16分かかり、中型の段の45分を食いつぶした
+MEASURE_LIMIT = 120
+
+
+def run_limited(args, limit=MEASURE_LIMIT):
+    """`xcrun simctl` を上限つきで流す。上限を過ぎたら失敗（None）"""
+    import subprocess
+    try:
+        return subprocess.run(args, capture_output=True, timeout=limit)
+    except subprocess.TimeoutExpired:
+        return None
+
+
 def measured_types(payload, boot=True):
     """入っている iPhone の機種と、その画面写真の寸法。機種の情報から出せない機種は、シミュレータを1回起動して撮った1枚で測る
-    （`boot=False` なら起動せず、`KNOWN_SIZES` で埋める）"""
+    （`boot=False` なら起動せず、`KNOWN_SIZES` で埋める。起こすのは1台 `MEASURE_LIMIT` 秒まで）"""
     import plistlib
-    import subprocess
     import tempfile
     types = []
     for t in simctl_json("devicetypes").get("devicetypes", []):
@@ -285,12 +305,14 @@ def measured_types(payload, boot=True):
             continue
         with tempfile.TemporaryDirectory() as work:
             shot = os.path.join(work, "shot.png")
-            subprocess.run(["xcrun", "simctl", "boot", udid], capture_output=True)
-            subprocess.run(["xcrun", "simctl", "bootstatus", udid, "-b"], capture_output=True)
-            if subprocess.run(["xcrun", "simctl", "io", udid, "screenshot", shot], capture_output=True).returncode == 0:
+            print(f"機種 {t['name']} を起こして測ります", file=sys.stderr, flush=True)
+            run_limited(["xcrun", "simctl", "boot", udid])
+            booted = run_limited(["xcrun", "simctl", "bootstatus", udid, "-b"])
+            taken = booted is not None and run_limited(["xcrun", "simctl", "io", udid, "screenshot", shot])
+            if taken and taken.returncode == 0:
                 size = png_size(shot)
                 t["size"] = (min(size), max(size)) if size else None
-            subprocess.run(["xcrun", "simctl", "shutdown", udid], capture_output=True)
+            run_limited(["xcrun", "simctl", "shutdown", udid])
     return types
 
 
@@ -298,7 +320,11 @@ def device_for(kind):
     """撮る機種のシミュレータの名前（無ければ作る）。選んだ機種と寸法を標準エラーに出す。どれも無ければ None"""
     import subprocess
     payload = simctl_json("devices", "available")
-    types = measured_types(payload, boot=kind not in OTHER_KINDS)
+    # 2026-12-04 判断（run 2146）: まず起こさずに選ぶ。機種の情報か `KNOWN_SIZES` で受け付ける寸法の機種が見つかれば、それで足りる。
+    # 起こして測るのは、どれも見つからないときだけ（`small` は起こさない）
+    types = measured_types(payload, boot=False)
+    if kind not in OTHER_KINDS and not select_devices(kind, types, payload):
+        types = measured_types(payload, boot=True)
     for t in types:
         print(f"機種 {t['name']}: {'×'.join(map(str, t['size'])) if t['size'] else '寸法が分からない'}", file=sys.stderr)
     runtimes = [r["identifier"] for r in simctl_json("runtimes").get("runtimes", [])
