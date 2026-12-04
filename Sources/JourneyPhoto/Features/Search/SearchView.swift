@@ -109,6 +109,10 @@ struct SearchView: View {
     @State private var relaxProbe = ""
     /// 結果を下へ送ったか（明朝の「探す」を畳む・2026-11-16 判断 A10・`SearchHeader`）
     @State private var scrolledDown = false
+    /// 段へ飛ぶチップの今の印（今見ている段・2026-12-04）と、送るたびの段の位置の控え（`SearchJumpTracker`）
+    @State private var jumpSelected: SearchDiscovery.Jump?
+    @State private var jumpTracker = SearchJumpTracker()
+    @State private var jumpRequest: SearchJumpRequest?
     // 2026-11-21 判断（札 #675）: AI に頼むは別の画面（`AskScreen`）。探すの欄は探すだけで、AI を呼ばない
 
     var body: some View {
@@ -154,6 +158,15 @@ struct SearchView: View {
                     scopeChips
                         .transition(.opacity)
                 }
+                // 2026-12-04 判断（owner 採用の案「探すのチップ」）: 最初の画面だけ、段へ飛ぶチップの1列。
+                // 送りの外に置くので、下へ流しても上に留まる（`SearchJumpChips`）
+                let jumps = isDiscovering && !suggesting ? SearchDiscovery.jumps(in: discoverySections) : []
+                if !jumps.isEmpty {
+                    SearchJumpChips(jumps: jumps, selected: jumpSelected) { jump in
+                        jumpRequest = SearchJumpRequest(jump: jump, serial: (jumpRequest?.serial ?? 0) + 1)
+                    }
+                    .transition(.opacity)
+                }
             }
             .animation(reduceMotion ? nil : .easeOut(duration: 0.2),
                        value: SearchHeader.showsTitle(scrolledDown: scrolledDown, query: query, focused: suggesting))
@@ -191,10 +204,15 @@ struct SearchView: View {
                     if isDiscovering {
                         // **何も打っていないときは「発見」の顔**（板 11）。段の並びは
                         // `SearchDiscovery`、段の間は v2 で 32（`JPSpace.section`・板は 36）
-                        ForEach(model.discovery(hasQuiz: quiz != nil, hasRecentSpots: !recentSpots.isEmpty,
-                                                hasSights: !placeCounts.seasonTiles(month: month).isEmpty
-                                                    || !availableDayParts.isDisjoint(with: SearchSightsSection.shownDayParts))) { section in
+                        ForEach(discoverySections) { section in
                             discoverySection(section)
+                                // 今見ている段を追う（段へ飛ぶチップの印・`SearchDiscovery.current`）
+                                .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .scrollView).minY }) { top in
+                                    jumpTracker.tops[section] = top
+                                    followJump()
+                                }
+                                .onDisappear { jumpTracker.tops[section] = nil }
+                                .searchJumpAnchor(section)
                         }
                     } else {
                         // 🔴 **0件の文と「地図で撮影地を探す」はチップのすぐ下に**（2026-10-21・run 609 の 11b）。
@@ -227,6 +245,24 @@ struct SearchView: View {
                 }
                 .padding(.top, 8)
                 .padding(.bottom, 24)
+                // いちばん下まで送ったか（短い最後の段は頭が上まで上がらないので、下に着いたら最後の段のチップを塗る）
+                .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .scrollView).maxY }) { bottom in
+                    jumpTracker.contentBottom = bottom
+                    followJump()
+                }
+            }
+            .onGeometryChange(for: CGFloat.self, of: { $0.size.height - $0.safeAreaInsets.bottom }) { visible in
+                jumpTracker.visibleBottom = visible
+            }
+            // 段へ飛ぶチップを押したら、その段まで動かす（動きを減らす設定では動きを付けずに飛ぶ）。
+            // 印は押した札にすぐ移し、動いている間は途中の段で動かさない
+            .onChange(of: jumpRequest) { _, request in
+                guard let request else { return }
+                jumpSelected = request.jump
+                jumpTracker.lockedUntil = Date().addingTimeInterval(SearchJumpTracker.lockDuration)
+                withAnimation(reduceMotion ? nil : .easeOut(duration: SearchJumpTracker.jumpDuration)) {
+                    proxy.scrollTo(request.jump.section, anchor: .top)
+                }
             }
             // 結果だけを引き下げて読み直す。検索欄は固定したまま。
             .refreshable { await reloadAll() }
@@ -986,6 +1022,20 @@ struct SearchView: View {
         model.dayPartsWithPhotos.union(spotDayParts)
     }
 
+    /// 最初の画面に出す段（`SearchDiscovery.order` の並び・中身の無い段は出さない）。段の並びと、頭のチップの両方で使う
+    private var discoverySections: [SearchDiscovery.Section] {
+        model.discovery(hasQuiz: quiz != nil, hasRecentSpots: !recentSpots.isEmpty,
+                        hasSights: !placeCounts.seasonTiles(month: month).isEmpty,
+                        hasDayParts: !SearchDayPartsSection.shown(available: availableDayParts).isEmpty)
+    }
+
+    /// 今見ている段のチップの印を追う。**替わったときだけ** `@State` を書き換える（送るたびに body を描き直さない）
+    private func followJump() {
+        guard isDiscovering, Date() >= jumpTracker.lockedUntil else { return }
+        let next = SearchDiscovery.current(tops: jumpTracker.tops, scrolled: scrolledDown, atBottom: jumpTracker.atBottom)
+        if next != jumpSelected { jumpSelected = next }
+    }
+
     // MARK: - 発見
 
     @ViewBuilder
@@ -1005,9 +1055,12 @@ struct SearchView: View {
                                          recentSpots = []
                                      })
         case .sights:
-            SearchSightsSection(tiles: placeCounts.seasonTiles(month: month), dayParts: availableDayParts,
-                                open: openDestination, onDayPart: { model.select(dayPart: $0) })
+            SearchSightsSection(tiles: placeCounts.seasonTiles(month: month), open: openDestination)
                 .opacity(connectivity.isOffline && officialSpots.isEmpty ? 0.45 : 1)
+        case .dayParts:
+            // 押すと、検索の後の絞り込みと同じ時間帯で絞った結果へ移る
+            SearchDayPartsSection(parts: SearchDayPartsSection.shown(available: availableDayParts),
+                                  onSelect: { model.select(dayPart: $0) })
         case .quiz: quizSection
         case .spots: popularSpots
         case .featured: featured
@@ -1449,34 +1502,8 @@ struct SearchView: View {
 
     /// 機材の札（板: 390 幅で約112×88・内側 上下10 左右12・角14・地 surface-1・縁 白8%）
     private func gearCard(_ section: GearGroups.Section) -> some View {
-        VStack(alignment: .leading, spacing: Self.gearIconGap) {
-            // 今と同じ線のカメラの印（text-2）
-            Image(systemName: "camera")
-                .font(.system(size: 22))
-                .foregroundStyle(WebTheme.text2)
-                .frame(height: Self.gearIconSize)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                // 名前だけ2行まで折る（アクセシビリティの大きい字で「広角で…」と切れない。前の縦の行も折り返していた）
-                Text(section.group.label)
-                    .font(JPFont.body)
-                    .foregroundStyle(WebTheme.text)
-                    .lineLimit(Self.gearNameLineLimit)
-                    .minimumScaleFactor(0.8)
-                Text(section.group.range)
-                    .font(JPFont.meta)
-                    .foregroundStyle(WebTheme.text3)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-            }
-        }
-        .padding(.vertical, Self.gearCardPaddingV)
-        .padding(.horizontal, Self.gearCardPaddingH)
-        .frame(maxWidth: .infinity, minHeight: Self.gearCardHeight, maxHeight: .infinity, alignment: .topLeading)
-        .background(WebTheme.card, in: RoundedRectangle(cornerRadius: JPRadius.m))
-        .overlay(RoundedRectangle(cornerRadius: JPRadius.m)
-            .strokeBorder(WebTheme.hairline, lineWidth: JPStroke.hairline))
-        .contentShape(RoundedRectangle(cornerRadius: JPRadius.m))
+        // 今と同じ線のカメラの印（時間帯の札と同じ部品・`SearchIconCard`）
+        SearchIconCard(symbol: "camera", title: section.group.label, detail: section.group.range)
     }
 
     /// 機材の札の寸法（Search の板の②・2026-10-30 owner 採用）。高さは押せる所の 44 を上回る
@@ -2033,12 +2060,15 @@ final class SearchViewModel: ObservableObject {
     /// 発見の段（`SearchDiscovery.order` の並び）。中身の無い段は出さない。
     /// - Parameter hasQuiz: 今日の一問が取れた（取れた日だけ段を置く・2026-11-12）
     /// - Parameter hasRecentSpots: 最近見た観光スポットがある（初めての人には出さない・札 #797）
-    /// - Parameter hasSights: 「季節で探す」の札か、当たるものがある時間帯が1つ以上ある（0件の札は出さない）
-    func discovery(hasQuiz: Bool = false, hasRecentSpots: Bool = false, hasSights: Bool = false) -> [SearchDiscovery.Section] {
+    /// - Parameter hasSights: 「季節で探す」の札が1つ以上ある（0件の札は出さない）
+    /// - Parameter hasDayParts: 当たるものがある時間帯が1つ以上ある（「時間帯で探す」・0件の札は出さない）
+    func discovery(hasQuiz: Bool = false, hasRecentSpots: Bool = false, hasSights: Bool = false,
+                   hasDayParts: Bool = false) -> [SearchDiscovery.Section] {
         var present = Set<SearchDiscovery.Section>()
         if hasQuiz { present.insert(.quiz) }
         if hasRecentSpots { present.insert(.recentSpots) }
         if hasSights { present.insert(.sights) }
+        if hasDayParts { present.insert(.dayParts) }
         if !popularSpots.isEmpty { present.insert(.spots) }
         // 場所から探すの段はいつも置く（札はアプリに持つ写真・件数の読み込み中は札が骨格を出す・札 #797）
         present.insert(.places)

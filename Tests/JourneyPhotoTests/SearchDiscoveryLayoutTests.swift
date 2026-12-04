@@ -97,22 +97,31 @@ final class SearchDiscoveryLayoutTests: XCTestCase {
                       in: gear, "眉と明朝の題 → 行き先 → 札 → 読み上げ → 道しるべ → 左右 16")
     }
 
+    /// 機材の札の形は、時間帯の札と同じ部品（`SearchIconCard`・2026-12-04）。機材の札はそこへ名前と焦点距離を渡す
+    private func iconCard() throws -> String {
+        let file = try source("Features/Search/SearchDayPartsSection.swift")
+        return slice(file, from: "struct SearchIconCard: View {", to: "\n}\n")
+    }
+
     func testGearCardContentsAndColors() throws {
         let search = try source("Features/Search/SearchView.swift")
-        let card = slice(search, from: "private func gearCard(", to: "nonisolated static let gearCardHeight")
-        assertInOrder(["VStack(alignment: .leading, spacing: Self.gearIconGap)",
-                       "Image(systemName: \"camera\")", ".foregroundStyle(WebTheme.text2)",
-                       ".frame(height: Self.gearIconSize)",
+        let gear = slice(search, from: "private func gearCard(", to: "nonisolated static let gearCardHeight")
+        XCTAssertTrue(gear.contains("SearchIconCard(symbol: \"camera\", title: section.group.label, detail: section.group.range)"),
+                      "機材の札が共通の札（カメラの印・名前・焦点距離）でない")
+        let card = try iconCard()
+        assertInOrder(["VStack(alignment: .leading, spacing: SearchView.gearIconGap)",
+                       "Image(systemName: symbol)", ".foregroundStyle(WebTheme.text2)",
+                       ".frame(height: SearchView.gearIconSize)",
                        "VStack(alignment: .leading, spacing: 2)",
-                       "Text(section.group.label)", ".font(JPFont.body)", ".foregroundStyle(WebTheme.text)",
-                       "Text(section.group.range)", ".font(JPFont.meta)", ".foregroundStyle(WebTheme.text3)",
-                       ".padding(.vertical, Self.gearCardPaddingV)", ".padding(.horizontal, Self.gearCardPaddingH)",
-                       "minHeight: Self.gearCardHeight",
+                       "Text(title)", ".font(JPFont.body)", ".foregroundStyle(WebTheme.text)",
+                       "Text(detail)", ".font(JPFont.meta)", ".foregroundStyle(WebTheme.text3)",
+                       ".padding(.vertical, SearchView.gearCardPaddingV)", ".padding(.horizontal, SearchView.gearCardPaddingH)",
+                       "minHeight: SearchView.gearCardHeight",
                        ".background(WebTheme.card, in: RoundedRectangle(cornerRadius: JPRadius.m))",
                        ".strokeBorder(WebTheme.hairline, lineWidth: JPStroke.hairline)",
                        ".contentShape(RoundedRectangle(cornerRadius: JPRadius.m))"],
                       in: card, "印 → 6 → 名前 → 2 → 焦点距離・内側・地 surface-1・縁 白8%・札全体が押せる")
-        XCTAssertFalse(card.contains("section.count"), "札に枚数を出している")
+        XCTAssertFalse(gear.contains("section.count"), "札に枚数を出している")
         XCTAssertFalse(card.contains("chevron.right"), "札に「›」が残っている")
         XCTAssertFalse(card.contains("WebTheme.accent"), "印・数は合図ではない（真鍮にしない）")
     }
@@ -125,11 +134,11 @@ final class SearchDiscoveryLayoutTests: XCTestCase {
         assertInOrder(["HStack(spacing: Self.gearCardSpacing)", ".fixedSize(horizontal: false, vertical: true)",
                        ".padding(.horizontal, JPSpace.gutter)"],
                       in: gear, "札の列が高さをそろえる（いちばん高い札に合わせる）")
-        let card = slice(search, from: "private func gearCard(", to: "nonisolated static let gearCardHeight")
-        XCTAssertTrue(card.contains("minHeight: Self.gearCardHeight, maxHeight: .infinity"),
+        let card = try iconCard()
+        XCTAssertTrue(card.contains("minHeight: SearchView.gearCardHeight, maxHeight: .infinity"),
                       "札が列の高さまで伸びない（1枚だけ低く、下端がずれる）")
-        let name = slice(card, from: "Text(section.group.label)", to: "Text(section.group.range)")
-        XCTAssertTrue(name.contains(".lineLimit(Self.gearNameLineLimit)"), "名前を1行で切っている")
+        let name = slice(card, from: "Text(title)", to: "Text(detail)")
+        XCTAssertTrue(name.contains(".lineLimit(SearchView.gearNameLineLimit)"), "名前を1行で切っている")
         XCTAssertFalse(name.contains(".lineLimit(1)"), "名前を1行で切っている")
     }
 
@@ -151,8 +160,7 @@ final class SearchDiscoveryLayoutTests: XCTestCase {
         let gear = slice(search, from: "private var gear: some View", to: "private func gearCard(")
         XCTAssertTrue(gear.contains("ForEach(sections)"), "並べる札が区分の一覧から来ていない")
         XCTAssertFalse(gear.contains("Group.allCases"), "写真の無い区分まで札にしている")
-        let card = slice(search, from: "private func gearCard(", to: "nonisolated static let gearCardHeight")
-        XCTAssertTrue(card.contains(".frame(maxWidth: .infinity"), "札が残りの幅を等分しない")
+        XCTAssertTrue(try iconCard().contains(".frame(maxWidth: .infinity"), "札が残りの幅を等分しない")
     }
 
     // MARK: - ③ 色の丸は5等分の位置から左に詰める
