@@ -74,7 +74,10 @@ extension JPUITestCase {
         let title = NSPredicate(format: "label CONTAINS %@ OR label CONTAINS[c] %@", "プライベートアクセス", "Private Access")
         let notice = app.descendants(matching: .any).matching(title).firstMatch
         guard notice.waitForExistence(timeout: 3) else { return false }
-        let ok = app.buttons["OK"].firstMatch
+        // 2026-12-04（run 2154）: iOS 27 の札の「OK」は、古い属性では Button、新しい属性では PopUpButton と型が食い違い、
+        // `app.buttons["OK"]` は「Automation type mismatch」で問い合わせごと失敗した。型で絞らずに、名前で探す
+        let ok = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier == %@ OR label == %@", "OK", "OK")).firstMatch
         guard ok.waitForExistence(timeout: 2) else {
             note("プライベートアクセスの札", "OK が見つからない: \(notice.label)")
             return false
