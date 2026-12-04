@@ -29,8 +29,9 @@ struct AskScreen: View {
     @EnvironmentObject private var hidden: ModerationStore
 
     @StateObject private var location = CurrentLocation()
-    /// 答えの「みんなの写真」に使う公開の写真（探すと同じ読み方を使い回す）
-    @StateObject private var library = SearchViewModel()
+    /// 答えの「みんなの写真」に使う公開の写真と、取りに行き終えたか（`AskPhotoSource`・札 #837）
+    @State private var publicPhotos: [Photo] = []
+    @State private var photosLoaded = false
     @State private var officialSpots: [OfficialSpot] = []
     @State private var draft = ""
     @FocusState private var focused: Bool
@@ -86,8 +87,8 @@ struct AskScreen: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: JPSpace.m) {
                         if engine.isActive {
-                            AskThreadView(engine: engine, officialSpots: officialSpots, photos: library.everything,
-                                          photosKnown: library.hasLoaded,
+                            AskThreadView(engine: engine, officialSpots: officialSpots, photos: publicPhotos,
+                                          photosKnown: photosLoaded,
                                           onFollowUp: { text in send(text) },
                                           onRelax: { exchange in relax(exchange) },
                                           inScreen: true,
@@ -630,16 +631,20 @@ struct AskScreen: View {
         #endif
     }
 
-    /// 観光スポットの索引と公開の写真（探すと同じ読み方。控えがあれば通信しない）
+    /// 観光スポットの索引と公開の写真（控えがあれば通信しない）
     private func load() async {
         if officialSpots.isEmpty,
            let result = await SpotPrefectureIndex.loaded({ try await environment.spots.fetchIndex(force: false) }),
            let spots = result.spots {
             officialSpots = spots
         }
-        if !library.hasLoaded {
-            await library.reloadPhotos(environment: environment)
-            library.applyHidden(hidden.snapshot)
+        if !photosLoaded {
+            // 取るのは控えの公開一覧、「見せない」を掛けるのはメインの外（`AskPhotoSource`・札 #837）
+            let gallery = environment.gallery, snapshot = hidden.snapshot
+            let photos = await AskPhotoSource.load(fetch: { try await gallery.fetchPhotos() },
+                                                   filter: { snapshot.visible($0) })
+            publicPhotos = photos ?? []
+            photosLoaded = true
         }
     }
 
@@ -650,7 +655,7 @@ struct AskScreen: View {
     /// 答えの外の口（台帳、公開の写真、行きたい場所、旅行プラン、現在地、回数、AI）。2026-11-21 に探すの画面から移した
     private var backend: AskEngine.Backend {
         let env = environment, conn = connectivity, authStore = auth, wish = wishlist
-        let spots = officialSpots, photos = library.everything, here = location
+        let spots = officialSpots, photos = publicPhotos, here = location
         let tier = engine.usage?.tier, pro = profilePro, admin = auth.isAdmin
         return AskEngine.Backend(
             signedIn: { authStore.userId != nil },
