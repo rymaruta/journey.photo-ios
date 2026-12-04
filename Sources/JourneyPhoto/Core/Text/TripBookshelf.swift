@@ -404,8 +404,9 @@ enum TripBookshelf {
     /// ほぼ同じ赤茶になる（OKLab の差 0.005〜0.039。10月 柿 #9C4F31 と 9月 弁柄 #9A5034 はほぼ同じ色）。
     /// 9月を実りの黄みの菜種油、11月を紅葉の赤の韓紅に替え、10月の柿（橙の茶）を間に置いた。
     /// これで隣り合う月どうしと 9〜11月のどの組も OKLab の差が 0.08 以上になる（いちばん近いのは 2月と3月の 0.081）。
-    /// 白い県名とのコントラストは、布のいちばん明るい所（`BookCloth` の白 7% が重なる所）で 5.0:1 以上
-    /// （決まりの 4.5:1 を超える）。`TripBookshelfTests.testClothIsTheMonthTraditionalColor` ほか
+    /// 描くときは `clothLook` で彩度を落として深くする（2026-12-04 判断・布装）。白い県名とのコントラストは、
+    /// 布のいちばん明るい所（`clothShade` の白と織り目の白が重なる所）でも 4.5:1 以上。
+    /// `TripBookshelfTests.testClothIsTheMonthTraditionalColor` ほか
     static let cloths: [UInt32] = [0x261E47, 0x6D2E5B, 0x8E354A, 0x71605E, 0x187438, 0x20706E,
                                    0x0D5661, 0x005CAF, 0x736327, 0x9C4F31, 0xD0104C, 0x77428D]
 
@@ -414,6 +415,92 @@ enum TripBookshelf {
         let index = ((month - 1) % cloths.count + cloths.count) % cloths.count
         return cloths[index]
     }
+
+    // MARK: - 布装（2026-12-04 判断・owner が案A「布装」を選んだ）
+
+    // owner「質感とかがチープ」（2026-12-04）。背を布で装丁した本に見せる。月の色（`cloths`）とそれに頼る試験は変えず、
+    // 描く直前に `clothLook` で彩度を少し落として深くする。真鍮は布の上に置かない（黒地の上だけ・板の決まり）。
+    // 描くたびに作るものを増やさない: 織り目は 64px の小さな絵を1回だけ作って敷き詰め、ぼかしや層は足さない
+    // （本を開く・閉じる動きが重かった経緯・`SpineLook`）
+
+    /// 彩度を落とす割合（色を同じ明るさの灰へ寄せる）と、深くする割合（明るさに掛ける）
+    static let clothDesaturation = 0.15
+    static let clothDepth = 0.88
+
+    /// 布として描く色。月の色を、同じ明るさの灰へ `clothDesaturation` だけ寄せてから `clothDepth` を掛ける
+    static func clothLook(_ cloth: UInt32) -> UInt32 {
+        let r = Double(cloth >> 16 & 0xFF), g = Double(cloth >> 8 & 0xFF), b = Double(cloth & 0xFF)
+        let gray = 0.2126 * r + 0.7152 * g + 0.0722 * b
+        func channel(_ v: Double) -> UInt32 {
+            UInt32(min(255, max(0, ((v + (gray - v) * clothDesaturation) * clothDepth).rounded())))
+        }
+        return channel(r) << 16 | channel(g) << 8 | channel(b)
+    }
+
+    /// 丸みの陰の1点（左から右へ。白か黒を、その濃さで重ねる）
+    struct ShadeStop: Equatable {
+        let location: Double
+        let white: Bool
+        let opacity: Double
+    }
+
+    /// 丸みの陰。前の「黒 38%・白 7%・黒 28%」は細い光の帯がプラスチックのように見えた。
+    /// 端を少し暗くし、光は 5% 以下に弱めて 0.40〜0.62 に広げる（布の柔らかい丸み）
+    static let clothShade: [ShadeStop] = [
+        ShadeStop(location: 0, white: false, opacity: 0.44),
+        ShadeStop(location: 0.14, white: false, opacity: 0.16),
+        ShadeStop(location: 0.40, white: true, opacity: 0.05),
+        ShadeStop(location: 0.62, white: true, opacity: 0.03),
+        ShadeStop(location: 0.86, white: false, opacity: 0.14),
+        ShadeStop(location: 1, white: false, opacity: 0.36),
+    ]
+
+    /// 織り目の絵の一辺（画素）と、いちばん濃い所の濃さ（白か黒を 4% まで）
+    static let weaveTile = 64
+    static let weaveOpacity = 0.04
+
+    /// 織り目の1画素の明暗（-1〜1。正は白、負は黒を `weaveOpacity` を掛けた濃さで重ねる）。
+    /// 平織り: 2画素幅の縦糸と横糸が1目ずつ上下を替わる。上に出た糸は真ん中が明るく、縁が暗い。
+    /// 糸ごとに少しむらを付ける（布らしさ）。一辺 64 は糸 32 本で、端と端がつながる（敷き詰めて継ぎ目が出ない）
+    static func weave(x: Int, y: Int) -> Double {
+        let px = ((x % weaveTile) + weaveTile) % weaveTile, py = ((y % weaveTile) + weaveTile) % weaveTile
+        let column = px / 2, row = py / 2
+        let warpUp = (column + row) % 2 == 0
+        let base: Double = warpUp ? (px % 2 == 0 ? 1 : -0.5) : (py % 2 == 0 ? 0.6 : -1)
+        let thread = warpUp ? column : row + 17
+        let slub = Double(((thread &* 2_654_435_761) >> 9) % 7) / 10 - 0.3
+        return min(1, max(-1, base + slub))
+    }
+
+    /// 背の窓（表紙の写真）を貼った札に見せる: 背の端から内へ寄せる幅（窓の塊の高さ `windowHeight` は変えない）、
+    /// 細い暗い縁の濃さ、上の内側の影の高さと濃さ
+    static let windowInset = 3.0
+    static let windowBorderOpacity = 0.55
+    static let windowShadeHeight = 3.0
+    static let windowShadeOpacity = 0.28
+
+    /// 月の上の空押しの帯（暗い 1pt と明るい 1pt の組を2本、間 2pt）と、月との間 2pt
+    static let bandLine = 1.0
+    static let bandSpacing = 2.0
+    static let bandToMonth = 2.0
+    static var bandBlock: Double { bandLine * 4 + bandSpacing + bandToMonth }
+
+    /// 空押しの帯を置けるか。背の大きさと題の字の数は変えないので、題が背いっぱいで余りが帯の分に足りないときは置かない
+    static func showsBands(height: Double, marks: Int, characters: Int) -> Bool {
+        let free = height - windowHeight - Double(marks) * markHeight - titleTop - monthBlock
+            - Double(characters) * titleBox
+        return free >= bandBlock
+    }
+
+    /// 棚の板（上から: 縁の光 1・板 3・板の下の影 2。合わせて前の灰の帯と同じ 6pt）と、本の下に接する影
+    static let plankEdge = 1.0
+    static let plankBoard = 3.0
+    static let plankUnder = 2.0
+    static let plankEdgeOpacity = 0.14
+    static let plankTop: UInt32 = 0x24201C
+    static let plankBottom: UInt32 = 0x12100E
+    static let contactShadowHeight = 6.0
+    static let contactShadowOpacity = 0.45
 }
 
 /// 本を開く動き（札 #714・案の頁の「本を開く（実機）」の「詳しく」）。秒は案の頁の値

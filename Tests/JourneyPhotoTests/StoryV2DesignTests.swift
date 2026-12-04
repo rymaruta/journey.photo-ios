@@ -284,9 +284,16 @@ final class StoryV2DesignTests: XCTestCase {
         let header = String(parts[headerStart.lowerBound...].prefix(4000))
         XCTAssertTrue(header.contains(".font(.headline)"), "題が SF 600 17 でない")
         XCTAssertTrue(header.contains(".jpGlass(in: Circle())"), "閉じるがガラスの丸でない")
-        XCTAssertEqual(CreateFlowRules.capsuleWidth, 220)
-        XCTAssertEqual(CreateFlowRules.capsuleHeight, 48)
-        XCTAssertTrue(parts.contains("Capsule().fill(WebTheme.surface8)"), "選んでいる側が #2C2C2E でない")
+        // 2026-12-04 判断（owner「ユーザが触りやすいようにボタン大きくしてもいい」）: 220×48 から広げた。チップも見た目 44
+        XCTAssertEqual(CreateFlowRules.capsuleWidth, 260)
+        XCTAssertEqual(CreateFlowRules.capsuleHeight, 56)
+        XCTAssertGreaterThanOrEqual(CreateFlowRules.capsuleHeight - 2 * CreateFlowRules.capsuleInset, WebTheme.minTapTarget, "選ぶ側の札が 44 より小さい")
+        XCTAssertGreaterThanOrEqual(CreateFlowRules.chipHeight, WebTheme.minTapTarget, "入口のチップが 44 より小さい")
+        // 2026-12-04 判断（owner「どっち選んでるかわからないよ」）: 選んでいる側は真鍮の塗りに墨の字
+        XCTAssertTrue(parts.contains("static let selectedFill = WebTheme.accentFill"), "選んでいる側が真鍮の塗りでない")
+        XCTAssertTrue(parts.contains("static let selectedText = WebTheme.accentText"), "選んでいる側の字が墨でない")
+        XCTAssertTrue(parts.contains("Capsule().fill(Self.selectedFill)"), "選んでいる側を塗っていない")
+        XCTAssertTrue(parts.contains(".foregroundStyle(item == mode ? Self.selectedText : WebTheme.text2)"), "選んでいる側の字の色が違う")
         XCTAssertEqual(CreateFlowRules.segmentIdentifier(.post), "post.choice.photo")
         XCTAssertEqual(CreateFlowRules.segmentIdentifier(.story), "post.choice.story")
         // 2026-10-17 判断（owner）: 構図を重ねて撮るは全員無料。PRO の合図は出さない。構図の印は真鍮（黒い札の上）

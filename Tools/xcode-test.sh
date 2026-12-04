@@ -25,6 +25,14 @@ LOG="${XCODE_LOG:-/tmp/xcodebuild-full.log}"
 # 3段で同じ機種を使うよう、ワークフローが `DEVICE` を渡せる
 DEVICE="${DEVICE:-$(python3 Tools/pick-simulator.py)}"
 echo "シミュレータ: $DEVICE"
+# 名前から1台に決めて、xcodebuild にも UDID（`id=`）で渡す（2026-12-04 判断・run 2149）。同じ名前の台が iOS ごとにあり、
+# 名前で渡すと xcodebuild と `simctl` が別の台を起こして、2〜3台が同時に動きランナーが応答しなくなった
+SIM_UDID="$(python3 Tools/pick-simulator.py --udid "$DEVICE" 2>/dev/null || true)"
+if [ -n "$SIM_UDID" ]; then
+    SIM_DEST="platform=iOS Simulator,id=$SIM_UDID"
+else
+    SIM_DEST="platform=iOS Simulator,name=$DEVICE,arch=arm64"
+fi
 
 # **1本ごとの時間の上限（秒）。** 2026-10-18 判断。
 # 🔴 上限が無いと、1本が待ち続けたときに段ごと 90分のジョブの上限まで抜けられない。
@@ -234,7 +242,7 @@ crash_marker="$(mktemp)"
 # shellcheck disable=SC2086
 xcodebuild \
     $source_args \
-    -destination "platform=iOS Simulator,name=$DEVICE,arch=arm64" \
+    -destination "$SIM_DEST" \
     $extra \
     "$action" 2>&1 | tee -a "$LOG" || {
         echo "::group::error: と落ちたテストの行だけ"

@@ -77,10 +77,14 @@ enum CreateFlowRules {
 
     // MARK: - 寸法（案 B1 の模型）
 
-    /// 下のガラスのカプセル（幅 220・高さ 48・角 24）と、選んでいる側の札（高さ 40・#2C2C2E）
-    static let capsuleWidth: CGFloat = 220
-    static let capsuleHeight: CGFloat = 48
+    /// 下のガラスのカプセル（幅 260・高さ 56・角 28）と、選んでいる側の札（高さ 48・真鍮の塗り・`CreateModeSwitcher`）。
+    /// 2026-12-04 判断（owner「ユーザが触りやすいようにボタン大きくしてもいい」）: 模型 B1 の 220×48 から広げ、字も 13 から 15 にした
+    static let capsuleWidth: CGFloat = 260
+    static let capsuleHeight: CGFloat = 56
     static let capsuleInset: CGFloat = 4
+    /// 一覧の上の入口のチップ（旅の写真からまとめて、下書き）の見た目の高さ。
+    /// 2026-12-04 判断（同じ owner の言葉）: 板のチップの 34（当たり 44）から、見た目も 44 にした。字は 13 から 15
+    static let chipHeight: CGFloat = 44
     /// カプセルの下の余白（画面の下の端から。模型の 34 は家の印の帯を含むので、安全域の上は 8）
     static let capsuleBottomGap: CGFloat = 8
     /// 上の見出しの行の高さ（閉じる・選択の 44 に合わせる）。

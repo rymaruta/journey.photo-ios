@@ -30,9 +30,48 @@ def newest(names):
     return sorted(names, key=key)[-1] if names else ""
 
 
+def runtime_version(runtime):
+    """「com.apple.CoreSimulator.SimRuntime.iOS-27-2-iPhone19-4」→ (27, 2)。iOS でなければ None"""
+    found = re.search(r"\.iOS-(\d+)-(\d+)", runtime)
+    return (int(found.group(1)), int(found.group(2))) if found else None
+
+
+def udid_for(name, payload):
+    """その名前のシミュレータを1台に決めて UDID を返す（無ければ None）。
+
+    2026-12-04 判断（run 2149 の Mac の重さの記録）: 同じ名前のシミュレータが iOS ごとに2台ある。名前で渡すと、
+    `simctl boot` と xcodebuild（`-destination name=`）が別の台を起こし、大型の段で2台、中型の段で3台が同時に動いて、
+    ランナーが応答しなくなった（負荷 900、スワップ）。名前を使う所は全部、ここで決めた1台の UDID で渡す。
+    起動済みの台を先に（段をまたいで同じ台になる）、次に新しい iOS、次に UDID の順で選ぶ"""
+    found = []
+    for runtime, devices in payload.get("devices", {}).items():
+        version = runtime_version(runtime)
+        if version is None:
+            continue
+        for d in devices:
+            if d.get("isAvailable") and d.get("name") == name:
+                found.append((d.get("state") == "Booted", version, runtime, d["udid"]))
+    return max(found)[3] if found else None
+
+
+def is_udid(text):
+    return re.fullmatch(r"[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}", text) is not None
+
+
 def main():
     raw = subprocess.run(["xcrun", "simctl", "list", "devices", "available", "-j"],
                          capture_output=True, text=True, check=True).stdout
+    # `--udid <名前>`: その名前の1台の UDID（UDID を渡せばそのまま返す）。シミュレータを名前で扱う所は全部これを通す
+    if len(sys.argv) == 3 and sys.argv[1] == "--udid":
+        if is_udid(sys.argv[2]):
+            print(sys.argv[2])
+            return 0
+        udid = udid_for(sys.argv[2], json.loads(raw))
+        if not udid:
+            print(f"シミュレータ「{sys.argv[2]}」がありません。", file=sys.stderr)
+            return 1
+        print(udid)
+        return 0
     name = newest(available_iphones(json.loads(raw)))
     if not name:
         print("使える iPhone シミュレータが見つかりませんでした。", file=sys.stderr)

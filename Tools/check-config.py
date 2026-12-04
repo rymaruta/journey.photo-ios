@@ -648,7 +648,7 @@ if testflight_yml.exists() and pr_yml.exists():
             Path(tmp, tool).write_text(
                 '#!/bin/sh\nprintf "%s\\n" "$(basename "$0") $*" >> "$FAKE_CALLS"\n'
                 'case "$*" in *"list devices booted"*) echo "    iPhone Test (X) (Booted)";;\n'
-                '  *"list devices available -j"*) echo \'{"devices": {"r": [{"name": "iPhone Test", "udid": "U1", '
+                '  *"list devices available -j"*) echo \'{"devices": {"com.apple.CoreSimulator.SimRuntime.iOS-27-2": [{"name": "iPhone Test", "udid": "U1", '
                 '"isAvailable": true}]}}\';; esac\n', encoding="utf-8")
             Path(tmp, tool).chmod(0o755)
         products = Path(tmp, "Products")
@@ -676,7 +676,8 @@ if testflight_yml.exists() and pr_yml.exists():
         for key in ("unit", "store"):
             got = seen[key]
             firsts = [next((i for i, line in enumerate(got) if line.startswith(head)), -1)
-                      for head in ("xcrun simctl bootstatus iPhone Test", "xcrun simctl install iPhone Test",
+                      # 名前は1台の UDID に決めて渡す（`pick-simulator.py --udid`・2026-12-04）
+                      for head in ("xcrun simctl bootstatus U1", "xcrun simctl install U1",
                                    "xcodebuild ")]
             if -1 in firsts or firsts != sorted(firsts):
                 fail(f"Tools/xcode-test.sh {key} が、起動しきるのを待ってアプリを入れてから xcodebuild を呼んでいません: {got}")
