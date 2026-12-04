@@ -12,6 +12,14 @@ final class AskPhotoSourceTests: XCTestCase {
         func add(_ count: Int, onMain: Bool) { lock.withLock { calls.append((count, onMain)) } }
     }
 
+    /// メインの外から立てる印（`DispatchSemaphore.wait` は async の中で使えないので、印を見て待つ）
+    private final class Flag: @unchecked Sendable {
+        private let lock = NSLock()
+        private var on = false
+        var isOn: Bool { lock.withLock { on } }
+        func raise() { lock.withLock { on = true } }
+    }
+
     private func photo(_ id: String, userId: String) throws -> Photo {
         try JSONDecoder.api.decode(Photo.self, from: Data(
             "{\"id\":\"\(id)\",\"src\":\"/uploads/\(id).jpg\",\"userId\":\"\(userId)\"}".utf8))
@@ -21,7 +29,6 @@ final class AskPhotoSourceTests: XCTestCase {
     /// 前は読み終えたあと、探すの段を全部の写真からメインで2回作り直していた（probe の `hitch2638@1712, loadEnd@1894`）
     @MainActor
     func testFilterRunsOnceOffTheMainThread() async throws {
-        XCTAssertTrue(Thread.isMainThread)
         let photos = [try photo("p1", userId: "a"), try photo("p2", userId: "b"), try photo("p3", userId: "a")]
         let snapshot = ModerationSnapshot(blocked: ["b"], reported: [])
         let record = Record()
@@ -53,12 +60,12 @@ final class AskPhotoSourceTests: XCTestCase {
     @MainActor
     func testMainActorStaysFreeWhileFiltering() async throws {
         let photos = [try photo("p1", userId: "a")]
-        let started = DispatchSemaphore(value: 0)
+        let started = Flag()
         let mainMoved = DispatchSemaphore(value: 0)
         let record = Record()
         let load = Task { @MainActor in
             await AskPhotoSource.load(fetch: { photos }, filter: { list in
-                started.signal()
+                started.raise()
                 let released = mainMoved.wait(timeout: .now() + 3) == .success
                 record.add(released ? 1 : 0, onMain: Thread.isMainThread)
                 return list
@@ -66,7 +73,7 @@ final class AskPhotoSourceTests: XCTestCase {
         }
         // 絞り込みが始まるまで、メインを空けて待つ
         let deadline = Date().addingTimeInterval(5)
-        while started.wait(timeout: .now()) == .timedOut, Date() < deadline { await Task.yield() }
+        while !started.isOn, Date() < deadline { await Task.yield() }
         // メインの流れで1つ仕事を進め、合図を出す
         await MainActor.run { mainMoved.signal() }
         let loaded = await load.value
