@@ -31,7 +31,14 @@ case "$mode" in
         t0=$(date +%s)
         # 起こし始めていない・起こしている途中なら boot は「今の状態では起こせない」で戻る。どちらも bootstatus が待つ
         xcrun simctl boot "$DEVICE" >/dev/null 2>&1 || true
-        xcrun simctl bootstatus "$DEVICE" -b >/dev/null 2>&1 || echo "::warning::シミュレーター（${DEVICE}）の起動を確かめられませんでした"
+        # 起動の待ちに上限を置く（2026-12-04 判断・`store-status-bar.sh` と同じ理由）
+        limit="${BOOT_WAIT_LIMIT:-600}"
+        xcrun simctl bootstatus "$DEVICE" -b >/dev/null 2>&1 &
+        boot_pid=$!
+        ( sleep "$limit"; kill "$boot_pid" 2>/dev/null ) >/dev/null 2>&1 &
+        guard=$!
+        wait "$boot_pid" || echo "::warning::シミュレーター（${DEVICE}）の起動を ${limit} 秒で確かめられませんでした"
+        kill "$guard" 2>/dev/null || true
         waited=$(( $(date +%s) - t0 ))
         if [ -f "$mark" ]; then
             echo "measured [sim] 起動を待った ${waited}s（起こし始めてから $(( $(date +%s) - $(cat "$mark") ))s）"

@@ -22,7 +22,20 @@ sys.exit(1)
 ' "$name")" || { echo "::error::シミュレータ「${name}」がありません"; exit 1; }
 
 xcrun simctl boot "$udid" 2>/dev/null || true
-xcrun simctl bootstatus "$udid" -b > /dev/null
+# 起動の待ちに上限を置く（2026-12-04 判断）。`bootstatus -b` は起動しきらないと戻らず、
+# App Store 用の中型の段が 30〜65分止まった回（run 2138・2144）の一番の候補がここ（`ios-testflight.yml` の中型の段の注記）
+limit="${STORE_BOOT_LIMIT:-600}"
+xcrun simctl bootstatus "$udid" -b > /dev/null &
+boot_pid=$!
+( sleep "$limit"; kill "$boot_pid" 2>/dev/null ) >/dev/null 2>&1 &
+guard=$!
+boot_status=0
+wait "$boot_pid" || boot_status=$?
+kill "$guard" 2>/dev/null || true
+if [ "$boot_status" != 0 ]; then
+    echo "::error::シミュレータ「${name}」が ${limit} 秒で起動しきりませんでした"
+    exit 1
+fi
 xcrun simctl status_bar "$udid" override \
     --time "9:41" \
     --dataNetwork wifi --wifiMode active --wifiBars 3 \

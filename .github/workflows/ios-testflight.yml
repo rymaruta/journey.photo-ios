@@ -681,14 +681,31 @@ jobs:
 
       # **App Store 用の中型の枠（1206×2622）の画面を、その寸法がそのまま出る機種で撮る**（2026-11-23 owner「イメージで作るのはダメ」）。
       # 同じ絵の試験（STORE_TESTS）を中型の機種（`store-screenshots.py --device medium`・無ければ赤）で流し直す。合成も縮めもしない
+      #
+      # 🔴 **大型の機種を落としてから中型を起こす・上限を置く**（2026-12-04 判断）。
+      # run 2138（65分超）と 2144（31分超）で、この段が終わらず手で止めた。どちらもログが途中で切れ、止まった所は残っていない。
+      # コードから見た一番の候補: 大型（UI の段で起こした）を起こしたまま中型を2台目として起こし、その起動を待つ
+      # `simctl bootstatus -b` に上限が無い（`store-status-bar.sh`・`boot-simulator.sh`）。2台が同時に起きていると
+      # メモリが足りず起動も入れるのも遅くなる。大型はもう撮り終えているので落とし、起動の待ちには上限を置いた。
+      # 段にも上限を置く（大型の UI の段は 22〜33分・中型はその上に起動と温め）。時間切れでも下の段（絵を置く・ログを集める）は走る
       - name: App Store 用の中型の画面を撮る
         id: uimedium
         if: ${{ always() && inputs.storeShots && (steps.ui.outcome == 'success' || steps.ui.outcome == 'failure') }}
+        timeout-minutes: 45
         run: |
           set -euo pipefail
           MEDIUM="$(python3 Tools/store-screenshots.py --device medium)"
           echo "STORE_DEVICE_MEDIUM=$MEDIUM" >> "$GITHUB_ENV"
-          DEVICE="$MEDIUM" STORE_STATUS_BAR=1 bash Tools/xcode-test.sh ui build/ios/test/StoreMedium.xcresult /tmp/ui-only-testing.txt
+          echo "大型を落とす: $(date -u +%T)（$DEVICE）"
+          xcrun simctl shutdown "$DEVICE" 2>/dev/null || true
+          echo "中型を流し始め: $(date -u +%T)（$MEDIUM）"
+          bash Tools/hang-sample.sh /tmp/xcodebuild-full.log &
+          watcher=$!
+          status=0
+          DEVICE="$MEDIUM" STORE_STATUS_BAR=1 bash Tools/xcode-test.sh ui build/ios/test/StoreMedium.xcresult /tmp/ui-only-testing.txt || status=$?
+          kill "$watcher" 2>/dev/null || true
+          echo "中型を流し終え: $(date -u +%T)"
+          exit "$status"
 
       # 🔴 **「PR の検証」が「このコミットは Mac でテスト済み」と数える印**（2026-10-17）。
       # 単体と UI を**絞らずに全部**流して通った回だけ success になる。絞った回（screens）は
