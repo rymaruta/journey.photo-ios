@@ -1,21 +1,31 @@
 import SwiftUI
+import UIKit
 
 /// マイページの BGM の1行（見出しの中・ひとことの下）。
 ///
 /// **2026-12-02 判断（札 #794・owner「マイページは確かにこのかんじいいね！」の案 A）: 札をやめて1行にした。**
-/// 「(▶) 曲名 歌手名 …… Apple Music で聴く ↗」。ジャケット 48 と枠（2026-10-24・10-28 の形）は外した——
+/// 「[ジャケット] 曲名 歌手名 …… Apple Music で聴く ↗」。枠と2段の札（2026-10-24・10-28 の形）は外した——
 /// 枠と下のリンクで約 90pt を取り、写真の格子を最初の画面の下へ押し下げていた。
-/// - 左の再生の輪: 見た目 22pt の真鍮の輪（1px）＋真鍮の ▶（9pt）。模型の ♫ の位置に置く（押せば鳴ると形で分かる。
-///   ♫ だけだと再生のボタンが無くなる）。**押せる範囲は行の左側（輪・曲名・歌手名）ぜんぶで、高さ 44**
+///
+/// **2026-12-05 判断（owner「マイページの音楽で CD ジャケットみたいなの消えてる。。」）: 1行のまま、左の輪をジャケットにした。**
+/// 12-02 に輪へ替えたとき、曲の顔（ジャケット）まで無くなった。行の高さは 28 のまま（格子を押し下げない）で、
+/// 輪の場所に 28×28 のジャケットを置く。
+/// - ジャケット: 曲の `artwork` を `SongArtwork` で読む（ストーリーの曲の札と同じ読み方・同じ控え。新しい通信先は無い）。
+///   角は曲を選ぶ画面の 48・角 8（`SongPickerView.artworkRadius`）と同じ割合（辺の 1/6）。
+///   読んでいる間・読めない・入っていないときは、同じ大きさの ♪ の四角（`SongStickerPainter.fallbackNote` の決まり）。
+///   先に同じ枠を置くので、読み終えても形は飛ばない
+/// - 再生の印: ジャケットの中央に、ガラスの丸（`jpGlass`・黒 55%）と白の ▶（再生中は ⏸）。
+///   **ジャケットは写真なので、上に置く印は白**（真鍮は置かない）
+/// - 試聴の進み（再生中だけ）: ジャケットの外を 1pt 空けて回る線。下地は真鍮 28% の 1pt、進みは真鍮 2pt・端は丸め・
+///   12 時から時計回り（`JacketEdge`）。**縁の外は黒地なので真鍮でよい**。線は重ねて描くだけで並びを動かさない
+///   （上下に 3pt はみ出す。上下の行とは間が空いている）。「動きを減らす」がオンなら 1 秒ごとに飛び飛びで進める
 /// - 曲名は 13pt semibold の白、歌手名は 13pt の text-3。長ければ歌手名から「…」で切る
 /// - 右の「Apple Music で聴く ↗」（審査の決まり 5.2.5・`AppleMusicLink`）。押せる範囲は 44
 /// - 大きな文字の設定では、リンクを曲の下の行へ送る（曲名を潰さない）
-/// - 再生中: ⏸ にし、輪が 30 秒の試聴の進みに合わせて満ちる（下地の輪は真鍮 28%・進みは真鍮 2pt・
-///   端は丸め・12時から時計回り）。「動きを減らす」がオンなら 1 秒ごとに飛び飛びで進める
-/// - 色はすべて真鍮 `WebTheme.accent`（新しい色を作らない）
 ///
 /// 行の見た目の高さは 28pt で、押せる範囲は**範囲の形だけ** 44pt へ広げる（負の余白で並びを動かさない・
-/// 2026-10-21 判断と同じ）。上下の行（ひとこと・旅の記録の札）とは間を空けてあり、押す範囲は重ならない
+/// 2026-10-21 判断と同じ）。**押せる範囲は行の左側（ジャケット・曲名・歌手名）ぜんぶ**。
+/// 上下の行（ひとこと・旅の記録の札）とは間を空けてあり、押す範囲は重ならない
 ///
 /// **再生器の見張りはこの行の中だけ。** 画面に持たせると、再生・一時停止の
 /// たびにマイページ全体（格子まで）が描き直される。進みも `@Published` にせず、
@@ -23,6 +33,8 @@ import SwiftUI
 ///
 /// **2026-10-28 判断（owner「音楽再生しながらスクロールすると重い」）: 見えていない間は時計を止める。**
 /// 見えているか（`onAppear`/`onDisappear` と、スクロールの見えている枠に掛かっているか）で止める
+///
+/// 人のプロフィール（`UserProfileView`）には BGM の行が無い（2026-12-05 に確かめた）。出すときはこの行を使う
 struct ProfileBgmLine: View {
 
     let song: Photo.Song
@@ -32,16 +44,23 @@ struct ProfileBgmLine: View {
     /// 行の見た目の高さ（模型の1行）と、押せる範囲を 44 にする上下の広げ幅
     nonisolated static let rowHeight: CGFloat = 28
     nonisolated static var tapSlack: CGFloat { max(0, (WebTheme.minTapTarget - rowHeight) / 2) }
-    /// 再生の輪の見た目の辺と、▶ ⏸ の大きさ
-    nonisolated static let ringSide: CGFloat = 22
-    nonisolated static let playIconSize: CGFloat = 9
-    /// 止まっているときの輪・再生中の下地の輪の太さ（1px）
+    /// ジャケットの辺（行の高さと同じ 28）と角（曲を選ぶ画面の 48・角 8 と同じ割合）
+    nonisolated static let artworkSide: CGFloat = rowHeight
+    nonisolated static var artworkRadius: CGFloat {
+        artworkSide * SongPickerView.artworkRadius / SongPickerView.artworkSize
+    }
+    /// ジャケットの上の再生の印: ガラスの丸の辺と、▶ ⏸ の大きさ
+    nonisolated static let badgeSide: CGFloat = 16
+    nonisolated static let playIconSize: CGFloat = 8
+    /// 再生中の下地の線の太さ（1px）と濃さ（真鍮 28%）
     nonisolated static let ringLineWidth: CGFloat = JPStroke.hairline
+    nonisolated static let ringTrackOpacity: Double = 0.28
     /// 再生中の進みの太さ（2pt）
     nonisolated static let progressLineWidth: CGFloat = JPStroke.emphasis
-    /// 再生中の下地の輪の濃さ（真鍮 28%）
-    nonisolated static let ringTrackOpacity: Double = 0.28
-    /// 輪・曲名・歌手名の間（模型の gap 6）
+    /// 進みの線とジャケットの間（黒地の 1pt）。線はジャケットの外 3pt（間 1＋線 2）まで出る
+    nonisolated static let progressGap: CGFloat = 1
+    /// ジャケットと曲名の間（進みの線がはみ出す 3pt の外に 5pt 残す）と、曲名と歌手名の間（模型の gap 6）
+    nonisolated static let artworkSpacing: CGFloat = JPSpace.xs
     nonisolated static let spacing: CGFloat = 6
     /// 進みを読み直す間隔（秒）。ふだんは 0.1 秒、「動きを減らす」がオンなら 1 秒ごとに飛び飛び
     nonisolated static let progressInterval: Double = 0.1
@@ -54,6 +73,8 @@ struct ProfileBgmLine: View {
     @State private var appeared = false
     /// スクロールの見えている枠に掛かっているか。**境目をまたいだときだけ**書き換わる（送るたびではない）
     @State private var inViewport = true
+    /// 読んだジャケットと、どの URL の絵か（曲が替わった直後に前の曲の絵を出さない・`SongStickerPainter.Art`）
+    @State private var loadedArtwork: SongStickerPainter.LoadedArtwork?
 
     var body: some View {
         if typeSize.isAccessibilitySize {
@@ -71,25 +92,27 @@ struct ProfileBgmLine: View {
         }
     }
 
-    /// 輪・曲名・歌手名をまとめた再生のボタン（押せる高さ 44）
+    /// ジャケット・曲名・歌手名をまとめた再生のボタン（押せる高さ 44）
     private var playButton: some View {
         let playing = player.isPlaying(song.previewURL)
         return Button {
             player.toggle(song.previewURL, song: song)
         } label: {
-            HStack(spacing: Self.spacing) {
-                playRing(playing: playing)
+            HStack(spacing: Self.artworkSpacing) {
+                jacket(playing: playing)
                     .accessibilityHidden(true)
-                Text(song.title)
-                    .font(JPFont.footnote.weight(.semibold))
-                    .foregroundStyle(WebTheme.text)
-                    .lineLimit(1)
-                    .layoutPriority(1)
-                if let artist = ProfileSongLine.artist(song) {
-                    Text(artist)
-                        .font(JPFont.footnote)
-                        .foregroundStyle(WebTheme.text3)
+                HStack(spacing: Self.spacing) {
+                    Text(song.title)
+                        .font(JPFont.footnote.weight(.semibold))
+                        .foregroundStyle(WebTheme.text)
                         .lineLimit(1)
+                        .layoutPriority(1)
+                    if let artist = ProfileSongLine.artist(song) {
+                        Text(artist)
+                            .font(JPFont.footnote)
+                            .foregroundStyle(WebTheme.text3)
+                            .lineLimit(1)
+                    }
                 }
             }
             .truncationMode(.tail)
@@ -109,22 +132,63 @@ struct ProfileBgmLine: View {
         .onGeometryChange(for: Bool.self) { proxy in
             Self.isInViewport(size: proxy.size, visibleBounds: proxy.bounds(of: .scrollView))
         } action: { inViewport = $0 }
+        // ジャケットは曲の `artwork` が替わったときだけ読む（控えにあればすぐ出す）
+        .task(id: song.artwork) { await loadArtwork() }
     }
 
-    /// 見た目 22pt の真鍮の輪と ▶ ⏸。鳴っている間だけ `TimelineView` で進みを読み直す
-    /// （止まっている間は読みに行かない）
-    @ViewBuilder
-    private func playRing(playing: Bool) -> some View {
-        if playing {
-            TimelineView(.animation(minimumInterval: reduceMotion ? Self.reducedProgressInterval
-                                                                  : Self.progressInterval,
-                                    paused: Self.progressTicksPerSecond(playing: true, appeared: appeared,
-                                                                        inViewport: inViewport,
-                                                                        reduceMotion: reduceMotion) == 0)) { _ in
-                ring(playing: true, progress: player.previewProgress(for: song.previewURL))
+    /// 28×28 のジャケットと、上の ▶ ⏸。再生中は縁の外に試聴の進み
+    private func jacket(playing: Bool) -> some View {
+        ZStack {
+            if let image = shownArtwork {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+            } else {
+                // 読んでいる間・読めない・入っていない: 同じ大きさの ♪ の四角（ストーリーの曲の札と同じ決まり）
+                WebTheme.surface7
+                Text(SongStickerPainter.fallbackNote)
+                    .font(.system(size: Self.artworkSide * SongStickerPainter.fallbackNoteScale, weight: .semibold))
+                    .foregroundStyle(Color.white.opacity(SongStickerPainter.fallbackNoteOpacity))
             }
-        } else {
-            ring(playing: false, progress: 0)
+        }
+        .frame(width: Self.artworkSide, height: Self.artworkSide)
+        .clipShape(RoundedRectangle(cornerRadius: Self.artworkRadius))
+        .overlay {
+            // ジャケットは写真なので、印は白（ガラスの丸の上）
+            Image(systemName: ProfileSongLine.playSymbol(isPlaying: playing))
+                .font(.system(size: Self.playIconSize, weight: .bold))
+                .foregroundStyle(.white)
+                .frame(width: Self.badgeSide, height: Self.badgeSide)
+                .jpGlass(in: Circle())
+        }
+        .overlay {
+            if playing { progressEdge }
+        }
+    }
+
+    /// 今の曲の絵（この曲の URL で読んだ絵か、控えにある絵）。無ければ nil ＝ ♪ の四角
+    private var shownArtwork: UIImage? {
+        SongStickerPainter.Art(song: song, loaded: loadedArtwork).artwork ?? SongArtwork.cached(song)
+    }
+
+    private func loadArtwork() async {
+        guard let url = song.artwork else { loadedArtwork = nil; return }
+        if let hit = SongArtwork.cached(song) {
+            loadedArtwork = .init(url: url, image: hit)
+            return
+        }
+        guard let image = await SongArtwork.load(song), !Task.isCancelled else { return }
+        loadedArtwork = .init(url: url, image: image)
+    }
+
+    /// 再生中の進みの線。鳴っている間だけ `TimelineView` で進みを読み直す（止まっている間は読みに行かない）
+    private var progressEdge: some View {
+        TimelineView(.animation(minimumInterval: reduceMotion ? Self.reducedProgressInterval
+                                                              : Self.progressInterval,
+                                paused: Self.progressTicksPerSecond(playing: true, appeared: appeared,
+                                                                    inViewport: inViewport,
+                                                                    reduceMotion: reduceMotion) == 0)) { _ in
+            edge(progress: player.previewProgress(for: song.previewURL))
         }
     }
 
@@ -145,27 +209,49 @@ struct ProfileBgmLine: View {
             && visible.maxX > 0 && visible.minX < size.width
     }
 
-    private func ring(playing: Bool, progress: Double) -> some View {
-        ZStack {
-            Circle()
-                .strokeBorder(ProfileSongLine.brass.opacity(playing ? Self.ringTrackOpacity : 1),
-                              lineWidth: Self.ringLineWidth)
-            if playing {
-                // 12時から時計回り（-90°）。2pt の線が輪の内側に収まるよう 1pt 内へ寄せる
-                Circle()
-                    .trim(from: 0, to: progress)
-                    .stroke(ProfileSongLine.brass,
-                            style: StrokeStyle(lineWidth: Self.progressLineWidth, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                    .padding(Self.progressLineWidth / 2)
-            }
-            Image(systemName: ProfileSongLine.playSymbol(isPlaying: playing))
-                .font(.system(size: Self.playIconSize, weight: .semibold))
-                .foregroundStyle(ProfileSongLine.brass)
+    /// ジャケットの外を回る線（下地の真鍮 28% と、進みの真鍮 2pt）。線の中心はジャケットの外 `progressGap + 線の半分`
+    private func edge(progress: Double) -> some View {
+        let center = Self.progressGap + Self.progressLineWidth / 2
+        let shape = JacketEdge(cornerRadius: Self.artworkRadius + center)
+        return ZStack {
+            shape
+                .stroke(ProfileSongLine.brass.opacity(Self.ringTrackOpacity), lineWidth: Self.ringLineWidth)
+            shape
+                .trim(from: 0, to: progress)
+                .stroke(ProfileSongLine.brass,
+                        style: StrokeStyle(lineWidth: Self.progressLineWidth, lineCap: .round))
         }
-        .frame(width: Self.ringSide, height: Self.ringSide)
+        .padding(-center)
+        .allowsHitTesting(false)
         // 進みは飛び飛びでよい（間隔ごとに描き直すだけ。アニメーションを付けない）
         .animation(nil, value: progress)
+    }
+}
+
+/// ジャケットの縁を回る角丸の四角。**12 時（上の辺の真ん中）から時計回り**に描く
+/// （`trim` の 0 を 12 時にするため。`RoundedRectangle` の線は 12 時から始まらない）
+struct JacketEdge: Shape {
+    var cornerRadius: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        let r = max(0, min(cornerRadius, rect.width / 2, rect.height / 2))
+        var path = Path()
+        path.move(to: CGPoint(x: rect.midX, y: rect.minY))
+        // SwiftUI の座標は下向きなので、`clockwise: false` が画面では時計回り
+        path.addLine(to: CGPoint(x: rect.maxX - r, y: rect.minY))
+        path.addArc(center: CGPoint(x: rect.maxX - r, y: rect.minY + r), radius: r,
+                    startAngle: .degrees(-90), endAngle: .degrees(0), clockwise: false)
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY - r))
+        path.addArc(center: CGPoint(x: rect.maxX - r, y: rect.maxY - r), radius: r,
+                    startAngle: .degrees(0), endAngle: .degrees(90), clockwise: false)
+        path.addLine(to: CGPoint(x: rect.minX + r, y: rect.maxY))
+        path.addArc(center: CGPoint(x: rect.minX + r, y: rect.maxY - r), radius: r,
+                    startAngle: .degrees(90), endAngle: .degrees(180), clockwise: false)
+        path.addLine(to: CGPoint(x: rect.minX, y: rect.minY + r))
+        path.addArc(center: CGPoint(x: rect.minX + r, y: rect.minY + r), radius: r,
+                    startAngle: .degrees(180), endAngle: .degrees(270), clockwise: false)
+        path.closeSubpath()
+        return path
     }
 }
 

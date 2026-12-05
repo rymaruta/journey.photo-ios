@@ -23,11 +23,12 @@ final class ProfileGridFirstTests: XCTestCase {
         XCTAssertTrue(ProfileSections.showsHighlights(loaded: true, count: 1))
     }
 
-    /// 🔴 BGM は1行（見た目 28）。押せる範囲は形だけ 44 へ広げる（並びの高さは 28 のまま）
+    /// 🔴 BGM は1行（見た目 28）。押せる範囲は形だけ 44 へ広げる（並びの高さは 28 のまま）。
+    /// 2026-12-05: 左はジャケット 28（行の高さと同じ。行を高くしない）
     func testBgmIsOneLine() {
         XCTAssertEqual(ProfileBgmLine.rowHeight, 28)
         XCTAssertEqual(ProfileBgmLine.rowHeight + ProfileBgmLine.tapSlack * 2, WebTheme.minTapTarget, accuracy: 0.001)
-        XCTAssertLessThanOrEqual(ProfileBgmLine.ringSide, ProfileBgmLine.rowHeight)
+        XCTAssertEqual(ProfileBgmLine.artworkSide, ProfileBgmLine.rowHeight, "ジャケットが行の高さ 28 とずれる（格子を押し下げる）")
     }
 
     /// 🔴 旅の記録と行った県は高さ 64 の札1枚（前は節と札で約 170pt）

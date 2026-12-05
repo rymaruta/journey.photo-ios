@@ -91,8 +91,9 @@ enum SongArtwork {
         return cache.object(forKey: url.absoluteString as NSString)?.image
     }
 
+    /// 見本の表示（`StoreDemo`）の間は読まない（♪ の四角。見本の間はジャケットを外へ読みに行かない決まり）
     static func load(_ song: Photo.Song?) async -> UIImage? {
-        guard let song, let url = SongSticker.artworkURL(song) else { return nil }
+        guard let song, let url = SongSticker.artworkURL(song), StoreDemo.allowsImage(url) else { return nil }
         if let hit = cache.object(forKey: url.absoluteString as NSString) { return hit.image }
         var request = URLRequest(url: url)
         request.timeoutInterval = 10
