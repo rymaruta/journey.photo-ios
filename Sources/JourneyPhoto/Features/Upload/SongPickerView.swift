@@ -103,7 +103,7 @@ struct SongPickerView: View {
                             .font(.system(size: playing ? 14 : 16))
                             .foregroundStyle(.white)
                     }
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .clipShape(RoundedRectangle(cornerRadius: Self.artworkRadius))
                     // 押せる広さは 48pt（44 を越える）
                     .contentShape(Rectangle())
                     .accessibilityLabel(SongPickerText.previewButtonLabel(isPlaying: playing))
@@ -144,9 +144,10 @@ struct SongPickerView: View {
         .frame(minHeight: Self.rowHeight)
     }
 
-    /// 行（板 68）・アートワーク（板 48）・「選ぶ」の見た目（板 34）
+    /// 行（板 68）・アートワーク（板 48・角 8）・「選ぶ」の見た目（板 34）
     nonisolated static let rowHeight: CGFloat = 68
     nonisolated static let artworkSize: CGFloat = 48
+    nonisolated static let artworkRadius: CGFloat = 8
     static let pickHeight: CGFloat = 34
     private func search() async {
         isSearching = true

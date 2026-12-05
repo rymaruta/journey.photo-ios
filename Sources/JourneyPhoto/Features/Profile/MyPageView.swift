@@ -820,7 +820,8 @@ struct MyPageView: View {
     ///
     /// 見た目は `ProfileBgmLine`（再生器の見張りを行の中に閉じる）。**見出しの中の1行**
     /// （2026-10-21 判断・左右の余白は見出しが持つ）。2026-12-02（札 #794・案 A）: 札をやめ、
-    /// 「(▶) 曲名 歌手名 …… Apple Music で聴く ↗」の1行にした（リンクは審査 5.2.5 のため行の右に残す）
+    /// 「(▶) 曲名 歌手名 …… Apple Music で聴く ↗」の1行にした（リンクは審査 5.2.5 のため行の右に残す）。
+    /// 2026-12-05（owner「CD ジャケットみたいなの消えてる」）: 1行のまま、左の輪をジャケット 28 にした
     @ViewBuilder
     private func bgmLine(_ profile: UserProfile) -> some View {
         // UI テストのときだけ: 曲の無い姿を撮る（`-JPPreviewNoSong`・Release では必ず false）

@@ -173,6 +173,12 @@ enum SongStickerPainter {
         }
     }
 
+    /// 読めないときの ♪ の四角の決まり（暗い灰 #2A2A2C `BrandPalette.surface7` の地に、辺の半分の大きさの白 55% の ♪）。
+    /// マイページの BGM の行（`ProfileBgmLine`）も同じ形で出す（ジャケットの代わりを画面ごとに割らない）
+    static let fallbackNote = "♪"
+    static let fallbackNoteScale = 0.5
+    static let fallbackNoteOpacity = 0.55
+
     /// ジャケット。読めないときは ♪ の四角（暗い灰の地に白 55% の ♪）
     private static func drawArtwork(_ image: UIImage?, in rect: CGRect, radius: Double, circle: Bool,
                                     unit: Double, cg: CGContext) {
@@ -185,13 +191,13 @@ enum SongStickerPainter {
             let w = image.size.width * scale, h = image.size.height * scale
             image.draw(in: CGRect(x: rect.midX - w / 2, y: rect.midY - h / 2, width: w, height: h))
         } else {
-            color(0x2A2A2C).setFill()
+            color(BrandPalette.surface7).setFill()
             shape.fill()
-            let note = "♪" as NSString
-            let size = Double(rect.height) * 0.5
+            let note = fallbackNote as NSString
+            let size = Double(rect.height) * fallbackNoteScale
             let attributes: [NSAttributedString.Key: Any] = [
                 .font: UIFont.systemFont(ofSize: size, weight: .semibold),
-                .foregroundColor: UIColor.white.withAlphaComponent(0.55),
+                .foregroundColor: UIColor.white.withAlphaComponent(fallbackNoteOpacity),
             ]
             let measured = note.size(withAttributes: attributes)
             note.draw(at: CGPoint(x: rect.midX - measured.width / 2, y: rect.midY - measured.height / 2),

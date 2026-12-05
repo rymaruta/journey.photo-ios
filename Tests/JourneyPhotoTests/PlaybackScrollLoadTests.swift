@@ -57,11 +57,11 @@ final class PlaybackScrollLoadTests: XCTestCase {
                        "枠のちょうど外（上）")
     }
 
-    /// 輪の `TimelineView` が上の計算で止まること（計算だけあって画面が使っていない、を防ぐ）
+    /// 進みの線の `TimelineView` が上の計算で止まること（計算だけあって画面が使っていない、を防ぐ）
     func testBgmRingUsesTheVisibilityToPause() async throws {
         let view = try source("Sources/JourneyPhoto/Features/Profile/ProfileBgmLine.swift")
         XCTAssertTrue(view.contains("paused: Self.progressTicksPerSecond(playing: true, appeared: appeared,"),
-                      "輪の時計が見えているかで止まらない")
+                      "進みの線の時計が見えているかで止まらない")
         XCTAssertTrue(view.contains(".onAppear { appeared = true }"))
         XCTAssertTrue(view.contains(".onDisappear { appeared = false }"))
         XCTAssertTrue(view.contains("Self.isInViewport(size: proxy.size, visibleBounds: proxy.bounds(of: .scrollView))"))

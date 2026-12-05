@@ -310,6 +310,8 @@ extension Shape {
     /// （本物の `View` の修飾子も MainActor の上で呼ばれる）
     @MainActor public func stroke<S: ShapeStyle>(_ style: S, lineWidth: Double) -> Rectangle { Rectangle() }
     @MainActor public func stroke<S: ShapeStyle>(_ style: S, style strokeStyle: StrokeStyle) -> Rectangle { Rectangle() }
+    /// 一部だけ描く（マイページの BGM のジャケットの縁を回る進み・`JacketEdge`）。本物は `Shape` の修飾子
+    @MainActor public func trim(from: Double, to: Double) -> Rectangle { Rectangle() }
 }
 /// 自由な線（旅の一冊のルート図）。本物と同じく、閉包の中で点を足していく
 public struct Path: View, Shape {
