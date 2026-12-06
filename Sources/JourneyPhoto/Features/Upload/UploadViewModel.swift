@@ -1042,6 +1042,8 @@ final class UploadViewModel: ObservableObject {
     /// 最初から入っているタグ・スポットの紐付けは本人が書いたものではないので数えない
     var hasDraft: Bool {
         !items.isEmpty || isLoadingPicked || preparingCaptures > 0 || isRestoringDraft
+            // 読めなかった写真も選んだ写真（2026-12-06・札 #793）。読めた写真が無くても、確かめずに閉じて黙って失わない
+            || !unreadableLibraryIds.isEmpty
             // 公開範囲は初期値と比べる（旅の写真から来たときは非公開で始まる。
             // 投稿し終えて片付けた画面を「書きかけ」にしない）
             || song != nil || inspired != nil || selectedAlbumId != nil || published != initialPublished || audience != .everyone
@@ -1227,7 +1229,21 @@ final class UploadViewModel: ObservableObject {
         fields.groupId = groupId
         // 開いている本人の下書き（自動の枠・控えから続きを戻したとき、その下書きの続きにする・#400）
         if restoredDraft || !draftKeys.isEmpty { fields.entryId = draftEntryId }
+        // 読めなかった写真も id で残す（開き直したときに読み直す・札 #793）
+        let unreadableIds = unreadableLibraryIds
+        fields.unreadableAssetIds = unreadableIds.isEmpty ? nil : unreadableIds
         return fields
+    }
+
+    /// 読めなかった写真の、端末の写真ライブラリの id（写真の一覧の分と、OS の写真選びの分を選んだ順に・重ねない）。
+    ///
+    /// 🔴 **下書き・書きかけ・送信の控えに残す**（2026-12-06 判断・札 #793）。前は読めた写真だけを書いていたので、
+    /// iCloud から読めなかった・時間切れの写真は、下書きに保存すると黙って消えた。OS の写真選びは
+    /// `photoLibrary: .shared()` で開くので、`itemIdentifier` は写真の一覧と同じ id（`PhotoLibrary.imageData` で読める）
+    var unreadableLibraryIds: [String] {
+        var seen = Set<String>()
+        let fromPicker = pickerItems.filter { unreadable.contains($0) }.compactMap(\.itemIdentifier)
+        return (unreadableAssets + fromPicker).filter { seen.insert($0).inserted }
     }
 
     // MARK: 自動の書きかけ・送信の控え（2026-10-16・`UploadDraftStore.Slot.auto`）
@@ -1484,7 +1500,22 @@ final class UploadViewModel: ObservableObject {
         // 本人の下書きの続き（印を戻した）なら「下書きを開いた」——保存で閉じても「置き換わります」と言わない
         restoredDraft = slot == .saved || isEntry(slot) || !draftKeys.isEmpty
         errorMessage = droppedNote
+        restoreUnreadable(draft.unreadableAssetIds ?? [], note: droppedNote)
         return true
+    }
+
+    /// 下書きに残した読めなかった写真を戻して、**すぐ読み直す**（2026-12-06 判断・札 #793）。
+    /// 読み直せなければ、読み込みと同じく「n枚は読み込めませんでした」と「もう一度読み込む」が出る（`readLibraryAssets`）。
+    /// 届いたか分からない写真を外した知らせ（`note`）があるときは、その知らせを読み込みで消さないよう自動では読まず、
+    /// 枚数を添えて「もう一度読み込む」に任せる
+    private func restoreUnreadable(_ ids: [String], note: String?) {
+        guard !ids.isEmpty else { return }
+        unreadableAssets = ids
+        guard let note else {
+            Task { [weak self] in await self?.loadLibraryAssets(ids, retrying: true) }
+            return
+        }
+        errorMessage = note + L("読み込めなかった写真が\(ids.count)枚あります。", " \(ids.count) photo(s) couldn\u{2019}t be loaded.")
     }
 
     private func isSend(_ slot: UploadDraftStore.Slot) -> Bool {
