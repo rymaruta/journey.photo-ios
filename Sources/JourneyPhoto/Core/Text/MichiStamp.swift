@@ -482,7 +482,10 @@ enum MichiStampText {
     static var section: String { L("道の駅", "Roadside stations") }
     static var national: String { L("全国", "All Japan") }
     /// 「3 / 21」。区切りの空白は細い空白（U+2009）。県の頁の見出しと全国のタイル（北海道の「12 / 128」が幅 44 に収まる）でそろえる
-    static func count(_ have: Int, _ total: Int) -> String { "\(have)\u{2009}/\u{2009}\(total)" }
+    /// 全国の「7 / 1,234」は桁を区切る（板の書き方・`PassExchange.grouped`。2026-12-06 判断: 画面写真で「1234」だった）
+    static func count(_ have: Int, _ total: Int) -> String {
+        "\(PassExchange.grouped(have))\u{2009}/\u{2009}\(PassExchange.grouped(total))"
+    }
     /// 「3 / 21 駅」（英語は「3 / 21」。単位の後ろに空白を残さない）
     static func countWithUnit(_ have: Int, _ total: Int) -> String {
         L("\(count(have, total)) 駅", count(have, total))

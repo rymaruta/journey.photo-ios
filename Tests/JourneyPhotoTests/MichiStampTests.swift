@@ -392,6 +392,7 @@ final class MichiStampTests: XCTestCase {
     /// 「3 / 21」の区切りは細い空白（見出しとタイルでそろえる）。単位の後ろに空白を残さない
     func testCountTextSeparatorsAndUnit() {
         XCTAssertEqual(MichiStampText.count(12, 128), "12\u{2009}/\u{2009}128")
+        XCTAssertEqual(MichiStampText.count(7, 1234), "7\u{2009}/\u{2009}1,234", "全国の数は桁を区切る")
         let withUnit = MichiStampText.countWithUnit(3, 21)
         XCTAssertTrue(withUnit.hasPrefix(MichiStampText.count(3, 21)))
         XCTAssertFalse(withUnit.hasSuffix(" "))
