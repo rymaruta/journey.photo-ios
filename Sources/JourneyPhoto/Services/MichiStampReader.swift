@@ -7,13 +7,18 @@ import Vision
 ///
 /// **端末の中だけで読む**（Apple の Vision の字の読み取り・費用0円・写真をどこにも送らない）。
 /// 読んだ字から駅を決めるのは `MichiStampMatcher`（Linux の試験で確かめる）。ここは画像を読み、字を読み、切り出すだけ。
-/// - 読むのは長い辺 2048 画素に縮めた画像（向きは焼き込む・HDR は SDR に）。スタンプの字が十分に読める大きさ
+/// - **2段で読む**（2026-12-06 確かめ役の指摘: 投稿のたびに全部の写真を大きく読まない）。先に長い辺 1024 画素の小さな画像で
+///   下読みし、「道の駅」「駅」の字か駅の名前らしい行があった写真だけを、長い辺 2048 画素で読み直す
+///   （`MichiStampMatcher.worthReading`）。下読みに `.fast` を使わないのは、速い読み取りが日本語を読まないため
+///   （Vision の速い読み取りはローマ字の言葉だけ。日本語は精度の高い読み取りだけが読む）。小さな画像で画素を4分の1にして速くする
+/// - 向きは焼き込む・HDR は SDR に
 /// - 切り出した絵と縮めた写真は、`ImagePreparer` と同じ関所（EXIF・位置を落とす）を通した JPEG
 /// - 重いので、呼ぶ側が画面の処理の外（`Task.detached`）で呼ぶ
 enum MichiStampReader {
 
-    /// 読む画像の長い辺（画素）
+    /// 読む画像の長い辺（画素）と、下読みの長い辺
     static let readPixels = 2048
+    static let quickPixels = 1024
 
     /// 1枚を読んだ答え
     struct Result: Sendable {
@@ -27,8 +32,14 @@ enum MichiStampReader {
     /// 写真のデータを読む。画像として読めなければ nil
     static func read(_ data: Data, near: [Photo.Coords], day: String?, stations: MichiStations) -> Result? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil), CGImageSourceGetCount(source) > 0,
-              let image = ImagePreparer.downsampledImage(source: source, maxPixelSize: readPixels) else { return nil }
-        let lines = (try? recognize(image)) ?? []
+              let quick = ImagePreparer.downsampledImage(source: source, maxPixelSize: quickPixels) else { return nil }
+        // 下読み: スタンプらしい行が無ければ、ここで終わる（大きく読まない）
+        let quickLines = (try? recognize(quick)) ?? []
+        guard MichiStampMatcher.worthReading(quickLines, stations: stations) else {
+            return Result(finds: [], stamps: [], photo: nil)
+        }
+        guard let image = ImagePreparer.downsampledImage(source: source, maxPixelSize: readPixels) else { return nil }
+        let lines = (try? recognize(image)) ?? quickLines
         let finds = MichiStampMatcher.find(lines: lines, stations: stations, near: near, day: day)
         guard !finds.isEmpty else { return Result(finds: [], stamps: [], photo: nil) }
         let size = CGSize(width: image.width, height: image.height)

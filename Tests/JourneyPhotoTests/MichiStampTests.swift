@@ -361,6 +361,111 @@ final class MichiStampTests: XCTestCase {
         XCTAssertThrowsError(try store.press([.init(stationId: "Q2", day: nil, photoId: nil, stamp: nil, photo: nil)]))
     }
 
+    // MARK: - 確かめ役の指摘（2026-12-06）
+
+    /// 「読めませんでした」だけの回は、投稿のあとには聞かない
+    func testUnreadOnlyIsNotAskedAfterPost() {
+        let unread = MichiStampFind(kind: .unread(candidates: [Self.narusawa]), box: .zero)
+        XCTAssertFalse(MichiStampAsk.asksAfterPost([unread, unread]))
+        XCTAssertTrue(MichiStampAsk.asksAfterPost([unread, read(Self.fujiyoshida)]))
+        XCTAssertFalse(MichiStampAsk.asksAfterPost([]))
+    }
+
+    /// 下読み: スタンプらしい行（「道の駅」「駅」、駅の名前）が無ければ大きく読まない
+    func testQuickPassDecidesWhetherToReadClosely() {
+        XCTAssertFalse(MichiStampMatcher.worthReading([], stations: Self.stations))
+        XCTAssertFalse(MichiStampMatcher.worthReading([Self.line("ぶどう狩り 1kg 1,200円")], stations: Self.stations))
+        XCTAssertTrue(MichiStampMatcher.worthReading([Self.line("道の駅")], stations: Self.stations))
+        XCTAssertTrue(MichiStampMatcher.worthReading([Self.line("駅スタンプ")], stations: Self.stations))
+        XCTAssertTrue(MichiStampMatcher.worthReading([Self.line("なるさわ")], stations: Self.stations))
+    }
+
+    /// 画面の数は表にある駅だけ（表を作り直して消えた駅の記録は数えない）
+    func testCountsOnlyStationsInTheTable() {
+        var ledger = MichiStampLedger()
+        ledger.press(MichiStampRecord(stationId: "Q1", day: nil, pressedAt: Date(timeIntervalSince1970: 1)))
+        ledger.press(MichiStampRecord(stationId: "gone", day: nil, pressedAt: Date(timeIntervalSince1970: 2)))
+        XCTAssertEqual(ledger.known(Self.stations).map(\.stationId), ["Q1"])
+        XCTAssertEqual(ledger.prefectures(stations: Self.stations), ["山梨県"])
+    }
+
+    /// 「3 / 21」の区切りは細い空白（見出しとタイルでそろえる）。単位の後ろに空白を残さない
+    func testCountTextSeparatorsAndUnit() {
+        XCTAssertEqual(MichiStampText.count(12, 128), "12\u{2009}/\u{2009}128")
+        let withUnit = MichiStampText.countWithUnit(3, 21)
+        XCTAssertTrue(withUnit.hasPrefix(MichiStampText.count(3, 21)))
+        XCTAssertFalse(withUnit.hasSuffix(" "))
+        XCTAssertTrue(MichiStampText.credit(listAsOf: nil).contains("国土交通省『道の駅』一覧"))
+    }
+
+    /// 全国の頁のタイルは、幅 375 の画面でも 44pt 以上。縦の中心どうしは 50pt
+    @MainActor
+    func testNationalTilesAreTappable() {
+        XCTAssertGreaterThanOrEqual(MichiNationalPage.tileWidth(pageWidth: 375), 44)
+        XCTAssertGreaterThanOrEqual(MichiNationalPage.tileHeight, 44)
+        XCTAssertGreaterThanOrEqual(MichiNationalPage.tileHeight + MichiNationalPage.gap, 50)
+        XCTAssertEqual(Set(MichiNationalPage.tiles.keys), Set(RegionList.prefectures), "タイルに無い県がある")
+    }
+
+    /// 押す動きをする枠は、見えないところから始める（出た一瞬に全部見えてから消える、ちらつきを出さない）
+    @MainActor
+    func testLandingStartsHidden() {
+        XCTAssertEqual(MichiFrameCell.initialReveal(landingDelay: 0, hasRecord: true), 0)
+        XCTAssertEqual(MichiFrameCell.initialReveal(landingDelay: nil, hasRecord: true), 1)
+        XCTAssertEqual(MichiFrameCell.initialReveal(landingDelay: 0.2, hasRecord: false), 1)
+    }
+
+    private func item(_ id: Int, source: Int, _ find: MichiStampFind) -> MichiStampPromptCenter.Item {
+        MichiStampPromptCenter.Item(id: id, source: source, find: find, stamp: nil, photo: nil, day: nil, photoId: nil, near: [])
+    }
+
+    /// 続けて投稿したら、同じ人の待ちはつないで1つにする（1回目を消さない）。同じ駅の2つ目は聞かない
+    @MainActor
+    func testPendingOffersAreMergedForTheSamePerson() {
+        let center = MichiStampPromptCenter()
+        center.noteUser("user-a")
+        center.enqueue(.init(ownerId: "user-a", posted: true, items: [item(0, source: 0, read(Self.fujiyoshida))]))
+        center.enqueue(.init(ownerId: "user-a", posted: true, items: [item(0, source: 0, read(Self.narusawa)),
+                                                                     item(1, source: 1, read(Self.fujiyoshida))]))
+        XCTAssertEqual(center.requests, 2)
+        let offer = center.consume(for: "user-a")
+        XCTAssertEqual(offer?.items.compactMap { $0.find.station?.id }, ["Q1", "Q2"])
+        XCTAssertEqual(offer?.items.map(\.id), [0, 1])
+        XCTAssertEqual(offer?.items.map(\.source), [0, 1], "2回目の写真の番号を付け直す")
+        XCTAssertNil(center.consume(for: "user-a"), "1回だけ受け取る")
+    }
+
+    /// 人を替えたら待ちを捨てる。別の人の分は入れない
+    @MainActor
+    func testSwitchingPersonDropsPending() {
+        let center = MichiStampPromptCenter()
+        center.noteUser("user-a")
+        center.enqueue(.init(ownerId: "user-a", posted: true, items: [item(0, source: 0, read(Self.fujiyoshida))]))
+        center.noteUser("user-b")
+        XCTAssertNil(center.consume(for: "user-a"))
+        XCTAssertNil(center.consume(for: "user-b"))
+        center.enqueue(.init(ownerId: "user-a", posted: true, items: [item(0, source: 0, read(Self.fujiyoshida))]))
+        XCTAssertNil(center.consume(for: "user-b"), "前の人の写真を次の人に出した")
+    }
+
+    /// 「今回は押さない」を選んだ駅は、人ごとに端末に覚える（読み直しても残る・別の人には無い）
+    @MainActor
+    func testSkippedStationsAreRememberedPerPerson() throws {
+        let root = try temporaryRoot()
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "michi-\(UUID().uuidString)"))
+        let store = MichiStampStore(root: root, defaults: defaults)
+        store.use(userId: "user-a")
+        store.skip(["Q1", "Q2"])
+        let again = MichiStampStore(root: root, defaults: defaults)
+        again.use(userId: "user-a")
+        XCTAssertEqual(again.skipped, ["Q1", "Q2"])
+        again.use(userId: "user-b")
+        XCTAssertTrue(again.skipped.isEmpty)
+        MichiStampStore.removeData(for: "user-a", root: root, defaults: defaults)
+        again.use(userId: "user-a")
+        XCTAssertTrue(again.skipped.isEmpty)
+    }
+
     // MARK: - 言葉の決まり
 
     /// 中黒で区切らない。「公式」「捨てる」「撮りどき」「台帳」を画面に出さない（CLAUDE.md・案の頁の決まり）

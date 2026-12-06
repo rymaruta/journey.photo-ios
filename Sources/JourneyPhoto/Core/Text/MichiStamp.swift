@@ -167,6 +167,11 @@ struct MichiStampLedger: Codable, Equatable, Sendable {
         return RegionList.prefectures.filter { have.contains($0) }
     }
 
+    /// 表にある駅の記録だけ（表を作り直して消えた駅は数えない）
+    func known(_ stations: MichiStations) -> [MichiStampRecord] {
+        records.filter { stations.station($0.stationId) != nil }
+    }
+
     /// 最近押したもの（新しい順）
     func recent(_ count: Int) -> [MichiStampRecord] {
         Array(records.sorted { $0.pressedAt > $1.pressedAt }.prefix(count))
@@ -335,6 +340,15 @@ enum MichiStampMatcher {
         }
     }
 
+    /// 速い下読み（縮めた画像）の行に、スタンプらしい行があるか。無ければ精度の高い読み取りをしない
+    /// （投稿のたびに全部の写真を大きく読まない・2026-12-06 確かめ役の指摘）。「道の駅」「駅」の字か、駅の名前らしい行
+    static func worthReading(_ lines: [MichiOCRLine], stations: MichiStations) -> Bool {
+        guard !lines.isEmpty else { return false }
+        if lines.contains(where: { $0.texts.contains { mentionsMichi($0) || $0.contains("駅") } }) { return true }
+        let keyed = stations.all.map { (station: $0, key: key($0.name)) }.filter { $0.key.count >= 2 }
+        return lines.contains { bestMatch($0, keyed: keyed) != nil }
+    }
+
     private struct Hit {
         let stations: [MichiStation]
         let key: String
@@ -412,6 +426,12 @@ enum MichiStampAsk {
         return out
     }
 
+    /// 投稿のあとに聞くか: 字で決まった駅が1つでもあるとき。「読めませんでした」だけの回は聞かない
+    /// （頁から撮ったときは、撮ったのは押したいからなので聞く）
+    static func asksAfterPost(_ finds: [MichiStampFind]) -> Bool {
+        finds.contains { $0.station != nil }
+    }
+
     /// 押す駅（聞いたスタンプの並び。読めて決まった駅か、選んだ駅）。決まらない行・もう押してある駅・同じ駅の2つ目は飛ばす
     /// - Parameters:
     ///   - finds: 聞いたスタンプ
@@ -461,8 +481,21 @@ enum MichiStampText {
     /// 段の名前（スタンプ帳の中の紙の段・台帳の頁の上の題）
     static var section: String { L("道の駅", "Roadside stations") }
     static var national: String { L("全国", "All Japan") }
-    static var stationUnit: String { L("駅", "") }
-    static func count(_ have: Int, _ total: Int) -> String { "\(have) / \(total)" }
+    /// 「3 / 21」。区切りの空白は細い空白（U+2009）。県の頁の見出しと全国のタイル（北海道の「12 / 128」が幅 44 に収まる）でそろえる
+    static func count(_ have: Int, _ total: Int) -> String { "\(have)\u{2009}/\u{2009}\(total)" }
+    /// 「3 / 21 駅」（英語は「3 / 21」。単位の後ろに空白を残さない）
+    static func countWithUnit(_ have: Int, _ total: Int) -> String {
+        L("\(count(have, total)) 駅", count(have, total))
+    }
+    static var prefectureList: String { L("県の一覧", "Prefectures") }
+    static var map: String { L("地図", "Map") }
+    static var mapTitle: String { L("行った道の駅", "Stations you visited") }
+    static func visitedCount(_ count: Int) -> String { L("行った \(count)", "Visited \(count)") }
+    static func notYetCount(_ count: Int) -> String { L("まだ \(count)", "Not yet \(count)") }
+    static var mapEmpty: String {
+        L("まだ行った道の駅はありません。スタンプを押すと、ここに点が立ちます",
+          "No stations yet. Stamps you add show up here as dots")
+    }
     static func stations(_ count: Int) -> String { L("\(count)駅", count == 1 ? "1 station" : "\(count) stations") }
     static func prefectures(_ count: Int) -> String { L("\(count)県", count == 1 ? "1 prefecture" : "\(count) prefectures") }
     /// 入口の紙の段の説明
@@ -479,7 +512,7 @@ enum MichiStampText {
     /// 全国の頁の下の出典
     static func credit(listAsOf: String?) -> String {
         let date = listAsOf.map { L("（\($0)現在）", " (as of \($0))") } ?? ""
-        return L("駅の一覧: 国土交通省「「道の駅」一覧」\(date)を加工して作成。位置: Wikidata（CC0）",
+        return L("駅の一覧: 国土交通省『道の駅』一覧\(date)を加工して作成。位置: Wikidata（CC0）",
                  "Station list: adapted from the MLIT roadside station list\(date). Locations: Wikidata (CC0)")
     }
     static var emptyHint: String {

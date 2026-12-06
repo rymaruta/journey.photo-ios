@@ -391,6 +391,30 @@ enum PreviewSession {
     /// 端末には書かない（`MichiStampStore.useSample`）。枠の絵は持たず、見本の印で描く。Release では必ず nil
     static let michiStampsKey = "JPPreviewMichiStamps"
 
+    /// UI テストで投稿のあとの「スタンプが写っています」を出す（Debug のみ・札 #829）。`-JPPreviewMichiPrompt YES`。
+    /// 読めた1つと読めなかった1つ（候補は近くの駅）。絵は持たない。Release では必ず nil
+    static let michiPromptKey = "JPPreviewMichiPrompt"
+
+    @MainActor
+    static func michiPromptSample(ownerId: String?) -> MichiStampPromptCenter.Offer? {
+        #if DEBUG
+        guard let ownerId, userId != nil, UserDefaults.standard.bool(forKey: michiPromptKey) else { return nil }
+        let stations = MichiStations.bundled.stations(in: "山梨県")
+        guard stations.count > 3 else { return nil }
+        let near = [stations[1].coords]
+        let read = MichiStampPromptCenter.Item(id: 0, source: 0, find: MichiStampFind(kind: .read(stations[1]), box: .zero),
+                                               stamp: nil, photo: nil, day: "2026-11-03", photoId: nil, near: near)
+        let unread = MichiStampPromptCenter.Item(
+            id: 1, source: 0,
+            find: MichiStampFind(kind: .unread(candidates: MichiStampMatcher.candidates(
+                near: near, day: "2026-11-03", stations: .bundled, excluding: [stations[1].id])), box: .zero),
+            stamp: nil, photo: nil, day: "2026-11-03", photoId: nil, near: near)
+        return MichiStampPromptCenter.Offer(ownerId: ownerId, posted: true, items: [read, unread])
+        #else
+        return nil
+        #endif
+    }
+
     static var michiStampSample: MichiStampLedger? {
         #if DEBUG
         guard userId != nil, UserDefaults.standard.bool(forKey: michiStampsKey) else { return nil }

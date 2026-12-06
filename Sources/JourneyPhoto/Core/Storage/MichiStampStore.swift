@@ -23,14 +23,18 @@ final class MichiStampStore: ObservableObject {
 
     private let root: URL
     private let fileManager: FileManager
+    private let defaults: UserDefaults
+    /// 投稿のあとに「今回は押さない」を選んだ駅（もう聞かない・人ごと・端末だけ）
+    @Published private(set) var skipped: Set<String> = []
 
     static let ledgerName = "ledger.json"
     /// 切り出した絵の一辺と、撮った写真の長い辺（画素）
     nonisolated static let stampPixels: CGFloat = 640
     nonisolated static let photoPixels: CGFloat = 1600
 
-    init(root: URL? = nil, fileManager: FileManager = .default) {
+    init(root: URL? = nil, fileManager: FileManager = .default, defaults: UserDefaults = .standard) {
         self.fileManager = fileManager
+        self.defaults = defaults
         self.root = root ?? Self.defaultRoot(fileManager)
     }
 
@@ -46,8 +50,10 @@ final class MichiStampStore: ObservableObject {
     private var directory: URL? { userId.map { Self.directory(root: root, userId: $0) } }
 
     /// 退会した人の台帳と絵を消す（`AccountLocalData`）
-    static func removeData(for userId: String, root: URL? = nil, fileManager: FileManager = .default) {
+    static func removeData(for userId: String, root: URL? = nil, fileManager: FileManager = .default,
+                           defaults: UserDefaults = .standard) {
         guard !userId.isEmpty else { return }
+        defaults.removeObject(forKey: skippedKey(userId))
         try? fileManager.removeItem(at: directory(root: root ?? defaultRoot(fileManager), userId: userId))
         if shared.userId == userId { shared.use(userId: nil) }
     }
@@ -66,6 +72,7 @@ final class MichiStampStore: ObservableObject {
     /// 端末から読み直す
     func reload() {
         readFailed = false
+        skipped = userId.map { Set(defaults.stringArray(forKey: Self.skippedKey($0)) ?? []) } ?? []
         guard let directory else {
             ledger = MichiStampLedger()
             return
@@ -89,6 +96,17 @@ final class MichiStampStore: ObservableObject {
         isSample = true
         readFailed = false
         ledger = sample
+    }
+
+    // MARK: - もう聞かない駅
+
+    static func skippedKey(_ userId: String) -> String { "michi.skipped.\(OfflineTripStore.hex(userId))" }
+
+    /// 「今回は押さない」を選んだ駅を覚える（投稿のあとにもう聞かない。頁から撮れば押せる）
+    func skip(_ stationIds: [String]) {
+        guard let userId, !isSample, !stationIds.isEmpty else { return }
+        skipped.formUnion(stationIds)
+        defaults.set(skipped.sorted(), forKey: Self.skippedKey(userId))
     }
 
     // MARK: - 絵

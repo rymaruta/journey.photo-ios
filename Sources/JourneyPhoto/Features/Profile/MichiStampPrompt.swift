@@ -28,8 +28,16 @@ struct MichiStampPromptHost: ViewModifier {
         content
             .onChange(of: center.requests) { _, _ in offerWhenIdle() }
             // 人が替わった（ログアウトを含む）: 前の人の聞く待ちを捨て、台帳をその人のものに替える
-            .onChange(of: auth.userId) { _, userId in use(userId) }
-            .task { use(auth.userId) }
+            .onChange(of: auth.userId) { _, userId in
+                // 出ている聞く画面も閉じる（前の人の写真を次の人に見せない）
+                offer = nil
+                use(userId)
+            }
+            .task {
+                use(auth.userId)
+                // 画面写真の試験だけ: 聞く画面の見本を1回出す（Debug のみ）
+                if offer == nil, let sample = PreviewSession.michiPromptSample(ownerId: auth.userId) { offer = sample }
+            }
             .sheet(item: $offer) { offer in
                 MichiStampReadSheet(offer: offer)
                     .jpSheetDetents([.large])
@@ -226,31 +234,12 @@ struct MichiStampReadSheet: View {
                         ErrorBanner(message: MichiStampText.saveFailed) { press() }
                             .accessibilityIdentifier("michi.read.failed")
                     }
-                    VStack(spacing: JPSpace.xs) {
-                        // 写真のある画面の主ボタンは白（CLAUDE.md の owner の好み）
-                        Button(action: press) {
-                            Text(MichiStampText.press)
-                                .jpPillButton(.primary)
-                                .opacity(toPress.isEmpty ? StampBookEntry.disabledOpacity : 1)
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(toPress.isEmpty)
-                        .accessibilityIdentifier("michi.read.press")
-                        Button {
-                            dismiss()
-                            toasts.show(MichiStampText.unchanged, kind: .info)
-                        } label: {
-                            Text(MichiStampText.skip)
-                                .jpOutlineButton(.regular, fullWidth: true)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("michi.read.skip")
-                    }
-                    .padding(.top, JPSpace.xs)
                 }
                 .padding(.horizontal, JPSpace.l)
-                .padding(.bottom, JPSpace.xl)
+                .padding(.bottom, JPSpace.m)
             }
+            // 主な操作は下に留める（行が多くても親指の届く所・人間工学の1）
+            .safeAreaInset(edge: .bottom, spacing: 0) { actions }
             .webScreen()
             .navigationTitle(offer.posted ? MichiStampText.postedTitle : MichiStampText.photoTitle)
             .navigationBarTitleDisplayMode(.inline)
@@ -270,6 +259,41 @@ struct MichiStampReadSheet: View {
             }
         }
         .accessibilityIdentifier("michi.read")
+    }
+
+    /// 下に留めるボタン: スタンプ帳に押す、今回は押さない
+    private var actions: some View {
+        VStack(spacing: JPSpace.xs) {
+            // 写真のある画面の主ボタンは白（CLAUDE.md の owner の好み）
+            Button(action: press) {
+                Text(MichiStampText.press)
+                    .jpPillButton(.primary)
+                    .opacity(toPress.isEmpty ? StampBookEntry.disabledOpacity : 1)
+            }
+            .buttonStyle(.plain)
+            .disabled(toPress.isEmpty)
+            .accessibilityIdentifier("michi.read.press")
+            Button(action: skip) {
+                Text(MichiStampText.skip)
+                    .jpOutlineButton(.regular, fullWidth: true)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("michi.read.skip")
+        }
+        .padding(.horizontal, JPSpace.l)
+        .padding(.top, JPSpace.s)
+        .padding(.bottom, JPSpace.xs)
+        .background(WebTheme.background)
+    }
+
+    /// 今回は押さない。投稿のあとなら、聞いた駅を覚えて次からは聞かない（頁から撮れば押せる）
+    private func skip() {
+        if offer.posted {
+            let ids = offer.items.compactMap { picks[$0.id] ?? $0.find.station }.map(\.id)
+            store.skip(ids)
+        }
+        dismiss()
+        toasts.show(MichiStampText.unchanged, kind: .info)
     }
 
     private func candidates(_ item: MichiStampPromptCenter.Item) -> [MichiStation] {
@@ -343,7 +367,7 @@ struct MichiStampReadSheet: View {
     }
 }
 
-/// 写真と、読んだスタンプの所の枠（読めた所は真鍮の縁。写真の上なので枠だけで字は置かない）
+/// 写真と、読んだスタンプの所の枠（白の縁。写真の上には白しか置かない。枠だけで字は置かない）
 private struct MichiFoundPhoto: View {
     /// 先頭の行の写真（枠はその写真の行だけ出す）
     let data: Data

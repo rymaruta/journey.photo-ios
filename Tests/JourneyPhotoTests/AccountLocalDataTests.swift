@@ -134,6 +134,28 @@ final class AccountLocalDataTests: XCTestCase {
 
     /// 🔴 初期ユーザー章の全画面の控え(出した回数・終えた印)も、退会した人の分だけ消える
     /// (`FoundingGiftGate.shownKey` / `doneKey`・2026-11-07)。消す行を外すと、ここで残って落ちる
+    /// 🔴 退会したら、スタンプ帳の道の駅の段の台帳と切り抜きと「もう聞かない駅」も、その人の分だけ消える（札 #829）
+    func testRemovesMichiStampsOfThatPersonOnly() async throws {
+        let defaults = suite()
+        let dir = try directory()
+        let root = dir.appendingPathComponent("michi", isDirectory: true)
+        for id in ["gone", "stays"] {
+            let store = MichiStampStore(root: root, defaults: defaults)
+            store.use(userId: id)
+            try store.press([.init(stationId: "Q1", day: nil, photoId: nil, stamp: Data([1]), photo: nil)])
+            store.skip(["Q2"])
+        }
+        AccountLocalData.remove(userId: "gone", username: nil, defaults: defaults, draftDirectory: dir, michiStampsRoot: root)
+        let gone = MichiStampStore(root: root, defaults: defaults)
+        gone.use(userId: "gone")
+        XCTAssertTrue(gone.ledger.isEmpty, "退会した人の台帳が残っている")
+        XCTAssertTrue(gone.skipped.isEmpty, "退会した人の「もう聞かない駅」が残っている")
+        let stays = MichiStampStore(root: root, defaults: defaults)
+        stays.use(userId: "stays")
+        XCTAssertEqual(stays.ledger.records.map(\.stationId), ["Q1"], "別の人の台帳まで消した")
+        XCTAssertEqual(stays.skipped, ["Q2"])
+    }
+
     func testRemovesFoundingGiftMarksOfThatPersonOnly() async throws {
         let defaults = suite()
         let dir = try directory()

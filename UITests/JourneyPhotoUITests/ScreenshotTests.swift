@@ -6148,6 +6148,49 @@ final class ScreenshotTests: JPUITestCase {
         guard nationalPage.waitForExistence(timeout: 10) else { return }
         Thread.sleep(forTimeInterval: 1)
         shoot(app, "87j-道の駅の頁（全国）")
+
+        // 行った道の駅の地図（全国の頁の右上の「地図」）
+        let mapButton = app.buttons["michi.map"].firstMatch
+        guard mapButton.waitForExistence(timeout: 5), mapButton.isHittable else { return }
+        mapButton.tap()
+        let mapScreen = app.descendants(matching: .any)["michi.map.screen"].firstMatch
+        guard mapScreen.waitForExistence(timeout: 10) else { return }
+        Thread.sleep(forTimeInterval: 2)
+        shoot(app, "87k-行った道の駅の地図")
+    }
+
+    /// 投稿のあとの「スタンプが写っています」と、読めなかった行から開く「どの道の駅のスタンプですか？」（札 #829）。
+    /// `-JPPreviewMichiPrompt YES`（Debug のみ・`PreviewSession.michiPromptSample`）で、読めた1つと読めなかった1つの見本を
+    /// 起動のときに1回出す。**出なければ撮らずに抜ける**。サーバーには何も送らない
+    func testCapturesMichiStampPrompt() {
+        let app = XCUIApplication.jp()
+        app.launchArguments += ["-legal.consent.version", "0"]
+        app.launchArguments += ["-JPSiteBaseURL", "https://journey-photo.com"]
+        app.launchArguments += ["-JPUserApiBaseURL", "https://gu7kxwdc5l.execute-api.ap-northeast-1.amazonaws.com"]
+        app.launchArguments += ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"]
+        app.launchArguments += ["-JPPreviewUserId", Self.previewUserId]
+        app.launchArguments += ["-foundingGift.done.\(Self.previewUserId)", "YES"]
+        app.launchArguments += ["-JPPreviewMichiStamps", "YES", "-JPPreviewMichiPrompt", "YES"]
+        app.launch()
+        defer { app.terminate() }
+
+        let agree = app.buttons["legal.agree"]
+        if agree.waitForExistence(timeout: 30) { agree.tap() }
+        let sheet = app.descendants(matching: .any)["michi.read"].firstMatch
+        guard sheet.waitForExistence(timeout: 20) else { return }
+        Thread.sleep(forTimeInterval: 1)
+        let press = app.buttons["michi.read.press"].firstMatch
+        if press.exists {
+            XCTAssertGreaterThanOrEqual(press.frame.height, 44, "「スタンプ帳に押す」が 44pt 未満")
+        }
+        shoot(app, "87l-スタンプが写っています")
+        let unread = app.buttons["michi.read.row.1"].firstMatch
+        guard unread.waitForExistence(timeout: 5), unread.isHittable else { return }
+        unread.tap()
+        let pick = app.descendants(matching: .any)["michi.pick"].firstMatch
+        guard pick.waitForExistence(timeout: 10) else { return }
+        Thread.sleep(forTimeInterval: 1)
+        shoot(app, "87m-どの道の駅のスタンプですか")
     }
 
     // MARK: - 行った県マップ（2026-11-08・札 #503）

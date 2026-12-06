@@ -76,15 +76,42 @@ final class MichiStampPromptCenter: ObservableObject {
         Task {
             guard let offer = await read(sources, ownerId: ownerId, posted: true), !offer.items.isEmpty else { return }
             guard MichiStampStore.shared.userId == ownerId || MichiStampStore.shared.userId == nil else { return }
-            pending = offer
-            requests += 1
+            enqueue(offer)
         }
     }
 
+    /// 出す待ちに入れる。**同じ人の待ちがあれば、つないで1つにする**（続けて投稿したとき、1回目を消さない）。
+    /// 別の人の待ちは捨てる
+    func enqueue(_ offer: Offer) {
+        guard userId == nil || userId == offer.ownerId else { return }
+        if let waiting = pending, waiting.ownerId == offer.ownerId {
+            pending = Self.merged(waiting, offer)
+        } else {
+            pending = offer
+        }
+        requests += 1
+    }
+
+    /// 2回分を1つに（行の番号と写真の番号を付け直す。同じ駅の2つ目は聞かない）
+    static func merged(_ first: Offer, _ second: Offer) -> Offer {
+        let offset = (first.items.map(\.source).max() ?? -1) + 1
+        let have = Set(first.items.compactMap { $0.find.station?.id })
+        var items = first.items
+        for item in second.items {
+            if let id = item.find.station?.id, have.contains(id) { continue }
+            items.append(Item(id: items.count, source: item.source + offset, find: item.find, stamp: item.stamp,
+                              photo: item.photo, day: item.day, photoId: item.photoId, near: item.near))
+        }
+        return Offer(ownerId: first.ownerId, posted: first.posted || second.posted, items: items)
+    }
+
     /// 写真を読む（画面の処理の外で）。押してある駅は聞かない
-    /// - Parameter posted: 投稿のあとか。ページから撮ったときは、字が読めなくても1つ聞く
+    /// - Parameter posted: 投稿のあとか。投稿のあとは「今回は押さない」を選んだ駅も聞かず、字で決まった駅が無ければ聞かない。
+    ///   頁から撮ったときは、字が読めなくても1つ聞く
     func read(_ sources: [Source], ownerId: String, posted: Bool) async -> Offer? {
-        let pressed = Set(MichiStampStore.shared.ledger.records.map(\.stationId))
+        let store = MichiStampStore.shared
+        let pressed = Set(store.ledger.records.map(\.stationId))
+        let notAsked = posted ? pressed.union(store.skipped) : pressed
         let picked = Array(sources.prefix(Self.maxPhotos))
         let job = Task.detached(priority: .utility) { () -> [Item] in
             let stations = MichiStations.bundled
@@ -100,7 +127,7 @@ final class MichiStampPromptCenter: ObservableObject {
             if Task.isCancelled { return [] }
             var items: [Item] = []
             let perPhoto = results.map { $0?.finds ?? [] }
-            for (photo, index) in MichiStampAsk.askable(perPhoto, pressed: pressed) {
+            for (photo, index) in MichiStampAsk.askable(perPhoto, pressed: notAsked) {
                 guard let result = results[photo] else { continue }
                 let source = picked[photo]
                 let sameDay = picked.filter { $0.day != nil && $0.day == source.day }.compactMap(\.coords)
@@ -108,6 +135,7 @@ final class MichiStampPromptCenter: ObservableObject {
                                   photo: result.photo, day: source.day, photoId: source.photoId,
                                   near: [source.coords].compactMap { $0 } + sameDay))
             }
+            if posted, !MichiStampAsk.asksAfterPost(items.map(\.find)) { return [] }
             if items.isEmpty, !posted, let source = picked.first {
                 // ページから撮った: 字が読めなくても、写真の真ん中をスタンプとして駅を選べるようにする
                 let near = [source.coords].compactMap { $0 }

@@ -4,7 +4,9 @@
 出典と決まり（2026-12-06 にそれぞれの頁で確かめた）:
 - 駅の一覧（名前、県、所在地、登録年月）: 国土交通省「「道の駅」一覧」
   https://www.mlit.go.jp/road/Michi-no-Eki/list.html の file/list.xlsx を加工して作成
-  （国土交通省のサイトの利用規約は公共データ利用規約 第1.0版（PDL1.0）と見られる。出典を書く）。
+  （国土交通省ウェブサイトのコンテンツは「公共データ利用規約（第1.0版）」（PDL1.0）に準拠。2026-12-06 に
+  https://www.mlit.go.jp/link.html と別のルールの一覧 https://www.mlit.go.jp/page/kanbo01_hy_003657.html で確かめた。
+  道の駅の一覧は別のルールの一覧に無い。出典を書く）。
   **一覧にある駅だけを載せる**（登録が取り消された駅は載せない）。駅の並びは一覧の並び（県ごと、登録の順）
 - 位置: Wikidata（CC0）の「道の駅」（Q1187691）の項目の座標（P625）。一覧の駅と、県と名前で突き合わせる
 - Wikidata に無い・座標の無い駅は、所在地の市区町村の役所の位置（同梱の `japan-municipal-offices.json`、
@@ -21,7 +23,8 @@
   {"source": {...出典と日付...},
    "stations": [[id, 県の番号(1-47・RegionList.prefectures の並び), 駅名, 所在地, 緯度, 経度, 登録年月("YYYY-MM"), おおよそ(0/1)], ...]}
   id は Wikidata の Q の番号（突き合わせた駅）か、県と名前から作る "m" + 8桁（突き合わせなかった駅）。押した記録が持つ鍵なので、
-  同じ駅はいつも同じ id になる
+  **作り直すときは前の表（出力先にある表、または --previous）の id を、県と名前で探して引き継ぐ**（Wikidata の突き合わせが
+  変わっても、押した記録が別の駅や「表に無い駅」にならないように・2026-12-06 確かめ役の指摘）
 """
 import argparse
 import hashlib
@@ -168,7 +171,14 @@ def main():
     ap.add_argument('--xlsx')
     ap.add_argument('--wikidata')
     ap.add_argument('--offices', default='Sources/JourneyPhoto/Resources/japan-municipal-offices.json')
+    ap.add_argument('--previous', help='前の表（既定は出力先にある表）。id を県と名前で引き継ぐ')
     args = ap.parse_args()
+
+    previous_path = Path(args.previous or args.out)
+    previous = {}
+    if previous_path.exists():
+        for row in json.loads(previous_path.read_text(encoding='utf-8')).get('stations', []):
+            previous[(row[1], norm(row[2]))] = row[0]
 
     xlsx = Path(args.xlsx).read_bytes() if args.xlsx else fetch(MLIT_XLSX)
     # 一覧の頁の「令和8年9月4日現在で」の日付（出典に書く）
@@ -215,6 +225,7 @@ def main():
             lat, lng = coords
             sid, rough = 'm' + hashlib.sha1(f'{pref}|{key}'.encode()).hexdigest()[:8], 1
             approx += 1
+        sid = previous.get((index, key), sid)
         out.append([sid, index, name, place, round(lat, 4), round(lng, 4), since, rough])
 
     assert len({row[0] for row in out}) == len(out), 'id が重なった'
@@ -222,7 +233,7 @@ def main():
         print('位置が分からず落とした', m, file=sys.stderr)
     result = {
         'source': {
-            'list': '国土交通省「「道の駅」一覧」を加工して作成 ' + MLIT_PAGE,
+            'list': '国土交通省『道の駅』一覧（国土交通省ウェブサイト、公共データ利用規約 第1.0版）を加工して作成 ' + MLIT_PAGE,
             'listAsOf': as_of.group(1) if as_of else None,
             'coords': 'Wikidata（CC0）の座標。無い駅は所在地の市区町村の役所の位置（おおよそ）',
         },

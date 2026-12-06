@@ -49,7 +49,7 @@ enum AccountLocalData {
         // 探すの「最近の検索」（2026-11-14）
         RecentSearchesStore(defaults: defaults).removeData(for: userId)
         // スタンプ帳の道の駅の段の台帳と切り出した絵（札 #829・端末だけに置いている）
-        MichiStampStore.removeData(for: userId, root: michiStampsRoot)
+        MichiStampStore.removeData(for: userId, root: michiStampsRoot, defaults: defaults)
         // 探すの「場所から探す」が覚えたもの（県を開いた回数・最近見た観光スポット・並び・2026-12-02 札 #797）
         PrefectureViewLog(defaults: defaults).removeData(for: userId)
         RecentSpotsStore(defaults: defaults).removeData(for: userId)

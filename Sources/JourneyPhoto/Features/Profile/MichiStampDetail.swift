@@ -259,8 +259,13 @@ struct MichiStampDetailView: View {
             guard let data, let prepared = try? ImagePreparer.prepare(data: data, fileName: "stamp.jpg") else { return nil }
             let read = MichiStampReader.read(prepared.data, near: [prepared.coords].compactMap { $0 }, day: prepared.takenOn,
                                              stations: .bundled)
-            let index = read?.finds.firstIndex { $0.station?.id == target } ?? (read?.finds.isEmpty == false ? 0 : nil)
-            let stamp = index.flatMap { read?.stamps[$0] } ?? MichiStampReader.centerSquare(prepared.data)
+            // この駅のスタンプ → 無ければ最初に見つけたスタンプ。切り抜けなかったとき（絵が nil）も写真の真ん中に落とす
+            let stamps = read?.stamps ?? []
+            let finds = read?.finds ?? []
+            let index = finds.firstIndex { $0.station?.id == target } ?? (finds.isEmpty ? nil : 0)
+            var stamp: Data?
+            if let index, stamps.indices.contains(index) { stamp = stamps[index] }
+            if stamp == nil { stamp = MichiStampReader.centerSquare(prepared.data) }
             return (stamp, read?.photo ?? MichiStampReader.downsized(prepared.data))
         }.value
         guard let result else {
