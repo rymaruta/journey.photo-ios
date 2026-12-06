@@ -484,18 +484,14 @@ final class MichiStampTests: XCTestCase {
         let start = Date()
         let value = await MichiReadRunner.run(limit: 0.2) { deadline -> Int? in
             deadline.onCancel {
-                flag.lock.lock()
-                flag.cancelled = true
-                flag.lock.unlock()
+                flag.lock.withLock { flag.cancelled = true }
             }
             Thread.sleep(forTimeInterval: 3)
             return 1
         }
         XCTAssertNil(value)
         XCTAssertLessThan(Date().timeIntervalSince(start), 1.5, "上限を過ぎても待っていた")
-        flag.lock.lock()
-        XCTAssertTrue(flag.cancelled, "読んでいる頼みを取り消していない")
-        flag.lock.unlock()
+        XCTAssertTrue(flag.lock.withLock { flag.cancelled }, "読んでいる頼みを取り消していない")
     }
 
     /// 上限は過ぎたかどうかを見られ、取り消しは1回だけ伝わる
