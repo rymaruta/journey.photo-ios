@@ -48,8 +48,9 @@ enum UploadDraftRules {
     ///   - restored: この画面で下書きを開き直した（「投稿をやめる」でも前の下書きは残る）
     ///   - unsure: 開き直した写真に、届いたか分からないものがある（下書きから外れる）
     ///   - draftCount: いまの下書きの件数（「いま n / 20件」を添える・#400）。nil なら添えない
+    ///   - onlyUnreadable: 読めた写真が無く、読めなかった写真だけがある（保存できない理由を一言そえる・札 #793）
     static func closeDialog(block: SaveBlock?, replacesOther: Bool, restored: Bool,
-                            unsure: Bool = false, draftCount: Int? = nil) -> CloseDialog {
+                            unsure: Bool = false, draftCount: Int? = nil, onlyUnreadable: Bool = false) -> CloseDialog {
         let unsureNote = unsure
             ? L("届いたか分からない写真は、二重に投稿しないよう下書きから外します。",
                 "Photos that may have already been sent are taken out of the draft so they aren't posted twice. ")
@@ -73,7 +74,12 @@ enum UploadDraftRules {
         }
         let reason: String
         switch block {
-        case .noPhotos, .signedOut:
+        case .noPhotos:
+            // 2026-12-06（札 #793 の確かめ役の指摘）: 読めなかった写真しか無いと、なぜ保存が無いのか分からなかった
+            reason = onlyUnreadable
+                ? L("読み込めなかった写真は、下書きに保存できません。", "Photos that didn't load can't be saved as a draft. ")
+                : ""
+        case .signedOut:
             reason = ""
         case .loading:
             reason = L("写真を読み込んでいる間は下書きに保存できません。保存するなら「書き続ける」を押して、読み込み終わるまでお待ちください。",

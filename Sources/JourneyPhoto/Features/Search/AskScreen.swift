@@ -472,13 +472,9 @@ struct AskScreen: View {
             }
             .listStyle(.plain)
             .webScreen()
-            .navigationTitle(AskEntry.conversationsTitle)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    SheetCloseButton()
-                }
-                ToolbarItem(placement: .topBarTrailing) { clearConversationsButton }
+            // 下の高さのシートなので、「閉じる」は中身の見出しの行（バーの「閉じる」は縮んで 44pt を割る・札 #779）
+            .jpSheetHeader(AskEntry.conversationsTitle, closeIdentifier: "ask.conversations.close") {
+                clearConversationsButton
             }
             .confirmationDialog(clearConfirmTitle, isPresented: $confirmClearConversations, titleVisibility: .visible) {
                 Button(L("すべて消す", "Clear all"), role: .destructive) { clearConversations() }

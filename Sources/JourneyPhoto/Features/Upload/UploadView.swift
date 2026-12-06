@@ -437,7 +437,8 @@ struct UploadView: View {
                                      replacesOther: false,
                                      restored: model.restoredDraft,
                                      unsure: model.hasUnsureDraftPhotos,
-                                     draftCount: draftCount)
+                                     draftCount: draftCount,
+                                     onlyUnreadable: model.hasOnlyUnreadable)
     }
 
     /// 閉じるときの選び方（`UploadDraftRules.closeChoice`・#400）
@@ -2105,6 +2106,13 @@ struct UploadView: View {
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("upload.retryUnreadable")
+            // 読み直しても読めない写真（写真へのアクセスを許していない・消された）を外す口（2026-12-06・札 #793）。
+            // 無いと、知らせと「もう一度読み込む」が消えず、下書きにも残り続けた
+            Button { model.dropUnreadable() } label: {
+                Text(L("読み込めなかった写真を外す", "Remove photos that didn't load")).jpPillButton(.outline)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("upload.dropUnreadable")
         }
         if model.isWorking && model.items.count > 1 {
             // **やめられるようにする。** いま上げている1枚は最後まで通す

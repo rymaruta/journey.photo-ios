@@ -63,15 +63,10 @@ struct NearbyPhotosSheet: View {
                 front.disappear()
             }
             .webScreen()
-            .navigationTitle(L("近くの写真", "Photos near me"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                // 閉じるは左上のシートの「閉じる」（2026-11-13 owner 承認・#187。前は右上の白の字）
-                ToolbarItem(placement: .cancellationAction) {
-                    SheetCloseButton()
-                        .accessibilityIdentifier("nearby.close")
-                }
-            }
+            // 閉じるは左上のシートの「閉じる」（2026-11-13 owner 承認・#187。前は右上の白の字）。
+            // 2026-12-06 判断（札 #779・PR #845 の Mac）: 上のバーに置くと iOS が高さを決め、36pt だった。
+            // 見出しの行（`jpSheetHeader`）のガラスの「閉じる」にする
+            .jpSheetHeader(L("近くの写真", "Photos near me"), closeIdentifier: "nearby.close")
         }
     }
 
