@@ -25,8 +25,12 @@ final class TrunkEntryTests: XCTestCase {
         super.tearDown()
     }
 
+    /// この試験だけの host（`ScriptedProtocol` の控えは全部の試験で共有。前の試験が残した `/user/trunk` を数えない・
+    /// 2026-12-06 PR #846 の検証で、読みが1回多く数えられて落ちた）
+    private let host = "trunk-\(UUID().uuidString.lowercased()).example.test"
+
     private func service() -> TrunkService {
-        TrunkService(api: APIClient(baseURL: URL(string: "https://api.example.test")!,
+        TrunkService(api: APIClient(baseURL: URL(string: "https://\(host)")!,
                                     tokenProvider: StubTokenProvider(token: "t"), session: session))
     }
 
@@ -39,7 +43,7 @@ final class TrunkEntryTests: XCTestCase {
         return #"{"pocket":[\#(labels)],"stuck":[\#(label("s-1"))],"coins":\#(coins)}"#
     }
 
-    private var trunkReads: Int { ScriptedProtocol.calls.filter { $0.path == "/user/trunk" }.count }
+    private var trunkReads: Int { ScriptedProtocol.calls.filter { $0.path == "/user/trunk" && $0.host == host }.count }
 
     // MARK: - 出し分け
 
