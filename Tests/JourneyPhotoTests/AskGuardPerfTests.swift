@@ -81,18 +81,18 @@ final class AskGuardPerfTests: XCTestCase {
         }
     }
 
+    /// 入力ごとに5回測り、**いちばん速かった1回**をその入力の時間にする。平均といちばん長いものは、その時間で出す。
+    /// 2026-12-06 判断（Mac run 2196・2204・PR #846 の検証）: Mac は UI テストと同じ機械で混み、1回だけ数 ms〜50ms 止まる
+    /// 回があった（平均 2.06ms で落ちた）。混み具合で揺れるのは止まった回だけなので、5回の中の最小を取る。
+    /// 規則を当てるたびに組み直す形（直す前）は、どの回も組む時間が乗るので、最小を取っても上限を超える
     private func times(_ inputs: [String], _ run: (String) -> Void) -> (avg: Double, worst: Double) {
-        var worst = 0.0, total = 0.0, n = 0
-        for _ in 0..<5 {
-            for x in inputs {
+        let best: [Double] = inputs.map { x in
+            (0..<5).map { _ in
                 let s = DispatchTime.now().uptimeNanoseconds
                 run(x)
-                let v = ms(s)
-                worst = max(worst, v)
-                total += v
-                n += 1
-            }
+                return ms(s)
+            }.min() ?? 0
         }
-        return (total / Double(n), worst)
+        return (best.reduce(0, +) / Double(max(best.count, 1)), best.max() ?? 0)
     }
 }
