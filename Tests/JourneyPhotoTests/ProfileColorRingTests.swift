@@ -93,4 +93,26 @@ final class ProfileColorRingTests: XCTestCase {
         XCTAssertEqual(ProfileColorRing.shownColor("#34d399", userId: "someone-else-\(UUID().uuidString)"), "#34d399")
         XCTAssertNil(ProfileColorRing.shownColor(nil, userId: nil))
     }
+
+    /// 🔴 **検索の人の顔にも色の輪を付ける**（札 #772・2026-12-06。Web のユーザー検索の行と同じ）。
+    /// 検索の結果の行・打ちかけの候補の行で、人の顔（`FaceImage(profile: user`）を描く所は全部、
+    /// 同じ部品（`profileColorRing` と `ProfileColorRing.shownColor(user.themeColor`）を通す。画面は Linux で描けないので書いてあるもので見る
+    func testSearchPeopleRowsShowTheColorRing() throws {
+        let files = try AppSources.swiftFiles().filter { $0.path.hasPrefix("Features/Search/") }
+        XCTAssertGreaterThan(files.count, 5, "検索のソースを読めていない")
+        var faces = 0
+        var bad: [String] = []
+        for file in files {
+            let lines = file.text.components(separatedBy: "\n")
+            for (index, line) in lines.enumerated() where line.contains("FaceImage(profile: user") {
+                faces += 1
+                let following = lines[index..<min(lines.count, index + 6)].joined(separator: "\n")
+                if !following.contains(".profileColorRing(ProfileColorRing.shownColor(user.themeColor") {
+                    bad.append("\(file.path):\(index + 1)")
+                }
+            }
+        }
+        XCTAssertGreaterThanOrEqual(faces, 2, "検索の人の顔（結果と候補）が見つからない（探し方が古い）")
+        XCTAssertEqual(bad, [], "検索の人の顔に、プロフィールの色の輪が無い")
+    }
 }

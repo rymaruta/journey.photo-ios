@@ -1603,9 +1603,13 @@ struct SearchView: View {
                         UserProfileView(userId: user.userId)
                     } label: {
                         HStack(spacing: 12) {
+                            // その人が選んだプロフィールの色の細い輪（札 #772・2026-12-06 判断。Web のユーザー検索の行と同じ。
+                            // 出さない色の決まりは人のページと同じ部品 `ProfileColorRing`。行にストーリーの輪は無いので重ならない）
                             FaceImage(profile: user, url: user.avatarURL())
                                 .frame(width: 44, height: 44)
                                 .clipShape(Circle())
+                                .profileColorRing(ProfileColorRing.shownColor(user.themeColor, userId: user.userId),
+                                                  probe: "search.user.colorRing")
                             Text(user.name)
                                 .font(JPFont.bodyEmphasis)
                                 .foregroundStyle(WebTheme.text)

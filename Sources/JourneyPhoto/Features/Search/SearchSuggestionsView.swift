@@ -320,9 +320,12 @@ struct SearchSuggestionsView: View {
             .background(WebTheme.surface3)
             .clipShape(RoundedRectangle(cornerRadius: JPRadius.s))
         case .person(let user):
+            // 検索の結果の人の行と同じ、プロフィールの色の輪（札 #772・候補と結果で顔の形を割らない）
             FaceImage(profile: user, url: user.avatarURL())
                 .frame(width: 40, height: 40)
                 .clipShape(Circle())
+                .profileColorRing(ProfileColorRing.shownColor(user.themeColor, userId: user.userId),
+                                  probe: "search.suggestion.colorRing")
         }
     }
 }
