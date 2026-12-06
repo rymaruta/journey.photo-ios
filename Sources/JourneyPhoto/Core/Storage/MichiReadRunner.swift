@@ -93,6 +93,9 @@ enum MichiReadRunner {
         return await withTaskCancellationHandler {
             await withCheckedContinuation { (continuation: CheckedContinuation<T?, Never>) in
                 let once = Once(continuation)
+                // 答える口は、読み取りを走らせる前に足す（Mac run 2206）。後に足すと、読み取りが先に足した取り消しの口より
+                // 先に呼ばれ（後から足した口から呼ぶ・`cancel`）、読み取りが止まる前に答えてしまう
+                deadline.onCancel { once.resume(nil) }
                 queue.async {
                     let value = deadline.isOver ? nil : work(deadline)
                     once.resume(deadline.isOver ? nil : value)
@@ -101,7 +104,6 @@ enum MichiReadRunner {
                     deadline.cancel()
                     once.resume(nil)
                 }
-                deadline.onCancel { once.resume(nil) }
             }
         } onCancel: {
             deadline.cancel()

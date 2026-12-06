@@ -488,10 +488,11 @@ final class MichiStampTests: XCTestCase {
         let flag = Flag()
         let start = Date()
         let value = await MichiReadRunner.run(limit: 0.5, qos: .userInitiated) { deadline -> Int? in
-            flag.lock.withLock { flag.started = true }
+            // 取り消しの口を足してから「始まった」と記す（足す前に取り消されていれば、口はその場で呼ばれる）
             deadline.onCancel {
                 flag.lock.withLock { flag.cancelled = true }
             }
+            flag.lock.withLock { flag.started = true }
             Thread.sleep(forTimeInterval: 3)
             return 1
         }
