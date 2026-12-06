@@ -37,6 +37,8 @@ final class UploadUnreadableDraftTests: XCTestCase {
         model.makeStripThumb = { _ in nil }
         model.setAttachesLocation(false)
         model.readLibraryAsset = { id, _ in read(id) }
+        // 写真ライブラリの許可がある人（模型の PhotoKit は許可を持たないので、ここで決める）
+        model.keepableLibraryIds = { $0 }
         return model
     }
 
@@ -139,5 +141,139 @@ final class UploadUnreadableDraftTests: XCTestCase {
         await first.loadLibraryAssets(["ok"])
         XCTAssertTrue(first.saveDraft())
         XCTAssertNil(store().draft(for: "a")?.unreadableAssetIds)
+    }
+
+    // MARK: - 写真へのアクセスを許していない人（2026-12-06 確かめ役の指摘）
+
+    /// 許可が無い人は、開き直しても読めない（「もう一度読み込む」が空回りする）ので、下書きに書かない
+    func testNoLibraryAccessWritesNoUnreadableIds() async {
+        let first = model { $0 == "ok" ? Data([1]) : nil }
+        first.keepableLibraryIds = { _ in [] }
+        await first.loadLibraryAssets(["ok", "cloud"])
+        XCTAssertTrue(first.saveDraft())
+        XCTAssertNil(store().draft(for: "a")?.unreadableAssetIds, "許可が無いのに、読めない写真を下書きに残した")
+        XCTAssertNil(store().draft(for: "a")?.unreadablePositions)
+    }
+
+    /// 一部だけ許している人は、許した写真（写真ライブラリで見つかる id）だけを書く
+    func testLimitedAccessWritesOnlyReachableIds() async {
+        let first = model { $0 == "ok" ? Data([1]) : nil }
+        first.keepableLibraryIds = { ids in ids.filter { $0 == "allowed" } }
+        await first.loadLibraryAssets(["ok", "allowed", "hidden"])
+        XCTAssertEqual(first.unreadableAssets, ["allowed", "hidden"], "前提: 2枚読めなかった")
+        XCTAssertTrue(first.saveDraft())
+        XCTAssertEqual(store().draft(for: "a")?.unreadableAssetIds, ["allowed"])
+    }
+
+    /// 本物の口: 許可が決まっていない（模型の PhotoKit）なら、何も残さない
+    func testReachableIdsWithoutPermissionIsEmpty() {
+        XCTAssertEqual(PhotoLibrary.reachableIds(["a", "b"]), [])
+    }
+
+    // MARK: - 外す
+
+    /// 「読み込めなかった写真を外す」で、知らせと読み直しの口が消え、次に書く下書きにも入らない
+    func testDropUnreadableRemovesThemFromTheDraft() async {
+        _ = await savedWithUnreadableLibraryPhoto()
+        let next = model { _ in nil }
+        let restored = await next.restoreDraft()
+        XCTAssertTrue(restored)
+        await waitUntil("読み直しが終わる") { !next.isLoadingPicked && next.errorMessage != nil }
+        XCTAssertTrue(next.canRetryUnreadable)
+
+        next.dropUnreadable()
+        XCTAssertTrue(next.unreadableAssets.isEmpty)
+        XCTAssertFalse(next.canRetryUnreadable, "外したのに「もう一度読み込む」が残った")
+        XCTAssertNil(next.errorMessage, "外したのに知らせが残った")
+        XCTAssertEqual(next.items.count, 1, "読めた写真まで外れた")
+        XCTAssertTrue(next.saveDraft())
+        XCTAssertNil(store().draft(for: "a")?.unreadableAssetIds, "外した写真が下書きの記録に残った")
+    }
+
+    /// OS の写真選びの分も外れる（選択からも外し、読み直しの対象に戻らない）
+    func testDropUnreadableFromSystemPicker() async {
+        let first = model()
+        first.loadPickedData = { item in item.itemIdentifier == "local" ? Data([1]) : nil }
+        first.pickerItems = [PhotosPickerItem(itemIdentifier: "local"), PhotosPickerItem(itemIdentifier: "cloud")]
+        await waitUntil("読み終える") { first.items.count == 1 && !first.isLoadingPicked }
+        first.dropUnreadable()
+        XCTAssertEqual(first.pickerItems.map(\.itemIdentifier), ["local"], "外した写真が選択に残った")
+        XCTAssertFalse(first.canRetryUnreadable)
+        XCTAssertFalse(first.hasOnlyUnreadable)
+        XCTAssertTrue(first.saveDraft())
+        XCTAssertNil(store().draft(for: "a")?.unreadableAssetIds)
+    }
+
+    // MARK: - 選んだ順
+
+    /// 開き直して読み直した写真は、一番後ろではなく選んだ順の場所に戻る（a・b・c の b が読めなかった）
+    func testReloadedPhotoReturnsToItsPlaceAfterRestore() async {
+        let first = model { $0 == "b" ? nil : Data([$0 == "a" ? 1 : 3]) }
+        await first.loadLibraryAssets(["a", "b", "c"])
+        XCTAssertTrue(first.saveDraft())
+        XCTAssertEqual(store().draft(for: "a")?.unreadablePositions, [1])
+
+        let next = model { _ in Data([2]) }
+        let restored = await next.restoreDraft()
+        XCTAssertTrue(restored)
+        await waitUntil("読み直した写真が並ぶ") { next.items.count == 3 && !next.isLoadingPicked }
+        XCTAssertEqual(next.items.map(\.prepared.data), [Data([1]), Data([2]), Data([3])], "読み直した写真が選んだ順に戻らない")
+    }
+
+    /// 先頭と、同じ写真の後ろに続いた2枚も、選んだ順に戻る（x・a・y・z の x・y・z が読めなかった）
+    func testSeveralReloadedPhotosKeepTheirOrder() async {
+        let first = model { $0 == "a" ? Data([2]) : nil }
+        await first.loadLibraryAssets(["x", "a", "y", "z"])
+        XCTAssertTrue(first.saveDraft())
+        let values: [String: UInt8] = ["x": 1, "y": 3, "z": 4]
+        let next = model { values[$0].map { Data([$0]) } }
+        let restored = await next.restoreDraft()
+        XCTAssertTrue(restored)
+        await waitUntil("読み直した写真が並ぶ") { next.items.count == 4 && !next.isLoadingPicked }
+        XCTAssertEqual(next.items.map(\.prepared.data), [Data([1]), Data([2]), Data([3]), Data([4])])
+    }
+
+    /// 同じ画面で「もう一度読み込む」を押したときも、選んだ順の場所に入る
+    func testRetryInTheSameScreenKeepsTheOrder() async {
+        var readable = false
+        let first = model { id in id == "b" && !readable ? nil : Data([id == "a" ? 1 : id == "b" ? 2 : 3]) }
+        await first.loadLibraryAssets(["a", "b", "c"])
+        XCTAssertEqual(first.items.count, 2)
+        readable = true
+        first.retryUnreadable()
+        await waitUntil("読み直した写真が並ぶ") { first.items.count == 3 && !first.isLoadingPicked }
+        XCTAssertEqual(first.items.map(\.prepared.data), [Data([1]), Data([2]), Data([3])])
+    }
+
+    /// 並びの場所の計算: 合わせた並びの番号と、すぐ前の写真の行き来
+    func testUnreadableOrderRoundTrip() {
+        let a = UUID(), b = UUID()
+        let missing: [UnreadableOrder.Anchor] = [.init(after: nil), .init(after: a), .init(after: a), .init(after: b)]
+        let positions = UnreadableOrder.positions(items: [a, b], missing: missing)
+        XCTAssertEqual(positions, [0, 2, 3, 5])
+        XCTAssertEqual(UnreadableOrder.anchors(items: [a, b], positions: positions), missing)
+        // 並びの外の番号は一番後ろ
+        XCTAssertEqual(UnreadableOrder.anchors(items: [a, b], positions: [99]), [.init(after: b)])
+        // すぐ前の写真が外されていたら一番後ろ
+        XCTAssertEqual(UnreadableOrder.insertIndex(items: [b], anchor: .init(after: a)), 1)
+        XCTAssertEqual(UnreadableOrder.insertIndex(items: [b], anchor: .init(after: nil)), 0)
+    }
+
+    // MARK: - 閉じる確認
+
+    /// 読めた写真が無く、読めなかった写真だけのときは、保存できない理由を一言そえる
+    func testCloseDialogExplainsWhyOnlyUnreadableCannotBeSaved() async {
+        let first = model { _ in nil }
+        await first.loadLibraryAssets(["cloud"])
+        XCTAssertTrue(first.hasOnlyUnreadable)
+        let dialog = UploadDraftRules.closeDialog(block: first.draftSaveBlock, replacesOther: false, restored: false,
+                                                  onlyUnreadable: first.hasOnlyUnreadable)
+        XCTAssertFalse(dialog.canSave)
+        XCTAssertTrue(dialog.message.hasPrefix(L("読み込めなかった写真は、下書きに保存できません。",
+                                                 "Photos that didn't load can't be saved as a draft. ")),
+                      "理由が無い: \(dialog.message)")
+        // 何も選んでいないときは言わない
+        let plain = UploadDraftRules.closeDialog(block: .noPhotos, replacesOther: false, restored: false)
+        XCTAssertFalse(plain.message.contains(L("読み込めなかった", "didn't load")))
     }
 }

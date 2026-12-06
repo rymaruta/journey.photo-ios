@@ -1229,9 +1229,15 @@ final class UploadViewModel: ObservableObject {
         fields.groupId = groupId
         // 開いている本人の下書き（自動の枠・控えから続きを戻したとき、その下書きの続きにする・#400）
         if restoredDraft || !draftKeys.isEmpty { fields.entryId = draftEntryId }
-        // 読めなかった写真も id で残す（開き直したときに読み直す・札 #793）
-        let unreadableIds = unreadableLibraryIds
-        fields.unreadableAssetIds = unreadableIds.isEmpty ? nil : unreadableIds
+        // 読めなかった写真も id と並びの場所で残す（開き直したときに読み直し、選んだ順に戻す・札 #793）。
+        // あとで写真ライブラリから読める id だけ（許可が無ければ残さない・`keepableLibraryIds`）
+        let unreadableIds = keepableLibraryIds(unreadableLibraryIds)
+        if !unreadableIds.isEmpty {
+            fields.unreadableAssetIds = unreadableIds
+            fields.unreadablePositions = UnreadableOrder.positions(
+                items: items.map(\.id),
+                missing: unreadableIds.map { unreadableAnchors[$0] ?? UnreadableOrder.Anchor(after: items.last?.id) })
+        }
         return fields
     }
 
@@ -1239,7 +1245,9 @@ final class UploadViewModel: ObservableObject {
     ///
     /// 🔴 **下書き・書きかけ・送信の控えに残す**（2026-12-06 判断・札 #793）。前は読めた写真だけを書いていたので、
     /// iCloud から読めなかった・時間切れの写真は、下書きに保存すると黙って消えた。OS の写真選びは
-    /// `photoLibrary: .shared()` で開くので、`itemIdentifier` は写真の一覧と同じ id（`PhotoLibrary.imageData` で読める）
+    /// `photoLibrary: .shared()` で開くので、`itemIdentifier` は写真の一覧と同じ id（`PhotoLibrary.imageData` で読める）。
+    /// ただし写真ライブラリの許可が無い・一部だけの許可の外の写真は読めないので、残すのは `keepableLibraryIds` を通った分だけ。
+    /// 閉じる前に確かめるか（`hasDraft`）は絞らずに見る（読めなかった写真を黙って失わない）
     var unreadableLibraryIds: [String] {
         var seen = Set<String>()
         let fromPicker = pickerItems.filter { unreadable.contains($0) }.compactMap(\.itemIdentifier)
@@ -1500,16 +1508,26 @@ final class UploadViewModel: ObservableObject {
         // 本人の下書きの続き（印を戻した）なら「下書きを開いた」——保存で閉じても「置き換わります」と言わない
         restoredDraft = slot == .saved || isEntry(slot) || !draftKeys.isEmpty
         errorMessage = droppedNote
-        restoreUnreadable(draft.unreadableAssetIds ?? [], note: droppedNote)
+        restoreUnreadable(draft.unreadableAssetIds ?? [], positions: draft.unreadablePositions, note: droppedNote)
         return true
     }
 
     /// 下書きに残した読めなかった写真を戻して、**すぐ読み直す**（2026-12-06 判断・札 #793）。
     /// 読み直せなければ、読み込みと同じく「n枚は読み込めませんでした」と「もう一度読み込む」が出る（`readLibraryAssets`）。
     /// 届いたか分からない写真を外した知らせ（`note`）があるときは、その知らせを読み込みで消さないよう自動では読まず、
-    /// 枚数を添えて「もう一度読み込む」に任せる
-    private func restoreUnreadable(_ ids: [String], note: String?) {
-        guard !ids.isEmpty else { return }
+    /// 枚数を添えて「もう一度読み込む」に任せる。読み直した写真は、保存したときの並びの場所へ戻す（`unreadablePositions`）
+    private func restoreUnreadable(_ saved: [String], positions: [Int]?, note: String?) {
+        guard !saved.isEmpty else { return }
+        // 場所が無い・数が合わない（前の版）ときは一番後ろ
+        let places: [Int]
+        if let positions, positions.count == saved.count { places = positions } else {
+            places = Array(repeating: Int.max, count: saved.count)
+        }
+        let anchors = UnreadableOrder.anchors(items: items.map(\.id), positions: places)
+        // 読み直す順は並びの順（同じ写真の後ろの写真どうしが入れ替わらない）
+        let order = saved.indices.sorted { (places[$0], $0) < (places[$1], $1) }
+        let ids = order.map { saved[$0] }
+        for k in order { unreadableAnchors[saved[k]] = anchors[k] }
         unreadableAssets = ids
         guard let note else {
             Task { [weak self] in await self?.loadLibraryAssets(ids, retrying: true) }
@@ -1940,6 +1958,11 @@ final class UploadViewModel: ObservableObject {
         defer { if generation == pickGeneration { finishLoading() } }
 
         var failedItems: [PhotosPickerItem] = []
+        /// 読めなかった1枚（場所も覚える・読み直したら選んだ順の場所へ戻す）
+        func fail(_ item: PhotosPickerItem) {
+            failedItems.append(item)
+            if let id = item.itemIdentifier { rememberPlace(of: id) }
+        }
         let load = loadPickedData
         for item in added {
             // 読み終えた枚数（読めなかった分も数える・帯の「5枚中2枚」）
@@ -1957,7 +1980,7 @@ final class UploadViewModel: ObservableObject {
                 if Task.isCancelled { return }
                 // nil は時間切れ
                 guard let data = try outcome?.get() else {
-                    failedItems.append(item)
+                    fail(item)
                     continue
                 }
                 // 読んでいる間に選び直されたら、この結果は捨てる
@@ -1973,12 +1996,13 @@ final class UploadViewModel: ObservableObject {
                 }
                 switch result {
                 case .success(let (prepared, source)):
-                    append(prepared, pickerItem: item, editSource: source)
+                    append(prepared, pickerItem: item, editSource: source,
+                           anchor: item.itemIdentifier.flatMap { unreadableAnchors.removeValue(forKey: $0) })
                 case .failure:
-                    failedItems.append(item)
+                    fail(item)
                 }
             } catch {
-                failedItems.append(item)
+                fail(item)
             }
         }
 
@@ -1999,6 +2023,26 @@ final class UploadViewModel: ObservableObject {
     /// 写真の一覧の分（`unreadableAssets`）の両方を見る。読み込み中・送信中は出さない
     var canRetryUnreadable: Bool {
         (!unreadable.isEmpty || !unreadableAssets.isEmpty) && !isLoadingPicked && !isWorking
+    }
+
+    /// 読めた写真が無く、読めなかった写真だけがある（閉じる確認で「下書きに保存できない」理由を言う）
+    var hasOnlyUnreadable: Bool { items.isEmpty && !unreadableLibraryIds.isEmpty }
+
+    /// 「読み込めなかった写真を外す」（2026-12-06・札 #793 の確かめ役の指摘）。読み直しても読めない写真（許可が無い・
+    /// 消された）を、選んだ写真と知らせから外す。このあと書く下書き・書きかけ・送信の控えにも入らない。
+    /// 開いていた下書きの記録は、帯の × と同じく保存（「この下書きを更新」）で書き直したときに外れる
+    func dropUnreadable() {
+        guard canRetryUnreadable else { return }
+        if !unreadable.isEmpty { setSelectionQuietly(pickerItems.filter { !unreadable.contains($0) }) }
+        unreadable = []
+        unreadableAssets = []
+        unreadableAnchors = [:]
+        errorMessage = nil
+    }
+
+    /// 読めなかった写真の場所（すぐ前の写真）を覚える。読み直しで読めなかったときは前の場所のまま
+    private func rememberPlace(of id: String) {
+        if unreadableAnchors[id] == nil { unreadableAnchors[id] = UnreadableOrder.Anchor(after: items.last?.id) }
     }
 
     /// 読めなかった写真（時間切れ・iCloud から落とせなかった・読み込みをやめた）を**もう一度読む**（2026-10-03）。
@@ -2030,6 +2074,12 @@ final class UploadViewModel: ObservableObject {
     @Published private(set) var loadingFromCloud = false
     /// 写真の一覧の分で、読めなかった・読むのをやめた写真の id（「もう一度読み込む」で読み直す）
     @Published private(set) var unreadableAssets: [String] = []
+    /// 読めなかった写真（写真の一覧の id・OS の写真選びの `itemIdentifier`）ごとの、すぐ前に並ぶ写真（`UnreadableOrder`）。
+    /// 読み直せたらそこへ差し込む（一番後ろに並べない・2026-12-06 札 #793 の確かめ役の指摘）
+    private var unreadableAnchors: [String: UnreadableOrder.Anchor] = [:]
+    /// 下書きに残す読めなかった写真を、**あとで写真ライブラリから読める id だけ**に絞る口（`PhotoLibrary.reachableIds`）。
+    /// 許可が無い・一部だけの許可の外の写真は、開き直しても読めず「もう一度読み込む」が空回りするので残さない。試験でだけ差し替える
+    var keepableLibraryIds: ([String]) -> [String] = { PhotoLibrary.reachableIds($0) }
     /// 写真の一覧の分で、まだ読み終えていない写真の id（「残りの読み込みをやめる」で `unreadableAssets` へ移す）
     private var pendingAssets: [String] = []
 
@@ -2055,6 +2105,7 @@ final class UploadViewModel: ObservableObject {
         if items.isEmpty {
             unreadable = []
             unreadableAssets = []
+            unreadableAnchors = [:]
             pendingAssets = []
             setSelectionQuietly([])
             finishLoading()
@@ -2065,6 +2116,8 @@ final class UploadViewModel: ObservableObject {
         let present = Set(items.compactMap(\.pickerItem))
         let notLoaded = pickerItems.filter { !present.contains($0) }
         unreadable.formUnion(notLoaded)
+        // やめた写真は、読めた写真の後ろ（選んだ順のまま）
+        for id in notLoaded.compactMap(\.itemIdentifier) + pendingAssets { rememberPlace(of: id) }
         // 写真の一覧の分
         unreadableAssets.append(contentsOf: pendingAssets.filter { !unreadableAssets.contains($0) })
         pendingAssets = []
@@ -2131,6 +2184,7 @@ final class UploadViewModel: ObservableObject {
             pendingAssets.removeAll { $0 == id }
             loadProgress?.done += 1
             if !unreadableAssets.contains(id) { unreadableAssets.append(id) }
+            rememberPlace(of: id)
             failed += 1
         }
 
@@ -2170,7 +2224,7 @@ final class UploadViewModel: ObservableObject {
             case .success(let (prepared, source)):
                 pendingAssets.removeAll { $0 == id }
                 loadProgress?.done += 1
-                append(prepared, editSource: source)
+                append(prepared, editSource: source, anchor: unreadableAnchors.removeValue(forKey: id))
             case .failure:
                 fail(id)
             }
@@ -2184,12 +2238,19 @@ final class UploadViewModel: ObservableObject {
     }
 
     /// 1枚を待ち行列に足し、撮影地を引き始める。試験から呼ぶので private にしない
-    func append(_ prepared: ImagePreparer.Prepared, pickerItem: PhotosPickerItem? = nil, editSource: URL? = nil) {
+    ///
+    /// `anchor`: 読み直した写真の場所（`UnreadableOrder`）。あれば、選んだ順の場所へ差し込む（無ければ一番後ろ）
+    func append(_ prepared: ImagePreparer.Prepared, pickerItem: PhotosPickerItem? = nil, editSource: URL? = nil,
+                anchor: UnreadableOrder.Anchor? = nil) {
         var photo = PendingPhoto(prepared: prepared)
         photo.pickerItem = pickerItem
         photo.editSource = editSource
         // 帯のサムネは**画面の処理の外で小さく作る**（`StripThumb`）。届くまでは地の色
         startStripThumb(for: photo.id, prepared: prepared)
+        if let anchor {
+            insert(photo, at: anchor)
+            return
+        }
         // **スポットから開いたときは、撮影地をそのスポットにする**（座標から引き直さない）。
         // ただし**写真の位置がスポットから遠い写真は普通の投稿**（別の旅の写真を混ぜて選んだ）。
         // 位置のある写真は写真の座標をそのまま送る（撮った場所の方が正しい）。
@@ -2205,6 +2266,31 @@ final class UploadViewModel: ObservableObject {
         items.append(photo)
         // **撮影地を、写真の座標から先に埋めておく**（Web と同じ）。
         // 「撮影地の位置を付ける」がオフなら引かない（2026-10-18・`startPlaceLookup`）
+        startPlaceLookup(for: photo)
+    }
+
+    /// 読み直した写真を、読めなかったときの場所へ差し込む（2026-12-06・札 #793 の確かめ役の指摘）。
+    /// 同じ写真の後ろを待っている読めなかった写真は、この写真の後ろへ付け替える（読み直しは選んだ順に進むので、
+    /// 待っているのはこの写真より後ろの写真。前の写真がまた読めなかったときだけ、この写真の後ろへ回る——割り切り）。
+    /// 🔴 1組だけ書いている間に先頭へ入るなら、書いた撮影地・題・説明を新しい先頭へ写す（欄は先頭の写真のもの・
+    /// `loadPicked` で先頭を外すときと同じ）。写した欄を撮影地の引き直しで上書きしない
+    private func insert(_ photo: PendingPhoto, at anchor: UnreadableOrder.Anchor) {
+        var photo = photo
+        let index = UnreadableOrder.insertIndex(items: items.map(\.id), anchor: anchor)
+        for (id, other) in unreadableAnchors where other == anchor {
+            unreadableAnchors[id] = UnreadableOrder.Anchor(after: photo.id)
+        }
+        if index == 0, sharesFields, let lead = items.first {
+            photo.copySharedFields(from: lead)
+            items.insert(photo, at: 0)
+            return
+        }
+        if let spot, spot.covers(photo.prepared) {
+            photo.location = spot.name
+            items.insert(photo, at: index)
+            return
+        }
+        items.insert(photo, at: index)
         startPlaceLookup(for: photo)
     }
 
@@ -2665,8 +2751,9 @@ final class UploadViewModel: ObservableObject {
     /// didSet を通しても、今は読めなかった写真を読み直さない（`unreadable`）が、
     /// 送信の後始末で走らせる理由も無い（一部だけ上がった回の「残りは投稿できて
     /// いません」を、読み込みの知らせで消しかけた経緯がある）。
-    /// **送信の後始末と、1枚も読めていないうちに読み込みをやめたとき（`stopLoading`）だけ。** どちらも走っている読み込みは無い
-    /// （送信中は選び直せない。やめたときは先に止めている）
+    /// **送信の後始末と、1枚も読めていないうちに読み込みをやめたとき（`stopLoading`）と、読めなかった写真を外すとき
+    /// （`dropUnreadable`）だけ。** どれも走っている読み込みは無い（送信中は選び直せない。やめたときは先に止めている。
+    /// 外すのは読み込み中でないときだけ）
     private func setSelectionQuietly(_ selection: [PhotosPickerItem]) {
         isSettingSelectionQuietly = true
         defer { isSettingSelectionQuietly = false }
@@ -2685,6 +2772,7 @@ final class UploadViewModel: ObservableObject {
     private func reset() {
         pickerItems = []
         unreadableAssets = []
+        unreadableAnchors = [:]
         placeTasks.values.forEach { $0.cancel() }
         placeTasks = [:]
         stripRenders.values.forEach { $0.cancel() }
