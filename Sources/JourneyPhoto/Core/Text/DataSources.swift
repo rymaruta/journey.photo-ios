@@ -47,5 +47,16 @@ enum DataSources {
                detail: L("共有カードの地図の国と都道府県の輪郭: Natural Earth（パブリックドメイン）を加工して作成",
                          "Country and prefecture outlines on share card maps: adapted from Natural Earth (public domain)"),
                url: URL(string: "https://www.naturalearthdata.com/")!),
+        // 2026-12-06（札 #829）: スタンプ帳の道の駅の段の駅の表（`michi-stations.json`・`Tools/generate-michi-stations.py`）
+        Source(id: "mlitMichi",
+               title: L("国土交通省「「道の駅」一覧」", "MLIT roadside station list"),
+               detail: L("スタンプ帳の駅の名前と所在地: 国土交通省「「道の駅」一覧」を加工して作成（公共データ利用規約 第1.0版）",
+                         "Station names and locations in the stamp book: adapted from the MLIT roadside station list (Public Data License 1.0)"),
+               url: URL(string: "https://www.mlit.go.jp/road/Michi-no-Eki/list.html")!),
+        Source(id: "wikidata",
+               title: "Wikidata",
+               detail: L("スタンプ帳の駅の位置: Wikidata（CC0）を加工して作成",
+                         "Station locations in the stamp book: adapted from Wikidata (CC0)"),
+               url: URL(string: "https://www.wikidata.org/wiki/Q1187691")!),
     ]
 }

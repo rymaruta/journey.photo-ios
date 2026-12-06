@@ -387,6 +387,19 @@ enum PreviewSession {
         #endif
     }
 
+    /// UI テストでスタンプ帳の道の駅の段に見本を入れる（Debug のみ・札 #829）。`-JPPreviewMichiStamps YES`。
+    /// 端末には書かない（`MichiStampStore.useSample`）。枠の絵は持たず、見本の印で描く。Release では必ず nil
+    static let michiStampsKey = "JPPreviewMichiStamps"
+
+    static var michiStampSample: MichiStampLedger? {
+        #if DEBUG
+        guard userId != nil, UserDefaults.standard.bool(forKey: michiStampsKey) else { return nil }
+        return MichiStampSamples.ledger(stations: .bundled)
+        #else
+        return nil
+        #endif
+    }
+
     /// UI テストでマイページを開いたら Pro の案内（`PaywallView`）を1度だけ出す（Debug のみ）。
     /// `-JPPreviewPaywall YES`。
     ///

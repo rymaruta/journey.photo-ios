@@ -6065,6 +6065,91 @@ final class ScreenshotTests: JPUITestCase {
         }
     }
 
+    // MARK: - スタンプ帳の道の駅の段（2026-12-06・札 #829）
+
+    /// 道の駅の段。スタンプ帳の表紙の下の紙の段から入り、県の頁（山梨県・全部の駅の枠が先に並ぶ）、全国の頁、
+    /// 押したスタンプを開いた画面を撮る。`-JPPreviewMichiStamps YES`（Debug のみ・`PreviewSession.michiStampSample`）で
+    /// 見本の台帳を入れる（端末には書かない・絵は見本の印）。**出なければ撮らずに抜ける**。サーバーには何も送らない
+    func testCapturesMichiStampBook() {
+        let app = XCUIApplication.jp()
+        app.launchArguments += ["-legal.consent.version", "0"]
+        app.launchArguments += ["-JPSiteBaseURL", "https://journey-photo.com"]
+        app.launchArguments += ["-JPUserApiBaseURL", "https://gu7kxwdc5l.execute-api.ap-northeast-1.amazonaws.com"]
+        app.launchArguments += ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"]
+        app.launchArguments += ["-JPPreviewUserId", Self.previewUserId]
+        app.launchArguments += ["-foundingGift.done.\(Self.previewUserId)", "YES"]
+        app.launchArguments += ["-JPPreviewStampBook", "few", "-JPPreviewVisitedMap", "YES", "-JPPreviewMichiStamps", "YES"]
+        app.launch()
+        defer { app.terminate() }
+
+        let agree = app.buttons["legal.agree"]
+        if agree.waitForExistence(timeout: 30) { agree.tap() }
+        let tabBar = app.tabBars.firstMatch
+        guard tabBar.waitForExistence(timeout: 20), tabBar.buttons.count > 4 else { return }
+        tabBar.buttons.element(boundBy: 4).tap()
+        guard openTravelRecord(app) else { return }
+        let visited = app.descendants(matching: .any)["profile.visitedMap"].firstMatch
+        guard visited.waitForExistence(timeout: 20) else { return }
+        var swipes = 0
+        while !visited.isHittable, swipes < 4 {
+            app.swipeUp()
+            swipes += 1
+        }
+        guard visited.isHittable else { return }
+        visited.tap()
+        let entry = app.buttons["visitedMap.stamps"].firstMatch
+        guard entry.waitForExistence(timeout: 15) else { return }
+        var entrySwipes = 0
+        while !entry.isHittable, entrySwipes < 6 {
+            app.swipeUp()
+            Thread.sleep(forTimeInterval: 0.5)
+            entrySwipes += 1
+        }
+        guard entry.isHittable else { return }
+        entry.tap()
+
+        // 表紙の下の「道の駅」の紙の段
+        let block = app.buttons["stampBook.michi"].firstMatch
+        guard block.waitForExistence(timeout: 15) else { return }
+        var blockSwipes = 0
+        while !block.isHittable, blockSwipes < 6 {
+            app.swipeUp()
+            Thread.sleep(forTimeInterval: 0.5)
+            blockSwipes += 1
+        }
+        guard block.isHittable else { return }
+        XCTAssertGreaterThanOrEqual(block.frame.height, 44, "道の駅の段の見出しが 44pt 未満")
+        shoot(app, "87g-スタンプ帳（道の駅の段）")
+        block.tap()
+
+        // 県の頁（最後に押した山梨県）
+        let page = app.descendants(matching: .any)["michi.page.山梨県"].firstMatch
+        guard page.waitForExistence(timeout: 10) else { return }
+        Thread.sleep(forTimeInterval: 1)
+        shoot(app, "87h-道の駅の頁（山梨県）")
+
+        // 押した枠を開く（見本の山梨県の1番）
+        let frames = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "michi.stamp.")).allElementsBoundByIndex
+        if let frame = frames.first(where: { $0.isHittable }) {
+            frame.tap()
+            let detail = app.descendants(matching: .any)["michi.detail"].firstMatch
+            if detail.waitForExistence(timeout: 10) {
+                Thread.sleep(forTimeInterval: 1)
+                shoot(app, "87i-道の駅のスタンプを開いた画面")
+                app.navigationBars.buttons.element(boundBy: 0).tap()
+            }
+        }
+
+        // 全国の頁
+        let national = app.buttons["michi.national"].firstMatch
+        guard national.waitForExistence(timeout: 10), national.isHittable else { return }
+        national.tap()
+        let nationalPage = app.descendants(matching: .any)["michi.national.page"].firstMatch
+        guard nationalPage.waitForExistence(timeout: 10) else { return }
+        Thread.sleep(forTimeInterval: 1)
+        shoot(app, "87j-道の駅の頁（全国）")
+    }
+
     // MARK: - 行った県マップ（2026-11-08・札 #503）
 
     /// 行った県マップ。マイページの「旅の記録」の下の札から入り、地図・一覧・県の札を撮る。

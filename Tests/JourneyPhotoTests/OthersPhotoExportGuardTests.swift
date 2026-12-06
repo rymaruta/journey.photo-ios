@@ -111,6 +111,8 @@ final class OthersPhotoExportGuardTests: XCTestCase {
         "Features/Spots/ComposeCamera.swift": "自分で撮った写真",
         "Features/Upload/CameraPicker.swift": "自分で撮った写真",
         "Features/Upload/UploadViewModel.swift": "自分が上げる写真",
+        "Services/MichiStampReader.swift": "道の駅のスタンプ: 自分が投稿した・撮った・選んだ写真から切り抜く（端末の中だけ・札 #829）",
+        "Features/Profile/MichiStampPrompt.swift": "道の駅のスタンプ: 自分が投稿した・撮った写真の小さな絵（端末の中だけ・札 #829）",
         "Features/Trips/OfflineTripLive.swift": "電波なしで使う旅の材料（地図・作例）をアプリの中にだけ置く（外へは出さない）",
         // 写真を描かない（飾り・計測）
         "Features/Pro/SupporterCardTextures.swift": "サポーター証の貼り絵（写真ではない）",
@@ -154,6 +156,7 @@ final class OthersPhotoExportGuardTests: XCTestCase {
         "Services/ProfileService.swift#ProfilePatch": "自分の写真をプロフィールの先頭に留める（サーバーが持ち主を確かめる）",
         "Services/HighlightService.swift#Body": "自分のストーリーをハイライトの表紙に",
         "Core/Text/DevelopTrips.swift#DevelopProgress": "端末の自分の旅の表紙",
+        "Core/Text/MichiStamp.swift#MichiStampRecord": "道の駅のスタンプの記録。自分が投稿した写真の id と、自分の写真から切り抜いた端末の絵だけ（共有の道なし・札 #829）",
         "Core/Text/PassBook.swift#PassSettings": "すれちがいの札の写真。自分の公開写真だけ（`PassCardPickView.pick` が `PhotoOwnership.mine`）",
         // 人の写真を id で指すだけ（画像は持たない。持ち主が消す・非公開にすると見えなくなる）
         "Services/DMService.swift#Body": "DM で写真を引用して送る（持ち主の写真へ連れて行くだけ）",

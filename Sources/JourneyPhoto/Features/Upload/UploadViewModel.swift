@@ -2235,6 +2235,8 @@ final class UploadViewModel: ObservableObject {
         var dealtCoins = 0
         /// 上がった写真の観光スポット（旅のスタンプ帳の「押される瞬間」・札 #712）。選んだもの → 自動の候補
         var stampSpotIds: [String] = []
+        /// 上がった写真（道の駅のスタンプを端末で読む・札 #829）
+        var michiSources: [MichiStampPromptCenter.Source] = []
         let queue = items.map(\.id)
         // 🔴 **送り始める前に、送るものを控えに書く**（2026-10-16 判断）。以前は下書きから開き直した
         // 写真にしか印が無く、送っている途中でアプリが終了されると、まだ送れていない写真と題が
@@ -2295,6 +2297,9 @@ final class UploadViewModel: ObservableObject {
                                                    off: autoSpotOff(for: item, candidate: autoSpot)) {
                     stampSpotIds.append(spotId)
                 }
+                // 道の駅のスタンプを読む元（元の写真の画素・撮影日・約1kmに丸めた位置。どれも端末の外へは出さない）
+                michiSources.append(.init(data: item.prepared.data, coords: item.prepared.coords,
+                                          day: item.prepared.takenOn, photoId: outcome.photoId))
                 done.append(item.id)
                 // 上がった1枚はすぐ下書きから外す（束の終わりまで待たない）
                 markDraft(item.id, .posted)
@@ -2341,6 +2346,8 @@ final class UploadViewModel: ObservableObject {
         TrunkArrivals.shared.deliver(dealtLabels.map { .init(label: $0.label, photoTitle: $0.title,
                                                               photoURL: $0.photoURL, shareable: $0.shareable) },
                                      notice: labelNotice, coins: dealtCoins, stamp: stamp)
+        // 道の駅のスタンプ（札 #829）: 上がった写真を端末の中で読み、写っていれば投稿の画面が閉じてから1回だけ聞く
+        MichiStampPromptCenter.shared.scanPosted(michiSources, ownerId: savedPhotoOwner ?? draftOwner)
 
         // **上がったぶんだけ待ち行列から外す。** 残したままだと、やり直しで
         // 同じ写真をもう一度上げる（枚数の枠を食う）
@@ -2480,6 +2487,8 @@ final class UploadViewModel: ObservableObject {
         var photoURL: URL?
         /// 写真へのリンクを共有してよい投稿か（届いた画面の副ボタン）
         var shareable = false
+        /// 保存した写真の id（道の駅のスタンプの記録が持つ・札 #829）
+        var photoId: String?
     }
 
     /// - Returns: 写真は上がっている。曲・前の保存のことは `UploadOutcome`。
@@ -2534,6 +2543,7 @@ final class UploadViewModel: ObservableObject {
             let saved = try await uploads.save(draft, presigned: placed.main, thumbUrl: placed.thumb?.publicUrl)
             photo = saved.photo
             outcome.photoURL = saved.photo?.gridImageURL
+            outcome.photoId = saved.photo?.id
             outcome.shareable = ThreadsShare.isEligible(published: draft.published, audience: draft.audience)
             outcome.label = saved.label
             outcome.labelSkipped = saved.labelSkipped
