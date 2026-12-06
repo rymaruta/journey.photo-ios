@@ -13,7 +13,8 @@ import Vision
 ///   （Vision の速い読み取りはローマ字の言葉だけ。日本語は精度の高い読み取りだけが読む）。小さな画像で画素を4分の1にして速くする
 /// - 向きは焼き込む・HDR は SDR に
 /// - 切り出した絵と縮めた写真は、`ImagePreparer` と同じ関所（EXIF・位置を落とす）を通した JPEG
-/// - 重いので、呼ぶ側が画面の処理の外（`Task.detached`）で呼ぶ
+/// - 重いので、呼ぶ側が専用の列で、時間を区切って呼ぶ（`MichiReadRunner.run`。`Task.detached` に置かない——並行処理の
+///   共有の糸を長く占める・2026-12-06 Mac run 2196）。`deadline` を過ぎたら続きの段を始めず、読んでいる頼みも取り消す
 enum MichiStampReader {
 
     /// 読む画像の長い辺（画素）と、下読みの長い辺
@@ -30,16 +31,20 @@ enum MichiStampReader {
     }
 
     /// 写真のデータを読む。画像として読めなければ nil
-    static func read(_ data: Data, near: [Photo.Coords], day: String?, stations: MichiStations) -> Result? {
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil), CGImageSourceGetCount(source) > 0,
+    static func read(_ data: Data, near: [Photo.Coords], day: String?, stations: MichiStations,
+                     deadline: MichiReadDeadline? = nil) -> Result? {
+        guard deadline?.isOver != true,
+              let source = CGImageSourceCreateWithData(data as CFData, nil), CGImageSourceGetCount(source) > 0,
               let quick = ImagePreparer.downsampledImage(source: source, maxPixelSize: quickPixels) else { return nil }
         // 下読み: スタンプらしい行が無ければ、ここで終わる（大きく読まない）
-        let quickLines = (try? recognize(quick)) ?? []
+        let quickLines = (try? recognize(quick, deadline: deadline)) ?? []
         guard MichiStampMatcher.worthReading(quickLines, stations: stations) else {
             return Result(finds: [], stamps: [], photo: nil)
         }
-        guard let image = ImagePreparer.downsampledImage(source: source, maxPixelSize: readPixels) else { return nil }
-        let lines = (try? recognize(image)) ?? quickLines
+        guard deadline?.isOver != true,
+              let image = ImagePreparer.downsampledImage(source: source, maxPixelSize: readPixels) else { return nil }
+        let lines = (try? recognize(image, deadline: deadline)) ?? quickLines
+        guard deadline?.isOver != true else { return nil }
         let finds = MichiStampMatcher.find(lines: lines, stations: stations, near: near, day: day)
         guard !finds.isEmpty else { return Result(finds: [], stamps: [], photo: nil) }
         let size = CGSize(width: image.width, height: image.height)
@@ -52,11 +57,14 @@ enum MichiStampReader {
     }
 
     /// 字を読む。日本語を先に、ローマ字の印も読めるよう英語も。駅の名前は固有の名前なので、言葉の直しはしない
-    static func recognize(_ image: CGImage) throws -> [MichiOCRLine] {
+    static func recognize(_ image: CGImage, deadline: MichiReadDeadline? = nil) throws -> [MichiOCRLine] {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
         request.recognitionLanguages = ["ja-JP", "en-US"]
         request.usesLanguageCorrection = false
+        // 上限を過ぎたら、読んでいる途中でも取り消す（Vision の頼みは別の糸から取り消せる）
+        deadline?.onCancel { request.cancel() }
+        guard deadline?.isOver != true else { return [] }
         try VNImageRequestHandler(cgImage: image, options: [:]).perform([request])
         return (request.results ?? []).compactMap { observation in
             let texts = observation.topCandidates(3).map(\.string).filter { !$0.isEmpty }

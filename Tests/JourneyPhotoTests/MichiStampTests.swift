@@ -466,6 +466,54 @@ final class MichiStampTests: XCTestCase {
         XCTAssertTrue(again.skipped.isEmpty)
     }
 
+    // MARK: - 読み取りの時間の上限（Mac run 2196）
+
+    /// 読み終われば、その答え
+    func testReadRunnerReturnsTheResult() async {
+        let value = await MichiReadRunner.run(limit: 5) { _ in 42 }
+        XCTAssertEqual(value, 42)
+    }
+
+    /// 上限を過ぎたら待たずに諦め（nil）、読んでいる頼みに取り消しを伝える。読み取りが終わらなくても、呼んだ側は止まらない
+    func testReadRunnerGivesUpAtTheLimit() async {
+        final class Flag: @unchecked Sendable {
+            let lock = NSLock()
+            var cancelled = false
+        }
+        let flag = Flag()
+        let start = Date()
+        let value = await MichiReadRunner.run(limit: 0.2) { deadline -> Int? in
+            deadline.onCancel {
+                flag.lock.lock()
+                flag.cancelled = true
+                flag.lock.unlock()
+            }
+            Thread.sleep(forTimeInterval: 3)
+            return 1
+        }
+        XCTAssertNil(value)
+        XCTAssertLessThan(Date().timeIntervalSince(start), 1.5, "上限を過ぎても待っていた")
+        flag.lock.lock()
+        XCTAssertTrue(flag.cancelled, "読んでいる頼みを取り消していない")
+        flag.lock.unlock()
+    }
+
+    /// 上限は過ぎたかどうかを見られ、取り消しは1回だけ伝わる
+    func testDeadline() {
+        let over = MichiReadDeadline(seconds: -1)
+        XCTAssertTrue(over.isOver)
+        let open = MichiReadDeadline(seconds: 60)
+        XCTAssertFalse(open.isOver)
+        var calls = 0
+        open.onCancel { calls += 1 }
+        open.cancel()
+        open.cancel()
+        XCTAssertTrue(open.isOver)
+        XCTAssertEqual(calls, 1)
+        open.onCancel { calls += 1 }
+        XCTAssertEqual(calls, 2, "取り消したあとに足した口はすぐ呼ぶ")
+    }
+
     // MARK: - 言葉の決まり
 
     /// 中黒で区切らない。「公式」「捨てる」「撮りどき」「台帳」を画面に出さない（CLAUDE.md・案の頁の決まり）

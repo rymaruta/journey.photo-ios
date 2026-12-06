@@ -5,6 +5,8 @@ import ImageIO
 
 open class VNRequest {
     public init() {}
+    /// 走っている頼みを取り消す（本物と同じ）
+    public func cancel() {}
 }
 
 /// 字を読む頼み（本物は `VNImageBasedRequest` の子）

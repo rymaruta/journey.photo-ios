@@ -113,18 +113,24 @@ final class MichiStampPromptCenter: ObservableObject {
         let pressed = Set(store.ledger.records.map(\.stationId))
         let notAsked = posted ? pressed.union(store.skipped) : pressed
         let picked = Array(sources.prefix(Self.maxPhotos))
-        let job = Task.detached(priority: .utility) { () -> [Item] in
+        // 画面の処理とも並行処理の共有の糸とも別の列で、時間を区切って読む（`MichiReadRunner`・Mac run 2196）。
+        // 投稿のあとは誰も待っていないので、いちばん低い優先度で
+        let limit = posted ? MichiReadRunner.postedLimit : MichiReadRunner.captureLimit
+        let items = await MichiReadRunner.run(limit: limit, qos: posted ? .background : .userInitiated) { deadline -> [Item]? in
             let stations = MichiStations.bundled
             var results: [MichiStampReader.Result?] = []
             for (index, source) in picked.enumerated() {
+                // 上限を過ぎたら、残りの写真は読まない（諦める）
+                if deadline.isOver { return nil }
                 // 家でまとめて撮ったとき: 同じ日のほかの写真の位置も候補を探す所にする（写真そのものの位置が先）
                 let sameDay = picked.enumerated()
                     .filter { $0.offset != index && $0.element.day != nil && $0.element.day == source.day }
                     .compactMap(\.element.coords)
                 let near = [source.coords].compactMap { $0 } + sameDay
-                results.append(MichiStampReader.read(source.data, near: near, day: source.day, stations: stations))
+                results.append(MichiStampReader.read(source.data, near: near, day: source.day, stations: stations,
+                                                     deadline: deadline))
             }
-            if Task.isCancelled { return [] }
+            if deadline.isOver { return nil }
             var items: [Item] = []
             let perPhoto = results.map { $0?.finds ?? [] }
             for (photo, index) in MichiStampAsk.askable(perPhoto, pressed: notAsked) {
@@ -148,7 +154,6 @@ final class MichiStampPromptCenter: ObservableObject {
             }
             return items
         }
-        let items = await withTaskCancellationHandler { await job.value } onCancel: { job.cancel() }
-        return Offer(ownerId: ownerId, posted: posted, items: items)
+        return Offer(ownerId: ownerId, posted: posted, items: items ?? [])
     }
 }
