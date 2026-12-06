@@ -183,10 +183,31 @@ final class SheetClosePlacementTests: XCTestCase {
             let text = try source(path)
             XCTAssertEqual(text.components(separatedBy: ".jpSheetHeader(").count - 1, uses,
                            "\(path): 下の高さのシートが共通の見出しの行（`jpSheetHeader`）を使っていない")
-            XCTAssertNil(text.range(of: #"ToolbarItem\(placement: \.(cancellationAction|topBarLeading)\) \{\s*SheetCloseButton\(\)"#,
-                                    options: .regularExpression),
-                         "\(path): 下の高さのシートの「閉じる」が上のバーに残っている（縮んで 44pt を割る）")
+            // 旅行プランに入れるの、ログインしていないときのログインの画面だけはバーの「閉じる」のまま（下の試験）
+            let allowed = path == "Features/Trips/TripAddSheet.swift" ? 1 : 0
+            let pattern = try NSRegularExpression(pattern: #"ToolbarItem\(placement: \.(cancellationAction|topBarLeading)\) \{\s*SheetCloseButton\(\)"#)
+            XCTAssertEqual(pattern.numberOfMatches(in: text, range: NSRange(text.startIndex..., in: text)), allowed,
+                           "\(path): 下の高さのシートの「閉じる」が上のバーに残っている（縮んで 44pt を割る）")
         }
+    }
+
+    /// 旅行プランに入れる: ログインしていないときのログインの画面には見出しの行を付けない（2026-12-06 確かめ役の指摘）。
+    /// ログインの画面は確認コードの段でバーを隠して「戻る」の丸だけにするので、見出しの行の「閉じる」と丸が2つ並ぶ
+    func testTripAddSignInKeepsTheBarClose() throws {
+        let text = try source("Features/Trips/TripAddSheet.swift")
+        assertInOrder(["if auth.userId == nil {", "SignInView(", "ToolbarItem(placement: .cancellationAction) { SheetCloseButton() }",
+                       "} else {", "content", ".jpSheetHeader(closeIdentifier: \"tripAdd.close\""], in: text, "旅行プランに入れる")
+    }
+
+    /// 題の文字と右端の操作は部品に渡す（見出しの字の形を画面の側で書き写さない・2026-12-06 確かめ役の指摘）。
+    /// 部品の頭の注記にも、下の高さのシートは `jpSheetHeader` と書いておく
+    func testSheetHeaderTitleIsNotCopied() throws {
+        let ask = try source("Features/Search/AskScreen.swift")
+        XCTAssertTrue(ask.contains(".jpSheetHeader(AskEntry.conversationsTitle, closeIdentifier: \"ask.conversations.close\") {"))
+        let part = try source("Features/Common/SheetCloseButton.swift")
+        XCTAssertEqual(part.components(separatedBy: ".font(JPFont.cardTitle)").count - 1, 1, "見出しの字の形が部品の中で写されている")
+        guard let head = part.range(of: "struct SheetCloseButton: View") else { return XCTFail("部品が無い") }
+        XCTAssertTrue(part[..<head.lowerBound].contains("`jpSheetHeader`"), "部品の頭の注記に、下の高さのシートの置き方が無い")
     }
 
     /// 共通の見出しの行: 左端がガラスの「閉じる」（`onContent: true`・当たりが角へ 60pt）、題、Spacer、右端の操作の順。

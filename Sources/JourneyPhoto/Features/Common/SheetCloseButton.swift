@@ -10,6 +10,9 @@ import SwiftUI
 ///         ToolbarItem(placement: .cancellationAction) { SheetCloseButton() }
 ///     }
 ///
+/// 🔴 **下の高さ（`jpSheetDetents` の `.medium`・`.fraction`・`.height`）のシートは、バーに置かずに `jpSheetHeader`**
+/// （中身の見出しの行のガラスの「閉じる」・札 #779）。バーの項目は縮んで 44pt を割る（Mac run 1967: 34.7pt）。
+///
 /// 🔴 **閉じるは左上・右上は決める操作だけ（2026-11-13 owner 承認・#187）。** 前は右上のガラスの「閉じる」・
 /// 左上の ×・右上の ×・真鍮や白の字だけの「閉じる」が画面ごとにばらばらだった。右上は「保存」「投稿する」など
 /// 決める操作だけに空ける。上のバーが無いシート（見出しを中身に置く札・トランクの舞台）は、見出しの行の
@@ -103,6 +106,16 @@ extension View {
     ///   - background: 行の地（中身を上へ送ったとき、行の下に透けないようシートの地と同じ色にする）
     func jpSheetHeader(_ title: String? = nil, closeAction: (() -> Void)? = nil, closeIdentifier: String? = nil,
                        closeDisabled: Bool = false, background: Color = WebTheme.background) -> some View {
+        jpSheetHeader(title, closeAction: closeAction, closeIdentifier: closeIdentifier, closeDisabled: closeDisabled,
+                      background: background) {
+            EmptyView()
+        }
+    }
+
+    /// 題の文字と、右端の操作（前の会話の「すべて消す」）を渡す形
+    func jpSheetHeader<Trailing: View>(_ title: String?, closeAction: (() -> Void)? = nil, closeIdentifier: String? = nil,
+                                       closeDisabled: Bool = false, background: Color = WebTheme.background,
+                                       @ViewBuilder trailing: () -> Trailing) -> some View {
         jpSheetHeader(closeAction: closeAction, closeIdentifier: closeIdentifier, closeDisabled: closeDisabled,
                       background: background) {
             if let title {
@@ -113,11 +126,11 @@ extension View {
                     .accessibilityAddTraits(.isHeader)
             }
         } trailing: {
-            EmptyView()
+            trailing()
         }
     }
 
-    /// 題の形や右端の操作を自分で渡す形（返信の「返信 3」・前の会話の「すべて消す」）
+    /// 題の形を自分で渡す形（返信の「返信 3」）
     func jpSheetHeader<Title: View, Trailing: View>(closeAction: (() -> Void)? = nil, closeIdentifier: String? = nil,
                                                     closeDisabled: Bool = false, background: Color = WebTheme.background,
                                                     @ViewBuilder title: () -> Title,

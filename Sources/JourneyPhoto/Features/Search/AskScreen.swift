@@ -473,13 +473,7 @@ struct AskScreen: View {
             .listStyle(.plain)
             .webScreen()
             // 下の高さのシートなので、「閉じる」は中身の見出しの行（バーの「閉じる」は縮んで 44pt を割る・札 #779）
-            .jpSheetHeader(closeIdentifier: "ask.conversations.close") {
-                Text(AskEntry.conversationsTitle)
-                    .font(JPFont.cardTitle)
-                    .foregroundStyle(WebTheme.text)
-                    .lineLimit(1)
-                    .accessibilityAddTraits(.isHeader)
-            } trailing: {
+            .jpSheetHeader(AskEntry.conversationsTitle, closeIdentifier: "ask.conversations.close") {
                 clearConversationsButton
             }
             .confirmationDialog(clearConfirmTitle, isPresented: $confirmClearConversations, titleVisibility: .visible) {
