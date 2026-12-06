@@ -6056,12 +6056,11 @@ final class ScreenshotTests: JPUITestCase {
             guard detail.waitForExistence(timeout: 10) else { return }
             Thread.sleep(forTimeInterval: 1)
             shoot(app, "87f-スタンプ帳（1つのスタンプ）")
-            // 上のバーの「閉じる」の大きさは系統が決める（Mac run 1967: 高さ 34.7・幅 69.4。アプリの枠では変わらない）。
-            // 確かめずに数だけ残す（札 #768 の残り）。下に重なった画面のバーを拾わないよう、押せるものの最後を見る
-            let closes = app.navigationBars.buttons.matching(NSPredicate(format: "label == %@", "閉じる"))
-            if let close = closes.allElementsBoundByIndex.filter({ $0.isHittable }).last {
-                print("measured [sheet-tap] stampBook.detail.close（バー） h=\(close.frame.height) w=\(close.frame.width)")
-            }
+            // 2026-12-06（札 #779）: バーの「閉じる」は系統が高さを決め 34.7pt だった（Mac run 1967）。見出しの行の
+            // ガラスの「閉じる」に移したので、当たりが 44pt 以上あることを確かめる
+            let close = app.buttons["stampBook.detail.close"].firstMatch
+            XCTAssertTrue(close.waitForExistence(timeout: 5), "スタンプの詳しい札の「閉じる」が無い")
+            XCTAssertGreaterThanOrEqual(close.frame.height, 44, "スタンプの詳しい札の「閉じる」が 44pt 未満")
         }
     }
 

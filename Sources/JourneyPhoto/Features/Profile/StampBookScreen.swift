@@ -583,11 +583,8 @@ struct StampDetailSheet: View {
                 .padding(.bottom, JPSpace.xl)
             }
             .webScreen()
-            .navigationTitle(stamp.placeName)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { SheetCloseButton() }
-            }
+            // 下の高さに開くので、バーではなく見出しの行の「閉じる」（札 #779・2026-12-06 判断）
+            .jpSheetHeader(stamp.placeName, closeIdentifier: "stampBook.detail.close")
         }
         .accessibilityIdentifier("stampBook.detail")
     }

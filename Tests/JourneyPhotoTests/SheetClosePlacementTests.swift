@@ -167,7 +167,7 @@ final class SheetClosePlacementTests: XCTestCase {
 
     /// 下の高さ（`.medium`・`.fraction`）に開くシートは、縮んで描かれる（0.9636 倍・札 #768）。バーの「閉じる」は高さを
     /// iOS が決めるので 34.7pt に縮んだ（Mac run 1967）。共通の見出しの行（`jpSheetHeader`）のガラスの「閉じる」にする。
-    /// 洗い出した7つと、近くの写真（高いシートでもバーの「閉じる」が 36pt だった・PR #845 の Mac）。（スタンプの詳しい札は、旅のスタンプ帳を作っている担当の作業が終わってから・札 #779 に残す）
+    /// 洗い出した7つと、近くの写真（高いシートでもバーの「閉じる」が 36pt だった・PR #845 の Mac）。スタンプの詳しい札（道の駅の枝と合わせたあとに移した）
     func testMediumSheetsUseContentHeaderClose() throws {
         let cases: [(path: String, uses: Int)] = [
             ("Features/Gallery/FriendWishViews.swift", 1),        // 友達の話しかけ
@@ -178,6 +178,7 @@ final class SheetClosePlacementTests: XCTestCase {
             ("Features/Trips/TripAddSheet.swift", 1),             // 旅行プランに入れる
             ("Features/Stories/StoryRepliesSheet.swift", 1),      // ストーリーの返信
             ("Features/Map/NearbyPhotosSheet.swift", 1),          // 近くの写真（高いシートでもバーの「閉じる」は 36pt だった・PR #845）
+            ("Features/Profile/StampBookScreen.swift", 1),        // スタンプの詳しい札（道の駅の枝と合わせたあと）
         ]
         for (path, uses) in cases {
             let text = try source(path)
