@@ -51,6 +51,11 @@ final class AskGuardPerfTests: XCTestCase {
         let declines = times(Self.questions) { _ = AskGuard.declinesBeforeAsking($0) }
         report("declinesAvg", declines.avg)
         report("declinesWorst", declines.worst)
+        // 2026-12-06 判断（Mac run 2196・2204 で screenedWorst が 2回とも約 52ms）: 答えの見張りの1回目は、URL を探す部品などを
+        // 初めて組む時間が入る。先に断る判定（`declinesFirst`）と同じく、1回目は別に測って、組んだあとの1回と分ける
+        t = DispatchTime.now().uptimeNanoseconds
+        _ = AskGuard.screened(Self.answers[0])
+        report("screenedFirst", ms(t))
         let screened = times(Self.answers) { _ = AskGuard.screened($0) }
         report("screenedAvg", screened.avg)
         report("screenedWorst", screened.worst)
