@@ -53,7 +53,9 @@ final class MichiReadDeadline: @unchecked Sendable {
         let handlers = cancelHandlers
         cancelHandlers = []
         lock.unlock()
-        handlers.forEach { $0() }
+        // 2026-12-06 判断（Mac run 2201）: 後から足した口から先に呼ぶ。読み取りの取り消し（`work` が足す）を、
+        // 呼んだ側へ答える口（`run` が先に足す）より先に済ませ、答えを受けた時には読み取りが止まっているようにする
+        handlers.reversed().forEach { $0() }
     }
 }
 

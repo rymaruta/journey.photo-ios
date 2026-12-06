@@ -470,7 +470,8 @@ final class MichiStampTests: XCTestCase {
 
     /// 読み終われば、その答え
     func testReadRunnerReturnsTheResult() async {
-        let value = await MichiReadRunner.run(limit: 5) { _ in 42 }
+        // 混んだ Mac では `.background` の列が数秒動かないことがある（run 2201）。答えの受け渡しを見る試験なので、急ぐ列で
+        let value = await MichiReadRunner.run(limit: 30, qos: .userInitiated) { _ in 42 }
         XCTAssertEqual(value, 42)
     }
 
@@ -515,6 +516,14 @@ final class MichiStampTests: XCTestCase {
         XCTAssertEqual(calls, 1)
         open.onCancel { calls += 1 }
         XCTAssertEqual(calls, 2, "取り消したあとに足した口はすぐ呼ぶ")
+
+        // 後から足した口（読み取りの取り消し）を、先に足した口（呼んだ側への答え）より先に呼ぶ（run 2201）
+        let ordered = MichiReadDeadline(seconds: 60)
+        var order: [String] = []
+        ordered.onCancel { order.append("answer") }
+        ordered.onCancel { order.append("stopRead") }
+        ordered.cancel()
+        XCTAssertEqual(order, ["stopRead", "answer"])
     }
 
     // MARK: - 言葉の決まり
