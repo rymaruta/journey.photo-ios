@@ -150,7 +150,6 @@ final class SheetClosePlacementTests: XCTestCase {
             "Features/Upload/InspiredPickerView.swift",     // 元の写真を選ぶ
             "Features/Common/TravelStorySheet.swift",       // ストーリーに
             "Features/Common/SignatureShareCardSheet.swift",// SNSに共有
-            "Features/Map/NearbyPhotosSheet.swift",         // 近くの写真
             "Features/Profile/NameSideBadgeView.swift",     // 名前の横（前は左上の ×）
             "Features/Trips/LibraryTripFlowView.swift",     // 写真の旅（前は左上の ×）
         ]
@@ -168,7 +167,7 @@ final class SheetClosePlacementTests: XCTestCase {
 
     /// 下の高さ（`.medium`・`.fraction`）に開くシートは、縮んで描かれる（0.9636 倍・札 #768）。バーの「閉じる」は高さを
     /// iOS が決めるので 34.7pt に縮んだ（Mac run 1967）。共通の見出しの行（`jpSheetHeader`）のガラスの「閉じる」にする。
-    /// 洗い出した7つ（スタンプの詳しい札は、旅のスタンプ帳を作っている担当の作業が終わってから・札 #779 に残す）
+    /// 洗い出した7つと、近くの写真（高いシートでもバーの「閉じる」が 36pt だった・PR #845 の Mac）。（スタンプの詳しい札は、旅のスタンプ帳を作っている担当の作業が終わってから・札 #779 に残す）
     func testMediumSheetsUseContentHeaderClose() throws {
         let cases: [(path: String, uses: Int)] = [
             ("Features/Gallery/FriendWishViews.swift", 1),        // 友達の話しかけ
@@ -178,6 +177,7 @@ final class SheetClosePlacementTests: XCTestCase {
             ("Features/Trips/TripLegViews.swift", 2),             // 旅の移動（狭い・広いの2つの姿）
             ("Features/Trips/TripAddSheet.swift", 1),             // 旅行プランに入れる
             ("Features/Stories/StoryRepliesSheet.swift", 1),      // ストーリーの返信
+            ("Features/Map/NearbyPhotosSheet.swift", 1),          // 近くの写真（高いシートでもバーの「閉じる」は 36pt だった・PR #845）
         ]
         for (path, uses) in cases {
             let text = try source(path)
@@ -314,7 +314,6 @@ final class SheetClosePlacementTests: XCTestCase {
         let kept: [(path: String, id: String)] = [
             ("Features/Upload/InspiredPickerView.swift", "inspiredPicker.close"),
             ("Features/Common/TravelStorySheet.swift", "travelStory.close"),
-            ("Features/Map/NearbyPhotosSheet.swift", "nearby.close"),
             ("Features/Profile/VisitedPrefectureCard.swift", "visitedMap.card.close"),
             ("Features/Spots/CompositionPicker.swift", "composition.close"),
             ("Features/Trunk/TrunkWelcomeView.swift", "\\(copy.id).close"),
@@ -323,6 +322,9 @@ final class SheetClosePlacementTests: XCTestCase {
             ("Features/Trunk/TrunkCustomView.swift", "trunk.custom.close"),
             ("Features/Trunk/TrunkPartsBoxView.swift", "trunk.missingSheet.close"),
         ]
+        // 見出しの行に移した近くの写真は、`jpSheetHeader` の識別子で残す（UI テストが 44pt を測る）
+        XCTAssertTrue(try source("Features/Map/NearbyPhotosSheet.swift").contains(#"closeIdentifier: "nearby.close""#),
+                      "近くの写真の「閉じる」の識別子が無い")
         for (path, id) in kept {
             let text = try source(path)
             let pattern = #"SheetCloseButton\([^)]*\)\s*\.accessibilityIdentifier\(""#
