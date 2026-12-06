@@ -2454,11 +2454,12 @@ final class ScreenshotTests: JPUITestCase {
         guard previous.exists, next.exists, count.exists else {
             return XCTFail("「‹」「›」・枚数が無い（‹=\(previous.exists)・›=\(next.exists)・枚数=\(count.exists)）")
         }
-        // 「1 / 7 枚」の分母（見本の枚数）
+        // 「1 / 7枚」の分母（見本の枚数）。画面の文は 2026-11-30（de16bd2f）から「7枚」（数と枚の間に空白なし・`PassViewerPager.countText`）。
+        // 2026-12-06 判断（PR #846 の検証で落ちた）: 空白で切ると「7枚」が数にならなかった。「枚」を外して数を読む
         let first = count.label
         XCTContext.runActivity(named: "[passPager] 開いた時: 枚数「\(first)」・‹ \(previous.frame)・› \(next.frame)") { _ in }
-        guard first.hasPrefix("1 / "), let total = first.dropFirst(4).split(separator: " ").first.map(String.init),
-              let n = Int(total), n >= 2 else {
+        let total = first.dropFirst(4).replacingOccurrences(of: "枚", with: "").trimmingCharacters(in: .whitespaces)
+        guard first.hasPrefix("1 / "), let n = Int(total), n >= 2 else {
             return XCTFail("開いた時の枚数が「1 / N 枚」（N は2以上）でない（\(first)）")
         }
         func waitCount(_ text: String) -> Bool {
@@ -2480,7 +2481,7 @@ final class ScreenshotTests: JPUITestCase {
         // 1. 最初では ‹ を押せない
         XCTAssertFalse(previous.isEnabled, "最初の1枚で「‹」が押せる")
         XCTAssertTrue(next.isEnabled, "「›」が押せない")
-        shoot(app, "81p-すれちがいの束（‹ 1 / 7 枚 ›）")
+        shoot(app, "81p-すれちがいの束（‹ 1 / 7枚 ›）")
         // 2. › → 2 枚目
         next.tap()
         XCTAssertTrue(waitCount("2 / \(n)枚"), "「›」を押しても2枚目にならない（\(count.label)）")
