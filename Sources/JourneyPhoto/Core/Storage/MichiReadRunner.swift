@@ -100,7 +100,9 @@ enum MichiReadRunner {
                     let value = deadline.isOver ? nil : work(deadline)
                     once.resume(deadline.isOver ? nil : value)
                 }
-                DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + limit) {
+                // 上限の見張りは、読み取りより低い優先度にしない（混んだ機械で、低い列の時計が読み取りの3秒の間に
+                // 一度も動かなかった・PR #846 の検証）。読み取りと同じか、それより高い優先度で回す
+                DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + limit) {
                     deadline.cancel()
                     once.resume(nil)
                 }

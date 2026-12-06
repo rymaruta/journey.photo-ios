@@ -493,11 +493,12 @@ final class MichiStampTests: XCTestCase {
                 flag.lock.withLock { flag.cancelled = true }
             }
             flag.lock.withLock { flag.started = true }
-            Thread.sleep(forTimeInterval: 3)
+            Thread.sleep(forTimeInterval: 10)
             return 1
         }
         XCTAssertNil(value)
-        XCTAssertLessThan(Date().timeIntervalSince(start), 2.0, "上限を過ぎても待っていた")
+        // 上限は 0.5 秒。混んだ Mac でも、読み取りの終わり（10 秒）より十分に早く諦めていること
+        XCTAssertLessThan(Date().timeIntervalSince(start), 5.0, "上限を過ぎても待っていた")
         let (started, cancelled) = flag.lock.withLock { (flag.started, flag.cancelled) }
         if started {
             XCTAssertTrue(cancelled, "読んでいる頼みを取り消していない")
