@@ -49,9 +49,8 @@ struct TripAddSheet: View {
             }
         }
         .webScreen()
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) { SheetCloseButton().disabled(plans.busy != nil) }
-        }
+        // 下の高さに開くので、「閉じる」は中身の見出しの行（バーの「閉じる」は縮んで 44pt を割る・札 #779）
+        .jpSheetHeader(closeIdentifier: "tripAdd.close", closeDisabled: plans.busy != nil)
         .sheetSwipeGuard(.busy(plans.busy != nil))
         .task {
             await plans.load(environment: environment)

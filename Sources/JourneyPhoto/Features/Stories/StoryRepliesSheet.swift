@@ -51,7 +51,6 @@ struct StoryRepliesSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: JPSpace.l) {
-                    heading
                     if let notice {
                         Text(notice)
                             .font(JPFont.footnote)
@@ -95,12 +94,13 @@ struct StoryRepliesSheet: View {
                     .background(WebTheme.card)
             }
             .background(WebTheme.card)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                // 「閉じる」は左上（2026-11-13 owner 承認・#187。前は v2 の板どおり右）
-                ToolbarItem(placement: .cancellationAction) { SheetCloseButton() }
+            // 「閉じる」は左上（2026-11-13 owner 承認・#187。前は v2 の板どおり右）。下の高さのシートなので、
+            // 見出し「返信 3」の左のガラスの「閉じる」にする（バーの「閉じる」は縮んで 44pt を割る・札 #779）
+            .jpSheetHeader(closeIdentifier: "storyReplies.close", background: WebTheme.card) {
+                heading
+            } trailing: {
+                EmptyView()
             }
-            .toolbarBackground(WebTheme.card, for: .navigationBar)
             .blockConfirmation(presenting: $pendingBlock) { reply in
                 Task { await block(reply) }
             }
