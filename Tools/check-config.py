@@ -562,7 +562,7 @@ if testflight_yml.exists() and pr_yml.exists():
         return found.group(1) if found else None
     for text, file, names in [
         (flow, "ios-testflight.yml", ["組む（本物の SwiftUI で型検査される最初の機会）", "単体テスト", "UI テスト（画面の絵）", MARK]),
-        (pr_flow, "ios-pr.yml", ["組む", "単体テスト", "UI テスト（通常は起動スモーク・手動指定で全画面）"]),
+        (pr_flow, "ios-pr.yml", ["組む", "単体テストの対象を決める", "UIテストの対象を決める"]),
     ]:
         for name in names:
             block = step_block(text, name)
@@ -576,9 +576,10 @@ if testflight_yml.exists() and pr_yml.exists():
     if not (-1 < part_text.find("python3 Tools/test-products.py fetch") < unpack_at) or "uses: actions/download-artifact" in part_text:
         fail(".github/actions/mac-test-part/action.yml が、組んだ品を REST で落として確かめてからほどいていません（札 #811）")
     # 分けて流す回のテストの段（組む・組ごとに流す）にも continue-on-error を付けない
-    part_action = ROOT / ".github/actions/mac-test-part/action.yml"
-    if "continue-on-error" in (part_action.read_text(encoding="utf-8") if part_action.exists() else "continue-on-error"):
-        fail(".github/actions/mac-test-part/action.yml が無いか、continue-on-error があります（落ちても印まで進む）")
+    for action in ("mac-test-part", "mac-test-build"):
+        action_file = ROOT / f".github/actions/{action}/action.yml"
+        if "continue-on-error" in (action_file.read_text(encoding="utf-8") if action_file.exists() else "continue-on-error"):
+            fail(f".github/actions/{action}/action.yml が無いか、continue-on-error があります（落ちても印まで進む）")
     for job in ("test-build", "pre", "ui"):
         body = re.search(r"^  " + job + r":\n(.*?)(?=^  \w[\w-]*:\n|\Z)", flow, re.M | re.S)
         if not body or "continue-on-error" in body.group(1):
@@ -698,10 +699,27 @@ if testflight_yml.exists() and pr_yml.exists():
     full_calls = pr_pick.count("pick-ui-tests.py all")
     if full_calls != 1 or pr_pick.find("pick-ui-tests.py all") > pr_pick.find("else"):
         fail("ios-pr.yml が full_ui 以外の道で全部の UI テストを選んでいます")
-    if "timeout-minutes: ${{ inputs.full_ui && 220 || 25 }}" not in (step_block(pr_flow, "UI テスト（通常は起動スモーク・手動指定で全画面）") or ""):
-        fail("ios-pr.yml の UI テストの段に上限（通常 25 分）がありません")
-    if "timeout-minutes: ${{ inputs.full_ui && 240 || 70 }}" not in pr_flow:
-        fail("ios-pr.yml の Xcode の job の上限が、通常の回で 70 分になっていません")
+    # 2026-12-07（札 #848）: 組むのと単体・UI を別の Mac に分けた（ios-testflight.yml の分けて流す回と同じ形）。
+    # 組む台は `mac-test-build`、単体と UI の台は `mac-test-part` を同時に。どの台も上限 30 分（手で `full_ui` を付けた回の UI の台だけ 240 分）。
+    # どの台にも continue-on-error を付けない（落ちても緑に見える）
+    def pr_job(name):
+        found = re.search(r"^  " + name + r":\n(.*?)(?=^  \w[\w-]*:\n|\Z)", pr_flow, re.M | re.S)
+        return found.group(1) if found else ""
+    pr_build, pr_test = pr_job("build"), pr_job("test")
+    if "uses: ./.github/actions/mac-test-build" not in pr_build or "    timeout-minutes: 30\n" not in pr_build \
+            or "needs: [checks, tested, scope, plan]" not in pr_build:
+        fail("ios-pr.yml の「組む」の job が、静的な検査を待って `mac-test-build` で組み、上限 30 分になっていません（札 #848）")
+    if "uses: ./.github/actions/mac-test-part" not in pr_test or "part: [unit, first]" not in pr_test \
+            or "timeout-minutes: ${{ matrix.part == 'first' && inputs.full_ui && 240 || 30 }}" not in pr_test \
+            or "needs.build.result == 'success'" not in pr_test:
+        fail("ios-pr.yml の単体・UI の job が、組んだ品で別々の Mac に分けて流し、上限 30 分になっていません（札 #848）")
+    if "          name: ui-plan\n" not in pr_job("plan") or "build/ui-plan/first.txt" not in pr_pick:
+        fail("ios-pr.yml の「流すテストを決める」が、UI の一覧を割り振り（ui-plan の first.txt）に置いていません（札 #848）")
+    for name in ("plan", "build", "test"):
+        if "continue-on-error" in pr_job(name):
+            fail(f"ios-pr.yml の job「{name}」に continue-on-error があります（落ちても緑に見える）")
+    if re.search(r"timeout-minutes: \$\{\{ inputs\.full_ui && \d+ \|\| (?:[4-9]\d|\d{3,}) \}\}", pr_flow):
+        fail("ios-pr.yml に、通常の回で 30 分を超える上限が残っています（CLAUDE.md「Mac のテストは毎回30分以内」）")
     if re.search(r'startswith\("テスト"\)', pr_flow):
         fail("ios-pr.yml が「テスト」で始まる段を数えています（絞った回の単体だけで通った扱いになる）")
     for name in re.findall(r"^      - name: (テスト.*)$", flow, re.M):

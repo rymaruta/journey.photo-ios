@@ -1355,63 +1355,14 @@ jobs:
     # 控えが外れて依存を丸ごと組むと50分を超える（run #8）
     timeout-minutes: 90
     outputs:
-      xcode: ${{ steps.xcode.outputs.version }}
+      xcode: ${{ steps.build.outputs.xcode }}
     steps:
       - uses: actions/checkout@v7
 
-      - name: Xcodeを選択
-        id: xcode
-        run: bash Tools/select-xcode.sh
-
-      - name: Xcodeのバージョンを確認
-        run: echo "XCODE_BUILD=$(xcodebuild -version | tr '\n' '-' | tr -d ' ')" >> "$GITHUB_ENV"
-
-      # 控えの鍵と path は `build` の job の「前回の作りかけを控えから戻す」と同じ（違うと当たらない）。読むだけ
-      - name: 配信用アプリをビルドキャッシュのキーを生成
-        run: echo "CACHE_KEY=xcode-deps-${{ runner.os }}-${{ env.XCODE_BUILD }}-${{ hashFiles('project.yml', 'Package.swift') }}" >> "$GITHUB_ENV"
-
-      - name: 配信用アプリをビルドキャッシュを復元
-        uses: actions/cache/restore@v6
-        with:
-          path: |
-            ~/Library/Developer/Xcode/DerivedData/JourneyPhoto-*/SourcePackages
-            ~/Library/Developer/Xcode/DerivedData/JourneyPhoto-*/Build
-            !~/Library/Developer/Xcode/DerivedData/JourneyPhoto-*/Build/Products/**/*.dSYM
-            !~/Library/Developer/Xcode/DerivedData/JourneyPhoto-*/Build/Products/**/*.app
-            !~/Library/Developer/Xcode/DerivedData/JourneyPhoto-*/Build/Products/**/*.xctest
-            !~/Library/Developer/Xcode/DerivedData/JourneyPhoto-*/Build/Products/**/*.xcresult
-            !~/Library/Developer/Xcode/DerivedData/JourneyPhoto-*/Build/Intermediates.noindex/ArchiveIntermediates
-            ~/Library/Caches/org.swift.swiftpm
-          key: ${{ env.CACHE_KEY }}-${{ github.run_id }}
-          restore-keys: |
-            ${{ env.CACHE_KEY }}
-            xcode-deps-${{ runner.os }}-${{ env.XCODE_BUILD }}-
-
-      - name: Xcodeプロジェクトを生成
-        run: |
-          # XcodeGen は Tools/toolchain.env で決めた版（brew のその日の版にしない・2026-11-25 判断）
-          bash Tools/toolchain.sh generate
-
-      - name: 組む（本物の SwiftUI で型検査される最初の機会）
-        run: |
-          set -euo pipefail
-          mkdir -p build/logs
-          XCODE_LOG=build/logs/xcodebuild-build.log bash Tools/xcode-test.sh build
-
-      - name: ビルド成果物を圧縮
-        run: python3 Tools/test-products.py pack derived build/test-products/test-products.tar
-
-      # tar は自分で包んである（成果物の zip ではファイルの実行の権限が落ちるため）。縮める手間は軽くする
-      - name: ビルド成果物をアップロード
-        uses: actions/upload-artifact@v7
-        with:
-          name: test-products
-          path: |
-            build/test-products/test-products.tar
-            build/test-products/xcode.txt
-          retention-days: 1
-          compression-level: 1
-          if-no-files-found: error
+      # 選ぶ・控えを戻す（読むだけ）・組む・包む・置くは `.github/actions/mac-test-build`（PR の検証・重さの記録と1か所・札 #848）
+      - name: 組んで品を置く
+        id: build
+        uses: ./.github/actions/mac-test-build
 
   pre:
     name: ${{ matrix.part == 'unit' && '単体テスト' || 'UI テスト（先に流す分・変えた画面）' }}
