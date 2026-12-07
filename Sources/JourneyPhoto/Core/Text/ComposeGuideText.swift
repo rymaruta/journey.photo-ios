@@ -76,6 +76,39 @@ enum ComposeGuide {
                  "\(spotName), photo \(shown) of \(count)")
     }
 
+    // MARK: - 重ねる写真の呼び名
+
+    /// 左下のサムネ（重ねる写真を隠す・出す）の読み上げの名前。
+    /// 2026-12-07 判断（札 #844）: 重ねる写真の呼び名を1つにそろえる。観光スポットの写真は、狭い切り替えのボタンだけ
+    /// 「スポットの写真」、読み上げと説明は「観光スポットの写真」（CLAUDE.md の場所の呼び名）。写真ライブラリから
+    /// 選んだ写真を重ねているときは、観光スポットの写真ではないので「選んだ写真」と言う
+    static func overlayName(_ source: ReferenceOverlayState.Source) -> String {
+        switch source {
+        case .samples: return L("観光スポットの写真", "Spot photo")
+        case .library: return L("選んだ写真", "Your chosen photo")
+        }
+    }
+
+    /// サムネを押したときに何が起きるか（読み上げの説明）
+    static func overlayToggleHint(_ source: ReferenceOverlayState.Source, hidden: Bool) -> String {
+        switch (source, hidden) {
+        case (.samples, true): return L("観光スポットの写真を重ねます", "Shows the spot photo")
+        case (.samples, false): return L("観光スポットの写真を隠します", "Hides the spot photo")
+        case (.library, true): return L("選んだ写真を重ねます", "Shows your chosen photo")
+        case (.library, false): return L("選んだ写真を隠します", "Hides your chosen photo")
+        }
+    }
+
+    /// サムネを押したあとの知らせ（読み上げ）
+    static func overlayToggleAnnouncement(_ source: ReferenceOverlayState.Source, hidden: Bool) -> String {
+        switch (source, hidden) {
+        case (.samples, true): return L("観光スポットの写真を隠しました", "Spot photo hidden")
+        case (.samples, false): return L("観光スポットの写真を重ねました", "Spot photo shown")
+        case (.library, true): return L("選んだ写真を隠しました", "Your chosen photo hidden")
+        case (.library, false): return L("選んだ写真を重ねました", "Your chosen photo shown")
+        }
+    }
+
     // MARK: - 案内の札
 
     /// 着いたとみなす距離（m）。これより近ければ「あと何 m」は言わない（GPS の揺れの内側）

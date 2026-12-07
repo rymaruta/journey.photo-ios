@@ -62,4 +62,24 @@ final class NoSakureiWordingTests: XCTestCase {
         XCTAssertFalse(OfflineTripText.beforeBody(stops: 2).contains("作例"))
         XCTAssertFalse(UploadDetails.sampleNote.contains("作例"))
     }
+
+    /// 撮る画面の重ねる写真の呼び名を1つにそろえる。狭い切り替えのボタンだけ「スポットの写真」、
+    /// 読み上げと説明は「観光スポットの写真」（CLAUDE.md の場所の呼び名）。「参考写真」と別の名前に割らない
+    func testComposeGuideNamesTheOverlayPhotoOneWay() throws {
+        XCTAssertEqual(ComposeGuide.overlayName(.samples), L("観光スポットの写真", "Spot photo"))
+        XCTAssertEqual(ComposeGuide.overlayToggleHint(.samples, hidden: true), L("観光スポットの写真を重ねます", "Shows the spot photo"))
+        XCTAssertEqual(ComposeGuide.overlayToggleHint(.samples, hidden: false), L("観光スポットの写真を隠します", "Hides the spot photo"))
+        XCTAssertEqual(ComposeGuide.overlayToggleAnnouncement(.samples, hidden: true), L("観光スポットの写真を隠しました", "Spot photo hidden"))
+        // ライブラリから選んだ写真は観光スポットの写真ではないので、その名前で呼ばない
+        for hidden in [true, false] {
+            XCTAssertFalse(ComposeGuide.overlayToggleHint(.library, hidden: hidden).contains("観光スポット"))
+            XCTAssertFalse(ComposeGuide.overlayToggleAnnouncement(.library, hidden: hidden).contains("観光スポット"))
+        }
+        let file = try XCTUnwrap(try AppSources.swiftFiles().first { $0.name == "ComposeGuideView.swift" })
+        let strings = NoMiddleDotSweepTests.literals(file.text)
+        XCTAssertTrue(strings.contains("スポットの写真"), "切り替えのボタンが「スポットの写真」でない")
+        XCTAssertTrue(strings.contains("観光スポットの写真"), "切り替えのボタンの読み上げが「観光スポットの写真」でない")
+        XCTAssertTrue(file.text.contains("ComposeGuide.overlayToggleHint(reference.source"), "サムネの説明が呼び名の決まりを通っていない")
+        XCTAssertEqual(strings.filter { $0.hasPrefix("参考写真を") }, [], "重ねる写真を「参考写真」と別の名前で呼んでいる")
+    }
 }

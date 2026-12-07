@@ -1055,8 +1055,7 @@ struct ComposeGuideView: View {
     private var thumbButton: some View {
         Button {
             reference.hidden.toggle()
-            announce(reference.hidden ? L("参考写真を隠しました", "Overlay hidden")
-                                      : L("参考写真を表示しました", "Overlay shown"))
+            announce(ComposeGuide.overlayToggleAnnouncement(reference.source, hidden: reference.hidden))
         } label: {
             ZStack {
                 if reference.source == .library, let libraryImage {
@@ -1075,10 +1074,9 @@ struct ComposeGuideView: View {
         }
         .buttonStyle(.plain)
         .disabled(!hasReference)
-        .accessibilityLabel(L("参考写真", "Reference photo"))
+        .accessibilityLabel(ComposeGuide.overlayName(reference.source))
         .accessibilityValue(reference.hidden ? L("隠しています", "Hidden") : L("重ねています", "Shown"))
-        .accessibilityHint(reference.hidden ? L("参考写真を重ねます", "Shows the reference photo")
-                                         : L("参考写真を隠します", "Hides the reference photo"))
+        .accessibilityHint(ComposeGuide.overlayToggleHint(reference.source, hidden: reference.hidden))
         .accessibilityIdentifier("composeGuide.thumb")
     }
 
