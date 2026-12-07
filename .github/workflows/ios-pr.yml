@@ -306,7 +306,7 @@ jobs:
   # （同じ 8 回で 0.01〜6.4 分）、テスト 10 分、終わってから結果を書く 1.4 分、まとめ 0.6 分。
   # 落とすのと通知の待ちの2つを無くした（単体は品を組んだ台で流す・単体テストは通知の窓口に触らない `Tools/xcode-test.sh`）。
   # 見込み: 組む・単体テストの台 25〜28 分（組むまで 12〜13 分＋起動を待つ 0〜1 分＋単体 12〜15 分）、通しで 27〜30 分。
-  # UI の台は組む台の品を待つので、終わるのは単体より先（品が置かれてから 10 分前後）
+  # UI の台は組む台の品を待つので、終わるのは単体より先（品が置かれてから、落とす 2.3〜5.3 分＋起こす・温める＋UI 10 分前後）
   #
   # **Mac は2台**（初めから2台。前の形は、組む間は1台・そのあと2台）。Mac は同時5台までで、TestFlight に上げる回（submit）は
   # `build` の1台なので、PR の検証が2本重なっても 2＋2＋1＝5 台に収まる。台数を増やさず（単体を2台に分けると3台）、
@@ -327,6 +327,7 @@ jobs:
     outputs:
       unit: ${{ steps.unit.outputs.only }}
       build-minutes: ${{ steps.limit.outputs.minutes }}
+      ui-minutes: ${{ steps.limit.outputs.ui-minutes }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -354,7 +355,9 @@ jobs:
             fi
           fi
           echo "minutes=$minutes" >> "$GITHUB_OUTPUT"
-          echo "### 組む台の上限: ${minutes} 分（${reason}）" >> "$GITHUB_STEP_SUMMARY"
+          # UI の台の上限は、組む台の上限＋15 分（UI の台は組む台と同時に起き、品を待つ間も上限に数えるため・札 #848）
+          echo "ui-minutes=$(( minutes + 15 ))" >> "$GITHUB_OUTPUT"
+          echo "### 組む台の上限: ${minutes} 分（${reason}）。UI の台: $(( minutes + 15 )) 分" >> "$GITHUB_STEP_SUMMARY"
 
       # Share-card-only changes use their owning unit suite; all other PRs
       # and manual runs still execute the entire JourneyPhotoTests bundle.
@@ -477,10 +480,12 @@ jobs:
       contents: read
       actions: read
     runs-on: xcode-27
-    # 2026-12-07（札 #848）: 品を待つ 12〜16 分＋落とす・起こす・温める＋UI の 10 分の枠。上限は組む台と同じ（ふだん 30 分・
-    # 控えが外れる PR は 60 分）。1本ごとの上限は `Tools/xcode-test.sh`（UI 300 秒）。
+    # 2026-12-07（札 #848）: 上限は起きた時から数えるので、品を待つ 12〜16 分＋落とす 2.3〜5.3 分＋起こす・温める＋UI の 10 分の枠が入る。
+    # 上限は組む台の上限＋15 分（ふだん 45 分・控えが外れる PR は 75 分。「組む台の上限を決める」が決める）。
+    # CLAUDE.md「Mac のテストは毎回30分以内」は、通しの長さを決める「組む・単体テスト」の台で守る。UI の台は品を待つ時間が入るので例外
+    # （待つ間はテストを流しておらず、UI のテストそのものは 10 分の枠）。1本ごとの上限は `Tools/xcode-test.sh`（UI 300 秒）。
     # 全部の UI テストを流す回（手で `full_ui`）だけは長いので、前のまま 240 分
-    timeout-minutes: ${{ inputs.full_ui && 240 || fromJSON(needs.plan.outputs.build-minutes || '30') }}
+    timeout-minutes: ${{ inputs.full_ui && 240 || fromJSON(needs.plan.outputs.ui-minutes || '45') }}
     steps:
       - uses: actions/checkout@v7
       # 失敗したテストの名前と理由は、まとめの頁に出す（`mac-test-part` の「テスト結果をSummaryに表示」）

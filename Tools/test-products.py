@@ -128,11 +128,11 @@ def unpack(tarball, dest):
     return 0
 
 
-def github(path):
-    """GitHub の REST を読む（`gh api`）。読めなければ None（使い回さずに組む側に倒す）"""
+def github(path, failed="組んだ品を使い回さずに組みます"):
+    """GitHub の REST を読む（`gh api`）。読めなければ None（呼ぶ所が `failed` の文で次にどうするかを書く）"""
     run = subprocess.run(["gh", "api", path], capture_output=True, text=True)
     if run.returncode != 0:
-        print(f"::warning::{path} が読めませんでした（組んだ品を使い回さずに組みます）: {run.stderr.strip()[:200]}",
+        print(f"::warning::{path} が読めませんでした（{failed}）: {run.stderr.strip()[:200]}",
               file=sys.stderr)
         return None
     try:
@@ -180,11 +180,17 @@ def intact(tarball):
     return path.is_file() and subprocess.run(["tar", "-tf", str(path)], capture_output=True).returncode == 0
 
 
-# 置かれるのを待つときの、問い合わせの間（秒）
+# 置かれるのを待つときの、問い合わせの間（秒）。job の一覧（組む台が終わったか）は WAIT_JOB_EVERY 回に1回だけ見る
 WAIT_POLL_SECONDS = 15
+WAIT_JOB_EVERY = 4
 
 
-def wait_for(repo, run_id, name, job, minutes, api=github, sleep=None, clock=None):
+def waiting_api(path):
+    """待つ間の読み損じは、待ち続ける（次の問い合わせでまた見る）"""
+    return github(path, failed="組んだ品をまだ読めません。待ち続けます")
+
+
+def wait_for(repo, run_id, name, job, minutes, api=waiting_api, sleep=None, clock=None):
     """同じ回の job（名前）が成果物 `name` を置くまで待ち、置かれた成果物の id の並びを返す。
     job が置かずに終わった（落ちた・取り消された）か、`minutes` 分が過ぎたら空。待った秒は `measured [products]` の行で出す"""
     import time
@@ -196,13 +202,17 @@ def wait_for(repo, run_id, name, job, minutes, api=github, sleep=None, clock=Non
         found = api(f"repos/{repo}/actions/runs/{run_id}/artifacts?name={name}")
         return [a["id"] for a in (found or {}).get("artifacts", []) if a.get("name") == name and not a.get("expired")]
 
+    polls = 0
     while True:
         ids = listed()
         if ids:
             print(f"measured [products] {name} が置かれるのを待った {clock() - started:.0f}s")
             return ids
-        jobs = api(f"repos/{repo}/actions/runs/{run_id}/jobs?per_page=100")
-        done = [j for j in (jobs or {}).get("jobs", []) if j.get("name") == job and j.get("status") == "completed"]
+        done = []
+        if polls % WAIT_JOB_EVERY == 0:
+            jobs = api(f"repos/{repo}/actions/runs/{run_id}/jobs?per_page=100")
+            done = [j for j in (jobs or {}).get("jobs", []) if j.get("name") == job and j.get("status") == "completed"]
+        polls += 1
         if done:
             # 置いてすぐ終わった間の行き違いを避けて、もう1回だけ見る
             ids = listed()
