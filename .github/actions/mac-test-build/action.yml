@@ -1,5 +1,5 @@
 # テストの品を1台の Mac で組み、成果物 `test-products` に置く（2026-12-07・札 #848）。
-# 単体テスト・UI テストの台（`.github/actions/mac-test-part`）は、この品を落として（PR の検証の単体は組んだ台のまま）`test-without-building` で流す。
+# 単体テスト・UI テストの台（`.github/actions/mac-test-part`）は、この品を落として `test-without-building` で流す。
 #
 # 使うのは4か所:
 # - `ios-testflight.yml` の「テスト用ビルドを準備」（分けて流す回）
@@ -13,10 +13,9 @@
 # 控えは**読むだけ**。書くのは TestFlight の main の回だけ（`ios-testflight.yml` の `build` の job の「控えを温める」）。
 # PR の回の控えは `refs/pull/<番号>/merge` に区切られてほかの枝から読めず、1つ約7GB で置き場（10GB）から main の控えを追い出す（2026-10-17 判断）
 #
-# 呼ぶ前に `actions/checkout` が要る。組む段の間にシミュレーターを起こさない（組む段と重ねると組む段が3倍に延びた・run 1886）
-#
-# `boot-simulator: "true"` は、組んだあと同じ台でテストを流す呼び方（`ios-pr.yml` の「組む・単体テスト」・2026-12-07 札 #848）。
-# 控えを戻す間に裏で起こし始め、組む段の前に起動しきるのを待つ（`ios-testflight.yml` の `build` の job の1台で流す回と同じ置き方）
+# 呼ぶ前に `actions/checkout` が要る。組み終わるまでシミュレーターを起こさない（組む段と重ねると組む段が3倍に延びた・run 1886。
+# 控えを戻す間に起こし始め、組む前に起動しきるのを待った形でも、組む段が 12 分 → 25 分を超えて終わらなかった・2026-12-07 PR #855 の run 47778285371。
+# 起動しきったシミュレーターも、組む間ずっと Mac の力を取り合う）。同じ台でテストを流すときは、組んだあとに起こす（`mac-test-part` の `products: local`）
 name: テストの品を組んで置く
 description: 控えを戻して build-for-testing で組み、組んだ品を成果物 test-products に置く
 inputs:
@@ -24,10 +23,6 @@ inputs:
     description: "true なら組んで品を置く。false なら Xcode を選ぶ・控えを戻す・プロジェクトを作るまで（ビルドだけの回の size）"
     required: false
     default: "true"
-  boot-simulator:
-    description: "true なら、控えを戻す間にシミュレーターを起こし、組む前に起動しきるのを待つ（組んだあと同じ台でテストを流すとき）"
-    required: false
-    default: "false"
 outputs:
   xcode:
     description: 組んだ Xcode の版（流す台が同じ版を選ぶ）
@@ -39,16 +34,6 @@ runs:
       id: xcode
       shell: bash
       run: bash Tools/select-xcode.sh
-
-    # 控えを戻す間に起動を進める（待つのは下の「シミュレーターの起動を待つ」。組む段とは重ねない）
-    - name: シミュレーターを起こし始める
-      if: ${{ inputs.boot-simulator == 'true' }}
-      shell: bash
-      run: |
-        set -euo pipefail
-        device="$(python3 Tools/pick-simulator.py)"
-        echo "DEVICE=$device" >> "$GITHUB_ENV"
-        DEVICE="$device" bash Tools/boot-simulator.sh start
 
     - name: Xcode の版を読む
       shell: bash
@@ -100,12 +85,6 @@ runs:
       shell: bash
       # XcodeGen は Tools/toolchain.env で決めた版（brew のその日の版にしない・2026-11-25 判断）
       run: bash Tools/toolchain.sh generate
-
-    # 🔴 **組む前に起動しきるのを待つ**（組む段と初めての起動の重い仕事を重ねない・run 1886）
-    - name: シミュレーターの起動を待つ
-      if: ${{ inputs.boot-simulator == 'true' }}
-      shell: bash
-      run: bash Tools/boot-simulator.sh wait
 
     # 書き方の理由（-sdk を渡さない・arm64 に絞る・xcodebuild を直に叩く）は ios-testflight.yml の「組む（本物の SwiftUI で型検査される最初の機会）」の段の注記。
     # 組むのにかかった秒と、組んだもの（アプリ・単体テスト・UI テスト）をまとめの頁に出す

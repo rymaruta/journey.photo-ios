@@ -768,7 +768,7 @@ if testflight_yml.exists() and pr_yml.exists():
     if full_calls != 1 or pr_pick.find("pick-ui-tests.py all") > pr_pick.find("else"):
         fail("ios-pr.yml が full_ui 以外の道で全部の UI テストを選んでいます")
     # 2026-12-07（札 #848）: 組む台がそのまま単体テストを流し（品を落とさない）、UI の台は組む台と同時に起こして品を待つ。
-    # 組む・単体の台は `mac-test-build`（控えを戻す間にシミュレーターを起こす）→ `mac-test-part`（products: local）、
+    # 組む・単体の台は `mac-test-build`（シミュレーターに触らない）→ `mac-test-part`（products: local。組み終わってから起こす）、
     # UI の台は `mac-test-part`（wait-job で組む台が品を置くのを待つ）。どの台も上限 30 分（手で `full_ui` を付けた回の UI の台だけ 240 分・
     # project.yml か Package.swift が変わった PR は 60 分）。どの台にも continue-on-error を付けない（落ちても緑に見える）
     def pr_job(name):
@@ -781,11 +781,11 @@ if testflight_yml.exists() and pr_yml.exists():
             or "build-minutes: ${{ steps.limit.outputs.minutes }}" not in pr_job("plan") \
             or "needs: [checks, tested, scope, plan]" not in pr_build:
         fail("ios-pr.yml の「組む」の job が、静的な検査を待って `mac-test-build` で組み、上限を「流すテストを決める」から受けていません（札 #848）")
-    # 組む台がそのまま単体テストを流す（組んだあとに単体。シミュレーターは控えを戻す間に起こす）
+    # 組む台がそのまま単体テストを流す（組んだあとに単体。シミュレーターは組み終わってから起こす）
     build_name = re.search(r"^    name: (.+)$", pr_build, re.M)
     at_build = pr_build.find("uses: ./.github/actions/mac-test-build")
     at_unit = pr_build.find("uses: ./.github/actions/mac-test-part")
-    if not (-1 < at_build < at_unit) or 'boot-simulator: "true"' not in pr_build \
+    if not (-1 < at_build < at_unit) \
             or not re.search(r"uses: \./\.github/actions/mac-test-part\n\s+with:\n\s+part: unit\n\s+products: local\n", pr_build) \
             or "UNIT_ONLY_TESTING: ${{ needs.plan.outputs.unit }}" not in pr_build:
         fail("ios-pr.yml の「組む・単体テスト」の job が、組んだ台でそのまま単体テストを流していません（品を落とす分だけ延びる・札 #848）")
@@ -797,11 +797,15 @@ if testflight_yml.exists() and pr_yml.exists():
             or "ui-minutes: ${{ steps.limit.outputs.ui-minutes }}" not in pr_job("plan") \
             or "actions: read" not in pr_ui:
         fail("ios-pr.yml の UI の job が、組む台と同時に起きて「組む・単体テスト」の品を待ち、上限が組む台の上限＋15 分になっていません（札 #848）")
-    # 組む台の起動は、控えを戻す間に始め、組む段の前に待つ（組む段と重ねない・run 1886）
-    order = [build_action_text.find(name) for name in ("name: シミュレーターを起こし始める", "uses: actions/cache/restore@",
-                                                       "name: シミュレーターの起動を待つ", "name: 組む\n")]
-    if -1 in order or order != sorted(order) or build_action_text.count("if: ${{ inputs.boot-simulator == 'true' }}") != 2:
-        fail(".github/actions/mac-test-build/action.yml が、控えを戻す前に起こし始めて組む前に待つ形（boot-simulator）になっていません（札 #848）")
+    # 🔴 **組む台は組み終わるまでシミュレーターに触らない**（組む段と重ねると延びる・run 1886。控えを戻す間に起こして組む前に
+    # 起動しきるのを待った形でも、組む段が 12 分 → 25 分を超えて切れた・PR #855 の run 47778285371）。
+    # 同じ台で流すときは `mac-test-part` の `products: local` が、組んだあとに起こし始めてから待つ
+    if re.search(r"boot-simulator|simctl|warm-simulator", build_action_text) or "boot-simulator" in pr_build:
+        fail(".github/actions/mac-test-build/action.yml か「組む・単体テスト」が、組む前にシミュレーターを起こしています（組む段が延びる・札 #848）")
+    start_step = step_block(part_text.replace("\n    - name: ", "\n      - name: "), "シミュレーターを起こし始める")
+    order = [part_text.find(name) for name in ("name: シミュレーターを起こし始める", "name: シミュレーターの起動を待つ", "name: 流す\n")]
+    if start_step is None or "inputs.products" in start_step or -1 in order or order != sorted(order):
+        fail(".github/actions/mac-test-part/action.yml が、組んだ台（products: local）でもシミュレーターを起こし始めてから待って流す形になっていません（札 #848）")
     # 上限の決め方を、本物の git の木で流して確かめる（部品の定義が変わったときだけ 60 分・ほかは 30 分）
     limit_block = step_block(pr_flow, "組む台の上限を決める") or ""
     limit_run = re.search(r"        run: \|\n((?:          .*\n|\n)+)", limit_block)

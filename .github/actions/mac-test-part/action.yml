@@ -16,7 +16,8 @@
 #
 # 2026-12-07（札 #848・`ios-pr.yml`）:
 # - `products: local` は、組んだ台がそのまま流す呼び方（「組む・単体テスト」）。Xcode を選ぶ・起こし始める・品を落とすを飛ばし、
-#   組んだ置き場（DerivedData）の xctestrun で流す（`Tools/xcode-test.sh` が見つける）。起こすのは `mac-test-build` の `boot-simulator`
+#   組んだ置き場（DerivedData）の xctestrun で流す（`Tools/xcode-test.sh` が見つける）。シミュレーターはここで（組み終わってから）起こす。
+#   組む前や組む間に起こすと、起動しきっていても組む段が 12 分 → 25 分を超えた（PR #855 の run 47778285371）
 # - `wait-job` は、組む台と同時に起こした台の呼び方（UI の台）。その job が品を置くまで REST で見て待つ（`Tools/test-products.py fetch`）
 name: テストの1組を流す
 description: 組んだテストの品で、単体テスト・UI テストの1組を流す
@@ -65,7 +66,6 @@ runs:
 
     # 品を落としてほどく間に、起動を進めておく（待つのは下の「シミュレーターの起動を待つ」）
     - name: シミュレーターを起こし始める
-      if: ${{ inputs.products != 'local' }}
       shell: bash
       run: |
         set -euo pipefail
