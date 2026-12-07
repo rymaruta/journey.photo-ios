@@ -46,18 +46,7 @@ final class SignatureShareCardRendererTests: XCTestCase {
         // 線幅3pxの中心が13.5pxなので、(13,13)は真鍮色になる。
         // (0,0)に金色を要求すると、意図した12pxの余白を不具合と誤判定する。
         let bitmap = try XCTUnwrap(image.cgImage)
-        func pixel(at x: Int, _ y: Int) throws -> [UInt8] {
-            let colorSpace = CGColorSpaceCreateDeviceRGB()
-            var rgba = [UInt8](repeating: 0, count: 4)
-            let context = try XCTUnwrap(CGContext(
-                data: &rgba, width: 1, height: 1,
-                bitsPerComponent: 8, bytesPerRow: 4,
-                space: colorSpace,
-                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-            let cropped = try XCTUnwrap(bitmap.cropping(to: CGRect(x: x, y: y, width: 1, height: 1)))
-            context.draw(cropped, in: CGRect(x: 0, y: 0, width: 1, height: 1))
-            return rgba
-        }
+        func pixel(at x: Int, _ y: Int) throws -> [UInt8] { try RGBAPixels.pixel(bitmap, x, y) }
         let corner = try pixel(at: 0, 0)
         XCTAssertLessThan(Int(corner[0]), 30, "画像の四隅は黒い背景で統一する")
         let frame = try pixel(at: 13, 13)
@@ -238,14 +227,7 @@ final class SignatureShareCardRendererTests: XCTestCase {
             camera: "Hasselblad X2D II 100C", lens: "XCD 35-100E", exposure: "1/100s",
             aperture: "f/4", iso: 50, verified: false, proStyle: nil, early: false, badge: nil)
         func rgb(_ image: CGImage, _ x: Int, _ y: Int) throws -> [Int] {
-            var rgba = [UInt8](repeating: 0, count: 4)
-            let context = try XCTUnwrap(CGContext(
-                data: &rgba, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
-                space: CGColorSpaceCreateDeviceRGB(),
-                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-            let cropped = try XCTUnwrap(image.cropping(to: CGRect(x: x, y: y, width: 1, height: 1)))
-            context.draw(cropped, in: CGRect(x: 0, y: 0, width: 1, height: 1))
-            return rgba.prefix(3).map(Int.init)
+            try RGBAPixels.pixel(image, x, y).prefix(3).map(Int.init)
         }
         for ratio in [SignatureShareCardRenderer.Ratio.portrait, .story, .square] {
             let layout = ShareCardMap.FadeLayout(ratio: ratio)
@@ -297,14 +279,7 @@ final class SignatureShareCardRendererTests: XCTestCase {
             camera: "Hasselblad X2D II 100C", lens: "XCD 35-100E", exposure: "1/100s",
             aperture: "f/4", iso: 50, verified: false, proStyle: nil, early: false, badge: nil)
         func rgb(_ image: CGImage, _ x: Int, _ y: Int) throws -> [Int] {
-            var rgba = [UInt8](repeating: 0, count: 4)
-            let context = try XCTUnwrap(CGContext(
-                data: &rgba, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
-                space: CGColorSpaceCreateDeviceRGB(),
-                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-            let cropped = try XCTUnwrap(image.cropping(to: CGRect(x: x, y: y, width: 1, height: 1)))
-            context.draw(cropped, in: CGRect(x: 0, y: 0, width: 1, height: 1))
-            return rgba.prefix(3).map(Int.init)
+            try RGBAPixels.pixel(image, x, y).prefix(3).map(Int.init)
         }
         func isPhotoBlue(_ p: [Int]) -> Bool { p[2] > 150 && p[2] > p[0] + 40 }
         func isDark(_ p: [Int]) -> Bool { (p.max() ?? 255) < 40 }
@@ -412,15 +387,7 @@ final class SignatureShareCardRendererTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(foundDistance, 6.6, "山梨県の中に、点（半径 6）の外の所が無い（地図の縮尺を確かめる）")
         let probe = try XCTUnwrap(found)
         func red(_ image: CGImage) throws -> Int {
-            var rgba = [UInt8](repeating: 0, count: 4)
-            let context = try XCTUnwrap(CGContext(
-                data: &rgba, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
-                space: CGColorSpaceCreateDeviceRGB(),
-                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-            let cropped = try XCTUnwrap(image.cropping(to: CGRect(x: Int(probe.x), y: Int(probe.y),
-                                                                  width: 1, height: 1)))
-            context.draw(cropped, in: CGRect(x: 0, y: 0, width: 1, height: 1))
-            return Int(rgba[0])
+            try Int(RGBAPixels.pixel(image, Int(probe.x), Int(probe.y))[0])
         }
         let filledCard = try await card("山梨県（山中湖村）")
         let plainCard = try await card("Mount Fuji")
@@ -638,26 +605,14 @@ final class SignatureShareCardRendererTests: XCTestCase {
     /// 描いたカードの、ある範囲の中でいちばん明るい赤の値（線があれば真鍮で明るくなる）
     private func maxRed(_ data: Data, in rect: CGRect) throws -> Int {
         let image = try XCTUnwrap(UIImage(data: data)?.cgImage)
-        let cropped = try XCTUnwrap(image.cropping(to: rect.integral))
-        let width = cropped.width, height = cropped.height
-        var rgba = [UInt8](repeating: 0, count: width * height * 4)
-        let context = try XCTUnwrap(CGContext(
-            data: &rgba, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
-            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-        context.draw(cropped, in: CGRect(x: 0, y: 0, width: width, height: height))
+        let rgba = try RGBAPixels.of(XCTUnwrap(image.cropping(to: rect.integral)))
         return stride(from: 0, to: rgba.count, by: 4).map { Int(rgba[$0]) }.max() ?? 0
     }
 
     /// 描いたカードの、ある範囲の中でいちばん暗い赤の値（黒い帯が混じれば帯の地の 14 前後まで下がる）
     private func minRed(_ data: Data, in rect: CGRect) throws -> Int {
         let image = try XCTUnwrap(UIImage(data: data)?.cgImage)
-        let cropped = try XCTUnwrap(image.cropping(to: rect.integral))
-        let width = cropped.width, height = cropped.height
-        var rgba = [UInt8](repeating: 0, count: width * height * 4)
-        let context = try XCTUnwrap(CGContext(
-            data: &rgba, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
-            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-        context.draw(cropped, in: CGRect(x: 0, y: 0, width: width, height: height))
+        let rgba = try RGBAPixels.of(XCTUnwrap(image.cropping(to: rect.integral)))
         return stride(from: 0, to: rgba.count, by: 4).map { Int(rgba[$0]) }.min() ?? 0
     }
 

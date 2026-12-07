@@ -180,28 +180,21 @@ final class FaceInitialTests: XCTestCase {
     /// 部品を side×side 点の RGBA（倍率 1・上の行から）にする。
     /// 2026-12-07 判断（#852）: `renderer.cgImage` を `CGContext(data: &rgba…)` に描き写すのをやめ、
     /// `ImageRenderer.render` で、こちらが持つ画素の箱へ直に描く。
-    /// - `&rgba` で渡した番地は `CGContext(...)` を呼んでいる間しか保証されない（あとの `draw` は保証の外の所へ書く）。
-    ///   箱は `withUnsafeMutableBytes` の中で作り、描き終えるまでその中にいる
+    /// - 画素の箱は `RGBAPixels.draw`（`&rgba` の番地は `CGContext(...)` を呼ぶ間しか保証されないため）
     /// - Mac で落ちた回（run 2213）は、白の下地の角まで 0 で、1 点も書かれていなかった。
     ///   部品が壊れていれば白の下地は残るので、全部が透明なのは「描けなかった」とみなし、3回まで作り直す
     ///   （作り直したときはログに残す。3回とも描けなければ落とす）
     private static func pixels<V: View>(of view: V, side: Int) throws -> [UInt8] {
         let attempts = 3
         for attempt in 1...attempts {
-            var rgba = [UInt8](repeating: 0, count: side * side * 4)
             var drawnSize = CGSize.zero
-            try rgba.withUnsafeMutableBytes { buffer in
-                let context = try XCTUnwrap(CGContext(data: buffer.baseAddress, width: side, height: side,
-                                                      bitsPerComponent: 8, bytesPerRow: side * 4,
-                                                      space: CGColorSpaceCreateDeviceRGB(),
-                                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            let rgba = try RGBAPixels.draw(width: side, height: side) { context in
                 let renderer = ImageRenderer(content: view)
                 renderer.proposedSize = ProposedViewSize(width: CGFloat(side), height: CGFloat(side))
                 renderer.render(rasterizationScale: 1) { size, draw in
                     drawnSize = size
                     draw(context)
                 }
-                context.flush()
             }
             XCTAssertEqual(drawnSize, CGSize(width: side, height: side))
             if stride(from: 3, to: rgba.count, by: 4).contains(where: { rgba[$0] != 0 }) {
