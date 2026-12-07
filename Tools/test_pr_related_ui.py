@@ -19,17 +19,71 @@ def diff(path, line='changed'):
 
 
 class RelatedTests(unittest.TestCase):
-    def run_related(self, patch_text, matches):
+    def run_related(self, patch_text, matches, pr=False, times=None):
         with tempfile.TemporaryDirectory() as d:
             path = pathlib.Path(d) / 'changes.diff'
             path.write_text(patch_text)
-            out = io.StringIO()
+            out, err = io.StringIO(), io.StringIO()
             with patch.object(picker, 'read_index', return_value=({'SmokeTests/testLaunch': {}, 'ScreenshotTests/testHome': {}}, {})), \
                  patch.object(picker, 'tests_for_diff', side_effect=lambda text, *args: matches.get(next((p for p in matches if p in text), ''), {})), \
-                 contextlib.redirect_stdout(out):
-                code = picker.main_related([str(path)])
+                 patch.object(picker, 'read_times', return_value=times or {}), \
+                 contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                code = picker.main_related([str(path)] + (['--pr'] if pr else []))
             self.assertEqual(code, 0)
+            self.notes = err.getvalue()
             return out.getvalue()
+
+    # ---- PR の検証（`--pr`・札 #847）: 全部に倒さず、時間の枠に詰める ----
+    def test_pr_unknown_file_keeps_related_without_full_suite(self):
+        result = self.run_related(diff('Sources/Home.swift') + diff('Sources/Other.swift'),
+                                  {'Sources/Home.swift': {'ScreenshotTests/testHome': 'matched'}}, pr=True)
+        self.assertNotIn('-only-testing:JourneyPhotoUITests\n', result)
+        self.assertIn('-only-testing:JourneyPhotoUITests/SmokeTests', result)
+        self.assertIn('ScreenshotTests/testHome', result)
+        self.assertIn('Sources/Other.swift', self.notes)
+
+    def test_pr_package_change_runs_smoke_only(self):
+        for text in (diff('Package.swift'), diff('project.yml'), 'unrecognized diff content'):
+            result = self.run_related(text, {}, pr=True)
+            self.assertEqual(result.strip(), '-only-testing:JourneyPhotoUITests/SmokeTests')
+
+    def test_pr_budget_drops_long_tests_and_names_them(self):
+        found = {f'ScreenshotTests/t{i}': 'a.swift の x' for i in range(5)}
+        times = {'SmokeTests/testLaunch': 60.0, **{t: 200.0 for t in found}}
+        result = self.run_related(diff('Sources/Home.swift'), {'Sources/Home.swift': found}, pr=True, times=times)
+        kept = [t for t in found if t in result]
+        # 60 + 200 × 2 = 460 ≤ 600、3本目で 660 > 600
+        self.assertEqual(len(kept), 2)
+        self.assertIn('時間の枠', self.notes)
+        for t in found:
+            if t not in kept:
+                self.assertIn(t, self.notes)
+
+    def test_pr_budget_runs_changed_ui_tests_first(self):
+        chosen = {'ScreenshotTests/short': 'Home.swift の x', 'ScreenshotTests/edited': 'テストの ScreenshotTests.swift'}
+        times = {'SmokeTests/testLaunch': 60.0, 'ScreenshotTests/short': 100.0, 'ScreenshotTests/edited': 500.0}
+        kept, dropped = picker.fit_pr_budget(chosen, times=times, budget=600)
+        self.assertEqual(kept, ['ScreenshotTests/edited'])
+        self.assertEqual(dropped, ['ScreenshotTests/short'])
+
+    def test_pr_budget_fits_every_short_test(self):
+        chosen = {f'ScreenshotTests/t{i}': 'x' for i in range(3)}
+        times = {'SmokeTests/testLaunch': 60.0, **{t: 30.0 for t in chosen}}
+        self.assertEqual(picker.fit_pr_budget(chosen, times=times, budget=600), (sorted(chosen), []))
+
+    def test_times_from_log_merges_with_table(self):
+        log = "Test Case '-[JourneyPhotoUITests.ScreenshotTests testNew]' passed (12.3 seconds).\n"
+        with tempfile.TemporaryDirectory() as d, \
+             contextlib.redirect_stdout(io.StringIO()):
+            table = pathlib.Path(d) / 'times.json'
+            table.write_text('{"source": "old", "seconds": {"ScreenshotTests/testOld": 40.0, "ScreenshotTests/testNew": 99.0}}')
+            log_path = pathlib.Path(d) / 'log.txt'
+            log_path.write_text(log)
+            with patch.object(picker, 'TIMES', table), patch.object(sys, 'argv', ['x', '--times-from-log', str(log_path), 'new']):
+                self.assertEqual(picker.main(), 0)
+            got = __import__('json').loads(table.read_text())
+        self.assertEqual(got['seconds'], {'ScreenshotTests/testNew': 12.3, 'ScreenshotTests/testOld': 40.0})
+        self.assertEqual(got['source'], 'old・new')
 
     def test_related_selection(self):
         result = self.run_related(diff('Sources/Home.swift'), {'Sources/Home.swift': {'ScreenshotTests/testHome': 'matched'}})

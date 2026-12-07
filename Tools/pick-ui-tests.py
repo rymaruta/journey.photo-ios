@@ -5,8 +5,9 @@
 （画面の絵 `ScreenshotTests` 19分・メダル 11分・ほか 4分）。変えたのが1画面でも、毎回
 全部の画面を起動からたどって撮っていた。枝の確認では**変えた画面の絵だけ**撮れば足りる。
 
-**全部を回す場所は別にある**: main に入る前の「PR の検証」の Mac の job は、絞らずに全部を
-回す（絞った回は「Mac でテスト済み」と数えない＝飛ばさない）。TestFlight に上げる回も絞らない。
+**全部を回すのは、手で名指しした回だけ**（CLAUDE.md「Mac のテストは毎回30分以内」）。
+「PR の検証」は `--related <diff> --pr` で、変えた画面のテストを時間の枠（`PR_BUDGET`）の中だけ流す
+（2026-12-07・札 #847。前は関連テストを決められない変更で全部に倒れ、PR #846 で UI テストの段が 3時間半を超えた）。
 
     python3 Tools/pick-ui-tests.py "撮影スポット, Pass"
         → xcodebuild に渡す `-only-testing:...` を1行ずつ出す
@@ -251,6 +252,11 @@ TIMES = ROOT / "Tools" / "ui-test-times.json"
 # 先に流す段の上限（秒・時間の表での見積もり）。先に流す段は単体テスト（run 778 で 8 分）と別の Mac で
 # 同時に走るので、単体より短ければ通る回は延びない。起動の見張り（SmokeTests・90 秒）を含めて 7 分
 FIRST_BUDGET = 420
+# 「PR の検証」の UI テストの枠（秒・時間の表での見積もり。起動の見張りを含む）。2026-12-07（札 #847）:
+# PR #846 の run 47695602901 は、関連テストを決められないファイル（Package.swift・Shims・識別子の無い Sources）で
+# 全部に倒れ、UI テストの段が 20:38 から 240 分の job の上限まで走って取り消された（76 本で 87 分、まだ途中）。
+# 組む・単体の段だけで 25〜30 分かかるので、UI は 10 分に収める。枠を越えた分は名前を出し、`/mac-check` で名指しして流す
+PR_BUDGET = 600
 # 識別子らしい文字列（`trunk.pocket` の形）。画面のコードとテストの両方に同じ文字列で現れる
 IDENT = re.compile(r"^[a-z][A-Za-z0-9]*(?:\.[A-Za-z0-9_-]+)+$")
 TYPE_DECL = re.compile(r"^(?:\w+\s+)*(?:enum|struct|class|extension)\s+(\w+)", re.M)
@@ -484,19 +490,42 @@ def main_plan(argv):
     return 0
 
 
+def fit_pr_budget(chosen, times=None, budget=None):
+    """PR の検証で流す分を、時間の枠（`PR_BUDGET`）に詰める。(流す, 流さない) を返す。
+    変えた UI テストそのもの（理由が「テストの …」）を先に、そのあとは短いものから（`plan` の先に流す段と同じ詰め方）"""
+    times = read_times() if times is None else times
+    budget = PR_BUDGET if budget is None else budget
+    seconds = estimate(sorted(chosen), times)
+    # 起動の見張りはいつも流すので、先に枠から引く（表に無ければ中央の値で1本と見る）
+    smoke = [sec for t, sec in times.items() if t.startswith(f"{ALWAYS}/")]
+    used = sum(smoke) if smoke else estimate([ALWAYS], times)[ALWAYS]
+    kept, dropped = [], []
+    order = sorted(chosen, key=lambda t: (not chosen[t].startswith("テストの "), seconds[t], t))
+    for test in order:
+        if used + seconds[test] <= budget:
+            kept.append(test)
+            used += seconds[test]
+        else:
+            dropped.append(test)
+    return sorted(kept), sorted(dropped)
+
+
 def main_related(argv):
-    """PR差分から関連UIテストを選ぶ。影響を判定できないアプリ変更は全件検証。"""
+    """PR差分から関連UIテストを選ぶ。影響を判定できないアプリ変更は全件検証。
+    `--pr` を付けると全件には倒さず、選べた分を時間の枠（`PR_BUDGET`）に詰める（「PR の検証」・札 #847）"""
+    pr = "--pr" in argv
+    argv = [a for a in argv if a != "--pr"]
     diff_text = pathlib.Path(argv[0]).read_text(encoding="utf-8")
     index, loose = read_index()
     if not index:
         print("::error::UIテストの一覧が読めません", file=sys.stderr)
         return 1
     changes = changed_files(diff_text)
-    if not changes and diff_text.strip():
+    if not changes and diff_text.strip() and not pr:
         print("::warning::差分を解析できないため全件実行", file=sys.stderr)
         print(f"-only-testing:{TARGET}")
         return 0
-    chosen = set()
+    chosen = {}
     uncertain = []
     unit_covered = []
     # 共有カードの描画は画面操作ではなく純粋なレンダリング処理。
@@ -521,13 +550,18 @@ def main_related(argv):
             # ファイルごとに判定する。別のファイルで一致したからといって見逃さない。
             one = tests_for_diff(diff_text_for_path(diff_text, path), index, loose)
             if one:
-                chosen.update(one)
+                for test, why in one.items():
+                    chosen.setdefault(test, why)
             else:
                 uncertain.append(path)
         elif path.startswith(ui_prefix) and path.endswith(".swift"):
             one = tests_for_diff(diff_text_for_path(diff_text, path), index, loose)
             if one:
-                chosen.update(one)
+                # 変えた UI テストそのものの理由（「テストの …」）を、アプリのファイルから選んだ理由より優先して残す
+                # （`fit_pr_budget` がこの理由で先に詰める）
+                for test, why in one.items():
+                    if why.startswith("テストの ") or test not in chosen:
+                        chosen[test] = why
             else:
                 uncertain.append(path)
         elif path.startswith(("Sources/", "UITests/", "Resources/", "Shims/")) or path in ("project.yml", "Tools/pick-ui-tests.py", "Tools/xcode-test.sh", "Package.swift"):
@@ -559,15 +593,23 @@ def main_related(argv):
                 uncertain.append(removed)
     if unit_covered:
         print("共有カード描画は単体テスト＋起動スモークで確認: " + ", ".join(unit_covered), file=sys.stderr)
-    if uncertain:
+    if uncertain and not pr:
         print("::warning::関連テストを特定できず全件実行: " + ", ".join(uncertain), file=sys.stderr)
         print(f"-only-testing:{TARGET}")
         return 0
+    if uncertain:
+        # PR の検証は全部に倒さない（全部は手で名指しした回だけ・CLAUDE.md「Mac のテストは毎回30分以内」）
+        print(f"::notice::関連テストを決められないファイルが {len(set(uncertain))} 件（全部の UI テストは流さない）: "
+              + ", ".join(sorted(set(uncertain))[:8]) + (" ほか" if len(set(uncertain)) > 8 else ""), file=sys.stderr)
     print(f"-only-testing:{TARGET}/{ALWAYS}")
-    selected = sorted(t for t in chosen if not only_when_named(t) and not t.startswith(f"{ALWAYS}/"))
+    found = {t: why for t, why in chosen.items() if not only_when_named(t) and not t.startswith(f"{ALWAYS}/")}
+    selected, dropped = fit_pr_budget(found) if pr else (sorted(found), [])
     for test in selected:
         print(f"-only-testing:{TARGET}/{test}")
     print(f"関連UIテスト: {len(selected)}本", file=sys.stderr)
+    if dropped:
+        print(f"::notice::時間の枠（{PR_BUDGET} 秒）に入らず流さなかった関連UIテスト {len(dropped)}本。"
+              "見たいときは /mac-check の screens に名指しする: " + ", ".join(dropped), file=sys.stderr)
     return 0
 
 
@@ -643,15 +685,23 @@ def main():
             print("UI で2回以上流れたもの: " + " / ".join(dup))
         return 0
     if len(sys.argv) > 2 and sys.argv[1] == "--times-from-log":
-        # 時間の表を作り直す: python3 Tools/pick-ui-tests.py --times-from-log <xcodebuild-full.log> "<どの回か>"
+        # 時間の表に足す: python3 Tools/pick-ui-tests.py --times-from-log <xcodebuild-full.log> "<どの回か>"
+        # 2026-12-07（札 #847）: 作り直さずに足す（ログにあるテストは新しい数で上書き、無いテストは前の数を残す）。
+        # 途中で止まった回や絞った回のログでも、表が縮まない
         seconds = times_from_log(pathlib.Path(sys.argv[2]).read_text(encoding="utf-8", errors="replace"))
         if not seconds:
             print("ログに UI テストの時間が見つかりません", file=sys.stderr)
             return 1
-        TIMES.write_text(json.dumps({"source": sys.argv[3] if len(sys.argv) > 3 else "",
-                                     "seconds": dict(sorted(seconds.items()))},
+        merged = {**read_times(), **seconds}
+        try:
+            before = json.loads(TIMES.read_text(encoding="utf-8")).get("source", "")
+        except (OSError, ValueError):
+            before = ""
+        source = "・".join(s for s in (before, sys.argv[3] if len(sys.argv) > 3 else "") if s)
+        TIMES.write_text(json.dumps({"source": source,
+                                     "seconds": dict(sorted(merged.items()))},
                                     ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-        print(f"{len(seconds)} 本の時間を {TIMES.name} に書きました")
+        print(f"{len(seconds)} 本の時間を {TIMES.name} に足しました（表は {len(merged)} 本）")
         return 0
     screens = sys.argv[1] if len(sys.argv) > 1 else ""
     # **全部のときはファイルを読まない**（2026-10-17）。上げる回（submit=true）はいつも全部で、

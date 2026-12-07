@@ -29,7 +29,7 @@ on:
   workflow_dispatch:
     inputs:
       full_ui:
-        description: '全画面UIテストを実行（通常PRはスモークのみ）'
+        description: '全画面UIテストを実行（原因の分からない不具合を調べる時だけ。PR は関連テストを10分の枠で）'
         type: boolean
         default: false
 
@@ -314,7 +314,16 @@ jobs:
     # 160 → 240（GitHub の hosted runner の上限は 360 分）。**時間稼ぎ**——全件の回は増える一方なので、
     # 近いうちに分ける（TestFlight の全件の回の「先に流す分＋分けた組」と同じ方式）必要がある。
     # 関連テストに絞れる変更は 1 時間前後（#493 は 14 本に絞って 51 分）
-    timeout-minutes: 240
+    # 2026-12-07（札 #847）: PR #846 の run 47695602901 が、関連テストを決められない変更で全部の UI テストに倒れ、
+    # UI テストの段が 3時間半走って 240 分で取り消された。CLAUDE.md「Mac のテストは毎回30分以内」に合わせて、
+    # **PR では全部の UI テストを流さない**（手で `full_ui` を付けた回だけ）。UI は関連テストを 10 分の枠
+    # （`Tools/pick-ui-tests.py` の `PR_BUDGET`）に詰め、段にも上限を付ける。
+    # 内訳（run 47658193995・47690265691・47695602901）: 控えを戻す 3〜4 分・組む 10〜12 分・単体の段 16〜22 分
+    # （うちシミュレーターを起こす 163 秒と入れる 203 秒。下の「起こし始める」で控えを戻す間に済ませる）。
+    # job の上限 70 分は、組む・単体の最も長かった回（約 35 分）に UI の段の上限 25 分を足した余裕。30 分に収めるには、
+    # 組むのと単体・UI を別の Mac に分ける（ios-testflight.yml の `mac-test-part` と同じ形）必要がある（札 #847 の続き）
+    # 全部の回（`full_ui`）だけは長いので、上限はその回だけ前の 240 分のまま
+    timeout-minutes: ${{ inputs.full_ui && 240 || 70 }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -339,6 +348,16 @@ jobs:
           fi
           # Swift の版が Linux の段（Tools/toolchain.env）と同じかを見る。違えば警告だけ（2026-11-25）
           bash Tools/toolchain.sh check-swift
+
+      # **シミュレーターを、控えから戻す間に裏で起こし始める**（2026-12-07・札 #847。ios-testflight.yml と同じ形・`Tools/boot-simulator.sh`）。
+      # 前は単体の段の頭で起こしていて、起こす 163 秒と、起こしたその足で入れる 203 秒を待っていた（run 47658193995）。
+      # 待つのは「組む」の段の前（組む段と重ねると組む段が3倍に延びた・run 1886）
+      - name: シミュレーターを起こし始める
+        run: |
+          set -euo pipefail
+          device="$(python3 Tools/pick-simulator.py)"
+          echo "DEVICE=$device" >> "$GITHUB_ENV"
+          DEVICE="$device" bash Tools/boot-simulator.sh start
 
       - name: Xcode の版を読む
         run: echo "XCODE_BUILD=$(xcodebuild -version | tr '\n' '-' | tr -d ' ')" >> "$GITHUB_ENV"
@@ -399,15 +418,15 @@ jobs:
           # XcodeGen は Tools/toolchain.env で決めた版（brew のその日の版にしない・2026-11-25 判断）
           bash Tools/toolchain.sh generate
 
-      # **組む → 単体 → UI の3段**（2026-10-17・`Tools/xcode-test.sh`）。単体が落ちたら UI（30分前後）まで
-      # 行かずに止まる。**ここは絞らない**——main に入る前に全部が回る場所（枝の確認の `screens` は
-      # ここには無い）。書き方の理由（-sdk を渡さない・arm64 に絞る・xcodebuild を直に叩く）は
-      # ios-testflight.yml の「組む」の段の注記
+      - name: シミュレーターの起動を待つ
+        run: bash Tools/boot-simulator.sh wait
+
+      # **組む → 単体 → UI の3段**（2026-10-17・`Tools/xcode-test.sh`）。単体が落ちたら UI まで
+      # 行かずに止まる。単体テストは全部、UI テストは関連テストを時間の枠の中だけ（2026-12-07・札 #847。
+      # 全部の UI テストは手で `full_ui` を付けた回だけ）。書き方の理由（-sdk を渡さない・arm64 に絞る・
+      # xcodebuild を直に叩く）は ios-testflight.yml の「組む」の段の注記
       - name: 組む
-        run: |
-          set -euo pipefail
-          echo "DEVICE=$(python3 Tools/pick-simulator.py)" >> "$GITHUB_ENV"
-          XCODE_LOG=build-xcodebuild.log bash Tools/xcode-test.sh build
+        run: XCODE_LOG=build-xcodebuild.log bash Tools/xcode-test.sh build
 
       # Share-card-only changes use their owning unit suite; all other PRs
       # and manual runs still execute the entire JourneyPhotoTests bundle.
@@ -428,8 +447,9 @@ jobs:
 
       - name: 単体テスト
         run: XCODE_LOG=build-xcodebuild.log bash Tools/xcode-test.sh unit build/Unit.xcresult
-      # PRでは関連UIテストと起動スモークを実行。判定不能な変更は全画面検証に倒す。
-      # 変更のあるUIテスト自体も差分選別に含める。
+      # PRでは関連UIテストと起動スモークを実行。変更のあるUIテスト自体も差分選別に含める。
+      # 2026-12-07（札 #847）: 判定できない変更でも全画面には倒さない（`--pr`）。選べた分を 10 分の枠に詰め、
+      # 枠に入らなかった分と決められなかったファイルは、まとめの頁に名前を出す（見たいときは /mac-check で名指し）
       - name: UIテストの対象を決める
         env:
           FULL_UI: ${{ inputs.full_ui }}
@@ -441,10 +461,11 @@ jobs:
             if [ "${{ github.event_name }}" = "pull_request" ]; then
               base="${{ github.event.pull_request.base.sha }}"
               if git cat-file -e "${base}^{commit}" && git diff --no-ext-diff --find-renames "$base" HEAD -- . > /tmp/pr-ui.diff; then
-                python3 Tools/pick-ui-tests.py --related /tmp/pr-ui.diff > /tmp/pr-ui-tests.txt
+                python3 Tools/pick-ui-tests.py --related /tmp/pr-ui.diff --pr > /tmp/pr-ui-tests.txt 2> /tmp/pr-ui-notes.txt
+                cat /tmp/pr-ui-notes.txt >&2
               else
-                echo "::warning::PR差分を取得できないため全UIテストを実行"
-                python3 Tools/pick-ui-tests.py all > /tmp/pr-ui-tests.txt
+                echo "::warning::PR差分を取得できないため起動の見張りだけを実行（全部は手で full_ui を付けて流す）"
+                python3 Tools/pick-ui-tests.py none > /tmp/pr-ui-tests.txt
               fi
             else
               python3 Tools/pick-ui-tests.py none > /tmp/pr-ui-tests.txt
@@ -459,7 +480,12 @@ jobs:
           fi
           echo "選択したテスト指定数: $(wc -l < /tmp/pr-ui-tests.txt | tr -d ' ')" >> "$GITHUB_STEP_SUMMARY"
           echo "#### 実行対象" >> "$GITHUB_STEP_SUMMARY"
-          sed 's/^-only-testing:JourneyPhotoUITests\\/?//' /tmp/pr-ui-tests.txt | sed 's/^/- /' >> "$GITHUB_STEP_SUMMARY"
+          # 2026-12-07: 前の `s/…\\/?//` は macOS の sed で「bad flag」になり、一覧が出ていなかった（run 47695602901）
+          sed -E 's#^-only-testing:JourneyPhotoUITests/?##' /tmp/pr-ui-tests.txt | sed 's/^/- /' >> "$GITHUB_STEP_SUMMARY"
+          if [ -s /tmp/pr-ui-notes.txt ]; then
+            echo "#### 流さなかったもの" >> "$GITHUB_STEP_SUMMARY"
+            sed -n 's/^::notice:://p' /tmp/pr-ui-notes.txt | sed 's/^/- /' >> "$GITHUB_STEP_SUMMARY"
+          fi
           echo "#### 差分ファイル" >> "$GITHUB_STEP_SUMMARY"
           if [ -f /tmp/pr-ui.diff ]; then
             git diff --no-ext-diff --name-only "${{ github.event.pull_request.base.sha }}" HEAD -- | sed 's/^/- /' >> "$GITHUB_STEP_SUMMARY"
@@ -468,6 +494,9 @@ jobs:
           fi
 
       - name: UI テスト（通常は起動スモーク・手動指定で全画面）
+        # 枠（10 分の見積もり）の2倍あまり。1本の上限（`Tools/xcode-test.sh` の 300 秒）を抜けて固まったときも、ここで切る。
+        # 全部の回（`full_ui`）だけは前のまま job の上限まで
+        timeout-minutes: ${{ inputs.full_ui && 220 || 25 }}
         run: XCODE_LOG=build-xcodebuild.log bash Tools/xcode-test.sh ui build/Test.xcresult /tmp/pr-ui-tests.txt
 
       # 失敗したテストの名前と理由を、まとめの頁に出す（ログを掘らずに読めるように）
