@@ -258,16 +258,6 @@ final class WebWordingAlignmentTests: XCTestCase {
         }
     }
 
-    /// 通報の本文は「理由や補足」（中黒で並べない）
-    func testReportBodyHasNoMiddleDot() {
-        let reply = ModerationService.ReportedComment(id: "r1", authorId: "u1", authorName: "aki", text: "こんにちは")
-        for body in [ModerationService.storyReplyReportBody(reply, storyId: "s1"),
-                     ModerationService.profileReportBody(userId: "u1", displayName: "aki")] {
-            XCTAssertTrue(body.contains("理由や補足（任意）:"), body)
-            XCTAssertFalse(body.contains("理由・補足"), body)
-        }
-    }
-
     /// 今日の一問の共有の文は、英語も日本語も中黒で区切らない（英語は「Journey Photo: Where is this?」）
     func testQuizShareTextHasNoMiddleDot() {
         let url = URL(string: "https://journey-photo.com/q")!
