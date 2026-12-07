@@ -162,15 +162,7 @@ final class FaceInitialTests: XCTestCase {
         let view = FaceInitialMark(initial: "み")
             .frame(width: CGFloat(side), height: CGFloat(side))
             .background(Color.white) // 明るい写真の上
-        let renderer = ImageRenderer(content: view)
-        renderer.scale = 1
-        let image = try XCTUnwrap(renderer.cgImage)
-        XCTAssertEqual(image.width, side)
-        var rgba = [UInt8](repeating: 0, count: side * side * 4)
-        let context = try XCTUnwrap(CGContext(data: &rgba, width: side, height: side, bitsPerComponent: 8,
-                                              bytesPerRow: side * 4, space: CGColorSpaceCreateDeviceRGB(),
-                                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-        context.draw(image, in: CGRect(x: 0, y: 0, width: side, height: side))
+        let rgba = try Self.pixels(of: view, side: side)
         // 上から数えた行（CGContext の並びは上の行から）
         func red(_ x: Int, _ y: Int) -> Int { Int(rgba[(y * side + x) * 4]) }
         let ground = Int((BrandPalette.surface >> 16) & 0xFF)
@@ -183,6 +175,42 @@ final class FaceInitialTests: XCTestCase {
         XCTAssertGreaterThan(red(side / 2, 0), red(side / 2, 4) + 10, "地の丸の内側の縁が無い")
         XCTAssertEqual(FaceInitialMark.rimOpacity, 0.12)
         XCTAssertEqual(FaceInitialMark.rimWidth, 1)
+    }
+
+    /// 部品を side×side 点の RGBA（倍率 1・上の行から）にする。
+    /// 2026-12-07 判断（#852）: `renderer.cgImage` を `CGContext(data: &rgba…)` に描き写すのをやめ、
+    /// `ImageRenderer.render` で、こちらが持つ画素の箱へ直に描く。
+    /// - `&rgba` で渡した番地は `CGContext(...)` を呼んでいる間しか保証されない（あとの `draw` は保証の外の所へ書く）。
+    ///   箱は `withUnsafeMutableBytes` の中で作り、描き終えるまでその中にいる
+    /// - Mac で落ちた回（run 2213）は、白の下地の角まで 0 で、1 点も書かれていなかった。
+    ///   部品が壊れていれば白の下地は残るので、全部が透明なのは「描けなかった」とみなし、3回まで作り直す
+    ///   （作り直したときはログに残す。3回とも描けなければ落とす）
+    private static func pixels<V: View>(of view: V, side: Int) throws -> [UInt8] {
+        let attempts = 3
+        for attempt in 1...attempts {
+            var rgba = [UInt8](repeating: 0, count: side * side * 4)
+            var drawnSize = CGSize.zero
+            try rgba.withUnsafeMutableBytes { buffer in
+                let context = try XCTUnwrap(CGContext(data: buffer.baseAddress, width: side, height: side,
+                                                      bitsPerComponent: 8, bytesPerRow: side * 4,
+                                                      space: CGColorSpaceCreateDeviceRGB(),
+                                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+                let renderer = ImageRenderer(content: view)
+                renderer.proposedSize = ProposedViewSize(width: CGFloat(side), height: CGFloat(side))
+                renderer.render(rasterizationScale: 1) { size, draw in
+                    drawnSize = size
+                    draw(context)
+                }
+                context.flush()
+            }
+            XCTAssertEqual(drawnSize, CGSize(width: side, height: side))
+            if stride(from: 3, to: rgba.count, by: 4).contains(where: { rgba[$0] != 0 }) {
+                if attempt > 1 { print("FaceInitialTests: \(attempt) 回目で描けた（#852）") }
+                return rgba
+            }
+        }
+        XCTFail("\(attempts) 回とも 1 点も描けなかった（#852）")
+        return [UInt8](repeating: 0, count: side * side * 4)
     }
     #endif
 
