@@ -8,7 +8,7 @@ final class DataSourcesTests: XCTestCase {
 
     /// 同梱したデータの3つを並べる。国土数値情報は決まり（CC BY 4.0）が求める「〜を加工して作成」の形
     func testListsTheBundledDataSources() {
-        XCTAssertEqual(DataSources.all.map(\.id), ["ksj", "soumu", "naturalEarth"])
+        XCTAssertEqual(DataSources.all.map(\.id), ["ksj", "soumu", "naturalEarth", "mlitMichi", "wikidata"])
         let ksj = DataSources.all[0]
         XCTAssertEqual(ksj.title, "国土数値情報（国土交通省）")
         // 加工したのはデータ（規約ではない）と読める形（2026-11-19 確かめ役の指摘）
@@ -27,6 +27,10 @@ final class DataSourcesTests: XCTestCase {
         let ne = DataSources.all[2]
         XCTAssertEqual(ne.title, "Natural Earth")
         XCTAssertTrue(ne.detail.contains("パブリックドメイン"), ne.detail)
+        // スタンプ帳の道の駅の段（札 #829）: 国土交通省の一覧と Wikidata
+        XCTAssertEqual(DataSources.all[3].url.host, "www.mlit.go.jp")
+        XCTAssertTrue(DataSources.all[3].detail.contains("を加工して作成"))
+        XCTAssertTrue(DataSources.all[4].detail.contains("CC0"))
         for source in DataSources.all {
             XCTAssertEqual(source.url.scheme, "https", source.id)
             // 中黒で区切らない（owner の好み・2026-11-12）
@@ -41,6 +45,9 @@ final class DataSourcesTests: XCTestCase {
         XCTAssertTrue(tool.contains("KsjTmplt-P05-2022.html"))
         XCTAssertTrue(tool.contains("https://www.soumu.go.jp/denshijiti/code.html"))
         XCTAssertTrue(tool.contains("CC BY 4.0"))
+        let michi = try String(contentsOf: Self.root.appendingPathComponent("Tools/generate-michi-stations.py"), encoding: .utf8)
+        XCTAssertTrue(michi.contains("https://www.mlit.go.jp/road/Michi-no-Eki/list.html"))
+        XCTAssertTrue(michi.contains("Wikidata（CC0）"))
     }
 
     /// 画面: 設定の下の画面と同じ形（`SettingsPage`・`SettingsGroup`）で、規約2行の下に「データの出典」の節。

@@ -182,13 +182,8 @@ struct FriendWishTalkSheet: View {
             .padding(.horizontal, JPSpace.gutter)
             .padding(.bottom, JPSpace.s)
             .background(Color.black)
-            .navigationTitle(photo.displayName ?? FriendWish.talk)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    SheetCloseButton()
-                }
-            }
+            // 下の高さのシートなので、「閉じる」は中身の見出しの行（バーの「閉じる」は縮んで 44pt を割る・札 #779）
+            .jpSheetHeader(photo.displayName ?? FriendWish.talk, closeIdentifier: "friendWish.close", background: .black)
         }
         .jpSheetDetents([.medium])
     }

@@ -177,6 +177,9 @@ public struct ToolbarPlacementShim {
 /// 読み上げの「増やす・減らす」の向き（本物の `AccessibilityAdjustmentDirection`）
 public enum AccessibilityAdjustmentDirection { case increment, decrement }
 
+/// 色の混ぜ方（本物の `BlendMode` の使うものだけ）
+public enum BlendMode { case normal, multiply, screen }
+
 public struct AnyTransitionShim {
     public static let scale = AnyTransitionShim()
     public static let opacity = AnyTransitionShim()
@@ -323,6 +326,8 @@ extension View {
     public func rotationEffect(_ a: Angle) -> ModifiedContent<Self, Mod.Style> { ModifiedContent() }
     /// 色を抜く（バッジの棚のまだ持っていないメダル・本物と同じ）
     public func grayscale(_ amount: Double) -> ModifiedContent<Self, Mod.Style> { ModifiedContent() }
+    /// 下の色と混ぜる（道の駅のスタンプの写真を紙に重ねる・本物と同じ）
+    public func blendMode(_ mode: BlendMode) -> ModifiedContent<Self, Mod.Style> { ModifiedContent() }
     /// 彩度・明るさ・色を掛ける（①現像の色を抜いたコマ・本物と同じ・2026-11-12）
     public func saturation(_ amount: Double) -> ModifiedContent<Self, Mod.Style> { ModifiedContent() }
     public func brightness(_ amount: Double) -> ModifiedContent<Self, Mod.Style> { ModifiedContent() }

@@ -17,6 +17,8 @@ public final class CGImage {
     public var height: Int { 0 }
     /// 写真の編集の書き出しが、元の色空間（Display P3 か）を見るのに使う
     public var colorSpace: CGColorSpace? { nil }
+    /// 一部を切り出す（道の駅のスタンプの切り抜き・本物と同じ）
+    public func cropping(to rect: CGRect) -> CGImage? { nil }
 }
 
 // MARK: - 画素を読むための最小限（CoreGraphics。本物にある口だけ）

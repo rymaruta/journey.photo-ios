@@ -2454,11 +2454,12 @@ final class ScreenshotTests: JPUITestCase {
         guard previous.exists, next.exists, count.exists else {
             return XCTFail("「‹」「›」・枚数が無い（‹=\(previous.exists)・›=\(next.exists)・枚数=\(count.exists)）")
         }
-        // 「1 / 7 枚」の分母（見本の枚数）
+        // 「1 / 7枚」の分母（見本の枚数）。画面の文は 2026-11-30（de16bd2f）から「7枚」（数と枚の間に空白なし・`PassViewerPager.countText`）。
+        // 2026-12-06 判断（PR #846 の検証で落ちた）: 空白で切ると「7枚」が数にならなかった。「枚」を外して数を読む
         let first = count.label
         XCTContext.runActivity(named: "[passPager] 開いた時: 枚数「\(first)」・‹ \(previous.frame)・› \(next.frame)") { _ in }
-        guard first.hasPrefix("1 / "), let total = first.dropFirst(4).split(separator: " ").first.map(String.init),
-              let n = Int(total), n >= 2 else {
+        let total = first.dropFirst(4).replacingOccurrences(of: "枚", with: "").trimmingCharacters(in: .whitespaces)
+        guard first.hasPrefix("1 / "), let n = Int(total), n >= 2 else {
             return XCTFail("開いた時の枚数が「1 / N 枚」（N は2以上）でない（\(first)）")
         }
         func waitCount(_ text: String) -> Bool {
@@ -2480,7 +2481,7 @@ final class ScreenshotTests: JPUITestCase {
         // 1. 最初では ‹ を押せない
         XCTAssertFalse(previous.isEnabled, "最初の1枚で「‹」が押せる")
         XCTAssertTrue(next.isEnabled, "「›」が押せない")
-        shoot(app, "81p-すれちがいの束（‹ 1 / 7 枚 ›）")
+        shoot(app, "81p-すれちがいの束（‹ 1 / 7枚 ›）")
         // 2. › → 2 枚目
         next.tap()
         XCTAssertTrue(waitCount("2 / \(n)枚"), "「›」を押しても2枚目にならない（\(count.label)）")
@@ -6056,13 +6057,140 @@ final class ScreenshotTests: JPUITestCase {
             guard detail.waitForExistence(timeout: 10) else { return }
             Thread.sleep(forTimeInterval: 1)
             shoot(app, "87f-スタンプ帳（1つのスタンプ）")
-            // 上のバーの「閉じる」の大きさは系統が決める（Mac run 1967: 高さ 34.7・幅 69.4。アプリの枠では変わらない）。
-            // 確かめずに数だけ残す（札 #768 の残り）。下に重なった画面のバーを拾わないよう、押せるものの最後を見る
-            let closes = app.navigationBars.buttons.matching(NSPredicate(format: "label == %@", "閉じる"))
-            if let close = closes.allElementsBoundByIndex.filter({ $0.isHittable }).last {
-                print("measured [sheet-tap] stampBook.detail.close（バー） h=\(close.frame.height) w=\(close.frame.width)")
+            // 2026-12-06（札 #779）: バーの「閉じる」は系統が高さを決め 34.7pt だった（Mac run 1967）。見出しの行の
+            // ガラスの「閉じる」に移したので、当たりが 44pt 以上あることを確かめる
+            let close = app.buttons["stampBook.detail.close"].firstMatch
+            XCTAssertTrue(close.waitForExistence(timeout: 5), "スタンプの詳しい札の「閉じる」が無い")
+            XCTAssertGreaterThanOrEqual(close.frame.height, 44, "スタンプの詳しい札の「閉じる」が 44pt 未満")
+        }
+    }
+
+    // MARK: - スタンプ帳の道の駅の段（2026-12-06・札 #829）
+
+    /// 道の駅の段。スタンプ帳の表紙の下の紙の段から入り、県の頁（山梨県・全部の駅の枠が先に並ぶ）、全国の頁、
+    /// 押したスタンプを開いた画面を撮る。`-JPPreviewMichiStamps YES`（Debug のみ・`PreviewSession.michiStampSample`）で
+    /// 見本の台帳を入れる（端末には書かない・絵は見本の印）。**出なければ撮らずに抜ける**。サーバーには何も送らない
+    func testCapturesMichiStampBook() {
+        let app = XCUIApplication.jp()
+        app.launchArguments += ["-legal.consent.version", "0"]
+        app.launchArguments += ["-JPSiteBaseURL", "https://journey-photo.com"]
+        app.launchArguments += ["-JPUserApiBaseURL", "https://gu7kxwdc5l.execute-api.ap-northeast-1.amazonaws.com"]
+        app.launchArguments += ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"]
+        app.launchArguments += ["-JPPreviewUserId", Self.previewUserId]
+        app.launchArguments += ["-foundingGift.done.\(Self.previewUserId)", "YES"]
+        app.launchArguments += ["-JPPreviewStampBook", "few", "-JPPreviewVisitedMap", "YES", "-JPPreviewMichiStamps", "YES"]
+        app.launch()
+        defer { app.terminate() }
+
+        let agree = app.buttons["legal.agree"]
+        if agree.waitForExistence(timeout: 30) { agree.tap() }
+        let tabBar = app.tabBars.firstMatch
+        guard tabBar.waitForExistence(timeout: 20), tabBar.buttons.count > 4 else { return }
+        tabBar.buttons.element(boundBy: 4).tap()
+        guard openTravelRecord(app) else { return }
+        let visited = app.descendants(matching: .any)["profile.visitedMap"].firstMatch
+        guard visited.waitForExistence(timeout: 20) else { return }
+        var swipes = 0
+        while !visited.isHittable, swipes < 4 {
+            app.swipeUp()
+            swipes += 1
+        }
+        guard visited.isHittable else { return }
+        visited.tap()
+        let entry = app.buttons["visitedMap.stamps"].firstMatch
+        guard entry.waitForExistence(timeout: 15) else { return }
+        var entrySwipes = 0
+        while !entry.isHittable, entrySwipes < 6 {
+            app.swipeUp()
+            Thread.sleep(forTimeInterval: 0.5)
+            entrySwipes += 1
+        }
+        guard entry.isHittable else { return }
+        entry.tap()
+
+        // 表紙の下の「道の駅」の紙の段
+        let block = app.buttons["stampBook.michi"].firstMatch
+        guard block.waitForExistence(timeout: 15) else { return }
+        var blockSwipes = 0
+        while !block.isHittable, blockSwipes < 6 {
+            app.swipeUp()
+            Thread.sleep(forTimeInterval: 0.5)
+            blockSwipes += 1
+        }
+        guard block.isHittable else { return }
+        XCTAssertGreaterThanOrEqual(block.frame.height, 44, "道の駅の段の見出しが 44pt 未満")
+        shoot(app, "87g-スタンプ帳（道の駅の段）")
+        block.tap()
+
+        // 県の頁（最後に押した山梨県）
+        let page = app.descendants(matching: .any)["michi.page.山梨県"].firstMatch
+        guard page.waitForExistence(timeout: 10) else { return }
+        Thread.sleep(forTimeInterval: 1)
+        shoot(app, "87h-道の駅の頁（山梨県）")
+
+        // 押した枠を開く（見本の山梨県の1番）
+        let frames = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "michi.stamp.")).allElementsBoundByIndex
+        if let frame = frames.first(where: { $0.isHittable }) {
+            frame.tap()
+            let detail = app.descendants(matching: .any)["michi.detail"].firstMatch
+            if detail.waitForExistence(timeout: 10) {
+                Thread.sleep(forTimeInterval: 1)
+                shoot(app, "87i-道の駅のスタンプを開いた画面")
+                app.navigationBars.buttons.element(boundBy: 0).tap()
             }
         }
+
+        // 全国の頁
+        let national = app.buttons["michi.national"].firstMatch
+        guard national.waitForExistence(timeout: 10), national.isHittable else { return }
+        national.tap()
+        let nationalPage = app.descendants(matching: .any)["michi.national.page"].firstMatch
+        guard nationalPage.waitForExistence(timeout: 10) else { return }
+        Thread.sleep(forTimeInterval: 1)
+        shoot(app, "87j-道の駅の頁（全国）")
+
+        // 行った道の駅の地図（全国の頁の右上の「地図」）
+        let mapButton = app.buttons["michi.map"].firstMatch
+        guard mapButton.waitForExistence(timeout: 5), mapButton.isHittable else { return }
+        mapButton.tap()
+        let mapScreen = app.descendants(matching: .any)["michi.map.screen"].firstMatch
+        guard mapScreen.waitForExistence(timeout: 10) else { return }
+        Thread.sleep(forTimeInterval: 2)
+        shoot(app, "87k-行った道の駅の地図")
+    }
+
+    /// 投稿のあとの「スタンプが写っています」と、読めなかった行から開く「どの道の駅のスタンプですか？」（札 #829）。
+    /// `-JPPreviewMichiPrompt YES`（Debug のみ・`PreviewSession.michiPromptSample`）で、読めた1つと読めなかった1つの見本を
+    /// 起動のときに1回出す。**出なければ撮らずに抜ける**。サーバーには何も送らない
+    func testCapturesMichiStampPrompt() {
+        let app = XCUIApplication.jp()
+        app.launchArguments += ["-legal.consent.version", "0"]
+        app.launchArguments += ["-JPSiteBaseURL", "https://journey-photo.com"]
+        app.launchArguments += ["-JPUserApiBaseURL", "https://gu7kxwdc5l.execute-api.ap-northeast-1.amazonaws.com"]
+        app.launchArguments += ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"]
+        app.launchArguments += ["-JPPreviewUserId", Self.previewUserId]
+        app.launchArguments += ["-foundingGift.done.\(Self.previewUserId)", "YES"]
+        app.launchArguments += ["-JPPreviewMichiStamps", "YES", "-JPPreviewMichiPrompt", "YES"]
+        app.launch()
+        defer { app.terminate() }
+
+        let agree = app.buttons["legal.agree"]
+        if agree.waitForExistence(timeout: 30) { agree.tap() }
+        let sheet = app.descendants(matching: .any)["michi.read"].firstMatch
+        guard sheet.waitForExistence(timeout: 20) else { return }
+        Thread.sleep(forTimeInterval: 1)
+        let press = app.buttons["michi.read.press"].firstMatch
+        if press.exists {
+            XCTAssertGreaterThanOrEqual(press.frame.height, 44, "「スタンプ帳に押す」が 44pt 未満")
+        }
+        shoot(app, "87l-スタンプが写っています")
+        let unread = app.buttons["michi.read.row.1"].firstMatch
+        guard unread.waitForExistence(timeout: 5), unread.isHittable else { return }
+        unread.tap()
+        let pick = app.descendants(matching: .any)["michi.pick"].firstMatch
+        guard pick.waitForExistence(timeout: 10) else { return }
+        Thread.sleep(forTimeInterval: 1)
+        shoot(app, "87m-どの道の駅のスタンプですか")
     }
 
     // MARK: - 行った県マップ（2026-11-08・札 #503）

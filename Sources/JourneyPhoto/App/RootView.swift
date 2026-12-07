@@ -1066,6 +1066,8 @@ struct RootView: View {
         tabsWithAsk
             .viewTypeBoundary()   // 型の境目（1.1.99 の起動で落ちた件・`viewTypeBoundary`）
             .onChange(of: reviewPrompt.requests) { _, _ in askForReviewWhenIdle() }
+            // 道の駅のスタンプ（札 #829）: 投稿した写真に写っていたら、ほかの画面が閉じてから1回だけ聞く。台帳をその人のものに替える
+            .modifier(MichiStampPromptHost(mayShow: { PostModalGate.trunkMayShow(postModalSnapshot()) }))
     }
 
     /// 「AI に頼む」の画面（札 #675・2026-11-21 判断）。上の帯の「✦ AI に頼む」、探すの結果の上の1行から全画面で開く。

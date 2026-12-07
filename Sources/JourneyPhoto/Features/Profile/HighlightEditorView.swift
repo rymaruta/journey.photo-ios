@@ -426,16 +426,10 @@ struct HighlightEditorView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(WebTheme.sheet)
             .webScreen()
-            .navigationTitle(L("表紙", "Cover"))
-            .navigationBarTitleDisplayMode(.inline)
             // 2026-11-13 判断（#187）: 表紙は押した時点で決まる（上の `coverId = id`。シートに戻す処理は無い）ので、
-            // 右上の「完了」はただ閉じるだけだった。閉じるは左上のシートの「閉じる」にそろえる（右上は決める操作だけ）
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    SheetCloseButton()
-                        .accessibilityIdentifier("highlightEditor.coverDone")
-                }
-            }
+            // 右上の「完了」はただ閉じるだけだった。閉じるは左上のシートの「閉じる」にそろえる（右上は決める操作だけ）。
+            // 下の高さのシートなので、中身の見出しの行に置く（バーの「閉じる」は縮んで 44pt を割る・札 #779）
+            .jpSheetHeader(L("表紙", "Cover"), closeIdentifier: "highlightEditor.coverDone", background: WebTheme.sheet)
             .sensoryFeedback(.selection, trigger: coverTick)
         }
         .jpSheetDetents([.medium])

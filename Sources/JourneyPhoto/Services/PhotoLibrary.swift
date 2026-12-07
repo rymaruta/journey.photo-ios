@@ -28,6 +28,18 @@ enum PhotoLibrary {
         await PHPhotoLibrary.requestAuthorization(for: .readWrite)
     }
 
+    /// あとで本体を読める写真の id（`imageData` が読める）。全部の許可なら全部、一部だけの許可なら
+    /// `fetchAssets` で見つかる分（許した写真）だけ、許可が無ければ空。
+    /// 投稿の下書きに残す読めなかった写真を、読み直せる分だけに絞るのに使う（札 #793・2026-12-06）
+    static func reachableIds(_ ids: [String]) -> [String] {
+        guard !ids.isEmpty else { return [] }
+        if status == .authorized { return ids }
+        guard status == .limited else { return [] }
+        let found = PHAsset.fetchAssets(withLocalIdentifiers: ids, options: nil)
+        let present = Set((0..<found.count).map { found.object(at: $0).localIdentifier })
+        return ids.filter(present.contains)
+    }
+
     /// 読める段か。**一部だけの許可も読める**
     static func canRead(_ status: PHAuthorizationStatus) -> Bool {
         status == .authorized || status == .limited
