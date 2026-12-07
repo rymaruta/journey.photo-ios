@@ -690,6 +690,18 @@ if testflight_yml.exists() and pr_yml.exists():
                      'python3 Tools/pick-ui-tests.py --related /tmp/ui-changes.diff'):
         if required not in scope:
             fail(f"ios-testflight.yml のテスト範囲選択が不足しています: {required}")
+    # 2026-12-07（札 #847）: PR の検証は全部の UI テストに倒さない（CLAUDE.md「Mac のテストは毎回30分以内」）。
+    # 全部は手で `full_ui` を付けた回だけ。関連テストは `--pr` で時間の枠に詰め、UI の段と job に上限を置く
+    pr_pick = step_block(pr_flow, "UIテストの対象を決める") or ""
+    if "pick-ui-tests.py --related /tmp/pr-ui.diff --pr" not in pr_pick:
+        fail("ios-pr.yml の UI テストの選び方が `--related … --pr` ではありません（判定できない変更で全部に倒れる）")
+    full_calls = pr_pick.count("pick-ui-tests.py all")
+    if full_calls != 1 or pr_pick.find("pick-ui-tests.py all") > pr_pick.find("else"):
+        fail("ios-pr.yml が full_ui 以外の道で全部の UI テストを選んでいます")
+    if "timeout-minutes: ${{ inputs.full_ui && 220 || 25 }}" not in (step_block(pr_flow, "UI テスト（通常は起動スモーク・手動指定で全画面）") or ""):
+        fail("ios-pr.yml の UI テストの段に上限（通常 25 分）がありません")
+    if "timeout-minutes: ${{ inputs.full_ui && 240 || 70 }}" not in pr_flow:
+        fail("ios-pr.yml の Xcode の job の上限が、通常の回で 70 分になっていません")
     if re.search(r'startswith\("テスト"\)', pr_flow):
         fail("ios-pr.yml が「テスト」で始まる段を数えています（絞った回の単体だけで通った扱いになる）")
     for name in re.findall(r"^      - name: (テスト.*)$", flow, re.M):
