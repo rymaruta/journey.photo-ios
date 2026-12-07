@@ -47,14 +47,7 @@ final class TripBookCardRendererTests: XCTestCase {
     }
 
     private func rgb(_ image: UIImage, _ x: Int, _ y: Int) throws -> [Int] {
-        let bitmap = try XCTUnwrap(image.cgImage)
-        var rgba = [UInt8](repeating: 0, count: 4)
-        let context = try XCTUnwrap(CGContext(
-            data: &rgba, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
-            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-        let cropped = try XCTUnwrap(bitmap.cropping(to: CGRect(x: x, y: y, width: 1, height: 1)))
-        context.draw(cropped, in: CGRect(x: 0, y: 0, width: 1, height: 1))
-        return rgba.prefix(3).map(Int.init)
+        try RGBAPixels.pixel(XCTUnwrap(image.cgImage), x, y).prefix(3).map(Int.init)
     }
 
     private func attach(_ data: Data, _ name: String) throws -> UIImage {
