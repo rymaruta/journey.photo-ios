@@ -79,6 +79,10 @@ case "$mode" in
         # （CLAUDE.md「計測は名指しした回だけ」・2026-11-20 run 1602 で 138秒かかり1本の上限 60秒を超えた）。
         # 名指しは `inputs[screens]`（呼び手の env `SCREENS`）。xcodebuild は `TEST_RUNNER_` の頭を外してテストに渡す
         export TEST_RUNNER_JP_SCREENS="${SCREENS:-}"
+        # 🔴 **単体テストはシステムの通知の窓口に触らない**（2026-12-07・札 #848。`PendingNotificationRemoval.disabled`）。
+        # iOS 27.2 のシミュレーターで、窓口の最初の1回（`[test-warmup]`）が回ごとに 0.01〜385秒と揺れた
+        # （2026-12-06〜07 の単体の台 8 回: 0.01・11・12・40・116・212・295・385秒）。テストは窓口の答えを確かめていない
+        export TEST_RUNNER_JP_NO_SYSTEM_NOTIFICATIONS=1
         extra="$extra -test-timeouts-enabled YES"
         extra="$extra -default-test-execution-time-allowance $UNIT_TIME_ALLOWANCE"
         extra="$extra -maximum-test-execution-time-allowance $UNIT_TIME_MAXIMUM"
@@ -184,6 +188,8 @@ mkdir -p "$(dirname "$LOG")"
 # （`[test-warmup]`）が 171.8秒に戻った（温めのある run 2120 は 35.1秒）。いまの温めは、起動を job の頭から裏で進めておく
 # （`Tools/boot-simulator.sh`）ので、入れる 24〜27秒・立ち上げ 4秒＋20秒（run 2129・2135 の UI の台）で、外して得る分より失う分が大きい。
 # 前に温めが 8 分あまりかかったのは、起こしたその足で入れていたから（run 2104 で 起動 202秒・入れる 280秒、run 2120 で 204秒・163秒）
+# 2026-12-07（札 #848）から、単体テストは通知の窓口に触らない（上の `TEST_RUNNER_JP_NO_SYSTEM_NOTIFICATIONS`）。温めは lockdown の待ちを
+# 避けるために残す（外すかは、窓口に触らない形での数を見てから決める）
 # xcrun の無い所（Linux の検査）では何もしない
 if { [ "$mode" = "unit" ] || { [ "$mode" = "ui" ] && [ "${STORE_STATUS_BAR:-}" = "1" ]; }; } \
     && command -v xcrun >/dev/null 2>&1; then

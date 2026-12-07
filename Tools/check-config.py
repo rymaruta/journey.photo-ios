@@ -530,6 +530,52 @@ if testflight_yml.exists() and pr_yml.exists():
             or tp_mod.reuse("o/r", "not-a-sha", api=fake_api, now=now) != "" \
             or tp_mod.reuse("o/r", sha, api=lambda path: listing_stale_first if "per_page=100" in path else fake_api(path), now=now) != "":
         fail("Tools/test-products.py reuse が、同じ sha・成功・ビルドだけ・品の残っている・20 時間より新しい回を選びません")
+    # **品が置かれるのを待つ**（2026-12-07・札 #848。PR の検証の UI の台）: 置かれたら返す・組む台が置かずに終わったらやめる・
+    # 上限の分が過ぎたらやめる。偽の時計と GitHub で流す
+    def wait_case(artifact_after, job_done_after, minutes=60):
+        state = {"t": 0.0, "polls": 0, "jobs": 0}
+
+        def api(path):
+            if "/artifacts?name=test-products" in path:
+                state["polls"] += 1
+                placed = artifact_after is not None and state["t"] >= artifact_after
+                return {"artifacts": [{"id": 7, "name": "test-products", "expired": False}] if placed else []}
+            if "/jobs?per_page=100" in path:
+                state["jobs"] += 1
+                done = job_done_after is not None and state["t"] >= job_done_after
+                return {"jobs": [{"name": "組む・単体テスト", "status": "completed" if done else "in_progress",
+                                  "conclusion": "failure" if done else None},
+                                 {"name": "UI テスト", "status": "in_progress"}]}
+            return {}
+
+        def sleep(seconds):
+            state["t"] += seconds
+            if state["t"] > (minutes + 5) * 60:
+                raise TimeoutError("上限の分を過ぎても待ち続けた")
+        import contextlib as _cl
+        import io as _io
+        try:
+            with _cl.redirect_stdout(_io.StringIO()), _cl.redirect_stderr(_io.StringIO()):
+                got = tp_mod.wait_for("o/r", "1", "test-products", "組む・単体テスト", minutes, api=api, sleep=sleep,
+                                      clock=lambda: state["t"])
+        except TimeoutError:
+            got = None
+        wait_case.last = state
+        return got, state["t"]
+    placed, waited = wait_case(artifact_after=600, job_done_after=None)
+    # job の一覧は WAIT_JOB_EVERY 回に1回だけ（成果物の一覧は毎回）
+    placed_polls, placed_jobs = wait_case.last["polls"], wait_case.last["jobs"]
+    if tp_mod.WAIT_JOB_EVERY < 2 or placed_jobs != -(-(placed_polls - 1) // tp_mod.WAIT_JOB_EVERY):
+        fail(f"Tools/test-products.py wait_for が、job の一覧を {tp_mod.WAIT_JOB_EVERY} 回に1回だけ見ていません: "
+             f"成果物 {placed_polls} 回・job {placed_jobs} 回")
+    failed, failed_waited = wait_case(artifact_after=None, job_done_after=300)
+    late, late_waited = wait_case(artifact_after=None, job_done_after=None, minutes=2)
+    raced, _ = wait_case(artifact_after=300, job_done_after=300)
+    if placed != [7] or not 600 <= waited < 600 + tp_mod.WAIT_POLL_SECONDS or failed != [] \
+            or not 300 <= failed_waited < 300 + tp_mod.WAIT_POLL_SECONDS or late != [] \
+            or not 120 <= late_waited <= 120 + tp_mod.WAIT_POLL_SECONDS or raced != [7]:
+        fail(f"Tools/test-products.py wait_for が、置かれたら返し・組む台が置かずに終わったら・上限が過ぎたらやめる形になっていません: "
+             f"{placed} {waited} {failed} {failed_waited} {late} {late_waited} {raced}")
     # 成果物の名前はどの回も build-logs（docs/TESTFLIGHT.md・2026-12-02 見直しの指摘）
     if "name: build-logs" not in flow or "part-build" in flow:
         fail("ios-testflight.yml の build の job の成果物の名前が、どの回も build-logs になっていません")
@@ -721,21 +767,47 @@ if testflight_yml.exists() and pr_yml.exists():
     full_calls = pr_pick.count("pick-ui-tests.py all")
     if full_calls != 1 or pr_pick.find("pick-ui-tests.py all") > pr_pick.find("else"):
         fail("ios-pr.yml が full_ui 以外の道で全部の UI テストを選んでいます")
-    # 2026-12-07（札 #848）: 組むのと単体・UI を別の Mac に分けた（ios-testflight.yml の分けて流す回と同じ形）。
-    # 組む台は `mac-test-build`、単体と UI の台は `mac-test-part` を同時に。どの台も上限 30 分（手で `full_ui` を付けた回の UI の台だけ 240 分・
-    # project.yml か Package.swift が変わった PR の組む台だけ 60 分）。
-    # どの台にも continue-on-error を付けない（落ちても緑に見える）
+    # 2026-12-07（札 #848）: 組む台がそのまま単体テストを流し（品を落とさない）、UI の台は組む台と同時に起こして品を待つ。
+    # 組む・単体の台は `mac-test-build`（シミュレーターに触らない）→ `mac-test-part`（products: local。組み終わってから起こす）、
+    # UI の台は `mac-test-part`（wait-job で組む台が品を置くのを待つ）。組む・単体テストの台は上限 40 分（目標は通しで 30 分。40 分は
+    # 時間切れで赤にしないための余白・2026-12-07 判断）、UI の台はその＋15 分（手で `full_ui` を付けた回の UI の台だけ 240 分・
+    # project.yml か Package.swift が変わった PR は 60 分）。どの台にも continue-on-error を付けない（落ちても緑に見える）
     def pr_job(name):
         found = re.search(r"^  " + name + r":\n(.*?)(?=^  \w[\w-]*:\n|\Z)", pr_flow, re.M | re.S)
         return found.group(1) if found else ""
-    pr_build, pr_test = pr_job("build"), pr_job("test")
-    # 組む台の上限は「流すテストを決める」が決める（ふだん 30 分・project.yml か Package.swift が変わった PR だけ 60 分）
+    pr_build, pr_ui = pr_job("build"), pr_job("ui")
+    # 組む台の上限は「流すテストを決める」が決める（ふだん 40 分・project.yml か Package.swift が変わった PR だけ 60 分）
     if "uses: ./.github/actions/mac-test-build" not in pr_build \
-            or "    timeout-minutes: ${{ fromJSON(needs.plan.outputs.build-minutes || '30') }}\n" not in pr_build \
+            or "    timeout-minutes: ${{ fromJSON(needs.plan.outputs.build-minutes || '40') }}\n" not in pr_build \
             or "build-minutes: ${{ steps.limit.outputs.minutes }}" not in pr_job("plan") \
             or "needs: [checks, tested, scope, plan]" not in pr_build:
         fail("ios-pr.yml の「組む」の job が、静的な検査を待って `mac-test-build` で組み、上限を「流すテストを決める」から受けていません（札 #848）")
-    # 上限の決め方を、本物の git の木で流して確かめる（部品の定義が変わったときだけ 60 分・ほかは 30 分）
+    # 組む台がそのまま単体テストを流す（組んだあとに単体。シミュレーターは組み終わってから起こす）
+    build_name = re.search(r"^    name: (.+)$", pr_build, re.M)
+    at_build = pr_build.find("uses: ./.github/actions/mac-test-build")
+    at_unit = pr_build.find("uses: ./.github/actions/mac-test-part")
+    if not (-1 < at_build < at_unit) \
+            or not re.search(r"uses: \./\.github/actions/mac-test-part\n\s+with:\n\s+part: unit\n\s+products: local\n", pr_build) \
+            or "UNIT_ONLY_TESTING: ${{ needs.plan.outputs.unit }}" not in pr_build:
+        fail("ios-pr.yml の「組む・単体テスト」の job が、組んだ台でそのまま単体テストを流していません（品を落とす分だけ延びる・札 #848）")
+    # UI の台は組む台と同時に起こし（needs に build を入れない）、組む台の job の名前で品を待つ
+    if not build_name or "uses: ./.github/actions/mac-test-part" not in pr_ui or "part: first" not in pr_ui \
+            or f"wait-job: {build_name.group(1).strip()}\n" not in pr_ui \
+            or "needs: [checks, tested, scope, plan]" not in pr_ui \
+            or "timeout-minutes: ${{ inputs.full_ui && 240 || fromJSON(needs.plan.outputs.ui-minutes || '55') }}" not in pr_ui \
+            or "ui-minutes: ${{ steps.limit.outputs.ui-minutes }}" not in pr_job("plan") \
+            or "actions: read" not in pr_ui:
+        fail("ios-pr.yml の UI の job が、組む台と同時に起きて「組む・単体テスト」の品を待ち、上限が組む台の上限＋15 分になっていません（札 #848）")
+    # 🔴 **組む台は組み終わるまでシミュレーターに触らない**（組む段と重ねると延びる・run 1886。控えを戻す間に起こして組む前に
+    # 起動しきるのを待った形でも、組む段が 12 分 → 25 分を超えて切れた・PR #855 の run 47778285371）。
+    # 同じ台で流すときは `mac-test-part` の `products: local` が、組んだあとに起こし始めてから待つ
+    if re.search(r"boot-simulator|simctl|warm-simulator", build_action_text) or "boot-simulator" in pr_build:
+        fail(".github/actions/mac-test-build/action.yml か「組む・単体テスト」が、組む前にシミュレーターを起こしています（組む段が延びる・札 #848）")
+    start_step = step_block(part_text.replace("\n    - name: ", "\n      - name: "), "シミュレーターを起こし始める")
+    order = [part_text.find(name) for name in ("name: シミュレーターを起こし始める", "name: シミュレーターの起動を待つ", "name: 流す\n")]
+    if start_step is None or "inputs.products" in start_step or -1 in order or order != sorted(order):
+        fail(".github/actions/mac-test-part/action.yml が、組んだ台（products: local）でもシミュレーターを起こし始めてから待って流す形になっていません（札 #848）")
+    # 上限の決め方を、本物の git の木で流して確かめる（部品の定義が変わったときだけ 60 分・ほかは 40 分）
     limit_block = step_block(pr_flow, "組む台の上限を決める") or ""
     limit_run = re.search(r"        run: \|\n((?:          .*\n|\n)+)", limit_block)
     if not limit_run:
@@ -763,24 +835,23 @@ if testflight_yml.exists() and pr_yml.exists():
                 _sp.run(["bash", "-c", script], cwd=tmp, capture_output=True, text=True, timeout=30,
                         env={**os.environ, "PR_BASE_SHA": base, "GITHUB_OUTPUT": str(out),
                              "GITHUB_STEP_SUMMARY": str(Path(tmp, ".sum"))})
-                return out.read_text(encoding="utf-8").strip() if out.exists() else ""
+                return " ".join(out.read_text(encoding="utf-8").split()) if out.exists() else ""
         got = {name: limit_for(name) for name in ("project.yml", "Package.swift", "Sources.swift", None)}
-        if got != {"project.yml": "minutes=60", "Package.swift": "minutes=60", "Sources.swift": "minutes=30", None: "minutes=30"}:
+        # UI の台はその＋15 分（品を待つ間も上限に数える・札 #848）
+        if got != {"project.yml": "minutes=60 ui-minutes=75", "Package.swift": "minutes=60 ui-minutes=75",
+                   "Sources.swift": "minutes=40 ui-minutes=55", None: "minutes=40 ui-minutes=55"}:
             fail(f"ios-pr.yml の「組む台の上限を決める」が、部品の定義が変わったときだけ 60 分になっていません: {got}")
-    if "uses: ./.github/actions/mac-test-part" not in pr_test or "part: [unit, first]" not in pr_test \
-            or "timeout-minutes: ${{ matrix.part == 'first' && inputs.full_ui && 240 || 30 }}" not in pr_test \
-            or "needs.build.result == 'success'" not in pr_test:
-        fail("ios-pr.yml の単体・UI の job が、組んだ品で別々の Mac に分けて流し、上限 30 分になっていません（札 #848）")
     if "          name: ui-plan\n" not in pr_job("plan") or "build/ui-plan/first.txt" not in pr_pick:
         fail("ios-pr.yml の「流すテストを決める」が、UI の一覧を割り振り（ui-plan の first.txt）に置いていません（札 #848）")
-    for name in ("plan", "build", "test"):
+    for name in ("plan", "build", "ui"):
         if "continue-on-error" in pr_job(name):
             fail(f"ios-pr.yml の job「{name}」に continue-on-error があります（落ちても緑に見える）")
     # Mac の job の上限は、通常の回で 30 分まで（式の `|| <数>`・既定の `'<数>'`・数だけ のどれも見る）。
-    # 長くてよいのは、手で `full_ui` を付けた回の UI の台（240）と、部品の定義が変わった PR の組む台（「組む台の上限を決める」の 60）だけ
+    # 例外は「組む・単体テスト」（ふだん 40 分・部品の定義が変わった PR は 60 分）と UI の台（その＋15 分）だけで、
+    # どちらも上で式をそのまま見ている（札 #848・2026-12-07 判断）。ほかの Mac の job が 30 分を超えたら止める
     for job in re.findall(r"^  ([\w-]+):\n", pr_flow, re.M):
         body = pr_job(job)
-        if "runs-on: xcode-" not in body:
+        if "runs-on: xcode-" not in body or job in ("build", "ui"):
             continue
         for limit in re.findall(r"^    timeout-minutes: (.+)$", body, re.M):
             normal = re.findall(r"\|\| '?(\d+)'?\s*\)?\s*\}\}", limit) or re.findall(r"^(\d+)$", limit)

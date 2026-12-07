@@ -7,6 +7,8 @@
     python3 Tools/test-products.py reuse <repo> <sha>                # 同じ sha のビルドだけの回の品があれば、その run の id
     python3 Tools/test-products.py intact <包み.tar>                  # 包みが終わりまで読めるか（読めなければ 1）
     python3 Tools/test-products.py fetch <repo> <run id> <名前> <置き場>  # 成果物を REST から落としてほどく（壊れていれば取り直す）
+    python3 Tools/test-products.py fetch <repo> <run id> <名前> <置き場> <job の名前> <分>
+        # 同じ回の job（名前）が成果物を置くのを、その job が終わるか <分> が過ぎるまで待ってから落とす
 
 **なぜ渡すか**: UI テストを3台の Mac に分けて同時に流す（`ios-testflight.yml`）。各台で組み直すと
 控えから戻す 2 分＋組む 6 分（run 778 の実測）がかかる。組むのは1回にして、組んだ品を成果物で渡す。
@@ -25,6 +27,11 @@ xctestrun 自体は `__TESTROOT__` を自分の置き場として読むので、
 必ず通す決まり（CLAUDE.md）なので、同じものを2回組んでいた（テストの回の控えから戻す約 4 分＋組む 7〜11 分・run 2104・2120）。
 ビルドだけの回が組んだ品を成果物 `test-products`（1日で消える）に置き、テストの回は `reuse` で見つけたらそれを落として流す。
 見つからなければ（ビルドだけの回がまだ・落ちた・`size` の回・1日を過ぎた・GitHub に問い合わせられない）今までどおり組む
+
+**置かれるのを待って落とす**（2026-12-07・札 #848）: PR の検証は、組む台がそのまま単体テストも流す（品を落とす 2.3〜5.3 分が要らない）。
+job の `needs` は job が終わるまで待つので、UI の台は組む台と同時に起こし、品が置かれるのを REST で見て待つ。
+組む台が品を置かずに終わったら（組むのが落ちた）待つのをやめる。同じ回の成果物は、回の途中でも REST の一覧に出る
+（run 47753255043 で、組む台が置いた test-products を単体の台がこの REST で落とした）
 """
 import json
 import os
@@ -121,11 +128,11 @@ def unpack(tarball, dest):
     return 0
 
 
-def github(path):
-    """GitHub の REST を読む（`gh api`）。読めなければ None（使い回さずに組む側に倒す）"""
+def github(path, failed="組んだ品を使い回さずに組みます"):
+    """GitHub の REST を読む（`gh api`）。読めなければ None（呼ぶ所が `failed` の文で次にどうするかを書く）"""
     run = subprocess.run(["gh", "api", path], capture_output=True, text=True)
     if run.returncode != 0:
-        print(f"::warning::{path} が読めませんでした（組んだ品を使い回さずに組みます）: {run.stderr.strip()[:200]}",
+        print(f"::warning::{path} が読めませんでした（{failed}）: {run.stderr.strip()[:200]}",
               file=sys.stderr)
         return None
     try:
@@ -173,7 +180,53 @@ def intact(tarball):
     return path.is_file() and subprocess.run(["tar", "-tf", str(path)], capture_output=True).returncode == 0
 
 
-def fetch(repo, run_id, name, dest, tries=3):
+# 置かれるのを待つときの、問い合わせの間（秒）。job の一覧（組む台が終わったか）は WAIT_JOB_EVERY 回に1回だけ見る
+WAIT_POLL_SECONDS = 15
+WAIT_JOB_EVERY = 4
+
+
+def waiting_api(path):
+    """待つ間の読み損じは、待ち続ける（次の問い合わせでまた見る）"""
+    return github(path, failed="組んだ品をまだ読めません。待ち続けます")
+
+
+def wait_for(repo, run_id, name, job, minutes, api=waiting_api, sleep=None, clock=None):
+    """同じ回の job（名前）が成果物 `name` を置くまで待ち、置かれた成果物の id の並びを返す。
+    job が置かずに終わった（落ちた・取り消された）か、`minutes` 分が過ぎたら空。待った秒は `measured [products]` の行で出す"""
+    import time
+    sleep = sleep or time.sleep
+    clock = clock or time.time
+    started = clock()
+
+    def listed():
+        found = api(f"repos/{repo}/actions/runs/{run_id}/artifacts?name={name}")
+        return [a["id"] for a in (found or {}).get("artifacts", []) if a.get("name") == name and not a.get("expired")]
+
+    polls = 0
+    while True:
+        ids = listed()
+        if ids:
+            print(f"measured [products] {name} が置かれるのを待った {clock() - started:.0f}s")
+            return ids
+        done = []
+        if polls % WAIT_JOB_EVERY == 0:
+            jobs = api(f"repos/{repo}/actions/runs/{run_id}/jobs?per_page=100")
+            done = [j for j in (jobs or {}).get("jobs", []) if j.get("name") == job and j.get("status") == "completed"]
+        polls += 1
+        if done:
+            # 置いてすぐ終わった間の行き違いを避けて、もう1回だけ見る
+            ids = listed()
+            if not ids:
+                print(f"::error::「{job}」が {name} を置かずに終わりました（{done[0].get('conclusion')}）。その job を見てください",
+                      file=sys.stderr)
+            return ids
+        if clock() - started > minutes * 60:
+            print(f"::error::{name} が {minutes} 分たっても置かれませんでした（「{job}」を見てください）", file=sys.stderr)
+            return []
+        sleep(WAIT_POLL_SECONDS)
+
+
+def fetch(repo, run_id, name, dest, tries=3, wait_job="", wait_minutes=0):
     """成果物（`test-products`・`ui-plan`）を GitHub の REST から落としてほどく（zip の CRC を確かめる。包みは `intact` も）。
     2026-12-02（札 #811・run 2129）: `actions/download-artifact@v4` で落としていたら、単体の台では 136 秒かけて
     完了の行も digest の確かめの行も出さずに「成功」で終わり、包みが途中で切れていた（`Truncated tar archive`）。
@@ -185,6 +238,9 @@ def fetch(repo, run_id, name, dest, tries=3):
             or not re.fullmatch(r"[\w.-]+", name or ""):
         print(f"::error::成果物を落とす引数が変です: {repo} {run_id} {name}", file=sys.stderr)
         return 1
+    if wait_job:
+        if not wait_for(repo, run_id, name, wait_job, wait_minutes):
+            return 1
     started = time.time()
     found = github(f"repos/{repo}/actions/runs/{run_id}/artifacts?name={name}")
     ids = [a["id"] for a in (found or {}).get("artifacts", []) if a.get("name") == name and not a.get("expired")]
@@ -228,6 +284,8 @@ def main():
         return 0 if intact(sys.argv[2]) else 1
     if len(sys.argv) == 6 and sys.argv[1] == "fetch":
         return fetch(sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5])
+    if len(sys.argv) == 8 and sys.argv[1] == "fetch" and re.fullmatch(r"[0-9]+", sys.argv[7]):
+        return fetch(sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5], wait_job=sys.argv[6], wait_minutes=int(sys.argv[7]))
     if len(sys.argv) == 4 and sys.argv[1] == "reuse":
         print(reuse(sys.argv[2], sys.argv[3]))
         return 0

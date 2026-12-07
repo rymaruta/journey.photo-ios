@@ -13,6 +13,12 @@
 #   割り振り（`ui-plan`）はいつもこの回の物（「UIテストの分割実行を判定」が置く）。どちらも REST で落とす（`fetch`）
 # - シミュレーターは Xcode を選んだすぐ後に裏で起こし始め、品を落としてほどく間に起動を進める（`Tools/boot-simulator.sh`）
 # - 単体の組も、単体テストが添付した絵（実際に描いた共有の絵など）を組 `unit` として置く（1台の回の「画面写真を非公開の S3 に置く」と同じ）
+#
+# 2026-12-07（札 #848・`ios-pr.yml`）:
+# - `products: local` は、組んだ台がそのまま流す呼び方（「組む・単体テスト」）。Xcode を選ぶ・起こし始める・品を落とすを飛ばし、
+#   組んだ置き場（DerivedData）の xctestrun で流す（`Tools/xcode-test.sh` が見つける）。シミュレーターはここで（組み終わってから）起こす。
+#   組む前や組む間に起こすと、起動しきっていても組む段が 12 分 → 25 分を超えた（PR #855 の run 47778285371）
+# - `wait-job` は、組む台と同時に起こした台の呼び方（UI の台）。その job が品を置くまで REST で見て待つ（`Tools/test-products.py fetch`）
 name: テストの1組を流す
 description: 組んだテストの品で、単体テスト・UI テストの1組を流す
 inputs:
@@ -42,10 +48,19 @@ inputs:
     description: 名指し（inputs.screens）。単体テストの計測の試し（MeasureGate）に渡す
     required: false
     default: ""
+  products:
+    description: "fetch（組んだ品を成果物から落とす）・local（この台で組んだ品をそのまま使う）"
+    required: false
+    default: fetch
+  wait-job:
+    description: 品を置く同じ回の job の名前。渡すと、その job が品を置くまで待ってから落とす（空なら待たない）
+    required: false
+    default: ""
 runs:
   using: composite
   steps:
     - name: Xcode を選ぶ（組んだ台と同じ版）
+      if: ${{ inputs.products != 'local' }}
       shell: bash
       run: bash Tools/select-xcode.sh "${{ inputs.xcode }}"
 
@@ -61,13 +76,17 @@ runs:
     # 組んだ品と割り振りは REST で落とす（`Tools/test-products.py fetch`。zip の CRC と包みの終わりまでを確かめ、壊れていれば取り直す）。
     # 2026-12-02（札 #811・run 2129）: download-artifact@v4 は 115MB に 136〜372 秒かかり、単体の台では切れた包みを「成功」で置いた
     - name: 組んだ品と割り振りを受け取ってほどく
+      if: ${{ inputs.products != 'local' }}
       shell: bash
       env:
         GH_TOKEN: ${{ inputs.github-token }}
         PRODUCTS_RUN: ${{ inputs.products-run }}
+        WAIT_JOB: ${{ inputs.wait-job }}
       run: |
         set -euo pipefail
-        python3 Tools/test-products.py fetch "$GITHUB_REPOSITORY" "${PRODUCTS_RUN:-$GITHUB_RUN_ID}" test-products build/products-in
+        # 待つ上限は 60 分（組む台の上限の大きい方。その前に呼ぶ job の上限で切れる）
+        if [ -n "$WAIT_JOB" ]; then wait_args=("$WAIT_JOB" 60); else wait_args=(); fi
+        python3 Tools/test-products.py fetch "$GITHUB_REPOSITORY" "${PRODUCTS_RUN:-$GITHUB_RUN_ID}" test-products build/products-in ${wait_args[@]+"${wait_args[@]}"}
         python3 Tools/test-products.py fetch "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" ui-plan build/products-in/ui-plan
         xctestrun="$(python3 Tools/test-products.py unpack build/products-in/test-products.tar build/products)"
         echo "XCTESTRUN=$xctestrun" >> "$GITHUB_ENV"
