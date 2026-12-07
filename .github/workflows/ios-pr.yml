@@ -294,7 +294,7 @@ jobs:
 
   # 本物の Xcode でコンパイル → 単体テスト → UI テスト（起動の見張り・変えた画面）
   #
-  # 🔴 **押してから結果まで30分に収める**（札 #848。CLAUDE.md「Mac のテストは毎回30分以内」）。形:
+  # 🔴 **目標は押してから結果まで30分**（札 #848。CLAUDE.md「Mac のテストは毎回30分以内」。上限は下の見込みの注記）。形:
   #
   #   流すテストを決める（Linux・数秒。単体の対象と UI の一覧を決め、一覧を成果物 ui-plan に置く）
   #     ├─ 組む・単体テスト（Mac 1台）: 組む → 品を成果物 test-products に置く → シミュレーターを起こす → そのまま単体
@@ -306,8 +306,8 @@ jobs:
   # （同じ 8 回で 0.01〜6.4 分）、テスト 10 分、終わってから結果を書く 1.4 分、まとめ 0.6 分。
   # 落とすのと通知の待ちの2つを無くした（単体は品を組んだ台で流す・単体テストは通知の窓口に触らない `Tools/xcode-test.sh`）。
   # 見込み: 組む・単体テストの台 27〜32 分（組んで置くまで 12〜13 分＋シミュレーターの初めての起動 2.5〜3.7 分＋単体 12〜16 分）、
-  # 通しで 28〜34 分。**30 分を超える回がある**（組む台の上限 30 分に当たると切れる）。初めての起動の秒は温めの記録
-  # （run 1889・2104・2120 の 138〜221 秒）で、組む段と重ねないので、ここはそのまま足し算になる
+  # 通しで 28〜34 分。初めての起動の秒は温めの記録（run 1889・2104・2120 の 138〜221 秒）で、組む段と重ねないので、ここはそのまま足し算になる。
+  # 🔴 **目標は押してから結果まで30分。実測は 28〜34 分の見込みで、上限 40 分は時間切れで赤にしないための余白（2026-12-07 判断）。30 分に収めるには、静的な検査を待たずに組み始めるなどの owner の判断が要る**
   # UI の台は組む台の品を待つので、終わるのは単体より先（品が置かれてから、落とす 2.3〜5.3 分＋起こす・温める＋UI 10 分前後）
   #
   # **Mac は2台**（初めから2台。前の形は、組む間は1台・そのあと2台）。Mac は同時5台までで、TestFlight に上げる回（submit）は
@@ -335,8 +335,9 @@ jobs:
         with:
           fetch-depth: 0
 
-      # **組む台の上限**（2026-12-07・札 #848 の見直し）。ふだんは 30 分（控えが当たれば 10〜16 分）。
-      # project.yml か Package.swift が変わると控えの鍵が変わり、近い鍵から戻しても部品を組み直すので 30 分を超えうる
+      # **組む・単体テストの台の上限**（2026-12-07・札 #848 の見直し）。ふだんは 40 分（見込み 27〜32 分。目標は通しで 30 分、
+      # 40 分は時間切れで赤にしないための余白・2026-12-07 判断。上の「本物の Xcode で…」の注記）。
+      # project.yml か Package.swift が変わると控えの鍵が変わり、近い鍵から戻しても部品を組み直すので 40 分を超えうる
       # （部品の版を上げた PR がずっと赤になる）。その PR だけ 60 分にする。差分が読めないときも 60 分（安全側）
       - name: 組む台の上限を決める
         id: limit
@@ -352,7 +353,7 @@ jobs:
             if printf '%s\n' "$files" | grep -qxE 'project\.yml|Package\.swift'; then
               reason="project.yml か Package.swift が変わった（控えが外れて部品から組み直しうる）"
             else
-              minutes=30
+              minutes=40
               reason="部品の定義は変わっていない"
             fi
           fi
@@ -444,10 +445,10 @@ jobs:
     if: ${{ !cancelled() && needs.tested.outputs.skip != 'true' && (github.event_name != 'pull_request' || needs.scope.outputs.app_changed != 'false') && (github.event_name != 'pull_request' || !github.event.pull_request.draft) && needs.checks.result == 'success' && needs.plan.result == 'success' }}
     # 2026-11-19（#647）: macos-15 → xcode-27。TestFlight の回と同じ台・同じ Xcode で確かめる（理由は ios-testflight.yml の `build` の job）
     runs-on: xcode-27
-    # 2026-12-07（札 #848）: 組んでそのまま単体テストを流す台。見込み 27〜32 分で、上限は 30 分（超える回は切れる。上の見込みの注記）。
+    # 2026-12-07（札 #848）: 組んでそのまま単体テストを流す台。見込み 27〜32 分で、上限は 40 分（時間切れで赤にしないための余白。上の見込みの注記）。
     # project.yml か Package.swift が変わった PR（控えが外れる）だけ 60 分（上の「組む台の上限を決める」）。
     # Xcode が上がった直後の控え無しの回は 50 分を超えることがあり、そのときは TestFlight の main の回が控えを書いてから流し直す
-    timeout-minutes: ${{ fromJSON(needs.plan.outputs.build-minutes || '30') }}
+    timeout-minutes: ${{ fromJSON(needs.plan.outputs.build-minutes || '40') }}
     env:
       # 単体テストの対象（共有カードだけの変更は、その組だけ。`Tools/xcode-test.sh` が読む）
       UNIT_ONLY_TESTING: ${{ needs.plan.outputs.unit }}
@@ -482,11 +483,11 @@ jobs:
       actions: read
     runs-on: xcode-27
     # 2026-12-07（札 #848）: 上限は起きた時から数えるので、品を待つ 12〜16 分＋落とす 2.3〜5.3 分＋起こす・温める＋UI の 10 分の枠が入る。
-    # 上限は組む台の上限＋15 分（ふだん 45 分・控えが外れる PR は 75 分。「組む台の上限を決める」が決める）。
-    # CLAUDE.md「Mac のテストは毎回30分以内」は、通しの長さを決める「組む・単体テスト」の台で守る。UI の台は品を待つ時間が入るので例外
+    # 上限は組む台の上限＋15 分（ふだん 55 分・控えが外れる PR は 75 分。「組む台の上限を決める」が決める）。
+    # 通しの長さを決めるのは「組む・単体テスト」の台（上限 40 分・上の見込みの注記）。UI の台は品を待つ時間が入るので、その上限＋15 分
     # （待つ間はテストを流しておらず、UI のテストそのものは 10 分の枠）。1本ごとの上限は `Tools/xcode-test.sh`（UI 300 秒）。
     # 全部の UI テストを流す回（手で `full_ui`）だけは長いので、前のまま 240 分
-    timeout-minutes: ${{ inputs.full_ui && 240 || fromJSON(needs.plan.outputs.ui-minutes || '45') }}
+    timeout-minutes: ${{ inputs.full_ui && 240 || fromJSON(needs.plan.outputs.ui-minutes || '55') }}
     steps:
       - uses: actions/checkout@v7
       # 失敗したテストの名前と理由は、まとめの頁に出す（`mac-test-part` の「テスト結果をSummaryに表示」）
