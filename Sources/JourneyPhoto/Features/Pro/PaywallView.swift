@@ -379,8 +379,8 @@ struct ProBenefit: Identifiable, Equatable {
             ProBenefit(icon: .offline,
                        title: L("電波なしで使える旅", "Offline trips"),
                        // 2026-10-09 owner: 「迷わない」をやめる（道案内はしない。地図は画像で、拡大も経路も無い）
-                       body: L("地図、作例、光の時刻を端末に。圏外でも、どこで何を撮るか分かる",
-                               "Maps, references and light times on your device — know where and what to shoot, even with no signal")),
+                       body: L("地図、写真、光の時刻を端末に。圏外でも、どこで何を撮るか分かる",
+                               "Maps, photos and light times on your device — know where and what to shoot, even with no signal")),
             ProBenefit(icon: .chapter,
                        title: L("Pro マークと Pro 限定の章", "Pro mark & Pro-only chapters"),
                        // 2026-11-26 判断（審査 3.1.2 と 2.1）: 配る仕組みの無い「道具を使い込んだ証の章」は約束しない（`ProChapters` の注記）

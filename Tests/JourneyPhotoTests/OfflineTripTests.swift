@@ -246,7 +246,7 @@ final class OfflineTripTests: XCTestCase {
         XCTAssertNil(OfflineTripText.dateRange(start: nil, end: nil, short: true))
         XCTAssertEqual(OfflineTripText.coordinates(.init(lat: 35.658584, lng: 139.745433)), "35.65858, 139.74543")
         XCTAssertEqual(OfflineTripText.mapsNote, "電波が無いと開けないことがあります")
-        XCTAssertTrue(OfflineTripText.beforeBody(stops: 6).hasPrefix("6か所の作例"))
+        XCTAssertTrue(OfflineTripText.beforeBody(stops: 6).hasPrefix("6か所の写真"))
         XCTAssertTrue(OfflineTripText.estimateLine(stops: 6).hasPrefix("約 "))
     }
 
@@ -270,7 +270,7 @@ final class OfflineTripTests: XCTestCase {
     func testPaywallBenefitWording() {
         // owner 2026-10-09: 「迷わない」をやめる
         let offline = ProBenefit.all.first { $0.icon == .offline }
-        XCTAssertEqual(offline?.body, "地図、作例、光の時刻を端末に。圏外でも、どこで何を撮るか分かる")
+        XCTAssertEqual(offline?.body, "地図、写真、光の時刻を端末に。圏外でも、どこで何を撮るか分かる")
     }
 }
 

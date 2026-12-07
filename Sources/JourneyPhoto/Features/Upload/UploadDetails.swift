@@ -40,8 +40,8 @@ enum UploadDetails {
     /// （`DerivedSpot.minPhotosForSpotPage`・Web の `MIN_INDEXABLE_LOCATION`）。
     /// 1枚目の人に「もう並んでいる」と思わせない
     static var sampleNote: String {
-        L("同じ撮影地の写真とまとまり、撮影地のページに作例として並びます（2枚から）",
-          "Joins other photos from this place as an example on its place page (from 2 photos)")
+        L("同じ撮影地の写真とまとまって、撮影地のページに並びます（2枚から）",
+          "Joins other photos from this place on its place page (from 2 photos)")
     }
 
     /// 「撮影地の位置を付ける」の切り替えの名前（2026-10-18 判断・`UploadLocationPreference`）。

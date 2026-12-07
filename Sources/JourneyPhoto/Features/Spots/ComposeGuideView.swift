@@ -942,7 +942,8 @@ struct ComposeGuideView: View {
             Button {
                 reference.useSamples()
             } label: {
-                Text(L("作例", "Examples"))
+                // 2026-12-07 判断（札 #844）: 「作例」は中の言葉。狭い切り替えなので「スポット」と短く呼ぶ（CLAUDE.md の呼び名）
+                Text(L("スポットの写真", "Spot photos"))
                     .font(JPFont.footnote.weight(.semibold))
                     .foregroundStyle(reference.source == .samples ? WebTheme.foreground : WebTheme.text2)
                     .padding(.horizontal, 12)
@@ -953,7 +954,7 @@ struct ComposeGuideView: View {
             .buttonStyle(.plain)
             .disabled(samples.isEmpty)
             .opacity(samples.isEmpty ? 0.4 : 1)
-            .accessibilityLabel(L("Journey Photoの作例", "Journey Photo examples"))
+            .accessibilityLabel(L("観光スポットの写真", "Photos of this spot"))
             .accessibilityValue(reference.source == .samples && !samples.isEmpty ? L("選択中", "Selected") : "")
             .accessibilityIdentifier("composeGuide.sourceSamples")
 
@@ -1054,8 +1055,7 @@ struct ComposeGuideView: View {
     private var thumbButton: some View {
         Button {
             reference.hidden.toggle()
-            announce(reference.hidden ? L("参考写真を隠しました", "Overlay hidden")
-                                      : L("参考写真を表示しました", "Overlay shown"))
+            announce(ComposeGuide.overlayToggleAnnouncement(reference.source, hidden: reference.hidden))
         } label: {
             ZStack {
                 if reference.source == .library, let libraryImage {
@@ -1074,10 +1074,9 @@ struct ComposeGuideView: View {
         }
         .buttonStyle(.plain)
         .disabled(!hasReference)
-        .accessibilityLabel(L("参考写真", "Reference photo"))
+        .accessibilityLabel(ComposeGuide.overlayName(reference.source))
         .accessibilityValue(reference.hidden ? L("隠しています", "Hidden") : L("重ねています", "Shown"))
-        .accessibilityHint(reference.hidden ? L("作例を重ねます", "Shows the example overlay")
-                                         : L("作例を隠します", "Hides the example overlay"))
+        .accessibilityHint(ComposeGuide.overlayToggleHint(reference.source, hidden: reference.hidden))
         .accessibilityIdentifier("composeGuide.thumb")
     }
 
@@ -1213,11 +1212,11 @@ struct ComposeGuideView: View {
         .buttonStyle(.plain)
         .disabled(reference.source != .samples || samples.count < 2)
         .opacity(reference.source == .samples && samples.count >= 2 ? 1 : 0.4)
-        .accessibilityLabel(L("作例を切り替える", "Switch example"))
+        .accessibilityLabel(L("写真を切り替える", "Switch photo"))
         .accessibilityValue(ComposeGuide.counterAccessibility(spotName: spotName ?? "", index: current, count: samples.count))
         // 読み上げでは払えないので、前へ戻す操作もここに置く。**枠（映像の上の重ね）には付けない**——
         // 中の閉じるボタンまで1つの要素にまとまり、押せなくなる（画面写真の試験で閉じられなかった）
-        .accessibilityAction(named: L("前の作例", "Previous example")) {
+        .accessibilityAction(named: L("前の写真", "Previous photo")) {
             switchTo(ComposeGuide.previous(before: current, count: samples.count))
         }
         .accessibilityIdentifier("composeGuide.switch")

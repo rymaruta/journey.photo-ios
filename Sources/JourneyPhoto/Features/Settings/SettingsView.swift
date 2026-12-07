@@ -243,7 +243,7 @@ struct SettingsView: View {
         section(SettingsOutline.Part.photos.title) {
             NavigationLink { CompositionCatalogView() } label: {
                 JPRowLabel(title: L("構図一覧", "Composition guide"),
-                           detail: L("構図の説明と作例の配置図を見る", "Explore compositions and illustrated examples"))
+                           detail: L("構図の説明と線の配置図を見る", "Explore compositions and illustrated examples"))
             }
             .buttonStyle(JPRowButtonStyle())
             .accessibilityIdentifier("settings.compositionCatalog")

@@ -164,7 +164,7 @@ final class SpotSampleTests: XCTestCase {
 
     func testHeadingAndNote() throws {
         let commons = try body(samples: "[\(sample())]").samples
-        XCTAssertEqual(SpotSampleText.heading(commons), L("作例（Wikimedia Commons より）", "Example photos (from Wikimedia Commons)"))
+        XCTAssertEqual(SpotSampleText.heading(commons), L("写真（Wikimedia Commons より）", "Photos (from Wikimedia Commons)"))
         XCTAssertEqual(SpotSampleText.note(commons),
                        L("この観光スポットの近くで撮られ、Wikimedia Commons で自由なライセンスのもと公開されている写真です。撮影者はこのアプリの利用者ではありません。",
                          "Photos taken near this spot and published under free licenses on Wikimedia Commons. The photographers are not members of this app."))
@@ -335,7 +335,7 @@ final class SpotSampleTests: XCTestCase {
         // 見出しは Commons が先、その後は出ている順
         let mixed = try body(samples: "[\(otherSample()),\(flickrSample()),\(sample())]").samples
         XCTAssertEqual(SpotSampleText.heading(mixed),
-                       L("作例（Wikimedia Commons、環境省、Flickr より）", "Example photos (from Wikimedia Commons and 環境省 and Flickr)"))
+                       L("写真（Wikimedia Commons、環境省、Flickr より）", "Photos (from Wikimedia Commons and 環境省 and Flickr)"))
     }
 
     /// その他の出どころでも、https でない画像・出典のページ・NC/ND・作者や題やライセンスの無い1枚は出さない
@@ -362,10 +362,10 @@ final class SpotSampleTests: XCTestCase {
         let both = try body(samples: "[\(flickrSample()),\(sample())]").samples
         XCTAssertEqual(both.map(\.origin), [.flickr, .commons])
         XCTAssertEqual(SpotSampleText.heading(both),
-                       L("作例（Wikimedia Commons、Flickr より）", "Example photos (from Wikimedia Commons and Flickr)"))
+                       L("写真（Wikimedia Commons、Flickr より）", "Photos (from Wikimedia Commons and Flickr)"))
         XCTAssertTrue(SpotSampleText.note(both).contains(L("Wikimedia Commons、Flickr で自由な", "on Wikimedia Commons and Flickr.")))
         let flickrOnly = try body(samples: "[\(flickrSample())]").samples
-        XCTAssertEqual(SpotSampleText.heading(flickrOnly), L("作例（Flickr より）", "Example photos (from Flickr)"))
+        XCTAssertEqual(SpotSampleText.heading(flickrOnly), L("写真（Flickr より）", "Photos (from Flickr)"))
         XCTAssertFalse(SpotSampleText.note(flickrOnly).contains("Wikimedia Commons"))
     }
 
@@ -401,7 +401,7 @@ final class SpotSampleTests: XCTestCase {
         XCTAssertEqual(s.creditLinks.map(\.label), [L("ライセンス（クロスロードふくおか フォトダウンロード利用規約）を開く",
                                                     "Open license (クロスロードふくおか フォトダウンロード利用規約)"),
                                                   L("福岡県観光連盟 のページを開く", "Open on 福岡県観光連盟")])
-        XCTAssertEqual(s.accessibilityLabel, L("作例の写真（写真提供：福岡県観光連盟）", "Example photo by 福岡県観光連盟"))
+        XCTAssertEqual(s.accessibilityLabel, L("写真（写真提供：福岡県観光連盟）", "Photo by 福岡県観光連盟"))
         // modified が無ければ最後に添えない。credit が無ければ「写真: 作者」
         let plain = try XCTUnwrap(try body(samples: "[\(hostedSample(["modified": nil, "credit": 3]))]").samples.first)
         XCTAssertEqual(plain.credit, L("浮羽稲荷神社 / 写真: 福岡県観光連盟 / クロスロードふくおか フォトダウンロード利用規約 / 福岡県観光連盟",
@@ -430,6 +430,6 @@ final class SpotSampleTests: XCTestCase {
         XCTAssertEqual(SpotSampleText.note(hostedOnly),
                        L("福岡県観光連盟の写真は、提供元の利用規約に従って掲載しています。撮影者はこのアプリの利用者ではありません。",
                          "Photos from 福岡県観光連盟 are shown under the provider's terms of use. The photographers are not members of this app."))
-        XCTAssertEqual(SpotSampleText.heading(hostedOnly), L("作例（福岡県観光連盟 より）", "Example photos (from 福岡県観光連盟)"))
+        XCTAssertEqual(SpotSampleText.heading(hostedOnly), L("写真（福岡県観光連盟 より）", "Photos (from 福岡県観光連盟)"))
     }
 }

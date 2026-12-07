@@ -63,17 +63,50 @@ enum ComposeGuide {
 
     // MARK: - 上の札
 
-    /// 板: 「[撮影地の名前] · 作例 [2] / [6]」。番号は 1 から
+    /// 板: 「[撮影地の名前] · 写真 [2] / [6]」（2026-12-07 判断: 「作例」は中の言葉なので「写真」・札 #844）。番号は 1 から
     static func counter(spotName: String, index: Int, count: Int) -> String {
         let shown = count > 0 ? normalized(index, count: count) + 1 : 0
-        return L("\(spotName)\u{2002}作例 \(shown) / \(count)", "\(spotName)\u{2002}Example \(shown) / \(count)")
+        return L("\(spotName)\u{2002}写真 \(shown) / \(count)", "\(spotName)\u{2002}Photo \(shown) / \(count)")
     }
 
-    /// 上の札の読み上げ（「鍋ヶ滝、作例 2 枚目、全 6 枚」）
+    /// 上の札の読み上げ（「鍋ヶ滝、写真2枚目、全6枚」）
     static func counterAccessibility(spotName: String, index: Int, count: Int) -> String {
         let shown = count > 0 ? normalized(index, count: count) + 1 : 0
-        return L("\(spotName)、作例\(shown)枚目、全\(count)枚",
-                 "\(spotName), example \(shown) of \(count)")
+        return L("\(spotName)、写真\(shown)枚目、全\(count)枚",
+                 "\(spotName), photo \(shown) of \(count)")
+    }
+
+    // MARK: - 重ねる写真の呼び名
+
+    /// 左下のサムネ（重ねる写真を隠す・出す）の読み上げの名前。
+    /// 2026-12-07 判断（札 #844）: 重ねる写真の呼び名を1つにそろえる。観光スポットの写真は、狭い切り替えのボタンだけ
+    /// 「スポットの写真」、読み上げと説明は「観光スポットの写真」（CLAUDE.md の場所の呼び名）。写真ライブラリから
+    /// 選んだ写真を重ねているときは、観光スポットの写真ではないので「選んだ写真」と言う
+    static func overlayName(_ source: ReferenceOverlayState.Source) -> String {
+        switch source {
+        case .samples: return L("観光スポットの写真", "Spot photo")
+        case .library: return L("選んだ写真", "Your chosen photo")
+        }
+    }
+
+    /// サムネを押したときに何が起きるか（読み上げの説明）
+    static func overlayToggleHint(_ source: ReferenceOverlayState.Source, hidden: Bool) -> String {
+        switch (source, hidden) {
+        case (.samples, true): return L("観光スポットの写真を重ねます", "Shows the spot photo")
+        case (.samples, false): return L("観光スポットの写真を隠します", "Hides the spot photo")
+        case (.library, true): return L("選んだ写真を重ねます", "Shows your chosen photo")
+        case (.library, false): return L("選んだ写真を隠します", "Hides your chosen photo")
+        }
+    }
+
+    /// サムネを押したあとの知らせ（読み上げ）
+    static func overlayToggleAnnouncement(_ source: ReferenceOverlayState.Source, hidden: Bool) -> String {
+        switch (source, hidden) {
+        case (.samples, true): return L("観光スポットの写真を隠しました", "Spot photo hidden")
+        case (.samples, false): return L("観光スポットの写真を重ねました", "Spot photo shown")
+        case (.library, true): return L("選んだ写真を隠しました", "Your chosen photo hidden")
+        case (.library, false): return L("選んだ写真を重ねました", "Your chosen photo shown")
+        }
     }
 
     // MARK: - 案内の札
@@ -280,8 +313,8 @@ enum ComposeGuide {
             return nil
         case .denied:
             return (L("カメラの使用が許可されていません", "Camera access is off"),
-                    L("作例を重ねて撮るには、設定アプリでカメラを許可してください。",
-                      "To shoot with an example overlay, allow camera access in Settings."))
+                    L("写真を重ねて撮るには、設定アプリでカメラを許可してください。",
+                      "To shoot with a photo overlay, allow camera access in Settings."))
         case .restricted:
             return (L("カメラを使えません", "Camera unavailable"),
                     L("この端末の設定（スクリーンタイムなど）でカメラが制限されています。",

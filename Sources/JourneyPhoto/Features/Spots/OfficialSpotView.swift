@@ -741,10 +741,11 @@ struct OfficialSpotView: View {
                     .foregroundStyle(WebTheme.accent)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(L("作例を重ねて撮る", "Shoot with an example overlay"))
+                    Text(L("写真を重ねて撮る", "Shoot with a photo overlay"))
                         .font(JPFont.bodyEmphasis)
                         .foregroundStyle(WebTheme.foreground)
-                    Text(L("作例の構図をカメラに重ねて、同じ所から", "Overlay the example on your camera, from the same spot"))
+                    // 2026-12-07 判断（札 #844）: 「作例」は中の言葉なので「写真」。説明は Web の札と同じ文（journey.photo-web #860）
+                    Text(L("写真を重ねて、同じ構図で撮れます", "Overlay a photo on your camera and shoot the same composition"))
                         .font(.caption)
                         .foregroundStyle(WebTheme.text3)
                         .fixedSize(horizontal: false, vertical: true)
@@ -763,8 +764,8 @@ struct OfficialSpotView: View {
         }
         .buttonStyle(.plain)
         .padding(.horizontal, JPSpace.m)
-        .accessibilityHint(L("カメラの映像に作例を半透明で重ねて撮ります",
-                             "Shoot with an example photo overlaid on the camera view."))
+        .accessibilityHint(L("カメラの映像に写真を半透明で重ねて撮ります",
+                             "Shoot with a photo overlaid on the camera view."))
         .accessibilityIdentifier("spot.official.composeGuide")
     }
 
@@ -795,8 +796,8 @@ struct OfficialSpotView: View {
             .accessibilityElement(children: .ignore)
             .accessibilityAddTraits([.isImage, .isButton])
             .accessibilityLabel(sample.accessibilityLabel)
-            .accessibilityHint(L("この作例を重ねて撮ります",
-                                 "Shoot with this example overlaid on the camera view."))
+            .accessibilityHint(L("この写真を重ねて撮ります",
+                                 "Shoot with this photo overlaid on the camera view."))
             .accessibilityIdentifier("spot.official.sampleCard")
             sampleCreditLink(sample, width: size.width)
         }

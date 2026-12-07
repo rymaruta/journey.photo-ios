@@ -358,7 +358,7 @@ final class MapSpotsV2Tests: XCTestCase {
         for section in ["about", "guide", "light", "examples"] {
             XCTAssertTrue(text.contains("eyebrow: SpotScreen.sectionEyebrow(.\(section)).text"), "\(section) の眉が無い")
         }
-        XCTAssertEqual(SpotScreen.Section.allCases.map { SpotScreen.sectionEyebrow($0).text }, ["概要", "撮り方", "作例", "光"])
+        XCTAssertEqual(SpotScreen.Section.allCases.map { SpotScreen.sectionEyebrow($0).text }, ["概要", "撮り方", "写真", "光"])
     }
 
     /// 見どころは真鍮の等幅番号「01」と線の行。今の季節は札に「いま」（英語の表示は「NOW」）
