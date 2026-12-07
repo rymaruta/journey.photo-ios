@@ -294,24 +294,24 @@ jobs:
 
   # 本物の Xcode でコンパイル → 単体テスト → UI テスト（起動の見張り・変えた画面）
   #
-  # 🔴 **組むのと単体・UI を別の Mac に分けて、押してから結果まで30分に収める**（2026-12-07・札 #848。
-  # CLAUDE.md「Mac のテストは毎回30分以内」）。形は ios-testflight.yml の分けて流す回と同じ:
+  # 🔴 **押してから結果まで30分に収める**（札 #848。CLAUDE.md「Mac のテストは毎回30分以内」）。形:
   #
   #   流すテストを決める（Linux・数秒。単体の対象と UI の一覧を決め、一覧を成果物 ui-plan に置く）
-  #     └─ 組む（Mac 1台・`.github/actions/mac-test-build`。組んだ品を成果物 test-products に置く）
-  #          ├─ 単体テスト（Mac 1台）  ┐ 同時に流す（`.github/actions/mac-test-part`。品を落として test-without-building）
-  #          └─ UI テスト（Mac 1台）   ┘ シミュレーターは品を落とす間に起こす
+  #     ├─ 組む・単体テスト（Mac 1台）: 控えを戻す間にシミュレーターを起こす → 組む → 品を成果物 test-products に置く → そのまま単体
+  #     └─ UI テスト（Mac 1台）: 同時に起こし、シミュレーターを起こして、品が置かれるのを待って落とす → UI
   #
-  # 前は1台で 控えを戻す 3〜4 分 → 組む 10〜12 分 → 単体の段 16〜22 分 → UI の段 を順に流し、44〜47 分かかった
-  # （run 47658193995・47690265691）。分けると、単体と UI が重なる。
-  # **1台ずつは 30 分以内（job の上限で守る）。押してから結果までの通し（検査 1〜2 分＋組む＋単体）では、30 分を超えることがある**（見込み 28〜35 分）
-  # 見込み（TestFlight の同じ形の回 run 2202・2209・2210 の実測）: 組む台 10〜16 分（控え 2.5〜4 分・組む 7〜11 分）、
-  # 単体の台 17〜21 分（品を落とす 3〜4.5 分とシミュレーターを起こすのが重なる・温め 1 分・テスト 10〜13 分）、
-  # UI の台 7〜14 分（UI の一覧は `Tools/pick-ui-tests.py` の 10 分の枠）。
+  # 2026-12-07 の初めの形（PR #853）は、組む台・単体の台・UI の台の3つで、単体の台は組む台が終わってから動いた。
+  # その回（run 47753255043）は通しで約38分: 待ち 1.7 分＋組む台 12.4 分＋単体の台 24.1 分。単体の台の内訳は
+  # 品を落としてほどく 5.6 分（落とすのは 2.3〜5.3 分・2026-12-06〜07 の 8 回）、温め 1 分、テストの頭の通知の窓口の最初の1回 3.5 分
+  # （同じ 8 回で 0.01〜6.4 分）、テスト 10 分、終わってから結果を書く 1.4 分、まとめ 0.6 分。
+  # 落とすのと通知の待ちの2つを無くした（単体は品を組んだ台で流す・単体テストは通知の窓口に触らない `Tools/xcode-test.sh`）。
+  # 見込み: 組む・単体テストの台 25〜28 分（組むまで 12〜13 分＋起動を待つ 0〜1 分＋単体 12〜15 分）、通しで 27〜30 分。
+  # UI の台は組む台の品を待つので、終わるのは単体より先（品が置かれてから 10 分前後）
   #
-  # **Mac は多いときで2台**（組む間は1台、そのあと単体と UI の2台）。前は1台。Mac は同時5台までで、
-  # TestFlight に上げる回（submit）は `build` の1台なので、PR の検証が2本重なっても 2＋2＋1＝5 台に収まる。
-  # TestFlight の全部の回（分けた組・多いとき4台）と PR の検証が重なると、あとから来た方が順番待ちになる
+  # **Mac は2台**（初めから2台。前の形は、組む間は1台・そのあと2台）。Mac は同時5台までで、TestFlight に上げる回（submit）は
+  # `build` の1台なので、PR の検証が2本重なっても 2＋2＋1＝5 台に収まる。台数を増やさず（単体を2台に分けると3台）、
+  # Mac を使う分数も前とほぼ同じ（前 約47分＝12＋24＋11、今 約49分＝組む・単体 27＋UI 22。UI の台が品を待つ分が増え、単体の台の
+  # 起こす・落とす・通知の待ちが減る）。TestFlight の全部の回（分けた組・多いとき4台）と重なると、あとから来た方が順番待ちになる
   #
   # **待つのは静的な検査だけ。** Linux の単体テストは、Linux の通信部品
   # （swift-corelibs-foundation）の弱点で、まれに落ちる・止まるテストがある
@@ -434,52 +434,59 @@ jobs:
           if-no-files-found: error
 
   build:
-    name: 組む（シミュレータ向け）
+    name: 組む・単体テスト
     needs: [checks, tested, scope, plan]
     if: ${{ !cancelled() && needs.tested.outputs.skip != 'true' && (github.event_name != 'pull_request' || needs.scope.outputs.app_changed != 'false') && (github.event_name != 'pull_request' || !github.event.pull_request.draft) && needs.checks.result == 'success' && needs.plan.result == 'success' }}
     # 2026-11-19（#647）: macos-15 → xcode-27。TestFlight の回と同じ台・同じ Xcode で確かめる（理由は ios-testflight.yml の `build` の job）
     runs-on: xcode-27
-    # 2026-12-07（札 #848）: 組むだけの台。控えが当たれば 10〜16 分（TestFlight の「テスト用ビルドを準備」run 2202・2209・2210）で、上限は 30 分。
+    # 2026-12-07（札 #848）: 組んでそのまま単体テストを流す台。見込み 25〜28 分で、上限は 30 分。
     # project.yml か Package.swift が変わった PR（控えが外れる）だけ 60 分（上の「組む台の上限を決める」）。
     # Xcode が上がった直後の控え無しの回は 50 分を超えることがあり、そのときは TestFlight の main の回が控えを書いてから流し直す
     timeout-minutes: ${{ fromJSON(needs.plan.outputs.build-minutes || '30') }}
-    outputs:
-      xcode: ${{ steps.build.outputs.xcode }}
-    steps:
-      - uses: actions/checkout@v7
-
-      # 選ぶ・控えを戻す（読むだけ）・組む・包む・置くは `.github/actions/mac-test-build`（TestFlight・重さの記録と1か所）
-      - name: 組む
-        id: build
-        uses: ./.github/actions/mac-test-build
-
-  test:
-    name: ${{ matrix.part == 'unit' && '単体テスト' || 'UI テスト（通常は起動スモーク・手動指定で全画面）' }}
-    needs: [plan, build]
-    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.build.result == 'success' }}
-    # 組んだ品と UI の一覧を REST で落とす（`Tools/test-products.py fetch`・actions: read）
-    permissions:
-      contents: read
-      actions: read
-    runs-on: xcode-27
-    # 2026-12-07（札 #848）: 単体は 17〜21 分・UI は 10 分の枠＋起こす・温める分。1本ごとの上限は `Tools/xcode-test.sh`（UI 300 秒）。
-    # 全部の UI テストを流す回（手で `full_ui`）の UI の台だけは長いので、前のまま 240 分
-    timeout-minutes: ${{ matrix.part == 'first' && inputs.full_ui && 240 || 30 }}
-    strategy:
-      # 片方が落ちても、もう片方は最後まで流す（どちらの失敗も1回で見える）
-      fail-fast: false
-      matrix:
-        part: [unit, first]
     env:
       # 単体テストの対象（共有カードだけの変更は、その組だけ。`Tools/xcode-test.sh` が読む）
       UNIT_ONLY_TESTING: ${{ needs.plan.outputs.unit }}
     steps:
       - uses: actions/checkout@v7
-      # 失敗したテストの名前と理由は、まとめの頁に出す（`mac-test-part` の「テスト結果をSummaryに表示」）。
-      # 公開リポジトリなので、xcresult（画面の絵・録画・診断）と生ログは成果物に置かない。
-      # 画面写真を非公開の S3 に置く段は PR の回では動かない（置き場も渡さない）
+
+      # 選ぶ・控えを戻す（読むだけ）・組む・包む・置くは `.github/actions/mac-test-build`（TestFlight・重さの記録と1か所）。
+      # 控えを戻す間にシミュレーターを起こし、組む前に起動しきるのを待つ（`boot-simulator`）
+      - name: 組む
+        id: build
+        uses: ./.github/actions/mac-test-build
+        with:
+          boot-simulator: "true"
+
+      # 組んだ品をそのまま使う（落とさない・`products: local`）。失敗したテストの名前と理由は、まとめの頁に出す
+      # （`mac-test-part` の「テスト結果をSummaryに表示」）。公開リポジトリなので、xcresult（画面の絵・録画・診断）と
+      # 生ログは成果物に置かない。画面写真を非公開の S3 に置く段は PR の回では動かない（置き場も渡さない）
+      - name: 単体テスト
+        uses: ./.github/actions/mac-test-part
+        with:
+          part: unit
+          products: local
+          github-token: ${{ github.token }}
+
+  ui:
+    name: UI テスト（通常は起動スモーク・手動指定で全画面）
+    # 組む台と同時に起こす（`needs: build` は組む台の単体テストまで待ってしまう）。品は「組む・単体テスト」が置くのを待って落とす
+    needs: [checks, tested, scope, plan]
+    if: ${{ !cancelled() && needs.tested.outputs.skip != 'true' && (github.event_name != 'pull_request' || needs.scope.outputs.app_changed != 'false') && (github.event_name != 'pull_request' || !github.event.pull_request.draft) && needs.checks.result == 'success' && needs.plan.result == 'success' }}
+    # 組んだ品と UI の一覧を REST で落とす・組む台の job を見る（`Tools/test-products.py fetch`・actions: read）
+    permissions:
+      contents: read
+      actions: read
+    runs-on: xcode-27
+    # 2026-12-07（札 #848）: 品を待つ 12〜16 分＋落とす・起こす・温める＋UI の 10 分の枠。上限は組む台と同じ（ふだん 30 分・
+    # 控えが外れる PR は 60 分）。1本ごとの上限は `Tools/xcode-test.sh`（UI 300 秒）。
+    # 全部の UI テストを流す回（手で `full_ui`）だけは長いので、前のまま 240 分
+    timeout-minutes: ${{ inputs.full_ui && 240 || fromJSON(needs.plan.outputs.build-minutes || '30') }}
+    steps:
+      - uses: actions/checkout@v7
+      # 失敗したテストの名前と理由は、まとめの頁に出す（`mac-test-part` の「テスト結果をSummaryに表示」）
       - uses: ./.github/actions/mac-test-part
         with:
-          part: ${{ matrix.part }}
-          xcode: ${{ needs.build.outputs.xcode }}
+          part: first
+          # 待つ job の名前は、上の `build` の job の name と同じ（`Tools/check-config.py` が見張る）
+          wait-job: 組む・単体テスト
           github-token: ${{ github.token }}

@@ -17,7 +17,19 @@ enum PendingNotificationRemoval {
     /// 止まり、DM の試験が落ちた。主スレッドの外へ移したあとも、DM の試験のあとでアプリを終わらせる操作が 71〜216秒戻らない回が
     /// あった（run 1594、1597。DM の試験が最後まで進んだ回の3回中2回）。UI テストでは通知の許可を出しておらず、予約・バッジ・
     /// 届いた通知の操作は画面の確かめに関わらないので、窓口を呼ばない
-    static let disabled = UserDefaults.standard.bool(forKey: "JPNoSystemNotifications")
+    ///
+    /// **Mac の CI の単体テストも窓口に触らない**（2026-12-07・札 #848。`Tools/xcode-test.sh unit` が
+    /// `TEST_RUNNER_JP_NO_SYSTEM_NOTIFICATIONS=1` を渡し、テストを載せるアプリでは環境変数 `JP_NO_SYSTEM_NOTIFICATIONS` になる）。
+    /// 束の頭の最初の1回（`NotificationCenterWarmup`）が回ごとに 0.01〜385秒と大きく揺れ、PR の検証を 30 分に収められなかった
+    /// （2026-12-06〜07 の単体の台 8 回: 0.01・11・12・40・116・212・295・385秒。212秒は PR #853 の回）。
+    /// 単体テストは窓口の答えを確かめていないので、確かめる中身は変わらない（予約と消すは結果を読まない。許可は差し替えて試すか、
+    /// 試験のシミュレーターでは一度も許可していないので、窓口を呼んでも呼ばなくても「まだ聞いていない」「許可なし」になる）
+    static let disabled = isDisabled(defaults: .standard, environment: ProcessInfo.processInfo.environment)
+
+    /// 起動の引数（`-JPNoSystemNotifications YES`・UI テスト）か、環境変数（`JP_NO_SYSTEM_NOTIFICATIONS=1`・Mac の CI の単体テスト）
+    static func isDisabled(defaults: UserDefaults, environment: [String: String]) -> Bool {
+        defaults.bool(forKey: "JPNoSystemNotifications") || environment["JP_NO_SYSTEM_NOTIFICATIONS"] == "1"
+    }
 
     private static let queue = DispatchQueue(label: "jp.notification.pending-removal", qos: .utility)
 

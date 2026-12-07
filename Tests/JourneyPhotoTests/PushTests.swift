@@ -645,6 +645,44 @@ final class NotificationRouterTests: XCTestCase {
     }
 }
 
+/// システムの通知の窓口に触らない回の見分け方（2026-12-07・札 #848）。
+///
+/// UI テストは起動の引数（`-JPNoSystemNotifications YES`）、Mac の CI の単体テストは環境変数
+/// （`Tools/xcode-test.sh` の `TEST_RUNNER_JP_NO_SYSTEM_NOTIFICATIONS=1`）で渡す。どちらも無ければ、ふだんどおり窓口を使う
+final class PendingNotificationRemovalSwitchTests: XCTestCase {
+
+    private func defaults(_ flag: Bool?) -> UserDefaults {
+        let suite = "PendingNotificationRemovalSwitchTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        if let flag { defaults.set(flag, forKey: "JPNoSystemNotifications") }
+        return defaults
+    }
+
+    func testUsesTheSystemCenterByDefault() {
+        XCTAssertFalse(PendingNotificationRemoval.isDisabled(defaults: defaults(nil), environment: [:]))
+        XCTAssertFalse(PendingNotificationRemoval.isDisabled(defaults: defaults(false), environment: [:]))
+    }
+
+    func testLaunchArgumentTurnsItOff() {
+        XCTAssertTrue(PendingNotificationRemoval.isDisabled(defaults: defaults(true), environment: [:]))
+    }
+
+    func testEnvironmentFromTheCITurnsItOff() {
+        XCTAssertTrue(PendingNotificationRemoval.isDisabled(defaults: defaults(nil),
+                                                            environment: ["JP_NO_SYSTEM_NOTIFICATIONS": "1"]))
+    }
+
+    /// 「1」のときだけ。空や別の値では止めない（ふだんの起動で偶然止まらない）
+    func testOtherEnvironmentValuesKeepItOn() {
+        for value in ["", "0", "true", "YES"] {
+            XCTAssertFalse(PendingNotificationRemoval.isDisabled(defaults: defaults(nil),
+                                                                 environment: ["JP_NO_SYSTEM_NOTIFICATIONS": value]),
+                           "値 \(value) で止まった")
+        }
+    }
+}
+
 /// トークンを求められた瞬間に割り込み、そのあとトークンを返す（登録は通る）
 // 試験の中だけ・MainActor の閉包を持つので検査を外す
 private struct SignOutOnceTokenProvider: TokenProviding, @unchecked Sendable {
