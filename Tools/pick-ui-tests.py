@@ -492,16 +492,19 @@ def main_plan(argv):
 
 def fit_pr_budget(chosen, times=None, budget=None):
     """PR の検証で流す分を、時間の枠（`PR_BUDGET`）に詰める。(流す, 流さない) を返す。
-    変えた UI テストそのもの（理由が「テストの …」）を先に、そのあとは短いものから（`plan` の先に流す段と同じ詰め方）"""
+    - PR が変えた UI テストそのもの（理由が「テストの …」。クラスの頭を変えたときはクラスの全部）は、**枠に関係なく全部流す**
+      （変えたテストが一度も流れずに main に入らないように。長くなりすぎる分は UI の段の上限 25 分で止める）
+    - 枠で詰めるのは、アプリのファイルから選んだ分だけ。短いものから（`plan` の先に流す段と同じ詰め方）"""
     times = read_times() if times is None else times
     budget = PR_BUDGET if budget is None else budget
     seconds = estimate(sorted(chosen), times)
     # 起動の見張りはいつも流すので、先に枠から引く（表に無ければ中央の値で1本と見る）
     smoke = [sec for t, sec in times.items() if t.startswith(f"{ALWAYS}/")]
     used = sum(smoke) if smoke else estimate([ALWAYS], times)[ALWAYS]
-    kept, dropped = [], []
-    order = sorted(chosen, key=lambda t: (not chosen[t].startswith("テストの "), seconds[t], t))
-    for test in order:
+    edited = [t for t in chosen if chosen[t].startswith("テストの ")]
+    used += sum(seconds[t] for t in edited)
+    kept, dropped = list(edited), []
+    for test in sorted((t for t in chosen if t not in edited), key=lambda t: (seconds[t], t)):
         if used + seconds[test] <= budget:
             kept.append(test)
             used += seconds[test]

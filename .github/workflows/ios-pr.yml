@@ -461,7 +461,9 @@ jobs:
             if [ "${{ github.event_name }}" = "pull_request" ]; then
               base="${{ github.event.pull_request.base.sha }}"
               if git cat-file -e "${base}^{commit}" && git diff --no-ext-diff --find-renames "$base" HEAD -- . > /tmp/pr-ui.diff; then
-                python3 Tools/pick-ui-tests.py --related /tmp/pr-ui.diff --pr > /tmp/pr-ui-tests.txt 2> /tmp/pr-ui-notes.txt
+                # 落ちたときも理由（標準エラー）を記録に残してから止める
+                python3 Tools/pick-ui-tests.py --related /tmp/pr-ui.diff --pr > /tmp/pr-ui-tests.txt 2> /tmp/pr-ui-notes.txt \
+                  || { cat /tmp/pr-ui-notes.txt >&2; exit 1; }
                 cat /tmp/pr-ui-notes.txt >&2
               else
                 echo "::warning::PR差分を取得できないため起動の見張りだけを実行（全部は手で full_ui を付けて流す）"
@@ -474,14 +476,15 @@ jobs:
           fi
           echo "### PR UIテスト選別結果" >> "$GITHUB_STEP_SUMMARY"
           if grep -qx -- "-only-testing:JourneyPhotoUITests" /tmp/pr-ui-tests.txt; then
-            echo "判定: 全UIテスト（安全側フォールバックまたは手動指定）" >> "$GITHUB_STEP_SUMMARY"
+            echo "判定: 全UIテスト（手動指定（full_ui））" >> "$GITHUB_STEP_SUMMARY"
           else
             echo "判定: 起動スモーク＋関連UIテスト" >> "$GITHUB_STEP_SUMMARY"
           fi
           echo "選択したテスト指定数: $(wc -l < /tmp/pr-ui-tests.txt | tr -d ' ')" >> "$GITHUB_STEP_SUMMARY"
           echo "#### 実行対象" >> "$GITHUB_STEP_SUMMARY"
           # 2026-12-07: 前の `s/…\\/?//` は macOS の sed で「bad flag」になり、一覧が出ていなかった（run 47695602901）
-          sed -E 's#^-only-testing:JourneyPhotoUITests/?##' /tmp/pr-ui-tests.txt | sed 's/^/- /' >> "$GITHUB_STEP_SUMMARY"
+          # 全部を流す回は `-only-testing:JourneyPhotoUITests` だけなので、消すと空になる。空の行は「全部」と書く
+          sed -E 's#^-only-testing:JourneyPhotoUITests/?##; s#^$#全部の UI テスト#' /tmp/pr-ui-tests.txt | sed 's/^/- /' >> "$GITHUB_STEP_SUMMARY"
           if [ -s /tmp/pr-ui-notes.txt ]; then
             echo "#### 流さなかったもの" >> "$GITHUB_STEP_SUMMARY"
             sed -n 's/^::notice:://p' /tmp/pr-ui-notes.txt | sed 's/^/- /' >> "$GITHUB_STEP_SUMMARY"
