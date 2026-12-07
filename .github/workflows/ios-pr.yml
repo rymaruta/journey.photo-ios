@@ -304,6 +304,7 @@ jobs:
   #
   # 前は1台で 控えを戻す 3〜4 分 → 組む 10〜12 分 → 単体の段 16〜22 分 → UI の段 を順に流し、44〜47 分かかった
   # （run 47658193995・47690265691）。分けると、単体と UI が重なる。
+  # **1台ずつは 30 分以内（job の上限で守る）。押してから結果までの通し（検査 1〜2 分＋組む＋単体）では、30 分を超えることがある**（見込み 28〜35 分）
   # 見込み（TestFlight の同じ形の回 run 2202・2209・2210 の実測）: 組む台 10〜16 分（控え 2.5〜4 分・組む 7〜11 分）、
   # 単体の台 17〜21 分（品を落とす 3〜4.5 分とシミュレーターを起こすのが重なる・温め 1 分・テスト 10〜13 分）、
   # UI の台 7〜14 分（UI の一覧は `Tools/pick-ui-tests.py` の 10 分の枠）。
@@ -325,10 +326,35 @@ jobs:
     timeout-minutes: 5
     outputs:
       unit: ${{ steps.unit.outputs.only }}
+      build-minutes: ${{ steps.limit.outputs.minutes }}
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+
+      # **組む台の上限**（2026-12-07・札 #848 の見直し）。ふだんは 30 分（控えが当たれば 10〜16 分）。
+      # project.yml か Package.swift が変わると控えの鍵が変わり、近い鍵から戻しても部品を組み直すので 30 分を超えうる
+      # （部品の版を上げた PR がずっと赤になる）。その PR だけ 60 分にする。差分が読めないときも 60 分（安全側）
+      - name: 組む台の上限を決める
+        id: limit
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -uo pipefail
+          base="${PR_BASE_SHA:-}"
+          [ -n "$base" ] || base="$(git merge-base origin/main HEAD 2>/dev/null || true)"
+          minutes=60
+          reason="差分が読めない"
+          if [ -n "$base" ] && files="$(git diff --no-ext-diff --name-only "$base" HEAD -- 2>/dev/null)"; then
+            if printf '%s\n' "$files" | grep -qxE 'project\.yml|Package\.swift'; then
+              reason="project.yml か Package.swift が変わった（控えが外れて部品から組み直しうる）"
+            else
+              minutes=30
+              reason="部品の定義は変わっていない"
+            fi
+          fi
+          echo "minutes=$minutes" >> "$GITHUB_OUTPUT"
+          echo "### 組む台の上限: ${minutes} 分（${reason}）" >> "$GITHUB_STEP_SUMMARY"
 
       # Share-card-only changes use their owning unit suite; all other PRs
       # and manual runs still execute the entire JourneyPhotoTests bundle.
@@ -413,9 +439,10 @@ jobs:
     if: ${{ !cancelled() && needs.tested.outputs.skip != 'true' && (github.event_name != 'pull_request' || needs.scope.outputs.app_changed != 'false') && (github.event_name != 'pull_request' || !github.event.pull_request.draft) && needs.checks.result == 'success' && needs.plan.result == 'success' }}
     # 2026-11-19（#647）: macos-15 → xcode-27。TestFlight の回と同じ台・同じ Xcode で確かめる（理由は ios-testflight.yml の `build` の job）
     runs-on: xcode-27
-    # 2026-12-07（札 #848）: 組むだけの台。控えが当たれば 10〜16 分（TestFlight の「テスト用ビルドを準備」run 2202・2209・2210）。
-    # 控えが外れて依存から組み直す回（Xcode が上がった直後など）は 50 分を超え、ここで切れる。そのときは TestFlight の main の回が控えを書いてから流し直す
-    timeout-minutes: 30
+    # 2026-12-07（札 #848）: 組むだけの台。控えが当たれば 10〜16 分（TestFlight の「テスト用ビルドを準備」run 2202・2209・2210）で、上限は 30 分。
+    # project.yml か Package.swift が変わった PR（控えが外れる）だけ 60 分（上の「組む台の上限を決める」）。
+    # Xcode が上がった直後の控え無しの回は 50 分を超えることがあり、そのときは TestFlight の main の回が控えを書いてから流し直す
+    timeout-minutes: ${{ fromJSON(needs.plan.outputs.build-minutes || '30') }}
     outputs:
       xcode: ${{ steps.build.outputs.xcode }}
     steps:
