@@ -129,12 +129,13 @@ enum SpotScreen {
     }
 
     /// 節の見出しの眉（字）と、その読み上げ。2026-12-02 判断（owner「言葉を揃えるをしよう」）: 日本語の表示は Web と同じ日本語の眉
-    /// （「概要」は読み上げで使っていた言い方で、Web もこれにした）。英語の表示は英字の大文字の眉
+    /// （「概要」は読み上げで使っていた言い方で、Web もこれにした）。
+    /// 2026-12-07 判断（札 #844）: 作例の節の眉は「写真」。「作例」は中の言葉で、Web も外した（journey.photo-web #860）。英語の表示は英字の大文字の眉
     static func sectionEyebrow(_ section: Section) -> (text: String, spoken: String) {
         switch section {
         case .about: return (L("概要", "ABOUT"), L("概要", "About"))
         case .guide: return (L("撮り方", "GUIDE"), L("撮り方", "Guide"))
-        case .examples: return (L("作例", "EXAMPLES"), L("作例", "Examples"))
+        case .examples: return (L("写真", "PHOTOS"), L("写真", "Photos"))
         case .light: return (L("光", "LIGHT"), L("光", "Light"))
         }
     }

@@ -372,7 +372,7 @@ struct AskTripsTool: Tool {
 @available(iOS 26.0, macOS 26.0, *)
 struct AskHelpTool: Tool {
     let name = "appHelp"
-    let description = "このアプリの使い方の頁を引く（ストーリー、投稿、行きたい場所、メッセージ、アルバム、プロフィール、通知、退会、Pro、マップ、作例を重ねて撮るなど）"
+    let description = "このアプリの使い方の頁を引く（ストーリー、投稿、行きたい場所、メッセージ、アルバム、プロフィール、通知、退会、Pro、マップ、写真を重ねて撮るなど）"
     let collector: AskCollector
 
     @Generable

@@ -343,7 +343,7 @@ struct OfflineSpotView: View {
         .frame(height: 250)
         .clipped()
         .accessibilityElement()
-        .accessibilityLabel(L("\(stop.name)の作例（端末に保存したもの）", "Example of \(stop.name) (saved on this iPhone)"))
+        .accessibilityLabel(L("\(stop.name)の写真（端末に保存したもの）", "Photo of \(stop.name) (saved on this iPhone)"))
         .accessibilityAddTraits(.isImage)
     }
 
@@ -385,7 +385,7 @@ struct OfflineSpotView: View {
     private var samplesSection: some View {
         if !stop.samples.isEmpty {
             VStack(alignment: .leading, spacing: JPSpace.xs) {
-                JPEyebrowLine(L("保存した作例\u{2002}\(stop.samples.count)枚", "Saved examples\u{2002}\(stop.samples.count)"))
+                JPEyebrowLine(L("保存した写真\u{2002}\(stop.samples.count)枚", "Saved photos\u{2002}\(stop.samples.count)"))
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 3), spacing: 6) {
                     ForEach(Array(stop.samples.enumerated()), id: \.offset) { i, sample in
                         Button {

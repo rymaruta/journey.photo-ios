@@ -520,8 +520,8 @@ enum OfflineTripText {
 
     /// 保存前の札の説明（板 72b-1）
     static func beforeBody(stops: Int) -> String {
-        L("\(stops)か所の作例、光の時刻、メモと、周りの地図を画像で端末に保存します。圏外でも、どこで、いつ、何を撮るかを確かめられます。",
-          "Saves examples, light times and notes for \(stops) \(stops == 1 ? "place" : "places"), plus map images, to this iPhone. Even with no signal, you can check where, when and what to shoot.")
+        L("\(stops)か所の写真、光の時刻、メモと、周りの地図を画像で端末に保存します。圏外でも、どこで、いつ、何を撮るかを確かめられます。",
+          "Saves photos, light times and notes for \(stops) \(stops == 1 ? "place" : "places"), plus map images, to this iPhone. Even with no signal, you can check where, when and what to shoot.")
     }
 
     /// 「約 24 MB · Wi‑Fi のあるところで保存すると安心です」

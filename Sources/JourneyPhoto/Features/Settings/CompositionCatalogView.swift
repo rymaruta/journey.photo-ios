@@ -16,8 +16,8 @@ struct CompositionCatalogView: View {
                     .font(JPFont.display(SettingsLayout.titleSize, relativeTo: .largeTitle))
                     .foregroundStyle(WebTheme.text)
                     .accessibilityAddTraits(.isHeader)
-                Text(L("撮りたい場面から構図を選び、線の使い方を確認できます。左の図はガイド線の配置、右は構図の作例写真です。",
-                       "Explore ways to frame a scene. The diagram shows the guide lines; the photo on the right is an example."))
+                Text(L("撮りたい場面から構図を選び、線の使い方を確認できます。左の図はガイド線の配置、右はその構図で撮った写真です。",
+                       "Explore ways to frame a scene. The diagram shows the guide lines; the photo on the right uses that composition."))
                     .font(JPFont.footnote)
                     .lineSpacing(3)
                     .foregroundStyle(WebTheme.text2)
@@ -144,7 +144,7 @@ struct CompositionExplanationView: View {
                          ? L("端末内の写真（アップロードされません）", "Photo on your device (not uploaded)")
                          : (UIImage(named: "composition-ai-\(kind.rawValue)") != nil
                             ? CompositionExample.bundledCaption
-                            : L("作例の配置図（写真ではありません）", "Example layout (illustration, not a photo)")))
+                            : L("線の配置図（写真ではありません）", "Guide line layout (illustration, not a photo)")))
                         .font(JPFont.caption)
                         .foregroundStyle(WebTheme.text3)
                     Toggle(L("ガイド線を表示", "Show guide lines"), isOn: $showGuideLines)
@@ -304,7 +304,8 @@ enum CompositionExample {
     /// 2026-10-15 判断（owner「他もお願い」）: 残りの21枚も写真に替え、AI の絵はもう入っていない。
     /// 「AI生成」の札と、写真の構図を分けていた集合（photoKinds）は外した。AI の絵（source: individual）を
     /// 戻すと `CompositionAIExampleTests` が落ちる
-    static var bundledCaption: String { L("構図の作例写真", "Composition example photo") }
+    /// 2026-12-07 判断（札 #844）: 「作例写真」は撮る人の言葉なので、何の写真かをそのまま言う
+    static var bundledCaption: String { L("この構図で撮った写真", "Photo using this composition") }
 
     static func scene(for kind: CompositionKind) -> String {
         switch kind {
