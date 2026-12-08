@@ -1,0 +1,156 @@
+import XCTest
+@testable import JourneyPhoto
+
+/// 旅の記録のタブの頭の荷札の道具の列（`TripTool`）と、本棚の見本（UI テスト）。2026-12-08 に `TripBookshelfTests` から分けた
+final class TripToolTests: XCTestCase, TripShelfFixture {
+
+    /// 🔴 荷札の触覚は押しが決まったときだけ（押したまま送りに移った指では鳴らさない）
+    func testTagHapticOnlyOnTap() throws {
+        let tag = try source("Features/Profile/TripToolTag.swift")
+        let style = try XCTUnwrap(tag.range(of: "struct TripToolTagStyle: ButtonStyle {"))
+        let feedback = try XCTUnwrap(tag.range(of: "struct TripToolTapFeedback: ViewModifier {"))
+        XCTAssertFalse(tag[style.lowerBound..<feedback.lowerBound].contains(".sensoryFeedback("), "押した・離しただけで鳴る")
+        XCTAssertTrue(tag[feedback.lowerBound...].contains(".simultaneousGesture(TapGesture().onEnded { taps += 1 })"))
+        let page = try source("Features/Profile/MyPageView.swift")
+        XCTAssertEqual(page.components(separatedBy: ".buttonStyle(TripToolTagStyle())").count,
+                       page.components(separatedBy: ".modifier(TripToolTapFeedback())").count, "触覚の無い荷札がある")
+    }
+
+
+    /// 並びは決まった順、新しい道具は最後。トランクは口のある人だけ。
+    /// 2026-11-29 判断（札 #763）: 「スタンプ帳」の荷札はなくした（5 → 4）。入口は行った県の中
+    func testToolOrderAndGating() throws {
+        XCTAssertEqual(TripTool.allCases, [.plans, .albums, .trunk, .passBook])
+        XCTAssertEqual(TripTool.shown(trunkAvailable: true), [.plans, .albums, .trunk, .passBook])
+        XCTAssertEqual(TripTool.shown(trunkAvailable: false), [.plans, .albums, .passBook])
+        let page = try source("Features/Profile/MyPageView.swift")
+        XCTAssertTrue(page.contains("TripTool.shown(trunkAvailable: trunkAvailability.isAvailable)"))
+        XCTAssertFalse(page.contains("StampBookToolTag"), "マイページにスタンプ帳の荷札が残っている")
+        XCTAssertEqual(StampBookEntry.title, L("旅のスタンプ帳", "Travel stamp book"))
+        // 今までの目印は変えない（UI テスト）
+        XCTAssertEqual(TripTool.allCases.map(\.identifier), ["trips.plans", "trips.albums", "trips.trunk", "trips.passBook"])
+        for tool in TripTool.allCases {
+            XCTAssertFalse(tool.title.contains("・") || tool.title.contains("·"), tool.title)
+        }
+    }
+
+    /// 荷札の寸法（案の頁）。押せる高さ 44、字の地の差は濃い灰の面の段から読む
+    func testTagMetrics() throws {
+        XCTAssertEqual(TripToolTag.height, 44)
+        XCTAssertEqual(TripToolTag.spacing, 10)
+        XCTAssertEqual(TripToolTag.edgeFade, 18)
+        XCTAssertEqual(TripToolTag.chamfer, 8)
+        XCTAssertEqual(TripToolTag.cornerRadius, 7)
+        XCTAssertEqual(TripToolTag.holeDiameter, 7)
+        XCTAssertEqual(TripToolTag.holeCenterX, 11)
+        XCTAssertEqual(TripToolTag.leadingInset, 24)
+        XCTAssertEqual(TripToolTag.trailingInset, 13)
+        XCTAssertEqual(TripToolTag.faceTop, 0x1C1C1E)
+        XCTAssertEqual(TripToolTag.faceBottom, 0x161617)
+        XCTAssertEqual(TripToolTagStyle.pressedAngle, -1)
+        XCTAssertEqual(TripToolTagStyle.pressedScale, 0.98)
+        let tag = try source("Features/Profile/TripToolTag.swift")
+        // 真鍮は件数バッジだけ
+        XCTAssertFalse(tag.contains("WebTheme.accent"), "荷札に件数バッジ以外の真鍮がある")
+        XCTAssertTrue(tag.contains("CountBadge(count: badge, maximum: 99)"))
+        // 動きを減らす設定では明るくなるだけ
+        XCTAssertTrue(tag.contains("pressed && !reduceMotion ? Self.pressedAngle : 0"))
+        XCTAssertTrue(tag.contains("pressed && !reduceMotion ? Self.pressedScale : 1"))
+    }
+
+    /// 🔴 道具の列は旅の記録のタブの頭（旅の棚より上）。旅が増えても道具の位置は変わらない。入口は今までと同じ4つ
+    func testToolStripSitsAboveTheShelf() throws {
+        let page = try source("Features/Profile/MyPageView.swift")
+        let area = try XCTUnwrap(page.range(of: "private var tripsArea: some View {"))
+        let rest = page[area.upperBound...]
+        let tools = try XCTUnwrap(rest.range(of: "tripToolsCard"))
+        let shelf = try XCTUnwrap(rest.range(of: "MyPageTripsShelf("))
+        XCTAssertLessThan(tools.lowerBound, shelf.lowerBound, "道具の列が旅の棚の下にある")
+        let card = try XCTUnwrap(page.range(of: "private var tripToolsCard: some View {"))
+        let strip = String(page[card.upperBound...].prefix(4000))
+        XCTAssertTrue(strip.contains("ScrollView(.horizontal, showsIndicators: false)"), "横に送る列になっていない")
+        for name in ["trips.plans", "trips.albums", "trips.passBook"] {
+            XCTAssertTrue(strip.contains("\"\(name)\""), "\(name) の札が無い")
+        }
+        XCTAssertTrue(strip.contains("MyPageTrunkRow(ownerName: model.profile?.name)"))
+        XCTAssertFalse(strip.contains("JPRowLabel"), "縦の行が残っている")
+    }
+
+    /// 🔴 大きな字（アクセシビリティの大きさ）では荷札を折り返して、全部を画面の中に並べる（Mac run 1765 の
+    /// `testCapturesTrunkLargeText`: 横に送る列では「旅のトランク」が画面の右の外に出て押せなかった）。ふつうの大きさは横に送る列のまま
+    func testToolStripWrapsAtAccessibilitySizes() throws {
+        XCTAssertTrue(TripTool.wrapsTags(isAccessibilitySize: true), "大きな字で荷札が横に送る列のまま（入口が画面の外に出る）")
+        XCTAssertFalse(TripTool.wrapsTags(isAccessibilitySize: false), "ふつうの字で折り返している")
+        let page = try source("Features/Profile/MyPageView.swift")
+        let card = try XCTUnwrap(page.range(of: "private var tripToolsCard: some View {"))
+        let tags = try XCTUnwrap(page.range(of: "private var tripToolTags: some View {"))
+        let body = String(page[card.upperBound..<tags.lowerBound])
+        let wrap = try XCTUnwrap(body.range(of: "if TripTool.wrapsTags(isAccessibilitySize: typeSize.isAccessibilitySize) {"))
+        let flow = try XCTUnwrap(body.range(of: "FlowLayout(spacing: TripToolTag.spacing"))
+        let scroll = try XCTUnwrap(body.range(of: "ScrollView(.horizontal, showsIndicators: false)"))
+        XCTAssertTrue(wrap.lowerBound < flow.lowerBound && flow.lowerBound < scroll.lowerBound, "大きな字の枝が折り返しになっていない")
+        // 荷札は1か所で書き、両方の並びで同じものを使う
+        XCTAssertEqual(body.components(separatedBy: "tripToolTags").count - 1, 2, "荷札の並びを両方の枝で使っていない")
+        XCTAssertTrue(page.contains("@Environment(\\.dynamicTypeSize) private var typeSize"))
+    }
+
+    /// タブは4つのまま（2026-11-23 owner「一旦3つのタブにするのは却下」）
+    func testTabsStayFour() {
+        XCTAssertEqual(ProfileTab.tabs(isMe: true), [.posts, .trips, .wishlist, .favorites])
+    }
+
+    /// 🔴 棚に説明の文を出さない（端末の旅のプライバシーの文は初めの許可の札だけ）
+    func testShelfHasNoExplanations() throws {
+        let device = try source("Features/Trips/DeviceTripShelf.swift")
+        let section = try XCTUnwrap(device.range(of: "struct DeviceTripSection: View {"))
+        let end = try XCTUnwrap(device.range(of: "struct DeviceOnlyChip"))
+        let body = device[section.upperBound..<end.lowerBound]
+        XCTAssertFalse(body.contains("撮影日時と場所から見つけた旅です"), "棚にプライバシーの文が残っている")
+        XCTAssertFalse(body.contains("50km"), "棚に「家から50km」の文が残っている")
+        XCTAssertFalse(body.contains(".jpEyebrow()"), "棚に「端末の中だけ」の眉が残っている")
+        XCTAssertTrue(device.contains("DeviceTripText.introPrivacy"), "許可の札からプライバシーの文が消えた")
+    }
+
+
+    /// 見本の「旅が増えたとき」は3年に分けた14冊。同じ写真を1冊に2度入れない
+    func testPreviewSampleSpansThreeYears() throws {
+        let photos = try (0..<20).map { try photo("p\($0)", date: "2026-01-01") }
+        let many = PreviewTripShelf.many(photos: photos)
+        XCTAssertEqual(many.count, 14)
+        XCTAssertEqual(Set(TripBookshelf.shelves(many.map(TripBookshelf.book)).map(\.year)), [2026, 2025, 2024])
+        for trip in many {
+            XCTAssertEqual(Set(trip.photos.map(\.id)).count, trip.photos.count, "\(trip.id) に同じ写真が2度入っている")
+        }
+        XCTAssertEqual(PreviewTripShelf.many(photos: []), [])
+    }
+
+    /// 見本の日の置き直しは、欄の多い写真（寸法・いいね・タグ・題・公開）でも作り直せる（元のまま残さない）。id は変えない
+    func testPreviewSampleRedatesFullPhotos() throws {
+        let json = ##"{"id":"full","src":"https://x/full.jpg","thumbSrc":"https://x/t.webp","userId":"owner","date":"2019-01-01","##
+            + ##""createdAt":"2019-01-01T00:00:00.000Z","location":"金沢","width":4032,"height":3024,"likes":12,"published":true,"##
+            + ##""tags":["秋"],"title":"兼六園","dominantColor":"#334455","displayName":"見本"}"##
+        let full = try JSONDecoder.api.decode(Photo.self, from: Data(json.utf8))
+        for trip in PreviewTripShelf.many(photos: [full]) {
+            XCTAssertEqual(trip.photos.map(\.id), ["full"])
+            XCTAssertNil(trip.photos.first?.date, "\(trip.id) の写真が置き直されていない（元の撮影日のまま）")
+            XCTAssertEqual(TripBook.days(of: trip).map(\.number), [1])
+        }
+    }
+
+    /// 見本の一冊の日の段は 1日目から旅の日数まで（写真の撮影日が旅の外でも、旅の日に置き直す）。
+    /// 2026-11-23・Mac run 1765 と 1769: 見本の写真の撮影日のままで「-23日目」「5日目」になり、1日目が無く日めくりの試験が落ちた
+    func testPreviewSampleDaysStartAtOne() throws {
+        let photos = try (0..<30).map { try photo("p\($0)", date: $0 % 2 == 0 ? "2026-10-10" : "2023-03-01") }
+        for trip in PreviewTripShelf.many(photos: photos) {
+            let days = TripBook.days(of: trip).map(\.number)
+            XCTAssertEqual(days.first, 1, "\(trip.id) が1日目から始まらない: \(days)")
+            var utc = Calendar(identifier: .gregorian)
+            utc.timeZone = TimeZone(identifier: "UTC")!
+            let span = (utc.dateComponents([.day], from: trip.start, to: trip.end).day ?? 0) + 1
+            XCTAssertTrue(days.allSatisfy { (1...span).contains($0) }, "\(trip.id) の日が旅の外: \(days)（\(span)日間）")
+            XCTAssertEqual(days, days.sorted(), "\(trip.id) の日が順に並ばない")
+            XCTAssertEqual(TripBookPageFlip.targetID(dayIDs: days.map { TripBookPageFlip.headerID(day: $0) }, passed: [], direction: 1),
+                           "day-1", "表紙から左へ払っても1日目へめくれない")
+        }
+    }
+}

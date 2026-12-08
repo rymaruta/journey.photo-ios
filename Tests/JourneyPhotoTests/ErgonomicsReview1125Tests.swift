@@ -269,7 +269,7 @@ final class ErgonomicsReview1125Tests: XCTestCase {
         XCTAssertTrue(catcher.contains("&& other !== host?.panGestureRecognizer"), "縦の送りを押さえの失敗まで待たせている")
         // 浮いた背の縁は背の外側だけ（写真の上にかけない）。明るい壁の上なので墨（2026-12-08 写真集の棚）
         let shelf = try source("Features/Trips/TripShelf.swift")
-        XCTAssertTrue(shelf.contains(".stroke(ProMarkColors.color(TripBookshelf.ringColor), lineWidth: CGFloat(TripBookshelf.ringWidth))\n                    .padding(-CGFloat(TripBookshelf.ringOutset))"),
+        XCTAssertTrue(shelf.contains(".strokeBorder(ProMarkColors.color(TripBookshelf.ringColor), lineWidth: CGFloat(TripBookshelf.ringWidth))\n                    .padding(-CGFloat(TripBookshelf.ringOutset))"),
                       "押した印の縁が背の上（写真の上）にかかる")
         XCTAssertGreaterThanOrEqual(TripBookshelf.ringOutset, TripBookshelf.ringWidth, "縁が背の外に収まらない")
     }

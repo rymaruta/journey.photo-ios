@@ -1,0 +1,256 @@
+import XCTest
+@testable import JourneyPhoto
+
+/// 写真集の棚の押さえる・開く・閉じる（2026-12-08 owner 承認）と、開閉を軽くする控え（2026-11-24）。
+/// 2026-12-08 に `TripBookshelfTests` から分けた
+final class TripBookshelfMotionTests: XCTestCase, TripShelfFixture {
+
+    /// 動きは「押さえると 8pt 浮く」と「離すと表紙が手前に大きくなり（0.2 秒）、最初の見開きに替わる（0.2 秒）」の2つだけ
+    func testOpeningMotionMatchesTheProposal() {
+        XCTAssertEqual(TripBookshelf.liftOffset, 8)
+        XCTAssertEqual(TripBookMotion.coverGrowDuration, 0.2)
+        XCTAssertEqual(TripBookMotion.spreadAt, 0.2)
+        XCTAssertEqual(TripBookMotion.spreadDuration, 0.2)
+        XCTAssertEqual(TripBookMotion.openTotal, TripBookMotion.spreadAt + TripBookMotion.spreadDuration, accuracy: 0.0001,
+                       "見開きに替わり切る前に一冊の頁へ移る")
+        XCTAssertEqual(TripBookMotion.closeTotal, 0.36, accuracy: 0.0001)
+        XCTAssertEqual(TripBookMotion.coverWidth, 150)
+        XCTAssertEqual(TripBookMotion.coverHeight, 200)
+        XCTAssertEqual(TripBookMotion.spreadWidth, 300)
+        // 背の所の表紙は背の高さに縮める（200〜220 の背は表紙と同じ高さ・大きくはしない）
+        XCTAssertEqual(TripBookMotion.shelvedScale(spineHeight: 200), 1)
+        XCTAssertEqual(TripBookMotion.shelvedScale(spineHeight: 100), 0.5)
+        XCTAssertEqual(TripBookMotion.shelvedScale(spineHeight: 0), 0.1)
+    }
+
+    /// 🔴 動きを減らす設定: 押しても浮かず縁だけ出す（接地の影も変えない）。離すとすぐ一冊の頁を開く
+    func testReduceMotionBranches() {
+        // ふつう: 8pt 浮き、縁が出て、接地の影が薄くなる
+        XCTAssertEqual(TripBookshelf.lift(lifted: true, reduceMotion: false), 8)
+        XCTAssertEqual(TripBookshelf.ringShown(lifted: true), 1)
+        XCTAssertEqual(TripBookshelf.footShown(lifted: true, reduceMotion: false), TripBookshelf.liftedFoot)
+        XCTAssertFalse(TripBookshelf.opensAtOnce(reduceMotion: false))
+        // 動きを減らす設定
+        XCTAssertEqual(TripBookshelf.lift(lifted: true, reduceMotion: true), 0, "動きを減らす設定で浮いた")
+        XCTAssertEqual(TripBookshelf.footShown(lifted: true, reduceMotion: true), 1, "浮かないのに接地の影が薄くなる")
+        XCTAssertTrue(TripBookshelf.opensAtOnce(reduceMotion: true), "動きを減らす設定で表紙と見開きの動きを見せている")
+        // 押していないとき
+        XCTAssertEqual(TripBookshelf.lift(lifted: false, reduceMotion: false), 0)
+        XCTAssertEqual(TripBookshelf.ringShown(lifted: false), 0)
+        XCTAssertEqual(TripBookshelf.footShown(lifted: false, reduceMotion: false), 1)
+    }
+
+    /// 見開きは見えている所の中央より少し上。上下にはみ出さない
+    func testStageCenterStaysOnScreen() {
+        // 棚が見えている所の上から 300pt にあるとき、見えている高さ 800 の 45% = 360 → 棚の座標で 60
+        XCTAssertEqual(TripBookMotion.stageCenterY(visibleHeight: 800, shelfTopInScroll: 300), 60, accuracy: 0.001)
+        // 低い画面でも見開きの上端が見えている所の上に出ない
+        let y = TripBookMotion.stageCenterY(visibleHeight: 300, shelfTopInScroll: 0)
+        XCTAssertGreaterThanOrEqual(y - TripBookMotion.coverHeight / 2, TripBookMotion.stageMargin - 0.001)
+    }
+
+    /// 🔴 開く動き: 動かすのは位置・大きさ・透明度だけ（回す・めくる・はずむ・明るさは使わない）。質感は描き置き。
+    /// 表紙と見開きは読み終えた絵だけで描き（読み込みの輪を出さない）、動いている間は棚にも一冊の頁にも押しが届かない。
+    /// 動きを減らす設定ではすぐ開く。閉じると見開き → 表紙 → 背の所へ戻る
+    func testOpeningIsLightAndSafe() throws {
+        let stage = try source("Features/Trips/TripBookStage.swift")
+        let shelf = try source("Features/Trips/TripShelf.swift")
+        for word in ["rotation3DEffect", ".brightness(", "bounce", ".blur("] {
+            XCTAssertFalse(stage.contains(word), "開く動きに \(word) を使っている")
+        }
+        let lift = try XCTUnwrap(shelf.range(of: "struct SpineLiftLook: ViewModifier {"))
+        let liftBody = String(shelf[lift.lowerBound...].prefix(2200))
+        XCTAssertFalse(liftBody.contains(".brightness("), "押さえた背の明るさを動かしている（描き置きを描き直す）")
+        XCTAssertTrue(liftBody.contains(".offset(y: -CGFloat(TripBookshelf.lift(lifted: lifted, reduceMotion: reduceMotion)))"))
+        XCTAssertTrue(liftBody.contains(".opacity(TripBookshelf.ringShown(lifted: lifted))"), "押した印の縁を透明度で出していない")
+        XCTAssertTrue(liftBody.contains(".opacity(TripBookshelf.footShown(lifted: lifted, reduceMotion: reduceMotion))"))
+        // 質感は描き置き（背1冊・壁・表紙・見開きを1枚の絵に）
+        let spine = try XCTUnwrap(shelf.range(of: "struct BookSpine: View {"))
+        XCTAssertTrue(String(shelf[spine.lowerBound...].prefix(1800)).contains(".drawingGroup()"), "背を1枚の絵にしていない")
+        let wall = try XCTUnwrap(shelf.range(of: "struct ShelfWall: View {"))
+        XCTAssertTrue(String(shelf[wall.lowerBound...].prefix(3600)).contains(".drawingGroup()"), "壁と影を1枚の絵にしていない")
+        XCTAssertEqual(stage.components(separatedBy: ".drawingGroup()").count - 1, 2, "表紙と見開きを1枚の絵にしていない")
+        // 表紙と見開きは控えに在る絵を `Image(uiImage:)` で描くだけ
+        let face = try XCTUnwrap(stage.range(of: "struct BookCoverFace: View {"))
+        let faceBody = String(stage[face.lowerBound...].prefix(2400))
+        XCTAssertFalse(faceBody.contains("RemoteImage") || faceBody.contains("ProgressView") || faceBody.contains("LibraryThumbView"),
+                       "表紙が開くたびに絵を読み直す")
+        // 型の名前は分けて書く（検査 `check-swift-refs.js` は文字列の中の「型.関数(」もテストからの呼び出しと数える）
+        let cache = "BookCover" + "Cache"
+        // 開くときは、表紙を読み終えるのを少し待ってから、控えに在る絵で表紙と見開きを描く。長押しの表紙も同じ控えから
+        XCTAssertTrue(stage.contains("await \(cache).prepareOpen(book, wait: TripBookMotion.prepareWait)"), "押してから表紙を読んでいない")
+        XCTAssertTrue(stage.contains("image: \(cache).image(for: book), focusX: \(cache).focusX(for: book)"),
+                      "開く表紙を控えから取っていない")
+        XCTAssertTrue(shelf.contains("BookCoverFace(book: book, image: \(cache).image(for: book), focusX: \(cache).focusX(for: book))"),
+                      "長押しの表紙を控えから取っていない")
+        XCTAssertTrue(shelf.contains("await \(cache).loadSpineArt(book)"), "背表紙が出たときに背の絵を作っていない")
+        XCTAssertTrue(shelf.contains("Task { await \(cache).prepareOpen(book) }"), "指が触れたときに表紙を読み始めていない")
+        XCTAssertLessThanOrEqual(TripBookMotion.prepareWait, 0.3, "押してから開き始めるまで待ちすぎる")
+        XCTAssertGreaterThanOrEqual(TripBookMotion.coverPixels, 512)
+        // 閉じるときは逆の順（見開き → 表紙 → 背の所）
+        let close = try XCTUnwrap(stage.range(of: "func close(arrived:"))
+        let closeBody = String(stage[close.lowerBound...].prefix(1500))
+        let back = try XCTUnwrap(closeBody.range(of: "self.stage?.phase = .cover"))
+        let shelve = try XCTUnwrap(closeBody.range(of: "self.stage?.phase = .shelved"))
+        XCTAssertLessThan(back.lowerBound, shelve.lowerBound, "見開きが表紙に戻る前に背の所へ帰している")
+        // 開くときは表紙 → 見開き → 一冊の頁
+        let open = try XCTUnwrap(stage.range(of: "func open(_ book:"))
+        let openBody = String(stage[open.lowerBound...].prefix(3200))
+        let cover = try XCTUnwrap(openBody.range(of: "self.stage?.phase = .cover"))
+        let spread = try XCTUnwrap(openBody.range(of: "self.stage?.phase = .spread"))
+        let push = try XCTUnwrap(openBody.range(of: "push()"))
+        XCTAssertLessThan(cover.lowerBound, spread.lowerBound)
+        XCTAssertLessThan(spread.lowerBound, push.lowerBound)
+        // 動いている間の押し: 棚は本の層が止め、一冊の頁は広がり切るまで止める（下の頁に届かない）
+        let opening = try XCTUnwrap(stage.range(of: "struct TripBookOpening: ViewModifier {"))
+        let openingBody = String(stage[opening.lowerBound...].prefix(2000))
+        XCTAssertTrue(openingBody.contains("if animated && settling {"), "広がっている間に下の頁が押せる")
+        XCTAssertTrue(stage.contains("guard task == nil, stage == nil else { return }"), "動いている間に押すと二重に開く")
+        XCTAssertTrue(shelf.contains("guard presented == nil, !stage.isBusy, stage.stage == nil else { return }"))
+        // 動きを減らす設定ではすぐ開く（分かれ道は `opensAtOnce`）
+        XCTAssertTrue(shelf.contains("if TripBookshelf.opensAtOnce(reduceMotion: reduceMotion) {\n            presented = book"),
+                      "動きを減らす設定でも表紙と見開きの動きをしている")
+        XCTAssertTrue(shelf.contains("TripBookOpening(book: book, namespace: bookSpace, animated: !reduceMotion)"))
+        XCTAssertTrue(shelf.contains(".animation(reduceMotion ? nil : .easeOut(duration: TripBookshelf.liftDuration), value: lifted)"))
+    }
+
+    /// 見開きの右の頁は一冊の頁の頭と同じ値（題・期間）と、枚数・日数
+    func testSpreadUsesTheBookHeadValues() throws {
+        let book = TripBookshelf.book(try trip("s", year: 2026, month: 9, photos: 3, days: 3))
+        XCTAssertEqual(book.period, "2026.09.10 — 09.12")
+        let stage = try source("Features/Trips/TripBookStage.swift")
+        let spread = try XCTUnwrap(stage.range(of: "struct BookSpread: View {"))
+        let body = String(stage[spread.lowerBound...].prefix(3000))
+        for part in ["Text(verbatim: book.period)", "Text(book.title)", "book.photoCount", "TripBook.daysLabel(book.days)"] {
+            XCTAssertTrue(body.contains(part), "見開きの右の頁に \(part) が無い")
+        }
+        // 端末の旅は端末の期間の書き方
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Asia/Tokyo")!
+        let start = calendar.date(from: DateComponents(year: 2026, month: 3, day: 10, hour: 12))!
+        let device = TripBookshelf.book(LibraryTrip(id: "d", shots: [], start: start, end: start, days: [], center: nil,
+                                                    timeZone: TimeZone(identifier: "Asia/Tokyo")!), name: nil)
+        XCTAssertEqual(device.period, "2026.03.10")
+    }
+
+    /// 🔴 背表紙の当たりは背の幅＋間（隣と重ならない）。負の余白で広げない
+    func testSpineHitAreaDoesNotOverlap() throws {
+        let shelf = try source("Features/Trips/TripShelf.swift")
+        let slot = try XCTUnwrap(shelf.range(of: "struct BookSpineSlot: View {"))
+        let slotBody = String(shelf[slot.lowerBound...].prefix(1200))
+        XCTAssertTrue(slotBody.contains(".padding(.horizontal, CGFloat(TripBookshelf.spineGap / 2))"))
+        XCTAssertFalse(shelf.contains(".padding(.horizontal, -CGFloat(TripBookshelf.spineGap"), "負の余白で当たりを広げている（隣の背の当たりと重なる）")
+        XCTAssertTrue(shelf.contains("HStack(alignment: .bottom, spacing: 0) {"), "背の間を当たりの外に空けている")
+        XCTAssertTrue(shelf.contains("slots: row.map { TripBookshelf.hitWidth(photos: $0.photoCount) }"))
+        // 段の折り返しも当たりの幅で数える
+        let widths = [40.0, 46, 44].map { $0 + TripBookshelf.spineGap }
+        XCTAssertEqual(TripBookshelf.rows(widths: widths, available: 142, gap: 0), [[0, 1, 2]])
+        XCTAssertEqual(TripBookshelf.rows(widths: widths, available: 141, gap: 0), [[0, 1], [2]])
+    }
+
+    /// たくさん: 入りきらない分は下の段へ（段ごとに棚板）。段の終わりには何も置かない
+    func testManyBooksWrapToMoreRows() throws {
+        let widths = (0..<10).map { TripBookshelf.hitWidth(photos: [22, 30, 24, 41, 12, 58, 46, 18, 9, 8][$0]) }
+        let rows = TripBookshelf.rows(widths: widths, available: TripBookshelf.rowWidth(screen: 390), gap: 0)
+        XCTAssertGreaterThan(rows.count, 1, "10冊が1段に詰まった")
+        XCTAssertEqual(rows.flatMap { $0 }, Array(0..<10), "並びが崩れた")
+        for row in rows {
+            XCTAssertLessThanOrEqual(row.map { widths[$0] }.reduce(0, +), TripBookshelf.rowWidth(screen: 390))
+        }
+        let shelf = try source("Features/Trips/TripShelf.swift")
+        XCTAssertTrue(shelf.contains("ForEach(rows, id: \\.first) { row in\n                        shelfRow("), "段ごとに棚を作っていない")
+        XCTAssertTrue(shelf.contains("ShelfPlank()"), "段に棚板が無い")
+    }
+
+    /// 空の棚: 点線の1冊と、今と同じ文と入口（自分の棚だけ）
+    func testEmptyShelfShowsAGhostBook() throws {
+        let shelf = try source("Features/Trips/TripShelf.swift")
+        let list = try XCTUnwrap(shelf.range(of: "struct TripShelfList: View {"))
+        let body = String(shelf[list.lowerBound...].prefix(4000))
+        let ghost = try XCTUnwrap(body.range(of: "EmptyShelfCase()"))
+        let state = try XCTUnwrap(body.range(of: "EmptyState(icon: nil, title: L(\"まだ旅はありません\""))
+        XCTAssertLessThan(ghost.lowerBound, state.lowerBound, "点線の1冊の棚が文の上に無い")
+        XCTAssertTrue(shelf.contains("StrokeStyle(lineWidth: 1, dash: [4, 3])"), "空の1冊が点線でない")
+        XCTAssertEqual(TripShelfList.explanation(isMine: true), L("同じ旅で撮った写真を2枚載せると、旅の記録が一冊できます",
+                                                                  "Post two photos from the same trip to make a travel book"))
+    }
+
+
+    /// 🔴 背の県は旅が変わったときだけ引く。同じ旅なら前の一冊を返し、変わった旅だけ作り直し、棚から消えた旅は落とす
+    func testBookMemoResolvesPrefectureOnlyWhenTripChanges() throws {
+        let memo = TripBookshelf.BookMemo()
+        let a = try trip("a", year: 2026, month: 9), b = try trip("b", year: 2025, month: 4, photos: 3)
+        let device = LibraryTrip(id: "d", shots: [], start: Date(), end: Date(), days: [], center: nil, timeZone: .current)
+        let first = memo.books(posted: [a, b], device: [device], names: ["d": "函館"])
+        XCTAssertEqual(first.map(\.id), ["posted-a", "posted-b", "device-d"])
+        XCTAssertEqual(memo.builtCount, 3)
+        // 描き直し（開く・閉じるでマイページが作り直される）: 何も引き直さない
+        let again = memo.books(posted: [a, b], device: [device], names: ["d": "函館"])
+        XCTAssertEqual(memo.builtCount, 3, "同じ旅なのに背の県を引き直した（動きの最中に重い計算が走る）")
+        XCTAssertEqual(again.map(\.spineText), first.map(\.spineText))
+        // 旅が変わった（写真が増えた）・地名が分かった: その一冊だけ作り直す
+        let b2 = try trip("b", year: 2025, month: 4, photos: 4)
+        _ = memo.books(posted: [a, b2], device: [device], names: ["d": "函館市"])
+        XCTAssertEqual(memo.builtCount, 5)
+        // 中身は直に作ったものと同じ
+        let direct = TripBookshelf.book(b2)
+        XCTAssertEqual(memo.books(posted: [b2], device: [], names: [:]).first?.photoCount, direct.photoCount)
+        XCTAssertEqual(memo.builtCount, 5)
+        // 消えた旅は控えから落ちる（戻ってきたら作り直す）
+        _ = memo.books(posted: [a], device: [], names: [:])
+        XCTAssertEqual(memo.builtCount, 6, "棚から消えた旅を控えに持ち続けている")
+    }
+
+    /// 🔴 棚は一冊を `body` で毎回作らない（控えを通す）。背表紙は「どれを出しているか」だけを見張る
+    func testShelfDoesNotRebuildOnEveryMotionStep() throws {
+        let shelf = try source("Features/Trips/TripShelf.swift")
+        let stage = try source("Features/Trips/TripBookStage.swift")
+        XCTAssertTrue(shelf.contains("@State private var memo = TripBookshelf.BookMemo()"))
+        XCTAssertTrue(shelf.contains("memo.books(posted: trips, device: deviceBooks.filter(TripBookshelf.showsOnShelf), names: deviceNames)"))
+        XCTAssertFalse(shelf.contains("trips.map(TripBookshelf.book)"), "棚の body で毎回すべての旅の県を引いている")
+        // 背表紙は段取り（stage）を見張らない
+        let slot = try XCTUnwrap(shelf.range(of: "struct BookSpineSlot: View {"))
+        let slotBody = String(shelf[slot.lowerBound...].prefix(900))
+        XCTAssertTrue(slotBody.contains("@ObservedObject var hider: BookSpineHider"))
+        XCTAssertFalse(slotBody.contains("BookStageModel"), "背表紙が開く・閉じるの1段ずつで作り直される")
+        XCTAssertTrue(slotBody.contains(".equatable()"))
+        // 印が変わるのは出すときと戻し終えたときだけ
+        XCTAssertEqual(stage.components(separatedBy: "hider.hide(book.id)").count - 1, 1)
+        // 表紙と見開き: 動きの1段ずつで作り直すのは位置・大きさ・透明度だけ（中身は1枚の絵のまま）
+        XCTAssertFalse(stage.contains("Animatable"), "表紙や見開きを毎フレーム組み直している")
+        // 一冊の頁: 広がる間は控えの表紙、大きな写真とカードは開き切ってから
+        let book = try source("Features/Trips/TripBookView.swift")
+        let cache = "BookCover" + "Cache"
+        XCTAssertTrue(book.contains("TripBookCoverPhoto(cover: cover, quick: \(cache).image(posted: book))"))
+        XCTAssertFalse(book.contains("RemoteImage(url: cover.detailImageURL"), "広がっている間に大きな表紙を読んで展開している")
+        let task = try XCTUnwrap(book.range(of: "cardOwner = auth.userId"))
+        XCTAssertTrue(String(book[task.lowerBound...].prefix(400)).contains("TripBookMotion.openTotal"),
+                      "開く動きの間に共有のカードを作っている")
+    }
+
+    /// 背の見た目の値: 同じ一冊は同じ、背の字・窓の表紙が変われば違う（違えば背を描き直す）
+    func testSpineLookChangesOnlyWithWhatIsDrawn() throws {
+        let a = TripBookshelf.book(try trip("a", year: 2026, month: 9))
+        XCTAssertEqual(TripBookshelf.SpineLook(a), TripBookshelf.SpineLook(TripBookshelf.book(try trip("a", year: 2026, month: 9))))
+        XCTAssertNotEqual(TripBookshelf.SpineLook(a), TripBookshelf.SpineLook(TripBookshelf.book(try trip("a", year: 2026, month: 10))))
+        XCTAssertNotEqual(TripBookshelf.SpineLook(a), TripBookshelf.SpineLook(TripBookshelf.book(try trip("a", year: 2026, month: 9, photos: 40))))
+        var other = a
+        other.prefecture = "富山"
+        XCTAssertNotEqual(TripBookshelf.SpineLook(a), TripBookshelf.SpineLook(other), "背の字が変わったのに描き直さない")
+    }
+
+    /// 決まった大きさの表紙・見開き・背の字は、大きな文字の設定でも Large で止める（はみ出さない）。押した印の縁は内側に描く
+    func testFixedBookPartsCapDynamicType() throws {
+        let stage = try source("Features/Trips/TripBookStage.swift")
+        let shelf = try source("Features/Trips/TripShelf.swift")
+        for name in ["struct BookCoverFace: View {", "struct BookSpread: View {"] {
+            XCTAssertTrue(try declaration(name, in: stage).contains(".dynamicTypeSize(...DynamicTypeSize.large)"), "\(name) の字が大きな文字で伸びる")
+        }
+        let lettering = try declaration("struct SpineLettering: View {", in: shelf)
+        XCTAssertTrue(lettering.contains(".dynamicTypeSize(...DynamicTypeSize.large)"))
+        XCTAssertTrue(lettering.contains("JPFont.number(TripBookshelf.monthSize"), "月の数字が字の段の数字でない")
+        let lift = try declaration("struct SpineLiftLook: ViewModifier {", in: shelf)
+        XCTAssertTrue(lift.contains(".strokeBorder("), "縁を線の真ん中で描いている（案は内側）")
+        XCTAssertFalse(lift.contains(".stroke("))
+    }
+}

@@ -1,135 +1,194 @@
 import SwiftUI
 import UIKit
 
-/// 本の表紙の絵と、背の写真の測った値の控え（札 #714・2026-12-08 写真集の背）。
+/// 写真集の棚の絵の控え（札 #714・2026-12-08 写真集の背・確かめ役の指摘でメモリを絞った）。
 ///
-/// **開く動きの間に絵を読まない。** 背表紙が画面に出たときに、表紙（長い辺 `pixels`）と見開きの小さな写真2枚を読んでおき、
-/// 背の写真の明るさと主役の位置を1回だけ測る（`SpineToneMeter`・控えは `tones`）。押した瞬間には控えに在る絵だけを使う。
-/// 投稿した旅は格子と同じ控え（`DownsampledRemoteImage.memory`）、端末の旅は最近の数冊だけをここに持つ
+/// - **背には細い絵だけを持つ。** 背が画面に出たら、表紙を読み、主スレッドの外で背の形に切って縮めた細い絵（`spineArtSize`・約 0.4MB）と
+///   測った値を作る（`SpineToneMeter`）。控えは上限つき（`spineArts` 60冊・`tones` 400冊）。背は絵を `@State` に持たない
+/// - **大きな表紙（`TripBookMotion.coverPixels`）は、押さえたとき・押したとき・長押しのときに読むだけ**（`prepareOpen`）。控えは 6冊まで。
+///   格子の控え（`DownsampledRemoteImage.memory`）には入れない（ホームの格子の絵を追い出さない）
+/// - 見開きの小さな写真2枚も、押さえたとき・押したときに読む（12枚まで）
+/// - 表紙を読んで背の絵を作る仕事は、同時に `spineLoadTurns` 本まで（最初に全冊の通信と測りがいっぺんに走らない）
 @MainActor
 enum BookCoverCache {
-    /// 表紙の長い辺の画素（`TripBookMotion.coverPixels`）
+    /// 開くときの表紙の長い辺の画素（`TripBookMotion.coverPixels`）
     static var pixels: Int { TripBookMotion.coverPixels }
-    /// 端末の旅の表紙と小さな写真を持つ数（古いものから捨てる）
-    static let deviceLimit = 24
 
-    private static var device: [String: UIImage] = [:]
-    private static var deviceOrder: [String] = []
-    /// 背の写真の明るさと主役の位置（表紙ごとに1回だけ測る）
-    static let tones = TripBookshelf.ToneMemo()
-    /// 測っている最中の表紙（同じ表紙を2回測らない）
-    private static var measuring: [String: Task<TripBookshelf.SpineTone?, Never>] = [:]
-
-    /// 背の写真（表紙の絵と測った値）。どちらかが無ければ nil（背は撮った月の色の無地）
-    struct Art: Equatable {
+    /// 背の細い絵と測った値
+    struct SpineArt {
         let image: UIImage
         let tone: TripBookshelf.SpineTone
-
-        /// 同じ表紙は同じ値を測るので、測った値と絵の大きさで見分ける（画素は比べない）
-        static func == (a: Art, b: Art) -> Bool { a.tone == b.tone && a.image.size == b.image.size }
     }
 
-    /// 控えに在る表紙（取りに行かない）
-    static func image(for book: TripBookshelf.Book) -> UIImage? {
+    static let spineArts = TripBookshelf.LimitedMemo<SpineArt>(limit: TripBookshelf.spineArtLimit)
+    static let tones = TripBookshelf.LimitedMemo<TripBookshelf.SpineTone>(limit: TripBookshelf.toneLimit)
+    static let covers = TripBookshelf.LimitedMemo<UIImage>(limit: TripBookshelf.coverLimit)
+    static let thumbs = TripBookshelf.LimitedMemo<UIImage>(limit: TripBookshelf.thumbLimit)
+    private static let gate = SpineLoadGate(limit: TripBookshelf.spineLoadTurns)
+    /// 作っている最中の背の絵（同じ表紙を2回作らない）
+    private static var making: [String: Task<SpineArt?, Never>] = [:]
+
+    // MARK: 背
+
+    /// 控えに在る背の細い絵（作らない・取りに行かない）
+    static func spineArt(for book: TripBookshelf.Book) -> SpineArt? {
+        key(book).flatMap { spineArts.value(for: $0) }
+    }
+
+    /// 背が画面に出たとき: 表紙を読み、背の細い絵を作る（測った値が控えに在れば測り直さない）。同時に `spineLoadTurns` 本まで
+    static func loadSpineArt(_ book: TripBookshelf.Book) async -> SpineArt? {
+        guard let key = key(book) else { return nil }
+        if let kept = spineArts.value(for: key) { return kept }
+        if let running = making[key] { return await running.value }
+        let focus = postedFocusX(book)
+        let job = Task<SpineArt?, Never> {
+            let made: SpineArt?? = await gate.run {
+                guard let source = await sourceImage(book), let cg = source.cgImage else { return nil }
+                let input = SpineToneMeter.Input(image: cg, focusX: focus, known: tones.value(for: key))
+                guard let output = await OffMain.run({ SpineToneMeter.make(input) }) else { return nil }
+                return SpineArt(image: UIImage(cgImage: output.strip), tone: output.tone)
+            }
+            return made ?? nil
+        }
+        making[key] = job
+        let art = await job.value
+        making[key] = nil
+        guard let art else { return nil }
+        if tones.value(for: key) == nil { _ = tones.value(for: key, make: { art.tone }) }
+        spineArts.store(art, for: key)
+        return art
+    }
+
+    /// 背の絵を作る元の写真（細い絵を作ったら捨てる。控えには入れない）
+    private static func sourceImage(_ book: TripBookshelf.Book) async -> UIImage? {
+        let height = CGFloat(TripBookshelf.spineArtSize.height)
         switch book.source {
         case .posted(let trip):
-            return image(posted: trip)
+            // 縦の画素が背の絵の高さに届く大きさ（横長 3:2 で長い辺 990）
+            return await decoded(trip.cover?.gridImageURL, pixels: Int(height * 1.5))
         case .device(let trip):
-            return trip.cover.flatMap { device[$0.id] }
+            guard let id = trip.cover?.id else { return nil }
+            return await LibraryThumbnails.shared.image(for: id, pixels: height)
         }
+    }
+
+    // MARK: 開く・長押し
+
+    /// 開くときの表紙（控えに在るものだけ）。長押しの表紙も開く表紙もここから取る
+    static func image(for book: TripBookshelf.Book) -> UIImage? {
+        key(book).flatMap { covers.value(for: $0) }
     }
 
     /// 投稿した旅の表紙（一冊の頁が広がっている間に描く・`TripBookCoverPhoto`）
     static func image(posted trip: TripBook.Trip) -> UIImage? {
-        trip.cover?.gridImageURL.flatMap { DownsampledRemoteImage.cached($0, pixels: pixels) }
+        trip.cover?.gridImageURL.flatMap { covers.value(for: $0.absoluteString) }
     }
 
-    /// 控えに在る背の写真（測らない・取りに行かない）
-    static func art(for book: TripBookshelf.Book) -> Art? {
-        guard let key = toneKey(book), let tone = tones.tone(for: key), let image = image(for: book) else { return nil }
-        return Art(image: image, tone: tone)
+    /// 表紙と見開きの寄せ先（測った値が無ければ真ん中）
+    static func focusX(for book: TripBookshelf.Book) -> Double {
+        TripBookshelf.focusX(tone: key(book).flatMap { tones.value(for: $0) })
     }
 
     /// 見開きの右の頁の小さな写真（表紙のほかの2枚。控えに在るものだけ）
     static func pageThumbs(for book: TripBookshelf.Book) -> [UIImage?] {
-        switch book.source {
-        case .posted(let trip):
-            return pagePhotos(trip).map { $0.pinImageURL.flatMap { DownsampledRemoteImage.cached($0, pixels: TripBookMotion.thumbPixels) } }
-        case .device(let trip):
-            return pageShots(trip).map { device[$0] }
-        }
+        thumbKeys(book).map { thumbs.value(for: $0.key) }
     }
 
-    /// 背表紙が画面に出たとき: 表紙と小さな写真を読み、背の写真を1回だけ測る。測った値は控えから返す（2回目は測らない）
-    static func loadArt(_ book: TripBookshelf.Book) async -> Art? {
-        await prefetch(book)
-        guard let image = image(for: book), let key = toneKey(book) else { return nil }
-        if let tone = tones.tone(for: key) { return Art(image: image, tone: tone) }
-        let job: Task<TripBookshelf.SpineTone?, Never>
-        if let running = measuring[key] {
-            job = running
-        } else {
-            guard let cg = image.cgImage else { return nil }
-            let input = SpineToneMeter.Input(image: cg, focusX: postedFocusX(book))
-            job = Task { await OffMain.run { SpineToneMeter.measure(input) } }
-            measuring[key] = job
-        }
-        let measured = await job.value
-        measuring[key] = nil
-        guard let tone = tones.tone(for: key, measure: { measured }) else { return nil }
-        return Art(image: image, tone: tone)
-    }
-
-    /// 表紙と見開きの小さな写真を読んでおく（背表紙が画面に出たとき）
-    static func prefetch(_ book: TripBookshelf.Book) async {
-        switch book.source {
-        case .posted(let trip):
-            if image(posted: trip) == nil, let url = trip.cover?.gridImageURL {
-                _ = await DownsampledRemoteImage.preload(url, pixels: pixels)
-            }
-            for photo in pagePhotos(trip) {
-                guard let url = photo.pinImageURL else { continue }
-                _ = await DownsampledRemoteImage.preload(url, pixels: TripBookMotion.thumbPixels)
-            }
-        case .device(let trip):
-            if let id = trip.cover?.id, device[id] == nil {
+    /// 押さえたとき・押したとき: 開くときの表紙と見開きの小さな写真を読む（控えに在れば読まない）
+    static func prepareOpen(_ book: TripBookshelf.Book) async {
+        if let key = key(book), covers.value(for: key) == nil {
+            let image: UIImage?
+            switch book.source {
+            case .posted(let trip):
+                image = await decoded(trip.cover?.gridImageURL, pixels: pixels)
+            case .device(let trip):
                 // 縦横どちらの写真でも短い辺が `pixels` の 2/3 になる（`LibraryThumbnails` は覆う大きさで返す）
-                await keepDevice(id, pixels: CGFloat(pixels) * 2 / 3)
+                if let id = trip.cover?.id {
+                    image = await LibraryThumbnails.shared.image(for: id, pixels: CGFloat(pixels) * 2 / 3)
+                } else {
+                    image = nil
+                }
             }
-            for id in pageShots(trip) where device[id] == nil {
-                await keepDevice(id, pixels: CGFloat(TripBookMotion.thumbPixels))
-            }
+            if let image { covers.store(image, for: key) }
+        }
+        for thumb in thumbKeys(book) where thumbs.value(for: thumb.key) == nil {
+            if let image = await thumb.load() { thumbs.store(image, for: thumb.key) }
         }
     }
 
-    private static func keepDevice(_ id: String, pixels: CGFloat) async {
-        guard let image = await LibraryThumbnails.shared.image(for: id, pixels: pixels) else { return }
-        device[id] = image
-        deviceOrder.removeAll { $0 == id }
-        deviceOrder.append(id)
-        while deviceOrder.count > deviceLimit * 3 { device[deviceOrder.removeFirst()] = nil }
+    /// 表紙を読み終えるまで、`wait` 秒まで待つ（読み終えなければ無地で開く。読む仕事はそのまま続ける）
+    static func prepareOpen(_ book: TripBookshelf.Book, wait: Double) async {
+        let job = Task { await prepareOpen(book) }
+        let deadline = Date().addingTimeInterval(wait)
+        while image(for: book) == nil, key(book) != nil, Date() < deadline {
+            try? await Task.sleep(nanoseconds: 30_000_000)
+        }
+        _ = job
     }
 
-    /// 測った値の鍵（投稿した旅は表紙の URL、端末の旅は写真の id）。表紙が無ければ nil
-    private static func toneKey(_ book: TripBookshelf.Book) -> String? {
+    // MARK: 鍵と読む口
+
+    /// 控えの鍵（投稿した旅は表紙の URL、端末の旅は写真の id）。表紙が無ければ nil
+    private static func key(_ book: TripBookshelf.Book) -> String? {
         switch book.source {
         case .posted(let trip): return trip.cover?.gridImageURL?.absoluteString
         case .device(let trip): return trip.cover.map { "device-\($0.id)" }
         }
     }
 
-    /// 投稿した写真の主役の横の位置（持ち主が選んだ寄せ先・今の `gridAlignment` と同じ）。端末の写真は nil（Vision で探す）
+    /// 投稿した写真の主役の横の位置（持ち主が選んだ寄せ先・今の `gridAlignment` と同じ）。端末の写真は nil（Vision の注目点で探す）
     private static func postedFocusX(_ book: TripBookshelf.Book) -> Double? {
         guard case .posted(let trip) = book.source, let cover = trip.cover else { return nil }
         return TripBookshelf.focusX(cover.gridCrop)
     }
 
-    private static func pagePhotos(_ trip: TripBook.Trip) -> [Photo] {
-        Array(trip.photos.filter { $0.id != trip.cover?.id }.prefix(2))
+    /// 見開きの小さな写真の鍵と読む口（表紙のほかの2枚）
+    private static func thumbKeys(_ book: TripBookshelf.Book) -> [(key: String, load: () async -> UIImage?)] {
+        let side = TripBookMotion.thumbPixels
+        switch book.source {
+        case .posted(let trip):
+            return trip.photos.filter { $0.id != trip.cover?.id }.prefix(2).compactMap { photo in
+                guard let url = photo.pinImageURL else { return nil }
+                return (url.absoluteString, { await decoded(url, pixels: side) })
+            }
+        case .device(let trip):
+            return trip.shots.map(\.id).filter { $0 != trip.cover?.id }.prefix(2).map { id in
+                ("device-\(id)", { await LibraryThumbnails.shared.image(for: id, pixels: CGFloat(side)) })
+            }
+        }
     }
 
-    private static func pageShots(_ trip: LibraryTrip) -> [String] {
-        Array(trip.shots.map(\.id).filter { $0 != trip.cover?.id }.prefix(2))
+    /// 縮めて展開した写真。**格子の控え（`DownsampledRemoteImage.memory`）には入れない**（通信と展開の共有だけ使う）
+    private static func decoded(_ url: URL?, pixels: Int) async -> UIImage? {
+        guard let url else { return nil }
+        return await DownsampledRemoteImage.unkeptImage(url, pixels: pixels)
+    }
+}
+
+/// 表紙を読んで背の絵を作る仕事の順番待ち（同時に `limit` 本まで・決まりは `TripBookshelf.Turns`）。
+/// 待っている間に背が画面から消えた（仕事が取り消された）ら、順番が来ても作らない
+@MainActor
+final class SpineLoadGate {
+    private let turns: TripBookshelf.Turns
+    private var waiting: [Int: CheckedContinuation<Void, Never>] = [:]
+    private var next = 0
+
+    init(limit: Int) {
+        turns = TripBookshelf.Turns(limit: limit)
+    }
+
+    /// 順番が来たら `work` を走らせる。取り消されていれば走らせず nil
+    func run<T>(_ work: () async -> T) async -> T? {
+        let id = next
+        next += 1
+        if !turns.ask(id) {
+            await withCheckedContinuation { waiting[id] = $0 }
+        }
+        defer {
+            if let following = turns.done() { waiting.removeValue(forKey: following)?.resume() }
+        }
+        guard !Task.isCancelled else { return nil }
+        return await work()
     }
 }
 
@@ -138,8 +197,9 @@ struct BookStageState: Equatable {
     enum Phase: Equatable { case shelved, cover, spread }
 
     let book: TripBookshelf.Book
-    /// 押した瞬間に控えに在った表紙と、見開きの小さな写真（無ければ撮った月の色の無地）
-    let art: BookCoverCache.Art?
+    /// 開き始めたときに控えに在った表紙と寄せ先、見開きの小さな写真（無ければ撮った月の色の無地）
+    let image: UIImage?
+    let focusX: Double
     let thumbs: [UIImage?]
     /// 背表紙の枠と、見開きの真ん中（棚の座標）。見えている所（暗くする所・棚の座標）
     let from: CGRect
@@ -152,7 +212,7 @@ struct BookStageState: Equatable {
     }
 }
 
-/// 引き出している一冊の印（2026-11-24 判断・owner「本を開く・閉じる動きが重い」）。
+/// 開いている一冊の背を隠す印（2026-11-24 判断・owner「本を開く・閉じる動きが重い」）。
 ///
 /// **背表紙が見張るのはこれだけ。** 開く・閉じるの1段ずつでは棚の背表紙を作り直さない。
 /// これは一冊を出すときと棚に戻し終えたときの2回だけ変わる
@@ -185,7 +245,7 @@ final class BookStageModel: ObservableObject {
 
     private var task: Task<Void, Never>?
 
-    /// 動いている間（開く・閉じる）。この間は背表紙を押しても何もしない
+    /// 動いている間（表紙を読む・開く・閉じる）。この間は背表紙を押しても何もしない
     var isBusy: Bool { task != nil }
 
     /// 見えている所（棚の座標）
@@ -201,18 +261,20 @@ final class BookStageModel: ObservableObject {
         return CGPoint(x: shelfWidth / 2, y: CGFloat(y))
     }
 
-    /// 背表紙を離した。表紙が手前に大きくなり、最初の見開きに替わってから `push` で一冊の頁へ移る。
-    /// `holds` が真なら見開きで止める（UI テストの見本だけ・`PreviewSession.holdsShelfSpread`）
+    /// 背表紙を離した。表紙を読み終えるのを少し待ち（`prepareWait`）、表紙が手前に大きくなり、最初の見開きに替わってから
+    /// `push` で一冊の頁へ移る。`holds` が真なら見開きで止める（UI テストの見本だけ・`PreviewSession.holdsShelfSpread`）
     func open(_ book: TripBookshelf.Book, holds: Bool = false, push: @escaping () -> Void) {
         guard task == nil, stage == nil else { return }
-        let from = spineFrames[book.id] ?? CGRect(x: shelfWidth / 2 - 22, y: 0, width: 44, height: 200)
-        stage = BookStageState(book: book, art: BookCoverCache.art(for: book), thumbs: BookCoverCache.pageThumbs(for: book),
-                               from: from, center: stageCenter(), visible: visibleRect())
-        hider.hide(book.id)
         task = Task { [weak self] in
+            await BookCoverCache.prepareOpen(book, wait: TripBookMotion.prepareWait)
+            guard let self, !Task.isCancelled else { return }
+            let from = self.spineFrames[book.id] ?? CGRect(x: self.shelfWidth / 2 - 22, y: 0, width: 44, height: 200)
+            self.stage = BookStageState(book: book, image: BookCoverCache.image(for: book), focusX: BookCoverCache.focusX(for: book),
+                                        thumbs: BookCoverCache.pageThumbs(for: book),
+                                        from: from, center: self.stageCenter(), visible: self.visibleRect())
+            self.hider.hide(book.id)
             // 背の所で1度描いてから動かす
             try? await Task.sleep(nanoseconds: 16_000_000)
-            guard let self else { return }
             withAnimation(.timingCurve(0.2, 0.8, 0.2, 1, duration: TripBookMotion.coverGrowDuration)) {
                 self.stage?.phase = .cover
             }
@@ -282,7 +344,7 @@ struct BookStageLayer: View {
                     .onTapGesture { if !model.isBusy { onDismiss() } }
                     .accessibilityHidden(true)
                 let size = CGSize(width: TripBookMotion.spreadWidth, height: TripBookMotion.coverHeight)
-                BookSpread(book: stage.book, art: stage.art, thumbs: stage.thumbs)
+                BookSpread(book: stage.book, image: stage.image, focusX: stage.focusX, thumbs: stage.thumbs)
                     // 一冊の頁はここから広がり、閉じるとここへ縮む（iOS 18・`TripBookOpening`）
                     .bookZoomSource(id: stage.book.id, in: namespace)
                     .scaleEffect(phase == .spread ? 1 : TripBookMotion.spreadFromScale)
@@ -290,7 +352,7 @@ struct BookStageLayer: View {
                     .offset(x: stage.center.x - size.width / 2, y: stage.center.y - size.height / 2)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
-                BookCoverFace(book: stage.book, image: stage.art?.image, focusX: stage.art?.tone.focusX)
+                BookCoverFace(book: stage.book, image: stage.image, focusX: stage.focusX)
                     .modifier(BookCoverPose(stage: stage))
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
@@ -323,11 +385,12 @@ struct BookCoverFace: View {
 
     let book: TripBookshelf.Book
     let image: UIImage?
-    var focusX: Double? = nil
+    /// 寄せ先（測った値が無ければ真ん中・`BookCoverCache.focusX(for:)`）
+    var focusX: Double = 0.5
 
     var body: some View {
         ZStack(alignment: .bottomLeading) {
-            BookPhoto(image: image, focusX: focusX, cloth: book.cloth, size: Self.size)
+            BookPhoto(image: image, focusX: focusX, monthColor: book.monthColor, size: Self.size)
             LinearGradient(stops: [.init(color: Color.black.opacity(0.6), location: 0),
                                    .init(color: Color.black.opacity(0), location: 0.55)],
                            startPoint: .bottom, endPoint: .top)
@@ -354,6 +417,8 @@ struct BookCoverFace: View {
         .frame(width: Self.size.width, height: Self.size.height)
         .clipShape(UnevenRoundedRectangle(topLeadingRadius: 2, bottomLeadingRadius: 2,
                                           bottomTrailingRadius: 5, topTrailingRadius: 5))
+        // 決まった大きさの本の形なので、大きな文字の設定でも字は Large で止める（はみ出さない）
+        .dynamicTypeSize(...DynamicTypeSize.large)
         .drawingGroup()
         .shadow(color: Color.black.opacity(0.75), radius: 14, y: 14)
         .accessibilityElement(children: .ignore)
@@ -365,7 +430,8 @@ struct BookCoverFace: View {
 /// 右の頁の値は一冊の頁の頭（題・期間）と同じ。紙の上なので字は墨に近い灰（白い頁の上の本文）
 struct BookSpread: View {
     let book: TripBookshelf.Book
-    let art: BookCoverCache.Art?
+    let image: UIImage?
+    let focusX: Double
     let thumbs: [UIImage?]
 
     private static let paper = ProMarkColors.color(0xF3F1EC)
@@ -376,7 +442,7 @@ struct BookSpread: View {
     var body: some View {
         let page = CGSize(width: TripBookMotion.coverWidth, height: TripBookMotion.coverHeight)
         HStack(spacing: 0) {
-            BookPhoto(image: art?.image, focusX: art?.tone.focusX, cloth: book.cloth, size: page)
+            BookPhoto(image: image, focusX: focusX, monthColor: book.monthColor, size: page)
             VStack(alignment: .leading, spacing: 0) {
                 Text(verbatim: book.period)
                     .font(JPFont.mono(12, relativeTo: .caption))
@@ -424,6 +490,8 @@ struct BookSpread: View {
         }
         .frame(width: page.width * 2, height: page.height)
         .clipShape(RoundedRectangle(cornerRadius: 3))
+        // 決まった大きさの見開きなので、大きな文字の設定でも字は Large で止める（はみ出さない）
+        .dynamicTypeSize(...DynamicTypeSize.large)
         .drawingGroup()
         .shadow(color: Color.black.opacity(0.75), radius: 14, y: 14)
     }
@@ -432,8 +500,8 @@ struct BookSpread: View {
 /// 表紙と見開きの写真。主役（`focusX`）を真ん中に寄せて覆う。絵が無ければ撮った月の色の無地
 struct BookPhoto: View {
     let image: UIImage?
-    let focusX: Double?
-    let cloth: UInt32
+    let focusX: Double
+    let monthColor: UInt32
     let size: CGSize
 
     var body: some View {
@@ -445,12 +513,12 @@ struct BookPhoto: View {
                 .offset(x: CGFloat(TripBookshelf.cropOffset(imageWidth: Double(image.size.width),
                                                              imageHeight: Double(image.size.height),
                                                              boxWidth: Double(size.width), boxHeight: Double(size.height),
-                                                             focusX: focusX ?? 0.5)),
+                                                             focusX: focusX)),
                         y: (size.height - drawn.height) / 2)
                 .frame(width: size.width, height: size.height, alignment: .topLeading)
                 .clipped()
         } else {
-            SpinePlain(cloth: cloth)
+            SpinePlain(monthColor: monthColor)
                 .frame(width: size.width, height: size.height)
         }
     }
@@ -465,10 +533,10 @@ struct BookPhoto: View {
 
 /// 写真の無い旅の地（撮った月の色の無地・左上に淡い光）
 struct SpinePlain: View {
-    let cloth: UInt32
+    let monthColor: UInt32
 
     var body: some View {
-        ProMarkColors.color(TripBookshelf.clothLook(cloth))
+        ProMarkColors.color(TripBookshelf.plainColor(monthColor))
             .overlay {
                 EllipticalGradient(colors: [Color.white.opacity(TripBookshelf.plainShine), Color.white.opacity(0)],
                                    center: UnitPoint(x: 0.3, y: 0.15), startRadiusFraction: 0, endRadiusFraction: 0.6)

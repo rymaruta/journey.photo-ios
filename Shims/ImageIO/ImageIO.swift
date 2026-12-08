@@ -51,6 +51,8 @@ public final class CGContext {
                  bitsPerComponent: Int, bytesPerRow: Int,
                  space: CGColorSpace, bitmapInfo: UInt32) { return nil }
     public func draw(_ image: CGImage, in rect: CGRect) {}
+    /// 描いた画素を絵にする（本物と同じ・旅の本棚の背の細い絵）
+    public func makeImage() -> CGImage? { nil }
 }
 
 public func CGImageSourceCreateWithData(_ data: CFData, _ options: CFDictionary?) -> CGImageSource? { nil }

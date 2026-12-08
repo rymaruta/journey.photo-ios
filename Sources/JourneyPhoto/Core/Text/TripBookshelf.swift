@@ -34,8 +34,8 @@ enum TripBookshelf {
         /// 年と月（撮った土地の暦）
         let year: Int
         let month: Int
-        /// 写真の無い旅の背の色（撮った月の伝統色・`clothColor`）
-        let cloth: UInt32
+        /// 写真の無い旅の背の色（撮った月の伝統色・`monthColor(month:)`）
+        let monthColor: UInt32
         /// 期間（見開きの右の頁・「2026.09.12 — 09.14」。一冊の頁の頭と同じ値）
         var period: String = ""
         /// 端末の旅の地名（開いた一冊に渡す・`DeviceTripBookView`）。投稿した旅は nil
@@ -54,6 +54,9 @@ enum TripBookshelf {
             if case .device = source { return true }
             return false
         }
+
+        /// 背の上の印の数（端末の旅の iPhone、自分だけの鍵。端末の旅は自分だけの印を持たないので 1 まで）
+        var markCount: Int { (isDevice ? 1 : 0) + (isPrivate ? 1 : 0) }
 
         var id: String {
             switch source {
@@ -282,7 +285,7 @@ enum TripBookshelf {
         return Book(source: .posted(trip), title: TripBook.title(of: trip), start: trip.start,
                     photoCount: trip.photos.count, days: trip.days, isPrivate: trip.isPrivate,
                     year: parts.year ?? 0, month: parts.month ?? 1,
-                    cloth: clothColor(month: parts.month ?? 1),
+                    monthColor: monthColor(month: parts.month ?? 1),
                     period: TripBook.dateRange(from: trip.start, to: trip.end),
                     prefecture: spinePrefecture(of: trip, resolver: resolver),
                     country: spineCountry(trip.photos.map(\.location) + [trip.place]))
@@ -297,7 +300,7 @@ enum TripBookshelf {
         return Book(source: .device(trip), title: DeviceTrips.title(of: trip, name: name), start: trip.start,
                     photoCount: trip.shots.count, days: LibraryTrips.calendarDays(trip), isPrivate: false,
                     year: parts.year ?? 0, month: parts.month ?? 1,
-                    cloth: clothColor(month: parts.month ?? 1), period: LibraryTrips.periodText(trip), name: name,
+                    monthColor: monthColor(month: parts.month ?? 1), period: LibraryTrips.periodText(trip), name: name,
                     prefecture: spinePrefecture(of: trip, name: name, resolver: resolver),
                     country: spineCountry([name]))
     }
@@ -313,7 +316,7 @@ enum TripBookshelf {
         let isDevice: Bool
         let isPrivate: Bool
         let month: Int
-        let cloth: UInt32
+        let monthColor: UInt32
         /// 背の写真（投稿した旅は表紙の絵の URL と切り抜きの中心、端末の旅は写真の id）
         let coverURL: URL?
         let coverFocal: Photo.FocalPoint?
@@ -327,7 +330,7 @@ enum TripBookshelf {
             isDevice = book.isDevice
             isPrivate = book.isPrivate
             month = book.month
-            cloth = book.cloth
+            monthColor = book.monthColor
             switch book.source {
             case .posted(let trip):
                 coverURL = trip.cover?.gridImageURL
@@ -410,27 +413,27 @@ enum TripBookshelf {
     /// ほぼ同じ赤茶になる（OKLab の差 0.005〜0.039。10月 柿 #9C4F31 と 9月 弁柄 #9A5034 はほぼ同じ色）。
     /// 9月を実りの黄みの菜種油、11月を紅葉の赤の韓紅に替え、10月の柿（橙の茶）を間に置いた。
     /// これで隣り合う月どうしと 9〜11月のどの組も OKLab の差が 0.08 以上になる（いちばん近いのは 2月と3月の 0.081）。
-    /// 描くときは `clothLook` で彩度を落として深くする（2026-12-04 判断）。白い県名とのコントラストは、
+    /// 描くときは `plainColor` で彩度を落として深くする（2026-12-04 判断）。白い県名とのコントラストは、
     /// 無地のいちばん明るい所（左上の淡い光 `plainShine`）でも、字の下の影の帯 `plainScrim` を重ねて 4.5:1 以上。
-    /// `TripBookshelfTests.testClothIsTheMonthTraditionalColor` ほか
-    static let cloths: [UInt32] = [0x261E47, 0x6D2E5B, 0x8E354A, 0x71605E, 0x187438, 0x20706E,
+    /// `TripBookshelfTests.testMonthColorIsTheTraditionalColor` ほか
+    static let monthColors: [UInt32] = [0x261E47, 0x6D2E5B, 0x8E354A, 0x71605E, 0x187438, 0x20706E,
                                    0x0D5661, 0x005CAF, 0x736327, 0x9C4F31, 0xD0104C, 0x77428D]
 
     /// 背の地の色。撮った月（1〜12）の伝統色。範囲の外の月は 12 で回す
-    static func clothColor(month: Int) -> UInt32 {
-        let index = ((month - 1) % cloths.count + cloths.count) % cloths.count
-        return cloths[index]
+    static func monthColor(month: Int) -> UInt32 {
+        let index = ((month - 1) % monthColors.count + monthColors.count) % monthColors.count
+        return monthColors[index]
     }
 
-    /// 無地の色。月の色を、同じ明るさの灰へ `clothDesaturation` だけ寄せてから `clothDepth` を掛ける（彩度を落として深く）
-    static let clothDesaturation = 0.15
-    static let clothDepth = 0.88
+    /// 無地の色。月の色を、同じ明るさの灰へ `plainDesaturation` だけ寄せてから `plainDepth` を掛ける（彩度を落として深く）
+    static let plainDesaturation = 0.15
+    static let plainDepth = 0.88
 
-    static func clothLook(_ cloth: UInt32) -> UInt32 {
-        let r = Double(cloth >> 16 & 0xFF), g = Double(cloth >> 8 & 0xFF), b = Double(cloth & 0xFF)
+    static func plainColor(_ monthColor: UInt32) -> UInt32 {
+        let r = Double(monthColor >> 16 & 0xFF), g = Double(monthColor >> 8 & 0xFF), b = Double(monthColor & 0xFF)
         let gray = 0.2126 * r + 0.7152 * g + 0.0722 * b
         func channel(_ v: Double) -> UInt32 {
-            UInt32(min(255, max(0, ((v + (gray - v) * clothDesaturation) * clothDepth).rounded())))
+            UInt32(min(255, max(0, ((v + (gray - v) * plainDesaturation) * plainDepth).rounded())))
         }
         return channel(r) << 16 | channel(g) << 8 | channel(b)
     }
@@ -439,17 +442,33 @@ enum TripBookshelf {
     //
     // 背いっぱいに旅の代表の写真を切り出し、主役を背の真ん中に寄せる。字の下に上と下の影の帯、つやは背の丸みに沿った光の筋1本と
     // 左右の陰、上下の端の反射。背と表紙の境の溝、本の頭の紙の厚み、角の丸み 2pt。真鍮は使わない（写真の上と明るい壁の上）。
-    // **描くたびに測らない**: 写真の明るさと主役の位置は、表紙を読んだときに1回だけ測って控え（`ToneMemo`）に置く
+    // **描くたびに測らない**: 表紙を読んだときに1回だけ、背の形に切って縮めた細い絵（`spineArtSize`）を作り、その絵の行ごとの
+    // 明るさと主役の位置を測って控え（`LimitedMemo`）に置く。背が描くのは控えの細い絵だけ（大きな表紙は持たない）
 
-    /// 背の写真の測った値（表紙ごとに1回だけ・`ToneMemo`）
+    /// 背の写真の測った値（表紙ごとに1回だけ）
     struct SpineTone: Equatable, Sendable {
-        /// 字が載る所（上 42% と下 30%）の平均の明るさ（0〜1）
-        let brightness: Double
-        /// 主役の横の位置（写真の幅に対する 0〜1。切り出しの真ん中）
+        /// 背の形に切った絵の、上から `toneRows` 行に分けた行ごとの平均の明るさ（0〜1）。字の載る所は題の長さで変わるので行のまま持つ
+        let rows: [Double]
+        /// 主役の横の位置（元の写真の幅に対する 0〜1）。表紙と見開きの切り出しにも使う
         let focusX: Double
         /// 背のいちばん上の色（本の頭の表紙の板の色）
         let edgeColor: UInt32
     }
+
+    /// 明るさを持つ行の数（背の高さを 32 に分ける）
+    static let toneRows = 32
+
+    /// 背に描く細い絵の画素（いちばん厚く低い背 54×200 から、いちばん薄く高い背 40×220 まで覆える縦横比で、3 倍の画面の 54×220）。
+    /// 1枚約 0.4MB。大きな表紙（`TripBookMotion.coverPixels`）は背には持たない
+    static let spineArtSize = (width: 162, height: 660)
+    static var spineArtBytes: Int { spineArtSize.width * spineArtSize.height * 4 }
+    /// 控えの上限（冊数）。背の細い絵 60冊（約 26MB）・測った値 400冊・開くときの表紙 6冊・見開きの小さな写真 12枚
+    static let spineArtLimit = 60
+    static let toneLimit = 400
+    static let coverLimit = 6
+    static let thumbLimit = 12
+    /// 同時に走らせる「表紙を読んで背の絵を作る」仕事の数（最初に全冊の通信と測りがいっぺんに走らない）
+    static let spineLoadTurns = 2
 
     /// 字の下の影の帯の濃さ: 0.15 ＋ 0.55 × 写真の明るさ（夜 0.19、雪 0.65）。明るいほど濃く、暗い写真は薄く
     static func scrimOpacity(brightness: Double) -> Double {
@@ -462,20 +481,62 @@ enum TripBookshelf {
     static let plainShine = 0.10
     /// 下の帯は上より少し濃い（月の数字の下）
     static let bottomScrimExtra = 0.06
+    /// 上の帯が題の下端から消えきるまでの長さ（背の高さに対する割合）
+    static let topScrimFade = 0.08
 
-    /// 上の影の帯（上から: 濃さ a → 22% で a × 0.55 → 42% で 0）
-    static func topScrim(_ a: Double) -> [(location: Double, opacity: Double)] {
-        [(0, a), (0.22, a * 0.55), (0.42, 0)]
+    /// 題の下端（背の高さに対する割合）。上の影の帯はここまで濃さを保ち、明るさもここまでの行で測る
+    static func titleEndFraction(_ book: Book) -> Double {
+        let height = spineHeight(days: book.days)
+        return min(1, titleEnd(characters: spineTitle(book.spineText).count, marks: book.markCount) / height)
     }
 
-    /// 下の影の帯（下から: a ＋ 0.06 → 16% で a × 0.5 → 30% で 0）
-    static func bottomScrim(_ a: Double) -> [(location: Double, opacity: Double)] {
-        [(0, a + bottomScrimExtra), (0.16, a * 0.5), (0.30, 0)]
+    /// 月の塊の上端（背の高さに対する割合）。下の影の帯と、明るさを測る下の行はここから
+    static func monthTopFraction(_ book: Book) -> Double {
+        let height = spineHeight(days: book.days)
+        return max(0, (height - monthBlock) / height)
     }
 
-    /// 明るさを測る所（背の上と下からの割合）: 字の載る上の帯と下の帯
-    static let measuredTop = 0.42
-    static let measuredBottom = 0.30
+    /// 上の影の帯（上から: 濃さ a → 題の下端で a × 0.55 → そこから `topScrimFade` で 0）。4字以上の題が帯の外に出ない
+    static func topScrim(_ a: Double, titleEnd: Double) -> [(location: Double, opacity: Double)] {
+        let end = min(1, max(0, titleEnd))
+        return [(0, a), (end, a * 0.55), (min(1, end + topScrimFade), 0)]
+    }
+
+    /// 下の影の帯（下から: a ＋ 0.06 → 月の塊の上端で a × 0.5 → そこから `topScrimFade` で 0）
+    static func bottomScrim(_ a: Double, monthTop: Double) -> [(location: Double, opacity: Double)] {
+        let from = min(1, max(0, 1 - monthTop))
+        return [(0, a + bottomScrimExtra), (from, a * 0.5), (min(1, from + topScrimFade), 0)]
+    }
+
+    /// 字が載る所の平均の明るさ: 上は題の下端まで、下は月の塊の上端からの行（帯と同じ範囲）。行が無ければ 0
+    static func textBandBrightness(rows: [Double], titleEnd: Double, monthTop: Double) -> Double {
+        guard !rows.isEmpty else { return 0 }
+        let n = Double(rows.count)
+        let picked = rows.enumerated().filter { index, _ in
+            let at = (Double(index) + 0.5) / n
+            return at < titleEnd || at > monthTop
+        }.map(\.element)
+        let values = picked.isEmpty ? rows : picked
+        return values.reduce(0, +) / Double(values.count)
+    }
+
+    /// 一冊の背の影の帯の濃さ（測った行と、その背の題の長さ・月の位置から）。描くときはこれを読むだけで、画素は測らない
+    static func scrimOpacity(_ book: Book, tone: SpineTone?) -> Double {
+        guard let tone else { return plainScrim }
+        return scrimOpacity(brightness: textBandBrightness(rows: tone.rows, titleEnd: titleEndFraction(book),
+                                                           monthTop: monthTopFraction(book)))
+    }
+
+    /// 画素の明るさの行（上から）を `toneRows` 行にまとめる（測る部品 `SpineToneMeter` が使う）
+    static func toneRows(from pixelRows: [Double]) -> [Double] {
+        guard !pixelRows.isEmpty else { return [] }
+        let count = min(toneRows, pixelRows.count)
+        return (0..<count).map { bin in
+            let lower = bin * pixelRows.count / count, upper = max(lower + 1, (bin + 1) * pixelRows.count / count)
+            let slice = pixelRows[lower..<upper]
+            return slice.reduce(0, +) / Double(slice.count)
+        }
+    }
 
     /// 投稿した写真の主役の横の位置（今の格子の切り抜き `gridCrop`・`gridAlignment` と同じ寄せ先。左 0・真ん中 0.5・右 1）
     static func focusX(_ crop: FocalCrop) -> Double {
@@ -486,14 +547,15 @@ enum TripBookshelf {
         }
     }
 
-    /// Vision の注目点の四角（写真の幅に対する 0〜1 の左端と幅）から主役の横の位置。何も無ければ真ん中
+    /// Vision の注目点（`VNGenerateAttentionBasedSaliencyImageRequest`）の四角（写真の幅に対する 0〜1 の左端と幅）から主役の横の位置。
+    /// 何も無ければ真ん中。顔は別に探さない（注目点に顔も入る。頼みを1つにして軽くする）
     static func focusX(salient boxes: [(x: Double, width: Double)]) -> Double {
         guard let left = boxes.map(\.x).min(), let right = boxes.map({ $0.x + $0.width }).max(), right > left else { return 0.5 }
         return min(1, max(0, (left + right) / 2))
     }
 
-    /// 写真を背の形（`boxWidth` × `boxHeight`）に覆って切り出すときの、写真の左端の位置（背の左端からの pt・0 以下）。
-    /// 主役（`focusX`）を背の真ん中に寄せ、写真の端より外は見せない。写真が背より細ければ 0（上下で切る）
+    /// 写真を枠（`boxWidth` × `boxHeight`）に覆って切り出すときの、写真の左端の位置（枠の左端からの pt・0 以下）。
+    /// 主役（`focusX`）を枠の真ん中に寄せ、写真の端より外は見せない。写真が枠より細ければ 0（上下で切る）
     static func cropOffset(imageWidth: Double, imageHeight: Double, boxWidth: Double, boxHeight: Double, focusX: Double) -> Double {
         guard imageWidth > 0, imageHeight > 0 else { return 0 }
         let scale = max(boxWidth / imageWidth, boxHeight / imageHeight)
@@ -503,57 +565,87 @@ enum TripBookshelf {
         return min(0, max(boxWidth - drawn, wanted))
     }
 
-    /// 明るさを測る、写真の中の背の切り出し（左端と幅・写真の幅に対する 0〜1）。背の形は厚さ 47・高さ 210 の真ん中の背で見積もる
-    static let measuredAspect = 47.0 / 210.0
-    static func measuredStrip(imageWidth: Double, imageHeight: Double, focusX: Double) -> (x: Double, width: Double) {
-        guard imageWidth > 0, imageHeight > 0 else { return (0, 1) }
-        let width = min(1, imageHeight * measuredAspect / imageWidth)
-        let offset = cropOffset(imageWidth: imageWidth, imageHeight: imageHeight,
-                                boxWidth: width * imageWidth, boxHeight: imageHeight, focusX: focusX)
-        return (min(1 - width, max(0, -offset / imageWidth)), width)
-    }
+    /// 表紙を読み直さずに描くときの寄せ先（測った値が無ければ真ん中）
+    static func focusX(tone: SpineTone?) -> Double { tone?.focusX ?? 0.5 }
 
-    /// 測った画素の行（上から、行ごとの平均の明るさ 0〜1）から、字の載る所の平均の明るさ。上 42% と下 30% の行を数える
-    static func textBandBrightness(rows: [Double]) -> Double {
-        guard !rows.isEmpty else { return 0 }
-        let n = Double(rows.count)
-        let picked = rows.enumerated().filter { index, _ in
-            let at = (Double(index) + 0.5) / n
-            return at < measuredTop || at > 1 - measuredBottom
-        }.map(\.element)
-        let values = picked.isEmpty ? rows : picked
-        return values.reduce(0, +) / Double(values.count)
-    }
-
-    /// 背の写真の測った値の控え（表紙ごとに1回だけ測る・2026-12-08 判断）。**描くたびには測らない**。
-    /// 鍵は表紙の絵（投稿した旅は表紙の URL、端末の旅は写真の id）。古いものから落とす
-    final class ToneMemo {
-        private var tones: [String: SpineTone] = [:]
+    /// 上限つきの控え（古いものから落とす）。背の細い絵・測った値・開くときの表紙・見開きの小さな写真に使う。
+    /// 読むたびに新しい側へ寄せる（見えている背の絵は落ちにくい）
+    final class LimitedMemo<Value> {
+        private var values: [String: Value] = [:]
         private var order: [String] = []
         let limit: Int
-        /// 測った回数（試験）
-        private(set) var measuredCount = 0
+        /// 作った回数（試験・測った回数）
+        private(set) var madeCount = 0
 
-        init(limit: Int = 200) {
-            self.limit = limit
+        init(limit: Int) {
+            self.limit = max(1, limit)
         }
 
-        /// 控えに在る値（測らない）
-        func tone(for key: String) -> SpineTone? { tones[key] }
+        /// 持っている数（上限を超えない）
+        var count: Int { values.count }
 
-        /// 控えに在ればそれ、無ければ `measure` で1回だけ測って控える。測れなければ nil（控えない・次に読めたら測る）
-        func tone(for key: String, measure: () -> SpineTone?) -> SpineTone? {
-            if let kept = tones[key] { return kept }
-            guard let made = measure() else { return nil }
-            measuredCount += 1
-            keep(made, for: key)
+        /// 控えに在る値（作らない）。在れば新しい側へ寄せる
+        func value(for key: String) -> Value? {
+            guard let found = values[key] else { return nil }
+            touch(key)
+            return found
+        }
+
+        /// 控えに在ればそれ、無ければ `make` で1回だけ作って控える。作れなければ nil（控えない・次に読めたら作る）
+        func value(for key: String, make: () -> Value?) -> Value? {
+            if let kept = value(for: key) { return kept }
+            guard let made = make() else { return nil }
+            madeCount += 1
+            store(made, for: key)
             return made
         }
 
-        private func keep(_ tone: SpineTone, for key: String) {
-            if tones[key] == nil { order.append(key) }
-            tones[key] = tone
-            while order.count > limit { tones[order.removeFirst()] = nil }
+        /// 作った値を控える（重い仕事を糸の外で済ませたとき）
+        func store(_ value: Value, for key: String) {
+            values[key] = value
+            touch(key)
+            while order.count > limit { values[order.removeFirst()] = nil }
+        }
+
+        func removeAll() {
+            values = [:]
+            order = []
+        }
+
+        private func touch(_ key: String) {
+            order.removeAll { $0 == key }
+            order.append(key)
+        }
+    }
+
+    /// 順番待ち（同時に `limit` 本まで）。来た順に番号を受け、空きがあれば始める。終わったら、待っている次の番号を返す
+    final class Turns {
+        let limit: Int
+        private(set) var running = 0
+        private var queue: [Int] = []
+
+        init(limit: Int) {
+            self.limit = max(1, limit)
+        }
+
+        /// 待っている数
+        var waiting: Int { queue.count }
+
+        /// 番号 `id` が来た。すぐ始めてよければ真（偽なら待つ）
+        func ask(_ id: Int) -> Bool {
+            if running < limit {
+                running += 1
+                return true
+            }
+            queue.append(id)
+            return false
+        }
+
+        /// 1本終わった。次に始める番号（走る数はそのまま）。待ちが無ければ nil（走る数が1つ減る）
+        func done() -> Int? {
+            if !queue.isEmpty { return queue.removeFirst() }
+            running = max(0, running - 1)
+            return nil
         }
     }
 
@@ -656,158 +748,4 @@ enum TripBookshelf {
     static func brightness(red: Double, green: Double, blue: Double) -> Double {
         (0.2126 * red + 0.7152 * green + 0.0722 * blue) / 255
     }
-}
-
-/// 本を開く動き（2026-12-08 owner 承認・案の頁「旅の本棚の写真集」）。
-///
-/// 離すと、背の所から表紙が手前に大きくなり（0.2 秒）、最初の見開きに替わる（0.2 秒）。そこから一冊の頁へ広がる
-/// （iOS 18 の拡大の移り変わり）。**動かすのは位置・大きさ・透明度だけ**。前の引き出し・回転・めくり・はずみ（約 0.55 秒）はやめた。
-/// 閉じる: 一冊の頁が見開きへ縮む → 見開きが表紙に替わる（0.16 秒）→ 表紙が背の所へ小さくなる（0.2 秒）
-enum TripBookMotion {
-    /// 表紙が手前に大きくなる長さ（はじめ速く、ゆっくり止まる）
-    static let coverGrowDuration = 0.2
-    /// 見開きに替わり始める時刻と長さ。見開きは 96% の大きさから
-    static let spreadAt = 0.2
-    static let spreadDuration = 0.2
-    static let spreadFromScale = 0.96
-    /// 見開きの間、棚の上に重ねる暗さ（黒の濃さ）
-    static let dim = 0.8
-    /// 一冊の頁へ移る時刻（ここまでが開く動き）
-    static let openTotal = 0.4
-    /// 一冊の頁が広がり切る（押しを受け始め、軽く振動する）までの長さ
-    static let settleDuration = 0.24
-    /// 閉じる: 見開きが表紙に替わる長さ、表紙が背の所へ小さくなる長さ
-    static let spreadBackDuration = 0.16
-    static let coverShrinkDuration = 0.2
-    static var closeTotal: Double { spreadBackDuration + coverShrinkDuration }
-    /// 表紙（縦 4:3）と見開き（2頁）の大きさ
-    static let coverWidth: Double = 150
-    static let coverHeight: Double = 200
-    static var spreadWidth: Double { coverWidth * 2 }
-    /// 見開きの真ん中: 見えている所の高さのこの割合（中央より少し上）
-    static let stageCenterRatio = 0.45
-    /// 見開きが見えている所の上下に残す余白
-    static let stageMargin = 24.0
-    /// 表紙の絵の長い辺の画素（横長の写真で短い辺 512。背 220pt・表紙 200pt の高さを粗く見せない・`BookCoverCache`）
-    static let coverPixels = 768
-    /// 見開きの小さな写真の画素
-    static let thumbPixels = 256
-
-    /// 見開きの真ん中の高さ（棚の座標）。見えている所の中で、見開きが上下にはみ出さない所に置く
-    static func stageCenterY(visibleHeight: Double, shelfTopInScroll: Double, bookHeight: Double = coverHeight) -> Double {
-        let half = bookHeight / 2
-        let lower = stageMargin + half
-        let upper = max(lower, visibleHeight - stageMargin - half)
-        let inVisible = min(max(visibleHeight * stageCenterRatio, lower), upper)
-        return inVisible - shelfTopInScroll
-    }
-
-    /// 背の所の表紙の大きさ（背の高さに合わせて縮める）
-    static func shelvedScale(spineHeight: Double) -> Double {
-        max(0.1, min(1, spineHeight / coverHeight))
-    }
-}
-
-/// 旅の記録のタブの頭の、荷札の道具の列（札 #714）。**並びは決まった順、新しい道具は最後に足す**。
-/// 2026-11-29 判断（札 #763）: 「スタンプ帳」の荷札はなくした（5 → 4）。スタンプ帳への入口は「行った県」の中
-enum TripTool: String, CaseIterable, Identifiable {
-    case plans, albums, trunk, passBook
-
-    var id: String { rawValue }
-
-    /// 画面の目印（UI テスト）。今までの行と同じ名前
-    var identifier: String {
-        switch self {
-        case .plans: return "trips.plans"
-        case .albums: return "trips.albums"
-        case .trunk: return "trips.trunk"
-        case .passBook: return "trips.passBook"
-        }
-    }
-
-    var title: String {
-        switch self {
-        case .plans: return L("旅行プラン", "Trip plans")
-        case .albums: return Labels.Navigation.albums
-        case .trunk: return TrunkEntryText.title
-        case .passBook: return L("すれちがい帳", "Pass book")
-        }
-    }
-
-    /// 列に出す道具。トランクは口が読めたことのある人だけ（`TrunkAvailability`）
-    static func shown(trunkAvailable: Bool) -> [TripTool] {
-        allCases.filter { $0 != .trunk || trunkAvailable }
-    }
-
-    /// 荷札を折り返して並べるか（横に送らない）。**アクセシビリティの大きさの字のときだけ**。
-    /// 2026-11-23 判断（Mac run 1765 の `testCapturesTrunkLargeText`）: 大きな字では荷札が伸び、横に送る列では
-    /// 3枚目の「旅のトランク」から先が画面の右の外に出て、送らないと見えず押せなかった。入口を隠さないよう、全部を画面の中に並べる
-    static func wrapsTags(isAccessibilitySize: Bool) -> Bool {
-        isAccessibilitySize
-    }
-}
-
-/// 開いた一冊で、日のページを左右でめくる（札 #714・2026-11-23 owner 決定）。
-///
-/// 2026-11-23 判断: 一冊は下へ流れる1本の読み物（`TripBookView`）のまま作り直さず、**左右に払うと次の日・前の日の
-/// 見出しへ送る**形にした。縦に読むのはそのまま、払えば本をめくるようにページが背を軸に回って日が替わる（`TripDayFlip`）
-enum TripBookPageFlip {
-    /// 離したときにめくると決める横の距離（pt）と速さ（pt/秒）
-    static let minimumDistance: Double = 60
-    static let minimumVelocity: Double = 500
-    /// 指を受けるとき、横が縦にこの比で勝っていること
-    static let dominance: Double = 1.2
-    /// 画面の左の端から始めた指は「戻る」の払いに任せる（めくらない）
-    static let backEdge: Double = 24
-    /// 日の見出しが「いま読んでいる日」になる、画面の上からの位置
-    static let readingLine: Double = 140
-    /// 指に付いて回る角度の上限と、めくるときの角度・濃さ・時間
-    static let followMax: Double = 14
-    static let turnAngle: Double = 80
-    static let turnFade: Double = 0.35
-    static let turnOutDuration = 0.18
-    static let turnInDuration = 0.24
-    static let perspective = 0.5
-
-    /// 指を受ける向き（左へ払う = 次の日 = +1、右へ払う = 前の日 = -1）。受けないなら nil。
-    /// **その向きにめくる日があるときだけ受ける**——1日目と表紙で右へ払う指、左の端からの指は「戻る」へ譲る
-    static func beginDirection(dx: Double, dy: Double, startX: Double, dayIDs: [String], passed: Set<String>) -> Int? {
-        guard startX > backEdge, dx != 0, abs(dx) > abs(dy) * dominance else { return nil }
-        let direction = dx < 0 ? 1 : -1
-        return targetID(dayIDs: dayIDs, passed: passed, direction: direction) == nil ? nil : direction
-    }
-
-    /// 離したときにめくる向き。距離か速さが足りなければ nil（元へ戻す）
-    static func commitDirection(dx: Double, velocityX: Double) -> Int? {
-        let flung = abs(velocityX) >= minimumVelocity && (velocityX < 0) == (dx < 0)
-        guard abs(dx) >= minimumDistance || (flung && dx != 0) else { return nil }
-        return dx < 0 ? 1 : -1
-    }
-
-    /// 指に付いて回る角度（度）。左へ払うと背を軸に左へ少し回る
-    static func followAngle(dx: Double, width: Double) -> Double {
-        guard width > 0 else { return 0 }
-        return min(followMax, max(-followMax, dx / width * followMax * 2))
-    }
-
-    /// めくった先の日（1から）。いまの日が 0 なのは、まだ表紙や数字を読んでいるとき。行き先が無ければ nil
-    static func target(current: Int, dayCount: Int, direction: Int) -> Int? {
-        let next = current + direction
-        guard dayCount > 0, (1...dayCount).contains(next) else { return nil }
-        return next
-    }
-
-    /// いま読んでいる日（1から・0 は表紙）。見出しが読む線を過ぎた日のうち、いちばん後の日
-    static func current(dayIDs: [String], passed: Set<String>) -> Int {
-        (dayIDs.lastIndex { passed.contains($0) } ?? -1) + 1
-    }
-
-    /// めくった先の見出しの id。行き先が無ければ nil
-    static func targetID(dayIDs: [String], passed: Set<String>, direction: Int) -> String? {
-        target(current: current(dayIDs: dayIDs, passed: passed), dayCount: dayIDs.count, direction: direction)
-            .map { dayIDs[$0 - 1] }
-    }
-
-    /// 見出しの行の id（`TripBook.pageRows` と同じ）
-    static func headerID(day: Int) -> String { "day-\(day)" }
 }
