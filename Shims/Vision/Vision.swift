@@ -41,3 +41,20 @@ public final class VNImageRequestHandler {
     public init(cgImage: CGImage, options: [VNImageOption: Any] = [:]) {}
     public func perform(_ requests: [VNRequest]) throws {}
 }
+
+// MARK: - 注目点（旅の本棚の写真集の背・端末の写真の主役を真ん中に寄せる・2026-12-08）
+
+/// 写真の中で目が行く所を探す頼み（本物は `VNImageBasedRequest` の子）
+public final class VNGenerateAttentionBasedSaliencyImageRequest: VNRequest {
+    public var results: [VNSaliencyImageObservation]? { nil }
+    public override init() {}
+}
+
+/// 目が行く所の答え。`salientObjects` の四角は 0〜1 で、**左下が原点**（本物と同じ）
+public final class VNSaliencyImageObservation {
+    public var salientObjects: [VNRectangleObservation]? { nil }
+}
+
+public final class VNRectangleObservation {
+    public var boundingBox: CGRect { .zero }
+}

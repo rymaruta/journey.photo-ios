@@ -140,7 +140,7 @@ final class ErgonomicsReview1125Tests: XCTestCase {
         XCTAssertTrue(shelf.contains(".contextMenu {"), "長押しで表紙を見る道を外した")
         XCTAssertTrue(shelf.contains("@StateObject private var lifter = SpineLifter()"), "浮きを棚の @State に置いた（ずらすたびに棚ぜんぶを作り直す）")
         let stage = try source("Features/Trips/TripBookStage.swift")
-        XCTAssertTrue(stage.contains(".sensoryFeedback(.impact(flexibility: .soft), trigger: bounced)"), "開き切った時の振動を外した")
+        XCTAssertTrue(stage.contains(".sensoryFeedback(.impact(flexibility: .soft), trigger: settled)"), "開き切った時の振動を外した")
         let catcher = try source("Features/Trips/SpineSlideCatcher.swift")
         XCTAssertTrue(catcher.contains("tap.require(toFail: hold)"), "押さえて離した指を、もう1回の押しに数える")
         XCTAssertTrue(catcher.contains("gestureRecognizer === hold && other is UIPanGestureRecognizer && other.view === host"),
@@ -267,10 +267,11 @@ final class ErgonomicsReview1125Tests: XCTestCase {
         XCTAssertTrue(catcher.contains("recognizer.isEnabled = false\n            recognizer.isEnabled = true"), "押さえを取り消していない")
         XCTAssertTrue(catcher.contains("if other === host?.panGestureRecognizer { return true }"), "押さえている間に縦に送れない")
         XCTAssertTrue(catcher.contains("&& other !== host?.panGestureRecognizer"), "縦の送りを押さえの失敗まで待たせている")
-        // 浮いた背の真鍮の縁は背の外側だけ（布の上にかけない）
+        // 浮いた背の縁は背の外側だけ（写真の上にかけない）。明るい壁の上なので墨（2026-12-08 写真集の棚）
         let shelf = try source("Features/Trips/TripShelf.swift")
-        XCTAssertTrue(shelf.contains(".stroke(WebTheme.accent, lineWidth: Self.ringWidth)\n                        .padding(-Self.ringWidth)"),
-                      "真鍮の縁が背の上（布の上）にかかる")
+        XCTAssertTrue(shelf.contains(".stroke(ProMarkColors.color(TripBookshelf.ringColor), lineWidth: CGFloat(TripBookshelf.ringWidth))\n                    .padding(-CGFloat(TripBookshelf.ringOutset))"),
+                      "押した印の縁が背の上（写真の上）にかかる")
+        XCTAssertGreaterThanOrEqual(TripBookshelf.ringOutset, TripBookshelf.ringWidth, "縁が背の外に収まらない")
     }
 
     /// AI に頼むを引いた所から下の画面が見える（器は透明・地は画面が塗る）。探すの欄は見出しのすぐ後に読まれる

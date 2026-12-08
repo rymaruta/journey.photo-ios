@@ -1,9 +1,10 @@
 import Foundation
 
-/// UI テストで旅の記録の本棚（札 #714）を決まった中身で撮る（Debug のみ）。`-JPPreviewTripShelf empty|many`。
+/// UI テストで旅の記録の本棚（札 #714）を決まった中身で撮る（Debug のみ）。`-JPPreviewTripShelf empty|many|spread`。
 ///
 /// - `empty`: 旅が無いとき（投稿の旅も端末の旅も出さない）。旅が無いときの1行と、頭の荷札の列を撮る
 /// - `many`: 旅が増えたとき。見本の利用者の写真から、3年に分けた14冊を作る（背の厚さ・高さ・段の折り返しを撮る）
+/// - `spread`: `many` と同じ棚で、離して開くと最初の見開きで止める（一冊の頁へ移らない・2026-12-08 写真集の棚の見開きを撮る）
 ///
 /// 入っている見本の利用者のときだけ効く。Release では必ず効かない（中身はそのまま）
 extension PreviewSession {
@@ -22,11 +23,14 @@ extension PreviewSession {
     /// 端末の旅を棚に出さない（見本の「旅が無いとき」）
     static var hidesDeviceTrips: Bool { tripShelfMode == "empty" }
 
+    /// 離して開くと最初の見開きで止める（見本の `spread`・`BookStageModel.open(holds:)`）。Release では必ず偽
+    static var holdsShelfSpread: Bool { tripShelfMode == "spread" }
+
     /// 棚に並べる旅。見本でなければ渡したまま
     static func tripShelfSample(_ trips: [TripBook.Trip], photos: [Photo]) -> [TripBook.Trip] {
         switch tripShelfMode {
         case "empty": return []
-        case "many": return PreviewTripShelf.many(photos: photos)
+        case "many", "spread": return PreviewTripShelf.many(photos: photos)
         default: return trips
         }
     }

@@ -1611,7 +1611,7 @@ private struct MyPageTripsShelf: View {
         VStack(alignment: .leading, spacing: 20) {
             // 背表紙の棚と、旅が無いときの1行は `TripShelfList`（旅の側の部品）
             TripShelfList(trips: trips, isPublic: isPublic, isMine: true, deviceBooks: deviceBooks, deviceNames: deviceTrips.names)
-                // 引き出した本（`BookStageLayer`）を下の段より手前に描く
+                // 開いている一冊の表紙と見開き（`BookStageLayer`）を下の段より手前に描く
                 .zIndex(1)
             DeviceTripSection(store: deviceTrips)
         }

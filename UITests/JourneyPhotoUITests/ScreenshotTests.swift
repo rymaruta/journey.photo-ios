@@ -6480,7 +6480,8 @@ final class ScreenshotTests: JPUITestCase {
 
     // MARK: - 旅の記録の本棚（札 #714）
 
-    /// **旅が無いとき**（`-JPPreviewTripShelf empty`）: 頭の荷札の列と、旅が無いときの1行だけ
+    /// **旅が無いとき**（`-JPPreviewTripShelf empty`）: 頭の荷札の列と、空の棚の点線の1冊、旅が無いときの1行と入口
+    /// （2026-12-08 写真集の棚）
     func testCapturesTripShelfEmpty() {
         let app = launchTrunk(["-JPPreviewTripShelf", "empty"])
         guard openTripShelf(app) else { return XCTFail("旅の記録のタブを開けない") }
@@ -6491,10 +6492,10 @@ final class ScreenshotTests: JPUITestCase {
                       "旅が無いときの1行が無い")
         assertToolTags(app)
         Thread.sleep(forTimeInterval: 1)
-        shoot(app, "34a-旅の記録（旅が無いとき）")
+        shoot(app, "34a-写真集の棚（空）")
     }
 
-    /// **旅が増えたとき**（`-JPPreviewTripShelf many`・3年で14冊）: 年ごとの段と背表紙。説明の文は出さない
+    /// **旅が増えたとき**（`-JPPreviewTripShelf many`・3年で14冊）: 年ごとの段と写真集の背。入りきらない分は下の段へ。説明の文は出さない
     func testCapturesTripShelfMany() {
         // `-JPPreviewLayoutProbe`: 日めくりの指の記録を `trips.flip.probe` に出す（2回外した後の事実取り・`DayFlipProbeLog`）
         let app = launchTrunk(["-JPPreviewTripShelf", "many", "-JPPreviewLayoutProbe", "YES"])
@@ -6504,8 +6505,9 @@ final class ScreenshotTests: JPUITestCase {
         XCTAssertFalse(app.staticTexts["同じ旅で撮った写真を2枚載せると、旅の記録が一冊できます"].firstMatch.exists,
                        "旅があるのに説明の1行が出ている")
         assertToolTags(app)
-        // 背表紙の当たり: 高さは 44pt 以上、幅は背の幅＋間で、隣の背の当たりと重ならない（細い背の右を押して隣が開かない）
+        // 背表紙の当たり: 高さと幅は 44pt 以上（写真集の背は 40〜54・押せる幅は背の幅＋間 4）、隣の背の当たりと重ならない
         XCTAssertGreaterThanOrEqual(spine.frame.height, 44, "背表紙の押せる高さが 44pt 未満")
+        XCTAssertGreaterThanOrEqual(spine.frame.width, 44 - 0.01, "背表紙の押せる幅が 44pt 未満")
         let spines = app.descendants(matching: .any).matching(identifier: "trips.book")
         if spines.count > 1 {
             let first = spines.element(boundBy: 0).frame, second = spines.element(boundBy: 1).frame
@@ -6514,10 +6516,52 @@ final class ScreenshotTests: JPUITestCase {
             }
         }
         Thread.sleep(forTimeInterval: 2)
-        shoot(app, "34b-旅の記録（旅が増えたとき）")
+        shoot(app, "34b-写真集の棚（たくさん）")
         app.swipeUp()
         Thread.sleep(forTimeInterval: 2)
-        shoot(app, "34c-旅の記録（下の年の段）")
+        shoot(app, "34c-写真集の棚（下の年の段）")
+    }
+
+    /// **ふつう**（見本の利用者の旅のまま）: 背いっぱいの代表の写真、灰白の壁と白い棚板（2026-12-08 写真集の棚）。
+    /// 背の写真は表紙を読んでから重なるので、読み終えるまで待って撮る
+    func testCapturesPhotobookShelf() {
+        let app = launchTrunk([])
+        guard openTripShelf(app) else { return XCTFail("旅の記録のタブを開けない") }
+        let spine = app.descendants(matching: .any)["trips.book"].firstMatch
+        guard spine.waitForExistence(timeout: 20) else { return XCTFail("背表紙が無い") }
+        var pushes = 0
+        while !spine.isHittable, pushes < 3 {
+            app.swipeUp()
+            Thread.sleep(forTimeInterval: 1)
+            pushes += 1
+        }
+        XCTAssertGreaterThanOrEqual(spine.frame.width, 44 - 0.01, "背表紙の押せる幅が 44pt 未満")
+        XCTAssertTrue(spine.label.hasPrefix("旅、"), "背表紙の読み上げが「旅、」で始まらない: \(spine.label)")
+        Thread.sleep(forTimeInterval: 3)
+        shoot(app, "34f-写真集の棚（ふつう）")
+    }
+
+    /// **開いたあと**（`-JPPreviewTripShelf spread`）: 離すと表紙が手前に大きくなり、最初の見開き（左に代表の写真、右の紙の頁に
+    /// 日付・旅の名前・枚数・日数・小さな写真2枚）に替わる。見本では見開きで止めて撮る（一冊の頁へ移らない）
+    func testCapturesPhotobookSpread() {
+        let app = launchTrunk(["-JPPreviewTripShelf", "spread"])
+        guard openTripShelf(app) else { return XCTFail("旅の記録のタブを開けない") }
+        let spine = app.descendants(matching: .any)["trips.book"].firstMatch
+        guard spine.waitForExistence(timeout: 20) else { return XCTFail("背表紙が無い") }
+        var pushes = 0
+        while !spine.isHittable, pushes < 3 {
+            app.swipeUp()
+            Thread.sleep(forTimeInterval: 1)
+            pushes += 1
+        }
+        guard spine.isHittable else { return XCTFail("背表紙を押せない") }
+        // 背の写真を読み終えてから押す（見開きは押した瞬間に控えに在る絵で描く）
+        Thread.sleep(forTimeInterval: 3)
+        spine.tap()
+        // 表紙 0.2 秒 → 見開き 0.2 秒。替わり切ってから撮る
+        Thread.sleep(forTimeInterval: 1.5)
+        XCTAssertFalse(app.buttons["trips.share"].firstMatch.exists, "見本で見開きに止まらず一冊の頁へ移った")
+        shoot(app, "34g-写真集の棚（開いたあと・最初の見開き）")
     }
 
     /// **背表紙を押して本が開いたとき**: 開き切った一冊。左へ払って次の日へめくる。「戻る」で棚へ閉じる
@@ -6534,7 +6578,7 @@ final class ScreenshotTests: JPUITestCase {
         }
         guard spine.isHittable else { return XCTFail("背表紙を押せない") }
         spine.tap()
-        // 開く動きは約 0.55 秒。開き切ってから撮る
+        // 開く動きは約 0.4 秒（表紙が大きくなる → 見開き）のあと一冊の頁へ広がる。開き切ってから撮る
         let share = app.buttons["trips.share"].firstMatch
         guard share.waitForExistence(timeout: 15) else { return XCTFail("背表紙を押しても一冊が開かない") }
         Thread.sleep(forTimeInterval: 2)

@@ -3,11 +3,11 @@ import UIKit
 
 /// 旅の記録の棚（札 #714・2026-11-23 owner 決定）。マイページの「旅の記録」のタブと、人のページの「すべての旅」の中身。
 ///
-/// **年ごとの段に背表紙を並べる本棚**（数と決まりは `TripBookshelf`）。投稿した旅と端末の旅を同じ棚に並べ、
-/// 端末の旅は背に iPhone の印、自分だけの旅は鍵の印を付ける。背表紙を押すと本を開く動きで一冊が開く（`TripBookOpening`）。
+/// **年ごとの段に写真集を並べる本棚**（2026-12-08 owner 承認・案の頁「旅の本棚の写真集」・数と決まりは `TripBookshelf`）。
+/// 投稿した旅と端末の旅を同じ棚に並べ、端末の旅は背に iPhone の印、自分だけの旅は鍵の印を付ける。
+/// 背を押さえると浮き、離すと表紙が手前に大きくなって最初の見開きに替わり、一冊の頁が開く（`BookStageModel`）。
 ///
-/// **説明の文は旅が無いときの1行だけ**（2026-11-23 owner 判断: 前の「旅があっても出す」の決まりを改めた。
-/// 画面を説明文で埋めず、形と言葉の短さで分からせる）
+/// **説明の文は旅が無いときの1行だけ**（2026-11-23 owner 判断: 画面を説明文で埋めず、形と言葉の短さで分からせる）
 struct TripShelfList: View {
 
     let trips: [TripBook.Trip]
@@ -48,13 +48,17 @@ struct TripShelfList: View {
     var body: some View {
         let books = self.books
         if books.isEmpty {
-            // 空の状態（v2 Components 06: 明朝 20 の見出し → 1行 → 次の一手）。マイページは印なし（2026-11-12）。
+            // 空の状態: 空の棚に点線の1冊を置き、今と同じ文と入口（v2 Components 06: 明朝 20 の見出し → 1行 → 次の一手）。
             // 次の一手は自分の棚だけ（下の「投稿」と同じ道 `TabRouter.openPost`）
-            EmptyState(icon: nil, title: L("まだ旅はありません", "No trips yet"), message: Self.explanation(isMine: isMine),
-                       actionTitle: isMine ? Self.startTripTitle : nil,
-                       actionIdentifier: "trips.emptyStart",
-                       action: isMine ? { TabRouter.shared.openPost(.trip) } : nil)
-                .padding(.horizontal, JPSpace.gutter)
+            VStack(spacing: 0) {
+                EmptyShelfCase()
+                    .padding(.top, JPSpace.m)
+                EmptyState(icon: nil, title: L("まだ旅はありません", "No trips yet"), message: Self.explanation(isMine: isMine),
+                           actionTitle: isMine ? Self.startTripTitle : nil,
+                           actionIdentifier: "trips.emptyStart",
+                           action: isMine ? { TabRouter.shared.openPost(.trip) } : nil)
+                    .padding(.horizontal, JPSpace.gutter)
+            }
         } else {
             TripBookshelfView(books: books) { book in
                 switch book.source {
@@ -68,7 +72,7 @@ struct TripShelfList: View {
     }
 }
 
-/// 年ごとの段の本棚。押した一冊は本を開く動き（`BookStageModel`）のあと `open` の画面で開く
+/// 年ごとの段の本棚。離した一冊は表紙と見開きの動き（`BookStageModel`）のあと `open` の画面で開く
 struct TripBookshelfView<Opened: View>: View {
 
     let books: [TripBookshelf.Book]
@@ -80,7 +84,7 @@ struct TripBookshelfView<Opened: View>: View {
     @State private var width: CGFloat = 390
     /// 開いている一冊（一冊の頁）
     @State private var presented: TripBookshelf.Book?
-    /// 引き出す・めくる段取り。**棚はこれを見張らない**（動くたびに棚を作り直さない）
+    /// 表紙と見開きの段取り。**棚はこれを見張らない**（動くたびに棚を作り直さない）
     @StateObject private var stage = BookStageModel()
     /// 押さえて浮かせている背（2026-11-25 判断・案 3）。**棚は見張らない**（見張るのは背の枠と振動の子だけ）
     @StateObject private var lifter = SpineLifter()
@@ -92,11 +96,9 @@ struct TripBookshelfView<Opened: View>: View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(shelves) { shelf in
                 yearHeader(shelf)
-                // 押せる幅は背の幅＋間（間の半分ずつを両側に・`spineSlot`）。段の幅もその分で数える
-                let inner = max(0, Double(width) - Double(JPSpace.gutter) * 2)
-                let rows = TripBookshelf.rows(widths: shelf.books.map { TripBookshelf.spineWidth(photos: $0.photoCount)
-                                                                        + TripBookshelf.spineGap },
-                                              available: inner + TripBookshelf.spineGap, gap: 0)
+                // 押せる幅は背の幅＋間（間の半分ずつを両側に・`BookSpineSlot`）。段の幅もその分で数える。入りきらない分は下の段へ
+                let rows = TripBookshelf.rows(widths: shelf.books.map { TripBookshelf.hitWidth(photos: $0.photoCount) },
+                                              available: TripBookshelf.rowWidth(screen: Double(width)), gap: 0)
                 VStack(alignment: .leading, spacing: TripBookshelf.rowGap) {
                     ForEach(rows, id: \.first) { row in
                         shelfRow(row.map { shelf.books[$0] })
@@ -109,7 +111,7 @@ struct TripBookshelfView<Opened: View>: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: {
             if $0 > 0 { width = $0; stage.shelfWidth = $0 }
         }
-        // 引き出す先を決める: 縦の送りの見えている所の中の棚の位置と、見えている高さ
+        // 見開きを置く所を決める: 縦の送りの見えている所の中の棚の位置と、見えている高さ
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .scrollView) } action: { stage.shelfInScroll = $0 }
         .background {
             Color.clear
@@ -117,15 +119,15 @@ struct TripBookshelfView<Opened: View>: View {
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { stage.visibleHeight = $0 }
                 .accessibilityHidden(true)
         }
-        // 開いている一冊（本の層）。棚の上に重ね、動いている間は棚への押しを止める
+        // 開いている一冊（表紙と見開きの層）。棚の上に重ね、動いている間は棚への押しを止める
         .overlay(alignment: .topLeading) {
-            BookStageLayer(model: stage, namespace: bookSpace)
+            BookStageLayer(model: stage, namespace: bookSpace, onDismiss: { stage.close {} })
         }
         .navigationDestination(item: $presented) { book in
             open(book)
                 .modifier(TripBookOpening(book: book, namespace: bookSpace, animated: !reduceMotion))
         }
-        // 一冊の頁が閉じた（「戻る」・下へ引いた）: 表紙を戻して棚へ帰す。
+        // 一冊の頁が閉じた（「戻る」・下へ引いた）: 見開き → 表紙 → 背の所へ戻す。
         // 2026-11-25 判断（案 3）: 帰り着いた時の振動はやめた（振動はずらして替わった時と開き切った時だけ）
         .onChange(of: presented) { old, new in
             guard old != nil, new == nil else { return }
@@ -146,13 +148,13 @@ struct TripBookshelfView<Opened: View>: View {
     /// 押さえて浮かせてよいか（本が開く・閉じる動きの最中は受けない）
     private var canLift: Bool { presented == nil && !stage.isBusy && stage.stage == nil }
 
-    /// 背表紙を押した（長押しの「開く」も同じ）。動きを減らす設定ではすぐ開く
+    /// 背表紙を離した（すぐ押して離した・長押しの「開く」も同じ）。動きを減らす設定ではすぐ一冊の頁を開く
     private func openBook(_ book: TripBookshelf.Book) {
         guard presented == nil, !stage.isBusy, stage.stage == nil else { return }
-        if reduceMotion {
+        if TripBookshelf.opensAtOnce(reduceMotion: reduceMotion) {
             presented = book
         } else {
-            stage.open(book) { presented = book }
+            stage.open(book, holds: PreviewSession.holdsShelfSpread) { presented = book }
         }
     }
 
@@ -166,15 +168,16 @@ struct TripBookshelfView<Opened: View>: View {
                 .foregroundStyle(WebTheme.text3)
         }
         .padding(.horizontal, JPSpace.gutter)
-        .padding(.top, 14)
-        .padding(.bottom, 6)
+        .padding(.top, JPSpace.m)
+        .padding(.bottom, JPSpace.xs)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
     }
 
-    /// 1段。背表紙は下でそろえ、下に棚板（`ShelfPlank`）
+    /// 1段: 灰白の壁に写真集を下でそろえて並べ、下に白い棚板。段の終わりには何も置かない（壁を見せる）
     private func shelfRow(_ row: [TripBookshelf.Book]) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
+        ShelfCase(spines: row.map { CGSize(width: TripBookshelf.spineWidth(photos: $0.photoCount),
+                                           height: TripBookshelf.spineHeight(days: $0.days)) }) {
             HStack(alignment: .bottom, spacing: 0) {
                 ForEach(row) { book in
                     spine(book)
@@ -197,10 +200,6 @@ struct TripBookshelfView<Opened: View>: View {
                         openBook(row[index])
                     })
             }
-            .frame(maxWidth: .infinity, minHeight: TripBookshelf.rowHeight, alignment: .bottomLeading)
-            // 背の当たりが間の半分ずつ外へ出る分、段の左を詰める（背の見た目の位置は前と同じ）
-            .padding(.horizontal, JPSpace.gutter - CGFloat(TripBookshelf.spineGap / 2))
-            ShelfPlank()
         }
     }
 
@@ -208,11 +207,10 @@ struct TripBookshelfView<Opened: View>: View {
     /// ボタンは押した背に指が縛られ、ずらして隣に替えられない。読み上げでは今どおりボタンとして「開く」
     private func spine(_ book: TripBookshelf.Book) -> some View {
         BookSpineSlot(book: book, hider: stage.hider, lifter: lifter, reduceMotion: reduceMotion)
-        // 本を引き出す元の枠（棚の座標・知らせない）と、表紙を先に読んでおく
+        // 表紙が大きくなり始める元の枠（棚の座標・知らせない）
         .onGeometryChange(for: CGRect.self) {
             $0.frame(in: .named(TripBookshelf.coordinateSpace)).insetBy(dx: CGFloat(TripBookshelf.spineGap / 2), dy: 0)
         } action: { stage.spineFrames[book.id] = $0 }
-        .task(id: book.id) { await BookCoverCache.prefetch(book) }
         // 長押しは本の形で表紙だけ見る（中は開かない）。「開く」で開く
         .contextMenu {
             Button {
@@ -221,7 +219,8 @@ struct TripBookshelfView<Opened: View>: View {
                 Label(L("開く", "Open"), systemImage: "book")
             }
         } preview: {
-            BookCoverFace(book: book, image: BookCoverCache.image(for: book))
+            let art = BookCoverCache.art(for: book)
+            BookCoverFace(book: book, image: art?.image, focusX: art?.tone.focusX)
                 .frame(width: BookCoverFace.size.width, height: BookCoverFace.size.height)
         }
         .accessibilityElement(children: .ignore)
@@ -232,34 +231,116 @@ struct TripBookshelfView<Opened: View>: View {
     }
 }
 
-/// 棚の板（2026-12-04 判断・布装）。前の灰の平らな帯をやめ、暗い板に上の縁の細い光と、本の下に接する影を付けた。
-/// 高さは前と同じ 6pt（段の並びは変えない）。本の下の影は板の上に重ねるだけで、場所を取らず、押しも受けない
+/// 段の箱: 壁（灰白・上から光・壁に落ちる本の影）と、その上に並べた本、下に白い棚板。
+/// **壁と影は1枚の絵**（`drawingGroup`・背を押さえても描き直さない）
+struct ShelfCase<Books: View>: View {
+    /// 並べる背の大きさ（左から・壁に落ちる影の場所）
+    let spines: [CGSize]
+    @ViewBuilder let books: () -> Books
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ZStack(alignment: .bottomLeading) {
+                ShelfWall(spines: spines)
+                books()
+                    .padding(.horizontal, CGFloat(TripBookshelf.rowInset))
+            }
+            .frame(maxWidth: .infinity, minHeight: CGFloat(TripBookshelf.wallHeight),
+                   maxHeight: CGFloat(TripBookshelf.wallHeight), alignment: .bottomLeading)
+            .clipShape(UnevenRoundedRectangle(topLeadingRadius: 3, bottomLeadingRadius: 0,
+                                              bottomTrailingRadius: 0, topTrailingRadius: 3))
+            ShelfPlank()
+        }
+        .padding(.horizontal, CGFloat(TripBookshelf.wallInset))
+    }
+}
+
+/// 画廊の壁（2026-12-08 owner 承認）。上から柔らかい光、下へ少し暗く。黒い画面で浮かないよう灰白に落とす。
+/// 本の影は壁に落とす（光は左上から）。押せない・読み上げない
+struct ShelfWall: View {
+    let spines: [CGSize]
+
+    var body: some View {
+        ZStack(alignment: .bottomLeading) {
+            LinearGradient(colors: [ProMarkColors.color(TripBookshelf.wallTop), ProMarkColors.color(TripBookshelf.wallBottom)],
+                           startPoint: .top, endPoint: .bottom)
+            EllipticalGradient(colors: [Color.white.opacity(TripBookshelf.wallLight), Color.white.opacity(0)],
+                               center: UnitPoint(x: 0.5, y: -0.2), startRadiusFraction: 0, endRadiusFraction: 0.7)
+            LinearGradient(stops: [.init(color: ProMarkColors.color(0x282018).opacity(0), location: 0.62),
+                                   .init(color: ProMarkColors.color(0x282018).opacity(TripBookshelf.wallFloorShade), location: 1)],
+                           startPoint: .top, endPoint: .bottom)
+            // 箱の内側の陰（上と左右）
+            VStack(spacing: 0) {
+                LinearGradient(colors: [Color.black.opacity(0.18), Color.black.opacity(0)], startPoint: .top, endPoint: .bottom)
+                    .frame(height: 8)
+                Spacer(minLength: 0)
+            }
+            HStack(spacing: 0) {
+                LinearGradient(colors: [Color.black.opacity(0.12), Color.black.opacity(0)], startPoint: .leading, endPoint: .trailing)
+                    .frame(width: 6)
+                Spacer(minLength: 0)
+                LinearGradient(colors: [Color.black.opacity(0), Color.black.opacity(0.12)], startPoint: .leading, endPoint: .trailing)
+                    .frame(width: 6)
+            }
+            // 壁に落ちる本の影（背の並びと同じ幅で、背の真ん中に）
+            HStack(alignment: .bottom, spacing: 0) {
+                ForEach(Array(spines.enumerated()), id: \.offset) { _, spine in
+                    RoundedRectangle(cornerRadius: CGFloat(TripBookshelf.cornerRadius))
+                        .fill(ProMarkColors.color(TripBookshelf.castColor).opacity(TripBookshelf.castOpacity))
+                        .frame(width: spine.width, height: spine.height)
+                        .blur(radius: CGFloat(TripBookshelf.castBlur / 2))
+                        .offset(x: CGFloat(TripBookshelf.castX), y: CGFloat(TripBookshelf.castY))
+                        .frame(width: spine.width + CGFloat(TripBookshelf.spineGap))
+                }
+            }
+            .padding(.horizontal, CGFloat(TripBookshelf.rowInset))
+        }
+        .drawingGroup()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// 棚板（2026-12-08 owner 承認）。上の面 4pt と前の面 11pt の白い板。前の面は左右に少しはみ出し、下の黒い画面へ柔らかい影
 struct ShelfPlank: View {
     var body: some View {
         VStack(spacing: 0) {
-            Rectangle().fill(Color.white.opacity(TripBookshelf.plankEdgeOpacity))
-                .frame(height: CGFloat(TripBookshelf.plankEdge))
-            LinearGradient(colors: [ProMarkColors.color(TripBookshelf.plankTop),
-                                    ProMarkColors.color(TripBookshelf.plankBottom)],
+            LinearGradient(colors: TripBookshelf.plankTopColors.map(ProMarkColors.color), startPoint: .top, endPoint: .bottom)
+                .frame(height: CGFloat(TripBookshelf.plankTop))
+            LinearGradient(stops: [.init(color: ProMarkColors.color(TripBookshelf.plankFrontColors[0]), location: 0),
+                                   .init(color: ProMarkColors.color(TripBookshelf.plankFrontColors[1]), location: 0.4),
+                                   .init(color: ProMarkColors.color(TripBookshelf.plankFrontColors[2]), location: 1)],
                            startPoint: .top, endPoint: .bottom)
-                .frame(height: CGFloat(TripBookshelf.plankBoard))
-            LinearGradient(colors: [Color.black.opacity(0.9), Color.black.opacity(0)], startPoint: .top, endPoint: .bottom)
-                .frame(height: CGFloat(TripBookshelf.plankUnder))
-        }
-        .overlay(alignment: .top) {
-            LinearGradient(colors: [Color.black.opacity(0), Color.black.opacity(TripBookshelf.contactShadowOpacity)],
-                           startPoint: .top, endPoint: .bottom)
-                .frame(height: CGFloat(TripBookshelf.contactShadowHeight))
-                .offset(y: -CGFloat(TripBookshelf.contactShadowHeight))
-                .allowsHitTesting(false)
+                .overlay(alignment: .top) {
+                    Color.white.opacity(0.4).frame(height: 1)
+                }
+                .frame(height: CGFloat(TripBookshelf.plankFront))
+                .clipShape(UnevenRoundedRectangle(topLeadingRadius: 1, bottomLeadingRadius: 2,
+                                                  bottomTrailingRadius: 2, topTrailingRadius: 1))
+                .shadow(color: Color.black.opacity(TripBookshelf.plankShadow), radius: 6, y: 7)
+                .padding(.horizontal, -CGFloat(TripBookshelf.plankOverhang))
         }
         .accessibilityHidden(true)
     }
 }
 
+/// 本がまだ無いときの棚: 空の壁に点線の1冊（押せない・読み上げない）
+struct EmptyShelfCase: View {
+    var body: some View {
+        ShelfCase(spines: []) {
+            RoundedRectangle(cornerRadius: CGFloat(TripBookshelf.cornerRadius))
+                .strokeBorder(ProMarkColors.color(0x3C3228).opacity(0.35), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                .frame(width: 46, height: 206)
+                .padding(.leading, 8)
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
 /// 背表紙の枠。**押せる所は背の幅＋間**（間の半分ずつを両側に・隣の背との真ん中で区切る）。
-/// 引き出している一冊の背は隠す（棚に隙間が空く）。見張るのはここだけ（棚ぜんぶを作り直さない）。
-/// 見張るのは「どの一冊を出しているか」だけ（`BookSpineHider`）。開く・閉じる動きの1段ずつでは作り直さない（2026-11-24 判断）
+/// 出している一冊の背は隠す（棚に隙間が空く）。見張るのはここだけ（棚ぜんぶを作り直さない）。
+/// 見張るのは「どの一冊を出しているか」（`BookSpineHider`）と「どの背を浮かせているか」（`SpineLifter`）だけ
 struct BookSpineSlot: View {
     let book: TripBookshelf.Book
     @ObservedObject var hider: BookSpineHider
@@ -271,145 +352,85 @@ struct BookSpineSlot: View {
         BookSpine(book: book)
             // 背の見た目が変わったときだけ描き直す（`TripBookshelf.SpineLook`）
             .equatable()
-            .modifier(SpineLiftLook(lifted: lifter.liftedId == book.id, reduceMotion: reduceMotion))
+            .modifier(SpineLiftLook(width: TripBookshelf.spineWidth(photos: book.photoCount),
+                                    lifted: lifter.liftedId == book.id, reduceMotion: reduceMotion))
             .opacity(hider.hiddenId == book.id ? 0 : 1)
             .padding(.horizontal, CGFloat(TripBookshelf.spineGap / 2))
             .contentShape(Rectangle())
     }
 }
 
-/// 押さえて浮かせた背（2026-11-25 判断・案 3）: 持ち上がって明るくなり、真鍮の細い縁で「いま離せばこれが開く」を
-/// 形でも見せる（黒地の上なので真鍮）。動きを減らす設定では浮かせず、明るくなるだけ（前の押した時と同じ）
+/// 押さえて浮かせた背（2026-12-08 owner 承認）: 8pt 浮き、墨の細い縁で「いま離せばこれが開く」を形でも見せ、接地の影が薄くなる。
+/// **動かすのは位置だけ。縁と接地の影は透明度だけ**（描き置きの背の明るさは動かさない）。
+/// 動きを減らす設定では浮かせず、縁だけ出す（`TripBookshelf.lift`・`footShown`）
 struct SpineLiftLook: ViewModifier {
+    let width: Double
     let lifted: Bool
     let reduceMotion: Bool
 
-    nonisolated static let offset: CGFloat = 12
-    nonisolated static let brightness: Double = 0.12
-    /// 縁の太さ。背の外へこの分だけ広げた線を、背の後ろに描く（線の内側の半分も背の外に収まる）
-    nonisolated static let ringWidth: CGFloat = 1.5
-
     func body(content: Content) -> some View {
         content
-            .brightness(lifted ? Self.brightness : 0)
-            // 縁は背の外側だけ（背の後ろに置き、背より一回り大きく描く）。真鍮は布の上にかけない（黒地の上だけ・板の決まり）
-            .background {
-                if lifted {
-                    UnevenRoundedRectangle(topLeadingRadius: 3, bottomLeadingRadius: 2,
-                                           bottomTrailingRadius: 2, topTrailingRadius: 3)
-                        .stroke(WebTheme.accent, lineWidth: Self.ringWidth)
-                        .padding(-Self.ringWidth)
-                        .accessibilityHidden(true)
-                }
+            // 押した印の縁（背の外へ 3pt）。明るい壁の上なので墨（真鍮は黒地の上だけ）
+            .overlay {
+                RoundedRectangle(cornerRadius: CGFloat(TripBookshelf.ringRadius))
+                    .stroke(ProMarkColors.color(TripBookshelf.ringColor), lineWidth: CGFloat(TripBookshelf.ringWidth))
+                    .padding(-CGFloat(TripBookshelf.ringOutset))
+                    .opacity(TripBookshelf.ringShown(lifted: lifted))
+                    .accessibilityHidden(true)
             }
-            .offset(y: lifted && !reduceMotion ? -Self.offset : 0)
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.1), value: lifted)
+            .offset(y: -CGFloat(TripBookshelf.lift(lifted: lifted, reduceMotion: reduceMotion)))
+            // 本の下の接地の影（壁と棚板の境）。浮くと薄くなる
+            .background(alignment: .bottom) {
+                EllipticalGradient(colors: [ProMarkColors.color(TripBookshelf.footColor).opacity(TripBookshelf.footOpacity),
+                                            ProMarkColors.color(TripBookshelf.footColor).opacity(0)])
+                    .frame(width: CGFloat(width) + 3, height: CGFloat(TripBookshelf.footHeight))
+                    .offset(x: 1.5, y: CGFloat(TripBookshelf.footHeight) / 2)
+                    .opacity(TripBookshelf.footShown(lifted: lifted, reduceMotion: reduceMotion))
+                    .accessibilityHidden(true)
+            }
+            .animation(reduceMotion ? nil : .easeOut(duration: TripBookshelf.liftDuration), value: lifted)
     }
 }
 
-/// 背表紙（案の頁「背表紙」）。上に表紙の写真の窓、地は撮った月の色の布、縦書きの明朝で旅でいちばん多い県
-/// （取れなければ旅の名前・`Book.spineText`）、下に月。
-/// 2026-12-04 判断（案A「布装」）: 窓は細い暗い縁と上の内側の影で貼った札に、題はごく弱い型押しの影（下に 1pt の黒）、
-/// 月の上に空押しの帯2本。真鍮は布の上に置かない（黒地の上だけ）。数は `TripBookshelf` の「布装」
+/// 写真集の背（2026-12-08 owner 承認・案の頁「旅の本棚の写真集」）。背いっぱいに旅の代表の写真を、主役を真ん中に寄せて切り出す。
+/// 上と下に字の下の影の帯（濃さは写真の明るさ・`TripBookshelf.scrimOpacity`）、縦に白の細いゴシックの県名、下に細い線と月。
+/// つや（光の筋1本と左右の陰、上下の端の反射）、背と表紙の境の溝、本の頭の紙の厚み、角の丸み 2pt。写真の無い旅は撮った月の色の無地。
+///
+/// **質感は描き置き**（背1冊を `drawingGroup` で1枚の絵に）。写真の明るさと主役の位置は表紙を読んだときに1回だけ測った控え
+/// （`BookCoverCache.art`）を読むだけで、描くたびには測らない
 struct BookSpine: View {
 
     let book: TripBookshelf.Book
+    /// 背の写真（表紙の絵と測った値）。まだ無ければ無地
+    @State private var art: BookCoverCache.Art?
+
+    init(book: TripBookshelf.Book) {
+        self.book = book
+        _art = State(initialValue: BookCoverCache.art(for: book))
+    }
 
     var body: some View {
-        let width = TripBookshelf.spineWidth(photos: book.photoCount)
-        let height = TripBookshelf.spineHeight(days: book.days)
-        let marks = (book.isDevice ? 1 : 0) + (book.isPrivate ? 1 : 0)
-        let title = TripBookshelf.spineTitle(book.spineText,
-                                             maxCharacters: TripBookshelf.spineTitleCapacity(height: height, marks: marks))
+        let width = CGFloat(TripBookshelf.spineWidth(photos: book.photoCount))
+        let height = CGFloat(TripBookshelf.spineHeight(days: book.days))
         VStack(spacing: 0) {
-            window(width: width)
-            if book.isDevice { mark("iphone") }
-            if book.isPrivate { mark("lock.fill") }
-            // 1字ずつ同じ高さの箱に入れる（字の行の高さで並びが割れない・`TripBookshelf.titleBox`）
-            VStack(spacing: 0) {
-                ForEach(Array(title.enumerated()), id: \.offset) { _, char in
-                    let glyph = TripBookshelf.spineGlyph(char)
-                    titleGlyph(glyph.text)
-                        .rotationEffect(.degrees(glyph.rotated ? 90 : 0))
-                        .frame(width: width, height: TripBookshelf.titleBox)
-                }
+            BookHead(edge: art.map { $0.tone.edgeColor } ?? TripBookshelf.clothLook(book.cloth))
+                .frame(width: width, height: CGFloat(TripBookshelf.headHeight))
+            ZStack(alignment: .top) {
+                SpineSurface(book: book, art: art, size: CGSize(width: width, height: height))
+                SpineLettering(book: book, width: width)
             }
-            .padding(.top, TripBookshelf.titleTop)
-            Spacer(minLength: 0)
-            if TripBookshelf.showsBands(height: height, marks: marks, characters: title.count) {
-                VStack(spacing: CGFloat(TripBookshelf.bandSpacing)) {
-                    band
-                    band
-                }
-                .padding(.horizontal, CGFloat(TripBookshelf.windowInset) + 1)
-                .padding(.bottom, CGFloat(TripBookshelf.bandToMonth))
-                .accessibilityHidden(true)
-            }
-            VStack(spacing: 1) {
-                Text(verbatim: "\(book.month)")
-                    .font(.system(size: TripBookshelf.monthSize, weight: .semibold).monospacedDigit())
-                Text(L("月", ""))
-                    .font(.system(size: TripBookshelf.monthSize))
-            }
-            .foregroundStyle(Color.white.opacity(0.75))
-            .padding(.bottom, 6)
+            .frame(width: width, height: height)
+            .clipShape(RoundedRectangle(cornerRadius: CGFloat(TripBookshelf.cornerRadius)))
         }
-        .frame(width: width, height: height)
-        .background { BookCloth(color: book.cloth) }
-        .clipShape(UnevenRoundedRectangle(topLeadingRadius: 2, bottomLeadingRadius: 1,
-                                          bottomTrailingRadius: 1, topTrailingRadius: 2))
-    }
-
-    /// 表紙の写真の窓。背の端から `windowInset` だけ内へ寄せ、細い暗い縁と上の内側の影で、布に貼った札に見せる。
-    /// 窓の塊の高さは前と同じ `windowHeight`（題の入る字の数を変えない）
-    private func window(width: Double) -> some View {
-        let inset = CGFloat(TripBookshelf.windowInset)
-        return BookCoverImage(book: book, side: CGFloat(TripBookshelf.spineMaxWidth))
-            .frame(width: CGFloat(width) - inset * 2, height: CGFloat(TripBookshelf.windowHeight) - inset - 2)
-            .clipped()
-            .overlay(alignment: .top) {
-                LinearGradient(colors: [Color.black.opacity(TripBookshelf.windowShadeOpacity), Color.black.opacity(0)],
-                               startPoint: .top, endPoint: .bottom)
-                    .frame(height: CGFloat(TripBookshelf.windowShadeHeight))
-            }
-            .overlay {
-                Rectangle().strokeBorder(Color.black.opacity(TripBookshelf.windowBorderOpacity), lineWidth: 0.5)
-            }
-            .padding(.top, inset)
-            .padding(.bottom, 2)
-            .frame(width: CGFloat(width))
-    }
-
-    /// 題の1字。下に 1pt の黒い字を敷いて、布に押した型押しに見せる（影の修飾子は使わない。字を2回描くだけで軽い）
-    private func titleGlyph(_ text: String) -> some View {
-        let font = Font.custom(JPFont.displayName, fixedSize: TripBookshelf.titleSize)
-        return Text(verbatim: text)
-            .font(font)
-            .foregroundStyle(Color.white)
-            .background {
-                Text(verbatim: text)
-                    .font(font)
-                    .foregroundStyle(Color.black.opacity(0.32))
-                    .offset(y: 1)
-                    .accessibilityHidden(true)
-            }
-    }
-
-    /// 空押しの帯1本（暗い 1pt の上に明るい 1pt）
-    private var band: some View {
-        VStack(spacing: 0) {
-            Rectangle().fill(Color.black.opacity(0.30)).frame(height: CGFloat(TripBookshelf.bandLine))
-            Rectangle().fill(Color.white.opacity(0.09)).frame(height: CGFloat(TripBookshelf.bandLine))
+        .drawingGroup()
+        // 表紙と見開きの小さな写真を読み、背の写真を1回だけ測る（測った値は控えから・2回目は測らない）
+        .task(id: TripBookshelf.SpineLook(book)) {
+            // 表紙が替わったら控えから読み直す（控えに無ければ無地に戻してから読む）
+            let kept = BookCoverCache.art(for: book)
+            if kept != art { art = kept }
+            guard kept == nil, let loaded = await BookCoverCache.loadArt(book) else { return }
+            withAnimation(.easeOut(duration: 0.15)) { art = loaded }
         }
-    }
-
-    private func mark(_ systemImage: String) -> some View {
-        Image(systemName: systemImage)
-            .font(.system(size: 12, weight: .semibold))
-            .foregroundStyle(Color.white)
-            .frame(height: 12)
-            .padding(.top, 5)
-            .accessibilityHidden(true)
     }
 }
 
@@ -420,90 +441,139 @@ extension BookSpine: Equatable {
     }
 }
 
-/// 布の地（2026-12-04 判断・案A「布装」）。月の色を布の色（`TripBookshelf.clothLook`）にし、ごく弱い織り目
-/// （`ClothWeave` の小さな絵を敷き詰める）と、丸みの陰（`clothShade` の1枚のグラデーション）を重ねる。
-/// 層はこの3枚だけ。ぼかしは使わない（棚の背の数だけ描くので）
-struct BookCloth: View {
-    let color: UInt32
+/// 本の頭（上から見える紙の厚みと、左右の表紙の板）
+struct BookHead: View {
+    let edge: UInt32
 
     var body: some View {
-        ZStack {
-            ProMarkColors.color(TripBookshelf.clothLook(color))
-            Image(uiImage: ClothWeave.tile)
-                .resizable(resizingMode: .tile)
-            LinearGradient(stops: TripBookshelf.clothShade.map {
-                               .init(color: ($0.white ? Color.white : Color.black).opacity($0.opacity), location: $0.location)
-                           },
-                           startPoint: .leading, endPoint: .trailing)
+        let board = CGFloat(TripBookshelf.headBoard)
+        HStack(spacing: 0) {
+            ProMarkColors.color(edge).frame(width: board)
+            LinearGradient(colors: TripBookshelf.paperColors.map(ProMarkColors.color), startPoint: .leading, endPoint: .trailing)
+            ProMarkColors.color(edge).frame(width: board)
         }
+        .clipShape(UnevenRoundedRectangle(topLeadingRadius: 1.5, bottomLeadingRadius: 0,
+                                          bottomTrailingRadius: 0, topTrailingRadius: 1.5))
     }
 }
 
-/// 背の窓の小さな表紙。**縮めた画像だけを読む**（投稿した旅は 256px の `pinImageURL`、端末の旅は辺の 3 倍の画素）
-struct BookCoverImage: View {
+/// 背の面: 写真（または無地）・字の下の影の帯・丸みの陰・光の筋・溝・上下の端の反射
+struct SpineSurface: View {
     let book: TripBookshelf.Book
-    let side: CGFloat
+    let art: BookCoverCache.Art?
+    let size: CGSize
 
     var body: some View {
-        switch book.source {
-        case .posted(let trip):
-            if let cover = trip.cover {
-                RemoteImage(url: cover.pinImageURL, alignment: cover.gridAlignment)
-            } else {
-                BookCloth(color: book.cloth)
+        let scrim = art.map { TripBookshelf.scrimOpacity(brightness: $0.tone.brightness) } ?? TripBookshelf.plainScrim
+        ZStack(alignment: .topLeading) {
+            // 写真を読み終えるまでは撮った月の色の無地（形と大きさは変えない）。読めたら写真を重ねる
+            SpinePlain(cloth: book.cloth)
+            if let art {
+                BookPhoto(image: art.image, focusX: art.tone.focusX, cloth: book.cloth, size: size)
+                    .transition(.opacity)
             }
-        case .device(let trip):
-            if let cover = trip.cover {
-                LibraryThumbView(id: cover.id, side: side)
-            } else {
-                BookCloth(color: book.cloth)
-            }
-        }
-    }
-}
-
-/// 本の表紙（約 196×266pt）。長押しで見る形と、開くときにめくれる表紙。
-/// **絵は読み終えたものを受け取って描くだけ**（`BookCoverCache`）。無ければ布の色だけ（読み込みの輪は出さない）
-struct BookCoverFace: View {
-    nonisolated static let size = CGSize(width: 196, height: 266)
-
-    let book: TripBookshelf.Book
-    let image: UIImage?
-
-    var body: some View {
-        ZStack(alignment: .bottomLeading) {
-            if let image {
-                Image(uiImage: image)
-                    .resizable()
-                    .aspectRatio(contentMode: .fill)
-                    .frame(width: Self.size.width, height: Self.size.height)
-                    .clipped()
-            } else {
-                BookCloth(color: book.cloth)
-            }
-            LinearGradient(stops: [.init(color: Color.black.opacity(TripStyle.coverCardShade), location: 0),
-                                   .init(color: Color.black.opacity(0), location: 0.6)],
+            LinearGradient(stops: TripBookshelf.topScrim(scrim).map { .init(color: Color.black.opacity($0.opacity), location: $0.location) },
+                           startPoint: .top, endPoint: .bottom)
+            LinearGradient(stops: TripBookshelf.bottomScrim(scrim).map { .init(color: Color.black.opacity($0.opacity), location: $0.location) },
                            startPoint: .bottom, endPoint: .top)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(book.title)
-                    .font(JPFont.display(22, relativeTo: .title2))
-                    .foregroundStyle(WebTheme.foreground)
-                    .lineLimit(2)
-                Text(L("\(book.year)年\(book.month)月", "\(book.month)/\(book.year)"))
-                    .font(JPFont.mono(13, relativeTo: .footnote))
-                    .foregroundStyle(WebTheme.muted)
+            // 左右の丸みの陰
+            LinearGradient(stops: [.init(color: Color.black.opacity(TripBookshelf.roundLeft), location: 0),
+                                   .init(color: Color.black.opacity(0), location: 0.14),
+                                   .init(color: Color.black.opacity(0), location: 0.82),
+                                   .init(color: Color.black.opacity(TripBookshelf.roundRight), location: 1)],
+                           startPoint: .leading, endPoint: .trailing)
+            // 丸みに沿った光の筋1本
+            LinearGradient(stops: [.init(color: Color.white.opacity(0), location: 0),
+                                   .init(color: Color.white.opacity(0.20), location: 0.45),
+                                   .init(color: Color.white.opacity(TripBookshelf.glossPeak), location: 0.5),
+                                   .init(color: Color.white.opacity(0), location: 1)],
+                           startPoint: .leading, endPoint: .trailing)
+                .frame(width: CGFloat(TripBookshelf.glossWidth), height: size.height)
+                .offset(x: size.width * CGFloat(TripBookshelf.glossAt))
+            // 背と表紙の境の溝（左右）
+            groove.offset(x: CGFloat(TripBookshelf.grooveInset))
+            groove.offset(x: size.width - CGFloat(TripBookshelf.grooveInset) - 2)
+            // 上下の端の反射
+            VStack(spacing: 0) {
+                Color.white.opacity(TripBookshelf.edgeTopLight).frame(height: 1)
+                Spacer(minLength: 0)
+                Color.black.opacity(TripBookshelf.edgeBottomDark).frame(height: 1)
+                Color.white.opacity(TripBookshelf.edgeBottomLight).frame(height: 1)
             }
-            .padding(JPSpace.m)
         }
-        .frame(width: Self.size.width, height: Self.size.height)
-        // 背の側（左）に布の帯。本の形に見せる
-        .overlay(alignment: .leading) {
-            BookCloth(color: book.cloth).frame(width: 10)
+        .frame(width: size.width, height: size.height)
+    }
+
+    /// 溝（暗い 1pt と明るい 1pt）
+    private var groove: some View {
+        HStack(spacing: 0) {
+            Color.black.opacity(TripBookshelf.grooveDark).frame(width: 1)
+            Color.white.opacity(TripBookshelf.grooveLight).frame(width: 1)
         }
-        .clipShape(UnevenRoundedRectangle(topLeadingRadius: 2, bottomLeadingRadius: 2,
-                                          bottomTrailingRadius: 6, topTrailingRadius: 6))
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(TripBookshelf.spokenLabel(book))
+        .frame(height: size.height)
+    }
+}
+
+/// 背の字: 上に印（iPhone・鍵）と縦の県名（白の細いゴシック 15pt）、下に細い線と月（13pt の数字と 12pt の「月」）
+struct SpineLettering: View {
+    let book: TripBookshelf.Book
+    let width: CGFloat
+
+    var body: some View {
+        let marks = (book.isDevice ? 1 : 0) + (book.isPrivate ? 1 : 0)
+        let title = TripBookshelf.spineTitle(book.spineText)
+        let titleFont = Font.custom(TripBookshelf.titleFontName, fixedSize: TripBookshelf.titleSize)
+        let unit = L("月", "")
+        ZStack(alignment: .top) {
+            VStack(spacing: CGFloat(TripBookshelf.markGap)) {
+                if book.isDevice { mark("iphone") }
+                if book.isPrivate { mark("lock.fill") }
+                // 1字ずつ同じ高さの箱に入れる（字の行の高さで並びが割れない）。長音は 90° 回して縦向きに
+                VStack(spacing: CGFloat(TripBookshelf.titleSpacing)) {
+                    ForEach(Array(title.enumerated()), id: \.offset) { _, char in
+                        let glyph = TripBookshelf.spineGlyph(char)
+                        Text(verbatim: glyph.text)
+                            .font(titleFont)
+                            .foregroundStyle(Color.white)
+                            .rotationEffect(.degrees(glyph.rotated ? 90 : 0))
+                            .frame(width: width, height: CGFloat(TripBookshelf.titleSize))
+                    }
+                }
+            }
+            .padding(.top, CGFloat(marks > 0 ? TripBookshelf.markTop : TripBookshelf.titleTop))
+            .compositingGroup()
+            .shadow(color: Color.black.opacity(0.35), radius: 3)
+            .shadow(color: Color.black.opacity(0.35), radius: 0.5, y: 1)
+            .frame(maxHeight: .infinity, alignment: .top)
+            VStack(spacing: 0) {
+                Color.white.opacity(0.85)
+                    .frame(width: CGFloat(TripBookshelf.monthRuleWidth), height: 1)
+                    .padding(.bottom, CGFloat(TripBookshelf.monthRuleGap))
+                Text(verbatim: "\(book.month)")
+                    .font(.system(size: TripBookshelf.monthSize).monospacedDigit())
+                    .tracking(0.26)
+                    .frame(height: 15)
+                if !unit.isEmpty {
+                    Text(unit)
+                        .font(Font.custom(TripBookshelf.titleFontName, fixedSize: TripBookshelf.monthUnitSize))
+                        .frame(height: 15)
+                }
+            }
+            .foregroundStyle(Color.white)
+            .compositingGroup()
+            .shadow(color: Color.black.opacity(0.45), radius: 1, y: 1)
+            .padding(.bottom, CGFloat(TripBookshelf.monthBottom))
+            .frame(maxHeight: .infinity, alignment: .bottom)
+        }
+        .frame(width: width)
+    }
+
+    private func mark(_ systemImage: String) -> some View {
+        Image(systemName: systemImage)
+            .font(.system(size: TripBookshelf.markSize, weight: .semibold))
+            .foregroundStyle(Color.white)
+            .frame(height: CGFloat(TripBookshelf.markSize))
+            .accessibilityHidden(true)
     }
 }
 

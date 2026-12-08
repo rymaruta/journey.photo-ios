@@ -6,9 +6,11 @@ import Foundation
 /// 画面の部品は `TripBookshelfView`。ここには数と決まりだけを置く（Linux のテストで見張る・`TripBookshelfTests`）。
 ///
 /// - 段は年ごと（新しい年が上）。段の中は新しい旅が左
-/// - 背表紙の厚さは写真の枚数（30〜44pt）、高さは日数（200〜220pt）。押せる幅は背の幅＋間
+/// - 背表紙の厚さは写真の枚数（40〜54pt）、高さは日数（200〜220pt）。押せる幅は背の幅＋間（44pt 以上）
 /// - 背の題は旅でいちばん多い県の短い名（「新潟」「北海道」）、海外なら国名（「スペイン」）。取れなければ旅の題
 /// - 端末の中だけの旅は iPhone の印、自分だけの旅は鍵の印（色だけで言わない）
+/// - 2026-12-08 owner 承認（案の頁「旅の本棚の写真集」）: 背いっぱいに旅の代表の写真を切り出した**写真集の棚**。
+///   壁は灰白、棚板は白い板。数と決まりは下の「写真集の背」「壁と棚板」「押さえる・開く」
 enum TripBookshelf {
 
     /// 棚の座標の名前（`TripBookshelfView`）。寸法を測る閉包（@Sendable）からも読むので、総称の画面の外に置く（2026-11-25 Swift 6）
@@ -32,8 +34,10 @@ enum TripBookshelf {
         /// 年と月（撮った土地の暦）
         let year: Int
         let month: Int
-        /// 背の地の色（撮った月の伝統色・`clothColor`）
+        /// 写真の無い旅の背の色（撮った月の伝統色・`clothColor`）
         let cloth: UInt32
+        /// 期間（見開きの右の頁・「2026.09.12 — 09.14」。一冊の頁の頭と同じ値）
+        var period: String = ""
         /// 端末の旅の地名（開いた一冊に渡す・`DeviceTripBookView`）。投稿した旅は nil
         var name: String? = nil
         /// 旅でいちばん多い県の短い名（「新潟」「北海道」・`spinePrefecture`）。取れなければ nil
@@ -69,44 +73,26 @@ enum TripBookshelf {
         var id: Int { year }
     }
 
-    // MARK: - 寸法（案の頁の「詳しく」）
+    // MARK: - 寸法（案の頁「旅の本棚の写真集」の「詳しく」・2026-12-08 owner 承認）
     //
-    // 2026-11-24 判断（owner「幅とか縦大きくしてみやすくしていいよ」・1.2.0 の実機で背の題が1〜2字の「︙」で読めなかった）:
-    // 背を一回り大きくした。厚さ 22〜36 → 30〜44、窓 30 → 34、題の明朝 13 → 15pt（1字の箱 18 → 21）、月 12 → 13pt、
-    // 高さ 141〜161 → 200〜220、段 164 → 223。**印が1つ付いたいちばん低い背にも5字**（3字の県名・「イギリス」「フランス」の
-    // 国名）が切れずに入り、印の無い背は旅の題が5〜6字読める。厚さと高さは前と同じく枚数と日数で変わる（日に 5pt）。
-    // 幅 375 の iPhone でも1段に7冊以上（いちばん厚い 44＋間 3 で 343 / 47）並ぶ。案の頁の背よりやや縦長になるが、
-    // 縦書きの字を大きくした分で、背の形（上に窓、縦の題、下に月）は崩さない
+    // 前（布装・2026-12-04）は厚さ 30〜44・上に 34pt の窓・明朝 15pt の題だった。写真集の背は、背いっぱいに代表の写真を
+    // 切り出すので一回り厚く（40〜54）、押せる幅（背の幅＋間 4）がいちばん薄い背でも 44pt になる。高さは前と同じ日数で 200〜220。
+    // 傾けない（写真集らしくまっすぐ）。題は 6 字まで（印が付いた、いちばん低い背でも入る・`testSpineTitleFitsEveryHeight`）
 
-    /// 背の厚さ: 写真 0 枚で 30、60 枚以上で 44
-    static let spineMinWidth: Double = 30
-    static let spineMaxWidth: Double = 44
+    /// 背の厚さ: 写真 0 枚で 40、60 枚以上で 54
+    static let spineMinWidth: Double = 40
+    static let spineMaxWidth: Double = 54
     static let spineWidthPhotos = 60
-    /// 背の高さ: 1日で 200、5日以上で 220（195 + 日数 × 5）。
-    /// 2026-11-24 判断（owner「何県かわからないの悲しい」「幅とか縦大きくしてみやすくしていいよ」）: 前の 123〜143 では、
-    /// いちばん低い背に題が2字、印（iPhone・鍵）が付くと1字しか入らなかった。**印が1つ付いたいちばん低い背にも5字入る**高さにした
-    /// （34 窓 + 17 印 + 6 + 5 × 21 + 38 月 = 200）。月の塊を詰める案は、字の行の高さより箱を小さくすることになり、
-    /// 字が重なるので取らなかった。印は1冊に1つまで（端末の旅は自分だけの印を持たない・`book(_:name:)`）
+    /// 背の高さ: 1日で 200、5日以上で 220（195 + 日数 × 5）
     static let spineBaseHeight: Double = 195
     static let spineHeightPerDay: Double = 5
     static let spineMaxDays = 5
-    /// 段の高さ（いちばん高い背 220 ＋ 上の余白）
-    static let rowHeight: Double = 223
-    /// 背の題がいつも入る字の数（印が1つ付いたいちばん低い背でも。3字の県名と「イギリス」のような国名が切れない）
-    static let spineMinCharacters = 5
-    /// 背どうしの間と、段どうしの間
-    static let spineGap: Double = 3
+    /// 背どうしの間（押せる幅に入れる。間の半分ずつを両側に）と、段どうしの間
+    static let spineGap: Double = 4
     static let rowGap: Double = 14
-    /// 背の上の表紙の窓
-    static let windowHeight: Double = 34
-    /// 押せる幅は**背の幅＋間**（間の半分ずつを両側に。隣の背との真ん中で区切る・2026-11-23 確かめ役の指摘）。
-    /// 44pt に広げると隣の背の当たりと重なり、細い背の右を押すと隣が開いた。押せる高さは背の高さ（200pt 以上）
+    /// 押せる幅は**背の幅＋間**（隣の背との真ん中で区切る・2026-11-23 確かめ役の指摘）。いちばん薄い背で 44pt。
+    /// 押せる高さは背の高さ（200pt 以上）
     static func hitWidth(photos: Int) -> Double { spineWidth(photos: photos) + spineGap }
-    /// 背の題（縦書きの明朝・15pt の太）。2026-11-23 owner 判断（札 #714 の案の頁）: `JPFont` の
-    /// 「明朝は 18pt 未満に使わない」の例外。背表紙の縦書きは本の形で読ませる飾りに近く、読み上げは題を丸ごと言う。
-    /// 2026-11-24 owner「幅とか縦大きくしてみやすくしていいよ」で 13 → 15pt に上げた（例外のまま）
-    static let titleSize: Double = 15
-    static let monthSize: Double = 13
 
     static func spineWidth(photos: Int) -> Double {
         let n = Double(min(max(photos, 0), spineWidthPhotos))
@@ -117,19 +103,49 @@ enum TripBookshelf {
         spineBaseHeight + Double(min(max(days, 1), spineMaxDays)) * spineHeightPerDay
     }
 
-    /// 背の題の1字の箱の高さ（明朝 15pt の行の高さ 20〜22pt に合わせて固定する。字ごとに高さを割らない。
-    /// 13pt のとき 18 だった比 1.385 のまま）
-    static let titleBox: Double = 21
+    /// 背の題（県名）: 白の細いゴシック 15pt（ヒラギノ角ゴ W3）、字の間 0.42 字。写真の上では細い明朝の横線が消えやすい
+    /// （案の頁「決めたことと理由」）。表紙と中の頁は今どおり明朝
+    static let titleFontName = "HiraginoSans-W3"
+    static let titleSize: Double = 15
+    static let titleTracking: Double = 0.42
+    /// 1字の箱の高さ（字の大きさ）と、次の字までの間（字の間 0.42 字）
+    static var titleSpacing: Double { titleSize * titleTracking }
+    /// 背の題に入れる字の数の上限（長い名前は 5 字と縦の「︙」）
+    static let spineTitleLimit = 6
+    /// 題の上の余白。印（iPhone・鍵）が付く背は、印を上に置き、その下から題
+    static let titleTop: Double = 18
+    static let markTop: Double = 8
+    static let markSize: Double = 12
+    static let markGap: Double = 5
+    /// 月: 幅 12pt・太さ 1pt の線、線の下 7pt に 13pt の数字、その下に 12pt の「月」、背の下から 11pt
+    static let monthSize: Double = 13
+    static let monthUnitSize: Double = 12
+    static let monthRuleWidth: Double = 12
+    static let monthRuleGap: Double = 7
+    static let monthBottom: Double = 11
+    /// 月の塊の高さ（線 1・間 7・数字の行 15・「月」の行 15・下 11）
+    static var monthBlock: Double { 1 + monthRuleGap + 15 + 15 + monthBottom }
+
+    /// 題の上端（背の上から）。印が付けば印の下から
+    static func titleOrigin(marks: Int) -> Double {
+        marks > 0 ? markTop + Double(marks) * markSize + Double(marks - 1) * markGap + markGap : titleTop
+    }
+
+    /// 題の下端（背の上から）。字の数ぶんの箱と間
+    static func titleEnd(characters: Int, marks: Int) -> Double {
+        guard characters > 0 else { return titleOrigin(marks: marks) }
+        return titleOrigin(marks: marks) + Double(characters) * titleSize + Double(characters - 1) * titleSpacing
+    }
 
     /// 背に縦に並べる題の字。収まらない分は「…」の縦の形（︙）で切る。縦書きで横を向く字は縦の形にする（`spineGlyph`）
-    static func spineTitle(_ title: String, maxCharacters: Int) -> [String] {
+    static func spineTitle(_ title: String, maxCharacters: Int = spineTitleLimit) -> [String] {
         let chars = title.trimmingCharacters(in: .whitespaces).map(String.init)
         guard maxCharacters > 0 else { return [] }
         guard chars.count > maxCharacters else { return chars }
         return Array(chars.prefix(max(0, maxCharacters - 1))) + ["︙"]
     }
 
-    /// 縦書きの1字。縦の形が字に在れば置き換え、無い字（長音の「ー」・波の「〜」・ダッシュ）は 90° 回して描く
+    /// 縦書きの1字。縦の形が字に在れば置き換え、無い字（長音の「ー」・波の「〜」・ダッシュ）は 90° 回して縦向きに描く
     static func spineGlyph(_ char: String) -> (text: String, rotated: Bool) {
         let vertical: [String: String] = ["…": "︙", "‥": "︰", "（": "︵", "）": "︶", "(": "︵", ")": "︶",
                                           "「": "﹁", "」": "﹂", "『": "﹃", "』": "﹄", "【": "︻", "】": "︼",
@@ -137,17 +153,6 @@ enum TripBookshelf {
         if let form = vertical[char] { return (form, false) }
         let turned: Set<String> = ["ー", "－", "-", "—", "―", "〜", "～", "~", "＝", "→", "←"]
         return (char, turned.contains(char))
-    }
-
-    /// 印1つの高さ（12pt の絵＋上の 5pt）・題の上の余白・月の塊（13pt の数字と「月」の2行 約 31＋間 1＋下の 6pt）
-    static let markHeight: Double = 17
-    static let titleTop: Double = 6
-    static let monthBlock: Double = 38
-
-    /// 背の高さに入る題の字の数（窓・印・題の上の余白・月の分を引いた残りを、1字の箱 `titleBox` で割る）
-    static func spineTitleCapacity(height: Double, marks: Int) -> Int {
-        let free = height - windowHeight - Double(marks) * markHeight - titleTop - monthBlock
-        return max(1, Int(free / titleBox))
     }
 
     // MARK: - 背の県
@@ -278,6 +283,7 @@ enum TripBookshelf {
                     photoCount: trip.photos.count, days: trip.days, isPrivate: trip.isPrivate,
                     year: parts.year ?? 0, month: parts.month ?? 1,
                     cloth: clothColor(month: parts.month ?? 1),
+                    period: TripBook.dateRange(from: trip.start, to: trip.end),
                     prefecture: spinePrefecture(of: trip, resolver: resolver),
                     country: spineCountry(trip.photos.map(\.location) + [trip.place]))
     }
@@ -291,7 +297,7 @@ enum TripBookshelf {
         return Book(source: .device(trip), title: DeviceTrips.title(of: trip, name: name), start: trip.start,
                     photoCount: trip.shots.count, days: LibraryTrips.calendarDays(trip), isPrivate: false,
                     year: parts.year ?? 0, month: parts.month ?? 1,
-                    cloth: clothColor(month: parts.month ?? 1), name: name,
+                    cloth: clothColor(month: parts.month ?? 1), period: LibraryTrips.periodText(trip), name: name,
                     prefecture: spinePrefecture(of: trip, name: name, resolver: resolver),
                     country: spineCountry([name]))
     }
@@ -308,7 +314,7 @@ enum TripBookshelf {
         let isPrivate: Bool
         let month: Int
         let cloth: UInt32
-        /// 背の窓の表紙（投稿した旅は縮めた絵の URL と切り抜きの中心、端末の旅は写真の id）
+        /// 背の写真（投稿した旅は表紙の絵の URL と切り抜きの中心、端末の旅は写真の id）
         let coverURL: URL?
         let coverFocal: Photo.FocalPoint?
         let coverId: String?
@@ -324,7 +330,7 @@ enum TripBookshelf {
             cloth = book.cloth
             switch book.source {
             case .posted(let trip):
-                coverURL = trip.cover?.pinImageURL
+                coverURL = trip.cover?.gridImageURL
                 coverFocal = trip.cover?.focalPoint
                 coverId = trip.cover?.id
             case .device(let trip):
@@ -389,7 +395,7 @@ enum TripBookshelf {
 
     // MARK: - 背の地の色
 
-    /// 背の布の色。撮った月（撮った土地の暦）の日本の伝統色を1か月に1色（1月が先頭）。
+    /// 写真の無い旅の背の色。撮った月（撮った土地の暦）の日本の伝統色を1か月に1色（1月が先頭）。
     ///
     /// 2026-11-24 owner「Bにして」（案の頁「旅の本棚の色」の案B）。前の決め方（写真の代表色を暗くする）では、
     /// 灰の写真が多いと棚が灰とオリーブばかりになった（TestFlight 1.2.1 の実機「色寂しい」）。
@@ -404,8 +410,8 @@ enum TripBookshelf {
     /// ほぼ同じ赤茶になる（OKLab の差 0.005〜0.039。10月 柿 #9C4F31 と 9月 弁柄 #9A5034 はほぼ同じ色）。
     /// 9月を実りの黄みの菜種油、11月を紅葉の赤の韓紅に替え、10月の柿（橙の茶）を間に置いた。
     /// これで隣り合う月どうしと 9〜11月のどの組も OKLab の差が 0.08 以上になる（いちばん近いのは 2月と3月の 0.081）。
-    /// 描くときは `clothLook` で彩度を落として深くする（2026-12-04 判断・布装）。白い県名とのコントラストは、
-    /// 布のいちばん明るい所（`clothShade` の白と織り目の白が重なる所）でも 4.5:1 以上。
+    /// 描くときは `clothLook` で彩度を落として深くする（2026-12-04 判断）。白い県名とのコントラストは、
+    /// 無地のいちばん明るい所（左上の淡い光 `plainShine`）でも、字の下の影の帯 `plainScrim` を重ねて 4.5:1 以上。
     /// `TripBookshelfTests.testClothIsTheMonthTraditionalColor` ほか
     static let cloths: [UInt32] = [0x261E47, 0x6D2E5B, 0x8E354A, 0x71605E, 0x187438, 0x20706E,
                                    0x0D5661, 0x005CAF, 0x736327, 0x9C4F31, 0xD0104C, 0x77428D]
@@ -416,18 +422,10 @@ enum TripBookshelf {
         return cloths[index]
     }
 
-    // MARK: - 布装（2026-12-04 判断・owner が案A「布装」を選んだ）
-
-    // owner「質感とかがチープ」（2026-12-04）。背を布で装丁した本に見せる。月の色（`cloths`）とそれに頼る試験は変えず、
-    // 描く直前に `clothLook` で彩度を少し落として深くする。真鍮は布の上に置かない（黒地の上だけ・板の決まり）。
-    // 描くたびに作るものを増やさない: 織り目は 64px の小さな絵を1回だけ作って敷き詰め、ぼかしや層は足さない
-    // （本を開く・閉じる動きが重かった経緯・`SpineLook`）
-
-    /// 彩度を落とす割合（色を同じ明るさの灰へ寄せる）と、深くする割合（明るさに掛ける）
+    /// 無地の色。月の色を、同じ明るさの灰へ `clothDesaturation` だけ寄せてから `clothDepth` を掛ける（彩度を落として深く）
     static let clothDesaturation = 0.15
     static let clothDepth = 0.88
 
-    /// 布として描く色。月の色を、同じ明るさの灰へ `clothDesaturation` だけ寄せてから `clothDepth` を掛ける
     static func clothLook(_ cloth: UInt32) -> UInt32 {
         let r = Double(cloth >> 16 & 0xFF), g = Double(cloth >> 8 & 0xFF), b = Double(cloth & 0xFF)
         let gray = 0.2126 * r + 0.7152 * g + 0.0722 * b
@@ -437,113 +435,266 @@ enum TripBookshelf {
         return channel(r) << 16 | channel(g) << 8 | channel(b)
     }
 
-    /// 丸みの陰の1点（左から右へ。白か黒を、その濃さで重ねる）
-    struct ShadeStop: Equatable {
-        let location: Double
-        let white: Bool
-        let opacity: Double
+    // MARK: - 写真集の背（2026-12-08 owner 承認・案の頁「旅の本棚の写真集」）
+    //
+    // 背いっぱいに旅の代表の写真を切り出し、主役を背の真ん中に寄せる。字の下に上と下の影の帯、つやは背の丸みに沿った光の筋1本と
+    // 左右の陰、上下の端の反射。背と表紙の境の溝、本の頭の紙の厚み、角の丸み 2pt。真鍮は使わない（写真の上と明るい壁の上）。
+    // **描くたびに測らない**: 写真の明るさと主役の位置は、表紙を読んだときに1回だけ測って控え（`ToneMemo`）に置く
+
+    /// 背の写真の測った値（表紙ごとに1回だけ・`ToneMemo`）
+    struct SpineTone: Equatable, Sendable {
+        /// 字が載る所（上 42% と下 30%）の平均の明るさ（0〜1）
+        let brightness: Double
+        /// 主役の横の位置（写真の幅に対する 0〜1。切り出しの真ん中）
+        let focusX: Double
+        /// 背のいちばん上の色（本の頭の表紙の板の色）
+        let edgeColor: UInt32
     }
 
-    /// 丸みの陰。前の「黒 38%・白 7%・黒 28%」は細い光の帯がプラスチックのように見えた。
-    /// 端を少し暗くし、光は 5% 以下に弱めて 0.40〜0.62 に広げる（布の柔らかい丸み）
-    static let clothShade: [ShadeStop] = [
-        ShadeStop(location: 0, white: false, opacity: 0.44),
-        ShadeStop(location: 0.14, white: false, opacity: 0.16),
-        ShadeStop(location: 0.40, white: true, opacity: 0.05),
-        ShadeStop(location: 0.62, white: true, opacity: 0.03),
-        ShadeStop(location: 0.86, white: false, opacity: 0.14),
-        ShadeStop(location: 1, white: false, opacity: 0.36),
-    ]
-
-    /// 織り目の絵の一辺（画素）と、いちばん濃い所の濃さ（白か黒を 4% まで）
-    static let weaveTile = 64
-    static let weaveOpacity = 0.04
-
-    /// 織り目の1画素の明暗（-1〜1。正は白、負は黒を `weaveOpacity` を掛けた濃さで重ねる）。
-    /// 平織り: 2画素幅の縦糸と横糸が1目ずつ上下を替わる。上に出た糸は真ん中が明るく、縁が暗い。
-    /// 糸ごとに少しむらを付ける（布らしさ）。一辺 64 は糸 32 本で、端と端がつながる（敷き詰めて継ぎ目が出ない）
-    static func weave(x: Int, y: Int) -> Double {
-        let px = ((x % weaveTile) + weaveTile) % weaveTile, py = ((y % weaveTile) + weaveTile) % weaveTile
-        let column = px / 2, row = py / 2
-        let warpUp = (column + row) % 2 == 0
-        let base: Double = warpUp ? (px % 2 == 0 ? 1 : -0.5) : (py % 2 == 0 ? 0.6 : -1)
-        let thread = warpUp ? column : row + 17
-        let slub = Double(((thread &* 2_654_435_761) >> 9) % 7) / 10 - 0.3
-        return min(1, max(-1, base + slub))
+    /// 字の下の影の帯の濃さ: 0.15 ＋ 0.55 × 写真の明るさ（夜 0.19、雪 0.65）。明るいほど濃く、暗い写真は薄く
+    static func scrimOpacity(brightness: Double) -> Double {
+        0.15 + 0.55 * min(1, max(0, brightness))
     }
 
-    /// 背の窓（表紙の写真）を貼った札に見せる: 背の端から内へ寄せる幅（窓の塊の高さ `windowHeight` は変えない）、
-    /// 細い暗い縁の濃さ、上の内側の影の高さと濃さ
-    static let windowInset = 3.0
-    static let windowBorderOpacity = 0.55
-    static let windowShadeHeight = 3.0
-    static let windowShadeOpacity = 0.28
+    /// 写真の無い旅（無地）の影の帯の濃さ（明るさ 0 と同じ）
+    static var plainScrim: Double { scrimOpacity(brightness: 0) }
+    /// 無地の左上の淡い光（白の濃さ）
+    static let plainShine = 0.10
+    /// 下の帯は上より少し濃い（月の数字の下）
+    static let bottomScrimExtra = 0.06
 
-    /// 月の上の空押しの帯（暗い 1pt と明るい 1pt の組を2本、間 2pt）と、月との間 2pt
-    static let bandLine = 1.0
-    static let bandSpacing = 2.0
-    static let bandToMonth = 2.0
-    static var bandBlock: Double { bandLine * 4 + bandSpacing + bandToMonth }
-
-    /// 空押しの帯を置けるか。背の大きさと題の字の数は変えないので、題が背いっぱいで余りが帯の分に足りないときは置かない
-    static func showsBands(height: Double, marks: Int, characters: Int) -> Bool {
-        let free = height - windowHeight - Double(marks) * markHeight - titleTop - monthBlock
-            - Double(characters) * titleBox
-        return free >= bandBlock
+    /// 上の影の帯（上から: 濃さ a → 22% で a × 0.55 → 42% で 0）
+    static func topScrim(_ a: Double) -> [(location: Double, opacity: Double)] {
+        [(0, a), (0.22, a * 0.55), (0.42, 0)]
     }
 
-    /// 棚の板（上から: 縁の光 1・板 3・板の下の影 2。合わせて前の灰の帯と同じ 6pt）と、本の下に接する影
-    static let plankEdge = 1.0
-    static let plankBoard = 3.0
-    static let plankUnder = 2.0
-    static let plankEdgeOpacity = 0.14
-    static let plankTop: UInt32 = 0x24201C
-    static let plankBottom: UInt32 = 0x12100E
-    static let contactShadowHeight = 6.0
-    static let contactShadowOpacity = 0.45
+    /// 下の影の帯（下から: a ＋ 0.06 → 16% で a × 0.5 → 30% で 0）
+    static func bottomScrim(_ a: Double) -> [(location: Double, opacity: Double)] {
+        [(0, a + bottomScrimExtra), (0.16, a * 0.5), (0.30, 0)]
+    }
+
+    /// 明るさを測る所（背の上と下からの割合）: 字の載る上の帯と下の帯
+    static let measuredTop = 0.42
+    static let measuredBottom = 0.30
+
+    /// 投稿した写真の主役の横の位置（今の格子の切り抜き `gridCrop`・`gridAlignment` と同じ寄せ先。左 0・真ん中 0.5・右 1）
+    static func focusX(_ crop: FocalCrop) -> Double {
+        switch crop {
+        case .leading, .topLeading, .bottomLeading: return 0
+        case .trailing, .topTrailing, .bottomTrailing: return 1
+        case .center, .top, .bottom: return 0.5
+        }
+    }
+
+    /// Vision の注目点の四角（写真の幅に対する 0〜1 の左端と幅）から主役の横の位置。何も無ければ真ん中
+    static func focusX(salient boxes: [(x: Double, width: Double)]) -> Double {
+        guard let left = boxes.map(\.x).min(), let right = boxes.map({ $0.x + $0.width }).max(), right > left else { return 0.5 }
+        return min(1, max(0, (left + right) / 2))
+    }
+
+    /// 写真を背の形（`boxWidth` × `boxHeight`）に覆って切り出すときの、写真の左端の位置（背の左端からの pt・0 以下）。
+    /// 主役（`focusX`）を背の真ん中に寄せ、写真の端より外は見せない。写真が背より細ければ 0（上下で切る）
+    static func cropOffset(imageWidth: Double, imageHeight: Double, boxWidth: Double, boxHeight: Double, focusX: Double) -> Double {
+        guard imageWidth > 0, imageHeight > 0 else { return 0 }
+        let scale = max(boxWidth / imageWidth, boxHeight / imageHeight)
+        let drawn = imageWidth * scale
+        guard drawn > boxWidth else { return 0 }
+        let wanted = boxWidth / 2 - min(1, max(0, focusX)) * drawn
+        return min(0, max(boxWidth - drawn, wanted))
+    }
+
+    /// 明るさを測る、写真の中の背の切り出し（左端と幅・写真の幅に対する 0〜1）。背の形は厚さ 47・高さ 210 の真ん中の背で見積もる
+    static let measuredAspect = 47.0 / 210.0
+    static func measuredStrip(imageWidth: Double, imageHeight: Double, focusX: Double) -> (x: Double, width: Double) {
+        guard imageWidth > 0, imageHeight > 0 else { return (0, 1) }
+        let width = min(1, imageHeight * measuredAspect / imageWidth)
+        let offset = cropOffset(imageWidth: imageWidth, imageHeight: imageHeight,
+                                boxWidth: width * imageWidth, boxHeight: imageHeight, focusX: focusX)
+        return (min(1 - width, max(0, -offset / imageWidth)), width)
+    }
+
+    /// 測った画素の行（上から、行ごとの平均の明るさ 0〜1）から、字の載る所の平均の明るさ。上 42% と下 30% の行を数える
+    static func textBandBrightness(rows: [Double]) -> Double {
+        guard !rows.isEmpty else { return 0 }
+        let n = Double(rows.count)
+        let picked = rows.enumerated().filter { index, _ in
+            let at = (Double(index) + 0.5) / n
+            return at < measuredTop || at > 1 - measuredBottom
+        }.map(\.element)
+        let values = picked.isEmpty ? rows : picked
+        return values.reduce(0, +) / Double(values.count)
+    }
+
+    /// 背の写真の測った値の控え（表紙ごとに1回だけ測る・2026-12-08 判断）。**描くたびには測らない**。
+    /// 鍵は表紙の絵（投稿した旅は表紙の URL、端末の旅は写真の id）。古いものから落とす
+    final class ToneMemo {
+        private var tones: [String: SpineTone] = [:]
+        private var order: [String] = []
+        let limit: Int
+        /// 測った回数（試験）
+        private(set) var measuredCount = 0
+
+        init(limit: Int = 200) {
+            self.limit = limit
+        }
+
+        /// 控えに在る値（測らない）
+        func tone(for key: String) -> SpineTone? { tones[key] }
+
+        /// 控えに在ればそれ、無ければ `measure` で1回だけ測って控える。測れなければ nil（控えない・次に読めたら測る）
+        func tone(for key: String, measure: () -> SpineTone?) -> SpineTone? {
+            if let kept = tones[key] { return kept }
+            guard let made = measure() else { return nil }
+            measuredCount += 1
+            keep(made, for: key)
+            return made
+        }
+
+        private func keep(_ tone: SpineTone, for key: String) {
+            if tones[key] == nil { order.append(key) }
+            tones[key] = tone
+            while order.count > limit { tones[order.removeFirst()] = nil }
+        }
+    }
+
+    /// つや: 背の丸みに沿った光の筋1本（左から 27% の所、幅 5pt、白 26% まで）と、左右の丸みの陰（黒 30% と 26%）
+    static let glossAt = 0.27
+    static let glossWidth: Double = 5
+    static let glossPeak = 0.26
+    static let roundLeft = 0.30
+    static let roundRight = 0.26
+    /// 上下の端の反射（上 白 30%、下 白 14% とその上の黒 25%・1pt ずつ）
+    static let edgeTopLight = 0.30
+    static let edgeBottomLight = 0.14
+    static let edgeBottomDark = 0.25
+    /// 背と表紙の境の溝（端から 4pt・暗い 1pt と明るい 1pt）
+    static let grooveInset: Double = 4
+    static let grooveDark = 0.32
+    static let grooveLight = 0.16
+    /// 本の頭（上から見える紙の厚み 3pt と、左右 3pt の表紙の板）・角の丸み
+    static let headHeight: Double = 3
+    static let headBoard: Double = 3
+    static let cornerRadius: Double = 2
+    /// 本の頭の紙の色（左 → 真ん中 → 右）
+    static let paperColors: [UInt32] = [0xEDE9E0, 0xF6F3EC, 0xE4DFD4]
+
+    // MARK: - 壁と棚板（2026-12-08 owner 承認）
+    //
+    // 黒い画面で浮かないよう、壁は灰白に落とし、上から柔らかい光が当たる。いちばん明るいのは棚板の前の面だけ。
+    // 段の終わりには何も置かない（表紙を見せて立てかけると、同じ旅が2冊あるように見えて迷う）
+
+    /// 壁の色（上 → 下）と、上からの光（白の濃さ）、下の暗み
+    static let wallTop: UInt32 = 0xD4D0C9
+    static let wallBottom: UInt32 = 0xB2ADA5
+    static let wallLight = 0.42
+    static let wallFloorShade = 0.16
+    /// 段の壁の高さ（いちばん高い背 220 ＋ 本の頭 3 ＋ 上の余白）と、壁の左右の余白（画面の端から）、壁の中の本の左右の余白
+    static let wallHeight: Double = 236
+    static let wallInset: Double = 10
+    static let rowInset: Double = 14
+    /// 段に並べられる幅（画面の幅から、壁と本の左右の余白を引く）
+    static func rowWidth(screen: Double) -> Double {
+        max(0, screen - (wallInset + rowInset) * 2)
+    }
+
+    /// 棚板: 上の面 4pt と前の面 11pt（前の面は左右に 3pt はみ出す）。色は白い板（上の面・前の面の上 → 真ん中 → 下）
+    static let plankTop: Double = 4
+    static let plankFront: Double = 11
+    static let plankOverhang: Double = 3
+    static let plankTopColors: [UInt32] = [0xF6F4F0, 0xE2DFD9]
+    static let plankFrontColors: [UInt32] = [0xF4F2EE, 0xECEAE5, 0xD6D2CB]
+    /// 下の黒い画面へ落ちる板の影
+    static let plankShadow = 0.6
+    /// 壁に落ちる本の影（光は左上から: 右へ 6pt・上へ 1pt・ぼかし 9pt・濃さ 22%）と、本の下の接地の影（濃さ 55%）
+    static let castX: Double = 6
+    static let castY: Double = -1
+    static let castBlur: Double = 9
+    static let castOpacity = 0.22
+    static let castColor: UInt32 = 0x32281E
+    static let footHeight: Double = 7
+    static let footOpacity = 0.55
+    static let footColor: UInt32 = 0x1E1812
+
+    // MARK: - 押さえる（2026-12-08 owner 承認）
+    //
+    // 動きは「押さえると 8pt 浮く」「離すと表紙が手前に大きくなり、最初の見開きに替わる」の2つだけ。
+    // 動かすのは位置・大きさ・透明度だけで、押した印の墨の縁と接地の影は透明度だけを変える（明るさは動かさない）
+
+    static let liftOffset: Double = 8
+    static let liftDuration = 0.12
+    /// 押した印の縁（墨 #07090A・1.5pt・背の外へ 3pt・角 4pt）。明るい壁の上なので真鍮は使わない
+    static let ringColor: UInt32 = 0x07090A
+    static let ringWidth: Double = 1.5
+    static let ringOutset: Double = 3
+    static let ringRadius: Double = 4
+    /// 浮かせている間の接地の影の濃さ（元の濃さに掛ける）
+    static let liftedFoot = 0.25
+
+    /// 押さえた背の上への動き（pt）。動きを減らす設定では浮かせない
+    static func lift(lifted: Bool, reduceMotion: Bool) -> Double {
+        lifted && !reduceMotion ? liftOffset : 0
+    }
+
+    /// 接地の影の透明度（元の濃さに掛ける）。浮かせたときだけ薄く。動きを減らす設定では浮かないので変えない
+    static func footShown(lifted: Bool, reduceMotion: Bool) -> Double {
+        lifted && !reduceMotion ? liftedFoot : 1
+    }
+
+    /// 押した印の縁の透明度（動きを減らす設定でも出す・縁だけで「いま離せばこれが開く」を伝える）
+    static func ringShown(lifted: Bool) -> Double { lifted ? 1 : 0 }
+
+    /// 離したとき、表紙と見開きの動きを見せずにすぐ一冊の頁を開くか（動きを減らす設定）
+    static func opensAtOnce(reduceMotion: Bool) -> Bool { reduceMotion }
+
+    // MARK: - 色の値
+
+    /// 0xRRGGBB の明るさ（0〜1・目に近い重み。画素を測るときと同じ式）
+    static func brightness(_ rgb: UInt32) -> Double {
+        brightness(red: Double(rgb >> 16 & 0xFF), green: Double(rgb >> 8 & 0xFF), blue: Double(rgb & 0xFF))
+    }
+
+    static func brightness(red: Double, green: Double, blue: Double) -> Double {
+        (0.2126 * red + 0.7152 * green + 0.0722 * blue) / 255
+    }
 }
 
-/// 本を開く動き（札 #714・案の頁の「本を開く（実機）」の「詳しく」）。秒は案の頁の値
+/// 本を開く動き（2026-12-08 owner 承認・案の頁「旅の本棚の写真集」）。
 ///
-/// 開く: 引き出しと手前への回転 0.24 秒（ばね 応答 0.3、減衰 0.85）→ 0.12 秒から表紙が -165° めくれる 0.26 秒 →
-/// 0.30 秒から頁が画面いっぱいへ 0.23 秒 → 0.54 秒で1回だけ 1.2% はずむ（約 0.55 秒）。
-/// 閉じる: 頁が縮む 0.19 秒 → 0.12 秒から表紙が戻る 0.20 秒 → 0.27 秒から棚へ 0.18 秒（約 0.45 秒）
+/// 離すと、背の所から表紙が手前に大きくなり（0.2 秒）、最初の見開きに替わる（0.2 秒）。そこから一冊の頁へ広がる
+/// （iOS 18 の拡大の移り変わり）。**動かすのは位置・大きさ・透明度だけ**。前の引き出し・回転・めくり・はずみ（約 0.55 秒）はやめた。
+/// 閉じる: 一冊の頁が見開きへ縮む → 見開きが表紙に替わる（0.16 秒）→ 表紙が背の所へ小さくなる（0.2 秒）
 enum TripBookMotion {
-    /// 引き出しと手前への回転（ばね）
-    static let pullResponse = 0.3
-    static let pullDamping = 0.85
-    /// 棚に入っているときの本の向き（横を向いて背だけが見える）
-    static let shelvedTurn = 78.0
-    /// 表紙がめくれ始める時刻と長さ（ゆっくり始まり、ゆっくり止まる）
-    static let coverFlipDelay = 0.12
-    static let coverFlipDuration = 0.26
-    /// めくれた表紙の角度（左の辺を軸に）
-    static let coverFlipAngle = -165.0
-    static let perspective = 0.45
-    /// 頁が画面いっぱいへ広がり始める時刻と長さ（iOS 18 の拡大の移り変わり）
-    static let pageGrowAt = 0.30
-    static let pageGrowDuration = 0.23
-    /// 開き切ってはずむ時刻と大きさ（1回だけ）
-    static let bounceAt = 0.54
-    static let bounceScale = 1.012
-    /// 閉じる: 頁が縮む長さ、表紙が戻る時刻と長さ、棚へ帰る時刻と長さ
-    static let pageShrinkDuration = 0.19
-    static let coverCloseDelay = 0.12
-    static let coverCloseDuration = 0.20
-    static let shelveAt = 0.27
-    static let shelveDuration = 0.18
-    /// 合わせて約 0.55 秒、閉じるのは約 0.45 秒
-    static let openTotal = 0.55
-    static let closeTotal = 0.45
-    /// 引き出した本の真ん中: 見えている所の高さのこの割合（中央より少し上）
+    /// 表紙が手前に大きくなる長さ（はじめ速く、ゆっくり止まる）
+    static let coverGrowDuration = 0.2
+    /// 見開きに替わり始める時刻と長さ。見開きは 96% の大きさから
+    static let spreadAt = 0.2
+    static let spreadDuration = 0.2
+    static let spreadFromScale = 0.96
+    /// 見開きの間、棚の上に重ねる暗さ（黒の濃さ）
+    static let dim = 0.8
+    /// 一冊の頁へ移る時刻（ここまでが開く動き）
+    static let openTotal = 0.4
+    /// 一冊の頁が広がり切る（押しを受け始め、軽く振動する）までの長さ
+    static let settleDuration = 0.24
+    /// 閉じる: 見開きが表紙に替わる長さ、表紙が背の所へ小さくなる長さ
+    static let spreadBackDuration = 0.16
+    static let coverShrinkDuration = 0.2
+    static var closeTotal: Double { spreadBackDuration + coverShrinkDuration }
+    /// 表紙（縦 4:3）と見開き（2頁）の大きさ
+    static let coverWidth: Double = 150
+    static let coverHeight: Double = 200
+    static var spreadWidth: Double { coverWidth * 2 }
+    /// 見開きの真ん中: 見えている所の高さのこの割合（中央より少し上）
     static let stageCenterRatio = 0.45
-    /// 本（266pt）が見えている所の上下に残す余白
+    /// 見開きが見えている所の上下に残す余白
     static let stageMargin = 24.0
-    /// 本の表紙の絵の長い辺の画素（本は約 196×266pt。案の頁「約 400px」に、3倍の画面で粗く見えない分を足した・`BookCoverCache`）
-    static let coverPixels = 512
+    /// 表紙の絵の長い辺の画素（横長の写真で短い辺 512。背 220pt・表紙 200pt の高さを粗く見せない・`BookCoverCache`）
+    static let coverPixels = 768
+    /// 見開きの小さな写真の画素
+    static let thumbPixels = 256
 
-    /// 引き出した本の真ん中の高さ（棚の座標）。見えている所の中で、本が上下にはみ出さない所に置く
-    static func stageCenterY(visibleHeight: Double, shelfTopInScroll: Double, bookHeight: Double = 266) -> Double {
+    /// 見開きの真ん中の高さ（棚の座標）。見えている所の中で、見開きが上下にはみ出さない所に置く
+    static func stageCenterY(visibleHeight: Double, shelfTopInScroll: Double, bookHeight: Double = coverHeight) -> Double {
         let half = bookHeight / 2
         let lower = stageMargin + half
         let upper = max(lower, visibleHeight - stageMargin - half)
@@ -551,8 +702,10 @@ enum TripBookMotion {
         return inVisible - shelfTopInScroll
     }
 
-    /// めくれている表紙が裏（見返し）を見せる角度か
-    static func showsCoverBack(angle: Double) -> Bool { angle < -90 }
+    /// 背の所の表紙の大きさ（背の高さに合わせて縮める）
+    static func shelvedScale(spineHeight: Double) -> Double {
+        max(0.1, min(1, spineHeight / coverHeight))
+    }
 }
 
 /// 旅の記録のタブの頭の、荷札の道具の列（札 #714）。**並びは決まった順、新しい道具は最後に足す**。
