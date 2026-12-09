@@ -94,14 +94,14 @@ final class TripBookshelfMotionTests: XCTestCase, TripShelfFixture {
         // 閉じるときは逆の順（見開き → 表紙 → 背の所）
         let close = try XCTUnwrap(stage.range(of: "func close(arrived:"))
         let closeBody = String(stage[close.lowerBound...].prefix(1500))
-        let back = try XCTUnwrap(closeBody.range(of: "self.stage?.phase = .cover"))
-        let shelve = try XCTUnwrap(closeBody.range(of: "self.stage?.phase = .shelved"))
+        let back = try XCTUnwrap(closeBody.range(of: "model.stage?.phase = .cover"))
+        let shelve = try XCTUnwrap(closeBody.range(of: "model.stage?.phase = .shelved"))
         XCTAssertLessThan(back.lowerBound, shelve.lowerBound, "見開きが表紙に戻る前に背の所へ帰している")
         // 開くときは表紙 → 見開き → 一冊の頁
         let open = try XCTUnwrap(stage.range(of: "func open(_ book:"))
         let openBody = String(stage[open.lowerBound...].prefix(3200))
-        let cover = try XCTUnwrap(openBody.range(of: "self.stage?.phase = .cover"))
-        let spread = try XCTUnwrap(openBody.range(of: "self.stage?.phase = .spread"))
+        let cover = try XCTUnwrap(openBody.range(of: "model.stage?.phase = .cover"))
+        let spread = try XCTUnwrap(openBody.range(of: "model.stage?.phase = .spread"))
         let push = try XCTUnwrap(openBody.range(of: "push()"))
         XCTAssertLessThan(cover.lowerBound, spread.lowerBound)
         XCTAssertLessThan(spread.lowerBound, push.lowerBound)
@@ -329,5 +329,41 @@ final class TripBookshelfMotionTests: XCTestCase, TripShelfFixture {
         XCTAssertTrue(shelf.contains("SpineSlideProbe.note { $0.opening = book.id }"), "開こうとした本を書いていない")
         XCTAssertTrue(shelf.contains("if let new { SpineSlideProbe.note { $0.presented = new.id } }"), "開く先に入った本を書いていない")
         XCTAssertTrue(shelf.contains("HStack(spacing: 4) {\n                    SpineSlideProbeView()"), "見えない要素を重ねている")
+    }
+
+    /// 🔴 押していた秒は、指が触れた時刻と離した時刻の差で測る（Mac run 2228: 主の糸が重いと処理が遅れ、すぐ押した指を長押しと数えて
+    /// 開かなかった）。処理した時刻（`CACurrentMediaTime()`）で開くかを決めない
+    func testPressIsMeasuredByTouchTimes() throws {
+        // 0.12 秒押して離した指は、処理が 0.6 秒遅れても 0.12 秒
+        XCTAssertEqual(TripBookshelf.pressedSeconds(down: 100.0, up: 100.12, now: 100.72), 0.12, accuracy: 0.0001)
+        XCTAssertTrue(TripBookshelf.tapOpens(pressedSeconds: TripBookshelf.pressedSeconds(down: 100.0, up: 100.12, now: 100.72)))
+        XCTAssertTrue(TripBookshelf.releaseOpens(heldSeconds: TripBookshelf.pressedSeconds(down: 100.0, up: 100.12, now: 100.72),
+                                                 travelled: 2), "すぐ離した指が、遅れて始まった押さえで開かない")
+        // 離した時刻がまだ無ければ、いままで
+        XCTAssertEqual(TripBookshelf.pressedSeconds(down: 100.0, up: nil, now: 100.4), 0.4, accuracy: 0.0001)
+        XCTAssertEqual(TripBookshelf.pressedSeconds(down: 100.0, up: 99.0, now: 100.4), 0, "負の秒")
+        let catcher = try source("Features/Trips/SpineSlideCatcher.swift")
+        XCTAssertTrue(catcher.contains("let held = recognizer.pressedSeconds"))
+        XCTAssertTrue(catcher.contains("let pressed = hold.pressedSeconds"))
+        XCTAssertFalse(catcher.contains("CACurrentMediaTime() - touchDownTime"), "処理した時刻で押した時間を測っている")
+        XCTAssertTrue(catcher.contains("downStamp = touch.timestamp"))
+    }
+
+    /// 🔴 取り消された開く・閉じる仕事は、先へ進まず（一冊の頁へ移らない）、新しい仕事の印（`task`）を消さない（Mac run 2228）
+    func testCancelledStageWorkStops() throws {
+        let stage = try source("Features/Trips/TripBookStage.swift")
+        let run = try declaration("private func run(_ work:", in: stage)
+        XCTAssertTrue(run.contains("if self.taskNumber == number { self.task = nil }"), "古い仕事が新しい仕事の印を消す")
+        XCTAssertTrue(run.contains("return self.taskNumber == number && !Task.isCancelled"))
+        let open = try declaration("    func open(_ book: TripBookshelf.Book, holds: Bool = false", in: stage)
+        let push = try XCTUnwrap(open.range(of: "push()"))
+        let guardBefore = try XCTUnwrap(open.range(of: "guard isCurrent(), !holds else { return }"))
+        XCTAssertLessThan(guardBefore.lowerBound, push.lowerBound, "取り消された後も一冊の頁へ移る")
+        for phase in ["\"shelved\"", "\"cover\"", "\"spread\"", "\"pushed\"", "\"closing\"", "\"idle\""] {
+            XCTAssertTrue(stage.contains("notePhase(\(phase))"), "段階 \(phase) を事実取りに出していない")
+        }
+        let line = TripBookshelf.probeLine(began: nil, moved: nil, ended: nil, travelled: 0, cancels: 0, opened: nil, decided: nil,
+                                           pressed: 0.12, stage: "spread")
+        XCTAssertTrue(line.hasSuffix(";pressed=120;stage=spread"), line)
     }
 }

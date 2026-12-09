@@ -38,11 +38,13 @@ final class SpineSlideProbe: ObservableObject {
     var lifted: Int?, target: Int?
     var opening: String?, blocked: String?, presented: String?
     var skipped = 0, liftBlocked = 0
+    /// 押していた秒（指の時刻の差）と、本を開く段階（背 → 表紙 → 見開き → 頁・`BookStageModel`）（Mac run 2228）
+    var pressed: Double?, stage: String?
 
     func touchDown(_ time: Double) {
         down = time
         began = nil; moved = nil; ended = nil; travelled = 0; opened = nil; decided = nil
-        lifted = nil; target = nil; opening = nil; blocked = nil
+        lifted = nil; target = nil; opening = nil; blocked = nil; pressed = nil
         received += 1
         publish()
     }
@@ -58,7 +60,8 @@ final class SpineSlideProbe: ObservableObject {
         value = TripBookshelf.probeLine(began: began, moved: moved, ended: ended, travelled: travelled, cancels: cancels,
                                         opened: opened, decided: decided, received: received, failed: failed,
                                         tapped: tapped, others: others, lifted: lifted, target: target, opening: opening,
-                                        blocked: blocked, presented: presented, skipped: skipped, liftBlocked: liftBlocked)
+                                        blocked: blocked, presented: presented, skipped: skipped, liftBlocked: liftBlocked,
+                                        pressed: pressed, stage: stage)
     }
 }
 
@@ -124,6 +127,10 @@ final class SpineHoldRecognizer: UIGestureRecognizer {
     private var startTime: CFTimeInterval = 0
     private(set) var travelled: Double = 0
     private var timer: Timer?
+    /// 指が触れた時刻と離した時刻（`UITouch.timestamp`・処理した時刻ではない）。次の指が触れるまで残す
+    /// （すぐ押しの部品 `tap` は、この部品が「始まらない」と決まった後に動くので、`reset` で消すと読めない）
+    private(set) var downStamp: TimeInterval = 0
+    private(set) var upStamp: TimeInterval?
     /// 始まらずに終わった（送り・払いの指、すぐ離した指）
     var onFail: (() -> Void)?
 
@@ -133,6 +140,8 @@ final class SpineHoldRecognizer: UIGestureRecognizer {
         }
         start = touch.location(in: nil)
         startTime = CACurrentMediaTime()
+        downStamp = touch.timestamp
+        upStamp = nil
         travelled = 0
         timer?.invalidate()
         timer = Timer.scheduledTimer(withTimeInterval: TripBookshelf.holdSeconds, repeats: false) { [weak self] _ in
@@ -162,6 +171,7 @@ final class SpineHoldRecognizer: UIGestureRecognizer {
     }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
+        upStamp = touches.first?.timestamp
         switch state {
         case .began, .changed: state = .ended
         default: fail()
@@ -169,6 +179,7 @@ final class SpineHoldRecognizer: UIGestureRecognizer {
     }
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
+        upStamp = touches.first?.timestamp
         switch state {
         case .began, .changed: state = .cancelled
         default: fail()
@@ -187,6 +198,11 @@ final class SpineHoldRecognizer: UIGestureRecognizer {
         timer?.invalidate()
         timer = nil
         travelled = 0
+    }
+
+    /// 押していた秒（指の時刻の差・`TripBookshelf.pressedSeconds`）
+    var pressedSeconds: Double {
+        TripBookshelf.pressedSeconds(down: downStamp, up: upStamp, now: ProcessInfo.processInfo.systemUptime)
     }
 
     /// ほかの身振り（長押しのメニュー・SwiftUI の押し）に止められない。縦の送り・札の横の払いとの順は、受け手の決まり（delegate）で決める
@@ -236,7 +252,7 @@ struct SpineSlideHost: UIViewRepresentable {
         private var holdStart: CGPoint = .zero
         /// 押さえ始めてから動いた量の最大（長押しのメニューに譲るかを見る・`yieldsToMenu`）
         private var travelled: Double = 0
-        /// 指が触れた時刻（すぐ押して離したかを見る・`tapOpens`）
+        /// 指が触れた時刻（事実取りの起点だけ。開くかは指の時刻の差 `hold.pressedSeconds` で決める）
         private var touchDownTime: CFTimeInterval = 0
 
         private lazy var hold: SpineHoldRecognizer = {
@@ -314,8 +330,9 @@ struct SpineSlideHost: UIViewRepresentable {
                 handlers.onLift(slide.lifted)
                 note { $0.target = self.slide.lifted }
             case .ended:
-                // 開くかは離した時に決める: ずらしたか、メニューの時間より前に離したか（時計で取り消さない・Mac の回 1798）
-                let held = CACurrentMediaTime() - touchDownTime
+                // 開くかは離した時に決める: ずらしたか、メニューの時間より前に離したか（時計で取り消さない・Mac の回 1798）。
+                // 押していた秒は指の時刻の差（処理が遅れても長押しと数えない・Mac run 2228）
+                let held = recognizer.pressedSeconds
                 let decided = TripBookshelf.releaseOpens(heldSeconds: held, travelled: travelled)
                 let opens = decided ? slide.opens : nil
                 note { probe in
@@ -323,6 +340,8 @@ struct SpineSlideHost: UIViewRepresentable {
                     probe.travelled = self.travelled
                     probe.opened = opens
                     probe.decided = decided
+                    probe.pressed = held
+                    if !decided { probe.blocked = "heldTooLong" }
                 }
                 reset()
                 if let opens { handlers.onOpen(opens) }
@@ -360,9 +379,16 @@ struct SpineSlideHost: UIViewRepresentable {
         }
 
         @objc private func handleTap(_ recognizer: UITapGestureRecognizer) {
-            if recognizer.state == .ended { note { $0.tapped += 1 } }
-            guard recognizer.state == .ended, let handlers, let index = target(recognizer),
-                  TripBookshelf.tapOpens(pressedSeconds: CACurrentMediaTime() - touchDownTime) else { return }
+            guard recognizer.state == .ended else { return }
+            // 押していた秒は指の時刻の差（処理が遅れても、すぐ押した指を長い押しと数えない・Mac run 2228）
+            let pressed = hold.pressedSeconds
+            let opens = TripBookshelf.tapOpens(pressedSeconds: pressed)
+            note { probe in
+                probe.tapped += 1
+                probe.pressed = pressed
+                if !opens { probe.blocked = "tapTooLong" }
+            }
+            guard let handlers, let index = target(recognizer), opens else { return }
             handlers.onOpen(index)
         }
 

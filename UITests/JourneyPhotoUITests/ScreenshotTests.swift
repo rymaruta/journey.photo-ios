@@ -6605,7 +6605,8 @@ final class ScreenshotTests: JPUITestCase {
 
     /// **背表紙を押して本が開いたとき**: 開き切った一冊。左へ払って次の日へめくる。「戻る」で棚へ閉じる
     func testCapturesTripBookOpened() {
-        let app = launchTrunk(["-JPPreviewTripShelf", "many"])
+        // `-JPPreviewPullProbe`: 押した時間・開こうとした本・止めた理由・開く段階（`trips.slide.probe`・Mac run 2228 の3回目の外れの事実取り）
+        let app = launchTrunk(["-JPPreviewTripShelf", "many", "-JPPreviewPullProbe", "YES"])
         guard openTripShelf(app) else { return XCTFail("旅の記録のタブを開けない") }
         let spine = app.descendants(matching: .any)["trips.book"].firstMatch
         guard spine.waitForExistence(timeout: 20) else { return XCTFail("背表紙が無い") }
@@ -6619,7 +6620,8 @@ final class ScreenshotTests: JPUITestCase {
         spine.tap()
         // 開く動きは約 0.4 秒（表紙が大きくなる → 見開き）のあと一冊の頁へ広がる。開き切ってから撮る
         let share = app.buttons["trips.share"].firstMatch
-        guard share.waitForExistence(timeout: 15) else { return XCTFail("背表紙を押しても一冊が開かない") }
+        guard share.waitForExistence(timeout: 15) else { return XCTFail("背表紙を押しても一冊が開かない: \(shelfOpenFacts(app))") }
+        print("measured shelfTap \(shelfOpenFacts(app))")
         Thread.sleep(forTimeInterval: 2)
         shoot(app, "34d-旅の一冊（本が開いた）")
         // 表紙を読んでいる所で左へ払うと、1日目の見出しが画面の上へ来る（日がめくれた）
@@ -6698,19 +6700,7 @@ final class ScreenshotTests: JPUITestCase {
         let share = app.buttons["trips.share"].firstMatch
         let opened = share.waitForExistence(timeout: 15)
         print("measured shelfSlide probe=\(slideProbe())")
-        // 落ちたときの値（Mac run 2226・2回目の外れ）: 押さえが始まったか（began）、押さえた背（lifted）、ずらした先（target）、
-        // 離して開こうとした本（opening）、止めた理由（blocked）、開く先に入った本（presented）
-        func facts() -> String {
-            let line = slideProbe()
-            func field(_ key: String) -> String {
-                line.split(separator: ";").first { $0.hasPrefix("\(key)=") }.map { String($0.dropFirst(key.count + 1)) } ?? "?"
-            }
-            return "押さえの始まり=\(field("began"))ms 押さえた背=\(field("lifted")) ずらした先=\(field("target"))"
-                + " 開こうとした本=\(field("opening")) 止めた理由=\(field("blocked")) 開く先=\(field("presented"))"
-                + " 受けた指=\(field("received")) 流れていて受けなかった指=\(field("skipped")) 浮かせるのを止めた=\(field("liftBlocked"))"
-                + "（probe=\(line)）"
-        }
-        guard opened else { return XCTFail("押さえてずらして離しても一冊が開かない: \(facts())") }
+        guard opened else { return XCTFail("押さえてずらして離しても一冊が開かない: \(shelfOpenFacts(app))") }
         if firstTitle != secondTitle {
             let bar = app.navigationBars.firstMatch
             XCTAssertTrue(bar.staticTexts[secondTitle].firstMatch.waitForExistence(timeout: 5)
@@ -6720,6 +6710,21 @@ final class ScreenshotTests: JPUITestCase {
         }
         Thread.sleep(forTimeInterval: 1)
         shoot(app, "Ergo1125-旅の一冊（ずらして隣を開いた）")
+    }
+
+    /// 本を開く道の事実取り（`trips.slide.probe`・`-JPPreviewPullProbe YES` のときだけ）を、落ちたときの文にする（Mac run 2226・2228）。
+    /// 押さえの始まり（began）、押していた時間（指の時刻の差 pressed）、押さえた背（lifted）、ずらした先（target）、
+    /// 開こうとした本（opening）、止めた理由（blocked）、開く段階（stage: shelved → cover → spread → pushed）、開く先に入った本（presented）
+    private func shelfOpenFacts(_ app: XCUIApplication) -> String {
+        let element = app.descendants(matching: .any)["trips.slide.probe"].firstMatch
+        let line = (element.exists ? element.value as? String : nil) ?? "-"
+        func field(_ key: String) -> String {
+            line.split(separator: ";").first { $0.hasPrefix("\(key)=") }.map { String($0.dropFirst(key.count + 1)) } ?? "?"
+        }
+        return "押さえの始まり=\(field("began"))ms 押していた時間=\(field("pressed"))ms 押さえた背=\(field("lifted"))"
+            + " ずらした先=\(field("target")) 開こうとした本=\(field("opening")) 止めた理由=\(field("blocked"))"
+            + " 開く段階=\(field("stage")) 開く先=\(field("presented")) 受けた指=\(field("received")) すぐ押し=\(field("tapped"))"
+            + " 流れていて受けなかった指=\(field("skipped")) 浮かせるのを止めた=\(field("liftBlocked"))（probe=\(line)）"
     }
 
     /// 旅の記録のタブを選ぶ（マイページ → 旅の記録）

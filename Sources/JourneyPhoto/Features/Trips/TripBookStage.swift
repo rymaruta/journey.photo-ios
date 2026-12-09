@@ -313,6 +313,29 @@ final class BookStageModel: ObservableObject {
     var shelfWidth: CGFloat = 390
 
     private var task: Task<Void, Never>?
+    /// 仕事の番号（取り消された古い仕事が、新しい仕事の `task` を消さない・2026-12-09 Mac run 2228）
+    private var taskNumber = 0
+
+    /// いまの仕事を始める（前の仕事は取り消す）。仕事が終わったら、まだ自分がいまの仕事のときだけ `task` を空ける
+    private func run(_ work: @escaping @MainActor (BookStageModel, _ isCurrent: @escaping @MainActor () -> Bool) async -> Void) {
+        task?.cancel()
+        taskNumber += 1
+        let number = taskNumber
+        task = Task { [weak self] in
+            guard let self else { return }
+            let isCurrent: @MainActor () -> Bool = { [weak self] in
+                guard let self else { return false }
+                return self.taskNumber == number && !Task.isCancelled
+            }
+            await work(self, isCurrent)
+            if self.taskNumber == number { self.task = nil }
+        }
+    }
+
+    /// 段階を事実取りに書く（UI テストだけ）
+    private func notePhase(_ name: String) {
+        SpineSlideProbe.note { $0.stage = name }
+    }
 
     /// 動いている間（開く・閉じる）。この間は背表紙を押しても何もしない
     var isBusy: Bool { task != nil }
@@ -350,43 +373,56 @@ final class BookStageModel: ObservableObject {
                 self.stage?.thumbs = BookCoverCache.pageThumbs(for: book)
             }
         }
-        task = Task { [weak self] in
-            // 背の所で1度描いてから動かす
+        notePhase("shelved")
+        run { model, isCurrent in
+            // 背の所で1度描いてから動かす。取り消された（閉じた・棚を離れた）ら、どの段階でも先へ進まない
             try? await Task.sleep(nanoseconds: 16_000_000)
-            guard let self, !Task.isCancelled else { return }
+            guard isCurrent() else { return }
             withAnimation(.timingCurve(0.2, 0.8, 0.2, 1, duration: TripBookMotion.coverGrowDuration)) {
-                self.stage?.phase = .cover
+                model.stage?.phase = .cover
             }
+            model.notePhase("cover")
             try? await Task.sleep(nanoseconds: Self.ns(TripBookMotion.spreadAt))
+            guard isCurrent() else { return }
             withAnimation(.timingCurve(0.2, 0.8, 0.2, 1, duration: TripBookMotion.spreadDuration)) {
-                self.stage?.phase = .spread
+                model.stage?.phase = .spread
             }
+            model.notePhase("spread")
             try? await Task.sleep(nanoseconds: Self.ns(TripBookMotion.openTotal - TripBookMotion.spreadAt))
-            guard !holds else { self.task = nil; return }
+            guard isCurrent(), !holds else { return }
             push()
+            model.notePhase("pushed")
             // 頁が広がり切るまでは押しを受けない（`TripBookOpening` も頁の側で止める）
             try? await Task.sleep(nanoseconds: Self.ns(TripBookMotion.settleDuration))
-            self.task = nil
         }
     }
 
     /// 一冊の頁が閉じた（「戻る」・下へ引いた）。見開きが表紙に替わり、表紙が背の所へ小さくなる。帰り着いたら `arrived`
     func close(arrived: @escaping () -> Void) {
-        task?.cancel()
-        guard stage != nil else { task = nil; hider.hide(nil); arrived(); return }
-        task = Task { [weak self] in
-            guard let self else { return }
+        guard stage != nil else {
+            task?.cancel()
+            task = nil
+            taskNumber += 1
+            hider.hide(nil)
+            notePhase("idle")
+            arrived()
+            return
+        }
+        notePhase("closing")
+        run { model, isCurrent in
             withAnimation(.easeOut(duration: TripBookMotion.spreadBackDuration)) {
-                self.stage?.phase = .cover
+                model.stage?.phase = .cover
             }
             try? await Task.sleep(nanoseconds: Self.ns(TripBookMotion.spreadBackDuration))
+            guard isCurrent() else { return }
             withAnimation(.timingCurve(0.4, 0, 0.6, 1, duration: TripBookMotion.coverShrinkDuration)) {
-                self.stage?.phase = .shelved
+                model.stage?.phase = .shelved
             }
             try? await Task.sleep(nanoseconds: Self.ns(TripBookMotion.coverShrinkDuration))
-            self.stage = nil
-            self.hider.hide(nil)
-            self.task = nil
+            guard isCurrent() else { return }
+            model.stage = nil
+            model.hider.hide(nil)
+            model.notePhase("idle")
             arrived()
         }
     }
@@ -395,8 +431,10 @@ final class BookStageModel: ObservableObject {
     func reset() {
         task?.cancel()
         task = nil
+        taskNumber += 1
         stage = nil
         hider.hide(nil)
+        notePhase("idle")
     }
 
     private static func ns(_ seconds: Double) -> UInt64 { UInt64(max(0, seconds) * 1_000_000_000) }

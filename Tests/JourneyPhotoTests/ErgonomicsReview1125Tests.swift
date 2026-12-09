@@ -304,7 +304,7 @@ final class ErgonomicsReview1125Tests: XCTestCase {
         let catcher = try source("Features/Trips/SpineSlideCatcher.swift")
         XCTAssertFalse(catcher.contains("DispatchWorkItem"), "押さえを時計で取り消している（ずらし始めの指まで取り消す）")
         XCTAssertTrue(catcher.contains("let decided = TripBookshelf.releaseOpens(heldSeconds: held, travelled: travelled)"))
-        XCTAssertTrue(catcher.contains("TripBookshelf.tapOpens(pressedSeconds: CACurrentMediaTime() - touchDownTime)"))
+        XCTAssertTrue(catcher.contains("let opens = TripBookshelf.tapOpens(pressedSeconds: pressed)"))
         // 取り消し・失敗・離した・外したのどれでも、状態を初めに戻す（戻らずに押せなくなった）
         let cancel = try XCTUnwrap(catcher.range(of: "private func cancel(_ recognizer: UIGestureRecognizer) {"))
         XCTAssertTrue(String(catcher[cancel.lowerBound...].prefix(400)).contains("reset()"), "取り消したときに状態を戻していない")
@@ -312,7 +312,7 @@ final class ErgonomicsReview1125Tests: XCTestCase {
         // 事実取りの1行（UI テストが落ちたときに読む）
         XCTAssertEqual(TripBookshelf.probeLine(began: 0.28, moved: 0.46, ended: 0.76, travelled: 39, cancels: 0, opened: 1, decided: true),
                        "began=280;moved=460;ended=760;travelled=39;cancels=0;opened=1;opens=1;received=0;failed=0;tapped=0;others="
-                       + ";lifted=-;target=-;opening=-;blocked=-;presented=-;skipped=0;liftBlocked=0")
+                       + ";lifted=-;target=-;opening=-;blocked=-;presented=-;skipped=0;liftBlocked=0;pressed=-;stage=-")
     }
 
     /// 止めて離した指: 1pt 未満の揺れを動きに数えない（止めていた時間を 0 に戻して、古い速さを足さない）

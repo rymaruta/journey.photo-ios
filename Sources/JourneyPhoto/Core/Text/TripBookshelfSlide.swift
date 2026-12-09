@@ -32,6 +32,13 @@ extension TripBookshelf {
     /// 時計で取り消すのをやめ、**離した時に**「どれだけ押していたか」と「ずらしたか」で決める（`releaseOpens`）。メニューの約 0.5 秒にそろえる
     static let menuSeconds: Double = 0.5
 
+    /// 押していた秒。**指が触れた時刻と離した時刻（`UITouch.timestamp`）の差**で測る（2026-12-09 判断・Mac run 2228）。
+    /// 前は、身振りを処理した時刻（`CACurrentMediaTime()`）で測っていたので、棚が出た直後などで主の糸が重いと処理が遅れ、
+    /// すぐ押して離した指を長押しと数えて開かなかった（Tap は届いたのに一冊が開かない）。離した時刻がまだ無ければ `now` まで
+    static func pressedSeconds(down: Double, up: Double?, now: Double) -> Double {
+        max(0, (up ?? now) - down)
+    }
+
     /// 押さえて離した時に開くか: ずらした（`holdSlop` より動いた）か、メニューの時間より前に離した
     static func releaseOpens(heldSeconds: Double, travelled: Double) -> Bool {
         travelled > holdSlop || heldSeconds < menuSeconds
@@ -50,7 +57,8 @@ extension TripBookshelf {
     static func probeLine(began: Double?, moved: Double?, ended: Double?, travelled: Double, cancels: Int,
                           opened: Int?, decided: Bool?, received: Int = 0, failed: Int = 0, tapped: Int = 0,
                           others: [String] = [], lifted: Int? = nil, target: Int? = nil, opening: String? = nil,
-                          blocked: String? = nil, presented: String? = nil, skipped: Int = 0, liftBlocked: Int = 0) -> String {
+                          blocked: String? = nil, presented: String? = nil, skipped: Int = 0, liftBlocked: Int = 0,
+                          pressed: Double? = nil, stage: String? = nil) -> String {
         func ms(_ v: Double?) -> String { v.map { String(Int(($0 * 1000).rounded())) } ?? "-" }
         let decision = decided.map { $0 ? "1" : "0" } ?? "-"
         return "began=\(ms(began));moved=\(ms(moved));ended=\(ms(ended));travelled=\(Int(travelled.rounded()))"
@@ -59,6 +67,7 @@ extension TripBookshelf {
             + ";lifted=\(lifted.map(String.init) ?? "-");target=\(target.map(String.init) ?? "-")"
             + ";opening=\(opening ?? "-");blocked=\(blocked ?? "-");presented=\(presented ?? "-")"
             + ";skipped=\(skipped);liftBlocked=\(liftBlocked)"
+            + ";pressed=\(ms(pressed));stage=\(stage ?? "-")"
     }
 
     /// UI テストの事実取りの1行（`ShelfBuildProbe`）: いま組まれている背の数、組んだ回数の合計、控えに持つ背の絵の数
