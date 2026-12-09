@@ -6561,6 +6561,9 @@ final class ScreenshotTests: JPUITestCase {
             return spines.allElementsBoundByIndex.filter { $0.frame.intersects(screen) && $0.frame.height > 1 }.count
         }
         let total = 80, artLimit = 60
+        // 本棚が出てから2秒の主の糸の塞がり（Mac run 2236 で、押さえの時計が 0.4〜0.9 秒遅れた）
+        Thread.sleep(forTimeInterval: 2)
+        print("measured shelfStall stall=\(number("stall").map(String.init) ?? "-")ms")
         // 開いた直後: 見えている背に、前後の3段（1段は 7冊ほど）
         Thread.sleep(forTimeInterval: 2)
         let first = number("alive"), shown = visible()
@@ -6685,6 +6688,7 @@ final class ScreenshotTests: JPUITestCase {
             Thread.sleep(forTimeInterval: 1)
         }
         print("measured shelfMenu probe=\(slideProbe())")
+        print("measured shelfMenu \(shelfOpenFacts(app))")
         XCTAssertFalse(app.buttons["trips.share"].firstMatch.exists, "長押しのメニューを閉じたら本が開いた（probe=\(slideProbe())）")
         guard first.isHittable, second.isHittable else { return XCTFail("メニューを閉じた後に背表紙を押せない") }
         print("measured shelfSlide first=\(first.frame) \(firstTitle) second=\(second.frame) \(secondTitle)")
@@ -6733,7 +6737,8 @@ final class ScreenshotTests: JPUITestCase {
             + " 開く段階=\(field("stage")) 開く先=\(field("presented")) 受けた指=\(field("received")) すぐ押し=\(field("tapped"))"
             + " 流れていて受けなかった指=\(field("skipped")) 浮かせるのを止めた=\(field("liftBlocked"))"
             // 長押しのメニューがまだ出ていると、背に指が届かない（ずらす試験はメニューを出して閉じてからずらす）
-            + " 長押しのメニュー=\(app.buttons["開く"].exists ? "出ている" : "無い")（probe=\(line)）"
+            + " 長押しのメニュー=\(app.buttons["開く"].exists ? "出ている" : "無い")"
+            + " 本棚が出てからの主の糸の塞がり=\(field("stall"))ms（probe=\(line)）"
     }
 
     /// 旅の記録のタブを選ぶ（マイページ → 旅の記録）

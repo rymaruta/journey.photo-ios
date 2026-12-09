@@ -84,8 +84,14 @@ extension TripBookshelf {
     }
 
     /// UI テストの事実取りの1行（`ShelfBuildProbe`）: いま組まれている背の数、組んだ回数の合計、控えに持つ背の絵の数
-    static func buildProbeLine(alive: Int, built: Int, arts: Int) -> String {
-        "alive=\(alive);built=\(built);arts=\(arts)"
+    /// `stall` は、本棚が出てから2秒のあいだに主の糸がいちばん長く塞がった ms（2026-12-09・Mac run 2236）
+    static func buildProbeLine(alive: Int, built: Int, arts: Int, stall: Int = 0) -> String {
+        "alive=\(alive);built=\(built);arts=\(arts);stall=\(stall)"
+    }
+
+    /// 主の糸の小さな時計（`interval` 秒ごとに起きる）が、前に起きてから `gap` 秒たって起きた。予定より遅れた ms（0 以上）
+    static func stallMilliseconds(gap: Double, interval: Double) -> Int {
+        max(0, Int(((gap - interval) * 1000).rounded()))
     }
 
     /// 事実取りの1行から、名前 `key`（alive・built・arts）の数（読めなければ nil）

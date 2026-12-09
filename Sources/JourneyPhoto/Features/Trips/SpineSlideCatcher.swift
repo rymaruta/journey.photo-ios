@@ -80,7 +80,8 @@ struct ShelfProbeView: View {
             .frame(width: 2, height: 2)
             .allowsHitTesting(false)
             .accessibilityIdentifier(SpineSlideProbe.identifier)
-            .accessibilityValue(slide.value + ";" + TripBookshelf.buildProbeLine(alive: build.alive, built: build.built, arts: build.arts))
+            .accessibilityValue(slide.value + ";" + TripBookshelf.buildProbeLine(alive: build.alive, built: build.built, arts: build.arts,
+                                                                                 stall: build.stall))
     }
 }
 

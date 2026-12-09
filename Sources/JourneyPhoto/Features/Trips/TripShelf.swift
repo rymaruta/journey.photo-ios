@@ -141,6 +141,8 @@ struct TripBookshelfView<Opened: View>: View {
             guard old != nil, new == nil else { return }
             stage.close {}
         }
+        // UI テストの事実取り: 本棚が出てから2秒の、主の糸のいちばん長い塞がり（`ShelfBuildProbe.watchStalls`・Mac run 2236）
+        .onAppear { if PreviewSession.pullProbe { ShelfBuildProbe.shared.watchStalls() } }
         .onDisappear {
             lifter.lift(nil)
             if presented == nil { stage.reset() }
@@ -390,7 +392,30 @@ final class ShelfBuildProbe: ObservableObject {
     static let shared = ShelfBuildProbe()
     @Published private(set) var alive = 0
     @Published private(set) var arts = 0
+    /// 本棚が出てから2秒のあいだに、主の糸がいちばん長く塞がった ms（`watchStalls`）
+    @Published private(set) var stall = 0
     private(set) var built = 0
+    private var watching: Task<Void, Never>?
+
+    /// 主の糸の小さな時計（16ms ごと）で、本棚が出てから `seconds` 秒のあいだの、いちばん長い塞がりを測る。
+    /// 決まった時間で必ず終わる（タイマーを残さない）
+    func watchStalls(for seconds: Double = 2) {
+        watching?.cancel()
+        stall = 0
+        let interval = 0.016
+        watching = Task { @MainActor [weak self] in
+            var last = ProcessInfo.processInfo.systemUptime
+            let end = last + seconds
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: UInt64(interval * 1_000_000_000))
+                let now = ProcessInfo.processInfo.systemUptime
+                guard let self else { return }
+                self.stall = max(self.stall, TripBookshelf.stallMilliseconds(gap: now - last, interval: interval))
+                last = now
+                if now >= end { break }
+            }
+        }
+    }
 
     func noteArts(_ count: Int) { arts = count }
 

@@ -75,6 +75,27 @@ struct PrefectureResolver: Equatable {
         return nil
     }
 
+    /// 写真の並びの県（`prefecture(of:)` と同じ答え）。**同じ撮影地の文字は1度だけ調べる**（旅の写真は同じ撮影地が続く・
+    /// 2026-12-09 旅の本棚が出た直後に主の糸が塞がった・Mac run 2236）
+    func prefectures(of photos: [Photo]) -> [String?] {
+        var byText: [String: String?] = [:]
+        return photos.map { photo in
+            if let id = photo.spotId, let byId = spotPrefectures[id] { return byId }
+            if let location = photo.location {
+                let found: String?
+                if let kept = byText[location] {
+                    found = kept
+                } else {
+                    found = Self.prefecture(inText: location)
+                    byText[location] = .some(found)
+                }
+                if let found { return found }
+            }
+            if let c = photo.coords { return nearestPrefecture(to: c) }
+            return nil
+        }
+    }
+
     /// サーバーの `isCountablePhoto`
     static func isCountable(_ photo: Photo) -> Bool {
         !photo.src.isEmpty && photo.published != false
@@ -119,15 +140,16 @@ struct PrefectureResolver: Equatable {
         // ① 正式名（いちばん前）
         if let official = RegionList.prefecture(inText: text) { return official }
         // ② 短い名。「東京都」の中の「京都」は当てない
+        // 2026-12-09 判断（旅の本棚が出た直後に主の糸が 0.4〜0.9 秒塞がった・Mac run 2236）: 名前ごと・位置ごとに `Array(...)` を
+        // 作って比べていた（手元の Debug で 345枚に 115ms）。文字の並びは1回だけ作り（`shortNameChars`）、切り出しを作らずに比べる。答えは同じ
         let chars = Array(text)
         var shortBest: (offset: Int, name: String)?
-        for name in RegionList.prefectures {
-            let short = Array(shortName(name))
+        for (name, short) in shortNameChars {
             guard !short.isEmpty, chars.count >= short.count else { continue }
             var i = 0
             while i + short.count <= chars.count {
-                if Array(chars[i..<(i + short.count)]) == short {
-                    let insideTokyo = short == Array("京都") && i > 0 && chars[i - 1] == "東"
+                if chars[i..<(i + short.count)].elementsEqual(short) {
+                    let insideTokyo = short == kyotoChars && i > 0 && chars[i - 1] == "東"
                     if !insideTokyo {
                         if shortBest == nil || i < shortBest!.offset { shortBest = (i, name) }
                         break
@@ -140,11 +162,10 @@ struct PrefectureResolver: Equatable {
         // ③ 英語（単語として・小文字で）。"Kyoto"・"Miyagi Prefecture"。サーバーと同じく長音の記号は落とさない
         let letters = Array(text.lowercased())
         var englishBest: (offset: Int, name: String)?
-        for (index, en) in ShareCardMap.englishPrefectures.enumerated() {
-            let word = Array(en.lowercased())
+        for (index, word) in englishWords.enumerated() {
             var i = 0
             while i + word.count <= letters.count {
-                if Array(letters[i..<(i + word.count)]) == word {
+                if letters[i..<(i + word.count)].elementsEqual(word) {
                     let beforeOK = i == 0 || !isAsciiLetter(letters[i - 1])
                     let afterOK = i + word.count == letters.count || !isAsciiLetter(letters[i + word.count])
                     if beforeOK && afterOK {
@@ -157,6 +178,13 @@ struct PrefectureResolver: Equatable {
         }
         return englishBest?.name
     }
+
+    /// 県の短い名の文字の並び（1度だけ作る・JIS の順）
+    private static let shortNameChars: [(name: String, short: [Character])] =
+        RegionList.prefectures.map { ($0, Array(shortName($0))) }
+    private static let kyotoChars = Array("京都")
+    /// 英語の県名の小文字の並び（1度だけ作る・`ShareCardMap.englishPrefectures` と同じ順）
+    private static let englishWords: [[Character]] = ShareCardMap.englishPrefectures.map { Array($0.lowercased()) }
 
     private static func isAsciiLetter(_ c: Character) -> Bool {
         guard let v = c.asciiValue else { return false }

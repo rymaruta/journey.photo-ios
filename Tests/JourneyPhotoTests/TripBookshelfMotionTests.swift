@@ -276,8 +276,12 @@ final class TripBookshelfMotionTests: XCTestCase, TripShelfFixture {
 
     /// 🔴 見えている段だけ組む: 事実取りの1行の書き方と読み方（UI テスト `testPhotobookShelfBuildsOnlyVisibleRows` が使う）
     func testBuildProbeLine() throws {
-        let line = TripBookshelf.buildProbeLine(alive: 12, built: 30, arts: 25)
-        XCTAssertEqual(line, "alive=12;built=30;arts=25")
+        let line = TripBookshelf.buildProbeLine(alive: 12, built: 30, arts: 25, stall: 420)
+        XCTAssertEqual(line, "alive=12;built=30;arts=25;stall=420")
+        XCTAssertEqual(TripBookshelf.probeNumber("stall", in: line), 420)
+        // 主の糸の塞がり: 16ms ごとの時計が 0.5 秒たって起きたら 484ms。予定どおりなら 0
+        XCTAssertEqual(TripBookshelf.stallMilliseconds(gap: 0.5, interval: 0.016), 484)
+        XCTAssertEqual(TripBookshelf.stallMilliseconds(gap: 0.010, interval: 0.016), 0)
         XCTAssertEqual(TripBookshelf.probeNumber("alive", in: line), 12)
         XCTAssertEqual(TripBookshelf.probeNumber("arts", in: line), 25)
         XCTAssertNil(TripBookshelf.probeNumber("alive", in: "-"))

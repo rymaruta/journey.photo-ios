@@ -189,8 +189,18 @@ enum TripBookshelf {
     static func spineCountry(_ texts: [String?]) -> String? {
         var totals: [String: Int] = [:]
         var order: [String] = []
+        // 同じ撮影地の文字は1度だけ調べる（旅の写真は同じ撮影地が続く・2026-12-09 本棚が出た直後の主の糸の塞がり）
+        var known: [String: String?] = [:]
         for text in texts {
-            guard let text, let name = VisitedCountries.country(in: text), name != "日本" else { continue }
+            guard let text else { continue }
+            let found: String?
+            if let kept = known[text] {
+                found = kept
+            } else {
+                found = VisitedCountries.country(in: text)
+                known[text] = .some(found)
+            }
+            guard let name = found, name != "日本" else { continue }
             if totals[name] == nil { order.append(name) }
             totals[name, default: 0] += 1
         }
@@ -203,7 +213,7 @@ enum TripBookshelf {
 
     /// 投稿した旅の県: 写真1枚ずつの県（撮影地の文字 → 座標・`PrefectureResolver.prefecture(of:)`）で多い方
     static func spinePrefecture(of trip: TripBook.Trip, resolver: PrefectureResolver) -> String? {
-        spinePrefecture(trip.photos.map { (resolver.prefecture(of: $0), 1) })
+        spinePrefecture(resolver.prefectures(of: trip.photos).map { ($0, 1) })
     }
 
     /// 端末の旅の県: 日ごとの代表点の県を、その日の写真の枚数で重みづけて多い方（写真1枚ずつ引くと重い）。

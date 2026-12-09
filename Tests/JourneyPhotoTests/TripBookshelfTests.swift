@@ -244,4 +244,21 @@ final class TripBookshelfTests: XCTestCase, TripShelfFixture {
     }
 
     // MARK: - 日のページを左右でめくる
+
+    /// 🔴 背の県を写真の並びで引く（同じ撮影地の文字は1度だけ調べる・2026-12-09 本棚が出た直後の主の糸の塞がり）。
+    /// 答えは1枚ずつ引いたのと同じ
+    func testPrefecturesOfPhotosMatchOneByOne() throws {
+        let photos = [try located("a", location: "兼六園", lat: 36.562, lng: 136.662),
+                      try located("b", location: "新潟県新潟市", lat: nil, lng: nil),
+                      try located("c", location: "兼六園", lat: 37.92, lng: 139.04),
+                      try located("d", location: "Sapporo, Hokkaido", lat: nil, lng: nil),
+                      try located("e", location: "東京都千代田区", lat: nil, lng: nil),
+                      try located("f", location: nil, lat: 31.6, lng: 130.56),
+                      try located("g", location: "ひがし茶屋街", lat: nil, lng: nil)]
+        XCTAssertEqual(resolver.prefectures(of: photos), photos.map { resolver.prefecture(of: $0) })
+        XCTAssertEqual(PrefectureResolver.prefecture(inText: "東京都の京都料理"), "東京都", "東京都の中の京都を当てた")
+        XCTAssertEqual(PrefectureResolver.prefecture(inText: "京都の夜"), "京都府")
+        XCTAssertEqual(PrefectureResolver.prefecture(inText: "Miyagi Prefecture"), "宮城県")
+        XCTAssertEqual(TripBookshelf.spineCountry(["Paris, France", "Paris, France", "London, United Kingdom"]), "フランス")
+    }
 }
