@@ -507,6 +507,9 @@ struct TripBookColophon: View {
         } action: { near in
             reading?.end(near: near)
         }
+        // 2026-12-09 判断（Mac run 2249）: 入れ物にだけ識別子を付ける。`.contain` が無いと、識別子が中のボタンにまで
+        // 移り「棚に戻る」「前と次の一冊」が `trips.colophon` になって見つからなかった
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("trips.colophon")
     }
 
