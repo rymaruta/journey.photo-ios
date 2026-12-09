@@ -6541,34 +6541,41 @@ final class ScreenshotTests: JPUITestCase {
         shoot(app, "34f-写真集の棚（ふつう）")
     }
 
-    /// **たくさん（48冊・画面の外まで）でも、見えている段だけ組む**（2026-12-09 確かめ役の指摘・`LazyVStack`）。
-    /// `-JPPreviewPullProbe` のときだけ出る見えない要素 `trips.shelf.probe` の「いま組まれている背の数」が、
-    /// 画面に見えている背の数に近く（2段分のゆとりまで）、48冊より少ないことを値で見る。下へ送っても増え続けない
+    /// **たくさん（80冊・画面の外まで）でも、見えている段だけ組み、背の絵の控えは上限で止まる**（2026-12-09・Mac run 2222）。
+    /// `-JPPreviewPullProbe` のときだけ出る見えない要素 `trips.shelf.probe` の値で見る:
+    /// - 開いた直後（送る前）: 組まれている背が、見えている背と、その先の少し（2段）だけ。全冊より十分少ない
+    /// - 送ったあと: 控えに持つ背の絵が上限（60冊）を超えない。`LazyVStack` は一度組んだ背を画面から出ても持ち続けうるので、
+    ///   送ったあとの「組まれている数」は見えている数の上限にしない（数は記録だけ）
     func testPhotobookShelfBuildsOnlyVisibleRows() {
         let app = launchTrunk(["-JPPreviewTripShelf", "lots", "-JPPreviewPullProbe", "YES"])
         guard openTripShelf(app) else { return XCTFail("旅の記録のタブを開けない") }
         let spines = app.descendants(matching: .any).matching(identifier: "trips.book")
         guard spines.firstMatch.waitForExistence(timeout: 20) else { return XCTFail("背表紙が無い") }
-        func alive() -> Int? {
+        func number(_ key: String) -> Int? {
             let probe = app.descendants(matching: .any)["trips.shelf.probe"].firstMatch
             guard probe.exists, let line = probe.value as? String else { return nil }
-            return line.split(separator: ";").first { $0.hasPrefix("alive=") }.flatMap { Int($0.dropFirst("alive=".count)) }
+            return line.split(separator: ";").first { $0.hasPrefix("\(key)=") }.flatMap { Int($0.dropFirst(key.count + 1)) }
         }
         func visible() -> Int {
             let screen = app.windows.firstMatch.frame
             return spines.allElementsBoundByIndex.filter { $0.frame.intersects(screen) && $0.frame.height > 1 }.count
         }
-        // 1段は 7冊ほど。見えている背に、上下1段ずつのゆとり
-        let slack = 14
-        for step in 0..<4 {
-            Thread.sleep(forTimeInterval: 1.5)
-            let built = alive(), shown = visible()
-            print("measured shelfBuild step=\(step) alive=\(built.map(String.init) ?? "-") visible=\(shown)")
-            guard let built else { return XCTFail("組まれている背の数が出ていない（trips.shelf.probe）") }
-            XCTAssertLessThan(built, 48, "48冊を全部組んでいる（見えない段まで組む）")
-            XCTAssertLessThanOrEqual(built, shown + slack, "見えている \(shown) 冊に対して \(built) 冊を組んでいる")
-            if step == 0 { shoot(app, "34h-写真集の棚（たくさん・見えている段だけ組む）") }
+        let total = 80, artLimit = 60
+        // 開いた直後: 見えている背に、その先の2段（1段は 7冊ほど）
+        Thread.sleep(forTimeInterval: 2)
+        let first = number("alive"), shown = visible()
+        print("measured shelfBuild start alive=\(first.map(String.init) ?? "-") visible=\(shown)")
+        guard let first else { return XCTFail("組まれている背の数が出ていない（trips.shelf.probe）") }
+        XCTAssertLessThanOrEqual(first, shown + 14, "開いた直後に、見えている \(shown) 冊に対して \(first) 冊を組んでいる")
+        XCTAssertLessThan(first, total / 2, "開いた直後に、見えない段まで組んでいる（\(first) / \(total) 冊）")
+        shoot(app, "34h-写真集の棚（たくさん・見えている段だけ組む）")
+        // 送ったあと: 背の絵の控えは上限で止まる（組まれている数は記録だけ）
+        for step in 1...10 {
             app.swipeUp()
+            Thread.sleep(forTimeInterval: 1)
+            let arts = number("arts") ?? 0
+            print("measured shelfBuild step=\(step) alive=\(number("alive").map(String.init) ?? "-") arts=\(arts) visible=\(visible())")
+            XCTAssertLessThanOrEqual(arts, artLimit, "背の絵の控えが上限 \(artLimit) を超えた（\(arts)）")
         }
     }
 

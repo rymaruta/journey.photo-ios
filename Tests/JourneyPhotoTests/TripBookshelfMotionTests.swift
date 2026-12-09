@@ -162,7 +162,7 @@ final class TripBookshelfMotionTests: XCTestCase, TripShelfFixture {
             XCTAssertLessThanOrEqual(row.map { widths[$0] }.reduce(0, +), TripBookshelf.rowWidth(screen: 390))
         }
         let shelf = try source("Features/Trips/TripShelf.swift")
-        XCTAssertTrue(shelf.contains("ForEach(rows, id: \\.first) { row in\n                        shelfRow("), "段ごとに棚を作っていない")
+        XCTAssertTrue(shelf.contains("case .row(let row, let lastInYear):\n                    shelfRow(row)"), "段ごとに棚を作っていない")
         XCTAssertTrue(shelf.contains("ShelfPlank()"), "段に棚板が無い")
     }
 
@@ -276,10 +276,37 @@ final class TripBookshelfMotionTests: XCTestCase, TripShelfFixture {
 
     /// 🔴 見えている段だけ組む: 事実取りの1行の書き方と読み方（UI テスト `testPhotobookShelfBuildsOnlyVisibleRows` が使う）
     func testBuildProbeLine() throws {
-        XCTAssertEqual(TripBookshelf.buildProbeLine(alive: 12, built: 30), "alive=12;built=30")
-        XCTAssertEqual(TripBookshelf.aliveSpines(in: "alive=12;built=30"), 12)
-        XCTAssertNil(TripBookshelf.aliveSpines(in: "-"))
+        let line = TripBookshelf.buildProbeLine(alive: 12, built: 30, arts: 25)
+        XCTAssertEqual(line, "alive=12;built=30;arts=25")
+        XCTAssertEqual(TripBookshelf.probeNumber("alive", in: line), 12)
+        XCTAssertEqual(TripBookshelf.probeNumber("arts", in: line), 25)
+        XCTAssertNil(TripBookshelf.probeNumber("alive", in: "-"))
         let shelf = try source("Features/Trips/TripShelf.swift")
-        XCTAssertTrue(shelf.contains("LazyVStack(alignment: .leading, spacing: TripBookshelf.rowGap)"), "段を全部組んでいる")
+        XCTAssertTrue(shelf.contains("LazyVStack(alignment: .leading, spacing: 0) {\n            ForEach(lines) { line in"),
+                      "段を1つの並びで見えている所だけ組んでいない")
+    }
+
+    /// 🔴 年の見出しと段を1つの並びにする（年ごとに分けると、1年が1段の棚で後回しにできる段が無い・Mac run 2222）
+    func testShelfLinesAreOneFlatList() throws {
+        let trips = try (0..<12).map { try trip("t\($0)", year: 2026 - $0 / 2, month: 10 - $0 % 2, photos: 30) }
+        let shelves = TripBookshelf.shelves(trips.map(TripBookshelf.book))
+        let lines = TripBookshelf.lines(shelves, rowWidth: TripBookshelf.rowWidth(screen: 390))
+        XCTAssertEqual(lines.count, 6 * 2, "1年ごとに見出し1つと段1つ")
+        XCTAssertEqual(Set(lines.map(\.id)).count, lines.count, "行の id が重なる")
+        var books = 0
+        for line in lines {
+            if case .row(let row, let last) = line.kind {
+                books += row.count
+                XCTAssertTrue(last)
+            }
+        }
+        XCTAssertEqual(books, 12, "並べた本の数が合わない")
+        // 1年に段が2つあれば、最後の段だけが年の終わり
+        let many = try (0..<10).map { try trip("m\($0)", year: 2026, month: 1 + $0, photos: 60) }
+        let wide = TripBookshelf.lines(TripBookshelf.shelves(many.map(TripBookshelf.book)), rowWidth: TripBookshelf.rowWidth(screen: 390))
+        let lasts = wide.compactMap { line -> Bool? in if case .row(_, let last) = line.kind { return last } else { return nil } }
+        XCTAssertGreaterThan(lasts.count, 1)
+        XCTAssertEqual(lasts.filter { $0 }.count, 1)
+        XCTAssertEqual(lasts.last, true)
     }
 }

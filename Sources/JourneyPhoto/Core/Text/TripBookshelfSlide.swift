@@ -54,14 +54,14 @@ extension TripBookshelf {
             + ";received=\(received);failed=\(failed);tapped=\(tapped);others=\(others.joined(separator: ","))"
     }
 
-    /// UI テストの事実取りの1行（`ShelfBuildProbe`）: いま組まれている背の数と、組んだ回数の合計
-    static func buildProbeLine(alive: Int, built: Int) -> String {
-        "alive=\(alive);built=\(built)"
+    /// UI テストの事実取りの1行（`ShelfBuildProbe`）: いま組まれている背の数、組んだ回数の合計、控えに持つ背の絵の数
+    static func buildProbeLine(alive: Int, built: Int, arts: Int) -> String {
+        "alive=\(alive);built=\(built);arts=\(arts)"
     }
 
-    /// 事実取りの1行から、いま組まれている背の数（読めなければ nil）
-    static func aliveSpines(in line: String) -> Int? {
-        line.split(separator: ";").first { $0.hasPrefix("alive=") }.flatMap { Int($0.dropFirst("alive=".count)) }
+    /// 事実取りの1行から、名前 `key`（alive・built・arts）の数（読めなければ nil）
+    static func probeNumber(_ key: String, in line: String) -> Int? {
+        line.split(separator: ";").first { $0.hasPrefix("\(key)=") }.flatMap { Int($0.dropFirst(key.count + 1)) }
     }
 
     /// 押さえが始まるか（触れてからの秒と、それまでに動いた量）。`SpineHoldRecognizer` が時計で見る（2026-11-25・Mac の回 1814）

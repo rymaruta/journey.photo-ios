@@ -265,6 +265,35 @@ enum TripBookshelf {
         return rows
     }
 
+    /// 本棚の1行（年の見出しか、背を並べた1段）。**年をまたいで1つの並びにする**（2026-12-09 判断・Mac run 2222）。
+    /// 前は年ごとに `LazyVStack` を分けていて、1年が1段しかない棚では後回しにできる段が無く、画面の外の背まで組んでいた
+    struct ShelfLine: Identifiable {
+        enum Kind {
+            case header(count: Int)
+            /// 段の背。`lastInYear` はその年の最後の段（下の余白を年の間の広さにする）
+            case row(books: [Book], lastInYear: Bool)
+        }
+
+        let year: Int
+        let index: Int
+        let kind: Kind
+        var id: String { "\(year)-\(index)" }
+    }
+
+    /// 年の段を、見出しと段の1つの並びにする（`rowWidth` に入るだけ並べて折り返す）
+    static func lines(_ shelves: [Shelf], rowWidth: Double) -> [ShelfLine] {
+        var lines: [ShelfLine] = []
+        for shelf in shelves {
+            lines.append(ShelfLine(year: shelf.year, index: 0, kind: .header(count: shelf.books.count)))
+            let rows = rows(widths: shelf.books.map { hitWidth(photos: $0.photoCount) }, available: rowWidth, gap: 0)
+            for (number, row) in rows.enumerated() {
+                lines.append(ShelfLine(year: shelf.year, index: number + 1,
+                                       kind: .row(books: row.map { shelf.books[$0] }, lastInYear: number == rows.count - 1)))
+            }
+        }
+        return lines
+    }
+
     // MARK: - 本にする
 
     /// 端末の旅を棚に出すか（**判断はここ1か所**・2026-11-23 確かめ役の指摘）。

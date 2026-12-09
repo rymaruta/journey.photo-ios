@@ -92,20 +92,20 @@ struct TripBookshelfView<Opened: View>: View {
     private static var space: String { TripBookshelf.coordinateSpace }
 
     var body: some View {
-        let shelves = TripBookshelf.shelves(books)
-        VStack(alignment: .leading, spacing: 0) {
-            ForEach(shelves) { shelf in
-                yearHeader(shelf)
-                // 押せる幅は背の幅＋間（間の半分ずつを両側に・`BookSpineSlot`）。段の幅もその分で数える。入りきらない分は下の段へ
-                let rows = TripBookshelf.rows(widths: shelf.books.map { TripBookshelf.hitWidth(photos: $0.photoCount) },
-                                              available: TripBookshelf.rowWidth(screen: Double(width)), gap: 0)
-                // 段は見えている所だけ組む（見えない段の背は表紙を読まず、背の絵も控えから落ちてよい）
-                LazyVStack(alignment: .leading, spacing: TripBookshelf.rowGap) {
-                    ForEach(rows, id: \.first) { row in
-                        shelfRow(row.map { shelf.books[$0] })
-                    }
+        // 年の見出しと段を1つの並びにして、見えている所だけ組む（`LazyVStack`）。押せる幅は背の幅＋間（`BookSpineSlot`）で、
+        // 段の幅もその分で数え、入りきらない分は下の段へ。
+        // 注: `LazyVStack` は、一度組んだ背を画面から出ても持ち続けることがある。背は大きな絵を持たず、絵は上限つきの控え
+        // （`BookCoverCache.memos`・背の絵 60冊）にだけあるので、送り続けてもメモリは控えの上限で止まる
+        let lines = TripBookshelf.lines(TripBookshelf.shelves(books), rowWidth: TripBookshelf.rowWidth(screen: Double(width)))
+        LazyVStack(alignment: .leading, spacing: 0) {
+            ForEach(lines) { line in
+                switch line.kind {
+                case .header(let count):
+                    yearHeader(year: line.year, count: count)
+                case .row(let row, let lastInYear):
+                    shelfRow(row)
+                        .padding(.bottom, lastInYear ? JPSpace.s : CGFloat(TripBookshelf.rowGap))
                 }
-                .padding(.bottom, JPSpace.s)
             }
         }
         .coordinateSpace(.named(Self.space))
@@ -162,12 +162,12 @@ struct TripBookshelfView<Opened: View>: View {
         }
     }
 
-    private func yearHeader(_ shelf: TripBookshelf.Shelf) -> some View {
+    private func yearHeader(year: Int, count: Int) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: JPSpace.xs) {
-            Text(verbatim: "\(shelf.year)")
+            Text(verbatim: "\(year)")
                 .font(JPFont.number(13, weight: .semibold))
                 .foregroundStyle(WebTheme.text2)
-            Text(L("\(shelf.books.count)冊", shelf.books.count == 1 ? "1 trip" : "\(shelf.books.count) trips"))
+            Text(L("\(count)冊", count == 1 ? "1 trip" : "\(count) trips"))
                 .font(JPFont.caption)
                 .foregroundStyle(WebTheme.text3)
         }
@@ -370,14 +370,19 @@ struct BookSpineSlot: View {
     }
 }
 
-/// UI テストの事実取りだけ（`-JPPreviewPullProbe YES`）: いま組まれている背の数と、組んだ回数の合計（2026-12-09 確かめ役の指摘）。
-/// 見えない要素 `trips.shelf.probe` の値に出す。たくさんの本でも、組まれている背が見えている数に近いことを UI テストが値で見る
+/// UI テストの事実取りだけ（`-JPPreviewPullProbe YES`）: いま組まれている背の数、組んだ回数の合計、控えに持つ背の絵の数
+/// （2026-12-09 確かめ役の指摘・Mac run 2222）。見えない要素 `trips.shelf.probe` の値に出す。UI テストは、開いた直後に組んだ背が
+/// 全冊より十分少ないことと、送り続けても控えの背の絵が上限を超えないことを値で見る（`LazyVStack` は組んだ背を持ち続けうるので、
+/// 送ったあとの「組まれている数」は見えている数の上限にしない）
 @MainActor
 final class ShelfBuildProbe: ObservableObject {
     static let shared = ShelfBuildProbe()
     static let identifier = "trips.shelf.probe"
     @Published private(set) var alive = 0
+    @Published private(set) var arts = 0
     private(set) var built = 0
+
+    func noteArts(_ count: Int) { arts = count }
 
     func appeared() {
         alive += 1
@@ -396,7 +401,7 @@ struct ShelfBuildProbeView: View {
             .frame(width: 1, height: 1)
             .allowsHitTesting(false)
             .accessibilityIdentifier(ShelfBuildProbe.identifier)
-            .accessibilityValue(TripBookshelf.buildProbeLine(alive: probe.alive, built: probe.built))
+            .accessibilityValue(TripBookshelf.buildProbeLine(alive: probe.alive, built: probe.built, arts: probe.arts))
     }
 }
 
@@ -465,6 +470,7 @@ struct BookSpine: View {
         .task(id: TripBookshelf.SpineLook(book)) {
             guard BookCoverCache.spineArt(for: book) == nil, await BookCoverCache.loadSpineArt(book) != nil else { return }
             withAnimation(.easeOut(duration: 0.15)) { arrivals += 1 }
+            if PreviewSession.pullProbe { ShelfBuildProbe.shared.noteArts(BookCoverCache.memos.spineArts.count) }
         }
     }
 }

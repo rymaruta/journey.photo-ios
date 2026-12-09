@@ -154,12 +154,13 @@ final class TripToolTests: XCTestCase, TripShelfFixture {
         }
     }
 
-    /// 見本の `lots`: 48冊を10年に分ける（画面の外まで続く棚・見えている段だけ組むかを UI テストが数で見る）
+    /// 見本の `lots`: 80冊を16年に分ける（画面の外まで続く棚。背の絵の控えの上限 60冊より多い）
     func testPreviewLotsSpansManyRows() throws {
         let photos = try (0..<6).map { try photo("p\($0)", date: "2026-05-0\($0 + 1)") }
         let lots = PreviewTripShelf.many(photos: photos, count: PreviewTripShelf.lotsCount)
-        XCTAssertEqual(lots.count, 48)
-        XCTAssertEqual(Set(lots.map(\.id)).count, 48, "同じ id の本がある")
+        XCTAssertEqual(lots.count, PreviewTripShelf.lotsCount)
+        XCTAssertGreaterThan(PreviewTripShelf.lotsCount, TripBookshelf.spineArtLimit, "控えの上限を試せない")
+        XCTAssertEqual(Set(lots.map(\.id)).count, lots.count, "同じ id の本がある")
         let books = lots.map(TripBookshelf.book)
         let rows = TripBookshelf.shelves(books).flatMap { shelf in
             TripBookshelf.rows(widths: shelf.books.map { TripBookshelf.hitWidth(photos: $0.photoCount) },
