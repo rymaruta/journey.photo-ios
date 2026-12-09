@@ -162,8 +162,8 @@ final class TripsDesignTests: XCTestCase {
 
     /// 日の見出しの読み上げは「1日目 · 09.12」（眉の英字「DAY」を読ませない）
     func testSpokenDayHeader() {
-        XCTAssertEqual(TripBookView.spokenDayHeader(1, monthDay: "09.12"), "\(TripBookView.spokenDay(1))\(L("、", ", "))09.12")
-        XCTAssertFalse(TripBookView.spokenDayHeader(2, monthDay: "09.13").contains("DAY"))
+        XCTAssertEqual(TripBookDayHeading.spoken(1, monthDay: "09.12"), "\(TripBookRouteCard.spokenDay(1))\(L("、", ", "))09.12")
+        XCTAssertFalse(TripBookDayHeading.spoken(2, monthDay: "09.13").contains("DAY"))
         let day = OfflineTripManifest.Day(number: 2, date: nil, stops: [])
         XCTAssertEqual(OfflineTripContent.dayHeading(day), L("2日目", "Day 2"))
     }
@@ -180,7 +180,7 @@ final class TripsDesignTests: XCTestCase {
             return String(rest[..<(rest.range(of: "\nstruct ")?.lowerBound ?? rest.endIndex)])
         }
         let list = try part("struct TripShelfList")
-        assertInOrder(["if books.isEmpty {", "EmptyState(icon: nil, title:", "} else {", "TripBookshelfView(books: books)"],
+        assertInOrder(["if books.isEmpty {", "EmptyState(icon: nil, title:", "} else {", "TripBookshelfView(books: books, isMine: isMine)"],
                       in: list, "0 冊は空の状態の部品（マイページは印なし・2026-11-12）、あれば本棚")
         let bookshelf = try part("struct TripBookshelfView")
         XCTAssertTrue(bookshelf.contains(".accessibilityIdentifier(book.isDevice ? \"trips.deviceBook\" : \"trips.book\")"),
@@ -210,22 +210,43 @@ final class TripsDesignTests: XCTestCase {
 
     func testBookCoverStatsRouteAndDays() throws {
         let book = try source("Features/Trips/TripBookView.swift")
-        let cover = section("private var cover: some View {", in: book)
+        // 札 #859: 表紙・数字・たどった場所・日の見出しは、端末の一冊と同じ部品（`TripBookParts`）
+        let parts = try source("Features/Trips/TripBookParts.swift")
+        // 型の頭から次の型の頭まで（`section` は中の `private var` で切れる）
+        func type(_ name: String) -> String {
+            guard let start = parts.range(of: name) else { XCTFail("「\(name)」が無い"); return "" }
+            let rest = parts[start.upperBound...]
+            return String(rest[..<(rest.range(of: "\nstruct ")?.lowerBound ?? rest.endIndex)])
+        }
+        let cover = type("struct TripBookCover<")
         XCTAssertTrue(cover.contains("JPFont.photoTitle"), "表紙の題は字の段の Display")
         XCTAssertFalse(cover.contains("WebTheme.accent"), "表紙（写真の上）に真鍮がある")
-        let stats = section("private func statCell(", in: book)
-        XCTAssertTrue(stats.contains("JPFont.figureLarge"), "数は細い大きな数字")
-        XCTAssertFalse(book.contains("dash:"), "たどった場所の線が点線に戻っている")
-        XCTAssertTrue(book.contains("JPEyebrowLine(L(\"たどった場所\""))
-        let header = section("private func dayHeader(", in: book)
-        // 形は共通の節の見出し（眉 → 明朝 22。2026-10-14: ここだけ間が 4 だった）
-        assertInOrder(["JPSectionHeading(eyebrow: L(\"\\(day.number)日目\", \"DAY", "spoken: Self.spokenDayHeader(",
-                       "title: day.place.isEmpty ? nil : LocationMatch.display(day.place)"], in: header, "日の見出しは眉 → 明朝の地名")
+        XCTAssertFalse(cover.contains(".shadow("), "表紙の題に影が戻った（下の陰を深くして影はやめた）")
+        XCTAssertTrue(cover.contains(".lineLimit(TripBookReading.coverTitleLines)"), "表紙の題が2行までになっていない")
+        XCTAssertTrue(cover.contains("Text(TripBookReading.coverTitle(title))"), "表紙の題を括弧の前で折っていない")
+        XCTAssertTrue(book.contains("TripBookCover(title: TripBook.title(of: book)"))
+        let stats = type("struct TripBookFigureRow: View {")
+        XCTAssertTrue(stats.contains("JPFont.figureLarge"), "数は大きな数字（`JPFont.figureWeight` の semibold）")
+        XCTAssertFalse(parts.contains("dash:"), "たどった場所の線が点線に戻っている")
+        XCTAssertTrue(parts.contains("JPEyebrowLine(L(\"たどった場所\""))
+        let header = type("struct TripBookDayHeading: View {")
+        // 形は共通の節の見出し（眉 → 明朝 22。2026-10-14: ここだけ間が 4 だった）。右にその日の枚数
+        assertInOrder(["JPSectionHeading(eyebrow: L(\"\\(number)日目\", \"DAY", "spoken: Self.spoken(",
+                       "title: place.isEmpty ? nil : LocationMatch.display(place)", "TripBookReading.dayCount(count)"],
+                      in: header, "日の見出しは眉 → 明朝の地名、右に枚数")
         let page = section("private func page(", in: book)
-        assertInOrder(["pageImage(photo)", ".padding(.horizontal, -JPSpace.xs)", "JPFont.rowTitle",
-                       "TripStyle.pageMeta(photo)"], in: page, "ページの写真 → 題 → 撮影時刻と設定")
-        XCTAssertTrue(book.contains(".accessibilityIdentifier(\"trips.route\")"))
-        XCTAssertTrue(book.contains(".accessibilityIdentifier(\"trips.stats\")"))
+        assertInOrder(["pageImage(photo)", ".padding(.horizontal, -JPSpace.xs)", "JPFont.rowTitle", ".lineLimit(1)",
+                       "TripStyle.pageMeta(photo)", "SongRow(song: song)"], in: page, "ページの写真 → 題 → 本文1行 → 撮影時刻と設定 → 曲")
+        XCTAssertTrue(parts.contains(".accessibilityIdentifier(\"trips.route\")"))
+        XCTAssertTrue(parts.contains(".accessibilityIdentifier(\"trips.stats\")"))
+        // 投稿した一冊と端末の一冊が同じ部品を使う（画面ごとに見た目を割らない）
+        let device = try source("Features/Trips/DeviceTripShelf.swift")
+        for part in ["TripBookCover(", "TripBookFigureRow(", "TripBookDayHeading(", "TripBookPairRow", "TripBookColophon(",
+                     ".modifier(TripBookChrome("] {
+            XCTAssertTrue(book.contains(part), "投稿した一冊に \(part) が無い")
+            XCTAssertTrue(device.contains(part), "端末の一冊に \(part) が無い（同じ形にそろえる）")
+        }
+        XCTAssertFalse(device.contains("LazyVGrid("), "端末の一冊が格子に戻った")
     }
 
     // MARK: - 旅行プラン（板 TripPlans・TripPlanDays・TripPlanPick）

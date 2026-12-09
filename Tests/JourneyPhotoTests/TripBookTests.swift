@@ -358,10 +358,15 @@ final class TripBookFactsTests: XCTestCase {
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let view = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Features/Trips/TripBookView.swift"),
                               encoding: .utf8)
-        XCTAssertTrue(view.contains("Text(LocationMatch.display(stop.place))"), "道のりの札が住所のまま")
-        XCTAssertTrue(view.contains("title: day.place.isEmpty ? nil : LocationMatch.display(day.place)"), "日の見出しが住所のまま")
+        // 札 #859: たどった場所の行と日の見出しは、端末の一冊と同じ部品（`TripBookParts`）
+        let parts = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Features/Trips/TripBookParts.swift"),
+                               encoding: .utf8)
+        XCTAssertTrue(parts.contains("Text(LocationMatch.display(stop.place))"), "道のりの行が住所のまま")
+        XCTAssertTrue(parts.contains("title: place.isEmpty ? nil : LocationMatch.display(place)"), "日の見出しが住所のまま")
         XCTAssertTrue(view.contains("Text(LocationMatch.display(place))"), "写真の行が住所のまま")
         XCTAssertTrue(view.contains("place != dayPlace"), "同じ地名の比べは元の文字で")
+        XCTAssertEqual(TripBookReading.pill(day: 1, place: "蔵王キツネ村, 白石市, 宮城県, 989-0733, 日本", monthDay: "09.12").label,
+                       LocationMatch.display("蔵王キツネ村, 白石市, 宮城県, 989-0733, 日本"), "いまの日の表示が住所のまま")
     }
 
     // MARK: 数
@@ -504,11 +509,11 @@ final class TripOwnershipTests: XCTestCase {
 /// 旅の一冊の読み上げ（B13）。見た目の「DAY n」を読ませない
 final class TripBookSpokenTests: XCTestCase {
     func testDayIsSpokenInJapanese() {
-        XCTAssertEqual(TripBookView.spokenDay(2), "2日目")
+        XCTAssertEqual(TripBookRouteCard.spokenDay(2), "2日目")
     }
 
     func testRouteIsSpokenWithoutDAY() {
-        let label = TripBookView.routeSpokenLabel([TripBook.RouteStop(day: 1, place: "金沢"),
+        let label = TripBookRouteCard.spokenLabel([TripBook.RouteStop(day: 1, place: "金沢"),
                                                    TripBook.RouteStop(day: 3, place: "福井")])
         XCTAssertEqual(label, "1日目 金沢、3日目 福井")
         XCTAssertFalse(label.contains("DAY"))

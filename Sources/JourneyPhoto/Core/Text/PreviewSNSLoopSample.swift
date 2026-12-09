@@ -49,15 +49,17 @@ enum PreviewSNSLoopSample {
     /// 最後に書き替えた写真（id → 見本）。UI テストの1回の起動の中だけで使う
     nonisolated(unsafe) private static var lastReplaced: [String: Photo] = [:]
 
-    /// 写真を見本の投稿日で作り直す（撮影日 `date` は持たせない＝日は投稿日で数える）。旅の本棚の見本（`PreviewTripShelf`）も使う
-    static func remade(_ photo: Photo, createdAt: Date, addTag: String?, owner: String?) -> Photo? {
+    /// 写真を見本の投稿日で作り直す（撮影日 `date` は持たせない＝日は投稿日で数える）。旅の本棚の見本（`PreviewTripShelf`）も使う。
+    /// `keepsLocation` が偽なら撮影地を落とす（撮影地の無い一冊の見本・札 #859）
+    static func remade(_ photo: Photo, createdAt: Date, addTag: String?, owner: String?, keepsLocation: Bool = true) -> Photo? {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         var fields: [String: Any] = ["id": photo.id, "src": photo.src, "createdAt": formatter.string(from: createdAt)]
         let optional: [String: Any?] = [
             "thumbSrc": photo.thumbSrc, "src256": photo.src256, "thumbAvif": photo.thumbAvif, "thumbSm": photo.thumbSm,
             "thumbSmAvif": photo.thumbSmAvif, "srcAvif": photo.srcAvif, "dominantColor": photo.dominantColor,
-            "category": photo.category, "location": photo.location, "published": photo.published, "likes": photo.likes,
+            "category": photo.category, "location": keepsLocation ? photo.location : nil,
+            "published": photo.published, "likes": photo.likes,
             "displayName": photo.displayName, "width": photo.width, "height": photo.height,
             "userId": owner ?? photo.userId, "uploadedBy": owner == nil ? photo.uploadedBy : nil,
             "tags": (photo.tags ?? []) + [addTag].compactMap { $0 },

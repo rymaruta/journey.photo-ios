@@ -5,6 +5,8 @@ import Foundation
 /// - `empty`: 旅が無いとき（投稿の旅も端末の旅も出さない）。旅が無いときの1行と、頭の荷札の列を撮る
 /// - `many`: 旅が増えたとき。見本の利用者の写真から、3年に分けた14冊を作る（背の厚さ・高さ・段の折り返しを撮る）
 /// - `spread`: `many` と同じ棚で、離して開くと最初の見開きで止める（一冊の頁へ移らない・2026-12-08 写真集の棚の見開きを撮る）
+/// - `states`: 開いた一冊の状態を撮る4冊（長い題・撮影地なし・ふつう・自分だけ。札 #859）
+/// - `others`: `states` と同じ4冊を、人の棚として開く（持ち主の行・前と次の一冊は公開している一冊だけ。札 #859）
 /// - `lots`: 80冊（16年に分けた、画面の外まで続く棚）。背の絵の控えの上限（60冊）より多い。見えている段だけ組むか、
 ///   控えが上限で止まるかを数で見る（2026-12-09）
 ///
@@ -38,6 +40,9 @@ extension PreviewSession {
     static var shelfSkipsDrawingGroup: Bool { shelfCostMode == "nogroup" }
     static var shelfSkipsArt: Bool { shelfCostMode == "noart" }
 
+    /// 自分の棚を人の棚として開く（見本の `others`・札 #859）。Release では必ず偽
+    static var showsShelfAsOthers: Bool { tripShelfMode == "others" }
+
     /// 離して開くと最初の見開きで止める（見本の `spread`・`BookStageModel.open(holds:)`）。Release では必ず偽
     static var holdsShelfSpread: Bool { tripShelfMode == "spread" }
 
@@ -47,6 +52,7 @@ extension PreviewSession {
         case "empty": return []
         case "many", "spread": return PreviewTripShelf.many(photos: photos)
         case "lots": return PreviewTripShelf.many(photos: photos, count: PreviewTripShelf.lotsCount)
+        case "states", "others": return PreviewTripShelf.states(photos: photos)
         default: return trips
         }
     }
@@ -96,10 +102,37 @@ enum PreviewTripShelf {
         }
     }
 
+    /// 開いた一冊の状態の4冊（札 #859）: 長い題（括弧で折る）・撮影地なし（題は期間）・ふつう・自分だけ（人の棚では前と次に出さない）
+    static func states(photos: [Photo]) -> [TripBook.Trip] {
+        guard !photos.isEmpty else { return [] }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        let samples: [(place: String, month: Int, day: Int, days: Int, count: Int, keepsLocation: Bool, isPrivate: Bool)] = [
+            ("新倉山浅間公園（忠霊塔）", 11, 7, 2, 6, true, false),
+            ("", 11, 20, 2, 5, false, false),
+            ("金沢", 11, 3, 3, 9, true, false),
+            ("京都", 10, 10, 1, 3, true, true),
+        ]
+        var cursor = 0
+        return samples.enumerated().map { index, sample in
+            let start = calendar.date(from: DateComponents(year: 2026, month: sample.month, day: sample.day))!
+            let end = calendar.date(byAdding: .day, value: sample.days - 1, to: start)!
+            let count = min(sample.count, photos.count)
+            let picked = (0..<count).map { offset -> Photo in
+                let photo = photos[(cursor + offset) % photos.count]
+                let at = calendar.date(byAdding: DateComponents(day: offset * sample.days / count, hour: 12), to: start)!
+                return redated(photo, at: at, keepsLocation: sample.keepsLocation)
+            }
+            cursor += count
+            return TripBook.Trip(id: "preview-states-\(index)", place: sample.place, start: start, end: end,
+                                 photos: picked, timeZone: TimeZone(identifier: "UTC")!, isPrivate: sample.isPrivate)
+        }
+    }
+
     /// 写真の日を `at` に置き直す（見本の中だけ・Debug のみ。Release では渡したまま）
-    private static func redated(_ photo: Photo, at: Date) -> Photo {
+    private static func redated(_ photo: Photo, at: Date, keepsLocation: Bool = true) -> Photo {
         #if DEBUG
-        return PreviewSNSLoopSample.remade(photo, createdAt: at, addTag: nil, owner: nil) ?? photo
+        return PreviewSNSLoopSample.remade(photo, createdAt: at, addTag: nil, owner: nil, keepsLocation: keepsLocation) ?? photo
         #else
         return photo
         #endif

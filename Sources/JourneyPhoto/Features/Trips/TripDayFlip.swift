@@ -139,6 +139,18 @@ final class DayFlipModel: ObservableObject {
         return true
     }
 
+    /// その日の見出しへ送る（たどった場所の行を押した・札 #859）。めくる動きは付けず、縦の送りで移る。
+    /// 動きを減らす設定では、その場で移る
+    func go(to id: String) {
+        guard !turning else { return }
+        log.note("go \(id)")
+        guard !reduceMotion else {
+            scroll?(id)
+            return
+        }
+        withAnimation(.easeInOut(duration: 0.35)) { scroll?(id) }
+    }
+
     /// 動きを付けずにその日の見出しへ移り、向きと濃さを置き直す
     private func jump(to id: String, turn: Double, fade: Double) {
         log.note("jump \(id)")

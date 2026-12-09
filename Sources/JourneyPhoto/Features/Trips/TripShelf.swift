@@ -67,7 +67,7 @@ struct TripShelfList: View {
                     .padding(.horizontal, JPSpace.gutter)
             }
         } else {
-            TripBookshelfView(books: books) { book in
+            TripBookshelfView(books: books, isMine: isMine) { book in
                 switch book.source {
                 case .posted(let trip):
                     TripBookView(trip: trip, isPublic: isPublic, isMine: isMine)
@@ -83,6 +83,8 @@ struct TripShelfList: View {
 struct TripBookshelfView<Opened: View>: View {
 
     let books: [TripBookshelf.Book]
+    /// 自分の棚か。開いた一冊の終わりの所の前と次の一冊を、人の棚では公開している一冊だけにする（`TripBookReading.neighbors`）
+    let isMine: Bool
     @ViewBuilder let open: (TripBookshelf.Book) -> Opened
 
     @Namespace private var bookSpace
@@ -91,6 +93,8 @@ struct TripBookshelfView<Opened: View>: View {
     @State private var width: CGFloat = 390
     /// 開いている一冊（一冊の頁）
     @State private var presented: TripBookshelf.Book?
+    /// 一冊の終わりの所で選んだ前と次の一冊。今の一冊が棚へ閉じ切ってから開く（札 #859）
+    @State private var pendingOpen: TripBookshelf.Book?
     /// 表紙と見開きの段取り。**棚はこれを見張らない**（動くたびに棚を作り直さない）
     @StateObject private var stage = BookStageModel()
     /// 押さえて浮かせている背（2026-11-25 判断・案 3）。**棚は見張らない**（見張るのは背の枠と振動の子だけ）
@@ -140,13 +144,21 @@ struct TripBookshelfView<Opened: View>: View {
         .navigationDestination(item: $presented) { book in
             open(book)
                 .modifier(TripBookOpening(book: book, namespace: bookSpace, animated: !reduceMotion))
+                // 終わりの所の前と次の一冊・棚に戻る（札 #859）
+                .environment(\.tripBookShelfLinks, links(for: book))
         }
         // 一冊の頁が閉じた（「戻る」・下へ引いた）: 見開き → 表紙 → 背の所へ戻す。
         // 2026-11-25 判断（案 3）: 帰り着いた時の振動はやめた（振動はずらして替わった時と開き切った時だけ）
         .onChange(of: presented) { old, new in
             if let new { SpineSlideProbe.note { $0.presented = new.id } }
             guard old != nil, new == nil else { return }
-            stage.close {}
+            stage.close {
+                // 前と次の一冊へ: 今の一冊が背の所へ閉じ切ってから、選んだ一冊を開く（閉じる・開く動きは今のまま・札 #859）。
+                // 閉じる段取りが終わってから開く（`BookStageModel.isBusy` が下りてから）
+                guard let next = pendingOpen else { return }
+                pendingOpen = nil
+                Task { @MainActor in openBook(next) }
+            }
         }
         // UI テストの事実取り: 本棚が出てから2秒の、主の糸のいちばん長い塞がり（`ShelfBuildProbe.watchStalls`・Mac run 2236）
         .onAppear { if PreviewSession.pullProbe { ShelfBuildProbe.shared.watchStalls() } }
@@ -159,6 +171,17 @@ struct TripBookshelfView<Opened: View>: View {
         .background {
             SpineSlideFeedback(lifter: lifter)
         }
+    }
+
+    /// 開いた一冊の終わりの所の道（前と次の一冊・棚に戻る）。前と次は撮った順の前後（`TripBookReading.neighbors`）
+    private func links(for book: TripBookshelf.Book) -> TripBookShelfLinks {
+        let near = TripBookReading.neighbors(of: book.id, in: books, isMine: isMine)
+        return TripBookShelfLinks(previous: near.previous, next: near.next,
+                                  open: { other in
+                                      pendingOpen = other
+                                      presented = nil
+                                  },
+                                  backToShelf: { presented = nil })
     }
 
     /// 押さえて浮かせてよいか（本が開く・閉じる動きの最中は受けない）

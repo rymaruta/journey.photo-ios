@@ -14,9 +14,10 @@ enum TripStyle {
 
     // MARK: 旅の一冊（板 TripBook）
 
-    /// 表紙の上の暗さ（板: 黒 50% から 140pt で 0。戻るのガラスの丸を写真の上で読ませる）
-    static let bookTopShade = 0.5
-    static let bookTopShadeHeight: CGFloat = 140
+    /// 状態バーの所の陰（札 #859・案の頁: 黒 55% → 半ばで 25% → 0。バーの下端から 13pt 先で消える）。
+    /// 送っても動かない層に置き、戻るのガラスの丸と時計を、明るい写真の上でも読ませる（`TripBookChrome`）
+    static let bookTopShadeStops: [(location: Double, opacity: Double)] = [(0, 0.55), (0.55, 0.25), (1, 0)]
+    static let bookTopShadeBelowBar: CGFloat = 13
     /// たどった場所の図の地（板 #0B0C0E）
     static let routeGround: UInt32 = 0x0B0C0E
     /// 図の線（板 1.4 の真鍮の実線。v1 の点線をやめた）

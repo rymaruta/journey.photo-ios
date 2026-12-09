@@ -40,6 +40,22 @@ enum PhotoLibrary {
         return ids.filter(present.contains)
     }
 
+    /// 写真の寸法（画素・鍵は id）。開いた端末の一冊で、縦長の2枚を横に並べるかを決める（札 #859・`TripBookReading.item(width:height:)`）。
+    /// 端末に覚える要約（`DeviceTrips.Index`）には寸法を持たせない（5万枚で要約が膨らむ）。一冊を開いたときに、その旅の分だけ引く。
+    /// **画面の処理（MainActor）の外で**引く。見つからない写真は入らない
+    static func sizes(for ids: [String]) async -> [String: TripBookReading.PixelSize] {
+        guard !ids.isEmpty else { return [:] }
+        return await Task.detached(priority: .userInitiated) {
+            let found = PHAsset.fetchAssets(withLocalIdentifiers: ids, options: nil)
+            var sizes: [String: TripBookReading.PixelSize] = [:]
+            for index in 0..<found.count {
+                let asset = found.object(at: index)
+                sizes[asset.localIdentifier] = TripBookReading.PixelSize(width: asset.pixelWidth, height: asset.pixelHeight)
+            }
+            return sizes
+        }.value
+    }
+
     /// 読める段か。**一部だけの許可も読める**
     static func canRead(_ status: PHAuthorizationStatus) -> Bool {
         status == .authorized || status == .limited
