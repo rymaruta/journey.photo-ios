@@ -200,8 +200,12 @@ final class TripBookReadingTests: XCTestCase, TripShelfFixture {
         XCTAssertEqual(TripBookReading.pillDay(zones: [1: .passed, 2: .passed, 3: .below], endNear: false), 2)
         XCTAssertNil(TripBookReading.pillDay(zones: [1: .passed, 2: .near], endNear: false), "日の見出しが近いのに出した")
         XCTAssertNil(TripBookReading.pillDay(zones: [1: .passed], endNear: true), "終わりの所で出した")
-        XCTAssertTrue(TripBookReading.endIsNear(endTop: 200))
-        XCTAssertFalse(TripBookReading.endIsNear(endTop: 900))
+        XCTAssertTrue(TripBookReading.endIsNear(endTop: 200, viewHeight: 874))
+        XCTAssertFalse(TripBookReading.endIsNear(endTop: 900, viewHeight: 874))
+        // Mac run 2251: 送りきった終わりの所（大きい iPhone で上から約 516pt）でも、表示を下げる
+        XCTAssertTrue(TripBookReading.endIsNear(endTop: 516, viewHeight: 874))
+        // 小さい iPhone（SE）でも、下から覗いただけでは下げない
+        XCTAssertFalse(TripBookReading.endIsNear(endTop: 560, viewHeight: 667))
     }
 
     /// 撮影地の無い日は、地名の代わりに日付（SF の等幅数字で出す印）

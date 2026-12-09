@@ -503,7 +503,10 @@ struct TripBookColophon: View {
         }
         // 終わりの所が近づいたら、いまの日の表示を下げる
         .onGeometryChange(for: Bool.self) { proxy in
-            TripBookReading.endIsNear(endTop: Double(proxy.frame(in: .scrollView).minY))
+            // 見えている高さ。取れないとき（スクロールの外）は、終わりとみなさない
+            let height = proxy.bounds(of: .scrollView)?.height ?? 0
+            return height > 0 && TripBookReading.endIsNear(endTop: Double(proxy.frame(in: .scrollView).minY),
+                                                           viewHeight: Double(height))
         } action: { near in
             reading?.end(near: near)
         }

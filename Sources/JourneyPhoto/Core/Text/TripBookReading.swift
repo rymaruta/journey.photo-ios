@@ -362,8 +362,10 @@ enum TripBookReading {
     static let passedLine: Double = -60
     /// 見出しがこれより上にあれば「近い」（表示を出すと同じ日が2つ並ぶ）
     static let nearLine: Double = 140
-    /// 終わりの所の上端がこれより上に来たら、表示を出さない（前と次の一冊を読む所）
-    static let endLine: Double = 420
+    /// 終わりの所の上端が、見えている高さのこの割合より上に来たら、表示を出さない（前と次の一冊を読む所）。
+    /// 2026-12-09 判断（Mac run 2251）: 前は上から 420pt の決まった線だった。終わりの所は送りきっても上から約 516pt
+    /// （大きい iPhone）で止まり、線を越えず表示が残った。画面の高さに合わせる
+    static let endShare: Double = 0.7
 
     static func zone(headerTop: Double) -> HeaderZone {
         if headerTop <= passedLine { return .passed }
@@ -371,7 +373,7 @@ enum TripBookReading {
         return .below
     }
 
-    static func endIsNear(endTop: Double) -> Bool { endTop < endLine }
+    static func endIsNear(endTop: Double, viewHeight: Double) -> Bool { endTop < viewHeight * endShare }
 
     /// いまの日（表示を出す日）。過ぎた見出しのうちいちばん後の日。**見出しが近い間と終わりの所では出さない**（nil）
     /// 見出しから居場所を受けた（`day` の見出しが `zone` へ）。**並びの順で整える**: 見出しは上から日の順に並ぶので、
