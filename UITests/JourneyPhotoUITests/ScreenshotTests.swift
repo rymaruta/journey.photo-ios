@@ -6582,6 +6582,26 @@ final class ScreenshotTests: JPUITestCase {
         }
     }
 
+    /// **本棚が出た直後の主の糸の塞がりを、作りごとに分けて測る**（2026-12-09・Mac run 2239。合否は付けない・値をログに出す）。
+    /// ふつう、描き置き（`drawingGroup`）を外した形、背の絵を読まない形で、同じ見本（`many`）を開き、2秒の塞がり（stall）と
+    /// 一冊を作る ms（books）を比べる
+    func testPhotobookShelfStallBreakdown() {
+        for mode in ["normal", "nogroup", "noart"] {
+            var args = ["-JPPreviewTripShelf", "many", "-JPPreviewPullProbe", "YES"]
+            if mode != "normal" { args += ["-JPPreviewShelfCost", mode] }
+            let app = launchTrunk(args)
+            guard openTripShelf(app) else { XCTFail("旅の記録のタブを開けない（\(mode)）"); continue }
+            _ = app.descendants(matching: .any)["trips.book"].firstMatch.waitForExistence(timeout: 20)
+            Thread.sleep(forTimeInterval: 2.5)
+            let line = shelfProbeLine(app)
+            func field(_ key: String) -> String {
+                line.split(separator: ";").first { $0.hasPrefix("\(key)=") }.map { String($0.dropFirst(key.count + 1)) } ?? "?"
+            }
+            print("measured shelfStallBreakdown mode=\(mode) stall=\(field("stall"))ms books=\(field("books"))ms alive=\(field("alive"))")
+            app.terminate()
+        }
+    }
+
     /// **開いたあと**（`-JPPreviewTripShelf spread`）: 離すと表紙が手前に大きくなり、最初の見開き（左に代表の写真、右の紙の頁に
     /// 日付・旅の名前・枚数・日数・小さな写真2枚）に替わる。見本では見開きで止めて撮る（一冊の頁へ移らない）
     func testCapturesPhotobookSpread() {
@@ -6679,7 +6699,7 @@ final class ScreenshotTests: JPUITestCase {
         // main と同じく、動かさずに長押しすると「開く」のメニューが出る（main の回 1825・この枝の回 1831 で出ることを確かめた）
         first.press(forDuration: 1.5)
         let menuOpen = app.buttons["開く"].firstMatch
-        XCTAssertTrue(menuOpen.waitForExistence(timeout: 3), "背表紙の長押しで「開く」のメニューが出ない（main では出る）")
+        XCTAssertTrue(menuOpen.waitForExistence(timeout: 3), "背表紙の長押しで「開く」のメニューが出ない（main では出る）: \(shelfOpenFacts(app))")
         if menuOpen.exists {
             Thread.sleep(forTimeInterval: 0.5)
             XCTAssertFalse(app.buttons["trips.share"].firstMatch.exists, "長押しのメニューを出しただけで本が開いた")
@@ -6707,8 +6727,8 @@ final class ScreenshotTests: JPUITestCase {
             let bar = app.navigationBars.firstMatch
             XCTAssertTrue(bar.staticTexts[secondTitle].firstMatch.waitForExistence(timeout: 5)
                           || bar.identifier == secondTitle,
-                          "ずらした先（\(secondTitle)）ではない一冊が開いた（押した背 \(firstTitle)）")
-            XCTAssertFalse(bar.staticTexts[firstTitle].firstMatch.exists, "押した背（\(firstTitle)）が開いた")
+                          "ずらした先（\(secondTitle)）ではない一冊が開いた（押した背 \(firstTitle)）: \(shelfOpenFacts(app))")
+            XCTAssertFalse(bar.staticTexts[firstTitle].firstMatch.exists, "押した背（\(firstTitle)）が開いた: \(shelfOpenFacts(app))")
         }
         Thread.sleep(forTimeInterval: 1)
         shoot(app, "Ergo1125-旅の一冊（ずらして隣を開いた）")
@@ -6732,8 +6752,10 @@ final class ScreenshotTests: JPUITestCase {
         func field(_ key: String) -> String {
             line.split(separator: ";").first { $0.hasPrefix("\(key)=") }.map { String($0.dropFirst(key.count + 1)) } ?? "?"
         }
-        return "押さえの始まり=\(field("began"))ms 押していた時間=\(field("pressed"))ms 押さえた背=\(field("lifted"))"
-            + " ずらした先=\(field("target")) 開こうとした本=\(field("opening")) 止めた理由=\(field("blocked"))"
+        return "押さえの始まり=\(field("began"))ms（\(field("beganBy"))） 押していた時間=\(field("pressed"))ms 押さえた背=\(field("lifted"))"
+            + " ずらした先=\(field("target")) 動いた量=\(field("travelled"))pt 開くと決めた番号=\(field("opened"))"
+            + " 開こうとした本=\(field("opening")) 止めた理由=\(field("blocked"))"
+            + " メニューが出た時刻=\(field("menuAt"))ms 一冊を作る=\(field("books"))ms"
             + " 開く段階=\(field("stage")) 開く先=\(field("presented")) 受けた指=\(field("received")) すぐ押し=\(field("tapped"))"
             + " 流れていて受けなかった指=\(field("skipped")) 浮かせるのを止めた=\(field("liftBlocked"))"
             // 長押しのメニューがまだ出ていると、背に指が届かない（ずらす試験はメニューを出して閉じてからずらす）

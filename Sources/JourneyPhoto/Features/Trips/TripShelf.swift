@@ -42,7 +42,14 @@ struct TripShelfList: View {
     @State private var memo = TripBookshelf.BookMemo()
 
     private var books: [TripBookshelf.Book] {
-        memo.books(posted: trips, device: deviceBooks.filter(TripBookshelf.showsOnShelf), names: deviceNames)
+        guard PreviewSession.pullProbe else {
+            return memo.books(posted: trips, device: deviceBooks.filter(TripBookshelf.showsOnShelf), names: deviceNames)
+        }
+        // UI テストの事実取り: 一冊を作る（背の県と国を引く）主の糸の ms（Mac run 2239）
+        let start = ProcessInfo.processInfo.systemUptime
+        let made = memo.books(posted: trips, device: deviceBooks.filter(TripBookshelf.showsOnShelf), names: deviceNames)
+        ShelfBuildProbe.shared.noteBooks(ProcessInfo.processInfo.systemUptime - start)
+        return made
     }
 
     var body: some View {
@@ -242,6 +249,8 @@ struct TripBookshelfView<Opened: View>: View {
         } preview: {
             BookCoverFace(book: book, image: BookCoverCache.image(for: book), focusX: BookCoverCache.focusX(for: book))
                 .frame(width: BookCoverFace.size.width, height: BookCoverFace.size.height)
+                // UI テストの事実取り: 長押しのメニュー（表紙）が出た時刻（Mac run 2239）
+                .onAppear { SpineSlideProbe.note { $0.menuAt = ProcessInfo.processInfo.systemUptime - $0.down } }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(TripBookshelf.spokenLabel(book))
@@ -315,7 +324,7 @@ struct ShelfWall: View {
             }
             .padding(.horizontal, CGFloat(TripBookshelf.rowInset))
         }
-        .drawingGroup()
+        .shelfDrawingGroup()
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
@@ -395,6 +404,10 @@ final class ShelfBuildProbe: ObservableObject {
     /// 本棚が出てから2秒のあいだに、主の糸がいちばん長く塞がった ms（`watchStalls`）
     @Published private(set) var stall = 0
     private(set) var built = 0
+    /// 一冊を作るのにかかった ms のいちばん長い1回。`body` の中で書くので知らせない（ほかの値が変わるときに一緒に出る）
+    private(set) var booksMs = 0
+
+    func noteBooks(_ seconds: Double) { booksMs = max(booksMs, Int((seconds * 1000).rounded())) }
     private var watching: Task<Void, Never>?
 
     /// 主の糸の小さな時計（16ms ごと）で、本棚が出てから `seconds` 秒のあいだの、いちばん長い塞がりを測る。
@@ -487,10 +500,10 @@ struct BookSpine: View {
             .frame(width: width, height: height)
             .clipShape(RoundedRectangle(cornerRadius: CGFloat(TripBookshelf.cornerRadius)))
         }
-        .drawingGroup()
+        .shelfDrawingGroup()
         // 背が画面に出たら、控えに無ければ表紙を読んで背の絵を作る（同時に 2 本まで・測った値は控えから）
         .task(id: TripBookshelf.SpineLook(book)) {
-            guard BookCoverCache.spineArt(for: book) == nil, await BookCoverCache.loadSpineArt(book) != nil else { return }
+            guard !PreviewSession.shelfSkipsArt, BookCoverCache.spineArt(for: book) == nil, await BookCoverCache.loadSpineArt(book) != nil else { return }
             withAnimation(.easeOut(duration: 0.15)) { arrivals += 1 }
             if PreviewSession.pullProbe { ShelfBuildProbe.shared.noteArts(BookCoverCache.memos.spineArts.count) }
         }
@@ -659,5 +672,17 @@ struct UploadDateChip: View {
             .background(onPhoto ? Color.black.opacity(0.45) : Color.clear, in: RoundedRectangle(cornerRadius: JPRadius.s))
             .overlay(RoundedRectangle(cornerRadius: JPRadius.s)
                 .strokeBorder(onPhoto ? Color.white.opacity(0.3) : WebTheme.line, lineWidth: JPStroke.hairline))
+    }
+}
+
+extension View {
+    /// 本棚の描き置き（`drawingGroup`）。UI テストで重さを測るときだけ外せる（`-JPPreviewShelfCost nogroup`・Mac run 2239）
+    @ViewBuilder
+    func shelfDrawingGroup() -> some View {
+        if PreviewSession.shelfSkipsDrawingGroup {
+            self
+        } else {
+            drawingGroup()
+        }
     }
 }

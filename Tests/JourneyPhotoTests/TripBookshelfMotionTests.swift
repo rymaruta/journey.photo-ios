@@ -66,9 +66,9 @@ final class TripBookshelfMotionTests: XCTestCase, TripShelfFixture {
         XCTAssertTrue(liftBody.contains(".opacity(TripBookshelf.footShown(lifted: lifted, reduceMotion: reduceMotion))"))
         // 質感は描き置き（背1冊・壁・表紙・見開きを1枚の絵に）
         let spine = try XCTUnwrap(shelf.range(of: "struct BookSpine: View {"))
-        XCTAssertTrue(String(shelf[spine.lowerBound...].prefix(1800)).contains(".drawingGroup()"), "背を1枚の絵にしていない")
+        XCTAssertTrue(String(shelf[spine.lowerBound...].prefix(1800)).contains(".shelfDrawingGroup()"), "背を1枚の絵にしていない")
         let wall = try XCTUnwrap(shelf.range(of: "struct ShelfWall: View {"))
-        XCTAssertTrue(String(shelf[wall.lowerBound...].prefix(3600)).contains(".drawingGroup()"), "壁と影を1枚の絵にしていない")
+        XCTAssertTrue(String(shelf[wall.lowerBound...].prefix(3600)).contains(".shelfDrawingGroup()"), "壁と影を1枚の絵にしていない")
         XCTAssertEqual(stage.components(separatedBy: ".drawingGroup()").count - 1, 2, "表紙と見開きを1枚の絵にしていない")
         // 表紙と見開きは控えに在る絵を `Image(uiImage:)` で描くだけ
         let face = try XCTUnwrap(stage.range(of: "struct BookCoverFace: View {"))
@@ -277,7 +277,7 @@ final class TripBookshelfMotionTests: XCTestCase, TripShelfFixture {
     /// 🔴 見えている段だけ組む: 事実取りの1行の書き方と読み方（UI テスト `testPhotobookShelfBuildsOnlyVisibleRows` が使う）
     func testBuildProbeLine() throws {
         let line = TripBookshelf.buildProbeLine(alive: 12, built: 30, arts: 25, stall: 420)
-        XCTAssertEqual(line, "alive=12;built=30;arts=25;stall=420")
+        XCTAssertEqual(line, "alive=12;built=30;arts=25;stall=420;books=0")
         XCTAssertEqual(TripBookshelf.probeNumber("stall", in: line), 420)
         // 主の糸の塞がり: 16ms ごとの時計が 0.5 秒たって起きたら 484ms。予定どおりなら 0
         XCTAssertEqual(TripBookshelf.stallMilliseconds(gap: 0.5, interval: 0.016), 484)
@@ -375,7 +375,7 @@ final class TripBookshelfMotionTests: XCTestCase, TripShelfFixture {
         }
         let line = TripBookshelf.probeLine(began: nil, moved: nil, ended: nil, travelled: 0, cancels: 0, opened: nil, decided: nil,
                                            pressed: 0.12, stage: "spread")
-        XCTAssertTrue(line.hasSuffix(";pressed=120;stage=spread"), line)
+        XCTAssertTrue(line.contains(";pressed=120;stage=spread;"), line)
     }
 
     /// 🔴 押さえの始まりも指の時刻で決める（Mac run 2233: 時計が遅れ、0.4 秒押さえてからずらした指が「動いた」で失敗した）
@@ -411,5 +411,28 @@ final class TripBookshelfMotionTests: XCTestCase, TripShelfFixture {
         // 押さえを離した所も、すぐ押しの所も、同じ決まりを使う
         let catcher = try source("Features/Trips/SpineSlideCatcher.swift")
         XCTAssertEqual(catcher.components(separatedBy: "TripBookshelf.pressOpens(").count - 1, 2)
+    }
+
+    /// 🔴 ずらして離したら、離した所の背が開く。指の動きがまとめて1回で届き、`.changed` を通らずに離れても同じ（Mac run 2239:
+    /// 押した背が開いた）。始まった時と離した時に、いまの指の下の背へ替える
+    func testSlideOpensWhereTheFingerIsEvenWithoutChangedEvents() throws {
+        // 触れた背 0 で始まり、`.changed` 無しで背 4 の上で離した
+        var slide = TripBookshelf.Slide(start: 0)
+        XCTAssertTrue(slide.move(to: 4), "離した所の背へ替わらない")
+        XCTAssertEqual(slide.opens, 4)
+        let catcher = try source("Features/Trips/SpineSlideCatcher.swift")
+        let began = try XCTUnwrap(catcher.range(of: "slide = TripBookshelf.Slide(start: target(atWindow: recognizer.startPoint))"))
+        let after = String(catcher[began.upperBound...].prefix(600))
+        XCTAssertTrue(after.contains("if slide.move(to: target(recognizer)) { handlers.onSwitch() }"), "始まった時に、いまの指の下の背へ替えていない")
+        let ended = try XCTUnwrap(catcher.range(of: "case .ended:"))
+        let endBody = String(catcher[ended.upperBound...].prefix(900))
+        let move = try XCTUnwrap(endBody.range(of: "if slide.move(to: target(recognizer)) { handlers.onSwitch() }"), "離した所の背へ替えていない")
+        let decide = try XCTUnwrap(endBody.range(of: "let decided = TripBookshelf.pressOpens("))
+        XCTAssertLessThan(move.lowerBound, decide.lowerBound, "離した所の背へ替える前に開く背を決めている")
+        // 事実取りの欄（始まり方・メニューが出た時刻・一冊を作る ms）
+        let line = TripBookshelf.probeLine(began: 0.6, moved: nil, ended: 0.7, travelled: 199, cancels: 0, opened: 4, decided: true,
+                                           beganBy: "move", menuAt: 0.62)
+        XCTAssertTrue(line.hasSuffix(";beganBy=move;menuAt=620"), line)
+        XCTAssertTrue(TripBookshelf.buildProbeLine(alive: 1, built: 1, arts: 0, stall: 0, books: 12).hasSuffix(";books=12"))
     }
 }

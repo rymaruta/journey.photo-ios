@@ -71,7 +71,8 @@ extension TripBookshelf {
                           opened: Int?, decided: Bool?, received: Int = 0, failed: Int = 0, tapped: Int = 0,
                           others: [String] = [], lifted: Int? = nil, target: Int? = nil, opening: String? = nil,
                           blocked: String? = nil, presented: String? = nil, skipped: Int = 0, liftBlocked: Int = 0,
-                          pressed: Double? = nil, stage: String? = nil) -> String {
+                          pressed: Double? = nil, stage: String? = nil, beganBy: String? = nil,
+                          menuAt: Double? = nil) -> String {
         func ms(_ v: Double?) -> String { v.map { String(Int(($0 * 1000).rounded())) } ?? "-" }
         let decision = decided.map { $0 ? "1" : "0" } ?? "-"
         return "began=\(ms(began));moved=\(ms(moved));ended=\(ms(ended));travelled=\(Int(travelled.rounded()))"
@@ -81,12 +82,14 @@ extension TripBookshelf {
             + ";opening=\(opening ?? "-");blocked=\(blocked ?? "-");presented=\(presented ?? "-")"
             + ";skipped=\(skipped);liftBlocked=\(liftBlocked)"
             + ";pressed=\(ms(pressed));stage=\(stage ?? "-")"
+            + ";beganBy=\(beganBy ?? "-");menuAt=\(ms(menuAt))"
     }
 
     /// UI テストの事実取りの1行（`ShelfBuildProbe`）: いま組まれている背の数、組んだ回数の合計、控えに持つ背の絵の数
     /// `stall` は、本棚が出てから2秒のあいだに主の糸がいちばん長く塞がった ms（2026-12-09・Mac run 2236）
-    static func buildProbeLine(alive: Int, built: Int, arts: Int, stall: Int = 0) -> String {
-        "alive=\(alive);built=\(built);arts=\(arts);stall=\(stall)"
+    /// `books` は、棚の一冊を作る（背の県と国を引く）のにかかった ms のいちばん長い1回（主の糸・Mac run 2239）
+    static func buildProbeLine(alive: Int, built: Int, arts: Int, stall: Int = 0, books: Int = 0) -> String {
+        "alive=\(alive);built=\(built);arts=\(arts);stall=\(stall);books=\(books)"
     }
 
     /// 主の糸の小さな時計（`interval` 秒ごとに起きる）が、前に起きてから `gap` 秒たって起きた。予定より遅れた ms（0 以上）
