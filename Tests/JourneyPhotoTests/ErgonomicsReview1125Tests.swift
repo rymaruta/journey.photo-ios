@@ -303,8 +303,8 @@ final class ErgonomicsReview1125Tests: XCTestCase {
         XCTAssertFalse(TripBookshelf.tapOpens(pressedSeconds: 1.2), "長押しのあと離した指で本が開く")
         let catcher = try source("Features/Trips/SpineSlideCatcher.swift")
         XCTAssertFalse(catcher.contains("DispatchWorkItem"), "押さえを時計で取り消している（ずらし始めの指まで取り消す）")
-        XCTAssertTrue(catcher.contains("let decided = TripBookshelf.releaseOpens(heldSeconds: held, travelled: travelled)"))
-        XCTAssertTrue(catcher.contains("let opens = TripBookshelf.tapOpens(pressedSeconds: pressed)"))
+        XCTAssertTrue(catcher.contains("let decided = TripBookshelf.pressOpens(pressedSeconds: held, travelled: travelled, holdBegan: true)"))
+        XCTAssertTrue(catcher.contains("let opens = TripBookshelf.pressOpens(pressedSeconds: pressed, travelled: hold.travelled, holdBegan: false)"))
         // 取り消し・失敗・離した・外したのどれでも、状態を初めに戻す（戻らずに押せなくなった）
         let cancel = try XCTUnwrap(catcher.range(of: "private func cancel(_ recognizer: UIGestureRecognizer) {"))
         XCTAssertTrue(String(catcher[cancel.lowerBound...].prefix(400)).contains("reset()"), "取り消したときに状態を戻していない")

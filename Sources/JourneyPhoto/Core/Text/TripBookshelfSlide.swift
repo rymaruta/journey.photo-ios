@@ -44,6 +44,19 @@ extension TripBookshelf {
         travelled > holdSlop || heldSeconds < menuSeconds
     }
 
+    /// 離したときに開くか（**押していた秒は指の時刻の差**・2026-12-09 判断）。
+    ///
+    /// 押さえの時計（0.28 秒）が鳴ったか（`holdBegan`）では変えない。主の糸が重いと時計が遅れ、0.38〜0.5 秒動かさずに押して離した指が、
+    /// 時計が鳴った回は「押さえて離した」で開き、鳴らなかった回は「すぐ押し」として長すぎて開かなかった。
+    /// 触れてから `holdSeconds` 以上押していれば、時計が鳴っていなくても押さえていたとみなし、押さえて離した決まり（`releaseOpens`）で決める。
+    /// それより短ければ、すぐ押しの決まり（`tapOpens`）
+    static func pressOpens(pressedSeconds: Double, travelled: Double, holdBegan: Bool) -> Bool {
+        if holdBegan || pressedSeconds >= holdSeconds {
+            return releaseOpens(heldSeconds: pressedSeconds, travelled: travelled)
+        }
+        return tapOpens(pressedSeconds: pressedSeconds)
+    }
+
     /// 「すぐ押して離した」として開くか（押していた秒）。押さえを取り消した長い押し（メニューに譲った・縦の送りに渡した）を、
     /// 押した1回に数え直さない
     static func tapOpens(pressedSeconds: Double) -> Bool {

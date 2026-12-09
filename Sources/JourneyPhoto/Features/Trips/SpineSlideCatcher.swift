@@ -357,7 +357,7 @@ struct SpineSlideHost: UIViewRepresentable {
                 // 開くかは離した時に決める: ずらしたか、メニューの時間より前に離したか（時計で取り消さない・Mac の回 1798）。
                 // 押していた秒は指の時刻の差（処理が遅れても長押しと数えない・Mac run 2228）
                 let held = recognizer.pressedSeconds
-                let decided = TripBookshelf.releaseOpens(heldSeconds: held, travelled: travelled)
+                let decided = TripBookshelf.pressOpens(pressedSeconds: held, travelled: travelled, holdBegan: true)
                 let opens = decided ? slide.opens : nil
                 note { probe in
                     probe.ended = CACurrentMediaTime() - probe.down
@@ -404,9 +404,10 @@ struct SpineSlideHost: UIViewRepresentable {
 
         @objc private func handleTap(_ recognizer: UITapGestureRecognizer) {
             guard recognizer.state == .ended else { return }
-            // 押していた秒は指の時刻の差（処理が遅れても、すぐ押した指を長い押しと数えない・Mac run 2228）
+            // 押していた秒は指の時刻の差（処理が遅れても、すぐ押した指を長い押しと数えない・Mac run 2228）。
+            // 押さえの時計が遅れて始まらなかった指でも、0.28 秒以上押していれば押さえて離した決まりで決める（時計の遅れで結果を変えない）
             let pressed = hold.pressedSeconds
-            let opens = TripBookshelf.tapOpens(pressedSeconds: pressed)
+            let opens = TripBookshelf.pressOpens(pressedSeconds: pressed, travelled: hold.travelled, holdBegan: false)
             note { probe in
                 probe.tapped += 1
                 probe.pressed = pressed

@@ -390,4 +390,22 @@ final class TripBookshelfMotionTests: XCTestCase, TripShelfFixture {
         XCTAssertTrue(catcher.contains("slide = TripBookshelf.Slide(start: target(atWindow: recognizer.startPoint))"),
                       "動いた所で始まったときに、触れた背ではなく指の今の所の背を浮かせる")
     }
+
+    /// 🔴 どの押し方でも、押さえの時計が鳴ったかどうかで、開く・開かないが変わらない（2026-12-09・時計は主の糸の重さで遅れる）。
+    /// 0.1・0.3・0.45 秒は開き、0.6 秒（長押しのメニューの時間を過ぎた）は開かない
+    func testReleaseDoesNotDependOnTheClock() throws {
+        let expected: [(seconds: Double, opens: Bool)] = [(0.1, true), (0.3, true), (0.45, true), (0.6, false)]
+        for press in expected {
+            let rang = TripBookshelf.pressOpens(pressedSeconds: press.seconds, travelled: 0, holdBegan: true)
+            let late = TripBookshelf.pressOpens(pressedSeconds: press.seconds, travelled: 0, holdBegan: false)
+            XCTAssertEqual(rang, late, "\(press.seconds) 秒の押しで、時計が鳴った回（\(rang)）と鳴らなかった回（\(late)）が違う")
+            XCTAssertEqual(late, press.opens, "\(press.seconds) 秒の押し")
+        }
+        // ずらして離した指は、長く押していても開く（時計が遅れても同じ）
+        XCTAssertTrue(TripBookshelf.pressOpens(pressedSeconds: 1.4, travelled: 120, holdBegan: true))
+        XCTAssertTrue(TripBookshelf.pressOpens(pressedSeconds: 1.4, travelled: 120, holdBegan: false))
+        // 押さえを離した所も、すぐ押しの所も、同じ決まりを使う
+        let catcher = try source("Features/Trips/SpineSlideCatcher.swift")
+        XCTAssertEqual(catcher.components(separatedBy: "TripBookshelf.pressOpens(").count - 1, 2)
+    }
 }
