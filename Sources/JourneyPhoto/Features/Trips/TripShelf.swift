@@ -96,15 +96,21 @@ struct TripBookshelfView<Opened: View>: View {
         // 段の幅もその分で数え、入りきらない分は下の段へ。
         // 注: `LazyVStack` は、一度組んだ背を画面から出ても持ち続けることがある。背は大きな絵を持たず、絵は上限つきの控え
         // （`BookCoverCache.memos`・背の絵 60冊）にだけあるので、送り続けてもメモリは控えの上限で止まる
+        //
+        // 2026-12-09 判断（Mac run 2224）: 一冊を開く `navigationDestination`・表紙と見開きの層・事実取りは、外側の `VStack` に付ける。
+        // 根を `LazyVStack` にした回（b2f29fc）で、背を押しても一冊が開かなくなった（変えたのは根の型だけ）。
+        // Apple の文書は `navigationDestination` を lazy な入れ物の中に置かないよう求めているので、修飾子は lazy でない入れ物に載せる
         let lines = TripBookshelf.lines(TripBookshelf.shelves(books), rowWidth: TripBookshelf.rowWidth(screen: Double(width)))
-        LazyVStack(alignment: .leading, spacing: 0) {
-            ForEach(lines) { line in
-                switch line.kind {
-                case .header(let count):
-                    yearHeader(year: line.year, count: count)
-                case .row(let row, let lastInYear):
-                    shelfRow(row)
-                        .padding(.bottom, lastInYear ? JPSpace.s : CGFloat(TripBookshelf.rowGap))
+        VStack(alignment: .leading, spacing: 0) {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                ForEach(lines) { line in
+                    switch line.kind {
+                    case .header(let count):
+                        yearHeader(year: line.year, count: count)
+                    case .row(let row, let lastInYear):
+                        shelfRow(row)
+                            .padding(.bottom, lastInYear ? JPSpace.s : CGFloat(TripBookshelf.rowGap))
+                    }
                 }
             }
         }

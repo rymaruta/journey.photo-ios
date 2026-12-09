@@ -162,7 +162,7 @@ final class TripBookshelfMotionTests: XCTestCase, TripShelfFixture {
             XCTAssertLessThanOrEqual(row.map { widths[$0] }.reduce(0, +), TripBookshelf.rowWidth(screen: 390))
         }
         let shelf = try source("Features/Trips/TripShelf.swift")
-        XCTAssertTrue(shelf.contains("case .row(let row, let lastInYear):\n                    shelfRow(row)"), "段ごとに棚を作っていない")
+        XCTAssertTrue(shelf.contains("case .row(let row, let lastInYear):\n                        shelfRow(row)"), "段ごとに棚を作っていない")
         XCTAssertTrue(shelf.contains("ShelfPlank()"), "段に棚板が無い")
     }
 
@@ -282,8 +282,13 @@ final class TripBookshelfMotionTests: XCTestCase, TripShelfFixture {
         XCTAssertEqual(TripBookshelf.probeNumber("arts", in: line), 25)
         XCTAssertNil(TripBookshelf.probeNumber("alive", in: "-"))
         let shelf = try source("Features/Trips/TripShelf.swift")
-        XCTAssertTrue(shelf.contains("LazyVStack(alignment: .leading, spacing: 0) {\n            ForEach(lines) { line in"),
+        XCTAssertTrue(shelf.contains("LazyVStack(alignment: .leading, spacing: 0) {\n                ForEach(lines) { line in"),
                       "段を1つの並びで見えている所だけ組んでいない")
+        // 一冊を開く `navigationDestination` と表紙の層は、lazy でない外側の入れ物に付ける（Mac run 2224: 根を LazyVStack にして開かなくなった）
+        let view = try declaration("struct TripBookshelfView<Opened: View>: View {", in: shelf)
+        let outer = try XCTUnwrap(view.range(of: "        VStack(alignment: .leading, spacing: 0) {\n            LazyVStack("), "根が lazy な入れ物")
+        let destination = try XCTUnwrap(view.range(of: ".navigationDestination(item: $presented)"))
+        XCTAssertLessThan(outer.lowerBound, destination.lowerBound)
     }
 
     /// 🔴 年の見出しと段を1つの並びにする（年ごとに分けると、1年が1段の棚で後回しにできる段が無い・Mac run 2222）
