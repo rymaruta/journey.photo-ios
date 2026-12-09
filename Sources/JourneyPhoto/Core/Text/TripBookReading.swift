@@ -52,7 +52,7 @@ enum TripBookReading {
     // MARK: - 数字の段
 
     /// 数字の段の1つ（大きな数字・小さな単位・下の名前）
-    struct Figure: Equatable {
+    struct Figure: Equatable, Sendable {
         let value: String
         let unit: String?
         let label: String
@@ -67,12 +67,23 @@ enum TripBookReading {
     }
 
     /// 端末の一冊の3つ（枚・日数・移動（直線））。撮影地の名前は1冊に1つしか引かない（`DeviceTripShelfStore.names`）ので、
-    /// 撮影地の数の代わりに日数を2つ目に置く。距離が出せない旅は3つ目を撮った日の数にする
-    static func deviceFigures(photos: Int, distance: Double?, days: Int, shotDays: Int) -> [Figure] {
-        let third = TripBook.showsDistance(distance)
-            ? distanceOrDays(distance: distance, days: days)
-            : Figure(value: "\(shotDays)", unit: L("日", shotDays == 1 ? "day" : "days"), label: L("撮った日", "Days shot"))
+    /// 撮影地の数の代わりに日数を2つ目に置く。距離が出せない旅は3つ目を撮った日の数にする。
+    /// **撮った日の数が日数と同じなら**（日帰り・毎日撮った旅）、同じ数を2つ並べず、3つ目を撮影地の数（約10km の升の数・`places`）にする
+    static func deviceFigures(photos: Int, distance: Double?, days: Int, shotDays: Int, places: Int) -> [Figure] {
+        let third: Figure
+        if TripBook.showsDistance(distance) {
+            third = distanceOrDays(distance: distance, days: days)
+        } else if shotDays != days {
+            third = Figure(value: "\(shotDays)", unit: L("日", shotDays == 1 ? "day" : "days"), label: L("撮った日", "Days shot"))
+        } else {
+            third = Figure(value: "\(places)", unit: nil, label: L("撮影地", "Places"))
+        }
         return [Figure(value: "\(photos)", unit: nil, label: L("枚", "Photos")), daysFigure(days), third]
+    }
+
+    /// 端末の写真の撮影地の数（位置のある写真の約10km の升の数・`LibraryTrips.cellDegrees`）。名前を引かずに数える
+    static func devicePlaces(_ points: [Photo.Coords]) -> Int {
+        Set(points.map { LibraryTrips.lookupKey($0) }).count
     }
 
     private static func distanceOrDays(distance: Double?, days: Int) -> Figure {
@@ -100,7 +111,7 @@ enum TripBookReading {
 
     /// 開いた一冊の中身。**描くたびに数えない**——写真の座標をつなぐ距離・日の段・行の組み方は、一冊（写真の並び）が
     /// 替わったときだけ数える（`TripBookView` の `.task(id:)`・CLAUDE.md「描くたびに重い計算をしない」）
-    struct Summary: Equatable {
+    struct Summary: Equatable, Sendable {
         /// 移動（直線）。数えられなければ nil
         let distance: Double?
         let figures: [Figure]
@@ -131,6 +142,14 @@ enum TripBookReading {
                        pills: pills)
     }
 
+    /// 画面の処理（MainActor）の外で数える（一冊の中身・`TripBookView` と `DeviceTripBookView` の `.task(id:)`）。
+    /// 呼んだ側が取り消されたら（id が替わった・画面を閉じた）、外の計算も取り消し、結果は nil（前の計算を捨てる）
+    static func offMain<T: Sendable>(_ work: @escaping @Sendable () -> T) async -> T? {
+        let job = Task.detached(priority: .userInitiated) { work() }
+        let value = await withTaskCancellationHandler { await job.value } onCancel: { job.cancel() }
+        return Task.isCancelled ? nil : value
+    }
+
     // MARK: - 写真の並び
 
     /// 縦長とみなす縦横比（幅 ÷ 高さ）。正方形に近い写真は並べない
@@ -153,9 +172,19 @@ enum TripBookReading {
         case pair(Int, Int)
     }
 
-    static func item(_ photo: Photo) -> PageItem {
+    /// 投稿した写真の性質。**その日の地名と違う撮影地を持つ写真は並べない**（2枚並びでは撮影地の行を出さないので、
+    /// 並べると撮影地が消える・確かめ役の指摘）
+    static func item(_ photo: Photo, dayPlace: String) -> PageItem {
         PageItem(portrait: (photo.aspectRatio ?? 1) < portraitRatio,
-                 plain: photo.displayTitle.isEmpty && photo.paragraphs.isEmpty && photo.song == nil)
+                 plain: photo.displayTitle.isEmpty && photo.paragraphs.isEmpty && photo.song == nil
+                     && extraPlace(photo, dayPlace: dayPlace) == nil)
+    }
+
+    /// 段の頭（その日の地名）と違う撮影地（同じ地名の比べは元の文字のまま）。同じか無ければ nil
+    static func extraPlace(_ photo: Photo, dayPlace: String) -> String? {
+        guard let place = photo.location?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !place.isEmpty, place != dayPlace else { return nil }
+        return place
     }
 
     /// 写真の寸法（画素）。端末の写真は一冊を開いたときに引く（`PhotoLibrary.sizes`）
@@ -210,8 +239,8 @@ enum TripBookReading {
     // MARK: - 端末の一冊
 
     /// 端末の一冊の1行（日の見出し・1枚・2枚並び）。投稿した一冊の行（`TripBook.PageRow`）と同じ並べ方と間
-    struct DeviceRow: Identifiable, Equatable {
-        enum Kind: Equatable {
+    struct DeviceRow: Identifiable, Equatable, Sendable {
+        enum Kind: Equatable, Sendable {
             case header(LibraryTrip.Day)
             case single(LibraryShot)
             case pair(LibraryShot, LibraryShot)
@@ -224,7 +253,8 @@ enum TripBookReading {
     static func deviceRows(_ days: [LibraryTrip.Day], sizes: [String: PixelSize]) -> [DeviceRow] {
         var rows: [DeviceRow] = []
         for day in days {
-            rows.append(DeviceRow(id: "day-\(day.id)", kind: .header(day), topSpacing: rows.isEmpty ? 0 : TripBook.daySpacing))
+            // 見出しの行の id は日の id（日めくりが `scrollTo` で探す id と同じ・`DeviceTripBookView` の `TripDayFlip(dayIDs:)`）
+            rows.append(DeviceRow(id: day.id, kind: .header(day), topSpacing: rows.isEmpty ? 0 : TripBook.daySpacing))
             for (slot, spacing) in spacedSlots(day.shots.map { item(sizes[$0.id]) }) {
                 switch slot {
                 case .single(let index):
@@ -245,7 +275,7 @@ enum TripBookReading {
     }
 
     /// 開いた端末の一冊の中身（寸法を引いてから1回だけ数える）
-    struct DeviceSummary: Equatable {
+    struct DeviceSummary: Equatable, Sendable {
         let figures: [Figure]
         let rows: [DeviceRow]
         let pills: [Int: Pill]
@@ -261,7 +291,8 @@ enum TripBookReading {
         return DeviceSummary(
             figures: deviceFigures(photos: trip.shots.count,
                                    distance: deviceDistance(trip.locatedShots.compactMap(\.coords)),
-                                   days: LibraryTrips.calendarDays(trip), shotDays: trip.days.count),
+                                   days: LibraryTrips.calendarDays(trip), shotDays: trip.days.count,
+                                   places: devicePlaces(trip.locatedShots.compactMap(\.coords))),
             rows: deviceRows(trip.days, sizes: sizes),
             pills: pills,
             sizes: sizes)
@@ -340,13 +371,37 @@ enum TripBookReading {
     static func endIsNear(endTop: Double) -> Bool { endTop < endLine }
 
     /// いまの日（表示を出す日）。過ぎた見出しのうちいちばん後の日。**見出しが近い間と終わりの所では出さない**（nil）
+    /// 見出しから居場所を受けた（`day` の見出しが `zone` へ）。**並びの順で整える**: 見出しは上から日の順に並ぶので、
+    /// 前の日の見出しは少なくともその居場所より上、後ろの日は少なくともその居場所より下。
+    /// `LazyVStack` が組まない見出し・飛んだときに知らせの来ない見出しが、古い居場所のまま残らない（確かめ役の指摘）
+    static func settle(_ zones: [Int: HeaderZone], day: Int, zone: HeaderZone) -> [Int: HeaderZone] {
+        var result = zones
+        result[day] = zone
+        for (other, current) in zones where other != day {
+            result[other] = other < day ? higher(current, zone) : lower(current, zone)
+        }
+        return result
+    }
+
+    /// 上から順: 過ぎた → 近い → まだ下
+    private static func rank(_ zone: HeaderZone) -> Int {
+        switch zone {
+        case .passed: return 2
+        case .near: return 1
+        case .below: return 0
+        }
+    }
+
+    private static func higher(_ a: HeaderZone, _ b: HeaderZone) -> HeaderZone { rank(a) >= rank(b) ? a : b }
+    private static func lower(_ a: HeaderZone, _ b: HeaderZone) -> HeaderZone { rank(a) <= rank(b) ? a : b }
+
     static func pillDay(zones: [Int: HeaderZone], endNear: Bool) -> Int? {
         guard !endNear, !zones.values.contains(.near) else { return nil }
         return zones.filter { $0.value == .passed }.keys.max()
     }
 
     /// いまの日の表示の中身（「1日目」と地名。撮影地の無い日は日付を等幅数字で）
-    struct Pill: Equatable {
+    struct Pill: Equatable, Sendable {
         let day: String
         let label: String
         /// 地名の代わりに日付を出す（SF の等幅数字・地名は明朝）

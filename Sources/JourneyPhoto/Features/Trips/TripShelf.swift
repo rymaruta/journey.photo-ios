@@ -150,7 +150,11 @@ struct TripBookshelfView<Opened: View>: View {
         // 一冊の頁が閉じた（「戻る」・下へ引いた）: 見開き → 表紙 → 背の所へ戻す。
         // 2026-11-25 判断（案 3）: 帰り着いた時の振動はやめた（振動はずらして替わった時と開き切った時だけ）
         .onChange(of: presented) { old, new in
-            if let new { SpineSlideProbe.note { $0.presented = new.id } }
+            if let new {
+                SpineSlideProbe.note { $0.presented = new.id }
+                // 一冊が開いたら、前に選んだ前と次の一冊は捨てる（後で勝手に開かない）
+                pendingOpen = nil
+            }
             guard old != nil, new == nil else { return }
             stage.close {
                 // 前と次の一冊へ: 今の一冊が背の所へ閉じ切ってから、選んだ一冊を開く（閉じる・開く動きは今のまま・札 #859）。
@@ -164,7 +168,11 @@ struct TripBookshelfView<Opened: View>: View {
         .onAppear { if PreviewSession.pullProbe { ShelfBuildProbe.shared.watchStalls() } }
         .onDisappear {
             lifter.lift(nil)
-            if presented == nil { stage.reset() }
+            if presented == nil {
+                stage.reset()
+                // 閉じ切る前に棚を離れたら、選んだ前と次の一冊は開かない（後で戻ったときに勝手に開かない）
+                pendingOpen = nil
+            }
         }
         // ずらして別の背に替わった時の軽い振動（見張るのはこの子だけ）
         // UI テストの事実取りは画面の根に1つだけ置く（`ShelfProbeView`・`RootView`）

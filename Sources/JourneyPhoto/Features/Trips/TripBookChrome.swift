@@ -29,8 +29,10 @@ final class TripBookReadingModel: ObservableObject {
     }
 
     func header(_ day: Int, zone: TripBookReading.HeaderZone) {
-        guard zones[day] != zone else { return }
-        zones[day] = zone
+        // 並びの順で整える（知らせの来ない見出しを古い居場所のまま残さない・`TripBookReading.settle`）
+        let next = TripBookReading.settle(zones, day: day, zone: zone)
+        guard next != zones else { return }
+        zones = next
         refresh()
     }
 
@@ -130,12 +132,9 @@ private struct TripBookTopLayer: View {
 
     var body: some View {
         ZStack(alignment: .top) {
-            // 陰は送っても動かない（前は表紙の上にあり、送ると一緒に消えた）
-            LinearGradient(stops: TripStyle.bookTopShadeStops.map {
-                               Gradient.Stop(color: Color.black.opacity($0.opacity), location: $0.location)
-                           },
-                           startPoint: .top, endPoint: .bottom)
-                .frame(height: topInset + TripStyle.bookTopShadeBelowBar)
+            // 陰は送っても動かない（前は表紙の上にあり、送ると一緒に消えた）。形は時計の裏の陰と同じ部品（`TopBarScrim`・
+            // 自分で画面の上端まで上へずらす）
+            TopBarScrim(topInset: topInset, shade: TripStyle.bookTopShadeStops, fade: TripStyle.bookTopShadeBelowBar)
             Color.black
                 .frame(height: topInset)
                 .overlay(alignment: .bottom) {
@@ -143,9 +142,9 @@ private struct TripBookTopLayer: View {
                 }
                 .opacity(model.barOpacity)
                 .animation(reduceMotion ? nil : .linear(duration: TripBookChromeMotion.fade), value: model.barOpacity)
+                .offset(y: -topInset)
         }
         .frame(maxWidth: .infinity, alignment: .top)
-        .offset(y: -topInset)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
@@ -185,7 +184,7 @@ private struct TripBookDayPill: View {
                 HStack(spacing: JPSpace.xs) {
                     Text(pill.day)
                         .font(JPFont.number(JPTypeScale.caption, weight: .semibold))
-                        .foregroundStyle(WebTheme.muted)
+                        .foregroundStyle(WebTheme.foreground)
                         .fixedSize()
                     Text(pill.label)
                         .font(pill.isDate ? JPFont.number(13, weight: .semibold) : JPFont.display(14, relativeTo: .footnote))
@@ -197,7 +196,10 @@ private struct TripBookDayPill: View {
                 .frame(height: Self.height)
                 // 地は字に合わせる（幅の上限は外側の枠で決め、はみ出す地名は省略記号）
                 .background(Color(red: 20 / 255, green: 20 / 255, blue: 22 / 255).opacity(0.78), in: Capsule())
-                .overlay(Capsule().strokeBorder(Color.white.opacity(0.2), lineWidth: 0.5))
+                // 縁は上だけの内側の光（案の頁の inset 0 .5px 0 白 20%）。全周の線は引かない
+                .overlay(Capsule().strokeBorder(LinearGradient(colors: [Color.white.opacity(0.2), Color.white.opacity(0)],
+                                                               startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.2)),
+                                                lineWidth: 0.5))
                 .frame(maxWidth: Self.maxWidth)
                 .transition(.opacity)
                 .accessibilityElement(children: .combine)

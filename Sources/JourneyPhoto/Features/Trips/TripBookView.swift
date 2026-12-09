@@ -118,8 +118,11 @@ struct TripBookView: View {
         .navigationBarTitleDisplayMode(.inline)
         .modifier(TripBookChrome(title: TripBook.title(of: book), pills: summary?.pills ?? [:]))
         // 一冊（写真の並び）が替わったときだけ数える（消した写真を落としたときも）
+        // **数えるのは画面の処理の外**（`TripBookReading.offMain`）。id が替わったら前の計算は取り消して捨てる
         .task(id: book.photos.map(\.id)) {
-            summary = TripBookReading.summary(of: book)
+            let trip = book
+            guard let made = await TripBookReading.offMain({ TripBookReading.summary(of: trip) }) else { return }
+            summary = made
         }
         // 開いたときに1回だけ作っておく（押してから待たせない）。同じ旅なら同じファイルを上書き。
         // **表紙・枚数が変わったら作り直す**（表紙はいいねの数で選ぶので、写真が同じでも替わる）
@@ -246,7 +249,12 @@ struct TripBookView: View {
                         case .page(let photo, let dayPlace):
                             page(photo, dayPlace: dayPlace)
                         case .pair(let left, let right):
-                            TripBookPairRow { pairImage(left) } right: { pairImage(right) }
+                            // 2枚並びの写真の下は撮影時刻だけ（題・文・曲・その日と違う撮影地のある写真は並べない）
+                            TripBookPairRow(leftTime: TripStyle.pageTime(left), rightTime: TripStyle.pageTime(right)) {
+                                pairImage(left)
+                            } right: {
+                                pairImage(right)
+                            }
                         }
                     }
                     .padding(.top, row.topSpacing)
@@ -335,7 +343,7 @@ struct TripBookView: View {
                             .foregroundStyle(WebTheme.text3)
                     }
                     // 撮影地は**段の頭と違うときだけ**（同じ地名を毎枚くり返さない）
-                    if let place = Self.extraPlace(photo, dayPlace: dayPlace) {
+                    if let place = TripBookReading.extraPlace(photo, dayPlace: dayPlace) {
                         Text(LocationMatch.display(place))
                             .font(JPFont.caption)
                             .foregroundStyle(WebTheme.text3)
@@ -375,14 +383,7 @@ struct TripBookView: View {
     /// 写真の下に字を置くか（題・本文・撮影情報・段の頭と違う撮影地・曲のどれかがある）
     nonisolated static func hasCaption(_ photo: Photo, dayPlace: String) -> Bool {
         !photo.displayTitle.isEmpty || !photo.paragraphs.isEmpty || TripStyle.pageMeta(photo) != nil
-            || extraPlace(photo, dayPlace: dayPlace) != nil || photo.song != nil
-    }
-
-    /// 段の頭と違う撮影地（同じ地名の比べは元の文字のまま）。同じか無ければ nil
-    nonisolated static func extraPlace(_ photo: Photo, dayPlace: String) -> String? {
-        guard let place = photo.location?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !place.isEmpty, place != dayPlace else { return nil }
-        return place
+            || TripBookReading.extraPlace(photo, dayPlace: dayPlace) != nil || photo.song != nil
     }
 
     /// ほかの人の一冊の持ち主（表紙の下の行）。写真の持ち主の id と、写真に添えられた名前（無ければ「ユーザー」）。

@@ -364,7 +364,9 @@ final class TripBookFactsTests: XCTestCase {
         XCTAssertTrue(parts.contains("Text(LocationMatch.display(stop.place))"), "道のりの行が住所のまま")
         XCTAssertTrue(parts.contains("title: place.isEmpty ? nil : LocationMatch.display(place)"), "日の見出しが住所のまま")
         XCTAssertTrue(view.contains("Text(LocationMatch.display(place))"), "写真の行が住所のまま")
-        XCTAssertTrue(view.contains("place != dayPlace"), "同じ地名の比べは元の文字で")
+        let reading = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Core/Text/TripBookReading.swift"),
+                                 encoding: .utf8)
+        XCTAssertTrue(reading.contains("place != dayPlace"), "同じ地名の比べは元の文字で")
         XCTAssertEqual(TripBookReading.pill(day: 1, place: "蔵王キツネ村, 白石市, 宮城県, 989-0733, 日本", monthDay: "09.12").label,
                        LocationMatch.display("蔵王キツネ村, 白石市, 宮城県, 989-0733, 日本"), "いまの日の表示が住所のまま")
     }

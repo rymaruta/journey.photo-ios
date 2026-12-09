@@ -166,7 +166,7 @@ extension TripBook {
         for day in days {
             rows.append(PageRow(id: "day-\(day.number)", kind: .header(day),
                                 topSpacing: rows.isEmpty ? 0 : daySpacing))
-            for (slot, spacing) in TripBookReading.spacedSlots(day.photos.map(TripBookReading.item)) {
+            for (slot, spacing) in TripBookReading.spacedSlots(day.photos.map { TripBookReading.item($0, dayPlace: day.place) }) {
                 switch slot {
                 case .single(let index):
                     let photo = day.photos[index]

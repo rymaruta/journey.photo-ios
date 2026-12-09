@@ -67,12 +67,21 @@ final class TripBookReadingTests: XCTestCase, TripShelfFixture {
 
     /// 端末の一冊も3つ（枚・日数・移動）。距離が無ければ撮った日の数
     func testDeviceFiguresAreAlwaysThree() {
-        let moved = TripBookReading.deviceFigures(photos: 40, distance: 52, days: 2, shotDays: 2)
+        let moved = TripBookReading.deviceFigures(photos: 40, distance: 52, days: 2, shotDays: 2, places: 3)
         XCTAssertEqual(moved.map(\.value), ["40", "2", "52"])
-        let still = TripBookReading.deviceFigures(photos: 8, distance: nil, days: 1, shotDays: 1)
+        // 日帰り（撮った日の数 = 日数）は「1 日」を2つ並べず、3つ目を撮影地の数にする
+        let still = TripBookReading.deviceFigures(photos: 8, distance: nil, days: 1, shotDays: 1, places: 2)
         XCTAssertEqual(still.count, 3)
         XCTAssertEqual(still[1].label, L("日帰り", "Day trip"))
-        XCTAssertEqual(still[2].label, L("撮った日", "Days shot"))
+        XCTAssertEqual(still[2], TripBookReading.Figure(value: "2", unit: nil, label: L("撮影地", "Places")),
+                       "日帰りで「1 日」が2つ並んだ")
+        // 中日に撮らなかった旅は、撮った日の数を出す（日数と違う数）
+        let gap = TripBookReading.deviceFigures(photos: 8, distance: nil, days: 3, shotDays: 2, places: 2)
+        XCTAssertEqual(gap[2].label, L("撮った日", "Days shot"))
+        XCTAssertEqual(gap[2].value, "2")
+        // 撮影地の数は約10km の升で数える（同じ升の揺れは1つ）
+        XCTAssertEqual(TripBookReading.devicePlaces([Photo.Coords(lat: 35.0, lng: 135.0), Photo.Coords(lat: 35.001, lng: 135.001),
+                                                     Photo.Coords(lat: 36.0, lng: 135.0)]), 2)
     }
 
     /// 端末の写真の移動は、1km 未満の揺れを足さない
@@ -112,12 +121,16 @@ final class TripBookReadingTests: XCTestCase, TripShelfFixture {
 
     /// 写真の性質: 寸法の分からない写真・正方形に近い写真は並べない。題・本文・曲のどれかがあれば並べない
     func testItemOfPhoto() throws {
-        XCTAssertEqual(TripBookReading.item(try portrait("p")), .init(portrait: true, plain: true))
-        XCTAssertFalse(TripBookReading.item(try shot("u")).portrait, "寸法の分からない写真を縦長とみなした")
-        XCTAssertFalse(TripBookReading.item(try shot("s", width: 1000, height: 1050)).portrait, "正方形に近い写真を縦長とみなした")
-        XCTAssertFalse(TripBookReading.item(try shot("t", width: 900, height: 1200, title: "朝霧")).plain)
-        XCTAssertFalse(TripBookReading.item(try shot("b", width: 900, height: 1200, body: "霧が流れた")).plain)
-        XCTAssertFalse(TripBookReading.item(try shot("m", width: 900, height: 1200, song: true)).plain)
+        XCTAssertEqual(TripBookReading.item(try portrait("p"), dayPlace: "金沢"), .init(portrait: true, plain: true))
+        XCTAssertFalse(TripBookReading.item(try shot("u"), dayPlace: "金沢").portrait, "寸法の分からない写真を縦長とみなした")
+        XCTAssertFalse(TripBookReading.item(try shot("s", width: 1000, height: 1050), dayPlace: "金沢").portrait,
+                       "正方形に近い写真を縦長とみなした")
+        XCTAssertFalse(TripBookReading.item(try shot("t", width: 900, height: 1200, title: "朝霧"), dayPlace: "金沢").plain)
+        XCTAssertFalse(TripBookReading.item(try shot("b", width: 900, height: 1200, body: "霧が流れた"), dayPlace: "金沢").plain)
+        XCTAssertFalse(TripBookReading.item(try shot("m", width: 900, height: 1200, song: true), dayPlace: "金沢").plain)
+        // その日の地名と違う撮影地のある写真は並べない（2枚並びでは撮影地の行が消える）
+        XCTAssertFalse(TripBookReading.item(try shot("x", place: "ひがし茶屋街", width: 900, height: 1200), dayPlace: "金沢").plain,
+                       "その日と違う撮影地を持つ写真を2枚並びにした")
         XCTAssertEqual(TripBookReading.item(TripBookReading.PixelSize(width: 3024, height: 4032)), .init(portrait: true, plain: true))
         XCTAssertFalse(TripBookReading.item(nil).portrait)
     }
@@ -150,9 +163,9 @@ final class TripBookReadingTests: XCTestCase, TripShelfFixture {
         let day = LibraryTrip.Day(key: "2026-11-03", number: 1, month: 11, day: 3, shots: shots, center: nil)
         let tall = TripBookReading.PixelSize(width: 3024, height: 4032)
         let rows = TripBookReading.deviceRows([day], sizes: ["a": tall, "b": tall])
-        XCTAssertEqual(rows.map(\.id), ["day-2026-11-03", "pair-a-b", "shot-c"])
+        XCTAssertEqual(rows.map(\.id), ["2026-11-03", "pair-a-b", "shot-c"])
         XCTAssertEqual(rows.map(\.topSpacing), [0, 0, 18])
-        XCTAssertEqual(TripBookReading.deviceRows([day], sizes: [:]).map(\.id), ["day-2026-11-03", "shot-a", "shot-b", "shot-c"])
+        XCTAssertEqual(TripBookReading.deviceRows([day], sizes: [:]).map(\.id), ["2026-11-03", "shot-a", "shot-b", "shot-c"])
         XCTAssertEqual(TripBookReading.monthDay(day), "11.03")
         XCTAssertEqual(TripBookReading.ratio(nil), 4.0 / 3.0)
         XCTAssertEqual(TripBookReading.ratio(tall), 0.75)
@@ -297,6 +310,102 @@ final class TripBookReadingTests: XCTestCase, TripShelfFixture {
         XCTAssertTrue(TripBookView.hasCaption(try shot("b", place: "ひがし茶屋街"), dayPlace: "金沢"))
         XCTAssertTrue(TripBookView.hasCaption(try shot("c", title: "朝霧"), dayPlace: "金沢"))
         XCTAssertTrue(TripBookView.hasCaption(try shot("d", song: true), dayPlace: "金沢"))
-        XCTAssertNil(TripBookView.extraPlace(try shot("e", place: " 金沢 "), dayPlace: "金沢"), "同じ地名をくり返した")
+        XCTAssertNil(TripBookReading.extraPlace(try shot("e", place: " 金沢 "), dayPlace: "金沢"), "同じ地名をくり返した")
+    }
+
+    // MARK: - 確かめ役の指摘（2026-12-09）
+
+    /// 🔴 日めくりは見出しの行の id へ送る（`scrollTo`）。**見出しの行の id が、`TripDayFlip` に渡す id に含まれる**
+    /// （端末の一冊で「day-」を付けていて、めくっても日が移らなかった）
+    func testFlipIDsAreTheHeaderRowIDs() throws {
+        let calendar = Calendar(identifier: .gregorian)
+        let date = calendar.date(from: DateComponents(year: 2026, month: 11, day: 3))!
+        let days = (1...2).map { number in
+            LibraryTrip.Day(key: "2026-11-0\(number + 2)", number: number, month: 11, day: number + 2,
+                            shots: [LibraryShot(id: "s\(number)", date: date, lat: 35, lng: 135)], center: nil)
+        }
+        // 端末の一冊: `DeviceTripBookView` は `TripDayFlip(dayIDs: shown.days.map(\.id))`
+        let flipIDs = days.map(\.id)
+        let headers = TripBookReading.deviceRows(days, sizes: [:]).filter {
+            if case .header = $0.kind { return true } else { return false }
+        }.map(\.id)
+        XCTAssertEqual(headers, flipIDs, "端末の一冊の見出しの行の id と、めくる先の id が合わない")
+        // 投稿した一冊: `TripBookView` は `TripDayFlip(dayIDs: summary?.dayIDs ?? [])`
+        let trip = try XCTUnwrap(TripBook.trips(from: [
+            try shot("a"), try shot("b", date: "2026-11-04", place: "白山"),
+        ], timeZone: tokyo).first)
+        let summary = TripBookReading.summary(of: trip)
+        let rowIDs = Set(summary.rows.map(\.id))
+        XCTAssertFalse(summary.dayIDs.isEmpty)
+        for id in summary.dayIDs {
+            XCTAssertTrue(rowIDs.contains(id), "投稿した一冊のめくる先 \(id) が行に無い")
+        }
+    }
+
+    /// いまの日の表示: 見出しから居場所を受けたら並びの順で整える（前の日は少なくともその上、後ろの日は少なくともその下）
+    func testZonesSettleInDayOrder() {
+        // 3日目が過ぎた → 1・2日目も過ぎている（知らせの来なかった見出しを「下」のまま残さない）
+        let jumped = TripBookReading.settle([1: .below, 2: .near], day: 3, zone: .passed)
+        XCTAssertEqual(jumped, [1: .passed, 2: .passed, 3: .passed])
+        XCTAssertEqual(TripBookReading.pillDay(zones: jumped, endNear: false), 3)
+        // 1日目が下へ戻った（上へ送り戻した）→ 2・3日目も下
+        let back = TripBookReading.settle([1: .passed, 2: .passed, 3: .near], day: 1, zone: .below)
+        XCTAssertEqual(back, [1: .below, 2: .below, 3: .below])
+        XCTAssertNil(TripBookReading.pillDay(zones: back, endNear: false), "上へ戻したのに古い日の表示が残った")
+        // 2日目が近い → 1日目は近いか過ぎた、3日目は近いか下（どちらも動かさない所は動かさない）
+        XCTAssertEqual(TripBookReading.settle([1: .passed, 3: .below], day: 2, zone: .near), [1: .passed, 2: .near, 3: .below])
+        XCTAssertEqual(TripBookReading.settle([1: .below, 3: .passed], day: 2, zone: .near), [1: .near, 2: .near, 3: .near])
+    }
+
+    /// 読んでいる所の店も、並びの順で整える（3日目へ飛んだら、知らせの無い2日目も過ぎた扱い）
+    @MainActor
+    func testReadingModelSettlesSkippedHeaders() {
+        let model = TripBookReadingModel()
+        model.pills = [1: TripBookReading.pill(day: 1, place: "金沢", monthDay: "11.03"),
+                       2: TripBookReading.pill(day: 2, place: "白山", monthDay: "11.04")]
+        model.header(1, zone: .passed)
+        model.header(2, zone: .passed)
+        XCTAssertEqual(model.pill?.label, "白山")
+        // 上へ送り戻して1日目だけが下へ戻った知らせ → 2日目も下（白山を出したままにしない）
+        model.header(1, zone: .below)
+        XCTAssertNil(model.pill)
+    }
+
+    /// 2枚並びの写真の下は撮影時刻だけ（設定は省く）
+    func testPairShowsOnlyTheTime() throws {
+        let json = #"{"id":"t","src":"https://x/t.jpg","date":"2024-11-01","exif":{"dateTimeOriginal":"2024:11:01 07:12:00","focalLength":"24","aperture":"8"}}"#
+        let photo = try JSONDecoder.api.decode(Photo.self, from: Data(json.utf8))
+        XCTAssertEqual(TripStyle.pageTime(photo), "07:12")
+        XCTAssertEqual(TripStyle.pageMeta(photo), "07:12\u{2002}24mm\u{2002}f/8")
+        XCTAssertNil(TripStyle.pageTime(try shot("n")))
+    }
+
+    /// 一冊の中身は画面の処理の外で数え、取り消されたら結果を捨てる
+    func testOffMainReturnsAndDropsWhenCancelled() async {
+        let value = await TripBookReading.offMain { 21 * 2 }
+        XCTAssertEqual(value, 42)
+        let task = Task { () -> Int? in
+            withUnsafeCurrentTask { $0?.cancel() }
+            return await TripBookReading.offMain { 1 }
+        }
+        let dropped = await task.value
+        XCTAssertNil(dropped, "取り消したのに前の計算の結果を返した")
+    }
+
+    /// 前と次の一冊で選んだ本は、一冊が開いたときと棚を離れたときに捨てる（後で勝手に開かない）
+    func testPendingOpenIsCleared() throws {
+        let shelf = try source("Features/Trips/TripShelf.swift")
+        let change = try XCTUnwrap(shelf.range(of: "SpineSlideProbe.note { $0.presented = new.id }"))
+        XCTAssertTrue(shelf[change.upperBound...].prefix(200).contains("pendingOpen = nil"), "一冊が開いても選んだ本が残る")
+        let disappear = try XCTUnwrap(shelf.range(of: ".onDisappear {"))
+        XCTAssertTrue(shelf[disappear.upperBound...].prefix(400).contains("pendingOpen = nil"), "棚を離れても選んだ本が残る")
+    }
+
+    /// 状態バーの陰は時計の裏の陰と同じ部品（写しを作らない）。段は案の頁の値
+    func testTopShadeReusesTopBarScrim() throws {
+        let chrome = try source("Features/Trips/TripBookChrome.swift")
+        XCTAssertTrue(chrome.contains("TopBarScrim(topInset: topInset, shade: TripStyle.bookTopShadeStops"))
+        XCTAssertFalse(chrome.contains("LinearGradient(stops:"), "陰を自前で描いている")
+        XCTAssertEqual(TripStyle.bookTopShadeStops.map(\.opacity), [0.55, 0.25, 0])
     }
 }

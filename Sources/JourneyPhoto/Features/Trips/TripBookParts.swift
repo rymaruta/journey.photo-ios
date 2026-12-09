@@ -399,23 +399,34 @@ struct TripBookDayHeading: View {
 
 /// 題も文も無い縦長の写真を2枚、横に並べる（3:4 の枠・間 6）。写真は文字の端より左右 8 ずつ広げる
 struct TripBookPairRow<Left: View, Right: View>: View {
+    /// それぞれの写真の下に小さく出す撮影時刻（「07:12」・設定は省く）。無ければ出さない
+    var leftTime: String? = nil
+    var rightTime: String? = nil
     @ViewBuilder let left: () -> Left
     @ViewBuilder let right: () -> Right
 
     var body: some View {
-        HStack(spacing: CGFloat(TripBookReading.pairGap)) {
-            cell(left)
-            cell(right)
+        HStack(alignment: .top, spacing: CGFloat(TripBookReading.pairGap)) {
+            cell(left, time: leftTime)
+            cell(right, time: rightTime)
         }
         .padding(.horizontal, -JPSpace.xs)
     }
 
-    private func cell<Content: View>(_ content: () -> Content) -> some View {
-        Color.clear
-            .aspectRatio(TripBookReading.pairRatio, contentMode: .fit)
-            .overlay { content() }
-            .clipShape(RoundedRectangle(cornerRadius: JPRadius.s))
-            .frame(maxWidth: .infinity)
+    private func cell<Content: View>(_ content: () -> Content, time: String?) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Color.clear
+                .aspectRatio(TripBookReading.pairRatio, contentMode: .fit)
+                .overlay { content() }
+                .clipShape(RoundedRectangle(cornerRadius: JPRadius.s))
+            if let time {
+                Text(time)
+                    .font(JPFont.meta)
+                    .foregroundStyle(WebTheme.text3)
+                    .padding(.horizontal, JPSpace.xs)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

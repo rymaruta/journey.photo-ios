@@ -79,10 +79,7 @@ enum TripStyle {
     /// 時刻はカメラが書いた撮影時刻で、撮影日と食い違えば出さない（`PhotoMetaLine.stamp` と同じ決まり）
     nonisolated static func pageMeta(_ photo: Photo) -> String? {
         var parts: [String] = []
-        if let stamp = PhotoMetaLine.stamp(date: photo.date, exifDateTime: photo.exif?.dateTimeOriginal),
-           let range = stamp.range(of: PhotoMetaLine.separator) {
-            parts.append(String(stamp[range.upperBound...]))
-        }
+        if let time = pageTime(photo) { parts.append(time) }
         if let focal = trimmed(photo.exif?.focalLength) {
             parts.append(focal.allSatisfy { $0.isNumber || $0 == "." } ? "\(focal)mm" : focal)
         }
@@ -90,6 +87,14 @@ enum TripStyle {
             parts.append(aperture.lowercased().hasPrefix("f") ? aperture : "f/\(aperture)")
         }
         return parts.isEmpty ? nil : parts.joined(separator: PhotoMetaLine.separator)
+    }
+
+    /// 撮影時刻だけ（「07:12」）。2枚並びの写真の下に小さく出す（設定は省く・札 #859）。無ければ nil
+    nonisolated static func pageTime(_ photo: Photo) -> String? {
+        guard let stamp = PhotoMetaLine.stamp(date: photo.date, exifDateTime: photo.exif?.dateTimeOriginal),
+              let range = stamp.range(of: PhotoMetaLine.separator) else { return nil }
+        let time = String(stamp[range.upperBound...])
+        return time.isEmpty ? nil : time
     }
 
     /// 出発までの日数（`YYYY-MM-DD` 同士を暦の日で数える）。読めなければ nil

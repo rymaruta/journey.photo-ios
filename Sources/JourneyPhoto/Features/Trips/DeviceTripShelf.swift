@@ -256,7 +256,9 @@ struct DeviceTripBookView: View {
             let current = shown
             let sizes = await PhotoLibrary.sizes(for: current.shots.map(\.id))
             guard !Task.isCancelled else { return }
-            summary = TripBookReading.deviceSummary(current, sizes: sizes)
+            // 数えるのも画面の処理の外（`TripBookReading.offMain`）。日の切り方が替わったら前の計算は捨てる
+            guard let made = await TripBookReading.offMain({ TripBookReading.deviceSummary(current, sizes: sizes) }) else { return }
+            summary = made
         }
     }
 
