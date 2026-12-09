@@ -6480,7 +6480,8 @@ final class ScreenshotTests: JPUITestCase {
 
     // MARK: - 旅の記録の本棚（札 #714）
 
-    /// **旅が無いとき**（`-JPPreviewTripShelf empty`）: 頭の荷札の列と、旅が無いときの1行だけ
+    /// **旅が無いとき**（`-JPPreviewTripShelf empty`）: 頭の荷札の列と、空の棚の点線の1冊、旅が無いときの1行と入口
+    /// （2026-12-08 写真集の棚）
     func testCapturesTripShelfEmpty() {
         let app = launchTrunk(["-JPPreviewTripShelf", "empty"])
         guard openTripShelf(app) else { return XCTFail("旅の記録のタブを開けない") }
@@ -6491,10 +6492,10 @@ final class ScreenshotTests: JPUITestCase {
                       "旅が無いときの1行が無い")
         assertToolTags(app)
         Thread.sleep(forTimeInterval: 1)
-        shoot(app, "34a-旅の記録（旅が無いとき）")
+        shoot(app, "34a-写真集の棚（空）")
     }
 
-    /// **旅が増えたとき**（`-JPPreviewTripShelf many`・3年で14冊）: 年ごとの段と背表紙。説明の文は出さない
+    /// **旅が増えたとき**（`-JPPreviewTripShelf many`・3年で14冊）: 年ごとの段と写真集の背。入りきらない分は下の段へ。説明の文は出さない
     func testCapturesTripShelfMany() {
         // `-JPPreviewLayoutProbe`: 日めくりの指の記録を `trips.flip.probe` に出す（2回外した後の事実取り・`DayFlipProbeLog`）
         let app = launchTrunk(["-JPPreviewTripShelf", "many", "-JPPreviewLayoutProbe", "YES"])
@@ -6504,8 +6505,9 @@ final class ScreenshotTests: JPUITestCase {
         XCTAssertFalse(app.staticTexts["同じ旅で撮った写真を2枚載せると、旅の記録が一冊できます"].firstMatch.exists,
                        "旅があるのに説明の1行が出ている")
         assertToolTags(app)
-        // 背表紙の当たり: 高さは 44pt 以上、幅は背の幅＋間で、隣の背の当たりと重ならない（細い背の右を押して隣が開かない）
+        // 背表紙の当たり: 高さと幅は 44pt 以上（写真集の背は 40〜54・押せる幅は背の幅＋間 4）、隣の背の当たりと重ならない
         XCTAssertGreaterThanOrEqual(spine.frame.height, 44, "背表紙の押せる高さが 44pt 未満")
+        XCTAssertGreaterThanOrEqual(spine.frame.width, 44 - 0.01, "背表紙の押せる幅が 44pt 未満")
         let spines = app.descendants(matching: .any).matching(identifier: "trips.book")
         if spines.count > 1 {
             let first = spines.element(boundBy: 0).frame, second = spines.element(boundBy: 1).frame
@@ -6514,15 +6516,119 @@ final class ScreenshotTests: JPUITestCase {
             }
         }
         Thread.sleep(forTimeInterval: 2)
-        shoot(app, "34b-旅の記録（旅が増えたとき）")
+        shoot(app, "34b-写真集の棚（たくさん）")
         app.swipeUp()
         Thread.sleep(forTimeInterval: 2)
-        shoot(app, "34c-旅の記録（下の年の段）")
+        shoot(app, "34c-写真集の棚（下の年の段）")
+    }
+
+    /// **ふつう**（見本の利用者の旅のまま）: 背いっぱいの代表の写真、灰白の壁と白い棚板（2026-12-08 写真集の棚）。
+    /// 背の写真は表紙を読んでから重なるので、読み終えるまで待って撮る
+    func testCapturesPhotobookShelf() {
+        let app = launchTrunk([])
+        guard openTripShelf(app) else { return XCTFail("旅の記録のタブを開けない") }
+        let spine = app.descendants(matching: .any)["trips.book"].firstMatch
+        guard spine.waitForExistence(timeout: 20) else { return XCTFail("背表紙が無い") }
+        var pushes = 0
+        while !spine.isHittable, pushes < 3 {
+            app.swipeUp()
+            Thread.sleep(forTimeInterval: 1)
+            pushes += 1
+        }
+        XCTAssertGreaterThanOrEqual(spine.frame.width, 44 - 0.01, "背表紙の押せる幅が 44pt 未満")
+        XCTAssertTrue(spine.label.hasPrefix("旅、"), "背表紙の読み上げが「旅、」で始まらない: \(spine.label)")
+        Thread.sleep(forTimeInterval: 3)
+        shoot(app, "34f-写真集の棚（ふつう）")
+    }
+
+    /// **たくさん（80冊・画面の外まで）でも、見えている段だけ組み、背の絵の控えは上限で止まる**（2026-12-09・Mac run 2222）。
+    /// `-JPPreviewPullProbe` のときだけ画面の根に出る見えない要素 `trips.slide.probe` の値（alive・arts）で見る:
+    /// - 開いた直後（送る前）: 組まれている背が、見えている背と、その前後の3段（21冊）まで。全冊の半分未満（Mac run 2224 で
+    ///   見えている 10 冊に 25 冊。送るにつれて増えて減り、見えている所の前後だけ組まれていた）
+    /// - 送ったあと: 控えに持つ背の絵が上限（60冊）を超えない。`LazyVStack` は一度組んだ背を画面から出ても持ち続けうるので、
+    ///   送ったあとの「組まれている数」は見えている数の上限にしない（数は記録だけ）
+    func testPhotobookShelfBuildsOnlyVisibleRows() {
+        let app = launchTrunk(["-JPPreviewTripShelf", "lots", "-JPPreviewPullProbe", "YES"])
+        guard openTripShelf(app) else { return XCTFail("旅の記録のタブを開けない") }
+        let spines = app.descendants(matching: .any).matching(identifier: "trips.book")
+        guard spines.firstMatch.waitForExistence(timeout: 20) else { return XCTFail("背表紙が無い") }
+        func number(_ key: String) -> Int? {
+            let line = shelfProbeLine(app)
+            return line.split(separator: ";").first { $0.hasPrefix("\(key)=") }.flatMap { Int($0.dropFirst(key.count + 1)) }
+        }
+        func visible() -> Int {
+            let screen = app.windows.firstMatch.frame
+            return spines.allElementsBoundByIndex.filter { $0.frame.intersects(screen) && $0.frame.height > 1 }.count
+        }
+        let total = 80, artLimit = 60
+        // 本棚が出てから2秒の主の糸の塞がり（Mac run 2236 で、押さえの時計が 0.4〜0.9 秒遅れた）
+        Thread.sleep(forTimeInterval: 2)
+        print("measured shelfStall stall=\(number("stall").map(String.init) ?? "-")ms")
+        // 開いた直後: 見えている背に、前後の3段（1段は 7冊ほど）
+        Thread.sleep(forTimeInterval: 2)
+        let first = number("alive"), shown = visible()
+        print("measured shelfBuild start alive=\(first.map(String.init) ?? "-") visible=\(shown)")
+        guard let first else { return XCTFail("組まれている背の数が出ていない（trips.slide.probe）") }
+        XCTAssertLessThanOrEqual(first, shown + 21, "開いた直後に、見えている \(shown) 冊に対して \(first) 冊を組んでいる")
+        XCTAssertLessThan(first, total / 2, "開いた直後に、見えない段まで組んでいる（\(first) / \(total) 冊）")
+        shoot(app, "34h-写真集の棚（たくさん・見えている段だけ組む）")
+        // 送ったあと: 背の絵の控えは上限で止まる（組まれている数は記録だけ）
+        for step in 1...10 {
+            app.swipeUp()
+            Thread.sleep(forTimeInterval: 1)
+            let arts = number("arts") ?? 0
+            print("measured shelfBuild step=\(step) alive=\(number("alive").map(String.init) ?? "-") arts=\(arts) visible=\(visible())")
+            XCTAssertLessThanOrEqual(arts, artLimit, "背の絵の控えが上限 \(artLimit) を超えた（\(arts)）")
+        }
+    }
+
+    /// **本棚が出た直後の主の糸の塞がりを、作りごとに分けて測る**（2026-12-09・Mac run 2239。合否は付けない・値をログに出す）。
+    /// ふつう、描き置き（`drawingGroup`）を外した形、背の絵を読まない形で、同じ見本（`many`）を開き、2秒の塞がり（stall）と
+    /// 一冊を作る ms（books）を比べる
+    func testPhotobookShelfStallBreakdown() {
+        for mode in ["normal", "nogroup", "noart"] {
+            var args = ["-JPPreviewTripShelf", "many", "-JPPreviewPullProbe", "YES"]
+            if mode != "normal" { args += ["-JPPreviewShelfCost", mode] }
+            let app = launchTrunk(args)
+            guard openTripShelf(app) else { XCTFail("旅の記録のタブを開けない（\(mode)）"); continue }
+            _ = app.descendants(matching: .any)["trips.book"].firstMatch.waitForExistence(timeout: 20)
+            Thread.sleep(forTimeInterval: 2.5)
+            let line = shelfProbeLine(app)
+            func field(_ key: String) -> String {
+                line.split(separator: ";").first { $0.hasPrefix("\(key)=") }.map { String($0.dropFirst(key.count + 1)) } ?? "?"
+            }
+            print("measured shelfStallBreakdown mode=\(mode) stall=\(field("stall"))ms books=\(field("books"))ms alive=\(field("alive"))")
+            app.terminate()
+        }
+    }
+
+    /// **開いたあと**（`-JPPreviewTripShelf spread`）: 離すと表紙が手前に大きくなり、最初の見開き（左に代表の写真、右の紙の頁に
+    /// 日付・旅の名前・枚数・日数・小さな写真2枚）に替わる。見本では見開きで止めて撮る（一冊の頁へ移らない）
+    func testCapturesPhotobookSpread() {
+        let app = launchTrunk(["-JPPreviewTripShelf", "spread"])
+        guard openTripShelf(app) else { return XCTFail("旅の記録のタブを開けない") }
+        let spine = app.descendants(matching: .any)["trips.book"].firstMatch
+        guard spine.waitForExistence(timeout: 20) else { return XCTFail("背表紙が無い") }
+        var pushes = 0
+        while !spine.isHittable, pushes < 3 {
+            app.swipeUp()
+            Thread.sleep(forTimeInterval: 1)
+            pushes += 1
+        }
+        guard spine.isHittable else { return XCTFail("背表紙を押せない") }
+        // 背の写真を読み終えてから押す（見開きは押した瞬間に控えに在る絵で描く）
+        Thread.sleep(forTimeInterval: 3)
+        spine.tap()
+        // 表紙 0.2 秒 → 見開き 0.2 秒。替わり切ってから撮る
+        Thread.sleep(forTimeInterval: 1.5)
+        XCTAssertFalse(app.buttons["trips.share"].firstMatch.exists, "見本で見開きに止まらず一冊の頁へ移った")
+        shoot(app, "34g-写真集の棚（開いたあと・最初の見開き）")
     }
 
     /// **背表紙を押して本が開いたとき**: 開き切った一冊。左へ払って次の日へめくる。「戻る」で棚へ閉じる
     func testCapturesTripBookOpened() {
-        let app = launchTrunk(["-JPPreviewTripShelf", "many"])
+        // `-JPPreviewPullProbe`: 押した時間・開こうとした本・止めた理由・開く段階（`trips.slide.probe`・Mac run 2228 の3回目の外れの事実取り）
+        let app = launchTrunk(["-JPPreviewTripShelf", "many", "-JPPreviewPullProbe", "YES"])
         guard openTripShelf(app) else { return XCTFail("旅の記録のタブを開けない") }
         let spine = app.descendants(matching: .any)["trips.book"].firstMatch
         guard spine.waitForExistence(timeout: 20) else { return XCTFail("背表紙が無い") }
@@ -6534,9 +6640,10 @@ final class ScreenshotTests: JPUITestCase {
         }
         guard spine.isHittable else { return XCTFail("背表紙を押せない") }
         spine.tap()
-        // 開く動きは約 0.55 秒。開き切ってから撮る
+        // 開く動きは約 0.4 秒（表紙が大きくなる → 見開き）のあと一冊の頁へ広がる。開き切ってから撮る
         let share = app.buttons["trips.share"].firstMatch
-        guard share.waitForExistence(timeout: 15) else { return XCTFail("背表紙を押しても一冊が開かない") }
+        guard share.waitForExistence(timeout: 15) else { return XCTFail("背表紙を押しても一冊が開かない: \(shelfOpenFacts(app))") }
+        print("measured shelfTap \(shelfOpenFacts(app))")
         Thread.sleep(forTimeInterval: 2)
         shoot(app, "34d-旅の一冊（本が開いた）")
         // 表紙を読んでいる所で左へ払うと、1日目の見出しが画面の上へ来る（日がめくれた）
@@ -6568,8 +6675,7 @@ final class ScreenshotTests: JPUITestCase {
         // `-JPPreviewPullProbe`: 押さえの始まり・ずらし始め・離した時刻と、開くと決めたか（`trips.slide.probe`・Mac の回 1798 の事実取り）
         let app = launchTrunk(["-JPPreviewTripShelf", "many", "-JPPreviewPullProbe", "YES"])
         func slideProbe() -> String {
-            let element = app.descendants(matching: .any)["trips.slide.probe"].firstMatch
-            return (element.exists ? element.value as? String : nil) ?? "-"
+            return shelfProbeLine(app)
         }
         guard openTripShelf(app) else { return XCTFail("旅の記録のタブを開けない") }
         let spines = app.descendants(matching: .any).matching(identifier: "trips.book")
@@ -6593,7 +6699,7 @@ final class ScreenshotTests: JPUITestCase {
         // main と同じく、動かさずに長押しすると「開く」のメニューが出る（main の回 1825・この枝の回 1831 で出ることを確かめた）
         first.press(forDuration: 1.5)
         let menuOpen = app.buttons["開く"].firstMatch
-        XCTAssertTrue(menuOpen.waitForExistence(timeout: 3), "背表紙の長押しで「開く」のメニューが出ない（main では出る）")
+        XCTAssertTrue(menuOpen.waitForExistence(timeout: 3), "背表紙の長押しで「開く」のメニューが出ない（main では出る）: \(shelfOpenFacts(app))")
         if menuOpen.exists {
             Thread.sleep(forTimeInterval: 0.5)
             XCTAssertFalse(app.buttons["trips.share"].firstMatch.exists, "長押しのメニューを出しただけで本が開いた")
@@ -6602,6 +6708,7 @@ final class ScreenshotTests: JPUITestCase {
             Thread.sleep(forTimeInterval: 1)
         }
         print("measured shelfMenu probe=\(slideProbe())")
+        print("measured shelfMenu \(shelfOpenFacts(app))")
         XCTAssertFalse(app.buttons["trips.share"].firstMatch.exists, "長押しのメニューを閉じたら本が開いた（probe=\(slideProbe())）")
         guard first.isHittable, second.isHittable else { return XCTFail("メニューを閉じた後に背表紙を押せない") }
         print("measured shelfSlide first=\(first.frame) \(firstTitle) second=\(second.frame) \(secondTitle)")
@@ -6615,16 +6722,45 @@ final class ScreenshotTests: JPUITestCase {
         let share = app.buttons["trips.share"].firstMatch
         let opened = share.waitForExistence(timeout: 15)
         print("measured shelfSlide probe=\(slideProbe())")
-        guard opened else { return XCTFail("押さえてずらして離しても一冊が開かない（probe=\(slideProbe())）") }
+        guard opened else { return XCTFail("押さえてずらして離しても一冊が開かない: \(shelfOpenFacts(app))") }
         if firstTitle != secondTitle {
             let bar = app.navigationBars.firstMatch
             XCTAssertTrue(bar.staticTexts[secondTitle].firstMatch.waitForExistence(timeout: 5)
                           || bar.identifier == secondTitle,
-                          "ずらした先（\(secondTitle)）ではない一冊が開いた（押した背 \(firstTitle)）")
-            XCTAssertFalse(bar.staticTexts[firstTitle].firstMatch.exists, "押した背（\(firstTitle)）が開いた")
+                          "ずらした先（\(secondTitle)）ではない一冊が開いた（押した背 \(firstTitle)）: \(shelfOpenFacts(app))")
+            XCTAssertFalse(bar.staticTexts[firstTitle].firstMatch.exists, "押した背（\(firstTitle)）が開いた: \(shelfOpenFacts(app))")
         }
         Thread.sleep(forTimeInterval: 1)
         shoot(app, "Ergo1125-旅の一冊（ずらして隣を開いた）")
+    }
+
+    /// 本を開く道の事実取り（`trips.slide.probe`・`-JPPreviewPullProbe YES` のときだけ）を、落ちたときの文にする（Mac run 2226・2228）。
+    /// 押さえの始まり（began）、押していた時間（指の時刻の差 pressed）、押さえた背（lifted）、ずらした先（target）、
+    /// 開こうとした本（opening）、止めた理由（blocked）、開く段階（stage: shelved → cover → spread → pushed）、開く先に入った本（presented）
+    /// 事実取りの1行。**要素が無ければ "-" を返して続ける**（試験を止めない・Mac run 2231 は、要素が消えた所で値を読んで止まった）。
+    /// 一致する要素を1度だけ取り、その写しから値を読む（`.exists` と `.value` の間に消えても止まらない）
+    private func shelfProbeLine(_ app: XCUIApplication) -> String {
+        let matches = app.descendants(matching: .any).matching(identifier: "trips.slide.probe")
+        guard matches.count > 0 else { return "-" }
+        let element = matches.element(boundBy: 0)
+        guard element.exists else { return "-" }
+        return (element.value as? String) ?? "-"
+    }
+
+    private func shelfOpenFacts(_ app: XCUIApplication) -> String {
+        let line = shelfProbeLine(app)
+        func field(_ key: String) -> String {
+            line.split(separator: ";").first { $0.hasPrefix("\(key)=") }.map { String($0.dropFirst(key.count + 1)) } ?? "?"
+        }
+        return "押さえの始まり=\(field("began"))ms（\(field("beganBy"))） 押していた時間=\(field("pressed"))ms 押さえた背=\(field("lifted"))"
+            + " ずらした先=\(field("target")) 動いた量=\(field("travelled"))pt 開くと決めた番号=\(field("opened"))"
+            + " 開こうとした本=\(field("opening")) 止めた理由=\(field("blocked"))"
+            + " メニューが出た時刻=\(field("menuAt"))ms 一冊を作る=\(field("books"))ms"
+            + " 開く段階=\(field("stage")) 開く先=\(field("presented")) 受けた指=\(field("received")) すぐ押し=\(field("tapped"))"
+            + " 流れていて受けなかった指=\(field("skipped")) 浮かせるのを止めた=\(field("liftBlocked"))"
+            // 長押しのメニューがまだ出ていると、背に指が届かない（ずらす試験はメニューを出して閉じてからずらす）
+            + " 長押しのメニュー=\(app.buttons["開く"].exists ? "出ている" : "無い")"
+            + " 本棚が出てからの主の糸の塞がり=\(field("stall"))ms（probe=\(line)）"
     }
 
     /// 旅の記録のタブを選ぶ（マイページ → 旅の記録）

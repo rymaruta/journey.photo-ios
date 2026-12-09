@@ -32,9 +32,29 @@ extension TripBookshelf {
     /// 時計で取り消すのをやめ、**離した時に**「どれだけ押していたか」と「ずらしたか」で決める（`releaseOpens`）。メニューの約 0.5 秒にそろえる
     static let menuSeconds: Double = 0.5
 
+    /// 押していた秒。**指が触れた時刻と離した時刻（`UITouch.timestamp`）の差**で測る（2026-12-09 判断・Mac run 2228）。
+    /// 前は、身振りを処理した時刻（`CACurrentMediaTime()`）で測っていたので、棚が出た直後などで主の糸が重いと処理が遅れ、
+    /// すぐ押して離した指を長押しと数えて開かなかった（Tap は届いたのに一冊が開かない）。離した時刻がまだ無ければ `now` まで
+    static func pressedSeconds(down: Double, up: Double?, now: Double) -> Double {
+        max(0, (up ?? now) - down)
+    }
+
     /// 押さえて離した時に開くか: ずらした（`holdSlop` より動いた）か、メニューの時間より前に離した
     static func releaseOpens(heldSeconds: Double, travelled: Double) -> Bool {
         travelled > holdSlop || heldSeconds < menuSeconds
+    }
+
+    /// 離したときに開くか（**押していた秒は指の時刻の差**・2026-12-09 判断）。
+    ///
+    /// 押さえの時計（0.28 秒）が鳴ったか（`holdBegan`）では変えない。主の糸が重いと時計が遅れ、0.38〜0.5 秒動かさずに押して離した指が、
+    /// 時計が鳴った回は「押さえて離した」で開き、鳴らなかった回は「すぐ押し」として長すぎて開かなかった。
+    /// 触れてから `holdSeconds` 以上押していれば、時計が鳴っていなくても押さえていたとみなし、押さえて離した決まり（`releaseOpens`）で決める。
+    /// それより短ければ、すぐ押しの決まり（`tapOpens`）
+    static func pressOpens(pressedSeconds: Double, travelled: Double, holdBegan: Bool) -> Bool {
+        if holdBegan || pressedSeconds >= holdSeconds {
+            return releaseOpens(heldSeconds: pressedSeconds, travelled: travelled)
+        }
+        return tapOpens(pressedSeconds: pressedSeconds)
     }
 
     /// 「すぐ押して離した」として開くか（押していた秒）。押さえを取り消した長い押し（メニューに譲った・縦の送りに渡した）を、
@@ -44,14 +64,42 @@ extension TripBookshelf {
     }
 
     /// UI テストの事実取りの1行（`SpineSlideProbe`・`-JPPreviewPullProbe YES` のときだけ出す）。時刻は指が触れてからの ms
+    /// 2026-12-09（Mac run 2226・同じ試験で2回目の外れ）: 押さえた背の番号（`lifted`）・ずらした先の番号（`target`）・
+    /// 離して開こうとした本の id（`opening`）・開くのを止めた理由（`blocked`）・開く先に入った本の id（`presented`）・
+    /// 押さえを受けなかった回数（流れている送りの上の指 `skipped`、浮かせるのを止めた回数 `liftBlocked`）を足した
     static func probeLine(began: Double?, moved: Double?, ended: Double?, travelled: Double, cancels: Int,
                           opened: Int?, decided: Bool?, received: Int = 0, failed: Int = 0, tapped: Int = 0,
-                          others: [String] = []) -> String {
+                          others: [String] = [], lifted: Int? = nil, target: Int? = nil, opening: String? = nil,
+                          blocked: String? = nil, presented: String? = nil, skipped: Int = 0, liftBlocked: Int = 0,
+                          pressed: Double? = nil, stage: String? = nil, beganBy: String? = nil,
+                          menuAt: Double? = nil) -> String {
         func ms(_ v: Double?) -> String { v.map { String(Int(($0 * 1000).rounded())) } ?? "-" }
         let decision = decided.map { $0 ? "1" : "0" } ?? "-"
         return "began=\(ms(began));moved=\(ms(moved));ended=\(ms(ended));travelled=\(Int(travelled.rounded()))"
             + ";cancels=\(cancels);opened=\(opened.map(String.init) ?? "-");opens=\(decision)"
             + ";received=\(received);failed=\(failed);tapped=\(tapped);others=\(others.joined(separator: ","))"
+            + ";lifted=\(lifted.map(String.init) ?? "-");target=\(target.map(String.init) ?? "-")"
+            + ";opening=\(opening ?? "-");blocked=\(blocked ?? "-");presented=\(presented ?? "-")"
+            + ";skipped=\(skipped);liftBlocked=\(liftBlocked)"
+            + ";pressed=\(ms(pressed));stage=\(stage ?? "-")"
+            + ";beganBy=\(beganBy ?? "-");menuAt=\(ms(menuAt))"
+    }
+
+    /// UI テストの事実取りの1行（`ShelfBuildProbe`）: いま組まれている背の数、組んだ回数の合計、控えに持つ背の絵の数
+    /// `stall` は、本棚が出てから2秒のあいだに主の糸がいちばん長く塞がった ms（2026-12-09・Mac run 2236）
+    /// `books` は、棚の一冊を作る（背の県と国を引く）のにかかった ms のいちばん長い1回（主の糸・Mac run 2239）
+    static func buildProbeLine(alive: Int, built: Int, arts: Int, stall: Int = 0, books: Int = 0) -> String {
+        "alive=\(alive);built=\(built);arts=\(arts);stall=\(stall);books=\(books)"
+    }
+
+    /// 主の糸の小さな時計（`interval` 秒ごとに起きる）が、前に起きてから `gap` 秒たって起きた。予定より遅れた ms（0 以上）
+    static func stallMilliseconds(gap: Double, interval: Double) -> Int {
+        max(0, Int(((gap - interval) * 1000).rounded()))
+    }
+
+    /// 事実取りの1行から、名前 `key`（alive・built・arts）の数（読めなければ nil）
+    static func probeNumber(_ key: String, in line: String) -> Int? {
+        line.split(separator: ";").first { $0.hasPrefix("\(key)=") }.flatMap { Int($0.dropFirst(key.count + 1)) }
     }
 
     /// 押さえが始まるか（触れてからの秒と、それまでに動いた量）。`SpineHoldRecognizer` が時計で見る（2026-11-25・Mac の回 1814）
@@ -59,9 +107,24 @@ extension TripBookshelf {
         elapsed >= holdSeconds && travelled <= holdSlop
     }
 
-    /// 押さえが始まる前に動きすぎた（送り・払いの指）
-    static func holdFailsBeforeBegin(travelled: Double) -> Bool {
-        travelled > holdSlop
+    /// 押さえの始まる前に指が動いたときの決め方
+    enum HoldStep: Equatable {
+        /// 押さえが始まった（触れてから `holdSeconds` 以上たっていた）
+        case begin
+        /// 始まる前に動きすぎた（送り・払いの指）
+        case fail
+        /// まだ決めない
+        case wait
+    }
+
+    /// 押さえの始まる前に指が動いた。`elapsed` は**この動いた指の時刻と触れた時刻の差**（`UITouch.timestamp`）。
+    ///
+    /// 2026-12-09 判断（Mac run 2233）: 始まりを時計（0.28 秒の `Timer`）だけで決めていたので、主の糸が重くて時計が遅れると、
+    /// 0.4 秒押さえてからずらした指が、時計より先に届いた「動いた」で失敗になった（`failed=1`・`began=-`）。
+    /// 指の時刻で 0.28 秒以上たっていれば、時計がまだ鳴っていなくても、その場で始める。動いた量で失敗にするのは、差が足りないときだけ
+    static func holdStep(elapsed: Double, travelled: Double) -> HoldStep {
+        if elapsed >= holdSeconds { return .begin }
+        return travelled > holdSlop ? .fail : .wait
     }
 
     /// 押さえたあと縦にこれだけ（`slideSlack` より多く）動いたら、ずらすのをやめて縦の送りに渡す（2026-11-25 確かめ役の指摘）

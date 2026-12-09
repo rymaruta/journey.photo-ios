@@ -220,14 +220,15 @@ final class LibraryThumbnails {
     /// id から引いた写真（毎回引き直さない）
     private var assets: [String: PHAsset] = [:]
 
-    /// `pixels` は一辺のピクセル数
-    func image(for id: String, pixels: CGFloat) async -> UIImage? {
+    /// `pixels` は一辺のピクセル数。`allowsNetwork` が偽なら、iCloud にしか無い写真は落とさない（端末に在る分だけ・
+    /// 本棚の背の細い絵。落とすのは開くときの表紙だけ・2026-12-09）
+    func image(for id: String, pixels: CGFloat, allowsNetwork: Bool = true) async -> UIImage? {
         guard let asset = asset(for: id) else { return nil }
         let options = PHImageRequestOptions()
-        // 1回だけ呼ばれる形。iCloud にしか無い写真も縮小を落とす
+        // 1回だけ呼ばれる形。iCloud にしか無い写真も縮小を落とす（`allowsNetwork` のとき）
         options.deliveryMode = .highQualityFormat
         options.resizeMode = .fast
-        options.isNetworkAccessAllowed = true
+        options.isNetworkAccessAllowed = allowsNetwork
         let size = CGSize(width: pixels, height: pixels)
         return await withCheckedContinuation { continuation in
             manager.requestImage(for: asset, targetSize: size, contentMode: .aspectFill,

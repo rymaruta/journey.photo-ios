@@ -187,7 +187,7 @@ final class TripsDesignTests: XCTestCase {
                       "画面写真で探す名前（投稿の旅と端末の旅）")
         XCTAssertTrue(bookshelf.contains("TripBookshelf.shelves(books)"), "年ごとの段に分けていない")
         XCTAssertTrue(bookshelf.contains(".contextMenu {"), "長押しで表紙を見られない")
-        let spine = try part("struct BookSpine: View")
+        let spine = try part("struct SpineLettering: View")
         // 背は写真の上ではないが、真鍮は件数バッジだけ（案の頁）
         XCTAssertFalse(spine.contains("WebTheme.accent"), "背表紙に真鍮がある")
         XCTAssertTrue(spine.contains("\"iphone\"") && spine.contains("\"lock.fill\""), "端末の旅と自分だけの旅の印が無い")
