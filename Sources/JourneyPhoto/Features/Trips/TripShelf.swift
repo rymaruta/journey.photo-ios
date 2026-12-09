@@ -146,17 +146,9 @@ struct TripBookshelfView<Opened: View>: View {
             if presented == nil { stage.reset() }
         }
         // ずらして別の背に替わった時の軽い振動（見張るのはこの子だけ）
+        // UI テストの事実取りは画面の根に1つだけ置く（`ShelfProbeView`・`RootView`）
         .background {
             SpineSlideFeedback(lifter: lifter)
-            // UI テストの事実取り（`-JPPreviewPullProbe YES` のときだけ・Mac の回 1798）
-            // 2つの見えない要素を同じ所に重ねない（重ねると画面の木に片方しか出ず、`trips.slide.probe` が読めなかった・Mac run 2226）
-            if PreviewSession.pullProbe {
-                HStack(spacing: 4) {
-                    SpineSlideProbeView()
-                    ShelfBuildProbeView()
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            }
         }
     }
 
@@ -390,13 +382,12 @@ struct BookSpineSlot: View {
 }
 
 /// UI テストの事実取りだけ（`-JPPreviewPullProbe YES`）: いま組まれている背の数、組んだ回数の合計、控えに持つ背の絵の数
-/// （2026-12-09 確かめ役の指摘・Mac run 2222）。見えない要素 `trips.shelf.probe` の値に出す。UI テストは、開いた直後に組んだ背が
+/// （2026-12-09 確かめ役の指摘・Mac run 2222）。画面の根の見えない要素 `trips.slide.probe`（`ShelfProbeView`）の値に、押す道の値と並べて出す。UI テストは、開いた直後に組んだ背が
 /// 全冊より十分少ないことと、送り続けても控えの背の絵が上限を超えないことを値で見る（`LazyVStack` は組んだ背を持ち続けうるので、
 /// 送ったあとの「組まれている数」は見えている数の上限にしない）
 @MainActor
 final class ShelfBuildProbe: ObservableObject {
     static let shared = ShelfBuildProbe()
-    static let identifier = "trips.shelf.probe"
     @Published private(set) var alive = 0
     @Published private(set) var arts = 0
     private(set) var built = 0
@@ -409,19 +400,6 @@ final class ShelfBuildProbe: ObservableObject {
     }
 
     func disappeared() { alive = max(0, alive - 1) }
-}
-
-struct ShelfBuildProbeView: View {
-    @ObservedObject var probe = ShelfBuildProbe.shared
-
-    var body: some View {
-        Text(" ")
-            .font(.system(size: 1))
-            .frame(width: 1, height: 1)
-            .allowsHitTesting(false)
-            .accessibilityIdentifier(ShelfBuildProbe.identifier)
-            .accessibilityValue(TripBookshelf.buildProbeLine(alive: probe.alive, built: probe.built, arts: probe.arts))
-    }
 }
 
 /// 押さえて浮かせた背（2026-12-08 owner 承認）: 8pt 浮き、墨の細い縁で「いま離せばこれが開く」を形でも見せ、接地の影が薄くなる。

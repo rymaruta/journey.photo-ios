@@ -6542,7 +6542,7 @@ final class ScreenshotTests: JPUITestCase {
     }
 
     /// **たくさん（80冊・画面の外まで）でも、見えている段だけ組み、背の絵の控えは上限で止まる**（2026-12-09・Mac run 2222）。
-    /// `-JPPreviewPullProbe` のときだけ出る見えない要素 `trips.shelf.probe` の値で見る:
+    /// `-JPPreviewPullProbe` のときだけ画面の根に出る見えない要素 `trips.slide.probe` の値（alive・arts）で見る:
     /// - 開いた直後（送る前）: 組まれている背が、見えている背と、その前後の3段（21冊）まで。全冊の半分未満（Mac run 2224 で
     ///   見えている 10 冊に 25 冊。送るにつれて増えて減り、見えている所の前後だけ組まれていた）
     /// - 送ったあと: 控えに持つ背の絵が上限（60冊）を超えない。`LazyVStack` は一度組んだ背を画面から出ても持ち続けうるので、
@@ -6553,8 +6553,7 @@ final class ScreenshotTests: JPUITestCase {
         let spines = app.descendants(matching: .any).matching(identifier: "trips.book")
         guard spines.firstMatch.waitForExistence(timeout: 20) else { return XCTFail("背表紙が無い") }
         func number(_ key: String) -> Int? {
-            let probe = app.descendants(matching: .any)["trips.shelf.probe"].firstMatch
-            guard probe.exists, let line = probe.value as? String else { return nil }
+            let line = shelfProbeLine(app)
             return line.split(separator: ";").first { $0.hasPrefix("\(key)=") }.flatMap { Int($0.dropFirst(key.count + 1)) }
         }
         func visible() -> Int {
@@ -6566,7 +6565,7 @@ final class ScreenshotTests: JPUITestCase {
         Thread.sleep(forTimeInterval: 2)
         let first = number("alive"), shown = visible()
         print("measured shelfBuild start alive=\(first.map(String.init) ?? "-") visible=\(shown)")
-        guard let first else { return XCTFail("組まれている背の数が出ていない（trips.shelf.probe）") }
+        guard let first else { return XCTFail("組まれている背の数が出ていない（trips.slide.probe）") }
         XCTAssertLessThanOrEqual(first, shown + 21, "開いた直後に、見えている \(shown) 冊に対して \(first) 冊を組んでいる")
         XCTAssertLessThan(first, total / 2, "開いた直後に、見えない段まで組んでいる（\(first) / \(total) 冊）")
         shoot(app, "34h-写真集の棚（たくさん・見えている段だけ組む）")
@@ -6653,8 +6652,7 @@ final class ScreenshotTests: JPUITestCase {
         // `-JPPreviewPullProbe`: 押さえの始まり・ずらし始め・離した時刻と、開くと決めたか（`trips.slide.probe`・Mac の回 1798 の事実取り）
         let app = launchTrunk(["-JPPreviewTripShelf", "many", "-JPPreviewPullProbe", "YES"])
         func slideProbe() -> String {
-            let element = app.descendants(matching: .any)["trips.slide.probe"].firstMatch
-            return (element.exists ? element.value as? String : nil) ?? "-"
+            return shelfProbeLine(app)
         }
         guard openTripShelf(app) else { return XCTFail("旅の記録のタブを開けない") }
         let spines = app.descendants(matching: .any).matching(identifier: "trips.book")
@@ -6715,16 +6713,27 @@ final class ScreenshotTests: JPUITestCase {
     /// 本を開く道の事実取り（`trips.slide.probe`・`-JPPreviewPullProbe YES` のときだけ）を、落ちたときの文にする（Mac run 2226・2228）。
     /// 押さえの始まり（began）、押していた時間（指の時刻の差 pressed）、押さえた背（lifted）、ずらした先（target）、
     /// 開こうとした本（opening）、止めた理由（blocked）、開く段階（stage: shelved → cover → spread → pushed）、開く先に入った本（presented）
+    /// 事実取りの1行。**要素が無ければ "-" を返して続ける**（試験を止めない・Mac run 2231 は、要素が消えた所で値を読んで止まった）。
+    /// 一致する要素を1度だけ取り、その写しから値を読む（`.exists` と `.value` の間に消えても止まらない）
+    private func shelfProbeLine(_ app: XCUIApplication) -> String {
+        let matches = app.descendants(matching: .any).matching(identifier: "trips.slide.probe")
+        guard matches.count > 0 else { return "-" }
+        let element = matches.element(boundBy: 0)
+        guard element.exists else { return "-" }
+        return (element.value as? String) ?? "-"
+    }
+
     private func shelfOpenFacts(_ app: XCUIApplication) -> String {
-        let element = app.descendants(matching: .any)["trips.slide.probe"].firstMatch
-        let line = (element.exists ? element.value as? String : nil) ?? "-"
+        let line = shelfProbeLine(app)
         func field(_ key: String) -> String {
             line.split(separator: ";").first { $0.hasPrefix("\(key)=") }.map { String($0.dropFirst(key.count + 1)) } ?? "?"
         }
         return "押さえの始まり=\(field("began"))ms 押していた時間=\(field("pressed"))ms 押さえた背=\(field("lifted"))"
             + " ずらした先=\(field("target")) 開こうとした本=\(field("opening")) 止めた理由=\(field("blocked"))"
             + " 開く段階=\(field("stage")) 開く先=\(field("presented")) 受けた指=\(field("received")) すぐ押し=\(field("tapped"))"
-            + " 流れていて受けなかった指=\(field("skipped")) 浮かせるのを止めた=\(field("liftBlocked"))（probe=\(line)）"
+            + " 流れていて受けなかった指=\(field("skipped")) 浮かせるのを止めた=\(field("liftBlocked"))"
+            // 長押しのメニューがまだ出ていると、背に指が届かない（ずらす試験はメニューを出して閉じてからずらす）
+            + " 長押しのメニュー=\(app.buttons["開く"].exists ? "出ている" : "無い")（probe=\(line)）"
     }
 
     /// 旅の記録のタブを選ぶ（マイページ → 旅の記録）

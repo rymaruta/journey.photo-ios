@@ -328,7 +328,14 @@ final class TripBookshelfMotionTests: XCTestCase, TripShelfFixture {
         let shelf = try source("Features/Trips/TripShelf.swift")
         XCTAssertTrue(shelf.contains("SpineSlideProbe.note { $0.opening = book.id }"), "開こうとした本を書いていない")
         XCTAssertTrue(shelf.contains("if let new { SpineSlideProbe.note { $0.presented = new.id } }"), "開く先に入った本を書いていない")
-        XCTAssertTrue(shelf.contains("HStack(spacing: 4) {\n                    SpineSlideProbeView()"), "見えない要素を重ねている")
+        // 見えない要素は画面の根に1つだけ（棚の中に置くと、一冊の頁へ移ったときに消える・Mac run 2231）
+        XCTAssertFalse(shelf.contains("ProbeView()"), "事実取りを棚の中に置いている")
+        let root = try source("App/RootView.swift")
+        XCTAssertTrue(root.contains("if PreviewSession.pullProbe { ShelfProbeView() }"), "事実取りが画面の根に無い")
+        let catcher = try source("Features/Trips/SpineSlideCatcher.swift")
+        let view = try declaration("struct ShelfProbeView: View {", in: catcher)
+        XCTAssertTrue(view.contains(".frame(width: 2, height: 2)"), "大きさが 0 に近い")
+        XCTAssertEqual(view.components(separatedBy: ".accessibilityIdentifier(").count - 1, 1, "要素が1つでない")
     }
 
     /// 🔴 押していた秒は、指が触れた時刻と離した時刻の差で測る（Mac run 2228: 主の糸が重いと処理が遅れ、すぐ押した指を長押しと数えて

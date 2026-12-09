@@ -65,16 +65,22 @@ final class SpineSlideProbe: ObservableObject {
     }
 }
 
-struct SpineSlideProbeView: View {
-    @ObservedObject var probe = SpineSlideProbe.shared
+/// 本棚の事実取りの見えない要素（`-JPPreviewPullProbe YES` のときだけ・**1つの要素**）。
+///
+/// 2026-12-09 判断（Mac run 2230・2231）: 前は棚の `.background` に2つ置いていた。棚の中なので、一冊の頁へ移ると棚と一緒に画面の木から
+/// 消え、開いたあとに値を読む試験が止まった（run 2231）。写真の詳細の `detail.pull.probe` と同じく**画面の根**（`RootView` の `.overlay`）に
+/// 置き、押す道の値（`SpineSlideProbe`）と組んだ背の数（`ShelfBuildProbe`）を1行に並べる。重ねない、大きさ 0 にしない、lazy な入れ物の外
+struct ShelfProbeView: View {
+    @ObservedObject var slide = SpineSlideProbe.shared
+    @ObservedObject var build = ShelfBuildProbe.shared
 
     var body: some View {
         Text(" ")
             .font(.system(size: 1))
-            .frame(width: 1, height: 1)
+            .frame(width: 2, height: 2)
             .allowsHitTesting(false)
             .accessibilityIdentifier(SpineSlideProbe.identifier)
-            .accessibilityValue(probe.value)
+            .accessibilityValue(slide.value + ";" + TripBookshelf.buildProbeLine(alive: build.alive, built: build.built, arts: build.arts))
     }
 }
 
