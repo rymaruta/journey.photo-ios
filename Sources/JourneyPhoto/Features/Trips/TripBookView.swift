@@ -258,13 +258,15 @@ struct TripBookView: View {
                         }
                     }
                     .padding(.top, row.topSpacing)
+                    .padding(.bottom, row.bottomSpacing)
                 }
             } else {
                 TripBookPageSkeleton(showsPlace: true)
             }
         }
         .padding(.horizontal, JPSpace.gutter)
-        .padding(.top, JPSpace.section)
+        // 1日目の見出しの行は中に `headerLead` を持つので、その分を引く（見出しの位置は前と同じ）
+        .padding(.top, JPSpace.section - CGFloat(TripBook.headerLead))
     }
 
     /// 日の見出し（眉と右の枚数 → 明朝の地名・`TripBookDayHeading`）。地名は画面に出す形（`LocationMatch.display`）

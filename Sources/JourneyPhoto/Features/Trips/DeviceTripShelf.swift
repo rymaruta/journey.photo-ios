@@ -290,12 +290,14 @@ struct DeviceTripBookView: View {
                         }
                     }
                     .padding(.top, row.topSpacing)
+                    .padding(.bottom, row.bottomSpacing)
                 }
             } else {
                 TripBookPageSkeleton(showsPlace: false)
             }
         }
         .padding(.horizontal, JPSpace.gutter)
-        .padding(.top, JPSpace.section)
+        // 1日目の見出しの行は中に `headerLead` を持つので、その分を引く（見出しの位置は前と同じ）
+        .padding(.top, JPSpace.section - CGFloat(TripBook.headerLead))
     }
 }

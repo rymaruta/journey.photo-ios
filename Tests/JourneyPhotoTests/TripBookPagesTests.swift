@@ -22,9 +22,11 @@ final class TripBookPagesTests: XCTestCase {
         ], timeZone: TimeZone(identifier: "Asia/Tokyo")!).first)
         let rows = TripBook.pageRows(of: TripBook.days(of: trip))
         XCTAssertEqual(rows.map(\.id), ["day-1", "photo-a", "photo-b", "day-2", "photo-c"])
-        // 札 #859（2026-12-09 owner 承認）: 段の間 56、写真どうし 28。見出しのすぐ下は 0（間は見出しの下の余白 12）
-        XCTAssertEqual(rows.map(\.topSpacing), [0, 0, 28, 56, 0],
-                       "先頭は 0、段の間 56、写真どうし 28、見出しの下 0")
+        // 札 #859（2026-12-09 owner 承認）: 段の間 56、写真どうし 28。見出しのすぐ下は 0（間は見出しの下の余白 12）。
+        // 段の間は前の日の終わりの行の下（44）と見出しの行の上（12）に分ける（日へ飛んだとき眉がバーの下に余白をもって止まる）
+        XCTAssertEqual(rows.map(\.topSpacing), [12, 0, 28, 12, 0],
+                       "見出しは 12、写真どうし 28、見出しの下 0")
+        XCTAssertEqual(rows.map(\.bottomSpacing), [0, 0, 44, 0, 0], "日の終わりの行の下に段の間が無い")
         XCTAssertEqual(Set(rows.map(\.id)).count, rows.count, "ForEach の id は重ならない")
         if case .page(_, let dayPlace) = rows[4].kind {
             XCTAssertEqual(dayPlace, "福井")

@@ -157,15 +157,23 @@ extension TripBook {
         }
         let id: String
         let kind: Kind
-        /// この行の上に空ける高さ（先頭は 0。見出しのすぐ下の写真も 0 で、間は見出しの下の余白で取る）
+        /// この行の上に空ける高さ（見出しは `headerLead`。見出しのすぐ下の写真は 0 で、間は見出しの下の余白で取る）
         let topSpacing: Double
+        /// この行の下に空ける高さ（日の終わりの行だけ。次の日の見出しまでの間 `daySpacing − headerLead`）
+        var bottomSpacing: Double = 0
     }
+
+    /// 見出しの行の中の上の余白（札 #859・Mac run 2247 の 34e）。日めくりと「たどった場所」の行は、見出しの行の上端を
+    /// 上のバーの下端へ送る（`scrollTo(anchor: .top)`）。前は日の間（56）が見出しの行の上の余白に入っていて、1日目は
+    /// 余白 0 でバーの真下に詰まり、2日目からは 56 空いた。日の間は前の日の終わりの行の下へ移し、見出しの行には
+    /// どの日も同じ 12 だけ持たせる（眉がバーの下に余白をもって止まる）
+    static let headerLead: Double = 12
 
     static func pageRows(of days: [Day]) -> [PageRow] {
         var rows: [PageRow] = []
         for day in days {
-            rows.append(PageRow(id: "day-\(day.number)", kind: .header(day),
-                                topSpacing: rows.isEmpty ? 0 : daySpacing))
+            if !rows.isEmpty { rows[rows.count - 1].bottomSpacing = daySpacing - headerLead }
+            rows.append(PageRow(id: "day-\(day.number)", kind: .header(day), topSpacing: headerLead))
             for (slot, spacing) in TripBookReading.spacedSlots(day.photos.map { TripBookReading.item($0, dayPlace: day.place) }) {
                 switch slot {
                 case .single(let index):

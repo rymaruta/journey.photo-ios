@@ -6738,23 +6738,41 @@ final class ScreenshotTests: JPUITestCase {
         shoot(app, "34n-ほかの人の一冊（終わりの所）")
     }
 
-    /// 棚で、読み上げの題に `titled` を含む背を押して一冊を開く（数字の段が出るまで待つ）
+    /// 棚で、読み上げの題に `titled` を含む背を押して一冊を開く（数字の段が出るまで待つ）。
+    ///
+    /// 2026-12-09（Mac run 2247）: 前は題で絞った問い合わせ（`matching(NSPredicate(label CONTAINS))`）の `isHittable` を待ち、
+    /// 背は在るのに3回送っても押せると出ず落ちた（34d・Ergo1125 は同じ棚の背を押せている）。並びの背を1つずつ取り、
+    /// 題で選んだ背の枠が画面の見えている所（上のバーと下のタブの間）にあれば、枠の真ん中を座標で押す（Ergo1125 と同じ押し方）。
+    /// 見えていなければ枠の位置で上か下へ送る。落ちたときに背の題と枠をログに出す
     private func openBook(_ app: XCUIApplication, titled: String) -> Bool {
         let spines = app.descendants(matching: .any).matching(identifier: "trips.book")
         guard spines.firstMatch.waitForExistence(timeout: 20) else { return false }
-        let spine = spines.matching(NSPredicate(format: "label CONTAINS %@", titled)).firstMatch
-        guard spine.exists else { return false }
-        var pushes = 0
-        while !spine.isHittable, pushes < 3 {
-            app.swipeUp()
+        let window = app.windows.firstMatch.frame
+        let origin = app.coordinate(withNormalizedOffset: .zero)
+        var facts: [String] = []
+        for attempt in 0..<5 {
+            let all = spines.allElementsBoundByIndex
+            facts = all.map { "\($0.label.prefix(24))@\(Int($0.frame.minX)),\(Int($0.frame.minY)),\(Int($0.frame.width))x\(Int($0.frame.height))" }
+            guard let spine = all.first(where: { $0.label.contains(titled) }) else {
+                app.swipeUp()
+                Thread.sleep(forTimeInterval: 1)
+                continue
+            }
+            let frame = spine.frame
+            let mid = frame.minY + frame.height * 0.6
+            if frame.width > 0, mid > window.minY + 120, mid < window.maxY - 140 {
+                // 背の写真を読み終えてから押す（開く動きは押した瞬間に控えに在る絵で描く）
+                Thread.sleep(forTimeInterval: 1.5)
+                origin.withOffset(CGVector(dx: frame.midX, dy: mid)).tap()
+                if app.descendants(matching: .any)["trips.stats"].firstMatch.waitForExistence(timeout: 15) { return true }
+                print("measured openBook titled=\(titled) attempt=\(attempt) 押しても開かない 背=\(facts) \(shelfOpenFacts(app))")
+                return false
+            }
+            if mid >= window.maxY - 140 { app.swipeUp() } else { app.swipeDown() }
             Thread.sleep(forTimeInterval: 1)
-            pushes += 1
         }
-        guard spine.isHittable else { return false }
-        // 背の写真を読み終えてから押す（開く動きは押した瞬間に控えに在る絵で描く）
-        Thread.sleep(forTimeInterval: 1.5)
-        spine.tap()
-        return app.descendants(matching: .any)["trips.stats"].firstMatch.waitForExistence(timeout: 15)
+        print("measured openBook titled=\(titled) 見えている所に背が来ない 窓=\(window) 背=\(facts)")
+        return false
     }
 
     /// **本棚の背は、押して・ずらして・離して開く**（2026-11-25・人間工学の案 3）。1冊目を押さえ、離さずに隣の背へずらして

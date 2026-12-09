@@ -145,7 +145,8 @@ final class TripBookReadingTests: XCTestCase, TripShelfFixture {
         ], timeZone: tokyo).first)
         let rows = TripBook.pageRows(of: TripBook.days(of: trip))
         XCTAssertEqual(rows.map(\.id), ["day-1", "photo-a", "pair-b-c", "photo-d", "day-2", "photo-e"])
-        XCTAssertEqual(rows.map(\.topSpacing), [0, 0, 18, 18, 56, 0])
+        XCTAssertEqual(rows.map(\.topSpacing), [12, 0, 18, 18, 12, 0])
+        XCTAssertEqual(rows.map(\.bottomSpacing), [0, 0, 0, 44, 0, 0])
         XCTAssertEqual(Set(rows.map(\.id)).count, rows.count)
         XCTAssertEqual(TripBook.pageSpacing, 28)
         if case .pair(let left, let right) = rows[2].kind {
@@ -164,7 +165,7 @@ final class TripBookReadingTests: XCTestCase, TripShelfFixture {
         let tall = TripBookReading.PixelSize(width: 3024, height: 4032)
         let rows = TripBookReading.deviceRows([day], sizes: ["a": tall, "b": tall])
         XCTAssertEqual(rows.map(\.id), ["2026-11-03", "pair-a-b", "shot-c"])
-        XCTAssertEqual(rows.map(\.topSpacing), [0, 0, 18])
+        XCTAssertEqual(rows.map(\.topSpacing), [12, 0, 18])
         XCTAssertEqual(TripBookReading.deviceRows([day], sizes: [:]).map(\.id), ["2026-11-03", "shot-a", "shot-b", "shot-c"])
         XCTAssertEqual(TripBookReading.monthDay(day), "11.03")
         XCTAssertEqual(TripBookReading.ratio(nil), 4.0 / 3.0)
@@ -407,5 +408,31 @@ final class TripBookReadingTests: XCTestCase, TripShelfFixture {
         XCTAssertTrue(chrome.contains("TopBarScrim(topInset: topInset, shade: TripStyle.bookTopShadeStops"))
         XCTAssertFalse(chrome.contains("LinearGradient(stops:"), "陰を自前で描いている")
         XCTAssertEqual(TripStyle.bookTopShadeStops.map(\.opacity), [0.55, 0.25, 0])
+    }
+
+    /// 🔴 日へ飛ぶ（めくる・たどった場所の行）と、見出しの行の上端がバーの下端に来る。**どの日の見出しの行も中に同じ余白を持ち**、
+    /// 日の間は前の日の終わりの行の下に置く（Mac run 2247 の 34e: 1日目の眉がバーの真下に詰まった）
+    func testEveryHeaderRowCarriesTheSameLead() throws {
+        let trip = try XCTUnwrap(TripBook.trips(from: [
+            try shot("a"), try shot("b", date: "2026-11-04", place: "白山"), try shot("c", date: "2026-11-05", place: "福井"),
+        ], timeZone: tokyo).first)
+        let rows = TripBook.pageRows(of: TripBook.days(of: trip))
+        for (index, row) in rows.enumerated() {
+            guard case .header = row.kind else { continue }
+            XCTAssertEqual(row.topSpacing, TripBook.headerLead, "\(row.id) の見出しの上の余白が違う")
+            XCTAssertGreaterThanOrEqual(TripBook.headerLead, 8, "飛んだ見出しがバーに詰まる")
+            if index > 0 {
+                XCTAssertEqual(rows[index - 1].bottomSpacing + row.topSpacing, TripBook.daySpacing, "日の間が 56 でない")
+            }
+        }
+        let calendar = Calendar(identifier: .gregorian)
+        let date = calendar.date(from: DateComponents(year: 2026, month: 11, day: 3))!
+        let days = (1...2).map { number in
+            LibraryTrip.Day(key: "k\(number)", number: number, month: 11, day: number + 2,
+                            shots: [LibraryShot(id: "s\(number)", date: date, lat: 35, lng: 135)], center: nil)
+        }
+        let device = TripBookReading.deviceRows(days, sizes: [:])
+        XCTAssertEqual(device.map(\.topSpacing), [12, 0, 12, 0])
+        XCTAssertEqual(device.map(\.bottomSpacing), [0, 44, 0, 0])
     }
 }

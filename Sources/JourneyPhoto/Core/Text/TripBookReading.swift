@@ -248,13 +248,16 @@ enum TripBookReading {
         let id: String
         let kind: Kind
         let topSpacing: Double
+        /// 日の終わりの行の下の間（`TripBook.PageRow.bottomSpacing` と同じ決まり）
+        var bottomSpacing: Double = 0
     }
 
     static func deviceRows(_ days: [LibraryTrip.Day], sizes: [String: PixelSize]) -> [DeviceRow] {
         var rows: [DeviceRow] = []
         for day in days {
             // 見出しの行の id は日の id（日めくりが `scrollTo` で探す id と同じ・`DeviceTripBookView` の `TripDayFlip(dayIDs:)`）
-            rows.append(DeviceRow(id: day.id, kind: .header(day), topSpacing: rows.isEmpty ? 0 : TripBook.daySpacing))
+            if !rows.isEmpty { rows[rows.count - 1].bottomSpacing = TripBook.daySpacing - TripBook.headerLead }
+            rows.append(DeviceRow(id: day.id, kind: .header(day), topSpacing: TripBook.headerLead))
             for (slot, spacing) in spacedSlots(day.shots.map { item(sizes[$0.id]) }) {
                 switch slot {
                 case .single(let index):

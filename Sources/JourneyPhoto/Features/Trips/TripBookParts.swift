@@ -373,10 +373,14 @@ struct TripBookDayHeading: View {
         JPSectionHeading(eyebrow: L("\(number)日目", "DAY \(number)") + "\u{2002}\(monthDay)",
                          spoken: Self.spoken(number, monthDay: monthDay),
                          title: place.isEmpty ? nil : LocationMatch.display(place)) {
+            // 右の欄は 44 の当たりを見込んで上下へはみ出させる（`JPSectionHeadingLayout.trailingBleed`）。字だけを置くと
+            // 背が負になって眉の行より上へずれ、バーに半分隠れた（Mac run 2247 の 34e）。押せない字も 44 の箱に入れる
             Text(TripBookReading.dayCount(count))
                 .font(JPFont.number(JPTypeScale.caption, weight: .regular))
                 .foregroundStyle(WebTheme.text3)
                 .fixedSize()
+                .frame(minHeight: WebTheme.minTapTarget)
+                .allowsHitTesting(false)
         }
         .padding(.bottom, JPSpace.s)
         .tripDayHeader(id: flipID)
