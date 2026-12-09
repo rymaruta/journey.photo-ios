@@ -34,18 +34,31 @@ final class SpineSlideProbe: ObservableObject {
     /// 押さえの部品が指を受けた回数・始まらずに終わった回数・すぐ押しの部品が受けた回数・ほかに同じ指を見た身振りの型（Mac の回 1814 の事実取り）
     var received = 0, failed = 0, tapped = 0
     var others: [String] = []
+    /// 押さえた背・ずらした先（段の中の番号）・開こうとした本・止めた理由・開く先に入った本・受けなかった指（Mac run 2226）
+    var lifted: Int?, target: Int?
+    var opening: String?, blocked: String?, presented: String?
+    var skipped = 0, liftBlocked = 0
 
     func touchDown(_ time: Double) {
         down = time
         began = nil; moved = nil; ended = nil; travelled = 0; opened = nil; decided = nil
+        lifted = nil; target = nil; opening = nil; blocked = nil
         received += 1
         publish()
+    }
+
+    /// 棚の側から書く（`-JPPreviewPullProbe` のときだけ）
+    static func note(_ change: (SpineSlideProbe) -> Void) {
+        guard PreviewSession.pullProbe else { return }
+        change(shared)
+        shared.publish()
     }
 
     func publish() {
         value = TripBookshelf.probeLine(began: began, moved: moved, ended: ended, travelled: travelled, cancels: cancels,
                                         opened: opened, decided: decided, received: received, failed: failed,
-                                        tapped: tapped, others: others)
+                                        tapped: tapped, others: others, lifted: lifted, target: target, opening: opening,
+                                        blocked: blocked, presented: presented, skipped: skipped, liftBlocked: liftBlocked)
     }
 }
 
@@ -281,7 +294,10 @@ struct SpineSlideHost: UIViewRepresentable {
                 travelled = 0
                 slide = TripBookshelf.Slide(start: target(recognizer))
                 handlers.onLift(slide.lifted)
-                note { $0.began = CACurrentMediaTime() - $0.down }
+                note { probe in
+                    probe.began = CACurrentMediaTime() - probe.down
+                    probe.lifted = self.slide.lifted
+                }
             case .changed:
                 let here = recognizer.location(in: nil)
                 let wasStill = travelled <= TripBookshelf.holdSlop
@@ -296,6 +312,7 @@ struct SpineSlideHost: UIViewRepresentable {
                 }
                 if slide.move(to: target(recognizer)) { handlers.onSwitch() }
                 handlers.onLift(slide.lifted)
+                note { $0.target = self.slide.lifted }
             case .ended:
                 // 開くかは離した時に決める: ずらしたか、メニューの時間より前に離したか（時計で取り消さない・Mac の回 1798）
                 let held = CACurrentMediaTime() - touchDownTime
@@ -354,7 +371,10 @@ struct SpineSlideHost: UIViewRepresentable {
             guard gestureRecognizer === hold || gestureRecognizer === tap,
                   let probe, probe.window != nil, handlers?.isEnabled == true else { return false }
             // 流れている送りの上の一押しは、送りを止めるだけ（本を開かない）
-            guard TripBookshelf.receivesTouch(scrollDecelerating: host?.isDecelerating == true) else { return false }
+            guard TripBookshelf.receivesTouch(scrollDecelerating: host?.isDecelerating == true) else {
+                if gestureRecognizer === hold { note { $0.skipped += 1 } }
+                return false
+            }
             guard probe.bounds.contains(touch.location(in: probe)) else { return false }
             if gestureRecognizer === hold {
                 touchDownTime = CACurrentMediaTime()

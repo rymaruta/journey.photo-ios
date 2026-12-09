@@ -137,6 +137,7 @@ struct TripBookshelfView<Opened: View>: View {
         // 一冊の頁が閉じた（「戻る」・下へ引いた）: 見開き → 表紙 → 背の所へ戻す。
         // 2026-11-25 判断（案 3）: 帰り着いた時の振動はやめた（振動はずらして替わった時と開き切った時だけ）
         .onChange(of: presented) { old, new in
+            if let new { SpineSlideProbe.note { $0.presented = new.id } }
             guard old != nil, new == nil else { return }
             stage.close {}
         }
@@ -148,9 +149,13 @@ struct TripBookshelfView<Opened: View>: View {
         .background {
             SpineSlideFeedback(lifter: lifter)
             // UI テストの事実取り（`-JPPreviewPullProbe YES` のときだけ・Mac の回 1798）
+            // 2つの見えない要素を同じ所に重ねない（重ねると画面の木に片方しか出ず、`trips.slide.probe` が読めなかった・Mac run 2226）
             if PreviewSession.pullProbe {
-                SpineSlideProbeView()
-                ShelfBuildProbeView()
+                HStack(spacing: 4) {
+                    SpineSlideProbeView()
+                    ShelfBuildProbeView()
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
         }
     }
@@ -160,7 +165,12 @@ struct TripBookshelfView<Opened: View>: View {
 
     /// 背表紙を離した（すぐ押して離した・長押しの「開く」も同じ）。動きを減らす設定では、表紙と見開きの動きを飛ばして、すぐ一冊の頁を開く
     private func openBook(_ book: TripBookshelf.Book) {
-        guard presented == nil, !stage.isBusy, stage.stage == nil else { return }
+        SpineSlideProbe.note { $0.opening = book.id }
+        guard presented == nil, !stage.isBusy, stage.stage == nil else {
+            let reason = presented != nil ? "presented" : (stage.isBusy ? "busy" : "stage")
+            SpineSlideProbe.note { $0.blocked = reason }
+            return
+        }
         if TripBookshelf.opensAtOnce(reduceMotion: reduceMotion) {
             presented = book
         } else {
@@ -201,7 +211,10 @@ struct TripBookshelfView<Opened: View>: View {
                     // 受けるかは押した時に読む（描いた時の値を渡すと、閉じる動きのあと棚が描き直されるまで押せなくなる）
                     isEnabled: true,
                     onLift: { index in
-                        guard canLift || index == nil else { return }
+                        guard canLift || index == nil else {
+                            SpineSlideProbe.note { $0.liftBlocked += 1 }
+                            return
+                        }
                         let book = index.flatMap { row.indices.contains($0) ? row[$0] : nil }
                         lifter.lift(book?.id)
                         // 押さえた（長押しの判定が始まった）・ずらして替わった背だけ、開くときの表紙と見開きの小さな写真を読み始める。

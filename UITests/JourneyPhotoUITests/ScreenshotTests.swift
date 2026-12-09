@@ -6698,7 +6698,19 @@ final class ScreenshotTests: JPUITestCase {
         let share = app.buttons["trips.share"].firstMatch
         let opened = share.waitForExistence(timeout: 15)
         print("measured shelfSlide probe=\(slideProbe())")
-        guard opened else { return XCTFail("押さえてずらして離しても一冊が開かない（probe=\(slideProbe())）") }
+        // 落ちたときの値（Mac run 2226・2回目の外れ）: 押さえが始まったか（began）、押さえた背（lifted）、ずらした先（target）、
+        // 離して開こうとした本（opening）、止めた理由（blocked）、開く先に入った本（presented）
+        func facts() -> String {
+            let line = slideProbe()
+            func field(_ key: String) -> String {
+                line.split(separator: ";").first { $0.hasPrefix("\(key)=") }.map { String($0.dropFirst(key.count + 1)) } ?? "?"
+            }
+            return "押さえの始まり=\(field("began"))ms 押さえた背=\(field("lifted")) ずらした先=\(field("target"))"
+                + " 開こうとした本=\(field("opening")) 止めた理由=\(field("blocked")) 開く先=\(field("presented"))"
+                + " 受けた指=\(field("received")) 流れていて受けなかった指=\(field("skipped")) 浮かせるのを止めた=\(field("liftBlocked"))"
+                + "（probe=\(line)）"
+        }
+        guard opened else { return XCTFail("押さえてずらして離しても一冊が開かない: \(facts())") }
         if firstTitle != secondTitle {
             let bar = app.navigationBars.firstMatch
             XCTAssertTrue(bar.staticTexts[secondTitle].firstMatch.waitForExistence(timeout: 5)

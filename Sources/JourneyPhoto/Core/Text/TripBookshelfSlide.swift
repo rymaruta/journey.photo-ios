@@ -44,14 +44,21 @@ extension TripBookshelf {
     }
 
     /// UI テストの事実取りの1行（`SpineSlideProbe`・`-JPPreviewPullProbe YES` のときだけ出す）。時刻は指が触れてからの ms
+    /// 2026-12-09（Mac run 2226・同じ試験で2回目の外れ）: 押さえた背の番号（`lifted`）・ずらした先の番号（`target`）・
+    /// 離して開こうとした本の id（`opening`）・開くのを止めた理由（`blocked`）・開く先に入った本の id（`presented`）・
+    /// 押さえを受けなかった回数（流れている送りの上の指 `skipped`、浮かせるのを止めた回数 `liftBlocked`）を足した
     static func probeLine(began: Double?, moved: Double?, ended: Double?, travelled: Double, cancels: Int,
                           opened: Int?, decided: Bool?, received: Int = 0, failed: Int = 0, tapped: Int = 0,
-                          others: [String] = []) -> String {
+                          others: [String] = [], lifted: Int? = nil, target: Int? = nil, opening: String? = nil,
+                          blocked: String? = nil, presented: String? = nil, skipped: Int = 0, liftBlocked: Int = 0) -> String {
         func ms(_ v: Double?) -> String { v.map { String(Int(($0 * 1000).rounded())) } ?? "-" }
         let decision = decided.map { $0 ? "1" : "0" } ?? "-"
         return "began=\(ms(began));moved=\(ms(moved));ended=\(ms(ended));travelled=\(Int(travelled.rounded()))"
             + ";cancels=\(cancels);opened=\(opened.map(String.init) ?? "-");opens=\(decision)"
             + ";received=\(received);failed=\(failed);tapped=\(tapped);others=\(others.joined(separator: ","))"
+            + ";lifted=\(lifted.map(String.init) ?? "-");target=\(target.map(String.init) ?? "-")"
+            + ";opening=\(opening ?? "-");blocked=\(blocked ?? "-");presented=\(presented ?? "-")"
+            + ";skipped=\(skipped);liftBlocked=\(liftBlocked)"
     }
 
     /// UI テストの事実取りの1行（`ShelfBuildProbe`）: いま組まれている背の数、組んだ回数の合計、控えに持つ背の絵の数

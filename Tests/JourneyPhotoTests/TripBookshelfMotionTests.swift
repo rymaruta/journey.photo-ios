@@ -110,7 +110,7 @@ final class TripBookshelfMotionTests: XCTestCase, TripShelfFixture {
         let openingBody = String(stage[opening.lowerBound...].prefix(2000))
         XCTAssertTrue(openingBody.contains("if animated && settling {"), "広がっている間に下の頁が押せる")
         XCTAssertTrue(stage.contains("guard task == nil, stage == nil else { return }"), "動いている間に押すと二重に開く")
-        XCTAssertTrue(shelf.contains("guard presented == nil, !stage.isBusy, stage.stage == nil else { return }"))
+        XCTAssertTrue(shelf.contains("guard presented == nil, !stage.isBusy, stage.stage == nil else {"))
         // 動きを減らす設定ではすぐ開く（分かれ道は `opensAtOnce`）
         XCTAssertTrue(shelf.contains("if TripBookshelf.opensAtOnce(reduceMotion: reduceMotion) {\n            presented = book"),
                       "動きを減らす設定でも表紙と見開きの動きをしている")
@@ -313,5 +313,21 @@ final class TripBookshelfMotionTests: XCTestCase, TripShelfFixture {
         XCTAssertGreaterThan(lasts.count, 1)
         XCTAssertEqual(lasts.filter { $0 }.count, 1)
         XCTAssertEqual(lasts.last, true)
+    }
+
+    /// 押さえてずらして開く道の事実取り（Mac run 2226・2回目の外れ）: 押さえた背・ずらした先・開こうとした本・止めた理由・開く先に入った本を
+    /// 1行に出す。棚は開く前後で値を書く
+    func testSlideProbeLineCarriesTheOpenPath() throws {
+        let line = TripBookshelf.probeLine(began: 0.3, moved: 0.4, ended: 0.9, travelled: 52, cancels: 0, opened: 1, decided: true,
+                                           received: 1, lifted: 0, target: 1, opening: "posted-a", blocked: nil,
+                                           presented: "posted-a", skipped: 0, liftBlocked: 0)
+        for part in ["began=300", "lifted=0", "target=1", "opening=posted-a", "blocked=-", "presented=posted-a", "skipped=0",
+                     "liftBlocked=0"] {
+            XCTAssertTrue(line.contains(part), "\(part) が無い: \(line)")
+        }
+        let shelf = try source("Features/Trips/TripShelf.swift")
+        XCTAssertTrue(shelf.contains("SpineSlideProbe.note { $0.opening = book.id }"), "開こうとした本を書いていない")
+        XCTAssertTrue(shelf.contains("if let new { SpineSlideProbe.note { $0.presented = new.id } }"), "開く先に入った本を書いていない")
+        XCTAssertTrue(shelf.contains("HStack(spacing: 4) {\n                    SpineSlideProbeView()"), "見えない要素を重ねている")
     }
 }

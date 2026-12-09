@@ -262,7 +262,7 @@ final class ErgonomicsReview1125Tests: XCTestCase {
         XCTAssertTrue(TripBookshelf.handsToScroll(dy: 31))
         XCTAssertFalse(TripBookshelf.handsToScroll(dy: 12), "横にずらす途中の小さな揺れで浮きが消える")
         let catcher = try source("Features/Trips/SpineSlideCatcher.swift")
-        XCTAssertTrue(catcher.contains("guard TripBookshelf.receivesTouch(scrollDecelerating: host?.isDecelerating == true) else { return false }"))
+        XCTAssertTrue(catcher.contains("guard TripBookshelf.receivesTouch(scrollDecelerating: host?.isDecelerating == true) else {"))
         XCTAssertTrue(catcher.contains("if TripBookshelf.handsToScroll(dy: Double(recognizer.location(in: nil).y - holdStart.y)) {\n                    cancel(recognizer)\n                    return"))
         XCTAssertTrue(catcher.contains("recognizer.isEnabled = false\n            recognizer.isEnabled = true"), "押さえを取り消していない")
         XCTAssertTrue(catcher.contains("if other === host?.panGestureRecognizer { return true }"), "押さえている間に縦に送れない")
@@ -311,7 +311,8 @@ final class ErgonomicsReview1125Tests: XCTestCase {
         XCTAssertTrue(catcher.contains("note { $0.cancels += 1 }\n                reset()"), "取り消し・失敗で状態を戻していない")
         // 事実取りの1行（UI テストが落ちたときに読む）
         XCTAssertEqual(TripBookshelf.probeLine(began: 0.28, moved: 0.46, ended: 0.76, travelled: 39, cancels: 0, opened: 1, decided: true),
-                       "began=280;moved=460;ended=760;travelled=39;cancels=0;opened=1;opens=1;received=0;failed=0;tapped=0;others=")
+                       "began=280;moved=460;ended=760;travelled=39;cancels=0;opened=1;opens=1;received=0;failed=0;tapped=0;others="
+                       + ";lifted=-;target=-;opening=-;blocked=-;presented=-;skipped=0;liftBlocked=0")
     }
 
     /// 止めて離した指: 1pt 未満の揺れを動きに数えない（止めていた時間を 0 に戻して、古い速さを足さない）
