@@ -504,9 +504,11 @@ extension DownsampledRemoteImage {
         return await GridImageDecodeInFlight.shared.image(data: data, for: url, pixels: pixels)?.image
     }
 
-    /// 縮めて展開した絵の控えを全部空にする（写真と人の顔。顔の「無い」の覚えも）。ログアウト（`AuthStore.settleSignedOut`）と設定の「控えを空にする」
+    /// 縮めて展開した絵の控えを全部空にする（写真と人の顔。顔の「無い」の覚えも。旅の本棚の絵 `BookCoverCache` も）。ログアウト（`AuthStore.settleSignedOut`）と設定の「控えを空にする」
     static func removeAllMemory() {
         memory.removeAll()
+        // 旅の本棚の背の細い絵と開く表紙も（前の人の写真をメモリに残さない・2026-12-09）
+        BookCoverCache.removeAll()
         FaceImage.memory.removeAll()
         FaceImage.missing.removeAll()
     }

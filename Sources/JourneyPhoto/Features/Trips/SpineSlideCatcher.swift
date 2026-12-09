@@ -88,8 +88,6 @@ struct SpineSlideCatcher: View {
     var isEnabled: Bool
     /// 浮いている背が替わった（nil は外した・離した）
     var onLift: (Int?) -> Void
-    /// 指が背に触れた（開くときの表紙を先に読み始める・2026-12-08 写真集の棚）
-    var onTouch: (Int) -> Void = { _ in }
     /// ずらして別の背に替わった（軽い振動）
     var onSwitch: () -> Void
     /// 開く（すぐ押して離した・押さえて離した）
@@ -361,9 +359,6 @@ struct SpineSlideHost: UIViewRepresentable {
             if gestureRecognizer === hold {
                 touchDownTime = CACurrentMediaTime()
                 note { $0.touchDown(self.touchDownTime) }
-                if let handlers, let index = TripBookshelf.slotIndex(at: Double(touch.location(in: probe).x), slots: handlers.slots) {
-                    handlers.onTouch(index)
-                }
             }
             return true
         }

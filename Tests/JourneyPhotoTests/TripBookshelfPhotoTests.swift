@@ -295,7 +295,7 @@ final class TripBookshelfPhotoTests: XCTestCase, TripShelfFixture {
         XCTAssertEqual(memo.count, 0)
     }
 
-    /// 🔴 表紙を読んで背の絵を作る仕事は、同時に2本まで。来た順に始め、終わったら次を始める
+    /// 🔴 表紙を読んで背の絵を作る仕事は、同時に2本まで。終わったら、待っている中でいちばん新しい背を始める
     func testSpineLoadsRunAtMostTwoAtOnce() {
         XCTAssertLessThanOrEqual(TripBookshelf.spineLoadTurns, 2)
         let turns = TripBookshelf.Turns(limit: TripBookshelf.spineLoadTurns)
@@ -309,7 +309,7 @@ final class TripBookshelfPhotoTests: XCTestCase, TripShelfFixture {
             order.append(next)
             XCTAssertLessThanOrEqual(turns.running, 2)
         }
-        XCTAssertEqual(order, [2, 3, 4, 5], "来た順に始めていない")
+        XCTAssertEqual(order, [5, 4, 3, 2], "新しく出た背から始めていない（流れて見えない背が先に読まれる）")
         XCTAssertEqual(turns.running, 1)
         XCTAssertNil(turns.done())
         XCTAssertEqual(turns.running, 0)
@@ -328,5 +328,50 @@ final class TripBookshelfPhotoTests: XCTestCase, TripShelfFixture {
                        "格子の控えに大きな表紙を入れている")
         let unkept = try declaration("static func unkeptImage(", in: try source("Features/Common/DownsampledRemoteImage.swift"))
         XCTAssertFalse(unkept.prefix(600).contains("memory.store"), "控えに入れない口が格子の控えに入れている")
+    }
+
+    /// 🔴 ログアウトで、背の細い絵・測った値・開く表紙・小さな写真の控えが全部空になる。空にする前に始めた仕事は書き込めない
+    func testMemosEmptyOnSignOut() throws {
+        let memos = TripBookshelf.ShelfMemos<String>()
+        let tone = TripBookshelf.SpineTone(rows: [0.5], focusX: 0.5, edgeColor: 0)
+        let started = memos.generation
+        memos.spineArts.store(.init(image: "前の人の背", tone: tone), for: "a")
+        memos.tones.store(tone, for: "a")
+        memos.covers.store("前の人の表紙", for: "a")
+        memos.thumbs.store("前の人の写真", for: "b")
+        XCTAssertEqual(memos.count, 4)
+        XCTAssertTrue(memos.isCurrent(started))
+        memos.removeAll()
+        XCTAssertEqual(memos.count, 0, "前の人の絵がメモリに残る")
+        XCTAssertNil(memos.covers.value(for: "a"))
+        XCTAssertFalse(memos.isCurrent(started), "空にする前に始めた仕事が書き込める")
+        XCTAssertTrue(memos.isCurrent(memos.generation))
+        // つなぎ: ログアウトと設定の「控えを空にする」が呼ぶ口から空にし、作る仕事は世代を確かめてから書く
+        let memory = try declaration("static func removeAllMemory() {", in: try source("Features/Common/DownsampledRemoteImage.swift"))
+        XCTAssertTrue(memory.contains("BookCoverCache.removeAll()"), "ログアウトで本棚の絵を空にしていない")
+        let auth = try source("Core/Auth/AuthStore.swift")
+        XCTAssertTrue(auth.contains("DownsampledRemoteImage.removeAllMemory()"))
+        let stage = try source("Features/Trips/TripBookStage.swift")
+        XCTAssertTrue(stage.contains("guard let art = made ?? nil, !Task.isCancelled, memos.isCurrent(started) else { return nil }"))
+        XCTAssertTrue(stage.contains("if let image, memos.isCurrent(started) { memos.covers.store(image, for: key) }"))
+        let clear = try declaration("static func removeAll() {", in: stage)
+        XCTAssertTrue(clear.contains("entry.job.cancel()") && clear.contains("making = [:]"), "作りかけの仕事を止めていない")
+    }
+
+    /// 🔴 背の絵を作る仕事: 待つ背がいなくなったら取り消す。時間の上限 5 秒。端末の写真は iCloud から落とさない
+    func testSpineLoadIsCancellableAndBounded() throws {
+        XCTAssertLessThanOrEqual(TripBookMotion.spineLoadDeadline, 5)
+        let stage = try source("Features/Trips/TripBookStage.swift")
+        let load = try declaration("static func loadSpineArt(", in: stage)
+        XCTAssertTrue(load.contains("withTaskCancellationHandler"), "画面から消えた背の仕事が止まらない")
+        XCTAssertTrue(stage.contains("job.cancel()"))
+        // 型の名前は分けて書く（検査は文字列の中の「型.関数(」も呼び出しと数える）
+        let deadline = "Spine" + "Deadline"
+        XCTAssertTrue(stage.contains("\(deadline).first(within: TripBookMotion.spineLoadDeadline)"), "時間の上限が無い")
+        XCTAssertTrue(stage.contains("LibraryThumbnails.shared.image(for: id, pixels: height, allowsNetwork: false)"),
+                      "背の絵のために iCloud から落としている")
+        let meter = try source("Services/SpineToneMeter.swift")
+        XCTAssertTrue(meter.contains("data: nil, width: width, height: height"), "画素の入れ物を自前で持っている")
+        XCTAssertTrue(meter.contains("context.data"))
     }
 }

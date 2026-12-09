@@ -153,4 +153,21 @@ final class TripToolTests: XCTestCase, TripShelfFixture {
                            "day-1", "表紙から左へ払っても1日目へめくれない")
         }
     }
+
+    /// 見本の `lots`: 48冊を10年に分ける（画面の外まで続く棚・見えている段だけ組むかを UI テストが数で見る）
+    func testPreviewLotsSpansManyRows() throws {
+        let photos = try (0..<6).map { try photo("p\($0)", date: "2026-05-0\($0 + 1)") }
+        let lots = PreviewTripShelf.many(photos: photos, count: PreviewTripShelf.lotsCount)
+        XCTAssertEqual(lots.count, 48)
+        XCTAssertEqual(Set(lots.map(\.id)).count, 48, "同じ id の本がある")
+        let books = lots.map(TripBookshelf.book)
+        let rows = TripBookshelf.shelves(books).flatMap { shelf in
+            TripBookshelf.rows(widths: shelf.books.map { TripBookshelf.hitWidth(photos: $0.photoCount) },
+                               available: TripBookshelf.rowWidth(screen: 390), gap: 0)
+        }
+        XCTAssertGreaterThan(rows.count, 4, "画面の外まで続かない")
+        // 14冊のときは前と同じ（2026 に5冊、2025 に5冊、2024 に4冊）
+        XCTAssertEqual(PreviewTripShelf.many(photos: photos).map { TripBookshelf.book($0).year },
+                       Array(repeating: 2026, count: 5) + Array(repeating: 2025, count: 5) + Array(repeating: 2024, count: 4))
+    }
 }

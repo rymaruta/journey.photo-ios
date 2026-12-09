@@ -618,7 +618,42 @@ enum TripBookshelf {
         }
     }
 
-    /// 順番待ち（同時に `limit` 本まで）。来た順に番号を受け、空きがあれば始める。終わったら、待っている次の番号を返す
+    /// 棚の絵の控えをまとめた入れ物（背の細い絵・測った値・開くときの表紙・見開きの小さな写真）。
+    /// **ログアウトで全部を空にする**（`removeAll`・前の人の写真をメモリに残さない）。空にするたびに世代の番号が進むので、
+    /// 空にする前に始めた仕事は、終わっても控えへ書き込まない（`isCurrent`）
+    final class ShelfMemos<Picture> {
+        /// 背の細い絵と測った値（絵は描き終えた変わらない画像なので、仕事の間で渡してよい）
+        struct SpineArt: @unchecked Sendable {
+            let image: Picture
+            let tone: SpineTone
+        }
+
+        let spineArts = LimitedMemo<SpineArt>(limit: TripBookshelf.spineArtLimit)
+        let tones = LimitedMemo<SpineTone>(limit: TripBookshelf.toneLimit)
+        let covers = LimitedMemo<Picture>(limit: TripBookshelf.coverLimit)
+        let thumbs = LimitedMemo<Picture>(limit: TripBookshelf.thumbLimit)
+        /// 空にした回数（仕事を始めたときの番号と比べる）
+        private(set) var generation = 0
+
+        init() {}
+
+        /// 持っている絵と値の数（試験）
+        var count: Int { spineArts.count + tones.count + covers.count + thumbs.count }
+
+        func removeAll() {
+            generation += 1
+            spineArts.removeAll()
+            tones.removeAll()
+            covers.removeAll()
+            thumbs.removeAll()
+        }
+
+        /// `generation` の番号で始めた仕事が、まだ控えへ書き込んでよいか（空にしていなければ真）
+        func isCurrent(_ started: Int) -> Bool { started == generation }
+    }
+
+    /// 順番待ち（同時に `limit` 本まで）。番号を受け、空きがあれば始める。終わったら、待っている中で**いちばん新しい**番号を返す
+    /// （いま画面に出た背を先に。前に出て、もう流れて見えない背は後）
     final class Turns {
         let limit: Int
         private(set) var running = 0
@@ -641,9 +676,9 @@ enum TripBookshelf {
             return false
         }
 
-        /// 1本終わった。次に始める番号（走る数はそのまま）。待ちが無ければ nil（走る数が1つ減る）
+        /// 1本終わった。次に始める番号（待っている中でいちばん新しい・走る数はそのまま）。待ちが無ければ nil（走る数が1つ減る）
         func done() -> Int? {
-            if !queue.isEmpty { return queue.removeFirst() }
+            if !queue.isEmpty { return queue.removeLast() }
             running = max(0, running - 1)
             return nil
         }

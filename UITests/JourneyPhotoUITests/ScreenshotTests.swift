@@ -6541,6 +6541,37 @@ final class ScreenshotTests: JPUITestCase {
         shoot(app, "34f-写真集の棚（ふつう）")
     }
 
+    /// **たくさん（48冊・画面の外まで）でも、見えている段だけ組む**（2026-12-09 確かめ役の指摘・`LazyVStack`）。
+    /// `-JPPreviewPullProbe` のときだけ出る見えない要素 `trips.shelf.probe` の「いま組まれている背の数」が、
+    /// 画面に見えている背の数に近く（2段分のゆとりまで）、48冊より少ないことを値で見る。下へ送っても増え続けない
+    func testPhotobookShelfBuildsOnlyVisibleRows() {
+        let app = launchTrunk(["-JPPreviewTripShelf", "lots", "-JPPreviewPullProbe", "YES"])
+        guard openTripShelf(app) else { return XCTFail("旅の記録のタブを開けない") }
+        let spines = app.descendants(matching: .any).matching(identifier: "trips.book")
+        guard spines.firstMatch.waitForExistence(timeout: 20) else { return XCTFail("背表紙が無い") }
+        func alive() -> Int? {
+            let probe = app.descendants(matching: .any)["trips.shelf.probe"].firstMatch
+            guard probe.exists, let line = probe.value as? String else { return nil }
+            return line.split(separator: ";").first { $0.hasPrefix("alive=") }.flatMap { Int($0.dropFirst("alive=".count)) }
+        }
+        func visible() -> Int {
+            let screen = app.windows.firstMatch.frame
+            return spines.allElementsBoundByIndex.filter { $0.frame.intersects(screen) && $0.frame.height > 1 }.count
+        }
+        // 1段は 7冊ほど。見えている背に、上下1段ずつのゆとり
+        let slack = 14
+        for step in 0..<4 {
+            Thread.sleep(forTimeInterval: 1.5)
+            let built = alive(), shown = visible()
+            print("measured shelfBuild step=\(step) alive=\(built.map(String.init) ?? "-") visible=\(shown)")
+            guard let built else { return XCTFail("組まれている背の数が出ていない（trips.shelf.probe）") }
+            XCTAssertLessThan(built, 48, "48冊を全部組んでいる（見えない段まで組む）")
+            XCTAssertLessThanOrEqual(built, shown + slack, "見えている \(shown) 冊に対して \(built) 冊を組んでいる")
+            if step == 0 { shoot(app, "34h-写真集の棚（たくさん・見えている段だけ組む）") }
+            app.swipeUp()
+        }
+    }
+
     /// **開いたあと**（`-JPPreviewTripShelf spread`）: 離すと表紙が手前に大きくなり、最初の見開き（左に代表の写真、右の紙の頁に
     /// 日付・旅の名前・枚数・日数・小さな写真2枚）に替わる。見本では見開きで止めて撮る（一冊の頁へ移らない）
     func testCapturesPhotobookSpread() {

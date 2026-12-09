@@ -1,65 +1,99 @@
 import SwiftUI
 import UIKit
 
-/// 写真集の棚の絵の控え（札 #714・2026-12-08 写真集の背・確かめ役の指摘でメモリを絞った）。
+/// 写真集の棚の絵の控え（札 #714・2026-12-08 写真集の背・2026-12-09 確かめ役の指摘でメモリと取り消しを直した）。
 ///
 /// - **背には細い絵だけを持つ。** 背が画面に出たら、表紙を読み、主スレッドの外で背の形に切って縮めた細い絵（`spineArtSize`・約 0.4MB）と
-///   測った値を作る（`SpineToneMeter`）。控えは上限つき（`spineArts` 60冊・`tones` 400冊）。背は絵を `@State` に持たない
-/// - **大きな表紙（`TripBookMotion.coverPixels`）は、押さえたとき・押したとき・長押しのときに読むだけ**（`prepareOpen`）。控えは 6冊まで。
+///   測った値を作る（`SpineToneMeter`）。控えは上限つき（`TripBookshelf.ShelfMemos`）。背は絵を `@State` に持たない
+/// - 背の絵を作る仕事は、同時に `spineLoadTurns` 本まで、新しく出た背から。1本 `spineLoadDeadline` 秒まで。
+///   待っている背が画面から消えたら取り消す。端末の写真は iCloud から落とさない（端末に在る分だけ）
+/// - **大きな表紙（`TripBookMotion.coverPixels`）は、押さえたとき・ずらしたとき・押したときに読むだけ**（`prepareOpen`・同じ本は束ねる）。
 ///   格子の控え（`DownsampledRemoteImage.memory`）には入れない（ホームの格子の絵を追い出さない）
-/// - 見開きの小さな写真2枚も、押さえたとき・押したときに読む（12枚まで）
-/// - 表紙を読んで背の絵を作る仕事は、同時に `spineLoadTurns` 本まで（最初に全冊の通信と測りがいっぺんに走らない）
+/// - **ログアウトで全部を空にする**（`removeAll`・`DownsampledRemoteImage.removeAllMemory` から）。空にする前に始めた仕事は書き込まない
 @MainActor
 enum BookCoverCache {
     /// 開くときの表紙の長い辺の画素（`TripBookMotion.coverPixels`）
     static var pixels: Int { TripBookMotion.coverPixels }
 
-    /// 背の細い絵と測った値
-    struct SpineArt {
-        let image: UIImage
-        let tone: TripBookshelf.SpineTone
-    }
+    typealias SpineArt = TripBookshelf.ShelfMemos<UIImage>.SpineArt
 
-    static let spineArts = TripBookshelf.LimitedMemo<SpineArt>(limit: TripBookshelf.spineArtLimit)
-    static let tones = TripBookshelf.LimitedMemo<TripBookshelf.SpineTone>(limit: TripBookshelf.toneLimit)
-    static let covers = TripBookshelf.LimitedMemo<UIImage>(limit: TripBookshelf.coverLimit)
-    static let thumbs = TripBookshelf.LimitedMemo<UIImage>(limit: TripBookshelf.thumbLimit)
+    static let memos = TripBookshelf.ShelfMemos<UIImage>()
     private static let gate = SpineLoadGate(limit: TripBookshelf.spineLoadTurns)
-    /// 作っている最中の背の絵（同じ表紙を2回作らない）
-    private static var making: [String: Task<SpineArt?, Never>] = [:]
+    /// 作っている最中の背の絵と、それを待っている背の数（待つ背がいなくなったら取り消す）
+    private static var making: [String: (job: Task<SpineArt?, Never>, waiters: Int)] = [:]
+    /// 読んでいる最中の開く表紙（同じ本を2回読まない）
+    private static var opening: [String: Task<Void, Never>] = [:]
+
+    /// 全部を空にする（ログアウト・設定の「控えを空にする」）。作りかけの仕事は取り消し、終わっても書き込ませない
+    static func removeAll() {
+        memos.removeAll()
+        for entry in making.values { entry.job.cancel() }
+        making = [:]
+        for job in opening.values { job.cancel() }
+        opening = [:]
+    }
 
     // MARK: 背
 
     /// 控えに在る背の細い絵（作らない・取りに行かない）
     static func spineArt(for book: TripBookshelf.Book) -> SpineArt? {
-        key(book).flatMap { spineArts.value(for: $0) }
+        key(book).flatMap { memos.spineArts.value(for: $0) }
     }
 
-    /// 背が画面に出たとき: 表紙を読み、背の細い絵を作る（測った値が控えに在れば測り直さない）。同時に `spineLoadTurns` 本まで
+    /// 背が画面に出たとき: 表紙を読み、背の細い絵を作る（測った値が控えに在れば測り直さない）。
+    /// 呼んだ背が画面から消えて（取り消されて）、ほかに待つ背もいなければ、作る仕事も取り消す
     static func loadSpineArt(_ book: TripBookshelf.Book) async -> SpineArt? {
         guard let key = key(book) else { return nil }
-        if let kept = spineArts.value(for: key) { return kept }
-        if let running = making[key] { return await running.value }
-        let focus = postedFocusX(book)
-        let job = Task<SpineArt?, Never> {
-            let made: SpineArt?? = await gate.run {
-                guard let source = await sourceImage(book), let cg = source.cgImage else { return nil }
-                let input = SpineToneMeter.Input(image: cg, focusX: focus, known: tones.value(for: key))
-                guard let output = await OffMain.run({ SpineToneMeter.make(input) }) else { return nil }
-                return SpineArt(image: UIImage(cgImage: output.strip), tone: output.tone)
-            }
-            return made ?? nil
+        if let kept = memos.spineArts.value(for: key) { return kept }
+        let job: Task<SpineArt?, Never>
+        if let running = making[key] {
+            job = running.job
+            making[key] = (job, running.waiters + 1)
+        } else {
+            job = makeSpineArt(book, key: key)
+            making[key] = (job, 1)
         }
-        making[key] = job
-        let art = await job.value
-        making[key] = nil
-        guard let art else { return nil }
-        if tones.value(for: key) == nil { _ = tones.value(for: key, make: { art.tone }) }
-        spineArts.store(art, for: key)
-        return art
+        return await withTaskCancellationHandler {
+            let art = await job.value
+            leave(key, job: job)
+            return art
+        } onCancel: {
+            Task { @MainActor in leave(key, job: job) }
+        }
     }
 
-    /// 背の絵を作る元の写真（細い絵を作ったら捨てる。控えには入れない）
+    /// 待つ背が1つ減った。いなくなったら仕事を取り消す
+    private static func leave(_ key: String, job: Task<SpineArt?, Never>) {
+        guard let entry = making[key], entry.job == job else { return }
+        if entry.waiters <= 1 {
+            making[key] = nil
+            job.cancel()
+        } else {
+            making[key] = (job, entry.waiters - 1)
+        }
+    }
+
+    /// 背の絵を作る仕事（順番待ち・時間の上限つき）。空にした後に終わっても書き込まない
+    private static func makeSpineArt(_ book: TripBookshelf.Book, key: String) -> Task<SpineArt?, Never> {
+        let started = memos.generation
+        let focus = postedFocusX(book)
+        return Task {
+            let made: SpineArt?? = await gate.run {
+                await SpineDeadline.first(within: TripBookMotion.spineLoadDeadline) {
+                    guard let source = await sourceImage(book), let cg = source.cgImage, !Task.isCancelled else { return nil }
+                    let input = SpineToneMeter.Input(image: cg, focusX: focus, known: memos.tones.value(for: key))
+                    guard let output = await OffMain.run({ SpineToneMeter.make(input) }) else { return nil }
+                    return SpineArt(image: UIImage(cgImage: output.strip), tone: output.tone)
+                }
+            }
+            guard let art = made ?? nil, !Task.isCancelled, memos.isCurrent(started) else { return nil }
+            memos.tones.store(art.tone, for: key)
+            memos.spineArts.store(art, for: key)
+            return art
+        }
+    }
+
+    /// 背の絵を作る元の写真（細い絵を作ったら捨てる。控えには入れない）。端末の写真は iCloud から落とさない
     private static func sourceImage(_ book: TripBookshelf.Book) async -> UIImage? {
         let height = CGFloat(TripBookshelf.spineArtSize.height)
         switch book.source {
@@ -68,7 +102,7 @@ enum BookCoverCache {
             return await decoded(trip.cover?.gridImageURL, pixels: Int(height * 1.5))
         case .device(let trip):
             guard let id = trip.cover?.id else { return nil }
-            return await LibraryThumbnails.shared.image(for: id, pixels: height)
+            return await LibraryThumbnails.shared.image(for: id, pixels: height, allowsNetwork: false)
         }
     }
 
@@ -76,54 +110,59 @@ enum BookCoverCache {
 
     /// 開くときの表紙（控えに在るものだけ）。長押しの表紙も開く表紙もここから取る
     static func image(for book: TripBookshelf.Book) -> UIImage? {
-        key(book).flatMap { covers.value(for: $0) }
+        key(book).flatMap { memos.covers.value(for: $0) }
     }
 
     /// 投稿した旅の表紙（一冊の頁が広がっている間に描く・`TripBookCoverPhoto`）
     static func image(posted trip: TripBook.Trip) -> UIImage? {
-        trip.cover?.gridImageURL.flatMap { covers.value(for: $0.absoluteString) }
+        trip.cover?.gridImageURL.flatMap { memos.covers.value(for: $0.absoluteString) }
     }
 
     /// 表紙と見開きの寄せ先（測った値が無ければ真ん中）
     static func focusX(for book: TripBookshelf.Book) -> Double {
-        TripBookshelf.focusX(tone: key(book).flatMap { tones.value(for: $0) })
+        TripBookshelf.focusX(tone: key(book).flatMap { memos.tones.value(for: $0) })
+    }
+
+    /// 開き始めの表紙: 大きな表紙が在ればそれ、無ければ背の細い絵（主役を真ん中に切ってあるので寄せ先は真ん中）。どちらも無ければ無地
+    static func openingFace(for book: TripBookshelf.Book) -> (image: UIImage?, focusX: Double) {
+        if let cover = image(for: book) { return (cover, focusX(for: book)) }
+        return (spineArt(for: book)?.image, 0.5)
     }
 
     /// 見開きの右の頁の小さな写真（表紙のほかの2枚。控えに在るものだけ）
     static func pageThumbs(for book: TripBookshelf.Book) -> [UIImage?] {
-        thumbKeys(book).map { thumbs.value(for: $0.key) }
+        thumbKeys(book).map { memos.thumbs.value(for: $0.key) }
     }
 
-    /// 押さえたとき・押したとき: 開くときの表紙と見開きの小さな写真を読む（控えに在れば読まない）
+    /// 押さえたとき・ずらしたとき・押したとき: 開くときの表紙と見開きの小さな写真を読む（控えに在れば読まない・同じ本は束ねる）。
+    /// 読めなくても終わる（待つ側は失敗でも抜ける）
     static func prepareOpen(_ book: TripBookshelf.Book) async {
-        if let key = key(book), covers.value(for: key) == nil {
-            let image: UIImage?
-            switch book.source {
-            case .posted(let trip):
-                image = await decoded(trip.cover?.gridImageURL, pixels: pixels)
-            case .device(let trip):
-                // 縦横どちらの写真でも短い辺が `pixels` の 2/3 になる（`LibraryThumbnails` は覆う大きさで返す）
-                if let id = trip.cover?.id {
-                    image = await LibraryThumbnails.shared.image(for: id, pixels: CGFloat(pixels) * 2 / 3)
-                } else {
-                    image = nil
+        let id = book.id
+        if let running = opening[id] { return await running.value }
+        let started = memos.generation
+        let job = Task {
+            if let key = key(book), memos.covers.value(for: key) == nil {
+                let image: UIImage?
+                switch book.source {
+                case .posted(let trip):
+                    image = await decoded(trip.cover?.gridImageURL, pixels: pixels)
+                case .device(let trip):
+                    // 縦横どちらの写真でも短い辺が `pixels` の 2/3 になる（`LibraryThumbnails` は覆う大きさで返す）。開く表紙は iCloud からも落とす
+                    if let coverId = trip.cover?.id {
+                        image = await LibraryThumbnails.shared.image(for: coverId, pixels: CGFloat(pixels) * 2 / 3)
+                    } else {
+                        image = nil
+                    }
                 }
+                if let image, memos.isCurrent(started) { memos.covers.store(image, for: key) }
             }
-            if let image { covers.store(image, for: key) }
+            for thumb in thumbKeys(book) where memos.thumbs.value(for: thumb.key) == nil {
+                if let image = await thumb.load(), memos.isCurrent(started) { memos.thumbs.store(image, for: thumb.key) }
+            }
         }
-        for thumb in thumbKeys(book) where thumbs.value(for: thumb.key) == nil {
-            if let image = await thumb.load() { thumbs.store(image, for: thumb.key) }
-        }
-    }
-
-    /// 表紙を読み終えるまで、`wait` 秒まで待つ（読み終えなければ無地で開く。読む仕事はそのまま続ける）
-    static func prepareOpen(_ book: TripBookshelf.Book, wait: Double) async {
-        let job = Task { await prepareOpen(book) }
-        let deadline = Date().addingTimeInterval(wait)
-        while image(for: book) == nil, key(book) != nil, Date() < deadline {
-            try? await Task.sleep(nanoseconds: 30_000_000)
-        }
-        _ = job
+        opening[id] = job
+        await job.value
+        if opening[id] == job { opening[id] = nil }
     }
 
     // MARK: 鍵と読む口
@@ -165,7 +204,36 @@ enum BookCoverCache {
     }
 }
 
-/// 表紙を読んで背の絵を作る仕事の順番待ち（同時に `limit` 本まで・決まりは `TripBookshelf.Turns`）。
+/// 時間の上限つきで待つ（背の絵を作る仕事・`TripBookMotion.spineLoadDeadline`）。上限を過ぎたら仕事を取り消して nil を返す。
+/// 返すのは早い方の1回だけ（読み込みが返らないままでも、順番待ちの席を空ける）
+@MainActor
+enum SpineDeadline {
+    private final class Once {
+        var done = false
+    }
+
+    static func first<T: Sendable>(within seconds: Double, _ work: @escaping @MainActor () async -> T?) async -> T? {
+        let job = Task { await work() }
+        let once = Once()
+        return await withCheckedContinuation { (continuation: CheckedContinuation<T?, Never>) in
+            Task { @MainActor in
+                let value = await job.value
+                guard !once.done else { return }
+                once.done = true
+                continuation.resume(returning: value)
+            }
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+                guard !once.done else { return }
+                once.done = true
+                job.cancel()
+                continuation.resume(returning: nil)
+            }
+        }
+    }
+}
+
+/// 表紙を読んで背の絵を作る仕事の順番待ち（同時に `limit` 本まで・新しい背から・決まりは `TripBookshelf.Turns`）。
 /// 待っている間に背が画面から消えた（仕事が取り消された）ら、順番が来ても作らない
 @MainActor
 final class SpineLoadGate {
@@ -197,10 +265,11 @@ struct BookStageState: Equatable {
     enum Phase: Equatable { case shelved, cover, spread }
 
     let book: TripBookshelf.Book
-    /// 開き始めたときに控えに在った表紙と寄せ先、見開きの小さな写真（無ければ撮った月の色の無地）
-    let image: UIImage?
-    let focusX: Double
-    let thumbs: [UIImage?]
+    /// 表紙と寄せ先、見開きの小さな写真。開き始めは控えに在るもの（表紙が無ければ背の細い絵、それも無ければ撮った月の色の無地）で、
+    /// 大きな表紙が届いたら替える（`BookStageModel.open`）
+    var image: UIImage?
+    var focusX: Double
+    var thumbs: [UIImage?]
     /// 背表紙の枠と、見開きの真ん中（棚の座標）。見えている所（暗くする所・棚の座標）
     let from: CGRect
     let center: CGPoint
@@ -245,7 +314,7 @@ final class BookStageModel: ObservableObject {
 
     private var task: Task<Void, Never>?
 
-    /// 動いている間（表紙を読む・開く・閉じる）。この間は背表紙を押しても何もしない
+    /// 動いている間（開く・閉じる）。この間は背表紙を押しても何もしない
     var isBusy: Bool { task != nil }
 
     /// 見えている所（棚の座標）
@@ -261,20 +330,30 @@ final class BookStageModel: ObservableObject {
         return CGPoint(x: shelfWidth / 2, y: CGFloat(y))
     }
 
-    /// 背表紙を離した。表紙を読み終えるのを少し待ち（`prepareWait`）、表紙が手前に大きくなり、最初の見開きに替わってから
-    /// `push` で一冊の頁へ移る。`holds` が真なら見開きで止める（UI テストの見本だけ・`PreviewSession.holdsShelfSpread`）
+    /// 背表紙を離した。**すぐ**表紙が手前に大きくなり、最初の見開きに替わってから `push` で一冊の頁へ移る。
+    /// 表紙は控えに在るもので描き始め、大きな表紙と小さな写真が届いたら重ねて替える（読めなくてもそのまま開く）。
+    /// `holds` が真なら見開きで止める（UI テストの見本だけ・`PreviewSession.holdsShelfSpread`）
     func open(_ book: TripBookshelf.Book, holds: Bool = false, push: @escaping () -> Void) {
         guard task == nil, stage == nil else { return }
+        let from = spineFrames[book.id] ?? CGRect(x: shelfWidth / 2 - 22, y: 0, width: 44, height: 200)
+        let face = BookCoverCache.openingFace(for: book)
+        stage = BookStageState(book: book, image: face.image, focusX: face.focusX, thumbs: BookCoverCache.pageThumbs(for: book),
+                               from: from, center: stageCenter(), visible: visibleRect())
+        hider.hide(book.id)
+        // 大きな表紙と小さな写真が届いたら替える（動きは止めない）
+        Task { [weak self] in
+            await BookCoverCache.prepareOpen(book)
+            guard let self, self.stage?.book.id == book.id, let cover = BookCoverCache.image(for: book) else { return }
+            withAnimation(.easeOut(duration: 0.15)) {
+                self.stage?.image = cover
+                self.stage?.focusX = BookCoverCache.focusX(for: book)
+                self.stage?.thumbs = BookCoverCache.pageThumbs(for: book)
+            }
+        }
         task = Task { [weak self] in
-            await BookCoverCache.prepareOpen(book, wait: TripBookMotion.prepareWait)
-            guard let self, !Task.isCancelled else { return }
-            let from = self.spineFrames[book.id] ?? CGRect(x: self.shelfWidth / 2 - 22, y: 0, width: 44, height: 200)
-            self.stage = BookStageState(book: book, image: BookCoverCache.image(for: book), focusX: BookCoverCache.focusX(for: book),
-                                        thumbs: BookCoverCache.pageThumbs(for: book),
-                                        from: from, center: self.stageCenter(), visible: self.visibleRect())
-            self.hider.hide(book.id)
             // 背の所で1度描いてから動かす
             try? await Task.sleep(nanoseconds: 16_000_000)
+            guard let self, !Task.isCancelled else { return }
             withAnimation(.timingCurve(0.2, 0.8, 0.2, 1, duration: TripBookMotion.coverGrowDuration)) {
                 self.stage?.phase = .cover
             }

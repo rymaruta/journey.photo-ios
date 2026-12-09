@@ -142,7 +142,10 @@ struct TripBookshelfView<Opened: View>: View {
         .background {
             SpineSlideFeedback(lifter: lifter)
             // UI テストの事実取り（`-JPPreviewPullProbe YES` のときだけ・Mac の回 1798）
-            if PreviewSession.pullProbe { SpineSlideProbeView() }
+            if PreviewSession.pullProbe {
+                SpineSlideProbeView()
+                ShelfBuildProbeView()
+            }
         }
     }
 
@@ -193,13 +196,11 @@ struct TripBookshelfView<Opened: View>: View {
                     isEnabled: true,
                     onLift: { index in
                         guard canLift || index == nil else { return }
-                        lifter.lift(index.flatMap { row.indices.contains($0) ? row[$0].id : nil })
-                    },
-                    // 指が触れた背の、開くときの表紙と見開きの小さな写真を読み始める（押してすぐ離しても間に合うように）
-                    onTouch: { index in
-                        guard row.indices.contains(index) else { return }
-                        let book = row[index]
-                        Task { await BookCoverCache.prepareOpen(book) }
+                        let book = index.flatMap { row.indices.contains($0) ? row[$0] : nil }
+                        lifter.lift(book?.id)
+                        // 押さえた（長押しの判定が始まった）・ずらして替わった背だけ、開くときの表紙と見開きの小さな写真を読み始める。
+                        // 縦に送るために指を置いただけでは読まない（同じ本は束ねる）
+                        if let book { Task { await BookCoverCache.prepareOpen(book) } }
                     },
                     onSwitch: { lifter.switched() },
                     onOpen: { index in
@@ -363,6 +364,39 @@ struct BookSpineSlot: View {
             .opacity(hider.hiddenId == book.id ? 0 : 1)
             .padding(.horizontal, CGFloat(TripBookshelf.spineGap / 2))
             .contentShape(Rectangle())
+            // UI テストの事実取り: いま組まれている背の数（段は見えている所だけ組む・`LazyVStack`）
+            .onAppear { if PreviewSession.pullProbe { ShelfBuildProbe.shared.appeared() } }
+            .onDisappear { if PreviewSession.pullProbe { ShelfBuildProbe.shared.disappeared() } }
+    }
+}
+
+/// UI テストの事実取りだけ（`-JPPreviewPullProbe YES`）: いま組まれている背の数と、組んだ回数の合計（2026-12-09 確かめ役の指摘）。
+/// 見えない要素 `trips.shelf.probe` の値に出す。たくさんの本でも、組まれている背が見えている数に近いことを UI テストが値で見る
+@MainActor
+final class ShelfBuildProbe: ObservableObject {
+    static let shared = ShelfBuildProbe()
+    static let identifier = "trips.shelf.probe"
+    @Published private(set) var alive = 0
+    private(set) var built = 0
+
+    func appeared() {
+        alive += 1
+        built += 1
+    }
+
+    func disappeared() { alive = max(0, alive - 1) }
+}
+
+struct ShelfBuildProbeView: View {
+    @ObservedObject var probe = ShelfBuildProbe.shared
+
+    var body: some View {
+        Text(" ")
+            .font(.system(size: 1))
+            .frame(width: 1, height: 1)
+            .allowsHitTesting(false)
+            .accessibilityIdentifier(ShelfBuildProbe.identifier)
+            .accessibilityValue(TripBookshelf.buildProbeLine(alive: probe.alive, built: probe.built))
     }
 }
 

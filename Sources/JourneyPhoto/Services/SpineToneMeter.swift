@@ -33,25 +33,24 @@ enum SpineToneMeter {
         guard image.width > 0, image.height > 0 else { return nil }
         let focus = input.known?.focusX ?? input.focusX ?? salientFocusX(image)
         let width = TripBookshelf.spineArtSize.width, height = TripBookshelf.spineArtSize.height
-        let bytesPerRow = width * 4
-        var bytes = [UInt8](repeating: 0, count: bytesPerRow * height)
-        let strip: CGImage? = bytes.withUnsafeMutableBytes { raw -> CGImage? in
-            guard let context = CGContext(
-                data: raw.baseAddress, width: width, height: height,
-                bitsPerComponent: 8, bytesPerRow: bytesPerRow,
-                space: CGColorSpaceCreateDeviceRGB(),
-                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-            ) else { return nil }
-            let iw = Double(image.width), ih = Double(image.height)
-            let scale = max(Double(width) / iw, Double(height) / ih)
-            let x = TripBookshelf.cropOffset(imageWidth: iw, imageHeight: ih, boxWidth: Double(width), boxHeight: Double(height),
-                                             focusX: focus)
-            let drawnHeight = ih * scale
-            context.draw(image, in: CGRect(x: x, y: (Double(height) - drawnHeight) / 2, width: iw * scale, height: drawnHeight))
-            return context.makeImage()
-        }
-        guard let strip else { return nil }
+        // 入れ物は文脈に持たせる（`data: nil`）。描いた画素は `context.data` から読む
+        guard let context = CGContext(
+            data: nil, width: width, height: height,
+            bitsPerComponent: 8, bytesPerRow: width * 4,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return nil }
+        let iw = Double(image.width), ih = Double(image.height)
+        let scale = max(Double(width) / iw, Double(height) / ih)
+        let x = TripBookshelf.cropOffset(imageWidth: iw, imageHeight: ih, boxWidth: Double(width), boxHeight: Double(height),
+                                         focusX: focus)
+        let drawnHeight = ih * scale
+        context.draw(image, in: CGRect(x: x, y: (Double(height) - drawnHeight) / 2, width: iw * scale, height: drawnHeight))
+        guard let strip = context.makeImage() else { return nil }
         if let known = input.known { return Output(strip: strip, tone: known) }
+        guard let raw = context.data else { return nil }
+        let bytesPerRow = context.bytesPerRow
+        let bytes = raw.bindMemory(to: UInt8.self, capacity: bytesPerRow * height)
         // 行 0 が上（ビットマップの入れ物は上の行から並ぶ）
         var pixelRows: [Double] = []
         pixelRows.reserveCapacity(height)

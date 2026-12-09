@@ -77,15 +77,19 @@ final class TripBookshelfMotionTests: XCTestCase, TripShelfFixture {
                        "表紙が開くたびに絵を読み直す")
         // 型の名前は分けて書く（検査 `check-swift-refs.js` は文字列の中の「型.関数(」もテストからの呼び出しと数える）
         let cache = "BookCover" + "Cache"
-        // 開くときは、表紙を読み終えるのを少し待ってから、控えに在る絵で表紙と見開きを描く。長押しの表紙も同じ控えから
-        XCTAssertTrue(stage.contains("await \(cache).prepareOpen(book, wait: TripBookMotion.prepareWait)"), "押してから表紙を読んでいない")
-        XCTAssertTrue(stage.contains("image: \(cache).image(for: book), focusX: \(cache).focusX(for: book)"),
-                      "開く表紙を控えから取っていない")
+        // 離したらすぐ動き始める: 表紙を読み終えるのを待たず、控えに在るもの（大きな表紙 → 背の細い絵 → 月の色）で描き始め、
+        // 大きな表紙が届いたら替える。長押しの表紙も同じ控えから
+        let open0 = try XCTUnwrap(stage.range(of: "func open(_ book:"))
+        let openHead = String(stage[open0.lowerBound...].prefix(2600))
+        let startsAt = try XCTUnwrap(openHead.range(of: "stage = BookStageState("), "開き始めの形が無い")
+        let loadsAt = try XCTUnwrap(openHead.range(of: "await \(cache).prepareOpen(book)"), "開くときに表紙を読んでいない")
+        XCTAssertLessThan(startsAt.lowerBound, loadsAt.lowerBound, "表紙を読み終えるのを待ってから動き始めている")
+        XCTAssertTrue(openHead.contains("let face = \(cache).openingFace(for: book)"))
+        XCTAssertTrue(openHead.contains("self.stage?.image = cover"), "大きな表紙が届いても替えない")
+        XCTAssertFalse(stage.contains("prepareOpen(book, wait:"), "読み終えるまで待つ処理が残っている")
         XCTAssertTrue(shelf.contains("BookCoverFace(book: book, image: \(cache).image(for: book), focusX: \(cache).focusX(for: book))"),
                       "長押しの表紙を控えから取っていない")
         XCTAssertTrue(shelf.contains("await \(cache).loadSpineArt(book)"), "背表紙が出たときに背の絵を作っていない")
-        XCTAssertTrue(shelf.contains("Task { await \(cache).prepareOpen(book) }"), "指が触れたときに表紙を読み始めていない")
-        XCTAssertLessThanOrEqual(TripBookMotion.prepareWait, 0.3, "押してから開き始めるまで待ちすぎる")
         XCTAssertGreaterThanOrEqual(TripBookMotion.coverPixels, 512)
         // 閉じるときは逆の順（見開き → 表紙 → 背の所）
         let close = try XCTUnwrap(stage.range(of: "func close(arrived:"))
@@ -252,5 +256,30 @@ final class TripBookshelfMotionTests: XCTestCase, TripShelfFixture {
         let lift = try declaration("struct SpineLiftLook: ViewModifier {", in: shelf)
         XCTAssertTrue(lift.contains(".strokeBorder("), "縁を線の真ん中で描いている（案は内側）")
         XCTAssertFalse(lift.contains(".stroke("))
+    }
+
+    /// 🔴 大きな表紙は、押さえ（長押しの判定が始まった）か、ずらしで替わったときに読む。縦に送るために指を置いただけでは読まない。
+    /// 同じ本は束ねる
+    func testCoverLoadsOnHoldNotOnTouch() throws {
+        let shelf = try source("Features/Trips/TripShelf.swift")
+        let catcher = try source("Features/Trips/SpineSlideCatcher.swift")
+        XCTAssertFalse(catcher.contains("onTouch"), "指が触れただけで表紙を読む")
+        XCTAssertFalse(shelf.contains("onTouch"))
+        let cache = "BookCover" + "Cache"
+        let lift = try XCTUnwrap(shelf.range(of: "onLift: { index in"))
+        XCTAssertTrue(String(shelf[lift.lowerBound...].prefix(700)).contains("if let book { Task { await \(cache).prepareOpen(book) } }"),
+                      "押さえ・ずらしで表紙を読んでいない")
+        let stage = try source("Features/Trips/TripBookStage.swift")
+        let prepare = try declaration("static func prepareOpen(_ book: TripBookshelf.Book) async {", in: stage)
+        XCTAssertTrue(prepare.contains("if let running = opening[id] { return await running.value }"), "同じ本を2回読む")
+    }
+
+    /// 🔴 見えている段だけ組む: 事実取りの1行の書き方と読み方（UI テスト `testPhotobookShelfBuildsOnlyVisibleRows` が使う）
+    func testBuildProbeLine() throws {
+        XCTAssertEqual(TripBookshelf.buildProbeLine(alive: 12, built: 30), "alive=12;built=30")
+        XCTAssertEqual(TripBookshelf.aliveSpines(in: "alive=12;built=30"), 12)
+        XCTAssertNil(TripBookshelf.aliveSpines(in: "-"))
+        let shelf = try source("Features/Trips/TripShelf.swift")
+        XCTAssertTrue(shelf.contains("LazyVStack(alignment: .leading, spacing: TripBookshelf.rowGap)"), "段を全部組んでいる")
     }
 }

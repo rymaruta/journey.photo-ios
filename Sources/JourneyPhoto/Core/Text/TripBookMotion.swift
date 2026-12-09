@@ -33,10 +33,11 @@ enum TripBookMotion {
     static let stageMargin = 24.0
     /// 開くときの表紙の絵の長い辺の画素。横長の写真で短い辺 512 になり、高さ 200pt の表紙と見開き（3 倍の画面で 600 画素）を
     /// ほぼ粗く見せず、一冊の頁が広がる間の表紙（`TripBookCoverPhoto`）にもそのまま使える大きさ。
-    /// **押したとき・長押しのときに読むだけ**で、背には持たない（背は `TripBookshelf.spineArtSize` の細い絵）
+    /// **押さえたとき・ずらしたとき・押したときに読むだけ**で、背には持たない（背は `TripBookshelf.spineArtSize` の細い絵）。
+    /// 離したら読み終えるのを待たずに動き始め、届くまでは背の細い絵（無ければ月の色）で描き、届いたら重ねて替える
     static let coverPixels = 768
-    /// 押してから表紙を読み終えるのを待つ長さの上限（秒）。間に合わなければ撮った月の色の無地で開く
-    static let prepareWait = 0.3
+    /// 背の絵を作る仕事の時間の上限（秒）。過ぎたら待たずに次の背へ（その背は月の色の無地のまま）
+    static let spineLoadDeadline = 5.0
     /// 見開きの小さな写真の画素
     static let thumbPixels = 256
 
