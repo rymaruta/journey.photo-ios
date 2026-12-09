@@ -85,9 +85,24 @@ extension TripBookshelf {
         elapsed >= holdSeconds && travelled <= holdSlop
     }
 
-    /// 押さえが始まる前に動きすぎた（送り・払いの指）
-    static func holdFailsBeforeBegin(travelled: Double) -> Bool {
-        travelled > holdSlop
+    /// 押さえの始まる前に指が動いたときの決め方
+    enum HoldStep: Equatable {
+        /// 押さえが始まった（触れてから `holdSeconds` 以上たっていた）
+        case begin
+        /// 始まる前に動きすぎた（送り・払いの指）
+        case fail
+        /// まだ決めない
+        case wait
+    }
+
+    /// 押さえの始まる前に指が動いた。`elapsed` は**この動いた指の時刻と触れた時刻の差**（`UITouch.timestamp`）。
+    ///
+    /// 2026-12-09 判断（Mac run 2233）: 始まりを時計（0.28 秒の `Timer`）だけで決めていたので、主の糸が重くて時計が遅れると、
+    /// 0.4 秒押さえてからずらした指が、時計より先に届いた「動いた」で失敗になった（`failed=1`・`began=-`）。
+    /// 指の時刻で 0.28 秒以上たっていれば、時計がまだ鳴っていなくても、その場で始める。動いた量で失敗にするのは、差が足りないときだけ
+    static func holdStep(elapsed: Double, travelled: Double) -> HoldStep {
+        if elapsed >= holdSeconds { return .begin }
+        return travelled > holdSlop ? .fail : .wait
     }
 
     /// 押さえたあと縦にこれだけ（`slideSlack` より多く）動いたら、ずらすのをやめて縦の送りに渡す（2026-11-25 確かめ役の指摘）

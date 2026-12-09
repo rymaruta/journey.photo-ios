@@ -130,7 +130,6 @@ struct SpineSlideCatcher: View {
 /// **自分で時計を持ち、ほかの身振りに止められない**（`canBePrevented(by:)` が偽）形にした。決まりは `TripBookshelf.holdBegins`
 final class SpineHoldRecognizer: UIGestureRecognizer {
     private var start: CGPoint = .zero
-    private var startTime: CFTimeInterval = 0
     private(set) var travelled: Double = 0
     private var timer: Timer?
     /// 指が触れた時刻と離した時刻（`UITouch.timestamp`・処理した時刻ではない）。次の指が触れるまで残す
@@ -145,7 +144,6 @@ final class SpineHoldRecognizer: UIGestureRecognizer {
             fail(); return
         }
         start = touch.location(in: nil)
-        startTime = CACurrentMediaTime()
         downStamp = touch.timestamp
         upStamp = nil
         travelled = 0
@@ -157,10 +155,14 @@ final class SpineHoldRecognizer: UIGestureRecognizer {
 
     private func timerFired() {
         guard state == .possible else { return }
-        if TripBookshelf.holdBegins(elapsed: CACurrentMediaTime() - startTime, travelled: travelled) {
+        // 触れた時刻（指の時刻）からの秒で見る（`UITouch.timestamp` と同じ時計）
+        if TripBookshelf.holdBegins(elapsed: ProcessInfo.processInfo.systemUptime - downStamp, travelled: travelled) {
             state = .began
         }
     }
+
+    /// 押さえが始まった所（画面の座標）。時計より先に指が動いて始まったときも、触れた所の背から浮かせる
+    var startPoint: CGPoint { start }
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
         guard let touch = touches.first else { return }
@@ -168,7 +170,17 @@ final class SpineHoldRecognizer: UIGestureRecognizer {
         travelled = max(travelled, Double(hypot(here.x - start.x, here.y - start.y)))
         switch state {
         case .possible:
-            if TripBookshelf.holdFailsBeforeBegin(travelled: travelled) { fail() }
+            // 始まりも指の時刻で決める（時計が遅れても、触れてから 0.28 秒たっていれば始める・Mac run 2233）
+            switch TripBookshelf.holdStep(elapsed: touch.timestamp - downStamp, travelled: travelled) {
+            case .begin:
+                timer?.invalidate()
+                timer = nil
+                state = .began
+            case .fail:
+                fail()
+            case .wait:
+                break
+            }
         case .began, .changed:
             state = .changed
         default:
@@ -302,9 +314,14 @@ struct SpineSlideHost: UIViewRepresentable {
         }
 
         private func target(_ recognizer: UIGestureRecognizer) -> Int? {
+            target(atWindow: recognizer.location(in: nil))
+        }
+
+        /// 画面の座標の点の下の背（段の中の番号）
+        private func target(atWindow point: CGPoint) -> Int? {
             guard let probe, let handlers else { return nil }
-            let point = recognizer.location(in: probe)
-            return TripBookshelf.slideTarget(x: Double(point.x), y: Double(point.y),
+            let local = probe.convert(point, from: nil)
+            return TripBookshelf.slideTarget(x: Double(local.x), y: Double(local.y),
                                              height: Double(probe.bounds.height), slots: handlers.slots)
         }
 
@@ -312,9 +329,10 @@ struct SpineSlideHost: UIViewRepresentable {
             guard let handlers else { return }
             switch recognizer.state {
             case .began:
-                holdStart = recognizer.location(in: nil)
-                travelled = 0
-                slide = TripBookshelf.Slide(start: target(recognizer))
+                // 触れた所から数える（指が動いた所で始まったときも、触れた背を浮かせ、動いた量は触れた所からの量）
+                holdStart = recognizer.startPoint
+                travelled = recognizer.travelled
+                slide = TripBookshelf.Slide(start: target(atWindow: recognizer.startPoint))
                 handlers.onLift(slide.lifted)
                 note { probe in
                     probe.began = CACurrentMediaTime() - probe.down

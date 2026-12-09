@@ -373,4 +373,21 @@ final class TripBookshelfMotionTests: XCTestCase, TripShelfFixture {
                                            pressed: 0.12, stage: "spread")
         XCTAssertTrue(line.hasSuffix(";pressed=120;stage=spread"), line)
     }
+
+    /// 🔴 押さえの始まりも指の時刻で決める（Mac run 2233: 時計が遅れ、0.4 秒押さえてからずらした指が「動いた」で失敗した）
+    func testHoldBeginsByTouchTimeEvenIfTheClockIsLate() throws {
+        // 時計が遅れても、触れてから 0.28 秒以上たって動いた指は、動いた量にかかわらず始まる
+        XCTAssertEqual(TripBookshelf.holdStep(elapsed: 0.402, travelled: 0), .begin)
+        XCTAssertEqual(TripBookshelf.holdStep(elapsed: 0.47, travelled: 40), .begin, "時計が遅れた間に動いた指を失敗にした")
+        XCTAssertEqual(TripBookshelf.holdStep(elapsed: TripBookshelf.holdSeconds, travelled: 200), .begin)
+        // 差が足りないまま動いた指は失敗（送り・払いの指）。動いていなければ、まだ決めない
+        XCTAssertEqual(TripBookshelf.holdStep(elapsed: 0.15, travelled: 11), .fail)
+        XCTAssertEqual(TripBookshelf.holdStep(elapsed: 0.27, travelled: 40), .fail)
+        XCTAssertEqual(TripBookshelf.holdStep(elapsed: 0.15, travelled: 4), .wait)
+        let catcher = try source("Features/Trips/SpineSlideCatcher.swift")
+        XCTAssertTrue(catcher.contains("switch TripBookshelf.holdStep(elapsed: touch.timestamp - downStamp, travelled: travelled) {"),
+                      "動いた指の時刻で始まりを決めていない")
+        XCTAssertTrue(catcher.contains("slide = TripBookshelf.Slide(start: target(atWindow: recognizer.startPoint))"),
+                      "動いた所で始まったときに、触れた背ではなく指の今の所の背を浮かせる")
+    }
 }

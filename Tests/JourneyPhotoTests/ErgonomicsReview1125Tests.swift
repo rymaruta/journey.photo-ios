@@ -353,13 +353,13 @@ final class ErgonomicsReview1125Tests: XCTestCase {
         XCTAssertTrue(TripBookshelf.holdBegins(elapsed: 0.28, travelled: 2))
         XCTAssertFalse(TripBookshelf.holdBegins(elapsed: 0.2, travelled: 0), "押さえる前に始まった")
         XCTAssertFalse(TripBookshelf.holdBegins(elapsed: 0.4, travelled: 12), "送りの指で始まった")
-        XCTAssertTrue(TripBookshelf.holdFailsBeforeBegin(travelled: 11))
-        XCTAssertFalse(TripBookshelf.holdFailsBeforeBegin(travelled: 10))
+        XCTAssertEqual(TripBookshelf.holdStep(elapsed: 0.1, travelled: 11), .fail)
+        XCTAssertEqual(TripBookshelf.holdStep(elapsed: 0.1, travelled: 10), .wait)
         let catcher = try source("Features/Trips/SpineSlideCatcher.swift")
         XCTAssertFalse(catcher.contains("UILongPressGestureRecognizer("), "始まらなかった長押しの部品に戻した")
         XCTAssertTrue(catcher.contains("override func canBePrevented(by preventingGestureRecognizer: UIGestureRecognizer) -> Bool { false }"),
                       "押さえがほかの身振りに止められる")
-        XCTAssertTrue(catcher.contains("if TripBookshelf.holdBegins(elapsed: CACurrentMediaTime() - startTime, travelled: travelled) {"))
+        XCTAssertTrue(catcher.contains("if TripBookshelf.holdBegins(elapsed: ProcessInfo.processInfo.systemUptime - downStamp, travelled: travelled) {"))
         XCTAssertTrue(catcher.contains("import UIKit.UIGestureRecognizerSubclass"))
     }
 }
