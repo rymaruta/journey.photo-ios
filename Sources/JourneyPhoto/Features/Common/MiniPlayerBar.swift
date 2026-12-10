@@ -90,6 +90,12 @@ struct MiniPlayerBar: View {
                                                   initialVelocity: initialVelocity)
     }
 
+    /// 払って外へ送り終えたとき、止めてよいか。**払った時の曲がまだ鳴っているときだけ**止める
+    /// （2026-12-10 判断・確かめ役の指摘）。送っている間に曲が自然に終わって次の曲が始まっていたら、次の曲は止めない
+    static func stopsAfterDismiss(flung: Photo.Song?, playingNow: Photo.Song?) -> Bool {
+        flung != nil && flung == playingNow
+    }
+
     var body: some View {
         if let song = player.playingSong,
            SongPickerText.showsBar(playingFrom: player.origin, inSongPicker: inSongPicker) {
@@ -139,6 +145,15 @@ struct MiniPlayerBar: View {
                 .position(x: base.x + dragOffset.width, y: base.y + dragOffset.height)
         }
         .coordinateSpace(.named(Self.area))
+        // 曲が替わった・バーが出直したら、払って外へ送っていた途中の量を捨てる（2026-12-10 判断・確かめ役の指摘）。
+        // 送っている間に曲が自然に終わると、バーが消えて動きの終わり（`dismiss` の completion）が来ないことがある。
+        // そのままだと次の曲のバーが画面の外に残る。出直したときにも効くよう `initial: true`（バーが出ていない間は
+        // この見張りも無いので、出た時に必ず1回戻す）
+        .onChange(of: player.playingSong, initial: true) { _, _ in
+            guard dismissing || dragOffset != .zero else { return }
+            dismissing = false
+            dragOffset = .zero
+        }
         // 取り消された（`onEnded` が来ない）ときは元の場所へ戻す。払って外へ送っている間は戻さない
         .onChange(of: dragging) { _, active in
             guard !active, !dismissing, dragOffset != .zero else { return }
@@ -194,11 +209,13 @@ struct MiniPlayerBar: View {
             player.stop()
             return
         }
+        // 払った時の曲を覚える（送っている間に次の曲が始まっていたら、そちらは止めない・`stopsAfterDismiss`）
+        let flung = player.playingSong
         dismissing = true
         withAnimation(animation, completionCriteria: .logicallyComplete) {
             dragOffset = target
         } completion: {
-            player.stop()
+            if Self.stopsAfterDismiss(flung: flung, playingNow: player.playingSong) { player.stop() }
             // 消えたあとで元に戻す（次に鳴らしたら覚えた置き場所に出る）
             dragOffset = .zero
             dismissing = false

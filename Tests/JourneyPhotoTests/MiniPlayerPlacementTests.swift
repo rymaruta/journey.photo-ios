@@ -199,6 +199,22 @@ final class MiniPlayerPlacementTests: XCTestCase {
                        MiniPlayerPlacement.maxSpringVelocity)
     }
 
+    /// 🔴 払って外へ送り終えたら、払った時の曲がまだ鳴っているときだけ止める。送っている間に曲が終わって
+    /// 次の曲が始まっていたら、次の曲は止めない。曲が替わったら送っていた途中の量を捨てる（確かめ役の指摘・2026-12-10）
+    func testDismissStopsOnlyTheFlungSong() async throws {
+        let song = Photo.Song(title: "海", artist: "歌手", artwork: nil, previewUrl: "https://example.com/a.m4a", trackUrl: nil)
+        let next = Photo.Song(title: "山", artist: "歌手", artwork: nil, previewUrl: "https://example.com/b.m4a", trackUrl: nil)
+        XCTAssertTrue(MiniPlayerBar.stopsAfterDismiss(flung: song, playingNow: song), "払った曲が止まらない")
+        XCTAssertFalse(MiniPlayerBar.stopsAfterDismiss(flung: song, playingNow: next), "送っている間に始まった次の曲を止めた")
+        XCTAssertFalse(MiniPlayerBar.stopsAfterDismiss(flung: song, playingNow: nil), "もう止まっている")
+        XCTAssertFalse(MiniPlayerBar.stopsAfterDismiss(flung: nil, playingNow: next))
+        let bar = try source("Sources/JourneyPhoto/Features/Common/MiniPlayerBar.swift")
+        XCTAssertTrue(bar.contains("if Self.stopsAfterDismiss(flung: flung, playingNow: player.playingSong) { player.stop() }"),
+                      "送り終えたときに、払った曲かを見ずに止めている")
+        XCTAssertTrue(bar.contains(".onChange(of: player.playingSong, initial: true) { _, _ in\n            guard dismissing || dragOffset != .zero else { return }\n            dismissing = false\n            dragOffset = .zero"),
+                      "曲が替わっても、送っていた途中の量が残る（次の曲のバーが画面の外に残る）")
+    }
+
     /// 掴んだ・離したときの縮みと影は短い動きで（パッと切り替えない）。寄せるばねは前と同じ硬さで初速を持つ。
     /// 「動きを減らす」ならどちらも動き無し
     func testLiftAndSettleAnimations() async throws {
