@@ -20,7 +20,6 @@ struct SupporterCardView: View {
 
     let profile: UserProfile
 
-    @EnvironmentObject private var store: StoreService
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var front: UIImage?
     @State private var viewingCard = false
@@ -54,13 +53,19 @@ struct SupporterCardView: View {
                     }
                     .frame(maxWidth: .infinity)
                     yearsSection(width: cardWidth)
-                    Text(SupporterText.note(monthlyPrice: store.product(.monthly)?.displayPrice))
-                        .font(JPFont.footnote)
-                        .lineSpacing(13 * 0.8 - 4)
-                        .foregroundStyle(WebTheme.text2)
-                        .fixedSize(horizontal: false, vertical: true)
+                    // 2026-12-10 判断（設定の案 A）: 2つの要点にし、細かい点（同じ番号は二度と出ない・再開すると続きから数える）は
+                    // 「くわしく」から開く使い方（/help・owner 了承）へ。値段は Pro の案内と設定の行に出ているので、ここでは言わない
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(SupporterText.noteSummary)
+                            .font(JPFont.footnote)
+                            .lineSpacing(13 * 0.8 - 4)
+                            .foregroundStyle(WebTheme.text2)
+                            .fixedSize(horizontal: false, vertical: true)
+                        MoreInfoLink(.help(page: nil), identifier: "supporter.more")
+                    }
                 }
-                .padding(.horizontal, JPSpace.l)
+                // 左右の端は設定と同じ 16（前は 20 で、設定の下の画面と割れていた）
+                .padding(.horizontal, JPSpace.gutter)
                 .padding(.top, JPSpace.xl)
                 .padding(.bottom, JPSpace.section)
                 .frame(maxWidth: .infinity, alignment: .leading)

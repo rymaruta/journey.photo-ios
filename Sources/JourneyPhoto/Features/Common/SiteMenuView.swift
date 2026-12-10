@@ -22,7 +22,7 @@ import SwiftUI
 /// **2026-11-12 判断（デザインの案 第10章「どこに何を置くか」）: 道具の一覧はここ1か所。**
 /// - タブと重なる3行（撮影地マップ＝マップのタブ・マイページ＝タブ・保存＝マイページの保存のタブ）を外した
 /// - 設定の「旅の道具」の節（6行）をここへ移した。設定はオン・オフと決まりだけ（設定の中にしか無い入口を作らない）
-/// - 節は「旅の準備」（旅行プラン・共同アルバム・光と天気の知らせ・保存した旅）と
+/// - 節は「旅の準備」（旅行プラン・共同アルバム・行きたい場所の光と天気・圏外で開ける旅）と
 ///   「旅の楽しみ」（すれちがい乗車券・旅のトランク・旅のスタンプ帳）。輪から外れる楽しみは下の段
 ///   （とおまわり号は 2026-11-23 に消し、同じ所に旅のスタンプ帳を置いた・札 #709・#712）
 /// - いいねした写真・設定・ログアウトは「ほか」。眉の節は3つ
@@ -62,12 +62,12 @@ struct SiteMenuView: View {
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("menu.albums")
                     if auth.userId != nil {
-                        // 光と天気の知らせ（Pro）。前は設定の Pro の節にしか一覧の入口が無かった。呼び名は押した先の題・設定の行と同じ
-                        // （2026-11-14 判断・前回の点検の残り。前はメニューだけ「光と天気の予報」）。
+                        // 行きたい場所の光と天気（Pro）。呼び名は押した先の題・設定の行と同じ
+                        // （2026-11-14 判断・前はメニューだけ「光と天気の予報」。2026-12-10 に「行きたい場所の光と天気」へそろえた）。
                         // Pro でない人には一覧の画面が Pro の案内を出す（`LightForecastView` の `.notPro`）
                         NavigationLink { LightForecastView() } label: {
-                            SiteMenuRow(title: L("光と天気の知らせ", "Light & weather alerts"), systemImage: "sun.max",
-                                        note: L("行きたい場所の今週の光\u{2002}Pro", "This week's light at your wishlist\u{2002}Pro"))
+                            SiteMenuRow(title: LightForecastText.screenTitle, systemImage: "sun.max",
+                                        note: L("今週の予報\u{2002}Pro", "This week\u{2019}s forecast\u{2002}Pro"))
                         }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("menu.lightForecast")
@@ -76,7 +76,7 @@ struct SiteMenuView: View {
                     // 保存は旅行プラン・撮影スポットの頁から）。前は設定の Pro の節にしか入口が無かった
                     if offline.hasLocalData {
                         NavigationLink { OfflineSavedView() } label: {
-                            SiteMenuRow(title: L("圏外で開ける旅", "Offline trips"), systemImage: "arrow.down.circle",
+                            SiteMenuRow(title: OfflineTripText.featureName, systemImage: "arrow.down.circle",
                                         note: L("圏外でも開ける\u{2002}Pro", "Opens without a connection\u{2002}Pro"),
                                         value: OfflineTripText.settingsDetail(count: offline.saved.count,
                                                                               bytes: offline.totalBytes))

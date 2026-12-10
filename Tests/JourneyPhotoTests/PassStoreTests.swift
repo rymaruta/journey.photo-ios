@@ -528,10 +528,12 @@ final class PassStoreTests: XCTestCase {
     func testTextsSayInstantAndKeepLockScreenPlain() async {
         let point = PassPrivacyText.introPoints.map(\.text).joined()
         XCTAssertFalse(point.contains("その日の夕方18時に束でまとめて届きます"), "前の「夕方に届く」が残っている")
-        XCTAssertTrue(PassPrivacyText.noteBody.contains("近くにいたことが相手に分かります"),
+        // すぐ届くと近くにいたことが相手に分かる点は、設定の要点に残す（細かい点はポリシーの5節）
+        XCTAssertTrue(PassPrivacyText.summaryPoints.joined().contains("近くにいたことが分かる"),
                       "すぐ届くと相手に分かることを書いていない")
-        XCTAssertFalse(PassPrivacyText.noteBody.contains("その日の夕方にまとめて届きます"))
-        XCTAssertTrue(PassPrivacyText.eveningDetail.contains("15分に1回"))
+        // 2026-12-10: 入切の説明はオンにしたときの動きだけ。「15分に1回」は使い方（/help/pass）へ移した
+        XCTAssertFalse(point.contains("分に1回まで"), "知らせの間をオンにする前の説明に戻した")
+        XCTAssertEqual(PassPrivacyText.eveningDetail, "その日の分を、18時にまとめて受け取ります")
         let body = PassBundleNotifier.instantBody(count: 3)
         XCTAssertTrue(body.contains("3枚"))
         for word in ["のあたり", "時ごろ", "さん"] { XCTAssertFalse(body.contains(word), "知らせに \(word) が出る") }

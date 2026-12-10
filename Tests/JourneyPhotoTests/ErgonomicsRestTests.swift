@@ -141,10 +141,12 @@ final class ErgonomicsRestTests: XCTestCase {
 
     // MARK: - 言葉と色
 
-    /// メニューも「光と天気の知らせ」（押した先の題・設定の行と同じ）
+    /// メニューも「行きたい場所の光と天気」（押した先の題・設定の行と同じ・2026-12-10）
     func testMenuNamesLightAlertsLikeItsScreen() async throws {
         let menu = try source("Features/Common/SiteMenuView.swift")
-        XCTAssertTrue(menu.contains("SiteMenuRow(title: L(\"光と天気の知らせ\""))
+        XCTAssertTrue(menu.contains("SiteMenuRow(title: LightForecastText.screenTitle"))
+        XCTAssertEqual(LightForecastText.screenTitle, "行きたい場所の光と天気")
+        XCTAssertFalse(menu.contains("L(\"光と天気の知らせ\""))
         XCTAssertFalse(menu.contains("L(\"光と天気の予報\""))
     }
 

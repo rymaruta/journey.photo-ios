@@ -97,10 +97,11 @@ struct NameSideBadgeView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
+                    // 2026-12-10 判断（設定の案 A）: 説明は 13 の text-2（設定の行の説明と同じ・`JPRowStyle`）
                     Text(NameSideChoice.intro(isPro: profile.isPro, verified: isVerified))
-                        .font(.caption)
+                        .font(JPRowStyle.detailFont)
                         .lineSpacing(3)
-                        .foregroundStyle(WebTheme.faint)
+                        .foregroundStyle(JPRowStyle.detailColor)
                         .padding(.horizontal, 20)
                     preview
                         .padding(.horizontal, 20)
@@ -138,14 +139,14 @@ struct NameSideBadgeView: View {
             }
             .safeAreaInset(edge: .bottom) { footer }
             .background(NameSideChoice.sheetBackground)
-            .navigationTitle(L("名前の横", "Next to your name"))
+            .navigationTitle(NameSideText.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(NameSideChoice.sheetBackground, for: .navigationBar)
             .toolbarColorScheme(.dark, for: .navigationBar)
             .toolbar {
                 // 板 v2 BadgePicker: 題は明朝 22（`JPFont.cardTitle`）
                 ToolbarItem(placement: .principal) {
-                    Text(L("名前の横", "Next to your name"))
+                    Text(NameSideText.title)
                         .font(JPFont.cardTitle)
                         .foregroundStyle(WebTheme.foreground)
                         .accessibilityAddTraits(.isHeader)
@@ -203,8 +204,7 @@ struct NameSideBadgeView: View {
                           early: earlyShown, badge: selectedBadge, nameSize: 26, relativeTo: .title, fit: .mincho)
             }
             .frame(minHeight: WebTheme.minTapTarget, alignment: .leading)
-            Text(selectedBadge.map { BadgeCatalog.fullName($0.key, tier: $0.tier) }
-                 ?? L("バッジを出さない", "No badge"))
+            Text(selectedBadge.map { BadgeCatalog.fullName($0.key, tier: $0.tier) } ?? NameSideText.noneLong)
                 .font(JPFont.caption)
                 .foregroundStyle(WebTheme.text3)
         }
@@ -408,7 +408,7 @@ struct NameSideBadgeView: View {
                 NameSideNoneMark(side: 56)
                     .padding(4)
                     .overlay(Circle().strokeBorder(on ? WebTheme.accent : Color.clear, lineWidth: 2))
-                Text(L("なし", "None"))
+                Text(NameSideText.none)
                     .font(.caption.weight(on ? .semibold : .regular))
                     .foregroundStyle(on ? Color.white : WebTheme.text2)
                     .lineLimit(1)
@@ -417,7 +417,7 @@ struct NameSideBadgeView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(L("バッジを出さない", "No badge"))
+        .accessibilityLabel(NameSideText.noneLong)
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 
@@ -564,8 +564,8 @@ struct NameSideBadgeView: View {
             .opacity(refreshed ? 1 : 0.5)
             .accessibilityIdentifier("nameSide.save")
             // 板の文言（第2段階から Pro があるので、Pro でない人にも同じ文を出す）
-            Text(L("バッジは1つ（Pro でも1つ）。Pro マークは Pro の間だけ出ます",
-                   "One badge (Pro included). The Pro mark shows while you're Pro."))
+            // 2026-12-10: 「バッジは1つ（Pro でも1つ）」は上の説明と同じことなので消した
+            Text(L("Pro マークは Pro の間だけ出ます", "The Pro mark shows while you're Pro."))
                 .font(JPFont.caption)
                 .foregroundStyle(WebTheme.text3)
                 .multilineTextAlignment(.center)
@@ -620,21 +620,21 @@ enum NameSideChoice {
           "While you're Pro, a new one arrives each season. Once it arrives, choose it from “Your badges” above.")
     }
 
-    /// 上の説明の一行。持っている資格に合わせて、付け外しできる印を言う（2026-10-10）
+    /// 上の説明の一行。持っている資格に合わせて、付け外しできる印を言う（2026-10-10）。
+    /// 2026-12-10 判断（設定の案 A）: 題が「名前の横のバッジ」になったので「名前の横に」を省き、「手に取って」を縮めた
     static func intro(isPro: Bool, verified: Bool) -> String {
         switch (isPro, verified) {
         case (true, true):
-            return L("名前の横に出すバッジを1つ選びます。Pro マークの形と公式の印も選べ、外すこともできます。長押しで手に取って回せます。",
-                     "Choose one badge to show next to your name. You can also choose your Pro mark and verified mark, or remove them. Press and hold a badge to turn it in your hand.")
+            return L("出すバッジを1つ選びます。Pro マークの形と公式の印も選べ、外すこともできます。長押しで回せます。",
+                     "Choose one badge to show. You can also choose your Pro mark and verified mark, or remove them. Press and hold to turn it.")
         case (true, false):
-            return L("名前の横に出すバッジを1つ選びます。Pro マークの形も選べ、外すこともできます。長押しで手に取って回せます。",
-                     "Choose one badge to show next to your name, and the shape of your Pro mark, or remove it. Press and hold a badge to turn it in your hand.")
+            return L("出すバッジを1つ選びます。Pro マークの形も選べ、外すこともできます。長押しで回せます。",
+                     "Choose one badge to show, and the shape of your Pro mark, or remove it. Press and hold to turn it.")
         case (false, true):
-            return L("名前の横に出すバッジを1つ選びます。公式の印は外すこともできます。長押しで手に取って回せます。",
-                     "Choose one badge to show next to your name. You can also remove your verified mark. Press and hold a badge to turn it in your hand.")
+            return L("出すバッジを1つ選びます。公式の印は外すこともできます。長押しで回せます。",
+                     "Choose one badge to show. You can also remove your verified mark. Press and hold to turn it.")
         case (false, false):
-            return L("名前の横に出すバッジを1つ選びます。長押しで手に取って回せます。",
-                     "Choose one badge to show next to your name. Press and hold a badge to turn it in your hand.")
+            return L("出すバッジを1つ選びます。長押しで回せます。", "Choose one badge to show. Press and hold to turn it.")
         }
     }
 
@@ -733,4 +733,15 @@ struct NameSideNoneMark: View {
             )
             .accessibilityHidden(true)
     }
+}
+
+/// 名前の横のバッジの呼び名（2026-12-10 判断・設定の案 A。設定の行・シートの題・見本・格子でそろえる）。
+/// 前は行が「名前の横のバッジと Pro マーク」、シートの題が「名前の横」、出さない状態が「バッジなし」「バッジを出さない」「なし」の3つだった
+enum NameSideText {
+    /// 設定の行とシートの題
+    static var title: String { L("名前の横のバッジ", "Badge next to your name") }
+    /// 出さない状態（設定の行の値・格子）
+    static var none: String { L("なし", "None") }
+    /// 出さない状態の長い言い方（見本の下・読み上げ）
+    static var noneLong: String { L("バッジなし", "No badge") }
 }

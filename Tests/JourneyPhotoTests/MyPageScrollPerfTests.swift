@@ -137,12 +137,12 @@ final class MyPageScrollPerfTests: XCTestCase {
         XCTAssertNil(DownsampledRemoteImage.memory.entry(for: url), "ログアウトしても縮めた絵が残っている")
     }
 
-    /// 設定の「控えを空にする」も、縮めた絵の控えを一緒に空にする
+    /// 設定の「一時保存した写真を消す」（前の「控えを空にする」）も、縮めた絵の控えを一緒に空にする
     func testClearCacheAlsoClearsTheDecodedImageMemory() throws {
         let view = try source("Sources/JourneyPhoto/Features/Settings/SettingsView.swift")
         let button = String(view[try XCTUnwrap(view.range(of: "URLCache.shared.removeAllCachedResponses()")).lowerBound...].prefix(600))
         XCTAssertTrue(button.contains("DownsampledRemoteImage.removeAllMemory()"), "控えを空にしても縮めた絵が残る")
-        XCTAssertTrue(button.contains("SettingsActionLabel(title: L(\"控えを空にする\""))
+        XCTAssertTrue(button.contains("SettingsActionLabel(title: SettingsStorageText.clearTitle(cleared: cleared),"))
     }
 
     /// 🔴 URL の無い写真は写真の記号（読み込み中の輪を回し続けない）

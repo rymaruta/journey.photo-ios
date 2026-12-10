@@ -64,7 +64,8 @@ final class V2SettingsProTests: XCTestCase {
     func testSettingsGroupsUseBrassEyebrowAndCard() throws {
         let settings = try source("Features/Settings/SettingsView.swift")
         let group = slice(settings, from: "struct SettingsGroup", to: "struct SettingsActionLabel")
-        assertInOrder(["Text(eyebrow: title)", ".jpEyebrow()", ".foregroundStyle(WebTheme.accent)",
+        // 2026-12-10: 眉ラベルは大文字にしない（`.jpEyebrow()` ではなく字だけ眉ラベルの字）
+        assertInOrder(["Text(eyebrow: title)", ".font(JPFont.eyebrow)", ".foregroundStyle(WebTheme.accent)",
                        ".accessibilityAddTraits(.isHeader)", "JPCard { content }"], in: group, "設定の節")
         XCTAssertTrue(settings.contains("SettingsGroup(title) { content() }"), "設定の節が SettingsGroup を通らない")
         XCTAssertFalse(settings.contains("JPSectionTitle("), "設定に v1 の白い小見出しが残っている")
@@ -72,7 +73,7 @@ final class V2SettingsProTests: XCTestCase {
         XCTAssertEqual(SettingsLayout.headerSpacing, JPSpace.xs)
 
         let pro = try source("Features/Pro/ProSettingsSection.swift")
-        XCTAssertTrue(pro.contains("SettingsGroup(\"Pro\") {"), "Pro の節が真鍮の眉ラベルの節でない")
+        XCTAssertTrue(pro.contains("SettingsGroup(SettingsOutline.Part.pro.title) {"), "Pro の節が真鍮の眉ラベルの節でない")
         XCTAssertFalse(pro.contains("JPSectionTitle("))
     }
 
@@ -101,7 +102,7 @@ final class V2SettingsProTests: XCTestCase {
         XCTAssertTrue(settings.contains(
             "SettingsActionLabel(title: L(\"アカウントの削除\", \"Delete account\"), color: WebTheme.danger,\n                                        chevron: true)"),
             "アカウントの削除の名前が危険の色でない")
-        XCTAssertTrue(settings.contains("SettingsActionLabel(title: L(\"控えを空にする\", \"Clear cache\"), color: WebTheme.accent)"))
+        XCTAssertTrue(settings.contains("SettingsActionLabel(title: SettingsStorageText.clearTitle(cleared: cleared),"))
         let label = slice(settings, from: "struct SettingsActionLabel", to: "\n}\n")
         assertInOrder(["Text(title)", ".foregroundStyle(color)", ".frame(minHeight: 54)"], in: label, "色の行")
         // 系統の赤（role: .destructive の無指定）を画面の行に出さない
@@ -215,7 +216,8 @@ final class V2SettingsProTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(LightForecastStyle.directionsMinWidth, WebTheme.minTapTarget)
 
         let view = try source("Features/Pro/LightForecastView.swift")
-        XCTAssertTrue(view.contains("JPEyebrowLine(L(\"行きたい場所の光（今週）\""), "眉ラベルに消えていく線が無い")
+        // 2026-12-10: 題は大見出し「行きたい場所の光と天気」になったので、眉は「今週」
+        XCTAssertTrue(view.contains("JPEyebrowLine(L(\"今週\""), "眉ラベルに消えていく線が無い")
         let cardView = slice(view, from: "private func cardView", to: "private func chanceChip")
         assertInOrder(["Text(card.name)", ".font(JPFont.rowTitle)", "Text(LightForecastStyle.whenLine(card))",
                        ".foregroundStyle(WebTheme.text2)", "chanceChip(card.kind, high: card.chance == .high)",
@@ -327,7 +329,8 @@ final class V2SettingsProTests: XCTestCase {
         let list = slice(view, from: "struct CompositionCatalogView", to: "struct CompositionExplanationView")
         XCTAssertTrue(list.contains("JPEyebrowLine(section.title)"), "節の見出しが真鍮の眉と線でない")
         XCTAssertFalse(list.contains("JPCard"), "一覧の行が札に入ったまま")
-        XCTAssertTrue(list.contains(".navigationTitle(L(\"撮影ガイド\", \"Shooting guide\"))"))
+        // 2026-12-10（設定の案 A）: 上のバーの題「撮影ガイド」をやめ、題も戻るボタンも「構図一覧」
+        XCTAssertTrue(list.contains(".navigationTitle(CompositionCatalogText.title)"))
         XCTAssertTrue(list.contains(".accessibilityIdentifier(\"composition.catalog.\\(kind.rawValue)\")"))
         let detail = slice(view, from: "struct CompositionExplanationView", to: "enum CompositionExample")
         XCTAssertTrue(detail.contains(".tint(WebTheme.accentDeep)"), "ガイド線のトグルが brass-deep でない")

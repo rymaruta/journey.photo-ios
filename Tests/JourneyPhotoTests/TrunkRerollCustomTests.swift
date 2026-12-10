@@ -418,7 +418,7 @@ final class TrunkRerollCustomTests: XCTestCase {
             XCTAssertFalse(text.contains("rerollsLeft"), "\(path) が月の回数を読む")
         }
         let arrived = try source("Features/Trunk/LabelArrivedView.swift")
-        XCTAssertFalse(arrived.contains("TrunkProTag()"), "届いた画面の作り直しに PRO の印が残っている")
+        XCTAssertFalse(arrived.contains("ProTag()"), "届いた画面の作り直しに PRO の印が残っている")
         XCTAssertTrue(arrived.contains("TrunkCustomView(model: model, labelId: arrival.label.id, sticks: true)"))
     }
 }

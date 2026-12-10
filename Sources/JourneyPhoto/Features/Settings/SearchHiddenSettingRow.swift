@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 設定の「公開範囲とプライバシー」の1行: **検索エンジンにプロフィールを表示しない**
+/// 設定の「プライバシー」の1行: **Google などの検索に出さない**
 /// （2026-11-11 owner 承認・#526。Web の設定の同じ行と対）。
 ///
 /// - プロフィールの `searchHidden` を部分更新で送る。**既定はオフ＝表示する**
@@ -37,6 +37,11 @@ struct SearchHiddenSettingRow: View {
                 JPToggleRow(title: SearchHiddenSettingText.title, detail: SearchHiddenSettingText.detail, isOn: binding)
                     .disabled(isSaving)
                     .accessibilityIdentifier("settings.searchHidden")
+                // 「くわしく」はプライバシーポリシーの第4条へ（2026-12-10 owner 了承）。説明の下に控えめに置く
+                MoreInfoLink(.privacyProfile, identifier: "settings.searchHidden.more")
+                    .padding(.horizontal, 14)
+                    .padding(.top, -10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 if let errorMessage {
                     Text(errorMessage)
                         .font(.caption)
@@ -83,10 +88,11 @@ struct SearchHiddenSettingRow: View {
 
 /// 文言（テストで見張る）
 enum SearchHiddenSettingText {
-    /// 押す前に何が起きるか分かる言い方（owner 2026-11-11「検索エンジンにプロフィールを表示しない」）
-    static var title: String { L("検索エンジンにプロフィールを表示しない", "Hide my profile from search engines") }
+    /// 押す前に何が起きるか分かる言い方（owner 2026-11-11「検索エンジンにプロフィールを表示しない」）。
+    /// 2026-12-10 判断（設定の案 A）: 題だけで2行に折れていたので「Google などの検索に出さない」に。説明は1行で、
+    /// 対象がプロフィールのページだけ（写真ごとの公開の設定は変わらない）ことを言う
+    static var title: String { L("Google などの検索に出さない", "Hide from Google and other search") }
     static var detail: String {
-        L("Google などの検索結果に、あなたのプロフィールのページを出さないようにします。写真ごとの公開の設定は変わりません。",
-          "Your profile page won\u{2019}t appear in Google and other search results. Your photos keep their own sharing settings.")
+        L("対象はプロフィールのページだけです", "Only your profile page")
     }
 }

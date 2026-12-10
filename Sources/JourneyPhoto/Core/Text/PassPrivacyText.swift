@@ -8,23 +8,25 @@ import Foundation
 /// 仕組みが守っていない約束は書かない。テストで見張る（`PassExchangeTests`）
 enum PassPrivacyText {
 
-    static var noteTitle: String {
-        L("近くの Bluetooth 機器から、乗車券の写真、ひとこと、区間（発と着）が読めます",
-          "Bluetooth devices nearby can read your ticket photo, note and route (from and to)")
-    }
+    /// 設定の札の見出し（2026-12-10 判断・owner「長すぎる」: 要点を3つの箇条に。細かい点（読まれる中身の一覧、
+    /// 中身は乗車券を変えるまで同じこと、届いた時刻から近くにいたと分かること）は「くわしく」から開くポリシーの5節）
+    static var summaryTitle: String { L("すれちがいで伝わること", "What others can see") }
 
-    /// 電波で出す中身（`PassExchange.Payload`: 写真の id・ひとこと・発・着・居住地を出すかの印・券面の種類）を**全部**書く
-    /// （2026-10-16 の読み直し: 発・着と居住地が抜けていた。2026-10-17: 券面の種類を足した）
-    static var noteBody: String {
-        L("乗車券の中身は暗号化していません。このアプリでなくても、近くで Bluetooth を調べる機器なら、次のものが読めます。\n乗車券の写真（公開一覧から持ち主も分かります）、ひとこと、区間（発と着）、居住地を出すかどうか、券面の種類\n「発」を居住地にしていると、受け取った人にプロフィールの居住地の都道府県が出ます。中身は乗車券を変えるまで同じです。\nブロックした人にも、あなたの乗車券が届くことがあります。すれちがってすぐ届くこともあるので（受け取る人の設定によります）、届いた時刻から、あなたが少し前に近くにいたことが相手に分かります。",
-          "Your ticket isn\u{2019}t encrypted. Any Bluetooth device nearby \u{2014} not only this app \u{2014} can read:\nyour ticket photo (and, from the public gallery, who posted it), your note, the route (from and to), whether to show where you live, and your ticket design.\nIf \u{201C}From\u{201D} is set to your home, people who receive your ticket see the prefecture from your profile. It stays the same until you change your ticket.\nPeople you blocked may still receive your ticket. It may reach people right after you pass (it depends on their settings), so they can tell you were nearby a little earlier.")
+    /// 3つの要点（誰でも読める・居住地の都道府県・ブロックした人にも届く）
+    static var summaryPoints: [String] {
+        [L("乗車券の写真、ひとこと、区間は、近くの Bluetooth 機器なら誰でも読めます",
+           "Any Bluetooth device nearby can read your ticket photo, note and route"),
+         L("「発」を居住地にすると、都道府県も伝わります",
+           "If \u{201C}From\u{201D} is your home, your prefecture is shared too"),
+         L("ブロックした人にも届き、近くにいたことが分かる場合があります",
+           "It may reach people you blocked, and they may tell you were nearby")]
     }
 
     /// オンにする前の説明の点（記号・文）。
     ///
     /// 2026-12-10 判断（長い説明の移し先・owner「過剰な説明はプライバシーポリシーとかなどの方に移設したい」）:
     /// 6つの点を4つにした。読まれる中身の一覧（写真、ひとこと、区間、居住地、券面の種類）、居住地の都道府県が出ること、
-    /// すれちがった場所と時刻の残り方は、プライバシーポリシーの5節「すれちがい」と設定の札（`noteBody`）にあり、
+    /// すれちがった場所と時刻の残り方は、プライバシーポリシーの5節「すれちがい」にあり、
     /// 説明の下の「くわしくはプライバシーポリシー」（`introMoreInfo`）から読める。知らせの間（15分に1回）は使い方にある。
     /// **残すもの**: Bluetooth を使うこと（審査 5.1.1(iv)）、アプリを閉じていても交換すること（審査 2.5.4）、
     /// 暗号化していないこと、ブロックした人にも届くこと（知らずにオンにすると困ること）
@@ -66,10 +68,11 @@ enum PassPrivacyText {
     /// 知らせをまとめる間（分・`PassExchange.noticeInterval` から）
     static var noticeMinutes: Int { Int(PassExchange.noticeInterval / 60) }
 
-    /// 設定の「夕方にまとめて受け取る」の説明（2026-11-10）
+    /// 設定の「夕方にまとめて受け取る」の説明（2026-11-10）。2026-12-10 判断（設定の案 A）: 入切の説明はオンにしたときの動きだけ。
+    /// すぐ届くこと、知らせが `noticeMinutes` 分に1回までのことは、使い方の「すれちがい乗車券の使い方」（`/help/pass`）にある
+    /// （同じ日の長い説明の移し先で、オンにする前の説明からも使い方へ移した）
     static var eveningDetail: String {
-        L("オフなら、すれちがうとすぐ届きます（知らせは\(noticeMinutes)分に1回まで）。オンなら、その日の分を夕方18時にまとめて届けます。",
-          "When off, tickets arrive as soon as you pass (alerts at most once every \(noticeMinutes) minutes). When on, the day\u{2019}s tickets arrive together at 6 PM.")
+        L("その日の分を、18時にまとめて受け取ります", "Get the day\u{2019}s tickets together at 6 PM")
     }
 
     /// 裏のひとことの但し書き（署名が無いので、写真の持ち主が書いたとは限らない）

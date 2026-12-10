@@ -20,7 +20,8 @@ enum HelpLink {
     /// 機能ごとの頁（Web の `/help/<slug>`・`lib/data/helpPages.ts` の slug）。画面の「くわしく ›」から開く（`MoreInfoLink`）
     static func url(page: String) -> URL { url.appendingPathComponent(page) }
     static var title: String { L("使い方", "How to use") }
-    static var detail: String { L("機能ごとに、絵と3行で", "Each feature in a picture and three lines") }
+    /// 2026-12-10（設定の案 A）: 言い切る形に（前は「機能ごとに、絵と3行で」）
+    static var detail: String { L("機能ごとに、絵で短く説明します", "Short guides with pictures") }
 }
 
 /// アプリの中の Safari の窓。「閉じる」で呼び手の `fullScreenCover` を閉じる。

@@ -87,7 +87,7 @@ final class MoreInfoLinkTests: XCTestCase {
         XCTAssertTrue(link.contains("case .privacy: openURL(destination.url)"))
         XCTAssertTrue(link.contains("case .help: showHelp = true"))
         XCTAssertTrue(link.contains("InAppSafariView(url: destination.url)"))
-        XCTAssertTrue(link.contains(".frame(minHeight: 44"), "押せる高さが 44pt に足りない")
+        XCTAssertTrue(link.contains(".frame(minHeight: WebTheme.minTapTarget"), "押せる高さが 44pt に足りない")
     }
 
     /// 字は中黒で区切らない（CLAUDE.md）

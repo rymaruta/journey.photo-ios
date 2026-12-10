@@ -8,6 +8,10 @@ import SwiftUI
 /// **v2（2026-10-14・板 BlockedUsers）**: 左寄せの明朝 30 の大見出しと説明（13・text-2）、人の行は 64 で
 /// 下に白 8% の区切り線、アイコンは少し灰色に（見えなくなった人だと分かる・`BlockedUsersLayout.avatarGrayscale`）、
 /// 「解除」は線のボタン（白 14%）
+///
+/// 2026-12-10 判断（設定の案 A）: 0人・読み込み中・読めなかったときを、ほかの画面と同じ共通の部品にした
+/// （`EmptyState`・`JPLoadingState(.personRows(trailing: .pill))`・`ErrorBanner` の「もう一度試す」）。
+/// 前は灰色の1行、真ん中の回る印、赤い文だけで、読めなかったときに「もう一度」が無かった（引っぱって読み直すしかなかった）
 struct BlockedUsersView: View {
 
     @EnvironmentObject private var environment: AppEnvironment
@@ -15,6 +19,9 @@ struct BlockedUsersView: View {
     @EnvironmentObject private var auth: AuthStore
     @State private var users: [FollowUser] = []
     @State private var isLoading = true
+    /// 一覧を読めなかった（「もう一度試す」を出す）
+    @State private var loadError: String?
+    /// 解除を送れなかった（一覧の上の1行）
     @State private var errorMessage: String?
     /// 一度でも読み終えたか。**「ブロックしている人はいません」は読み終えてから**
     /// ——最初の読み込みが取り消されると、空の一覧のまま「いません」と出ていた
@@ -33,24 +40,35 @@ struct BlockedUsersView: View {
                 .foregroundStyle(WebTheme.text)
                 .padding(.horizontal, JPSpace.xxs)
                 .accessibilityAddTraits(.isHeader)
-                .plainRow(top: JPSpace.xs, bottom: 0)
+                .jpPlainListRow(top: JPSpace.xs, bottom: 0)
             // 板の説明。**同じ文をアプリの他の入口（確認・通報）でも使っている**（`BlockConfirmationText`）
             // 板 v2: 13・text-2
             Text(BlockConfirmationText.effect)
                 .font(JPFont.footnote)
                 .foregroundStyle(WebTheme.text2)
                 .padding(.horizontal, JPSpace.xxs)
-                .plainRow(top: 6, bottom: JPSpace.s)
+                .jpPlainListRow(top: 6, bottom: JPSpace.s)
             if let errorMessage {
                 Text(errorMessage).foregroundStyle(WebTheme.danger).font(.callout)
                     .padding(.horizontal, 4)
-                    .plainRow()
-            } else if users.isEmpty && !isLoading && hasLoaded {
-                Text(L("ブロックしている人はいません", "No one is blocked"))
-                    .font(JPFont.body)
-                    .foregroundStyle(WebTheme.text3)
-                    .padding(.horizontal, JPSpace.xxs)
-                    .plainRow()
+                    .jpPlainListRow()
+            }
+            switch BlockedUsersPhase.of(isLoading: isLoading, hasLoaded: hasLoaded, isEmpty: users.isEmpty,
+                                        failed: loadError != nil) {
+            case .loading:
+                JPLoadingState(kind: .personRows(trailing: .pill))
+                    .jpPlainListRow(top: 0, bottom: 0)
+            case .failed:
+                ErrorBanner(message: loadError ?? Labels.Common.loadFailed, isBusy: isLoading) {
+                    Task { await load() }
+                }
+                .jpPlainListRow()
+            case .empty:
+                EmptyState(icon: BlockedUsersLayout.emptyIcon, title: L("ブロックしている人はいません", "No one is blocked"),
+                           message: L("ブロックすると、ここに並びます。", "People you block will appear here."))
+                    .jpPlainListRow()
+            case .list:
+                EmptyView()
             }
             ForEach(users) { user in
                 HStack(spacing: 12) {
@@ -83,7 +101,7 @@ struct BlockedUsersView: View {
                 .overlay(alignment: .bottom) {
                     Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
                 }
-                .plainRow(top: 0, bottom: 0)
+                .jpPlainListRow(top: 0, bottom: 0)
             }
         }
         .listStyle(.plain)
@@ -96,7 +114,6 @@ struct BlockedUsersView: View {
         }
         .task { await load() }
         .refreshable { await load() }
-        .overlay { if isLoading { ProgressView() } }
     }
 
     /// アイコンと名前・@ユーザー名（板 45）。@ユーザー名は一覧の応答が各行に持つ
@@ -119,6 +136,7 @@ struct BlockedUsersView: View {
         let generation = loadGeneration
         isLoading = true
         errorMessage = nil
+        loadError = nil
         defer { if generation == loadGeneration { isLoading = false } }
         let owner = auth.userId
         // 取りに行く前に札を取る（起動時の同期と、どちらが後に始まったかを見分ける）
@@ -138,7 +156,7 @@ struct BlockedUsersView: View {
             // 取り消された（画面を離れた・引き下げの途中で描き直された）。失敗と言わない
         } catch {
             guard generation == loadGeneration else { return }
-            errorMessage = (error as? LocalizedError)?.errorDescription ?? Labels.Common.loadFailed
+            loadError = (error as? LocalizedError)?.errorDescription ?? Labels.Common.loadFailed
         }
     }
 
@@ -181,14 +199,19 @@ struct BlockedUsersView: View {
 enum BlockedUsersLayout {
     /// アイコンの灰色の度合い（板: grayscale(.6)）
     static let avatarGrayscale: Double = 0.6
+    /// 0人の印（人に×の線画・`EmptyState`）
+    static let emptyIcon = "person.crop.circle.badge.xmark"
 }
 
-private extension View {
-    /// 板 45 の素の行: 地も区切り線も無く、左右は画面の 16
-    func plainRow(top: CGFloat = 6, bottom: CGFloat = 6) -> some View {
-        self
-            .listRowInsets(EdgeInsets(top: top, leading: 16, bottom: bottom, trailing: 16))
-            .listRowBackground(Color.clear)
-            .listRowSeparator(.hidden)
+/// ブロックした人の一覧の出し方（2026-12-10 判断）。一覧があれば、読み直し中や読み直しの失敗でもそのまま出す
+enum BlockedUsersPhase: Equatable {
+    case loading, failed, empty, list
+
+    static func of(isLoading: Bool, hasLoaded: Bool, isEmpty: Bool, failed: Bool) -> BlockedUsersPhase {
+        guard isEmpty else { return .list }
+        if failed { return .failed }
+        // **「いません」は読み終えてから**（最初の読み込みが取り消されると、空の一覧のまま「いません」と出ていた）
+        if isLoading || !hasLoaded { return .loading }
+        return .empty
     }
 }

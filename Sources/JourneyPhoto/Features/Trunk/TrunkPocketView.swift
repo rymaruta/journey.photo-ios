@@ -134,7 +134,7 @@ struct TrunkPocketView: View {
             if !state.isPro {
                 Button { showPaywall = true } label: {
                     HStack(spacing: 8) {
-                        TrunkProTag()
+                        ProTag()
                         Text(TrunkText.proPocketLink)
                             .font(.subheadline)
                             .underline()

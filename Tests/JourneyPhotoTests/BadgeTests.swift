@@ -306,9 +306,9 @@ final class BadgePatchTests: XCTestCase {
     func testNameSideDetailMentionsRemovedEarlyMark() throws {
         let early = #""badges":{"earlyUser":{"tier":1,"at":"2026-10-01T00:00:00.000Z"}}"#
         XCTAssertEqual(ProStatusText.nameSideDetail(try profile(#"{"userId":"u1",\#(early),"earlyMarkOn":false}"#)),
-                       "バッジなし\u{2002}初期メンバーの印は外しています")
-        XCTAssertEqual(ProStatusText.nameSideDetail(try profile(#"{"userId":"u1",\#(early)}"#)), "バッジなし")
-        XCTAssertEqual(ProStatusText.nameSideDetail(try profile(#"{"userId":"u1","earlyMarkOn":false}"#)), "バッジなし")
+                       "初期メンバーの印は外しています")
+        XCTAssertNil(ProStatusText.nameSideDetail(try profile(#"{"userId":"u1",\#(early)}"#)))
+        XCTAssertNil(ProStatusText.nameSideDetail(try profile(#"{"userId":"u1","earlyMarkOn":false}"#)))
     }
 
     /// 送るのは決めた値が開いたときと違うときだけ。決めていない（nil）なら触らない

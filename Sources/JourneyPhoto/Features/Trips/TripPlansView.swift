@@ -239,8 +239,8 @@ struct TripPlansView: View {
             // （圏外で一覧が読めなくても、保存した旅は開ける・板 72c）
             if !offline.saved.isEmpty {
                 VStack(alignment: .leading, spacing: 10) {
-                    JPEyebrowLine(L("電波なしで使える旅\u{2002}\(offline.saved.count)件",
-                                    "Offline trips\u{2002}\(offline.saved.count)"))
+                    JPEyebrowLine(OfflineTripText.featureName + "\u{2002}" + L("\(offline.saved.count)件",
+                                                                               "\(offline.saved.count)"))
                     LazyVStack(spacing: 10) {
                         ForEach(offline.saved) { manifest in
                             NavigationLink {

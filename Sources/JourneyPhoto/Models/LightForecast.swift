@@ -184,22 +184,19 @@ struct LightForecast: Decodable, Equatable {
     }
 
     let places: [Place]
-    /// 画面に出す注記（サーバーの `LIGHT_NOTE`）。無ければ画面が板の文言を出す
-    let note: String?
     let attribution: Attribution
 
-    init(places: [Place], note: String? = nil, attribution: Attribution = .appleWeather) {
+    init(places: [Place], attribution: Attribution = .appleWeather) {
         self.places = places
-        self.note = note
         self.attribution = attribution
     }
 
-    private enum CodingKeys: String, CodingKey { case places, note, attribution }
+    /// サーバーの `note`（`LIGHT_NOTE`）は読まない（2026-12-10 判断: 画面はアプリの短い注記 `LightForecastText.note`）
+    private enum CodingKeys: String, CodingKey { case places, attribution }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         places = try c.decode([Lenient<Place>].self, forKey: .places).compactMap(\.value)
-        note = (try? c.decodeIfPresent(String.self, forKey: .note)) ?? nil
         // 出典の URL は https だけ受ける（読めなければ手元の値）
         let read = (try? c.decodeIfPresent(Attribution.self, forKey: .attribution)) ?? nil
         if let read, read.legalURL.scheme == "https", !read.serviceName.isEmpty {

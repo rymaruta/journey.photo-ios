@@ -36,11 +36,9 @@ final class AIServerConsent: ObservableObject {
     /// UI テストだけ: 同意のシートを出す形で始める（前の回の同意を消す・Debug のときだけ）
     nonisolated static let askKey = "JPAIConsentAsk"
 
-    static let shared = AIServerConsent(presenter: { await AIServerConsentPresenter.present($0, handle: $1) })
-
-    /// どこから聞くか（シートの頭の文を言い分ける・2026-11-22 確かめ役の指摘）。
-    /// 送る前は「この iPhone では端末の中で AI を使えないため」、設定からは端末の AI のある iPhone でも開けるので一般の言い方
-    enum Context: Equatable { case send, settings }
+    /// 2026-12-10: シートの頭の文は、送る前も設定からも同じ言い方になった（`AIServerConsentText.lead`）ので、
+    /// どこから聞いたか（前の `Context`）は渡さない
+    static let shared = AIServerConsent(presenter: { await AIServerConsentPresenter.present(handle: $0) })
 
     /// 答えを待つ上限（2026-11-22 確かめ役の指摘）。シートが出し損ねた、下の画面ごと閉じられたなどで返事が来なくても、
     /// これを過ぎたら「やめる」と同じにして待ちを解く（AI に頼む、旅行プラン、設定、裏の旅行プランを止めたままにしない）
@@ -49,7 +47,7 @@ final class AIServerConsent: ObservableObject {
     @Published private(set) var acceptedVersion: Int
 
     /// シートを出して答えを待つ口。nil なら出せない（送らない側に倒す）。本物は `AIServerConsentPresenter.present`
-    var presenter: (@MainActor (Context, AIConsentSheetHandle) async -> Bool)?
+    var presenter: (@MainActor (AIConsentSheetHandle) async -> Bool)?
 
     /// 今ログインしている人（`use(userId:)`）。nil は同意なし
     private(set) var userId: String?
@@ -62,7 +60,7 @@ final class AIServerConsent: ObservableObject {
     init(defaults: UserDefaults = .standard, requiredVersion: Int = AIServerConsent.currentVersion,
          timeout: TimeInterval = AIServerConsent.answerTimeout,
          userId: String? = AIServerConsent.currentUserId,
-         presenter: (@MainActor (Context, AIConsentSheetHandle) async -> Bool)? = nil) {
+         presenter: (@MainActor (AIConsentSheetHandle) async -> Bool)? = nil) {
         self.timeout = timeout
         defaults.removeObject(forKey: Self.legacyKey)
         if Self.uiTestAsks(defaults) { Self.removeAll(defaults: defaults) }
@@ -92,7 +90,7 @@ final class AIServerConsent: ObservableObject {
     /// 待ちは必ず解ける: シートの返事か、上限（`timeout`）のどちらか早い方で返す（`AIConsentOnce`）。上限を過ぎてから
     /// 「同意して続ける」が押されたら、同意は覚える（はっきり押したので。その回は送らない）。
     /// 時間切れで返すときは、出ているシートも閉じる（`AIConsentSheetHandle`・2026-11-22 確かめ役の指摘: 残ると次の頼みで2枚目が重なる）
-    func request(_ context: Context = .send) async -> Bool {
+    func request() async -> Bool {
         if isAccepted { return true }
         // 相乗りした待ちも、答えが今の人のものかを確かめる（待つ間に人が替わったら送らない）
         if let pending {
@@ -107,7 +105,7 @@ final class AIServerConsent: ObservableObject {
                 let once = AIConsentOnce(continuation)
                 let handle = AIConsentSheetHandle()
                 Task { @MainActor in
-                    let ok = await presenter(context, handle)
+                    let ok = await presenter(handle)
                     // 答えたのは聞いた人（待つ間に人が替わっても、次の人の同意にしない）
                     if ok { self?.accept(for: asked) }
                     once.finish(ok)
@@ -217,34 +215,31 @@ final class AIServerConsent: ObservableObject {
 enum AIServerConsentText {
     static var eyebrow: String { "AI" }
     static var title: String { L("AI に送信してよいですか？", "Send to AI?") }
-    static var lead: String { lead(.send) }
-    /// 頭の文。送る前（この iPhone は端末の AI が無い）と設定から（どの iPhone でも開ける）で言い分ける
-    static func lead(_ context: AIServerConsent.Context) -> String {
-        switch context {
-        case .send:
-            return L("この iPhone では端末の中で AI を使えないため、回答と旅行プランの作成のために、次の内容をサーバーに送信し、委託先の AI で処理します。",
-                     "This iPhone can't run AI on the device, so to create answers and trip plans, the following is sent to our servers and processed by an AI provider acting on our behalf.")
-        case .settings:
-            return L("端末の中で AI を使えない iPhone では、回答と旅行プランの作成のために、次の内容をサーバーに送信し、委託先の AI で処理します。端末の中で AI を使える iPhone では送りません。",
-                     "On iPhones that can't run AI on the device, the following is sent to our servers and processed by an AI provider acting on our behalf to create answers and trip plans. iPhones that run AI on the device don't send it.")
-        }
+    /// 頭の文。送る前（探すで初めて送るとき）と設定から（どの iPhone でも開ける）で同じ言い方
+    /// （2026-12-10 判断・設定の案 A: 設定の行の説明「端末で AI を使えないときだけ、サーバーの AI へ送ります」にそろえた。
+    /// 前は送る前が「この iPhone では…」、設定からが「…端末の中で AI を使える iPhone では送りません」と2通りだった）。
+    /// 外の AI へ送ること、どんなときに送るか、何のためか、は審査 5.1.2(i) の開示なので縮めずに言う。委託先の名前は書かない
+    /// （プライバシーポリシーに書く・2026-12-10 owner 了承）
+    static var lead: String {
+        L("端末で AI を使えないときだけ、次の内容をサーバーに送り、委託先の AI で処理します。回答と旅行プランを作るためです。",
+          "Only when on-device AI isn\u{2019}t available, the following is sent to our servers and processed by an AI provider acting on our behalf, to create answers and trip plans.")
     }
-    /// 送るもの（AI に頼む）
+    /// 送るもの（AI に頼む）。コロンで区切らない、ふつうの文（2026-12-10）
     static var askItem: String {
-        L("AI に頼む: 入力内容と直前のやりとり", "Ask AI: your input and recent conversation")
+        L("AI に頼んだ文と、直前のやりとり", "What you ask AI, and the recent conversation")
     }
     /// 送るもの（旅行プラン）
     static var tripItem: String {
-        L("旅行プラン: 頼みの内容と日程、候補の観光スポット", "Trip plans: your request, itinerary and candidate spots")
+        L("旅行プランの頼みと日程、候補の観光スポット", "Your trip plan request, dates and candidate spots")
     }
     /// 送らないもの、残さないもの
     static var notSentItem: String {
-        L("お名前、メールアドレス、現在地は送りません。送った文はサーバーに残しません。",
-          "Your name, email and location are not sent. What you send isn't kept on our servers.")
+        L("名前、メールアドレス、現在地は送りません。送った文は残しません。",
+          "Your name, email and location are not sent. What you send isn\u{2019}t kept.")
     }
+    /// どこで取り消すかは設定のこの行そのものなので、場所は言わない（2026-12-10）
     static var revokeNote: String {
-        L("同意は、設定の「公開範囲とプライバシー」からいつでも取り消せます。",
-          "You can withdraw consent anytime in Settings → Sharing & privacy.")
+        L("同意は設定からいつでも取り消せます。", "You can withdraw consent anytime in Settings.")
     }
     static var privacyLink: String { L("プライバシーポリシー", "Privacy Policy") }
     static var agree: String { L("同意して続ける", "Agree and continue") }
@@ -252,14 +247,14 @@ enum AIServerConsentText {
 
     /// 設定の行
     static var settingTitle: String { L("AI への送信に同意する", "Allow sending to AI") }
+    /// 1行で言い切る（2026-12-10 owner 了承の言い方。オフにしたら次に送る前にまた確かめるのは今のまま）
     static var settingDetail: String {
-        L("端末の中で AI を使えない iPhone で、AI に頼む内容と旅行プランの頼みをサーバーに送信し、委託先の AI で処理します。オフにすると、次に送る前にまた確かめます。",
-          "On iPhones that can't run AI on the device, your requests are sent to our servers and processed by an AI provider. Turn off to be asked again before the next send.")
+        L("端末で AI を使えないときだけ、サーバーの AI へ送ります", "Only when on-device AI isn\u{2019}t available")
     }
 
     /// シートと設定の行に出す文すべて（内部の名前が混じっていないかの見張りに使う）
     static var all: [String] {
-        [eyebrow, title, lead(.send), lead(.settings), askItem, tripItem, notSentItem, revokeNote, privacyLink, agree, cancel, settingTitle, settingDetail]
+        [eyebrow, title, lead, askItem, tripItem, notSentItem, revokeNote, privacyLink, agree, cancel, settingTitle, settingDetail]
     }
 }
 
