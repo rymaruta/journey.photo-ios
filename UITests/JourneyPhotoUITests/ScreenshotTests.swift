@@ -6730,6 +6730,41 @@ final class ScreenshotTests: JPUITestCase {
             "blocked=\(probe("blocked")) stage=\(probe("stage")) presented=\(probe("presented")) opening=\(probe("opening"))"
                 + " handoff=\(probe("handoff"))"
         }
+        /// 上のバーの題（バーの識別子と、バーの中の文）。表紙を読んでいる間、バーの題は透明で読み上げから外れる
+        func barTitle() -> String {
+            let bar = app.navigationBars.firstMatch
+            guard bar.exists else { return "バー無し" }
+            return "bar.id=\(bar.identifier) bar.texts=\(bar.staticTexts.allElementsBoundByIndex.map(\.label))"
+        }
+        /// 開いた一冊の表紙の題（見出しの文がちょうど `title` の文）が在るか
+        func coverShows(_ title: String) -> Bool {
+            app.staticTexts.matching(NSPredicate(format: "label == %@", title)).firstMatch.exists
+        }
+        /// 一冊が開き切ったか: 事実取りの開く段階が「pushed」で、開く先が `before` から替わった（見本の id は
+        /// `posted-preview-shelf-<番号>`。番号は `PreviewTripShelf.places` の順: 0 金沢、1 京都、4 那覇、5 日光）。
+        /// 2026-12-10（Mac run 2272）: 開いていた（stage=pushed、presented=posted-preview-shelf-0）のに、数字の段（`trips.stats`）を
+        /// 15 秒待っても見つけられず「開けない」と判定した。開いたかは事実取りの値で見て、題は表紙の見出しで確かめる
+        func pushed(after before: String) -> Bool {
+            let presented = probe("presented")
+            return probe("stage") == "pushed" && presented != "-" && presented != "?" && presented != before
+        }
+        /// 開いた一冊が `title` の一冊かを確かめ、見分けに使った値を出す
+        func confirmTitle(_ step: String, _ title: String) -> Bool {
+            let started = Date()
+            var shown = coverShows(title)
+            while !shown, Date().timeIntervalSince(started) < 15 {
+                Thread.sleep(forTimeInterval: 0.5)
+                shown = coverShows(title)
+            }
+            print("measured tripBookNeighbor \(step) title=\(title) 表紙の題が在る=\(shown) 待った=\(Int(Date().timeIntervalSince(started) * 1000))ms"
+                  + " \(barTitle()) \(facts())")
+            if !shown {
+                // 題を含む文（表紙の題の形が違うときに分かるように）
+                let near = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", title)).allElementsBoundByIndex.prefix(6).map(\.label)
+                XCTFail("\(step): 開いた一冊の表紙に「\(title)」の題が無い（題を含む文 \(near)）: \(barTitle()) \(facts())")
+            }
+            return shown
+        }
         /// いま見えている日の見出し（id と上端）と、いまの日の表示
         func readingPosition() -> String {
             let heads = app.staticTexts.matching(NSPredicate(format: "identifier BEGINSWITH 'trips.day.'")).allElementsBoundByIndex
@@ -6782,28 +6817,27 @@ final class ScreenshotTests: JPUITestCase {
             let before = probe("presented")
             previous.tap()
             // 今の一冊が棚へ閉じ（約 0.4 秒）、頁が外れてから、前の一冊が開く（約 0.4 秒）
-            let bar = app.navigationBars.firstMatch
-            let deadline = Date().addingTimeInterval(15)
+            let started = Date()
             var opened = false
-            while Date() < deadline {
-                let presented = probe("presented")
-                if presented != before, presented != "-", app.descendants(matching: .any)["trips.stats"].firstMatch.exists,
-                   bar.staticTexts[title].firstMatch.exists || bar.identifier == title {
-                    opened = true
-                    break
-                }
+            while Date().timeIntervalSince(started) < 30 {
+                if pushed(after: before) { opened = true; break }
                 Thread.sleep(forTimeInterval: 0.3)
             }
-            print("measured tripBookNeighbor \(step) tapped=\(title) before=\(before) bar=\(bar.identifier) opened=\(opened) \(facts())")
+            print("measured tripBookNeighbor \(step) tapped=\(title) before=\(before) opened=\(opened)"
+                  + " 待った=\(Int(Date().timeIntervalSince(started) * 1000))ms \(facts())")
             guard opened else {
                 XCTFail("\(step): 「前の一冊」（\(title)）を押しても、その一冊が開かない（前に開いていた \(before)）: \(facts()) \(shelfOpenFacts(app))")
                 return false
             }
-            return true
+            Thread.sleep(forTimeInterval: 1)
+            return confirmTitle(step, title)
         }
         // 1. 同じ年の段の前の一冊（いちばん新しい一冊には次が無い）
-        guard openBook(app, titled: "金沢") else { return XCTFail("金沢の一冊を開けない: \(facts())") }
+        guard openBook(app, titled: "金沢", opened: { pushed(after: "-") }) else {
+            return XCTFail("金沢の一冊を開けない: \(facts()) \(barTitle())")
+        }
         Thread.sleep(forTimeInterval: 1.5)
+        guard confirmTitle("open-kanazawa", "金沢") else { return }
         guard turnToPrevious(step: "same-year") else { return }
         Thread.sleep(forTimeInterval: 1.5)
         shoot(app, "34o-旅の一冊（前の一冊を開いた）")
@@ -6813,8 +6847,12 @@ final class ScreenshotTests: JPUITestCase {
         guard spine.waitForExistence(timeout: 10) else { return XCTFail("「戻る」で棚へ戻らない: \(facts())") }
         Thread.sleep(forTimeInterval: 1.5)
         // 2. 別の年の段の前の一冊（2026 の那覇 → 2025 の日光）
-        guard openBook(app, titled: "那覇") else { return XCTFail("那覇の一冊を開けない: \(facts())") }
+        let beforeNaha = probe("presented")
+        guard openBook(app, titled: "那覇", opened: { pushed(after: beforeNaha) }) else {
+            return XCTFail("那覇の一冊を開けない: \(facts()) \(barTitle())")
+        }
         Thread.sleep(forTimeInterval: 1.5)
+        guard confirmTitle("open-naha", "那覇") else { return }
         guard turnToPrevious(step: "other-year") else { return }
         // 3. 開いた一冊の終わりの所の「棚に戻る」で棚へ
         guard scrollToEnd("back") else { return }
@@ -6822,7 +6860,7 @@ final class ScreenshotTests: JPUITestCase {
         XCTAssertTrue(spine.waitForExistence(timeout: 10), "前の一冊から「棚に戻る」で棚へ戻らない: \(facts())")
         Thread.sleep(forTimeInterval: 1)
         print("measured tripBookNeighbor back \(facts())")
-        XCTAssertFalse(app.descendants(matching: .any)["trips.stats"].firstMatch.exists, "「棚に戻る」のあとも一冊が開いたまま")
+        XCTAssertFalse(app.buttons["trips.backToShelf"].firstMatch.exists, "「棚に戻る」のあとも一冊が開いたまま")
     }
 
     /// **ほかの人の一冊**（札 #859）: 見本 `others`（`states` の4冊を人の棚として開く）。表紙の下に持ち主の行、送る・ストーリーは出さない。
@@ -6854,8 +6892,9 @@ final class ScreenshotTests: JPUITestCase {
     /// 2026-12-09（Mac run 2247）: 前は題で絞った問い合わせ（`matching(NSPredicate(label CONTAINS))`）の `isHittable` を待ち、
     /// 背は在るのに3回送っても押せると出ず落ちた（34d・Ergo1125 は同じ棚の背を押せている）。並びの背を1つずつ取り、
     /// 題で選んだ背の枠が画面の見えている所（上のバーと下のタブの間）にあれば、枠の真ん中を座標で押す（Ergo1125 と同じ押し方）。
-    /// 見えていなければ枠の位置で上か下へ送る。落ちたときに背の題と枠をログに出す
-    private func openBook(_ app: XCUIApplication, titled: String) -> Bool {
+    /// 見えていなければ枠の位置で上か下へ送る。落ちたときに背の題と枠をログに出す。
+    /// `opened` を渡すと、数字の段の代わりにそれで開いたかを見る（`testTripBookNeighborOpensAnotherBook`）
+    private func openBook(_ app: XCUIApplication, titled: String, opened: (() -> Bool)? = nil) -> Bool {
         let spines = app.descendants(matching: .any).matching(identifier: "trips.book")
         guard spines.firstMatch.waitForExistence(timeout: 20) else { return false }
         let window = app.windows.firstMatch.frame
@@ -6875,7 +6914,15 @@ final class ScreenshotTests: JPUITestCase {
                 // 背の写真を読み終えてから押す（開く動きは押した瞬間に控えに在る絵で描く）
                 Thread.sleep(forTimeInterval: 1.5)
                 origin.withOffset(CGVector(dx: frame.midX, dy: mid)).tap()
-                if app.descendants(matching: .any)["trips.stats"].firstMatch.waitForExistence(timeout: 15) { return true }
+                if let opened {
+                    let deadline = Date().addingTimeInterval(30)
+                    while Date() < deadline {
+                        if opened() { return true }
+                        Thread.sleep(forTimeInterval: 0.5)
+                    }
+                } else if app.descendants(matching: .any)["trips.stats"].firstMatch.waitForExistence(timeout: 15) {
+                    return true
+                }
                 print("measured openBook titled=\(titled) attempt=\(attempt) 押しても開かない 背=\(facts) \(shelfOpenFacts(app))")
                 return false
             }
