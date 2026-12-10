@@ -524,11 +524,10 @@ final class PassStoreTests: XCTestCase {
 
     /// 説明の文: 「夕方にまとめて届く」とだけ書かない・すぐ届くこと、相手に近くにいたと分かることを書く。
     /// 知らせ（ロック画面）に名前・場所を書かない。
-    /// オンにする前の説明からは、知らせの間の点を 2026-12-10 に使い方へ移した（設定の「夕方にまとめて」の説明に残る）
+    /// オンにする前の説明からは、知らせの間の点を 2026-12-10 に使い方（`/help/pass`）へ移した
     func testTextsSayInstantAndKeepLockScreenPlain() async {
         let point = PassPrivacyText.introPoints.map(\.text).joined()
         XCTAssertFalse(point.contains("その日の夕方18時に束でまとめて届きます"), "前の「夕方に届く」が残っている")
-        XCTAssertTrue(PassPrivacyText.eveningDetail.contains("すれちがうとすぐ届きます"), "設定の説明が「すぐ」になっていない")
         XCTAssertTrue(PassPrivacyText.noteBody.contains("近くにいたことが相手に分かります"),
                       "すぐ届くと相手に分かることを書いていない")
         XCTAssertFalse(PassPrivacyText.noteBody.contains("その日の夕方にまとめて届きます"))
