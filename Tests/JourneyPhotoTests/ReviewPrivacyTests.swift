@@ -7,19 +7,6 @@ import XCTest
 /// ビルドが通っても食い違いに気づけないので、ファイルを読んで突き合わせる
 final class ReviewPrivacyTests: XCTestCase {
 
-    // MARK: - 読む道具
-
-    /// 注記（`//`・`///`）の行を落としたソース
-    private func code(_ path: String) throws -> String {
-        Self.droppingCommentLines(try AppSources.text(path))
-    }
-
-    private static func droppingCommentLines(_ text: String) -> String {
-        text.components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
-    }
-
     private func matches(_ pattern: String, in text: String) -> [[String]] {
         guard let regex = try? NSRegularExpression(pattern: pattern, options: [.dotMatchesLineSeparators]) else { return [] }
         let ns = text as NSString
@@ -59,7 +46,7 @@ final class ReviewPrivacyTests: XCTestCase {
     /// 注記の行を落としたアプリのソース。ソースは `AppSources` が1回だけ読んだもの（札 #811）。
     /// 2026-12-02: 先に `contains` で語の無いファイルを外す形も試したが、Mac で 6.3 → 8.7 秒に延びた（run 2135）ので、全部を落とす形のまま
     private func allSwiftSources() throws -> [(path: String, text: String)] {
-        try AppSources.swiftFiles().map { ($0.name, Self.droppingCommentLines($0.text)) }
+        try AppSources.swiftFiles().map { ($0.name, AppSources.droppingCommentLines($0.text)) }
     }
 
     // MARK: - 1. 理由の要る API
@@ -104,7 +91,7 @@ final class ReviewPrivacyTests: XCTestCase {
 
     /// 🔴 **購入の記録を送っているのに申告が無かった**（`POST /user/purchases`）
     func testPurchaseHistoryIsDeclaredLinkedForAppFunctionality() throws {
-        let service = try code("Sources/JourneyPhoto/Services/PurchaseService.swift")
+        let service = try AppSources.code("Sources/JourneyPhoto/Services/PurchaseService.swift")
         XCTAssertTrue(service.contains("\"/user/purchases\""), "前提が変わった: 購入を送っていない")
         let row = try XCTUnwrap(try collected()["NSPrivacyCollectedDataTypePurchaseHistory"], "購入履歴の申告が無い")
         XCTAssertTrue(row.contains("<key>NSPrivacyCollectedDataTypeLinked</key>\n            <true/>"), "本人と紐づくにしていない")
@@ -127,7 +114,7 @@ final class ReviewPrivacyTests: XCTestCase {
         ]
         let declared = try collected()
         for item in sends {
-            let source = try code("Sources/JourneyPhoto/" + item.file)
+            let source = try AppSources.code("Sources/JourneyPhoto/" + item.file)
             XCTAssertTrue(source.contains(item.needle), "前提が変わった: \(item.file) に \(item.needle) が無い")
             XCTAssertNotNil(declared[item.type], "\(item.type) の申告が無い（\(item.file) が送っている）")
         }
@@ -198,7 +185,7 @@ final class ReviewPrivacyTests: XCTestCase {
         let source = try AppSources.text("Sources/JourneyPhoto/Core/Store/ProProducts.swift")
         XCTAssertTrue(source.contains("renews automatically unless you cancel at least 24 hours before the end of the current period"),
                       "英語の自動更新の一文が無い")
-        let paywall = try code("Sources/JourneyPhoto/Features/Pro/PaywallView.swift")
+        let paywall = try AppSources.code("Sources/JourneyPhoto/Features/Pro/PaywallView.swift")
         XCTAssertTrue(paywall.contains("Text(ProPaywallText.autoRenewNotice)"), "案内に自動更新の一文を出していない")
     }
 
@@ -210,7 +197,7 @@ final class ReviewPrivacyTests: XCTestCase {
         XCTAssertEqual(sent.lat, 35.68, accuracy: 1e-9)
         XCTAssertEqual(sent.lng, 139.77, accuracy: 1e-9)
         XCTAssertEqual(sent, LibraryTrips.roundedForLookup(raw))
-        let radio = try code("Sources/JourneyPhoto/Services/PassRadio.swift")
+        let radio = try AppSources.code("Sources/JourneyPhoto/Services/PassRadio.swift")
         XCTAssertTrue(radio.contains("let rounded = PassExchange.lookupCoords(coords)"), "地名引きの前に丸めていない")
         XCTAssertTrue(radio.contains("CLLocation(latitude: rounded.lat, longitude: rounded.lng)"),
                       "丸めていない座標を CLGeocoder に渡している")
@@ -284,16 +271,16 @@ final class ReviewPrivacyTests: XCTestCase {
         XCTAssertTrue(PassCardBlockRule.keepsResult(sender: "a", viewer: "a"))
         XCTAssertFalse(PassCardBlockRule.keepsResult(sender: "a", viewer: "b"),
                        "次の人の帳から、前の人のブロックでカードを外した")
-        let sheet = try code("Sources/JourneyPhoto/Features/Stories/StoryRepliesSheet.swift")
+        let sheet = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryRepliesSheet.swift")
         XCTAssertEqual(sheet.components(separatedBy: "StoryReplyActions.keepsBlock(sender: sender, viewer: hidden.owner)").count - 1, 2)
-        let pass = try code("Sources/JourneyPhoto/Features/Pass/PassCardMenu.swift")
+        let pass = try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassCardMenu.swift")
         XCTAssertEqual(pass.components(separatedBy: "PassCardBlockRule.keepsResult(sender: sender, viewer: hidden.owner)").count - 1, 2)
-        let story = try code("Sources/JourneyPhoto/Features/Stories/StoryViewerView.swift")
+        let story = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryViewerView.swift")
         XCTAssertEqual(story.components(separatedBy: "guard hidden.owner == owner, owner != nil, current?.id == storyId else { return }").count - 1, 2,
                        "人が替わったあとも、見ている人の束を飛ばす")
-        let home = try code("Sources/JourneyPhoto/Features/Gallery/HomeMosaic.swift")
+        let home = try AppSources.code("Sources/JourneyPhoto/Features/Gallery/HomeMosaic.swift")
         XCTAssertEqual(home.components(separatedBy: "guard sender != nil, hidden.owner == sender else { return }").count - 1, 2)
-        let edit = try code("Sources/JourneyPhoto/Features/Profile/ProfileEditView.swift")
+        let edit = try AppSources.code("Sources/JourneyPhoto/Features/Profile/ProfileEditView.swift")
         // 2026-10-18: 8つ目は #304 のお礼（`claimReward`）。保存の途中で人が替わったら、次の人の分として頼まない
         XCTAssertEqual(edit.components(separatedBy: "Self.keepsSave(sender: sender, viewer: auth.userId)").count - 1, 8,
                        "保存の答え（名前・絵・閉じる・お礼）のどれかを、押した人かを見ずに書く")
@@ -345,7 +332,7 @@ final class ReviewPrivacyTests: XCTestCase {
     /// 🔴 シートの上には根のトーストが出ない——ブロックの結果・失敗が裏に隠れていた。
     /// メールを開けないときの宛先は、切れないよう確認（alert）で全部出し、コピーできる
     func testReplySheetShowsToastsAndAddressAlert() throws {
-        let sheet = try code("Sources/JourneyPhoto/Features/Stories/StoryRepliesSheet.swift")
+        let sheet = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryRepliesSheet.swift")
         XCTAssertTrue(sheet.contains(".overlay(alignment: .top) { ToastOverlay() }"), "シートにトーストを重ねていない")
         XCTAssertTrue(sheet.contains(".alert(StoryReplyActions.mailUnavailableTitle, isPresented: $mailUnavailable)"))
         XCTAssertTrue(sheet.contains("UIPasteboard.general.string = LegalConsent.contactEmail"), "宛先をコピーできない")
@@ -364,13 +351,13 @@ final class ReviewPrivacyTests: XCTestCase {
     }
 
     func testReplySheetHasMenuWithConfirmedBlock() throws {
-        let sheet = try code("Sources/JourneyPhoto/Features/Stories/StoryRepliesSheet.swift")
+        let sheet = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryRepliesSheet.swift")
         XCTAssertTrue(sheet.contains("replyMenu(item, actions: actions)"), "返信の行に「…」が無い")
         XCTAssertTrue(sheet.contains(".blockConfirmation(presenting: $pendingBlock)"), "ブロックに確認が無い")
         XCTAssertTrue(sheet.contains("hidden.blockAndHide(uid, environment: environment)"), "ブロックをサーバーに送っていない")
         XCTAssertTrue(sheet.contains("ModerationService.storyReplyReportURL(target, storyId: storyId)"), "通報を送っていない")
         XCTAssertTrue(sheet.contains("ForEach(shown)"), "ブロックした人の返信が一覧に残る")
-        let viewer = try code("Sources/JourneyPhoto/Features/Stories/StoryViewerView.swift")
+        let viewer = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryViewerView.swift")
         XCTAssertTrue(viewer.contains("storyId: current?.id)"), "通報のメールにどのストーリーかが入らない")
     }
 

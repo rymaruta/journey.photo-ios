@@ -19,10 +19,6 @@ final class SpotSwipeTests: XCTestCase {
         return try JSONDecoder.api.decode(OfficialSpot.self, from: Data("{\(fields.joined(separator: ","))}".utf8))
     }
 
-    private func source(_ path: String) throws -> String {
-        return try AppSources.text("Sources/JourneyPhoto/\(path)")
-    }
-
     private func freshDefaults() -> UserDefaults {
         let name = "SpotSwipeTests-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: name)!
@@ -89,7 +85,7 @@ final class SpotSwipeTests: XCTestCase {
     }
 
     func testHomeViewPutsSwipeFirstAndOpensFullScreen() throws {
-        let view = try source("Features/Gallery/HomeTopCardView.swift")
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Gallery/HomeTopCardView.swift")
         XCTAssertTrue(view.contains("HomeTopCard.withSwipe("), "ホームの札の並びに入口を入れる")
         XCTAssertTrue(view.contains("SpotSwipeView()"), "押すと全画面の払う画面")
         XCTAssertTrue(view.contains(".fullScreenCover(isPresented: $showSwipe"))
@@ -164,7 +160,7 @@ final class SpotSwipeTests: XCTestCase {
     // MARK: - 5. 未ログイン・ログイン
 
     func testSwipeScreenDoesNotGateOnSignIn() throws {
-        let view = try source("Features/Trips/SpotSwipeView.swift")
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Trips/SpotSwipeView.swift")
         XCTAssertFalse(view.contains("SignInView("), "払う画面はログインの画面で止めない（未ログインでも払える）")
         XCTAssertTrue(view.contains("SignInSheet(reason:"), "ログインはシートで出し、閉じたら払う画面に戻る")
         XCTAssertTrue(view.contains("TripPickerView(model: model, alsoExclude: baseSeen, pause: pause,"),
@@ -172,7 +168,7 @@ final class SpotSwipeTests: XCTestCase {
         XCTAssertTrue(view.contains("TripCreateView(plans: plans, initial: initial"),
                       "ログイン中は今の旅行プランにする流れ")
         // 旅行プランの一覧の作る口は残す（入口を移したのではなく足した）
-        let plans = try source("Features/Trips/TripPlansView.swift")
+        let plans = try AppSources.text("Sources/JourneyPhoto/Features/Trips/TripPlansView.swift")
         XCTAssertTrue(plans.contains("TripCreateView(plans: model)"))
     }
 }

@@ -123,7 +123,7 @@ final class GroupDMTests: XCTestCase {
         XCTAssertEqual(GroupText.invitedLine(by: "ゆう", language: "ja"), "ゆうさんがあなたを入れようとしています")
         XCTAssertEqual(GroupText.groupSize(3, language: "ja"), "3人のグループ")
         // 招待の画面は会話を読まない（参加するまで話は1通も見えない）
-        let view = try source("Features/Messages/GroupInviteView.swift")
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Messages/GroupInviteView.swift")
         let inviteBody = slice(view, from: "private var inviteBody: some View {", to: "private func join() async {")
         XCTAssertFalse(inviteBody.contains("groups.messages"), "招待の画面で会話を読んでいる")
         XCTAssertFalse(inviteBody.contains("DMPhotoCard"), "招待の画面で写真を出している")
@@ -166,13 +166,13 @@ final class GroupDMTests: XCTestCase {
 
     /// 入口の付け方: 新しいメッセージは `groupsAvailable` で形を選び、1対1の「人を足す」も同じ旗を見る
     func testEntrancesFollowGroupsAvailable() throws {
-        let inbox = try source("Features/Messages/DMInboxView.swift")
+        let inbox = try AppSources.text("Sources/JourneyPhoto/Features/Messages/DMInboxView.swift")
         XCTAssertTrue(inbox.contains("GroupPick.startMode(groupsAvailable: store.groupsAvailable)"))
         XCTAssertTrue(inbox.contains("store.groupsAvailable ? store.groups.groups : []"), "口が無いのに一覧にグループを混ぜている")
-        let conversation = try source("Features/Messages/DMConversationView.swift")
+        let conversation = try AppSources.text("Sources/JourneyPhoto/Features/Messages/DMConversationView.swift")
         XCTAssertTrue(conversation.contains("store.groupsAvailable && peerId != nil && !isNew"))
         XCTAssertTrue(conversation.contains("if canAddPeople {"))
-        let requests = try source("Features/Messages/DMRequestsView.swift")
+        let requests = try AppSources.text("Sources/JourneyPhoto/Features/Messages/DMRequestsView.swift")
         XCTAssertTrue(requests.contains("guard store.groupsAvailable else { return [] }"))
     }
 
@@ -185,7 +185,7 @@ final class GroupDMTests: XCTestCase {
         XCTAssertEqual(GroupRules.starterDraft(current: "  ", adding: "どこ行く？"), "どこ行く？")
         XCTAssertEqual(GroupRules.starterDraft(current: String(repeating: "あ", count: 499), adding: "どこ行く？").count, 500)
         // 押したときは欄に入れて焦点を当てるだけ（送らない・AI を呼ばない）
-        let view = try source("Features/Messages/GroupConversationView.swift")
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Messages/GroupConversationView.swift")
         let chip = slice(view, from: "PillChip(title: phrase, selected: false) {", to: ".accessibilityIdentifier(\"group.starter\")")
         XCTAssertTrue(chip.contains("draft = GroupRules.starterDraft(current: draft, adding: phrase)"))
         XCTAssertFalse(chip.contains("send("), "候補を押しただけで送っている")
@@ -216,7 +216,7 @@ final class GroupDMTests: XCTestCase {
         log.replace(with: [msg("c1", from: "me", mine: true, "2026-11-20T00:02:00.000Z")], keepingAddedSince: again)
         XCTAssertEqual(log.messages.map(\.id), ["c1"])
         // 会話の画面はこの置き換えを使う
-        let view = (try? source("Features/Messages/GroupConversationView.swift")) ?? ""
+        let view = (try? AppSources.text("Sources/JourneyPhoto/Features/Messages/GroupConversationView.swift")) ?? ""
         XCTAssertTrue(view.contains("log.replace(with: fresh, keepingAddedSince: startedWith)"))
     }
 
@@ -257,7 +257,7 @@ final class GroupDMTests: XCTestCase {
         XCTAssertEqual(open.seed, info, "作ったときの見出しを渡していない")
         XCTAssertEqual(open.notice, ready.notice)
         for path in ["Features/Messages/DMInboxView.swift", "Features/Messages/DMConversationView.swift"] {
-            let view = try source(path)
+            let view = try AppSources.text("Sources/JourneyPhoto/" + path)
             XCTAssertTrue(view.contains("GroupOpen.created(ready)"), path)
             XCTAssertTrue(view.contains("GroupConversationView(groupId: open.groupId, seed: open.seed"), path)
         }
@@ -481,7 +481,7 @@ final class GroupDMTests: XCTestCase {
             XCTAssertTrue(GroupRows.changesMembers(old: old, new: old + [msg("x", from: "a", "2026-11-20T00:03:00.000Z",
                                                                          event: GroupEvent(type: type))]), type)
         }
-        let view = try source("Features/Messages/GroupConversationView.swift")
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Messages/GroupConversationView.swift")
         let poll = slice(view, from: "private func poll() async {", to: "// MARK: - 送る")
         XCTAssertTrue(poll.contains("await load(quiet: true, withDetail: false)"), "15 秒ごとに詳しい中身も読んでいる")
         let load = slice(view, from: "private func load(quiet: Bool = false, withDetail: Bool = true) async {", to: "private func poll()")
@@ -492,14 +492,14 @@ final class GroupDMTests: XCTestCase {
     /// 開いている間に外されたら、詳しい画面を外された形にする
     func testReviewWiring() throws {
         XCTAssertEqual(GroupLook.senderAvatar + GroupLook.senderHitSlack * 2, WebTheme.minTapTarget)
-        let view = try source("Features/Messages/GroupConversationView.swift")
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Messages/GroupConversationView.swift")
         let face = slice(view, from: "Button { profileTarget = message.from } label: {", to: ".accessibilityLabel(")
         XCTAssertTrue(face.contains(".frame(minWidth: WebTheme.minTapTarget, minHeight: WebTheme.minTapTarget)"), "顔の当たりが 28 のまま")
         XCTAssertTrue(face.contains(".padding(-GroupLook.senderHitSlack)"), "当たりを広げた分で並びがずれる")
         XCTAssertTrue(view.contains("menu: { theirMenu(message, name: name, text: nil) }"), "相手の写真の札から通報できない")
-        let conversation = try source("Features/Messages/DMConversationView.swift")
+        let conversation = try AppSources.text("Sources/JourneyPhoto/Features/Messages/DMConversationView.swift")
         XCTAssertTrue(conversation.contains("!isDeletedPeer && !iBlockedPeer"), "ブロックした相手との1対1に「人を足す」を出している")
-        let detail = try source("Features/Messages/GroupDetailView.swift")
+        let detail = try AppSources.text("Sources/JourneyPhoto/Features/Messages/GroupDetailView.swift")
         XCTAssertTrue(detail.contains("private var current: GroupMembership? { gone ? nil : (membership ?? seed) }"),
                       "外されても操作を出している")
         let load = slice(detail, from: "private func load() async {", to: "private func apply(")
@@ -557,11 +557,11 @@ final class GroupDMTests: XCTestCase {
     /// 1対1の「人を足す」は相手と相互フォローのときだけ。picker はフォロワーを読み、相互でない人を薄く・押すと1行
     @MainActor
     func testOneToOneAddPeopleNeedsMutual() async throws {
-        let conversation = try source("Features/Messages/DMConversationView.swift")
+        let conversation = try AppSources.text("Sources/JourneyPhoto/Features/Messages/DMConversationView.swift")
         XCTAssertTrue(conversation.contains("mayAddPeople && peerId.map { store.mutual.status(of: $0) == .yes } == true"),
                       "相互フォローでない相手に「人を足す」を出している")
         XCTAssertTrue(conversation.contains("await store.refreshMutual(social: environment.social, owner: auth.userId)"))
-        let picker = try source("Features/Messages/DMNewMessageView.swift")
+        let picker = try AppSources.text("Sources/JourneyPhoto/Features/Messages/DMNewMessageView.swift")
         XCTAssertTrue(picker.contains("GroupPick.blockedByMutual(user, selected: selected, mode: mode, mutual: mutual)"))
         XCTAssertTrue(picker.contains("environment.social.followers(userId: me)"))
         XCTAssertTrue(picker.contains("DMNoteRow(text: GroupPick.mutualNotice(), error: false)"))
@@ -572,7 +572,7 @@ final class GroupDMTests: XCTestCase {
         XCTAssertEqual(store.mutual.status(of: "ken"), .yes)
         store.use(owner: "other")
         XCTAssertEqual(store.mutual, .unknownAll, "前の人の相互フォローを次の人に使っている")
-        XCTAssertTrue(try source("Core/Text/GroupMessages.swift").contains("2026-11-20 owner 判断"))
+        XCTAssertTrue(try AppSources.text("Sources/JourneyPhoto/Core/Text/GroupMessages.swift").contains("2026-11-20 owner 判断"))
     }
 
     /// 名前を外すときは欄を null で送る（欄が無いと「変えない」になる・サーバーの `"name" in body`）
@@ -642,7 +642,7 @@ final class GroupDMTests: XCTestCase {
         for file in ["Features/Messages/GroupConversationView.swift", "Features/Messages/GroupDetailView.swift",
                      "Features/Messages/GroupInviteView.swift", "Features/Messages/GroupParts.swift",
                      "Core/Text/GroupMessages.swift"] {
-            let text = try source(file)
+            let text = try AppSources.text("Sources/JourneyPhoto/" + file)
             XCTAssertFalse(text.contains("捨て"), file)
             XCTAssertFalse(text.contains("撮りどき"), file)
             let direct = text.range(of: #"Text\("[^"]*[ぁ-んァ-ン一-龥]"#, options: .regularExpression)
@@ -653,9 +653,9 @@ final class GroupDMTests: XCTestCase {
             }
         }
         // 判断は「2026-11-20 判断」と注記してある
-        XCTAssertTrue(try source("Core/Text/GroupMessages.swift").contains("2026-11-20 判断"))
+        XCTAssertTrue(try AppSources.text("Sources/JourneyPhoto/Core/Text/GroupMessages.swift").contains("2026-11-20 判断"))
         // 危険の行は板の danger（系統の赤を画面の行に出さない）
-        let detail = try source("Features/Messages/GroupDetailView.swift")
+        let detail = try AppSources.text("Sources/JourneyPhoto/Features/Messages/GroupDetailView.swift")
         XCTAssertTrue(detail.contains(".foregroundStyle(WebTheme.danger)"))
         XCTAssertFalse(detail.contains("Color.red"))
     }
@@ -666,26 +666,22 @@ final class GroupDMTests: XCTestCase {
     func testNoNewWayToTakeOthersPhotos() throws {
         for file in ["Features/Messages/GroupConversationView.swift", "Features/Messages/GroupDetailView.swift",
                      "Features/Messages/GroupInviteView.swift", "Features/Messages/GroupParts.swift"] {
-            let text = try source(file)
+            let text = try AppSources.text("Sources/JourneyPhoto/" + file)
             for banned in ["ShareLink", "UIImageWriteToSavedPhotosAlbum", "UIActivityViewController", "PHPhotoLibrary",
                            "StoryComposer", "UIPasteboard.general.image"] {
                 XCTAssertFalse(text.contains(banned), "\(file): \(banned)")
             }
         }
-        let conversation = try source("Features/Messages/GroupConversationView.swift")
+        let conversation = try AppSources.text("Sources/JourneyPhoto/Features/Messages/GroupConversationView.swift")
         XCTAssertTrue(conversation.contains("DMPhotoCard(message: message"), "写真の札を DM と別に作っている")
         XCTAssertTrue(conversation.contains("DMComposer("), "入力欄を DM と別に作っている")
         XCTAssertTrue(conversation.contains("DMBubble("))
         XCTAssertTrue(conversation.contains("DMThreadLog()"))
         // グループのアイコンは写真にしない（重ねた顔だけ）
-        XCTAssertFalse(try source("Features/Messages/GroupParts.swift").contains("RemoteImage"))
+        XCTAssertFalse(try AppSources.text("Sources/JourneyPhoto/Features/Messages/GroupParts.swift").contains("RemoteImage"))
     }
 
     // MARK: - 下ごしらえ
-
-    private func source(_ path: String) throws -> String {
-        return try AppSources.text("Sources/JourneyPhoto/\(path)")
-    }
 
     private func slice(_ text: String, from start: String, to end: String) -> String {
         guard let a = text.range(of: start) else { return "" }

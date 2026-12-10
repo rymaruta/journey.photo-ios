@@ -146,7 +146,7 @@ final class PhotoDetailPullTests: XCTestCase {
     /// 🔴 大きく見る画面は**写真の詳細と同じ部品と計算を使う**（写しを作らない）。拡大中は始めない決まりを通し、
     /// パンは見ている頁にだけ置く。引いている写真は写真の形で切り抜く（`PhotoDetailPull.clipRect`）
     func testViewerUsesTheSharedPull() throws {
-        let viewer = try viewSource("PhotoViewerView.swift")
+        let viewer = try AppSources.code("Sources/JourneyPhoto/Features/PhotoDetail/PhotoViewerView.swift")
         XCTAssertTrue(viewer.contains("@StateObject private var pullHolder = PhotoDetailPullHolder()"), "引く量の箱の入れ物が @StateObject に無い")
         XCTAssertFalse(viewer.contains("= PhotoDetailPullDrag()"), "画面を作るたびに引く量の箱を割り当てている")
         let catcher = member("private var pullCatcher", in: viewer)
@@ -160,10 +160,10 @@ final class PhotoDetailPullTests: XCTestCase {
         XCTAssertTrue(viewer.contains("DetailPullFollow(drag: shown ? pull : stillHolder.drag, part: .photo"), "見ている写真が指に付いて動かない")
         XCTAssertTrue(viewer.contains("photoSize: content(for: offset))"), "引いている写真を写真の形で切り抜いていない（角が丸まらない）")
         // 写真の詳細も同じ決め方を使う
-        let detail = try viewSource("PhotoDetailView.swift")
+        let detail = try AppSources.code("Sources/JourneyPhoto/Features/PhotoDetail/PhotoDetailView.swift")
         XCTAssertTrue(detail.contains("pull.release(dy: dy, velocityY: velocityY, reduceMotion: reduceMotion)"))
         XCTAssertFalse(detail.contains("photoSize:"), "写真の詳細の切り抜き（枠ごと・#592）を変えた")
-        let follow = try viewSource("DetailPullCatcher.swift")
+        let follow = try AppSources.code("Sources/JourneyPhoto/Features/PhotoDetail/DetailPullCatcher.swift")
         XCTAssertTrue(follow.contains(".clipShape(DetailPullClip(photo: photoSize, dy: dy))"))
         XCTAssertTrue(follow.contains("var photoSize: CGSize? = nil"), "写真の詳細の既定（枠ごと切り抜く）が変わった")
     }
@@ -194,13 +194,6 @@ final class PhotoDetailPullTests: XCTestCase {
         // 写真の大きさがまだ測れず画面の大きさで代えたときは頁いっぱい（はみ出さない）
         XCTAssertEqual(PhotoDetailPull.clipRect(frame: page, photo: CGSize(width: 900, height: 2000), dy: 60), page)
         XCTAssertGreaterThan(PhotoDetailPull.unclippedMargin, 956 * ZoomPan.maxScale, "切り抜かない四角が拡大した写真より小さい")
-    }
-
-    private func viewSource(_ name: String) throws -> String {
-        return try AppSources.text("Sources/JourneyPhoto/Features/PhotoDetail/" + name)
-            .components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
     }
 
     /// `head` で始まる宣言の中身（次の `{` から閉じる `}` まで）

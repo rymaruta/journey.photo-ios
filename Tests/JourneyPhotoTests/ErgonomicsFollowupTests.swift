@@ -13,10 +13,6 @@ import XCTest
 /// UI テスト（`ScreenshotTests.testCornerTapArea…`・`…LargestText`）が Mac で確かめる
 final class ErgonomicsFollowupTests: XCTestCase {
 
-    private func source(_ path: String) throws -> String {
-        return try AppSources.text("Sources/JourneyPhoto/" + path)
-    }
-
     // MARK: - 5. 角の当たり
 
     /// 左上の物は、見た目の右下の角を残して左と上へ伸ばす（内側＝右・下の隣の物へは伸ばさない）
@@ -80,12 +76,12 @@ final class ErgonomicsFollowupTests: XCTestCase {
             ("Features/Trips/OfflineTripView.swift", ".cornerTapArea(.topTrailing)", 1),
         ]
         for item in expected {
-            let code = try source(item.file)
+            let code = try AppSources.text("Sources/JourneyPhoto/" + item.file)
             XCTAssertEqual(code.components(separatedBy: item.corner).count - 1, item.count,
                            "\(item.file) の角の物が共通の当たり（\(item.corner)）を使っていない")
         }
         // 写真を大きく見るの × は、前の円の当たり（44 の丸）に戻らない
-        let viewer = try source("Features/PhotoDetail/PhotoViewerView.swift")
+        let viewer = try AppSources.text("Sources/JourneyPhoto/Features/PhotoDetail/PhotoViewerView.swift")
         guard let close = viewer.range(of: "accessibilityIdentifier(\"viewer.close\")") else { return XCTFail("× が無い") }
         let before = viewer[viewer.index(close.lowerBound, offsetBy: -600)..<close.lowerBound]
         XCTAssertFalse(before.contains(".contentShape(Circle())"), "大きく見るの × が 44 の丸の当たりに戻っている")
@@ -95,13 +91,13 @@ final class ErgonomicsFollowupTests: XCTestCase {
 
     /// 自前の戻るは題を添えない（標準の戻ると同じ丸い矢印）。題を渡す口ごと無い
     func testUnsavedLeaveBackHasNoTitle() throws {
-        let guardCode = try source("Features/Common/UnsavedLeaveGuard.swift")
+        let guardCode = try AppSources.text("Sources/JourneyPhoto/Features/Common/UnsavedLeaveGuard.swift")
         XCTAssertFalse(guardCode.contains("backTitle: String"), "自前の戻るに題を添える口が戻っている")
         XCTAssertFalse(guardCode.contains("Text(backTitle)"), "自前の戻るに題を添えている")
         XCTAssertTrue(guardCode.contains(".accessibilityLabel(L(\"戻る\", \"Back\"))"), "戻るの読み上げが「戻る」でない")
         XCTAssertTrue(guardCode.contains("accessibilityIdentifier(\"unsavedLeave.back\")"))
         for file in ["Features/Trips/TripPlanDetailView.swift", "Features/Profile/ProfileEditView.swift"] {
-            XCTAssertFalse(try source(file).contains("backTitle:"), "\(file) が戻るに題を渡している")
+            XCTAssertFalse(try AppSources.text("Sources/JourneyPhoto/" + file).contains("backTitle:"), "\(file) が戻るに題を渡している")
         }
     }
 
@@ -133,7 +129,7 @@ final class ErgonomicsFollowupTests: XCTestCase {
 
     /// 切り替えは `WebTheme` の3つの値の1か所だけ。端末の「コントラストを上げる」（`accessibilityContrast == .high`）を読む
     func testWebThemeSwitchesOnIncreasedContrast() throws {
-        let theme = try source("Core/Design/WebTheme.swift")
+        let theme = try AppSources.text("Sources/JourneyPhoto/Core/Design/WebTheme.swift")
         XCTAssertTrue(theme.contains("static let text3 = contrastAware("), "text-3 が設定に付いてこない")
         XCTAssertTrue(theme.contains("static let hairline = contrastAware("), "髪線が設定に付いてこない")
         XCTAssertTrue(theme.contains("static let placeholder = contrastAware("), "見本の字が設定に付いてこない")
@@ -156,17 +152,17 @@ final class ErgonomicsFollowupTests: XCTestCase {
 
     /// 上限を外した所（ボタン・説明の字）に上限が戻っていない
     func testCapsAreRemovedFromButtonsAndExplanations() throws {
-        let story = try source("Features/Stories/StoryViewerView.swift")
+        let story = try AppSources.text("Sources/JourneyPhoto/Features/Stories/StoryViewerView.swift")
         XCTAssertFalse(story.contains(".dynamicTypeSize(...DynamicTypeSize.accessibility1)"),
                        "ストーリーの「…」のシート・削除の確認に上限が戻っている")
         XCTAssertTrue(story.contains("ScrollView { panel }"), "「…」のシートが入りきらない大きさで送れない")
         XCTAssertTrue(story.contains("ScrollView { card.padding(.vertical, JPSpace.m) }"), "削除の確認が入りきらない大きさで送れない")
 
-        let detail = try source("Features/PhotoDetail/PhotoDetailView.swift")
+        let detail = try AppSources.text("Sources/JourneyPhoto/Features/PhotoDetail/PhotoDetailView.swift")
         XCTAssertFalse(detail.contains(".dynamicTypeSize(...DynamicTypeSize.xxxLarge)"), "撮影情報の升に上限が戻っている")
         XCTAssertTrue(detail.contains("PhotoMetaLine.settingsRows(count: cells.count, accessibilitySize: accessibility)"))
 
-        let edit = try source("Features/Upload/PhotoEditView.swift")
+        let edit = try AppSources.text("Sources/JourneyPhoto/Features/Upload/PhotoEditView.swift")
         // 画面まるごとの上限（本文の VStack の後ろ）に戻っていない
         XCTAssertFalse(edit.contains(".padding(.top, 10)\n        }\n        .dynamicTypeSize(...Self.typeLimit)"),
                        "写真の編集の画面まるごとに上限が戻っている")
@@ -184,7 +180,7 @@ final class ErgonomicsFollowupTests: XCTestCase {
             ("Features/Stories/StoriesRow.swift", 1),        // 輪の名前
         ]
         for (file, count) in checks {
-            let code = try source(file)
+            let code = try AppSources.text("Sources/JourneyPhoto/" + file)
             XCTAssertGreaterThanOrEqual(code.components(separatedBy: lcv).count - 1, count,
                                         "\(file) の上限を残した押せる字に、長押しで大きく見せる仕組みが無い")
         }
@@ -198,7 +194,7 @@ final class ErgonomicsFollowupTests: XCTestCase {
         XCTAssertEqual(PassViewerTypeLimit.parse("xxxl"), .xxxLarge)
         XCTAssertNil(PassViewerTypeLimit.parse("huge"))
         XCTAssertNil(PassViewerTypeLimit.parse(nil))
-        let viewer = try source("Features/Pass/PassViewerView.swift")
+        let viewer = try AppSources.text("Sources/JourneyPhoto/Features/Pass/PassViewerView.swift")
         XCTAssertTrue(viewer.contains("static let typeLimit: DynamicTypeSize = PassViewerTypeLimit.value"))
     }
 }
