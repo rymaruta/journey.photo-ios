@@ -177,7 +177,7 @@ struct UserProfile: Decodable, Equatable, Identifiable {
         #if DEBUG
         // UI テストの見本の曲名と歌手名（`PreviewSession.songTitle`・入っている本人だけ）
         if userId == PreviewSession.userId, let preview = PreviewSession.songTitle {
-            return Photo.Song(title: preview.title, artist: preview.artist, artwork: song.artwork,
+            return Photo.Song(title: preview.title, artist: preview.artist ?? song.artist, artwork: song.artwork,
                               previewUrl: song.previewUrl, trackUrl: song.trackUrl, startSec: song.startSec)
         }
         #endif

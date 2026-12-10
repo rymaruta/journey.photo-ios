@@ -38,7 +38,9 @@ struct AppleMusicLink: View {
                 .foregroundStyle(ground == .photo ? WebTheme.foreground : WebTheme.accent)
                 .fixedSize()
                 .frame(minWidth: WebTheme.minTapTarget)
-                .contentShape(Rectangle().inset(by: -Self.verticalSlack))
+                // 当たりは上下だけ広げる（2026-12-10 確かめ役: 四方に広げると、左の曲の再生のボタンに
+                // 14pt 食い込んでいた）。左右は字の幅か 44 の枠のまま
+                .contentShape(VerticalSlackShape(slack: Self.verticalSlack))
             }
             .buttonStyle(.plain)
             // 写真やガラスの上は白の字に影（板: 写真の上の字は黒 60% の影）
@@ -47,5 +49,21 @@ struct AppleMusicLink: View {
             .accessibilityHint(L("Apple Music で曲を開きます", "Opens the song in Apple Music"))
             .accessibilityIdentifier("song.appleMusic")
         }
+    }
+}
+
+/// 上下だけを `slack` ずつ広げた当たりの形（左右は広げない）
+struct VerticalSlackShape: Shape {
+    var slack: CGFloat
+
+    /// 当たりの枠（画面を持たない計算・単体テスト用）
+    static func hitRect(_ rect: CGRect, slack: CGFloat) -> CGRect {
+        rect.insetBy(dx: 0, dy: -slack)
+    }
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.addRect(Self.hitRect(rect, slack: slack))
+        return path
     }
 }

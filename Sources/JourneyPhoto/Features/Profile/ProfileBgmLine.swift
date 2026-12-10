@@ -57,7 +57,8 @@ struct ProfileBgmLine: View {
     /// 進みの線とジャケットの間（黒地の 1pt）。線はジャケットの外 3pt（間 1＋線 2）まで出る
     nonisolated static let progressGap: CGFloat = 1
     /// ジャケットと曲名の間（板の曲の札の gap 12。進みの線がはみ出す 3pt の外に 9pt 残す）と、
-    /// 曲名と歌手名の段の間（板の曲の札の gap 2）
+    /// 曲名と歌手名の段の間（板の曲の札の gap 2）。
+    /// owner に見せた案 A の模型は 300px 幅に縮めた絵なので字と間が小さく見えるが、実寸は板の曲の札（曲名 15・歌手名 13・間 12）
     nonisolated static let artworkSpacing: CGFloat = JPSpace.s
     nonisolated static let textSpacing: CGFloat = 2
     /// 進みを読み直す間隔（秒）。ふだんは 0.1 秒、「動きを減らす」がオンなら 1 秒ごとに飛び飛び
@@ -76,8 +77,9 @@ struct ProfileBgmLine: View {
 
     var body: some View {
         if typeSize.isAccessibilitySize {
-            // 大きな文字: リンクは曲の下の行（右に寄せたまま）
-            VStack(alignment: .trailing, spacing: JPSpace.xs) {
+            // 大きな文字: リンクは曲の下の行（右に寄せたまま）。間はリンクの当たりの上の広げ幅と同じにして、
+            // 曲の再生のボタンと当たりを重ねない
+            VStack(alignment: .trailing, spacing: AppleMusicLink.verticalSlack) {
                 playButton
                 AppleMusicLink(song: song)
             }

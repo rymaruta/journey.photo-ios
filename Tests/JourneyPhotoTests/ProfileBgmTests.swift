@@ -29,6 +29,39 @@ final class ProfileBgmTests: XCTestCase {
         XCTAssertEqual(p.bgm?.title, "鳴る曲")
     }
 
+    /// 🔴 UI テストの長い曲名（`-JPPreviewSongTitle`・Debug だけ）は**入っている本人の曲にだけ**重ねる。
+    /// ほかの人の曲は元のまま。ジャケット・試聴・曲の URL・流し始めは元の曲のまま（2026-12-10）
+    func testPreviewSongTitleOnlyForSelf() throws {
+        let defaults = UserDefaults.standard
+        let keys = [PreviewSession.defaultsKey, PreviewSession.songTitleKey, PreviewSession.songArtistKey]
+        let old = keys.map { defaults.object(forKey: $0) }
+        addTeardownBlock {
+            for (key, value) in zip(keys, old) {
+                if let value { defaults.set(value, forKey: key) } else { defaults.removeObject(forKey: key) }
+            }
+        }
+        defaults.set("preview-me", forKey: PreviewSession.defaultsKey)
+        defaults.set("とても長い曲の名前", forKey: PreviewSession.songTitleKey)
+        defaults.set("長い歌手名", forKey: PreviewSession.songArtistKey)
+        let json = { (id: String) in """
+        {"userId":"\(id)","songs":[{"title":"元の曲","artist":"元の歌手","artwork":"https://is1-ssl.mzstatic.com/a.jpg",
+        "previewUrl":"https://audio.example/a.m4a","trackUrl":"https://music.apple.com/jp/song/1","startSec":12}]}
+        """ }
+        let mine = try XCTUnwrap(try profile(json("preview-me")).bgm)
+        XCTAssertEqual(mine.title, "とても長い曲の名前")
+        XCTAssertEqual(mine.artist, "長い歌手名")
+        XCTAssertEqual(mine.artwork, "https://is1-ssl.mzstatic.com/a.jpg")
+        XCTAssertEqual(mine.previewUrl, "https://audio.example/a.m4a")
+        XCTAssertEqual(mine.trackUrl, "https://music.apple.com/jp/song/1")
+        XCTAssertEqual(mine.startSec, 12)
+        let other = try XCTUnwrap(try profile(json("someone-else")).bgm)
+        XCTAssertEqual(other.title, "元の曲", "ほかの人の曲名が差し替わる")
+        XCTAssertEqual(other.artist, "元の歌手")
+        // 歌手名を入れなければ元の曲の歌手名のまま
+        defaults.removeObject(forKey: PreviewSession.songArtistKey)
+        XCTAssertEqual(try profile(json("preview-me")).bgm?.artist, "元の歌手")
+    }
+
     func testNoSongsMeansNoCard() throws {
         XCTAssertNil(try profile(#"{"userId":"u1"}"#).bgm)
         XCTAssertNil(try profile(#"{"userId":"u1","songs":[]}"#).bgm)
