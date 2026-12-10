@@ -528,7 +528,8 @@ struct SpineLettering: View {
     var body: some View {
         let marks = (book.isDevice ? 1 : 0) + (book.isPrivate ? 1 : 0)
         let title = TripBookshelf.spineTitle(book.spineText)
-        let titleFont = JPFont.fixedMincho(TripBookshelf.titleSize, for: title.joined())
+        // 書体は縦に置き換える前の元の字で決める（縦の字形は同梱の明朝に無い・`fontProbe`）
+        let titleFont = JPFont.fixedMincho(TripBookshelf.titleSize, for: TripBookshelf.fontProbe(title))
         let month = TripBookshelf.monthLetters(book.month)
         let kanji = month.count > 1
         ZStack(alignment: .top) {

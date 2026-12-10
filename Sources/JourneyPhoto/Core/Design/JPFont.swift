@@ -27,6 +27,7 @@ import CoreText
 /// 端末の明朝にする（`mincho(_:for:)`・`fixedMincho(_:for:)`）。
 ///
 /// ⚠️ **明朝は 18pt 未満に使わない。** 黒地の上の細い横画は小さいと潰れる。
+/// 例外: 旅の本棚の背の字（県名 15pt・月 12pt）は、owner が選んだ案A（2026-12-10）を取った（Bold を使う・`TripBookshelf`）
 enum JPFont {
 
     /// 見出しの明朝。`Info.plist` の `UIAppFonts` に載っている名前（PostScript 名）

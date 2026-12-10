@@ -68,9 +68,12 @@ final class TripBookshelfMotionTests: XCTestCase, TripShelfFixture {
         let spine = try XCTUnwrap(shelf.range(of: "struct BookSpine: View {"))
         XCTAssertTrue(String(shelf[spine.lowerBound...].prefix(1800)).contains(".shelfDrawingGroup()"), "背を1枚の絵にしていない")
         let wood = try source("Features/Trips/ShelfWood.swift")
-        for name in ["struct ShelfWall: View {", "struct ShelfFrame: View {"] {
-            XCTAssertTrue(try declaration(name, in: wood).contains(".shelfDrawingGroup()"), "\(name) の木と影を1枚の絵にしていない")
-        }
+        let wall = try declaration("struct ShelfWall: View {", in: wood)
+        XCTAssertEqual(wall.components(separatedBy: ".shelfDrawingGroup()").count - 1, 1, "枠と奥の板と影を段ごとに1枚の絵にしていない")
+        XCTAssertTrue(wall.contains("WoodGrainFill(horizontal: true)") && wall.contains("TripBookshelf.castOpacity"),
+                      "枠と影が同じ絵に入っていない")
+        XCTAssertFalse(wood.contains("struct ShelfFrame"), "枠を別の絵にしている（段ごとに絵が2枚になる）")
+        XCTAssertEqual(wood.components(separatedBy: ".shelfDrawingGroup()").count - 1, 1, "木の部品の描き置きが1つでない")
         XCTAssertEqual(stage.components(separatedBy: ".drawingGroup()").count - 1, 2, "表紙と見開きを1枚の絵にしていない")
         // 表紙と見開きは控えに在る絵を `Image(uiImage:)` で描くだけ
         let face = try XCTUnwrap(stage.range(of: "struct BookCoverFace: View {"))

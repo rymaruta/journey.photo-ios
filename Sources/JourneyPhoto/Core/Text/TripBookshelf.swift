@@ -177,6 +177,20 @@ enum TripBookshelf {
         return Array(chars.prefix(max(0, maxCharacters - 1))) + ["︙"]
     }
 
+    /// 書体が足りるかを確かめる字（背に出す字から、縦書きの字形と切った印の「︙」を除いた元の字）。
+    /// 同梱の明朝は縦書きの字形（︙ ︵ ︶ ﹁ ﹂ ︑ ︒ など）を持たないので、それで確かめると、長い題や括弧・読点を含む題だけ
+    /// 語ぜんぶが端末の明朝に落ち、段の中で書体が割れる（2026-12-10 確かめ役の指摘）。縦の字形は SwiftUI の1字ずつの補いに任せる
+    static func fontProbe(_ letters: [String]) -> String {
+        letters.map { letter in
+            String(String.UnicodeScalarView(letter.unicodeScalars.filter { !isVerticalForm($0) }))
+        }.joined()
+    }
+
+    /// 縦書きの字形（Vertical Forms U+FE10〜FE19、CJK Compatibility Forms U+FE30〜FE4F）
+    static func isVerticalForm(_ scalar: Unicode.Scalar) -> Bool {
+        (0xFE10...0xFE19).contains(scalar.value) || (0xFE30...0xFE4F).contains(scalar.value)
+    }
+
     /// 縦書きの1字。縦の形が字に在れば置き換え、無い字（長音の「ー」・波の「〜」・ダッシュ）は 90° 回して縦向きに描く
     static func spineGlyph(_ char: String) -> (text: String, rotated: Bool) {
         let vertical: [String: String] = ["…": "︙", "‥": "︰", "（": "︵", "）": "︶", "(": "︵", ")": "︶",

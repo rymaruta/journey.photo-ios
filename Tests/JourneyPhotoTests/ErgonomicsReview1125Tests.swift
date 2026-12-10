@@ -267,7 +267,7 @@ final class ErgonomicsReview1125Tests: XCTestCase {
         XCTAssertTrue(catcher.contains("recognizer.isEnabled = false\n            recognizer.isEnabled = true"), "押さえを取り消していない")
         XCTAssertTrue(catcher.contains("if other === host?.panGestureRecognizer { return true }"), "押さえている間に縦に送れない")
         XCTAssertTrue(catcher.contains("&& other !== host?.panGestureRecognizer"), "縦の送りを押さえの失敗まで待たせている")
-        // 浮いた背の縁は背の外側だけ（写真の上にかけない）。明るい壁の上なので墨（2026-12-08 写真集の棚）
+        // 浮いた背の縁は背の外側だけ（写真の上にかけない）。暗い木の上なので白（2026-12-10 ウォルナットの棚）
         let shelf = try source("Features/Trips/TripShelf.swift")
         XCTAssertTrue(shelf.contains(".strokeBorder(ProMarkColors.color(TripBookshelf.ringColor), lineWidth: CGFloat(TripBookshelf.ringWidth))\n                    .padding(-CGFloat(TripBookshelf.ringOutset))"),
                       "押した印の縁が背の上（写真の上）にかかる")

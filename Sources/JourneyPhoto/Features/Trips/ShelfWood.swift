@@ -5,9 +5,9 @@ import UIKit
 //
 // 前（2026-12-08）は灰白の壁と白い棚板。黒い画面になじむよう、上と左右の枠・奥の板・棚板をウォルナットの木にした。
 // 黒い画面の中でいちばん明るい所が写真の背になる。数と色は `TripBookshelf` の「木の棚」。
-// **枠と、奥の板と影は、それぞれ1枚の絵**（`drawingGroup`・背を押さえても描き直さない）。木目は小さな絵を1回だけ作って敷き詰める（`WoodGrain`）
+// **枠と奥の板と影は、段ごとに1枚の絵**（`drawingGroup` は1回・背を押さえても描き直さない）。木目は小さな絵を1回だけ作って敷き詰める（`WoodGrain`）
 
-/// 段の箱: 上と左右の木の枠、その中の奥の板と、並べた本、下に木の棚板
+/// 段の箱: 木の枠と奥の板（1枚の絵・`ShelfWall`）の中に本を並べ、下に木の棚板
 struct ShelfCase<Books: View>: View {
     /// 並べる背の大きさ（左から・板に落ちる影の場所）
     let spines: [CGSize]
@@ -20,31 +20,35 @@ struct ShelfCase<Books: View>: View {
                 ShelfWall(spines: spines)
                 books()
                     .padding(.horizontal, CGFloat(TripBookshelf.rowInset))
+                    .frame(maxWidth: .infinity, minHeight: CGFloat(TripBookshelf.wallHeight),
+                           maxHeight: CGFloat(TripBookshelf.wallHeight), alignment: .bottomLeading)
+                    .clipped()
+                    .padding(.horizontal, frame)
             }
-            .frame(maxWidth: .infinity, minHeight: CGFloat(TripBookshelf.wallHeight),
-                   maxHeight: CGFloat(TripBookshelf.wallHeight), alignment: .bottomLeading)
-            .clipped()
-            .padding(.top, frame)
-            .padding(.horizontal, frame)
-            .background { ShelfFrame() }
+            .frame(height: frame + CGFloat(TripBookshelf.wallHeight))
             ShelfPlank()
         }
         .padding(.horizontal, CGFloat(TripBookshelf.wallInset))
     }
 }
 
-/// 上と左右の木の枠（9pt）。上は横の木目、左右は縦の木目。光は左上から（枠は左が明るく右が暗い）。上の縁に 1pt の明かり。
-/// 押せない・読み上げない
-struct ShelfFrame: View {
+/// 木の枠と奥の板（**段ごとに1枚の絵**・`drawingGroup` は1回）。押せない・読み上げない。
+/// - 枠: 上と左右に 9pt。上は横の木目、左右は縦の木目。光は左上から（左が明るく右が暗い）。上の縁に 1pt の明かり
+/// - 奥の板: 濃い木に縦の木目。上の枠の下と左右の枠の際に陰。本の影は板に落とす（光は左上から）
+struct ShelfWall: View {
+    let spines: [CGSize]
+
     var body: some View {
         let frame = CGFloat(TripBookshelf.frameWidth)
         let colors = TripBookshelf.frameColors.map(ProMarkColors.color)
         ZStack(alignment: .top) {
+            // 左右の枠（縦の木目）
             HStack(spacing: 0) {
                 side(colors)
                 Spacer(minLength: 0)
                 side(colors)
             }
+            // 上の枠（横の木目）
             ZStack {
                 LinearGradient(colors: colors, startPoint: .top, endPoint: .bottom)
                 WoodGrainFill(horizontal: true)
@@ -53,6 +57,11 @@ struct ShelfFrame: View {
             .overlay(alignment: .top) {
                 ProMarkColors.color(TripBookshelf.woodHighlight).opacity(TripBookshelf.woodHighlightOpacity).frame(height: 1)
             }
+            back
+                .frame(height: CGFloat(TripBookshelf.wallHeight))
+                .clipped()
+                .padding(.top, frame)
+                .padding(.horizontal, frame)
         }
         .clipShape(UnevenRoundedRectangle(topLeadingRadius: 3, bottomLeadingRadius: 0,
                                           bottomTrailingRadius: 0, topTrailingRadius: 3))
@@ -68,13 +77,9 @@ struct ShelfFrame: View {
         }
         .frame(width: CGFloat(TripBookshelf.frameWidth))
     }
-}
 
-/// 奥の板（濃い木に縦の木目）。上の枠の下と左右の枠の際に陰。本の影は板に落とす（光は左上から）。押せない・読み上げない
-struct ShelfWall: View {
-    let spines: [CGSize]
-
-    var body: some View {
+    /// 奥の板と、陰と、板に落ちる本の影
+    private var back: some View {
         ZStack(alignment: .bottomLeading) {
             LinearGradient(colors: [ProMarkColors.color(TripBookshelf.backTop), ProMarkColors.color(TripBookshelf.backBottom)],
                            startPoint: .top, endPoint: .bottom)
@@ -109,9 +114,6 @@ struct ShelfWall: View {
             }
             .padding(.horizontal, CGFloat(TripBookshelf.rowInset))
         }
-        .shelfDrawingGroup()
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
     }
 }
 
@@ -175,14 +177,10 @@ struct WoodGrainFill: View {
 /// 暗い筋は焦げ茶、明るい筋は白みの橙（写真は描かない）。棚の段の数だけ敷き詰めても、絵はこの2枚を使い回す
 @MainActor
 enum WoodGrain {
-    /// 作った回数（試験・2回のはず）
-    private(set) static var madeCount = 0
-
     static let vertical: UIImage = make(horizontal: false)
     static let horizontal: UIImage = make(horizontal: true)
 
     private static func make(horizontal: Bool) -> UIImage {
-        madeCount += 1
         let tile = TripBookshelf.grainTile
         let (columns, rows) = horizontal ? (tile.height, tile.width) : (tile.width, tile.height)
         let format = UIGraphicsImageRendererFormat()

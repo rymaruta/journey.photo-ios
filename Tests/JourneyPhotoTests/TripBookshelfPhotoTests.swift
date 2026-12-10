@@ -154,7 +154,7 @@ final class TripBookshelfPhotoTests: XCTestCase, TripShelfFixture {
     func testNoBrassOnTheShelf() throws {
         let shelf = try source("Features/Trips/TripShelf.swift") + source("Features/Trips/ShelfWood.swift")
         for name in ["struct BookSpine: View", "struct SpineSurface: View", "struct SpineLettering: View", "struct ShelfWall: View",
-                     "struct ShelfFrame: View", "struct ShelfPlank: View", "struct EmptyShelfCase: View",
+                     "struct ShelfPlank: View", "struct EmptyShelfCase: View",
                      "struct SpineLiftLook: ViewModifier", "struct BookHead: View"] {
             let start = try XCTUnwrap(shelf.range(of: name), name)
             let rest = shelf[start.upperBound...]
@@ -177,13 +177,33 @@ final class TripBookshelfPhotoTests: XCTestCase, TripShelfFixture {
         XCTAssertEqual(TripBookshelf.monthBottom, 12)
         let shelf = try source("Features/Trips/TripShelf.swift")
         let body = try declaration("struct SpineLettering: View {", in: shelf)
-        XCTAssertTrue(body.contains("JPFont.fixedMincho(TripBookshelf.titleSize, for: title.joined())"), "県名が明朝でない（語ぜんぶで書体を決めていない）")
+        XCTAssertTrue(body.contains("JPFont.fixedMincho(TripBookshelf.titleSize, for: TripBookshelf.fontProbe(title))"),
+                      "県名が明朝でない（元の字の語ぜんぶで書体を決めていない）")
         XCTAssertTrue(body.contains("JPFont.fixedMincho(TripBookshelf.monthSize, for: month.joined())"), "月が明朝でない")
         XCTAssertTrue(body.contains("TripBookshelf.monthLetters(book.month)"), "月が漢数字の縦並びでない")
         XCTAssertFalse(body.contains("monthRule") || body.contains("Color.white.opacity(0.85)"), "月の上に線が残っている")
         XCTAssertFalse(body.contains("HiraginoSans"), "背にゴシックが残っている")
         let stage = try source("Features/Trips/TripBookStage.swift")
         XCTAssertTrue(stage.contains("JPFont.display(18, relativeTo: .headline)"), "表紙と見開きの題が明朝でない")
+    }
+
+    /// 🔴 書体が足りるかは、縦に置き換える前の元の字で確かめる（同梱の明朝は縦書きの字形を持たない。
+    /// 縦の字形で確かめると、長い題や括弧・読点を含む題だけ端末の明朝に落ち、段の中で書体が割れる）
+    func testFontProbeHasNoVerticalForms() {
+        let usa = TripBookshelf.spineTitle("アメリカ合衆国")
+        XCTAssertEqual(usa.last, "︙", "7字の題が切れていない（前提）")
+        XCTAssertEqual(TripBookshelf.fontProbe(usa), "アメリカ合")
+        let bracket = TripBookshelf.spineTitle("（京都）、旅")
+        XCTAssertEqual(TripBookshelf.fontProbe(bracket), "（京都）、旅")
+        // 縦の字形に置き換えた後の字を渡しても、縦の字形は除く
+        let glyphs = bracket.map { TripBookshelf.spineGlyph($0).text }
+        XCTAssertTrue(glyphs.contains("︵") && glyphs.contains("︑"), "縦の字形に置き換わっていない（前提）")
+        let probe = TripBookshelf.fontProbe(glyphs)
+        XCTAssertEqual(probe, "京都旅")
+        for name in ["アメリカ合衆国", "（京都）", "北海道、旅。", "『旅』「秋」【冬】"] {
+            let checked = TripBookshelf.fontProbe(TripBookshelf.spineTitle(name)) + TripBookshelf.fontProbe(TripBookshelf.spineTitle(name).map { TripBookshelf.spineGlyph($0).text })
+            XCTAssertFalse(checked.unicodeScalars.contains(where: TripBookshelf.isVerticalForm), "「\(name)」で縦の字形を書体の確かめに渡している")
+        }
     }
 
     /// 🔴 背の月は漢数字（2026-12-10 owner・案A）。十・十一・十二は「十」「十一」「十二」（「一〇」にしない）。英語は数字だけ
