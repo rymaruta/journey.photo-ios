@@ -247,7 +247,7 @@ final class HomeTripCardMenuTests: XCTestCase {
     // MARK: - つながり（画面は Linux で描けないので、作りを読む）
 
     func testCardsAreWired() async throws {
-        let view = try source("Sources/JourneyPhoto/Features/Gallery/HomeTopCardView.swift")
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Gallery/HomeTopCardView.swift")
         XCTAssertTrue(view.contains("plans: HomeHiddenTrips.visible(plansOwner == auth.userId ? plans : [],"),
                       "出さない旅・消した旅を札に渡している")
         XCTAssertEqual(view.components(separatedBy: ".tripCardMenu(menuItems(for: plan)").count - 1, 2,
@@ -259,19 +259,14 @@ final class HomeTripCardMenuTests: XCTestCase {
         XCTAssertTrue(view.contains("if phase == .background { removal.commitNow() }"), "裏に回ったときに送らない")
         XCTAssertTrue(view.contains("if item.needsConfirm { confirmingEveryone = plan } else { remove(plan, item) }"))
 
-        let gallery = try source("Sources/JourneyPhoto/Features/Gallery/GalleryView.swift")
+        let gallery = try AppSources.text("Sources/JourneyPhoto/Features/Gallery/GalleryView.swift")
         XCTAssertTrue(gallery.contains(".overlay(alignment: .bottom) { TripRemovalBar(queue: TripPlanRemovalQueue.shared) }"),
                       "ホームの下に「元に戻す」が無い")
-        let list = try source("Sources/JourneyPhoto/Features/Trips/TripPlansView.swift")
+        let list = try AppSources.text("Sources/JourneyPhoto/Features/Trips/TripPlansView.swift")
         XCTAssertTrue(list.contains("model.plans.filter { !removal.removedIds.contains($0.planId) }"),
                       "元に戻すを待っているプランが一覧に出る")
-        let shots = try source("UITests/JourneyPhotoUITests/ScreenshotTests.swift")
+        let shots = try AppSources.text("UITests/JourneyPhotoUITests/ScreenshotTests.swift")
         XCTAssertTrue(shots.contains("10h-ホーム（旅行プランの札のメニュー）"), "メニューの画面写真が無い")
     }
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
-    }
 }

@@ -70,9 +70,7 @@ final class StoryArchiveDefaultTests: XCTestCase {
     /// 作る画面のつなぎ（画面は Linux で描けないので、ソースを見る）:
     /// 既定の値で始まり、開いたときにその人の値を読み、「誰に見せる？」で切り替えたときに書く
     func testComposerUsesThePreference() async throws {
-        let source = try String(contentsOf: URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift"), encoding: .utf8)
+        let source = try AppSources.text("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
         XCTAssertTrue(source.contains("@State private var keepInArchive = StoryArchivePreference.defaultValue"),
                       "作る画面が既定の値（オン）で始まっていない")
         XCTAssertFalse(source.contains("@State private var keepInArchive = false"), "毎回オフから始まる形に戻っている")

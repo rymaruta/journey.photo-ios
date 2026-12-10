@@ -8,17 +8,6 @@ import XCTest
 /// （`DesignFoundationTests` と同じやり方）。直しを戻すとどれかが落ちる
 final class ScreenStatesTests: XCTestCase {
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let text = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/" + path),
-                              encoding: .utf8)
-        // 注記（`//`）の中は数えない
-        return text.components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
-    }
-
     /// `from` から `to` までを切り出す
     private func slice(_ text: String, from: String, to: String,
                        file: StaticString = #filePath, line: UInt = #line) -> String {
@@ -89,15 +78,15 @@ final class ScreenStatesTests: XCTestCase {
             ("Features/Trips/TripPlanPickSheet.swift", "ErrorBanner(title: L(\"行きたい場所を読み込めませんでした\""),
         ]
         for (path, call) in expected {
-            XCTAssertTrue(try source(path).contains(call), "\(path) の見出しが「\(call)」でない")
+            XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/" + path).contains(call), "\(path) の見出しが「\(call)」でない")
         }
-        XCTAssertFalse(try source("Features/Trips/TripPlanDetailView.swift")
+        XCTAssertFalse(try AppSources.code("Sources/JourneyPhoto/Features/Trips/TripPlanDetailView.swift")
             .contains("ErrorBanner(message: L(\"プランが見つかりません\""))
     }
 
     /// マイページは見た目を変えない（owner）。空は印なし、失敗は前の形（三角・見出しは渡したときだけ）
     func testMyPageKeepsItsLook() throws {
-        let mine = try source("Features/Profile/MyPageView.swift")
+        let mine = try AppSources.code("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
         let empties = mine.components(separatedBy: "EmptyState(").dropFirst()
         XCTAssertEqual(empties.count, 4)
         for call in empties {
@@ -110,9 +99,9 @@ final class ScreenStatesTests: XCTestCase {
             XCTAssertTrue(args.contains("look: .classic"), "マイページの失敗が前の形でない: \(call.prefix(60))")
             XCTAssertFalse(args.hasPrefix("title:"), "マイページの失敗に見出しを足している")
         }
-        XCTAssertTrue(try source("Features/Trips/TripShelf.swift").contains("EmptyState(icon: nil, title: L(\"まだ旅はありません\""))
+        XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/Features/Trips/TripShelf.swift").contains("EmptyState(icon: nil, title: L(\"まだ旅はありません\""))
         // 前の形は三角・見出しは渡したときだけ
-        let states = try source("Features/Common/ErrorBanner.swift")
+        let states = try AppSources.code("Sources/JourneyPhoto/Features/Common/ErrorBanner.swift")
         let classic = slice(states, from: "case .classic:", to: "private var retryButton")
         assertInOrder(["Image(systemName: \"exclamationmark.triangle\")", ".font(.title2)", ".foregroundStyle(WebTheme.faint)",
                        "if let title { StateTitle(text: title) }", "StateMessage(text: message)"], in: classic, "前の形")
@@ -142,12 +131,12 @@ final class ScreenStatesTests: XCTestCase {
             ("Features/Search/PlaceSpotListView.swift", "EmptyState(icon: \"mappin\", title: L(\"まだ観光スポットがありません\""),
         ]
         for (path, call) in none {
-            XCTAssertTrue(try source(path).contains(call), "\(path) の空の印が「\(call)」でない")
+            XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/" + path).contains(call), "\(path) の空の印が「\(call)」でない")
         }
-        let light = try source("Features/Pro/LightForecastView.swift")
+        let light = try AppSources.code("Sources/JourneyPhoto/Features/Pro/LightForecastView.swift")
         XCTAssertEqual(light.components(separatedBy: "EmptyState(icon: nil, title: LightForecastText.failureTitle(failure)").count - 1, 2,
                        "光の予報の失敗に印が付いている")
-        XCTAssertEqual(try source("Features/Map/PhotoMapView.swift").components(separatedBy: "EmptyState(icon: \"mappin\"").count - 1, 3)
+        XCTAssertEqual(try AppSources.code("Sources/JourneyPhoto/Features/Map/PhotoMapView.swift").components(separatedBy: "EmptyState(icon: \"mappin\"").count - 1, 3)
     }
 
     /// 印は線画 44・#6E6E6E。失敗は丸に「!」、空は写真、電波なしは消えた電波
@@ -157,7 +146,7 @@ final class ScreenStatesTests: XCTestCase {
         XCTAssertEqual(JPStateIcon.failed, "exclamationmark.circle")
         XCTAssertEqual(JPStateIcon.empty, "photo")
         XCTAssertEqual(JPStateIcon.offline, "wifi.slash")
-        let states = try source("Features/Common/ErrorBanner.swift")
+        let states = try AppSources.code("Sources/JourneyPhoto/Features/Common/ErrorBanner.swift")
         // 空の印は既定で出る（呼び手が何もしなくても同じ形）
         XCTAssertTrue(states.contains("init(icon: String? = JPStateIcon.empty, title: String? = nil, message: String"))
     }
@@ -169,7 +158,7 @@ final class ScreenStatesTests: XCTestCase {
         XCTAssertEqual(JPStateBand.Kind.offline.symbol, JPStateIcon.offline)
         XCTAssertEqual(JPStateBand.Kind.partial.symbol, JPStateIcon.failed)
         XCTAssertEqual(JPStateBand.Kind.empty(symbol: "mappin").symbol, "mappin")
-        let states = try source("Features/Common/ErrorBanner.swift")
+        let states = try AppSources.code("Sources/JourneyPhoto/Features/Common/ErrorBanner.swift")
         let band = slice(states, from: "struct JPStateBand", to: "\nstruct JPLoadingState")
         assertInOrder(["Image(systemName: kind.symbol)", "Text(title)", ".font(JPFont.bodyEmphasis)",
                        "if let message {", ".font(JPFont.caption)",
@@ -184,7 +173,7 @@ final class ScreenStatesTests: XCTestCase {
 
     /// 骨格は中身と同じ形（格子・人の行・場所の行・札・コメント・アルバム・人のページの頭）
     func testSkeletonKindsMatchTheContent() throws {
-        let states = try source("Features/Common/ErrorBanner.swift")
+        let states = try AppSources.code("Sources/JourneyPhoto/Features/Common/ErrorBanner.swift")
         let loading = slice(states, from: "struct JPLoadingState", to: "\n}\n")
         for part in ["case .photoGrid(let count):", "case .personRows(let trailing):", "case .places:",
                      "case .cards(let width, let height):", "case .comments:", "case .albums:", "case .profile:",
@@ -198,14 +187,14 @@ final class ScreenStatesTests: XCTestCase {
 
     /// 電波が無くても一覧は消さず、上に帯。控えが1枚も無いときだけ中央の状態
     func testHomeKeepsPhotosWhenOffline() throws {
-        let home = try source("Features/Gallery/GalleryView.swift")
+        let home = try AppSources.code("Sources/JourneyPhoto/Features/Gallery/GalleryView.swift")
         let states = slice(home, from: "switch model.state {", to: ".webScreen()")
         assertInOrder(["case .failed(let message):", "if connectivity.isOffline {", "HomeOfflineState(",
                        "} else {", "ErrorBanner(message: message"], in: states, "読めなかった回")
         assertInOrder(["case .loaded(let photos):", "if connectivity.isOffline {", "HomeOfflineBand(", "feed(photos)"],
                       in: states, "前に見た写真の上に帯")
         XCTAssertTrue(home.contains(".onChange(of: connectivity.isOffline)"), "電波が戻っても読み直さない")
-        let parts = try source("Features/Gallery/HomeOfflineState.swift")
+        let parts = try AppSources.code("Sources/JourneyPhoto/Features/Gallery/HomeOfflineState.swift")
         XCTAssertTrue(parts.contains("JPStateBand(kind: .offline, title: JPStateBand.offlineTitle"))
         XCTAssertTrue(parts.contains("RetryButton(isBusy: isBusy, action: retry)"))
         XCTAssertTrue(parts.contains("JPStateIcon(symbol: JPStateIcon.offline)"))
@@ -220,7 +209,7 @@ final class ScreenStatesTests: XCTestCase {
         XCTAssertTrue(HomeReconnect.reloadOnLanding(pending: true, offline: false))
         XCTAssertFalse(HomeReconnect.reloadOnLanding(pending: true, offline: true))
         XCTAssertFalse(HomeReconnect.reloadOnLanding(pending: false, offline: false))
-        let home = try source("Features/Gallery/GalleryView.swift")
+        let home = try AppSources.code("Sources/JourneyPhoto/Features/Gallery/GalleryView.swift")
         let change = slice(home, from: ".onChange(of: connectivity.isOffline)", to: ".onChange(of: tabRouter.postSheetsClosed)")
         assertInOrder(["HomeReconnect.onConnectivityChange(offline: offline, isOnScreen: isOnScreen)",
                        "case .reloadNow:", "retryHome()", "case .reloadWhenBack: reloadAfterReconnect = true"],
@@ -232,11 +221,11 @@ final class ScreenStatesTests: XCTestCase {
 
     /// 電波なしの絵の口は Debug だけ。Release では必ず false、強制した回は見張りを始めない
     func testPreviewOfflineIsDebugOnly() throws {
-        let preview = try source("Core/Auth/PreviewSession.swift")
+        let preview = try AppSources.code("Sources/JourneyPhoto/Core/Auth/PreviewSession.swift")
         let forced = slice(preview, from: "static var forcesOffline: Bool {", to: "static var userId")
         assertInOrder(["#if DEBUG", "UserDefaults.standard.bool(forKey: offlineKey)", "#else", "return false", "#endif"],
                       in: forced, "電波なしの絵の口")
-        let connectivity = try source("Core/Networking/Connectivity.swift")
+        let connectivity = try AppSources.code("Sources/JourneyPhoto/Core/Networking/Connectivity.swift")
         let start = slice(connectivity, from: "func start() {", to: "deinit")
         assertInOrder(["started = true", "if PreviewSession.forcesOffline {", "isOffline = true", "return", "}",
                        "monitor.pathUpdateHandler"], in: start, "強制した回の戻り")
@@ -249,11 +238,11 @@ final class ScreenStatesTests: XCTestCase {
         XCTAssertEqual(TagPhotoGridMetrics.leadHeight, 300)
         XCTAssertEqual(TagPhotoGridMetrics.columnCount, 3)
         XCTAssertEqual(TagPhotoGridMetrics.spacing, 2)
-        let screen = try source("Features/Gallery/CollectionPhotosScreen.swift")
+        let screen = try AppSources.code("Sources/JourneyPhoto/Features/Gallery/CollectionPhotosScreen.swift")
         XCTAssertTrue(screen.contains("TagPhotoGrid(photos: list)"), "タグの写真が v2 の格子でない")
         XCTAssertFalse(screen.contains("PhotoGrid(photos: list, captionsLead: true)"), "2 列の強弱の組みに戻っている")
         XCTAssertTrue(screen.contains("JPLoadingState(kind: .photoGrid(count: 9))"), "読み込み中が格子の骨格でない")
-        let tag = slice(try source("Features/Common/TagPhotoGrid.swift"), from: "struct TagPhotoGrid",
+        let tag = slice(try AppSources.code("Sources/JourneyPhoto/Features/Common/TagPhotoGrid.swift"), from: "struct TagPhotoGrid",
                         to: "\nenum TagPhotoGridMetrics")
         assertInOrder([".frame(height: Self.leadHeight)", ".overlay(alignment: .bottom) { LeadCaption(photo: lead) }",
                        "count: Self.columnCount", "PhotoFrame(photo: photo, aspect: 1, corner: 0)"], in: tag, "先頭 → 格子")
@@ -263,7 +252,7 @@ final class ScreenStatesTests: XCTestCase {
 
     /// 探す: 場所の札の件数は読み込み中は骨格（札は写真のまま）・失敗は帯。電波が無いときは上に帯（札 #797）
     func testSearchStates() throws {
-        let search = try source("Features/Search/SearchView.swift")
+        let search = try AppSources.code("Sources/JourneyPhoto/Features/Search/SearchView.swift")
         let places = slice(search, from: "private var placesSection: some View {", to: "private func refreshRecentSpots(")
         assertInOrder(["counts: spotIndexLoad == .loading ? nil : placeCounts.prefectures", "loading: spotIndexLoad == .loading",
                        "if spotIndexLoad == .failed, !connectivity.isOffline {", "JPStateBand(kind: .partial"],
@@ -278,7 +267,7 @@ final class ScreenStatesTests: XCTestCase {
         XCTAssertEqual(MapPinSkeleton.size, 44)
         XCTAssertEqual(MapPinSkeleton.corner, 12)
         XCTAssertEqual(MapPinSkeleton.spots.count, 6)
-        let map = try source("Features/Map/PhotoMapView.swift")
+        let map = try AppSources.code("Sources/JourneyPhoto/Features/Map/PhotoMapView.swift")
         XCTAssertTrue(map.contains("if !model.loaded { MapPinSkeleton() }"), "地図の読み込み中の骨格が無い")
         let line = slice(map, from: "private var statusLine: some View", to: "/// 「無い」と「見つからない」を分ける")
         assertInOrder(["let choice = Self.stateBand(offline: connectivity.isOffline",
@@ -328,25 +317,25 @@ final class ScreenStatesTests: XCTestCase {
 
     /// 探す: 圏外で索引が読めなかった回は、場所の段の「読み込めませんでした」の帯を出さない（上の電波なしの帯と2本重ねない）
     func testSearchDoesNotStackTwoBands() throws {
-        let search = try source("Features/Search/SearchView.swift")
+        let search = try AppSources.code("Sources/JourneyPhoto/Features/Search/SearchView.swift")
         XCTAssertTrue(search.contains("if spotIndexLoad == .failed, !connectivity.isOffline {"))
     }
 
     /// 一覧の読み込み中は中身と同じ形（お知らせ・フォロー一覧・地図のリスト・コメント・アルバム）。回る輪を外す
     func testListsLoadInTheirOwnShape() throws {
-        let notes = try source("Features/Notifications/NotificationsView.swift")
+        let notes = try AppSources.code("Sources/JourneyPhoto/Features/Notifications/NotificationsView.swift")
         XCTAssertFalse(notes.contains("JPLoadingState(kind: .rows)"))
         XCTAssertTrue(notes.contains("JPLoadingState(kind: .personRows(trailing: .thumb))"))
-        let follow = try source("Features/Profile/FollowListView.swift")
+        let follow = try AppSources.code("Sources/JourneyPhoto/Features/Profile/FollowListView.swift")
         XCTAssertTrue(follow.contains("JPLoadingState(kind: .personRows(trailing: .pill))"))
-        let map = try source("Features/Map/PhotoMapView.swift")
+        let map = try AppSources.code("Sources/JourneyPhoto/Features/Map/PhotoMapView.swift")
         XCTAssertTrue(slice(map, from: "private var listArea: some View", to: "} else if sections.isEmpty {")
             .contains("JPLoadingState(kind: .places)"))
-        let albums = try source("Features/Albums/AlbumsView.swift")
+        let albums = try AppSources.code("Sources/JourneyPhoto/Features/Albums/AlbumsView.swift")
         let albumsBody = slice(albums, from: "var body: some View", to: ".navigationTitle(")
         XCTAssertFalse(albumsBody.contains("ProgressView()"), "アルバムの開き始めが回る輪のまま")
         XCTAssertTrue(albums.contains("JPLoadingState(kind: .albums)"))
-        let detail = try source("Features/PhotoDetail/PhotoDetailView.swift")
+        let detail = try AppSources.code("Sources/JourneyPhoto/Features/PhotoDetail/PhotoDetailView.swift")
         let comments = slice(detail, from: "private var commentSection: some View", to: "VStack(alignment: .leading, spacing: 0) {")
         assertInOrder(["if model.commentsUnavailable {", "JPStateBand(kind: .partial",
                        "JPLoadingState(kind: .comments)"], in: comments, "コメントの失敗と読み込み中")
@@ -356,7 +345,7 @@ final class ScreenStatesTests: XCTestCase {
 
     /// 人のページ: 開き始めは頭の骨格、空は見出し＋説明＋ボタン1つ。見出しは「公開された写真」、自分のページなら自分向け
     func testUserProfileStates() throws {
-        let user = try source("Features/Profile/UserProfileView.swift")
+        let user = try AppSources.code("Sources/JourneyPhoto/Features/Profile/UserProfileView.swift")
         assertInOrder(["if model.profile == nil && model.isLoading && model.errorMessage == nil {",
                        "JPLoadingState(kind: .profile)", "} else {", "header"], in: user, "頭の骨格")
         assertInOrder(["let empty = UserProfileEmpty(isSelf: userId == auth.userId)",
@@ -379,7 +368,7 @@ final class ScreenStatesTests: XCTestCase {
 
     /// いいねした写真: 一部だけは帯（写真を押し下げない）、読み込み中は格子 12、空はハートの印＋見出し＋一手
     func testFavoritesStates() throws {
-        let fav = try source("Features/Profile/FavoritesView.swift")
+        let fav = try AppSources.code("Sources/JourneyPhoto/Features/Profile/FavoritesView.swift")
         assertInOrder(["if screen.shown.partial {", "JPStateBand(kind: .partial", "Task { await load(force: true) }"],
                       in: fav, "一部だけの帯")
         XCTAssertFalse(fav.contains("いいねを読み込めませんでした。この端末に覚えているぶんだけ出しています"),

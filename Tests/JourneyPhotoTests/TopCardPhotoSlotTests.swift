@@ -16,10 +16,7 @@ final class TopCardPhotoSlotTests: XCTestCase {
 
     /// 札の面は写真を枠（`TopCardPhotoSlot`）に入れる。**写真に直に `.frame(maxHeight: .infinity)` を付ける形に戻すと落ちる**
     func testCardFacePutsPhotosInTheSlot() throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let face = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Features/Gallery/TopCardFace.swift"),
-                              encoding: .utf8)
+        let face = try AppSources.text("Sources/JourneyPhoto/Features/Gallery/TopCardFace.swift")
         guard let start = face.range(of: "private func cardPhoto("),
               let end = face.range(of: "private func cardFilm(", range: start.upperBound..<face.endIndex) else {
             return XCTFail("札の面に写真の段（cardPhoto）が無い")

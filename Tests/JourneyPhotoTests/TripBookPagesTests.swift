@@ -44,10 +44,7 @@ final class TripBookPagesTests: XCTestCase {
         XCTAssertNil(try decode("").aspectRatio, "寸法が無ければ枠を取らない（今の出し方）")
         XCTAssertNil(try decode(#","width":0,"height":1200"#).aspectRatio)
         XCTAssertNil(try decode(#","width":10000,"height":10"#).aspectRatio, "壊れた寸法では取らない")
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let source = try String(contentsOf: root.appendingPathComponent(
-            "Sources/JourneyPhoto/Features/Trips/TripBookView.swift"), encoding: .utf8)
+        let source = try AppSources.text("Sources/JourneyPhoto/Features/Trips/TripBookView.swift")
         XCTAssertTrue(source.contains("if let ratio = photo.aspectRatio"), "旅の本のページが枠を取っていない")
     }
 
@@ -58,16 +55,12 @@ final class TripBookPagesTests: XCTestCase {
     /// 🔴 **ページは `LazyVStack` に並べる。** 画面は Linux で描けないので、配線だけは文で確かめる
     /// （`VStack` に戻すと、一冊ぶんの元画像を開いた瞬間に全部読む）
     func testPagesUseALazyStack() throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let source = try String(contentsOf: root.appendingPathComponent(
-            "Sources/JourneyPhoto/Features/Trips/TripBookView.swift"), encoding: .utf8)
+        let source = try AppSources.text("Sources/JourneyPhoto/Features/Trips/TripBookView.swift")
         let start = try XCTUnwrap(source.range(of: "private var pages: some View {"))
         let body = source[start.upperBound...].prefix(400)
         XCTAssertTrue(body.contains("LazyVStack(alignment: .leading, spacing: 0)"), "ページは LazyVStack に並べる")
         XCTAssertTrue(body.contains("summary?.rows"), "行は平らにしたもの（`TripBookReading.summary` の `TripBook.pageRows`）を使う")
-        let reading = try String(contentsOf: root.appendingPathComponent(
-            "Sources/JourneyPhoto/Core/Text/TripBookReading.swift"), encoding: .utf8)
+        let reading = try AppSources.text("Sources/JourneyPhoto/Core/Text/TripBookReading.swift")
         XCTAssertTrue(reading.contains("rows: TripBook.pageRows(of: days)"))
     }
 }

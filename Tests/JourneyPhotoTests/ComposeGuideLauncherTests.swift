@@ -85,21 +85,15 @@ final class ComposeGuideLauncherTests: XCTestCase {
 
     // MARK: - 画面のつなぎ（画面の部品は Linux で動かせないので、ソースで縛る）
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
-    }
-
     /// 映像は撮れる範囲（3:4）の枠に切らずに敷く。撮る向きは端末の向き
     func testViewfinderMatchesThePhotoAndCaptureFollowsTheDevice() throws {
-        let camera = try source("Sources/JourneyPhoto/Features/Spots/ComposeCamera.swift")
+        let camera = try AppSources.text("Sources/JourneyPhoto/Features/Spots/ComposeCamera.swift")
         XCTAssertTrue(camera.contains("static let gravity: AVLayerVideoGravity = .resizeAspect\n"),
                       "映像を切り抜いて敷いている（線・作例が写真とずれる）")
         XCTAssertTrue(camera.contains("videoGravity = Self.gravity"))
         XCTAssertTrue(camera.contains("rotation.map { Double($0.videoRotationAngleForHorizonLevelCapture) }"), "撮る向きが端末の向きでない")
         XCTAssertFalse(camera.contains("isVideoRotationAngleSupported(90)"), "90° 決め打ちに戻っている")
-        let view = try source("Sources/JourneyPhoto/Features/Spots/ComposeGuideView.swift")
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Spots/ComposeGuideView.swift")
         XCTAssertTrue(view.contains("ComposeGuide.viewfinderSize(width:"), "映像の枠が 3:4 でない")
         // 重ね順: 映像 → 作例（overlay）→ 構図の線
         let preview = try XCTUnwrap(view.range(of: "CameraPreview(session: camera.session)"))
@@ -109,22 +103,22 @@ final class ComposeGuideLauncherTests: XCTestCase {
 
     /// 傾き（30 回/秒）で撮る画面全体を描き直さない。裏に回ったら傾きの見張りも止める
     func testLevelDoesNotRedrawTheWholeScreenAndStopsInBackground() throws {
-        let view = try source("Sources/JourneyPhoto/Features/Spots/ComposeGuideView.swift")
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Spots/ComposeGuideView.swift")
         XCTAssertTrue(view.contains("@State private var level = LevelMotion()"), "撮る画面が傾きを見張っている")
         XCTAssertFalse(view.contains("@StateObject private var level"), "撮る画面が傾きを見張っている")
         XCTAssertFalse(view.contains("level.degrees"), "撮る画面の本体が角度を読んでいる")
         let background = try XCTUnwrap(view.components(separatedBy: "} else if phase == .background {").dropFirst().first)
         XCTAssertTrue(background.prefix(300).contains("level.stop()"), "裏に回っても傾きの見張りが止まらない")
-        let overlay = try source("Sources/JourneyPhoto/Features/Spots/CompositionOverlay.swift")
+        let overlay = try AppSources.text("Sources/JourneyPhoto/Features/Spots/CompositionOverlay.swift")
         XCTAssertTrue(overlay.contains("@ObservedObject var level: LevelMotion"), "線の子の View が傾きを見ていない")
     }
 
     /// 写真の一覧の「構図」のマス（2026-11-18 案 B1。前は投稿のシートの4つ目）は、Pro の確かめを通らずに作例なしで開く
     /// （2026-10-17 判断: 全員無料）
     func testLibraryCompositionEntryOpensWithoutTheProCheck() throws {
-        let upload = try source("Sources/JourneyPhoto/Features/Upload/UploadView.swift")
+        let upload = try AppSources.text("Sources/JourneyPhoto/Features/Upload/UploadView.swift")
         XCTAssertTrue(upload.contains("{ chooseFlowEntry(.composition) }"))
-        let root = try source("Sources/JourneyPhoto/App/RootView.swift")
+        let root = try AppSources.text("Sources/JourneyPhoto/App/RootView.swift")
         XCTAssertTrue(root.contains("case .composition:"))
         XCTAssertTrue(root.contains("composeLauncher.open(make: { ComposeGuide.Launch(sample: nil, samples: []) })"),
                       "作例なしで、そのまま開いていない")
@@ -147,16 +141,14 @@ final class ComposeGuideLauncherTests: XCTestCase {
     /// 2026-10-17 判断（owner）: 全員無料。**開く前にサーバーへ何も聞かない**（プロフィールの `pro` を読まない）・
     /// Pro の案内も「つながりません」の知らせも出さない。入口（投稿のシート・撮影スポット）も同じ
     func testOpeningDoesNotAskTheServerOrShowThePaywall() throws {
-        let launcher = try source("Sources/JourneyPhoto/Features/Spots/ComposeGuideLauncher.swift")
-        let code = launcher.components(separatedBy: "\n").filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
+        let code = try AppSources.code("Sources/JourneyPhoto/Features/Spots/ComposeGuideLauncher.swift")
         for banned in ["myProfile", "isPro", "PaywallView", "showPaywall", "unreachable", "profiles", "StoreService",
                        "async"] {
             XCTAssertFalse(code.contains(banned), "開く流れに Pro の確かめ・問い合わせが戻っている: \(banned)")
         }
         XCTAssertTrue(code.contains("func open(make: () -> ComposeGuide.Launch) -> Outcome {"))
-        let root = try source("Sources/JourneyPhoto/App/RootView.swift")
-        let spot = try source("Sources/JourneyPhoto/Features/Spots/OfficialSpotView.swift")
+        let root = try AppSources.text("Sources/JourneyPhoto/App/RootView.swift")
+        let spot = try AppSources.text("Sources/JourneyPhoto/Features/Spots/OfficialSpotView.swift")
         for (name, text) in [("RootView", root), ("OfficialSpotView", spot)] {
             XCTAssertFalse(text.contains("ComposeGuidePresenter.request"), "\(name) が Pro の流れを通している")
             XCTAssertFalse(text.contains("composeLauncher.checking"), "\(name) が確かめ中の回転を待っている")

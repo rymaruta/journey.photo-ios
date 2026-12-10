@@ -200,10 +200,7 @@ final class SpotIndexParseOnceTests: XCTestCase {
 
     /// 🔴 索引の解析は `JSONDecoder` を1回だけ呼ぶ（前は版を読む復号と全体を読む復号の2回）
     func testDecodeFeedIndexParsesTheJSONOnce() throws {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent()
-        let text = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Services/OfficialSpotService.swift"),
-                              encoding: .utf8)
+        let text = try AppSources.text("Sources/JourneyPhoto/Services/OfficialSpotService.swift")
         let start = try XCTUnwrap(text.range(of: "static func decodeFeedIndex(_ data: Data) -> FeedIndexDecoding {"))
         let end = try XCTUnwrap(text.range(of: "static func isSafeKey(", range: start.upperBound..<text.endIndex))
         let body = String(text[start.upperBound..<end.lowerBound])

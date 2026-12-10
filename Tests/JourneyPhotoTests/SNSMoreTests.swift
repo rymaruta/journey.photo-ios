@@ -16,12 +16,6 @@ final class SNSMoreTests: XCTestCase {
         return try JSONDecoder.api.decode(Photo.self, from: Data("{\(fields.joined(separator: ","))}".utf8))
     }
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
-    }
-
     // MARK: - ④ おすすめの人
 
     /// 持ち主ごとに束ね、いちばん新しい投稿の順。写真は新しい順に3枚・数は全部・撮影地はいちばん新しい写真の
@@ -70,7 +64,7 @@ final class SNSMoreTests: XCTestCase {
     /// 札 #595: 「フォロー中」の札が無くなったので、**誰もフォローしていないログイン中の人には、1本の並びの中**
     /// （ひと回りと季節の段の後ろ）に「おすすめの人」を出す（並べる人がいれば）。フォローしたら頭へ送り、上の段にその人の写真
     func testFollowingNobodyShowsSuggestedPeopleInTheFeed() throws {
-        let gallery = try source("Sources/JourneyPhoto/Features/Gallery/GalleryView.swift")
+        let gallery = try AppSources.text("Sources/JourneyPhoto/Features/Gallery/GalleryView.swift")
         let start = try XCTUnwrap(gallery.range(of: "private func feedSection(_ rows: HomeFeedPageMemo.Rows, featured: [FeaturedGroups.Group]) -> some View {"))
         let body = String(gallery[start.upperBound...].prefix(4000))
         let shelf = try XCTUnwrap(body.range(of: "HomeSpotShelfView("))
@@ -142,8 +136,7 @@ final class SNSMoreTests: XCTestCase {
                      "Sources/JourneyPhoto/Features/Messages/DMSpotCard.swift",
                      "Sources/JourneyPhoto/Features/Upload/PostedShareCard.swift"]
         for file in files {
-            let text = try source(file)
-            for line in text.components(separatedBy: "\n") where !line.trimmingCharacters(in: .whitespaces).hasPrefix("//") {
+            for line in try AppSources.code(file).components(separatedBy: "\n") {
                 // 画面の文（L("…") と、文をつなぐ "…" の字）だけを見る
                 let code = line.components(separatedBy: "//").first ?? line
                 guard code.contains("\"") else { continue }
@@ -152,8 +145,8 @@ final class SNSMoreTests: XCTestCase {
                                "\(file): 新しい文は「観光スポット」: \(line)")
             }
         }
-        XCTAssertTrue(try source("Sources/JourneyPhoto/Features/Messages/DMSpotCard.swift").contains("HStack(spacing: 6) {\n                Text(DMSpotShare.kindLabel)"))
-        XCTAssertTrue(try source("Sources/JourneyPhoto/Features/Gallery/HomeSuggestedPeopleView.swift").contains("HStack(spacing: 8) {\n                                Text(SuggestedPeople.countLine(person))"))
+        XCTAssertTrue(try AppSources.text("Sources/JourneyPhoto/Features/Messages/DMSpotCard.swift").contains("HStack(spacing: 6) {\n                Text(DMSpotShare.kindLabel)"))
+        XCTAssertTrue(try AppSources.text("Sources/JourneyPhoto/Features/Gallery/HomeSuggestedPeopleView.swift").contains("HStack(spacing: 8) {\n                                Text(SuggestedPeople.countLine(person))"))
     }
 
     /// 撮影スポットの「送る」シートの行動: リンクをコピー（頁）とほかのアプリ（今までの ↑ と同じ文）。ストーリーは無し
@@ -170,14 +163,14 @@ final class SNSMoreTests: XCTestCase {
 
     /// 撮影スポットの頁の右上は、頁のある撮影スポットなら「送る」シート、下書きは今までの共有だけ（入口は増やさない）
     func testSpotPageShareOpensTheSendSheet() throws {
-        let view = try source("Sources/JourneyPhoto/Features/Spots/OfficialSpotView.swift")
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Spots/OfficialSpotView.swift")
         XCTAssertTrue(view.contains("if spotPageURL != nil {\n                        Button { Task { await openSendSheet() } }"))
         XCTAssertTrue(view.contains("DMSpotShare.send(service: environment.dm"))
         XCTAssertTrue(view.contains(".sheet(isPresented: $showSendSheet) { sendSheet }"))
-        let dm = try source("Sources/JourneyPhoto/Features/Messages/DMConversationView.swift")
+        let dm = try AppSources.text("Sources/JourneyPhoto/Features/Messages/DMConversationView.swift")
         XCTAssertTrue(dm.contains("DMSpotCard(slug: spotSlug, mine: message.mine,\n                                       fallback: DMSpotShare.link(in: message.text, siteBase: AppConfig.siteBaseURL)"),
                       "届いた頁のリンクは札にする・札が作れなければ拾ったリンクだけを出す")
-        let card = try source("Sources/JourneyPhoto/Features/Messages/DMSpotCard.swift")
+        let card = try AppSources.text("Sources/JourneyPhoto/Features/Messages/DMSpotCard.swift")
         XCTAssertTrue(card.contains(".accessibilityAddTraits(.isButton)\n            .accessibilityHint(L(\"観光スポットのページを開きます\""),
                       "札を畳んだあとにボタンの印が無い（読み上げ・UI テストで押せる物と分からない）")
     }
@@ -210,7 +203,7 @@ final class SNSMoreTests: XCTestCase {
         XCTAssertFalse(DMSpotShare.failureText(refused).contains("URL"))
         let other = DMService.Refused(status: 400, message: "x", code: "blockedByMe")
         XCTAssertEqual(DMSpotShare.failureText(other), other.errorDescription)
-        let view = try? source("Sources/JourneyPhoto/Features/Spots/OfficialSpotView.swift")
+        let view = try? AppSources.text("Sources/JourneyPhoto/Features/Spots/OfficialSpotView.swift")
         XCTAssertTrue(view?.contains("toasts.show(DMSpotShare.failureText(error), kind: .failure)") ?? false)
         XCTAssertTrue(view?.contains("DMPeopleFacesRow(people: faces,\n                                     dimmed: DMSpotShare.unreachablePeers(") ?? false,
                       "送れない相手の顔を薄くしていない")
@@ -238,11 +231,11 @@ final class SNSMoreTests: XCTestCase {
     /// 無いと、同じ模擬機で投稿を3回目からカードが出ず知らせだけになり、カードを待つ試験が落ちる。
     /// UI テストの鍵の名前がアプリの鍵（`PostedCardHabit.defaultsKey`）と同じかも見る
     func testUITestsResetPostedCardHabitWhereTheyPost() throws {
-        let critical = try source("UITests/JourneyPhotoUITests/CriticalFlowTests.swift")
+        let critical = try AppSources.text("UITests/JourneyPhotoUITests/CriticalFlowTests.swift")
         XCTAssertTrue(critical.contains("static let postedCardHabitKey = \"\(PostedCardHabit.defaultsKey)\""),
                       "UI テストの鍵の名前がアプリの鍵と違う")
         for file in ["CriticalFlowTests.swift", "ScreenshotTests.swift"] {
-            let text = try source("UITests/JourneyPhotoUITests/\(file)")
+            let text = try AppSources.text("UITests/JourneyPhotoUITests/\(file)")
             // 投稿の「投稿する」を押す試験ごとに、その試験の中で鍵を 0 にしているか
             for chunk in text.components(separatedBy: "    func test").dropFirst()
             where chunk.contains("\"upload.submit\"") {
@@ -268,13 +261,13 @@ final class SNSMoreTests: XCTestCase {
         toasts.show("x")
         XCTAssertNil(toasts.current?.actionTitle, "一手の無い知らせに一手を残さない")
         // 2026-11-18（案 B2）: 知らせは裏で送る係が出す（画面はもう閉じている）
-        let center = try source("Sources/JourneyPhoto/Core/Storage/PostUploadCenter.swift")
+        let center = try AppSources.text("Sources/JourneyPhoto/Core/Storage/PostUploadCenter.swift")
         XCTAssertTrue(center.contains("if let card = model.quietPostedCard { PostedCardOffer.shared.offer(card, ownerId: job.ownerId) }"))
         XCTAssertTrue(center.contains("PostedCardOffer.shared.present(card, currentUserId: self?.currentUserId?())"),
                       "知らせの「カードにする」が持ち主を確かめずに開く（札 #688）")
-        let root = try source("Sources/JourneyPhoto/App/RootView.swift")
+        let root = try AppSources.text("Sources/JourneyPhoto/App/RootView.swift")
         XCTAssertTrue(root.contains(".sheet(item: $postedCardOffer.presented) { card in\n                PostedShareCardSheet(card: card)"))
-        let sheet = try source("Sources/JourneyPhoto/Features/Common/SignatureShareCardSheet.swift")
+        let sheet = try AppSources.text("Sources/JourneyPhoto/Features/Common/SignatureShareCardSheet.swift")
         XCTAssertTrue(sheet.contains(".onDisappear { posted?.onFinish?(didShare) }"), "閉じたときに共有したかを覚えていない")
     }
 
@@ -286,9 +279,9 @@ final class SNSMoreTests: XCTestCase {
         XCTAssertEqual(MyProfileCache.shared.profile(for: "me-1")?.displayName, "あや")
         XCTAssertNil(MyProfileCache.shared.profile(for: "other"), "別の人の控えを使った")
         XCTAssertNil(MyProfileCache.shared.profile(for: nil))
-        let sheet = try source("Sources/JourneyPhoto/Features/Upload/PostedShareCard.swift")
+        let sheet = try AppSources.text("Sources/JourneyPhoto/Features/Upload/PostedShareCard.swift")
         XCTAssertTrue(sheet.contains("if let cached = MyProfileCache.shared.profile(for: auth.userId) {"))
-        let service = try source("Sources/JourneyPhoto/Services/ProfileService.swift")
+        let service = try AppSources.text("Sources/JourneyPhoto/Services/ProfileService.swift")
         XCTAssertTrue(service.contains("MyProfileCache.shared.remember(profile)\n        return profile"))
     }
 
@@ -297,11 +290,11 @@ final class SNSMoreTests: XCTestCase {
     /// 投稿画面の「SNS にも載せる」の行は無くした。カードは 2026-11-18（案 B2・owner 採用）から**知らせの「カードにする」から**
     /// （1.1.83 の「毎回画面いっぱいに出す」を置き換えた。画面は「投稿する」で閉じて裏で送る）
     func testUploadOffersTheCardFromTheNotice() throws {
-        let upload = try source("Sources/JourneyPhoto/Features/Upload/UploadView.swift")
+        let upload = try AppSources.text("Sources/JourneyPhoto/Features/Upload/UploadView.swift")
         XCTAssertFalse(upload.contains("threadsRow"), "切り替えの行は無くした")
         XCTAssertFalse(upload.contains("L(\"SNS にも載せる\""), "切り替えの言葉も残さない")
         XCTAssertFalse(upload.contains(".sheet(item: $model.postedCard"), "送ったあと共有カードを画面いっぱいに出している")
-        let center = try source("Sources/JourneyPhoto/Core/Storage/PostUploadCenter.swift")
+        let center = try AppSources.text("Sources/JourneyPhoto/Core/Storage/PostUploadCenter.swift")
         XCTAssertTrue(center.contains("model.showsCardSheet = { false }"), "裏で送る投稿でカードの画面を出す設定のまま")
     }
 
@@ -326,7 +319,7 @@ final class SNSMoreTests: XCTestCase {
     func testPostedCardSheetWording() throws {
         XCTAssertEqual(PostedShareCardText.eyebrow, L("投稿しました", "Posted"))
         XCTAssertEqual(PostedShareCardText.title, L("カードにして、ほかの SNS にも", "Turn it into a card for other social apps"))
-        let sheet = try source("Sources/JourneyPhoto/Features/Common/SignatureShareCardSheet.swift")
+        let sheet = try AppSources.text("Sources/JourneyPhoto/Features/Common/SignatureShareCardSheet.swift")
         XCTAssertTrue(sheet.contains("posted == nil ? L(\"この画像を共有\", \"Share this image\") : L(\"カードを共有\", \"Share card\")"))
         for id in ["postedCard.story", "postedCard.copyLink", "postedCard.close", "postedCard.header"] {
             XCTAssertTrue(sheet.contains("\"\(id)\""), id)

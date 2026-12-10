@@ -684,10 +684,7 @@ final class BadgeServiceTests: XCTestCase {
 final class ProMarkCenterTests: XCTestCase {
     func testProMarkIsNudgedToTheSealCenter() throws {
         XCTAssertEqual(ProMarkFit.sealCenterNudge, 0.03, accuracy: 1e-9)
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let text = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Features/Common/NameMarks.swift"),
-                              encoding: .utf8)
+        let text = try AppSources.text("Sources/JourneyPhoto/Features/Common/NameMarks.swift")
         XCTAssertTrue(text.contains("fit.nudge + ProMarkFit.sealCenterNudge"), "Pro の印が封印の中央へ下がっていない")
     }
 }

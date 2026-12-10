@@ -71,14 +71,10 @@ final class TripBookGroupHiddenTests: XCTestCase {
 
     /// 写真詳細の「削除」は消した印で付ける（非公開にする編集は付けない）
     func testDeletePathMarksDeleted() throws {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("Sources/JourneyPhoto")
-        let detail = try String(contentsOf: root.appendingPathComponent("Features/PhotoDetail/PhotoDetailView.swift"),
-                                encoding: .utf8)
+        let detail = try AppSources.text("Sources/JourneyPhoto/Features/PhotoDetail/PhotoDetailView.swift")
         XCTAssertTrue(detail.contains("hideGone(photoId, for: owner, environment: environment, deleted: true)"),
                       "削除で消した印を付けていない")
-        let edit = try String(contentsOf: root.appendingPathComponent("Features/Profile/EditPhotoView.swift"),
-                              encoding: .utf8)
+        let edit = try AppSources.text("Sources/JourneyPhoto/Features/Profile/EditPhotoView.swift")
         XCTAssertFalse(edit.contains("deleted: true"), "非公開にする編集で消した印を付けた")
     }
 }

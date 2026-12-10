@@ -357,10 +357,7 @@ final class KoyomiCardTests: XCTestCase {
 
     /// 共有画面は入切を写した中身で描き、入切を出す（画面は Linux で描けないので、作りを文字で見る）
     func testShareSheetDrawsWithTheDateChoice() throws {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent()
-        let sheet = try String(contentsOf: root.appendingPathComponent(
-            "Sources/JourneyPhoto/Features/Common/SignatureShareCardSheet.swift"), encoding: .utf8)
+        let sheet = try AppSources.text("Sources/JourneyPhoto/Features/Common/SignatureShareCardSheet.swift")
         XCTAssertTrue(sheet.contains("SignatureShareCardRenderer.render(photoData, credit: drawnCredit,"))
         XCTAssertFalse(sheet.contains("SignatureShareCardRenderer.render(photoData, credit: credit,"),
                        "入切を写さない中身で描いている")
@@ -433,10 +430,7 @@ final class KoyomiCardTests: XCTestCase {
 
     /// 日付の入切を替えたら、日付を描く型の見本を作り直す（作りを文字で見る）
     func testDateToggleRefreshesThumbnails() throws {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent()
-        let sheet = try String(contentsOf: root.appendingPathComponent(
-            "Sources/JourneyPhoto/Features/Common/SignatureShareCardSheet.swift"), encoding: .utf8)
+        let sheet = try AppSources.text("Sources/JourneyPhoto/Features/Common/SignatureShareCardSheet.swift")
         XCTAssertTrue(sheet.contains("where ShareCardDateChoice.drawsDate(option) {\n                    thumbnails.removeValue(forKey: option.rawValue)"))
         XCTAssertTrue(sheet.contains(".task(id: showsDate) {"))
     }

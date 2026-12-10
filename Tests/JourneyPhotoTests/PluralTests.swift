@@ -17,8 +17,6 @@ final class PluralTests: XCTestCase {
     /// 画面の英語の文が、数を直に「N medals」の形で書かず `Plural` を通すこと(戻すと落ちる)。
     /// 言語は端末で決まる(試験は日本語側を通る)ので、書いてある形を見る
     func testEnglishCountsGoThroughPlural() throws {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("Sources/JourneyPhoto")
         let files = [
             "Core/Text/TrunkInside.swift", "Core/Text/TrunkText.swift", "Features/Trunk/TrunkView.swift",
             "Features/Trunk/TrunkPartsBoxView.swift", "Features/Trunk/TrunkSpinViewer.swift", "Core/Text/PassBook.swift",
@@ -28,7 +26,7 @@ final class PluralTests: XCTestCase {
         let bad = [#"\) (medals|tickets|labels|coins|people|cards|trips|days|night photos|posts)[ ".]"#]
         var hits: [String] = []
         for file in files {
-            let text = try String(contentsOf: root.appendingPathComponent(file), encoding: .utf8)
+            let text = try AppSources.text("Sources/JourneyPhoto/" + file)
             for (i, line) in text.components(separatedBy: "\n").enumerated()
             where line.contains("L(\"") && line.range(of: bad[0], options: .regularExpression) != nil
                 && !line.contains("Plural.") {

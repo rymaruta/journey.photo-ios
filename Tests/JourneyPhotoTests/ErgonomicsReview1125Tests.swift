@@ -5,16 +5,6 @@ import XCTest
 /// 指の動き（引く・押さえてずらす）の本物は UI テスト（`ScreenshotTests`）と実機で見る
 final class ErgonomicsReview1125Tests: XCTestCase {
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let text = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/" + path), encoding: .utf8)
-        // 注記（`//`・`///`）の中は数えない
-        return text.components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
-    }
-
     // MARK: - 案 1: AI に頼むを下へ引いて閉じる
 
     /// 上に居て、下向きで、縦が横より大きいときだけ。字を打っている間は始めない（まずキーボードを下ろす）
@@ -31,7 +21,7 @@ final class ErgonomicsReview1125Tests: XCTestCase {
 
     /// 画面まるごとが指に付いて下がり（縮めない）、離すと閉じる。× と VoiceOver の「戻る」は残す
     func testAskScreenIsWiredToPullClose() throws {
-        let ask = try source("Features/Search/AskScreen.swift")
+        let ask = try AppSources.code("Sources/JourneyPhoto/Features/Search/AskScreen.swift")
         XCTAssertTrue(ask.contains("content: screen.background { WebTheme.background.ignoresSafeArea() })"),
                       "画面が指に付いて下がらない")
         XCTAssertTrue(ask.contains("PhotoDetailPull.askScreenStarts(dx: dx, dy: dy, atTop: atTop, typing: focused)"))
@@ -40,7 +30,7 @@ final class ErgonomicsReview1125Tests: XCTestCase {
         XCTAssertTrue(ask.contains(".background { pullCatcher }"), "引く指を受けていない")
         XCTAssertTrue(ask.contains("SheetCloseButton(action: close)"), "× を外した（押して済む道が無い）")
         XCTAssertTrue(ask.contains(".accessibilityAction(.escape) { close() }"), "VoiceOver の「戻る」で閉じない")
-        let follow = try source("Features/PhotoDetail/DetailPullCatcher.swift")
+        let follow = try AppSources.code("Sources/JourneyPhoto/Features/PhotoDetail/DetailPullCatcher.swift")
         XCTAssertTrue(follow.contains("case .screen:\n            content.offset(y: PhotoDetailPull.offset(dx: dx, dy: dy).y)"),
                       "画面まるごとが下へだけ動く形でない")
     }
@@ -74,7 +64,7 @@ final class ErgonomicsReview1125Tests: XCTestCase {
 
     /// 🔴 5つの窓（OK だけの `.alert`）を外し、下の帯（板の状態の帯 `JPStateBand`）に出す。ひとことを書く欄（入力）は窓のまま
     func testTripPlanFailuresUseBottomBandNotAlerts() throws {
-        let plan = try source("Features/Trips/TripPlanDetailView.swift")
+        let plan = try AppSources.code("Sources/JourneyPhoto/Features/Trips/TripPlanDetailView.swift")
         for title in ["保存できませんでした", "ひとことを入れられませんでした", "動かせませんでした", "共有できませんでした", "削除できませんでした"] {
             XCTAssertFalse(plan.contains(".alert(L(\"\(title)\""), "「\(title)」がまだ真ん中の窓")
         }
@@ -128,7 +118,7 @@ final class ErgonomicsReview1125Tests: XCTestCase {
     /// 🔴 背はボタンにしない（押した背に指が縛られ、ずらせない）。段の指の部品が開く。押した時・棚に戻った時の振動を外し、
     /// 開き切った時の振動は残す。前の直し（BookMemo・SpineLook・背は stage を見張らない）はそのまま
     func testShelfUsesSlideCatcherAndTrimsHaptics() throws {
-        let shelf = try source("Features/Trips/TripShelf.swift")
+        let shelf = try AppSources.code("Sources/JourneyPhoto/Features/Trips/TripShelf.swift")
         XCTAssertFalse(shelf.contains("SpineButtonStyle"), "押した瞬間に鳴るボタンの形が残っている")
         XCTAssertFalse(shelf.contains(".sensoryFeedback(.impact(weight: .light), trigger: returned)"), "棚に戻った時に鳴る")
         XCTAssertTrue(shelf.contains("SpineSlideCatcher("), "段の指の部品が無い")
@@ -139,9 +129,9 @@ final class ErgonomicsReview1125Tests: XCTestCase {
         XCTAssertTrue(shelf.contains(".accessibilityAction { openBook(book) }"), "読み上げで開けない")
         XCTAssertTrue(shelf.contains(".contextMenu {"), "長押しで表紙を見る道を外した")
         XCTAssertTrue(shelf.contains("@StateObject private var lifter = SpineLifter()"), "浮きを棚の @State に置いた（ずらすたびに棚ぜんぶを作り直す）")
-        let stage = try source("Features/Trips/TripBookStage.swift")
+        let stage = try AppSources.code("Sources/JourneyPhoto/Features/Trips/TripBookStage.swift")
         XCTAssertTrue(stage.contains(".sensoryFeedback(.impact(flexibility: .soft), trigger: settled)"), "開き切った時の振動を外した")
-        let catcher = try source("Features/Trips/SpineSlideCatcher.swift")
+        let catcher = try AppSources.code("Sources/JourneyPhoto/Features/Trips/SpineSlideCatcher.swift")
         XCTAssertTrue(catcher.contains("tap.require(toFail: hold)"), "押さえて離した指を、もう1回の押しに数える")
         XCTAssertTrue(catcher.contains("gestureRecognizer === hold && other is UIPanGestureRecognizer && other.view === host"),
                       "押さえている間に縦の送り・札の横の払いが動く")
@@ -166,15 +156,15 @@ final class ErgonomicsReview1125Tests: XCTestCase {
 
     /// 🔴 欄は上の見出しから外し、下の差し込み（キーボードの上に乗る）へ。探すの body は再生器を見張らない
     func testSearchFieldMovedToBottom() throws {
-        let search = try source("Features/Search/SearchView.swift")
+        let search = try AppSources.code("Sources/JourneyPhoto/Features/Search/SearchView.swift")
         XCTAssertTrue(search.contains(".safeAreaInset(edge: .bottom, spacing: 0) {\n            SearchBottomField(content: searchField)"),
                       "探すの欄が下に無い")
         XCTAssertEqual(search.components(separatedBy: "searchField\n").count - 1, 0, "上の見出しにも欄が残っている")
         XCTAssertFalse(search.contains("MiniPlayerPlacementStore"), "探すの重い body が再生器の置き場所を見張っている")
-        let bottom = try source("Features/Search/SearchBottomField.swift")
+        let bottom = try AppSources.code("Sources/JourneyPhoto/Features/Search/SearchBottomField.swift")
         XCTAssertTrue(bottom.contains("MiniPlayerPlacement.clearance(field: resting, player: placement.restingFrame)"))
         XCTAssertTrue(bottom.contains("toasts.keepClearAbove"), "知らせが欄に重なる")
-        let bar = try source("Features/Common/MiniPlayerBar.swift")
+        let bar = try AppSources.code("Sources/JourneyPhoto/Features/Common/MiniPlayerBar.swift")
         XCTAssertTrue(bar.contains(".onDisappear { placement.restingFrame = nil }"), "曲が止まっても欄が持ち上がったまま")
     }
 
@@ -184,15 +174,15 @@ final class ErgonomicsReview1125Tests: XCTestCase {
     /// 写真の無い所の印（決まった大きさの枠）と、丸の中の番号（24pt の丸）だけは今のまま
     func testAskAnswerTextFollowsDynamicType() throws {
         for file in ["Features/Search/AskAnswerParts.swift", "Features/Search/AskSpotCarousel.swift"] {
-            let text = try source(file)
+            let text = try AppSources.code("Sources/JourneyPhoto/" + file)
             let fixed = text.components(separatedBy: "\n").filter { $0.contains(".font(.system(size:") }
             let allowed = fixed.filter { $0.contains(".font(.system(size: 22))") || $0.contains("size: 12, weight: .bold).monospacedDigit()") }
             XCTAssertEqual(fixed.count, allowed.count, "\(file) に設定に合わせない字が残っている: \(fixed)")
         }
-        let parts = try source("Features/Search/AskAnswerParts.swift")
+        let parts = try AppSources.code("Sources/JourneyPhoto/Features/Search/AskAnswerParts.swift")
         XCTAssertTrue(parts.contains("Text(act.label)\n                        .jpSystemFont(15, weight: .semibold, relativeTo: .subheadline)"),
                       "答えの主ボタンの字が大きくならない")
-        let carousel = try source("Features/Search/AskSpotCarousel.swift")
+        let carousel = try AppSources.code("Sources/JourneyPhoto/Features/Search/AskSpotCarousel.swift")
         XCTAssertTrue(carousel.contains("Text(L(\"電波が届かないので AI に聞けません\", \"No signal, so AI isn't available\"))\n                    .jpSystemFont(13, weight: .semibold, relativeTo: .footnote)"),
                       "電波が無い時の帯の字が大きくならない")
     }
@@ -204,7 +194,7 @@ final class ErgonomicsReview1125Tests: XCTestCase {
         XCTAssertEqual(JPGlassLook.look(reduceTransparency: true), .opaque)
         XCTAssertEqual(JPGlassLook.look(reduceTransparency: false), .seeThrough)
         XCTAssertEqual(JPGlassLook.tint, 0.55, "板のガラスの黒を変えた")
-        let glass = try source("Core/Design/Glass.swift")
+        let glass = try AppSources.code("Sources/JourneyPhoto/Core/Design/Glass.swift")
         XCTAssertTrue(glass.contains("@Environment(\\.accessibilityReduceTransparency) private var reduceTransparency"),
                       "「透明度を下げる」の設定を読んでいない")
         XCTAssertTrue(glass.contains("modifier(JPGlassFace(shape: shape, border: border))"))
@@ -224,7 +214,7 @@ final class ErgonomicsReview1125Tests: XCTestCase {
         XCTAssertEqual(runs, 1, "続けて押すと2回送る")
         XCTAssertTrue(retry.isEmpty)
         XCTAssertNil(TripPlanRetry().take(), "送り直さない失敗に直しがある")
-        let plan = try? source("Features/Trips/TripPlanDetailView.swift")
+        let plan = try? AppSources.code("Sources/JourneyPhoto/Features/Trips/TripPlanDetailView.swift")
         XCTAssertTrue(plan?.contains("let retry = failureRetry.take()\n                clearFailure()\n                retry?()") == true,
                       "帯の「もう一度」が1回だけ取り出す形でない")
     }
@@ -241,7 +231,7 @@ final class ErgonomicsReview1125Tests: XCTestCase {
         XCTAssertFalse(TripPlanFailure.showsTopRetry(failure: save))
         XCTAssertTrue(TripPlanFailure.showsTopRetry(failure: nil))
         XCTAssertTrue(TripPlanFailure.showsTopRetry(failure: TripPlanFailure(kind: .delete, detail: "")))
-        let plan = try source("Features/Trips/TripPlanDetailView.swift")
+        let plan = try AppSources.code("Sources/JourneyPhoto/Features/Trips/TripPlanDetailView.swift")
         XCTAssertTrue(plan.contains("if settled, failure?.isSettled(problemRemains: problem != nil, dirty: isDirty) == true { clearFailure() }"))
         XCTAssertTrue(plan.contains("} else if TripPlanFailure.showsTopRetry(failure: failure) {"), "「もう一度」が上と下の2か所に出る")
         // 保存し損ねた変更は残す: 失敗の道で日程を戻したり「保存せずに戻る」にしたりしない
@@ -261,14 +251,14 @@ final class ErgonomicsReview1125Tests: XCTestCase {
         XCTAssertTrue(TripBookshelf.handsToScroll(dy: -31))
         XCTAssertTrue(TripBookshelf.handsToScroll(dy: 31))
         XCTAssertFalse(TripBookshelf.handsToScroll(dy: 12), "横にずらす途中の小さな揺れで浮きが消える")
-        let catcher = try source("Features/Trips/SpineSlideCatcher.swift")
+        let catcher = try AppSources.code("Sources/JourneyPhoto/Features/Trips/SpineSlideCatcher.swift")
         XCTAssertTrue(catcher.contains("guard TripBookshelf.receivesTouch(scrollDecelerating: host?.isDecelerating == true) else {"))
         XCTAssertTrue(catcher.contains("if TripBookshelf.handsToScroll(dy: Double(recognizer.location(in: nil).y - holdStart.y)) {\n                    cancel(recognizer)\n                    return"))
         XCTAssertTrue(catcher.contains("recognizer.isEnabled = false\n            recognizer.isEnabled = true"), "押さえを取り消していない")
         XCTAssertTrue(catcher.contains("if other === host?.panGestureRecognizer { return true }"), "押さえている間に縦に送れない")
         XCTAssertTrue(catcher.contains("&& other !== host?.panGestureRecognizer"), "縦の送りを押さえの失敗まで待たせている")
         // 浮いた背の縁は背の外側だけ（写真の上にかけない）。暗い木の上なので白（2026-12-10 ウォルナットの棚）
-        let shelf = try source("Features/Trips/TripShelf.swift")
+        let shelf = try AppSources.code("Sources/JourneyPhoto/Features/Trips/TripShelf.swift")
         XCTAssertTrue(shelf.contains(".strokeBorder(ProMarkColors.color(TripBookshelf.ringColor), lineWidth: CGFloat(TripBookshelf.ringWidth))\n                    .padding(-CGFloat(TripBookshelf.ringOutset))"),
                       "押した印の縁が背の上（写真の上）にかかる")
         XCTAssertGreaterThanOrEqual(TripBookshelf.ringOutset, TripBookshelf.ringWidth, "縁が背の外に収まらない")
@@ -276,10 +266,10 @@ final class ErgonomicsReview1125Tests: XCTestCase {
 
     /// AI に頼むを引いた所から下の画面が見える（器は透明・地は画面が塗る）。探すの欄は見出しのすぐ後に読まれる
     func testAskBackdropAndSearchReadOrder() throws {
-        let root = try source("App/RootView.swift")
+        let root = try AppSources.code("Sources/JourneyPhoto/App/RootView.swift")
         XCTAssertTrue(root.contains("AskScreen(engine: askEngine, prefill: askPrefill, onClose: { showAsk = false })\n                    .presentationBackground(Color.clear)"),
                       "引いている間に後ろが黒い")
-        let search = try source("Features/Search/SearchView.swift")
+        let search = try AppSources.code("Sources/JourneyPhoto/Features/Search/SearchView.swift")
         XCTAssertTrue(search.contains(".accessibilitySortPriority(SearchReadOrder.title)"))
         XCTAssertTrue(search.contains("SearchBottomField(content: searchField)\n                .accessibilitySortPriority(SearchReadOrder.field)"),
                       "探すの欄が読み上げで最後になる")
@@ -301,7 +291,7 @@ final class ErgonomicsReview1125Tests: XCTestCase {
         // 取り消した長い押しを「すぐ押して離した」に数え直さない
         XCTAssertTrue(TripBookshelf.tapOpens(pressedSeconds: 0.1))
         XCTAssertFalse(TripBookshelf.tapOpens(pressedSeconds: 1.2), "長押しのあと離した指で本が開く")
-        let catcher = try source("Features/Trips/SpineSlideCatcher.swift")
+        let catcher = try AppSources.code("Sources/JourneyPhoto/Features/Trips/SpineSlideCatcher.swift")
         XCTAssertFalse(catcher.contains("DispatchWorkItem"), "押さえを時計で取り消している（ずらし始めの指まで取り消す）")
         XCTAssertTrue(catcher.contains("let decided = TripBookshelf.pressOpens(pressedSeconds: held, travelled: travelled, holdBegan: true)"))
         XCTAssertTrue(catcher.contains("let opens = TripBookshelf.pressOpens(pressedSeconds: pressed, travelled: hold.travelled, holdBegan: false)"))
@@ -321,20 +311,20 @@ final class ErgonomicsReview1125Tests: XCTestCase {
         XCTAssertTrue(PhotoDetailPull.movedEnough(from: nil, to: 48))
         XCTAssertFalse(PhotoDetailPull.movedEnough(from: 48, to: 48.6), "離す瞬間の端数の揺れを動きに数えた")
         XCTAssertTrue(PhotoDetailPull.movedEnough(from: 48, to: 49))
-        let catcher = try source("Features/PhotoDetail/DetailPullCatcher.swift")
+        let catcher = try AppSources.code("Sources/JourneyPhoto/Features/PhotoDetail/DetailPullCatcher.swift")
         XCTAssertTrue(catcher.contains("if PhotoDetailPull.movedEnough(from: lastMoveY.map(Double.init), to: Double(move.y)) {"))
     }
 
     /// 探すの欄の読み上げの枠が、下のタブの裏まで伸びた地に広がらない（Mac の回 1796: 欄の下端が画面の下端 956 になった）
     func testSearchFieldAccessibilityFrameStaysOnField() throws {
-        let bottom = try source("Features/Search/SearchBottomField.swift")
+        let bottom = try AppSources.code("Sources/JourneyPhoto/Features/Search/SearchBottomField.swift")
         XCTAssertTrue(bottom.contains(".allowsHitTesting(false)\n                    .accessibilityHidden(true)"), "下の地が読み上げに出る")
         XCTAssertTrue(bottom.contains(".accessibilityElement(children: .contain)"), "入れ物が欄と1つに読まれる")
     }
 
     /// 探すの欄の当たりは 44 以上（字の欄の高さだけで決めない・Mac の回 1798 で 22）。枠のどこを押しても打てる
     func testSearchFieldHitAreaIsAtLeast44() throws {
-        let search = try source("Features/Search/SearchView.swift")
+        let search = try AppSources.code("Sources/JourneyPhoto/Features/Search/SearchView.swift")
         XCTAssertTrue(search.contains(".textFieldStyle(.plain)\n                .frame(maxWidth: .infinity, minHeight: WebTheme.minTapTarget)\n                .contentShape(Rectangle())"),
                       "探すの欄の当たりが字の高さのまま")
         XCTAssertTrue(search.contains(".onTapGesture { fieldFocused = true }\n        .jpSearchBoxFace()"), "枠の余白を押しても打てない")
@@ -356,7 +346,7 @@ final class ErgonomicsReview1125Tests: XCTestCase {
         XCTAssertFalse(TripBookshelf.holdBegins(elapsed: 0.4, travelled: 12), "送りの指で始まった")
         XCTAssertEqual(TripBookshelf.holdStep(elapsed: 0.1, travelled: 11), .fail)
         XCTAssertEqual(TripBookshelf.holdStep(elapsed: 0.1, travelled: 10), .wait)
-        let catcher = try source("Features/Trips/SpineSlideCatcher.swift")
+        let catcher = try AppSources.code("Sources/JourneyPhoto/Features/Trips/SpineSlideCatcher.swift")
         XCTAssertFalse(catcher.contains("UILongPressGestureRecognizer("), "始まらなかった長押しの部品に戻した")
         XCTAssertTrue(catcher.contains("override func canBePrevented(by preventingGestureRecognizer: UIGestureRecognizer) -> Bool { false }"),
                       "押さえがほかの身振りに止められる")

@@ -6,19 +6,9 @@ import XCTest
 /// `testMeasuresTrunk…`）が画素と数で見る。ここは作りが戻っていないかを見る
 final class TrunkPerfFixTests: XCTestCase {
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let text = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/" + path), encoding: .utf8)
-        // 注記（`//`・`///`）の中は数えない
-        return text.components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
-    }
-
     /// 2. 回す箱は、角度・絵が変わったときだけ描く（止まっている間に毎秒 60 コマ描かない）
     func testSpinBoxDrawsOnlyWhileMoving() throws {
-        let medal = try source("Features/Profile/MedalViewerView.swift")
+        let medal = try AppSources.code("Sources/JourneyPhoto/Features/Profile/MedalViewerView.swift")
         XCTAssertTrue(medal.contains("view.rendersContinuously = Self.rendersContinuously(for: shape)"))
         XCTAssertTrue(medal.contains("guard case .box = shape else { return true }\n        return PreviewSession.trunkDiag.contains(\"spincont\")"),
                       "箱が描き続ける作りに戻っている")
@@ -46,7 +36,7 @@ final class TrunkPerfFixTests: XCTestCase {
     /// 3. 回す箱の絵は、2 回目に開いたら使い回す。トランクの画面では先に作らない（2026-11-11 判断・先に作ると
     /// トランクの画面のメモリが +80MB だった）。トランクの画面から戻ったら手放す
     func testSpinTexturesAreKeptButNotPrewarmed() throws {
-        let spin = try source("Features/Trunk/TrunkSpinViewer.swift")
+        let spin = try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkSpinViewer.swift")
         XCTAssertTrue(spin.contains("if let kept = " + "TrunkTextures" + ".kept(key) {"), "2 回目に開いても絵を描き直している")
         XCTAssertTrue(spin.contains("if let textures, let boxFaces { " + "TrunkTextures" + ".keep(key, faces: textures, box: boxFaces) }"),
                       "描いた絵を取っておかない")
@@ -57,11 +47,11 @@ final class TrunkPerfFixTests: XCTestCase {
         let loaded = try XCTUnwrap(spin.range(of: "TrunkSpinDiskCache" + ".load(signature: $0)"))
         XCTAssertLessThan(opened.lowerBound, loaded.lowerBound, "札を取る前に端末の絵を読んでいる")
         XCTAssertFalse(spin.contains("func prewarm("), "回す画面の絵を先に作っている（メモリが戻らない）")
-        let trunk = try source("Features/Trunk/TrunkView.swift")
+        let trunk = try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkView.swift")
         XCTAssertFalse(trunk.contains(".prewarm("), "トランクの画面で回す画面の絵を先に作っている")
         XCTAssertTrue(trunk.contains("if !showSpin, !showStick, !showPaywall { " + "TrunkTextures" + ".forget() }"), "戻っても絵を手放さない")
         // 人のトランクの画面も同じく、離れたら手放す（2026-11-11 確かめ役の指摘）
-        let theirs = try source("Features/Trunk/TheirTrunkView.swift")
+        let theirs = try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TheirTrunkView.swift")
         XCTAssertTrue(theirs.contains("if !showSpin { " + "TrunkTextures" + ".forget() }"), "人のトランクから離れても絵を手放さない")
     }
 

@@ -48,10 +48,7 @@ final class UploadEditEntryTests: XCTestCase {
 
     /// 編集の入口は写真の札の「編集」1つ。帯の下のボタン（`upload.editButton`）を戻さない
     func testOnlyThumbTagOpensEditor() throws {
-        let url = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/JourneyPhoto/Features/Upload/UploadView.swift")
-        let upload = try String(contentsOf: url, encoding: .utf8)
+        let upload = try AppSources.text("Sources/JourneyPhoto/Features/Upload/UploadView.swift")
         XCTAssertFalse(upload.contains("\"upload.editButton\""), "帯の下の「色を編集」が戻った（入口が2つ重なる）")
         XCTAssertFalse(upload.contains("private var editButton"), "帯の下の「色を編集」が戻った")
         XCTAssertTrue(upload.contains("openEditor(item.id)"), "写真の札から編集を開けない")

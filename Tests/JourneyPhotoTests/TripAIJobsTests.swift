@@ -220,11 +220,9 @@ final class TripAIJobsTests: XCTestCase {
     }
 
     func testAccountDeletionRemovesUnseenDots() throws {
-        let source = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("Sources/JourneyPhoto/Core/Storage/AccountLocalData.swift"), encoding: .utf8)
+        let source = try AppSources.text("Sources/JourneyPhoto/Core/Storage/AccountLocalData.swift")
         XCTAssertTrue(source.contains("TripAIUnseen.removeData(for: userId, defaults: defaults)"))
-        let auth = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("Sources/JourneyPhoto/Core/Auth/AuthStore.swift"), encoding: .utf8)
+        let auth = try AppSources.text("Sources/JourneyPhoto/Core/Auth/AuthStore.swift")
         XCTAssertTrue(auth.contains("TripAIJobs.shared.signOut()"), "ログアウトと退会で止める")
     }
 
@@ -270,14 +268,10 @@ final class TripAIJobsTests: XCTestCase {
     // MARK: - 帯と画面の決まり（確かめ役の指摘 2026-11-15）
 
     func testBannerSitsBelowNavigationBarWithWhiteDotAndFailureSaidOnce() throws {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        func source(_ p: String) throws -> String {
-            try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/" + p), encoding: .utf8)
-        }
-        XCTAssertTrue(try source("App/RootView.swift").contains("TripAIBannerView().padding(.top, TripAIBannerLayout.belowNavigationBar)"),
+        XCTAssertTrue(try AppSources.text("Sources/JourneyPhoto/App/RootView.swift").contains("TripAIBannerView().padding(.top, TripAIBannerLayout.belowNavigationBar)"),
                       "帯が戻るのガラスの丸にかぶさる")
         XCTAssertGreaterThanOrEqual(TripAIBannerLayout.belowNavigationBar, 44)
-        let views = try source("Features/Trips/AI/TripAIViews.swift")
+        let views = try AppSources.text("Sources/JourneyPhoto/Features/Trips/AI/TripAIViews.swift")
         XCTAssertTrue(views.contains("Circle().fill(b.failed ? WebTheme.danger : WebTheme.foreground)"), "ガラスの上の点は白")
         XCTAssertTrue(views.contains("if !isFailed {"), "作れなかったときに同じ言葉を2回出す")
         XCTAssertTrue(views.contains("if job.state == .building, !job.saving {"), "保存に入ったら「やめる」を隠す")

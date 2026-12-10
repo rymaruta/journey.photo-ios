@@ -8,17 +8,6 @@ import XCTest
 /// ——字があるかだけを見ると、修飾子の入れ替えや呼び出しの削除で落ちない（2026-10-14 のレビュー）。
 final class DesignFoundationTests: XCTestCase {
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let text = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/" + path),
-                              encoding: .utf8)
-        // 注記（`//`）の中は数えない
-        return text.components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
-    }
-
     /// `struct <name>` から次の型の宣言までを切り出す（ほかの型の同じ字に当たらないように）
     private func declaration(_ name: String, in text: String,
                              file: StaticString = #filePath, line: UInt = #line) -> String {
@@ -108,7 +97,7 @@ final class DesignFoundationTests: XCTestCase {
     }
 
     func testFontAndEyebrowUseTheScale() throws {
-        let font = try source("Core/Design/JPFont.swift")
+        let font = try AppSources.code("Sources/JourneyPhoto/Core/Design/JPFont.swift")
         for name in ["JPTypeScale.display", "JPTypeScale.title1", "JPTypeScale.title2",
                      "JPTypeScale.stateTitle", "JPTypeScale.title3"] {
             XCTAssertTrue(font.contains("display(\(name)"), "見出しの \(name) を段から作っていない")
@@ -145,7 +134,7 @@ final class DesignFoundationTests: XCTestCase {
     }
 
     func testThemeUsesV2Values() throws {
-        let theme = try source("Core/Design/WebTheme.swift")
+        let theme = try AppSources.code("Sources/JourneyPhoto/Core/Design/WebTheme.swift")
         XCTAssertTrue(theme.contains("static let text2 = rgb(BrandPalette.text2)"))
         // 2026-11-14: ふだんは text-3 のまま、「コントラストを上げる」のときだけ text-2（`BrandPalette.IncreasedContrast`）
         XCTAssertTrue(theme.contains("static let text3 = contrastAware(normal: (BrandPalette.text3, 1),"))
@@ -159,12 +148,12 @@ final class DesignFoundationTests: XCTestCase {
     /// 🔴 **写真の上で使う灰は白の透過のまま**（2026-10-14 のレビュー）。不透明の灰にすると
     /// 明るい写真の上で沈む（白地＋黒 65% の影で 4.56 → 3.53）。黒地用の不透明の灰は `text2`・`text3`
     func testGraysOnPhotosStayTranslucent() throws {
-        let theme = try source("Core/Design/WebTheme.swift")
+        let theme = try AppSources.code("Sources/JourneyPhoto/Core/Design/WebTheme.swift")
         XCTAssertTrue(theme.contains("static let muted2 = Color.white.opacity(0.72)"), "muted2 が白の透過でない")
         XCTAssertTrue(theme.contains("static let faint = Color.white.opacity(0.6)"), "faint が白の透過でない")
         // 写真の上に字を置く画面は、不透明の灰・札の面を使わない
         for path in ["Features/Stories/StoryViewerView.swift", "Features/PhotoDetail/PhotoViewerView.swift"] {
-            let text = try source(path)
+            let text = try AppSources.code("Sources/JourneyPhoto/" + path)
             XCTAssertTrue(text.contains("WebTheme.muted2"), "\(path) の写真の上の字をたどれない")
             for opaque in ["WebTheme.text2", "WebTheme.text3", "WebTheme.card"] {
                 XCTAssertFalse(text.contains(opaque), "\(path) が写真の上で \(opaque) を使っている")
@@ -173,7 +162,7 @@ final class DesignFoundationTests: XCTestCase {
         // 写真の詳細は v2（2026-10-14・第3段）で題から下を写真の下の黒地に移した——黒地の部品は text2・text3 を使う。
         // 写真の上に残る部品（撮影地・撮影スポットの行・ページの点・コメントの欄）は
         // `PhotoScreensV2Tests.testPhotoFootIsWhiteOnly`・`testCommentSendIsWhiteCircle` が部品ごとに見張る
-        let detail = try source("Features/PhotoDetail/PhotoDetailView.swift")
+        let detail = try AppSources.code("Sources/JourneyPhoto/Features/PhotoDetail/PhotoDetailView.swift")
         XCTAssertTrue(detail.contains("WebTheme.muted2"), "写真の詳細の写真の上の字をたどれない")
         XCTAssertFalse(detail.contains("WebTheme.card"), "写真の詳細に札の面")
     }
@@ -181,11 +170,11 @@ final class DesignFoundationTests: XCTestCase {
     /// 札（#0E0E0F）はシート（#161617）より暗い。シートの上の札は地を渡して浮かせる
     func testCardsOnTheReportSheetStandOut() throws {
         XCTAssertLessThan(BrandPalette.luminance(BrandPalette.surface), BrandPalette.luminance(BrandPalette.surface2))
-        let sheet = try source("Features/Social/ReportSheet.swift")
+        let sheet = try AppSources.code("Sources/JourneyPhoto/Features/Social/ReportSheet.swift")
         XCTAssertTrue(sheet.contains("sheetBackground = WebTheme.sheet"), "通報のシートの地が v2 の surface-2 でない")
         XCTAssertFalse(sheet.contains("JPCard {"), "シートの上に既定の地の札がある（シートと同じ暗さで札に見えない）")
         XCTAssertEqual(sheet.components(separatedBy: "JPCard(fill: WebTheme.surface)").count - 1, 2)
-        let card = declaration("JPCard", in: try source("Core/Design/FormParts.swift"))
+        let card = declaration("JPCard", in: try AppSources.code("Sources/JourneyPhoto/Core/Design/FormParts.swift"))
         XCTAssertTrue(card.contains(".jpCardFace(fill: fill)"), "JPCard が札の地（jpCardFace）を通っていない")
     }
 
@@ -208,16 +197,16 @@ final class DesignFoundationTests: XCTestCase {
     }
 
     func testPillButtonUsesStyleMetrics() throws {
-        let parts = try source("Core/Design/FormParts.swift")
+        let parts = try AppSources.code("Sources/JourneyPhoto/Core/Design/FormParts.swift")
         XCTAssertTrue(parts.contains("Color.white.opacity(style.borderOpacity)"))
         XCTAssertFalse(parts.contains("minHeight: 52"), "v1 の 52 が残っている")
     }
 
     /// 同じ場所で主ボタン（50）と線のボタンが入れ替わる帯は、線のボタンも 50 にする（跳ねない）
     func testSwappedButtonsKeepOneHeight() throws {
-        let parts = try source("Core/Design/FormParts.swift")
+        let parts = try AppSources.code("Sources/JourneyPhoto/Core/Design/FormParts.swift")
         XCTAssertTrue(parts.contains("minHeight: height ?? style.height,"), "カプセルの高さが段から来ていない")
-        let pick = try source("Features/Trips/LibraryTripPickView.swift")
+        let pick = try AppSources.code("Sources/JourneyPhoto/Features/Trips/LibraryTripPickView.swift")
         assertInOrder(["if isLoading {", "jpPillButton(.outline, height: JPHeight.primaryButton)",
                        "} else {", ".jpPillButton(.primary)"], in: pick, "旅の記録に入れる帯")
     }
@@ -227,7 +216,7 @@ final class DesignFoundationTests: XCTestCase {
         XCTAssertEqual(OfficialSpotView.postButtonStyle(hasCover: true, hasLinked: false, postedHere: false), .primary)
         XCTAssertEqual(OfficialSpotView.postButtonStyle(hasCover: false, hasLinked: false, postedHere: false), .accent)
         XCTAssertEqual(OfficialSpotView.postButtonStyle(hasCover: true, hasLinked: true, postedHere: false), .outline)
-        XCTAssertTrue(try source("Features/Spots/OfficialSpotView.swift").contains(".main(onPhoto: hasCover)"))
+        XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/Features/Spots/OfficialSpotView.swift").contains(".main(onPhoto: hasCover)"))
     }
 
     // MARK: - 合図の部品
@@ -236,7 +225,7 @@ final class DesignFoundationTests: XCTestCase {
     func testCountBadge() throws {
         XCTAssertEqual(CountBadge.size, 20)
         XCTAssertEqual(CountBadge.horizontalPadding, 6)
-        let badge = declaration("CountBadge", in: try source("Features/Common/CountBadge.swift"))
+        let badge = declaration("CountBadge", in: try AppSources.code("Sources/JourneyPhoto/Features/Common/CountBadge.swift"))
         // 墨の字 → 真鍮の丸 → 外へ 2 広げて → 黒の丸（順が入れ替わると縁が内側に入る）
         assertInOrder([".foregroundStyle(WebTheme.accentText)",
                        ".frame(minWidth: Self.size, minHeight: Self.size)",
@@ -244,7 +233,7 @@ final class DesignFoundationTests: XCTestCase {
                        ".padding(JPStroke.emphasis)",
                        ".background(Color.black, in: Capsule())"], in: badge, "件数バッジ")
         // 地図の写真のピンと束が同じ部品を使う
-        let map = try source("Features/Map/PhotoMapView.swift")
+        let map = try AppSources.code("Sources/JourneyPhoto/Features/Map/PhotoMapView.swift")
         XCTAssertEqual(map.components(separatedBy: "CountBadge(count:").count - 1, 2)
     }
 
@@ -252,7 +241,7 @@ final class DesignFoundationTests: XCTestCase {
     func testEyebrowLine() throws {
         XCTAssertEqual(JPEyebrowLine.lineStartOpacity, 0.55)
         XCTAssertEqual(JPEyebrowLine.gap, 10)
-        let eyebrow = declaration("JPEyebrowLine", in: try source("Core/Design/EyebrowLine.swift"))
+        let eyebrow = declaration("JPEyebrowLine", in: try AppSources.code("Sources/JourneyPhoto/Core/Design/EyebrowLine.swift"))
         assertInOrder(["Text(eyebrow: text)", ".jpEyebrow()", ".foregroundStyle(WebTheme.accent)",
                        "LinearGradient(colors: [WebTheme.accent.opacity(Self.lineStartOpacity), WebTheme.accent.opacity(0)]",
                        ".frame(height: JPStroke.hairline)"], in: eyebrow, "眉ラベルの線")
@@ -283,23 +272,20 @@ final class DesignFoundationTests: XCTestCase {
 
         // 字を持つ眉は `Text(eyebrow:)` で字間を付ける（`jpEyebrow()` だけだと和文にも 0.14em がかかる）。
         // 切れ目ごとに字間を付けた `Text` をつなぐ（1つの `Text` のまま）
-        let font = try source("Core/Design/JPFont.swift")
+        let font = try AppSources.code("Sources/JourneyPhoto/Core/Design/JPFont.swift")
         XCTAssertTrue(font.contains("for run in JPTypeScale.eyebrowRuns(text) {"))
         XCTAssertTrue(font.contains("let piece = Text(run.text).tracking(CGFloat(run.tracking))"))
         XCTAssertTrue(font.contains("joined = joined.map { $0 + piece } ?? piece"))
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("Sources/JourneyPhoto")
-        let files = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil)!
-            .compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" }
+        let files = try AppSources.swiftFiles()
         var bare: [String] = []
         for file in files {
-            let lines = try String(contentsOf: file, encoding: .utf8).components(separatedBy: "\n")
+            let lines = file.text.components(separatedBy: "\n")
             for (i, line) in lines.enumerated()
             where line.range(of: #"Text\(L\("[^"]*[ぁ-んァ-ヶ一-龥]"#, options: .regularExpression) != nil
                 && !line.contains("Text(eyebrow:") {
                 // 同じ行か、続く2行に `.jpEyebrow()` があれば眉。和文の字を `Text(eyebrow:)` で包んでいない
                 let near = lines[i..<min(lines.count, i + 3)].joined(separator: "\n")
-                if near.contains(".jpEyebrow()") { bare.append("\(file.lastPathComponent):\(i + 1)") }
+                if near.contains(".jpEyebrow()") { bare.append("\(file.name):\(i + 1)") }
             }
         }
         XCTAssertEqual(bare, [], "和文の眉ラベルに英字の字間がかかっている")
@@ -315,7 +301,7 @@ final class DesignFoundationTests: XCTestCase {
 
     /// 空・失敗は同じ並び（明朝 20 の見出し → 15 の灰 → 一手）。空の一手は写真の無い画面の主ボタン
     func testStatesShareTheV2Layout() throws {
-        let states = try source("Features/Common/ErrorBanner.swift")
+        let states = try AppSources.code("Sources/JourneyPhoto/Features/Common/ErrorBanner.swift")
         // 2026-11-12（第2章）: 失敗は丸に「!」の印 → 見出し（必ず）→ 説明 → もう一度。空は印 → 見出し → 説明 → 一手
         assertInOrder(["StateLayout {", "JPStateIcon(symbol: JPStateIcon.failed)", "StateTitle(text: text.title)",
                        "StateMessage(text: text.message)", "RetryButton(isBusy: isBusy, action: retry)"],
@@ -360,7 +346,7 @@ final class DesignFoundationTests: XCTestCase {
                                                  "EmptyState(icon: \"mappin\", message: L(\"見つかりませんでした\""]),
         ]
         for (path, calls) in expected {
-            let text = try source(path)
+            let text = try AppSources.code("Sources/JourneyPhoto/" + path)
             for call in calls {
                 XCTAssertTrue(text.contains(call), "\(path) の「\(call)」が共通の部品を通っていない")
             }
@@ -369,7 +355,7 @@ final class DesignFoundationTests: XCTestCase {
 
     /// 地図が透けるガラスの札の中の「もう一度」は小さい札（線だけの 44 は見えにくく、隣の字が折り返す）
     func testRetryInsideTheMapCardIsCompact() throws {
-        let map = try source("Features/Map/PhotoMapView.swift")
+        let map = try AppSources.code("Sources/JourneyPhoto/Features/Map/PhotoMapView.swift")
         guard let start = map.range(of: "private func placePhotos(") else { return XCTFail("placePhotos が無い") }
         let tail = String(map[start.upperBound...])
         let body = String(tail[..<(tail.range(of: "\n    }\n")?.lowerBound ?? tail.endIndex)])
@@ -382,19 +368,15 @@ final class DesignFoundationTests: XCTestCase {
 /// 細いので他のと統一したい」）。数字に細い字（light・thin・ultraLight）を使わない
 final class NumberWeightUnifiedTests: XCTestCase {
     func testFiguresUseTheStatWeight() throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/JourneyPhoto")
-        let font = try String(contentsOf: root.appendingPathComponent("Core/Design/JPFont.swift"), encoding: .utf8)
+        let font = try AppSources.text("Sources/JourneyPhoto/Core/Design/JPFont.swift")
         XCTAssertTrue(font.contains("static let figureWeight: Font.Weight = .semibold"))
-        let files = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil)?
-            .compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" } ?? []
+        let files = try AppSources.swiftFiles()
         var offenders: [String] = []
         for file in files {
-            let text = try String(contentsOf: file, encoding: .utf8)
+            let text = file.text
             for line in text.components(separatedBy: "\n")
             where line.contains("JPFont.number(") && (line.contains(".light") || line.contains(".thin") || line.contains(".ultraLight")) {
-                offenders.append("\(file.lastPathComponent): \(line.trimmingCharacters(in: .whitespaces))")
+                offenders.append("\(file.name): \(line.trimmingCharacters(in: .whitespaces))")
             }
         }
         XCTAssertEqual(offenders, [], "細い数字が残っている")

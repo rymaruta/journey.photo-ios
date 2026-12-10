@@ -14,22 +14,19 @@ final class JapaneseSeparatorWordingTests: XCTestCase {
 
     /// `L("日本語", …)` の日本語の文と、その場所
     private func japaneseStrings() throws -> [(text: String, at: String)] {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("Sources/JourneyPhoto")
-        let files = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil)!
-            .compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" }
+        let files = try AppSources.swiftFiles()
         let literal = try NSRegularExpression(pattern: #"L\("((?:[^"\\]|\\.)*)""#)
         let kana = try NSRegularExpression(pattern: "[ぁ-んァ-ヶ一-龥]")
         var out: [(String, String)] = []
         for file in files {
-            let lines = try String(contentsOf: file, encoding: .utf8).components(separatedBy: "\n")
+            let lines = file.text.components(separatedBy: "\n")
             for (i, line) in lines.enumerated() where !line.trimmingCharacters(in: .whitespaces).hasPrefix("//") {
                 let ns = line as NSString
                 for match in literal.matches(in: line, range: NSRange(location: 0, length: ns.length)) {
                     let text = ns.substring(with: match.range(at: 1))
                     guard kana.firstMatch(in: text, range: NSRange(location: 0, length: (text as NSString).length)) != nil
                     else { continue }
-                    out.append((text, "\(file.lastPathComponent):\(i + 1)"))
+                    out.append((text, "\(file.name):\(i + 1)"))
                 }
             }
         }
@@ -88,9 +85,7 @@ final class JapaneseSeparatorWordingTests: XCTestCase {
 
     /// 投稿の撮影地の欄の例（ストアの画面写真で「高屋神社, 香川」と半角カンマだった）
     func testPlaceFieldExample() throws {
-        let field = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/JourneyPhoto/Features/Upload/PlaceSearchField.swift"), encoding: .utf8)
+        let field = try AppSources.text("Sources/JourneyPhoto/Features/Upload/PlaceSearchField.swift")
         XCTAssertTrue(field.contains(#"L("撮影地（例: 高屋神社、香川）""#))
     }
 }

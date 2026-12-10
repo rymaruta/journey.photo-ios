@@ -14,8 +14,6 @@ final class StoreDemoTests: XCTestCase {
 
     private let hosts = StoreDemo.Hosts(site: "journey-photo.com", api: "api.example.com",
                                         userAPI: "user.example.com", userAPIPath: "/prod")
-    private let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-        .deletingLastPathComponent()
 
     private func withDemo(_ on: Bool, _ body: () throws -> Void) rethrows {
         let d = UserDefaults.standard
@@ -187,14 +185,14 @@ final class StoreDemoTests: XCTestCase {
 
     /// 画像はアプリに入っている構図の作例写真だけ。場所の名前は、写真の出典に書かれた実際の場所と合うものだけ
     func testPhotosAreBundledAndPlacesMatchTheirSources() throws {
-        let data = try Data(contentsOf: root.appendingPathComponent("Tools/composition-examples/photo-sources.json"))
+        let data = try AppSources.data("Tools/composition-examples/photo-sources.json")
         let json = try XCTUnwrap(try JSONSerialization.jsonObject(with: data) as? [String: Any])
         let sources = try XCTUnwrap(json["photos"] as? [String: [String: Any]])
         for photo in StoreDemo.photos {
             let source = try XCTUnwrap(sources[photo.asset], "出典の無い写真: \(photo.asset)")
             let license = source["license"] as? String ?? ""
             XCTAssertEqual(license, "CC0", "クレジット不要と確かめていない許諾: \(photo.asset) \(license)")
-            let imageset = root.appendingPathComponent("Sources/JourneyPhoto/Assets.xcassets/composition-ai-\(photo.asset).imageset")
+            let imageset = AppSources.repoRoot.appendingPathComponent("Sources/JourneyPhoto/Assets.xcassets/composition-ai-\(photo.asset).imageset")
             XCTAssertTrue(FileManager.default.fileExists(atPath: imageset.path), "同梱されていない: \(photo.asset)")
             if let location = photo.location {
                 let subject = source["subject"] as? String ?? ""
@@ -288,14 +286,13 @@ final class StoreDemoTests: XCTestCase {
     /// 変えるのはデータだけ。画面（`Features`）が `StoreDemo` を見てよいのは、画像を読む道と見本の曲名だけ
     /// （出典の行・回数の帯を見本の間だけ隠す、のような見た目の分かれ道を作らない）
     func testScreensLookTheSameInDemo() throws {
-        let features = root.appendingPathComponent("Sources/JourneyPhoto/Features")
-        let files = try XCTUnwrap(FileManager.default.enumerator(atPath: features.path))
+        let files = try AppSources.swiftFiles().filter { $0.path.hasPrefix("Features/") }
         let allowed = ["StoreDemo.imageURL(", "StoreDemo.allowsImage(", "StoreDemo.guarded(", "StoreDemoImages",
                        "StoreDemo.localImageData(", "StoreDemo.songTitle"]
         var seen = 0
-        for case let path as String in files where path.hasSuffix(".swift") {
-            let text = try String(contentsOf: features.appendingPathComponent(path), encoding: .utf8)
-            for (i, line) in text.components(separatedBy: "\n").enumerated() {
+        for file in files {
+            let path = file.path
+            for (i, line) in file.text.components(separatedBy: "\n").enumerated() {
                 let code = line.trimmingCharacters(in: .whitespaces)
                 guard !code.hasPrefix("//"), line.contains("StoreDemo") else { continue }
                 seen += 1
@@ -308,13 +305,13 @@ final class StoreDemoTests: XCTestCase {
         }
         XCTAssertGreaterThan(seen, 5)
         // 出典の行と、AI に頼むの回数の1行は、見本の間も本物と同じに出す
-        let menu = try String(contentsOf: features.appendingPathComponent("Spots/OfficialSpotView.swift"), encoding: .utf8)
+        let menu = try AppSources.text("Sources/JourneyPhoto/Features/Spots/OfficialSpotView.swift")
         XCTAssertFalse(menu.contains(".hidden()\n                .accessibilityHidden(true)\n        } else {\n            linkedLabel"))
     }
 
     /// 作例の出典の頁は `photo-sources.json` の本当の頁（出典の行のリンク）
     func testSourcePagesAreTheRealPages() throws {
-        let data = try Data(contentsOf: root.appendingPathComponent("Tools/composition-examples/photo-sources.json"))
+        let data = try AppSources.data("Tools/composition-examples/photo-sources.json")
         let sources = try XCTUnwrap((try JSONSerialization.jsonObject(with: data) as? [String: Any])?["photos"] as? [String: [String: Any]])
         for spot in StoreDemo.spots {
             XCTAssertEqual(StoreDemo.sourcePages[spot.asset], sources[spot.asset]?["sourceURL"] as? String, spot.name)
@@ -326,7 +323,7 @@ final class StoreDemoTests: XCTestCase {
 
     /// 作例の作者は `photo-sources.json` の本当の作者（旅のオフラインの頁などに字が出ても正しい名前）
     func testSpotAuthorsAreTheRealAuthors() throws {
-        let data = try Data(contentsOf: root.appendingPathComponent("Tools/composition-examples/photo-sources.json"))
+        let data = try AppSources.data("Tools/composition-examples/photo-sources.json")
         let sources = try XCTUnwrap((try JSONSerialization.jsonObject(with: data) as? [String: Any])?["photos"] as? [String: [String: Any]])
         for spot in StoreDemo.spots {
             let author = try XCTUnwrap(sources[spot.asset]?["author"] as? String)
@@ -386,7 +383,7 @@ final class StoreDemoTests: XCTestCase {
             XCTAssertEqual(PreviewBackend.dmPeers[0].username, StoreDemo.dmPeer.username)
             XCTAssertEqual(PreviewBackend.dmPeers[0].id, "0b6f1c1e-1111-4aaa-8aaa-000000000001")
         }
-        let ui = try String(contentsOf: root.appendingPathComponent("UITests/JourneyPhotoUITests/ScreenshotTests.swift"), encoding: .utf8)
+        let ui = try AppSources.text("UITests/JourneyPhotoUITests/ScreenshotTests.swift")
         XCTAssertTrue(ui.contains("openThread(app, named: \"\(StoreDemo.dmPeer.name)\")"), "UI テストが見本の相手の名前で会話を開かない")
         let inbox = try XCTUnwrap(PreviewBackend.dmReply(method: "GET", parts: ["dm"], json: [:], me: me, now: Date(), demo: true))
         XCTAssertTrue(String(decoding: inbox.body, as: UTF8.self).contains(StoreDemo.dmFirstExcerpt))
@@ -397,11 +394,10 @@ final class StoreDemoTests: XCTestCase {
     /// **URLSession を設定から作るところは、どれも `StoreDemo.guarded` を通す**（`URLProtocol.registerClass` は
     /// `URLSession.shared` にしか効かない）。通さない所は、その上に例外の理由を書く
     func testEverySessionGoesThroughTheGuard() throws {
-        let sources = root.appendingPathComponent("Sources/JourneyPhoto")
-        let files = try XCTUnwrap(FileManager.default.enumerator(atPath: sources.path))
         var checked = 0
-        for case let path as String in files where path.hasSuffix(".swift") {
-            let lines = try String(contentsOf: sources.appendingPathComponent(path), encoding: .utf8).components(separatedBy: "\n")
+        for file in try AppSources.swiftFiles() {
+            let path = file.path
+            let lines = file.text.components(separatedBy: "\n")
             for (i, line) in lines.enumerated() where line.contains("URLSession(configuration:") && !line.trimmingCharacters(in: .whitespaces).hasPrefix("//") {
                 checked += 1
                 let above = lines[max(0, i - 3)..<i].joined(separator: "\n")
@@ -414,11 +410,10 @@ final class StoreDemoTests: XCTestCase {
 
     /// **`AsyncImage(url:)` に渡す URL は、どれも見本の見張りを通す**（`StoreDemo.imageURL`、`RemoteImage` は `allowsImage`）
     func testEveryAsyncImageGoesThroughTheGuard() throws {
-        let sources = root.appendingPathComponent("Sources/JourneyPhoto")
-        let files = try XCTUnwrap(FileManager.default.enumerator(atPath: sources.path))
         var checked = 0
-        for case let path as String in files where path.hasSuffix(".swift") {
-            let lines = try String(contentsOf: sources.appendingPathComponent(path), encoding: .utf8).components(separatedBy: "\n")
+        for file in try AppSources.swiftFiles() {
+            let path = file.path
+            let lines = file.text.components(separatedBy: "\n")
             for (i, line) in lines.enumerated() where line.contains("AsyncImage(url:") && !line.trimmingCharacters(in: .whitespaces).hasPrefix("//") {
                 checked += 1
                 let above = lines[max(0, i - 2)..<i].joined(separator: "\n")

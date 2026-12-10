@@ -5,19 +5,9 @@ import XCTest
 /// 地と窓と縁を大きい札と同じ決まりで使うこと・写真に手を加えないこと・字の下限を見張る
 final class PassMiniTicketTests: XCTestCase {
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let text = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/" + path), encoding: .utf8)
-        // 注記（`//`・`///`）の中は数えない
-        return text.components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
-    }
-
     /// `PassMiniTicket` の本体（次の struct まで）
     private func miniBody() throws -> String {
-        let cards = try source("Features/Pass/PassCards.swift")
+        let cards = try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassCards.swift")
         let start = try XCTUnwrap(cards.range(of: "struct PassMiniTicket"))
         let end = try XCTUnwrap(cards.range(of: "struct PassTicketSlot"))
         return String(cards[start.lowerBound..<end.lowerBound])
@@ -113,14 +103,14 @@ final class PassMiniTicketTests: XCTestCase {
 
     /// 帳の札とホームの束は同じ小さなきっぷ。地・窓・縁・後ろの光は大きい札と同じ部品で、区間は `miniRoute`
     func testSlotAndStackUseMiniTicket() throws {
-        let cards = try source("Features/Pass/PassCards.swift")
+        let cards = try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassCards.swift")
         let slot = try XCTUnwrap(cards.range(of: "struct PassTicketSlot"))
         let full = try XCTUnwrap(cards.range(of: "struct PassPhotoFullView"))
         let rest = String(cards[slot.lowerBound..<full.lowerBound])
         XCTAssertEqual(rest.components(separatedBy: "PassMiniTicket(face:").count - 1, 2, "帳の札か束が小さなきっぷを使っていない")
         XCTAssertFalse(rest.contains("RemoteImage("), "帳の札・束が写真を自分で描いている（窓の決まりを通らない）")
         XCTAssertFalse(rest.contains("PassTicketPunch"), "前の改札の穴が残っている")
-        XCTAssertTrue(try source("Features/Pass/PassHomeSlot.swift").contains("PassMiniStack(faces: cards.prefix(3).map { $0.face() }, compact: true)"),
+        XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassHomeSlot.swift").contains("PassMiniStack(faces: cards.prefix(3).map { $0.face() }, compact: true)"),
                       "ホームの束に券面が渡っていない（Pro の券面が束に出ない）")
 
         let mini = try miniBody()
@@ -138,7 +128,7 @@ final class PassMiniTicketTests: XCTestCase {
                       "PassLeatherMaterial", "PassPaperMaterial", "drawingGroup"] {
             XCTAssertFalse(mini.contains(heavy), "小さなきっぷに重い効果 \(heavy) がある")
         }
-        let faces = try source("Features/Pass/PassFaces.swift")
+        let faces = try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassFaces.swift")
         let ground = try XCTUnwrap(faces.range(of: "struct PassFaceGround"))
         let swatch = try XCTUnwrap(faces.range(of: "struct PassFaceSwatch"))
         let groundBody = String(faces[ground.lowerBound..<swatch.lowerBound])
@@ -184,13 +174,13 @@ final class PassMiniTicketTests: XCTestCase {
             XCTAssertEqual(PassMiniTicket.edgeKind(kind, showsName: false), .plain, "束で種類を縁の色と光だけで伝えている")
             XCTAssertEqual(PassMiniTicket.edgeKind(kind, showsName: true), kind, "帳の札が種類ごとの縁でない")
         }
-        let cards = try source("Features/Pass/PassCards.swift")
+        let cards = try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassCards.swift")
         let stack = try XCTUnwrap(cards.range(of: "struct PassMiniStack"))
         let full = try XCTUnwrap(cards.range(of: "struct PassPhotoFullView"))
         XCTAssertTrue(cards[stack.lowerBound..<full.lowerBound].contains("showsName: false"), "束に名前の行の判断が渡っていない")
         // 使われなくなった改札の穴は消した・空の枠の角は帳の札と同じ
         XCTAssertFalse(cards.contains("struct PassTicketPunch"))
-        let book = try source("Features/Pass/PassBookView.swift")
+        let book = try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassBookView.swift")
         XCTAssertTrue(book.contains("RoundedRectangle(cornerRadius: PassCardStyle.miniCorner)"), "空の枠の角が札とそろっていない")
         XCTAssertFalse(book.contains("RoundedRectangle(cornerRadius: 8)"))
     }
@@ -215,14 +205,14 @@ final class PassMiniTicketTests: XCTestCase {
 
     /// 読み上げ: 帳の札はボタンの名前「〇〇さんの乗車券」（2026-11-14 に呼び名をそろえた）・ホームの束は読まない（札のボタンが読む）
     func testSpokenLabelsUnchanged() throws {
-        let book = try source("Features/Pass/PassBookView.swift")
+        let book = try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassBookView.swift")
         XCTAssertTrue(book.contains("PassTicketSlot(content: content)"))
         XCTAssertTrue(book.contains(".accessibilityLabel(content.ticketTitle)"))
-        let cards = try source("Features/Pass/PassCards.swift")
+        let cards = try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassCards.swift")
         let stack = try XCTUnwrap(cards.range(of: "struct PassMiniStack"))
         let full = try XCTUnwrap(cards.range(of: "struct PassPhotoFullView"))
         XCTAssertTrue(cards[stack.lowerBound..<full.lowerBound].contains(".accessibilityHidden(true)"), "束を読み上げている")
-        let home = try source("Features/Pass/PassHomeSlot.swift")
+        let home = try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassHomeSlot.swift")
         XCTAssertTrue(home.contains(".accessibilityElement(children: .ignore)"))
         XCTAssertTrue(home.contains("今日届いた乗車券\\(cards.count)枚を見る"))
     }

@@ -8,12 +8,6 @@ import XCTest
 /// owner の好み（CLAUDE.md）が板より優先する所は、その旨をメッセージに書いてある。
 final class ProfileV2DesignTests: XCTestCase {
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/" + path), encoding: .utf8)
-    }
-
     private func slice(_ text: String, from start: String, to end: String) throws -> String {
         let lower = try XCTUnwrap(text.range(of: start), "「\(start)」が見つからない")
         let upper = try XCTUnwrap(text.range(of: end, range: lower.upperBound..<text.endIndex), "「\(end)」が見つからない")
@@ -66,12 +60,12 @@ final class ProfileV2DesignTests: XCTestCase {
         XCTAssertLessThan(first, 0.01, "入りが急")
 
         // マイページ・人のページは同じ部品（`ProfileCover`）で、掛けは共通の `ProfileCoverFade` だけ
-        let cover = try source("Features/Profile/ProfileCover.swift")
+        let cover = try AppSources.text("Sources/JourneyPhoto/Features/Profile/ProfileCover.swift")
         let band = try slice(cover, from: "private func band(", to: "struct ProfileCoverFade")
         XCTAssertTrue(band.contains("ProfileCoverFade()"), "カバーの掛けが共通の部品を使っていない")
         XCTAssertFalse(band.contains("LinearGradient("), "カバーに直書きの掛けが残っている")
         for path in ["Features/Profile/MyPageView.swift", "Features/Profile/UserProfileView.swift"] {
-            XCTAssertTrue(try source(path).contains("ProfileCover(url:"), "\(path) がカバーの共通の部品を使っていない")
+            XCTAssertTrue(try AppSources.text("Sources/JourneyPhoto/" + path).contains("ProfileCover(url:"), "\(path) がカバーの共通の部品を使っていない")
         }
     }
 
@@ -92,7 +86,7 @@ final class ProfileV2DesignTests: XCTestCase {
     // MARK: - 選んでいるタブは真鍮（owner の好み）
 
     func testProfileTabsSelectBrass() throws {
-        let bar = try source("Features/Profile/ProfileTabBar.swift")
+        let bar = try AppSources.text("Sources/JourneyPhoto/Features/Profile/ProfileTabBar.swift")
         XCTAssertTrue(bar.contains("selected ? WebTheme.accent : WebTheme.text3"), "選んでいる札の字が真鍮でない")
         // 2026-10-24: 下線は選んだ札にだけ1本描き、選び替えで滑らせる（`matchedGeometryEffect`）
         XCTAssertTrue(bar.contains("if selected {\n                        RoundedRectangle(cornerRadius: ProfileTabStyle.underlineRadius)\n                            .fill(WebTheme.accent)"),
@@ -105,7 +99,7 @@ final class ProfileV2DesignTests: XCTestCase {
         XCTAssertEqual(ProfileTab.posts.tabIdentifier, "profile.tab.posts", "画面写真の目印が変わった")
 
         // 2026-10-31（#426）: フォロー一覧もマイページと同じ札の部品（真鍮の字と下線は部品が持つ）
-        let follow = try source("Features/Profile/FollowListView.swift")
+        let follow = try AppSources.text("Sources/JourneyPhoto/Features/Profile/FollowListView.swift")
         XCTAssertTrue(follow.contains("ProfileTabSection(tabs: Kind.order, selection: selection,"), "フォロー一覧の切り替えが共通の札でない")
         XCTAssertFalse(follow.contains("WebTheme.foreground : WebTheme.muted2"), "v1 の白い選択に戻っている")
         XCTAssertEqual(FollowListView.Kind.order, [.followers, .following], "札の並びが板（フォロワー → フォロー中）と違う")
@@ -122,7 +116,7 @@ final class ProfileV2DesignTests: XCTestCase {
 
     func testGridsUseTheV2Grid() throws {
         for path in ["Features/Profile/MyPageView.swift", "Features/Profile/UserProfileView.swift"] {
-            let text = try source(path)
+            let text = try AppSources.text("Sources/JourneyPhoto/" + path)
             XCTAssertTrue(text.contains("private let columns = ProfileV2.gridItems"), path)
             XCTAssertTrue(text.contains("aspect: ProfileV2.gridAspect"), "\(path) の格子が縦長 4:5 でない")
             XCTAssertTrue(text.contains("spacing: ProfileV2.gridSpacing"), path)
@@ -132,23 +126,23 @@ final class ProfileV2DesignTests: XCTestCase {
 
     /// 数の札は同じ部品（数字は owner の好みの `statNumber`・名前は 12 の text-3）
     func testStatsShareOnePart() throws {
-        let parts = try source("Features/Profile/ProfileV2Parts.swift")
+        let parts = try AppSources.text("Sources/JourneyPhoto/Features/Profile/ProfileV2Parts.swift")
         let stat = try slice(parts, from: "struct ProfileStat", to: "struct ProfileOutlinePill")
         XCTAssertTrue(stat.contains(".font(JPFont.statNumber)"), "数字は owner の好み（2026-10-02）の SF semibold")
         XCTAssertTrue(stat.contains(".foregroundStyle(WebTheme.foreground)"), "数は白（合図ではない）")
         XCTAssertFalse(stat.contains("WebTheme.accent"), "数を真鍮にしない")
         XCTAssertTrue(stat.contains(".font(JPFont.caption)") && stat.contains("WebTheme.text3"))
 
-        let mine = try source("Features/Profile/MyPageView.swift")
+        let mine = try AppSources.text("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
         XCTAssertTrue(mine.contains("ProfileStat(value: value, label: label)"))
-        let user = try source("Features/Profile/UserProfileView.swift")
+        let user = try AppSources.text("Sources/JourneyPhoto/Features/Profile/UserProfileView.swift")
         let countText = try slice(user, from: "private func countText", to: "private static let countTapSlack")
         XCTAssertTrue(countText.contains("ProfileStat(value: item.value, label: item.label)"), "人のページの数が v1 の1行に戻っている")
     }
 
     /// 人のページのフォロー: 白の塗り（写真のある画面の主ボタン）／フォロー中は線＋▾（形で分ける）
     func testUserProfileFollowButtonShapes() throws {
-        let parts = try source("Features/Profile/ProfileV2Parts.swift")
+        let parts = try AppSources.text("Sources/JourneyPhoto/Features/Profile/ProfileV2Parts.swift")
         let label = try slice(parts, from: "struct ProfileFollowButtonLabel", to: "\n}\n")
         // 形は「メッセージ」と同じ修飾子（2026-11-10 に分けた）。フォローしていなければ塗り、フォロー中は線
         XCTAssertTrue(label.contains(".profileHeaderButton(filled: !isFollowing)"))
@@ -156,7 +150,7 @@ final class ProfileV2DesignTests: XCTestCase {
         XCTAssertTrue(shape.contains("filled ? WebTheme.accentBackground : Color.clear"))
         XCTAssertTrue(shape.contains("filled ? Color.clear : WebTheme.line"), "フォロー中の線が無い")
         XCTAssertTrue(label.contains("chevron.down"), "フォロー中の ▾ が無い（色だけで状態を言う）")
-        let user = try source("Features/Profile/UserProfileView.swift")
+        let user = try AppSources.text("Sources/JourneyPhoto/Features/Profile/UserProfileView.swift")
         XCTAssertTrue(user.contains("ProfileFollowButtonLabel(isFollowing: model.isFollowing)"))
         XCTAssertFalse(user.contains("FollowPill("), "v1 の札に戻っている")
         XCTAssertTrue(user.contains(".unfollowConfirmation(isPresented: $showUnfollowConfirm)"), "外す確認を落とした")
@@ -164,11 +158,11 @@ final class ProfileV2DesignTests: XCTestCase {
 
     /// 「プロフィールを編集」の縁は v2 の白 14%（v1 の 28% に戻さない）。目印は1つ
     func testEditButtonIsV2Outline() throws {
-        let parts = try source("Features/Profile/ProfileV2Parts.swift")
+        let parts = try AppSources.text("Sources/JourneyPhoto/Features/Profile/ProfileV2Parts.swift")
         let pill = try slice(parts, from: "struct ProfileOutlinePill", to: "struct ProfileFollowButtonLabel")
         XCTAssertTrue(pill.contains(".jpOutlineButton(.inline)"), "編集の線のボタンが土台の線の小ボタンでない")
         XCTAssertFalse(pill.contains("strokeBorder("), "線の小ボタンの縁を画面に書き直している")
-        let mine = try source("Features/Profile/MyPageView.swift")
+        let mine = try AppSources.text("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
         XCTAssertFalse(mine.contains("Color.white.opacity(0.28)"))
         XCTAssertEqual(mine.components(separatedBy: ".accessibilityIdentifier(\"mypage.edit\")").count - 1, 1,
                        "編集の目印は1か所")
@@ -177,7 +171,7 @@ final class ProfileV2DesignTests: XCTestCase {
     /// 🔴 マイページの見出し（2026-10-30 owner #415・案 ①②）: 数は**顔の右**、「編集」は**名前の段の右端**。
     /// カバーの有無で並びを割らない（以前は有無で編集の置き場が割れていた）
     func testMyPageHeaderPutsStatsBesideAvatarAndEditOnNameRow() throws {
-        let mine = try source("Features/Profile/MyPageView.swift")
+        let mine = try AppSources.text("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
         let header = try slice(mine, from: "private func header(_ profile: UserProfile)", to: "private func avatar(")
         // 顔の段: 顔 → 数（顔の下端にそろえる）
         // 切り出しの終わりは各段の閉じかっこ（段の外へ出したら見つからずに落ちる）
@@ -209,13 +203,13 @@ final class ProfileV2DesignTests: XCTestCase {
     /// 顔の右の狭い列でも、数と名前を1行に保つ（2 行に折れて「1234 / 5」にしない）。
     /// マイページの列だけ（人のページの `ProfileStat` には付けない）
     func testMyPageStatStaysOnOneLine() throws {
-        let mine = try source("Features/Profile/MyPageView.swift")
+        let mine = try AppSources.text("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
         let cell = try slice(mine, from: "private func statCell(", to: "private var travelSummary")
         XCTAssertTrue(cell.contains(".lineLimit(1)"), "数が2行に折れうる")
         XCTAssertTrue(cell.contains(".minimumScaleFactor(MyPageHeaderLayout.statMinimumScale)"), "狭い列で縮めない")
         XCTAssertGreaterThan(MyPageHeaderLayout.statMinimumScale, 0.5, "縮めすぎ")
         XCTAssertLessThan(MyPageHeaderLayout.statMinimumScale, 1, "縮めない値")
-        let parts = try source("Features/Profile/ProfileV2Parts.swift")
+        let parts = try AppSources.text("Sources/JourneyPhoto/Features/Profile/ProfileV2Parts.swift")
         let stat = try slice(parts, from: "struct ProfileStat", to: "struct ProfileOutlinePill")
         XCTAssertFalse(stat.contains("minimumScaleFactor"), "人のページの数まで縮めている")
     }
@@ -232,7 +226,7 @@ final class ProfileV2DesignTests: XCTestCase {
 
     /// 旅の記録の眉ラベルは土台の部品（同じ形を画面に書かない）
     func testTravelRecordUsesFoundationEyebrow() throws {
-        let view = try source("Features/Profile/TravelRecordView.swift")
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Profile/TravelRecordView.swift")
         XCTAssertTrue(view.contains("JPEyebrowLine(L(\"これまでの旅\""), "土台の JPEyebrowLine を使っていない")
         XCTAssertFalse(view.contains(".tracking(2)"), "眉ラベルを画面に書き直している")
         XCTAssertFalse(view.contains("LinearGradient(colors: [WebTheme.accent.opacity(0.6)"), "消える線を画面に書き直している")
@@ -241,7 +235,7 @@ final class ProfileV2DesignTests: XCTestCase {
 
     /// 行きたい場所: 外すのは真鍮の旗（いいねの白いハートと分ける）・名前は明朝の下限 18
     func testWishlistRowsUseBrassFlag() throws {
-        let mine = try source("Features/Profile/MyPageView.swift")
+        let mine = try AppSources.text("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
         let official = try slice(mine, from: "private func officialWishlistRow", to: "private func wishlistRow")
         let derived = try slice(mine, from: "private func wishlistRow", to: "private var wishlistDivider")
         for row in [official, derived] {
@@ -261,7 +255,7 @@ final class ProfileV2DesignTests: XCTestCase {
         XCTAssertEqual(ProfileEditView.labelColumn, 104)
         XCTAssertEqual(ProfileEditView.coverHeight, 150)
         XCTAssertEqual(ProfileEditView.avatarSide, 84)
-        let edit = try source("Features/Profile/ProfileEditView.swift")
+        let edit = try AppSources.text("Sources/JourneyPhoto/Features/Profile/ProfileEditView.swift")
         let labeled = try slice(edit, from: "private func labeled<Field: View>", to: "private func linkRow")
         XCTAssertTrue(labeled.contains(".frame(width: Self.labelColumn, alignment: .leading)"))
         XCTAssertTrue(labeled.contains(".frame(minHeight: JPHeight.row)"))
@@ -277,7 +271,7 @@ final class ProfileV2DesignTests: XCTestCase {
     func testBioFieldIsTall() throws {
         XCTAssertEqual(ProfileEditView.bioLines.lowerBound, 5, "自己紹介の欄が小さい（2行に戻っている）")
         XCTAssertEqual(ProfileEditView.bioLines.upperBound, 12)
-        let edit = try source("Features/Profile/ProfileEditView.swift")
+        let edit = try AppSources.text("Sources/JourneyPhoto/Features/Profile/ProfileEditView.swift")
         let bio = try slice(edit, from: "labeled(L(\"自己紹介\", \"Bio\")", to: "} header:")
         XCTAssertTrue(bio.contains(".lineLimit(Self.bioLines)"), "自己紹介の欄が bioLines を使っていない")
     }
@@ -285,7 +279,7 @@ final class ProfileV2DesignTests: XCTestCase {
     // MARK: - フォロー一覧
 
     func testFollowListRowsAndButton() throws {
-        let follow = try source("Features/Profile/FollowListView.swift")
+        let follow = try AppSources.text("Sources/JourneyPhoto/Features/Profile/FollowListView.swift")
         let button = try slice(follow, from: "private func followButton", to: "nonisolated static let followButtonMinWidth")
         XCTAssertTrue(button.contains("minHeight: JPHeight.inlineButton"))
         XCTAssertTrue(button.contains("isFollowing ? WebTheme.line : Color.clear"), "フォロー中の線は v2 の白 14%")
@@ -298,14 +292,14 @@ final class ProfileV2DesignTests: XCTestCase {
     // MARK: - 主ボタンの色（owner の好み: 写真の無い画面は真鍮・写真のある画面は白）
 
     func testPrimaryButtonColors() throws {
-        let albums = try source("Features/Albums/AlbumsView.swift")
+        let albums = try AppSources.text("Sources/JourneyPhoto/Features/Albums/AlbumsView.swift")
         XCTAssertTrue(albums.contains(".jpPillButton(.main(onPhoto: false))"), "アルバムの一覧は写真の無い画面＝真鍮")
         XCTAssertTrue(albums.contains("private func openInvite()"))
         XCTAssertEqual(albums.components(separatedBy: "InviteLink.token(from: inviteText)").count - 1, 1,
                        "招待を開く処理が2か所にある")
         XCTAssertTrue(albums.contains(".accessibilityLabel(L(\"アルバムの操作\""))
 
-        let invite = try source("Features/Albums/InviteView.swift")
+        let invite = try AppSources.text("Sources/JourneyPhoto/Features/Albums/InviteView.swift")
         XCTAssertTrue(invite.contains(".jpPillButton(.main(onPhoto: true))"), "招待は写真のある画面＝白")
         XCTAssertTrue(invite.contains("PhotoDetailView(photo: photo, fromPublicFeed: false, context: photos)"),
                       "写真を開く口を落とした")
@@ -313,7 +307,7 @@ final class ProfileV2DesignTests: XCTestCase {
                       "格子を畳むと5枚目からが開けない（全部の写真を並べる）")
         XCTAssertFalse(invite.contains("photos.prefix("), "格子を畳むと5枚目からが開けない")
 
-        let nameSide = try source("Features/Profile/NameSideBadgeView.swift")
+        let nameSide = try AppSources.text("Sources/JourneyPhoto/Features/Profile/NameSideBadgeView.swift")
         XCTAssertTrue(nameSide.contains(".jpPillButton(.main(onPhoto: false))"), "決めるは真鍮の塗り＋墨")
         XCTAssertTrue(nameSide.contains("JPEyebrowLine(L(\"持っているバッジ\""))
         XCTAssertTrue(nameSide.contains(".jpCardFace(fill: WebTheme.background)"),
@@ -324,7 +318,7 @@ final class ProfileV2DesignTests: XCTestCase {
 
     func testFavoritesHeaderAndHero() throws {
         XCTAssertEqual(FavoritesView.heroHeight, 280)
-        let fav = try source("Features/Profile/FavoritesView.swift")
+        let fav = try AppSources.text("Sources/JourneyPhoto/Features/Profile/FavoritesView.swift")
         XCTAssertTrue(fav.contains(".jpEyebrow()") && fav.contains(".foregroundStyle(WebTheme.accent)"), "眉が無い")
         XCTAssertTrue(fav.contains(".font(JPFont.screenTitle)"), "題が明朝でない")
         let hero = try slice(fav, from: "private func hero", to: "private func refilter")
@@ -339,7 +333,7 @@ final class ProfileV2DesignTests: XCTestCase {
         XCTAssertEqual(BadgeShelfRules.progress(earned: 7, total: 12), 7.0 / 12.0, accuracy: 0.0001)
         XCTAssertEqual(BadgeShelfRules.progress(earned: 0, total: 0), 0)
         XCTAssertEqual(BadgeShelfRules.progress(earned: 13, total: 12), 1, "持っている数が多くても線ははみ出さない")
-        let shelf = try source("Features/Profile/BadgeShelfView.swift")
+        let shelf = try AppSources.text("Sources/JourneyPhoto/Features/Profile/BadgeShelfView.swift")
         XCTAssertTrue(shelf.contains("NameSideChoice.patch(profile: profile, selected: nil, style: profile.chosenProMark)"),
                       "「外す」は名前の横の画面の「なし」と同じ部分更新")
         XCTAssertTrue(shelf.contains("\"shelf.medal.\\(item.key)\""), "メダルの目印を落とした")

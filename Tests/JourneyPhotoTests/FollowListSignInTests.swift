@@ -7,17 +7,6 @@ import XCTest
 /// エラーではないので赤にせず、ふつうの色の1行と「ログイン」（`SignInView`）を出す
 final class FollowListSignInTests: XCTestCase {
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let text = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/" + path),
-                              encoding: .utf8)
-        // 注記（`//`）の中は数えない
-        return text.components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
-    }
-
     /// 「ログインしていない」だけを案内にする。圏外・サーバーの失敗はログインしても直らないので混ぜない
     func testOnlyNotAuthenticatedAsksToSignIn() {
         XCTAssertTrue(FollowListView.needsSignIn(APIError.notAuthenticated))
@@ -33,7 +22,7 @@ final class FollowListSignInTests: XCTestCase {
 
     /// 画面がこの見分けを通る・赤にしない・「ログイン」が既存の `SignInView` を開く
     func testFollowListWiresSignInPrompt() throws {
-        let view = try source("Features/Profile/FollowListView.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Profile/FollowListView.swift")
         XCTAssertTrue(view.contains("} catch where Self.needsSignIn(error) {\n            needsSignIn = true"),
                       "未ログインの失敗を赤い文（errorMessage）に流している")
         // 2026-10-31（#426）: 中身は札ごと（`listContent`）。どちらの札でも先頭に案内
@@ -55,7 +44,7 @@ final class FollowListSignInTests: XCTestCase {
 
     /// フォローの失敗も、押した人の画面にだけ出す（成功の側は既に捨てている）
     func testFollowListDropsThePreviousViewersFailure() throws {
-        let view = try source("Features/Profile/FollowListView.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Profile/FollowListView.swift")
         let fn = view.components(separatedBy: "private func setFollowing").last ?? ""
         XCTAssertEqual(fn.components(separatedBy: "guard auth.userId == viewer else { return }").count - 1, 2,
                        "失敗を次の人の画面に出している")

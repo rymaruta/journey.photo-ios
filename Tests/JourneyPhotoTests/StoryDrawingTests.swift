@@ -407,14 +407,9 @@ final class StoryDrawingTests: XCTestCase {
 
     // MARK: - 配線（ソース）
 
-    private func repo(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
-    }
-
     /// 焼き込み: 写真 → 線 → 文字・札の順。線が無ければ飛ばし、線だけの写真でも焼く
     func testBurnDrawsLinesBetweenPhotoAndOverlays() async throws {
-        let renderer = try repo("Sources/JourneyPhoto/Services/TextOverlayRenderer.swift")
+        let renderer = try AppSources.text("Sources/JourneyPhoto/Services/TextOverlayRenderer.swift")
         XCTAssertTrue(renderer.contains("drawing: StoryDrawing = .empty) -> Data {"))
         XCTAssertTrue(renderer.contains("!visible.isEmpty || !framing.isIdentity || !recipe.isIdentity || drawing.hasInk"),
                       "線だけの写真が焼き込みを飛ばされる")
@@ -426,7 +421,7 @@ final class StoryDrawingTests: XCTestCase {
         XCTAssertLessThan(photo.lowerBound, lines.lowerBound, "線が写真より先に描かれる")
         XCTAssertLessThan(lines.lowerBound, text.lowerBound, "線が文字・札の上に描かれる")
         // Core Graphics の本体は Linux の模型に無い口を使うので、本物の UIKit がある環境だけ
-        let painter = try repo("Sources/JourneyPhoto/Services/StoryDrawingPainter.swift")
+        let painter = try AppSources.text("Sources/JourneyPhoto/Services/StoryDrawingPainter.swift")
         XCTAssertTrue(painter.hasPrefix("#if !os(Linux)"))
         XCTAssertTrue(painter.contains("cg.beginTransparencyLayer(auxiliaryInfo: nil)"), "消しゴムが写真まで消す")
         XCTAssertTrue(painter.contains("cg.setBlendMode(stroke.tool == .eraser ? .clear : .normal)"))
@@ -436,7 +431,7 @@ final class StoryDrawingTests: XCTestCase {
 
     /// 動画: 重ねの1枚絵に線も入れる。文字・札が無くても線があれば重ねを焼く。線は文字・札の下
     func testVideoOverlayIncludesTheDrawing() async throws {
-        let pipeline = try repo("Sources/JourneyPhoto/Services/StoryVideoPipeline.swift")
+        let pipeline = try AppSources.text("Sources/JourneyPhoto/Services/StoryVideoPipeline.swift")
         XCTAssertTrue(pipeline.contains("guard !overlays.isEmpty || drawing.hasInk else {"), "線だけの動画に重ねを焼かない")
         XCTAssertTrue(pipeline.contains("TextOverlayRenderer.overlayImage(overlays, drawing: drawing, size: renderSize,"))
         let image = try XCTUnwrap(pipeline.components(separatedBy: "static func overlayImage(").dropFirst().first)
@@ -450,7 +445,7 @@ final class StoryDrawingTests: XCTestCase {
 
     /// 画面: 描く面が下の札を受けさせない・取り消し/やり直し・✕ を隠す・下書きと書き出しに渡す
     func testComposerWiresDrawing() async throws {
-        let composer = try repo("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
+        let composer = try AppSources.text("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
         XCTAssertTrue(composer.contains("private var sidePanelOpen: Bool { filterPanelOpen || drawMode }"), "描画中に足元が隠れない")
         XCTAssertTrue(composer.contains("@State private var liveStroke = StoryLiveStroke()"))
         XCTAssertFalse(composer.contains("@StateObject private var liveStroke"), "指が動くたびに作る画面全体が描き直される")
@@ -479,7 +474,7 @@ final class StoryDrawingTests: XCTestCase {
 
     /// 線の層は写真と札の間（「ひとこと」の欄の下・札の下）
     func testCanvasPlacesTheLayerBetweenPhotoAndOverlays() async throws {
-        let canvas = try repo("Sources/JourneyPhoto/Features/Stories/TextOverlayEditor.swift")
+        let canvas = try AppSources.text("Sources/JourneyPhoto/Features/Stories/TextOverlayEditor.swift")
         let photo = try XCTUnwrap(canvas.range(of: ".accessibilityIdentifier(\"story.canvas\")"))
         let layer = try XCTUnwrap(canvas.range(of: "StoryDrawingLayer(strokes: drawingStrokes, live: liveStroke, imageSize: imageSize)"))
         let under = try XCTUnwrap(canvas.range(of: "if let underOverlays {"))
@@ -491,7 +486,7 @@ final class StoryDrawingTests: XCTestCase {
 
     /// 描く面・欄: 指を取りこぼさない・読み上げ・当たり 44・固定の大きさの文字なし・色は黒地の欄の上だけ真鍮
     func testSurfaceAndPanelAccessibility() async throws {
-        let surface = try repo("Sources/JourneyPhoto/Features/Stories/StoryDrawingCanvas.swift")
+        let surface = try AppSources.text("Sources/JourneyPhoto/Features/Stories/StoryDrawingCanvas.swift")
         XCTAssertTrue(surface.contains("DragGesture(minimumDistance: 0)"), "点を打てない（動かさないと描けない）")
         XCTAssertTrue(surface.contains(".contentShape(Rectangle())"), "描く面が指を全部受けない")
         XCTAssertTrue(surface.contains("@GestureState private var touching = false"), "打ち切られた回の片付けが無い")
@@ -500,7 +495,7 @@ final class StoryDrawingTests: XCTestCase {
         XCTAssertTrue(surface.contains("StoryStrokeInput.step("))
         XCTAssertTrue(surface.contains(".allowsHitTesting(false)"), "線の層が指を受ける")
         XCTAssertFalse(surface.contains(".system(size:"))
-        let panel = try repo("Sources/JourneyPhoto/Features/Stories/StoryDrawPanel.swift")
+        let panel = try AppSources.text("Sources/JourneyPhoto/Features/Stories/StoryDrawPanel.swift")
         XCTAssertTrue(panel.contains(".frame(width: WebTheme.minTapTarget, height: WebTheme.minTapTarget)"), "色の当たりが 44 でない")
         XCTAssertTrue(panel.contains("minHeight: 56"), "筆の当たりが 44 以上でない")
         XCTAssertTrue(panel.contains(".accessibilityValue(selected ? L(\"選択中\", \"Selected\") : \"\")"))

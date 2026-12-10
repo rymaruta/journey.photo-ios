@@ -84,10 +84,7 @@ final class HomeFeedTests: XCTestCase {
     /// 🔴 Mac の回 1239: 「ホーム」を押して頭へ戻る目印は、上の余白（8）の**外**（中身のいちばん上）。
     /// 余白の内側にあると、開いたときより写真が 8 上で止まった（406.33 → 398.33）
     func testHomeTopMarkerSitsAboveTheTopPadding() throws {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent()
-        let gallery = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Features/Gallery/GalleryView.swift"),
-                                 encoding: .utf8)
+        let gallery = try AppSources.text("Sources/JourneyPhoto/Features/Gallery/GalleryView.swift")
         let marker = try XCTUnwrap(gallery.range(of: "Color.clear.frame(height: 0).id(Self.feedTopID)"))
         let inner = try XCTUnwrap(gallery.range(of: "VStack(spacing: Self.feedSpacing) {"))
         let outer = try XCTUnwrap(gallery.range(of: "VStack(spacing: 0) {\n            Color.clear.frame(height: 0).id(Self.feedTopID)"))

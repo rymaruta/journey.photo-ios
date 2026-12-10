@@ -23,10 +23,7 @@ final class ProfileReportMailTests: XCTestCase {
 
     /// プロフィールの「…」に通報の項目が結んである(外すと審査 1.2 の口が消える)
     func testProfileMenuHasAReportItem() throws {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent()
-        let source = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Features/Profile/UserProfileView.swift"),
-                                encoding: .utf8)
+        let source = try AppSources.text("Sources/JourneyPhoto/Features/Profile/UserProfileView.swift")
         XCTAssertTrue(source.contains("Button { reportProfile() }"))
         XCTAssertTrue(source.contains("ModerationService.profileReportURL"))
     }

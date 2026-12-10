@@ -116,14 +116,8 @@ final class SpotAutoLinkWiringTests: XCTestCase {
 
     // MARK: - 画面のつなぎ（画面の部品は Linux で動かせないので、ソースで縛る）
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
-    }
-
     func testScreensAreWired() throws {
-        let detail = try source("Sources/JourneyPhoto/Features/PhotoDetail/PhotoDetailView.swift")
+        let detail = try AppSources.text("Sources/JourneyPhoto/Features/PhotoDetail/PhotoDetailView.swift")
         XCTAssertTrue(detail.contains("photoLinks == nil && SpotAutoLink.explicitSpotId(shown) == nil\n            ? .loading : PhotoTrip.stage(photoSpotId: linkedSpotId, loaded: tripLoaded)"),
                       "表を読む前に行き先を出す・表を使っていない・spotId のある写真まで表を待つ")
         XCTAssertTrue(detail.contains("SpotLinkRevision.shared.bump()"), "外した・戻したを開いている頁に知らせていない")
@@ -132,13 +126,13 @@ final class SpotAutoLinkWiringTests: XCTestCase {
         XCTAssertTrue(detail.contains("try await environment.photos.setSpotAuto(photoId: photoId, off: nextOff)"))
         XCTAssertTrue(detail.contains("spotAutoPending[photoId] = nil\n                spotAutoFailures[photoId] ="),
                       "失敗したときに元の表示に戻していない")
-        let spotView = try source("Sources/JourneyPhoto/Features/Spots/OfficialSpotView.swift")
+        let spotView = try AppSources.text("Sources/JourneyPhoto/Features/Spots/OfficialSpotView.swift")
         XCTAssertTrue(spotView.contains("SpotPhotoLinks.photos(photos, linkedTo: spot.spotId, links: photoLinks)"))
         XCTAssertTrue(spotView.contains("let links = await environment.spots.fetchPhotoLinks()"))
-        let map = try source("Sources/JourneyPhoto/Features/Map/PhotoMapView.swift")
+        let map = try AppSources.text("Sources/JourneyPhoto/Features/Map/PhotoMapView.swift")
         XCTAssertTrue(map.contains("OfficialSpotList.rows(spots, photos: model.photos, from: center, links: model.photoLinks)"))
         XCTAssertTrue(map.contains("aliases: model.spotAliases, links: model.photoLinks, from: center)"))
-        let upload = try source("Sources/JourneyPhoto/Features/Upload/UploadView.swift")
+        let upload = try AppSources.text("Sources/JourneyPhoto/Features/Upload/UploadView.swift")
         XCTAssertTrue(upload.contains("if let row = model.autoSpotRow(for: item) {\n                        autoSpotToggle(row, itemId: item.id)"))
         XCTAssertTrue(upload.contains("model.fetchSpotMatchIndex = { [spots = environment.spots] in await spots.fetchMatchIndex() }"))
     }

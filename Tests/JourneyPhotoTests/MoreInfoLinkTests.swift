@@ -17,16 +17,6 @@ final class MoreInfoLinkTests: XCTestCase {
         super.tearDown()
     }
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let text = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/" + path), encoding: .utf8)
-        // 注記（`//`）の中は数えない
-        return text.components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
-    }
-
     // MARK: - 行き先の URL
 
     func testPrivacySectionURL() {
@@ -77,13 +67,13 @@ final class MoreInfoLinkTests: XCTestCase {
             ("Features/Pass/PassCardPickView.swift", "MoreInfoLink(.help(page: \"pass\"))"),
         ]
         for (path, call) in wiring {
-            XCTAssertTrue(try source(path).contains(call), "\(path) に「くわしく」が無い")
+            XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/" + path).contains(call), "\(path) に「くわしく」が無い")
         }
     }
 
     /// 開き方は今の開き方に合わせる: ポリシーは Safari（`openURL`・規約の行の `Link` と同じ）、使い方はアプリの中の Safari
     func testOpensLikeTheExistingLinks() throws {
-        let link = try source("Features/Common/MoreInfoLink.swift")
+        let link = try AppSources.code("Sources/JourneyPhoto/Features/Common/MoreInfoLink.swift")
         XCTAssertTrue(link.contains("case .privacy: openURL(destination.url)"))
         XCTAssertTrue(link.contains("case .help: showHelp = true"))
         XCTAssertTrue(link.contains("InAppSafariView(url: destination.url)"))
@@ -140,7 +130,7 @@ final class MoreInfoLinkTests: XCTestCase {
 
     /// 運営に届く物（メッセージの通報、AI の答えの報告）、AI の答えの注意、観光スポットの写真の出典
     func testOperatorAndCreditLinesStay() throws {
-        let report = try source("Features/Social/ReportSheet.swift")
+        let report = try AppSources.code("Sources/JourneyPhoto/Features/Social/ReportSheet.swift")
         XCTAssertTrue(report.contains("会話の直近のやりとりが運営に届きます。相手には知らされません。"))
         XCTAssertTrue(AIAnswerReport.dialogMessage.contains(L("運営に送ります", "sent to our team")))
         XCTAssertTrue(AskText.disclaimer.contains(L("間違えることがあります", "can be wrong")))

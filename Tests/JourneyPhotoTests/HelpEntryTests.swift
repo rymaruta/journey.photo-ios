@@ -19,20 +19,6 @@ final class HelpEntryTests: XCTestCase {
         super.tearDown()
     }
 
-    private func sourcesRoot() -> URL {
-        URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/JourneyPhoto")
-    }
-
-    private func source(_ path: String) throws -> String {
-        let text = try String(contentsOf: sourcesRoot().appendingPathComponent(path), encoding: .utf8)
-        // 注記（`//`）の中は数えない
-        return text.components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
-    }
-
     func testOpensTheWebHelpPage() {
         XCTAssertEqual(HelpLink.url.host, AppConfig.siteBaseURL.host)
         XCTAssertEqual(HelpLink.url.path, "/help")
@@ -50,7 +36,7 @@ final class HelpEntryTests: XCTestCase {
     /// ヘルプと規約の節のいちばん上の行で、押すとアプリの中の Safari で /help を開く
     func testRowIsFirstInHelpSectionAndOpensInAppSafari() throws {
         XCTAssertEqual(SettingsOutline.Part.help.items.first, "settings.help")
-        let view = try source("Features/Settings/SettingsView.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Settings/SettingsView.swift")
         guard let start = view.range(of: "private var helpSection: some View {"),
               let end = view.range(of: "private var logoutSection", range: start.upperBound..<view.endIndex) else {
             return XCTFail("ヘルプと規約の節が無い")
@@ -72,7 +58,7 @@ final class HelpEntryTests: XCTestCase {
 
     /// アプリの中の Safari は「閉じる」で呼び手を閉じる（閉じても設定に戻れないと迷う）
     func testInAppSafariDismissesOnClose() throws {
-        let link = try source("Features/Settings/HelpLink.swift")
+        let link = try AppSources.code("Sources/JourneyPhoto/Features/Settings/HelpLink.swift")
         XCTAssertTrue(link.contains("SFSafariViewController(url: url)"))
         XCTAssertTrue(link.contains("controller.delegate = context.coordinator"))
         XCTAssertTrue(link.contains("func safariViewControllerDidFinish(_ controller: SFSafariViewController) {\n            dismiss()"))
@@ -82,17 +68,13 @@ final class HelpEntryTests: XCTestCase {
     /// （2026-12-10 owner「過剰な説明はプライバシーポリシーとかなどの方に移設したい」「いいよ、両方進めて」。
     /// サポーター証の「くわしく」も同じ部品で開く）
     func testNoOtherEntryPoints() throws {
-        let root = sourcesRoot()
-        let files = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil)?
-            .compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" } ?? []
+        let files = try AppSources.swiftFiles()
         XCTAssertFalse(files.isEmpty)
         var users: [String] = []
-        for file in files {
-            let rel = String(file.path.dropFirst(root.path.count + 1))
-            guard rel != "Features/Settings/HelpLink.swift" else { continue }
-            let text = try source(rel)
+        for file in files where file.path != "Features/Settings/HelpLink.swift" {
+            let text = AppSources.droppingCommentLines(file.text)
             if text.contains("HelpLink.url") || text.contains("\"help\")") || text.contains("/help\"") {
-                users.append(rel)
+                users.append(file.path)
             }
         }
         XCTAssertEqual(users.sorted(), ["Features/Common/MoreInfoLink.swift", "Features/Settings/SettingsView.swift"])

@@ -12,12 +12,6 @@ final class PopularSpotDestinationTests: XCTestCase {
         return try JSONDecoder.api.decode(Photo.self, from: Data("{\(fields.joined(separator: ","))}".utf8))
     }
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
-    }
-
     /// 🔴 行き先は今までと同じ: 2枚以上ある地点はスポットの画面、1枚だけなら集約
     func testSameTargetAsBefore() throws {
         let photos = [try photo("a", place: "京都"), try photo("bb", place: "京都"), try photo("c", place: "金沢")]
@@ -31,7 +25,7 @@ final class PopularSpotDestinationTests: XCTestCase {
 
     /// 🔴 札の行き先は名前と写真だけを持つ。探すの札は計算を呼ばない（戻すと落ちる）
     func testSearchCardsDoNotResolveTheTargetInBody() throws {
-        let view = try source("Sources/JourneyPhoto/Features/Search/SearchView.swift")
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Search/SearchView.swift")
         XCTAssertFalse(view.contains("DerivedSpot.openable("), "探すの body の中で行き先を計算している")
         guard let range = view.range(of: "private func spotLink<Label: View>") else { return XCTFail("札の行き先が無い") }
         XCTAssertTrue(view[range.upperBound...].prefix(600).contains("PopularSpotDestination(label: spot.id, photos: model.everything)"),

@@ -16,16 +16,6 @@ final class SettingsOutlineTests: XCTestCase {
 
     // MARK: - 読む道具
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let text = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/" + path), encoding: .utf8)
-        // 注記（`//`）の中は数えない
-        return text.components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
-    }
-
     private func slice(_ text: String, from start: String, to end: String,
                        file: StaticString = #filePath, line: UInt = #line) -> String {
         guard let a = text.range(of: start) else {
@@ -60,12 +50,12 @@ final class SettingsOutlineTests: XCTestCase {
              "Features/Settings/AIServerConsentSettingRow.swift",
              "Features/Pro/ProSettingsSection.swift", "Features/Pro/LightAlertSettingsRows.swift",
              "Features/Trips/OfflineSavedView.swift",
-             "Features/Settings/SearchHiddenSettingRow.swift"].map(source).joined(separator: "\n")
+             "Features/Settings/SearchHiddenSettingRow.swift"].map { try AppSources.code("Sources/JourneyPhoto/" + $0) }.joined(separator: "\n")
     }
 
     /// 設定と、設定から移した道具の置き場（≡ メニュー・2026-11-12）
     private func settingsAndMenuSources() throws -> String {
-        try settingsSources() + "\n" + source("Features/Common/SiteMenuView.swift")
+        try settingsSources() + "\n" + AppSources.code("Sources/JourneyPhoto/Features/Common/SiteMenuView.swift")
     }
 
     // MARK: - 並び（値）
@@ -104,7 +94,7 @@ final class SettingsOutlineTests: XCTestCase {
         let english: [SettingsOutline.Part: String] = [.account: "Account", .notifications: "Notifications", .pro: "Pro",
                                                        .audience: "Who can see", .privacy: "Privacy",
                                                        .trips: "Trips & photos", .help: "Help"]
-        let view = try? source("Features/Settings/SettingsView.swift")
+        let view = try? AppSources.code("Sources/JourneyPhoto/Features/Settings/SettingsView.swift")
         for (part, name) in english {
             // 「Pro」は日本語でも同じ字（`return "Pro"`）
             let written = part == .pro ? "return \"Pro\"" : "\"\(name)\")"
@@ -164,7 +154,7 @@ final class SettingsOutlineTests: XCTestCase {
         XCTAssertEqual(JPRowStyle.trailing(chevron: false, external: false), .none)
         // text-2（#B8B8B8）は黒地の札の上で 4.5:1 を超える
         XCTAssertGreaterThanOrEqual(BrandPalette.contrast(BrandPalette.text2, BrandPalette.surface), 4.5)
-        let parts = try source("Core/Design/FormParts.swift")
+        let parts = try AppSources.code("Sources/JourneyPhoto/Core/Design/FormParts.swift")
         let rowText = slice(parts, from: "private struct JPRowText: View {", to: "struct JPToggleRow: View {")
         assertInOrder(["VStack(alignment: .leading, spacing: JPRowStyle.titleDetailGap)", ".font(JPRowStyle.detailFont)",
                        ".foregroundStyle(JPRowStyle.detailColor)"], in: rowText, "行の説明の字")
@@ -201,7 +191,7 @@ final class SettingsOutlineTests: XCTestCase {
 
     /// 眉ラベルは大文字にしない（「PRO」「NOTIFICATIONS」にしない・2026-12-10）
     func testEyebrowIsNotUppercased() throws {
-        let view = try source("Features/Settings/SettingsView.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Settings/SettingsView.swift")
         let group = slice(view, from: "struct SettingsGroup<Content: View>: View {", to: "struct SettingsActionLabel")
         XCTAssertTrue(group.contains("Text(eyebrow: title)"))
         XCTAssertTrue(group.contains(".font(JPFont.eyebrow)"))
@@ -224,7 +214,7 @@ final class SettingsOutlineTests: XCTestCase {
         // 「控え」「電波なしで使える旅」「撮影ガイド」を設定と下の画面に残さない
         for path in ["Features/Settings/SettingsView.swift", "Features/Trips/OfflineSavedView.swift",
                      "Features/Settings/CompositionCatalogView.swift", "Features/Pro/PaywallView.swift"] {
-            let text = try source(path)
+            let text = try AppSources.code("Sources/JourneyPhoto/" + path)
             for word in ["L(\"写真の控え\"", "L(\"控えを空にする\"", "電波なしで使える旅", "L(\"撮影ガイド\""] {
                 XCTAssertFalse(text.contains(word), "\(path) に「\(word)」が残っている")
             }
@@ -251,10 +241,10 @@ final class SettingsOutlineTests: XCTestCase {
         XCTAssertEqual(SettingsAccountRowStyle.face, 44)
         XCTAssertEqual(SettingsAccountRowStyle.failedTitle, "読み込めませんでした")
         // マイページは読んであるプロフィールを渡す（開いたときから頭の札がそろう）
-        let mypage = try source("Features/Profile/MyPageView.swift")
+        let mypage = try AppSources.code("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
         XCTAssertTrue(mypage.contains("NavigationLink { SettingsView(profile: model.profile) } label: {"))
         // 頭の札は押せない（矢印も行き先も無い）。読めなかったら「もう一度試す」
-        let row = try source("Features/Settings/SettingsAccountRow.swift")
+        let row = try AppSources.code("Sources/JourneyPhoto/Features/Settings/SettingsAccountRow.swift")
         XCTAssertFalse(row.contains("NavigationLink"), "自分の行が押せる")
         XCTAssertFalse(row.contains("chevron.right"))
         XCTAssertTrue(row.contains("RetryButton(isBusy: isRetrying, compact: true, action: retry)"))
@@ -268,20 +258,20 @@ final class SettingsOutlineTests: XCTestCase {
         }
         XCTAssertEqual(LightAlertPushNotice.notAllowed.title, "通知が許可されていません")
         XCTAssertEqual(LightAlertPushNotice.notAllowed.detail, "押すと iPhone の設定が開きます")
-        let page = try source("Features/Settings/NotificationSettings.swift")
+        let page = try AppSources.code("Sources/JourneyPhoto/Features/Settings/NotificationSettings.swift")
         let group = slice(page, from: "struct PushSettingsGroup: View {", to: "enum PushSettingsRule")
         assertInOrder([id("settings.push"), "if PushSettingsRule.showsNotAllowedBand(permission: push.permission) {",
                        "PushOffNoticeRow(notice: .notAllowed,", "UIApplication.openNotificationSettingsURLString",
                        "LightAlertSettingsRows(profile: profile, isLoading: profileLoading)"], in: group, "通知の札")
         XCTAssertFalse(group.contains("「設定 → 通知 → Journey Photo」"), "許可の案内が押せない文のまま")
         // 朝焼けの入切の帯は、許可されていない帯と重ねない（値は `PushPrimerTests` が見る）
-        let rows = try source("Features/Pro/LightAlertSettingsRows.swift")
+        let rows = try AppSources.code("Sources/JourneyPhoto/Features/Pro/LightAlertSettingsRows.swift")
         XCTAssertTrue(rows.contains("LightAlertPushNotice.inNotificationsCard("))
     }
 
     /// 下の画面（データとストレージ）で一時保存した写真を消して戻ったら、いちばん上の行の値を読み直す
     func testCacheSizeIsReadAgainOnReturn() throws {
-        let view = try source("Features/Settings/SettingsView.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Settings/SettingsView.swift")
         let list = slice(view, from: "private var list: some View {", to: "private func section<")
         XCTAssertTrue(list.contains(".onAppear { cacheSize = Self.formattedCacheSize() }"),
                       "下の画面から戻っても一時保存した写真の大きさが古いまま")
@@ -291,7 +281,7 @@ final class SettingsOutlineTests: XCTestCase {
 
     /// いいねした写真は ≡ メニューだけ（2026-11-12・ログインしているときだけ）。構図一覧・データとストレージは設定にいつも
     func testFavoritesOnlyInTheMenu() throws {
-        let view = try source("Features/Settings/SettingsView.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Settings/SettingsView.swift")
         let trips = slice(view, from: "private var tripsSection: some View {", to: "private var helpSection")
         XCTAssertFalse(trips.contains("FavoritesView()"), "いいねした写真が設定にも残っている（≡ と重なる）")
         // 構図一覧・データとストレージは、ログインの出し分けの外（光と天気の行の `if` を閉じた後、圏外の旅の `if` の前）
@@ -301,7 +291,7 @@ final class SettingsOutlineTests: XCTestCase {
                        id("settings.storage"), "if auth.userId != nil {"], in: always, "旅と写真")
         XCTAssertEqual(always.components(separatedBy: "if auth.userId != nil {").count, 2,
                        "構図一覧・データとストレージを未ログインで隠している")
-        let menu = try source("Features/Common/SiteMenuView.swift")
+        let menu = try AppSources.code("Sources/JourneyPhoto/Features/Common/SiteMenuView.swift")
         assertInOrder(["if auth.userId != nil {", "FavoritesView()", "\"menu.favorites\""], in: menu, "≡ のいいねした写真")
     }
 
@@ -347,7 +337,7 @@ final class SettingsOutlineTests: XCTestCase {
 
     /// 画面の節の順が `SettingsOutline` のとおり
     func testScreenFollowsTheOutline() throws {
-        let view = try source("Features/Settings/SettingsView.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Settings/SettingsView.swift")
         let list = slice(view, from: "private var list: some View {", to: "Text(versionLine)")
         assertInOrder(["accountSection",
                        "PushSettingsGroup(title: SettingsOutline.Part.notifications.title, profile: myProfile,",
@@ -376,7 +366,7 @@ final class SettingsOutlineTests: XCTestCase {
         // 外へ出る行（Web の使い方・メールの問い合わせ）は ↗
         XCTAssertEqual(help.components(separatedBy: "external: true").count, 3, "外へ出る2行に ↗ が無い")
         // Pro の節: 買う → 名前の横のバッジ → サポーター証（出し分けがあるので最後）
-        let pro = try source("Features/Pro/ProSettingsSection.swift")
+        let pro = try AppSources.code("Sources/JourneyPhoto/Features/Pro/ProSettingsSection.swift")
         assertInOrder(["SettingsGroup(SettingsOutline.Part.pro.title) {", "proRow", id("settings.nameSide"),
                        "profile.supporterInfo", id("settings.supporterCard")], in: pro, "Pro の順")
         XCTAssertFalse(pro.contains("OfflineSavedSettingsRow("), "Pro の節に圏外の旅が残っている")
@@ -394,7 +384,7 @@ final class SettingsOutlineTests: XCTestCase {
     /// トランクは口があるときだけ（今の決まりのまま）。出さないときは区切り線も出さない
     func testTrunkRowOnlyWhenAvailable() throws {
         // 2026-11-12: 行は ≡ メニュー（`SiteMenuView.trunkRow`）
-        let view = try source("Features/Common/SiteMenuView.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Common/SiteMenuView.swift")
         let row = slice(view, from: "private var trunkRow: some View {", to: "private var footer")
         // 2026-11-23（札 #709）: 説明の行で「いま何があるか」、右に貼っていないラベルの件数バッジ
         assertInOrder(["if TrunkEntryRule.shows(signedIn: auth.userId != nil, available: trunkAvailability.isAvailable) {",
@@ -409,11 +399,11 @@ final class SettingsOutlineTests: XCTestCase {
     /// キャンピングカー（とおまわり号）の入口は 2026-11-23 に消した（札 #709）。メニュー・マイページ・ほかの人のページの
     /// どこにも戻っていない。マイページの旅の記録のほかの行は残っている
     func testCamperEntriesAreGone() throws {
-        let view = try source("Features/Settings/SettingsView.swift")
-        let menu = try source("Features/Common/SiteMenuView.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Settings/SettingsView.swift")
+        let menu = try AppSources.code("Sources/JourneyPhoto/Features/Common/SiteMenuView.swift")
         XCTAssertFalse(menu.contains("camperRow"), "メニューにとおまわり号の行が戻った")
         XCTAssertFalse(menu.contains(#""menu.camper""#))
-        let page = try source("Features/Profile/MyPageView.swift")
+        let page = try AppSources.code("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
         let card = slice(page, from: "private var tripToolsCard: some View {", to: "nonisolated static func wishlistPool")
         XCTAssertFalse(card.contains(#""trips.camper""#), "マイページにとおまわり号の行が戻った")
         XCTAssertFalse(page.contains("Camper"), "マイページにとおまわり号の部品が残っている")
@@ -422,7 +412,7 @@ final class SettingsOutlineTests: XCTestCase {
         for name in ["trips.albums", "trips.plans", "trips.passBook"] {
             XCTAssertTrue(card.contains(id(name)), "マイページの「\(name)」の行が消えた")
         }
-        let profile = try source("Features/Profile/UserProfileView.swift")
+        let profile = try AppSources.code("Sources/JourneyPhoto/Features/Profile/UserProfileView.swift")
         XCTAssertFalse(profile.contains(#""profile.camper""#), "ほかの人のページに「とおまわり号を訪ねる」が戻った")
         // キャンプ場は #339 で外した（`trips.camper` に `trips.camp` が含まれるので識別子は引用ごと見る）
         XCTAssertFalse(card.contains(#""trips.camp""#), "マイページにキャンプ場の行が残っている")
@@ -436,7 +426,7 @@ final class SettingsOutlineTests: XCTestCase {
     /// ログアウトとアカウントの削除は最後に、別々の札で。危険の色は削除だけ（板: danger は削除・通報・エラー文）。
     /// ログアウトは白い行（メニューと同じく控えめ）
     func testDangerRowsAreLastAndApart() throws {
-        let view = try source("Features/Settings/SettingsView.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Settings/SettingsView.swift")
         let logout = slice(view, from: "private var logoutSection: some View {", to: "private var deleteSection")
         assertInOrder(["section(nil) {", "auth.startSigningOut {", "JPRowLabel(title: isSigningOut", "chevron: false)",
                        id("settings.logout")], in: logout, "ログアウト")
@@ -451,7 +441,7 @@ final class SettingsOutlineTests: XCTestCase {
 
     /// 下の画面は設定と同じ形（明朝の大見出し・眉ラベルの節・黒地）。控えを空にするは真鍮の字
     func testSubpagesShareTheSettingsLook() throws {
-        let view = try source("Features/Settings/SettingsView.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Settings/SettingsView.swift")
         let page = slice(view, from: "struct SettingsPage<Content: View>: View {", to: "struct SettingsTrunkPrivacyPage")
         assertInOrder(["JPFont.display(SettingsLayout.titleSize, relativeTo: .largeTitle)", ".accessibilityAddTraits(.isHeader)",
                        "content", ".webScreen()", ".navigationTitle(title)"], in: page, "下の画面の形")
@@ -469,12 +459,12 @@ final class SettingsOutlineTests: XCTestCase {
 
     /// お知らせ（ベル）の画面の歯車は、設定のいちばん上ではなくお知らせの入切だけの画面を開く
     func testBellGearOpensNotificationSettings() throws {
-        let bell = try source("Features/Notifications/NotificationsView.swift")
+        let bell = try AppSources.code("Sources/JourneyPhoto/Features/Notifications/NotificationsView.swift")
         XCTAssertTrue(bell.contains("NavigationLink { NotificationSettingsPage() } label: {"),
                       "ベルの歯車がお知らせの入切の画面を開かない")
         XCTAssertFalse(bell.contains("SettingsView()"), "ベルの歯車が設定のいちばん上を開いている")
         // 入切の札は設定と同じもの（写しを作らない）。お知らせだけの画面では題と重なるので眉ラベルなし
-        let page = try source("Features/Settings/NotificationSettings.swift")
+        let page = try AppSources.code("Sources/JourneyPhoto/Features/Settings/NotificationSettings.swift")
         let body = slice(page, from: "struct NotificationSettingsPage: View {", to: "\n}")
         XCTAssertTrue(body.contains("PushSettingsGroup(title: nil, profile: profile, profileLoading: loading)"))
         XCTAssertTrue(body.contains("SettingsPage("), "設定の下の画面と同じ入れ物でない")
@@ -483,7 +473,7 @@ final class SettingsOutlineTests: XCTestCase {
         XCTAssertFalse(NotificationSettingsRule.showsRetry(loadFailed: true, hasProfile: true))
         XCTAssertFalse(NotificationSettingsRule.showsRetry(loadFailed: false, hasProfile: false))
         XCTAssertTrue(body.contains("ErrorBanner(message: NotificationSettingsRule.loadFailedMessage"))
-        let view = try source("Features/Settings/SettingsView.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Settings/SettingsView.swift")
         XCTAssertFalse(view.contains("JPToggleRow(title: L(\"プッシュ通知を受け取る\""), "設定に入切の写しがある")
         XCTAssertEqual(page.components(separatedBy: "JPToggleRow(title: L(\"プッシュ通知を受け取る\"").count, 2)
     }
@@ -494,7 +484,7 @@ final class SettingsOutlineTests: XCTestCase {
         XCTAssertTrue(LightAlertToggleRule.shownOn(wants: true, knownNotPro: false))
         XCTAssertFalse(LightAlertToggleRule.shownOn(wants: false, knownNotPro: false))
         XCTAssertFalse(LightAlertToggleRule.shownOn(wants: false, knownNotPro: true))
-        let rows = try source("Features/Pro/LightAlertSettingsRows.swift")
+        let rows = try AppSources.code("Sources/JourneyPhoto/Features/Pro/LightAlertSettingsRows.swift")
         let binding = slice(rows, from: "private var binding: Binding<Bool> {", to: "struct LightForecastSettingsRow: View {")
         XCTAssertTrue(binding.contains("get: { LightAlertToggleRule.shownOn(wants: wants, knownNotPro: knownNotPro) }"),
                       "入切がプロフィールの値をそのまま映している")

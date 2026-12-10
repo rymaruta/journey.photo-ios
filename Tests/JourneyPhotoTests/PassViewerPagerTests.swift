@@ -5,16 +5,6 @@ import XCTest
 /// 払わなくても押して前・次の乗車券へ行ける。払う・回す操作は残す
 final class PassViewerPagerTests: XCTestCase {
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let text = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/" + path), encoding: .utf8)
-        // 注記（`//`・`///`）の中は数えない
-        return text.components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
-    }
-
     /// 最初では前へ、最後では次へ行けない。1枚だけなら両方とも行けない
     func testEdges() {
         XCTAssertFalse(PassViewerPager.canGoBack(index: 0, count: 7), "最初の1枚で ‹ を押せる")
@@ -40,7 +30,7 @@ final class PassViewerPagerTests: XCTestCase {
     /// 束の画面のつなぎ: 下のボタンの行の上に「‹ 枚数 ›」・押せない側は押せなくする・払う操作と読み上げの操作は残す・
     /// 上の眉の下に枚数を重ねて出さない・案内は「次のカード」を言わない（ボタンで分かる）
     func testViewerWiring() throws {
-        let viewer = try source("Features/Pass/PassViewerView.swift")
+        let viewer = try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassViewerView.swift")
         for part in ["pager\n                    actions(current)",
                      "PassViewerPager.canGoBack(index: index, count: count)",
                      "PassViewerPager.canGoForward(index: index, count: count)",

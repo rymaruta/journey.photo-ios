@@ -33,16 +33,6 @@ final class SignInPromptTests: XCTestCase {
 /// （押した先は `ScreenshotTests.testSignInAskOffersSignUp`・`testCapturesHomeSignUpBenefits`）
 final class SignInAskSignUpTests: XCTestCase {
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let text = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/" + path),
-                              encoding: .utf8)
-        return text.components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
-    }
-
     /// 字は Web の「登録するとできること」の2つ（`SIGNUP_BENEFITS_SIGNUP`・`SIGNUP_BENEFITS_LOGIN`）と同じ
     func testLabelsMatchWeb() {
         XCTAssertEqual(SignInPrompt.signUpLabel, "新規登録")
@@ -59,7 +49,7 @@ final class SignInAskSignUpTests: XCTestCase {
     /// 断り（いいね・保存・2回叩く）: 2026-11-22（札 #628）から確かめの窓を挟まず、すぐ登録の側でシートを開く
     /// （新規登録が主・札 #630 のまま。開いた画面に「ログインに戻る」がある）
     func testAlertOffersSignUpFirst() throws {
-        let prompt = try source("Features/Auth/SignInPrompt.swift")
+        let prompt = try AppSources.code("Sources/JourneyPhoto/Features/Auth/SignInPrompt.swift")
         XCTAssertFalse(prompt.contains("presenting: ask) { request in"), "確かめの窓が残っている")
         XCTAssertTrue(prompt.contains("open = SignInPromptOpening.opened(from: request)"), "断りから登録の側で開いていない")
         XCTAssertEqual(SignInPromptOpening.opened(from: SignInRequest(reason: "x", signUpReason: "y")).entry, .signUp)
@@ -69,7 +59,7 @@ final class SignInAskSignUpTests: XCTestCase {
 
     /// ログイン画面は**開いたときの側を選ぶだけ**。登録の側は今の「アカウントを作る」を押した後と同じ `.signUp`
     func testSignInViewStartsOnRequestedSide() throws {
-        let view = try source("Features/Auth/SignInView.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Auth/SignInView.swift")
         XCTAssertTrue(view.contains("init(reason: String?, entry: SignInEntry = .signIn) {\n        self.reason = reason\n        _mode = State(initialValue: entry == .signUp ? .signUp : .signIn)\n    }"))
         XCTAssertTrue(view.contains("mode = mode == .signIn ? .signUp : .signIn"), "「アカウントを作る」の切り替えが変わった")
         XCTAssertTrue(view.contains(#"L("アカウントを作る", "Create an account")"#), "ログイン画面の字を変えている")
@@ -77,7 +67,7 @@ final class SignInAskSignUpTests: XCTestCase {
 
     /// 並べる部品: 新規登録が主ボタン（写真の有無で白か真鍮・`JPPillStyle.main`）、ログインは線のボタン。新規登録が先
     func testAskButtonsPutSignUpFirst() throws {
-        let prompt = try source("Features/Auth/SignInPrompt.swift")
+        let prompt = try AppSources.code("Sources/JourneyPhoto/Features/Auth/SignInPrompt.swift")
         let buttons = prompt.components(separatedBy: "struct SignInAskButtons: View {").last ?? ""
         let signUp = buttons.range(of: "Text(SignInPrompt.signUpLabel).jpPillButton(.main(onPhoto: onPhoto))")
         let signIn = buttons.range(of: "Text(SignInPrompt.loginLabel).jpPillButton(.outline)")
@@ -89,11 +79,11 @@ final class SignInAskSignUpTests: XCTestCase {
 
     /// 行の中のお願い（コメントの欄の代わりの1行・招待の参加の帯）にも新規登録がある
     func testInlineAsksOfferSignUp() throws {
-        let detail = try source("Features/PhotoDetail/PhotoDetailView.swift")
+        let detail = try AppSources.code("Sources/JourneyPhoto/Features/PhotoDetail/PhotoDetailView.swift")
         XCTAssertTrue(detail.contains(#"commentSignInLink(SignInPrompt.signUpLabel, entry: .signUp, identifier: "photoDetail.comment.signUp")"#),
                       "コメントの1行に新規登録が無い")
         XCTAssertTrue(detail.contains("signInOpen = SignInRequest(reason: entry == .signUp ? SignInPrompt.commentSignUp : SignInPrompt.comment, entry: entry)"))
-        let invite = try source("Features/Albums/InviteView.swift")
+        let invite = try AppSources.code("Sources/JourneyPhoto/Features/Albums/InviteView.swift")
         XCTAssertTrue(invite.contains(#"SignInAskButtons(reason: Self.signInReason, signUpReason: Self.signUpReason, onPhoto: true, identifier: "invite") { signInOpen = $0 }"#),
                       "招待の帯に新規登録が無い（一行だけの行き止まり）")
         XCTAssertTrue(invite.contains(".signInPrompt(ask: $signInAsk, open: $signInOpen)"))
@@ -102,7 +92,7 @@ final class SignInAskSignUpTests: XCTestCase {
 
     /// 撮影スポットを払う画面の挟む札: 主ボタンは登録の側、下の文字のボタンと足元の「地図で見る」はログインの側
     func testSpotSwipePauseOpensSignUp() throws {
-        let view = try source("Features/Trips/SpotSwipeView.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Trips/SpotSwipeView.swift")
         let main = view.components(separatedBy: "private func mainAction() {").last?
             .components(separatedBy: "\n    }\n").first ?? ""
         XCTAssertTrue(main.contains("signIn = SignInRequest(reason: SpotSwipe.signUpReason, entry: .signUp)"))
@@ -131,23 +121,23 @@ final class SignInAskSignUpTests: XCTestCase {
             XCTAssertFalse(text.contains("・") || text.contains("·"), text)
         }
         // 登録の側で開く所は、どれもログインの文を渡していない
-        let benefits = try source("Features/Gallery/HomeSignUpBenefitsView.swift")
+        let benefits = try AppSources.code("Sources/JourneyPhoto/Features/Gallery/HomeSignUpBenefitsView.swift")
         XCTAssertFalse(benefits.contains("reason: benefit.signInReason, entry: .signUp"))
         XCTAssertFalse(benefits.contains("reason: SignUpBenefit.actionReason, entry: .signUp"))
-        let swipe = try source("Features/Trips/SpotSwipeView.swift")
+        let swipe = try AppSources.code("Sources/JourneyPhoto/Features/Trips/SpotSwipeView.swift")
         XCTAssertFalse(swipe.contains("reason: SpotSwipe.signInReason, entry: .signUp"))
-        let follow = try source("Features/Profile/FollowListView.swift")
+        let follow = try AppSources.code("Sources/JourneyPhoto/Features/Profile/FollowListView.swift")
         XCTAssertTrue(follow.contains("signUpReason: Self.signUpLine(current)"))
-        let viewer = try source("Features/PhotoDetail/PhotoViewerView.swift")
+        let viewer = try AppSources.code("Sources/JourneyPhoto/Features/PhotoDetail/PhotoViewerView.swift")
         XCTAssertTrue(viewer.contains("signUpReason: SignInPrompt.likeSignUp"))
     }
 
     /// 確かめ役の指摘 2: 英語のボタンは「Sign up」と「Sign in」にそろえる
     func testEnglishButtonLabels() throws {
-        let prompt = try source("Features/Auth/SignInPrompt.swift")
+        let prompt = try AppSources.code("Sources/JourneyPhoto/Features/Auth/SignInPrompt.swift")
         XCTAssertTrue(prompt.contains(#"static var signUpLabel: String { L("新規登録", "Sign up") }"#))
         XCTAssertTrue(prompt.contains(#"static var loginLabel: String { L("ログイン", "Sign in") }"#))
-        let swipe = try source("Core/Text/SpotSwipe.swift")
+        let swipe = try AppSources.code("Sources/JourneyPhoto/Core/Text/SpotSwipe.swift")
         XCTAssertTrue(swipe.contains(#"L("ログインして見る", "Sign in to see")"#))
         XCTAssertTrue(swipe.contains(#"L("新規登録して見る", "Sign up to see")"#))
         XCTAssertFalse(swipe.contains("Log in"))
@@ -155,9 +145,7 @@ final class SignInAskSignUpTests: XCTestCase {
 
     /// 確かめ役の指摘 3: フォロー一覧の注記を実際の形（`ScrollView` の中の `LazyVStack`）に合わせる
     func testFollowListNoteMatchesLayout() throws {
-        let raw = try String(contentsOf: URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/JourneyPhoto/Features/Profile/FollowListView.swift"), encoding: .utf8)
+        let raw = try AppSources.text("Sources/JourneyPhoto/Features/Profile/FollowListView.swift")
         let prompt = raw.components(separatedBy: "private var signInPrompt: some View {").last?
             .components(separatedBy: "/// 札ごとの中身").first ?? ""
         XCTAssertTrue(prompt.contains("`ScrollView` の中の `LazyVStack`"), "注記が実際の形と合っていない")
@@ -166,7 +154,7 @@ final class SignInAskSignUpTests: XCTestCase {
 
     /// 確かめ役の指摘 4: 通知を押したがログインしていないときの知らせに「新規登録」（登録の側）と「ログイン」を付ける
     func testNotificationTapToastOffersSignUp() throws {
-        let root = try source("App/RootView.swift")
+        let root = try AppSources.code("Sources/JourneyPhoto/App/RootView.swift")
         let toast = root.components(separatedBy: "toasts.show(SignInPrompt.notifications, kind: .info,").dropFirst().first?
             .components(separatedBy: "\n                    }").first ?? ""
         XCTAssertFalse(toast.isEmpty, "通知の知らせが案内（info）で出ていない")
@@ -178,7 +166,7 @@ final class SignInAskSignUpTests: XCTestCase {
         }
         XCTAssertTrue(root.contains(".sheet(item: $notificationsSignIn) { request in\n                SignInSheet(reason: request.reason, entry: request.entry)"))
         XCTAssertFalse(root.contains(#"toasts.show(L("お知らせを見るにはログインしてください""#), "ボタン無しの知らせが残っている")
-        let overlay = try source("Features/Common/ToastOverlay.swift")
+        let overlay = try AppSources.code("Sources/JourneyPhoto/Features/Common/ToastOverlay.swift")
         XCTAssertTrue(overlay.contains(#".accessibilityIdentifier("toast.secondaryAction")"#))
     }
 
@@ -282,19 +270,9 @@ final class CommentReportNoteTests: XCTestCase {
 /// `ScreenWiringTests` と同じ考え——消したら落ちるのが目的）
 final class UsabilityWiringTests: XCTestCase {
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let text = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/" + path),
-                              encoding: .utf8)
-        return text.components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
-    }
-
     /// 写真の詳細: いいね・保存から「ログインする」、コメントの欄の代わりの1行、コメントの「…」
     func testPhotoDetailWiring() throws {
-        let detail = try source("Features/PhotoDetail/PhotoDetailView.swift")
+        let detail = try AppSources.code("Sources/JourneyPhoto/Features/PhotoDetail/PhotoDetailView.swift")
         // 2026-11-16（使い勝手の見直し A4）: 確かめを挟まずに登録の側で開き、ログインできたら押した操作まで済ませる
         XCTAssertTrue(detail.contains("signInOpen = SignInPrompt.direct(signUpReason: SignInPrompt.likeSignUp, followUp: .like(photoId: current.id),"))
         XCTAssertTrue(detail.contains("signInOpen = SignInPrompt.direct(signUpReason: SignInPrompt.saveSignUp, followUp: .save(photoId: id),"))
@@ -316,7 +294,7 @@ final class UsabilityWiringTests: XCTestCase {
 
     /// ホームの♥: 知らせだけでなく「ログインする」
     func testHomeLikeWiring() throws {
-        let home = try source("Features/Gallery/HomeMosaic.swift")
+        let home = try AppSources.code("Sources/JourneyPhoto/Features/Gallery/HomeMosaic.swift")
         XCTAssertTrue(home.contains("signInAsk = SignInPrompt.request(SignInPrompt.like, signUpReason: SignInPrompt.likeSignUp"))
         XCTAssertTrue(home.contains(".signInPrompt(ask: $signInAsk, open: $signInOpen)"))
         XCTAssertFalse(home.contains(#"toasts.show(L("いいねするにはログインしてください""#),
@@ -325,7 +303,7 @@ final class UsabilityWiringTests: XCTestCase {
 
     /// 大きく見る画面: 未ログインの2回叩くはハートを出さずに「ログインする」
     func testViewerWiring() throws {
-        let viewer = try source("Features/PhotoDetail/PhotoViewerView.swift")
+        let viewer = try AppSources.code("Sources/JourneyPhoto/Features/PhotoDetail/PhotoViewerView.swift")
         // 注記の行は数えないので、促す1行がすぐ続く（`showBurst()` を挟まない）
         XCTAssertTrue(viewer.contains("case .askToSignIn:\n            signInAsk = SignInRequest(reason: SignInPrompt.like, signUpReason: SignInPrompt.likeSignUp)\n        case .ignore:"),
                       "未ログインの2回叩くでハートを出している")
@@ -336,7 +314,7 @@ final class UsabilityWiringTests: XCTestCase {
 
     /// 通報のシート: コメントの通報は補足に誰のどのコメントかを書き、写真は消さない
     func testReportSheetCommentMode() throws {
-        let sheet = try source("Features/Social/ReportSheet.swift")
+        let sheet = try AppSources.code("Sources/JourneyPhoto/Features/Social/ReportSheet.swift")
         XCTAssertTrue(sheet.contains("comment.map { ModerationService.commentReportNote($0, note: note) } ?? note"))
         // 2026-10-16: すれちがいのひとことの通報でも写真は消さない（`passNote`）
         XCTAssertTrue(sheet.contains("if comment == nil && passNote == nil {\n                hidden.markReported(photoId, for: blocker)"),
@@ -346,7 +324,7 @@ final class UsabilityWiringTests: XCTestCase {
 
     /// 撮影スポットの見出し（写真 → 撮影地）も縮めた名前
     func testSpotHeadingWiring() throws {
-        let spot = try source("Features/Spots/SpotDetailView.swift")
+        let spot = try AppSources.code("Sources/JourneyPhoto/Features/Spots/SpotDetailView.swift")
         XCTAssertTrue(spot.contains("Text(LocationMatch.display(spot.label))"))
         XCTAssertTrue(spot.contains(".navigationTitle(LocationMatch.display(spot.label))"))
         // 地図の検索は元の文字で（縮めた名前で引くと別の場所に当たる）

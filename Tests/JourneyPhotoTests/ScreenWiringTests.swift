@@ -9,24 +9,13 @@ import XCTest
 /// 書き方を変えたら、ここも合わせて直す（消したら落ちるのが目的）
 final class ScreenWiringTests: XCTestCase {
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let text = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/" + path),
-                              encoding: .utf8)
-        // 注記（`//`）の中は数えない
-        return text.components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
-    }
-
     private func count(_ needle: String, in text: String) -> Int {
         text.components(separatedBy: needle).count - 1
     }
 
     /// 読み上げ: 自動で送らない判定に読み上げの状態を渡す・操作を出す
     func testStoryViewerWiresVoiceOver() throws {
-        let viewer = try source("Features/Stories/StoryViewerView.swift")
+        let viewer = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryViewerView.swift")
         XCTAssertTrue(viewer.contains("@Environment(\\.accessibilityVoiceOverEnabled)"))
         XCTAssertEqual(count("voiceOver: voiceOverOn", in: viewer), 2,
                        "時計（timeUp）と動画の終わり（mediaEnded）の両方に読み上げの状態を渡していない")
@@ -43,7 +32,7 @@ final class ScreenWiringTests: XCTestCase {
 
     /// 動きを減らす: 面の見せ方は `faceLook` の答えだけで描く
     func testStoryReelWiresReduceMotion() throws {
-        let reel = try source("Features/Stories/StoryReelView.swift")
+        let reel = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryReelView.swift")
         XCTAssertTrue(reel.contains("@Environment(\\.accessibilityReduceMotion)"))
         XCTAssertTrue(reel.contains("StoryReel.faceLook(minX: minX, width: width, reduceMotion: reduceMotion)"))
         XCTAssertTrue(reel.contains(".rotation3DEffect(.degrees(look.angle)"))
@@ -57,14 +46,14 @@ final class ScreenWiringTests: XCTestCase {
 
     /// 地図のリスト: 空と失敗を `listEmpty` で分けている
     func testMapListWiresListEmpty() throws {
-        let map = try source("Features/Map/PhotoMapView.swift")
+        let map = try AppSources.code("Sources/JourneyPhoto/Features/Map/PhotoMapView.swift")
         XCTAssertTrue(map.contains("switch Self.listEmpty(loadFailed: model.loadFailed, photosEmpty: model.photos.isEmpty,"))
     }
 
     /// ログアウト: メニューと設定の両方が共有の印（`AuthStore.startSigningOut`）を通る
     func testSignOutButtonsShareTheGate() throws {
         for path in ["Features/Common/SiteMenuView.swift", "Features/Settings/SettingsView.swift"] {
-            let screen = try source(path)
+            let screen = try AppSources.code("Sources/JourneyPhoto/" + path)
             XCTAssertTrue(screen.contains("auth.startSigningOut {"), "\(path) が共有の印を通らずにログアウトしている")
             XCTAssertFalse(screen.contains("await auth.signOut()"), "\(path) が直にログアウトしている")
         }
@@ -72,7 +61,7 @@ final class ScreenWiringTests: XCTestCase {
 
     /// ストーリー: 選んだ写真は上限時間つきで読む（`StorySimpleRules.readPicks`）
     func testStoryComposerReadsPicksWithTimeout() throws {
-        let composer = try source("Features/Stories/StoryComposerView.swift")
+        let composer = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
         XCTAssertTrue(composer.contains("StorySimpleRules.readPicks("), "上限時間を通らずに写真を読んでいる")
         XCTAssertEqual(count("loadTransferable(", in: composer), 1, "readPicks の外で写真を読んでいる")
     }
@@ -81,7 +70,7 @@ final class ScreenWiringTests: XCTestCase {
     /// 「追加」を止めた（`.selectionActions`）まま `.ordered` にすると、選択が一度も渡らず
     /// 「次へ」が押せないまま（2026-10-09・owner の報告。Mac の run 364 で再現）
     func testStoryInlinePickerDeliversSelectionContinuously() throws {
-        let composer = try source("Features/Stories/StoryComposerView.swift")
+        let composer = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
         XCTAssertTrue(composer.contains(".photosPickerDisabledCapabilities(.selectionActions)"))
         XCTAssertTrue(composer.contains("selectionBehavior: .continuousAndOrdered"),
                       "「追加」を止めた埋め込みの写真選びが、選択を渡さない")
@@ -91,7 +80,7 @@ final class ScreenWiringTests: XCTestCase {
 
     /// ストーリー: 閉じる確認の「下書きに保存」は読み込み中を見る（`leaveDialog`）
     func testStoryComposerLeaveDialogSeesLoading() throws {
-        let composer = try source("Features/Stories/StoryComposerView.swift")
+        let composer = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
         XCTAssertTrue(composer.contains("canSave: leaveDialog.canSave"))
         XCTAssertTrue(composer.contains("loading: loadingPicks > 0"))
         XCTAssertTrue(composer.contains("if let blocked = Self.draftSaveBlockedNote(loading: loadingPicks > 0) {"),
@@ -100,7 +89,7 @@ final class ScreenWiringTests: XCTestCase {
 
     /// 写真詳細: 吹き出しの数と読み上げは見出しと同じ `visibleCommentCount`（ブロックした人の分を引く・2026-10-07）
     func testPhotoDetailBubbleCountMatchesHeading() throws {
-        let detail = try source("Features/PhotoDetail/PhotoDetailView.swift")
+        let detail = try AppSources.code("Sources/JourneyPhoto/Features/PhotoDetail/PhotoDetailView.swift")
         XCTAssertTrue(detail.contains(#"actionLabel(systemImage: "bubble.right", count: visibleCommentCount)"#),
                       "吹き出しの数がサーバーの総数のまま（見出しと食い違う）")
         XCTAssertEqual(count("CommentsHeading.label(commentCount: visibleCommentCount)", in: detail), 2,
@@ -111,11 +100,11 @@ final class ScreenWiringTests: XCTestCase {
 
     /// ストーリーの反応: 数はブロックした人を落としてから数える（一覧と合わせる・2026-10-07）
     func testStoryInsightsCountsDropBlockedPeople() throws {
-        let insights = try source("Features/Stories/StoryInsightsView.swift")
+        let insights = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryInsightsView.swift")
         XCTAssertTrue(insights.contains("viewersLoaded ? dropped.viewers(viewers).count : nil"))
         XCTAssertTrue(insights.contains("repliesLoaded ? dropped.replies(replies).reactionCount : nil"))
         XCTAssertTrue(insights.contains("repliesLoaded ? dropped.replies(replies).textReplies.count : nil"))
-        let viewer = try source("Features/Stories/StoryViewerView.swift")
+        let viewer = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryViewerView.swift")
         XCTAssertEqual(count("viewers = BlockFilter.viewers(loaded, blocked: hidden.blockedUserIds)", in: viewer), 1,
                        "見た人の数・顔がブロックした人を含む")
         XCTAssertEqual(count("replies = BlockFilter.replies(loaded, blocked: hidden.blockedUserIds)", in: viewer), 2,
@@ -127,7 +116,7 @@ final class ScreenWiringTests: XCTestCase {
     /// ストーリーの返信の一覧・反応の一覧を閉じたら、**見た人と返信の両方**からブロックした人を落とす。
     /// 返信の一覧でブロックしても見た人を落とさず、「見た人 N」に数えたままだった（2026-10-07 のレビュー）
     func testStorySheetsDropBlockedViewersAndRepliesOnDismiss() throws {
-        let viewer = try source("Features/Stories/StoryViewerView.swift")
+        let viewer = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryViewerView.swift")
         for sheet in ["showReplies", "showInsights"] {
             let head = ".sheet(isPresented: $\(sheet), onDismiss: {"
             let parts = viewer.components(separatedBy: head)
@@ -143,14 +132,14 @@ final class ScreenWiringTests: XCTestCase {
 
     /// 写真詳細の撮影地の行: 開いた写真を一覧に渡す。共有は並ぶ写真で URL を決める（2026-10-07）
     func testPlaceRowPassesOpenedPhotoAndShareSeesPhotos() throws {
-        let detail = try source("Features/PhotoDetail/PhotoDetailView.swift")
+        let detail = try AppSources.code("Sources/JourneyPhoto/Features/PhotoDetail/PhotoDetailView.swift")
         XCTAssertTrue(detail.contains("TagPhotosView(kind: .location(location), opened: shown)"),
                       "下書き・限定写真から開くと空の一覧になる")
-        let tag = try source("Features/Gallery/TagPhotosView.swift")
+        let tag = try AppSources.code("Sources/JourneyPhoto/Features/Gallery/TagPhotosView.swift")
         XCTAssertTrue(tag.contains("CollectionScreen.withOpened(PhotoQuery.photos(all, in: kind), opened: opened, kind: kind)"))
         XCTAssertFalse(tag.contains("onAppear { photos = hidden.visible(photos) }"),
                        "タグ一覧が戻るスワイプ途中で photos を即絞っている")
-        let screen = try source("Features/Gallery/CollectionPhotosScreen.swift")
+        let screen = try AppSources.code("Sources/JourneyPhoto/Features/Gallery/CollectionPhotosScreen.swift")
         XCTAssertTrue(screen.contains("photos: shown)"), "共有の URL を並ぶ写真で決めていない")
         XCTAssertTrue(screen.contains("FrontConfirm"), "色・機材・季節の一覧が前面確定前に絞っている")
         XCTAssertTrue(screen.contains("FrontConfirm.settleNanoseconds"),
@@ -159,7 +148,7 @@ final class ScreenWiringTests: XCTestCase {
 
     /// プロフィール編集: 準備中／保存中に写真を選び直したら知らせる（黙って picker だけ消さない）
     func testProfileEditBusyPickerShowsMessage() throws {
-        let edit = try source("Features/Profile/ProfileEditView.swift")
+        let edit = try AppSources.code("Sources/JourneyPhoto/Features/Profile/ProfileEditView.swift")
         XCTAssertTrue(edit.contains("いま準備中です。終わってから選んでください"),
                       "準備中の再選択が黙って終わっている")
         XCTAssertTrue(edit.contains("保存が終わるまでお待ちください"),
@@ -170,7 +159,7 @@ final class ScreenWiringTests: XCTestCase {
     func testPhotoCountsUseSingularAwareLabel() throws {
         for path in ["Core/Text/CollectionScreen.swift", "Features/Gallery/HomeTopCardView.swift",
                      "Core/Text/TripBookFacts.swift"] {
-            let text = try source(path)
+            let text = try AppSources.code("Sources/JourneyPhoto/" + path)
             XCTAssertTrue(text.contains(".photoCountLabel("), path)
             XCTAssertFalse(text.contains("count) photos\")"), "\(path) が「1 photos」と出す")
             XCTAssertFalse(text.contains("count)枚\", \"\\("), "\(path) が単数形を持たない枚数を組んでいる")
@@ -180,7 +169,7 @@ final class ScreenWiringTests: XCTestCase {
     /// ホーム: 「撮影地を探す／写真から探す」の札は消したまま（2026-10-11）。札 #595 で切り替えも無くなり、
     /// 上の札の下は1本の並び（`feedSection`）だけ。横並びは1か所
     func testHomeShowsTheFeedRightBelowTheTopCards() throws {
-        let gallery = try source("Features/Gallery/GalleryView.swift")
+        let gallery = try AppSources.code("Sources/JourneyPhoto/Features/Gallery/GalleryView.swift")
         XCTAssertFalse(gallery.contains("discoveryBridge"), "並びの上に「撮影地を探す」の札が戻っている")
         XCTAssertFalse(gallery.contains("home.exploreMap"))
         // 横並びを置くのは1か所（定義と、並びの中の1回）
@@ -196,7 +185,7 @@ final class ScreenWiringTests: XCTestCase {
 
     /// ホームの上段札: 消した自分の写真だけ落とす（全部の gone は回帰するので使わない・2026-10-12）
     func testHomeTopCardsDropDeletedOwnPhotosOnly() throws {
-        let gallery = try source("Features/Gallery/GalleryView.swift")
+        let gallery = try AppSources.code("Sources/JourneyPhoto/Features/Gallery/GalleryView.swift")
         XCTAssertTrue(gallery.contains("myPhotos: model.myPhotos.filter { !dropped.deleted.contains($0.id) }"),
                       "消した写真を札から落としていない")
         // 全部の gone で myPhotos を絞ると公開に戻した写真が最大7日消える
@@ -206,7 +195,7 @@ final class ScreenWiringTests: XCTestCase {
 
     /// 探す: 戻った瞬間に手元を写しで絞る（読み直し待ちのフラッシュを止める・2026-10-12）
     func testSearchAppliesHiddenOnAppearWithoutWaitingForReload() throws {
-        let search = try source("Features/Search/SearchView.swift")
+        let search = try AppSources.code("Sources/JourneyPhoto/Features/Search/SearchView.swift")
         XCTAssertTrue(search.contains("model.applyHidden(dropped)"),
                       "戻ったときに手元の一覧を写しで絞っていない")
         XCTAssertTrue(search.contains("func applyHidden(_ hidden: ModerationSnapshot)"),
@@ -234,7 +223,7 @@ final class ScreenWiringTests: XCTestCase {
             "Features/Profile/MyPhotosMap.swift",
         ]
         for path in paths {
-            let text = try source(path)
+            let text = try AppSources.code("Sources/JourneyPhoto/" + path)
             XCTAssertTrue(text.contains("FrontConfirm"), "\(path) が前面確定前に絞っている")
             XCTAssertTrue(text.contains("FrontConfirm.settleNanoseconds"), path)
             XCTAssertTrue(text.contains("front.disappear()"), "\(path) がスワイプキャンセルで待ちを止めていない")
@@ -249,7 +238,7 @@ final class ScreenWiringTests: XCTestCase {
                      "Features/Profile/UserProfileView.swift",
                      "Features/Profile/MyPageView.swift",
                      "Features/Profile/FollowListView.swift"] {
-            let text = try source(path)
+            let text = try AppSources.code("Sources/JourneyPhoto/" + path)
             XCTAssertTrue(text.contains("FrontConfirm"), "\(path) が前面確定前に絞っている")
             XCTAssertTrue(text.contains("FrontConfirm.settleNanoseconds"), path)
         }
@@ -260,12 +249,12 @@ final class ScreenWiringTests: XCTestCase {
     func testEveryBlockGoesThroughTheSameConfirmation() throws {
         for path in ["Features/Gallery/HomeMosaic.swift", "Features/Profile/UserProfileView.swift",
                      "Features/Stories/StoryViewerView.swift"] {
-            let text = try source(path)
+            let text = try AppSources.code("Sources/JourneyPhoto/" + path)
             XCTAssertEqual(count(".blockConfirmation(isPresented: $showBlockConfirm)", in: text), 1,
                            "\(path) が共通の確認を使っていない")
             XCTAssertFalse(text.contains("この人をブロックしますか"), "\(path) が確認の文言を自前で持っている")
         }
-        let detail = try source("Features/PhotoDetail/PhotoDetailView.swift")
+        let detail = try AppSources.code("Sources/JourneyPhoto/Features/PhotoDetail/PhotoDetailView.swift")
         XCTAssertFalse(detail.contains("この人をブロックしますか"), "写真の詳細が確認の文言を自前で持っている")
         XCTAssertFalse(detail.contains("Block this person?"))
         XCTAssertEqual(count(".blockConfirmation(", in: detail), 2, "写真の詳細のブロックが共通の確認を通っていない")
@@ -282,16 +271,16 @@ final class ScreenWiringTests: XCTestCase {
         XCTAssertTrue(lines.contains("Button(role: .destructive) { commentPendingBlock = comment } label: {"),
                       "コメントの「ブロック」が確認を出していない")
         // 共通の部品は文言を1か所だけに持つ（presenting 版も同じ文言を使う）
-        let common = try source("Features/Common/BlockConfirmation.swift")
+        let common = try AppSources.code("Sources/JourneyPhoto/Features/Common/BlockConfirmation.swift")
         XCTAssertEqual(count("BlockConfirmationText.message", in: common), 2)
         XCTAssertTrue(common.contains("onConfirm(pending)"), "押した時点の相手でなく、閉じたあとの値を読んでいる")
     }
 
     /// 通知: 初めての投稿のあとに説明を出す・「前の晩に知らせる」の行に届かないことを出す（2026-10-11）
     func testPushPrimerAndLightAlertNoticeAreWired() throws {
-        let upload = try source("Features/Upload/UploadViewModel.swift")
+        let upload = try AppSources.code("Sources/JourneyPhoto/Features/Upload/UploadViewModel.swift")
         XCTAssertTrue(upload.contains("PushPrimerStore.shared.notePosted()"), "投稿が上がっても説明の合図を出していない")
-        let root = try source("App/RootView.swift")
+        let root = try AppSources.code("Sources/JourneyPhoto/App/RootView.swift")
         XCTAssertTrue(root.contains(".onChange(of: pushPrimer.requests)"))
         XCTAssertTrue(root.contains("pushPrimer.consume(signedIn: auth.userId != nil, permission: push.permission)"),
                       "許可の状態を見ずに説明を出している")
@@ -314,18 +303,18 @@ final class ScreenWiringTests: XCTestCase {
         // 2026-11-22（札 #628）: 「投稿しました」を出した投稿では見送る1行が、数えた分を使う前に入る
         XCTAssertEqual(rootLines[guardLine + 2], "!postedSummary.takeReviewSkip(),")
         XCTAssertEqual(rootLines[guardLine + 3], "reviewPrompt.consume() else { return }")
-        let primer = try source("Features/Settings/PushPrimerView.swift")
+        let primer = try AppSources.code("Sources/JourneyPhoto/Features/Settings/PushPrimerView.swift")
         XCTAssertTrue(primer.contains("await push.enable()"), "「通知を受け取る」がシステムの許可へ進まない")
         // 2026-11-25（審査 5.1.1(iv)）: 「あとで」は置かない。下に引いても閉じない
         XCTAssertFalse(primer.contains("push.primer.later"))
         XCTAssertTrue(primer.contains(".sheetSwipeGuard(.hold)"))
-        let rows = try source("Features/Pro/LightAlertSettingsRows.swift")
+        let rows = try AppSources.code("Sources/JourneyPhoto/Features/Pro/LightAlertSettingsRows.swift")
         XCTAssertTrue(rows.contains("LightAlertPushNotice.inNotificationsCard(wants: wants, knownNotPro: knownNotPro,"),
                       "「前の晩に知らせる」がプッシュの状態を見ていない")
         XCTAssertTrue(rows.contains("auth.noteProfileChanged()"), "保存しても、ほかの画面の入切が古いまま")
         XCTAssertTrue(rows.contains("permission: push.permission, enabled: push.isEnabled)"))
         // 2026-12-10: 断られた人の案内は「通知」の札の帯が1つだけ出す（`PushSettingsGroup`・朝焼けの入切の帯と重ねない）
-        let group = try source("Features/Settings/NotificationSettings.swift")
+        let group = try AppSources.code("Sources/JourneyPhoto/Features/Settings/NotificationSettings.swift")
         XCTAssertTrue(group.contains("UIApplication.openNotificationSettingsURLString"),
                       "断られた人を設定アプリの「通知」へ案内していない")
         XCTAssertFalse(group.contains("UIApplication.openSettingsURLString") || rows.contains("UIApplication.openSettingsURLString"),
@@ -334,7 +323,7 @@ final class ScreenWiringTests: XCTestCase {
         // 2026-10-16: ボタンに付けた地は実機で上の角が丸く抜けた → ボタンの後ろに別の矩形として敷く
         // 2026-10-16: 行は部品（`PushOffNoticeRow`）に出した（すれちがいの設定と同じものを使う）
         XCTAssertTrue(rows.contains("PushOffNoticeRow(notice: notice"), "「前の晩に知らせる」が案内の行の部品を使っていない")
-        let notice = try source("Features/Common/PushOffNoticeRow.swift")
+        let notice = try AppSources.code("Sources/JourneyPhoto/Features/Common/PushOffNoticeRow.swift")
         XCTAssertTrue(notice.contains(".fill(WebTheme.accentSoft)"),
                       "「通知がオフのため届きません」の地が行いっぱいに塗られていない")
         XCTAssertFalse(notice.contains(".background(WebTheme.accentSoft)"),
@@ -342,10 +331,10 @@ final class ScreenWiringTests: XCTestCase {
         XCTAssertFalse(notice.contains("RoundedRectangle(cornerRadius: 12)"),
                        "案内の地を角丸にすると、角の外側が札の地のまま残り文字が塗りの外に出る")
         // 2026-11-18: 入切は設定とお知らせの設定で同じ札（`PushSettingsGroup`）
-        let settings = try source("Features/Settings/NotificationSettings.swift")
+        let settings = try AppSources.code("Sources/JourneyPhoto/Features/Settings/NotificationSettings.swift")
         XCTAssertTrue(settings.contains(".onChange(of: push.isEnabled)"),
                       "ほかの所で「受け取る」にしても設定のトグルが「切」のまま残る")
         // 起動したときには聞かない（設定の「受け取る」・説明・「前の晩に知らせる」の行の3か所だけ）
-        XCTAssertEqual(count("requestAuthorization(options:", in: try source("Core/Push/PushCenter.swift")), 1)
+        XCTAssertEqual(count("requestAuthorization(options:", in: try AppSources.code("Sources/JourneyPhoto/Core/Push/PushCenter.swift")), 1)
     }
 }

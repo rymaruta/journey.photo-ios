@@ -230,13 +230,8 @@ final class FirstMomentsTests: XCTestCase {
 
     // MARK: 画面のつなぎ（消したら落ちる）
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/" + path), encoding: .utf8)
-    }
-
     func testScreensAreWired() async throws {
-        let arrived = try source("Features/Trunk/LabelArrivedView.swift")
+        let arrived = try AppSources.text("Sources/JourneyPhoto/Features/Trunk/LabelArrivedView.swift")
         XCTAssertTrue(arrived.contains("@Environment(\\.accessibilityReduceMotion)"), "動きを減らす設定を見ていない")
         XCTAssertTrue(arrived.contains(".sensoryFeedback(.impact(weight: .light), trigger: landed)"), "触覚が無い")
         XCTAssertTrue(arrived.contains("ArrivalFact.sentence("), "事実の一文につながっていない")
@@ -247,13 +242,13 @@ final class FirstMomentsTests: XCTestCase {
         XCTAssertTrue(arrived.contains("ShareLink"), "共有の副ボタンが無い")
         XCTAssertTrue(arrived.contains("arrival.shareable"), "公開でない投稿にも共有が出る")
         XCTAssertTrue(arrived.contains("minHeight: WebTheme.minTapTarget"), "共有の当たりが 44pt でない")
-        let list = try source("Features/Notifications/NotificationsView.swift")
+        let list = try AppSources.text("Sources/JourneyPhoto/Features/Notifications/NotificationsView.swift")
         XCTAssertTrue(list.contains("firstReactions: model.firstReactions"), "一覧が初めての印を受けていない")
         XCTAssertTrue(list.contains("FirstReaction.resolve("), "初めての判定につながっていない")
         XCTAssertTrue(list.contains("noteFirstReactions(page.items, viewerId: viewerId)"), "読み込みが初めての判定を呼んでいない")
         XCTAssertTrue(list.contains("entry.firstReaction"), "行に初めての印が出ない")
-        let upload = try source("Features/Upload/UploadViewModel.swift")
+        let upload = try AppSources.text("Sources/JourneyPhoto/Features/Upload/UploadViewModel.swift")
         XCTAssertTrue(upload.contains("photoURL: $0.photoURL, shareable: $0.shareable"), "投稿の写真・共有可が届いた画面に渡らない")
-        XCTAssertTrue(try source("Core/Storage/AccountLocalData.swift").contains("FirstReaction.removeData("), "退会で控えを消していない")
+        XCTAssertTrue(try AppSources.text("Sources/JourneyPhoto/Core/Storage/AccountLocalData.swift").contains("FirstReaction.removeData("), "退会で控えを消していない")
     }
 }

@@ -7,11 +7,6 @@ import FoundationNetworking
 /// 部品箱: 押すとその場で付く・もう一度押すと外す・「元に戻す」を 3 秒（札 #711・2026-11-23 owner 承認）
 final class TrunkPartsBoxTapTests: XCTestCase {
 
-    private var root: URL {
-        URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-    }
-
     /// 押して付け、「元に戻す」で前の付け方へ戻る。もう一度押すと外れる（見本で・サーバーに送らない）
     @MainActor
     func testTapPutsOnAndUndoRestores() async throws {
@@ -74,14 +69,13 @@ final class TrunkPartsBoxTapTests: XCTestCase {
         }
     }
 
-
     /// 画面写真の「部品を付けた」は、付けていない錠前を押す（2つ目の lock.2 は見本で付けているので、押すと外れる）
     func testScreenshotTapsAnUnequippedLock() throws {
         let locks = TrunkPartCatalog.parts(of: .lock).filter { TrunkSample.parts.contains($0.id) }
         XCTAssertEqual(locks.first?.id, "lock.1")
         XCTAssertNotEqual(TrunkSample.equipped.lock, locks.first?.id, "見本の1つ目の錠前を付けている")
         XCTAssertEqual(TrunkSample.equipped.lock, locks.dropFirst().first?.id, "見本の2つ目の錠前の前提が変わった")
-        let ui = try String(contentsOf: root.appendingPathComponent("UITests/JourneyPhotoUITests/ScreenshotTests.swift"), encoding: .utf8)
+        let ui = try AppSources.text("UITests/JourneyPhotoUITests/ScreenshotTests.swift")
         XCTAssertFalse(ui.contains("matching(identifier: \"trunk.parts.owned\").element(boundBy: 1)"),
                        "付けている錠前（lock.2）を押して「外しました」を撮っている")
         XCTAssertEqual(ui.components(separatedBy: "matching(identifier: \"trunk.parts.owned\").element(boundBy: 0)").count - 1, 2)
@@ -197,7 +191,7 @@ final class TrunkPartsBoxTapTests: XCTestCase {
 
     /// 「付け替える」の画面と入口は、どこにも残さない
     func testEquipScreenIsGone() throws {
-        let dir = root.appendingPathComponent("Sources/JourneyPhoto")
+        let dir = AppSources.repoRoot.appendingPathComponent("Sources/JourneyPhoto")
         let files = FileManager.default.enumerator(atPath: dir.path)?.compactMap { $0 as? String }.filter { $0.hasSuffix(".swift") } ?? []
         XCTAssertFalse(files.isEmpty)
         for file in files {

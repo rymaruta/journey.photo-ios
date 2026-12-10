@@ -363,10 +363,7 @@ final class HomeTopCardTests: XCTestCase {
     /// 札から開いた撮影スポットの画面が前に出ている間に 0 時を過ぎたあと、描き直しで押した元のリンクが消えて
     /// 開いていた画面が閉じる。ホームのまま 0 時を過ぎたら進め、日が進んだら今日の一問も取り直す
     func testHomeViewPinsTheDayAndAdvancesOnlyWhenShown() throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let view = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Features/Gallery/HomeTopCardView.swift"),
-                              encoding: .utf8)
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Gallery/HomeTopCardView.swift")
             .components(separatedBy: "\n")
             .map { line in line.range(of: "//").map { String(line[..<$0.lowerBound]) } ?? line }
             .joined(separator: "\n")

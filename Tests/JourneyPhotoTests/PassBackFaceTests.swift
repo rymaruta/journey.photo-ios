@@ -28,18 +28,6 @@ final class PassBackFaceTests: XCTestCase {
         return PassCardContent(card: card, photo: photo, owner: owner, fromPrefecture: "東京都", meetingCount: 1)
     }
 
-    private func root() -> URL {
-        URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-    }
-
-    /// 注記の行（`//`）を除いた本文
-    private func source(_ path: String) throws -> String {
-        let text = try String(contentsOf: root().appendingPathComponent("Sources/JourneyPhoto/" + path), encoding: .utf8)
-        return text.components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
-    }
-
     private func block(_ text: String, _ name: String) throws -> String {
         let start = try XCTUnwrap(text.range(of: "struct \(name):"), "\(name) が無い")
         let rest = text[start.upperBound...]
@@ -74,15 +62,15 @@ final class PassBackFaceTests: XCTestCase {
         }
         XCTAssertEqual(PassTicketBackFace.preview(photoTitle: nil, note: "", name: "mio", origin: .hidden,
                                                   homePrefecture: nil).style, .mars, "既定はマルス券")
-        let pick = try source("Features/Pass/PassCardPickView.swift")
+        let pick = try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassCardPickView.swift")
         XCTAssertTrue(pick.contains("origin: originChoice, homePrefecture: pass.homePrefecture, style: shownFace)"),
                       "見本の裏が表と同じ券面（shownFace＝own）を受け取っていない")
         XCTAssertTrue(pick.contains("via: PassTicket.via(L(\"旅先\", \"your trip\")), style: shownFace)"))
-        let trunk = try source("Features/Trunk/TheirTrunkView.swift")
+        let trunk = try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TheirTrunkView.swift")
         XCTAssertTrue(trunk.contains("origin: choice, homePrefecture: prefecture, style: front.style)"),
                       "人のトランクの乗車券の裏が表の券面を受け取っていない")
         // 回す部品は、念のため表の券面で裏を描く（表と裏が割れない）
-        let spin = try source("Features/Pass/PassSpinCard.swift")
+        let spin = try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassSpinCard.swift")
         XCTAssertTrue(spin.contains("PassCardBack(face: self.back.styled(front.style),"))
     }
 
@@ -144,10 +132,10 @@ final class PassBackFaceTests: XCTestCase {
 
     /// 画面の書き方: どの裏も欄の値の行数は `backValueLines`、縦は縮めずに伸ばす（`fixedSize`）。行は上でそろえる
     func testBackFieldsUseLineRule() throws {
-        let cards = try source("Features/Pass/PassCards.swift")
+        let cards = try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassCards.swift")
         let mars = try block(cards, "PassCardBack")
         XCTAssertTrue(mars.contains(".lineLimit(PassCardStyle.backValueLines(field))"), "マルス券の裏の「有効」が切れる")
-        let backs = try source("Features/Pass/PassBacks.swift")
+        let backs = try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassBacks.swift")
         let fields = try block(backs, "PassBackFields")
         XCTAssertTrue(fields.contains(".lineLimit(PassCardStyle.backValueLines(field))"), "特別な券面の裏の「有効」が切れる")
         XCTAssertTrue(fields.contains("HStack(alignment: .top, spacing: gap)"), "2行の欄で格子がずれる")
@@ -179,11 +167,11 @@ final class PassBackFaceTests: XCTestCase {
 
     /// 裏はマルス券ならこれまでどおり、ほかは券面ごとの裏。地は表と同じ素材の View・画像は使わない
     func testBackSwitchesByStyleAndReusesMaterials() throws {
-        let cards = try source("Features/Pass/PassCards.swift")
+        let cards = try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassCards.swift")
         let back = try block(cards, "PassCardBack")
         XCTAssertTrue(back.contains("if face.style == .mars {\n                marsBack"))
         XCTAssertTrue(back.contains("PassSpecialBack(face: face, shine: shine, visible: visible)"))
-        let backs = try source("Features/Pass/PassBacks.swift")
+        let backs = try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassBacks.swift")
         for (name, material) in [("PassBrassPlateBack", "PassBrassMaterial(light: light)"),
                                  ("PassGreatCircleBack", "PassRouteMaterial()"),
                                  ("PassFoilHardBack", "PassPaperMaterial()"),
@@ -224,20 +212,20 @@ final class PassBackFaceTests: XCTestCase {
             let placed = PassGreatCircleBackArc.place(PassGreatCircle.point(t))
             XCTAssertTrue(placed.y >= 0 && placed.y <= 66 && placed.x >= 0 && placed.x <= 220, "弧が切り出しの外（\(placed)）")
         }
-        let arc = try block(try source("Features/Pass/PassBacks.swift"), "PassGreatCircleBackArc")
+        let arc = try block(try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassBacks.swift"), "PassGreatCircleBackArc")
         XCTAssertFalse(arc.contains("scaleEffect"), "縮めて描いている（線も細くなる）")
         XCTAssertTrue(arc.contains("lineWidth: Self.lineWidth"))
     }
 
     /// 見えていない面は傾きで描き直さない（正面の光で止める）。離すのは遅らせ、裏返す間に数が 0 にならない
     func testHiddenSideDoesNotRedrawAndReleaseIsDelayed() throws {
-        let faces = try source("Features/Pass/PassFaces.swift")
+        let faces = try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassFaces.swift")
         let light = try XCTUnwrap(try block(faces, "PassTiltLight<Content").components(separatedBy: "struct PassTiltReader").first)
         XCTAssertTrue(light.contains("if visible {\n            PassTiltReader(shine: shine, content: content)\n        } else {\n            content(.center)"))
         XCTAssertFalse(light.contains("@ObservedObject"), "見えていない面も傾きを見ている")
         XCTAssertTrue(try block(faces, "PassSpecialFace").contains("PassTiltLight(visible: visible, shine: shine)"))
         XCTAssertFalse(try block(faces, "PassSpecialFace").contains("@ObservedObject"))
-        let backs = try source("Features/Pass/PassBacks.swift")
+        let backs = try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassBacks.swift")
         XCTAssertTrue(try block(backs, "PassSpecialBack").contains("PassTiltLight(visible: visible, shine: shine)"))
         XCTAssertFalse(try block(backs, "PassSpecialBack").contains("@ObservedObject"))
         let hold = try block(faces, "PassTiltHold")
@@ -256,7 +244,7 @@ final class PassBackFaceTests: XCTestCase {
             XCTAssertTrue(dot.x - dot.r >= -1 && dot.x + dot.r <= size.width + 1
                           && dot.y - dot.r >= -1 && dot.y + dot.r <= size.height + 1, "粒が箱の外（\(dot)）")
         }
-        let backs = try source("Features/Pass/PassBacks.swift")
+        let backs = try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassBacks.swift")
         for gone in ["PassKasumi", "PassMakieSusuki"] {
             XCTAssertFalse(backs.contains(gone), "外した飾り（\(gone)）が残っている")
         }
@@ -279,7 +267,7 @@ final class PassBackFaceTests: XCTestCase {
             // 英語: 前の呼び名「Pass」単独（「見送る」の Pass は別の語なので、すれちがいの文と組のものだけ見る）
             + "|\"すれちが[^\"]*\", \"Pass\"|Turn on Pass(?! ticket)|With Pass turned|Pass is (off|paused)"
             + "|Settings → Pass\"|\"Pass settings\"")
-        let base = root().appendingPathComponent("Sources/JourneyPhoto")
+        let base = AppSources.repoRoot.appendingPathComponent("Sources/JourneyPhoto")
         let files = FileManager.default.enumerator(at: base, includingPropertiesForKeys: nil)?
             .compactMap { $0 as? URL }
             .filter { ["swift", "strings", "json"].contains($0.pathExtension) } ?? []
@@ -299,11 +287,11 @@ final class PassBackFaceTests: XCTestCase {
         }
         XCTAssertEqual(found, [], "古い呼び名が残っている")
         // 設定の行・画面の題・オンにする説明の眉ラベルは同じ呼び名
-        let settings = try source("Features/Settings/SettingsView.swift")
+        let settings = try AppSources.code("Sources/JourneyPhoto/Features/Settings/SettingsView.swift")
         // 2026-10-18: 節の見出しは「旅の道具」になった（行の題は同じ呼び名）
         XCTAssertTrue(settings.contains("NavigationLink { PassSettingsView() } label: {"))
         XCTAssertTrue(settings.contains("JPRowLabel(title: PassTicket.featureName,"))
-        let pass = try source("Features/Pass/PassSettingsView.swift")
+        let pass = try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassSettingsView.swift")
         // 2026-11-14: 切り替えの行の名前も「すれちがい乗車券」にそろえた（前は「すれちがう」）
         XCTAssertEqual(pass.components(separatedBy: "PassTicket.featureName").count - 1, 4)
     }

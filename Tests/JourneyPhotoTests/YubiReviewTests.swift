@@ -9,11 +9,6 @@ final class YubiReviewTests: XCTestCase {
         return try JSONDecoder.api.decode(Photo.self, from: Data("{\"id\":\"\(id)\",\"src\":\"/uploads/\(id).jpg\"\(u)}".utf8))
     }
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
-    }
-
     // MARK: - 1. 送る人の列（読み上げの「送る」）を開いたまま残さない
 
     /// 読み上げの操作の行き先は、選んだ1回として重ねた画面へ渡す（指の位置は持たない）
@@ -63,8 +58,8 @@ final class YubiReviewTests: XCTestCase {
     /// 既定が「出せる」だと、呼ぶ所で持ち主かを渡し忘れたときに他人の写真がストーリーへ通る。
     /// 画面の側は毎回 `PhotoLift.allowsStory(ownerId:me:)`（自分の写真だけ）の答えを渡す
     func testAllowsStoryHasNoDefaultAndCallersPassTheOwnerCheck() throws {
-        let rules = try source("Sources/JourneyPhoto/Core/Text/PhotoLift.swift")
-        let overlay = try source("Sources/JourneyPhoto/Features/Gallery/PhotoLiftOverlay.swift")
+        let rules = try AppSources.text("Sources/JourneyPhoto/Core/Text/PhotoLift.swift")
+        let overlay = try AppSources.text("Sources/JourneyPhoto/Features/Gallery/PhotoLiftOverlay.swift")
         for text in [rules, overlay] {
             XCTAssertFalse(text.contains("allowsStory: Bool ="), "ストーリーに出せるかに既定値がある")
         }
@@ -91,21 +86,21 @@ final class YubiReviewTests: XCTestCase {
 
     /// 画面が送っている最中を見張る・閉じたら取り消す・開き直す・非公開で始める（コードの形で縛る）
     func testDevelopWiring() throws {
-        let view = try source("Sources/JourneyPhoto/Features/Trips/DevelopView.swift")
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Trips/DevelopView.swift")
         XCTAssertTrue(view.contains("@ObservedObject private var postCenter = DevelopPostCenter.shared"))
         XCTAssertTrue(view.contains("posting: postCenter.isPosting"))
         XCTAssertFalse(view.contains("published: true"), "①の投稿を公開に決め打ちしている")
-        let center = try source("Sources/JourneyPhoto/Features/Trips/DevelopPostCenter.swift")
+        let center = try AppSources.text("Sources/JourneyPhoto/Features/Trips/DevelopPostCenter.swift")
         XCTAssertTrue(center.contains("DevelopTrips.reopensAfterPost(posted: posted)"))
         XCTAssertFalse(center.contains("published: true"))
-        let root = try source("Sources/JourneyPhoto/App/RootView.swift")
+        let root = try AppSources.text("Sources/JourneyPhoto/App/RootView.swift")
         XCTAssertTrue(root.contains("DevelopTrips.uploadStartsPrivate(hasTripPhotos:"))
     }
 
     // MARK: - ②1年前（投稿済みの旅を出さない・閉じたら読みを取り消す）
 
     func testYearAgoUsesPostedShots() throws {
-        let row = try source("Sources/JourneyPhoto/Features/Stories/StoriesRow.swift")
+        let row = try AppSources.text("Sources/JourneyPhoto/Features/Stories/StoriesRow.swift")
         XCTAssertTrue(row.contains("deviceTrips.books(posted: LibraryTrips.postedShots(of: myPhotos)"),
                       "投稿済みの旅を「1年前」にもう一度出す")
     }
@@ -134,7 +129,7 @@ final class YubiReviewTests: XCTestCase {
         XCTAssertTrue(PinchToMap.showsMapLink(hasPlace: true, nearbyCount: 0), "近くの写真が無いと「地図で見る」が出ない")
         XCTAssertFalse(PinchToMap.showsMapLink(hasPlace: false, nearbyCount: 0))
         // つまむ値は小さな部品の中だけ（写真の詳細の画面全体を描き直さない）
-        let detail = try source("Sources/JourneyPhoto/Features/PhotoDetail/PhotoDetailView.swift")
+        let detail = try AppSources.text("Sources/JourneyPhoto/Features/PhotoDetail/PhotoDetailView.swift")
         XCTAssertFalse(detail.contains("@GestureState private var heroPinch"))
         XCTAssertTrue(detail.contains("PinchToMapHero(item:"))
     }

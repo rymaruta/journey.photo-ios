@@ -139,17 +139,12 @@ final class HomeFreshMixTests: XCTestCase {
 
     /// 画面は全件を読んだ時刻を「今」として渡す（描くたびの時刻にすると、見ている間に並びが動く）
     func testGalleryPassesTheLoadClock() throws {
-        let gallery = try String(contentsOf: sourceURL("Features/Gallery/GalleryView.swift"), encoding: .utf8)
+        let gallery = try AppSources.text("Sources/JourneyPhoto/Features/Gallery/GalleryView.swift")
         XCTAssertTrue(gallery.contains("now: model.freshClock),"), "並びに「今」を渡していない（既定は混ぜない）")
         XCTAssertTrue(gallery.contains("HomeFreshMix.mix(arranged.main, now: $0)"), "並べた後に混ぜていない")
         XCTAssertTrue(gallery.contains("let firstPosts = model.firstPostIds()"), "はじめての投稿を数えていない")
         XCTAssertEqual(gallery.components(separatedBy: "firstPostIds: firstPosts)").count - 1, 3,
                        "はじめての投稿の印を、上の段・ひと回り・その後ろの3つの並びに渡していない")
-    }
-
-    private func sourceURL(_ path: String) -> URL {
-        URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("Sources/JourneyPhoto").appendingPathComponent(path)
     }
 
     /// **はじめての投稿**: 持ち主のいちばん古い公開の投稿が 72 時間以内なら、その投稿の写真全部（例1・例2 と同じ人）

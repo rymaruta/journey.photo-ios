@@ -16,16 +16,6 @@ final class UXQuickWinsTalkPostTests: XCTestCase {
 
     // MARK: - 道具
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let text = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/" + path), encoding: .utf8)
-        // 注記（`//`）の中は数えない
-        return text.components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
-    }
-
     /// `start` から次の `end` の手前まで
     private func slice(_ text: String, from start: String, to end: String) -> String {
         guard let head = text.range(of: start) else { return "" }
@@ -52,23 +42,23 @@ final class UXQuickWinsTalkPostTests: XCTestCase {
     /// 2026-11-18 owner「マイページにそれは入れなくていいと思う」: 表紙の右上は歯車だけ（板 MyPage どおり）。
     /// 吹き出しとベルの丸の並びに戻さない
     func testMyPageTopRightIsGearOnly() async throws {
-        let page = try source("Features/Profile/MyPageView.swift")
+        let page = try AppSources.code("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
         XCTAssertTrue(page.contains("settingsButton\n                            .padding(.top, hasCover ? topInset : 0)"),
                       "表紙の右上に歯車だけを置いていない")
         XCTAssertFalse(page.contains("AppHeaderGlassInbox"), "マイページに吹き出しとベルが戻っている")
         XCTAssertFalse(page.contains("topButtons"), "マイページの右上が丸の並びに戻っている")
         XCTAssertFalse(page.contains("onOpenNotifications"), "マイページがベルの処理を受け取っている")
-        let header = try source("Features/Common/AppHeader.swift")
+        let header = try AppSources.code("Sources/JourneyPhoto/Features/Common/AppHeader.swift")
         XCTAssertFalse(header.contains("struct AppHeaderGlassInbox"), "マイページ用のガラスの丸が残っている")
     }
 
     /// マイページは親から値を受け取らない（未読・ベルの処理を渡さない）。比べる値が無いので `.equatable()` も付けない
     func testRootPassesNothingToMyPage() async throws {
-        let root = try source("App/RootView.swift")
+        let root = try AppSources.code("Sources/JourneyPhoto/App/RootView.swift")
         let call = slice(root, from: "NavigationStack {\n                MyPageView", to: ".perfMark(\"tab.mypage.appear\")")
         XCTAssertEqual(call.trimmingCharacters(in: .whitespacesAndNewlines), "()",
                        "RootView がマイページに値を渡している・.equatable() で包んでいる")
-        let file = try source("Features/Profile/MyPageView.swift")
+        let file = try AppSources.code("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
         guard let head = file.range(of: "struct MyPageView: View {") else { return XCTFail("MyPageView が無い") }
         let page = file[head.upperBound...].components(separatedBy: "\n}\n").first ?? ""
         let passed = page.components(separatedBy: "\n").filter { line in
@@ -76,7 +66,7 @@ final class UXQuickWinsTalkPostTests: XCTestCase {
         }
         XCTAssertEqual(passed, [], "MyPageView が親から値を受け取っている")
         // 見出し（ほかのタブ）の吹き出しとベルは今までどおり同じ口（`AppHeaderInbox`）
-        let header = try source("Features/Common/AppHeader.swift")
+        let header = try AppSources.code("Sources/JourneyPhoto/Features/Common/AppHeader.swift")
         XCTAssertTrue(header.contains(".accessibilityLabel(AppHeaderInbox.messagesLabel(unread: messagesUnread))"))
         XCTAssertTrue(header.contains(".accessibilityLabel(AppHeaderInbox.bellLabel(unread: unread > 0))"))
         XCTAssertEqual(AppHeaderInbox.messagesLabel(unread: true), L("メッセージ（未読あり）", "Messages, unread"))
@@ -98,7 +88,7 @@ final class UXQuickWinsTalkPostTests: XCTestCase {
         XCTAssertFalse(DMAcceptArrival.showsRequestBand(state: .request, acceptedHere: false, openedAfterAccept: true),
                        "一覧で承認して開いた直後に、古い request のまま帯が出る")
         XCTAssertTrue(DMAcceptArrival.showsRequestBand(state: .request, acceptedHere: false, openedAfterAccept: false))
-        let view = try source("Features/Messages/DMConversationView.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMConversationView.swift")
         let band = slice(view, from: "private var isIncomingRequest: Bool {", to: "\n    }\n")
         XCTAssertTrue(band.contains("openedAfterAccept: openedAfterAccept"), "会話の画面が「一覧から承認して開いた」を帯に渡していない")
         XCTAssertTrue(band.contains("acceptedHere: acceptedHere"))
@@ -113,7 +103,7 @@ final class UXQuickWinsTalkPostTests: XCTestCase {
 
     /// 一覧の「承認」は会話を積む（知らせの「メッセージを見る」で開かせない）
     func testListAcceptOpensTheConversation() async throws {
-        let list = try source("Features/Messages/DMRequestsView.swift")
+        let list = try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMRequestsView.swift")
         let accept = slice(list, from: "private func accept(_ request: DMThread) async {", to: "private func decline(")
         XCTAssertTrue(accept.contains("route = Route(id: request.id, accepted: true)"), "承認しても会話を開かない")
         XCTAssertFalse(list.contains("メッセージを見る"), "承認の知らせから会話を開く2手目が残っている")
@@ -122,7 +112,7 @@ final class UXQuickWinsTalkPostTests: XCTestCase {
 
     /// 会話の画面: 承認したら欄にキーボードと知らせ。「返信すると承認されます」は帯の1か所だけ
     func testConversationFocusesAfterAccept() async throws {
-        let view = try source("Features/Messages/DMConversationView.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMConversationView.swift")
         XCTAssertFalse(view.contains("返信すると承認されます"), "帯と欄の上で同じ説明が2回出る")
         XCTAssertTrue(view.contains("返信すると承認したことになり"), "帯の説明が消えた")
         let arrive = slice(view, from: "private func arriveAccepted() {", to: "private func declineRequest()")
@@ -250,13 +240,13 @@ final class UXQuickWinsTalkPostTests: XCTestCase {
         model.rememberPlaces(["阿蘇"], userId: Optional<String>.none)
         XCTAssertEqual(model.recentPlaces.words(userId: "u1"), ["鍋ヶ滝", "白石城"])
         // 送り終わりで呼んでいる（上がった写真だけ）
-        let text = (try? source("Features/Upload/UploadViewModel.swift")) ?? ""
+        let text = (try? AppSources.code("Sources/JourneyPhoto/Features/Upload/UploadViewModel.swift")) ?? ""
         XCTAssertTrue(text.contains("rememberPlaces(items.filter { done.contains($0.id) }.map(\\.location)"))
     }
 
     /// 「地図に位置を載せる」は欄の下の1行（3行の札をやめた）。切り替えと識別子は残す
     func testLocationSwitchIsOneLineUnderTheField() async throws {
-        let upload = try source("Features/Upload/UploadView.swift")
+        let upload = try AppSources.code("Sources/JourneyPhoto/Features/Upload/UploadView.swift")
         let toggle = slice(upload, from: "private var locationToggle: some View {", to: "private func placeStatus(")
         XCTAssertFalse(toggle.contains("JPCard"), "3行の札に戻っている")
         XCTAssertTrue(toggle.contains("Text(UploadDetails.uploadLocationLineTitle)"))
@@ -278,13 +268,13 @@ final class UXQuickWinsTalkPostTests: XCTestCase {
 
     /// チップは欄と同じ道で入れる（欄の外で `location` だけ書き換えると座標を捨てる）
     func testChipsGoThroughThePlaceField() async throws {
-        let field = try source("Features/Upload/PlaceSearchField.swift")
+        let field = try AppSources.code("Sources/JourneyPhoto/Features/Upload/PlaceSearchField.swift")
         XCTAssertTrue(field.contains("case .spot(let spot): pick(spot: spot)"))
         XCTAssertTrue(field.contains("case .recent(let name): pick(name: name)"))
         let pickName = slice(field, from: "private func pick(name: String) {", to: "\n    }\n")
         XCTAssertTrue(pickName.contains("coords = nil"), "最近の撮影地に前の座標を付ける")
         XCTAssertTrue(pickName.contains("pickedLabel = name"))
-        let upload = try source("Features/Upload/UploadView.swift")
+        let upload = try AppSources.code("Sources/JourneyPhoto/Features/Upload/UploadView.swift")
         let chip = slice(upload, from: "private func placeChip(", to: "\n    }\n")
         XCTAssertTrue(chip.contains("placeChipPicks[itemId] = chip"))
         XCTAssertFalse(chip.contains(".location ="), "チップが欄を通らずに字を書き換える")

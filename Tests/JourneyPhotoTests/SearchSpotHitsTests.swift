@@ -276,9 +276,7 @@ final class SearchSpotHitsTests: XCTestCase {
     /// 🔴 探すの配線: `spotHits` が控えを通る・字をそろえるのは主スレッドの外で、語があるとき・材料が替わったときだけ・
     /// 作っている最中は0件と言わない。戻すと落ちる
     func testSearchViewWiring() throws {
-        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/JourneyPhoto/Features/Search/SearchView.swift")
-        let search = try String(contentsOf: url, encoding: .utf8)
+        let search = try AppSources.text("Sources/JourneyPhoto/Features/Search/SearchView.swift")
         XCTAssertTrue(search.contains("@State private var spotHitsMemo = SearchSpotHits()"))
         let hits = try XCTUnwrap(search.range(of: "private var spotHitsResult: SearchSpotHits.Hits {"))
         let body = search[hits.upperBound...].prefix(500)
@@ -302,9 +300,7 @@ final class SearchSpotHitsTests: XCTestCase {
     /// 🔴 時間帯のチップが押せるか（`availableDayParts`）は、撮影地の側を**索引が替わったときだけ**数えた控えから出す。
     /// body の中で全件（3,899 件）を見直す形に戻すと落ちる（2026-11-14・Mac の回 1235 の×で消した直後の積み）
     func testAvailableDayPartsUsesCachedSpotParts() throws {
-        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/JourneyPhoto/Features/Search/SearchView.swift")
-        let search = try String(contentsOf: url, encoding: .utf8)
+        let search = try AppSources.text("Sources/JourneyPhoto/Features/Search/SearchView.swift")
         let getter = try XCTUnwrap(search.range(of: "private var availableDayParts: Set<ShootingTime.DayPart> {"))
         let body = search[getter.upperBound...].prefix(200)
         XCTAssertTrue(body.contains("model.dayPartsWithPhotos.union(spotDayParts)"), String(body))

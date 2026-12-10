@@ -10,30 +10,24 @@ import XCTest
 /// 画面は Linux で描けないので、ソースの印の名前で見る（`PlaceTermWordingTests` と同じ形）
 final class WishlistFlagSymbolTests: XCTestCase {
 
-    private var sourcesRoot: URL {
-        URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("Sources/JourneyPhoto")
-    }
-
     /// 「行きたい」の文脈と見なす言葉（印の行と、その前4行・後1行で探す）
     private static let wishMarkers = ["行きたい", "wanted", "wishlist", "Wishlist", "choose(.want)", "Want to go"]
 
     /// ハートの印（`"heart"`・`"heart.fill"`・`"heart.circle"` など）の行の近くに「行きたい」の言葉が無い
     func testWishlistNeverUsesHeartSymbol() throws {
-        let files = FileManager.default.enumerator(at: sourcesRoot, includingPropertiesForKeys: nil)!
-            .compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" }
+        let files = try AppSources.swiftFiles()
         XCTAssertGreaterThan(files.count, 100, "前提: ソースを読めていない")
         let heart = try NSRegularExpression(pattern: #""heart(\.[a-z.]+)?""#)
         var hearts = 0
         var bad: [String] = []
         for file in files {
-            let lines = try String(contentsOf: file, encoding: .utf8).components(separatedBy: "\n")
+            let lines = file.text.components(separatedBy: "\n")
             for (i, line) in lines.enumerated()
             where heart.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)) != nil {
                 hearts += 1
                 let window = lines[max(0, i - 4)...min(lines.count - 1, i + 1)].joined(separator: "\n")
                 if Self.wishMarkers.contains(where: { window.contains($0) }) {
-                    bad.append("\(file.lastPathComponent):\(i + 1) \(line.trimmingCharacters(in: .whitespaces))")
+                    bad.append("\(file.name):\(i + 1) \(line.trimmingCharacters(in: .whitespaces))")
                 }
             }
         }
@@ -53,7 +47,7 @@ final class WishlistFlagSymbolTests: XCTestCase {
             ("Features/Trips/TripPickerView.swift", #"Label(L("行きたい", "Want to go"), systemImage: "flag.fill")"#),
         ]
         for (path, needle) in sites {
-            let text = try String(contentsOf: sourcesRoot.appendingPathComponent(path), encoding: .utf8)
+            let text = try AppSources.text("Sources/JourneyPhoto/" + path)
             XCTAssertTrue(text.contains(needle), "\(path) の「行きたい」が旗でない: \(needle)")
         }
         XCTAssertEqual(ProfileTab.wishlist.systemImage, "flag", "マイページの「行きたい場所」のタブが旗でない")

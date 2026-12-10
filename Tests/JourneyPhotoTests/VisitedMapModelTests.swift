@@ -236,8 +236,7 @@ final class VisitedMapModelTests: XCTestCase {
     }
 
     private static var sourceRoot: String {
-        URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/JourneyPhoto").path
+        AppSources.root.path
     }
 
     /// 札の ＋ は「取り消す」を出す。「取り消す」で戻せる

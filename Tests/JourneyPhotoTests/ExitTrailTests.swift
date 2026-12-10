@@ -64,13 +64,12 @@ final class ExitTrailTests: XCTestCase {
 
     /// 段の名前に id・写真を入れていない（決まった名前と数だけ）。本番の版でも書く（`#if DEBUG` で囲まない）
     func testStepsCarryNoIdentifiersAndRunInRelease() throws {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let files = ["Sources/JourneyPhoto/Features/Stories/StoryViewerView.swift",
                      "Sources/JourneyPhoto/Features/Stories/StoriesRow.swift",
                      "Sources/JourneyPhoto/Features/Stories/StoryAvatar.swift"]
         var marks: [String] = []
         for file in files {
-            let text = try String(contentsOf: root.appendingPathComponent(file), encoding: .utf8)
+            let text = try AppSources.text(file)
             marks += text.components(separatedBy: "\n").filter { $0.contains("ExitTrail.mark(") }
         }
         XCTAssertGreaterThanOrEqual(marks.count, 6, "閲覧画面・輪を押した所の足跡が足りない")
@@ -78,12 +77,12 @@ final class ExitTrailTests: XCTestCase {
             XCTAssertFalse(line.contains(".id") || line.contains("userId") || line.contains("src") || line.contains("caption"),
                            "足跡に id・中身を入れている: \(line)")
         }
-        let delegate = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/App/AppDelegate.swift"), encoding: .utf8)
+        let delegate = try AppSources.text("Sources/JourneyPhoto/App/AppDelegate.swift")
         XCTAssertTrue(delegate.contains("ExitTrail.launched()"))
-        let app = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/App/JourneyPhotoApp.swift"), encoding: .utf8)
+        let app = try AppSources.text("Sources/JourneyPhoto/App/JourneyPhotoApp.swift")
         XCTAssertTrue(app.contains("ExitTrail.enteredBackground()"))
         XCTAssertTrue(app.contains("ExitTrail.mark(\"app.active\")"))
-        let trail = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Core/Diagnostics/ExitTrail.swift"), encoding: .utf8)
+        let trail = try AppSources.text("Sources/JourneyPhoto/Core/Diagnostics/ExitTrail.swift")
         XCTAssertFalse(trail.contains("#if DEBUG"), "本番の版でも書く")
     }
 

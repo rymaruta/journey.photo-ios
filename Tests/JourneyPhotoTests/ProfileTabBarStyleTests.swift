@@ -6,13 +6,6 @@ import XCTest
 /// 画面は Linux の模型では描けないので、**値**と**書いてあること**を見る。直しを戻すと落ちる
 final class ProfileTabBarStyleTests: XCTestCase {
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Features/Profile/" + path),
-                          encoding: .utf8)
-    }
-
     private func slice(_ text: String, from start: String, to end: String) throws -> String {
         let lower = try XCTUnwrap(text.range(of: start), "「\(start)」が見つからない")
         let upper = try XCTUnwrap(text.range(of: end, range: lower.upperBound..<text.endIndex), "「\(end)」が見つからない")
@@ -38,7 +31,7 @@ final class ProfileTabBarStyleTests: XCTestCase {
         XCTAssertEqual(ProfileTabStyle.underlineWidth(textWidth: 30), 34)
         XCTAssertEqual(ProfileTabStyle.underlineWidth(textWidth: 90), 94)
         // 下線は「字＋左右 2 の余白」の札（ボタン）に重ね、割り当ての幅（`fill`）はその外で取る
-        let bar = try source("ProfileTabBar.swift")
+        let bar = try AppSources.text("Sources/JourneyPhoto/Features/Profile/ProfileTabBar.swift")
         let tab = try slice(bar, from: "private func tab(", to: "private func spoken(")
         let padding = try XCTUnwrap(tab.range(of: ".padding(.horizontal, ProfileTabStyle.underlineInset)"), "字の左右の 2 が無い")
         let underline = try XCTUnwrap(tab.range(of: ".matchedGeometryEffect(id: \"profile.tab.underline.\\(fill)\", in: underline)"))
@@ -61,7 +54,7 @@ final class ProfileTabBarStyleTests: XCTestCase {
         let twoLetters: CGFloat = 30
         XCTAssertGreaterThanOrEqual(ProfileTabStyle.underlineWidth(textWidth: twoLetters) + ProfileTabStyle.hitSlack * 2,
                                     WebTheme.minTapTarget, "2文字の札の当たりが 44 に足りない")
-        let bar = try source("ProfileTabBar.swift")
+        let bar = try AppSources.text("Sources/JourneyPhoto/Features/Profile/ProfileTabBar.swift")
         XCTAssertTrue(bar.contains("HStack(spacing: 0) {"), "札の間を spacing で空けている（間が押せない）")
         XCTAssertTrue(bar.contains(".padding(.horizontal, ProfileTabStyle.rowInset(gutter: gutter))"))
         XCTAssertEqual(ProfileTabStyle.rowInset(gutter: ProfileTabStyle.gutter), ProfileTabStyle.rowInset,
@@ -82,7 +75,7 @@ final class ProfileTabBarStyleTests: XCTestCase {
         XCTAssertEqual(BrandPalette.text3, 0x9A9A9A)
         XCTAssertEqual(ProfileTabStyle.lineOpacity(stuck: false), 0.08, accuracy: 0.0001)
         XCTAssertEqual(ProfileTabStyle.lineOpacity(stuck: true), 0.12, accuracy: 0.0001, "留まった札の下の線は白 12%")
-        let bar = try source("ProfileTabBar.swift")
+        let bar = try AppSources.text("Sources/JourneyPhoto/Features/Profile/ProfileTabBar.swift")
         XCTAssertTrue(bar.contains("selected ? JPFont.bodyEmphasis : Font.subheadline.weight(.medium)"),
                       "選んでいない札が 500（medium）でない")
         XCTAssertTrue(bar.contains("selected ? WebTheme.accent : WebTheme.text3"))
@@ -101,7 +94,7 @@ final class ProfileTabBarStyleTests: XCTestCase {
     func testPressedLabelTurnsWhite() throws {
         XCTAssertEqual(ProfileTabStyle.pressedOpacity, 0.95, accuracy: 0.0001)
         XCTAssertEqual(ProfileTabStyle.colorFade, 0.15, accuracy: 0.0001)
-        let bar = try source("ProfileTabBar.swift")
+        let bar = try AppSources.text("Sources/JourneyPhoto/Features/Profile/ProfileTabBar.swift")
         XCTAssertTrue(bar.contains("pressed ? Color.white.opacity(ProfileTabStyle.pressedOpacity) : color(selected: selected)"))
         // 2026-10-31（#426）: 札の部品を区分の型で受ける形にしたので、色は値の側（`ProfileTabStyle`）に置く
         let style = try slice(bar + "\n//END", from: "struct ProfileTabPressStyle", to: "\n//END")
@@ -123,7 +116,7 @@ final class ProfileTabBarStyleTests: XCTestCase {
         XCTAssertEqual(ProfileTabStyle.springDamping, 0.85, accuracy: 0.0001)
         XCTAssertNil(ProfileTabMotion.animation(reduceMotion: true), "視差効果を減らすでも下線が滑る")
         XCTAssertNotNil(ProfileTabMotion.animation(reduceMotion: false))
-        let pager = try source("ProfileTabPager.swift")
+        let pager = try AppSources.text("Sources/JourneyPhoto/Features/Profile/ProfileTabPager.swift")
         let motion = try slice(pager, from: "enum ProfileTabMotion", to: "struct ProfileTabSwipe")
         XCTAssertTrue(motion.contains(".spring(response: ProfileTabStyle.springResponse,"), "切り替えがばねでない")
         XCTAssertTrue(motion.contains("dampingFraction: ProfileTabStyle.springDamping"))
@@ -147,7 +140,7 @@ final class ProfileTabBarStyleTests: XCTestCase {
     /// 🔴 マイページは中身を `VStack` のまま（上の段を作り直さない）、越えている間だけ留まった札を重ねる。
     /// 流れている元の行は見せず・押させず・読ませない（二重にしない）。重ねた札は地が黒（`stuck: true`）
     func testMyPageOverlaysThePinnedRow() throws {
-        let page = try source("MyPageView.swift")
+        let page = try AppSources.text("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
         XCTAssertFalse(page.contains("LazyVStack(alignment: .leading, spacing: 14"),
                        "中身を LazyVStack にしている（上の段が画面外で作り直され、読み直しが走る）")
         XCTAssertFalse(page.contains("pinnedViews:"))

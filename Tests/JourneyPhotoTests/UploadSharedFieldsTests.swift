@@ -262,10 +262,7 @@ final class UploadSharedFieldsTests: XCTestCase {
     // MARK: - 画面
 
     func testScreenShowsOneSetAndFoldedLink() async throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let view = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Features/Upload/UploadView.swift"),
-                              encoding: .utf8)
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Upload/UploadView.swift")
         XCTAssertTrue(view.contains("detailFields(model.sharesFields ? Array(model.items.prefix(1)) : model.items)"),
                       "1つの投稿でも写真の数だけ欄を出している")
         XCTAssertTrue(view.contains("Text(L(\"写真ごとに書く\", \"Write for each photo\"))"))
@@ -277,8 +274,7 @@ final class UploadSharedFieldsTests: XCTestCase {
         let one = try XCTUnwrap(body.range(of: "L(\"1つの投稿\""))
         XCTAssertLessThan(separate.lowerBound, one.lowerBound, "模型の並び（左が別々）でない")
         // プレビューも送るときと同じ値を見せる
-        let preview = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Features/Upload/PostPreviewSheet.swift"),
-                                 encoding: .utf8)
+        let preview = try AppSources.text("Sources/JourneyPhoto/Features/Upload/PostPreviewSheet.swift")
         XCTAssertTrue(preview.contains("let fields = shares ? (lead ?? item) : item"))
     }
 }

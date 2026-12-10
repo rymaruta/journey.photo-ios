@@ -14,17 +14,6 @@ final class P2AccessibilityTests: XCTestCase {
 
     // MARK: - 道具
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let text = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/" + path),
-                              encoding: .utf8)
-        // 注記（`//`）の中は数えない
-        return text.components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
-    }
-
     // MARK: - 1. 読み上げで編集前と比べる
 
     /// 操作を押すたびに編集前と編集後が入れ替わり、操作の名前も入れ替わる
@@ -98,7 +87,7 @@ final class P2AccessibilityTests: XCTestCase {
 
     /// 写真に読み上げの操作が付いている。指の長押し（距離 0 の DragGesture）はそのまま
     func testPhotoHasTheAccessibilityAction() async throws {
-        let view = try source("Features/Upload/PhotoEditView.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Upload/PhotoEditView.swift")
         XCTAssertTrue(view.contains(".accessibilityAction(named: screen.compareActionName) {\n                screen.toggleCompare()"),
                       "写真に読み上げの操作が無い")
         XCTAssertTrue(view.contains("UIAccessibility.post(notification: .announcement, argument: screen.compareAnnouncement)"))
@@ -142,14 +131,14 @@ final class P2AccessibilityTests: XCTestCase {
 
     func testTagAndCategoryFieldsUseTheChipFace() async throws {
         for file in ["Features/Common/TagField.swift", "Features/Common/CategoryField.swift"] {
-            let code = try source(file)
+            let code = try AppSources.code("Sources/JourneyPhoto/" + file)
             XCTAssertTrue(code.contains("FlowLayout(spacing: FormChip.spacing, lineSpacing: FormChip.lineSpacing)"),
                           "\(file) の行の間が当たりに合っていない")
             XCTAssertTrue(code.contains(".formChipFace(fill: chosen ? WebTheme.accentBackground : WebTheme.surface)"),
                           "\(file) の札が 44 の当たりを持たない")
             XCTAssertFalse(code.contains(".padding(-Self.tapSlack)"), "\(file) が前の 3pt だけの当たりに戻っている")
         }
-        let face = try source("Features/Common/TagField.swift")
+        let face = try AppSources.code("Sources/JourneyPhoto/Features/Common/TagField.swift")
         XCTAssertTrue(face.contains(".frame(minWidth: FormChip.minWidth, minHeight: FormChip.height)"),
                       "1文字の札の当たりの幅が 44 に届かない")
         XCTAssertTrue(face.contains(".padding(.vertical, FormChip.tapSlack)\n"))
@@ -159,7 +148,7 @@ final class P2AccessibilityTests: XCTestCase {
 
     /// 🔴 **写真の編集画面の字は文字の大きさの設定に付いてくる**（`.system(size:)` の固定を残さない）
     func testPhotoEditTextFollowsDynamicType() async throws {
-        let code = try source("Features/Upload/PhotoEditView.swift")
+        let code = try AppSources.code("Sources/JourneyPhoto/Features/Upload/PhotoEditView.swift")
         let fixed = code.components(separatedBy: "\n").enumerated()
             .filter { $0.element.contains(".system(size:") }
             .map { "\($0.offset + 1)行" }
@@ -173,14 +162,14 @@ final class P2AccessibilityTests: XCTestCase {
 
     /// 🔴 **入力欄の縁は `outline`（部品の縁の 3:1）。** 白 12%（`border`）は黒の上で 1.27 で、欄が見えない
     func testInputFieldBordersAreVisible() async throws {
-        let parts = try source("Core/Design/FormParts.swift")
+        let parts = try AppSources.code("Sources/JourneyPhoto/Core/Design/FormParts.swift")
         guard let start = parts.range(of: "struct JPField<Content: View>: View {"),
               let end = parts.range(of: "enum JPPillStyle") else { return XCTFail("JPField が無い") }
         let field = String(parts[start.lowerBound..<end.lowerBound])
         XCTAssertTrue(field.contains(".strokeBorder(WebTheme.outline, lineWidth: 1)"), "見出し付きの欄の縁が薄い")
         XCTAssertFalse(field.contains("WebTheme.border"))
 
-        let edit = try source("Features/Profile/EditPhotoView.swift")
+        let edit = try AppSources.code("Sources/JourneyPhoto/Features/Profile/EditPhotoView.swift")
         XCTAssertTrue(edit.contains(".strokeBorder(WebTheme.outline, lineWidth: 1)"), "撮影日の欄の縁が薄い")
         XCTAssertFalse(edit.contains("strokeBorder(WebTheme.border"))
     }
@@ -188,17 +177,17 @@ final class P2AccessibilityTests: XCTestCase {
     // MARK: - 4. 空の画面の次の一手
 
     func testEmptyStatesWithAClearDestinationOfferIt() async throws {
-        let favorites = try source("Features/Profile/FavoritesView.swift")
+        let favorites = try AppSources.code("Sources/JourneyPhoto/Features/Profile/FavoritesView.swift")
         XCTAssertTrue(favorites.contains(
             "actionTitle: MyPageEmpty.browseTitle, actionIdentifier: \"favorites.emptyBrowse\") {\n                        TabRouter.shared.openHome()"),
             "いいね0枚にホームへの一手が無い")
 
-        let saved = try source("Features/Profile/SavedPhotosView.swift")
+        let saved = try AppSources.code("Sources/JourneyPhoto/Features/Profile/SavedPhotosView.swift")
         XCTAssertTrue(saved.contains(
             "actionTitle: MyPageEmpty.browseTitle, actionIdentifier: \"savedPhotos.emptyBrowse\") {\n                        TabRouter.shared.openHome()"),
             "保存0枚にホームへの一手が無い")
 
-        let offline = try source("Features/Trips/OfflineSavedView.swift")
+        let offline = try AppSources.code("Sources/JourneyPhoto/Features/Trips/OfflineSavedView.swift")
         XCTAssertTrue(offline.contains(
             "actionTitle: Self.openPlansTitle, actionIdentifier: \"offlineSaved.emptyPlans\") {\n                        showPlans = true"),
             "保存した旅0件に旅行プランへの一手が無い")

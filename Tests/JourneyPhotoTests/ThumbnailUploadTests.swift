@@ -87,18 +87,13 @@ final class ThumbnailUploadTests: XCTestCase {
     /// 🔴 **サムネイルを作るのは写真の投稿・差し替えだけ。** ストーリー・アイコン・カバーは
     /// `thumbSrc` を持たないので、作ると縮小と読み直しが1回ずつ無駄になる（2026-10-02 のレビュー）
     func testThumbnailIsMadeOnlyForPhotoPostsAndReplacements() throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        func source(_ path: String) throws -> String {
-            try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/" + path), encoding: .utf8)
-        }
         for path in ["Features/Upload/UploadViewModel.swift", "Features/Profile/EditPhotoView.swift"] {
-            XCTAssertTrue(try source(path).contains("withThumbnail: true"), "\(path) がサムネイルを作っていない")
+            XCTAssertTrue(try AppSources.text("Sources/JourneyPhoto/" + path).contains("withThumbnail: true"), "\(path) がサムネイルを作っていない")
         }
         for path in ["Features/Stories/StoryComposerView.swift", "Features/Profile/ProfileEditView.swift"] {
-            XCTAssertFalse(try source(path).contains("withThumbnail: true"), "\(path) がサムネイルを作っている")
+            XCTAssertFalse(try AppSources.text("Sources/JourneyPhoto/" + path).contains("withThumbnail: true"), "\(path) がサムネイルを作っている")
         }
-        XCTAssertTrue(try source("Services/ImagePreparer.swift").contains("withThumbnail: Bool = false"),
+        XCTAssertTrue(try AppSources.text("Sources/JourneyPhoto/Services/ImagePreparer.swift").contains("withThumbnail: Bool = false"),
                       "既定は作らない")
     }
 
@@ -112,10 +107,7 @@ final class ThumbnailUploadTests: XCTestCase {
 
     /// 投稿の差し込み口の既定は**サムネイル付き**の prepare
     func testDefaultPrepareDataMakesAThumbnail() throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let source = try String(contentsOf: root.appendingPathComponent(
-            "Sources/JourneyPhoto/Features/Upload/UploadViewModel.swift"), encoding: .utf8)
+        let source = try AppSources.text("Sources/JourneyPhoto/Features/Upload/UploadViewModel.swift")
         let start = try XCTUnwrap(source.range(of: "var prepareData"))
         XCTAssertTrue(source[start.upperBound...].prefix(200).contains("withThumbnail: true"))
     }

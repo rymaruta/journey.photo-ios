@@ -290,10 +290,7 @@ extension OfflineTripTests {
     /// 🔴 **保存した画像は主スレッドの外で読んで絵に戻す**（2026-10-09。`.task` は主スレッドで走り、
     /// 数百KB の JPEG を並べて開くと画面が引っかかった）。Linux では描けないので文で確かめる
     func testStoredImageDecodesOffMainThread() throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let src = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Features/Trips/OfflineTripView.swift"),
-                             encoding: .utf8)
+        let src = try AppSources.text("Sources/JourneyPhoto/Features/Trips/OfflineTripView.swift")
         let start = try XCTUnwrap(src.range(of: "struct OfflineStoredImage"))
         let end = try XCTUnwrap(src.range(of: "struct OfflineStopNumber"))
         let body = String(src[start.lowerBound..<end.lowerBound])

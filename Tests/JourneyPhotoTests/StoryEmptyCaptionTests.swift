@@ -111,15 +111,6 @@ final class StoryEmptyCaptionTests: XCTestCase {
 
     // MARK: - 画面（作る画面の組み方）
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let text = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/" + path), encoding: .utf8)
-        return text.components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
-    }
-
     private func slice(_ text: String, from start: String, to end: String) -> String {
         guard let head = text.range(of: start) else { return "" }
         let rest = text[head.lowerBound...]
@@ -130,7 +121,7 @@ final class StoryEmptyCaptionTests: XCTestCase {
     }
 
     func testComposerHidesTheEmptyCaptionAndOffersEntrances() throws {
-        let composer = try source("Features/Stories/StoryComposerView.swift")
+        let composer = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
         let field = slice(composer, from: "private var captionBlock: some View", to: "if !place.location.isEmpty")
         XCTAssertTrue(field.contains(".frame(height: captionShown ? nil : 0)"), "空の欄が高さを取る")
         XCTAssertTrue(field.contains(".opacity(captionShown ? 1 : 0)"), "空の欄を隠していない")
@@ -161,7 +152,7 @@ final class StoryEmptyCaptionTests: XCTestCase {
     /// 🔴 ピントは「欄を出した」状態が反映された後に渡す（`Task.yield()` は描き直しの後を保証しない）。
     /// ピントが入らなかったときに下ろすのは、空のときだけ
     func testFocusIsHandedAfterTheFieldIsShown() throws {
-        let composer = try source("Features/Stories/StoryComposerView.swift")
+        let composer = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
         let start = slice(composer, from: "private func startCaption(after", to: "private func captionOpened()")
         XCTAssertFalse(start.contains("captionFocused = true"), "欄を出す前の同じ回にピントを渡している")
         XCTAssertFalse(start.contains("Task.yield()"))
@@ -175,7 +166,7 @@ final class StoryEmptyCaptionTests: XCTestCase {
     /// 🔴 下書きを開いた・欄を測っただけでは曲の札を動かさない（開いたときの中身とずれて、閉じるときに確認が出た）。
     /// 動かすのは打ち始めた・打っている間だけ
     func testStickersMoveOnlyWhileWriting() throws {
-        let composer = try source("Features/Stories/StoryComposerView.swift")
+        let composer = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
         let clear = slice(composer, from: "private func clearSongStickersOfCaption()", to: "private var captionBlock")
         XCTAssertTrue(clear.contains("guard captionOpening || captionFocused, let song else { return }"),
                       "打っていないのに曲の札を置き直す")
@@ -196,12 +187,12 @@ final class StoryEmptyCaptionTests: XCTestCase {
 
     /// 🔴 写真の1回押しを2回押しで待たせない（合わせ方を戻すのは「…」だけ）。VoiceOver の入口がある
     func testPhotoTapIsNotDelayedAndVoiceOverCanWrite() throws {
-        let editor = try source("Features/Stories/TextOverlayEditor.swift")
+        let editor = try AppSources.code("Sources/JourneyPhoto/Features/Stories/TextOverlayEditor.swift")
         XCTAssertFalse(editor.contains("onTapGesture(count: 2)"), "1回押しが2回押しを待って遅れる")
         XCTAssertFalse(editor.contains("2回押すと元に戻します"), "読み上げの説明が古い")
         XCTAssertTrue(editor.contains("StoryTextEditing.acceptsPhotoTap(twoFingerActive: twoFingerActive,"))
         XCTAssertTrue(editor.contains(".accessibilityAction(named: L(\"ひとことを書く\", \"Write a caption\")) { onWriteCaption() }"))
-        let composer = try source("Features/Stories/StoryComposerView.swift")
+        let composer = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
         XCTAssertTrue(composer.contains("onWriteCaption: { startCaption() },"))
         XCTAssertTrue(composer.contains(".accessibilityIdentifier(captionShown ? \"story.caption\" : \"story.caption.hidden\")"))
         let menu = slice(composer, from: "private var moreMenu: some View", to: "// MARK: - 足元")
@@ -210,10 +201,7 @@ final class StoryEmptyCaptionTests: XCTestCase {
 
     /// 画面写真（曲の札 62・ストーリー作成）に入口の案内を写さない
     func testScreenshotsSkipTheCaptionHint() throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let shots = try String(contentsOf: root.appendingPathComponent("UITests/JourneyPhotoUITests/ScreenshotTests.swift"),
-                               encoding: .utf8)
+        let shots = try AppSources.text("UITests/JourneyPhotoUITests/ScreenshotTests.swift")
         let song = slice(shots, from: "func testCapturesStorySongStickerStyles()", to: "app.launch()")
         XCTAssertTrue(song.contains("\"-story.captionHintShown\", \"YES\""), "曲の札の絵に案内が写る")
         XCTAssertEqual(StoryTextEditing.captionHintShownKey, "story.captionHintShown")

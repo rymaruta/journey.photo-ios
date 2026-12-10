@@ -298,10 +298,8 @@ extension TextOverlayTests {
     /// 片方でも欠けると、実機で黙ってゴシックに落ちる（Linux の試験では描けないので、
     /// ここで配線だけは確かめる）。ファイル名は PostScript 名 ＋ `.ttf` の決まり
     func testBundledFacesAreWired() throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let project = try String(contentsOf: root.appendingPathComponent("project.yml"), encoding: .utf8)
-        let fonts = root.appendingPathComponent("Sources/JourneyPhoto/Resources/Fonts")
+        let project = try AppSources.text("project.yml")
+        let fonts = AppSources.repoRoot.appendingPathComponent("Sources/JourneyPhoto/Resources/Fonts")
         let bundled = TextOverlay.Face.allCases.filter(\.isBundled)
         XCTAssertEqual(Set(bundled), [.mincho, .hand, .marker, .pop])
         for face in bundled {

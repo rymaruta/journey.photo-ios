@@ -97,32 +97,26 @@ final class SpotThumbTests: XCTestCase {
 
     // MARK: - 呼ぶ所（画面は Linux で描けないので文で見る）
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/" + path), encoding: .utf8)
-    }
-
     /// 🔴 **小さな枠は縮小版（読めなければ元の画像）。** 地図の一覧の丸（地域ごとの一覧も同じ `spotRow`）・
     /// 地図のピン・旅の下書きの行・マイページの「行きたい」の行・「行きたい場所」の地図のピン
     func testSmallThumbnailsUseSmallURL() throws {
-        let map = try source("Features/Map/PhotoMapView.swift")
+        let map = try AppSources.text("Sources/JourneyPhoto/Features/Map/PhotoMapView.swift")
         XCTAssertTrue(map.contains("SpotMapMarker(photoURL: pin.photo?.smallURL, fallbackURL: pin.photo?.smallFallbackURL)"),
                       "地図のピン")
         // 地図の一覧の丸は探すの撮影スポットの一覧と同じ行の部品（`OfficialSpotRow`・札 #524）
         XCTAssertTrue(map.contains("OfficialSpotRow(row: row"), "地図の一覧の行（spotRow）")
-        XCTAssertTrue(try source("Features/Spots/OfficialSpotRow.swift").contains("SpotThumbImage(image: photo)"),
+        XCTAssertTrue(try AppSources.text("Sources/JourneyPhoto/Features/Spots/OfficialSpotRow.swift").contains("SpotThumbImage(image: photo)"),
                       "地図の一覧・探すの観光スポットの一覧の丸（OfficialSpotRow）")
-        XCTAssertTrue(try source("Features/Trips/TripCreateView.swift")
+        XCTAssertTrue(try AppSources.text("Sources/JourneyPhoto/Features/Trips/TripCreateView.swift")
             .contains(".overlay(SpotThumbImage(image: photo))"), "旅の下書きの行")
-        XCTAssertTrue(try source("Features/Profile/MyPageView.swift")
+        XCTAssertTrue(try AppSources.text("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
             .contains("SpotThumbImage(image: photo, assumedRatioLimit: 2)"), "マイページの「行きたい」の行")
-        let saved = try source("Core/Text/SavedSpotsMap.swift")
+        let saved = try AppSources.text("Sources/JourneyPhoto/Core/Text/SavedSpotsMap.swift")
         XCTAssertTrue(saved.contains("imageURL: row.spot?.photo?.smallURL"), "「行きたい場所」の地図のピン")
         XCTAssertTrue(saved.contains("imageFallbackURL: row.spot?.photo?.smallFallbackURL"), "「行きたい場所」の地図のピン")
-        XCTAssertTrue(try source("Features/Profile/SavedSpotsMapView.swift")
+        XCTAssertTrue(try AppSources.text("Sources/JourneyPhoto/Features/Profile/SavedSpotsMapView.swift")
             .contains("SpotMapMarker(photoURL: photoURL, fallbackURL: fallbackURL)"), "「行きたい場所」のピンが切り替え先を渡す")
-        XCTAssertTrue(try source("Features/Map/SpotMapMarker.swift")
+        XCTAssertTrue(try AppSources.text("Sources/JourneyPhoto/Features/Map/SpotMapMarker.swift")
             .contains("SpotThumbImage(url: photoURL, fallbackURL: fallbackURL)"), "ピンの丸が切り替える")
     }
 
@@ -135,7 +129,7 @@ final class SpotThumbTests: XCTestCase {
                      "Features/Profile/MyPageView.swift": 0,
                      "Features/Map/SpotMapMarker.swift": 0]
         for (file, allowed) in files {
-            let text = try source(file)
+            let text = try AppSources.text("Sources/JourneyPhoto/" + file)
             let count = text.components(separatedBy: "photo.url").count - 1
                 + text.components(separatedBy: "photo?.url").count - 1
             XCTAssertEqual(count, allowed, "\(file) が元の画像を直に読んでいる（小さな枠は SpotThumbImage / smallURL）")
@@ -188,10 +182,10 @@ final class SpotThumbTests: XCTestCase {
 
     /// 大きな枠（スポットの画面の頭・地図の札の頭・旅を選ぶ札）は元の画像のまま。縮小版を伸ばさない
     func testLargeImagesKeepTheFullURL() throws {
-        XCTAssertTrue(try source("Features/Spots/OfficialSpotView.swift").contains(".overlay(RemoteImage(url: photo.url))"))
-        XCTAssertTrue(try source("Features/Map/PhotoMapView.swift").contains(".overlay(RemoteImage(url: photo.url))"))
-        XCTAssertTrue(try source("Features/Trips/TripPickerView.swift").contains("photoFrame(photo.url)"))
-        XCTAssertTrue(try source("Features/Gallery/HomeTopCardView.swift").contains("backdropURL: spot.photo?.url"))
+        XCTAssertTrue(try AppSources.text("Sources/JourneyPhoto/Features/Spots/OfficialSpotView.swift").contains(".overlay(RemoteImage(url: photo.url))"))
+        XCTAssertTrue(try AppSources.text("Sources/JourneyPhoto/Features/Map/PhotoMapView.swift").contains(".overlay(RemoteImage(url: photo.url))"))
+        XCTAssertTrue(try AppSources.text("Sources/JourneyPhoto/Features/Trips/TripPickerView.swift").contains("photoFrame(photo.url)"))
+        XCTAssertTrue(try AppSources.text("Sources/JourneyPhoto/Features/Gallery/HomeTopCardView.swift").contains("backdropURL: spot.photo?.url"))
     }
 
     // MARK: - 画像の控え

@@ -130,9 +130,7 @@ final class AIQuality1123Tests: XCTestCase {
         XCTAssertEqual(SearchSentence.readByTable("十一月の京都", monthAsText: true).unused, ["十一月"])
         XCTAssertNil(SearchSentence.readByTable("11月下旬の紅葉").text, "AI に頼むでは月は語にしない")
         // 探すの画面は写真の検索の形で読む
-        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/JourneyPhoto/Features/Search/SearchView.swift")
-        let src = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+        let src = (try? AppSources.text("Sources/JourneyPhoto/Features/Search/SearchView.swift")) ?? ""
         XCTAssertTrue(src.contains("SearchSentence.readByTable(sentence, monthAsText: true)"))
     }
 
@@ -227,9 +225,7 @@ final class AIQuality1123Tests: XCTestCase {
 
     /// 写真の一覧と索引を同時に聞き、AI の流れでは候補を最初の索引にする（画面のコードの形で確かめる）
     func testDetailViewLoadsTogetherAndSeedsCandidates() throws {
-        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/JourneyPhoto/Features/Trips/TripPlanDetailView.swift")
-        let src = try String(contentsOf: url, encoding: .utf8)
+        let src = try AppSources.text("Sources/JourneyPhoto/Features/Trips/TripPlanDetailView.swift")
         XCTAssertTrue(src.contains("async let photosCall"))
         XCTAssertTrue(src.contains("async let indexCall"))
         XCTAssertTrue(src.contains("TripPlanText.nameIndex(loaded: loadedIndex, candidates: aiNotes.note(planId)?.candidates ?? [])"))
@@ -238,9 +234,7 @@ final class AIQuality1123Tests: XCTestCase {
 
     /// 骨組みの間は「…」と ≡ を出さず、行・会話・組み直しの案は読み込み中の名前で引く（画面のコードの形で確かめる）
     func testPendingRowHidesMenuAndUsesLoadingName() throws {
-        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/JourneyPhoto/Features/Trips/TripPlanDetailView.swift")
-        let src = try String(contentsOf: url, encoding: .utf8)
+        let src = try AppSources.text("Sources/JourneyPhoto/Features/Trips/TripPlanDetailView.swift")
         XCTAssertTrue(src.contains("""
                     TripStopSkeleton(number: number)
                 } else {

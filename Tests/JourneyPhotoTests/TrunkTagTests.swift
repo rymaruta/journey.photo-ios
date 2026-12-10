@@ -72,15 +72,12 @@ final class TrunkTagTests: XCTestCase {
 
     /// 偽の行き先の字（モックの HND・HEL・KIX・BCN・CTS と固定の日付）がどこにも残っていない
     func testNoFakeDestinationsAnywhere() throws {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("Sources/JourneyPhoto")
-        let files = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil)!
-            .compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" }
+        let files = try AppSources.swiftFiles()
         XCTAssertGreaterThan(files.count, 100)
         let fakes = ["HND→HEL", "KIX→BCN", "\"CTS\"", "2025.06.20", "2023.08.02", "2019.02.08"]
         for file in files {
-            let text = try String(contentsOf: file, encoding: .utf8)
-            for fake in fakes { XCTAssertFalse(text.contains(fake), "\(file.lastPathComponent) に偽の行き先 \(fake)") }
+            let text = file.text
+            for fake in fakes { XCTAssertFalse(text.contains(fake), "\(file.name) に偽の行き先 \(fake)") }
         }
         // カプセルの部品「空の便」も行き先の無い字
         let tag = try XCTUnwrap(TrunkPartCatalog.parts(of: .tag).first { $0.name == "空の便" })
@@ -106,9 +103,7 @@ final class TrunkTagTests: XCTestCase {
         }
         XCTAssertEqual(main.count, 3)
         // 型を選ぶ画面はこの形で渡している（ラベルを切って渡す所がほかに無い）
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("Sources/JourneyPhoto")
-        let models = try String(contentsOf: root.appendingPathComponent("Features/Trunk/TrunkModelsView.swift"), encoding: .utf8)
+        let models = try AppSources.text("Sources/JourneyPhoto/Features/Trunk/TrunkModelsView.swift")
         XCTAssertEqual(models.components(separatedBy: "tagsFrom: preview.tagsFrom").count - 1, 2)
         XCTAssertFalse(models.contains("stuck.prefix("), "型を選ぶ画面がラベルを切って渡している")
     }

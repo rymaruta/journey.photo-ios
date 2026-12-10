@@ -404,10 +404,7 @@ final class NotificationsUnreadKeepTests: XCTestCase {
 final class NotificationPushStringsTests: XCTestCase {
 
     private func strings(_ lang: String) throws -> [String: String] {
-        let url = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/JourneyPhoto/Resources/\(lang).lproj/Localizable.strings")
-        let text = try String(contentsOf: url, encoding: .utf8)
+        let text = try AppSources.text("Sources/JourneyPhoto/Resources/\(lang).lproj/Localizable.strings")
         var out: [String: String] = [:]
         for line in text.split(separator: "\n") {
             let parts = line.split(separator: "\"", omittingEmptySubsequences: false)

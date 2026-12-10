@@ -48,8 +48,7 @@ final class NoSakureiWordingTests: XCTestCase {
         let line = try XCTUnwrap(yml.components(separatedBy: "\n").first { $0.contains("NSCameraUsageDescription:") })
         XCTAssertFalse(line.contains("作例"), line)
         XCTAssertTrue(line.contains("写真を重ねて撮る"), line)
-        let strings = try String(contentsOf: AppSources.root.appendingPathComponent("Resources/ja.lproj/InfoPlist.strings"),
-                                 encoding: .utf8)
+        let strings = try AppSources.text("Sources/JourneyPhoto/Resources/ja.lproj/InfoPlist.strings")
         XCTAssertFalse(strings.contains("作例"))
     }
 

@@ -66,15 +66,9 @@ final class ProfileEditNameSideTests: XCTestCase {
 
     // MARK: 置き場（ソースを読む）
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
-    }
-
     /// プロフィールの編集に「バッジ」の節（名前の横のバッジの行・名前の横の画面）が無い
     func testProfileEditHasNoNameSideRow() throws {
-        let edit = try source("Sources/JourneyPhoto/Features/Profile/ProfileEditView.swift")
+        let edit = try AppSources.text("Sources/JourneyPhoto/Features/Profile/ProfileEditView.swift")
         XCTAssertFalse(edit.contains("nameSideSection"), "編集の「バッジ」の節が残っている")
         XCTAssertFalse(edit.contains("profileEdit.nameSide"), "編集の名前の横のバッジの行が残っている")
         XCTAssertFalse(edit.contains("NameSideBadgeView("), "編集から名前の横の画面を開いている")
@@ -83,7 +77,7 @@ final class ProfileEditNameSideTests: XCTestCase {
 
     /// マイページの名前の段: 名前 → 点線の丸（条件つき）→ QR → 編集。丸は名前の行と同じ選ぶ画面を開く
     func testMyPageNameRowOrderAndTarget() throws {
-        let page = try source("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
+        let page = try AppSources.text("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
         let name = try XCTUnwrap(page.range(of: "nameLine(profile)\n"))
         let slot = try XCTUnwrap(page.range(of: "if MyPageNameSlot.shows(profile) {"))
         let qr = try XCTUnwrap(page.range(of: "qrLink()\n"))
@@ -101,10 +95,10 @@ final class ProfileEditNameSideTests: XCTestCase {
 
     /// 贈り物の画面の失敗の文は、新しい入口（マイページの名前の横）を言う
     func testFoundingGiftPointsToMyPage() throws {
-        let gift = try source("Sources/JourneyPhoto/Features/Profile/FoundingGiftView.swift")
+        let gift = try AppSources.text("Sources/JourneyPhoto/Features/Profile/FoundingGiftView.swift")
         XCTAssertFalse(gift.contains("プロフィールの編集の「名前の横のバッジ」"))
         XCTAssertTrue(gift.contains("マイページの名前の横からも飾れます"))
-        let gate = try source("Sources/JourneyPhoto/Features/Profile/FoundingGiftGate.swift")
+        let gate = try AppSources.text("Sources/JourneyPhoto/Features/Profile/FoundingGiftGate.swift")
         XCTAssertFalse(gate.contains("プロフィールの編集の「名前の横のバッジ」"))
     }
 }

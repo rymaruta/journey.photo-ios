@@ -153,7 +153,7 @@ final class StoryVideoTrimTests: XCTestCase {
 
     /// 写す前に確かめる（コピーのあとで断ると、容量と時間を先に食う）
     func testImportChecksBeforeCopying() throws {
-        let pipeline = try repo("Sources/JourneyPhoto/Services/StoryVideoPipeline.swift")
+        let pipeline = try AppSources.text("Sources/JourneyPhoto/Services/StoryVideoPipeline.swift")
         let importing = try XCTUnwrap(pipeline.components(separatedBy: "} importing: { received in").dropFirst().first?
             .components(separatedBy: "return StoryMovieFile(url: copy)").first)
         let check = try XCTUnwrap(importing.range(of: "StoryVideoRules.importProblem(durationSec: length, bytes: bytes)"))
@@ -195,14 +195,9 @@ final class StoryVideoTrimTests: XCTestCase {
 
     // MARK: - 配線（ソース）
 
-    private func repo(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
-    }
-
     /// 書き出しは範囲だけを切る・取り込みは 60 秒超えを断らない・段は切った長さ
     func testPipelineCutsOnlyTheTrimmedRange() throws {
-        let pipeline = try repo("Sources/JourneyPhoto/Services/StoryVideoPipeline.swift")
+        let pipeline = try AppSources.text("Sources/JourneyPhoto/Services/StoryVideoPipeline.swift")
         XCTAssertTrue(pipeline.contains("StoryVideoRules.importProblem(durationSec: duration)"), "取り込みが 60 秒超えを断っている")
         XCTAssertFalse(pipeline.contains("StoryVideoRules.problem(durationSec: duration)"))
         XCTAssertTrue(pipeline.contains("StoryVideoRules.ladder(durationSec: clip.outputSeconds)"), "段を元の長さで選んでいる")
@@ -221,7 +216,7 @@ final class StoryVideoTrimTests: XCTestCase {
 
     /// 画面: 長さの札から開く・「…」からも開く・切ったあとで書き出しを確かめる・長い動画は取り込みで開く
     func testComposerWiresTheTrimSheet() throws {
-        let composer = try repo("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
+        let composer = try AppSources.text("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
         XCTAssertTrue(composer.contains(".sheet(isPresented: trimSheetShown, onDismiss: {"))
         XCTAssertTrue(composer.contains("StoryVideoTrimSheet(clip: clip,"))
         XCTAssertTrue(composer.contains("applyTrim(trim, to: id)"))
@@ -241,7 +236,7 @@ final class StoryVideoTrimTests: XCTestCase {
 
     /// 切り取りの画面: つまみの当たり 44・読み上げの増減・触覚・「−1秒／＋1秒」・固定の文字の大きさなし・黒地の真鍮
     func testTrimSheetAccessibilityAndTargets() throws {
-        let view = try repo("Sources/JourneyPhoto/Features/Stories/StoryVideoTrimView.swift")
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Stories/StoryVideoTrimView.swift")
         XCTAssertTrue(view.contains(".accessibilityAdjustableAction"), "つまみが読み上げで動かせない")
         XCTAssertTrue(view.contains("let hit: CGFloat = WebTheme.minTapTarget"), "つまみの当たりが 44 でない")
         XCTAssertTrue(view.contains(".sensoryFeedback(.selection, trigger: grabTick)"))

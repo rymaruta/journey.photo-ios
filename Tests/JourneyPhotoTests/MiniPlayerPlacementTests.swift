@@ -419,9 +419,7 @@ final class MiniPlayerPlacementTests: XCTestCase {
     // MARK: - 見た目の決まり
 
     private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let text = try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
+        let text = try AppSources.text(path)
         // 注記（`//`）の中は数えない
         return text.components(separatedBy: "\n")
             .map { line in line.range(of: "//").map { String(line[..<$0.lowerBound]) } ?? line }

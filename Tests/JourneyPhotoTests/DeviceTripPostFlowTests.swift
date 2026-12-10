@@ -43,15 +43,11 @@ final class DeviceTripPostFlowTests: XCTestCase {
         XCTAssertEqual(model.name(for: trip.center), "京都市")
         XCTAssertEqual(model.zone(for: trip.center)?.identifier, tokyo.identifier)
 
-        let list = try String(contentsOf: URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/JourneyPhoto/Features/Trips/LibraryTripListView.swift"), encoding: .utf8)
+        let list = try AppSources.text("Sources/JourneyPhoto/Features/Trips/LibraryTripListView.swift")
         let task = try XCTUnwrap(list.range(of: "model.adoptDevicePlace"))
         let load = try XCTUnwrap(list.range(of: "await model.load"))
         XCTAssertLessThan(task.lowerBound, load.lowerBound, "地名を写す前に旅を探している")
-        let book = try String(contentsOf: URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/JourneyPhoto/Features/Trips/DeviceTripShelf.swift"), encoding: .utf8)
+        let book = try AppSources.text("Sources/JourneyPhoto/Features/Trips/DeviceTripShelf.swift")
         XCTAssertTrue(book.contains("DeviceTrips.shown(trip, trips: store.trips, zones: store.zones)"))
         XCTAssertTrue(book.contains("openTripImport(shown)"))
     }

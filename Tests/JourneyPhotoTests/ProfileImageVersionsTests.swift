@@ -33,11 +33,8 @@ final class ProfileImageVersionsTests: XCTestCase {
 
     /// 🔴 **画面が読み込みのたびに時刻で `?v=` を作っていないこと**（戻すと毎回取り直す）
     func testProfileScreensDoNotBustOnEveryLoad() throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         for file in ["MyPageView.swift", "UserProfileView.swift"] {
-            let source = try String(contentsOf: root.appendingPathComponent(
-                "Sources/JourneyPhoto/Features/Profile/\(file)"), encoding: .utf8)
+            let source = try AppSources.text("Sources/JourneyPhoto/Features/Profile/\(file)")
             XCTAssertFalse(source.contains("Bust = String(Int(Date().timeIntervalSince1970))"),
                            "\(file) が読み込みのたびに ?v= を替えている")
             XCTAssertTrue(source.contains("ProfileImageVersions.shared.token(for:"), "\(file) が版の印を使っていない")

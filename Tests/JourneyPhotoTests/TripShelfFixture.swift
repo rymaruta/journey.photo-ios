@@ -8,9 +8,7 @@ protocol TripShelfFixture {}
 extension TripShelfFixture {
 
     func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("Sources/JourneyPhoto")
-        return try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
+        return try AppSources.text("Sources/JourneyPhoto/" + path)
     }
 
     func photo(_ id: String, date: String, color: String? = nil) throws -> Photo {

@@ -39,15 +39,6 @@ final class DirectMessageRedesignTests: XCTestCase {
         try JSONDecoder.api.decode(T.self, from: Data(json.utf8))
     }
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let text = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/" + path), encoding: .utf8)
-        return text.components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") && !$0.trimmingCharacters(in: .whitespaces).hasPrefix("///") }
-            .joined(separator: "\n")
-    }
-
     private func links(_ text: String) -> [String] {
         DMLinks.find(in: text).map { String(text[$0.range]) }
     }
@@ -89,7 +80,7 @@ final class DirectMessageRedesignTests: XCTestCase {
 
     /// 見つける式は1回だけ作る（吹き出しを描くたびに作らない）
     func testLinkPatternsAreBuiltOnce() throws {
-        let text = try source("Core/Text/DirectMessages.swift")
+        let text = try AppSources.code("Sources/JourneyPhoto/Core/Text/DirectMessages.swift")
         let finder = text.components(separatedBy: "enum DMLinks {").dropFirst().first ?? ""
         let find = finder.components(separatedBy: "static func isOpenable").first ?? ""
         XCTAssertFalse(find.contains("try? NSRegularExpression"), "find のたびに式を作っている")
@@ -271,12 +262,12 @@ final class DirectMessageRedesignTests: XCTestCase {
     /// 案C: 自分の吹き出しは accent-soft の塗り＋真鍮の縁、相手は surface-8。送るボタン・承認は真鍮の塗りに墨。
     /// 入力欄と削除の縁は outline。**白の塗り（accentBackground）を DM の画面に残さない**
     func testColorsFollowPlanC() throws {
-        let parts = try source("Features/Messages/DMParts.swift")
+        let parts = try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMParts.swift")
         let colors = parts.components(separatedBy: "enum " + Self.colorsEnum + " {").dropFirst().first ?? ""
         XCTAssertTrue(colors.contains("mine ? WebTheme.accentSoft : WebTheme.surface8"))
         XCTAssertTrue(colors.contains("mine ? WebTheme.accent : Color.clear"))
-        let view = try source("Features/Messages/DMConversationView.swift")
-        let requests = try source("Features/Messages/DMRequestsView.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMConversationView.swift")
+        let requests = try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMRequestsView.swift")
         for (name, text) in [("会話", view), ("リクエスト", requests), ("部品", parts)] {
             XCTAssertFalse(text.contains("WebTheme.accentBackground"), "\(name): 白の塗りが残っている")
             XCTAssertFalse(text.contains("Color.white.opacity(0.28)"), "\(name): 部品の縁が 3:1 に届かない白 28%")
@@ -298,15 +289,15 @@ final class DirectMessageRedesignTests: XCTestCase {
     func testTextFollowsDynamicType() throws {
         for file in ["Features/Messages/DMConversationView.swift", "Features/Messages/DMInboxView.swift",
                      "Features/Messages/DMRequestsView.swift", "Features/Messages/DMParts.swift"] {
-            let text = try source(file)
+            let text = try AppSources.code("Sources/JourneyPhoto/" + file)
             for line in text.components(separatedBy: "\n") where line.contains(".font(.system(size:") {
                 XCTAssertTrue(isIconLine(line, in: text), "\(file): 固定の字 \(line.trimmingCharacters(in: .whitespaces))")
             }
         }
-        let view = try source("Features/Messages/DMConversationView.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMConversationView.swift")
         XCTAssertFalse(view.contains(".font(.system(size: 15))"), "本文が固定の 15")
         XCTAssertFalse(view.contains(".font(.system(size: 16, weight: .semibold))"), "見出しの名前が固定の 16")
-        let parts = try source("Features/Messages/DMParts.swift")
+        let parts = try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMParts.swift")
         XCTAssertFalse(parts.contains(".font(.system(size: 15, weight: unread ? .bold : .medium))"))
         XCTAssertFalse(parts.contains(".font(.system(size: 14, weight: unread ? .medium : .regular))"))
     }
@@ -320,14 +311,14 @@ final class DirectMessageRedesignTests: XCTestCase {
 
     /// 受信箱: 顔は行の外（輪を押すとストーリー・行を押すと会話）・一覧の下の説明文はやめた・空の受信箱に顔の列
     func testInboxLayout() throws {
-        let inbox = try source("Features/Messages/DMInboxView.swift")
+        let inbox = try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMInboxView.swift")
         XCTAssertTrue(inbox.contains("DMStoryFace(userId: thread.peerId"))
         XCTAssertEqual(inbox.components(separatedBy: "DMText.startHint").count - 1, 1, "一覧の下の説明文が残っている")
         XCTAssertTrue(inbox.contains("DMPeopleFacesRow(people: faces)"))
         XCTAssertTrue(inbox.contains("route = .start(DMStart.seed(user))"), "顔を押してもその人との会話にならない")
         XCTAssertTrue(inbox.contains("DMStart.candidates(fetched.users, me: me, blocked: hidden.blockedUserIds)"),
                       "顔の列がブロックした人・自分をふるっていない")
-        let parts = try source("Features/Messages/DMParts.swift")
+        let parts = try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMParts.swift")
         let row = parts.components(separatedBy: "struct DMThreadRow: View {").dropFirst().first ?? ""
         XCTAssertFalse(row.prefix(1500).contains("DMAvatar("), "行の中に顔を入れている（ボタンの中にボタン）")
     }
@@ -335,7 +326,7 @@ final class DirectMessageRedesignTests: XCTestCase {
     /// 会話: 写真の札・ストーリーの写真 104×138・日付の線・リンク・写真だけの通は吹き出しを出さない
     func testConversationWiring() throws {
         // 写真の札と写真を開く道は 1対1とグループで同じ部品（`DMPhotoCard`・`DMPhotoOpen`・2026-11-20 札 #582）
-        let view = try source("Features/Messages/DMConversationView.swift") + (try source("Features/Messages/DMParts.swift"))
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMConversationView.swift") + (try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMParts.swift"))
         XCTAssertTrue(view.contains("if message.hasPhoto { photoCard(for: message) }"))
         // 1.1.83（資料⑤）: 撮影スポットの頁のリンクの通は札にし、吹き出しには残りの文だけ（`DMSpotShare.remainder`）
         XCTAssertTrue(view.contains("if let text = spotSlug == nil ? message.bubbleText"), "写真だけの通に吹き出しを出している")

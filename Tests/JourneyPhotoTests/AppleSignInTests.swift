@@ -334,9 +334,7 @@ final class AppleSignInTests: XCTestCase {
     /// ログインの画面と知らせの文は話し言葉で短く（2026-11-23 owner「結ばれました、は日常会話で使わない」「長すぎる」）。
     /// 「結ぶ」「連携」と中黒を、ログインまわりの `L("…")` の日本語に入れない
     func testSignInWordingIsPlain() async throws {
-        let src = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("Sources/JourneyPhoto")
-        let dirs = ["Features/Auth", "Core/Auth", "Services"].map { src.appendingPathComponent($0) }
+        let dirs = ["Features/Auth", "Core/Auth", "Services"].map { AppSources.root.appendingPathComponent($0) }
         var bad: [String] = []
         for dir in dirs {
             let files = try FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)
@@ -361,9 +359,7 @@ final class AppleSignInTests: XCTestCase {
     /// `SignInWithAppleButton` は作ったときの字のまま替わらないので、`appleButton` に登録かどうかで変わる `.id` を付ける。
     /// 画面は Linux で描けないので書いてあるもので見る。実際の字は UI テスト `testCapturesSignInLayout` で見る
     func testAppleButtonIsRebuiltWhenSideSwitches() async throws {
-        let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("Sources/JourneyPhoto/Features/Auth/SignInView.swift")
-        let source = try String(contentsOf: file, encoding: .utf8)
+        let source = try AppSources.text("Sources/JourneyPhoto/Features/Auth/SignInView.swift")
         let start = try XCTUnwrap(source.range(of: "private var appleButton: some View {"), "appleButton が無い")
         let end = try XCTUnwrap(source.range(of: "\n    }\n", range: start.upperBound..<source.endIndex))
         let body = source[start.upperBound..<end.lowerBound]

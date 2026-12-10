@@ -88,9 +88,7 @@ final class TabRouterTests: XCTestCase {
 
     /// 探すの画面が合図を受けて、頭へ戻して探す口に焦点を当てること（画面は Linux で描けないので書いてあるもので見る）
     func testSearchViewFocusesFieldOnReselect() async throws {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("Sources/JourneyPhoto")
-        let text = try String(contentsOf: root.appendingPathComponent("Features/Search/SearchView.swift"), encoding: .utf8)
+        let text = try AppSources.text("Sources/JourneyPhoto/Features/Search/SearchView.swift")
         guard let start = text.range(of: ".onChange(of: tabRouter.searchFocusRequests)") else {
             return XCTFail("探すが `searchFocusRequests` を受けていない")
         }

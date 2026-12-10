@@ -24,12 +24,6 @@ final class TripPlanSearchTests: XCTestCase {
 
     private func s(_ id: String) -> TripItem { .spot(spotId: "sp_\(id)", note: nil) }
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/" + path), encoding: .utf8)
-    }
-
     // MARK: - 探す（場面5）
 
     /// 欄が空なら今までどおり行きたい場所だけ（観光スポットの組は出さない）
@@ -155,9 +149,9 @@ final class TripPlanSearchTests: XCTestCase {
 
     /// 持ち手は常に出す（見本だけの版をやめた）。運ぶのは持ち手だけ。読み上げは上下のスワイプと操作
     func testHandleIsAlwaysShown() throws {
-        let detail = try source("Features/Trips/TripPlanDetailView.swift")
+        let detail = try AppSources.text("Sources/JourneyPhoto/Features/Trips/TripPlanDetailView.swift")
         XCTAssertFalse(detail.contains("dragHandleVariant"), "持ち手が見本のときだけになっている")
-        XCTAssertFalse(try source("Services/TripPlanFixture.swift").contains("dragHandleVariant"))
+        XCTAssertFalse(try AppSources.text("Sources/JourneyPhoto/Services/TripPlanFixture.swift").contains("dragHandleVariant"))
         guard let row = detail.range(of: "private func itemRow("),
               let end = detail.range(of: "private func dragHandle(") else { return XCTFail("行が無い") }
         let rowText = String(detail[row.lowerBound..<end.lowerBound])
@@ -177,7 +171,7 @@ final class TripPlanSearchTests: XCTestCase {
 
     /// 外したら控えに積み、日の下に「戻す」を出す
     func testRemoveKeepsRestoreRow() throws {
-        let detail = try source("Features/Trips/TripPlanDetailView.swift")
+        let detail = try AppSources.text("Sources/JourneyPhoto/Features/Trips/TripPlanDetailView.swift")
         XCTAssertTrue(detail.contains("removedShelf.append(TripPlanEdit.Removed(id: removedSeq, day: di, index: at, item: item))"))
         XCTAssertTrue(detail.contains("ForEach(TripPlanEdit.shelf(removedShelf, day: di, days: days)) { removed in"))
         XCTAssertTrue(detail.contains("guard let next = TripPlanEdit.restoring(days, removed) else {"))
