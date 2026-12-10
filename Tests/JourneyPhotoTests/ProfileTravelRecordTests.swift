@@ -218,7 +218,7 @@ final class ProfileTravelRecordTests: XCTestCase {
                        "説明の1行は空の状態だけで出す")
         let empty = try XCTUnwrap(shelf.range(of: "if books.isEmpty {"))
         let explanation = try XCTUnwrap(shelf.range(of: "Self.explanation(isMine: isMine)"))
-        let shelfView = try XCTUnwrap(shelf.range(of: "TripBookshelfView(books: books)"))
+        let shelfView = try XCTUnwrap(shelf.range(of: "TripBookshelfView(books: books, isMine: isMine)"))
         XCTAssertTrue(empty.upperBound < explanation.lowerBound && explanation.upperBound < shelfView.lowerBound,
                       "説明の1行が旅のある棚にも出ている")
     }

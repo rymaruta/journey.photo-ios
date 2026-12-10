@@ -6669,6 +6669,112 @@ final class ScreenshotTests: JPUITestCase {
         XCTAssertTrue(spine.waitForExistence(timeout: 10), "「戻る」で棚へ戻らない")
     }
 
+    /// **開いた一冊の状態**（札 #859・2026-12-09 owner 承認「今の一冊を、細部まで磨く」）。見本 `states` の4冊
+    /// （長い題・撮影地なし・ふつう・自分だけ）を開いて撮る: 長い題の表紙（2行まで・括弧の前で折る）、送った所（上のバーの題といまの日の表示）、
+    /// 終わりの所（前と次の一冊・棚に戻る・一言）、撮影地なし（題は期間・数字の3つ目は日数・たどった場所なし）
+    func testCapturesTripBookStates() {
+        let app = launchTrunk(["-JPPreviewTripShelf", "states"])
+        guard openTripShelf(app) else { return XCTFail("旅の記録のタブを開けない") }
+        // 長い題
+        guard openBook(app, titled: "新倉山浅間公園") else { return XCTFail("長い題の一冊を開けない") }
+        Thread.sleep(forTimeInterval: 2)
+        XCTAssertFalse(app.descendants(matching: .any)["trips.dayPill"].firstMatch.exists, "表紙を読んでいる間に、いまの日の表示が出た")
+        shoot(app, "34i-旅の一冊（長い題）")
+        // 1日目の見出しを過ぎるまで送ると、上のバーに題、その下にいまの日の表示
+        let pill = app.descendants(matching: .any)["trips.dayPill"].firstMatch
+        var pushes = 0
+        while !pill.exists, pushes < 4 {
+            app.swipeUp()
+            Thread.sleep(forTimeInterval: 1)
+            pushes += 1
+        }
+        XCTAssertTrue(pill.exists, "送っても、いまの日の表示が出ない")
+        shoot(app, "34j-旅の一冊（送った所・いまの日の表示）")
+        // 終わりの所（前と次の一冊・棚に戻る・一言）
+        let back = app.buttons["trips.backToShelf"].firstMatch
+        pushes = 0
+        while !(back.exists && back.isHittable), pushes < 12 {
+            app.swipeUp()
+            Thread.sleep(forTimeInterval: 0.8)
+            pushes += 1
+        }
+        guard back.exists, back.isHittable else { return XCTFail("終わりの所の「棚に戻る」が無い") }
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertFalse(pill.exists, "終わりの所で、いまの日の表示を出したまま")
+        XCTAssertTrue(app.buttons.matching(identifier: "trips.neighbor").firstMatch.exists, "前と次の一冊が無い")
+        shoot(app, "34k-旅の一冊（終わりの所）")
+        back.tap()
+        let spine = app.descendants(matching: .any)["trips.book"].firstMatch
+        XCTAssertTrue(spine.waitForExistence(timeout: 10), "「棚に戻る」で棚へ戻らない")
+        Thread.sleep(forTimeInterval: 1.5)
+        // 撮影地なし（題は期間）
+        guard openBook(app, titled: "2026.11.20") else { return XCTFail("撮影地の無い一冊を開けない") }
+        Thread.sleep(forTimeInterval: 2)
+        XCTAssertFalse(app.descendants(matching: .any)["trips.route"].firstMatch.exists, "撮影地の無い一冊にたどった場所が出た")
+        shoot(app, "34l-旅の一冊（撮影地なし）")
+    }
+
+    /// **ほかの人の一冊**（札 #859）: 見本 `others`（`states` の4冊を人の棚として開く）。表紙の下に持ち主の行、送る・ストーリーは出さない。
+    /// 終わりの所の前と次の一冊は公開している一冊だけ（自分だけの「京都」を出さない）
+    func testCapturesOthersTripBook() {
+        let app = launchTrunk(["-JPPreviewTripShelf", "others"])
+        guard openTripShelf(app) else { return XCTFail("旅の記録のタブを開けない") }
+        guard openBook(app, titled: "金沢") else { return XCTFail("一冊を開けない") }
+        Thread.sleep(forTimeInterval: 2)
+        XCTAssertTrue(app.buttons["trips.owner"].firstMatch.exists, "ほかの人の一冊に持ち主の行が無い")
+        XCTAssertFalse(app.buttons["trips.share"].firstMatch.exists, "ほかの人の一冊に「この一冊を送る」が出た")
+        XCTAssertFalse(app.buttons["trips.story"].firstMatch.exists, "ほかの人の一冊に「ストーリーに」が出た")
+        shoot(app, "34m-ほかの人の一冊")
+        let back = app.buttons["trips.backToShelf"].firstMatch
+        var pushes = 0
+        while !(back.exists && back.isHittable), pushes < 12 {
+            app.swipeUp()
+            Thread.sleep(forTimeInterval: 0.8)
+            pushes += 1
+        }
+        guard back.exists else { return XCTFail("終わりの所の「棚に戻る」が無い") }
+        let neighbors = app.buttons.matching(identifier: "trips.neighbor").allElementsBoundByIndex.map(\.label)
+        XCTAssertFalse(neighbors.contains { $0.contains("京都") }, "人の一冊で、自分だけの一冊を前と次に出した: \(neighbors)")
+        shoot(app, "34n-ほかの人の一冊（終わりの所）")
+    }
+
+    /// 棚で、読み上げの題に `titled` を含む背を押して一冊を開く（数字の段が出るまで待つ）。
+    ///
+    /// 2026-12-09（Mac run 2247）: 前は題で絞った問い合わせ（`matching(NSPredicate(label CONTAINS))`）の `isHittable` を待ち、
+    /// 背は在るのに3回送っても押せると出ず落ちた（34d・Ergo1125 は同じ棚の背を押せている）。並びの背を1つずつ取り、
+    /// 題で選んだ背の枠が画面の見えている所（上のバーと下のタブの間）にあれば、枠の真ん中を座標で押す（Ergo1125 と同じ押し方）。
+    /// 見えていなければ枠の位置で上か下へ送る。落ちたときに背の題と枠をログに出す
+    private func openBook(_ app: XCUIApplication, titled: String) -> Bool {
+        let spines = app.descendants(matching: .any).matching(identifier: "trips.book")
+        guard spines.firstMatch.waitForExistence(timeout: 20) else { return false }
+        let window = app.windows.firstMatch.frame
+        let origin = app.coordinate(withNormalizedOffset: .zero)
+        var facts: [String] = []
+        for attempt in 0..<5 {
+            let all = spines.allElementsBoundByIndex
+            facts = all.map { "\($0.label.prefix(24))@\(Int($0.frame.minX)),\(Int($0.frame.minY)),\(Int($0.frame.width))x\(Int($0.frame.height))" }
+            guard let spine = all.first(where: { $0.label.contains(titled) }) else {
+                app.swipeUp()
+                Thread.sleep(forTimeInterval: 1)
+                continue
+            }
+            let frame = spine.frame
+            let mid = frame.minY + frame.height * 0.6
+            if frame.width > 0, mid > window.minY + 120, mid < window.maxY - 140 {
+                // 背の写真を読み終えてから押す（開く動きは押した瞬間に控えに在る絵で描く）
+                Thread.sleep(forTimeInterval: 1.5)
+                origin.withOffset(CGVector(dx: frame.midX, dy: mid)).tap()
+                if app.descendants(matching: .any)["trips.stats"].firstMatch.waitForExistence(timeout: 15) { return true }
+                print("measured openBook titled=\(titled) attempt=\(attempt) 押しても開かない 背=\(facts) \(shelfOpenFacts(app))")
+                return false
+            }
+            if mid >= window.maxY - 140 { app.swipeUp() } else { app.swipeDown() }
+            Thread.sleep(forTimeInterval: 1)
+        }
+        print("measured openBook titled=\(titled) 見えている所に背が来ない 窓=\(window) 背=\(facts)")
+        return false
+    }
+
     /// **本棚の背は、押して・ずらして・離して開く**（2026-11-25・人間工学の案 3）。1冊目を押さえ、離さずに隣の背へずらして
     /// 離すと、隣の一冊が開く（押した背ではない）。開いた一冊の題（上の帯）で見分ける
     func testErgo1125ShelfSlideOpensNeighbor() {

@@ -117,7 +117,12 @@ final class MyPageScrollPerfTests: XCTestCase {
         XCTAssertTrue(view.contains("private struct MyPageTripsShelf: View {\n    @ObservedObject var deviceTrips: DeviceTripShelfStore"))
         XCTAssertTrue(view.contains("MyPageTripsShelf(deviceTrips: deviceTrips,"))
         // 投稿した一冊と端末の一冊を1つの本棚に渡す（札 #714）。「まだ旅はありません」はどちらも0冊のときだけ（`TripShelfList`）
-        XCTAssertTrue(view.contains("TripShelfList(trips: trips, isPublic: isPublic, isMine: true, deviceBooks: deviceBooks, deviceNames: deviceTrips.names)"))
+        // 自分の棚（人の棚として開くのは UI テストの見本 `others` だけ・Release では `showsShelfAsOthers` は必ず偽・札 #859）
+        XCTAssertTrue(view.contains("TripShelfList(trips: trips, isPublic: isPublic, isMine: !PreviewSession.showsShelfAsOthers,"))
+        XCTAssertTrue(view.contains("deviceBooks: PreviewSession.showsShelfAsOthers ? [] : deviceBooks, deviceNames: deviceTrips.names)"))
+        let preview = try source("Sources/JourneyPhoto/Core/Auth/PreviewTripShelf.swift")
+        XCTAssertTrue(preview.contains("static var showsShelfAsOthers: Bool { tripShelfMode == \"others\" }"))
+        XCTAssertTrue(preview.contains("#else\n        return nil"), "見本の切り替えが Release でも効く")
     }
 
     // MARK: 縮めた絵の控えの後片づけ（2026-10-28 確かめ役の指摘）

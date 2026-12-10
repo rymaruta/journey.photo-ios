@@ -135,36 +135,55 @@ extension TripBook {
 
     // MARK: - ページの行（画面外を読まないため）
 
-    /// 段の頭と写真の間・写真どうしの間（前の `VStack(spacing: 20)`）
-    static let pageSpacing: Double = 20
-    /// 段と段の間（前の `VStack(spacing: 36)`）
-    static let daySpacing: Double = 36
+    /// 写真どうしの間（札 #859・2026-12-09 owner 承認: 前の 20 から広げた。案の頁の 28）
+    static let pageSpacing: Double = 28
+    /// 2枚並びの上下の間（案の頁の 18。並びが1枚より詰まって見えるので狭める）
+    static let pairSpacing: Double = 18
+    /// 段と段の間（札 #859: 前の 36 から広げた。案の頁の 56。日の区切りを読みやすく）
+    static let daySpacing: Double = 56
 
     /// ページを**平らな1列**にしたときの1行。
     ///
     /// **一冊の全ページを一度に作らない（2026-10-02）。** 日の段を入れ子の `VStack` で並べると、
     /// 開いた瞬間に全ページの `RemoteImage` が作られ、画面外の元画像まで一度に読んでいた。
-    /// 平らな行にして `LazyVStack(spacing: 0)` に並べ、間は行ごとの `topSpacing` で前と同じに保つ
-    /// （段の間 36・段の中 20。並びと余白は変えない）
+    /// 平らな行にして `LazyVStack(spacing: 0)` に並べ、間は行ごとの `topSpacing` で取る。
+    ///
+    /// 札 #859: 題も文も曲も無い縦長の写真が2枚続く所は、2枚を横に並べた1行（`pair`）にする（`TripBookReading.slots`）
     struct PageRow: Identifiable, Equatable {
         enum Kind: Equatable {
             case header(Day)
             case page(Photo, dayPlace: String)
+            case pair(Photo, Photo)
         }
         let id: String
         let kind: Kind
-        /// この行の上に空ける高さ（先頭は 0）
+        /// この行の上に空ける高さ（見出しは `headerLead`。見出しのすぐ下の写真は 0 で、間は見出しの下の余白で取る）
         let topSpacing: Double
+        /// この行の下に空ける高さ（日の終わりの行だけ。次の日の見出しまでの間 `daySpacing − headerLead`）
+        var bottomSpacing: Double = 0
     }
+
+    /// 見出しの行の中の上の余白（札 #859・Mac run 2247 の 34e）。日めくりと「たどった場所」の行は、見出しの行の上端を
+    /// 上のバーの下端へ送る（`scrollTo(anchor: .top)`）。前は日の間（56）が見出しの行の上の余白に入っていて、1日目は
+    /// 余白 0 でバーの真下に詰まり、2日目からは 56 空いた。日の間は前の日の終わりの行の下へ移し、見出しの行には
+    /// どの日も同じ 12 だけ持たせる（眉がバーの下に余白をもって止まる）
+    static let headerLead: Double = 12
 
     static func pageRows(of days: [Day]) -> [PageRow] {
         var rows: [PageRow] = []
         for day in days {
-            rows.append(PageRow(id: "day-\(day.number)", kind: .header(day),
-                                topSpacing: rows.isEmpty ? 0 : daySpacing))
-            for photo in day.photos {
-                rows.append(PageRow(id: "photo-\(photo.id)", kind: .page(photo, dayPlace: day.place),
-                                    topSpacing: pageSpacing))
+            if !rows.isEmpty { rows[rows.count - 1].bottomSpacing = daySpacing - headerLead }
+            rows.append(PageRow(id: "day-\(day.number)", kind: .header(day), topSpacing: headerLead))
+            for (slot, spacing) in TripBookReading.spacedSlots(day.photos.map { TripBookReading.item($0, dayPlace: day.place) }) {
+                switch slot {
+                case .single(let index):
+                    let photo = day.photos[index]
+                    rows.append(PageRow(id: "photo-\(photo.id)", kind: .page(photo, dayPlace: day.place),
+                                        topSpacing: spacing))
+                case .pair(let left, let right):
+                    let a = day.photos[left], b = day.photos[right]
+                    rows.append(PageRow(id: "pair-\(a.id)-\(b.id)", kind: .pair(a, b), topSpacing: spacing))
+                }
             }
         }
         return rows

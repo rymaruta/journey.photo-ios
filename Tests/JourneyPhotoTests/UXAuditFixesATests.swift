@@ -384,8 +384,10 @@ final class UXAuditFixesATests: XCTestCase {
         XCTAssertFalse(TripBook.showsDistance(0), "「0 km」の欄を出す")
         XCTAssertFalse(TripBook.showsDistance(0.3), "丸めて 0 km の欄を出す")
         XCTAssertTrue(TripBook.showsDistance(12))
+        // 札 #859: 出せない距離の欄は、日数の欄に替える（空けない・`TripBookReadingTests.testFiguresAreAlwaysThree`）
+        XCTAssertEqual(TripBookReading.figures(photos: 2, places: 1, distance: 0, days: 2)[2].label, L("日数", "Days"))
         let view = try source("Features/Trips/TripBookView.swift")
-        XCTAssertTrue(view.contains("if TripBook.showsDistance(distance) {"))
+        XCTAssertTrue(view.contains("TripBookFigureRow(figures: summary?.figures)"))
     }
 
     func testPassTicketHidesBlankFields() async throws {

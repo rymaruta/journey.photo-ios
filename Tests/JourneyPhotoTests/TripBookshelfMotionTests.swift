@@ -331,7 +331,7 @@ final class TripBookshelfMotionTests: XCTestCase, TripShelfFixture {
         }
         let shelf = try source("Features/Trips/TripShelf.swift")
         XCTAssertTrue(shelf.contains("SpineSlideProbe.note { $0.opening = book.id }"), "開こうとした本を書いていない")
-        XCTAssertTrue(shelf.contains("if let new { SpineSlideProbe.note { $0.presented = new.id } }"), "開く先に入った本を書いていない")
+        XCTAssertTrue(shelf.contains("if let new {\n                SpineSlideProbe.note { $0.presented = new.id }"), "開く先に入った本を書いていない")
         // 見えない要素は画面の根に1つだけ（棚の中に置くと、一冊の頁へ移ったときに消える・Mac run 2231）
         XCTAssertFalse(shelf.contains("ProbeView()"), "事実取りを棚の中に置いている")
         let root = try source("App/RootView.swift")

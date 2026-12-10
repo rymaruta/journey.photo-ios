@@ -14,9 +14,10 @@ enum TripStyle {
 
     // MARK: 旅の一冊（板 TripBook）
 
-    /// 表紙の上の暗さ（板: 黒 50% から 140pt で 0。戻るのガラスの丸を写真の上で読ませる）
-    static let bookTopShade = 0.5
-    static let bookTopShadeHeight: CGFloat = 140
+    /// 状態バーの所の陰（札 #859・案の頁: 黒 55% → 半ばで 25% → 0。バーの下端から 13pt 先で消える）。
+    /// 送っても動かない層に置き、戻るのガラスの丸と時計を、明るい写真の上でも読ませる（`TripBookChrome`）
+    static let bookTopShadeStops: [(location: Double, opacity: Double)] = [(0, 0.55), (0.55, 0.25), (1, 0)]
+    static let bookTopShadeBelowBar: CGFloat = 13
     /// たどった場所の図の地（板 #0B0C0E）
     static let routeGround: UInt32 = 0x0B0C0E
     /// 図の線（板 1.4 の真鍮の実線。v1 の点線をやめた）
@@ -78,10 +79,7 @@ enum TripStyle {
     /// 時刻はカメラが書いた撮影時刻で、撮影日と食い違えば出さない（`PhotoMetaLine.stamp` と同じ決まり）
     nonisolated static func pageMeta(_ photo: Photo) -> String? {
         var parts: [String] = []
-        if let stamp = PhotoMetaLine.stamp(date: photo.date, exifDateTime: photo.exif?.dateTimeOriginal),
-           let range = stamp.range(of: PhotoMetaLine.separator) {
-            parts.append(String(stamp[range.upperBound...]))
-        }
+        if let time = pageTime(photo) { parts.append(time) }
         if let focal = trimmed(photo.exif?.focalLength) {
             parts.append(focal.allSatisfy { $0.isNumber || $0 == "." } ? "\(focal)mm" : focal)
         }
@@ -89,6 +87,14 @@ enum TripStyle {
             parts.append(aperture.lowercased().hasPrefix("f") ? aperture : "f/\(aperture)")
         }
         return parts.isEmpty ? nil : parts.joined(separator: PhotoMetaLine.separator)
+    }
+
+    /// 撮影時刻だけ（「07:12」）。2枚並びの写真の下に小さく出す（設定は省く・札 #859）。無ければ nil
+    nonisolated static func pageTime(_ photo: Photo) -> String? {
+        guard let stamp = PhotoMetaLine.stamp(date: photo.date, exifDateTime: photo.exif?.dateTimeOriginal),
+              let range = stamp.range(of: PhotoMetaLine.separator) else { return nil }
+        let time = String(stamp[range.upperBound...])
+        return time.isEmpty ? nil : time
     }
 
     /// 出発までの日数（`YYYY-MM-DD` 同士を暦の日で数える）。読めなければ nil

@@ -77,7 +77,8 @@ final class DesignDedupeTests: XCTestCase {
             "Features/Trips/TripPlanDetailView.swift": ".jpCardFace()",
             "Features/Spots/SpotDetailParts.swift": ".jpCardFace()",
             "Features/Profile/NameSideBadgeView.swift": ".jpCardFace(fill: WebTheme.background)",
-            "Features/Trips/TripBookView.swift": ".jpCardFace(fill: Self.cellColor)",
+            // 札 #859: たどった場所の図は端末の一冊と同じ部品（`TripBookRouteCard`）
+            "Features/Trips/TripBookParts.swift": ".jpCardFace(fill: Self.ground)",
             "Features/Profile/SavedSpotsMapView.swift": ".jpCardFace(fill: WebTheme.surface)",
             "Features/Trips/TripCreateView.swift": ".jpCardFace()",
         ]
@@ -104,8 +105,9 @@ final class DesignDedupeTests: XCTestCase {
         }
         let spot = try source("Features/Spots/SpotDetailParts.swift")
         XCTAssertTrue(spot.contains("JPSectionHeading(eyebrow: eyebrow, spoken: spoken, title: title, titleLineLimit: nil)"))
-        let book = try source("Features/Trips/TripBookView.swift")
-        XCTAssertTrue(book.contains("JPSectionHeading(eyebrow: L(\"\\(day.number)日目\", \"DAY"))
+        // 札 #859: 日の見出しは端末の一冊と同じ部品（`TripBookDayHeading`）
+        let book = try source("Features/Trips/TripBookParts.swift")
+        XCTAssertTrue(book.contains("JPSectionHeading(eyebrow: L(\"\\(number)日目\", \"DAY"))
     }
 
     // MARK: - 灰の面
