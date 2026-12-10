@@ -162,6 +162,8 @@ public struct EnvironmentValues {
     public var displayScale: CGFloat { 2 }
     /// 文字サイズの段（本物と同じ）
     public var dynamicTypeSize: DynamicTypeSize { .large }
+    /// 押せるか（本物と同じ。`.disabled` で false）
+    public var isEnabled: Bool { true }
 }
 
 /// 自分で足す環境の値の鍵（本物と同じ形）

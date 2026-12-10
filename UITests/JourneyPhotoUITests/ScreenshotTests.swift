@@ -26,6 +26,24 @@ final class ScreenshotTests: JPUITestCase {
     /// マイページが**空の枠ではなく実物**で撮れる。
     private static let previewUserId = "67d49a68-80f1-7083-b0e0-c767886ef868"
 
+    /// 入切の行（`JPToggleRow`）の枠を数で残す（2026-12-10・Mac run 2283 と 2289 で 36.67pt のまま直らなかった）。
+    /// 識別子の要素、その識別子の入切、識別子の要素の中の入切、題の字の枠を1行に出す。押せる範囲（入切の枠）を返す
+    @discardableResult
+    private func measureToggleRow(_ app: XCUIApplication, id: String, title: String, tag: String) -> CGRect {
+        let any = app.descendants(matching: .any)[id].firstMatch
+        let toggle = app.switches[id].firstMatch
+        let inner = any.switches.firstMatch
+        let text = app.staticTexts[title].firstMatch
+        let labelled = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
+        func frame(_ e: XCUIElement) -> String { e.exists ? "\(e.frame)" : "-" }
+        let line = "measured toggleRow \(tag) id=\(frame(any)) idType=\(any.exists ? "\(any.elementType.rawValue)" : "-")"
+            + " switch=\(frame(toggle)) innerSwitch=\(frame(inner)) titleText=\(frame(text)) titleLabel=\(frame(labelled))"
+            + " labelledType=\(labelled.exists ? "\(labelled.elementType.rawValue)" : "-")"
+        print(line)
+        XCTContext.runActivity(named: line) { _ in }
+        return toggle.exists ? toggle.frame : any.frame
+    }
+
     private func shoot(_ app: XCUIApplication, _ name: String) {
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = name
@@ -2534,8 +2552,15 @@ final class ScreenshotTests: JPUITestCase {
             Thread.sleep(forTimeInterval: 1)
             pushes += 1
         }
-        XCTAssertGreaterThanOrEqual(toggle.frame.height, 44, "「夕方にまとめて受け取る」の行が 44pt 未満")
+        // 押せる範囲（行全体の入切）で見る。字の高さでは見ない（2026-12-10）
+        let area = measureToggleRow(app, id: "pass.settings.evening", title: "夕方にまとめて受け取る", tag: "evening")
+        XCTAssertGreaterThanOrEqual(area.height, 44, "「夕方にまとめて受け取る」の行が 44pt 未満")
         XCTAssertEqual(toggle.value as? String, "0", "既定が「夕方にまとめて」になっている（既定はすぐ届く）")
+        // 行を押すと入切が変わる（行全体を押せる形・二重に切り替わらない）。見たら元に戻す
+        toggle.tap()
+        XCTAssertEqual(toggle.value as? String, "1", "行を押しても入切が変わらない（または二重に切り替わった）")
+        toggle.tap()
+        XCTAssertEqual(toggle.value as? String, "0", "もう一度押しても戻らない")
         shoot(app, "85-すれちがいの設定（届き方）")
     }
 
@@ -7243,7 +7268,9 @@ final class ScreenshotTests: JPUITestCase {
         let searchHidden = app.descendants(matching: .any)["settings.searchHidden"].firstMatch
         if searchHidden.waitForExistence(timeout: 5) {
             scrollTo(searchHidden, in: app)
-            XCTAssertGreaterThanOrEqual(searchHidden.frame.height, 44, "検索に出さないの入切が 44pt 未満")
+            // 押せる範囲（行全体の入切）で見る。字の高さでは見ない（2026-12-10）
+            let area = measureToggleRow(app, id: "settings.searchHidden", title: "Google などの検索に出さない", tag: "searchHidden")
+            XCTAssertGreaterThanOrEqual(area.height, 44, "検索に出さないの入切が 44pt 未満")
             Thread.sleep(forTimeInterval: 1)
             shoot(app, "102g-設定（プライバシーと旅と写真）")
         }
@@ -7490,7 +7517,9 @@ final class ScreenshotTests: JPUITestCase {
         guard push.waitForExistence(timeout: 10) else { return XCTFail("歯車でお知らせの入切が開かない") }
         XCTAssertFalse(app.buttons["settings.pro"].firstMatch.exists, "歯車で設定のいちばん上（Pro の節）が開いた")
         XCTAssertFalse(app.buttons["settings.deleteAccount"].firstMatch.exists, "歯車で設定の全部が開いた")
-        XCTAssertGreaterThanOrEqual(push.frame.height, 44, "お知らせの入切が 44pt 未満")
+        // 押せる範囲（行全体の入切）で見る。字の高さでは見ない（2026-12-10）
+        let area = measureToggleRow(app, id: "settings.push", title: "プッシュ通知を受け取る", tag: "pushFromBell")
+        XCTAssertGreaterThanOrEqual(area.height, 44, "お知らせの入切が 44pt 未満")
         Thread.sleep(forTimeInterval: 1)
         shoot(app, "102j-お知らせの設定（ベルの歯車から）")
     }

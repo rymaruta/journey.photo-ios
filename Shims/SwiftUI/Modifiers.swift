@@ -450,6 +450,8 @@ extension View {
     /// 中身の読み上げをまとめる（本物と同じ）。ロゴのように
     /// 「記号＋2語」で1つの名前になるものに要る
     public func accessibilityElement(children: AccessibilityChildBehavior = .ignore) -> ModifiedContent<Self, Mod.Accessibility> { ModifiedContent() }
+    /// 読み上げと UI テストに、別の部品の形で見せる（本物は iOS 15 以降）
+    public func accessibilityRepresentation<V: View>(@ViewBuilder representation: () -> V) -> ModifiedContent<Self, Mod.Accessibility> { ModifiedContent() }
     /// 起動スモーク（`UITests/`）から画面の部品を名札で指すためのもの。
     /// **模型にも置く**——置かないと Linux 側のビルドだけが落ちる
     public func accessibilityIdentifier(_ id: String) -> ModifiedContent<Self, Mod.Accessibility> { ModifiedContent() }

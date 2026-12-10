@@ -565,9 +565,12 @@ enum JPRowStyle {
         external ? .external : (chevron ? .chevron : .none)
     }
 
-    /// 行の最小の高さと上下の余白（板 43: 最小 54）。入切の行は、この高さを入切そのものの当たりにする（44 を割らない）
+    /// 行の最小の高さと上下の余白（板 43: 最小 54）。入切の行は、行全体を押せる範囲にする（44 を割らない・`JPToggleRow`）
     nonisolated static let rowMinHeight: CGFloat = 54
     nonisolated static let rowVerticalPadding: CGFloat = 13
+
+    /// 入切の行を押したときの次の値。押せない（`.disabled`）ときは nil（変えない）
+    nonisolated static func tappedToggle(isOn: Bool, isEnabled: Bool) -> Bool? { isEnabled ? !isOn : nil }
 
     /// 右の値を題の下へ移すか。アクセシビリティの大きな文字のときだけ（ふつうの大きさでは右のまま1行で切る）
     nonisolated static func valueBelowTitle(isAccessibilitySize: Bool) -> Bool { isAccessibilitySize }
@@ -625,20 +628,40 @@ struct JPToggleRow: View {
         _isOn = isOn
     }
 
+    @Environment(\.isEnabled) private var isEnabled
+
+    /// 🔴 **行のどこを押しても入切が変わる**（2026-12-10・Mac run 2283 と 2289）。
+    ///
+    /// iOS の SwiftUI の `Toggle` は、題の字の側を押しても入切しない。UI テストで測ると、入切の要素の枠は
+    /// 字の高さ（題と1行の説明で 36.67pt）で、余白や最小の高さを題の側へ移しても1つも変わらなかった。
+    /// そこで行そのもの（余白 13、最小 54）を押せる範囲にし、押したら入切を切り替える。
+    /// - 見た目のつまみは押せなくする（`allowsHitTesting(false)`）。つまみを押しても行の1回の押しになり、二重に切り替わらない
+    /// - 読み上げと UI テストには、行の枠のまま1つの入切として見せる（`accessibilityRepresentation`）。
+    ///   読み上げの操作は表した入切が受けるので、行の押しと二重にならない。呼ぶ側の識別子はこの入切に付く
+    /// - `.disabled` の間は押しても変えない（`JPRowStyle.tappedToggle`）
     var body: some View {
-        Toggle(isOn: $isOn) {
-            // 🔴 **上下の余白と最小の高さは、入切そのもの（の題の側）に持たせる**（2026-12-10・Mac run 2283）。
-            // 外の枠に付けると、行は 54 でも入切の当たりは字の高さだけになる。説明が1行になった行
-            // （夕方にまとめて受け取る、検索に出さない、お知らせの入切）で 36.67pt と 44 を割った。
-            // 見た目（余白 13・最小 54）は前と同じ
+        HStack(spacing: 12) {
             JPRowText(title: title, detail: detail, pro: pro)
-                .padding(.vertical, JPRowStyle.rowVerticalPadding)
-                .frame(minHeight: JPRowStyle.rowMinHeight, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Toggle(isOn: $isOn) { EmptyView() }
+                .labelsHidden()
+                // **軌道は暗い真鍮。** 既定の tint（白）だと、入れたときに白い軌道に
+                // 白いつまみが乗り、入か切かが見えない
+                .tint(WebTheme.accentDeep)
+                .allowsHitTesting(false)
         }
-        // **軌道は暗い真鍮。** 既定の tint（白）だと、入れたときに白い軌道に
-        // 白いつまみが乗り、入か切かが見えない
-        .tint(WebTheme.accentDeep)
         .padding(.horizontal, 14)
+        .padding(.vertical, JPRowStyle.rowVerticalPadding)
+        .frame(minHeight: JPRowStyle.rowMinHeight)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            if let next = JPRowStyle.tappedToggle(isOn: isOn, isEnabled: isEnabled) { isOn = next }
+        }
+        .accessibilityRepresentation {
+            Toggle(isOn: $isOn) {
+                JPRowText(title: title, detail: detail, pro: pro)
+            }
+        }
     }
 }
 
