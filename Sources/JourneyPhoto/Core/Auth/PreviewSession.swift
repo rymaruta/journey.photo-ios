@@ -251,6 +251,17 @@ enum PreviewSession {
         #endif
     }
 
+    /// UI テストの事実取りだけ: 全体の再生器を引いた1回の間に、指の位置を受けた回数と、再生器の `body` を組み直した回数を
+    /// 見えない要素 `mini.player.probe` の値に出す（`-JPPreviewMiniPlayerProbe YES`・Debug のみ・`MiniPlayerDragProbe`）。
+    /// 2026-12-10 判断（owner 1.4.8「まだ滑らかに移動ができてない」の2回目の直し）: 次に外れたら推定でなく値で見る。Release では必ず false
+    static var miniPlayerProbe: Bool {
+        #if DEBUG
+        return UserDefaults.standard.bool(forKey: "JPPreviewMiniPlayerProbe")
+        #else
+        return false
+        #endif
+    }
+
     /// UI テストの事実取りだけ: 写真の詳細の「下に引いて戻る」（札 #592）で、写真を引いた量と、その間に画面の器
     /// （シートで開いたときはシートそのもの）が下がった量を、見えない要素 `detail.pull.probe` の値に出す
     /// （`-JPPreviewPullProbe YES`・Debug のみ・`DetailPullProbe`）。ストーリーの「写真を見る」のシートの根で、
