@@ -338,8 +338,9 @@ final class ProPurchaseTests: XCTestCase {
     func testSettingsDetailForPro() {
         let state = ProSubscriptionState(plan: .monthly, renewalDate: date("2026-11-09T03:00:00Z"),
                                          willAutoRenew: true, displayPrice: "¥500")
+        // 2026-12-10（設定の案 A）: 区切りは「、」。払っている人には値段を言わない
         XCTAssertEqual(ProStatusText.settingsDetail(isPro: true, state: state, now: date("2026-11-30T03:00:00Z"), timeZone: tokyo),
-                       "月 ¥500\u{2002}次の更新 11月9日\u{2002}App Store で管理")
+                       "次の更新 11月9日、App Store で管理")
     }
 
     /// 解約を予約している → 「2027年10月9日まで」（今年でない日付は年を付ける・`TakenDay.label`）
@@ -347,7 +348,7 @@ final class ProPurchaseTests: XCTestCase {
         let state = ProSubscriptionState(plan: .yearly, renewalDate: date("2027-10-09T03:00:00Z"),
                                          willAutoRenew: false, displayPrice: nil)
         XCTAssertEqual(ProStatusText.settingsDetail(isPro: true, state: state, now: date("2026-11-30T03:00:00Z"), timeZone: tokyo),
-                       "年 ¥5,000\u{2002}2027年10月9日まで\u{2002}App Store で管理")
+                       "2027年10月9日まで、App Store で管理")
     }
 
     /// Pro だが、この端末の App Store では読めない（別の Apple ID など）
@@ -370,16 +371,19 @@ final class ProPurchaseTests: XCTestCase {
 
     func testSettingsDetailNotPro() {
         XCTAssertEqual(ProStatusText.settingsDetail(isPro: false, state: nil),
-                       "月 ¥500 から。サポーターバッジも付きます")
+                       "月 ¥500 から。サポーターバッジ付き")
         // 🔴 App Store の値段が読めたらそれを出す（日本以外の App Store で「¥500」と出さない）
         XCTAssertEqual(ProStatusText.settingsDetail(isPro: false, state: nil, monthlyPrice: "$4.99"),
-                       "月 $4.99 から。サポーターバッジも付きます")
-        XCTAssertTrue(SupporterText.note(monthlyPrice: "$4.99").hasSuffix("月 $4.99。"))
-        XCTAssertTrue(SupporterText.note(monthlyPrice: nil).hasSuffix("月 ¥500。"))
+                       "月 $4.99 から。サポーターバッジ付き")
+        // 2026-12-10: サポーター証の注記は値段を言わない（要点と「くわしく」。細かい点は使い方の頁へ）
+        XCTAssertFalse(SupporterText.noteSummary.contains("¥"))
+        XCTAssertTrue(SupporterText.noteSummary.contains("番号は申し込んだ順"))
+
     }
 
+    /// 2026-12-10: 番号は右の値に（「No. 0001 手に取って回せます」は空白だけで区切られ1つの語に見えた）
     func testSupporterRowDetail() {
-        XCTAssertEqual(ProStatusText.supporterDetail(number: 1), "No. 0001\u{2002}手に取って回せます")
+        XCTAssertEqual(ProStatusText.supporterValue(number: 1), "No. 0001")
     }
 
     private func profile(_ json: String) throws -> UserProfile {
@@ -391,17 +395,20 @@ final class ProPurchaseTests: XCTestCase {
         {"userId":"u1","badges":{"earlyUser":{"tier":1,"at":"2026-09-01T00:00:00Z"}},
          "displayBadge":"earlyUser","pro":true,"proMarkStyle":"iris"}
         """)
-        XCTAssertEqual(ProStatusText.nameSideDetail(pro), "初期ユーザー\u{2002}Pro マークは 絞り羽根")
+        // 2026-12-10（設定の案 A）: バッジは右の値（無ければ「なし」）、印のことは説明に
+        XCTAssertEqual(ProStatusText.nameSideValue(pro), "初期ユーザー")
+        XCTAssertEqual(ProStatusText.nameSideDetail(pro), "Pro マークは 絞り羽根")
         let free = try profile(#"{"userId":"u2","pro":false}"#)
-        XCTAssertEqual(ProStatusText.nameSideDetail(free), "バッジなし")
+        XCTAssertEqual(ProStatusText.nameSideValue(free), "なし")
+        XCTAssertNil(ProStatusText.nameSideDetail(free))
         // 外しているときは「外しています」（絞り羽根と言わない・2026-10-10）
         let off = try profile(#"{"userId":"u3","pro":true,"proMarkStyle":"none"}"#)
-        XCTAssertEqual(ProStatusText.nameSideDetail(off), "バッジなし\u{2002}Pro マークは外しています")
+        XCTAssertEqual(ProStatusText.nameSideDetail(off), "Pro マークは外しています")
         // 公式の印を外していれば言う。付けている・資格の無い人には言わない
         let verifiedOff = try profile(#"{"userId":"u4","verified":true,"verifiedMarkOff":true}"#)
-        XCTAssertEqual(ProStatusText.nameSideDetail(verifiedOff), "バッジなし\u{2002}公式の印は外しています")
+        XCTAssertEqual(ProStatusText.nameSideDetail(verifiedOff), "公式の印は外しています")
         let verifiedOn = try profile(#"{"userId":"u5","verified":true}"#)
-        XCTAssertEqual(ProStatusText.nameSideDetail(verifiedOn), "バッジなし")
+        XCTAssertNil(ProStatusText.nameSideDetail(verifiedOn))
     }
 
     // MARK: - 画面写真の試験だけの Pro の案内（`-JPPreviewPaywall`）

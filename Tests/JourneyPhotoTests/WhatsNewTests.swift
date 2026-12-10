@@ -314,8 +314,10 @@ final class WhatsNewTests: XCTestCase {
         XCTAssertEqual(v.date, WhatsNew.Day(year: 2026, month: 11, day: 16))
         XCTAssertEqual(v.items.map(\.title.ja), ["AI で旅行プラン"])
         XCTAssertEqual(v.items.map(\.destination), [.tripPlans])
-        XCTAssertTrue(v.items[0].detail.ja.contains("札を押すだけ"), v.items[0].detail.ja)
-        XCTAssertTrue(v.items[0].detail.ja.contains("作っている間もアプリをそのまま使え"), v.items[0].detail.ja)
+        // 2026-12-10（設定の案 A）: 縮めた。「札」は内部の言葉なので使わない
+        XCTAssertTrue(v.items[0].detail.ja.contains("行き先を押すだけ"), v.items[0].detail.ja)
+        XCTAssertTrue(v.items[0].detail.ja.contains("作っている間もアプリを使え"), v.items[0].detail.ja)
+        XCTAssertFalse(v.items[0].detail.ja.contains("札"), v.items[0].detail.ja)
         for item in v.items {
             for text in [item.title.ja, item.detail.ja] {
                 for word in ["撮りどき", "捨て", "・", "·", "撮影スポット"] {
@@ -348,7 +350,7 @@ final class WhatsNewTests: XCTestCase {
         XCTAssertEqual(v.date, WhatsNew.Day(year: 2026, month: 11, day: 15))
         XCTAssertEqual(v.items.map(\.title.ja), ["お願いから1回で新規登録へ"])
         XCTAssertEqual(v.items.map(\.destination), [.home])
-        XCTAssertTrue(v.items[0].detail.ja.contains("「新規登録」から1回で登録の画面"), v.items[0].detail.ja)
+        XCTAssertTrue(v.items[0].detail.ja.contains("「新規登録」から1回で登録"), v.items[0].detail.ja)
         XCTAssertTrue(v.items[0].detail.en.contains("Sign up"), v.items[0].detail.en)
         for item in v.items {
             for text in [item.title.ja, item.detail.ja] {

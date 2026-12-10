@@ -68,86 +68,76 @@ struct CloseFriendsView: View {
     private var shownFollowing: [FollowUser] { ListIdentity.filter(following, query: query) }
 
     var body: some View {
+        // 2026-12-10 判断（設定の案 A）: 素の一覧（`.plain`）にして、左右の端を設定と同じ 16 に（`jpPlainListRow`）。
+        // 前は iOS の一覧の既定の形で行が端から約 36 入り、1つめの見出しだけ iOS の灰色の字、2つめは真鍮の眉ラベルと割れていた。
+        // 見出しはどちらも真鍮の眉ラベル（`JPEyebrowLine`）。0人・読み込み中は共通の部品（`EmptyState`・`JPLoadingState`）
         List {
-            Section {
-                // **効くのは写真だけ。** ストーリーは常にフォロワーだけに出る
-                // （`api-user/src/storyVisibility.ts`・2026-09-22）。入口は写真の
-                // 公開範囲（投稿・編集）と設定のプライバシー（2026-09-26）
-                Text(L("公開範囲を「親しい友達」にした写真は、選んだ人だけが見られます。相手には知らせません。",
-                       "Photos shared with Close friends are visible only to people you pick. They aren't told."))
-                    .font(JPFont.footnote)
-                    .lineSpacing(4)
-                    // v2: 黒地の上の副文は text-2（#B8B8B8）
-                    .foregroundStyle(WebTheme.text2)
-            }
-            .listRowBackground(Color.clear)
+            // **効くのは写真だけ。** ストーリーは常にフォロワーだけに出る
+            // （`api-user/src/storyVisibility.ts`・2026-09-22）。入口は写真の
+            // 公開範囲（投稿・編集）と設定の見せる相手（2026-09-26）
+            Text(CloseFriendsText.lead)
+                .font(JPFont.footnote)
+                .lineSpacing(4)
+                // v2: 黒地の上の副文は text-2（#B8B8B8）
+                .foregroundStyle(WebTheme.text2)
+                .jpPlainListRow(top: JPSpace.xs, bottom: JPSpace.s)
 
             if let errorMessage {
-                Section {
-                    ErrorBanner(message: errorMessage) { Task { await load() } }
-                }
-                .listRowBackground(Color.clear)
+                ErrorBanner(message: errorMessage) { Task { await load() } }
+                    .jpPlainListRow()
             } else if isLoading {
-                Section { ProgressView().frame(maxWidth: .infinity) }
-                    .listRowBackground(Color.clear)
+                JPLoadingState(kind: .personRows(trailing: .none))
+                    .jpPlainListRow(top: 0, bottom: 0)
             } else if following.isEmpty && others.isEmpty {
-                Section {
-                    // **「まだ誰もいない」と「読めなかった」を分ける**
-                    Text(L("フォローしている人がまだいません。フォローすると、ここから選べます。",
-                           "You're not following anyone yet."))
+                // **「まだ誰もいない」と「読めなかった」を分ける**
+                EmptyState(icon: CloseFriendsText.emptyIcon,
+                           title: L("フォローしている人がまだいません", "You\u{2019}re not following anyone yet"),
+                           message: L("フォローすると、ここから選べます。", "Follow people to pick them here."))
+                    .jpPlainListRow()
+            } else {
+                searchField
+                    .jpPlainListRow(top: 0, bottom: JPSpace.xs)
+                if overLimit {
+                    // **保存を押せない理由を出す**（黙って灰色にしない）
+                    Text(L("選べるのは\(CloseFriendsRows.limit)人までです（いま\(chosen.count)人）。減らすと保存できます。",
+                           "You can pick up to \(CloseFriendsRows.limit) people (now \(chosen.count)). Remove some to save."))
+                        .font(.footnote)
+                        .foregroundStyle(WebTheme.danger)
+                        .jpPlainListRow()
+                }
+                if shownOthers.isEmpty && shownFollowing.isEmpty {
+                    Text(L("見つかりませんでした", "No matches"))
                         .font(.subheadline)
                         .foregroundStyle(WebTheme.muted2)
-                }
-                .listRowBackground(Color.clear)
-            } else {
-                Section {
-                    searchField
-                    if overLimit {
-                        // **保存を押せない理由を出す**（黙って灰色にしない）
-                        Text(L("選べるのは\(CloseFriendsRows.limit)人までです（いま\(chosen.count)人）。減らすと保存できます。",
-                               "You can pick up to \(CloseFriendsRows.limit) people (now \(chosen.count)). Remove some to save."))
-                            .font(.footnote)
-                            .foregroundStyle(WebTheme.danger)
-                    }
-                }
-                .listRowBackground(Color.clear)
-                if shownOthers.isEmpty && shownFollowing.isEmpty {
-                    Section {
-                        Text(L("見つかりませんでした", "No matches"))
-                            .font(.subheadline)
-                            .foregroundStyle(WebTheme.muted2)
-                    }
-                    .listRowBackground(Color.clear)
+                        .jpPlainListRow()
                 }
                 if !shownOthers.isEmpty {
-                    Section {
-                        ForEach(shownOthers) { user in
-                            row(user)
-                        }
-                    } header: {
-                        Text(L("フォロー中の一覧に出ない人", "Not in your following list"))
-                    } footer: {
-                        Text(L("フォローを外した人などです。星を外して保存すると、「親しい友達」の写真が見えなくなります。",
-                               "People you unfollowed, for example. Remove the star and tap Save to hide your Close friends photos from them."))
+                    JPEyebrowLine(L("フォロー中の一覧に出ない人", "Not in your following list"))
+                        .jpPlainListRow(top: JPSpace.m, bottom: 0)
+                    ForEach(shownOthers) { user in
+                        row(user)
+                            .jpPlainListRow(top: 0, bottom: 0)
                     }
-                    .listRowBackground(Color.clear)
+                    Text(CloseFriendsText.othersNote)
+                        .font(JPFont.footnote)
+                        .foregroundStyle(WebTheme.text2)
+                        .jpPlainListRow(top: 6, bottom: 0)
                 }
                 // フォローが0人のときは段ごと出さない（見出しだけの段を作らない）
                 // 絞った結果が0人のときも出さない（「選んだ人 N」は全体の数なので、
                 // 絞っても見出しの数は変わらない）
                 if !shownFollowing.isEmpty {
-                    Section {
-                        ForEach(shownFollowing) { user in
-                            row(user)
-                        }
-                    } header: {
-                        // v2: 眉ラベル（真鍮＋右へ消える線）に件数を等幅で（`JPEyebrowLine`）
-                        JPEyebrowLine(L("選んだ人 \(chosen.count)", "\(chosen.count) picked"))
+                    // v2: 眉ラベル（真鍮＋右へ消える線）に件数を等幅で（`JPEyebrowLine`）
+                    JPEyebrowLine(L("選んだ人 \(chosen.count)", "\(chosen.count) picked"))
+                        .jpPlainListRow(top: JPSpace.m, bottom: 0)
+                    ForEach(shownFollowing) { user in
+                        row(user)
+                            .jpPlainListRow(top: 0, bottom: 0)
                     }
-                    .listRowBackground(Color.clear)
                 }
             }
         }
+        .listStyle(.plain)
         .webScreen()
         .navigationTitle(L("親しい友達", "Close friends"))
         .navigationBarTitleDisplayMode(.inline)
@@ -204,8 +194,11 @@ struct CloseFriendsView: View {
                 Spacer()
                 pickMark(picked)
             }
-            // v2 CloseFriends: 人の行は 64（`JPHeight.tallRow`）
+            // v2 CloseFriends: 人の行は 64（`JPHeight.tallRow`）。下に白 8% の区切り線（ブロックした人と同じ）
             .frame(minHeight: JPHeight.tallRow)
+            .overlay(alignment: .bottom) {
+                Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
+            }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -405,4 +398,20 @@ struct CloseFriendsView: View {
     nonisolated static func keepsSave(sender: String?, viewer: String?) -> Bool {
         sender != nil && sender == viewer
     }
+}
+
+/// 親しい友達の画面の言葉（2026-12-10 判断・設定の案 A で縮めた。意味は同じ）
+enum CloseFriendsText {
+    /// 「公開範囲を」は、写真を載せる画面の公開範囲の選択と同じ言葉の「親しい友達」で分かるので省いた
+    static var lead: String {
+        L("「親しい友達」にした写真は、選んだ人だけが見られます。相手には知らせません。",
+          "Photos shared with Close friends are visible only to people you pick. They aren't told.")
+    }
+    /// 「保存すると」は右上の「保存」で分かるので省いた
+    static var othersNote: String {
+        L("フォローを外した人などです。星を外すと、写真が見えなくなります。",
+          "People you unfollowed, for example. Remove the star to hide those photos from them.")
+    }
+    /// 0人の印（人の線画・`EmptyState`）
+    static let emptyIcon = "person.2"
 }

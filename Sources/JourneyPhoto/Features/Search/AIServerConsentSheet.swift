@@ -9,8 +9,6 @@ import UIKit
 /// プライバシーポリシーのリンクは黒地の上の外へ出るリンクなので真鍮（出典と規約のリンクと同じ）
 struct AIServerConsentSheet: View {
 
-    /// どこから聞くか（頭の文を言い分ける）
-    var context: AIServerConsent.Context = .send
     let onAgree: () -> Void
     let onCancel: () -> Void
 
@@ -27,7 +25,7 @@ struct AIServerConsentSheet: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityAddTraits(.isHeader)
                         .accessibilityIdentifier("aiConsent.title")
-                    Text(AIServerConsentText.lead(context))
+                    Text(AIServerConsentText.lead)
                         .font(JPFont.body)
                         .foregroundStyle(WebTheme.text2)
                         .fixedSize(horizontal: false, vertical: true)
@@ -39,10 +37,11 @@ struct AIServerConsentSheet: View {
                 }
                 VStack(alignment: .leading, spacing: JPSpace.xxs) {
                     Text(AIServerConsentText.revokeNote)
-                        .font(JPFont.caption)
-                        .foregroundStyle(WebTheme.text3)
+                        .font(JPRowStyle.detailFont)
+                        .foregroundStyle(JPRowStyle.detailColor)
                         .fixedSize(horizontal: false, vertical: true)
-                    Link(destination: LegalConsent.privacyURL) {
+                    // 第9条（第三者への提供と委託先）へ直接開く（2026-12-10 owner 了承）
+                    Link(destination: LegalConsent.privacySectionURL(.thirdParties)) {
                         Text(AIServerConsentText.privacyLink)
                             .font(JPFont.footnote)
                             .underline()
@@ -139,7 +138,7 @@ enum AIServerConsentPresenter {
         isBeingPresented || isBeingDismissed || skippedDismissing || inTransition
     }
 
-    static func present(_ context: AIServerConsent.Context, handle: AIConsentSheetHandle) async -> Bool {
+    static func present(handle: AIConsentSheetHandle) async -> Bool {
         #if canImport(Darwin)
         var found = topController()
         var tries = 0
@@ -160,7 +159,6 @@ enum AIServerConsentPresenter {
             // 時間切れなど、ボタン以外の理由で返事を返したときに閉じる口（`AIServerConsent.request`）
             handle.close = { [weak host] in host?.dismiss(animated: true) }
             host.rootView = AnyView(AIServerConsentSheet(
-                context: context,
                 onAgree: { [weak host] in handle.close = nil; host?.dismiss(animated: true); once.finish(true) },
                 onCancel: { [weak host] in handle.close = nil; host?.dismiss(animated: true); once.finish(false) }))
             host.view.backgroundColor = UIColor(WebTheme.sheet)

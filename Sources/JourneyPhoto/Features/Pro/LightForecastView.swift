@@ -2,7 +2,7 @@ import SwiftUI
 
 /// 光と天気の知らせ（Pro・デザインの板 LightAlert・2026-10-09）。「行きたい場所の光（今週）」の一覧。
 ///
-/// 入口は2つ: 設定の Pro の節の「光と天気の知らせ」と、前の晩 20:00 のプッシュ（`type: "light"`・
+/// 入口は2つ: 設定の「旅と写真」の「行きたい場所の光と天気」（`LightForecastSettingsRow`）と、前の晩 20:00 のプッシュ（`type: "light"`・
 /// お知らせの画面の上に積む `NotificationsViewModel.Route.light`）。
 ///
 /// 板のとおり:
@@ -61,19 +61,15 @@ struct LightForecastView: View {
     @State private var weatherMarks: WeatherAttributionMarks?
 
     var body: some View {
-        ScrollView {
+        // 2026-12-10 判断（設定の案 A）: 題は設定の行と同じ名前の大見出し（設定の下の画面と同じ入れ物 `SettingsPage`）。
+        // 前は上のバーの題「光と天気の知らせ」で、行の名前とも、ほかの設定の下の画面（明朝 30 の大見出し）ともずれていた
+        SettingsPage(LightForecastText.screenTitle) {
             VStack(alignment: .leading, spacing: LightForecastStyle.cardSpacing) {
-                JPEyebrowLine(L("行きたい場所の光（今週）", "Light at your wishlist places (this week)"))
+                JPEyebrowLine(L("今週", "This week"))
                 content
             }
-            .padding(.horizontal, JPSpace.gutter)
-            .padding(.top, JPSpace.xs)
-            .padding(.bottom, JPSpace.section)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .webScreen()
-        .navigationTitle(L("光と天気の知らせ", "Light & weather alerts"))
-        .navigationBarTitleDisplayMode(.inline)
         .task { await load() }
         // 札の場所が決まったら、その撮影スポット（写真・座標）を引く
         .task(id: placesKey) {
@@ -99,10 +95,8 @@ struct LightForecastView: View {
     private var content: some View {
         switch phase {
         case .loading:
-            ProgressView()
-                .tint(WebTheme.muted2)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 40)
+            // 札と同じ形の骨組み（2026-12-10・前は回る印だけ。共通の `JPLoadingState`）
+            JPLoadingState(kind: .places)
         case .failed(let failure):
             failureView(failure)
         case .loaded(let forecast):
@@ -351,7 +345,7 @@ struct LightForecastView: View {
     }
 
     private func footer(_ forecast: LightForecast) -> some View {
-        Text(LightForecastText.note(forecast))
+        Text(LightForecastText.note)
             .font(JPFont.caption)
             .lineSpacing(3)
             .foregroundStyle(WebTheme.text3)

@@ -553,7 +553,7 @@ final class AskFormTests: XCTestCase {
         let settings = try source("Sources/JourneyPhoto/Features/Settings/SettingsView.swift")
         XCTAssertTrue(settings.contains("AIServerConsentSettingRow"), "設定から取り消す行が無い")
         // 同意の画面の文は、送り先（サーバー、委託先の AI）をはっきり言う
-        XCTAssertTrue(AIServerConsentText.lead.contains("サーバーに送信し、委託先の AI で処理します"))
+        XCTAssertTrue(AIServerConsentText.lead.contains("サーバーに送り、委託先の AI で処理します"))
     }
 
     /// 知らせ（トースト）は下の欄の測った高さの上に出す（決め打ちの 96 で重なった・2026-11-22 確かめ役の指摘）

@@ -50,6 +50,29 @@ final class LegalConsent: ObservableObject {
     static var termsURL: URL { AppConfig.siteBaseURL.appendingPathComponent("terms") }
     static var privacyURL: URL { AppConfig.siteBaseURL.appendingPathComponent("privacy") }
 
+    /// プライバシーポリシーの当たる節へ直接開く URL（Web の各節の `id="section-<番号>"`・2026-12-10 owner 了承）。
+    /// 設定の「くわしく」から開く: すれちがい乗車券とトランクは 5、Google などの検索は 4、AI への送信は 9
+    static func privacySectionURL(_ section: PrivacySection) -> URL {
+        sectionURL(section, in: privacyURL)
+    }
+
+    /// ポリシーの URL に節の印（`#section-<番号>`）を付ける（試験は接続先を読まずに確かめる）
+    nonisolated static func sectionURL(_ section: PrivacySection, in policy: URL) -> URL {
+        var parts = URLComponents(url: policy, resolvingAgainstBaseURL: false)
+        parts?.fragment = "section-\(section.rawValue)"
+        return parts?.url ?? policy
+    }
+
+    /// プライバシーポリシーの節の番号（Web のポリシーの第◯条）
+    enum PrivacySection: Int {
+        /// 第4条（検索に出さない）
+        case searchEngines = 4
+        /// 第5条（すれちがい乗車券・トランクで、ほかの人に伝わること）
+        case sharedWithOthers = 5
+        /// 第9条（第三者への提供と委託先。AI への送信）
+        case thirdParties = 9
+    }
+
     /// 問い合わせ先。
     ///
     /// **審査で要る。** 利用者が作った内容を載せるアプリは、通報の受け皿に

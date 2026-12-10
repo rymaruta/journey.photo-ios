@@ -47,7 +47,7 @@ struct TrunkModelsView: View {
                             Text(L("特別なトランク", "Special trunks"))
                                 .font(.subheadline)
                                 .foregroundStyle(WebTheme.text)
-                            TrunkProTag()
+                            ProTag()
                             Text(L("\(TrunkModel.pro.count)型", "\(TrunkModel.pro.count) styles"))
                                 .font(JPFont.footnote)
                                 .foregroundStyle(TrunkStyle.muted)
@@ -235,7 +235,7 @@ struct TrunkProModelsView: View {
                             .font(JPFont.display(24, relativeTo: .title2))
                             .foregroundStyle(WebTheme.text)
                         Spacer(minLength: 0)
-                        TrunkProTag()
+                        ProTag()
                     }
                     if let concept = info.concept {
                         Text(concept)

@@ -118,9 +118,9 @@ struct TrunkShowRow: View {
     var body: some View {
         let refusal = sync.refusalReason(auth.userId, settings: pass.settings)
         VStack(alignment: .leading, spacing: 0) {
+            // 2026-12-10 判断（設定の案 A）: 説明は1行に（ラベルの写真を開ける、ふたを開けて中を見られる、は「中まで見せます」）
             JPToggleRow(title: L("トランクを見せる", "Show my trunk"),
-                        detail: L("プロフィールにトランクを置き、ほかの人がラベルの写真を開いたり、ふたを開けて中を見たりできます。",
-                                  "Put your trunk on your profile so others can open label photos and look inside."),
+                        detail: L("プロフィールに置き、中まで見せます", "Put it on your profile, inside and all"),
                         isOn: Binding(get: { model.showTrunk },
                                       set: { on in Task { await model.setShowTrunk(on, service: service) } }))
                 .disabled(model.busy)
@@ -152,27 +152,39 @@ struct TrunkShowRow: View {
 
 /// 設定の文言（`SwiftUI` を読まない部分・テストで見る）
 enum TrunkPrivacyText {
-    /// 乗車券の切り替えの説明。入らない訳（すれちがいがオフ・乗車券を選んでいない）があればそれを言う
+    /// 乗車券の切り替えの説明。入らない訳（すれちがいがオフ・乗車券を選んでいない）があればそれを言う。
+    /// 2026-12-10 判断（設定の案 A）: 題「わたしの乗車券もトランクに入れる」と同じことを言っていたので、どの1枚かだけを書く
     static func ticketDetail(_ settings: PassSettings, refusal: String? = nil) -> String {
-        let base = L("オンにすると、わたしの乗車券（すれちがい乗車券で交換する1枚）がトランクの中に入り、ほかの人も見られます。",
-                     "When on, your pass ticket goes inside your trunk where others can see it.")
+        let base = L("すれちがいで交換する1枚です", "The one you swap in Pass tickets")
         guard settings.ticketInTrunk == true else { return base }
+        let joined = base + L("。", ". ")
         // 断られていれば、入っていないことと訳を言う（「入ります」のまま黙らない）
-        if let refusal { return base + L("いまは入っていません: \(refusal)", " It isn\u{2019}t in the trunk now: \(refusal)") }
+        if let refusal { return joined + L("いまは入っていません: \(refusal)", "It isn\u{2019}t in the trunk now: \(refusal)") }
         if !settings.enabled {
-            return base + L("いまはすれちがい乗車券がオフなので入りません。", " Pass tickets are off, so it isn\u{2019}t in the trunk now.")
+            return joined + L("いまはすれちがい乗車券がオフなので入りません。", "Pass tickets are off, so it isn\u{2019}t in the trunk now.")
         }
         if settings.cardPhotoId == nil {
-            return base + L("乗車券を選ぶと入ります。", " Choose a ticket to put it in.")
+            return joined + L("乗車券を選ぶと入ります。", "Choose a ticket to put it in.")
         }
         return base
     }
 
-    /// ほかの人から見た姿の見本に添える一言
+    /// ほかの人から見た姿の見本に添える一言。2026-12-10: 乗車券の一文は、すぐ上の入切の題と同じことなので消した
     static var seenNote: String {
-        L("地名は、公開の写真と同じ撮影地のときだけ出ます。乗車券は「わたしの乗車券もトランクに入れる」をオンにしたときだけ入ります。",
-          "Place names appear only when they match a public photo\u{2019}s location. Your ticket goes in only when \u{201C}Put my ticket in the trunk too\u{201D} is on.")
+        L("地名は、公開の写真と同じ撮影地のときだけ出ます。",
+          "Place names appear only when they match a public photo\u{2019}s location.")
     }
+
+    /// 見本の見出し（2026-12-10: オンかオフかはすぐ上の入切で分かるので言わない。前は11pt の眉で2行に折れていた）
+    static var seenEyebrow: String { L("ほかの人からの見え方", "How others see it") }
+
+    /// 「ほかの人には出さないもの」の要点（2026-12-10・すれちがい乗車券と同じ「要点と、くわしく」の形）
+    static var neverShownSummary: [String] {
+        [L("サポーター証の番号、受け取った乗車券", "Your supporter number, tickets you received"),
+         L("硬貨、手持ちのラベル、部品箱", "Coins, labels in your pocket, the parts box"),
+         L("公開していない写真", "Photos that aren\u{2019}t public")]
+    }
+
 }
 
 /// ほかの人から見た姿と、オンでも出さない物（板 TrunkPrivacy の下の2つの節）
@@ -184,33 +196,35 @@ struct TrunkPrivacyPreview: View {
     var body: some View {
         VStack(alignment: .leading, spacing: SettingsLayout.sectionSpacing) {
             VStack(alignment: .leading, spacing: SettingsLayout.headerSpacing) {
-                Text(eyebrow: model.showTrunk ? L("ほかの人から見たあなたのプロフィール（オン）", "Your profile as others see it (on)")
-                                     : L("ほかの人から見たあなたのプロフィール（オフ）", "Your profile as others see it (off)"))
+                Text(eyebrow: TrunkPrivacyText.seenEyebrow)
                     .jpEyebrow()
                     .foregroundStyle(WebTheme.accent)
                     .padding(.horizontal, JPSpace.xxs)
                     .accessibilityAddTraits(.isHeader)
                 seen
             }
-            SettingsGroup(L("オンでも、ほかの人には出さないもの", "Never shown to others, even when on")) {
+            // 2026-12-10 判断（設定の案 A）: 3行の要点と「くわしく」（すれちがい乗車券と同じ形）。
+            // 細かい点（始めた年月・相手の写真と名前・新しいラベルの印・ラベルを押しても出ない・ブロックした人）は
+            // 「くわしく」から開くプライバシーポリシーの第5条（owner 了承）
+            SettingsGroup(L("ほかの人には出さないもの", "Never shown to others")) {
                 VStack(alignment: .leading, spacing: 6) {
-                    ForEach(Self.neverShown, id: \.self) { line in
-                        Text(line)
-                            .font(.footnote)
-                            .foregroundStyle(WebTheme.text)
-                            .fixedSize(horizontal: false, vertical: true)
+                    VStack(alignment: .leading, spacing: 6) {
+                        ForEach(TrunkPrivacyText.neverShownSummary, id: \.self) { line in
+                            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                Text("-").foregroundStyle(WebTheme.text3).accessibilityHidden(true)
+                                Text(line).fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
                     }
-                    Text(L("ブロックした人、ブロックされた人には、オンでもトランクを出しません。",
-                           "People you\u{2019}ve blocked, or who blocked you, never see your trunk."))
-                        .font(.caption)
-                        .foregroundStyle(WebTheme.text3)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.top, 2)
+                    .font(.footnote)
+                    .foregroundStyle(WebTheme.text)
+                    .accessibilityElement(children: .combine)
+                    MoreDetailsLink(url: LegalConsent.privacySectionURL(.sharedWithOthers), identifier: "settings.showTrunk.more")
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 14)
-                .padding(.vertical, 12)
-                .accessibilityElement(children: .combine)
+                .padding(.top, 12)
+                .padding(.bottom, 2)
             }
         }
         .task(id: userId) {
@@ -221,12 +235,6 @@ struct TrunkPrivacyPreview: View {
 
     @EnvironmentObject private var environment: AppEnvironment
 
-    static var neverShown: [String] {
-        [L("サポーター証の番号と、始めた年月", "Your supporter number and start date"),
-         L("受け取った乗車券（すれちがった相手の写真と名前）", "Tickets you received (other people\u{2019}s photos and names)"),
-         L("硬貨、手持ちのラベル、部品箱、新しいラベルの印", "Coins, labels in your pocket, the parts box, new-label marks"),
-         L("公開していない写真（ラベルを押しても出ません）", "Photos that aren\u{2019}t public (labels won\u{2019}t open them)")]
-    }
 
     /// 見本の札（板: #0B0B0B の地・アイコン 40・明朝の名前・数の行・トランクの小さい札）
     private var seen: some View {
@@ -271,8 +279,8 @@ struct TrunkPrivacyPreview: View {
                 .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
                 .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
                 Text(TrunkPrivacyText.seenNote)
-                    .font(.caption)
-                    .foregroundStyle(WebTheme.text3)
+                    .font(JPRowStyle.detailFont)
+                    .foregroundStyle(JPRowStyle.detailColor)
                     .lineSpacing(3)
                     .fixedSize(horizontal: false, vertical: true)
             } else {

@@ -52,14 +52,15 @@ final class HelpEntryTests: XCTestCase {
         XCTAssertEqual(SettingsOutline.Part.help.items.first, "settings.help")
         let view = try source("Features/Settings/SettingsView.swift")
         guard let start = view.range(of: "private var helpSection: some View {"),
-              let end = view.range(of: "private var accountSection", range: start.upperBound..<view.endIndex) else {
+              let end = view.range(of: "private var logoutSection", range: start.upperBound..<view.endIndex) else {
             return XCTFail("ヘルプと規約の節が無い")
         }
         let help = String(view[start.upperBound..<end.lowerBound])
         let row = try XCTUnwrap(help.range(of: "Button { showHelp = true }"), "使い方の行が無い")
         let whatsNew = try XCTUnwrap(help.range(of: "Button { showWhatsNew = true }"))
         XCTAssertLessThan(row.lowerBound, whatsNew.lowerBound, "使い方の行が節のいちばん上に無い")
-        XCTAssertTrue(help.contains("JPRowLabel(title: HelpLink.title, detail: HelpLink.detail)"))
+        // 2026-12-10: Web が開く行なので右端は ↗（`external: true`）
+        XCTAssertTrue(help.contains("JPRowLabel(title: HelpLink.title, detail: HelpLink.detail, external: true)"))
         XCTAssertTrue(help.contains(".accessibilityIdentifier(\"settings.help\")"))
         // 未ログインでも出す（ログインの出し分けの中に置かない）
         let beforeRow = String(help[help.startIndex..<row.lowerBound])
@@ -77,7 +78,8 @@ final class HelpEntryTests: XCTestCase {
         XCTAssertTrue(link.contains("func safariViewControllerDidFinish(_ controller: SFSafariViewController) {\n            dismiss()"))
     }
 
-    /// 入口は設定の1か所だけ（ほかの画面から /help を開かない）
+    /// 入口は設定の1か所だけ（ほかの画面から /help を開かない）。
+    /// 2026-12-10 owner 了承: サポーター証の「くわしく」は使い方へ開く（設定の下の画面・細かい点を移した先）
     func testNoOtherEntryPoints() throws {
         let root = sourcesRoot()
         let files = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil)?
@@ -92,6 +94,6 @@ final class HelpEntryTests: XCTestCase {
                 users.append(rel)
             }
         }
-        XCTAssertEqual(users, ["Features/Settings/SettingsView.swift"])
+        XCTAssertEqual(users.sorted(), ["Features/Pro/SupporterCardView.swift", "Features/Settings/SettingsView.swift"])
     }
 }

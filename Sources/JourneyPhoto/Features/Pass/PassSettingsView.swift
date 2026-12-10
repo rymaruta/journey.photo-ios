@@ -9,6 +9,9 @@ import CoreBluetooth
 /// - 乗車券を選ぶまでは電波を出さない（オンにして選んでいなければ、そのまま選ぶ画面へ進む）
 /// - 「いつ」: いつでも／旅のあいだ（家から 50km 以上離れた日だけ）／開いている間
 /// - 「届き方」: 既定はすぐ届く。「夕方にまとめて受け取る」をオンにした人だけ夕方 18 時に束で1回（2026-11-10）
+///
+/// 2026-12-10 判断（設定の案 A）: 説明を短くし、行の端と字を設定の一覧とそろえた（「わたしの乗車券」の行も左右 14・上下 13・
+/// 題と説明の間 3）。プライバシーの説明は3つの要点にし、細かい点は消さずに「くわしく」の中へ（`PassPrivacyText`）
 struct PassSettingsView: View {
 
     @EnvironmentObject private var pass: PassStore
@@ -110,8 +113,7 @@ struct PassSettingsView: View {
     private var mainCard: some View {
         JPCard {
             JPToggleRow(title: PassTicket.featureName,
-                        detail: L("近くにいた人と、わたしの乗車券を交換します",
-                                  "Swap your ticket with people you pass nearby"),
+                        detail: L("近くにいた人と乗車券を交換します", "Swap tickets with people you pass nearby"),
                         isOn: enabledBinding)
                 .accessibilityIdentifier("pass.settings.toggle")
             JPCardDivider()
@@ -196,13 +198,13 @@ struct PassSettingsView: View {
             .overlay(RoundedRectangle(cornerRadius: JPRadius.xs)
                 .strokeBorder(WebTheme.accent.opacity(0.45), lineWidth: JPStroke.hairline))
             .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .leading, spacing: JPRowStyle.titleDetailGap) {
                 Text(L("わたしの乗車券", "My ticket"))
                     .font(JPFont.body)
                     .foregroundStyle(WebTheme.text)
                 Text(cardDetail)
-                    .font(JPFont.caption)
-                    .foregroundStyle(WebTheme.text3)
+                    .font(JPRowStyle.detailFont)
+                    .foregroundStyle(JPRowStyle.detailColor)
                     .lineLimit(2)
                 if cardLoadFailed {
                     Text(L("写真を読み込めませんでした", "Couldn\u{2019}t load the photo"))
@@ -213,12 +215,13 @@ struct PassSettingsView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Image(systemName: "chevron.right")
-                .font(JPFont.footnote.weight(.semibold))
-                .foregroundStyle(Color.white.opacity(0.35))
+                .font(.system(size: JPRowStyle.chevronSize, weight: .semibold))
+                .foregroundStyle(Color.white.opacity(JPRowStyle.chevronOpacity))
                 .accessibilityHidden(true)
         }
-        .padding(.horizontal, JPSpace.m)
-        .padding(.vertical, 10)
+        // 設定の行と同じ端（左右 14・上下 13）。前は左右 16・上下 10 で、上の入切の行と左の端が 2pt ずれていた
+        .padding(.horizontal, 14)
+        .padding(.vertical, 13)
         .frame(minHeight: 56)
         .contentShape(Rectangle())
     }
@@ -239,10 +242,10 @@ struct PassSettingsView: View {
                 pass.update { $0.mode = mode }
                 PassCoordinator.shared.refresh()
             }
-            Text(L("「旅のあいだ」は、家から 50km 以上離れた日だけ。家の近所では交換しません",
-                   "\u{201C}While traveling\u{201D} works only on days you\u{2019}re 50 km or more from home. Never near home."))
-                .font(JPFont.caption)
-                .foregroundStyle(WebTheme.text3)
+            Text(L("「旅のあいだ」は、家から 50km 以上離れた日だけ交換します",
+                   "\u{201C}While traveling\u{201D} swaps only on days you\u{2019}re 50 km or more from home."))
+                .font(JPRowStyle.detailFont)
+                .foregroundStyle(JPRowStyle.detailColor)
                 .padding(.horizontal, JPSpace.xxs)
                 .fixedSize(horizontal: false, vertical: true)
             // 2026-11-14 判断（前回の点検の残り・板 04「真鍮を使わない: 警告は白＋アイコン」）: **注意は text-2 の字に
@@ -337,29 +340,40 @@ struct PassSettingsView: View {
                 .buttonStyle(JPRowButtonStyle())
                 JPCardDivider()
                 JPRowLabel(title: L("すれちがった場所と時刻", "Where and when you passed"),
-                           detail: L("「京都市のあたり\u{2002}15時ごろ」くらいの大まかさ。番地や分は載せません",
-                                     "As rough as \u{201C}around Kyoto\u{2002}around 3 PM\u{201D}. Never street addresses or minutes."),
+                           detail: L("「京都市のあたり、15時ごろ」くらいの大まかさです",
+                                     "As rough as \u{201C}around Kyoto, around 3 PM\u{201D}"),
                            chevron: false)
             }
         }
     }
 
+    /// すれちがいで伝わること（2026-12-10 判断・owner「長すぎる」）: 3つの要点を箇条で。暗号化していないこと、写真から持ち主が
+    /// 分かること、居住地を出すかと券面の種類も読めること、中身は乗車券を変えるまで同じことは、「くわしく」から開く
+    /// プライバシーポリシーの第5条に書く（Web の担当が直している）。オンにする前の説明（`PassIntroSheet`）にも今のまま残る
     private var privacyNote: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(PassPrivacyText.noteTitle)
+            Text(PassPrivacyText.summaryTitle)
                 .font(JPFont.bodyEmphasis)
                 .foregroundStyle(WebTheme.accent)
-            Text(PassPrivacyText.noteBody)
-                .font(JPFont.footnote)
-                .lineSpacing(4)
-                .foregroundStyle(WebTheme.text2)
-                .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 4) {
+                ForEach(PassPrivacyText.summaryPoints, id: \.self) { point in
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text("-").accessibilityHidden(true)
+                        Text(point).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+            .font(JPFont.footnote)
+            .lineSpacing(3)
+            .foregroundStyle(WebTheme.text2)
+            .accessibilityElement(children: .combine)
+            // 細かい点はプライバシーポリシーの第5条へ（2026-12-10 owner 了承）
+            MoreDetailsLink(url: LegalConsent.privacySectionURL(.sharedWithOthers), identifier: "pass.settings.privacyMore")
         }
         .padding(JPSpace.m)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(WebTheme.accentSoft, in: RoundedRectangle(cornerRadius: JPRadius.l))
         .overlay(RoundedRectangle(cornerRadius: JPRadius.l).strokeBorder(WebTheme.accent.opacity(0.3), lineWidth: JPStroke.hairline))
-        .accessibilityElement(children: .combine)
     }
 
     private var linksCard: some View {
@@ -370,9 +384,10 @@ struct PassSettingsView: View {
             .buttonStyle(JPRowButtonStyle())
             JPCardDivider()
             NavigationLink { PassBookView(fromSettings: true) } label: {
+                // 枚数は右の値（設定の行と同じ・2026-12-10）
                 JPRowLabel(title: L("すれちがい帳", "Pass book"),
-                           detail: L("\(pass.book(hiding: hidden.snapshot).count)枚",
-                                     Plural.count(pass.book(hiding: hidden.snapshot).count, "ticket")))
+                           value: L("\(pass.book(hiding: hidden.snapshot).count)枚",
+                                    Plural.count(pass.book(hiding: hidden.snapshot).count, "ticket")))
             }
             .buttonStyle(JPRowButtonStyle())
         }
@@ -388,7 +403,7 @@ struct PassSettingsView: View {
 
     private func fixPush(_ notice: LightAlertPushNotice) async {
         switch notice {
-        case .openSettings:
+        case .openSettings, .notAllowed:
             if let url = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(url) }
         case .turnOn:
             guard !isTurningOnPush else { return }
@@ -518,16 +533,17 @@ enum PassSettingsText {
         return nil
     }
 
-    /// 「乗車券の区間」の行の2行目（いまの発・着）
+    /// 「乗車券の区間」の行の2行目（いまの発・着）。2026-12-10: コロンと空白で区切らず、ふつうの文に
+    /// （「発は居住地、着はすれちがった所」）
     static func route(_ settings: PassSettings) -> String {
         let from: String
         switch settings.origin {
-        case .home: from = L("発: 居住地から", "From: where I live")
-        case .hidden: from = L("発: 出さない", "From: hidden")
-        case .custom: from = L("発: 「\(settings.originLabel ?? "")」", "From: \u{201C}\(settings.originLabel ?? "")\u{201D}")
+        case .home: from = L("発は居住地", "From where I live")
+        case .hidden: from = L("発は出さない", "From hidden")
+        case .custom: from = L("発は「\(settings.originLabel ?? "")」", "From \u{201C}\(settings.originLabel ?? "")\u{201D}")
         }
-        let to = settings.destinationLabel.map { L("着: 「\($0)」", "To: \u{201C}\($0)\u{201D}") }
-            ?? L("着: すれちがった所", "To: where you pass")
-        return "\(from)\u{2002}\(to)"
+        let to = settings.destinationLabel.map { L("着は「\($0)」", "to \u{201C}\($0)\u{201D}") }
+            ?? L("着はすれちがった所", "to where you pass")
+        return from + L("、", ", ") + to
     }
 }

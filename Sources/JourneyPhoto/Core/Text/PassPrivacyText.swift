@@ -8,6 +8,19 @@ import Foundation
 /// 仕組みが守っていない約束は書かない。テストで見張る（`PassExchangeTests`）
 enum PassPrivacyText {
 
+    /// 設定の札の見出し（2026-12-10 判断・owner「長すぎる」: 要点を3つの箇条に。細かい点は「くわしく」の中の `noteTitle`・`noteBody`）
+    static var summaryTitle: String { L("すれちがいで伝わること", "What others can see") }
+
+    /// 3つの要点（誰でも読める・居住地の都道府県・ブロックした人にも届く）
+    static var summaryPoints: [String] {
+        [L("乗車券の写真、ひとこと、区間は、近くの Bluetooth 機器なら誰でも読めます",
+           "Any Bluetooth device nearby can read your ticket photo, note and route"),
+         L("「発」を居住地にすると、都道府県も伝わります",
+           "If \u{201C}From\u{201D} is your home, your prefecture is shared too"),
+         L("ブロックした人にも届き、近くにいたことが分かる場合があります",
+           "It may reach people you blocked, and they may tell you were nearby")]
+    }
+
     static var noteTitle: String {
         L("近くの Bluetooth 機器から、乗車券の写真、ひとこと、区間（発と着）が読めます",
           "Bluetooth devices nearby can read your ticket photo, note and route (from and to)")
@@ -62,10 +75,10 @@ enum PassPrivacyText {
     /// 知らせをまとめる間（分・`PassExchange.noticeInterval` から）
     static var noticeMinutes: Int { Int(PassExchange.noticeInterval / 60) }
 
-    /// 設定の「夕方にまとめて受け取る」の説明（2026-11-10）
+    /// 設定の「夕方にまとめて受け取る」の説明（2026-11-10）。2026-12-10 判断（設定の案 A）: 入切の説明はオンにしたときの動きだけ。
+    /// すぐ届くこと、知らせが\(noticeMinutes)分に1回までのことは、オンにする前の説明（`introPoints`）に書いてある
     static var eveningDetail: String {
-        L("オフなら、すれちがうとすぐ届きます（知らせは\(noticeMinutes)分に1回まで）。オンなら、その日の分を夕方18時にまとめて届けます。",
-          "When off, tickets arrive as soon as you pass (alerts at most once every \(noticeMinutes) minutes). When on, the day\u{2019}s tickets arrive together at 6 PM.")
+        L("その日の分を、18時にまとめて受け取ります", "Get the day\u{2019}s tickets together at 6 PM")
     }
 
     /// 裏のひとことの但し書き（署名が無いので、写真の持ち主が書いたとは限らない）

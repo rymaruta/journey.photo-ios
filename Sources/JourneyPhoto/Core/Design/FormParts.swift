@@ -532,26 +532,95 @@ struct JPRadioRow: View {
     }
 }
 
-/// 説明付きの入切の行（板: 15px の名前の下に 11px・白60% の説明、軌道は暗い真鍮）
+/// 札の中の行の字の決まり（2026-12-10 判断・設定の案 A「説明は1行で、字を一段大きく明るく」）。
+///
+/// 説明は 13pt（Footnote）の text-2（#B8B8B8）。前は 12pt の白 60%（札の上でおよそ #9F9F9F）で、題の 15pt と差が大きく、
+/// 2〜4行の灰色の塊に見えた。板の「副文」は 13pt の text-2。右の値も説明と同じ灰。題と説明の間は 3 にそろえる
+/// （前は `JPRowLabel` が 3、`JPToggleRow` が 4）。矢印は 13pt の白 35%。テストで見張る（`SettingsOutlineTests`）
+enum JPRowStyle {
+    /// 説明の字の大きさ（Footnote）
+    nonisolated static let detailSize: Double = 13
+    /// 題と説明の間
+    nonisolated static let titleDetailGap: CGFloat = 3
+    /// 矢印（› と ↗）の大きさと濃さ
+    nonisolated static let chevronSize: CGFloat = 13
+    nonisolated static let chevronOpacity = 0.35
+    /// 行の右端の印。入切はスイッチ、下の画面へ進む行は ›、アプリの外（Web・メール）が開く行は ↗、
+    /// その場で効く行は印なし（2026-12-10 判断: 押す前に何が起きるか分かるように）
+    enum Trailing: Equatable {
+        case chevron, external, none
+
+        /// SF Symbols の名前（印なしは nil）
+        var symbol: String? {
+            switch self {
+            case .chevron: return "chevron.right"
+            case .external: return "arrow.up.right"
+            case .none: return nil
+            }
+        }
+    }
+
+    /// 右端の印の決め方: 外へ出る行は ↗、それ以外は矢印の有無
+    nonisolated static func trailing(chevron: Bool, external: Bool) -> Trailing {
+        external ? .external : (chevron ? .chevron : .none)
+    }
+
+    static var detailFont: Font { JPFont.footnote }
+    static var detailColor: Color { WebTheme.text2 }
+}
+
+/// 題（と PRO の札）と説明の2段。`JPRowLabel`・`JPToggleRow` が同じ形で使う
+private struct JPRowText: View {
+    let title: String
+    let detail: String?
+    var pro = false
+    /// 大きな文字で右に収まらなかった値（題の下に出す・`JPRowLabel`）
+    var valueBelow: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: JPRowStyle.titleDetailGap) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(title)
+                    .font(.subheadline)
+                    .foregroundStyle(WebTheme.text)
+                if pro { ProTag() }
+            }
+            if let detail {
+                Text(detail)
+                    .font(JPRowStyle.detailFont)
+                    .foregroundStyle(JPRowStyle.detailColor)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let valueBelow {
+                Text(valueBelow)
+                    .font(JPFont.mono(13, relativeTo: .footnote))
+                    .foregroundStyle(JPRowStyle.detailColor)
+            }
+        }
+        // 読み上げは題・説明を1つに（PRO の札は「Pro」と読む）
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// 説明付きの入切の行（題 15・説明 13 の text-2・軌道は暗い真鍮・`JPRowStyle`）。
+/// `pro` は題の横の PRO の札（Pro の機能の入切・2026-12-10）
 struct JPToggleRow: View {
 
     let title: String
     var detail: String?
+    var pro = false
     @Binding var isOn: Bool
+
+    init(title: String, detail: String? = nil, pro: Bool = false, isOn: Binding<Bool>) {
+        self.title = title
+        self.detail = detail
+        self.pro = pro
+        _isOn = isOn
+    }
 
     var body: some View {
         Toggle(isOn: $isOn) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(title)
-                    .font(.subheadline)
-                    .foregroundStyle(WebTheme.text)
-                if let detail {
-                    Text(detail)
-                        .font(.caption)
-                        .foregroundStyle(WebTheme.faint)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
+            JPRowText(title: title, detail: detail, pro: pro)
         }
         // **軌道は暗い真鍮。** 既定の tint（白）だと、入れたときに白い軌道に
         // 白いつまみが乗り、入か切かが見えない
@@ -563,8 +632,11 @@ struct JPToggleRow: View {
 }
 
 /// 札の中の1行の見た目（板 43: 最小54pt・左に白72% のアイコン・15px の名前・
-/// 11px の説明・右に値（等幅）と矢印）。押す口は呼ぶ側（NavigationLink・Link・
+/// 13px の text-2 の説明・右に値（等幅・説明と同じ灰）と矢印・`JPRowStyle`）。押す口は呼ぶ側（NavigationLink・Link・
 /// Button）が包む——包むときは `.buttonStyle(JPRowButtonStyle())`
+///
+/// 2026-12-10 判断: **大きな文字の設定で値が右に収まらないときは、題の下へ移す**（`ViewThatFits`）。
+/// 題が細く折れず、値も切れない。ふつうの大きさでは右のまま
 struct JPRowLabel: View {
 
     let title: String
@@ -575,6 +647,10 @@ struct JPRowLabel: View {
     /// 矢印。行き先がある行に出す（押すとその場で効く行には出さない）。
     /// 例外はアカウントの削除——板は行き先があっても矢印を出さない
     var chevron = true
+    /// アプリの外（Web・メール）が開く行。矢印の代わりに ↗（2026-12-10）
+    var external = false
+    /// 題の横の PRO の札（Pro の機能の行・2026-12-10）
+    var pro = false
     /// 危ない行（アカウントの削除）はアイコンだけ赤（板どおり、名前は白のまま）
     var iconColor: Color = WebTheme.muted2
     /// SF Symbols に無い絵（設定の Pro の行の Pro マーク・線の絵・板 43）。あれば `systemImage` より先に使う
@@ -583,6 +659,9 @@ struct JPRowLabel: View {
     var badge: Int?
     /// 右の小さな絵（矢印の手前・旅のスタンプ帳の最近の3つ・2026-11-23 札 #712）。無ければ出さない
     var accessory: AnyView?
+
+    /// 右端の印（`JPRowStyle.Trailing`）
+    var trailing: JPRowStyle.Trailing { JPRowStyle.trailing(chevron: chevron, external: external) }
 
     var body: some View {
         HStack(spacing: 12) {
@@ -597,32 +676,33 @@ struct JPRowLabel: View {
                     .frame(width: 24)
                     .accessibilityHidden(true)
             }
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title)
-                    .font(.subheadline)
-                    .foregroundStyle(WebTheme.text)
-                if let detail {
-                    Text(detail)
-                        .font(.caption)
-                        .foregroundStyle(WebTheme.faint)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
             if let value {
-                Text(value)
-                    .font(JPFont.mono(13, relativeTo: .footnote))
-                    .foregroundStyle(WebTheme.faint)
-                    .lineLimit(1)
+                // 右に値を置いた形が収まらなければ、値を題の下へ（大きな文字のとき）
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 12) {
+                        JPRowText(title: title, detail: detail, pro: pro)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Text(value)
+                            .font(JPFont.mono(13, relativeTo: .footnote))
+                            .foregroundStyle(JPRowStyle.detailColor)
+                            .lineLimit(1)
+                            .fixedSize()
+                    }
+                    JPRowText(title: title, detail: detail, pro: pro, valueBelow: value)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            } else {
+                JPRowText(title: title, detail: detail, pro: pro)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
             if let badge {
                 CountBadge(count: badge, maximum: 99)
             }
             if let accessory { accessory }
-            if chevron {
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(Color.white.opacity(0.35))
+            if let symbol = trailing.symbol {
+                Image(systemName: symbol)
+                    .font(.system(size: JPRowStyle.chevronSize, weight: .semibold))
+                    .foregroundStyle(Color.white.opacity(JPRowStyle.chevronOpacity))
                     .accessibilityHidden(true)
             }
         }
@@ -656,5 +736,16 @@ struct JPPillPickerLabel: View {
     var body: some View {
         Label(title, systemImage: systemImage)
             .jpPillButton(style)
+    }
+}
+
+extension View {
+    /// 素の一覧（`List` の `.plain`）の行: 地も区切り線も無く、左右は画面の 16（板 45）。
+    /// ブロックした人・親しい友達が同じ形で使う（2026-12-10 に1つにまとめた）
+    func jpPlainListRow(top: CGFloat = 6, bottom: CGFloat = 6) -> some View {
+        self
+            .listRowInsets(EdgeInsets(top: top, leading: JPSpace.gutter, bottom: bottom, trailing: JPSpace.gutter))
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
     }
 }

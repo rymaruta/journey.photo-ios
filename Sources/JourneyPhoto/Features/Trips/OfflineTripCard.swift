@@ -256,13 +256,7 @@ struct OfflineTripCard: View {
                         .font(.callout.weight(.semibold))
                         .foregroundStyle(WebTheme.text)
                     // Pro の印（板 6: 真鍮の線の札・眉ラベルと同じ字）
-                    Text("PRO")
-                        .jpEyebrow()
-                        .foregroundStyle(WebTheme.accent)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 1)
-                        .overlay(RoundedRectangle(cornerRadius: JPRadius.s)
-                            .strokeBorder(WebTheme.accent.opacity(0.6), lineWidth: JPStroke.hairline))
+                    ProTag()
                 }
                 Text(L("写真、光の時刻、メモと周りの地図を端末に保存して、圏外でも旅を確かめられます。",
                        "Save photos, light times, notes and map images to your iPhone to check your trip with no signal."))

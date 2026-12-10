@@ -199,7 +199,9 @@ final class ReviewPrivacyTests: XCTestCase {
 
     func testPaywallStatesAutoRenewalAndHowToCancel() throws {
         let ja = ProPaywallText.autoRenewNotice
-        for word in ["24時間前までに解約しない限り自動で更新", "請求", "サブスクリプション"] {
+        // 2026-12-10: 言い回しを詰めた（開示の中身は同じ: 請求の時・自動で更新・次の期間の請求・解約のしかた）
+        for word in ["購入を確定すると Apple ID に請求", "24時間前までに解約しないと自動で更新",
+                     "24時間以内に次の期間の料金が請求", "サブスクリプション"] {
             XCTAssertTrue(ja.contains(word), "自動更新の一文に「\(word)」が無い")
         }
         let source = try read("Sources/JourneyPhoto/Core/Store/ProProducts.swift")
