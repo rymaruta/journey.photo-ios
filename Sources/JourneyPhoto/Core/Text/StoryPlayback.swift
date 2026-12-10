@@ -923,11 +923,6 @@ enum StoryPlayback {
         var clearsOnEdit: Bool { fromDraft }
     }
 
-    /// 返信を送れなかった知らせのボタン
-    static var replyRetryTitle: String {
-        L("もう一度送る", "Send again")
-    }
-
     /// 返信がどこに残るか（返信を打つ画面の欄の下と、返信の一覧の下・2026-11-30 に1つの言い方にそろえた）。
     /// 文字の返信は会話の1通として写る（札 #505）
     static var repliesStayInMessages: String {

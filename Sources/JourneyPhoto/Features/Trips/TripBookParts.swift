@@ -86,24 +86,6 @@ struct TripBookCover<Photo: View, Badge: View>: View {
     }
 }
 
-/// 読み込み中の表紙（写真の枠を先に取る）
-struct TripBookCoverSkeleton: View {
-    @Environment(\.tripBookTopInset) private var topInset
-
-    var body: some View {
-        Color.clear
-            .aspectRatio(3.0 / 4.0, contentMode: .fit)
-            .overlay(alignment: .bottom) {
-                GeometryReader { proxy in
-                    WebTheme.surface4
-                        .frame(width: proxy.size.width, height: proxy.size.height + topInset)
-                        .offset(y: -topInset)
-                }
-            }
-            .accessibilityHidden(true)
-    }
-}
-
 // MARK: - 持ち主の行（ほかの人の一冊）
 
 /// 表紙の下の持ち主の行（アイコン・名前・›）。押すとプロフィール

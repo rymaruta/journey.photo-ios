@@ -448,7 +448,7 @@ extension PassRadio: @preconcurrency CBPeripheralManagerDelegate {
 
     /// サービスを足せたか。**足せなかったら広告しない**（次に決め直したとき足し直す）
     func peripheralManager(_ peripheral: CBPeripheralManager, didAdd service: CBService, error: Error?) {
-        if let error { print("[pass] サービスを足せませんでした: \((error as NSError).code)") }
+        if let error { DevLog.print("[pass] サービスを足せませんでした: \((error as NSError).code)") }
         let answer = Self.afterAdd(pending: pendingAdds, current: payload, failed: error != nil)
         pendingAdds = answer.pending
         if case .set(let added) = answer.published { publishedPayload = added }

@@ -642,7 +642,7 @@ final class PassStore: ObservableObject {
         } catch {
             // 道筋（人の id の 16 進）を出さない。種類と番号だけ
             let ns = error as NSError
-            print("[pass] 書けませんでした: \(ns.domain) \(ns.code)")
+            DevLog.print("[pass] 書けませんでした: \(ns.domain) \(ns.code)")
         }
     }
 

@@ -171,7 +171,7 @@ actor PublicGalleryService {
             restrictedCachedAt = Date()
             return (photos, epoch)
         case .failure(let error):
-            print("[gallery] 公開範囲を絞った写真を取れませんでした: \(error)")
+            DevLog.print("[gallery] 公開範囲を絞った写真を取れませんでした: \(error)")
             // 直前に取れていたぶんは出す（圏外で消える方が驚かれる）
             guard epoch == restrictedEpoch else { return await restrictedPhotos(force: true) }
             return (restrictedCache ?? [], epoch)
@@ -473,7 +473,7 @@ actor PublicGalleryService {
             let list = try JSONDecoder.api.decode(LenientPhotoList.self, from: data)
             if list.dropped > 0 {
                 // 黙って捨てない。**どの写真が出ていないのか**を追えるように
-                print("[gallery] 読めなかった写真の行を\(list.dropped)件落としました")
+                DevLog.print("[gallery] 読めなかった写真の行を\(list.dropped)件落としました")
             }
             let photos = list.photos
             // 自分より新しい取得がもう書いていれば、呼び手には返すが何も書かない（`staticWrittenSeq`）
@@ -606,7 +606,7 @@ actor PublicGalleryService {
             // 行のある答えだけを控える（空の答えで前の良い控えを潰さない・`LiveLikes.list` は空なら静的）
             if !snapshot.ids.isEmpty { liveStore.save(data) }
         } catch {
-            print("[gallery] いまの一覧（GET /photos）を取れませんでした: \(error)")
+            DevLog.print("[gallery] いまの一覧（GET /photos）を取れませんでした: \(error)")
             liveFailed()
         }
     }

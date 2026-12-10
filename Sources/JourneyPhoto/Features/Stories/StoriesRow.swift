@@ -175,7 +175,7 @@ struct StoriesRow: View {
         .confirmationDialog(PostUploadOutcome.failedText, isPresented: $showPostFailure, titleVisibility: .visible) {
             // アルバムが消えた回は「もう一度」では直らない（行き先を選び直す）ので出さない
             if posts.canRetry(posts.failedJob) {
-                Button(L("もう一度送る", "Try again")) { posts.retry() }
+                Button(Labels.Common.sendAgain) { posts.retry() }
             }
             // 開くのはアプリの根（`RootView`）。どのタブにいても同じ口で開く（知らせの「直す」と同じ）
             Button(L("投稿の画面で直す", "Open the post")) {
@@ -213,7 +213,7 @@ struct StoriesRow: View {
                     Button(L("ストーリーの画面で直す", "Edit the story")) { showComposer = true }
                 }
             } else {
-                Button(L("もう一度送る", "Try again")) { uploads.retry() }
+                Button(Labels.Common.sendAgain) { uploads.retry() }
             }
             // 2026-11-30: 「やめる」では何が消えるか分からなかった。説明に消える本数を足した
             Button(StoryQueue.discardTitle, role: .destructive) {

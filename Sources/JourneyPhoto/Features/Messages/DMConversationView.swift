@@ -1209,7 +1209,7 @@ struct DMBubble: View {
                     Text(reason)
                     if let onRetry {
                         Button(action: onRetry) {
-                            Text(L("もう一度送る", "Send again"))
+                            Text(Labels.Common.sendAgain)
                                 .font(JPFont.caption.weight(.semibold))
                                 .underline()
                                 .foregroundStyle(WebTheme.accent)
