@@ -13871,6 +13871,7 @@ final class ScreenshotTests: JPUITestCase {
 
 /// 開いた一冊の終わりの所の前と次の一冊を押す試験の手順（`testTripBookNeighborSameYearAndBackToShelf`・`testTripBookNeighborOtherYear`）。
 /// 落ちたときに原因が分かるよう、本を開く道の値（blocked・stage・presented・opening・handoff・links）を `measured` の行に出す
+@MainActor
 private struct TripBookNeighborDriver {
     let app: XCUIApplication
     let shelf: ScreenshotTests
