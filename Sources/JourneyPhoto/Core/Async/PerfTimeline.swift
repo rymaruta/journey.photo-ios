@@ -299,7 +299,8 @@ enum PerfMainTrace {
                           "_os_log_impl_mirror_to_stderr", "_os_trace_writev"]
 
     /// 1 行（改行なし）。`frames` は浅い方から
-    static func line(ms: Int, timelineMs: Int, wall: String? = nil, pingMs: Int?, frames: [String]) -> String {
+    static func line(ms: Int, timelineMs: Int, wall: String? = nil, pingMs: Int?, counts: String? = nil,
+                     frames: [String]) -> String {
         let head = Array(frames.prefix(headFrames))
         let deep = frames.dropFirst(headFrames)
         let marked = deep.filter { frame in markers.contains { frame.contains($0) } }.prefix(markerFrames)
@@ -307,7 +308,8 @@ enum PerfMainTrace {
         let rest = Array(marked) + Array(app)
         let ping = pingMs.map(String.init) ?? "pending"
         let wallField = wall.map { " wall=\($0)" } ?? ""
-        return "ms=\(ms) t=\(timelineMs)\(wallField) ping=\(ping) | " + (head + (rest.isEmpty ? [] : ["…"]) + rest).joined(separator: " ; ")
+        let countsField = counts.map { " body=\($0)" } ?? ""
+        return "ms=\(ms) t=\(timelineMs)\(wallField) ping=\(ping)\(countsField) | " + (head + (rest.isEmpty ? [] : ["…"]) + rest).joined(separator: " ; ")
     }
 }
 

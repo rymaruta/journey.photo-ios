@@ -179,7 +179,15 @@ final class SettingsOutlineTests: XCTestCase {
         XCTAssertNil(JPRowStyle.tappedToggle(isOn: true, isEnabled: false), "押せない間に入切が変わる")
         assertInOrder([".allowsHitTesting(false)", ".frame(minHeight: JPRowStyle.rowMinHeight)", ".contentShape(Rectangle())",
                        ".onTapGesture {", "JPRowStyle.tappedToggle(isOn: isOn, isEnabled: isEnabled)",
-                       ".accessibilityRepresentation {", "Toggle(isOn: $isOn) {"], in: toggle, "入切の押せる範囲")
+                       ".accessibilityRepresentation {", "Toggle(JPRowStyle.spokenLabel(title: title, detail: detail, pro: pro), isOn: $isOn)"],
+                      in: toggle, "入切の押せる範囲")
+        // 表す入切は字だけの軽い形（Mac run 2292: 見た目の行の部品を入れ子にした形で、すれちがいの設定の主の糸が戻らなかった）
+        let representation = toggle.components(separatedBy: ".accessibilityRepresentation {").last ?? ""
+        XCTAssertFalse(representation.contains("JPRowText("), "表す入切に見た目の行の部品を入れ子にしている")
+        XCTAssertEqual(JPRowStyle.spokenLabel(title: "夕方にまとめて受け取る", detail: "その日の分を、18時にまとめて受け取ります", pro: false),
+                       "夕方にまとめて受け取る、その日の分を、18時にまとめて受け取ります")
+        XCTAssertEqual(JPRowStyle.spokenLabel(title: "朝焼けの前の晩に知らせる", detail: nil, pro: true), "朝焼けの前の晩に知らせる、Pro")
+        XCTAssertEqual(JPRowStyle.spokenLabel(title: "公開する", detail: "", pro: false), "公開する")
         let row = slice(parts, from: "struct JPRowLabel: View {", to: "struct JPRowButtonStyle")
         // アクセシビリティの大きな文字だけ値を題の下へ。ふつうの大きさでは右のまま1行で切る（確かめ役の指摘・
         // `ViewThatFits` だと、ふつうの文字でも長い値が題の下へ落ちた）

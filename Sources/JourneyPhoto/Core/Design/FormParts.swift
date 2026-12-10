@@ -569,6 +569,11 @@ enum JPRowStyle {
     nonisolated static let rowMinHeight: CGFloat = 54
     nonisolated static let rowVerticalPadding: CGFloat = 13
 
+    /// 入切の行の読み上げの文（題、PRO、説明を「、」でつなぐ。中黒で区切らない）
+    nonisolated static func spokenLabel(title: String, detail: String?, pro: Bool) -> String {
+        ([title] + (pro ? ["Pro"] : []) + [detail].compactMap { $0 }.filter { !$0.isEmpty }).joined(separator: "、")
+    }
+
     /// 入切の行を押したときの次の値。押せない（`.disabled`）ときは nil（変えない）
     nonisolated static func tappedToggle(isOn: Bool, isEnabled: Bool) -> Bool? { isEnabled ? !isOn : nil }
 
@@ -657,11 +662,14 @@ struct JPToggleRow: View {
         .onTapGesture {
             if let next = JPRowStyle.tappedToggle(isOn: isOn, isEnabled: isEnabled) { isOn = next }
         }
+        // 2026-12-10（Mac run 2292・すれちがいの設定で主の糸が戻らなかった）: 表す入切は字だけの軽い形にする。
+        // 前は見た目と同じ `JPRowText`（中に `.accessibilityElement(children: .combine)` と PRO の札）を入れ子にしていて、
+        // 読み上げの木を作るたびに、見た目の行とは別の部品の木（字の組み、札）をもう1つ組んでいた。
+        // 読み上げで言う中身（題、説明、PRO）は `JPRowStyle.spokenLabel` で1つの文にする
         .accessibilityRepresentation {
-            Toggle(isOn: $isOn) {
-                JPRowText(title: title, detail: detail, pro: pro)
-            }
+            Toggle(JPRowStyle.spokenLabel(title: title, detail: detail, pro: pro), isOn: $isOn)
         }
+        .onAppear { PerfRecorder.shared.bodyHit(.toggleRow) }
     }
 }
 
