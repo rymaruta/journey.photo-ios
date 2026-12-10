@@ -2546,8 +2546,8 @@ final class ScreenshotTests: JPUITestCase {
         // 2026-12-10（Mac run 2292）: すれちがいの設定を開いた直後から主の糸が戻らず、画面の木も読めずに 5 分で落ちた。
         // 画面の木を読む前に、主の糸の積みと body の回数（`body=passSettings:…,toggleRow:…`）をファイルから出す
         let samplePath = Self.mainSamplePath("passSettings")
-        guard let (app, _) = openPassPick(stopAtSettings: true,
-                                          extra: ["-JPPreviewPerfProbe", "YES", "-JPMainSampleFile", samplePath]) else { return }
+        guard let (app, _) = openPassPick(extra: ["-JPPreviewPerfProbe", "YES", "-JPMainSampleFile", samplePath],
+                                          stopAtSettings: true) else { return }
         Thread.sleep(forTimeInterval: 3)
         Self.logPassSettingsCounts(samplePath, label: "開いて 3 秒")
         Self.logMainSamples(samplePath, label: "すれちがいの設定を開いて 3 秒")
