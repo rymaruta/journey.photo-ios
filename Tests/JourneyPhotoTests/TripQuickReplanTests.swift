@@ -109,9 +109,7 @@ final class TripQuickReplanTests: XCTestCase {
 
     /// チップは AI を呼ばない（画面のコードの形で確かめる: チップは `quick` へ、AI の `run` は「書いて頼む」だけ）
     func testChipsDoNotCallAI() throws {
-        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/JourneyPhoto/Features/Trips/AI/TripReplanViews.swift")
-        let views = try String(contentsOf: url, encoding: .utf8)
+        let views = try AppSources.text("Sources/JourneyPhoto/Features/Trips/AI/TripReplanViews.swift")
         XCTAssertTrue(views.contains("quick(t)"))
         XCTAssertFalse(views.contains("run(t.title"), "チップが AI の組み直しを呼んでいる")
     }

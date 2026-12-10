@@ -115,9 +115,7 @@ final class TripShareReviewFix2Tests: XCTestCase {
     /// 「読み直す」で送り直しの数を0に戻す（戻さないと、読み直したあとの最初のぶつかりで重ね直さずに止まる）。
     /// 画面は Linux で動かせないので、読み直しの関数の中身を書いてあるもので見る
     func testReloadFromServerResetsRebases() throws {
-        let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("Sources/JourneyPhoto/Features/Trips/TripPlanDetailView.swift")
-        let src = try String(contentsOf: file, encoding: .utf8)
+        let src = try AppSources.text("Sources/JourneyPhoto/Features/Trips/TripPlanDetailView.swift")
         guard let start = src.range(of: "private func reloadFromServer() async {") else {
             return XCTFail("reloadFromServer が見つからない")
         }

@@ -90,20 +90,10 @@ final class UploadCacheControlTests: XCTestCase {
     /// 新しい道が自分で PUT を組むと、`Cache-Control` を付け忘れる。意見の写真（`FeedbackService`）は
     /// 運営だけが見る非公開の置き場で、Web も付けていないので外す
     func testOnlyTheTwoBuildersMakeS3Puts() throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/JourneyPhoto")
         let allowed: Set<String> = [
             "Services/UploadService.swift", "Services/ProfileService.swift", "Services/FeedbackService.swift",
         ]
-        var found: [String] = []
-        let files = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil)
-        while let url = files?.nextObject() as? URL {
-            guard url.pathExtension == "swift" else { continue }
-            let text = try String(contentsOf: url, encoding: .utf8)
-            guard text.contains("httpMethod = \"PUT\"") else { continue }
-            found.append(String(url.path.dropFirst(root.path.count + 1)))
-        }
+        let found = try AppSources.swiftFiles().filter { $0.text.contains("httpMethod = \"PUT\"") }.map(\.path)
         XCTAssertEqual(Set(found).subtracting(allowed), [], "PUT を自分で組む所が増えた（`UploadService.putRequest` を通す）")
 
         let upload = try AppSources.text("Sources/JourneyPhoto/Services/UploadService.swift")

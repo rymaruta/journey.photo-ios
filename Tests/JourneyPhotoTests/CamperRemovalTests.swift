@@ -146,16 +146,7 @@ final class CamperRemovalTests: XCTestCase {
     // MARK: - 消した部屋の古い注記
 
     func testNoNotesAboutTheCamperRoom() async throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/JourneyPhoto")
-        let enumerator = try XCTUnwrap(FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil))
-        var found: [String] = []
-        // 非同期の試験の中では列挙の for-in が使えない（Swift 6）。先に配列にする（2026-11-25）
-        for case let url as URL in enumerator.allObjects where url.pathExtension == "swift" {
-            let text = try String(contentsOf: url, encoding: .utf8)
-            if text.contains("キャンピングカーの部屋") { found.append(url.lastPathComponent) }
-        }
+        let found = try AppSources.swiftFiles().filter { $0.text.contains("キャンピングカーの部屋") }.map(\.name)
         XCTAssertEqual(found, [], "消した「キャンピングカーの部屋」の注記が残っている")
     }
 }

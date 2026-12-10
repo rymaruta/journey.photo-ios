@@ -137,9 +137,7 @@ final class SigninMethodsTests: XCTestCase {
 
     /// 失敗の文には板の失敗の印（丸に「!」）を添える（色だけで伝えない）
     func testFailureShowsMark() async throws {
-        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/JourneyPhoto/Features/Settings/SigninMethodsView.swift")
-        let view = try String(contentsOf: url, encoding: .utf8)
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Settings/SigninMethodsView.swift")
         guard let at = view.range(of: "if let errorMessage {") else { return XCTFail("失敗の文が無い") }
         let block = String(view[at.upperBound...].prefix(700))
         XCTAssertTrue(block.contains("Image(systemName: \"exclamationmark.circle\")"), "失敗の印が無い")

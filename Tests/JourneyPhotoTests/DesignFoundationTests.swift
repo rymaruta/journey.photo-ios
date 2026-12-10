@@ -276,19 +276,16 @@ final class DesignFoundationTests: XCTestCase {
         XCTAssertTrue(font.contains("for run in JPTypeScale.eyebrowRuns(text) {"))
         XCTAssertTrue(font.contains("let piece = Text(run.text).tracking(CGFloat(run.tracking))"))
         XCTAssertTrue(font.contains("joined = joined.map { $0 + piece } ?? piece"))
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("Sources/JourneyPhoto")
-        let files = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil)!
-            .compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" }
+        let files = try AppSources.swiftFiles()
         var bare: [String] = []
         for file in files {
-            let lines = try String(contentsOf: file, encoding: .utf8).components(separatedBy: "\n")
+            let lines = file.text.components(separatedBy: "\n")
             for (i, line) in lines.enumerated()
             where line.range(of: #"Text\(L\("[^"]*[ぁ-んァ-ヶ一-龥]"#, options: .regularExpression) != nil
                 && !line.contains("Text(eyebrow:") {
                 // 同じ行か、続く2行に `.jpEyebrow()` があれば眉。和文の字を `Text(eyebrow:)` で包んでいない
                 let near = lines[i..<min(lines.count, i + 3)].joined(separator: "\n")
-                if near.contains(".jpEyebrow()") { bare.append("\(file.lastPathComponent):\(i + 1)") }
+                if near.contains(".jpEyebrow()") { bare.append("\(file.name):\(i + 1)") }
             }
         }
         XCTAssertEqual(bare, [], "和文の眉ラベルに英字の字間がかかっている")
@@ -371,19 +368,15 @@ final class DesignFoundationTests: XCTestCase {
 /// 細いので他のと統一したい」）。数字に細い字（light・thin・ultraLight）を使わない
 final class NumberWeightUnifiedTests: XCTestCase {
     func testFiguresUseTheStatWeight() throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/JourneyPhoto")
         let font = try AppSources.text("Sources/JourneyPhoto/Core/Design/JPFont.swift")
         XCTAssertTrue(font.contains("static let figureWeight: Font.Weight = .semibold"))
-        let files = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil)?
-            .compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" } ?? []
+        let files = try AppSources.swiftFiles()
         var offenders: [String] = []
         for file in files {
-            let text = try String(contentsOf: file, encoding: .utf8)
+            let text = file.text
             for line in text.components(separatedBy: "\n")
             where line.contains("JPFont.number(") && (line.contains(".light") || line.contains(".thin") || line.contains(".ultraLight")) {
-                offenders.append("\(file.lastPathComponent): \(line.trimmingCharacters(in: .whitespaces))")
+                offenders.append("\(file.name): \(line.trimmingCharacters(in: .whitespaces))")
             }
         }
         XCTAssertEqual(offenders, [], "細い数字が残っている")

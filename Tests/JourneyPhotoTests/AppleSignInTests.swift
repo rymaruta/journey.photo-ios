@@ -361,9 +361,7 @@ final class AppleSignInTests: XCTestCase {
     /// `SignInWithAppleButton` は作ったときの字のまま替わらないので、`appleButton` に登録かどうかで変わる `.id` を付ける。
     /// 画面は Linux で描けないので書いてあるもので見る。実際の字は UI テスト `testCapturesSignInLayout` で見る
     func testAppleButtonIsRebuiltWhenSideSwitches() async throws {
-        let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("Sources/JourneyPhoto/Features/Auth/SignInView.swift")
-        let source = try String(contentsOf: file, encoding: .utf8)
+        let source = try AppSources.text("Sources/JourneyPhoto/Features/Auth/SignInView.swift")
         let start = try XCTUnwrap(source.range(of: "private var appleButton: some View {"), "appleButton が無い")
         let end = try XCTUnwrap(source.range(of: "\n    }\n", range: start.upperBound..<source.endIndex))
         let body = source[start.upperBound..<end.lowerBound]

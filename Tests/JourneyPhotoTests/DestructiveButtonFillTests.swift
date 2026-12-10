@@ -11,22 +11,8 @@ import SwiftUI
 @MainActor
 final class DestructiveButtonFillTests: XCTestCase {
 
-    private var sourceRoot: URL {
-        URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/JourneyPhoto")
-    }
-
     private func allSources() throws -> [(path: String, text: String)] {
-        guard let walker = FileManager.default.enumerator(at: sourceRoot, includingPropertiesForKeys: nil) else {
-            XCTFail("Sources が読めない")
-            return []
-        }
-        var out: [(String, String)] = []
-        for case let url as URL in walker where url.pathExtension == "swift" {
-            let rel = url.path.replacingOccurrences(of: sourceRoot.path + "/", with: "")
-            out.append((rel, try AppSources.code("Sources/JourneyPhoto/" + rel)))
-        }
+        let out = try AppSources.swiftFiles().map { ($0.path, AppSources.droppingCommentLines($0.text)) }
         XCTAssertGreaterThan(out.count, 100, "Sources のファイルを見つけられていない")
         return out
     }

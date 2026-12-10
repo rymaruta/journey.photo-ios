@@ -20,14 +20,11 @@ import XCTest
 /// リンク（ページの URL）の共有・DM で写真を引用して送るのは持ち主の写真へ連れて行くだけなので許す
 final class OthersPhotoExportGuardTests: XCTestCase {
 
-    private static let sourcesRoot = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-        .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Sources/JourneyPhoto")
-
     /// 読んだ一覧の控え（試験をまたいで使い回す）。ロックの箱に置く（2026-11-25 Swift 6）
     private static let cached = Locked<[OthersPhotoGuardScan.Source]?>(nil)
     private func sources() throws -> [OthersPhotoGuardScan.Source] {
         if let cached = Self.cached.value { return cached }
-        let loaded = try OthersPhotoGuardScan.load(root: Self.sourcesRoot)
+        let loaded = try OthersPhotoGuardScan.load()
         XCTAssertGreaterThan(loaded.count, 100, "Sources を読めていない")
         Self.cached.value = loaded
         return loaded

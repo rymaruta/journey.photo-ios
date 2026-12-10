@@ -288,14 +288,13 @@ final class StoreDemoTests: XCTestCase {
     /// 変えるのはデータだけ。画面（`Features`）が `StoreDemo` を見てよいのは、画像を読む道と見本の曲名だけ
     /// （出典の行・回数の帯を見本の間だけ隠す、のような見た目の分かれ道を作らない）
     func testScreensLookTheSameInDemo() throws {
-        let features = root.appendingPathComponent("Sources/JourneyPhoto/Features")
-        let files = try XCTUnwrap(FileManager.default.enumerator(atPath: features.path))
+        let files = try AppSources.swiftFiles().filter { $0.path.hasPrefix("Features/") }
         let allowed = ["StoreDemo.imageURL(", "StoreDemo.allowsImage(", "StoreDemo.guarded(", "StoreDemoImages",
                        "StoreDemo.localImageData(", "StoreDemo.songTitle"]
         var seen = 0
-        for case let path as String in files where path.hasSuffix(".swift") {
-            let text = try String(contentsOf: features.appendingPathComponent(path), encoding: .utf8)
-            for (i, line) in text.components(separatedBy: "\n").enumerated() {
+        for file in files {
+            let path = file.path
+            for (i, line) in file.text.components(separatedBy: "\n").enumerated() {
                 let code = line.trimmingCharacters(in: .whitespaces)
                 guard !code.hasPrefix("//"), line.contains("StoreDemo") else { continue }
                 seen += 1
@@ -308,7 +307,7 @@ final class StoreDemoTests: XCTestCase {
         }
         XCTAssertGreaterThan(seen, 5)
         // 出典の行と、AI に頼むの回数の1行は、見本の間も本物と同じに出す
-        let menu = try String(contentsOf: features.appendingPathComponent("Spots/OfficialSpotView.swift"), encoding: .utf8)
+        let menu = try AppSources.text("Sources/JourneyPhoto/Features/Spots/OfficialSpotView.swift")
         XCTAssertFalse(menu.contains(".hidden()\n                .accessibilityHidden(true)\n        } else {\n            linkedLabel"))
     }
 
@@ -397,11 +396,10 @@ final class StoreDemoTests: XCTestCase {
     /// **URLSession を設定から作るところは、どれも `StoreDemo.guarded` を通す**（`URLProtocol.registerClass` は
     /// `URLSession.shared` にしか効かない）。通さない所は、その上に例外の理由を書く
     func testEverySessionGoesThroughTheGuard() throws {
-        let sources = root.appendingPathComponent("Sources/JourneyPhoto")
-        let files = try XCTUnwrap(FileManager.default.enumerator(atPath: sources.path))
         var checked = 0
-        for case let path as String in files where path.hasSuffix(".swift") {
-            let lines = try String(contentsOf: sources.appendingPathComponent(path), encoding: .utf8).components(separatedBy: "\n")
+        for file in try AppSources.swiftFiles() {
+            let path = file.path
+            let lines = file.text.components(separatedBy: "\n")
             for (i, line) in lines.enumerated() where line.contains("URLSession(configuration:") && !line.trimmingCharacters(in: .whitespaces).hasPrefix("//") {
                 checked += 1
                 let above = lines[max(0, i - 3)..<i].joined(separator: "\n")
@@ -414,11 +412,10 @@ final class StoreDemoTests: XCTestCase {
 
     /// **`AsyncImage(url:)` に渡す URL は、どれも見本の見張りを通す**（`StoreDemo.imageURL`、`RemoteImage` は `allowsImage`）
     func testEveryAsyncImageGoesThroughTheGuard() throws {
-        let sources = root.appendingPathComponent("Sources/JourneyPhoto")
-        let files = try XCTUnwrap(FileManager.default.enumerator(atPath: sources.path))
         var checked = 0
-        for case let path as String in files where path.hasSuffix(".swift") {
-            let lines = try String(contentsOf: sources.appendingPathComponent(path), encoding: .utf8).components(separatedBy: "\n")
+        for file in try AppSources.swiftFiles() {
+            let path = file.path
+            let lines = file.text.components(separatedBy: "\n")
             for (i, line) in lines.enumerated() where line.contains("AsyncImage(url:") && !line.trimmingCharacters(in: .whitespaces).hasPrefix("//") {
                 checked += 1
                 let above = lines[max(0, i - 2)..<i].joined(separator: "\n")

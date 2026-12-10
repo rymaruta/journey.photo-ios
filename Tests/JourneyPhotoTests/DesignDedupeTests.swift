@@ -8,26 +8,12 @@ import XCTest
 /// `Features/` を読んで「同じ形を直に書いた所」が増えていないかを見る。
 final class DesignDedupeTests: XCTestCase {
 
-    private var sourceRoot: URL {
-        URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/JourneyPhoto")
-    }
-
     /// `Features/` の全ファイル（相対パス → 注記を除いた中身）
     private func featureSources() throws -> [(path: String, text: String)] {
-        let features = sourceRoot.appendingPathComponent("Features")
-        guard let walker = FileManager.default.enumerator(at: features, includingPropertiesForKeys: nil) else {
-            XCTFail("Features が読めない")
-            return []
-        }
-        var out: [(String, String)] = []
-        for case let url as URL in walker where url.pathExtension == "swift" {
-            let rel = "Features/" + url.path.replacingOccurrences(of: features.path + "/", with: "")
-            out.append((rel, try AppSources.code("Sources/JourneyPhoto/" + rel)))
-        }
+        let out = try AppSources.swiftFiles().filter { $0.path.hasPrefix("Features/") }
+            .map { ($0.path, AppSources.droppingCommentLines($0.text)) }
         XCTAssertGreaterThan(out.count, 50, "Features のファイルを見つけられていない")
-        return out.sorted { $0.0 < $1.0 }
+        return out
     }
 
     private func matches(_ pattern: String, in text: String) -> Int {

@@ -19,12 +19,6 @@ final class HelpEntryTests: XCTestCase {
         super.tearDown()
     }
 
-    private func sourcesRoot() -> URL {
-        URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/JourneyPhoto")
-    }
-
     func testOpensTheWebHelpPage() {
         XCTAssertEqual(HelpLink.url.host, AppConfig.siteBaseURL.host)
         XCTAssertEqual(HelpLink.url.path, "/help")
@@ -74,17 +68,13 @@ final class HelpEntryTests: XCTestCase {
     /// （2026-12-10 owner「過剰な説明はプライバシーポリシーとかなどの方に移設したい」「いいよ、両方進めて」。
     /// サポーター証の「くわしく」も同じ部品で開く）
     func testNoOtherEntryPoints() throws {
-        let root = sourcesRoot()
-        let files = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil)?
-            .compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" } ?? []
+        let files = try AppSources.swiftFiles()
         XCTAssertFalse(files.isEmpty)
         var users: [String] = []
-        for file in files {
-            let rel = String(file.path.dropFirst(root.path.count + 1))
-            guard rel != "Features/Settings/HelpLink.swift" else { continue }
-            let text = try AppSources.code("Sources/JourneyPhoto/" + rel)
+        for file in files where file.path != "Features/Settings/HelpLink.swift" {
+            let text = AppSources.droppingCommentLines(file.text)
             if text.contains("HelpLink.url") || text.contains("\"help\")") || text.contains("/help\"") {
-                users.append(rel)
+                users.append(file.path)
             }
         }
         XCTAssertEqual(users.sorted(), ["Features/Common/MoreInfoLink.swift", "Features/Settings/SettingsView.swift"])

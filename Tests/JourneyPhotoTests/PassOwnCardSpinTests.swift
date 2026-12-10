@@ -6,17 +6,7 @@ final class PassOwnCardSpinTests: XCTestCase {
 
     /// Sources の Swift を全部（注記を除いて）
     private func allSources() throws -> [(String, String)] {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/JourneyPhoto")
-        let walker = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil)
-        var out: [(String, String)] = []
-        while let url = walker?.nextObject() as? URL {
-            guard url.pathExtension == "swift" else { continue }
-            let path = String(url.path.dropFirst(root.path.count + 1))
-            out.append((path, try AppSources.code("Sources/JourneyPhoto/" + path)))
-        }
-        return out
+        try AppSources.swiftFiles().map { ($0.path, AppSources.droppingCommentLines($0.text)) }
     }
 
     // MARK: - 区間の釣り合い

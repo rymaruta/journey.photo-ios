@@ -75,11 +75,6 @@ final class NoDataLossTests: XCTestCase {
     """
     private static let saveOK = #"{"success":true,"photo":{"id":"p1","src":"https://x/p1.jpg"}}"#
 
-    private static var root: URL {
-        URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-    }
-
     // MARK: - 「送り始めた」印は PUT のあと(2026-11-07)
 
     private final class MarkLog: @unchecked Sendable {
@@ -372,12 +367,9 @@ final class NoDataLossTests: XCTestCase {
     /// 🔴 **投稿画面を開く所は全部、上がった写真を外へ渡す**（スポットのページからの投稿が
     /// マイページ・ホームに先に出なかった）
     func testEveryUploadViewPassesOnSaved() async throws {
-        let sources = Self.root.appendingPathComponent("Sources")
-        let files = FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil)?
-            .compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" } ?? []
         var opened = 0
-        for file in files {
-            let text = try String(contentsOf: file, encoding: .utf8)
+        for file in try AppSources.swiftFiles() {
+            let text = file.text
             var rest = text[...]
             while let r = rest.range(of: "UploadView(") {
                 let before = rest[..<r.lowerBound].suffix(1)
@@ -394,7 +386,7 @@ final class NoDataLossTests: XCTestCase {
                     call.append(ch)
                 }
                 XCTAssertTrue(call.contains("onSaved:") && call.contains("notePosted"),
-                              "\(file.lastPathComponent) の UploadView に onSaved（notePosted）が無い")
+                              "\(file.name) の UploadView に onSaved（notePosted）が無い")
             }
         }
         XCTAssertGreaterThanOrEqual(opened, 2, "投稿画面を開く所が見つからない")

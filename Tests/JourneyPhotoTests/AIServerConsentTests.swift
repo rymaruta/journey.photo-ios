@@ -612,21 +612,10 @@ final class AIServerConsentTests: XCTestCase {
 
     // MARK: - 見張り: 送る道を足したら落ちる
 
-    private var sources: URL {
-        URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("Sources/JourneyPhoto")
-    }
-
-    private func swiftFiles() -> [(name: String, text: String)] {
-        FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil)!
-            .compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" }
-            .compactMap { url in (try? String(contentsOf: url, encoding: .utf8)).map { (url.lastPathComponent, $0) } }
-    }
-
     /// サーバーの AI の口（`/user/trip-ai`）を呼ぶのは2つのファイルだけ。送る action は決まった4つだけで、
     /// 文を送る2つ（ask、plan）は送る前に `requireAccepted` を通す。新しい口や action を足したら、ここで落ちる
     func testEveryServerAISendPassesConsent() async throws {
-        let files = swiftFiles()
+        let files = try AppSources.swiftFiles()
         XCTAssertFalse(files.isEmpty)
         let callers = files.filter { $0.text.contains("\"/user/trip-ai\"") }.map(\.name).sorted()
         XCTAssertEqual(callers, ["AskService.swift", "TripAIService.swift"], "サーバーの AI の口を呼ぶ所が増えた。同意を通してから足す")
@@ -654,7 +643,7 @@ final class AIServerConsentTests: XCTestCase {
     /// 画面の道も同意を聞く（聞かずに送る口へ行くと、言葉の表の答えになってしまう）:
     /// AI に頼むの外の口は `serverConsent` を渡し、旅行プランはサーバーへ送る前に `serverConsented` を通す
     func testScreensAskBeforeSending() async throws {
-        for f in swiftFiles() where f.text.contains("AskEngine.Backend(") {
+        for f in try AppSources.swiftFiles() where f.text.contains("AskEngine.Backend(") {
             XCTAssertTrue(f.text.contains("serverConsent: { await AIServerConsent.shared.request() }"),
                           "\(f.name) が AI に頼むの外の口に同意の口を渡していない")
         }
@@ -663,14 +652,14 @@ final class AIServerConsentTests: XCTestCase {
         let send = try XCTUnwrap(runner.range(of: "service.plan(request:"))
         XCTAssertLessThan(gate.lowerBound, send.lowerBound, "旅行プランの AI が同意を聞く前に送る")
         XCTAssertEqual(runner.components(separatedBy: "service.plan(request:").count - 1, 1)
-        let planCallers = swiftFiles().filter { $0.text.contains(".plan(request:") }.map(\.name)
+        let planCallers = try AppSources.swiftFiles().filter { $0.text.contains(".plan(request:") }.map(\.name)
         XCTAssertEqual(planCallers, ["TripAIRunner.swift"], "旅行プランの AI を呼ぶ所が増えた。同意を通してから足す")
-        let askCallers = swiftFiles().filter { $0.text.contains(".ask(text:") }.map(\.name).sorted()
+        let askCallers = try AppSources.swiftFiles().filter { $0.text.contains(".ask(text:") }.map(\.name).sorted()
         XCTAssertEqual(askCallers, ["AskScreen.swift"], "AI に頼むのサーバーの口を呼ぶ所が増えた。同意を通してから足す")
     }
 
     private func text(_ name: String) throws -> String {
-        try XCTUnwrap(swiftFiles().first { $0.name == name }?.text, name)
+        try XCTUnwrap(AppSources.swiftFiles().first { $0.name == name }?.text, name)
     }
 
     /// 関数の頭から、次の `func ` までを返す（見張りの範囲）

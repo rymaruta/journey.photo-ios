@@ -5,27 +5,11 @@ import XCTest
 /// シートで出すと、上の隙間（時計の帯〜✕ の上）に下の画面（開いた元の画面のカバー写真など）が透けた
 final class StoryComposerPresentationTests: XCTestCase {
 
-    private static var root: URL {
-        URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/JourneyPhoto")
-    }
-
-    /// 注記（`//`・`///`）を除いた中身
-    private func source(_ url: URL) throws -> String {
-        try String(contentsOf: url, encoding: .utf8)
-            .components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
-    }
-
     /// 作る画面を出している所（`StoryComposerView(` を呼ぶ所）と、その直前の出し方の修飾子
     private func presenters() throws -> [(file: String, modifier: String)] {
-        let walker = FileManager.default.enumerator(at: Self.root, includingPropertiesForKeys: nil)
         var out: [(String, String)] = []
-        while let url = walker?.nextObject() as? URL {
-            guard url.pathExtension == "swift", url.lastPathComponent != "StoryComposerView.swift" else { continue }
-            let text = try source(url)
+        for file in try AppSources.swiftFiles() where file.name != "StoryComposerView.swift" {
+            let text = AppSources.droppingCommentLines(file.text)
             var searchFrom = text.startIndex
             while let call = text.range(of: "StoryComposerView(", range: searchFrom..<text.endIndex) {
                 let before = text[text.startIndex..<call.lowerBound]
@@ -41,17 +25,17 @@ final class StoryComposerPresentationTests: XCTestCase {
                 // 投稿の入口（`CreateFlowView`・2026-11-18 案 B1）の中の作る画面は、入口ごと `RootView` が覆いで出す。
                 // 入口の出し方（`CreateFlowView(` の直前の修飾子）で数える
                 if modifier == "none", text.contains("struct CreateFlowView: View") {
-                    let rootText = try source(Self.root.appendingPathComponent("App/RootView.swift"))
+                    let rootText = try AppSources.code("Sources/JourneyPhoto/App/RootView.swift")
                     let flow = try XCTUnwrap(rootText.range(of: "CreateFlowView("))
                     let head = rootText[rootText.startIndex..<flow.lowerBound]
                     let sheet = head.range(of: ".sheet(", options: .backwards)?.lowerBound
                     let cover = head.range(of: ".fullScreenCover(", options: .backwards)?.lowerBound
                     let viaFlow = (cover != nil && (sheet == nil || cover! > sheet!)) ? "fullScreenCover" : "sheet"
-                    out.append((url.lastPathComponent, viaFlow))
+                    out.append((file.name, viaFlow))
                     searchFrom = call.upperBound
                     continue
                 }
-                out.append((url.lastPathComponent, modifier))
+                out.append((file.name, modifier))
                 searchFrom = call.upperBound
             }
         }
@@ -74,7 +58,7 @@ final class StoryComposerPresentationTests: XCTestCase {
     /// 画面いっぱいでは下へ払って閉じられない。ログインを確かめている間の段にも閉じる口がある
     /// （写真を選ぶ段・仕上げる段は ✕、ログインの段は見出しの「閉じる」）
     func testResolvingStageHasCloseButton() throws {
-        let text = try source(Self.root.appendingPathComponent("Features/Stories/StoryComposerView.swift"))
+        let text = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
         guard let start = text.range(of: "case .resolving:"),
               let end = text.range(of: "case .signIn:", range: start.upperBound..<text.endIndex) else {
             return XCTFail("body の段の分け方が見つからない")

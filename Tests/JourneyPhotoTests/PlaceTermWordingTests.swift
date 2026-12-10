@@ -13,14 +13,10 @@ import XCTest
 /// 画面は Linux で描けないので、`L("…")` の日本語を書いてあるもので見る（`NoDiscardWordingTests` と同じ形）
 final class PlaceTermWordingTests: XCTestCase {
 
-    private var sourcesRoot: URL {
-        URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("Sources/JourneyPhoto")
-    }
-
     /// `L("日本語"` の日本語の部分だけを、ファイル:行 と一緒に返す
-    private func japaneseStrings(in file: URL) throws -> [(at: String, text: String)] {
-        Self.japaneseStrings(name: file.lastPathComponent, text: try String(contentsOf: file, encoding: .utf8))
+    private func japaneseStrings(in path: String) throws -> [(at: String, text: String)] {
+        Self.japaneseStrings(name: URL(fileURLWithPath: path).lastPathComponent,
+                             text: try AppSources.text("Sources/JourneyPhoto/" + path))
     }
 
     private static func japaneseStrings(name: String, text: String) -> [(at: String, text: String)] {
@@ -80,7 +76,7 @@ final class PlaceTermWordingTests: XCTestCase {
 
     /// 写真から導く撮影地の頁（`SpotDetailView`）は「撮影地」と呼ぶ。公式の撮影スポットと混ぜない
     func testDerivedPlacePageSaysSatsueichi() throws {
-        let derived = try japaneseStrings(in: sourcesRoot.appendingPathComponent("Features/Spots/SpotDetailView.swift"))
+        let derived = try japaneseStrings(in: "Features/Spots/SpotDetailView.swift")
         XCTAssertFalse(derived.isEmpty)
         XCTAssertEqual(derived.filter { $0.text.contains("スポット") }.map(\.at), [],
                        "撮影地の頁が「スポット」と名乗っている")
@@ -90,7 +86,7 @@ final class PlaceTermWordingTests: XCTestCase {
 
     /// 公式の撮影スポットの頁（`OfficialSpotView`）は「撮影スポット」と呼ぶ
     func testOfficialSpotPageSaysSatsueiSpot() throws {
-        let official = try japaneseStrings(in: sourcesRoot.appendingPathComponent("Features/Spots/OfficialSpotView.swift"))
+        let official = try japaneseStrings(in: "Features/Spots/OfficialSpotView.swift")
         for text in ["この観光スポットの魅力", "この観光スポットの写真を投稿", "近くの観光スポット"] {
             XCTAssertTrue(official.contains { $0.text == text }, "公式の頁に「\(text)」が無い")
         }
@@ -102,7 +98,7 @@ final class PlaceTermWordingTests: XCTestCase {
     /// 地図の札・光の知らせ・クイズから公式の頁へ行くボタンは「撮影スポットを見る」。
     /// 写真の撮影地の頁へ行くボタンは「撮影地を見る」
     func testOpenButtonsNameTheirDestination() throws {
-        let map = try japaneseStrings(in: sourcesRoot.appendingPathComponent("Features/Map/PhotoMapView.swift"))
+        let map = try japaneseStrings(in: "Features/Map/PhotoMapView.swift")
         XCTAssertTrue(map.contains { $0.text == "観光スポットを見る" })
         XCTAssertTrue(map.contains { $0.text == "撮影地を見る" })
         let bare = try allJapaneseStrings().filter { $0.text == "スポットを見る" }.map(\.at)

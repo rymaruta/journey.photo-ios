@@ -85,9 +85,7 @@ final class FriendWishTests: XCTestCase {
     func testSuggestions() throws {
         XCTAssertEqual(FriendWish.suggestions.count, 3)
         XCTAssertEqual(FriendWish.suggestionChips.count, 3)
-        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("Sources/JourneyPhoto/Features/Gallery/FriendWishViews.swift")
-        let text = try String(contentsOf: url, encoding: .utf8)
+        let text = try AppSources.text("Sources/JourneyPhoto/Features/Gallery/FriendWishViews.swift")
         XCTAssertTrue(text.contains("Button { text = line }"), "候補を押したら欄に入るだけ")
         XCTAssertEqual(text.components(separatedBy: "DMPhotoSend.send(").count - 1, 1, "送るのは送るボタンの1か所だけ")
         // 保存・書き出しの道を作らない

@@ -396,20 +396,8 @@ final class PerfProbeTests: XCTestCase {
         let lastIf = try XCTUnwrap(before.range(of: "#if", options: .backwards))
         XCTAssertTrue(before[lastIf.lowerBound...].hasPrefix("#if DEBUG"), "start() の呼び出しが #if DEBUG の内側にない")
         // SIGUSR1 を使うのはこのファイルだけ
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources")
-        var users: [String] = []
-        if let files = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil) {
-            for case let url as URL in files where url.pathExtension == "swift" {
-                if let body = try? String(contentsOf: url, encoding: .utf8),
-                   body.components(separatedBy: "\n").contains(where: {
-                       !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") && $0.contains("SIGUSR1")
-                   }) {
-                    users.append(url.lastPathComponent)
-                }
-            }
-        }
+        let users = try AppSources.swiftFiles()
+            .filter { AppSources.droppingCommentLines($0.text).contains("SIGUSR1") }.map(\.name)
         XCTAssertEqual(users, ["PerfProbeOverlay.swift"], "SIGUSR1 を使う場所が増えている: \(users)")
     }
 

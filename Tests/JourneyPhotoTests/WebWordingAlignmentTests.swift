@@ -10,16 +10,6 @@ import XCTest
 /// 画面は Linux で描けないので、言葉を返す所は値で、画面に直に書いた眉は書いてあるもので見る（`NoDiscardWordingTests` と同じ形）
 final class WebWordingAlignmentTests: XCTestCase {
 
-    private var sources: URL {
-        URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("Sources/JourneyPhoto")
-    }
-
-    private func swiftFiles() -> [URL] {
-        FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil)!
-            .compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" }
-    }
-
     // MARK: - 払う → スワイプ
 
     /// 「払う」の字（「支払い」「払い戻し」は別の語なので数えない）
@@ -30,13 +20,13 @@ final class WebWordingAlignmentTests: XCTestCase {
     func testScreenTextDoesNotSayHarau() throws {
         let literal = try NSRegularExpression(pattern: #"L\("((?:[^"\\]|\\.)*)""#)
         var bad: [String] = []
-        for file in swiftFiles() {
-            let lines = try String(contentsOf: file, encoding: .utf8).components(separatedBy: "\n")
+        for file in try AppSources.swiftFiles() {
+            let lines = file.text.components(separatedBy: "\n")
             for (i, line) in lines.enumerated() where !line.trimmingCharacters(in: .whitespaces).hasPrefix("//") {
                 let ns = line as NSString
                 for match in literal.matches(in: line, range: NSRange(location: 0, length: ns.length))
                 where Self.saysHarau(ns.substring(with: match.range(at: 1))) {
-                    bad.append("\(file.lastPathComponent):\(i + 1)")
+                    bad.append("\(file.name):\(i + 1)")
                 }
             }
         }
@@ -220,8 +210,8 @@ final class WebWordingAlignmentTests: XCTestCase {
     /// 英字だけの字が残っていない（日本語の表示で英字の眉が出ない）
     func testNoLatinOnlyEyebrowsInJapanese() throws {
         var bad: [String] = []
-        for file in swiftFiles() where !Self.artworkFiles.contains(file.lastPathComponent) {
-            let text = Self.withoutEnglishArguments(try String(contentsOf: file, encoding: .utf8))
+        for file in try AppSources.swiftFiles() where !Self.artworkFiles.contains(file.name) {
+            let text = Self.withoutEnglishArguments(file.text)
             let lines = text.components(separatedBy: "\n")
             for (i, line) in lines.enumerated() {
                 let trimmed = line.trimmingCharacters(in: .whitespaces)
@@ -233,7 +223,7 @@ final class WebWordingAlignmentTests: XCTestCase {
                 guard isEyebrow else { continue }
                 for literal in NoMiddleDotSweepTests.literals(line)
                 where Self.isLatinCapsOnly(literal) && !Self.allowedLatin.contains(literal) {
-                    bad.append("\(file.lastPathComponent):\(i + 1) \(literal)")
+                    bad.append("\(file.name):\(i + 1) \(literal)")
                 }
             }
         }

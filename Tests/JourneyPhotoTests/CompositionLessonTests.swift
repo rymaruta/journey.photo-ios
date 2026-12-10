@@ -130,9 +130,7 @@ final class CompositionLessonTests: XCTestCase {
     /// 書き方の見張り: 構図の詳細の画面に、詳しい解説の段が実際に出る（Linux では SwiftUI の画面を動かせないので、
     /// ソースで見る）。`lessonSection` を body から外すとここで落ちる
     func testExplanationScreenShowsTheLesson() throws {
-        let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("Sources/JourneyPhoto/Features/Settings/CompositionCatalogView.swift")
-        let source = try String(contentsOf: file, encoding: .utf8)
+        let source = try AppSources.text("Sources/JourneyPhoto/Features/Settings/CompositionCatalogView.swift")
         let start = try XCTUnwrap(source.range(of: "struct CompositionExplanationView"))
         let bodyStart = try XCTUnwrap(source.range(of: "var body: some View", range: start.upperBound..<source.endIndex))
         let bodyEnd = try XCTUnwrap(source.range(of: ".webScreen()", range: bodyStart.upperBound..<source.endIndex))

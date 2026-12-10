@@ -15,10 +15,6 @@ import XCTest
 @MainActor
 final class AppReview1126Tests: XCTestCase {
 
-    private var root: URL {
-        URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-    }
-
     /// `from` から `to` までの切り出し
     private func slice(_ text: String, from: String, to: String) throws -> String {
         let start = try XCTUnwrap(text.range(of: from), "\(from) が無い")
@@ -290,14 +286,11 @@ final class AppReview1126Tests: XCTestCase {
 
     /// 画面の文に「インスタ」と書かない（正しい名前の「Instagram」）
     func testNoInstaNickname() throws {
-        let sources = root.appendingPathComponent("Sources/JourneyPhoto")
-        let files = (FileManager.default.enumerator(atPath: sources.path)?.allObjects as? [String] ?? [])
-            .filter { $0.hasSuffix(".swift") }
         var found: [String] = []
-        for file in files {
-            let text = try AppSources.code("Sources/JourneyPhoto/" + file)
+        for file in try AppSources.swiftFiles() {
+            let text = AppSources.droppingCommentLines(file.text)
             for line in text.components(separatedBy: "\n") where line.contains("L(\"") && line.contains("インスタ") {
-                found.append("\(file): \(line.trimmingCharacters(in: .whitespaces))")
+                found.append("\(file.path): \(line.trimmingCharacters(in: .whitespaces))")
             }
         }
         XCTAssertEqual(found, [], "画面の文に「インスタ」がある")
