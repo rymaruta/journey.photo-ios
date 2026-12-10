@@ -31,6 +31,8 @@ struct TripPlansView: View {
     @ObservedObject private var aiJobs = TripAIJobs.shared
     @ObservedObject private var planChanges = TripPlanChanges.shared
     @State private var aiIndex: [OfficialSpot] = []
+    /// 「自分で頼む」の行き先の札。台帳か行きたい場所が変わったときだけ、メインの外で作る（`makePlaceChoices`・札 #840）
+    @State private var placeChoices: [TripAIPlaceChoice] = []
     @State private var aiSuggestions: [TripAISuggestion] = []
     @State private var aiUsage: TripAIService.Usage?
 
@@ -107,6 +109,13 @@ struct TripPlansView: View {
             aiJobs.use(userId: auth.userId)
             await loadAI()
         }
+        // 2026-12-10 判断（札 #840）: 行き先の札は台帳を全部読むので重い（6,043 件で 0.9〜1.3 秒・Mac の回 2179）。
+        // 前は `body` の計算で作り、一覧を描き直すたびにメインの流れが止まっていた。鍵が変わったときだけメインの外で作る
+        .task(id: PlaceChoicesKey(wishlist: wishlist.spotIds, spots: aiIndex.count)) {
+            let made = await Self.makePlaceChoices(wishlist: wishlist.spotIds, spots: aiIndex)
+            guard !Task.isCancelled else { return }
+            placeChoices = made
+        }
         // 画面の外で AI のプランができた（保存した）ら、一覧と今月の残りの回数を取り直す
         .onChange(of: planChanges.revision) { _, _ in
             Task {
@@ -160,7 +169,9 @@ struct TripPlansView: View {
         guard auth.userId != nil else { return }
         let fetched = try? await environment.spots.fetchIndex()
         if let fetched { aiIndex = fetched }
-        let base = TripAISuggestion.make(spots: aiIndex, wishlist: wishlist.spotIds)
+        // 台帳を全部読むので、メインの外で作る（札 #840 と同じ重さ・2026-12-10 判断）
+        let spots = aiIndex, wished = wishlist.spotIds
+        let base = await OffMain.run { TripAISuggestion.make(spots: spots, wishlist: wished) }
         // 札の写真は詳細から（索引だけの行は写真を持たない）
         let needed = base.flatMap(\.photoSpots)
         var detailed: [OfficialSpot] = []
@@ -197,10 +208,23 @@ struct TripPlansView: View {
         showAIJob = true
     }
 
-    /// 「自分で頼む」の行き先の札（行きたい場所の多い県のあとに、よく行かれる行き先・`TripAIPlaceChoices`）
-    private var placeChoices: [TripAIPlaceChoice] {
-        let wished = TripAIDestination.suggestions(wishlist: aiIndex.filter { wishlist.spotIds.contains($0.spotId) })
-        return TripAIPlaceChoices.make(first: wished, spots: aiIndex)
+    /// 行き先の札を作り直す鍵（行きたい場所と、台帳の件数）
+    struct PlaceChoicesKey: Equatable {
+        let wishlist: Set<String>
+        let spots: Int
+    }
+
+    /// 「自分で頼む」の行き先の札（行きたい場所の多い県のあとに、よく行かれる行き先・`TripAIPlaceChoices`）。
+    /// 台帳を全部読むので重い。**メインの外で作る**（呼び手がメインでも・札 #840。「AI に頼む」の `AskPlanFlow.placeChoices` と同じ）
+    /// - Parameter make: 作り方（試験が、メインの外で走ったかを見るために差し替える）
+    nonisolated static func makePlaceChoices(
+        wishlist: Set<String>, spots: [OfficialSpot],
+        make: @escaping @Sendable ([String], [OfficialSpot]) -> [TripAIPlaceChoice] = { TripAIPlaceChoices.make(first: $0, spots: $1) }
+    ) async -> [TripAIPlaceChoice] {
+        await OffMain.run {
+            let first = TripAIDestination.suggestions(wishlist: spots.filter { wishlist.contains($0.spotId) })
+            return make(first, spots)
+        }
     }
 
     /// 自分の旅の一冊（マイページの「旅の記録」と同じ棚・`TripBook.shelfTrips`）

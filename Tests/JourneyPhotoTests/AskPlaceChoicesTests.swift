@@ -33,4 +33,39 @@ final class AskPlaceChoicesTests: XCTestCase {
         let made = await AskPlanFlow.placeChoices(first: [], spots: [])
         XCTAssertEqual(made, TripAIPlaceChoices.make(first: [], spots: []))
     }
+
+    /// 🔴 旅行プランの一覧の「自分で頼む」の行き先の札も、メインの外で1回だけ作る（札 #840）。
+    /// 前は一覧の `body` の計算（`placeChoices`）で作り、一覧を描き直すたびに台帳を全部読んでいた（#837 と同じ重さ）。
+    /// 行きたい場所の多い県を手がかりに渡す（台帳から行きたい場所を拾うのも、メインの外）
+    @MainActor
+    func testTripPlansChoicesAreMadeOnceOffTheMainThread() async throws {
+        let kyoto = [try AIQuality1123Tests.spot("a", name: "A", prefecture: "京都府", city: "京都市"),
+                     try AIQuality1123Tests.spot("b", name: "B", prefecture: "京都府", city: "京都市")]
+        let chiba = try AIQuality1123Tests.spot("c", name: "C")
+        let record = Record()
+        let made = await TripPlansView.makePlaceChoices(wishlist: ["sp_a", "sp_b", "sp_c"], spots: kyoto + [chiba]) { first, spots in
+            record.add(first, onMain: Thread.isMainThread)
+            XCTAssertEqual(spots.count, 3, "台帳の全部を渡していない")
+            return [TripAIPlaceChoice(label: "京都", prefectures: first, cities: [])]
+        }
+        XCTAssertEqual(made.map(\.label), ["京都"])
+        XCTAssertEqual(record.all.count, 1, "行き先の札は1回だけ作る")
+        XCTAssertEqual(record.all.first?.first, ["京都府", "千葉県"], "行きたい場所の多い県の順に渡していない")
+        XCTAssertEqual(record.all.first?.onMain, false, "行き先の札をメインの流れで作っている")
+    }
+
+    /// 旅行プランの一覧の既定の作り方は、今までの `body` の計算と同じ答え（行きたい場所の県 → `TripAIPlaceChoices.make`）
+    func testTripPlansDefaultMakerKeepsTheSameChoices() async throws {
+        let spots = [try AIQuality1123Tests.spot("a", name: "A", prefecture: "京都府", city: "京都市"),
+                     try AIQuality1123Tests.spot("c", name: "C")]
+        let made = await TripPlansView.makePlaceChoices(wishlist: ["sp_a"], spots: spots)
+        XCTAssertEqual(made, TripAIPlaceChoices.make(first: TripAIDestination.suggestions(wishlist: [spots[0]]), spots: spots))
+    }
+
+    /// 鍵は行きたい場所と台帳の件数だけで決まる（同じなら作り直さない）
+    func testTripPlansChoicesKey() {
+        XCTAssertEqual(TripPlansView.PlaceChoicesKey(wishlist: ["a"], spots: 3), TripPlansView.PlaceChoicesKey(wishlist: ["a"], spots: 3))
+        XCTAssertNotEqual(TripPlansView.PlaceChoicesKey(wishlist: ["a"], spots: 3), TripPlansView.PlaceChoicesKey(wishlist: ["a", "b"], spots: 3))
+        XCTAssertNotEqual(TripPlansView.PlaceChoicesKey(wishlist: ["a"], spots: 3), TripPlansView.PlaceChoicesKey(wishlist: ["a"], spots: 4))
+    }
 }

@@ -1,4 +1,5 @@
 import XCTest
+import SwiftUI
 @testable import JourneyPhoto
 
 /// 写真集の棚の押さえる・開く・閉じる（2026-12-08 owner 承認）と、開閉を軽くする控え（2026-11-24）。
@@ -176,8 +177,8 @@ final class TripBookshelfMotionTests: XCTestCase, TripShelfFixture {
     /// 空の棚: 点線の1冊と、今と同じ文と入口（自分の棚だけ）
     func testEmptyShelfShowsAGhostBook() throws {
         let shelf = try source("Features/Trips/TripShelf.swift") + source("Features/Trips/ShelfWood.swift")
-        let list = try XCTUnwrap(shelf.range(of: "struct TripShelfList: View {"))
-        let body = String(shelf[list.lowerBound...].prefix(4000))
+        let list = try XCTUnwrap(shelf.range(of: "private var emptyShelf: some View {"))
+        let body = String(shelf[list.lowerBound...].prefix(1200))
         let ghost = try XCTUnwrap(body.range(of: "EmptyShelfCase()"))
         let state = try XCTUnwrap(body.range(of: "EmptyState(icon: nil, title: L(\"まだ旅はありません\""))
         XCTAssertLessThan(ghost.lowerBound, state.lowerBound, "点線の1冊の棚が文の上に無い")
@@ -212,12 +213,86 @@ final class TripBookshelfMotionTests: XCTestCase, TripShelfFixture {
         XCTAssertEqual(memo.builtCount, 6, "棚から消えた旅を控えに持ち続けている")
     }
 
+    /// 作り方の呼ばれ方を控える（主の糸の外から書くので鍵を掛ける）
+    private final class BuildRecord: @unchecked Sendable {
+        private let lock = NSLock()
+        private var calls: [Bool] = []
+        var onMain: [Bool] { lock.withLock { calls } }
+        func add(onMain: Bool) { lock.withLock { calls.append(onMain) } }
+    }
+
+    /// 🔴 本棚の一冊は主の糸の外で1回だけ作る（札 #857）。前は棚の `body` で作り、本棚が出る直前に主の糸が
+    /// 126〜168ms 塞がっていた（Mac run 2242・2243 の `books`）。画面（主の糸）から呼んでも、作るのは外
+    @MainActor
+    func testShelfBooksAreMadeOnceOffTheMainThread() async throws {
+        let input = TripShelfList.ShelfInput(posted: [try trip("a", year: 2026, month: 9)], device: [], names: [:])
+        let record = BuildRecord()
+        let made = await TripShelfList.makeBooks(input, memo: TripBookshelf.BookMemo()) { input, memo in
+            record.add(onMain: Thread.isMainThread)
+            return memo.books(posted: input.posted, device: input.device, names: input.names)
+        }
+        XCTAssertEqual(made.map(\.id), ["posted-a"])
+        XCTAssertEqual(record.onMain, [false], "一冊を主の糸で作っている（または2回以上作った）")
+    }
+
+    /// 既定の作り方は控え（`BookMemo`）を通す。同じ旅でもう一度呼んでも県を引き直さない
+    @MainActor
+    func testShelfBooksDefaultMakerGoesThroughTheMemo() async throws {
+        let input = TripShelfList.ShelfInput(posted: [try trip("a", year: 2026, month: 9), try trip("b", year: 2025, month: 4)],
+                                             device: [], names: [:])
+        let memo = TripBookshelf.BookMemo()
+        let first = await TripShelfList.makeBooks(input, memo: memo)
+        let again = await TripShelfList.makeBooks(input, memo: memo)
+        XCTAssertEqual(first.map(\.id), ["posted-a", "posted-b"])
+        XCTAssertEqual(again, first)
+        XCTAssertEqual(memo.builtCount, 2, "同じ旅なのに背の県を引き直した")
+    }
+
+    /// 🔴 控えは主の糸の外から呼ぶので、同時に呼ばれても壊れない（同じ旅は1回だけ作る）
+    func testBookMemoIsSafeAcrossThreads() throws {
+        let trips = try (0..<6).map { try trip("t\($0)", year: 2026, month: $0 + 1) }
+        let memo = TripBookshelf.BookMemo()
+        let results = BuildRecord()
+        DispatchQueue.concurrentPerform(iterations: 24) { _ in
+            let made = memo.books(posted: trips, device: [], names: [:])
+            results.add(onMain: made.count == trips.count)
+        }
+        XCTAssertEqual(results.onMain, Array(repeating: true, count: 24))
+        XCTAssertEqual(memo.builtCount, trips.count, "同時に呼ばれて同じ旅を作り直した")
+    }
+
+    /// 年ごとの段は、一冊か棚の幅が変わったときだけ並べ直す（開く・閉じる・押さえるたびに全冊を並べ替えない）。答えは直に作ったものと同じ
+    @MainActor
+    func testShelfLinesAreMemoizedByBooksAndWidth() throws {
+        typealias Shelf = TripBookshelfView<EmptyView>
+        let books = [TripBookshelf.book(try trip("a", year: 2026, month: 9)), TripBookshelf.book(try trip("b", year: 2025, month: 4))]
+        let memo = DerivedMemo<Shelf.LinesKey, [TripBookshelf.ShelfLine]>()
+        let first = Shelf.shelfLines(books, width: 390, memo: memo)
+        XCTAssertEqual(first.map(\.id),
+                       TripBookshelf.lines(TripBookshelf.shelves(books), rowWidth: TripBookshelf.rowWidth(screen: 390)).map(\.id))
+        _ = Shelf.shelfLines(books, width: 390, memo: memo)
+        XCTAssertEqual(memo.computeCount, 1, "同じ一冊と幅なのに並べ直した")
+        _ = Shelf.shelfLines(books, width: 430, memo: memo)
+        _ = Shelf.shelfLines(Array(books.prefix(1)), width: 430, memo: memo)
+        XCTAssertEqual(memo.computeCount, 3, "幅か一冊が変わったのに並べ直していない")
+    }
+
+    /// 棚の作り直しの鍵: 旅・端末の旅・地名のどれかが変わったときだけ
+    func testShelfInputChangesOnlyWithTrips() throws {
+        let a = try trip("a", year: 2026, month: 9)
+        let base = TripShelfList.ShelfInput(posted: [a], device: [], names: [:])
+        XCTAssertEqual(base, TripShelfList.ShelfInput(posted: [a], device: [], names: [:]))
+        XCTAssertNotEqual(base, TripShelfList.ShelfInput(posted: [a], device: [], names: ["d": "函館"]))
+        XCTAssertNotEqual(base, TripShelfList.ShelfInput(posted: [try trip("a", year: 2026, month: 9, photos: 3)], device: [], names: [:]))
+        XCTAssertTrue(TripShelfList.ShelfInput(posted: [], device: [], names: [:]).isEmpty)
+        XCTAssertFalse(base.isEmpty)
+    }
+
     /// 🔴 棚は一冊を `body` で毎回作らない（控えを通す）。背表紙は「どれを出しているか」だけを見張る
     func testShelfDoesNotRebuildOnEveryMotionStep() throws {
         let shelf = try source("Features/Trips/TripShelf.swift")
         let stage = try source("Features/Trips/TripBookStage.swift")
         XCTAssertTrue(shelf.contains("@State private var memo = TripBookshelf.BookMemo()"))
-        XCTAssertTrue(shelf.contains("memo.books(posted: trips, device: deviceBooks.filter(TripBookshelf.showsOnShelf), names: deviceNames)"))
         XCTAssertFalse(shelf.contains("trips.map(TripBookshelf.book)"), "棚の body で毎回すべての旅の県を引いている")
         // 背表紙は段取り（stage）を見張らない
         let slot = try XCTUnwrap(shelf.range(of: "struct BookSpineSlot: View {"))

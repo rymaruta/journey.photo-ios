@@ -48,53 +48,97 @@ struct TripShelfList: View {
     /// 一冊の控え（背の県を旅が変わったときだけ引く・`TripBookshelf.BookMemo`）。
     /// 本を開く・閉じるたびにマイページが描き直されても、ここでは県を引き直さない（2026-11-24 判断）
     @State private var memo = TripBookshelf.BookMemo()
+    /// 作り終えた一冊と、そのもとの旅（`makeBooks`）。nil はまだ作っている
+    @State private var built: Built?
 
-    private var books: [TripBookshelf.Book] {
-        guard PreviewSession.pullProbe else {
-            return memo.books(posted: trips, device: deviceBooks.filter(TripBookshelf.showsOnShelf), names: deviceNames)
+    /// 棚に並べる旅（投稿した旅と、棚に出す端末の旅と、その地名）。これが変わったときだけ一冊を作り直す
+    struct ShelfInput: Equatable, Sendable {
+        let posted: [TripBook.Trip]
+        let device: [LibraryTrip]
+        let names: [String: String]
+
+        var isEmpty: Bool { posted.isEmpty && device.isEmpty }
+    }
+
+    struct Built: Equatable {
+        let input: ShelfInput
+        let books: [TripBookshelf.Book]
+    }
+
+    /// 一冊を作る（背の県と国を引く）。**主の糸の外で作る**（2026-12-10 判断・札 #857）。
+    /// 前は棚の `body` で作り、本棚が出る直前に主の糸が 126〜168ms 塞がっていた（Mac run 2242・2243 の `books`）
+    /// - Parameter make: 作り方（試験が、主の糸の外で走ったかを見るために差し替える）
+    nonisolated static func makeBooks(
+        _ input: ShelfInput, memo: TripBookshelf.BookMemo,
+        make: (@Sendable (ShelfInput, TripBookshelf.BookMemo) -> [TripBookshelf.Book])? = nil
+    ) async -> [TripBookshelf.Book] {
+        await OffMain.run {
+            if let make { return make(input, memo) }
+            return memo.books(posted: input.posted, device: input.device, names: input.names)
         }
-        // UI テストの事実取り: 一冊を作る（背の県と国を引く）主の糸の ms（Mac run 2239）
-        let start = ProcessInfo.processInfo.systemUptime
-        let made = memo.books(posted: trips, device: deviceBooks.filter(TripBookshelf.showsOnShelf), names: deviceNames)
-        ShelfBuildProbe.shared.noteBooks(ProcessInfo.processInfo.systemUptime - start)
-        return made
     }
 
     var body: some View {
-        let books = self.books
-        if books.isEmpty {
-            // 空の状態: 空の棚に点線の1冊を置き、今と同じ文と入口（v2 Components 06: 明朝 20 の見出し → 1行 → 次の一手）。
-            // 次の一手は自分の棚だけ（下の「投稿」と同じ道 `TabRouter.openPost`）
-            VStack(spacing: 0) {
-                EmptyShelfCase()
-                    .padding(.top, JPSpace.m)
-                EmptyState(icon: nil, title: L("まだ旅はありません", "No trips yet"), message: Self.explanation(isMine: isMine),
-                           actionTitle: isMine ? Self.startTripTitle : nil,
-                           actionIdentifier: "trips.emptyStart",
-                           action: isMine ? { TabRouter.shared.openPost(.trip) } : nil)
+        let input = ShelfInput(posted: trips, device: deviceBooks.filter(TripBookshelf.showsOnShelf), names: deviceNames)
+        // 1つの入れ物に `task` を付ける（`Group` だと中身ごとに付き、骨組み → 棚に替わるたびに作り直しが走る）
+        VStack(spacing: 0) {
+            if input.isEmpty {
+                emptyShelf
+            } else if let built {
+                // 旅が変わって作り直している間は、前に作った棚のまま（形を2回切り替えない）
+                shelf(built.books)
+            } else {
+                // 初めの一冊を作っている間は、マイページの読み込み中と同じ骨組み（「まだ旅はありません」を出さない）
+                JPLoadingState(kind: .rows)
                     .padding(.horizontal, JPSpace.gutter)
             }
-        } else {
-            VStack(spacing: 0) {
-                TripBookshelfView(books: books, isMine: isMine) { book in
-                    switch book.source {
-                    case .posted(let trip):
-                        TripBookView(trip: trip, isPublic: isPublic, isMine: isMine)
-                    case .device(let trip):
-                        DeviceTripBookView(trip: trip, name: book.name)
-                    }
+        }
+        .task(id: input) {
+            guard !input.isEmpty else { return }
+            let memo = memo
+            let start = ProcessInfo.processInfo.systemUptime
+            let books = await Self.makeBooks(input, memo: memo)
+            guard !Task.isCancelled else { return }
+            // UI テストの事実取り: 一冊を作るのにかかった ms（主の糸の外・Mac run 2239）
+            if PreviewSession.pullProbe { ShelfBuildProbe.shared.noteBooks(ProcessInfo.processInfo.systemUptime - start) }
+            built = Built(input: input, books: books)
+        }
+    }
+
+    /// 空の状態: 空の棚に点線の1冊を置き、今と同じ文と入口（v2 Components 06: 明朝 20 の見出し → 1行 → 次の一手）。
+    /// 次の一手は自分の棚だけ（下の「投稿」と同じ道 `TabRouter.openPost`）
+    private var emptyShelf: some View {
+        VStack(spacing: 0) {
+            EmptyShelfCase()
+                .padding(.top, JPSpace.m)
+            EmptyState(icon: nil, title: L("まだ旅はありません", "No trips yet"), message: Self.explanation(isMine: isMine),
+                       actionTitle: isMine ? Self.startTripTitle : nil,
+                       actionIdentifier: "trips.emptyStart",
+                       action: isMine ? { TabRouter.shared.openPost(.trip) } : nil)
+                .padding(.horizontal, JPSpace.gutter)
+        }
+    }
+
+    private func shelf(_ books: [TripBookshelf.Book]) -> some View {
+        VStack(spacing: 0) {
+            TripBookshelfView(books: books, isMine: isMine) { book in
+                switch book.source {
+                case .posted(let trip):
+                    TripBookView(trip: trip, isPublic: isPublic, isMine: isMine)
+                case .device(let trip):
+                    DeviceTripBookView(trip: trip, name: book.name)
                 }
-                if isMine {
-                    Text(Self.footnote)
-                        .font(JPFont.caption)
-                        .foregroundStyle(WebTheme.text3)
-                        .multilineTextAlignment(.center)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity)
-                        .padding(.horizontal, JPSpace.gutter)
-                        .padding(.top, JPSpace.m)
-                        .accessibilityIdentifier("trips.footnote")
-                }
+            }
+            if isMine {
+                Text(Self.footnote)
+                    .font(JPFont.caption)
+                    .foregroundStyle(WebTheme.text3)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, JPSpace.gutter)
+                    .padding(.top, JPSpace.m)
+                    .accessibilityIdentifier("trips.footnote")
             }
         }
     }
@@ -120,8 +164,24 @@ struct TripBookshelfView<Opened: View>: View {
     @StateObject private var stage = BookStageModel()
     /// 押さえて浮かせている背（2026-11-25 判断・案 3）。**棚は見張らない**（見張るのは背の枠と振動の子だけ）
     @StateObject private var lifter = SpineLifter()
+    /// 年ごとの段（`shelfLines`）の控え。一冊か棚の幅が変わったときだけ並べ直す（2026-12-10 判断・本を開く・閉じる・押さえるたびに
+    /// 全冊を年で分けて並べ替えていた）
+    @State private var lineMemo = DerivedMemo<LinesKey, [TripBookshelf.ShelfLine]>()
 
     private static var space: String { TripBookshelf.coordinateSpace }
+
+    struct LinesKey: Equatable {
+        let books: [TripBookshelf.Book]
+        let width: Double
+    }
+
+    /// 年の見出しと段（`TripBookshelf.lines`）。同じ一冊と幅なら控えから返す
+    static func shelfLines(_ books: [TripBookshelf.Book], width: Double,
+                           memo: DerivedMemo<LinesKey, [TripBookshelf.ShelfLine]>) -> [TripBookshelf.ShelfLine] {
+        memo.value(for: LinesKey(books: books, width: width)) {
+            TripBookshelf.lines(TripBookshelf.shelves(books), rowWidth: TripBookshelf.rowWidth(screen: width))
+        }
+    }
 
     var body: some View {
         // 年の見出しと段を1つの並びにして、見えている所だけ組む（`LazyVStack`）。押せる幅は背の幅＋間（`BookSpineSlot`）で、
@@ -132,7 +192,7 @@ struct TripBookshelfView<Opened: View>: View {
         // 2026-12-09 判断（Mac run 2224）: 一冊を開く `navigationDestination`・表紙と見開きの層・事実取りは、外側の `VStack` に付ける。
         // 根を `LazyVStack` にした回（b2f29fc）で、背を押しても一冊が開かなくなった（変えたのは根の型だけ）。
         // Apple の文書は `navigationDestination` を lazy な入れ物の中に置かないよう求めているので、修飾子は lazy でない入れ物に載せる
-        let lines = TripBookshelf.lines(TripBookshelf.shelves(books), rowWidth: TripBookshelf.rowWidth(screen: Double(width)))
+        let lines = Self.shelfLines(books, width: Double(width), memo: lineMemo)
         VStack(alignment: .leading, spacing: 0) {
             LazyVStack(alignment: .leading, spacing: 0) {
                 ForEach(lines) { line in
@@ -381,7 +441,7 @@ final class ShelfBuildProbe: ObservableObject {
     /// 本棚が出てから2秒のあいだに、主の糸がいちばん長く塞がった ms（`watchStalls`）
     @Published private(set) var stall = 0
     private(set) var built = 0
-    /// 一冊を作るのにかかった ms のいちばん長い1回。`body` の中で書くので知らせない（ほかの値が変わるときに一緒に出る）
+    /// 一冊を作るのにかかった ms のいちばん長い1回（主の糸の外・札 #857）。知らせない（ほかの値が変わるときに一緒に出る）
     private(set) var booksMs = 0
 
     func noteBooks(_ seconds: Double) { booksMs = max(booksMs, Int((seconds * 1000).rounded())) }

@@ -90,7 +90,7 @@ extension TripBookshelf {
 
     /// UI テストの事実取りの1行（`ShelfBuildProbe`）: いま組まれている背の数、組んだ回数の合計、控えに持つ背の絵の数
     /// `stall` は、本棚が出てから2秒のあいだに主の糸がいちばん長く塞がった ms（2026-12-09・Mac run 2236）
-    /// `books` は、棚の一冊を作る（背の県と国を引く）のにかかった ms のいちばん長い1回（主の糸・Mac run 2239）
+    /// `books` は、棚の一冊を作る（背の県と国を引く）のにかかった ms のいちばん長い1回（2026-12-10 から主の糸の外・札 #857・Mac run 2239）
     static func buildProbeLine(alive: Int, built: Int, arts: Int, stall: Int = 0, books: Int = 0) -> String {
         "alive=\(alive);built=\(built);arts=\(arts);stall=\(stall);books=\(books)"
     }

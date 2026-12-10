@@ -221,7 +221,7 @@ final class ProfileTravelRecordTests: XCTestCase {
         let shelf = try source("Features/Trips/TripShelf.swift")
         XCTAssertEqual(shelf.components(separatedBy: "Self.explanation(isMine: isMine)").count - 1, 1,
                        "説明の1行は空の状態だけで出す")
-        let empty = try XCTUnwrap(shelf.range(of: "if books.isEmpty {"))
+        let empty = try XCTUnwrap(shelf.range(of: "if input.isEmpty {"))
         let explanation = try XCTUnwrap(shelf.range(of: "Self.explanation(isMine: isMine)"))
         let shelfView = try XCTUnwrap(shelf.range(of: "TripBookshelfView(books: books, isMine: isMine)"))
         XCTAssertTrue(empty.upperBound < explanation.lowerBound && explanation.upperBound < shelfView.lowerBound,

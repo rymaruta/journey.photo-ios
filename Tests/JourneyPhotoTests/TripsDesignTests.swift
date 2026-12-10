@@ -180,7 +180,9 @@ final class TripsDesignTests: XCTestCase {
             return String(rest[..<(rest.range(of: "\nstruct ")?.lowerBound ?? rest.endIndex)])
         }
         let list = try part("struct TripShelfList")
-        assertInOrder(["if books.isEmpty {", "EmptyState(icon: nil, title:", "} else {", "TripBookshelfView(books: books, isMine: isMine)"],
+        // 一冊はメインの外で作る（札 #857）。作り終えるまでは骨組み、旅が無ければ空の状態
+        assertInOrder(["if input.isEmpty {", "emptyShelf", "} else if let built {", "shelf(built.books)",
+                       "EmptyState(icon: nil, title:", "TripBookshelfView(books: books, isMine: isMine)"],
                       in: list, "0 冊は空の状態の部品（マイページは印なし・2026-11-12）、あれば本棚")
         let bookshelf = try part("struct TripBookshelfView")
         XCTAssertTrue(bookshelf.contains(".accessibilityIdentifier(book.isDevice ? \"trips.deviceBook\" : \"trips.book\")"),

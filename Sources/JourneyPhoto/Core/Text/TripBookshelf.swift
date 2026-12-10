@@ -432,19 +432,31 @@ enum TripBookshelf {
     /// いちばん近い県を探すので、冊数・枚数が増えるほど重い。棚の `body` で毎回引いていたので、一冊を開く・閉じるたびに
     /// マイページが描き直されると（`onDisappear`・`onAppear` で状態を書く）、動きの最中にすべての旅の県を引き直していた。
     /// 同じ旅（`==`）・同じ地名なら前に作った一冊をそのまま返す。棚に無くなった旅は控えから落とす
-    final class BookMemo {
-        private let resolver: PrefectureResolver
+    ///
+    /// 2026-12-10 判断（札 #857）: 棚はこれを**主の糸の外**で呼ぶ（`TripShelfList.makeBooks`）。本棚が出た直後に、一冊を作る
+    /// （県を引く）のに主の糸が 126〜168ms 塞がっていた（Mac run 2242・2243 の `books`）。控えは鍵で守る。
+    /// 役所の点の表（`spineResolver`・同梱の JSON を読む）も、作るときに初めて触る（画面を作るとき＝主の糸で読まない）
+    final class BookMemo: @unchecked Sendable {
+        /// nil なら役所の点の表（`TripBookshelf.spineResolver`）。作るときに初めて読む
+        private let resolver: PrefectureResolver?
+        private let lock = NSLock()
         private var posted: [String: (trip: TripBook.Trip, book: Book)] = [:]
         private var device: [String: (trip: LibraryTrip, name: String?, book: Book)] = [:]
+        private var built = 0
         /// 一冊を作り直した回数（試験）
-        private(set) var builtCount = 0
+        var builtCount: Int { lock.withLock { built } }
 
-        init(resolver: PrefectureResolver = TripBookshelf.spineResolver) {
+        init(resolver: PrefectureResolver? = nil) {
             self.resolver = resolver
         }
 
-        /// 投稿した旅 → 端末の旅の順の一冊（`TripShelfList` の並び）
+        /// 投稿した旅 → 端末の旅の順の一冊（`TripShelfList` の並び）。どの糸から呼んでもよい
         func books(posted trips: [TripBook.Trip], device deviceTrips: [LibraryTrip], names: [String: String]) -> [Book] {
+            lock.withLock { unlockedBooks(posted: trips, device: deviceTrips, names: names) }
+        }
+
+        private func unlockedBooks(posted trips: [TripBook.Trip], device deviceTrips: [LibraryTrip], names: [String: String]) -> [Book] {
+            let resolver = self.resolver ?? TripBookshelf.spineResolver
             var nextPosted: [String: (trip: TripBook.Trip, book: Book)] = [:]
             var nextDevice: [String: (trip: LibraryTrip, name: String?, book: Book)] = [:]
             var made: [Book] = []
@@ -455,7 +467,7 @@ enum TripBookshelf {
                     book = kept.book
                 } else {
                     book = TripBookshelf.book(trip, resolver: resolver)
-                    builtCount += 1
+                    built += 1
                 }
                 nextPosted[trip.id] = (trip, book)
                 made.append(book)
@@ -467,7 +479,7 @@ enum TripBookshelf {
                     book = kept.book
                 } else {
                     book = TripBookshelf.book(trip, name: name, resolver: resolver)
-                    builtCount += 1
+                    built += 1
                 }
                 nextDevice[trip.id] = (trip, name, book)
                 made.append(book)
