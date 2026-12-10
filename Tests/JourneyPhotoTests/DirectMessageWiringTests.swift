@@ -9,9 +9,7 @@ import XCTest
 final class DirectMessageWiringTests: XCTestCase {
 
     private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let text = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/" + path), encoding: .utf8)
+        let text = try AppSources.text("Sources/JourneyPhoto/" + path)
         // 注記（`//`）の中は数えない
         return text.components(separatedBy: "\n")
             .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") && !$0.trimmingCharacters(in: .whitespaces).hasPrefix("///") }

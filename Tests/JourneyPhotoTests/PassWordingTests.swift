@@ -88,9 +88,9 @@ final class PassWordingTests: XCTestCase {
         XCTAssertEqual(TheirTrunkText.ticketTitle("  "), L("乗車券", "Ticket"), "名前が無いのに「この人さん」と呼んだ")
         XCTAssertEqual(TheirTrunkText.ticketTitle(nil), L("乗車券", "Ticket"))
         // 本人の物は「わたしの乗車券」のまま
-        let pick = try String(contentsOf: sourcesRoot.appendingPathComponent("Features/Pass/PassCardPickView.swift"), encoding: .utf8)
+        let pick = try AppSources.text("Sources/JourneyPhoto/Features/Pass/PassCardPickView.swift")
         XCTAssertTrue(pick.contains(#".navigationTitle(L("わたしの乗車券", "My ticket"))"#))
-        let view = try String(contentsOf: sourcesRoot.appendingPathComponent("Features/Trunk/TheirTrunkView.swift"), encoding: .utf8)
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Trunk/TheirTrunkView.swift")
         XCTAssertTrue(view.contains(".navigationTitle(TheirTrunkText.ticketTitle(theirs.name))"), "人の乗車券の画面の題")
     }
 
@@ -114,7 +114,7 @@ final class PassWordingTests: XCTestCase {
         // 合計なら入るが、等分すると入らない幅（例: 230 と 160 を 408 に）は縦に積む
         XCTAssertFalse(ActionTilesLayout.fitsInOneRow(ideals: [230, 160], available: 408, spacing: JPSpace.xs, minScale: 1))
         XCTAssertTrue(ActionTilesLayout.fitsInOneRow(ideals: [150, 190], available: 408, spacing: JPSpace.xs, minScale: 1))
-        let viewer = try String(contentsOf: sourcesRoot.appendingPathComponent("Features/Pass/PassViewerView.swift"), encoding: .utf8)
+        let viewer = try AppSources.text("Sources/JourneyPhoto/Features/Pass/PassViewerView.swift")
         XCTAssertTrue(viewer.contains("ActionTilesLayout(spacing: JPSpace.xs, scale: 1) { actionButtons(content, thanked: thanked) }"))
         XCTAssertFalse(viewer.contains("HStack(spacing: JPSpace.xs) { actionButtons"), "合計で横を選ぶ並びに戻った")
     }

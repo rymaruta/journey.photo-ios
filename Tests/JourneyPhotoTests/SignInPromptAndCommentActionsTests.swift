@@ -34,10 +34,7 @@ final class SignInPromptTests: XCTestCase {
 final class SignInAskSignUpTests: XCTestCase {
 
     private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let text = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/" + path),
-                              encoding: .utf8)
+        let text = try AppSources.text("Sources/JourneyPhoto/" + path)
         return text.components(separatedBy: "\n")
             .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
             .joined(separator: "\n")
@@ -155,9 +152,7 @@ final class SignInAskSignUpTests: XCTestCase {
 
     /// 確かめ役の指摘 3: フォロー一覧の注記を実際の形（`ScrollView` の中の `LazyVStack`）に合わせる
     func testFollowListNoteMatchesLayout() throws {
-        let raw = try String(contentsOf: URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/JourneyPhoto/Features/Profile/FollowListView.swift"), encoding: .utf8)
+        let raw = try AppSources.text("Sources/JourneyPhoto/Features/Profile/FollowListView.swift")
         let prompt = raw.components(separatedBy: "private var signInPrompt: some View {").last?
             .components(separatedBy: "/// 札ごとの中身").first ?? ""
         XCTAssertTrue(prompt.contains("`ScrollView` の中の `LazyVStack`"), "注記が実際の形と合っていない")
@@ -283,10 +278,7 @@ final class CommentReportNoteTests: XCTestCase {
 final class UsabilityWiringTests: XCTestCase {
 
     private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let text = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/" + path),
-                              encoding: .utf8)
+        let text = try AppSources.text("Sources/JourneyPhoto/" + path)
         return text.components(separatedBy: "\n")
             .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
             .joined(separator: "\n")

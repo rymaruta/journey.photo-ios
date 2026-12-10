@@ -8,12 +8,6 @@ import XCTest
 @MainActor  // 画面とメインアクタの物を試す（2026-11-25 Swift 6）
 final class PlaybackScrollLoadTests: XCTestCase {
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
-    }
-
     private let url = URL(fileURLWithPath: "/nonexistent/perf-a.m4a")
 
     // `tearDown` は XCTestCase のとおりアクタに属さない。XCTest はメインスレッドで呼ぶ（2026-11-25 Swift 6）
@@ -59,7 +53,7 @@ final class PlaybackScrollLoadTests: XCTestCase {
 
     /// 進みの線の `TimelineView` が上の計算で止まること（計算だけあって画面が使っていない、を防ぐ）
     func testBgmRingUsesTheVisibilityToPause() async throws {
-        let view = try source("Sources/JourneyPhoto/Features/Profile/ProfileBgmLine.swift")
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Profile/ProfileBgmLine.swift")
         XCTAssertTrue(view.contains("paused: Self.progressTicksPerSecond(playing: true, appeared: appeared,"),
                       "進みの線の時計が見えているかで止まらない")
         XCTAssertTrue(view.contains(".onAppear { appeared = true }"))
@@ -122,12 +116,12 @@ final class PlaybackScrollLoadTests: XCTestCase {
         XCTAssertEqual(spot.record(CGRect(x: 0, y: 0, width: 393, height: 52), height: height), 52)
 
         for page in ["MyPageView", "UserProfileView"] {
-            let text = try source("Sources/JourneyPhoto/Features/Profile/\(page).swift")
+            let text = try AppSources.text("Sources/JourneyPhoto/Features/Profile/\(page).swift")
             XCTAssertFalse(text.contains("tabRowMinY"), "\(page) が札の行の上端を見張る値に置いている")
             XCTAssertTrue(text.contains("if let height = tabRow.record(frame, height: tabRowHeight) { tabRowHeight = height }"),
                           "\(page) が札の行の位置を箱に控えていない")
         }
-        let pager = try source("Sources/JourneyPhoto/Features/Profile/ProfileTabPager.swift")
+        let pager = try AppSources.text("Sources/JourneyPhoto/Features/Profile/ProfileTabPager.swift")
         XCTAssertTrue(pager.contains("final class ProfileTabRowSpot {"), "箱を見張る形（ObservableObject）にしている")
         XCTAssertTrue(pager.contains("var rowOverflow: () -> CGFloat"), "はみ出しを値で受けている（呼ぶ側が毎フレーム書くことになる）")
     }

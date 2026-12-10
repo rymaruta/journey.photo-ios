@@ -48,7 +48,7 @@ final class CompositionAIExampleTests: XCTestCase {
     /// 足した4枚（goldenSpiral・thirdsDiagonals・dynamicSymmetry・triangle）を外すとここで落ちる
     func testEveryCompositionHasAnExamplePhotoOrAReason() throws {
         let ledger = try JSONDecoder().decode(ReviewLedger.self,
-                                              from: Data(contentsOf: root.appendingPathComponent("docs/composition-ai-review.json")))
+                                              from: AppSources.data("docs/composition-ai-review.json"))
         let assets = root.appendingPathComponent("Sources/JourneyPhoto/Assets.xcassets")
         for kind in CompositionKind.allCases {
             let file = assets.appendingPathComponent("composition-ai-\(kind.rawValue).imageset/composition-ai-\(kind.rawValue).jpg")
@@ -71,7 +71,7 @@ final class CompositionAIExampleTests: XCTestCase {
     /// 2026-10-15: 残りの21枚も写真にしたので、AI の絵（source: individual）を戻すとここで落ちる
     func testAllExamplesArePhotosWithSourcesAndAreNotLabeledAI() throws {
         let ledger = try JSONDecoder().decode(ReviewLedger.self,
-                                              from: Data(contentsOf: root.appendingPathComponent("docs/composition-ai-review.json")))
+                                              from: AppSources.data("docs/composition-ai-review.json"))
         for (kind, entry) in ledger.accepted {
             XCTAssertEqual(entry.source, "photo", "\(kind) が実写真ではない（AI の絵は入れない）")
         }

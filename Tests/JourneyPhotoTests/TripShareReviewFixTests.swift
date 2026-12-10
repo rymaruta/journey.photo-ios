@@ -71,12 +71,10 @@ final class TripShareReviewFixTests: XCTestCase {
 
     /// 共有の画面の文字に、中黒の区切りを書いていない（画面は Linux で描けないので、書いてあるもので見る）
     func testTripShareSourcesHaveNoMiddleDotSeparator() throws {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("Sources/JourneyPhoto")
         let files = ["Features/Trips/TripShareViews.swift", "Core/Text/TripShareText.swift"]
         var bad: [String] = []
         for f in files {
-            let lines = try String(contentsOf: root.appendingPathComponent(f), encoding: .utf8).components(separatedBy: "\n")
+            let lines = try AppSources.text("Sources/JourneyPhoto/" + f).components(separatedBy: "\n")
             for (i, line) in lines.enumerated() {
                 let code = line.components(separatedBy: "//").first ?? line
                 // 文字列の中の「 · 」「·」「 ・ 」（区切り）。注記の中は見ない

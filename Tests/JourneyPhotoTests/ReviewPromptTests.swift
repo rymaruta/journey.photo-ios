@@ -107,14 +107,12 @@ final class ReviewPromptTests: XCTestCase {
 
     /// 投稿が全部上がった回・評価のお願いを `RootView` が受けていること（画面は模型で動かせないので書いてあることを見る）
     func testUploadAndRootViewAreWired() async throws {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("Sources/JourneyPhoto")
-        let upload = try String(contentsOf: root.appendingPathComponent("Features/Upload/UploadViewModel.swift"), encoding: .utf8)
+        let upload = try AppSources.text("Sources/JourneyPhoto/Features/Upload/UploadViewModel.swift")
         // 2026-10-11: 同じ `if didPostAll {` の中で、通知の説明の合図（`PushPrimerStore`）の後に数える
         let posted = upload.range(of: "if didPostAll {").map { String(upload[$0.upperBound...].prefix(600)) } ?? ""
         XCTAssertTrue(posted.contains("ReviewPromptStore.shared.noteHappyMoment()"),
                       "投稿が全部上がった回を数えていない")
-        let view = try String(contentsOf: root.appendingPathComponent("App/RootView.swift"), encoding: .utf8)
+        let view = try AppSources.text("Sources/JourneyPhoto/App/RootView.swift")
         XCTAssertTrue(view.contains("tabsWithReviewPrompt"), "評価のお願いの合図を受けていない")
         XCTAssertTrue(view.contains("requestReview()"), "OS に評価のお願いを頼んでいない")
         XCTAssertTrue(view.contains("reviewPrompt.consume()"), "頼んだことを覚えていない（同じ版で何度も頼む）")

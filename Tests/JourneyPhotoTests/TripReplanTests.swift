@@ -321,9 +321,7 @@ final class TripReplanTests: XCTestCase {
 
     /// 画面の作り: 案は日程の所に出し、「この案にする」まで `days` を書き換えない。置き換えは自動保存（rev・409）に乗る
     func testDetailViewWiresProposalBeforeReplacing() throws {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let detail = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Features/Trips/TripPlanDetailView.swift"),
-                                encoding: .utf8)
+        let detail = try AppSources.text("Sources/JourneyPhoto/Features/Trips/TripPlanDetailView.swift")
         let start = try XCTUnwrap(detail.range(of: "private func startReplan("))
         let accept = try XCTUnwrap(detail.range(of: "private func acceptReplan()"))
         let body = String(detail[start.lowerBound..<accept.lowerBound])
@@ -332,8 +330,7 @@ final class TripReplanTests: XCTestCase {
         XCTAssertTrue(body.contains("TripReplan.refusesTypedOffMain(request)"), "打った条件は呼ぶ前に断る")
         XCTAssertTrue(body.contains("countAfter: true"), "端末の AI は案を出す直前に数える")
         XCTAssertTrue(detail.contains("patch.rev = plan.share?.rev"), "共有したプランは版を添えて送る")
-        let card = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Features/Trips/AI/TripAICard.swift"),
-                              encoding: .utf8)
+        let card = try AppSources.text("Sources/JourneyPhoto/Features/Trips/AI/TripAICard.swift")
         XCTAssertFalse(card.contains("tripAI.tweak"), "押すだけの直しは組み直しの列の1つにまとめた（入口を2つにしない）")
         XCTAssertFalse(card.contains("tripAI.undo"), "「元に戻す」は組み直しの列に1つだけ")
         // 画面を閉じたら組み直しを取り消す
@@ -342,8 +339,7 @@ final class TripReplanTests: XCTestCase {
         // 帯を2本重ねない・組み直している間は「この案にする」を止める
         XCTAssertTrue(detail.contains("showsBand: replanNotice == nil && replanWorking == nil"))
         XCTAssertTrue(detail.contains("TripReplanActions(working: replanWorking != nil"))
-        let views = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Features/Trips/AI/TripReplanViews.swift"),
-                               encoding: .utf8)
+        let views = try AppSources.text("Sources/JourneyPhoto/Features/Trips/AI/TripReplanViews.swift")
         let actions = try XCTUnwrap(views.range(of: "struct TripReplanActions"))
         let actionBody = String(views[actions.lowerBound...])
         XCTAssertTrue(actionBody.contains("L(\"今のままにする\""), "案の側は「今のままにする」（置き換えたあとの「元に戻す」と分ける）")

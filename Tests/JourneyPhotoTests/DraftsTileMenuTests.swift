@@ -194,8 +194,7 @@ final class DraftsTileMenuTests: XCTestCase {
         XCTAssertTrue(list.contains(".draftDialogs(confirmDelete:"))
         XCTAssertFalse(list.contains("library.hide("), "一覧が削除の流れを別に持っている")
 
-        let shots = try String(contentsOf: Self.root.appendingPathComponent("UITests/JourneyPhotoUITests/ScreenshotTests.swift"),
-                               encoding: .utf8)
+        let shots = try AppSources.text("UITests/JourneyPhotoUITests/ScreenshotTests.swift")
         XCTAssertTrue(shots.contains("107a2-マイページ（下書きの枠を長押し）"), "長押しのメニューの画面写真が無い")
     }
 
@@ -249,12 +248,7 @@ final class DraftsTileMenuTests: XCTestCase {
 
     // MARK: - 道具
 
-    private static var root: URL {
-        URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-    }
-
     private func source(_ path: String) throws -> String {
-        try String(contentsOf: Self.root.appendingPathComponent("Sources/JourneyPhoto/\(path)"), encoding: .utf8)
+        try AppSources.text("Sources/JourneyPhoto/\(path)")
     }
 }

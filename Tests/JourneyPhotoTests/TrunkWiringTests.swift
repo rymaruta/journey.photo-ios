@@ -9,26 +9,18 @@ final class TrunkWiringTests: XCTestCase {
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     }
 
-    private func source(_ path: String) throws -> String {
-        let text = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/" + path), encoding: .utf8)
-        // 注記（`//`・`///`）の中は数えない
-        return text.components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
-    }
-
     private func trunkFiles() throws -> [(String, String)] {
         let dir = root.appendingPathComponent("Sources/JourneyPhoto/Features/Trunk")
         let names = try FileManager.default.contentsOfDirectory(atPath: dir.path).filter { $0.hasSuffix(".swift") }.sorted()
         XCTAssertGreaterThanOrEqual(names.count, 8)
-        return try names.map { ($0, try source("Features/Trunk/" + $0)) }
+        return try names.map { ($0, try AppSources.code("Sources/JourneyPhoto/Features/Trunk/" + $0)) }
     }
 
     /// 持っていない部品の影は白 10% 前後の一色の影絵（2026-10-17 owner。板の黒 35% は #121212 の札で見えない）。
     /// 立体の正面の絵は、吊るす部品を部品ごとの高さ（`TrunkFaces.frontLift`）で上げる（#305 の見直し）。
     /// 数式のテスト（`TrunkPartsFitTests`）は `TrunkFaces` だけを見るので、絵がそれを使っているかはここで見る
     func testFrontFaceUsesPerPartLift() throws {
-        let box = try source("Features/Trunk/TrunkBoxView.swift")
+        let box = try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkBoxView.swift")
         XCTAssertTrue(box.contains("placed(p, dy: -TrunkFaces.frontLift(p))"), "立体の正面の吊るす部品が錠前にかかる高さで描かれる")
     }
 
@@ -36,7 +28,7 @@ final class TrunkWiringTests: XCTestCase {
     /// どれが大事か読めなかった。2026-11-23（札 #711）: 上は付けた姿が見える小さいトランクと集めた数1つ、
     /// 硬貨は下の帯（2026-11-29 札 #763: かけらはやめた）
     func testPartsBoxLeadsWithTrunkAndCollectedCount() throws {
-        let box = try source("Features/Trunk/TrunkPartsBoxView.swift")
+        let box = try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkPartsBoxView.swift")
         let start = try XCTUnwrap(box.range(of: "private func preview("))
         let end = try XCTUnwrap(box.range(of: "private func tabs("))
         let preview = String(box[start.lowerBound..<end.lowerBound])
@@ -53,7 +45,7 @@ final class TrunkWiringTests: XCTestCase {
     func testMissingPartShadowIsFaintWhite() throws {
         XCTAssertGreaterThanOrEqual(TrunkPartsBoxText.missingShadowOpacity, 0.08)
         XCTAssertLessThanOrEqual(TrunkPartsBoxText.missingShadowOpacity, 0.12)
-        let box = try source("Features/Trunk/TrunkPartsBoxView.swift")
+        let box = try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkPartsBoxView.swift")
         XCTAssertTrue(box.contains("Color.white.opacity(TrunkPartsBoxText.missingShadowOpacity)"), "影が白の影絵でない")
         XCTAssertTrue(box.contains(".mask { TrunkPartView(part: part, shadow: false) }"), "形の影絵でなく色・質感が出る")
         var masks = 0
@@ -76,7 +68,7 @@ final class TrunkWiringTests: XCTestCase {
     /// 自分の手で貼る画面: 運んで離した送信も committer の予定に入れる（「保存せずに閉じる」で取り消せる）。
     /// 閉じたら「ひとつ戻す」への積み（`onSaved`）を外して画面を抱え込まない
     func testStickSendsThroughTheCommitter() throws {
-        let stick = try source("Features/Trunk/TrunkStickView.swift")
+        let stick = try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkStickView.swift")
         XCTAssertFalse(stick.contains("places.commit("), "予定の外で送っている（保存せずに閉じても取り消せない）")
         XCTAssertTrue(stick.contains("places.schedule(id, delay: 0) { outcome, closed in"))
         XCTAssertTrue(stick.contains("places.onSaved = nil"), "閉じても onSaved が画面を抱え込む")
@@ -84,7 +76,7 @@ final class TrunkWiringTests: XCTestCase {
 
     /// 入口はマイページの旅の記録の札（名前の付いた行・画面写真の試験が押す）
     func testEntryFromMyPage() throws {
-        let page = try source("Features/Profile/MyPageView.swift")
+        let page = try AppSources.code("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
         // 2026-11-23（札 #709）: 行は `MyPageTrunkRow`（数と件数バッジを見張るのはこの行の中だけ）
         XCTAssertTrue(page.contains("MyPageTrunkRow(ownerName: model.profile?.name)"))
         XCTAssertTrue(page.contains("TrunkView(ownerName: ownerName)"))
@@ -93,10 +85,10 @@ final class TrunkWiringTests: XCTestCase {
 
     /// 投稿が全部上がった所でラベルを渡し、`RootView` がほかの画面が閉じてから出す
     func testArrivalIsPresentedAfterPosting() throws {
-        let upload = try source("Features/Upload/UploadViewModel.swift")
+        let upload = try AppSources.code("Sources/JourneyPhoto/Features/Upload/UploadViewModel.swift")
         XCTAssertTrue(upload.contains("TrunkArrivals.shared.deliver("), "投稿の成功で届いたラベルを渡していない")
         XCTAssertTrue(upload.contains("outcome.label = saved.label"))
-        let rootView = try source("App/RootView.swift")
+        let rootView = try AppSources.code("Sources/JourneyPhoto/App/RootView.swift")
         XCTAssertTrue(rootView.contains("}) { batch in LabelArrivedView(batch: batch) }"))
         XCTAssertTrue(rootView.contains("tabsWithTrunkArrival"), "届いた画面の修飾子が繋がっていない")
         XCTAssertTrue(rootView.contains("toasts.show(notice.text, kind: .info)"), "いっぱいのときの一言が無い")
@@ -114,7 +106,7 @@ final class TrunkWiringTests: XCTestCase {
         XCTAssertTrue(arrivals.claimPreviewOffer())
         XCTAssertFalse(arrivals.claimPreviewOffer(), "2回目も出してよいと答えた")
         XCTAssertTrue(arrivals.previewOffered)
-        let rootView = try source("App/RootView.swift")
+        let rootView = try AppSources.code("Sources/JourneyPhoto/App/RootView.swift")
         XCTAssertTrue(rootView.contains("guard PreviewSession.opensTrunkArrived, !trunkArrivals.previewOffered else { return }"),
                       "見本を出したあとも .task の走り直しで待ち始める")
         XCTAssertTrue(rootView.contains(", trunkArrivals.claimPreviewOffer() else { return }"),
@@ -124,7 +116,7 @@ final class TrunkWiringTests: XCTestCase {
     /// 🔴 画面写真の試験でトランクへ行く道（2026-10-21）: マイページの見出しが後から読み込まれてタブの列が動くので、
     /// 「旅の記録」は位置が止まってから押し、選ばれたかを確かめて押し直す（`testCapturesTrunkOpen` の空振り）
     func testScreenshotsSelectTheTripsTabRobustly() throws {
-        let shots = try String(contentsOf: root.appendingPathComponent("UITests/JourneyPhotoUITests/ScreenshotTests.swift"), encoding: .utf8)
+        let shots = try AppSources.text("UITests/JourneyPhotoUITests/ScreenshotTests.swift")
         guard let start = shots.range(of: "private func openTrunk(_ app: XCUIApplication) -> Bool {"),
               let end = shots.range(of: "\n    }\n", range: start.upperBound..<shots.endIndex) else {
             return XCTFail("openTrunk が無い")
@@ -137,11 +129,11 @@ final class TrunkWiringTests: XCTestCase {
 
     /// 窓口は `TrunkService` 1つで、`AppEnvironment` が組む
     func testServiceIsWired() throws {
-        let env = try source("App/AppEnvironment.swift")
+        let env = try AppSources.code("Sources/JourneyPhoto/App/AppEnvironment.swift")
         XCTAssertTrue(env.contains("self.trunk = TrunkService(api: api)"))
         for path in ["Features/Trunk/TrunkView.swift", "Features/Trunk/LabelArrivedView.swift"] {
             // 見ている人も渡す（硬貨の知らせを自分の人のものだけ受ける・2026-10-18）
-            XCTAssertTrue(try source(path).contains("model.bind(environment.trunk, userId: auth.userId)"), path)
+            XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/" + path).contains("model.bind(environment.trunk, userId: auth.userId)"), path)
         }
     }
 
@@ -158,31 +150,31 @@ final class TrunkWiringTests: XCTestCase {
                 }
             }
         }
-        let pocket = try source("Features/Trunk/TrunkPocketView.swift")
+        let pocket = try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkPocketView.swift")
         XCTAssertTrue(pocket.contains("kind: .danger"), "削除が危険の字になっていない")
         XCTAssertTrue(pocket.contains(".confirmationDialog("), "削除を確かめていない")
     }
 
     /// 真鍮は黒い地の上だけ（写真の上に置く画面は無い）・押せるものは 44pt
     func testTapTargets() throws {
-        let parts = try source("Features/Trunk/TrunkParts.swift")
+        let parts = try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkParts.swift")
         XCTAssertTrue(parts.contains(".frame(minHeight: 52)"), "札の行が 52 でない")
         // 好きなデザインで作る・届いた画面の閉じるは `SheetCloseButton(onContent: true)`（当たり 44pt・2026-11-13 #187）
         for path in ["Features/Trunk/TrunkCustomView.swift", "Features/Trunk/LabelArrivedView.swift"] {
-            XCTAssertTrue(try source(path).contains("SheetCloseButton(onContent: true)"), "\(path) の閉じるがシートの「閉じる」でない")
+            XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/" + path).contains("SheetCloseButton(onContent: true)"), "\(path) の閉じるがシートの「閉じる」でない")
         }
-        XCTAssertTrue(try source("Features/Common/SheetCloseButton.swift").contains("minHeight: WebTheme.minTapTarget"),
+        XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/Features/Common/SheetCloseButton.swift").contains("minHeight: WebTheme.minTapTarget"),
                       "シートの「閉じる」が 44pt でない")
-        XCTAssertTrue(try source("Features/Trunk/TrunkSpinViewer.swift").contains("WebTheme.minTapTarget"),
+        XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkSpinViewer.swift").contains("WebTheme.minTapTarget"),
                       "TrunkSpinViewer の閉じるが 44pt でない")
     }
 
     /// 手に取って回す: メダルと同じ仕組みに箱の形を足し、表に胴の絵を貼る
     func testSpinUsesTheMedalViewer() throws {
-        let medal = try source("Features/Profile/MedalViewerView.swift")
+        let medal = try AppSources.code("Sources/JourneyPhoto/Features/Profile/MedalViewerView.swift")
         XCTAssertTrue(medal.contains("case box(aspect: Double, depth: Double, corner: Double, handle: SpinRGB, stitched: Bool)"))
         XCTAssertTrue(medal.contains("addHandle(aspect: aspect, depth: depth, color: handle, stitched: stitched)"))
-        let spin = try source("Features/Trunk/TrunkSpinViewer.swift")
+        let spin = try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkSpinViewer.swift")
         XCTAssertTrue(spin.contains("MedalCoinView(textures: textures"))
         XCTAssertTrue(spin.contains("TrunkBoxView(model: model, posts: posts, stuck: stuck, ownerName: ownerName, bodyOnly: true,\n                                        hangsOnFront: true, parts: parts, wrinkles: wrinkles, tagPicks: tagPicks))"),
                       "回す画面の表に付けた部品とよれ・吊るす物が出ない（2026-10-17 次の版・#305）")
@@ -194,16 +186,16 @@ final class TrunkWiringTests: XCTestCase {
 
     /// 4つの状態（読み込み中・空・失敗・圏外）を出し分ける
     func testFourStates() throws {
-        let main = try source("Features/Trunk/TrunkView.swift")
+        let main = try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkView.swift")
         for id in ["trunk.loading", "trunk.failed", "trunk.offline", "trunk.empty"] {
             XCTAssertTrue(main.contains("\"\(id)\""), "\(id) が無い")
         }
-        XCTAssertTrue(try source("Features/Trunk/TrunkPocketView.swift").contains("trunk.pocket.empty"))
+        XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkPocketView.swift").contains("trunk.pocket.empty"))
     }
 
     /// 画面写真の見本の鍵は Debug だけ（Release では必ず効かない）
     func testPreviewKeysAreDebugOnly() throws {
-        let preview = try source("Core/Auth/PreviewSession.swift")
+        let preview = try AppSources.code("Sources/JourneyPhoto/Core/Auth/PreviewSession.swift")
         XCTAssertTrue(preview.contains("static let trunkSampleKey = \"JPPreviewTrunk\""))
         XCTAssertTrue(preview.contains("static let trunkArrivedKey = \"JPPreviewTrunkArrived\""))
         XCTAssertNil(PreviewSession.trunkSample, "テストでは見本が効いていない")
@@ -213,7 +205,7 @@ final class TrunkWiringTests: XCTestCase {
         // ふたを開けた画面写真の会員証（2026-10-18）: 見本のサポーターの番号も Debug だけ・入っている本人だけ
         XCTAssertTrue(preview.contains("static let supporterKey = \"JPPreviewSupporter\""))
         XCTAssertNil(PreviewSession.supporter)
-        let shots = try String(contentsOf: root.appendingPathComponent("UITests/JourneyPhotoUITests/ScreenshotTests.swift"), encoding: .utf8)
+        let shots = try AppSources.text("UITests/JourneyPhotoUITests/ScreenshotTests.swift")
         XCTAssertTrue(shots.contains("\"-JPPreviewPro\", \"YES\", \"-JPPreviewSupporter\", \"7\""),
                       "ふたを開けた画面写真に会員証が出ない（見本の利用者の公開プロフィールに番号が無い）")
     }
@@ -222,15 +214,15 @@ final class TrunkWiringTests: XCTestCase {
     /// 画面の組みは Linux で描けないので書き方で見る（振る舞いは Mac の画面写真）
     func testToastPlacement() throws {
         for path in ["Features/Trunk/TrunkView.swift", "Features/Trunk/TrunkPocketView.swift"] {
-            XCTAssertFalse(try source(path).contains("ToastOverlay()"), "\(path) で知らせが二重に出る")
+            XCTAssertFalse(try AppSources.code("Sources/JourneyPhoto/" + path).contains("ToastOverlay()"), "\(path) で知らせが二重に出る")
         }
-        XCTAssertTrue(try source("Features/Trunk/LabelArrivedView.swift").contains(".overlay(alignment: .top) { ToastOverlay() }"),
+        XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/Features/Trunk/LabelArrivedView.swift").contains(".overlay(alignment: .top) { ToastOverlay() }"),
                       "届いた画面の上で知らせが隠れる")
     }
 
     /// 評価のお願いの判断の最中は届いた画面を待たせる配線（`reviewDeciding`）と、残った束の出し直し
     func testReviewDecidingIsWired() throws {
-        let root = try source("App/RootView.swift")
+        let root = try AppSources.code("Sources/JourneyPhoto/App/RootView.swift")
         XCTAssertTrue(root.contains("reviewDeciding = true\n            defer { reviewDeciding = false }"),
                       "評価のお願いの判断の最中を印にしていない")
         XCTAssertTrue(root.contains("pushPrimerShowing: showPushPrimer, reviewDeciding: reviewDeciding,"),
@@ -243,13 +235,13 @@ final class TrunkWiringTests: XCTestCase {
         // 2026-11-12: 知らせに「取り消す」を添える（`consumeArrivalUndo`）
         XCTAssertTrue(root.contains("if trunkArrivals.consumeStuckFromArrival() {\n                    toasts.show(notice, undo:"),
                       "届いた画面で貼った知らせを閉じ切ってから出していない")
-        let arrived = try source("Features/Trunk/LabelArrivedView.swift")
+        let arrived = try AppSources.code("Sources/JourneyPhoto/Features/Trunk/LabelArrivedView.swift")
         XCTAssertFalse(arrived.contains("toasts.show(L(\"トランクに貼りました\""), "届いた画面の上でも知らせを出している（2つ見える）")
     }
 
     /// マイページの入口は口が読めたときだけ出す配線
     func testMyPageEntryIsGated() throws {
-        let page = try source("Features/Profile/MyPageView.swift")
+        let page = try AppSources.code("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
         // 荷札の列（札 #714）: トランクの札は `TripTool.shown` が口の有無で出し分ける
         XCTAssertTrue(page.contains("ForEach(TripTool.shown(trunkAvailable: trunkAvailability.isAvailable)) { tool in"),
                       "口が無いのに入口を出している")
@@ -260,7 +252,7 @@ final class TrunkWiringTests: XCTestCase {
         XCTAssertTrue(TripTool.shown(trunkAvailable: true).contains(.trunk))
         XCTAssertTrue(page.contains("await trunkAvailability.refresh(userId: auth.userId, service: environment.trunk)"))
         XCTAssertTrue(page.contains("service: environment.trunk, force: true)"), "前面に戻ったときに確かめ直していない")
-        let edit = try source("Features/Profile/EditPhotoView.swift")
+        let edit = try AppSources.code("Sources/JourneyPhoto/Features/Profile/EditPhotoView.swift")
         XCTAssertTrue(edit.contains("if patch.published == true {\n                TrunkArrivals.shared.deliver(dealt,"),
                       "下書きを公開しても届いた画面を出さない")
     }
@@ -298,7 +290,7 @@ final class TrunkWiringTests: XCTestCase {
     /// 次の版（2026-10-17）: トランクの画面に「ラベルを貼る」「部品箱」「カプセルの機械（硬貨の数）」の入口があり、
     /// 部品はトランクの絵と回す画面に映る。画面写真の試験が各画面を1枚ずつ撮る
     func testNextVersionEntriesAndScreenshots() throws {
-        let main = try source("Features/Trunk/TrunkView.swift")
+        let main = try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkView.swift")
         // 2026-11-23（札 #711）: 入口は大きいボタンと4つのカード。目印は今までの行の名前のまま（`TrunkHome.identifier`）
         XCTAssertEqual(TrunkHome.identifier(TrunkHomeTile.stick), "trunk.stick.open")
         XCTAssertEqual(TrunkHome.identifier(TrunkHomeTile.parts), "trunk.partsBox")
@@ -308,16 +300,16 @@ final class TrunkWiringTests: XCTestCase {
         let coins = TrunkSample.state(isPro: false, coins: 3)
         XCTAssertEqual(TrunkHome.tileValue(.gacha, state: coins), "硬貨3枚", "入口に硬貨の数が無い")
         XCTAssertTrue(main.contains("parts: state.equipped"), "トランクの絵に付けた部品を渡していない")
-        let shots = try String(contentsOf: root.appendingPathComponent("UITests/JourneyPhotoUITests/ScreenshotTests.swift"), encoding: .utf8)
+        let shots = try AppSources.text("UITests/JourneyPhotoUITests/ScreenshotTests.swift")
         for name in ["97-ラベルを貼る", "98-カプセルの機械", "98a-カプセルを開けた", "98b-中身と確率", "99-部品箱", "99a-部品を付けた",
                      "98c-カプセルの機械（硬貨がありません）"] {
             XCTAssertTrue(shots.contains("\"\(name)\""), "画面写真 \(name) が無い")
         }
         // 触覚（貼る・目盛り・落ちる）と「視差効果を減らす」
-        let stick = try source("Features/Trunk/TrunkStickView.swift")
+        let stick = try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkStickView.swift")
         XCTAssertTrue(stick.contains(".sensoryFeedback(.impact(weight: .medium), trigger: stickTicks)"))
         XCTAssertTrue(stick.contains("guard !reduceMotion else { return }"), "貼る弾みを「視差効果を減らす」で止めていない")
-        let gacha = try source("Features/Trunk/TrunkGachaView.swift")
+        let gacha = try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkGachaView.swift")
         XCTAssertTrue(gacha.contains(".sensoryFeedback(.selection, trigger: ticks)"), "ハンドルの目盛りに触覚が無い")
         XCTAssertTrue(gacha.contains(".sensoryFeedback(.impact(weight: .heavy), trigger: drops)"), "カプセルが落ちたときに触覚が無い")
         XCTAssertTrue(gacha.contains("TrunkGachaOddsView()"), "中身と確率への入口が無い")
@@ -329,7 +321,7 @@ final class TrunkWiringTests: XCTestCase {
     /// 回して間もなく閉じても保存する。送れなければ閉じずに「もう一度」「保存せずに閉じる」を聞く
     /// （送る順序・数え方は `TrunkPlaceCommitterTests` が振る舞いで見る）
     func testStickScreenFlushesOnClose() throws {
-        let stick = try source("Features/Trunk/TrunkStickView.swift")
+        let stick = try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkStickView.swift")
         XCTAssertTrue(stick.contains("let ok = await places.flush()"), "「完了」が溜まった置き場を送らずに閉じる")
         XCTAssertTrue(stick.contains("if ok { dismiss() } else { showSaveFailed = true }"), "送れなかったのに閉じる・出る道が無い")
         XCTAssertTrue(stick.contains("Button(L(\"保存せずに閉じる\", \"Close without saving\"))"))
@@ -345,7 +337,7 @@ final class TrunkWiringTests: XCTestCase {
         XCTAssertTrue(stick.contains("guard !rotatedDuringDrag else {"), "2本指のあとの離しで選び直す")
         XCTAssertTrue(stick.contains("guard outcome == .saved else { return }"), "断られたのに、運んだよれ・音が付く")
         XCTAssertTrue(stick.contains("guard !closed else { return }"), "閉じた先の画面で音・触覚が出る")
-        let committer = try source("Features/Trunk/TrunkPlaceCommitter.swift")
+        let committer = try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkPlaceCommitter.swift")
         XCTAssertTrue(committer.contains("guard !Task.isCancelled else { return }\n            switch outcome {\n            case .busy? where attempt < 5:"),
                       "取り消したあとに予定を作り直す")
     }
@@ -353,17 +345,17 @@ final class TrunkWiringTests: XCTestCase {
     /// よれ（貼り直した紙）は貼る画面だけでなく、トランクを描くどの画面にも同じく出す（画面ごとに見た目を割らない）
     func testWrinklesReachEveryTrunk() throws {
         for path in ["Features/Trunk/TrunkView.swift", "Features/Trunk/TrunkPartsBoxView.swift"] {
-            XCTAssertTrue(try source(path).contains("wrinkles: TrunkWrinkles(userId: auth.userId).strengths"), "\(path) によれが無い")
+            XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/" + path).contains("wrinkles: TrunkWrinkles(userId: auth.userId).strengths"), "\(path) によれが無い")
         }
-        XCTAssertTrue(try source("Features/Trunk/TrunkStickView.swift").contains("wrinkles: wrinkles, pop: pop"))
-        XCTAssertTrue(try source("Features/Trunk/TrunkBoxView.swift").contains("parts: parts, wrinkles: wrinkles,\n                     tagsFrom: tagsFrom, tagPicks: tagPicks)"),
+        XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkStickView.swift").contains("wrinkles: wrinkles, pop: pop"))
+        XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkBoxView.swift").contains("parts: parts, wrinkles: wrinkles,\n                     tagsFrom: tagsFrom, tagPicks: tagPicks)"),
                       "TrunkFigure がよれを箱に渡していない")
     }
 
     /// 札 #605: よれの折れ目は紙の上・刷りの字と絵の下に描き、濃さは `TrunkPlacement` の決まりから取る
     /// （前は字と絵の上に白 0.40・黒 0.24 の線を重ね、「月崎」の切符で描画が壊れたように見えた）
     func testCreasesSitUnderInkAndUseFaintAlpha() throws {
-        let label = try source("Features/Trunk/TrunkLabelView.swift")
+        let label = try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkLabelView.swift")
         let crease = try XCTUnwrap(label.range(of: "if wrinkle > 0 { creases.clipShape(outline(0)) }"), "折れ目の層が無い")
         let ink = try XCTUnwrap(label.range(of: "\n            content\n"), "刷りの層が無い")
         XCTAssertLessThan(crease.lowerBound, ink.lowerBound, "折れ目が刷りの字と絵の上に乗っている")
@@ -373,11 +365,11 @@ final class TrunkWiringTests: XCTestCase {
 
     /// ふたを開ける（2026-10-18・板 TrunkOpen・InsideHold・InsideEmpty）: 入口・前開き・本物の中身・出口・触覚
     func testOpenLidIsWired() throws {
-        let main = try source("Features/Trunk/TrunkView.swift")
+        let main = try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkView.swift")
         XCTAssertTrue(main.contains("TrunkOpenView(model: state.effectiveModel, posts: state.posts ?? 0, stuck: state.stuck,"),
                       "トランクの画面からふたを開けられない")
         XCTAssertEqual(TrunkHome.identifier(.open), "trunk.open")
-        let open = try source("Features/Trunk/TrunkOpenView.swift")
+        let open = try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkOpenView.swift")
         // 前開き: 下の辺が軸で手前へ倒れる
         XCTAssertTrue(open.contains(".rotation3DEffect(.degrees(-pose.angle), axis: (x: 1, y: 0, z: 0), anchor: .bottom,"))
         // 途中の値から描く（Animatable）・平らなふたへは動きの終わりに
@@ -441,7 +433,7 @@ final class TrunkWiringTests: XCTestCase {
         XCTAssertTrue(open.contains(".frame(minHeight: WebTheme.minTapTarget)"))
         XCTAssertTrue(open.contains("kind: .secondary)"))
         // 画面写真（ふたを開けた・中身を手に取った・空のトランク・回した側面）
-        let shots = try String(contentsOf: root.appendingPathComponent("UITests/JourneyPhotoUITests/ScreenshotTests.swift"), encoding: .utf8)
+        let shots = try AppSources.text("UITests/JourneyPhotoUITests/ScreenshotTests.swift")
         for name in ["100a-ふたを開けた", "100b-中身を手に取った（メダル）", "100e-空のトランク", "91a-回した側面", "91c-回した底（蝶番と足）",
                      // #305: 撮れていなかった部品の絵・カプセルの錠前以外・立体の吊るす部品
                      "91d-回した正面（吊るす部品）", "98d-カプセルを開けた（チャーム）", "99c-部品箱（角金具）", "99d-部品箱（内張り）",
@@ -452,7 +444,7 @@ final class TrunkWiringTests: XCTestCase {
 
     /// 回したときの面: 裏・左右・上・底を板 TrunkFaces の面で貼る（1色の側面に戻さない）
     func testSpinUsesTheFaces() throws {
-        let spin = try source("Features/Trunk/TrunkSpinViewer.swift")
+        let spin = try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkSpinViewer.swift")
         XCTAssertTrue(spin.contains("let back = render(TrunkFaceView(model: model, posts: posts, side: .back, parts: parts))"),
                       "裏がラベルの無い正面のまま（尾錠と錠前が背面に出る）")
         for side in ["left", "right", "bottom"] {
@@ -462,9 +454,9 @@ final class TrunkWiringTests: XCTestCase {
         XCTAssertTrue(spin.contains("render(TrunkFaceView(model: model, posts: posts, side: .top, parts: parts,\n                                                      hangTags: TrunkLooks.tags(stuck: stuck, posts: posts, picks: tagPicks)))"), "top")
         // 型の名前と口を分けて書く（参照の検査が「試験から @MainActor の口を呼んでいる」と数えないように）
         XCTAssertTrue(spin.contains("TrunkTextures" + ".box(model: model, posts: posts, parts: parts, stuck: stuck, tagPicks: tagPicks)"))
-        let faceSource = try source("Features/Trunk/TrunkFaceView.swift")
+        let faceSource = try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkFaceView.swift")
         XCTAssertTrue(faceSource.contains("TrunkHangCords(cords: TrunkFaces.topCords(tags: hangTags, fittings: fittings))"))
-        let boxSource = try source("Features/Trunk/TrunkBoxView.swift")
+        let boxSource = try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkBoxView.swift")
         XCTAssertTrue(boxSource.contains("TrunkHangCords(cords: TrunkFaces.frontCords(fittings: fittings))"))
         // 付けた錠前・角金具は部品1点の絵と同じ形で（正面・回したときの面の両方・#305）
         XCTAssertTrue(boxSource.contains("TrunkPartView(part: part, size: mount.side)"))
@@ -472,7 +464,7 @@ final class TrunkWiringTests: XCTestCase {
             XCTAssertTrue(src.contains("TrunkMountedCorner(corner: part, pos: pos, size: cs)"), "角金具の形がトランクに出ない")
         }
         XCTAssertTrue(spin.contains("box: boxFaces, aim: aim)"))
-        let medal = try source("Features/Profile/MedalViewerView.swift")
+        let medal = try AppSources.code("Sources/JourneyPhoto/Features/Profile/MedalViewerView.swift")
         XCTAssertTrue(medal.contains("buildBox(aspect: aspect, depthRatio: depth, cornerRatio: corner)"))
         XCTAssertTrue(medal.contains("caps.materials = [handleCap]"), "持ち手の前後に絵が貼られない")
         XCTAssertTrue(medal.contains("walls.materials = [handleSide]"), "持ち手の壁が1色でない")
@@ -493,12 +485,12 @@ final class TrunkWiringTests: XCTestCase {
         XCTAssertFalse(medal.contains("buildCard(aspect: aspect, cornerRatio: corner, thicknessRatio: depth, glossyEdge: false)"),
                        "箱が押し出しの形（側面が1つの材質）に戻っている")
         // 正面と同じ描き方を使う（2度書かない）
-        let face = try source("Features/Trunk/TrunkFaceView.swift")
+        let face = try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkFaceView.swift")
         for shared in ["TrunkSkin(look: look", "TrunkBandStrips(look: look", "TrunkCornerCap(look: look", "TrunkRivetFace(",
                        "TrunkHardwareFace(look: look"] {
             XCTAssertTrue(face.contains(shared), "\(shared) を使っていない")
         }
-        let box = try source("Features/Trunk/TrunkBoxView.swift")
+        let box = try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkBoxView.swift")
         XCTAssertTrue(box.contains("TrunkSkin(look: look, w: Self.W, h: Self.H)"))
         XCTAssertTrue(box.contains("TrunkEdgeWear(look: look, w: Self.W, h: Self.H, corner: 16, front: true)"),
                       "正面に縁の擦れが無い（回したときの面とそろわない）")
@@ -507,13 +499,13 @@ final class TrunkWiringTests: XCTestCase {
     /// 🔴 胴の地（`TrunkSkin`）は押せる（c6865c9a で地ごと押せなくなり、ラベルの少ない人が革の面を押しても
     /// 回す画面が開かなかった）。古びの層だけが押すのを通す。トランクのボタンは枠いっぱいが押せる
     func testTrunkBodyStaysTappable() throws {
-        let box = try source("Features/Trunk/TrunkBoxView.swift")
+        let box = try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkBoxView.swift")
         let parts = box.components(separatedBy: "struct TrunkSkin: View {")
         XCTAssertEqual(parts.count, 2)
         let skinBody = parts[1].components(separatedBy: "@ViewBuilder")[0]
         XCTAssertTrue(skinBody.contains("surface(look.surface)"), "TrunkSkin の body が見つからない（見張りが空振り）")
         XCTAssertFalse(skinBody.contains(".allowsHitTesting(false)"), "胴の地がまるごと押せない")
-        let main = try source("Features/Trunk/TrunkView.swift")
+        let main = try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkView.swift")
         XCTAssertTrue(main.contains(".contentShape(Rectangle())\n            }\n            .buttonStyle(TrunkPressStyle())"),
                       "トランクのボタンの押せる範囲が絵の層まかせ")
     }

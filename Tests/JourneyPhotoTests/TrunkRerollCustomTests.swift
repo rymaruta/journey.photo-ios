@@ -346,10 +346,6 @@ final class TrunkRerollCustomTests: XCTestCase {
             .appendingPathComponent("Sources/JourneyPhoto")
     }
 
-    private func source(_ path: String) throws -> String {
-        try String(contentsOf: Self.sources.appendingPathComponent(path), encoding: .utf8)
-    }
-
     /// 画面の文（`L("…"` の日本語）だけを取り出す。注記・識別子は見ない
     private func screenStrings(_ text: String) -> [String] {
         let pattern = #"L\("((?:[^"\\]|\\.)*)""#
@@ -366,7 +362,7 @@ final class TrunkRerollCustomTests: XCTestCase {
     /// 2026-11-23 owner: 画面では「カスタム」と言わない（「好きなデザインで作る」）
     func testNoKatakanaCustomOnScreens() throws {
         for path in screens {
-            for s in screenStrings(try source(path)) {
+            for s in screenStrings(try AppSources.text("Sources/JourneyPhoto/" + path)) {
                 XCTAssertFalse(s.contains("カスタム"), "\(path) の画面の文に「カスタム」: \(s)")
             }
         }
@@ -397,11 +393,11 @@ final class TrunkRerollCustomTests: XCTestCase {
             XCTAssertFalse(s.contains("・") || s.contains("·") || s.contains("\u{30FB}") || s.contains("\u{00B7}"), "中黒で区切っている: \(s)")
         }
         for path in ["Features/Trunk/TrunkCustomView.swift", "Features/Trunk/LabelArrivedView.swift"] {
-            for s in screenStrings(try source(path)) where !s.isEmpty {
+            for s in screenStrings(try AppSources.text("Sources/JourneyPhoto/" + path)) where !s.isEmpty {
                 XCTAssertFalse(s.contains("·"), "\(path) の画面の文に「·」: \(s)")
             }
         }
-        for s in screenStrings(try source("Features/Trunk/TrunkCustomView.swift")) {
+        for s in screenStrings(try AppSources.text("Sources/JourneyPhoto/Features/Trunk/TrunkCustomView.swift")) {
             XCTAssertFalse(s.contains("・"), "TrunkCustomView の画面の文に「・」: \(s)")
         }
     }
@@ -413,11 +409,11 @@ final class TrunkRerollCustomTests: XCTestCase {
         XCTAssertFalse(ProBenefit.trunk.body.contains("作り直し"), "Pro の案内に作り直しが残っている")
         XCTAssertTrue(ProBenefit.trunk.body.contains("好きなデザイン"))
         for path in ["Features/Trunk/LabelArrivedView.swift", "Features/Trunk/TrunkPocketView.swift"] {
-            let text = try source(path)
+            let text = try AppSources.text("Sources/JourneyPhoto/" + path)
             XCTAssertFalse(text.contains("TrunkRerollView("), "\(path) が古い作り直しの画面を開く")
             XCTAssertFalse(text.contains("rerollsLeft"), "\(path) が月の回数を読む")
         }
-        let arrived = try source("Features/Trunk/LabelArrivedView.swift")
+        let arrived = try AppSources.text("Sources/JourneyPhoto/Features/Trunk/LabelArrivedView.swift")
         XCTAssertFalse(arrived.contains("ProTag()"), "届いた画面の作り直しに PRO の印が残っている")
         XCTAssertTrue(arrived.contains("TrunkCustomView(model: model, labelId: arrival.label.id, sticks: true)"))
     }

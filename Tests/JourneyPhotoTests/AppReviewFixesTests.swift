@@ -12,18 +12,6 @@ import Photos
 @MainActor
 final class AppReviewFixesTests: XCTestCase {
 
-    private var root: URL {
-        URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-    }
-
-    /// 注記（`//`）を除いたソース
-    private func source(_ path: String) throws -> String {
-        let text = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/" + path), encoding: .utf8)
-        return text.components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
-    }
-
     // MARK: - 1.2 規約への同意
 
     func testLegalGateSaysZeroTolerance() {
@@ -43,14 +31,13 @@ final class AppReviewFixesTests: XCTestCase {
     }
 
     func testLegalGateWiresTheWords() throws {
-        let view = try source("Features/Legal/LegalGateView.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Legal/LegalGateView.swift")
         XCTAssertTrue(view.contains("Text(LegalGateText.zeroTolerance)"), "同意の画面に「一切許さない」が出ていない")
         XCTAssertTrue(view.contains("Text(LegalGateText.agree)"), "同意のボタンが何に同意するかを言っていない")
         XCTAssertTrue(view.contains("Text(LegalGateText.agreeNote)"))
         XCTAssertTrue(view.contains(".accessibilityIdentifier(\"legal.agree\")"))
         // 英語の版もそろえる（審査は英語で読む）
-        let english = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Features/Legal/LegalGateView.swift"),
-                                 encoding: .utf8)
+        let english = try AppSources.text("Sources/JourneyPhoto/Features/Legal/LegalGateView.swift")
         XCTAssertTrue(english.contains("zero tolerance for objectionable content and abusive users"))
         XCTAssertTrue(english.contains("Terms of Use (EULA)"))
     }
@@ -65,7 +52,7 @@ final class AppReviewFixesTests: XCTestCase {
 
     /// 同意の画面は、タブ（ログインの入口）より先に出る
     func testGateComesBeforeTabs() throws {
-        let rootView = try source("App/RootView.swift")
+        let rootView = try AppSources.code("Sources/JourneyPhoto/App/RootView.swift")
         guard let gate = rootView.range(of: "} else if consent.needsConsent {"),
               let tabs = rootView.range(of: "tabsWithFoundingGift\n") else { return XCTFail("同意の分かれ道が無い") }
         XCTAssertLessThan(gate.lowerBound, tabs.lowerBound)
@@ -87,7 +74,7 @@ final class AppReviewFixesTests: XCTestCase {
         let forbidden = ["L(\"あとで\"", "L(\"今はしない\"", "L(\"写真へのアクセスを許可\"", "L(\"許可する\"",
                          "L(\"オンにする\"", "\"Not now\")", "onLater"]
         for path in primers {
-            let text = try source(path)
+            let text = try AppSources.code("Sources/JourneyPhoto/" + path)
             for word in forbidden {
                 XCTAssertFalse(text.contains(word), "\(path) に \(word) が残っている（審査 5.1.1(iv)）")
             }
@@ -95,7 +82,7 @@ final class AppReviewFixesTests: XCTestCase {
     }
 
     func testLibraryTripFlowAsksTheSystemDirectly() throws {
-        let flow = try source("Features/Trips/LibraryTripFlowView.swift")
+        let flow = try AppSources.code("Sources/JourneyPhoto/Features/Trips/LibraryTripFlowView.swift")
         XCTAssertTrue(flow.contains("if PhotoAccessAsk.asksOnAppear(model.status) { await model.requestAccess() }"),
                       "「旅の写真から」が開いたときに iOS の確認を出していない")
         XCTAssertTrue(flow.contains("L(\"設定を開く\", \"Open Settings\")"), "断られた人を設定のアプリへ案内していない")
@@ -103,7 +90,7 @@ final class AppReviewFixesTests: XCTestCase {
 
     func testPushPrimerOnlyContinues() throws {
         XCTAssertEqual(PushPrimerText.proceed, "続ける")
-        let view = try source("Features/Settings/PushPrimerView.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Settings/PushPrimerView.swift")
         XCTAssertTrue(view.contains("Text(PushPrimerText.proceed)"))
         XCTAssertTrue(view.contains("await push.enable()"), "「続ける」が iOS の確認へ進まない")
         XCTAssertTrue(view.contains(".sheetSwipeGuard(.hold)"), "通知の説明を下に引いて閉じられる")
@@ -111,7 +98,7 @@ final class AppReviewFixesTests: XCTestCase {
     }
 
     func testDeviceTripCardOnlyContinues() throws {
-        let card = try source("Features/Trips/DeviceTripShelf.swift")
+        let card = try AppSources.code("Sources/JourneyPhoto/Features/Trips/DeviceTripShelf.swift")
         XCTAssertTrue(card.contains("Text(L(\"続ける\", \"Continue\"))"))
         XCTAssertFalse(card.contains("store.dismissIntro()"), "端末の写真の札に先送りの道が残っている")
     }
@@ -145,7 +132,7 @@ final class AppReviewFixesTests: XCTestCase {
 
     /// 一覧の頭に印と法的な出典を出す（下の注記の後ろだけにしない）
     func testForecastShowsMarkAndLegalLinkAtTheTop() throws {
-        let view = try source("Features/Pro/LightForecastView.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Pro/LightForecastView.swift")
         guard let row = view.range(of: "attributionRow(forecast)\n"),
               let cards = view.range(of: "ForEach(LightForecastText.cards(forecast, now: loadedAt))") else {
             return XCTFail("天気の出典の行が一覧に無い")

@@ -234,10 +234,7 @@ final class ThemeColorTests: XCTestCase {
 final class ThemeColorFieldSourceTests: XCTestCase {
 
     private func source() throws -> String {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let text = try String(contentsOf: root.appendingPathComponent(
-            "Sources/JourneyPhoto/Features/Common/ThemeColorField.swift"), encoding: .utf8)
+        let text = try AppSources.text("Sources/JourneyPhoto/Features/Common/ThemeColorField.swift")
         // 注記（`//`・`///`）の中は数えない
         return text.components(separatedBy: "\n")
             .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }

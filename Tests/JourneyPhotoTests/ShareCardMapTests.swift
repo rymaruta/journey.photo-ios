@@ -4,12 +4,9 @@ import XCTest
 /// SNS 共有カードの地図（案A-3・2026-11-04 owner 了承）と撮影地の折り返しの計算。
 /// 描く処理は Linux では空なので、計算だけを切り出して試す（`ShareCardMap`・`ShareCardText`）。
 final class ShareCardMapTests: XCTestCase {
-    private static let resources = URL(fileURLWithPath: #filePath)
-        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        .appendingPathComponent("Sources/JourneyPhoto/Resources")
 
     private static func shapes(_ name: String) throws -> [ShareCardMap.Shape] {
-        let data = try Data(contentsOf: resources.appendingPathComponent("\(name).json"))
+        let data = try AppSources.data("Sources/JourneyPhoto/Resources/\(name).json")
         return try JSONDecoder().decode([ShareCardMap.Shape].self, from: data)
     }
 
@@ -473,7 +470,6 @@ final class ShareCardMapTests: XCTestCase {
         XCTAssertNil(ShareCardMap.prefectureShape(named: nil, among: prefectures,
                                                   latitude: 35.5, longitude: 140.0))
     }
-
 
     func testEnglishPrefectureNamesAreFilled() throws {
         // 英語の環境の日本の写真でも県を塗る（2026-11-04 確かめ役の指摘）

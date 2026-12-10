@@ -57,8 +57,7 @@ final class NameBadgeArtTests: XCTestCase {
 
     /// 🔴 **名前の横の描き方（`NameBadgeImage`）は小さい絵を引かない**
     func testNameBadgeImageDoesNotReferenceSmallArt() throws {
-        let source = try String(contentsOf: root.appendingPathComponent(
-            "Sources/JourneyPhoto/Features/Common/NameMarks.swift"), encoding: .utf8)
+        let source = try AppSources.text("Sources/JourneyPhoto/Features/Common/NameMarks.swift")
         let start = try XCTUnwrap(source.range(of: "struct NameBadgeImage"))
         let end = try XCTUnwrap(source.range(of: "enum MyPageNameLine"))
         let body = String(source[start.lowerBound..<end.lowerBound])

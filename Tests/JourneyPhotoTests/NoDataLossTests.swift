@@ -80,10 +80,6 @@ final class NoDataLossTests: XCTestCase {
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     }
 
-    private func source(_ path: String) throws -> String {
-        try String(contentsOf: Self.root.appendingPathComponent(path), encoding: .utf8)
-    }
-
     // MARK: - 「送り始めた」印は PUT のあと(2026-11-07)
 
     private final class MarkLog: @unchecked Sendable {
@@ -163,7 +159,7 @@ final class NoDataLossTests: XCTestCase {
 
     /// 撮影地の欄にも題・説明と同じ止め方がある(外すと画面で 200 字を超えて打てる)
     func testLocationFieldStopsAtTheLimit() async throws {
-        let view = try source("Sources/JourneyPhoto/Features/Upload/UploadView.swift")
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Upload/UploadView.swift")
         XCTAssertTrue(view.contains("PostLimits.limited(old: old, new: value, limit: PostLimits.location)"))
     }
 
@@ -236,7 +232,7 @@ final class NoDataLossTests: XCTestCase {
 
     /// 起動のあとに知らせる配線
     func testRootViewAnnouncesInterruptedUpload() async throws {
-        let root = try source("Sources/JourneyPhoto/App/RootView.swift")
+        let root = try AppSources.text("Sources/JourneyPhoto/App/RootView.swift")
         XCTAssertTrue(root.contains(".task(id: auth.userId) { await offerInterruptedUpload() }"))
         XCTAssertTrue(root.contains("UploadDraftRules.interruptedNotice("))
         XCTAssertTrue(root.contains("UploadDraftStore().journals(for: userId)"))
@@ -336,13 +332,13 @@ final class NoDataLossTests: XCTestCase {
 
     /// 画面の配線: 裏に回ったら書く・開いたら「続きから」・閉じる/投稿で消す
     func testAutoSaveIsWired() async throws {
-        let upload = try source("Sources/JourneyPhoto/Features/Upload/UploadView.swift")
+        let upload = try AppSources.text("Sources/JourneyPhoto/Features/Upload/UploadView.swift")
         XCTAssertTrue(upload.contains("await model.autoSaveDraft()"), "投稿: 裏に回っても書かない")
         XCTAssertTrue(upload.contains("model.autoDrafts = autoStore"))
         XCTAssertTrue(upload.contains("Button(L(\"続きから\", \"Continue\")) { restoreDraft(from: .auto) }"))
         XCTAssertTrue(upload.contains("model.discardAutoDraft()"), "投稿をやめても自動の書きかけが残る")
 
-        let story = try source("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
+        let story = try AppSources.text("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
         XCTAssertTrue(story.contains("await autoSaveDraft()"), "ストーリー: 裏に回っても書かない")
         XCTAssertTrue(story.contains("@StateObject private var autoDrafts = StoryDraftStore(slot: .auto)"))
         XCTAssertTrue(story.contains("Button(L(\"続きから\", \"Continue\")) { restoreDraft(from: autoDrafts) }"))
@@ -354,11 +350,11 @@ final class NoDataLossTests: XCTestCase {
 
     /// 🔴 ストーリーの「＋→ライブラリ」と投稿の「追加」も元の形のまま受け取る（埋め込みの写真選びと同じ）
     func testSheetPickersUseCurrentEncoding() async throws {
-        let story = try source("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
+        let story = try AppSources.text("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
         let storySheet = try XCTUnwrap(story.range(of: ".photosPicker(isPresented: $showLibrary"))
         XCTAssertTrue(story[storySheet.upperBound...].prefix(260).contains("preferredItemEncoding: .current"),
                       "ストーリーの「＋→ライブラリ」が作り直しを待つ")
-        let upload = try source("Sources/JourneyPhoto/Features/Upload/UploadView.swift")
+        let upload = try AppSources.text("Sources/JourneyPhoto/Features/Upload/UploadView.swift")
         let uploadSheet = try XCTUnwrap(upload.range(of: ".photosPicker(isPresented: $showLibrary"))
         XCTAssertTrue(upload[uploadSheet.upperBound...].prefix(260).contains("preferredItemEncoding: .current"),
                       "投稿の「追加」が作り直しを待つ")
@@ -366,7 +362,7 @@ final class NoDataLossTests: XCTestCase {
 
     /// UI 試験: ＋から足した1枚が並ぶのを待ってから「シェアする」を見る（読み込み前に通らない）
     func testStoryPickerUITestWaitsForTheAddedShot() async throws {
-        let test = try source("UITests/JourneyPhotoUITests/StoryPickerTests.swift")
+        let test = try AppSources.text("UITests/JourneyPhotoUITests/StoryPickerTests.swift")
         XCTAssertTrue(test.contains("addFromLibrarySheet(app, tag: \"\\(tag)-6\", before: count)"))
         XCTAssertTrue(test.contains("app.buttons[\"\\(before + 1)枚目\"]"))
     }
@@ -453,7 +449,7 @@ final class NoDataLossTests: XCTestCase {
 
     /// 投稿画面を閉じたら公開の一覧の控えにも渡す
     func testTabRouterFeedsThePublicLedger() async throws {
-        let router = try source("Sources/JourneyPhoto/Core/Storage/TabRouter.swift")
+        let router = try AppSources.text("Sources/JourneyPhoto/Core/Storage/TabRouter.swift")
         XCTAssertTrue(router.contains("PostedPhotos.Ledger.shared.note(posting)"))
     }
 
@@ -466,9 +462,9 @@ final class NoDataLossTests: XCTestCase {
         XCTAssertFalse(PassRadio.showsPowerOffNotice(enabled: true, state: .poweredOn))
         XCTAssertFalse(PassRadio.showsPowerOffNotice(enabled: true, state: .unknown))
 
-        let radio = try source("Sources/JourneyPhoto/Services/PassRadio.swift")
+        let radio = try AppSources.text("Sources/JourneyPhoto/Services/PassRadio.swift")
         XCTAssertTrue(radio.contains("powerState = central.state"), "電源の状態を受け取っていない")
-        let view = try source("Sources/JourneyPhoto/Features/Pass/PassSettingsView.swift")
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Pass/PassSettingsView.swift")
         XCTAssertTrue(view.contains("PassRadio.showsPowerOffNotice(enabled: pass.settings.enabled, state: radio.powerState)"))
         XCTAssertTrue(view.contains("Bluetooth がオフです"))
     }
@@ -478,7 +474,7 @@ final class NoDataLossTests: XCTestCase {
     /// 🔴 [1] ストーリー: 自動の書きかけを尋ねた回は、本人の下書きの問いに答えていない。
     /// その回の投稿・保存で本人の下書きを消さない・置き換えない（送れなかった問いの分岐と同じ）
     func testStoryAutoAskKeepsTheUnansweredSavedDraft() async throws {
-        let story = try source("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
+        let story = try AppSources.text("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
         let ask = try XCTUnwrap(story.range(of: "                showRestoreAuto = true\n"))
         XCTAssertTrue(story[ask.upperBound...].prefix(300)
                         .contains("if prepared == nil { unansweredDraftStamp = drafts.draft?.savedAt }"),
@@ -543,7 +539,7 @@ final class NoDataLossTests: XCTestCase {
         XCTAssertFalse(StorySimpleRules.autoRestoreContinuesSaved(basedOn: "saved-1", savedStamp: "saved-2"),
                        "別の下書き（後で保存し直したもの）まで片づける")
         XCTAssertFalse(StorySimpleRules.autoRestoreContinuesSaved(basedOn: nil, savedStamp: "saved-1"))
-        let story = try source("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
+        let story = try AppSources.text("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
         XCTAssertTrue(story.contains("basedOn: openedDraftStamp"), "自動の書きかけに開いていた下書きの印を書いていない")
         XCTAssertTrue(story.contains("StorySimpleRules.autoRestoreContinuesSaved(basedOn: draft.basedOn"))
     }
@@ -582,9 +578,9 @@ final class NoDataLossTests: XCTestCase {
         XCTAssertFalse(StorySimpleRules.ownsAutoSlot(hasAutoDraft: true, asked: false))
         XCTAssertTrue(StorySimpleRules.ownsAutoSlot(hasAutoDraft: true, asked: true))
         XCTAssertTrue(StorySimpleRules.ownsAutoSlot(hasAutoDraft: false, asked: false))
-        let upload = try source("Sources/JourneyPhoto/Features/Upload/UploadView.swift")
+        let upload = try AppSources.text("Sources/JourneyPhoto/Features/Upload/UploadView.swift")
         XCTAssertTrue(upload.contains("UploadDraftRules.ownsAutoSlot(hasAutoDraft: hasAuto, action: action)"))
-        let story = try source("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
+        let story = try AppSources.text("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
         XCTAssertTrue(story.contains("guard autoSlotOwned else { return }"))
     }
 
@@ -637,13 +633,13 @@ final class NoDataLossTests: XCTestCase {
         _ = await late.value
         XCTAssertNil(auto().draft(for: "a"), "消した後に裏の保存が書き戻した")
 
-        let model = try source("Sources/JourneyPhoto/Features/Upload/UploadViewModel.swift")
+        let model = try AppSources.text("Sources/JourneyPhoto/Features/Upload/UploadViewModel.swift")
         XCTAssertTrue(model.contains("await store.saveInBackground(draftInputs(keys: keys)"),
                       "送信の控え・自動の書きかけを主スレッドで書いている")
-        let view = try source("Sources/JourneyPhoto/Features/Upload/UploadView.swift")
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Upload/UploadView.swift")
         XCTAssertTrue(view.contains("let window = BackgroundWindow(name: \"upload-autosave\")\n                Task {"),
                       "裏に回ったときの書き込みの猶予を、裏に回った瞬間に取っていない")
-        let story = try source("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
+        let story = try AppSources.text("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
         XCTAssertTrue(story.contains("await autoDrafts.saveInBackground("))
         XCTAssertTrue(story.contains("let window = BackgroundWindow(name: \"story-autosave\")\n                Task {"))
     }
@@ -656,9 +652,9 @@ final class NoDataLossTests: XCTestCase {
         XCTAssertEqual(UploadDraftRules.openAction(journalIds: [], hasAutoDraft: false, hasSavedDraft: true,
                                                    opensWithContent: false, alreadyAsked: false, resumeJournal: "gone"),
                        .askSaved, "消えた控えを戻そうとした")
-        let root = try source("Sources/JourneyPhoto/App/RootView.swift")
+        let root = try AppSources.text("Sources/JourneyPhoto/App/RootView.swift")
         XCTAssertTrue(root.contains("resumeJournal: resumeJournalId"))
-        let upload = try source("Sources/JourneyPhoto/Features/Upload/UploadView.swift")
+        let upload = try AppSources.text("Sources/JourneyPhoto/Features/Upload/UploadView.swift")
         XCTAssertTrue(upload.contains("case .resumeJournal(let id): restoreDraft(from: .send(id))"))
     }
 
@@ -862,13 +858,13 @@ final class NoDataLossTests: XCTestCase {
     func testCleanupWordingAndLaterButton() async throws {
         XCTAssertEqual(UploadDraftRules.cleanupButtonTitle(count: 2), L("まだ送っていない写真の投稿2件を削除",
                                                                          "Delete 2 unsent post(s) and their photos"))
-        let root = try source("Sources/JourneyPhoto/App/RootView.swift")
+        let root = try AppSources.text("Sources/JourneyPhoto/App/RootView.swift")
         XCTAssertTrue(root.contains("UploadDraftRules.cleanupButtonTitle(count: notice.cleanupIds.count)"))
-        let upload = try source("Sources/JourneyPhoto/Features/Upload/UploadView.swift")
+        let upload = try AppSources.text("Sources/JourneyPhoto/Features/Upload/UploadView.swift")
         let ask = try XCTUnwrap(upload.range(of: "presenting: askingJournal) { id in"))
         XCTAssertTrue(upload[ask.upperBound...].prefix(700).contains("Button(L(\"あとで\", \"Later\"), role: .cancel)"),
                       "送れなかった投稿の問いに「あとで」が無い（削除するか戻すかしか選べない）")
-        let model = try source("Sources/JourneyPhoto/Features/Upload/UploadViewModel.swift")
+        let model = try AppSources.text("Sources/JourneyPhoto/Features/Upload/UploadViewModel.swift")
         XCTAssertTrue(model.contains("届いたか分からない写真がある間（`visibilityLocked`"))
     }
 
@@ -984,7 +980,7 @@ final class NoDataLossTests: XCTestCase {
 
     /// 投稿の × の配線: 確かめずに閉じる道で片づける
     func testUploadCloseWithoutDraftIsWired() async throws {
-        let upload = try source("Sources/JourneyPhoto/Features/Upload/UploadView.swift")
+        let upload = try AppSources.text("Sources/JourneyPhoto/Features/Upload/UploadView.swift")
         // 2026-11-14（#188）: 「キャンセル」と下へ払うは同じ手（`attemptClose`）を通る。確かめない道（`.now`）で片づける
         let cancel = try XCTUnwrap(upload.range(of: "private func attemptClose() {"))
         let now = try XCTUnwrap(upload[cancel.upperBound...].range(of: "case .now:"))
@@ -999,7 +995,7 @@ final class NoDataLossTests: XCTestCase {
         XCTAssertEqual(StorySimpleRules.close(.confirm), .confirm)
         XCTAssertEqual(StorySimpleRules.close(.wait), .stay)
 
-        let story = try source("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
+        let story = try AppSources.text("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
         XCTAssertEqual(story.components(separatedBy: "switch StorySimpleRules.close(leave) {").count - 1, 2,
                        "✕ のどれかが閉じ方の決まりを通っていない")
         XCTAssertEqual(story.components(separatedBy: "case .closeClearingAutoDraft: closeWithoutChanges()").count - 1, 2)

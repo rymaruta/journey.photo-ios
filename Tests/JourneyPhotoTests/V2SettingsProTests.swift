@@ -11,16 +11,6 @@ final class V2SettingsProTests: XCTestCase {
 
     // MARK: - 読む道具
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let text = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/" + path), encoding: .utf8)
-        // 注記（`//`）の中は数えない
-        return text.components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
-    }
-
     /// `start` から `end` までの文字（1つの関数・型の中だけを見る）
     private func slice(_ text: String, from start: String, to end: String,
                        file: StaticString = #filePath, line: UInt = #line) -> String {
@@ -62,7 +52,7 @@ final class V2SettingsProTests: XCTestCase {
 
     /// 節の見出しは真鍮の眉ラベル＋札。v1 の白 60% の小さい見出しを残さない。節の間は物差しの 32
     func testSettingsGroupsUseBrassEyebrowAndCard() throws {
-        let settings = try source("Features/Settings/SettingsView.swift")
+        let settings = try AppSources.code("Sources/JourneyPhoto/Features/Settings/SettingsView.swift")
         let group = slice(settings, from: "struct SettingsGroup", to: "struct SettingsActionLabel")
         // 2026-12-10: 眉ラベルは大文字にしない（`.jpEyebrow()` ではなく字だけ眉ラベルの字）
         assertInOrder(["Text(eyebrow: title)", ".font(JPFont.eyebrow)", ".foregroundStyle(WebTheme.accent)",
@@ -72,25 +62,25 @@ final class V2SettingsProTests: XCTestCase {
         XCTAssertEqual(SettingsLayout.sectionSpacing, JPSpace.section)
         XCTAssertEqual(SettingsLayout.headerSpacing, JPSpace.xs)
 
-        let pro = try source("Features/Pro/ProSettingsSection.swift")
+        let pro = try AppSources.code("Sources/JourneyPhoto/Features/Pro/ProSettingsSection.swift")
         XCTAssertTrue(pro.contains("SettingsGroup(SettingsOutline.Part.pro.title) {"), "Pro の節が真鍮の眉ラベルの節でない")
         XCTAssertFalse(pro.contains("JPSectionTitle("))
     }
 
     /// 行の絵を外した（Pro の行の Pro マークだけ残す）。保存した旅の行は件数と容量を右の値に
     func testSettingsRowsHaveNoIconsExceptTheProMark() throws {
-        let settings = try source("Features/Settings/SettingsView.swift")
+        let settings = try AppSources.code("Sources/JourneyPhoto/Features/Settings/SettingsView.swift")
         XCTAssertFalse(settings.contains("systemImage: \""), "設定の行に絵が残っている")
         XCTAssertFalse(settings.contains("iconColor:"), "アカウントの削除がまだ絵だけ赤")
-        let pro = try source("Features/Pro/ProSettingsSection.swift")
+        let pro = try AppSources.code("Sources/JourneyPhoto/Features/Pro/ProSettingsSection.swift")
         XCTAssertFalse(pro.contains("ProIconView("), "Pro の節の行に線の絵が残っている")
         XCTAssertTrue(pro.contains("icon: AnyView(ProMark(style: .iris, side: ProSettingsLayout.markSide))"))
         // 行の絵の箱（24）に収まり、羽根の線のある大きい版で出る
         XCTAssertLessThanOrEqual(ProSettingsLayout.markSide, 24)
         XCTAssertFalse(ProMarkFit.isSmall(side: ProSettingsLayout.markSide))
-        let light = try source("Features/Pro/LightAlertSettingsRows.swift")
+        let light = try AppSources.code("Sources/JourneyPhoto/Features/Pro/LightAlertSettingsRows.swift")
         XCTAssertFalse(light.contains("ProIconView("), "光と天気の知らせの行に線の絵が残っている")
-        let offline = try source("Features/Trips/OfflineSavedView.swift")
+        let offline = try AppSources.code("Sources/JourneyPhoto/Features/Trips/OfflineSavedView.swift")
         let row = slice(offline, from: "struct OfflineSavedSettingsRow", to: "\n}\n")
         XCTAssertTrue(row.contains("value: OfflineTripText.settingsDetail("), "保存した旅の件数が右の値でない")
         XCTAssertFalse(row.contains("icon:"), "保存した旅の行に絵が残っている")
@@ -98,7 +88,7 @@ final class V2SettingsProTests: XCTestCase {
 
     /// アカウントの削除は名前ごと危険の色・矢印あり。控えを空にするは真鍮の字
     func testDangerAndActionRows() throws {
-        let settings = try source("Features/Settings/SettingsView.swift")
+        let settings = try AppSources.code("Sources/JourneyPhoto/Features/Settings/SettingsView.swift")
         XCTAssertTrue(settings.contains(
             "SettingsActionLabel(title: L(\"アカウントの削除\", \"Delete account\"), color: WebTheme.danger,\n                                        chevron: true)"),
             "アカウントの削除の名前が危険の色でない")
@@ -114,9 +104,9 @@ final class V2SettingsProTests: XCTestCase {
     /// 「通知がオフのため届きません」の帯: 地は brass-soft、説明も真鍮 85%（帯の上で 4.5:1 以上）
     func testLightAlertNoticeBand() throws {
         // 2026-10-16: 帯は部品（`PushOffNoticeRow`）に出した（Pro の「前の晩に知らせる」とすれちがいの設定が使う）
-        let rows = try source("Features/Pro/LightAlertSettingsRows.swift")
+        let rows = try AppSources.code("Sources/JourneyPhoto/Features/Pro/LightAlertSettingsRows.swift")
         XCTAssertTrue(rows.contains("PushOffNoticeRow(notice: notice"))
-        let band = try source("Features/Common/PushOffNoticeRow.swift")
+        let band = try AppSources.code("Sources/JourneyPhoto/Features/Common/PushOffNoticeRow.swift")
         // 地はボタンの後ろの別の矩形（2026-10-16・ボタンに付けた地は実機で上の角が丸く抜けた）
         assertInOrder(["ZStack {", "Rectangle()", ".fill(WebTheme.accentSoft)", "pushNoticeButton",
                        "Text(notice.detail)",
@@ -138,7 +128,7 @@ final class V2SettingsProTests: XCTestCase {
         XCTAssertEqual(ProPaywallStyle.purchaseStyle, .primary, "写真のある画面の主ボタンは白（CLAUDE.md）")
         // 眉ラベルは写真が黒へ溶ける帯に乗るので白 88%（真鍮は黒地の上だけ・CLAUDE.md・2026-10-14 判断）
 
-        let view = try source("Features/Pro/PaywallView.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Pro/PaywallView.swift")
         let content = slice(view, from: "private var content: some View", to: "private func benefitRow")
         assertInOrder(["Text(\"JOURNEY PHOTO PRO\")", ".jpEyebrow()", ".foregroundStyle(Color.white.opacity(0.88))"],
                       in: content, "案内の眉ラベル（写真の溶けの上は白）")
@@ -168,7 +158,7 @@ final class V2SettingsProTests: XCTestCase {
         XCTAssertEqual(SupporterCardScreen.tilt.y, -8)
         XCTAssertEqual(SupporterCardScreen.yearMedalSide, 92)
         XCTAssertEqual(SupporterCardScreen.notReachedOpacity, 0.4)
-        let view = try source("Features/Pro/SupporterCardView.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Pro/SupporterCardView.swift")
         let screen = slice(view, from: "struct SupporterCardView", to: "struct SupporterCardViewer")
         XCTAssertTrue(screen.contains(".background { WebTheme.background.ignoresSafeArea() }"), "地が黒でない")
         XCTAssertFalse(screen.contains("SupporterCardStyle.background"), "画面の地に v1 のグラデーションが残っている")
@@ -192,7 +182,7 @@ final class V2SettingsProTests: XCTestCase {
         XCTAssertEqual(FoundingGiftLayout.titleSize, 30)
         XCTAssertEqual(FoundingGiftLayout.glowDiameter, 360)
         XCTAssertEqual(FoundingGiftLayout.glowOpacity, 0.22)
-        let view = try source("Features/Profile/FoundingGiftView.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Profile/FoundingGiftView.swift")
         assertInOrder(["Image(BadgeCatalog.largeImage(\"earlyUser\", tier: 1))", "RadialGradient(colors: [WebTheme.accent.opacity",
                        "Text(eyebrow: L(\"初期ユーザーのみなさんへ\", \"FOR OUR FIRST MEMBERS\"))", ".jpEyebrow()",
                        ".font(JPFont.display(FoundingGiftLayout.titleSize",
@@ -215,7 +205,7 @@ final class V2SettingsProTests: XCTestCase {
         XCTAssertEqual(LightForecastStyle.bestBorder, 1.5)
         XCTAssertGreaterThanOrEqual(LightForecastStyle.directionsMinWidth, WebTheme.minTapTarget)
 
-        let view = try source("Features/Pro/LightForecastView.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Pro/LightForecastView.swift")
         // 2026-12-10: 題は大見出し「行きたい場所の光と天気」になったので、眉は「今週」
         XCTAssertTrue(view.contains("JPEyebrowLine(L(\"今週\""), "眉ラベルに消えていく線が無い")
         let cardView = slice(view, from: "private func cardView", to: "private func chanceChip")
@@ -246,7 +236,7 @@ final class V2SettingsProTests: XCTestCase {
     /// **どの大きさでも光る真鍮の1つの形**（2026-10-16 owner「Pro のデザインが画面によって違う」）。
     /// 小さい版だけ単色・真鍮の塗りに墨の字にしていたのをやめた。変えてよいのは線の太さと穴の形だけ
     func testProMarkIsOneLookAtEverySize() throws {
-        let mark = try source("Features/Profile/ProMark.swift")
+        let mark = try AppSources.code("Sources/JourneyPhoto/Features/Profile/ProMark.swift")
         XCTAssertFalse(mark.contains("ProMarkStyleV2"), "大きさで見た目を切り替える決まりが残っている")
         let iris = slice(mark, from: "private struct ProMarkIris", to: "private func aperture")
         XCTAssertTrue(iris.contains("LinearGradient(stops: ProMarkColors.stops(ProMarkColors.irisStops)"))
@@ -264,7 +254,7 @@ final class V2SettingsProTests: XCTestCase {
     func testPushPrimer() throws {
         XCTAssertGreaterThanOrEqual(PushPrimerLayout.laterHeight, 48)
         XCTAssertEqual(PushPrimerLayout.iconTile, 40)
-        let view = try source("Features/Settings/PushPrimerView.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Settings/PushPrimerView.swift")
         assertInOrder(["Text(PushPrimerText.proceed)", ".jpPillButton(.accent)",
                        ".accessibilityIdentifier(\"push.primer.allow\")"], in: view, "通知の説明のボタン")
         XCTAssertFalse(view.contains("push.primer.later"), "通知の説明に「あとで」が残っている")
@@ -278,7 +268,7 @@ final class V2SettingsProTests: XCTestCase {
 
     func testChangePasswordHasFocusRingButNoEyeButton() throws {
         XCTAssertEqual(ChangePasswordLayout.submitStyle, .accent)
-        let view = try source("Features/Settings/ChangePasswordView.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Settings/ChangePasswordView.swift")
         // 欄の名前は 2026-11-14 からログインと同じ `AuthFieldFlow.Field`（右下のキーで進む）
         assertInOrder(["SecureField(\"\", text: $current)", ".focused($focused, equals: .currentPassword)",
                        ".overlay(alignment: .bottom) { focusRing(focused == .currentPassword) }",
@@ -295,7 +285,7 @@ final class V2SettingsProTests: XCTestCase {
 
     func testBlockedUsersRows() throws {
         XCTAssertEqual(BlockedUsersLayout.avatarGrayscale, 0.6)
-        let view = try source("Features/Settings/BlockedUsersView.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Settings/BlockedUsersView.swift")
         XCTAssertTrue(view.contains(".grayscale(BlockedUsersLayout.avatarGrayscale)"))
         assertInOrder(["Text(L(\"解除\", \"Unblock\"))", "minHeight: JPHeight.inlineButton",
                        ".overlay(Capsule().strokeBorder(WebTheme.line"], in: view, "解除のボタン")
@@ -307,7 +297,7 @@ final class V2SettingsProTests: XCTestCase {
         XCTAssertEqual(DeleteAccountText.warningFillOpacity, 0.08, "退会の警告の札は赤 8% の地（CLAUDE.md）")
         XCTAssertEqual(DeleteAccountText.warningBorderOpacity, 0.3, "退会の警告の札は赤 30% の縁（CLAUDE.md）")
         XCTAssertTrue(DeleteAccountText.enableHint(word: ConfirmWord.delete).contains(ConfirmWord.delete))
-        let view = try source("Features/Settings/DeleteAccountView.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Settings/DeleteAccountView.swift")
         assertInOrder(["Image(systemName: \"exclamationmark.triangle\")", ".foregroundStyle(WebTheme.danger)",
                        "removed(L(\"投稿した写真と画像ファイル\"", "Text(L(\"この操作は取り消せません。\"",
                        ".background(WebTheme.danger.opacity(DeleteAccountText.warningFillOpacity)",
@@ -325,7 +315,7 @@ final class V2SettingsProTests: XCTestCase {
     // MARK: - 構図の一覧（板 Compositions）
 
     func testCompositionCatalog() throws {
-        let view = try source("Features/Settings/CompositionCatalogView.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Settings/CompositionCatalogView.swift")
         let list = slice(view, from: "struct CompositionCatalogView", to: "struct CompositionExplanationView")
         XCTAssertTrue(list.contains("JPEyebrowLine(section.title)"), "節の見出しが真鍮の眉と線でない")
         XCTAssertFalse(list.contains("JPCard"), "一覧の行が札に入ったまま")
@@ -347,7 +337,7 @@ final class V2SettingsProTests: XCTestCase {
         XCTAssertEqual(SignInLayout.primaryStyle, .primary)
         XCTAssertEqual(SignInLayout.tileCount, 12)
         XCTAssertEqual(SignInLayout.tileTilt, -4)
-        let view = try source("Features/Auth/SignInView.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Auth/SignInView.swift")
         XCTAssertFalse(view.contains(".jpPillButton(.accent)"), "ログインの画面に真鍮の主ボタンが残っている")
         // ログインの主ボタンは画面の大きさで高さを替える（`.jpPillButton(SignInLayout.primaryStyle, height:)`・2026-11-23）
         // 2026-11-23（模型 NL2x の確認コードの画面）: 「登録を完了する」は無くし（6桁で自動で確かめる）、
@@ -366,7 +356,7 @@ final class V2SettingsProTests: XCTestCase {
     func testLegalGate() throws {
         XCTAssertEqual(LegalGateLayout.heroHeight, 300)
         XCTAssertEqual(LegalGateLayout.agreeStyle, .primary)
-        let view = try source("Features/Legal/LegalGateView.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Legal/LegalGateView.swift")
         // 写真の上の眉ラベルは白（CLAUDE.md）、規約のリンクは真鍮
         XCTAssertTrue(view.contains("Text(\"JOURNEY PHOTO\").jpEyebrow().foregroundStyle(Color.white.opacity(0.9))"))
         // 2026-11-25: リンクの下に同意の注記を足したので、リンクの行は `}` で閉じずに改行する
@@ -390,7 +380,7 @@ final class V2SettingsProTests: XCTestCase {
                      "Features/Pro/LightAlertSettingsRows.swift", "Features/Profile/FoundingGiftView.swift",
                      "Features/Auth/SignInView.swift", "Features/Legal/LegalGateView.swift"]
         for file in files {
-            let text = try source(file)
+            let text = try AppSources.code("Sources/JourneyPhoto/" + file)
             XCTAssertFalse(text.contains(".caption2"), "\(file): 12pt を割る字")
             for small in 1...11 {
                 XCTAssertFalse(text.contains(".font(.system(size: \(small))") || text.contains(".font(.system(size: \(small),"),

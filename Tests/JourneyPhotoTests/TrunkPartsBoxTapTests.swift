@@ -81,7 +81,7 @@ final class TrunkPartsBoxTapTests: XCTestCase {
         XCTAssertEqual(locks.first?.id, "lock.1")
         XCTAssertNotEqual(TrunkSample.equipped.lock, locks.first?.id, "見本の1つ目の錠前を付けている")
         XCTAssertEqual(TrunkSample.equipped.lock, locks.dropFirst().first?.id, "見本の2つ目の錠前の前提が変わった")
-        let ui = try String(contentsOf: root.appendingPathComponent("UITests/JourneyPhotoUITests/ScreenshotTests.swift"), encoding: .utf8)
+        let ui = try AppSources.text("UITests/JourneyPhotoUITests/ScreenshotTests.swift")
         XCTAssertFalse(ui.contains("matching(identifier: \"trunk.parts.owned\").element(boundBy: 1)"),
                        "付けている錠前（lock.2）を押して「外しました」を撮っている")
         XCTAssertEqual(ui.components(separatedBy: "matching(identifier: \"trunk.parts.owned\").element(boundBy: 0)").count - 1, 2)

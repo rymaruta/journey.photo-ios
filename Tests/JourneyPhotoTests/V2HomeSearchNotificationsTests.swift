@@ -11,17 +11,6 @@ import XCTest
 /// 真鍮の置き場所（黒地の上だけ）・写真の上は白。加えて、UI テストが探す道しるべ（識別子）を落とさない
 final class V2HomeSearchNotificationsTests: XCTestCase {
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let text = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/" + path),
-                              encoding: .utf8)
-        // 注記（`//`）の中は数えない
-        return text.components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
-    }
-
     /// `start` から `end` の手前までを切り出す（ほかの型・関数の同じ字に当たらないように）
     private func slice(_ text: String, from start: String, to end: String,
                        file: StaticString = #filePath, line: UInt = #line) -> String {
@@ -87,7 +76,7 @@ final class V2HomeSearchNotificationsTests: XCTestCase {
 
     /// チップ: 白 7% の地に白 8% の縁、選ぶと白 94% の塗り＋墨＋チェック、件数は灰の等幅
     func testPillChipIsTheV2Chip() throws {
-        let chip = try source("Features/Common/PillChip.swift")
+        let chip = try AppSources.code("Sources/JourneyPhoto/Features/Common/PillChip.swift")
         let body = slice(chip, from: "var body: some View", to: ".buttonStyle(.plain)")
         assertInOrder(["if Self.showsCheckmark(selected: selected, removable: removable, fill: fill) {",
                        "Image(systemName: \"checkmark\")", "Text(title)"], in: body,
@@ -108,7 +97,7 @@ final class V2HomeSearchNotificationsTests: XCTestCase {
 
     /// 節の見出し: 眉（真鍮＋線）と右の「すべて ›」（灰）の行 → 明朝 22（#417 ②・2026-10-30 で「すべて ›」を眉の行へ）
     func testSectionHeadingOrder() throws {
-        let text = try source("Features/Common/SectionHeading.swift")
+        let text = try AppSources.code("Sources/JourneyPhoto/Features/Common/SectionHeading.swift")
         let heading = slice(text, from: "struct JPSectionHeading", to: "extension JPSectionHeading")
         assertInOrder(["JPEyebrowLine(eyebrow, spoken: spoken)", "if hasTrailing { trailingSlot }", ".font(JPFont.cardTitle)"],
                       in: heading, "節の見出しの並び")
@@ -123,20 +112,20 @@ final class V2HomeSearchNotificationsTests: XCTestCase {
     /// 札 #595（2026-11-13 owner 決定）: ホームは**タブの無い1本の並び**。切り替えの札・横に払う入れ物を戻さない。
     /// 段の見出しは板の決まり（眉ラベルは真鍮・黒地の上／題は明朝）の共通の部品（`JPSectionHeading`）
     func testHomeHasNoFeedTabs() throws {
-        let gallery = try source("Features/Gallery/GalleryView.swift")
+        let gallery = try AppSources.code("Sources/JourneyPhoto/Features/Gallery/GalleryView.swift")
         XCTAssertFalse(gallery.contains("ProfileTabBar("), "ホームに切り替えの札が戻っている")
         XCTAssertFalse(gallery.contains("ProfileTabPager("), "ホームに横に払う入れ物が戻っている")
         XCTAssertFalse(gallery.contains("home.feed.pinned"), "留まる札の行が戻っている")
         XCTAssertTrue(gallery.contains("JPSectionHeading(eyebrow: L(\"フォロー中\", \"FOLLOWING\")"),
                       "フォロー中の人の新しい写真の段が板の見出しの型でない")
-        let heading = try source("Features/Common/SectionHeading.swift")
+        let heading = try AppSources.code("Sources/JourneyPhoto/Features/Common/SectionHeading.swift")
         XCTAssertTrue(heading.contains("JPEyebrowLine(eyebrow, spoken: spoken)"), "眉が共通の眉ラベルでない")
         XCTAssertTrue(heading.contains(".font(JPFont.cardTitle)"), "題が明朝の型でない")
     }
 
     /// 読み込み中・空・失敗は共通の部品。空の一手の道しるべ（`home.emptyAction`）を落とさない
     func testHomeStatesUseSharedParts() throws {
-        let gallery = try source("Features/Gallery/GalleryView.swift")
+        let gallery = try AppSources.code("Sources/JourneyPhoto/Features/Gallery/GalleryView.swift")
         let loading = slice(gallery, from: "case .loading:", to: "case .failed")
         XCTAssertTrue(loading.contains("JPLoadingState(kind: .grid)"), "読み込み中が骨格でない")
         XCTAssertFalse(loading.contains("ProgressView"))
@@ -145,7 +134,7 @@ final class V2HomeSearchNotificationsTests: XCTestCase {
         XCTAssertTrue(empty.contains("EmptyState(title: nil, message: Labels.Gallery.empty,"))
         XCTAssertTrue(empty.contains("actionIdentifier: \"home.emptyAction\""), "UI テスト（10c）の道しるべが無い")
         XCTAssertFalse(empty.contains("Image(systemName:"), "空の状態に自前の印を置いている（共通の部品の外）")
-        let common = try source("Features/Common/ErrorBanner.swift")
+        let common = try AppSources.code("Sources/JourneyPhoto/Features/Common/ErrorBanner.swift")
         let state = slice(common, from: "struct EmptyState", to: "private struct StateLayout")
         XCTAssertTrue(state.contains(".accessibilityIdentifier(actionIdentifier ?? \"\")"),
                       "空の状態の一手に道しるべを渡せない")
@@ -154,7 +143,7 @@ final class V2HomeSearchNotificationsTests: XCTestCase {
     /// 上の札: 写真つきの横長カード（左に写真・薄めない）・眉は真鍮＋線・題は明朝 18・札の面と縁
     func testHomeTopCardIsPhotoCard() throws {
         // 札の面は 2026-11-12 に `TopCardFace` へ切り出した（探すの今日の一問も同じ面）
-        let card = try source("Features/Gallery/TopCardFace.swift")
+        let card = try AppSources.code("Sources/JourneyPhoto/Features/Gallery/TopCardFace.swift")
         assertInOrder(["cardPhoto(backdrop: backdrop, backdropURL: backdropURL)",
                        "JPEyebrowLine(eyebrow, spoken: eyebrowLabel)",
                        ".font(JPFont.rowTitle)",
@@ -162,7 +151,7 @@ final class V2HomeSearchNotificationsTests: XCTestCase {
         XCTAssertTrue(card.contains(".jpCardFace()"), "札の地（surface-1・白 8% の縁・角 16）が無い")
         XCTAssertFalse(card.contains(".opacity(0.35)"), "写真を薄く敷く v1 の形に戻っている")
         XCTAssertFalse(card.contains("WebTheme.surface"), "札の地が v1 の白 7% のまま")
-        let theme = try source("Features/Gallery/WeeklyThemeCard.swift")
+        let theme = try AppSources.code("Sources/JourneyPhoto/Features/Gallery/WeeklyThemeCard.swift")
         XCTAssertTrue(theme.contains("JPEyebrowLine(L(\"今週のお題\", \"THIS WEEK\")"), "今週のお題の眉が v2 でない")
         // #417 ③: 「参加する」は題の右の小ボタン（見た目 36・当たり 44）。色は写真のある画面の主ボタン（白）のまま
         XCTAssertTrue(theme.contains("fill: JPPillStyle.main(onPhoto: true).fill"),
@@ -172,7 +161,7 @@ final class V2HomeSearchNotificationsTests: XCTestCase {
 
     /// ホームの写真: 写真の上は白だけ（真鍮を置かない）。いいねのハートも白
     func testHomeMosaicKeepsPhotoTextWhite() throws {
-        let mosaic = try source("Features/Gallery/HomeMosaic.swift")
+        let mosaic = try AppSources.code("Sources/JourneyPhoto/Features/Gallery/HomeMosaic.swift")
         let tile = slice(mosaic, from: "struct HomeFeedTile", to: "enum HomeTileText")
         XCTAssertFalse(tile.contains("WebTheme.accent"), "写真の上に真鍮を置いている（読めない）")
         XCTAssertFalse(tile.contains("WebTheme.text2") || tile.contains("WebTheme.text3"),
@@ -189,7 +178,7 @@ final class V2HomeSearchNotificationsTests: XCTestCase {
 
     /// いまの季節のスポットの段: 見出しは共通の節の見出し、札は v2 の面と縁
     func testHomeSpotShelfUsesSectionHeading() throws {
-        let shelf = try source("Features/Gallery/HomeSpotShelfView.swift")
+        let shelf = try AppSources.code("Sources/JourneyPhoto/Features/Gallery/HomeSpotShelfView.swift")
         XCTAssertTrue(shelf.contains("JPSectionHeading(eyebrow: HomeSpotShelf.eyebrow(shelf.season)"))
         XCTAssertTrue(shelf.contains(".background(WebTheme.card, in: RoundedRectangle(cornerRadius: JPRadius.m))"))
         XCTAssertFalse(shelf.contains("WebTheme.surface, in: RoundedRectangle"), "札の地が v1 のまま")
@@ -200,7 +189,7 @@ final class V2HomeSearchNotificationsTests: XCTestCase {
 
     /// メニュー: 眉の節・72 の行（印の札・明朝の題・説明）・規約のリンクは真鍮・道しるべはそのまま
     func testSiteMenuIsV2() throws {
-        let menu = try source("Features/Common/SiteMenuView.swift")
+        let menu = try AppSources.code("Sources/JourneyPhoto/Features/Common/SiteMenuView.swift")
         let view = slice(menu, from: "struct SiteMenuView", to: "struct SiteMenuRow")
         // 2026-11-12（案 第10章）: 旅の準備・旅の楽しみ・ほか の3つ
         XCTAssertEqual(view.components(separatedBy: "JPEyebrowLine(").count - 1, 3, "節の眉が3つでない")
@@ -231,7 +220,7 @@ final class V2HomeSearchNotificationsTests: XCTestCase {
     /// 前は「管理」だけで、何をする所か・アプリの外へ出ることが分からなかった
     func testAdminMenuRowSaysWhatItOpens() throws {
         XCTAssertEqual(SiteMenuText.admin, "写真の管理（Web）")
-        let menu = try source("Features/Common/SiteMenuView.swift")
+        let menu = try AppSources.code("Sources/JourneyPhoto/Features/Common/SiteMenuView.swift")
         let view = slice(menu, from: "struct SiteMenuView", to: "struct SiteMenuRow")
         let admin = slice(view, from: "if auth.isAdmin {", to: "Labels.Navigation.logout")
         assertInOrder(["appendingPathComponent(\"admin\")", "SiteMenuPlainRow(title: SiteMenuText.admin)",
@@ -244,7 +233,7 @@ final class V2HomeSearchNotificationsTests: XCTestCase {
 
     /// 探す: 大見出し（明朝）・節の見出しは共通の部品・欄は v2 の地・道しるべはそのまま
     func testSearchIsV2() throws {
-        let search = try source("Features/Search/SearchView.swift")
+        let search = try AppSources.code("Sources/JourneyPhoto/Features/Search/SearchView.swift")
         let view = slice(search, from: "struct SearchView: View", to: "final class SearchViewModel")
         assertInOrder(["Text(Labels.Navigation.searchTab)", ".font(JPFont.photoTitle)", "searchField", "scopeChips"],
                       in: view, "大見出し → 探す欄 → 種類のチップ")
@@ -256,7 +245,7 @@ final class V2HomeSearchNotificationsTests: XCTestCase {
         let field = slice(view, from: "private var searchField: some View", to: "private var scopeChips")
         // 地と縁は撮影スポットの一覧の欄と同じ部品（`jpSearchBoxFace`・札 #524 で切り出した）
         XCTAssertTrue(field.contains(".jpSearchBoxFace()"))
-        let face = try source("Features/Common/SearchBox.swift")
+        let face = try AppSources.code("Sources/JourneyPhoto/Features/Common/SearchBox.swift")
         XCTAssertTrue(face.contains(".background(WebTheme.sheet, in: RoundedRectangle(cornerRadius: JPRadius.field))"))
         XCTAssertTrue(face.contains("strokeBorder(WebTheme.hairline"))
         for id in ["search.field", "search.clear", "search.emptyMap", "search.season.", "search.dayPart.",
@@ -267,7 +256,7 @@ final class V2HomeSearchNotificationsTests: XCTestCase {
 
     /// タグのチップは共通のチップに件数を添える（自前の札を作らない）
     func testSearchTagChipsUseSharedChip() throws {
-        let search = try source("Features/Search/SearchView.swift")
+        let search = try AppSources.code("Sources/JourneyPhoto/Features/Search/SearchView.swift")
         let tags = slice(search, from: "private var tagChips: some View", to: "private var shootingTimeChips")
         XCTAssertTrue(tags.contains("PillChip(title: item.tag, count: item.count,"), "タグのチップが共通のチップでない")
         XCTAssertFalse(search.contains("private func chip("), "自前のチップが残っている")
@@ -275,7 +264,7 @@ final class V2HomeSearchNotificationsTests: XCTestCase {
 
     /// 「すべて解除」は黒地の上の手がかり＝真鍮。墨の字（黒地の上で見えない）に戻さない
     func testSearchClearAllIsReadableBrass() throws {
-        let search = try source("Features/Search/SearchView.swift")
+        let search = try AppSources.code("Sources/JourneyPhoto/Features/Search/SearchView.swift")
         let chips = slice(search, from: "private var shootingTimeChips: some View", to: "private var availableDayParts")
         let clear = slice(chips, from: "Text(L(\"すべて解除\", \"Clear all\"))", to: ".accessibilityLabel(")
         XCTAssertTrue(clear.contains(".foregroundStyle(WebTheme.accent)"), "「すべて解除」が真鍮でない")
@@ -284,7 +273,7 @@ final class V2HomeSearchNotificationsTests: XCTestCase {
 
     /// 写真の上の撮影地の札は白だけ（真鍮・不透明の灰を置かない）。名前は明朝
     func testSearchPlaceCardKeepsPhotoTextWhite() throws {
-        let search = try source("Features/Search/SearchView.swift")
+        let search = try AppSources.code("Sources/JourneyPhoto/Features/Search/SearchView.swift")
         let card = slice(search, from: "private func spotCard(", to: "private var colors: some View")
         XCTAssertFalse(card.contains("WebTheme.accent"), "写真の上に真鍮")
         XCTAssertFalse(card.contains("WebTheme.text2") || card.contains("WebTheme.text3"), "写真の上に不透明の灰")
@@ -295,7 +284,7 @@ final class V2HomeSearchNotificationsTests: XCTestCase {
 
     /// タグの写真: 眉（真鍮）→ 明朝 32 の題 → 枚数の一行。バーの中央に題を二重に出さない
     func testCollectionHeadingIsV2() throws {
-        let screen = try source("Features/Gallery/CollectionPhotosScreen.swift")
+        let screen = try AppSources.code("Sources/JourneyPhoto/Features/Gallery/CollectionPhotosScreen.swift")
         let heading = slice(screen, from: "private var heading: some View", to: "private var eyebrowMark")
         assertInOrder([".jpEyebrow()", ".foregroundStyle(WebTheme.accent)", "Text(title)",
                        ".font(JPFont.photoTitle)", "CollectionScreen.subtitle("], in: heading,
@@ -306,7 +295,7 @@ final class V2HomeSearchNotificationsTests: XCTestCase {
         for (path, mark) in [("Features/Search/ColorPhotosView.swift", "eyebrow: L(\"色\", \"COLOR\")"),
                              ("Features/Search/GearPhotosView.swift", "eyebrow: L(\"機材\", \"GEAR\")"),
                              ("Features/Search/SearchView.swift", "eyebrow: L(\"いまの季節\", \"THIS SEASON\"), eyebrowSpoken:")] {
-            XCTAssertTrue(try source(path).contains(mark), "\(path) が眉を渡していない")
+            XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/" + path).contains(mark), "\(path) が眉を渡していない")
         }
     }
 
@@ -314,7 +303,7 @@ final class V2HomeSearchNotificationsTests: XCTestCase {
 
     /// お知らせ: 共通のチップ・日付の眉・空と失敗は共通の部品・危険の赤を出さない・行は札で囲まない
     func testNotificationsAreV2() throws {
-        let notes = try source("Features/Notifications/NotificationsView.swift")
+        let notes = try AppSources.code("Sources/JourneyPhoto/Features/Notifications/NotificationsView.swift")
         let chips = slice(notes, from: "private var filterChips: some View", to: "private var shownRows")
         XCTAssertTrue(chips.contains("PillChip(title: option.label, selected: filter == option)"))
         let list = slice(notes, from: "private var list: some View", to: "extension NotificationsView")
@@ -334,7 +323,7 @@ final class V2HomeSearchNotificationsTests: XCTestCase {
     /// お知らせの行: 誰が＝白、何をした＝text-2、時刻＝text-3。未読は真鍮の点（黒地の上）。
     /// フォローバックは白の小ボタン（36・当たり 44）
     func testNotificationRowTypography() throws {
-        let notes = try source("Features/Notifications/NotificationsView.swift")
+        let notes = try AppSources.code("Sources/JourneyPhoto/Features/Notifications/NotificationsView.swift")
         let content = slice(notes, from: "private func mainContent(", to: "private var avatar: some View")
         assertInOrder(["Text(line.who).bold().foregroundStyle(WebTheme.text)",
                        "Text(line.rest).foregroundStyle(WebTheme.text2)",
@@ -366,7 +355,7 @@ final class V2HomeSearchNotificationsTests: XCTestCase {
                      "Features/Common/SectionHeading.swift", "Features/Common/PillChip.swift",
                      "Features/Search/SearchView.swift", "Features/Notifications/NotificationsView.swift"]
         for path in paths {
-            let text = try source(path)
+            let text = try AppSources.code("Sources/JourneyPhoto/" + path)
             for small in ["JPFont.mono(10", "JPFont.mono(11", "size: 10)", "size: 11)", "JPTypeScale.eyebrow"] {
                 XCTAssertFalse(text.contains(small), "\(path) が 12 未満の字（\(small)）を作っている")
             }

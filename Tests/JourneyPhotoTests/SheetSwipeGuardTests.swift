@@ -173,7 +173,7 @@ final class SheetSwipeGuardTests: XCTestCase {
     }
 
     private func source(_ path: String) throws -> String {
-        code(try String(contentsOf: sourcesRoot().appendingPathComponent(path), encoding: .utf8))
+        code(try AppSources.text("Sources/JourneyPhoto/" + path))
     }
 
     private func slice(_ text: String, from start: String, to end: String) -> String {

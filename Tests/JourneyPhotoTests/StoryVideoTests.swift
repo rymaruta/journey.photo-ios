@@ -241,14 +241,9 @@ final class StoryVideoTests: XCTestCase {
         XCTAssertTrue(plain.message.contains("前の下書きはそのまま残ります"), "写真だけの回の言い分を変えている")
     }
 
-    private func repo(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
-    }
-
     /// 画面の配線: 書き出し中は編集を止める・取り消せる・動画では効かない操作を出さない・一時ファイルの持ち主
     func testComposerWiring() throws {
-        let composer = try repo("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
+        let composer = try AppSources.text("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
         XCTAssertTrue(composer.contains(".overlay { if isExportingVideo { exportOverlay } }"), "書き出し中に編集を止めていない")
         XCTAssertTrue(composer.contains("guard !uploads.isBusy else"), "ほかのストーリーを送っている間も書き出している")
         XCTAssertTrue(composer.contains("StoryVideoRules.exportCheck("), "送る直前に動画の書き出しを確かめていない")
@@ -262,7 +257,7 @@ final class StoryVideoTests: XCTestCase {
     }
 
     func testPipelineExportIsCancellableAndStripsMetadata() throws {
-        let pipeline = try repo("Sources/JourneyPhoto/Services/StoryVideoPipeline.swift")
+        let pipeline = try AppSources.text("Sources/JourneyPhoto/Services/StoryVideoPipeline.swift")
         XCTAssertTrue(pipeline.contains("withTaskCancellationHandler"))
         XCTAssertTrue(pipeline.contains("cancelExport()"), "取り消しが書き出しを止めない")
         XCTAssertTrue(pipeline.contains("AVMutableComposition()"), "重ねなしの書き出しが元の付帯情報を持ち込む")

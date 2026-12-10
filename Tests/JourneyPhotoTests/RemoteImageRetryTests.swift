@@ -77,10 +77,7 @@ final class RemoteImageRetryTests: XCTestCase {
     /// 🔴 **読み直しは `AsyncImage` を作り直して起こす**（`.id(attempt)`）。画面は Linux で
     /// 描けないので配線だけ文で見る——外すと、数だけ増えて読み直さない
     func testRemoteImageIsWiredToReload() throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let source = try String(contentsOf: root.appendingPathComponent(
-            "Sources/JourneyPhoto/Features/Common/RemoteImage.swift"), encoding: .utf8)
+        let source = try AppSources.text("Sources/JourneyPhoto/Features/Common/RemoteImage.swift")
         XCTAssertTrue(source.contains(".id(attempt)"))
         XCTAssertTrue(source.contains("allowsManualRetry: allowsManualRetry)"))
         XCTAssertTrue(source.contains(".accessibilityLabel(L(\"画像を読み込めませんでした。読み直す\""),

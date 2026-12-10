@@ -29,11 +29,8 @@ final class StoryDynamicTypeTests: XCTestCase {
     ]
 
     func testStoryScreensDoNotUseFixedTextSizes() throws {
-        let features = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/JourneyPhoto/Features")
         for file in Self.files {
-            let source = try String(contentsOf: features.appendingPathComponent(file), encoding: .utf8)
+            let source = try AppSources.text("Sources/JourneyPhoto/Features/" + file)
             let fixed = source.components(separatedBy: "\n").enumerated().filter { _, line in
                 // 注記（`//`）の中は数えない
                 !line.trimmingCharacters(in: .whitespaces).hasPrefix("//")

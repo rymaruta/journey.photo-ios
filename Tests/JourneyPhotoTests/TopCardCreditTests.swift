@@ -12,16 +12,6 @@ final class TopCardCreditTests: XCTestCase {
         SpotImage(url: url, author: author, license: license, pageUrl: nil)
     }
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let text = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/" + path),
-                              encoding: .utf8)
-        return text.components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
-    }
-
     private func slice(_ text: String, from start: String, to end: String) -> String {
         guard let a = text.range(of: start), let b = text.range(of: end, range: a.upperBound..<text.endIndex) else {
             return ""
@@ -78,7 +68,7 @@ final class TopCardCreditTests: XCTestCase {
     /// 札の面は出典の行を `ViewThatFits` で組み、最後の形は作者を末尾で切ってライセンス名に先に幅を渡す。
     /// 読み上げは全文。**真ん中で切る1本の字に戻すと落ちる**
     func testCardFaceKeepsTheCreditHead() throws {
-        let face = try source("Features/Gallery/TopCardFace.swift")
+        let face = try AppSources.code("Sources/JourneyPhoto/Features/Gallery/TopCardFace.swift")
         let line = slice(face, from: "private func creditLine(_ credit: TopCardCredit)", to: ".modifier(TopCardCreditProbe")
         XCTAssertFalse(line.isEmpty, "札の面に出典の行（creditLine）が無い")
         XCTAssertTrue(line.contains("ViewThatFits(in: .horizontal)"), "入る形を選んでいない")
@@ -97,13 +87,13 @@ final class TopCardCreditTests: XCTestCase {
 
     /// 写真のある札（季節・行きたい場所・払う入口・今日の一問）は、出典を1本の字（`detail`）でなく `credit` で渡す
     func testPhotoCardsPassTheCredit() throws {
-        let home = try source("Features/Gallery/HomeTopCardView.swift")
+        let home = try AppSources.code("Sources/JourneyPhoto/Features/Gallery/HomeTopCardView.swift")
         XCTAssertEqual(home.components(separatedBy: "credit: Self.spotCredit(spot)").count - 1, 2, "季節・行きたい場所の札")
         XCTAssertTrue(home.contains("credit: cover.flatMap(Self.spotCredit)"), "払う入口の札")
         XCTAssertTrue(home.contains("credit: TopCardCredit(photo: quiz.photo)"), "今日の一問の札")
         XCTAssertFalse(home.contains("detail: quiz.photo.credit"), "今日の一問の出典を1本の字で渡している")
         XCTAssertFalse(home.contains("spot.photo?.credit"), "出典を地域と1本の字にしている")
-        let search = try source("Features/Search/SearchView.swift")
+        let search = try AppSources.code("Sources/JourneyPhoto/Features/Search/SearchView.swift")
         XCTAssertTrue(search.contains("credit: TopCardCredit(photo: quiz.photo)"), "探すの今日の一問の札")
         XCTAssertFalse(search.contains("detail: quiz.photo.credit"))
     }

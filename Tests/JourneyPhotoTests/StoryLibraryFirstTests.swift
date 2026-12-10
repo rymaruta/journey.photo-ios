@@ -6,15 +6,6 @@ import XCTest
 /// マスを押せばそのまま作る段へ（「＋ → 選ぶ」の2回）。許可の無い人には前の写真選びと、許可を増やす1行
 final class StoryLibraryFirstTests: XCTestCase {
 
-    private static var repo: URL {
-        URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-    }
-
-    private func read(_ path: String) throws -> String {
-        try String(contentsOf: Self.repo.appendingPathComponent(path), encoding: .utf8)
-    }
-
     // MARK: - 許可の段
 
     /// すべて・一部の許可は一覧。まだ聞いていない・許可していない人は前の写真選び（許可が要らない）と1行
@@ -56,7 +47,7 @@ final class StoryLibraryFirstTests: XCTestCase {
 
     /// 写真と動画の両方を新しい順に取る（種類を絞らない口・並べ替えは作った日の新しい順）
     func testFeedFetchesPhotosAndVideosNewestFirst() throws {
-        let source = try read("Sources/JourneyPhoto/Features/Common/LibraryGrid.swift")
+        let source = try AppSources.text("Sources/JourneyPhoto/Features/Common/LibraryGrid.swift")
         XCTAssertTrue(source.contains("PHAsset.fetchAssets(with: options)"), "種類を絞る口だと写真か動画の片方しか並ばない")
         XCTAssertTrue(source.contains("\"mediaType == %d || mediaType == %d\""))
         XCTAssertTrue(source.contains("PHAssetMediaType.image.rawValue, PHAssetMediaType.video.rawValue"))
@@ -131,12 +122,12 @@ final class StoryLibraryFirstTests: XCTestCase {
 
     /// 一覧の最初のマスがカメラで、押すと今のカメラ（`showCamera`）。マスを押すと一覧の読み込みへ
     func testComposerWiresTheGrid() throws {
-        let grid = try read("Sources/JourneyPhoto/Features/Common/LibraryGrid.swift")
+        let grid = try AppSources.text("Sources/JourneyPhoto/Features/Common/LibraryGrid.swift")
         let body = try XCTUnwrap(grid.range(of: "LazyVGrid(columns: columns"))
         let after = String(grid[body.lowerBound...].prefix(200))
         XCTAssertLessThan(try XCTUnwrap(after.range(of: "cameraCell")).lowerBound,
                           try XCTUnwrap(after.range(of: "ForEach(items)")).lowerBound, "カメラが最初のマスでない")
-        let composer = try read("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
+        let composer = try AppSources.text("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
         XCTAssertTrue(composer.contains("onCamera: { showCamera = true }"), "カメラのマスが今のカメラを開かない")
         XCTAssertTrue(composer.contains("Task { await loadLibraryItems([item]) }"), "マスを押しても読み込まない")
         // 許可の無い人には前の埋め込みの写真選び（壊さない）
@@ -151,7 +142,7 @@ final class StoryLibraryFirstTests: XCTestCase {
 
     /// ライブラリの動画は、写す前に長さを確かめ、編集後のものを使い、iCloud からも落とす
     func testLibraryVideoImport() throws {
-        let source = try read("Sources/JourneyPhoto/Services/StoryVideoPipeline.swift")
+        let source = try AppSources.text("Sources/JourneyPhoto/Services/StoryVideoPipeline.swift")
         let start = try XCTUnwrap(source.range(of: "fileprivate static func importAssetDarwin(id: String)"))
         let body = String(source[start.lowerBound...].prefix(1800))
         let check = try XCTUnwrap(body.range(of: "StoryVideoRules.importProblem(durationSec: asset.duration)"))

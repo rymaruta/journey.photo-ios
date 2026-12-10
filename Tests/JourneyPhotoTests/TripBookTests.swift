@@ -327,10 +327,8 @@ final class TripBookFactsTests: XCTestCase {
 
     /// 旅の記録の外（共有シートの題・ホームの札）は文脈が無いので「の旅」の付いた題を使う（2026-11-15）
     func testOutsideTheRecordKeepsTheTripWord() throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         func source(_ path: String) throws -> String {
-            try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/\(path)"), encoding: .utf8)
+            try AppSources.text("Sources/JourneyPhoto/\(path)")
         }
         let book = try source("Features/Trips/TripBookView.swift")
         XCTAssertTrue(book.contains("SharePreview(TripBook.tripTitle(of: book))"), "共有シートの題から「の旅」が落ちた")
@@ -354,18 +352,13 @@ final class TripBookFactsTests: XCTestCase {
 
     /// 旅の一冊の道のりの札・日の見出しも短い形（比べは元の文字のまま）
     func testTripBookViewShowsShortPlaces() throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let view = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Features/Trips/TripBookView.swift"),
-                              encoding: .utf8)
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Trips/TripBookView.swift")
         // 札 #859: たどった場所の行と日の見出しは、端末の一冊と同じ部品（`TripBookParts`）
-        let parts = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Features/Trips/TripBookParts.swift"),
-                               encoding: .utf8)
+        let parts = try AppSources.text("Sources/JourneyPhoto/Features/Trips/TripBookParts.swift")
         XCTAssertTrue(parts.contains("Text(LocationMatch.display(stop.place))"), "道のりの行が住所のまま")
         XCTAssertTrue(parts.contains("title: place.isEmpty ? nil : LocationMatch.display(place)"), "日の見出しが住所のまま")
         XCTAssertTrue(view.contains("Text(LocationMatch.display(place))"), "写真の行が住所のまま")
-        let reading = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Core/Text/TripBookReading.swift"),
-                                 encoding: .utf8)
+        let reading = try AppSources.text("Sources/JourneyPhoto/Core/Text/TripBookReading.swift")
         XCTAssertTrue(reading.contains("place != dayPlace"), "同じ地名の比べは元の文字で")
         XCTAssertEqual(TripBookReading.pill(day: 1, place: "蔵王キツネ村, 白石市, 宮城県, 989-0733, 日本", monthDay: "09.12").label,
                        LocationMatch.display("蔵王キツネ村, 白石市, 宮城県, 989-0733, 日本"), "いまの日の表示が住所のまま")

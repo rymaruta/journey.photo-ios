@@ -173,10 +173,7 @@ final class StorySpotSuggestionTests: XCTestCase {
     /// 🔴 作る画面のつなぎ（画面は Linux で描けないので、ソースに呼び出しが残っていることを見る）。
     /// 候補は**押したときだけ**撮影地に入り、送る座標は候補の決まりを通す
     func testComposerWiring() throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let composer = try String(contentsOf: root.appendingPathComponent(
-            "Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift"), encoding: .utf8)
+        let composer = try AppSources.text("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
             .components(separatedBy: "\n")
             .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
             .joined(separator: "\n")

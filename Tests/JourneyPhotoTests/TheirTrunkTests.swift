@@ -346,7 +346,7 @@ final class TheirTrunkTests: XCTestCase {
         XCTAssertTrue(mine.accessibilityLabel.contains(SupporterText.numberLabel(7)))
         // 回す画面と表の絵は番号を `numberLine` からしか取らない（ほかに番号を書く道が無い）
         for path in ["Features/Pro/SupporterCardView.swift", "Features/Pro/SupporterCardTextures.swift"] {
-            let text = try source(path)
+            let text = try AppSources.text("Sources/JourneyPhoto/" + path)
             let viewer = path.hasSuffix("View.swift") ? text.components(separatedBy: "struct SupporterCardViewer")[1] : text
             XCTAssertFalse(viewer.contains("numberLabel(face.number)"), "\(path) が showsNumber を見ずに番号を書く")
         }
@@ -658,7 +658,7 @@ final class TheirTrunkTests: XCTestCase {
         XCTAssertEqual(calls.last?.1, true)
         store.update { $0.ticketInTrunk = true }
         XCTAssertEqual(calls.count, 1, "変わっていないのに揃える")
-        let app = try source("App/JourneyPhotoApp.swift")
+        let app = try AppSources.text("Sources/JourneyPhoto/App/JourneyPhotoApp.swift")
         XCTAssertTrue(app.contains("PassStore.shared.onSettingsChanged = { userId, settings in"), "起動で揃えを付けていない")
     }
 
@@ -727,7 +727,7 @@ final class TheirTrunkTests: XCTestCase {
         sync.setInline("row", shown: false)
         sync.setInline("row", shown: false)
         XCTAssertTrue(sync.shouldToast, "行を閉じても帯が出ないまま")
-        let app = try source("App/JourneyPhotoApp.swift")
+        let app = try AppSources.text("Sources/JourneyPhoto/App/JourneyPhotoApp.swift")
         XCTAssertTrue(app.contains("if let refusal, TrunkTicketSync.shared.shouldToast {"), "起動の揃えが行の有無を見ていない")
     }
 
@@ -823,7 +823,7 @@ final class TheirTrunkTests: XCTestCase {
         await model.setShowTrunk(true, service: service())
         XCTAssertEqual(StubProtocol.requests, ["GET /user/trunk"], "本番に無い口・受けない欄を送る")
         XCTAssertNil(model.seen)
-        let settings = (try? source("Features/Settings/SettingsView.swift")) ?? ""
+        let settings = (try? AppSources.text("Sources/JourneyPhoto/Features/Settings/SettingsView.swift")) ?? ""
         XCTAssertTrue(settings.contains("trunkAvailability.isAvailable && trunkPrivacy.supported"), "節の出し分けが対応の印を見ていない")
     }
 
@@ -969,16 +969,12 @@ final class TheirTrunkTests: XCTestCase {
         URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     }
 
-    private func source(_ path: String) throws -> String {
-        try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/" + path), encoding: .utf8)
-    }
-
     func testWiring() throws {
-        let profile = try source("Features/Profile/UserProfileView.swift")
+        let profile = try AppSources.text("Sources/JourneyPhoto/Features/Profile/UserProfileView.swift")
         XCTAssertTrue(profile.contains("if trunk.showsOnProfile(blocked: isBlocked), let shown = trunk.trunk {"),
                       "段の出し分けを通していない（決まりは testModelPhases が値で見る）")
         XCTAssertTrue(profile.contains(#".accessibilityIdentifier("profile.trunk")"#))
-        let view = try source("Features/Trunk/TheirTrunkView.swift")
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Trunk/TheirTrunkView.swift")
         for id in ["trunk.their.loading", "trunk.their.failed", "trunk.their.offline", "trunk.their.hidden"] {
             XCTAssertTrue(view.contains("\"\(id)\""), "\(id) が無い")
         }
@@ -987,17 +983,17 @@ final class TheirTrunkTests: XCTestCase {
             XCTAssertFalse(view.contains(forbidden), "人のトランクに \(forbidden)")
         }
         XCTAssertTrue(view.contains("theirs: TheirTrunkInside("), "自分のふたを開ける画面を使っていない")
-        let open = try source("Features/Trunk/TrunkOpenView.swift")
+        let open = try AppSources.text("Sources/JourneyPhoto/Features/Trunk/TrunkOpenView.swift")
         XCTAssertTrue(open.contains("if phase == .loaded && contents.isEmpty && theirs == nil {"),
                       "人のトランクに「写真を投稿する」の空の案内が出る")
         XCTAssertTrue(open.contains("SupporterCardViewer(face: theirs.cardFace)"))
-        let settings = try source("Features/Settings/SettingsView.swift")
+        let settings = try AppSources.text("Sources/JourneyPhoto/Features/Settings/SettingsView.swift")
         // 2026-10-18: 入切は設定の下の画面（`SettingsTrunkPrivacyPage`）へ。設定が読んだ同じ model を渡す
         XCTAssertTrue(settings.contains("SettingsTrunkPrivacyPage(model: trunkPrivacy, profile: myProfile, userId: auth.userId)"))
         XCTAssertTrue(settings.contains("TrunkShowRow(model: model, service: environment.trunk)"))
         XCTAssertTrue(settings.contains("trunkPrivacy.reset(for: auth.userId)"), "人が替わっても前の設定が残る")
         // 乗車券は本人の操作なしに送らない: 送るのは揃えの1か所だけ
-        let pick = try source("Features/Pass/PassCardPickView.swift")
+        let pick = try AppSources.text("Sources/JourneyPhoto/Features/Pass/PassCardPickView.swift")
         XCTAssertFalse(pick.contains("setTicket("), "選び直しだけで乗車券をトランクに置く")
         // 揃えの配線は `testPassStoreCallsTheSyncAfterUpdate` が値で見る
         // 入れ物の目印は子のボタンの目印を上書きしない（`TrunkWiringTests` と同じ決まり）
@@ -1010,13 +1006,12 @@ final class TheirTrunkTests: XCTestCase {
     }
 
     func testPreviewKeyIsDebugOnlyAndScreenshotsExist() throws {
-        let preview = try source("Core/Auth/PreviewSession.swift")
+        let preview = try AppSources.text("Sources/JourneyPhoto/Core/Auth/PreviewSession.swift")
         XCTAssertTrue(preview.contains("static let theirTrunkKey = \"JPPreviewTheirTrunk\""))
         let block = preview.components(separatedBy: "static var theirTrunkSample: Bool {")[1].components(separatedBy: "#endif")[0]
         XCTAssertTrue(block.contains("#if DEBUG") && block.contains("#else\n        return false"), "Release で見本が効く")
         XCTAssertFalse(PreviewSession.theirTrunkSample)
-        let shots = try String(contentsOf: root.appendingPathComponent("UITests/JourneyPhotoUITests/ScreenshotTests.swift"),
-                               encoding: .utf8)
+        let shots = try AppSources.text("UITests/JourneyPhotoUITests/ScreenshotTests.swift")
         for name in ["101-人のプロフィールのトランク", "101a-人のトランク", "101b-人のトランク（地名の無いラベル）",
                      "101c-人のトランクの中", "101d-人のトランクを回した", "101e-人の会員証を回す（番号なし）",
                      "101f-人の乗車券を回す"] {

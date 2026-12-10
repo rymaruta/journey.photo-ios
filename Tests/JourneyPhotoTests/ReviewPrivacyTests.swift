@@ -9,18 +9,9 @@ final class ReviewPrivacyTests: XCTestCase {
 
     // MARK: - 読む道具
 
-    private var root: URL {
-        URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-    }
-
-    private func read(_ path: String) throws -> String {
-        try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
-    }
-
     /// 注記（`//`・`///`）の行を落としたソース
     private func code(_ path: String) throws -> String {
-        Self.droppingCommentLines(try read(path))
+        Self.droppingCommentLines(try AppSources.text(path))
     }
 
     private static func droppingCommentLines(_ text: String) -> String {
@@ -41,7 +32,7 @@ final class ReviewPrivacyTests: XCTestCase {
     }
 
     private var manifest: String {
-        get throws { try read("Sources/JourneyPhoto/Resources/PrivacyInfo.xcprivacy") }
+        get throws { try AppSources.text("Sources/JourneyPhoto/Resources/PrivacyInfo.xcprivacy") }
     }
 
     /// 集めるデータの種類 → その行の中身（本人と紐づく・トラッキング・用途）
@@ -159,7 +150,7 @@ final class ReviewPrivacyTests: XCTestCase {
             "NSPrivacyCollectedDataTypePurchaseHistory": "| 購入履歴",
             "NSPrivacyCollectedDataTypeProductInteraction": "| 製品の操作",
         ]
-        let doc = try read("docs/APP_REVIEW.md")
+        let doc = try AppSources.text("docs/APP_REVIEW.md")
         let start = try XCTUnwrap(doc.range(of: "## App Store Connect の「App のプライバシー」"))
         let end = try XCTUnwrap(doc.range(of: "## 年齢制限", range: start.upperBound..<doc.endIndex))
         let section = String(doc[start.upperBound..<end.lowerBound])
@@ -178,9 +169,9 @@ final class ReviewPrivacyTests: XCTestCase {
     // MARK: - 3. 審査メモ
 
     func testReviewNotesExplainBluetoothPassAndPro() throws {
-        let doc = try read("docs/APP_REVIEW.md")
+        let doc = try AppSources.text("docs/APP_REVIEW.md")
         let notes = String(doc[..<(doc.range(of: "## 審査用アカウント")?.lowerBound ?? doc.endIndex)])
-        let yml = try read("project.yml")
+        let yml = try AppSources.text("project.yml")
         for mode in ["bluetooth-central", "bluetooth-peripheral"] {
             XCTAssertTrue(yml.contains("- \(mode)"), "前提が変わった: \(mode)")
             XCTAssertTrue(notes.contains(mode), "Notes に背景の Bluetooth（\(mode)）の目的が無い")
@@ -204,7 +195,7 @@ final class ReviewPrivacyTests: XCTestCase {
                      "24時間以内に次の期間の料金が請求", "サブスクリプション"] {
             XCTAssertTrue(ja.contains(word), "自動更新の一文に「\(word)」が無い")
         }
-        let source = try read("Sources/JourneyPhoto/Core/Store/ProProducts.swift")
+        let source = try AppSources.text("Sources/JourneyPhoto/Core/Store/ProProducts.swift")
         XCTAssertTrue(source.contains("renews automatically unless you cancel at least 24 hours before the end of the current period"),
                       "英語の自動更新の一文が無い")
         let paywall = try code("Sources/JourneyPhoto/Features/Pro/PaywallView.swift")
@@ -228,9 +219,9 @@ final class ReviewPrivacyTests: XCTestCase {
 
     /// 位置の利用目的の文が実装と合う（おおよその位置だけを Apple の地図に渡す・サーバーへは送らない）
     func testLocationPurposeStringMatchesImplementation() throws {
-        let yml = try read("project.yml")
-        let ja = try read("Sources/JourneyPhoto/Resources/ja.lproj/InfoPlist.strings")
-        let en = try read("Sources/JourneyPhoto/Resources/en.lproj/InfoPlist.strings")
+        let yml = try AppSources.text("project.yml")
+        let ja = try AppSources.text("Sources/JourneyPhoto/Resources/ja.lproj/InfoPlist.strings")
+        let en = try AppSources.text("Sources/JourneyPhoto/Resources/en.lproj/InfoPlist.strings")
         for text in [yml, ja] {
             XCTAssertTrue(text.contains("約1kmに丸めたおおよその位置だけを Apple の地図に渡し"))
             XCTAssertFalse(text.contains("位置を送信することはありません"), "Apple の地図へ渡しているのに「送信しない」と書いている")
@@ -366,9 +357,9 @@ final class ReviewPrivacyTests: XCTestCase {
     /// Bluetooth の利用目的の文に、居住地を出す設定のとき相手に都道府県が出ることを書く
     func testBluetoothPurposeMentionsPrefecture() throws {
         for path in ["project.yml", "Sources/JourneyPhoto/Resources/ja.lproj/InfoPlist.strings"] {
-            XCTAssertTrue(try read(path).contains("居住地を出す設定なら、相手にはプロフィールの都道府県が表示されます"), path)
+            XCTAssertTrue(try AppSources.text(path).contains("居住地を出す設定なら、相手にはプロフィールの都道府県が表示されます"), path)
         }
-        XCTAssertTrue(try read("Sources/JourneyPhoto/Resources/en.lproj/InfoPlist.strings")
+        XCTAssertTrue(try AppSources.text("Sources/JourneyPhoto/Resources/en.lproj/InfoPlist.strings")
             .contains("they see the prefecture from your profile"))
     }
 

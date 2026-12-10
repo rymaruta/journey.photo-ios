@@ -8,12 +8,6 @@ import UIKit
 /// （直しを戻すと落ちる）
 final class MyPageScrollPerfTests: XCTestCase {
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
-    }
-
     private func photo(_ id: String, date: String? = nil, created: String? = nil, lat: Double? = nil, lng: Double? = nil,
                        location: String? = nil, groupId: String? = nil) throws -> Photo {
         var fields = ["\"id\":\"\(id)\"", "\"src\":\"https://x/\(id).jpg\"", "\"userId\":\"u1\""]
@@ -57,7 +51,7 @@ final class MyPageScrollPerfTests: XCTestCase {
         XCTAssertEqual(memo.multiple.computeCount, 1)
         XCTAssertEqual(memo.multiPhotoIds(photos), ["a", "c"])
 
-        let view = try source("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
         XCTAssertFalse(view.contains("ProfileTravelRecord.Summary(photos: model.photos)"), "描き直しのたびに旅の記録を数えている")
         XCTAssertFalse(view.contains("PhotoGroups.multiPhotoIds(model.photos)"), "描き直しのたびに複数枚を数えている")
         XCTAssertTrue(view.contains(": tabMemo.travelSummary(model.photos)"))
@@ -90,7 +84,7 @@ final class MyPageScrollPerfTests: XCTestCase {
         // 日時の無い写真（鍵が空）がいちばん古い。「中国地方」は「中国」に当たる（今までの決まりのまま）
         XCTAssertEqual(summary.countries, ["中国", "台湾", "フランス", "南アフリカ", "日本"])
         // 並べ替えの比べ方の中で正規表現を走らせない（並べる前に写真ごとに1回）
-        let distance = try source("Sources/JourneyPhoto/Core/Text/TravelDistance.swift")
+        let distance = try AppSources.text("Sources/JourneyPhoto/Core/Text/TravelDistance.swift")
         let sort = String(distance[try XCTUnwrap(distance.range(of: "static func webOldestFirst")).lowerBound...].prefix(900))
         XCTAssertFalse(sort.contains("stripZone(lhs"), "比べるたびにゾーンを落としている")
         XCTAssertFalse(sort.contains("timeKey(lhs)"), "比べるたびに鍵を作っている")
@@ -103,7 +97,7 @@ final class MyPageScrollPerfTests: XCTestCase {
         XCTAssertEqual(VisitedCountries.country(in: "南アフリカ ケープタウン"), "南アフリカ")
         XCTAssertEqual(VisitedCountries.country(in: "United Arab Emirates, Dubai"), "アラブ首長国連邦")
         XCTAssertNil(VisitedCountries.country(in: "山中湖"))
-        let text = try source("Sources/JourneyPhoto/Core/Text/VisitedCountries.swift")
+        let text = try AppSources.text("Sources/JourneyPhoto/Core/Text/VisitedCountries.swift")
         let lookup = String(text[try XCTUnwrap(text.range(of: "static func country(in text: String)")).lowerBound...].prefix(300))
         XCTAssertFalse(lookup.contains(".sorted"), "写真ごとに表を並べ直している")
     }
@@ -112,7 +106,7 @@ final class MyPageScrollPerfTests: XCTestCase {
 
     /// 端末の一冊の店を見張るのは旅の記録の札の中だけ（マイページ全体を描き直さない）
     func testDeviceTripsIsObservedOnlyInsideTheTripsTab() throws {
-        let view = try source("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
         XCTAssertFalse(view.contains("@ObservedObject private var deviceTrips"), "マイページ全体が端末の一冊を見張っている")
         XCTAssertTrue(view.contains("private struct MyPageTripsShelf: View {\n    @ObservedObject var deviceTrips: DeviceTripShelfStore"))
         XCTAssertTrue(view.contains("MyPageTripsShelf(deviceTrips: deviceTrips,"))
@@ -120,7 +114,7 @@ final class MyPageScrollPerfTests: XCTestCase {
         // 自分の棚（人の棚として開くのは UI テストの見本 `others` だけ・Release では `showsShelfAsOthers` は必ず偽・札 #859）
         XCTAssertTrue(view.contains("TripShelfList(trips: trips, isPublic: isPublic, isMine: !PreviewSession.showsShelfAsOthers,"))
         XCTAssertTrue(view.contains("deviceBooks: PreviewSession.showsShelfAsOthers ? [] : deviceBooks, deviceNames: deviceTrips.names)"))
-        let preview = try source("Sources/JourneyPhoto/Core/Auth/PreviewTripShelf.swift")
+        let preview = try AppSources.text("Sources/JourneyPhoto/Core/Auth/PreviewTripShelf.swift")
         XCTAssertTrue(preview.contains("static var showsShelfAsOthers: Bool { tripShelfMode == \"others\" }"))
         XCTAssertTrue(preview.contains("#else\n        return nil"), "見本の切り替えが Release でも効く")
     }
@@ -139,7 +133,7 @@ final class MyPageScrollPerfTests: XCTestCase {
 
     /// 設定の「一時保存した写真を消す」（前の「控えを空にする」）も、縮めた絵の控えを一緒に空にする
     func testClearCacheAlsoClearsTheDecodedImageMemory() throws {
-        let view = try source("Sources/JourneyPhoto/Features/Settings/SettingsView.swift")
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Settings/SettingsView.swift")
         let button = String(view[try XCTUnwrap(view.range(of: "URLCache.shared.removeAllCachedResponses()")).lowerBound...].prefix(600))
         XCTAssertTrue(button.contains("DownsampledRemoteImage.removeAllMemory()"), "控えを空にしても縮めた絵が残る")
         XCTAssertTrue(button.contains("SettingsActionLabel(title: SettingsStorageText.clearTitle(cleared: cleared),"))
@@ -169,10 +163,10 @@ final class MyPageScrollPerfTests: XCTestCase {
     /// `CriticalFlowTests` のキャンピングカーの部屋が 15 秒で落ちていた（2026-10-28 の Mac）。
     /// その試験はとおまわり号と一緒に消した（2026-11-23・札 #709）ので、画面写真の試験の道だけを見る
     func testUITestsShareTheTripsTabWait() throws {
-        let helper = try source("UITests/JourneyPhotoUITests/TripsTabWait.swift")
+        let helper = try AppSources.text("UITests/JourneyPhotoUITests/TripsTabWait.swift")
         XCTAssertTrue(helper.contains("tripsTab.tap()"), "出なければタブを押し直していない")
         XCTAssertTrue(helper.contains("static let firstWait: TimeInterval = 30"))
-        let shots = try source("UITests/JourneyPhotoUITests/ScreenshotTests.swift")
+        let shots = try AppSources.text("UITests/JourneyPhotoUITests/ScreenshotTests.swift")
         XCTAssertTrue(shots.contains("TripsTabWait.waitForRow(row, tripsTab: tripsTab)"))
     }
 }

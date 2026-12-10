@@ -17,14 +17,6 @@ final class DestructiveButtonFillTests: XCTestCase {
             .appendingPathComponent("Sources/JourneyPhoto")
     }
 
-    /// 注記（`//`・`///`）の行を除いたソース
-    private func source(_ path: String) throws -> String {
-        let text = try String(contentsOf: sourceRoot.appendingPathComponent(path), encoding: .utf8)
-        return text.components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
-    }
-
     private func allSources() throws -> [(path: String, text: String)] {
         guard let walker = FileManager.default.enumerator(at: sourceRoot, includingPropertiesForKeys: nil) else {
             XCTFail("Sources が読めない")
@@ -33,7 +25,7 @@ final class DestructiveButtonFillTests: XCTestCase {
         var out: [(String, String)] = []
         for case let url as URL in walker where url.pathExtension == "swift" {
             let rel = url.path.replacingOccurrences(of: sourceRoot.path + "/", with: "")
-            out.append((rel, try source(rel)))
+            out.append((rel, try AppSources.code("Sources/JourneyPhoto/" + rel)))
         }
         XCTAssertGreaterThan(out.count, 100, "Sources のファイルを見つけられていない")
         return out
@@ -76,7 +68,7 @@ final class DestructiveButtonFillTests: XCTestCase {
 
     /// 確かめの札: 問いは headline（17 semibold）の白、ボタンは「キャンセル｜削除する」、横に入らなければ縦に積んで消す側が上
     func testDeleteConfirmComponent() async throws {
-        let parts = try source("Core/Design/FormParts.swift")
+        let parts = try AppSources.code("Sources/JourneyPhoto/Core/Design/FormParts.swift")
         guard let start = parts.range(of: "struct JPDeleteConfirm: View {") else { return XCTFail("JPDeleteConfirm が無い") }
         let body = String(parts[start.upperBound...].prefix(6000))
         XCTAssertTrue(body.contains(".font(JPFont.headline)"), "問いの字が 17pt でない")
@@ -110,16 +102,16 @@ final class DestructiveButtonFillTests: XCTestCase {
 
     /// 旅行プランの3つの確かめが共通の札を通る。消す入口のボタン（DM・グループ・トランク）は消す形
     func testConfirmsAndEntriesUseSharedParts() async throws {
-        let detail = try source("Features/Trips/TripPlanDetailView.swift")
+        let detail = try AppSources.code("Sources/JourneyPhoto/Features/Trips/TripPlanDetailView.swift")
         XCTAssertEqual(detail.components(separatedBy: "JPDeleteConfirm(").count - 1, 2, "日の削除とプランの削除")
-        let offline = try source("Features/Trips/OfflineTripCard.swift")
+        let offline = try AppSources.code("Sources/JourneyPhoto/Features/Trips/OfflineTripCard.swift")
         XCTAssertTrue(offline.contains("JPDeleteConfirm(question:"), "端末から削除の確かめ")
         XCTAssertTrue(offline.contains("carded: false"), "電波なしの札の中に二重の札を開いている")
-        XCTAssertTrue(try source("Features/Messages/DMConversationView.swift")
+        XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMConversationView.swift")
             .contains("Text(L(\"会話を削除\", \"Delete conversation\")).jpOutlineButton(.regular, tone: .danger"))
-        XCTAssertTrue(try source("Features/Messages/GroupConversationView.swift")
+        XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/Features/Messages/GroupConversationView.swift")
             .contains("Text(L(\"受信箱から消す\", \"Remove from inbox\")).jpOutlineButton(.regular, tone: .danger"))
-        XCTAssertTrue(try source("Features/Trunk/TrunkPocketView.swift")
+        XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkPocketView.swift")
             .contains("TrunkButtonFace(title: Labels.Common.delete, kind: .danger)"))
     }
 }

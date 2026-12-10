@@ -216,9 +216,7 @@ final class DetailBehaviorTests: XCTestCase {
     /// 探すの人・写真の「読み込めませんでした」の帯も、圏外なら出さない（上の圏外の帯と重ねない・2026-11-30 確かめ役）。
     /// 画面は Linux で描けないので、帯ごとに同じ決まり（`DMOfflineStrip.showsFailure`）の中に置いているかを見る
     func testSearchFailureBannersHideWhileOffline() throws {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let view = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Features/Search/SearchView.swift"),
-                              encoding: .utf8)
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Search/SearchView.swift")
         let lines = view.components(separatedBy: "\n")
         let banners = lines.indices.filter { lines[$0].contains("ErrorBanner(") }
         XCTAssertEqual(banners.count, 2, "探すの失敗の帯の数が変わった（人と写真の2本）")

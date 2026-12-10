@@ -385,10 +385,7 @@ final class UploadLocalDraftTests: XCTestCase {
 
     /// 復元中は投稿できない（`draftSaveBlock` の loading と同じ門）
     func testCanSubmitBlocksWhileRestoringDraft() async throws {
-        let source = try String(contentsOf: URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/JourneyPhoto/Features/Upload/UploadViewModel.swift"),
-                                 encoding: .utf8)
+        let source = try AppSources.text("Sources/JourneyPhoto/Features/Upload/UploadViewModel.swift")
         XCTAssertTrue(source.contains("&& !isRestoringDraft"), "canSubmit が復元中を止めていない")
         // 印は縮小画像の await より前に立つ（復元中に「追加」されると下書きが消える）
         let restoreStart = try XCTUnwrap(source.range(of: "func restoreDraft(from slot: UploadDraftStore.Slot = .saved) async -> Bool"), "restoreDraft が無い")
@@ -515,10 +512,7 @@ final class UploadLocalDraftTests: XCTestCase {
 
     /// 画面の配線: × の確認に「下書きに保存」・開いたときの問い・人が替わったら持ち主を外す
     func testUploadViewIsWired() async throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let view = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Features/Upload/UploadView.swift"),
-                              encoding: .utf8)
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Upload/UploadView.swift")
         XCTAssertTrue(view.contains(#"Button(L("下書きに保存", "Save draft")) { saveDraftAndClose() }"#),
                       "閉じる確認に「下書きに保存」が無い")
         XCTAssertTrue(view.contains(#".alert(L("下書きを続けますか？", "Continue your draft?"), isPresented: $showRestore)"#))
@@ -555,10 +549,7 @@ final class ActivityPushBannerTests: XCTestCase {
 
     /// 帯の配線: 設定と同じ道（`push.enable()`）で許可を求め、断られていたら設定アプリの通知を開く
     func testNotificationsViewIsWired() throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let view = try String(contentsOf: root.appendingPathComponent(
-            "Sources/JourneyPhoto/Features/Notifications/NotificationsView.swift"), encoding: .utf8)
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Notifications/NotificationsView.swift")
         XCTAssertTrue(view.contains("if let banner = ActivityPushBanner.state(permission: push.permission)"),
                       "一覧の上に帯が無い")
         XCTAssertTrue(view.contains("await push.enable()"), "「オンにする」が設定と同じ許可の道を通らない")
@@ -572,10 +563,7 @@ final class ActivityPushBannerTests: XCTestCase {
 
     /// 初めての投稿のあとの説明: 承認された言い方。2026-11-25（審査 5.1.1(iv)）から主ボタンは「続ける」だけ（「あとで」は外した）
     func testPrimerUsesApprovedCopy() throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let primer = try String(contentsOf: root.appendingPathComponent(
-            "Sources/JourneyPhoto/Features/Settings/PushPrimerView.swift"), encoding: .utf8)
+        let primer = try AppSources.text("Sources/JourneyPhoto/Features/Settings/PushPrimerView.swift")
         XCTAssertTrue(primer.contains("いいね、コメントが届いたらお知らせしますか？"))
         XCTAssertTrue(primer.contains("Text(PushPrimerText.proceed)"))
         XCTAssertEqual(PushPrimerText.proceed, "続ける")

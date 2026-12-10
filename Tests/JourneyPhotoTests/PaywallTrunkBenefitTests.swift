@@ -5,12 +5,6 @@ import XCTest
 /// 中身の数（サーバーの決まりと同じ）・言ってはいけない言葉・トランクの口が「トランクから」と渡していることを見張る
 final class PaywallTrunkBenefitTests: XCTestCase {
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/" + path), encoding: .utf8)
-    }
-
     // MARK: - 並び
 
     /// ふだんの並び: トランクは特別な乗車券の次（いちばん下）。6つ（2026-11-15 札 #621: AI の旅行プランを先頭に）
@@ -30,7 +24,7 @@ final class PaywallTrunkBenefitTests: XCTestCase {
 
     /// 案内の画面は開いた口に合わせた並びを使う（`ProBenefit.all` を直に回さない）
     func testPaywallViewUsesOrigin() throws {
-        let view = try source("Features/Pro/PaywallView.swift")
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Pro/PaywallView.swift")
         XCTAssertTrue(view.contains("ForEach(ProBenefit.ordered(for: origin))"))
         XCTAssertTrue(view.contains("var origin: PaywallOrigin = .general"))
         XCTAssertTrue(view.contains("paywall.benefit."), "利点に UI テストの目印が無い")
@@ -40,7 +34,7 @@ final class PaywallTrunkBenefitTests: XCTestCase {
     func testTrunkEntrancesPassTrunkOrigin() throws {
         // 届いた画面は Pro の案内を開かない（作り直しは全員・#706・2026-11-23）
         for file in ["TrunkView", "TrunkPocketView", "TrunkModelsView"] {
-            let text = try source("Features/Trunk/\(file).swift")
+            let text = try AppSources.text("Sources/JourneyPhoto/Features/Trunk/\(file).swift")
             XCTAssertTrue(text.contains("PaywallView(origin: .trunk)"), "\(file) がトランクからと渡していない")
             XCTAssertFalse(text.contains("PaywallView()"), "\(file) にふだんの並びの案内が残っている")
         }
@@ -69,7 +63,7 @@ final class PaywallTrunkBenefitTests: XCTestCase {
                 XCTAssertFalse(benefit.title.contains(word) || benefit.body.contains(word), "「\(word)」: \(benefit.title)")
             }
         }
-        let view = try source("Features/Pro/PaywallView.swift")
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Pro/PaywallView.swift")
         let start = try XCTUnwrap(view.range(of: "static var trunk: ProBenefit {"))
         let end = try XCTUnwrap(view.range(of: "static let trunkCustomEveryPro"))
         let block = view[start.upperBound..<end.lowerBound].lowercased()
@@ -92,7 +86,7 @@ final class PaywallTrunkBenefitTests: XCTestCase {
     func testCustomEveryMatchesTrunkScreens() throws {
         let pro = try JSONDecoder.api.decode(TrunkState.self, from: Data(#"{"pocket":[],"isPro":true,"custom":{"n":0,"t":0}}"#.utf8))
         XCTAssertEqual(pro.custom?.every, ProBenefit.trunkCustomEveryPro, "欄が欠けたときの Pro の既定が案内と違う")
-        let text = try source("Core/Text/TrunkText.swift")
+        let text = try AppSources.text("Sources/JourneyPhoto/Core/Text/TrunkText.swift")
         for word in ["来月また", "今月あと", "毎月 3 回"] {
             XCTAssertFalse(text.contains(word), "月の回数の言葉が残っている: \(word)")
         }
@@ -102,7 +96,7 @@ final class PaywallTrunkBenefitTests: XCTestCase {
     /// （Linux の模型の `Path` は描かないので、書いた文で見る）
     func testTrunkIconDraws() throws {
         XCTAssertTrue(ProIcon.allCases.contains(.trunk))
-        let icons = try source("Features/Pro/ProIcons.swift")
+        let icons = try AppSources.text("Sources/JourneyPhoto/Features/Pro/ProIcons.swift")
         let start = try XCTUnwrap(icons.range(of: "case .trunk:"))
         let block = icons[start.upperBound...]
         XCTAssertTrue(block.contains("addRoundedRect(in: CGRect(x: 3 * k, y: 7.5 * k"), "トランクの胴が無い")

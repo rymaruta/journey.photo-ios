@@ -19,14 +19,6 @@ final class TripLegMapsTests: XCTestCase {
 
     private func e(_ mode: TripTravel.Mode, min: Int) -> TripTravel.Estimate { .init(mode: mode, seconds: min * 60) }
 
-    private var root: URL {
-        URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-    }
-
-    private func source(_ path: String) throws -> String {
-        try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
-    }
-
     /// 測った距離の前提（区間の作りの値で、決め方の境目の両側にあること）
     func testDistancesUsedHere() {
         XCTAssertLessThan(veryNear.kilometers, TripTravel.walkOpenKm)
@@ -94,7 +86,7 @@ final class TripLegMapsTests: XCTestCase {
         XCTAssertNotEqual(before, key([[a, c]]), "外す")
         XCTAssertEqual(before, key([[a, b, c]]), "戻すと同じ鍵（控えの見込みを使う・聞き直さない）")
         XCTAssertEqual(before, key([[a, b], [c]]), "日を替えても同じ区間（前の日からの区間）は同じ鍵で控えを使う")
-        let detail = try source("Sources/JourneyPhoto/Features/Trips/TripPlanDetailView.swift")
+        let detail = try AppSources.text("Sources/JourneyPhoto/Features/Trips/TripPlanDetailView.swift")
         XCTAssertTrue(detail.contains("var key: String { all.map(\\.key).joined(separator: \";\") }"))
         XCTAssertTrue(detail.contains(".task(id: layout.key) { requestTravel(layout.all) }"))
     }
@@ -102,7 +94,7 @@ final class TripLegMapsTests: XCTestCase {
     /// 行を押すと Apple のマップ（区間の両端・開く手段）。シートの Apple のボタンも同じ部品。
     /// 長い移動はシート。名前で探し直してから渡す。今いる場所は使わない
     func testRowOpensAppleMapsDirectly() throws {
-        let views = try source("Sources/JourneyPhoto/Features/Trips/TripLegViews.swift")
+        let views = try AppSources.text("Sources/JourneyPhoto/Features/Trips/TripLegViews.swift")
         XCTAssertTrue(views.contains("guard state != .long else { details(); return }"))
         XCTAssertTrue(views.contains(".open(leg, mode: mode, search: search)"), "行は Apple のマップを開く")
         XCTAssertTrue(views.contains(".open(leg, mode: mode, search: true)"), "シートも同じ部品")
@@ -111,7 +103,7 @@ final class TripLegMapsTests: XCTestCase {
         XCTAssertTrue(views.contains(".accessibilityIdentifier(\"trip.leg.more\")"), "出る時刻の目安とGoogle マップへの入口")
         XCTAssertFalse(views.contains("openMode("), "古い決め方を残さない")
         XCTAssertFalse(views.contains("forCurrentLocation"), "今いる場所を取らない")
-        let detail = try source("Sources/JourneyPhoto/Features/Trips/TripPlanDetailView.swift")
+        let detail = try AppSources.text("Sources/JourneyPhoto/Features/Trips/TripPlanDetailView.swift")
         XCTAssertTrue(detail.contains("mode: TripTravel.mapsMode(estimates, leg: leg, settled: settled)"),
                       "シートの手段は行と同じ決め方")
     }

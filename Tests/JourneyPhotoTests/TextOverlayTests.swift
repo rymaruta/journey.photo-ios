@@ -300,7 +300,7 @@ extension TextOverlayTests {
     func testBundledFacesAreWired() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let project = try String(contentsOf: root.appendingPathComponent("project.yml"), encoding: .utf8)
+        let project = try AppSources.text("project.yml")
         let fonts = root.appendingPathComponent("Sources/JourneyPhoto/Resources/Fonts")
         let bundled = TextOverlay.Face.allCases.filter(\.isBundled)
         XCTAssertEqual(Set(bundled), [.mincho, .hand, .marker, .pop])

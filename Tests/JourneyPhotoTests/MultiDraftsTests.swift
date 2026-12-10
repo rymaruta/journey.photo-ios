@@ -336,8 +336,7 @@ final class MultiDraftsTests: XCTestCase {
         XCTAssertEqual(files().filter { $0.hasPrefix("story-draft-") }, [], "退会した人のストーリーの画像が残った")
         XCTAssertEqual(DraftViewPreference(defaults: defaults).layout(for: "a"), .grid)
 
-        let auth = try String(contentsOf: Self.root.appendingPathComponent("Sources/JourneyPhoto/Core/Auth/AuthStore.swift"),
-                              encoding: .utf8)
+        let auth = try AppSources.text("Sources/JourneyPhoto/Core/Auth/AuthStore.swift")
         XCTAssertFalse(auth.contains("DraftLibrary") || auth.contains("removeAllEntries"),
                        "ログアウトで下書きを消している（owner 決定: 消さない）")
     }
@@ -437,8 +436,7 @@ final class MultiDraftsTests: XCTestCase {
         let app = try source("App/JourneyPhotoApp.swift")
         XCTAssertTrue(app.contains("DraftLibrary.shared.prepare(for: userId)"), "起動のときに前の版の下書きを移していない")
         XCTAssertTrue(app.contains("DraftLibrary.shared.clearStory(stamp: stamp, for: userId)"))
-        let shots = try String(contentsOf: Self.root.appendingPathComponent("UITests/JourneyPhotoUITests/ScreenshotTests.swift"),
-                               encoding: .utf8)
+        let shots = try AppSources.text("UITests/JourneyPhotoUITests/ScreenshotTests.swift")
         XCTAssertTrue(shots.contains("func testCapturesDrafts()"), "下書きの一覧の画面写真の試験が無い")
     }
 
@@ -682,7 +680,7 @@ final class MultiDraftsTests: XCTestCase {
     }
 
     private func source(_ path: String) throws -> String {
-        try String(contentsOf: Self.root.appendingPathComponent("Sources/JourneyPhoto/\(path)"), encoding: .utf8)
+        try AppSources.text("Sources/JourneyPhoto/\(path)")
     }
 
     private func makeModel(owner: String, entry: String? = nil) -> UploadViewModel {

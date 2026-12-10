@@ -134,7 +134,7 @@ final class VerificationCodeTests: XCTestCase {
         typealias O = VerificationCodeEntry.Outcome
         XCTAssertEqual(O.from(.userNotFound, isOffline: false, hidesAccount: true), .wrong, "再設定で無いアカウントが分かる")
         XCTAssertEqual(O.from(.userNotFound, isOffline: false), .failed)
-        let view = try? source("Features/Auth/SignInView.swift")
+        let view = try? AppSources.text("Sources/JourneyPhoto/Features/Auth/SignInView.swift")
         XCTAssertTrue(view?.contains("applyCodeFailure(hidesAccount: true)") == true, "再設定の失敗でアカウントを隠していない")
         XCTAssertTrue(view?.contains("hidesAccount: hidesAccount)") == true, "隠す印を Outcome に渡していない")
     }
@@ -200,15 +200,9 @@ final class VerificationCodeTests: XCTestCase {
 
     // MARK: - 画面の配線（元のコードを読む）
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("Sources/JourneyPhoto")
-        return try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
-    }
-
     /// 中身は1つの欄（`.oneTimeCode`・数字のキーボード）。動きを減らす設定では揺らさない
     func testFieldIsOneOneTimeCodeField() throws {
-        let field = try source("Features/Auth/VerificationCodeField.swift")
+        let field = try AppSources.text("Sources/JourneyPhoto/Features/Auth/VerificationCodeField.swift")
         for part in [".textContentType(.oneTimeCode)", ".keyboardType(.numberPad)", "guard !reduceMotion else { return }",
                      "WebTheme.danger", "WebTheme.accent", "JPFont.number(VerificationCodeLayout.digitSize, weight: .semibold",
                      ".allowsHitTesting(false)", "signin.code"] {
@@ -219,7 +213,7 @@ final class VerificationCodeTests: XCTestCase {
 
     /// 登録の確認と再設定が同じ箱を使い、「登録を完了する」は無い。6桁で自動で確かめる
     func testSignInViewWiring() throws {
-        let view = try source("Features/Auth/SignInView.swift")
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Auth/SignInView.swift")
         XCTAssertEqual(view.components(separatedBy: "VerificationCodeField(").count - 1, 1,
                        "登録の確認と再設定で箱を別々に作っている")
         XCTAssertFalse(view.contains("L(\"登録を完了する\""), "「登録を完了する」のボタンが残っている")
@@ -256,7 +250,7 @@ final class VerificationCodeTests: XCTestCase {
         XCTAssertTrue(screen.contains("if codeEntry.phase != .verified { focusedField = .code }"), "開いたとき焦点を当て直さない")
         let failure = try slice(view, from: "private func applyCodeFailure", to: "/// 「コードを送り直す」")
         XCTAssertTrue(failure.contains("guard codeEntry.phase == .wrong else { return }"), "送り直した後に空に戻してしまう")
-        let field = try source("Features/Auth/VerificationCodeField.swift")
+        let field = try AppSources.text("Sources/JourneyPhoto/Features/Auth/VerificationCodeField.swift")
         XCTAssertTrue(field.contains(".onTapGesture { focus.wrappedValue = .code }"), "箱の端を押しても焦点が来ない")
     }
 

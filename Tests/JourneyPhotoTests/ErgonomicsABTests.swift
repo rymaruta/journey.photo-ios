@@ -11,17 +11,6 @@ import XCTest
 @MainActor
 final class ErgonomicsABTests: XCTestCase {
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let text = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/" + path),
-                              encoding: .utf8)
-        // 注記（`//`）の中は数えない
-        return text.components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
-    }
-
     private func slice(_ text: String, from start: String, to end: String) -> String {
         guard let head = text.range(of: start) else { return "" }
         let rest = text[head.lowerBound...]
@@ -37,7 +26,7 @@ final class ErgonomicsABTests: XCTestCase {
     func testHeaderHitAreasHaveGap() async throws {
         XCTAssertGreaterThanOrEqual(AppHeaderItems.buttonGap, 6, "当たりの間が 6pt より狭い")
         XCTAssertGreaterThanOrEqual(WebTheme.minTapTarget + AppHeaderItems.buttonGap, 50, "当たりの中心の間が 50pt より狭い")
-        let header = try source("Features/Common/AppHeader.swift")
+        let header = try AppSources.code("Sources/JourneyPhoto/Features/Common/AppHeader.swift")
         let trailing = slice(header, from: "ToolbarItem(placement: .topBarTrailing)", to: "struct AskEntryButton")
         XCTAssertTrue(trailing.contains("HStack(spacing: Self.buttonGap)"), "右の並びの間が空いていない")
         XCTAssertFalse(trailing.contains("HStack(spacing: 0)"), "右の並びが隙間なしに戻っている")
@@ -46,7 +35,7 @@ final class ErgonomicsABTests: XCTestCase {
     /// 当たりは 44 のまま、絵の大きさも変えない。未読の点は絵の箱に付き、当たりの外の間に付かない（位置がずれない）
     func testHeaderIconsAndDotsStayTheSame() async throws {
         XCTAssertEqual(WebTheme.minTapTarget, 44)
-        let header = try source("Features/Common/AppHeader.swift")
+        let header = try AppSources.code("Sources/JourneyPhoto/Features/Common/AppHeader.swift")
         let hit = slice(header, from: "func appHeaderHitArea()", to: "\n}\n")
         XCTAssertTrue(hit.contains(".frame(width: WebTheme.minTapTarget, height: WebTheme.minTapTarget)"), "当たりが 44 でない")
         XCTAssertEqual(header.components(separatedBy: ".webToolbarIcon()").count - 1, 3)
@@ -82,7 +71,7 @@ final class ErgonomicsABTests: XCTestCase {
 
     /// 新しい写真の段の中、写真の並びのすぐ後ろに置く（段が無い日は出ない）
     func testFollowingEndNoteSitsAtTheEndOfTheFollowingSection() async throws {
-        let gallery = try source("Features/Gallery/GalleryView.swift")
+        let gallery = try AppSources.code("Sources/JourneyPhoto/Features/Gallery/GalleryView.swift")
         let section = slice(gallery, from: "if !rows.following.isEmpty {", to: ".accessibilityIdentifier(\"home.following\")")
         XCTAssertFalse(section.isEmpty)
         guard let mosaic = section.range(of: "HomeMosaic(groups: rows.following"),
@@ -100,7 +89,7 @@ final class ErgonomicsABTests: XCTestCase {
 
     /// 板どおり: 字は muted（text-3）の footnote（13pt・12pt 以上）、印は黒地の上の真鍮。押せない
     func testFollowingEndNoteFollowsTheBoard() async throws {
-        let gallery = try source("Features/Gallery/GalleryView.swift")
+        let gallery = try AppSources.code("Sources/JourneyPhoto/Features/Gallery/GalleryView.swift")
         let note = slice(gallery, from: "struct HomeFollowingEndNote", to: "\n}\n")
         XCTAssertTrue(note.contains(".foregroundStyle(WebTheme.text3)"), "字が muted でない")
         XCTAssertTrue(note.contains(".font(JPFont.footnote)"), "字が footnote（13pt）でない")

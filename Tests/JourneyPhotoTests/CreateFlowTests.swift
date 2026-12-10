@@ -10,10 +10,6 @@ final class CreateFlowTests: XCTestCase {
     private static let root = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
 
-    private func read(_ path: String) throws -> String {
-        try String(contentsOf: Self.root.appendingPathComponent(path), encoding: .utf8)
-    }
-
     // MARK: - 押す回数
 
     /// 写真1枚の投稿は 6 → 4（B2 の裏で送ると合わせて 3）。数は配線から数える
@@ -22,7 +18,7 @@ final class CreateFlowTests: XCTestCase {
         XCTAssertEqual(CreateFlowRules.tapsWithLibrary, 4)
         XCTAssertEqual(CreateFlowRules.tapsWithBackgroundSend, 3)
         // 1回目: 下の「投稿」で、すぐ一覧（選ぶシートを挟まない）
-        let root = try read("Sources/JourneyPhoto/App/RootView.swift")
+        let root = try AppSources.text("Sources/JourneyPhoto/App/RootView.swift")
         XCTAssertTrue(root.contains("""
             if tab == .post {
                 select(previous == .post ? .home : previous, at: "post.revert")
@@ -33,7 +29,7 @@ final class CreateFlowTests: XCTestCase {
         // 2回目: マスを押すとそのまま欄の段へ（「次へ」を挟まない）
         XCTAssertEqual(StoryLibraryRules.tapAction(selecting: false, isMarked: false, markedCount: 0, loading: false,
                                                    limit: UploadViewModel.maxSelection), .open)
-        let upload = try read("Sources/JourneyPhoto/Features/Upload/UploadView.swift")
+        let upload = try AppSources.text("Sources/JourneyPhoto/Features/Upload/UploadView.swift")
         let tap = try XCTUnwrap(upload.range(of: "private func tapLibraryItem("))
         XCTAssertTrue(upload[tap.lowerBound...].prefix(900).contains("await model.loadLibraryAssets([item.id])"),
                       "マスを押しても読み込まない")
@@ -60,7 +56,7 @@ final class CreateFlowTests: XCTestCase {
     func testSwipeStartingOnTheChipsDoesNotSwitch() throws {
         XCTAssertNil(CreateFlowRules.swiped(from: .post, dx: -80, dy: 0, startsInChips: true), "チップの行の送りで替わった")
         XCTAssertEqual(CreateFlowRules.swiped(from: .post, dx: -80, dy: 0, startsInChips: false), .story)
-        let parts = try read("Sources/JourneyPhoto/Features/Common/LibraryPickParts.swift")
+        let parts = try AppSources.text("Sources/JourneyPhoto/Features/Common/LibraryPickParts.swift")
         XCTAssertTrue(parts.contains("startsInChips: flow.chipsFrame?.contains(value.startLocation) ?? false"))
         XCTAssertTrue(parts.contains("DragGesture(minimumDistance: 20, coordinateSpace: .global)"), "指の位置とチップの場所の座標がそろっていない")
         XCTAssertTrue(parts.contains(".onAppear { createFlow?.noteChipsFrame(geometry.frame(in: .global)) }"))
@@ -68,9 +64,9 @@ final class CreateFlowTests: XCTestCase {
 
     /// 一覧の段の題（SF 600 17）と格子（4列・正方形）は、owner が採った模型どおり。板とずれることを書いておく
     func testMockupDecisionsAreNoted() throws {
-        let rules = try read("Sources/JourneyPhoto/Core/Text/StoryLibraryRules.swift")
+        let rules = try AppSources.text("Sources/JourneyPhoto/Core/Text/StoryLibraryRules.swift")
         XCTAssertEqual(rules.components(separatedBy: "2026-11-18 判断（owner 採用の模型 B1 どおり）").count - 1, 2)
-        let parts = try read("Sources/JourneyPhoto/Features/Common/LibraryPickParts.swift")
+        let parts = try AppSources.text("Sources/JourneyPhoto/Features/Common/LibraryPickParts.swift")
         XCTAssertTrue(parts.contains("2026-11-18 判断（owner 採用の模型 B1 どおり）: 題は SF 600 17"))
     }
 
@@ -78,14 +74,14 @@ final class CreateFlowTests: XCTestCase {
     func testSwitcherOnlyWhileTheLibraryIsShown() throws {
         XCTAssertTrue(CreateFlowRules.showsSwitcher(libraryShown: true))
         XCTAssertFalse(CreateFlowRules.showsSwitcher(libraryShown: false))
-        let parts = try read("Sources/JourneyPhoto/Features/Common/LibraryPickParts.swift")
+        let parts = try AppSources.text("Sources/JourneyPhoto/Features/Common/LibraryPickParts.swift")
         XCTAssertTrue(parts.contains("including: flow.libraryShown ? .all : .subviews"),
                       "作る段でも払う手が中の指の操作を奪う")
         XCTAssertTrue(parts.contains("guard flow.libraryShown,"), "欄を書いている段でも払って替わる")
         // 中の画面が一覧を離れたら知らせる（投稿は欄の段・ストーリーは作る段）
-        let upload = try read("Sources/JourneyPhoto/Features/Upload/UploadView.swift")
+        let upload = try AppSources.text("Sources/JourneyPhoto/Features/Upload/UploadView.swift")
         XCTAssertTrue(upload.contains(".onChange(of: libraryShownForFlow) { _, shown in createFlow?.noteLibrary(shown, from: .post) }"))
-        let story = try read("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
+        let story = try AppSources.text("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
         XCTAssertTrue(story.contains(".onDisappear { createFlow?.noteLibrary(false, from: .story) }"))
     }
 

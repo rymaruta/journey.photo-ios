@@ -30,12 +30,6 @@ final class SignInLayoutTests: XCTestCase {
         try await super.tearDown()
     }
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/" + path), encoding: .utf8)
-    }
-
     private func slice(_ text: String, from start: String, to end: String) throws -> String {
         let lower = try XCTUnwrap(text.range(of: start), "「\(start)」が見つからない")
         let upper = try XCTUnwrap(text.range(of: end, range: lower.upperBound..<text.endIndex), "「\(end)」が見つからない")
@@ -130,7 +124,7 @@ final class SignInLayoutTests: XCTestCase {
 
     /// 画面: 最初は覚えで描く・答えで覚えを書き換える・ログアウトで消す
     func testViewDrawsFromMemory() throws {
-        let view = try source("Features/Auth/SignInView.swift")
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Auth/SignInView.swift")
         XCTAssertTrue(view.contains("@State private var appleAvailable = ExternalSignInMemory().initiallyShown(.apple)"))
         XCTAssertTrue(view.contains("@State private var googleAvailable = ExternalSignInMemory().initiallyShown(.google)"))
         XCTAssertFalse(view.contains("@State private var appleAvailable = false"), "答えを待ってから出す形に戻っている")
@@ -138,14 +132,14 @@ final class SignInLayoutTests: XCTestCase {
         XCTAssertTrue(refresh.contains("externalMemory.remember(answer, for: provider)"))
         XCTAssertTrue(refresh.contains("ExternalSignInMemory.changeDuration(reduceMotion: reduceMotion)"),
                       "動きを減らす設定を見ていない")
-        let store = try source("Core/Auth/AuthStore.swift")
+        let store = try AppSources.text("Sources/JourneyPhoto/Core/Auth/AuthStore.swift")
         let settle = try slice(store, from: "func settleSignedOut(", to: "state = .signedOut")
         XCTAssertTrue(settle.contains("externalSignInMemory.forget()"))
     }
 
     /// 並び（模型 NL2x の案）: Apple → Google → 失敗の文 → メール → パスワード → 主ボタン → 切り替えの一行
     func testOrderStacksFromBottom() throws {
-        let view = try source("Features/Auth/SignInView.swift")
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Auth/SignInView.swift")
         let section = try slice(view, from: "private var credentialsSection", to: "/// 下の切り替えの一行")
         let order = ["externalSection", "\n            messages\n", "signin.email", "signin.password", "signin.submit", "switchLine"]
         let positions = try order.map { try position(of: $0, in: section) }
@@ -163,7 +157,7 @@ final class SignInLayoutTests: XCTestCase {
 
     /// 枠つきの「アカウントを作る」をやめ、1行（リンクは真鍮）
     func testSwitchIsOneLineWithBrassLink() throws {
-        let view = try source("Features/Auth/SignInView.swift")
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Auth/SignInView.swift")
         let line = try slice(view, from: "private var switchLine", to: "/// 外のアカウントの入口")
         for part in [#"L("はじめての方は", "New here?")"#, #"L("アカウントを作る", "Create an account")"#,
                      #"L("アカウントをお持ちの方は", "Have an account?")"#, "WebTheme.accent", "signin.switch",
@@ -179,7 +173,7 @@ final class SignInLayoutTests: XCTestCase {
 
     /// 失敗の文は欄のすぐ上。出たら読み上げる。板どおり danger・13pt・丸に！の印
     func testErrorSitsRightAboveFieldsAndIsAnnounced() throws {
-        let view = try source("Features/Auth/SignInView.swift")
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Auth/SignInView.swift")
         let messages = try slice(view, from: "private var messages", to: "/// 欄（いちばん詰めた形では")
         for part in ["WebTheme.danger", "JPFont.footnote", "exclamationmark.circle", "signin.error"] {
             XCTAssertTrue(messages.contains(part), "失敗の文に \(part) が無い")
@@ -196,13 +190,12 @@ final class SignInLayoutTests: XCTestCase {
         for density in SignInLayout.Density.allCases {
             XCTAssertLessThanOrEqual(SignInLayout.metrics(density).gap, 12, "並びの間が模型より広い（\(density)）")
         }
-        let view = try source("Features/Auth/SignInView.swift")
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Auth/SignInView.swift")
         let messages = try slice(view, from: "private var messages", to: "/// 欄（いちばん詰めた形では")
         XCTAssertFalse(messages.contains(".padding(.bottom"), "失敗の文の下の間を模型の寸法から変えている")
         XCTAssertTrue(view.contains("authField(L(\"メールアドレス\", \"Email\"), group: \"signin.email.field\")"),
                       "メールの欄のまとまりに試験が測る識別子が無い")
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let flow = try String(contentsOf: root.appendingPathComponent("UITests/JourneyPhotoUITests/CriticalFlowTests.swift"), encoding: .utf8)
+        let flow = try AppSources.text("UITests/JourneyPhotoUITests/CriticalFlowTests.swift")
         XCTAssertTrue(flow.contains("XCTAssertLessThanOrEqual(field.frame.minY - error.frame.maxY, 20"),
                       "UI テストが欄のまとまりの上端までを測っていない")
     }
@@ -210,7 +203,7 @@ final class SignInLayoutTests: XCTestCase {
     /// 主ボタンで送ったらキーボードを下ろす（右下のキーで送るときと同じ）。Mac run 1771: 違うパスワードの知らせのあと、
     /// 残ったキーボードの下に主ボタンが隠れた
     func testSubmitButtonDismissesKeyboard() throws {
-        let view = try source("Features/Auth/SignInView.swift")
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Auth/SignInView.swift")
         let button = try slice(view, from: "focusedField = nil\n                Task { await submitCredentials() }", to: ".accessibilityIdentifier(\"signin.submit\")")
         XCTAssertFalse(button.isEmpty, "主ボタンで送るときにキーボードを下ろしていない")
     }
@@ -243,7 +236,7 @@ final class SignInLayoutTests: XCTestCase {
                                         "上の段の最低に一文の分が無い（\(density)）")
         }
         XCTAssertEqual(SignInLayout.brandHeight(.regular), 82)
-        let view = try source("Features/Auth/SignInView.swift")
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Auth/SignInView.swift")
         let brand = try slice(view, from: "private var brand: some View", to: "/// いまの形。")
         XCTAssertTrue(brand.contains("Text(Labels.Brand.tagline)"), "一文が無い")
         XCTAssertTrue(brand.contains("AppLogo(size: .points(metrics.brand))"), "見出しの大きさが形の値でない")

@@ -45,7 +45,7 @@ final class WebWordingAlignmentTests: XCTestCase {
 
     /// 「新しくなったこと」の日本語も同じ（画面に出る）
     func testWhatsNewDoesNotSayHarau() throws {
-        let data = try Data(contentsOf: sources.appendingPathComponent("Resources/WhatsNew.json"))
+        let data = try AppSources.data("Sources/JourneyPhoto/Resources/WhatsNew.json")
         var japanese: [String] = []
         func walk(_ value: Any) {
             if let dict = value as? [String: Any] {
@@ -80,7 +80,7 @@ final class WebWordingAlignmentTests: XCTestCase {
     /// 設定の規約の行と頁の題は Web と同じ「利用規約とプライバシーポリシー」（2つで1つの物は「と」）
     func testLegalRowMatchesTheWeb() throws {
         for path in ["Features/Settings/SettingsView.swift", "Features/Settings/LegalLinksView.swift"] {
-            let text = try String(contentsOf: sources.appendingPathComponent(path), encoding: .utf8)
+            let text = try AppSources.text("Sources/JourneyPhoto/" + path)
             XCTAssertTrue(text.contains("L(\"利用規約とプライバシーポリシー\", \"Terms & Privacy\")"), path)
             XCTAssertFalse(text.contains("利用規約、プライバシーポリシー"), path)
         }

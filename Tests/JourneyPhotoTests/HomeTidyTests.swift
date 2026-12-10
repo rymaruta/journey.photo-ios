@@ -7,16 +7,6 @@ import XCTest
 /// （`V2HomeSearchNotificationsTests` と同じ作法・注記の行は数えない）。⑨の判定と既読は振る舞いで確かめる
 final class HomeTidyTests: XCTestCase {
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let text = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/" + path),
-                              encoding: .utf8)
-        return text.components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
-    }
-
     private func slice(_ text: String, from start: String, to end: String,
                        file: StaticString = #filePath, line: UInt = #line) -> String {
         guard let s = text.range(of: start) else {
@@ -65,7 +55,7 @@ final class HomeTidyTests: XCTestCase {
 
     /// 帯: 束の絵（縮めた小さなきっぷ）→ 眉 → 明朝 18 の「今日 N 枚」→ 12 の地名、右に「見る ›」（真鍮・当たり 44）
     func testPassBandLayout() throws {
-        let slot = try source("Features/Pass/PassHomeSlot.swift")
+        let slot = try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassHomeSlot.swift")
         let card = slice(slot, from: "struct PassHomeCard", to: "private var countTitle")
         assertInOrder(["PassMiniStack(faces: cards.prefix(3).map { $0.face() }, compact: true)",
                        "Text(eyebrow: L(\"乗車券が届きました\"", ".jpEyebrow()",
@@ -92,7 +82,7 @@ final class HomeTidyTests: XCTestCase {
     // MARK: - ② 「すべて見る ›」は眉と同じ行
 
     func testSectionHeadingTrailingSitsOnTheEyebrowRow() throws {
-        let text = try source("Features/Common/SectionHeading.swift")
+        let text = try AppSources.code("Sources/JourneyPhoto/Features/Common/SectionHeading.swift")
         let heading = slice(text, from: "struct JPSectionHeading", to: "extension JPSectionHeading")
         XCTAssertFalse(heading.contains("HStack(alignment: .bottom"), "「すべて見る」が題の行の下揃えに戻っている")
         assertInOrder(["HStack(alignment: .center, spacing: JPSpace.s) {",
@@ -117,7 +107,7 @@ final class HomeTidyTests: XCTestCase {
         XCTAssertEqual(HomeTopCardView.cardHeight, 116)
         XCTAssertEqual(HomeTopCardView.lineLimit, 1, "札の字が2行に戻ると並びの背が 156 に伸びる")
         // 札の面は 2026-11-12 に `TopCardFace` へ切り出した（探すの今日の一問も同じ面）
-        let card = try source("Features/Gallery/TopCardFace.swift")
+        let card = try AppSources.code("Sources/JourneyPhoto/Features/Gallery/TopCardFace.swift")
         // 題・一行・小さい行（写真の無い札）の3つと、出典の行（`creditLine`）の形の3つ（全文の形・作者・ライセンス）。
         // 2026-11-14: 出典の行も1行のまま（札の背を変えない・owner「出典のせいで縦をとるのあんまり好きじゃない」）
         XCTAssertEqual(card.components(separatedBy: ".lineLimit(HomeTopCardView.lineLimit)").count - 1, 6,
@@ -139,7 +129,7 @@ final class HomeTidyTests: XCTestCase {
 
     /// 今週のお題（#537 案2・前は今日のテーマ）: 「参加する」は題の右（見た目 36・当たり 44）・説明は1行・背は隣の札と同じ 116
     func testThemeJoinSitsRightOfTheTitle() throws {
-        let theme = try source("Features/Gallery/WeeklyThemeCard.swift")
+        let theme = try AppSources.code("Sources/JourneyPhoto/Features/Gallery/WeeklyThemeCard.swift")
         let body = slice(theme, from: "var body: some View", to: ".background(alignment: .trailing)")
         assertInOrder(["JPEyebrowLine(L(\"今週のお題\", \"THIS WEEK\")", "HStack(alignment: .center", "Text(theme.title)",
                        ".lineLimit(1)", "joinControl", "Text(theme.prompt)", ".lineLimit(1)",
@@ -178,7 +168,7 @@ final class HomeTidyTests: XCTestCase {
     }
 
     func testSeasonShelfMovedIntoTheFeed() throws {
-        let gallery = try source("Features/Gallery/GalleryView.swift")
+        let gallery = try AppSources.code("Sources/JourneyPhoto/Features/Gallery/GalleryView.swift")
         // 束ねと 5 枚の割りは控え（`HomeFeedPageMemo.make`）が計算する
         let make = slice(gallery, from: "static func make(_ input: Input, hidden: ModerationSnapshot) -> Rows {",
                          to: "private struct PassResolveKey")
@@ -195,7 +185,7 @@ final class HomeTidyTests: XCTestCase {
         // 続きの目印は並びの遅れて作る段の最後（`HomeMosaic` の footer）。普通の並びに置かない
         XCTAssertFalse(section.contains("{ pageFooter }"))
         // 上の札の並びの下には置かない（2段続きに戻さない）
-        let top = try source("Features/Gallery/HomeTopCardView.swift")
+        let top = try AppSources.code("Sources/JourneyPhoto/Features/Gallery/HomeTopCardView.swift")
         XCTAssertFalse(top.contains("HomeSpotShelfView("), "季節の段が上の札の下に残っている")
         XCTAssertTrue(top.contains("seasonShelf = visibleShelf(choices).map { HomeSeasonShelfSlot(shelf: $0, spots: spots) }"),
                       "段の中身を一覧へ渡していない")
@@ -207,7 +197,7 @@ final class HomeTidyTests: XCTestCase {
     // MARK: - ⑤ 段は眉だけ・注記は札の下
 
     func testSeasonShelfHeaderIsEyebrowOnly() throws {
-        let shelf = try source("Features/Gallery/HomeSpotShelfView.swift")
+        let shelf = try AppSources.code("Sources/JourneyPhoto/Features/Gallery/HomeSpotShelfView.swift")
         let header = slice(shelf, from: "private var header: some View", to: "private func card(")
         XCTAssertTrue(header.contains("JPSectionHeading(eyebrow: HomeSpotShelf.eyebrow(shelf.season)"))
         XCTAssertFalse(header.contains("title:"), "季節の段に明朝の題が戻っている")
@@ -225,7 +215,7 @@ final class HomeTidyTests: XCTestCase {
         XCTAssertEqual(HomeSpotShelfView.wishHeight, 36)
         XCTAssertEqual(HomeSpotShelfView.wishHeight + JPOutlineSize.inline.tapSlack * 2, WebTheme.minTapTarget)
         XCTAssertEqual(HomeSpotShelfView.wishInset, 14)
-        let shelf = try source("Features/Gallery/HomeSpotShelfView.swift")
+        let shelf = try AppSources.code("Sources/JourneyPhoto/Features/Gallery/HomeSpotShelfView.swift")
         // 文字の中でも型の呼び出しに見えると参照の検査が止めるので、名前を割って書く
         XCTAssertFalse(shelf.contains("SpotDetailParts" + ".actionLabel("), "幅いっぱいの 64 の帯に戻っている")
         let label = slice(shelf, from: "private func wishLabel(", to: "nonisolated static let wishHeight")
@@ -243,7 +233,7 @@ final class HomeTidyTests: XCTestCase {
                      "Sources/JourneyPhoto/Core/Text/HomeFreshPhotos.swift"] {
             XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent(path).path), "\(path) が残っている")
         }
-        let gallery = try source("Features/Gallery/GalleryView.swift")
+        let gallery = try AppSources.code("Sources/JourneyPhoto/Features/Gallery/GalleryView.swift")
         XCTAssertFalse(gallery.contains("HomeFreshStrip("), "NEW の段がホームに戻っている")
         XCTAssertFalse(gallery.contains("freshGroups"))
         XCTAssertFalse(gallery.contains("home.fresh"))
@@ -253,7 +243,7 @@ final class HomeTidyTests: XCTestCase {
 
     /// 上から: 上の札 → フォロー中の人の新しい写真 → 選ばれた写真の横並び → 混ぜた並び。切り替えの札・留まる札・点は無い
     func testHomeIsOneFeedWithFollowingOnTop() throws {
-        let gallery = try source("Features/Gallery/GalleryView.swift")
+        let gallery = try AppSources.code("Sources/JourneyPhoto/Features/Gallery/GalleryView.swift")
         let feed = slice(gallery, from: "private func feed(_ photos: [Photo]) -> some View", to: "private static let feedTopID")
         assertInOrder(["VStack(spacing: Self.feedSpacing) {",
                        "HomeTopCardView(",
@@ -268,10 +258,10 @@ final class HomeTidyTests: XCTestCase {
         for gone in ["feedPicker(", "pinnedFeedRow(", "feedRowPinned", "ProfileTabDot", "followingHasNew", "model.feed"] {
             XCTAssertFalse(gallery.contains(gone), "切り替えの名残（\(gone)）が残っている")
         }
-        XCTAssertFalse(try source("Features/Gallery/GalleryViewModel.swift").contains("var feed: HomeFeed"),
+        XCTAssertFalse(try AppSources.code("Sources/JourneyPhoto/Features/Gallery/GalleryViewModel.swift").contains("var feed: HomeFeed"),
                        "選んでいるフィードの状態が残っている")
         // 推薦の仕組みがあるように見せない: 「おすすめ」の注釈・札の言葉を画面に出さない
-        let homeFeed = try source("Core/Text/HomeFeed.swift")
+        let homeFeed = try AppSources.code("Sources/JourneyPhoto/Core/Text/HomeFeed.swift")
         XCTAssertFalse(homeFeed.contains("L(\"おすすめ\""), "「おすすめ」の札の言葉が残っている")
         XCTAssertFalse(homeFeed.contains("選ばれた写真と、よく見られている写真から"), "おすすめの注釈が残っている")
     }
@@ -318,8 +308,8 @@ final class HomeTidyTests: XCTestCase {
 
     /// 覚えは退会で消す・画面は人が決まったとき・引き下げで基準を読み直し、上の段を出したら覚える
     func testSeenIsWiredIntoTheScreenAndAccountRemoval() throws {
-        XCTAssertTrue(try source("Core/Storage/AccountLocalData.swift").contains("FollowingSeenStore(defaults: defaults).removeData(for: userId)"))
-        let gallery = try source("Features/Gallery/GalleryView.swift")
+        XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/Core/Storage/AccountLocalData.swift").contains("FollowingSeenStore(defaults: defaults).removeData(for: userId)"))
+        let gallery = try AppSources.code("Sources/JourneyPhoto/Features/Gallery/GalleryView.swift")
         XCTAssertEqual(gallery.components(separatedBy: "followingBaseline.capture(viewer:").count - 1, 2,
                        "人が決まったとき・引き下げのときに基準を読み直していない")
         XCTAssertTrue(gallery.contains(".onChange(of: rows.following.map(\\.id), initial: true)"), "上の段を出しても覚えない")

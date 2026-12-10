@@ -82,18 +82,14 @@ final class FoundingGiftTests: XCTestCase {
 
     /// 配線: 起動のあと（「新しくなったこと」を閉じたあと）に確かめ、飾ったら覚えてマイページを読み直す
     func testWiredIntoRoot() throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let source = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/App/RootView.swift"),
-                                encoding: .utf8)
+        let source = try AppSources.text("Sources/JourneyPhoto/App/RootView.swift")
         XCTAssertTrue(source.contains("tabsWithFoundingGift"))
         // 閉じたら贈り物を決める（決め終えたら、はじめての硬貨の案内の待ちを解く・`decideFoundingGift`・2026-10-18）
         XCTAssertTrue(source.contains("onDismiss: { Task { await decideFoundingGift() } }"))
         XCTAssertTrue(source.contains("await presentFoundingGiftIfNeeded()\n        launchNoticesDeciding = false"))
         XCTAssertTrue(source.contains("FoundingGiftGate().noteAccepted(userId: userId)"))
         XCTAssertTrue(source.contains("gate.noteShown(userId: userId)"))
-        let view = try String(contentsOf: root.appendingPathComponent(
-            "Sources/JourneyPhoto/Features/Profile/FoundingGiftView.swift"), encoding: .utf8)
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Profile/FoundingGiftView.swift")
         XCTAssertTrue(view.contains("patch.displayBadge = Clearable(FoundingGiftGate.badgeKey)"))
         XCTAssertTrue(view.contains("受け取って、プロフィールに飾る"))
     }

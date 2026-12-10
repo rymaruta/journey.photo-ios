@@ -171,11 +171,9 @@ final class HomeTopCardArrangeTests: XCTestCase {
     // MARK: - 画面がこの並びを使う
 
     func testHomeViewUsesTheArrangement() throws {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("Sources/JourneyPhoto")
-        let view = try String(contentsOf: root.appendingPathComponent("Features/Gallery/HomeTopCardView.swift"), encoding: .utf8)
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Gallery/HomeTopCardView.swift")
         XCTAssertTrue(view.contains("return HomeTopCard.arrange(all, audience: audience)"), "ホームが最大3枚の並びを通していない")
-        let gallery = try String(contentsOf: root.appendingPathComponent("Features/Gallery/GalleryView.swift"), encoding: .utf8)
+        let gallery = try AppSources.text("Sources/JourneyPhoto/Features/Gallery/GalleryView.swift")
         XCTAssertTrue(gallery.contains("myPhotosKnown: auth.userId != nil && model.myPhotosOwner == auth.userId"))
     }
 }

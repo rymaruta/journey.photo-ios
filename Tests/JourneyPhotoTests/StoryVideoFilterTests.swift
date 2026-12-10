@@ -100,14 +100,9 @@ final class StoryVideoFilterTests: XCTestCase {
 
     // MARK: - 配線（ソース）
 
-    private func repo(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
-    }
-
     /// 1回目はフィルターだけ（重ねの焼き込みを載せない）。2回目は今までの道。「なし」は1回目を通らない
     func testPipelineKeepsTheOverlayPathAndFiltersInATwoPassExport() throws {
-        let pipeline = try repo("Sources/JourneyPhoto/Services/StoryVideoPipeline.swift")
+        let pipeline = try AppSources.text("Sources/JourneyPhoto/Services/StoryVideoPipeline.swift")
         let first = try XCTUnwrap(pipeline.components(separatedBy: "private static func filteredIntermediate(").dropFirst().first?
             .components(separatedBy: "/// 切り取りの帯のサムネイル").first)
         XCTAssertTrue(first.contains("applyingCIFiltersWithHandler"))
@@ -133,7 +128,7 @@ final class StoryVideoFilterTests: XCTestCase {
 
     /// 画面: 動画にもフィルターを出す・書き出しに渡す・かけ直したら書き出し直す・表紙もそろえる・時間の延びを言う
     func testComposerCarriesTheFilterIntoTheVideoExport() throws {
-        let composer = try repo("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
+        let composer = try AppSources.text("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
         XCTAssertTrue(composer.contains("for (id, clip, overlays, filter, drawing) in targets {"))
         XCTAssertTrue(composer.contains("filter: filter, drawing: drawing)"), "書き出しにフィルターを渡していない")
         XCTAssertTrue(composer.contains("done.filters[id] = filter"))

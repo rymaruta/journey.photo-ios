@@ -159,10 +159,7 @@ final class AccountGoneTests: XCTestCase {
 
     /// 退会の画面は、押したその場で印を立て、閉じたら下ろす
     func testDeleteScreenHoldsAndReleasesTheNotice() async throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let view = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Features/Settings/DeleteAccountView.swift"),
-                              encoding: .utf8)
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Settings/DeleteAccountView.swift")
             .components(separatedBy: "\n").filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
             .joined(separator: "\n")
         guard let hold = view.range(of: "auth.setDeletingFromScreen(true)"),

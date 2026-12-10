@@ -707,10 +707,7 @@ final class HomeFeedPagingTests: XCTestCase {
         XCTAssertEqual(shown(model), ["p1", "p2"])
         XCTAssertTrue(model.hasMorePages, "読んだページの続きの札を捨てた")
         // 時間で読み直す決まり（60秒で古いとする `firstPageIsStale`）を戻さない。読み直すのは引き下げとまだ試していない回だけ
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent()
-        let source = try? String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Features/Gallery/GalleryViewModel.swift"),
-                                 encoding: .utf8)
+        let source = try? AppSources.text("Sources/JourneyPhoto/Features/Gallery/GalleryViewModel.swift")
         XCTAssertTrue(source?.contains("let readsFirstPage = feedPages != nil && (force || pageSource == .untried)\n") == true,
                       "強制でない読み直しでも1ページ目を読む条件が入っている")
         XCTAssertFalse(source?.contains("firstPageIsStale") == true, "時間で1ページ目を読み直す決まりが戻っている")

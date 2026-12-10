@@ -8,13 +8,6 @@ import XCTest
 /// 3. ログイン・登録・再設定・パスワードの変更は、キーボードの右下のキーで次の欄へ進み、最後の欄で送る（`AuthFieldFlow`）
 final class EaseOfUseFollowupTests: XCTestCase {
 
-    private static let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-        .deletingLastPathComponent()
-
-    private func source(_ path: String) throws -> String {
-        try String(contentsOf: Self.root.appendingPathComponent(path), encoding: .utf8)
-    }
-
     private func defaults() -> UserDefaults {
         UserDefaults(suiteName: UUID().uuidString)!
     }
@@ -23,7 +16,7 @@ final class EaseOfUseFollowupTests: XCTestCase {
 
     /// 🔴 「場所」は字を打つだけの窓（`alert`）ではなく、候補つきの欄のシートを開く
     func testStoryPlaceToolOpensSuggestingSheet() throws {
-        let composer = try source("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
+        let composer = try AppSources.text("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
         XCTAssertFalse(composer.contains(".alert(L(\"撮影地\", \"Place\"), isPresented: $showPlaceEditor)"),
                        "「場所」がまだ字を打つだけの窓")
         XCTAssertTrue(composer.contains(".sheet(isPresented: $showPlaceEditor)"), "「場所」でシートを開かない")
@@ -33,7 +26,7 @@ final class EaseOfUseFollowupTests: XCTestCase {
 
     /// 🔴 シートは投稿の撮影地の欄と**同じ部品**を使い、候補を押したら決めて閉じる。開いたらすぐ打てる
     func testStoryPlaceSheetReusesPlaceSearchField() throws {
-        let sheet = try source("Sources/JourneyPhoto/Features/Stories/StoryPlaceSheet.swift")
+        let sheet = try AppSources.text("Sources/JourneyPhoto/Features/Stories/StoryPlaceSheet.swift")
         XCTAssertTrue(sheet.contains("PlaceSearchField("), "撮影地の欄を写しで作っている")
         XCTAssertTrue(sheet.contains("offersSpots: true"), "撮影スポットの候補を出さない")
         XCTAssertTrue(sheet.contains("autoFocus: true"), "開いてもすぐ打てない")
@@ -41,7 +34,7 @@ final class EaseOfUseFollowupTests: XCTestCase {
         XCTAssertTrue(sheet.contains("SheetCloseButton(onContent: true)"), "閉じるが左上に無い（板の決まり）")
         XCTAssertFalse(sheet.contains("TextField("), "シートが自前の欄を持っている（写しを作らない）")
 
-        let field = try source("Sources/JourneyPhoto/Features/Upload/PlaceSearchField.swift")
+        let field = try AppSources.text("Sources/JourneyPhoto/Features/Upload/PlaceSearchField.swift")
         XCTAssertTrue(field.contains("onPick?(spot.name)"), "撮影スポットの候補を押しても知らせない")
         XCTAssertTrue(field.contains("onPick?(place.label)"), "地名の候補を押しても知らせない")
         XCTAssertTrue(field.contains("if autoFocus { focused = true }"), "開いたときに欄へ焦点を当てない")
@@ -94,7 +87,7 @@ final class EaseOfUseFollowupTests: XCTestCase {
 
     /// 🔴 探す画面が言葉を覚え（右下の「検索」・欄を離れたとき）、欄が空なら段を出す
     func testSearchViewWiresRecentSearches() throws {
-        let view = try source("Sources/JourneyPhoto/Features/Search/SearchView.swift")
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Search/SearchView.swift")
         // 2026-11-15（札 #623）: 「検索」は文の読み取り（`readSentence`）も呼ぶので、1行の形から「onSubmit の中で覚える」に
         let submit = try XCTUnwrap(view.range(of: ".onSubmit {"), "右下の「検索」で何もしない")
         // 2026-11-20（札 #662）: 「検索」は `submitFromKeyboard` が覚える。欄を離れたときは送った字（`searched`）だけ覚える
@@ -106,10 +99,10 @@ final class EaseOfUseFollowupTests: XCTestCase {
         // 2026-12-02（札 #797）: 最近の検索は欄を押した後の候補の中に出す
         XCTAssertTrue(view.contains("recentWords: RecentSearchesStore.shows(query: query, words: recentWords) ? recentWords : []"),
                       "最近の検索を候補に渡さない")
-        let suggest = try source("Sources/JourneyPhoto/Features/Search/SearchSuggestionsView.swift")
+        let suggest = try AppSources.text("Sources/JourneyPhoto/Features/Search/SearchSuggestionsView.swift")
         XCTAssertTrue(suggest.contains("RecentSearchesSection(words: recentWords"), "候補に最近の検索の段が無い")
         // サーバーには送らない（端末の中だけ）
-        let store = try source("Sources/JourneyPhoto/Core/Storage/RecentSearchesStore.swift")
+        let store = try AppSources.text("Sources/JourneyPhoto/Core/Storage/RecentSearchesStore.swift")
         XCTAssertFalse(store.contains("environment") || store.contains("APIClient") || store.contains("URLSession"),
                        "最近の検索をサーバーへ送っている")
     }
@@ -155,14 +148,14 @@ final class EaseOfUseFollowupTests: XCTestCase {
 
     /// 🔴 欄が右下のキーを受ける（無いとキーボードが閉じるだけ）
     func testAuthFieldsHandleReturnKey() throws {
-        let signIn = try source("Sources/JourneyPhoto/Features/Auth/SignInView.swift")
+        let signIn = try AppSources.text("Sources/JourneyPhoto/Features/Auth/SignInView.swift")
         XCTAssertTrue(signIn.contains("@FocusState private var focusedField: AuthFieldFlow.Field?"))
         for field in ["email", "password", "displayName", "newPassword"] {
             XCTAssertTrue(signIn.contains(".onSubmit { advance(from: .\(field)) }"), "ログインの \(field) が右下のキーを受けない")
             XCTAssertTrue(signIn.contains(".focused($focusedField, equals: .\(field))"), "ログインの \(field) に焦点を移せない")
         }
         XCTAssertTrue(signIn.contains("Task { await submitCredentials() }"))
-        let change = try source("Sources/JourneyPhoto/Features/Settings/ChangePasswordView.swift")
+        let change = try AppSources.text("Sources/JourneyPhoto/Features/Settings/ChangePasswordView.swift")
         for field in ["currentPassword", "newPassword"] {
             XCTAssertTrue(change.contains(".onSubmit { advance(from: .\(field)) }"), "パスワードの変更の \(field) が右下のキーを受けない")
         }

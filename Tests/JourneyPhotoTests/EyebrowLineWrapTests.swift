@@ -13,9 +13,7 @@ final class EyebrowLineWrapTests: XCTestCase {
     }
 
     func testTextIsNotPinnedToOneLineAtAccessibilitySizes() throws {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let source = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Core/Design/EyebrowLine.swift"),
-                                encoding: .utf8)
+        let source = try AppSources.text("Sources/JourneyPhoto/Core/Design/EyebrowLine.swift")
         XCTAssertTrue(source.contains(".lineLimit(Self.wraps(typeSize) ? nil : 1)"), "大きな字でも1行に固定している")
         XCTAssertTrue(source.contains(".fixedSize(horizontal: !Self.wraps(typeSize), vertical: true)"),
                       "大きな字でも横の幅を固定している（画面の幅を押し広げる）")

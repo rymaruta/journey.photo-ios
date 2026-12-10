@@ -12,10 +12,6 @@ final class CompositionRowPhotoTests: XCTestCase {
             .deletingLastPathComponent()
     }
 
-    private func source(_ path: String) throws -> String {
-        try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
-    }
-
     /// 行の写真は詳細画面と同じ入れ物を読み、全37種類にその入れ物がある
     func testRowPhotoUsesTheSameExampleAssetForEveryKind() throws {
         let assets = root.appendingPathComponent("Sources/JourneyPhoto/Assets.xcassets")
@@ -29,8 +25,8 @@ final class CompositionRowPhotoTests: XCTestCase {
 
     /// 構図のシートと構図一覧の両方の行に作例写真を置いている（片方だけにしない）
     func testBothRowsShowTheExamplePhoto() throws {
-        let picker = try source("Sources/JourneyPhoto/Features/Spots/CompositionPicker.swift")
-        let catalog = try source("Sources/JourneyPhoto/Features/Settings/CompositionCatalogView.swift")
+        let picker = try AppSources.text("Sources/JourneyPhoto/Features/Spots/CompositionPicker.swift")
+        let catalog = try AppSources.text("Sources/JourneyPhoto/Features/Settings/CompositionCatalogView.swift")
         XCTAssertTrue(picker.contains("CompositionExampleThumb(kind: kind)"), "構図のシートの札に作例写真が無い")
         XCTAssertTrue(catalog.contains("CompositionExampleThumb(kind: kind)"), "構図一覧の行に作例写真が無い")
     }
@@ -44,7 +40,7 @@ final class CompositionRowPhotoTests: XCTestCase {
 
     /// 構図一覧の説明文は「実際の写真ではありません」と言い切らない（右に作例写真が出るので）
     func testCatalogIntroNoLongerSaysThereAreNoPhotos() throws {
-        let catalog = try source("Sources/JourneyPhoto/Features/Settings/CompositionCatalogView.swift")
+        let catalog = try AppSources.text("Sources/JourneyPhoto/Features/Settings/CompositionCatalogView.swift")
         XCTAssertFalse(catalog.contains("図はガイド線の例で、実際の写真ではありません。"))
     }
 }

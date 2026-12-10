@@ -83,7 +83,7 @@ final class InputPlaceholderTests: XCTestCase {
 
     /// 部品が見本の字を `WebTheme.placeholder` で組むこと（`prompt:` を渡さないと既定の色に戻る）
     func testComponentsPassThePlaceholderPrompt() async throws {
-        let text = try String(contentsOf: root.appendingPathComponent("Core/Design/FormParts.swift"), encoding: .utf8)
+        let text = try AppSources.text("Sources/JourneyPhoto/Core/Design/FormParts.swift")
         XCTAssertTrue(text.contains("static let color = WebTheme.placeholder"))
         XCTAssertTrue(text.contains("TextField(title, text: $text, prompt: JPInputPrompt.text(title), axis: axis)"))
         XCTAssertTrue(text.contains("SecureField(title, text: $text, prompt: JPInputPrompt.text(title))"))

@@ -14,10 +14,7 @@ import XCTest
 final class ErgonomicsFollowupTests: XCTestCase {
 
     private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto").appendingPathComponent(path),
-                          encoding: .utf8)
+        return try AppSources.text("Sources/JourneyPhoto/" + path)
     }
 
     // MARK: - 5. 角の当たり

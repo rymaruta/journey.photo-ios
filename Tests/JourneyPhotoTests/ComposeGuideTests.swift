@@ -71,8 +71,8 @@ final class ComposeGuideTests: XCTestCase {
     }
 
     func testLibraryPhotoOnlyLivesInTheViewfinderAndCaptureKeepsRawData() throws {
-        let view = try source("Sources/JourneyPhoto/Features/Spots/ComposeGuideView.swift")
-        let camera = try source("Sources/JourneyPhoto/Features/Spots/ComposeCamera.swift")
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Spots/ComposeGuideView.swift")
+        let camera = try AppSources.text("Sources/JourneyPhoto/Features/Spots/ComposeCamera.swift")
         XCTAssertTrue(view.contains("PhotosPicker(selection: $librarySelection, matching: .images)"))
         XCTAssertTrue(view.contains("ReferencePhotoLoader.previewJPEG(from: data)"))
         XCTAssertTrue(view.contains("libraryImage = image"))
@@ -249,18 +249,12 @@ final class ComposeGuideTests: XCTestCase {
 
     // MARK: - 画面のつなぎ（画面の部品は Linux で動かせないので、ソースで縛る・2026-10-10）
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
-    }
-
     /// 撮る画面へは、頼み（`Launch`）が持つ並びと始める番号をそのまま渡す。
     /// `startIndex: 0` や今の帯の並び（`samples:` に `samples`）に戻すと、押した作例から始まらない・ずれる。
     /// 2026-10-10: 撮る画面を開く口は共通の部品（`ComposeGuidePresenter`）1か所に移した
     func testSpotScreenPassesTheLaunchToTheCamera() throws {
-        let spot = try source("Sources/JourneyPhoto/Features/Spots/OfficialSpotView.swift")
-        let launcher = try source("Sources/JourneyPhoto/Features/Spots/ComposeGuideLauncher.swift")
+        let spot = try AppSources.text("Sources/JourneyPhoto/Features/Spots/OfficialSpotView.swift")
+        let launcher = try AppSources.text("Sources/JourneyPhoto/Features/Spots/ComposeGuideLauncher.swift")
         XCTAssertTrue(launcher.contains("ComposeGuideView(spotName: spotName, samples: launch.samples, startIndex: launch.start"),
                       "撮る画面に Launch の並びと始める番号を渡していない")
         XCTAssertEqual(launcher.components(separatedBy: "ComposeGuideView(").count - 1, 1, "撮る画面を開く口が増えた")
@@ -278,7 +272,7 @@ final class ComposeGuideTests: XCTestCase {
 
     /// 撮る画面は渡された番号から始め、映像に指を取らせない
     func testComposeScreenStartsAtTheGivenIndexAndPreviewIgnoresTouches() throws {
-        let view = try source("Sources/JourneyPhoto/Features/Spots/ComposeGuideView.swift")
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Spots/ComposeGuideView.swift")
         XCTAssertTrue(view.contains("_index = State(initialValue: ComposeGuide.normalized(startIndex, count: samples.count))"),
                       "撮る画面が startIndex から始めていない")
         // `CameraPreview(...)` の次の部品（`overlay`）までの修飾に `.allowsHitTesting(false)` がある

@@ -6,12 +6,6 @@ import AVFoundation
 /// ハイライトを作る。決まり（画面から出した値）と、画面の配線を確かめる
 final class StoryDesignRestTests: XCTestCase {
 
-    private func repo(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
-    }
-
     // MARK: - 01 カメラ
 
     /// 録画中・数えている間はまわりの印（柱・最近の1枚・前後・写真｜動画）を消す。✕ は録画中だけ消す
@@ -47,14 +41,14 @@ final class StoryDesignRestTests: XCTestCase {
         XCTAssertFalse(StoryCameraRules.showsRecentThumbnail(.restricted))
         XCTAssertFalse(StoryCameraRules.opensLibraryAfterCamera(shotCount: 0))
         XCTAssertTrue(StoryCameraRules.opensLibraryAfterCamera(shotCount: 2))
-        let camera = try repo("Sources/JourneyPhoto/Features/Stories/StoryCameraView.swift")
+        let camera = try AppSources.text("Sources/JourneyPhoto/Features/Stories/StoryCameraView.swift")
         XCTAssertFalse(camera.contains("requestAuthorization"), "カメラの画面で写真の許可を求めている")
         XCTAssertTrue(camera.contains("PHPhotoLibrary.authorizationStatus(for: .readWrite)"))
     }
 
     /// 画面の配線: ガラスの柱・左下の写真から選ぶ・撮れなかった知らせ・準備中に部品を沈める・許可の無い画面
     func testCameraLayoutWiring() throws {
-        let camera = try repo("Sources/JourneyPhoto/Features/Stories/StoryCameraView.swift")
+        let camera = try AppSources.text("Sources/JourneyPhoto/Features/Stories/StoryCameraView.swift")
         XCTAssertTrue(camera.contains(".jpGlass(in: RoundedRectangle(cornerRadius: WebTheme.minTapTarget / 2))"),
                       "フラッシュとタイマーがガラスの柱にまとまっていない")
         XCTAssertTrue(camera.contains("private var shutterRow: some View"))
@@ -74,7 +68,7 @@ final class StoryDesignRestTests: XCTestCase {
         // 録画中の札は「0:07 / 1:00」
         XCTAssertTrue(camera.contains("Text(StoryCameraRules.limitLabel)"))
         // 作る画面は、閉じたあとに写真選びへ
-        let composer = try repo("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
+        let composer = try AppSources.text("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
         XCTAssertTrue(composer.contains("onPickFromLibrary: { libraryAfterCamera = true }"))
         XCTAssertTrue(composer.contains("StoryCameraRules.opensLibraryAfterCamera(shotCount: shots.count)"))
     }
@@ -140,7 +134,7 @@ final class StoryDesignRestTests: XCTestCase {
 
     /// 画面の配線: 動画は上の面いっぱい・長さは白・長い説明を出さない・開けない状態・骨組み
     func testTrimLayoutWiring() throws {
-        let view = try repo("Sources/JourneyPhoto/Features/Stories/StoryVideoTrimView.swift")
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Stories/StoryVideoTrimView.swift")
         XCTAssertTrue(view.contains("UnevenRoundedRectangle(bottomLeadingRadius: JPRadius.xl, bottomTrailingRadius: JPRadius.xl)"))
         XCTAssertTrue(view.contains(".toolbar(.hidden, for: .navigationBar)"))
         XCTAssertFalse(view.contains(".foregroundStyle(WebTheme.accent)"), "長さの数を真鍮にしている（数は合図ではない）")
@@ -233,12 +227,12 @@ final class StoryDesignRestTests: XCTestCase {
         // 画面の状態は「流せない」→ 理由と「もう一度」
         XCTAssertEqual(SongStartStrip.playback(mine: true, playing: true, paused: false, stoppedByMe: false,
                                                load: player.previewLoad), .failed)
-        let view = try repo("Sources/JourneyPhoto/Features/Stories/SongStartSheet.swift")
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Stories/SongStartSheet.swift")
         XCTAssertTrue(view.contains("stoppedByMe: stoppedByMe, load: player.previewLoad)"))
         XCTAssertTrue(view.contains("if playback == .failed {"))
         XCTAssertTrue(view.contains("Button(Labels.Common.retry) { playFromStart() }"))
         XCTAssertFalse(view.contains("WebTheme.surface4"), "読み込み中の棒が帯の地と同じ灰で見えない")
-        let source = try repo("Sources/JourneyPhoto/Features/Common/MusicPreviewPlayer.swift")
+        let source = try AppSources.text("Sources/JourneyPhoto/Features/Common/MusicPreviewPlayer.swift")
         // 知らせ（描き直し）は @Published で出す
         XCTAssertTrue(source.contains("@Published private(set) var previewLoad: PreviewLoad = .idle"),
                       "項目の失敗が知らされず、画面が描き直されない")
@@ -252,12 +246,12 @@ final class StoryDesignRestTests: XCTestCase {
     /// 空のハイライトの「ストーリーを作る」は「24時間後も自分用に残す」を入れて開く（切ったままだと投稿しても格子が空）。
     /// 作る画面を閉じたら、ほかの入口と同じく `postSheetClosed`（ホームの輪の読み直し）
     func testHighlightMakeStoryKeepsInArchive() throws {
-        let editor = try repo("Sources/JourneyPhoto/Features/Profile/HighlightEditorView.swift")
+        let editor = try AppSources.text("Sources/JourneyPhoto/Features/Profile/HighlightEditorView.swift")
         // 2026-11-15（札 #627）: カメラ先頭はやめ、写真と動画の一覧から（ホームの「＋」と同じ）
         XCTAssertTrue(editor.contains("StoryComposerView(keepsInArchive: true)"))
         let cover = try XCTUnwrap(editor.components(separatedBy: ".fullScreenCover(isPresented: $showComposer").dropFirst().first)
         XCTAssertTrue(String(cover.prefix(400)).contains("TabRouter.shared.postSheetClosed()"))
-        let composer = try repo("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
+        let composer = try AppSources.text("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
         // 1.1.84 のまとめで、紹介の札（`sharing`）・1年前（`seed`）の入口と同じ init に並んだ
         let initLine = try XCTUnwrap(composer.components(separatedBy: "init(openDraft: String? = nil, startsWithCamera: Bool = false,").dropFirst().first)
         XCTAssertTrue(String(initLine.prefix(200)).contains("keepsInArchive: Bool = false"))
@@ -273,7 +267,7 @@ final class StoryDesignRestTests: XCTestCase {
 
     /// 「別の動画を選ぶ」: 開けなかった1本を外してから写真選び
     func testPickAnotherRemovesTheUnopenableVideo() throws {
-        let composer = try repo("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
+        let composer = try AppSources.text("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
         XCTAssertTrue(composer.contains("unopenableShotId = id"))
         let dismiss = try XCTUnwrap(composer.components(separatedBy: ".sheet(isPresented: trimSheetShown, onDismiss: {").dropFirst().first)
         let body = String(dismiss.prefix(600))
@@ -284,14 +278,14 @@ final class StoryDesignRestTests: XCTestCase {
 
     /// 画面の配線: 決めるのは下の主ボタン（写真の無い画面なので真鍮）・上の「決める」をやめた・画面いっぱいで出す
     func testSongStartWiring() throws {
-        let view = try repo("Sources/JourneyPhoto/Features/Stories/SongStartSheet.swift")
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Stories/SongStartSheet.swift")
         XCTAssertTrue(view.contains("Text(L(\"この位置にする\", \"Use this point\")).jpPillButton(.main(onPhoto: false))"))
         XCTAssertFalse(view.contains("L(\"決める\""), "上の「決める」が残っている")
         XCTAssertFalse(view.contains("Slider("), "細い横棒のまま")
         XCTAssertTrue(view.contains("length: Double(window)"), "枠の秒数ぶんを繰り返していない")
         XCTAssertTrue(view.contains(".onAppear { if playedSession == nil { playFromStart() } }"))
         XCTAssertTrue(view.contains(".accessibilityAdjustableAction"))
-        let composer = try repo("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
+        let composer = try AppSources.text("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
         let song = try XCTUnwrap(composer.components(separatedBy: "SongStartSheet(song: song").dropFirst().first)
         XCTAssertTrue(String(song.prefix(500)).contains(".presentationDetents([.large])"))
     }
@@ -313,7 +307,7 @@ final class StoryDesignRestTests: XCTestCase {
 
     /// 画面の配線: 表の形をやめて輪・名前・3 列の格子。表紙を選べる・空から作りに行ける・保存中は回る印
     func testHighlightEditorWiring() throws {
-        let view = try repo("Sources/JourneyPhoto/Features/Profile/HighlightEditorView.swift")
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Profile/HighlightEditorView.swift")
         XCTAssertFalse(view.contains("Form {"), "設定の表の形のまま")
         XCTAssertTrue(view.contains("LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: 3), spacing: 2)"))
         XCTAssertTrue(view.contains(".sheet(isPresented: $showCoverPicker) { coverPicker }"), "表紙を選べない")
@@ -352,9 +346,9 @@ final class StoryDesignRestTests: XCTestCase {
             HighlightService.titleCount("金沢"),
         ]
         // 前からあったカメラの読み上げのヒント・切り取りのつまみのヒントも「、」に
-        let camera = try repo("Sources/JourneyPhoto/Features/Stories/StoryCameraView.swift")
+        let camera = try AppSources.text("Sources/JourneyPhoto/Features/Stories/StoryCameraView.swift")
         XCTAssertFalse(camera.contains("オフ・オン・自動") || camera.contains("オフ・3秒・10秒"))
-        let trimView = try repo("Sources/JourneyPhoto/Features/Stories/StoryVideoTrimView.swift")
+        let trimView = try AppSources.text("Sources/JourneyPhoto/Features/Stories/StoryVideoTrimView.swift")
         XCTAssertFalse(trimView.contains("L(\"増やす・減らす"))
         for text in built {
             XCTAssertFalse(text.contains("·") || text.contains("・"), text)
@@ -363,14 +357,14 @@ final class StoryDesignRestTests: XCTestCase {
         for path in ["Sources/JourneyPhoto/Features/Stories/SongStartSheet.swift",
                      "Sources/JourneyPhoto/Features/Profile/HighlightEditorView.swift",
                      "Sources/JourneyPhoto/Core/Text/SongStartStrip.swift"] {
-            let source = try repo(path)
+            let source = try AppSources.text(path)
             for line in source.split(separator: "\n") where line.contains("L(\"") && !line.trimmingCharacters(in: .whitespaces).hasPrefix("//") {
                 XCTAssertFalse(line.contains("·") || line.contains("・"), "\(path): \(line)")
             }
         }
         // 数えている案内・全体の注記は、字の大きさ・色と余白で分けている
         XCTAssertTrue(camera.contains("Text(StoryCameraRules.countdownCancelHint)"))
-        let trim = try repo("Sources/JourneyPhoto/Features/Stories/StoryVideoTrimView.swift")
+        let trim = try AppSources.text("Sources/JourneyPhoto/Features/Stories/StoryVideoTrimView.swift")
         XCTAssertTrue(trim.contains("if let limit = trim.limitNote { Text(limit) }"))
     }
 }

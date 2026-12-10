@@ -53,7 +53,7 @@ final class WishlistFlagSymbolTests: XCTestCase {
             ("Features/Trips/TripPickerView.swift", #"Label(L("行きたい", "Want to go"), systemImage: "flag.fill")"#),
         ]
         for (path, needle) in sites {
-            let text = try String(contentsOf: sourcesRoot.appendingPathComponent(path), encoding: .utf8)
+            let text = try AppSources.text("Sources/JourneyPhoto/" + path)
             XCTAssertTrue(text.contains(needle), "\(path) の「行きたい」が旗でない: \(needle)")
         }
         XCTAssertEqual(ProfileTab.wishlist.systemImage, "flag", "マイページの「行きたい場所」のタブが旗でない")

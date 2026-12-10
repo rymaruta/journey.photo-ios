@@ -8,10 +8,7 @@ import UIKit
 final class PerfBatch2Tests: XCTestCase {
 
     private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto").appendingPathComponent(path),
-                          encoding: .utf8)
+        return try AppSources.text("Sources/JourneyPhoto/" + path)
     }
 
     /// 注記の行を除いたコード（注記に `.ultraThinMaterial` と書いてあっても数えない）

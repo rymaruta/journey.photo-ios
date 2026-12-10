@@ -187,7 +187,7 @@ final class StoreDemoTests: XCTestCase {
 
     /// 画像はアプリに入っている構図の作例写真だけ。場所の名前は、写真の出典に書かれた実際の場所と合うものだけ
     func testPhotosAreBundledAndPlacesMatchTheirSources() throws {
-        let data = try Data(contentsOf: root.appendingPathComponent("Tools/composition-examples/photo-sources.json"))
+        let data = try AppSources.data("Tools/composition-examples/photo-sources.json")
         let json = try XCTUnwrap(try JSONSerialization.jsonObject(with: data) as? [String: Any])
         let sources = try XCTUnwrap(json["photos"] as? [String: [String: Any]])
         for photo in StoreDemo.photos {
@@ -314,7 +314,7 @@ final class StoreDemoTests: XCTestCase {
 
     /// 作例の出典の頁は `photo-sources.json` の本当の頁（出典の行のリンク）
     func testSourcePagesAreTheRealPages() throws {
-        let data = try Data(contentsOf: root.appendingPathComponent("Tools/composition-examples/photo-sources.json"))
+        let data = try AppSources.data("Tools/composition-examples/photo-sources.json")
         let sources = try XCTUnwrap((try JSONSerialization.jsonObject(with: data) as? [String: Any])?["photos"] as? [String: [String: Any]])
         for spot in StoreDemo.spots {
             XCTAssertEqual(StoreDemo.sourcePages[spot.asset], sources[spot.asset]?["sourceURL"] as? String, spot.name)
@@ -326,7 +326,7 @@ final class StoreDemoTests: XCTestCase {
 
     /// 作例の作者は `photo-sources.json` の本当の作者（旅のオフラインの頁などに字が出ても正しい名前）
     func testSpotAuthorsAreTheRealAuthors() throws {
-        let data = try Data(contentsOf: root.appendingPathComponent("Tools/composition-examples/photo-sources.json"))
+        let data = try AppSources.data("Tools/composition-examples/photo-sources.json")
         let sources = try XCTUnwrap((try JSONSerialization.jsonObject(with: data) as? [String: Any])?["photos"] as? [String: [String: Any]])
         for spot in StoreDemo.spots {
             let author = try XCTUnwrap(sources[spot.asset]?["author"] as? String)
@@ -386,7 +386,7 @@ final class StoreDemoTests: XCTestCase {
             XCTAssertEqual(PreviewBackend.dmPeers[0].username, StoreDemo.dmPeer.username)
             XCTAssertEqual(PreviewBackend.dmPeers[0].id, "0b6f1c1e-1111-4aaa-8aaa-000000000001")
         }
-        let ui = try String(contentsOf: root.appendingPathComponent("UITests/JourneyPhotoUITests/ScreenshotTests.swift"), encoding: .utf8)
+        let ui = try AppSources.text("UITests/JourneyPhotoUITests/ScreenshotTests.swift")
         XCTAssertTrue(ui.contains("openThread(app, named: \"\(StoreDemo.dmPeer.name)\")"), "UI テストが見本の相手の名前で会話を開かない")
         let inbox = try XCTUnwrap(PreviewBackend.dmReply(method: "GET", parts: ["dm"], json: [:], me: me, now: Date(), demo: true))
         XCTAssertTrue(String(decoding: inbox.body, as: UTF8.self).contains(StoreDemo.dmFirstExcerpt))

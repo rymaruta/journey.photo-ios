@@ -106,10 +106,10 @@ final class UploadCacheControlTests: XCTestCase {
         }
         XCTAssertEqual(Set(found).subtracting(allowed), [], "PUT を自分で組む所が増えた（`UploadService.putRequest` を通す）")
 
-        let upload = try String(contentsOf: root.appendingPathComponent("Services/UploadService.swift"), encoding: .utf8)
+        let upload = try AppSources.text("Sources/JourneyPhoto/Services/UploadService.swift")
         XCTAssertEqual(upload.components(separatedBy: "httpMethod = \"PUT\"").count - 1, 1,
                        "UploadService の PUT は putRequest の1か所だけ")
-        let profile = try String(contentsOf: root.appendingPathComponent("Services/ProfileService.swift"), encoding: .utf8)
+        let profile = try AppSources.text("Sources/JourneyPhoto/Services/ProfileService.swift")
         XCTAssertEqual(profile.components(separatedBy: "httpMethod = \"PUT\"").count - 1, 1,
                        "ProfileService の PUT は imagePutRequest の1か所だけ")
     }

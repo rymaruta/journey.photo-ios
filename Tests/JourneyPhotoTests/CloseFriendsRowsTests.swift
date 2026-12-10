@@ -138,18 +138,9 @@ final class CloseFriendsSaveTests: XCTestCase {
         XCTAssertFalse(CloseFriendsView.keepsSave(sender: "a", viewer: "b"),
                        "次の人の親しい友達に、前の人の残りを送った")
         XCTAssertFalse(CloseFriendsView.keepsSave(sender: nil, viewer: nil))
-        let text = try source("Features/Social/CloseFriendsView.swift")
+        let text = try AppSources.code("Sources/JourneyPhoto/Features/Social/CloseFriendsView.swift")
         XCTAssertEqual(text.components(separatedBy: "Self.keepsSave(sender: sender, viewer: auth.userId)").count - 1, 3,
                        "送る前と、答えを書く前に、押した人かを見ていない")
-    }
-
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let text = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/" + path), encoding: .utf8)
-        return text.components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
     }
 
 }

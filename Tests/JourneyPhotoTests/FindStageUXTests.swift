@@ -87,9 +87,7 @@ final class FindStageUXTests: XCTestCase {
 
     /// 写真の詳細の配線: 2回たたく判定は今の1枚の値で、ハートは送るときだけ。写真・人が替わったら続きの読みを捨てる
     func testPhotoDetailDoubleTapAndReadyWiring() async throws {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let view = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Features/PhotoDetail/PhotoDetailView.swift"),
-                              encoding: .utf8)
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/PhotoDetail/PhotoDetailView.swift")
         let tap = try XCTUnwrap(view.components(separatedBy: "private func doubleTapLike(").dropFirst().first).prefix(1600)
         XCTAssertTrue(tap.contains("if auth.userId != nil, liked == nil { return }"), "今の1枚の値が無いのに先へ進む")
         XCTAssertTrue(tap.contains("alreadyLiked: liked ?? false"))

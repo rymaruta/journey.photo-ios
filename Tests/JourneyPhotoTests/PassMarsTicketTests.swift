@@ -5,13 +5,6 @@ import XCTest
 /// `Plain.dc.html` の「1. マルス券」と「裏」）。表の欄・経由・発／着・読み上げ・種類の名と、表と裏を同じ部品で描くことを見張る
 final class PassMarsTicketTests: XCTestCase {
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/JourneyPhoto")
-        return try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
-    }
-
     private var calendar: Calendar {
         var c = Calendar(identifier: .gregorian)
         c.timeZone = TimeZone(identifier: "Asia/Tokyo")!
@@ -73,7 +66,7 @@ final class PassMarsTicketTests: XCTestCase {
         XCTAssertEqual(try content(placeName: "京都市").face(calendar: calendar).via, "経由 京都市のあたり")
         XCTAssertNil(try content(placeName: nil).face(calendar: calendar).via, "記録が無いのに経由の行を出す")
         // 前の「〇〇のあたり 下車」の行は無くなった
-        XCTAssertFalse(try source("Features/Pass/PassCards.swift").contains("下車"))
+        XCTAssertFalse(try AppSources.text("Sources/JourneyPhoto/Features/Pass/PassCards.swift").contains("下車"))
     }
 
     // MARK: - 区間の発・着
@@ -108,7 +101,7 @@ final class PassMarsTicketTests: XCTestCase {
 
     /// 表の区間は、名の後ろに「発」「着」を同じ並びの線（下）でそろえて描く
     func testFrontDrawsMarksBesideNames() throws {
-        let cards = try source("Features/Pass/PassCards.swift")
+        let cards = try AppSources.text("Sources/JourneyPhoto/Features/Pass/PassCards.swift")
         for part in ["routeColumn(face.origin, mark: PassTicket.originMark, route)",
                      "routeColumn(face.destination, mark: PassTicket.destinationMark, route)",
                      "HStack(alignment: .firstTextBaseline, spacing: CGFloat(PassCardStyle.markGap))",
@@ -147,7 +140,7 @@ final class PassMarsTicketTests: XCTestCase {
 
     /// 裏は板の帯（高さ 44・案内の帯の地・下に真鍮の線）・欄は `face.fields`・裾に一行
     func testBackShape() throws {
-        let cards = try source("Features/Pass/PassCards.swift")
+        let cards = try AppSources.text("Sources/JourneyPhoto/Features/Pass/PassCards.swift")
         guard let start = cards.range(of: "struct PassCardBack"),
               let end = cards.range(of: "/// 帳の綴じの小さなきっぷ") else { return XCTFail("裏が無い") }
         let back = String(cards[start.lowerBound..<end.lowerBound])
@@ -184,7 +177,7 @@ final class PassMarsTicketTests: XCTestCase {
 
     /// 表は写真の下端に真鍮の線・欄の格子・名前と「ずっと有効」。前の改札の穴は無い
     func testFrontShape() throws {
-        let cards = try source("Features/Pass/PassCards.swift")
+        let cards = try AppSources.text("Sources/JourneyPhoto/Features/Pass/PassCards.swift")
         guard let start = cards.range(of: "struct PassCardFront"),
               let end = cards.range(of: "struct PassTicketHead") else { return XCTFail("表が無い") }
         let front = String(cards[start.lowerBound..<end.lowerBound])
@@ -201,7 +194,7 @@ final class PassMarsTicketTests: XCTestCase {
 
     /// 自分のカードの見本も同じ表（経由は「旅先のあたり」・日付と区間と回数は「—」）
     func testOwnPreviewUsesSameFace() throws {
-        let pick = try source("Features/Pass/PassCardPickView.swift")
+        let pick = try AppSources.text("Sources/JourneyPhoto/Features/Pass/PassCardPickView.swift")
         XCTAssertTrue(pick.contains("via: PassTicket.via(L(\"旅先\", \"your trip\"))"))
         XCTAssertTrue(pick.contains("count: PassTicket.countLabel(.plain, meetingCount: nil)"))
         XCTAssertEqual(PassTicket.via("旅先"), "経由 旅先のあたり")
@@ -211,7 +204,7 @@ final class PassMarsTicketTests: XCTestCase {
 
     /// 回る札: 裏を見ている間は表を読ませない・表を見ている間は裏を読ませない（どちらかを消すと両面が読まれる）
     func testSpinHidesOtherSideFromVoiceOver() throws {
-        let spin = try source("Features/Pass/PassSpinCard.swift")
+        let spin = try AppSources.text("Sources/JourneyPhoto/Features/Pass/PassSpinCard.swift")
         let front = try XCTUnwrap(spin.range(of: "PassCardFront(face: front"))
         let back = try XCTUnwrap(spin.range(of: "PassCardBack(face: self.back"))
         let end = try XCTUnwrap(spin.range(of: ".rotation3DEffect(.radians(reduceMotion ? 0 : yaw)"))
@@ -223,7 +216,7 @@ final class PassMarsTicketTests: XCTestCase {
 
     /// 英語の「また会えた」の名は、右上の番号（No.0002）と数字が並ばない言い方
     func testAgainHeadlineEnglishAvoidsNumberClash() throws {
-        let text = try source("Core/Text/PassTicket.swift")
+        let text = try AppSources.text("Sources/JourneyPhoto/Core/Text/PassTicket.swift")
         XCTAssertFalse(text.contains("PASS NO."), "英語の名が「PASS NO. 2」で右上の No.0002 と紛れる")
         XCTAssertTrue(text.contains("\"AGAIN ×\\(n)\""))
     }
@@ -235,7 +228,7 @@ final class PassMarsTicketTests: XCTestCase {
         XCTAssertFalse(PassTicket.spokenField(empty).contains(PassTicket.blank))
         let filled = PassTicket.Field(label: PassTicket.countTitle, value: "はじめて")
         XCTAssertEqual(PassTicket.spokenField(filled), "\(PassTicket.countTitle) はじめて")
-        let cards = try source("Features/Pass/PassCards.swift")
+        let cards = try AppSources.text("Sources/JourneyPhoto/Features/Pass/PassCards.swift")
         XCTAssertEqual(cards.components(separatedBy: ".accessibilityLabel(PassTicket.spokenField(field))").count - 1, 2,
                        "表と裏の欄の読み上げに「なし」を当てていない")
     }

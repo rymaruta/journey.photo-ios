@@ -7,12 +7,6 @@ import XCTest
 /// 型の中身と、ソースの形（直しを戻すと落ちる）の両方で押さえる
 final class PerfBatch1Tests: XCTestCase {
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
-    }
-
     private func count(_ needle: String, in text: String) -> Int {
         text.components(separatedBy: needle).count - 1
     }
@@ -21,7 +15,7 @@ final class PerfBatch1Tests: XCTestCase {
 
     /// 格子は `LazyVStack`。複数枚の印は描くたびに1回だけ数える（札ごとに並び全部を数え直さない）
     func testPhotoGridIsLazyAndCountsMultipleOnce() throws {
-        let text = try source("Sources/JourneyPhoto/Features/Common/PhotoGrid.swift")
+        let text = try AppSources.text("Sources/JourneyPhoto/Features/Common/PhotoGrid.swift")
         XCTAssertTrue(text.contains("LazyVStack(spacing: gap)"), "格子が Lazy でない")
         XCTAssertFalse(text.contains("private var multiple:"), "複数枚の印を計算型のプロパティで札ごとに数えている")
         XCTAssertEqual(count("PhotoGroups.multiPhotoIds(", in: text), 1, "複数枚の数え方が1か所でない")
@@ -31,7 +25,7 @@ final class PerfBatch1Tests: XCTestCase {
     // MARK: 2. 大きく見る画面の下のサムネイル
 
     func testViewerThumbnailStripIsLazy() throws {
-        let text = try source("Sources/JourneyPhoto/Features/PhotoDetail/PhotoViewerView.swift")
+        let text = try AppSources.text("Sources/JourneyPhoto/Features/PhotoDetail/PhotoViewerView.swift")
         let strip = try XCTUnwrap(text.range(of: "private var thumbnailStrip"))
         let body = String(text[strip.upperBound...].prefix(800))
         XCTAssertTrue(body.contains("LazyHStack(spacing: 6)"), "サムネイルの列が Lazy でない")
@@ -41,7 +35,7 @@ final class PerfBatch1Tests: XCTestCase {
 
     /// 束は描くたびに1回だけ作り、写真・点・題の下の1行に渡す
     func testPhotoDetailBuildsHeroGroupOncePerRender() throws {
-        let text = try source("Sources/JourneyPhoto/Features/PhotoDetail/PhotoDetailView.swift")
+        let text = try AppSources.text("Sources/JourneyPhoto/Features/PhotoDetail/PhotoDetailView.swift")
         XCTAssertEqual(count("PhotoDetailRules.heroGroup(", in: text), 1, "束を作る所が1か所でない")
         XCTAssertTrue(text.contains("let hero = heroLineup"), "body で束を1回作っていない")
         XCTAssertTrue(text.contains("imageButton(hero)"))
@@ -55,7 +49,7 @@ final class PerfBatch1Tests: XCTestCase {
     /// 札の写真は表示の大きさまで縮めて読む（`.fit` のまま）。縮めた大きさは札（240×150pt）を
     /// 3倍の画面で敷いても足りる
     func testHomeSpotShelfDownsamplesPictures() throws {
-        let text = try source("Sources/JourneyPhoto/Features/Gallery/HomeSpotShelfView.swift")
+        let text = try AppSources.text("Sources/JourneyPhoto/Features/Gallery/HomeSpotShelfView.swift")
         XCTAssertTrue(text.contains("DownsampledRemoteImage(url: picture.url, contentMode: .fit"), "縮めて読んでいない")
         XCTAssertFalse(text.contains(" RemoteImage(url: picture.url"), "元の大きさのまま展開する部品が残っている")
         let pixels = try XCTUnwrap(DownsampledImageSize.pixels(width: 240, scale: 3))

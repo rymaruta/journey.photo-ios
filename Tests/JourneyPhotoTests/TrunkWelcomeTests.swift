@@ -472,17 +472,8 @@ final class TrunkWelcomeRulesTests: XCTestCase {
 
     // MARK: つなぎ（画面は Linux で動かせないので、書き方を見張る）
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let text = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/" + path), encoding: .utf8)
-        return text.components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
-    }
-
     func testRootViewWiring() throws {
-        let root = try source("App/RootView.swift")
+        let root = try AppSources.code("Sources/JourneyPhoto/App/RootView.swift")
         XCTAssertTrue(root.contains("tabsWithTrunkWelcome\n"), "案内の修飾子が繋がっていない")
         XCTAssertTrue(root.contains("until: PostModalGate.welcomeMayShow"), "案内が順番の決まりを通っていない")
         XCTAssertTrue(root.contains("await trunkWelcome.claim(userId: userId, available: trunkAvailability.isAvailable) { try await service.welcome() }"),
@@ -502,9 +493,9 @@ final class TrunkWelcomeRulesTests: XCTestCase {
         XCTAssertTrue(root.contains("welcomeOffer?.cancel()\n                welcomeOffer = nil\n"),
                       "人が替わっても前の人の案内の待ちが止まらない")
         let store = "TrunkWelcome"
-        XCTAssertTrue(try source("Core/Storage/AccountLocalData.swift").contains(store + ".removeData(for: userId, defaults: defaults)"),
+        XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/Core/Storage/AccountLocalData.swift").contains(store + ".removeData(for: userId, defaults: defaults)"),
                       "退会で印を消していない")
-        let view = try source("Features/Trunk/TrunkWelcomeView.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkWelcomeView.swift")
         XCTAssertTrue(view.contains(".navigationDestination(isPresented: $showGacha) { TrunkGachaView(model: model) }"),
                       "「カプセルを回す」がカプセルの機械へ進まない")
         XCTAssertTrue(view.contains("model.bind(environment.trunk, userId: auth.userId)"))
@@ -581,7 +572,7 @@ final class TrunkWelcomeRulesTests: XCTestCase {
     }
 
     func testRootViewWatchesPresentationAndClearsOnUserSwitch() throws {
-        let root = try source("App/RootView.swift")
+        let root = try AppSources.code("Sources/JourneyPhoto/App/RootView.swift")
         XCTAssertTrue(root.contains("watch.check(appeared: welcomeAppeared, modalPresenting: ModalProbe.isPresenting(),\n                                   sceneActive: scenePhase == .active, now: Date())"),
                       "出たかを何も出ていないことで確かめていない")
         XCTAssertFalse(root.contains("for _ in 0..<30 where !welcomeAppeared"), "決まった秒数で出なかったと決めている")

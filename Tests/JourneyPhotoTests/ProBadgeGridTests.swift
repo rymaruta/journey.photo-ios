@@ -20,10 +20,6 @@ final class ProBadgeGridTests: XCTestCase {
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     }
 
-    private func source(_ path: String) throws -> String {
-        try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/" + path), encoding: .utf8)
-    }
-
     /// `start` から `end` までの文字（1つの関数・型の中だけを見る）
     private func slice(_ text: String, from start: String, to end: String) throws -> String {
         let a = try XCTUnwrap(text.range(of: start), start)
@@ -36,24 +32,24 @@ final class ProBadgeGridTests: XCTestCase {
     /// 🔴 名前の横の画面の2つの格子・棚の「名前の横に飾る」・お知らせのメダルは `-s` を引かず、
     /// 大きい絵を `RasterBadgeArt`（名前の横と同じ縮め方）で出す
     func testGridsUseLargeArtThroughTheRaster() throws {
-        let nameSide = try source("Features/Profile/NameSideBadgeView.swift")
+        let nameSide = try AppSources.text("Sources/JourneyPhoto/Features/Profile/NameSideBadgeView.swift")
         let owned = try slice(nameSide, from: "private func badgeCell", to: "private var noneCell")
         XCTAssertTrue(owned.contains("RasterBadgeArt(image: BadgeCatalog.largeImage("))
         let locked = try slice(nameSide, from: "private func lockedCell", to: "private var shelfLink")
         XCTAssertTrue(locked.contains("RasterBadgeArt(image: item.image"))
 
-        let shelf = try source("Features/Profile/BadgeShelfView.swift")
+        let shelf = try AppSources.text("Sources/JourneyPhoto/Features/Profile/BadgeShelfView.swift")
         let decorate = try slice(shelf, from: "private func decorateSection", to: "Text(L(\"変える\"")
         XCTAssertTrue(decorate.contains("RasterBadgeArt(image: BadgeCatalog.largeImage(badge.key, tier: badge.tier), side: 52)"), "板 v2 Shelf: 飾っているバッジは 52pt")
 
-        let notes = try source("Features/Notifications/NotificationsView.swift")
+        let notes = try AppSources.text("Sources/JourneyPhoto/Features/Notifications/NotificationsView.swift")
         let avatar = try slice(notes, from: "private var avatar", to: "private var personAvatar")
         XCTAssertTrue(avatar.contains("RasterBadgeArt(image: BadgeCatalog.largeImage(key, tier: notification.tier ?? 1), side: 44)"))
     }
 
     /// 名前の横（`NameBadgeImage`）も同じ部品を通す（写しを作らない）
     func testNameBadgeImageSharesTheRasterView() throws {
-        let marks = try source("Features/Common/NameMarks.swift")
+        let marks = try AppSources.text("Sources/JourneyPhoto/Features/Common/NameMarks.swift")
         let image = try slice(marks, from: "struct NameBadgeImage", to: "struct RasterBadgeArt")
         XCTAssertTrue(image.contains("RasterBadgeArt(image: BadgeCatalog.nameSideImage("))
         let code = image.split(separator: "\n").filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
@@ -78,7 +74,7 @@ final class ProBadgeGridTests: XCTestCase {
 
     /// 🔴 `RasterBadgeArt` の作り直しと鍵の確かめ・できるまで透明を縛る
     func testRasterBadgeArtRebuildsByKeyAndStaysClearUntilReady() throws {
-        let marks = try source("Features/Common/NameMarks.swift")
+        let marks = try AppSources.text("Sources/JourneyPhoto/Features/Common/NameMarks.swift")
         let view = try slice(marks, from: "struct RasterBadgeArt", to: "/// マイページの名前の行の読み上げ")
         XCTAssertTrue(view.contains("let key = Self.taskID(image: name, pixels: pixels)"))
         XCTAssertTrue(view.contains(".task(id: key) {"), "鍵が替われば作り直す（`.task` だけだと前の絵のまま）")
@@ -124,7 +120,7 @@ final class ProBadgeGridTests: XCTestCase {
 
     /// `NameBadgeRaster.shared` は作る仕事をまとめる口を通し、重い仕事は専用の列で作る
     func testRasterSharedGoesThroughInflight() throws {
-        let raster = try source("Features/Profile/NameBadgeRaster.swift")
+        let raster = try AppSources.text("Sources/JourneyPhoto/Features/Profile/NameBadgeRaster.swift")
         let shared = try slice(raster, from: "static func shared(named", to: "/// 縮める仕事の専用の列")
         XCTAssertTrue(shared.contains("await inflight.value(for: cacheKey(image: name, pixels: pixels))"))
         XCTAssertTrue(shared.contains("await onRenderQueue { image(named: name, pixels: pixels)"))
@@ -139,8 +135,8 @@ final class ProBadgeGridTests: XCTestCase {
 
     /// 🔴 縮める重い仕事を `Task.detached`（共有の糸）で走らせない
     func testRasterNeverBlocksTheSharedPool() throws {
-        let raster = try source("Features/Profile/NameBadgeRaster.swift")
-        let marks = try source("Features/Common/NameMarks.swift")
+        let raster = try AppSources.text("Sources/JourneyPhoto/Features/Profile/NameBadgeRaster.swift")
+        let marks = try AppSources.text("Sources/JourneyPhoto/Features/Common/NameMarks.swift")
         let view = try slice(marks, from: "struct RasterBadgeArt", to: "/// マイページの名前の行の読み上げ")
         XCTAssertFalse(codeLines(raster).contains { $0.contains("Task.detached") })
         XCTAssertFalse(codeLines(view).contains { $0.contains("Task.detached") })
@@ -252,7 +248,7 @@ final class ProBadgeGridTests: XCTestCase {
     func testProWaitingNote() throws {
         XCTAssertEqual(NameSideChoice.proWaitingNote,
                        "Pro の間に、季節ごとに届きます。届いたら上の「持っているバッジ」から選べます")
-        let nameSide = try source("Features/Profile/NameSideBadgeView.swift")
+        let nameSide = try AppSources.text("Sources/JourneyPhoto/Features/Profile/NameSideBadgeView.swift")
         let section = try slice(nameSide, from: "private var proSection", to: "private func lockedCell")
         // Pro の人にだけ出す。Pro でない人の「Pro で集める」はそのまま
         XCTAssertTrue(section.contains("if profile.isPro {\n                // Pro の人には"))
@@ -266,7 +262,7 @@ final class ProBadgeGridTests: XCTestCase {
 
     /// 🔴 Pro の人が押すと届く時期の知らせ（以前は `.disabled` で無反応）。読み上げも同じ文
     func testLockedCellTellsWhenItArrives() throws {
-        let nameSide = try source("Features/Profile/NameSideBadgeView.swift")
+        let nameSide = try AppSources.text("Sources/JourneyPhoto/Features/Profile/NameSideBadgeView.swift")
         let cell = try slice(nameSide, from: "private func lockedCell", to: "private var shelfLink")
         XCTAssertFalse(cell.contains(".disabled(!locked)"), "Pro の人にも押せる")
         XCTAssertTrue(cell.contains("let note = ProChapters.arrivalNote(item)"))
@@ -327,7 +323,7 @@ final class ProBadgeGridTests: XCTestCase {
 
     /// 🔴 見出しの丸（人と＋の印）は出さない。一覧へは数の札から開く
     func testUserProfileHasNoFollowListCircle() throws {
-        let profile = try source("Features/Profile/UserProfileView.swift")
+        let profile = try AppSources.text("Sources/JourneyPhoto/Features/Profile/UserProfileView.swift")
         XCTAssertFalse(profile.contains("followListButton"))
         XCTAssertFalse(profile.contains("person.badge.plus"))
         let countLink = try slice(profile, from: "private func countLink", to: "private func countText")

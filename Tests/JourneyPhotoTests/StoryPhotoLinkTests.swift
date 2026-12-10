@@ -70,13 +70,12 @@ final class StoryPhotoLinkTests: XCTestCase {
     /// 画面のつなぎ（Linux では描けないのでソースを見る）: 写真にした1本は2つの選び方、
     /// 「写真も一緒に消す」は写真の口に withStory（true）で頼む
     func testViewerWiring() throws {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let viewer = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Features/Stories/StoryViewerView.swift"), encoding: .utf8)
+        let viewer = try AppSources.text("Sources/JourneyPhoto/Features/Stories/StoryViewerView.swift")
         XCTAssertTrue(viewer.contains("confirmButton(StoryPhotoLink.deleteWithPhoto, color: Self.storyDanger"))
         XCTAssertTrue(viewer.contains("confirmButton(StoryPhotoLink.deleteStoryOnly, color: .white"))
         XCTAssertTrue(viewer.contains("try await environment.photos.delete(photoId: withPhoto, withStory: true)"))
         XCTAssertTrue(viewer.contains("Text(StoryPhotoLink.madeIntoPhoto)"))
-        let detail = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Features/PhotoDetail/PhotoDetailView.swift"), encoding: .utf8)
+        let detail = try AppSources.text("Sources/JourneyPhoto/Features/PhotoDetail/PhotoDetailView.swift")
         XCTAssertTrue(detail.contains("Button(StoryPhotoLink.deleteWithStory, role: .destructive) { Task { await deletePhoto(withStory: true) } }"))
         XCTAssertTrue(detail.contains("Button(StoryPhotoLink.deletePhotoOnly) { Task { await deletePhoto(withStory: false) } }"))
         // 「写真も一緒に消す」: 写真が 404 でもストーリーの口でも消す・消した写真を一覧から落とす・詳細も閉じる
@@ -95,7 +94,7 @@ final class StoryPhotoLinkTests: XCTestCase {
         // 元のストーリーは、元の id を持つ写真のときだけ読む（開くたびに一覧2つを読まない）
         XCTAssertTrue(detail.contains("guard isMine, auth.userId != nil, photo.sourceStoryId != nil else { sourceStory = nil; return }"),
                       "自分の写真を開くたびにストーリーの一覧を読んでいる")
-        let service = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Services/PhotoService.swift"), encoding: .utf8)
+        let service = try AppSources.text("Sources/JourneyPhoto/Services/PhotoService.swift")
         XCTAssertTrue(service.contains(#"query: withStory.map { ["withStory": $0 ? "1" : "0"] } ?? [:]"#))
     }
 }

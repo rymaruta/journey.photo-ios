@@ -422,21 +422,15 @@ final class PostUploadCenterTests: XCTestCase {
 
     // MARK: - 画面の配線
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/" + path), encoding: .utf8)
-    }
-
     /// 「投稿する」は係に渡してすぐ閉じる。画面で送り終えるのを待つ道・共有カードを画面いっぱいに出す道は無い
     func testUploadScreenHandsOffAndCloses() async throws {
-        let view = try source("Features/Upload/UploadView.swift")
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Upload/UploadView.swift")
         XCTAssertTrue(view.contains("guard PostUploadCenter.shared.start(model, onPosted: onPosted) else {"))
         XCTAssertTrue(view.contains("            return\n        }\n        dismiss()"), "渡したらすぐ閉じていない")
         XCTAssertFalse(view.contains("await model.submit()"), "画面の中で送り終えるのを待っている")
         XCTAssertFalse(view.contains(".sheet(item: $model.postedCard"), "送ったあと共有カードを画面いっぱいに出している")
         // ホームの自分の輪が進み具合を出し、止まったら直せる
-        let row = try source("Features/Stories/StoriesRow.swift")
+        let row = try AppSources.text("Sources/JourneyPhoto/Features/Stories/StoriesRow.swift")
         XCTAssertTrue(row.contains("if uploads.isBusy || posts.isBusy {\n                            uploadRing(ordered.mine)"))
         XCTAssertTrue(row.contains("let ring = UploadRing.of(story: uploads.phase, post: posts.phase)"))
         XCTAssertTrue(row.contains("if let job = posts.failedJob { posts.requestEditing(job.id) }"),
@@ -444,7 +438,7 @@ final class PostUploadCenterTests: XCTestCase {
         // 🔴 「直す」はアプリの根（`RootView`）で受けて開く——どのタブにいても開く（2026-11-18 確かめ役の指摘:
         // ホームの輪だけが受けていて、ほかのタブで知らせの「直す」を押しても開かなかった）
         XCTAssertFalse(row.contains("posts.editRequest"), "「直す」をホームの輪だけで受けている（ほかのタブで開かない）")
-        let root = try source("App/RootView.swift")
+        let root = try AppSources.text("Sources/JourneyPhoto/App/RootView.swift")
         XCTAssertTrue(root.contains(".onChange(of: postUploads.editRequest) { _, id in"), "「直す」をアプリの根で受けていない")
         XCTAssertTrue(root.contains("if let model = postUploads.takeForEditing(id) { editingPost = EditingPost(model: model) }"))
         // 🔴 ほかの画面が出ている間は係から外さずに待つ（札 #692: 外してからシートを出せず、投稿が消えた）
@@ -456,7 +450,7 @@ final class PostUploadCenterTests: XCTestCase {
         XCTAssertLessThan(wait.lowerBound, take.lowerBound, "ほかの画面が閉じる前に係から外している")
         XCTAssertTrue(root.contains("UploadView(resuming: editing.model, onSaved: { TabRouter.shared.notePosted($0) })"))
         // 知らせの口と人の入れ替わり（アプリの起動時）
-        let app = try source("App/JourneyPhotoApp.swift")
+        let app = try AppSources.text("Sources/JourneyPhoto/App/JourneyPhotoApp.swift")
         XCTAssertTrue(app.contains("PostUploadCenter.shared.configure(toasts: toasts, currentUserId: { auth.userId })"))
         XCTAssertTrue(app.contains("PostUploadCenter.shared.userChanged(to: auth.userId)"))
     }

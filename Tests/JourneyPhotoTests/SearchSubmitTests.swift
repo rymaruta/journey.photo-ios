@@ -5,11 +5,6 @@ import XCTest
 /// owner「検索窓は基本的に、観光スポットやユーザが投稿した写真に機能したら嬉しくて、AIに頼むは完全に独立して」「AIに頼むを押して別画面になるのはどう？」
 final class SearchSubmitTests: XCTestCase {
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
-    }
-
     // MARK: - 探すは打つたびに探し、AI を呼ばない
 
     /// 1字ずつ打つたびに探す字が変わる（前の「送信を押すまで結果を出さない」はやめた）
@@ -33,7 +28,7 @@ final class SearchSubmitTests: XCTestCase {
 
     /// 探すの画面は AI の仕組み（`AskEngine`、答えの画面、送信のボタン）を持たない
     func testSearchViewNeverCallsAI() throws {
-        let view = try source("Sources/JourneyPhoto/Features/Search/SearchView.swift")
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Search/SearchView.swift")
         for banned in ["AskEngine(", "AskThreadView(", "AskSendButton(", ".start(", "AskDevice.", "env.ask.", "AskRotatingPrompt"] {
             XCTAssertFalse(view.contains(banned), "探すの画面に AI を呼ぶ所が残っている: \(banned)")
         }
@@ -56,7 +51,7 @@ final class SearchSubmitTests: XCTestCase {
     // MARK: - AI の画面は送信のボタンだけで呼ぶ
 
     func testAskScreenSendsOnlyByButton() throws {
-        let screen = try source("Sources/JourneyPhoto/Features/Search/AskScreen.swift")
+        let screen = try AppSources.text("Sources/JourneyPhoto/Features/Search/AskScreen.swift")
         // キーボードのキーは「完了」で閉じるだけ
         let submit = try XCTUnwrap(screen.range(of: ".submitLabel(.done)"), "欄のキーが「完了」でない")
         let after = screen[submit.upperBound...].prefix(120)
@@ -102,16 +97,16 @@ final class SearchSubmitTests: XCTestCase {
     // MARK: - 帯の入口がどの画面にもある
 
     func testHeaderEntryOnEveryTab() throws {
-        let header = try source("Sources/JourneyPhoto/Features/Common/AppHeader.swift")
+        let header = try AppSources.text("Sources/JourneyPhoto/Features/Common/AppHeader.swift")
         XCTAssertTrue(header.contains("AskEntryButton()"), "上の帯に AI に頼むの入口が無い")
         XCTAssertTrue(header.contains("TabRouter.shared.openAsk()"))
         XCTAssertTrue(header.contains(".accessibilityLabel(AskEntry.buttonLabel)"))
         for file in ["Sources/JourneyPhoto/Features/Gallery/GalleryView.swift",
                      "Sources/JourneyPhoto/Features/Search/SearchView.swift",
                      "Sources/JourneyPhoto/Features/Map/PhotoMapView.swift"] {
-            XCTAssertTrue(try source(file).contains("AppHeaderItems("), "\(file) に上の帯が無い")
+            XCTAssertTrue(try AppSources.text(file).contains("AppHeaderItems("), "\(file) に上の帯が無い")
         }
-        let root = try source("Sources/JourneyPhoto/App/RootView.swift")
+        let root = try AppSources.text("Sources/JourneyPhoto/App/RootView.swift")
         XCTAssertTrue(root.contains("AskScreen(engine: askEngine, prefill: askPrefill"), "AI の画面を全画面で開いていない")
         // 会話は画面の外で持つ（閉じて開き直しても続きが出る・札 #678）
         XCTAssertTrue(root.contains("@State private var askEngine = AskEngine()"), "会話を画面の外で持っていない")

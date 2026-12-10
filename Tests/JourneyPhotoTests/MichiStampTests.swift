@@ -39,7 +39,7 @@ final class MichiStampTests: XCTestCase {
     /// 国土交通省の一覧の全駅（2026-12-06 に作った表は令和8年9月4日現在の 1,234 駅）を、47県すべてに、県ごとの番号の順で持つ。
     /// 表を作り直しても落ちないよう、数と日付は表そのものの行と出典から読む（値は正の置き場から）
     func testBundledTableHasEveryRegisteredStation() throws {
-        let data = try Data(contentsOf: Self.root.appendingPathComponent("Sources/JourneyPhoto/Resources/michi-stations.json"))
+        let data = try AppSources.data("Sources/JourneyPhoto/Resources/michi-stations.json")
         let table = MichiStations.parse(data)
         let raw = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
         XCTAssertEqual(table.all.count, (raw["stations"] as? [Any])?.count, "読めずに落とした行がある")
@@ -82,7 +82,7 @@ final class MichiStampTests: XCTestCase {
 
     /// 見本の台帳は同梱の表から引ける（名前を写していない）
     func testSampleLedgerResolvesFromBundledTable() throws {
-        let data = try Data(contentsOf: Self.root.appendingPathComponent("Sources/JourneyPhoto/Resources/michi-stations.json"))
+        let data = try AppSources.data("Sources/JourneyPhoto/Resources/michi-stations.json")
         let table = MichiStations.parse(data)
         let ledger = MichiStampSamples.ledger(stations: table)
         XCTAssertEqual(ledger.records.count, 7)

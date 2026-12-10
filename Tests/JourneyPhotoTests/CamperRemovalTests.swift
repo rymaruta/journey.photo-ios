@@ -59,18 +59,15 @@ final class CamperRemovalTests: XCTestCase {
 
     /// メニューとマイページの行が同じ文と件数バッジを使う
     func testBothRowsUseTheSameWords() async throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/JourneyPhoto")
-        let menu = try String(contentsOf: root.appendingPathComponent("Features/Common/SiteMenuView.swift"), encoding: .utf8)
+        let menu = try AppSources.text("Sources/JourneyPhoto/Features/Common/SiteMenuView.swift")
         XCTAssertTrue(menu.contains("note: TrunkEntryText.stock(trunkEntry.summary),"))
         XCTAssertTrue(menu.contains("badge: TrunkEntryText.badge(trunkEntry.summary))"))
         XCTAssertTrue(menu.contains("CountBadge(count: badge, maximum: 99)"), "メニューの行に件数バッジが無い")
         // マイページは荷札（札 #714）。件数バッジは同じ数、「いま何があるか」は読み上げで言う
-        let page = try String(contentsOf: root.appendingPathComponent("Features/Profile/MyPageView.swift"), encoding: .utf8)
+        let page = try AppSources.text("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
         XCTAssertTrue(page.contains("TripToolTag(title: TripTool.trunk.title, badge: TrunkEntryText.badge(trunkEntry.summary))"))
         XCTAssertTrue(page.contains(".accessibilityValue(TrunkEntryText.accessibilityValue(trunkEntry.summary))"))
-        let tag = try String(contentsOf: root.appendingPathComponent("Features/Profile/TripToolTag.swift"), encoding: .utf8)
+        let tag = try AppSources.text("Sources/JourneyPhoto/Features/Profile/TripToolTag.swift")
         XCTAssertTrue(tag.contains("CountBadge(count: badge, maximum: 99)"), "マイページの札に件数バッジが無い")
     }
 
@@ -118,9 +115,7 @@ final class CamperRemovalTests: XCTestCase {
 
     /// 起動の入口が呼んでいる
     func testAppLaunchCallsDeviceCleanup() async throws {
-        let app = try String(contentsOf: URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/JourneyPhoto/App/JourneyPhotoApp.swift"), encoding: .utf8)
+        let app = try AppSources.text("Sources/JourneyPhoto/App/JourneyPhotoApp.swift")
         XCTAssertTrue(app.contains("LeftoverCamperData.removeDeviceDataOnce()"), "起動で端末全体の鍵を消していない")
     }
 

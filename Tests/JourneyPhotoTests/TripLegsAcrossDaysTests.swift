@@ -51,9 +51,7 @@ final class TripLegsAcrossDaysTests: XCTestCase {
 
     /// 画面: 日程は日ごとの区間をプラン全体から作り、日をまたぐ区間は最初の場所の上に出す
     func testDetailUsesPlanLegs() throws {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let detail = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Features/Trips/TripPlanDetailView.swift"),
-                                encoding: .utf8)
+        let detail = try AppSources.text("Sources/JourneyPhoto/Features/Trips/TripPlanDetailView.swift")
         XCTAssertTrue(detail.contains("TripTravel.planLegs(stopsByDay)"))
         XCTAssertTrue(detail.contains("let layout = travelLayout()"), "区間の材料を描くたびに1回だけ作っていない")
         XCTAssertTrue(detail.contains("ii > 0 || leg.crossesDay"))
@@ -150,12 +148,8 @@ final class TripLegsAcrossDaysTests: XCTestCase {
 
     /// 聞かない区間は Apple に聞かない（`TravelEstimator.request`）・シートは長い移動の形
     func testLongLegsAreNotAskedAndSheetShowsFlights() throws {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        func read(_ p: String) throws -> String {
-            try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/" + p), encoding: .utf8)
-        }
-        XCTAssertTrue(try read("Services/TravelEstimator.swift").contains("for leg in legs where !TripTravel.skipsDirections(leg)"))
-        let sheet = try read("Features/Trips/TripLegViews.swift")
+        XCTAssertTrue(try AppSources.text("Sources/JourneyPhoto/Services/TravelEstimator.swift").contains("for leg in legs where !TripTravel.skipsDirections(leg)"))
+        let sheet = try AppSources.text("Sources/JourneyPhoto/Features/Trips/TripLegViews.swift")
         XCTAssertTrue(sheet.contains("TripTravel.googleFlightsURL(leg, date: date)"))
         XCTAssertTrue(sheet.contains("if long {\n            longBody"))
     }
@@ -180,9 +174,7 @@ final class TripLegsAcrossDaysTests: XCTestCase {
         XCTAssertEqual(TripPlanEdit.removing(shifted, day: 0, item: 1, original: b)?.first?.items.count, 2,
                        "位置がずれても同じ項目（b）を外す")
         XCTAssertNil(TripPlanEdit.removing(days, day: 0, item: 0, original: .spot(spotId: "gone", note: nil)))
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let detail = try? String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Features/Trips/TripPlanDetailView.swift"),
-                                 encoding: .utf8)
+        let detail = try? AppSources.text("Sources/JourneyPhoto/Features/Trips/TripPlanDetailView.swift")
         XCTAssertTrue(detail?.contains("TripPlanEdit.removing(days, day: di, item: ii, original: item)") ?? false)
     }
 

@@ -88,9 +88,7 @@ final class JapaneseSeparatorWordingTests: XCTestCase {
 
     /// 投稿の撮影地の欄の例（ストアの画面写真で「高屋神社, 香川」と半角カンマだった）
     func testPlaceFieldExample() throws {
-        let field = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/JourneyPhoto/Features/Upload/PlaceSearchField.swift"), encoding: .utf8)
+        let field = try AppSources.text("Sources/JourneyPhoto/Features/Upload/PlaceSearchField.swift")
         XCTAssertTrue(field.contains(#"L("撮影地（例: 高屋神社、香川）""#))
     }
 }

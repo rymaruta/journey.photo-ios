@@ -24,10 +24,7 @@ final class FirstResultTests: XCTestCase {
 
     /// 受け取りの配線: 時間切れつきで引き、待った後で人が替わっていたら綴じない(読んで確かめる)
     func testReceiveUsesTimeoutAndChecksTheOwner() throws {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent()
-        let source = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Services/PassRadio.swift"),
-                                encoding: .utf8)
+        let source = try AppSources.text("Sources/JourneyPhoto/Services/PassRadio.swift")
         XCTAssertTrue(source.contains("FirstResult.run(timeout: Self.placeLookupTimeout"))
         XCTAssertTrue(source.contains("guard store.userId == owner else { return }"))
         XCTAssertGreaterThan(PassCoordinator.placeLookupTimeout, 0)

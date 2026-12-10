@@ -24,16 +24,6 @@ final class PerfProbeTests: XCTestCase {
             .components(separatedBy: " | ev=").first
     }
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let text = try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
-        // 注記（`//`）の中は数えない
-        return text.components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
-    }
-
     // MARK: - signpost の名前
 
     /// 区間の名前は UI テストの `XCTOSSignpostMetric` と Instruments で引く。起動の同期の区間 4 つが在って、重ならない
@@ -57,7 +47,7 @@ final class PerfProbeTests: XCTestCase {
     /// 🔴 起動の同期の区間が、実際の呼び出しを包んでいる（包みを外すと落ちる）。
     /// 包むだけで、呼び出し自体（`sweepOrphans`・`prepare`）は残る
     func testLaunchTaskWrapsTheSynchronousCallsInSignposts() throws {
-        let app = try source("Sources/JourneyPhoto/App/JourneyPhotoApp.swift")
+        let app = try AppSources.code("Sources/JourneyPhoto/App/JourneyPhotoApp.swift")
         XCTAssertTrue(app.contains("PerfSignpost.measure(.launchSyncSweepOrphans) { UploadDraftStore().sweepOrphans() }"),
                       "sweepOrphans を包んでいない")
         XCTAssertTrue(app.contains("PerfSignpost.measure(.launchSyncDraftPrepare) { DraftLibrary.shared.prepare(for: userId) }"),
@@ -79,7 +69,7 @@ final class PerfProbeTests: XCTestCase {
 
     /// 🔴 UI テストが同期の区間を `XCTOSSignpostMetric` で取っている
     func testPerformanceTestReadsTheLaunchSyncIntervals() throws {
-        let text = try source("UITests/JourneyPhotoUITests/PerformanceTests.swift")
+        let text = try AppSources.code("UITests/JourneyPhotoUITests/PerformanceTests.swift")
         for name in ["LaunchSync", "LaunchSyncStores", "LaunchSyncSweepOrphans", "LaunchSyncDraftPrepare"] {
             XCTAssertTrue(text.contains("name: \"\(name)\""), "\(name) を測っていない")
         }
@@ -379,7 +369,7 @@ final class PerfProbeTests: XCTestCase {
 
     /// signpost の区間の始め・終わりも出来事に残る（`PerfSignpost.begin/end` が `PerfRecorder.shared` に渡す配線）
     func testSignpostWiringRecordsEvents() throws {
-        let text = try source("Sources/JourneyPhoto/Core/Async/PerfSignpost.swift")
+        let text = try AppSources.code("Sources/JourneyPhoto/Core/Async/PerfSignpost.swift")
         XCTAssertTrue(text.contains("PerfRecorder.shared.event(\"sp.\\(name.rawValue)>\")"), "begin が出来事を残していない")
         XCTAssertTrue(text.contains("PerfRecorder.shared.event(\"sp.\\(interval.name.rawValue)<\")"), "end が出来事を残していない")
     }
@@ -389,7 +379,7 @@ final class PerfProbeTests: XCTestCase {
     /// 🔴 メインスレッドの積みを撮る仕組み（`SIGUSR1`・見張りのスレッド）は **Debug のビルドにしか入らない**。
     /// 型ごと `#if os(iOS) && DEBUG` の内側にあり、呼び出しも `#if DEBUG` の内側。`SIGUSR1` を使うのはこのファイルだけ
     func testMainSamplerIsCompiledOnlyInDebug() throws {
-        let text = try source("Sources/JourneyPhoto/Core/Async/PerfProbeOverlay.swift")
+        let text = try AppSources.code("Sources/JourneyPhoto/Core/Async/PerfProbeOverlay.swift")
         let gate = try XCTUnwrap(text.range(of: "#if os(iOS) && DEBUG"), "型を囲む #if os(iOS) && DEBUG が無い")
         let type = try XCTUnwrap(text.range(of: "final class PerfMainSampler"))
         let signal = try XCTUnwrap(text.range(of: "signal(SIGUSR1"))
@@ -547,7 +537,7 @@ final class PerfProbeTests: XCTestCase {
 
     /// 🔴 探すの body が語ごとに数え、撮影スポットを当てる所を測っている。当てる関数は signpost で包む（UI テストのときだけ）
     func testSearchScreenIsInstrumented() throws {
-        let search = try source("Sources/JourneyPhoto/Features/Search/SearchView.swift")
+        let search = try AppSources.code("Sources/JourneyPhoto/Features/Search/SearchView.swift")
         XCTAssertTrue(search.contains("let _ = PerfRecorder.shared.searchBody(query: query)"), "body を数えていない")
         let hits = try XCTUnwrap(search.range(of: "private var spotHits: [OfficialSpot] {"))
         let wrap = try XCTUnwrap(search.range(of: "PerfRecorder.shared.searchSpotHits {"))
@@ -555,12 +545,12 @@ final class PerfProbeTests: XCTestCase {
         let match = try XCTUnwrap(search.range(of: "spotHitsMemo.hits(spots: officialSpots, index: spotSearchIndex, query: searched,"))
         XCTAssertLessThan(hits.lowerBound, wrap.lowerBound)
         XCTAssertLessThan(wrap.lowerBound, match.lowerBound, "当てる所が測る包みの中にない")
-        let index = try source("Sources/JourneyPhoto/Core/Text/OfficialSpotIndex.swift")
+        let index = try AppSources.code("Sources/JourneyPhoto/Core/Text/OfficialSpotIndex.swift")
         XCTAssertTrue(index.contains("PerfRecorder.shared.isEnabled ? PerfSignpost.begin(.spotMatch) : nil"),
                       "SpotMatch の区間が無いか、UI テストのとき以外も付けている")
         XCTAssertEqual(PerfSignpost.Name.spotMatch.rawValue, "SpotMatch")
         XCTAssertFalse(PerfSignpost.recordsEvent(.spotMatch), "打つたびに走る区間で出来事の枠を使い切る")
-        let ui = try source("UITests/JourneyPhotoUITests/PerformanceTests.swift")
+        let ui = try AppSources.code("UITests/JourneyPhotoUITests/PerformanceTests.swift")
         XCTAssertTrue(ui.contains("name: \"SpotMatch\""), "UI テストが SpotMatch の区間を測っていない")
     }
 
@@ -577,7 +567,7 @@ final class PerfProbeTests: XCTestCase {
     /// 🔴 `selection` を書くのは `select(_:at:)` の1か所だけ（書き込みの場所が記録から漏れない）。
     /// 7か所すべてが `select` を通り、場所の名前が付いている
     func testEverySelectionWriteGoesThroughTheRecordingHelper() throws {
-        let root = try source("Sources/JourneyPhoto/App/RootView.swift")
+        let root = try AppSources.code("Sources/JourneyPhoto/App/RootView.swift")
         let writes = root.components(separatedBy: "\n").filter {
             let line = $0.trimmingCharacters(in: .whitespaces)
             return line.hasPrefix("selection = ")
@@ -593,13 +583,13 @@ final class PerfProbeTests: XCTestCase {
 
     /// 🔴 ホーム・マイページ・写真詳細の body が評価を数えている。記録の口は UI テストのときだけ有効
     func testMajorScreensCountBodyEvaluations() throws {
-        let home = try source("Sources/JourneyPhoto/Features/Gallery/GalleryView.swift")
+        let home = try AppSources.code("Sources/JourneyPhoto/Features/Gallery/GalleryView.swift")
         XCTAssertTrue(home.contains("let _ = PerfRecorder.shared.bodyHit(.home)"))
-        let mine = try source("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
+        let mine = try AppSources.code("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
         XCTAssertTrue(mine.contains("let _ = PerfRecorder.shared.bodyHit(.myPage)"))
-        let detail = try source("Sources/JourneyPhoto/Features/PhotoDetail/PhotoDetailView.swift")
+        let detail = try AppSources.code("Sources/JourneyPhoto/Features/PhotoDetail/PhotoDetailView.swift")
         XCTAssertTrue(detail.contains("let _ = PerfRecorder.shared.bodyHit(.photoDetail)"))
-        let session = try source("Sources/JourneyPhoto/Core/Auth/PreviewSession.swift")
+        let session = try AppSources.code("Sources/JourneyPhoto/Core/Auth/PreviewSession.swift")
         XCTAssertTrue(session.contains("static let perfProbeKey = \"JPPreviewPerfProbe\""))
         XCTAssertTrue(session.contains("return UserDefaults.standard.bool(forKey: perfProbeKey)"))
     }

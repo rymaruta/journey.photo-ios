@@ -43,8 +43,7 @@ final class DMNoFollowingExitTests: XCTestCase {
     // MARK: - 下ごしらえ
 
     private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/\(path)"), encoding: .utf8)
+        return try AppSources.text("Sources/JourneyPhoto/\(path)")
     }
 
     private func slice(_ text: String, from start: String, to end: String) -> String {

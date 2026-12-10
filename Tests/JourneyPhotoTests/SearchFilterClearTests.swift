@@ -4,10 +4,7 @@ import XCTest
 /// 検索の季節・時間帯フィルターは、横スクロールを戻さず一括解除できること。
 final class SearchFilterClearTests: XCTestCase {
     private func searchViewSource() throws -> String {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent(
-            "Sources/JourneyPhoto/Features/Search/SearchView.swift"), encoding: .utf8)
+        return try AppSources.text("Sources/JourneyPhoto/Features/Search/SearchView.swift")
     }
 
     func testClearAllControlIsVisibleOnlyWhenTimeFiltersAreActive() throws {

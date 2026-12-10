@@ -416,12 +416,6 @@ final class FeedbackAccountDeletionTests: XCTestCase {
 /// （コメントの塊のすぐ下に出て、コメントの入力・返信と紛れた）。設定の「意見を送る」は残す。
 final class FeedbackPlacementTests: XCTestCase {
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/" + path), encoding: .utf8)
-    }
-
     /// 注記（`//` の行）を除いたコード
     private func code(_ text: String) -> String {
         text.split(separator: "\n", omittingEmptySubsequences: false)
@@ -430,14 +424,14 @@ final class FeedbackPlacementTests: XCTestCase {
     }
 
     func testPhotoDetailHasNoFeedbackPrompt() throws {
-        let view = code(try source("Features/PhotoDetail/PhotoDetailView.swift"))
+        let view = code(try AppSources.text("Sources/JourneyPhoto/Features/PhotoDetail/PhotoDetailView.swift"))
         XCTAssertFalse(view.contains("FeedbackPrompt("), "写真の詳細に「使ってみてどう？」を置かない（コメント欄と紛れる）")
         XCTAssertFalse(view.contains("FeedbackSheet("))
         XCTAssertFalse(view.contains("使ってみてどう"))
     }
 
     func testSettingsKeepsFeedbackEntry() throws {
-        let settings = code(try source("Features/Settings/SettingsView.swift"))
+        let settings = code(try AppSources.text("Sources/JourneyPhoto/Features/Settings/SettingsView.swift"))
         XCTAssertTrue(settings.contains("FeedbackSheet(screen: \"settings\")"), "意見を送る入口が設定に無い")
         XCTAssertTrue(settings.contains("\"settings.feedback\""))
     }

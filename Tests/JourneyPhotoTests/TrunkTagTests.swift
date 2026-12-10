@@ -106,9 +106,7 @@ final class TrunkTagTests: XCTestCase {
         }
         XCTAssertEqual(main.count, 3)
         // 型を選ぶ画面はこの形で渡している（ラベルを切って渡す所がほかに無い）
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("Sources/JourneyPhoto")
-        let models = try String(contentsOf: root.appendingPathComponent("Features/Trunk/TrunkModelsView.swift"), encoding: .utf8)
+        let models = try AppSources.text("Sources/JourneyPhoto/Features/Trunk/TrunkModelsView.swift")
         XCTAssertEqual(models.components(separatedBy: "tagsFrom: preview.tagsFrom").count - 1, 2)
         XCTAssertFalse(models.contains("stuck.prefix("), "型を選ぶ画面がラベルを切って渡している")
     }

@@ -23,7 +23,7 @@ final class DesignAudit1113Tests: XCTestCase {
 
     /// 元のコード（注記の行 `//` は数えない）
     private func source(_ path: String) throws -> String {
-        let text = try String(contentsOf: Self.root.appendingPathComponent(path), encoding: .utf8)
+        let text = try AppSources.text("Sources/JourneyPhoto/" + path)
         return Self.dropComments(text)
     }
 

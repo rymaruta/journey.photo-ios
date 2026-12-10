@@ -8,19 +8,6 @@ import FoundationNetworking
 /// 状態で替わる大きいボタン1つ・4つのカード・6つの状態・「回して見る」・圏外で前に読んだトランクを出す
 final class TrunkHomeTests: XCTestCase {
 
-    private var root: URL {
-        URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-    }
-
-    private func source(_ path: String) throws -> String {
-        let text = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/" + path), encoding: .utf8)
-        // 注記（`//`・`///`）の中は数えない
-        return text.components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
-    }
-
     // MARK: 大きいボタンの選び方
 
     func testPrimaryFollowsWhatYouHave() {
@@ -70,7 +57,7 @@ final class TrunkHomeTests: XCTestCase {
             XCTAssertEqual(rows.flatMap { $0 }, three, "並びが変わった")
         }
         // 画面は段ごとに横に並べる（2列の格子だと最後の1枚が左に残る）
-        let main = try source("Features/Trunk/TrunkView.swift")
+        let main = try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkView.swift")
         XCTAssertTrue(main.contains("let rows = TrunkHome.tileRows(TrunkHome.tiles(for: TrunkHome.primary(state), showsTags: state.supportsTagPicks))"))
         XCTAssertTrue(main.contains("ForEach(rows, id: \\.self) { row in"))
         XCTAssertTrue(main.contains(".frame(maxWidth: .infinity, minHeight: 84, alignment: .leading)"), "カードが横いっぱいに広がらない")
@@ -188,7 +175,7 @@ final class TrunkHomeTests: XCTestCase {
 
     /// 圏外で前に読んだトランクを出している間は、下の「手持ちのラベル」「トランクの型」も押せない（カードと同じ薄さ）
     func testMenuRowsAreDisabledWhileShowingSaved() throws {
-        let main = try source("Features/Trunk/TrunkView.swift")
+        let main = try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkView.swift")
         XCTAssertTrue(main.contains("menu(state, disabled: saved)"), "圏外の間も下の行が押せる")
         for id in ["trunk.pocket", "trunk.models"] {
             let row = "            .buttonStyle(JPRowButtonStyle())\n            .disabled(disabled)\n            .opacity(disabled ? 0.4 : 1)\n            .accessibilityIdentifier(\"\(id)\")"
@@ -202,7 +189,7 @@ final class TrunkHomeTests: XCTestCase {
         XCTAssertTrue(TrunkHome.reloadsWhenBack(offline: false, showingSaved: false, phaseOffline: true))
         XCTAssertFalse(TrunkHome.reloadsWhenBack(offline: true, showingSaved: true, phaseOffline: false), "圏外になったときに読み直す")
         XCTAssertFalse(TrunkHome.reloadsWhenBack(offline: false, showingSaved: false, phaseOffline: false), "読めている画面を読み直す")
-        let main = try source("Features/Trunk/TrunkView.swift")
+        let main = try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkView.swift")
         XCTAssertTrue(main.contains(".onChange(of: connectivity.isOffline) { _, offline in"), "電波の見張りを使っていない")
         XCTAssertTrue(main.contains("guard TrunkHome.reloadsWhenBack(offline: offline, showingSaved: model.showingSaved,"))
     }
@@ -225,7 +212,7 @@ final class TrunkHomeTests: XCTestCase {
     func testSpinChipTapHeightClearsMinimumWithMargin() throws {
         XCTAssertGreaterThanOrEqual(TrunkHome.spinChipTapHeight, 44 + 1, "「回して見る」の当たりが 44 ちょうど（端数で 44 を割る）")
         XCTAssertEqual(TrunkHome.spinChipFace, 32, "見た目の面は 32 のまま")
-        let main = try source("Features/Trunk/TrunkView.swift")
+        let main = try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkView.swift")
         XCTAssertTrue(main.contains(".padding(.vertical, CGFloat(TrunkHome.spinChipTapInset))"), "「回して見る」の当たりを決まりの値で広げていない")
         XCTAssertTrue(main.contains("minHeight: CGFloat(TrunkHome.spinChipFace)"), "「回して見る」の面の高さを決まりの値で組んでいない")
     }
@@ -233,7 +220,7 @@ final class TrunkHomeTests: XCTestCase {
     // MARK: 画面の組み（Linux では描けないので書き方で見る）
 
     func testScreenLayout() throws {
-        let main = try source("Features/Trunk/TrunkView.swift")
+        let main = try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkView.swift")
         XCTAssertFalse(main.contains("押すと手に取って回せます"), "「押すと手に取って回せます」の文が残っている")
         XCTAssertFalse(main.contains("最近貼ったラベル"), "最近貼ったラベルの段が残っている")
         XCTAssertTrue(main.contains("\"trunk.spin.chip\""), "「回して見る」が無い")
@@ -253,7 +240,7 @@ final class TrunkHomeTests: XCTestCase {
 
     /// 見本の鍵は Debug だけ
     func testPreviewKeyIsDebugOnly() throws {
-        let preview = try source("Core/Auth/PreviewSession.swift")
+        let preview = try AppSources.code("Sources/JourneyPhoto/Core/Auth/PreviewSession.swift")
         XCTAssertTrue(preview.contains("static let trunkHomeKey = \"JPPreviewTrunkHome\""))
         XCTAssertNil(PreviewSession.trunkHome, "テストで見本が効いている")
     }

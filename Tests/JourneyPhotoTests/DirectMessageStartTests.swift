@@ -150,15 +150,6 @@ final class DirectMessageStartTests: XCTestCase {
 
     // MARK: - 配線
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let text = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/" + path), encoding: .utf8)
-        return text.components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
-    }
-
     private func slice(_ text: String, from start: String, to end: String,
                        file: StaticString = #filePath, line: UInt = #line) -> String {
         guard let s = text.range(of: start) else {
@@ -175,7 +166,7 @@ final class DirectMessageStartTests: XCTestCase {
     /// プロフィール: 「メッセージ」は `canAct`（ログイン・他人・ブロックなし）の中で、さらにフォロー中だけ。
     /// 押すと同じ積み重ねに、その人との会話（まだ無ければ空の会話）を積む
     func testProfileMessageButtonWiring() async throws {
-        let view = try source("Features/Profile/UserProfileView.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Profile/UserProfileView.swift")
         let header = slice(view, from: "private var header: some View {", to: "VStack(alignment: .leading, spacing: JPSpace.xxs)")
         XCTAssertTrue(header.contains("if canAct {"))
         XCTAssertTrue(header.contains("if showsMessageButton { messageButton }"), "フォローしていない人にも出している")
@@ -188,7 +179,7 @@ final class DirectMessageStartTests: XCTestCase {
         XCTAssertTrue(view.contains("startingWith: DMPeerSeed(id: userId, name: model.shownName,"))
         XCTAssertTrue(view.contains(#".accessibilityIdentifier("profile.message")"#))
         // 形は隣の「フォロー中 ▾」と同じ線（主ボタンは1画面に1つ）
-        let parts = try source("Features/Profile/ProfileV2Parts.swift")
+        let parts = try AppSources.code("Sources/JourneyPhoto/Features/Profile/ProfileV2Parts.swift")
         let label = slice(parts, from: "struct ProfileMessageButtonLabel", to: "\n}\n")
         XCTAssertTrue(label.contains(".profileHeaderButton(filled: false)"))
         XCTAssertTrue(label.contains("DMText.messageButtonTitle"))
@@ -201,23 +192,23 @@ final class DirectMessageStartTests: XCTestCase {
         XCTAssertEqual(DMStart.messageAction(fromConversation: false), .openConversation)
         XCTAssertEqual(DMStart.messageHint(fromConversation: true), "この人とのメッセージに戻ります")
         XCTAssertEqual(DMStart.messageHint(fromConversation: false), "この人とのメッセージを開きます")
-        let conversation = try source("Features/Messages/DMConversationView.swift")
+        let conversation = try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMConversationView.swift")
         XCTAssertTrue(conversation.contains("UserProfileView(userId: peerId, fromConversation: true)"),
                       "会話から開くプロフィールに印を渡していない")
         XCTAssertFalse(conversation.contains("UserProfileView(userId: peerId)"))
-        let view = try source("Features/Profile/UserProfileView.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Profile/UserProfileView.swift")
         XCTAssertTrue(view.contains("var fromConversation = false"))
         let button = slice(view, from: "private var messageButton: some View {", to: ".accessibilityIdentifier(\"profile.message\")")
         XCTAssertTrue(button.contains("switch DMStart.messageAction(fromConversation: fromConversation) {"))
         XCTAssertTrue(button.contains("case .backToConversation: dismiss()"), "会話から来たのに会話を積み直す")
         XCTAssertTrue(button.contains(".accessibilityHint(DMStart.messageHint(fromConversation: fromConversation))"))
         // ほかの入口（受信箱・写真・検索…）から開くプロフィールは今までどおり積む（既定は false）
-        XCTAssertEqual(try source("Features/Messages/DMConversationView.swift").components(separatedBy: "fromConversation: true").count - 1, 1)
+        XCTAssertEqual(try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMConversationView.swift").components(separatedBy: "fromConversation: true").count - 1, 1)
     }
 
     /// 受信箱: 見出しの鉛筆 → 新しいメッセージ（シート）→ 選んだら閉じてから、その人との会話を積む
     func testInboxNewMessageWiring() async throws {
-        let inbox = try source("Features/Messages/DMInboxView.swift")
+        let inbox = try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMInboxView.swift")
         XCTAssertTrue(inbox.contains("case start(DMPeerSeed)"))
         XCTAssertTrue(inbox.contains(#"Image(systemName: "square.and.pencil")"#))
         XCTAssertTrue(inbox.contains(#".accessibilityIdentifier("dm.new.open")"#))
@@ -233,7 +224,7 @@ final class DirectMessageStartTests: XCTestCase {
         XCTAssertEqual(inbox.components(separatedBy: "DMText.startHint").count - 1, 1, "空の状態だけ")
         XCTAssertTrue(inbox.contains("actionTitle: DMText.newMessageTitle"))
 
-        let picker = try source("Features/Messages/DMNewMessageView.swift")
+        let picker = try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMNewMessageView.swift")
         XCTAssertTrue(picker.contains("environment.social.following(userId: me)"), "フォロー中の一覧の口を使っていない")
         XCTAssertTrue(picker.contains("environment.social.myFollowingIds()"))
         XCTAssertTrue(picker.contains("DMStart.candidates(following, me: auth.userId, blocked: hidden.blockedUserIds)"))
@@ -252,7 +243,7 @@ final class DirectMessageStartTests: XCTestCase {
     /// 会話: 会話を始める入口から開いたときだけ 404 `notFound` を空の会話として開く（受信箱の 404 は今までどおり）。
     /// 1通目の前に決まりを出し、送れたら会話を読み直して受信箱にも出す
     func testConversationOpensEmptyForANewPeer() async throws {
-        let view = try source("Features/Messages/DMConversationView.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMConversationView.swift")
         XCTAssertTrue(view.contains("var startingWith: DMPeerSeed? = nil"))
         let load = slice(view, from: "private func load() async {", to: "private func poll() async {")
         let missing = load.range(of: "DMStart.opensEmpty(refused, starting: startingWith != nil)")?.lowerBound
@@ -286,7 +277,7 @@ final class DirectMessageStartTests: XCTestCase {
         for file in ["Features/Messages/DMNewMessageView.swift", "Features/Common/PeopleSearchField.swift",
                      "Features/Messages/DMInboxView.swift", "Features/Messages/DMConversationView.swift",
                      "Features/Profile/ProfileV2Parts.swift", "Core/Text/DirectMessages.swift"] {
-            let text = try source(file)
+            let text = try AppSources.code("Sources/JourneyPhoto/" + file)
             XCTAssertFalse(text.contains("捨て"), file)
             XCTAssertFalse(text.contains("撮りどき"), file)
             let direct = text.range(of: #"Text\("[^"]*[ぁ-んァ-ン一-龥]"#, options: .regularExpression)
