@@ -287,6 +287,32 @@ final class TripBookshelfMotionTests: XCTestCase, TripShelfFixture {
         XCTAssertTrue(TripBookshelf.spineLayers(hasArt: false, arriving: true) == (plain: true, art: false))
     }
 
+    /// 🔴 先に作っておいた控え（`BookMemo.mine`・マイページが写真を読み終えたとき）があれば、棚はそこから出すだけ（札 #857）。
+    /// 控えを見るだけでは作らない。1冊でも変わっていれば nil（棚は主の糸の外で作り直す）
+    func testCachedBooksServeTheWarmMemoWithoutBuilding() throws {
+        let memo = TripBookshelf.BookMemo()
+        let a = try trip("a", year: 2026, month: 9), b = try trip("b", year: 2025, month: 4)
+        XCTAssertNil(memo.cachedBooks(posted: [a], device: [], names: [:]), "作る前から控えにある")
+        let made = memo.books(posted: [a, b], device: [], names: [:])
+        XCTAssertEqual(memo.cachedBooks(posted: [a, b], device: [], names: [:]), made)
+        XCTAssertEqual(memo.cachedBooks(posted: [b], device: [], names: [:])?.map(\.id), ["posted-b"])
+        XCTAssertNil(memo.cachedBooks(posted: [a, try trip("b", year: 2025, month: 4, photos: 3)], device: [], names: [:]),
+                     "変わった旅を古い一冊で出した")
+        let device = LibraryTrip(id: "d", shots: [], start: Date(), end: Date(), days: [], center: nil, timeZone: .current)
+        XCTAssertNil(memo.cachedBooks(posted: [a], device: [device], names: [:]), "作っていない端末の旅を出した")
+        XCTAssertEqual(memo.builtCount, 2, "控えを見ただけで作った")
+    }
+
+    /// 塞がりの記録の書き方（本棚が出てからの ms と塞がった ms。背の絵が届いた時刻は art）。50ms 未満は記録しない
+    func testStallTrailEntries() {
+        XCTAssertEqual(TripBookshelf.trailEntry(atMs: 120, stallMs: 340), "+120:340")
+        XCTAssertEqual(TripBookshelf.trailEntry(atMs: 300, stallMs: nil), "+300:art")
+        XCTAssertTrue(TripBookshelf.recordsStall(50))
+        XCTAssertFalse(TripBookshelf.recordsStall(49))
+        XCTAssertTrue(TripBookshelf.buildProbeLine(alive: 1, built: 1, arts: 0, trail: "+0:120,+300:art").hasSuffix(";books=0;trail=+0:120,+300:art"))
+        XCTAssertFalse(TripBookshelf.buildProbeLine(alive: 1, built: 1, arts: 0).contains("trail"))
+    }
+
     /// 棚の作り直しの鍵: 旅・端末の旅・地名のどれかが変わったときだけ
     func testShelfInputChangesOnlyWithTrips() throws {
         let a = try trip("a", year: 2026, month: 9)

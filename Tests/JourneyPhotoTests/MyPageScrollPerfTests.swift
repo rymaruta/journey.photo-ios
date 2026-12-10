@@ -119,7 +119,9 @@ final class MyPageScrollPerfTests: XCTestCase {
         // 投稿した一冊と端末の一冊を1つの本棚に渡す（札 #714）。「まだ旅はありません」はどちらも0冊のときだけ（`TripShelfList`）
         // 自分の棚（人の棚として開くのは UI テストの見本 `others` だけ・Release では `showsShelfAsOthers` は必ず偽・札 #859）
         XCTAssertTrue(view.contains("TripShelfList(trips: trips, isPublic: isPublic, isMine: !PreviewSession.showsShelfAsOthers,"))
-        XCTAssertTrue(view.contains("deviceBooks: PreviewSession.showsShelfAsOthers ? [] : deviceBooks, deviceNames: deviceTrips.names)"))
+        XCTAssertTrue(view.contains("deviceBooks: Self.shownDeviceBooks(deviceTrips, posted: posted), deviceNames: deviceTrips.names,"))
+        XCTAssertTrue(view.contains("PreviewSession.hidesDeviceTrips || PreviewSession.showsShelfAsOthers ? [] : store.books(posted: posted, isMine: true)"),
+                      "人の棚（見本）と旅が無いときの見本に端末の旅を出している")
         let preview = try source("Sources/JourneyPhoto/Core/Auth/PreviewTripShelf.swift")
         XCTAssertTrue(preview.contains("static var showsShelfAsOthers: Bool { tripShelfMode == \"others\" }"))
         XCTAssertTrue(preview.contains("#else\n        return nil"), "見本の切り替えが Release でも効く")

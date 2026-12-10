@@ -91,9 +91,18 @@ extension TripBookshelf {
     /// UI テストの事実取りの1行（`ShelfBuildProbe`）: いま組まれている背の数、組んだ回数の合計、控えに持つ背の絵の数
     /// `stall` は、本棚が出てから2秒のあいだに主の糸がいちばん長く塞がった ms（2026-12-09・Mac run 2236）
     /// `books` は、棚の一冊を作る（背の県と国を引く）のにかかった ms のいちばん長い1回（2026-12-10 から主の糸の外・札 #857・Mac run 2239）
-    static func buildProbeLine(alive: Int, built: Int, arts: Int, stall: Int = 0, books: Int = 0) -> String {
-        "alive=\(alive);built=\(built);arts=\(arts);stall=\(stall);books=\(books)"
+    /// `trail` は、2秒のあいだの 50ms 以上の塞がりと背の絵が届いた時刻（本棚が出てからの ms・札 #857・2026-12-10）。無ければ付けない
+    static func buildProbeLine(alive: Int, built: Int, arts: Int, stall: Int = 0, books: Int = 0, trail: String = "") -> String {
+        "alive=\(alive);built=\(built);arts=\(arts);stall=\(stall);books=\(books)" + (trail.isEmpty ? "" : ";trail=\(trail)")
     }
+
+    /// 塞がりの記録の1つ（`+120:340` は、本棚が出てから 120ms の所で 340ms 塞がった。`+300:art` は背の絵が届いた）
+    static func trailEntry(atMs: Int, stallMs: Int?) -> String {
+        "+\(atMs):" + (stallMs.map(String.init) ?? "art")
+    }
+
+    /// 塞がりとして記録するか（50ms 以上）
+    static func recordsStall(_ ms: Int) -> Bool { ms >= 50 }
 
     /// 主の糸の小さな時計（`interval` 秒ごとに起きる）が、前に起きてから `gap` 秒たって起きた。予定より遅れた ms（0 以上）
     static func stallMilliseconds(gap: Double, interval: Double) -> Int {

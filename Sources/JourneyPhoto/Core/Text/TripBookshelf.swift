@@ -450,6 +450,27 @@ enum TripBookshelf {
             self.resolver = resolver
         }
 
+        /// 自分の棚（マイページ）の控え。マイページが写真を読み終えたら、主の糸の外で先に作っておく
+        /// （`MyPageTripsShelf.prewarm`・札 #857）。棚を開いたときは控えから出すだけ
+        static let mine = BookMemo()
+
+        /// 全部の一冊が控えにあれば、それを返す（作らない・控えも変えない）。1冊でも無ければ nil
+        func cachedBooks(posted trips: [TripBook.Trip], device deviceTrips: [LibraryTrip], names: [String: String]) -> [Book]? {
+            lock.withLock {
+                var made: [Book] = []
+                made.reserveCapacity(trips.count + deviceTrips.count)
+                for trip in trips {
+                    guard let kept = posted[trip.id], kept.trip == trip else { return nil }
+                    made.append(kept.book)
+                }
+                for trip in deviceTrips {
+                    guard let kept = device[trip.id], kept.trip == trip, kept.name == names[trip.id] else { return nil }
+                    made.append(kept.book)
+                }
+                return made
+            }
+        }
+
         /// 投稿した旅 → 端末の旅の順の一冊（`TripShelfList` の並び）。どの糸から呼んでもよい
         func books(posted trips: [TripBook.Trip], device deviceTrips: [LibraryTrip], names: [String: String]) -> [Book] {
             lock.withLock { unlockedBooks(posted: trips, device: deviceTrips, names: names) }

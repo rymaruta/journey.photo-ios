@@ -6630,7 +6630,9 @@ final class ScreenshotTests: JPUITestCase {
     /// 2026-12-10（札 #857）: 同じ回の中で main の形と比べる。`syncbooks+oldfade` が main の形（一冊を `body` で作り、背の絵の現れ方を
     /// 描き置きの中で動かす）。ぶれを見るため、ふつうと main の形は交互に2回ずつ
     func testPhotobookShelfStallBreakdown() {
-        for mode in ["normal", "syncbooks+oldfade", "normal", "syncbooks+oldfade", "syncbooks", "oldfade", "nogroup", "noart"] {
+        // 1回の起動に約1分。6回で上限（既定 5 分）を超えるので延ばす（run 2311: 8回で時間切れになり、次の試験が起動できなかった）
+        executionTimeAllowance = 900
+        for mode in ["normal", "syncbooks+oldfade", "normal", "syncbooks+oldfade", "oldfade", "noart"] {
             var args = ["-JPPreviewTripShelf", "many", "-JPPreviewPullProbe", "YES"]
             if mode != "normal" { args += ["-JPPreviewShelfCost", mode] }
             let app = launchTrunk(args)
@@ -6641,7 +6643,8 @@ final class ScreenshotTests: JPUITestCase {
             func field(_ key: String) -> String {
                 line.split(separator: ";").first { $0.hasPrefix("\(key)=") }.map { String($0.dropFirst(key.count + 1)) } ?? "?"
             }
-            print("measured shelfStallBreakdown mode=\(mode) stall=\(field("stall"))ms books=\(field("books"))ms alive=\(field("alive"))")
+            print("measured shelfStallBreakdown mode=\(mode) stall=\(field("stall"))ms books=\(field("books"))ms alive=\(field("alive"))"
+                  + " trail=\(field("trail"))")
             app.terminate()
         }
     }

@@ -48,6 +48,8 @@ struct TripShelfList: View {
     /// 一冊の控え（背の県を旅が変わったときだけ引く・`TripBookshelf.BookMemo`）。
     /// 本を開く・閉じるたびにマイページが描き直されても、ここでは県を引き直さない（2026-11-24 判断）
     @State private var memo = TripBookshelf.BookMemo()
+    /// 先に作っておいた控え（マイページの自分の棚は `BookMemo.mine`）。nil なら、この棚だけの控え
+    var sharedMemo: TripBookshelf.BookMemo? = nil
     /// 作り終えた一冊と、そのもとの旅（`makeBooks`）。nil はまだ作っている
     @State private var built: Built?
 
@@ -78,6 +80,8 @@ struct TripShelfList: View {
         }
     }
 
+    private var activeMemo: TripBookshelf.BookMemo { sharedMemo ?? memo }
+
     /// 前の形（`body` で作る）。UI テストの比べだけ。かかった ms を事実取りに書く
     private static func booksInBody(_ input: ShelfInput, memo: TripBookshelf.BookMemo) -> [TripBookshelf.Book] {
         let start = ProcessInfo.processInfo.systemUptime
@@ -95,6 +99,9 @@ struct TripShelfList: View {
             } else if PreviewSession.shelfBuildsBooksInBody {
                 // UI テストで前の形と比べるときだけ（`-JPPreviewShelfCost syncbooks`）: 一冊を `body` で作る
                 shelf(Self.booksInBody(input, memo: memo))
+            } else if let ready = activeMemo.cachedBooks(posted: input.posted, device: input.device, names: input.names) {
+                // 先に作っておいた控えにあれば、そのまま棚を出す（骨組みを挟まない・main と同じ1回の描き方）
+                shelf(ready)
             } else if let built {
                 // 旅が変わって作り直している間は、前に作った棚のまま（形を2回切り替えない）
                 shelf(built.books)
@@ -106,7 +113,12 @@ struct TripShelfList: View {
         }
         .task(id: input) {
             guard !input.isEmpty, !PreviewSession.shelfBuildsBooksInBody else { return }
-            let memo = memo
+            let memo = activeMemo
+            if let ready = memo.cachedBooks(posted: input.posted, device: input.device, names: input.names) {
+                // 控えから出した棚も覚えておく（旅が変わって控えに無くなっても、作り終えるまで今の棚のまま）
+                built = Built(input: input, books: ready)
+                return
+            }
             let start = ProcessInfo.processInfo.systemUptime
             let books = await Self.makeBooks(input, memo: memo)
             guard !Task.isCancelled else { return }
@@ -457,28 +469,46 @@ final class ShelfBuildProbe: ObservableObject {
 
     func noteBooks(_ seconds: Double) { booksMs = max(booksMs, Int((seconds * 1000).rounded())) }
     private var watching: Task<Void, Never>?
+    /// 本棚が出てから2秒のあいだの、50ms 以上の塞がりと背の絵が届いた時刻（`TripBookshelf.trailEntry`・札 #857）。
+    /// どの塞がりが、出た直後の組み立てか、背の絵が届いたときかを見分ける
+    @Published private(set) var trail: [String] = []
+    private var watchStart: Double?
 
     /// 主の糸の小さな時計（16ms ごと）で、本棚が出てから `seconds` 秒のあいだの、いちばん長い塞がりを測る。
     /// 決まった時間で必ず終わる（タイマーを残さない）
     func watchStalls(for seconds: Double = 2) {
         watching?.cancel()
         stall = 0
+        trail = []
         let interval = 0.016
+        let begin = ProcessInfo.processInfo.systemUptime
+        watchStart = begin
         watching = Task { @MainActor [weak self] in
-            var last = ProcessInfo.processInfo.systemUptime
+            var last = begin
             let end = last + seconds
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: UInt64(interval * 1_000_000_000))
                 let now = ProcessInfo.processInfo.systemUptime
                 guard let self else { return }
-                self.stall = max(self.stall, TripBookshelf.stallMilliseconds(gap: now - last, interval: interval))
+                let gap = TripBookshelf.stallMilliseconds(gap: now - last, interval: interval)
+                self.stall = max(self.stall, gap)
+                if TripBookshelf.recordsStall(gap) {
+                    self.trail.append(TripBookshelf.trailEntry(atMs: Int(((last - begin) * 1000).rounded()), stallMs: gap))
+                }
                 last = now
                 if now >= end { break }
             }
+            self?.watchStart = nil
         }
     }
 
-    func noteArts(_ count: Int) { arts = count }
+    func noteArts(_ count: Int) {
+        arts = count
+        // 見張っている2秒のあいだに届いた背の絵の時刻
+        if let start = watchStart {
+            trail.append(TripBookshelf.trailEntry(atMs: Int(((ProcessInfo.processInfo.systemUptime - start) * 1000).rounded()), stallMs: nil))
+        }
+    }
 
     func appeared() {
         alive += 1
