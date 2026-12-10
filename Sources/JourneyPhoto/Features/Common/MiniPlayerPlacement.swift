@@ -114,6 +114,41 @@ enum MiniPlayerPlacement {
                            height: height(forCenterY: releasedY, container: container, barHeight: barSize.height)))
     }
 
+    /// 払って消すとき、枠の下端からさらに外へ送る量（pt）。枠は安全領域の内側なので、下のホームの線の帯（34pt）より
+    /// 大きくして、画面の外まで出し切ってから止める（2026-12-10 判断）
+    static let offscreenSlack: CGFloat = 60
+    /// ばねの初速の上限（動く距離に対する割合／秒）。動く距離が短いときに初速が跳ね上がって行き過ぎないように。
+    /// 硬さ 0.35 秒・弾み 0.2 のばねで、10 でも行き過ぎは動く距離の 3% ほど（2026-12-10 の手元の計算）
+    static let maxSpringVelocity: Double = 10
+
+    /// 指を離した速さ（pt／秒）を、ばねの初速（動く距離に対する割合／秒）に換える。
+    /// 2026-12-10 判断（owner 1.4.7「動きが不自然」）: 前は初速 0 のばねで、払った勢いが一度止まってから寄り始めた。
+    /// 指の速さを動く向き（`travel`）へ映した分だけ引き継ぐ。逆向きに払っていたら 0（戻ってくる揺れを出さない）。
+    /// ほとんど動かないときも 0（割合が跳ね上がる）
+    static func springVelocity(fingerVelocity: CGSize, travel: CGSize) -> Double {
+        let lengthSquared = travel.width * travel.width + travel.height * travel.height
+        guard lengthSquared >= 1 else { return 0 }
+        let along = (fingerVelocity.width * travel.width + fingerVelocity.height * travel.height) / lengthSquared
+        return min(maxSpringVelocity, max(0, Double(along)))
+    }
+
+    /// 下へ払って消すときの行き先（動かした量）。離した所から**払った向きのまま**（`predicted` − `translation`）進め、
+    /// 再生器の上端が枠の下端より `offscreenSlack` 外へ出る所まで送る（2026-12-10 判断）。
+    /// 前は動き無しで元の場所へ戻してから止めていたので、バーが元の場所へ飛んでから消えて見えた
+    static func dismissTranslation(from spot: Spot, translation: CGSize, predicted: CGSize,
+                                   container: CGSize, barSize: CGSize) -> CGSize {
+        let start = center(of: spot, container: container, barSize: barSize)
+        // 払った向き。下へ進まない向き（消す決まりでは来ない）は真下にする
+        var direction = CGSize(width: predicted.width - translation.width,
+                               height: predicted.height - translation.height)
+        if direction.height <= 0 { direction = CGSize(width: 0, height: 1) }
+        let releasedY = start.y + translation.height
+        let goalY = container.height + offscreenSlack + barSize.height / 2
+        let scale = max(0, goalY - releasedY) / direction.height
+        return CGSize(width: translation.width + direction.width * scale,
+                      height: translation.height + direction.height * scale)
+    }
+
     /// 画面の下に置いた欄（探すの欄・2026-11-25 判断・人間工学の案 4）を、再生器の上へ積む量（pt）。
     /// 欄と再生器の置いた所（画面全体の座標）が重なるときだけ、欄の下端が再生器の上端より `stackGap` 上に来るだけ持ち上げる。
     /// 再生器が無い・重ならない（指で上へ動かした）なら 0。欄の位置は**持ち上げる前**の所で渡す（持ち上げた所で測ると揺れる）

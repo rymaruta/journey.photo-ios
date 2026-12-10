@@ -323,7 +323,7 @@ final class StoryV2DesignTests: XCTestCase {
                        ".frame(minWidth: WebTheme.minTapTarget, minHeight: WebTheme.minTapTarget)"],
                       in: row, "曲の行")
         let bar = try source("Features/Common/MiniPlayerBar.swift")
-        XCTAssertTrue(bar.contains("inSongPicker ? Self.pickerBarHeight : nil"), "曲選びの中の帯が v2 の形でない")
+        XCTAssertTrue(bar.contains("inSongPicker ? MiniPlayerBar.pickerBarHeight : nil"), "曲選びの中の帯が v2 の形でない")
     }
 
     // MARK: - 投稿の画面（v2 Upload）

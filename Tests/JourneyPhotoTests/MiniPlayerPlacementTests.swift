@@ -148,6 +148,81 @@ final class MiniPlayerPlacementTests: XCTestCase {
         XCTAssertEqual(MiniPlayerPlacementStore.shared.spot, .init(side: .leading, height: 0.4))
     }
 
+    // MARK: - 動きの手ざわり（2026-12-10 owner 1.4.7「移動させたとき滑らかになってなかった」「動きが不自然」）
+
+    /// 🔴 払って消すときは、元の場所へ戻さず、払った向きのまま画面の外まで送る（前は元の場所へ飛んでから消えた）
+    func testDismissSendsBarOffScreenAlongTheFling() async {
+        // いちばん下の置き場所から、少し右下へ引いて範囲の外で離し、右下へ強く払った
+        let translation = CGSize(width: 20, height: 70)
+        let predicted = CGSize(width: 80, height: 470)
+        XCTAssertEqual(settle(translation, predicted: predicted), .dismiss, "前提: この払い方は消す")
+        let target = MiniPlayerPlacement.dismissTranslation(from: .initial, translation: translation, predicted: predicted,
+                                                            container: container, barSize: bar)
+        XCTAssertNotEqual(target, .zero, "元の場所へ戻してから消している")
+        // 再生器の上端が枠の下端より外（ホームの線の帯も越える）
+        let top = center(.initial).y + target.height - bar.height / 2
+        XCTAssertEqual(top, container.height + MiniPlayerPlacement.offscreenSlack, accuracy: 0.001, "画面の外まで出し切っていない")
+        XCTAssertGreaterThan(MiniPlayerPlacement.offscreenSlack, 34, "下のホームの線の帯の中で止まる")
+        // 払った向きのまま（離した所から進む向きが、勢いの向きと同じ）
+        let moved = CGSize(width: target.width - translation.width, height: target.height - translation.height)
+        let fling = CGSize(width: predicted.width - translation.width, height: predicted.height - translation.height)
+        XCTAssertEqual(moved.width * fling.height - moved.height * fling.width, 0, accuracy: 0.001, "払った向きから曲がる")
+        XCTAssertGreaterThan(moved.height, 0, "下へ進んでいない")
+        XCTAssertGreaterThan(moved.width, 0, "右へ払ったのに右へ進まない")
+        // 下へ進まない勢い（消す決まりでは来ない）でも、真下へ外まで送る
+        let straight = MiniPlayerPlacement.dismissTranslation(from: .initial, translation: translation, predicted: translation,
+                                                              container: container, barSize: bar)
+        XCTAssertEqual(straight.width, translation.width, accuracy: 0.001)
+        XCTAssertEqual(center(.initial).y + straight.height - bar.height / 2,
+                       container.height + MiniPlayerPlacement.offscreenSlack, accuracy: 0.001)
+    }
+
+    /// 🔴 離した速さを、寄せるばねの初速に引き継ぐ（前は初速 0 で、一度止まってから動き出して見えた）
+    func testReleaseVelocityCarriesIntoSpring() async {
+        // 左へ 200pt 寄せる所を、左へ 600pt/秒で払った → 距離の 3 倍／秒
+        XCTAssertEqual(MiniPlayerPlacement.springVelocity(fingerVelocity: CGSize(width: -600, height: 0),
+                                                          travel: CGSize(width: -200, height: 0)), 3, accuracy: 0.0001)
+        // 向きの合う分だけ（縦の速さは横へ寄せる動きに入れない）
+        XCTAssertEqual(MiniPlayerPlacement.springVelocity(fingerVelocity: CGSize(width: -600, height: 900),
+                                                          travel: CGSize(width: -200, height: 0)), 3, accuracy: 0.0001)
+        // 逆向きに払っていたら 0（戻ってくる揺れを出さない）
+        XCTAssertEqual(MiniPlayerPlacement.springVelocity(fingerVelocity: CGSize(width: 600, height: 0),
+                                                          travel: CGSize(width: -200, height: 0)), 0)
+        // 止めてから離したら 0
+        XCTAssertEqual(MiniPlayerPlacement.springVelocity(fingerVelocity: .zero, travel: CGSize(width: -200, height: 0)), 0)
+        // ほとんど動かない所へ寄せるときは 0（割合が跳ね上がる）
+        XCTAssertEqual(MiniPlayerPlacement.springVelocity(fingerVelocity: CGSize(width: 900, height: 0),
+                                                          travel: CGSize(width: 0.5, height: 0)), 0)
+        // 短い距離を速く払っても上限で止める（行き過ぎない）
+        XCTAssertEqual(MiniPlayerPlacement.springVelocity(fingerVelocity: CGSize(width: 3000, height: 0),
+                                                          travel: CGSize(width: 20, height: 0)),
+                       MiniPlayerPlacement.maxSpringVelocity)
+    }
+
+    /// 掴んだ・離したときの縮みと影は短い動きで（パッと切り替えない）。寄せるばねは前と同じ硬さで初速を持つ。
+    /// 「動きを減らす」ならどちらも動き無し
+    func testLiftAndSettleAnimations() async throws {
+        XCTAssertNil(MiniPlayerBar.liftAnimation(reduceMotion: true))
+        XCTAssertNil(MiniPlayerBar.settleAnimation(reduceMotion: true, initialVelocity: 3))
+        XCTAssertNotNil(MiniPlayerBar.liftAnimation(reduceMotion: false), "縮みと影がパッと切り替わる")
+        XCTAssertTrue((0.1...0.25).contains(MiniPlayerBar.liftDuration), "持ち上げの動きが長すぎる・短すぎる")
+        XCTAssertEqual(MiniPlayerBar.settleAnimation(reduceMotion: false, initialVelocity: 3),
+                       .interpolatingSpring(duration: 0.35, bounce: 0.2, initialVelocity: 3), "初速を引き継いでいない")
+        // つなぎ（画面の中は値で確かめられないので、使っていることだけを見る）
+        let bar = try source("Sources/JourneyPhoto/Features/Common/MiniPlayerBar.swift")
+        XCTAssertTrue(bar.contains(".animation(Self.liftAnimation(reduceMotion: reduceMotion), value: dragging)"),
+                      "縮みと影に動きが付いていない")
+        XCTAssertTrue(bar.contains(".transition(.opacity)"), "引いている間の影がパッと出る")
+        XCTAssertTrue(bar.contains("MiniPlayerPlacement.springVelocity(fingerVelocity: value.velocity, travel: travel)"),
+                      "離した速さを引き継いでいない")
+        XCTAssertTrue(bar.contains("dragOffset = target"), "払ったら外へ送らずに消している")
+        XCTAssertFalse(bar.contains("dragOffset = .zero\n                    player.stop()"), "元の場所へ戻してから消している")
+        // 指に付いて動く位置には動きを付けない（縮みと影の動きの後ろに置く）
+        let lift = try XCTUnwrap(bar.range(of: ".animation(Self.liftAnimation"))
+        let position = try XCTUnwrap(bar.range(of: ".position(x: base.x + dragOffset.width"))
+        XCTAssertLessThan(lift.lowerBound, position.lowerBound, "指に付いて動く位置に動きが付く（指より遅れる）")
+    }
+
     // MARK: - 見た目の決まり
 
     private func source(_ path: String) throws -> String {
@@ -167,8 +242,8 @@ final class MiniPlayerPlacementTests: XCTestCase {
     /// 停止は 44pt・読み上げに移動の代わりの操作・**長押しせずに引けば動く**（owner 実機で動かせなかった）
     func testBarIsGlassAndAccessible() async throws {
         let bar = try source("Sources/JourneyPhoto/Features/Common/MiniPlayerBar.swift")
-        XCTAssertTrue(bar.contains("shape.fill(Color.black.opacity(Self.glassTint))"), "全体のバーの地が薄い黒でない")
-        XCTAssertTrue(bar.contains("shape.strokeBorder(Color.white.opacity(Self.glassBorder), lineWidth: 1)"),
+        XCTAssertTrue(bar.contains("shape.fill(Color.black.opacity(MiniPlayerBar.glassTint))"), "全体のバーの地が薄い黒でない")
+        XCTAssertTrue(bar.contains("shape.strokeBorder(Color.white.opacity(MiniPlayerBar.glassBorder), lineWidth: 1)"),
                       "全体のバーに髪の毛線の縁が無い")
         XCTAssertFalse(bar.contains("jpGlass("), "ぼかし入りのガラスに戻っている（実機で黒い板に見えた）")
         XCTAssertFalse(bar.contains("Material"), "ぼかしを使っている（後ろの写真の形が見えない）")
@@ -181,7 +256,7 @@ final class MiniPlayerPlacementTests: XCTestCase {
         XCTAssertTrue((4...8).contains(MiniPlayerBar.textGlowRadius), "字の後光の広がりが 4〜8 でない")
         XCTAssertTrue(bar.contains("radius: MiniPlayerBar.textGlowRadius"), "後光の影を付けていない")
         XCTAssertFalse(bar.contains("WebTheme.raised"), "白 10% の地に戻っている")
-        XCTAssertTrue(bar.contains("shape.fill(Self.pickerBarFill)"), "曲選びの中のバーが不透明の面でない")
+        XCTAssertTrue(bar.contains("shape.fill(MiniPlayerBar.pickerBarFill)"), "曲選びの中のバーが不透明の面でない")
         XCTAssertEqual(bar.components(separatedBy: ".modifier(SeeThroughTextShadow(active: !inSongPicker))").count - 1,
                        2, "透ける地の上の曲名・歌手名と停止ボタンに影が無い（曲選びの中にも付いている）")
         XCTAssertTrue(bar.contains(".foregroundStyle(inSongPicker ? WebTheme.faint : WebTheme.foreground)"),
@@ -189,7 +264,7 @@ final class MiniPlayerPlacementTests: XCTestCase {
         // 外の影は角丸の形にだけ・引いている間だけ（中身ごとの影はスクロール中に描き直して重い）
         XCTAssertFalse(bar.contains(".shadow(color: .black.opacity(dragging"), "再生器の中身ごとに影を付けている")
         XCTAssertFalse(bar.contains("radius: dragging ? 22 : 14"), "置いている間も中身ごとの影がある（重い）")
-        XCTAssertTrue(bar.contains("if dragging {\n                        shape.fill(Color.black.opacity(0.5))\n                            .shadow("),
+        XCTAssertTrue(bar.contains("if lifted {\n                        shape.fill(Color.black.opacity(0.5))\n                            .shadow("),
                       "影が角丸の形にだけ・引いている間だけになっていない")
         XCTAssertTrue(bar.contains(".frame(width: WebTheme.minTapTarget, height: WebTheme.minTapTarget)"), "停止が 44pt でない")
         for text in ["L(\"再生中の曲\", \"Now playing\")", "L(\"ドラッグで移動\", \"Drag to move\")", "上へ移す", "下へ移す",
