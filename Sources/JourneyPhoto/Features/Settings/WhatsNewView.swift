@@ -70,7 +70,8 @@ struct WhatsNewView: View {
                 Text(primaryTitle)
                     .font(.body.weight(.semibold))
                     .foregroundStyle(WebTheme.accentText)
-                    .frame(maxWidth: .infinity, minHeight: 52)
+                    // 板の主ボタンの高さ（Components 01「高さは 50 と 44 の2種類だけ」・2026-12-10。前は 52）
+                    .frame(maxWidth: .infinity, minHeight: JPHeight.primaryButton)
                     .background(WebTheme.accentFill, in: Capsule())
                     .contentShape(Capsule())
             }
@@ -154,9 +155,10 @@ struct WhatsNewView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if chevron {
+                // 矢印は設定の行と同じ 13 の白 35%（2026-12-10・前は白 60%）
                 Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(WebTheme.faint)
+                    .font(.system(size: JPRowStyle.chevronSize, weight: .semibold))
+                    .foregroundStyle(Color.white.opacity(JPRowStyle.chevronOpacity))
                     .frame(height: 32)
                     .accessibilityHidden(true)
             }

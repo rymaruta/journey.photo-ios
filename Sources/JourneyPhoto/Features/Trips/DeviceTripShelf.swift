@@ -75,6 +75,9 @@ struct DeviceTripSection: View {
 /// 「端末の中だけ」の線の札（黒地の上: text-2 の字に白 14% の線）。開いた一冊の頭に出す。
 /// **色だけで言わない**——印（iPhone）と字で、投稿した一冊と見分ける
 struct DeviceOnlyChip: View {
+    /// 写真の上に置く（開いた一冊の表紙・札 #859）。白の字に黒 45% の地と白 30% の線（`UploadDateChip` と同じ）
+    var onPhoto = false
+
     var body: some View {
         HStack(spacing: JPSpace.xxs) {
             Image(systemName: "iphone")
@@ -82,11 +85,12 @@ struct DeviceOnlyChip: View {
             Text(L("端末の中だけ", "On this iPhone only"))
         }
             .font(JPFont.caption)
-            .foregroundStyle(WebTheme.text2)
+            .foregroundStyle(onPhoto ? WebTheme.foreground : WebTheme.text2)
             .padding(.horizontal, JPSpace.xs)
             .padding(.vertical, 1)
+            .background(onPhoto ? Color.black.opacity(0.45) : Color.clear, in: RoundedRectangle(cornerRadius: JPRadius.s))
             .overlay(RoundedRectangle(cornerRadius: JPRadius.s)
-                .strokeBorder(WebTheme.line, lineWidth: JPStroke.hairline))
+                .strokeBorder(onPhoto ? Color.white.opacity(0.3) : WebTheme.line, lineWidth: JPStroke.hairline))
     }
 }
 
@@ -109,8 +113,8 @@ struct DeviceTripIntroCard: View {
                 .foregroundStyle(WebTheme.text)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
-            Text(L("写真の撮影日時と場所から、家から離れた旅を一冊ずつ見つけます。投稿しなくても、ここに並びます",
-                   "We find each trip away from home from when and where your photos were taken. They appear here even if you don't post."))
+            Text(L("撮影日時と場所から、家から離れた旅を見つけます。",
+                   "We find trips away from home from when and where your photos were taken."))
                 .font(JPFont.footnote)
                 .foregroundStyle(WebTheme.text2)
                 .fixedSize(horizontal: false, vertical: true)
@@ -120,6 +124,7 @@ struct DeviceTripIntroCard: View {
                 point("photo.on.rectangle", DeviceTripText.introLimited)
             }
             .padding(.top, JPSpace.xxs)
+            MoreInfoLink(DeviceTripText.introMoreInfo)
             // **自前の札のボタンは「続ける」**（2026-10-16 判断）。押すと iOS の許可のダイアログが出る。
             // 自前の札で「許可」と言うと、iOS の許可を先に押させる形に見える（Apple の手引きは
             // 確かめていないが、安全側に倒した）
@@ -154,17 +159,29 @@ struct DeviceTripIntroCard: View {
     }
 }
 
+/// 写真を許可する前の説明の点（棚の札 `DeviceTripIntroCard` と、旅の写真からまとめて `LibraryTripFlowView` の両方で使う）。
+///
+/// 2026-12-10 判断（長い説明の移し先・owner「過剰な説明はプライバシーポリシーとかなどの方に移設したい」）:
+/// 許可の前の説明なので3点は残し、1点ずつ1行に縮めた。回数（一冊に1回）と精度（約1km）の細かい点は
+/// プライバシーポリシーの5節「端末の中だけで動く機能」と9節にあるので、「くわしく ›」から読む
 extension DeviceTripText {
-    /// 説明の札の約束（**端末の中だけで読み、どこにも送らない**）
-    static var introPrivacy: String { L("端末の中だけで読み、写真も位置もどこにも送りません。旅を探すのに読むのは撮影日時と場所だけです",
-                                "Read on this iPhone only. Neither photos nor locations are uploaded. To find trips, only the date and place each photo was taken are read.") }
-    static var introPlaceNames: String { L("旅の名前を引くため、一冊につき1回だけ、おおよその位置（約1km）を Apple の地図に渡します",
-                                   "To name each trip, a rough location (about 1 km) is sent to Apple Maps once per trip.") }
-    static var introLimited: String { L("一部の写真だけを許可しても使えます。ほかの人には見えません",
-                                "Works even if you allow only some photos. No one else can see them.") }
+    /// 説明の札の約束（**端末の中だけで読み、送らない**）
+    static var introPrivacy: String { L("写真は端末の中だけで読み、送りません",
+                                "Photos are read on this iPhone only and never uploaded.") }
+    static var introPlaceNames: String { L("旅の名前を調べるときだけ、大まかな位置を Apple の地図に渡します",
+                                   "Only to name a trip, a rough location is sent to Apple Maps.") }
+    static var introLimited: String { L("一部の写真だけ許可しても使えます",
+                                "Works even if you allow only some photos.") }
+    /// 細かい点の行き先（ポリシーの5節）
+    static let introMoreInfo = MoreInfo.privacyFeatures
 }
 
-/// 端末の一冊を開いた画面。日ごとの真鍮の眉ラベルと4列の格子（画面に出た升だけ小さく読む）。
+/// 端末の一冊を開いた画面。**投稿した一冊（`TripBookView`）と同じ形**（札 #859・2026-12-09 owner 承認）:
+/// 表紙 → 数字の段 → 日ごとのページ（1枚ずつ大きく、縦長の2枚は横に）→ 終わりの所。部品は `TripBookParts`。
+/// 前は日ごとの4列の格子だった（一覧に見え、「一冊」にならなかった）。
+///
+/// 端末の写真は撮影地の名前を1冊に1つしか引かない（`DeviceTripShelfStore.names`）ので、たどった場所は出さず、
+/// 日の見出しは日付だけ。写真の寸法は開いたときに引き、**引き終えるまでは骨組み**（`PhotoLibrary.sizes`）。
 ///
 /// **共有（この一冊を送る）は出さない**（`DeviceTrips.canShare`）。下の主ボタンで
 /// 「旅の写真から」の流れへ進み、この旅の写真を選んで投稿できる（既存の流れ・写真のある画面なので白）
@@ -174,14 +191,14 @@ struct DeviceTripBookView: View {
     let name: String?
     /// 開いたあとに地名・時間帯が分かっても、日の切り方を追う（`DeviceTrips.shown`）
     @ObservedObject private var store: DeviceTripShelfStore
+    /// 一冊の中身（寸法・数字・行）。日の切り方が替わったときだけ数える。**引き終えるまでは骨組み**
+    @State private var summary: TripBookReading.DeviceSummary?
 
     init(trip: LibraryTrip, name: String?, store: DeviceTripShelfStore = .shared) {
         self.trip = trip
         self.name = name
         _store = ObservedObject(wrappedValue: store)
     }
-
-    private let columns = Array(repeating: GridItem(.flexible(), spacing: 2), count: 4)
 
     /// いまの一冊（時間帯が分かっていれば、その土地の日）
     private var shown: LibraryTrip {
@@ -194,37 +211,42 @@ struct DeviceTripBookView: View {
         return resolved.isEmpty ? name : resolved
     }
 
+    /// 端末の一冊の終わりの一言（見えるのは本人だけ、と言う）
+    nonisolated static var note: String {
+        L("端末の写真から見つけた旅です。投稿するまで、ほかの人には見えません",
+          "Found from the photos on this iPhone. No one else can see it until you post.")
+    }
+
     var body: some View {
+        let shown = self.shown
+        let title = DeviceTrips.title(of: shown, name: shownName)
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 20) {
-                header
-                ForEach(shown.days) { day in
-                    VStack(alignment: .leading, spacing: JPSpace.xs) {
-                        Text(eyebrow: LibraryTrips.dayLabel(day, place: nil))
-                            .jpEyebrow()
-                            .foregroundStyle(WebTheme.accent)
-                            .padding(.horizontal, JPSpace.gutter)
-                            .accessibilityAddTraits(.isHeader)
-                            // 日めくりの「いまの日」と読み上げの「次の日」「前の日」（`TripDayFlip`）
-                            .tripDayHeader(id: day.id)
-                        LazyVGrid(columns: columns, spacing: 2) {
-                            ForEach(day.shots, id: \.id) { shot in
-                                LibraryThumbView(id: shot.id, side: 96)
-                                    .aspectRatio(1, contentMode: .fill)
-                                    .accessibilityHidden(true)
-                            }
-                        }
+            VStack(spacing: 0) {
+                // 題が期間なら、下の1行は日数だけ（投稿した一冊と同じ）
+                TripBookCover(title: title, dateLine: TripBookReading.deviceDateLine(shown, name: shownName)) {
+                    if let cover = shown.cover {
+                        LibraryThumbView(id: cover.id, side: 390)
                     }
+                } badge: {
+                    DeviceOnlyChip(onPhoto: true)
                 }
+                TripBookFigureRow(figures: summary?.figures)
+                    .padding(.horizontal, JPSpace.l)
+                    .padding(.top, JPSpace.m)
+                pages
+                TripBookColophon(note: Self.note)
+                    .padding(.horizontal, JPSpace.gutter)
+                    .padding(.top, CGFloat(TripBook.daySpacing))
             }
-            .padding(.vertical, JPSpace.m)
+            .padding(.bottom, JPSpace.emptyTop)
             .tripDayFlipCatcher()
         }
-        // 日のページを左右でめくる（札 #714・投稿した一冊と同じ `TripDayFlip`）。id は `ForEach` の日の id
+        // 日のページを左右でめくる（札 #714・投稿した一冊と同じ `TripDayFlip`）。id は日の id（`TripBookDayHeading.flipID`）
         .modifier(TripDayFlip(dayIDs: shown.days.map(\.id)))
         .webScreen()
-        .navigationTitle(DeviceTrips.title(of: shown, name: shownName))
+        .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
+        .modifier(TripBookChrome(title: title, pills: summary?.pills ?? [:]))
         .safeAreaInset(edge: .bottom) {
             Button {
                 TabRouter.shared.openTripImport(shown)
@@ -237,26 +259,53 @@ struct DeviceTripBookView: View {
             .padding(.bottom, JPSpace.xs)
             .accessibilityIdentifier("trips.devicePost")
         }
+        // 日の切り方（写真）が替わったときだけ、寸法を引いて数え直す（端末の中だけ・寸法は画面の処理の外で引く）
+        .task(id: shown.days) {
+            let current = shown
+            let sizes = await PhotoLibrary.sizes(for: current.shots.map(\.id))
+            guard !Task.isCancelled else { return }
+            // 数えるのも画面の処理の外（`TripBookReading.offMain`）。日の切り方が替わったら前の計算は捨てる
+            guard let made = await TripBookReading.offMain({ TripBookReading.deviceSummary(current, sizes: sizes) }) else { return }
+            summary = made
+        }
     }
 
-    private var header: some View {
-        VStack(alignment: .leading, spacing: JPSpace.xs) {
-            DeviceOnlyChip()
-            Text(DeviceTrips.title(of: shown, name: shownName))
-                .font(JPFont.screenTitle)
-                .foregroundStyle(WebTheme.text)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityAddTraits(.isHeader)
-            // 題が期間でも、開いた画面では期間と枚数をそろえて出す
-            Text(LibraryTrips.periodText(shown) + "\u{2002}" + LibraryTrips.countText(shown))
-                .font(JPFont.meta)
-                .foregroundStyle(WebTheme.text3)
-            Text(L("端末の写真から見つけた旅です。投稿するまで、ほかの人には見えません",
-                   "Found from the photos on this iPhone. No one else can see it until you post."))
-                .font(JPFont.caption)
-                .foregroundStyle(WebTheme.text3)
-                .fixedSize(horizontal: false, vertical: true)
+    /// 日ごとのページ。数え終えるまでは、最初の日の骨組み
+    private var pages: some View {
+        LazyVStack(alignment: .leading, spacing: 0) {
+            if let summary {
+                ForEach(summary.rows) { row in
+                    Group {
+                        switch row.kind {
+                        case .header(let day):
+                            // 日めくりの「いまの日」と読み上げの「次の日」「前の日」も、ここで数える（`TripDayFlip`）
+                            TripBookDayHeading(number: day.number, monthDay: TripBookReading.monthDay(day), place: "",
+                                               count: day.shots.count, flipID: day.id)
+                        case .single(let shot):
+                            Color.clear
+                                .aspectRatio(CGFloat(TripBookReading.ratio(summary.sizes[shot.id])), contentMode: .fit)
+                                .overlay { LibraryThumbView(id: shot.id, side: 390) }
+                                .clipShape(RoundedRectangle(cornerRadius: JPRadius.m))
+                                .padding(.horizontal, -JPSpace.xs)
+                                .accessibilityHidden(true)
+                        case .pair(let left, let right):
+                            TripBookPairRow {
+                                LibraryThumbView(id: left.id, side: 195)
+                            } right: {
+                                LibraryThumbView(id: right.id, side: 195)
+                            }
+                            .accessibilityHidden(true)
+                        }
+                    }
+                    .padding(.top, row.topSpacing)
+                    .padding(.bottom, row.bottomSpacing)
+                }
+            } else {
+                TripBookPageSkeleton(showsPlace: false)
+            }
         }
         .padding(.horizontal, JPSpace.gutter)
+        // 1日目の見出しの行は中に `headerLead` を持つので、その分を引く（見出しの位置は前と同じ）
+        .padding(.top, JPSpace.section - CGFloat(TripBook.headerLead))
     }
 }

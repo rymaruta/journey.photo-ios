@@ -113,16 +113,16 @@ enum AskDevice {
                         return try await respond(question, history: history, box: box, collector: AskCollector(limit: limit))
                     } catch let error where AskDevice.exceededContext(error) {
                         // 2026-12-01 判断: 文脈が長すぎた。前のやりとりを外し、渡す行を減らして、もう1回だけ試す
-                        print("[ask] device failed \(errorKind(error)), retrying shorter")
+                        DevLog.print("[ask] device failed \(errorKind(error)), retrying shorter")
                         do {
                             return try await respond(question, history: [], box: shortBox, collector: AskCollector(limit: limit))
                         } catch {
-                            print("[ask] device failed \(errorKind(error))")
+                            DevLog.print("[ask] device failed \(errorKind(error))")
                             return nil
                         }
                     } catch {
                         // 中身（質問と答え）はログに残さない。エラーの種類の名前だけ
-                        print("[ask] device failed \(errorKind(error))")
+                        DevLog.print("[ask] device failed \(errorKind(error))")
                         return nil
                     }
                 }
@@ -372,7 +372,7 @@ struct AskTripsTool: Tool {
 @available(iOS 26.0, macOS 26.0, *)
 struct AskHelpTool: Tool {
     let name = "appHelp"
-    let description = "このアプリの使い方の頁を引く（ストーリー、投稿、行きたい場所、メッセージ、アルバム、プロフィール、通知、退会、Pro、マップ、作例を重ねて撮るなど）"
+    let description = "このアプリの使い方の頁を引く（ストーリー、投稿、行きたい場所、メッセージ、アルバム、プロフィール、通知、退会、Pro、マップ、写真を重ねて撮るなど）"
     let collector: AskCollector
 
     @Generable

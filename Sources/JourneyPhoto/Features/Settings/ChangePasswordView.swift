@@ -8,9 +8,14 @@ import SwiftUI
 /// **v2（2026-10-14・板 ChangePassword）**: 左寄せの明朝 30 の大見出し（設定と同じ・バーの中央には出さない）、
 /// 入力中の欄は真鍮の縁（`ChangePasswordLayout.focusRing`）、主ボタンは写真の無い画面なので真鍮の塗りに墨。
 /// 板の「目の印」（表示・非表示）は**足さない**（新しい機能を入れない・owner の決め）
+///
+/// 2026-12-10 判断（設定の案 A）: 決まりは1つの長い文をやめ、打ちながら満たした物に真鍮の印が付く形（`PasswordRuleList`）。
+/// 全部そろうまで「変える」は押せない（送ってから断られるのを減らす）。変えたら「パスワードを変えました」と知らせて戻る
+/// （前は黙って戻り、変わったのか分からなかった）
 struct ChangePasswordView: View {
 
     @EnvironmentObject private var auth: AuthStore
+    @EnvironmentObject private var toasts: ToastCenter
     @Environment(\.dismiss) private var dismiss
 
     @State private var current = ""
@@ -20,7 +25,9 @@ struct ChangePasswordView: View {
     /// （2026-11-14 判断・ログインと同じ決まり `AuthFieldFlow`）
     @FocusState private var focused: AuthFieldFlow.Field?
 
-    private var canSubmit: Bool { !auth.isWorking && !current.isEmpty && !updated.isEmpty }
+    private var canSubmit: Bool {
+        !auth.isWorking && !current.isEmpty && PasswordRule.allMet(updated)
+    }
 
     var body: some View {
         Form {
@@ -55,10 +62,7 @@ struct ChangePasswordView: View {
                 // 板には無いが残す——決まりを知らずに打つと、送ってから断られる。
                 // 節の footer ではなく行に置く（2026-11-25）: footer の左の端は端末の余白（大きい iPhone は 20）で、
                 // 行の端 16（`JPFormLayout.sideInset`）と揃わない
-                Text(AuthMessage.passwordRule)
-                    .font(JPFont.caption)
-                    .foregroundStyle(WebTheme.text3)
-                    .fixedSize(horizontal: false, vertical: true)
+                PasswordRuleList(password: updated)
             }
             .jpFormRow()
 
@@ -99,6 +103,7 @@ struct ChangePasswordView: View {
         Task {
             auth.errorMessage = nil
             if await auth.changePassword(current: current, new: updated) {
+                toasts.show(L("パスワードを変えました", "Password changed"))
                 dismiss()
             }
         }
@@ -140,4 +145,75 @@ enum ChangePasswordLayout {
     static let submitStyle = JPPillStyle.main(onPhoto: false)
     /// 入力中の欄の外の光（板: 真鍮 18%・3pt）
     static let focusGlowOpacity = 0.18
+}
+
+/// 新しいパスワードの決まり（Cognito のパスワードの決まりと同じ5つ・`AuthMessage.passwordRule`）。打ちながら1つずつ確かめる
+enum PasswordRule: CaseIterable, Equatable {
+    case length, upper, lower, digit, symbol
+
+    /// 印の横の字（短く）
+    var label: String {
+        switch self {
+        case .length: return L("8文字以上", "8+ characters")
+        case .upper: return L("英大文字", "Uppercase")
+        case .lower: return L("英小文字", "Lowercase")
+        case .digit: return L("数字", "Number")
+        case .symbol: return L("記号（!@#$% など）", "Symbol (!@#$% etc.)")
+        }
+    }
+
+    func isMet(by password: String) -> Bool {
+        switch self {
+        case .length: return password.count >= 8
+        case .upper: return password.unicodeScalars.contains { ("A"..."Z").contains($0) }
+        case .lower: return password.unicodeScalars.contains { ("a"..."z").contains($0) }
+        case .digit: return password.unicodeScalars.contains { ("0"..."9").contains($0) }
+        // 英数字と空白でない、見える ASCII の字（Cognito の記号の決まり）
+        case .symbol: return password.unicodeScalars.contains { $0.isASCII && $0.properties.isPunctuationOrSymbol }
+        }
+    }
+
+    static func allMet(_ password: String) -> Bool { allCases.allSatisfy { $0.isMet(by: password) } }
+}
+
+private extension Unicode.Scalar.Properties {
+    /// 句読点か記号（`!@#$%^&*()_+-=[]{}|;:'",.<>/?\`~` など）
+    var isPunctuationOrSymbol: Bool {
+        switch generalCategory {
+        case .connectorPunctuation, .dashPunctuation, .openPunctuation, .closePunctuation, .initialPunctuation,
+             .finalPunctuation, .otherPunctuation, .mathSymbol, .currencySymbol, .modifierSymbol, .otherSymbol:
+            return true
+        default:
+            return false
+        }
+    }
+}
+
+/// 決まりの一覧（満たした物は真鍮の ✓、まだの物は灰の丸。色だけでなく印の形でも分かる）
+struct PasswordRuleList: View {
+    let password: String
+
+    var body: some View {
+        // 折り返して並べる（狭い iPhone・大きな文字でも切れない。写真の詳細の札と同じ `FlowLayout`）
+        FlowLayout(spacing: 14, lineSpacing: 4) { items }
+            .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder
+    private var items: some View {
+        ForEach(PasswordRule.allCases, id: \.self) { rule in
+            let met = rule.isMet(by: password)
+            HStack(spacing: 6) {
+                Image(systemName: met ? "checkmark" : "circle")
+                    .font(.system(size: 12, weight: met ? .bold : .regular))
+                    .foregroundStyle(met ? WebTheme.accent : WebTheme.text3)
+                    .accessibilityHidden(true)
+                Text(rule.label)
+                    .font(JPFont.footnote)
+                    .foregroundStyle(met ? WebTheme.text2 : WebTheme.text3)
+                    .fixedSize()
+            }
+            .accessibilityLabel(rule.label + (met ? L("、満たしています", ", met") : L("、まだです", ", not yet")))
+        }
+    }
 }

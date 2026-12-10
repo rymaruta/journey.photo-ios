@@ -5,19 +5,21 @@ import UIKit
 /// 撮影画面と同じ37種類を、撮影前にも学べる読み物として見せる。
 /// 図は実際の写真ではなく、カメラに出るガイド線の配置例。
 ///
-/// **v2（2026-10-14・板 Compositions）**: バーの中央は「撮影ガイド」（設定の節の名前）、大見出しは明朝 30 の
-/// 「構図一覧」。節の見出しは真鍮の眉ラベルと消えていく線（`JPEyebrowLine`）、行は札に入れず 64 の素の行に
-/// 白 8% の区切り線。構図の名前 16 semibold・場面は 12 の text-3
+/// **v2（2026-10-14・板 Compositions）**: 大見出しは明朝 30 の「構図一覧」。節の見出しは真鍮の眉ラベルと消えていく線
+/// （`JPEyebrowLine`）、行は札に入れず 64 の素の行に白 8% の区切り線。
+///
+/// 2026-12-10 判断（設定の案 A）: 上のバーの題「撮影ガイド」をやめた（大見出しと2つの名前が同時に出て、説明の画面の
+/// 戻るボタンも「撮影ガイド」になっていた）。題も戻るボタンも「構図一覧」。左右の端は設定と同じ 16、行は設定の行と同じ字
+/// （題 15・説明 13 の text-2・矢印 13 の白 35%・`JPRowStyle`）
 struct CompositionCatalogView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: JPSpace.s) {
-                Text(L("構図一覧", "Composition guide"))
+                Text(CompositionCatalogText.title)
                     .font(JPFont.display(SettingsLayout.titleSize, relativeTo: .largeTitle))
                     .foregroundStyle(WebTheme.text)
                     .accessibilityAddTraits(.isHeader)
-                Text(L("撮りたい場面から構図を選び、線の使い方を確認できます。左の図はガイド線の配置、右は構図の作例写真です。",
-                       "Explore ways to frame a scene. The diagram shows the guide lines; the photo on the right is an example."))
+                Text(CompositionCatalogText.lead)
                     .font(JPFont.footnote)
                     .lineSpacing(3)
                     .foregroundStyle(WebTheme.text2)
@@ -32,18 +34,19 @@ struct CompositionCatalogView: View {
                                 HStack(spacing: 14) {
                                     CompositionThumbnail(kind: kind, cornerRadius: 8)
                                         .frame(width: 44)
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(kind.name).font(.callout.weight(.semibold))
+                                    VStack(alignment: .leading, spacing: JPRowStyle.titleDetailGap) {
+                                        Text(kind.name).font(JPFont.bodyEmphasis)
                                             .foregroundStyle(WebTheme.text)
                                         Text(CompositionExample.scene(for: kind))
-                                            .font(JPFont.caption).foregroundStyle(WebTheme.text3)
+                                            .font(JPRowStyle.detailFont).foregroundStyle(JPRowStyle.detailColor)
                                             .lineLimit(2)
                                     }
                                     Spacer(minLength: 4)
                                     // 2026-10-17 owner: 右に作例写真（構図のシートの札と同じ形）
                                     CompositionExampleThumb(kind: kind)
-                                    Image(systemName: "chevron.right").font(.caption.weight(.semibold))
-                                        .foregroundStyle(WebTheme.text3)
+                                    Image(systemName: JPRowStyle.Trailing.chevron.symbol ?? "chevron.right")
+                                        .font(.system(size: JPRowStyle.chevronSize, weight: .semibold))
+                                        .foregroundStyle(Color.white.opacity(JPRowStyle.chevronOpacity))
                                         .accessibilityHidden(true)
                                 }
                                 .padding(.vertical, 10)
@@ -59,15 +62,25 @@ struct CompositionCatalogView: View {
                     }
                 }
             }
-            .padding(.horizontal, JPSpace.l)
+            .padding(.horizontal, JPSpace.gutter)
             .padding(.top, JPSpace.xs)
             .padding(.bottom, JPSpace.section)
         }
         .webScreen()
-        // 板 v2: バーの中央は設定の節の名前（大見出しの「構図一覧」と二重にしない）
-        .navigationTitle(L("撮影ガイド", "Shooting guide"))
+        // 題は戻るボタン（説明の画面の「< 構図一覧」）のために持つが、バーの中央には出さない（設定の下の画面と同じ）
+        .navigationTitle(CompositionCatalogText.title)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1) }
+        }
     }
+}
+
+/// 構図一覧の言葉（設定の行と画面の題で同じ名前・2026-12-10）
+enum CompositionCatalogText {
+    static var title: String { L("構図一覧", "Composition guide") }
+    /// 1行で言い切る（「左の図はガイド線、右は写真」は行の絵で分かるので省いた・2026-12-10）
+    static var lead: String { L("撮りたい場面に合う構図を選べます。", "Pick a composition that fits your scene.") }
 }
 
 struct CompositionExplanationView: View {
@@ -144,7 +157,7 @@ struct CompositionExplanationView: View {
                          ? L("端末内の写真（アップロードされません）", "Photo on your device (not uploaded)")
                          : (UIImage(named: "composition-ai-\(kind.rawValue)") != nil
                             ? CompositionExample.bundledCaption
-                            : L("作例の配置図（写真ではありません）", "Example layout (illustration, not a photo)")))
+                            : L("線の配置図（写真ではありません）", "Guide line layout (illustration, not a photo)")))
                         .font(JPFont.caption)
                         .foregroundStyle(WebTheme.text3)
                     Toggle(L("ガイド線を表示", "Show guide lines"), isOn: $showGuideLines)
@@ -304,7 +317,8 @@ enum CompositionExample {
     /// 2026-10-15 判断（owner「他もお願い」）: 残りの21枚も写真に替え、AI の絵はもう入っていない。
     /// 「AI生成」の札と、写真の構図を分けていた集合（photoKinds）は外した。AI の絵（source: individual）を
     /// 戻すと `CompositionAIExampleTests` が落ちる
-    static var bundledCaption: String { L("構図の作例写真", "Composition example photo") }
+    /// 2026-12-07 判断（札 #844）: 「作例写真」は撮る人の言葉なので、何の写真かをそのまま言う
+    static var bundledCaption: String { L("この構図で撮った写真", "Photo using this composition") }
 
     static func scene(for kind: CompositionKind) -> String {
         switch kind {

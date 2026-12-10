@@ -251,6 +251,17 @@ enum PreviewSession {
         #endif
     }
 
+    /// UI テストの事実取りだけ: 全体の再生器を引いた1回の間に、指の位置を受けた回数と、再生器の `body` を組み直した回数を
+    /// 見えない要素 `mini.player.probe` の値に出す（`-JPPreviewMiniPlayerProbe YES`・Debug のみ・`MiniPlayerDragProbe`）。
+    /// 2026-12-10 判断（owner 1.4.8「まだ滑らかに移動ができてない」の2回目の直し）: 次に外れたら推定でなく値で見る。Release では必ず false
+    static var miniPlayerProbe: Bool {
+        #if DEBUG
+        return UserDefaults.standard.bool(forKey: "JPPreviewMiniPlayerProbe")
+        #else
+        return false
+        #endif
+    }
+
     /// UI テストの事実取りだけ: 写真の詳細の「下に引いて戻る」（札 #592）で、写真を引いた量と、その間に画面の器
     /// （シートで開いたときはシートそのもの）が下がった量を、見えない要素 `detail.pull.probe` の値に出す
     /// （`-JPPreviewPullProbe YES`・Debug のみ・`DetailPullProbe`）。ストーリーの「写真を見る」のシートの根で、
@@ -382,6 +393,43 @@ enum PreviewSession {
         #if DEBUG
         guard userId != nil, let kind = UserDefaults.standard.string(forKey: stampBookKey) else { return nil }
         return StampBookSamples.book(kind)
+        #else
+        return nil
+        #endif
+    }
+
+    /// UI テストでスタンプ帳の道の駅の段に見本を入れる（Debug のみ・札 #829）。`-JPPreviewMichiStamps YES`。
+    /// 端末には書かない（`MichiStampStore.useSample`）。枠の絵は持たず、見本の印で描く。Release では必ず nil
+    static let michiStampsKey = "JPPreviewMichiStamps"
+
+    /// UI テストで投稿のあとの「スタンプが写っています」を出す（Debug のみ・札 #829）。`-JPPreviewMichiPrompt YES`。
+    /// 読めた1つと読めなかった1つ（候補は近くの駅）。絵は持たない。Release では必ず nil
+    static let michiPromptKey = "JPPreviewMichiPrompt"
+
+    @MainActor
+    static func michiPromptSample(ownerId: String?) -> MichiStampPromptCenter.Offer? {
+        #if DEBUG
+        guard let ownerId, userId != nil, UserDefaults.standard.bool(forKey: michiPromptKey) else { return nil }
+        let stations = MichiStations.bundled.stations(in: "山梨県")
+        guard stations.count > 3 else { return nil }
+        let near = [stations[1].coords]
+        let read = MichiStampPromptCenter.Item(id: 0, source: 0, find: MichiStampFind(kind: .read(stations[1]), box: .zero),
+                                               stamp: nil, photo: nil, day: "2026-11-03", photoId: nil, near: near)
+        let unread = MichiStampPromptCenter.Item(
+            id: 1, source: 0,
+            find: MichiStampFind(kind: .unread(candidates: MichiStampMatcher.candidates(
+                near: near, day: "2026-11-03", stations: .bundled, excluding: [stations[1].id])), box: .zero),
+            stamp: nil, photo: nil, day: "2026-11-03", photoId: nil, near: near)
+        return MichiStampPromptCenter.Offer(ownerId: ownerId, posted: true, items: [read, unread])
+        #else
+        return nil
+        #endif
+    }
+
+    static var michiStampSample: MichiStampLedger? {
+        #if DEBUG
+        guard userId != nil, UserDefaults.standard.bool(forKey: michiStampsKey) else { return nil }
+        return MichiStampSamples.ledger(stations: .bundled)
         #else
         return nil
         #endif
@@ -529,8 +577,8 @@ enum PreviewSession {
         let row: [String: Any] = [
             "id": "preview-kept-\(photoId)", "src": src, "userId": userId, "displayName": "あなた",
             "keptAs": photoId, "archive": true,
-            "createdAt": ISO8601DateFormatter().string(from: Date().addingTimeInterval(-3600)),
-            "expiresAt": ISO8601DateFormatter().string(from: Date().addingTimeInterval(20 * 3600)),
+            "createdAt": ServerDate.string(Date().addingTimeInterval(-3600)),
+            "expiresAt": ServerDate.string(Date().addingTimeInterval(20 * 3600)),
         ]
         guard let data = try? JSONSerialization.data(withJSONObject: row) else { return nil }
         return try? JSONDecoder.api.decode(Story.self, from: data)
@@ -1017,6 +1065,24 @@ enum PreviewSession {
         return UserDefaults.standard.bool(forKey: noSongKey)
         #else
         return false
+        #endif
+    }
+
+    /// マイページの曲の行を、長い曲名と歌手名で撮る（2026-12-10・曲名と歌手名の2段がそれぞれ「…」で切れるか）。
+    /// `-JPPreviewSongTitle <曲名>`、歌手名は `-JPPreviewSongArtist <歌手名>`（無ければ曲の歌手名のまま）。
+    /// **入っている本人のプロフィールにだけ**重ねる。サーバーには送らない。Release では必ず `nil`
+    static let songTitleKey = "JPPreviewSongTitle"
+    static let songArtistKey = "JPPreviewSongArtist"
+
+    static var songTitle: (title: String, artist: String?)? {
+        #if DEBUG
+        guard userId != nil,
+              let title = UserDefaults.standard.string(forKey: songTitleKey)?
+                .trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty else { return nil }
+        let artist = UserDefaults.standard.string(forKey: songArtistKey)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return (title, artist?.isEmpty == false ? artist : nil)
+        #else
+        return nil
         #endif
     }
 

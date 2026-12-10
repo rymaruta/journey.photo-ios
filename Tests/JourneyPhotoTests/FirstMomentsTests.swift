@@ -10,7 +10,7 @@ final class FirstMomentsTests: XCTestCase {
 
     private func suite() -> UserDefaults { UserDefaults(suiteName: UUID().uuidString)! }
 
-    private let now = NotificationGroups.parse("2026-11-08T12:00:00.000Z")!
+    private let now = ServerDate.parse("2026-11-08T12:00:00.000Z")!
 
     private func iso(hoursAgo: Double) -> String {
         let formatter = ISO8601DateFormatter()

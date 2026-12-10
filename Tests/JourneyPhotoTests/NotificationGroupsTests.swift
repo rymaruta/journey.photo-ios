@@ -10,7 +10,7 @@ final class NotificationGroupsTests: XCTestCase {
     }
 
     private var now: Date {
-        NotificationGroups.parse("2026-09-21T12:00:00.000Z")!
+        ServerDate.parse("2026-09-21T12:00:00.000Z")!
     }
 
     private var calendar: Calendar {
@@ -20,9 +20,9 @@ final class NotificationGroupsTests: XCTestCase {
     }
 
     func testReadsBothISOShapes() {
-        XCTAssertNotNil(NotificationGroups.parse("2026-09-21T12:00:00.000Z"))
-        XCTAssertNotNil(NotificationGroups.parse("2026-09-21T12:00:00Z"))
-        XCTAssertNil(NotificationGroups.parse("きのう"))
+        XCTAssertNotNil(ServerDate.parse("2026-09-21T12:00:00.000Z"))
+        XCTAssertNotNil(ServerDate.parse("2026-09-21T12:00:00Z"))
+        XCTAssertNil(ServerDate.parse("きのう"))
     }
 
     func testBuckets() throws {
@@ -39,13 +39,13 @@ final class NotificationGroupsTests: XCTestCase {
     /// 🔴 **見出しと行の「N日前」が食い違わない。** 経過時間で数えていたので、7暦日前の
     /// 朝より後に届いたお知らせが「今週」の下に「7日前」で出ていた
     func testThisWeekAgreesWithTheDaysAgoLabel() throws {
-        let monday = NotificationGroups.parse("2026-09-28T08:00:00.000Z")!
+        let monday = ServerDate.parse("2026-09-28T08:00:00.000Z")!
         let t = "2026-09-21T09:00:00.000Z"   // 6日23時間前・暦では7日前
-        XCTAssertEqual(NotificationText.ago(t, now: monday, calendar: calendar), L("9月21日", "September 21"))   // 7日前からは日付（2026-11-30）
+        XCTAssertEqual(RelativeTime.ago(t, now: monday, calendar: calendar), L("9月21日", "September 21"))   // 7日前からは日付（2026-11-30）
         XCTAssertEqual(NotificationGroups.bucket(of: try row(t), now: monday, calendar: calendar), .earlier)
         // 端末の時計より少し先（日をまたいだ）は「今日」
         XCTAssertEqual(NotificationGroups.bucket(of: try row("2026-09-29T00:01:00.000Z"),
-                                                 now: NotificationGroups.parse("2026-09-28T23:59:00.000Z")!,
+                                                 now: ServerDate.parse("2026-09-28T23:59:00.000Z")!,
                                                  calendar: calendar), .today)
         // 6暦日前は今週
         XCTAssertEqual(NotificationGroups.bucket(of: try row("2026-09-22T01:00:00.000Z"),
@@ -56,7 +56,7 @@ final class NotificationGroupsTests: XCTestCase {
     /// このテストは書いた日だけ通って翌日に落ちる（実際に落ちた）
     func testCountsFromTheGivenNowNotTheSystemClock() throws {
         // システムの時計では遠い過去。`now` から見れば「今日」
-        let past = NotificationGroups.parse("2001-01-02T09:00:00.000Z")!
+        let past = ServerDate.parse("2001-01-02T09:00:00.000Z")!
         XCTAssertEqual(NotificationGroups.bucket(of: try row("2001-01-02T01:00:00.000Z"),
                                                  now: past, calendar: calendar), .today)
         XCTAssertEqual(NotificationGroups.bucket(of: try row("2001-01-01T23:00:00.000Z"),

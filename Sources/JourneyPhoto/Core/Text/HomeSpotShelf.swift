@@ -211,7 +211,7 @@ enum HomeSpotShelf {
     /// 「アプリの外の撮影者の作品」と、同じ事実を角の立たない言い方にした。出典の行はそのまま。
     /// 英語は "borrowed" を使わない（撮影者に直接許しをもらったように読めるため・確かめ役の見直し）
     static var note: String {
-        L("写真は各観光スポットの作例です。アプリの外の撮影者の作品をお借りしていて、出典は写真の下にあります。",
-          "Example photos for each spot by photographers outside the app. Credits below each photo.")
+        L("写真は各観光スポットで撮られたもので、アプリの外の撮影者の作品をお借りしています。出典は写真の下にあります。",
+          "Photos taken at each spot by photographers outside the app. Credits below each photo.")
     }
 }

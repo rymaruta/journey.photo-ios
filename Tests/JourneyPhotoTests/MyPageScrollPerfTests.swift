@@ -117,7 +117,12 @@ final class MyPageScrollPerfTests: XCTestCase {
         XCTAssertTrue(view.contains("private struct MyPageTripsShelf: View {\n    @ObservedObject var deviceTrips: DeviceTripShelfStore"))
         XCTAssertTrue(view.contains("MyPageTripsShelf(deviceTrips: deviceTrips,"))
         // 投稿した一冊と端末の一冊を1つの本棚に渡す（札 #714）。「まだ旅はありません」はどちらも0冊のときだけ（`TripShelfList`）
-        XCTAssertTrue(view.contains("TripShelfList(trips: trips, isPublic: isPublic, isMine: true, deviceBooks: deviceBooks, deviceNames: deviceTrips.names)"))
+        // 自分の棚（人の棚として開くのは UI テストの見本 `others` だけ・Release では `showsShelfAsOthers` は必ず偽・札 #859）
+        XCTAssertTrue(view.contains("TripShelfList(trips: trips, isPublic: isPublic, isMine: !PreviewSession.showsShelfAsOthers,"))
+        XCTAssertTrue(view.contains("deviceBooks: PreviewSession.showsShelfAsOthers ? [] : deviceBooks, deviceNames: deviceTrips.names)"))
+        let preview = try source("Sources/JourneyPhoto/Core/Auth/PreviewTripShelf.swift")
+        XCTAssertTrue(preview.contains("static var showsShelfAsOthers: Bool { tripShelfMode == \"others\" }"))
+        XCTAssertTrue(preview.contains("#else\n        return nil"), "見本の切り替えが Release でも効く")
     }
 
     // MARK: 縮めた絵の控えの後片づけ（2026-10-28 確かめ役の指摘）
@@ -132,12 +137,12 @@ final class MyPageScrollPerfTests: XCTestCase {
         XCTAssertNil(DownsampledRemoteImage.memory.entry(for: url), "ログアウトしても縮めた絵が残っている")
     }
 
-    /// 設定の「控えを空にする」も、縮めた絵の控えを一緒に空にする
+    /// 設定の「一時保存した写真を消す」（前の「控えを空にする」）も、縮めた絵の控えを一緒に空にする
     func testClearCacheAlsoClearsTheDecodedImageMemory() throws {
         let view = try source("Sources/JourneyPhoto/Features/Settings/SettingsView.swift")
         let button = String(view[try XCTUnwrap(view.range(of: "URLCache.shared.removeAllCachedResponses()")).lowerBound...].prefix(600))
         XCTAssertTrue(button.contains("DownsampledRemoteImage.removeAllMemory()"), "控えを空にしても縮めた絵が残る")
-        XCTAssertTrue(button.contains("SettingsActionLabel(title: L(\"控えを空にする\""))
+        XCTAssertTrue(button.contains("SettingsActionLabel(title: SettingsStorageText.clearTitle(cleared: cleared),"))
     }
 
     /// 🔴 URL の無い写真は写真の記号（読み込み中の輪を回し続けない）

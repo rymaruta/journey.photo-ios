@@ -1,17 +1,15 @@
 import StoreKit
 import SwiftUI
 
-/// 設定の「Pro」の節（板 43・2026-10-09）。**設定のいちばん上**（板の並び: Pro → お知らせ → …）。
+/// 設定の「Pro」の節（板 43・2026-10-09）。
 ///
-/// 板のとおりの4行:
-/// 1. 「Journey Photo Pro」（Pro マーク 20pt）。2行目は「月 ¥500 · 次の更新 2026.11.09 · App Store で管理」。
+/// 2026-12-10 判断（設定の案 A）: 買う・見せるの3行だけにした。前の6行に混ざっていた今週の予報（`LightForecastSettingsRow`）と
+/// 圏外で開ける旅（`OfflineSavedSettingsRow`）は「旅と写真」へ、前の晩の入切（`LightAlertSettingsRows`）は「通知」へ移した。
+/// 1. 「Journey Photo Pro」（Pro マーク 24）。2行目は「次の更新 11月9日、App Store で管理」か、Pro でなければ値段。
 ///    Pro でないと読めたら押すと Pro の案内（板 63）、Pro か、読めていなければ App Store の定期購入の管理
-/// 2. 「サポーター証」（真鍮のカードの線の絵）。「No. 0001 · 手に取って回せます」。**番号を持つ人だけ**
+/// 2. 「名前の横のバッジ」。右の値は出しているバッジか「なし」（`ProStatusText.nameSideValue`）
+/// 3. 「サポーター証」。右の値は「No. 0001」。**番号を持つ人だけ**なので節の最後（出なくてもほかの行が動かない）
 ///    （やめても番号は残るので、Pro でなくなっても出る・板 64 の注記）
-/// 3. 「名前の横のバッジと Pro マーク」（真鍮のメダルの線の絵）。「初期ユーザー · Pro マークは 絞り羽根」
-/// 4.「保存した旅」（電波なしで使える旅・板 72e）。「2 件 · 48 MB」。Pro か、保存した旅があるときだけ
-///
-/// 板の「お知らせ」の節にある「光と天気の知らせ」は、この節の最後に置く（`LightAlertSettingsRows` の注記）。
 ///
 /// **v2（2026-10-14・板 Settings）**: 節の見出しは真鍮の眉ラベル（`SettingsGroup`）。行の絵は外し、
 /// 先頭の Pro の行の Pro マークだけ残す（`ProSettingsLayout.markSide`）
@@ -19,41 +17,45 @@ struct ProSettingsSection: View {
 
     /// 自分のプロフィール（読めていなければ nil＝Pro かどうか分からない。案内は出さない）
     let profile: UserProfile?
+    /// プロフィールを読んでいる最中（行の場所に骨組みを置く。読み終えて行の中身が替わらない・2026-12-10）
+    var isLoading = false
 
     @EnvironmentObject private var store: StoreService
     @State private var showPaywall = false
     @State private var showManage = false
     @State private var showNameSide = false
 
-    private var isPro: Bool { profile?.isPro ?? false }
     /// Pro かどうか。プロフィールが読めていなければ nil（`ProStatusText.settingsAction` の注記）
     private var knownPro: Bool? { profile?.isPro }
     private var action: ProStatusText.SettingsAction { ProStatusText.settingsAction(isPro: knownPro) }
 
     var body: some View {
-        SettingsGroup("Pro") {
-            proRow
-            if let profile, let supporter = profile.supporterInfo {
+        SettingsGroup(SettingsOutline.Part.pro.title) {
+            if isLoading && profile == nil {
+                SettingsRowSkeleton(leadingMark: true)
                 JPCardDivider()
-                NavigationLink { SupporterCardView(profile: profile) } label: {
-                    JPRowLabel(title: L("サポーター証", "Supporter card"),
-                               detail: ProStatusText.supporterDetail(number: supporter.number))
-                }
-                .buttonStyle(JPRowButtonStyle())
-                .accessibilityIdentifier("settings.supporterCard")
+                SettingsRowSkeleton()
+            } else {
+                proRow
             }
-            if profile != nil {
+            if let profile {
                 JPCardDivider()
                 Button { showNameSide = true } label: {
-                    JPRowLabel(title: L("名前の横のバッジと Pro マーク", "Badge & Pro mark next to your name"),
-                               detail: profile.map { ProStatusText.nameSideDetail($0) })
+                    JPRowLabel(title: NameSideText.title, detail: ProStatusText.nameSideDetail(profile),
+                               value: ProStatusText.nameSideValue(profile))
                 }
                 .buttonStyle(JPRowButtonStyle())
                 .accessibilityIdentifier("settings.nameSide")
             }
-            // 4. 保存した旅（板 72e・2026-10-09）。Pro が切れても、保存した旅があれば出す（見る・消すは誰でも）
-            OfflineSavedSettingsRow(isPro: isPro)
-            LightAlertSettingsRows(profile: profile)  // 光と天気の知らせ（第3段階・2026-10-09）
+            if let profile, let supporter = profile.supporterInfo {
+                JPCardDivider()
+                NavigationLink { SupporterCardView(profile: profile) } label: {
+                    JPRowLabel(title: L("サポーター証", "Supporter card"),
+                               value: ProStatusText.supporterValue(number: supporter.number))
+                }
+                .buttonStyle(JPRowButtonStyle())
+                .accessibilityIdentifier("settings.supporterCard")
+            }
         }
         .task {
             // 値段・次の更新日を出すため（読めなければ板の値段のまま）

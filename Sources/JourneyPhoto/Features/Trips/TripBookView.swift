@@ -2,8 +2,12 @@ import SwiftUI
 
 /// 旅の一冊（板 03）。
 ///
-/// **表紙 → 数字 → ルート図 → 日ごとのページ**の順に、下へ流れる1本の読み物にする。
+/// **表紙 → 数字 → たどった場所 → 日ごとのページ → 終わりの所**の順に、下へ流れる1本の読み物にする。
 /// 写真を「並べる」のではなく「読ませる」——ここが一覧との違い。
+///
+/// 札 #859（2026-12-09 owner 承認・案の頁「今の一冊を、細部まで磨く」）: 上のバーは表紙の間は「戻る」だけ、数字はいつも3つ、
+/// たどった場所の下に1か所1行、日の区切りに枚数といまの日の表示、題の無い縦長の2枚並び、終わりの所（前と次の一冊）。
+/// 部品は端末の一冊と同じ（`TripBookParts`）、決まりと数は `TripBookReading`
 struct TripBookView: View {
 
     /// 開いたときの旅。**描くのは `book`**（消した写真を落としたもの）
@@ -39,25 +43,36 @@ struct TripBookView: View {
     @State private var cardOwner: String?
     /// 旅をストーリーに（`TravelStorySheet`）
     @State private var showStory = false
+    /// 一冊の中身（距離・数字・たどった場所・行）。一冊が替わったときだけ数える。**数え終えるまでは骨組み**
+    @State private var summary: TripBookReading.Summary?
 
     var body: some View {
         ScrollView {
             VStack(spacing: 0) {
                 cover
-                stats
+                // ほかの人の一冊は、表紙の下に持ち主（押すとプロフィール）
+                if !isMine, let owner = Self.owner(of: book) {
+                    TripBookOwnerRow(userId: owner.userId, name: owner.name)
+                }
+                TripBookFigureRow(figures: summary?.figures)
                     .padding(.horizontal, JPSpace.l)
                     .padding(.top, JPSpace.m)
-                route
-                    .padding(.horizontal, JPSpace.gutter)
-                    .padding(.top, JPSpace.xl)
+                if let stops = summary?.stops, !stops.isEmpty {
+                    TripBookRouteCard(stops: stops, routeLine: summary?.routeLine)
+                        .padding(.horizontal, JPSpace.gutter)
+                        .padding(.top, JPSpace.xl)
+                }
                 pages
+                TripBookColophon(note: TripBookReading.colophonNote(byUploadDate: TripStyle.groupedByUploadDate(book.photos)))
+                    .padding(.horizontal, JPSpace.gutter)
+                    .padding(.top, CGFloat(TripBook.daySpacing))
             }
             .padding(.bottom, JPSpace.emptyTop)
             // 横の払いは UIKit のパンで受ける（`TripDayFlipCatcher`）
             .tripDayFlipCatcher()
         }
-        // 日のページを左右でめくる（札 #714・`TripDayFlip`）。行の id は `TripBook.pageRows` の見出しの id
-        .modifier(TripDayFlip(dayIDs: TripBook.days(of: book).map { TripBookPageFlip.headerID(day: $0.number) }))
+        // 日のページを左右でめくる（札 #714・`TripDayFlip`）。行の id は `TripBook.pageRows` の見出しの id（`TripBookReading.summary`）
+        .modifier(TripDayFlip(dayIDs: summary?.dayIDs ?? []))
         .webScreen()
         // **共有は下端の白い全幅「この一冊を送る」に一本化**（v2 の板 TripBookShare の C-1・2026-10-14）。
         // 右上の印は探しにくく、何を配るのか分からなかった。写真のある画面なので主ボタンは白
@@ -68,6 +83,9 @@ struct TripBookView: View {
                     shareButton
                     storyButton
                 }
+                // 一冊を数え終えるまでは薄くして押せない（札 #859・案の頁「読み込み中」）
+                .opacity(summary == nil ? 0.35 : 1)
+                .allowsHitTesting(summary != nil)
                 .jpBottomBar()
             }
         }
@@ -95,8 +113,17 @@ struct TripBookView: View {
             frontSettle = nil
             front.disappear()
         }
+        // 題は戻る文字と読み上げのために持つ。上のバーに出すのは、表紙の題が上に届いてから（`TripBookChrome`）
         .navigationTitle(TripBook.title(of: book))
         .navigationBarTitleDisplayMode(.inline)
+        .modifier(TripBookChrome(title: TripBook.title(of: book), pills: summary?.pills ?? [:]))
+        // 一冊（写真の並び）が替わったときだけ数える（消した写真を落としたときも）
+        // **数えるのは画面の処理の外**（`TripBookReading.offMain`）。id が替わったら前の計算は取り消して捨てる
+        .task(id: book.photos.map(\.id)) {
+            let trip = book
+            guard let made = await TripBookReading.offMain({ TripBookReading.summary(of: trip) }) else { return }
+            summary = made
+        }
         // 開いたときに1回だけ作っておく（押してから待たせない）。同じ旅なら同じファイルを上書き。
         // **表紙・枚数が変わったら作り直す**（表紙はいいねの数で選ぶので、写真が同じでも替わる）
         // **人が替わったら作り直す**（サインアウトしても この画面は残る。前の人の画像を指したままにしない）
@@ -150,7 +177,7 @@ struct TripBookView: View {
     private var storySource: TravelStory.Source? {
         let last = book.photos.last(where: CollectionScreen.isShareable)
         let name = last?.displayName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return TravelStory.source(of: book, name: name, distance: distance)
+        return TravelStory.source(of: book, name: name, distance: summary?.distance)
     }
 
     private var shareLabel: some View {
@@ -170,7 +197,8 @@ struct TripBookView: View {
             cover = await TripBookCardRenderer.coverData(url)
         }
         guard !Task.isCancelled else { return nil }
-        let lines = TripBookCard.lines(of: book, distance: distance)
+        let lines = TripBookCard.lines(of: book, distance: summary?.distance
+            ?? TravelDistance.countableTotal(of: book.photos, timeZone: book.timeZone))
         let focal = book.cover?.focalPoint
         let data = await Task.detached(priority: .utility) {
             TripBookCardRenderer.render(lines, cover: cover, focal: focal)
@@ -183,195 +211,21 @@ struct TripBookView: View {
 
     // MARK: - 表紙
 
-    /// 小見出し → 題 → 期間の範囲（板 03・v2 の板 TripBook: 表紙は 390 幅で 520 の 3:4・題は Display）
+    /// 眉 → 題 → 期間の範囲（板 03・v2 の板 TripBook: 表紙は 390 幅で 520 の 3:4・題は Display）。形は `TripBookCover`
     private var cover: some View {
-        ZStack(alignment: .bottomLeading) {
+        // 題が期間（撮影地の無い旅）なら期間を重ねない（`TripStyle.coverDateLine`）
+        TripBookCover(title: TripBook.title(of: book), dateLine: TripStyle.coverDateLine(book)) {
             if let cover = book.cover {
-                Color.clear
-                    .aspectRatio(3.0 / 4.0, contentMode: .fit)
-                    .overlay {
-                        // 縮めて読む部品には替えない（2026-10-31 判断・札 #429）。表紙（画面の幅 × 3:4）を覆うには
-                        // 元の画像とほぼ同じ画素が要り縮まない。同じ大きさの写真の詳細で替えた回は、メモリが減らず
-                        // 閉じた後に増えた（`PhotoDetailView.heroImage` の注記）
-                        // 頁が広がっている間は棚で読んでおいた表紙を描き、大きな写真は開き切ってから（2026-11-24・`TripBookCoverPhoto`）
-                        TripBookCoverPhoto(cover: cover, quick: BookCoverCache.image(posted: book))
-                    }
-                    .clipped()
+                // 縮めて読む部品には替えない（2026-10-31 判断・札 #429）。表紙（画面の幅 × 3:4）を覆うには
+                // 元の画像とほぼ同じ画素が要り縮まない。同じ大きさの写真の詳細で替えた回は、メモリが減らず
+                // 閉じた後に増えた（`PhotoDetailView.heroImage` の注記）
+                // 頁が広がっている間は棚で読んでおいた表紙を描き、大きな写真は開き切ってから（2026-11-24・`TripBookCoverPhoto`）
+                TripBookCoverPhoto(cover: cover, quick: BookCoverCache.image(posted: book))
             }
-            // **下だけ暗くする。** 全面に膜を掛けると写真が濁る。下端は地の黒に
-            // つなげて、表紙から数字の枠へ切れ目なく流す（板 03）
-            LinearGradient(
-                colors: [Color.black.opacity(0), Color.black],
-                startPoint: .center, endPoint: .bottom
-            )
-            .accessibilityHidden(true)
-            // 上も少し暗く（板: 黒 50% → 140pt で 0）。上のバーの戻るを、明るい空の写真の上で読ませる
-            VStack(spacing: 0) {
-                LinearGradient(colors: [Color.black.opacity(TripStyle.bookTopShade), Color.black.opacity(0)],
-                               startPoint: .top, endPoint: .bottom)
-                    .frame(height: TripStyle.bookTopShadeHeight)
-                Spacer(minLength: 0)
-            }
-            .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 6) {
-                // 眉ラベル。**写真の上なので白**（板は真鍮だが、真鍮は夕日の
-                // 写真の上で読めなくなる・`BrandPalette` の規則）
-                Text(eyebrow: L("旅の一冊\u{2002}自動でまとまった旅", "TRIP BOOK\u{2002}Put together for you"))
-                    .jpEyebrow()
-                    .foregroundStyle(Color.white.opacity(0.88))
-                    // 読み上げは「旅の一冊」（「トリップブック」と英語で読ませない）
-                    .accessibilityLabel(L("旅の一冊\u{2002}自動でまとまった旅", "Trip book\u{2002}Put together for you"))
-                // v2: 字の段の Display（32・`JPTypeScale.display` が「旅の一冊の表紙」）。板の絵は 36
-                Text(TripBook.title(of: book))
-                    .font(JPFont.photoTitle)
-                    .foregroundStyle(WebTheme.foreground)
-                    .shadow(color: Color.black.opacity(0.5), radius: 7, y: 2)
-                // 題が期間（撮影地の無い旅）なら期間を重ねない（`TripStyle.coverDateLine`）
-                Text(TripStyle.coverDateLine(book))
-                    .font(JPFont.mono(13, relativeTo: .footnote))
-                    .foregroundStyle(WebTheme.muted)
-                // 撮影日の無い写真だけの旅（投稿した日でまとめた）。写真の上なので白の札
-                if TripStyle.groupedByUploadDate(book.photos) {
-                    UploadDateChip(onPhoto: true)
-                }
-            }
-            .padding(.horizontal, JPSpace.l)
-            .padding(.bottom, 18)
-        }
-    }
-
-    // MARK: - 数字
-
-    /// 枚・撮影地・移動（直線）の3つの数（板 03）。距離は**写真の座標を直線で
-    /// つないだ合計**で、道のりではない（`TravelDistance`）。だから札は「直線」。
-    ///
-    /// **v2（2026-10-14・板 TripBook）**: 升の枠をやめ、大きな数字（`JPFont.figureLarge`・数の段と同じ semibold）と
-    /// 12 の灰の札を3列に並べる
-    private var stats: some View {
-        HStack(alignment: .top, spacing: JPSpace.xs) {
-            statCell("\(book.photos.count)", unit: nil, label: L("枚", "Photos"))
-            statCell("\(TripBook.placeCount(of: book.photos))", unit: nil, label: L("撮影地", "Places"))
-            // 「0 km」「—」だけの欄は出さない（`TripBook.showsDistance`・2026-10-21）
-            if TripBook.showsDistance(distance) {
-                statCell(TripBook.distanceText(distance), unit: "km",
-                         label: L("移動（直線）", "Distance (straight)"))
-            } else {
-                // 列の幅は3等分のまま（枚・撮影地の位置を動かさない）
-                Color.clear.frame(maxWidth: .infinity, maxHeight: 0).accessibilityHidden(true)
-            }
-        }
-        // 3つを1つの要素に（読み上げは「12 枚、3 撮影地、…」と続けて読む）。
-        // スクリーンショットの `31-旅の足取り` がルート図の無い旅で代わりに探す
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("trips.stats")
-    }
-
-    /// 数1つ（板 TripBook の `.fig`: 28 の細い数字 → 12 の text-3）
-    private func statCell(_ value: String, unit: String?, label: String) -> some View {
-        VStack(alignment: .leading, spacing: JPSpace.xxs) {
-            HStack(alignment: .firstTextBaseline, spacing: 3) {
-                Text(value)
-                    .font(JPFont.figureLarge)
-                    .foregroundStyle(WebTheme.text)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                if let unit {
-                    Text(unit)
-                        .font(JPFont.mono(13, relativeTo: .footnote))
-                        .foregroundStyle(WebTheme.text3)
-                }
-            }
-            Text(label)
-                .font(JPFont.caption)
-                .foregroundStyle(WebTheme.text3)
-                .lineLimit(1)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    // MARK: - ルート図
-
-    /// 点線でつないだ足取り（板 03 の「たどった場所」）。
-    /// **2か所以上のときだけ**出す（`TripBook.routeStops`）
-    @ViewBuilder
-    private var route: some View {
-        let stops = TripBook.sampledStops(TripBook.routeStops(of: book))
-        if !stops.isEmpty {
-            VStack(alignment: .leading, spacing: 10) {
-                // v2: 真鍮の眉と右へ消える線（板 TripBook）
-                JPEyebrowLine(L("たどった場所", "Where you went"))
-                // 「ROUTE」の行は図の上に別の行として置く（図の中に重ねると、
-                // 大きな字で上の札とぶつかる）
-                VStack(alignment: .leading, spacing: 0) {
-                    Text("ROUTE\u{2002}\(TripBook.distanceText(distance))\(distance == nil ? "" : " km")")
-                        .font(JPFont.meta)
-                        .tracking(1.5)
-                        .foregroundStyle(WebTheme.text3)
-                        .padding(.horizontal, 14)
-                        .padding(.top, 8)
-                    GeometryReader { proxy in
-                        routeDrawing(stops, width: proxy.size.width)
-                    }
-                    .frame(height: TripRouteLayout.height(labelHeight: routeLabelHeight))
-                }
-                .jpCardFace(fill: Self.cellColor)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(Self.routeSpokenLabel(stops))
-                // スクリーンショットの `31-旅の足取り` がここまで送って撮る
-                .accessibilityIdentifier("trips.route")
-            }
-        }
-    }
-
-    /// 札1行の高さ。字の大きさの設定に合わせて伸びる（札の字と同じ `.caption` に追従）
-    @ScaledMetric(relativeTo: .caption) private var routeLabelLine: CGFloat = 16
-    /// 札は2行（DAY n／地名）
-    private var routeLabelHeight: CGFloat { routeLabelLine * 2 }
-
-    /// 置き方は `TripRouteLayout`（はみ出さない・同じ側で重ねない・高さは札から決める）
-    private func routeDrawing(_ stops: [TripBook.RouteStop], width: CGFloat) -> some View {
-        let layout = TripRouteLayout.layout(count: stops.count, width: width, labelHeight: routeLabelHeight)
-        let points = layout.points
-        let line = Path { path in
-            guard let first = points.first else { return }
-            path.move(to: first)
-            for index in points.indices.dropFirst() {
-                let from = points[index - 1], to = points[index]
-                let half = (to.x - from.x) / 2
-                path.addCurve(to: to,
-                              control1: CGPoint(x: from.x + half, y: from.y),
-                              control2: CGPoint(x: to.x - half, y: to.y))
-            }
-        }
-        return ZStack(alignment: .topLeading) {
-            // v2: 真鍮の細い実線（板 TripBook。v1 の淡い帯と点線をやめた）
-            line.stroke(WebTheme.accent, style: StrokeStyle(lineWidth: TripStyle.routeLineWidth,
-                                                            lineCap: .round, lineJoin: .round))
-            ForEach(Array(stops.enumerated()), id: \.offset) { index, stop in
-                let point = points[index]
-                let label = layout.labels[index]
-                let isLast = index == stops.count - 1
-                // 番号の丸（板 TripBook: 黒に真鍮の線と数字。終点だけ真鍮の塗りに墨の数字＝どこで旅が終わったか）
-                Text("\(index + 1)")
-                    .font(JPFont.number(JPTypeScale.caption, weight: .bold))
-                    .foregroundStyle(isLast ? WebTheme.accentText : WebTheme.accent)
-                    .frame(width: TripStyle.routeDot, height: TripStyle.routeDot)
-                    .background(isLast ? WebTheme.accent : Color.black, in: Circle())
-                    .overlay(Circle().strokeBorder(WebTheme.accent, lineWidth: TripStyle.stopNumberStroke))
-                    .position(x: point.x, y: point.y)
-                // 低い点は下に、高い点は上に札を出す（線と重ねない）。
-                // 2行にして地名に札の幅を丸ごと使う（1行に「DAY n · 」と並べると地名がほぼ切れた）
-                VStack(spacing: 0) {
-                    Text(L("\(stop.day)日目", "DAY \(stop.day)"))
-                        .font(JPFont.meta)
-                    // 画面に出す形（`LocationMatch.display`）。同じ日かどうかの比べは元の文字のまま
-                    Text(LocationMatch.display(stop.place))
-                        .font(JPFont.caption)
-                }
-                .foregroundStyle(WebTheme.text3)
-                .lineLimit(1)
-                .frame(width: label.width, height: routeLabelHeight)
-                .position(x: label.centerX, y: label.centerY)
+        } badge: {
+            // 撮影日の無い写真だけの旅（投稿した日でまとめた）。写真の上なので白の札
+            if TripStyle.groupedByUploadDate(book.photos) {
+                UploadDateChip(onPhoto: true)
             }
         }
     }
@@ -380,37 +234,45 @@ struct TripBookView: View {
 
     /// **日ごとの段に、写真を1枚ずつ大きく。** 一覧の格子と同じ見せ方にすると、
     /// 「一冊」にならない（板 03 は小さく3枚並べるが、ここは意図して変えない）。
-    /// 段の頭は板と同じ DAY n／MM.dd
+    /// 題も文も無い縦長の写真が続く所だけ2枚を横に並べる（続けて1段まで・`TripBookReading.slots`・札 #859）
     ///
     /// **`LazyVStack` に平らに並べる（2026-10-02）。** 入れ子の `VStack` だと開いた瞬間に全ページの
-    /// 元画像（`detailImageURL`）を読んでいた。間は行ごとの上の余白で前と同じ（`TripBook.pageRows`）
+    /// 元画像（`detailImageURL`）を読んでいた。間は行ごとの上の余白（`TripBook.pageRows`）
     private var pages: some View {
         LazyVStack(alignment: .leading, spacing: 0) {
-            ForEach(TripBook.pageRows(of: TripBook.days(of: book))) { row in
-                Group {
-                    switch row.kind {
-                    case .header(let day):
-                        dayHeader(day)
-                    case .page(let photo, let dayPlace):
-                        page(photo, dayPlace: dayPlace)
+            if let rows = summary?.rows {
+                ForEach(rows) { row in
+                    Group {
+                        switch row.kind {
+                        case .header(let day):
+                            dayHeader(day)
+                        case .page(let photo, let dayPlace):
+                            page(photo, dayPlace: dayPlace)
+                        case .pair(let left, let right):
+                            // 2枚並びの写真の下は撮影時刻だけ（題・文・曲・その日と違う撮影地のある写真は並べない）
+                            TripBookPairRow(leftTime: TripStyle.pageTime(left), rightTime: TripStyle.pageTime(right)) {
+                                pairImage(left)
+                            } right: {
+                                pairImage(right)
+                            }
+                        }
                     }
+                    .padding(.top, row.topSpacing)
+                    .padding(.bottom, row.bottomSpacing)
                 }
-                .padding(.top, row.topSpacing)
+            } else {
+                TripBookPageSkeleton(showsPlace: true)
             }
         }
         .padding(.horizontal, JPSpace.gutter)
-        .padding(.top, JPSpace.section)
+        // 1日目の見出しの行は中に `headerLead` を持つので、その分を引く（見出しの位置は前と同じ）
+        .padding(.top, JPSpace.section - CGFloat(TripBook.headerLead))
     }
 
-    /// 日の見出し（v2 の板 TripBook: 真鍮の眉「1日目　09.12」と右へ消える線 → 明朝 22 の地名。英語の表示は「DAY 1」）。
-    /// 形は共通の節の見出し（`JPSectionHeading`・2026-10-14 判断）。地名が無い日は眉だけ
+    /// 日の見出し（眉と右の枚数 → 明朝の地名・`TripBookDayHeading`）。地名は画面に出す形（`LocationMatch.display`）
     private func dayHeader(_ day: TripBook.Day) -> some View {
-        JPSectionHeading(eyebrow: L("\(day.number)日目", "DAY \(day.number)") + "\u{2002}\(TripBook.monthDay(day.date))",
-                         spoken: Self.spokenDayHeader(day.number, monthDay: TripBook.monthDay(day.date)),
-                         title: day.place.isEmpty ? nil : LocationMatch.display(day.place))
-            .padding(.bottom, JPSpace.s)
-            .tripDayHeader(id: TripBookPageFlip.headerID(day: day.number))
-            .accessibilityIdentifier("trips.day.\(day.number)")
+        TripBookDayHeading(number: day.number, monthDay: TripBook.monthDay(day.date), place: day.place,
+                           count: day.photos.count, flipID: TripBookPageFlip.headerID(day: day.number))
     }
 
     /// ページの写真。**寸法が分かれば、読み込む前に縦横比で枠を取る**（2026-10-02）——
@@ -428,53 +290,72 @@ struct TripBookView: View {
         }
     }
 
+    /// 2枚並びの1枚（3:4 の枠を覆う・縮めて読む）。押すと写真の詳細
+    private func pairImage(_ photo: Photo) -> some View {
+        photoLink(photo) {
+            DownsampledRemoteImage(url: photo.detailImageURL, contentMode: .fill, alignment: photo.gridAlignment)
+        }
+    }
+
+    /// 写真の詳細へ。旅の一冊の写真は持ち主の写真だけ（`TripBook.shelfTrips`）。
+    /// 投稿直後の写真は個別ページがまだ無い（`PhotoLink`）ので、公開一覧に載っているかで決める（`isPublic`）
+    private func photoLink<Label: View>(_ photo: Photo, @ViewBuilder label: () -> Label) -> some View {
+        NavigationLink {
+            PhotoDetailView(photo: photo, fromPublicFeed: isPublic(photo), context: book.photos)
+        } label: {
+            label()
+                // 絵だけのリンク。写真の題（無ければ撮影地）を読み上げる
+                .accessibilityElement(children: .ignore)
+                .accessibilityAddTraits(.isImage)
+                .accessibilityLabel(photo.accessibilityText)
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// 1枚を大きく。写真のすぐ下に、題・本文1行・時刻・撮影地・曲の行（札 #859）
     private func page(_ photo: Photo, dayPlace: String) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            NavigationLink {
-                // 旅の一冊は自分の写真だけ（`TripBook.shelfTrips(from: myPhotos)`）。
-                // 投稿直後の写真は個別ページがまだ無い（`PhotoLink`）ので、公開一覧に
-                // 載っているかで決める（`isPublic`）
-                PhotoDetailView(photo: photo, fromPublicFeed: isPublic(photo), context: book.photos)
-            } label: {
+            photoLink(photo) {
                 pageImage(photo)
                     .frame(maxWidth: .infinity)
                     .clipShape(RoundedRectangle(cornerRadius: JPRadius.m))
-                    // 絵だけのリンク。写真の題（無ければ撮影地）を読み上げる
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityAddTraits(.isImage)
-                    .accessibilityLabel(photo.accessibilityText)
             }
-            .buttonStyle(.plain)
             // 写真は文字の端より左右 8 ずつ広げる（板 TripBook の margin 0 -8・写真が主役）
             .padding(.horizontal, -JPSpace.xs)
 
-            if !photo.displayTitle.isEmpty {
-                Text(photo.displayTitle)
-                    .font(JPFont.rowTitle)
-                    .foregroundStyle(WebTheme.foreground)
-            }
-            if let first = photo.paragraphs.first {
-                Text(first)
-                    .font(JPFont.body)
-                    .lineSpacing(5)
-                    .foregroundStyle(WebTheme.text2)
-            }
-            // 撮影時刻と設定（板「07:12 · 24mm · f/8」・等幅）
-            if let meta = TripStyle.pageMeta(photo) {
-                Text(meta)
-                    .font(JPFont.meta)
-                    .foregroundStyle(WebTheme.text3)
-            }
-            // 撮影地は**段の頭と違うときだけ**（同じ地名を毎枚くり返さない）
-            if let place = photo.location?.trimmingCharacters(in: .whitespacesAndNewlines),
-               !place.isEmpty, place != dayPlace {
-                Text(LocationMatch.display(place))
-                    .font(JPFont.caption)
-                    .foregroundStyle(WebTheme.text3)
-            }
-            // その日に聴いていた曲（付けてあれば）
-            if let song = photo.song {
-                SongRow(song: song)
+            if Self.hasCaption(photo, dayPlace: dayPlace) {
+                VStack(alignment: .leading, spacing: JPSpace.xxs) {
+                    if !photo.displayTitle.isEmpty {
+                        Text(photo.displayTitle)
+                            .font(JPFont.rowTitle)
+                            .foregroundStyle(WebTheme.foreground)
+                    }
+                    // 本文は1行（続きは写真の詳細で読む）
+                    if let first = photo.paragraphs.first {
+                        Text(first)
+                            .font(JPFont.body)
+                            .foregroundStyle(WebTheme.text2)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                    }
+                    // 撮影時刻と設定（板「07:12 24mm f/8」・等幅）
+                    if let meta = TripStyle.pageMeta(photo) {
+                        Text(meta)
+                            .font(JPFont.meta)
+                            .foregroundStyle(WebTheme.text3)
+                    }
+                    // 撮影地は**段の頭と違うときだけ**（同じ地名を毎枚くり返さない）
+                    if let place = TripBookReading.extraPlace(photo, dayPlace: dayPlace) {
+                        Text(LocationMatch.display(place))
+                            .font(JPFont.caption)
+                            .foregroundStyle(WebTheme.text3)
+                    }
+                    // その日に聴いていた曲（付けてあれば）
+                    if let song = photo.song {
+                        SongRow(song: song)
+                            .padding(.top, 2)
+                    }
+                }
             }
         }
     }
@@ -501,27 +382,19 @@ struct TripBookView: View {
                              groupId: trip.groupId, isPrivate: trip.isPrivate)
     }
 
-    /// 移動（直線）。数えられなければ nil（枠には「—」）
-    private var distance: Double? { TravelDistance.countableTotal(of: book.photos, timeZone: book.timeZone) }
-
-    /// ルート図の地（v2 の板 TripBook の `#0B0C0E`）
-    private static let cellColor = Color(red: Double((TripStyle.routeGround >> 16) & 0xFF) / 255,
-                                         green: Double((TripStyle.routeGround >> 8) & 0xFF) / 255,
-                                         blue: Double(TripStyle.routeGround & 0xFF) / 255)
-
-    /// 読み上げの「何日目」。**見た目の「DAY n」をそのまま読ませない**
-    /// ——日本語の読み上げでは「ディーエーワイ」「デイ」になり、何の数か伝わらない
-    nonisolated static func spokenDay(_ number: Int) -> String {
-        L("\(number)日目", "Day \(number)")
+    /// 写真の下に字を置くか（題・本文・撮影情報・段の頭と違う撮影地・曲のどれかがある）
+    nonisolated static func hasCaption(_ photo: Photo, dayPlace: String) -> Bool {
+        !photo.displayTitle.isEmpty || !photo.paragraphs.isEmpty || TripStyle.pageMeta(photo) != nil
+            || TripBookReading.extraPlace(photo, dayPlace: dayPlace) != nil || photo.song != nil
     }
 
-    /// 日の見出しの読み上げ（「1日目 · 09.12」）。眉の英字「DAY」を読ませない
-    nonisolated static func spokenDayHeader(_ number: Int, monthDay: String) -> String {
-        "\(spokenDay(number))" + L("、", ", ") + "\(monthDay)"
-    }
-
-    /// ルート図の読み上げ（「1日目 金沢、2日目 富山」）
-    nonisolated static func routeSpokenLabel(_ stops: [TripBook.RouteStop]) -> String {
-        stops.map { "\(spokenDay($0.day)) \($0.place)" }.joined(separator: L("、", ", "))
+    /// ほかの人の一冊の持ち主（表紙の下の行）。写真の持ち主の id と、写真に添えられた名前（無ければ「ユーザー」）。
+    /// 持ち主の分からない一冊は nil（行を出さない）
+    nonisolated static func owner(of trip: TripBook.Trip) -> (userId: String, name: String)? {
+        guard let userId = trip.photos.lazy.compactMap({ $0.userId ?? $0.uploadedBy }).first(where: { !$0.isEmpty }) else {
+            return nil
+        }
+        let named = trip.photos.first { !($0.displayName ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        return (userId, AuthorName.shown(profile: nil, photoDisplayName: named?.displayName))
     }
 }

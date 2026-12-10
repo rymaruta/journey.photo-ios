@@ -437,7 +437,8 @@ struct UploadView: View {
                                      replacesOther: false,
                                      restored: model.restoredDraft,
                                      unsure: model.hasUnsureDraftPhotos,
-                                     draftCount: draftCount)
+                                     draftCount: draftCount,
+                                     onlyUnreadable: model.hasOnlyUnreadable)
     }
 
     /// 閉じるときの選び方（`UploadDraftRules.closeChoice`・#400）
@@ -950,11 +951,15 @@ struct UploadView: View {
                     inspiredCard
                     rowsCard
                     tagsAndCategory
-                    // 板: 本文の最後に注記（板は 11px だが、本文系の最小は 12pt）
-                    Text(L("撮影情報（EXIF）は端末で取り除いてから送ります。撮影地の座標は約1kmに丸めて保存します。", "Photo metadata (EXIF) is removed on your device before upload. Coordinates are rounded to about 1 km."))
-                        .font(.caption)
-                        .foregroundStyle(WebTheme.text3)
-                        .padding(.horizontal, 4)
+                    // 板: 本文の最後に注記（板は 11px だが、本文系の最小は 12pt）。
+                    // 2026-12-10 判断（長い説明の移し先）: 細かい点はポリシーの3節へ移し、「くわしく ›」を置く
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(UploadDetails.metadataNote)
+                            .font(.caption)
+                            .foregroundStyle(WebTheme.text3)
+                        MoreInfoLink(.privacyLocation)
+                    }
+                    .padding(.horizontal, 4)
                 }
                 .padding(16)
             }
@@ -2105,6 +2110,13 @@ struct UploadView: View {
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("upload.retryUnreadable")
+            // 読み直しても読めない写真（写真へのアクセスを許していない・消された）を外す口（2026-12-06・札 #793）。
+            // 無いと、知らせと「もう一度読み込む」が消えず、下書きにも残り続けた
+            Button { model.dropUnreadable() } label: {
+                Text(L("読み込めなかった写真を外す", "Remove photos that didn't load")).jpPillButton(.outline)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("upload.dropUnreadable")
         }
         if model.isWorking && model.items.count > 1 {
             // **やめられるようにする。** いま上げている1枚は最後まで通す

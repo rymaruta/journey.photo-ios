@@ -29,7 +29,7 @@ on:
   workflow_dispatch:
     inputs:
       full_ui:
-        description: '全画面UIテストを実行（通常PRはスモークのみ）'
+        description: '全画面UIテストを実行（原因の分からない不具合を調べる時だけ。PR は関連テストを10分の枠で）'
         type: boolean
         default: false
 
@@ -217,7 +217,7 @@ jobs:
 
   # 🔴 **同じ中身を Mac で2度テストしない**（2026-10-09 owner「同じテスト2度としないように」）。
   # `/mac-check`（TestFlight の `submit=false`）で PR の先頭のコミットをもう Mac で
-  # テストし通っていれば、下の Xcode の段（30分前後）は飛ばす。
+  # テストし通っていれば、下の Mac の job（流すテストを決める・組む・単体・UI）は飛ばす。
   #
   # **飛ばすのは、次の全部が揃ったときだけ。** 1つでも欠ければ・読めなければ回す:
   #  - PR の回である（手で流した回は必ず回す）
@@ -229,7 +229,7 @@ jobs:
   #    この印が skipped なので数えない＝ここで全部を回す。印の無い前の作りの回は数えない
   #    （その PR は Mac をもう一度回すだけ。数える名前を増やすほど穴の入り口が増える）
   #
-  # Linux で API を2〜3回読むだけなので数秒。飛ばしたときも Xcode の段は「skipped」に
+  # Linux で API を2〜3回読むだけなので数秒。飛ばしたときも Mac の job は「skipped」に
   # なり、必須のチェックにしていても通った扱いになる
   tested:
     name: 同じコミットが Mac でテスト済みかを見る
@@ -292,126 +292,80 @@ jobs:
           fi
           echo "skip=${skip}" >> "$GITHUB_OUTPUT"
 
-  # 本物の Xcode でコンパイル → 単体テスト → UI テスト（起動・全タブ・画面の絵）
+  # 本物の Xcode でコンパイル → 単体テスト → UI テスト（起動の見張り・変えた画面）
+  #
+  # 🔴 **目標は押してから結果まで30分**（札 #848。CLAUDE.md「Mac のテストは毎回30分以内」。上限は下の見込みの注記）。形:
+  #
+  #   流すテストを決める（Linux・数秒。単体の対象と UI の一覧を決め、一覧を成果物 ui-plan に置く）
+  #     ├─ 組む・単体テスト（Mac 1台）: 組む → 品を成果物 test-products に置く → シミュレーターを起こす → そのまま単体
+  #     └─ UI テスト（Mac 1台）: 同時に起こし、シミュレーターを起こして、品が置かれるのを待って落とす → UI
+  #
+  # 2026-12-07 の初めの形（PR #853）は、組む台・単体の台・UI の台の3つで、単体の台は組む台が終わってから動いた。
+  # その回（run 47753255043）は通しで約38分: 待ち 1.7 分＋組む台 12.4 分＋単体の台 24.1 分。単体の台の内訳は
+  # 品を落としてほどく 5.6 分（落とすのは 2.3〜5.3 分・2026-12-06〜07 の 8 回）、温め 1 分、テストの頭の通知の窓口の最初の1回 3.5 分
+  # （同じ 8 回で 0.01〜6.4 分）、テスト 10 分、終わってから結果を書く 1.4 分、まとめ 0.6 分。
+  # 落とすのと通知の待ちの2つを無くした（単体は品を組んだ台で流す・単体テストは通知の窓口に触らない `Tools/xcode-test.sh`）。
+  # 見込み: 組む・単体テストの台 27〜32 分（組んで置くまで 12〜13 分＋シミュレーターの初めての起動 2.5〜3.7 分＋単体 12〜16 分）、
+  # 通しで 28〜34 分。初めての起動の秒は温めの記録（run 1889・2104・2120 の 138〜221 秒）で、組む段と重ねないので、ここはそのまま足し算になる。
+  # 🔴 **目標は押してから結果まで30分。実測は 28〜34 分の見込みで、上限 40 分は時間切れで赤にしないための余白（2026-12-07 判断）。30 分に収めるには、静的な検査を待たずに組み始めるなどの owner の判断が要る**
+  # UI の台は組む台の品を待つので、終わるのは単体より先（品が置かれてから、落とす 2.3〜5.3 分＋起こす・温める＋UI 10 分前後）
+  #
+  # **Mac は2台**（初めから2台。前の形は、組む間は1台・そのあと2台）。Mac は同時5台までで、TestFlight に上げる回（submit）は
+  # `build` の1台なので、PR の検証が2本重なっても 2＋2＋1＝5 台に収まる。台数を増やさず（単体を2台に分けると3台）、
+  # Mac を使う分数も前とほぼ同じ（前 約47分＝12＋24＋11、今 約49分＝組む・単体 27＋UI 22。UI の台が品を待つ分が増え、単体の台の
+  # 起こす・落とす・通知の待ちが減る）。TestFlight の全部の回（分けた組・多いとき4台）と重なると、あとから来た方が順番待ちになる
+  #
   # **待つのは静的な検査だけ。** Linux の単体テストは、Linux の通信部品
   # （swift-corelibs-foundation）の弱点で、まれに落ちる・止まるテストがある
   # （終わった通信の取り消しで `TaskRegistry` が落ちる。iOS には無い）。それで
   # 本物の Xcode の段まで止めると、いちばん欲しい結果が得られない
-  xcode:
-    name: Xcode のビルドとテスト（シミュレータ）
-    needs: [checks, tested, scope]
-    # `tested` は PR 以外では飛ぶ（skipped）。`!cancelled()` で、そのときも Xcode の段は回す
-    if: ${{ !cancelled() && needs.checks.result == 'success' && needs.tested.outputs.skip != 'true' && (github.event_name != 'pull_request' || needs.scope.outputs.app_changed != 'false') && (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}
-    # 2026-11-19（#647）: macos-15 → xcode-27。TestFlight の回と同じ台・同じ Xcode で確かめる（理由は ios-testflight.yml の `build` の job）
-    runs-on: xcode-27
-    # 依存（Amplify → aws-sdk-swift → smithy-swift）を控えなしで組むと50分を超える
-    # （ios-testflight.yml の run #8）。控えが当たれば短い。
-    # 画面の試験だけで 75 分まで伸び、90 分だと成功の直後に切れる（2026-10-20・#321）
-    # 2026-10-22: 試験が増え、Mac が同時に3本走る日は画面の試験だけで 104 分を超え、120 分で
-    # 打ち切られた（#370 の run 39790228542・落ちた試験は無い）。公開リポジトリなので分数は無料
-    # 2026-11-06: UI テストを全件流す回（関連テストを特定できない変更）が上限に近づいた。
-    # #490 約 120 分・#491 約 123 分・#492 約 150 分、#493 は 160 分を超えて打ち切られた（UI テストの段・落ちた試験は無い）。
-    # 160 → 240（GitHub の hosted runner の上限は 360 分）。**時間稼ぎ**——全件の回は増える一方なので、
-    # 近いうちに分ける（TestFlight の全件の回の「先に流す分＋分けた組」と同じ方式）必要がある。
-    # 関連テストに絞れる変更は 1 時間前後（#493 は 14 本に絞って 51 分）
-    timeout-minutes: 240
+  plan:
+    name: 流すテストを決める
+    needs: [tested, scope]
+    # `tested` は PR 以外では飛ぶ（skipped）。`!cancelled()` で、そのときも回す
+    if: ${{ !cancelled() && needs.tested.outputs.skip != 'true' && (github.event_name != 'pull_request' || needs.scope.outputs.app_changed != 'false') && (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      unit: ${{ steps.unit.outputs.only }}
+      build-minutes: ${{ steps.limit.outputs.minutes }}
+      ui-minutes: ${{ steps.limit.outputs.ui-minutes }}
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
-      # TestFlight と同じ選び方（名前から版を読み、いちばん新しい Xcode）。
-      # 理由は ios-testflight.yml の「Xcode を選ぶ」
-      - name: Xcode を選ぶ
-        run: |
-          set +e
-          ver="$(ls -d /Applications/Xcode_*.app 2>/dev/null \
-                 | sed 's#.*/Xcode_##; s#\.app$##' \
-                 | grep -E '^[0-9]+(\.[0-9]+)*$' \
-                 | sort -V | tail -1)"
-          if [ -n "$ver" ] && [ -d "/Applications/Xcode_$ver.app/Contents/Developer" ]; then
-            echo "DEVELOPER_DIR=/Applications/Xcode_$ver.app/Contents/Developer" >> "$GITHUB_ENV"
-            echo "選んだ Xcode: $ver"
-            echo "### Xcode $ver" >> "$GITHUB_STEP_SUMMARY"
-            export DEVELOPER_DIR="/Applications/Xcode_$ver.app/Contents/Developer"
-          else
-            echo "::warning::版の読める Xcode が見つかりません。既定のまま進みます"
-          fi
-          # Swift の版が Linux の段（Tools/toolchain.env）と同じかを見る。違えば警告だけ（2026-11-25）
-          bash Tools/toolchain.sh check-swift
-
-      - name: Xcode の版を読む
-        run: echo "XCODE_BUILD=$(xcodebuild -version | tr '\n' '-' | tr -d ' ')" >> "$GITHUB_ENV"
-
-      # 🔴 **控えの鍵はここで1回だけ決める**（2026-10-17）。main の上げる回は、あとの「ビルド番号を決める」が
-      # project.yml を書き換えるので、書く段で `hashFiles('project.yml')` を計算すると戻す段と鍵がずれる
-      - name: 控えの鍵を決める
-        run: echo "CACHE_KEY=xcode-deps-${{ runner.os }}-${{ env.XCODE_BUILD }}-${{ hashFiles('project.yml', 'Package.swift') }}" >> "$GITHUB_ENV"
-
-      # **読むだけ**（2026-10-17 判断）。PR の回の控えは `refs/pull/<番号>/merge` に区切られ、
-      # ほかの枝からは読めない。しかも1つ約7GB で、書くと置き場（10GB）から main の控えを
-      # 追い出す。見た3回（PR #183・#185・#195 の検証）とも控え無しで、テストの段が 47〜55分。
-      # 書くのは TestFlight の main の回だけ（ios-testflight.yml の「控えを書く」）
-      - name: 依存の控えを戻す
-        id: dependency-cache
-        uses: actions/cache/restore@v6
-        with:
-          path: |
-            ~/Library/Developer/Xcode/DerivedData/JourneyPhoto-*/SourcePackages
-            ~/Library/Developer/Xcode/DerivedData/JourneyPhoto-*/Build
-            !~/Library/Developer/Xcode/DerivedData/JourneyPhoto-*/Build/Products/**/*.dSYM
-            !~/Library/Developer/Xcode/DerivedData/JourneyPhoto-*/Build/Products/**/*.app
-            !~/Library/Developer/Xcode/DerivedData/JourneyPhoto-*/Build/Products/**/*.xctest
-            !~/Library/Developer/Xcode/DerivedData/JourneyPhoto-*/Build/Products/**/*.xcresult
-            !~/Library/Developer/Xcode/DerivedData/JourneyPhoto-*/Build/Intermediates.noindex/ArchiveIntermediates
-            ~/Library/Caches/org.swift.swiftpm
-          key: ${{ env.CACHE_KEY }}-${{ github.run_id }}
-          restore-keys: |
-            ${{ env.CACHE_KEY }}
-            xcode-deps-${{ runner.os }}-${{ env.XCODE_BUILD }}-
-
-      # キャッシュの命中・復元時間を毎回記録し、次の高速化を実測で判断する。
-      # restore-keys で近いキャッシュを拾った場合は cache-hit=false となる点にも注意。
-      - name: キャッシュの診断
+      # **組む・単体テストの台の上限**（2026-12-07・札 #848 の見直し）。ふだんは 40 分（見込み 27〜32 分。目標は通しで 30 分、
+      # 40 分は時間切れで赤にしないための余白・2026-12-07 判断。上の「本物の Xcode で…」の注記）。
+      # project.yml か Package.swift が変わると控えの鍵が変わり、近い鍵から戻しても部品を組み直すので 40 分を超えうる
+      # （部品の版を上げた PR がずっと赤になる）。その PR だけ 60 分にする。差分が読めないときも 60 分（安全側）
+      - name: 組む台の上限を決める
+        id: limit
         env:
-          CACHE_HIT: ${{ steps.dependency-cache.outputs.cache-hit }}
-          CACHE_MATCHED_KEY: ${{ steps.dependency-cache.outputs.cache-matched-key }}
-          CACHE_PRIMARY_KEY: ${{ steps.dependency-cache.outputs.cache-primary-key }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
-          {
-            echo "### Xcodeキャッシュ診断"
-            if [ -n "${CACHE_MATCHED_KEY:-}" ]; then
-              echo "復元: あり"
-              if [ "${CACHE_HIT:-}" = "true" ]; then
-                echo "一致: 完全一致"
-              else
-                echo "一致: 近いキーから復元"
-              fi
-              echo "復元キー: \`${CACHE_MATCHED_KEY}\`"
+          set -uo pipefail
+          base="${PR_BASE_SHA:-}"
+          [ -n "$base" ] || base="$(git merge-base origin/main HEAD 2>/dev/null || true)"
+          minutes=60
+          reason="差分が読めない"
+          if [ -n "$base" ] && files="$(git diff --no-ext-diff --name-only "$base" HEAD -- 2>/dev/null)"; then
+            if printf '%s\n' "$files" | grep -qxE 'project\.yml|Package\.swift'; then
+              reason="project.yml か Package.swift が変わった（控えが外れて部品から組み直しうる）"
             else
-              echo "復元: なし（依存関係を再ビルド）"
+              minutes=40
+              reason="部品の定義は変わっていない"
             fi
-            echo "要求キー: \`${CACHE_PRIMARY_KEY:-不明}\`"
-          } >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Xcode プロジェクトを作る
-        run: |
-          # XcodeGen は Tools/toolchain.env で決めた版（brew のその日の版にしない・2026-11-25 判断）
-          bash Tools/toolchain.sh generate
-
-      # **組む → 単体 → UI の3段**（2026-10-17・`Tools/xcode-test.sh`）。単体が落ちたら UI（30分前後）まで
-      # 行かずに止まる。**ここは絞らない**——main に入る前に全部が回る場所（枝の確認の `screens` は
-      # ここには無い）。書き方の理由（-sdk を渡さない・arm64 に絞る・xcodebuild を直に叩く）は
-      # ios-testflight.yml の「組む」の段の注記
-      - name: 組む
-        run: |
-          set -euo pipefail
-          echo "DEVICE=$(python3 Tools/pick-simulator.py)" >> "$GITHUB_ENV"
-          XCODE_LOG=build-xcodebuild.log bash Tools/xcode-test.sh build
+          fi
+          echo "minutes=$minutes" >> "$GITHUB_OUTPUT"
+          # UI の台の上限は、組む台の上限＋15 分（UI の台は組む台と同時に起き、品を待つ間も上限に数えるため・札 #848）
+          echo "ui-minutes=$(( minutes + 15 ))" >> "$GITHUB_OUTPUT"
+          echo "### 組む台の上限: ${minutes} 分（${reason}）。UI の台: $(( minutes + 15 )) 分" >> "$GITHUB_STEP_SUMMARY"
 
       # Share-card-only changes use their owning unit suite; all other PRs
       # and manual runs still execute the entire JourneyPhotoTests bundle.
       - name: 単体テストの対象を決める
+        id: unit
         env:
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
@@ -422,44 +376,54 @@ jobs:
               selected="JourneyPhotoTests/SignatureShareCardRendererTests JourneyPhotoTests/ShareCardMapTests"
             fi
           fi
-          echo "UNIT_ONLY_TESTING=$selected" >> "$GITHUB_ENV"
+          echo "only=$selected" >> "$GITHUB_OUTPUT"
           echo "### Xcode単体テスト選別" >> "$GITHUB_STEP_SUMMARY"
           echo "対象: $selected" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: 単体テスト
-        run: XCODE_LOG=build-xcodebuild.log bash Tools/xcode-test.sh unit build/Unit.xcresult
-      # PRでは関連UIテストと起動スモークを実行。判定不能な変更は全画面検証に倒す。
-      # 変更のあるUIテスト自体も差分選別に含める。
+      # PRでは関連UIテストと起動スモークを実行。変更のあるUIテスト自体も差分選別に含める。
+      # 2026-12-07（札 #847）: 判定できない変更でも全画面には倒さない（`--pr`）。選べた分を 10 分の枠に詰め、
+      # 枠に入らなかった分と決められなかったファイルは、まとめの頁に名前を出す（見たいときは /mac-check で名指し）
+      # 一覧は UI の台が落とす割り振り（`mac-test-part` の part=first が読む `first.txt`・札 #848）
       - name: UIテストの対象を決める
         env:
           FULL_UI: ${{ inputs.full_ui }}
         run: |
+          mkdir -p build/ui-plan
           if [ "${FULL_UI:-false}" = "true" ]; then
-            python3 Tools/pick-ui-tests.py all > /tmp/pr-ui-tests.txt
+            python3 Tools/pick-ui-tests.py all > build/ui-plan/first.txt
             python3 Tools/explain-ui-tests.py all
           else
             if [ "${{ github.event_name }}" = "pull_request" ]; then
               base="${{ github.event.pull_request.base.sha }}"
               if git cat-file -e "${base}^{commit}" && git diff --no-ext-diff --find-renames "$base" HEAD -- . > /tmp/pr-ui.diff; then
-                python3 Tools/pick-ui-tests.py --related /tmp/pr-ui.diff > /tmp/pr-ui-tests.txt
+                # 落ちたときも理由（標準エラー）を記録に残してから止める
+                python3 Tools/pick-ui-tests.py --related /tmp/pr-ui.diff --pr > build/ui-plan/first.txt 2> /tmp/pr-ui-notes.txt \
+                  || { cat /tmp/pr-ui-notes.txt >&2; exit 1; }
+                cat /tmp/pr-ui-notes.txt >&2
               else
-                echo "::warning::PR差分を取得できないため全UIテストを実行"
-                python3 Tools/pick-ui-tests.py all > /tmp/pr-ui-tests.txt
+                echo "::warning::PR差分を取得できないため起動の見張りだけを実行（全部は手で full_ui を付けて流す）"
+                python3 Tools/pick-ui-tests.py none > build/ui-plan/first.txt
               fi
             else
-              python3 Tools/pick-ui-tests.py none > /tmp/pr-ui-tests.txt
+              python3 Tools/pick-ui-tests.py none > build/ui-plan/first.txt
             fi
-            cat /tmp/pr-ui-tests.txt
+            cat build/ui-plan/first.txt
           fi
           echo "### PR UIテスト選別結果" >> "$GITHUB_STEP_SUMMARY"
-          if grep -qx -- "-only-testing:JourneyPhotoUITests" /tmp/pr-ui-tests.txt; then
-            echo "判定: 全UIテスト（安全側フォールバックまたは手動指定）" >> "$GITHUB_STEP_SUMMARY"
+          if grep -qx -- "-only-testing:JourneyPhotoUITests" build/ui-plan/first.txt; then
+            echo "判定: 全UIテスト（手動指定（full_ui））" >> "$GITHUB_STEP_SUMMARY"
           else
             echo "判定: 起動スモーク＋関連UIテスト" >> "$GITHUB_STEP_SUMMARY"
           fi
-          echo "選択したテスト指定数: $(wc -l < /tmp/pr-ui-tests.txt | tr -d ' ')" >> "$GITHUB_STEP_SUMMARY"
+          echo "選択したテスト指定数: $(wc -l < build/ui-plan/first.txt | tr -d ' ')" >> "$GITHUB_STEP_SUMMARY"
           echo "#### 実行対象" >> "$GITHUB_STEP_SUMMARY"
-          sed 's/^-only-testing:JourneyPhotoUITests\\/?//' /tmp/pr-ui-tests.txt | sed 's/^/- /' >> "$GITHUB_STEP_SUMMARY"
+          # 2026-12-07: 前の `s/…\\/?//` は macOS の sed で「bad flag」になり、一覧が出ていなかった（run 47695602901）
+          # 全部を流す回は `-only-testing:JourneyPhotoUITests` だけなので、消すと空になる。空の行は「全部」と書く
+          sed -E 's#^-only-testing:JourneyPhotoUITests/?##; s#^$#全部の UI テスト#' build/ui-plan/first.txt | sed 's/^/- /' >> "$GITHUB_STEP_SUMMARY"
+          if [ -s /tmp/pr-ui-notes.txt ]; then
+            echo "#### 流さなかったもの" >> "$GITHUB_STEP_SUMMARY"
+            sed -n 's/^::notice:://p' /tmp/pr-ui-notes.txt | sed 's/^/- /' >> "$GITHUB_STEP_SUMMARY"
+          fi
           echo "#### 差分ファイル" >> "$GITHUB_STEP_SUMMARY"
           if [ -f /tmp/pr-ui.diff ]; then
             git diff --no-ext-diff --name-only "${{ github.event.pull_request.base.sha }}" HEAD -- | sed 's/^/- /' >> "$GITHUB_STEP_SUMMARY"
@@ -467,19 +431,69 @@ jobs:
             echo "- 手動実行または差分取得不可" >> "$GITHUB_STEP_SUMMARY"
           fi
 
-      - name: UI テスト（通常は起動スモーク・手動指定で全画面）
-        run: XCODE_LOG=build-xcodebuild.log bash Tools/xcode-test.sh ui build/Test.xcresult /tmp/pr-ui-tests.txt
+      - name: UI の一覧を置く
+        uses: actions/upload-artifact@v7
+        with:
+          name: ui-plan
+          path: build/ui-plan
+          retention-days: 1
+          if-no-files-found: error
 
-      # 失敗したテストの名前と理由を、まとめの頁に出す（ログを掘らずに読めるように）
-      - name: 結果のまとめ
-        if: ${{ always() }}
-        run: |
-          for r in build/Unit.xcresult build/Test.xcresult; do
-            [ -d "$r" ] && python3 Tools/xcresult-summary.py "$r" >> "$GITHUB_STEP_SUMMARY"
-          done
-          true
+  build:
+    name: 組む・単体テスト
+    needs: [checks, tested, scope, plan]
+    if: ${{ !cancelled() && needs.tested.outputs.skip != 'true' && (github.event_name != 'pull_request' || needs.scope.outputs.app_changed != 'false') && (github.event_name != 'pull_request' || !github.event.pull_request.draft) && needs.checks.result == 'success' && needs.plan.result == 'success' }}
+    # 2026-11-19（#647）: macos-15 → xcode-27。TestFlight の回と同じ台・同じ Xcode で確かめる（理由は ios-testflight.yml の `build` の job）
+    runs-on: xcode-27
+    # 2026-12-07（札 #848）: 組んでそのまま単体テストを流す台。見込み 27〜32 分で、上限は 40 分（時間切れで赤にしないための余白。上の見込みの注記）。
+    # project.yml か Package.swift が変わった PR（控えが外れる）だけ 60 分（上の「組む台の上限を決める」）。
+    # Xcode が上がった直後の控え無しの回は 50 分を超えることがあり、そのときは TestFlight の main の回が控えを書いてから流し直す
+    timeout-minutes: ${{ fromJSON(needs.plan.outputs.build-minutes || '40') }}
+    env:
+      # 単体テストの対象（共有カードだけの変更は、その組だけ。`Tools/xcode-test.sh` が読む）
+      UNIT_ONLY_TESTING: ${{ needs.plan.outputs.unit }}
+    steps:
+      - uses: actions/checkout@v7
 
-      # 公開リポジトリ: xcresultにはスクリーンショット・録画・診断情報が含まれる。
-      # PRの成果物には含めず、Summaryで失敗名と理由を確認する。
-      # 生ログにはユーザー名・URLなどが含まれる可能性があるためArtifactには保存しない。
-      # テストの失敗名・理由は「結果のまとめ」で確認する。
+      # 選ぶ・控えを戻す（読むだけ）・組む・包む・置くは `.github/actions/mac-test-build`（TestFlight・重さの記録と1か所）。
+      # 🔴 **シミュレーターは組み終わってから起こす**（下の「単体テスト」の頭）。控えを戻す間に起こし、組む前に起動しきるのを待った形
+      # （PR #855 の run 47778285371）では、組む段が 12 分 → 25 分を超えて終わらず、上限 30 分で切れた（run 1886 と同じ取り合い）
+      - name: 組む
+        id: build
+        uses: ./.github/actions/mac-test-build
+
+      # 組んだ品をそのまま使う（落とさない・`products: local`）。失敗したテストの名前と理由は、まとめの頁に出す
+      # （`mac-test-part` の「テスト結果をSummaryに表示」）。公開リポジトリなので、xcresult（画面の絵・録画・診断）と
+      # 生ログは成果物に置かない。画面写真を非公開の S3 に置く段は PR の回では動かない（置き場も渡さない）
+      - name: 単体テスト
+        uses: ./.github/actions/mac-test-part
+        with:
+          part: unit
+          products: local
+          github-token: ${{ github.token }}
+
+  ui:
+    name: UI テスト（通常は起動スモーク・手動指定で全画面）
+    # 組む台と同時に起こす（`needs: build` は組む台の単体テストまで待ってしまう）。品は「組む・単体テスト」が置くのを待って落とす
+    needs: [checks, tested, scope, plan]
+    if: ${{ !cancelled() && needs.tested.outputs.skip != 'true' && (github.event_name != 'pull_request' || needs.scope.outputs.app_changed != 'false') && (github.event_name != 'pull_request' || !github.event.pull_request.draft) && needs.checks.result == 'success' && needs.plan.result == 'success' }}
+    # 組んだ品と UI の一覧を REST で落とす・組む台の job を見る（`Tools/test-products.py fetch`・actions: read）
+    permissions:
+      contents: read
+      actions: read
+    runs-on: xcode-27
+    # 2026-12-07（札 #848）: 上限は起きた時から数えるので、品を待つ 12〜16 分＋落とす 2.3〜5.3 分＋起こす・温める＋UI の 10 分の枠が入る。
+    # 上限は組む台の上限＋15 分（ふだん 55 分・控えが外れる PR は 75 分。「組む台の上限を決める」が決める）。
+    # 通しの長さを決めるのは「組む・単体テスト」の台（上限 40 分・上の見込みの注記）。UI の台は品を待つ時間が入るので、その上限＋15 分
+    # （待つ間はテストを流しておらず、UI のテストそのものは 10 分の枠）。1本ごとの上限は `Tools/xcode-test.sh`（UI 300 秒）。
+    # 全部の UI テストを流す回（手で `full_ui`）だけは長いので、前のまま 240 分
+    timeout-minutes: ${{ inputs.full_ui && 240 || fromJSON(needs.plan.outputs.ui-minutes || '55') }}
+    steps:
+      - uses: actions/checkout@v7
+      # 失敗したテストの名前と理由は、まとめの頁に出す（`mac-test-part` の「テスト結果をSummaryに表示」）
+      - uses: ./.github/actions/mac-test-part
+        with:
+          part: first
+          # 待つ job の名前は、上の `build` の job の name と同じ（`Tools/check-config.py` が見張る）
+          wait-job: 組む・単体テスト
+          github-token: ${{ github.token }}

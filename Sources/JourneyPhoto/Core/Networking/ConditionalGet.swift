@@ -158,7 +158,7 @@ enum ConditionalGet {
             }
             if let value = await unchanged() { return .notModified(value) }
             // 印だけ残って中身が無い（消された・壊れた）。印を捨てて条件なしで取る
-            print("[conditional] 304 でしたが控えが読めません。条件なしで取り直します: \(url.lastPathComponent)")
+            DevLog.print("[conditional] 304 でしたが控えが読めません。条件なしで取り直します: \(url.lastPathComponent)")
             validators.clear()
         }
         try RequestCancellation.throwIfCancelled()

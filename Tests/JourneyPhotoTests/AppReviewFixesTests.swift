@@ -33,7 +33,9 @@ final class AppReviewFixesTests: XCTestCase {
         XCTAssertTrue(LegalGateText.zeroTolerance.contains("削除"))
         XCTAssertTrue(LegalGateText.zeroTolerance.contains("利用を止めます"))
         XCTAssertTrue(LegalGateText.agree.contains("利用規約に同意"))
-        XCTAssertTrue(LegalGateText.agreeNote.contains("ログインや登録の前"))
+        // 押すと規約とポリシーの両方に同意することを、ボタンの前で言う（2026-12-10 に縮めても残す）
+        XCTAssertTrue(LegalGateText.agreeNote.contains("利用規約とプライバシーポリシーに同意したことになります"))
+        XCTAssertTrue(LegalGateText.howToReport.contains("通報とブロック"))
         // 中黒で区切らない（CLAUDE.md）
         for text in [LegalGateText.zeroTolerance, LegalGateText.howToReport, LegalGateText.agree, LegalGateText.agreeNote] {
             XCTAssertFalse(text.contains("・") || text.contains("·"), text)

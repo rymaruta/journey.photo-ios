@@ -5,7 +5,7 @@ import XCTest
 final class PhotoMetaLineTests: XCTestCase {
 
     /// 2026-11-30 判断: 撮影日はアプリの日付と同じ書き方（今年なら年を省く）。試験は「今」を 2026 年に止める
-    private let now = NotificationGroups.parse("2026-11-30T12:00:00Z")!
+    private let now = ServerDate.parse("2026-11-30T12:00:00Z")!
 
     private func stamp(_ date: String?, _ exif: String?) -> String? {
         PhotoMetaLine.stamp(date: date, exifDateTime: exif, now: now)

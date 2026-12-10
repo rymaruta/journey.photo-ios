@@ -2466,7 +2466,7 @@ struct PhotoDetailView: View {
                             }
                             .buttonStyle(.plain)
                         }
-                        if let age = NotificationText.ago(comment.t) {
+                        if let age = RelativeTime.ago(comment.t) {
                             Text(age)
                                 .font(JPFont.caption)
                                 .foregroundStyle(WebTheme.text3)

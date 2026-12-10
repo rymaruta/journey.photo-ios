@@ -47,7 +47,7 @@ enum NotificationGroups {
            calendar.isDate(date, inSameDayAs: yesterday) { return .yesterday }
         // **7日で切る**（週の始まりに依らない。月曜に開いた人だけ
         // 「今週」が空、という揺れを作らない）。
-        // 🔴 **暦の日数で数える**（`NotificationText.ago` と同じ）。経過時間で数えると、
+        // 🔴 **暦の日数で数える**（`RelativeTime.ago` と同じ）。経過時間で数えると、
         // 6日23時間前のお知らせが「今週」の下に「7日前」で出ていた
         if let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: date),
                                               to: calendar.startOfDay(for: now)).day, days < 7, days >= 0 {
@@ -71,80 +71,10 @@ enum NotificationGroups {
 }
 
 extension NotificationGroups {
-
-    /// **小数秒の有無どちらでも読む。**
-    ///
-    /// `ISO8601DateFormatter` は `withFractionalSeconds` を付けると
-    /// **小数秒の無い文字列を読めなくなる**（付けなければ逆）。いまの
-    /// サーバーは `new Date().toISOString()` なので小数秒つきだが、
-    /// 片方しか読めない作りにすると、書き方が変わった日に**全部が
-    /// 「それ以前」に落ちる**——見出しだけが静かに壊れる形なので、
-    /// 最初から両方を試す。
-    ///
-    /// 2026-11-26 判断（アプリを軽く）: **読んだ答えを控える**（`ParsedDates`）。`ISO8601DateFormatter` の読みは重く
-    /// （Mac run 1804 の積みの見本で、ホームの止まりの最中に ICU の `DateFormatSymbols::loadAllSymbols` まで降りていた）、
-    /// 同じ文字列を何度も読んでいた——DM の1通は描くたびに時刻を出すか・前とつなげるか・日の区切りで 4〜8 回、
-    /// ホームの新しい投稿・今週のお題・コメントの見出しも写真ごとに body のたびに読む。文字列が同じなら答えも同じ
+    /// 時刻を読む。中身は `ServerDate.parse`（アプリで1つ・2026-12-10 判断）。
+    /// 2026-12-10 判断: `LightForecastText` だけがまだこの名前で呼ぶ（別の担当の枝 `claude/longtext-move` が触っている
+    /// ファイルなので、ぶつからないよう残した）。その枝が入ったら呼び手を `ServerDate.parse` に替えて、ここを消す
     static func parse(_ text: String) -> Date? {
-        ParsedDates.shared.value(for: text) {
-            withFraction.date(from: text) ?? withoutFraction.date(from: text)
-        }
-    }
-
-    // 2026-11-25 判断（Swift 6）: ISO8601DateFormatter は Sendable と書かれていないが、Apple の文書で複数のスレッドから使ってよい。作った後は設定を変えないので `nonisolated(unsafe)` にする
-    nonisolated(unsafe) private static let withFraction: ISO8601DateFormatter = {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return formatter
-    }()
-
-    // 2026-11-25 判断（Swift 6）: ISO8601DateFormatter は Sendable と書かれていないが、Apple の文書で複数のスレッドから使ってよい。作った後は設定を変えないので `nonisolated(unsafe)` にする
-    nonisolated(unsafe) private static let withoutFraction: ISO8601DateFormatter = {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime]
-        return formatter
-    }()
-}
-
-/// `NotificationGroups.parse` の答えの控え（2026-11-26 判断）。読めなかった文字列も「読めない」と控える。
-/// 増えすぎたら一度に空にする（時刻の文字列は投稿・メッセージごとに違うので、長く使うと際限なく増える）
-final class ParsedDates: @unchecked Sendable {
-    static let shared = ParsedDates()
-
-    /// 控える数の上限。DM の会話・ホームの写真・お知らせを合わせても数千に届かない
-    static let limit = 4096
-
-    private var dates: [String: Date?] = [:]
-    private let lock = NSLock()
-    /// 読んだ回数（テスト用・控えに無かった回）
-    private(set) var misses = 0
-
-    func value(for text: String, _ make: () -> Date?) -> Date? {
-        lock.lock()
-        if let hit = dates[text] {
-            lock.unlock()
-            return hit
-        }
-        lock.unlock()
-        let date = make()
-        lock.lock()
-        if dates.count >= Self.limit { dates.removeAll(keepingCapacity: true) }
-        dates[text] = .some(date)
-        misses += 1
-        lock.unlock()
-        return date
-    }
-
-    /// 控えの数（テスト用）
-    var count: Int {
-        lock.lock()
-        defer { lock.unlock() }
-        return dates.count
-    }
-
-    func removeAll() {
-        lock.lock()
-        dates.removeAll()
-        lock.unlock()
+        ServerDate.parse(text)
     }
 }

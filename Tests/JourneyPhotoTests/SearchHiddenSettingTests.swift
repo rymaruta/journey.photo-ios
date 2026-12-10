@@ -28,13 +28,15 @@ final class SearchHiddenSettingTests: XCTestCase {
 
     /// 押す前に何が起きるか分かる言葉（owner 2026-11-11）。「撮りどき」「捨てる」は使わない
     func testWording() {
-        XCTAssertEqual(SearchHiddenSettingText.title, "検索エンジンにプロフィールを表示しない")
-        XCTAssertTrue(SearchHiddenSettingText.detail.contains("写真ごとの公開の設定は変わりません"))
+        // 2026-12-10（設定の案 A）: 題は1行で収まる言い方、説明は対象がプロフィールのページだけと言う
+        XCTAssertEqual(SearchHiddenSettingText.title, "Google などの検索に出さない")
+        XCTAssertEqual(SearchHiddenSettingText.detail, "対象はプロフィールのページだけです")
     }
 
-    /// 行は設定の「公開範囲とプライバシー」に並ぶ（並びの表）
+    /// 行は設定の「プライバシー」に、すれちがいの下に並ぶ（並びの表・2026-12-10）
     func testRowIsInPrivacyPart() {
-        XCTAssertEqual(SettingsOutline.Part.privacy.items.last, "settings.searchHidden")
+        let items = SettingsOutline.Part.privacy.items
+        XCTAssertEqual(items.firstIndex(of: "settings.searchHidden"), 1)
     }
 
     /// 🔴 プロフィールが後から届いても、オンの人はオンに出る（nil → true。確かめ役 2026-11-11）

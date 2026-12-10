@@ -84,6 +84,7 @@ public struct AccessibilityTraits: OptionSet {
     public static let isModal = AccessibilityTraits(rawValue: 1 << 5)
     public static let isButton = AccessibilityTraits(rawValue: 2)
     public static let isHeader = AccessibilityTraits(rawValue: 1 << 3)
+    public static let isLink = AccessibilityTraits(rawValue: 1 << 4)
     public static let isImage = AccessibilityTraits(rawValue: 1 << 2)
     /// 本物は iOS 15 以降（頻繁に更新される値の読み上げ）
     public static let updatesFrequently = AccessibilityTraits(rawValue: 1 << 9)
@@ -176,6 +177,9 @@ public struct ToolbarPlacementShim {
 
 /// 読み上げの「増やす・減らす」の向き（本物の `AccessibilityAdjustmentDirection`）
 public enum AccessibilityAdjustmentDirection { case increment, decrement }
+
+/// 色の混ぜ方（本物の `BlendMode` の使うものだけ）
+public enum BlendMode { case normal, multiply, screen }
 
 public struct AnyTransitionShim {
     public static let scale = AnyTransitionShim()
@@ -279,6 +283,7 @@ extension View {
     public func layoutPriority(_ value: Double) -> ModifiedContent<Self, Mod.Layout> { ModifiedContent() }
     public func tracking(_ v: Double) -> ModifiedContent<Self, Mod.Layout> { ModifiedContent() }
     public func dynamicTypeSize(_ range: PartialRangeThrough<DynamicTypeSize>) -> ModifiedContent<Self, Mod.Layout> { ModifiedContent() }
+    public func dynamicTypeSize(_ size: DynamicTypeSize) -> ModifiedContent<Self, Mod.Layout> { ModifiedContent() }
     public func textCase(_ c: Text.Case?) -> ModifiedContent<Self, Mod.Style> { ModifiedContent() }
     public func underline(_ on: Bool = true, color: Color? = nil) -> ModifiedContent<Self, Mod.Style> { ModifiedContent() }
     /// 打ち消し線（本物と同じ形・旅行プランの外した場所）
@@ -323,6 +328,8 @@ extension View {
     public func rotationEffect(_ a: Angle) -> ModifiedContent<Self, Mod.Style> { ModifiedContent() }
     /// 色を抜く（バッジの棚のまだ持っていないメダル・本物と同じ）
     public func grayscale(_ amount: Double) -> ModifiedContent<Self, Mod.Style> { ModifiedContent() }
+    /// 下の色と混ぜる（道の駅のスタンプの写真を紙に重ねる・本物と同じ）
+    public func blendMode(_ mode: BlendMode) -> ModifiedContent<Self, Mod.Style> { ModifiedContent() }
     /// 彩度・明るさ・色を掛ける（①現像の色を抜いたコマ・本物と同じ・2026-11-12）
     public func saturation(_ amount: Double) -> ModifiedContent<Self, Mod.Style> { ModifiedContent() }
     public func brightness(_ amount: Double) -> ModifiedContent<Self, Mod.Style> { ModifiedContent() }
@@ -444,6 +451,8 @@ extension View {
     /// 中身の読み上げをまとめる（本物と同じ）。ロゴのように
     /// 「記号＋2語」で1つの名前になるものに要る
     public func accessibilityElement(children: AccessibilityChildBehavior = .ignore) -> ModifiedContent<Self, Mod.Accessibility> { ModifiedContent() }
+    /// 読み上げと UI テストに、別の部品の形で見せる（本物は iOS 15 以降）
+    public func accessibilityRepresentation<V: View>(@ViewBuilder representation: () -> V) -> ModifiedContent<Self, Mod.Accessibility> { ModifiedContent() }
     /// 起動スモーク（`UITests/`）から画面の部品を名札で指すためのもの。
     /// **模型にも置く**——置かないと Linux 側のビルドだけが落ちる
     public func accessibilityIdentifier(_ id: String) -> ModifiedContent<Self, Mod.Accessibility> { ModifiedContent() }

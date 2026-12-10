@@ -16,6 +16,10 @@ struct TopBarScrim: View {
 
     let topInset: CGFloat
     var covered = false
+    /// 塗りの段を決めて渡す（開いた一冊の状態バーの陰・札 #859）。nil なら `stops(topInset:covered:)`
+    var shade: [(location: Double, opacity: Double)]? = nil
+    /// 時計の帯の下で消えていく長さ
+    var fade: CGFloat = TopBarScrim.fade
 
     /// 黒の帯の下で消えていく長さ
     static let fade: CGFloat = 16
@@ -29,11 +33,12 @@ struct TopBarScrim: View {
     }
 
     var body: some View {
-        LinearGradient(stops: Self.stops(topInset: topInset, covered: covered).map {
-                           Gradient.Stop(color: Color.black.opacity($0.opacity), location: $0.location)
+        LinearGradient(stops: (shade.map { $0.map { (CGFloat($0.location), $0.opacity) } }
+                                ?? Self.stops(topInset: topInset, covered: covered)).map {
+                           Gradient.Stop(color: Color.black.opacity($0.1), location: $0.0)
                        },
                        startPoint: .top, endPoint: .bottom)
-            .frame(height: topInset + Self.fade)
+            .frame(height: topInset + fade)
             .offset(y: -topInset)
             .allowsHitTesting(false)
             .accessibilityHidden(true)

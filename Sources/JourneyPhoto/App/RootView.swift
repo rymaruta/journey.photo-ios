@@ -243,6 +243,11 @@ struct RootView: View {
         .overlay(alignment: .topTrailing) {
             if PreviewSession.pullProbe { DetailPullProbeView() }
         }
+        // UI テストのときだけ: 旅の本棚の押す道と組んだ背の数（`-JPPreviewPullProbe YES`・Mac run 2230/2231）。
+        // 一冊の頁へ移った後も読めるよう根に置く（棚の中に置くと、棚と一緒に画面の木から消えた）
+        .overlay(alignment: .topLeading) {
+            if PreviewSession.pullProbe { ShelfProbeView() }
+        }
         // ホームの写真を手に取って運ぶ（2026-11-12 札 #543）。見出しと下の札の上に重ね、画面の座標で描く
         .overlay { PhotoLiftOverlay(center: PhotoLiftCenter.shared).ignoresSafeArea() }
         .overlay(alignment: .top) {
@@ -1066,6 +1071,8 @@ struct RootView: View {
         tabsWithAsk
             .viewTypeBoundary()   // 型の境目（1.1.99 の起動で落ちた件・`viewTypeBoundary`）
             .onChange(of: reviewPrompt.requests) { _, _ in askForReviewWhenIdle() }
+            // 道の駅のスタンプ（札 #829）: 投稿した写真に写っていたら、ほかの画面が閉じてから1回だけ聞く。台帳をその人のものに替える
+            .modifier(MichiStampPromptHost(mayShow: { PostModalGate.trunkMayShow(postModalSnapshot()) }))
     }
 
     /// 「AI に頼む」の画面（札 #675・2026-11-21 判断）。上の帯の「✦ AI に頼む」、探すの結果の上の1行から全画面で開く。

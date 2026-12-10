@@ -324,9 +324,8 @@ struct TripLegSheet: View {
             .padding(.bottom, JPSpace.xl)
         }
         .webScreen()
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) { SheetCloseButton() }
-        }
+        // 下の高さに開くので、「閉じる」は中身の見出しの行（題は中身の「1 → 2」・札 #779）
+        .jpSheetHeader(closeIdentifier: "trip.leg.close")
     }
 
     private var regularBody: some View {
@@ -429,9 +428,8 @@ struct TripLegSheet: View {
             .padding(.bottom, JPSpace.xl)
         }
         .webScreen()
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) { SheetCloseButton() }
-        }
+        // 下の高さに開くので、「閉じる」は中身の見出しの行（題は中身の「1 → 2」・札 #779）
+        .jpSheetHeader(closeIdentifier: "trip.leg.close")
         .onDisappear { task?.cancel() }
     }
 

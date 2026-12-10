@@ -472,8 +472,9 @@ final class TheirTrunkTests: XCTestCase {
         // 前の版の設定（項目が無い）も読める・オフのまま
         let old = try JSONDecoder().decode(PassSettings.self, from: Data(#"{"enabled":true,"mode":"traveling","cardPhotoId":"p-1","note":"","showsFrom":true}"#.utf8))
         XCTAssertNil(TrunkTicket.wanted(old))
-        XCTAssertTrue(TrunkPrivacyText.seenNote.contains(L("わたしの乗車券もトランクに入れる", "Put my ticket in the trunk too")),
-                      "見本の説明に、乗車券は切り替えをオンにしたときだけと書いていない")
+        // 2026-12-10: 乗車券は切り替えをオンにしたときだけ入ることは、見本のすぐ上の入切の題と説明が言う（見本の一言からは外した）
+        XCTAssertEqual(TrunkPrivacyText.ticketDetail(PassSettings()), "すれちがいで交換する1枚です")
+        XCTAssertFalse(TrunkPrivacyText.seenNote.contains("乗車券"))
     }
 
     func testSyncActionTable() {

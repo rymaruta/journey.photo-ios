@@ -96,6 +96,13 @@ final class UploadDraftStore {
         /// （`UploadViewModel.pendingEntryRemovals`・2026-10-29 の2回目の見直し）。続きから全部送り終えたとき、
         /// 下書きからも外す（外した写真を置き去りにしない）
         var pendingRemovals: [String]? = nil
+        /// **読めなかった写真の、端末の写真ライブラリの id**（2026-12-06 判断・札 #793）。画像は持てないので id だけ残し、
+        /// 開き直したときに読み直す（`UploadViewModel.restoreDraft`）。前は下書きに入らず、保存すると黙って消えていた。
+        /// 書くのは、あとで写真ライブラリから読める id だけ（`UploadViewModel.keepableLibraryIds`）。前の版の下書きには無い（nil）
+        var unreadableAssetIds: [String]? = nil
+        /// 読めなかった写真ごとの、読めた写真と合わせた並びの何番目か（`unreadableAssetIds` と同じ順・`UnreadableOrder`）。
+        /// 読み直したとき、選んだ順の場所へ戻す。無い・数が合わなければ一番後ろ
+        var unreadablePositions: [Int]? = nil
 
         /// スポットの紐付け（`UploadSpotTarget` の写し）
         struct Spot: Codable, Equatable {
@@ -276,16 +283,12 @@ final class UploadDraftStore {
 
     /// 保存した時刻の書き方（**ミリ秒まで**——同じ秒に2つ送ると古い順が決まらない）
     static func savedAtString(_ date: Date) -> String {
-        let f = ISO8601DateFormatter()
-        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return f.string(from: date)
+        ServerDate.string(date, fractionalSeconds: true)
     }
 
     /// 保存した時刻を読む（ミリ秒あり・なしの両方。前の版の下書きはミリ秒が無い）
     static func savedDate(_ text: String) -> Date? {
-        let f = ISO8601DateFormatter()
-        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return f.date(from: text) ?? ISO8601DateFormatter().date(from: text)
+        ServerDate.parse(text)
     }
 
     /// 退会: その人の送信の控えを全部（記録と画像）消す。記録から外れた画像も、鍵の16進の頭と

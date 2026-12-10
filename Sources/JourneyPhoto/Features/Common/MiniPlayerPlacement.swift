@@ -50,6 +50,11 @@ enum MiniPlayerPlacement {
     /// 「速く払った」とみなす、勢いで先へ進む量（pt）。これより小さい動きでは消さない。
     /// 2026-10-28 判断: 60 では下へ引き下ろしただけで止まった（確かめ役の指摘）。はっきり払ったときだけにする
     static let flingDistance: CGFloat = 160
+    /// 動き始めるまでに指が進む距離（pt）。**長押しは要らない。普通に引けば動く。**
+    /// 2026-10-28 判断（owner 実機で動かせなかった）: #395 は 0.2 秒の長押しのあとに引く形にしたが、owner は普通に引いて
+    /// 動かせなかった（長押しが済む前に指が動くと長押しが外れる）。再生器の上から始めたスクロールで誤って動く件は、
+    /// 始まりの距離を標準（10）より少し大きい 12 にして軽減する。停止ボタンのタップは 12pt 動かないので引きにならず、そのまま効く
+    static let dragStartDistance: CGFloat = 12
     /// 読み上げの「上へ移す／下へ移す」の1回の量（範囲の割合）
     static let accessibilityStep: CGFloat = 1.0 / 3.0
 
@@ -114,6 +119,41 @@ enum MiniPlayerPlacement {
                            height: height(forCenterY: releasedY, container: container, barHeight: barSize.height)))
     }
 
+    /// 払って消すとき、枠の下端からさらに外へ送る量（pt）。枠は安全領域の内側なので、下のホームの線の帯（34pt）より
+    /// 大きくして、画面の外まで出し切ってから止める（2026-12-10 判断）
+    static let offscreenSlack: CGFloat = 60
+    /// ばねの初速の上限（動く距離に対する割合／秒）。動く距離が短いときに初速が跳ね上がって行き過ぎないように。
+    /// 硬さ 0.35 秒・弾み 0.2 のばねで、10 でも行き過ぎは動く距離の 3% ほど（2026-12-10 の手元の計算）
+    static let maxSpringVelocity: Double = 10
+
+    /// 指を離した速さ（pt／秒）を、ばねの初速（動く距離に対する割合／秒）に換える。
+    /// 2026-12-10 判断（owner 1.4.7「動きが不自然」）: 前は初速 0 のばねで、払った勢いが一度止まってから寄り始めた。
+    /// 指の速さを動く向き（`travel`）へ映した分だけ引き継ぐ。逆向きに払っていたら 0（戻ってくる揺れを出さない）。
+    /// ほとんど動かないときも 0（割合が跳ね上がる）
+    static func springVelocity(fingerVelocity: CGSize, travel: CGSize) -> Double {
+        let lengthSquared = travel.width * travel.width + travel.height * travel.height
+        guard lengthSquared >= 1 else { return 0 }
+        let along = (fingerVelocity.width * travel.width + fingerVelocity.height * travel.height) / lengthSquared
+        return min(maxSpringVelocity, max(0, Double(along)))
+    }
+
+    /// 下へ払って消すときの行き先（動かした量）。離した所から**払った向きのまま**（`predicted` − `translation`）進め、
+    /// 再生器の上端が枠の下端より `offscreenSlack` 外へ出る所まで送る（2026-12-10 判断）。
+    /// 前は動き無しで元の場所へ戻してから止めていたので、バーが元の場所へ飛んでから消えて見えた
+    static func dismissTranslation(from spot: Spot, translation: CGSize, predicted: CGSize,
+                                   container: CGSize, barSize: CGSize) -> CGSize {
+        let start = center(of: spot, container: container, barSize: barSize)
+        // 払った向き。下へ進まない向き（消す決まりでは来ない）は真下にする
+        var direction = CGSize(width: predicted.width - translation.width,
+                               height: predicted.height - translation.height)
+        if direction.height <= 0 { direction = CGSize(width: 0, height: 1) }
+        let releasedY = start.y + translation.height
+        let goalY = container.height + offscreenSlack + barSize.height / 2
+        let scale = max(0, goalY - releasedY) / direction.height
+        return CGSize(width: translation.width + direction.width * scale,
+                      height: translation.height + direction.height * scale)
+    }
+
     /// 画面の下に置いた欄（探すの欄・2026-11-25 判断・人間工学の案 4）を、再生器の上へ積む量（pt）。
     /// 欄と再生器の置いた所（画面全体の座標）が重なるときだけ、欄の下端が再生器の上端より `stackGap` 上に来るだけ持ち上げる。
     /// 再生器が無い・重ならない（指で上へ動かした）なら 0。欄の位置は**持ち上げる前**の所で渡す（持ち上げた所で測ると揺れる）
@@ -140,6 +180,123 @@ enum MiniPlayerPlacement {
         var next = spot
         next.side = side
         return next
+    }
+}
+
+/// 指で引いている間の量と、離したときの行き先（画面を持たない・単体テスト用）。
+///
+/// 2026-12-10 判断（owner 1.4.8「まだ音楽のところ滑らかに移動ができてない」・2回目の直し）:
+/// 1.4.8 までは SwiftUI の `DragGesture` で `@State` の量を毎フレーム書き、再生器の `body`・`GeometryReader`・
+/// 置き場所（`.position`）・読み上げの枠・指の受け口を毎フレーム組み直していた。1回目（1.4.8）は中身を別の型に分けたが、
+/// 指に付いて動く間の組み直しそのものは残り、実機で滑らかにならなかった。
+/// **引いている間は SwiftUI に何も知らせない。** 指の量は UIKit のパンで受け、描く層の位置（`transform`）だけを動かす
+/// （`MiniPlayerDragHost`）。SwiftUI へ知らせるのは、持ち上げた・下ろした（影の出入り。縮みは UIKit の層で付ける）と、
+/// 離したあとの置き場所だけ。この型は「どの指の知らせで何をするか」を決める。描く層を動かす命令（`Step.move`）は SwiftUI の値を書かない
+struct MiniPlayerDrag: Equatable {
+
+    /// 指の知らせ1回で行うこと
+    enum Step: Equatable {
+        /// まだ始まりの距離（`MiniPlayerPlacement.dragStartDistance`）に届かない。何もしない
+        case wait
+        /// 届いた。持ち上げて（影は SwiftUI へ1回だけ知らせる・縮みは UIKit の層）、このずれに置く
+        case lift(CGSize)
+        /// 指に付いて動く。描く層の位置だけを替える（SwiftUI へは知らせない）
+        case move(CGSize)
+    }
+
+    /// 離したときの行き先
+    enum Release: Equatable {
+        /// 置き場所へ寄せる。`from` は寄せる先の中心から見た、いま見えている所のずれ。`velocity` はばねの初速
+        case place(MiniPlayerPlacement.Spot, from: CGSize, velocity: Double)
+        /// 下へ払って消す。`to` は置いた所の中心から見た送り先のずれ
+        case dismiss(to: CGSize, velocity: Double)
+    }
+
+    /// 掴んだときに、寄る途中で残っていたずれ（寄っている最中に掴み直した）
+    private(set) var carried: CGSize = .zero
+    /// 始まりの距離を越えて、指に付いて動いているか
+    private(set) var engaged = false
+    /// いまのずれ（置いた所の中心から）
+    private(set) var offset: CGSize = .zero
+    /// 指の位置を受けた回数（UI テストの事実取り `MiniPlayerDragProbe`）
+    private(set) var fingerUpdates = 0
+
+    /// 指が触れて動き出した。`carried` は、そのとき見えていたずれ（寄る途中なら途中の所）
+    mutating func begin(carried: CGSize) {
+        self = MiniPlayerDrag()
+        self.carried = carried
+        offset = carried
+    }
+
+    /// 指が動いた。`translation` は触れた所からの量
+    mutating func change(translation: CGSize) -> Step {
+        fingerUpdates += 1
+        let next = CGSize(width: carried.width + translation.width, height: carried.height + translation.height)
+        guard engaged else {
+            guard (translation.width * translation.width + translation.height * translation.height).squareRoot()
+                    >= MiniPlayerPlacement.dragStartDistance else { return .wait }
+            engaged = true
+            offset = next
+            return .lift(next)
+        }
+        offset = next
+        return .move(next)
+    }
+
+    /// 離した（取り消しは `velocity` 0 で、始まらなかったときと同じく今の置き場所へ戻す）。
+    /// 行き先の決まりは `MiniPlayerPlacement.settle`。勢いの見込みは UIKit の送りの止まり方（`PhotoDetailPull.projectionSeconds`）
+    func release(spot: MiniPlayerPlacement.Spot, velocity: CGSize, container: CGSize, barSize: CGSize,
+                 cancelled: Bool = false) -> Release {
+        let start = MiniPlayerPlacement.center(of: spot, container: container, barSize: barSize)
+        guard engaged, !cancelled else {
+            return .place(spot, from: offset, velocity: 0)
+        }
+        let seconds = CGFloat(PhotoDetailPull.projectionSeconds)
+        let predicted = CGSize(width: offset.width + velocity.width * seconds,
+                               height: offset.height + velocity.height * seconds)
+        switch MiniPlayerPlacement.settle(from: spot, translation: offset, predicted: predicted,
+                                          container: container, barSize: barSize) {
+        case .dismiss:
+            let target = MiniPlayerPlacement.dismissTranslation(from: spot, translation: offset, predicted: predicted,
+                                                                container: container, barSize: barSize)
+            let travel = CGSize(width: target.width - offset.width, height: target.height - offset.height)
+            return .dismiss(to: target,
+                            velocity: MiniPlayerPlacement.springVelocity(fingerVelocity: velocity, travel: travel))
+        case .place(let next):
+            let landing = MiniPlayerPlacement.center(of: next, container: container, barSize: barSize)
+            let from = CGSize(width: start.x + offset.width - landing.x, height: start.y + offset.height - landing.y)
+            let travel = CGSize(width: -from.width, height: -from.height)
+            return .place(next, from: from,
+                          velocity: MiniPlayerPlacement.springVelocity(fingerVelocity: velocity, travel: travel))
+        }
+    }
+
+    /// 指の受け口（パン）を始めてよいか。触れた所から始まりの距離（`MiniPlayerPlacement.dragStartDistance`）まで動いたら。
+    /// 2026-12-10 判断（確かめ役の指摘）: UIKit のパンは 12pt より手前（およそ 10pt）で始まり、始まると中の停止ボタン・
+    /// Apple Music のリンクの押しを取り消す。届くまではパンに指を渡さない（`MiniPlayerPan`）。少しずれて押しても止まる
+    static func startsPan(from start: CGPoint, to point: CGPoint) -> Bool {
+        let dx = point.x - start.x, dy = point.y - start.y
+        return (dx * dx + dy * dy).squareRoot() >= MiniPlayerPlacement.dragStartDistance
+    }
+
+    /// いま見えているずれ。**動きが付いている間だけ**画面に出ている途中の値（`presentation`）を読み、
+    /// それ以外は層の値を読む（動いていない層の `presentation` は1こま前の値のことがある・確かめ役の指摘）
+    static func visibleOffset(model: CGSize, presented: CGSize?, animating: Bool) -> CGSize {
+        guard animating, let presented else { return model }
+        return presented
+    }
+
+    /// 寄っている最中のバーに触れたか。動きが付いている間は、見えている枠（`presentation` の枠）で判定する
+    /// （層の値は行き先なので、見えているバーを掴めない・確かめ役の指摘）。動いていなければ判定しない（ふつうの当たり）
+    static func touchesMovingBar(_ point: CGPoint, presentedFrame: CGRect?, animating: Bool) -> Bool {
+        guard animating, let presentedFrame else { return false }
+        return presentedFrame.contains(point)
+    }
+
+    /// SwiftUI が置き場所を動かした（離したあとの寄せ・読み上げの「上へ移す」など）とき、見えている所を変えずに
+    /// 寄せ始めるずれ。`shown` はいま見えているずれ、`oldBase`・`newBase` は動かす前と後の中心
+    static func handoff(shown: CGSize, oldBase: CGPoint, newBase: CGPoint) -> CGSize {
+        CGSize(width: shown.width + oldBase.x - newBase.x, height: shown.height + oldBase.y - newBase.y)
     }
 }
 

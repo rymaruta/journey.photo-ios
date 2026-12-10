@@ -162,6 +162,8 @@ public struct EnvironmentValues {
     public var displayScale: CGFloat { 2 }
     /// 文字サイズの段（本物と同じ）
     public var dynamicTypeSize: DynamicTypeSize { .large }
+    /// 押せるか（本物と同じ。`.disabled` で false）
+    public var isEnabled: Bool { true }
 }
 
 /// 自分で足す環境の値の鍵（本物と同じ形）
@@ -328,8 +330,15 @@ public struct Edge {
 /// `safeAreaInset(edge:)` が受ける上下。本物は `CaseIterable` の enum
 public enum VerticalEdge { case top, bottom }
 
-public struct Animation {
+public struct Animation: Equatable {
+    /// 試験で見分けるための名前（本物も `Equatable`。模型は初速を持つばねだけ値で見分ける）
+    var key = ""
     public static func easeOut(duration: Double) -> Animation { Animation() }
+    /// 初速を持つばね（本物は iOS 17。指を離した速さを引き継ぐ）
+    public static func interpolatingSpring(duration: Double = 0.5, bounce: Double = 0,
+                                           initialVelocity: Double = 0) -> Animation {
+        Animation(key: "interpolatingSpring(\(duration),\(bounce),\(initialVelocity))")
+    }
     /// ゆっくり始まる（本物と同じ。日のページがめくれて出ていく）
     public static func easeIn(duration: Double) -> Animation { Animation() }
     public static func linear(duration: Double) -> Animation { Animation() }

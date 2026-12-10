@@ -218,7 +218,7 @@ struct SpotSample: Equatable, Identifiable {
 
     /// 写真の読み上げ名（Web の alt と同じ。規約の出典の文があればそれ）
     var accessibilityLabel: String {
-        L("作例の写真（\(creditText ?? "撮影: \(author)")）", "Example photo by \(author)")
+        L("写真（\(creditText ?? "撮影: \(author)")）", "Photo by \(author)")
     }
 
     // MARK: - 読み込み
@@ -429,10 +429,10 @@ enum SpotSampleText {
         return names.joined(separator: L("、", " and "))
     }
 
-    /// 節の見出し（docs/spot-samples-commons.md の決まり）。Commons だけなら「作例（Wikimedia Commons より）」
+    /// 節の見出し（docs/spot-samples-commons.md の決まり）。Commons だけなら「写真（Wikimedia Commons より）」
     static func heading(_ samples: [SpotSample]) -> String {
         let from = sourceNames(samples)
-        return L("作例（\(from) より）", "Example photos (from \(from))")
+        return L("写真（\(from) より）", "Photos (from \(from))")
     }
 
     /// 見出しの下の注記。撮影者はこのアプリの利用者ではないと添える（決まり）。

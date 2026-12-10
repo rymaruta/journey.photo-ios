@@ -274,8 +274,8 @@ struct PaywallView: View {
 
     private var footnote: some View {
         VStack(spacing: 0) {
-            Text(L("サポーターバッジも付きます。App Store でいつでも解約できます。",
-                   "Includes the supporter badge. Cancel anytime in the App Store."))
+            // 2026-12-10: 「App Store でいつでも解約できます」は下の自動更新の一文と同じことなので消した
+            Text(L("サポーターバッジも付きます。", "Includes the supporter badge."))
                 .font(JPFont.caption)
                 .lineSpacing(2)
                 .foregroundStyle(WebTheme.text3)
@@ -370,17 +370,19 @@ struct ProBenefit: Identifiable, Equatable {
             // 数は `AskLimits`（AI に頼む）と `TripAILimits`（旅行プラン）。明日の天気と光はまだ作っていないので書かない
             ProBenefit(icon: .ai,
                        title: L("AI に頼む、旅行プランを作る", "Ask AI and plan trips"),
-                       body: L("探すで AI に聞くのは1日\(AskLimits.proDay)回、月\(AskLimits.proMonth)回。旅行プランは月\(TripAILimits.pro)回",
+                       body: L("「探す」で AI に聞くのは1日\(AskLimits.proDay)回、月\(AskLimits.proMonth)回。旅行プランは月\(TripAILimits.pro)回",
                                "Ask AI in Search \(AskLimits.proDay) a day, \(AskLimits.proMonth) a month. Trip plans \(TripAILimits.pro) a month")),
+            // 2026-12-10 判断（設定の案 A）: 特典の名前を設定の行と同じ呼び名に（「行きたい場所の光と天気」「圏外で開ける旅」）。
+            // 説明は言い切る短い文に
             ProBenefit(icon: .light,
-                       title: L("光と天気の知らせ", "Light & weather alerts"),
-                       body: L("行きたい場所が「明日の朝、晴れて朝焼け」なら前の晩に",
-                               "The night before, if a place you want to go will have a clear sunrise")),
+                       title: LightForecastText.screenTitle,
+                       body: L("朝焼けが見えそうなら、前の晩に知らせます",
+                               "We\u{2019}ll tell you the evening before a likely sunrise glow")),
             ProBenefit(icon: .offline,
-                       title: L("電波なしで使える旅", "Offline trips"),
+                       title: OfflineTripText.featureName,
                        // 2026-10-09 owner: 「迷わない」をやめる（道案内はしない。地図は画像で、拡大も経路も無い）
-                       body: L("地図、作例、光の時刻を端末に。圏外でも、どこで何を撮るか分かる",
-                               "Maps, references and light times on your device — know where and what to shoot, even with no signal")),
+                       body: L("地図、写真、光の時刻を保存。圏外でも開けます",
+                               "Save maps, photos and light times. Open them with no signal")),
             ProBenefit(icon: .chapter,
                        title: L("Pro マークと Pro 限定の章", "Pro mark & Pro-only chapters"),
                        // 2026-11-26 判断（審査 3.1.2 と 2.1）: 配る仕組みの無い「道具を使い込んだ証の章」は約束しない（`ProChapters` の注記）
@@ -389,8 +391,8 @@ struct ProBenefit: Identifiable, Equatable {
             // 2026-10-17: すれちがいの「特別な乗車券」（券面を選べる・`PassTicketFaceStyle`）
             ProBenefit(icon: .card,
                        title: L("特別な乗車券", "Special Pass tickets"),
-                       body: L("すれちがい乗車券を、真鍮、漆、革などの券面で。表も裏も、その券面で相手に届く",
-                               "Pick a brass, lacquer, leather or other design for your Pass ticket — front and back, it reaches others that way")),
+                       body: L("真鍮、漆、革などの券面で、表も裏も相手に届きます",
+                               "Brass, lacquer, leather and more — front and back reach others that way")),
             trunk,
         ]
     }

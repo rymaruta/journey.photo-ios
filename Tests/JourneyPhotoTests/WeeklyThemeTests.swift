@@ -14,7 +14,7 @@ final class WeeklyThemeTests: XCTestCase {
     }
 
     private func date(_ iso: String) -> Date {
-        NotificationGroups.parse(iso)!
+        ServerDate.parse(iso)!
     }
 
     private func photo(_ id: String, tags: [String], createdAt: String?, user: String = "u1",

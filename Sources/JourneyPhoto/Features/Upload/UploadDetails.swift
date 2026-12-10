@@ -40,8 +40,8 @@ enum UploadDetails {
     /// （`DerivedSpot.minPhotosForSpotPage`・Web の `MIN_INDEXABLE_LOCATION`）。
     /// 1枚目の人に「もう並んでいる」と思わせない
     static var sampleNote: String {
-        L("同じ撮影地の写真とまとまり、撮影地のページに作例として並びます（2枚から）",
-          "Joins other photos from this place as an example on its place page (from 2 photos)")
+        L("同じ撮影地の写真とまとまって、撮影地のページに並びます（2枚から）",
+          "Joins other photos from this place on its place page (from 2 photos)")
     }
 
     /// 「撮影地の位置を付ける」の切り替えの名前（2026-10-18 判断・`UploadLocationPreference`）。
@@ -57,33 +57,27 @@ enum UploadDetails {
         L("地図に位置を載せる（約1kmに丸める）", "Put the location on the map (rounded to about 1 km)")
     }
 
-    /// 投稿の画面の切り替えの下の一言。オンは「約1kmに丸めて地図に載せます」、オフは前のまま。
-    /// オンも言い切らない——書き換えた撮影地には写真の位置を付けないことがある（2026-10-18 の決まり・`PlaceCoordsRule`）
+    /// 投稿の画面の切り替えの一言（読み上げの説明）。**いまの値で何が起きるか**を言う。
+    ///
+    /// 2026-12-10 判断（長い説明の移し先・owner「過剰な説明はプライバシーポリシーとかなどの方に移設したい」）:
+    /// かっこの中の例外（書き換えた撮影地には写真の位置を付けないことがある `PlaceCoordsRule`、手で書いた地名に
+    /// 大まかな位置を付けることがある `geoApprox`）は、プライバシーポリシーの3節に書いてあるので画面では言わない。
+    /// 画面の下の「くわしくはプライバシーポリシー」から読める。オフで「撮影地を外します」とは言わない
+    /// （自動の地名を本人が直してからオフにしたら、直した地名は残る・2026-10-18 の見直し）
     static func uploadLocationToggleNote(attaches: Bool) -> String {
         attaches
-            ? L("約1kmに丸めて地図に載せます（撮影地を書き換えると載せないことがあります）",
-                "Rounded to about 1 km and put on the map (editing the place may keep it off).")
-            : locationToggleNote(attaches: false)
+            ? L("約1kmに丸めて地図に載せます", "Rounded to about 1 km and put on the map.")
+            : L("写真の位置は送らず、撮影地も自動では入れません。",
+                "The photo's location isn't sent, and the place isn't filled in for you.")
+    }
+
+    /// 投稿の画面の下の注記（2026-12-10 判断: 座標を丸めることは切り替えの1行が言い、細かい点はポリシーの3節へ）
+    static var metadataNote: String {
+        L("撮影情報は端末で取り除いてから送ります。", "Photo metadata is removed on your device before upload.")
     }
 
     /// 「この写真を見て撮影（任意）」の印（写真と矢印）。構図を重ねて撮る（`camera.viewfinder`）と分ける（2026-11-12）
     static let inspiredSymbol = "photo.badge.arrow.down"
-
-    /// 切り替えの下の一言。**いまの値で何が起きるか**を言う。オンも言い切らない（書き換えた撮影地には
-    /// 写真の位置を付けないことがある・`PlaceCoordsRule`）
-    ///
-    /// オフの一言は次と食い違わないように（2026-10-18 の見直し）:
-    /// - 自分で選んだ場所（候補・撮影スポット・スポットの画面から開いた回）は、その場所の位置が地図に載る
-    /// - 手で書いた地名には、サーバーが地名から大まかな位置を付けることがある（`geoApprox`）
-    /// - 自動の地名を本人が直してからオフにしたら、直した地名は残る（「自動では入れません」とだけ言い、
-    ///   「撮影地を外します」とは言わない）
-    static func locationToggleNote(attaches: Bool) -> String {
-        attaches
-            ? L("写真の位置情報から撮影地を入れ、地図に載せます（撮影地を書き換えると載せないことがあります）",
-                "Fills in the place from the photo's location and puts it on the map (editing the place may keep it off).")
-            : L("写真の位置は送らず、撮影地も自動では入れません。地図に載るのは自分で選んだ場所だけです（書いた地名から大まかな位置を付けることがあります）",
-                "The photo's location isn't sent, and the place isn't filled in for you. Only places you choose go on the map (a rough location may come from a place name you type).")
-    }
 
     /// 投稿画面を、欄の代わりに**写真の一覧の段**（`LibraryGrid`）で出すか（2026-11-18 判断・案 B1「投稿の入口」・owner 採用）。
     ///

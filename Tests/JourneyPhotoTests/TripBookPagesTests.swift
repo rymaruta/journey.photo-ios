@@ -4,7 +4,7 @@ import XCTest
 /// 旅の本のページを**平らな行**にする（`TripBook.pageRows`）。
 ///
 /// 入れ子の `VStack` に戻すと、開いた瞬間に全ページの元画像を読む（2026-10-02 の調査）。
-/// 行は `LazyVStack(spacing: 0)` に並べ、間は行ごとの上の余白で前（段の間 36・段の中 20）と同じに保つ
+/// 行は `LazyVStack(spacing: 0)` に並べ、間は行ごとの上の余白で取る（段の間 56・写真どうし 28・札 #859）
 final class TripBookPagesTests: XCTestCase {
 
     private func photo(_ id: String, date: String, place: String? = nil) throws -> Photo {
@@ -22,8 +22,11 @@ final class TripBookPagesTests: XCTestCase {
         ], timeZone: TimeZone(identifier: "Asia/Tokyo")!).first)
         let rows = TripBook.pageRows(of: TripBook.days(of: trip))
         XCTAssertEqual(rows.map(\.id), ["day-1", "photo-a", "photo-b", "day-2", "photo-c"])
-        XCTAssertEqual(rows.map(\.topSpacing), [0, 20, 20, 36, 20],
-                       "先頭は 0、段の間 36、段の中 20（前の VStack の spacing と同じ）")
+        // 札 #859（2026-12-09 owner 承認）: 段の間 56、写真どうし 28。見出しのすぐ下は 0（間は見出しの下の余白 12）。
+        // 段の間は前の日の終わりの行の下（44）と見出しの行の上（12）に分ける（日へ飛んだとき眉がバーの下に余白をもって止まる）
+        XCTAssertEqual(rows.map(\.topSpacing), [12, 0, 28, 12, 0],
+                       "見出しは 12、写真どうし 28、見出しの下 0")
+        XCTAssertEqual(rows.map(\.bottomSpacing), [0, 0, 44, 0, 0], "日の終わりの行の下に段の間が無い")
         XCTAssertEqual(Set(rows.map(\.id)).count, rows.count, "ForEach の id は重ならない")
         if case .page(_, let dayPlace) = rows[4].kind {
             XCTAssertEqual(dayPlace, "福井")
@@ -62,6 +65,9 @@ final class TripBookPagesTests: XCTestCase {
         let start = try XCTUnwrap(source.range(of: "private var pages: some View {"))
         let body = source[start.upperBound...].prefix(400)
         XCTAssertTrue(body.contains("LazyVStack(alignment: .leading, spacing: 0)"), "ページは LazyVStack に並べる")
-        XCTAssertTrue(body.contains("TripBook.pageRows("), "行は平らにしたものを使う")
+        XCTAssertTrue(body.contains("summary?.rows"), "行は平らにしたもの（`TripBookReading.summary` の `TripBook.pageRows`）を使う")
+        let reading = try String(contentsOf: root.appendingPathComponent(
+            "Sources/JourneyPhoto/Core/Text/TripBookReading.swift"), encoding: .utf8)
+        XCTAssertTrue(reading.contains("rows: TripBook.pageRows(of: days)"))
     }
 }

@@ -1,65 +1,52 @@
 import SwiftUI
 import UIKit
 
-/// 設定の Pro の節の「光と天気の知らせ」の2行（Pro・2026-10-09）。`ProSettingsSection` の札の中に置く。
+/// 設定の「通知」の札の「朝焼けの前の晩に知らせる」の入切（Pro・2026-10-09）。`PushSettingsGroup` の札の中に置く。
 ///
-/// 1. 「光と天気の知らせ」（光の線の絵・真鍮）: 一覧「行きたい場所の光（今週）」を開く
-/// 2. 「前の晩に知らせる」の入切: プロフィールの `lightAlert`（既定 受け取る）を部分更新で送る
-///
-/// **Pro でなければ、どちらを押しても Pro の案内**（入切は動かさない）。
+/// プロフィールの `lightAlert`（既定 受け取る）を部分更新で送る。**Pro でなければ押すと Pro の案内**（入切は動かさない）。
 /// 2026-11-18 判断（案 B7）: **Pro でない人には入切をオフに見せる**（`LightAlertToggleRule.shownOn`）。
-/// 前は既定の「受け取る」のままオンに見え、押すと Pro の案内が出た——オンなのに何も届かない形だった
-/// プロフィールが読めていない（圏外など）ときは、一覧を開く行だけ出す（Pro かは一覧が 403 で知る）。
+/// 前は既定の「受け取る」のままオンに見え、押すと Pro の案内が出た——オンなのに何も届かない形だった。
+/// プロフィールが読めていない（圏外など）ときは出さない。
 ///
-/// 2026-10-09 判断: 設定の板（Settings）ではこの入切は「お知らせ」の節にある（種類ごとの入切が並ぶ節）。
-/// アプリの「お知らせ」の節はまだ入切が1つ（プッシュ全体）だけなので、一覧を開く行と並べて Pro の節に置いた。
-/// 種類ごとの入切を作るときに「お知らせ」の節へ移す
+/// 2026-12-10 判断（設定の案 A・owner「推奨をさらにブラッシュアップしてから、それにしよう」）: 知らせの入切を「通知」の札に集めた。
+/// 前は Pro の節の6行目で、お知らせの歯車から開く画面にも無かった。今週の予報を開く行（`LightForecastSettingsRow`）は
+/// 「旅と写真」へ分けた。端末で通知が許可されていないときの帯は札が1つだけ出す（`PushSettingsGroup`）ので、ここでは出さない
 struct LightAlertSettingsRows: View {
 
     /// 自分のプロフィール。読めていなければ nil
     let profile: UserProfile?
+    /// プロフィールを読んでいる最中（行の場所に骨組みを置く。読み終えて現れた行が下を押し下げない・2026-12-10）
+    var isLoading = false
 
     @EnvironmentObject private var environment: AppEnvironment
     @EnvironmentObject private var store: StoreService
     @EnvironmentObject private var auth: AuthStore
     /// 通知が届く端末か（`LightAlertPushNotice`・2026-10-11）
     @EnvironmentObject private var push: PushCenter
-    @Environment(\.openURL) private var openURL
     /// 通知を受け取るように切り替えている最中（二度押しで重ねて尋ねない）
     @State private var isTurningOnPush = false
 
     @State private var wants: Bool
     @State private var isSaving = false
     @State private var errorMessage: String?
-    @State private var showPaywall = false
-    @State private var deliveredAtPaywall = 0
+    @State private var paywall = ProPaywallGate()
 
-    init(profile: UserProfile?) {
+    init(profile: UserProfile?, isLoading: Bool = false) {
         self.profile = profile
+        self.isLoading = isLoading
         _wants = State(initialValue: profile?.wantsLightAlert ?? true)
     }
 
     /// Pro でないと分かっている（読めていない人には案内を出さない）
-    private var knownNotPro: Bool {
-        guard let profile else { return false }
-        return !profile.isPro && LightForecastText.preview == nil
-    }
+    private var knownNotPro: Bool { LightAlertSettingsText.knownNotPro(profile) }
 
     var body: some View {
         Group {
-            JPCardDivider()
-            if knownNotPro {
-                Button { openPaywall() } label: { listLabel }
-                    .buttonStyle(JPRowButtonStyle())
-                    .accessibilityHint(L("Pro の案内を開きます", "Opens the Pro page"))
-                    .accessibilityIdentifier("settings.lightForecast")
-            } else {
-                NavigationLink { LightForecastView() } label: { listLabel }
-                    .buttonStyle(JPRowButtonStyle())
-                    .accessibilityIdentifier("settings.lightForecast")
-            }
             if profile != nil {
                 toggleRows
+            } else if isLoading {
+                JPCardDivider()
+                SettingsRowSkeleton(trailing: .toggle)
             }
         }
         // 許可の段階を読む（設定の `.task` も読むが、こちらが先に描かれても「読んでいない」で止まらない）
@@ -68,30 +55,23 @@ struct LightAlertSettingsRows: View {
         .onChange(of: profile?.wantsLightAlert) { _, now in
             if !isSaving, let now { wants = now }
         }
-        .fullScreenCover(isPresented: $showPaywall, onDismiss: {
-            // 案内で Pro になったらプロフィールを読み直す（設定の `loadMyProfile`）
-            guard store.deliveredRevision != deliveredAtPaywall else { return }
-            auth.noteProfileChanged()
-        }) {
-            PaywallView()
-        }
+        .proPaywall($paywall)
     }
 
     @ViewBuilder
     private var toggleRows: some View {
         JPCardDivider()
-        JPToggleRow(title: L("前の晩に知らせる", "Alert me the evening before"),
-                    detail: L("行きたい場所が、明日の朝に晴れて朝焼けになりそうなら前の晩に。",
-                              "If a wishlist place looks set for a clear, glowing sunrise, we\u{2019}ll tell you the evening before."),
+        JPToggleRow(title: LightAlertSettingsText.toggleTitle, detail: LightAlertSettingsText.toggleDetail, pro: true,
                     isOn: binding)
             .disabled(isSaving)
             // Pro でない人は押すと Pro の案内（オフに見せる・押す前に何が起きるか言う）
             .accessibilityHint(knownNotPro ? L("Pro の案内を開きます", "Opens the Pro page") : "")
             .accessibilityIdentifier("settings.lightAlert")
         // 🔴 **通知が届かない端末では、オンに見えて何も来なかった**（既定がオン・2026-10-11）。
-        // 板 Settings の「通知が切られています」の行と同じ形で、押すと直せる所へ進む
-        if let notice = LightAlertPushNotice.state(wants: wants, knownNotPro: knownNotPro,
-                                                   permission: push.permission, enabled: push.isEnabled) {
+        // 板 Settings の「通知が切られています」の行と同じ形で、押すと直せる所へ進む。
+        // 端末で許可されていない（断られた）ときは、すぐ上の札の帯（`PushSettingsGroup`）が言うので重ねない
+        if let notice = LightAlertPushNotice.inNotificationsCard(wants: wants, knownNotPro: knownNotPro,
+                                                                 permission: push.permission, enabled: push.isEnabled) {
             JPCardDivider()
             pushNoticeRow(notice)
         }
@@ -113,27 +93,13 @@ struct LightAlertSettingsRows: View {
         }
     }
 
-    /// 行を押した。まだ聞いていない・アプリでオフにした → 受け取る（必要なら OS が尋ねる）。
-    /// 断られている → OS はもう聞かないので設定アプリを開く
+    /// 行を押した。まだ聞いていない・アプリでオフにした → 受け取る（必要なら OS が尋ねる）
     private func fixPush(_ notice: LightAlertPushNotice) async {
-        switch notice {
-        case .openSettings:
-            // 通知の設定の所を直接開く（2026-10-11・iOS 16 から）。アプリの設定の一番上だと
-            // 「通知」の行を探して押す手間が1つ増える
-            if let url = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(url) }
-        case .turnOn:
-            guard !isTurningOnPush else { return }
-            isTurningOnPush = true
-            defer { isTurningOnPush = false }
-            // 断られたら `push.permission` が `.denied` になり、行は設定アプリへの案内に替わる
-            await push.enable()
-        }
-    }
-
-    private var listLabel: some View {
-        // 板 v2: 行の絵を外した（Pro の行の Pro マークだけ）
-        JPRowLabel(title: L("光と天気の知らせ", "Light & weather alerts"),
-                   detail: L("行きたい場所の、今週の光と天気", "This week\u{2019}s light and weather at your wishlist places"))
+        guard notice == .turnOn, !isTurningOnPush else { return }
+        isTurningOnPush = true
+        defer { isTurningOnPush = false }
+        // 断られたら `push.permission` が `.denied` になり、札の帯が設定アプリへの案内に替わる
+        await push.enable()
     }
 
     /// 押された瞬間だけ受ける（`SettingsView.pushBinding` と同じ理由——画面から戻したときに送り直さない）
@@ -141,7 +107,7 @@ struct LightAlertSettingsRows: View {
         Binding(get: { LightAlertToggleRule.shownOn(wants: wants, knownNotPro: knownNotPro) }, set: { on in
             guard !isSaving else { return }
             guard !knownNotPro else {
-                openPaywall()
+                paywall.open(store: store)
                 return
             }
             let before = wants
@@ -152,6 +118,8 @@ struct LightAlertSettingsRows: View {
                 defer { isSaving = false }
                 do {
                     try await environment.profiles.update(ProfilePatch(lightAlert: on))
+                    // 設定とお知らせの歯車の画面で、読んであるプロフィールを読み直させる（同じ入切が2か所で食い違わない）
+                    auth.noteProfileChanged()
                 } catch {
                     // 送れなければ元に戻す（入っているように見せて届かない／止めたつもりで届く、を作らない）
                     wants = before
@@ -160,10 +128,74 @@ struct LightAlertSettingsRows: View {
             }
         })
     }
+}
 
-    private func openPaywall() {
-        deliveredAtPaywall = store.deliveredRevision
-        showPaywall = true
+/// 設定の「旅と写真」の「行きたい場所の光と天気」の行（Pro・2026-10-09）。今週の予報の一覧（`LightForecastView`）を開く。
+///
+/// 2026-12-10 判断（設定の案 A）: 前は Pro の節の「光と天気の知らせ」で、行の名前と開く中身（今週の予報の一覧）がずれていた。
+/// 「知らせ」は前の晩の入切のほう（`LightAlertSettingsRows`・「通知」の札）。**Pro でなければ押すと Pro の案内**。
+/// プロフィールが読めていない（圏外など）ときも出す（Pro かは一覧が 403 で知る）
+struct LightForecastSettingsRow: View {
+
+    /// 自分のプロフィール。読めていなければ nil
+    let profile: UserProfile?
+
+    @EnvironmentObject private var store: StoreService
+    @State private var paywall = ProPaywallGate()
+
+    var body: some View {
+        Group {
+            if LightAlertSettingsText.knownNotPro(profile) {
+                Button { paywall.open(store: store) } label: { label }
+                    .buttonStyle(JPRowButtonStyle())
+                    .accessibilityHint(L("Pro の案内を開きます", "Opens the Pro page"))
+                    .accessibilityIdentifier("settings.lightForecast")
+            } else {
+                NavigationLink { LightForecastView() } label: { label }
+                    .buttonStyle(JPRowButtonStyle())
+                    .accessibilityIdentifier("settings.lightForecast")
+            }
+        }
+        .proPaywall($paywall)
+    }
+
+    private var label: some View {
+        JPRowLabel(title: LightForecastText.screenTitle, detail: L("今週の予報を見る", "See this week\u{2019}s forecast"),
+                   pro: true)
+    }
+}
+
+/// 設定の PRO の行から開く Pro の案内（`LightAlertSettingsRows`・`LightForecastSettingsRow` が同じ形で使う。写しを作らない）。
+/// 開いたときの届いた数を覚え、案内で Pro になったらプロフィールを読み直す（設定の `loadMyProfile`）
+struct ProPaywallGate {
+    var isShowing = false
+    var deliveredAtOpen = 0
+
+    @MainActor mutating func open(store: StoreService) {
+        deliveredAtOpen = store.deliveredRevision
+        isShowing = true
+    }
+}
+
+private struct ProPaywallCover: ViewModifier {
+    @Binding var gate: ProPaywallGate
+    @EnvironmentObject private var store: StoreService
+    @EnvironmentObject private var auth: AuthStore
+
+    func body(content: Content) -> some View {
+        content.fullScreenCover(isPresented: $gate.isShowing, onDismiss: {
+            guard store.deliveredRevision != gate.deliveredAtOpen else { return }
+            auth.noteProfileChanged()
+        }) {
+            PaywallView()
+        }
+    }
+}
+
+extension View {
+    /// 設定の PRO の行の Pro の案内（`ProPaywallGate`）
+    func proPaywall(_ gate: Binding<ProPaywallGate>) -> some View {
+        modifier(ProPaywallCover(gate: gate))
     }
 }
 
@@ -185,6 +217,19 @@ enum LightAlertSettingsStyle {
 
 /// 入切の文言（テストで見張る）
 enum LightAlertSettingsText {
+    /// 「通知」の札の入切（2026-12-10 判断: 前は Pro の節の「前の晩に知らせる」。「通知」の札では何の知らせか言う）
+    static var toggleTitle: String { L("朝焼けの前の晩に知らせる", "Sunrise alert") }
+    /// 1行で言い切る（前は「…前の晩に。」で終わっていた）
+    static var toggleDetail: String {
+        L("行きたい場所で朝焼けが見えそうなとき", "The evening before a likely glow")
+    }
+
+    /// Pro でないと分かっている（読めていない人には案内を出さない。見本の予報を出す撮影の回は除く）
+    static func knownNotPro(_ profile: UserProfile?) -> Bool {
+        guard let profile else { return false }
+        return !profile.isPro && LightForecastText.preview == nil
+    }
+
     /// 送れなかったときの1行。圏外はそう言う
     static func saveFailed(_ error: Error) -> String {
         if case .unreachable = error as? APIError {

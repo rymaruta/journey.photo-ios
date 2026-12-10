@@ -853,11 +853,14 @@ struct TripCreateDraftStep: View {
                         }
                         .accessibilityLabel(L("旅行プランのタイトル", "Trip title"))
                         .accessibilityIdentifier("tripCreate.title")
-                    // 並べた理由（計算していないものは「計算していません」）
-                    Text(TripDraft.explanation)
-                        .font(JPFont.caption)
-                        .foregroundStyle(WebTheme.text3)
-                        .fixedSize(horizontal: false, vertical: true)
+                    // 並べた理由（入っていないものは「入っていません」）。細かい点は使い方へ（2026-12-10）
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(TripDraft.explanation)
+                            .font(JPFont.caption)
+                            .foregroundStyle(WebTheme.text3)
+                            .fixedSize(horizontal: false, vertical: true)
+                        MoreInfoLink(TripDraft.explanationMoreInfo)
+                    }
                 }
 
                 if let error = model.error {

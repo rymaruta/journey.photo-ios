@@ -24,7 +24,7 @@ final class NotificationTextTests: XCTestCase {
         return calendar
     }
 
-    private var now: Date { NotificationGroups.parse("2026-09-21T12:00:00.000Z")! }
+    private var now: Date { ServerDate.parse("2026-09-21T12:00:00.000Z")! }
 
     private func single(_ notification: AppNotification) -> NotificationText.Entry {
         NotificationText.Entry(lead: notification, others: 0, unread: false)
@@ -231,7 +231,7 @@ final class NotificationTextTests: XCTestCase {
     // MARK: 経過時間
 
     func testAgo() {
-        func ago(_ t: String?) -> String? { NotificationText.ago(t, now: now, calendar: calendar) }
+        func ago(_ t: String?) -> String? { RelativeTime.ago(t, now: now, calendar: calendar) }
         XCTAssertEqual(ago("2026-09-21T10:00:00.000Z"), L("2時間前", "2h ago"))
         XCTAssertEqual(ago("2026-09-21T11:55:00Z"), L("5分前", "5m ago"))
         XCTAssertEqual(ago("2026-09-20T23:00:00.000Z"), L("昨日", "yesterday"))
@@ -253,8 +253,8 @@ final class NotificationTextTests: XCTestCase {
 
     /// 年をまたぐ: 6日前までは「N日前」、それより前の去年の日付は年を付ける（「2025年12月27日」）
     func testAgoAcrossTheYear() {
-        let newYear = NotificationGroups.parse("2026-01-03T12:00:00.000Z")!
-        func ago(_ t: String) -> String? { NotificationText.ago(t, now: newYear, calendar: calendar) }
+        let newYear = ServerDate.parse("2026-01-03T12:00:00.000Z")!
+        func ago(_ t: String) -> String? { RelativeTime.ago(t, now: newYear, calendar: calendar) }
         XCTAssertEqual(ago("2026-01-02T08:00:00.000Z"), L("昨日", "yesterday"))
         XCTAssertEqual(ago("2025-12-30T08:00:00.000Z"), L("4日前", "4d ago"))
         XCTAssertEqual(ago("2025-12-28T08:00:00.000Z"), L("6日前", "6d ago"))
@@ -269,22 +269,22 @@ final class NotificationTextTests: XCTestCase {
         tokyo.timeZone = TimeZone(identifier: "Asia/Tokyo")!
         let t = "2026-10-08T15:30:00Z"
         // 日本時間 10/15 21:00 → 6日前
-        XCTAssertEqual(NotificationText.ago(t, now: NotificationGroups.parse("2026-10-15T12:00:00Z")!, calendar: tokyo),
+        XCTAssertEqual(RelativeTime.ago(t, now: ServerDate.parse("2026-10-15T12:00:00Z")!, calendar: tokyo),
                        L("6日前", "6d ago"))
         // 日本時間 10/16 21:00 → 7日前なので日付（日本時間の日付）
-        XCTAssertEqual(NotificationText.ago(t, now: NotificationGroups.parse("2026-10-16T12:00:00Z")!, calendar: tokyo),
+        XCTAssertEqual(RelativeTime.ago(t, now: ServerDate.parse("2026-10-16T12:00:00Z")!, calendar: tokyo),
                        L("10月9日", "October 9"))
         // 日本時間 10/9 7:30 → 同じ日
-        XCTAssertEqual(NotificationText.ago(t, now: NotificationGroups.parse("2026-10-08T22:30:00Z")!, calendar: tokyo),
+        XCTAssertEqual(RelativeTime.ago(t, now: ServerDate.parse("2026-10-08T22:30:00Z")!, calendar: tokyo),
                        L("7時間前", "7h ago"))
         // 日本時間 10/10 0:10（40分後だが暦では昨日）
-        XCTAssertEqual(NotificationText.ago(t, now: NotificationGroups.parse("2026-10-09T15:10:00Z")!, calendar: tokyo),
+        XCTAssertEqual(RelativeTime.ago(t, now: ServerDate.parse("2026-10-09T15:10:00Z")!, calendar: tokyo),
                        L("昨日", "yesterday"))
     }
 
     /// DM の会話の日付の区切りも、アプリの日付と同じ書き方（2026-11-30 判断・前の英語は「11/3」）
     func testDMDayLabelUsesTheAppDateFormat() {
-        let d = { NotificationGroups.parse($0)! }
+        let d = { ServerDate.parse($0)! }
         XCTAssertEqual(DMText.dayLabel(d("2026-09-21T09:00:00Z"), now: now, calendar: calendar, language: "ja"), "今日")
         XCTAssertEqual(DMText.dayLabel(d("2026-09-20T09:00:00Z"), now: now, calendar: calendar, language: "en"), "Yesterday")
         XCTAssertEqual(DMText.dayLabel(d("2026-09-03T09:00:00Z"), now: now, calendar: calendar, language: "ja"), "9月3日")
@@ -299,7 +299,7 @@ final class NotificationTextTests: XCTestCase {
         for t in ["2026-09-21T11:55:00Z", "2026-09-20T23:00:00.000Z", "2026-09-15T09:00:00.000Z",
                   "2026-09-14T23:00:00.000Z", "2026-08-18T10:00:00.000Z", "2026-09-22T10:00:00.000Z"] {
             XCTAssertEqual(DMText.listTime(t, now: now, calendar: calendar),
-                           NotificationText.ago(t, now: now, calendar: calendar), t)
+                           RelativeTime.ago(t, now: now, calendar: calendar), t)
         }
     }
 }

@@ -218,7 +218,7 @@ struct TravelStorySheet: View {
                 .font(JPFont.footnote)
                 .foregroundStyle(WebTheme.text2)
                 .multilineTextAlignment(.center)
-            Button {
+            RetryButton {
                 if loadFailed {
                     loadFailed = false
                     loadAttempt += 1
@@ -226,11 +226,7 @@ struct TravelStorySheet: View {
                     failedKeys.removeAll()
                     renderAttempt += 1
                 }
-            } label: {
-                Text(L("もう一度", "Try again"))
-                    .jpOutlineButton(.inline)
             }
-            .buttonStyle(.plain)
             .accessibilityIdentifier("travelStory.retry")
         }
         .padding(JPSpace.s)

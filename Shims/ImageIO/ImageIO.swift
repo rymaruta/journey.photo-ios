@@ -17,6 +17,8 @@ public final class CGImage {
     public var height: Int { 0 }
     /// 写真の編集の書き出しが、元の色空間（Display P3 か）を見るのに使う
     public var colorSpace: CGColorSpace? { nil }
+    /// 一部を切り出す（道の駅のスタンプの切り抜き・本物と同じ）
+    public func cropping(to rect: CGRect) -> CGImage? { nil }
 }
 
 // MARK: - 画素を読むための最小限（CoreGraphics。本物にある口だけ）
@@ -49,6 +51,11 @@ public final class CGContext {
                  bitsPerComponent: Int, bytesPerRow: Int,
                  space: CGColorSpace, bitmapInfo: UInt32) { return nil }
     public func draw(_ image: CGImage, in rect: CGRect) {}
+    /// 描いた画素を絵にする（本物と同じ・旅の本棚の背の細い絵）
+    public func makeImage() -> CGImage? { nil }
+    /// 描いた画素の入れ物（本物と同じ。`data: nil` で作った文脈の画素を読む）
+    public var data: UnsafeMutableRawPointer? { nil }
+    public var bytesPerRow: Int { 0 }
 }
 
 public func CGImageSourceCreateWithData(_ data: CFData, _ options: CFDictionary?) -> CGImageSource? { nil }

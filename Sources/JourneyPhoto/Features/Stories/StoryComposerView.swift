@@ -681,7 +681,7 @@ struct StoryComposerView: View {
                             isPresented: $showPendingFailure, titleVisibility: .visible) {
             // 言葉の判定で断られた並びは送り直さない（同じ文では通らない・`StoryUploadCenter.needsEditing`）
             if !uploads.needsEditing {
-                Button(L("もう一度送る", "Try again")) {
+                Button(Labels.Common.sendAgain) {
                     uploads.retry()
                     dismiss()
                 }

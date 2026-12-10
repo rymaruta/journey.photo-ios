@@ -21,7 +21,7 @@ final class AIServerConsentTests: XCTestCase {
 
     func testAsksOnceAndRemembersAgreement() async {
         let d = defaults(), shown = Count()
-        let consent = AIServerConsent(defaults: d, userId: "a", presenter: { _, _ in shown.n += 1; return true })
+        let consent = AIServerConsent(defaults: d, userId: "a", presenter: { _ in shown.n += 1; return true })
         XCTAssertFalse(consent.isAccepted)
         let first = await consent.request()
         XCTAssertTrue(first)
@@ -30,13 +30,13 @@ final class AIServerConsentTests: XCTestCase {
         XCTAssertTrue(second)
         XCTAssertEqual(shown.n, 1, "同意したあとにまた聞いた")
         // 端末に覚えている（アプリを開き直しても聞かない）
-        XCTAssertTrue(AIServerConsent(defaults: d, userId: "a", presenter: { _, _ in shown.n += 1; return false }).isAccepted)
+        XCTAssertTrue(AIServerConsent(defaults: d, userId: "a", presenter: { _ in shown.n += 1; return false }).isAccepted)
         XCTAssertTrue(AIServerConsent.accepted(defaults: d, userId: "a"))
     }
 
     func testCancelDoesNotRememberAndAsksAgainNextTime() async {
         let d = defaults(), shown = Count()
-        let consent = AIServerConsent(defaults: d, userId: "a", presenter: { _, _ in shown.n += 1; return false })
+        let consent = AIServerConsent(defaults: d, userId: "a", presenter: { _ in shown.n += 1; return false })
         let first = await consent.request()
         XCTAssertFalse(first)
         XCTAssertFalse(consent.isAccepted)
@@ -47,7 +47,7 @@ final class AIServerConsentTests: XCTestCase {
 
     func testRevokeAsksAgainBeforeNextSend() async {
         let d = defaults(), shown = Count()
-        let consent = AIServerConsent(defaults: d, userId: "a", presenter: { _, _ in shown.n += 1; return true })
+        let consent = AIServerConsent(defaults: d, userId: "a", presenter: { _ in shown.n += 1; return true })
         _ = await consent.request()
         consent.revoke()
         XCTAssertFalse(consent.isAccepted)
@@ -71,7 +71,7 @@ final class AIServerConsentTests: XCTestCase {
 
     func testTwoPathsAtOnceShowOneSheet() async {
         let shown = Count()
-        let consent = AIServerConsent(defaults: defaults(), userId: "a", presenter: { _, _ in
+        let consent = AIServerConsent(defaults: defaults(), userId: "a", presenter: { _ in
             shown.n += 1
             try? await Task.sleep(nanoseconds: 50_000_000)
             return true
@@ -147,7 +147,7 @@ final class AIServerConsentTests: XCTestCase {
     /// 🔴 A が同意したあと B に替わると、B は同意なし（シートを出す）。A に戻ると A の同意は残っている
     func testConsentDoesNotCarryOverToTheNextPerson() async {
         let d = defaults(), shown = Count()
-        let consent = AIServerConsent(defaults: d, userId: "a", presenter: { _, _ in shown.n += 1; return true })
+        let consent = AIServerConsent(defaults: d, userId: "a", presenter: { _ in shown.n += 1; return true })
         let agreed = await consent.request()
         XCTAssertTrue(agreed)
         XCTAssertEqual(consent.acceptedVersion, AIServerConsent.currentVersion)
@@ -166,7 +166,7 @@ final class AIServerConsentTests: XCTestCase {
     /// ログインしていない人は同意なし。シートも出さない（覚えられない。サーバーの AI もログインが要る）
     func testSignedOutIsNeverAccepted() async {
         let d = defaults(), shown = Count()
-        let consent = AIServerConsent(defaults: d, userId: nil, presenter: { _, _ in shown.n += 1; return true })
+        let consent = AIServerConsent(defaults: d, userId: nil, presenter: { _ in shown.n += 1; return true })
         let ok = await consent.request()
         XCTAssertFalse(ok)
         XCTAssertEqual(shown.n, 0)
@@ -181,7 +181,7 @@ final class AIServerConsentTests: XCTestCase {
     func testAnswerBelongsToThePersonWhoWasAsked() async {
         let d = defaults()
         var consent: AIServerConsent!
-        consent = AIServerConsent(defaults: d, userId: "a", presenter: { _, _ in
+        consent = AIServerConsent(defaults: d, userId: "a", presenter: { _ in
             consent.use(userId: "b")
             return true
         })
@@ -194,7 +194,7 @@ final class AIServerConsentTests: XCTestCase {
     /// A のシートの間に B に替わったら、相乗りして待っていた頼みも送らない（待ちに相乗りしても人を確かめる）
     func testJoinedWaitDoesNotPassWhenThePersonChanges() async throws {
         let d = defaults(), shown = Count()
-        let consent = AIServerConsent(defaults: d, userId: "a", presenter: { _, _ in
+        let consent = AIServerConsent(defaults: d, userId: "a", presenter: { _ in
             shown.n += 1
             try? await Task.sleep(nanoseconds: 200_000_000)
             return true
@@ -474,7 +474,7 @@ final class AIServerConsentTests: XCTestCase {
     /// シートが返事をしない（出し損ねた、下の画面ごと閉じられた）ままでも、時間切れで「やめる」になり、待ちが残らない
     func testTimeoutReleasesTheWait() async {
         let shown = Count()
-        let consent = AIServerConsent(defaults: defaults(), timeout: 0.05, userId: "a", presenter: { _, _ in
+        let consent = AIServerConsent(defaults: defaults(), timeout: 0.05, userId: "a", presenter: { _ in
             shown.n += 1
             try? await Task.sleep(nanoseconds: 5_000_000_000)
             return false
@@ -492,7 +492,7 @@ final class AIServerConsentTests: XCTestCase {
     /// 時間切れで返したら、出ているシートも閉じる（次の頼みで2枚目を重ねない）。ボタンで答えた回は閉じる口を呼ばない
     func testTimeoutClosesTheOpenSheet() async throws {
         let closed = Count()
-        let consent = AIServerConsent(defaults: defaults(), timeout: 0.05, userId: "a", presenter: { _, handle in
+        let consent = AIServerConsent(defaults: defaults(), timeout: 0.05, userId: "a", presenter: { handle in
             handle.close = { closed.n += 1 }
             try? await Task.sleep(nanoseconds: 2_000_000_000)
             return false
@@ -501,7 +501,7 @@ final class AIServerConsentTests: XCTestCase {
         XCTAssertFalse(ok)
         XCTAssertEqual(closed.n, 1, "時間切れなのに出ているシートを閉じなかった")
         let answered = Count()
-        let byButton = AIServerConsent(defaults: defaults(), timeout: 5, userId: "a", presenter: { _, handle in
+        let byButton = AIServerConsent(defaults: defaults(), timeout: 5, userId: "a", presenter: { handle in
             handle.close = { answered.n += 1 }
             handle.close = nil   // ボタンで答えたとき、出す側は閉じる口を外す
             return true
@@ -519,7 +519,7 @@ final class AIServerConsentTests: XCTestCase {
     /// 時間切れのあとで「同意して続ける」が押されたら、同意は覚える（その回は送らない）
     func testLateAgreeIsRemembered() async throws {
         let d = defaults()
-        let consent = AIServerConsent(defaults: d, timeout: 0.05, userId: "a", presenter: { _, _ in
+        let consent = AIServerConsent(defaults: d, timeout: 0.05, userId: "a", presenter: { _ in
             try? await Task.sleep(nanoseconds: 200_000_000)
             return true
         })
@@ -562,11 +562,13 @@ final class AIServerConsentTests: XCTestCase {
                                                            skippedDismissing: false, inTransition: false))
     }
 
-    /// 設定から開くシートは「この iPhone では」と言わない（端末の AI のある iPhone でも開ける）
+    /// シートは「この iPhone では」と言わない（設定からは端末の AI のある iPhone でも開ける）。
+    /// 2026-12-10: 送る前も設定からも同じ言い方（設定の行の説明「端末で AI を使えないときだけ」にそろえた）
     func testSettingsLeadDoesNotClaimThisIPhone() async {
-        XCTAssertTrue(AIServerConsentText.lead(.send).hasPrefix("この iPhone では"))
-        XCTAssertFalse(AIServerConsentText.lead(.settings).contains("この iPhone"))
-        XCTAssertTrue(AIServerConsentText.lead(.settings).contains("サーバーに送信し、委託先の AI で処理します"))
+        XCTAssertFalse(AIServerConsentText.lead.contains("この iPhone"))
+        XCTAssertTrue(AIServerConsentText.lead.hasPrefix("端末で AI を使えないときだけ"))
+        XCTAssertTrue(AIServerConsentText.lead.contains("サーバーに送り、委託先の AI で処理します"))
+        XCTAssertEqual(AIServerConsentText.settingDetail, "端末で AI を使えないときだけ、サーバーの AI へ送ります")
     }
 
     /// 会話の中で「やめる」のあと設定でオンにしたら、同じ会話でも送る
@@ -698,10 +700,14 @@ final class AIServerConsentTests: XCTestCase {
             XCTAssertFalse(line.contains("・") || line.contains("·"), "中黒で区切っている: \(line)")
         }
         // 何を、どこへ、何のために（プライバシーポリシー第9条と注記の言い方）
-        XCTAssertTrue(AIServerConsentText.askItem.contains("入力内容と直前のやりとり"))
-        XCTAssertTrue(AIServerConsentText.tripItem.contains("頼みの内容と日程"))
-        XCTAssertTrue(AIServerConsentText.lead.contains("サーバーに送信し、委託先の AI で処理します"))
-        XCTAssertTrue(AIServerConsentText.lead.contains("回答と旅行プランの作成のため"))
+        XCTAssertTrue(AIServerConsentText.askItem.contains("直前のやりとり"))
+        XCTAssertTrue(AIServerConsentText.tripItem.contains("頼みと日程"))
+        XCTAssertTrue(AIServerConsentText.lead.contains("委託先の AI で処理します"))
+        XCTAssertTrue(AIServerConsentText.lead.contains("回答と旅行プランを作るため"))
+        // 「AI に頼む:」のようにコロンで区切らない（2026-12-10）
+        for line in [AIServerConsentText.askItem, AIServerConsentText.tripItem] {
+            XCTAssertFalse(line.contains(":") || line.contains("："), "コロンで区切っている: \(line)")
+        }
         XCTAssertEqual(AIServerConsentText.agree, "同意して続ける")
         XCTAssertEqual(AIServerConsentText.cancel, "やめる")
     }

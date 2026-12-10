@@ -135,6 +135,6 @@ final class PlaceTermWordingTests: XCTestCase {
     /// 文で書く所は「撮影スポット」。「スポット」だけで呼んでよいのはチップ・タブ・切り替え
     func testShelfAndWishlistTextsSayTheFullName() {
         XCTAssertEqual(HomeSpotShelf.heading, L("いまの季節の観光スポット", "Photo spots for this season"))
-        XCTAssertTrue(HomeSpotShelf.note.contains(L("各観光スポットの作例", "examples for each spot")))
+        XCTAssertTrue(HomeSpotShelf.note.contains(L("各観光スポットで撮られた", "taken at each spot")))
     }
 }

@@ -320,12 +320,15 @@ final class ScreenWiringTests: XCTestCase {
         XCTAssertFalse(primer.contains("push.primer.later"))
         XCTAssertTrue(primer.contains(".sheetSwipeGuard(.hold)"))
         let rows = try source("Features/Pro/LightAlertSettingsRows.swift")
-        XCTAssertTrue(rows.contains("LightAlertPushNotice.state(wants: wants, knownNotPro: knownNotPro,"),
+        XCTAssertTrue(rows.contains("LightAlertPushNotice.inNotificationsCard(wants: wants, knownNotPro: knownNotPro,"),
                       "「前の晩に知らせる」がプッシュの状態を見ていない")
+        XCTAssertTrue(rows.contains("auth.noteProfileChanged()"), "保存しても、ほかの画面の入切が古いまま")
         XCTAssertTrue(rows.contains("permission: push.permission, enabled: push.isEnabled)"))
-        XCTAssertTrue(rows.contains("UIApplication.openNotificationSettingsURLString"),
+        // 2026-12-10: 断られた人の案内は「通知」の札の帯が1つだけ出す（`PushSettingsGroup`・朝焼けの入切の帯と重ねない）
+        let group = try source("Features/Settings/NotificationSettings.swift")
+        XCTAssertTrue(group.contains("UIApplication.openNotificationSettingsURLString"),
                       "断られた人を設定アプリの「通知」へ案内していない")
-        XCTAssertFalse(rows.contains("UIApplication.openSettingsURLString"),
+        XCTAssertFalse(group.contains("UIApplication.openSettingsURLString") || rows.contains("UIApplication.openSettingsURLString"),
                        "通知の案内がアプリの設定の一番上を開く（「通知」の行を探す手間が増える）")
         // v2（2026-10-14）: 地は brass-soft（真鍮 8% を黒に重ねた #1C170E）。行いっぱいの矩形のまま。
         // 2026-10-16: ボタンに付けた地は実機で上の角が丸く抜けた → ボタンの後ろに別の矩形として敷く

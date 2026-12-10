@@ -73,7 +73,7 @@ enum FirstReaction {
             let ofKind = rows.filter { $0.kind == kind.notification }
             guard let oldest = oldest(of: ofKind) else { continue }
             var fresh = false
-            if let at = oldest.t.flatMap(NotificationGroups.parse) {
+            if let at = oldest.t.flatMap(ServerDate.parse) {
                 let age = now.timeIntervalSince(at)
                 fresh = age >= -24 * 60 * 60 && age <= freshSeconds
             }
@@ -89,7 +89,7 @@ enum FirstReaction {
 
     /// 時刻がすべて読めるときは時刻でいちばん古い行、読めない行があれば並び（新しい順）の最後
     private static func oldest(of rows: [AppNotification]) -> AppNotification? {
-        let dated = rows.compactMap { row in row.t.flatMap(NotificationGroups.parse).map { (row, $0) } }
+        let dated = rows.compactMap { row in row.t.flatMap(ServerDate.parse).map { (row, $0) } }
         if !rows.isEmpty, dated.count == rows.count { return dated.min { $0.1 < $1.1 }?.0 }
         return rows.last
     }

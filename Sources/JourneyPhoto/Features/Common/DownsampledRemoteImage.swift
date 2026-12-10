@@ -497,24 +497,18 @@ private actor GridImageDecodeInFlight {
 }
 
 extension DownsampledRemoteImage {
-    /// 画面に出す前に、縮めて展開した絵を控えに入れておく（札 #714・旅の本の表紙）。
-    /// 控えは格子と同じ `memory`、通信と展開の共有も同じ。読めなければ nil
-    static func preload(_ url: URL, pixels: Int) async -> UIImage? {
-        if let cached = memory.entry(for: url, atLeast: pixels) { return cached.image }
-        guard let data = try? await GridImageInFlight.shared.data(for: url),
-              let decoded = await GridImageDecodeInFlight.shared.image(data: data, for: url, pixels: pixels) else { return nil }
-        memory.store(decoded.image, pixels: pixels, for: url, cost: decoded.cost)
-        return decoded.image
+    /// 縮めて展開した絵を、**格子の控え（`memory`）に入れずに**返す（札 #714・2026-12-08 写真集の棚の表紙と背の絵の元）。
+    /// 通信と展開の共有は格子と同じ。大きな表紙で格子の絵を追い出さないため、持つのは呼んだ側の上限つきの控えだけ。読めなければ nil
+    static func unkeptImage(_ url: URL, pixels: Int) async -> UIImage? {
+        guard let data = try? await GridImageInFlight.shared.data(for: url) else { return nil }
+        return await GridImageDecodeInFlight.shared.image(data: data, for: url, pixels: pixels)?.image
     }
 
-    /// 控えに在る絵だけを返す（取りに行かない）
-    static func cached(_ url: URL, pixels: Int) -> UIImage? {
-        memory.entry(for: url, atLeast: pixels)?.image
-    }
-
-    /// 縮めて展開した絵の控えを全部空にする（写真と人の顔。顔の「無い」の覚えも）。ログアウト（`AuthStore.settleSignedOut`）と設定の「控えを空にする」
+    /// 縮めて展開した絵の控えを全部空にする（写真と人の顔。顔の「無い」の覚えも。旅の本棚の絵 `BookCoverCache` も）。ログアウト（`AuthStore.settleSignedOut`）と設定の「控えを空にする」
     static func removeAllMemory() {
         memory.removeAll()
+        // 旅の本棚の背の細い絵と開く表紙も（前の人の写真をメモリに残さない・2026-12-09）
+        BookCoverCache.removeAll()
         FaceImage.memory.removeAll()
         FaceImage.missing.removeAll()
     }

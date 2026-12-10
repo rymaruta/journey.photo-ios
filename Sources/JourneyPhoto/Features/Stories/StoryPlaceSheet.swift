@@ -55,10 +55,14 @@ struct StoryPlaceSheet: View {
                     .submitLabel(.done)
                     .onSubmit { finish(trimmed) }
             }
-            Text(note)
-                .font(JPFont.caption)
-                .foregroundStyle(WebTheme.text3)
-                .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(note)
+                    .font(JPFont.caption)
+                    .foregroundStyle(WebTheme.text3)
+                    .fixedSize(horizontal: false, vertical: true)
+                // 2026-12-10 判断（長い説明の移し先）: 位置の細かい扱いはポリシーの3節（`StoryLocationText.placeEditorNote`）
+                MoreInfoLink(.privacyLocation)
+            }
             if !initial.isEmpty {
                 Button {
                     finish("")

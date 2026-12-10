@@ -174,3 +174,20 @@ private struct ProMarkPlate: View {
         .frame(width: ProMarkFit.width(side: side, style: .plate), height: side)
     }
 }
+
+/// PRO の札（眉ラベルの字・真鍮・真鍮 60% の細い縁）。トランク、圏外で開ける旅の札、設定の行（`JPRowLabel(pro:)`）で
+/// 同じ1つを使う（2026-12-10 判断: 写しを1つにまとめた。前はトランクの札と `OfflineTripCard` に同じ形が2つあった）。
+/// 高さは1通り（2026-10-17 の読み直し・2026-10-16 の Pro の印の件と同じ理由——
+/// 画面ごと・大きさごとに印の形を割らない）。モックの 18pt・22pt の2つの札はこれに寄せた
+struct ProTag: View {
+    var body: some View {
+        Text("PRO")
+            .jpEyebrow()
+            .foregroundStyle(WebTheme.accent)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 1)
+            .overlay(RoundedRectangle(cornerRadius: JPRadius.s)
+                .strokeBorder(WebTheme.accent.opacity(0.6), lineWidth: JPStroke.hairline))
+            .accessibilityLabel("Pro")
+    }
+}

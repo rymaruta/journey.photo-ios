@@ -498,7 +498,7 @@ struct DMConversationView: View {
                         let previous = index > 0 ? messages[index - 1] : nil
                         let next = index + 1 < messages.count ? messages[index + 1] : nil
                         if DMText.startsDay(current: message, previous: previous),
-                           let date = NotificationGroups.parse(message.t) {
+                           let date = ServerDate.parse(message.t) {
                             DMDayDivider(text: DMText.dayLabel(date))
                         }
                         if message.isStoryReply { unsendMenu(storyCard(for: message), for: message) }
@@ -1209,7 +1209,7 @@ struct DMBubble: View {
                     Text(reason)
                     if let onRetry {
                         Button(action: onRetry) {
-                            Text(L("もう一度送る", "Send again"))
+                            Text(Labels.Common.sendAgain)
                                 .font(JPFont.caption.weight(.semibold))
                                 .underline()
                                 .foregroundStyle(WebTheme.accent)

@@ -111,16 +111,18 @@ final class OthersPhotoExportGuardTests: XCTestCase {
         "Features/Spots/ComposeCamera.swift": "自分で撮った写真",
         "Features/Upload/CameraPicker.swift": "自分で撮った写真",
         "Features/Upload/UploadViewModel.swift": "自分が上げる写真",
+        "Services/MichiStampReader.swift": "道の駅のスタンプ: 自分が投稿した・撮った・選んだ写真から切り抜く（端末の中だけ・札 #829）",
+        "Features/Profile/MichiStampPrompt.swift": "道の駅のスタンプ: 自分が投稿した・撮った写真の小さな絵（端末の中だけ・札 #829）",
         "Features/Trips/OfflineTripLive.swift": "電波なしで使う旅の材料（地図・作例）をアプリの中にだけ置く（外へは出さない）",
         // 写真を描かない（飾り・計測）
         "Features/Pro/SupporterCardTextures.swift": "サポーター証の貼り絵（写真ではない）",
         "Features/Profile/MedalTextures.swift": "硬貨の貼り絵（写真ではない）",
         "Features/Profile/MedalViewerView.swift": "硬貨の貼り絵（写真ではない）",
         "Features/Trunk/TrunkOpenView.swift": "トランクの絵（写真ではない）",
-        "Features/Trips/ClothWeave.swift": "背表紙の布の織り目（写真ではない・2026-12-04）",
         "Features/Trunk/TrunkPerfMeter.swift": "表示の刻みの計測（写真ではない）",
         "Features/Trunk/TrunkSpinDiskCache.swift": "回すトランクの絵の置き場（写真ではない）",
         "Features/Trunk/TrunkSpinViewer.swift": "トランクの絵（写真ではない）",
+        "Features/Trips/ShelfWood.swift": "旅の本棚の木目の小さな絵（写真ではない・2026-12-10）",
         // Debug の見本（画面写真の試験だけ）
         "Features/Common/KoyomiGalleryPreview.swift": "Debug の見本",
         "Features/Common/PhotoColorGalleryPreview.swift": "Debug の見本",
@@ -154,6 +156,7 @@ final class OthersPhotoExportGuardTests: XCTestCase {
         "Services/ProfileService.swift#ProfilePatch": "自分の写真をプロフィールの先頭に留める（サーバーが持ち主を確かめる）",
         "Services/HighlightService.swift#Body": "自分のストーリーをハイライトの表紙に",
         "Core/Text/DevelopTrips.swift#DevelopProgress": "端末の自分の旅の表紙",
+        "Core/Text/MichiStamp.swift#MichiStampRecord": "道の駅のスタンプの記録。自分が投稿した写真の id と、自分の写真から切り抜いた端末の絵だけ（共有の道なし・札 #829）",
         "Core/Text/PassBook.swift#PassSettings": "すれちがいの札の写真。自分の公開写真だけ（`PassCardPickView.pick` が `PhotoOwnership.mine`）",
         // 人の写真を id で指すだけ（画像は持たない。持ち主が消す・非公開にすると見えなくなる）
         "Services/DMService.swift#Body": "DM で写真を引用して送る（持ち主の写真へ連れて行くだけ）",
@@ -220,8 +223,7 @@ final class OthersPhotoExportGuardTests: XCTestCase {
         "Features/Stories/SongStickerView.swift": "曲のジャケット（写真ではない）",
         "Features/Common/DownsampledRemoteImage.swift": "一覧の縮小画像を見せるだけ（外へ出さない）",
         // 1.2.0 の統合（札 #714 の本棚）で増えた。どちらも見せるだけで、画像を外へ出したり自分の物に入れたりしない（2026-11-23 確かめた）
-        "Features/Trips/TripBookStage.swift": "本棚の背表紙を引き出したときの表紙の先読み（`DownsampledRemoteImage.preload`・控えに置いて見せるだけ）",
-        "Features/Stories/StoriesRow.swift": "ストーリーの動画の先読み（`StoryVideoPreloader.preload`・見せるだけ。#714 で増えた `DownsampledRemoteImage.preload` と名前が同じだけ）",
+        "Features/Trips/TripBookStage.swift": "本棚の背の細い絵と、開くときの表紙の読み込み（`DownsampledRemoteImage.unkeptImage`・上限つきの控えに置いて見せるだけ・2026-12-08）",
         "Features/Trips/OfflineTripLive.swift": "電波なしで使う旅の材料をアプリの中にだけ置く",
         "Services/DailyQuizService.swift": "クイズの JSON",
         "Services/OfficialSpotService.swift": "観光スポットの JSON・本文",

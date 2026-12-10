@@ -41,8 +41,8 @@ struct TripDayMapView: View {
                         }
                         row(stop)
                     }
-                    Text(L("経路は Apple のマップで開きます。座標は約1kmに丸めてあるので、場所の名前で探し直してから開きます。",
-                           "Directions open in Apple Maps. Coordinates are rounded to about 1 km, so the place is looked up by name first."))
+                    // 2026-12-10 判断（長い説明の移し先）: 名前で探し直す仕組みの話は消し、どこで開くかだけ言う
+                    Text(L("経路は Apple のマップで開きます。", "Directions open in Apple Maps."))
                         .font(.caption)
                         .foregroundStyle(WebTheme.faint)
                         .padding(.top, 14)

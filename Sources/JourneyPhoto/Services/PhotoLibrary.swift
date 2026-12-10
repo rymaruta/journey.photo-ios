@@ -28,6 +28,34 @@ enum PhotoLibrary {
         await PHPhotoLibrary.requestAuthorization(for: .readWrite)
     }
 
+    /// あとで本体を読める写真の id（`imageData` が読める）。全部の許可なら全部、一部だけの許可なら
+    /// `fetchAssets` で見つかる分（許した写真）だけ、許可が無ければ空。
+    /// 投稿の下書きに残す読めなかった写真を、読み直せる分だけに絞るのに使う（札 #793・2026-12-06）
+    static func reachableIds(_ ids: [String]) -> [String] {
+        guard !ids.isEmpty else { return [] }
+        if status == .authorized { return ids }
+        guard status == .limited else { return [] }
+        let found = PHAsset.fetchAssets(withLocalIdentifiers: ids, options: nil)
+        let present = Set((0..<found.count).map { found.object(at: $0).localIdentifier })
+        return ids.filter(present.contains)
+    }
+
+    /// 写真の寸法（画素・鍵は id）。開いた端末の一冊で、縦長の2枚を横に並べるかを決める（札 #859・`TripBookReading.item(width:height:)`）。
+    /// 端末に覚える要約（`DeviceTrips.Index`）には寸法を持たせない（5万枚で要約が膨らむ）。一冊を開いたときに、その旅の分だけ引く。
+    /// **画面の処理（MainActor）の外で**引く。見つからない写真は入らない
+    static func sizes(for ids: [String]) async -> [String: TripBookReading.PixelSize] {
+        guard !ids.isEmpty else { return [:] }
+        return await Task.detached(priority: .userInitiated) {
+            let found = PHAsset.fetchAssets(withLocalIdentifiers: ids, options: nil)
+            var sizes: [String: TripBookReading.PixelSize] = [:]
+            for index in 0..<found.count {
+                let asset = found.object(at: index)
+                sizes[asset.localIdentifier] = TripBookReading.PixelSize(width: asset.pixelWidth, height: asset.pixelHeight)
+            }
+            return sizes
+        }.value
+    }
+
     /// 読める段か。**一部だけの許可も読める**
     static func canRead(_ status: PHAuthorizationStatus) -> Bool {
         status == .authorized || status == .limited
@@ -208,14 +236,15 @@ final class LibraryThumbnails {
     /// id から引いた写真（毎回引き直さない）
     private var assets: [String: PHAsset] = [:]
 
-    /// `pixels` は一辺のピクセル数
-    func image(for id: String, pixels: CGFloat) async -> UIImage? {
+    /// `pixels` は一辺のピクセル数。`allowsNetwork` が偽なら、iCloud にしか無い写真は落とさない（端末に在る分だけ・
+    /// 本棚の背の細い絵。落とすのは開くときの表紙だけ・2026-12-09）
+    func image(for id: String, pixels: CGFloat, allowsNetwork: Bool = true) async -> UIImage? {
         guard let asset = asset(for: id) else { return nil }
         let options = PHImageRequestOptions()
-        // 1回だけ呼ばれる形。iCloud にしか無い写真も縮小を落とす
+        // 1回だけ呼ばれる形。iCloud にしか無い写真も縮小を落とす（`allowsNetwork` のとき）
         options.deliveryMode = .highQualityFormat
         options.resizeMode = .fast
-        options.isNetworkAccessAllowed = true
+        options.isNetworkAccessAllowed = allowsNetwork
         let size = CGSize(width: pixels, height: pixels)
         return await withCheckedContinuation { continuation in
             manager.requestImage(for: asset, targetSize: size, contentMode: .aspectFill,

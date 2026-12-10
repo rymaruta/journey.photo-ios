@@ -9,7 +9,7 @@
 #
 # **Mac の使い方**: 組む（1台）→ 流す（1台）を順に。同時には1台しか使わない（Mac は同時5台まで・
 # TestFlight に上げる回が優先）。同じ回が重ならないよう `concurrency` で1本ずつ。
-# 組み立ては `ios-testflight.yml` の「テスト用ビルドを準備」と、`.github/actions/mac-test-part` の使い回し。
+# 組み立ては `.github/actions/mac-test-build`（`ios-testflight.yml` の「テスト用ビルドを準備」と同じ）と、`.github/actions/mac-test-part` の使い回し。
 #
 # **まだ有効にしていない。** 定期（schedule）は、リポジトリの変数 `IOS_PERF_ENABLED` が `true` のときだけ走る。
 # 手動（workflow_dispatch）はいつでも走る。有効にするのは、手動で1回流して値が出るのを確かめてから
@@ -38,7 +38,7 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 90
     outputs:
-      xcode: ${{ steps.xcode.outputs.version }}
+      xcode: ${{ steps.build.outputs.xcode }}
     steps:
       - uses: actions/checkout@v7
 
@@ -56,59 +56,11 @@ jobs:
           sed 's#-only-testing:JourneyPhotoUITests/#- #' build/ui-plan/first.txt >> "$GITHUB_STEP_SUMMARY"
           cat build/ui-plan/first.txt
 
-      - name: Xcodeを選択
-        id: xcode
-        run: bash Tools/select-xcode.sh
-
-      - name: Xcodeのバージョンを確認
-        run: echo "XCODE_BUILD=$(xcodebuild -version | tr '\n' '-' | tr -d ' ')" >> "$GITHUB_ENV"
-
-      # 控えの鍵と path は `ios-testflight.yml` の「テスト用ビルドを準備」と同じ（違うと当たらない）。読むだけ
-      - name: ビルドキャッシュのキーを生成
-        run: echo "CACHE_KEY=xcode-deps-${{ runner.os }}-${{ env.XCODE_BUILD }}-${{ hashFiles('project.yml', 'Package.swift') }}" >> "$GITHUB_ENV"
-
-      - name: ビルドキャッシュを復元
-        uses: actions/cache/restore@v6
-        with:
-          path: |
-            ~/Library/Developer/Xcode/DerivedData/JourneyPhoto-*/SourcePackages
-            ~/Library/Developer/Xcode/DerivedData/JourneyPhoto-*/Build
-            !~/Library/Developer/Xcode/DerivedData/JourneyPhoto-*/Build/Products/**/*.dSYM
-            !~/Library/Developer/Xcode/DerivedData/JourneyPhoto-*/Build/Products/**/*.app
-            !~/Library/Developer/Xcode/DerivedData/JourneyPhoto-*/Build/Products/**/*.xctest
-            !~/Library/Developer/Xcode/DerivedData/JourneyPhoto-*/Build/Products/**/*.xcresult
-            !~/Library/Developer/Xcode/DerivedData/JourneyPhoto-*/Build/Intermediates.noindex/ArchiveIntermediates
-            ~/Library/Caches/org.swift.swiftpm
-          key: ${{ env.CACHE_KEY }}-${{ github.run_id }}
-          restore-keys: |
-            ${{ env.CACHE_KEY }}
-            xcode-deps-${{ runner.os }}-${{ env.XCODE_BUILD }}-
-
-      - name: Xcodeプロジェクトを生成
-        run: |
-          # XcodeGen は Tools/toolchain.env で決めた版（brew のその日の版にしない・2026-11-25 判断）
-          bash Tools/toolchain.sh generate
-
-      - name: 組む（本物の SwiftUI で型検査される最初の機会）
-        run: |
-          set -euo pipefail
-          mkdir -p build/logs
-          XCODE_LOG=build/logs/xcodebuild-build.log bash Tools/xcode-test.sh build
-
-      - name: ビルド成果物を圧縮
-        run: python3 Tools/test-products.py pack derived build/test-products/test-products.tar
-
-      # 組んだ品（test-products）と割り振り（ui-plan）は別の成果物（`mac-test-part` がそれぞれ落とす・2026-12-02 札 #811）
-      - name: ビルド成果物をアップロード
-        uses: actions/upload-artifact@v7
-        with:
-          name: test-products
-          path: |
-            build/test-products/test-products.tar
-            build/test-products/xcode.txt
-          retention-days: 1
-          compression-level: 1
-          if-no-files-found: error
+      # 選ぶ・控えを戻す（読むだけ）・組む・包む・品（test-products）を置くは `.github/actions/mac-test-build`（札 #848）。
+      # 割り振り（ui-plan）は別の成果物（`mac-test-part` がそれぞれ落とす・2026-12-02 札 #811）
+      - name: 組んで品を置く
+        id: build
+        uses: ./.github/actions/mac-test-build
 
       - name: 流す試験の一覧をアップロード
         uses: actions/upload-artifact@v7

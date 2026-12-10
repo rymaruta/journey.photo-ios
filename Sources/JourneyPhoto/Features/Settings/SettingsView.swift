@@ -16,8 +16,17 @@ struct SettingsView: View {
     /// 旅のトランクの口が在るか（無い間は行を出さない・マイページと同じ）と、入口の数（2026-10-18）
     @ObservedObject private var trunkAvailability = TrunkAvailability.shared
     @ObservedObject private var trunkEntry = TrunkEntryStore.shared
-    /// 自分のプロフィール（Pro の節の中身・第2段階）。読めなければ nil
-    @State private var myProfile: UserProfile?
+    /// 自分のプロフィール（頭のアカウントの札・Pro の節の中身）の読み込みの段。
+    /// マイページで読んだものを渡されれば、開いたときからそろう（2026-12-10 判断・設定の案 A）
+    @State private var profileLoad: SettingsProfileLoad
+    /// 「もう一度試す」で読み直している最中
+    @State private var isReloadingProfile = false
+    private var myProfile: UserProfile? { profileLoad.profile }
+
+    /// - Parameter profile: 呼ぶ画面が読んであるプロフィール（マイページ）。無ければ開いてから読む
+    init(profile: UserProfile? = nil) {
+        _profileLoad = State(initialValue: profile.map { .loaded($0) } ?? .loading)
+    }
     /// ログアウトの最中。宛先を外し終えるまで（最大20秒）二度押させず、進み具合を見せる
     /// （`DeleteAccountView.isWorking` と同じ形）
     /// 印は `AuthStore` の共有のもの（メニューから押した分とも1本にまとめる）
@@ -76,7 +85,17 @@ struct SettingsView: View {
         guard auth.userId != nil else { return }
         let profiles = environment.profiles
         let fresh = try? await profiles.myProfile()
-        if let fresh { myProfile = fresh }
+        profileLoad = SettingsProfileLoad.next(current: profileLoad, fresh: fresh)
+    }
+
+    /// 頭の札の「もう一度試す」
+    private func reloadMyProfile() {
+        guard !isReloadingProfile else { return }
+        isReloadingProfile = true
+        Task {
+            defer { isReloadingProfile = false }
+            await loadMyProfile()
+        }
     }
 
     /// 端末に溜まっている画像の控え。**見えないものは消せない**ので数を出す
@@ -96,23 +115,21 @@ struct SettingsView: View {
     /// 物差しの「節と節の間」（`JPSpace.section`）に、行の絵を外した（Pro の行の Pro マークだけ残す）。
     /// アカウントの削除は名前ごと危険の色（`WebTheme.danger`）
     ///
-    /// **2026-10-18 判断（owner「設定の項目多くなってるのでわかりやすいように整理して」「キャンピングカーなどの入口は
-    /// 基本的に設定の中に入れたい」）**: 使う目的ごとの少ない節に並べ直した。並びの決まりは `SettingsOutline`（テストで見張る）。
-    /// 1. お知らせ（プッシュ通知の入切・`PushSettingsGroup`）。2026-11-18 判断（案 B7）で Pro の上へ
-    /// 2. Pro（板 43 ではいちばん上・`ProSettingsSection` はそのまま）
-    /// 3. 公開範囲とプライバシー（ブロックした人・親しい友達・すれちがい乗車券・トランクを見せる）。**長い「トランクを見せる」の見本は
-    ///    下の画面へ**（`SettingsTrunkPrivacyPage`）——いちばん上の画面の半分を占めていた
-    /// 4. 写真と撮影（構図一覧・データとストレージ）。写真の控えは下の画面へ（`SettingsStoragePage`）
-    /// 5. ヘルプと規約（新しくなったこと・利用規約・問い合わせ。未ログインでも出す＝審査 1.2 の連絡先）
-    /// 6. アカウント（パスワードを変える）→ 最後にログアウトとアカウントの削除を別々の札で。
-    ///    **同じ札に並べない**（押し間違い・確認なしで効くログアウト）。危険の色は削除だけ（板: danger は削除・通報・エラー文）。
-    ///    ログアウトは白い行のまま（メニューの `SiteMenuPlainRow(isQuiet:)` と同じく控えめ）
+    /// **2026-12-10 判断（設定の案 A・owner「推奨をさらにブラッシュアップしてから、それにしよう」）**: 並びの決まりは
+    /// `SettingsOutline`（テストで見張る）。押す回数はどのやりたいことも増やさない。
+    /// 1. アカウント（いま入っている自分・パスワードを変える・サインインの方法）。パスワードは 21 行目から 2 行目へ
+    /// 2. 通知（プッシュ通知・朝焼けの前の晩。知らせの入切を全部ここに）。2026-11-18 判断（案 B7）の「通知を Pro の上に」のまま
+    /// 3. Pro（買う・名前の横のバッジ・サポーター証）。予報と圏外の旅は「旅と写真」へ
+    /// 4. 見せる相手（親しい友達・ブロックした人）——人を選ぶ所
+    /// 5. プライバシー（すれちがい・検索・AI・トランク）——自分の情報が外へ出るかを決める所
+    /// 6. 旅と写真（光と天気・構図一覧・データとストレージ・圏外で開ける旅）。構図一覧とデータは未ログインでも出す
+    /// 7. ヘルプ（未ログインでも出す＝審査 1.2 の連絡先）
+    /// 8. ログアウトとアカウントの削除を別々の札で。**同じ札に並べない**（押し間違い・確認なしで効くログアウト）。
+    ///    危険の色は削除だけ。ログアウトは白い行のまま（メニューの `SiteMenuPlainRow(isQuiet:)` と同じく控えめ）
     ///
-    /// **2026-11-12 判断（デザインの案 第10章「どこに何を置くか」）: 設定はオン・オフと決まりだけ。**
-    /// 以前の 5.「旅の道具」の節（旅のトランク・とおまわり号・すれちがい帳・共同アルバム・旅行プラン）は ≡ メニューへ移した
-    /// （`SiteMenuView`・道具の一覧はそこ1か所）。すれちがい乗車券の入り切りは、近くにいた人に届く機能なので
-    /// 「公開範囲とプライバシー」へ。いいねした写真は ≡ にあるので外した（構図一覧は `photosSection` の注記）。
-    /// 2026-10-18 の「キャンピングカーなどの入口は設定の中に」は、この案（owner「任せる」・秘書室の推奨）で替えた
+    /// **人によって出たり消えたりする行は、どれも節の最後に置く**（`SettingsOutline.conditional`）。ほかの行の位置が動かない
+    ///
+    /// 2026-11-12 判断（デザインの案 第10章）: 設定はオン・オフと決まりだけ。旅の道具は ≡ メニュー（`SiteMenuView`）
     private var list: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: SettingsLayout.sectionSpacing) {
@@ -122,16 +139,16 @@ struct SettingsView: View {
                     .padding(.horizontal, JPSpace.xxs)
                     .accessibilityAddTraits(.isHeader)
                 if auth.userId != nil {
-                    // 2026-11-18 判断（案 B7・owner「まかせる」）: お知らせをいちばん上に（板 43・Settings は Pro が先）。
-                    // 設定を開く人がいちばん多く探すのは通知の入切で、Pro の6行の下に埋もれていた
-                    PushSettingsGroup(title: SettingsOutline.Part.notifications.title)
-                    ProSettingsSection(profile: myProfile)
+                    accountSection
+                    PushSettingsGroup(title: SettingsOutline.Part.notifications.title, profile: myProfile,
+                                      profileLoading: profileLoad == .loading)
+                    ProSettingsSection(profile: myProfile, isLoading: profileLoad == .loading)
+                    audienceSection
                     privacySection
                 }
-                photosSection
+                tripsSection
                 helpSection
                 if auth.userId != nil {
-                    accountSection
                     logoutSection
                     deleteSection
                 }
@@ -152,7 +169,7 @@ struct SettingsView: View {
             .disabled(isSigningOut)
         }
         .webScreen()
-        // 下の画面（データとストレージ）で控えを空にして戻ったら、行の値を読み直す
+        // 下の画面（データとストレージ）で一時保存した写真を消して戻ったら、行の値を読み直す
         .onAppear { cacheSize = Self.formattedCacheSize() }
         // 戻るボタンの文言（子の画面の「< 設定」）のために題は持つが、
         // **バーの中央には出さない**（板は左寄せの大見出しだけ）
@@ -181,126 +198,12 @@ struct SettingsView: View {
         SettingsGroup(title) { content() }
     }
 
-    /// すれちがい乗車券（板 PassSettings の戻り先が設定・2026-10-16）。2026-11-12 から「公開範囲とプライバシー」の1行
-    /// （近くにいた人に届く機能なので。すれちがい帳は ≡ メニューの「すれちがい乗車券」から）
-    private var passRow: some View {
-        NavigationLink { PassSettingsView() } label: {
-            // 題に「乗車券」が入るので、説明は短く（2026-10-18・呼び名を「すれちがい乗車券」にそろえた）
-            JPRowLabel(title: PassTicket.featureName,
-                       detail: L("旅先で近くにいた人と、乗車券を交換する",
-                                 "Swap tickets with people you pass on your travels"),
-                       value: pass.settings.enabled ? pass.settings.mode.label : L("オフ", "Off"))
-        }
-        .buttonStyle(JPRowButtonStyle())
-        .accessibilityIdentifier("settings.pass")
-    }
-
-    /// 公開範囲とプライバシー（2026-10-18 判断: 人に見せるもの・見せない人だけを集める。2026-11-12 にすれちがい乗車券を足した）。
-    /// 共同アルバムは「旅の道具」へ、いいねした写真は「写真と撮影」へ移した。
-    /// 「トランクを見せる」は入切と長い見本を下の画面（`SettingsTrunkPrivacyPage`）へ。行の値はいまの入切
-    private var privacySection: some View {
-        section(SettingsOutline.Part.privacy.title) {
-            NavigationLink { BlockedUsersView() } label: {
-                JPRowLabel(title: L("ブロックした人", "Blocked people"))
-            }
-            .buttonStyle(JPRowButtonStyle())
-            .accessibilityIdentifier("settings.blocked")
-            JPCardDivider()
-            NavigationLink { CloseFriendsView() } label: {
-                JPRowLabel(title: L("親しい友達", "Close friends"))
-            }
-            .buttonStyle(JPRowButtonStyle())
-            .accessibilityIdentifier("settings.closeFriends")
-            // すれちがい乗車券の入り切り（2026-11-12 に「旅の道具」から移した・近くにいた人に届く機能）
-            JPCardDivider()
-            passRow
-            // 板 TrunkPrivacy: 親しい友達の下（人に見せるかの切り替え）
-            if showsTrunkPrivacy {
-                JPCardDivider()
-                NavigationLink {
-                    SettingsTrunkPrivacyPage(model: trunkPrivacy, profile: myProfile, userId: auth.userId)
-                } label: {
-                    JPRowLabel(title: L("トランクを見せる", "Show my trunk"),
-                               detail: L("ほかの人から見たトランクの見本と、乗車券を入れるか",
-                                         "How others see your trunk, and whether your ticket goes in"),
-                               value: SettingsOutline.onOff(trunkPrivacy.showTrunk))
-                }
-                .buttonStyle(JPRowButtonStyle())
-                .accessibilityIdentifier("settings.trunkPrivacy")
-            }
-            // 2026-11-11 owner 承認（#526）: 検索エンジンにプロフィールを表示しない（既定はオフ＝表示する）
-            SearchHiddenSettingRow(profile: myProfile)
-            // 2026-11-22 判断（審査 5.1.2(i)）: サーバーの AI への送信の同意を取り消す行（`AIServerConsent`）
-            AIServerConsentSettingRow()
-        }
-    }
-
-    /// 写真と撮影（2026-10-18 判断）。構図一覧・データとストレージ（未ログインでも出す）。
-    /// 2026-11-12: いいねした写真は ≡ にあるので外した（設定はオン・オフと決まりだけ）。
-    /// 構図一覧（構図の説明を読む頁）は残す（2026-11-12 判断）。投稿のシートの形は第4章（投稿まわり）の担当が持ち、
-    /// カメラの中から説明の頁へ行く口はまだ無い。ここを外すと説明の頁が撮影スポットの頁の奥だけになる
-    private var photosSection: some View {
-        section(SettingsOutline.Part.photos.title) {
-            NavigationLink { CompositionCatalogView() } label: {
-                JPRowLabel(title: L("構図一覧", "Composition guide"),
-                           detail: L("構図の説明と作例の配置図を見る", "Explore compositions and illustrated examples"))
-            }
-            .buttonStyle(JPRowButtonStyle())
-            .accessibilityIdentifier("settings.compositionCatalog")
-            JPCardDivider()
-            // **データとストレージ**（モック12）は下の画面へ。行の値は控えの大きさ（見えないものは消せない）
-            NavigationLink { SettingsStoragePage() } label: {
-                JPRowLabel(title: SettingsOutline.storageTitle,
-                           detail: L("写真の控え", "Cached photos"), value: cacheSize)
-            }
-            .buttonStyle(JPRowButtonStyle())
-            .accessibilityIdentifier("settings.storage")
-        }
-    }
-
-    // **規約・問い合わせは未ログインでも出す**（審査 1.2 の連絡先）
-    private var helpSection: some View {
-        section(SettingsOutline.Part.help.title) {
-            // 使い方（2026-11-12 札 #517）。**節のいちばん上**・アプリの入口はここだけ（`HelpLink`）。未ログインでも出す
-            Button { showHelp = true } label: {
-                JPRowLabel(title: HelpLink.title, detail: HelpLink.detail)
-            }
-            .buttonStyle(JPRowButtonStyle())
-            .accessibilityIdentifier("settings.help")
-            JPCardDivider()
-            // 「新しくなったこと」はいつでも開き直せる（未ログインでも出す）
-            Button { showWhatsNew = true } label: {
-                JPRowLabel(title: L("新しくなったこと", "What's new"))
-            }
-            .buttonStyle(JPRowButtonStyle())
-            .accessibilityIdentifier("settings.whatsNew")
-            JPCardDivider()
-            NavigationLink { LegalLinksView() } label: {
-                JPRowLabel(title: L("利用規約とプライバシーポリシー", "Terms & Privacy"))
-            }
-            .buttonStyle(JPRowButtonStyle())
-            .accessibilityIdentifier("settings.legal")
-            // 意見を送る（2026-11-11 札 #546）。未ログインでも出す（ログインしていない人の口 `POST /feedback`）。
-            // 押すとシートが開いてすぐ書ける（開く → 書く → 送る）
-            JPCardDivider()
-            Button { showFeedback = true } label: {
-                JPRowLabel(title: L("意見を送る", "Send feedback"))
-            }
-            .buttonStyle(JPRowButtonStyle())
-            .accessibilityIdentifier("settings.feedback")
-            if let contact = LegalConsent.contactURL {
-                JPCardDivider()
-                Link(destination: contact) {
-                    JPRowLabel(title: L("問い合わせ", "Contact"))
-                }
-                .buttonStyle(JPRowButtonStyle())
-                .accessibilityIdentifier("settings.contact")
-            }
-        }
-    }
-
+    /// アカウント（2026-12-10 判断・設定の案 A）: いちばん上に、いま入っている自分とパスワード。
+    /// 前はヘルプの下の21行目にパスワードがあった。サインインの方法は出せるときだけ（節の最後）
     private var accountSection: some View {
         section(SettingsOutline.Part.account.title) {
+            SettingsAccountRow(load: profileLoad, isRetrying: isReloadingProfile) { reloadMyProfile() }
+            JPCardDivider()
             NavigationLink { ChangePasswordView() } label: {
                 JPRowLabel(title: L("パスワードを変える", "Change password"))
             }
@@ -325,6 +228,135 @@ struct SettingsView: View {
         guard auth.userId != nil else { signinMethodsAvailable = false; return }
         let available = ((try? await environment.signinMethods.list()) ?? nil) != nil
         signinMethodsAvailable = available
+    }
+
+    /// 見せる相手（2026-12-10 判断・設定の案 A）: 人を選ぶ所。前の「公開範囲とプライバシー」の6行から分けた
+    private var audienceSection: some View {
+        section(SettingsOutline.Part.audience.title) {
+            NavigationLink { CloseFriendsView() } label: {
+                JPRowLabel(title: L("親しい友達", "Close friends"))
+            }
+            .buttonStyle(JPRowButtonStyle())
+            .accessibilityIdentifier("settings.closeFriends")
+            JPCardDivider()
+            NavigationLink { BlockedUsersView() } label: {
+                JPRowLabel(title: L("ブロックした人", "Blocked people"))
+            }
+            .buttonStyle(JPRowButtonStyle())
+            .accessibilityIdentifier("settings.blocked")
+        }
+    }
+
+    /// すれちがい乗車券（板 PassSettings の戻り先が設定・2026-10-16）。近くにいた人に届く機能なので「プライバシー」
+    /// （すれちがい帳は ≡ メニューの「すれちがい乗車券」から）
+    private var passRow: some View {
+        NavigationLink { PassSettingsView() } label: {
+            JPRowLabel(title: PassTicket.featureName,
+                       detail: L("旅先で近くの人と乗車券を交換", "Swap tickets with people nearby"),
+                       value: pass.settings.enabled ? pass.settings.mode.label : L("オフ", "Off"))
+        }
+        .buttonStyle(JPRowButtonStyle())
+        .accessibilityIdentifier("settings.pass")
+    }
+
+    /// プライバシー（2026-12-10 判断・設定の案 A）: 自分の情報が外へ出るかを決める所。
+    /// 「トランクを見せる」は出せる人だけなので節の最後（入切と長い見本は下の画面 `SettingsTrunkPrivacyPage`）
+    private var privacySection: some View {
+        section(SettingsOutline.Part.privacy.title) {
+            passRow
+            // 2026-11-11 owner 承認（#526）: Google などの検索に出さない（既定はオフ＝表示する）
+            SearchHiddenSettingRow(profile: myProfile)
+            // 2026-11-22 判断（審査 5.1.2(i)）: サーバーの AI への送信の同意を取り消す行（`AIServerConsent`）
+            AIServerConsentSettingRow()
+            if showsTrunkPrivacy {
+                JPCardDivider()
+                NavigationLink {
+                    SettingsTrunkPrivacyPage(model: trunkPrivacy, profile: myProfile, userId: auth.userId)
+                } label: {
+                    JPRowLabel(title: L("トランクを見せる", "Show my trunk"),
+                               detail: L("ほかの人からの見え方を決める", "Choose how others see it"),
+                               value: SettingsOutline.onOff(trunkPrivacy.showTrunk))
+                }
+                .buttonStyle(JPRowButtonStyle())
+                .accessibilityIdentifier("settings.trunkPrivacy")
+            }
+        }
+    }
+
+    /// 旅と写真（2026-12-10 判断・設定の案 A。前の「写真と撮影」に Pro の節から予報と圏外の旅を移した）。
+    /// 構図一覧・データとストレージは未ログインでも出す。圏外で開ける旅は Pro か保存がある人だけなので節の最後。
+    /// 構図一覧（構図の説明を読む頁）は残す（2026-11-12 判断）。カメラの中から説明の頁へ行く口はまだ無い
+    private var tripsSection: some View {
+        section(SettingsOutline.Part.trips.title) {
+            if auth.userId != nil {
+                LightForecastSettingsRow(profile: myProfile)
+                JPCardDivider()
+            }
+            NavigationLink { CompositionCatalogView() } label: {
+                JPRowLabel(title: CompositionCatalogText.title,
+                           detail: L("構図の説明と配置図を見る", "Compositions and layouts"))
+            }
+            .buttonStyle(JPRowButtonStyle())
+            .accessibilityIdentifier("settings.compositionCatalog")
+            JPCardDivider()
+            // **データとストレージ**（モック12）は下の画面へ。行の値は一時保存した写真の大きさ（見えないものは消せない）
+            NavigationLink { SettingsStoragePage() } label: {
+                JPRowLabel(title: SettingsOutline.storageTitle,
+                           detail: SettingsStorageText.cacheTitle, value: cacheSize)
+            }
+            .buttonStyle(JPRowButtonStyle())
+            .accessibilityIdentifier("settings.storage")
+            if auth.userId != nil {
+                // Pro が切れても、保存した旅があれば出す（見る・消すは誰でも・板 72e）
+                OfflineSavedSettingsRow(isPro: myProfile?.isPro ?? false)
+            }
+        }
+    }
+
+    // **規約・問い合わせは未ログインでも出す**（審査 1.2 の連絡先）
+    // 2026-12-10 判断（設定の案 A）: アプリの外（Web の使い方・メールの問い合わせ）が開く行は ↗。
+    // 並びは よく使う順（使い方・新しくなったこと・意見・問い合わせ）→ 規約
+    private var helpSection: some View {
+        section(SettingsOutline.Part.help.title) {
+            // 使い方（2026-11-12 札 #517）。**節のいちばん上**・アプリの入口はここだけ（`HelpLink`）。未ログインでも出す
+            Button { showHelp = true } label: {
+                JPRowLabel(title: HelpLink.title, detail: HelpLink.detail, external: true)
+            }
+            .buttonStyle(JPRowButtonStyle())
+            .accessibilityHint(L("Web の使い方のページを開きます", "Opens the guide on the web"))
+            .accessibilityIdentifier("settings.help")
+            JPCardDivider()
+            // 「新しくなったこと」はいつでも開き直せる（未ログインでも出す）
+            Button { showWhatsNew = true } label: {
+                JPRowLabel(title: L("新しくなったこと", "What\u{2019}s new"))
+            }
+            .buttonStyle(JPRowButtonStyle())
+            .accessibilityIdentifier("settings.whatsNew")
+            // 意見を送る（2026-11-11 札 #546）。未ログインでも出す（ログインしていない人の口 `POST /feedback`）。
+            // 押すとシートが開いてすぐ書ける（開く → 書く → 送る）
+            JPCardDivider()
+            Button { showFeedback = true } label: {
+                JPRowLabel(title: L("意見を送る", "Send feedback"))
+            }
+            .buttonStyle(JPRowButtonStyle())
+            .accessibilityIdentifier("settings.feedback")
+            if let contact = LegalConsent.contactURL {
+                JPCardDivider()
+                Link(destination: contact) {
+                    JPRowLabel(title: L("問い合わせ", "Contact"), detail: L("メールで送ります", "Opens email"),
+                               external: true)
+                }
+                .buttonStyle(JPRowButtonStyle())
+                .accessibilityHint(L("メールを開きます", "Opens email"))
+                .accessibilityIdentifier("settings.contact")
+            }
+            JPCardDivider()
+            NavigationLink { LegalLinksView() } label: {
+                JPRowLabel(title: L("利用規約とプライバシーポリシー", "Terms & Privacy"))
+            }
+            .buttonStyle(JPRowButtonStyle())
+            .accessibilityIdentifier("settings.legal")
+        }
     }
 
     // **ログアウトは板に無いが残す。** 板ではメニュー（01d）にあり、
@@ -368,45 +400,49 @@ struct SettingsView: View {
     }
 }
 
-/// 設定のいちばん上の並び（2026-10-18 判断・owner「わかりやすいように整理して」）。
+/// 設定のいちばん上の並び（2026-10-18 判断・owner「わかりやすいように整理して」。2026-12-10 に案 A へ組み直した）。
 /// 画面（`SettingsView.list`）とテストが同じ並びを見る。`items` は行の目印（`accessibilityIdentifier`）で、
 /// 出し分けのある行（サポーター証・トランクなど）も含めた**全部**。下の画面へ移した行は `subpages` に
 enum SettingsOutline {
 
     enum Part: String, CaseIterable {
-        /// 2026-11-12: 「旅の道具」（`tripTools`）は ≡ メニューへ移した（`SiteMenuView`）
-        /// 2026-11-18 判断（案 B7）: お知らせを Pro の上に（板 Settings は Pro が先）
-        case notifications, pro, privacy, photos, help, account, danger
+        /// 2026-12-10 判断（設定の案 A）: アカウント → 通知 → Pro → 見せる相手 → プライバシー → 旅と写真 → ヘルプ → 危ない操作
+        case account, notifications, pro, audience, privacy, trips, help, danger
 
-        /// 眉ラベル（危ない操作の札は見出しなし）
+        /// 眉ラベル（危ない操作の札は見出しなし）。**大文字にしない**（`SettingsGroup`・2026-12-10）
         var title: String? {
             switch self {
-            case .pro: return "Pro"
-            case .notifications: return L("通知", "Notifications")
-            case .privacy: return L("公開範囲とプライバシー", "Sharing & privacy")
-            case .photos: return L("写真と撮影", "Photos & shooting")
-            case .help: return L("ヘルプと規約", "Help & terms")
             case .account: return L("アカウント", "Account")
+            case .notifications: return L("通知", "Notifications")
+            case .pro: return "Pro"
+            case .audience: return L("見せる相手", "Who can see")
+            case .privacy: return L("プライバシー", "Privacy")
+            case .trips: return L("旅と写真", "Trips & photos")
+            case .help: return L("ヘルプ", "Help")
             case .danger: return nil
             }
         }
 
-        /// 節の中の行（上からの順）。ログインしていないときに出るのは `photos` の構図・控えと `help` だけ
+        /// 節の中の行（上からの順）。ログインしていないときに出るのは `trips` の構図・データと `help` だけ
         var items: [String] {
             switch self {
-            case .pro:
-                return ["settings.pro", "settings.supporterCard", "settings.nameSide", "settings.offlineTrips",
-                        "settings.lightForecast", "settings.lightAlert"]
-            case .notifications: return ["settings.push"]
-            case .privacy: return ["settings.blocked", "settings.closeFriends", "settings.pass", "settings.trunkPrivacy",
-                                   "settings.searchHidden"]
-            case .photos: return ["settings.compositionCatalog", "settings.storage"]
-            case .help: return ["settings.help", "settings.whatsNew", "settings.legal", "settings.feedback", "settings.contact"]
-            case .account: return ["settings.password", "settings.signinMethods"]
+            case .account: return ["settings.me", "settings.password", "settings.signinMethods"]
+            case .notifications: return ["settings.push", "settings.lightAlert"]
+            case .pro: return ["settings.pro", "settings.nameSide", "settings.supporterCard"]
+            case .audience: return ["settings.closeFriends", "settings.blocked"]
+            case .privacy: return ["settings.pass", "settings.searchHidden", "settings.aiConsent", "settings.trunkPrivacy"]
+            case .trips: return ["settings.lightForecast", "settings.compositionCatalog", "settings.storage",
+                                 "settings.offlineTrips"]
+            case .help: return ["settings.help", "settings.whatsNew", "settings.feedback", "settings.contact", "settings.legal"]
             case .danger: return ["settings.logout", "settings.deleteAccount"]
             }
         }
     }
+
+    /// 人によって出たり消えたりする行（サーバーが対応しているとき・サポーターだけ・出せる人だけ・Pro か保存がある人だけ）。
+    /// **どれも節の最後に置く**ので、出なくてもほかの行の位置は動かない（2026-12-10 判断・テストで見張る）
+    static let conditional: Set<String> = ["settings.signinMethods", "settings.supporterCard", "settings.trunkPrivacy",
+                                           "settings.offlineTrips"]
 
     /// 下の画面へ移した行（行の目印 → その画面の中の目印）
     static let subpages: [String: [String]] = [
@@ -474,42 +510,65 @@ struct SettingsTrunkPrivacyPage: View {
     }
 }
 
-/// データとストレージ（モック12・2026-10-18 に下の画面へ）。写真の控えは端末に溜まる
+/// データとストレージ（モック12・2026-10-18 に下の画面へ）。一時保存した写真は端末に溜まる
+///
+/// 2026-12-10 判断（設定の案 A）: 「控え」をふだんの言葉「一時保存した写真」に。**消したら、消えたことがその場で分かる**:
+/// 値が 0 になり、ボタンは「消しました」の薄い字で押せなくなる（前は値の数字だけが変わり、ボタンはそのまま押せた）
 struct SettingsStoragePage: View {
 
-    /// 端末に溜まっている画像の控え。**見えないものは消せない**ので数を出す
+    /// 端末に溜まっている一時保存した写真の大きさ。**見えないものは消せない**ので数を出す
     @State private var cacheSize: String = SettingsView.formattedCacheSize()
+    /// この画面で消した（開き直すまで「消しました」）
+    @State private var cleared = false
 
     var body: some View {
         SettingsPage(SettingsOutline.storageTitle) {
             SettingsGroup(nil) {
-                JPRowLabel(title: L("写真の控え", "Cached photos"),
-                           detail: L("一度見た写真を端末に控えています。空にすると、次に見るときだけ通信します。",
-                                     "Photos you have seen are kept on this device. Clearing frees space."),
+                JPRowLabel(title: SettingsStorageText.cacheTitle, detail: SettingsStorageText.cacheDetail,
                            value: cacheSize, chevron: false)
-                    // 読み上げは「写真の控え、12 MB」を先に（長い説明は後ろのヒントへ）
+                    // 読み上げは「一時保存した写真、12 MB」を先に（説明は後ろのヒントへ）
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(L("写真の控え", "Cached photos"))
+                    .accessibilityLabel(SettingsStorageText.cacheTitle)
                     .accessibilityValue(cacheSize)
-                    .accessibilityHint(L("一度見た写真を端末に控えています。空にすると、次に見るときだけ通信します。",
-                                         "Photos you have seen are kept on this device. Clearing frees space."))
+                    .accessibilityHint(SettingsStorageText.cacheDetail)
                     .accessibilityIdentifier("settings.cache")
                 JPCardDivider()
                 Button {
-                    // **消すのは画像の控えだけ。** ログインの情報や
+                    // **消すのは画像の一時保存だけ。** ログインの情報や
                     // 保存した写真の印（`FavoritesStore`）は消さない
                     URLCache.shared.removeAllCachedResponses()
                     // 縮めて展開した絵の控え（メモリの中・2026-10-28。人の顔の控えも）も一緒に空にする
                     DownsampledRemoteImage.removeAllMemory()
                     cacheSize = SettingsView.formattedCacheSize()
+                    cleared = true
                 } label: {
-                    // 板 v2: 押すとその場で効く行は真鍮の字（黒地の札の上の手がかり）
-                    SettingsActionLabel(title: L("控えを空にする", "Clear cache"), color: WebTheme.accent)
+                    // 板 v2: 押すとその場で効く行は真鍮の字（黒地の札の上の手がかり）。消したあとは白 35% の「消しました」
+                    SettingsActionLabel(title: SettingsStorageText.clearTitle(cleared: cleared),
+                                        color: SettingsStorageText.clearColor(cleared: cleared))
                 }
                 .buttonStyle(JPRowButtonStyle())
+                .disabled(cleared)
                 .accessibilityIdentifier("settings.clearCache")
             }
         }
+    }
+}
+
+/// データとストレージの言葉（テストで見張る）
+enum SettingsStorageText {
+    static var cacheTitle: String { L("一時保存した写真", "Temporarily saved photos") }
+    static var cacheDetail: String {
+        L("見た写真を端末に置いて、すぐ表示しています", "Photos you\u{2019}ve seen are kept on this device so they show quickly")
+    }
+
+    /// 消すボタンの字。消したあとは「消しました」
+    static func clearTitle(cleared: Bool) -> String {
+        cleared ? L("消しました", "Cleared") : L("一時保存した写真を消す", "Clear saved photos")
+    }
+
+    /// 消すボタンの色（押せる間は真鍮、消したあとは白 35%）
+    static func clearColor(cleared: Bool) -> Color {
+        cleared ? Color.white.opacity(JPRowStyle.chevronOpacity) : WebTheme.accent
     }
 }
 
@@ -540,8 +599,10 @@ struct SettingsGroup<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: SettingsLayout.headerSpacing) {
             if let title {
+                // 2026-12-10 判断（設定の案 A）: **大文字にしない**（「PRO」「NOTIFICATIONS」にしない）。
+                // 字と字間は眉ラベルのまま（`Text(eyebrow:)` が和文と英字の字間を付ける）
                 Text(eyebrow: title)
-                    .jpEyebrow()
+                    .font(JPFont.eyebrow)
                     .foregroundStyle(WebTheme.accent)
                     .padding(.horizontal, JPSpace.xxs)
                     .accessibilityAddTraits(.isHeader)

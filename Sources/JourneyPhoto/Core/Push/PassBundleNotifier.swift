@@ -75,7 +75,7 @@ enum PassBundleNotifier {
             try await UNUserNotificationCenter.current()
                 .add(UNNotificationRequest(identifier: identifier, content: content, trigger: trigger))
         } catch {
-            print("[pass] 知らせを予約できませんでした: \(error)")
+            DevLog.print("[pass] 知らせを予約できませんでした: \(error)")
         }
     }
 

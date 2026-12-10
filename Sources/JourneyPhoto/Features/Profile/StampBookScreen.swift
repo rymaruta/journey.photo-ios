@@ -235,11 +235,19 @@ struct StampBookScreen: View {
     @ObservedObject private var model = StampBookModel.shared
     @State private var openedPrefecture: StampBookPage?
     @State private var browsing = false
+    /// 道の駅の段（札 #829）: 開く頁と、撮る・選ぶ
+    @State private var michiOpen: MichiBookStart?
+    @State private var michiCamera = false
+    @State private var michiLibrary = false
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: JPSpace.m) {
                 content
+                // 道の駅の段は端末の台帳なので、観光スポットの帳面が読み込み中・失敗でも出す
+                if model.phase != .signedOut {
+                    MichiStampCoverBlock(open: { michiOpen = $0 }, take: { michiCamera = true })
+                }
             }
             .padding(.horizontal, ProfileV2.gutter)
             .padding(.top, JPSpace.xs)
@@ -254,6 +262,8 @@ struct StampBookScreen: View {
         .navigationDestination(isPresented: $browsing) {
             OfficialSpotIndexView(scope: .all, spots: model.spots, photos: [], photosKnown: false)
         }
+        .navigationDestination(item: $michiOpen) { start in MichiStampBookView(start: start) }
+        .michiStampCapture(camera: $michiCamera, library: $michiLibrary)
         .task(id: auth.userId) { await model.load(userId: auth.userId, environment: environment) }
         .accessibilityIdentifier("stampBook.screen")
     }
@@ -573,11 +583,8 @@ struct StampDetailSheet: View {
                 .padding(.bottom, JPSpace.xl)
             }
             .webScreen()
-            .navigationTitle(stamp.placeName)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { SheetCloseButton() }
-            }
+            // 下の高さに開くので、バーではなく見出しの行の「閉じる」（札 #779・2026-12-06 判断）
+            .jpSheetHeader(stamp.placeName, closeIdentifier: "stampBook.detail.close")
         }
         .accessibilityIdentifier("stampBook.detail")
     }

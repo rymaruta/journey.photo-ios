@@ -235,7 +235,7 @@ struct HomeFeedTile: View {
 
     private var byline: String {
         HomeTileText.byline(author: AuthorName.shown(profile: nil, photoDisplayName: photo.displayName),
-                            ago: large ? NotificationText.ago(photo.createdAt) : nil)
+                            ago: large ? RelativeTime.ago(photo.createdAt) : nil)
     }
 
     /// 撮影地と撮った人（板: 明朝の撮影地、その下に 11pt。本文系の最小に合わせて 12pt）。**撮影地が無い写真は

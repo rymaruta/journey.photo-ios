@@ -547,7 +547,8 @@ struct MyPageView: View {
 
     /// 右上の設定（板: 44pt のガラスの丸）。**上のバーを出さないので、ここが入口**
     private var settingsButton: some View {
-        NavigationLink { SettingsView() } label: {
+        // 読んであるプロフィールを渡す（設定の頭のアカウントの札が、開いたときからそろう・2026-12-10）
+        NavigationLink { SettingsView(profile: model.profile) } label: {
             Image(systemName: "gearshape")
                 .font(.system(size: 18, weight: .medium))
                 .foregroundStyle(Color.white)
@@ -602,8 +603,8 @@ struct MyPageView: View {
                 LayoutProbe(identifier: "mypage.name.probe",
                             value: String(format: "slack=%.1f lineHeight=%.1f", nameTapSlack, nameLineHeight))
             }
-            // BGM はひとことの下の1行（2026-10-21・全画面の点検）。以前は数の下の札で、
-            // 旅の記録の線と合わせて写真の格子を最初の画面の一番下まで押し下げていた
+            // BGM はひとことの下の、見出しの中の曲の行（高さ 44、曲名と歌手名の2段・2026-12-10）。
+            // 2026-10-21 までは数の下の札で、旅の記録の線と合わせて写真の格子を最初の画面の一番下まで押し下げていた
             bgmLine(profile)
         }
         .padding(.horizontal, ProfileV2.gutter)
@@ -818,10 +819,10 @@ struct MyPageView: View {
     /// 曲は `MusicPreviewPlayer` に通す——**専用の再生器を作らない**
     /// （画面をまたいだ操作は `MiniPlayerBar` が受け持っている）。
     ///
-    /// 見た目は `ProfileBgmLine`（再生器の見張りを行の中に閉じる）。**見出しの中の1行**
+    /// 見た目は `ProfileBgmLine`（再生器の見張りを行の中に閉じる）。**見出しの中の曲の行（高さ 44、曲名と歌手名の2段）**
     /// （2026-10-21 判断・左右の余白は見出しが持つ）。2026-12-02（札 #794・案 A）: 札をやめ、
-    /// 「(▶) 曲名 歌手名 …… Apple Music で聴く ↗」の1行にした（リンクは審査 5.2.5 のため行の右に残す）。
-    /// 2026-12-05（owner「CD ジャケットみたいなの消えてる」）: 1行のまま、左の輪をジャケット 28 にした
+    /// 「[ジャケット] 曲名と歌手名 …… Apple Music で聴く ↗」の行にした（リンクは審査 5.2.5 のため行の右に残す）。
+    /// 2026-12-10（owner「曲の枠は少し小さすぎる」）: 行を 44 にし、ジャケット 44・曲名と歌手名の2段にした
     @ViewBuilder
     private func bgmLine(_ profile: UserProfile) -> some View {
         // UI テストのときだけ: 曲の無い姿を撮る（`-JPPreviewNoSong`・Release では必ず false）
@@ -1610,8 +1611,10 @@ private struct MyPageTripsShelf: View {
         let deviceBooks = PreviewSession.hidesDeviceTrips ? [] : deviceTrips.books(posted: posted, isMine: true)
         VStack(alignment: .leading, spacing: 20) {
             // 背表紙の棚と、旅が無いときの1行は `TripShelfList`（旅の側の部品）
-            TripShelfList(trips: trips, isPublic: isPublic, isMine: true, deviceBooks: deviceBooks, deviceNames: deviceTrips.names)
-                // 引き出した本（`BookStageLayer`）を下の段より手前に描く
+            // 見本の `others` だけ、人の棚として開く（UI テストで人の一冊を撮る・Release では必ず自分の棚）
+            TripShelfList(trips: trips, isPublic: isPublic, isMine: !PreviewSession.showsShelfAsOthers,
+                          deviceBooks: PreviewSession.showsShelfAsOthers ? [] : deviceBooks, deviceNames: deviceTrips.names)
+                // 開いている一冊の表紙と見開き（`BookStageLayer`）を下の段より手前に描く
                 .zIndex(1)
             DeviceTripSection(store: deviceTrips)
         }

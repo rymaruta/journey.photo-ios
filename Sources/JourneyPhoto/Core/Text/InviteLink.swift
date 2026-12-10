@@ -41,9 +41,9 @@ extension InviteLink {
     /// 期限（ISO8601）といまを比べる。境目はサーバーと同じ——**期限ちょうどは切れている**
     /// （`inviteState` は `exp > now` のときだけ `ok`）。
     ///
-    /// 読み方は通知の見出しと同じ（`NotificationGroups.parse`・小数秒の有無どちらでも読む）
+    /// 読み方は通知の見出しと同じ（`ServerDate.parse`・小数秒の有無どちらでも読む）
     static func expiry(_ raw: String?, now: Date) -> Expiry {
-        guard let raw, let date = NotificationGroups.parse(raw) else { return .unknown }
+        guard let raw, let date = ServerDate.parse(raw) else { return .unknown }
         return date > now ? .valid(until: date) : .expired
     }
 

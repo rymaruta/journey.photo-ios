@@ -156,6 +156,20 @@ final class PushPrimerTests: XCTestCase {
                                                 permission: .allowed, enabled: true), "届くのに知らせている")
     }
 
+    /// 設定の「通知」の札では、断られたときの知らせを朝焼けの行の下に出さない（札の上の帯が言う。帯が2つ並ばない）。
+    /// まだ聞いていない・アプリでオフにした、は今までどおり出す
+    func testLightAlertNoticeInNotificationsCardLeavesDeniedToTheBand() async {
+        XCTAssertNil(LightAlertPushNotice.inNotificationsCard(wants: true, knownNotPro: false,
+                                                              permission: .denied, enabled: true),
+                     "断られたときに、札の帯と朝焼けの行の帯が2つ並ぶ")
+        XCTAssertEqual(LightAlertPushNotice.inNotificationsCard(wants: true, knownNotPro: false,
+                                                                permission: .notDetermined, enabled: false), .turnOn)
+        XCTAssertEqual(LightAlertPushNotice.inNotificationsCard(wants: true, knownNotPro: false,
+                                                                permission: .allowed, enabled: false), .turnOn)
+        XCTAssertNil(LightAlertPushNotice.inNotificationsCard(wants: true, knownNotPro: false,
+                                                              permission: .allowed, enabled: true))
+    }
+
     /// オフにしている・Pro でない・まだ読んでいない、は言わない
     func testLightAlertNoticeStaysQuietWhenIrrelevant() async {
         XCTAssertNil(LightAlertPushNotice.state(wants: false, knownNotPro: false,

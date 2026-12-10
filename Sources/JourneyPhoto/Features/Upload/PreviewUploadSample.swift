@@ -105,7 +105,7 @@ enum PreviewUploadSample {
         CGImageDestinationAddImage(destination, image, properties as CFDictionary)
         guard CGImageDestinationFinalize(destination) else { return nil }
         let data = output as Data
-        print("[storyCrash] sample kind=\(kind.rawValue) \(width)x\(height) bytes=\(data.count)"
+        DevLog.print("[storyCrash] sample kind=\(kind.rawValue) \(width)x\(height) bytes=\(data.count)"
               + " mem=\((PerfTimeline.physFootprint() ?? 0) / 1_048_576)MB")
         return data
         #else

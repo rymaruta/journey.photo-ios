@@ -339,7 +339,7 @@ enum MessagesInboxItem: Identifiable, Equatable {
         case .trip(let t): raw = t.last?.t ?? t.updatedAt
         case .group(let g): raw = g.updatedAt
         }
-        return raw.flatMap(NotificationGroups.parse) ?? .distantPast
+        return raw.flatMap(ServerDate.parse) ?? .distantPast
     }
 
     /// 新しい順に混ぜる。同じ時刻は 1対1 → 旅行プラン → グループ の順（並びが揺れない）

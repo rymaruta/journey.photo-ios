@@ -1,6 +1,9 @@
 import SwiftUI
 
-/// 保存した旅（板 72e・2026-10-09）。入口は設定の「Pro」の節の「保存した旅」。
+/// 圏外で開ける旅（板 72e・2026-10-09）。入口は設定の「旅と写真」の最後の行（`OfflineSavedSettingsRow`）と ≡ メニュー。
+///
+/// 2026-12-10 判断（設定の案 A）: 大見出しはほかの設定の下の画面と同じ明朝 30（`SettingsLayout.titleSize`。前は 26）。
+/// 呼び名は「圏外で開ける旅」1つ（`OfflineTripText.featureName`）。下の説明は 13 の text-2 の2文に縮めた
 ///
 /// **Pro が切れても見られる・消せる**（新しく保存・保存し直すだけ Pro・owner 2026-10-09）。
 /// **帰ってきた旅を自動では消さない**——消すのはここか、旅行プランの札から
@@ -17,8 +20,8 @@ struct OfflineSavedView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 // 大見出し（v2 の板 OfflineSaved: 明朝の題）
-                Text(L("圏外で開ける旅", "Offline trips"))
-                    .font(JPFont.screenTitle)
+                Text(OfflineTripText.featureName)
+                    .font(JPFont.display(SettingsLayout.titleSize, relativeTo: .largeTitle))
                     .foregroundStyle(WebTheme.foreground)
                     .accessibilityAddTraits(.isHeader)
 
@@ -26,7 +29,7 @@ struct OfflineSavedView: View {
                     .padding(.top, JPSpace.m)
 
                 if offline.saved.isEmpty {
-                    EmptyState(message: L("電波なしで使える旅はまだありません。旅行プランの画面から保存できます。",
+                    EmptyState(message: L("圏外で開ける旅はまだありません。旅行プランの画面から保存できます。",
                                           "No offline trips yet. Save one from a trip plan."),
                                actionTitle: Self.openPlansTitle, actionIdentifier: "offlineSaved.emptyPlans") {
                         showPlans = true
@@ -34,8 +37,10 @@ struct OfflineSavedView: View {
                         .padding(.top, JPSpace.xs)
                 } else {
                     VStack(alignment: .leading, spacing: 0) {
-                        JPEyebrowLine(L("電波なしで使える旅\u{2002}\(offline.saved.count)件",
-                                        "Offline trips\u{2002}\(offline.saved.count)"))
+                        // 題が「圏外で開ける旅」なので、見出しで同じ語を2度言わない。「保存した旅」は写真の保存と
+                        // 紛れるので使わない（`SaveWordingTests`）
+                        JPEyebrowLine(L("この iPhone にある旅\u{2002}\(offline.saved.count)件",
+                                        "On this iPhone\u{2002}\(offline.saved.count)"))
                             .padding(.bottom, JPSpace.xxs)
                         ForEach(offline.saved) { manifest in
                             row(manifest)
@@ -50,7 +55,7 @@ struct OfflineSavedView: View {
                     Button {
                         removingAll = true
                     } label: {
-                        Text(L("圏外で開ける旅をすべて端末から削除", "Remove all offline trips from iPhone"))
+                        Text(L("すべて端末から削除", "Remove all from iPhone"))
                             .font(JPFont.body)
                             .foregroundStyle(WebTheme.danger)
                             .frame(maxWidth: .infinity, minHeight: WebTheme.minTapTarget)
@@ -60,11 +65,11 @@ struct OfflineSavedView: View {
                     .padding(.top, 18)
                 }
 
-                Text(L("端末から削除しても、旅行プランは消えません。電波のあるところで、旅行プランの画面からいつでも保存し直せます。",
-                       "Removing from your iPhone doesn't delete the trip plan. You can save it again from the trip plan anytime you have a signal."))
-                    .font(JPFont.caption)
+                Text(L("削除しても旅行プランは残ります。旅行プランの画面から保存し直せます。",
+                       "Removing doesn't delete the trip plan. You can save it again from the trip plan."))
+                    .font(JPRowStyle.detailFont)
                     .lineSpacing(3)
-                    .foregroundStyle(WebTheme.text3)
+                    .foregroundStyle(JPRowStyle.detailColor)
                     .padding(.top, 6)
             }
             .padding(.horizontal, JPSpace.gutter)
@@ -72,7 +77,7 @@ struct OfflineSavedView: View {
             .padding(.bottom, JPSpace.screenEnd)
         }
         .webScreen()
-        .navigationTitle(L("圏外で開ける旅", "Offline trips"))
+        .navigationTitle(OfflineTripText.featureName)
         .navigationBarTitleDisplayMode(.inline)
         // 題は画面の中の明朝の大見出し（同じ語を上のバーに2度出さない）。戻るの名前に `navigationTitle` は残す
         .toolbar {
@@ -214,9 +219,11 @@ struct OfflineSavedSettingsRow: View {
         if isPro || offline.hasLocalData {
             JPCardDivider()
             NavigationLink { OfflineSavedView() } label: {
-                // 板 v2（Settings）: 行の絵を外し、件数と容量は右の値（等幅）に
-                JPRowLabel(title: L("圏外で開ける旅", "Offline trips"),
-                           value: OfflineTripText.settingsDetail(count: offline.saved.count, bytes: offline.totalBytes))
+                // 板 v2（Settings）: 行の絵を外し、件数と容量は右の値（等幅）に。
+                // 2026-12-10（設定の案 A）: 「旅と写真」の最後に置き、Pro の機能なので題の横に PRO の札
+                JPRowLabel(title: OfflineTripText.featureName,
+                           value: OfflineTripText.settingsDetail(count: offline.saved.count, bytes: offline.totalBytes),
+                           pro: true)
             }
             .buttonStyle(JPRowButtonStyle())
             .accessibilityIdentifier("settings.offlineTrips")

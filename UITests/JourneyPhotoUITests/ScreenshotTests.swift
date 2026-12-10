@@ -26,6 +26,24 @@ final class ScreenshotTests: JPUITestCase {
     /// マイページが**空の枠ではなく実物**で撮れる。
     private static let previewUserId = "67d49a68-80f1-7083-b0e0-c767886ef868"
 
+    /// 入切の行（`JPToggleRow`）の枠を数で残す（2026-12-10・Mac run 2283 と 2289 で 36.67pt のまま直らなかった）。
+    /// 識別子の要素、その識別子の入切、識別子の要素の中の入切、題の字の枠を1行に出す。押せる範囲（入切の枠）を返す
+    @discardableResult
+    private func measureToggleRow(_ app: XCUIApplication, id: String, title: String, tag: String) -> CGRect {
+        let any = app.descendants(matching: .any)[id].firstMatch
+        let toggle = app.switches[id].firstMatch
+        let inner = any.switches.firstMatch
+        let text = app.staticTexts[title].firstMatch
+        let labelled = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
+        func frame(_ e: XCUIElement) -> String { e.exists ? "\(e.frame)" : "-" }
+        let line = "measured toggleRow \(tag) id=\(frame(any)) idType=\(any.exists ? "\(any.elementType.rawValue)" : "-")"
+            + " switch=\(frame(toggle)) innerSwitch=\(frame(inner)) titleText=\(frame(text)) titleLabel=\(frame(labelled))"
+            + " labelledType=\(labelled.exists ? "\(labelled.elementType.rawValue)" : "-")"
+        print(line)
+        XCTContext.runActivity(named: line) { _ in }
+        return toggle.exists ? toggle.frame : any.frame
+    }
+
     private func shoot(_ app: XCUIApplication, _ name: String) {
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = name
@@ -2152,7 +2170,8 @@ final class ScreenshotTests: JPUITestCase {
         shoot(app, "80-設定（Pro の節）")
         shootCompositionCatalog(app)
 
-        // **「前の晩に知らせる」の「通知がオフのため届きません」**（2026-10-11・`LightAlertPushNotice`）。
+        // **「朝焼けの前の晩に知らせる」の「通知がオフのため届きません」**（2026-10-11・`LightAlertPushNotice`。
+        // 2026-12-10 に「通知」の札へ移した。端末で断られている回は「通知が許可されていません」の帯が代わりに出る）。
         // 見本の利用者は公開プロフィールで Pro なので入切の行が出る。CI のシミュレータは通知を許可して
         // いない（どの試験も通知の許可を押さない）ので、入切が「入」なら知らせも出るはず——出なければ落とす。
         // 入切の行が出ない（プロフィールが読めない）・「切」の回は撮らない（この試験の決まり）
@@ -2454,11 +2473,12 @@ final class ScreenshotTests: JPUITestCase {
         guard previous.exists, next.exists, count.exists else {
             return XCTFail("「‹」「›」・枚数が無い（‹=\(previous.exists)・›=\(next.exists)・枚数=\(count.exists)）")
         }
-        // 「1 / 7 枚」の分母（見本の枚数）
+        // 「1 / 7枚」の分母（見本の枚数）。画面の文は 2026-11-30（de16bd2f）から「7枚」（数と枚の間に空白なし・`PassViewerPager.countText`）。
+        // 2026-12-06 判断（PR #846 の検証で落ちた）: 空白で切ると「7枚」が数にならなかった。「枚」を外して数を読む
         let first = count.label
         XCTContext.runActivity(named: "[passPager] 開いた時: 枚数「\(first)」・‹ \(previous.frame)・› \(next.frame)") { _ in }
-        guard first.hasPrefix("1 / "), let total = first.dropFirst(4).split(separator: " ").first.map(String.init),
-              let n = Int(total), n >= 2 else {
+        let total = first.dropFirst(4).replacingOccurrences(of: "枚", with: "").trimmingCharacters(in: .whitespaces)
+        guard first.hasPrefix("1 / "), let n = Int(total), n >= 2 else {
             return XCTFail("開いた時の枚数が「1 / N 枚」（N は2以上）でない（\(first)）")
         }
         func waitCount(_ text: String) -> Bool {
@@ -2480,7 +2500,7 @@ final class ScreenshotTests: JPUITestCase {
         // 1. 最初では ‹ を押せない
         XCTAssertFalse(previous.isEnabled, "最初の1枚で「‹」が押せる")
         XCTAssertTrue(next.isEnabled, "「›」が押せない")
-        shoot(app, "81p-すれちがいの束（‹ 1 / 7 枚 ›）")
+        shoot(app, "81p-すれちがいの束（‹ 1 / 7枚 ›）")
         // 2. › → 2 枚目
         next.tap()
         XCTAssertTrue(waitCount("2 / \(n)枚"), "「›」を押しても2枚目にならない（\(count.label)）")
@@ -2523,7 +2543,15 @@ final class ScreenshotTests: JPUITestCase {
     /// 「夕方にまとめて受け取る」の行が出て、既定でオフになっているかを撮る。画面まで行けなければ撮らずに抜ける。
     /// **出たのに行がオンのまま・44pt 未満なら落とす**
     func testCapturesPassSettingsDelivery() throws {
-        guard let (app, _) = openPassPick(stopAtSettings: true) else { return }
+        // 2026-12-10（Mac run 2292）: すれちがいの設定を開いた直後から主の糸が戻らず、画面の木も読めずに 5 分で落ちた。
+        // 画面の木を読む前に、主の糸の積みと body の回数（`body=passSettings:…,toggleRow:…`）をファイルから出す
+        let samplePath = Self.mainSamplePath("passSettings")
+        guard let (app, _) = openPassPick(extra: ["-JPPreviewPerfProbe", "YES", "-JPMainSampleFile", samplePath],
+                                          stopAtSettings: true) else { return }
+        Thread.sleep(forTimeInterval: 3)
+        Self.logPassSettingsCounts(samplePath, label: "開いて 3 秒")
+        Self.logMainSamples(samplePath, label: "すれちがいの設定を開いて 3 秒")
+        Self.logStallDetail(samplePath, label: "すれちがいの設定を開いて 3 秒")
         let toggle = app.switches["pass.settings.evening"].firstMatch
         guard toggle.waitForExistence(timeout: 10) else { return }
         var pushes = 0
@@ -2532,8 +2560,15 @@ final class ScreenshotTests: JPUITestCase {
             Thread.sleep(forTimeInterval: 1)
             pushes += 1
         }
-        XCTAssertGreaterThanOrEqual(toggle.frame.height, 44, "「夕方にまとめて受け取る」の行が 44pt 未満")
+        // 押せる範囲（行全体の入切）で見る。字の高さでは見ない（2026-12-10）
+        let area = measureToggleRow(app, id: "pass.settings.evening", title: "夕方にまとめて受け取る", tag: "evening")
+        XCTAssertGreaterThanOrEqual(area.height, 44, "「夕方にまとめて受け取る」の行が 44pt 未満")
         XCTAssertEqual(toggle.value as? String, "0", "既定が「夕方にまとめて」になっている（既定はすぐ届く）")
+        // 行を押すと入切が変わる（行全体を押せる形・二重に切り替わらない）。見たら元に戻す
+        toggle.tap()
+        XCTAssertEqual(toggle.value as? String, "1", "行を押しても入切が変わらない（または二重に切り替わった）")
+        toggle.tap()
+        XCTAssertEqual(toggle.value as? String, "0", "もう一度押しても戻らない")
         shoot(app, "85-すれちがいの設定（届き方）")
     }
 
@@ -3097,7 +3132,7 @@ final class ScreenshotTests: JPUITestCase {
         if close.waitForExistence(timeout: 5), close.isHittable { close.tap() }
     }
 
-    /// **光と天気の知らせ**（Pro・板 LightAlert・2026-10-09）: 設定の Pro の節の「光と天気の知らせ」→
+    /// **行きたい場所の光と天気**（Pro・板 LightAlert・2026-10-09）: 設定の「旅と写真」の「行きたい場所の光と天気」→
     /// 一覧「行きたい場所の光（今週）」。見本（`-JPLightForecastPreview sample`・DEBUG だけ・本物の予報ではない）と
     /// 空の姿（`empty`）を1枚ずつ。出なければ撮らない（この試験の決まり）
     func testCapturesLightForecast() {
@@ -3121,9 +3156,15 @@ final class ScreenshotTests: JPUITestCase {
             let gear = app.buttons["設定"].firstMatch
             guard gear.waitForExistence(timeout: 5), gear.isHittable else { return }
             gear.tap()
+            // 2026-12-10（設定の案 A）: 行は「旅と写真」の頭（前は Pro の節）。届くまで送る
             let row = app.buttons["settings.lightForecast"].firstMatch
             guard row.waitForExistence(timeout: 10) else { return }
-            if !row.isHittable { app.swipeUp(); Thread.sleep(forTimeInterval: 1) }
+            var swipes = 0
+            while !row.isHittable || row.frame.maxY > app.windows.firstMatch.frame.maxY - 80, swipes < 6 {
+                app.swipeUp()
+                Thread.sleep(forTimeInterval: 1)
+                swipes += 1
+            }
             guard row.isHittable else { return }
             row.tap()
             let ready = mode == "sample"
@@ -6056,13 +6097,140 @@ final class ScreenshotTests: JPUITestCase {
             guard detail.waitForExistence(timeout: 10) else { return }
             Thread.sleep(forTimeInterval: 1)
             shoot(app, "87f-スタンプ帳（1つのスタンプ）")
-            // 上のバーの「閉じる」の大きさは系統が決める（Mac run 1967: 高さ 34.7・幅 69.4。アプリの枠では変わらない）。
-            // 確かめずに数だけ残す（札 #768 の残り）。下に重なった画面のバーを拾わないよう、押せるものの最後を見る
-            let closes = app.navigationBars.buttons.matching(NSPredicate(format: "label == %@", "閉じる"))
-            if let close = closes.allElementsBoundByIndex.filter({ $0.isHittable }).last {
-                print("measured [sheet-tap] stampBook.detail.close（バー） h=\(close.frame.height) w=\(close.frame.width)")
+            // 2026-12-06（札 #779）: バーの「閉じる」は系統が高さを決め 34.7pt だった（Mac run 1967）。見出しの行の
+            // ガラスの「閉じる」に移したので、当たりが 44pt 以上あることを確かめる
+            let close = app.buttons["stampBook.detail.close"].firstMatch
+            XCTAssertTrue(close.waitForExistence(timeout: 5), "スタンプの詳しい札の「閉じる」が無い")
+            XCTAssertGreaterThanOrEqual(close.frame.height, 44, "スタンプの詳しい札の「閉じる」が 44pt 未満")
+        }
+    }
+
+    // MARK: - スタンプ帳の道の駅の段（2026-12-06・札 #829）
+
+    /// 道の駅の段。スタンプ帳の表紙の下の紙の段から入り、県の頁（山梨県・全部の駅の枠が先に並ぶ）、全国の頁、
+    /// 押したスタンプを開いた画面を撮る。`-JPPreviewMichiStamps YES`（Debug のみ・`PreviewSession.michiStampSample`）で
+    /// 見本の台帳を入れる（端末には書かない・絵は見本の印）。**出なければ撮らずに抜ける**。サーバーには何も送らない
+    func testCapturesMichiStampBook() {
+        let app = XCUIApplication.jp()
+        app.launchArguments += ["-legal.consent.version", "0"]
+        app.launchArguments += ["-JPSiteBaseURL", "https://journey-photo.com"]
+        app.launchArguments += ["-JPUserApiBaseURL", "https://gu7kxwdc5l.execute-api.ap-northeast-1.amazonaws.com"]
+        app.launchArguments += ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"]
+        app.launchArguments += ["-JPPreviewUserId", Self.previewUserId]
+        app.launchArguments += ["-foundingGift.done.\(Self.previewUserId)", "YES"]
+        app.launchArguments += ["-JPPreviewStampBook", "few", "-JPPreviewVisitedMap", "YES", "-JPPreviewMichiStamps", "YES"]
+        app.launch()
+        defer { app.terminate() }
+
+        let agree = app.buttons["legal.agree"]
+        if agree.waitForExistence(timeout: 30) { agree.tap() }
+        let tabBar = app.tabBars.firstMatch
+        guard tabBar.waitForExistence(timeout: 20), tabBar.buttons.count > 4 else { return }
+        tabBar.buttons.element(boundBy: 4).tap()
+        guard openTravelRecord(app) else { return }
+        let visited = app.descendants(matching: .any)["profile.visitedMap"].firstMatch
+        guard visited.waitForExistence(timeout: 20) else { return }
+        var swipes = 0
+        while !visited.isHittable, swipes < 4 {
+            app.swipeUp()
+            swipes += 1
+        }
+        guard visited.isHittable else { return }
+        visited.tap()
+        let entry = app.buttons["visitedMap.stamps"].firstMatch
+        guard entry.waitForExistence(timeout: 15) else { return }
+        var entrySwipes = 0
+        while !entry.isHittable, entrySwipes < 6 {
+            app.swipeUp()
+            Thread.sleep(forTimeInterval: 0.5)
+            entrySwipes += 1
+        }
+        guard entry.isHittable else { return }
+        entry.tap()
+
+        // 表紙の下の「道の駅」の紙の段
+        let block = app.buttons["stampBook.michi"].firstMatch
+        guard block.waitForExistence(timeout: 15) else { return }
+        var blockSwipes = 0
+        while !block.isHittable, blockSwipes < 6 {
+            app.swipeUp()
+            Thread.sleep(forTimeInterval: 0.5)
+            blockSwipes += 1
+        }
+        guard block.isHittable else { return }
+        XCTAssertGreaterThanOrEqual(block.frame.height, 44, "道の駅の段の見出しが 44pt 未満")
+        shoot(app, "87g-スタンプ帳（道の駅の段）")
+        block.tap()
+
+        // 県の頁（最後に押した山梨県）
+        let page = app.descendants(matching: .any)["michi.page.山梨県"].firstMatch
+        guard page.waitForExistence(timeout: 10) else { return }
+        Thread.sleep(forTimeInterval: 1)
+        shoot(app, "87h-道の駅の頁（山梨県）")
+
+        // 押した枠を開く（見本の山梨県の1番）
+        let frames = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "michi.stamp.")).allElementsBoundByIndex
+        if let frame = frames.first(where: { $0.isHittable }) {
+            frame.tap()
+            let detail = app.descendants(matching: .any)["michi.detail"].firstMatch
+            if detail.waitForExistence(timeout: 10) {
+                Thread.sleep(forTimeInterval: 1)
+                shoot(app, "87i-道の駅のスタンプを開いた画面")
+                app.navigationBars.buttons.element(boundBy: 0).tap()
             }
         }
+
+        // 全国の頁
+        let national = app.buttons["michi.national"].firstMatch
+        guard national.waitForExistence(timeout: 10), national.isHittable else { return }
+        national.tap()
+        let nationalPage = app.descendants(matching: .any)["michi.national.page"].firstMatch
+        guard nationalPage.waitForExistence(timeout: 10) else { return }
+        Thread.sleep(forTimeInterval: 1)
+        shoot(app, "87j-道の駅の頁（全国）")
+
+        // 行った道の駅の地図（全国の頁の右上の「地図」）
+        let mapButton = app.buttons["michi.map"].firstMatch
+        guard mapButton.waitForExistence(timeout: 5), mapButton.isHittable else { return }
+        mapButton.tap()
+        let mapScreen = app.descendants(matching: .any)["michi.map.screen"].firstMatch
+        guard mapScreen.waitForExistence(timeout: 10) else { return }
+        Thread.sleep(forTimeInterval: 2)
+        shoot(app, "87k-行った道の駅の地図")
+    }
+
+    /// 投稿のあとの「スタンプが写っています」と、読めなかった行から開く「どの道の駅のスタンプですか？」（札 #829）。
+    /// `-JPPreviewMichiPrompt YES`（Debug のみ・`PreviewSession.michiPromptSample`）で、読めた1つと読めなかった1つの見本を
+    /// 起動のときに1回出す。**出なければ撮らずに抜ける**。サーバーには何も送らない
+    func testCapturesMichiStampPrompt() {
+        let app = XCUIApplication.jp()
+        app.launchArguments += ["-legal.consent.version", "0"]
+        app.launchArguments += ["-JPSiteBaseURL", "https://journey-photo.com"]
+        app.launchArguments += ["-JPUserApiBaseURL", "https://gu7kxwdc5l.execute-api.ap-northeast-1.amazonaws.com"]
+        app.launchArguments += ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"]
+        app.launchArguments += ["-JPPreviewUserId", Self.previewUserId]
+        app.launchArguments += ["-foundingGift.done.\(Self.previewUserId)", "YES"]
+        app.launchArguments += ["-JPPreviewMichiStamps", "YES", "-JPPreviewMichiPrompt", "YES"]
+        app.launch()
+        defer { app.terminate() }
+
+        let agree = app.buttons["legal.agree"]
+        if agree.waitForExistence(timeout: 30) { agree.tap() }
+        let sheet = app.descendants(matching: .any)["michi.read"].firstMatch
+        guard sheet.waitForExistence(timeout: 20) else { return }
+        Thread.sleep(forTimeInterval: 1)
+        let press = app.buttons["michi.read.press"].firstMatch
+        if press.exists {
+            XCTAssertGreaterThanOrEqual(press.frame.height, 44, "「スタンプ帳に押す」が 44pt 未満")
+        }
+        shoot(app, "87l-スタンプが写っています")
+        let unread = app.buttons["michi.read.row.1"].firstMatch
+        guard unread.waitForExistence(timeout: 5), unread.isHittable else { return }
+        unread.tap()
+        let pick = app.descendants(matching: .any)["michi.pick"].firstMatch
+        guard pick.waitForExistence(timeout: 10) else { return }
+        Thread.sleep(forTimeInterval: 1)
+        shoot(app, "87m-どの道の駅のスタンプですか")
     }
 
     // MARK: - 行った県マップ（2026-11-08・札 #503）
@@ -6352,32 +6520,36 @@ final class ScreenshotTests: JPUITestCase {
 
     // MARK: - 旅の記録の本棚（札 #714）
 
-    /// **旅が無いとき**（`-JPPreviewTripShelf empty`）: 頭の荷札の列と、旅が無いときの1行だけ
+    /// **旅が無いとき**（`-JPPreviewTripShelf empty`）: 頭の荷札の列と、空の棚の点線の1冊、旅が無いときの1行と入口
+    /// （2026-12-08 写真集の棚）
     func testCapturesTripShelfEmpty() {
         let app = launchTrunk(["-JPPreviewTripShelf", "empty"])
         guard openTripShelf(app) else { return XCTFail("旅の記録のタブを開けない") }
         let start = app.buttons["trips.emptyStart"].firstMatch
         guard start.waitForExistence(timeout: 15) else { return XCTFail("旅が無いのに「まだ旅はありません」の次の一手が無い") }
         XCTAssertFalse(app.descendants(matching: .any)["trips.book"].firstMatch.exists, "旅が無いのに背表紙がある")
-        XCTAssertTrue(app.staticTexts["同じ旅で撮った写真を2枚載せると、旅の記録が一冊できます"].firstMatch.exists,
+        XCTAssertTrue(app.staticTexts["同じ旅で撮った写真を2枚以上載せると、旅の記録が一冊できます"].firstMatch.exists,
                       "旅が無いときの1行が無い")
         assertToolTags(app)
         Thread.sleep(forTimeInterval: 1)
-        shoot(app, "34a-旅の記録（旅が無いとき）")
+        shoot(app, "34a-写真集の棚（空）")
     }
 
-    /// **旅が増えたとき**（`-JPPreviewTripShelf many`・3年で14冊）: 年ごとの段と背表紙。説明の文は出さない
+    /// **旅が増えたとき**（`-JPPreviewTripShelf many`・3年で14冊）: 年ごとの段と写真集の背。入りきらない分は下の段へ。説明の文は出さない
     func testCapturesTripShelfMany() {
         // `-JPPreviewLayoutProbe`: 日めくりの指の記録を `trips.flip.probe` に出す（2回外した後の事実取り・`DayFlipProbeLog`）
         let app = launchTrunk(["-JPPreviewTripShelf", "many", "-JPPreviewLayoutProbe", "YES"])
         guard openTripShelf(app) else { return XCTFail("旅の記録のタブを開けない") }
         let spine = app.descendants(matching: .any)["trips.book"].firstMatch
         guard spine.waitForExistence(timeout: 20) else { return XCTFail("旅が増えたのに背表紙が無い") }
-        XCTAssertFalse(app.staticTexts["同じ旅で撮った写真を2枚載せると、旅の記録が一冊できます"].firstMatch.exists,
+        XCTAssertFalse(app.staticTexts["同じ旅で撮った写真を2枚以上載せると、旅の記録が一冊できます"].firstMatch.exists,
                        "旅があるのに説明の1行が出ている")
+        // 本のある自分の棚の下には、2枚以上で一冊になる注記（2026-12-10 owner）
+        XCTAssertTrue(app.staticTexts["trips.footnote"].firstMatch.exists, "本のある棚の下に、2枚以上で一冊になる注記が無い")
         assertToolTags(app)
-        // 背表紙の当たり: 高さは 44pt 以上、幅は背の幅＋間で、隣の背の当たりと重ならない（細い背の右を押して隣が開かない）
+        // 背表紙の当たり: 高さと幅は 44pt 以上（写真集の背は 40〜54・押せる幅は背の幅＋間 4）、隣の背の当たりと重ならない
         XCTAssertGreaterThanOrEqual(spine.frame.height, 44, "背表紙の押せる高さが 44pt 未満")
+        XCTAssertGreaterThanOrEqual(spine.frame.width, 44 - 0.01, "背表紙の押せる幅が 44pt 未満")
         let spines = app.descendants(matching: .any).matching(identifier: "trips.book")
         if spines.count > 1 {
             let first = spines.element(boundBy: 0).frame, second = spines.element(boundBy: 1).frame
@@ -6386,15 +6558,119 @@ final class ScreenshotTests: JPUITestCase {
             }
         }
         Thread.sleep(forTimeInterval: 2)
-        shoot(app, "34b-旅の記録（旅が増えたとき）")
+        shoot(app, "34b-写真集の棚（たくさん）")
         app.swipeUp()
         Thread.sleep(forTimeInterval: 2)
-        shoot(app, "34c-旅の記録（下の年の段）")
+        shoot(app, "34c-写真集の棚（下の年の段）")
+    }
+
+    /// **ふつう**（見本の利用者の旅のまま）: 背いっぱいの代表の写真、ウォルナットの棚（2026-12-08 写真集の棚・2026-12-10 木の棚）。
+    /// 背の写真は表紙を読んでから重なるので、読み終えるまで待って撮る
+    func testCapturesPhotobookShelf() {
+        let app = launchTrunk([])
+        guard openTripShelf(app) else { return XCTFail("旅の記録のタブを開けない") }
+        let spine = app.descendants(matching: .any)["trips.book"].firstMatch
+        guard spine.waitForExistence(timeout: 20) else { return XCTFail("背表紙が無い") }
+        var pushes = 0
+        while !spine.isHittable, pushes < 3 {
+            app.swipeUp()
+            Thread.sleep(forTimeInterval: 1)
+            pushes += 1
+        }
+        XCTAssertGreaterThanOrEqual(spine.frame.width, 44 - 0.01, "背表紙の押せる幅が 44pt 未満")
+        XCTAssertTrue(spine.label.hasPrefix("旅、"), "背表紙の読み上げが「旅、」で始まらない: \(spine.label)")
+        Thread.sleep(forTimeInterval: 3)
+        shoot(app, "34f-写真集の棚（ふつう）")
+    }
+
+    /// **たくさん（80冊・画面の外まで）でも、見えている段だけ組み、背の絵の控えは上限で止まる**（2026-12-09・Mac run 2222）。
+    /// `-JPPreviewPullProbe` のときだけ画面の根に出る見えない要素 `trips.slide.probe` の値（alive・arts）で見る:
+    /// - 開いた直後（送る前）: 組まれている背が、見えている背と、その前後の3段（21冊）まで。全冊の半分未満（Mac run 2224 で
+    ///   見えている 10 冊に 25 冊。送るにつれて増えて減り、見えている所の前後だけ組まれていた）
+    /// - 送ったあと: 控えに持つ背の絵が上限（60冊）を超えない。`LazyVStack` は一度組んだ背を画面から出ても持ち続けうるので、
+    ///   送ったあとの「組まれている数」は見えている数の上限にしない（数は記録だけ）
+    func testPhotobookShelfBuildsOnlyVisibleRows() {
+        let app = launchTrunk(["-JPPreviewTripShelf", "lots", "-JPPreviewPullProbe", "YES"])
+        guard openTripShelf(app) else { return XCTFail("旅の記録のタブを開けない") }
+        let spines = app.descendants(matching: .any).matching(identifier: "trips.book")
+        guard spines.firstMatch.waitForExistence(timeout: 20) else { return XCTFail("背表紙が無い") }
+        func number(_ key: String) -> Int? {
+            let line = shelfProbeLine(app)
+            return line.split(separator: ";").first { $0.hasPrefix("\(key)=") }.flatMap { Int($0.dropFirst(key.count + 1)) }
+        }
+        func visible() -> Int {
+            let screen = app.windows.firstMatch.frame
+            return spines.allElementsBoundByIndex.filter { $0.frame.intersects(screen) && $0.frame.height > 1 }.count
+        }
+        let total = 80, artLimit = 60
+        // 本棚が出てから2秒の主の糸の塞がり（Mac run 2236 で、押さえの時計が 0.4〜0.9 秒遅れた）
+        Thread.sleep(forTimeInterval: 2)
+        print("measured shelfStall stall=\(number("stall").map(String.init) ?? "-")ms")
+        // 開いた直後: 見えている背に、前後の3段（1段は 7冊ほど）
+        Thread.sleep(forTimeInterval: 2)
+        let first = number("alive"), shown = visible()
+        print("measured shelfBuild start alive=\(first.map(String.init) ?? "-") visible=\(shown)")
+        guard let first else { return XCTFail("組まれている背の数が出ていない（trips.slide.probe）") }
+        XCTAssertLessThanOrEqual(first, shown + 21, "開いた直後に、見えている \(shown) 冊に対して \(first) 冊を組んでいる")
+        XCTAssertLessThan(first, total / 2, "開いた直後に、見えない段まで組んでいる（\(first) / \(total) 冊）")
+        shoot(app, "34h-写真集の棚（たくさん・見えている段だけ組む）")
+        // 送ったあと: 背の絵の控えは上限で止まる（組まれている数は記録だけ）
+        for step in 1...10 {
+            app.swipeUp()
+            Thread.sleep(forTimeInterval: 1)
+            let arts = number("arts") ?? 0
+            print("measured shelfBuild step=\(step) alive=\(number("alive").map(String.init) ?? "-") arts=\(arts) visible=\(visible())")
+            XCTAssertLessThanOrEqual(arts, artLimit, "背の絵の控えが上限 \(artLimit) を超えた（\(arts)）")
+        }
+    }
+
+    /// **本棚が出た直後の主の糸の塞がりを、作りごとに分けて測る**（2026-12-09・Mac run 2239。合否は付けない・値をログに出す）。
+    /// ふつう、描き置き（`drawingGroup`）を外した形、背の絵を読まない形で、同じ見本（`many`）を開き、2秒の塞がり（stall）と
+    /// 一冊を作る ms（books）を比べる
+    func testPhotobookShelfStallBreakdown() {
+        for mode in ["normal", "nogroup", "noart"] {
+            var args = ["-JPPreviewTripShelf", "many", "-JPPreviewPullProbe", "YES"]
+            if mode != "normal" { args += ["-JPPreviewShelfCost", mode] }
+            let app = launchTrunk(args)
+            guard openTripShelf(app) else { XCTFail("旅の記録のタブを開けない（\(mode)）"); continue }
+            _ = app.descendants(matching: .any)["trips.book"].firstMatch.waitForExistence(timeout: 20)
+            Thread.sleep(forTimeInterval: 2.5)
+            let line = shelfProbeLine(app)
+            func field(_ key: String) -> String {
+                line.split(separator: ";").first { $0.hasPrefix("\(key)=") }.map { String($0.dropFirst(key.count + 1)) } ?? "?"
+            }
+            print("measured shelfStallBreakdown mode=\(mode) stall=\(field("stall"))ms books=\(field("books"))ms alive=\(field("alive"))")
+            app.terminate()
+        }
+    }
+
+    /// **開いたあと**（`-JPPreviewTripShelf spread`）: 離すと表紙が手前に大きくなり、最初の見開き（左に代表の写真、右の紙の頁に
+    /// 日付・旅の名前・枚数・日数・小さな写真2枚）に替わる。見本では見開きで止めて撮る（一冊の頁へ移らない）
+    func testCapturesPhotobookSpread() {
+        let app = launchTrunk(["-JPPreviewTripShelf", "spread"])
+        guard openTripShelf(app) else { return XCTFail("旅の記録のタブを開けない") }
+        let spine = app.descendants(matching: .any)["trips.book"].firstMatch
+        guard spine.waitForExistence(timeout: 20) else { return XCTFail("背表紙が無い") }
+        var pushes = 0
+        while !spine.isHittable, pushes < 3 {
+            app.swipeUp()
+            Thread.sleep(forTimeInterval: 1)
+            pushes += 1
+        }
+        guard spine.isHittable else { return XCTFail("背表紙を押せない") }
+        // 背の写真を読み終えてから押す（見開きは押した瞬間に控えに在る絵で描く）
+        Thread.sleep(forTimeInterval: 3)
+        spine.tap()
+        // 表紙 0.2 秒 → 見開き 0.2 秒。替わり切ってから撮る
+        Thread.sleep(forTimeInterval: 1.5)
+        XCTAssertFalse(app.buttons["trips.share"].firstMatch.exists, "見本で見開きに止まらず一冊の頁へ移った")
+        shoot(app, "34g-写真集の棚（開いたあと・最初の見開き）")
     }
 
     /// **背表紙を押して本が開いたとき**: 開き切った一冊。左へ払って次の日へめくる。「戻る」で棚へ閉じる
     func testCapturesTripBookOpened() {
-        let app = launchTrunk(["-JPPreviewTripShelf", "many"])
+        // `-JPPreviewPullProbe`: 押した時間・開こうとした本・止めた理由・開く段階（`trips.slide.probe`・Mac run 2228 の3回目の外れの事実取り）
+        let app = launchTrunk(["-JPPreviewTripShelf", "many", "-JPPreviewPullProbe", "YES"])
         guard openTripShelf(app) else { return XCTFail("旅の記録のタブを開けない") }
         let spine = app.descendants(matching: .any)["trips.book"].firstMatch
         guard spine.waitForExistence(timeout: 20) else { return XCTFail("背表紙が無い") }
@@ -6406,9 +6682,10 @@ final class ScreenshotTests: JPUITestCase {
         }
         guard spine.isHittable else { return XCTFail("背表紙を押せない") }
         spine.tap()
-        // 開く動きは約 0.55 秒。開き切ってから撮る
+        // 開く動きは約 0.4 秒（表紙が大きくなる → 見開き）のあと一冊の頁へ広がる。開き切ってから撮る
         let share = app.buttons["trips.share"].firstMatch
-        guard share.waitForExistence(timeout: 15) else { return XCTFail("背表紙を押しても一冊が開かない") }
+        guard share.waitForExistence(timeout: 15) else { return XCTFail("背表紙を押しても一冊が開かない: \(shelfOpenFacts(app))") }
+        print("measured shelfTap \(shelfOpenFacts(app))")
         Thread.sleep(forTimeInterval: 2)
         shoot(app, "34d-旅の一冊（本が開いた）")
         // 表紙を読んでいる所で左へ払うと、1日目の見出しが画面の上へ来る（日がめくれた）
@@ -6434,14 +6711,159 @@ final class ScreenshotTests: JPUITestCase {
         XCTAssertTrue(spine.waitForExistence(timeout: 10), "「戻る」で棚へ戻らない")
     }
 
+    /// **開いた一冊の状態**（札 #859・2026-12-09 owner 承認「今の一冊を、細部まで磨く」）。見本 `states` の4冊
+    /// （長い題・撮影地なし・ふつう・自分だけ）を開いて撮る: 長い題の表紙（2行まで・括弧の前で折る）、送った所（上のバーの題といまの日の表示）、
+    /// 終わりの所（前と次の一冊・棚に戻る・一言）、撮影地なし（題は期間・数字の3つ目は日数・たどった場所なし）
+    func testCapturesTripBookStates() {
+        let app = launchTrunk(["-JPPreviewTripShelf", "states"])
+        guard openTripShelf(app) else { return XCTFail("旅の記録のタブを開けない") }
+        // 長い題
+        guard openBook(app, titled: "新倉山浅間公園") else { return XCTFail("長い題の一冊を開けない") }
+        Thread.sleep(forTimeInterval: 2)
+        XCTAssertFalse(app.descendants(matching: .any)["trips.dayPill"].firstMatch.exists, "表紙を読んでいる間に、いまの日の表示が出た")
+        shoot(app, "34i-旅の一冊（長い題）")
+        // 1日目の見出しを過ぎるまで送ると、上のバーに題、その下にいまの日の表示
+        let pill = app.descendants(matching: .any)["trips.dayPill"].firstMatch
+        var pushes = 0
+        while !pill.exists, pushes < 4 {
+            app.swipeUp()
+            Thread.sleep(forTimeInterval: 1)
+            pushes += 1
+        }
+        XCTAssertTrue(pill.exists, "送っても、いまの日の表示が出ない")
+        shoot(app, "34j-旅の一冊（送った所・いまの日の表示）")
+        // 終わりの所（前と次の一冊・棚に戻る・一言）
+        let back = app.buttons["trips.backToShelf"].firstMatch
+        pushes = 0
+        while !(back.exists && back.isHittable), pushes < 12 {
+            app.swipeUp()
+            Thread.sleep(forTimeInterval: 0.8)
+            pushes += 1
+        }
+        guard back.exists, back.isHittable else { return XCTFail("終わりの所の「棚に戻る」が無い") }
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertFalse(pill.exists, "終わりの所で、いまの日の表示を出したまま")
+        XCTAssertTrue(app.buttons.matching(identifier: "trips.neighbor").firstMatch.exists, "前と次の一冊が無い")
+        shoot(app, "34k-旅の一冊（終わりの所）")
+        back.tap()
+        let spine = app.descendants(matching: .any)["trips.book"].firstMatch
+        XCTAssertTrue(spine.waitForExistence(timeout: 10), "「棚に戻る」で棚へ戻らない")
+        Thread.sleep(forTimeInterval: 1.5)
+        // 撮影地なし（題は期間）
+        guard openBook(app, titled: "2026.11.20") else { return XCTFail("撮影地の無い一冊を開けない") }
+        Thread.sleep(forTimeInterval: 2)
+        XCTAssertFalse(app.descendants(matching: .any)["trips.route"].firstMatch.exists, "撮影地の無い一冊にたどった場所が出た")
+        shoot(app, "34l-旅の一冊（撮影地なし）")
+    }
+
+    /// **終わりの所の前と次の一冊で、別の一冊が開く**（2026-12-10・TestFlight 1.4.7 の実機「前の一冊を押しても反応しない」）。
+    /// 同じ年の段: 見本 `states`（2026 の短い4冊）の「新倉山浅間公園」を開き、終わりの所の「前の一冊」（金沢）を押す → 題が替わる。
+    /// 開いた金沢の終わりの所の「棚に戻る」で棚へ戻る（棚の背が出て、開く段階が idle）。
+    /// 2026-12-10（Mac run 2275）: 前は見本 `many` の長い一冊を3回終わりまで送り、1本の時間の上限（5分）を超えた。2本に分け、短い一冊を送る
+    func testTripBookNeighborSameYearAndBackToShelf() {
+        let app = launchTrunk(["-JPPreviewTripShelf", "states", "-JPPreviewPullProbe", "YES"])
+        guard openTripShelf(app) else { return XCTFail("旅の記録のタブを開けない") }
+        let book = TripBookNeighborDriver(app: app, shelf: self)
+        guard book.open(titled: "新倉山浅間公園", step: "open-arakurayama") else { return }
+        guard book.turn(to: "前の一冊", step: "same-year") else { return }
+        Thread.sleep(forTimeInterval: 1)
+        shoot(app, "34o-旅の一冊（前の一冊を開いた）")
+        // 開いた一冊の終わりの所の「棚に戻る」で棚へ
+        guard book.scrollToEnd("back") else { return }
+        app.buttons["trips.backToShelf"].firstMatch.tap()
+        book.expectShelf(step: "back", after: "「棚に戻る」")
+    }
+
+    /// **別の年の段の一冊へ**（2026-12-10）: 見本 `many` の 2025 のいちばん新しい「日光」（15枚）を開き、終わりの所の「次の一冊」
+    /// （2026 の段の「那覇」）を押す → 別の年の段の一冊が開く。「戻る」で棚へ戻る（棚の背が出て、開く段階が idle）
+    func testTripBookNeighborOtherYear() {
+        let app = launchTrunk(["-JPPreviewTripShelf", "many", "-JPPreviewPullProbe", "YES"])
+        guard openTripShelf(app) else { return XCTFail("旅の記録のタブを開けない") }
+        let book = TripBookNeighborDriver(app: app, shelf: self)
+        guard book.open(titled: "日光", step: "open-nikko") else { return }
+        guard book.turn(to: "次の一冊", step: "other-year") else { return }
+        Thread.sleep(forTimeInterval: 1)
+        app.navigationBars.buttons.firstMatch.tap()
+        book.expectShelf(step: "nav-back", after: "「戻る」")
+    }
+
+    /// **ほかの人の一冊**（札 #859）: 見本 `others`（`states` の4冊を人の棚として開く）。表紙の下に持ち主の行、送る・ストーリーは出さない。
+    /// 終わりの所の前と次の一冊は公開している一冊だけ（自分だけの「京都」を出さない）
+    func testCapturesOthersTripBook() {
+        let app = launchTrunk(["-JPPreviewTripShelf", "others"])
+        guard openTripShelf(app) else { return XCTFail("旅の記録のタブを開けない") }
+        guard openBook(app, titled: "金沢") else { return XCTFail("一冊を開けない") }
+        Thread.sleep(forTimeInterval: 2)
+        XCTAssertTrue(app.buttons["trips.owner"].firstMatch.exists, "ほかの人の一冊に持ち主の行が無い")
+        XCTAssertFalse(app.buttons["trips.share"].firstMatch.exists, "ほかの人の一冊に「この一冊を送る」が出た")
+        XCTAssertFalse(app.buttons["trips.story"].firstMatch.exists, "ほかの人の一冊に「ストーリーに」が出た")
+        shoot(app, "34m-ほかの人の一冊")
+        let back = app.buttons["trips.backToShelf"].firstMatch
+        var pushes = 0
+        while !(back.exists && back.isHittable), pushes < 12 {
+            app.swipeUp()
+            Thread.sleep(forTimeInterval: 0.8)
+            pushes += 1
+        }
+        guard back.exists else { return XCTFail("終わりの所の「棚に戻る」が無い") }
+        let neighbors = app.buttons.matching(identifier: "trips.neighbor").allElementsBoundByIndex.map(\.label)
+        XCTAssertFalse(neighbors.contains { $0.contains("京都") }, "人の一冊で、自分だけの一冊を前と次に出した: \(neighbors)")
+        shoot(app, "34n-ほかの人の一冊（終わりの所）")
+    }
+
+    /// 棚で、読み上げの題に `titled` を含む背を押して一冊を開く（数字の段が出るまで待つ）。
+    ///
+    /// 2026-12-09（Mac run 2247）: 前は題で絞った問い合わせ（`matching(NSPredicate(label CONTAINS))`）の `isHittable` を待ち、
+    /// 背は在るのに3回送っても押せると出ず落ちた（34d・Ergo1125 は同じ棚の背を押せている）。並びの背を1つずつ取り、
+    /// 題で選んだ背の枠が画面の見えている所（上のバーと下のタブの間）にあれば、枠の真ん中を座標で押す（Ergo1125 と同じ押し方）。
+    /// 見えていなければ枠の位置で上か下へ送る。落ちたときに背の題と枠をログに出す。
+    /// `opened` を渡すと、数字の段の代わりにそれで開いたかを見る（`TripBookNeighborDriver`）
+    fileprivate func openBook(_ app: XCUIApplication, titled: String, opened: (() -> Bool)? = nil) -> Bool {
+        let spines = app.descendants(matching: .any).matching(identifier: "trips.book")
+        guard spines.firstMatch.waitForExistence(timeout: 20) else { return false }
+        let window = app.windows.firstMatch.frame
+        let origin = app.coordinate(withNormalizedOffset: .zero)
+        var facts: [String] = []
+        for attempt in 0..<5 {
+            let all = spines.allElementsBoundByIndex
+            facts = all.map { "\($0.label.prefix(24))@\(Int($0.frame.minX)),\(Int($0.frame.minY)),\(Int($0.frame.width))x\(Int($0.frame.height))" }
+            guard let spine = all.first(where: { $0.label.contains(titled) }) else {
+                app.swipeUp()
+                Thread.sleep(forTimeInterval: 1)
+                continue
+            }
+            let frame = spine.frame
+            let mid = frame.minY + frame.height * 0.6
+            if frame.width > 0, mid > window.minY + 120, mid < window.maxY - 140 {
+                // 背の写真を読み終えてから押す（開く動きは押した瞬間に控えに在る絵で描く）
+                Thread.sleep(forTimeInterval: 1.5)
+                origin.withOffset(CGVector(dx: frame.midX, dy: mid)).tap()
+                if let opened {
+                    let deadline = Date().addingTimeInterval(30)
+                    while Date() < deadline {
+                        if opened() { return true }
+                        Thread.sleep(forTimeInterval: 0.5)
+                    }
+                } else if app.descendants(matching: .any)["trips.stats"].firstMatch.waitForExistence(timeout: 15) {
+                    return true
+                }
+                print("measured openBook titled=\(titled) attempt=\(attempt) 押しても開かない 背=\(facts) \(shelfOpenFacts(app))")
+                return false
+            }
+            if mid >= window.maxY - 140 { app.swipeUp() } else { app.swipeDown() }
+            Thread.sleep(forTimeInterval: 1)
+        }
+        print("measured openBook titled=\(titled) 見えている所に背が来ない 窓=\(window) 背=\(facts)")
+        return false
+    }
+
     /// **本棚の背は、押して・ずらして・離して開く**（2026-11-25・人間工学の案 3）。1冊目を押さえ、離さずに隣の背へずらして
     /// 離すと、隣の一冊が開く（押した背ではない）。開いた一冊の題（上の帯）で見分ける
     func testErgo1125ShelfSlideOpensNeighbor() {
         // `-JPPreviewPullProbe`: 押さえの始まり・ずらし始め・離した時刻と、開くと決めたか（`trips.slide.probe`・Mac の回 1798 の事実取り）
         let app = launchTrunk(["-JPPreviewTripShelf", "many", "-JPPreviewPullProbe", "YES"])
         func slideProbe() -> String {
-            let element = app.descendants(matching: .any)["trips.slide.probe"].firstMatch
-            return (element.exists ? element.value as? String : nil) ?? "-"
+            return shelfProbeLine(app)
         }
         guard openTripShelf(app) else { return XCTFail("旅の記録のタブを開けない") }
         let spines = app.descendants(matching: .any).matching(identifier: "trips.book")
@@ -6465,7 +6887,7 @@ final class ScreenshotTests: JPUITestCase {
         // main と同じく、動かさずに長押しすると「開く」のメニューが出る（main の回 1825・この枝の回 1831 で出ることを確かめた）
         first.press(forDuration: 1.5)
         let menuOpen = app.buttons["開く"].firstMatch
-        XCTAssertTrue(menuOpen.waitForExistence(timeout: 3), "背表紙の長押しで「開く」のメニューが出ない（main では出る）")
+        XCTAssertTrue(menuOpen.waitForExistence(timeout: 3), "背表紙の長押しで「開く」のメニューが出ない（main では出る）: \(shelfOpenFacts(app))")
         if menuOpen.exists {
             Thread.sleep(forTimeInterval: 0.5)
             XCTAssertFalse(app.buttons["trips.share"].firstMatch.exists, "長押しのメニューを出しただけで本が開いた")
@@ -6474,6 +6896,7 @@ final class ScreenshotTests: JPUITestCase {
             Thread.sleep(forTimeInterval: 1)
         }
         print("measured shelfMenu probe=\(slideProbe())")
+        print("measured shelfMenu \(shelfOpenFacts(app))")
         XCTAssertFalse(app.buttons["trips.share"].firstMatch.exists, "長押しのメニューを閉じたら本が開いた（probe=\(slideProbe())）")
         guard first.isHittable, second.isHittable else { return XCTFail("メニューを閉じた後に背表紙を押せない") }
         print("measured shelfSlide first=\(first.frame) \(firstTitle) second=\(second.frame) \(secondTitle)")
@@ -6487,16 +6910,45 @@ final class ScreenshotTests: JPUITestCase {
         let share = app.buttons["trips.share"].firstMatch
         let opened = share.waitForExistence(timeout: 15)
         print("measured shelfSlide probe=\(slideProbe())")
-        guard opened else { return XCTFail("押さえてずらして離しても一冊が開かない（probe=\(slideProbe())）") }
+        guard opened else { return XCTFail("押さえてずらして離しても一冊が開かない: \(shelfOpenFacts(app))") }
         if firstTitle != secondTitle {
             let bar = app.navigationBars.firstMatch
             XCTAssertTrue(bar.staticTexts[secondTitle].firstMatch.waitForExistence(timeout: 5)
                           || bar.identifier == secondTitle,
-                          "ずらした先（\(secondTitle)）ではない一冊が開いた（押した背 \(firstTitle)）")
-            XCTAssertFalse(bar.staticTexts[firstTitle].firstMatch.exists, "押した背（\(firstTitle)）が開いた")
+                          "ずらした先（\(secondTitle)）ではない一冊が開いた（押した背 \(firstTitle)）: \(shelfOpenFacts(app))")
+            XCTAssertFalse(bar.staticTexts[firstTitle].firstMatch.exists, "押した背（\(firstTitle)）が開いた: \(shelfOpenFacts(app))")
         }
         Thread.sleep(forTimeInterval: 1)
         shoot(app, "Ergo1125-旅の一冊（ずらして隣を開いた）")
+    }
+
+    /// 本を開く道の事実取り（`trips.slide.probe`・`-JPPreviewPullProbe YES` のときだけ）を、落ちたときの文にする（Mac run 2226・2228）。
+    /// 押さえの始まり（began）、押していた時間（指の時刻の差 pressed）、押さえた背（lifted）、ずらした先（target）、
+    /// 開こうとした本（opening）、止めた理由（blocked）、開く段階（stage: shelved → cover → spread → pushed）、開く先に入った本（presented）
+    /// 事実取りの1行。**要素が無ければ "-" を返して続ける**（試験を止めない・Mac run 2231 は、要素が消えた所で値を読んで止まった）。
+    /// 一致する要素を1度だけ取り、その写しから値を読む（`.exists` と `.value` の間に消えても止まらない）
+    fileprivate func shelfProbeLine(_ app: XCUIApplication) -> String {
+        let matches = app.descendants(matching: .any).matching(identifier: "trips.slide.probe")
+        guard matches.count > 0 else { return "-" }
+        let element = matches.element(boundBy: 0)
+        guard element.exists else { return "-" }
+        return (element.value as? String) ?? "-"
+    }
+
+    fileprivate func shelfOpenFacts(_ app: XCUIApplication) -> String {
+        let line = shelfProbeLine(app)
+        func field(_ key: String) -> String {
+            line.split(separator: ";").first { $0.hasPrefix("\(key)=") }.map { String($0.dropFirst(key.count + 1)) } ?? "?"
+        }
+        return "押さえの始まり=\(field("began"))ms（\(field("beganBy"))） 押していた時間=\(field("pressed"))ms 押さえた背=\(field("lifted"))"
+            + " ずらした先=\(field("target")) 動いた量=\(field("travelled"))pt 開くと決めた番号=\(field("opened"))"
+            + " 開こうとした本=\(field("opening")) 止めた理由=\(field("blocked"))"
+            + " メニューが出た時刻=\(field("menuAt"))ms 一冊を作る=\(field("books"))ms"
+            + " 開く段階=\(field("stage")) 開く先=\(field("presented")) 受けた指=\(field("received")) すぐ押し=\(field("tapped"))"
+            + " 流れていて受けなかった指=\(field("skipped")) 浮かせるのを止めた=\(field("liftBlocked"))"
+            // 長押しのメニューがまだ出ていると、背に指が届かない（ずらす試験はメニューを出して閉じてからずらす）
+            + " 長押しのメニュー=\(app.buttons["開く"].exists ? "出ている" : "無い")"
+            + " 本棚が出てからの主の糸の塞がり=\(field("stall"))ms（probe=\(line)）"
     }
 
     /// 旅の記録のタブを選ぶ（マイページ → 旅の記録）
@@ -6771,7 +7223,7 @@ final class ScreenshotTests: JPUITestCase {
     }
 
     /// **設定の並び**（2026-10-18 owner「設定の項目多くなってるのでわかりやすいように整理して」）: いちばん上・
-    /// 公開範囲とプライバシー（すれちがい乗車券）・最後の危ない操作・下の画面（データとストレージ・トランクを見せる）。
+    /// 2026-12-10（案 A）: 頭のアカウントの札・プライバシー（すれちがい乗車券）・最後の危ない操作・下の画面（データとストレージ・トランクを見せる）。
     /// 2026-11-12: 旅の道具は ≡ メニューへ（`testCapturesSiteMenuTools`）。押せる行が 44pt 未満なら落とす
     func testCapturesSettingsOutline() {
         let app = launchTrunk(["-JPPreviewTrunk", "YES", "-JPPreviewTrunkCoins", "3"])
@@ -6785,13 +7237,24 @@ final class ScreenshotTests: JPUITestCase {
         gear.tap()
         let push = app.descendants(matching: .any)["settings.push"].firstMatch
         guard push.waitForExistence(timeout: 10) else { return XCTFail("設定が開かない") }
-        // 2026-11-18 判断（案 B7）: お知らせの節がいちばん上（Pro の節より上）。数は文で残す
+        // 2026-12-10 判断（案 A）: アカウント（自分の行・パスワード）がいちばん上、その下に通知、Pro。数は文で残す
+        let me = app.descendants(matching: .any)["settings.me"].firstMatch
+        let password = app.buttons["settings.password"].firstMatch
         let proRow = app.buttons["settings.pro"].firstMatch
-        let order = "measured settingsTop push=\(push.frame) pro=\(proRow.exists ? String(describing: proRow.frame) : "-")"
+        let order = "measured settingsTop me=\(me.exists ? String(describing: me.frame) : "-")"
+            + " password=\(password.exists ? String(describing: password.frame) : "-") push=\(push.frame)"
+            + " pro=\(proRow.exists ? String(describing: proRow.frame) : "-")"
         print(order)
         XCTContext.runActivity(named: order) { _ in }
+        XCTAssertTrue(me.exists, "設定のいちばん上に自分の行が無い")
+        XCTAssertTrue(password.exists, "設定のいちばん上にパスワードの行が無い")
+        if me.exists, password.exists {
+            XCTAssertLessThan(me.frame.minY, password.frame.minY, "自分の行がパスワードより下にある")
+            XCTAssertLessThan(password.frame.minY, push.frame.minY, "パスワードが通知の入切より下にある")
+            XCTAssertGreaterThanOrEqual(password.frame.height, 44, "パスワードの行が 44pt 未満")
+        }
         if proRow.exists {
-            XCTAssertLessThan(push.frame.minY, proRow.frame.minY, "お知らせの入切が Pro の節より下にある")
+            XCTAssertLessThan(push.frame.minY, proRow.frame.minY, "通知の入切が Pro の節より下にある")
         }
         // 2026-11-12（案 第10章）: 「旅の道具」の節は ≡ メニューへ移した。設定に残っていないこと
         for id in ["settings.trunk", "settings.camper", "settings.passBook", "settings.albums", "settings.plans"] {
@@ -6800,22 +7263,24 @@ final class ScreenshotTests: JPUITestCase {
         Thread.sleep(forTimeInterval: 2)
         shoot(app, "102-設定（いちばん上）")
 
-        // すれちがい乗車券の入り切りは「公開範囲とプライバシー」
+        // すれちがい乗車券の入り切りは「プライバシー」（2026-12-10 案 A）
         let pass = app.buttons["settings.pass"].firstMatch
         guard pass.waitForExistence(timeout: 5) else { return XCTFail("設定にすれちがい乗車券の行が無い") }
         scrollTo(pass, in: app)
         XCTAssertGreaterThanOrEqual(pass.frame.height, 44, "settings.pass が 44pt 未満")
         Thread.sleep(forTimeInterval: 1)
-        shoot(app, "102a-設定（公開範囲とプライバシー）")
+        shoot(app, "102a-設定（見せる相手とプライバシー）")
 
-        // 公開範囲とプライバシー: 「検索エンジンにプロフィールを表示しない」（2026-11-11 owner 承認・#526）。
+        // プライバシー: 「Google などの検索に出さない」（2026-11-11 owner 承認・#526。2026-12-10 に呼び名を縮めた）。
         // 自分のプロフィールが読めているときだけ出る行なので、出なければ撮らずに先へ（撮れないのを失敗にしない）
         let searchHidden = app.descendants(matching: .any)["settings.searchHidden"].firstMatch
         if searchHidden.waitForExistence(timeout: 5) {
             scrollTo(searchHidden, in: app)
-            XCTAssertGreaterThanOrEqual(searchHidden.frame.height, 44, "検索エンジンの入切が 44pt 未満")
+            // 押せる範囲（行全体の入切）で見る。字の高さでは見ない（2026-12-10）
+            let area = measureToggleRow(app, id: "settings.searchHidden", title: "Google などの検索に出さない", tag: "searchHidden")
+            XCTAssertGreaterThanOrEqual(area.height, 44, "検索に出さないの入切が 44pt 未満")
             Thread.sleep(forTimeInterval: 1)
-            shoot(app, "102g-設定（公開範囲とプライバシー）")
+            shoot(app, "102g-設定（プライバシーと旅と写真）")
         }
 
         // 最後の危ない操作（ログアウト・アカウントの削除は別々の札）
@@ -6846,10 +7311,15 @@ final class ScreenshotTests: JPUITestCase {
         guard storage.isHittable else { return XCTFail("データとストレージの行に届かない") }
         storage.tap()
         let clear = app.buttons["settings.clearCache"].firstMatch
-        guard clear.waitForExistence(timeout: 5) else { return XCTFail("データとストレージに「控えを空にする」が無い") }
-        XCTAssertGreaterThanOrEqual(clear.frame.height, 44, "「控えを空にする」が 44pt 未満")
+        guard clear.waitForExistence(timeout: 5) else { return XCTFail("データとストレージに「一時保存した写真を消す」が無い") }
+        XCTAssertGreaterThanOrEqual(clear.frame.height, 44, "「一時保存した写真を消す」が 44pt 未満")
         Thread.sleep(forTimeInterval: 1)
         shoot(app, "102c-設定（データとストレージ）")
+        // 2026-12-10: 消したら「消しました」になり押せなくなる（消えたことがその場で分かる）
+        clear.tap()
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertFalse(clear.isEnabled, "消したあとも「一時保存した写真を消す」が押せる")
+        shoot(app, "102c2-設定（データとストレージ・消したあと）")
         goBack(app)
         Thread.sleep(forTimeInterval: 1)
 
@@ -6872,7 +7342,7 @@ final class ScreenshotTests: JPUITestCase {
         goBack(app)
         Thread.sleep(forTimeInterval: 1)
 
-        // ヘルプと規約のいちばん上の「使い方」（2026-11-12 札 #517）。行は必ずある——無ければ落とす。
+        // ヘルプのいちばん上の「使い方」（2026-11-12 札 #517）。行は必ずある——無ければ落とす。
         // 押すとアプリの中の Safari で /help が開く。開いた窓は撮るだけ（試験の機械から本番のサイトが読めるとは限らない）
         let help = app.buttons["settings.help"].firstMatch
         guard help.waitForExistence(timeout: 5) else { return XCTFail("設定に「使い方」の行が無い") }
@@ -6885,12 +7355,115 @@ final class ScreenshotTests: JPUITestCase {
         guard help.isHittable else { return XCTFail("「使い方」の行に届かない") }
         XCTAssertGreaterThanOrEqual(help.frame.height, 44, "「使い方」の行が 44pt 未満")
         let whatsNew = app.buttons["settings.whatsNew"].firstMatch
-        if whatsNew.exists { XCTAssertLessThan(help.frame.minY, whatsNew.frame.minY, "「使い方」がヘルプと規約のいちばん上に無い") }
+        if whatsNew.exists { XCTAssertLessThan(help.frame.minY, whatsNew.frame.minY, "「使い方」がヘルプのいちばん上に無い") }
         Thread.sleep(forTimeInterval: 1)
         shoot(app, "102h-設定（使い方）")
         help.tap()
         Thread.sleep(forTimeInterval: 4)
         shoot(app, "102i-使い方（アプリの中の Safari）")
+    }
+
+    /// **設定の一覧の姿**（2026-12-10 判断・案 A）: Pro の人（サポーター）・Pro でない人・大きな文字・英語の表示。
+    /// どれも頭に「アカウント」の札（自分の行・パスワード）。Pro でない人はサポーター証と圏外で開ける旅が出ないだけで、
+    /// 出ない行は節の最後なので、ほかの行の並びは変わらない。行が無ければ落とす。押せる行が 44pt 未満なら落とす
+    func testCapturesSettingsListVariants() {
+        let ja = ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"]
+        let cases: [(name: String, extra: [String], pro: Bool)] = [
+            ("102m-設定（Pro の人）", ja + ["-JPPreviewPro", "YES", "-JPPreviewSupporter", "7"], true),
+            ("102n-設定（Pro でない人）", ja, false),
+            ("102o-設定（大きな文字）", ja + Self.largeText + ["-JPPreviewPro", "YES", "-JPPreviewSupporter", "7"], true),
+            ("102p-設定（英語）", ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-JPPreviewPro", "YES",
+                                 "-JPPreviewSupporter", "7"], true),
+        ]
+        for item in cases {
+            let app = XCUIApplication.jp()
+            app.launchArguments += ["-legal.consent.version", "0"]
+            app.launchArguments += ["-JPSiteBaseURL", "https://journey-photo.com"]
+            app.launchArguments += ["-JPPreviewUserId", Self.previewUserId]
+            app.launchArguments += ["-foundingGift.done.\(Self.previewUserId)", "YES"]
+            app.launchArguments += item.extra
+            let launched = Date()
+            app.launch()
+            agreeToTerms(app, since: launched)
+            let tabBar = app.tabBars.firstMatch
+            guard tabBar.waitForExistence(timeout: 20), tabBar.buttons.count > 4 else { return XCTFail("\(item.name): 下の札が出ない") }
+            tabBar.buttons.element(boundBy: 4).tap()
+            guard app.buttons["mypage.edit"].firstMatch.waitForExistence(timeout: 15) else {
+                return XCTFail("\(item.name): マイページが開かない")
+            }
+            let gear = app.buttons.matching(NSPredicate(format: "label == '設定' OR label == 'Settings'")).firstMatch
+            guard gear.waitForExistence(timeout: 5) else { return XCTFail("\(item.name): 設定の丸が無い") }
+            scrollTo(gear, in: app)
+            gear.tap()
+            let me = app.descendants(matching: .any)["settings.me"].firstMatch
+            let password = app.buttons["settings.password"].firstMatch
+            guard me.waitForExistence(timeout: 10), password.waitForExistence(timeout: 5) else {
+                return XCTFail("\(item.name): 設定の頭のアカウントの札が無い")
+            }
+            XCTAssertLessThan(me.frame.minY, password.frame.minY, "\(item.name): 自分の行がパスワードより下")
+            XCTAssertGreaterThanOrEqual(password.frame.height, 44, "\(item.name): パスワードの行が 44pt 未満")
+            Thread.sleep(forTimeInterval: 2)
+            shoot(app, item.name)
+            // 下へ送りながら撮る（節が全部写るまで・最大4枚）
+            let delete = app.buttons["settings.deleteAccount"].firstMatch
+            for page in 1...4 {
+                app.swipeUp()
+                Thread.sleep(forTimeInterval: 1)
+                shoot(app, item.name + "（\(page)）")
+                if delete.exists, delete.isHittable,
+                   delete.frame.maxY < app.windows.firstMatch.frame.maxY - 40 { break }
+            }
+            // Pro でない人には、サポーター証と圏外で開ける旅が出ない（出し分けのある行は節の最後）
+            if !item.pro {
+                XCTAssertFalse(app.buttons["settings.supporterCard"].firstMatch.exists, "Pro でない人にサポーター証の行が出た")
+            }
+            for id in ["settings.closeFriends", "settings.blocked", "settings.pass", "settings.compositionCatalog",
+                       "settings.storage", "settings.help", "settings.legal", "settings.logout"] {
+                let row = app.buttons[id].firstMatch
+                if row.exists { XCTAssertGreaterThanOrEqual(row.frame.height, 44, "\(item.name): \(id) が 44pt 未満") }
+            }
+            app.terminate()
+        }
+    }
+
+    /// **設定から開く下の画面**（2026-12-10 判断・案 A）: ブロックした人・親しい友達・行きたい場所の光と天気・圏外で開ける旅。
+    /// 行は Pro の見本の利用者なら必ずある——無ければ落とす。開いた先の題と状態（空・読み込み中・一覧）を撮る
+    func testCapturesSettingsSubpages() {
+        let app = launchTrunk(["-JPPreviewPro", "YES"])
+        let tabBar = app.tabBars.firstMatch
+        guard tabBar.waitForExistence(timeout: 20), tabBar.buttons.count > 4 else { return XCTFail("下の札が出ない") }
+        tabBar.buttons.element(boundBy: 4).tap()
+        guard app.buttons["mypage.edit"].firstMatch.waitForExistence(timeout: 15) else { return XCTFail("マイページが開かない") }
+        let gear = app.buttons["設定"].firstMatch
+        guard gear.waitForExistence(timeout: 5) else { return XCTFail("設定の丸が無い") }
+        scrollTo(gear, in: app)
+        gear.tap()
+        guard app.descendants(matching: .any)["settings.push"].firstMatch.waitForExistence(timeout: 10) else {
+            return XCTFail("設定が開かない")
+        }
+        let pages: [(id: String, name: String)] = [
+            ("settings.closeFriends", "102q-親しい友達"),
+            ("settings.blocked", "102r-ブロックした人"),
+            ("settings.lightForecast", "102s-行きたい場所の光と天気"),
+            ("settings.compositionCatalog", "102t-構図一覧"),
+        ]
+        for page in pages {
+            let row = app.buttons[page.id].firstMatch
+            guard row.waitForExistence(timeout: 5) else { return XCTFail("設定に \(page.id) の行が無い") }
+            var swipes = 0
+            while !row.isHittable || row.frame.maxY > app.windows.firstMatch.frame.maxY - 80, swipes < 8 {
+                app.swipeUp()
+                Thread.sleep(forTimeInterval: 1)
+                swipes += 1
+            }
+            guard row.isHittable else { return XCTFail("\(page.id) の行に届かない") }
+            XCTAssertGreaterThanOrEqual(row.frame.height, 44, "\(page.id) が 44pt 未満")
+            row.tap()
+            Thread.sleep(forTimeInterval: 3)
+            shoot(app, page.name)
+            goBack(app)
+            Thread.sleep(forTimeInterval: 1)
+        }
     }
 
     /// **データの出典**（2026-11-19・`LegalLinksView`・`DataSources`）: 設定 → 利用規約とプライバシーポリシー の下の
@@ -6952,7 +7525,9 @@ final class ScreenshotTests: JPUITestCase {
         guard push.waitForExistence(timeout: 10) else { return XCTFail("歯車でお知らせの入切が開かない") }
         XCTAssertFalse(app.buttons["settings.pro"].firstMatch.exists, "歯車で設定のいちばん上（Pro の節）が開いた")
         XCTAssertFalse(app.buttons["settings.deleteAccount"].firstMatch.exists, "歯車で設定の全部が開いた")
-        XCTAssertGreaterThanOrEqual(push.frame.height, 44, "お知らせの入切が 44pt 未満")
+        // 押せる範囲（行全体の入切）で見る。字の高さでは見ない（2026-12-10）
+        let area = measureToggleRow(app, id: "settings.push", title: "プッシュ通知を受け取る", tag: "pushFromBell")
+        XCTAssertGreaterThanOrEqual(area.height, 44, "お知らせの入切が 44pt 未満")
         Thread.sleep(forTimeInterval: 1)
         shoot(app, "102j-お知らせの設定（ベルの歯車から）")
     }
@@ -8648,10 +9223,12 @@ final class ScreenshotTests: JPUITestCase {
     }
 
     /// **マイページ 案 A**（2026-12-02 owner「マイページは確かにこのかんじいいね！」・札 #794）。表紙は 150 に細く、
-    /// 曲は1行（右に「Apple Music で聴く ↗」）、旅の記録と行った県は高さ 64 の札1枚、0件のハイライトは列を出さない。
+    /// 曲は見出しの中の曲の行（高さ 44、曲名と歌手名の2段、右に「Apple Music で聴く ↗」）、旅の記録と行った県は
+    /// 高さ 64 の札1枚、0件のハイライトは列を出さない。
     /// 開いてすぐ写真の格子が2段見える（2段目の上端が下のタブより上）ことを値で見て、日本語・英語・大きい文字と長い名前・
-    /// 旅の記録が0で曲も表紙も無い姿を1枚ずつ撮る。札を押した先の旅の記録の画面も撮る。
-    /// 出なければ撮らない（この試験の決まり）。曲の行とリンクが同じ段に無い・札が 64pt 未満・2段目が見えないなら落とす
+    /// 長い曲名と歌手名・旅の記録が0で曲も表紙も無い姿を1枚ずつ撮る。札を押した先の旅の記録の画面も撮る。
+    /// 2026-12-10（owner「曲の枠は少し小さすぎる」）: 曲の行は高さ 44（ジャケット 44・曲名と歌手名の2段）。
+    /// 出なければ撮らない（この試験の決まり）。曲の行が 44pt 未満・リンクが同じ段に無い・札が 64pt 未満・2段目が見えないなら落とす
     func testCapturesMyPageCompactHeader() {
         struct Case { let lang: String; let locale: String; let extra: [String]; let tag: String }
         let longName = ["-JPPreviewDisplayName", "とても長い名前の旅人さんのアカウント名です"]
@@ -8659,6 +9236,10 @@ final class ScreenshotTests: JPUITestCase {
             Case(lang: "ja", locale: "ja_JP", extra: [], tag: "日本語"),
             Case(lang: "en", locale: "en_US", extra: [], tag: "英語"),
             Case(lang: "ja", locale: "ja_JP", extra: longName + Self.largeText, tag: "長い名前と大きい文字"),
+            Case(lang: "ja", locale: "ja_JP",
+                 extra: ["-JPPreviewSongTitle", "とても長い曲の名前が入ったときにどこで切れるかを見るための曲名",
+                         "-JPPreviewSongArtist", "とても長いアーティストの名前とその仲間たちのバンド"],
+                 tag: "長い曲名と歌手名"),
             Case(lang: "ja", locale: "ja_JP",
                  extra: ["-JPPreviewNoTravel", "YES", "-JPPreviewNoSong", "YES", "-JPPreviewBareHeader", "YES"],
                  tag: "旅の記録が0、曲と表紙なし"),
@@ -8693,9 +9274,11 @@ final class ScreenshotTests: JPUITestCase {
                 XCTAssertTrue(waitForLabel(summary, "まだ旅の記録がありません", timeout: 5, contains: true),
                               "\(c.tag): 0 のときの文が無い（\(summary.label)）")
             } else if song.exists {
-                // 曲の行は1行（見た目 28）。Apple Music のリンクは同じ段の右（大きい文字では曲の下）
+                // 曲の行は高さ 44（2026-12-10）。Apple Music のリンクは同じ段の右で縦は真ん中（大きい文字では曲の下）
                 XCTAssertTrue(link.exists, "\(c.tag): Apple Music のリンクが無い（審査 5.2.5）")
+                XCTAssertGreaterThanOrEqual(song.frame.height, 44 - 0.5, "\(c.tag): 曲の行が 44pt より低い")
                 if !c.extra.contains(Self.largeText[0]) {
+                    XCTAssertLessThan(song.frame.height, 44 + 8, "\(c.tag): 曲の行が 44 より高い（曲名か歌手名が折り返している）")
                     XCTAssertLessThan(abs(link.frame.midY - song.frame.midY), 12, "\(c.tag): リンクが曲の行の右に無い")
                     XCTAssertGreaterThan(link.frame.minX, song.frame.minX, "\(c.tag): リンクが曲の右に無い")
                 }
@@ -8716,7 +9299,8 @@ final class ScreenshotTests: JPUITestCase {
             shoot(app, "14m-マイページ（案 A・\(c.tag)）")
 
             // 札を押すと旅の記録の画面（線と数え方、行った県の札・0 なら空の状態）
-            if c.lang == "ja", !c.extra.contains(Self.largeText[0]) {
+            // 長い曲名の回は曲の行だけを見る（旅の記録の画面は日本語の回と同じ）
+            if c.lang == "ja", !c.extra.contains(Self.largeText[0]), !c.extra.contains("-JPPreviewSongTitle") {
                 guard openTravelRecord(app) else { return XCTFail("\(c.tag): 札を押しても旅の記録の画面へ行かない") }
                 XCTAssertTrue(app.descendants(matching: .any)["profile.visitedMap"].firstMatch.waitForExistence(timeout: 10),
                               "\(c.tag): 旅の記録の画面に「行った県」の札が無い")
@@ -8796,7 +9380,7 @@ final class ScreenshotTests: JPUITestCase {
         XCTAssertTrue(app.buttons["photo.menu"].firstMatch.waitForExistence(timeout: 10), "格子の写真を押しても詳細が開かない")
     }
 
-    /// **マイページの BGM の再生の輪**（2026-10-28 owner の決定・モック A。2026-12-02 札 #794 で1行に）。止まっているとき
+    /// **マイページの BGM の再生の輪**（2026-10-28 owner の決定・モック A。2026-12-02 札 #794 で1行に。2026-12-10 に 44）。止まっているとき
     /// （真鍮の輪と ▶）と、押して試聴が進んだとき（⏸ と満ちていく輪）を1枚ずつ撮る。曲の行が出なければ撮らない（この試験の決まり）
     func testCapturesMyPageBgmRing() {
         let app = XCUIApplication.jp()
@@ -8816,8 +9400,8 @@ final class ScreenshotTests: JPUITestCase {
         guard app.buttons["mypage.edit"].firstMatch.waitForExistence(timeout: 20) else { return }
         let song = app.descendants(matching: .any)["mypage.bgm"].firstMatch
         guard song.waitForExistence(timeout: 20) else { return }
-        // 2026-12-02（札 #794）: 1行（見た目 28）。押せる範囲は形だけ 44 へ広げる（frame は見た目のまま・単体テストで見張る）
-        XCTAssertGreaterThanOrEqual(song.frame.height, 28 - 0.5, "曲の行が1行の高さより低い")
+        // 2026-12-10（owner「曲の枠は少し小さすぎる」）: 行の高さは 44（押せる高さと同じ）
+        XCTAssertGreaterThanOrEqual(song.frame.height, 44 - 0.5, "曲の行が 44pt より低い")
         Thread.sleep(forTimeInterval: 1)
         shoot(app, "14n-マイページ（BGM の1行と再生の輪・止まっているとき）")
         song.tap()
@@ -8841,6 +9425,8 @@ final class ScreenshotTests: JPUITestCase {
         app.launchArguments += ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"]
         app.launchArguments += ["-JPPreviewUserId", Self.previewUserId]
         app.launchArguments += ["-foundingGift.done.\(Self.previewUserId)", "YES"]
+        // 引いた1回の間の、指の位置を受けた回数と再生器の body を組み直した回数（`MiniPlayerDragProbe`・2026-12-10）
+        app.launchArguments += ["-JPPreviewMiniPlayerProbe", "YES"]
         app.launch()
 
         let agree = app.buttons["legal.agree"]
@@ -8916,6 +9502,14 @@ final class ScreenshotTests: JPUITestCase {
             XCTFail("引いただけで再生器が消えた")
             return
         }
+        // 事実取り（2026-12-10 owner 1.4.8「まだ滑らかに移動ができてない」）: 引いている間に SwiftUI の body を
+        // 何回組み直したか。指の知らせ（finger）に比べて bar・face・content が小さい（持ち上げ・下ろしの数回）のが正しい
+        let probe = app.descendants(matching: .any)["mini.player.probe"].firstMatch
+        if probe.waitForExistence(timeout: 2) {
+            print("measured miniPlayerDrag \((probe.value as? String) ?? "?")")
+        } else {
+            print("measured miniPlayerDrag probe=missing")
+        }
         XCTAssertEqual(bar.frame.minX, app.frame.minX + 12, accuracy: 3, "左の端へ寄っていない")
         XCTAssertLessThan(bar.frame.midY, app.frame.height * 0.6, "離した高さに残っていない")
         shoot(app, "10m-ホーム（再生器・左の端へ寄せた）")
@@ -8964,7 +9558,7 @@ final class ScreenshotTests: JPUITestCase {
             }
         }
 
-        // 停止ボタンのタップは引きとぶつからない（引きの始まりは 12pt 動いてから・`MiniPlayerBar.dragStartDistance`）
+        // 停止ボタンのタップは引きとぶつからない（引きの始まりは 12pt 動いてから・`MiniPlayerPlacement.dragStartDistance`）
         let stop = bar.buttons["止める"].firstMatch
         if bar.exists, stop.exists {
             stop.tap()
@@ -11363,6 +11957,18 @@ final class ScreenshotTests: JPUITestCase {
     }
 
     /// 主スレッドの積みを書かせるファイルの道（同じシミュレーターのアプリと試験の両方から見える所）
+    /// 積みのファイルの最後の行の body の回数（`measured passSettingsBody …`）。画面の木は読まない
+    static func logPassSettingsCounts(_ path: String, label: String) {
+        let text = (try? String(contentsOfFile: path, encoding: .utf8)) ?? ""
+        let lines = text.split(separator: "\n").map(String.init)
+        let counts = lines.compactMap { $0.components(separatedBy: " body=").dropFirst().first?.split(separator: " ").first }
+        let first = counts.first.map(String.init) ?? "-"
+        let last = counts.last.map(String.init) ?? "-"
+        let line = "measured passSettingsBody \(label) lines=\(lines.count) first=\(first) last=\(last)"
+        print(line)
+        XCTContext.runActivity(named: line) { _ in }
+    }
+
     static func mainSamplePath(_ name: String) -> String {
         let base = ProcessInfo.processInfo.environment["SIMULATOR_SHARED_RESOURCES_DIRECTORY"] ?? NSTemporaryDirectory()
         let path = (base as NSString).appendingPathComponent("jp-main-samples-\(name).txt")
@@ -13445,5 +14051,174 @@ final class ScreenshotTests: JPUITestCase {
         }
         Thread.sleep(forTimeInterval: 10)
         shoot(app, "81-Pro の案内")
+    }
+}
+
+/// 開いた一冊の終わりの所の前と次の一冊を押す試験の手順（`testTripBookNeighborSameYearAndBackToShelf`・`testTripBookNeighborOtherYear`）。
+/// 落ちたときに原因が分かるよう、本を開く道の値（blocked・stage・presented・opening・handoff・links）を `measured` の行に出す
+@MainActor
+private struct TripBookNeighborDriver {
+    let app: XCUIApplication
+    let shelf: ScreenshotTests
+
+    /// 事実取り（`trips.slide.probe`）の1つの値
+    func probe(_ key: String) -> String {
+        shelf.shelfProbeLine(app).split(separator: ";").first { $0.hasPrefix("\(key)=") }.map { String($0.dropFirst(key.count + 1)) } ?? "?"
+    }
+
+    func facts() -> String {
+        "blocked=\(probe("blocked")) stage=\(probe("stage")) presented=\(probe("presented")) opening=\(probe("opening"))"
+            + " handoff=\(probe("handoff")) links=\(probe("links"))"
+    }
+
+    /// 上のバーの題（バーの識別子と、バーの中の文）。表紙を読んでいる間、バーの題は透明で読み上げから外れる
+    func barTitle() -> String {
+        let bar = app.navigationBars.firstMatch
+        guard bar.exists else { return "バー無し" }
+        return "bar.id=\(bar.identifier) bar.texts=\(bar.staticTexts.allElementsBoundByIndex.map(\.label))"
+    }
+
+    /// 開いた一冊の表紙の題（見出しの文がちょうど `title` の文）が在るか
+    func coverShows(_ title: String) -> Bool {
+        app.staticTexts.matching(NSPredicate(format: "label == %@", title)).firstMatch.exists
+    }
+
+    /// 一冊が開き切ったか: 事実取りの開く段階が「pushed」で、開く先が `before` から替わった（見本の id は
+    /// `posted-preview-shelf-<番号>`・`posted-preview-states-<番号>`）。
+    /// 2026-12-10（Mac run 2272）: 開いていたのに、数字の段（`trips.stats`）を 15 秒待っても見つけられず「開けない」と判定した。
+    /// 開いたかは事実取りの値で見て、題は表紙の見出しで確かめる
+    func pushed(after before: String) -> Bool {
+        let presented = probe("presented")
+        return probe("stage") == "pushed" && presented != "-" && presented != "?" && presented != before
+    }
+
+    /// 開いた一冊が `title` の一冊かを確かめ、見分けに使った値を出す
+    func confirmTitle(_ step: String, _ title: String) -> Bool {
+        let started = Date()
+        var shown = coverShows(title)
+        while !shown, Date().timeIntervalSince(started) < 15 {
+            Thread.sleep(forTimeInterval: 0.5)
+            shown = coverShows(title)
+        }
+        print("measured tripBookNeighbor \(step) title=\(title) 表紙の題が在る=\(shown) 待った=\(Int(Date().timeIntervalSince(started) * 1000))ms"
+              + " \(barTitle()) \(facts())")
+        if !shown {
+            // 題を含む文（表紙の題の形が違うときに分かるように）
+            let near = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", title)).allElementsBoundByIndex.prefix(6).map(\.label)
+            XCTFail("\(step): 開いた一冊の表紙に「\(title)」の題が無い（題を含む文 \(near)）: \(barTitle()) \(facts())")
+        }
+        return shown
+    }
+
+    /// 棚で読み上げの題に `titled` を含む背を押して開き、開いた一冊の題（背の読み上げ「旅、題、年月、枚数」の2つ目）を確かめる
+    func open(titled: String, step: String) -> Bool {
+        let before = probe("presented")
+        // 題は開く前に背の読み上げから取る（開いたあとは棚の背が画面の木から外れる。まだ組まれていない背なら `titled` のまま）
+        _ = app.descendants(matching: .any)["trips.book"].firstMatch.waitForExistence(timeout: 20)
+        let spine = app.descendants(matching: .any).matching(identifier: "trips.book").allElementsBoundByIndex
+            .first { $0.label.contains(titled) }
+        let parts = spine?.label.components(separatedBy: "、") ?? []
+        let title = parts.count > 1 ? parts[1] : titled
+        guard shelf.openBook(app, titled: titled, opened: { pushed(after: before) }) else {
+            XCTFail("\(step): 「\(titled)」の一冊を開けない: \(facts()) \(barTitle())")
+            return false
+        }
+        Thread.sleep(forTimeInterval: 1.5)
+        return confirmTitle(step, title)
+    }
+
+    /// いま見えている日の見出し（id と上端）と、いまの日の表示
+    func readingPosition() -> String {
+        let heads = app.staticTexts.matching(NSPredicate(format: "identifier BEGINSWITH 'trips.day.'")).allElementsBoundByIndex
+            .filter { $0.exists && $0.frame.height > 0 }.map { "\($0.identifier)@\(Int($0.frame.minY))" }
+        let pill = app.descendants(matching: .any)["trips.dayPill"].firstMatch
+        return "最後に見えた日の見出し=\(heads.last ?? "無し") 見出し=\(heads) いまの日の表示=\(pill.exists ? pill.label : "無し")"
+    }
+
+    /// 開いている一冊の終わりの所（「棚に戻る」が押せる所）まで送る。
+    /// 2026-12-10（Mac run 2265）: 写真の多い一冊は、ふつうの払い 15 回では届かなかった。終わりの所（`trips.colophon`）が見えるまでは
+    /// 速く払い、見えたらふつうに払う。届かなかったら、払った回数・いまの日の表示・最後に見えた日の見出しを `measured` に出す。
+    /// 2026-12-10（Mac run 2273）: 「棚に戻る」が下の帯（「この一冊を送る」）の裏に入っていても `isHittable` は真になる。
+    /// **「棚に戻る」の下端が下の帯の上端より上に来るまで**送る
+    func scrollToEnd(_ step: String) -> Bool {
+        let back = app.buttons["trips.backToShelf"].firstMatch
+        let colophon = app.descendants(matching: .any)["trips.colophon"].firstMatch
+        let window = app.windows.firstMatch.frame
+        // 終わりの所は遅延でない並びにあり、画面の外でも木に在る。**画面の中に上端が来たか**で見る
+        func colophonShown() -> Bool { colophon.exists && colophon.frame.minY < window.maxY }
+        // 下の帯の上端（投稿した一冊は「この一冊を送る」、端末の一冊は「この旅の写真を投稿する」。無ければ下のタブの分を空ける）
+        func barTop() -> CGFloat {
+            for id in ["trips.share", "trips.devicePost"] {
+                let button = app.buttons[id].firstMatch
+                if button.exists, button.frame.height > 0 { return button.frame.minY - 12 }
+            }
+            return window.maxY - 100
+        }
+        func backClear() -> Bool { back.exists && back.isHittable && back.frame.maxY < barTop() }
+        var pushes = 0
+        while !backClear(), pushes < 60 {
+            if colophonShown() {
+                app.swipeUp()
+            } else {
+                app.swipeUp(velocity: .fast)
+            }
+            Thread.sleep(forTimeInterval: 0.6)
+            pushes += 1
+        }
+        let reached = backClear()
+        let shown = colophonShown()
+        print("measured tripBookNeighbor \(step) scroll pushes=\(pushes) reached=\(reached) 終わりの所が見えた=\(shown)"
+              + " 終わりの所の上端=\(colophon.exists ? "\(Int(colophon.frame.minY))" : "無し")"
+              + " 棚に戻るの枠=\(back.exists ? "\(back.frame)" : "無し") 下の帯の上端=\(Int(barTop())) \(readingPosition())")
+        if !reached {
+            XCTFail("\(step): \(pushes) 回払っても終わりの所の「棚に戻る」に届かない（終わりの所 \(shown ? "見えた" : "見えない")）: \(readingPosition())")
+        }
+        return reached
+    }
+
+    /// 開いている一冊の終わりの所まで送り、`label`（「前の一冊」「次の一冊」）の札を押して、札の題の一冊が開くのを確かめる
+    func turn(to label: String, step: String) -> Bool {
+        guard scrollToEnd(step) else { return false }
+        Thread.sleep(forTimeInterval: 1)
+        let cards = app.buttons.matching(identifier: "trips.neighbor").allElementsBoundByIndex
+        print("measured tripBookNeighbor \(step) cards=\(cards.map(\.label)) \(facts())")
+        guard let card = cards.first(where: { $0.label.hasPrefix(label) }), card.isHittable else {
+            XCTFail("\(step): 「\(label)」の札が無いか押せない（札 \(cards.map(\.label))）")
+            return false
+        }
+        // 読み上げ「前の一冊　旅、題、年月、枚数」の2つ目が題
+        let parts = card.label.components(separatedBy: "、")
+        let title = parts.count > 1 ? parts[1] : card.label
+        let before = probe("presented")
+        card.tap()
+        // 今の一冊が棚へ閉じ（約 0.4 秒）、頁が外れてから、選んだ一冊が開く（約 0.4 秒）
+        let started = Date()
+        var opened = false
+        while Date().timeIntervalSince(started) < 30 {
+            if pushed(after: before) { opened = true; break }
+            Thread.sleep(forTimeInterval: 0.3)
+        }
+        print("measured tripBookNeighbor \(step) tapped=\(title) before=\(before) opened=\(opened)"
+              + " 待った=\(Int(Date().timeIntervalSince(started) * 1000))ms \(facts())")
+        guard opened else {
+            XCTFail("\(step): 「\(label)」（\(title)）を押しても、その一冊が開かない（前に開いていた \(before)）: \(facts()) \(shelf.shelfOpenFacts(app))")
+            return false
+        }
+        Thread.sleep(forTimeInterval: 1)
+        return confirmTitle(step, title)
+    }
+
+    /// 棚へ戻ったか: 棚の背（`trips.book`）が出て、開く段階が idle（表紙が背の所へ閉じ切った）。押しが届いたか（links）も出す
+    func expectShelf(step: String, after action: String) {
+        let spine = app.descendants(matching: .any)["trips.book"].firstMatch
+        let shown = spine.waitForExistence(timeout: 10)
+        let started = Date()
+        while probe("stage") != "idle", Date().timeIntervalSince(started) < 5 {
+            Thread.sleep(forTimeInterval: 0.3)
+        }
+        print("measured tripBookNeighbor \(step) 棚の背=\(shown ? "出た" : "無い")"
+              + " 共有の画面=\(app.otherElements["ActivityListView"].exists ? "出た" : "無い") \(facts())")
+        XCTAssertTrue(shown, "\(action)で棚へ戻らない（棚の背が出ない）: \(facts())")
+        XCTAssertEqual(probe("stage"), "idle", "\(action)のあと、表紙が背の所へ閉じ切らない: \(facts())")
     }
 }

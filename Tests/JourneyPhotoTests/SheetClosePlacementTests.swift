@@ -1,4 +1,5 @@
 import XCTest
+@testable import JourneyPhoto
 
 /// シートの「閉じる」は左上のシートの「閉じる」（`SheetCloseButton`）にそろえる（2026-11-13 owner 承認・#187）。
 ///
@@ -144,15 +145,11 @@ final class SheetClosePlacementTests: XCTestCase {
         let files = [
             "Features/Messages/DMTripViews.swift",          // 旅行プランの下書き・旅行プランに入れる
             "Features/Trips/TripDayMapView.swift",          // n 日目の地図
-            "Features/Trips/TripLegViews.swift",            // 区間のシート（2か所）
             "Features/Trips/TripCreateView.swift",          // 旅行プランを作る
-            "Features/Trips/TripAddSheet.swift",            // 旅行プランに入れる
             "Features/Trips/SpotSwipeView.swift",           // 行きたい場所を探す
-            "Features/Stories/StoryRepliesSheet.swift",     // ストーリーの返信
             "Features/Upload/InspiredPickerView.swift",     // 元の写真を選ぶ
             "Features/Common/TravelStorySheet.swift",       // ストーリーに
             "Features/Common/SignatureShareCardSheet.swift",// SNSに共有
-            "Features/Map/NearbyPhotosSheet.swift",         // 近くの写真
             "Features/Profile/NameSideBadgeView.swift",     // 名前の横（前は左上の ×）
             "Features/Trips/LibraryTripFlowView.swift",     // 写真の旅（前は左上の ×）
         ]
@@ -164,9 +161,68 @@ final class SheetClosePlacementTests: XCTestCase {
             XCTAssertFalse(text.contains(".accessibilityLabel(Labels.Common.close)"),
                            "\(path): × の印の閉じるが残っている")
         }
-        // 区間のシートは2つの姿（狭い・広い）の両方
-        let legs = try source("Features/Trips/TripLegViews.swift")
-        XCTAssertEqual(legs.components(separatedBy: "ToolbarItem(placement: .cancellationAction) { SheetCloseButton() }").count - 1, 2)
+    }
+
+    // MARK: - 下の高さのシートは、バーではなく中身の見出しの行（札 #779・2026-12-06）
+
+    /// 下の高さ（`.medium`・`.fraction`）に開くシートは、縮んで描かれる（0.9636 倍・札 #768）。バーの「閉じる」は高さを
+    /// iOS が決めるので 34.7pt に縮んだ（Mac run 1967）。共通の見出しの行（`jpSheetHeader`）のガラスの「閉じる」にする。
+    /// 洗い出した7つと、近くの写真（高いシートでもバーの「閉じる」が 36pt だった・PR #845 の Mac）。スタンプの詳しい札（道の駅の枝と合わせたあとに移した）
+    func testMediumSheetsUseContentHeaderClose() throws {
+        let cases: [(path: String, uses: Int)] = [
+            ("Features/Gallery/FriendWishViews.swift", 1),        // 友達の話しかけ
+            ("Features/Profile/HighlightEditorView.swift", 1),    // ハイライトの表紙
+            ("Features/Search/AskScreen.swift", 1),               // AI に頼むの前の会話
+            ("Features/Trips/AI/TripAICard.swift", 1),            // AI の入れ替え
+            ("Features/Trips/TripLegViews.swift", 2),             // 旅の移動（狭い・広いの2つの姿）
+            ("Features/Trips/TripAddSheet.swift", 1),             // 旅行プランに入れる
+            ("Features/Stories/StoryRepliesSheet.swift", 1),      // ストーリーの返信
+            ("Features/Map/NearbyPhotosSheet.swift", 1),          // 近くの写真（高いシートでもバーの「閉じる」は 36pt だった・PR #845）
+            ("Features/Profile/StampBookScreen.swift", 1),        // スタンプの詳しい札（道の駅の枝と合わせたあと）
+        ]
+        for (path, uses) in cases {
+            let text = try source(path)
+            XCTAssertEqual(text.components(separatedBy: ".jpSheetHeader(").count - 1, uses,
+                           "\(path): 下の高さのシートが共通の見出しの行（`jpSheetHeader`）を使っていない")
+            // 旅行プランに入れるの、ログインしていないときのログインの画面だけはバーの「閉じる」のまま（下の試験）
+            let allowed = path == "Features/Trips/TripAddSheet.swift" ? 1 : 0
+            let pattern = try NSRegularExpression(pattern: #"ToolbarItem\(placement: \.(cancellationAction|topBarLeading)\) \{\s*SheetCloseButton\(\)"#)
+            XCTAssertEqual(pattern.numberOfMatches(in: text, range: NSRange(text.startIndex..., in: text)), allowed,
+                           "\(path): 下の高さのシートの「閉じる」が上のバーに残っている（縮んで 44pt を割る）")
+        }
+    }
+
+    /// 旅行プランに入れる: ログインしていないときのログインの画面には見出しの行を付けない（2026-12-06 確かめ役の指摘）。
+    /// ログインの画面は確認コードの段でバーを隠して「戻る」の丸だけにするので、見出しの行の「閉じる」と丸が2つ並ぶ
+    func testTripAddSignInKeepsTheBarClose() throws {
+        let text = try source("Features/Trips/TripAddSheet.swift")
+        assertInOrder(["if auth.userId == nil {", "SignInView(", "ToolbarItem(placement: .cancellationAction) { SheetCloseButton() }",
+                       "} else {", "content", ".jpSheetHeader(closeIdentifier: \"tripAdd.close\""], in: text, "旅行プランに入れる")
+    }
+
+    /// 題の文字と右端の操作は部品に渡す（見出しの字の形を画面の側で書き写さない・2026-12-06 確かめ役の指摘）。
+    /// 部品の頭の注記にも、下の高さのシートは `jpSheetHeader` と書いておく
+    func testSheetHeaderTitleIsNotCopied() throws {
+        let ask = try source("Features/Search/AskScreen.swift")
+        XCTAssertTrue(ask.contains(".jpSheetHeader(AskEntry.conversationsTitle, closeIdentifier: \"ask.conversations.close\") {"))
+        let part = try source("Features/Common/SheetCloseButton.swift")
+        XCTAssertEqual(part.components(separatedBy: ".font(JPFont.cardTitle)").count - 1, 1, "見出しの字の形が部品の中で写されている")
+        guard let head = part.range(of: "struct SheetCloseButton: View") else { return XCTFail("部品が無い") }
+        XCTAssertTrue(part[..<head.lowerBound].contains("`jpSheetHeader`"), "部品の頭の注記に、下の高さのシートの置き方が無い")
+    }
+
+    /// 共通の見出しの行: 左端がガラスの「閉じる」（`onContent: true`・当たりが角へ 60pt）、題、Spacer、右端の操作の順。
+    /// 上のバーは隠す（バーの「閉じる」と二重にしない）
+    func testSheetHeaderBarShape() throws {
+        let text = try source("Features/Common/SheetCloseButton.swift")
+        guard let start = text.range(of: "struct SheetHeaderBar") else { return XCTFail("共通の見出しの行が無い") }
+        let bar = String(text[start.upperBound...])
+        assertInOrder(["SheetCloseButton(onContent: true, action: closeAction)", "title", "Spacer(minLength: 0)", "trailing"],
+                      in: bar, "見出しの行")
+        assertInOrder([".toolbar(.hidden, for: .navigationBar)", ".safeAreaInset(edge: .top, spacing: 0)"], in: bar, "見出しの行の置き方")
+        // ガラスの「閉じる」は縮んでも 44pt を保つ（当たり 60pt 四方 × 0.9636 = 57.8）
+        XCTAssertTrue(JPSheetTap.holdsMinimum(CornerTapArea.side))
+        XCTAssertFalse(JPSheetTap.holdsMinimum(36), "前提: バーの項目の高さ（36pt）は縮むと 44pt を割る")
     }
 
     /// 上のバーが無いシート: 見出しの行の**左端**に `SheetCloseButton(onContent: true)`（題や Spacer より前）
@@ -245,8 +301,9 @@ final class SheetClosePlacementTests: XCTestCase {
         let text = try source("Features/Profile/HighlightEditorView.swift")
         guard let start = text.range(of: "private var coverPicker: some View") else { return XCTFail("表紙を選ぶシートが無い") }
         let picker = String(text[start.upperBound...].prefix(4000))
-        assertInOrder(["coverId = id", "ToolbarItem(placement: .cancellationAction) {", "SheetCloseButton()",
-                       ".accessibilityIdentifier(\"highlightEditor.coverDone\")"], in: picker, "表紙を選ぶシート")
+        // 下の高さのシートなので、バーではなく中身の見出しの行（札 #779）
+        assertInOrder(["coverId = id", ".jpSheetHeader(L(\"表紙\", \"Cover\"), closeIdentifier: \"highlightEditor.coverDone\""],
+                      in: picker, "表紙を選ぶシート")
         XCTAssertFalse(picker.contains("L(\"完了\", \"Done\")"), "右上の「完了」（閉じるだけ）が残っている")
         // 下へ払って閉じても選んだ表紙が戻らない（閉じるだけで決まる作りの前提）
         XCTAssertTrue(text.contains(".sheet(isPresented: $showCoverPicker) { coverPicker }"))
@@ -259,7 +316,6 @@ final class SheetClosePlacementTests: XCTestCase {
         let kept: [(path: String, id: String)] = [
             ("Features/Upload/InspiredPickerView.swift", "inspiredPicker.close"),
             ("Features/Common/TravelStorySheet.swift", "travelStory.close"),
-            ("Features/Map/NearbyPhotosSheet.swift", "nearby.close"),
             ("Features/Profile/VisitedPrefectureCard.swift", "visitedMap.card.close"),
             ("Features/Spots/CompositionPicker.swift", "composition.close"),
             ("Features/Trunk/TrunkWelcomeView.swift", "\\(copy.id).close"),
@@ -268,6 +324,9 @@ final class SheetClosePlacementTests: XCTestCase {
             ("Features/Trunk/TrunkCustomView.swift", "trunk.custom.close"),
             ("Features/Trunk/TrunkPartsBoxView.swift", "trunk.missingSheet.close"),
         ]
+        // 見出しの行に移した近くの写真は、`jpSheetHeader` の識別子で残す（UI テストが 44pt を測る）
+        XCTAssertTrue(try source("Features/Map/NearbyPhotosSheet.swift").contains(#"closeIdentifier: "nearby.close""#),
+                      "近くの写真の「閉じる」の識別子が無い")
         for (path, id) in kept {
             let text = try source(path)
             let pattern = #"SheetCloseButton\([^)]*\)\s*\.accessibilityIdentifier\(""#

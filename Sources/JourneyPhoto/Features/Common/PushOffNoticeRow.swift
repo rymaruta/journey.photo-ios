@@ -2,7 +2,7 @@ import SwiftUI
 
 /// 「通知がオフのため届きません」の行（板 Settings の F31 の行: 真鍮 8% の地・真鍮の字と線の絵・矢印）。
 ///
-/// Pro の「前の晩に知らせる」（`LightAlertSettingsRows`）に在ったものを、すれちがいの設定でも
+/// Pro の「朝焼けの前の晩に知らせる」（`LightAlertSettingsRows`）に在ったものを、すれちがいの設定でも
 /// 使うので部品に出した（2026-10-16 判断・写しを作らない）。押したときの処理（許可を求める・設定アプリを開く）は
 /// 呼ぶ側が持つ。札（`JPCard`）の中に置く
 struct PushOffNoticeRow: View {

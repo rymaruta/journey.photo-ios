@@ -318,9 +318,8 @@ struct TripAISwapSheet: View {
                 .padding(.top, JPSpace.xs)
             }
             .webScreen()
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { SheetCloseButton() }
-            }
+            // 下の高さのシートなので、「閉じる」は中身の見出しの行（題は中身の「〜の代わりに」・札 #779）
+            .jpSheetHeader(closeIdentifier: "tripAI.swap.close")
         }
         .jpSheetDetents([.medium])
     }

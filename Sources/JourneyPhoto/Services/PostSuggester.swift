@@ -81,7 +81,7 @@ enum PostSuggester {
                 let draft = response.content
                 return Answer(titles: draft.titles, caption: draft.caption, tags: draft.tags.map(\.name))
             } catch {
-                print("[postSuggest] failed \(error)")
+                DevLog.print("[postSuggest] failed \(error)")
                 return Answer(error: String(describing: error))
             }
         }

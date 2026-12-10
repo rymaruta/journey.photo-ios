@@ -140,7 +140,7 @@ final class ErgonomicsReview1125Tests: XCTestCase {
         XCTAssertTrue(shelf.contains(".contextMenu {"), "長押しで表紙を見る道を外した")
         XCTAssertTrue(shelf.contains("@StateObject private var lifter = SpineLifter()"), "浮きを棚の @State に置いた（ずらすたびに棚ぜんぶを作り直す）")
         let stage = try source("Features/Trips/TripBookStage.swift")
-        XCTAssertTrue(stage.contains(".sensoryFeedback(.impact(flexibility: .soft), trigger: bounced)"), "開き切った時の振動を外した")
+        XCTAssertTrue(stage.contains(".sensoryFeedback(.impact(flexibility: .soft), trigger: settled)"), "開き切った時の振動を外した")
         let catcher = try source("Features/Trips/SpineSlideCatcher.swift")
         XCTAssertTrue(catcher.contains("tap.require(toFail: hold)"), "押さえて離した指を、もう1回の押しに数える")
         XCTAssertTrue(catcher.contains("gestureRecognizer === hold && other is UIPanGestureRecognizer && other.view === host"),
@@ -262,15 +262,16 @@ final class ErgonomicsReview1125Tests: XCTestCase {
         XCTAssertTrue(TripBookshelf.handsToScroll(dy: 31))
         XCTAssertFalse(TripBookshelf.handsToScroll(dy: 12), "横にずらす途中の小さな揺れで浮きが消える")
         let catcher = try source("Features/Trips/SpineSlideCatcher.swift")
-        XCTAssertTrue(catcher.contains("guard TripBookshelf.receivesTouch(scrollDecelerating: host?.isDecelerating == true) else { return false }"))
+        XCTAssertTrue(catcher.contains("guard TripBookshelf.receivesTouch(scrollDecelerating: host?.isDecelerating == true) else {"))
         XCTAssertTrue(catcher.contains("if TripBookshelf.handsToScroll(dy: Double(recognizer.location(in: nil).y - holdStart.y)) {\n                    cancel(recognizer)\n                    return"))
         XCTAssertTrue(catcher.contains("recognizer.isEnabled = false\n            recognizer.isEnabled = true"), "押さえを取り消していない")
         XCTAssertTrue(catcher.contains("if other === host?.panGestureRecognizer { return true }"), "押さえている間に縦に送れない")
         XCTAssertTrue(catcher.contains("&& other !== host?.panGestureRecognizer"), "縦の送りを押さえの失敗まで待たせている")
-        // 浮いた背の真鍮の縁は背の外側だけ（布の上にかけない）
+        // 浮いた背の縁は背の外側だけ（写真の上にかけない）。暗い木の上なので白（2026-12-10 ウォルナットの棚）
         let shelf = try source("Features/Trips/TripShelf.swift")
-        XCTAssertTrue(shelf.contains(".stroke(WebTheme.accent, lineWidth: Self.ringWidth)\n                        .padding(-Self.ringWidth)"),
-                      "真鍮の縁が背の上（布の上）にかかる")
+        XCTAssertTrue(shelf.contains(".strokeBorder(ProMarkColors.color(TripBookshelf.ringColor), lineWidth: CGFloat(TripBookshelf.ringWidth))\n                    .padding(-CGFloat(TripBookshelf.ringOutset))"),
+                      "押した印の縁が背の上（写真の上）にかかる")
+        XCTAssertGreaterThanOrEqual(TripBookshelf.ringOutset, TripBookshelf.ringWidth, "縁が背の外に収まらない")
     }
 
     /// AI に頼むを引いた所から下の画面が見える（器は透明・地は画面が塗る）。探すの欄は見出しのすぐ後に読まれる
@@ -302,15 +303,17 @@ final class ErgonomicsReview1125Tests: XCTestCase {
         XCTAssertFalse(TripBookshelf.tapOpens(pressedSeconds: 1.2), "長押しのあと離した指で本が開く")
         let catcher = try source("Features/Trips/SpineSlideCatcher.swift")
         XCTAssertFalse(catcher.contains("DispatchWorkItem"), "押さえを時計で取り消している（ずらし始めの指まで取り消す）")
-        XCTAssertTrue(catcher.contains("let decided = TripBookshelf.releaseOpens(heldSeconds: held, travelled: travelled)"))
-        XCTAssertTrue(catcher.contains("TripBookshelf.tapOpens(pressedSeconds: CACurrentMediaTime() - touchDownTime)"))
+        XCTAssertTrue(catcher.contains("let decided = TripBookshelf.pressOpens(pressedSeconds: held, travelled: travelled, holdBegan: true)"))
+        XCTAssertTrue(catcher.contains("let opens = TripBookshelf.pressOpens(pressedSeconds: pressed, travelled: hold.travelled, holdBegan: false)"))
         // 取り消し・失敗・離した・外したのどれでも、状態を初めに戻す（戻らずに押せなくなった）
         let cancel = try XCTUnwrap(catcher.range(of: "private func cancel(_ recognizer: UIGestureRecognizer) {"))
         XCTAssertTrue(String(catcher[cancel.lowerBound...].prefix(400)).contains("reset()"), "取り消したときに状態を戻していない")
         XCTAssertTrue(catcher.contains("note { $0.cancels += 1 }\n                reset()"), "取り消し・失敗で状態を戻していない")
         // 事実取りの1行（UI テストが落ちたときに読む）
         XCTAssertEqual(TripBookshelf.probeLine(began: 0.28, moved: 0.46, ended: 0.76, travelled: 39, cancels: 0, opened: 1, decided: true),
-                       "began=280;moved=460;ended=760;travelled=39;cancels=0;opened=1;opens=1;received=0;failed=0;tapped=0;others=")
+                       "began=280;moved=460;ended=760;travelled=39;cancels=0;opened=1;opens=1;received=0;failed=0;tapped=0;others="
+                       + ";lifted=-;target=-;opening=-;blocked=-;presented=-;skipped=0;liftBlocked=0;pressed=-;stage=-;beganBy=-;menuAt=-"
+                       + ";handoff=-;links=-")
     }
 
     /// 止めて離した指: 1pt 未満の揺れを動きに数えない（止めていた時間を 0 に戻して、古い速さを足さない）
@@ -351,13 +354,13 @@ final class ErgonomicsReview1125Tests: XCTestCase {
         XCTAssertTrue(TripBookshelf.holdBegins(elapsed: 0.28, travelled: 2))
         XCTAssertFalse(TripBookshelf.holdBegins(elapsed: 0.2, travelled: 0), "押さえる前に始まった")
         XCTAssertFalse(TripBookshelf.holdBegins(elapsed: 0.4, travelled: 12), "送りの指で始まった")
-        XCTAssertTrue(TripBookshelf.holdFailsBeforeBegin(travelled: 11))
-        XCTAssertFalse(TripBookshelf.holdFailsBeforeBegin(travelled: 10))
+        XCTAssertEqual(TripBookshelf.holdStep(elapsed: 0.1, travelled: 11), .fail)
+        XCTAssertEqual(TripBookshelf.holdStep(elapsed: 0.1, travelled: 10), .wait)
         let catcher = try source("Features/Trips/SpineSlideCatcher.swift")
         XCTAssertFalse(catcher.contains("UILongPressGestureRecognizer("), "始まらなかった長押しの部品に戻した")
         XCTAssertTrue(catcher.contains("override func canBePrevented(by preventingGestureRecognizer: UIGestureRecognizer) -> Bool { false }"),
                       "押さえがほかの身振りに止められる")
-        XCTAssertTrue(catcher.contains("if TripBookshelf.holdBegins(elapsed: CACurrentMediaTime() - startTime, travelled: travelled) {"))
+        XCTAssertTrue(catcher.contains("if TripBookshelf.holdBegins(elapsed: ProcessInfo.processInfo.systemUptime - downStamp, travelled: travelled) {"))
         XCTAssertTrue(catcher.contains("import UIKit.UIGestureRecognizerSubclass"))
     }
 }

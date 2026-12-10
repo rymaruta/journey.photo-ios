@@ -372,7 +372,7 @@ struct StoryInsightsView: View {
     /// 行の2行目（時刻・返信の一言）
     private func subline(for viewer: StoryViewer) -> String? {
         let reply = replyText(from: viewer.userId).map { "「\($0)」" }
-        let parts = [ago(from: viewer.at), reply].compactMap { $0 }
+        let parts = [RelativeTime.elapsedAgo(viewer.at), reply].compactMap { $0 }
         return parts.isEmpty ? nil : parts.joined(separator: "\u{2002}")
     }
 
@@ -408,11 +408,6 @@ struct StoryInsightsView: View {
     /// その人が送った反応の絵文字（無ければ nil）
     private func reactionEmoji(from userId: String) -> String? {
         replies.first { $0.uid == userId && ($0.emoji ?? "").isEmpty == false }?.emoji
-    }
-
-    /// 「2時間前」。決まりは閲覧画面と共用（`StoryPlayback.ago`）
-    private func ago(from iso: String?) -> String? {
-        StoryPlayback.ago(from: iso)
     }
 
     /// - Parameter pulled: 引き下げて読み直した。**そのときだけ**失敗を短く知らせる

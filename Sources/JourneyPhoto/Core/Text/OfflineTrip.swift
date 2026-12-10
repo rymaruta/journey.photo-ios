@@ -493,6 +493,10 @@ enum OfflineTripBytes {
 
 enum OfflineTripText {
 
+    /// 機能の呼び名（2026-12-10 判断・設定の案 A: 「圏外で開ける旅」1つにそろえた。前は設定と画面の題が「圏外で開ける旅」、
+    /// Pro の案内・画面の見出し・空の文・旅行プランの見出しが「電波なしで使える旅」と割れていた）
+    static var featureName: String { L("圏外で開ける旅", "Offline trips") }
+
     /// 「10月9日」（年は出さない・板の書き方）
     static func shortDate(ymd: String?) -> String? {
         guard let (_, m, d) = TakenDay.ymd(ymd ?? "") else { return nil }
@@ -520,8 +524,8 @@ enum OfflineTripText {
 
     /// 保存前の札の説明（板 72b-1）
     static func beforeBody(stops: Int) -> String {
-        L("\(stops)か所の作例、光の時刻、メモと、周りの地図を画像で端末に保存します。圏外でも、どこで、いつ、何を撮るかを確かめられます。",
-          "Saves examples, light times and notes for \(stops) \(stops == 1 ? "place" : "places"), plus map images, to this iPhone. Even with no signal, you can check where, when and what to shoot.")
+        L("\(stops)か所の写真、光の時刻、メモと、周りの地図を画像で端末に保存します。圏外でも、どこで、いつ、何を撮るかを確かめられます。",
+          "Saves photos, light times and notes for \(stops) \(stops == 1 ? "place" : "places"), plus map images, to this iPhone. Even with no signal, you can check where, when and what to shoot.")
     }
 
     /// 「約 24 MB · Wi‑Fi のあるところで保存すると安心です」
@@ -595,7 +599,7 @@ enum OfflineTripText {
         return "\(a) 〜 \(b)"
     }
 
-    /// 設定の行「2 件 · 48 MB」
+    /// 設定の行「2件 48 MB」（件数と容量は空白で区切る。中黒で区切らない）
     static func settingsDetail(count: Int, bytes: Int64) -> String {
         L("\(count)件\u{2002}\(OfflineTripBytes.label(bytes))", "\(count) \(count == 1 ? "trip" : "trips")\u{2002}\(OfflineTripBytes.label(bytes))")
     }

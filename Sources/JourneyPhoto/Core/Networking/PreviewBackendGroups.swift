@@ -40,9 +40,7 @@ extension PreviewBackend {
         fileprivate func seedIfNeeded(me: String, now: Date) {
             guard !seeded else { return }
             seeded = true
-            let iso = ISO8601DateFormatter()
-            iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-            func ago(_ minutes: Double) -> String { iso.string(from: now.addingTimeInterval(-minutes * 60)) }
+            func ago(_ minutes: Double) -> String { ServerDate.string(now.addingTimeInterval(-minutes * 60), fractionalSeconds: true) }
             let a = PreviewBackend.dmPeers[0].id, b = PreviewBackend.dmPeers[1].id
             var g = Group(id: PreviewBackend.groupSeedId, name: nil, ownerId: a, members: [a, me, b], messages: [],
                           createdAt: ago(60 * 3))
@@ -92,9 +90,7 @@ extension PreviewBackend {
     /// `/groups` の答え。知らない口は nil（ふだんの 503 へ）。`names` は名前の表（見本の相手とフォロー中の人）
     static func groupReply(method: String, parts: [String], json: [String: Any], me: String, now: Date,
                            names: [String: String], store: GroupStore = PreviewBackend.groupStore) -> Reply? {
-        let iso = ISO8601DateFormatter()
-        iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        let stamp = iso.string(from: now)
+        let stamp = ServerDate.string(now, fractionalSeconds: true)
         func name(_ id: String) -> String {
             if let p = dmPeers.first(where: { $0.id == id }), !p.name.isEmpty { return p.name }
             if id == me { return "わたし" }
