@@ -7,11 +7,6 @@ import SwiftUI
 /// 土台（`JPSpace`・`JPRadius`・`JPStroke`・`JPTypeScale`）を使い、ここには**旅の画面にしか無い寸法**だけを置く。
 enum TripStyle {
 
-    // MARK: 旅の一覧（札 #714 で本棚に。寸法は `TripBookshelf`）
-
-    /// 本の表紙の下の暗さ（板: 黒 72% → 65% の所で 0・`BookCoverFace`）
-    static let coverCardShade = 0.72
-
     // MARK: 旅の一冊（板 TripBook）
 
     /// 状態バーの所の陰（札 #859・案の頁: 黒 55% → 半ばで 25% → 0。バーの下端から 13pt 先で消える）。

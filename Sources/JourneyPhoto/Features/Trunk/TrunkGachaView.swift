@@ -423,7 +423,7 @@ struct TrunkGachaView: View {
             if reduceMotion {
                 crank = next
             } else {
-                withAnimation(.timingCurve(0.2, 0.9, 0.3, 1.35, duration: TrunkMotion.autoStepSnapSeconds)) { crank = next }
+                withAnimation(.timingCurve(TrunkMotion.autoStepCurve, duration: TrunkMotion.autoStepSnapSeconds)) { crank = next }
                 jostle(0.6)
             }
             notice(crossed)
@@ -444,11 +444,11 @@ struct TrunkGachaView: View {
         flyOpacity = 1
         flyAt = from
         inserting = true
-        withAnimation(.timingCurve(0.3, 0.7, 0.3, 1, duration: TrunkMotion.insertLiftSeconds)) { flyAt = onMachine(Self.slotAbove) }
+        withAnimation(.timingCurve(TrunkMotion.insertLiftCurve, duration: TrunkMotion.insertLiftSeconds)) { flyAt = onMachine(Self.slotAbove) }
         try? await Task.sleep(nanoseconds: UInt64(TrunkMotion.insertLiftSeconds * 1_000_000_000))
         // 入れ口へ沈み始める瞬間に、小さな「ちゃりん」（2026-11-25・控えめに -9 dBFS）
         SoundEffects.play(.coinIn)
-        withAnimation(.timingCurve(0.5, 0, 0.9, 0.5, duration: TrunkMotion.insertSinkSeconds)) {
+        withAnimation(.timingCurve(TrunkMotion.insertSinkCurve, duration: TrunkMotion.insertSinkSeconds)) {
             flyAt = onMachine(Self.slotInside)
             flyScale = TrunkMotion.insertSinkScale
             flyOpacity = 0
@@ -462,7 +462,7 @@ struct TrunkGachaView: View {
     private func jostle(_ k: Double) {
         guard !reduceMotion else { return }
         let beat = jostleBeat + 1
-        withAnimation(.timingCurve(0, 0, 0.58, 1, duration: TrunkMotion.jostleOutSeconds)) {
+        withAnimation(.timingCurve(.easeOut, duration: TrunkMotion.jostleOutSeconds)) {
             jostleBeat = beat
             jostleK = k
             jostleOn = true
@@ -470,7 +470,7 @@ struct TrunkGachaView: View {
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: UInt64((TrunkMotion.jostleOutSeconds + 0.005) * 1_000_000_000))
             guard jostleBeat == beat else { return }
-            withAnimation(.timingCurve(0.3, 1.5, 0.5, 1, duration: TrunkMotion.jostleBackSeconds)) { jostleOn = false }
+            withAnimation(.timingCurve(TrunkMotion.jostleBackCurve, duration: TrunkMotion.jostleBackSeconds)) { jostleOn = false }
         }
     }
 
@@ -479,7 +479,7 @@ struct TrunkGachaView: View {
         if reduceMotion {
             crank = TrunkCrank()
         } else {
-            withAnimation(.timingCurve(0.3, 1.35, 0.5, 1, duration: TrunkMotion.springBackSeconds)) { crank = TrunkCrank() }
+            withAnimation(.timingCurve(TrunkMotion.springBackCurve, duration: TrunkMotion.springBackSeconds)) { crank = TrunkCrank() }
             jostle(0.35)
         }
         phase = .idle
@@ -501,9 +501,9 @@ struct TrunkGachaView: View {
     private func windUpTurn() async {
         guard !reduceMotion else { return }
         try? await Task.sleep(nanoseconds: UInt64(TrunkMotion.windUpPause * 1_000_000_000))
-        withAnimation(.timingCurve(0, 0, 0.58, 1, duration: TrunkMotion.windUpOutSeconds)) { windUp = TrunkMotion.windUpOvershoot }
+        withAnimation(.timingCurve(.easeOut, duration: TrunkMotion.windUpOutSeconds)) { windUp = TrunkMotion.windUpOvershoot }
         try? await Task.sleep(nanoseconds: UInt64(TrunkMotion.windUpOutSeconds * 1_000_000_000))
-        withAnimation(.timingCurve(0.3, 1.4, 0.5, 1, duration: TrunkMotion.windUpBackSeconds)) { windUp = 0 }
+        withAnimation(.timingCurve(TrunkMotion.windUpBackCurve, duration: TrunkMotion.windUpBackSeconds)) { windUp = 0 }
         try? await Task.sleep(nanoseconds: UInt64(TrunkMotion.windUpBackSeconds * 1_000_000_000))
     }
 
@@ -1545,5 +1545,13 @@ struct TrunkGachaOddsView: View {
         // 子の目印（押せるもの）を消さないよう、入れ物の要素にしてから名前を付ける
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("trunk.odds")
+    }
+}
+
+private extension Animation {
+    /// 案の頁の曲線（`TrunkBezier`）で動かす。2026-12-10 判断: 前は曲線の数を画面にも写して書いていて、
+    /// `TrunkMotion` の曲線が使われずに残っていた。曲線の決まりは `TrunkMotion` の1か所だけにする
+    static func timingCurve(_ curve: TrunkBezier, duration: Double) -> Animation {
+        .timingCurve(curve.x1, curve.y1, curve.x2, curve.y2, duration: duration)
     }
 }

@@ -70,6 +70,23 @@ final class TrunkCoinMachineTests: XCTestCase {
         XCTAssertEqual(TrunkMotion.autoStepCurve.value(1), 1)
     }
 
+    /// 回す機械の戻りと硬貨を入れる曲線は案の頁の数（2026-12-10: 画面が数を写して書いていたのを `TrunkMotion` に寄せた）
+    func testMachineCurvesMatchTheDesignPage() {
+        XCTAssertEqual(TrunkMotion.springBackCurve, TrunkBezier(0.3, 1.35, 0.5, 1))
+        XCTAssertEqual(TrunkMotion.windUpBackCurve, TrunkBezier(0.3, 1.4, 0.5, 1))
+        XCTAssertEqual(TrunkMotion.insertLiftCurve, TrunkBezier(0.3, 0.7, 0.3, 1))
+        XCTAssertEqual(TrunkMotion.insertSinkCurve, TrunkBezier(0.5, 0, 0.9, 0.5))
+        XCTAssertEqual(TrunkMotion.jostleBackCurve, TrunkBezier(0.3, 1.5, 0.5, 1))
+        XCTAssertEqual(TrunkMotion.autoStepCurve, TrunkBezier(0.2, 0.9, 0.3, 1.35))
+        // 戻りの3つは行き過ぎて弾む。入れる2つは行き過ぎない
+        for curve in [TrunkMotion.springBackCurve, TrunkMotion.windUpBackCurve, TrunkMotion.jostleBackCurve] {
+            XCTAssertGreaterThan((1...99).map { curve.value(Double($0) / 100) }.max() ?? 0, 1)
+        }
+        for curve in [TrunkMotion.insertLiftCurve, TrunkMotion.insertSinkCurve] {
+            XCTAssertLessThanOrEqual((1...99).map { curve.value(Double($0) / 100) }.max() ?? 2, 1)
+        }
+    }
+
     /// 🔴 針は -38° から揺れて北（0°）で止まる（1.15 秒・案の頁のキーフレーム）
     func testNeedleWobblesAndStopsNorth() {
         XCTAssertEqual(TrunkMotion.needleAngle(elapsed: 0), -38, accuracy: 0.0001)

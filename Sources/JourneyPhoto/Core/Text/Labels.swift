@@ -81,6 +81,8 @@ enum Labels {
         static var delete: String { L("削除", "Delete") }
         static var save: String { L("保存する", "Save") }
         static var retry: String { L("もう一度試す", "Try again") }
+        /// 送れなかった物を送り直す（投稿・ストーリー・返信。2026-12-10 判断: 英語が「Try again」と「Send again」に割れていた）
+        static var sendAgain: String { L("もう一度送る", "Send again") }
         static var send: String { L("送信", "Send") }
         /// 「通報する」と旗の印（2026-11-30 判断）。写真、人、コメント、DM、グループ、旅行プランの共有で同じ。
         /// 前は DM とグループが「通報」と吹き出しの印で、ほかの「通報する」と旗に割れていた

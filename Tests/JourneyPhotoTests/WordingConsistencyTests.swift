@@ -104,4 +104,10 @@ final class WordingConsistencyTests: XCTestCase {
         XCTAssertEqual(SettingsOutline.Part.notifications.title, L("通知", "Notifications"))
         XCTAssertNotEqual(SettingsOutline.Part.notifications.title, AppHeaderInbox.bellLabel(unread: false))
     }
+
+    /// 送れなかった物を送り直すボタンは、どこでも同じ文（2026-12-10・英語が「Try again」と「Send again」に割れていた）
+    func testSendAgainIsOneWording() {
+        XCTAssertEqual(Labels.Common.sendAgain, L("もう一度送る", "Send again"))
+        XCTAssertNotEqual(Labels.Common.sendAgain, Labels.Common.retry, "送り直すのは「もう一度送る」。読み直すのは「もう一度試す」")
+    }
 }
