@@ -122,6 +122,7 @@ final class OthersPhotoExportGuardTests: XCTestCase {
         "Features/Trunk/TrunkPerfMeter.swift": "表示の刻みの計測（写真ではない）",
         "Features/Trunk/TrunkSpinDiskCache.swift": "回すトランクの絵の置き場（写真ではない）",
         "Features/Trunk/TrunkSpinViewer.swift": "トランクの絵（写真ではない）",
+        "Features/Trips/ShelfWood.swift": "旅の本棚の木目の小さな絵（写真ではない・2026-12-10）",
         // Debug の見本（画面写真の試験だけ）
         "Features/Common/KoyomiGalleryPreview.swift": "Debug の見本",
         "Features/Common/PhotoColorGalleryPreview.swift": "Debug の見本",

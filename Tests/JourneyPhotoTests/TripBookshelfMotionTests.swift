@@ -67,8 +67,13 @@ final class TripBookshelfMotionTests: XCTestCase, TripShelfFixture {
         // 質感は描き置き（背1冊・壁・表紙・見開きを1枚の絵に）
         let spine = try XCTUnwrap(shelf.range(of: "struct BookSpine: View {"))
         XCTAssertTrue(String(shelf[spine.lowerBound...].prefix(1800)).contains(".shelfDrawingGroup()"), "背を1枚の絵にしていない")
-        let wall = try XCTUnwrap(shelf.range(of: "struct ShelfWall: View {"))
-        XCTAssertTrue(String(shelf[wall.lowerBound...].prefix(3600)).contains(".shelfDrawingGroup()"), "壁と影を1枚の絵にしていない")
+        let wood = try source("Features/Trips/ShelfWood.swift")
+        let wall = try declaration("struct ShelfWall: View {", in: wood)
+        XCTAssertEqual(wall.components(separatedBy: ".shelfDrawingGroup()").count - 1, 1, "枠と奥の板と影を段ごとに1枚の絵にしていない")
+        XCTAssertTrue(wall.contains("WoodGrainFill(horizontal: true)") && wall.contains("TripBookshelf.castOpacity"),
+                      "枠と影が同じ絵に入っていない")
+        XCTAssertFalse(wood.contains("struct ShelfFrame"), "枠を別の絵にしている（段ごとに絵が2枚になる）")
+        XCTAssertEqual(wood.components(separatedBy: ".shelfDrawingGroup()").count - 1, 1, "木の部品の描き置きが1つでない")
         XCTAssertEqual(stage.components(separatedBy: ".drawingGroup()").count - 1, 2, "表紙と見開きを1枚の絵にしていない")
         // 表紙と見開きは控えに在る絵を `Image(uiImage:)` で描くだけ
         let face = try XCTUnwrap(stage.range(of: "struct BookCoverFace: View {"))
@@ -163,12 +168,14 @@ final class TripBookshelfMotionTests: XCTestCase, TripShelfFixture {
         }
         let shelf = try source("Features/Trips/TripShelf.swift")
         XCTAssertTrue(shelf.contains("case .row(let row, let lastInYear):\n                        shelfRow(row)"), "段ごとに棚を作っていない")
-        XCTAssertTrue(shelf.contains("ShelfPlank()"), "段に棚板が無い")
+        XCTAssertTrue(shelf.contains("ShelfCase(spines:"), "段を木の棚に並べていない")
+        XCTAssertTrue(try declaration("struct ShelfCase<Books: View>: View {", in: try source("Features/Trips/ShelfWood.swift"))
+                        .contains("ShelfPlank()"), "段に棚板が無い")
     }
 
     /// 空の棚: 点線の1冊と、今と同じ文と入口（自分の棚だけ）
     func testEmptyShelfShowsAGhostBook() throws {
-        let shelf = try source("Features/Trips/TripShelf.swift")
+        let shelf = try source("Features/Trips/TripShelf.swift") + source("Features/Trips/ShelfWood.swift")
         let list = try XCTUnwrap(shelf.range(of: "struct TripShelfList: View {"))
         let body = String(shelf[list.lowerBound...].prefix(4000))
         let ghost = try XCTUnwrap(body.range(of: "EmptyShelfCase()"))
@@ -252,7 +259,7 @@ final class TripBookshelfMotionTests: XCTestCase, TripShelfFixture {
         }
         let lettering = try declaration("struct SpineLettering: View {", in: shelf)
         XCTAssertTrue(lettering.contains(".dynamicTypeSize(...DynamicTypeSize.large)"))
-        XCTAssertTrue(lettering.contains("JPFont.number(TripBookshelf.monthSize"), "月の数字が字の段の数字でない")
+        XCTAssertTrue(lettering.contains("JPFont.number(TripBookshelf.monthDigitSize"), "英語の月の数字が字の段の数字でない")
         let lift = try declaration("struct SpineLiftLook: ViewModifier {", in: shelf)
         XCTAssertTrue(lift.contains(".strokeBorder("), "縁を線の真ん中で描いている（案は内側）")
         XCTAssertFalse(lift.contains(".stroke("))

@@ -1,4 +1,8 @@
 import SwiftUI
+import UIKit
+#if canImport(CoreText)
+import CoreText
+#endif
 
 /// 書体。**見出しは明朝、本文はシステム、数字はシステムの等幅数字。**
 ///
@@ -19,9 +23,11 @@ import SwiftUI
 /// 212字中「諧」の1字だけ（2026-09-25 に数えた）。明朝へ落とす
 /// （`UIFontDescriptor.cascadeList`）には `UIFont` を経由する必要があり、
 /// そうすると Dynamic Type への追従を画面ごとに自前で書くことになる。
-/// **追従の方を取った。**
+/// **追従の方を取った。** 大きさを固定する所（共有の絵の焼き込み・本棚の背）だけは、語ぜんぶを
+/// 端末の明朝にする（`mincho(_:for:)`・`fixedMincho(_:for:)`）。
 ///
 /// ⚠️ **明朝は 18pt 未満に使わない。** 黒地の上の細い横画は小さいと潰れる。
+/// 例外: 旅の本棚の背の字（県名 15pt・月 12pt）は、owner が選んだ案A（2026-12-10）を取った（Bold を使う・`TripBookshelf`）
 enum JPFont {
 
     /// 見出しの明朝。`Info.plist` の `UIAppFonts` に載っている名前（PostScript 名）
@@ -119,6 +125,34 @@ enum JPFont {
     /// ワードマーク「Journey Photo」。**サイトと同じ New York Bold 22・固定**
     /// （ロゴは文字サイズの設定で伸び縮みさせない。`docs/BRAND.md`）
     static let wordmark = Font.system(size: 22, weight: .bold, design: .serif)
+
+    // MARK: 同梱の明朝に無い字（2026-12-10 判断: 共有の絵の描き手ごとに写していた同じ関数を、ここ1か所にまとめた）
+
+    /// 明朝の `UIFont`（共有の絵に焼き込む字）。同梱の Shippori Mincho B1（JIS 第1水準まで）に無い字が1つでもあれば、
+    /// **語ぜんぶを端末の明朝にする**（1語の中で字の形が混ざらないように。啓蟄の「蟄」・地名の「髙」など）
+    static func mincho(_ size: CGFloat, for text: String) -> UIFont {
+        if let font = UIFont(name: displayName, size: size), covers(font, text) { return font }
+        let base = UIFont.systemFont(ofSize: size, weight: .bold)
+        return base.fontDescriptor.withDesign(.serif).map { UIFont(descriptor: $0, size: size) } ?? base
+    }
+
+    /// 大きさを固定した明朝の `Font`（旅の本棚の背の縦の字・大きな文字の設定で伸ばさない所だけ）。決まりは `mincho(_:for:)` と同じ
+    static func fixedMincho(_ size: Double, for text: String) -> Font {
+        if let font = UIFont(name: displayName, size: size), covers(font, text) { return .custom(displayName, fixedSize: size) }
+        return .system(size: size, weight: .bold, design: .serif)
+    }
+
+    /// 書体が字をすべて持っているか
+    static func covers(_ font: UIFont, _ text: String) -> Bool {
+        #if canImport(CoreText)
+        var units = Array(text.utf16)
+        guard !units.isEmpty else { return true }
+        var glyphs = [CGGlyph](repeating: 0, count: units.count)
+        return CTFontGetGlyphsForCharacters(font as CTFont, &units, &glyphs, units.count)
+        #else
+        return true
+        #endif
+    }
 }
 
 /// 文字の種類の標準に無い大きさ（板の 14 など）を、**文字の種類と同じだけ伸び縮みさせて**出す。

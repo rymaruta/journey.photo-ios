@@ -154,7 +154,7 @@ enum MagazineCardRenderer {
         var volLeft = M.right
         if let volume {
             let number = "\(volume)"
-            let numberFont = KoyomiCardRenderer.mincho(B.numberSize, for: number)
+            let numberFont = JPFont.mincho(B.numberSize, for: number)
             let numberWidth = measure(number, font: numberFont, kern: 0)
             let volFont = UIFont.italicSystemFont(ofSize: B.volSize)
             let volWidth = measure(B.vol, font: volFont, kern: 0)
@@ -212,10 +212,10 @@ enum MagazineCardRenderer {
         var titleFont: UIFont?
         if let title = texts.title {
             let fit = M.fitTitle(title, base: M.titleSize(full: full, frame: frame)) { text, size in
-                measure(text, font: KoyomiCardRenderer.mincho(size, for: title), kern: M.Title.kern)
+                measure(text, font: JPFont.mincho(size, for: title), kern: M.Title.kern)
             }
             fitted = fit
-            titleFont = KoyomiCardRenderer.mincho(fit.size, for: title)
+            titleFont = JPFont.mincho(fit.size, for: title)
         }
         // 撮影地と日付の1行
         func widths(_ place: String?, size: CGFloat) -> (CGFloat, CGFloat) {

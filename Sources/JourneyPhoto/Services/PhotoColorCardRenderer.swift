@@ -1,6 +1,5 @@
 #if !os(Linux)
 import UIKit
-import CoreText
 
 /// 共有の絵「写真の色」を描く（寸法・色の取り方・字は `PhotoColorCard`）。ストーリーと投稿の両方から呼ぶ。
 ///
@@ -49,11 +48,11 @@ enum PhotoColorCardRenderer {
         // 撮影地が最小の字でも入らなければ、一つ上の単位を大きく出す（`Texts.widened`）。それも入らなければ末尾を切り詰める
         var shown = texts
         if let place = texts.place, let widened = texts.widened,
-           width(place, font: mincho(C.placeMinimumSize, for: place), kern: C.placeKern) > block.width {
+           width(place, font: JPFont.mincho(C.placeMinimumSize, for: place), kern: C.placeKern) > block.width {
             shown = widened
         }
         if let place = shown.place {
-            fitted(place, font: { mincho($0, for: place) }, size: C.placeSize, minimum: C.placeMinimumSize,
+            fitted(place, font: { JPFont.mincho($0, for: place) }, size: C.placeSize, minimum: C.placeMinimumSize,
                    kern: C.placeKern, color: ink, x: block.minX, y: block.minY + C.placeY, maxWidth: block.width)
         }
         var dateWidth: CGFloat = 0
@@ -73,21 +72,6 @@ enum PhotoColorCardRenderer {
     /// SF（数字は等幅）
     static func sans(_ size: CGFloat, _ weight: UIFont.Weight) -> UIFont {
         UIFont.monospacedDigitSystemFont(ofSize: size, weight: weight)
-    }
-
-    /// 明朝。同梱の Shippori Mincho B1（JIS 第1水準まで）に無い字が1つでもあれば、語ぜんぶを端末の明朝にする
-    /// （1語の中で字の形が混ざらないように）
-    static func mincho(_ size: CGFloat, for text: String) -> UIFont {
-        if let font = UIFont(name: JPFont.displayName, size: size), covers(font, text) { return font }
-        let base = UIFont.systemFont(ofSize: size, weight: .bold)
-        return base.fontDescriptor.withDesign(.serif).map { UIFont(descriptor: $0, size: size) } ?? base
-    }
-
-    static func covers(_ font: UIFont, _ text: String) -> Bool {
-        var units = Array(text.utf16)
-        guard !units.isEmpty else { return true }
-        var glyphs = [CGGlyph](repeating: 0, count: units.count)
-        return CTFontGetGlyphsForCharacters(font as CTFont, &units, &glyphs, units.count)
     }
 
     static func attributes(_ font: UIFont, color: UIColor, kern: CGFloat) -> [NSAttributedString.Key: Any] {
