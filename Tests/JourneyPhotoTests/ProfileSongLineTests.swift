@@ -1,7 +1,8 @@
 import XCTest
 @testable import JourneyPhoto
 
-/// マイページの曲の行（2026-12-02 札 #794・案 A で1行に。2026-12-05 に左の輪をジャケット 28 に戻した）。
+/// マイページの曲の行（2026-12-02 札 #794・案 A で1行に。2026-12-05 に左の輪をジャケットに戻した。
+/// 2026-12-10 に行とジャケットを 44、曲名と歌手名を2段にした）。
 /// 再生の印・歌手名・押せる範囲・ジャケットの寸法と読み方（ストーリーの曲の札と同じ）・進みの線を見張る
 final class ProfileSongLineTests: XCTestCase {
 
@@ -49,31 +50,33 @@ final class ProfileSongLineTests: XCTestCase {
         XCTAssertTrue(view?.contains("static let brass = WebTheme.accent") == true, "既存デザインシステムの真鍮アクセントを使う")
     }
 
-    /// 🔴 2026-12-02（札 #794・案 A）: 1行（見た目 28）で、押せる範囲は 44。
-    /// 2026-12-05（owner「CD ジャケットみたいなの消えてる」）: 左はジャケット 28×28（行の高さのまま）。角は曲を選ぶ画面の
-    /// 48・角 8 と同じ割合。上の印はガラスの丸 16 と ▶ 8。進みの線は下地 1・進み 2・真鍮 28%
-    func testOneLineRowSizes() {
-        XCTAssertEqual(ProfileBgmLine.rowHeight, 28)
-        XCTAssertEqual(ProfileBgmLine.rowHeight + ProfileBgmLine.tapSlack * 2, WebTheme.minTapTarget, accuracy: 0.001,
-                       "押せる高さが 44pt にならない")
-        XCTAssertEqual(ProfileBgmLine.artworkSide, 28, "ジャケットが 28 でない")
+    /// 🔴 2026-12-10（owner「曲の枠は少し小さすぎる」）: 行は 44（押せる高さと同じ）、左はジャケット 44×44。
+    /// 角は曲を選ぶ画面の 48・角 8 と同じ割合。上の印はガラスの丸 22 と ▶ 10（ジャケットに比例）。
+    /// 進みの線は下地 1・進み 2・真鍮 28%
+    func testRowSizes() {
+        XCTAssertEqual(ProfileBgmLine.rowHeight, WebTheme.minTapTarget, "行が押せる高さ 44pt でない")
+        XCTAssertEqual(ProfileBgmLine.artworkSide, 44, "ジャケットが 44 でない")
         XCTAssertEqual(ProfileBgmLine.artworkSide, ProfileBgmLine.rowHeight, "ジャケットで行が高くなる")
         XCTAssertEqual(SongPickerView.artworkSize, 48)
         XCTAssertEqual(SongPickerView.artworkRadius, 8)
         XCTAssertEqual(ProfileBgmLine.artworkRadius / ProfileBgmLine.artworkSide,
                        SongPickerView.artworkRadius / SongPickerView.artworkSize, accuracy: 0.0001,
                        "ジャケットの角が曲を選ぶ画面と違う割合")
-        XCTAssertEqual(ProfileBgmLine.artworkRadius, 28.0 / 6, accuracy: 0.001)
-        XCTAssertEqual(ProfileBgmLine.badgeSide, 16)
-        XCTAssertLessThan(ProfileBgmLine.badgeSide, ProfileBgmLine.artworkSide, "▶ の丸がジャケットを覆う")
-        XCTAssertEqual(ProfileBgmLine.playIconSize, 8)
+        XCTAssertEqual(ProfileBgmLine.artworkRadius, 44.0 / 6, accuracy: 0.001)
+        XCTAssertEqual(ProfileBgmLine.badgeSide, 22)
+        XCTAssertEqual(ProfileBgmLine.playIconSize, 10)
+        // 印はジャケットの半分の大きさ（大きさを変えても割合が割れない）
+        XCTAssertEqual(ProfileBgmLine.badgeSide / ProfileBgmLine.artworkSide, 0.5, accuracy: 0.0001, "▶ の丸の割合が違う")
+        XCTAssertLessThan(ProfileBgmLine.playIconSize, ProfileBgmLine.badgeSide, "▶ が丸からはみ出す")
         XCTAssertEqual(ProfileBgmLine.ringLineWidth, 1)
         XCTAssertEqual(ProfileBgmLine.progressLineWidth, 2)
         XCTAssertEqual(ProfileBgmLine.ringTrackOpacity, 0.28, accuracy: 0.0001)
-        // 進みの線はジャケットの外 3pt まで出る。曲名との間（8）はそれより広い（線が字に掛からない）
+        // 曲名と歌手名は2段。段の間は板の曲の札の gap 2
+        XCTAssertEqual(ProfileBgmLine.textSpacing, 2)
+        // 進みの線はジャケットの外 3pt まで出る。曲名との間（12）はそれより広い（線が字に掛からない）
         XCTAssertGreaterThan(ProfileBgmLine.artworkSpacing, ProfileBgmLine.progressGap + ProfileBgmLine.progressLineWidth)
-        // 上下に 3pt はみ出しても、押せる範囲の広げ幅（8）の内に収まる
-        XCTAssertLessThan(ProfileBgmLine.progressGap + ProfileBgmLine.progressLineWidth, ProfileBgmLine.tapSlack)
+        // 上下に 3pt はみ出しても、上のひとこと・下の旅の記録の札との間（どちらも 12）に収まる
+        XCTAssertLessThan(ProfileBgmLine.progressGap + ProfileBgmLine.progressLineWidth, JPSpace.s)
         XCTAssertEqual(ProfileSongLine.brass, WebTheme.accent, "進みの線は真鍮")
     }
 
@@ -101,7 +104,7 @@ final class ProfileSongLineTests: XCTestCase {
     #endif
 
     /// 🔴 ジャケットはストーリーの曲の札と同じ読み方（`SongArtwork`）と同じ ♪ の四角。写しを作らない。
-    /// 読めない・読んでいる間も同じ 28 の枠（♪ の四角）を先に置き、読み終えても形が飛ばない
+    /// 読めない・読んでいる間もジャケットと同じ大きさの枠（♪ の四角）を先に置き、読み終えても形が飛ばない
     func testJacketReusesTheSongArtworkLoader() throws {
         let view = try source("Sources/JourneyPhoto/Features/Profile/ProfileBgmLine.swift")
         XCTAssertTrue(view.contains("SongArtwork.load(song)"), "ジャケットを SongArtwork で読んでいない")

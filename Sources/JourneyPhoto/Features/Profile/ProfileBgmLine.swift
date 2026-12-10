@@ -1,31 +1,29 @@
 import SwiftUI
 import UIKit
 
-/// マイページの BGM の1行（見出しの中・ひとことの下）。
+/// マイページの BGM の行（見出しの中・ひとことの下）。
 ///
-/// **2026-12-02 判断（札 #794・owner「マイページは確かにこのかんじいいね！」の案 A）: 札をやめて1行にした。**
-/// 「[ジャケット] 曲名 歌手名 …… Apple Music で聴く ↗」。枠と2段の札（2026-10-24・10-28 の形）は外した——
-/// 枠と下のリンクで約 90pt を取り、写真の格子を最初の画面の下へ押し下げていた。
-///
-/// **2026-12-05 判断（owner「マイページの音楽で CD ジャケットみたいなの消えてる。。」）: 1行のまま、左の輪をジャケットにした。**
-/// 12-02 に輪へ替えたとき、曲の顔（ジャケット）まで無くなった。行の高さは 28 のまま（格子を押し下げない）で、
-/// 輪の場所に 28×28 のジャケットを置く。
-/// - ジャケット: 曲の `artwork` を `SongArtwork` で読む（ストーリーの曲の札と同じ読み方・同じ控え。新しい通信先は無い）。
+/// **2026-12-10 判断（owner「曲の枠は少し小さすぎる。全体のバランス考えて。ユーザが設定してるということは、
+/// みんなに知って欲しい意図あると思う」）: 行の高さを 44 にし、曲名と歌手名を2段にした。**
+/// 2026-12-02（札 #794・案 A）に札をやめて1行にした形は変えない（枠も下のリンクも足さない）。
+/// 下の旅の記録の札（数字の大きい札）と並べても弱く見えない大きさにする。
+/// 「[ジャケット 44] 曲名（上）歌手名（下） …… Apple Music で聴く ↗」
+/// - ジャケット: 44×44（押せる高さ 44 とそろえる）。曲の `artwork` を `SongArtwork` で読む
+///   （ストーリーの曲の札と同じ読み方・同じ控え。新しい通信先は無い）。
 ///   角は曲を選ぶ画面の 48・角 8（`SongPickerView.artworkRadius`）と同じ割合（辺の 1/6）。
 ///   読んでいる間・読めない・入っていないときは、同じ大きさの ♪ の四角（`SongStickerPainter.fallbackNote` の決まり）。
 ///   先に同じ枠を置くので、読み終えても形は飛ばない
-/// - 再生の印: ジャケットの中央に、ガラスの丸（`jpGlass`・黒 55%）と白の ▶（再生中は ⏸）。
+/// - 再生の印: ジャケットの中央に、ガラスの丸 22（`jpGlass`）と白の ▶ 10（再生中は ⏸）。
 ///   **ジャケットは写真なので、上に置く印は白**（真鍮は置かない）
 /// - 試聴の進み（再生中だけ）: ジャケットの外を 1pt 空けて回る線。下地は真鍮 28% の 1pt、進みは真鍮 2pt・端は丸め・
 ///   12 時から時計回り（`JacketEdge`）。**縁の外は黒地なので真鍮でよい**。線は重ねて描くだけで並びを動かさない
-///   （上下に 3pt はみ出す。上下の行とは間が空いている）。「動きを減らす」がオンなら 1 秒ごとに飛び飛びで進める
-/// - 曲名は 13pt semibold の白、歌手名は 13pt の text-3。長ければ歌手名から「…」で切る
-/// - 右の「Apple Music で聴く ↗」（審査の決まり 5.2.5・`AppleMusicLink`）。押せる範囲は 44
+///   （上下に 3pt はみ出す。上下の行とは 12 空いている）。「動きを減らす」がオンなら 1 秒ごとに飛び飛びで進める
+/// - 曲名は 15pt semibold の白（1行・…）、その下に歌手名 13pt の text-3（1行・…）。字の段は行の真ん中
+/// - 右の「Apple Music で聴く ↗」（審査の決まり 5.2.5・`AppleMusicLink`）は行の真ん中の高さ
 /// - 大きな文字の設定では、リンクを曲の下の行へ送る（曲名を潰さない）
 ///
-/// 行の見た目の高さは 28pt で、押せる範囲は**範囲の形だけ** 44pt へ広げる（負の余白で並びを動かさない・
-/// 2026-10-21 判断と同じ）。**押せる範囲は行の左側（ジャケット・曲名・歌手名）ぜんぶ**。
-/// 上下の行（ひとこと・旅の記録の札）とは間を空けてあり、押す範囲は重ならない
+/// 行の高さは 44pt で、押せる範囲（行の左側のジャケット・曲名・歌手名ぜんぶ）と同じ。広げる余白は要らない。
+/// 左右の端は見出しと同じ `ProfileV2.gutter` で、下の旅の記録の札の外側の端とそろう
 ///
 /// **再生器の見張りはこの行の中だけ。** 画面に持たせると、再生・一時停止の
 /// たびにマイページ全体（格子まで）が描き直される。進みも `@Published` にせず、
@@ -41,17 +39,16 @@ struct ProfileBgmLine: View {
 
     @ObservedObject private var player = MusicPreviewPlayer.shared
 
-    /// 行の見た目の高さ（模型の1行）と、押せる範囲を 44 にする上下の広げ幅
-    nonisolated static let rowHeight: CGFloat = 28
-    nonisolated static var tapSlack: CGFloat { max(0, (WebTheme.minTapTarget - rowHeight) / 2) }
-    /// ジャケットの辺（行の高さと同じ 28）と角（曲を選ぶ画面の 48・角 8 と同じ割合）
+    /// 行の高さ（押せる高さ 44 と同じ）
+    nonisolated static let rowHeight: CGFloat = WebTheme.minTapTarget
+    /// ジャケットの辺（行の高さと同じ 44）と角（曲を選ぶ画面の 48・角 8 と同じ割合）
     nonisolated static let artworkSide: CGFloat = rowHeight
     nonisolated static var artworkRadius: CGFloat {
         artworkSide * SongPickerView.artworkRadius / SongPickerView.artworkSize
     }
     /// ジャケットの上の再生の印: ガラスの丸の辺と、▶ ⏸ の大きさ
-    nonisolated static let badgeSide: CGFloat = 16
-    nonisolated static let playIconSize: CGFloat = 8
+    nonisolated static let badgeSide: CGFloat = 22
+    nonisolated static let playIconSize: CGFloat = 10
     /// 再生中の下地の線の太さ（1px）と濃さ（真鍮 28%）
     nonisolated static let ringLineWidth: CGFloat = JPStroke.hairline
     nonisolated static let ringTrackOpacity: Double = 0.28
@@ -59,9 +56,11 @@ struct ProfileBgmLine: View {
     nonisolated static let progressLineWidth: CGFloat = JPStroke.emphasis
     /// 進みの線とジャケットの間（黒地の 1pt）。線はジャケットの外 3pt（間 1＋線 2）まで出る
     nonisolated static let progressGap: CGFloat = 1
-    /// ジャケットと曲名の間（進みの線がはみ出す 3pt の外に 5pt 残す）と、曲名と歌手名の間（模型の gap 6）
-    nonisolated static let artworkSpacing: CGFloat = JPSpace.xs
-    nonisolated static let spacing: CGFloat = 6
+    /// ジャケットと曲名の間（板の曲の札の gap 12。進みの線がはみ出す 3pt の外に 9pt 残す）と、
+    /// 曲名と歌手名の段の間（板の曲の札の gap 2）。
+    /// owner に見せた案 A の模型は 300px 幅に縮めた絵なので字と間が小さく見えるが、実寸は板の曲の札（曲名 15・歌手名 13・間 12）
+    nonisolated static let artworkSpacing: CGFloat = JPSpace.s
+    nonisolated static let textSpacing: CGFloat = 2
     /// 進みを読み直す間隔（秒）。ふだんは 0.1 秒、「動きを減らす」がオンなら 1 秒ごとに飛び飛び
     nonisolated static let progressInterval: Double = 0.1
     nonisolated static let reducedProgressInterval: Double = 1
@@ -78,8 +77,9 @@ struct ProfileBgmLine: View {
 
     var body: some View {
         if typeSize.isAccessibilitySize {
-            // 大きな文字: リンクは曲の下の行（右に寄せたまま）
-            VStack(alignment: .trailing, spacing: JPSpace.xs) {
+            // 大きな文字: リンクは曲の下の行（右に寄せたまま）。間はリンクの当たりの上の広げ幅と同じにして、
+            // 曲の再生のボタンと当たりを重ねない
+            VStack(alignment: .trailing, spacing: AppleMusicLink.verticalSlack) {
                 playButton
                 AppleMusicLink(song: song)
             }
@@ -101,12 +101,11 @@ struct ProfileBgmLine: View {
             HStack(spacing: Self.artworkSpacing) {
                 jacket(playing: playing)
                     .accessibilityHidden(true)
-                HStack(spacing: Self.spacing) {
+                VStack(alignment: .leading, spacing: Self.textSpacing) {
                     Text(song.title)
-                        .font(JPFont.footnote.weight(.semibold))
+                        .font(JPFont.bodyEmphasis)
                         .foregroundStyle(WebTheme.text)
                         .lineLimit(1)
-                        .layoutPriority(1)
                     if let artist = ProfileSongLine.artist(song) {
                         Text(artist)
                             .font(JPFont.footnote)
@@ -117,7 +116,7 @@ struct ProfileBgmLine: View {
             }
             .truncationMode(.tail)
             .frame(maxWidth: .infinity, minHeight: Self.rowHeight, alignment: .leading)
-            .contentShape(Rectangle().inset(by: -Self.tapSlack))
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
@@ -136,7 +135,7 @@ struct ProfileBgmLine: View {
         .task(id: song.artwork) { await loadArtwork() }
     }
 
-    /// 28×28 のジャケットと、上の ▶ ⏸。再生中は縁の外に試聴の進み
+    /// 44×44 のジャケットと、上の ▶ ⏸。再生中は縁の外に試聴の進み
     private func jacket(playing: Bool) -> some View {
         ZStack {
             if let image = shownArtwork {

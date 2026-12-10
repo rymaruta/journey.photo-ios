@@ -173,7 +173,15 @@ struct UserProfile: Decodable, Equatable, Identifiable {
     /// 画面に出す1曲。**先頭だけ**（モックのカードは1枚）
     var bgm: Photo.Song? {
         guard let songs else { return nil }
-        return songs.first { !$0.title.isEmpty && $0.previewURL != nil }
+        guard let song = songs.first(where: { !$0.title.isEmpty && $0.previewURL != nil }) else { return nil }
+        #if DEBUG
+        // UI テストの見本の曲名と歌手名（`PreviewSession.songTitle`・入っている本人だけ）
+        if userId == PreviewSession.userId, let preview = PreviewSession.songTitle {
+            return Photo.Song(title: preview.title, artist: preview.artist ?? song.artist, artwork: song.artwork,
+                              previewUrl: song.previewUrl, trackUrl: song.trackUrl, startSec: song.startSec)
+        }
+        #endif
+        return song
     }
 
     var id: String { userId }

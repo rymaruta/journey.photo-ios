@@ -9018,10 +9018,12 @@ final class ScreenshotTests: JPUITestCase {
     }
 
     /// **マイページ 案 A**（2026-12-02 owner「マイページは確かにこのかんじいいね！」・札 #794）。表紙は 150 に細く、
-    /// 曲は1行（右に「Apple Music で聴く ↗」）、旅の記録と行った県は高さ 64 の札1枚、0件のハイライトは列を出さない。
+    /// 曲は見出しの中の曲の行（高さ 44、曲名と歌手名の2段、右に「Apple Music で聴く ↗」）、旅の記録と行った県は
+    /// 高さ 64 の札1枚、0件のハイライトは列を出さない。
     /// 開いてすぐ写真の格子が2段見える（2段目の上端が下のタブより上）ことを値で見て、日本語・英語・大きい文字と長い名前・
-    /// 旅の記録が0で曲も表紙も無い姿を1枚ずつ撮る。札を押した先の旅の記録の画面も撮る。
-    /// 出なければ撮らない（この試験の決まり）。曲の行とリンクが同じ段に無い・札が 64pt 未満・2段目が見えないなら落とす
+    /// 長い曲名と歌手名・旅の記録が0で曲も表紙も無い姿を1枚ずつ撮る。札を押した先の旅の記録の画面も撮る。
+    /// 2026-12-10（owner「曲の枠は少し小さすぎる」）: 曲の行は高さ 44（ジャケット 44・曲名と歌手名の2段）。
+    /// 出なければ撮らない（この試験の決まり）。曲の行が 44pt 未満・リンクが同じ段に無い・札が 64pt 未満・2段目が見えないなら落とす
     func testCapturesMyPageCompactHeader() {
         struct Case { let lang: String; let locale: String; let extra: [String]; let tag: String }
         let longName = ["-JPPreviewDisplayName", "とても長い名前の旅人さんのアカウント名です"]
@@ -9029,6 +9031,10 @@ final class ScreenshotTests: JPUITestCase {
             Case(lang: "ja", locale: "ja_JP", extra: [], tag: "日本語"),
             Case(lang: "en", locale: "en_US", extra: [], tag: "英語"),
             Case(lang: "ja", locale: "ja_JP", extra: longName + Self.largeText, tag: "長い名前と大きい文字"),
+            Case(lang: "ja", locale: "ja_JP",
+                 extra: ["-JPPreviewSongTitle", "とても長い曲の名前が入ったときにどこで切れるかを見るための曲名",
+                         "-JPPreviewSongArtist", "とても長いアーティストの名前とその仲間たちのバンド"],
+                 tag: "長い曲名と歌手名"),
             Case(lang: "ja", locale: "ja_JP",
                  extra: ["-JPPreviewNoTravel", "YES", "-JPPreviewNoSong", "YES", "-JPPreviewBareHeader", "YES"],
                  tag: "旅の記録が0、曲と表紙なし"),
@@ -9063,9 +9069,11 @@ final class ScreenshotTests: JPUITestCase {
                 XCTAssertTrue(waitForLabel(summary, "まだ旅の記録がありません", timeout: 5, contains: true),
                               "\(c.tag): 0 のときの文が無い（\(summary.label)）")
             } else if song.exists {
-                // 曲の行は1行（見た目 28）。Apple Music のリンクは同じ段の右（大きい文字では曲の下）
+                // 曲の行は高さ 44（2026-12-10）。Apple Music のリンクは同じ段の右で縦は真ん中（大きい文字では曲の下）
                 XCTAssertTrue(link.exists, "\(c.tag): Apple Music のリンクが無い（審査 5.2.5）")
+                XCTAssertGreaterThanOrEqual(song.frame.height, 44 - 0.5, "\(c.tag): 曲の行が 44pt より低い")
                 if !c.extra.contains(Self.largeText[0]) {
+                    XCTAssertLessThan(song.frame.height, 44 + 8, "\(c.tag): 曲の行が 44 より高い（曲名か歌手名が折り返している）")
                     XCTAssertLessThan(abs(link.frame.midY - song.frame.midY), 12, "\(c.tag): リンクが曲の行の右に無い")
                     XCTAssertGreaterThan(link.frame.minX, song.frame.minX, "\(c.tag): リンクが曲の右に無い")
                 }
@@ -9086,7 +9094,8 @@ final class ScreenshotTests: JPUITestCase {
             shoot(app, "14m-マイページ（案 A・\(c.tag)）")
 
             // 札を押すと旅の記録の画面（線と数え方、行った県の札・0 なら空の状態）
-            if c.lang == "ja", !c.extra.contains(Self.largeText[0]) {
+            // 長い曲名の回は曲の行だけを見る（旅の記録の画面は日本語の回と同じ）
+            if c.lang == "ja", !c.extra.contains(Self.largeText[0]), !c.extra.contains("-JPPreviewSongTitle") {
                 guard openTravelRecord(app) else { return XCTFail("\(c.tag): 札を押しても旅の記録の画面へ行かない") }
                 XCTAssertTrue(app.descendants(matching: .any)["profile.visitedMap"].firstMatch.waitForExistence(timeout: 10),
                               "\(c.tag): 旅の記録の画面に「行った県」の札が無い")
@@ -9166,7 +9175,7 @@ final class ScreenshotTests: JPUITestCase {
         XCTAssertTrue(app.buttons["photo.menu"].firstMatch.waitForExistence(timeout: 10), "格子の写真を押しても詳細が開かない")
     }
 
-    /// **マイページの BGM の再生の輪**（2026-10-28 owner の決定・モック A。2026-12-02 札 #794 で1行に）。止まっているとき
+    /// **マイページの BGM の再生の輪**（2026-10-28 owner の決定・モック A。2026-12-02 札 #794 で1行に。2026-12-10 に 44）。止まっているとき
     /// （真鍮の輪と ▶）と、押して試聴が進んだとき（⏸ と満ちていく輪）を1枚ずつ撮る。曲の行が出なければ撮らない（この試験の決まり）
     func testCapturesMyPageBgmRing() {
         let app = XCUIApplication.jp()
@@ -9186,8 +9195,8 @@ final class ScreenshotTests: JPUITestCase {
         guard app.buttons["mypage.edit"].firstMatch.waitForExistence(timeout: 20) else { return }
         let song = app.descendants(matching: .any)["mypage.bgm"].firstMatch
         guard song.waitForExistence(timeout: 20) else { return }
-        // 2026-12-02（札 #794）: 1行（見た目 28）。押せる範囲は形だけ 44 へ広げる（frame は見た目のまま・単体テストで見張る）
-        XCTAssertGreaterThanOrEqual(song.frame.height, 28 - 0.5, "曲の行が1行の高さより低い")
+        // 2026-12-10（owner「曲の枠は少し小さすぎる」）: 行の高さは 44（押せる高さと同じ）
+        XCTAssertGreaterThanOrEqual(song.frame.height, 44 - 0.5, "曲の行が 44pt より低い")
         Thread.sleep(forTimeInterval: 1)
         shoot(app, "14n-マイページ（BGM の1行と再生の輪・止まっているとき）")
         song.tap()

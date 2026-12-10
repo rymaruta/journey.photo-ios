@@ -120,7 +120,16 @@ final class AppReview1126Tests: XCTestCase {
         XCTAssertTrue(link.contains("SongPickerText.appleMusicURL(for: song)"))
         XCTAssertTrue(link.contains("openURL(url)"))
         XCTAssertTrue(link.contains(".frame(minWidth: WebTheme.minTapTarget)"), "リンクの当たりが 44pt に満たない")
-        XCTAssertTrue(link.contains(".contentShape(Rectangle().inset(by: -Self.verticalSlack))"))
+        XCTAssertTrue(link.contains(".contentShape(VerticalSlackShape(slack: Self.verticalSlack))"))
+        // 当たりは上下だけ広げる（左の曲の再生のボタンに食い込まない・2026-12-10）
+        let text = CGRect(x: 200, y: 14, width: 120, height: 16)
+        let hit = VerticalSlackShape.hitRect(text, slack: AppleMusicLink.verticalSlack)
+        XCTAssertEqual(hit.minX, text.minX, "当たりが左へ広がっている")
+        XCTAssertEqual(hit.maxX, text.maxX, "当たりが右へ広がっている")
+        XCTAssertEqual(hit.height, WebTheme.minTapTarget, accuracy: 0.001, "縦の当たりが 44pt でない")
+        XCTAssertEqual(hit.midY, text.midY, accuracy: 0.001, "当たりが上下の真ん中からずれる")
+        // マイページの曲の行（44）の中では、字が真ん中にあれば当たりは行からはみ出さない
+        XCTAssertLessThanOrEqual(hit.height, ProfileBgmLine.rowHeight + 0.001, "当たりが曲の行の外（下の札）へ出る")
         XCTAssertFalse(link.contains("padding(.vertical, -"), "負の余白で張り出している")
         XCTAssertGreaterThanOrEqual(16 + AppleMusicLink.verticalSlack * 2, WebTheme.minTapTarget, "縦の当たりが 44pt に満たない")
         // 黒い地の上は真鍮、写真の上は白
@@ -129,7 +138,8 @@ final class AppReview1126Tests: XCTestCase {
         XCTAssertTrue(try app("Features/Common/MiniPlayerBar.swift")
             .contains("AppleMusicLink(song: song, ground: inSongPicker ? .dark : .photo, compact: true)"))
         XCTAssertTrue(try app("Features/Common/SongRow.swift").contains("AppleMusicLink(song: song)"))
-        // マイページの BGM は1行（2026-12-02 札 #794）。リンクは行の右（大きな文字では曲の下）に、どちらの形でも残す
+        // マイページの BGM は見出しの中の曲の行（高さ 44、曲名と歌手名の2段・2026-12-10）。
+        // リンクは行の右（大きな文字では曲の下）に、どちらの形でも残す
         let myPage = try slice(try app("Features/Profile/MyPageView.swift"), from: "private func bgmLine(", to: "private var highlightsRow")
         XCTAssertTrue(myPage.contains("ProfileBgmLine(song: song)"))
         let bgm = try app("Features/Profile/ProfileBgmLine.swift")
