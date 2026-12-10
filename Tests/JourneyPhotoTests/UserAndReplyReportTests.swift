@@ -161,6 +161,38 @@ final class UserAndReplyReportTests: XCTestCase {
     }
 
     /// 通報でメールを開く道は、もうどこにも無い
+    // MARK: - 何が運営に届くかの一行（2026-12-10・札 #850）
+
+    /// 人と返信の通報にも、DM とグループと同じ形の一行（何が届くか・相手に知らされないこと）を出す
+    @MainActor
+    func testUserAndReplyReportsTellWhatIsSent() {
+        let user = ReportSheet(photoId: "", ownerId: Self.userId, user: .init(userId: Self.userId, name: "旅人"))
+        let reply = ReportSheet(photoId: "", ownerId: Self.userId,
+                                storyReply: .init(storyId: Self.storyId, replyId: Self.replyId, authorName: "旅人", text: "いやな返信"))
+        XCTAssertEqual(user.scope, .profile)
+        XCTAssertEqual(reply.scope, .reply)
+        XCTAssertEqual(ReportSheet.scopeText(.profile, language: "ja"), "この人のプロフィールの内容が運営に届きます。相手には知らされません。")
+        XCTAssertEqual(ReportSheet.scopeText(.reply, language: "ja"), "この返信の内容が運営に届きます。相手には知らされません。")
+        XCTAssertEqual(ReportSheet.scopeText(.profile, language: "en"), "This person's profile is sent to our team. They won't be told.")
+        XCTAssertEqual(ReportSheet.scopeText(.reply, language: "en"), "This reply is sent to our team. They won't be told.")
+    }
+
+    /// 形と言葉を会話の通報とそろえる（「…が運営に届きます。相手には知らされません。」・英語は "… sent to our team. They won't be told."）。
+    /// 写真の通報には出さない（届くのは写真そのもので、言うことが無い）
+    @MainActor
+    func testScopeLinesShareOneShape() {
+        for scope: ReportSheet.Scope in [.message, .chat, .profile, .reply] {
+            let ja = ReportSheet.scopeText(scope, language: "ja")
+            let en = ReportSheet.scopeText(scope, language: "en")
+            XCTAssertTrue(ja.hasSuffix("が運営に届きます。相手には知らされません。"), ja)
+            XCTAssertTrue(en.hasSuffix(" sent to our team. They won't be told."), en)
+            XCTAssertFalse(ja.contains("・"), ja)
+        }
+        XCTAssertEqual(ReportSheet.scopeText(.chat, language: "ja"), "この会話の直近のやりとりが運営に届きます。相手には知らされません。")
+        XCTAssertNil(ReportSheet(photoId: "p1", ownerId: Self.userId).scope)
+        XCTAssertEqual(ReportSheet(photoId: "", ownerId: Self.userId, conversation: .init(id: "c", name: "旅人")).scope, .chat)
+    }
+
     func testNoMailtoReportRemains() throws {
         for path in ["Sources/JourneyPhoto/Services/ModerationService.swift",
                      "Sources/JourneyPhoto/Features/Profile/UserProfileView.swift",

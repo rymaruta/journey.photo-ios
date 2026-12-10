@@ -86,6 +86,36 @@ struct ReportSheet: View {
     /// 1通を名指しした通報か（送られる範囲の言葉を「このメッセージと…」にする）
     private var isMessageReport: Bool { tripMessage != nil || group?.messageId != nil }
 
+    /// 何が運営に届くかの一行の種類。写真・コメント・すれちがいのひとことの通報は出さない（nil）
+    enum Scope: Equatable { case message, chat, profile, reply }
+
+    /// 何が運営に届くかの一行の種類（試験が見るので private にしない）
+    var scope: Scope? {
+        if isChatReport { return isMessageReport ? .message : .chat }
+        if user != nil { return .profile }
+        if storyReply != nil { return .reply }
+        return nil
+    }
+
+    /// 何が運営に届き、相手には知らされないかの一行。会話（DM・グループ・旅行プラン）と、人と返信の通報で
+    /// 形と言葉をそろえる（2026-12-10・札 #850。人と返信の通報もサーバーから運営に届くようになった）
+    nonisolated static func scopeText(_ scope: Scope, language: String = Locale.preferredAppLanguage) -> String {
+        switch scope {
+        case .message:
+            return L("このメッセージと、会話の直近のやりとりが運営に届きます。相手には知らされません。",
+                     "This message and the latest messages in the chat are sent to our team. They won't be told.", language: language)
+        case .chat:
+            return L("この会話の直近のやりとりが運営に届きます。相手には知らされません。",
+                     "The latest messages in this conversation are sent to our team. They won't be told.", language: language)
+        case .profile:
+            return L("この人のプロフィールの内容が運営に届きます。相手には知らされません。",
+                     "This person's profile is sent to our team. They won't be told.", language: language)
+        case .reply:
+            return L("この返信の内容が運営に届きます。相手には知らされません。",
+                     "This reply is sent to our team. They won't be told.", language: language)
+        }
+    }
+
     /// 通報する写真の札の中身
     struct Subject: Equatable {
         let title: String
@@ -347,13 +377,9 @@ struct ReportSheet: View {
             }
             .buttonStyle(.plain)
             .disabled(isWorking)
-            if isChatReport {
+            if let scope {
                 // 送られる範囲と、相手に知らされないこと（画面案「通報」）
-                Text(isMessageReport
-                     ? L("このメッセージと、会話の直近のやりとりが運営に届きます。相手には知らされません。",
-                         "This message and the latest messages in the chat are sent to our team. They won't be told.")
-                     : L("この会話の直近のやりとりが運営に届きます。相手には知らされません。",
-                         "The latest messages in this conversation are sent to our team. They won't be told."))
+                Text(Self.scopeText(scope))
                     .font(JPFont.caption)
                     .foregroundStyle(WebTheme.text2)
                     .multilineTextAlignment(.center)
