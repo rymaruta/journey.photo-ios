@@ -9388,6 +9388,8 @@ final class ScreenshotTests: JPUITestCase {
         app.launchArguments += ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"]
         app.launchArguments += ["-JPPreviewUserId", Self.previewUserId]
         app.launchArguments += ["-foundingGift.done.\(Self.previewUserId)", "YES"]
+        // 引いた1回の間の、指の位置を受けた回数と再生器の body を組み直した回数（`MiniPlayerDragProbe`・2026-12-10）
+        app.launchArguments += ["-JPPreviewMiniPlayerProbe", "YES"]
         app.launch()
 
         let agree = app.buttons["legal.agree"]
@@ -9463,6 +9465,14 @@ final class ScreenshotTests: JPUITestCase {
             XCTFail("引いただけで再生器が消えた")
             return
         }
+        // 事実取り（2026-12-10 owner 1.4.8「まだ滑らかに移動ができてない」）: 引いている間に SwiftUI の body を
+        // 何回組み直したか。指の知らせ（finger）に比べて bar・face・content が小さい（持ち上げ・下ろしの数回）のが正しい
+        let probe = app.descendants(matching: .any)["mini.player.probe"].firstMatch
+        if probe.waitForExistence(timeout: 2) {
+            print("measured miniPlayerDrag \((probe.value as? String) ?? "?")")
+        } else {
+            print("measured miniPlayerDrag probe=missing")
+        }
         XCTAssertEqual(bar.frame.minX, app.frame.minX + 12, accuracy: 3, "左の端へ寄っていない")
         XCTAssertLessThan(bar.frame.midY, app.frame.height * 0.6, "離した高さに残っていない")
         shoot(app, "10m-ホーム（再生器・左の端へ寄せた）")
@@ -9511,7 +9521,7 @@ final class ScreenshotTests: JPUITestCase {
             }
         }
 
-        // 停止ボタンのタップは引きとぶつからない（引きの始まりは 12pt 動いてから・`MiniPlayerBar.dragStartDistance`）
+        // 停止ボタンのタップは引きとぶつからない（引きの始まりは 12pt 動いてから・`MiniPlayerPlacement.dragStartDistance`）
         let stop = bar.buttons["止める"].firstMatch
         if bar.exists, stop.exists {
             stop.tap()
