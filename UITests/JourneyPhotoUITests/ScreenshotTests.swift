@@ -6644,7 +6644,7 @@ final class ScreenshotTests: JPUITestCase {
                 line.split(separator: ";").first { $0.hasPrefix("\(key)=") }.map { String($0.dropFirst(key.count + 1)) } ?? "?"
             }
             print("measured shelfStallBreakdown mode=\(mode) stall=\(field("stall"))ms books=\(field("books"))ms alive=\(field("alive"))"
-                  + " trail=\(field("trail"))")
+                  + " wood=\(field("wood")) trail=\(field("trail"))")
             app.terminate()
         }
     }

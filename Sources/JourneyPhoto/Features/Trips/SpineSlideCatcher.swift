@@ -89,7 +89,8 @@ struct ShelfProbeView: View {
             .accessibilityIdentifier(SpineSlideProbe.identifier)
             .accessibilityValue(slide.value + ";" + TripBookshelf.buildProbeLine(alive: build.alive, built: build.built, arts: build.arts,
                                                                                  stall: build.stall, books: build.booksMs,
-                                                                                 trail: build.trail.joined(separator: ",")))
+                                                                                 trail: build.trail.joined(separator: ","),
+                                                                                 wood: build.wood))
     }
 }
 

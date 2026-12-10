@@ -1613,11 +1613,13 @@ private struct MyPageTripsShelf: View {
         PreviewSession.hidesDeviceTrips || PreviewSession.showsShelfAsOthers ? [] : store.books(posted: posted, isMine: true)
     }
 
-    /// 写真を読み終えたら、棚の一冊を主の糸の外で先に作り、自分の棚の控え（`BookMemo.mine`）に入れる（2026-12-10 判断・札 #857）。
+    /// 写真を読み終えたら、棚の一冊と木目の絵を主の糸の外で先に作り、一冊は自分の棚の控え（`BookMemo.mine`）に入れる（2026-12-10 判断・札 #857）。
     /// 棚を開いた時に一冊を作ると、作り終えるまで骨組みを挟み、そのあと棚を一度に組むことになる（Mac run 2306・2311 の塞がりが
     /// main より大きかった）。旅をまとめる計算も外で行う。旅が無ければ何もしない
     static func prewarm(photos: [Photo], deviceTrips: DeviceTripShelfStore) async {
         guard !photos.isEmpty, !PreviewSession.shelfBuildsBooksInBody else { return }
+        // 棚の木目の絵も先に作る（本棚を初めて描く1コマで作らない）
+        await WoodGrain.prepare()
         let grouped = await OffMain.run { (trips: TripBook.shelfTrips(from: photos), posted: LibraryTrips.postedShots(of: photos)) }
         let input = TripShelfList.ShelfInput(posted: PreviewSession.tripShelfSample(grouped.trips, photos: photos),
                                              device: shownDeviceBooks(deviceTrips, posted: grouped.posted).filter(TripBookshelf.showsOnShelf),

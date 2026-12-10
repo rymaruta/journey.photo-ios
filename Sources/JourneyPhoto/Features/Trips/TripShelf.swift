@@ -473,6 +473,8 @@ final class ShelfBuildProbe: ObservableObject {
     /// どの塞がりが、出た直後の組み立てか、背の絵が届いたときかを見分ける
     @Published private(set) var trail: [String] = []
     private var watchStart: Double?
+    /// 木目の絵を作った ms と、主の糸で作ったか（本棚が出たときに読む・`TripBookshelf.woodProbe`）
+    private(set) var wood = ""
 
     /// 主の糸の小さな時計（16ms ごと）で、本棚が出てから `seconds` 秒のあいだの、いちばん長い塞がりを測る。
     /// 決まった時間で必ず終わる（タイマーを残さない）
@@ -480,6 +482,8 @@ final class ShelfBuildProbe: ObservableObject {
         watching?.cancel()
         stall = 0
         trail = []
+        let tiles = WoodGrain.tiles
+        wood = TripBookshelf.woodProbe(milliseconds: tiles.milliseconds, onMain: tiles.madeOnMain)
         let interval = 0.016
         let begin = ProcessInfo.processInfo.systemUptime
         watchStart = begin

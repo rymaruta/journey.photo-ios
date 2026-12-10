@@ -175,10 +175,35 @@ struct WoodGrainFill: View {
 /// 木目の小さな絵（2026-12-10 判断）。**アプリで1回だけ作って控える**（描くたびに・送るたびに作らない）。
 /// 48×192 画素を 2 倍の絵（24×96pt）にする。明暗は `TripBookshelf.grain`。横の木目は同じ明暗の縦横を入れ替えた絵。
 /// 暗い筋は焦げ茶、明るい筋は白みの橙（写真は描かない）。棚の段の数だけ敷き詰めても、絵はこの2枚を使い回す
-@MainActor
+///
+/// 2026-12-10 判断（札 #857）: 2枚で約1万8千の升を塗るので、本棚を初めて描くときに主の糸で作ると、その1コマが重くなる
+/// （Mac run 2317 の塞がりの記録: いちばん長い塞がりは、どの形でも本棚が出た直後の1コマ）。マイページが写真を読み終えたら
+/// 主の糸の外で先に作る（`prepare`・`MyPageTripsShelf.prewarm`）。描き方は同じ（絵は同じ）
 enum WoodGrain {
-    static let vertical: UIImage = make(horizontal: false)
-    static let horizontal: UIImage = make(horizontal: true)
+    /// 作った2枚と、作るのにかかった ms・主の糸で作ったか（UI テストの事実取り）
+    struct Tiles: @unchecked Sendable {
+        let vertical: UIImage
+        let horizontal: UIImage
+        let milliseconds: Int
+        let madeOnMain: Bool
+    }
+
+    /// 初めて触ったときに1回だけ作る（どの糸から触ってもよい・Swift の `static let` は1回だけ作る）
+    static let tiles: Tiles = {
+        let start = ProcessInfo.processInfo.systemUptime
+        let vertical = make(horizontal: false), horizontal = make(horizontal: true)
+        return Tiles(vertical: vertical, horizontal: horizontal,
+                     milliseconds: Int(((ProcessInfo.processInfo.systemUptime - start) * 1000).rounded()),
+                     madeOnMain: Thread.isMainThread)
+    }()
+
+    static var vertical: UIImage { tiles.vertical }
+    static var horizontal: UIImage { tiles.horizontal }
+
+    /// 主の糸の外で先に作る（もう作ってあれば何もしない）
+    static func prepare() async {
+        _ = await OffMain.run { tiles.milliseconds }
+    }
 
     private static func make(horizontal: Bool) -> UIImage {
         let tile = TripBookshelf.grainTile

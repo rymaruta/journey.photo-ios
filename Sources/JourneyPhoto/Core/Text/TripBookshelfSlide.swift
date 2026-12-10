@@ -92,8 +92,16 @@ extension TripBookshelf {
     /// `stall` は、本棚が出てから2秒のあいだに主の糸がいちばん長く塞がった ms（2026-12-09・Mac run 2236）
     /// `books` は、棚の一冊を作る（背の県と国を引く）のにかかった ms のいちばん長い1回（2026-12-10 から主の糸の外・札 #857・Mac run 2239）
     /// `trail` は、2秒のあいだの 50ms 以上の塞がりと背の絵が届いた時刻（本棚が出てからの ms・札 #857・2026-12-10）。無ければ付けない
-    static func buildProbeLine(alive: Int, built: Int, arts: Int, stall: Int = 0, books: Int = 0, trail: String = "") -> String {
+    /// `wood` は木目の絵を作った ms と、主の糸で作ったか（`12main`・`12off`）。まだ作っていなければ付けない
+    static func buildProbeLine(alive: Int, built: Int, arts: Int, stall: Int = 0, books: Int = 0, trail: String = "",
+                               wood: String = "") -> String {
         "alive=\(alive);built=\(built);arts=\(arts);stall=\(stall);books=\(books)" + (trail.isEmpty ? "" : ";trail=\(trail)")
+            + (wood.isEmpty ? "" : ";wood=\(wood)")
+    }
+
+    /// 木目の絵の事実取りの値（`12main`・`12off`）
+    static func woodProbe(milliseconds: Int, onMain: Bool) -> String {
+        "\(milliseconds)" + (onMain ? "main" : "off")
     }
 
     /// 塞がりの記録の1つ（`+120:340` は、本棚が出てから 120ms の所で 340ms 塞がった。`+300:art` は背の絵が届いた）

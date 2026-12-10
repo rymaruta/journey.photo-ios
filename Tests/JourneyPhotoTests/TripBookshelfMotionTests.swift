@@ -303,6 +303,16 @@ final class TripBookshelfMotionTests: XCTestCase, TripShelfFixture {
         XCTAssertEqual(memo.builtCount, 2, "控えを見ただけで作った")
     }
 
+    /// 🔴 木目の絵は主の糸の外で先に作れる（札 #857）。本棚を初めて描く1コマで、約1万8千の升を塗らない
+    @MainActor
+    func testWoodGrainIsPreparedOffTheMainThread() async {
+        await WoodGrain.prepare()
+        XCTAssertFalse(WoodGrain.tiles.madeOnMain, "木目の絵を主の糸で作った")
+        XCTAssertEqual(WoodGrain.vertical.size, WoodGrain.tiles.vertical.size)
+        XCTAssertEqual(TripBookshelf.woodProbe(milliseconds: 12, onMain: false), "12off")
+        XCTAssertTrue(TripBookshelf.buildProbeLine(alive: 1, built: 1, arts: 0, wood: "12off").hasSuffix(";wood=12off"))
+    }
+
     /// 塞がりの記録の書き方（本棚が出てからの ms と塞がった ms。背の絵が届いた時刻は art）。50ms 未満は記録しない
     func testStallTrailEntries() {
         XCTAssertEqual(TripBookshelf.trailEntry(atMs: 120, stallMs: 340), "+120:340")
