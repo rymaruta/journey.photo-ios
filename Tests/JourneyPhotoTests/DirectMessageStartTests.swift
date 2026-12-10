@@ -197,7 +197,7 @@ final class DirectMessageStartTests: XCTestCase {
                       "会話から開くプロフィールに印を渡していない")
         XCTAssertFalse(conversation.contains("UserProfileView(userId: peerId)"))
         let view = try AppSources.code("Sources/JourneyPhoto/Features/Profile/UserProfileView.swift")
-        XCTAssertTrue(view.contains("var fromConversation = false"))
+        XCTAssertFalse(UserProfileView(userId: "u1").fromConversation, "ほかの入口から開いたのに会話から来た扱い")
         let button = slice(view, from: "private var messageButton: some View {", to: ".accessibilityIdentifier(\"profile.message\")")
         XCTAssertTrue(button.contains("switch DMStart.messageAction(fromConversation: fromConversation) {"))
         XCTAssertTrue(button.contains("case .backToConversation: dismiss()"), "会話から来たのに会話を積み直す")

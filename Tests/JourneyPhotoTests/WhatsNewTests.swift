@@ -899,7 +899,7 @@ final class WhatsNewTests: XCTestCase {
         // 起動時は履歴の形にしない（`mode` の既定 `.launch` のまま）
         XCTAssertFalse(root.contains(".history"))
         let view = try AppSources.text("Sources/JourneyPhoto/Features/Settings/WhatsNewView.swift")
-        XCTAssertTrue(view.contains("var mode: WhatsNew.Mode = .launch"))
+        XCTAssertEqual(WhatsNewView(releases: []).mode, .launch, "起動のときの形が既定でない")
         XCTAssertTrue(view.contains("WhatsNew.sections(releases, mode: mode)"))
         // 見出しは読み上げを持ち、区切り線は札の行の間の線と同じ部品
         XCTAssertTrue(view.contains(".accessibilityLabel(spoken)"))

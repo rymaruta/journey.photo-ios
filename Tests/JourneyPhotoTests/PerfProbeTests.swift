@@ -577,8 +577,9 @@ final class PerfProbeTests: XCTestCase {
         XCTAssertTrue(mine.contains("let _ = PerfRecorder.shared.bodyHit(.myPage)"))
         let detail = try AppSources.code("Sources/JourneyPhoto/Features/PhotoDetail/PhotoDetailView.swift")
         XCTAssertTrue(detail.contains("let _ = PerfRecorder.shared.bodyHit(.photoDetail)"))
-        let session = try AppSources.code("Sources/JourneyPhoto/Core/Auth/PreviewSession.swift")
-        XCTAssertTrue(session.contains("static let perfProbeKey = \"JPPreviewPerfProbe\""))
-        XCTAssertTrue(session.contains("return UserDefaults.standard.bool(forKey: perfProbeKey)"))
+        // 記録の口は UI テストの起動の引数（`-JPPreviewPerfProbe YES`）で開く。置かなければ閉じたまま
+        XCTAssertFalse(PreviewSession.perfProbe)
+        XCTAssertTrue(PreviewDefaults.with(["JPPreviewPerfProbe": "YES"]) { PreviewSession.perfProbe },
+                      "起動の引数の名前で記録の口が開かない")
     }
 }

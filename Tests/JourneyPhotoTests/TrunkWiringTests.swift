@@ -195,16 +195,25 @@ final class TrunkWiringTests: XCTestCase {
 
     /// 画面写真の見本の鍵は Debug だけ（Release では必ず効かない）
     func testPreviewKeysAreDebugOnly() throws {
-        let preview = try AppSources.code("Sources/JourneyPhoto/Core/Auth/PreviewSession.swift")
-        XCTAssertTrue(preview.contains("static let trunkSampleKey = \"JPPreviewTrunk\""))
-        XCTAssertTrue(preview.contains("static let trunkArrivedKey = \"JPPreviewTrunkArrived\""))
         XCTAssertNil(PreviewSession.trunkSample, "テストでは見本が効いていない")
+        XCTAssertFalse(PreviewSession.opensTrunkArrived)
         // 次の版（2026-10-17）: 硬貨の枚数の見本（カプセルの機械の「硬貨がありません」を撮る）
-        XCTAssertTrue(preview.contains("static let trunkCoinsKey = \"JPPreviewTrunkCoins\""))
         XCTAssertNil(PreviewSession.trunkCoins)
         // ふたを開けた画面写真の会員証（2026-10-18）: 見本のサポーターの番号も Debug だけ・入っている本人だけ
-        XCTAssertTrue(preview.contains("static let supporterKey = \"JPPreviewSupporter\""))
         XCTAssertNil(PreviewSession.supporter)
+        // UI テストが渡す起動の引数の名前で効く（見本の利用者で入っているときだけ）
+        let keys = ["JPPreviewTrunk": "YES", "JPPreviewTrunkArrived": "YES", "JPPreviewTrunkCoins": "0",
+                    "JPPreviewSupporter": "7"]
+        PreviewDefaults.with(keys) {
+            XCTAssertNil(PreviewSession.trunkSample, "見本の利用者でないのに見本が効いた")
+            XCTAssertNil(PreviewSession.supporter, "見本の利用者でないのに会員証が出た")
+        }
+        PreviewDefaults.with(keys.merging([PreviewSession.defaultsKey: "me"]) { $1 }) {
+            XCTAssertEqual(PreviewSession.trunkSample, .sample)
+            XCTAssertTrue(PreviewSession.opensTrunkArrived)
+            XCTAssertEqual(PreviewSession.trunkCoins, 0)
+            XCTAssertEqual(PreviewSession.supporter?.number, 7)
+        }
         let shots = try AppSources.text("UITests/JourneyPhotoUITests/ScreenshotTests.swift")
         XCTAssertTrue(shots.contains("\"-JPPreviewPro\", \"YES\", \"-JPPreviewSupporter\", \"7\""),
                       "ふたを開けた画面写真に会員証が出ない（見本の利用者の公開プロフィールに番号が無い）")

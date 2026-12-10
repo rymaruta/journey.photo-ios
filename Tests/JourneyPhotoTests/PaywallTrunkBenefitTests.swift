@@ -23,10 +23,11 @@ final class PaywallTrunkBenefitTests: XCTestCase {
     }
 
     /// 案内の画面は開いた口に合わせた並びを使う（`ProBenefit.all` を直に回さない）
+    @MainActor
     func testPaywallViewUsesOrigin() throws {
         let view = try AppSources.text("Sources/JourneyPhoto/Features/Pro/PaywallView.swift")
         XCTAssertTrue(view.contains("ForEach(ProBenefit.ordered(for: origin))"))
-        XCTAssertTrue(view.contains("var origin: PaywallOrigin = .general"))
+        XCTAssertEqual(PaywallView().origin, .general, "口を渡さずに開いた案内が「ふつう」の並びでない")
         XCTAssertTrue(view.contains("paywall.benefit."), "利点に UI テストの目印が無い")
     }
 

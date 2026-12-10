@@ -25,6 +25,7 @@ final class EaseOfUseFollowupTests: XCTestCase {
     }
 
     /// 🔴 シートは投稿の撮影地の欄と**同じ部品**を使い、候補を押したら決めて閉じる。開いたらすぐ打てる
+    @MainActor
     func testStoryPlaceSheetReusesPlaceSearchField() throws {
         let sheet = try AppSources.text("Sources/JourneyPhoto/Features/Stories/StoryPlaceSheet.swift")
         XCTAssertTrue(sheet.contains("PlaceSearchField("), "撮影地の欄を写しで作っている")
@@ -39,7 +40,7 @@ final class EaseOfUseFollowupTests: XCTestCase {
         XCTAssertTrue(field.contains("onPick?(place.label)"), "地名の候補を押しても知らせない")
         XCTAssertTrue(field.contains("if autoFocus { focused = true }"), "開いたときに欄へ焦点を当てない")
         // 投稿画面の UI テストの名前は変えない
-        XCTAssertTrue(field.contains("var fieldIdentifier = \"upload.place\""))
+        XCTAssertEqual(PlaceSearchField(location: .constant(""), coords: .constant(nil)).fieldIdentifier, "upload.place")
     }
 
     // MARK: - 2. 最近の検索

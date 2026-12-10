@@ -240,8 +240,13 @@ final class TrunkHomeTests: XCTestCase {
 
     /// 見本の鍵は Debug だけ
     func testPreviewKeyIsDebugOnly() throws {
-        let preview = try AppSources.code("Sources/JourneyPhoto/Core/Auth/PreviewSession.swift")
-        XCTAssertTrue(preview.contains("static let trunkHomeKey = \"JPPreviewTrunkHome\""))
         XCTAssertNil(PreviewSession.trunkHome, "テストで見本が効いている")
+        // UI テストの起動の引数（`-JPPreviewTrunkHome coins`）の名前で効く。トランクの見本で入っているときだけ
+        PreviewDefaults.with(["JPPreviewTrunkHome": "coins"]) {
+            XCTAssertNil(PreviewSession.trunkHome, "トランクの見本でないのに効いた")
+        }
+        PreviewDefaults.with(["JPPreviewTrunkHome": "coins", "JPPreviewTrunk": "YES", PreviewSession.defaultsKey: "me"]) {
+            XCTAssertEqual(PreviewSession.trunkHome, "coins")
+        }
     }
 }

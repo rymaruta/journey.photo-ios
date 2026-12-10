@@ -1007,10 +1007,14 @@ final class TheirTrunkTests: XCTestCase {
 
     func testPreviewKeyIsDebugOnlyAndScreenshotsExist() throws {
         let preview = try AppSources.text("Sources/JourneyPhoto/Core/Auth/PreviewSession.swift")
-        XCTAssertTrue(preview.contains("static let theirTrunkKey = \"JPPreviewTheirTrunk\""))
         let block = preview.components(separatedBy: "static var theirTrunkSample: Bool {")[1].components(separatedBy: "#endif")[0]
         XCTAssertTrue(block.contains("#if DEBUG") && block.contains("#else\n        return false"), "Release で見本が効く")
         XCTAssertFalse(PreviewSession.theirTrunkSample)
+        // UI テストの起動の引数（`-JPPreviewTheirTrunk YES`）の名前で効く。見本の利用者で入っているときだけ
+        XCTAssertFalse(PreviewDefaults.with(["JPPreviewTheirTrunk": "YES"]) { PreviewSession.theirTrunkSample })
+        XCTAssertTrue(PreviewDefaults.with(["JPPreviewTheirTrunk": "YES", PreviewSession.defaultsKey: "me"]) {
+            PreviewSession.theirTrunkSample
+        })
         let shots = try AppSources.text("UITests/JourneyPhotoUITests/ScreenshotTests.swift")
         for name in ["101-人のプロフィールのトランク", "101a-人のトランク", "101b-人のトランク（地名の無いラベル）",
                      "101c-人のトランクの中", "101d-人のトランクを回した", "101e-人の会員証を回す（番号なし）",

@@ -103,8 +103,7 @@ final class DesignAudit1113Tests: XCTestCase {
         // 札の名前の縮める下限は並びの決め方と同じ値
         let parts = try AppSources.code("Sources/JourneyPhoto/Features/Spots/SpotDetailParts.swift")
         XCTAssertTrue(parts.contains(".minimumScaleFactor(WebTheme.minimumScale(forTextSize: JPTypeScale.footnote))"))
-        XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/Features/Spots/ActionTilesLayout.swift")
-            .contains("static var minScale: CGFloat { WebTheme.minimumScale(forTextSize: JPTypeScale.footnote) }"))
+        XCTAssertEqual(ActionTilesLayout.minScale, WebTheme.minimumScale(forTextSize: JPTypeScale.footnote))
     }
 
     // MARK: - 3 現像の上の札
@@ -161,7 +160,7 @@ final class DesignAudit1113Tests: XCTestCase {
         XCTAssertTrue(skeleton.contains("DMSpotCardPhotoPlaceholder()\n"), "枠の見本の写真が伸びる（枠の高さが決まらない）")
         XCTAssertFalse(skeleton.contains("grows"))
         let placeholder = slice(file, from: "struct DMSpotCardPhotoPlaceholder: View {", to: "struct DMSpotCardText")
-        XCTAssertTrue(placeholder.contains("var grows = false"))
+        XCTAssertFalse(DMSpotCardPhotoPlaceholder().grows, "写真の見本が既定で伸びる")
         XCTAssertTrue(placeholder.contains(
             ".frame(minHeight: DMSpotCard.photoHeight, maxHeight: grows ? .infinity : DMSpotCard.photoHeight)"))
     }
