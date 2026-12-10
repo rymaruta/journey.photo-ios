@@ -6627,12 +6627,9 @@ final class ScreenshotTests: JPUITestCase {
     /// **本棚が出た直後の主の糸の塞がりを、作りごとに分けて測る**（2026-12-09・Mac run 2239。合否は付けない・値をログに出す）。
     /// ふつう、描き置き（`drawingGroup`）を外した形、背の絵を読まない形で、同じ見本（`many`）を開き、2秒の塞がり（stall）と
     /// 一冊を作る ms（books）を比べる。
-    /// 2026-12-10（札 #857）: 同じ回の中で main の形と比べる。`syncbooks+oldfade` が main の形（一冊を `body` で作り、背の絵の現れ方を
-    /// 描き置きの中で動かす）。ぶれを見るため、ふつうと main の形は交互に2回ずつ
+    /// 2026-12-10（札 #857）: 木目の絵を作った ms と、メインで作ったか（wood）、2秒のあいだの塞がりと背の絵が届いた時刻（trail）も出す
     func testPhotobookShelfStallBreakdown() {
-        // 1回の起動に約1分。6回で上限（既定 5 分）を超えるので延ばす（run 2311: 8回で時間切れになり、次の試験が起動できなかった）
-        executionTimeAllowance = 900
-        for mode in ["normal", "syncbooks+oldfade", "normal", "syncbooks+oldfade", "oldfade", "noart"] {
+        for mode in ["normal", "nogroup", "noart"] {
             var args = ["-JPPreviewTripShelf", "many", "-JPPreviewPullProbe", "YES"]
             if mode != "normal" { args += ["-JPPreviewShelfCost", mode] }
             let app = launchTrunk(args)
