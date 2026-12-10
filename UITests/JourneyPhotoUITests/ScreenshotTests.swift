@@ -6730,19 +6730,45 @@ final class ScreenshotTests: JPUITestCase {
             "blocked=\(probe("blocked")) stage=\(probe("stage")) presented=\(probe("presented")) opening=\(probe("opening"))"
                 + " handoff=\(probe("handoff"))"
         }
-        /// 開いている一冊の終わりの所まで送り、「前の一冊」の札を押して、札の題の一冊が開くのを確かめる
-        func turnToPrevious(step: String) -> Bool {
+        /// いま見えている日の見出し（id と上端）と、いまの日の表示
+        func readingPosition() -> String {
+            let heads = app.staticTexts.matching(NSPredicate(format: "identifier BEGINSWITH 'trips.day.'")).allElementsBoundByIndex
+                .filter { $0.exists && $0.frame.height > 0 }.map { "\($0.identifier)@\(Int($0.frame.minY))" }
+            let pill = app.descendants(matching: .any)["trips.dayPill"].firstMatch
+            return "最後に見えた日の見出し=\(heads.last ?? "無し") 見出し=\(heads) いまの日の表示=\(pill.exists ? pill.label : "無し")"
+        }
+        /// 開いている一冊の終わりの所（「棚に戻る」が押せる所）まで送る。
+        /// 2026-12-10（Mac run 2265）: 見本 `many` の一冊は写真が多く（金沢 24枚・那覇 63枚）、ふつうの払い 15 回では届かなかった。
+        /// 終わりの所（`trips.colophon`）が見えるまでは速く払い、見えたらふつうに払って「棚に戻る」を押せる所へ寄せる。
+        /// 届かなかったら、払った回数・いまの日の表示・最後に見えた日の見出しを `measured` に出す
+        func scrollToEnd(_ step: String) -> Bool {
             let back = app.buttons["trips.backToShelf"].firstMatch
+            let colophon = app.descendants(matching: .any)["trips.colophon"].firstMatch
+            let window = app.windows.firstMatch.frame
+            // 終わりの所は遅延でない並びにあり、画面の外でも木に在る。**画面の中に上端が来たか**で見る
+            func colophonShown() -> Bool { colophon.exists && colophon.frame.minY < window.maxY }
             var pushes = 0
-            while !(back.exists && back.isHittable), pushes < 15 {
-                app.swipeUp()
-                Thread.sleep(forTimeInterval: 0.8)
+            while !(back.exists && back.isHittable), pushes < 60 {
+                if colophonShown() {
+                    app.swipeUp()
+                } else {
+                    app.swipeUp(velocity: .fast)
+                }
+                Thread.sleep(forTimeInterval: 0.6)
                 pushes += 1
             }
-            guard back.exists, back.isHittable else {
-                XCTFail("\(step): 終わりの所の「棚に戻る」が無い")
-                return false
+            let reached = back.exists && back.isHittable
+            let shown = colophonShown()
+            print("measured tripBookNeighbor \(step) scroll pushes=\(pushes) reached=\(reached) 終わりの所が見えた=\(shown)"
+                  + " 終わりの所の上端=\(colophon.exists ? "\(Int(colophon.frame.minY))" : "無し") \(readingPosition())")
+            if !reached {
+                XCTFail("\(step): \(pushes) 回払っても終わりの所の「棚に戻る」に届かない（終わりの所 \(shown ? "見えた" : "見えない")）: \(readingPosition())")
             }
+            return reached
+        }
+        /// 開いている一冊の終わりの所まで送り、「前の一冊」の札を押して、札の題の一冊が開くのを確かめる
+        func turnToPrevious(step: String) -> Bool {
+            guard scrollToEnd(step) else { return false }
             Thread.sleep(forTimeInterval: 1)
             let cards = app.buttons.matching(identifier: "trips.neighbor").allElementsBoundByIndex
             print("measured tripBookNeighbor \(step) cards=\(cards.map(\.label)) \(facts())")
@@ -6791,15 +6817,8 @@ final class ScreenshotTests: JPUITestCase {
         Thread.sleep(forTimeInterval: 1.5)
         guard turnToPrevious(step: "other-year") else { return }
         // 3. 開いた一冊の終わりの所の「棚に戻る」で棚へ
-        let back = app.buttons["trips.backToShelf"].firstMatch
-        var pushes = 0
-        while !(back.exists && back.isHittable), pushes < 15 {
-            app.swipeUp()
-            Thread.sleep(forTimeInterval: 0.8)
-            pushes += 1
-        }
-        guard back.exists, back.isHittable else { return XCTFail("前の一冊の終わりの所に「棚に戻る」が無い") }
-        back.tap()
+        guard scrollToEnd("back") else { return }
+        app.buttons["trips.backToShelf"].firstMatch.tap()
         XCTAssertTrue(spine.waitForExistence(timeout: 10), "前の一冊から「棚に戻る」で棚へ戻らない: \(facts())")
         Thread.sleep(forTimeInterval: 1)
         print("measured tripBookNeighbor back \(facts())")
