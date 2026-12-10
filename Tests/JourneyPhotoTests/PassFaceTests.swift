@@ -361,21 +361,6 @@ final class PassFaceStoreTests: XCTestCase {
 /// 画面の書き方を見張る（画面は Linux で動かせない）
 final class PassFaceWiringTests: XCTestCase {
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let text = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/" + path), encoding: .utf8)
-        return text.components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
-    }
-
-    private func raw(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/" + path), encoding: .utf8)
-    }
-
     /// 本文の `struct 名前` から次の `struct ` までを取り出す
     private func block(_ text: String, _ name: String) throws -> String {
         let start = try XCTUnwrap(text.range(of: "struct \(name):"), "\(name) が無い")
@@ -394,7 +379,7 @@ final class PassFaceWiringTests: XCTestCase {
     /// 🔴 **設定した写真は一切加工しない**: 写真の窓（`PassFacePhoto` の印の間）には、枠に収めて角を丸める以外の
     /// 修飾子が付いていない
     func testPhotoWindowIsUntouched() throws {
-        let text = try raw("Features/Pass/PassFaces.swift")
+        let text = try AppSources.text("Sources/JourneyPhoto/Features/Pass/PassFaces.swift")
         let begin = try XCTUnwrap(text.range(of: "// PHOTO-WINDOW-BEGIN"))
         let end = try XCTUnwrap(text.range(of: "// PHOTO-WINDOW-END"))
         let window = String(text[begin.upperBound..<end.lowerBound])
@@ -403,7 +388,7 @@ final class PassFaceWiringTests: XCTestCase {
             XCTAssertFalse(window.contains(word), "写真の窓に \(word) が付いている")
         }
         // 写真の窓の外（押したとき）も、押す形を付けるだけ
-        let photo = try block(try source("Features/Pass/PassFaces.swift"), "PassFacePhoto")
+        let photo = try block(try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassFaces.swift"), "PassFacePhoto")
         for word in forbidden {
             XCTAssertFalse(photo.contains(word), "PassFacePhoto に \(word) が付いている")
         }
@@ -476,7 +461,7 @@ final class PassFaceWiringTests: XCTestCase {
     /// 🔴 どの券面も写真は `PassFacePhoto` だけで描き、**写真の行から body の終わりまで、写真より後ろ（上の層）には
     /// 字の部品だけ**。写真に続けて付けてよいのは置き場（`.offset`）だけ
     func testFacesDrawPhotoOnlyThroughWindowAndNothingAbove() throws {
-        let text = try source("Features/Pass/PassFaces.swift")
+        let text = try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassFaces.swift")
         for name in ["PassBrassPlateFace", "PassGreatCircleFace", "PassFoilHardFace", "PassUrushiFace", "PassLeatherFace"] {
             let all = try block(text, name)
             XCTAssertEqual(all.components(separatedBy: "PassFacePhoto(").count - 1, 1, "\(name) の写真が1枚でない")
@@ -496,7 +481,7 @@ final class PassFaceWiringTests: XCTestCase {
     /// 🔴 マルス券も同じ窓で描き、写真に修飾子を続けない・重ねない。**表の外側**（`PassCardFront.body`）にも
     /// 写真ごと色や形を変える修飾子を付けず、重ねるのは外側の縁（`PassTicketEdge`）だけ
     func testMarsFaceAndFrontOutsideAreUntouched() throws {
-        let cards = try source("Features/Pass/PassCards.swift")
+        let cards = try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassCards.swift")
         let front = try block(cards, "PassCardFront")
         let mars = try XCTUnwrap(front.components(separatedBy: "private var marsFace: some View {").last?
             .components(separatedBy: "private var route: some View").first)
@@ -517,24 +502,18 @@ final class PassFaceWiringTests: XCTestCase {
         XCTAssertFalse(body.contains(".dynamicTypeSize"), "表の外側に .dynamicTypeSize（土台の決め: 付けない）")
         // 特別な券面の入れ物にも付けない
         for name in ["PassSpecialFace", "PassFaceBody"] {
-            let wrapper = try block(try source("Features/Pass/PassFaces.swift"), name)
+            let wrapper = try block(try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassFaces.swift"), name)
             for word in filters { XCTAssertFalse(wrapper.contains(word), "\(name) に \(word) が付いている") }
         }
     }
 
-    private func repoFile(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
-    }
-
     /// 古い注記を残さない（2026-10-17 の読み直し）。`DeviceMotionOwner` は `LevelMotion` の説明の途中に挟まない
     func testNotesMatchTheCode() throws {
-        let style = try raw("Core/Text/PassFaceStyle.swift")
+        let style = try AppSources.text("Sources/JourneyPhoto/Core/Text/PassFaceStyle.swift")
         XCTAssertTrue(style.contains("`UserProfile.showsPassFace`"), "券面の決め方の注記が pro だけのまま")
-        XCTAssertTrue(try raw("Features/Pass/PassFaces.swift").contains("ずっと有効 12 字間 0.04em"))
-        XCTAssertTrue(try raw("Features/Pro/PaywallView.swift").contains("特別な乗車券（すれちがいの券面を選べる）を足して4つ"))
-        let level = try raw("Features/Spots/LevelMotion.swift")
+        XCTAssertTrue(try AppSources.text("Sources/JourneyPhoto/Features/Pass/PassFaces.swift").contains("ずっと有効 12 字間 0.04em"))
+        XCTAssertTrue(try AppSources.text("Sources/JourneyPhoto/Features/Pro/PaywallView.swift").contains("特別な乗車券（すれちがいの券面を選べる）を足して4つ"))
+        let level = try AppSources.text("Sources/JourneyPhoto/Features/Spots/LevelMotion.swift")
         XCTAssertTrue(level.contains("/// **実機では確かめていない**（Linux の模型でビルドを通しただけ）。\n@MainActor\nfinal class LevelMotion"),
                       "LevelMotion の説明の後ろに別の型が挟まっている")
         XCTAssertTrue(level.contains("間隔も変えない）\n@MainActor\nenum DeviceMotionOwner"))
@@ -542,7 +521,7 @@ final class PassFaceWiringTests: XCTestCase {
 
     /// メダルの全画面の試験（run 465）: 問い合わせの遅さで「閉じない」と誤って落ちない待ち方・見つけたら抜ける送り方
     func testMedalCloseWaitIsRobust() throws {
-        let test = try repoFile("UITests/JourneyPhotoUITests/MedalViewerTests.swift")
+        let test = try AppSources.text("UITests/JourneyPhotoUITests/MedalViewerTests.swift")
         XCTAssertTrue(test.contains("private static let closeDeadline: TimeInterval = 20"))
         XCTAssertTrue(test.contains("let closed = closeButton.waitForNonExistence(timeout: Self.closeDeadline)"))
         XCTAssertTrue(test.contains("XCTAssertTrue(closed, \"\\(tag): × を押してもメダルの全画面が閉じない\")"),
@@ -555,7 +534,7 @@ final class PassFaceWiringTests: XCTestCase {
     /// 傾きの読み取りは表示中・前面・光が動く券面・「視差効果を減らす」でないときだけ
     func testTiltIsReadOnlyWhileShown() throws {
         // 読むかの決め方は表と裏で同じ部品（`PassTiltHold`・2026-10-18 に裏も傾きで光るようにして出した）
-        let hold = try block(try source("Features/Pass/PassFaces.swift"), "PassTiltHold")
+        let hold = try block(try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassFaces.swift"), "PassTiltHold")
         XCTAssertTrue(hold.contains("PassFaceLight.readsTilt(appeared: appeared, visible: visible, foreground: scenePhase == .active,"))
         XCTAssertTrue(hold.contains(".onDisappear"))
         XCTAssertTrue(hold.contains("PassTiltMotion.shared.release()"))
@@ -563,42 +542,42 @@ final class PassFaceWiringTests: XCTestCase {
         for value in ["scenePhase", "reduceMotion", "style", "visible"] {
             XCTAssertTrue(hold.contains(".onChange(of: \(value)) { _, _ in updateHold() }"), "\(value) が変わっても決め直さない")
         }
-        let face = try block(try source("Features/Pass/PassFaces.swift"), "PassSpecialFace")
+        let face = try block(try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassFaces.swift"), "PassSpecialFace")
         XCTAssertTrue(face.contains(".modifier(PassTiltHold(style: face.style, visible: visible))"))
-        let back = try block(try source("Features/Pass/PassBacks.swift"), "PassSpecialBack")
+        let back = try block(try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassBacks.swift"), "PassSpecialBack")
         XCTAssertTrue(back.contains(".modifier(PassTiltHold(style: face.style, visible: visible))"))
         // 裏を見ている間・全面の写真が上にある間は表を止める。裏は裏が見えている間だけ（見えているかを渡す）
-        let spin = try source("Features/Pass/PassSpinCard.swift")
+        let spin = try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassSpinCard.swift")
         XCTAssertTrue(spin.contains("PassCardFront(face: front, onPhotoTap: onPhotoTap, shine: shine, visible: active && !back)"))
         XCTAssertTrue(spin.contains("visible: active && back)"))
-        XCTAssertTrue(try source("Features/Pass/PassViewerView.swift").contains("active: fullPhoto == nil"))
-        XCTAssertTrue(try source("Features/Pass/PassCardPickView.swift").contains("active: !showPaywall"))
-        let faces = try source("Features/Pass/PassFaces.swift")
+        XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassViewerView.swift").contains("active: fullPhoto == nil"))
+        XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassCardPickView.swift").contains("active: !showPaywall"))
+        let faces = try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassFaces.swift")
         XCTAssertTrue(faces.contains("paused: PassGreatCircle.paused(reduceMotion: reduceMotion, visible: visible)"))
         // 動きの管理者は持ち主だけが止める（水準器を壊さない）
-        let level = try source("Features/Spots/LevelMotion.swift")
+        let level = try AppSources.code("Sources/JourneyPhoto/Features/Spots/LevelMotion.swift")
         XCTAssertTrue(level.contains("if DeviceMotionOwner.release(self) { Self.manager.stopDeviceMotionUpdates() }"))
-        XCTAssertTrue(try source("Features/Pass/PassTiltMotion.swift")
+        XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassTiltMotion.swift")
             .contains("if DeviceMotionOwner.release(self) { manager.stopDeviceMotionUpdates() }"))
-        let motion = try source("Features/Pass/PassTiltMotion.swift")
+        let motion = try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassTiltMotion.swift")
         XCTAssertTrue(motion.contains("LevelMotion.manager"), "動きの管理者を2つ作っている")
         XCTAssertTrue(motion.contains("PassFaceLight.needsUpdate"), "細かな揺れでも描き直す")
         XCTAssertTrue(motion.contains("manager.stopDeviceMotionUpdates()"))
-        XCTAssertFalse(try source("Features/Spots/LevelMotion.swift").contains("private static let manager"))
+        XCTAssertFalse(try AppSources.code("Sources/JourneyPhoto/Features/Spots/LevelMotion.swift").contains("private static let manager"))
     }
 
     /// 表は券面で描き分け、読み上げで券面の名前を言う。選ぶ画面は Pro でない人を Pro の案内へ
     func testFrontSwitchesAndPickerGatesPro() throws {
-        let cards = try source("Features/Pass/PassCards.swift")
+        let cards = try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassCards.swift")
         XCTAssertTrue(cards.contains("PassSpecialFace(face: face, onPhotoTap: onPhotoTap, shine: shine, visible: visible)"))
         // 裏の角は表の券面の角に合わせる
-        XCTAssertTrue(try source("Features/Pass/PassSpinCard.swift")
+        XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassSpinCard.swift")
             .contains("PassCardBack(face: self.back.styled(front.style), shine: shine, corner: PassCardFront.corner(front.style),"))
         XCTAssertTrue(try block(cards, "PassCardBack").contains(".clipShape(RoundedRectangle(cornerRadius: corner))"))
         XCTAssertTrue(cards.contains("PassTicketFaceStyle.shown(wire: card.face, ownerIsPro: owner?.showsPassFace)"))
-        let faces = try source("Features/Pass/PassFaces.swift")
+        let faces = try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassFaces.swift")
         XCTAssertGreaterThanOrEqual(faces.components(separatedBy: "face.style.spokenHeadline(").count - 1, 3)
-        let pick = try source("Features/Pass/PassCardPickView.swift")
+        let pick = try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassCardPickView.swift")
         XCTAssertTrue(pick.contains("PassTicketFaceStyle.own(chosen: faceChoice.rawValue, isPro: profile?.isPro)"))
         XCTAssertTrue(pick.contains("case .locked:\n                deliveredAtPaywall = store.deliveredRevision\n                showPaywall = true"))
         XCTAssertTrue(pick.contains("case .unknown:\n                break"))
@@ -607,13 +586,13 @@ final class PassFaceWiringTests: XCTestCase {
         XCTAssertTrue(pick.contains("publicHasPassFace = shown.map { $0.passFaceFlag != nil }"))
         XCTAssertTrue(pick.contains(".foregroundStyle(WebTheme.accent)\n                .accessibilityElement(children: .combine)\n                .accessibilityIdentifier(\"pass.pick.face.markNotice\")"))
         // 欄の読み上げは土台と同じ（空は「なし」）
-        let fields = try block(try source("Features/Pass/PassFaces.swift"), "PassFaceFields")
+        let fields = try block(try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassFaces.swift"), "PassFaceFields")
         XCTAssertTrue(fields.contains(".accessibilityElement(children: .ignore)\n                .accessibilityLabel(PassTicket.spokenField(field))"))
         // Pro の案内の利点
         XCTAssertTrue(ProBenefit.all.contains { $0.title == "特別な乗車券" })
         XCTAssertTrue(pick.contains("PaywallView()"))
         XCTAssertTrue(pick.contains("if isPro { settings.faceStyle = face == .mars ? nil : face.rawValue }"))
-        let radio = try source("Services/PassRadio.swift")
+        let radio = try AppSources.code("Sources/JourneyPhoto/Services/PassRadio.swift")
         XCTAssertTrue(radio.contains("radio.apply(payload: PassExchange.encodeV3(payload), v2: PassExchange.encode(payload),"))
     }
 }

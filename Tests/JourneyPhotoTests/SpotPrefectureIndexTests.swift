@@ -18,12 +18,6 @@ final class SpotPrefectureIndexTests: XCTestCase {
             "{\"spotId\":\"sp_\(slug)\",\"slug\":\"\(slug)\",\"name\":\"\(name ?? slug)\",\"stage\":\"\(stage)\"\(region)\(picture),\"coords\":{\"lat\":\(lat),\"lng\":\(lng)}}".utf8))
     }
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/" + path), encoding: .utf8)
-    }
-
     private func spots() throws -> [OfficialSpot] {
         [
             try spot("zojoji", prefecture: "東京都", lat: 35.657, lng: 139.748, image: true),
@@ -127,7 +121,7 @@ final class SpotPrefectureIndexTests: XCTestCase {
     /// 探すの3か所（最初の `.task`・「もう一度試す」・引き下げ）が同じ口 `loadSpotIndex` を通る。
     /// 索引を読むのはその口だけ（別に読むと段階が付いてこない）
     func testSearchLoadsIndexThroughOnePlace() throws {
-        let text = try source("Features/Search/SearchView.swift")
+        let text = try AppSources.text("Sources/JourneyPhoto/Features/Search/SearchView.swift")
         XCTAssertEqual(text.components(separatedBy: "fetchIndex(").count - 1, 1, "索引を読む所が1か所でない")
         XCTAssertEqual(text.components(separatedBy: "await loadSpotIndex(force:").count - 1, 3)
         let reload = try XCTUnwrap(text.range(of: "private func reloadAll() async {")).upperBound
@@ -144,7 +138,7 @@ final class SpotPrefectureIndexTests: XCTestCase {
 
     /// 一覧の画面は段を body のたびに作らず、入力が変わったときだけ作る（確かめ役の指摘 2026-11-11）
     func testIndexViewBuildsSectionsOnlyOnInputChange() throws {
-        let text = try source("Features/Spots/OfficialSpotIndexView.swift")
+        let text = try AppSources.text("Sources/JourneyPhoto/Features/Spots/OfficialSpotIndexView.swift")
         let body = try XCTUnwrap(text.range(of: "var body: some View {")).upperBound
         let bodyText = text[body...]
         let end = try XCTUnwrap(bodyText.range(of: ".webScreen()")).lowerBound

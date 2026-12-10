@@ -151,18 +151,14 @@ final class DeviceTripsTests: XCTestCase {
         XCTAssertFalse(DeviceTrips.canShare(trip))
         // **画面にも送る口が無いこと**（確かめ役の指摘）。端末の一冊の画面は共有の部品を持たず、
         // 共有のある一冊の画面（`TripBookView`）へは渡らない（型が違う・`TripBook.Trip` だけを受ける）
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let screen = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Features/Trips/DeviceTripShelf.swift"),
-                                encoding: .utf8)
+        let screen = try AppSources.text("Sources/JourneyPhoto/Features/Trips/DeviceTripShelf.swift")
         for share in ["ShareLink", "TripBookCard", " TripBookView(", "UIActivityViewController", "shareSheet"] {
             XCTAssertFalse(screen.contains(share), "端末の一冊の画面に共有の口（\(share)）がある")
         }
         // 人のプロフィールには端末の一冊を置かない（置くのはマイページだけ）
-        let others = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Features/Profile/UserProfileView.swift"),
-                                encoding: .utf8)
+        let others = try AppSources.text("Sources/JourneyPhoto/Features/Profile/UserProfileView.swift")
         XCTAssertFalse(others.contains("DeviceTrip"))
-        let mine = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Features/Profile/MyPageView.swift"),
-                              encoding: .utf8)
+        let mine = try AppSources.text("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
         XCTAssertTrue(mine.contains("DeviceTripSection(store:"))
         // 端末の旅は本棚に投稿した旅と一緒に並ぶ（札 #714）。投稿済みの日がある旅を外すのは今までどおり
         XCTAssertTrue(mine.contains("deviceTrips.books(posted: posted, isMine: true)"))
@@ -305,9 +301,7 @@ final class DeviceTripsTests: XCTestCase {
     /// 自前の札のボタンは「続ける」（iOS の許可のダイアログの前に「許可」と言わない・2026-10-16 判断）。
     /// 約束の文は「端末の中だけで読み、送らない」（2026-12-10 に縮めた。読む中身の細かい点はポリシーの5節）
     func testIntroCardWording() throws {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let screen = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Features/Trips/DeviceTripShelf.swift"),
-                                encoding: .utf8)
+        let screen = try AppSources.text("Sources/JourneyPhoto/Features/Trips/DeviceTripShelf.swift")
         XCTAssertTrue(screen.contains("L(\"続ける\", \"Continue\")"))
         XCTAssertFalse(screen.contains("写真へのアクセスを許可"))
         XCTAssertTrue(screen.contains("撮影日時と場所から、家から離れた旅を見つけます。"))
@@ -350,17 +344,14 @@ final class DeviceTripsTests: XCTestCase {
     func testPermissionTextsPromiseNothingIsUploaded() throws {
         let promise = DeviceTripText.introPrivacy
         XCTAssertTrue((promise.contains("端末の中だけ") && promise.contains("送りません")) || promise.contains("never uploaded"))
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let ja = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Resources/ja.lproj/InfoPlist.strings"),
-                            encoding: .utf8)
+        let ja = try AppSources.text("Sources/JourneyPhoto/Resources/ja.lproj/InfoPlist.strings")
         let line = try XCTUnwrap(ja.split(separator: "\n").first { $0.hasPrefix("\"NSPhotoLibraryUsageDescription\"") })
         XCTAssertTrue(line.contains("端末の中だけ"))
         XCTAssertTrue(line.contains("どこにも送りません"))
         XCTAssertTrue(line.contains("旅の記録に並べる"))
-        let project = try String(contentsOf: root.appendingPathComponent("project.yml"), encoding: .utf8)
+        let project = try AppSources.text("project.yml")
         XCTAssertTrue(project.contains("写真も位置もどこにも送りません"), "project.yml と InfoPlist.strings の文が食い違う")
-        let en = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Resources/en.lproj/InfoPlist.strings"),
-                            encoding: .utf8)
+        let en = try AppSources.text("Sources/JourneyPhoto/Resources/en.lproj/InfoPlist.strings")
         XCTAssertTrue(en.contains("neither photos nor locations are uploaded"))
     }
 }

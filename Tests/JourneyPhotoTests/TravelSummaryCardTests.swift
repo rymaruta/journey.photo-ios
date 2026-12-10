@@ -212,10 +212,7 @@ final class TravelSummaryCardTests: XCTestCase {
     func testRecordScreenWording() throws {
         XCTAssertEqual(TravelRecordScreenText.distanceCaption, "撮影地を直線で結んだ合計")
         XCTAssertEqual(TravelRecordScreenText.countriesLabel, Model.columns(input(1, 1, .hidden))[1].label)
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent()
-        let view = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Features/Profile/TravelRecordView.swift"),
-                              encoding: .utf8)
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Profile/TravelRecordView.swift")
         XCTAssertTrue(view.contains("Text(TravelRecordScreenText.distanceCaption)"), "距離の下に数え方の1行が無い")
         XCTAssertTrue(view.contains("Text(TravelRecordScreenText.countriesLabel)"), "国の名前が札とそろっていない")
         XCTAssertFalse(view.contains("の国と地域"))

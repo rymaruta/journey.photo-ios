@@ -10,16 +10,8 @@ import XCTest
 @MainActor
 final class InputPlaceholderTests: XCTestCase {
 
-    private var root: URL {
-        URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("Sources/JourneyPhoto")
-    }
-
     private func allSources() throws -> [(name: String, text: String)] {
-        let files = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil)!
-            .compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" }
-        return try files.map { ($0.path.replacingOccurrences(of: root.path + "/", with: ""),
-                                try String(contentsOf: $0, encoding: .utf8)) }
+        try AppSources.swiftFiles().map { ($0.path, $0.text) }
     }
 
     /// 直に `TextField(`・`SecureField(` を書いてよい所。**どれも見本の字を自分で決めている**
@@ -83,7 +75,7 @@ final class InputPlaceholderTests: XCTestCase {
 
     /// 部品が見本の字を `WebTheme.placeholder` で組むこと（`prompt:` を渡さないと既定の色に戻る）
     func testComponentsPassThePlaceholderPrompt() async throws {
-        let text = try String(contentsOf: root.appendingPathComponent("Core/Design/FormParts.swift"), encoding: .utf8)
+        let text = try AppSources.text("Sources/JourneyPhoto/Core/Design/FormParts.swift")
         XCTAssertTrue(text.contains("static let color = WebTheme.placeholder"))
         XCTAssertTrue(text.contains("TextField(title, text: $text, prompt: JPInputPrompt.text(title), axis: axis)"))
         XCTAssertTrue(text.contains("SecureField(title, text: $text, prompt: JPInputPrompt.text(title))"))

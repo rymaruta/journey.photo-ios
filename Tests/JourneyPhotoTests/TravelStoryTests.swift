@@ -21,12 +21,6 @@ final class TravelStoryTests: XCTestCase {
         return try JSONDecoder.api.decode(Photo.self, from: Data("{\(fields.joined(separator: ","))}".utf8))
     }
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
-    }
-
     private let tokyo = TimeZone(identifier: "Asia/Tokyo")!
     /// 2026-11-11 12:00 JST
     private let now = Date(timeIntervalSince1970: 1_794_366_000)
@@ -256,9 +250,7 @@ final class TravelStoryTests: XCTestCase {
         }
         XCTAssertEqual(heads, ["TO", "NOW", "FROM"], "場面は券面の眉ラベルで伝える")
         // 描く所にも、場面の言葉を券面に置くコードが無い
-        let code = try source("Sources/JourneyPhoto/Services/TravelStoryRenderer.swift").components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
+        let code = try AppSources.code("Sources/JourneyPhoto/Services/TravelStoryRenderer.swift")
         XCTAssertFalse(code.contains("phaseLabel") || code.contains("phase.label") || code.contains("Phase"),
                        "TravelStoryRenderer が場面の言葉を描いている")
     }
@@ -267,7 +259,7 @@ final class TravelStoryTests: XCTestCase {
     func testPhaseChoicesKeepTheirWords() throws {
         XCTAssertEqual(TravelStory.Phase.allCases.map(\.label), [L("行ってきます", "Off I go"), L("今ここ", "Right now"),
                                                                  L("ただいま", "Back home")])
-        let sheet = try source("Sources/JourneyPhoto/Features/Common/TravelStorySheet.swift")
+        let sheet = try AppSources.text("Sources/JourneyPhoto/Features/Common/TravelStorySheet.swift")
         let squashed = sheet.components(separatedBy: .whitespacesAndNewlines).joined()
         XCTAssertTrue(squashed.contains("TravelStorySegment(items:TravelStory.Phase.allCases,selection:choice.phase,label:\\.label"),
                       "旅のどこを選ぶ欄が、場面の言葉（Phase.label）で出ていない")
@@ -311,7 +303,7 @@ final class TravelStoryTests: XCTestCase {
     /// 写真の詳細の ⋯: 「SNS に載せる」（ストーリーはこの中）は自分の、全体に公開した写真のときだけ。
     /// ⋯ に「ストーリーに」の行を足さない（2026-11-12 秘書室の判断）
     func testPhotoDetailMenuShowsSocialShareOnlyForShareablePhotos() throws {
-        let detail = try source("Sources/JourneyPhoto/Features/PhotoDetail/PhotoDetailView.swift")
+        let detail = try AppSources.text("Sources/JourneyPhoto/Features/PhotoDetail/PhotoDetailView.swift")
         // 1.1.83（#577）で条件が「自分の、全体に公開した写真」（`PhotoDetailRules.showsSocialCard`）になった
         let gate = try XCTUnwrap(detail.range(of: "shareable: CollectionScreen.isShareable(shown)) {"))
         let row = try XCTUnwrap(detail.range(of: "L(\"SNS に載せる\", \"Share to social apps\")"))
@@ -327,7 +319,7 @@ final class TravelStoryTests: XCTestCase {
         XCTAssertFalse(detail.contains("photo.travelStory"), "⋯ に「ストーリーに」の行を足している（1行にまとめる）")
         XCTAssertTrue(detail.contains("SocialShareSheet("), "「SNS に載せる」の画面に投稿とストーリーの切り替えが無い")
         XCTAssertTrue(detail.contains("TravelStory.filmPicks(target: target, group:"), "写真の詳細が絞り込みを通さずに帯を作っている")
-        let book = try source("Sources/JourneyPhoto/Features/Trips/TripBookView.swift")
+        let book = try AppSources.text("Sources/JourneyPhoto/Features/Trips/TripBookView.swift")
         XCTAssertTrue(book.contains("TravelStory.source(of: book"), "旅の一冊が絞り込みを通さずに元を作っている")
     }
 
@@ -344,7 +336,7 @@ final class TravelStoryTests: XCTestCase {
 
     /// 共有シートに空の文を渡さない（2026-11-12 確かめ役・`ShareSheet`）
     func testShareSheetDoesNotPassAnEmptyText() throws {
-        let sheet = try source("Sources/JourneyPhoto/Features/Common/ShareSheet.swift")
+        let sheet = try AppSources.text("Sources/JourneyPhoto/Features/Common/ShareSheet.swift")
         XCTAssertFalse(sheet.contains("+ [text]"), "空の文も項目として渡している")
         XCTAssertTrue(sheet.contains("if !text.isEmpty { items.append(text) }"))
     }
@@ -360,7 +352,7 @@ final class TravelStoryTests: XCTestCase {
         // 続けて雑誌を写真の色の後ろに足した
         XCTAssertEqual(TravelStory.nearby(.photoColor), [.photoColor, .koyomi, .magazine])
         XCTAssertEqual(TravelStory.nearby(.magazine), [.magazine, .photoColor])
-        let sheet = try? source("Sources/JourneyPhoto/Features/Common/TravelStorySheet.swift")
+        let sheet = try? AppSources.text("Sources/JourneyPhoto/Features/Common/TravelStorySheet.swift")
         XCTAssertTrue(sheet?.contains("outputs = outputs.filter { keys.contains($0.key) }") == true, "置き場を絞っていない")
         XCTAssertTrue(sheet?.contains("onCancel: { job.cancel() }") == true, "取り消した描画を止めていない")
         XCTAssertFalse(sheet?.contains("UIImage(data: output.data)") == true, "払うたびに 1080×1920 を開いている")
@@ -404,9 +396,7 @@ final class TravelStoryTests: XCTestCase {
             XCTAssertFalse(value.contains("·") || value.contains("・"), "絵の文字に中黒がある: \(value)")
         }
         for path in ["Sources/JourneyPhoto/Core/Text/TravelStory.swift", "Sources/JourneyPhoto/Services/TravelStoryRenderer.swift"] {
-            let code = try source(path).components(separatedBy: "\n")
-                .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-                .joined(separator: "\n")
+            let code = try AppSources.code(path)
             XCTAssertFalse(code.contains("separator: \" · \"") || code.contains("separator: \"・\""),
                            "\(path) が中黒でつないでいる")
         }

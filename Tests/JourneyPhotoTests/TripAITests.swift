@@ -177,10 +177,9 @@ final class TripAITests: XCTestCase {
 
     /// 画面の文に「・」「·」の区切りと「撮りどき」「捨てる」を使わない（CLAUDE.md の言葉の決まり）
     func testWordingRules() throws {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         for file in ["Core/Text/TripAI.swift", "Core/Text/TripAIAsk.swift", "Features/Trips/AI/TripAIViews.swift",
                      "Features/Trips/AI/TripAICard.swift", "Features/Trips/AI/TripAIJobs.swift", "Features/Trips/AI/TripAIRunner.swift"] {
-            let src = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/" + file), encoding: .utf8)
+            let src = try AppSources.text("Sources/JourneyPhoto/" + file)
             let shown = src.components(separatedBy: "L(\"").dropFirst().map { $0.components(separatedBy: "\"").first ?? "" }
             XCTAssertFalse(shown.isEmpty, file)
             for text in shown {
@@ -291,8 +290,7 @@ final class TripAITests: XCTestCase {
     /// 頼みのシート: 行き先の札は既定で「おまかせ」（真鍮で光らせない）、押したら行き先を埋めてから作る。
     /// 作った行き先は控え（`TripAINote.autoPlace`）に残り、作っている画面とできたプランの上に1行出す
     func testAskSheetStartsWithoutPlace() throws {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let read: (String) throws -> String = { try String(contentsOf: root.appendingPathComponent($0), encoding: .utf8) }
+        let read: (String) throws -> String = { try AppSources.text($0) }
         let views = try read("Sources/JourneyPhoto/Features/Trips/AI/TripAIViews.swift")
         XCTAssertTrue(views.contains("ask.hasPlace ? ask.place : TripAIAutoPlace.slotLabel"))
         XCTAssertTrue(views.contains("let made = ask.withAutoPlace(spots: index, wishlist: wishlist)"))

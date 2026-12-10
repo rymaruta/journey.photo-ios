@@ -5,18 +5,11 @@ import XCTest
 /// 一覧からの切り抜きや、短い辺が 800px に届かない仮素材は置けない。
 final class CompositionAIExampleTests: XCTestCase {
 
-    private var root: URL {
-        URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-    }
-
     func testOnlyReviewedIndividualPhotosAreBundled() throws {
-        let ledgerURL = root.appendingPathComponent("docs/composition-ai-review.json")
+        let ledgerURL = AppSources.repoRoot.appendingPathComponent("docs/composition-ai-review.json")
         let ledger = try JSONDecoder().decode(ReviewLedger.self, from: Data(contentsOf: ledgerURL))
         XCTAssertGreaterThanOrEqual(ledger.minimumShortSide, 800)
-        let assets = root.appendingPathComponent("Sources/JourneyPhoto/Assets.xcassets")
+        let assets = AppSources.repoRoot.appendingPathComponent("Sources/JourneyPhoto/Assets.xcassets")
         var bundled: Set<String> = []
         let enumerator = FileManager.default.enumerator(at: assets, includingPropertiesForKeys: nil)!
         for case let url as URL in enumerator where url.lastPathComponent.hasPrefix("composition-ai-")
@@ -48,8 +41,8 @@ final class CompositionAIExampleTests: XCTestCase {
     /// 足した4枚（goldenSpiral・thirdsDiagonals・dynamicSymmetry・triangle）を外すとここで落ちる
     func testEveryCompositionHasAnExamplePhotoOrAReason() throws {
         let ledger = try JSONDecoder().decode(ReviewLedger.self,
-                                              from: Data(contentsOf: root.appendingPathComponent("docs/composition-ai-review.json")))
-        let assets = root.appendingPathComponent("Sources/JourneyPhoto/Assets.xcassets")
+                                              from: AppSources.data("docs/composition-ai-review.json"))
+        let assets = AppSources.repoRoot.appendingPathComponent("Sources/JourneyPhoto/Assets.xcassets")
         for kind in CompositionKind.allCases {
             let file = assets.appendingPathComponent("composition-ai-\(kind.rawValue).imageset/composition-ai-\(kind.rawValue).jpg")
             let hasPhoto = FileManager.default.fileExists(atPath: file.path)
@@ -71,12 +64,12 @@ final class CompositionAIExampleTests: XCTestCase {
     /// 2026-10-15: 残りの21枚も写真にしたので、AI の絵（source: individual）を戻すとここで落ちる
     func testAllExamplesArePhotosWithSourcesAndAreNotLabeledAI() throws {
         let ledger = try JSONDecoder().decode(ReviewLedger.self,
-                                              from: Data(contentsOf: root.appendingPathComponent("docs/composition-ai-review.json")))
+                                              from: AppSources.data("docs/composition-ai-review.json"))
         for (kind, entry) in ledger.accepted {
             XCTAssertEqual(entry.source, "photo", "\(kind) が実写真ではない（AI の絵は入れない）")
         }
         let photoKinds = Set(ledger.accepted.keys)
-        let sourcesURL = root.appendingPathComponent("Tools/composition-examples/photo-sources.json")
+        let sourcesURL = AppSources.repoRoot.appendingPathComponent("Tools/composition-examples/photo-sources.json")
         let sources = try JSONDecoder().decode(PhotoSources.self, from: Data(contentsOf: sourcesURL))
         XCTAssertEqual(Set(sources.photos.keys), photoKinds, "出典の記録と台帳の実写真が食い違っている")
         let allowed: Set<String> = ["CC0", "Public domain", "Unsplash License", "Pexels License"]

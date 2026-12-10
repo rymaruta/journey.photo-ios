@@ -11,37 +11,29 @@ import XCTest
 /// 画面は Linux で描けないので、`L("…")` の日本語を書いてあるもので見る（`PlaceTermWordingTests` と同じ形）
 final class PassWordingTests: XCTestCase {
 
-    private var sourcesRoot: URL {
-        URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("Sources/JourneyPhoto")
-    }
-
     /// `L("日本語"` の日本語の部分だけを、ファイル:行 と一緒に返す
-    private func japaneseStrings(in file: URL) throws -> [(at: String, text: String)] {
-        let lines = try String(contentsOf: file, encoding: .utf8).components(separatedBy: "\n")
+    private func japaneseStrings(in path: String) throws -> [(at: String, text: String)] {
+        let name = URL(fileURLWithPath: path).lastPathComponent
+        let lines = try AppSources.text("Sources/JourneyPhoto/" + path).components(separatedBy: "\n")
         let pattern = try NSRegularExpression(pattern: #"L\("((?:[^"\\]|\\.)*)""#)
         var out: [(String, String)] = []
         for (i, line) in lines.enumerated() {
             let range = NSRange(line.startIndex..., in: line)
             for match in pattern.matches(in: line, range: range) {
                 guard let r = Range(match.range(at: 1), in: line) else { continue }
-                out.append(("\(file.lastPathComponent):\(i + 1)", String(line[r])))
+                out.append(("\(name):\(i + 1)", String(line[r])))
             }
         }
         return out
     }
 
     /// すれちがい乗車券の文があるファイル
-    private func passFiles() throws -> [URL] {
-        let folder = sourcesRoot.appendingPathComponent("Features/Pass")
-        let views = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
-            .filter { $0.pathExtension == "swift" }
-        let text = try FileManager.default.contentsOfDirectory(at: sourcesRoot.appendingPathComponent("Core/Text"),
-                                                               includingPropertiesForKeys: nil)
-            .filter { $0.lastPathComponent.hasPrefix("Pass") && $0.pathExtension == "swift" }
+    private func passFiles() throws -> [String] {
+        let all = try AppSources.swiftFiles().map(\.path)
+        let views = all.filter { $0.hasPrefix("Features/Pass/") }
+        let text = all.filter { $0.hasPrefix("Core/Text/Pass") }
         return views + text + ["Core/Push/PassBundleNotifier.swift", "Core/Text/TrunkInside.swift",
                                "Core/Text/TheirTrunkText.swift", "Features/Trunk/TheirTrunkView.swift"]
-            .map { sourcesRoot.appendingPathComponent($0) }
     }
 
     /// 2026-11-14 判断（統合 1.1.90）: 写真の下の操作の案内（「写真を押すと全面、…」）も除かずに見る。
@@ -81,16 +73,16 @@ final class PassWordingTests: XCTestCase {
     /// 🔴 人の乗車券に「わたしの乗車券」と出さない（本人の物だけの呼び名）
     func testTheirTicketIsNotCalledMine() throws {
         for path in ["Core/Text/TrunkInside.swift", "Core/Text/TheirTrunkText.swift", "Features/Trunk/TheirTrunkView.swift"] {
-            let mine = try japaneseStrings(in: sourcesRoot.appendingPathComponent(path)).filter { $0.text.contains("わたし") }
+            let mine = try japaneseStrings(in: path).filter { $0.text.contains("わたし") }
             XCTAssertEqual(mine.map { "\($0.at) \($0.text)" }, [], "人の乗車券を「わたしの乗車券」と呼んでいる")
         }
         XCTAssertEqual(TheirTrunkText.ticketTitle("丸田"), L("丸田さんの乗車券", "丸田\u{2019}s ticket"))
         XCTAssertEqual(TheirTrunkText.ticketTitle("  "), L("乗車券", "Ticket"), "名前が無いのに「この人さん」と呼んだ")
         XCTAssertEqual(TheirTrunkText.ticketTitle(nil), L("乗車券", "Ticket"))
         // 本人の物は「わたしの乗車券」のまま
-        let pick = try String(contentsOf: sourcesRoot.appendingPathComponent("Features/Pass/PassCardPickView.swift"), encoding: .utf8)
+        let pick = try AppSources.text("Sources/JourneyPhoto/Features/Pass/PassCardPickView.swift")
         XCTAssertTrue(pick.contains(#".navigationTitle(L("わたしの乗車券", "My ticket"))"#))
-        let view = try String(contentsOf: sourcesRoot.appendingPathComponent("Features/Trunk/TheirTrunkView.swift"), encoding: .utf8)
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Trunk/TheirTrunkView.swift")
         XCTAssertTrue(view.contains(".navigationTitle(TheirTrunkText.ticketTitle(theirs.name))"), "人の乗車券の画面の題")
     }
 
@@ -114,7 +106,7 @@ final class PassWordingTests: XCTestCase {
         // 合計なら入るが、等分すると入らない幅（例: 230 と 160 を 408 に）は縦に積む
         XCTAssertFalse(ActionTilesLayout.fitsInOneRow(ideals: [230, 160], available: 408, spacing: JPSpace.xs, minScale: 1))
         XCTAssertTrue(ActionTilesLayout.fitsInOneRow(ideals: [150, 190], available: 408, spacing: JPSpace.xs, minScale: 1))
-        let viewer = try String(contentsOf: sourcesRoot.appendingPathComponent("Features/Pass/PassViewerView.swift"), encoding: .utf8)
+        let viewer = try AppSources.text("Sources/JourneyPhoto/Features/Pass/PassViewerView.swift")
         XCTAssertTrue(viewer.contains("ActionTilesLayout(spacing: JPSpace.xs, scale: 1) { actionButtons(content, thanked: thanked) }"))
         XCTAssertFalse(viewer.contains("HStack(spacing: JPSpace.xs) { actionButtons"), "合計で横を選ぶ並びに戻った")
     }

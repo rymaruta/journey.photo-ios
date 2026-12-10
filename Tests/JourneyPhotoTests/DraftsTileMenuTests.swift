@@ -161,7 +161,7 @@ final class DraftsTileMenuTests: XCTestCase {
 
     /// 枠の長押し・浮く絵・読み上げの操作・地の縮図・元に戻すの置き場・すぐ描き直す口
     func testTileIsWired() async throws {
-        let tile = try source("Features/Profile/MyPageDraftsTile.swift")
+        let tile = try AppSources.text("Sources/JourneyPhoto/Features/Profile/MyPageDraftsTile.swift")
         XCTAssertTrue(tile.contains(".contextMenu {"), "枠に長押しのメニューが無い")
         XCTAssertTrue(tile.contains("DraftPreviewCard(entry: latest, now: now)"),
                       "浮く絵が一覧の長押しと同じ部品ではない")
@@ -176,7 +176,7 @@ final class DraftsTileMenuTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(MyPageDraftsTile.scrimOpacity, 0.78)
         XCTAssertLessThan(MyPageDraftsTile.scrimOpacity, 1, "縮図が見えない")
 
-        let mypage = try source("Features/Profile/MyPageView.swift")
+        let mypage = try AppSources.text("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
         XCTAssertTrue(mypage.contains("if draftCount > 0 { draftsTile }"), "0件のときの決まりを変えた")
         XCTAssertTrue(mypage.contains("MyPageDraftsTile(count: draftCount, entries: draftRecent,"))
         XCTAssertTrue(mypage.contains(".overlay(alignment: .bottom) { DraftUndoBar(deleter: draftDeleter"),
@@ -188,14 +188,13 @@ final class DraftsTileMenuTests: XCTestCase {
         XCTAssertTrue(mypage.contains(".navigationDestination(isPresented: $showDraftsList)"))
 
         // 写しを作らない: 一覧も同じ削除・元に戻す・問いを使う
-        let list = try source("Features/Drafts/DraftsView.swift")
+        let list = try AppSources.text("Sources/JourneyPhoto/Features/Drafts/DraftsView.swift")
         XCTAssertTrue(list.contains("@StateObject private var deleter = DraftDeleteUndo()"))
         XCTAssertTrue(list.contains("DraftUndoBar(deleter: deleter)"))
         XCTAssertTrue(list.contains(".draftDialogs(confirmDelete:"))
         XCTAssertFalse(list.contains("library.hide("), "一覧が削除の流れを別に持っている")
 
-        let shots = try String(contentsOf: Self.root.appendingPathComponent("UITests/JourneyPhotoUITests/ScreenshotTests.swift"),
-                               encoding: .utf8)
+        let shots = try AppSources.text("UITests/JourneyPhotoUITests/ScreenshotTests.swift")
         XCTAssertTrue(shots.contains("107a2-マイページ（下書きの枠を長押し）"), "長押しのメニューの画面写真が無い")
     }
 
@@ -222,7 +221,7 @@ final class DraftsTileMenuTests: XCTestCase {
     /// 見直しの4件: 人が替わったら元に戻すを済ませる・一覧／作る画面を開く前に済ませる・枠は自分で読み直さない・
     /// 開ける下書きが無いときは読み上げの操作を付けない
     func testReviewFixesAreWired() async throws {
-        let mypage = try source("Features/Profile/MyPageView.swift")
+        let mypage = try AppSources.text("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
         let userChange = try XCTUnwrap(mypage.range(of: ".onChange(of: auth.userId) { _, _ in"))
         let afterUser = String(mypage[userChange.upperBound...].prefix(200))
         XCTAssertTrue(afterUser.contains("draftDeleter.finish()"), "人が替わっても元に戻すの札が残る")
@@ -234,13 +233,13 @@ final class DraftsTileMenuTests: XCTestCase {
                       "作る画面を開く前に待っている削除を済ませていない")
         XCTAssertTrue(mypage.contains("onShowList: openDraftsList"))
 
-        let tile = try source("Features/Profile/MyPageDraftsTile.swift")
+        let tile = try AppSources.text("Sources/JourneyPhoto/Features/Profile/MyPageDraftsTile.swift")
         XCTAssertFalse(tile.contains(".task("), "枠が出るたびに下書きを読み直す")
         XCTAssertFalse(tile.contains("entries(for:"), "枠が自分で全件を読む")
         XCTAssertTrue(tile.contains(".modifier(LatestDraftActions(latest: latest"))
         XCTAssertFalse(tile.contains("{ if let latest { open(latest) } }"), "開ける下書きが無くても操作を付けている")
 
-        let library = try source("Core/Storage/DraftLibrary.swift")
+        let library = try AppSources.text("Sources/JourneyPhoto/Core/Storage/DraftLibrary.swift")
         let shownCount = try XCTUnwrap(library.range(of: "func shownCount(for userId: String) -> Int {"))
         let body = String(library[shownCount.upperBound...].prefix(200))
         XCTAssertEqual(body.components(separatedBy: "prepare(for:").count - 1, 1)
@@ -249,12 +248,4 @@ final class DraftsTileMenuTests: XCTestCase {
 
     // MARK: - 道具
 
-    private static var root: URL {
-        URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-    }
-
-    private func source(_ path: String) throws -> String {
-        try String(contentsOf: Self.root.appendingPathComponent("Sources/JourneyPhoto/\(path)"), encoding: .utf8)
-    }
 }

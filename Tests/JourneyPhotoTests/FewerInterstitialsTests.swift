@@ -10,16 +10,6 @@ final class FewerInterstitialsTests: XCTestCase {
         UserDefaults(suiteName: "fewer-interstitials-\(UUID().uuidString)")!
     }
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let text = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/" + path), encoding: .utf8)
-        // 注記（`//`・`///`）の中は数えない
-        return text.components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
-    }
-
     private func release(_ version: String, announce: Bool = false) -> WhatsNew.Release {
         WhatsNew.Release(version: version, items: [
             WhatsNew.Item(symbol: "star", title: .init(ja: "題", en: "Title"), detail: .init(ja: "説明", en: "Detail"),
@@ -51,9 +41,7 @@ final class FewerInterstitialsTests: XCTestCase {
 
     /// 同梱の版には、いまは `announce` を付けていない（付けるのは owner が決める）＝起動でシートは出ない
     func testBundledReleasesDoNotAnnounce() async throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let data = try Data(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Resources/WhatsNew.json"))
+        let data = try AppSources.data("Sources/JourneyPhoto/Resources/WhatsNew.json")
         let releases = WhatsNew.decode(data)
         XCTAssertFalse(releases.isEmpty)
         XCTAssertEqual(WhatsNew.launchPresentation(releases), .badge)
@@ -73,12 +61,12 @@ final class FewerInterstitialsTests: XCTestCase {
 
     /// 起動のシートは `presentation == .sheet` のときだけ。ホームに印を置く
     func testRootPresentsWhatsNewSheetOnlyWhenAnnounced() async throws {
-        let root = try source("App/RootView.swift")
+        let root = try AppSources.code("Sources/JourneyPhoto/App/RootView.swift")
         XCTAssertTrue(root.contains("guard whatsNew.presentation == .sheet else {"), "起動でいつもシートを出す形に戻っている")
         XCTAssertFalse(root.contains("guard whatsNew.shouldPresent else {"), "読む版があるだけで起動のシートを出している")
-        let home = try source("Features/Gallery/GalleryView.swift")
+        let home = try AppSources.code("Sources/JourneyPhoto/Features/Gallery/GalleryView.swift")
         XCTAssertTrue(home.contains("WhatsNewHomeBadge()"), "ホームに「新しくなったこと」の印が無い")
-        let badge = try source("Features/Settings/WhatsNewHomeBadge.swift")
+        let badge = try AppSources.code("Sources/JourneyPhoto/Features/Settings/WhatsNewHomeBadge.swift")
         XCTAssertTrue(badge.contains(".accessibilityIdentifier(\"home.whatsNew\")"))
         XCTAssertTrue(badge.contains("onDismiss: { gate.markSeen() }"), "印から読んでも、読んだことにならない")
     }
@@ -101,7 +89,7 @@ final class FewerInterstitialsTests: XCTestCase {
 
     /// 起動の案内（新しくなったこと、初期ユーザー章、はじめての硬貨、いいねの1枚）が、どれも同じ1枠を取ってから出る
     func testRootClaimsLaunchSlotForEveryLaunchNotice() async throws {
-        let root = try source("App/RootView.swift")
+        let root = try AppSources.code("Sources/JourneyPhoto/App/RootView.swift")
         for kind in ["whatsNew", "foundingGift", "trunkWelcome", "likedCover"] {
             XCTAssertTrue(root.contains("launchSlot.claim(.\(kind))"), "\(kind) が起動の1枠を取らずに出る")
         }
@@ -117,7 +105,7 @@ final class FewerInterstitialsTests: XCTestCase {
         let grant = ProfileReward.Grant(kinds: [.cover], added: 3, coins: 5)
         XCTAssertEqual(ProfileRewardText.notice(grant), "硬貨3枚が届きました")
         XCTAssertEqual(ProfileRewardText.noticeAction, "見る")
-        let root = try source("App/RootView.swift")
+        let root = try AppSources.code("Sources/JourneyPhoto/App/RootView.swift")
         XCTAssertTrue(root.contains("toasts.show(ProfileRewardText.notice(grant), kind: .success, actionTitle: ProfileRewardText.noticeAction)"),
                       "お礼が知らせになっていない")
     }
@@ -174,7 +162,7 @@ final class FewerInterstitialsTests: XCTestCase {
 
     /// つなぎ: 初めての投稿はカバーの差し出し・通知の説明・届いた画面を別々に出さず、1枚にまとめる
     func testRootMergesFirstPostScreens() async throws {
-        let root = try source("App/RootView.swift")
+        let root = try AppSources.code("Sources/JourneyPhoto/App/RootView.swift")
         XCTAssertTrue(root.contains("postedSummary.present(summary)"), "初めての投稿のあとに「投稿しました」を出していない")
         XCTAssertTrue(root.contains("PostedSummarySheet(summary: summary)"))
         // 初めての投稿のカバーは行に（別のシートの待ちへ入れない）
@@ -189,7 +177,7 @@ final class FewerInterstitialsTests: XCTestCase {
             """), "届いた画面を自分から全画面で出している")
         XCTAssertTrue(root.contains("PostedSummaryCenter.labelArrival(summaryOpen: postedSummary.presented != nil)"))
         // 2回目からの投稿は今までどおり知らせ「投稿しました　カードにする」だけ（カードの画面を自分から出さない）
-        let center = try source("Core/Storage/PostUploadCenter.swift")
+        let center = try AppSources.code("Sources/JourneyPhoto/Core/Storage/PostUploadCenter.swift")
         XCTAssertTrue(center.contains("model.showsCardSheet = { false }"))
         // 2026-11-23（札 #710 の案1・7）: 1行目は場所で言い替える（無ければ「投稿しました」）。「カードにする」はそのまま
         XCTAssertTrue(center.contains("let title = place?.title ?? PostedCardHabit.quietText"))
@@ -204,7 +192,7 @@ final class FewerInterstitialsTests: XCTestCase {
         let opened = SignInPromptOpening.opened(from: asked)
         XCTAssertEqual(opened.entry, .signUp)
         XCTAssertEqual(opened.reason, SignInPrompt.likeSignUp)
-        let text = try source("Features/Auth/SignInPrompt.swift")
+        let text = try AppSources.code("Sources/JourneyPhoto/Features/Auth/SignInPrompt.swift")
         XCTAssertFalse(text.contains(".alert(Labels.Common.signInRequired"), "確かめの窓（ログインが必要です）が残っている")
         XCTAssertTrue(text.contains("open = SignInPromptOpening.opened(from: request)"))
     }
@@ -216,7 +204,7 @@ final class FewerInterstitialsTests: XCTestCase {
         XCTAssertTrue(PostedSummaryCenter.mayPresent(PostModalSnapshot(coverOfferBusy: true)))
         XCTAssertFalse(PostedSummaryCenter.mayPresent(PostModalSnapshot(modalPresenting: true)))
         XCTAssertFalse(PostedSummaryCenter.mayPresent(PostModalSnapshot(extrasShowing: true)))
-        let root = try source("App/RootView.swift")
+        let root = try AppSources.code("Sources/JourneyPhoto/App/RootView.swift")
         XCTAssertTrue(root.contains("until: PostedSummaryCenter.mayPresent,"), "ほかの画面が閉じるのを待たずに出している")
         XCTAssertTrue(root.contains("if ready, auth.userId == userId, !Task.isCancelled, !ModalProbe.isPresenting(), postedSummary.present(summary) {"),
                       "出す直前に見直していない（待ちきれない回にも出す・知らせを下ろす）")
@@ -240,10 +228,10 @@ final class FewerInterstitialsTests: XCTestCase {
         XCTAssertEqual(toasts.current?.detail, "宝厳院")
         toasts.dismiss(tagged: .posted)
         XCTAssertNil(toasts.current, "場所で言い替えた「投稿しました」が下りない")
-        let root = try source("App/RootView.swift")
+        let root = try AppSources.code("Sources/JourneyPhoto/App/RootView.swift")
         XCTAssertTrue(root.contains("toasts.dismiss(tagged: .posted)"))
         XCTAssertFalse(root.contains("toasts.dismiss(ifShowing: PostedCardHabit.quietText)"), "文で下ろしている")
-        let center = try source("Core/Storage/PostUploadCenter.swift")
+        let center = try AppSources.code("Sources/JourneyPhoto/Core/Storage/PostUploadCenter.swift")
         XCTAssertEqual(center.components(separatedBy: "tag: .posted").count - 1, 2, "投稿の知らせに印を付けていない")
         XCTAssertFalse(root.contains("postedSummary.present(summary) { toasts.dismiss() }"))
     }
@@ -268,7 +256,7 @@ final class FewerInterstitialsTests: XCTestCase {
         // 評価が待っていないときに出した: 印を立てない
         XCTAssertTrue(center.present(summary(push: true)))
         XCTAssertFalse(center.takeReviewSkip())
-        let root = try source("App/RootView.swift")
+        let root = try AppSources.code("Sources/JourneyPhoto/App/RootView.swift")
         XCTAssertTrue(root.contains("!postedSummary.takeReviewSkip(),"), "評価のお願いが1枚の後にも出る")
         XCTAssertTrue(root.contains("postedSummary.beginReviewWait()"))
         XCTAssertTrue(root.contains("defer { postedSummary.endReviewWait() }"), "待ちが終わっても見送りの印を下ろさない")
@@ -276,7 +264,7 @@ final class FewerInterstitialsTests: XCTestCase {
 
     /// 人が替わったら閉じる・出ている間は他を待たせる、のつなぎ
     func testRootWiresUserChangeAndExtrasShowing() async throws {
-        let root = try source("App/RootView.swift")
+        let root = try AppSources.code("Sources/JourneyPhoto/App/RootView.swift")
         XCTAssertTrue(root.contains("postedSummary.userChanged(to: userId)"), "人が替わっても前の人の「投稿しました」が残る")
         XCTAssertTrue(root.contains("extrasShowing: rewardGrant != nil || coverOffer != nil || postedSummary.presented != nil"),
                       "1枚が出ている間に評価・届いた画面・案内が重なる")
@@ -284,9 +272,9 @@ final class FewerInterstitialsTests: XCTestCase {
 
     /// 設定から読んでも印を消す
     func testSettingsHistoryClearsBadge() async throws {
-        let settings = try source("Features/Settings/SettingsView.swift")
+        let settings = try AppSources.code("Sources/JourneyPhoto/Features/Settings/SettingsView.swift")
         XCTAssertTrue(settings.contains(".sheet(isPresented: $showWhatsNew, onDismiss: { WhatsNewGate.shared.markSeen() })"))
-        let badge = try source("Features/Settings/WhatsNewHomeBadge.swift")
+        let badge = try AppSources.code("Sources/JourneyPhoto/Features/Settings/WhatsNewHomeBadge.swift")
         XCTAssertTrue(badge.contains(".jpSystemFont(13, weight: .semibold, relativeTo: .footnote)"), "印の字が大きな字に合わせて変わらない")
     }
 

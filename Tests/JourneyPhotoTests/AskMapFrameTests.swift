@@ -80,9 +80,7 @@ final class AskMapFrameTests: XCTestCase {
     /// 範囲は `AskMapFrame` で決める（`.automatic` のままだとピン1つで最大まで寄る）。
     /// 地図は Linux で描けないので、`AskPinsMap` の書いてあるもので見る
     func testPinsMapHidesTitlesAndUsesFrame() throws {
-        let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("Sources/JourneyPhoto/Features/Search/AskThreadView.swift")
-        let source = try String(contentsOf: file, encoding: .utf8)
+        let source = try AppSources.text("Sources/JourneyPhoto/Features/Search/AskThreadView.swift")
         let start = try XCTUnwrap(source.range(of: "struct AskPinsMap: View {"))
         let end = try XCTUnwrap(source.range(of: "struct AskSendButton", range: start.upperBound..<source.endIndex))
         let body = String(source[start.upperBound..<end.lowerBound])

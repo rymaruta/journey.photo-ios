@@ -6,13 +6,6 @@ import XCTest
 /// マイページと人のページだけが使う、を見張る。画面は Linux の模型では描けないので、**値と計算**と**書いてあること**を見る
 final class ProfileTabColumnTests: XCTestCase {
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Features/" + path),
-                          encoding: .utf8)
-    }
-
     // MARK: - 寸法
 
     /// 高さ 56（当たりも 56）・印 20・名前と印の間 3・線は列から左右 8 を引いた長さ・2pt・角丸 1
@@ -26,7 +19,7 @@ final class ProfileTabColumnTests: XCTestCase {
         XCTAssertEqual(ProfileTabStyle.underlineRadius, 1)
         // 字の札（ホームなど）は 48 のまま
         XCTAssertEqual(ProfileTabStyle.height, 48)
-        let row = try source("Profile/ProfileTabColumns.swift")
+        let row = try AppSources.text("Sources/JourneyPhoto/Features/Profile/ProfileTabColumns.swift")
         XCTAssertTrue(row.contains("minHeight: ProfileTabColumnStyle.height"), "列の高さが 56 になっていない")
         XCTAssertTrue(row.contains("max(height, ProfileTabColumnStyle.height)"), "並びの高さが 56 を下回れる")
         XCTAssertTrue(row.contains(".font(.system(size: ProfileTabColumnStyle.iconSize))"))
@@ -54,7 +47,7 @@ final class ProfileTabColumnTests: XCTestCase {
         // とても大きい字: 2行でも 1 列 90 要る → 4 × 90 = 360 は 320 に入らない（横に送る並びへ）
         XCTAssertGreaterThan(ProfileTabColumnStyle.columnWidths(count: 4, available: nil, narrowest: 90).reduce(0, +), 320)
 
-        let row = try source("Profile/ProfileTabColumns.swift")
+        let row = try AppSources.text("Sources/JourneyPhoto/Features/Profile/ProfileTabColumns.swift")
         XCTAssertFalse(row.contains(".lineLimit("), "名前の行数を絞っている（大きい字で「…」になる）")
         XCTAssertFalse(row.contains("minimumScaleFactor"), "名前を縮めている（案 B は 12 から伸びる・縮めない）")
         XCTAssertTrue(row.contains(".fixedSize()"), "名前が理想の幅より狭く押し込まれて切れる")
@@ -77,9 +70,9 @@ final class ProfileTabColumnTests: XCTestCase {
     func testSelectedColorIsBrass() throws {
         XCTAssertEqual(BrandPalette.accent, 0xC9A66B)
         XCTAssertEqual(BrandPalette.text3, 0x9A9A9A)
-        let bar = try source("Profile/ProfileTabBar.swift")
+        let bar = try AppSources.text("Sources/JourneyPhoto/Features/Profile/ProfileTabBar.swift")
         XCTAssertTrue(bar.contains("selected ? WebTheme.accent : WebTheme.text3"), "選んだ札が真鍮でない")
-        let row = try source("Profile/ProfileTabColumns.swift")
+        let row = try AppSources.text("Sources/JourneyPhoto/Features/Profile/ProfileTabColumns.swift")
         XCTAssertTrue(row.contains(".buttonStyle(ProfileTabPressStyle(selected: selected))"), "印と字の色を今の札の部品で付けていない")
         XCTAssertTrue(row.contains(".fill(WebTheme.accent)"), "線が真鍮でない")
         XCTAssertEqual(ProfileTabColumnStyle.symbol("flag", selected: true), "flag.fill")
@@ -146,7 +139,7 @@ final class ProfileTabColumnTests: XCTestCase {
 
     /// 🔴 線は中身の横の量（分け合う箱）を見て寄る。「視差効果を減らす」では指に付けない。払いは幅を量より先に書く
     func testRowReadsTheSharedDragAndRespectsReduceMotion() throws {
-        let row = try source("Profile/ProfileTabColumns.swift")
+        let row = try AppSources.text("Sources/JourneyPhoto/Features/Profile/ProfileTabColumns.swift")
         XCTAssertTrue(row.contains("@ObservedObject var drag: ProfileTabDrag"))
         XCTAssertTrue(row.contains("guard !reduceMotion else { return 0 }"), "視差効果を減らすでも線が指に付いてくる")
         XCTAssertTrue(row.contains("ProfileTabColumnsLayout(selected: selectedIndex, progress: progress,"))
@@ -156,11 +149,11 @@ final class ProfileTabColumnTests: XCTestCase {
         XCTAssertTrue(row.contains(".accessibilityIdentifier(option.tabIdentifier)"))
         XCTAssertTrue(row.contains(".accessibilityAddTraits(selected ? .isSelected : [])"))
 
-        let pager = try source("Profile/ProfileTabPager.swift")
+        let pager = try AppSources.text("Sources/JourneyPhoto/Features/Profile/ProfileTabPager.swift")
         let width = try XCTUnwrap(pager.range(of: "follow?.width = CGFloat(width)"), "払いが中身の幅を書いていない")
         let offset = try XCTUnwrap(pager.range(of: "follow?.offset = CGFloat(Tab.followOffset"))
         XCTAssertLessThan(width.lowerBound, offset.lowerBound, "幅を量より後に書いている（線が前の幅で寄る）")
-        let bar = try source("Profile/ProfileTabBar.swift")
+        let bar = try AppSources.text("Sources/JourneyPhoto/Features/Profile/ProfileTabBar.swift")
         XCTAssertTrue(bar.contains("control.drag.width = width"), "留まった札の払いが中身の幅を書いていない")
     }
 
@@ -169,18 +162,18 @@ final class ProfileTabColumnTests: XCTestCase {
     /// 🔴 マイページと人のページは同じ「絵と字」（画面ごとに割らない）で、札の行の払いも中身と線を指に付ける。
     /// ホーム・フォロー一覧（`ProfileTabSection`）などは字の札のまま
     func testOnlyProfilesUseIconColumns() throws {
-        let myPage = try source("Profile/MyPageView.swift")
+        let myPage = try AppSources.text("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
         XCTAssertTrue(myPage.contains("iconColumns: true, follow: tabPager.drag"), "マイページが案 B でない")
         XCTAssertEqual(myPage.components(separatedBy: "follow: tabPager.drag").count - 1, 2,
                        "マイページの札の行の払いで線が付いてこない（札の行と払いの両方に箱を渡す）")
         XCTAssertTrue(myPage.contains("willShow: { next in tabPager.willShow?(next) }"))
-        let user = try source("Profile/UserProfileView.swift")
+        let user = try AppSources.text("Sources/JourneyPhoto/Features/Profile/UserProfileView.swift")
         XCTAssertTrue(user.contains("iconColumns: true, follow: tabPager.drag"), "人のページがマイページと違う札")
         XCTAssertTrue(user.contains("control: tabPager"), "人のページの中身の横の量を札の行と分け合っていない")
 
         for other in ["Gallery/GalleryView.swift", "Profile/ProfileTabPager.swift",
                       "Upload/PhotoEditView.swift", "Map/PhotoMapView.swift"] {
-            XCTAssertFalse(try source(other).contains("iconColumns: true"), "\(other) まで絵と字に広げている")
+            XCTAssertFalse(try AppSources.text("Sources/JourneyPhoto/Features/" + other).contains("iconColumns: true"), "\(other) まで絵と字に広げている")
         }
     }
 }

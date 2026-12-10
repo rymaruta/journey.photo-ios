@@ -7,14 +7,9 @@ final class AskFormTests: XCTestCase {
 
     /// 見本の答えの頭の文は1行に収まる短さ（2026-11-23・大きい iPhone で「ました。」だけ2行目に落ちた）
     func testFixtureSpotLeadIsShort() throws {
-        let service = try source("Sources/JourneyPhoto/Services/AskService.swift")
+        let service = try AppSources.text("Sources/JourneyPhoto/Services/AskService.swift")
         XCTAssertFalse(service.contains(#"L("観光スポットの案内から、合う所を選びました。""#), "頭の文が長いまま")
         XCTAssertTrue(service.contains(#"L("合う所を選びました。", "Picked matching spots.")"#))
-    }
-
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
     }
 
     private func answer(_ engine: AskAnswer.Engine = .device, spots: [String] = [], kind: AskAnswerKind? = nil) -> AskAnswer {
@@ -150,13 +145,13 @@ final class AskFormTests: XCTestCase {
 
     /// 次に頼めることと一手は AI を呼ばない（チップは欄に入れるだけ。一手は送るシート、旅行プランの保存、招待のリンク）
     func testChipsAndActsNeverCallAI() throws {
-        let parts = try source("Sources/JourneyPhoto/Features/Search/AskAnswerParts.swift")
+        let parts = try AppSources.text("Sources/JourneyPhoto/Features/Search/AskAnswerParts.swift")
         for banned in ["AskEngine", ".start(", "followUp(", "AskDevice.", "env.ask.", "environment.ask."] {
             XCTAssertFalse(parts.contains(banned), "答えの部品が AI を呼んでいる: \(banned)")
         }
-        let thread = try source("Sources/JourneyPhoto/Features/Search/AskThreadView.swift")
+        let thread = try AppSources.text("Sources/JourneyPhoto/Features/Search/AskThreadView.swift")
         XCTAssertTrue(thread.contains("AskNextChips(chips: next, onFill: onFill)"), "次に頼めることが欄に入れる口を通らない")
-        let screen = try source("Sources/JourneyPhoto/Features/Search/AskScreen.swift")
+        let screen = try AppSources.text("Sources/JourneyPhoto/Features/Search/AskScreen.swift")
         let fill = try XCTUnwrap(screen.range(of: "onFill: { text in"))
         let body = screen[fill.upperBound...].prefix(160)
         XCTAssertTrue(body.contains("draft.text = text"), "次に頼めることが欄に入らない")
@@ -177,7 +172,7 @@ final class AskFormTests: XCTestCase {
         XCTAssertFalse(links.contains { $0.name == "下書きの所" }, "下書きのリンクを送る")
         XCTAssertTrue(links.allSatisfy { $0.url.absoluteString.hasPrefix("https://journey.example/") })
         XCTAssertEqual(AskShareLinks.what(["永観堂", "東福寺"]), "観光スポット2つ（永観堂、東福寺）をリンクで送ります")
-        let parts = try source("Sources/JourneyPhoto/Features/Search/AskAnswerParts.swift")
+        let parts = try AppSources.text("Sources/JourneyPhoto/Features/Search/AskAnswerParts.swift")
         for banned in ["UIImage", "Image(uiImage", "ImageRenderer", ".otherApps(image", "PHPhotoLibrary", "UIImageWriteToSavedPhotosAlbum"] {
             XCTAssertFalse(parts.contains(banned), "仲間に送るで画像を渡している: \(banned)")
         }
@@ -195,7 +190,7 @@ final class AskFormTests: XCTestCase {
         var plan = answer(spots: ["a", "b", "c"], kind: .plan)
         plan.plan = AskPlanAnswer(title: "京都の旅", planId: "p1", days: [["a", "b"], ["c"]])
         XCTAssertEqual(AskFold.summary(plan, names: []), "旅行プラン2日（3か所）")
-        let thread = try source("Sources/JourneyPhoto/Features/Search/AskThreadView.swift")
+        let thread = try AppSources.text("Sources/JourneyPhoto/Features/Search/AskThreadView.swift")
         XCTAssertTrue(thread.contains("if inScreen, !isLatest, !expanded.contains(exchange.id)"), "前の答えを畳んでいない")
     }
 
@@ -213,9 +208,9 @@ final class AskFormTests: XCTestCase {
 
     /// 探すの1行から来た字は AI の画面が受け取る（回 1658: 全画面の中身が古い値で作られ、字が入らなかった）
     func testAskScreenTakesCarriedWords() throws {
-        let screen = try source("Sources/JourneyPhoto/Features/Search/AskScreen.swift")
+        let screen = try AppSources.text("Sources/JourneyPhoto/Features/Search/AskScreen.swift")
         XCTAssertTrue(screen.contains("TabRouter.shared.takePendingAskText()"), "AI の画面が運ばれた字を受け取らない")
-        let root = try source("Sources/JourneyPhoto/App/RootView.swift")
+        let root = try AppSources.text("Sources/JourneyPhoto/App/RootView.swift")
         XCTAssertFalse(root.contains("tabRouter.takePendingAskText()"), "全画面を開く前に字を受け取って消している")
     }
 
@@ -223,20 +218,20 @@ final class AskFormTests: XCTestCase {
 
     /// 全画面の AI の画面の上でも知らせが見える（アプリの下の知らせは裏に隠れる）。下の欄の上に1つだけ
     func testAskScreenShowsToasts() throws {
-        let screen = try source("Sources/JourneyPhoto/Features/Search/AskScreen.swift")
+        let screen = try AppSources.text("Sources/JourneyPhoto/Features/Search/AskScreen.swift")
         XCTAssertEqual(screen.components(separatedBy: "ToastOverlay()").count - 1, 1, "AI の画面に知らせの置き場が無い（か2つある）")
         XCTAssertTrue(screen.contains(".padding(.bottom, AskScreen.toastBottomPadding(composer: composerHeight))"))
         XCTAssertGreaterThanOrEqual(AskScreen.toastBottomPadding(composer: 0), 90, "測る前に知らせが下の欄に重なる")
         // 答えの部品は自分で知らせの置き場を持たない（二重に出さない）
         for file in ["Sources/JourneyPhoto/Features/Search/AskThreadView.swift", "Sources/JourneyPhoto/Features/Search/AskAnswerParts.swift"] {
-            XCTAssertFalse(try source(file).contains("ToastOverlay()"), "\(file) に知らせの置き場がある（二重に出る）")
+            XCTAssertFalse(try AppSources.text(file).contains("ToastOverlay()"), "\(file) に知らせの置き場がある（二重に出る）")
         }
     }
 
     /// 2026-12-04（owner「AIに頼むの入力枠で文字を打つ時や変換するとき重い」）: 1字ごとに画面全体（会話、地図、写真、例の札）を
     /// 描き直していた。欄の字は箱（`AskDraft`）に入れ、見張るのは下の欄の部品だけ。画面は箱を見張らずに持つ
     func testTypingRedrawsOnlyTheComposer() throws {
-        let screen = try source("Sources/JourneyPhoto/Features/Search/AskScreen.swift")
+        let screen = try AppSources.text("Sources/JourneyPhoto/Features/Search/AskScreen.swift")
         XCTAssertTrue(screen.contains("@State private var draft = AskDraft()"), "画面が欄の字を持っている（1字ごとに画面全体を描き直す）")
         XCTAssertFalse(screen.contains("@StateObject private var draft"), "画面が欄の字の箱を見張っている（1字ごとに画面全体を描き直す）")
         XCTAssertFalse(screen.contains("@State private var draft = \"\""), "画面が欄の字を持っている（1字ごとに画面全体を描き直す）")
@@ -247,7 +242,7 @@ final class AskFormTests: XCTestCase {
 
     /// ログインしていない人の旅行プランの頼みは、今のログインの画面で案内する（シートの「この内容で作る」で黙って止まらない）
     func testTripPlanSignedOutAsksToSignIn() throws {
-        let screen = try source("Sources/JourneyPhoto/Features/Search/AskScreen.swift")
+        let screen = try AppSources.text("Sources/JourneyPhoto/Features/Search/AskScreen.swift")
         let send = try XCTUnwrap(screen.range(of: "private func send(_ raw: String) {"))
         let body = String(screen[send.upperBound...].prefix(900))
         let gate = try XCTUnwrap(body.range(of: "SignInPrompt.request(AskEntry.planSignIn"), "旅行プランの頼みでログインを確かめていない")
@@ -261,7 +256,7 @@ final class AskFormTests: XCTestCase {
 
     /// 帯の「✦ AI に頼む」は白（ガラスの帯の下を写真が流れる。真鍮は黒地の上だけ）。狭い iPhone は ✦ だけ
     func testHeaderAskEntryIsWhiteAndFitsNarrowPhones() throws {
-        let header = try source("Sources/JourneyPhoto/Features/Common/AppHeader.swift")
+        let header = try AppSources.text("Sources/JourneyPhoto/Features/Common/AppHeader.swift")
         let button = try XCTUnwrap(header.range(of: "struct AskEntryButton"))
         let body = String(header[button.upperBound...].prefix(4000))
         XCTAssertTrue(body.contains(".foregroundStyle(AskEntryButton.tint)"))
@@ -296,8 +291,7 @@ final class AskFormTests: XCTestCase {
         XCTAssertFalse(AskActFlow.dropsFaces(owner: "u1", me: "u1"))
         XCTAssertTrue(AskActFlow.dropsFaces(owner: "u1", me: "u2"), "前の人の顔を持ち続けた")
         XCTAssertTrue(AskActFlow.dropsFaces(owner: "u1", me: nil), "ログアウトしても顔を持ち続けた")
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let parts = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Features/Search/AskAnswerParts.swift"), encoding: .utf8)
+        let parts = try AppSources.text("Sources/JourneyPhoto/Features/Search/AskAnswerParts.swift")
         XCTAssertTrue(parts.contains("if Self.dropsFaces(owner: facesOwner, me: auth.userId)"), "読む前に人を確かめていない")
         XCTAssertTrue(parts.contains("facesOwner = me"))
     }
@@ -465,17 +459,17 @@ final class AskFormTests: XCTestCase {
         // caption（12pt）で 390pt の画面（左右の余白 16）なら1行約29字。どの行も1行に収まる長さ
         for line in lines { XCTAssertLessThanOrEqual(line.count, 29, line) }
         XCTAssertFalse(text.contains("・"))
-        let src = try source("Sources/JourneyPhoto/Core/AI/AskAnswer.swift")
+        let src = try AppSources.text("Sources/JourneyPhoto/Core/AI/AskAnswer.swift")
         XCTAssertTrue(src.contains("\"AI answers can be wrong.\\nCheck hours and prices with official sources.\""))
         // 会話の中（AI の画面の外）の注意書きも同じ文
-        let thread = try source("Sources/JourneyPhoto/Features/Search/AskThreadView.swift")
+        let thread = try AppSources.text("Sources/JourneyPhoto/Features/Search/AskThreadView.swift")
         XCTAssertTrue(thread.contains("Text(AskText.disclaimer)"))
     }
 
     /// 答えごとの「どこで答えたか」の1行は出さない（2026-11-22 owner「この文章出す意味ある？」）
     func testAnswerShowsNoEngineLine() throws {
-        let thread = try source("Sources/JourneyPhoto/Features/Search/AskThreadView.swift")
-        let answer = try source("Sources/JourneyPhoto/Core/AI/AskAnswer.swift")
+        let thread = try AppSources.text("Sources/JourneyPhoto/Features/Search/AskThreadView.swift")
+        let answer = try AppSources.text("Sources/JourneyPhoto/Core/AI/AskAnswer.swift")
         XCTAssertFalse(thread.contains("search.ask.engine\""), "答えの下の1行が残っている")
         XCTAssertFalse(thread.contains("engineLine"))
         XCTAssertFalse(answer.contains("var engineLine"))
@@ -522,16 +516,14 @@ final class AskFormTests: XCTestCase {
                      "Sources/JourneyPhoto/Features/Trips/TripPlanDetailView.swift"]
         for file in files {
             // 注記（// の行）は除き、コードの文だけを見る
-            let code = try source(file).components(separatedBy: "\n")
-                .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-                .joined(separator: "\n")
+            let code = try AppSources.code(file)
             for word in ["委託先", "サーバーに送信", "processed by an AI provider", "AskServerNoticeText", "serverNotice",
                          "tripServerNotice", "footnote(server:"] {
                 XCTAssertFalse(code.contains(word), "\(file): \(word)")
             }
         }
         // 下の欄は注意書きだけ（同じ大きさと色、字の大きさの上限、識別子は ask.disclaimer）
-        let screen = try source("Sources/JourneyPhoto/Features/Search/AskScreen.swift")
+        let screen = try AppSources.text("Sources/JourneyPhoto/Features/Search/AskScreen.swift")
         let at = try XCTUnwrap(screen.range(of: "Text(AskText.disclaimer)"))
         let tail = String(screen[at.upperBound...].prefix(400))
         XCTAssertTrue(tail.contains("JPFont.caption"))
@@ -542,15 +534,15 @@ final class AskFormTests: XCTestCase {
 
     /// 送ることの知らせと許可は、送る前の同意の画面で行う（審査 5.1.2(i)）。画面の注記を外しても、これは残す
     func testServerConsentStaysBeforeSend() throws {
-        let screen = try source("Sources/JourneyPhoto/Features/Search/AskScreen.swift")
+        let screen = try AppSources.text("Sources/JourneyPhoto/Features/Search/AskScreen.swift")
         XCTAssertTrue(screen.contains("serverConsent: { await AIServerConsent.shared.request() },"))
         XCTAssertTrue(screen.contains("serverLikely: { AskServerNotice.shows(signedIn: true, deviceAI: false, tier: tier, profilePro: pro, admin: admin) },"))
-        let runner = try source("Sources/JourneyPhoto/Features/Trips/AI/TripAIRunner.swift")
+        let runner = try AppSources.text("Sources/JourneyPhoto/Features/Trips/AI/TripAIRunner.swift")
         XCTAssertTrue(runner.contains("return await AIServerConsent.shared.request()"))
         XCTAssertTrue(runner.contains("} else if !(await serverConsented()) {"))
-        let sheet = try source("Sources/JourneyPhoto/Features/Search/AIServerConsentSheet.swift")
+        let sheet = try AppSources.text("Sources/JourneyPhoto/Features/Search/AIServerConsentSheet.swift")
         XCTAssertTrue(sheet.contains("struct AIServerConsentSheet"))
-        let settings = try source("Sources/JourneyPhoto/Features/Settings/SettingsView.swift")
+        let settings = try AppSources.text("Sources/JourneyPhoto/Features/Settings/SettingsView.swift")
         XCTAssertTrue(settings.contains("AIServerConsentSettingRow"), "設定から取り消す行が無い")
         // 同意の画面の文は、送り先（サーバー、委託先の AI）をはっきり言う
         XCTAssertTrue(AIServerConsentText.lead.contains("サーバーに送り、委託先の AI で処理します"))
@@ -560,7 +552,7 @@ final class AskFormTests: XCTestCase {
     func testToastSitsAboveMeasuredComposer() throws {
         XCTAssertEqual(AskScreen.toastBottomPadding(composer: 140), 140 + AskScreen.toastGap)
         XCTAssertGreaterThan(AskScreen.toastBottomPadding(composer: 140), 140, "知らせが下の欄に重なる")
-        let screen = try source("Sources/JourneyPhoto/Features/Search/AskScreen.swift")
+        let screen = try AppSources.text("Sources/JourneyPhoto/Features/Search/AskScreen.swift")
         XCTAssertTrue(screen.contains(".onGeometryChange(for: CGFloat.self) { $0.size.height } action: { composerHeight = $0 }"))
     }
 }

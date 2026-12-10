@@ -20,12 +20,6 @@ final class HomeTopCardPhotoMemoTests: XCTestCase {
         return try JSONDecoder.api.decode(Photo.self, from: Data("{\(fields.joined(separator: ","))}".utf8))
     }
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
-    }
-
     /// 写真の組（一冊ができた・1年前・どちらも無い）
     private func photoSets() throws -> [[Photo]] {
         [
@@ -92,7 +86,7 @@ final class HomeTopCardPhotoMemoTests: XCTestCase {
 
     /// 🔴 札の画面が控えを使う（外すと body のたびに全部の写真で一冊の棚を作る）
     func testHomeTopCardViewUsesThePhotoMemo() throws {
-        let view = try source("Sources/JourneyPhoto/Features/Gallery/HomeTopCardView.swift")
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Gallery/HomeTopCardView.swift")
         XCTAssertTrue(view.contains("photoCards: memo.photoCards(.init(myPhotos: myPhotos, openedBookDays: openedBooks,"),
                       "一冊ができた・1年前を控えから渡していない")
         XCTAssertTrue(view.contains("deviceTrips.books(posted: memo.postedShots(myPhotos)"),

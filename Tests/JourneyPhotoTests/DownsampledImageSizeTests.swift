@@ -53,7 +53,7 @@ final class DownsampledImageSizeTests: XCTestCase {
     /// 旅の一冊のページが、縮めて読む部品を使っていること（元の画像をそのまま展開する
     /// `RemoteImage` に戻さない）。画面は模型では描けないので、書いてあることを見る
     func testTripBookPagesUseTheDownsampledImage() throws {
-        let source = try String(contentsOfFile: Self.sourcePath("Features/Trips/TripBookView.swift"), encoding: .utf8)
+        let source = try AppSources.text("Sources/JourneyPhoto/Features/Trips/TripBookView.swift")
         let start = try XCTUnwrap(source.range(of: "private func pageImage"))
         let end = try XCTUnwrap(source.range(of: "private func page(", range: start.upperBound..<source.endIndex))
         let pageImage = String(source[start.lowerBound..<end.lowerBound])
@@ -117,14 +117,14 @@ final class DownsampledImageSizeTests: XCTestCase {
     /// 🔴 **行きたい場所の撮影スポットの行は、台帳の写真を表紙に敷く**（2026-10-03 owner「ピンだけで悲しい」）。
     /// 写真の無い行だけ印。画面は模型では描けないので、書いてあることを見る
     func testWishlistSpotRowShowsTheSpotPhoto() throws {
-        let source = try String(contentsOfFile: Self.sourcePath("Features/Profile/MyPageView.swift"), encoding: .utf8)
+        let source = try AppSources.text("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
         let start = try XCTUnwrap(source.range(of: "private func officialWishlistRow"))
         let end = try XCTUnwrap(source.range(of: "Spacer(minLength: 8)", range: start.upperBound..<source.endIndex))
         let row = String(source[start.lowerBound..<end.lowerBound])
         XCTAssertTrue(row.contains("row.spot?.photo"), "台帳の写真を見ていない（ピンだけになる）")
         // 縮小版 → 元の画像の切り替えは `SpotThumbImage`。見込みの縦横比を渡すと中は縮めて読む部品になる
         XCTAssertTrue(row.contains("SpotThumbImage(image: photo, assumedRatioLimit:"), "表紙を縮めて読んでいない")
-        let thumb = try String(contentsOfFile: Self.sourcePath("Features/Common/SpotThumbImage.swift"), encoding: .utf8)
+        let thumb = try AppSources.text("Sources/JourneyPhoto/Features/Common/SpotThumbImage.swift")
         XCTAssertTrue(thumb.contains("DownsampledRemoteImage(url: requestedURL, contentMode: .fill,"),
                       "見込みの縦横比を渡しても縮めて読んでいない")
         XCTAssertTrue(thumb.contains("assumedRatioLimit: assumedRatioLimit ?? 2"), "縦横比の無い写真を上限の大きさで読んでいる")
@@ -133,7 +133,7 @@ final class DownsampledImageSizeTests: XCTestCase {
     /// 撮影地の代表写真の並びが、縮めて読む部品を使っていること（元の画像をそのまま展開する
     /// `RemoteImage` に戻さない）。ページを払うと隣の絵も抱えるので、ここが一番効く
     func testSpotHeroPagerUsesTheDownsampledImage() throws {
-        let source = try String(contentsOfFile: Self.sourcePath("Features/Spots/SpotDetailView.swift"), encoding: .utf8)
+        let source = try AppSources.text("Sources/JourneyPhoto/Features/Spots/SpotDetailView.swift")
         let start = try XCTUnwrap(source.range(of: "private var heroPager"))
         let end = try XCTUnwrap(source.range(of: ".tabViewStyle(", range: start.upperBound..<source.endIndex))
         let pager = String(source[start.lowerBound..<end.lowerBound])
@@ -162,7 +162,7 @@ final class DownsampledImageSizeTests: XCTestCase {
     /// 🔴 格子の1枚が縮めて読む部品を使う（元の大きさで展開する `RemoteImage` に戻さない）。
     /// 地の色・切り抜き・自動の1回の読み直し・期限切れの署名の合図・淡い出は今までどおり
     func testPhotoFrameUsesTheDownsampledImage() throws {
-        let source = try String(contentsOfFile: Self.sourcePath("Features/Common/PhotoGrid.swift"), encoding: .utf8)
+        let source = try AppSources.text("Sources/JourneyPhoto/Features/Common/PhotoGrid.swift")
         let start = try XCTUnwrap(source.range(of: "struct PhotoFrame: View {"))
         let frame = String(source[start.lowerBound...])
         XCTAssertTrue(frame.contains("DownsampledRemoteImage(url: photo.gridImageURL, contentMode: .fill,"), "格子の1枚が縮めて読んでいない")
@@ -173,7 +173,7 @@ final class DownsampledImageSizeTests: XCTestCase {
         XCTAssertEqual(plain.numberOfMatches(in: frame, range: NSRange(frame.startIndex..., in: frame)), 0,
                        "格子の1枚に元の大きさで展開する部品が残っている")
         // 縮めて読む部品も、期限切れの署名の合図と自動の1回の読み直しを持つ
-        let image = try String(contentsOfFile: Self.sourcePath("Features/Common/DownsampledRemoteImage.swift"), encoding: .utf8)
+        let image = try AppSources.text("Sources/JourneyPhoto/Features/Common/DownsampledRemoteImage.swift")
         XCTAssertTrue(image.contains("SignedImageExpiry.report(url)"))
         XCTAssertTrue(image.contains("RemoteImageRetry.step(automaticDone: automaticRetries,"))
         XCTAssertTrue(image.contains("WebTheme.surface"))
@@ -223,7 +223,7 @@ final class DownsampledImageSizeTests: XCTestCase {
 
     /// UI の状態を URL に結び付け、キャッシュからの即時表示も必要サイズで判定する。
     func testDownsampledViewDoesNotRenderStaleStateOrUndersizedCache() throws {
-        let source = try String(contentsOfFile: Self.sourcePath("Features/Common/DownsampledRemoteImage.swift"), encoding: .utf8)
+        let source = try AppSources.text("Sources/JourneyPhoto/Features/Common/DownsampledRemoteImage.swift")
         XCTAssertTrue(source.contains("@State private var imageURL: URL?"))
         XCTAssertTrue(source.contains("imageURL == url ? image : nil"))
         XCTAssertTrue(source.contains("imageURL = nil"))
@@ -233,7 +233,7 @@ final class DownsampledImageSizeTests: XCTestCase {
 
     /// スポット画像は縮小版が失敗したときだけ元画像へ一度切り替える。
     func testSpotThumbnailDownsamplesAndKeepsFallbackGuard() throws {
-        let source = try String(contentsOfFile: Self.sourcePath("Features/Common/SpotThumbImage.swift"), encoding: .utf8)
+        let source = try AppSources.text("Sources/JourneyPhoto/Features/Common/SpotThumbImage.swift")
         XCTAssertTrue(source.contains("DownsampledRemoteImage(url: requestedURL, contentMode: .fill,"))
         XCTAssertTrue(source.contains("assumedRatioLimit: assumedRatioLimit ?? 2"))
         XCTAssertTrue(source.contains(".id(requestedURL)"))
@@ -248,11 +248,5 @@ final class DownsampledImageSizeTests: XCTestCase {
         XCTAssertFalse(fallback.failed(), "元画像の失敗で無限に切り替えない")
         var same = SpotThumbFallback(primary: first, fallback: first)
         XCTAssertFalse(same.failed(), "同じURLを二度取得しない")
-    }
-
-    private static func sourcePath(_ relative: String) -> String {
-        URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/JourneyPhoto").appendingPathComponent(relative).path
     }
 }

@@ -137,14 +137,8 @@ final class StoryCameraPolishTests: XCTestCase {
 
     // MARK: - 画面のつなぎ込み（ソースの文字）
 
-    private static var repo: URL {
-        URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-    }
-
     private func view() throws -> String {
-        try String(contentsOf: Self.repo.appendingPathComponent("Sources/JourneyPhoto/Features/Stories/StoryCameraView.swift"),
-                   encoding: .utf8)
+        try AppSources.text("Sources/JourneyPhoto/Features/Stories/StoryCameraView.swift")
     }
 
     /// ズーム: ピンチ・倍率の丸・仮想カメラ（0.5×）・流し始める前に 1×・前後の切り替えで段を作り直す

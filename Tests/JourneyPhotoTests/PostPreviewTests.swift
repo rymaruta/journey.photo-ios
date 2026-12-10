@@ -246,18 +246,13 @@ final class PostPreviewTests: XCTestCase {
 
     /// 画面の言葉に「捨てる」「撮りどき」を使わない。帯に「プレビュー」、切り替えの下の説明の1行は消した
     func testWordingAndWiring() throws {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent()
-        func source(_ path: String) throws -> String {
-            try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
-        }
-        let sheet = try source("Sources/JourneyPhoto/Features/Upload/PostPreviewSheet.swift")
-        let rules = try source("Sources/JourneyPhoto/Features/Upload/PostPreview.swift")
+        let sheet = try AppSources.text("Sources/JourneyPhoto/Features/Upload/PostPreviewSheet.swift")
+        let rules = try AppSources.text("Sources/JourneyPhoto/Features/Upload/PostPreview.swift")
         for text in [sheet, rules] {
             XCTAssertFalse(text.contains("捨て"))
             XCTAssertFalse(text.contains("撮りどき"))
         }
-        let upload = try source("Sources/JourneyPhoto/Features/Upload/UploadView.swift")
+        let upload = try AppSources.text("Sources/JourneyPhoto/Features/Upload/UploadView.swift")
         XCTAssertTrue(upload.contains("accessibilityIdentifier(\"upload.preview\")"), "帯に「プレビュー」が無い")
         XCTAssertTrue(upload.contains("PostPreviewSheet(model: model)"))
         XCTAssertFalse(upload.contains("一覧では1枚のカードにまとまり、左右に送れます（"), "切り替えの下の説明の1行が残っている")
@@ -278,7 +273,7 @@ final class PostPreviewTests: XCTestCase {
         XCTAssertTrue(sheet.contains("DownsampledRemoteImage.memory.remove(url)"))
         XCTAssertTrue(sheet.contains("guard !Task.isCancelled else { removeFiles(); return }"))
         XCTAssertTrue(sheet.contains("pinned: pinned.contains(photo.id)"), "マイページの格子にピン留めを渡していない")
-        let myPage = try source("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
+        let myPage = try AppSources.text("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
         XCTAssertTrue(myPage.contains("MyPageGridCell(photo: photo, multiple: multiple, pinned: model.isPinned(photo.id))"),
                       "マイページがプレビューと同じ格子の部品を使っていない")
     }

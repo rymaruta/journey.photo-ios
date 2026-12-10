@@ -10,17 +10,6 @@ import XCTest
 /// 「写真を追加」は真鍮・写真の上は白（灰は白の透過）・本文 12pt 以上・押せるもの 44pt・危険の色は `WebTheme.danger`。
 final class StoryV2DesignTests: XCTestCase {
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let text = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/" + path),
-                              encoding: .utf8)
-        // 注記（`//`）の中は数えない
-        return text.components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
-    }
-
     /// `func <name>` / `var <name>` から次の `func`・`var` の宣言までを切り出す（ほかの関数の同じ字に当たらないように）
     private func member(_ name: String, in text: String,
                         file: StaticString = #filePath, line: UInt = #line) -> String {
@@ -64,7 +53,7 @@ final class StoryV2DesignTests: XCTestCase {
     /// 🔴 **未見の輪は真鍮の金属の光**（owner の好み「未見の輪は真鍮」・v2 の brass-lo → hi → 真鍮 → lo）。
     /// 見た輪は白 22% の一色
     func testUnseenRingIsMetalBrass() throws {
-        let ring = try source("Features/Stories/StoryRing.swift")
+        let ring = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryRing.swift")
         let style = member("static func style(unseen: Bool)", in: ring)
         assertInOrder(["if unseen {", "WebTheme.accentMetal",
                        "AngularGradient(colors: [metal[2], metal[0], metal[1], metal[2]]",
@@ -77,7 +66,7 @@ final class StoryV2DesignTests: XCTestCase {
 
     /// ホームの輪の並びは共通の輪を使う（行の中に一色の輪を書き直さない）。名前は未読が白・既読が灰
     func testStoriesRowUsesTheSharedRing() throws {
-        let row = try source("Features/Stories/StoriesRow.swift")
+        let row = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoriesRow.swift")
         XCTAssertTrue(row.contains("StoryRing(count: count, unseen: unseen)"), "人の輪が共通の輪を通っていない")
         XCTAssertTrue(row.contains("StoryRing(count: 1, unseen: false) { myFace }"), "自分の入口が白 22% の輪でない")
         XCTAssertFalse(row.contains("Color.white.opacity(0.18)"), "v1 の既読の輪（白 18%）が残っている")
@@ -92,7 +81,7 @@ final class StoryV2DesignTests: XCTestCase {
 
     /// フォロー中の輪が無いときは、ストーリー追加の入口だけを出す。**読み終える前には出さない**
     func testEmptyRingRow() throws {
-        let row = try source("Features/Stories/StoriesRow.swift")
+        let row = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoriesRow.swift")
         XCTAssertTrue(row.contains("ordered.mine == nil && ordered.others.isEmpty && model.loaded"),
                       "読み込み前に「輪が無い」の行を出している")
         let empty = member("private var emptyRow: some View", in: row)
@@ -129,7 +118,7 @@ final class StoryV2DesignTests: XCTestCase {
 
     /// 画面が板の値を通っている（進み線・止めた形・暗幕・シートの行）
     func testViewerUsesTheMetrics() throws {
-        let viewer = try source("Features/Stories/StoryViewerView.swift")
+        let viewer = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryViewerView.swift")
         XCTAssertTrue(viewer.contains(".frame(height: StoryViewerMetrics.progressHeight)"))
         XCTAssertTrue(viewer.contains("HStack(spacing: StoryViewerMetrics.progressGap)"))
         let segment = member("private func segment(fill: Double?, isCurrent: Bool)", in: viewer)
@@ -150,7 +139,7 @@ final class StoryV2DesignTests: XCTestCase {
 
     /// 「…」のシートは誰のストーリーかを先に出す（v2 StoryViewerMenu）
     func testMenuStartsWithWhose() throws {
-        let viewer = try source("Features/Stories/StoryViewerView.swift")
+        let viewer = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryViewerView.swift")
         // 札 #596 で中身を `menuPanel` に分けた（型の境目）
         let menu = member("private func menuPanel(for story: Story)", in: viewer)
         assertInOrder(["menuHeader(for: story)", "if items.contains(.pause)", "if items.contains(.block)"],
@@ -161,7 +150,7 @@ final class StoryV2DesignTests: XCTestCase {
 
     /// 🔴 **ストーリーの反応のハートは、送る前から真鍮**（owner の好み・v2 StoryViewer）。送ったかは塗りで分ける
     func testReactionHeartIsBrass() throws {
-        let viewer = try source("Features/Stories/StoryViewerView.swift")
+        let viewer = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryViewerView.swift")
         XCTAssertTrue(viewer.contains("private static let heartColor = WebTheme.accent"))
         assertInOrder(["Image(systemName: reacted ? \"heart.fill\" : \"heart\")", ".foregroundStyle(Self.heartColor)"],
                       in: viewer, "反応のハート")
@@ -170,7 +159,7 @@ final class StoryV2DesignTests: XCTestCase {
 
     /// 返信欄（v2: ふだんは白 30% の線だけ・書いている間は暗い地）と、白い送信の丸 44
     func testReplyFieldIsOutlined() throws {
-        let viewer = try source("Features/Stories/StoryViewerView.swift")
+        let viewer = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryViewerView.swift")
         assertInOrder([".frame(minHeight: StoryViewerMetrics.replyFieldHeight)",
                        ".background(replyFocused ? Self.replyFocusedFill : Color.clear, in: Capsule())",
                        "StoryViewerMetrics.replyFieldFocusedBorder", "StoryViewerMetrics.replyFieldBorder"],
@@ -181,7 +170,7 @@ final class StoryV2DesignTests: XCTestCase {
 
     /// 自分のストーリー: 返信の件数は共通の件数バッジ（真鍮＋墨・12pt）。v1 の 10pt の字を使わない
     func testOwnFooterUsesTheCountBadge() throws {
-        let viewer = try source("Features/Stories/StoryViewerView.swift")
+        let viewer = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryViewerView.swift")
         XCTAssertTrue(viewer.contains("CountBadge(count: badge, maximum: 99)"))
         XCTAssertFalse(viewer.contains("JPFont.mono(10"), "本文の最小 12 を割る 10pt の数字が残っている")
         let circle = member("private func ownCircle(symbol: String)", in: viewer)
@@ -202,7 +191,7 @@ final class StoryV2DesignTests: XCTestCase {
 
     /// 削除の確認: 何を消すかの写真を入れ、キャンセル｜削除 の2つ並び（削除は右・危険の色）
     func testDeleteConfirmShowsTheStory() throws {
-        let viewer = try source("Features/Stories/StoryViewerView.swift")
+        let viewer = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryViewerView.swift")
         let confirm = member("private func deleteConfirm(for story: Story)", in: viewer)
         assertInOrder(["StoryPoster(story: story)", "このストーリーを削除しますか？", "HStack(spacing: 0) {",
                        "confirmButton(Labels.Common.cancel", "confirmButton(L(\"削除\", \"Delete\"), color: Self.storyDanger"],
@@ -212,13 +201,13 @@ final class StoryV2DesignTests: XCTestCase {
 
     /// 🔴 返信の一覧は札の地（surface-1）の別のファイル。閲覧画面（写真の上の字を持つ）に不透明の灰・札の地を戻さない
     func testRepliesSheetIsSeparate() throws {
-        let sheet = try source("Features/Stories/StoryRepliesSheet.swift")
+        let sheet = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryRepliesSheet.swift")
         XCTAssertTrue(sheet.contains(".background(WebTheme.card)"))
         XCTAssertTrue(sheet.contains("JPFont.cardTitle"), "見出しが明朝 22 でない")
         XCTAssertTrue(sheet.contains("UnevenRoundedRectangle(topLeadingRadius: 4"), "吹き出しの形でない")
         // 閉じるは左上（2026-11-13 owner 承認・#187。前は右上）。下の高さのシートなので、見出しの行のガラスの「閉じる」（札 #779）
         XCTAssertTrue(sheet.contains(".jpSheetHeader(closeIdentifier: \"storyReplies.close\", background: WebTheme.card)"))
-        let viewer = try source("Features/Stories/StoryViewerView.swift")
+        let viewer = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryViewerView.swift")
         XCTAssertTrue(viewer.contains("StoryRepliesSheet(items: replies.textReplies, loaded: repliesLoaded"))
         for opaque in ["WebTheme.text2", "WebTheme.text3", "WebTheme.card"] {
             XCTAssertFalse(viewer.contains(opaque), "閲覧画面が \(opaque) を使っている")
@@ -227,7 +216,7 @@ final class StoryV2DesignTests: XCTestCase {
 
     /// ハイライト: 表紙の丸の縁は白 50%、「編集」は鉛筆の印つき。**明朝は 18 未満に使わない**（板の 16 は使わない）
     func testHighlightHeader() throws {
-        let viewer = try source("Features/Stories/StoryViewerView.swift")
+        let viewer = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryViewerView.swift")
         let label = member("private func highlightLabel(", in: viewer)
         XCTAssertTrue(label.contains("StoryViewerMetrics.highlightCoverRing"))
         XCTAssertFalse(label.contains("JPFont.display("), "ハイライトの題に 18 未満の明朝を使っている")
@@ -239,12 +228,10 @@ final class StoryV2DesignTests: XCTestCase {
     // MARK: - 反応の画面（v2 StoryInsights）
 
     func testInsightsTabsAndCounts() throws {
-        let insights = try source("Features/Stories/StoryInsightsView.swift")
+        let insights = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryInsightsView.swift")
         // 2026-10-31（#426）: 閲覧者 / リアクションはマイページと同じ札の部品（真鍮の字と 2 の下線は部品が持つ）
         XCTAssertTrue(insights.contains("ProfileTabSection(tabs: Scope.allCases, selection: $scope,"), "下線のタブが共通の札でない")
-        let bar = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/JourneyPhoto/Features/Profile/ProfileTabBar.swift"), encoding: .utf8)
+        let bar = try AppSources.text("Sources/JourneyPhoto/Features/Profile/ProfileTabBar.swift")
         XCTAssertTrue(bar.contains("selected ? WebTheme.accent : WebTheme.text3"), "選んだタブが真鍮でない")
         XCTAssertTrue(bar.contains(".frame(height: JPStroke.emphasis)"), "下線が 2 でない")
         let cell = member("private func countCell(", in: insights)
@@ -260,7 +247,7 @@ final class StoryV2DesignTests: XCTestCase {
     /// 🔴 **選んだ人は真鍮の丸に墨の ★**（owner の好み「親しい友達の選んだ ★ は真鍮」）。色だけでなく形でも
     func testCloseFriendsPickMark() throws {
         XCTAssertEqual(CloseFriendsView.pickMarkSize, 28)
-        let view = try source("Features/Social/CloseFriendsView.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Social/CloseFriendsView.swift")
         let mark = member("private func pickMark(_ picked: Bool)", in: view)
         assertInOrder(["if picked {", "Circle().fill(WebTheme.accent)", "Image(systemName: \"star.fill\")",
                        ".foregroundStyle(WebTheme.accentText)", "} else {",
@@ -269,7 +256,7 @@ final class StoryV2DesignTests: XCTestCase {
         XCTAssertTrue(view.contains(".frame(minHeight: JPHeight.tallRow)"))
         // 「名前で探す」の欄は共通の部品（2026-11-10 にメッセージの「新しいメッセージ」と分け合うために出した）
         XCTAssertTrue(view.contains("PeopleSearchField(query: $query)"))
-        let field = try source("Features/Common/PeopleSearchField.swift")
+        let field = try AppSources.code("Sources/JourneyPhoto/Features/Common/PeopleSearchField.swift")
         XCTAssertTrue(field.contains(".background(WebTheme.sheet, in: RoundedRectangle(cornerRadius: JPRadius.field))"))
         XCTAssertTrue(view.contains(".accessibilityAddTraits(picked ? .isSelected : [])"), "読み上げの「選択中」が消えた")
     }
@@ -279,7 +266,7 @@ final class StoryV2DesignTests: XCTestCase {
     /// 下の「投稿」はすぐ写真の一覧。見出しの行・下の切り替えは案 B1 の模型の寸法。前の道しるべ（40 系）は引き継ぐ
     @MainActor
     func testCreateFlowHeaderAndSwitcher() async throws {
-        let parts = try source("Features/Common/LibraryPickParts.swift")
+        let parts = try AppSources.code("Sources/JourneyPhoto/Features/Common/LibraryPickParts.swift")
         let headerStart = try XCTUnwrap(parts.range(of: "struct LibraryPickHeader: View {"))
         let header = String(parts[headerStart.lowerBound...].prefix(4000))
         XCTAssertTrue(header.contains(".font(.headline)"), "題が SF 600 17 でない")
@@ -297,7 +284,7 @@ final class StoryV2DesignTests: XCTestCase {
         XCTAssertEqual(CreateFlowRules.segmentIdentifier(.post), "post.choice.photo")
         XCTAssertEqual(CreateFlowRules.segmentIdentifier(.story), "post.choice.story")
         // 2026-10-17 判断（owner）: 構図を重ねて撮るは全員無料。PRO の合図は出さない。構図の印は真鍮（黒い札の上）
-        let grid = try source("Features/Common/LibraryGrid.swift")
+        let grid = try AppSources.code("Sources/JourneyPhoto/Features/Common/LibraryGrid.swift")
         XCTAssertFalse(grid.contains("\"PRO\""), "一覧に PRO の合図が出ている")
         let cellStart = try XCTUnwrap(grid.range(of: "private func compositionCell("))
         let cell = String(grid[cellStart.lowerBound...].prefix(1200))
@@ -314,7 +301,7 @@ final class StoryV2DesignTests: XCTestCase {
         XCTAssertEqual(SongPickerView.rowHeight, 68)
         XCTAssertEqual(SongPickerView.artworkSize, 48)
         XCTAssertGreaterThanOrEqual(SongPickerView.artworkSize, WebTheme.minTapTarget, "試し聴きの口が 44 より小さい")
-        let picker = try source("Features/Upload/SongPickerView.swift")
+        let picker = try AppSources.code("Sources/JourneyPhoto/Features/Upload/SongPickerView.swift")
         let row = member("private func row(_ song: Photo.Song)", in: picker)
         assertInOrder(["player.toggle(song.previewURL, song: song, origin: .songPicker)",
                        "playing ? \"stop.fill\" : \"play.fill\"",
@@ -322,7 +309,7 @@ final class StoryV2DesignTests: XCTestCase {
                        "playing ? WebTheme.accentBackground : Color.clear",
                        ".frame(minWidth: WebTheme.minTapTarget, minHeight: WebTheme.minTapTarget)"],
                       in: row, "曲の行")
-        let bar = try source("Features/Common/MiniPlayerBar.swift")
+        let bar = try AppSources.code("Sources/JourneyPhoto/Features/Common/MiniPlayerBar.swift")
         XCTAssertTrue(bar.contains("inSongPicker ? MiniPlayerBar.pickerBarHeight : nil"), "曲選びの中の帯が v2 の形でない")
     }
 
@@ -333,7 +320,7 @@ final class StoryV2DesignTests: XCTestCase {
         XCTAssertEqual(UploadStripLayout.thumbHeight, 104)
         XCTAssertEqual(UploadStripLayout.spacing, 8)
         XCTAssertGreaterThanOrEqual(UploadStripLayout.numberSize, 22)
-        let upload = try source("Features/Upload/UploadView.swift")
+        let upload = try AppSources.code("Sources/JourneyPhoto/Features/Upload/UploadView.swift")
         // 🔴 「写真を追加」は真鍮の点線と字（黒地の上・owner の好み）
         let add = member("private var addTile: some View", in: upload)
         assertInOrder([".foregroundStyle(WebTheme.accent)",
@@ -356,7 +343,7 @@ final class StoryV2DesignTests: XCTestCase {
     func testComposeGuideControls() throws {
         XCTAssertEqual(ComposeGuideView.shutterSize, 76)
         XCTAssertGreaterThanOrEqual(ComposeGuideView.segmentInner + 6, WebTheme.minTapTarget)
-        let view = try source("Features/Spots/ComposeGuideView.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Spots/ComposeGuideView.swift")
         let post = member("private var postButton: some View", in: view)
         assertInOrder(["lastShotThumb", ".foregroundStyle(WebTheme.accent)", ".frame(minHeight: WebTheme.minTapTarget)",
                        "Capsule().strokeBorder(WebTheme.accent, lineWidth: 1.5)", "composeGuide.post"],
@@ -375,7 +362,7 @@ final class StoryV2DesignTests: XCTestCase {
     /// 札の高さは板の 60 から 72 に（2026-10-17 owner: 右に作例写真 64 を置くため・`CompositionRowPhotoTests`）
     func testCompositionSheetRows() throws {
         XCTAssertEqual(CompositionPicker.rowHeight, 72)
-        let picker = try source("Features/Spots/CompositionPicker.swift")
+        let picker = try AppSources.code("Sources/JourneyPhoto/Features/Spots/CompositionPicker.swift")
         let card = member("private func card(_ kind: CompositionKind?)", in: picker)
         assertInOrder(["Image(systemName: \"checkmark\")", "WebTheme.accent",
                        "isSelected ? WebTheme.accent : WebTheme.hairline",
@@ -390,17 +377,17 @@ final class StoryV2DesignTests: XCTestCase {
     /// 🔴 ひとことは作る画面と見る画面で同じ 30（v1 は 32 と 30 でずれていた）
     func testComposerCaptionMatchesViewer() throws {
         XCTAssertEqual(StoryComposerView.captionSize, 30)
-        let viewer = try source("Features/Stories/StoryViewerView.swift")
+        let viewer = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryViewerView.swift")
         XCTAssertEqual(StoryViewerMetrics.captionSize, StoryComposerView.captionSize)
         XCTAssertTrue(viewer.contains("JPFont.display(highlight == nil ? StoryViewerMetrics.captionSize"))
-        let composer = try source("Features/Stories/StoryComposerView.swift")
+        let composer = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
         XCTAssertTrue(composer.contains("JPFont.display(Self.captionSize, relativeTo: .largeTitle)"))
         XCTAssertFalse(composer.contains("JPFont.display(32"))
     }
 
     /// 主ボタンは写真のある画面の決まり（白・50）、並ぶ線のボタンも 50（跳ねない）
     func testComposerButtons() throws {
-        let composer = try source("Features/Stories/StoryComposerView.swift")
+        let composer = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
         XCTAssertEqual(composer.components(separatedBy: ".jpPillButton(.main(onPhoto: true))").count - 1, 2,
                        "「次へ」「シェアする」が主ボタンの決まりを通っていない")
         XCTAssertTrue(composer.contains(".jpPillButton(.outline, height: JPHeight.primaryButton)"))
@@ -410,7 +397,7 @@ final class StoryV2DesignTests: XCTestCase {
 
     /// 「誰に見せる？」は共通の札と入切の行（写しを作らない）。主ボタンは写真の無い画面の真鍮
     func testAudienceSheetUsesSharedParts() throws {
-        let sheet = try source("Features/Stories/StoryAudienceSheet.swift")
+        let sheet = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryAudienceSheet.swift")
         assertInOrder(["JPCard {", "JPToggleRow(title: L(\"返信を受け取る\"", "JPCardDivider()",
                        "JPToggleRow(title: L(\"24時間後も自分用に残す\""], in: sheet, "入切の札")
         XCTAssertTrue(sheet.contains(".jpPillButton(.main(onPhoto: false))"))
@@ -420,7 +407,7 @@ final class StoryV2DesignTests: XCTestCase {
     func testTextTypingSwatches() throws {
         XCTAssertEqual(StoryTextTypingView.swatchSize, 30)
         XCTAssertEqual(StoryTextTypingView.chipHeight, 32)
-        let typing = try source("Features/Stories/StoryTextTypingView.swift")
+        let typing = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryTextTypingView.swift")
         XCTAssertTrue(typing.contains(".background(Color.white.opacity(Self.chipFill), in: Capsule())"))
         // 消すは危険の色（系統の赤にしない）
         XCTAssertTrue(typing.contains(".foregroundStyle(WebTheme.danger)"))
@@ -429,7 +416,7 @@ final class StoryV2DesignTests: XCTestCase {
 
     /// 板 v2 `StoryComposerText` の上の段: 「キャンセル／文字とスタンプ／完了」（17pt・白）。揃えはキャンセルの右に残す
     func testTextTypingTopBar() throws {
-        let typing = try source("Features/Stories/StoryTextTypingView.swift")
+        let typing = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryTextTypingView.swift")
         let bar = member("private var topBar: some View", in: typing)
         assertInOrder(["L(\"文字とスタンプ\", \"Text & stickers\")",
                        "barButton(L(\"キャンセル\", \"Cancel\"), weight: .regular, action: onCancel)",
@@ -439,7 +426,7 @@ final class StoryV2DesignTests: XCTestCase {
         // 写真の上の白い帯のボタン（v1 の「完了」）は残さない
         XCTAssertFalse(bar.contains("accentBackground"), "完了が白い帯のまま")
         // 呼ぶ側がキャンセルを通す（打つ前に戻す）
-        let composer = try source("Features/Stories/StoryComposerView.swift")
+        let composer = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
         XCTAssertTrue(composer.contains("onCancel: { cancelTyping() }"))
         let cancel = member("private func cancelTyping()", in: composer)
         assertInOrder(["StoryTextEditing.cancel(shots[i].overlays, id: id, original: typingOriginal)",
@@ -452,7 +439,7 @@ final class StoryV2DesignTests: XCTestCase {
 
     /// 大きさのつまみは右に、上に「大」・下に「小」（12pt）
     func testTextTypingSizeSliderOnTheRight() throws {
-        let typing = try source("Features/Stories/StoryTextTypingView.swift")
+        let typing = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryTextTypingView.swift")
         assertInOrder(["sizeSlider", ".frame(maxWidth: .infinity, alignment: .trailing)"], in: typing, "右のつまみ")
         XCTAssertFalse(typing.contains("sizeSlider\n                        .frame(maxWidth: .infinity, alignment: .leading)"))
         let slider = member("private var sizeSlider: some View", in: typing)
@@ -464,7 +451,7 @@ final class StoryV2DesignTests: XCTestCase {
 
     /// 置いた直後の案内: 置いたときだけ・端末に1回（印を付けてから出す）・押せば消える・12pt 以上
     func testPlaceHintInComposer() throws {
-        let composer = try source("Features/Stories/StoryComposerView.swift")
+        let composer = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
         let finish = member("private func finishTyping(", in: composer)
         assertInOrder(["let placed = shots[i].overlays.contains { $0.id == id }",
                        "if showsHint, StoryTextEditing.shouldShowPlaceHint(placed: placed) {",
@@ -482,7 +469,7 @@ final class StoryV2DesignTests: XCTestCase {
         XCTAssertEqual(RaisedTile.hex, 0x1A1A1C)
         for path in ["Features/Common/LibraryGrid.swift", "Features/Common/MiniPlayerBar.swift",
                      "Features/Stories/StoryRepliesSheet.swift"] {
-            let text = try source(path)
+            let text = try AppSources.code("Sources/JourneyPhoto/" + path)
             XCTAssertTrue(text.contains("RaisedTile.fill"), "\(path) が共通の面を使っていない")
             XCTAssertFalse(text.contains("0x1A / 255.0, green: 0x1A / 255.0, blue: 0x1C"), "\(path) に同じ色の写しがある")
         }
@@ -496,7 +483,7 @@ final class StoryV2DesignTests: XCTestCase {
                      "Features/Upload/UploadView.swift", "Features/Upload/SongPickerView.swift",
                      "Features/Spots/ComposeGuideView.swift", "Features/Spots/CompositionPicker.swift",
                      "Features/Social/CloseFriendsView.swift"] {
-            let text = try source(path)
+            let text = try AppSources.code("Sources/JourneyPhoto/" + path)
             XCTAssertFalse(text.contains("Color.red") || text.contains(".foregroundStyle(.red)"), "\(path) に系統の赤")
         }
     }

@@ -13,16 +13,13 @@ import XCTest
 final class SaveWordingTests: XCTestCase {
 
     private func uiStrings(matching pattern: String) throws -> [String] {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("Sources/JourneyPhoto")
-        let files = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil)!
-            .compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" }
+        let files = try AppSources.swiftFiles()
         var bad: [String] = []
         for file in files {
-            let lines = try String(contentsOf: file, encoding: .utf8).components(separatedBy: "\n")
+            let lines = file.text.components(separatedBy: "\n")
             for (i, line) in lines.enumerated()
             where line.range(of: #"L\("[^"]*("# + pattern + ")", options: .regularExpression) != nil {
-                bad.append("\(file.lastPathComponent):\(i + 1)")
+                bad.append("\(file.name):\(i + 1)")
             }
         }
         return bad.sorted()

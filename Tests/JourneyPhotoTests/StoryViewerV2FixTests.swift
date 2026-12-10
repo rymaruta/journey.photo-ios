@@ -9,18 +9,7 @@ import XCTest
 /// 読めなかった写真の扱い・反応の画面へ渡す一覧）は関数をそのまま試す。
 final class StoryViewerV2FixTests: XCTestCase {
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let text = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/" + path),
-                              encoding: .utf8)
-        // 注記（`//`）の中は数えない
-        return text.components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
-    }
-
-    private func viewer() throws -> String { try source("Features/Stories/StoryViewerView.swift") }
+    private func viewer() throws -> String { try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryViewerView.swift") }
 
     /// `name` から次の宣言までを切り出す（ほかの関数の同じ字に当たらないように）
     private func member(_ name: String, in text: String,
@@ -53,7 +42,7 @@ final class StoryViewerV2FixTests: XCTestCase {
     /// 🔴 動画は層（`AVPlayerLayer`）を**切って埋める**敷き方で出す。`VideoPlayer` は縦横比のまま収めて黒い帯が出た
     func testVideoFillsTheFrame() throws {
         XCTAssertEqual(StoryVideoSurface.gravity, .resizeAspectFill)
-        let media = try source("Features/Stories/StoryMedia.swift")
+        let media = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryMedia.swift")
         XCTAssertFalse(media.contains("VideoPlayer(player:"), "縦横比のまま収める VideoPlayer が残っている")
         XCTAssertTrue(media.contains("StoryVideoSurface(player: player)"))
         // 型の中の `func` で切れないよう、型の宣言から先で順を見る
@@ -170,7 +159,7 @@ final class StoryViewerV2FixTests: XCTestCase {
                       in: header, "シートの先頭の名前")
         let pill = member("private var pausedPill: some View", in: text)
         assertInOrder(["StoryPlayback.pausedNote(", ".jpSystemFont(StoryViewerMetrics.smallTextSize)"], in: pill, "札の字")
-        let font = try source("Core/Design/JPFont.swift")
+        let font = try AppSources.code("Sources/JourneyPhoto/Core/Design/JPFont.swift")
         let scaled = String(font[(font.range(of: "struct JPScaledSystemFont: ViewModifier")?.lowerBound ?? font.endIndex)...])
         assertInOrder(["@ScaledMetric private var size: CGFloat", "ScaledMetric(wrappedValue: size, relativeTo: style)",
                        "content.font(.system(size: size, weight: weight))"], in: scaled, "伸び縮みする字")
@@ -298,7 +287,7 @@ final class StoryViewerV2FixTests: XCTestCase {
         XCTAssertGreaterThan(StoryVideoPreloader.bufferSeconds, 0)
         XCTAssertLessThanOrEqual(StoryVideoPreloader.bufferSeconds, 5, "先に読む長さが長すぎる")
 
-        let media = try source("Features/Stories/StoryMedia.swift")
+        let media = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryMedia.swift")
         XCTAssertTrue(media.contains("StoryVideoPreloader.shared.take(url) ?? AVPlayer(url: url)"))
         let text = try viewer()
         let prefetch = member("private func prefetchNext()", in: text)
@@ -324,7 +313,7 @@ final class StoryViewerV2FixTests: XCTestCase {
         let text = try viewer()
         assertInOrder(["StoryInsightsView(story: story,", "seed: StoryInsightsView.Seed.from(viewers: viewers, viewersLoaded: viewersLoaded",
                        "replies: replies, repliesLoaded: repliesLoaded)"], in: text, "反応の画面を開く")
-        let insights = try source("Features/Stories/StoryInsightsView.swift")
+        let insights = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryInsightsView.swift")
         assertInOrder([".task {", "if skipsFirstLoad {", "skipsFirstLoad = false", "return", "await load()"],
                       in: insights, "最初の読み込み")
     }

@@ -8,12 +8,6 @@ import XCTest
 /// 親の状態が1つ変わるたびに body が評価し直されていた
 final class TabRedrawTests: XCTestCase {
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
-    }
-
     /// 閉じた処理が新しくなっただけなら「同じ」。未読の数・受信箱の未読が変われば「違う」
     @MainActor
     func testSearchViewComparesOnlyWhatItDraws() async {
@@ -44,7 +38,7 @@ final class TabRedrawTests: XCTestCase {
              ["var unread: Int = 0", "var onOpenNotifications: () -> Void = {}", "var messagesUnread = false",
               "var onPost: () -> Void = {}"]),
         ] {
-            let file = try source(path)
+            let file = try AppSources.text(path)
             guard let range = file.range(of: head) else { return XCTFail("\(head) が無い") }
             let body = file[range.upperBound...].components(separatedBy: "\n}\n").first ?? ""
             let passed = body.components(separatedBy: "\n").filter { line in
@@ -57,7 +51,7 @@ final class TabRedrawTests: XCTestCase {
 
     /// `RootView` が探すと地図を `.equatable()` で包んでいる（包まないと `==` は使われない）
     func testRootViewWrapsTabsInEquatable() throws {
-        let root = try source("Sources/JourneyPhoto/App/RootView.swift")
+        let root = try AppSources.text("Sources/JourneyPhoto/App/RootView.swift")
         for call in ["SearchView(unread: unread", "PhotoMapView(unread: unread"] {
             guard let range = root.range(of: call) else { return XCTFail("RootView に \(call) が無い") }
             let after = root[range.upperBound...].prefix(400)
@@ -67,7 +61,7 @@ final class TabRedrawTests: XCTestCase {
     /// 🔴 ホームの上端の見張り（UI テストのときだけ）は、送るたびにホームの body を評価し直させない（Mac run 1779:
     /// `chg.GalleryView.__feedProbeTop` 270 回・マス 5,521 回）。上端はホームが見張らない入れ物に書き、見えない要素だけが見張る
     func testFeedTopProbeDoesNotRedrawHome() throws {
-        let home = try source("Sources/JourneyPhoto/Features/Gallery/GalleryView.swift")
+        let home = try AppSources.text("Sources/JourneyPhoto/Features/Gallery/GalleryView.swift")
         XCTAssertFalse(home.contains("@State private var feedProbeTop: CGFloat"), "上端をホームの @State に持っている（送るたびにホームを描き直す）")
         XCTAssertTrue(home.contains("@State private var feedProbeTop = FeedTopValue()"))
         XCTAssertFalse(home.contains("@StateObject private var feedProbeTop"), "@StateObject にするとホームが見張ってしまう")

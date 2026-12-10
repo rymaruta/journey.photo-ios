@@ -26,9 +26,7 @@ final class PushPrimerTests: XCTestCase {
     /// 🔴 知らない状態（今後の iOS で増えたもの）は「断られた」にせず、読めない扱い（何も案内しない・2026-10-11）。
     /// Linux の模型の `UNAuthorizationStatus` には知らない値を作れないので、書いてあることを見る
     func testUnknownStatusIsNotTreatedAsDenied() async throws {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("Sources/JourneyPhoto")
-        let text = try String(contentsOf: root.appendingPathComponent("Core/Push/PushPermission.swift"), encoding: .utf8)
+        let text = try AppSources.text("Sources/JourneyPhoto/Core/Push/PushPermission.swift")
         XCTAssertTrue(text.contains("@unknown default: self = .unknown"), "知らない状態を読めない扱いにしていない")
         XCTAssertFalse(text.contains("@unknown default: self = .denied"), "知らない状態を「断られた」にしている")
         // 読めない扱いなら、行の案内も説明も出さない
@@ -191,12 +189,6 @@ final class PushPrimerTests: XCTestCase {
 
     // MARK: - 初めてのフォロー・コメント・メッセージのあと（2026-11-15 札 #618 案2）
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("Sources/JourneyPhoto")
-        return try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
-    }
-
     /// 🔴 投稿しない人にも聞く。ただし**端末で1回だけ**（投稿の場面と同じ印）。評価のお願いの待ちには触らない
     func testReachOutAsksOnceSharingTheSameMark() async {
         let store = PushPrimerStore(defaults: defaults, isPreview: { false })
@@ -261,15 +253,15 @@ final class PushPrimerTests: XCTestCase {
 
     /// 合図はフォロー・コメント・メッセージ（DM と旅の仲間）の送る口が、**送れたあとに**出す
     func testReachOutIsSignalledAfterSending() async throws {
-        let social = try source("Services/SocialService.swift")
+        let social = try AppSources.text("Sources/JourneyPhoto/Services/SocialService.swift")
         XCTAssertTrue(social.contains("if result.following { PushPrimerStore.reachedOut() }"), "フォローで合図していない")
         let comment = try XCTUnwrap(social.range(of: "func postComment("))
         let follow = try XCTUnwrap(social.range(of: "func follow(userId:"))
         XCTAssertTrue(social[comment.upperBound..<follow.lowerBound].contains("PushPrimerStore.reachedOut()"),
                       "コメントで合図していない")
-        XCTAssertTrue(try source("Services/DMService.swift").contains("PushPrimerStore.reachedOut()"), "メッセージで合図していない")
-        XCTAssertTrue(try source("Services/TripShareService.swift").contains("PushPrimerStore.reachedOut()"))
-        let root = try source("App/RootView.swift")
+        XCTAssertTrue(try AppSources.text("Sources/JourneyPhoto/Services/DMService.swift").contains("PushPrimerStore.reachedOut()"), "メッセージで合図していない")
+        XCTAssertTrue(try AppSources.text("Sources/JourneyPhoto/Services/TripShareService.swift").contains("PushPrimerStore.reachedOut()"))
+        let root = try AppSources.text("Sources/JourneyPhoto/App/RootView.swift")
         XCTAssertTrue(root.contains(".onChange(of: pushPrimer.reachOutRequests) { _, _ in offerReachOutPrimerWhenIdle() }"))
         XCTAssertTrue(root.contains("PostModalGate.reachOutPrimerMayShow(postModalSnapshot())"))
     }

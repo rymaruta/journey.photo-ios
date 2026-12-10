@@ -10,9 +10,7 @@ import XCTest
 final class TabSwitchUnifyTests: XCTestCase {
 
     private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto").appendingPathComponent(path),
+        return try String(contentsOf: AppSources.repoRoot.appendingPathComponent("Sources/JourneyPhoto").appendingPathComponent(path),
                           encoding: .utf8)
     }
 
@@ -58,15 +56,12 @@ final class TabSwitchUnifyTests: XCTestCase {
         }
         // 自前の下線の札が新しく生えていないか（前に除いていたキャンピングカーの部屋は 2026-11-23 に消した・札 #709）
         let allowed: Set<String> = []
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("Sources/JourneyPhoto")
-        let files = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil)?
-            .compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" } ?? []
+        let files = try AppSources.swiftFiles()
         XCTAssertFalse(files.isEmpty)
-        for file in files where !allowed.contains(file.lastPathComponent) {
-            let text = try String(contentsOf: file, encoding: .utf8)
+        for file in files where !allowed.contains(file.name) {
+            let text = file.text
             for pattern in ["fill(selected ? WebTheme.accent : Color.clear)", "fill(on ? WebTheme.accent : Color.clear)"] {
-                XCTAssertFalse(text.contains(pattern), "\(file.lastPathComponent) に自前の下線の札がある（`ProfileTabBar` を使う）")
+                XCTAssertFalse(text.contains(pattern), "\(file.name) に自前の下線の札がある（`ProfileTabBar` を使う）")
             }
         }
     }

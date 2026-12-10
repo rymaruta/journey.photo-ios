@@ -23,12 +23,6 @@ final class HomeTopCardSeasonMemoTests: XCTestCase {
         return try JSONDecoder.api.decode(OfficialSpot.self, from: Data("{\(fields.joined(separator: ","))}".utf8))
     }
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
-    }
-
     private func index() throws -> [OfficialSpot] {
         var spots: [OfficialSpot] = []
         for i in 0..<60 {
@@ -131,7 +125,7 @@ final class HomeTopCardSeasonMemoTests: XCTestCase {
 
     /// 🔴 札の画面が控えを使う（外すと body のたびに索引の全件を走査する）
     func testHomeTopCardViewUsesTheSeasonMemo() throws {
-        let view = try source("Sources/JourneyPhoto/Features/Gallery/HomeTopCardView.swift")
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Gallery/HomeTopCardView.swift")
         XCTAssertTrue(view.contains("memo.seasonCards(.init(today: $0, spotsRevision: spotsRevision, wishlist: wishedKeys, quiz: quiz), spots: spots)"),
                       "索引から決まる2枚を控えから出していない")
         XCTAssertTrue(view.contains("seasonCards: seasonCards)"), "控えた2枚を札の並びに渡していない")

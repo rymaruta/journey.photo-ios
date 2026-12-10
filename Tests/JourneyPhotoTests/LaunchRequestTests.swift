@@ -334,10 +334,8 @@ final class APIClientThrottleRetryTests: XCTestCase {
 
     /// 本番の配線は書く枠も共通のものを渡す
     func testProductionWiringUsesTheSharedWriteLimiter() throws {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent()
         for path in ["Sources/JourneyPhoto/App/AppEnvironment.swift", "Sources/JourneyPhoto/Core/Networking/PreviewBackend.swift"] {
-            let source = try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
+            let source = try AppSources.text(path)
             XCTAssertTrue(source.contains("writeLimiter: RequestLimiter.sharedWrites"), "\(path) が共通の書く枠を使っていない")
         }
     }
@@ -366,10 +364,8 @@ final class APIClientThrottleRetryTests: XCTestCase {
 
     /// 本番の配線(`AppEnvironment`・`APIClient.app()`)は共通の絞りを渡す。外すと画面ごとの実体が別枠になる
     func testProductionWiringUsesTheSharedLimiter() throws {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent()
         for path in ["Sources/JourneyPhoto/App/AppEnvironment.swift", "Sources/JourneyPhoto/Core/Networking/PreviewBackend.swift"] {
-            let source = try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
+            let source = try AppSources.text(path)
             XCTAssertTrue(source.contains("limiter: RequestLimiter.shared"), "\(path) が共通の絞りを使っていない")
         }
     }

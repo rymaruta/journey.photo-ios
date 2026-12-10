@@ -22,15 +22,13 @@ final class ToastPlacementTests: XCTestCase {
 
     /// 地図の札が出ている間だけ上端を置き、消えたら外す。知らせはその値で高さを決める
     func testMapCardAndRootAreWired() throws {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/JourneyPhoto")
-        let map = try String(contentsOf: root.appendingPathComponent("Features/Map/PhotoMapView.swift"), encoding: .utf8)
+        let map = try AppSources.text("Sources/JourneyPhoto/Features/Map/PhotoMapView.swift")
         let card = try XCTUnwrap(map.range(of: "private func officialCard("))
         let end = try XCTUnwrap(map.range(of: ".accessibilityIdentifier(\"map.officialCard\")", range: card.upperBound..<map.endIndex))
         let body = map[card.upperBound..<end.lowerBound]
         XCTAssertTrue(body.contains("toasts.keepClearAbove = top"), "地図の札が知らせに上端を渡していない")
         XCTAssertTrue(body.contains(".onDisappear { toasts.keepClearAbove = nil }"), "札が消えても知らせが上に残る")
-        let rootView = try String(contentsOf: root.appendingPathComponent("App/RootView.swift"), encoding: .utf8)
+        let rootView = try AppSources.text("Sources/JourneyPhoto/App/RootView.swift")
         XCTAssertTrue(rootView.contains("ToastPlacement.bottomPadding(containerMaxY:"), "知らせが覆ってはいけない所を見ていない")
         XCTAssertFalse(rootView.contains("ToastOverlay().padding(.bottom, 116)"))
     }

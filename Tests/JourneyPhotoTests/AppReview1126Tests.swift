@@ -15,20 +15,6 @@ import XCTest
 @MainActor
 final class AppReview1126Tests: XCTestCase {
 
-    private var root: URL {
-        URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-    }
-
-    /// 注記（`//`）を除いたソース
-    private func source(_ path: String) throws -> String {
-        let text = try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
-        return text.components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
-    }
-
-    private func app(_ path: String) throws -> String { try source("Sources/JourneyPhoto/" + path) }
-
     /// `from` から `to` までの切り出し
     private func slice(_ text: String, from: String, to: String) throws -> String {
         let start = try XCTUnwrap(text.range(of: from), "\(from) が無い")
@@ -40,7 +26,7 @@ final class AppReview1126Tests: XCTestCase {
 
     func testPassIntroOnlyContinues() throws {
         XCTAssertEqual(PassPrivacyText.introProceed, "続ける")
-        let view = try app("Features/Pass/PassSettingsView.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassSettingsView.swift")
         let sheet = try slice(view, from: "struct PassIntroSheet: View {", to: "private func point(")
         XCTAssertTrue(sheet.contains("Text(PassPrivacyText.introProceed)"))
         XCTAssertTrue(sheet.contains(".accessibilityIdentifier(\"pass.intro.confirm\")"))
@@ -60,9 +46,9 @@ final class AppReview1126Tests: XCTestCase {
         XCTAssertTrue(PassPrivacyText.backgroundUse.en.contains("even when the app is closed"))
         XCTAssertTrue(PassPrivacyText.introPoints.map(\.text).contains(L(PassPrivacyText.backgroundUse.ja,
                                                                          PassPrivacyText.backgroundUse.en)))
-        let ja = try source("Sources/JourneyPhoto/Resources/ja.lproj/InfoPlist.strings")
-        let en = try source("Sources/JourneyPhoto/Resources/en.lproj/InfoPlist.strings")
-        let yml = try source("project.yml")
+        let ja = try AppSources.code("Sources/JourneyPhoto/Resources/ja.lproj/InfoPlist.strings")
+        let en = try AppSources.code("Sources/JourneyPhoto/Resources/en.lproj/InfoPlist.strings")
+        let yml = try AppSources.code("project.yml")
         let jaLine = try XCTUnwrap(ja.components(separatedBy: "\n").first { $0.hasPrefix("\"NSBluetoothAlwaysUsageDescription\"") })
         let enLine = try XCTUnwrap(en.components(separatedBy: "\n").first { $0.hasPrefix("\"NSBluetoothAlwaysUsageDescription\"") })
         let ymlLine = try XCTUnwrap(yml.components(separatedBy: "\n").first { $0.contains("NSBluetoothAlwaysUsageDescription:") })
@@ -116,7 +102,7 @@ final class AppReview1126Tests: XCTestCase {
 
     /// 曲が出る所にリンクを置く（選ぶ画面の再生バー、写真の曲の行、マイページの BGM、ストーリーの見出し）
     func testAppleMusicLinkIsWired() throws {
-        let link = try app("Features/Common/AppleMusicLink.swift")
+        let link = try AppSources.code("Sources/JourneyPhoto/Features/Common/AppleMusicLink.swift")
         XCTAssertTrue(link.contains("SongPickerText.appleMusicURL(for: song)"))
         XCTAssertTrue(link.contains("openURL(url)"))
         XCTAssertTrue(link.contains(".frame(minWidth: WebTheme.minTapTarget)"), "リンクの当たりが 44pt に満たない")
@@ -135,17 +121,17 @@ final class AppReview1126Tests: XCTestCase {
         // 黒い地の上は真鍮、写真の上は白
         XCTAssertTrue(link.contains("ground == .photo ? WebTheme.foreground : WebTheme.accent"))
 
-        XCTAssertTrue(try app("Features/Common/MiniPlayerBar.swift")
+        XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/Features/Common/MiniPlayerBar.swift")
             .contains("AppleMusicLink(song: song, ground: inSongPicker ? .dark : .photo, compact: true)"))
-        XCTAssertTrue(try app("Features/Common/SongRow.swift").contains("AppleMusicLink(song: song)"))
+        XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/Features/Common/SongRow.swift").contains("AppleMusicLink(song: song)"))
         // マイページの BGM は見出しの中の曲の行（高さ 44、曲名と歌手名の2段・2026-12-10）。
         // リンクは行の右（大きな文字では曲の下）に、どちらの形でも残す
-        let myPage = try slice(try app("Features/Profile/MyPageView.swift"), from: "private func bgmLine(", to: "private var highlightsRow")
+        let myPage = try slice(try AppSources.code("Sources/JourneyPhoto/Features/Profile/MyPageView.swift"), from: "private func bgmLine(", to: "private var highlightsRow")
         XCTAssertTrue(myPage.contains("ProfileBgmLine(song: song)"))
-        let bgm = try app("Features/Profile/ProfileBgmLine.swift")
+        let bgm = try AppSources.code("Sources/JourneyPhoto/Features/Profile/ProfileBgmLine.swift")
         XCTAssertEqual(bgm.components(separatedBy: "AppleMusicLink(song: song)").count - 1, 2,
                        "マイページの BGM の行の横か下に Apple Music のリンクが無い")
-        let viewer = try app("Features/Stories/StoryViewerView.swift")
+        let viewer = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryViewerView.swift")
         let header = try slice(viewer, from: "private func header(for story: Story)", to: "private func highlightLabel(")
         XCTAssertTrue(header.contains("AppleMusicLink(song: song, ground: .photo, compact: true)"), "ストーリーの曲にリンクが無い")
     }
@@ -239,22 +225,22 @@ final class AppReview1126Tests: XCTestCase {
     }
 
     func testReportIsWiredIntoTheAnswers() throws {
-        let thread = try app("Features/Search/AskThreadView.swift")
+        let thread = try AppSources.code("Sources/JourneyPhoto/Features/Search/AskThreadView.swift")
         XCTAssertTrue(thread.contains(".aiAnswerReport($reportTarget)"))
         XCTAssertTrue(thread.contains("if reports.isHidden(exchange.id) {\n                AIAnswerHiddenLine()"), "報告した答えを隠していない")
         XCTAssertTrue(thread.contains("if AIAnswerReport.offersReport(a) {\n                    AIAnswerReportButton {"))
         XCTAssertTrue(thread.contains("id: exchange.id, source: .ask, question: exchange.question,"))
 
-        let card = try app("Features/Trips/AI/TripAICard.swift")
+        let card = try AppSources.code("Sources/JourneyPhoto/Features/Trips/AI/TripAICard.swift")
         XCTAssertTrue(card.contains("Button(action: report) { Label(AIAnswerReport.action, systemImage: \"flag\") }"))
         XCTAssertTrue(card.contains(".accessibilityIdentifier(\"tripAI.menu\")"), "開いた札に「…」が無い")
         XCTAssertTrue(card.contains(".contextMenu {"), "畳んだ札から報告できない")
-        let detail = try app("Features/Trips/TripPlanDetailView.swift")
+        let detail = try AppSources.code("Sources/JourneyPhoto/Features/Trips/TripPlanDetailView.swift")
         XCTAssertTrue(detail.contains(".aiAnswerReport($aiReportTarget)"))
         XCTAssertTrue(detail.contains("if hidden { AIAnswerHiddenLine() }"))
         XCTAssertTrue(detail.contains("question: nil, answer: note.reason)"), "旅行プランの報告に AI の理由のほかを送っている")
 
-        let flow = try app("Features/Common/AIAnswerReportFlow.swift")
+        let flow = try AppSources.code("Sources/JourneyPhoto/Features/Common/AIAnswerReportFlow.swift")
         XCTAssertTrue(flow.contains("reports.hide(target.id)"), "報告した答えをその場で隠していない")
         XCTAssertTrue(flow.contains("try await service.send(draft, photo: photo, signedIn: signedIn)"), "意見の口で送っていない")
         XCTAssertTrue(flow.contains("try? outbox.save(draft, photo: nil)"), "圏外のとき報告が消える")
@@ -274,12 +260,12 @@ final class AppReview1126Tests: XCTestCase {
     // MARK: - 3.1.2 と 2.1 Pro の約束
 
     func testPaywallDoesNotPromiseToolChapters() throws {
-        let paywall = try app("Features/Pro/PaywallView.swift")
+        let paywall = try AppSources.code("Sources/JourneyPhoto/Features/Pro/PaywallView.swift")
         XCTAssertFalse(paywall.contains("道具を使い込んだ"), "配る仕組みの無い章を課金の画面で約束している")
         XCTAssertFalse(paywall.contains("chapters for using the tools"))
         XCTAssertFalse(paywall.contains("2 months free"), "英語の「2 months free」は無料の試用と読まれる")
         XCTAssertTrue(paywall.contains("L(\"2か月ぶんお得\", \"Save 2 months\")"))
-        let chapters = try app("Features/Profile/ProChapters.swift")
+        let chapters = try AppSources.code("Sources/JourneyPhoto/Features/Profile/ProChapters.swift")
         XCTAssertFalse(chapters.contains("これから配ります"), "「これから配ります」がアプリに出る")
         XCTAssertFalse(chapters.contains("Coming later"))
     }
@@ -290,7 +276,7 @@ final class AppReview1126Tests: XCTestCase {
         XCTAssertTrue(ExternalSignInMemory.showsGoogle(google: true, apple: true))
         XCTAssertFalse(ExternalSignInMemory.showsGoogle(google: true, apple: false), "Apple が無いのに Google だけが出る")
         XCTAssertFalse(ExternalSignInMemory.showsGoogle(google: false, apple: true))
-        let view = try app("Features/Auth/SignInView.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Auth/SignInView.swift")
         XCTAssertTrue(view.contains("if googleShown {\n            googleButton"))
         XCTAssertTrue(view.contains("externalCount: (appleAvailable ? 1 : 0) + (googleShown ? 1 : 0)"))
         XCTAssertFalse(view.contains("if googleAvailable {"), "Google のボタンを Apple と別に出している")
@@ -300,25 +286,22 @@ final class AppReview1126Tests: XCTestCase {
 
     /// 画面の文に「インスタ」と書かない（正しい名前の「Instagram」）
     func testNoInstaNickname() throws {
-        let sources = root.appendingPathComponent("Sources/JourneyPhoto")
-        let files = (FileManager.default.enumerator(atPath: sources.path)?.allObjects as? [String] ?? [])
-            .filter { $0.hasSuffix(".swift") }
         var found: [String] = []
-        for file in files {
-            let text = try source("Sources/JourneyPhoto/" + file)
+        for file in try AppSources.swiftFiles() {
+            let text = AppSources.droppingCommentLines(file.text)
             for line in text.components(separatedBy: "\n") where line.contains("L(\"") && line.contains("インスタ") {
-                found.append("\(file): \(line.trimmingCharacters(in: .whitespaces))")
+                found.append("\(file.path): \(line.trimmingCharacters(in: .whitespaces))")
             }
         }
         XCTAssertEqual(found, [], "画面の文に「インスタ」がある")
-        XCTAssertTrue(try app("Features/Common/TravelStorySheet.swift").contains("L(\"コピーしました。Instagram のストーリーで貼り付けられます\""))
+        XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/Features/Common/TravelStorySheet.swift").contains("L(\"コピーしました。Instagram のストーリーで貼り付けられます\""))
     }
 
     // MARK: - 5.2 OpenStreetMap の出典
 
     func testPlaceSearchShowsOSMCredit() throws {
         XCTAssertEqual(PlaceSearchCredit.text, "© OpenStreetMap contributors")
-        let field = try app("Features/Upload/PlaceSearchField.swift")
+        let field = try AppSources.code("Sources/JourneyPhoto/Features/Upload/PlaceSearchField.swift")
         XCTAssertTrue(field.contains("if !suggestions.isEmpty {\n                Text(PlaceSearchCredit.text)"),
                       "地名の候補に OpenStreetMap の出典が無い")
         XCTAssertTrue(field.contains(".accessibilityIdentifier(\"place.osmCredit\")"))

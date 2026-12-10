@@ -51,10 +51,7 @@ final class DMSpotCardMemoryTests: XCTestCase {
 
     /// 札は覚えた中身から始まり、読み終えたら覚える。覚えた中身で始まった札は読み直さない（高さを替えない）
     func testCardStartsFromTheRememberedPhase() throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let card = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Features/Messages/DMSpotCard.swift"),
-                              encoding: .utf8)
+        let card = try AppSources.text("Sources/JourneyPhoto/Features/Messages/DMSpotCard.swift")
         XCTAssertTrue(card.contains("DMSpotCardMemory.phase(for: slug)"), "札がいつも読み込み中から始まる")
         XCTAssertTrue(card.contains("_phase = State(initialValue: DMSpotCardMemory.phase(for: slug) ?? .loading)"))
         XCTAssertTrue(card.contains("guard phase == .loading else { return }\n                await load()"), "覚えた札を読み直している")
@@ -65,10 +62,7 @@ final class DMSpotCardMemoryTests: XCTestCase {
     /// 🔴 固まる件の直し: 札はどの状態でも同じ枠（`DMSpotCardBox`）に入る。枠の大きさが中身で替わらないことは
     /// `DMSpotCardBoxTests`（iOS だけ）が測る。ここでは Linux でも、枠を通らない道が無いことを読む
     func testEveryPhaseIsDrawnInTheFixedBox() throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let card = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Features/Messages/DMSpotCard.swift"),
-                              encoding: .utf8)
+        let card = try AppSources.text("Sources/JourneyPhoto/Features/Messages/DMSpotCard.swift")
         XCTAssertTrue(card.contains("DMSpotCardBox { phaseView }"), "札が枠に入っていない（読み込み中から読み終えると高さが替わる）")
         XCTAssertTrue(card.contains("case .loading:") && card.contains("card(spot, index: index)")
                       && card.contains("missingCard"), "読み込み中・読めた・読めないのどれかが枠の外にある")

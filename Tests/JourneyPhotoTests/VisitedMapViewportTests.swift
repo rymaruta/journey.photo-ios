@@ -142,9 +142,7 @@ final class VisitedMapViewportTests: XCTestCase {
 
     /// 画面のソースにも禁止語を書かない（画面の文は `VisitedMapText` から出す）
     func testScreenSourcesHaveNoForbiddenWords() throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let dir = root.appendingPathComponent("Sources/JourneyPhoto/Features/Profile")
+        let dir = AppSources.repoRoot.appendingPathComponent("Sources/JourneyPhoto/Features/Profile")
         let files = try FileManager.default.contentsOfDirectory(atPath: dir.path).filter { $0.hasPrefix("VisitedMap") }
         for file in files {
             let text = try String(contentsOf: dir.appendingPathComponent(file), encoding: .utf8)

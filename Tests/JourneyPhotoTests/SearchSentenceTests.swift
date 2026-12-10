@@ -277,10 +277,7 @@ final class SearchSentenceTests: XCTestCase {
     // MARK: - 画面につないであるか
 
     private func searchViewSource() throws -> String {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent(
-            "Sources/JourneyPhoto/Features/Search/SearchView.swift"), encoding: .utf8)
+        return try AppSources.text("Sources/JourneyPhoto/Features/Search/SearchView.swift")
     }
 
     /// 「検索」で文を読む（押す回数 0 回で季節と時間帯に入る）。最近の検索から選んだ文も読む。
@@ -313,10 +310,7 @@ final class SearchSentenceTests: XCTestCase {
 
     /// 端末の AI は投稿の候補（#622）と同じ判定を通す（写しを作らない）
     func testReaderUsesTheSharedOnDeviceAICheck() throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let reader = try String(contentsOf: root.appendingPathComponent(
-            "Sources/JourneyPhoto/Services/SearchSentenceReader.swift"), encoding: .utf8)
+        let reader = try AppSources.text("Sources/JourneyPhoto/Services/SearchSentenceReader.swift")
         XCTAssertTrue(reader.contains("OnDeviceAI.isAvailable"))
         XCTAssertFalse(reader.contains("SystemLanguageModel.default.availability"), "使えるかの判定を写している")
         // 外へ送る口を持たない

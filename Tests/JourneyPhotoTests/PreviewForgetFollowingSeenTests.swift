@@ -18,12 +18,6 @@ final class PreviewForgetFollowingSeenTests: XCTestCase {
         super.tearDown()
     }
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
-    }
-
     /// 🔴 指定があれば、見本の利用者の印を空にする（戻すと落ちる）
     func testForgetsTheSeenMarkWhenAsked() {
         let store = FollowingSeenStore(defaults: defaults)
@@ -55,9 +49,9 @@ final class PreviewForgetFollowingSeenTests: XCTestCase {
 
     /// 起動で呼び、UI テストが指定を渡す（どちらもコメントでない行で・2026-11-28 確かめ役の指摘）
     func testWiredAtLaunchAndInTheUITest() throws {
-        let app = codeLines(try source("Sources/JourneyPhoto/App/JourneyPhotoApp.swift"))
+        let app = codeLines(try AppSources.text("Sources/JourneyPhoto/App/JourneyPhotoApp.swift"))
         XCTAssertTrue(app.contains("PreviewSession.forgetFollowingSeenIfAsked()"), "起動で呼んでいない")
-        let shots = try source("UITests/JourneyPhotoUITests/ScreenshotTests.swift")
+        let shots = try AppSources.text("UITests/JourneyPhotoUITests/ScreenshotTests.swift")
         guard let range = shots.range(of: "func testCapturesHomeHeaderGapAndFollowingEnd()") else { return XCTFail("UI テストが無い") }
         XCTAssertTrue(codeLines(shots[range.upperBound...].prefix(1800))
                         .contains("app.launchArguments += [\"-JPPreviewForgetFollowingSeen\", \"YES\"]"),

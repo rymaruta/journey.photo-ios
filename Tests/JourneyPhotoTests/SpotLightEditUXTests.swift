@@ -17,17 +17,6 @@ final class SpotLightEditUXTests: XCTestCase {
 
     // MARK: - 下ごしらえ
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let text = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/" + path),
-                              encoding: .utf8)
-        // 注記（`//` `///`）の中は数えない
-        return text.components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
-    }
-
     private func count(_ needle: String, in text: String) -> Int {
         text.components(separatedBy: needle).count - 1
     }
@@ -73,7 +62,7 @@ final class SpotLightEditUXTests: XCTestCase {
 
     /// 画面: 札の行は `officialActions` で並べ、「地図で見る」はアプリの中の地図へ。外へは経路だけ
     func testSpotPageWiresInAppMapDirectionsAndOneShare() async throws {
-        let page = try source("Features/Spots/OfficialSpotView.swift")
+        let page = try AppSources.code("Sources/JourneyPhoto/Features/Spots/OfficialSpotView.swift")
         XCTAssertTrue(page.contains("SpotScreen.officialActions(hasCoords: spot.coords != nil)"))
         XCTAssertTrue(page.contains("OfficialSpotMapView(spot: shown)"), "「地図で見る」がアプリの中の地図を開いていない")
         XCTAssertFalse(page.contains("Link(destination: url)"), "「地図で見る」がまだ Apple のマップへ飛ぶ")
@@ -84,7 +73,7 @@ final class SpotLightEditUXTests: XCTestCase {
         XCTAssertTrue(page.contains(#".accessibilityIdentifier("spot.official.directions")"#))
 
         // 地図の画面: 同じピンの部品・経路は同じ口
-        let map = try source("Features/Spots/OfficialSpotMapView.swift")
+        let map = try AppSources.code("Sources/JourneyPhoto/Features/Spots/OfficialSpotMapView.swift")
         XCTAssertTrue(map.contains("SpotMapMarker(photoURL: spot.photo?.smallURL"))
         XCTAssertTrue(map.contains("SpotDirections.openDirections(name: name, coords: coords, stillWanted: { onScreen })"))
         XCTAssertFalse(map.contains("maps.apple.com"))
@@ -97,7 +86,7 @@ final class SpotLightEditUXTests: XCTestCase {
         XCTAssertFalse(SpotDirections.shouldOpen(cancelled: false, stillWanted: false), "画面を離れたのに開く")
         XCTAssertFalse(SpotDirections.shouldOpen(cancelled: true, stillWanted: false))
         // 開く前の関所が `shouldOpen` を通っている（関所を消すとここで落ちる）
-        let directions = try source("Features/Common/SpotDirections.swift")
+        let directions = try AppSources.code("Sources/JourneyPhoto/Features/Common/SpotDirections.swift")
         let open = try segment(directions, from: "static func openDirections(")
         let gate = try XCTUnwrap(open.range(of: "guard shouldOpen(cancelled: Task.isCancelled, stillWanted: stillWanted()) else { return }"),
                                  "開く前に取り消し・画面を離れたかを見ていない")
@@ -107,26 +96,23 @@ final class SpotLightEditUXTests: XCTestCase {
 
     /// 経路を探している間も札の名前は「経路」のまま（「開いています…」は3つ並びの札で切れる）。輪を添える
     func testDirectionsTileKeepsItsNameWhileOpening() async throws {
-        let page = try source("Features/Spots/OfficialSpotView.swift")
+        let page = try AppSources.code("Sources/JourneyPhoto/Features/Spots/OfficialSpotView.swift")
         XCTAssertFalse(page.contains(#"L("開いています…", "Opening…")"#), "探している間に札の名前が替わる")
         XCTAssertTrue(page.contains("filled: false, busy: openingDirections)"), "探している間の輪が無い")
-        let parts = try source("Features/Spots/SpotDetailParts.swift")
+        let parts = try AppSources.code("Sources/JourneyPhoto/Features/Spots/SpotDetailParts.swift")
         XCTAssertTrue(parts.contains("if busy {\n                ProgressView()"), "札に輪を出す口が無い")
     }
 
     /// 「この観光スポットから、次の一枚へ（見つける → 行く → 撮る → 残す）」の説明の帯は出さない
     /// （2026-11-23 判断: 見れば分かる・説明文に頼らない。各段はこの頁の本物の操作が担う）
     func testNoJourneyExplanationBand() async throws {
-        let page = try source("Features/Spots/OfficialSpotView.swift")
+        let page = try AppSources.code("Sources/JourneyPhoto/Features/Spots/OfficialSpotView.swift")
         XCTAssertFalse(page.contains("var journeyCue"), "説明の帯が戻っている")
         XCTAssertFalse(page.contains(#"L("見つける → 行く → 撮る → 残す""#), "流れの説明の行が戻っている")
         XCTAssertFalse(page.contains(#"L("この観光スポットから、次の一枚へ""#), "説明の見出しが戻っている")
         XCTAssertFalse(page.contains("func journeyStep("), "押せない段の札が残っている")
         // 画面写真の巡回も、消した帯を探さない
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let shots = try String(contentsOf: root.appendingPathComponent("UITests/JourneyPhotoUITests/ScreenshotTests.swift"),
-                               encoding: .utf8)
+        let shots = try AppSources.text("UITests/JourneyPhotoUITests/ScreenshotTests.swift")
         XCTAssertFalse(shots.contains("spot.official.journeyCue"), "画面写真の巡回が消した説明の帯を探している")
         // 説明の代わりの本物の操作は残す
         XCTAssertTrue(page.contains(#".accessibilityIdentifier("spot.official.directions")"#))
@@ -171,7 +157,7 @@ final class SpotLightEditUXTests: XCTestCase {
 
     /// 画面: 四角は写真・開閉の印・開いた中の2行。**Apple Weather の出典は残す**
     func testForecastCardWiresPhotoDisclosureAndLinks() async throws {
-        let view = try source("Features/Pro/LightForecastView.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Pro/LightForecastView.swift")
         XCTAssertTrue(view.contains("LightForecastText.spot(for: $0, in: index)"))
         XCTAssertTrue(view.contains("SpotThumbImage(image: photo, assumedRatioLimit: 2)"), "札の四角に写真が無い")
         XCTAssertTrue(view.contains(#"Image(systemName: isOpen ? "chevron.down" : "chevron.right")"#), "開閉の印が無い")
@@ -225,7 +211,7 @@ final class SpotLightEditUXTests: XCTestCase {
 
     /// 画面: 保存は右上（下のボタンは無い）・欄の上に名前・撮影日はピッカー（手打ちの欄は無い）
     func testEditPhotoWiresTopSaveLabelsAndDatePicker() async throws {
-        let edit = try source("Features/Profile/EditPhotoView.swift")
+        let edit = try AppSources.code("Sources/JourneyPhoto/Features/Profile/EditPhotoView.swift")
         XCTAssertTrue(edit.contains("ToolbarItem(placement: .confirmationAction) { saveButton }"), "保存が右上に無い")
         XCTAssertTrue(edit.contains(#".accessibilityIdentifier("editPhoto.save")"#))
         // 保存の字は右上の1か所（字と読み上げ）。下のボタンが戻ると増える
@@ -244,7 +230,7 @@ final class SpotLightEditUXTests: XCTestCase {
     /// 🔴 保存の失敗は `alert` で出す（保存は右上。フォームの下の知らせは画面の外で見えなかった）。
     /// 説明の上限超え・送って失敗した回の両方。差し替え・色の編集の知らせは写真のすぐ下
     func testEditPhotoSaveFailureIsVisible() async throws {
-        let edit = try source("Features/Profile/EditPhotoView.swift")
+        let edit = try AppSources.code("Sources/JourneyPhoto/Features/Profile/EditPhotoView.swift")
         XCTAssertTrue(edit.contains(#".alert(L("保存できませんでした", "Couldn't save"),"#), "保存の失敗を出す alert が無い")
         XCTAssertTrue(edit.contains("isPresented: Binding(get: { saveError != nil },"))
         let save = try segment(edit, from: "func save() async {")
@@ -262,7 +248,7 @@ final class SpotLightEditUXTests: XCTestCase {
     /// 🔴 差し替えで画像が読めないときは黙らない（`ProfileEditView` と同じ知らせ）
     func testEditPhotoReplaceShowsLoadFailure() async throws {
         // 型名は書かない（`check-cross-imports` が PhotosUI を要求する）
-        let replace = try segment(try source("Features/Profile/EditPhotoView.swift"),
+        let replace = try segment(try AppSources.code("Sources/JourneyPhoto/Features/Profile/EditPhotoView.swift"),
                                   from: "func replace(_ item:")
         XCTAssertTrue(replace.contains(#"L("画像を読み込めませんでした", "Couldn't load the image")"#),
                       "差し替えで画像が読めないとき黙っている")
@@ -271,7 +257,7 @@ final class SpotLightEditUXTests: XCTestCase {
 
     /// 撮影日の欄: 保存・差し替えの最中はピッカー・×・「日付を入れる」のどれも押せない
     func testEditPhotoDateFieldIsLockedWhileBusy() async throws {
-        let edit = try source("Features/Profile/EditPhotoView.swift")
+        let edit = try AppSources.code("Sources/JourneyPhoto/Features/Profile/EditPhotoView.swift")
         let field = try segment(edit, from: "var dateField: some View {")
         for id in [#"editPhoto.date""#, #"editPhoto.date.clear""#, #"editPhoto.date.set""#] {
             let idRange = try XCTUnwrap(field.range(of: id), "\(id) が無い")

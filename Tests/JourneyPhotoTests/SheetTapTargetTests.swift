@@ -8,11 +8,6 @@ import XCTest
 /// 描いたあとの大きさは Mac の UI テストが確かめる（`assertSheetTap`・43.5 以上）。ここは値と、開き方の取りこぼしを見る
 final class SheetTapTargetTests: XCTestCase {
 
-    private var root: URL {
-        URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("Sources/JourneyPhoto")
-    }
-
     /// 縮んでも 44pt を割らない大きさ: 46 は保てて、44 ちょうどは割る（だから 44 のままでは足りなかった）
     func testShrunkTargetsKeep44() {
         XCTAssertTrue(JPSheetTap.holdsMinimum(JPSheetTap.target), "46 × 0.9636 が 44 を割る")
@@ -38,14 +33,13 @@ final class SheetTapTargetTests: XCTestCase {
     /// 🔴 下の高さに開くシートは、どれも `jpSheetDetents` で開く。`presentationDetents` をそのまま書いてよいのは
     /// `.large` だけのシート（縮まない）。新しいシートを下の高さで足して当たりを広げ忘れたら落ちる
     func testPartialSheetsUseSheetDetents() throws {
-        let files = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil)!
-            .compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" }
+        let files = try AppSources.swiftFiles()
         var partial = 0
-        for file in files where file.lastPathComponent != "SheetTapTarget.swift" {
-            let text = try String(contentsOf: file, encoding: .utf8)
+        for file in files where file.name != "SheetTapTarget.swift" {
+            let text = file.text
             for line in text.components(separatedBy: "\n") where line.contains(".presentationDetents(") {
                 XCTAssertTrue(line.contains(".presentationDetents([.large])"),
-                              "\(file.lastPathComponent): 下の高さのシートを jpSheetDetents で開いていない: \(line)")
+                              "\(file.name): 下の高さのシートを jpSheetDetents で開いていない: \(line)")
             }
             partial += text.components(separatedBy: ".jpSheetDetents(").count - 1
         }

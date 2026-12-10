@@ -11,12 +11,6 @@ final class ComposeCameraControlsTests: XCTestCase {
         marks.compactMap { if case .segment(let a, let b) = $0.shape { return (a, b) } else { return nil } }
     }
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
-    }
-
     // MARK: - 回す: 角度
 
     /// 吸い付き（`ComposeControls.snappedCumulative`）は下の累積の試験で見る
@@ -326,7 +320,7 @@ final class ComposeCameraControlsTests: XCTestCase {
     }
 
     func testReviewFixesAreWired() throws {
-        let view = try source("Sources/JourneyPhoto/Features/Spots/ComposeGuideView.swift")
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Spots/ComposeGuideView.swift")
         // 暗転: true を描かせてから false へ（同じ処理の中で戻さない）
         XCTAssertFalse(view.contains("shutterFlash = true\n        withAnimation"))
         XCTAssertTrue(view.contains("ComposeControls.shutterFlashHold * 1_000_000_000"))
@@ -344,7 +338,7 @@ final class ComposeCameraControlsTests: XCTestCase {
         XCTAssertTrue(view.contains(".frame(minWidth: WebTheme.minTapTarget, minHeight: WebTheme.minTapTarget)"))
         XCTAssertTrue(view.contains(".accessibilityIdentifier(ComposeControls.zoomIdentifier(preset))"))
         XCTAssertTrue(view.contains("camera.stopObservingSubjectArea()"))
-        let camera = try source("Sources/JourneyPhoto/Features/Spots/ComposeCamera.swift")
+        let camera = try AppSources.text("Sources/JourneyPhoto/Features/Spots/ComposeCamera.swift")
         // 見張りを外す
         let stopBody = try XCTUnwrap(camera.components(separatedBy: "func stopObservingSubjectArea() {").dropFirst().first?
             .components(separatedBy: "\n    }").first)
@@ -371,7 +365,7 @@ final class ComposeCameraControlsTests: XCTestCase {
     // MARK: - 画面の作り（文字で見張る）
 
     func testScreenWiresRotateHideAndCameraControls() throws {
-        let view = try source("Sources/JourneyPhoto/Features/Spots/ComposeGuideView.swift")
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Spots/ComposeGuideView.swift")
         // 回す: 90° のボタン（読み上げ・英語も）と 2本指のひねり。線にも参考写真にも同じ角度
         XCTAssertTrue(view.contains(#"L("構図を右に90度回す", "Rotate the guide 90° right")"#))
         XCTAssertTrue(view.contains("composeGuide.rotate"))
@@ -391,7 +385,7 @@ final class ComposeCameraControlsTests: XCTestCase {
         // ライブラリの写真の指はタップを外へ通す（ピント）
         XCTAssertTrue(view.contains("DragGesture(minimumDistance: 4)"))
         XCTAssertFalse(view.contains(".gesture(DragGesture(minimumDistance: 0)\n                        .updating($dragTranslation)"))
-        let camera = try source("Sources/JourneyPhoto/Features/Spots/ComposeCamera.swift")
+        let camera = try AppSources.text("Sources/JourneyPhoto/Features/Spots/ComposeCamera.swift")
         XCTAssertTrue(camera.contains("AVCaptureEventInteraction"))
         XCTAssertTrue(camera.contains("guard event.phase == .ended"))
         XCTAssertTrue(camera.contains(".builtInTripleCamera, .builtInDualWideCamera, .builtInDualCamera, .builtInWideAngleCamera"))
@@ -495,7 +489,7 @@ final class ComposeCameraControlsTests: XCTestCase {
 
     func testViewUsesAutoRotation() throws {
         // 画面が決め直しをつないでいること（開いたとき・参考写真が替わった・構図を選び直した・持ち替えた）
-        let view = try source("Sources/JourneyPhoto/Features/Spots/ComposeGuideView.swift")
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Spots/ComposeGuideView.swift")
         XCTAssertTrue(view.contains(".opened, current: 0, manual: false, auto: auto"))
         XCTAssertTrue(view.contains(".onChange(of: referenceIdentity) { _, _ in applyAutoRotation(.referenceChanged) }"))
         XCTAssertTrue(view.contains(".onChange(of: quarterTurns) { _, _ in applyAutoRotation(.heldTurned) }"))
@@ -538,7 +532,7 @@ final class ComposeCameraControlsTests: XCTestCase {
     }
 
     func testViewPassesLinesQuarterTurns() throws {
-        let view = try source("Sources/JourneyPhoto/Features/Spots/ComposeGuideView.swift")
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Spots/ComposeGuideView.swift")
         XCTAssertTrue(view.contains("quarterTurns: ComposeControls.linesQuarterTurns("))
     }
 
@@ -567,13 +561,13 @@ final class ComposeCameraControlsTests: XCTestCase {
         XCTAssertFalse(ComposeControls.animatesHeldTurn(secondsSinceAppear: 0.3))
         XCTAssertTrue(ComposeControls.animatesHeldTurn(secondsSinceAppear: ComposeControls.openingSettle))
         XCTAssertTrue(ComposeControls.animatesHeldTurn(secondsSinceAppear: 5))
-        let view = try? source("Sources/JourneyPhoto/Features/Spots/ComposeGuideView.swift")
+        let view = try? AppSources.text("Sources/JourneyPhoto/Features/Spots/ComposeGuideView.swift")
         XCTAssertTrue(view?.contains("if reduceMotion || !animated || settling {") ?? false)
     }
 
     func testHidingReferenceKeepsLineTurn() throws {
         // 作例を隠しているだけのときは、線の向きを作例に合わせたまま（隠すたびに 90° 回らない）
-        let view = try source("Sources/JourneyPhoto/Features/Spots/ComposeGuideView.swift")
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Spots/ComposeGuideView.swift")
         XCTAssertTrue(view.contains("held: quarterTurns, kind: composition, referenceShown: hasReference)"))
         // hasReference は「隠しているか」を含まない
         let start = try XCTUnwrap(view.range(of: "private var hasReference: Bool {"))

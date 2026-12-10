@@ -91,10 +91,7 @@ final class MapPhotosKnownTests: XCTestCase {
     /// 2026-11-12 の地図の下の「行きたい場所」の行き先）は全部この値を渡す。
     /// 画面ごとに式を書き直したり `true` に固定したりしない
     func testMapPassesModelValueEverywhere() throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let text = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Features/Map/PhotoMapView.swift"),
-                              encoding: .utf8)
+        let text = try AppSources.text("Sources/JourneyPhoto/Features/Map/PhotoMapView.swift")
         // 地図の本体だけを数える（下の `MapWishlistDestination` は受け取った値を渡すだけ）
         let mapBody = text.components(separatedBy: "enum MapWishlistLink {").first ?? text
         let passed = mapBody.components(separatedBy: "photosKnown:").count - 1

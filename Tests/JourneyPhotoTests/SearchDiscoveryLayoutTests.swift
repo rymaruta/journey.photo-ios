@@ -7,17 +7,6 @@ import XCTest
 /// **部品の作りは元のファイルを読んで**見張る。どれも直しを戻すと落ちる
 final class SearchDiscoveryLayoutTests: XCTestCase {
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let text = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/" + path),
-                              encoding: .utf8)
-        // 注記（`//`）の中は数えない
-        return text.components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
-    }
-
     private func slice(_ text: String, from start: String, to end: String,
                        file: StaticString = #filePath, line: UInt = #line) -> String {
         guard let s = text.range(of: start) else {
@@ -53,7 +42,7 @@ final class SearchDiscoveryLayoutTests: XCTestCase {
     // MARK: - ① 撮影地の札は名前だけ
 
     func testPlaceCardShowsNameOnly() throws {
-        let search = try source("Features/Search/SearchView.swift")
+        let search = try AppSources.code("Sources/JourneyPhoto/Features/Search/SearchView.swift")
         let card = slice(search, from: "private func spotCard(", to: "nonisolated static let spotNameBottomInset")
         XCTAssertFalse(card.contains("枚の写真"), "撮影地の札に枚数の行が残っている")
         XCTAssertFalse(card.contains("spot.count"), "撮影地の札に枚数を出している")
@@ -85,7 +74,7 @@ final class SearchDiscoveryLayoutTests: XCTestCase {
     }
 
     func testGearSectionIsCardsInARow() throws {
-        let search = try source("Features/Search/SearchView.swift")
+        let search = try AppSources.code("Sources/JourneyPhoto/Features/Search/SearchView.swift")
         let gear = slice(search, from: "private var gear: some View", to: "private func gearCard(")
         XCTAssertTrue(gear.contains("HStack(spacing: Self.gearCardSpacing)"), "札を横に並べていない")
         XCTAssertFalse(gear.contains("JPCardDivider"), "縦の行の区切り線が残っている")
@@ -99,12 +88,12 @@ final class SearchDiscoveryLayoutTests: XCTestCase {
 
     /// 機材の札の形は、時間帯の札と同じ部品（`SearchIconCard`・2026-12-04）。機材の札はそこへ名前と焦点距離を渡す
     private func iconCard() throws -> String {
-        let file = try source("Features/Search/SearchDayPartsSection.swift")
+        let file = try AppSources.code("Sources/JourneyPhoto/Features/Search/SearchDayPartsSection.swift")
         return slice(file, from: "struct SearchIconCard: View {", to: "\n}\n")
     }
 
     func testGearCardContentsAndColors() throws {
-        let search = try source("Features/Search/SearchView.swift")
+        let search = try AppSources.code("Sources/JourneyPhoto/Features/Search/SearchView.swift")
         let gear = slice(search, from: "private func gearCard(", to: "nonisolated static let gearCardHeight")
         XCTAssertTrue(gear.contains("SearchIconCard(symbol: \"camera\", title: section.group.label, detail: section.group.range)"),
                       "機材の札が共通の札（カメラの印・名前・焦点距離）でない")
@@ -129,7 +118,7 @@ final class SearchDiscoveryLayoutTests: XCTestCase {
     /// 大きい字でも3枚の高さがそろい、名前は切れずに2行まで折る（2026-10-30 確かめ役の指摘・PR #421）
     func testGearCardsKeepEqualHeightAndWrapNameAtLargeText() throws {
         XCTAssertEqual(SearchView.gearNameLineLimit, 2, "名前が1行で切れる（アクセシビリティの大きい字で「広角で…」）")
-        let search = try source("Features/Search/SearchView.swift")
+        let search = try AppSources.code("Sources/JourneyPhoto/Features/Search/SearchView.swift")
         let gear = slice(search, from: "private var gear: some View", to: "private func gearCard(")
         assertInOrder(["HStack(spacing: Self.gearCardSpacing)", ".fixedSize(horizontal: false, vertical: true)",
                        ".padding(.horizontal, JPSpace.gutter)"],
@@ -156,7 +145,7 @@ final class SearchDiscoveryLayoutTests: XCTestCase {
         let photos = [try photo("a", focal: "24mm"), try photo("b", focal: "200mm"), try photo("c", focal: nil)]
         let sections = GearGroups.sections(in: photos, limit: .max)
         XCTAssertEqual(sections.map(\.group), [.wide, .telephoto], "写真の無い「標準」の札を出している")
-        let search = try source("Features/Search/SearchView.swift")
+        let search = try AppSources.code("Sources/JourneyPhoto/Features/Search/SearchView.swift")
         let gear = slice(search, from: "private var gear: some View", to: "private func gearCard(")
         XCTAssertTrue(gear.contains("ForEach(sections)"), "並べる札が区分の一覧から来ていない")
         XCTAssertFalse(gear.contains("Group.allCases"), "写真の無い区分まで札にしている")
@@ -169,7 +158,7 @@ final class SearchDiscoveryLayoutTests: XCTestCase {
         XCTAssertEqual(SearchView.colorColumnCount, 5)
         XCTAssertEqual(ColorFamilies.Family.allCases.count, SearchView.colorColumnCount,
                        "色味の数と列の数が合わない（6つ目が2段目に落ちる）")
-        let search = try source("Features/Search/SearchView.swift")
+        let search = try AppSources.code("Sources/JourneyPhoto/Features/Search/SearchView.swift")
         let colors = slice(search, from: "private var colors: some View", to: "private func colorCircle(")
         XCTAssertTrue(colors.contains("count: Self.colorColumnCount"), "色の数で幅を割っている（少ないと左右に浮く）")
         XCTAssertTrue(colors.contains("alignment: .leading"), "左から詰めていない")

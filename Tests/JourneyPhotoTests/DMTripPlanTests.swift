@@ -170,7 +170,7 @@ final class DMTripPlanTests: XCTestCase {
     /// 見出しだけ（説明文に頼らない）。祝日を含む組もあるので英語も「週末」と言わない
     func testHolidayHeadingIsShort() throws {
         XCTAssertEqual(TripCreateDatesStep.holidayHeading, "近くの休み")
-        let create = try source("Features/Trips/TripCreateView.swift")
+        let create = try AppSources.text("Sources/JourneyPhoto/Features/Trips/TripCreateView.swift")
         XCTAssertFalse(create.contains("休みの組を押すと"), "説明文を出さない")
         XCTAssertFalse(create.contains("Tap a weekend"))
         XCTAssertTrue(create.contains("@State private var pairs: [TripHolidays.Pair]"), "休みの組は開いたときに1回だけ探す")
@@ -210,14 +210,6 @@ final class DMTripPlanTests: XCTestCase {
 
     // MARK: - 4. 画面のつなぎ
 
-    private var root: URL {
-        URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-    }
-
-    private func source(_ path: String) throws -> String {
-        try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/" + path), encoding: .utf8)
-    }
-
     /// `start` から次の空行までの字（関数1つぶん）
     private func body(of start: String, in text: String) -> String? {
         guard let from = text.range(of: start) else { return nil }
@@ -227,7 +219,7 @@ final class DMTripPlanTests: XCTestCase {
     }
 
     func testConversationWiresBandMenuAndCreateFlow() throws {
-        let conversation = try source("Features/Messages/DMConversationView.swift")
+        let conversation = try AppSources.text("Sources/JourneyPhoto/Features/Messages/DMConversationView.swift")
         XCTAssertTrue(conversation.contains("DMTripBand(count: tripFound.count)"), "場所の出た会話に帯")
         // 承認前のリクエストには、帯・長押しの「旅行プランに入れる」・索引の読み込みのどれも出さない（2026-11-12 確かめ役）
         XCTAssertTrue(conversation.contains("private var tripOffered: Bool { !isIncomingRequest }"))
@@ -245,13 +237,13 @@ final class DMTripPlanTests: XCTestCase {
         let peer = try XCTUnwrap(body(of: "private var tripSharePeer", in: conversation))
         XCTAssertTrue(peer.contains("guard tripOffered,") && peer.contains("meta?.state == .inbox, remaining == nil"),
                       "承認前の会話で共有の口を出している")
-        let views = try source("Features/Messages/DMTripViews.swift")
+        let views = try AppSources.text("Sources/JourneyPhoto/Features/Messages/DMTripViews.swift")
         XCTAssertTrue(views.contains("TripCreateDatesStep(model: model, next: save, finishTitle:"), "日付の段で保存（押す回数 4 回）")
         XCTAssertTrue(views.contains("WebTheme.accentSoft") && views.contains("strokeBorder(WebTheme.accent"),
                       "帯は案内の帯（真鍮 8% の地・真鍮の縁）")
         XCTAssertNil(views.range(of: #"L\("[^"]*(共有|仲間)"#, options: .regularExpression),
                      "相手と共有する口・仲間の文は出さない（2b は DB の変更が要る）")
-        let create = try source("Features/Trips/TripCreateView.swift")
+        let create = try AppSources.text("Sources/JourneyPhoto/Features/Trips/TripCreateView.swift")
         XCTAssertTrue(create.contains("TripHolidays.pairs(from:"), "日付の段に休みの組")
     }
 }

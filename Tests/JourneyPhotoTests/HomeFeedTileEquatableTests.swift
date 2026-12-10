@@ -11,12 +11,6 @@ final class HomeFeedTileEquatableTests: XCTestCase {
         return try JSONDecoder.api.decode(Photo.self, from: Data(json.utf8))
     }
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
-    }
-
     private func tile(_ p: Photo, siblings: [Photo]? = nil, large: Bool = false, first: Bool = false,
                       yours: Bool = false) -> HomeFeedTile {
         HomeFeedTile(photo: p, siblings: siblings ?? [p], large: large, isFirstPost: first,
@@ -37,7 +31,7 @@ final class HomeFeedTileEquatableTests: XCTestCase {
 
     /// 🔴 並びが札を `.equatable()` で包む。札が親から受け取る値が増えたら、比べる値も見直す
     func testMosaicWrapsTilesAndInputsAreComplete() throws {
-        let file = try source("Sources/JourneyPhoto/Features/Gallery/HomeMosaic.swift")
+        let file = try AppSources.text("Sources/JourneyPhoto/Features/Gallery/HomeMosaic.swift")
         guard let range = file.range(of: "HomeFeedTile(photo: photo, siblings:") else { return XCTFail("並びに札が無い") }
         XCTAssertTrue(file[range.upperBound...].prefix(400).contains(".equatable()"), "並びが札を .equatable() で包んでいない")
         guard let head = file.range(of: "struct HomeFeedTile: View {") else { return XCTFail("HomeFeedTile が無い") }

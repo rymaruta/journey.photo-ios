@@ -137,9 +137,7 @@ final class SigninMethodsTests: XCTestCase {
 
     /// 失敗の文には板の失敗の印（丸に「!」）を添える（色だけで伝えない）
     func testFailureShowsMark() async throws {
-        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/JourneyPhoto/Features/Settings/SigninMethodsView.swift")
-        let view = try String(contentsOf: url, encoding: .utf8)
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Settings/SigninMethodsView.swift")
         guard let at = view.range(of: "if let errorMessage {") else { return XCTFail("失敗の文が無い") }
         let block = String(view[at.upperBound...].prefix(700))
         XCTAssertTrue(block.contains("Image(systemName: \"exclamationmark.circle\")"), "失敗の印が無い")
@@ -178,11 +176,10 @@ final class SigninMethodsTests: XCTestCase {
     /// 見本の答え（`-JPPreviewSigninMethods`）は見本の通信の中だけで効く。画面写真の試験は見本の通信も一緒に渡す
     /// （2026-11-23・Mac run 1769: 渡さずに本物のサーバーへ聞き、設定に行が出なかった）
     func testScreenshotLaunchUsesLocalBackend() async throws {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let preview = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Core/Auth/PreviewSession.swift"), encoding: .utf8)
+        let preview = try AppSources.text("Sources/JourneyPhoto/Core/Auth/PreviewSession.swift")
         XCTAssertTrue(preview.contains("guard localBackend else { return nil }\n        return UserDefaults.standard.string(forKey: signinMethodsKey)"),
                       "見本の答えが見本の通信なしでも効くように変わった（この試験を見直す）")
-        let shots = try String(contentsOf: root.appendingPathComponent("UITests/JourneyPhotoUITests/ScreenshotTests.swift"), encoding: .utf8)
+        let shots = try AppSources.text("UITests/JourneyPhotoUITests/ScreenshotTests.swift")
         let lines = shots.components(separatedBy: "\n").filter { $0.contains("\"-JPPreviewSigninMethods\"") }
         XCTAssertFalse(lines.isEmpty, "サインインの方法の画面写真の試験が無い")
         for line in lines {
@@ -192,8 +189,7 @@ final class SigninMethodsTests: XCTestCase {
 
     /// 行の名前は行を入れ物の要素にしてから付ける（並びに直に付けると「解除」のボタンの名前が上書きされる・Mac run 1771）
     func testRowIdentifierDoesNotOverrideRemoveButton() async throws {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let view = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Features/Settings/SigninMethodsView.swift"), encoding: .utf8)
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Settings/SigninMethodsView.swift")
         let row = try XCTUnwrap(view.range(of: ".accessibilityIdentifier(\"signinMethods.row."))
         let before = view[view.index(row.lowerBound, offsetBy: -400)..<row.lowerBound]
         XCTAssertTrue(before.hasSuffix(".accessibilityElement(children: .contain)\n        "),

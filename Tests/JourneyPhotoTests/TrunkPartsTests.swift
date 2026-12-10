@@ -4,11 +4,6 @@ import XCTest
 /// 旅のトランクの次の版（2026-10-17）: 部品の台帳・描き方・付け替えの決まり・カプセルの機械・応答の読み方
 final class TrunkPartsTests: XCTestCase {
 
-    private var root: URL {
-        URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-    }
-
     private func decode<T: Decodable>(_ type: T.Type, _ json: String) throws -> T {
         try JSONDecoder.api.decode(T.self, from: Data(json.utf8))
     }

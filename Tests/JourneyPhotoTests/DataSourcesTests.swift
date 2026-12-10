@@ -3,9 +3,6 @@ import XCTest
 
 /// 設定 → 利用規約とプライバシーポリシー の「データの出典」（2026-11-19・`DataSources`・`LegalLinksView`）
 final class DataSourcesTests: XCTestCase {
-    private static let root = URL(fileURLWithPath: #filePath)
-        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-
     /// 同梱したデータの3つを並べる。国土数値情報は決まり（CC BY 4.0）が求める「〜を加工して作成」の形
     func testListsTheBundledDataSources() {
         XCTAssertEqual(DataSources.all.map(\.id), ["ksj", "soumu", "naturalEarth", "mlitMichi", "wikidata"])
@@ -41,11 +38,11 @@ final class DataSourcesTests: XCTestCase {
 
     /// 同梱のファイルの作り方（Tools）と、コードの注記が同じ出典を書いている
     func testToolsAndCodeNameTheSameSources() throws {
-        let tool = try String(contentsOf: Self.root.appendingPathComponent("Tools/generate-municipal-offices.py"), encoding: .utf8)
+        let tool = try AppSources.text("Tools/generate-municipal-offices.py")
         XCTAssertTrue(tool.contains("KsjTmplt-P05-2022.html"))
         XCTAssertTrue(tool.contains("https://www.soumu.go.jp/denshijiti/code.html"))
         XCTAssertTrue(tool.contains("CC BY 4.0"))
-        let michi = try String(contentsOf: Self.root.appendingPathComponent("Tools/generate-michi-stations.py"), encoding: .utf8)
+        let michi = try AppSources.text("Tools/generate-michi-stations.py")
         XCTAssertTrue(michi.contains("https://www.mlit.go.jp/road/Michi-no-Eki/list.html"))
         XCTAssertTrue(michi.contains("Wikidata（CC0）"))
     }
@@ -53,8 +50,7 @@ final class DataSourcesTests: XCTestCase {
     /// 画面: 設定の下の画面と同じ形（`SettingsPage`・`SettingsGroup`）で、規約2行の下に「データの出典」の節。
     /// 行は外へ出るリンク（`Link`）で、字は真鍮
     func testLegalScreenShowsTheSourcesSection() throws {
-        let view = try String(contentsOf: Self.root.appendingPathComponent("Sources/JourneyPhoto/Features/Settings/LegalLinksView.swift"),
-                              encoding: .utf8)
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Settings/LegalLinksView.swift")
         XCTAssertTrue(view.contains("SettingsPage(L(\"利用規約とプライバシーポリシー\""))
         XCTAssertTrue(view.contains("SettingsGroup(L(\"データの出典\", \"Data sources\"))"))
         XCTAssertTrue(view.contains("ForEach(Array(DataSources.all.enumerated())"))

@@ -90,10 +90,7 @@ final class UploadDetailsTests: XCTestCase {
     // MARK: - 画面の配線（Linux では描けないので文で確かめる）
 
     private func uploadViewSource() throws -> String {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent(
-            "Sources/JourneyPhoto/Features/Upload/UploadView.swift"), encoding: .utf8)
+        return try AppSources.text("Sources/JourneyPhoto/Features/Upload/UploadView.swift")
     }
 
     /// 曲・公開範囲などの行は「詳しい設定」を開いたときだけ。開け閉めの行はいつも出す

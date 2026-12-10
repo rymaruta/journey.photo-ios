@@ -361,19 +361,10 @@ final class TrunkEntryTests: XCTestCase {
 
     // MARK: - 配線（Linux では描けないので文で確かめる）
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let text = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/" + path), encoding: .utf8)
-        return text.components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
-    }
-
     /// マイページ上の「旅のトランク」札は撤去済み。設定の入口は維持する。
     /// マイページから札が復活していないことを確認する。
     func testEntriesAreWired() async throws {
-        let page = try source("Features/Profile/MyPageView.swift")
+        let page = try AppSources.code("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
         XCTAssertFalse(page.contains("TrunkProfileChip(ownerName: model.profile?.name)"),
                        "撤去した旅のトランク札がマイページに復活している")
         let tabs = try XCTUnwrap(page.range(of: "tabPicker"))
@@ -386,7 +377,7 @@ final class TrunkEntryTests: XCTestCase {
         XCTAssertTrue(page.contains("if trunkForeground.shouldRecheck(isBackground: phase == .background, isActive: phase == .active) {"))
         XCTAssertFalse(page.contains("simultaneousGesture(TapGesture().onEnded { TrunkEntryStore"))
         // 2026-11-12: 入口は ≡ メニューの「旅の楽しみ」（設定の「旅の道具」から移した・並びは `SettingsOutlineTests`）
-        let settings = try source("Features/Common/SiteMenuView.swift")
+        let settings = try AppSources.code("Sources/JourneyPhoto/Features/Common/SiteMenuView.swift")
         // とおまわり号の行は 2026-11-23 に消した（札 #709）。同じ所（トランクの行の下）に旅のスタンプ帳の行（札 #712）
         XCTAssertTrue(settings.contains("                        trunkRow\n"))
         XCTAssertTrue(settings.contains("                        StampBookMenuRow()\n                    }\n"))
@@ -397,10 +388,10 @@ final class TrunkEntryTests: XCTestCase {
         // 設定からトランクへ行って戻ったら、行の数を読み直す（`markStale` のときだけ読む）
         XCTAssertTrue(settings.contains(".onDisappear { trunkEntry.markStale() }"))
         XCTAssertTrue(settings.contains("            .onAppear {\n                Task {\n                    await trunkEntry.refresh("))
-        XCTAssertFalse(try source("Features/Settings/SettingsView.swift").contains(#""settings.trunk""#),
+        XCTAssertFalse(try AppSources.code("Sources/JourneyPhoto/Features/Settings/SettingsView.swift").contains(#""settings.trunk""#),
                        "旅のトランクの行が設定にも残っている（≡ と重なる）")
         // 口の確かめは札の数と1本の読み込み（`TrunkEntryStore.read`）を通る
-        let availability = try source("Core/Storage/TrunkAvailability.swift")
+        let availability = try AppSources.code("Sources/JourneyPhoto/Core/Storage/TrunkAvailability.swift")
         XCTAssertTrue(availability.contains("_ = try await entry.read(userId: userId, service: service, now: now)"))
         XCTAssertFalse(availability.contains("try await service.state()"))
     }

@@ -26,8 +26,7 @@ final class GroupDMPushTests: XCTestCase {
         XCTAssertNil(NotificationRouter.dmConversationId(["type": "group", "groupId": "../x"]))
         XCTAssertNil(GroupText.groupId(fromConversation: "group_"))
         // 受信箱は知らせの印をグループの会話へ積む
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let inbox = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Features/Messages/DMInboxView.swift"), encoding: .utf8)
+        let inbox = try AppSources.text("Sources/JourneyPhoto/Features/Messages/DMInboxView.swift")
         XCTAssertTrue(inbox.contains("GroupText.groupId(fromConversation: id)"))
     }
 

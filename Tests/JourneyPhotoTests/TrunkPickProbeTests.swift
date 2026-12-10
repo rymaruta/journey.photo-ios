@@ -17,15 +17,6 @@ final class TrunkPickProbeTests: XCTestCase {
     private let snapshot = TrunkPickProbe.Snapshot(flat: true, lidSettled: true, dragStartSet: false, held: "none",
                                                    p: 1, overflows: false, k: 1)
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let text = try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
-        return text.components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
-    }
-
     /// 何も起きていない値の形（UI テストが読む）
     func testSummaryShapeWhenNothingHappened() {
         let clock = FakeClock()
@@ -91,7 +82,7 @@ final class TrunkPickProbeTests: XCTestCase {
     /// 配線: 押しの入口・引く指の始まりと終わり・見えない要素が元のコードに在る（外すと落ちる）。
     /// 記録は本番の動きを変えない（`pick` の本体は残る）
     func testWiringInTheTrunkView() throws {
-        let view = try source("Sources/JourneyPhoto/Features/Trunk/TrunkOpenView.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkOpenView.swift")
         XCTAssertTrue(view.contains("TrunkPickProbe.shared.recordPick(TrunkPickProbe.label(item))"))
         XCTAssertTrue(view.contains("TrunkPickProbe.shared.recordDragChanged("))
         XCTAssertTrue(view.contains("TrunkPickProbe.shared.recordDragEnded()"))

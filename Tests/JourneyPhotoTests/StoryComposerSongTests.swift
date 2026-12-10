@@ -10,12 +10,6 @@ final class StoryComposerSongTests: XCTestCase {
         Photo.Song(title: "曲", artist: "歌手", artwork: nil, previewUrl: preview, trackUrl: nil, startSec: start)
     }
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
-    }
-
     // MARK: - 鳴らす中身
 
     /// 流し始めから、表示秒数ぶん（見る人に流れる部分と同じ）
@@ -153,7 +147,7 @@ final class StoryComposerSongTests: XCTestCase {
 
     /// 作る画面が決まりを使い、覆い・写真が無い間・裏では止め、閉じたら止める（カメラを開いたときは止めない）
     func testComposerWiresSongPlayback() async throws {
-        let view = try source("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
         XCTAssertTrue(view.contains("StoryComposerSong.action("), "作る画面が曲を鳴らしていない")
         XCTAssertTrue(view.contains("@StateObject private var songOwner = StoryComposerSong.Owner()"))
         XCTAssertTrue(view.contains("case .play(let cue): songOwner.play(cue)"))

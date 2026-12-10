@@ -13,12 +13,6 @@ final class HomeTopCardViewEquatableTests: XCTestCase {
         return try JSONDecoder.api.decode(Photo.self, from: Data(json.utf8))
     }
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
-    }
-
     /// ホームが渡すのと同じ形で作る。並びは毎回 `map` で新しい配列にする（ホームの `filter`・`dropped.visible` と同じ）
     private func card(theme: [Photo], mine: [Photo] = [], known: Bool = true, token: Int = 0,
                       friends: [Photo]? = nil, following: Set<String> = ["u1"], away: Bool = false, census: FirstPhotoInvite.Census = .init(),
@@ -51,13 +45,13 @@ final class HomeTopCardViewEquatableTests: XCTestCase {
 
     /// 🔴 ホームが札を `.equatable()` で包む。札が親から受け取る値が増えたら、比べる値も見直す
     func testHomeWrapsTheCardsAndInputsAreComplete() throws {
-        let gallery = try source("Sources/JourneyPhoto/Features/Gallery/GalleryView.swift")
+        let gallery = try AppSources.text("Sources/JourneyPhoto/Features/Gallery/GalleryView.swift")
         guard let range = gallery.range(of: "HomeTopCardView(themePhotos:") else { return XCTFail("ホームに上の札が無い") }
         let call = gallery[range.upperBound...].prefix(1200)
         guard let end = call.range(of: "scrolledAway: topCardsAway)") else { return XCTFail("札を作る所が読めない") }
         XCTAssertTrue(call[end.upperBound...].prefix(200).contains(".equatable()"), "ホームが上の札を .equatable() で包んでいない")
 
-        let file = try source("Sources/JourneyPhoto/Features/Gallery/HomeTopCardView.swift")
+        let file = try AppSources.text("Sources/JourneyPhoto/Features/Gallery/HomeTopCardView.swift")
         guard let head = file.range(of: "struct HomeTopCardView: View {") else { return XCTFail("HomeTopCardView が無い") }
         let body = file[head.upperBound...].components(separatedBy: "\n}\n").first ?? ""
         let passed = body.components(separatedBy: "\n")

@@ -336,8 +336,7 @@ final class MultiDraftsTests: XCTestCase {
         XCTAssertEqual(files().filter { $0.hasPrefix("story-draft-") }, [], "退会した人のストーリーの画像が残った")
         XCTAssertEqual(DraftViewPreference(defaults: defaults).layout(for: "a"), .grid)
 
-        let auth = try String(contentsOf: Self.root.appendingPathComponent("Sources/JourneyPhoto/Core/Auth/AuthStore.swift"),
-                              encoding: .utf8)
+        let auth = try AppSources.text("Sources/JourneyPhoto/Core/Auth/AuthStore.swift")
         XCTAssertFalse(auth.contains("DraftLibrary") || auth.contains("removeAllEntries"),
                        "ログアウトで下書きを消している（owner 決定: 消さない）")
     }
@@ -412,7 +411,7 @@ final class MultiDraftsTests: XCTestCase {
     /// 入口4つ（マイページの格子の先頭・「投稿する」のシートのバッジ・投稿の作成画面の上・ストーリーの写真選びの手前）と、
     /// マイページの非公開の写真の札が「非公開」になっていること、画面写真の試験があること
     func testEntryPointsAreWired() async throws {
-        let mypage = try source("Features/Profile/MyPageView.swift")
+        let mypage = try AppSources.text("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
         XCTAssertTrue(mypage.contains("if draftCount > 0 { draftsTile }"), "マイページの格子の先頭に下書きの札が無い")
         XCTAssertTrue(mypage.contains(#"Text(L("非公開", "Private"))"#), "非公開の写真の札が「非公開」になっていない")
         XCTAssertFalse(mypage.contains("""
@@ -420,25 +419,24 @@ final class MultiDraftsTests: XCTestCase {
                         .font(JPFont.caption.weight(.semibold))
             """), "非公開の写真に「下書き」の札が残っている")
         // 2026-11-18（案 B1）: 「投稿する」のシートはやめ、件数は写真の一覧の上のチップ（真鍮のバッジ）
-        let parts = try source("Features/Common/LibraryPickParts.swift")
+        let parts = try AppSources.text("Sources/JourneyPhoto/Features/Common/LibraryPickParts.swift")
         XCTAssertTrue(parts.contains("CountBadge(count: count)"), "写真の一覧の上の「下書き」に件数バッジが無い")
-        let upload = try source("Features/Upload/UploadView.swift")
+        let upload = try AppSources.text("Sources/JourneyPhoto/Features/Upload/UploadView.swift")
         XCTAssertTrue(upload.contains("draftsEntryRow"), "投稿の作成画面に「下書き n ›」が無い")
         XCTAssertTrue(upload.contains("hasSavedDraft: false"), "開いたときに本人の下書きを尋ねている（自動の書きかけだけに残す）")
         XCTAssertTrue(upload.contains("Button(DraftsText.update) { saveDraftAndClose(update: true) }"))
         XCTAssertTrue(upload.contains("Button(DraftsText.tidy) { openDraftList(tidying: true) }"))
-        let story = try source("Features/Stories/StoryComposerView.swift")
+        let story = try AppSources.text("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
         XCTAssertTrue(story.contains("draftsEntryRow"), "ストーリーの写真選びの手前に「下書き n ›」が無い")
         XCTAssertTrue(story.contains("@StateObject private var drafts = StoryDraftStore(slot: .entry(UUID().uuidString))"))
-        let root = try source("App/RootView.swift")
+        let root = try AppSources.text("Sources/JourneyPhoto/App/RootView.swift")
         XCTAssertTrue(root.contains("openDraft: openPostDraftId"))
         // 下書きの一覧から開く道(openDraft)は変えない。札 #500 で「カメラを先頭に」の旗が後ろに増えた
         XCTAssertTrue(root.contains("StoryComposerView(openDraft: openStoryDraftId, startsWithCamera: storyStartsWithCamera)"))
-        let app = try source("App/JourneyPhotoApp.swift")
+        let app = try AppSources.text("Sources/JourneyPhoto/App/JourneyPhotoApp.swift")
         XCTAssertTrue(app.contains("DraftLibrary.shared.prepare(for: userId)"), "起動のときに前の版の下書きを移していない")
         XCTAssertTrue(app.contains("DraftLibrary.shared.clearStory(stamp: stamp, for: userId)"))
-        let shots = try String(contentsOf: Self.root.appendingPathComponent("UITests/JourneyPhotoUITests/ScreenshotTests.swift"),
-                               encoding: .utf8)
+        let shots = try AppSources.text("UITests/JourneyPhotoUITests/ScreenshotTests.swift")
         XCTAssertTrue(shots.contains("func testCapturesDrafts()"), "下書きの一覧の画面写真の試験が無い")
     }
 
@@ -558,7 +556,7 @@ final class MultiDraftsTests: XCTestCase {
         let lib = library()
         lib.clearStory(stamp: first.draft!.savedAt, for: "a")
         XCTAssertEqual(lib.count(for: "a"), 1, "同じ秒の別の下書きまで片づけた")
-        let composer = try source("Features/Stories/StoryComposerView.swift")
+        let composer = try AppSources.text("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
         XCTAssertFalse(composer.contains("savedAt: ISO8601DateFormatter().string(from: Date())"), "秒までの印で保存している")
     }
 
@@ -641,13 +639,13 @@ final class MultiDraftsTests: XCTestCase {
     /// [2回目 2・4] 件数は削除を済ませたら読み直す・複製の押せる判定は上限と同じ数え方・2本目の依頼を捨てない
     func testSecondReviewWiring() async throws {
         for path in ["Features/Upload/UploadView.swift", "Features/Stories/StoryComposerView.swift"] {
-            XCTAssertTrue(try source(path).contains(".onChange(of: draftLibrary.revision) { _, _ in refreshDraftCount() }"),
+            XCTAssertTrue(try AppSources.text("Sources/JourneyPhoto/" + path).contains(".onChange(of: draftLibrary.revision) { _, _ in refreshDraftCount() }"),
                           "\(path): 削除を済ませても件数を読み直さない")
         }
-        let list = try source("Features/Drafts/DraftsView.swift")
+        let list = try AppSources.text("Sources/JourneyPhoto/Features/Drafts/DraftsView.swift")
         XCTAssertTrue(list.contains(".disabled(DraftLibrary.isFull(count: limitCount) || entry.readableCount == 0)"))
         XCTAssertTrue(list.contains("limitCount = library.count(for: userId)"))
-        let root = try source("App/RootView.swift")
+        let root = try AppSources.text("Sources/JourneyPhoto/App/RootView.swift")
         XCTAssertTrue(root.contains("queuedDraft = entry"), "待っている間に来た依頼を捨てている")
         XCTAssertTrue(root.contains("next = queuedDraft"))
     }
@@ -655,7 +653,7 @@ final class MultiDraftsTests: XCTestCase {
     /// 格子／行の切り替えは押せる範囲 44・下書きを開く道は待っている間に重ねず、開けなければ知らせる
     func testSmallFixesAreWired() async throws {
         XCTAssertEqual(DraftsView.segmentFaceHeight + DraftsView.segmentTapSlack * 2, 44)
-        let root = try source("App/RootView.swift")
+        let root = try AppSources.text("Sources/JourneyPhoto/App/RootView.swift")
         XCTAssertTrue(root.contains("guard !openingDraft else {"))
         XCTAssertTrue(root.contains("下書きを開けませんでした"), "開けなかったことを黙っている")
     }
@@ -663,7 +661,7 @@ final class MultiDraftsTests: XCTestCase {
     /// 🔴 上のバーの文字ボタンは切れずに1行（107c の「ャンセ」）: 44×44 の枠をボタンに付けず、字の幅に合わせて広げる。
     /// 英語は「Cancel」「Select all」
     func testBarButtonsAreNotSqueezed() async throws {
-        let list = try source("Features/Drafts/DraftsView.swift")
+        let list = try AppSources.text("Sources/JourneyPhoto/Features/Drafts/DraftsView.swift")
         let toolbar = try XCTUnwrap(list.range(of: "private var toolbar: some ToolbarContent {"))
         let end = try XCTUnwrap(list.range(of: "/// 上のバーの文字ボタン", range: toolbar.upperBound..<list.endIndex))
         let body = String(list[toolbar.upperBound..<end.lowerBound])
@@ -671,19 +669,10 @@ final class MultiDraftsTests: XCTestCase {
                        "バーのボタンに 44×44 の枠を付けている（字が丸い札に押し込まれて切れる）")
         XCTAssertEqual(body.components(separatedBy: "barLabel(").count - 1, 4, "バーの文字ボタンが共通の形を通っていない")
         XCTAssertTrue(list.contains(".fixedSize(horizontal: true, vertical: false)"))
-        XCTAssertTrue(try source("Features/Drafts/DraftsText.swift").contains(#"L("すべて", "Select all")"#))
+        XCTAssertTrue(try AppSources.text("Sources/JourneyPhoto/Features/Drafts/DraftsText.swift").contains(#"L("すべて", "Select all")"#))
     }
 
     // MARK: - 道具
-
-    private static var root: URL {
-        URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-    }
-
-    private func source(_ path: String) throws -> String {
-        try String(contentsOf: Self.root.appendingPathComponent("Sources/JourneyPhoto/\(path)"), encoding: .utf8)
-    }
 
     private func makeModel(owner: String, entry: String? = nil) -> UploadViewModel {
         let config = URLSessionConfiguration.ephemeral

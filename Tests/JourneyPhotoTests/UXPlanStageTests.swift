@@ -22,15 +22,6 @@ final class UXPlanStageTests: XCTestCase {
 
     private func days(_ n: Int) -> [TripDay] { Array(repeating: TripDay(), count: n) }
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let text = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/" + path), encoding: .utf8)
-        return text.components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
-    }
-
     private func slice(_ text: String, from marker: String, to end: String) -> String {
         guard let s = text.range(of: marker) else { XCTFail("「\(marker)」が無い"); return "" }
         let rest = text[s.lowerBound...]
@@ -151,7 +142,7 @@ final class UXPlanStageTests: XCTestCase {
         XCTAssertFalse(HomeTopCardView.opensPlan(daysUntil: 1))
         XCTAssertEqual(HomeTopCardView.onTripLine(dayNumber: 2), L("2日目\u{2002}今日の日程", "Day 2\u{2002}Today's plan"))
 
-        let home = try source("Features/Gallery/HomeTopCardView.swift")
+        let home = try AppSources.code("Sources/JourneyPhoto/Features/Gallery/HomeTopCardView.swift")
         let onTrip = slice(home, from: "case .onTrip(let plan, let dayNumber):", to: "case .bookReady")
         assertInOrder(["NavigationLink {", "TripPlanOpenView(planId: plan.planId, opensToday: true)",
                        "trailingSymbol: nil", ".overlay(alignment: .bottomTrailing) { onTripPostButton(inCarousel: inCarousel) }",
@@ -170,7 +161,7 @@ final class UXPlanStageTests: XCTestCase {
 
     /// 日程の画面: 今日の日まで送る（開いたときの1回だけ）・今日の日は札で囲む（縁は真鍮 55%）
     func testPlanScrollsToTodayAndFramesIt() throws {
-        let detail = try source("Features/Trips/TripPlanDetailView.swift")
+        let detail = try AppSources.code("Sources/JourneyPhoto/Features/Trips/TripPlanDetailView.swift")
         let editor = slice(detail, from: "private func editor(_ plan: TripPlan)", to: "nonisolated static func dayAnchor")
         assertInOrder(["ScrollViewReader { proxy in", "isToday: di == today", ".id(Self.dayAnchor(di))",
                        ".onChange(of: today, initial: true)", "guard opensToday, !scrolledToToday, let index",
@@ -183,9 +174,9 @@ final class UXPlanStageTests: XCTestCase {
         XCTAssertTrue(frame.contains("WebTheme.accent.opacity(Self.borderOpacity)"), "縁は真鍮")
         XCTAssertTrue(frame.contains("WebTheme.card"), "地は札の面（真鍮は黒い地の上）")
         XCTAssertTrue(frame.contains("JPRadius.l"), "角 16")
-        let open = try source("Features/Trips/TripShareViews.swift")
+        let open = try AppSources.code("Sources/JourneyPhoto/Features/Trips/TripShareViews.swift")
         XCTAssertTrue(open.contains("TripPlanDetailView(planId: planId, model: model, startTab: startTab, opensToday: opensToday)"))
-        XCTAssertTrue(try source("Features/Messages/DMInboxView.swift").contains("TripPlanOpenView(planId: planId, startTab: .chat)"),
+        XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMInboxView.swift").contains("TripPlanOpenView(planId: planId, startTab: .chat)"),
                       "受信箱からは今どおり会話のタブ")
     }
 
@@ -255,14 +246,14 @@ final class UXPlanStageTests: XCTestCase {
         XCTAssertFalse(first.closes, "最初の1回で帰着が入って閉じた")
         let second = TripPlanDatesSheet.tapped(start: first.start, end: first.end, day: "2026-12-21")
         XCTAssertEqual(second.end, "2026-12-21"); XCTAssertTrue(second.closes)
-        let create = try? source("Features/Trips/TripCreateView.swift")
+        let create = try? AppSources.code("Sources/JourneyPhoto/Features/Trips/TripCreateView.swift")
         XCTAssertTrue(create?.contains("_restart = State(initialValue: Self.restartsOnFirstTap(start: start, end: end))") ?? false)
         XCTAssertTrue(create?.contains("Self.tapped(start: start, end: end, day: day, restart: restart)") ?? false)
     }
 
     /// 欄1つ（端末の日付ピッカー2つをやめた）→ 作る流れと同じ暦と近くの休み → 決めた値は start・end へ（自動で保存）
     func testDateFieldOpensTheSameCalendar() throws {
-        let detail = try source("Features/Trips/TripPlanDetailView.swift")
+        let detail = try AppSources.code("Sources/JourneyPhoto/Features/Trips/TripPlanDetailView.swift")
         XCTAssertFalse(detail.contains("DatePicker("), "端末の日付ピッカーが残っている")
         let header = slice(detail, from: "private func header(_ plan: TripPlan)", to: "private func shareSection(")
         assertInOrder(["HStack(spacing: JPSpace.xs) {", "dateField()", "if !isOffline { inviteButton(plan) }",
@@ -272,7 +263,7 @@ final class UXPlanStageTests: XCTestCase {
         assertInOrder(["TripDraft.periodField(start: start, end: end)", "editingDates = true",
                        "TripStyle.dateFieldHeight", "$0.label + L(\"、\", \", \") + $0.value", "\"tripPlan.dates\""],
                       in: field, "日付の欄（英語の読み上げは「, 」で区切る）")
-        let create = try source("Features/Trips/TripCreateView.swift")
+        let create = try AppSources.code("Sources/JourneyPhoto/Features/Trips/TripCreateView.swift")
         let sheet = slice(create, from: "struct TripPlanDatesSheet: View {", to: "// MARK: - ③ 下書き")
         assertInOrder(["TripHolidayChips(pairs: pairs, start: start, end: end)", "TripCalendar(month: $month",
                        "allowsPast: true", "L(\"日付を外す\""], in: sheet, "近くの休み → 暦 → 日付を外す")
@@ -295,7 +286,7 @@ final class UXPlanStageTests: XCTestCase {
 
     /// 並び: 題 → 日付と誘う → 上の札（Pro）→ 日 → 日を追加 → 下の札（無料）→ 削除。Pro かは上の1枚だけが読む
     func testPlanShowsDaysFirst() throws {
-        let detail = try source("Features/Trips/TripPlanDetailView.swift")
+        let detail = try AppSources.code("Sources/JourneyPhoto/Features/Trips/TripPlanDetailView.swift")
         let editor = slice(detail, from: "private func editor(_ plan: TripPlan)", to: "nonisolated static func dayAnchor")
         assertInOrder(["header(plan)", "TripAICard(", "offlineSlot(plan, .top)", "ForEach(Array(days.enumerated())",
                        "addDayButton", "offlineSlot(plan, .bottom)", "deleteCard(plan)"], in: editor, "日程を先に")
@@ -306,7 +297,7 @@ final class UXPlanStageTests: XCTestCase {
         XCTAssertFalse(slot.contains("} else {"), "出さない側に見えない札を置いている")
         // Pro かどうかは画面が1回だけ読む（2枚で2回読まない・札を置かない間も読む）
         XCTAssertEqual(detail.components(separatedBy: "environment.profiles.myProfile()").count - 1, 1)
-        let card = try source("Features/Trips/OfflineTripCard.swift")
+        let card = try AppSources.code("Sources/JourneyPhoto/Features/Trips/OfflineTripCard.swift")
         XCTAssertTrue(card.contains("@Binding var isPro: Bool?"))
     }
 
@@ -315,7 +306,7 @@ final class UXPlanStageTests: XCTestCase {
         let plan = TripPlan(planId: "p", title: "t")
         XCTAssertFalse(TripShareStrip.hasContent(plan: plan, peer: nil, showsInvite: false), "共有していないプランに空の段")
         XCTAssertTrue(TripShareStrip.hasContent(plan: plan, peer: nil, showsInvite: true))
-        let detail = try source("Features/Trips/TripPlanDetailView.swift")
+        let detail = try AppSources.code("Sources/JourneyPhoto/Features/Trips/TripPlanDetailView.swift")
         XCTAssertTrue(detail.contains("shareStrip(plan, showsInvite: false)"), "日程の画面の段に誘うが残っている")
         let chat = slice(detail, from: "private func chatScreen(_ plan: TripPlan)", to: "private func loadShare(")
         XCTAssertTrue(chat.contains("shareStrip(plan).padding"), "会話の画面の誘う")
@@ -338,7 +329,7 @@ final class UXPlanStageTests: XCTestCase {
 
         XCTAssertEqual(TripAICard.foldedSpoken(reason: "朝に向く所を先に"),
                        L("並べた理由、朝に向く所を先に", "Why this order, 朝に向く所を先に"))
-        let card = try source("Features/Trips/AI/TripAICard.swift")
+        let card = try AppSources.code("Sources/JourneyPhoto/Features/Trips/AI/TripAICard.swift")
         XCTAssertTrue(card.contains("@State private var open = false"), "はじめから開いている")
         // 子を畳む（.ignore）とボタンの印が落ち、UI テストが Button として見つけられない（Mac run 1420）
         let foldedButton = slice(card, from: "Button { open = true }", to: "\"tripAI.folded\"")

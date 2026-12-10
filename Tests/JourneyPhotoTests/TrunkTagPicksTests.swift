@@ -338,12 +338,6 @@ final class TrunkTagPicksTests: XCTestCase {
 
     // MARK: 画面の配線
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("Sources/JourneyPhoto")
-        return try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
-    }
-
     /// 選びは、トランクを描くどの画面にも同じく渡す（画面ごとに見た目を割らない）。
     /// プロフィールの小さな札（`TrunkEntryThumb`）は胴だけの絵（タグを描かない）なので渡す先が無い
     func testPicksReachEveryTrunkThatDrawsTags() throws {
@@ -359,7 +353,7 @@ final class TrunkTagPicksTests: XCTestCase {
             ("Features/Trunk/TrunkBoxView.swift", "picks: tagPicks"),
         ]
         for (path, needle) in want {
-            XCTAssertTrue(try source(path).contains(needle), "\(path) が手荷物タグの選びを渡していない")
+            XCTAssertTrue(try AppSources.text("Sources/JourneyPhoto/" + path).contains(needle), "\(path) が手荷物タグの選びを渡していない")
         }
         // 人の口の見え方（設定の見本）は、読めたときの選びをそのまま描く
         let seen = TheirTrunkText.seenFigure(seen: TheirTrunk(userId: "u", model: .leather, stuck: stuck, posts: 120,
@@ -371,14 +365,14 @@ final class TrunkTagPicksTests: XCTestCase {
 
     /// トランクの画面から選ぶ画面へ入れる（対応したサーバーのときだけ）
     func testTagsRowIsWired() throws {
-        let main = try source("Features/Trunk/TrunkView.swift")
+        let main = try AppSources.text("Sources/JourneyPhoto/Features/Trunk/TrunkView.swift")
         // 2026-11-23（札 #711）: 行から4つのカードの1つへ。対応していないサーバーではカードを出さない
         XCTAssertTrue(main.contains("showsTags: state.supportsTagPicks"), "対応していないサーバーでも行を出す")
         XCTAssertFalse(TrunkHome.tiles(for: .stick, showsTags: false).contains(.tags))
         XCTAssertTrue(main.contains("TrunkTagsView(model: model"))
         XCTAssertEqual(TrunkHome.identifier(.tags), "trunk.tags.open")
         XCTAssertTrue(main.contains("TrunkTagText.pickResetNotice"), "はがして枠が戻ったことを知らせない")
-        let view = try source("Features/Trunk/TrunkTagsView.swift")
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Trunk/TrunkTagsView.swift")
         for id in ["trunk.tags.screen", "trunk.tags.sheet", "trunk.tags.done", "trunk.tags.retry", "trunk.tags.discard",
                    "trunk.tags.auto", "trunk.tags.remove", "trunk.tags.stick", "trunk.tags.loading"] {
             XCTAssertTrue(view.contains("\"\(id)\""), id)

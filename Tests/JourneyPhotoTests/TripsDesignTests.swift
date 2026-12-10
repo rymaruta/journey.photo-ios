@@ -10,16 +10,6 @@ final class TripsDesignTests: XCTestCase {
 
     // MARK: - 道具
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let text = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/" + path),
-                              encoding: .utf8)
-        return text.components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") && !$0.trimmingCharacters(in: .whitespaces).hasPrefix("///") }
-            .joined(separator: "\n")
-    }
-
     /// `marker` から次の `private func`・`private var`・型の宣言までを切り出す
     private func section(_ marker: String, in text: String,
                          file: StaticString = #filePath, line: UInt = #line) -> String {
@@ -172,7 +162,7 @@ final class TripsDesignTests: XCTestCase {
 
     /// 旅の記録は年ごとの段に背表紙を並べる本棚（札 #714・2026-11-23 owner 決定）
     func testShelfIsABookshelfOfSpines() throws {
-        let shelf = try source("Features/Trips/TripShelf.swift")
+        let shelf = try AppSources.code("Sources/JourneyPhoto/Features/Trips/TripShelf.swift")
         // 部品の中に private の関数があるので、次の部品（struct）の頭までを1つの部品として読む
         func part(_ marker: String) throws -> String {
             let start = try XCTUnwrap(shelf.range(of: marker), "「\(marker)」が無い")
@@ -196,7 +186,7 @@ final class TripsDesignTests: XCTestCase {
     // MARK: - 旅の一冊・共有（板 TripBook・TripBookShare）
 
     func testBookShareIsTheBottomWhiteButton() throws {
-        let book = try source("Features/Trips/TripBookView.swift")
+        let book = try AppSources.code("Sources/JourneyPhoto/Features/Trips/TripBookView.swift")
         let body = section("var body: some View {", in: book)
         XCTAssertFalse(body.contains(".toolbar"), "共有が右上の印に戻っている（下端に一本化）")
         // 2026-11-12（1.1.83 第9章）: 下端の帯に「ストーリーに」を並べた。主の白い「この一冊を送る」が先（左・広い側）
@@ -209,9 +199,9 @@ final class TripsDesignTests: XCTestCase {
     }
 
     func testBookCoverStatsRouteAndDays() throws {
-        let book = try source("Features/Trips/TripBookView.swift")
+        let book = try AppSources.code("Sources/JourneyPhoto/Features/Trips/TripBookView.swift")
         // 札 #859: 表紙・数字・たどった場所・日の見出しは、端末の一冊と同じ部品（`TripBookParts`）
-        let parts = try source("Features/Trips/TripBookParts.swift")
+        let parts = try AppSources.code("Sources/JourneyPhoto/Features/Trips/TripBookParts.swift")
         // 型の頭から次の型の頭まで（`section` は中の `private var` で切れる）
         func type(_ name: String) -> String {
             guard let start = parts.range(of: name) else { XCTFail("「\(name)」が無い"); return "" }
@@ -240,7 +230,7 @@ final class TripsDesignTests: XCTestCase {
         XCTAssertTrue(parts.contains(".accessibilityIdentifier(\"trips.route\")"))
         XCTAssertTrue(parts.contains(".accessibilityIdentifier(\"trips.stats\")"))
         // 投稿した一冊と端末の一冊が同じ部品を使う（画面ごとに見た目を割らない）
-        let device = try source("Features/Trips/DeviceTripShelf.swift")
+        let device = try AppSources.code("Sources/JourneyPhoto/Features/Trips/DeviceTripShelf.swift")
         for part in ["TripBookCover(", "TripBookFigureRow(", "TripBookDayHeading(", "TripBookPairRow", "TripBookColophon(",
                      ".modifier(TripBookChrome("] {
             XCTAssertTrue(book.contains(part), "投稿した一冊に \(part) が無い")
@@ -252,11 +242,11 @@ final class TripsDesignTests: XCTestCase {
     // MARK: - 旅行プラン（板 TripPlans・TripPlanDays・TripPlanPick）
 
     func testPlansListFollowsTheBoard() throws {
-        let plans = try source("Features/Trips/TripPlansView.swift")
+        let plans = try AppSources.code("Sources/JourneyPhoto/Features/Trips/TripPlansView.swift")
         // 2026-11-15（札 #621・owner が採った磨き直しの案）: いちばん上に「AI で作る」の札と「自分で頼む」。
         // 今の作る流れは「＋ 自分で選んで作る」の1行（`TripAIEntrySection`）に下げた。主ボタンは画面に置かない
         assertInOrder(["TripAIEntrySection(", "pickYourself:", "showCreate = true"], in: plans, "作る口")
-        let entry = try source("Features/Trips/AI/TripAIViews.swift")
+        let entry = try AppSources.code("Sources/JourneyPhoto/Features/Trips/AI/TripAIViews.swift")
         assertInOrder(["JPEyebrowLine(L(\"AI で作る\"", "L(\"自分で頼む\"", "L(\"自分で選んで作る\"", "\"trips.create\""],
                       in: entry, "AI の札 → 自分で頼む → 自分で選んで作る")
         XCTAssertTrue(plans.contains("ErrorBanner(title: L(\"旅行プランを読み込めませんでした\""), "読めなかったのは状態の部品")
@@ -268,11 +258,11 @@ final class TripsDesignTests: XCTestCase {
         XCTAssertFalse(plans.contains("WebTheme.surface,"), "白 7% の古い札の地が残っている")
         XCTAssertTrue(plans.contains("\"trips.plan\""), "画面写真で探す名前 trips.plan")
         // 「＋ 自分で選んで作る」の目印は札 #621 から `TripAIEntrySection` の中
-        XCTAssertTrue(try source("Features/Trips/AI/TripAIViews.swift").contains("\"trips.create\""), "画面写真で探す名前 trips.create")
+        XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/Features/Trips/AI/TripAIViews.swift").contains("\"trips.create\""), "画面写真で探す名前 trips.create")
     }
 
     func testPlanDaysFollowTheBoard() throws {
-        let detail = try source("Features/Trips/TripPlanDetailView.swift")
+        let detail = try AppSources.code("Sources/JourneyPhoto/Features/Trips/TripPlanDetailView.swift")
         let day = section("private func daySection(", in: detail)
         assertInOrder(["JPEyebrowLine(dayHeading(di, day, today: isToday))", "itemRow(di, ii, item, number:", "addRow(di,"],
                       in: day, "日の見出し → 項目 → 追加")
@@ -280,7 +270,7 @@ final class TripsDesignTests: XCTestCase {
         // 行の中身は作る流れの下書きと同じ部品（`TripStopLabel`・2026-11-10 札 #521）
         let label = section("private func itemLabel(", in: detail)
         XCTAssertTrue(label.contains("TripStopLabel(number: number, name: name, isSpot: isSpot"))
-        let parts = try source("Features/Trips/TripParts.swift")
+        let parts = try AppSources.code("Sources/JourneyPhoto/Features/Trips/TripParts.swift")
         let stop = section("struct TripStopLabel: View {", in: parts)
         assertInOrder(["TripStopNumber(number: number)", "isSpot ? JPFont.rowTitle : JPFont.bodyEmphasis"],
                       in: stop, "番号の丸 → 名前")
@@ -301,7 +291,7 @@ final class TripsDesignTests: XCTestCase {
 
     /// 場所を足す（2026-11-12・札 #570）: 上端に探す欄 → 入れる日 → 結果。押せばすぐ入り、閉じない
     func testPickSheetSearchesAndAddsOnTap() throws {
-        let pick = try source("Features/Trips/TripPlanPickSheet.swift")
+        let pick = try AppSources.code("Sources/JourneyPhoto/Features/Trips/TripPlanPickSheet.swift")
         let body = section("var body: some View {", in: pick)
         assertInOrder(["PeopleSearchField(query: $query, placeholder: TripPlanSearch.placeholder",
                        "if days.count > 1 { daySegment }", "results"], in: body, "欄 → 日 → 結果")
@@ -319,7 +309,7 @@ final class TripsDesignTests: XCTestCase {
     // MARK: - 電波なしで使う（板 OfflineTripSave・OfflineSaveStates・OfflineTrip・OfflineSpot・OfflineSaved）
 
     func testOfflineCardStates() throws {
-        let card = try source("Features/Trips/OfflineTripCard.swift")
+        let card = try AppSources.code("Sources/JourneyPhoto/Features/Trips/OfflineTripCard.swift")
         XCTAssertTrue(card.contains(".offlineCardFace()"))
         XCTAssertTrue(section("func offlineCardFace()", in: card).contains(".jpCardFace()"), "札の地は共通の surface-1 の札")
         let interrupted = section("private func interrupted(", in: card)
@@ -334,7 +324,7 @@ final class TripsDesignTests: XCTestCase {
         XCTAssertTrue(primary.contains(".jpPillButton(.main(onPhoto: false))"), "写真の無い札の主ボタンは真鍮")
         XCTAssertFalse(card.contains("WebTheme.surface"))
         // 進みの線（板 4pt・白 10%）
-        let parts = try source("Features/Trips/TripParts.swift")
+        let parts = try AppSources.code("Sources/JourneyPhoto/Features/Trips/TripParts.swift")
         let bar = section("struct OfflineProgressBar", in: parts)
         assertInOrder(["TripStyle.progressTrackOpacity", "TripStyle.stalledProgressOpacity", "TripStyle.progressHeight"],
                       in: bar, "進みの線")
@@ -345,7 +335,7 @@ final class TripsDesignTests: XCTestCase {
     }
 
     func testOfflineTripAndSpot() throws {
-        let view = try source("Features/Trips/OfflineTripView.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Trips/OfflineTripView.swift")
         XCTAssertTrue(section("struct OfflineStopNumber", in: view).contains("TripStopNumber(number: number)"),
                       "圏外の番号の丸は旅行プランと同じ部品")
         let banner = section("struct OfflineBanner", in: view)
@@ -362,7 +352,7 @@ final class TripsDesignTests: XCTestCase {
     }
 
     func testOfflineSavedList() throws {
-        let saved = try source("Features/Trips/OfflineSavedView.swift")
+        let saved = try AppSources.code("Sources/JourneyPhoto/Features/Trips/OfflineSavedView.swift")
         let usage = section("private var usageCard", in: saved)
         assertInOrder(["TripStyle.splitBytes(", "JPFont.figureLarge", "TripStyle.usageFraction(", "WebTheme.accent"],
                       in: usage, "使っている容量")
@@ -377,7 +367,7 @@ final class TripsDesignTests: XCTestCase {
     /// 系統の赤・11pt 未満の固定の字・v1 の白 7% の札を、作り替えた画面に戻さない
     func testNoSystemRedOrTinyText() throws {
         for path in Self.tripFiles {
-            let text = try source(path)
+            let text = try AppSources.code("Sources/JourneyPhoto/" + path)
             XCTAssertFalse(text.contains("Color.red") || text.contains("(.red)"), "\(path) に系統の赤")
             for tiny in ["size: 9", "size: 10,", "size: 11", ".caption2)"] {
                 XCTAssertFalse(text.contains(".font(.system(\(tiny)") || text.contains(".font(\(tiny)"),
@@ -390,10 +380,7 @@ final class TripsDesignTests: XCTestCase {
 /// 🔴 オフラインの札に緑を入れない（画面の色は白・黒・真鍮・危険の色だけ・2026-10-14 判断）
 final class OfflineCardColorTests: XCTestCase {
     func testNoGreenOnOfflineCard() throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let text = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Features/Trips/OfflineTripCard.swift"),
-                              encoding: .utf8)
+        let text = try AppSources.text("Sources/JourneyPhoto/Features/Trips/OfflineTripCard.swift")
         XCTAssertFalse(text.contains("WebTheme.success"), "オフラインの札に緑が入っている")
     }
 }
@@ -401,10 +388,7 @@ final class OfflineCardColorTests: XCTestCase {
 /// 旅の記録の国名の行は 12pt で 4.5:1 を保つ（白 42% では約 3.9:1）
 final class TravelRecordContrastTests: XCTestCase {
     func testCountriesLineUsesText3() throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let text = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Features/Profile/TravelRecordView.swift"),
-                              encoding: .utf8)
+        let text = try AppSources.text("Sources/JourneyPhoto/Features/Profile/TravelRecordView.swift")
         XCTAssertFalse(text.contains("faint.opacity(0.7)"))
     }
 }

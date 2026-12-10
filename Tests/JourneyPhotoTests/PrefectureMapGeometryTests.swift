@@ -4,12 +4,8 @@ import XCTest
 /// 行った県マップの地図の形・当たり判定・色の段（札 #503）。既存の `japan-prefectures.json` を読む。
 final class PrefectureMapGeometryTests: XCTestCase {
 
-    private static let resources = URL(fileURLWithPath: #filePath)
-        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        .appendingPathComponent("Sources/JourneyPhoto/Resources")
-
     private func geometry() throws -> PrefectureMapGeometry {
-        let data = try Data(contentsOf: Self.resources.appendingPathComponent("japan-prefectures.json"))
+        let data = try AppSources.data("Sources/JourneyPhoto/Resources/japan-prefectures.json")
         let shapes = try JSONDecoder().decode([ShareCardMap.Shape].self, from: data)
         return try XCTUnwrap(PrefectureMapGeometry.build(shapes: shapes))
     }

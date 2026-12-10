@@ -7,16 +7,6 @@ import XCTest
 /// （寸法と見た目は `ScreenshotTests.testCapturesHomeSignUpBenefits`）
 final class SignUpBenefitsTests: XCTestCase {
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let text = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/" + path),
-                              encoding: .utf8)
-        return text.components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
-    }
-
     // MARK: - 札の中身
 
     /// 4枚の名前は Web の案内（`lib/auth/signupBenefits.ts` の `SIGNUP_BENEFITS`）と同じ字、同じ順（輪の順）
@@ -40,9 +30,9 @@ final class SignUpBenefitsTests: XCTestCase {
 
     /// 投稿、DM、旅行プランから来たときと同じ一言をログイン画面に渡す（ログイン画面の文は増やさない）
     func testCardReasonsReuseExistingSignInLines() throws {
-        XCTAssertTrue(try source("Features/Upload/UploadView.swift").contains("\"\(SignUpBenefit.post.signInReason)\""))
-        XCTAssertTrue(try source("Features/Messages/DMInboxView.swift").contains("\"\(SignUpBenefit.message.signInReason)\""))
-        XCTAssertTrue(try source("Features/Trips/TripPlansView.swift").contains("\"\(SignUpBenefit.tripPlan.signInReason)\""))
+        XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/Features/Upload/UploadView.swift").contains("\"\(SignUpBenefit.post.signInReason)\""))
+        XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMInboxView.swift").contains("\"\(SignUpBenefit.message.signInReason)\""))
+        XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/Features/Trips/TripPlansView.swift").contains("\"\(SignUpBenefit.tripPlan.signInReason)\""))
     }
 
     /// ログインしていないと分かってから、写真のある日だけ
@@ -66,7 +56,7 @@ final class SignUpBenefitsTests: XCTestCase {
     }
 
     func testColorsAndTapTargetsFollowBoard() throws {
-        let view = try source("Features/Gallery/HomeSignUpBenefitsView.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Gallery/HomeSignUpBenefitsView.swift")
         XCTAssertTrue(view.contains(".jpEyebrow()\n                .foregroundStyle(WebTheme.accent)"), "眉ラベルが真鍮でない")
         XCTAssertTrue(view.contains("Image(systemName: benefit.symbol)\n                    .font(.system(size: HomeSignUpBenefitsLayout.symbolSize, weight: .semibold))\n                    .foregroundStyle(WebTheme.foreground)"),
                       "写真の上の印が白でない")
@@ -82,7 +72,7 @@ final class SignUpBenefitsTests: XCTestCase {
     /// 札を押すと今のログイン画面（`SignInSheet`）。確かめは挟まない（押す回数 1回）。
     /// 札と「新規登録」は登録の側、「ログイン」はログインの側で開く（札 #630・Web の段と同じ2つ）
     func testCardsOpenTheExistingSignInSheet() throws {
-        let view = try source("Features/Gallery/HomeSignUpBenefitsView.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Gallery/HomeSignUpBenefitsView.swift")
         XCTAssertTrue(view.contains("signInOpen = SignInRequest(reason: benefit.signUpReason, entry: .signUp)"),
                       "札が登録の側で開かない")
         XCTAssertTrue(view.contains("signInOpen = SignInRequest(reason: SignUpBenefit.signUpActionReason, entry: .signUp)"),
@@ -98,7 +88,7 @@ final class SignUpBenefitsTests: XCTestCase {
 
     /// ホームの並びの、季節の段とおすすめの人の後ろ・残りの写真の前に1回だけ
     func testHomeShowsTheSectionOnceAfterFirstCycle() throws {
-        let gallery = try source("Features/Gallery/GalleryView.swift")
+        let gallery = try AppSources.code("Sources/JourneyPhoto/Features/Gallery/GalleryView.swift")
         XCTAssertEqual(gallery.components(separatedBy: "HomeSignUpBenefitsView(").count - 1, 1)
         let body = gallery.components(separatedBy: "private func feedSection(").dropFirst().first ?? ""
         let shelf = body.range(of: "HomeSpotShelfView(")
@@ -113,9 +103,9 @@ final class SignUpBenefitsTests: XCTestCase {
 
     /// owner「アカウント登録画面は何も変えたくない」（2026-11-15）: ログイン画面に札を置かない
     func testSignInScreenIsUntouched() throws {
-        let signIn = try source("Features/Auth/SignInView.swift")
+        let signIn = try AppSources.code("Sources/JourneyPhoto/Features/Auth/SignInView.swift")
         XCTAssertFalse(signIn.contains("SignUpBenefit"))
-        XCTAssertTrue(try source("Features/Profile/MyPageView.swift").contains("SignInView(reason: nil)"),
+        XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/Features/Profile/MyPageView.swift").contains("SignInView(reason: nil)"),
                       "マイページの手前に札の画面をはさまない（押す回数が増える）")
     }
 }

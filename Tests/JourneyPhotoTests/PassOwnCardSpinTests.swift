@@ -4,29 +4,9 @@ import XCTest
 /// 自分のカードも指で回す・区間の発と着の釣り合い（2026-10-16 owner の頼み）
 final class PassOwnCardSpinTests: XCTestCase {
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let text = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/" + path), encoding: .utf8)
-        // 注記（`//`・`///`）の中は数えない
-        return text.components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
-    }
-
     /// Sources の Swift を全部（注記を除いて）
     private func allSources() throws -> [(String, String)] {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/JourneyPhoto")
-        let walker = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil)
-        var out: [(String, String)] = []
-        while let url = walker?.nextObject() as? URL {
-            guard url.pathExtension == "swift" else { continue }
-            let path = String(url.path.dropFirst(root.path.count + 1))
-            out.append((path, try source(path)))
-        }
-        return out
+        try AppSources.swiftFiles().map { ($0.path, AppSources.droppingCommentLines($0.text)) }
     }
 
     // MARK: - 区間の釣り合い
@@ -49,7 +29,7 @@ final class PassOwnCardSpinTests: XCTestCase {
     /// 区間の地名は**別々に縮めない**（`minimumScaleFactor` があると、収まる側だけが縮んで左右がそろわない。
     /// 2026-10-17 の Mac の画面写真で「東京」だけが 12pt まで縮んだ）
     func testRouteNamesDoNotShrinkSeparately() throws {
-        let cards = try source("Features/Pass/PassCards.swift")
+        let cards = try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassCards.swift")
         guard let start = cards.range(of: "private func routeName(") else { return XCTFail("routeName が無い") }
         let body = String(cards[start.lowerBound...].prefix(600))
         XCTAssertFalse(body.contains("minimumScaleFactor"), "発・着が別々に縮み、大きさがそろわなくなる")
@@ -74,7 +54,7 @@ final class PassOwnCardSpinTests: XCTestCase {
 
     /// 🔴 表の区間は、発・着とも同じ `routeLayout` の大きさ・同じ幅の欄で描く（別々に縮めない）
     func testFrontUsesSharedRouteLayout() throws {
-        let cards = try source("Features/Pass/PassCards.swift")
+        let cards = try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassCards.swift")
         for part in ["let route = PassCardStyle.routeLayout(origin: face.origin, destination: face.destination)",
                      "routeColumn(face.origin, mark: PassTicket.originMark, route)\n                .frame(width: CGFloat(route.columnWidth), alignment: .trailing)",
                      "routeColumn(face.destination, mark: PassTicket.destinationMark, route)\n                .frame(width: CGFloat(route.columnWidth), alignment: .leading)",
@@ -90,10 +70,10 @@ final class PassOwnCardSpinTests: XCTestCase {
 
     /// 🔴 自分のカードの見本も、届いたカードと同じ `PassSpinTicket`・同じ手つき（`PassSpinDrag`）で回す。写しを作らない
     func testOwnCardSharesSpinTicket() throws {
-        let pick = try source("Features/Pass/PassCardPickView.swift")
+        let pick = try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassCardPickView.swift")
         XCTAssertTrue(pick.contains("PassSpinCard(front: previewFace, back: previewBack"), "自分のカードが回る部品を使っていない")
         XCTAssertFalse(pick.contains("PassCardFront(face: previewFace)"), "自分のカードが表だけの止まった絵のまま")
-        let spin = try source("Features/Pass/PassSpinCard.swift")
+        let spin = try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassSpinCard.swift")
         for part in ["PassSpinTicket(yaw: yaw, front: front, back: back, reduceMotion: reduceMotion, active: active)",
                      "@State private var spin = PassSpinDrag()", ".simultaneousGesture(", "spin.lockAxis(",
                      "spin.liveYaw(", "SpinMotion.snapTarget(", ".accessibilityAction { flip() }",
@@ -105,7 +85,7 @@ final class PassOwnCardSpinTests: XCTestCase {
         }
         // 読み上げの名前で上書きしない（中身＝裏のひとことが読まれなくなる）
         XCTAssertFalse(spin.contains(".accessibilityLabel(spokenName)"))
-        let viewer = try source("Features/Pass/PassViewerView.swift")
+        let viewer = try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassViewerView.swift")
         for part in ["PassSpinTicket(yaw: yaw, front: content.face(), back: content.backFace()",
                      "@State private var spin = PassSpinDrag()", "spin.liveYaw(", "spin.end()",
                      "PassSpinTicket.spokenSide(yaw)"] {

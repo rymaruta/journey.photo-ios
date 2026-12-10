@@ -142,14 +142,9 @@ final class StoryFilterTests: XCTestCase {
 
     // MARK: - 画面と焼き込みの配線（ソース）
 
-    private func repo(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
-    }
-
     /// 焼き込みは写真の画素にだけ当て、文字・札は上に重ねる。当てなかった写真は元のデータをそのまま返す
     func testBurnAppliesTheFilterToThePhotoOnly() async throws {
-        let renderer = try repo("Sources/JourneyPhoto/Services/TextOverlayRenderer.swift")
+        let renderer = try AppSources.text("Sources/JourneyPhoto/Services/TextOverlayRenderer.swift")
         XCTAssertTrue(renderer.contains("filter: StoryFilterChoice = .off,"), "焼き込みがフィルターを受けない")
         XCTAssertTrue(renderer.contains("!visible.isEmpty || !framing.isIdentity || !recipe.isIdentity"),
                       "フィルターだけの写真が焼き込みを飛ばされる")
@@ -164,7 +159,7 @@ final class StoryFilterTests: XCTestCase {
     }
 
     func testComposerWiresTheFilter() async throws {
-        let composer = try repo("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
+        let composer = try AppSources.text("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
         XCTAssertTrue(composer.contains("song: songArt, filter: shot.filter, drawing: shot.drawing),"), "投稿の焼き込みにフィルターを渡していない")
         XCTAssertTrue(composer.contains("vote: shot.vote,\n                                      filter: shot.filter,"), "下書きにフィルターを書いていない")
         XCTAssertTrue(composer.contains("filter: (item.shot.filter ?? StoryFilterChoice.off).sanitized,"), "下書きからフィルターを戻していない")
@@ -179,7 +174,7 @@ final class StoryFilterTests: XCTestCase {
     }
 
     func testPanelTargetsAndAccessibility() async throws {
-        let panel = try repo("Sources/JourneyPhoto/Features/Stories/StoryFilterPanel.swift")
+        let panel = try AppSources.text("Sources/JourneyPhoto/Features/Stories/StoryFilterPanel.swift")
         XCTAssertTrue(panel.contains(".accessibilityValue(selected ? L(\"選択中\", \"Selected\") : \"\")"), "選びを読み上げない")
         XCTAssertTrue(panel.contains("strokeBorder(WebTheme.accent, lineWidth: 2)"), "選びを形（輪）で伝えていない")
         XCTAssertTrue(panel.contains(".frame(minHeight: WebTheme.minTapTarget)"), "強さの行が 44 でない")

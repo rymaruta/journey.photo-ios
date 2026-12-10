@@ -21,16 +21,9 @@ enum OthersPhotoGuardScan {
         }
     }
 
-    static func load(root: URL) throws -> [Source] {
-        var out: [Source] = []
-        let files = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil)
-        while let url = files?.nextObject() as? URL {
-            guard url.pathExtension == "swift" else { continue }
-            let text = try String(contentsOf: url, encoding: .utf8)
-            out.append(Source(path: String(url.standardizedFileURL.path.dropFirst(root.standardizedFileURL.path.count + 1)),
-                              code: stripComments(text)))
-        }
-        return out.sorted { $0.path < $1.path }
+    /// アプリの全部のソース（`AppSources` が1回だけ読んだもの。道の順）
+    static func load() throws -> [Source] {
+        try AppSources.swiftFiles().map { Source(path: $0.path, code: stripComments($0.text)) }
     }
 
     /// 行の注釈を落とす。`"https://…"` の `://` は注釈ではないので、`//` の前が `:` のときは残す

@@ -9,15 +9,6 @@ import XCTest
 /// 画面は Linux で描けないので、書いてあるもので固定する（`NoDiscardWordingTests` と同じ作り）
 final class SheetClosePlacementTests: XCTestCase {
 
-    private var root: URL {
-        URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("Sources/JourneyPhoto")
-    }
-
-    private func source(_ path: String) throws -> String {
-        try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
-    }
-
     /// アプリのソースのうち、`words` のどれかを書いてあるもの（道と中身）。
     /// 下の見張りは、置き場や行の中身（ファイルの一部）に `words` があるかを見るので、ファイルに1つも無ければ当たらない。
     /// 括弧をたどる前に外す（札 #811・2026-12-02 判断。前は3つの見張りが全部のファイルを読み直して、全部の置き場をたどっていた）。
@@ -154,7 +145,7 @@ final class SheetClosePlacementTests: XCTestCase {
             "Features/Trips/LibraryTripFlowView.swift",     // 写真の旅（前は左上の ×）
         ]
         for path in files {
-            let text = try source(path)
+            let text = try AppSources.text("Sources/JourneyPhoto/" + path)
             XCTAssertNotNil(text.range(of: #"ToolbarItem\(placement: \.cancellationAction\) \{\s*SheetCloseButton\(\)"#,
                                        options: .regularExpression),
                             "\(path): 左上（cancellationAction）の `SheetCloseButton` が無い")
@@ -181,7 +172,7 @@ final class SheetClosePlacementTests: XCTestCase {
             ("Features/Profile/StampBookScreen.swift", 1),        // スタンプの詳しい札（道の駅の枝と合わせたあと）
         ]
         for (path, uses) in cases {
-            let text = try source(path)
+            let text = try AppSources.text("Sources/JourneyPhoto/" + path)
             XCTAssertEqual(text.components(separatedBy: ".jpSheetHeader(").count - 1, uses,
                            "\(path): 下の高さのシートが共通の見出しの行（`jpSheetHeader`）を使っていない")
             // 旅行プランに入れるの、ログインしていないときのログインの画面だけはバーの「閉じる」のまま（下の試験）
@@ -195,7 +186,7 @@ final class SheetClosePlacementTests: XCTestCase {
     /// 旅行プランに入れる: ログインしていないときのログインの画面には見出しの行を付けない（2026-12-06 確かめ役の指摘）。
     /// ログインの画面は確認コードの段でバーを隠して「戻る」の丸だけにするので、見出しの行の「閉じる」と丸が2つ並ぶ
     func testTripAddSignInKeepsTheBarClose() throws {
-        let text = try source("Features/Trips/TripAddSheet.swift")
+        let text = try AppSources.text("Sources/JourneyPhoto/Features/Trips/TripAddSheet.swift")
         assertInOrder(["if auth.userId == nil {", "SignInView(", "ToolbarItem(placement: .cancellationAction) { SheetCloseButton() }",
                        "} else {", "content", ".jpSheetHeader(closeIdentifier: \"tripAdd.close\""], in: text, "旅行プランに入れる")
     }
@@ -203,9 +194,9 @@ final class SheetClosePlacementTests: XCTestCase {
     /// 題の文字と右端の操作は部品に渡す（見出しの字の形を画面の側で書き写さない・2026-12-06 確かめ役の指摘）。
     /// 部品の頭の注記にも、下の高さのシートは `jpSheetHeader` と書いておく
     func testSheetHeaderTitleIsNotCopied() throws {
-        let ask = try source("Features/Search/AskScreen.swift")
+        let ask = try AppSources.text("Sources/JourneyPhoto/Features/Search/AskScreen.swift")
         XCTAssertTrue(ask.contains(".jpSheetHeader(AskEntry.conversationsTitle, closeIdentifier: \"ask.conversations.close\") {"))
-        let part = try source("Features/Common/SheetCloseButton.swift")
+        let part = try AppSources.text("Sources/JourneyPhoto/Features/Common/SheetCloseButton.swift")
         XCTAssertEqual(part.components(separatedBy: ".font(JPFont.cardTitle)").count - 1, 1, "見出しの字の形が部品の中で写されている")
         guard let head = part.range(of: "struct SheetCloseButton: View") else { return XCTFail("部品が無い") }
         XCTAssertTrue(part[..<head.lowerBound].contains("`jpSheetHeader`"), "部品の頭の注記に、下の高さのシートの置き方が無い")
@@ -214,7 +205,7 @@ final class SheetClosePlacementTests: XCTestCase {
     /// 共通の見出しの行: 左端がガラスの「閉じる」（`onContent: true`・当たりが角へ 60pt）、題、Spacer、右端の操作の順。
     /// 上のバーは隠す（バーの「閉じる」と二重にしない）
     func testSheetHeaderBarShape() throws {
-        let text = try source("Features/Common/SheetCloseButton.swift")
+        let text = try AppSources.text("Sources/JourneyPhoto/Features/Common/SheetCloseButton.swift")
         guard let start = text.range(of: "struct SheetHeaderBar") else { return XCTFail("共通の見出しの行が無い") }
         let bar = String(text[start.upperBound...])
         assertInOrder(["SheetCloseButton(onContent: true, action: closeAction)", "title", "Spacer(minLength: 0)", "trailing"],
@@ -256,7 +247,7 @@ final class SheetClosePlacementTests: XCTestCase {
               "StoryPoster(story: story)", "Spacer(minLength: 0)"]),
         ]
         for (path, order) in cases {
-            let text = try source(path)
+            let text = try AppSources.text("Sources/JourneyPhoto/" + path)
             assertInOrder(order, in: text, path)
             // 前の閉じる（右の字・× の印）を残さない
             XCTAssertFalse(text.contains("Text(Labels.Common.close)"), "\(path): 字だけの「閉じる」が残っている")
@@ -277,7 +268,7 @@ final class SheetClosePlacementTests: XCTestCase {
             ("Features/Stories/StoryComposerView.swift", ["SheetCloseButton(action: { dismiss() })"], []),
         ]
         for (path, closes, ids) in cases {
-            let text = try source(path)
+            let text = try AppSources.text("Sources/JourneyPhoto/" + path)
             XCTAssertFalse(text.contains("Button(Labels.Common.close)"), "\(path): 系統の字のボタンの「閉じる」が残っている")
             for close in closes {
                 XCTAssertNotNil(text.range(of: #"ToolbarItem\(placement: \.cancellationAction\) \{\s*"#
@@ -291,14 +282,14 @@ final class SheetClosePlacementTests: XCTestCase {
             }
         }
         // ストーリーを作る画面はログインの確かめの段とログインの段の2か所
-        let composer = try source("Features/Stories/StoryComposerView.swift")
+        let composer = try AppSources.text("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
         XCTAssertEqual(composer.components(separatedBy: "SheetCloseButton(action: { dismiss() })").count - 1, 2)
     }
 
     /// ハイライトの表紙を選ぶシート: 表紙は押した時点で決まる（`coverId = id`）ので、右上の「完了」はただ閉じるだけだった。
     /// 左上の `SheetCloseButton` にする（2026-11-13・#187）
     func testHighlightCoverPickerClosesFromLeading() throws {
-        let text = try source("Features/Profile/HighlightEditorView.swift")
+        let text = try AppSources.text("Sources/JourneyPhoto/Features/Profile/HighlightEditorView.swift")
         guard let start = text.range(of: "private var coverPicker: some View") else { return XCTFail("表紙を選ぶシートが無い") }
         let picker = String(text[start.upperBound...].prefix(4000))
         // 下の高さのシートなので、バーではなく中身の見出しの行（札 #779）
@@ -325,10 +316,10 @@ final class SheetClosePlacementTests: XCTestCase {
             ("Features/Trunk/TrunkPartsBoxView.swift", "trunk.missingSheet.close"),
         ]
         // 見出しの行に移した近くの写真は、`jpSheetHeader` の識別子で残す（UI テストが 44pt を測る）
-        XCTAssertTrue(try source("Features/Map/NearbyPhotosSheet.swift").contains(#"closeIdentifier: "nearby.close""#),
+        XCTAssertTrue(try AppSources.text("Sources/JourneyPhoto/Features/Map/NearbyPhotosSheet.swift").contains(#"closeIdentifier: "nearby.close""#),
                       "近くの写真の「閉じる」の識別子が無い")
         for (path, id) in kept {
-            let text = try source(path)
+            let text = try AppSources.text("Sources/JourneyPhoto/" + path)
             let pattern = #"SheetCloseButton\([^)]*\)\s*\.accessibilityIdentifier\(""#
                 + NSRegularExpression.escapedPattern(for: id) + #""\)"#
             XCTAssertNotNil(text.range(of: pattern, options: .regularExpression),
@@ -338,7 +329,7 @@ final class SheetClosePlacementTests: XCTestCase {
 
     /// 部品: 字は「閉じる」、当たりは 44pt 以上。バーの外はガラス（板の「ガラス」= `jpGlass`）
     func testSheetCloseButtonShape() throws {
-        let text = try source("Features/Common/SheetCloseButton.swift")
+        let text = try AppSources.text("Sources/JourneyPhoto/Features/Common/SheetCloseButton.swift")
         XCTAssertEqual(text.components(separatedBy: "Text(Labels.Common.close)").count - 1, 2, "バーの中と外で字が違う")
         // バーの外（ガラス）は見た目 44 で、当たりは角へ 60pt。バーの中の高さは系統が決める（Mac run 1967・札 #768）
         XCTAssertEqual(text.components(separatedBy: ".frame(minWidth: WebTheme.minTapTarget, minHeight: WebTheme.minTapTarget)").count - 1, 2,

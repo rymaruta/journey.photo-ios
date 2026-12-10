@@ -62,10 +62,7 @@ final class LibraryShotTakenDateTests: XCTestCase {
 
     /// 選ぶ画面の読み込みが、旅の時間帯で撮影日を付けている
     func testPickViewFillsTheDate() throws {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("Sources/JourneyPhoto")
-        let view = try String(contentsOf: root.appendingPathComponent("Features/Trips/LibraryTripPickView.swift"),
-                              encoding: .utf8)
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Trips/LibraryTripPickView.swift")
         XCTAssertTrue(view.contains("ImagePreparer.fillingTakenDate("), "選んだ写真に撮影日を付けていない")
         XCTAssertTrue(view.contains("takenAt: shot.date, timeZone: zone"), "写真ライブラリの時刻・旅の時間帯で付けていない")
         // 時間帯はモデルの今の旅（地名を引いて切り直したもの）から取る。開いたときの値のままにしない
