@@ -37,8 +37,14 @@ extension PreviewSession {
         #endif
     }
 
-    static var shelfSkipsDrawingGroup: Bool { shelfCostMode == "nogroup" }
-    static var shelfSkipsArt: Bool { shelfCostMode == "noart" }
+    static var shelfSkipsDrawingGroup: Bool { shelfCostParts.contains("nogroup") }
+    static var shelfSkipsArt: Bool { shelfCostParts.contains("noart") }
+    /// 前の形と同じ回の中で比べる（札 #857・2026-12-10）。`syncbooks`: 一冊を棚の `body` で作る。
+    /// `oldfade`: 背の絵の現れ方を描き置きの中で動かす。`syncbooks+oldfade` が main の形
+    static var shelfBuildsBooksInBody: Bool { shelfCostParts.contains("syncbooks") }
+    static var shelfFadesInsideGroup: Bool { shelfCostParts.contains("oldfade") }
+    /// `+` でつないだ切り替え（`syncbooks+oldfade`）
+    private static var shelfCostParts: [String] { shelfCostMode?.split(separator: "+").map(String.init) ?? [] }
 
     /// 自分の棚を人の棚として開く（見本の `others`・札 #859）。Release では必ず偽
     static var showsShelfAsOthers: Bool { tripShelfMode == "others" }

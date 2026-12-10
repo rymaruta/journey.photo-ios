@@ -277,6 +277,16 @@ final class TripBookshelfMotionTests: XCTestCase, TripShelfFixture {
         XCTAssertEqual(memo.computeCount, 3, "幅か一冊が変わったのに並べ直していない")
     }
 
+    /// 🔴 背の絵の現れ方は描き置きの外で重ねる（札 #857）。止まっているときはいつも1冊1枚の描き置き。
+    /// 絵が現れている間だけ、無地の背の上に絵の背を重ねる（描き置きの中の透明度を動かさない）
+    func testSpineLayersStayOneDrawingWhenSettled() {
+        XCTAssertTrue(TripBookshelf.spineLayers(hasArt: false, arriving: false) == (plain: true, art: false), "絵の無い背")
+        XCTAssertTrue(TripBookshelf.spineLayers(hasArt: true, arriving: true) == (plain: true, art: true), "現れている間は無地の上に重ねる")
+        XCTAssertTrue(TripBookshelf.spineLayers(hasArt: true, arriving: false) == (plain: false, art: true), "現れ終えたら絵の背だけ")
+        // 読む前に「現れている」が立っても、絵が無ければ無地だけ
+        XCTAssertTrue(TripBookshelf.spineLayers(hasArt: false, arriving: true) == (plain: true, art: false))
+    }
+
     /// 棚の作り直しの鍵: 旅・端末の旅・地名のどれかが変わったときだけ
     func testShelfInputChangesOnlyWithTrips() throws {
         let a = try trip("a", year: 2026, month: 9)

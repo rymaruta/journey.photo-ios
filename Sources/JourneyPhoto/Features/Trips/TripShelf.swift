@@ -78,12 +78,23 @@ struct TripShelfList: View {
         }
     }
 
+    /// 前の形（`body` で作る）。UI テストの比べだけ。かかった ms を事実取りに書く
+    private static func booksInBody(_ input: ShelfInput, memo: TripBookshelf.BookMemo) -> [TripBookshelf.Book] {
+        let start = ProcessInfo.processInfo.systemUptime
+        let made = memo.books(posted: input.posted, device: input.device, names: input.names)
+        ShelfBuildProbe.shared.noteBooks(ProcessInfo.processInfo.systemUptime - start)
+        return made
+    }
+
     var body: some View {
         let input = ShelfInput(posted: trips, device: deviceBooks.filter(TripBookshelf.showsOnShelf), names: deviceNames)
         // 1つの入れ物に `task` を付ける（`Group` だと中身ごとに付き、骨組み → 棚に替わるたびに作り直しが走る）
         VStack(spacing: 0) {
             if input.isEmpty {
                 emptyShelf
+            } else if PreviewSession.shelfBuildsBooksInBody {
+                // UI テストで前の形と比べるときだけ（`-JPPreviewShelfCost syncbooks`）: 一冊を `body` で作る
+                shelf(Self.booksInBody(input, memo: memo))
             } else if let built {
                 // 旅が変わって作り直している間は、前に作った棚のまま（形を2回切り替えない）
                 shelf(built.books)
@@ -94,7 +105,7 @@ struct TripShelfList: View {
             }
         }
         .task(id: input) {
-            guard !input.isEmpty else { return }
+            guard !input.isEmpty, !PreviewSession.shelfBuildsBooksInBody else { return }
             let memo = memo
             let start = ProcessInfo.processInfo.systemUptime
             let books = await Self.makeBooks(input, memo: memo)
@@ -517,15 +528,66 @@ struct SpineLiftLook: ViewModifier {
 /// **質感は描き置き**（背1冊を `drawingGroup` で1枚の絵に）。描くのは控えの細い絵（`BookCoverCache.spineArt`・約 0.4MB）と、
 /// 表紙を読んだときに1回だけ測った値だけ。**背は絵を `@State` に持たない**（持つのは「控えに入った」の合図の数だけ。
 /// 冊数が増えても、背の絵は控えの上限 `spineArtLimit` で止まる）
+///
+/// 2026-12-10 判断（札 #857）: 背の絵が届いたときの 0.15 秒の現れ方は、**描き置きの外で**重ねる（`TripBookshelf.spineLayers`）。
+/// 前は描き置きの中の写真の透明度を動かしていたので、動きの1コマごとに背1冊ぶんの描き置きを主の糸で描き直していた
+/// （本棚が出た直後に背の絵が次々届き、主の糸が塞がる・Mac run 2242・2243・2306）。いまは無地の背と絵の背をそれぞれ1回だけ描き置き、
+/// 絵の背の透明度だけを動かす。動き終えたら無地の背を外す（止まった絵は前と同じ1枚）
 struct BookSpine: View {
 
     let book: TripBookshelf.Book
     /// 控えに背の絵が入った合図（絵そのものは持たない）
     @State private var arrivals = 0
+    /// 背の絵が現れている間（無地の背を下に残す）
+    @State private var arriving = false
 
     var body: some View {
         let _ = arrivals
         let art = BookCoverCache.spineArt(for: book)
+        if PreviewSession.shelfFadesInsideGroup {
+            // UI テストで前の形と比べるときだけ（`-JPPreviewShelfCost oldfade`）: 描き置きの中で透明度を動かす
+            BookSpineFace(book: book, art: art)
+                .shelfDrawingGroup()
+                .task(id: TripBookshelf.SpineLook(book)) { await loadArt { withAnimation(.easeOut(duration: 0.15)) { arrivals += 1 } } }
+        } else {
+            let layers = TripBookshelf.spineLayers(hasArt: art != nil, arriving: arriving)
+            ZStack {
+                if layers.plain {
+                    BookSpineFace(book: book, art: nil).shelfDrawingGroup()
+                }
+                if layers.art, let art {
+                    BookSpineFace(book: book, art: art).shelfDrawingGroup()
+                        .transition(.opacity)
+                }
+            }
+            // 背が画面に出たら、控えに無ければ表紙を読んで背の絵を作る（同時に 2 本まで・測った値は控えから）
+            .task(id: TripBookshelf.SpineLook(book)) {
+                await loadArt {
+                    arriving = true
+                    withAnimation(.easeOut(duration: 0.15)) {
+                        arrivals += 1
+                    } completion: {
+                        arriving = false
+                    }
+                }
+            }
+        }
+    }
+
+    /// 控えに無ければ背の絵を読み、読めたら `arrived` を呼ぶ
+    private func loadArt(_ arrived: () -> Void) async {
+        guard !PreviewSession.shelfSkipsArt, BookCoverCache.spineArt(for: book) == nil, await BookCoverCache.loadSpineArt(book) != nil else { return }
+        arrived()
+        if PreviewSession.pullProbe { ShelfBuildProbe.shared.noteArts(BookCoverCache.memos.spineArts.count) }
+    }
+}
+
+/// 背1冊の見た目（本の頭・面・字）。`BookSpine` がこれを1枚に描き置く
+struct BookSpineFace: View {
+    let book: TripBookshelf.Book
+    let art: BookCoverCache.SpineArt?
+
+    var body: some View {
         let width = CGFloat(TripBookshelf.spineWidth(photos: book.photoCount))
         let height = CGFloat(TripBookshelf.spineHeight(days: book.days))
         VStack(spacing: 0) {
@@ -537,13 +599,6 @@ struct BookSpine: View {
             }
             .frame(width: width, height: height)
             .clipShape(RoundedRectangle(cornerRadius: CGFloat(TripBookshelf.cornerRadius)))
-        }
-        .shelfDrawingGroup()
-        // 背が画面に出たら、控えに無ければ表紙を読んで背の絵を作る（同時に 2 本まで・測った値は控えから）
-        .task(id: TripBookshelf.SpineLook(book)) {
-            guard !PreviewSession.shelfSkipsArt, BookCoverCache.spineArt(for: book) == nil, await BookCoverCache.loadSpineArt(book) != nil else { return }
-            withAnimation(.easeOut(duration: 0.15)) { arrivals += 1 }
-            if PreviewSession.pullProbe { ShelfBuildProbe.shared.noteArts(BookCoverCache.memos.spineArts.count) }
         }
     }
 }
@@ -587,7 +642,6 @@ struct SpineSurface: View {
             if let art {
                 // 細い絵は主役を真ん中にして切ってあるので、真ん中で覆う
                 BookPhoto(image: art.image, focusX: 0.5, monthColor: book.monthColor, size: size)
-                    .transition(.opacity)
             }
             LinearGradient(stops: TripBookshelf.topScrim(scrim, titleEnd: titleEnd).map { .init(color: Color.black.opacity($0.opacity), location: $0.location) },
                            startPoint: .top, endPoint: .bottom)

@@ -490,6 +490,15 @@ enum TripBookshelf {
         }
     }
 
+    // MARK: - 背の絵の現れ方
+
+    /// 背の描き置きの層（札 #857・2026-12-10）。絵が無ければ無地の背だけ、絵が現れている間は無地の上に絵の背を重ね、
+    /// 現れ終えたら絵の背だけ。**止まっているときは、いつも1冊1枚**（描き置きを増やさない）
+    static func spineLayers(hasArt: Bool, arriving: Bool) -> (plain: Bool, art: Bool) {
+        guard hasArt else { return (plain: true, art: false) }
+        return (plain: arriving, art: true)
+    }
+
     // MARK: - 背の地の色
 
     /// 写真の無い旅の背の色。撮った月（撮った土地の暦）の日本の伝統色を1か月に1色（1月が先頭）。
