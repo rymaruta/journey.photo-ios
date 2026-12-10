@@ -576,6 +576,27 @@ if testflight_yml.exists() and pr_yml.exists():
             or not 120 <= late_waited <= 120 + tp_mod.WAIT_POLL_SECONDS or raced != [7]:
         fail(f"Tools/test-products.py wait_for が、置かれたら返し・組む台が置かずに終わったら・上限が過ぎたらやめる形になっていません: "
              f"{placed} {waited} {failed} {failed_waited} {late} {late_waited} {raced}")
+    # **成果物の一覧を読み損じたら読み直す**（2026-12-10・run 2299 の単体の台が、1回の TLS の切れで ui-plan を「見つかりません」とした）。
+    # 読めて0件なら読み直さない。読み損じが続けば上限の回数でやめる
+    def list_case(answers):
+        calls, slept = [], []
+
+        def api(path):
+            calls.append(path)
+            return answers[min(len(calls), len(answers)) - 1]
+        import contextlib as _cl
+        import io as _io
+        with _cl.redirect_stdout(_io.StringIO()), _cl.redirect_stderr(_io.StringIO()):
+            got = tp_mod.list_artifact("o/r", "1", "ui-plan", api=api, sleep=slept.append)
+        return got, len(calls), len(slept)
+    plan_art = {"artifacts": [{"id": 9, "name": "ui-plan", "expired": False}, {"id": 8, "name": "ui-plan", "expired": True}]}
+    recovered = list_case([None, None, plan_art])
+    empty = list_case([{"artifacts": []}])
+    down = list_case([None])
+    if recovered != ([9], 3, 2) or empty != ([], 1, 0) or down != ([], tp_mod.LIST_TRIES, tp_mod.LIST_TRIES - 1) \
+            or tp_mod.LIST_TRIES < 3:
+        fail(f"Tools/test-products.py list_artifact が、一覧を読み損じたら読み直し・0件なら読み直さない形になっていません: "
+             f"{recovered} {empty} {down}")
     # 成果物の名前はどの回も build-logs（docs/TESTFLIGHT.md・2026-12-02 見直しの指摘）
     if "name: build-logs" not in flow or "part-build" in flow:
         fail("ios-testflight.yml の build の job の成果物の名前が、どの回も build-logs になっていません")
