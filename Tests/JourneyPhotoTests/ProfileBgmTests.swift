@@ -34,8 +34,10 @@ final class ProfileBgmTests: XCTestCase {
     func testPreviewSongTitleOnlyForSelf() throws {
         let defaults = UserDefaults.standard
         let keys = [PreviewSession.defaultsKey, PreviewSession.songTitleKey, PreviewSession.songArtistKey]
-        let old = keys.map { defaults.object(forKey: $0) }
+        // 片づけの中へ渡すのは Sendable な文字列だけ（Swift 6 の並行の検査。UserDefaults はブロックの中で読む）
+        let old: [String?] = keys.map { defaults.string(forKey: $0) }
         addTeardownBlock {
+            let defaults = UserDefaults.standard
             for (key, value) in zip(keys, old) {
                 if let value { defaults.set(value, forKey: key) } else { defaults.removeObject(forKey: key) }
             }
