@@ -6488,7 +6488,7 @@ final class ScreenshotTests: JPUITestCase {
         let start = app.buttons["trips.emptyStart"].firstMatch
         guard start.waitForExistence(timeout: 15) else { return XCTFail("旅が無いのに「まだ旅はありません」の次の一手が無い") }
         XCTAssertFalse(app.descendants(matching: .any)["trips.book"].firstMatch.exists, "旅が無いのに背表紙がある")
-        XCTAssertTrue(app.staticTexts["同じ旅で撮った写真を2枚載せると、旅の記録が一冊できます"].firstMatch.exists,
+        XCTAssertTrue(app.staticTexts["同じ旅で撮った写真を2枚以上載せると、旅の記録が一冊できます"].firstMatch.exists,
                       "旅が無いときの1行が無い")
         assertToolTags(app)
         Thread.sleep(forTimeInterval: 1)
@@ -6502,8 +6502,10 @@ final class ScreenshotTests: JPUITestCase {
         guard openTripShelf(app) else { return XCTFail("旅の記録のタブを開けない") }
         let spine = app.descendants(matching: .any)["trips.book"].firstMatch
         guard spine.waitForExistence(timeout: 20) else { return XCTFail("旅が増えたのに背表紙が無い") }
-        XCTAssertFalse(app.staticTexts["同じ旅で撮った写真を2枚載せると、旅の記録が一冊できます"].firstMatch.exists,
+        XCTAssertFalse(app.staticTexts["同じ旅で撮った写真を2枚以上載せると、旅の記録が一冊できます"].firstMatch.exists,
                        "旅があるのに説明の1行が出ている")
+        // 本のある自分の棚の下には、2枚以上で一冊になる注記（2026-12-10 owner）
+        XCTAssertTrue(app.staticTexts["trips.footnote"].firstMatch.exists, "本のある棚の下に、2枚以上で一冊になる注記が無い")
         assertToolTags(app)
         // 背表紙の当たり: 高さと幅は 44pt 以上（写真集の背は 40〜54・押せる幅は背の幅＋間 4）、隣の背の当たりと重ならない
         XCTAssertGreaterThanOrEqual(spine.frame.height, 44, "背表紙の押せる高さが 44pt 未満")
