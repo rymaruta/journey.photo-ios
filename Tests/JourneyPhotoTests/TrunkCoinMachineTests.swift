@@ -6,15 +6,7 @@ import XCTest
 final class TrunkCoinMachineTests: XCTestCase {
 
     private var root: URL {
-        URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-    }
-
-    private func source(_ path: String) throws -> String {
-        let text = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/" + path), encoding: .utf8)
-        return text.components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
+        AppSources.repoRoot
     }
 
     // MARK: 回すときの手ざわり
@@ -212,8 +204,7 @@ final class TrunkCoinMachineTests: XCTestCase {
         XCTAssertEqual(TrunkGachaText.openActions(duplicate: false, coins: 3), .equip)
         XCTAssertEqual(TrunkGachaText.openActions(duplicate: true, coins: 2), .again)
         XCTAssertEqual(TrunkGachaText.openActions(duplicate: true, coins: 0), .closeOnly)
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("Sources/JourneyPhoto")
+        let root = AppSources.root
         let view = try String(contentsOf: root.appendingPathComponent("Features/Trunk/TrunkGachaView.swift"), encoding: .utf8)
         guard let start = view.range(of: "struct TrunkGachaOpenView: View {"),
               let end = view.range(of: "/// 開けた画面の光の放射", range: start.upperBound..<view.endIndex) else {
@@ -228,7 +219,7 @@ final class TrunkCoinMachineTests: XCTestCase {
     // MARK: 画面のつなぎ
 
     func testMachineWiring() throws {
-        let gacha = try source("Features/Trunk/TrunkGachaView.swift")
+        let gacha = try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkGachaView.swift")
         XCTAssertTrue(gacha.contains(".disabled(!idleControls.canTurn)"), "圏外でもボタンが押せる")
         XCTAssertTrue(gacha.contains("Text(TrunkGachaText.offlineNote)"), "圏外の一言を回す前に出していない")
         XCTAssertTrue(gacha.contains("guard !cannotTurn else {\n                        if !wiggledThisTouch { wiggledThisTouch = true; wiggle() }"),
@@ -246,7 +237,7 @@ final class TrunkCoinMachineTests: XCTestCase {
         XCTAssertTrue(gacha.contains("guard !reduceMotion, stackFrame != .zero"), "動きを減らす設定でも硬貨が飛ぶ")
         // 重い描き方は1枚にまとめる
         XCTAssertGreaterThanOrEqual(gacha.components(separatedBy: ".drawingGroup()").count - 1, 3)
-        XCTAssertTrue(try source("Features/Trunk/LabelArrivedView.swift").contains("TrunkMotion.coinFallY.value(p)"),
+        XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/Features/Trunk/LabelArrivedView.swift").contains("TrunkMotion.coinFallY.value(p)"),
                       "届いた画面で硬貨が落ちてこない")
     }
 
@@ -265,7 +256,7 @@ final class TrunkCoinMachineTests: XCTestCase {
         XCTAssertTrue(TrunkOpenClock.paused(started: false, visible: true), "動きを減らす設定で時計が回る")
         XCTAssertTrue(TrunkOpenClock.paused(started: true, visible: false), "画面に出ていないのに時計が回る")
         XCTAssertFalse(TrunkOpenClock.paused(started: true, visible: true))
-        let open = try? source("Features/Trunk/TrunkGachaView.swift")
+        let open = try? AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkGachaView.swift")
         let body = open.flatMap { text in text.range(of: "struct TrunkGachaOpenView").map { String(text[$0.upperBound...]) } } ?? ""
         XCTAssertEqual(body.components(separatedBy: "TimelineView(").count - 1, 1, "開けた画面の時計が舞台の外も包んでいる")
     }

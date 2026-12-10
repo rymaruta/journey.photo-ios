@@ -227,11 +227,9 @@ final class HomeTidyTests: XCTestCase {
     // MARK: - ⑦ NEW の段を外した
 
     func testFreshStripIsGone() throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         for path in ["Sources/JourneyPhoto/Features/Gallery/HomeFreshStrip.swift",
                      "Sources/JourneyPhoto/Core/Text/HomeFreshPhotos.swift"] {
-            XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent(path).path), "\(path) が残っている")
+            XCTAssertFalse(FileManager.default.fileExists(atPath: AppSources.repoRoot.appendingPathComponent(path).path), "\(path) が残っている")
         }
         let gallery = try AppSources.code("Sources/JourneyPhoto/Features/Gallery/GalleryView.swift")
         XCTAssertFalse(gallery.contains("HomeFreshStrip("), "NEW の段がホームに戻っている")

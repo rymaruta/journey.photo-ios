@@ -106,9 +106,7 @@ final class FoundingGiftTests: XCTestCase {
     /// 🔴 **見本の利用者で起動する UI テストは、毎回贈り物を止める**（run 403: 新しいシミュレータの
     /// 最初の3回の起動で全画面が被さり、メダルの試験がタブも名前の行も押せずに落ちた）
     func testUITestsThatSignInAsThePreviewUserStopTheGift() throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let dir = root.appendingPathComponent("UITests/JourneyPhotoUITests")
+        let dir = AppSources.repoRoot.appendingPathComponent("UITests/JourneyPhotoUITests")
         let files = try FileManager.default.contentsOfDirectory(atPath: dir.path).filter { $0.hasSuffix(".swift") }
         var checked = 0
         for file in files {

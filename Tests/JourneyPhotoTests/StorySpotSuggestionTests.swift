@@ -173,10 +173,7 @@ final class StorySpotSuggestionTests: XCTestCase {
     /// 🔴 作る画面のつなぎ（画面は Linux で描けないので、ソースに呼び出しが残っていることを見る）。
     /// 候補は**押したときだけ**撮影地に入り、送る座標は候補の決まりを通す
     func testComposerWiring() throws {
-        let composer = try AppSources.text("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
-            .components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
+        let composer = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
         // 2026-10-18: 「撮影地の位置を付ける」の値も渡す（`attachesPhotoLocation:`）
         XCTAssertTrue(composer.contains("let coords = place.coordsToSend(shotCoords, spots: waitedSpots ?? spotIndex,\n"
                                         + "                                        attachesPhotoLocation: attachesLocation)\n"),

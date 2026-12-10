@@ -5,16 +5,9 @@ import XCTest
 /// 詳細画面と同じ作例写真を出す。画面ごとに見た目を割らない（CLAUDE.md）ので、両方の行が同じ部品を使う。
 final class CompositionRowPhotoTests: XCTestCase {
 
-    private var root: URL {
-        URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-    }
-
     /// 行の写真は詳細画面と同じ入れ物を読み、全37種類にその入れ物がある
     func testRowPhotoUsesTheSameExampleAssetForEveryKind() throws {
-        let assets = root.appendingPathComponent("Sources/JourneyPhoto/Assets.xcassets")
+        let assets = AppSources.repoRoot.appendingPathComponent("Sources/JourneyPhoto/Assets.xcassets")
         for kind in CompositionKind.allCases {
             let name = CompositionExampleThumbs.assetName(for: kind)
             XCTAssertEqual(name, "composition-ai-\(kind.rawValue)")

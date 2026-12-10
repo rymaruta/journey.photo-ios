@@ -633,8 +633,6 @@ final class ProBadgeTests: XCTestCase {
 
     /// 🔴 **引く絵がすべて絵の入れ物に在る**（無いと実機で黙って空になる）
     func testEveryProImageExists() {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         var names: Set<String> = ["supporter-card-front", "supporter-card-back"]
         for key in ["supporter", "proSpring2027", "proSummer2027", "proAutumn2026", "proWinter2026"] {
             names.insert(BadgeCatalog.largeImage(key, tier: 1))
@@ -643,7 +641,7 @@ final class ProBadgeTests: XCTestCase {
         for item in ProChapters.lockedItems(owned: BadgeSet(), now: Date()) { names.insert(item.image) }
         names.insert(BadgeCatalog.Metal.brass.reverseImage)
         names.insert(BadgeCatalog.Metal.brass.edgeImage)
-        let assets = root.appendingPathComponent("Sources/JourneyPhoto/Assets.xcassets")
+        let assets = AppSources.repoRoot.appendingPathComponent("Sources/JourneyPhoto/Assets.xcassets")
         let found = Set((FileManager.default.enumerator(atPath: assets.path)?.allObjects as? [String] ?? [])
             .filter { $0.hasSuffix(".imageset") }
             .map { ($0 as NSString).lastPathComponent.replacingOccurrences(of: ".imageset", with: "") })

@@ -9,13 +9,9 @@ import XCTest
 final class VisitedMapWiringTests: XCTestCase {
 
     private func visitedSources() throws -> [(path: String, text: String)] {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/JourneyPhoto/Features/Profile")
-        return try FileManager.default.contentsOfDirectory(atPath: root.path)
-            .filter { $0.hasPrefix("Visited") && $0.hasSuffix(".swift") }
-            .sorted()
-            .map { ("Features/Profile/" + $0, try AppSources.code("Sources/JourneyPhoto/Features/Profile/" + $0)) }
+        try AppSources.swiftFiles()
+            .filter { $0.path.hasPrefix("Features/Profile/Visited") && !$0.path.dropFirst("Features/Profile/".count).contains("/") }
+            .map { ($0.path, AppSources.droppingCommentLines($0.text)) }
     }
 
     /// 入口: マイページの旅の記録の札の「行った県」の列（札 #794・2026-12-02 案 A）と、その札を押した先の

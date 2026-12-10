@@ -516,9 +516,7 @@ final class AskFormTests: XCTestCase {
                      "Sources/JourneyPhoto/Features/Trips/TripPlanDetailView.swift"]
         for file in files {
             // 注記（// の行）は除き、コードの文だけを見る
-            let code = try AppSources.text(file).components(separatedBy: "\n")
-                .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-                .joined(separator: "\n")
+            let code = try AppSources.code(file)
             for word in ["委託先", "サーバーに送信", "processed by an AI provider", "AskServerNoticeText", "serverNotice",
                          "tripServerNotice", "footnote(server:"] {
                 XCTAssertFalse(code.contains(word), "\(file): \(word)")

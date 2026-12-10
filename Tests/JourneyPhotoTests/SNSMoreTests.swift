@@ -136,8 +136,7 @@ final class SNSMoreTests: XCTestCase {
                      "Sources/JourneyPhoto/Features/Messages/DMSpotCard.swift",
                      "Sources/JourneyPhoto/Features/Upload/PostedShareCard.swift"]
         for file in files {
-            let text = try AppSources.text(file)
-            for line in text.components(separatedBy: "\n") where !line.trimmingCharacters(in: .whitespaces).hasPrefix("//") {
+            for line in try AppSources.code(file).components(separatedBy: "\n") {
                 // 画面の文（L("…") と、文をつなぐ "…" の字）だけを見る
                 let code = line.components(separatedBy: "//").first ?? line
                 guard code.contains("\"") else { continue }

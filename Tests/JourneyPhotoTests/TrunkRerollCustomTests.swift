@@ -341,11 +341,6 @@ final class TrunkRerollCustomTests: XCTestCase {
 
     // MARK: 見張り（画面の文に「カスタム」を出さない・「・」で区切らない）
 
-    private static var sources: URL {
-        URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/JourneyPhoto")
-    }
-
     /// 画面の文（`L("…"` の日本語）だけを取り出す。注記・識別子は見ない
     private func screenStrings(_ text: String) -> [String] {
         let pattern = #"L\("((?:[^"\\]|\\.)*)""#
@@ -404,7 +399,7 @@ final class TrunkRerollCustomTests: XCTestCase {
 
     /// Pro の月3回の作り直しはやめた（画面と案内に残さない）
     func testProMonthlyRerollIsGone() throws {
-        XCTAssertFalse(FileManager.default.fileExists(atPath: Self.sources.appendingPathComponent("Features/Trunk/TrunkRerollView.swift").path),
+        XCTAssertFalse(FileManager.default.fileExists(atPath: AppSources.root.appendingPathComponent("Features/Trunk/TrunkRerollView.swift").path),
                        "Pro の作り直しの画面が残っている")
         XCTAssertFalse(ProBenefit.trunk.body.contains("作り直し"), "Pro の案内に作り直しが残っている")
         XCTAssertTrue(ProBenefit.trunk.body.contains("好きなデザイン"))

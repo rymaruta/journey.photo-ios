@@ -674,11 +674,6 @@ final class MultiDraftsTests: XCTestCase {
 
     // MARK: - 道具
 
-    private static var root: URL {
-        URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-    }
-
     private func makeModel(owner: String, entry: String? = nil) -> UploadViewModel {
         let config = URLSessionConfiguration.ephemeral
         let session = URLSession(configuration: config)

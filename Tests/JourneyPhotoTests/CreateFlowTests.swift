@@ -7,8 +7,7 @@ import XCTest
 /// 投稿とストーリーで共通にした。下の「投稿 | ストーリー」と、左右に払う切り替え
 final class CreateFlowTests: XCTestCase {
 
-    private static let root = URL(fileURLWithPath: #filePath)
-        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    private static let root = AppSources.repoRoot
 
     // MARK: - 押す回数
 

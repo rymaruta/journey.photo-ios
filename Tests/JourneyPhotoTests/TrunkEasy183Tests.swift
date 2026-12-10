@@ -9,8 +9,7 @@ import FoundationNetworking
 final class TrunkEasy183Tests: XCTestCase {
 
     private var root: URL {
-        URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        AppSources.repoRoot
     }
 
     // MARK: 00 共通の直し
@@ -310,8 +309,7 @@ final class TrunkEasy183Tests: XCTestCase {
 final class TravelScreens183Tests: XCTestCase {
 
     private var root: URL {
-        URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        AppSources.repoRoot
     }
 
     private func photo(_ id: String, location: String) throws -> Photo {
@@ -472,8 +470,7 @@ final class TrunkGachaFailure183Tests: XCTestCase {
 final class NoDotSeparator183Tests: XCTestCase {
 
     private var root: URL {
-        URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        AppSources.repoRoot
     }
 
     func testNewTextsHaveNoDotSeparators() throws {

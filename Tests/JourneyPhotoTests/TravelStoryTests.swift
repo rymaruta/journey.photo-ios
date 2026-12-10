@@ -250,9 +250,7 @@ final class TravelStoryTests: XCTestCase {
         }
         XCTAssertEqual(heads, ["TO", "NOW", "FROM"], "場面は券面の眉ラベルで伝える")
         // 描く所にも、場面の言葉を券面に置くコードが無い
-        let code = try AppSources.text("Sources/JourneyPhoto/Services/TravelStoryRenderer.swift").components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
+        let code = try AppSources.code("Sources/JourneyPhoto/Services/TravelStoryRenderer.swift")
         XCTAssertFalse(code.contains("phaseLabel") || code.contains("phase.label") || code.contains("Phase"),
                        "TravelStoryRenderer が場面の言葉を描いている")
     }
@@ -398,9 +396,7 @@ final class TravelStoryTests: XCTestCase {
             XCTAssertFalse(value.contains("·") || value.contains("・"), "絵の文字に中黒がある: \(value)")
         }
         for path in ["Sources/JourneyPhoto/Core/Text/TravelStory.swift", "Sources/JourneyPhoto/Services/TravelStoryRenderer.swift"] {
-            let code = try AppSources.text(path).components(separatedBy: "\n")
-                .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-                .joined(separator: "\n")
+            let code = try AppSources.code(path)
             XCTAssertFalse(code.contains("separator: \" · \"") || code.contains("separator: \"・\""),
                            "\(path) が中黒でつないでいる")
         }

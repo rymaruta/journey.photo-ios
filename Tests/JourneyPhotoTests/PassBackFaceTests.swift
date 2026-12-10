@@ -28,10 +28,6 @@ final class PassBackFaceTests: XCTestCase {
         return PassCardContent(card: card, photo: photo, owner: owner, fromPrefecture: "東京都", meetingCount: 1)
     }
 
-    private func root() -> URL {
-        URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-    }
-
     private func block(_ text: String, _ name: String) throws -> String {
         let start = try XCTUnwrap(text.range(of: "struct \(name):"), "\(name) が無い")
         let rest = text[start.upperBound...]
@@ -271,7 +267,7 @@ final class PassBackFaceTests: XCTestCase {
             // 英語: 前の呼び名「Pass」単独（「見送る」の Pass は別の語なので、すれちがいの文と組のものだけ見る）
             + "|\"すれちが[^\"]*\", \"Pass\"|Turn on Pass(?! ticket)|With Pass turned|Pass is (off|paused)"
             + "|Settings → Pass\"|\"Pass settings\"")
-        let base = root().appendingPathComponent("Sources/JourneyPhoto")
+        let base = AppSources.repoRoot.appendingPathComponent("Sources/JourneyPhoto")
         let files = FileManager.default.enumerator(at: base, includingPropertiesForKeys: nil)?
             .compactMap { $0 as? URL }
             .filter { ["swift", "strings", "json"].contains($0.pathExtension) } ?? []

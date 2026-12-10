@@ -965,10 +965,6 @@ final class TheirTrunkTests: XCTestCase {
 
     // MARK: 画面のつなぎ（Linux で描けないので書き方で見る）
 
-    private var root: URL {
-        URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-    }
-
     func testWiring() throws {
         let profile = try AppSources.text("Sources/JourneyPhoto/Features/Profile/UserProfileView.swift")
         XCTAssertTrue(profile.contains("if trunk.showsOnProfile(blocked: isBlocked), let shown = trunk.trunk {"),

@@ -5,8 +5,7 @@ import XCTest
 /// UI テストは Linux で組めないので、決まりの形を字で確かめる
 final class UITestCloseRulesTests: XCTestCase {
 
-    private let dir = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-        .deletingLastPathComponent().appendingPathComponent("UITests/JourneyPhotoUITests")
+    private let dir = AppSources.repoRoot.appendingPathComponent("UITests/JourneyPhotoUITests")
 
     /// どの UI テストの組も共通の基に乗る（自分で起動したアプリを自分の終わりに閉じる・閉じられない失敗の扱い）
     func testEveryUITestClassUsesTheCommonBase() throws {

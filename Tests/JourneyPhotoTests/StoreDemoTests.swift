@@ -14,8 +14,6 @@ final class StoreDemoTests: XCTestCase {
 
     private let hosts = StoreDemo.Hosts(site: "journey-photo.com", api: "api.example.com",
                                         userAPI: "user.example.com", userAPIPath: "/prod")
-    private let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-        .deletingLastPathComponent()
 
     private func withDemo(_ on: Bool, _ body: () throws -> Void) rethrows {
         let d = UserDefaults.standard
@@ -194,7 +192,7 @@ final class StoreDemoTests: XCTestCase {
             let source = try XCTUnwrap(sources[photo.asset], "出典の無い写真: \(photo.asset)")
             let license = source["license"] as? String ?? ""
             XCTAssertEqual(license, "CC0", "クレジット不要と確かめていない許諾: \(photo.asset) \(license)")
-            let imageset = root.appendingPathComponent("Sources/JourneyPhoto/Assets.xcassets/composition-ai-\(photo.asset).imageset")
+            let imageset = AppSources.repoRoot.appendingPathComponent("Sources/JourneyPhoto/Assets.xcassets/composition-ai-\(photo.asset).imageset")
             XCTAssertTrue(FileManager.default.fileExists(atPath: imageset.path), "同梱されていない: \(photo.asset)")
             if let location = photo.location {
                 let subject = source["subject"] as? String ?? ""

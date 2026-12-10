@@ -7,11 +7,6 @@ import FoundationNetworking
 /// 部品箱: 押すとその場で付く・もう一度押すと外す・「元に戻す」を 3 秒（札 #711・2026-11-23 owner 承認）
 final class TrunkPartsBoxTapTests: XCTestCase {
 
-    private var root: URL {
-        URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-    }
-
     /// 押して付け、「元に戻す」で前の付け方へ戻る。もう一度押すと外れる（見本で・サーバーに送らない）
     @MainActor
     func testTapPutsOnAndUndoRestores() async throws {
@@ -73,7 +68,6 @@ final class TrunkPartsBoxTapTests: XCTestCase {
             XCTAssertFalse(word.contains("かけら"), word)
         }
     }
-
 
     /// 画面写真の「部品を付けた」は、付けていない錠前を押す（2つ目の lock.2 は見本で付けているので、押すと外れる）
     func testScreenshotTapsAnUnequippedLock() throws {
@@ -197,7 +191,7 @@ final class TrunkPartsBoxTapTests: XCTestCase {
 
     /// 「付け替える」の画面と入口は、どこにも残さない
     func testEquipScreenIsGone() throws {
-        let dir = root.appendingPathComponent("Sources/JourneyPhoto")
+        let dir = AppSources.repoRoot.appendingPathComponent("Sources/JourneyPhoto")
         let files = FileManager.default.enumerator(atPath: dir.path)?.compactMap { $0 as? String }.filter { $0.hasSuffix(".swift") } ?? []
         XCTAssertFalse(files.isEmpty)
         for file in files {

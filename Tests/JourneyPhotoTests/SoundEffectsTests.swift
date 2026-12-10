@@ -4,13 +4,8 @@ import XCTest
 /// 効果音（2026-11-25・カプセルが開く、硬貨を入れる）。鳴らす条件・音のファイル・つなぎを見張る
 final class SoundEffectsTests: XCTestCase {
 
-    private var root: URL {
-        URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-    }
-
     private func soundFile(_ effect: SoundEffect) -> URL {
-        root.appendingPathComponent("Sources/JourneyPhoto/Resources/Sounds/\(effect.rawValue).\(SoundEffect.fileExtension)")
+        AppSources.repoRoot.appendingPathComponent("Sources/JourneyPhoto/Resources/Sounds/\(effect.rawValue).\(SoundEffect.fileExtension)")
     }
 
     // MARK: 鳴らす条件

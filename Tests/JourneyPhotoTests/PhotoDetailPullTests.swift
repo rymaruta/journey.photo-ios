@@ -81,10 +81,7 @@ final class PhotoDetailPullTests: XCTestCase {
     /// 🔴 **引く量の箱は画面が出たときに1回だけ作る**（2026-11-13 確かめ役）。`@State` の初期値に書くと、格子のマスが
     /// 行き先の `PhotoDetailView` を作るたびに箱が割り当てられていた。入れ物は `@StateObject`、入れ物自身は知らせない
     func testPullBoxIsMadeOnceAndHolderNeverPublishes() throws {
-        let view = try AppSources.text("Sources/JourneyPhoto/Features/PhotoDetail/PhotoDetailView.swift")
-            .components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/PhotoDetail/PhotoDetailView.swift")
         XCTAssertTrue(view.contains("@StateObject private var pullHolder = PhotoDetailPullHolder()"),
                       "引く量の箱の入れ物が @StateObject に無い")
         XCTAssertFalse(view.contains("= PhotoDetailPullDrag()"), "画面を作るたびに引く量の箱を割り当てている")

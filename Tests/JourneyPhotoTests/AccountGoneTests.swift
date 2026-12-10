@@ -159,9 +159,7 @@ final class AccountGoneTests: XCTestCase {
 
     /// 退会の画面は、押したその場で印を立て、閉じたら下ろす
     func testDeleteScreenHoldsAndReleasesTheNotice() async throws {
-        let view = try AppSources.text("Sources/JourneyPhoto/Features/Settings/DeleteAccountView.swift")
-            .components(separatedBy: "\n").filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Settings/DeleteAccountView.swift")
         guard let hold = view.range(of: "auth.setDeletingFromScreen(true)"),
               let start = view.range(of: "Task { await deleteAccount() }") else {
             return XCTFail("退会を始めるときに 410 の知らせを止めていない")

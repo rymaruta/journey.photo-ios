@@ -15,11 +15,6 @@ final class ProBadgeGridTests: XCTestCase {
         return cal.date(from: c)!
     }
 
-    private var root: URL {
-        URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-    }
-
     /// `start` から `end` までの文字（1つの関数・型の中だけを見る）
     private func slice(_ text: String, from start: String, to end: String) throws -> String {
         let a = try XCTUnwrap(text.range(of: start), start)
@@ -52,7 +47,7 @@ final class ProBadgeGridTests: XCTestCase {
         let marks = try AppSources.text("Sources/JourneyPhoto/Features/Common/NameMarks.swift")
         let image = try slice(marks, from: "struct NameBadgeImage", to: "struct RasterBadgeArt")
         XCTAssertTrue(image.contains("RasterBadgeArt(image: BadgeCatalog.nameSideImage("))
-        let code = image.split(separator: "\n").filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
+        let code = AppSources.droppingCommentLines(image).split(separator: "\n")
         XCTAssertFalse(code.contains { $0.contains("NameBadgeRaster") || $0.contains(".task") },
                        "縮める仕組みは RasterBadgeArt の1か所だけ")
         XCTAssertEqual(marks.components(separatedBy: "NameBadgeRaster.shared(named:").count - 1, 1)
@@ -128,18 +123,13 @@ final class ProBadgeGridTests: XCTestCase {
 
     // MARK: - 共有の糸をふさがない（Mac run 385 の固まり・2026-10-10）
 
-    /// コメントを除いた行
-    private func codeLines(_ text: String) -> [Substring] {
-        text.split(separator: "\n").filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-    }
-
     /// 🔴 縮める重い仕事を `Task.detached`（共有の糸）で走らせない
     func testRasterNeverBlocksTheSharedPool() throws {
         let raster = try AppSources.text("Sources/JourneyPhoto/Features/Profile/NameBadgeRaster.swift")
         let marks = try AppSources.text("Sources/JourneyPhoto/Features/Common/NameMarks.swift")
         let view = try slice(marks, from: "struct RasterBadgeArt", to: "/// マイページの名前の行の読み上げ")
-        XCTAssertFalse(codeLines(raster).contains { $0.contains("Task.detached") })
-        XCTAssertFalse(codeLines(view).contains { $0.contains("Task.detached") })
+        XCTAssertFalse(AppSources.droppingCommentLines(raster).split(separator: "\n").contains { $0.contains("Task.detached") })
+        XCTAssertFalse(AppSources.droppingCommentLines(view).split(separator: "\n").contains { $0.contains("Task.detached") })
         let onQueue = try slice(raster, from: "static func onRenderQueue", to: "// MARK: - 作る")
         XCTAssertTrue(onQueue.contains("withCheckedContinuation"))
         XCTAssertTrue(onQueue.contains("renderQueue.async"))
@@ -215,7 +205,7 @@ final class ProBadgeGridTests: XCTestCase {
     /// 機能の章（暁・圏外）の絵は、配る仕組みが無いので消した（2026-11-29 判断・札 #763）。
     /// 絵の入れ物に残っていないこと（使わない絵を App に積まない）
     func testFeatureChapterArtIsRemoved() {
-        let folder = root.appendingPathComponent("Sources/JourneyPhoto/Assets.xcassets/ProMedals")
+        let folder = AppSources.repoRoot.appendingPathComponent("Sources/JourneyPhoto/Assets.xcassets/ProMedals")
         for name in ["medal-pro-dawn", "medal-pro-summit", "medal-pro-compose"] {
             let set = folder.appendingPathComponent(name + ".imageset")
             XCTAssertFalse(FileManager.default.fileExists(atPath: set.path), name)

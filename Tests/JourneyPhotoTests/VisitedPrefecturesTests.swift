@@ -495,10 +495,7 @@ final class VisitedPrefecturesTests: XCTestCase {
     /// 記録の層（判定・保存）が、これらの型や通信に触れていないことをソースで見る
     func testRecordLayerIsNotTiedToRewardsOrServer() throws {
         for path in ["Core/Text/VisitedPrefectures.swift", "Core/Storage/VisitedPrefectureStore.swift"] {
-            let text = try AppSources.text("Sources/JourneyPhoto/" + path)
-            let code = text.components(separatedBy: "\n")
-                .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") && !$0.trimmingCharacters(in: .whitespaces).hasPrefix("///") }
-                .joined(separator: "\n")
+            let code = try AppSources.code("Sources/JourneyPhoto/" + path)
             for forbidden in ["Camper", "Trunk", "Badge", "Coin", "ProStatus", "URLSession", "APIClient", "environment."] {
                 XCTAssertFalse(code.contains(forbidden), "\(path) が \(forbidden) に触れている（報酬・公開と結ばない）")
             }

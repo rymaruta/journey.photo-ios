@@ -141,9 +141,7 @@ final class ComposeGuideLauncherTests: XCTestCase {
     /// 2026-10-17 判断（owner）: 全員無料。**開く前にサーバーへ何も聞かない**（プロフィールの `pro` を読まない）・
     /// Pro の案内も「つながりません」の知らせも出さない。入口（投稿のシート・撮影スポット）も同じ
     func testOpeningDoesNotAskTheServerOrShowThePaywall() throws {
-        let launcher = try AppSources.text("Sources/JourneyPhoto/Features/Spots/ComposeGuideLauncher.swift")
-        let code = launcher.components(separatedBy: "\n").filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
+        let code = try AppSources.code("Sources/JourneyPhoto/Features/Spots/ComposeGuideLauncher.swift")
         for banned in ["myProfile", "isPro", "PaywallView", "showPaywall", "unreachable", "profiles", "StoreService",
                        "async"] {
             XCTAssertFalse(code.contains(banned), "開く流れに Pro の確かめ・問い合わせが戻っている: \(banned)")

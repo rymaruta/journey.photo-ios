@@ -10,9 +10,7 @@ import XCTest
 final class TabSwitchUnifyTests: XCTestCase {
 
     private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto").appendingPathComponent(path),
+        return try String(contentsOf: AppSources.repoRoot.appendingPathComponent("Sources/JourneyPhoto").appendingPathComponent(path),
                           encoding: .utf8)
     }
 

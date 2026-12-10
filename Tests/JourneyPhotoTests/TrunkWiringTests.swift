@@ -5,8 +5,7 @@ import XCTest
 final class TrunkWiringTests: XCTestCase {
 
     private var root: URL {
-        URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        AppSources.repoRoot
     }
 
     private func trunkFiles() throws -> [(String, String)] {

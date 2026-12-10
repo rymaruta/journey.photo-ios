@@ -188,9 +188,7 @@ final class PassWiringTests: XCTestCase {
     /// 画面に出る字（Sources の文字列リテラル＝`L("…", "…")` の中・InfoPlist.strings）に「名刺」を残さない。
     /// 注記（`//`）の「旧: 名刺の一枚」は数えない。識別子・保存のキーは変えていない
     func testNoOldCardNameOnScreen() throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/JourneyPhoto")
+        let root = AppSources.root
         let literal = try NSRegularExpression(pattern: #""(?:[^"\\\n]|\\.)*""#)
         var checked = 0
         var found: [String] = []
@@ -236,9 +234,7 @@ final class PassWiringTests: XCTestCase {
     /// 『綴じる』は使わない。『受け取ったカード』などに」）。アプリの文字列（`"…"` の中）と、配る資料（json）を見る。
     /// 注記（`//`）・識別子は数えない
     func testNoBindingWordOnScreen() throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/JourneyPhoto")
+        let root = AppSources.root
         let files = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil)?
             .compactMap { $0 as? URL }
             .filter { ["swift", "json", "strings"].contains($0.pathExtension) } ?? []

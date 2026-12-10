@@ -171,9 +171,7 @@ final class UXAuditFixesATests: XCTestCase {
         let sources = try AppSources.text("Tools/composition-examples/photo-sources.json")
         let ledger = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(sources.utf8)) as? [String: Any])
         let records = try XCTUnwrap(ledger["photos"] as? [String: [String: Any]])
-        let catalog = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/JourneyPhoto/Assets.xcassets")
+        let catalog = AppSources.root.appendingPathComponent("Assets.xcassets")
         for asset in LegalGateLayout.heroAssets {
             XCTAssertTrue(asset.hasPrefix("composition-ai-"), "\(asset): 作例写真でない")
             XCTAssertTrue(FileManager.default.fileExists(atPath: catalog.appendingPathComponent("\(asset).imageset/\(asset).jpg").path),

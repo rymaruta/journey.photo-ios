@@ -234,11 +234,7 @@ final class ThemeColorTests: XCTestCase {
 final class ThemeColorFieldSourceTests: XCTestCase {
 
     private func source() throws -> String {
-        let text = try AppSources.text("Sources/JourneyPhoto/Features/Common/ThemeColorField.swift")
-        // 注記（`//`・`///`）の中は数えない
-        return text.components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
+                try AppSources.code("Sources/JourneyPhoto/Features/Common/ThemeColorField.swift")
     }
 
     /// 🔴 **2026-10-16 判断: 選んでいる印は真鍮で、既にある `WebTheme` の定数を使う**。

@@ -17,11 +17,6 @@ final class NameBadgeArtTests: XCTestCase {
         return all
     }
 
-    private var root: URL {
-        URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-    }
-
     /// 🔴 **名前の横は大きい絵**（棚・手に取って回す画面と同じ）。文字の帯を省いた `-s` は使わない
     func testNameSideUsesTheLargeArt() {
         for (key, tier) in everyBadge {
@@ -37,7 +32,7 @@ final class NameBadgeArtTests: XCTestCase {
 
     /// 🔴 名前の横の絵がすべて絵の入れ物に在り、**縮める元として十分大きい**（PNG の幅 520px 以上）
     func testEveryNameSideArtExistsAndIsLarge() throws {
-        let assets = root.appendingPathComponent("Sources/JourneyPhoto/Assets.xcassets")
+        let assets = AppSources.repoRoot.appendingPathComponent("Sources/JourneyPhoto/Assets.xcassets")
         var sets: [String: URL] = [:]
         for case let path as String in FileManager.default.enumerator(atPath: assets.path)?.allObjects ?? []
         where path.hasSuffix(".imageset") {

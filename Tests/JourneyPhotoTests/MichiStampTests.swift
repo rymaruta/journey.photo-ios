@@ -5,8 +5,7 @@ import XCTest
 /// 端末だけの台帳
 final class MichiStampTests: XCTestCase {
 
-    private static let root = URL(fileURLWithPath: #filePath)
-        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    private static let root = AppSources.repoRoot
 
     // MARK: - 見本の駅（名前と位置は試験のためのもの）
 
