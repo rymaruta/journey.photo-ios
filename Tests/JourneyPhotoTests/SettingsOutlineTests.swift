@@ -171,6 +171,15 @@ final class SettingsOutlineTests: XCTestCase {
         // 題と説明の2段は、行と入切の行で同じ部品（前は 3 と 4 で割れていた）
         let toggle = slice(parts, from: "struct JPToggleRow: View {", to: "struct JPRowLabel: View {")
         XCTAssertTrue(toggle.contains("JPRowText(title: title, detail: detail, pro: pro)"))
+        // 🔴 入切の当たりは 44 以上（Mac run 2283: 説明が1行の入切が 36.67pt だった）。
+        // 最小の高さと余白は、外の枠ではなく入切の題の側に付ける（入切そのものの高さになる）
+        XCTAssertGreaterThanOrEqual(JPRowStyle.rowMinHeight, WebTheme.minTapTarget)
+        assertInOrder(["Toggle(isOn: $isOn) {", "JPRowText(title: title, detail: detail, pro: pro)",
+                       ".padding(.vertical, JPRowStyle.rowVerticalPadding)",
+                       ".frame(minHeight: JPRowStyle.rowMinHeight, alignment: .leading)", "}", ".tint(WebTheme.accentDeep)"],
+                      in: toggle, "入切の当たり")
+        let afterToggle = toggle.components(separatedBy: ".tint(WebTheme.accentDeep)").last ?? ""
+        XCTAssertFalse(afterToggle.contains(".frame(minHeight"), "最小の高さが入切の外の枠に付いている（当たりが広がらない）")
         let row = slice(parts, from: "struct JPRowLabel: View {", to: "struct JPRowButtonStyle")
         // アクセシビリティの大きな文字だけ値を題の下へ。ふつうの大きさでは右のまま1行で切る（確かめ役の指摘・
         // `ViewThatFits` だと、ふつうの文字でも長い値が題の下へ落ちた）

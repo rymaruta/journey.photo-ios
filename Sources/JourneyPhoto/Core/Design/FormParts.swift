@@ -565,6 +565,10 @@ enum JPRowStyle {
         external ? .external : (chevron ? .chevron : .none)
     }
 
+    /// 行の最小の高さと上下の余白（板 43: 最小 54）。入切の行は、この高さを入切そのものの当たりにする（44 を割らない）
+    nonisolated static let rowMinHeight: CGFloat = 54
+    nonisolated static let rowVerticalPadding: CGFloat = 13
+
     /// 右の値を題の下へ移すか。アクセシビリティの大きな文字のときだけ（ふつうの大きさでは右のまま1行で切る）
     nonisolated static func valueBelowTitle(isAccessibilitySize: Bool) -> Bool { isAccessibilitySize }
 
@@ -623,14 +627,18 @@ struct JPToggleRow: View {
 
     var body: some View {
         Toggle(isOn: $isOn) {
+            // 🔴 **上下の余白と最小の高さは、入切そのもの（の題の側）に持たせる**（2026-12-10・Mac run 2283）。
+            // 外の枠に付けると、行は 54 でも入切の当たりは字の高さだけになる。説明が1行になった行
+            // （夕方にまとめて受け取る、検索に出さない、お知らせの入切）で 36.67pt と 44 を割った。
+            // 見た目（余白 13・最小 54）は前と同じ
             JPRowText(title: title, detail: detail, pro: pro)
+                .padding(.vertical, JPRowStyle.rowVerticalPadding)
+                .frame(minHeight: JPRowStyle.rowMinHeight, alignment: .leading)
         }
         // **軌道は暗い真鍮。** 既定の tint（白）だと、入れたときに白い軌道に
         // 白いつまみが乗り、入か切かが見えない
         .tint(WebTheme.accentDeep)
         .padding(.horizontal, 14)
-        .padding(.vertical, 13)
-        .frame(minHeight: 54)
     }
 }
 
