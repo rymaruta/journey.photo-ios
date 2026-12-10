@@ -86,22 +86,26 @@ struct TripShelfList: View {
         let input = ShelfInput(posted: trips, device: deviceBooks.filter(TripBookshelf.showsOnShelf), names: deviceNames)
         // 1つの入れ物に `task` を付ける（`Group` だと中身ごとに付き、骨組み → 棚に替わるたびに作り直しが走る）
         VStack(spacing: 0) {
-            if input.isEmpty {
+            switch Self.content(input: input, cached: activeMemo.cachedBooks(posted: input.posted, device: input.device, names: input.names),
+                                built: built?.books) {
+            case .empty:
                 emptyShelf
-            } else if let ready = activeMemo.cachedBooks(posted: input.posted, device: input.device, names: input.names) {
-                // 先に作っておいた控えにあれば、そのまま棚を出す（骨組みを挟まない・main と同じ1回の描き方）
-                shelf(ready)
-            } else if let built {
-                // 旅が変わって作り直している間は、前に作った棚のまま（形を2回切り替えない）
-                shelf(built.books)
-            } else {
+            case .shelf(let books):
+                // 2026-12-10 判断（確かめ役の指摘）: 控えから出す棚と、作り直している間の前の棚を**同じ1つの枝**にする。
+                // 枝を分けると、旅が変わるたびに本棚（`TripBookshelfView`）が組み直され、開いていた一冊が閉じる
+                shelf(books)
+            case .loading:
                 // 初めの一冊を作っている間は、マイページの読み込み中と同じ骨組み（「まだ旅はありません」を出さない）
                 JPLoadingState(kind: .rows)
                     .padding(.horizontal, JPSpace.gutter)
             }
         }
         .task(id: input) {
-            guard !input.isEmpty else { return }
+            guard !input.isEmpty else {
+                // 旅が無くなった: 前の棚を持ち続けない（あとで旅が戻ったとき、消えた旅の棚を一瞬出さない）
+                built = nil
+                return
+            }
             let memo = activeMemo
             if let ready = memo.cachedBooks(posted: input.posted, device: input.device, names: input.names) {
                 // 控えから出した棚も覚えておく（旅が変わって控えに無くなっても、作り終えるまで今の棚のまま）
@@ -115,6 +119,20 @@ struct TripShelfList: View {
             if PreviewSession.pullProbe { ShelfBuildProbe.shared.noteBooks(ProcessInfo.processInfo.systemUptime - start) }
             built = Built(input: input, books: books)
         }
+    }
+
+    /// 棚の中身の出し方
+    enum Content: Equatable {
+        case empty
+        case shelf([TripBookshelf.Book])
+        case loading
+    }
+
+    /// 旅が無ければ空の状態。控えにあればそれ、無ければ作り直している間の前の棚（どちらも同じ「棚」）。どちらも無ければ骨組み
+    nonisolated static func content(input: ShelfInput, cached: [TripBookshelf.Book]?, built: [TripBookshelf.Book]?) -> Content {
+        if input.isEmpty { return .empty }
+        if let books = cached ?? built { return .shelf(books) }
+        return .loading
     }
 
     /// 空の状態: 空の棚に点線の1冊を置き、今と同じ文と入口（v2 Components 06: 明朝 20 の見出し → 1行 → 次の一手）。
@@ -471,8 +489,10 @@ final class ShelfBuildProbe: ObservableObject {
         watching?.cancel()
         stall = 0
         trail = []
+        #if DEBUG
         let tiles = WoodGrain.tiles
         wood = TripBookshelf.woodProbe(milliseconds: tiles.milliseconds, onMain: tiles.madeOnMain)
+        #endif
         let interval = 0.016
         let begin = ProcessInfo.processInfo.systemUptime
         watchStart = begin
@@ -580,8 +600,8 @@ struct BookSpine: View {
         // 背が画面に出たら、控えに無ければ表紙を読んで背の絵を作る（同時に 2 本まで・測った値は控えから）
         .task(id: TripBookshelf.SpineLook(book)) {
             guard !PreviewSession.shelfSkipsArt, BookCoverCache.spineArt(for: book) == nil, await BookCoverCache.loadSpineArt(book) != nil else { return }
-            arriving = true
             withAnimation(.easeOut(duration: 0.15)) {
+                arriving = true
                 arrivals += 1
             } completion: {
                 arriving = false

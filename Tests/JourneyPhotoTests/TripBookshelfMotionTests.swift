@@ -258,7 +258,42 @@ final class TripBookshelfMotionTests: XCTestCase, TripShelfFixture {
             results.add(onMain: made.count == trips.count)
         }
         XCTAssertEqual(results.onMain, Array(repeating: true, count: 24))
-        XCTAssertEqual(memo.builtCount, trips.count, "同時に呼ばれて同じ旅を作り直した")
+        // 作っている間は鍵を持たないので、同時に呼ばれた回は同じ旅を重ねて作りうる。書き戻したあとは控えから返す
+        XCTAssertGreaterThanOrEqual(memo.builtCount, trips.count)
+        let settled = memo.builtCount
+        XCTAssertEqual(memo.cachedBooks(posted: trips, device: [], names: [:])?.count, trips.count, "書き戻した控えが壊れた")
+        _ = memo.books(posted: trips, device: [], names: [:])
+        XCTAssertEqual(memo.builtCount, settled, "控えにある旅を作り直した")
+    }
+
+    /// 🔴 ログアウトで自分の棚の控えを空にする（次の人に前の人の旅の題・県・期間を残さない）
+    func testBookMemoClearForgetsEveryBook() throws {
+        let memo = TripBookshelf.BookMemo()
+        let a = try trip("a", year: 2026, month: 9)
+        _ = memo.books(posted: [a], device: [], names: [:])
+        XCTAssertNotNil(memo.cachedBooks(posted: [a], device: [], names: [:]))
+        memo.clear()
+        XCTAssertNil(memo.cachedBooks(posted: [a], device: [], names: [:]), "ログアウトのあとも前の人の一冊が控えにある")
+    }
+
+    /// 🔴 一冊を開いたまま旅が変わっても（写真の URL を取り直した、いいねの数が変わった）、棚の出し方は同じ「棚」のまま
+    /// （確かめ役の指摘 2026-12-10）。控えにある時も、作り直している間の前の棚も、同じ1つの枝（`.shelf`）で出す。
+    /// 枝が替わると本棚（`TripBookshelfView`）が組み直され、開いていた一冊（`presented`）が閉じる
+    func testShelfStaysOneBranchWhileTripsChange() throws {
+        let before = [TripBookshelf.book(try trip("a", year: 2026, month: 9))]
+        let changed = TripShelfList.ShelfInput(posted: [try trip("a", year: 2026, month: 9, photos: 3)], device: [], names: [:])
+        // 控えにある → 旅が変わって控えに無い（前の棚で待つ） → 作り終えた（控えにある）: どれも .shelf
+        let steps: [TripShelfList.Content] = [
+            TripShelfList.content(input: changed, cached: before, built: before),
+            TripShelfList.content(input: changed, cached: nil, built: before),
+            TripShelfList.content(input: changed, cached: nil, built: before.map { $0 }),
+        ]
+        for step in steps {
+            guard case .shelf = step else { return XCTFail("旅が変わる途中で棚でない出し方（\(step)）に替わった") }
+        }
+        XCTAssertEqual(TripShelfList.content(input: changed, cached: nil, built: nil), .loading, "初めの一冊を作っている間は骨組み")
+        XCTAssertEqual(TripShelfList.content(input: TripShelfList.ShelfInput(posted: [], device: [], names: [:]), cached: before, built: before),
+                       .empty, "旅が無いのに棚を出した")
     }
 
     /// 年ごとの段は、一冊か棚の幅が変わったときだけ並べ直す（開く・閉じる・押さえるたびに全冊を並べ替えない）。答えは直に作ったものと同じ
@@ -306,9 +341,14 @@ final class TripBookshelfMotionTests: XCTestCase, TripShelfFixture {
     /// 🔴 木目の絵は主の糸の外で先に作れる（札 #857）。本棚を初めて描く1コマで、約1万8千の升を塗らない
     @MainActor
     func testWoodGrainIsPreparedOffTheMainThread() async {
-        await WoodGrain.prepare()
-        XCTAssertFalse(WoodGrain.tiles.madeOnMain, "木目の絵を主の糸で作った")
-        XCTAssertEqual(WoodGrain.vertical.size, WoodGrain.tiles.vertical.size)
+        // `static let`（アプリで1回だけ）に頼らず、作る関数を直に呼ぶ。外の糸で呼べば外で作り、主の糸で呼べば主で作る（値の意味の確かめ）
+        let off = await OffMain.run { WoodGrain.makeTiles() }
+        XCTAssertFalse(off.madeOnMain, "メインの外で呼んだのに主の糸で作った")
+        let onMain = WoodGrain.makeTiles()
+        XCTAssertTrue(onMain.madeOnMain)
+        // 同じ描き方（大きさが同じ）
+        XCTAssertEqual(off.vertical.size, onMain.vertical.size)
+        XCTAssertEqual(off.horizontal.size, onMain.horizontal.size)
         XCTAssertEqual(TripBookshelf.woodProbe(milliseconds: 12, onMain: false), "12off")
         XCTAssertTrue(TripBookshelf.buildProbeLine(alive: 1, built: 1, arts: 0, wood: "12off").hasSuffix(";wood=12off"))
     }

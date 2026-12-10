@@ -62,10 +62,13 @@ final class AskPlaceChoicesTests: XCTestCase {
         XCTAssertEqual(made, TripAIPlaceChoices.make(first: TripAIDestination.suggestions(wishlist: [spots[0]]), spots: spots))
     }
 
-    /// 鍵は行きたい場所と台帳の件数だけで決まる（同じなら作り直さない）
+    /// 鍵は行きたい場所と台帳を入れ替えた回数で決まる（件数が同じまま中身が替わっても作り直す・確かめ役の指摘 2026-12-10）
     func testTripPlansChoicesKey() {
-        XCTAssertEqual(TripPlansView.PlaceChoicesKey(wishlist: ["a"], spots: 3), TripPlansView.PlaceChoicesKey(wishlist: ["a"], spots: 3))
-        XCTAssertNotEqual(TripPlansView.PlaceChoicesKey(wishlist: ["a"], spots: 3), TripPlansView.PlaceChoicesKey(wishlist: ["a", "b"], spots: 3))
-        XCTAssertNotEqual(TripPlansView.PlaceChoicesKey(wishlist: ["a"], spots: 3), TripPlansView.PlaceChoicesKey(wishlist: ["a"], spots: 4))
+        typealias Key = TripPlansView.PlaceChoicesKey
+        XCTAssertEqual(Key(wishlist: ["a"], spotsRevision: 3), Key(wishlist: ["a"], spotsRevision: 3))
+        XCTAssertNotEqual(Key(wishlist: ["a"], spotsRevision: 3), Key(wishlist: ["a", "b"], spotsRevision: 3))
+        XCTAssertNotEqual(Key(wishlist: ["a"], spotsRevision: 3), Key(wishlist: ["a"], spotsRevision: 4))
+        XCTAssertNotEqual(AskPlanFlow.ChoicesKey(prefectures: ["京都府"], spotsRevision: 1),
+                          AskPlanFlow.ChoicesKey(prefectures: ["京都府"], spotsRevision: 2))
     }
 }

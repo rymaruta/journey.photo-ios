@@ -454,9 +454,12 @@ enum TripBookshelf {
         /// （`MyPageTripsShelf.prewarm`・札 #857）。棚を開いたときは控えから出すだけ
         static let mine = BookMemo()
 
-        /// 全部の一冊が控えにあれば、それを返す（作らない・控えも変えない）。1冊でも無ければ nil
+        /// 全部の一冊が控えにあれば、それを返す（作らない・控えも変えない）。1冊でも無ければ nil。
+        /// 画面（主の糸）から呼ぶので待たない: ほかの糸が控えを書いている最中なら nil（棚は前の棚か骨組みのまま）
         func cachedBooks(posted trips: [TripBook.Trip], device deviceTrips: [LibraryTrip], names: [String: String]) -> [Book]? {
-            lock.withLock {
+            guard lock.try() else { return nil }
+            defer { lock.unlock() }
+            return {
                 var made: [Book] = []
                 made.reserveCapacity(trips.count + deviceTrips.count)
                 for trip in trips {
@@ -468,16 +471,23 @@ enum TripBookshelf {
                     made.append(kept.book)
                 }
                 return made
+            }()
+        }
+
+        /// 控えを空にする（ログアウト・次の人に前の人の旅を残さない）
+        func clear() {
+            lock.withLock {
+                posted = [:]
+                device = [:]
             }
         }
 
-        /// 投稿した旅 → 端末の旅の順の一冊（`TripShelfList` の並び）。どの糸から呼んでもよい
+        /// 投稿した旅 → 端末の旅の順の一冊（`TripShelfList` の並び）。どの糸から呼んでもよい。
+        /// 鍵を持つのは控えを写すときと書き戻すときだけ（作っている間は持たない・`cachedBooks` を待たせない）
         func books(posted trips: [TripBook.Trip], device deviceTrips: [LibraryTrip], names: [String: String]) -> [Book] {
-            lock.withLock { unlockedBooks(posted: trips, device: deviceTrips, names: names) }
-        }
-
-        private func unlockedBooks(posted trips: [TripBook.Trip], device deviceTrips: [LibraryTrip], names: [String: String]) -> [Book] {
+            let (posted, device) = lock.withLock { (self.posted, self.device) }
             let resolver = self.resolver ?? TripBookshelf.spineResolver
+            var built = 0
             var nextPosted: [String: (trip: TripBook.Trip, book: Book)] = [:]
             var nextDevice: [String: (trip: LibraryTrip, name: String?, book: Book)] = [:]
             var made: [Book] = []
@@ -505,8 +515,11 @@ enum TripBookshelf {
                 nextDevice[trip.id] = (trip, name, book)
                 made.append(book)
             }
-            posted = nextPosted
-            device = nextDevice
+            lock.withLock {
+                self.posted = nextPosted
+                self.device = nextDevice
+                self.built += built
+            }
             return made
         }
     }

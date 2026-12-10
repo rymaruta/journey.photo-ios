@@ -180,29 +180,38 @@ struct WoodGrainFill: View {
 /// （Mac run 2317 の塞がりの記録: いちばん長い塞がりは、どの形でも本棚が出た直後の1コマ）。マイページが写真を読み終えたら
 /// 主の糸の外で先に作る（`prepare`・`MyPageTripsShelf.prewarm`）。描き方は同じ（絵は同じ）
 enum WoodGrain {
-    /// 作った2枚と、作るのにかかった ms・主の糸で作ったか（UI テストの事実取り）
+    /// 作った2枚。Debug では、作るのにかかった ms と主の糸で作ったかも持つ（UI テストの事実取り）
     struct Tiles: @unchecked Sendable {
         let vertical: UIImage
         let horizontal: UIImage
+        #if DEBUG
         let milliseconds: Int
         let madeOnMain: Bool
+        #endif
     }
 
     /// 初めて触ったときに1回だけ作る（どの糸から触ってもよい・Swift の `static let` は1回だけ作る）
-    static let tiles: Tiles = {
+    static let tiles: Tiles = makeTiles()
+
+    /// 2枚を作る（呼んだ糸で作る）
+    static func makeTiles() -> Tiles {
+        #if DEBUG
         let start = ProcessInfo.processInfo.systemUptime
         let vertical = make(horizontal: false), horizontal = make(horizontal: true)
         return Tiles(vertical: vertical, horizontal: horizontal,
                      milliseconds: Int(((ProcessInfo.processInfo.systemUptime - start) * 1000).rounded()),
                      madeOnMain: Thread.isMainThread)
-    }()
+        #else
+        return Tiles(vertical: make(horizontal: false), horizontal: make(horizontal: true))
+        #endif
+    }
 
     static var vertical: UIImage { tiles.vertical }
     static var horizontal: UIImage { tiles.horizontal }
 
     /// 主の糸の外で先に作る（もう作ってあれば何もしない）
     static func prepare() async {
-        _ = await OffMain.run { tiles.milliseconds }
+        await OffMain.run { _ = tiles }
     }
 
     private static func make(horizontal: Bool) -> UIImage {

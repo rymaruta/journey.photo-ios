@@ -171,7 +171,7 @@ final class TripsDesignTests: XCTestCase {
         }
         let list = try part("struct TripShelfList")
         // 一冊はメインの外で作る（札 #857）。作り終えるまでは骨組み、旅が無ければ空の状態
-        assertInOrder(["if input.isEmpty {", "emptyShelf", "} else if let built {", "shelf(built.books)",
+        assertInOrder(["case .empty:", "emptyShelf", "case .shelf(let books):", "shelf(books)", "case .loading:",
                        "EmptyState(icon: nil, title:", "TripBookshelfView(books: books, isMine: isMine)"],
                       in: list, "0 冊は空の状態の部品（マイページは印なし・2026-11-12）、あれば本棚")
         let bookshelf = try part("struct TripBookshelfView")

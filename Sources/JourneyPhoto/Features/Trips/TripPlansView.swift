@@ -30,9 +30,13 @@ struct TripPlansView: View {
     // AI で作る（札 #621）。札は決まった手順で出す（AI は使わない）
     @ObservedObject private var aiJobs = TripAIJobs.shared
     @ObservedObject private var planChanges = TripPlanChanges.shared
-    @State private var aiIndex: [OfficialSpot] = []
+    @State private var aiIndex: [OfficialSpot] = [] { didSet { aiIndexRevision &+= 1 } }
+    /// 台帳を入れ替えた回数（行き先の札の鍵・件数が同じまま中身が替わっても作り直す）
+    @State private var aiIndexRevision = 0
     /// 「自分で頼む」の行き先の札。台帳か行きたい場所が変わったときだけ、メインの外で作る（`makePlaceChoices`・札 #840）
     @State private var placeChoices: [TripAIPlaceChoice] = []
+    /// 今の `placeChoices` を作った鍵。今の鍵と違う間は「作っている」（行き先の列に読み込み中の印を出す）
+    @State private var placeChoicesKey: PlaceChoicesKey?
     @State private var aiSuggestions: [TripAISuggestion] = []
     @State private var aiUsage: TripAIService.Usage?
 
@@ -111,10 +115,12 @@ struct TripPlansView: View {
         }
         // 2026-12-10 判断（札 #840）: 行き先の札は台帳を全部読むので重い（6,043 件で 0.9〜1.3 秒・Mac の回 2179）。
         // 前は `body` の計算で作り、一覧を描き直すたびにメインの流れが止まっていた。鍵が変わったときだけメインの外で作る
-        .task(id: PlaceChoicesKey(wishlist: wishlist.spotIds, spots: aiIndex.count)) {
+        .task(id: currentPlaceChoicesKey) {
+            let key = currentPlaceChoicesKey
             let made = await Self.makePlaceChoices(wishlist: wishlist.spotIds, spots: aiIndex)
             guard !Task.isCancelled else { return }
             placeChoices = made
+            placeChoicesKey = key
         }
         // 画面の外で AI のプランができた（保存した）ら、一覧と今月の残りの回数を取り直す
         .onChange(of: planChanges.revision) { _, _ in
@@ -129,6 +135,7 @@ struct TripPlansView: View {
         .sheet(isPresented: $showAsk) {
             TripAIAskSheet(ask: aiSuggestions.first?.ask ?? TripAIAsk(place: "", prefectures: [], cities: [], days: nil, preference: nil),
                            placeChoices: placeChoices,
+                           placeChoicesLoading: placeChoicesKey != currentPlaceChoicesKey,
                            start: startAIAfterSheet,
                            index: aiIndex,
                            wishlist: wishlist.spotIds)
@@ -208,10 +215,14 @@ struct TripPlansView: View {
         showAIJob = true
     }
 
-    /// 行き先の札を作り直す鍵（行きたい場所と、台帳の件数）
+    /// 行き先の札を作り直す鍵（行きたい場所と、台帳を入れ替えた回数）
     struct PlaceChoicesKey: Equatable {
         let wishlist: Set<String>
-        let spots: Int
+        let spotsRevision: Int
+    }
+
+    private var currentPlaceChoicesKey: PlaceChoicesKey {
+        PlaceChoicesKey(wishlist: wishlist.spotIds, spotsRevision: aiIndexRevision)
     }
 
     /// 「自分で頼む」の行き先の札（行きたい場所の多い県のあとに、よく行かれる行き先・`TripAIPlaceChoices`）。
