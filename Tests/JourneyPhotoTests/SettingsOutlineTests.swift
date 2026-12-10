@@ -171,15 +171,15 @@ final class SettingsOutlineTests: XCTestCase {
         // 題と説明の2段は、行と入切の行で同じ部品（前は 3 と 4 で割れていた）
         let toggle = slice(parts, from: "struct JPToggleRow: View {", to: "struct JPRowLabel: View {")
         XCTAssertTrue(toggle.contains("JPRowText(title: title, detail: detail, pro: pro)"))
-        // 🔴 入切の当たりは 44 以上（Mac run 2283: 説明が1行の入切が 36.67pt だった）。
-        // 最小の高さと余白は、外の枠ではなく入切の題の側に付ける（入切そのものの高さになる）
+        // 🔴 入切は行全体を押せる範囲にする（Mac run 2283・2289: Toggle の題の側を押しても入切せず、
+        // 入切の要素は字の高さ 36.67pt だった）。行の最小の高さは 44 以上、押したら切り替え、押せないときは変えない
         XCTAssertGreaterThanOrEqual(JPRowStyle.rowMinHeight, WebTheme.minTapTarget)
-        assertInOrder(["Toggle(isOn: $isOn) {", "JPRowText(title: title, detail: detail, pro: pro)",
-                       ".padding(.vertical, JPRowStyle.rowVerticalPadding)",
-                       ".frame(minHeight: JPRowStyle.rowMinHeight, alignment: .leading)", "}", ".tint(WebTheme.accentDeep)"],
-                      in: toggle, "入切の当たり")
-        let afterToggle = toggle.components(separatedBy: ".tint(WebTheme.accentDeep)").last ?? ""
-        XCTAssertFalse(afterToggle.contains(".frame(minHeight"), "最小の高さが入切の外の枠に付いている（当たりが広がらない）")
+        XCTAssertEqual(JPRowStyle.tappedToggle(isOn: false, isEnabled: true), true)
+        XCTAssertEqual(JPRowStyle.tappedToggle(isOn: true, isEnabled: true), false)
+        XCTAssertNil(JPRowStyle.tappedToggle(isOn: true, isEnabled: false), "押せない間に入切が変わる")
+        assertInOrder([".allowsHitTesting(false)", ".frame(minHeight: JPRowStyle.rowMinHeight)", ".contentShape(Rectangle())",
+                       ".onTapGesture {", "JPRowStyle.tappedToggle(isOn: isOn, isEnabled: isEnabled)",
+                       ".accessibilityRepresentation {", "Toggle(isOn: $isOn) {"], in: toggle, "入切の押せる範囲")
         let row = slice(parts, from: "struct JPRowLabel: View {", to: "struct JPRowButtonStyle")
         // アクセシビリティの大きな文字だけ値を題の下へ。ふつうの大きさでは右のまま1行で切る（確かめ役の指摘・
         // `ViewThatFits` だと、ふつうの文字でも長い値が題の下へ落ちた）
