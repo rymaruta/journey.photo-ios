@@ -314,4 +314,22 @@ final class TrunkCoinMachineTests: XCTestCase {
         tapped.begin(dx: 10, dy: 0)
         XCTAssertEqual(TrunkGachaFlow.release(tapped), .autoTurn)
     }
+
+    /// 回す機械の画面は、曲線を `TrunkMotion` から読む（数を写して書かない・2026-12-10）。
+    /// 写して書くと、`TrunkMotion` の曲線が使われないまま残り、直すときに片方だけ変わる
+    func testGachaViewReadsCurvesFromTrunkMotion() throws {
+        let file = try XCTUnwrap(try AppSources.swiftFiles().first { $0.name == "TrunkGachaView.swift" })
+        let literal = try NSRegularExpression(pattern: #"\.timingCurve\(\s*-?[0-9.]"#)
+        let lines = file.text.components(separatedBy: "\n").enumerated().filter { _, line in
+            !line.contains("curve.x1") &&
+                literal.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)) != nil
+        }.map { $0.offset + 1 }
+        XCTAssertEqual(lines, [], "TrunkGachaView に曲線の数の直書き")
+        for name in ["springBackCurve", "windUpBackCurve", "insertLiftCurve", "insertSinkCurve", "jostleBackCurve",
+                     "autoStepCurve", "flapCurve", "stageCurve"] {
+            XCTAssertTrue(file.text.contains(".timingCurve(TrunkMotion.\(name),"), name)
+        }
+        XCTAssertEqual(TrunkMotion.flapCurve, TrunkBezier(0.2, 0.8, 0.2, 1))
+        XCTAssertEqual(TrunkMotion.stageCurve, TrunkBezier(0.2, 0.8, 0.2, 1))
+    }
 }

@@ -2268,7 +2268,7 @@ struct StoryViewerView: View {
             Button {
                 Task { await retryReply(failure, to: story) }
             } label: {
-                Text(StoryPlayback.replyRetryTitle)
+                Text(Labels.Common.sendAgain)
                     .font(JPFont.footnote.weight(.semibold))
                     .foregroundStyle(.white)
                     // 見た目は札の高さのまま、押せる所は 44pt（上下に広げて並びは変えない）

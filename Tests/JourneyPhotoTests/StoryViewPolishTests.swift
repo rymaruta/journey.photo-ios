@@ -117,7 +117,7 @@ final class StoryViewPolishTests: XCTestCase {
         XCTAssertEqual(quick.retryText(draft: "書きかけ"), "きれい", "一言の候補の送り直しで書きかけを送った")
         XCTAssertFalse(quick.clearsOnEdit)
         XCTAssertEqual(StoryPlayback.replyFailedMessage, L("返信を送れませんでした", "Couldn't send your reply"))
-        XCTAssertEqual(StoryPlayback.replyRetryTitle, L("もう一度送る", "Send again"))
+        XCTAssertEqual(Labels.Common.sendAgain, L("もう一度送る", "Send again"))
     }
 
     // MARK: - A3 削除の確認・C2 項目の言葉

@@ -351,7 +351,7 @@ struct TrunkGachaView: View {
                     var next = crank
                     let crossed = next.drag(dx: dx, dy: dy)
                     if crossed > 0 && !reduceMotion {
-                        withAnimation(.timingCurve(0.2, 0.9, 0.3, 1.35, duration: TrunkMotion.detentSnapSeconds)) { crank = next }
+                        withAnimation(.timingCurve(TrunkMotion.autoStepCurve, duration: TrunkMotion.detentSnapSeconds)) { crank = next }
                         jostle(0.7)
                     } else {
                         crank = next
@@ -462,7 +462,7 @@ struct TrunkGachaView: View {
     private func jostle(_ k: Double) {
         guard !reduceMotion else { return }
         let beat = jostleBeat + 1
-        withAnimation(.timingCurve(.easeOut, duration: TrunkMotion.jostleOutSeconds)) {
+        withAnimation(.timingCurve(TrunkBezier.easeOut, duration: TrunkMotion.jostleOutSeconds)) {
             jostleBeat = beat
             jostleK = k
             jostleOn = true
@@ -501,7 +501,7 @@ struct TrunkGachaView: View {
     private func windUpTurn() async {
         guard !reduceMotion else { return }
         try? await Task.sleep(nanoseconds: UInt64(TrunkMotion.windUpPause * 1_000_000_000))
-        withAnimation(.timingCurve(.easeOut, duration: TrunkMotion.windUpOutSeconds)) { windUp = TrunkMotion.windUpOvershoot }
+        withAnimation(.timingCurve(TrunkBezier.easeOut, duration: TrunkMotion.windUpOutSeconds)) { windUp = TrunkMotion.windUpOvershoot }
         try? await Task.sleep(nanoseconds: UInt64(TrunkMotion.windUpOutSeconds * 1_000_000_000))
         withAnimation(.timingCurve(TrunkMotion.windUpBackCurve, duration: TrunkMotion.windUpBackSeconds)) { windUp = 0 }
         try? await Task.sleep(nanoseconds: UInt64(TrunkMotion.windUpBackSeconds * 1_000_000_000))
@@ -697,9 +697,9 @@ struct TrunkGachaView: View {
         // ふたが跳ね上がり、カプセルが落ちて底に着いた瞬間に重い触覚と光の輪、1回弾む
         let began = Date()
         dropStart = began
-        withAnimation(.timingCurve(0.2, 0.8, 0.2, 1, duration: TrunkMotion.flapSeconds)) { flap = TrunkMotion.flapOpen }
+        withAnimation(.timingCurve(TrunkMotion.flapCurve, duration: TrunkMotion.flapSeconds)) { flap = TrunkMotion.flapOpen }
         try? await Task.sleep(nanoseconds: UInt64((TrunkMotion.flapSeconds + 0.02) * 1_000_000_000))
-        withAnimation(.timingCurve(0.2, 0.8, 0.2, 1, duration: TrunkMotion.flapSeconds)) { flap = 1 }
+        withAnimation(.timingCurve(TrunkMotion.flapCurve, duration: TrunkMotion.flapSeconds)) { flap = 1 }
         try? await Task.sleep(nanoseconds: UInt64(max(0, TrunkMotion.landsAt - TrunkMotion.flapSeconds - 0.02) * 1_000_000_000))
         drops += 1
         TrunkSound.drop()
@@ -1105,7 +1105,7 @@ struct TrunkGachaOpenView: View {
         for (i, delay) in TrunkMotion.stageDelays.enumerated() {
             Task { @MainActor in
                 try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
-                withAnimation(.timingCurve(0.2, 0.8, 0.2, 1, duration: TrunkMotion.stageSeconds)) { texts = max(texts, i + 1) }
+                withAnimation(.timingCurve(TrunkMotion.stageCurve, duration: TrunkMotion.stageSeconds)) { texts = max(texts, i + 1) }
             }
         }
         // 一度きりの動きが終わったら、舞台の時計を回り続ける物の速さに落とす

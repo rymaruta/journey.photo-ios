@@ -11,7 +11,7 @@ enum UploadSummary {
     ///
     /// - Parameter from: 最初に送れなかった写真の、送った束の中の番号（1 から）
     static func resendTitle(from: Int) -> String {
-        from <= 1 ? L("もう一度送る", "Send again") : L("\(from)枚目からもう一度", "Retry from photo \(from)")
+        from <= 1 ? Labels.Common.sendAgain : L("\(from)枚目からもう一度", "Retry from photo \(from)")
     }
 
     /// 最初に送れなかった写真の番号（1 から）。送れなかった写真が無ければ nil

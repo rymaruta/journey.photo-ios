@@ -121,7 +121,7 @@ enum TrunkMotion {
 
     // MARK: カプセルの機械
 
-    /// ハンドルの目盛りを跳ぶ（カチッ）長さ
+    /// ハンドルの目盛りを跳ぶ（カチッ）長さ。曲線はボタンで回す1歩と同じ（`autoStepCurve`）
     static let detentSnapSeconds = 0.06
     /// ボタンで回すときの1歩の曲線（少し行き過ぎる・0.055 秒）
     static let autoStepSnapSeconds = 0.055
@@ -156,6 +156,7 @@ enum TrunkMotion {
 
     /// 取り出し口のふた（上へ跳ね上がって 0.3 秒で戻る）
     static let flapSeconds = 0.3
+    static let flapCurve = TrunkBezier(0.2, 0.8, 0.2, 1)
     static let flapOpen = -0.15
 
     /// 取り出し口の光の輪（0.55 秒・0.4 倍 → 1.7 倍、0.9 → 0）
@@ -225,6 +226,8 @@ enum TrunkMotion {
     /// 段階で出る文（眉 0.3・見出し 0.4・線 0.45・一行 0.5・札 0.55・ボタン 0.65 秒遅れて 0.5 秒で）
     static let stageDelays: [Double] = [0.3, 0.4, 0.45, 0.5, 0.55, 0.65]
     static let stageSeconds = 0.5
+    /// 出た物の文が順に出る曲線（ふたと同じ形）
+    static let stageCurve = TrunkBezier(0.2, 0.8, 0.2, 1)
     static let stageRise = 12.0
     /// 衝撃の輪（0.7 秒・0.3 倍 → 3.4 倍、0.9 → 0）
     static let shockSeconds = 0.7
