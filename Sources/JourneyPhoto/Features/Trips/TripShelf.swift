@@ -93,8 +93,8 @@ struct TripBookshelfView<Opened: View>: View {
     @State private var width: CGFloat = 390
     /// 開いている一冊（一冊の頁）
     @State private var presented: TripBookshelf.Book?
-    /// 一冊の終わりの所で選んだ前と次の一冊。今の一冊が棚へ閉じ切ってから開く（札 #859）
-    @State private var pendingOpen: TripBookshelf.Book?
+    /// 一冊の終わりの所で選んだ前と次の一冊。今の一冊が棚へ閉じ切り、頁が画面から外れてから開く（札 #859・`NeighborHandoff`）
+    @State private var handoff = TripBookReading.NeighborHandoff()
     /// 表紙と見開きの段取り。**棚はこれを見張らない**（動くたびに棚を作り直さない）
     @StateObject private var stage = BookStageModel()
     /// 押さえて浮かせている背（2026-11-25 判断・案 3）。**棚は見張らない**（見張るのは背の枠と振動の子だけ）
@@ -146,6 +146,8 @@ struct TripBookshelfView<Opened: View>: View {
                 .modifier(TripBookOpening(book: book, namespace: bookSpace, animated: !reduceMotion))
                 // 終わりの所の前と次の一冊・棚に戻る（札 #859）
                 .environment(\.tripBookShelfLinks, links(for: book))
+                // 頁が画面から外れた（戻る動きが終わった）。前と次の一冊を選んでいたら、ここまで待ってから開く
+                .onDisappear { pageDisappeared() }
         }
         // 一冊の頁が閉じた（「戻る」・下へ引いた）: 見開き → 表紙 → 背の所へ戻す。
         // 2026-11-25 判断（案 3）: 帰り着いた時の振動はやめた（振動はずらして替わった時と開き切った時だけ）
@@ -153,15 +155,15 @@ struct TripBookshelfView<Opened: View>: View {
             if let new {
                 SpineSlideProbe.note { $0.presented = new.id }
                 // 一冊が開いたら、前に選んだ前と次の一冊は捨てる（後で勝手に開かない）
-                pendingOpen = nil
+                handoff.cancel()
+                noteHandoff()
             }
             guard old != nil, new == nil else { return }
             stage.close {
-                // 前と次の一冊へ: 今の一冊が背の所へ閉じ切ってから、選んだ一冊を開く（閉じる・開く動きは今のまま・札 #859）。
-                // 閉じる段取りが終わってから開く（`BookStageModel.isBusy` が下りてから）
-                guard let next = pendingOpen else { return }
-                pendingOpen = nil
-                Task { @MainActor in openBook(next) }
+                // 前と次の一冊へ: 今の一冊が背の所へ閉じ切り、頁も外れてから、選んだ一冊を開く（閉じる・開く動きは今のまま・札 #859）
+                let next = handoff.stageClosed()
+                noteHandoff()
+                if let next { openNeighbor(next) }
             }
         }
         // UI テストの事実取り: 本棚が出てから2秒の、主の糸のいちばん長い塞がり（`ShelfBuildProbe.watchStalls`・Mac run 2236）
@@ -171,7 +173,8 @@ struct TripBookshelfView<Opened: View>: View {
             if presented == nil {
                 stage.reset()
                 // 閉じ切る前に棚を離れたら、選んだ前と次の一冊は開かない（後で戻ったときに勝手に開かない）
-                pendingOpen = nil
+                handoff.cancel()
+                noteHandoff()
             }
         }
         // ずらして別の背に替わった時の軽い振動（見張るのはこの子だけ）
@@ -186,10 +189,30 @@ struct TripBookshelfView<Opened: View>: View {
         let near = TripBookReading.neighbors(of: book.id, in: books, isMine: isMine)
         return TripBookShelfLinks(previous: near.previous, next: near.next,
                                   open: { other in
-                                      pendingOpen = other
+                                      handoff.choose(other)
+                                      noteHandoff()
                                       presented = nil
                                   },
                                   backToShelf: { presented = nil })
+    }
+
+    /// 一冊の頁が画面から外れた。**上に写真の詳細などを積んで隠れただけ（まだ開いている）なら何もしない**
+    private func pageDisappeared() {
+        guard presented == nil else { return }
+        let next = handoff.pageDisappeared()
+        noteHandoff()
+        if let next { openNeighbor(next) }
+    }
+
+    /// 前と次の一冊を開く。閉じる段取りの仕事が終わり切ってから（`BookStageModel.isBusy` が下りてから）
+    private func openNeighbor(_ book: TripBookshelf.Book) {
+        Task { @MainActor in openBook(book) }
+    }
+
+    /// UI テストの事実取り: 前と次の一冊が何を待っているか（`NeighborHandoff.waiting`）
+    private func noteHandoff() {
+        let waiting = handoff.waiting
+        SpineSlideProbe.note { $0.handoff = waiting }
     }
 
     /// 押さえて浮かせてよいか（本が開く・閉じる動きの最中は受けない）

@@ -42,6 +42,8 @@ final class SpineSlideProbe: ObservableObject {
     var pressed: Double?, stage: String?
     /// 押さえの始まり方（timer: 時計が鳴った・move: 指が動いた所で）と、長押しのメニューが出た時刻（指が触れてからの秒）（Mac run 2239）
     var beganBy: String?, menuAt: Double?
+    /// 前と次の一冊が何を待っているか（`TripBookReading.NeighborHandoff.waiting`・2026-12-10 実機の「前の一冊が反応しない」）
+    var handoff: String?
 
     func touchDown(_ time: Double) {
         down = time
@@ -63,7 +65,7 @@ final class SpineSlideProbe: ObservableObject {
                                         opened: opened, decided: decided, received: received, failed: failed,
                                         tapped: tapped, others: others, lifted: lifted, target: target, opening: opening,
                                         blocked: blocked, presented: presented, skipped: skipped, liftBlocked: liftBlocked,
-                                        pressed: pressed, stage: stage, beganBy: beganBy, menuAt: menuAt)
+                                        pressed: pressed, stage: stage, beganBy: beganBy, menuAt: menuAt, handoff: handoff)
     }
 }
 

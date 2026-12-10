@@ -6714,6 +6714,98 @@ final class ScreenshotTests: JPUITestCase {
         shoot(app, "34l-旅の一冊（撮影地なし）")
     }
 
+    /// **終わりの所の前と次の一冊で、別の一冊が開く**（2026-12-10・TestFlight 1.4.7 の実機「前の一冊を押しても反応しない」）。
+    /// 見本 `many`（2026 に5冊、2025 に5冊、2024 に4冊）:
+    /// 1. いちばん新しい「金沢」（次の一冊は無い・実機の画面と同じ形）を開き、終わりの所の「前の一冊」を押す → 題が替わる
+    /// 2. 2026 のいちばん古い「那覇」を開き、「前の一冊」（2025 の段の「日光」）を押す → 別の年の段の一冊が開く
+    /// 3. 開いた一冊の終わりの所の「棚に戻る」で棚へ戻る。
+    /// 落ちたときに原因が分かるよう、本を開く道の値（blocked・stage・presented・opening・handoff）を `measured` の行に出す
+    func testTripBookNeighborOpensAnotherBook() {
+        let app = launchTrunk(["-JPPreviewTripShelf", "many", "-JPPreviewPullProbe", "YES"])
+        guard openTripShelf(app) else { return XCTFail("旅の記録のタブを開けない") }
+        func probe(_ key: String) -> String {
+            shelfProbeLine(app).split(separator: ";").first { $0.hasPrefix("\(key)=") }.map { String($0.dropFirst(key.count + 1)) } ?? "?"
+        }
+        func facts() -> String {
+            "blocked=\(probe("blocked")) stage=\(probe("stage")) presented=\(probe("presented")) opening=\(probe("opening"))"
+                + " handoff=\(probe("handoff"))"
+        }
+        /// 開いている一冊の終わりの所まで送り、「前の一冊」の札を押して、札の題の一冊が開くのを確かめる
+        func turnToPrevious(step: String) -> Bool {
+            let back = app.buttons["trips.backToShelf"].firstMatch
+            var pushes = 0
+            while !(back.exists && back.isHittable), pushes < 15 {
+                app.swipeUp()
+                Thread.sleep(forTimeInterval: 0.8)
+                pushes += 1
+            }
+            guard back.exists, back.isHittable else {
+                XCTFail("\(step): 終わりの所の「棚に戻る」が無い")
+                return false
+            }
+            Thread.sleep(forTimeInterval: 1)
+            let cards = app.buttons.matching(identifier: "trips.neighbor").allElementsBoundByIndex
+            print("measured tripBookNeighbor \(step) cards=\(cards.map(\.label)) \(facts())")
+            guard let previous = cards.first(where: { $0.label.hasPrefix("前の一冊") }), previous.isHittable else {
+                XCTFail("\(step): 「前の一冊」の札が無いか押せない（札 \(cards.map(\.label))）")
+                return false
+            }
+            // 読み上げ「前の一冊　旅、題、年月、枚数」の2つ目が題
+            let parts = previous.label.components(separatedBy: "、")
+            let title = parts.count > 1 ? parts[1] : previous.label
+            let before = probe("presented")
+            previous.tap()
+            // 今の一冊が棚へ閉じ（約 0.4 秒）、頁が外れてから、前の一冊が開く（約 0.4 秒）
+            let bar = app.navigationBars.firstMatch
+            let deadline = Date().addingTimeInterval(15)
+            var opened = false
+            while Date() < deadline {
+                let presented = probe("presented")
+                if presented != before, presented != "-", app.descendants(matching: .any)["trips.stats"].firstMatch.exists,
+                   bar.staticTexts[title].firstMatch.exists || bar.identifier == title {
+                    opened = true
+                    break
+                }
+                Thread.sleep(forTimeInterval: 0.3)
+            }
+            print("measured tripBookNeighbor \(step) tapped=\(title) before=\(before) bar=\(bar.identifier) opened=\(opened) \(facts())")
+            guard opened else {
+                XCTFail("\(step): 「前の一冊」（\(title)）を押しても、その一冊が開かない（前に開いていた \(before)）: \(facts()) \(shelfOpenFacts(app))")
+                return false
+            }
+            return true
+        }
+        // 1. 同じ年の段の前の一冊（いちばん新しい一冊には次が無い）
+        guard openBook(app, titled: "金沢") else { return XCTFail("金沢の一冊を開けない: \(facts())") }
+        Thread.sleep(forTimeInterval: 1.5)
+        guard turnToPrevious(step: "same-year") else { return }
+        Thread.sleep(forTimeInterval: 1.5)
+        shoot(app, "34o-旅の一冊（前の一冊を開いた）")
+        // 棚へ戻る
+        app.navigationBars.buttons.firstMatch.tap()
+        let spine = app.descendants(matching: .any)["trips.book"].firstMatch
+        guard spine.waitForExistence(timeout: 10) else { return XCTFail("「戻る」で棚へ戻らない: \(facts())") }
+        Thread.sleep(forTimeInterval: 1.5)
+        // 2. 別の年の段の前の一冊（2026 の那覇 → 2025 の日光）
+        guard openBook(app, titled: "那覇") else { return XCTFail("那覇の一冊を開けない: \(facts())") }
+        Thread.sleep(forTimeInterval: 1.5)
+        guard turnToPrevious(step: "other-year") else { return }
+        // 3. 開いた一冊の終わりの所の「棚に戻る」で棚へ
+        let back = app.buttons["trips.backToShelf"].firstMatch
+        var pushes = 0
+        while !(back.exists && back.isHittable), pushes < 15 {
+            app.swipeUp()
+            Thread.sleep(forTimeInterval: 0.8)
+            pushes += 1
+        }
+        guard back.exists, back.isHittable else { return XCTFail("前の一冊の終わりの所に「棚に戻る」が無い") }
+        back.tap()
+        XCTAssertTrue(spine.waitForExistence(timeout: 10), "前の一冊から「棚に戻る」で棚へ戻らない: \(facts())")
+        Thread.sleep(forTimeInterval: 1)
+        print("measured tripBookNeighbor back \(facts())")
+        XCTAssertFalse(app.descendants(matching: .any)["trips.stats"].firstMatch.exists, "「棚に戻る」のあとも一冊が開いたまま")
+    }
+
     /// **ほかの人の一冊**（札 #859）: 見本 `others`（`states` の4冊を人の棚として開く）。表紙の下に持ち主の行、送る・ストーリーは出さない。
     /// 終わりの所の前と次の一冊は公開している一冊だけ（自分だけの「京都」を出さない）
     func testCapturesOthersTripBook() {

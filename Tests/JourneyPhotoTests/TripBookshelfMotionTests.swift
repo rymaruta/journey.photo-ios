@@ -432,7 +432,9 @@ final class TripBookshelfMotionTests: XCTestCase, TripShelfFixture {
         // 事実取りの欄（始まり方・メニューが出た時刻・一冊を作る ms）
         let line = TripBookshelf.probeLine(began: 0.6, moved: nil, ended: 0.7, travelled: 199, cancels: 0, opened: 4, decided: true,
                                            beganBy: "move", menuAt: 0.62)
-        XCTAssertTrue(line.hasSuffix(";beganBy=move;menuAt=620"), line)
+        XCTAssertTrue(line.contains(";beganBy=move;menuAt=620;"), line)
+        XCTAssertTrue(TripBookshelf.probeLine(began: nil, moved: nil, ended: nil, travelled: 0, cancels: 0, opened: nil, decided: nil,
+                                              handoff: "page").hasSuffix(";handoff=page"))
         XCTAssertTrue(TripBookshelf.buildProbeLine(alive: 1, built: 1, arts: 0, stall: 0, books: 12).hasSuffix(";books=12"))
     }
 }
