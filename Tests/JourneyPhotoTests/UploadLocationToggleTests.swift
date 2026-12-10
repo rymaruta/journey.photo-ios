@@ -268,9 +268,7 @@ final class UploadLocationToggleTests: XCTestCase {
 
     /// 編集の画面がその人の値を渡している（画面は Linux で描けないので、ソースのつなぎを見る）
     func testEditScreenPassesThePreference() async throws {
-        let source = try String(contentsOf: URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/JourneyPhoto/Features/Profile/EditPhotoView.swift"), encoding: .utf8)
+        let source = try AppSources.text("Sources/JourneyPhoto/Features/Profile/EditPhotoView.swift")
         XCTAssertTrue(source.contains("let attaches = UploadLocationPreference().attachesLocation(userId: auth.userId ?? photo.userId)"))
         XCTAssertTrue(source.contains("attachesPhotoLocation: attaches)"))
     }

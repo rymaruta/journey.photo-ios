@@ -39,7 +39,7 @@ final class ViewerChromeTests: XCTestCase {
     /// 🔴 1回押しは2回押し（いいね・拡大を戻す）の**後ろ**に付ける。前に付けると、2回押しの1回目で
     /// 隠れてしまう（SwiftUI は先に付けた身振りを先に見る）
     func testSingleTapIsAttachedAfterDoubleTap() throws {
-        let viewer = try source("Features/PhotoDetail/PhotoViewerView.swift")
+        let viewer = try AppSources.code("Sources/JourneyPhoto/Features/PhotoDetail/PhotoViewerView.swift")
         guard let double = viewer.range(of: ".onTapGesture(count: 2) { handleDoubleTap(photo, at: offset) }"),
               let single = viewer.range(of: ".onTapGesture { toggleChrome() }") else {
             return XCTFail("写真に1回押し・2回押しが付いていない")
@@ -50,7 +50,7 @@ final class ViewerChromeTests: XCTestCase {
 
     /// 上の列（✕・「1 / N」・共有）と下の重ね（帯・題・撮影地・撮影情報・ハート）の**両方**を隠す
     func testBothTopAndBottomFollowTheRule() throws {
-        let viewer = try source("Features/PhotoDetail/PhotoViewerView.swift")
+        let viewer = try AppSources.code("Sources/JourneyPhoto/Features/PhotoDetail/PhotoViewerView.swift")
         XCTAssertTrue(viewer.contains("topBar\n                .modifier(ChromeVisibility(shown: showsChrome, edge: .top"),
                       "上の列が隠れない")
         XCTAssertTrue(viewer.contains("caption\n            }\n            .padding(.bottom, 24)\n            .frame(maxWidth: .infinity)\n            .modifier(ChromeVisibility(shown: showsChrome, edge: .bottom"),
@@ -65,7 +65,7 @@ final class ViewerChromeTests: XCTestCase {
 
     /// 隠したまま左右に送っても隠したまま（送りで戻すのは倍率だけ）。VoiceOver の「戻る」で閉じられる
     func testPagingKeepsChromeHiddenAndEscapeCloses() throws {
-        let viewer = try source("Features/PhotoDetail/PhotoViewerView.swift")
+        let viewer = try AppSources.code("Sources/JourneyPhoto/Features/PhotoDetail/PhotoViewerView.swift")
         XCTAssertTrue(viewer.contains(".onChange(of: index) { _, _ in resetZoom() }"), "送りで倍率以外も戻している")
         let reset = member("private func resetZoom()", in: viewer)
         XCTAssertFalse(reset.contains("chrome"), "倍率を戻すときに隠す・出すも戻している")
@@ -75,15 +75,12 @@ final class ViewerChromeTests: XCTestCase {
     /// 🔴 UI テストは下の情報を**題・撮影情報の段（`viewer.caption`）**で見る。サムネイルの帯は2枚以上の投稿だけなので、
     /// 帯を必ず待つと1枚の写真で落ちる（run 1182: 開いた「夢の中」は送りの頁 1 で、帯が無く「サムネイルの帯 が出ない」で赤）
     func testUITestWatchesCaptionNotOnlyStrip() throws {
-        let viewer = try source("Features/PhotoDetail/PhotoViewerView.swift")
+        let viewer = try AppSources.code("Sources/JourneyPhoto/Features/PhotoDetail/PhotoViewerView.swift")
         XCTAssertTrue(member("private var thumbnailStrip", in: viewer).contains("if photos.count > 1 {"),
                       "サムネイルの帯が1枚の写真でも出る作りに変わった（この試験の前提を見直す）")
         XCTAssertTrue(member("private var caption", in: viewer).contains(".accessibilityIdentifier(\"viewer.caption\")"),
                       "下の情報に UI テストの目印が無い")
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let ui = try String(contentsOf: root.appendingPathComponent("UITests/JourneyPhotoUITests/ScreenshotTests.swift"),
-                            encoding: .utf8)
+        let ui = try AppSources.text("UITests/JourneyPhotoUITests/ScreenshotTests.swift")
         let test = member("func testViewerTapHidesChrome()", in: ui)
         XCTAssertFalse(test.contains("expect(strip.waitForExistence"), "1枚の写真でもサムネイルの帯を待っている")
         XCTAssertTrue(test.contains("caption.waitForExistence"), "下の情報を題・撮影情報の段で見ていない")
@@ -95,17 +92,6 @@ final class ViewerChromeTests: XCTestCase {
     }
 
     // MARK: - 下ごしらえ
-
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let text = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/" + path),
-                              encoding: .utf8)
-        // 注記（`//`）の中は数えない
-        return text.components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
-    }
 
     /// `head` で始まる宣言の中身（次の `{` から閉じる `}` まで）
     private func member(_ head: String, in text: String) -> String {

@@ -8,16 +8,6 @@ import XCTest
 @MainActor
 final class DirectMessageWiringTests: XCTestCase {
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let text = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/" + path), encoding: .utf8)
-        // 注記（`//`）の中は数えない
-        return text.components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") && !$0.trimmingCharacters(in: .whitespaces).hasPrefix("///") }
-            .joined(separator: "\n")
-    }
-
     /// `start` から `end` の手前まで
     private func slice(_ text: String, from start: String, to end: String,
                        file: StaticString = #filePath, line: UInt = #line) -> String {
@@ -40,7 +30,7 @@ final class DirectMessageWiringTests: XCTestCase {
 
     /// 入口: 見出しのベルの左に吹き出し（`bubble.left`・紙飛行機ではない・owner 指示）。点は受信箱の未読だけ
     func testHeaderHasMessagesLeftOfTheBell() async throws {
-        let header = try source("Features/Common/AppHeader.swift")
+        let header = try AppSources.code("Sources/JourneyPhoto/Features/Common/AppHeader.swift")
         // 絵・読み上げ・行き先は `AppHeaderInbox` の1か所（2026-11-16）
         XCTAssertEqual(AppHeaderInbox.messagesSymbol, "bubble.left")
         XCTAssertEqual(AppHeaderInbox.bellSymbol, "bell")
@@ -61,7 +51,7 @@ final class DirectMessageWiringTests: XCTestCase {
 
     /// 点の数え方は受信箱の未読だけ（リクエスト・ブロックした相手は数えない）で、3つのタブに同じ値を配る
     func testRootWiresInboxAndPush() async throws {
-        let root = try source("App/RootView.swift")
+        let root = try AppSources.code("Sources/JourneyPhoto/App/RootView.swift")
         XCTAssertTrue(root.contains("messages.hasUnread(hiding: hidden.blockedUserIds)"))
         // 2026-11-18 owner 判断でマイページの表紙の吹き出しを外した（ホーム・探す・マップの3つの見出し）
         XCTAssertEqual(root.components(separatedBy: "messagesUnread: messagesUnread").count - 1, 3, "タブごとに点の値が違う")
@@ -73,15 +63,15 @@ final class DirectMessageWiringTests: XCTestCase {
         XCTAssertTrue(take.contains("ModalProbe.isPresenting()"), "ほかの画面が出ている間に重ねて出そうとしている")
         XCTAssertTrue(take.contains("auth.userId == owner"), "待っている間に人が替わっても開く")
 
-        let app = try source("App/JourneyPhotoApp.swift")
+        let app = try AppSources.code("Sources/JourneyPhoto/App/JourneyPhotoApp.swift")
         XCTAssertTrue(app.contains(".environmentObject(messages)"))
-        let env = try source("App/AppEnvironment.swift")
+        let env = try AppSources.code("Sources/JourneyPhoto/App/AppEnvironment.swift")
         XCTAssertTrue(env.contains("self.dm = DMService(api: api)"))
     }
 
     /// `NOTIF_DM` を押したら、お知らせではなくその会話へ（お知らせの行き先より先に分ける）
     func testDMPushOpensTheConversation() async throws {
-        let delegate = try source("App/AppDelegate.swift")
+        let delegate = try AppSources.code("Sources/JourneyPhoto/App/AppDelegate.swift")
         let received = slice(delegate, from: "didReceive response: UNNotificationResponse", to: "\n    }\n}")
         if let dm = index(of: "NotificationRouter.dmConversationId(", in: received),
            let activity = index(of: "AppNotification.fromPush(", in: received) {
@@ -92,7 +82,7 @@ final class DirectMessageWiringTests: XCTestCase {
 
     /// 送る1通は**1回だけ**鍵を作る。押し直しは同じ鍵で送る（二重に入らない）
     func testSendCreatesTheKeyOnceAndRetryReusesIt() async throws {
-        let view = try source("Features/Messages/DMConversationView.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMConversationView.swift")
         let send = slice(view, from: "private func send() async {", to: "\n    }\n")
         XCTAssertEqual(send.components(separatedBy: "DMRules.newClientId()").count - 1, 1)
         XCTAssertTrue(send.contains("log.begin(text: text, clientId: clientId)"))
@@ -108,18 +98,18 @@ final class DirectMessageWiringTests: XCTestCase {
 
     /// 送信の丸は送っている最中は押せない（`sendEnabled` を名指しで見る・押し直しの guard とは別・レビュー指摘2）
     func testSendButtonIsDisabledWhileSending() async throws {
-        let view = try source("Features/Messages/DMConversationView.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMConversationView.swift")
         let enabled = slice(view, from: "private var sendEnabled: Bool {", to: "\n    }\n")
         XCTAssertTrue(enabled.contains("!log.isSending"), "送っている最中に送信を押せる（2通が同時に走る）")
         XCTAssertTrue(enabled.contains("!connectivity.isOffline"), "圏外で送信を押せる")
         // 送るの丸は共通の入力欄（`DMComposer`・2026-11-20 札 #582）
         XCTAssertTrue(view.contains("sendEnabled: sendEnabled"))
-        XCTAssertTrue(try source("Features/Messages/DMParts.swift").contains(".disabled(!sendEnabled)"))
+        XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMParts.swift").contains(".disabled(!sendEnabled)"))
     }
 
     /// 10秒の読み直しは前面にいる間だけ（`.task(id:)` が前面の出入りで止まり、`poll` も前面でなければ回さない）
     func testPollingStopsInBackground() async throws {
-        let view = try source("Features/Messages/DMConversationView.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMConversationView.swift")
         XCTAssertTrue(view.contains(#".task(id: "\(conversationId)#\(scenePhase == .active)") { await poll() }"#),
                       "裏へ回っても読み直しが止まらない")
         let poll = slice(view, from: "private func poll() async {", to: "\n    }\n")
@@ -131,20 +121,20 @@ final class DirectMessageWiringTests: XCTestCase {
     /// アイコンの数字（レビュー指摘1）: 会話を読んだら通知センターの通知を消し、受信箱の控えが変わったら数字を合わせ、
     /// お知らせを読んでもメッセージの未読分は残す
     func testBadgeFollowsMessages() async throws {
-        let view = try source("Features/Messages/DMConversationView.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMConversationView.swift")
         let read = slice(view, from: "private func markRead() async {", to: "\n    }\n")
         XCTAssertTrue(read.contains("await push.removeDelivered(conversationId: conversationId)"))
-        let root = try source("App/RootView.swift")
+        let root = try AppSources.code("Sources/JourneyPhoto/App/RootView.swift")
         XCTAssertTrue(root.contains(".onChange(of: messages.inbox) { _, _ in syncBadgeWithMessages() }"))
         let sync = slice(root, from: "private func syncBadgeWithMessages() {", to: "\n    }\n")
         XCTAssertTrue(sync.contains("AppBadge.syncValue("))
         XCTAssertTrue(sync.contains("bellOwner: unreadOwner"), "お知らせの数を今の人で読めたかを見ていない")
         XCTAssertTrue(root.contains(".onChange(of: unread) { _, _ in syncBadgeWithMessages() }"),
                       "お知らせの未読が後から読めた回に数字を合わせ直さない")
-        let bell = try source("Features/Notifications/NotificationsView.swift")
+        let bell = try AppSources.code("Sources/JourneyPhoto/Features/Notifications/NotificationsView.swift")
         XCTAssertFalse(bell.contains("push.clearBadge()"), "お知らせを読んだらメッセージの未読まで 0 にしている")
         XCTAssertEqual(bell.components(separatedBy: "push.clearBadge(keepingMessages: messagesUnread)").count - 1, 3)
-        let delegate = try source("App/AppDelegate.swift")
+        let delegate = try AppSources.code("Sources/JourneyPhoto/App/AppDelegate.swift")
         let present = slice(delegate, from: "willPresent notification: UNNotification", to: "\n    }\n")
         XCTAssertTrue(present.contains("NotificationRouter.presentation(forDMWhileShowing: showing)"))
         XCTAssertTrue(view.contains(".onChange(of: router.dmArrival)"))
@@ -153,7 +143,7 @@ final class DirectMessageWiringTests: XCTestCase {
 
     /// 通知の会話に今の人が入っていなければ開かない（レビュー指摘5）
     func testPushConversationMustBelongToTheCurrentUser() async throws {
-        let root = try source("App/RootView.swift")
+        let root = try AppSources.code("Sources/JourneyPhoto/App/RootView.swift")
         let take = slice(root, from: "private func takeConversationRequest()", to: "\n    }\n\n")
         // 2026-11-20（札 #582）: グループの会話の知らせも開く。1対1は今までどおり今の人の会話だけ（`GroupText.opens`）
         XCTAssertTrue(take.contains("guard let me = auth.userId, GroupText.opens(id, me: me) else { return }"),
@@ -165,7 +155,7 @@ final class DirectMessageWiringTests: XCTestCase {
 
     /// リクエストの札は画面に出た分だけ会話を読む（`LazyVStack`・最大50件を一度に読まない・レビュー指摘4）
     func testRequestFactsLoadLazily() async throws {
-        let view = try source("Features/Messages/DMRequestsView.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMRequestsView.swift")
         if let lazy = index(of: "LazyVStack(alignment: .leading, spacing: 0) {", in: view),
            let cards = index(of: "ForEach(requests) { request in", in: view),
            let facts = index(of: ".task(id: request.id) { await loadFacts(request) }", in: view) {
@@ -178,7 +168,7 @@ final class DirectMessageWiringTests: XCTestCase {
 
     /// 断られて欄に本文を戻したとき、戻した変化で断りの文を消さない（run 937: 送った 1・断られた 1・消えた 1）
     func testRestoredDraftKeepsTheRefusal() async throws {
-        let view = try source("Features/Messages/DMConversationView.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMConversationView.swift")
         let change = slice(view, from: ".onChange(of: draft) { old, new in", to: ".alert(")
         if let skip = index(of: "if new == restoredDraft { return }", in: change),
            let clear = index(of: "fieldError = nil", in: change) {
@@ -192,20 +182,20 @@ final class DirectMessageWiringTests: XCTestCase {
 
     /// 会話の状態（読み込み中・失敗・見られない・ブロック中・退会・圏外）がそろっている
     func testConversationStates() async throws {
-        let view = try source("Features/Messages/DMConversationView.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMConversationView.swift")
         for part in ["JPLoadingState(kind: .bubbles)", "会話を読み込めませんでした", "ブロック中です", "ブロックを解除",
                      "この会話は表示できません", "受信箱にもどる", "このユーザーは退会したため、メッセージを送れません。",
                      "圏外です。つながると送れます", "Labels.Common.sendAgain", "返信すると承認したことになり",
                      "DMText.requestNote(name: peerName, remaining: remaining)"] {
             XCTAssertTrue(view.contains(part), part)
         }
-        let inbox = try source("Features/Messages/DMInboxView.swift")
+        let inbox = try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMInboxView.swift")
         // 空の状態の一手は「新しいメッセージ」（2026-11-10 owner「普通にDMできる機能がいい」・ホームへ送らない）
         for part in ["JPLoadingState(kind: .people)", "まだメッセージはありません", "actionTitle: DMText.newMessageTitle",
                      "圏外です。つながると新しいメッセージが届きます", "ErrorBanner(", "if requestCount > 0"] {
             XCTAssertTrue(inbox.contains(part), part)
         }
-        let requests = try source("Features/Messages/DMRequestsView.swift")
+        let requests = try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMRequestsView.swift")
         // 2026-11-16（A8）: 承認の知らせは会話の画面が出す（`DMText.acceptedNotice`）。一覧は承認したら会話を積む
         XCTAssertTrue(view.contains("DMActionToast(text: DMText.acceptedNotice)"))
         for part in ["リクエストはありません", "route = Route(id: request.id, accepted: true)", "リクエストを削除しました",
@@ -216,7 +206,7 @@ final class DirectMessageWiringTests: XCTestCase {
 
     /// ストーリーの返信欄（画面案 A〜E）
     func testStoryReplyField() async throws {
-        let viewer = try source("Features/Stories/StoryViewerView.swift")
+        let viewer = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryViewerView.swift")
         // 2026-11-30: 返信がどこに残るかは1つの言い方（`StoryPlayback.repliesStayInMessages`）。値で確かめる
         let stays = StoryPlayback.repliesStayInMessages
         XCTAssertTrue(stays.contains("メッセージに残ります"), stays)
@@ -235,14 +225,14 @@ final class DirectMessageWiringTests: XCTestCase {
         // 「メッセージを見る」は応答の `dm` 欄で決める（写らなかった返信で会話へ誘わない・欄が無ければ2人から組む）
         XCTAssertTrue(send.contains("outcome.conversationToOpen(me: viewerId, owner: story.userId)"))
         XCTAssertTrue(viewer.contains("DMConversationView(conversationId: target.id)"))
-        let replies = try source("Features/Stories/StoryRepliesSheet.swift")
+        let replies = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryRepliesSheet.swift")
         XCTAssertTrue(replies.contains("DMConversationView(conversationId: conversationId)"))
         // 矢印は受信箱に在る会話だけ（写らなかった返信へ誘わない・2026-11-10）
         XCTAssertTrue(replies.contains("StoryReplyConversation.id(me: me, replier: uid, hasText: !item.body.isEmpty, inbox: messages.inbox)"))
         // ベルの未読は受信箱に入った返信を数えない（アイコンの数字と同じ数え方）
-        let root = try source("App/RootView.swift")
+        let root = try AppSources.code("Sources/JourneyPhoto/App/RootView.swift")
         XCTAssertTrue(root.contains("environment.notifications.fetch().bellUnread"))
-        let bell = try source("Features/Notifications/NotificationsView.swift")
+        let bell = try AppSources.code("Sources/JourneyPhoto/Features/Notifications/NotificationsView.swift")
         XCTAssertTrue(bell.contains("guard !row.isInMessages else { return false }"))
     }
 
@@ -251,7 +241,7 @@ final class DirectMessageWiringTests: XCTestCase {
         for file in ["Features/Messages/DMInboxView.swift", "Features/Messages/DMRequestsView.swift",
                      "Features/Messages/DMConversationView.swift", "Features/Messages/DMParts.swift",
                      "Core/Text/DirectMessages.swift"] {
-            let text = try source(file)
+            let text = try AppSources.code("Sources/JourneyPhoto/" + file)
             XCTAssertFalse(text.contains("捨て"), file)
             XCTAssertFalse(text.contains("撮りどき"), file)
             // 日本語の字を `L(` を通さずに `Text("…")` へ直に置かない

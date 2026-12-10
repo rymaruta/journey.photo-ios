@@ -436,10 +436,7 @@ final class HomeSpotShelfTests: XCTestCase {
     /// 🔴 **「行きたい」は札の下端にそろえ、縁から離す**（2026-10-18）。出典の無い札は背が低く、
     /// ボタンを出典のすぐ下に置くと札ごとに上下にずれる。下を空けないと角が札の縁に貼りつく
     func testWishButtonSitsAtTheCardBottomWithMargin() throws {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent()
-        let view = try String(contentsOf: root.appendingPathComponent(
-            "Sources/JourneyPhoto/Features/Gallery/HomeSpotShelfView.swift"), encoding: .utf8)
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Gallery/HomeSpotShelfView.swift")
         let credit = try XCTUnwrap(view.range(of: "credit(picture)"))
         let spacer = try XCTUnwrap(view.range(of: "Spacer(minLength: 0)", range: credit.upperBound..<view.endIndex),
                                    "出典とボタンの間で余りを空けていない（ボタンの高さが札ごとにずれる）")

@@ -4,21 +4,8 @@ import XCTest
 /// 効果音（2026-11-25・カプセルが開く、硬貨を入れる）。鳴らす条件・音のファイル・つなぎを見張る
 final class SoundEffectsTests: XCTestCase {
 
-    private var root: URL {
-        URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-    }
-
-    private func text(_ path: String) throws -> String {
-        let raw = try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
-        // 注記（`//`・`///`）の中は数えない
-        return raw.components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
-    }
-
     private func soundFile(_ effect: SoundEffect) -> URL {
-        root.appendingPathComponent("Sources/JourneyPhoto/Resources/Sounds/\(effect.rawValue).\(SoundEffect.fileExtension)")
+        AppSources.repoRoot.appendingPathComponent("Sources/JourneyPhoto/Resources/Sounds/\(effect.rawValue).\(SoundEffect.fileExtension)")
     }
 
     // MARK: 鳴らす条件
@@ -45,14 +32,14 @@ final class SoundEffectsTests: XCTestCase {
 
     /// UI テストはどれも `XCUIApplication.jp()` で起動する。そこで鳴らさない引数を渡しているか
     func testUITestLauncherPassesMute() throws {
-        let launcher = try text("UITests/JourneyPhotoUITests/XCUIApplication+JP.swift")
+        let launcher = try AppSources.code("UITests/JourneyPhotoUITests/XCUIApplication+JP.swift")
         XCTAssertTrue(launcher.contains("\"\(SoundEffect.muteArgument)\", \"YES\""), "UI テストの起動で効果音を止めていない")
     }
 
     /// 音の場（`AVAudioSession`）に触らない。触ると、ほかのアプリの音楽やアプリの曲の試聴を止めたり、
     /// 試聴中の曲を消音スイッチで黙らせたりする
     func testDoesNotTouchAudioSession() throws {
-        let source = try text("Sources/JourneyPhoto/Core/Sound/SoundEffects.swift")
+        let source = try AppSources.code("Sources/JourneyPhoto/Core/Sound/SoundEffects.swift")
         XCTAssertFalse(source.contains("AVAudioSession") || source.contains("setCategory") || source.contains("AVAudioPlayer"))
         XCTAssertTrue(source.contains("AudioServicesPlaySystemSound("), "消音スイッチに従う端末の効果音の道で鳴らしていない")
     }
@@ -86,7 +73,7 @@ final class SoundEffectsTests: XCTestCase {
 
     /// 作り直せる: 合成の台本があり、全部の音を作る
     func testSoundsHaveTheirGenerator() throws {
-        let script = try String(contentsOf: root.appendingPathComponent("Tools/make-sounds.py"), encoding: .utf8)
+        let script = try AppSources.text("Tools/make-sounds.py")
         for effect in SoundEffect.allCases {
             XCTAssertTrue(script.contains("\"\(effect.rawValue)\""), "\(effect.rawValue) を作る台本が無い")
         }
@@ -105,7 +92,7 @@ final class SoundEffectsTests: XCTestCase {
 
     /// カプセルが開く瞬間（`openDelay`）に、音と触覚を同時に。動きを減らす設定でも鳴らす。硬貨は入れ口へ沈む瞬間
     func testGachaPlaysSounds() throws {
-        let gacha = try text("Sources/JourneyPhoto/Features/Trunk/TrunkGachaView.swift")
+        let gacha = try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkGachaView.swift")
         guard let popRange = gacha.range(of: "private func popOpen() {") else { return XCTFail("開いた音の関数が無い") }
         let pop = String(gacha[popRange.lowerBound...].prefix(160))
         XCTAssertTrue(pop.contains("SoundEffects" + ".play(.capsuleOpen)"), "カプセルが開いても音が鳴らない")

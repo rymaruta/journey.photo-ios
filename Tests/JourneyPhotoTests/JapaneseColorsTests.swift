@@ -115,9 +115,7 @@ final class JapaneseColorsTests: XCTestCase {
                        JapaneseColors.photos(for: benihi, in: photos).map(\.id))
         // 控えに無い写真は、代表色があっても並べない（控えだけを見る）
         XCTAssertTrue(JapaneseColors.photos(for: benihi, in: photos, names: [:]).isEmpty)
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let view = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Features/PhotoDetail/JapaneseColorViews.swift"),
-                              encoding: .utf8)
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/PhotoDetail/JapaneseColorViews.swift")
         XCTAssertTrue(view.contains("JapaneseColors.photos(for: color, in: all, names: colorIds)"), "body の中で全部の写真の名前を引いている")
         XCTAssertTrue(view.contains("colorIds = JapaneseColors.names(of: photos)"))
     }

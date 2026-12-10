@@ -149,12 +149,7 @@ final class PerfTimelineTests: XCTestCase {
 
     /// 🔴 配線: 刻み・裏に入る・積みの見本・body の回数が通しの記録に届いている（外すと落ちる）
     func testIsWiredIntoTheProbe() throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        func read(_ path: String) throws -> String {
-            try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
-        }
-        let overlay = try read("Sources/JourneyPhoto/Core/Async/PerfProbeOverlay.swift")
+        let overlay = try AppSources.text("Sources/JourneyPhoto/Core/Async/PerfProbeOverlay.swift")
         for wire in ["PerfTimeline.shared.recordFrame(at: link.timestamp)", "PerfTimeline.shared.resetFrames()",
                      "PerfTimeline.shared.recordSample(frames: frames)", "PerfTimeline.shared.summary()",
                      "accessibilityIdentifier(Self.timelineIdentifier)", "static let timelineIdentifier = \"perf.timeline\""] {
@@ -169,18 +164,18 @@ final class PerfTimelineTests: XCTestCase {
                              ("Sources/JourneyPhoto/App/RootView.swift", "PerfChangeLog.note(Self.self)"),
                              ("Sources/JourneyPhoto/Features/Common/DownsampledRemoteImage.swift", "PerfTimeline.shared.gauge(\"img.decodedKB\", add: cost / 1024)"),
                              ("Sources/JourneyPhoto/Core/Async/PerfTimeline.swift", "gauges[\"urlcache.memKB\"] = urlCacheKB")] {
-            XCTAssertTrue(try read(path).contains(wire), "\(path) に \(wire) が無い")
+            XCTAssertTrue(try AppSources.text(path).contains(wire), "\(path) に \(wire) が無い")
         }
-        XCTAssertEqual(try read("Sources/JourneyPhoto/Features/Gallery/HomeMosaic.swift").components(separatedBy: "PerfChangeLog.note(Self.self)").count, 3,
+        XCTAssertEqual(try AppSources.text("Sources/JourneyPhoto/Features/Gallery/HomeMosaic.swift").components(separatedBy: "PerfChangeLog.note(Self.self)").count, 3,
                        "格子と札の body で理由を書かせていない")
-        let recorder = try read("Sources/JourneyPhoto/Core/Async/PerfProbe.swift")
+        let recorder = try AppSources.text("Sources/JourneyPhoto/Core/Async/PerfProbe.swift")
         XCTAssertTrue(recorder.contains("PerfTimeline.shared.count(key)"), "hit が通しの記録に数えていない")
         XCTAssertTrue(recorder.contains("PerfTimeline.shared.count(\"body.\\(screen.rawValue)\")"), "bodyHit が通しの記録に数えていない")
         for (path, key) in [("Sources/JourneyPhoto/Features/Map/PhotoMapView.swift", "body.map"),
                             ("Sources/JourneyPhoto/Features/Messages/DMInboxView.swift", "body.dmInbox"),
                             ("Sources/JourneyPhoto/Features/Common/LibraryPickParts.swift", "body.createFlow"),
                             ("Sources/JourneyPhoto/Features/Upload/UploadView.swift", "body.upload")] {
-            XCTAssertTrue(try read(path).contains("PerfTimeline.shared.count(\"\(key)\")"), "\(path) の body を数えていない")
+            XCTAssertTrue(try AppSources.text(path).contains("PerfTimeline.shared.count(\"\(key)\")"), "\(path) の body を数えていない")
         }
     }
 
@@ -215,20 +210,16 @@ final class PerfTimelineTests: XCTestCase {
 
     /// 🔴 ファイルの書き手が `PerfMainTrace.line` で `t=` を書き、下調べの UI テストがファイルを渡して止まりごとにログへ出す
     func testUsageSurveyWiresTheMainTraceFile() throws {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        func read(_ path: String) throws -> String {
-            try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
-        }
-        let overlay = try read("Sources/JourneyPhoto/Core/Async/PerfProbeOverlay.swift")
+        let overlay = try AppSources.text("Sources/JourneyPhoto/Core/Async/PerfProbeOverlay.swift")
         XCTAssertTrue(overlay.contains("PerfMainTrace.line(ms:"), "ファイルの行を PerfMainTrace で書いていない")
         XCTAssertTrue(overlay.contains("wall: sentWall,"), "ファイルの行に壁時計（札 #590）が無い")
         XCTAssertTrue(overlay.contains("timelineMs: Int(((sent - PerfRecorder.shared.origin) * 1000).rounded())"),
                       "t= が止まり（PerfTimeline）と同じ時計でない")
-        let probe = try read("UITests/JourneyPhotoUITests/PerformanceTests.swift")
+        let probe = try AppSources.text("UITests/JourneyPhotoUITests/PerformanceTests.swift")
         XCTAssertTrue(probe.contains("app.launchArguments += [\"-JPMainSampleFile\", tracePath]"), "下調べでファイルを渡していない")
         XCTAssertTrue(probe.contains("(\"stalls\", stallsText)"), "PERF の行に止まりの一覧が無い")
         XCTAssertTrue(probe.contains("PerfMainTraceLine.during(trace, startMs: stall.startMs, gapMs: stall.gapMs)"))
-        let support = try read("UITests/JourneyPhotoUITests/PerfSurveySupport.swift")
+        let support = try AppSources.text("UITests/JourneyPhotoUITests/PerfSurveySupport.swift")
         XCTAssertTrue(support.contains("if field.hasPrefix(\"t=\") { t = Int(field.dropFirst(2)) }"), "読む側が t= を読んでいない")
         XCTAssertTrue(support.contains("stalls = inside"))
         // 印は読む側の種類分けと同じ（片方だけ変えない）
@@ -238,8 +229,7 @@ final class PerfTimelineTests: XCTestCase {
     /// 🔴 下調べの写真詳細の段は、画面の中で押せる写真のうち一番上を押す（木の順の 1 つ目ではない・Mac の回 1256）。
     /// 押せる札が無いときは、落とす前に事実（位置・上端・札の並び・画面の木）を残す（回 1255）
     func testUsageSurveyTapsTheTopmostHittableHomePhoto() throws {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let probe = try String(contentsOf: root.appendingPathComponent("UITests/JourneyPhotoUITests/PerformanceTests.swift"), encoding: .utf8)
+        let probe = try AppSources.text("UITests/JourneyPhotoUITests/PerformanceTests.swift")
         let begin = try XCTUnwrap(probe.range(of: "// 3. 写真詳細を開いて戻る × 3"))
         let end = try XCTUnwrap(probe.range(of: "finish(\"photoDetailOpenBack3\")"))
         let stage = String(probe[begin.upperBound..<end.lowerBound])
@@ -257,8 +247,7 @@ final class PerfTimelineTests: XCTestCase {
 
     /// 🔴 写真詳細のメモリの試験も、画面の中で押せる写真のうち一番上を毎回選んで押す（木の順の 1 つ目ではない・Mac の回 1256）
     func testPhotoDetailMemoryTapsTheTopmostHittableHomePhoto() throws {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let probe = try String(contentsOf: root.appendingPathComponent("UITests/JourneyPhotoUITests/PerformanceTests.swift"), encoding: .utf8)
+        let probe = try AppSources.text("UITests/JourneyPhotoUITests/PerformanceTests.swift")
         let begin = try XCTUnwrap(probe.range(of: "func testPhotoDetailMemory() {"))
         let body = String(probe[begin.upperBound...].prefix(1600))
         let measure = try XCTUnwrap(body.range(of: "measureTimed([XCTMemoryMetric(application: app)], 3) {"))

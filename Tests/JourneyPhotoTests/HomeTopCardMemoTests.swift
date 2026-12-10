@@ -17,12 +17,6 @@ final class HomeTopCardMemoTests: XCTestCase {
         return try JSONDecoder.api.decode(OfficialSpot.self, from: Data("{\(fields.joined(separator: ","))}".utf8))
     }
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
-    }
-
     /// 前の計算そのもの（直す前の `SpotSwipe.cover`）
     private func oldCover(_ spots: [OfficialSpot], _ ids: Set<String>, _ day: Int) -> OfficialSpot? {
         let pool = spots.filter { TripPicker.isEligible($0) && !ids.contains($0.spotId) }
@@ -155,7 +149,7 @@ final class HomeTopCardMemoTests: XCTestCase {
             _ = memo.friendWishHit(changed) { nil }
             XCTAssertEqual(memo.friendWishComputes, before + 1, "材料が変わったら計算し直す: \(changed)")
         }
-        let view = try source("Sources/JourneyPhoto/Features/Gallery/HomeTopCardView.swift")
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Gallery/HomeTopCardView.swift")
         XCTAssertTrue(view.contains("return memo.friendWishHit(key) {"), "友達の行きたい場所の札を控えから出していない")
     }
 
@@ -163,7 +157,7 @@ final class HomeTopCardMemoTests: XCTestCase {
 
     /// 🔴 札の画面が控えを使う（外すと body のたびに索引を並べ替える）
     func testHomeTopCardViewUsesTheMemo() throws {
-        let view = try source("Sources/JourneyPhoto/Features/Gallery/HomeTopCardView.swift")
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Gallery/HomeTopCardView.swift")
         // 2026-11-26 から、入口の写真は選んだ1件ごと控える（`memo.swipeCover`。中で写真の候補の並びの控えを使う）
         XCTAssertTrue(view.contains("let cover = memo.swipeCover("), "入口の写真を控えから出していない")
         XCTAssertTrue(view.contains("memo.visibleShelf(shelfMemoKey(choices))"), "季節の段を控えていない")
@@ -180,11 +174,11 @@ final class HomeTopCardMemoTests: XCTestCase {
         XCTAssertEqual(GalleryViewInputs(unread: 2, messagesUnread: false), GalleryViewInputs(unread: 2, messagesUnread: false))
         XCTAssertNotEqual(GalleryViewInputs(unread: 2, messagesUnread: false), GalleryViewInputs(unread: 3, messagesUnread: false))
         XCTAssertNotEqual(GalleryViewInputs(unread: 2, messagesUnread: false), GalleryViewInputs(unread: 2, messagesUnread: true))
-        let equatable = try source("Sources/JourneyPhoto/Features/Gallery/GalleryView+Equatable.swift")
+        let equatable = try AppSources.text("Sources/JourneyPhoto/Features/Gallery/GalleryView+Equatable.swift")
         XCTAssertTrue(equatable.contains("lhs.drawnInputs == rhs.drawnInputs"), "== が描く値で比べていない")
         XCTAssertTrue(equatable.contains("GalleryViewInputs(unread: unread, messagesUnread: messagesUnread)"))
         // 親から渡す値が増えたら、ここも見直す（比べ忘れると、その値が変わっても描き直さない）
-        let file = try source("Sources/JourneyPhoto/Features/Gallery/GalleryView.swift")
+        let file = try AppSources.text("Sources/JourneyPhoto/Features/Gallery/GalleryView.swift")
         guard let head = file.range(of: "struct GalleryView: View {") else { return XCTFail("GalleryView が無い") }
         let gallery = file[head.upperBound...].components(separatedBy: "\n}\n").first ?? ""
         let passed = gallery.components(separatedBy: "\n").filter { line in
@@ -192,7 +186,7 @@ final class HomeTopCardMemoTests: XCTestCase {
         }.map { $0.trimmingCharacters(in: .whitespaces) }
         XCTAssertEqual(passed, ["var unread: Int = 0", "var onOpenNotifications: () -> Void = {}", "var messagesUnread = false"],
                        "GalleryView が親から受け取る値が変わった。GalleryViewInputs も見直す")
-        let root = try source("Sources/JourneyPhoto/App/RootView.swift")
+        let root = try AppSources.text("Sources/JourneyPhoto/App/RootView.swift")
         guard let range = root.range(of: "GalleryView(unread: unread") else { return XCTFail("RootView に GalleryView が無い") }
         let after = root[range.upperBound...].prefix(400)
         XCTAssertTrue(after.contains(".equatable()"), "RootView が GalleryView を .equatable() で包んでいない")

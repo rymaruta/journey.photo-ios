@@ -276,9 +276,8 @@ final class TrunkSpinCacheTests: XCTestCase {
         XCTAssertNotNil(TrunkSpinDiskCache.read(signature: "mine", in: dir), "人のトランクを開いて自分の絵を消した")
         XCTAssertNotNil(TrunkSpinDiskCache.session(for: key(), keepsOnDisk: true, in: dir))
         // 画面の配線: 人のトランクだけ端末を使わない
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let theirs = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Features/Trunk/TheirTrunkView.swift"), encoding: .utf8)
-        let mine = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Features/Trunk/TrunkView.swift"), encoding: .utf8)
+        let theirs = try AppSources.text("Sources/JourneyPhoto/Features/Trunk/TheirTrunkView.swift")
+        let mine = try AppSources.text("Sources/JourneyPhoto/Features/Trunk/TrunkView.swift")
         XCTAssertTrue(theirs.contains("keepsOnDisk: false"), "人のトランクの回す画面が端末に絵を置く")
         XCTAssertFalse(mine.contains("keepsOnDisk: false"), "自分のトランクの回す画面が端末を使わない")
     }

@@ -437,10 +437,7 @@ extension DeviceTripScanTests {
 
     /// 🔴 一冊から開く「旅の写真から」は `preloadedShots` を渡す（`shots` を直に渡すと読みかけを渡す）
     func testRootViewHandsOnlyCompleteShotsToTheTripFlow() throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let text = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/App/RootView.swift"),
-                              encoding: .utf8)
+        let text = try AppSources.text("Sources/JourneyPhoto/App/RootView.swift")
         XCTAssertTrue(text.contains("DeviceTripShelfStore.shared.preloadedShots"), "読み終えた要約だけを渡していない")
         XCTAssertFalse(text.contains("DeviceTripShelfStore.shared.shots"), "読みかけの要約を渡している")
     }
@@ -483,10 +480,7 @@ extension DeviceTripScanTests {
 
     /// 本物の読みは低い優先度のまま（試験のために上げたのは、門で待つ試験だけ）
     func testShelfReadsAtBackgroundPriorityByDefault() throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let text = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Services/DeviceTripLibrary.swift"),
-                              encoding: .utf8)
+        let text = try AppSources.text("Sources/JourneyPhoto/Services/DeviceTripLibrary.swift")
         XCTAssertTrue(text.contains("runPriority: TaskPriority = .background"), "本物の読みの優先度が変わった")
         XCTAssertTrue(text.contains("Task(priority: runPriority)"), "読みが渡した優先度で走らない")
     }

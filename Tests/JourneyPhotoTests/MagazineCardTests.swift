@@ -462,12 +462,7 @@ final class MagazineCardTests: XCTestCase {
     }
 
     func testSheetsWaitForTheVolumeAndPassTheIds() throws {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent()
-        func source(_ path: String) throws -> String {
-            try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
-        }
-        let sheet = try source("Sources/JourneyPhoto/Features/Common/SignatureShareCardSheet.swift")
+        let sheet = try AppSources.text("Sources/JourneyPhoto/Features/Common/SignatureShareCardSheet.swift")
         XCTAssertTrue(sheet.contains("drawn.volume = volume"))
         XCTAssertTrue(sheet.contains("if selectedStyle == .magazine, !volumeLoaded"))
         XCTAssertTrue(sheet.contains("MagazineVolume.load(photoId: credit.photoId, justPosted: posted?.photo"))
@@ -478,7 +473,7 @@ final class MagazineCardTests: XCTestCase {
         XCTAssertFalse(sheet.contains("\\(retryCount)-\\(volumeLoaded)\""), "ほかの型も番号で描き直している")
         XCTAssertTrue(sheet.contains("credit: thumbnailCredit,"))
         XCTAssertTrue(sheet.contains(".task(id: showsDate) {"))
-        let story = try source("Sources/JourneyPhoto/Features/Common/TravelStorySheet.swift")
+        let story = try AppSources.text("Sources/JourneyPhoto/Features/Common/TravelStorySheet.swift")
         XCTAssertTrue(story.contains("if each.kind == .magazine, !volumeLoaded { continue }"))
         XCTAssertTrue(story.contains("let facts = drawnFacts"))
         XCTAssertTrue(story.contains("guard needsVolume, !volumeLoaded else { return }"))
@@ -487,17 +482,17 @@ final class MagazineCardTests: XCTestCase {
         // 覚えた数え方は、投稿・削除・公開の切り替え・ログアウトで捨てる
         for path in ["Sources/JourneyPhoto/Services/UploadService.swift", "Sources/JourneyPhoto/Services/PhotoService.swift",
                      "Sources/JourneyPhoto/Core/Auth/AuthStore.swift"] {
-            XCTAssertTrue(try source(path).contains("MagazineVolume.forget()"), path)
+            XCTAssertTrue(try AppSources.text(path).contains("MagazineVolume.forget()"), path)
         }
-        XCTAssertEqual(try source("Sources/JourneyPhoto/Services/PhotoService.swift")
+        XCTAssertEqual(try AppSources.text("Sources/JourneyPhoto/Services/PhotoService.swift")
             .components(separatedBy: "MagazineVolume.forget()").count - 1, 2, "削除と公開の切り替えの両方")
-        let detail = try source("Sources/JourneyPhoto/Features/PhotoDetail/PhotoDetailView.swift")
+        let detail = try AppSources.text("Sources/JourneyPhoto/Features/PhotoDetail/PhotoDetailView.swift")
         XCTAssertTrue(detail.contains("photoId: target.id)"))
-        let posted = try source("Sources/JourneyPhoto/Features/Upload/PostedShareCard.swift")
+        let posted = try AppSources.text("Sources/JourneyPhoto/Features/Upload/PostedShareCard.swift")
         XCTAssertTrue(posted.contains("photoId: photo.id)"))
         XCTAssertTrue(posted.contains("photo: card.photo))"))
         // 数えるのは読めない行の無い全件だけ
-        let service = try source("Sources/JourneyPhoto/Services/PhotoService.swift")
+        let service = try AppSources.text("Sources/JourneyPhoto/Services/PhotoService.swift")
         XCTAssertTrue(service.contains("return list.dropped == 0 ? list.photos : nil"))
     }
 

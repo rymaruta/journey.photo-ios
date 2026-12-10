@@ -98,9 +98,7 @@ final class TripPlanPhotosTests: XCTestCase {
 
     /// 他人の写真は並べない: 日程の画面は自分の写真（`myPhotos`）だけを渡す
     func testScreenPassesOnlyMyPhotos() throws {
-        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("Sources/JourneyPhoto/Features/Trips/TripPlanDetailView.swift")
-        let text = try String(contentsOf: url, encoding: .utf8)
+        let text = try AppSources.text("Sources/JourneyPhoto/Features/Trips/TripPlanDetailView.swift")
         XCTAssertTrue(text.contains("TripPlanPhotos.mine(for: item, on: ymd, mine: myPhotos)"))
         XCTAssertTrue(text.contains("environment.photos.myPhotos()"))
         // 🔴 読んだ写真は持ち主を `PhotoOwnership` で確かめてから入れる（2026-11-23・他人の写真は、その人のもの）

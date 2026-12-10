@@ -560,10 +560,7 @@ final class InspiredByTests: XCTestCase {
 
     /// 鍵は Debug の中だけで読む（綴りを1か所に持つ）
     func testPreviewKeysAreDebugOnly() async throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let session = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Core/Auth/PreviewSession.swift"),
-                                 encoding: .utf8)
+        let session = try AppSources.text("Sources/JourneyPhoto/Core/Auth/PreviewSession.swift")
         XCTAssertTrue(session.contains("static var opensUploadSample: Bool {\n        #if DEBUG"))
         XCTAssertTrue(session.contains("static var showsInspiredSample: Bool {\n        #if DEBUG"))
     }

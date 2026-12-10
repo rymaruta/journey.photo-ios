@@ -18,17 +18,6 @@ final class StoryInstaTests: XCTestCase {
         return try! JSONDecoder.api.decode(Story.self, from: Data(json.utf8))
     }
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let text = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/" + path),
-                              encoding: .utf8)
-        // 注記（`//`）の中は数えない
-        return text.components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
-    }
-
     /// `name` から次の宣言までを切り出す
     private func member(_ name: String, in text: String,
                         file: StaticString = #filePath, line: UInt = #line) -> String {
@@ -58,7 +47,7 @@ final class StoryInstaTests: XCTestCase {
 
     /// 閲覧画面は経過を渡さない（時計や見せ始めた時刻で行き先を変えない）
     func testViewerLeftTapDoesNotLookAtElapsed() throws {
-        let viewer = try source("Features/Stories/StoryViewerView.swift")
+        let viewer = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryViewerView.swift")
         let body = member("private func leftTap() {", in: viewer)
         XCTAssertTrue(body.contains("StoryPlayback.leftTap(index: index, hasPreviousGroup: onGroupBack != nil)"))
         XCTAssertFalse(body.contains("elapsed"), "左タップがまだ経過を見ている")
@@ -69,7 +58,7 @@ final class StoryInstaTests: XCTestCase {
     func testLeftTapZoneIsNarrow() throws {
         XCTAssertEqual(StoryPlayback.leftTapFraction, 1.0 / 3.0, accuracy: 0.0001)
         // 画面は左の当たりの幅をこの割合で決める
-        let viewer = try source("Features/Stories/StoryViewerView.swift")
+        let viewer = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryViewerView.swift")
         XCTAssertTrue(viewer.contains(".frame(width: geo.size.width * StoryPlayback.leftTapFraction)"))
     }
 
@@ -105,7 +94,7 @@ final class StoryInstaTests: XCTestCase {
     /// 🔴 **送っている間も再生を止めない**——反応は `isSending` を立てない（立てると時計が止まり、
     /// 前後へも送れない）。先に塗って弾ませ、失敗したら戻して並びにも知らせる
     func testViewerReactsOptimisticallyWithoutPausing() throws {
-        let viewer = try source("Features/Stories/StoryViewerView.swift")
+        let viewer = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryViewerView.swift")
         let body = member("private func sendReaction(_ emoji: String, to story: Story) async {", in: viewer)
         XCTAssertFalse(body.contains("isSending = true"), "♡ を送る間に再生を止めている")
         XCTAssertFalse(body.contains("guard !isSending"), "返信を送っている間の ♡ を黙って捨てている")
@@ -120,7 +109,7 @@ final class StoryInstaTests: XCTestCase {
         XCTAssertTrue(viewer.contains(".sensoryFeedback(.impact(weight: .light), trigger: heartPops)"))
         XCTAssertTrue(viewer.contains(".scaleEffect(heartPopped ? StoryViewerMetrics.heartPopScale : 1)"))
         // 並び（人を回して戻っても塗りを忘れない・失敗したら外す）
-        let reel = try source("Features/Stories/StoryReelView.swift")
+        let reel = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryReelView.swift")
         XCTAssertTrue(reel.contains("sentReactions.rollback(emoji, on: storyId)"))
     }
 
@@ -153,7 +142,7 @@ final class StoryInstaTests: XCTestCase {
     /// 🔴 上への払いは**並びの中でも閲覧画面が受ける**（外の並びは上を受けないので、
     /// `swipesHandledOutside` の手前で拾わないと並びの中では効かない）
     func testSwipeUpIsHandledInsideTheReel() throws {
-        let viewer = try source("Features/Stories/StoryViewerView.swift")
+        let viewer = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryViewerView.swift")
         let up = try XCTUnwrap(viewer.range(of: "if swipe == .up { swipeUp(); return }"))
         let outside = try XCTUnwrap(viewer.range(of: "guard !swipesHandledOutside else { return }\n                    switch swipe {"))
         XCTAssertLessThan(up.lowerBound, outside.lowerBound)
@@ -168,7 +157,7 @@ final class StoryInstaTests: XCTestCase {
 
     /// 返信欄に入ったら、入力欄の上に反応の6つ（長押しの並びも残す）
     func testReplyFieldShowsReactionRow() throws {
-        let viewer = try source("Features/Stories/StoryViewerView.swift")
+        let viewer = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryViewerView.swift")
         let footer = member("private func footer(for story: Story) -> some View {", in: viewer)
         // 入力欄と ♡ は札 #596 で `replyField`・`heartButton` に分けた（型の境目）
         let focused = try XCTUnwrap(footer.range(of: "if replyFocused {"), "返信欄に入っても絵文字の列が出ない")
@@ -307,7 +296,7 @@ final class StoryInstaTests: XCTestCase {
 
     /// ホームの読み込みは、**読み始めた人**で控えに渡す（待つ前に人を決める）
     func testHomePublishesWithTheViewerItStartedWith() throws {
-        let row = try source("Features/Stories/StoriesRow.swift")
+        let row = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoriesRow.swift")
         let reload = member("private func reload() async {", in: row)
         let viewer = try XCTUnwrap(reload.range(of: "let viewer = auth.userId"))
         let load = try XCTUnwrap(reload.range(of: "await model.load("))
@@ -318,21 +307,21 @@ final class StoryInstaTests: XCTestCase {
 
     /// 人のページ・自分のページ・写真の作者の顔が輪を出す部品を使う
     func testAvatarsUseStoryRing() throws {
-        XCTAssertTrue(try source("Features/Profile/UserProfileView.swift")
+        XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/Features/Profile/UserProfileView.swift")
             .contains("StoryAvatar(userId: userId, name: model.shownName ?? \"\", diameter: ProfileCover.avatarSize)"))
-        XCTAssertTrue(try source("Features/Profile/MyPageView.swift")
+        XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
             .contains("StoryAvatar(userId: profile.userId, name: L(\"あなた\", \"You\"), diameter: side)"))
-        let detail = try source("Features/PhotoDetail/PhotoDetailView.swift")
+        let detail = try AppSources.code("Sources/JourneyPhoto/Features/PhotoDetail/PhotoDetailView.swift")
         XCTAssertTrue(detail.contains("StoryAvatar(userId: ownerId,"))
         // 新しい口は作らない（`GET /stories` を読むだけ）
-        let avatar = try source("Features/Stories/StoryAvatar.swift")
+        let avatar = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryAvatar.swift")
         XCTAssertTrue(avatar.contains("environment.stories.list()"))
         XCTAssertTrue(avatar.contains("StoryReelView(groups: [group], startGroup: 0"))
     }
 
     /// 🔴 **輪の下に黒の丸を敷く**（カバー写真の上ですき間から写真が透け、真鍮が写真に接していた）
     func testRingSitsOnBlack() throws {
-        let ring = try source("Features/Stories/StoryRing.swift")
+        let ring = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryRing.swift")
         let body = member("var body: some View {", in: ring)
         let black = try XCTUnwrap(body.range(of: ".fill(Self.gapFill)"), "輪の下に黒を敷いていない")
         let stroke = try XCTUnwrap(body.range(of: ".stroke(Self.style(unseen: unseen)"))
@@ -342,21 +331,21 @@ final class StoryInstaTests: XCTestCase {
 
     /// 閲覧画面の中から開いた人のページでは顔の輪を出さない（閲覧画面を二重に重ねない）
     func testNoRingInsideTheViewer() throws {
-        let avatar = try source("Features/Stories/StoryAvatar.swift")
+        let avatar = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryAvatar.swift")
         XCTAssertTrue(avatar.contains("guard auth.userId != nil, !insideStoryViewer else { return nil }"))
         XCTAssertFalse(InsideStoryViewerKey.defaultValue, "ふだんの画面で輪が出なくなる")
         for path in ["Features/Stories/StoryViewerView.swift", "Features/Stories/StoryInsightsView.swift",
                      "Features/Stories/StoryRepliesSheet.swift"] {
-            XCTAssertTrue(try source(path).contains(".environment(\\.insideStoryViewer, true)"), path)
+            XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/" + path).contains(".environment(\\.insideStoryViewer, true)"), path)
         }
     }
 
     /// 並びが覚えた反応が変わったら（あとから届いた失敗の取り消し）、作り直した閲覧画面も写し直す。
     /// 失敗の知らせは並びが出す
     func testReactionFailureReachesARebuiltViewer() throws {
-        let viewer = try source("Features/Stories/StoryViewerView.swift")
+        let viewer = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryViewerView.swift")
         XCTAssertTrue(viewer.contains(".onChange(of: providedReactions) { _, now in sentReactions = now }"))
-        let reel = try source("Features/Stories/StoryReelView.swift")
+        let reel = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryReelView.swift")
         XCTAssertTrue(reel.contains("toasts.show(StoryPlayback.reactionFailedMessage(emoji), kind: .failure)"))
         // 並びの覚え（値）: 先に塗った印を失敗で並びが外すと値が変わる（＝閲覧画面が写し直す合図になる）
         var reelState = StoryPlayback.SentReactions()
@@ -369,9 +358,9 @@ final class StoryInstaTests: XCTestCase {
 
     /// 写真の作者の顔は輪の有無で幅を変えない（44 にそろえる）
     func testAuthorFaceWidthIsStable() throws {
-        let detail = try source("Features/PhotoDetail/PhotoDetailView.swift")
+        let detail = try AppSources.code("Sources/JourneyPhoto/Features/PhotoDetail/PhotoDetailView.swift")
         XCTAssertTrue(detail.contains(".frame(minWidth: WebTheme.minTapTarget, minHeight: WebTheme.minTapTarget)"))
-        let avatar = try source("Features/Stories/StoryAvatar.swift")
+        let avatar = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryAvatar.swift")
         XCTAssertTrue(avatar.contains(".frame(minWidth: WebTheme.minTapTarget, minHeight: WebTheme.minTapTarget)"))
     }
 
@@ -406,7 +395,7 @@ final class StoryInstaTests: XCTestCase {
 
     /// 自分にストーリーがあっても右下の「＋」で足せる。**「＋」は別のボタン**（輪の残りは開く）
     func testOwnRingHasPlusWhenStoryExists() throws {
-        let row = try source("Features/Stories/StoriesRow.swift")
+        let row = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoriesRow.swift")
         let mine = member("private func mineRing(_ mine: Story?) -> some View {", in: row)
         let open = try XCTUnwrap(mine.range(of: "open(mine)"))
         let add = try XCTUnwrap(mine.range(of: "stories.mine.add"), "ストーリーがあるときの「＋」が無い")
@@ -487,7 +476,7 @@ final class StoryInstaTests: XCTestCase {
         XCTAssertFalse(left.contains { $0.id == created.id }, "消したストーリーが一覧に残った")
         XCTAssertEqual(left.first?.id, "preview-story-me", "出した分が無くなったら見本の自分の1本に戻る")
         // 出した画像を UI テストが読めるよう、ストーリーの本体も見本の置き場へ直に渡る（`UploadService.app`）
-        XCTAssertTrue(try source("Services/StoryService.swift").contains("self.uploads = UploadService.app(api: api)"))
+        XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/Services/StoryService.swift").contains("self.uploads = UploadService.app(api: api)"))
     }
 }
 

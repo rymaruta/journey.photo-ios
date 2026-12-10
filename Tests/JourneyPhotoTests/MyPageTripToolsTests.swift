@@ -6,14 +6,8 @@ import XCTest
 /// 画面は模型で動かせないので、書いてあることを見る
 final class MyPageTripToolsTests: XCTestCase {
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("Sources/JourneyPhoto")
-        return try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
-    }
-
     func testTripsTabHasAlbumAndPlanEntries() throws {
-        let view = try source("Features/Profile/MyPageView.swift")
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
         XCTAssertTrue(view.contains("tripToolsCard"), "旅の記録のタブに入口の札が無い")
         XCTAssertTrue(view.contains("NavigationLink { AlbumsView() }"), "共同アルバムの入口が無い")
         XCTAssertTrue(view.contains("NavigationLink { TripPlansView() }"), "旅行プランの入口が無い")
@@ -23,7 +17,7 @@ final class MyPageTripToolsTests: XCTestCase {
     /// 札を置いたのは旅の記録のタブの中（`tripsArea`）。上の見出しの所に戻すと、
     /// 板 05c で外したボタンの列が戻ってしまう
     func testEntriesLiveInsideTripsArea() throws {
-        let view = try source("Features/Profile/MyPageView.swift")
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
         guard let area = view.range(of: "private var tripsArea: some View {"),
               let card = view.range(of: "tripToolsCard", range: area.upperBound..<view.endIndex),
               let next = view.range(of: "nonisolated static func wishlistPool", range: area.upperBound..<view.endIndex)
@@ -34,7 +28,7 @@ final class MyPageTripToolsTests: XCTestCase {
     /// 最初の読み込みに失敗して知らせ（`ErrorBanner`）が旅の記録を差し替えても、札は残す
     /// （アルバム・旅行プランは自分の写真の読み込みと無関係・2026-10-07）
     func testEntriesSurviveFirstLoadFailure() throws {
-        let view = try source("Features/Profile/MyPageView.swift")
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
         guard let area = view.range(of: "private func tabContent(_ tab: ProfileTab) -> some View {"),
               let failure = view.range(of: "} else if let error = model.errorMessage {",
                                        range: area.upperBound..<view.endIndex),

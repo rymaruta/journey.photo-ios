@@ -102,14 +102,8 @@ final class PassBookStatusTests: XCTestCase {
 
     // MARK: - 配線（Linux では描けないので文で確かめる）
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/" + path), encoding: .utf8)
-    }
-
     func testBookWiring() throws {
-        let book = try source("Features/Pass/PassBookView.swift")
+        let book = try AppSources.text("Sources/JourneyPhoto/Features/Pass/PassBookView.swift")
         // 頭の行は板の行（JPRowLabel）を札（JPCard）に1つ。絵は ticket。左右 20・上 14
         XCTAssertTrue(book.contains("JPRowLabel(title: status.title, systemImage: \"ticket\", detail: status.detail)"))
         XCTAssertTrue(book.contains(".buttonStyle(JPRowButtonStyle())"))
@@ -131,7 +125,7 @@ final class PassBookStatusTests: XCTestCase {
         XCTAssertFalse(book.contains("passBook.emptySettings"))
         // 主ボタンは設定を積み、はじめから「オンにする」前の説明を出す
         XCTAssertTrue(book.contains("PassSettingsView(startsWithIntro: settingsIntro)"))
-        let settings = try source("Features/Pass/PassSettingsView.swift")
+        let settings = try AppSources.text("Sources/JourneyPhoto/Features/Pass/PassSettingsView.swift")
         XCTAssertTrue(settings.contains("var startsWithIntro = false"))
         XCTAssertTrue(settings.contains("guard startsWithIntro, !introOffered else { return }"))
         XCTAssertTrue(settings.contains("guard !Task.isCancelled, !pass.settings.enabled else { return }\n            showIntro = true"))

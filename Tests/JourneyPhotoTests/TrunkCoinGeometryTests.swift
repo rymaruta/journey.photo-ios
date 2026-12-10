@@ -6,18 +6,6 @@ import XCTest
 /// 倒したときの楕円と厚み、重ねた硬貨、0枚の影絵を見張る
 final class TrunkCoinGeometryTests: XCTestCase {
 
-    private var root: URL {
-        URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-    }
-
-    private func source(_ path: String) throws -> String {
-        let text = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/" + path), encoding: .utf8)
-        return text.components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
-    }
-
     /// 🔴 大きさの段: 14〜23 は縁、黒い面、太い星、点だけ。24〜31 でギザ、明暗の星、留め、内輪、北の印。32〜 で縁の目盛り 24 本
     func testTiersAddDetailWithSize() {
         for size in [14.0, 16, 20, 23.9] {
@@ -116,19 +104,19 @@ final class TrunkCoinGeometryTests: XCTestCase {
 
     /// 🔴 どの画面の硬貨も羅針盤の部品1つ。昔の円盤（COIN の刻印）を残さない
     func testEveryScreenDrawsTheCompassCoin() throws {
-        let mark = try source("Features/Trunk/TrunkCoinMark.swift")
+        let mark = try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkCoinMark.swift")
         XCTAssertTrue(mark.contains("TrunkCoinNeedle(geometry: g)\n                    .rotationEffect(.degrees(turn))"), "星を別の層にして回していない")
         XCTAssertTrue(mark.contains("Circle().fill(Color.white.opacity(TrunkPartsBoxText.missingShadowOpacity))"), "0枚が影絵でない")
         XCTAssertFalse(mark.contains("Text(verbatim: \"COIN\")"), "硬貨に COIN の刻印が残っている")
-        let gacha = try source("Features/Trunk/TrunkGachaView.swift")
+        let gacha = try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkGachaView.swift")
         XCTAssertFalse(gacha.contains("struct TrunkCoinMark"), "古い硬貨が残っている")
         XCTAssertTrue(gacha.contains("TrunkCoinStackView(coins: coins, size: 26)"), "機械の数の行が重ねた硬貨でない")
-        XCTAssertTrue(try source("Features/Trunk/TrunkView.swift").contains("TrunkCoinMark(size: 20)"))
-        XCTAssertTrue(try source("Features/Trunk/TrunkPartsBoxView.swift").contains("TrunkCoinMark(size: 14)"))
-        XCTAssertTrue(try source("Features/Profile/CoverOfferView.swift").contains("TrunkCoinMark(size: 16)"))
-        let arrived = try source("Features/Trunk/LabelArrivedView.swift")
+        XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkView.swift").contains("TrunkCoinMark(size: 20)"))
+        XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkPartsBoxView.swift").contains("TrunkCoinMark(size: 14)"))
+        XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/Features/Profile/CoverOfferView.swift").contains("TrunkCoinMark(size: 16)"))
+        let arrived = try AppSources.code("Sources/JourneyPhoto/Features/Trunk/LabelArrivedView.swift")
         XCTAssertTrue(arrived.contains("TrunkCoinMark(size: 14, turn:"), "届いた画面の札の硬貨が羅針盤でない")
-        let welcome = try source("Features/Trunk/TrunkWelcomeView.swift")
+        let welcome = try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkWelcomeView.swift")
         XCTAssertTrue(welcome.contains("TrunkCoinShowcase(size: coin.size)"), "はじめての硬貨の手前の1枚が大きい絵でない")
         XCTAssertTrue(welcome.contains("TrunkCoinMark(size: coin.size, tilt: coin.tilt, turn: coin.turn)"))
         XCTAssertTrue(welcome.contains("TrunkCoinMark(size: 26)"), "「硬貨 +10 枚」の左の印が同じ部品でない")

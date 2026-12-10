@@ -56,15 +56,9 @@ final class PassTrunkDynamicTypeTests: XCTestCase {
         "Trunk/TrunkWelcomeView.swift",
     ]
 
-    private static var features: URL {
-        URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/JourneyPhoto/Features")
-    }
-
     func testScreensDoNotUseFixedTextSizes() throws {
         for file in Self.files {
-            let source = try String(contentsOf: Self.features.appendingPathComponent(file), encoding: .utf8)
+            let source = try AppSources.text("Sources/JourneyPhoto/Features/" + file)
             let lines = source.components(separatedBy: "\n")
             let fixed = lines.enumerated().filter { index, line in
                 let trimmed = line.trimmingCharacters(in: .whitespaces)
@@ -113,7 +107,7 @@ final class PassTrunkDynamicTypeTests: XCTestCase {
              ["ViewThatFits(in: .horizontal)", "monthCount(month)"]),
         ]
         for (file, marker, needles) in expectations {
-            let source = try String(contentsOf: Self.features.appendingPathComponent(file), encoding: .utf8)
+            let source = try AppSources.text("Sources/JourneyPhoto/Features/" + file)
             guard let body = Self.member(marker, in: source) else {
                 XCTFail("\(file) に \(marker) が無い")
                 continue

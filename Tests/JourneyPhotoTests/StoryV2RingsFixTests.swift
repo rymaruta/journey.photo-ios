@@ -7,17 +7,6 @@ import XCTest
 /// 元のファイルを読んで**見張る。番号は直しの一覧（18・19・23〜25・27〜29・36〜42）。
 final class StoryV2RingsFixTests: XCTestCase {
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let text = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/" + path),
-                              encoding: .utf8)
-        // 注記（`//`）の中は数えない
-        return text.components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
-    }
-
     /// `start` から `end` の手前までを切り出す（ほかの関数の同じ字に当たらないように）
     private func slice(_ text: String, from start: String, to end: String,
                        file: StaticString = #filePath, line: UInt = #line) -> String {
@@ -48,7 +37,7 @@ final class StoryV2RingsFixTests: XCTestCase {
     // MARK: - 18 戻すばねの間も時計を止める
 
     func testReelHoldsTheClockWhileSpringingBack() throws {
-        let reel = try source("Features/Stories/StoryReelView.swift")
+        let reel = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryReelView.swift")
         XCTAssertTrue(reel.contains("holds: finger.axis != nil || turning || settling"),
                       "戻すばねの間に時計が進む")
         // 閉じずに戻る縮み・回らずに戻る横のどちらも `settle` を通す
@@ -68,7 +57,7 @@ final class StoryV2RingsFixTests: XCTestCase {
     func testReelFaceMatchesTheViewerFrame() throws {
         XCTAssertEqual(StoryViewerMetrics.photoRadius, JPRadius.xl)
         XCTAssertEqual(StoryViewerMetrics.footerHeight, 60)
-        let reel = try source("Features/Stories/StoryReelView.swift")
+        let reel = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryReelView.swift")
         let face = slice(reel, from: "private struct StoryReelFace", to: ".accessibilityHidden(true)")
         assertInOrder(["VStack(spacing: 0)", "StoryPoster(story: story",
                        "UnevenRoundedRectangle(bottomLeadingRadius: StoryViewerMetrics.photoRadius",
@@ -76,7 +65,7 @@ final class StoryV2RingsFixTests: XCTestCase {
                        ".ignoresSafeArea(edges: .top)",
                        "Color.black.frame(height: StoryViewerMetrics.footerHeight)"], in: face, "隣の面")
         // 閲覧画面も同じ値（片方だけ変えると、回りきった瞬間に跳ねる）
-        let viewer = try source("Features/Stories/StoryViewerView.swift")
+        let viewer = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryViewerView.swift")
         XCTAssertTrue(viewer.contains("footerHeight: CGFloat = StoryViewerMetrics.footerHeight"))
         // ハイライトも同じ角丸（2026-10-16・板 HighlightPlayer）。隣の面と同じ値を読む
         XCTAssertTrue(viewer.contains("UnevenRoundedRectangle(bottomLeadingRadius: StoryViewerMetrics.photoRadius"),
@@ -91,19 +80,19 @@ final class StoryV2RingsFixTests: XCTestCase {
         XCTAssertEqual(StoryInsightsView.reactionLabel("❤️"), L("いいねのリアクション", "Like reaction"))
         XCTAssertEqual(StoryInsightsView.reactionLabel("😂"), L("笑ったのリアクション", "Haha reaction"))
         XCTAssertEqual(StoryInsightsView.repliedLabel, L("返信しました", "Replied"))
-        let insights = try source("Features/Stories/StoryInsightsView.swift")
+        let insights = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryInsightsView.swift")
         XCTAssertFalse(insights.contains("bubble.left"), "角の吹き出しが残っている")
         XCTAssertTrue(insights.contains("Image(systemName: Self.replySymbol)"))
         XCTAssertTrue(insights.contains(".accessibilityLabel(Self.repliedLabel)"))
         // 閲覧画面の自分の足元の返信の丸と同じ記号
-        let viewer = try source("Features/Stories/StoryViewerView.swift")
+        let viewer = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryViewerView.swift")
         XCTAssertTrue(viewer.contains("ownCircle(symbol: \"\(StoryInsightsView.replySymbol)\")"))
     }
 
     // MARK: - 25 「閉じる」は左上（2026-11-13 owner 承認・#187。前は見出しの行の右端）
 
     func testInsightsCloseSitsInTheHeaderRow() throws {
-        let insights = try source("Features/Stories/StoryInsightsView.swift")
+        let insights = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryInsightsView.swift")
         let header = slice(insights, from: "private var header: some View", to: "private var postedLine")
         // 閉じるは見出しの行の HStack の先頭（左端）。他のバーの無いシートとそろえる
         assertInOrder(["HStack(alignment: .top", "SheetCloseButton(onContent: true)", "StoryPoster(story: story)",
@@ -121,13 +110,13 @@ final class StoryV2RingsFixTests: XCTestCase {
     func testRepliesSheetStopsAtTheBoardTop() throws {
         XCTAssertEqual(StoryRepliesSheet.boardTop, 160)
         XCTAssertEqual(Double(StoryRepliesSheet.detentFraction), 1 - 160.0 / 844.0, accuracy: 0.0001)
-        let sheet = try source("Features/Stories/StoryRepliesSheet.swift")
+        let sheet = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryRepliesSheet.swift")
         // 下の高さのシートなので当たりを 46 にする開き方（札 #768）
         XCTAssertTrue(sheet.contains(".jpSheetDetents([.fraction(Self.detentFraction)])"))
     }
 
     func testRepliesLockNoteSitsAtTheSheetBottom() throws {
-        let sheet = try source("Features/Stories/StoryRepliesSheet.swift")
+        let sheet = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryRepliesSheet.swift")
         let body = slice(sheet, from: "var body: some View", to: "private var heading")
         // 一覧の中（ForEach の後）に続けて置かない。シートの下端に留める
         let list = slice(body, from: "ScrollView {", to: ".refreshable")
@@ -139,7 +128,7 @@ final class StoryV2RingsFixTests: XCTestCase {
     // MARK: - 29・36 ハイライトの再生
 
     func testHighlightHidesTheTabBar() throws {
-        let player = try source("Features/Profile/HighlightPlayerView.swift")
+        let player = try AppSources.code("Sources/JourneyPhoto/Features/Profile/HighlightPlayerView.swift")
         let body = slice(player, from: "var body: some View", to: "static func showsNavigationBar")
         XCTAssertTrue(body.contains(".toolbar(.hidden, for: .tabBar)"), "再生中に下のタブバーが残る")
     }
@@ -154,7 +143,7 @@ final class StoryV2RingsFixTests: XCTestCase {
         XCTAssertTrue(HighlightPlayerView.showsNavigationBar(itemCount: 0, failed: false, gone: false))
         XCTAssertTrue(HighlightPlayerView.showsNavigationBar(itemCount: nil, failed: true, gone: false))
         XCTAssertTrue(HighlightPlayerView.showsNavigationBar(itemCount: nil, failed: false, gone: true))
-        let player = try source("Features/Profile/HighlightPlayerView.swift")
+        let player = try AppSources.code("Sources/JourneyPhoto/Features/Profile/HighlightPlayerView.swift")
         let body = slice(player, from: "var body: some View", to: "static func showsNavigationBar")
         XCTAssertTrue(body.contains(".toolbar(Self.showsNavigationBar(itemCount:"))
         // 読み込み中も出口を置く（バーを隠すので戻るが無い）
@@ -174,9 +163,9 @@ final class StoryV2RingsFixTests: XCTestCase {
         XCTAssertEqual(mine.actionTitle, L("編集", "Edit"))
         XCTAssertEqual(HighlightPlayerView.goneMessage, L("削除されたか、見られなくなりました。", "It was deleted or is no longer available."))
         // 「もう一度」は共通の部品（`ErrorBanner` の中の `RetryButton`）。自前の `.bordered` を残さない
-        let player = try source("Features/Profile/HighlightPlayerView.swift")
+        let player = try AppSources.code("Sources/JourneyPhoto/Features/Profile/HighlightPlayerView.swift")
         XCTAssertFalse(player.contains(".buttonStyle(.bordered)"))
-        let editor = try source("Features/Profile/HighlightEditorView.swift")
+        let editor = try AppSources.code("Sources/JourneyPhoto/Features/Profile/HighlightEditorView.swift")
         XCTAssertTrue(editor.contains("EmptyState(title: HighlightPlayerView.goneTitle, message: HighlightPlayerView.goneMessage)"))
         // 単位は「本」（ストーリーの数・見出しの「ストーリーハイライト 5本」とそろえる）
         XCTAssertTrue(editor.contains("L(\"\\(picked.count)本を選択\""))
@@ -186,7 +175,7 @@ final class StoryV2RingsFixTests: XCTestCase {
         let list = String(player[player.range(of: "struct HighlightsListView")!.lowerBound...])
         XCTAssertFalse(list.contains(".font(.subheadline") || list.contains(".font(.caption)") || list.contains(".font(.callout)"))
         // 「＋」は文字の大きさの設定に合わせる（固定の 20pt にしない）
-        let row = try source("Features/Profile/HighlightsRow.swift")
+        let row = try AppSources.code("Sources/JourneyPhoto/Features/Profile/HighlightsRow.swift")
         XCTAssertFalse(row.contains(".font(.system(size: 20))"))
     }
 
@@ -208,7 +197,7 @@ final class StoryV2RingsFixTests: XCTestCase {
     /// ストーリーがあるときも「＋」を出す。ただし**輪を開くボタンと「＋」のボタンは別**
     /// （10-16 に外した理由＝輪全体が1つの的で、開くつもりで投稿画面が開いた、を起こさない）
     func testOwnRingHasSeparatePlusWhenThereIsAStory() throws {
-        let row = try source("Features/Stories/StoriesRow.swift")
+        let row = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoriesRow.swift")
         let mine = slice(row, from: "private func mineRing(", to: "private var myFace")
         let hasStory = slice(mine, from: "if let mine {", to: "} else {")
         assertInOrder(["Button {", "open(mine)", "} label: {", "ringItem(story: mine",
@@ -227,14 +216,14 @@ final class StoryV2RingsFixTests: XCTestCase {
     func testOwnPlusTapTargetIsAtLeast44() throws {
         XCTAssertEqual(StoryRingMetrics.plusSize, 22)
         XCTAssertGreaterThanOrEqual(StoryRingMetrics.size, WebTheme.minTapTarget)
-        let row = try source("Features/Stories/StoriesRow.swift")
+        let row = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoriesRow.swift")
         XCTAssertFalse(row.contains(".frame(width: 30, height: 30)"), "「＋」だけの 30pt の的が残っている")
     }
 
     // MARK: - 39 輪の切れ目
 
     func testRingSegmentGapIsFourPointsWithButtCaps() throws {
-        let ring = try source("Features/Stories/StoryRing.swift")
+        let ring = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryRing.swift")
         XCTAssertTrue(ring.contains("lineCap: .butt"), "線の端を丸めると切れ目が潰れる")
         let body = slice(ring, from: "var body: some View", to: "static func style(")
         XCTAssertFalse(body.contains("lineCap: .round"))
@@ -251,7 +240,7 @@ final class StoryV2RingsFixTests: XCTestCase {
                        L("haru_t のストーリー3本（まだ見ていない）", "haru_t's story, 3 items (not seen yet)"))
         XCTAssertEqual(StoriesRow.ringLabel(name: "nagi", count: 1, unseen: false),
                        L("nagi のストーリー1本（見た）", "nagi's story, 1 item (seen)"))
-        let row = try source("Features/Stories/StoriesRow.swift")
+        let row = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoriesRow.swift")
         let others = slice(row, from: "ForEach(ordered.others)", to: ".padding(.horizontal, 16)")
         assertInOrder(["ringItem(story: story", ".accessibilityLabel(Self.ringLabel(name: story.authorName",
                        "unseen: unseen))"], in: others, "人の輪の読み上げ")
@@ -266,7 +255,7 @@ final class StoryV2RingsFixTests: XCTestCase {
                       "持っている輪を読み直しのたびに消す（ちらつく）")
         XCTAssertTrue(StoriesRow.showsRings(settled: false, hasRings: false, uploading: true))
         XCTAssertTrue(StoriesRow.showsRings(settled: true, hasRings: false, uploading: false))
-        let row = try source("Features/Stories/StoriesRow.swift")
+        let row = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoriesRow.swift")
         // 2026-11-18（案 B2）: 写真の投稿を裏で送っている間も、自分の輪を出す
         XCTAssertTrue(row.contains("Self.showsRings(settled: model.settled, hasRings: !model.stories.isEmpty,\n                                uploading: uploads.isBusy || posts.isBusy)"))
         // 取れなかった回も「終わった」にする（圏外で投稿の入口が出なくならない）
@@ -277,7 +266,7 @@ final class StoryV2RingsFixTests: XCTestCase {
     /// 🔴 1.1.5: 読み込み中は入れ物（`Group`）の中身が空で `.task` が走らず、ホームの輪の列がいつまでも
     /// 出なかった。**出さない間も中身を置き、`.task` はその入れ物に付いている**
     func testRowLoadsEvenWhileRingsAreHidden() throws {
-        let row = try source("Features/Stories/StoriesRow.swift")
+        let row = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoriesRow.swift")
         let body = slice(row, from: "var body: some View {", to: ".fullScreenCover(item: $opened")
         XCTAssertFalse(body.contains("        Group {\n"), "中身が空になりうる Group に .task を付けている")
         assertInOrder(["VStack(spacing: 0) {",
@@ -294,14 +283,14 @@ final class StoryV2RingsFixTests: XCTestCase {
         // 2026-11-16（A6・確かめ役の指摘）: 電波なしの札は上と下の2か所に置き、出さない側は並びに置かない
         // （高さ 0 の札で縦の間隔が余分に空いた）。**Pro かどうかを読む `.task` は日程の画面が持つ**ので、
         // 札を置かない間（読み込み中の `.hidden` を含む）も読みが走る
-        let detail = try source("Features/Trips/TripPlanDetailView.swift")
+        let detail = try AppSources.code("Sources/JourneyPhoto/Features/Trips/TripPlanDetailView.swift")
         XCTAssertTrue(detail.contains(".task { offlinePro = (try? await environment.profiles.myProfile())?.isPro }"),
                       "Pro かどうかを読む .task が、札を置かない間も走る場所に無い")
-        let card = try source("Features/Trips/OfflineTripCard.swift")
+        let card = try AppSources.code("Sources/JourneyPhoto/Features/Trips/OfflineTripCard.swift")
         let cardBody = slice(card, from: "var body: some View {", to: ".fullScreenCover(isPresented: $showPaywall)")
         XCTAssertFalse(cardBody.contains("myProfile()"), "札が自分で読むと、置かない間は読みが走らない")
         XCTAssertFalse(cardBody.contains("EmptyView()"), "中身が EmptyView だけになる")
-        let highlights = try source("Features/Profile/HighlightsRow.swift")
+        let highlights = try AppSources.code("Sources/JourneyPhoto/Features/Profile/HighlightsRow.swift")
         let hBody = slice(highlights, from: "var body: some View {", to: ".sheet(isPresented: $showEditor")
         assertInOrder(["if ProfileSections.showsHighlights(", "} else {", "StoriesRow.loadingAnchor",
                        ".task(id: \"\\(userId)#\\(revision.value)\") { await load() }"], in: hBody, "ハイライトの読み込み")

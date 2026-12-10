@@ -4,11 +4,6 @@ import XCTest
 /// 旅行プランの着く時刻の目安（札 #677・案A・2026-11-21）と、AI の画面の流れの区間から経路を開く口（札 #677 の続き）
 final class TripTimesTests: XCTestCase {
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
-    }
-
     private func spot(_ slug: String, name: String, category: String?, lat: Double?, lng: Double?,
                       times: [String] = []) throws -> OfficialSpot {
         var fields = ["\"spotId\":\"sp_\(slug)\"", "\"slug\":\"\(slug)\"", "\"name\":\"\(name)\"", "\"stage\":\"published\"",
@@ -150,7 +145,7 @@ final class TripTimesTests: XCTestCase {
         let g = TripTimes.schedule(start: 9 * 60, stops: [stop("屋島", times: ["goldenHour"])], moves: [0], light: light)
         XCTAssertEqual(g.rows[0].arrive, 9 * 60)
         XCTAssertEqual(TripTimes.cautionLine(g.rows[0]), "夕方の斜光は 15:40 から")
-        let parts = (try? source("Sources/JourneyPhoto/Features/Search/AskAnswerParts.swift")) ?? ""
+        let parts = (try? AppSources.text("Sources/JourneyPhoto/Features/Search/AskAnswerParts.swift")) ?? ""
         XCTAssertTrue(parts.contains("TripTimes.cautionLine(row)"), "AI の画面に日の入りの一言が出ない")
     }
 
@@ -281,7 +276,7 @@ final class TripTimesTests: XCTestCase {
     }
 
     func testAskMoveRowUsesTheTripPlanOpener() throws {
-        let parts = try source("Sources/JourneyPhoto/Features/Search/AskAnswerParts.swift")
+        let parts = try AppSources.text("Sources/JourneyPhoto/Features/Search/AskAnswerParts.swift")
         XCTAssertTrue(parts.contains("await TripLeg" + "Maps.open(leg, mode: mode, search: search)"), "旅行プランの頁と別の開き方を作った")
         XCTAssertTrue(parts.contains(".accessibilityHint(TripTravel.mapsHint(mode))"))
         XCTAssertTrue(parts.contains("minHeight: WebTheme.minTapTarget"), "区間の行の当たりが 44pt でない")
@@ -293,7 +288,7 @@ final class TripTimesTests: XCTestCase {
     // MARK: - 旅行プランの頁
 
     func testTripPlanPageShowsTimes() throws {
-        let page = try source("Sources/JourneyPhoto/Features/Trips/TripPlanDetailView.swift")
+        let page = try AppSources.text("Sources/JourneyPhoto/Features/Trips/TripPlanDetailView.swift")
         XCTAssertTrue(page.contains("TripTimes.planMoves("))
         XCTAssertTrue(page.contains("TripStartButton(start: startMinutes, open: startOpen)"))
         XCTAssertTrue(page.contains("timeCaution: time.flatMap(TripTimes.cautionLine)"))
@@ -441,7 +436,7 @@ final class TripTimesTests: XCTestCase {
         let kept = TripStartKeys.carried(["p#0": 600], from: [], to: TripStartKeys.slots(planId: "p", days: [day("z")], start: nil, end: nil))
         XCTAssertEqual(kept, ["p#0": 600])
         // 頁が変わったときに運ぶ
-        let page = try source("Sources/JourneyPhoto/Features/Trips/TripPlanDetailView.swift")
+        let page = try AppSources.text("Sources/JourneyPhoto/Features/Trips/TripPlanDetailView.swift")
         XCTAssertTrue(page.contains(".onChange(of: startSlots) { _, now in starts.sync(planId: planId, to: now) }"))
         XCTAssertTrue(page.contains("starts.sync(planId: planId, to: startSlots)"), "時刻を選んだときに今の日程を覚えていない（札 #685）")
         XCTAssertTrue(page.contains("starts.minutes(planId: planId, ymd: ymd, day: di)"))
@@ -460,10 +455,10 @@ final class TripTimesTests: XCTestCase {
         store.forgetAll()
         XCTAssertEqual(store.minutes(planId: "p10", ymd: "2026-12-21", day: 0), 540)
         XCTAssertNil(defaults.dictionary(forKey: TripStartStore.defaultsKey))
-        XCTAssertTrue(try source("Sources/JourneyPhoto/Core/Auth/AuthStore.swift").contains("TripStartStore.shared.forgetAll()"))
-        XCTAssertTrue(try source("Sources/JourneyPhoto/Services/TripPlanService.swift")
+        XCTAssertTrue(try AppSources.text("Sources/JourneyPhoto/Core/Auth/AuthStore.swift").contains("TripStartStore.shared.forgetAll()"))
+        XCTAssertTrue(try AppSources.text("Sources/JourneyPhoto/Services/TripPlanService.swift")
             .contains("await TripStartStore.shared.forget(planId: planId)"))
-        let ask = try source("Sources/JourneyPhoto/Features/Search/AskAnswerParts.swift")
+        let ask = try AppSources.text("Sources/JourneyPhoto/Features/Search/AskAnswerParts.swift")
         XCTAssertFalse(ask.contains("TripStartStore"), "AI の画面が旅行プランの頁の覚えを使っている")
         // 大きな字では出発のボタンを見出しの下へ
         XCTAssertTrue(ask.contains("if timeInColumn {\n            HStack(spacing: JPSpace.xs) {"))

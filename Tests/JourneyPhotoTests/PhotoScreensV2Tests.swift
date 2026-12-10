@@ -12,17 +12,6 @@ import XCTest
 /// 切り出しは宣言の範囲に絞る——ほかの部品の同じ字に当たらないように
 final class PhotoScreensV2Tests: XCTestCase {
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let text = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/" + path),
-                              encoding: .utf8)
-        // 注記（`//`）の中は数えない
-        return text.components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
-    }
-
     /// `marker` の行から、同じ深さ（4 字下げ）の次の宣言・注記までを切り出す
     private func member(_ marker: String, in text: String,
                         file: StaticString = #filePath, line: UInt = #line) -> String {
@@ -51,7 +40,7 @@ final class PhotoScreensV2Tests: XCTestCase {
 
     /// 写真の裾（撮影地・撮影スポットの行・ページの点）は白だけ。字は影つき
     func testPhotoFootIsWhiteOnly() throws {
-        let view = try source("Features/PhotoDetail/PhotoDetailView.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/PhotoDetail/PhotoDetailView.swift")
         for name in ["private func photoFoot", "private func pageDots", "private var placeRow",
                      "private var spotGuideRow", "private func spotGuideLink", "private func placeLabel"] {
             assertWhiteOnly(member(name, in: view), name)
@@ -78,7 +67,7 @@ final class PhotoScreensV2Tests: XCTestCase {
 
     /// 題・日時は写真の下の黒地: 題は明朝 26（Title 1）、日時は不透明の text-3。影は付けない
     func testHeadingSitsOnBlack() throws {
-        let view = try source("Features/PhotoDetail/PhotoDetailView.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/PhotoDetail/PhotoDetailView.swift")
         let heading = member("private func heading", in: view)
         XCTAssertTrue(heading.contains(".font(JPFont.screenTitle)"))
         XCTAssertTrue(heading.contains(".foregroundStyle(WebTheme.text3)"))
@@ -96,7 +85,7 @@ final class PhotoScreensV2Tests: XCTestCase {
 
     /// いいね・コメント・保存・共有は白の細い線。**ハートは白のまま**（owner の決まり）。当たりは 44
     func testSocialBarStaysWhiteAndTappable() throws {
-        let view = try source("Features/PhotoDetail/PhotoDetailView.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/PhotoDetail/PhotoDetailView.swift")
         let label = member("private func actionLabel", in: view)
         XCTAssertTrue(label.contains(".foregroundStyle(Color.white)"))
         XCTAssertTrue(label.contains(".webTappable()"), "操作の当たりが 44pt でない")
@@ -110,7 +99,7 @@ final class PhotoScreensV2Tests: XCTestCase {
 
     /// コメントの送信は白い丸に墨（写真の上を流れる帯なので真鍮を置かない）。44pt
     func testCommentSendIsWhiteCircle() throws {
-        let view = try source("Features/PhotoDetail/PhotoDetailView.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/PhotoDetail/PhotoDetailView.swift")
         let composer = member("private var composer", in: view)
         XCTAssertTrue(composer.contains(".background(WebTheme.accentBackground, in: Circle())"))
         XCTAssertTrue(composer.contains(".foregroundStyle(WebTheme.accentText)"))
@@ -121,7 +110,7 @@ final class PhotoScreensV2Tests: XCTestCase {
 
     /// 写真の下の黒地の部品は不透明の灰（作者の @・撮影情報・コメント）。数字は等幅
     func testBelowPhotoUsesOpaqueGrays() throws {
-        let view = try source("Features/PhotoDetail/PhotoDetailView.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/PhotoDetail/PhotoDetailView.swift")
         let author = member("private var authorRow", in: view)
         XCTAssertTrue(author.contains(".foregroundStyle(WebTheme.text3)"))
         XCTAssertTrue(author.contains("NameMarks(profile: model.owner, nameSize: JPTypeScale.body, relativeTo: .subheadline)"),
@@ -145,7 +134,7 @@ final class PhotoScreensV2Tests: XCTestCase {
 
     /// 行き先の段: 眉ラベル（真鍮・黒地）と、観光スポットの頁と同じ行動の札（2026-11-13 点検で 48 の横の札から替えた）
     func testTripSectionBrassOnBlackAndTall() throws {
-        let section = try source("Features/PhotoDetail/PhotoTripSection.swift")
+        let section = try AppSources.code("Sources/JourneyPhoto/Features/PhotoDetail/PhotoTripSection.swift")
         XCTAssertTrue(section.contains("JPEyebrowLine(L(\"次の旅へ\", \"NEXT TRIP\")"))
         XCTAssertTrue(section.contains(".foregroundStyle(WebTheme.accent)"), "「いつ」の太陽が真鍮でない")
         XCTAssertEqual(section.components(separatedBy: "Parts.actionLabel(").count - 1, 3,
@@ -159,7 +148,7 @@ final class PhotoScreensV2Tests: XCTestCase {
 
     /// 全画面は全部が写真の上: 白と白の透過だけ。閉じる・共有はガラスの丸 44、ハートは白で 44
     func testViewerIsWhiteOnlyOnPhoto() throws {
-        let viewer = try source("Features/PhotoDetail/PhotoViewerView.swift")
+        let viewer = try AppSources.code("Sources/JourneyPhoto/Features/PhotoDetail/PhotoViewerView.swift")
         assertWhiteOnly(viewer, "全画面")
         let top = member("private var topBar", in: viewer)
         XCTAssertEqual(top.components(separatedBy: ".jpGlass(in: Circle())").count - 1, 2, "閉じる・共有がガラスの丸でない")
@@ -178,7 +167,7 @@ final class PhotoScreensV2Tests: XCTestCase {
 
     /// 理由は左の丸・選ぶと真鍮の太い輪・行は 48。主ボタンは写真の無い画面の決まり（真鍮の塗り）
     func testReportReasonsAndButton() throws {
-        let sheet = try source("Features/Social/ReportSheet.swift")
+        let sheet = try AppSources.code("Sources/JourneyPhoto/Features/Social/ReportSheet.swift")
         let row = try XCTUnwrap(sheet.components(separatedBy: "private struct ReportReasonRow: View {").dropFirst().first)
         XCTAssertTrue(row.contains("selected ? WebTheme.accent : Color.white.opacity(0.35)"))
         XCTAssertTrue(row.contains("lineWidth: selected ? Self.selectedRingWidth : 1.5"), "選んだことを太さ（形）でも伝えていない")
@@ -192,7 +181,7 @@ final class PhotoScreensV2Tests: XCTestCase {
         let header = member("private var header", in: sheet)
         XCTAssertTrue(header.contains("SheetCloseButton(onContent: true)"))
         // 通報する写真の札は写真の詳細から渡す
-        let detail = try source("Features/PhotoDetail/PhotoDetailView.swift")
+        let detail = try AppSources.code("Sources/JourneyPhoto/Features/PhotoDetail/PhotoDetailView.swift")
         XCTAssertTrue(detail.contains("ReportSheet(photoId: current.id, ownerId: ownerId, subject: reportSubject)"))
         XCTAssertEqual(ReportSheet.subjectThumb, 44)
     }
@@ -201,7 +190,7 @@ final class PhotoScreensV2Tests: XCTestCase {
 
     /// 写真の段は白の線のボタン2つ（44）。保存は真鍮の字（黒地のナビ）、閉じるは text-2、撮影日は真鍮の暦
     func testEditPhotoButtons() throws {
-        let edit = try source("Features/Profile/EditPhotoView.swift")
+        let edit = try AppSources.code("Sources/JourneyPhoto/Features/Profile/EditPhotoView.swift")
         let header = member("private var photoHeader", in: edit)
         // 写真選びの見出しは `JPPillPickerLabel`（中身は `.jpPillButton(style)`・2026-11-25 Swift 6）
         XCTAssertEqual(header.components(separatedBy: ".jpPillButton(.outline)").count - 1

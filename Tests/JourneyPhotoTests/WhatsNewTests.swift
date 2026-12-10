@@ -111,9 +111,7 @@ final class WhatsNewTests: XCTestCase {
 
     /// 🔴 **同梱の `WhatsNew.json` が読めて、版ごとの項目がそろっている**（壊れると黙って何も出なくなる）
     func testBundledJSONDecodes() async throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let data = try Data(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Resources/WhatsNew.json"))
+        let data = try AppSources.data("Sources/JourneyPhoto/Resources/WhatsNew.json")
         let all = WhatsNew.decode(data)
         XCTAssertEqual(all.map(\.version), ["1.1.99", "1.1.97", "1.1.96", "1.1.95", "1.1.94", "1.1.93", "1.1.92", "1.1.91", "1.1.90", "1.1.87", "1.1.86", "1.1.85", "1.1.84", "1.1.83", "1.1.82", "1.1.81", "1.1.80", "1.1.79", "1.1.78", "1.1.77", "1.1.76", "1.1.75", "1.1.74", "1.1.72", "1.1.18", "1.1.16", "1.1.15", "1.1.14", "1.0.82", "1.0.73", "1.0.67"])
         // 1.1.99 は `testVersion1199`、1.1.97 は `testVersion1197`、1.1.96 は `testVersion1196`、1.1.95 は `testVersion1195`、1.1.94 は `testVersion1194`、1.1.93 は `testVersion1193`、1.1.92 は `testVersion1192`、1.1.91 は `testVersion1191`、1.1.90 は `testVersion1190`、1.1.87 は `testVersion1187`、1.1.86 は `testVersion1186`、1.1.85 は `testVersion1185`、1.1.84 は `testVersion1184OneItemPerChapter`、1.1.83 は `testVersion1183OthersPhotos`、1.1.82・1.1.81・1.1.80・1.1.79・1.1.78・1.1.77・1.1.76・1.1.75・1.1.74・1.1.72 の中身は `testVersion1172SummarizesChangesSince1087` で見る。以下は 1.1.18 以前の項目
@@ -264,9 +262,7 @@ final class WhatsNewTests: XCTestCase {
     /// 比べ方は数（`isNewer`）。1.1.17・1.1.16 を見た人には 1.1.18 の分だけ、1.1.15 を見た人には 1.1.16 とまとめて出す。
     /// 1.1.18 を見た人・その次の版（項目の無い 1.1.19）では出さない
     func testNextReleaseShowsOnlyOnTheNextVersion() async throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let data = try Data(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Resources/WhatsNew.json"))
+        let data = try AppSources.data("Sources/JourneyPhoto/Resources/WhatsNew.json")
         // 1.1.72 より前の分だけで見る（1.1.96 は `testVersion1196`、1.1.95 は `testVersion1195`、1.1.94 は `testVersion1194`、1.1.93 は `testVersion1193`、1.1.92 は `testVersion1192`、1.1.91 は `testVersion1191`、1.1.90 は `testVersion1190`、1.1.87 は `testVersion1187`、1.1.86 は `testVersion1186`、1.1.85 は `testVersion1185`、1.1.84 は `testVersion1184OneItemPerChapter`、1.1.83 は `testVersion1183OthersPhotos`、1.1.82・1.1.81・1.1.80・1.1.79・1.1.78・1.1.77・1.1.76・1.1.75・1.1.74・1.1.72 は `testVersion1172SummarizesChangesSince1087`）
         let releases = Array(WhatsNew.decode(data).dropFirst(24))
         XCTAssertEqual(releases.first?.version, "1.1.18")
@@ -304,9 +300,7 @@ final class WhatsNewTests: XCTestCase {
     /// 1.1.99（2026-11-16・札 #621）: AI で旅行プラン。行き先は旅行プランの一覧（ホームに積む・ログインが要る）。
     /// 1.1.98（旅の記録の題の直し）は項目なし。「・」で区切らない、禁止の言葉を使わない
     func testVersion1199() async throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let data = try Data(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Resources/WhatsNew.json"))
+        let data = try AppSources.data("Sources/JourneyPhoto/Resources/WhatsNew.json")
         let all = try WhatsNew.decode(data)
         let v = try XCTUnwrap(all.first)
         XCTAssertEqual(v.version, "1.1.99")
@@ -331,8 +325,7 @@ final class WhatsNewTests: XCTestCase {
         XCTAssertEqual(WhatsNew.route(.tripPlans, userId: nil, isResolving: false),
                        .signIn("旅行プランを見るにはログインしてください"))
         XCTAssertEqual(WhatsNew.hint(.tripPlans), "旅行プランを開きます")
-        let gallery = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Features/Gallery/GalleryView.swift"),
-                                 encoding: .utf8)
+        let gallery = try AppSources.text("Sources/JourneyPhoto/Features/Gallery/GalleryView.swift")
         XCTAssertTrue(gallery.contains(".navigationDestination(isPresented: $showTripPlans) { TripPlansView() }"))
         XCTAssertTrue(gallery.contains("case .tripPlans: showTripPlans = true"))
     }
@@ -342,9 +335,7 @@ final class WhatsNewTests: XCTestCase {
     /// 項目は1つ、行き先はホーム（ストーリーの輪がある所）。中黒、禁止語なし
     /// 1.1.97（2026-11-15・札 #630）: ログインのお願いから1回で新規登録へ。「・」で区切らない
     func testVersion1197() async throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let data = try Data(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Resources/WhatsNew.json"))
+        let data = try AppSources.data("Sources/JourneyPhoto/Resources/WhatsNew.json")
         let v = try XCTUnwrap(WhatsNew.decode(data).first { $0.version == "1.1.97" })
         XCTAssertEqual(v.version, "1.1.97")
         XCTAssertEqual(v.date, WhatsNew.Day(year: 2026, month: 11, day: 15))
@@ -363,9 +354,7 @@ final class WhatsNewTests: XCTestCase {
     }
 
     func testVersion1196() async throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let data = try Data(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Resources/WhatsNew.json"))
+        let data = try AppSources.data("Sources/JourneyPhoto/Resources/WhatsNew.json")
         let v = try XCTUnwrap(WhatsNew.decode(data).first { $0.version == "1.1.96" })
         XCTAssertEqual(v.version, "1.1.96")
         XCTAssertEqual(v.date, WhatsNew.Day(year: 2026, month: 11, day: 15))
@@ -375,8 +364,7 @@ final class WhatsNewTests: XCTestCase {
         XCTAssertTrue(detail.contains("最初のマスがカメラ"), detail)
         // 長押しの項目の題は Info の「ストーリーを撮る」と同じ言葉
         XCTAssertTrue(detail.contains("アイコンを長押しして「ストーリーを撮る」"), detail)
-        let ja = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Resources/ja.lproj/InfoPlist.strings"),
-                            encoding: .utf8)
+        let ja = try AppSources.text("Sources/JourneyPhoto/Resources/ja.lproj/InfoPlist.strings")
         XCTAssertTrue(ja.contains("\"ストーリーを撮る\""))
         XCTAssertTrue(v.items[0].detail.en.contains("Shoot a story"), v.items[0].detail.en)
         for item in v.items {
@@ -396,9 +384,7 @@ final class WhatsNewTests: XCTestCase {
     /// AI の候補は Apple Intelligence が使える iPhone だけで、写真は外に送らない（Vision と `SystemLanguageModel` は端末の中で動く）。
     /// 中黒、禁止語なし、例の文は書いたとおりに読む
     func testVersion1195() async throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let data = try Data(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Resources/WhatsNew.json"))
+        let data = try AppSources.data("Sources/JourneyPhoto/Resources/WhatsNew.json")
         let v = try XCTUnwrap(WhatsNew.decode(data).first { $0.version == "1.1.95" })
         XCTAssertEqual(v.version, "1.1.95")
         XCTAssertEqual(v.date, WhatsNew.Day(year: 2026, month: 11, day: 15))
@@ -439,9 +425,7 @@ final class WhatsNewTests: XCTestCase {
     /// ホームの「登録するとできること」（札 #618 案1・`SignUpBenefit`）。ログアウトの記録（札 #617）は利用者に見えないので載せない。
     /// 中黒・禁止語なし・画面の名前は画面と同じ
     func testVersion1194() async throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let data = try Data(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Resources/WhatsNew.json"))
+        let data = try AppSources.data("Sources/JourneyPhoto/Resources/WhatsNew.json")
         let v = try XCTUnwrap(WhatsNew.decode(data).first { $0.version == "1.1.94" })
         XCTAssertEqual(v.version, "1.1.94")
         XCTAssertEqual(v.date, WhatsNew.Day(year: 2026, month: 11, day: 15))
@@ -475,9 +459,7 @@ final class WhatsNewTests: XCTestCase {
     /// 1.1.93（2026-11-15）: 題を打ったまま投稿すると、投稿が終わったあとに落ちる不具合の直し（札 #616）・
     /// 撮影地の候補の行の当たりを縦 44pt に（人間工学の点検）。中黒・禁止語なし・ボタンの名前は画面と同じ
     func testVersion1193() async throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let data = try Data(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Resources/WhatsNew.json"))
+        let data = try AppSources.data("Sources/JourneyPhoto/Resources/WhatsNew.json")
         let v = try XCTUnwrap(WhatsNew.decode(data).first { $0.version == "1.1.93" })
         XCTAssertEqual(v.version, "1.1.93")
         XCTAssertEqual(v.date, WhatsNew.Day(year: 2026, month: 11, day: 15))
@@ -505,9 +487,7 @@ final class WhatsNewTests: XCTestCase {
     /// 混ぜる、はじめての投稿の印、今週のお題（#537）。運営者のメニューの名前（admin-menu-label）は運営者にしか見えないので載せない。
     /// 中黒・禁止語なし・ボタンの名前は画面と同じ
     func testVersion1192() async throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let data = try Data(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Resources/WhatsNew.json"))
+        let data = try AppSources.data("Sources/JourneyPhoto/Resources/WhatsNew.json")
         let v = try XCTUnwrap(WhatsNew.decode(data).first { $0.version == "1.1.92" })
         XCTAssertEqual(v.version, "1.1.92")
         XCTAssertEqual(v.date, WhatsNew.Day(year: 2026, month: 11, day: 15))
@@ -542,9 +522,7 @@ final class WhatsNewTests: XCTestCase {
     /// ストーリー用の搭乗券の場面の言葉を外す（travel-pass-phase-label）・「この写真を見て撮影」をボタンとして読む（#531）。
     /// 中黒・禁止語なし
     func testVersion1191() async throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let data = try Data(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Resources/WhatsNew.json"))
+        let data = try AppSources.data("Sources/JourneyPhoto/Resources/WhatsNew.json")
         let v = try XCTUnwrap(WhatsNew.decode(data).first { $0.version == "1.1.91" })
         XCTAssertEqual(v.version, "1.1.91")
         XCTAssertEqual(v.date, WhatsNew.Day(year: 2026, month: 11, day: 14))
@@ -575,9 +553,7 @@ final class WhatsNewTests: XCTestCase {
     /// 入力欄の見本の字・探すの押し直し・乗車券の ‹ ›・とおまわり号の部屋の ⟲ ⟳ と、すれちがい乗車券の言葉の統一（pass-wording）・ストーリーに載せる画面の背景（story-share-backdrop）・ホームの札の出典（home-card-attribution）・大きい文字とコントラストと角の当たり（188-ergo-a11y）・共有カードの新しい型と安全域（share-card-audit）・ストーリーの場所と最近の検索とログインの右下のキー（ergo-followup-3）・「行きたい」の旗（#593）・旅行プランの会話の通報（#597）。
     /// 中黒・禁止語なし
     func testVersion1190() async throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let data = try Data(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Resources/WhatsNew.json"))
+        let data = try AppSources.data("Sources/JourneyPhoto/Resources/WhatsNew.json")
         let v = try XCTUnwrap(WhatsNew.decode(data).first { $0.version == "1.1.90" })
         XCTAssertEqual(v.version, "1.1.90")
         XCTAssertEqual(v.date, WhatsNew.Day(year: 2026, month: 11, day: 14))
@@ -619,9 +595,7 @@ final class WhatsNewTests: XCTestCase {
     /// 写真の詳細を下に引いて戻る（#592）・マイページのタブが絵と字（#187）・共有カードの帯・シートの閉じるを左上に（#187）。
     /// ホームの並びは「おすすめ」と書かない（`HomeFeed` の注記: 推薦の仕組みがあるように見せない）。中黒・禁止語なし
     func testVersion1187() async throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let data = try Data(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Resources/WhatsNew.json"))
+        let data = try AppSources.data("Sources/JourneyPhoto/Resources/WhatsNew.json")
         let v = try XCTUnwrap(WhatsNew.decode(data).first { $0.version == "1.1.87" })
         XCTAssertEqual(v.version, "1.1.87")
         XCTAssertEqual(v.date, WhatsNew.Day(year: 2026, month: 11, day: 14))
@@ -657,9 +631,7 @@ final class WhatsNewTests: XCTestCase {
     /// 「手に取って運ぶ」（1.1.84 から止め、2026-11-25 に消した）は書かない。中黒・禁止語なし、公式の場所は「観光スポット」
     /// 1.1.86（2026-11-14 秘書室）: 移動の行から Apple のマップ・大きい文字（点検 2026-11-13）
     func testVersion1186() async throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let data = try Data(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Resources/WhatsNew.json"))
+        let data = try AppSources.data("Sources/JourneyPhoto/Resources/WhatsNew.json")
         let v = try XCTUnwrap(WhatsNew.decode(data).first { $0.version == "1.1.86" })
         XCTAssertEqual(v.version, "1.1.86")
         XCTAssertEqual(v.date, WhatsNew.Day(year: 2026, month: 11, day: 14))
@@ -670,9 +642,7 @@ final class WhatsNewTests: XCTestCase {
     }
 
     func testVersion1185() async throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let data = try Data(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Resources/WhatsNew.json"))
+        let data = try AppSources.data("Sources/JourneyPhoto/Resources/WhatsNew.json")
         let v1185 = try XCTUnwrap(WhatsNew.decode(data).first { $0.version == "1.1.85" })
         XCTAssertEqual(v1185.version, "1.1.85")
         // 出す日（日本時間・2026-11-12 秘書室）
@@ -718,9 +688,7 @@ final class WhatsNewTests: XCTestCase {
     /// 1.1.84（2026-11-12・これまで 1.1.83 と呼んでいた大きなまとめ）: 入った章ごとに1項目。中黒・禁止語なし、
     /// 公式の場所は「観光スポット」
     func testVersion1184OneItemPerChapter() async throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let data = try Data(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Resources/WhatsNew.json"))
+        let data = try AppSources.data("Sources/JourneyPhoto/Resources/WhatsNew.json")
         let v1184 = try XCTUnwrap(WhatsNew.decode(data).first { $0.version == "1.1.84" })
         XCTAssertEqual(v1184.version, "1.1.84")
         XCTAssertEqual(v1184.date, WhatsNew.Day(year: 2026, month: 11, day: 12))
@@ -745,9 +713,7 @@ final class WhatsNewTests: XCTestCase {
 
     /// 1.1.83（2026-11-12・#577）: 人の写真はストーリーに載せない・カードにして書き出さない（owner の原則）
     func testVersion1183OthersPhotos() async throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let data = try Data(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Resources/WhatsNew.json"))
+        let data = try AppSources.data("Sources/JourneyPhoto/Resources/WhatsNew.json")
         let v1183 = try XCTUnwrap(WhatsNew.decode(data).first { $0.version == "1.1.83" })
         XCTAssertEqual(v1183.date, WhatsNew.Day(year: 2026, month: 11, day: 12))
         XCTAssertEqual(v1183.items.map(\.title.ja), ["写真は撮った人のもの"])
@@ -762,9 +728,7 @@ final class WhatsNewTests: XCTestCase {
     }
 
     func testVersion1172SummarizesChangesSince1087() async throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let data = try Data(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Resources/WhatsNew.json"))
+        let data = try AppSources.data("Sources/JourneyPhoto/Resources/WhatsNew.json")
         // 1.1.97・1.1.96・1.1.95・1.1.94・1.1.93・1.1.92・1.1.91・1.1.90・1.1.87・1.1.86・1.1.85・1.1.84・1.1.83 はそれぞれの試験で見る。ここは 1.1.82 から
         let all = Array(WhatsNew.decode(data).dropFirst(14))
         // 1.1.82（2026-11-11・札 #541・#524・#526・#521）: DM の新しい見た目・写真をストーリーで紹介・コメントに返信・
@@ -925,28 +889,22 @@ final class WhatsNewTests: XCTestCase {
 
     // MARK: - 配線（Linux では描けないので文で確かめる）
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
-    }
-
     /// 起動で出す口と、設定から開き直す口がある
     func testScreensAreWired() async throws {
-        let root = try source("Sources/JourneyPhoto/App/RootView.swift")
+        let root = try AppSources.text("Sources/JourneyPhoto/App/RootView.swift")
         // 2026-11-22（札 #628）: ホームの印も同じ門を見るので、起動で1つだけ作る `shared` を使う
         XCTAssertTrue(root.contains("@ObservedObject private var whatsNew = WhatsNewGate.shared"))
         XCTAssertTrue(root.contains("whatsNew.markSeen()"))
         XCTAssertTrue(root.contains("WhatsNewView(releases: whatsNewReleases)"))
         // 起動時は履歴の形にしない（`mode` の既定 `.launch` のまま）
         XCTAssertFalse(root.contains(".history"))
-        let view = try source("Sources/JourneyPhoto/Features/Settings/WhatsNewView.swift")
-        XCTAssertTrue(view.contains("var mode: WhatsNew.Mode = .launch"))
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Settings/WhatsNewView.swift")
+        XCTAssertEqual(WhatsNewView(releases: []).mode, .launch, "起動のときの形が既定でない")
         XCTAssertTrue(view.contains("WhatsNew.sections(releases, mode: mode)"))
         // 見出しは読み上げを持ち、区切り線は札の行の間の線と同じ部品
         XCTAssertTrue(view.contains(".accessibilityLabel(spoken)"))
         XCTAssertTrue(view.contains("JPCardDivider()"))
-        let settings = try source("Sources/JourneyPhoto/Features/Settings/SettingsView.swift")
+        let settings = try AppSources.text("Sources/JourneyPhoto/Features/Settings/SettingsView.swift")
         XCTAssertTrue(settings.contains("\"settings.whatsNew\""))
         // 設定からは全部の版を履歴の形で（最新の版だけに切らない・2026-10-18）
         XCTAssertTrue(settings.contains("WhatsNewView(releases: WhatsNew.bundled(), mode: .history, primaryTitle: Labels.Common.close)"),
@@ -956,9 +914,7 @@ final class WhatsNewTests: XCTestCase {
 
     /// 出した版には日付を入れる（履歴の区切りの見出し「1.0.82 · 10月10日」）。版の重複が無い
     func testBundledReleasesCarryDates() async throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let releases = WhatsNew.decode(try Data(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Resources/WhatsNew.json")))
+        let releases = WhatsNew.decode(try AppSources.data("Sources/JourneyPhoto/Resources/WhatsNew.json"))
         let dates = Dictionary(uniqueKeysWithValues: releases.map { ($0.version, $0.date) })
         XCTAssertEqual(dates["1.1.16"] ?? nil, WhatsNew.Day(year: 2026, month: 10, day: 18))
         XCTAssertEqual(dates["1.1.15"] ?? nil, WhatsNew.Day(year: 2026, month: 10, day: 18))
@@ -1029,12 +985,12 @@ final class WhatsNewTests: XCTestCase {
 
     /// 配線: 行の見た目は今のまま（行全体が1つのボタン）。ログインの画面・ホームの積み重ね
     func testScreenDestinationsAreWired() async throws {
-        let view = try source("Sources/JourneyPhoto/Features/Settings/WhatsNewView.swift")
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Settings/WhatsNewView.swift")
         XCTAssertTrue(view.contains(".accessibilityHint(WhatsNew.hint(destination))"))
         XCTAssertTrue(view.contains("case .home(let screen):\n            dismiss()\n            router.openOnHome(screen)"))
         XCTAssertTrue(view.contains("signInOpen = SignInRequest(reason: reason)"))
         XCTAssertTrue(view.contains(".signInPrompt(ask: $signInAsk, open: $signInOpen)"))
-        let gallery = try source("Sources/JourneyPhoto/Features/Gallery/GalleryView.swift")
+        let gallery = try AppSources.text("Sources/JourneyPhoto/Features/Gallery/GalleryView.swift")
         XCTAssertTrue(gallery.contains(".navigationDestination(isPresented: $showPassBook) { PassBookView() }"))
         XCTAssertTrue(gallery.contains(".navigationDestination(isPresented: $showVisitedMap) { VisitedMapScreen() }"))
         XCTAssertTrue(gallery.contains(".onChange(of: tabRouter.homeScreenRequests) { _, _ in openRequestedScreen() }"))
@@ -1046,7 +1002,7 @@ final class WhatsNewTests: XCTestCase {
         XCTAssertTrue(gallery.contains("case .passBook: showPassBook = true"))
         XCTAssertTrue(gallery.contains("case .visitedMap: showVisitedMap = true"))
         // マイページのファイルは触らない（積むのはホームの側）
-        let mypage = try source("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
+        let mypage = try AppSources.text("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
         XCTAssertFalse(mypage.contains("homeScreenRequests"))
     }
 }

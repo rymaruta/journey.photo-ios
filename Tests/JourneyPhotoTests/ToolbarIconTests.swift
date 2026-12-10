@@ -9,17 +9,6 @@ import XCTest
 /// 値と、帯に渡す寸法を 44 に戻していないこと（ソース）を縛る
 final class ToolbarIconTests: XCTestCase {
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let text = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/" + path),
-                              encoding: .utf8)
-        // 注記（`//`・`///`）の中は数えない
-        return text.components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
-    }
-
     /// システムの標準（17pt）。前の 19pt・22pt より小さい（デカすぎない）
     func testIconSizeIsBetweenSystemAndOldValue() {
         XCTAssertEqual(WebTheme.toolbarIconSize, 17)
@@ -44,7 +33,7 @@ final class ToolbarIconTests: XCTestCase {
     /// 🔴 `webToolbarIcon` が幅を 44 に戻していない（`webTappable` を使うと帯が長くなる）。
     /// 字は太字（semibold）にしない。高さは 44 で当たりを取る。効かなかった負の余白には戻さない
     func testToolbarIconDoesNotInflateTheGlassBand() throws {
-        let theme = try source("Core/Design/WebTheme.swift")
+        let theme = try AppSources.code("Sources/JourneyPhoto/Core/Design/WebTheme.swift")
         guard let start = theme.range(of: "func webToolbarIcon()"),
               let end = theme.range(of: "func webTappable(") else {
             return XCTFail("webToolbarIcon / webTappable が見つからない")
@@ -63,7 +52,7 @@ final class ToolbarIconTests: XCTestCase {
 
     /// 見出しの3つ（メッセージ・お知らせ・メニュー。探すは 2026-11-12 に外した）がどれも同じ作りを通る。点の位置は値から
     func testAppHeaderUsesTheSharedIconAndOffset() throws {
-        let header = try source("Features/Common/AppHeader.swift")
+        let header = try AppSources.code("Sources/JourneyPhoto/Features/Common/AppHeader.swift")
         XCTAssertEqual(header.components(separatedBy: ".webToolbarIcon()").count - 1, 3)
         XCTAssertTrue(header.contains("WebTheme.toolbarBadgeOffset.x"))
         XCTAssertFalse(header.contains(".offset(x: -8, y: 10)"), "44 の枠を前提にした点の位置が残っている")

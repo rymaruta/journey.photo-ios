@@ -23,7 +23,7 @@ final class DMNoFollowingExitTests: XCTestCase {
 
     /// 0人の空に一手があり、押すとホームへ（いいね・保存の空と同じ言葉と道）
     func testEmptyStateHasTheBrowseAction() throws {
-        let view = try source("Features/Messages/DMNewMessageView.swift")
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Messages/DMNewMessageView.swift")
         let empty = slice(view, from: "if candidates.isEmpty && !hasMoreThanShown {", to: "} else {")
         XCTAssertTrue(empty.contains("EmptyState("), "0人の空の部品が見つからない")
         XCTAssertTrue(empty.contains("GroupPick.offersBrowseWhenNoFollowing(mode)"), "形で一手を出し分けていない")
@@ -34,18 +34,13 @@ final class DMNoFollowingExitTests: XCTestCase {
 
     /// ホームへ移るときは受信箱のシートを下ろす（残ると移った先が見えない）
     func testGoingHomeClosesTheInboxSheet() throws {
-        let root = try source("App/RootView.swift")
+        let root = try AppSources.text("Sources/JourneyPhoto/App/RootView.swift")
         let messages = slice(root, from: "private var tabsWithMessages: some View {", to: ".sheet(isPresented: $showMessages")
         XCTAssertTrue(messages.contains(".onChange(of: tabRouter.homeRequests) { _, _ in showMessages = false }"),
                       "ホームへ移っても受信箱のシートが残る")
     }
 
     // MARK: - 下ごしらえ
-
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/\(path)"), encoding: .utf8)
-    }
 
     private func slice(_ text: String, from start: String, to end: String) -> String {
         guard let a = text.range(of: start) else { return "" }

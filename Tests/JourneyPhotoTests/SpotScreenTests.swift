@@ -167,8 +167,7 @@ final class SpotScreenTests: XCTestCase {
 
     /// 写真から作った撮影地の画面が、共有にサイトのページを渡していること（画面は模型で描けないので書いてあることを見る）
     func testSpotDetailShareUsesTheLocationPage() throws {
-        let path = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("Sources/JourneyPhoto/Features/Spots/SpotDetailView.swift").path
+        let path = AppSources.repoRoot.appendingPathComponent("Sources/JourneyPhoto/Features/Spots/SpotDetailView.swift").path
         let source = try String(contentsOfFile: path, encoding: .utf8)
         let start = try XCTUnwrap(source.range(of: "private var shareText: String"))
         let body = String(source[start.lowerBound...].prefix(400))

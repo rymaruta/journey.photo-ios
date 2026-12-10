@@ -337,7 +337,7 @@ final class SongStickerStyleTests: XCTestCase {
 
     /// 作る画面の絵（`image`）が描く先の倍率を影に渡している
     func testStickerImagePassesItsScaleToTheShadow() throws {
-        let text = try source("Sources/JourneyPhoto/Services/SongStickerPainter.swift")
+        let text = try AppSources.text("Sources/JourneyPhoto/Services/SongStickerPainter.swift")
         XCTAssertTrue(text.contains("shadowScale: Double(format.scale)"), "作る画面の絵が影に倍率を渡していない")
     }
 
@@ -347,10 +347,10 @@ final class SongStickerStyleTests: XCTestCase {
         XCTAssertTrue(SongStickerLayout.clockPaused(covered: true, foreground: true, onScreen: true), "覆われても回した")
         XCTAssertTrue(SongStickerLayout.clockPaused(covered: false, foreground: false, onScreen: true), "裏で回した")
         XCTAssertTrue(SongStickerLayout.clockPaused(covered: false, foreground: true, onScreen: false), "画面外で回した")
-        let view = try source("Sources/JourneyPhoto/Features/Stories/SongStickerView.swift")
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Stories/SongStickerView.swift")
         XCTAssertFalse(view.contains("paused: false"), "札の時計が止まらない")
         XCTAssertTrue(view.contains("SongStickerLayout.clockPaused("))
-        let composer = try source("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
+        let composer = try AppSources.text("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
         XCTAssertTrue(composer.contains("songStickersCovered: songStickersCovered"), "作る画面が覆いを渡していない")
         for flag in ["showSongPicker", "showStickerTray", "showSongStart", "showAudience", "showCamera", "showLibrary",
                      "typingId != nil", "votePanelOpen", "showPlaceEditor", "showRestoreAuto", "showRestore",
@@ -555,9 +555,4 @@ final class SongStickerStyleTests: XCTestCase {
         XCTAssertNil(old.songWantedSize)
     }
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
-    }
 }

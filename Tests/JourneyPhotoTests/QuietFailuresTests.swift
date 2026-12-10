@@ -6,17 +6,6 @@ import UIKit
 /// 画面は Linux で描けないので、決まりは型で、配線は文で見る
 final class QuietFailuresTests: XCTestCase {
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let text = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/" + path),
-                              encoding: .utf8)
-        // 注記（`//`）の中は数えない
-        return text.components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
-    }
-
     /// `start` から `end` の手前までを切り出す
     private func slice(_ text: String, from start: String, to end: String,
                        file: StaticString = #filePath, line: UInt = #line) -> String {
@@ -39,7 +28,7 @@ final class QuietFailuresTests: XCTestCase {
     // MARK: - 1. コメントの失敗は入力欄のすぐ上
 
     func testComposerShowsCommentFailureAboveTheField() throws {
-        let view = try source("Features/PhotoDetail/PhotoDetailView.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/PhotoDetail/PhotoDetailView.swift")
         let composer = slice(view, from: "private var composer: some View {", to: "TextField(L(\"コメントを書く\"")
         XCTAssertTrue(composer.contains("model.commentPostError"), "入力欄の近くに送れなかったことを出していない")
         XCTAssertTrue(composer.contains("WebTheme.danger"), "失敗の色は danger")
@@ -50,7 +39,7 @@ final class QuietFailuresTests: XCTestCase {
 
     /// 並びの絵は**縮めた `thumb`**（`StripThumb`）。1920px の `preview` を並べない
     func testStoryStripUsesSmallThumbs() throws {
-        let view = try source("Features/Stories/StoryComposerView.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
         let thumb = slice(view, from: "private func thumb(_ shot: StoryShot, index: Int)", to: "private func move(from: Int, to: Int)")
         XCTAssertTrue(thumb.contains("shot.thumb"))
         XCTAssertFalse(thumb.contains("shot.preview"), "並びに原寸の絵を使っている")
@@ -101,7 +90,7 @@ final class QuietFailuresTests: XCTestCase {
 
     /// 失敗の時は読み直しのボタン（`ErrorBanner` の retry）を出す
     func testCardPickShowsRetryOnFailure() throws {
-        let view = try source("Features/Pass/PassCardPickView.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassCardPickView.swift")
         let grid = slice(view, from: "private var grid: some View {", to: "private var photoGrid: some View {")
         let failed = slice(grid, from: "} else if loadFailed {", to: "} else if photos.isEmpty {")
         XCTAssertTrue(failed.contains("ErrorBanner("))
@@ -124,7 +113,7 @@ final class QuietFailuresTests: XCTestCase {
         XCTAssertFalse(gone.failed)
         XCTAssertFalse(PassCardLoad.cardPhoto(id: nil, fetched: nil, previous: shown).failed)
 
-        let view = try source("Features/Pass/PassSettingsView.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassSettingsView.swift")
         XCTAssertTrue(view.contains("PassCardLoad.cardPhoto("))
         XCTAssertTrue(view.contains("if cardLoadFailed {"), "読めなかったことを行に出していない")
     }
@@ -132,7 +121,7 @@ final class QuietFailuresTests: XCTestCase {
     // MARK: - 5. ホームの大きい枠
 
     func testHomeLargeTileIsDownsampled() throws {
-        let view = try source("Features/Gallery/HomeMosaic.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Gallery/HomeMosaic.swift")
         let tile = slice(view, from: "struct HomeFeedTile: View {", to: ".overlay(alignment: .bottomLeading) { caption }")
         XCTAssertTrue(tile.contains("DownsampledRemoteImage(url: photo.detailImageURL, contentMode: .fill"),
                       "大きい枠を原寸で読んでいる")
@@ -150,7 +139,7 @@ final class QuietFailuresTests: XCTestCase {
     // MARK: - 7. 自分の写真の削除（動きは `ViewModelTests.testPhotoDeleteTwiceSendsOnce`）
 
     func testPhotoDeleteGoesThroughTheGuard() throws {
-        let view = try source("Features/PhotoDetail/PhotoDetailView.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/PhotoDetail/PhotoDetailView.swift")
         let delete = slice(view, from: "private func deletePhoto(withStory: Bool? = nil) async {", to: "case .failed(let error):")
         XCTAssertTrue(delete.contains("model.deletePhoto(photoId, photos: environment.photos, withStory: withStory)"),
                       "守りを通さずに送っている")
@@ -162,7 +151,7 @@ final class QuietFailuresTests: XCTestCase {
 
     /// 作っている間は**どの「アルバムを作る」も押せない**（`create` は黙って断るので）
     func testAlbumCreateButtonsDisableWhileCreating() throws {
-        let view = try source("Features/Albums/AlbumsView.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Albums/AlbumsView.swift")
         let button = slice(view, from: "private var createButton: some View {", to: "private var joinCard: some View {")
         XCTAssertTrue(button.contains(".disabled(model.isCreating)"), "主ボタンが送信中も押せる")
         let empty = slice(view, from: "EmptyState(icon: \"rectangle.stack\", title: L(\"まだアルバムがありません\"", to: ".profileListRow()")
@@ -179,7 +168,7 @@ final class QuietFailuresTests: XCTestCase {
         XCTAssertFalse(PushPrimerPoint.resolvedPro(loaded: nil, known: false), "分からない時は Pro 向けでない文")
         XCTAssertFalse(PushPrimerPoint.resolvedPro(loaded: false, known: true))
         XCTAssertTrue(PushPrimerPoint.resolvedPro(loaded: true, known: false))
-        let view = try source("Features/Settings/PushPrimerView.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Settings/PushPrimerView.swift")
         XCTAssertTrue(view.contains("PushPrimerPoint.resolvedPro(loaded:"))
         XCTAssertFalse(view.contains("?.isPro ?? false"), "読めないと false に倒している")
     }

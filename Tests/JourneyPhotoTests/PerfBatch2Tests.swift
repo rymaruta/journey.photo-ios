@@ -7,20 +7,6 @@ import UIKit
 /// とおまわり号の中の形の使い回し・影・MSAA（とおまわり号は 2026-11-23 に消した・札 #709。その試験も外した）
 final class PerfBatch2Tests: XCTestCase {
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto").appendingPathComponent(path),
-                          encoding: .utf8)
-    }
-
-    /// 注記の行を除いたコード（注記に `.ultraThinMaterial` と書いてあっても数えない）
-    private func code(_ path: String) throws -> String {
-        try source(path).components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
-    }
-
     private func between(_ text: String, _ from: String, _ to: String) throws -> String {
         let a = try XCTUnwrap(text.range(of: from), "見つからない: \(from)")
         let b = try XCTUnwrap(text.range(of: to, range: a.upperBound..<text.endIndex), "見つからない: \(to)")
@@ -31,7 +17,7 @@ final class PerfBatch2Tests: XCTestCase {
 
     /// ガラス（ぼかし）を外し、黒 55% の丸だけにする（いいね・「…」の両方）
     func testHomeTileCirclesHaveNoGlass() throws {
-        let mosaic = try code("Features/Gallery/HomeMosaic.swift")
+        let mosaic = try AppSources.code("Sources/JourneyPhoto/Features/Gallery/HomeMosaic.swift")
         XCTAssertFalse(mosaic.contains("Material"), "ホームの札にぼかしの材質が残っている")
         XCTAssertTrue(mosaic.contains(".background(Color.black.opacity(0.55), in: Capsule())"), "いいねの丸の地が無い")
         XCTAssertTrue(mosaic.contains(".background(Color.black.opacity(0.55), in: Circle())"), "「…」の丸の地が無い")
@@ -39,7 +25,7 @@ final class PerfBatch2Tests: XCTestCase {
 
     /// 札そのものはログインだけを見る。いいね・ブロックの store は、それを使う小さな部品だけが見る
     func testHomeTileObservesOnlyWhatItNeeds() throws {
-        let mosaic = try code("Features/Gallery/HomeMosaic.swift")
+        let mosaic = try AppSources.code("Sources/JourneyPhoto/Features/Gallery/HomeMosaic.swift")
         let tile = try between(mosaic, "struct HomeFeedTile: View {", "struct HomeTileMoreMenu: View {")
         XCTAssertEqual(tile.components(separatedBy: "@EnvironmentObject").count - 1, 1, "札が見る store が増えている")
         XCTAssertTrue(tile.contains("@EnvironmentObject private var auth: AuthStore"))
@@ -63,8 +49,8 @@ final class PerfBatch2Tests: XCTestCase {
 
     /// 撮影スポットの印・みんなの写真のピンに影を付けない
     func testMapPinsHaveNoShadow() throws {
-        XCTAssertFalse(try code("Features/Map/SpotMapMarker.swift").contains(".shadow("), "観光スポットのピンに影が残っている")
-        let map = try code("Features/Map/PhotoMapView.swift")
+        XCTAssertFalse(try AppSources.code("Sources/JourneyPhoto/Features/Map/SpotMapMarker.swift").contains(".shadow("), "観光スポットのピンに影が残っている")
+        let map = try AppSources.code("Sources/JourneyPhoto/Features/Map/PhotoMapView.swift")
         let frame = try between(map, "private static func photoPinFrame<", "private func cameraChanged(")
         XCTAssertFalse(frame.contains(".shadow("), "みんなの写真のピンに影が残っている")
         XCTAssertTrue(frame.contains(".background(Color.white, in: RoundedRectangle(cornerRadius: photoPinRadius))"),

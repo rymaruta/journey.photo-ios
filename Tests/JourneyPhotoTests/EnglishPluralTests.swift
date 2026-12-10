@@ -26,17 +26,14 @@ final class EnglishPluralTests: XCTestCase {
     ]
 
     func testCountedNounsAreSingularWhenOne() throws {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("Sources/JourneyPhoto")
-        let files = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil)!
-            .compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" }
+        let files = try AppSources.swiftFiles()
         let pattern = #"\\\([^)]*\)+ ("# + nouns.joined(separator: "|") + #")\b"#
         var bad: [String] = []
         for file in files {
-            let lines = try String(contentsOf: file, encoding: .utf8).components(separatedBy: "\n")
+            let lines = file.text.components(separatedBy: "\n")
             for (i, line) in lines.enumerated() where line.range(of: pattern, options: .regularExpression) != nil {
                 if line.contains("== 1") || neverOne.contains(where: line.contains) { continue }
-                bad.append("\(file.lastPathComponent):\(i + 1)")
+                bad.append("\(file.name):\(i + 1)")
             }
         }
         XCTAssertEqual(bad, [], "1つのときも複数形になる英語の文がある")

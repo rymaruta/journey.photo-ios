@@ -40,17 +40,8 @@ final class RemoteImageRetryTests: XCTestCase {
     /// 押して読み直せるのは、周りに押す操作の無い所だけ（今は写真の編集の1枚）。
     /// ストーリー・一覧（NavigationLink の中）・旅の本では出さない
     func testOnlyCallersWithoutSurroundingTapsAllowManualRetry() throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let sources = root.appendingPathComponent("Sources/JourneyPhoto")
-        let files = FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil)?
-            .compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" } ?? []
-        var allowing: [String] = []
-        for file in files where file.lastPathComponent != "RemoteImage.swift" {
-            if try String(contentsOf: file, encoding: .utf8).contains("allowsManualRetry: true") {
-                allowing.append(file.lastPathComponent)
-            }
-        }
+        let allowing = try AppSources.swiftFiles()
+            .filter { $0.name != "RemoteImage.swift" && $0.text.contains("allowsManualRetry: true") }.map(\.name)
         XCTAssertEqual(allowing.sorted(), ["EditPhotoView.swift"])
     }
 
@@ -77,10 +68,7 @@ final class RemoteImageRetryTests: XCTestCase {
     /// 🔴 **読み直しは `AsyncImage` を作り直して起こす**（`.id(attempt)`）。画面は Linux で
     /// 描けないので配線だけ文で見る——外すと、数だけ増えて読み直さない
     func testRemoteImageIsWiredToReload() throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let source = try String(contentsOf: root.appendingPathComponent(
-            "Sources/JourneyPhoto/Features/Common/RemoteImage.swift"), encoding: .utf8)
+        let source = try AppSources.text("Sources/JourneyPhoto/Features/Common/RemoteImage.swift")
         XCTAssertTrue(source.contains(".id(attempt)"))
         XCTAssertTrue(source.contains("allowsManualRetry: allowsManualRetry)"))
         XCTAssertTrue(source.contains(".accessibilityLabel(L(\"画像を読み込めませんでした。読み直す\""),

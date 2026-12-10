@@ -120,7 +120,7 @@ final class DMUnsendTests: XCTestCase {
 
     /// 見張り（UI テストのときだけの `readded`）は押した時点から数える（答えを待つ間に届いた読み直しで戻っても数える）
     func testUnsendProbeCountsFromThePress() async throws {
-        let view = try source("Features/Messages/DMConversationView.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMConversationView.swift")
         let action = slice(view, from: "private func unsend(_ message: DMMessage) async {", to: "private func accept() async")
         guard let remember = action.range(of: "unsendProbe.unsent.append(removed.id)"),
               let call = action.range(of: "environment.dm.unsend(conversationId, messageId: removed.id)") else {
@@ -225,7 +225,7 @@ final class DMUnsendTests: XCTestCase {
 
     /// 会話の下への送りが、通の数の前と後で動きを決めている（動きつきの送りを無条件に戻すと落ちる）
     func testThreadScrollUsesTheCountRule() throws {
-        let view = try source("Features/Messages/DMConversationView.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMConversationView.swift")
         let hook = slice(view, from: ".onChange(of: log.messages.count + log.outgoing.count) { old, new in", to: "\n            }\n")
         XCTAssertTrue(hook.contains("if DMBottomScroll.animates(from: old, to: new) {"), "通の数で動きを分けていない")
         let animated = hook.components(separatedBy: "withAnimation(").count - 1
@@ -235,15 +235,6 @@ final class DMUnsendTests: XCTestCase {
     }
 
     // MARK: - 画面の配線（Linux では SwiftUI を描けないので、元のファイルを読む）
-
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let text = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/" + path), encoding: .utf8)
-        return text.components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
-    }
 
     private func slice(_ text: String, from start: String, to end: String) -> String {
         guard let s = text.range(of: start),
@@ -256,7 +247,7 @@ final class DMUnsendTests: XCTestCase {
 
     /// 長押しの「送信を取り消す」は自分の通だけ。確かめのダイアログを挟まない。写真・ストーリーの札にも付ける
     func testMenuOffersUnsendOnlyForMineWithoutConfirm() async throws {
-        let view = try source("Features/Messages/DMConversationView.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMConversationView.swift")
         let menu = slice(view, from: "private func bubbleMenu(_ message: DMMessage, text: String)", to: "\n    }\n")
         XCTAssertTrue(menu.contains("if message.mine { unsendButton(message) }"), "相手の吹き出しにも取り消しが出る")
         XCTAssertTrue(view.contains(".contextMenu { bubbleMenu(message, text: text) }"))
@@ -264,7 +255,7 @@ final class DMUnsendTests: XCTestCase {
         // 写真の札は 1対1とグループで同じ部品（`DMPhotoCard`・2026-11-20 札 #582）。長押しは自分の通にだけ付ける
         XCTAssertTrue(view.contains("menuEnabled: message.mine") && view.contains("menu: { unsendButton(message) })"),
                       "写真の札から取り消せない")
-        XCTAssertTrue(try source("Features/Messages/DMParts.swift").contains(".modifier(DMContextMenuIf(enabled: menuEnabled, menu: menu))"))
+        XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMParts.swift").contains(".modifier(DMContextMenuIf(enabled: menuEnabled, menu: menu))"))
         let button = slice(view, from: "private func unsendButton(_ message: DMMessage)", to: "\n    }\n")
         XCTAssertTrue(button.contains("Task { await unsend(message) }"), "押してすぐ取り消さない（確かめを挟んでいる）")
         XCTAssertTrue(button.contains(#"L("送信を取り消す", "Unsend")"#))
@@ -273,7 +264,7 @@ final class DMUnsendTests: XCTestCase {
 
     /// 押したらすぐ消え、文は欄へ。失敗したら1通と欄を戻して赤の一言（`actionError`）
     func testUnsendActionOrder() async throws {
-        let view = try source("Features/Messages/DMConversationView.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMConversationView.swift")
         let action = slice(view, from: "private func unsend(_ message: DMMessage) async {", to: "private func accept() async")
         guard let remove = action.range(of: "log.unsend(message.id)"),
               let call = action.range(of: "environment.dm.unsend(conversationId, messageId: removed.id)"),
@@ -294,7 +285,7 @@ final class DMUnsendTests: XCTestCase {
 
     /// 相手の画面: 読み直しが `full` なら置き換え、会話ごと外れた（404 notFound）なら画面からも消す
     func testPeerScreenDropsUnsentOnRefresh() async throws {
-        let view = try source("Features/Messages/DMConversationView.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMConversationView.swift")
         let refresh = slice(view, from: "private func refreshSince() async {", to: "private func markRead() async {")
         XCTAssertTrue(refresh.contains("if fetched.full {\n            log.replace(with: fetched.items)"),
                       "取り消しのあとの全部の応答を差分として重ねている（消えた1通が残る）")

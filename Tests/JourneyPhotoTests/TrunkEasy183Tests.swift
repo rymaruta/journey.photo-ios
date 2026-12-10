@@ -9,15 +9,7 @@ import FoundationNetworking
 final class TrunkEasy183Tests: XCTestCase {
 
     private var root: URL {
-        URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-    }
-
-    private func source(_ path: String) throws -> String {
-        let text = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/" + path), encoding: .utf8)
-        return text.components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
+        AppSources.repoRoot
     }
 
     // MARK: 00 共通の直し
@@ -28,7 +20,7 @@ final class TrunkEasy183Tests: XCTestCase {
         XCTAssertEqual(TrunkButtonFace.height(.mainOnPhoto), 50)
         XCTAssertEqual(TrunkButtonFace.height(.secondary), 44)
         XCTAssertEqual(TrunkButtonFace.height(.danger), 44)
-        let parts = try source("Features/Trunk/TrunkParts.swift")
+        let parts = try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkParts.swift")
         XCTAssertTrue(parts.contains("jpCapsuleFace("), "ボタンが丸いボタンの面を通っていない")
         XCTAssertFalse(parts.contains("RoundedRectangle(cornerRadius: 14))\n            .contentShape(RoundedRectangle(cornerRadius: 14))"),
                        "角 14 の自前のボタンが残っている")
@@ -36,14 +28,14 @@ final class TrunkEasy183Tests: XCTestCase {
         XCTAssertFalse(parts.contains("var height: Double?"), "ボタンの高さを呼び手が変えられる")
         let dir = root.appendingPathComponent("Sources/JourneyPhoto/Features/Trunk")
         for name in try FileManager.default.contentsOfDirectory(atPath: dir.path) where name.hasSuffix(".swift") {
-            let text = try source("Features/Trunk/" + name)
+            let text = try AppSources.code("Sources/JourneyPhoto/Features/Trunk/" + name)
             XCTAssertFalse(text.contains("kind: .secondary, height:"), "\(name) が副ボタンの高さを渡している")
         }
     }
 
     /// 🔴 札・線・届いた画面の札は v2 の値（v1 の #121212・#1A1A1A・#201B11 に戻したら落ちる）
     func testTrunkStyleIsV2() throws {
-        let parts = try source("Features/Trunk/TrunkParts.swift")
+        let parts = try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkParts.swift")
         XCTAssertTrue(parts.contains("static let cell = WebTheme.card"))
         XCTAssertTrue(parts.contains("static let line = WebTheme.hairline"))
         XCTAssertTrue(parts.contains("static let chip = WebTheme.accentSoft"))
@@ -83,13 +75,13 @@ final class TrunkEasy183Tests: XCTestCase {
         XCTAssertEqual(shown.text, "取り消せませんでした。電波のあるところでもう一度お試しください")
         XCTAssertNil(toasts.undo, "失敗の知らせにまた取り消しが付いている")
         // 部品・型・届いた画面の取り消しは、戻せたかを返す（成否を捨てない）
-        XCTAssertTrue(try source("Features/Trunk/TrunkGachaView.swift").contains("{ [model] in await model.equip(before) })"),
+        XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkGachaView.swift").contains("{ [model] in await model.equip(before) })"),
                       "カプセルの取り消しが成否を返さない")
         // 部品箱は前の書き込みを待ってから戻す（2026-11-23・`TrunkPartsBoxTapTests.testUndoWhileSavingStillRestores`）
-        XCTAssertTrue(try source("Features/Trunk/TrunkPartsBoxView.swift").contains("{ [model] in await model.undoEquip(to: before) })"),
+        XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkPartsBoxView.swift").contains("{ [model] in await model.undoEquip(to: before) })"),
                       "部品箱の取り消しが成否を返さない")
-        XCTAssertTrue(try source("Features/Trunk/TrunkViewModel.swift").contains("{ [weak self] in await self?.setModel(before) ?? false })"))
-        XCTAssertTrue(try source("Features/Trunk/LabelArrivedView.swift").contains("await model.unstickAll(stuck) == stuck.count"))
+        XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkViewModel.swift").contains("{ [weak self] in await self?.setModel(before) ?? false })"))
+        XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/Features/Trunk/LabelArrivedView.swift").contains("await model.unstickAll(stuck) == stuck.count"))
     }
 
     // MARK: ラベルが届いた（何枚もは「まとめて貼る」1回）
@@ -137,10 +129,10 @@ final class TrunkEasy183Tests: XCTestCase {
         XCTAssertTrue(arrivals.consumeStuckFromArrival())
         _ = await undo?()
         XCTAssertTrue(undone)
-        let view = try? source("Features/Trunk/LabelArrivedView.swift")
+        let view = try? AppSources.code("Sources/JourneyPhoto/Features/Trunk/LabelArrivedView.swift")
         XCTAssertTrue(view?.contains("kind: .mainOnPhoto") ?? false, "写真のある画面の主ボタンが白でない")
         XCTAssertTrue(view?.contains("await model.stickAll(") ?? false, "まとめて貼っていない")
-        let root = try? source("App/RootView.swift")
+        let root = try? AppSources.code("Sources/JourneyPhoto/App/RootView.swift")
         XCTAssertTrue(root?.contains("trunkArrivals.consumeArrivalUndo()") ?? false, "閉じたあとの知らせに取り消しが無い")
     }
 
@@ -151,7 +143,7 @@ final class TrunkEasy183Tests: XCTestCase {
         let arrivals = TrunkArrivals()
         arrivals.noteStuckFromArrival(count: 2, left: 1)
         XCTAssertEqual(arrivals.stuckNotice, "2枚貼りました。1枚は手持ちにあります")
-        XCTAssertTrue(try source("Features/Trunk/LabelArrivedView.swift").contains("left: ids.count + customStuck.count - stuck.count"), "好きなデザインで貼った分（#706）も数えて残りを言っていない")
+        XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/Features/Trunk/LabelArrivedView.swift").contains("left: ids.count + customStuck.count - stuck.count"), "好きなデザインで貼った分（#706）も数えて残りを言っていない")
     }
 
     // MARK: カプセルの機械（ボタン1つ＋ハンドル）
@@ -191,7 +183,7 @@ final class TrunkEasy183Tests: XCTestCase {
         XCTAssertEqual(TrunkGachaText.spinTitle(coins: 3), "硬貨を入れて回す")
         XCTAssertEqual(TrunkGachaText.spinTitle(coins: 0), "硬貨がありません")
         XCTAssertTrue(TrunkGachaText.failed.contains("硬貨は減っていません"))
-        let view = try source("Features/Trunk/TrunkGachaView.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkGachaView.swift")
         XCTAssertTrue(view.contains("case .springBack: springBack()"), "途中で離しても戻らない")
         XCTAssertTrue(view.contains("TrunkGachaText.spinTitle(coins: coins)"))
         XCTAssertTrue(view.contains("tabRouter.openPost(.photo)"), "硬貨 0 の一手（投稿へ）が無い")
@@ -211,7 +203,7 @@ final class TrunkEasy183Tests: XCTestCase {
     func testAutoTurnStopsWhenLeaving() throws {
         XCTAssertTrue(TrunkGachaFlow.keepsAutoTurning(visible: true))
         XCTAssertFalse(TrunkGachaFlow.keepsAutoTurning(visible: false))
-        let view = try source("Features/Trunk/TrunkGachaView.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkGachaView.swift")
         XCTAssertTrue(view.contains("guard TrunkGachaFlow.keepsAutoTurning(visible: visible) else {\n                crank = TrunkCrank()\n                phase = .idle\n                return"),
                       "画面を離れても回り続ける")
         XCTAssertTrue(view.contains("await model.gacha(offline: connectivity.isOffline)"), "送る前の圏外を渡していない")
@@ -222,7 +214,7 @@ final class TrunkEasy183Tests: XCTestCase {
     /// 2026-11-23（札 #711）: 持っている部品を押すとその場で付く（シートも付け替えの画面も通らない）。
     /// 持っていない部品は手に入れ方のシート。「付け替える」の画面と入口はなくした
     func testPartsBoxAndEquipWiring() throws {
-        let box = try source("Features/Trunk/TrunkPartsBoxView.swift")
+        let box = try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkPartsBoxView.swift")
         XCTAssertTrue(box.contains("                        toggle(part)\n"), "持っている部品を押しても付かない")
         XCTAssertTrue(box.contains("let saving = model.equipNow(next.equipped)"), "先に絵を替えていない")
         XCTAssertTrue(box.contains("missing = part"), "持っていない部品を押しても手に入れ方が出ない")
@@ -262,11 +254,11 @@ final class TrunkEasy183Tests: XCTestCase {
         XCTAssertFalse(TrunkLidCopy.opensOnAppear(p: 1, dragging: false, holding: false))
         XCTAssertFalse(TrunkLidCopy.opensOnAppear(p: 0, dragging: true, holding: false))
         XCTAssertEqual(TrunkLidCopy.hint(1), "押すと手に取れます\nふたを上へスワイプすると閉じます")
-        let open = try source("Features/Trunk/TrunkOpenView.swift")
+        let open = try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkOpenView.swift")
         XCTAssertTrue(open.contains("if TrunkLidCopy.opensOnAppear(p: p, dragging: dragStart != nil, holding: held != nil) { settle(to: 1) }"))
         XCTAssertFalse(open.contains("\"trunk.open.toggle\""), "「ふたを開ける」のボタンが残っている")
         XCTAssertTrue(open.contains("if voiceOver {"), "開き具合の棒が読み上げのとき以外も出ている")
-        let models = try source("Features/Trunk/TrunkModelsView.swift")
+        let models = try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkModelsView.swift")
         XCTAssertEqual(models.components(separatedBy: "model.setModelUndoable(").count - 1, 2, "型を替えたときに取り消しが無い")
     }
 
@@ -280,7 +272,7 @@ final class TrunkEasy183Tests: XCTestCase {
         XCTAssertEqual(TrunkLidCopy.settled(from: 1, predictedDy: -100), 1)
         // 閉じた所から下へ払うと開く
         XCTAssertEqual(TrunkLidCopy.settled(from: 0, predictedDy: 400), 1)
-        let open = try source("Features/Trunk/TrunkOpenView.swift")
+        let open = try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkOpenView.swift")
         XCTAssertTrue(open.contains("TrunkLidCopy.settled(from: $0, predictedDy: Double(value.predictedEndTranslation.height)"),
                       "指を離したときに払った勢いを見ていない")
         // 空のトランクの空き枠の破線は板の line（白 14%）。生の白 35% に戻したら落ちる
@@ -292,7 +284,7 @@ final class TrunkEasy183Tests: XCTestCase {
     func testPartsBoxOfflineBand() throws {
         XCTAssertEqual(TrunkPartsOfflineCopy.title, "電波が届いていません")
         XCTAssertEqual(TrunkPartsOfflineCopy.detail, "前に見た部品箱を出しています。付け替えは電波が戻ってから")
-        let box = try source("Features/Trunk/TrunkPartsBoxView.swift")
+        let box = try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkPartsBoxView.swift")
         XCTAssertTrue(box.contains("if connectivity.isOffline {\n                        OfflineBanner(title: TrunkPartsOfflineCopy.title"),
                       "圏外の帯が無い")
     }
@@ -317,12 +309,7 @@ final class TrunkEasy183Tests: XCTestCase {
 final class TravelScreens183Tests: XCTestCase {
 
     private var root: URL {
-        URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-    }
-
-    private func source(_ path: String) throws -> String {
-        try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/" + path), encoding: .utf8)
+        AppSources.repoRoot
     }
 
     private func photo(_ id: String, location: String) throws -> Photo {
@@ -339,11 +326,11 @@ final class TravelScreens183Tests: XCTestCase {
         m.open(userId: "u")
         m.applyPhotos([try photo("a", location: "長野県"), try photo("b", location: "長野県")], spots: [])
         XCTAssertEqual(m.photosByPrefecture["長野県"]?.map(\.id), ["a", "b"])
-        let screen = try source("Features/Profile/VisitedMapScreen.swift")
+        let screen = try AppSources.text("Sources/JourneyPhoto/Features/Profile/VisitedMapScreen.swift")
         XCTAssertFalse(screen.contains("recordCandidate"), "候補のチップが残っている")
         XCTAssertTrue(screen.contains("\"visitedMap.more\""), "「…」に畳んでいない")
         XCTAssertFalse(screen.contains("textButton(VisitedMapText.allVisited47"), "足元の行が残っている")
-        XCTAssertTrue(try source("Features/Profile/VisitedPrefectureCard.swift").contains("photosBlock"))
+        XCTAssertTrue(try AppSources.text("Sources/JourneyPhoto/Features/Profile/VisitedPrefectureCard.swift").contains("photosBlock"))
     }
 
     func testNearbyHelpers() throws {
@@ -351,19 +338,19 @@ final class TravelScreens183Tests: XCTestCase {
         XCTAssertNil(NearbyPhotos.widerRadius(than: NearbyPhotos.radiusChoices.last ?? 0))
         XCTAssertEqual(NearbyPhotos.chipLabel(km: 0.4), "1km内")
         XCTAssertEqual(NearbyPhotos.chipLabel(km: 2.4), "約2km")
-        let sheet = try source("Features/Map/NearbyPhotosSheet.swift")
+        let sheet = try AppSources.text("Sources/JourneyPhoto/Features/Map/NearbyPhotosSheet.swift")
         XCTAssertFalse(sheet.contains("List {"), "系統の List が残っている")
         XCTAssertFalse(sheet.contains(".pickerStyle(.segmented)"), "灰のセグメントが残っている")
         XCTAssertTrue(sheet.contains("LazyVGrid(columns: columns, spacing: 2)"), "写真の格子でない")
         XCTAssertTrue(sheet.contains("PillChip("), "範囲が丸チップでない")
         // 画面写真（地図の「近くの写真」から開く）
-        XCTAssertTrue(try source("Features/Map/PhotoMapView.swift").contains(".accessibilityIdentifier(\"map.nearby\")"))
-        let shots = try String(contentsOf: root.appendingPathComponent("UITests/JourneyPhotoUITests/ScreenshotTests.swift"), encoding: .utf8)
+        XCTAssertTrue(try AppSources.text("Sources/JourneyPhoto/Features/Map/PhotoMapView.swift").contains(".accessibilityIdentifier(\"map.nearby\")"))
+        let shots = try AppSources.text("UITests/JourneyPhotoUITests/ScreenshotTests.swift")
         XCTAssertTrue(shots.contains("func testCapturesNearbyPhotos()"))
     }
 
     func testSpotDetailGridIsRightUnderActions() throws {
-        let detail = try source("Features/Spots/SpotDetailView.swift")
+        let detail = try AppSources.text("Sources/JourneyPhoto/Features/Spots/SpotDetailView.swift")
         let a = try XCTUnwrap(detail.range(of: "                actions\n"))
         let g = try XCTUnwrap(detail.range(of: "                spotPhotos\n"))
         let n = try XCTUnwrap(detail.range(of: "                nearbySpotRow\n"))
@@ -379,7 +366,7 @@ final class TravelScreens183Tests: XCTestCase {
         XCTAssertEqual(DailyQuizChoiceLook(answered: true, isAnswer: true, isChosen: true), .answer)
         XCTAssertEqual(DailyQuizChoiceLook(answered: true, isAnswer: false, isChosen: true), .wrongChoice)
         XCTAssertEqual(DailyQuizChoiceLook(answered: true, isAnswer: false, isChosen: false), .faded)
-        let quiz = try source("Features/Gallery/DailyQuizView.swift")
+        let quiz = try AppSources.text("Sources/JourneyPhoto/Features/Gallery/DailyQuizView.swift")
         XCTAssertTrue(quiz.contains(".jpPillButton(.main(onPhoto: true))"), "写真のある画面の主ボタンが白でない")
         XCTAssertFalse(quiz.contains(".background(WebTheme.accentFill, in: Capsule())"), "主ボタンが真鍮の塗りのまま")
         XCTAssertTrue(quiz.contains("minHeight: JPHeight.row"), "選択肢が 52 でない")
@@ -483,13 +470,12 @@ final class TrunkGachaFailure183Tests: XCTestCase {
 final class NoDotSeparator183Tests: XCTestCase {
 
     private var root: URL {
-        URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        AppSources.repoRoot
     }
 
     func testNewTextsHaveNoDotSeparators() throws {
         // 1.1.83 の章で足した言葉の置き場（TrunkEasy.swift は丸ごと新しい）
-        let easy = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Core/Text/TrunkEasy.swift"), encoding: .utf8)
+        let easy = try AppSources.text("Sources/JourneyPhoto/Core/Text/TrunkEasy.swift")
         for line in easy.components(separatedBy: "\n") where line.contains("L(") {
             XCTAssertFalse(line.contains(" · ") || line.contains("・"), "区切りの記号がある: \(line)")
         }
@@ -507,7 +493,7 @@ final class NoDotSeparator183Tests: XCTestCase {
             ("Core/Text/VisitedMapText.swift", "· 記録する"),
         ]
         for (path, old) in checks {
-            let text = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/" + path), encoding: .utf8)
+            let text = try AppSources.text("Sources/JourneyPhoto/" + path)
             XCTAssertFalse(text.contains(old), "\(path) に「·」の区切りが残っている")
         }
     }

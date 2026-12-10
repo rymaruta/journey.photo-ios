@@ -27,10 +27,7 @@ final class MedalViewerLayoutTests: XCTestCase {
     }
 
     func testHaloAndCloseButtonDoNotWidenTheLayout() throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let source = try String(contentsOf: root.appendingPathComponent(
-            "Sources/JourneyPhoto/Features/Profile/MedalViewerView.swift"), encoding: .utf8)
+        let source = try AppSources.text("Sources/JourneyPhoto/Features/Profile/MedalViewerView.swift")
         // 組みは画面の大きさに固定し、× は画面いっぱいの枠の右上に重ねる
         XCTAssertTrue(source.contains(".frame(width: geo.size.width, height: geo.size.height)"))
         XCTAssertTrue(source.contains(".overlay(alignment: .topTrailing) { closeButton }"))

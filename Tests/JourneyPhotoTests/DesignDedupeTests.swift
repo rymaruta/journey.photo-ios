@@ -8,34 +8,12 @@ import XCTest
 /// `Features/` を読んで「同じ形を直に書いた所」が増えていないかを見る。
 final class DesignDedupeTests: XCTestCase {
 
-    private var sourceRoot: URL {
-        URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/JourneyPhoto")
-    }
-
-    /// 注記（`//`）の行を除いたソース
-    private func source(_ path: String) throws -> String {
-        let text = try String(contentsOf: sourceRoot.appendingPathComponent(path), encoding: .utf8)
-        return text.components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
-    }
-
     /// `Features/` の全ファイル（相対パス → 注記を除いた中身）
     private func featureSources() throws -> [(path: String, text: String)] {
-        let features = sourceRoot.appendingPathComponent("Features")
-        guard let walker = FileManager.default.enumerator(at: features, includingPropertiesForKeys: nil) else {
-            XCTFail("Features が読めない")
-            return []
-        }
-        var out: [(String, String)] = []
-        for case let url as URL in walker where url.pathExtension == "swift" {
-            let rel = "Features/" + url.path.replacingOccurrences(of: features.path + "/", with: "")
-            out.append((rel, try source(rel)))
-        }
+        let out = try AppSources.swiftFiles().filter { $0.path.hasPrefix("Features/") }
+            .map { ($0.path, AppSources.droppingCommentLines($0.text)) }
         XCTAssertGreaterThan(out.count, 50, "Features のファイルを見つけられていない")
-        return out.sorted { $0.0 < $1.0 }
+        return out
     }
 
     private func matches(_ pattern: String, in text: String) -> Int {
@@ -62,7 +40,7 @@ final class DesignDedupeTests: XCTestCase {
 
     /// 札の地は1か所（`JPCard` もそこを通る）。寄せた札が土台を使っている
     func testCardFaceIsShared() throws {
-        let parts = try source("Core/Design/FormParts.swift")
+        let parts = try AppSources.code("Sources/JourneyPhoto/Core/Design/FormParts.swift")
         XCTAssertTrue(parts.contains(".background(fill ?? WebTheme.card, in: RoundedRectangle(cornerRadius: JPRadius.l))"))
         XCTAssertTrue(parts.contains(".overlay(RoundedRectangle(cornerRadius: JPRadius.l).strokeBorder(WebTheme.hairline, lineWidth: JPStroke.hairline))"))
         XCTAssertEqual(parts.components(separatedBy: "strokeBorder(WebTheme.hairline").count - 1, 1,
@@ -83,7 +61,7 @@ final class DesignDedupeTests: XCTestCase {
             "Features/Trips/TripCreateView.swift": ".jpCardFace()",
         ]
         for (path, call) in uses {
-            XCTAssertTrue(try source(path).contains(call), "\(path) が共通の札の地（\(call)）を使っていない")
+            XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/" + path).contains(call), "\(path) が共通の札の地（\(call)）を使っていない")
         }
     }
 
@@ -92,7 +70,7 @@ final class DesignDedupeTests: XCTestCase {
     /// 眉と題の間は板 Components 05 の 6。見出しはその値を通る
     func testSectionHeadingGapIsTheBoardValue() throws {
         XCTAssertEqual(JPSectionHeadingLayout.eyebrowGap, 6)
-        let heading = try source("Features/Common/SectionHeading.swift")
+        let heading = try AppSources.code("Sources/JourneyPhoto/Features/Common/SectionHeading.swift")
         XCTAssertTrue(heading.contains("VStack(alignment: .leading, spacing: JPSectionHeadingLayout.eyebrowGap)"))
     }
 
@@ -103,10 +81,10 @@ final class DesignDedupeTests: XCTestCase {
         for (path, text) in try featureSources() where path != "Features/Common/SectionHeading.swift" {
             XCTAssertEqual(matches(pattern, in: text), 0, "\(path) が節の見出しを直に組んでいる（JPSectionHeading を使う）")
         }
-        let spot = try source("Features/Spots/SpotDetailParts.swift")
+        let spot = try AppSources.code("Sources/JourneyPhoto/Features/Spots/SpotDetailParts.swift")
         XCTAssertTrue(spot.contains("JPSectionHeading(eyebrow: eyebrow, spoken: spoken, title: title, titleLineLimit: nil)"))
         // 札 #859: 日の見出しは端末の一冊と同じ部品（`TripBookDayHeading`）
-        let book = try source("Features/Trips/TripBookParts.swift")
+        let book = try AppSources.code("Sources/JourneyPhoto/Features/Trips/TripBookParts.swift")
         XCTAssertTrue(book.contains("JPSectionHeading(eyebrow: L(\"\\(number)日目\", \"DAY"))
     }
 
@@ -131,7 +109,7 @@ final class DesignDedupeTests: XCTestCase {
     }
 
     func testThemeExposesSurfaceSteps() throws {
-        let theme = try source("Core/Design/WebTheme.swift")
+        let theme = try AppSources.code("Sources/JourneyPhoto/Core/Design/WebTheme.swift")
         for n in 3...8 {
             XCTAssertTrue(theme.contains("static let surface\(n) = rgb(BrandPalette.surface\(n))"), "WebTheme.surface\(n) が無い")
         }
@@ -145,11 +123,11 @@ final class DesignDedupeTests: XCTestCase {
             XCTAssertEqual(matches(hexLiteral, in: text), 0, "\(path) が面の段の灰を数で書いている")
             XCTAssertEqual(matches(rgbLiteral, in: text), 0, "\(path) が面の段の灰を Color(red:) で書いている")
         }
-        let story = try source("Features/Stories/StoryViewerView.swift")
+        let story = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryViewerView.swift")
         XCTAssertTrue(story.contains("sheetColor = WebTheme.surface5"))
         XCTAssertTrue(story.contains("confirmFill = WebTheme.surface6.opacity("))
         XCTAssertTrue(story.contains("replyFocusedFill = WebTheme.surface4.opacity("))
-        let upload = try source("Features/Upload/UploadView.swift")
+        let upload = try AppSources.code("Sources/JourneyPhoto/Features/Upload/UploadView.swift")
         XCTAssertTrue(upload.contains(".background(WebTheme.surface7, in: Circle())"))
         XCTAssertTrue(upload.contains("segmentSelectedFill = WebTheme.surface8"))
     }
@@ -168,13 +146,13 @@ final class DesignDedupeTests: XCTestCase {
 
     /// 3つの線のボタンが同じ面（`jpCapsuleFace`）を通る
     func testOutlineButtonsShareOneFace() throws {
-        let parts = try source("Core/Design/FormParts.swift")
+        let parts = try AppSources.code("Sources/JourneyPhoto/Core/Design/FormParts.swift")
         XCTAssertEqual(parts.components(separatedBy: "Capsule().strokeBorder(").count - 1, 1,
                        "丸いボタンの縁が FormParts に2つある（jpCapsuleFace を通す）")
         XCTAssertEqual(parts.components(separatedBy: ".jpCapsuleFace(").count - 1, 2,
                        "jpPillButton と jpOutlineButton が同じ面を通っていない")
-        XCTAssertTrue(try source("Features/Trips/TripParts.swift").contains(".jpOutlineButton(.regular, tone:"))
-        XCTAssertTrue(try source("Features/Profile/ProfileV2Parts.swift").contains(".jpOutlineButton(.inline)"))
+        XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/Features/Trips/TripParts.swift").contains(".jpOutlineButton(.regular, tone:"))
+        XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/Features/Profile/ProfileV2Parts.swift").contains(".jpOutlineButton(.inline)"))
     }
 
     /// 白 14% の線のカプセルを画面に直に書いた所を増やさない。

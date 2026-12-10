@@ -37,10 +37,6 @@ final class TripPlanStage1Tests: XCTestCase {
         URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     }
 
-    private func source(_ path: String) throws -> String {
-        try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/" + path), encoding: .utf8)
-    }
-
     // MARK: - 1. 作る流れ
 
     /// 撮影スポットと撮影地が同じ規則で日に割れる（地域を混ぜない・撮影地は1か所ずつ別の地域）
@@ -117,17 +113,17 @@ final class TripPlanStage1Tests: XCTestCase {
 
     /// 一覧の主ボタンは1つ（題から作る欄・写真から選ぶ入口は作る流れの中へ）
     func testListHasOneCreateButton() throws {
-        let list = try source("Features/Trips/TripPlansView.swift")
+        let list = try AppSources.text("Sources/JourneyPhoto/Features/Trips/TripPlansView.swift")
         XCTAssertTrue(list.contains("TripCreateView(plans: model)"))
         // 2026-11-15（札 #621）: 作る流れの口「＋ 自分で選んで作る」は `TripAIEntrySection` の中（目印は同じ）
-        XCTAssertTrue(try source("Features/Trips/AI/TripAIViews.swift").contains("\"trips.create\""))
+        XCTAssertTrue(try AppSources.text("Sources/JourneyPhoto/Features/Trips/AI/TripAIViews.swift").contains("\"trips.create\""))
         XCTAssertTrue(list.contains("TripAIEntrySection("))
         XCTAssertFalse(list.contains("TextField(L(\"例: 冬のフィンランド\""), "空のプランを作る題の欄が残っている")
         XCTAssertFalse(list.contains("TripPickerView("), "写真から選ぶは作る流れのタブへ移した")
         XCTAssertFalse(FileManager.default.fileExists(
             atPath: root.appendingPathComponent("Sources/JourneyPhoto/Features/Trips/TripPickerDraftView.swift").path),
                        "写真から選ぶ専用の下書きは作る流れの下書きに置き換えた")
-        let map = try source("Features/Profile/SavedSpotsMapView.swift")
+        let map = try AppSources.text("Sources/JourneyPhoto/Features/Profile/SavedSpotsMapView.swift")
         XCTAssertTrue(map.contains("TripCreateView(plans: plans, initial: SavedSpotsTrip.draftPlaces(selectedItems), startAtDates: true)"),
                       "行きたい場所の地図からも同じ流れ（日付の段から）")
     }
@@ -238,7 +234,7 @@ final class TripPlanStage1Tests: XCTestCase {
 
     /// 画面: 右上の「保存」は無い・運ぶ印・日の削除は「…」の中
     func testDetailWiresAutosaveAndDrag() throws {
-        let detail = try source("Features/Trips/TripPlanDetailView.swift")
+        let detail = try AppSources.text("Sources/JourneyPhoto/Features/Trips/TripPlanDetailView.swift")
         XCTAssertFalse(detail.contains("private var saveButton"), "右上の保存が残っている")
         XCTAssertTrue(detail.contains(".onChange(of: draft) { _, _ in\n            if TripAutosave.liftsOnEdit(problem) { problem = nil }\n            scheduleAutosave()\n        }"),
                       "変えたら待って送る（言葉の判定の断りのあとは止めを外す・2026-11-26）")
@@ -355,14 +351,14 @@ final class TripPlanStage1Tests: XCTestCase {
 
     /// 区間の行は1つの型（`TripTravel.Leg`）を受け取り、右端の「i」で区間のシート（行そのものは Apple のマップ・2026-11-12）
     func testLegRowOpensTheLegSheet() throws {
-        let detail = try source("Features/Trips/TripPlanDetailView.swift")
+        let detail = try AppSources.text("Sources/JourneyPhoto/Features/Trips/TripPlanDetailView.swift")
         XCTAssertTrue(detail.contains("TripLegSheet(leg: target.leg"))
         XCTAssertTrue(detail.contains("TripLegRow(leg: leg"))
-        let sheet = try source("Features/Trips/TripLegViews.swift")
+        let sheet = try AppSources.text("Sources/JourneyPhoto/Features/Trips/TripLegViews.swift")
         XCTAssertTrue(sheet.contains("MKMapItem.openMaps(with: [origin, target], launchOptions: launchOptions(mode))"))
         XCTAssertTrue(sheet.contains("TripTravel.googleURL(from: from, to: to, mode: mode)"))
         XCTAssertFalse(sheet.contains("forCurrentLocation"), "今いる場所を取らない")
-        let estimator = try source("Services/TravelEstimator.swift")
+        let estimator = try AppSources.text("Sources/JourneyPhoto/Services/TravelEstimator.swift")
         XCTAssertTrue(estimator.contains("calculateETA()"))
         XCTAssertTrue(estimator.contains(".loadingThrottled"), "断られたら止める")
         XCTAssertTrue(estimator.contains("case .transit: return MKLaunchOptionsDirectionsModeTransit"),
@@ -413,9 +409,9 @@ final class TripPlanStage1Tests: XCTestCase {
         XCTAssertEqual(SpotScreen.officialActions(hasCoords: true), [.wish, .trip, .directions])
         XCTAssertEqual(SpotScreen.officialActions(hasCoords: false), [.wish, .trip])
         XCTAssertTrue(SpotScreen.officialMapRow(hasCoords: true))
-        XCTAssertTrue(try source("Features/Spots/OfficialSpotView.swift").contains("TripAddTarget(place: TripDraft.place(spot: shown)"))
-        XCTAssertTrue(try source("Features/Spots/SpotDetailView.swift").contains("TripAddTarget(place: TripDraft.place(location: spot)"))
-        XCTAssertTrue(try source("Features/PhotoDetail/PhotoTripSection.swift").contains("TripAddTarget(place: Self.tripPlace(destination)"))
+        XCTAssertTrue(try AppSources.text("Sources/JourneyPhoto/Features/Spots/OfficialSpotView.swift").contains("TripAddTarget(place: TripDraft.place(spot: shown)"))
+        XCTAssertTrue(try AppSources.text("Sources/JourneyPhoto/Features/Spots/SpotDetailView.swift").contains("TripAddTarget(place: TripDraft.place(location: spot)"))
+        XCTAssertTrue(try AppSources.text("Sources/JourneyPhoto/Features/PhotoDetail/PhotoTripSection.swift").contains("TripAddTarget(place: Self.tripPlace(destination)"))
     }
 
     /// 地図の番号は日程の通し番号（2日目は前の日の続き）
@@ -424,7 +420,7 @@ final class TripPlanStage1Tests: XCTestCase {
         let b = try spot("b", lat: 35.1, lng: 135)
         let day2 = TripDay(items: [.spot(spotId: "sp_a", note: nil), .spot(spotId: "sp_b", note: nil)])
         XCTAssertEqual(TripDayMap.stops(of: day2, index: [a, b], places: [], startNumber: 4).map(\.number), [4, 5])
-        let detail = try source("Features/Trips/TripPlanDetailView.swift")
+        let detail = try AppSources.text("Sources/JourneyPhoto/Features/Trips/TripPlanDetailView.swift")
         XCTAssertTrue(detail.contains("TripDayMap.stops(of: day, index: index, places: places, startNumber: numbers.first ?? 1)"),
                       "日の地図に通し番号を渡していない")
     }
@@ -441,7 +437,7 @@ final class TripPlanStage1Tests: XCTestCase {
         XCTAssertEqual(TripPlanText.book(for: plan, in: [overlapping, more, apart])?.id, "b")
         XCTAssertNil(TripPlanText.book(for: plan, in: [apart]))
         XCTAssertNil(TripPlanText.book(for: TripPlan(planId: "x", title: "x"), in: [overlapping]), "日付の無いプラン")
-        XCTAssertTrue(try source("Features/Trips/TripPlansView.swift").contains("TripPlanText.book(for: plan, in: myTrips)"))
+        XCTAssertTrue(try AppSources.text("Sources/JourneyPhoto/Features/Trips/TripPlansView.swift").contains("TripPlanText.book(for: plan, in: myTrips)"))
     }
 }
 
@@ -457,23 +453,19 @@ final class TripPlanStage1FollowUpTests: XCTestCase {
         URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     }
 
-    private func source(_ path: String) throws -> String {
-        try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/" + path), encoding: .utf8)
-    }
-
     /// 見本: 2 日・5 か所・出発は先（30 日後）。**Release では効かない**（`#if DEBUG` の外は false）
     func testFixtureShapeAndReleaseGuard() throws {
         let plans = TripPlanFixture.initialPlans(today: TripPlanText.date(fromYMD: "2026-11-10")!)
         XCTAssertEqual(plans.first?.days.map(\.items.count), [3, 2])
         XCTAssertEqual(plans.last?.days.map(\.items.count), [1, 1, 0, 1], "1 日 1 か所・空の日・ブラジル（2026-11-11）")
         XCTAssertEqual(plans.first?.startDate, "2026-12-10")
-        let text = try source("Services/TripPlanFixture.swift")
+        let text = try AppSources.text("Sources/JourneyPhoto/Services/TripPlanFixture.swift")
         for name in ["isOn", "offline", "failing"] {
             let body = text.components(separatedBy: "static var \(name): Bool {").dropFirst().first ?? ""
             XCTAssertTrue(body.prefix(200).contains("#if DEBUG") && body.prefix(260).contains("#else\n        return false"),
                           "\(name) が Release で false にならない")
         }
-        XCTAssertTrue(try source("Services/TripPlanService.swift").contains("if TripPlanFixture.isOn { return TripPlanList(plans: try await TripPlanFixtureStore.shared.update"))
+        XCTAssertTrue(try AppSources.text("Sources/JourneyPhoto/Services/TripPlanService.swift").contains("if TripPlanFixture.isOn { return TripPlanList(plans: try await TripPlanFixtureStore.shared.update"))
     }
 
     /// 見本の書き込みは送った回数を数える（サーバーへは送らない）
@@ -501,8 +493,8 @@ final class TripPlanStage1FollowUpTests: XCTestCase {
         }
         XCTAssertEqual(out.map(\.travel), [nil, nil, "前の場所から 車 約50分\u{2002}電車など 約1時間20分", nil],
                        "座標の無い場所を飛ばし、日をまたいでは添えない")
-        XCTAssertTrue(try source("Features/Trips/OfflineTripCard.swift").contains("OfflineTripPlan.withTravel(planned.stops)"))
-        XCTAssertTrue(try source("Core/Storage/OfflineTripStore.swift").contains("samples: samples, map: map, travel: stop.travel)"))
+        XCTAssertTrue(try AppSources.text("Sources/JourneyPhoto/Features/Trips/OfflineTripCard.swift").contains("OfflineTripPlan.withTravel(planned.stops)"))
+        XCTAssertTrue(try AppSources.text("Sources/JourneyPhoto/Core/Storage/OfflineTripStore.swift").contains("samples: samples, map: map, travel: stop.travel)"))
     }
 
     /// 古い保存（移動の見込みの無い記録）も読める
@@ -514,13 +506,13 @@ final class TripPlanStage1FollowUpTests: XCTestCase {
 
     /// 候補のシートの季節の一文。**マイページは変えない**（2026-11-10 owner「マイページはかえなくていい」・札 #519）
     func testPickSheetSeasonAndMyPageUnchanged() throws {
-        let page = try source("Features/Profile/MyPageView.swift")
+        let page = try AppSources.text("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
         XCTAssertFalse(page.contains("TripAddTarget"), "マイページの行に「旅行プランに入れる」を置かない")
-        let pick = try source("Features/Trips/TripPlanPickSheet.swift")
+        let pick = try AppSources.text("Sources/JourneyPhoto/Features/Trips/TripPlanPickSheet.swift")
         // 2026-11-12: 入れる日をシートの中で替えられるので、その日の季節の一文を行ごとに引く
         XCTAssertTrue(pick.contains("let season = seasonLine(choice, day)"))
         XCTAssertTrue(pick.contains("if let season {"))
-        XCTAssertTrue(try source("Features/Trips/TripPlanDetailView.swift").contains("seasonLine: { choice, day in seasonLine(for: choice, day: day) }"))
+        XCTAssertTrue(try AppSources.text("Sources/JourneyPhoto/Features/Trips/TripPlanDetailView.swift").contains("seasonLine: { choice, day in seasonLine(for: choice, day: day) }"))
     }
 }
 

@@ -153,14 +153,9 @@ final class StoryPlaceLinkTests: XCTestCase {
         XCTAssertNil(StoryPlaceLink.entry(showsCard: false, location: "", spotLinked: true))
     }
 
-    private func repo(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
-    }
-
     /// 作る画面・送信・見る画面が同じ規則（写真ごと）。作る画面は見ている1枚で判定する
     func testComposerDecidesPerShot() throws {
-        let composer = try repo("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
+        let composer = try AppSources.text("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
         XCTAssertTrue(composer.contains("PlaceSticker.isOnPhoto(shots[current].overlays, location: place.location)"))
         XCTAssertFalse(composer.contains("private var placeOnPhoto: Bool {\n        PlaceSticker.isOnAnyPhoto"),
                        "どれかの写真に札があれば全部の写真で固定の札を消している")
@@ -169,7 +164,7 @@ final class StoryPlaceLinkTests: XCTestCase {
 
     /// 禁止語（PlaceTermWordingTests）を使わない
     func testEntryWordingAvoidsBannedTerms() throws {
-        let viewer = try repo("Sources/JourneyPhoto/Features/Stories/StoryViewerView.swift")
+        let viewer = try AppSources.text("Sources/JourneyPhoto/Features/Stories/StoryViewerView.swift")
         XCTAssertTrue(viewer.contains("観光スポットを見る"))
         for banned in ["注目スポット", "撮影地ガイド", "ガイドを見る"] {
             XCTAssertFalse(viewer.contains("L(\"\(banned)"), banned)

@@ -11,17 +11,6 @@ final class UXDeadEndsTests: XCTestCase {
 
     // MARK: - 道具
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let text = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/" + path),
-                              encoding: .utf8)
-        // 注記（`//`）の中は数えない
-        return text.components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
-    }
-
     private func slice(_ text: String, from start: String, to end: String) -> String {
         guard let head = text.range(of: start) else { return "" }
         let rest = text[head.lowerBound...]
@@ -57,7 +46,7 @@ final class UXDeadEndsTests: XCTestCase {
 
     /// 画面がこの見分けを通り、既存のログイン画面を出す。送る所でも黙って抜けない
     func testStoryComposerWiresSignInAndNeverSilentlyDrops() async throws {
-        let view = try source("Features/Stories/StoryComposerView.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
         let body = slice(view, from: "    var body: some View {", to: "    private var composer: some View {")
         XCTAssertTrue(body.contains("switch Self.stage(userId: auth.userId, isResolving: auth.isResolving)"))
         XCTAssertTrue(body.contains("SignInView(reason: Self.signInReason)"), "未ログインでログイン画面を出していない")
@@ -106,7 +95,7 @@ final class UXDeadEndsTests: XCTestCase {
 
     /// 写真の詳細と撮影地の頁が行を出し、台帳の撮影スポットの頁（`OfficialSpotView`）へ行く
     func testNearbySpotRowsAreWired() async throws {
-        let detail = try source("Features/PhotoDetail/PhotoDetailView.swift")
+        let detail = try AppSources.code("Sources/JourneyPhoto/Features/PhotoDetail/PhotoDetailView.swift")
         XCTAssertTrue(detail.contains("placeRow\n            spotGuideRow\n            nearbySpotRow"), "写真の裾に行が無い")
         XCTAssertTrue(detail.contains(".task(id: nearbySpotKey ?? \"\") { await loadNearbySpot() }"))
         // 鍵は自動の結びも見る（結ばれた写真には出さない・表を読む前も出さない・#425）
@@ -118,7 +107,7 @@ final class UXDeadEndsTests: XCTestCase {
         XCTAssertFalse(row.contains("WebTheme.accent"), "写真の上に真鍮を置いた")
         XCTAssertTrue(row.contains("WebTheme.minTapTarget"))
 
-        let place = try source("Features/Spots/SpotDetailView.swift")
+        let place = try AppSources.code("Sources/JourneyPhoto/Features/Spots/SpotDetailView.swift")
         XCTAssertTrue(place.contains("stats\n                nearbySpotRow"), "撮影地の頁に行が無い")
         XCTAssertTrue(place.contains("PhotoTrip.nearbySpot(to: coords, in: rows)"))
         XCTAssertTrue(place.contains("OfficialSpotView(spot: official"))
@@ -141,7 +130,7 @@ final class UXDeadEndsTests: XCTestCase {
     }
 
     func testEmptyStatesOfferOneNextStep() async throws {
-        let mypage = try source("Features/Profile/MyPageView.swift")
+        let mypage = try AppSources.code("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
         XCTAssertTrue(mypage.contains("""
             EmptyState(icon: nil, message: L("まだ写真がありません", "No photos yet"),
                        actionTitle: MyPageEmpty.postTitle, actionIdentifier: "mypage.emptyPost") {
@@ -151,12 +140,12 @@ final class UXDeadEndsTests: XCTestCase {
         XCTAssertTrue(mypage.contains("actionTitle: MyPageEmpty.browseTitle, actionIdentifier: \"mypage.emptySaved\") {\n                    tabRouter.openHome()"))
         XCTAssertEqual(MyPageEmpty.postTitle, "写真を投稿")
 
-        let shelf = try source("Features/Trips/TripShelf.swift")
+        let shelf = try AppSources.code("Sources/JourneyPhoto/Features/Trips/TripShelf.swift")
         XCTAssertTrue(shelf.contains("actionTitle: isMine ? Self.startTripTitle : nil"), "人の棚にも出している／自分の棚に無い")
         XCTAssertTrue(shelf.contains("action: isMine ? { TabRouter.shared.openPost(.trip) } : nil"))
         XCTAssertEqual(TripShelfList.startTripTitle, "旅の写真からまとめて")
 
-        let book = try source("Features/Pass/PassBookView.swift")
+        let book = try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassBookView.swift")
         // 帳の空の状態（札 #519）: オフなら「説明を読んでオンにする」、オンならボタンを出さない（止まっている訳は頭の行）
         XCTAssertTrue(book.contains("actionTitle: actionTitle, actionIdentifier: PassBookStatus.emptyActionIdentifier) {\n                            openSettings(intro: true)"))
         XCTAssertEqual(PassBookStatus.off.emptyActionTitle, "説明を読んでオンにする")
@@ -164,7 +153,7 @@ final class UXDeadEndsTests: XCTestCase {
         XCTAssertEqual(PassBookStatus.emptyActionIdentifier, "passBook.emptyTurnOn")
         XCTAssertTrue(book.contains(".navigationDestination(isPresented: $showSettings) { PassSettingsView(startsWithIntro: settingsIntro) }"))
 
-        let root = try source("App/RootView.swift")
+        let root = try AppSources.code("Sources/JourneyPhoto/App/RootView.swift")
         XCTAssertTrue(root.contains(".onChange(of: tabRouter.postRequests)"))
         XCTAssertTrue(root.contains("guard let kind = tabRouter.takePendingPost(),"))
         XCTAssertTrue(root.contains("                choosePost(kind)\n            }"), "下の「投稿」と別の道で開いている")
@@ -173,7 +162,7 @@ final class UXDeadEndsTests: XCTestCase {
     /// 「ほかの投稿の画面が出ていたら開かない」の並びに、投稿の画面の旗が全部入っている
     /// （1つ抜けると、その画面の上に別の投稿の画面が重なる）
     func testPostRequestGateCoversEveryPostScreen() async throws {
-        let root = try source("App/RootView.swift")
+        let root = try AppSources.code("Sources/JourneyPhoto/App/RootView.swift")
         let gate = slice(root, from: "private var postScreensShown: [Bool] {", to: "]\n    }")
         let flags = ["showTripImport", "showPhotoUpload", "showStoryComposer", "showPostChoice", "showPostCamera"]
         for flag in flags {
@@ -191,7 +180,7 @@ final class UXDeadEndsTests: XCTestCase {
 
     /// 設定から来たすれちがい帳では、頭の行（札 #519）も空の状態の主ボタンも、設定を積み直さず戻る
     func testPassBookFromSettingsGoesBack() async throws {
-        let book = try source("Features/Pass/PassBookView.swift")
+        let book = try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassBookView.swift")
         XCTAssertTrue(book.contains("""
     private func openSettings(intro: Bool) {
         if fromSettings {
@@ -206,7 +195,7 @@ final class UXDeadEndsTests: XCTestCase {
         XCTAssertEqual(book.components(separatedBy: "showSettings = true").count - 1, 1)
         XCTAssertTrue(book.contains("Button { openSettings(intro: false) } label: {"))
         XCTAssertTrue(book.contains("openSettings(intro: true)"))
-        let settings = try source("Features/Pass/PassSettingsView.swift")
+        let settings = try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassSettingsView.swift")
         XCTAssertTrue(settings.contains("PassBookView(fromSettings: true)"))
         XCTAssertFalse(settings.contains("PassBookView()"), "設定から開く帳が、設定を積み直す")
     }
@@ -215,8 +204,8 @@ final class UXDeadEndsTests: XCTestCase {
 
     func testOneTagline() async throws {
         XCTAssertEqual(Labels.Brand.tagline, "写真から、次の旅が始まる。")
-        let gate = try source("Features/Legal/LegalGateView.swift")
-        let signIn = try source("Features/Auth/SignInView.swift")
+        let gate = try AppSources.code("Sources/JourneyPhoto/Features/Legal/LegalGateView.swift")
+        let signIn = try AppSources.code("Sources/JourneyPhoto/Features/Auth/SignInView.swift")
         // 同意の画面は同じ一言を「写真から、／次の旅が始まる。」の改行で出す（2026-10-21・`taglineLines`）
         XCTAssertTrue(gate.contains("Text(Labels.Brand.taglineLines)"))
         XCTAssertTrue(signIn.contains("Text(Labels.Brand.tagline)"))
@@ -228,7 +217,7 @@ final class UXDeadEndsTests: XCTestCase {
 
     func testSavedIsCalledSaveEverywhere() async throws {
         XCTAssertEqual(ProfileTab.favorites.label, "保存")
-        let menu = try source("Features/Common/SiteMenuView.swift")
+        let menu = try AppSources.code("Sources/JourneyPhoto/Features/Common/SiteMenuView.swift")
         // 2026-11-12（デザインの案 第10章）: 保存は ≡ から外した（マイページの保存のタブと同じ所・タブと重なる行を置かない）
         XCTAssertFalse(menu.contains("SiteMenuRow(title: ProfileTab.favorites.label"), "≡ に保存が残っている")
         XCTAssertFalse(menu.contains("保存した写真\", \"Saved photos\""))
@@ -238,13 +227,13 @@ final class UXDeadEndsTests: XCTestCase {
 
     /// 2026-11-18（案 B1）: 撮るのは写真の一覧の先頭のマス（前の選ぶシートの「カメラで撮る」）。カメラの無い端末では押せない形
     func testLibraryOffersCameraThroughExistingFlow() async throws {
-        let upload = try source("Features/Upload/UploadView.swift")
+        let upload = try AppSources.code("Sources/JourneyPhoto/Features/Upload/UploadView.swift")
         XCTAssertTrue(upload.contains("cameraAvailable: CameraPicker.isAvailable,"), "カメラの無い端末でも押せる")
         XCTAssertTrue(upload.contains("onCamera: { showCamera = true },"), "カメラのマスが投稿の画面のカメラを開かない")
         // 撮った1枚は帯の「追加」→ カメラと同じ道（`accept(capture:)`）
         XCTAssertTrue(upload.contains("CameraPicker { capture in\n                model.accept(capture: capture)"))
         // 空の画面の「カメラで撮る」（`TabRouter.openPost(.camera)`）は前のまま
-        let root = try source("App/RootView.swift")
+        let root = try AppSources.code("Sources/JourneyPhoto/App/RootView.swift")
         XCTAssertTrue(root.contains("case .camera:\n            pendingCapture = nil\n            showPostCamera = true"))
         // 撮った1枚は構図を重ねて撮ったあとと同じ道（閉じきってから投稿画面へ・`UploadView.initialCapture`）
         XCTAssertTrue(root.contains(".fullScreenCover(isPresented: $showPostCamera, onDismiss: postCapturedPhotoIfAny) {\n                CameraPicker { capture in pendingCapture = capture }"))
@@ -322,7 +311,7 @@ final class UXDeadEndsTests: XCTestCase {
     }
 
     func testStoryRepliesRouteOpensSheet() async throws {
-        let view = try source("Features/Notifications/NotificationsView.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Notifications/NotificationsView.swift")
         XCTAssertTrue(view.contains("if case .storyReplies(let storyId) = target {\n            repliesStory = StoryRepliesTarget(storyId: storyId)"))
         XCTAssertTrue(view.contains(".sheet(item: $repliesStory) { target in\n            StoryRepliesLoader(storyId: target.storyId)"))
         XCTAssertTrue(view.contains("open(destination)"), "通知を押して開いた回がシートを通らない")
@@ -332,7 +321,7 @@ final class UXDeadEndsTests: XCTestCase {
         // 積む道には返信の一覧を置かない（自分の NavigationStack を持つので入れ子になる）
         let destination = slice(view, from: "private func destinationView(", to: "private var emptyState")
         XCTAssertFalse(destination.contains("StoryRepliesLoader"))
-        let loader = try source("Features/Stories/StoryRepliesSheet.swift")
+        let loader = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryRepliesSheet.swift")
         XCTAssertTrue(loader.contains("try await environment.stories.replies(id: storyId)"))
         XCTAssertTrue(loader.contains("BlockFilter.replies(fetched, blocked: hidden.blockedUserIds)"))
     }
@@ -351,7 +340,7 @@ final class UXDeadEndsTests: XCTestCase {
                        "ブロックした人の返信が「コメント」に残った")
         XCTAssertEqual(NotificationsView.shown(rows, blocked: [], filter: .comment).map(\.byId), ["a"])
         // 画面はこの関数を呼ぶだけ（自前で絞らない）
-        let view = try source("Features/Notifications/NotificationsView.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Notifications/NotificationsView.swift")
         XCTAssertTrue(view.contains("Self.shown(model.rows, blocked: hidden.blockedUserIds, filter: filter)"))
         XCTAssertTrue(view.contains("Self.emptyIsTotal(rows: model.rows, blocked: hidden.blockedUserIds)"))
     }
@@ -378,7 +367,7 @@ final class UXDeadEndsTests: XCTestCase {
         XCTAssertTrue(NotificationsView.opensPushTarget(like, blocked: ["b"]))
         XCTAssertTrue(NotificationsView.opensPushTarget(badge, blocked: ["a"]), "送り手の無い通知まで止めた")
         // 押した通知の行き先を受け取るのはお知らせ画面だけで、そこで止める
-        let view = try source("Features/Notifications/NotificationsView.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Notifications/NotificationsView.swift")
         let task = slice(view, from: ".task(id: router.openActivityRequests)", to: ".sheet(item: $repliesStory)")
         XCTAssertTrue(task.contains("Self.opensPushTarget(target, blocked: hidden.blockedUserIds),\n                  let destination = model.route(for: target)"))
     }
@@ -387,18 +376,18 @@ final class UXDeadEndsTests: XCTestCase {
 
     func testWishlistEmptyDoesNotRepeatNothingYet() async throws {
         // いいねした写真の空の文は「いいね」と呼ぶ（「お気に入り」はもう使わない）
-        let liked = try source("Features/Profile/FavoritesView.swift")
+        let liked = try AppSources.code("Sources/JourneyPhoto/Features/Profile/FavoritesView.swift")
         XCTAssertTrue(liked.contains("まだいいねした写真がありません"))
         XCTAssertFalse(liked.contains("まだお気に入りがありません"))
         // 撮影地の頁の近くのスポットは、座標を `place` を作らずに取る
-        let place = try source("Features/Spots/SpotDetailView.swift")
+        let place = try AppSources.code("Sources/JourneyPhoto/Features/Spots/SpotDetailView.swift")
         XCTAssertTrue(place.contains("private var nearbyCoords: Photo.Coords? { linked.compactMap(\\.coords).first }"))
         XCTAssertTrue(place.contains("let coords = nearbyCoords"))
         XCTAssertFalse(place.contains("place.coords.map { \"near|"))
         XCTAssertFalse(MyPageEmpty.wishlistMessage.contains("まだありません"), "見出しと本文で「まだありません」を重ねた")
-        let mypage = try source("Features/Profile/MyPageView.swift")
+        let mypage = try AppSources.code("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
         XCTAssertTrue(mypage.contains("message: MyPageEmpty.wishlistMessage)"))
-        let search = try source("Features/Search/SearchView.swift")
+        let search = try AppSources.code("Sources/JourneyPhoto/Features/Search/SearchView.swift")
         XCTAssertTrue(search.contains("\"Browse by color\""))
         XCTAssertFalse(search.contains("colour"))
     }

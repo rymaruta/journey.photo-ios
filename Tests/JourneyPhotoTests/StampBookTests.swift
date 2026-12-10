@@ -60,9 +60,7 @@ final class StampBookTests: XCTestCase {
         XCTAssertEqual(book.stamps.first?.photos.map(\.id), ["mine"])
         XCTAssertTrue(StampBook.build(me: nil, photos: photos, spots: try ledger(), links: .empty, matcher: nil).isEmpty,
                       "ログインしていないのにスタンプが押された")
-        let screen = try String(contentsOf: URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/JourneyPhoto/Features/Profile/StampBookScreen.swift"), encoding: .utf8)
+        let screen = try AppSources.text("Sources/JourneyPhoto/Features/Profile/StampBookScreen.swift")
         XCTAssertTrue(screen.contains("StampBook.buildCancellable(me: userId,"), "帳面を自分の id で作っていない")
     }
 
@@ -246,34 +244,26 @@ final class StampBookTests: XCTestCase {
     /// 入口の部品はメニューの行。行き先はスタンプ帳。人のページには入口を置かない（owner 2026-11-23）。
     /// 2026-11-29 判断（札 #763）: マイページの荷札はなくし、入口は行った県の中（県の札・地図の下の「スタンプ」の行）
     func testEntryIsOneSharedPartAndOnlyOnOwnPages() throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/JourneyPhoto")
-        func read(_ path: String) throws -> String {
-            try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
-        }
-        XCTAssertFalse(try read("Features/Profile/MyPageView.swift").contains("StampBookToolTag"), "マイページに荷札が残っている")
-        XCTAssertFalse(try read("Features/Profile/MyPageView.swift").contains("StampBookMyPageRow"))
-        XCTAssertTrue(try read("Features/Profile/VisitedMapScreen.swift").contains("StampBookScreen()"), "行った県からスタンプ帳へ行けない")
-        XCTAssertTrue(try read("Features/Profile/VisitedPrefectureCard.swift").contains("StampBookPageView(page: page"),
+        XCTAssertFalse(try AppSources.text("Sources/JourneyPhoto/Features/Profile/MyPageView.swift").contains("StampBookToolTag"), "マイページに荷札が残っている")
+        XCTAssertFalse(try AppSources.text("Sources/JourneyPhoto/Features/Profile/MyPageView.swift").contains("StampBookMyPageRow"))
+        XCTAssertTrue(try AppSources.text("Sources/JourneyPhoto/Features/Profile/VisitedMapScreen.swift").contains("StampBookScreen()"), "行った県からスタンプ帳へ行けない")
+        XCTAssertTrue(try AppSources.text("Sources/JourneyPhoto/Features/Profile/VisitedPrefectureCard.swift").contains("StampBookPageView(page: page"),
                       "県の札から県のページへ行けない")
-        XCTAssertTrue(try read("Features/Common/SiteMenuView.swift").contains("StampBookMenuRow()"))
-        let entry = try read("Features/Profile/StampBookScreen.swift")
+        XCTAssertTrue(try AppSources.text("Sources/JourneyPhoto/Features/Common/SiteMenuView.swift").contains("StampBookMenuRow()"))
+        let entry = try AppSources.text("Sources/JourneyPhoto/Features/Profile/StampBookScreen.swift")
         XCTAssertEqual(entry.components(separatedBy: "StampBookEntry.destination()").count - 1, 1,
                        "行き先が入口の部品を通っていない")
-        let other = try read("Features/Profile/UserProfileView.swift")
+        let other = try AppSources.text("Sources/JourneyPhoto/Features/Profile/UserProfileView.swift")
         XCTAssertFalse(other.contains("StampBook"), "人のページにスタンプ帳の入口がある（本人だけの帳面）")
         // 共有の道を置かない（画像の書き出し・共有のシート）
-        let screen = entry + (try read("Features/Profile/StampBookView.swift"))
+        let screen = entry + (try AppSources.text("Sources/JourneyPhoto/Features/Profile/StampBookView.swift"))
         XCTAssertFalse(screen.contains("ShareLink") || screen.contains("ImageRenderer") || screen.contains("UIActivityViewController"),
                        "スタンプ帳に共有の道がある")
     }
 
     /// ログアウトで前の人の帳面（同じ起動の間の覚え）を手放す
     func testSignOutForgetsTheBook() throws {
-        let auth = try String(contentsOf: URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/JourneyPhoto/Core/Auth/AuthStore.swift"), encoding: .utf8)
+        let auth = try AppSources.text("Sources/JourneyPhoto/Core/Auth/AuthStore.swift")
         XCTAssertTrue(auth.contains("StampBookModel" + ".forget()"))
     }
 
@@ -376,7 +366,7 @@ final class StampBookTests: XCTestCase {
 
     /// 読み込みの係の決まり（画面の処理の外で下ごしらえ・同じ材料なら作り直さない・止める合図・ログアウト）
     func testModelBuildsOffMainAndReusesSameInputs() throws {
-        let screen = try source("Features/Profile/StampBookScreen.swift")
+        let screen = try AppSources.text("Sources/JourneyPhoto/Features/Profile/StampBookScreen.swift")
         let detached = try XCTUnwrap(screen.range(of: "Task.detached(priority: .userInitiated)"))
         let matcher = try XCTUnwrap(screen.range(of: "SpotMatcher.init(index:)"))
         XCTAssertLessThan(detached.lowerBound, matcher.lowerBound, "突き合わせの下ごしらえが画面の処理の中にある")
@@ -450,17 +440,17 @@ final class StampBookTests: XCTestCase {
         // 硬貨が札に入ったあとに落ち始める
         let coinRests = ArrivalSequence.labelAt + ArrivalSequence.landAfter + TrunkMotion.coinAfterLabel + TrunkMotion.coinFallSeconds
         XCTAssertGreaterThan(ArrivalSequence.stampAt, coinRests, "スタンプが硬貨より先に落ちる")
-        let view = try source("Features/Trunk/LabelArrivedView.swift")
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Trunk/LabelArrivedView.swift")
         let chips = try XCTUnwrap(view.range(of: "                        chips\n                        stampMoment\n"),
                                   "スタンプが硬貨の札の下に無い")
         XCTAssertNotNil(chips)
         XCTAssertTrue(view.contains("StampPressedView(pressed: pressed) { showStampBook = true }"))
         XCTAssertTrue(view.contains("ArrivalSequence.stampAt"))
-        let upload = try source("Features/Upload/UploadViewModel.swift")
+        let upload = try AppSources.text("Sources/JourneyPhoto/Features/Upload/UploadViewModel.swift")
         XCTAssertTrue(upload.contains("StampBookModel.shared.pressed(spotIds: stampSpotIds, userId: savedPhotoOwner ?? draftOwner)"))
         XCTAssertTrue(upload.contains("notice: labelNotice, coins: dealtCoins, stamp: stamp)"))
         // 全画面の押される瞬間は置かない（投稿のあとの画面は1枚）
-        let pressed = try source("Features/Profile/StampBookView.swift")
+        let pressed = try AppSources.text("Sources/JourneyPhoto/Features/Profile/StampBookView.swift")
         XCTAssertFalse(pressed.contains("labelAlsoArrived"), "ラベルの画面の代わりに出す形が残っている")
     }
 
@@ -468,7 +458,7 @@ final class StampBookTests: XCTestCase {
     func testPressedViewMotionRules() throws {
         XCTAssertEqual(StampMoment.landDuration, 0.62)
         XCTAssertEqual(StampMoment.paperSink, 2)
-        let view = try source("Features/Profile/StampBookView.swift")
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Profile/StampBookView.swift")
         XCTAssertTrue(view.contains(".sensoryFeedback(.impact(weight: .light), trigger: tick)"))
         XCTAssertTrue(view.contains("guard !reduceMotion else {"))
         XCTAssertFalse(view.contains("AudioServices") || view.contains("AVAudio"), "音を出している")
@@ -478,7 +468,7 @@ final class StampBookTests: XCTestCase {
     // MARK: - 入口の最近の3つ・状態・言葉
 
     func testEntryShowsRecentThreeInBothRows() throws {
-        let screen = try source("Features/Profile/StampBookScreen.swift")
+        let screen = try AppSources.text("Sources/JourneyPhoto/Features/Profile/StampBookScreen.swift")
         XCTAssertEqual(screen.components(separatedBy: "accessory: StampBookEntry.recentAccessory(model.book)").count - 1, 1,
                        "メニューの行が最近の3つの部品を使っていない")
         XCTAssertNil(StampBookEntry.recentCount(nil))
@@ -488,8 +478,8 @@ final class StampBookTests: XCTestCase {
     }
 
     func testStatesAndSlotRules() throws {
-        let screen = try source("Features/Profile/StampBookScreen.swift")
-        let view = try source("Features/Profile/StampBookView.swift")
+        let screen = try AppSources.text("Sources/JourneyPhoto/Features/Profile/StampBookScreen.swift")
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Profile/StampBookView.swift")
         XCTAssertFalse(view.contains("minimumScaleFactor"), "12pt の字を縮めている")
         XCTAssertGreaterThanOrEqual(StampEmptySlot.minimumSide, 96)
         // 圏外で前の帳面を出しているときは一行（ほかの画面の圏外の帯と同じ部品）
@@ -509,9 +499,4 @@ final class StampBookTests: XCTestCase {
         }
     }
 
-    private func source(_ path: String) throws -> String {
-        try String(contentsOf: URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/JourneyPhoto").appendingPathComponent(path), encoding: .utf8)
-    }
 }

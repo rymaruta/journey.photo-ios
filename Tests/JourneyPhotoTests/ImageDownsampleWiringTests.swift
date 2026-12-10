@@ -10,12 +10,6 @@ import XCTest
 /// （粗くならない）ことの両方で押さえる
 final class ImageDownsampleWiringTests: XCTestCase {
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/" + path), encoding: .utf8)
-    }
-
     /// 型・関数の宣言から、次の `struct`・`private func` の手前まで
     private func block(_ start: String, until end: String, in text: String) throws -> String {
         let from = try XCTUnwrap(text.range(of: start), "\(start) が無い")
@@ -32,7 +26,7 @@ final class ImageDownsampleWiringTests: XCTestCase {
     // MARK: - ストーリーの輪とサムネ
 
     func testStoryThumbAndPosterDownsample() throws {
-        let media = try source("Features/Stories/StoryMedia.swift")
+        let media = try AppSources.text("Sources/JourneyPhoto/Features/Stories/StoryMedia.swift")
         for name in ["struct StoryThumb: View", "struct StoryPoster: View"] {
             var body = try block(name, until: "\nstruct ", in: media)
             // 四角いサムネの「縮めない」の口（`downsamples: false`・全画面のリールの面の比べ）の中だけは元の部品
@@ -92,16 +86,16 @@ final class ImageDownsampleWiringTests: XCTestCase {
 
     /// 写真の詳細の大きな写真と旅の一冊の表紙は `RemoteImage` のまま（上の理由）
     func testLargeFramesKeepTheRemoteImage() throws {
-        let view = try source("Features/PhotoDetail/PhotoDetailView.swift")
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/PhotoDetail/PhotoDetailView.swift")
         let hero = try block("private func heroImage(", until: "\n    private ", in: view)
         XCTAssertTrue(hero.contains("RemoteImage(url: item.detailImageURL, alignment: item.gridAlignment)"))
         XCTAssertFalse(hero.contains("DownsampledRemoteImage("), "大きな写真を縮めて読む部品に替えている（run 793 で閉じた後のメモリが増えた）")
-        let book = try source("Features/Trips/TripBookView.swift")
+        let book = try AppSources.text("Sources/JourneyPhoto/Features/Trips/TripBookView.swift")
         let cover = try block("private var cover: some View", until: "\n    private ", in: book)
         // 2026-11-24: 表紙は `TripBookCoverPhoto`（広がる間は棚で読んだ表紙、開き切ってから大きな写真を `RemoteImage` で重ねる）
         XCTAssertTrue(cover.contains("TripBookCoverPhoto(cover: cover,"))
         XCTAssertFalse(cover.contains("DownsampledRemoteImage("))
-        let stage = try source("Features/Trips/TripBookStage.swift")
+        let stage = try AppSources.text("Sources/JourneyPhoto/Features/Trips/TripBookStage.swift")
         let photo = try block("struct TripBookCoverPhoto: View {", until: "\n}\n", in: stage)
         XCTAssertTrue(photo.contains("RemoteImage(url: cover.detailImageURL, alignment: cover.gridAlignment"))
         XCTAssertFalse(photo.contains("DownsampledRemoteImage("), "大きな表紙を縮めて読む部品に替えている")
@@ -112,7 +106,7 @@ final class ImageDownsampleWiringTests: XCTestCase {
     /// 隣の人の面（全画面）は縮めずに読む（2026-10-31・Mac run 808 で同じ回に比べ、縮めない方が
     /// 山 8.5MB・閉じた後 51MB 軽かった）。一時の切り替え（`-JPPerfReelFullSize`）は残さない
     func testReelFaceDoesNotDownsample() throws {
-        let reel = try source("Features/Stories/StoryReelView.swift")
+        let reel = try AppSources.text("Sources/JourneyPhoto/Features/Stories/StoryReelView.swift")
         XCTAssertTrue(reel.contains("StoryPoster(story: story, downsamples: false)"), "リールの面を縮めて読んでいる")
         XCTAssertFalse(reel.contains("JPPerfReelFullSize") || reel.contains("StoryReelFaceImage"), "比べるための切り替えが残っている")
         // 全画面の枠は上限（2048px）になり、元の画像（1920px）から縮まない
@@ -140,8 +134,8 @@ final class ImageDownsampleWiringTests: XCTestCase {
     /// （渡していたら、縮めて読む部品には同じ口が無いので替えてはいけない）
     func testReplacedSitesDidNotUseOptionsTheDownsampledImageLacks() throws {
         let sites = [
-            try block("struct StoryThumb: View", until: "\nstruct ", in: try source("Features/Stories/StoryMedia.swift")),
-            try block("struct StoryPoster: View", until: "\nstruct ", in: try source("Features/Stories/StoryMedia.swift")),
+            try block("struct StoryThumb: View", until: "\nstruct ", in: try AppSources.text("Sources/JourneyPhoto/Features/Stories/StoryMedia.swift")),
+            try block("struct StoryPoster: View", until: "\nstruct ", in: try AppSources.text("Sources/JourneyPhoto/Features/Stories/StoryMedia.swift")),
         ]
         for site in sites {
             for option in ["allowsManualRetry", "onSettled", "onLayout", "placeholderSymbol"] {

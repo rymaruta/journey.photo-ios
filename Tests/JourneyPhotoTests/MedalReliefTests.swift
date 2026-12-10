@@ -260,10 +260,7 @@ final class MedalReliefTests: XCTestCase {
     /// 配線: 表・裏・縁に法線の絵と映り込みを付け、表と裏は控えめな浮き彫りと面取り。環境光は控えめ（強いと陰が消える）。
     /// 法線の絵は画面の処理の外で作り、「視差効果を減らす」で弱め、主な光は `MedalRelief.keyLight` と同じ位置
     func testCoinUsesRelief() throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let source = try String(contentsOf: root.appendingPathComponent(
-            "Sources/JourneyPhoto/Features/Profile/MedalViewerView.swift"), encoding: .utf8)
+        let source = try AppSources.text("Sources/JourneyPhoto/Features/Profile/MedalViewerView.swift")
         XCTAssertTrue(source.contains("material.normal.contents = normal"))
         XCTAssertTrue(source.contains("edge.normal.contents = edgeMap"))
         XCTAssertTrue(source.contains("material.reflective.contents = reflection"))

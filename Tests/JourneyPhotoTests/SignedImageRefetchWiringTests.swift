@@ -105,12 +105,6 @@ final class SignedImageRefetchWiringTests: XCTestCase {
 /// 画面の配線（SwiftUI は Linux で動かせないので、ソースを照らす）
 final class SignedImageRefetchSourceTests: XCTestCase {
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
-    }
-
     /// `SignedImageExpiry.signals()` を受ける `.task` の中身（次の `.task` / 修飾子まで）
     private func signalBlock(_ text: String) -> String? {
         guard let start = text.range(of: "SignedImageExpiry.signals()") else { return nil }
@@ -120,9 +114,9 @@ final class SignedImageRefetchSourceTests: XCTestCase {
     }
 
     func testImageViewsReportFailures() throws {
-        XCTAssertTrue(try source("Sources/JourneyPhoto/Features/Common/RemoteImage.swift")
+        XCTAssertTrue(try AppSources.text("Sources/JourneyPhoto/Features/Common/RemoteImage.swift")
             .contains("SignedImageExpiry.report(url)"), "RemoteImage が割れた画像を報告していない")
-        XCTAssertTrue(try source("Sources/JourneyPhoto/Features/Common/DownsampledRemoteImage.swift")
+        XCTAssertTrue(try AppSources.text("Sources/JourneyPhoto/Features/Common/DownsampledRemoteImage.swift")
             .contains("SignedImageExpiry.report(url)"), "DownsampledRemoteImage が割れた画像を報告していない")
     }
 
@@ -133,7 +127,7 @@ final class SignedImageRefetchSourceTests: XCTestCase {
             ("Sources/JourneyPhoto/Features/Profile/MyPageView.swift", "model.photos.containsImageURL(url)"),
         ]
         for (path, ownCheck) in screens {
-            guard let block = signalBlock(try source(path)) else {
+            guard let block = signalBlock(try AppSources.text(path)) else {
                 XCTFail("\(path) が合図を受けていない"); continue
             }
             XCTAssertTrue(block.contains(ownCheck), "\(path): 自分の写真か確かめずに読み直す")
@@ -142,7 +136,7 @@ final class SignedImageRefetchSourceTests: XCTestCase {
         }
         for path in ["Sources/JourneyPhoto/Features/Gallery/GalleryView.swift",
                      "Sources/JourneyPhoto/Features/Search/SearchView.swift"] {
-            XCTAssertTrue(signalBlock(try source(path))?.contains("expireRestricted(containing: url)") ?? false,
+            XCTAssertTrue(signalBlock(try AppSources.text(path))?.contains("expireRestricted(containing: url)") ?? false,
                           "\(path): 限定公開の控えを捨てずに読み直す（控えの期限切れ URL のまま）")
         }
     }

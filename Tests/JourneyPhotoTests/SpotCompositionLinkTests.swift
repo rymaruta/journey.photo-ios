@@ -17,14 +17,8 @@ final class SpotCompositionLinkTests: XCTestCase {
         XCTAssertEqual(SpotCompositionLink.identifier, "spot.compositionCatalog")
     }
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/" + path), encoding: .utf8)
-    }
-
     func testWiring() throws {
-        let spot = try source("Features/Spots/OfficialSpotView.swift")
+        let spot = try AppSources.text("Sources/JourneyPhoto/Features/Spots/OfficialSpotView.swift")
         // ヒントの箇条の下（同じ「構図のヒント」のかたまりの中）・箇条との間 4pt
         let tips = try XCTUnwrap(spot.range(of: "guideLabel(L(\"構図のヒント\", \"Composition\"))"))
         let link = try XCTUnwrap(spot.range(of: "if SpotCompositionLink.shows(tips: body.compositionTips) {\n                                compositionCatalogLink"))
@@ -43,7 +37,7 @@ final class SpotCompositionLinkTests: XCTestCase {
         }
         XCTAssertFalse(body.contains("arrow.up.right"), "外へ出ないのに ↗ を付けた")
         // 設定の構図一覧の行は残す（ヒントの無い撮影スポットもある）
-        let settings = try source("Features/Settings/SettingsView.swift")
+        let settings = try AppSources.text("Sources/JourneyPhoto/Features/Settings/SettingsView.swift")
         XCTAssertTrue(settings.contains(".accessibilityIdentifier(\"settings.compositionCatalog\")"))
     }
 }

@@ -12,11 +12,8 @@ import CoreLocation
 final class ShareCardPrefectureMapTests: XCTestCase {
     private typealias R = SignatureShareCardRenderer
 
-    private static let root = URL(fileURLWithPath: #filePath)
-        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-
     private static func resource(_ name: String) throws -> Data {
-        try Data(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Resources/\(name).json"))
+        try AppSources.data("Sources/JourneyPhoto/Resources/\(name).json")
     }
 
     private static func shapes(_ name: String) throws -> [ShareCardMap.Shape] {
@@ -123,8 +120,7 @@ final class ShareCardPrefectureMapTests: XCTestCase {
         // 海外の「〜県」は塗らない
         XCTAssertNil(ShareCardMap.cardPrefecture(in: "イヴリーヌ県（フランス）"))
         // 描く側がこの関数を使っている
-        let renderer = try String(contentsOf: Self.root.appendingPathComponent("Sources/JourneyPhoto/Services/SignatureShareCardRenderer.swift"),
-                                  encoding: .utf8)
+        let renderer = try AppSources.text("Sources/JourneyPhoto/Services/SignatureShareCardRenderer.swift")
         XCTAssertTrue(renderer.contains("ShareCardMap.fillShape(place: place, among: prefectures,"))
         XCTAssertTrue(renderer.contains("let prefecture = ShareCardMap.cardPrefecture(in: text)"))
     }
@@ -316,8 +312,7 @@ final class ShareCardPrefectureMapTests: XCTestCase {
                      "ShareCardMoreLayouts.swift", "ShareCardNewLayouts.swift"]
         var uses = 0
         for file in files {
-            let text = try String(contentsOf: Self.root.appendingPathComponent("Sources/JourneyPhoto/Services/\(file)"),
-                                  encoding: .utf8)
+            let text = try AppSources.text("Sources/JourneyPhoto/Services/\(file)")
             XCTAssertFalse(text.contains("credit.coords"), "\(file) が座標だけで地図を決めている")
             uses += text.components(separatedBy: "credit.mapCoordinate").count - 1
         }

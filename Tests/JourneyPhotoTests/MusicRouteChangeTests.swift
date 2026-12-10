@@ -17,10 +17,7 @@ final class MusicRouteChangeTests: XCTestCase {
 
     /// 見張りは出口の変化の通知に結んである(結びを外すと、状態が再生中のまま残る)
     func testPlayerObservesRouteChangeNotification() throws {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent()
-        let source = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Features/Common/MusicPreviewPlayer.swift"),
-                                encoding: .utf8)
+        let source = try AppSources.text("Sources/JourneyPhoto/Features/Common/MusicPreviewPlayer.swift")
         XCTAssertTrue(source.contains("AVAudioSession.routeChangeNotification"))
         XCTAssertTrue(source.contains("pausesOnRouteChange(reason: reason)"))
     }

@@ -15,24 +15,6 @@ final class DesignAudit1113Tests: XCTestCase {
 
     // MARK: - 道具
 
-    private static var root: URL {
-        URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/JourneyPhoto")
-    }
-
-    /// 元のコード（注記の行 `//` は数えない）
-    private func source(_ path: String) throws -> String {
-        let text = try String(contentsOf: Self.root.appendingPathComponent(path), encoding: .utf8)
-        return Self.dropComments(text)
-    }
-
-    private static func dropComments(_ text: String) -> String {
-        text.components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
-    }
-
     /// `start` から次の `end` の手前まで
     private func slice(_ text: String, from start: String, to end: String) -> String {
         guard let head = text.range(of: start) else { return "" }
@@ -61,7 +43,7 @@ final class DesignAudit1113Tests: XCTestCase {
 
     /// 板 04「10px 以上の塗りの丸に真鍮を使わない」。地は surface-3、写真の無い丸のカメラは text-3、縁だけ真鍮
     func testSpotListMarkIsNotABrassFilledCircle() async throws {
-        let row = slice(try source("Features/Spots/OfficialSpotRow.swift"), from: "var body: some View {",
+        let row = slice(try AppSources.code("Sources/JourneyPhoto/Features/Spots/OfficialSpotRow.swift"), from: "var body: some View {",
                         to: "nonisolated static func subline")
         XCTAssertFalse(row.contains(".background(WebTheme.accent"), "40pt の丸を真鍮で塗っている")
         XCTAssertFalse(row.contains("WebTheme.accentText"), "墨のカメラ（真鍮の塗りの上の色）が残っている")
@@ -71,7 +53,7 @@ final class DesignAudit1113Tests: XCTestCase {
                        ".background(Self.markFill, in: Circle())",
                        ".overlay(Circle().strokeBorder(WebTheme.accent, lineWidth: JPStroke.emphasis))"],
                       in: row, "写真の丸と写真の無い丸")
-        XCTAssertTrue(try source("Features/Spots/OfficialSpotRow.swift").contains("static let markFill = WebTheme.surface3"))
+        XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/Features/Spots/OfficialSpotRow.swift").contains("static let markFill = WebTheme.surface3"))
         XCTAssertEqual(OfficialSpotRow.markSize, 40)
         XCTAssertEqual(BrandPalette.surface3, 0x1A1A1C)
     }
@@ -80,7 +62,7 @@ final class DesignAudit1113Tests: XCTestCase {
 
     /// 観光スポットの頁と同じ部品・同じ1段の並び。前の横の札（左右 16 の余白・印の横に字）は残さない
     func testPhotoTripActionsUseTheSpotPageParts() async throws {
-        let section = try source("Features/PhotoDetail/PhotoTripSection.swift")
+        let section = try AppSources.code("Sources/JourneyPhoto/Features/PhotoDetail/PhotoTripSection.swift")
         let body = slice(section, from: "var body: some View {", to: ".tripAddSheet($tripAdd)")
         assertInOrder(["ActionTilesLayout() {", "wishButton", "tripButton",
                        "if PhotoTrip.offersDirections(destination) {", "directionsButton"], in: body, "札の並び")
@@ -92,12 +74,12 @@ final class DesignAudit1113Tests: XCTestCase {
                        "SpotDetailParts.actionLabel(icon: \"arrow.triangle.turn.up.right.diamond\"",
                        "busy: openingDirections)"], in: section, "3つの札")
         // 合わせる先（観光スポットの頁）も同じ部品・同じすき間
-        let spot = try source("Features/Spots/OfficialSpotView.swift")
+        let spot = try AppSources.code("Sources/JourneyPhoto/Features/Spots/OfficialSpotView.swift")
         let actions = slice(spot, from: "private var actions: some View {", to: ".tripAddSheet($tripAdd)")
         XCTAssertTrue(actions.contains("ActionTilesLayout() {"), "観光スポットの頁と写真の詳細で並びが割れている")
         XCTAssertTrue(spot.contains("SpotDetailParts.actionLabel(icon: \"calendar.badge.plus\", title: L(\"旅行プランに入れる\""))
         // 部品は字を切らずに縮める（0.8 まで）・押せる高さは 44 以上
-        let parts = try source("Features/Spots/SpotDetailParts.swift")
+        let parts = try AppSources.code("Sources/JourneyPhoto/Features/Spots/SpotDetailParts.swift")
         XCTAssertTrue(parts.contains(".minimumScaleFactor(WebTheme.minimumScale(forTextSize: JPTypeScale.footnote))"))
         XCTAssertGreaterThanOrEqual(SpotDetailParts.actionHeight, WebTheme.minTapTarget)
     }
@@ -119,17 +101,16 @@ final class DesignAudit1113Tests: XCTestCase {
         // 積んだら札は並びの幅いっぱい: AXL の 278.0 も 408 に入る
         XCTAssertLessThanOrEqual(278.0 * scale, 408)
         // 札の名前の縮める下限は並びの決め方と同じ値
-        let parts = try source("Features/Spots/SpotDetailParts.swift")
+        let parts = try AppSources.code("Sources/JourneyPhoto/Features/Spots/SpotDetailParts.swift")
         XCTAssertTrue(parts.contains(".minimumScaleFactor(WebTheme.minimumScale(forTextSize: JPTypeScale.footnote))"))
-        XCTAssertTrue(try source("Features/Spots/ActionTilesLayout.swift")
-            .contains("static var minScale: CGFloat { WebTheme.minimumScale(forTextSize: JPTypeScale.footnote) }"))
+        XCTAssertEqual(ActionTilesLayout.minScale, WebTheme.minimumScale(forTextSize: JPTypeScale.footnote))
     }
 
     // MARK: - 3 現像の上の札
 
     /// 上へ広げた（`ignoresSafeArea`）**後に**上の札を重ねる。先に重ねると札まで状態バーの中へ広がる
     func testDevelopTopBarIsOverlaidAfterExtendingThePhoto() async throws {
-        let view = try source("Features/Trips/DevelopView.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Trips/DevelopView.swift")
         let deck = slice(view, from: "private var deckScreen: some View {", to: "strip\n")
         assertInOrder([".frame(maxWidth: .infinity, maxHeight: .infinity)", ".ignoresSafeArea(edges: .top)",
                        ".overlay(alignment: .top) { topBar }"], in: deck, "払う画面の上")
@@ -143,7 +124,7 @@ final class DesignAudit1113Tests: XCTestCase {
     /// 板 06「名前は3行まで折り返す（切らない）」
     func testMyPageNameWrapsUpToThreeLines() async throws {
         XCTAssertEqual(MyPageNameLine.maxLines, 3)
-        let view = try source("Features/Profile/MyPageView.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
         let line = slice(view, from: "private func nameLine(_ profile: UserProfile) -> some View {",
                          to: "NameMarks(profile: profile")
         assertInOrder(["Text(profile.name)", ".font(JPFont.screenTitle)", ".lineLimit(MyPageNameLine.maxLines)"],
@@ -155,12 +136,12 @@ final class DesignAudit1113Tests: XCTestCase {
 
     /// 板 Notifications: 上のバーの真ん中に 17 の太字（Headline）。標準の大きい見出しにしない
     func testNotificationsTitleIsTheInlineHeadline() async throws {
-        let view = try source("Features/Notifications/NotificationsView.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Notifications/NotificationsView.swift")
         let body = slice(view, from: "var body: some View {", to: ".toolbar {")
         assertInOrder([".navigationTitle(L(\"お知らせ\", \"Activity\"))", ".navigationBarTitleDisplayMode(.inline)"],
                       in: body, "お知らせの題")
         // 同じくシートで開くメッセージの一覧と同じ形
-        XCTAssertTrue(try source("Features/Messages/DMInboxView.swift")
+        XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMInboxView.swift")
             .contains(".navigationTitle(DMText.title)\n        .navigationBarTitleDisplayMode(.inline)"))
     }
 
@@ -168,7 +149,7 @@ final class DesignAudit1113Tests: XCTestCase {
 
     /// 枠の余りは写真に回す（ボタンの上に空きを置かない）。枠の見本は 130 のまま
     func testDMSpotCardGivesTheSlackToThePhoto() async throws {
-        let file = try source("Features/Messages/DMSpotCard.swift")
+        let file = try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMSpotCard.swift")
         let card = slice(file, from: "private func card(_ spot: OfficialSpot, index: [OfficialSpot]) -> some View {",
                          to: "private var missingCard: some View {")
         XCTAssertFalse(card.contains("Spacer("), "余りをボタンの上に置いている")
@@ -179,7 +160,7 @@ final class DesignAudit1113Tests: XCTestCase {
         XCTAssertTrue(skeleton.contains("DMSpotCardPhotoPlaceholder()\n"), "枠の見本の写真が伸びる（枠の高さが決まらない）")
         XCTAssertFalse(skeleton.contains("grows"))
         let placeholder = slice(file, from: "struct DMSpotCardPhotoPlaceholder: View {", to: "struct DMSpotCardText")
-        XCTAssertTrue(placeholder.contains("var grows = false"))
+        XCTAssertFalse(DMSpotCardPhotoPlaceholder().grows, "写真の見本が既定で伸びる")
         XCTAssertTrue(placeholder.contains(
             ".frame(minHeight: DMSpotCard.photoHeight, maxHeight: grows ? .infinity : DMSpotCard.photoHeight)"))
     }
@@ -189,7 +170,7 @@ final class DesignAudit1113Tests: XCTestCase {
     /// 顔はどこも `FaceImage`（人の影 `person.fill`）。風景の「写真」の印・丸の人の印を顔に出さない
     func testFacesShowOnePersonSilhouette() async throws {
         XCTAssertEqual(RemoteImage.personSymbol, "person.fill")
-        let face = slice(try source("Features/Common/RemoteImage.swift"), from: "struct FaceImage: View {",
+        let face = slice(try AppSources.code("Sources/JourneyPhoto/Features/Common/RemoteImage.swift"), from: "struct FaceImage: View {",
                          to: "enum RemoteImageRetry")
         XCTAssertTrue(face.contains("placeholderSymbol: RemoteImage.personSymbol"))
 
@@ -198,11 +179,9 @@ final class DesignAudit1113Tests: XCTestCase {
             pattern: #"RemoteImage\(url:[^)]{0,80}?(avatarURL\(|profileAssetURL\(userId: [^,]+, suffix: nil)"#,
             options: [.dotMatchesLineSeparators])
         var offenders: [String] = []
-        let files = FileManager.default.enumerator(at: Self.root, includingPropertiesForKeys: nil)
-        while let url = files?.nextObject() as? URL {
-            guard url.pathExtension == "swift" else { continue }
-            let text = Self.dropComments(try String(contentsOf: url, encoding: .utf8))
-            let name = url.lastPathComponent
+        for file in try AppSources.swiftFiles() {
+            let text = AppSources.droppingCommentLines(file.text)
+            let name = file.name
             if text.contains("placeholderSymbol: \"person") { offenders.append("\(name): 人の印を個別に渡している") }
             if text.contains("Image(systemName: \"person.crop.circle.fill\")") { offenders.append("\(name): 丸の人の印") }
             let range = NSRange(text.startIndex..., in: text)
@@ -214,7 +193,7 @@ final class DesignAudit1113Tests: XCTestCase {
         for path in ["Features/Profile/UserProfileView.swift", "Features/Profile/MyPageView.swift",
                      "Features/Notifications/NotificationsView.swift", "Features/Profile/FollowListView.swift",
                      "Features/Messages/DMParts.swift", "Features/PhotoDetail/PhotoDetailView.swift"] {
-            XCTAssertTrue(try source(path).contains("FaceImage("), "\(path) の顔が FaceImage でない")
+            XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/" + path).contains("FaceImage("), "\(path) の顔が FaceImage でない")
         }
     }
 }

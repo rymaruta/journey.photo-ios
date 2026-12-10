@@ -13,14 +13,10 @@ import XCTest
 /// 画面は Linux で描けないので、`L("…")` の日本語を書いてあるもので見る（`NoDiscardWordingTests` と同じ形）
 final class PlaceTermWordingTests: XCTestCase {
 
-    private var sourcesRoot: URL {
-        URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("Sources/JourneyPhoto")
-    }
-
     /// `L("日本語"` の日本語の部分だけを、ファイル:行 と一緒に返す
-    private func japaneseStrings(in file: URL) throws -> [(at: String, text: String)] {
-        Self.japaneseStrings(name: file.lastPathComponent, text: try String(contentsOf: file, encoding: .utf8))
+    private func japaneseStrings(in path: String) throws -> [(at: String, text: String)] {
+        Self.japaneseStrings(name: URL(fileURLWithPath: path).lastPathComponent,
+                             text: try AppSources.text("Sources/JourneyPhoto/" + path))
     }
 
     private static func japaneseStrings(name: String, text: String) -> [(at: String, text: String)] {
@@ -80,7 +76,7 @@ final class PlaceTermWordingTests: XCTestCase {
 
     /// 写真から導く撮影地の頁（`SpotDetailView`）は「撮影地」と呼ぶ。公式の撮影スポットと混ぜない
     func testDerivedPlacePageSaysSatsueichi() throws {
-        let derived = try japaneseStrings(in: sourcesRoot.appendingPathComponent("Features/Spots/SpotDetailView.swift"))
+        let derived = try japaneseStrings(in: "Features/Spots/SpotDetailView.swift")
         XCTAssertFalse(derived.isEmpty)
         XCTAssertEqual(derived.filter { $0.text.contains("スポット") }.map(\.at), [],
                        "撮影地の頁が「スポット」と名乗っている")
@@ -90,7 +86,7 @@ final class PlaceTermWordingTests: XCTestCase {
 
     /// 公式の撮影スポットの頁（`OfficialSpotView`）は「撮影スポット」と呼ぶ
     func testOfficialSpotPageSaysSatsueiSpot() throws {
-        let official = try japaneseStrings(in: sourcesRoot.appendingPathComponent("Features/Spots/OfficialSpotView.swift"))
+        let official = try japaneseStrings(in: "Features/Spots/OfficialSpotView.swift")
         for text in ["この観光スポットの魅力", "この観光スポットの写真を投稿", "近くの観光スポット"] {
             XCTAssertTrue(official.contains { $0.text == text }, "公式の頁に「\(text)」が無い")
         }
@@ -102,7 +98,7 @@ final class PlaceTermWordingTests: XCTestCase {
     /// 地図の札・光の知らせ・クイズから公式の頁へ行くボタンは「撮影スポットを見る」。
     /// 写真の撮影地の頁へ行くボタンは「撮影地を見る」
     func testOpenButtonsNameTheirDestination() throws {
-        let map = try japaneseStrings(in: sourcesRoot.appendingPathComponent("Features/Map/PhotoMapView.swift"))
+        let map = try japaneseStrings(in: "Features/Map/PhotoMapView.swift")
         XCTAssertTrue(map.contains { $0.text == "観光スポットを見る" })
         XCTAssertTrue(map.contains { $0.text == "撮影地を見る" })
         let bare = try allJapaneseStrings().filter { $0.text == "スポットを見る" }.map(\.at)
@@ -114,14 +110,14 @@ final class PlaceTermWordingTests: XCTestCase {
     func testLongSpotButtonsFitOnOneLine() throws {
         // 2026-11-16（使い勝手の見直し A7）: 地図の札は「行きたい | 経路 | 観光スポットを見る」の3つに替え、顔は 13pt の
         // `cardActionFace`（1行・0.93 まで＝12pt）。字の幅を取る札にした（`fitsText`）
-        let map = try String(contentsOf: sourcesRoot.appendingPathComponent("Features/Map/PhotoMapView.swift"), encoding: .utf8)
+        let map = try AppSources.text("Sources/JourneyPhoto/Features/Map/PhotoMapView.swift")
         XCTAssertTrue(map.contains(#"cardActionFace(L("観光スポットを見る", "See photo spot"), systemImage: nil, fitsText: true)"#))
         let faceStart = try XCTUnwrap(map.range(of: "private func cardActionFace(")).lowerBound
         let face = String(map[faceStart...].prefix(1400))
         XCTAssertTrue(face.contains(".lineLimit(1)") && face.contains(".minimumScaleFactor(0.93)")
                       && face.contains(".font(.footnote.weight(.semibold))"), "地図の札の「観光スポットを見る」が折り返すか 12pt より小さく縮む")
         for path in ["Features/Gallery/DailyQuizView.swift"] {
-            let text = try String(contentsOf: sourcesRoot.appendingPathComponent(path), encoding: .utf8)
+            let text = try AppSources.text("Sources/JourneyPhoto/" + path)
             guard let start = text.range(of: #"L("観光スポットを見る""#) else {
                 XCTFail("\(path) に「観光スポットを見る」が無い"); continue
             }

@@ -74,9 +74,7 @@ final class ProPurchaseTests: XCTestCase {
 
     /// 🔴 StoreKit の設定ファイルの商品名がアプリの求める名前と同じ（本番と staging の両方）
     func testStoreKitConfigurationHasProducts() throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let data = try Data(contentsOf: root.appendingPathComponent("Config/JourneyPhotoPro.storekit"))
+        let data = try AppSources.data("Config/JourneyPhotoPro.storekit")
         let json = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
         let groups = try XCTUnwrap(json["subscriptionGroups"] as? [[String: Any]])
         var ids: Set<String> = []
@@ -151,7 +149,7 @@ final class ProPurchaseTests: XCTestCase {
 
     /// 送る口・設定の行の両方が、ほかの人の取引を見分けている（Linux の模型では取引を作れないので文で確かめる）
     func testStoreServiceChecksOwnerBeforeSending() throws {
-        let src = try source("Sources/JourneyPhoto/Core/Store/StoreService.swift")
+        let src = try AppSources.text("Sources/JourneyPhoto/Core/Store/StoreService.swift")
         let send = try XCTUnwrap(src.range(of: "private func send("))
         let body = String(src[send.lowerBound...])
         let check = try XCTUnwrap(body.range(of: "belongsToSomeoneElse"))
@@ -164,7 +162,7 @@ final class ProPurchaseTests: XCTestCase {
 
     /// 🔴 主ボタンを2度押しても2度目が入り込まない: 商品を読み直す**前に**「買っている最中」にする
     func testPurchaseMarksBusyBeforeLoadingProducts() throws {
-        let src = try source("Sources/JourneyPhoto/Core/Store/StoreService.swift")
+        let src = try AppSources.text("Sources/JourneyPhoto/Core/Store/StoreService.swift")
         let start = try XCTUnwrap(src.range(of: "func purchase(_ plan: ProPlan)"))
         let body = String(src[start.lowerBound...])
         let busy = try XCTUnwrap(body.range(of: "isPurchasing = true"))
@@ -209,7 +207,7 @@ final class ProPurchaseTests: XCTestCase {
     /// 🔴 **裏から戻るたびに、渡し損ねた購入を送り直す**（案内の「アプリを開いたときに自動でやり直します」）。
     /// ログインした時と起動し直した時だけだった頃は、閉じずに戻しても Pro にならなかった
     func testRedeliversUnfinishedWhenReturningToForeground() throws {
-        let src = try source("Sources/JourneyPhoto/App/JourneyPhotoApp.swift")
+        let src = try AppSources.text("Sources/JourneyPhoto/App/JourneyPhotoApp.swift")
         let start = try XCTUnwrap(src.range(of: ".onChange(of: scenePhase)"))
         let end = try XCTUnwrap(src.range(of: ".task(id: auth.state)", range: start.upperBound..<src.endIndex))
         XCTAssertTrue(src[start.upperBound..<end.lowerBound].contains("store.deliverUnfinished()"))
@@ -282,10 +280,10 @@ final class ProPurchaseTests: XCTestCase {
 
     /// 購入・復元・案内が「別のアカウント」を、回し続けず・Pro にせず・ふつうの字で出す（Linux では描けないので文で）
     func testOtherAccountIsShownAsPlainNote() throws {
-        let store = try source("Sources/JourneyPhoto/Core/Store/StoreService.swift")
+        let store = try AppSources.text("Sources/JourneyPhoto/Core/Store/StoreService.swift")
         XCTAssertTrue(store.contains("if let refusal = delivery.refusal { return .refused(refusal) }"), "購入: 反映待ちと言わない")
         XCTAssertTrue(store.contains("if let refusal { return .refused(refusal) }"), "復元")
-        let paywall = try source("Sources/JourneyPhoto/Features/Pro/PaywallView.swift")
+        let paywall = try AppSources.text("Sources/JourneyPhoto/Features/Pro/PaywallView.swift")
         XCTAssertEqual(paywall.components(separatedBy: "show(PurchaseDelivery.message(for: refusal), error: false)").count - 1, 2,
                        "購入と復元の両方で、赤ではない字で出す")
     }
@@ -298,7 +296,7 @@ final class ProPurchaseTests: XCTestCase {
         XCTAssertFalse(StoreTransactionFilter.counts(productID: id, isFamilyShared: true, prefix: prefix), "ファミリー共有は送らない")
         XCTAssertFalse(StoreTransactionFilter.counts(productID: "com.example.other", isFamilyShared: false, prefix: prefix))
         // 届いた取引をさばく口がこの見分けを通る
-        let src = (try? source("Sources/JourneyPhoto/Core/Store/StoreService.swift")) ?? ""
+        let src = (try? AppSources.text("Sources/JourneyPhoto/Core/Store/StoreService.swift")) ?? ""
         let handle = src.range(of: "private func handle(")
         XCTAssertNotNil(handle)
         if let handle {
@@ -308,19 +306,13 @@ final class ProPurchaseTests: XCTestCase {
 
     /// 🔴 **復元（`Transaction.currentEntitlements`）と設定の行でも、ファミリー共有を数えない**
     func testFamilySharedEntitlementIsIgnoredOnRestore() throws {
-        let src = try source("Sources/JourneyPhoto/Core/Store/StoreService.swift")
+        let src = try AppSources.text("Sources/JourneyPhoto/Core/Store/StoreService.swift")
         let restore = try XCTUnwrap(src.range(of: "for await result in StoreKit.Transaction.currentEntitlements"))
         XCTAssertTrue(src[restore.lowerBound...].prefix(700).contains("isOurs(transaction)"))
         XCTAssertTrue(src.contains("StoreTransactionFilter.counts(transaction, prefix: prefix) else { continue }"), "設定の行")
         XCTAssertTrue(src.contains("isFamilyShared: transaction.ownershipType == .familyShared"), "本物の取引の持ち方で見る")
         XCTAssertFalse(PurchaseDelivery.countsAsOwnPurchase(isFamilyShared: true))
         XCTAssertTrue(PurchaseDelivery.countsAsOwnPurchase(isFamilyShared: false))
-    }
-
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
     }
 
     /// 送る形はサーバーの名前（`signedTransaction`）
@@ -364,7 +356,7 @@ final class ProPurchaseTests: XCTestCase {
         XCTAssertEqual(ProStatusText.settingsAction(isPro: false), .paywall)
         XCTAssertEqual(ProStatusText.settingsDetail(isPro: nil, state: nil, monthlyPrice: "$4.99"), "App Store で管理")
         // 設定の節がこの見分けを通る（読めていないのを「Pro でない」に倒さない）
-        let section = (try? source("Sources/JourneyPhoto/Features/Pro/ProSettingsSection.swift")) ?? ""
+        let section = (try? AppSources.text("Sources/JourneyPhoto/Features/Pro/ProSettingsSection.swift")) ?? ""
         XCTAssertTrue(section.contains("ProStatusText.settingsAction(isPro: knownPro)"))
         XCTAssertTrue(section.contains("settingsDetail(isPro: knownPro"))
     }
@@ -434,11 +426,11 @@ final class ProPurchaseTests: XCTestCase {
     /// 出し分けは `PreviewSession.paywallKey` の1か所（綴りを2か所に持たない）。設定の Pro の行の行き先は変えない
     func testPreviewPaywallIsWiredOnlyThroughPreviewSession() throws {
         XCTAssertEqual(PreviewSession.paywallKey, "JPPreviewPaywall")
-        let session = try source("Sources/JourneyPhoto/Core/Auth/PreviewSession.swift")
+        let session = try AppSources.text("Sources/JourneyPhoto/Core/Auth/PreviewSession.swift")
         XCTAssertTrue(session.contains("static var opensPaywall: Bool {\n        #if DEBUG"), "Debug のみ")
-        let myPage = try source("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
+        let myPage = try AppSources.text("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
         XCTAssertTrue(myPage.contains("guard PreviewSession.opensPaywall, !previewPaywallShown else { return }"), "1度だけ")
-        let settings = try source("Sources/JourneyPhoto/Features/Pro/ProSettingsSection.swift")
+        let settings = try AppSources.text("Sources/JourneyPhoto/Features/Pro/ProSettingsSection.swift")
         XCTAssertFalse(settings.contains("opensPaywall"), "設定の行の行き先（settingsAction）は変えない")
     }
 
@@ -464,7 +456,7 @@ final class ProPurchaseTests: XCTestCase {
     /// 退会の画面がこの見分けを通り、管理は設定の Pro の行と同じ OS のシート（写しを作らない）。
     /// 設定はプロフィールを渡す（渡さないと、Pro でない人にも毎回出る）
     func testDeleteAccountViewWiresSubscriptionNotice() throws {
-        let view = try source("Sources/JourneyPhoto/Features/Settings/DeleteAccountView.swift")
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Settings/DeleteAccountView.swift")
         XCTAssertTrue(view.contains("if ProStatusText.showsDeleteAccountSubscriptionNotice(isPro: profile?.isPro, appStore: store.subscription) {"))
         // App Store 側は設定と同じ読み方（`refreshSubscription`）で読む
         XCTAssertTrue(view.contains("await store.loadProducts()\n            await store.refreshSubscription()"))
@@ -479,7 +471,7 @@ final class ProPurchaseTests: XCTestCase {
             .components(separatedBy: "/// 消えるものの1行").first ?? ""
         XCTAssertFalse(notice.isEmpty)
         XCTAssertFalse(notice.contains("danger"), "定期購入の知らせは赤にしない（警告は白＋アイコン）")
-        let settings = try source("Sources/JourneyPhoto/Features/Settings/SettingsView.swift")
+        let settings = try AppSources.text("Sources/JourneyPhoto/Features/Settings/SettingsView.swift")
         XCTAssertTrue(settings.contains("DeleteAccountView(profile: myProfile)"))
     }
 }
@@ -641,8 +633,6 @@ final class ProBadgeTests: XCTestCase {
 
     /// 🔴 **引く絵がすべて絵の入れ物に在る**（無いと実機で黙って空になる）
     func testEveryProImageExists() {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         var names: Set<String> = ["supporter-card-front", "supporter-card-back"]
         for key in ["supporter", "proSpring2027", "proSummer2027", "proAutumn2026", "proWinter2026"] {
             names.insert(BadgeCatalog.largeImage(key, tier: 1))
@@ -651,7 +641,7 @@ final class ProBadgeTests: XCTestCase {
         for item in ProChapters.lockedItems(owned: BadgeSet(), now: Date()) { names.insert(item.image) }
         names.insert(BadgeCatalog.Metal.brass.reverseImage)
         names.insert(BadgeCatalog.Metal.brass.edgeImage)
-        let assets = root.appendingPathComponent("Sources/JourneyPhoto/Assets.xcassets")
+        let assets = AppSources.repoRoot.appendingPathComponent("Sources/JourneyPhoto/Assets.xcassets")
         let found = Set((FileManager.default.enumerator(atPath: assets.path)?.allObjects as? [String] ?? [])
             .filter { $0.hasSuffix(".imageset") }
             .map { ($0 as NSString).lastPathComponent.replacingOccurrences(of: ".imageset", with: "") })

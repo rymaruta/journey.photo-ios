@@ -52,7 +52,7 @@ final class SheetSwipeGuardTests: XCTestCase {
         let swipes: [String: SheetSwipe] = ["upload": .ask, "sending": .hold]
         XCTAssertNil(SheetSwipe.responder(in: order.map { swipes[$0]! }))
         // 中継ぎは並びをこの決まりで作る
-        let guardFile = try source("Features/Common/SheetSwipeGuard.swift")
+        let guardFile = try AppSources.code("Sources/JourneyPhoto/Features/Common/SheetSwipeGuard.swift")
         let add = slice(guardFile, from: "func add(_ coordinator: SheetSwipeHost.Coordinator) {", to: "func remove(")
         XCTAssertTrue(add.contains("SheetSwipe.joined(ObjectIdentifier(coordinator)"), "中継ぎが並びの決まりを通っていない")
         XCTAssertFalse(add.contains("members.append("), "描き直しのたびに最後へ付け直している")
@@ -61,16 +61,14 @@ final class SheetSwipeGuardTests: XCTestCase {
     /// 🔴 **払って閉じるのを止めるのは必ず `sheetSwipeGuard` を通す**（直に `interactiveDismissDisabled` を書くと、
     /// 払っても跳ね返るだけで何も言わない画面に戻る）
     func testNoScreenBlocksSwipeDirectly() throws {
-        let root = sourcesRoot()
-        let files = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil)?
-            .compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" } ?? []
+        let files = try AppSources.swiftFiles()
         XCTAssertGreaterThan(files.count, 100)
         var direct: [String] = []
         var guarded = 0
         for file in files {
-            let text = code(try String(contentsOf: file, encoding: .utf8))
-            if file.lastPathComponent == "SheetSwipeGuard.swift" { continue }
-            if text.contains(".interactiveDismissDisabled(") { direct.append(file.lastPathComponent) }
+            let text = AppSources.droppingCommentLines(file.text)
+            if file.name == "SheetSwipeGuard.swift" { continue }
+            if text.contains(".interactiveDismissDisabled(") { direct.append(file.name) }
             guarded += text.components(separatedBy: ".sheetSwipeGuard(").count - 1
         }
         XCTAssertEqual(direct, [], "払って閉じるのを直に止めている")
@@ -82,7 +80,7 @@ final class SheetSwipeGuardTests: XCTestCase {
 
     /// どの画面が確かめを出すか: 書きかけの確かめを持つ画面は、払ったときに **✕・戻ると同じ手** を渡す
     func testDraftScreensPassTheirCloseAction() throws {
-        let upload = try source("Features/Upload/UploadView.swift")
+        let upload = try AppSources.code("Sources/JourneyPhoto/Features/Upload/UploadView.swift")
         XCTAssertTrue(upload.contains(".sheetSwipeGuard(SheetSwipe.from(leave)) { attemptClose() }"),
                       "投稿画面を払っても閉じる確認が出ない")
         // 左上の「キャンセル」も同じ手
@@ -92,7 +90,7 @@ final class SheetSwipeGuardTests: XCTestCase {
         XCTAssertTrue(attempt.contains("case .confirm:\n            confirmDiscard = true"), "書きかけで閉じる確認を出さない")
         XCTAssertTrue(attempt.contains("model.closeWithoutDraft()"), "書きかけが無いのに片づけずに閉じる")
 
-        let guards = try source("Features/Common/UnsavedLeaveGuard.swift")
+        let guards = try AppSources.code("Sources/JourneyPhoto/Features/Common/UnsavedLeaveGuard.swift")
         XCTAssertEqual(guards.components(separatedBy: ".sheetSwipeGuard(SheetSwipe.from(leave)) {\n                if leave == .confirm { isPresented.wrappedValue = true }").count - 1, 2,
                        "戻る・✕ の確かめ（`unsavedLeaveGuard`・`unsavedCloseGuard`）が払ったときに確かめを出さない")
         // ✕ の確かめを使う画面（ストーリー作成・写真の編集・ハイライト）・戻るの確かめ（親しい友達・旅行プラン・プロフィール）
@@ -102,20 +100,20 @@ final class SheetSwipeGuardTests: XCTestCase {
                              ("Features/Social/CloseFriendsView.swift", ".unsavedLeaveGuard("),
                              ("Features/Trips/TripPlanDetailView.swift", ".unsavedLeaveGuard("),
                              ("Features/Profile/ProfileEditView.swift", ".unsavedLeaveGuard(")] {
-            XCTAssertTrue(try source(file).contains(call), "\(file) が共通の確かめを使っていない")
+            XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/" + file).contains(call), "\(file) が共通の確かめを使っていない")
         }
     }
 
     /// 払ったときに出す確かめの言葉は ✕ と同じ（「捨てる」を使わない・何が起きるかで言う）
     func testSwipeDialogWording() throws {
-        let upload = try source("Features/Upload/UploadView.swift")
+        let upload = try AppSources.code("Sources/JourneyPhoto/Features/Upload/UploadView.swift")
         let dialog = slice(upload, from: ".confirmationDialog(closeTitle, isPresented: $confirmDiscard", to: "} message: {")
         for word in ["L(\"下書きに保存\", \"Save draft\")", "L(\"投稿をやめる\", \"Stop posting\")",
                      "DraftsText.update", "L(\"書き続ける\", \"Keep editing\")"] {
             XCTAssertTrue(dialog.contains(word), "閉じる確認に「\(word)」が無い")
         }
         XCTAssertFalse(dialog.contains("捨て"))
-        let guards = try source("Features/Common/UnsavedLeaveGuard.swift")
+        let guards = try AppSources.code("Sources/JourneyPhoto/Features/Common/UnsavedLeaveGuard.swift")
         XCTAssertTrue(guards.contains("L(\"保存せずに戻る\", \"Go back without saving\")"))
         XCTAssertFalse(guards.contains("L(\"捨て"))
     }
@@ -141,7 +139,7 @@ final class SheetSwipeGuardTests: XCTestCase {
 
     /// 「投稿する」は下の帯の白の主ボタン1つ。右上には置かない（板の投稿画面は上のバーの右を空ける）
     func testSubmitIsTheBottomPrimaryButton() throws {
-        let upload = try source("Features/Upload/UploadView.swift")
+        let upload = try AppSources.code("Sources/JourneyPhoto/Features/Upload/UploadView.swift")
         XCTAssertTrue(upload.contains(".safeAreaInset(edge: .bottom, spacing: 0) { submitBar }"), "下の帯に主ボタンが無い")
         XCTAssertFalse(upload.contains("ToolbarItem(placement: .confirmationAction)"), "右上に「投稿する」が残っている")
         XCTAssertFalse(upload.contains("submitButton"), "右上の「投稿する」の部品が残っている")
@@ -158,23 +156,6 @@ final class SheetSwipeGuardTests: XCTestCase {
     }
 
     // MARK: - 手伝い
-
-    private func sourcesRoot() -> URL {
-        URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/JourneyPhoto")
-    }
-
-    /// 注記の行を除いた中身
-    private func code(_ text: String) -> String {
-        text.components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            .joined(separator: "\n")
-    }
-
-    private func source(_ path: String) throws -> String {
-        code(try String(contentsOf: sourcesRoot().appendingPathComponent(path), encoding: .utf8))
-    }
 
     private func slice(_ text: String, from start: String, to end: String) -> String {
         guard let head = text.range(of: start) else { return "" }

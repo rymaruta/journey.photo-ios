@@ -74,9 +74,7 @@ final class FaceImageMemoryTests: XCTestCase {
 
     /// 🔴 顔を保存したところで、前の顔を捨てる（コメントでない行で、印を替える前に呼ぶ）
     func testProfileEditForgetsTheFaceBeforeBumping() throws {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let text = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Features/Profile/ProfileEditView.swift"),
-                              encoding: .utf8)
+        let text = try AppSources.text("Sources/JourneyPhoto/Features/Profile/ProfileEditView.swift")
         let lines = text.components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.hasPrefix("//") }
         let forget = lines.firstIndex { $0.contains("if kind == .avatar { FaceImage.forget(userId: uid, oldToken: ProfileImageVersions.shared.token(for: uid)) }") }
         let bump = lines.firstIndex { $0.hasPrefix("ProfileImageVersions.shared.bump(uid)") }

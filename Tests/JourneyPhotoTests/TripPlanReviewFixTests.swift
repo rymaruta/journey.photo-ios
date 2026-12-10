@@ -111,9 +111,7 @@ final class TripPlanReviewFixTests: XCTestCase {
     // MARK: - D. 裏に回るとき
 
     func testDetailSendsWhenGoingToBackground() async throws {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let detail = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Features/Trips/TripPlanDetailView.swift"),
-                                encoding: .utf8)
+        let detail = try AppSources.text("Sources/JourneyPhoto/Features/Trips/TripPlanDetailView.swift")
         XCTAssertTrue(detail.contains(".onChange(of: scenePhase) { _, phase in"))
         XCTAssertTrue(detail.contains("guard TripAutosave.sendsOnScenePhase(phase), isDirty, !discarding, problem == nil else { return }"))
         XCTAssertTrue(detail.contains("_ = await flush(force: true)"))

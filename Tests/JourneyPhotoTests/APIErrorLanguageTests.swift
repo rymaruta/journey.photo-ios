@@ -91,15 +91,9 @@ final class APIErrorLanguageTests: XCTestCase {
     /// 日本語の固定文をそのまま `APIError.server` の本文に入れない（英語の画面に出る）。
     /// `L("日本語", "English")` で作る（`ProfileService.uploadProfileImage` がそうなっていなかった）
     func testNoFixedJapaneseServerMessagesInSources() throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/JourneyPhoto")
-        guard let files = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil) else {
-            return XCTFail("Sources を読めない")
-        }
         var offenders: [String] = []
-        for case let url as URL in files where url.pathExtension == "swift" {
-            let text = try String(contentsOf: url, encoding: .utf8)
+        for file in try AppSources.swiftFiles() {
+            let text = file.text
             // `message: "…"`（`L(` を通さない文字の本文）で、日本語を含むもの
             for line in text.components(separatedBy: "\n") {
                 let trimmed = line.trimmingCharacters(in: .whitespaces)
@@ -107,7 +101,7 @@ final class APIErrorLanguageTests: XCTestCase {
                 let rest = String(trimmed[range.upperBound...])
                 let literal = rest.split(separator: "\"", maxSplits: 1).first.map(String.init) ?? ""
                 if APIError.containsJapanese(literal) {
-                    offenders.append("\(url.lastPathComponent): \(trimmed)")
+                    offenders.append("\(file.name): \(trimmed)")
                 }
             }
         }

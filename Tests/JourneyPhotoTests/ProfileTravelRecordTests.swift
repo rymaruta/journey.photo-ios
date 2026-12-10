@@ -138,20 +138,14 @@ final class ProfileTravelRecordTests: XCTestCase {
 
     // MARK: - 画面の配線（Linux では描けないので、書いてあることを見る）
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/" + path), encoding: .utf8)
-    }
-
     /// 人のページは公開写真だけの口（`othersSummary`・`othersShelf`）を、ブロックの印つきで通す。
     /// 写真の一覧（`model.photos`）から直に作らない
     func testUserProfileWiresPublicOnlyRecord() throws {
-        let user = try source("Features/Profile/UserProfileView.swift")
+        let user = try AppSources.text("Sources/JourneyPhoto/Features/Profile/UserProfileView.swift")
         // 2026-10-28: 計算は控え（`OthersTravelMemo`）を通す。控えの中は同じ公開写真だけの口
         XCTAssertTrue(user.contains("travelMemo.othersSummary(shownPhotos, blocked: isBlocked)"))
         XCTAssertTrue(user.contains("travelMemo.othersShelf(shownPhotos, blocked: isBlocked)"))
-        let memo = try source("Features/Profile/ProfileTabPager.swift")
+        let memo = try AppSources.text("Sources/JourneyPhoto/Features/Profile/ProfileTabPager.swift")
         XCTAssertTrue(memo.contains("ProfileTravelRecord.othersSummary(photos, blocked: blocked)"))
         XCTAssertTrue(memo.contains("ProfileTravelRecord.othersShelf(photos, blocked: blocked)"))
         // 2026-12-02（札 #794）: 人のページもマイページと同じ旅の記録の札（押すと節の画面）
@@ -170,19 +164,19 @@ final class ProfileTravelRecordTests: XCTestCase {
 
     /// マイページは同じ部品を、自分の写真すべてで使う（見た目と動きは変えない）
     func testMyPageUsesSameSectionWithAllOwnPhotos() throws {
-        let mine = try source("Features/Profile/MyPageView.swift")
+        let mine = try AppSources.text("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
         // 自分の写真すべて（`model.photos`）から。2026-10-28: 控え（`MyPageTabMemo.travelSummary`）を通す
         XCTAssertTrue(mine.contains("tabMemo.travelSummary(model.photos)"))
-        let memo = try source("Features/Profile/ProfileTabPager.swift")
+        let memo = try AppSources.text("Sources/JourneyPhoto/Features/Profile/ProfileTabPager.swift")
         XCTAssertTrue(memo.contains("travel.value(for: photos) { ProfileTravelRecord.Summary(photos: photos) }"))
         // 2026-12-02（札 #794）: マイページは旅の記録の札。節は札を押した先の画面（同じ部品）
         XCTAssertTrue(mine.contains("TravelSummaryCard(summary: summary,"))
-        let card = try source("Features/Profile/TravelSummaryCard.swift")
+        let card = try AppSources.text("Sources/JourneyPhoto/Features/Profile/TravelSummaryCard.swift")
         XCTAssertTrue(card.contains("TravelRecordSection(summary: shown, isMine: isMine)"))
         XCTAssertFalse(mine.contains("othersSummary"), "マイページが公開写真だけに絞られた")
         XCTAssertFalse(mine.contains("TravelRecordView("), "旅の記録の部品の写しを残している")
         // 余白は今までの値（端 16・上 8）を部品が持つ
-        let section = try source("Features/Profile/TravelRecordSection.swift")
+        let section = try AppSources.text("Sources/JourneyPhoto/Features/Profile/TravelRecordSection.swift")
         XCTAssertTrue(section.contains(".padding(.horizontal, ProfileV2.gutter)\n        .padding(.top, JPSpace.xs)"))
     }
 
@@ -199,12 +193,12 @@ final class ProfileTravelRecordTests: XCTestCase {
         XCTAssertTrue(TripBook.canShare(trip), "前提: 公開写真だけの一冊")
         XCTAssertTrue(TripBook.canShare(trip, isMine: true))
         XCTAssertFalse(TripBook.canShare(trip, isMine: false), "他人の写真を名前なしで配れる")
-        let book = try source("Features/Trips/TripBookView.swift")
+        let book = try AppSources.text("Sources/JourneyPhoto/Features/Trips/TripBookView.swift")
         XCTAssertTrue(book.contains("if TripBook.canShare(book, isMine: isMine) {"), "共有の出し分けが自分の一冊かを見ていない")
-        let parts = try source("Features/Profile/TravelRecordSection.swift")
+        let parts = try AppSources.text("Sources/JourneyPhoto/Features/Profile/TravelRecordSection.swift")
         XCTAssertTrue(parts.contains("TripBookView(trip: latest, isPublic: shelf.hasPage, isMine: false)"))
         XCTAssertTrue(parts.contains("TripShelfList(trips: shelf.trips, isPublic: shelf.hasPage, isMine: false)"))
-        let shelf = try source("Features/Trips/TripShelf.swift")
+        let shelf = try AppSources.text("Sources/JourneyPhoto/Features/Trips/TripShelf.swift")
         XCTAssertTrue(shelf.contains("TripBookView(trip: trip, isPublic: isPublic, isMine: isMine)"), "棚から開いた一冊に印が渡らない")
     }
 
@@ -218,7 +212,7 @@ final class ProfileTravelRecordTests: XCTestCase {
         for text in [TripShelfList.explanation(isMine: true), TripShelfList.explanation(isMine: false)] {
             XCTAssertFalse(text.contains("・") || text.contains("·"), text)
         }
-        let shelf = try source("Features/Trips/TripShelf.swift")
+        let shelf = try AppSources.text("Sources/JourneyPhoto/Features/Trips/TripShelf.swift")
         XCTAssertEqual(shelf.components(separatedBy: "Self.explanation(isMine: isMine)").count - 1, 1,
                        "説明の1行は空の状態だけで出す")
         let empty = try XCTUnwrap(shelf.range(of: "if input.isEmpty {"))
@@ -250,7 +244,7 @@ final class ProfileTravelRecordTests: XCTestCase {
         XCTAssertFalse(shelf.hasPage(try photo("other", date: "2026-05-01")), "棚に無い写真")
         XCTAssertTrue(ProfileTravelRecord.othersShelf(photos, blocked: true).trips.isEmpty)
         // 開く入口は棚の答えをそのまま渡す（自前の「全部ある」を書かない）
-        let parts = try source("Features/Profile/TravelRecordSection.swift")
+        let parts = try AppSources.text("Sources/JourneyPhoto/Features/Profile/TravelRecordSection.swift")
         XCTAssertFalse(parts.contains("{ _ in true }"))
         XCTAssertFalse(parts.contains("let isPublic: (Photo) -> Bool"), "入口が個別ページの有無を外から受け取っている")
         XCTAssertEqual(parts.components(separatedBy: "isPublic: shelf.hasPage").count - 1, 2)
@@ -259,7 +253,7 @@ final class ProfileTravelRecordTests: XCTestCase {
     /// 🔴 板 UserProfile の「旅」の形: 小見出し「旅」・札1枚・左に 44pt の表紙・明朝の題・等幅の数字（12pt）。
     /// 題が長ければ題を省き、日数・枚数は切らない。真鍮の本の印と「旅 ·」は無い
     func testTripCardMatchesBoard() throws {
-        let parts = try source("Features/Profile/TravelRecordSection.swift")
+        let parts = try AppSources.text("Sources/JourneyPhoto/Features/Profile/TravelRecordSection.swift")
         let line = String(parts[try XCTUnwrap(parts.range(of: "struct ProfileTripsLine"))!.lowerBound...])
         let card = String(line[try XCTUnwrap(line.range(of: "private func card("))!.lowerBound...])
         XCTAssertFalse(line.contains("book.closed"), "板に無い真鍮の本の印")

@@ -93,9 +93,7 @@ final class UploadDraftTests: XCTestCase {
     /// 自動入力は投稿画面の道（`fillPlaceName`・スポットから開いた回）から `fillAutomatically` を通る。
     /// 直に `location` へ入れると、自動の地名が「人が書き換えた」に見えてピンが消える
     func testAutoFillGoesThroughFillAutomatically() throws {
-        let source = try String(contentsOf: URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/JourneyPhoto/Features/Upload/UploadViewModel.swift"), encoding: .utf8)
+        let source = try AppSources.text("Sources/JourneyPhoto/Features/Upload/UploadViewModel.swift")
         XCTAssertTrue(source.contains("items[index].fillAutomatically(next)"))
         // 送るときは索引を待ってから (c) を見る（`PlaceCoordsRule`）
         // 2026-10-18: 「撮影地の位置を付ける」の値も渡す（`attachesPhotoLocation:`）

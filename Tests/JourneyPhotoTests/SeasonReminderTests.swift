@@ -184,8 +184,7 @@ final class SeasonReminderTests: XCTestCase {
         XCTAssertEqual(SeasonReminder.withArticle("winter"), "a winter")
         XCTAssertEqual(SeasonReminder.withArticle("spring"), "a spring")
         XCTAssertEqual(SeasonReminder.withArticle("summer"), "a summer")
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let source = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Core/Text/SeasonReminder.swift"), encoding: .utf8)
+        let source = try AppSources.text("Sources/JourneyPhoto/Core/Text/SeasonReminder.swift")
         XCTAssertTrue(source.contains("has \\(withArticle(label.lowercased())) guide."), "英語の文が冠詞の関数を通らない")
         XCTAssertFalse(source.contains("has a \\(label"), "冠詞を a に決め打ちしている")
     }
@@ -243,16 +242,14 @@ final class SeasonReminderTests: XCTestCase {
 
     /// 押したときの道（`AppDelegate`）が、開くだけで返していないこと
     func testAppDelegateRoutesTheReminder() throws {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let source = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/App/AppDelegate.swift"), encoding: .utf8)
+        let source = try AppSources.text("Sources/JourneyPhoto/App/AppDelegate.swift")
         XCTAssertTrue(source.contains("SeasonReminder.destination(response.notification.request.content.userInfo)"))
         XCTAssertFalse(source.contains("if kind == SeasonReminder.kind { return }"), "押しても開くだけに戻っている")
     }
 
     /// ホームは頁を積み、引けなければ「行きたい場所」へ。マイページは指された札を開く（冷えた起動も）
     func testScreensTakeTheRequest() throws {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let read = { (path: String) in try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/" + path), encoding: .utf8) }
+        let read = { (path: String) in try AppSources.text("Sources/JourneyPhoto/" + path) }
         let gallery = try read("Features/Gallery/GalleryView.swift")
         XCTAssertTrue(gallery.contains("case .officialSpot(let slug):"))
         XCTAssertTrue(gallery.contains("requestedSpot = RequestedSpot(spot: spot, spots: spots)"))

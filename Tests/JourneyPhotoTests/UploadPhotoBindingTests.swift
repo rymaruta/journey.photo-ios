@@ -60,10 +60,7 @@ final class UploadPhotoBindingTests: XCTestCase {
 
     /// 投稿の画面は欄に番号で引く窓（`ForEach($model.items)`）を渡さない
     func testUploadViewDoesNotBindFieldsByIndex() async throws {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent()
-        let text = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Features/Upload/UploadView.swift"),
-                              encoding: .utf8)
+        let text = try AppSources.text("Sources/JourneyPhoto/Features/Upload/UploadView.swift")
         XCTAssertFalse(text.contains("ForEach($model.items)"),
                        "番号で引く窓に戻すと、題を打ったまま投稿したときに落ちる（札 #616）")
         XCTAssertTrue(text.contains("model.photoBinding(item)"))

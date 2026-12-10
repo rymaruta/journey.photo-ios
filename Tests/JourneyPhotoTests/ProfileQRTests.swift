@@ -102,14 +102,11 @@ final class ProfileQRTests: XCTestCase {
 
     /// カメラの使い道の説明に QR の読み取りを書く（審査 5.1.1・アプリの中で QR を読むため）
     func testCameraUsageMentionsQR() throws {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent()
-        let yml = try String(contentsOf: root.appendingPathComponent("project.yml"), encoding: .utf8)
+        let yml = try AppSources.text("project.yml")
         let line = try XCTUnwrap(yml.components(separatedBy: "\n").first { $0.contains("NSCameraUsageDescription:") })
         XCTAssertTrue(line.contains("プロフィールの QR を読み取る"), line)
         for (lang, word) in [("ja", "プロフィールの QR を読み取る"), ("en", "scan profile QR codes")] {
-            let strings = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Resources/\(lang).lproj/InfoPlist.strings"),
-                                     encoding: .utf8)
+            let strings = try AppSources.text("Sources/JourneyPhoto/Resources/\(lang).lproj/InfoPlist.strings")
             let entry = try XCTUnwrap(strings.components(separatedBy: "\n").first { $0.hasPrefix("\"NSCameraUsageDescription\"") })
             XCTAssertTrue(entry.contains(word), "\(lang): \(entry)")
         }
@@ -124,7 +121,7 @@ final class ProfileQRTests: XCTestCase {
 
     /// アプリが使うのは更新できる合図（2026-11-12 owner 承認・札 #545）
     func testAppUsesTheRenewableSource() throws {
-        let text = try source("Core/Text/ProfileQR.swift")
+        let text = try AppSources.text("Sources/JourneyPhoto/Core/Text/ProfileQR.swift")
         XCTAssertTrue(text.contains("static func current(api: APIClient) -> any ProfileQRSource { ServerProfileQRSource(api: api) }"))
         // Linux の試験では AppConfig を読めないので、家を渡して作る
         XCTAssertTrue(ServerProfileQRSource(api: APIClient(baseURL: base, tokenProvider: StubTokenProvider(token: nil)), base: base).canRenew)
@@ -250,15 +247,9 @@ final class ProfileQRTests: XCTestCase {
 
     // MARK: - 作り
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/" + path), encoding: .utf8)
-    }
-
     /// 入口はマイページの名前のすぐ右（「編集」の左）。押すと1枚の QR の画面（見せる／読み取るを切り替える）
     func testEntryIsNextToTheNameOnMyPage() throws {
-        let page = try source("Features/Profile/MyPageView.swift")
+        let page = try AppSources.text("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
         let row = try XCTUnwrap(page.range(of: "HStack(alignment: .center, spacing: MyPageHeaderLayout.nameEditGap)"))
         let rest = String(page[row.upperBound...].prefix(600))
         let name = try XCTUnwrap(rest.range(of: "nameLine(profile)"))
@@ -269,13 +260,13 @@ final class ProfileQRTests: XCTestCase {
         XCTAssertTrue(page.contains("NavigationStack { ProfileQRView(profile: profile) }"))
         XCTAssertTrue(page.contains(#".accessibilityIdentifier("mypage.qr")"#))
         // 人のページには置かない（QR は本人にだけ見える）
-        let other = try source("Features/Profile/UserProfileView.swift")
+        let other = try AppSources.text("Sources/JourneyPhoto/Features/Profile/UserProfileView.swift")
         XCTAssertFalse(other.contains("ProfileQRView("), "人のページに QR の入口がある")
     }
 
     /// 見せると読み取るは1枚の画面の切り替え。読み取った人は同じ画面の上に開く
     func testOneScreenWithBothModes() throws {
-        let view = try source("Features/Profile/ProfileQRView.swift")
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Profile/ProfileQRView.swift")
         XCTAssertTrue(view.contains("segment(.show, title: ProfileQRText.showTab"))
         XCTAssertTrue(view.contains("segment(.scan, title: ProfileQRText.scanTab"))
         XCTAssertTrue(view.contains("UserProfileView(userId: person.userId)"))
@@ -300,7 +291,7 @@ final class ProfileQRTests: XCTestCase {
 
     /// QR の下に「QR コードを更新」→ 確かめ（キャンセル／更新する）→ 新しい QR と知らせ（資料 第10章）
     func testRenewFlow() throws {
-        let view = try source("Features/Profile/ProfileQRView.swift")
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Profile/ProfileQRView.swift")
         XCTAssertEqual(ProfileQRText.renew, "QR コードを更新")
         XCTAssertEqual(ProfileQRText.renewTitle, "QR コードを更新しますか？")
         XCTAssertEqual(ProfileQRText.renewMessage, "今の QR コードとリンクは使えなくなります")
@@ -325,7 +316,7 @@ final class ProfileQRTests: XCTestCase {
 
     /// 読み取った合図が使えないときは、小窓のすぐ下に danger の字で同じ言葉。圏外は別の言葉
     func testUnusablePassIsShownInDangerUnderTheCamera() throws {
-        let view = try source("Features/Profile/ProfileQRView.swift")
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Profile/ProfileQRView.swift")
         XCTAssertEqual(ProfileQRText.passNotValid, "この QR コードは使えません。相手に新しい QR コードを出してもらってください")
         XCTAssertTrue(view.contains(".foregroundStyle(WebTheme.danger)"))
         // 使えない合図（引けない＝nil）は「使えません」を danger で。引けなかった（投げた）は別の言葉（`ProfileQRScanFlow`）
@@ -419,7 +410,7 @@ final class ProfileQRTests: XCTestCase {
 
     /// 画面: 失敗したときと人の頁を開いたときに読みを空ける（`scanner.release`）。門は読み取りの知らせで使う
     func testScanPaneReleasesTheCode() throws {
-        let view = try source("Features/Profile/ProfileQRView.swift")
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Profile/ProfileQRView.swift")
         let apply = try XCTUnwrap(view.range(of: "private func apply(_ outcome: ProfileQRScanFlow.Outcome, code: String) {"))
         let body = String(view[apply.upperBound...].prefix(900))
         for c in ["case .open(let id):", "case .unusable:", "case .checkFailed:"] {
@@ -433,7 +424,7 @@ final class ProfileQRTests: XCTestCase {
 
     /// 作れなかった理由の見えない字は UI テストのときだけ（VoiceOver に内部の言葉と合図を読ませない）
     func testFailureReasonOnlyInUITests() throws {
-        let view = try source("Features/Profile/ProfileQRView.swift")
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Profile/ProfileQRView.swift")
         let guardRange = try XCTUnwrap(view.range(of: "if ProfileQRDiagnostics.showsFailureReason {"))
         let reason = try XCTUnwrap(view.range(of: #".accessibilityIdentifier("profileQR.failureReason")"#))
         XCTAssertLessThan(guardRange.lowerBound, reason.lowerBound)
@@ -452,7 +443,7 @@ final class ProfileQRTests: XCTestCase {
         XCTAssertTrue(ProfileQRRenewFailure.shouldReload(APIError.server(status: 409, message: "x")))
         XCTAssertFalse(ProfileQRRenewFailure.shouldReload(APIError.server(status: 500, message: "x")))
         XCTAssertFalse(ProfileQRRenewFailure.shouldReload(APIError.unreachable))
-        let view = try source("Features/Profile/ProfileQRView.swift")
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Profile/ProfileQRView.swift")
         XCTAssertTrue(view.contains("if ProfileQRRenewFailure.shouldReload(error) { await refreshCode() }"))
         XCTAssertTrue(view.contains(".onChange(of: scenePhase) { _, phase in"))
         XCTAssertTrue(view.contains("if phase == .active { Task { await refreshCode() } }"))

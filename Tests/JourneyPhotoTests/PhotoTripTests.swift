@@ -37,7 +37,7 @@ final class PhotoTripTests: XCTestCase {
 
         // 画面: 同じ名前なら観光スポットのリンクを撮影地の行の右に寄せ（名前を添えない）、下の行は出さない。
         // 行き先は2つとも残す（撮影地の頁・観光スポットの頁）
-        let view = try source("Sources/JourneyPhoto/Features/PhotoDetail/PhotoDetailView.swift")
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/PhotoDetail/PhotoDetailView.swift")
         XCTAssertTrue(view.contains("if let joined {\n                    spotGuideLink(joined.loaded, joined.spot, nameShown: true)"))
         XCTAssertTrue(view.contains("if let loaded = tripStage.loaded, let spot = loaded.spot, joinedGuide == nil {"),
                       "同じ名前でも観光スポットの行が2行目に残る")
@@ -63,7 +63,7 @@ final class PhotoTripTests: XCTestCase {
         XCTAssertTrue(PhotoTrip.joinsPlaceAndSpot(location: "金閣寺", spotName: "金閣寺", accessibilitySize: false))
         XCTAssertFalse(PhotoTrip.joinsPlaceAndSpot(location: "金閣寺", spotName: "金閣寺", accessibilitySize: true))
         XCTAssertFalse(PhotoTrip.joinsPlaceAndSpot(location: "嵐山", spotName: "渡月橋", accessibilitySize: false))
-        let view = try source("Sources/JourneyPhoto/Features/PhotoDetail/PhotoDetailView.swift")
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/PhotoDetail/PhotoDetailView.swift")
         XCTAssertTrue(view.contains("accessibilitySize: placeTypeSize.isAccessibilitySize) else { return nil }"),
                       "まとめるかの判断に字の大きさが入っていない")
         XCTAssertTrue(view.contains("@Environment(\\.dynamicTypeSize) private var placeTypeSize"))
@@ -75,7 +75,7 @@ final class PhotoTripTests: XCTestCase {
         XCTAssertEqual(PhotoTrip.placeSpokenName("金閣寺", joined: true), L("撮影地: 金閣寺", "Place: 金閣寺"))
         XCTAssertEqual(PhotoTrip.placeSpokenName("金閣寺", joined: false), "金閣寺")
         XCTAssertNotEqual(PhotoTrip.placeSpokenName("金閣寺", joined: true), L("観光スポット: 金閣寺", "Photo spot: 金閣寺"))
-        let view = try source("Sources/JourneyPhoto/Features/PhotoDetail/PhotoDetailView.swift")
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/PhotoDetail/PhotoDetailView.swift")
         XCTAssertTrue(view.contains(".accessibilityLabel(PhotoTrip.placeSpokenName(LocationMatch.display(location), joined: spokenAsPlace))"),
                       "撮影地のリンクに読み上げの名前が無い")
         XCTAssertTrue(view.contains("placeLabel(location, spotSuffix: false, spokenAsPlace: joined != nil)"))
@@ -328,7 +328,7 @@ final class PhotoTripTests: XCTestCase {
                                                           spotId: nil), "座標の決まりの分も残っている")
         XCTAssertFalse(EditPlaceRules.needsIndexBeforeSave(openedLocation: "高屋神社", currentLocation: "",
                                                            pickedCoords: false, photoCoords: nil, spotId: "sp_0123456789ab"))
-        let edit = try source("Sources/JourneyPhoto/Features/Profile/EditPhotoView.swift")
+        let edit = try AppSources.text("Sources/JourneyPhoto/Features/Profile/EditPhotoView.swift")
         XCTAssertTrue(edit.contains("needed: EditPlaceRules.needsIndexBeforeSave(openedLocation: photo.location, currentLocation: location,"),
                       "写真の編集の保存が、紐付けを外すのに要る索引を待っていない")
         XCTAssertTrue(edit.contains("spotId: photo.spotId),"))
@@ -352,14 +352,8 @@ final class PhotoTripTests: XCTestCase {
 
     // MARK: - 画面のつなぎ（画面の部品は Linux で動かせないので、ソースで縛る）
 
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
-    }
-
     func testPhotoDetailIsWiredToTheSpotAndTheTripSection() throws {
-        let view = try source("Sources/JourneyPhoto/Features/PhotoDetail/PhotoDetailView.swift")
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/PhotoDetail/PhotoDetailView.swift")
         // 1. 既存の索引の口で引き、撮影スポットの無い写真は読みに行かない（`spotId`、無ければ自動の結び・#425）
         XCTAssertTrue(view.contains(".task(id: linkedSpotId ?? \"\") { await loadTripSpot() }"))
         XCTAssertTrue(view.contains("await environment.spots.fetchIndexRows()"))
@@ -386,7 +380,7 @@ final class PhotoTripTests: XCTestCase {
         XCTAssertTrue(view.contains("tripSpot.flatMap { PhotoTrip.whenLine(spot: $0, now: Date()) }"),
                       "「いつ」は台帳のスポットのときだけ")
 
-        let section = try source("Sources/JourneyPhoto/Features/PhotoDetail/PhotoTripSection.swift")
+        let section = try AppSources.text("Sources/JourneyPhoto/Features/PhotoDetail/PhotoTripSection.swift")
         XCTAssertTrue(section.contains("let key = destination.wishKey"))
         XCTAssertTrue(section.contains(".toggle(key, store: wishlist, service: environment.savedSpots)"),
                       "行きたいがスポットの頁と同じ仕組み（行きたいの同期）を通らない")
@@ -399,30 +393,30 @@ final class PhotoTripTests: XCTestCase {
     }
 
     func testUploadPlaceFieldWiresThePickedSpot() throws {
-        let field = try source("Sources/JourneyPhoto/Features/Upload/PlaceSearchField.swift")
+        let field = try AppSources.text("Sources/JourneyPhoto/Features/Upload/PlaceSearchField.swift")
         let pick = try XCTUnwrap(field.range(of: "pickedSpot?.wrappedValue = UploadSpotTarget(spot)"))
         let set = try XCTUnwrap(field.range(of: "location = spot.name"))
         XCTAssertLessThan(pick.lowerBound, set.lowerBound, "紐付けを location より後に入れると、書き換えと読まれて外れる")
         XCTAssertTrue(field.contains("!UploadSpotTarget.keepsPicked(pickedSpot.wrappedValue, typed: value)"))
-        let upload = try source("Sources/JourneyPhoto/Features/Upload/UploadView.swift")
+        let upload = try AppSources.text("Sources/JourneyPhoto/Features/Upload/UploadView.swift")
         XCTAssertTrue(upload.contains("pickedSpot: photo.pickedSpot, boxed: true,"))
-        let model = try source("Sources/JourneyPhoto/Features/Upload/UploadViewModel.swift")
+        let model = try AppSources.text("Sources/JourneyPhoto/Features/Upload/UploadViewModel.swift")
         XCTAssertTrue(model.contains("draft.spotId = UploadSpotTarget.spotIdToSend(screen: spot, for: item)"))
         // 写真の編集は撮影スポットの候補を出さない（座標の食い違い・`PlaceSearchField.offersSpots` の注記）
-        let edit = try source("Sources/JourneyPhoto/Features/Profile/EditPhotoView.swift")
+        let edit = try AppSources.text("Sources/JourneyPhoto/Features/Profile/EditPhotoView.swift")
         XCTAssertTrue(edit.contains("PlaceSearchField(location: $location, coords: $pickedCoords, boxed: true)"))
         XCTAssertFalse(edit.contains("offersSpots: true"))
     }
 
     func testComposeGuideFromASpotCanPost() throws {
-        let spot = try source("Sources/JourneyPhoto/Features/Spots/OfficialSpotView.swift")
+        let spot = try AppSources.text("Sources/JourneyPhoto/Features/Spots/OfficialSpotView.swift")
         XCTAssertTrue(spot.contains("onPost: { capture in pendingCapture = capture },"))
         XCTAssertTrue(spot.contains("onDismiss: { if SpotComposePost.opensUpload(pendingCapture) { showUpload = true } })"))
         // 2026-11-23（札 #710 の案7）: 開いたときに0枚と読めていたかを添える
         XCTAssertTrue(spot.contains("UploadView(spot: UploadSpotTarget(spot).announcing(firstAtOpen),"))
         XCTAssertTrue(spot.contains("onPosted: { count in"))
         XCTAssertTrue(spot.contains("}, initialCapture: pendingCapture,"), "撮った1枚がスポットの投稿に入らない")
-        let guide = try source("Sources/JourneyPhoto/Features/Spots/ComposeGuideView.swift")
+        let guide = try AppSources.text("Sources/JourneyPhoto/Features/Spots/ComposeGuideView.swift")
         // 2026-10-14: v2 で下の並びを3つ割りにした（`StoryV2DesignTests.testComposeGuideControls`）。
         // 作例ありの回は、左の枠にサムネと「投稿」がこの順に並ぶ
         let branch = try XCTUnwrap(guide.range(of: "} else if onPost != nil {\n                        // 撮影スポットの作例から開いたとき"),
