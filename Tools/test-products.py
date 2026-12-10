@@ -183,6 +183,33 @@ def intact(tarball):
 # 置かれるのを待つときの、問い合わせの間（秒）。job の一覧（組む台が終わったか）は WAIT_JOB_EVERY 回に1回だけ見る
 WAIT_POLL_SECONDS = 15
 WAIT_JOB_EVERY = 4
+# 成果物の一覧を読み損じたとき（GitHub に届かない）の読み直しの回数と間（秒）。待たない呼び方（`fetch`）で使う
+LIST_TRIES = 5
+LIST_RETRY_SECONDS = 15
+
+
+def artifact_ids(found, name):
+    """成果物の一覧（REST の答え）から、名前の合う消えていない成果物の id の並び"""
+    return [a["id"] for a in (found or {}).get("artifacts", []) if a.get("name") == name and not a.get("expired")]
+
+
+def list_artifact(repo, run_id, name, api=None, sleep=None, tries=None):
+    """成果物 `name` の id の並び。一覧を**読めなかった**（`api` が None）ときは、間をおいて読み直す。
+    2026-12-10 判断（run 2299・run id 48619181393 の単体の台）: 一覧の問い合わせが1回 `TLS handshake timeout` で落ち、
+    読み直さずに「見つかりません」で台を赤にした（ui-plan は 18:41:46 に置かれていて、台は 18:47 に読みに行った）。
+    読めて0件のときは読み直さない（無いものは無い。待つのは `wait_for` の役目）"""
+    import time
+    api = api or (lambda path: github(path, failed="成果物の一覧を読み直します"))
+    sleep = sleep or time.sleep
+    tries = tries or LIST_TRIES
+    for attempt in range(1, tries + 1):
+        found = api(f"repos/{repo}/actions/runs/{run_id}/artifacts?name={name}")
+        if found is not None:
+            return artifact_ids(found, name)
+        if attempt < tries:
+            sleep(LIST_RETRY_SECONDS)
+    print(f"::error::成果物 {name} の一覧を {tries} 回とも読めませんでした（GitHub に届かない）", file=sys.stderr)
+    return []
 
 
 def waiting_api(path):
@@ -199,8 +226,7 @@ def wait_for(repo, run_id, name, job, minutes, api=waiting_api, sleep=None, cloc
     started = clock()
 
     def listed():
-        found = api(f"repos/{repo}/actions/runs/{run_id}/artifacts?name={name}")
-        return [a["id"] for a in (found or {}).get("artifacts", []) if a.get("name") == name and not a.get("expired")]
+        return artifact_ids(api(f"repos/{repo}/actions/runs/{run_id}/artifacts?name={name}"), name)
 
     polls = 0
     while True:
@@ -242,8 +268,7 @@ def fetch(repo, run_id, name, dest, tries=3, wait_job="", wait_minutes=0):
         if not wait_for(repo, run_id, name, wait_job, wait_minutes):
             return 1
     started = time.time()
-    found = github(f"repos/{repo}/actions/runs/{run_id}/artifacts?name={name}")
-    ids = [a["id"] for a in (found or {}).get("artifacts", []) if a.get("name") == name and not a.get("expired")]
+    ids = list_artifact(repo, run_id, name)
     if not ids:
         print(f"::error::成果物 {name} が run {run_id} に見つかりません（消えた・まだ置かれていない）", file=sys.stderr)
         if name == "test-products" and run_id != os.environ.get("GITHUB_RUN_ID"):
