@@ -175,8 +175,8 @@ final class TripBookshelfMotionTests: XCTestCase, TripShelfFixture {
         let state = try XCTUnwrap(body.range(of: "EmptyState(icon: nil, title: L(\"まだ旅はありません\""))
         XCTAssertLessThan(ghost.lowerBound, state.lowerBound, "点線の1冊の棚が文の上に無い")
         XCTAssertTrue(shelf.contains("StrokeStyle(lineWidth: 1, dash: [4, 3])"), "空の1冊が点線でない")
-        XCTAssertEqual(TripShelfList.explanation(isMine: true), L("同じ旅で撮った写真を2枚載せると、旅の記録が一冊できます",
-                                                                  "Post two photos from the same trip to make a travel book"))
+        XCTAssertEqual(TripShelfList.explanation(isMine: true), L("同じ旅で撮った写真を2枚以上載せると、旅の記録が一冊できます",
+                                                                  "Post two or more photos from the same trip to make a travel book"))
     }
 
 

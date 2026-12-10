@@ -204,10 +204,10 @@ final class ProfileTravelRecordTests: XCTestCase {
     }
 
     /// 🔴 旅が無いときの1行（2026-11-23 owner 決定・札 #714）。人の棚は本人の操作（「載せる」）を言わない。
-    /// **旅があるときは出さない**（前は一覧の下にも出していた）
+    /// この1行は空の棚だけ。本のある棚は短い注記（`footnote`・2026-12-10）を下に出す
     func testShelfExplanationIsOnlyForTheEmptyShelf() throws {
-        XCTAssertEqual(TripShelfList.explanation(isMine: true), L("同じ旅で撮った写真を2枚載せると、旅の記録が一冊できます",
-                                                                  "Post two photos from the same trip to make a travel book"))
+        XCTAssertEqual(TripShelfList.explanation(isMine: true), L("同じ旅で撮った写真を2枚以上載せると、旅の記録が一冊できます",
+                                                                  "Post two or more photos from the same trip to make a travel book"))
         XCTAssertEqual(TripShelfList.explanation(isMine: true), TripShelfList.explanation)
         XCTAssertFalse(TripShelfList.explanation(isMine: false).contains(L("載せると", "Post")))
         for text in [TripShelfList.explanation(isMine: true), TripShelfList.explanation(isMine: false)] {
@@ -221,6 +221,17 @@ final class ProfileTravelRecordTests: XCTestCase {
         let shelfView = try XCTUnwrap(shelf.range(of: "TripBookshelfView(books: books, isMine: isMine)"))
         XCTAssertTrue(empty.upperBound < explanation.lowerBound && explanation.upperBound < shelfView.lowerBound,
                       "説明の1行が旅のある棚にも出ている")
+    }
+
+    /// 🔴 本のある自分の棚の下の注記（2026-12-10 owner「2枚以上写真ないとできない旨を、わかりやすく」）。
+    /// 枚数は一冊を作る決まり（`TripBook.minPhotos`）と同じ数を言う。中黒で区切らない
+    func testShelfFootnoteSaysTheMinimumPhotoCount() {
+        XCTAssertEqual(TripBook.minPhotos, 2)
+        XCTAssertTrue(TripShelfList.footnote.contains(L("\(TripBook.minPhotos)枚以上", "\(TripBook.minPhotos) or more")),
+                      TripShelfList.footnote)
+        XCTAssertTrue(TripShelfList.explanation(isMine: true).contains(L("\(TripBook.minPhotos)枚以上", "two or more")))
+        XCTAssertTrue(TripShelfList.explanation(isMine: false).contains(L("\(TripBook.minPhotos)枚以上", "Two or more")))
+        XCTAssertFalse(TripShelfList.footnote.contains("・") || TripShelfList.footnote.contains("·"))
     }
 
     /// 🔴 一冊の写真の個別ページは公開写真にだけ在る（入口が「全部ある」と決めない）

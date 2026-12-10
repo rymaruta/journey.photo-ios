@@ -30,11 +30,19 @@ struct TripShelfList: View {
     /// アプリは近い日に撮った写真を1つの旅にまとめるので「同じ場所」ではなく「同じ旅」。人の棚は本人の操作を言わない
     nonisolated static func explanation(isMine: Bool) -> String {
         guard isMine else {
-            return L("同じ旅で撮った写真が2枚載ると、旅の記録が一冊できます",
-                     "Two photos from the same trip make one travel book")
+            return L("同じ旅で撮った写真が2枚以上載ると、旅の記録が一冊できます",
+                     "Two or more photos from the same trip make one travel book")
         }
-        return L("同じ旅で撮った写真を2枚載せると、旅の記録が一冊できます",
-                 "Post two photos from the same trip to make a travel book")
+        return L("同じ旅で撮った写真を2枚以上載せると、旅の記録が一冊できます",
+                 "Post two or more photos from the same trip to make a travel book")
+    }
+
+    /// 本のある自分の棚の下の1行（2026-12-10 owner「本棚は2枚以上写真ないとできない。その旨の注記を、ユーザがわかりやすいように」）。
+    /// 1枚だけ載せた旅が棚に無い理由を、棚を見たその場で分かるようにする。11-23 の「旅があるときは出さない」を改めた。
+    /// 人の棚では出さない（本人の操作の話なので）。枚数は `TripBook.minPhotos` から
+    nonisolated static var footnote: String {
+        L("同じ旅で撮った写真が\(TripBook.minPhotos)枚以上になると、一冊として棚に並びます",
+          "A trip joins the shelf once it has \(TripBook.minPhotos) or more photos")
     }
 
     /// 一冊の控え（背の県を旅が変わったときだけ引く・`TripBookshelf.BookMemo`）。
@@ -67,12 +75,25 @@ struct TripShelfList: View {
                     .padding(.horizontal, JPSpace.gutter)
             }
         } else {
-            TripBookshelfView(books: books, isMine: isMine) { book in
-                switch book.source {
-                case .posted(let trip):
-                    TripBookView(trip: trip, isPublic: isPublic, isMine: isMine)
-                case .device(let trip):
-                    DeviceTripBookView(trip: trip, name: book.name)
+            VStack(spacing: 0) {
+                TripBookshelfView(books: books, isMine: isMine) { book in
+                    switch book.source {
+                    case .posted(let trip):
+                        TripBookView(trip: trip, isPublic: isPublic, isMine: isMine)
+                    case .device(let trip):
+                        DeviceTripBookView(trip: trip, name: book.name)
+                    }
+                }
+                if isMine {
+                    Text(Self.footnote)
+                        .font(JPFont.caption)
+                        .foregroundStyle(WebTheme.text3)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity)
+                        .padding(.horizontal, JPSpace.gutter)
+                        .padding(.top, JPSpace.m)
+                        .accessibilityIdentifier("trips.footnote")
                 }
             }
         }
