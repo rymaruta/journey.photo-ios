@@ -148,7 +148,7 @@ enum WeeklyTheme: Equatable {
     private static func joins(_ photo: Photo, theme: Theme, range: Range<Date>) -> Bool {
         let key = TagChoices.key(theme.tag)
         guard (photo.tags ?? []).contains(where: { TagChoices.key($0) == key }),
-              let created = photo.createdAt, let date = NotificationGroups.parse(created) else { return false }
+              let created = photo.createdAt, let date = ServerDate.parse(created) else { return false }
         return range.contains(date)
     }
 

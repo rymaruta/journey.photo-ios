@@ -8,7 +8,7 @@ import XCTest
 final class HomeFreshMixTests: XCTestCase {
 
     /// 試験の「今」（2026-11-11 12:00 UTC）
-    private let now = NotificationGroups.parse("2026-11-11T12:00:00.000Z")!
+    private let now = ServerDate.parse("2026-11-11T12:00:00.000Z")!
 
     /// 「おすすめ」の並びに新しい投稿を混ぜたもの（Web の `recommendedOrder` と同じ入力と答え）
     private func mixed(_ photos: [Photo]) -> [String] {

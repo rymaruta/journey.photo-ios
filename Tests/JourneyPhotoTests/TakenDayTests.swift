@@ -80,13 +80,13 @@ final class UnnamedUserTests: XCTestCase {
     func testLabelOmitsTheCurrentYear() throws {
         var utc = Calendar(identifier: .gregorian)
         utc.timeZone = TimeZone(identifier: "UTC")!
-        let now = try XCTUnwrap(NotificationGroups.parse("2026-11-30T12:00:00Z"))
+        let now = try XCTUnwrap(ServerDate.parse("2026-11-30T12:00:00Z"))
         XCTAssertEqual(TakenDay.label(year: 2026, month: 9, day: 12, now: now, calendar: utc, locale: "ja"), "9月12日")
         XCTAssertEqual(TakenDay.label(year: 2026, month: 9, day: 12, now: now, calendar: utc, locale: "en"), "September 12")
         XCTAssertEqual(TakenDay.label(year: 2025, month: 9, day: 12, now: now, calendar: utc, locale: "ja"), "2025年9月12日")
         XCTAssertEqual(TakenDay.label(year: 2025, month: 9, day: 12, now: now, calendar: utc, locale: "en"),
                        "September 12, 2025")
-        let date = try XCTUnwrap(NotificationGroups.parse("2026-01-02T03:04:05.678Z"))
+        let date = try XCTUnwrap(ServerDate.parse("2026-01-02T03:04:05.678Z"))
         XCTAssertEqual(TakenDay.label(date, now: now, calendar: utc, locale: "ja"), "1月2日")
     }
 }

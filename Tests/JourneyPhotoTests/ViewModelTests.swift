@@ -155,7 +155,7 @@ final class ViewModelTests: XCTestCase {
          {"id":"first","src":"https://x/f.jpg","createdAt":"2026-11-11T06:00:00.000Z","userId":"u2"}]
         """))
         await model.load()
-        let now = NotificationGroups.parse("2026-11-11T12:00:00.000Z")!
+        let now = ServerDate.parse("2026-11-11T12:00:00.000Z")!
         XCTAssertEqual(model.firstPostIds(now: now), ["first"], "前提: はじめての投稿が数えられていない")
         XCTAssertEqual(model.firstPostIds(now: now.addingTimeInterval(73 * 3_600)), [],
                        "72 時間を過ぎても控えの古い答えを返した")

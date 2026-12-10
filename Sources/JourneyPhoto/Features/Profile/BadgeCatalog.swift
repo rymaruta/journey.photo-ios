@@ -242,18 +242,17 @@ enum BadgeCatalog {
         return String(format: "%04d.%02d.%02d", y, m, d)
     }
 
+    /// 時刻（`ServerDate`）か、日付だけ（「2026-10-09」・UTC の 0 時）
     private static func parse(_ iso: String) -> Date? {
-        let withFraction = ISO8601DateFormatter()
-        withFraction.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let date = withFraction.date(from: iso) { return date }
-        let plain = ISO8601DateFormatter()
-        plain.formatOptions = [.withInternetDateTime]
-        if let date = plain.date(from: iso) { return date }
-        // 日付だけ（「2026-10-09」）
-        let day = ISO8601DateFormatter()
-        day.formatOptions = [.withFullDate]
-        return day.date(from: iso)
+        ServerDate.parse(iso) ?? dayOnly.withLock { $0.date(from: iso) }
     }
+
+    /// 日付だけの読み手は一度だけ作る（2026-12-10 判断: 前は呼ぶたびに3つ作っていた）
+    private static let dayOnly: Locked<ISO8601DateFormatter> = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withFullDate]
+        return Locked(formatter)
+    }()
 }
 
 /// 名前の横のバッジの大きさ（板 BadgePicker・MyPage）。

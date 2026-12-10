@@ -512,7 +512,7 @@ private struct NotificationRow: View {
                             .font(JPFont.caption)
                             .foregroundStyle(WebTheme.text2)
                     }
-                    if let ago = NotificationText.ago(notification.t) {
+                    if let ago = RelativeTime.ago(notification.t) {
                         Text(ago)
                             .font(JPFont.caption)
                             .foregroundStyle(WebTheme.text3)
@@ -1145,9 +1145,8 @@ final class NotificationsViewModel: ObservableObject {
     #if DEBUG
     /// 画面写真の見本の 3 行（初めてのいいね・コメント・フォロー）。時刻は今から数える
     static func previewFirstReactionPage(now: Date = Date()) -> NotificationService.Page {
-        let formatter = ISO8601DateFormatter()
         func row(_ type: String, _ name: String, _ id: String, hoursAgo: Double, photo: Bool = true) -> AppNotification {
-            let t = formatter.string(from: now.addingTimeInterval(-hoursAgo * 3600))
+            let t = ServerDate.string(now.addingTimeInterval(-hoursAgo * 3600))
             let photoField = photo ? ",\"photoId\":\"p1\"" : ""
             let json = "{\"type\":\"\(type)\",\"t\":\"\(t)\",\"byId\":\"\(id)\",\"byName\":\"\(name)\"\(photoField)}"
             return (try? JSONDecoder.api.decode(AppNotification.self, from: Data(json.utf8)))!

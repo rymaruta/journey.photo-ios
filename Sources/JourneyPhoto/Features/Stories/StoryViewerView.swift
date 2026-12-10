@@ -1320,7 +1320,7 @@ struct StoryViewerView: View {
                             .jpSystemFont(StoryViewerMetrics.smallTextSize, weight: .semibold)
                             .foregroundStyle(.white)
                             .lineLimit(1)
-                        if let ago = StoryPlayback.ago(from: story.createdAt) {
+                        if let ago = RelativeTime.elapsedAgo(story.createdAt) {
                             // v2: 名前と同じ行に、白 75%（写真の上なので白の透過の muted2）
                             Text(ago)
                                 .font(JPFont.caption)
@@ -2456,7 +2456,7 @@ struct StoryViewerView: View {
 
     /// 自分のストーリーの見出しの2行目（「2時間前 · あと 22 時間で消えます」）
     private func ownTimeLine(for story: Story) -> String? {
-        let parts = [StoryPlayback.ago(from: story.createdAt),
+        let parts = [RelativeTime.elapsedAgo(story.createdAt),
                      StoryPlayback.remaining(until: story.expiresAt)].compactMap { $0 }
         return parts.isEmpty ? nil : parts.joined(separator: "\u{2002}")
     }

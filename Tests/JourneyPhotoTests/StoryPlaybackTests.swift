@@ -460,16 +460,16 @@ final class StoryPlaybackTests: XCTestCase {
     func testAgoFormatting() {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         let twoHoursAgo = "2027-01-15T06:00:00.000Z" // 1_800_000_000 は 08:00:00Z
-        XCTAssertEqual(StoryPlayback.ago(from: twoHoursAgo, now: now), L("2時間前", "2h ago"))
-        XCTAssertNil(StoryPlayback.ago(from: "not a date", now: now))
-        XCTAssertNil(StoryPlayback.ago(from: nil, now: now))
-        XCTAssertNil(StoryPlayback.ago(from: "2027-01-15T09:00:00.000Z", now: now), "未来は出さない")
+        XCTAssertEqual(RelativeTime.elapsedAgo(twoHoursAgo, now: now), L("2時間前", "2h ago"))
+        XCTAssertNil(RelativeTime.elapsedAgo("not a date", now: now))
+        XCTAssertNil(RelativeTime.elapsedAgo(nil, now: now))
+        XCTAssertNil(RelativeTime.elapsedAgo("2027-01-15T09:00:00.000Z", now: now), "未来は出さない")
     }
 
     /// 小数秒の無い ISO8601 も読める（片方だけだと時刻が丸ごと消える）。
     func testAgoReadsIsoWithoutFractionalSeconds() {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
-        XCTAssertEqual(StoryPlayback.ago(from: "2027-01-15T07:55:00Z", now: now), L("5分前", "5m ago"))
+        XCTAssertEqual(RelativeTime.elapsedAgo("2027-01-15T07:55:00Z", now: now), L("5分前", "5m ago"))
     }
 
     // MARK: - スワイプ（モック7・最後に残っていた ⛔）

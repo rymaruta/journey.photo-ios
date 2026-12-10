@@ -108,10 +108,9 @@ final class FriendWishTests: XCTestCase {
         XCTAssertTrue(arranged.contains(.friendWish(hit)))
     }
 
-    /// 投稿日を読む読み手は1回だけ作って使い回す（写真ごとに作らない）。小数の秒も読める
-    func testDateFormattersAreShared() {
-        XCTAssertTrue(FriendWish.plainFormatter === FriendWish.plainFormatter)
-        XCTAssertTrue(FriendWish.fractionalFormatter === FriendWish.fractionalFormatter, "使うたびに読み手を作っている")
+    /// 投稿日はアプリで1つの読み手（`ServerDate`・写真ごとに作らない）で読む。小数の秒も読める
+    func testDatesUseTheSharedReader() {
+        XCTAssertEqual(FriendWish.date("2026-11-23T12:00:00.123Z"), ServerDate.parse("2026-11-23T12:00:00.123Z"))
         XCTAssertNotNil(FriendWish.date("2026-11-23T12:00:00Z"))
         XCTAssertNotNil(FriendWish.date("2026-11-23T12:00:00.123Z"))
         XCTAssertNil(FriendWish.date("きのう"))

@@ -259,7 +259,7 @@ struct GroupConversationView: View {
                 LazyVStack(alignment: .leading, spacing: 6) {
                     let rows = GroupRows.build(visible)
                     ForEach(rows) { row in
-                        if row.startsDay, let date = NotificationGroups.parse(row.message.t) {
+                        if row.startsDay, let date = ServerDate.parse(row.message.t) {
                             DMDayDivider(text: DMText.dayLabel(date))
                         }
                         rowView(row).id(row.id)
