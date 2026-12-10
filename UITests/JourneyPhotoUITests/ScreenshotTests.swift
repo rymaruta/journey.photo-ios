@@ -393,7 +393,9 @@ final class ScreenshotTests: JPUITestCase {
         let counter = app.descendants(matching: .any).matching(identifier: "composeGuide.counter").firstMatch
         XCTAssertTrue(counter.waitForExistence(timeout: 5), "撮る画面の上の札（作例の番号）が出ない")
         if counter.exists {
-            XCTAssertTrue(counter.label.contains("作例2枚目") || counter.label.contains("example 2 of"),
+            // 読み上げは「<撮影地>、写真2枚目、全N枚」（`ComposeGuideText.counterAccessibility`）。
+            // 2026-12-10 判断: 呼び名（2026-12-07 に「作例」→「写真」・札 #844）に頼らず、番号だけを見る（run 2299 で古い呼び名のまま落ちた）
+            XCTAssertTrue(counter.label.contains("2枚目、全") || counter.label.contains(" 2 of "),
                           "2枚目の作例から開いていない: \(counter.label)")
         }
         Thread.sleep(forTimeInterval: 3)
