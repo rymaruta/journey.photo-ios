@@ -54,8 +54,9 @@ enum ServerDate {
 final class ParsedDates: @unchecked Sendable {
     static let shared = ParsedDates()
 
-    /// 控える数の上限。DM の会話・ホームの写真・お知らせを合わせても数千に届かない
-    static let limit = 4096
+    /// 控える数の上限。2026-12-10 判断: 読む所が DM の会話・ホームの写真・お知らせに加えて、下書き・ハイライト・
+    /// 旅の一冊の写真・バッジにも広がったので、4096 から倍にした（1件は数十バイトで、8192 件でも 1MB に届かない）
+    static let limit = 8192
 
     private var dates: [String: Date?] = [:]
     private let lock = NSLock()
