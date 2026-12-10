@@ -78,20 +78,63 @@ final class TripBookshelfPhotoTests: XCTestCase, TripShelfFixture {
         }
     }
 
-    /// 壁は灰白（上 #D4D0C9 → 下 #B2ADA5）で、棚板の前の面がいちばん明るい。棚板は上の面 4pt・前の面 11pt
-    func testWallAndPlank() {
-        XCTAssertEqual(TripBookshelf.wallTop, 0xD4D0C9)
-        XCTAssertEqual(TripBookshelf.wallBottom, 0xB2ADA5)
+    /// 🔴 ウォルナットの棚（2026-12-10 owner・案の頁の値）: 枠 9pt（#5A3B27 → #3E2819）、奥の板（#2E1E14 → #21150D）、
+    /// 棚板は上の面 4pt・前の面 12pt。黒い画面の中で、木はどこも写真の背より暗い（いちばん明るい所が写真の背）
+    func testWalnutShelf() {
+        XCTAssertEqual(TripBookshelf.frameWidth, 9)
+        XCTAssertEqual(TripBookshelf.frameColors, [0x5A3B27, 0x3E2819])
+        XCTAssertEqual(TripBookshelf.backTop, 0x2E1E14)
+        XCTAssertEqual(TripBookshelf.backBottom, 0x21150D)
         XCTAssertEqual(TripBookshelf.plankTop, 4)
-        XCTAssertEqual(TripBookshelf.plankFront, 11)
-        XCTAssertGreaterThan(TripBookshelf.brightness(TripBookshelf.wallTop), TripBookshelf.brightness(TripBookshelf.wallBottom))
-        let front = TripBookshelf.brightness(TripBookshelf.plankFrontColors[0])
-        XCTAssertGreaterThan(front, TripBookshelf.brightness(TripBookshelf.wallTop), "壁の方が棚板より明るい（白い壁が浮く）")
-        XCTAssertLessThan(TripBookshelf.brightness(TripBookshelf.wallTop), 0.9, "壁が白すぎる（黒い画面で浮く）")
-        // 壁に落ちる影と接地の影は、光が左上からの向き（右へ・上へ）
+        XCTAssertEqual(TripBookshelf.plankFront, 12)
+        XCTAssertEqual(TripBookshelf.plankTopColors, [0x6E4A30, 0x573925])
+        XCTAssertEqual(TripBookshelf.plankFrontColors, [0x5C3D28, 0x4B311F, 0x352214])
+        let wood = TripBookshelf.frameColors + [TripBookshelf.backTop, TripBookshelf.backBottom]
+            + TripBookshelf.plankTopColors + TripBookshelf.plankFrontColors
+        for color in wood {
+            XCTAssertLessThan(TripBookshelf.brightness(color), 0.35, String(format: "木 #%06X が明るすぎる（写真の背より目立つ）", color))
+        }
+        XCTAssertGreaterThan(TripBookshelf.brightness(TripBookshelf.backTop), TripBookshelf.brightness(TripBookshelf.backBottom))
+        XCTAssertLessThan(TripBookshelf.brightness(TripBookshelf.backTop), TripBookshelf.brightness(TripBookshelf.frameColors[1]),
+                          "奥の板が枠より明るい（奥が手前に見える）")
+        // 画面の端から本までは前と同じ 24pt（段に並ぶ冊数を変えない）
+        XCTAssertEqual(TripBookshelf.wallInset + TripBookshelf.frameWidth + TripBookshelf.rowInset, 24)
+        // 板に落ちる影と接地の影は、光が左上からの向き（右へ・上へ）。暗い板の上でも本が立って見える濃さ
         XCTAssertGreaterThan(TripBookshelf.castX, 0)
         XCTAssertLessThanOrEqual(TripBookshelf.castY, 0)
-        XCTAssertEqual(TripBookshelf.castOpacity, 0.22)
+        XCTAssertEqual(TripBookshelf.castOpacity, 0.45)
+        XCTAssertEqual(TripBookshelf.castColor, 0x000000)
+        XCTAssertEqual(TripBookshelf.footOpacity, 0.7)
+        XCTAssertEqual(TripBookshelf.plankShadow, 0.7)
+        // 空の棚の点線の1冊は、暗い木の上で見える白 30%
+        XCTAssertEqual(TripBookshelf.emptyGhostOpacity, 0.30)
+    }
+
+    /// 🔴 木目は縦横とも絵の一辺でつながる（敷き詰めて継ぎ目が出ない）。明暗は -1〜1 で、暗い筋と明るい筋の両方がある
+    func testWoodGrainTiles() {
+        let tile = TripBookshelf.grainTile
+        XCTAssertEqual(tile.width, 48)
+        XCTAssertEqual(tile.height, 192)
+        var dark = 0, light = 0
+        for y in 0..<tile.height {
+            for x in 0..<tile.width {
+                let v = TripBookshelf.grain(x: x, y: y)
+                XCTAssertTrue((-1...1).contains(v), "木目の明暗が範囲の外（\(x), \(y)）")
+                if v < -0.5 { dark += 1 }
+                if v > 0.3 { light += 1 }
+                XCTAssertEqual(v, TripBookshelf.grain(x: x + tile.width, y: y), accuracy: 0.0001, "横の継ぎ目（\(x), \(y)）")
+                XCTAssertEqual(v, TripBookshelf.grain(x: x, y: y + tile.height), accuracy: 0.0001, "縦の継ぎ目（\(x), \(y)）")
+            }
+        }
+        XCTAssertGreaterThan(dark, 0, "暗い筋（年輪）が無い")
+        XCTAssertGreaterThan(light, 0, "明るい筋が無い")
+        XCTAssertLessThan(Double(dark) / Double(tile.width * tile.height), 0.4, "暗い筋が多すぎる（木が黒く潰れる）")
+        // 列ごとの筋も絵の幅でつながる（右端の列の隣は左端の列）
+        XCTAssertEqual(TripBookshelf.grainStripe(tile.width), TripBookshelf.grainStripe(0))
+        XCTAssertEqual(TripBookshelf.grainStripe(-1), TripBookshelf.grainStripe(tile.width - 1))
+        // 筋は控えめ（木が黒く潰れない・明るい筋で光らない）
+        XCTAssertLessThanOrEqual(TripBookshelf.grainDark, 0.4)
+        XCTAssertLessThanOrEqual(TripBookshelf.grainLight, 0.1)
     }
 
     /// つやは光の筋1本（白 26% まで）と左右の陰、上下の端の反射。溝は端から 4pt、本の頭は 3pt、角の丸み 2pt
@@ -107,30 +150,70 @@ final class TripBookshelfPhotoTests: XCTestCase, TripShelfFixture {
         XCTAssertLessThan(TripBookshelf.grooveInset * 2 + 4, TripBookshelf.spineMinWidth)
     }
 
-    /// 背・壁・棚板・押した印に真鍮を置かない（真鍮は黒地の上だけ・板の決まり）。押した印は墨
+    /// 背・木の棚・押した印に真鍮を置かない（真鍮は黒地の上だけ・板の決まり）。押した印は白（暗い木の上・板の「白＝選択」）
     func testNoBrassOnTheShelf() throws {
-        let shelf = try source("Features/Trips/TripShelf.swift")
+        let shelf = try source("Features/Trips/TripShelf.swift") + source("Features/Trips/ShelfWood.swift")
         for name in ["struct BookSpine: View", "struct SpineSurface: View", "struct SpineLettering: View", "struct ShelfWall: View",
-                     "struct ShelfPlank: View", "struct SpineLiftLook: ViewModifier", "struct BookHead: View"] {
+                     "struct ShelfFrame: View", "struct ShelfPlank: View", "struct EmptyShelfCase: View",
+                     "struct SpineLiftLook: ViewModifier", "struct BookHead: View"] {
             let start = try XCTUnwrap(shelf.range(of: name), name)
             let rest = shelf[start.upperBound...]
             let body = rest.range(of: "\n}\n").map { String(rest[..<$0.lowerBound]) } ?? String(rest)
             XCTAssertFalse(body.contains("WebTheme.accent") || body.contains("C9A66B"), "\(name) に真鍮")
         }
-        XCTAssertEqual(TripBookshelf.ringColor, 0x07090A, "押した印の縁が墨でない")
+        XCTAssertEqual(TripBookshelf.ringColor, 0xFFFFFF, "押した印の縁が白でない（暗い木の上で墨は見えない）")
     }
 
-    /// 県名は白の細いゴシック（ヒラギノ角ゴ W3）。背の字に明朝を使わない（表紙と中の頁は明朝のまま）
-    func testSpineTitleIsThinGothic() throws {
-        XCTAssertEqual(TripBookshelf.titleFontName, "HiraginoSans-W3")
+    /// 🔴 背の字は県名も月も白の明朝（2026-12-10 owner・案A）: 県名 15pt・字の間 0.3 字・上 20pt、月は 12pt の漢数字・字の間 0.12 字・
+    /// 下 12pt、月の上の線は置かない。同梱の明朝（JIS 第1水準まで）に無い字を含む語は、語ぜんぶを端末の明朝にする。
+    /// 表紙と見開きの題も明朝のまま（背から開いた一冊まで1つの書体）
+    func testSpineLettersAreMincho() throws {
+        XCTAssertEqual(TripBookshelf.titleFontName, JPFont.displayName)
+        XCTAssertEqual(TripBookshelf.titleSize, 15)
+        XCTAssertEqual(TripBookshelf.titleTracking, 0.3)
+        XCTAssertEqual(TripBookshelf.titleTop, 20)
+        XCTAssertEqual(TripBookshelf.monthSize, 12)
+        XCTAssertEqual(TripBookshelf.monthTracking, 0.12)
+        XCTAssertEqual(TripBookshelf.monthBottom, 12)
         let shelf = try source("Features/Trips/TripShelf.swift")
-        let start = try XCTUnwrap(shelf.range(of: "struct SpineLettering: View"))
-        let rest = shelf[start.upperBound...]
-        let body = rest.range(of: "\n}\n").map { String(rest[..<$0.lowerBound]) } ?? String(rest)
-        XCTAssertFalse(body.contains("JPFont.displayName"), "背の県名が明朝")
-        XCTAssertTrue(body.contains("TripBookshelf.titleFontName"))
+        let body = try declaration("struct SpineLettering: View {", in: shelf)
+        XCTAssertTrue(body.contains("JPFont.fixedMincho(TripBookshelf.titleSize, for: title.joined())"), "県名が明朝でない（語ぜんぶで書体を決めていない）")
+        XCTAssertTrue(body.contains("JPFont.fixedMincho(TripBookshelf.monthSize, for: month.joined())"), "月が明朝でない")
+        XCTAssertTrue(body.contains("TripBookshelf.monthLetters(book.month)"), "月が漢数字の縦並びでない")
+        XCTAssertFalse(body.contains("monthRule") || body.contains("Color.white.opacity(0.85)"), "月の上に線が残っている")
+        XCTAssertFalse(body.contains("HiraginoSans"), "背にゴシックが残っている")
         let stage = try source("Features/Trips/TripBookStage.swift")
         XCTAssertTrue(stage.contains("JPFont.display(18, relativeTo: .headline)"), "表紙と見開きの題が明朝でない")
+    }
+
+    /// 🔴 背の月は漢数字（2026-12-10 owner・案A）。十・十一・十二は「十」「十一」「十二」（「一〇」にしない）。英語は数字だけ
+    func testSpineMonthIsKanji() {
+        let expected = ["一月", "二月", "三月", "四月", "五月", "六月", "七月", "八月", "九月", "十月", "十一月", "十二月"]
+        for (index, name) in expected.enumerated() {
+            XCTAssertEqual(TripBookshelf.monthLetters(index + 1, language: "ja"), name.map(String.init), "\(index + 1)月")
+            XCTAssertEqual(TripBookshelf.monthLetters(index + 1, language: "en"), ["\(index + 1)"], "英語の \(index + 1)月")
+        }
+        XCTAssertEqual(TripBookshelf.monthLetters(10, language: "ja"), ["十", "月"])
+        XCTAssertEqual(TripBookshelf.monthLetters(11, language: "ja"), ["十", "一", "月"])
+        XCTAssertEqual(TripBookshelf.monthLetters(12, language: "ja"), ["十", "二", "月"])
+        XCTAssertEqual(TripBookshelf.monthLetters(13, language: "ja"), ["一", "月"], "範囲の外の月を 12 で回していない")
+        XCTAssertEqual(TripBookshelf.monthLetters(0, language: "ja"), ["十", "二", "月"])
+        XCTAssertEqual(TripBookshelf.kanjiNumber(20), "二十")
+        XCTAssertEqual(TripBookshelf.kanjiNumber(31), "三十一")
+        XCTAssertEqual(TripBookshelf.kanjiNumber(0), "〇")
+    }
+
+    /// 同梱の明朝に無い字の扱いは JPFont の1か所だけ（共有の絵の描き手ごとに写さない・2026-12-10 にまとめた）
+    func testMinchoFallbackIsOnePlace() throws {
+        let font = try source("Core/Design/JPFont.swift")
+        XCTAssertTrue(font.contains("static func mincho(_ size: CGFloat, for text: String) -> UIFont {"))
+        XCTAssertTrue(font.contains("static func fixedMincho(_ size: Double, for text: String) -> Font {"))
+        XCTAssertTrue(font.contains("static func covers(_ font: UIFont, _ text: String) -> Bool {"))
+        for path in ["Services/KoyomiCardRenderer.swift", "Services/PhotoColorCardRenderer.swift", "Services/MagazineCardRenderer.swift"] {
+            let text = try source(path)
+            XCTAssertFalse(text.contains("CTFontGetGlyphsForCharacters"), "\(path) に字の有無を見る写しがある")
+            XCTAssertFalse(text.contains("static func mincho("), "\(path) に明朝の写しがある")
+        }
     }
 
     /// 背の地は写真の色に左右されず、撮った月の色（灰の写真でも色が付く。投稿した旅も端末の旅も同じ）

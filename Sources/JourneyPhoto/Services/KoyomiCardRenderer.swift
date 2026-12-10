@@ -1,6 +1,5 @@
 #if !os(Linux)
 import UIKit
-import CoreText
 
 /// 共有の絵「暦（差し色）」を描く（寸法と字は `KoyomiCard`）。ストーリーと投稿の両方から呼ぶ。
 ///
@@ -95,30 +94,15 @@ enum KoyomiCardRenderer {
         UIFont.monospacedDigitSystemFont(ofSize: size, weight: weight)
     }
 
-    /// 明朝。同梱の Shippori Mincho B1（JIS 第1水準まで）に無い字が1つでもあれば、語ぜんぶを端末の明朝にする
-    /// （1語の中で字の形が混ざらないように。啓蟄の「蟄」など）
-    static func mincho(_ size: CGFloat, for text: String) -> UIFont {
-        if let font = UIFont(name: JPFont.displayName, size: size), covers(font, text) { return font }
-        let base = UIFont.systemFont(ofSize: size, weight: .bold)
-        return base.fontDescriptor.withDesign(.serif).map { UIFont(descriptor: $0, size: size) } ?? base
-    }
-
-    static func covers(_ font: UIFont, _ text: String) -> Bool {
-        var units = Array(text.utf16)
-        guard !units.isEmpty else { return true }
-        var glyphs = [CGGlyph](repeating: 0, count: units.count)
-        return CTFontGetGlyphsForCharacters(font as CTFont, &units, &glyphs, units.count)
-    }
-
     /// 明朝のその大きさで幅に入るか
     static func fits(_ value: String, size: CGFloat, maxWidth: CGFloat) -> Bool {
-        (value as NSString).size(withAttributes: [.font: mincho(size, for: value)]).width <= maxWidth
+        (value as NSString).size(withAttributes: [.font: JPFont.mincho(size, for: value)]).width <= maxWidth
     }
 
     /// 幅に入るまで縮めて1行（下限まで縮めても入らなければ末尾を切り詰める）
     static func fitted(_ value: String, serif: Bool, size: CGFloat, minimum: CGFloat, color: UIColor,
                        x: CGFloat, y: CGFloat, maxWidth: CGFloat) {
-        func font(_ s: CGFloat) -> UIFont { serif ? mincho(s, for: value) : sans(s, .medium) }
+        func font(_ s: CGFloat) -> UIFont { serif ? JPFont.mincho(s, for: value) : sans(s, .medium) }
         var current = size
         while current > minimum, (value as NSString).size(withAttributes: [.font: font(current)]).width > maxWidth {
             current -= 1
