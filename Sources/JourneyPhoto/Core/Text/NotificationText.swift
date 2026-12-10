@@ -172,44 +172,6 @@ enum NotificationText {
         return Line(who: name, rest: L("のメダルを手に入れました", " medal earned") + tier)
     }
 
-    // MARK: - 経過時間
-
-    /// 「何分前」の書き方はアプリで1つ（2026-11-30 判断）。今日は「12分前」「3時間前」、昨日は「昨日」、
-    /// 6日前までは「3日前」、それより前は「9月12日」（今年）か「2025年9月12日」（`TakenDay.label`）。
-    ///
-    /// 使う所: お知らせ、DM の受信箱とリクエスト（`DMText.listTime`）、写真のコメント、ホームの大きい札。
-    /// Web のコメント（`lib/utils/relativeTime.ts`）も同じ決まり。
-    /// 前はコメントだけ「24時間で昨日」「2026.09.12」、お知らせと DM は「10/9」と、画面ごとに割れていた。
-    ///
-    /// 今日のうちは分・時間で（`elapsed`）、それより前は**暦の日数**で数える——見出し
-    /// （`NotificationGroups` の今日／昨日／今週＝7日未満）と食い違わないように。
-    /// 端末の時計より先の時刻（サーバーの時計が少し進んでいる）は「たった今」——見出しはその行を
-    /// 「今日」に入れるので、何も出さないと時刻の無い行になっていた（2026-11-12 判断）。
-    /// 読めない時刻は何も出さない。
-    static func ago(_ iso: String?, now: Date = Date(), calendar: Calendar = .current) -> String? {
-        guard let iso, let date = NotificationGroups.parse(iso) else { return nil }
-        if date > now { return L("たった今", "just now") }
-        if calendar.isDate(date, inSameDayAs: now) {
-            return elapsed(now.timeIntervalSince(date))
-        }
-        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: date),
-                                           to: calendar.startOfDay(for: now)).day ?? 0
-        if days <= 1 { return L("昨日", "yesterday") }
-        if days <= 6 { return L("\(days)日前", "\(days)d ago") }
-        return TakenDay.label(date, now: now, calendar: calendar)
-    }
-
-    /// 経った時間の書き方（「たった今」「12分前」「3時間前」「2日前」）。`ago` の今日の分と、
-    /// 24時間で消えるストーリーの時刻（`StoryPlayback.ago`。暦の日をまたいでも「20時間前」）が使う
-    static func elapsed(_ seconds: TimeInterval) -> String {
-        let minutes = Int(max(0, seconds) / 60)
-        if minutes < 1 { return L("たった今", "just now") }
-        if minutes < 60 { return L("\(minutes)分前", "\(minutes)m ago") }
-        let hours = minutes / 60
-        if hours < 24 { return L("\(hours)時間前", "\(hours)h ago") }
-        return L("\(hours / 24)日前", "\(hours / 24)d ago")
-    }
-
     /// 行の読み上げの文。未読・初めての印を足す。（ビューの中で変数を書き換えないよう、ここに出してある）
     static func spokenLabel(_ plain: String, unread: Bool, first: FirstReaction.Kind?) -> String {
         let base = unread ? L("未読、", "Unread, ") + plain : plain

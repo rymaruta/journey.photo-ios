@@ -148,16 +148,18 @@ enum LegalGateText {
         L("不適切な投稿や、ほかの人へのいやがらせは一切許しません。違反した投稿は削除し、投稿した人の利用を止めます。",
           "We have zero tolerance for objectionable content and abusive users. Posts that break these rules are removed, and the people who posted them are banned.")
     }
-    /// 通報とブロックの場所と、写真の情報の扱い
+    /// 通報とブロックの場所。
+    /// 2026-12-10 判断（長い説明の移し先）: 撮影情報と撮影地の扱いはプライバシーポリシーの3節にあるので、ここでは言わない（下のリンクから読める）
     static var howToReport: String {
-        L("写真、コメント、プロフィール、メッセージの「…」から、通報とブロックができます。撮影情報（EXIF）は端末で取り除き、撮影地は約1kmに丸めて保存します。",
-          "You can report or block from the \u{2026} menu on any photo, comment, profile or message. Photo metadata is removed on your device, and locations are rounded to about 1 km.")
+        L("写真、コメント、プロフィール、メッセージの「…」から、通報とブロックができます。",
+          "You can report or block from the \u{2026} menu on any photo, comment, profile or message.")
     }
     /// 主ボタン（何に同意するかをボタンの字で言う）
     static var agree: String { L("利用規約に同意してはじめる", "Agree to the Terms and start") }
-    /// ボタンの上の注記
+    /// ボタンの上の注記（審査 1.2: 押すと何に同意するかを、ボタンの前で言う）。
+    /// 2026-12-10 判断（長い説明の移し先）: すぐ下のボタンの字の繰り返しと「ログインや登録の前に」を消し、一文にした
     static var agreeNote: String {
-        L("「利用規約に同意してはじめる」を押すと、利用規約とプライバシーポリシーに同意したことになります。ログインや登録の前に、この同意が要ります。",
-          "By tapping \u{201C}Agree to the Terms and start,\u{201D} you agree to the Terms of Use (EULA) and the Privacy Policy. This is required before you sign in or sign up.")
+        L("押すと、利用規約とプライバシーポリシーに同意したことになります。",
+          "By tapping below, you agree to the Terms of Use (EULA) and the Privacy Policy.")
     }
 }

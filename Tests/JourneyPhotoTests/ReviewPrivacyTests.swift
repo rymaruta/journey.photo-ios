@@ -199,7 +199,9 @@ final class ReviewPrivacyTests: XCTestCase {
 
     func testPaywallStatesAutoRenewalAndHowToCancel() throws {
         let ja = ProPaywallText.autoRenewNotice
-        for word in ["24時間前までに解約しない限り自動で更新", "請求", "サブスクリプション"] {
+        // 2026-12-10: 言い回しを詰めた（開示の中身は同じ: 請求の時・自動で更新・次の期間の請求・解約のしかた）
+        for word in ["購入を確定すると Apple ID に請求", "24時間前までに解約しないと自動で更新",
+                     "24時間以内に次の期間の料金が請求", "サブスクリプション"] {
             XCTAssertTrue(ja.contains(word), "自動更新の一文に「\(word)」が無い")
         }
         let source = try read("Sources/JourneyPhoto/Core/Store/ProProducts.swift")
@@ -239,24 +241,26 @@ final class ReviewPrivacyTests: XCTestCase {
 
     // MARK: - 6. すれちがいの説明が電波の中身と合う
 
-    /// 電波に載る中身（`PassExchange.Payload` の欄）が、説明に全部書いてある。
-    /// **欄を足したらここが落ちる**——説明を足すこと
+    /// 電波に載る中身（`PassExchange.Payload` の欄）を、全部どこかで言っている。
+    /// **欄を足したらここが落ちる**——ポリシーの5節「すれちがい」（Web）と、ここの対応表に書き足すこと。
+    /// 2026-12-10: 設定の札の長い文（前の `noteBody`）は、要点3つとポリシーの5節への「くわしく」にした。
+    /// 画面に残すのは、写真、ひとこと、区間が誰でも読めること、居住地の都道府県が伝わること（設定の要点）と、
+    /// 暗号化していないこと（オンにする前の説明）
     func testPassPrivacyTextNamesEveryFieldOnTheAir() {
         let fields = Mirror(reflecting: PassExchange.Payload(photoId: "p", showsFrom: true, note: ""))
             .children.compactMap(\.label)
-        let words: [String: String] = [
-            "photoId": "乗車券の写真", "note": "ひとこと", "origin": "区間（発と着）",
-            "destination": "区間（発と着）", "showsFrom": "居住地", "face": "券面の種類",
-        ]
-        let body = PassPrivacyText.noteBody
-        let point = PassPrivacyText.introPoints.map(\.text).joined()
+        let known: Set<String> = ["photoId", "note", "origin", "destination", "showsFrom", "face"]
         for field in fields {
-            let word = words[field]
-            XCTAssertNotNil(word, "説明に対応の無い欄: \(field)")
-            XCTAssertTrue(body.contains(word ?? field), "設定の説明に「\(word ?? field)」が無い")
-            XCTAssertTrue(point.contains(word ?? field), "オンにする前の説明に「\(word ?? field)」が無い")
+            XCTAssertTrue(known.contains(field), "説明に対応の無い欄: \(field)（ポリシーの5節に書き足す）")
         }
-        XCTAssertTrue(body.contains("居住地の都道府県"), "居住地を出す設定のときに何が出るか書いていない")
+        let summary = PassPrivacyText.summaryPoints.joined()
+        for word in ["乗車券の写真", "ひとこと", "区間", "都道府県"] {
+            XCTAssertTrue(summary.contains(word), "設定の要点に「\(word)」が無い")
+        }
+        let point = PassPrivacyText.introPoints.map(\.text).joined()
+        XCTAssertTrue(point.contains(L("暗号化していません", "Nothing is encrypted")))
+        XCTAssertTrue(point.contains(L("誰でも読め", "Any Bluetooth device")))
+        XCTAssertEqual(PassPrivacyText.introMoreInfo, .privacy(section: 5))
     }
 
     // MARK: - 7. ストーリーの返信の通報・ブロック

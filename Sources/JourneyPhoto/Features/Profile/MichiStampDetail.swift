@@ -190,10 +190,7 @@ struct MichiStampDetailView: View {
                             .font(JPFont.footnote)
                             .foregroundStyle(WebTheme.text3)
                         Spacer()
-                        Button(L("もう一度", "Try again")) { Task { await loadDayPhotos(record.day) } }
-                            .font(JPFont.footnote.weight(.semibold))
-                            .foregroundStyle(WebTheme.accent)
-                            .frame(minHeight: WebTheme.minTapTarget)
+                        RetryButton(compact: true) { Task { await loadDayPhotos(record.day) } }
                     }
                 } else {
                     // 読み込み中は中身と同じ形の灰（3枚の正方形）

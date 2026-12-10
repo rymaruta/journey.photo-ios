@@ -48,7 +48,15 @@ final class LegalConsent: ObservableObject {
     /// 規約とプライバシーポリシーの場所。サイトと同じ文面を出す
     /// （2か所に置くと必ず食い違う）。
     static var termsURL: URL { AppConfig.siteBaseURL.appendingPathComponent("terms") }
-    static var privacyURL: URL { AppConfig.siteBaseURL.appendingPathComponent("privacy") }
+    nonisolated static var privacyURL: URL { AppConfig.siteBaseURL.appendingPathComponent("privacy") }
+
+    /// ポリシーの節へ直接飛ぶ URL（Web の各節の見出しの `id="section-<番号>"`・2026-12-10 owner 了承）。
+    /// 「くわしく」（`MoreInfoLink`）と AI の同意のシートから開く。節の番号は `MoreInfo` の定数
+    nonisolated static func privacyURL(section: Int) -> URL {
+        var parts = URLComponents(url: privacyURL, resolvingAgainstBaseURL: false)
+        parts?.fragment = "section-\(section)"
+        return parts?.url ?? privacyURL
+    }
 
     /// 問い合わせ先。
     ///

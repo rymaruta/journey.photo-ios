@@ -118,14 +118,19 @@ final class ProfileTravelRecordTests: XCTestCase {
         XCTAssertEqual(summary.countries.count, 4, "自分のページでは限定・下書きの写真の国も数える（今までどおり）")
     }
 
-    /// マイページの説明の文は今までのまま（人のページの文とは分ける）
+    /// 説明の文（2026-12-10 に縮めた）。距離は**実際の道のりではない**ことを必ず言う。人のページの文とは分ける
     func testMyPageNotesAreUnchanged() {
         XCTAssertEqual(ProfileTravelRecord.countriesNote(isMine: true),
-                       L("撮影地に国や地域の名前が書かれている写真だけを数えています。地名から国を推測はしません。撮影地に国名を足すと、この数もサイトの地名ページも増えます。",
-                         "Counts only photos whose location text names a country or region. We don't guess a country from a place name. Adding the country to your location text raises this number."))
+                       L("撮影地に国や地域の名前がある写真だけを数えています。",
+                         "Counts only photos whose location names a country or region."))
         XCTAssertEqual(ProfileTravelRecord.distanceNote(isMine: true),
-                       L("撮影地の分かる写真を、古い順に直線で結んだ合計です。実際に歩いた、乗った距離ではありません（道のりではなく直線で、撮っていない区間は飛び、座標は約1kmに丸めてあります）。",
-                         "The straight-line total between photos that have coordinates, oldest first. Not the distance you actually travelled."))
+                       L("撮影地の分かる写真を、古い順に直線で結んだ合計です。実際の道のりではありません。",
+                         "The straight-line total between photos that have coordinates, oldest first. Not the route you actually travelled."))
+        for isMine in [true, false] {
+            XCTAssertTrue(ProfileTravelRecord.distanceNote(isMine: isMine).contains(L("実際の道のりではありません", "Not the route")),
+                          "旅した距離が実際の道のりではないことを言っていない")
+            XCTAssertFalse(ProfileTravelRecord.distanceNote(isMine: isMine).contains("（"), "かっこの細かい点が残っている")
+        }
         XCTAssertNotEqual(ProfileTravelRecord.countriesNote(isMine: false), ProfileTravelRecord.countriesNote(isMine: true))
         XCTAssertTrue(ProfileTravelRecord.countriesNote(isMine: false).contains(L("公開", "public")))
         XCTAssertTrue(ProfileTravelRecord.distanceNote(isMine: false).contains(L("公開", "public")))

@@ -493,6 +493,10 @@ enum OfflineTripBytes {
 
 enum OfflineTripText {
 
+    /// 機能の呼び名（2026-12-10 判断・設定の案 A: 「圏外で開ける旅」1つにそろえた。前は設定と画面の題が「圏外で開ける旅」、
+    /// Pro の案内・画面の見出し・空の文・旅行プランの見出しが「電波なしで使える旅」と割れていた）
+    static var featureName: String { L("圏外で開ける旅", "Offline trips") }
+
     /// 「10月9日」（年は出さない・板の書き方）
     static func shortDate(ymd: String?) -> String? {
         guard let (_, m, d) = TakenDay.ymd(ymd ?? "") else { return nil }
@@ -595,7 +599,7 @@ enum OfflineTripText {
         return "\(a) 〜 \(b)"
     }
 
-    /// 設定の行「2 件 · 48 MB」
+    /// 設定の行「2件 48 MB」（件数と容量は空白で区切る。中黒で区切らない）
     static func settingsDetail(count: Int, bytes: Int64) -> String {
         L("\(count)件\u{2002}\(OfflineTripBytes.label(bytes))", "\(count) \(count == 1 ? "trip" : "trips")\u{2002}\(OfflineTripBytes.label(bytes))")
     }

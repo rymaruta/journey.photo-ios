@@ -192,7 +192,7 @@ actor OfficialSpotService {
         // 中身の復号で弾けることが多いが、種別が言っているなら先に信じる
         // ——控えに落とすと、次から圏外でその HTML が「索引」として出る
         if Self.isHTML(http) {
-            print("[spots] 索引の応答が HTML でした（キャプティブポータルの可能性）")
+            DevLog.print("[spots] 索引の応答が HTML でした（キャプティブポータルの可能性）")
             if let cached = snapshot.load() { return cached }
             throw APIError.decoding("索引の応答が HTML でした")
         }
@@ -200,7 +200,7 @@ actor OfficialSpotService {
             let list = try JSONDecoder.api.decode(LenientOfficialSpotList.self, from: data)
             if list.dropped > 0 {
                 // 黙って捨てない。**どの行が出ていないのか**を追えるように
-                print("[spots] 読めなかった・重複した索引の行を\(list.dropped)件落としました")
+                DevLog.print("[spots] 読めなかった・重複した索引の行を\(list.dropped)件落としました")
             }
             let spots = list.spots
             // **読めたものだけを控える。** 1件も読めなかった回も控えない
@@ -312,7 +312,7 @@ actor OfficialSpotService {
                 switch decodeIndex(data) {
                 case .ok(let parsed):
                     if parsed.dropped > 0 {
-                        print("[spots] 読めなかった・重複した索引の行・区分を\(parsed.dropped)件落としました")
+                        DevLog.print("[spots] 読めなかった・重複した索引の行・区分を\(parsed.dropped)件落としました")
                     }
                     // 読めた索引だけを控える（1件も読めず何か捨てた回は `.broken` で、ここに来ない）。
                     // 解析した結果も、控えた中身の指紋つきで持つ（次の 304・圏外で解析し直さない）
@@ -321,14 +321,14 @@ actor OfficialSpotService {
                     return adopt(parsed)
                 case .unknownVersion:
                     // このアプリが知らない形。**古い置き場に戻る**（控えた古い版も出さない）
-                    print("[spots] 分けた置き場の索引が知らない版でした。古い置き場を読みます")
+                    DevLog.print("[spots] 分けた置き場の索引が知らない版でした。古い置き場を読みます")
                     store.clear()
                     parsedIndex = nil
                     return nil
                 case .broken:
                     // 壊れた索引は控えない（解析した結果も持たない・`parsedIndex` は前回の良い控えのまま）。
                     // **前回の良い控え**か、無ければ古い置き場へ
-                    print("[spots] 分けた置き場の索引が読めませんでした")
+                    DevLog.print("[spots] 分けた置き場の索引が読めませんでした")
                     store.validators.clear()
                     return fromSnapshot()
                 }
@@ -536,7 +536,7 @@ actor OfficialSpotService {
         switch result {
         case .fetched(let data):
             guard let rows = Self.decodeShard(data) else {
-                print("[spots] 区分が読めませんでした: \(key)")
+                DevLog.print("[spots] 区分が読めませんでした: \(key)")
                 shardRetryAt[key] = Date().addingTimeInterval(Self.cacheLifetime)
                 useStaleShard(key, store: store)
                 return
@@ -567,7 +567,7 @@ actor OfficialSpotService {
     static func decodeShard(_ data: Data) -> [String: OfficialSpot]? {
         guard let list = try? JSONDecoder.api.decode(LenientOfficialSpotList.self, from: data) else { return nil }
         if list.dropped > 0 {
-            print("[spots] 読めなかった・重複した区分の行を\(list.dropped)件落としました")
+            DevLog.print("[spots] 読めなかった・重複した区分の行を\(list.dropped)件落としました")
         }
         return Dictionary(list.spots.map { ($0.spotId, $0) }, uniquingKeysWith: { first, _ in first })
     }
@@ -612,7 +612,7 @@ actor OfficialSpotService {
             return bodies[slug]?.body
         }
         guard let body = try? JSONDecoder.api.decode(SpotBody.self, from: data), body.slug == slug else {
-            print("[spots] 本文が読めませんでした: \(slug)")
+            DevLog.print("[spots] 本文が読めませんでした: \(slug)")
             // 読めない本文で前回のぶんを出し続けない。覚えるのは**本文と同じ短さ**——
             // 開くたびに取り直さないが、`text/html` を名乗らないログイン画面（キャプティブ
             // ポータル）を掴んだ回を10分引きずらない
@@ -701,7 +701,7 @@ actor OfficialSpotService {
                 }
                 guard (200..<300).contains(http.statusCode), !isHTML(http) else { return previous() }
                 guard isValid(data) else {
-                    print("[spots] \(fileURL.lastPathComponent) が読めませんでした")
+                    DevLog.print("[spots] \(fileURL.lastPathComponent) が読めませんでした")
                     // 控えていない中身の印を残さない（`fetchLegacyIndex` と同じ）
                     store.validators.clear()
                     return previous()

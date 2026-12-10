@@ -53,9 +53,10 @@ struct FeedbackSheet: View {
             header
             ScrollView {
                 VStack(alignment: .leading, spacing: JPSpace.s) {
-                    JPField(L("ひとこと", "Your feedback"), multiline: true) {
-                        JPTextField(L("使ってみて思ったこと、困ったこと、欲しい機能など、自由に書いてください",
-                                    "Anything you noticed, got stuck on, or would like to see"),
+                    // 2026-12-10 判断（設定の案 A）: 欄の名前は「内容」（12行まで広がり長く書けるのに「ひとこと」は短い文を思わせた）
+                    JPField(L("内容", "Your feedback"), multiline: true) {
+                        JPTextField(L("困ったこと、欲しい機能など、自由にどうぞ",
+                                    "Anything you got stuck on or would like to see"),
                                   text: $text, axis: .vertical)
                             .lineLimit(5...12)
                             .focused($focused)
@@ -108,7 +109,7 @@ struct FeedbackSheet: View {
         .padding(.top, JPSpace.s)
     }
 
-    /// 任意の2つ（写真を添える・返事が欲しい）。**控えめな文字のボタン**（13・text-2・当たり 44）。
+    /// 任意の2つ（写真を添える・返事が欲しい）。**控えめな文字のボタン**（13・text-2・当たり 44。2026-12-10 に 12 から 13 へ）。
     /// 返事が欲しいは**ログインしている人だけ**（宛先の無い人に返事を約束しない）
     private var extras: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -126,7 +127,7 @@ struct FeedbackSheet: View {
                         photoItem = nil
                     } label: {
                         Text(L("写真を外す", "Remove photo"))
-                            .font(JPFont.caption)
+                            .font(JPFont.footnote)
                             .foregroundStyle(WebTheme.text2)
                             .frame(minHeight: WebTheme.minTapTarget)
                     }
@@ -140,7 +141,7 @@ struct FeedbackSheet: View {
                 PhotosPicker(selection: $photoItem, matching: .images) {
                     Label(preparing ? L("写真を準備しています…", "Preparing photo…") : L("写真を添える（任意）", "Attach a photo (optional)"),
                           systemImage: "photo")
-                        .font(JPFont.caption)
+                        .font(JPFont.footnote)
                         .foregroundStyle(WebTheme.text2)
                         .frame(minHeight: WebTheme.minTapTarget)
                 }
@@ -152,7 +153,7 @@ struct FeedbackSheet: View {
                     Label(L("返事が欲しい（任意）", "I'd like a reply (optional)"),
                           // 選んだら真鍮の印（黒地の上の合図・形でも伝える）
                           systemImage: wantsReply ? "checkmark.circle.fill" : "circle")
-                        .font(JPFont.caption)
+                        .font(JPFont.footnote)
                         .foregroundStyle(wantsReply ? WebTheme.accent : WebTheme.text2)
                         .frame(minHeight: WebTheme.minTapTarget)
                 }
@@ -166,7 +167,7 @@ struct FeedbackSheet: View {
                 Button { attachesTrail.toggle() } label: {
                     Label(Self.trailLabel(trailContents),
                           systemImage: attachesTrail ? "checkmark.circle.fill" : "circle")
-                        .font(JPFont.caption)
+                        .font(JPFont.footnote)
                         .foregroundStyle(attachesTrail ? WebTheme.accent : WebTheme.text2)
                         .frame(minHeight: WebTheme.minTapTarget)
                 }

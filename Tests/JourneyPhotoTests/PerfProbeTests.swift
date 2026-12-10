@@ -99,7 +99,7 @@ final class PerfProbeTests: XCTestCase {
         rec.recordFrame(at: 2)
         rec.bodyHit(.home)
         XCTAssertEqual(rec.bodyCount(.home), 0)
-        XCTAssertTrue(rec.summary().hasPrefix("sel=[] | task=[] | stall=0/0ms/0f | body=home:0,myPage:0,photoDetail:0,search:0 | t="),
+        XCTAssertTrue(rec.summary().hasPrefix("sel=[] | task=[] | stall=0/0ms/0f | body=home:0,myPage:0,photoDetail:0,search:0,passSettings:0,toggleRow:0 | t="),
                       rec.summary())
     }
 
@@ -127,7 +127,7 @@ final class PerfProbeTests: XCTestCase {
                        "sel=[+120ms home>search@tabs.set;+300ms post>home@post.revert]"
                        + " | task=[#0 auth.state.sync 200-450ms]"
                        + " | stall=1/150ms/3f"
-                       + " | body=home:2,myPage:0,photoDetail:1,search:0"
+                       + " | body=home:2,myPage:0,photoDetail:1,search:0,passSettings:0,toggleRow:0"
                        + " | t=500ms"
                        // 150ms 止まった刻みが戻ってきたのが 200ms → 止まり始めは 50ms（2026-11-07）
                        + " | stalls=[+50ms 150ms]"

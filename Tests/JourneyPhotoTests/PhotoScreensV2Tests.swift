@@ -224,14 +224,14 @@ final class PhotoScreensV2Tests: XCTestCase {
 
     // MARK: - コメントの時刻
 
-    /// 2026-11-30 判断: コメントの時刻はお知らせ・DM と同じ決まり（`NotificationText.ago`）。
+    /// 2026-11-30 判断: コメントの時刻はお知らせ・DM と同じ決まり（`RelativeTime.ago`）。
     /// 昨日は暦の日で数え（前は「24時間を過ぎたら昨日」）、7日前からは「9月12日」（前は「2026.09.12」）
     func testCommentAgeSharesTheNotificationRule() throws {
         var tokyo = Calendar(identifier: .gregorian)
         tokyo.timeZone = TimeZone(identifier: "Asia/Tokyo")!
         // 日本時間 2026-11-30 1:00
-        let now = try XCTUnwrap(NotificationGroups.parse("2026-11-29T16:00:00Z"))
-        func ago(_ t: String?) -> String? { NotificationText.ago(t, now: now, calendar: tokyo) }
+        let now = try XCTUnwrap(ServerDate.parse("2026-11-29T16:00:00Z"))
+        func ago(_ t: String?) -> String? { RelativeTime.ago(t, now: now, calendar: tokyo) }
         XCTAssertEqual(ago("2026-11-29T15:59:50Z"), L("たった今", "just now"))
         XCTAssertEqual(ago("2026-11-29T15:55:00Z"), L("5分前", "5m ago"))
         // 日本時間 11/29 23:00 は2時間前だが、暦では昨日

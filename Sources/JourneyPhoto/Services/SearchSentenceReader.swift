@@ -56,7 +56,7 @@ enum SearchSentenceReader {
                 return (SearchSentence.Draft(season: d.season, dayPart: d.dayPart, place: d.place,
                                              keyword: d.keyword, unsupported: d.unsupported.map(\.name)), nil)
             } catch {
-                print("[searchSentence] failed \(error)")
+                DevLog.print("[searchSentence] failed \(error)")
                 return (nil, String(describing: error))
             }
         }

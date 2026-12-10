@@ -1,6 +1,7 @@
 import Foundation
 
-/// 光と天気の知らせ（Pro・デザインの板 LightAlert・2026-10-09）の**画面に出すものを決める純粋な部分**。
+/// 行きたい場所の光と天気（Pro・デザインの板 LightAlert・2026-10-09。2026-12-10 に前の名前「光と天気の知らせ」から改めた）の
+/// **画面に出すものを決める純粋な部分**。
 /// 通信は `LightForecastService`、画面は `LightForecastView`。
 ///
 /// ## 一覧「行きたい場所の光（今週）」の札
@@ -26,6 +27,9 @@ import Foundation
 /// ——「中」や「低」を「いちばん良い」と飾ると、良い日に見える（見込みは目安で、知らせも「高」だけで送る・
 /// サーバーの `pickAlert`）。
 enum LightForecastText {
+
+    /// 画面の題と、設定の行の名前（2026-12-10 判断: 同じ名前にそろえた。Pro の案内の特典の名前も同じ）
+    static var screenTitle: String { L("行きたい場所の光と天気", "Light & weather at wishlist places") }
 
     // MARK: - 時間帯
 
@@ -333,24 +337,19 @@ enum LightForecastText {
 
     // MARK: - 注記・出典
 
-    /// 板の注記（サーバーが返さないときの文言）。
+    /// 一覧の下の注記。
     ///
     /// 2026-10-11 判断（owner「任せる」）: 見込みは Apple Weather のデータに手を加えた（value-added）もの。
-    /// WeatherKit の表示の決まり（「Apple Weather and third-party attribution」）に合わせ、出典と
-    /// 手を加えた旨を「見込みは目安で…」の前に続けて出す（サーバーの `LIGHT_NOTE`・Web の注記と同じ文）
-    static var defaultNote: String {
-        L("天気は外部の予報から。光の時刻はアプリで計算。Apple Weather のデータをもとに Journey Photo が計算した見込みです。見込みは目安で、外れることがあります。",
-          "Weather comes from an outside forecast; sun times are calculated in the app. Estimates calculated by Journey Photo from Apple Weather data. Chances are a guide and can be wrong.")
+    /// WeatherKit の表示の決まり（「Apple Weather and third-party attribution」）に合わせ、出典と手を加えた旨を出す。
+    /// 2026-12-10 判断（設定の案 A）: 「外部の予報から」と「Apple Weather のデータをもとに」が重なっていたので、
+    /// 2文に縮め、サーバーの注記（`LIGHT_NOTE`・日本語だけ）ではなくこの文をいつも出す。出典の印とリンクは一覧の頭のまま
+    static var note: String {
+        L("Apple Weather のデータから計算した見込みです。外れることがあります。",
+          "Estimates calculated from Apple Weather data. They can be wrong.")
     }
 
     /// 天気の法的な出典のリンクの字（2026-11-25 審査 5.2.5・札 #604）。Apple Weather の印の右に置く
     static var legalLink: String { L("天気データの法的な出典", "Legal attribution for weather data") }
-
-    /// 画面の注記。**英語の端末にはサーバーの日本語を出さない**（サーバーは日本語だけ返す）
-    static func note(_ forecast: LightForecast) -> String {
-        guard Locale.preferredAppLanguage != "en", let note = forecast.note, !note.isEmpty else { return defaultNote }
-        return note
-    }
 
     // MARK: - 空のとき
 
@@ -508,6 +507,6 @@ enum LightForecastText {
                             night: .init(weather: .clear, chance: .high))]),
             place(4, [.init(date: day(4), sunrise: clock("05:45"), sunset: clock("17:19"),
                             morning: .init(weather: .rain, chance: .low))]),
-        ], note: nil)
+        ])
     }
 }

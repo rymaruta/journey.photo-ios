@@ -153,14 +153,17 @@ struct DMRequestsView: View {
                                               "Messages from people you haven't accepted will show up here."))
                             .padding(.top, JPSpace.emptyTop)
                     } else if !requests.isEmpty {
-                        Text(L("まだ承認していない人からのメッセージです。相手が送れるのは文字\(DMRules.requestLimit)通までで、リンクは送れません。承認するか返信すると、受信箱に移ります。",
-                               "Messages from people you haven't accepted yet. They can send up to \(DMRules.requestLimit) text messages and no links. Accept or reply to move them to your inbox."))
-                            .font(JPFont.caption)
-                            .foregroundStyle(WebTheme.faint)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .padding(.horizontal, JPSpace.xxs)
-                            .padding(.top, JPSpace.xs)
-                            .padding(.bottom, JPSpace.s)
+                        // 2026-12-10 判断（長い説明の移し先・owner「過剰な説明は…移設したい」）: 押したら何が起きるかだけ残す。
+                        // 相手が送れる数とリンクの決まりは、使い方「メッセージの使い方」（`/help/messages`）にある
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(L("承認するか返信すると、受信箱に移ります。", "Accept or reply to move them to your inbox."))
+                                .font(JPFont.caption)
+                                .foregroundStyle(WebTheme.faint)
+                                .fixedSize(horizontal: false, vertical: true)
+                            MoreInfoLink(.help(page: "messages"))
+                        }
+                        .padding(.horizontal, JPSpace.xxs)
+                        .padding(.top, JPSpace.xs)
                         if let errorMessage {
                             Text(errorMessage)
                                 .font(JPFont.caption)

@@ -113,16 +113,16 @@ enum AskDevice {
                         return try await respond(question, history: history, box: box, collector: AskCollector(limit: limit))
                     } catch let error where AskDevice.exceededContext(error) {
                         // 2026-12-01 判断: 文脈が長すぎた。前のやりとりを外し、渡す行を減らして、もう1回だけ試す
-                        print("[ask] device failed \(errorKind(error)), retrying shorter")
+                        DevLog.print("[ask] device failed \(errorKind(error)), retrying shorter")
                         do {
                             return try await respond(question, history: [], box: shortBox, collector: AskCollector(limit: limit))
                         } catch {
-                            print("[ask] device failed \(errorKind(error))")
+                            DevLog.print("[ask] device failed \(errorKind(error))")
                             return nil
                         }
                     } catch {
                         // 中身（質問と答え）はログに残さない。エラーの種類の名前だけ
-                        print("[ask] device failed \(errorKind(error))")
+                        DevLog.print("[ask] device failed \(errorKind(error))")
                         return nil
                     }
                 }

@@ -117,7 +117,8 @@ final class PassWiringTests: XCTestCase {
         let sheet = try source("Features/Social/ReportSheet.swift")
         XCTAssertTrue(sheet.contains("onReported?()"))
         XCTAssertTrue(sheet.contains("carriedPassNote.map { ModerationService.photoReportWithPassNote(note, passNote: $0) }"))
-        XCTAssertTrue(sheet.contains("report.replaceNotice"), "上書きされることを画面で言わない")
+        // 置き換わりの注記は 2026-12-10 に消した（長い説明の移し先）。前のひとことの通報は補足に入れて送るので失わない
+        XCTAssertFalse(sheet.contains("report.replaceNotice"), "消した置き換わりの注記が残っている")
     }
 
     /// 発・着: 乗車券選びに区間の欄・見本にその場で出る・「…」に区間の字を伏せる・通報は書かれた字ぜんぶ

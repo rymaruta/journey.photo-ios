@@ -137,18 +137,9 @@ struct ReportSheet: View {
                                 .lineLimit(3)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
-                        if passNote != nil || carriedPassNote != nil {
-                            // サーバーの通報は「1人1写真に1件」で上書きされる。黙って消えないよう言う
-                            Text(passNote != nil
-                                 ? L("同じ写真を前に通報していれば、その通報はこの通報で置き換わります（1つの写真につき1件）。",
-                                     "If you reported this photo before, that report will be replaced by this one (one per photo).")
-                                 : L("前に送ったひとことの通報は置き換わるため、この通報の補足に一緒に入れて送ります。",
-                                     "Your earlier report about the note will be replaced, so it\u{2019}s included in this report."))
-                                .font(JPFont.caption)
-                                .foregroundStyle(WebTheme.text3)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .accessibilityIdentifier("report.replaceNotice")
-                        }
+                        // 2026-12-10 判断（長い説明の移し先・owner「過剰な説明は…移設したい」）: 「前の通報はこの通報で
+                        // 置き換わる」の注記は消した。サーバーは「1人1写真に1件」で上書きするが、前のひとことの通報は
+                        // この通報の補足に入れて送る（`carriedPassNote`）ので、運営に届く中身は失われず、利用者が知らなくても困らない
                         reasons
                         JPField(L("補足（任意）", "Details (optional)"), multiline: true) {
                             JPTextField(L("状況を書いてください", "Tell us what happened"), text: $note, axis: .vertical)

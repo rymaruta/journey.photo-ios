@@ -101,8 +101,6 @@ final class PostScreensDesign183Tests: XCTestCase {
         XCTAssertTrue(upload.contains("systemImage: UploadDetails.inspiredSymbol"))
         // 撮影地の位置: 名前は短く、約1km は下の一言
         XCTAssertTrue(UploadDetails.uploadLocationToggleNote(attaches: true).contains("約1km"))
-        XCTAssertEqual(UploadDetails.uploadLocationToggleNote(attaches: false),
-                       UploadDetails.locationToggleNote(attaches: false))
     }
 
     /// 詳しい設定は閉じたままでも値を行の右に1行で（入らなければ題の下へ回し、切って隠さない）
@@ -177,9 +175,13 @@ final class PostScreensDesign183Tests: XCTestCase {
         XCTAssertTrue(cell.contains(".accessibilityIdentifier(\"post.choice.composition\")"), "前の入口の道しるべを引き継いでいない")
     }
 
-    /// 撮影地の位置のオンの一言は言い切らない（2026-10-18 の決まり・`PlaceCoordsRule`）
-    func testLocationNoteKeepsCaveat() async {
-        XCTAssertTrue(UploadDetails.uploadLocationToggleNote(attaches: true).contains("撮影地を書き換えると載せないことがあります"))
+    /// 撮影地の位置の例外（書き換えると載せないことがある・2026-10-18 の決まり `PlaceCoordsRule`）は、2026-12-10 に
+    /// プライバシーポリシーの3節へ移した（長い説明の移し先）。画面からは「くわしく ›」でその節へ飛べる
+    func testLocationNoteKeepsCaveat() async throws {
+        XCTAssertFalse(UploadDetails.uploadLocationToggleNote(attaches: true).contains("（"), "かっこの細かい点が画面に残っている")
+        let upload = try source("Features/Upload/UploadView.swift")
+        XCTAssertTrue(upload.contains("MoreInfoLink(.privacyLocation)"), "投稿の画面からポリシーの3節へ飛べない")
+        XCTAssertEqual(MoreInfo.privacyLocation, .privacy(section: 3))
     }
 
     /// 「n枚目からもう一度」は、やめた回は立てない・写真の並びが変わったら下ろす
@@ -215,7 +217,7 @@ final class PostScreensDesign183Tests: XCTestCase {
         XCTAssertEqual(DraftsView.gridSpacing, WebTheme.gridSpacing)
         // 帯は1文（「作ってから7日で…」は説明のシート）
         XCTAssertFalse(DraftsText.expiringBand(1).contains("日で消えます"))
-        XCTAssertTrue(DraftsText.facts(count: 1, megabytes: 1).contains { $0.headline.contains("日で消えます") },
+        XCTAssertTrue(DraftsText.facts(count: 1, megabytes: 1).contains { $0.text.contains("日で消えます") },
                       "説明のシートに期限が無い")
         let view = try source("Features/Drafts/DraftsView.swift")
         let list = slice(view, from: "LazyVStack(alignment: .leading, spacing: 0) {", to: ".padding(.bottom, JPSpace.screenEnd)")

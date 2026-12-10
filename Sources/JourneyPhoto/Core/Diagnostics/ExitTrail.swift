@@ -95,7 +95,7 @@ enum ExitTrail {
     static func keepFeedbackFailure(kind: String, status: Int?, defaults: UserDefaults = .standard,
                                     now: Date = Date(), version: String = currentVersion) {
         let safeKind = String(kind.filter { $0.isLetter || $0.isNumber }.prefix(stepMax))
-        let line = "\(version) \(iso.string(from: now)) kind=\(safeKind) status=\(status.map(String.init) ?? "-")"
+        let line = "\(version) \(isoString(now)) kind=\(safeKind) status=\(status.map(String.init) ?? "-")"
         lock.lock(); defer { lock.unlock() }
         defaults.set(line, forKey: feedbackKey)
     }
@@ -164,7 +164,7 @@ enum ExitTrail {
                         limit: Int) -> String? {
         var lines: [String] = []
         if let record {
-            lines.append("[終了の記録] \(record.version) \(iso.string(from: record.at)) step=\(record.step) mem=\(record.memMB)MB")
+            lines.append("[終了の記録] \(record.version) \(isoString(record.at)) step=\(record.step) mem=\(record.memMB)MB")
         }
         // ログアウトの記録は MetricKit の長い行より前に置く（上限で後ろから切れるため・札 #617）
         if let signOut, !signOut.isEmpty { lines.append(signOut) }
@@ -192,16 +192,8 @@ enum ExitTrail {
 
     /// 時刻の書き方（`ExitTrail+SignOut` も同じ形で書く）
     static func isoString(_ date: Date) -> String {
-        lock.lock(); defer { lock.unlock() }
-        return iso.string(from: date)
+        ServerDate.string(date)
     }
-
-    // 2026-11-25 判断（Swift 6）: ISO8601DateFormatter は Sendable と書かれていないが、Apple の文書で複数のスレッドから使ってよい。作った後は設定を変えないので `nonisolated(unsafe)` にする
-    nonisolated(unsafe) private static let iso: ISO8601DateFormatter = {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime]
-        return formatter
-    }()
 
     private static func write<T: Encodable>(_ value: T, key: String, defaults: UserDefaults) {
         guard let data = try? JSONEncoder().encode(value) else { return }

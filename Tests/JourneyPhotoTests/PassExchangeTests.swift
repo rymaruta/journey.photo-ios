@@ -240,20 +240,16 @@ final class PassExchangeTests: XCTestCase {
 
     /// 🔴 **仕組みが守っていない約束を書かない**（暗号化なし・誰でも読める・ブロックした人にも届きうる）
     func testPrivacyTextMatchesTheMechanism() {
-        let all = ([PassPrivacyText.noteTitle, PassPrivacyText.noteBody] + PassPrivacyText.introPoints.map(\.text))
+        let all = (PassPrivacyText.summaryPoints + PassPrivacyText.introPoints.map(\.text))
             .joined(separator: "\n")
         for banned in ["いま近くに誰がいるか", "誰にも分かりません", "ブロックした人のカードは届きません。",
                        "who is nearby right now", "No one can tell"] {
             XCTAssertFalse(all.contains(banned), "守れない約束が残っている: \(banned)")
         }
-        let ja = PassPrivacyText.noteBody + PassPrivacyText.noteTitle
-        if ja.contains("暗号化") {
-            XCTAssertTrue(ja.contains("暗号化していません"))
-            XCTAssertTrue(ja.contains("ブロックした人にも"))
-            XCTAssertTrue(ja.contains("乗車券の写真、ひとこと、区間（発と着）が読めます"))
-        } else {
-            XCTAssertTrue(ja.contains("isn\u{2019}t encrypted"))
-            XCTAssertTrue(ja.contains("blocked may still receive"))
-        }
+        // 設定の要点とオンにする前の説明に、守っている事実を書く（2026-12-10 に設定の札の長い文はポリシーの5節へ移した）
+        XCTAssertTrue(all.contains(L("暗号化していません", "Nothing is encrypted")))
+        XCTAssertTrue(all.contains(L("ブロックした人にも", "people you blocked")))
+        XCTAssertTrue(all.contains(L("乗車券の写真、ひとこと、区間は、近くの Bluetooth 機器なら誰でも読めます",
+                                     "Any Bluetooth device nearby can read your ticket photo, note and route")))
     }
 }

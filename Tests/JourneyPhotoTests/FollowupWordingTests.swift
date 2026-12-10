@@ -19,12 +19,13 @@ final class FollowupWordingTests: XCTestCase {
         XCTAssertTrue(json.contains("ホーム、探す、マップ、"))
     }
 
-    /// 移した下書きは保存日時より後から数えるので、期限は「保存から」ではなく「作ってから」と言う
+    /// 移した下書きは保存日時より後から数えるので、期限を「保存から」と言わない。
+    /// 2026-12-10 に説明のシートを「ストーリーの下書きは7日で消えます。」に縮めた（数え方の細かい点は使い方へ）
     func testDraftExpiryWordingIsFromCreation() throws {
         let text = try source("Sources/JourneyPhoto/Features/Drafts/DraftsText.swift")
         XCTAssertFalse(text.contains("保存から\\("), "期限を「保存から」と言っている")
         XCTAssertFalse(text.contains("days after saving"))
-        XCTAssertTrue(text.contains("作ってから\\("))
+        XCTAssertTrue(text.contains("ストーリーの下書きは\\(days)日で消えます。"))
     }
 
     /// 編集をやめる確認に「破棄」「Discard」を使わない(何が起きるかで言う)

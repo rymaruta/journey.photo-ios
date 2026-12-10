@@ -44,7 +44,7 @@ enum PushPermission: Equatable {
 /// - 通知が役に立つ場面で、**先にアプリの中で短く理由を言ってから**システムのダイアログへ
 ///
 /// 2026-10-11 判断: 場面は**初めての投稿が上がったとき**の1か所（いいね・コメントが届くのは
-/// 投稿してから）。Pro の「前の晩に知らせる」は、行の中に「通知がオフのため届きません」を出して
+/// 投稿してから）。Pro の「朝焼けの前の晩に知らせる」は、行の中に「通知がオフのため届きません」を出して
 /// 押せばその場で許可へ進める（`LightAlertPushNotice`）ので、こちらから割り込む場面には数えない。
 ///
 /// 2026-11-15 判断（札 #618 案2）: **初めてのフォロー・コメント・メッセージの送信も場面にする**
@@ -79,19 +79,23 @@ enum PushPrimer {
     }
 }
 
-/// Pro の「前の晩に知らせる」の行に出す、通知が届かないことの知らせ（2026-10-11）。
+/// Pro の「朝焼けの前の晩に知らせる」（設定の「通知」の札）の行に出す、通知が届かないことの知らせ（2026-10-11）。
 ///
-/// 「前の晩に知らせる」は既定でオン（`wantsLightAlert ?? true`）だが、プッシュが届かない端末では
+/// 「朝焼けの前の晩に知らせる」は既定でオン（`wantsLightAlert ?? true`）だが、プッシュが届かない端末では
 /// オンに見えて何も来なかった。行の下に「通知がオフのため届きません」を出し、押すと直せる所へ進む
 enum LightAlertPushNotice: Equatable {
     /// まだ聞いていない・アプリの中でオフにした: 押すと通知を受け取る（必要なら OS が尋ねる）
     case turnOn
     /// 断られた: OS はもう聞かないので、設定アプリを開く
     case openSettings
+    /// 設定の「通知」の札の、端末で通知が許可されていないときの帯（2026-12-10 判断・設定の案 A）。
+    /// 前は「iPhone の「設定 → 通知 → Journey Photo」から許可してください」の文だけで、アプリを出て4回押す必要があった。
+    /// 押すと iPhone の設定の、このアプリの通知の所が開く（`openSettings` と同じ行き先）
+    case notAllowed
 
     /// 出す知らせ。出さないときは nil
     /// - Parameters:
-    ///   - wants: 「前の晩に知らせる」がオンか（オフなら届かなくて当然なので言わない）
+    ///   - wants: 「朝焼けの前の晩に知らせる」がオンか（オフなら届かなくて当然なので言わない）
     ///   - knownNotPro: Pro でないと分かっている（Pro でなければそもそも届かない。押すと Pro の案内）
     ///   - permission: 端末の許可（読めていない間は言わない）
     ///   - enabled: 設定の「プッシュ通知を受け取る」（本人の意思・`PushCenter.isEnabled`）
@@ -106,8 +110,24 @@ enum LightAlertPushNotice: Equatable {
         }
     }
 
+    /// 設定の「通知」の札の「朝焼けの前の晩に知らせる」の下に出す知らせ（2026-12-10 判断・設定の案 A）。
+    /// 端末で断られた（`openSettings`）ときは、同じ札の上の帯（`notAllowed`・`PushSettingsGroup`）が言うので出さない
+    /// （帯が2つ並ばない）
+    static func inNotificationsCard(wants: Bool, knownNotPro: Bool,
+                                    permission: PushPermission, enabled: Bool) -> LightAlertPushNotice? {
+        let notice = state(wants: wants, knownNotPro: knownNotPro, permission: permission, enabled: enabled)
+        return notice == .openSettings ? nil : notice
+    }
+
     /// 行の1行目（板 Settings の「通知が切られています」の行と同じ形）
-    var title: String { L("通知がオフのため届きません", "Notifications are off, so this won\u{2019}t arrive") }
+    var title: String {
+        switch self {
+        case .turnOn, .openSettings:
+            return L("通知がオフのため届きません", "Notifications are off, so this won\u{2019}t arrive")
+        case .notAllowed:
+            return L("通知が許可されていません", "Notifications aren\u{2019}t allowed")
+        }
+    }
 
     /// 行の2行目
     var detail: String {
@@ -117,6 +137,8 @@ enum LightAlertPushNotice: Equatable {
         case .openSettings:
             return L("iPhone の設定で通知が切られています。設定アプリで許可してください。",
                      "Notifications are turned off in iPhone Settings. Allow them in the Settings app.")
+        case .notAllowed:
+            return L("押すと iPhone の設定が開きます", "Tap to open iPhone Settings")
         }
     }
 
@@ -124,7 +146,7 @@ enum LightAlertPushNotice: Equatable {
     var hint: String {
         switch self {
         case .turnOn: return L("通知の許可を求めます", "Asks for notification permission")
-        case .openSettings: return L("設定アプリを開きます", "Opens the Settings app")
+        case .openSettings, .notAllowed: return L("設定アプリを開きます", "Opens the Settings app")
         }
     }
 }

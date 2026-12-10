@@ -331,7 +331,7 @@ final class TripAIRunner: ObservableObject {
         let engine = mode != .ai ? "none" : (onDevice ? "device" : "server")
         let first = String(format: "%.2f", firstDaySeconds ?? -1)
         let all = String(format: "%.2f", allDaysSeconds ?? -1)
-        print("measured [trip-ai-time] engine=\(engine) firstDay=\(first)s all=\(all)s days=\(lists.count)")
+        DevLog.print("measured [trip-ai-time] engine=\(engine) firstDay=\(first)s all=\(all)s days=\(lists.count)")
         let trimmed = (days: revising ? keptDays : keptDays.filter { !$0.isEmpty }, removed: removedAll)
         let reason = checked?.reasonChecked(against: candidates)
             ?? L("AI を使わずに、地域でまとめて近い順に並べました。", "Planned without AI: grouped by area, nearest first.")

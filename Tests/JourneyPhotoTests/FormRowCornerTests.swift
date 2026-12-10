@@ -61,6 +61,7 @@ final class FormRowCornerTests: XCTestCase {
     func testChangePasswordRuleIsARow() throws {
         let view = try source("Features/Settings/ChangePasswordView.swift")
         XCTAssertFalse(view.contains("} footer: {"), "決まりの文が footer に戻っている")
-        XCTAssertTrue(view.contains("Text(AuthMessage.passwordRule)"))
+        // 2026-12-10: 決まりは打ちながら1つずつ印が付く一覧（行に置くのは同じ）
+        XCTAssertTrue(view.contains("PasswordRuleList(password: updated)"))
     }
 }

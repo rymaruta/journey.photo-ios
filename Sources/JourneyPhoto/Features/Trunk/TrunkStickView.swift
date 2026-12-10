@@ -124,7 +124,7 @@ struct TrunkStickView: View {
         }
         .confirmationDialog(L("置き場を保存できませんでした", "Couldn\u{2019}t save where your labels are"),
                             isPresented: $showSaveFailed, titleVisibility: .visible) {
-            Button(L("もう一度", "Try again")) { Task { await finish() } }
+            Button(Labels.Common.retry) { Task { await finish() } }
             Button(L("保存せずに閉じる", "Close without saving")) {
                 // 溜まった置き場は送らない（トランクは元の置き場で描く）
                 places.discardAll()

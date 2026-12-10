@@ -547,7 +547,8 @@ struct MyPageView: View {
 
     /// 右上の設定（板: 44pt のガラスの丸）。**上のバーを出さないので、ここが入口**
     private var settingsButton: some View {
-        NavigationLink { SettingsView() } label: {
+        // 読んであるプロフィールを渡す（設定の頭のアカウントの札が、開いたときからそろう・2026-12-10）
+        NavigationLink { SettingsView(profile: model.profile) } label: {
             Image(systemName: "gearshape")
                 .font(.system(size: 18, weight: .medium))
                 .foregroundStyle(Color.white)

@@ -67,7 +67,7 @@ final class SeasonReminderScheduler {
             scheduled = wanted
         } catch {
             // 入れられなかった回は「入れていない」のまま（次に呼ばれたときにやり直す）
-            print("[season-reminder] 予約できませんでした: \(error)")
+            DevLog.print("[season-reminder] 予約できませんでした: \(error)")
         }
     }
 }

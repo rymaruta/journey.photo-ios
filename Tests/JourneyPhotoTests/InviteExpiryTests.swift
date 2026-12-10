@@ -5,7 +5,7 @@ import XCTest
 final class InviteExpiryTests: XCTestCase {
 
     private func date(_ iso: String) throws -> Date {
-        try XCTUnwrap(NotificationGroups.parse(iso))
+        try XCTUnwrap(ServerDate.parse(iso))
     }
 
     /// 🔴 **切れた招待は「切れた」と判る。** 以前はトークンがあるだけで共有を出していた

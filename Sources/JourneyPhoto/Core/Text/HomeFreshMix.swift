@@ -26,7 +26,7 @@ enum HomeFreshMix {
 
     /// 72 時間以内に投稿された写真か
     static func isFresh(_ photo: Photo, now: Date) -> Bool {
-        guard let created = photo.createdAt, let date = NotificationGroups.parse(created) else { return false }
+        guard let created = photo.createdAt, let date = ServerDate.parse(created) else { return false }
         return now.timeIntervalSince(date) < window
     }
 
@@ -43,7 +43,7 @@ enum HomeFreshMix {
         // 新しい投稿（新しい順。同じ時刻は鍵の昇順）
         let freshKeys: [String] = order.compactMap { key -> (String, Date)? in
             let newest = members[key, default: []]
-                .compactMap { isFresh($0, now: now) ? $0.createdAt.flatMap(NotificationGroups.parse) : nil }
+                .compactMap { isFresh($0, now: now) ? $0.createdAt.flatMap(ServerDate.parse) : nil }
                 .max()
             return newest.map { (key, $0) }
         }
@@ -89,7 +89,7 @@ enum HomeFreshMix {
         var unreadable = Set<String>()
         for photo in photos {
             guard let owner = photo.userId ?? photo.uploadedBy, !owner.isEmpty else { continue }
-            guard let created = photo.createdAt, let date = NotificationGroups.parse(created) else {
+            guard let created = photo.createdAt, let date = ServerDate.parse(created) else {
                 unreadable.insert(owner)
                 continue
             }

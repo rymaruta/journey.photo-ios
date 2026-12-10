@@ -368,7 +368,7 @@ final class GalleryViewModel: ObservableObject {
             // どれでも、ホームを空にしない——戻り先の `photos.json` は端末の控えも持つ。
             // 2026-10-16 判断: 戻り先の全件（`all`・`fetchPhotos`）は `GET /photos` が取れていれば
             // その行で置き換えた一覧（`LiveLikes.list`）。止まった `photos.json` だけには戻らない
-            print("[feed] 公開写真のページを読めませんでした。全件（GET /photos と photos.json を合わせた一覧）に戻ります: \(error)")
+            DevLog.print("[feed] 公開写真のページを読めませんでした。全件（GET /photos と photos.json を合わせた一覧）に戻ります: \(error)")
             clearPages()
             pageSource = .snapshot
             return false
@@ -399,12 +399,12 @@ final class GalleryViewModel: ObservableObject {
             // 🔴 **札を断られた（400）なら1ページ目から読み直す。** 同じ札で「もう一度試す」を
             // 押しても永遠に 400 で、続きが読めないまま残っていた
             if case .server(400, _)? = error as? APIError {
-                print("[feed] 続きの札を断られました。1ページ目から読み直します: \(error)")
+                DevLog.print("[feed] 続きの札を断られました。1ページ目から読み直します: \(error)")
                 await showFirstPage(force: true, generation: generation, alongsideSnapshot: false)
                 return
             }
             // 読んだぶんは残し、札も残す（「もう一度試す」で同じ続きを頼む）
-            print("[feed] 続きのページを読めませんでした: \(error)")
+            DevLog.print("[feed] 続きのページを読めませんでした: \(error)")
             pageFailed = true
         }
     }

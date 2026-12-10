@@ -303,14 +303,15 @@ final class DeviceTripsTests: XCTestCase {
     }
 
     /// 自前の札のボタンは「続ける」（iOS の許可のダイアログの前に「許可」と言わない・2026-10-16 判断）。
-    /// 約束の文は実装どおり「旅を探すのに読むのは撮影日時と場所だけ」（表紙は小さく読む）
+    /// 約束の文は「端末の中だけで読み、送らない」（2026-12-10 に縮めた。読む中身の細かい点はポリシーの5節）
     func testIntroCardWording() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let screen = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Features/Trips/DeviceTripShelf.swift"),
                                 encoding: .utf8)
         XCTAssertTrue(screen.contains("L(\"続ける\", \"Continue\")"))
         XCTAssertFalse(screen.contains("写真へのアクセスを許可"))
-        XCTAssertTrue(screen.contains("旅を探すのに読むのは撮影日時と場所だけです"))
+        XCTAssertTrue(screen.contains("撮影日時と場所から、家から離れた旅を見つけます。"))
+        XCTAssertTrue(DeviceTripText.introPrivacy.contains(L("端末の中だけで読み", "on this iPhone only")))
     }
 
     func testRoundingKeepsFourDecimals() {
@@ -348,7 +349,7 @@ final class DeviceTripsTests: XCTestCase {
     /// 札と Info.plist の利用目的の両方
     func testPermissionTextsPromiseNothingIsUploaded() throws {
         let promise = DeviceTripText.introPrivacy
-        XCTAssertTrue(promise.contains("どこにも送りません") || promise.contains("uploaded"))
+        XCTAssertTrue((promise.contains("端末の中だけ") && promise.contains("送りません")) || promise.contains("never uploaded"))
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let ja = try String(contentsOf: root.appendingPathComponent("Sources/JourneyPhoto/Resources/ja.lproj/InfoPlist.strings"),
                             encoding: .utf8)

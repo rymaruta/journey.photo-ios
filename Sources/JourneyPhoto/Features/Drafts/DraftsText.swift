@@ -181,35 +181,33 @@ enum DraftsText {
 
     static var aboutTitle: String { L("下書きについて", "About drafts") }
 
+    /// 説明の1行（印と文）。
+    ///
+    /// 2026-12-10 判断（長い説明の移し先・owner「過剰な説明はプライバシーポリシーとかなどの方に移設したい」）:
+    /// 4つの見出しと説明を3行に縮めた。残り方の細かい点（別の iPhone や Web では見えない、同じアカウントで戻る、
+    /// 別の人には見えない、期限の2日前に知らせる、元の写真を消しても開ける、アプリを消すと消える）は、
+    /// 使い方の「写真の投稿のしかた」（`/help/post`）へ移し、「くわしく ›」（`moreInfo`）から読む
     struct Fact: Equatable {
         let symbol: String
-        let headline: String
-        let detail: String
+        let text: String
     }
 
     static func facts(count: Int, megabytes: Int) -> [Fact] {
         let days = Int(DraftLibrary.storyLifetime / 86_400)
         return [
             Fact(symbol: "iphone",
-                 headline: L("この端末にだけ保存します。", "Saved on this device only."),
-                 detail: L("別の iPhone や Web 版では見えません。機種を変えると引き継がれません。",
-                           "They don\u{2019}t appear on other iPhones or the web, and don\u{2019}t move to a new phone.")),
-            Fact(symbol: "person",
-                 headline: L("ログアウトしても消えません。", "Signing out keeps them."),
-                 detail: L("同じアカウントでログインし直すと戻ります。別の人がこの端末でログインしても見えません。退会すると消えます。",
-                           "Sign back in to the same account to see them. Others signing in on this device can\u{2019}t see them. Deleting your account removes them.")),
+                 text: L("この iPhone にだけ残ります。ログアウトしても消えません。",
+                         "Kept on this iPhone only. Signing out keeps them.")),
             Fact(symbol: "clock",
-                 headline: L("投稿の下書きは消えません。ストーリーの下書きは作ってから\(days)日で消えます。",
-                             "Post drafts don\u{2019}t expire. Story drafts are deleted \(days) days after you make them."),
-                 detail: L("消える\(DraftLibrary.warnDays)日前から、一覧でお知らせします。",
-                           "We\u{2019}ll let you know in this list \(DraftLibrary.warnDays) days before.")),
+                 text: L("ストーリーの下書きは\(days)日で消えます。", "Story drafts are deleted after \(days) days.")),
             Fact(symbol: "shippingbox",
-                 headline: L("\(DraftLibrary.limit)件まで\u{2002}いま\(count)件\u{2002}\(megabytes) MB",
-                             "Up to \(DraftLibrary.limit)\u{2002}now \(count), \(megabytes) MB"),
-                 detail: L("写真は下書きの中に写しを持つので、写真アプリで元の写真を消しても開けます。アプリを削除すると消えます。",
-                           "Drafts keep their own copy of each photo, so deleting the original from Photos is fine. Deleting the app removes them.")),
+                 text: L("\(DraftLibrary.limit)件まで。いま\(count)件、\(megabytes) MB",
+                         "Up to \(DraftLibrary.limit). Now \(count), \(megabytes) MB")),
         ]
     }
+
+    /// 細かい点の行き先（使い方「写真の投稿のしかた」）
+    static let moreInfo = MoreInfo.help(page: "post")
 
     static var gotIt: String { L("わかった", "Got it") }
 

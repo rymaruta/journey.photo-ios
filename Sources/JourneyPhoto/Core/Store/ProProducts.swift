@@ -328,30 +328,28 @@ enum ProStatusText {
         return TakenDay.label(date, now: now, calendar: calendar)
     }
 
-    /// 設定の「Journey Photo Pro」の行の2行目（板 43: 「月 ¥500 · 次の更新 11月9日 · App Store で管理」）。
+    /// 設定の「Journey Photo Pro」の行の2行目。
     ///
-    /// - Pro で、この端末の App Store で買った定期購入が読めた → 板の形。
+    /// - Pro で、この端末の App Store で買った定期購入が読めた → 「次の更新 11月9日、App Store で管理」。
     ///   解約を予約していれば「次の更新」の代わりに「11月9日まで」
     /// - Pro だが読めない（別の Apple ID・読み込み中）→ 「App Store で管理」だけ
     /// - Pro でない → 値段と、案内の一言。**値段は App Store の字**（`monthlyPrice`・`Product.displayPrice`）。
     ///   読めないときだけ板の値段（2026-10-09 判断: 日本以外の App Store では円ではないのに「¥500」と出ていた）
     /// - プロフィールが読めていない（`isPro` が nil）→ Pro と同じ形（「App Store で管理」）。案内の値段は出さない
+    ///
+    /// 2026-12-10 判断（設定の案 A）: 区切りは空白でなく「、」（空白だけだと1つの語に見えた）。払っている人には値段を言わない
+    /// （次の更新の日と管理の場所が要る情報）。Pro でない人の一言は「サポーターバッジ付き」に縮めた
     static func settingsDetail(isPro: Bool?, state: ProSubscriptionState?, monthlyPrice: String? = nil,
                                now: Date = Date(), timeZone: TimeZone = .current) -> String {
-        let manage = L("App Store で管理", "Manage in App Store")
+        let manage = L("App Store で管理", "manage in App Store")
         if isPro == false {
             let price = monthlyPrice ?? ProPlan.monthly.fallbackPrice
-            return L("月 \(price) から。サポーターバッジも付きます",
-                     "From \(price)/month. Includes the supporter badge")
+            return L("月 \(price) から。サポーターバッジ付き", "From \(price)/month. Includes the supporter badge")
         }
-        guard let state else { return manage }
-        var parts = ["\(state.plan.shortUnit) \(state.displayPrice ?? state.plan.fallbackPrice)"]
-        if let date = state.renewalDate {
-            let day = self.day(date, now: now, timeZone: timeZone)
-            parts.append(state.willAutoRenew ? L("次の更新 \(day)", "Renews \(day)") : L("\(day)まで", "Until \(day)"))
-        }
-        parts.append(manage)
-        return parts.joined(separator: "\u{2002}")
+        guard let state, let date = state.renewalDate else { return L("App Store で管理", "Manage in App Store") }
+        let day = self.day(date, now: now, timeZone: timeZone)
+        let when = state.willAutoRenew ? L("次の更新 \(day)", "Renews \(day)") : L("\(day)まで", "Until \(day)")
+        return when + L("、", ", ") + manage
     }
 
     /// 設定の「Journey Photo Pro」の行を押したときの行き先
@@ -380,19 +378,24 @@ enum ProStatusText {
         settingsAction(isPro: isPro) == .manage || appStore != nil
     }
 
-    /// 設定の「サポーター証」の行の2行目（板 43: 「No. 0001 · 手に取って回せます」）
-    static func supporterDetail(number: Int) -> String {
-        "\(SupporterText.numberLabel(number))\u{2002}" + L("手に取って回せます", "Turn it in your hand")
+    /// 設定の「サポーター証」の行の右の値（「No. 0001」。2026-12-10 判断: 前は「No. 0001 手に取って回せます」が
+    /// 空白だけで区切られ1つの語に見えた。回せることはサポーター証の画面の中に書いてある）
+    static func supporterValue(number: Int) -> String {
+        SupporterText.numberLabel(number)
     }
 
-    /// 設定の「名前の横のバッジと Pro マーク」の行の2行目（板 43: 「初期ユーザー · Pro マークは 絞り羽根」）。
-    /// Pro でなければバッジだけ（Pro マークは Pro の間だけ出る）。外しているときは「Pro マークは外しています」、
-    /// 公式の印を外していれば「公式の印は外しています」も足す（2026-10-10）。初期メンバーの印は、本人が
-    /// 「外す」と決めたときだけ「初期メンバーの印は外しています」（既定で外れているのは言わない・2026-10-28）
-    static func nameSideDetail(_ profile: UserProfile) -> String {
-        let badge = profile.shownBadge.flatMap { BadgeCatalog.isKnown($0.key) ? BadgeCatalog.name($0.key) : nil }
-            ?? L("バッジなし", "No badge")
-        var parts = [badge]
+    /// 設定の「名前の横のバッジ」の行の右の値: 出しているバッジの名前か「なし」（2026-12-10 判断: 呼び名を「なし」1つに。
+    /// シートの格子の「なし」と同じ。前は「バッジなし」「バッジを出さない」「なし」の3つがあった）
+    static func nameSideValue(_ profile: UserProfile) -> String {
+        profile.shownBadge.flatMap { BadgeCatalog.isKnown($0.key) ? BadgeCatalog.name($0.key) : nil }
+            ?? NameSideText.none
+    }
+
+    /// 設定の「名前の横のバッジ」の行の説明（無ければ nil）。Pro マークの形・外した印（2026-10-10）。
+    /// Pro でなければ Pro マークは言わない（Pro の間だけ出る）。初期メンバーの印は、本人が「外す」と決めたときだけ
+    /// 「初期メンバーの印は外しています」（既定で外れているのは言わない・2026-10-28）
+    static func nameSideDetail(_ profile: UserProfile) -> String? {
+        var parts: [String] = []
         if profile.isPro {
             if let mark = profile.chosenProMark {
                 parts.append(L("Pro マークは \(mark.label)", "Pro mark: \(mark.label)"))
@@ -407,7 +410,7 @@ enum ProStatusText {
         if profile.hasEarlyMemberQualification, profile.earlyMarkChoice == false {
             parts.append(L("初期メンバーの印は外しています", "Early member mark off"))
         }
-        return parts.joined(separator: "\u{2002}")
+        return parts.isEmpty ? nil : parts.joined(separator: L("、", ", "))
     }
 }
 
@@ -418,9 +421,11 @@ enum ProStatusText {
 /// 審査 3.1.2 は、自動更新の定期購入の案内に「期間・値段・自動で更新されること・止め方」を求める。
 /// 値段と期間はプランの札（`ProPlan.priceLine`）に出ているので、ここは**自動更新と止め方**だけ。
 /// テストで見張る（`ReviewPrivacyTests`）
+///
+/// 2026-12-10 判断（設定の案 A）: 開示はどれも消さずに言い回しだけ詰めた（請求の時・自動で更新されること・次の期間の請求の時・解約のしかた）
 enum ProPaywallText {
     static var autoRenewNotice: String {
-        L("お支払いは購入の確定時に Apple ID に請求されます。定期購入は、期間が終わる24時間前までに解約しない限り自動で更新され、終わる前の24時間以内に次の期間の料金が請求されます。解約は「設定」アプリ → 自分の名前 →「サブスクリプション」（App Store の定期購入の管理）からいつでもできます。",
+        L("購入を確定すると Apple ID に請求されます。期間が終わる24時間前までに解約しないと自動で更新され、その24時間以内に次の期間の料金が請求されます。解約は「設定」アプリの自分の名前 →「サブスクリプション」からいつでもできます。",
           "Payment is charged to your Apple ID when you confirm the purchase. The subscription renews automatically unless you cancel at least 24 hours before the end of the current period, and the next period is charged within 24 hours before it ends. Cancel anytime in the Settings app \u{2192} your name \u{2192} Subscriptions (App Store subscription settings).")
     }
 }

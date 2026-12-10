@@ -26,6 +26,24 @@ final class ScreenshotTests: JPUITestCase {
     /// マイページが**空の枠ではなく実物**で撮れる。
     private static let previewUserId = "67d49a68-80f1-7083-b0e0-c767886ef868"
 
+    /// 入切の行（`JPToggleRow`）の枠を数で残す（2026-12-10・Mac run 2283 と 2289 で 36.67pt のまま直らなかった）。
+    /// 識別子の要素、その識別子の入切、識別子の要素の中の入切、題の字の枠を1行に出す。押せる範囲（入切の枠）を返す
+    @discardableResult
+    private func measureToggleRow(_ app: XCUIApplication, id: String, title: String, tag: String) -> CGRect {
+        let any = app.descendants(matching: .any)[id].firstMatch
+        let toggle = app.switches[id].firstMatch
+        let inner = any.switches.firstMatch
+        let text = app.staticTexts[title].firstMatch
+        let labelled = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
+        func frame(_ e: XCUIElement) -> String { e.exists ? "\(e.frame)" : "-" }
+        let line = "measured toggleRow \(tag) id=\(frame(any)) idType=\(any.exists ? "\(any.elementType.rawValue)" : "-")"
+            + " switch=\(frame(toggle)) innerSwitch=\(frame(inner)) titleText=\(frame(text)) titleLabel=\(frame(labelled))"
+            + " labelledType=\(labelled.exists ? "\(labelled.elementType.rawValue)" : "-")"
+        print(line)
+        XCTContext.runActivity(named: line) { _ in }
+        return toggle.exists ? toggle.frame : any.frame
+    }
+
     private func shoot(_ app: XCUIApplication, _ name: String) {
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = name
@@ -2152,7 +2170,8 @@ final class ScreenshotTests: JPUITestCase {
         shoot(app, "80-設定（Pro の節）")
         shootCompositionCatalog(app)
 
-        // **「前の晩に知らせる」の「通知がオフのため届きません」**（2026-10-11・`LightAlertPushNotice`）。
+        // **「朝焼けの前の晩に知らせる」の「通知がオフのため届きません」**（2026-10-11・`LightAlertPushNotice`。
+        // 2026-12-10 に「通知」の札へ移した。端末で断られている回は「通知が許可されていません」の帯が代わりに出る）。
         // 見本の利用者は公開プロフィールで Pro なので入切の行が出る。CI のシミュレータは通知を許可して
         // いない（どの試験も通知の許可を押さない）ので、入切が「入」なら知らせも出るはず——出なければ落とす。
         // 入切の行が出ない（プロフィールが読めない）・「切」の回は撮らない（この試験の決まり）
@@ -2524,7 +2543,15 @@ final class ScreenshotTests: JPUITestCase {
     /// 「夕方にまとめて受け取る」の行が出て、既定でオフになっているかを撮る。画面まで行けなければ撮らずに抜ける。
     /// **出たのに行がオンのまま・44pt 未満なら落とす**
     func testCapturesPassSettingsDelivery() throws {
-        guard let (app, _) = openPassPick(stopAtSettings: true) else { return }
+        // 2026-12-10（Mac run 2292）: すれちがいの設定を開いた直後から主の糸が戻らず、画面の木も読めずに 5 分で落ちた。
+        // 画面の木を読む前に、主の糸の積みと body の回数（`body=passSettings:…,toggleRow:…`）をファイルから出す
+        let samplePath = Self.mainSamplePath("passSettings")
+        guard let (app, _) = openPassPick(extra: ["-JPPreviewPerfProbe", "YES", "-JPMainSampleFile", samplePath],
+                                          stopAtSettings: true) else { return }
+        Thread.sleep(forTimeInterval: 3)
+        Self.logPassSettingsCounts(samplePath, label: "開いて 3 秒")
+        Self.logMainSamples(samplePath, label: "すれちがいの設定を開いて 3 秒")
+        Self.logStallDetail(samplePath, label: "すれちがいの設定を開いて 3 秒")
         let toggle = app.switches["pass.settings.evening"].firstMatch
         guard toggle.waitForExistence(timeout: 10) else { return }
         var pushes = 0
@@ -2533,8 +2560,15 @@ final class ScreenshotTests: JPUITestCase {
             Thread.sleep(forTimeInterval: 1)
             pushes += 1
         }
-        XCTAssertGreaterThanOrEqual(toggle.frame.height, 44, "「夕方にまとめて受け取る」の行が 44pt 未満")
+        // 押せる範囲（行全体の入切）で見る。字の高さでは見ない（2026-12-10）
+        let area = measureToggleRow(app, id: "pass.settings.evening", title: "夕方にまとめて受け取る", tag: "evening")
+        XCTAssertGreaterThanOrEqual(area.height, 44, "「夕方にまとめて受け取る」の行が 44pt 未満")
         XCTAssertEqual(toggle.value as? String, "0", "既定が「夕方にまとめて」になっている（既定はすぐ届く）")
+        // 行を押すと入切が変わる（行全体を押せる形・二重に切り替わらない）。見たら元に戻す
+        toggle.tap()
+        XCTAssertEqual(toggle.value as? String, "1", "行を押しても入切が変わらない（または二重に切り替わった）")
+        toggle.tap()
+        XCTAssertEqual(toggle.value as? String, "0", "もう一度押しても戻らない")
         shoot(app, "85-すれちがいの設定（届き方）")
     }
 
@@ -3098,7 +3132,7 @@ final class ScreenshotTests: JPUITestCase {
         if close.waitForExistence(timeout: 5), close.isHittable { close.tap() }
     }
 
-    /// **光と天気の知らせ**（Pro・板 LightAlert・2026-10-09）: 設定の Pro の節の「光と天気の知らせ」→
+    /// **行きたい場所の光と天気**（Pro・板 LightAlert・2026-10-09）: 設定の「旅と写真」の「行きたい場所の光と天気」→
     /// 一覧「行きたい場所の光（今週）」。見本（`-JPLightForecastPreview sample`・DEBUG だけ・本物の予報ではない）と
     /// 空の姿（`empty`）を1枚ずつ。出なければ撮らない（この試験の決まり）
     func testCapturesLightForecast() {
@@ -3122,9 +3156,15 @@ final class ScreenshotTests: JPUITestCase {
             let gear = app.buttons["設定"].firstMatch
             guard gear.waitForExistence(timeout: 5), gear.isHittable else { return }
             gear.tap()
+            // 2026-12-10（設定の案 A）: 行は「旅と写真」の頭（前は Pro の節）。届くまで送る
             let row = app.buttons["settings.lightForecast"].firstMatch
             guard row.waitForExistence(timeout: 10) else { return }
-            if !row.isHittable { app.swipeUp(); Thread.sleep(forTimeInterval: 1) }
+            var swipes = 0
+            while !row.isHittable || row.frame.maxY > app.windows.firstMatch.frame.maxY - 80, swipes < 6 {
+                app.swipeUp()
+                Thread.sleep(forTimeInterval: 1)
+                swipes += 1
+            }
             guard row.isHittable else { return }
             row.tap()
             let ready = mode == "sample"
@@ -7183,7 +7223,7 @@ final class ScreenshotTests: JPUITestCase {
     }
 
     /// **設定の並び**（2026-10-18 owner「設定の項目多くなってるのでわかりやすいように整理して」）: いちばん上・
-    /// 公開範囲とプライバシー（すれちがい乗車券）・最後の危ない操作・下の画面（データとストレージ・トランクを見せる）。
+    /// 2026-12-10（案 A）: 頭のアカウントの札・プライバシー（すれちがい乗車券）・最後の危ない操作・下の画面（データとストレージ・トランクを見せる）。
     /// 2026-11-12: 旅の道具は ≡ メニューへ（`testCapturesSiteMenuTools`）。押せる行が 44pt 未満なら落とす
     func testCapturesSettingsOutline() {
         let app = launchTrunk(["-JPPreviewTrunk", "YES", "-JPPreviewTrunkCoins", "3"])
@@ -7197,13 +7237,24 @@ final class ScreenshotTests: JPUITestCase {
         gear.tap()
         let push = app.descendants(matching: .any)["settings.push"].firstMatch
         guard push.waitForExistence(timeout: 10) else { return XCTFail("設定が開かない") }
-        // 2026-11-18 判断（案 B7）: お知らせの節がいちばん上（Pro の節より上）。数は文で残す
+        // 2026-12-10 判断（案 A）: アカウント（自分の行・パスワード）がいちばん上、その下に通知、Pro。数は文で残す
+        let me = app.descendants(matching: .any)["settings.me"].firstMatch
+        let password = app.buttons["settings.password"].firstMatch
         let proRow = app.buttons["settings.pro"].firstMatch
-        let order = "measured settingsTop push=\(push.frame) pro=\(proRow.exists ? String(describing: proRow.frame) : "-")"
+        let order = "measured settingsTop me=\(me.exists ? String(describing: me.frame) : "-")"
+            + " password=\(password.exists ? String(describing: password.frame) : "-") push=\(push.frame)"
+            + " pro=\(proRow.exists ? String(describing: proRow.frame) : "-")"
         print(order)
         XCTContext.runActivity(named: order) { _ in }
+        XCTAssertTrue(me.exists, "設定のいちばん上に自分の行が無い")
+        XCTAssertTrue(password.exists, "設定のいちばん上にパスワードの行が無い")
+        if me.exists, password.exists {
+            XCTAssertLessThan(me.frame.minY, password.frame.minY, "自分の行がパスワードより下にある")
+            XCTAssertLessThan(password.frame.minY, push.frame.minY, "パスワードが通知の入切より下にある")
+            XCTAssertGreaterThanOrEqual(password.frame.height, 44, "パスワードの行が 44pt 未満")
+        }
         if proRow.exists {
-            XCTAssertLessThan(push.frame.minY, proRow.frame.minY, "お知らせの入切が Pro の節より下にある")
+            XCTAssertLessThan(push.frame.minY, proRow.frame.minY, "通知の入切が Pro の節より下にある")
         }
         // 2026-11-12（案 第10章）: 「旅の道具」の節は ≡ メニューへ移した。設定に残っていないこと
         for id in ["settings.trunk", "settings.camper", "settings.passBook", "settings.albums", "settings.plans"] {
@@ -7212,22 +7263,24 @@ final class ScreenshotTests: JPUITestCase {
         Thread.sleep(forTimeInterval: 2)
         shoot(app, "102-設定（いちばん上）")
 
-        // すれちがい乗車券の入り切りは「公開範囲とプライバシー」
+        // すれちがい乗車券の入り切りは「プライバシー」（2026-12-10 案 A）
         let pass = app.buttons["settings.pass"].firstMatch
         guard pass.waitForExistence(timeout: 5) else { return XCTFail("設定にすれちがい乗車券の行が無い") }
         scrollTo(pass, in: app)
         XCTAssertGreaterThanOrEqual(pass.frame.height, 44, "settings.pass が 44pt 未満")
         Thread.sleep(forTimeInterval: 1)
-        shoot(app, "102a-設定（公開範囲とプライバシー）")
+        shoot(app, "102a-設定（見せる相手とプライバシー）")
 
-        // 公開範囲とプライバシー: 「検索エンジンにプロフィールを表示しない」（2026-11-11 owner 承認・#526）。
+        // プライバシー: 「Google などの検索に出さない」（2026-11-11 owner 承認・#526。2026-12-10 に呼び名を縮めた）。
         // 自分のプロフィールが読めているときだけ出る行なので、出なければ撮らずに先へ（撮れないのを失敗にしない）
         let searchHidden = app.descendants(matching: .any)["settings.searchHidden"].firstMatch
         if searchHidden.waitForExistence(timeout: 5) {
             scrollTo(searchHidden, in: app)
-            XCTAssertGreaterThanOrEqual(searchHidden.frame.height, 44, "検索エンジンの入切が 44pt 未満")
+            // 押せる範囲（行全体の入切）で見る。字の高さでは見ない（2026-12-10）
+            let area = measureToggleRow(app, id: "settings.searchHidden", title: "Google などの検索に出さない", tag: "searchHidden")
+            XCTAssertGreaterThanOrEqual(area.height, 44, "検索に出さないの入切が 44pt 未満")
             Thread.sleep(forTimeInterval: 1)
-            shoot(app, "102g-設定（公開範囲とプライバシー）")
+            shoot(app, "102g-設定（プライバシーと旅と写真）")
         }
 
         // 最後の危ない操作（ログアウト・アカウントの削除は別々の札）
@@ -7258,10 +7311,15 @@ final class ScreenshotTests: JPUITestCase {
         guard storage.isHittable else { return XCTFail("データとストレージの行に届かない") }
         storage.tap()
         let clear = app.buttons["settings.clearCache"].firstMatch
-        guard clear.waitForExistence(timeout: 5) else { return XCTFail("データとストレージに「控えを空にする」が無い") }
-        XCTAssertGreaterThanOrEqual(clear.frame.height, 44, "「控えを空にする」が 44pt 未満")
+        guard clear.waitForExistence(timeout: 5) else { return XCTFail("データとストレージに「一時保存した写真を消す」が無い") }
+        XCTAssertGreaterThanOrEqual(clear.frame.height, 44, "「一時保存した写真を消す」が 44pt 未満")
         Thread.sleep(forTimeInterval: 1)
         shoot(app, "102c-設定（データとストレージ）")
+        // 2026-12-10: 消したら「消しました」になり押せなくなる（消えたことがその場で分かる）
+        clear.tap()
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertFalse(clear.isEnabled, "消したあとも「一時保存した写真を消す」が押せる")
+        shoot(app, "102c2-設定（データとストレージ・消したあと）")
         goBack(app)
         Thread.sleep(forTimeInterval: 1)
 
@@ -7284,7 +7342,7 @@ final class ScreenshotTests: JPUITestCase {
         goBack(app)
         Thread.sleep(forTimeInterval: 1)
 
-        // ヘルプと規約のいちばん上の「使い方」（2026-11-12 札 #517）。行は必ずある——無ければ落とす。
+        // ヘルプのいちばん上の「使い方」（2026-11-12 札 #517）。行は必ずある——無ければ落とす。
         // 押すとアプリの中の Safari で /help が開く。開いた窓は撮るだけ（試験の機械から本番のサイトが読めるとは限らない）
         let help = app.buttons["settings.help"].firstMatch
         guard help.waitForExistence(timeout: 5) else { return XCTFail("設定に「使い方」の行が無い") }
@@ -7297,12 +7355,115 @@ final class ScreenshotTests: JPUITestCase {
         guard help.isHittable else { return XCTFail("「使い方」の行に届かない") }
         XCTAssertGreaterThanOrEqual(help.frame.height, 44, "「使い方」の行が 44pt 未満")
         let whatsNew = app.buttons["settings.whatsNew"].firstMatch
-        if whatsNew.exists { XCTAssertLessThan(help.frame.minY, whatsNew.frame.minY, "「使い方」がヘルプと規約のいちばん上に無い") }
+        if whatsNew.exists { XCTAssertLessThan(help.frame.minY, whatsNew.frame.minY, "「使い方」がヘルプのいちばん上に無い") }
         Thread.sleep(forTimeInterval: 1)
         shoot(app, "102h-設定（使い方）")
         help.tap()
         Thread.sleep(forTimeInterval: 4)
         shoot(app, "102i-使い方（アプリの中の Safari）")
+    }
+
+    /// **設定の一覧の姿**（2026-12-10 判断・案 A）: Pro の人（サポーター）・Pro でない人・大きな文字・英語の表示。
+    /// どれも頭に「アカウント」の札（自分の行・パスワード）。Pro でない人はサポーター証と圏外で開ける旅が出ないだけで、
+    /// 出ない行は節の最後なので、ほかの行の並びは変わらない。行が無ければ落とす。押せる行が 44pt 未満なら落とす
+    func testCapturesSettingsListVariants() {
+        let ja = ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"]
+        let cases: [(name: String, extra: [String], pro: Bool)] = [
+            ("102m-設定（Pro の人）", ja + ["-JPPreviewPro", "YES", "-JPPreviewSupporter", "7"], true),
+            ("102n-設定（Pro でない人）", ja, false),
+            ("102o-設定（大きな文字）", ja + Self.largeText + ["-JPPreviewPro", "YES", "-JPPreviewSupporter", "7"], true),
+            ("102p-設定（英語）", ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-JPPreviewPro", "YES",
+                                 "-JPPreviewSupporter", "7"], true),
+        ]
+        for item in cases {
+            let app = XCUIApplication.jp()
+            app.launchArguments += ["-legal.consent.version", "0"]
+            app.launchArguments += ["-JPSiteBaseURL", "https://journey-photo.com"]
+            app.launchArguments += ["-JPPreviewUserId", Self.previewUserId]
+            app.launchArguments += ["-foundingGift.done.\(Self.previewUserId)", "YES"]
+            app.launchArguments += item.extra
+            let launched = Date()
+            app.launch()
+            agreeToTerms(app, since: launched)
+            let tabBar = app.tabBars.firstMatch
+            guard tabBar.waitForExistence(timeout: 20), tabBar.buttons.count > 4 else { return XCTFail("\(item.name): 下の札が出ない") }
+            tabBar.buttons.element(boundBy: 4).tap()
+            guard app.buttons["mypage.edit"].firstMatch.waitForExistence(timeout: 15) else {
+                return XCTFail("\(item.name): マイページが開かない")
+            }
+            let gear = app.buttons.matching(NSPredicate(format: "label == '設定' OR label == 'Settings'")).firstMatch
+            guard gear.waitForExistence(timeout: 5) else { return XCTFail("\(item.name): 設定の丸が無い") }
+            scrollTo(gear, in: app)
+            gear.tap()
+            let me = app.descendants(matching: .any)["settings.me"].firstMatch
+            let password = app.buttons["settings.password"].firstMatch
+            guard me.waitForExistence(timeout: 10), password.waitForExistence(timeout: 5) else {
+                return XCTFail("\(item.name): 設定の頭のアカウントの札が無い")
+            }
+            XCTAssertLessThan(me.frame.minY, password.frame.minY, "\(item.name): 自分の行がパスワードより下")
+            XCTAssertGreaterThanOrEqual(password.frame.height, 44, "\(item.name): パスワードの行が 44pt 未満")
+            Thread.sleep(forTimeInterval: 2)
+            shoot(app, item.name)
+            // 下へ送りながら撮る（節が全部写るまで・最大4枚）
+            let delete = app.buttons["settings.deleteAccount"].firstMatch
+            for page in 1...4 {
+                app.swipeUp()
+                Thread.sleep(forTimeInterval: 1)
+                shoot(app, item.name + "（\(page)）")
+                if delete.exists, delete.isHittable,
+                   delete.frame.maxY < app.windows.firstMatch.frame.maxY - 40 { break }
+            }
+            // Pro でない人には、サポーター証と圏外で開ける旅が出ない（出し分けのある行は節の最後）
+            if !item.pro {
+                XCTAssertFalse(app.buttons["settings.supporterCard"].firstMatch.exists, "Pro でない人にサポーター証の行が出た")
+            }
+            for id in ["settings.closeFriends", "settings.blocked", "settings.pass", "settings.compositionCatalog",
+                       "settings.storage", "settings.help", "settings.legal", "settings.logout"] {
+                let row = app.buttons[id].firstMatch
+                if row.exists { XCTAssertGreaterThanOrEqual(row.frame.height, 44, "\(item.name): \(id) が 44pt 未満") }
+            }
+            app.terminate()
+        }
+    }
+
+    /// **設定から開く下の画面**（2026-12-10 判断・案 A）: ブロックした人・親しい友達・行きたい場所の光と天気・圏外で開ける旅。
+    /// 行は Pro の見本の利用者なら必ずある——無ければ落とす。開いた先の題と状態（空・読み込み中・一覧）を撮る
+    func testCapturesSettingsSubpages() {
+        let app = launchTrunk(["-JPPreviewPro", "YES"])
+        let tabBar = app.tabBars.firstMatch
+        guard tabBar.waitForExistence(timeout: 20), tabBar.buttons.count > 4 else { return XCTFail("下の札が出ない") }
+        tabBar.buttons.element(boundBy: 4).tap()
+        guard app.buttons["mypage.edit"].firstMatch.waitForExistence(timeout: 15) else { return XCTFail("マイページが開かない") }
+        let gear = app.buttons["設定"].firstMatch
+        guard gear.waitForExistence(timeout: 5) else { return XCTFail("設定の丸が無い") }
+        scrollTo(gear, in: app)
+        gear.tap()
+        guard app.descendants(matching: .any)["settings.push"].firstMatch.waitForExistence(timeout: 10) else {
+            return XCTFail("設定が開かない")
+        }
+        let pages: [(id: String, name: String)] = [
+            ("settings.closeFriends", "102q-親しい友達"),
+            ("settings.blocked", "102r-ブロックした人"),
+            ("settings.lightForecast", "102s-行きたい場所の光と天気"),
+            ("settings.compositionCatalog", "102t-構図一覧"),
+        ]
+        for page in pages {
+            let row = app.buttons[page.id].firstMatch
+            guard row.waitForExistence(timeout: 5) else { return XCTFail("設定に \(page.id) の行が無い") }
+            var swipes = 0
+            while !row.isHittable || row.frame.maxY > app.windows.firstMatch.frame.maxY - 80, swipes < 8 {
+                app.swipeUp()
+                Thread.sleep(forTimeInterval: 1)
+                swipes += 1
+            }
+            guard row.isHittable else { return XCTFail("\(page.id) の行に届かない") }
+            XCTAssertGreaterThanOrEqual(row.frame.height, 44, "\(page.id) が 44pt 未満")
+            row.tap()
+            Thread.sleep(forTimeInterval: 3)
+            shoot(app, page.name)
+            goBack(app)
+            Thread.sleep(forTimeInterval: 1)
+        }
     }
 
     /// **データの出典**（2026-11-19・`LegalLinksView`・`DataSources`）: 設定 → 利用規約とプライバシーポリシー の下の
@@ -7364,7 +7525,9 @@ final class ScreenshotTests: JPUITestCase {
         guard push.waitForExistence(timeout: 10) else { return XCTFail("歯車でお知らせの入切が開かない") }
         XCTAssertFalse(app.buttons["settings.pro"].firstMatch.exists, "歯車で設定のいちばん上（Pro の節）が開いた")
         XCTAssertFalse(app.buttons["settings.deleteAccount"].firstMatch.exists, "歯車で設定の全部が開いた")
-        XCTAssertGreaterThanOrEqual(push.frame.height, 44, "お知らせの入切が 44pt 未満")
+        // 押せる範囲（行全体の入切）で見る。字の高さでは見ない（2026-12-10）
+        let area = measureToggleRow(app, id: "settings.push", title: "プッシュ通知を受け取る", tag: "pushFromBell")
+        XCTAssertGreaterThanOrEqual(area.height, 44, "お知らせの入切が 44pt 未満")
         Thread.sleep(forTimeInterval: 1)
         shoot(app, "102j-お知らせの設定（ベルの歯車から）")
     }
@@ -9262,6 +9425,8 @@ final class ScreenshotTests: JPUITestCase {
         app.launchArguments += ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"]
         app.launchArguments += ["-JPPreviewUserId", Self.previewUserId]
         app.launchArguments += ["-foundingGift.done.\(Self.previewUserId)", "YES"]
+        // 引いた1回の間の、指の位置を受けた回数と再生器の body を組み直した回数（`MiniPlayerDragProbe`・2026-12-10）
+        app.launchArguments += ["-JPPreviewMiniPlayerProbe", "YES"]
         app.launch()
 
         let agree = app.buttons["legal.agree"]
@@ -9337,6 +9502,14 @@ final class ScreenshotTests: JPUITestCase {
             XCTFail("引いただけで再生器が消えた")
             return
         }
+        // 事実取り（2026-12-10 owner 1.4.8「まだ滑らかに移動ができてない」）: 引いている間に SwiftUI の body を
+        // 何回組み直したか。指の知らせ（finger）に比べて bar・face・content が小さい（持ち上げ・下ろしの数回）のが正しい
+        let probe = app.descendants(matching: .any)["mini.player.probe"].firstMatch
+        if probe.waitForExistence(timeout: 2) {
+            print("measured miniPlayerDrag \((probe.value as? String) ?? "?")")
+        } else {
+            print("measured miniPlayerDrag probe=missing")
+        }
         XCTAssertEqual(bar.frame.minX, app.frame.minX + 12, accuracy: 3, "左の端へ寄っていない")
         XCTAssertLessThan(bar.frame.midY, app.frame.height * 0.6, "離した高さに残っていない")
         shoot(app, "10m-ホーム（再生器・左の端へ寄せた）")
@@ -9385,7 +9558,7 @@ final class ScreenshotTests: JPUITestCase {
             }
         }
 
-        // 停止ボタンのタップは引きとぶつからない（引きの始まりは 12pt 動いてから・`MiniPlayerBar.dragStartDistance`）
+        // 停止ボタンのタップは引きとぶつからない（引きの始まりは 12pt 動いてから・`MiniPlayerPlacement.dragStartDistance`）
         let stop = bar.buttons["止める"].firstMatch
         if bar.exists, stop.exists {
             stop.tap()
@@ -11784,6 +11957,18 @@ final class ScreenshotTests: JPUITestCase {
     }
 
     /// 主スレッドの積みを書かせるファイルの道（同じシミュレーターのアプリと試験の両方から見える所）
+    /// 積みのファイルの最後の行の body の回数（`measured passSettingsBody …`）。画面の木は読まない
+    static func logPassSettingsCounts(_ path: String, label: String) {
+        let text = (try? String(contentsOfFile: path, encoding: .utf8)) ?? ""
+        let lines = text.split(separator: "\n").map(String.init)
+        let counts = lines.compactMap { $0.components(separatedBy: " body=").dropFirst().first?.split(separator: " ").first }
+        let first = counts.first.map(String.init) ?? "-"
+        let last = counts.last.map(String.init) ?? "-"
+        let line = "measured passSettingsBody \(label) lines=\(lines.count) first=\(first) last=\(last)"
+        print(line)
+        XCTContext.runActivity(named: line) { _ in }
+    }
+
     static func mainSamplePath(_ name: String) -> String {
         let base = ProcessInfo.processInfo.environment["SIMULATOR_SHARED_RESOURCES_DIRECTORY"] ?? NSTemporaryDirectory()
         let path = (base as NSString).appendingPathComponent("jp-main-samples-\(name).txt")
