@@ -270,7 +270,7 @@ final class TripBookReadingTests: XCTestCase, TripShelfFixture {
     /// 頁が画面から外れて（戻る動きが終わって）からでないと、NavigationStack が次の頁の積みを捨てることがある
     func testNeighborWaitsForBothTheStageAndThePage() throws {
         let other = TripBookshelf.book(try trip("jan", year: 2026, month: 1))
-        // 閉じ切るのが先
+        // 閉じ切るのが先（動きを減らす設定では閉じる段取りが無く、閉じ切ったことがすぐ来る）
         var handoff = TripBookReading.NeighborHandoff()
         handoff.choose(other)
         XCTAssertEqual(handoff.waiting, "both")
@@ -279,14 +279,15 @@ final class TripBookReadingTests: XCTestCase, TripShelfFixture {
         XCTAssertEqual(handoff.pageDisappeared()?.id, "posted-jan")
         XCTAssertNil(handoff.target, "開いた一冊を持ち続けている（後でもう一度開く）")
         XCTAssertEqual(handoff.waiting, "-")
-        // 頁が外れるのが先（動きを減らす設定では閉じる段取りが無く、閉じ切るのが先に来ることもある）
+        // 頁が外れるのが先（棚の閉じる動き〈約 0.36 秒〉より、頁の戻る動きが早く終わるとき）
         handoff.choose(other)
         XCTAssertNil(handoff.pageDisappeared(), "閉じ切る前に次の一冊を開いた")
         XCTAssertEqual(handoff.waiting, "stage")
         XCTAssertEqual(handoff.stageClosed()?.id, "posted-jan")
     }
 
-    /// 選んでいないとき（「棚に戻る」「戻る」）は何も開かない。やめたら、あとで閉じ切っても開かない。選び直すと待ちは初めから
+    /// 選んでいないとき（「棚に戻る」「戻る」）は何も開かない。やめたら、あとで閉じ切っても開かない。
+    /// 開いたあと（待ちを終えたあと）に選び直すと、待ちは初めから
     func testNeighborHandoffWithoutChoiceOrAfterCancel() throws {
         let other = TripBookshelf.book(try trip("jan", year: 2026, month: 1))
         var handoff = TripBookReading.NeighborHandoff()
@@ -300,8 +301,28 @@ final class TripBookReadingTests: XCTestCase, TripShelfFixture {
         XCTAssertNil(handoff.pageDisappeared(), "やめたのに次の一冊を開いた")
         handoff.choose(other)
         _ = handoff.stageClosed()
+        XCTAssertEqual(handoff.pageDisappeared()?.id, "posted-jan")
         handoff.choose(TripBookshelf.book(try trip("may", year: 2026, month: 5)))
-        XCTAssertNil(handoff.pageDisappeared(), "選び直したのに前の閉じ切りを数えた")
+        XCTAssertNil(handoff.pageDisappeared(), "開いたあとに選び直したのに、前の閉じ切りを数えた")
+        XCTAssertEqual(handoff.stageClosed()?.id, "posted-may")
+    }
+
+    /// 🔴 閉じ始めたあとにもう一度選んでも（動きを減らす設定・二度押し・VoiceOver）、閉じ切った印を消さない。
+    /// 消すと、もう来ない閉じ切りを待ち続けて、その一冊がずっと開かない（確かめ役の指摘・2026-12-10）
+    func testChoosingAgainWhileClosingKeepsTheMarks() throws {
+        let jan = TripBookshelf.book(try trip("jan", year: 2026, month: 1))
+        let may = TripBookshelf.book(try trip("may", year: 2026, month: 5))
+        var handoff = TripBookReading.NeighborHandoff()
+        handoff.choose(jan)
+        XCTAssertNil(handoff.stageClosed())
+        handoff.choose(jan)
+        XCTAssertEqual(handoff.waiting, "page", "二度押しで閉じ切った印が消えた")
+        XCTAssertEqual(handoff.pageDisappeared()?.id, "posted-jan", "二度押しのあと、その一冊が開かない")
+        // 頁が先に外れた所で、別の一冊を選び直した: 印は残し、開くのは選び直した一冊
+        handoff.choose(jan)
+        XCTAssertNil(handoff.pageDisappeared())
+        handoff.choose(may)
+        XCTAssertEqual(handoff.waiting, "stage")
         XCTAssertEqual(handoff.stageClosed()?.id, "posted-may")
     }
 

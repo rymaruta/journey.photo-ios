@@ -189,6 +189,8 @@ struct TripBookshelfView<Opened: View>: View {
         let near = TripBookReading.neighbors(of: book.id, in: books, isMine: isMine)
         return TripBookShelfLinks(previous: near.previous, next: near.next,
                                   open: { other in
+                                      // 閉じ始めたあとの押し（二度押し・動きを減らす設定・VoiceOver）は捨てる
+                                      guard presented != nil else { return }
                                       handoff.choose(other)
                                       noteHandoff()
                                       presented = nil

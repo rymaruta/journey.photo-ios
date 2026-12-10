@@ -454,9 +454,11 @@ enum TripBookReading {
         private var closed = false
         private var pageLeft = false
 
-        /// 終わりの所で前と次の一冊を選んだ（この直後に今の一冊を閉じる）
+        /// 終わりの所で前と次の一冊を選んだ（この直後に今の一冊を閉じる）。
+        /// **もう選んでいたら、待ちの印は残して一冊だけ差し替える**（閉じ始めたあとの二度押しで、閉じ切った印を消さない。
+        /// 消すと、もう来ない閉じ切りを待ち続けて、その一冊がずっと開かない）
         mutating func choose(_ book: TripBookshelf.Book) {
-            self = NeighborHandoff()
+            if target == nil { self = NeighborHandoff() }
             target = book
         }
 
