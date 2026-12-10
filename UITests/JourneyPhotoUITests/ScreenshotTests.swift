@@ -2543,7 +2543,15 @@ final class ScreenshotTests: JPUITestCase {
     /// 「夕方にまとめて受け取る」の行が出て、既定でオフになっているかを撮る。画面まで行けなければ撮らずに抜ける。
     /// **出たのに行がオンのまま・44pt 未満なら落とす**
     func testCapturesPassSettingsDelivery() throws {
-        guard let (app, _) = openPassPick(stopAtSettings: true) else { return }
+        // 2026-12-10（Mac run 2292）: すれちがいの設定を開いた直後から主の糸が戻らず、画面の木も読めずに 5 分で落ちた。
+        // 画面の木を読む前に、主の糸の積みと body の回数（`body=passSettings:…,toggleRow:…`）をファイルから出す
+        let samplePath = Self.mainSamplePath("passSettings")
+        guard let (app, _) = openPassPick(stopAtSettings: true,
+                                          extra: ["-JPPreviewPerfProbe", "YES", "-JPMainSampleFile", samplePath]) else { return }
+        Thread.sleep(forTimeInterval: 3)
+        Self.logPassSettingsCounts(samplePath, label: "開いて 3 秒")
+        Self.logMainSamples(samplePath, label: "すれちがいの設定を開いて 3 秒")
+        Self.logStallDetail(samplePath, label: "すれちがいの設定を開いて 3 秒")
         let toggle = app.switches["pass.settings.evening"].firstMatch
         guard toggle.waitForExistence(timeout: 10) else { return }
         var pushes = 0
@@ -11949,6 +11957,18 @@ final class ScreenshotTests: JPUITestCase {
     }
 
     /// 主スレッドの積みを書かせるファイルの道（同じシミュレーターのアプリと試験の両方から見える所）
+    /// 積みのファイルの最後の行の body の回数（`measured passSettingsBody …`）。画面の木は読まない
+    static func logPassSettingsCounts(_ path: String, label: String) {
+        let text = (try? String(contentsOfFile: path, encoding: .utf8)) ?? ""
+        let lines = text.split(separator: "\n").map(String.init)
+        let counts = lines.compactMap { $0.components(separatedBy: " body=").dropFirst().first?.split(separator: " ").first }
+        let first = counts.first.map(String.init) ?? "-"
+        let last = counts.last.map(String.init) ?? "-"
+        let line = "measured passSettingsBody \(label) lines=\(lines.count) first=\(first) last=\(last)"
+        print(line)
+        XCTContext.runActivity(named: line) { _ in }
+    }
+
     static func mainSamplePath(_ name: String) -> String {
         let base = ProcessInfo.processInfo.environment["SIMULATOR_SHARED_RESOURCES_DIRECTORY"] ?? NSTemporaryDirectory()
         let path = (base as NSString).appendingPathComponent("jp-main-samples-\(name).txt")

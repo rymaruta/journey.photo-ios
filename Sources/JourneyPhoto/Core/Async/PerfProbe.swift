@@ -32,6 +32,10 @@ final class PerfRecorder: @unchecked Sendable {
         case photoDetail
         /// 探す（`SearchView`・2026-11-13 札 #590「探すの検索が重い」）
         case search
+        /// すれちがいの設定の body（2026-12-10・Mac run 2292 で主の糸が戻らなかった画面）
+        case passSettings
+        /// 入切の行（`JPToggleRow`）が現れた回数（同じ run 2292）
+        case toggleRow
     }
 
     struct SelectionEntry: Equatable, Sendable {
@@ -347,6 +351,14 @@ final class PerfRecorder: @unchecked Sendable {
                 droppedEvents += 1
             }
         }
+    }
+
+    /// 主の糸の積みのファイル（`-JPMainSampleFile`）の行に添える回数（`passSettings:12,toggleRow:4`）。
+    /// 主の糸が戻らず画面の木を読めないときも、試験がファイルから回数を読める
+    func sampleCounts() -> String {
+        lock.lock()
+        defer { lock.unlock() }
+        return [BodyScreen.passSettings, .toggleRow].map { "\($0.rawValue):\(bodyCounts[$0] ?? 0)" }.joined(separator: ",")
     }
 
     func bodyCount(_ screen: BodyScreen) -> Int {

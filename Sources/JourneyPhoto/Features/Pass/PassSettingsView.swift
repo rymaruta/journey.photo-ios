@@ -36,6 +36,8 @@ struct PassSettingsView: View {
     @State private var introOffered = false
 
     var body: some View {
+        // body が回った回数（`-JPPreviewPerfProbe` の UI テストのときだけ数える・2026-12-10 Mac run 2292）
+        let _ = PerfRecorder.shared.bodyHit(.passSettings)
         ScrollView {
             VStack(alignment: .leading, spacing: JPSpace.xl) {
                 Text(PassTicket.featureName)

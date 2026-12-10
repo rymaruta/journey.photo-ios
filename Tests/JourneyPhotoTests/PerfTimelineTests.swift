@@ -204,6 +204,10 @@ final class PerfTimelineTests: XCTestCase {
         // 壁時計（札 #590）は t= のあと。読む側（`PerfMainTraceLine`）は欄の名前で読むので、足しても t= と ping= は読める
         XCTAssertEqual(PerfMainTrace.line(ms: 5, timelineMs: 7, wall: "01:02:03.456", pingMs: 12, frames: ["a`b"]),
                        "ms=5 t=7 wall=01:02:03.456 ping=12 | a`b")
+        // body の回数（2026-12-10・Mac run 2292）は ping= のあと。読む側は欄の名前で読む
+        XCTAssertEqual(PerfMainTrace.line(ms: 5, timelineMs: 7, pingMs: nil, counts: "passSettings:3,toggleRow:2", frames: ["a`b"]),
+                       "ms=5 t=7 ping=pending body=passSettings:3,toggleRow:2 | a`b")
+        XCTAssertEqual(PerfRecorder(enabled: true).sampleCounts(), "passSettings:0,toggleRow:0")
         // 印は UI テストの種類分け（`PerfSurveyStage.kind`）と同じもの
         XCTAssertEqual(Set(PerfMainTrace.markers), ["UIAccessibility", "AXRuntime", "AXCoreUtilities", "XCTAutomationSupport",
                                                     "_os_log_impl_mirror_to_stderr", "_os_trace_writev"])

@@ -179,7 +179,8 @@ final class PerfMainSampler: @unchecked Sendable {
             let line = PerfMainTrace.line(ms: Int((sent - origin) * 1000),
                                           timelineMs: Int(((sent - PerfRecorder.shared.origin) * 1000).rounded()),
                                           wall: sentWall,
-                                          pingMs: ping, frames: captureFrames() ?? []) + "\n"
+                                          pingMs: ping, counts: PerfRecorder.shared.sampleCounts(),
+                                          frames: captureFrames() ?? []) + "\n"
             handle.write(Data(line.utf8))
             lines += 1
             if answered { Thread.sleep(forTimeInterval: 0.3) }
