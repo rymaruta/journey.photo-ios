@@ -918,21 +918,17 @@ struct DraftsAboutSheet: View {
                             .foregroundStyle(WebTheme.text2)
                             .frame(width: 24)
                             .accessibilityHidden(true)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(fact.headline)
-                                .font(JPFont.body)
-                                .foregroundStyle(WebTheme.text)
-                            Text(fact.detail)
-                                .font(JPFont.footnote)
-                                .foregroundStyle(WebTheme.text3)
-                        }
-                        .fixedSize(horizontal: false, vertical: true)
+                        Text(fact.text)
+                            .font(JPFont.body)
+                            .foregroundStyle(WebTheme.text)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                     .padding(.vertical, JPSpace.s)
                     .overlay(alignment: .top) {
                         if index > 0 { Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline) }
                     }
                 }
+                MoreInfoLink(DraftsText.moreInfo)
                 Button { dismiss() } label: {
                     Text(DraftsText.gotIt).jpPillButton(.main(onPhoto: false))
                 }

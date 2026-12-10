@@ -951,11 +951,15 @@ struct UploadView: View {
                     inspiredCard
                     rowsCard
                     tagsAndCategory
-                    // 板: 本文の最後に注記（板は 11px だが、本文系の最小は 12pt）
-                    Text(L("撮影情報（EXIF）は端末で取り除いてから送ります。撮影地の座標は約1kmに丸めて保存します。", "Photo metadata (EXIF) is removed on your device before upload. Coordinates are rounded to about 1 km."))
-                        .font(.caption)
-                        .foregroundStyle(WebTheme.text3)
-                        .padding(.horizontal, 4)
+                    // 板: 本文の最後に注記（板は 11px だが、本文系の最小は 12pt）。
+                    // 2026-12-10 判断（長い説明の移し先）: 細かい点はポリシーの3節へ移し、「くわしく ›」を置く
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(UploadDetails.metadataNote)
+                            .font(.caption)
+                            .foregroundStyle(WebTheme.text3)
+                        MoreInfoLink(.privacyLocation)
+                    }
+                    .padding(.horizontal, 4)
                 }
                 .padding(16)
             }

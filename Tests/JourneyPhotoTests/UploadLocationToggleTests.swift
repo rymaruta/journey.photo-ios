@@ -445,7 +445,9 @@ final class UploadLocationToggleTests: XCTestCase {
         XCTAssertTrue(UploadDetails.locationToggleTitle.contains(L("約1km", "1 km")))
         // 投稿の画面（2026-11-12）: 名前は短く、「約1km」はすぐ下の一言（オン）で言う
         XCTAssertTrue(UploadDetails.uploadLocationToggleNote(attaches: true).contains(L("約1km", "1 km")))
-        XCTAssertNotEqual(UploadDetails.locationToggleNote(attaches: true),
-                          UploadDetails.locationToggleNote(attaches: false))
+        XCTAssertNotEqual(UploadDetails.uploadLocationToggleNote(attaches: true),
+                          UploadDetails.uploadLocationToggleNote(attaches: false))
+        // オフでも写真の位置を送らないことは言う（2026-12-10 に縮めても残す）
+        XCTAssertTrue(UploadDetails.uploadLocationToggleNote(attaches: false).contains("写真の位置は送らず"))
     }
 }

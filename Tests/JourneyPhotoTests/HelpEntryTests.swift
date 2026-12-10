@@ -77,7 +77,8 @@ final class HelpEntryTests: XCTestCase {
         XCTAssertTrue(link.contains("func safariViewControllerDidFinish(_ controller: SFSafariViewController) {\n            dismiss()"))
     }
 
-    /// 入口は設定の1か所だけ（ほかの画面から /help を開かない）
+    /// 目次の入口は設定の1か所だけ。ほかの画面から開くのは、長い説明を縮めた所の「くわしく ›」（`MoreInfoLink`）だけ
+    /// （2026-12-10 owner「過剰な説明はプライバシーポリシーとかなどの方に移設したい」「いいよ、両方進めて」）
     func testNoOtherEntryPoints() throws {
         let root = sourcesRoot()
         let files = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil)?
@@ -92,6 +93,6 @@ final class HelpEntryTests: XCTestCase {
                 users.append(rel)
             }
         }
-        XCTAssertEqual(users, ["Features/Settings/SettingsView.swift"])
+        XCTAssertEqual(users.sorted(), ["Features/Common/MoreInfoLink.swift", "Features/Settings/SettingsView.swift"])
     }
 }

@@ -239,8 +239,10 @@ final class ReviewPrivacyTests: XCTestCase {
 
     // MARK: - 6. すれちがいの説明が電波の中身と合う
 
-    /// 電波に載る中身（`PassExchange.Payload` の欄）が、説明に全部書いてある。
-    /// **欄を足したらここが落ちる**——説明を足すこと
+    /// 電波に載る中身（`PassExchange.Payload` の欄）が、設定の説明に全部書いてある。
+    /// **欄を足したらここが落ちる**——説明を足すこと。
+    /// オンにする前の説明は 2026-12-10 に要点だけに縮めた（中身の一覧はポリシーの5節と設定の札）。
+    /// そこでは「暗号化していない」「誰でも読める」と、ポリシーの5節への「くわしく」を守る
     func testPassPrivacyTextNamesEveryFieldOnTheAir() {
         let fields = Mirror(reflecting: PassExchange.Payload(photoId: "p", showsFrom: true, note: ""))
             .children.compactMap(\.label)
@@ -254,8 +256,10 @@ final class ReviewPrivacyTests: XCTestCase {
             let word = words[field]
             XCTAssertNotNil(word, "説明に対応の無い欄: \(field)")
             XCTAssertTrue(body.contains(word ?? field), "設定の説明に「\(word ?? field)」が無い")
-            XCTAssertTrue(point.contains(word ?? field), "オンにする前の説明に「\(word ?? field)」が無い")
         }
+        XCTAssertTrue(point.contains(L("暗号化していません", "Nothing is encrypted")))
+        XCTAssertTrue(point.contains(L("誰でも読め", "Any Bluetooth device")))
+        XCTAssertEqual(PassPrivacyText.introMoreInfo, .privacy(section: 5))
         XCTAssertTrue(body.contains("居住地の都道府県"), "居住地を出す設定のときに何が出るか書いていない")
     }
 

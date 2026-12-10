@@ -81,25 +81,27 @@ enum ProfileTravelRecord {
 
     // MARK: - 数え方の説明（押すと出る）
 
-    /// 国・地域の数え方。**本人の文は今までのまま**（撮影地に国名を足す手立てまで言う）。
-    /// 人のページは公開写真だけを数えると言い、本人にしかできない手立ては言わない
+    /// 国・地域の数え方。人のページは公開写真だけを数えると言う。
+    ///
+    /// 2026-12-10 判断（長い説明の移し先・owner「過剰な説明はプライバシーポリシーとかなどの方に移設したい」）:
+    /// 「地名から国を推測はしません」と「国名を足すと増えます」は、知らなくても困らない仕組みの話なので消し、何を数えたかだけ言う
     static func countriesNote(isMine: Bool) -> String {
         if isMine {
-            return L("撮影地に国や地域の名前が書かれている写真だけを数えています。地名から国を推測はしません。撮影地に国名を足すと、この数もサイトの地名ページも増えます。",
-                     "Counts only photos whose location text names a country or region. We don't guess a country from a place name. Adding the country to your location text raises this number.")
+            return L("撮影地に国や地域の名前がある写真だけを数えています。",
+                     "Counts only photos whose location names a country or region.")
         }
-        return L("公開されている写真のうち、撮影地に国や地域の名前が書かれている写真だけを数えています。地名から国を推測はしません。",
-                 "Counts only public photos whose location text names a country or region. We don't guess a country from a place name.")
+        return L("公開されている写真のうち、撮影地に国や地域の名前がある写真だけを数えています。",
+                 "Counts only public photos whose location names a country or region.")
     }
 
-    /// 距離の数え方。画面の名前は「旅した距離」（2026-12-02 札 #794 でそろえた）なので、ここで**実際に歩いた・乗った
-    /// 距離ではない**ことを必ず書く（指示書 8-3）
+    /// 距離の数え方。画面の名前は「旅した距離」（2026-12-02 札 #794 でそろえた）なので、ここで**実際の道のりではない**
+    /// ことを必ず書く（指示書 8-3）。2026-12-10 判断: かっこの中の細かい点（撮っていない区間、約1kmの丸め）は消した
     static func distanceNote(isMine: Bool) -> String {
         if isMine {
-            return L("撮影地の分かる写真を、古い順に直線で結んだ合計です。実際に歩いた、乗った距離ではありません（道のりではなく直線で、撮っていない区間は飛び、座標は約1kmに丸めてあります）。",
-                     "The straight-line total between photos that have coordinates, oldest first. Not the distance you actually travelled.")
+            return L("撮影地の分かる写真を、古い順に直線で結んだ合計です。実際の道のりではありません。",
+                     "The straight-line total between photos that have coordinates, oldest first. Not the route you actually travelled.")
         }
-        return L("撮影地の分かる公開写真を、古い順に直線で結んだ合計です。実際に歩いた、乗った距離ではありません（道のりではなく直線で、撮っていない区間は飛び、座標は約1kmに丸めてあります）。",
-                 "The straight-line total between public photos that have coordinates, oldest first. Not the distance actually travelled.")
+        return L("撮影地の分かる公開写真を、古い順に直線で結んだ合計です。実際の道のりではありません。",
+                 "The straight-line total between public photos that have coordinates, oldest first. Not the route actually travelled.")
     }
 }

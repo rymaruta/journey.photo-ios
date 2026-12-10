@@ -296,11 +296,15 @@ struct PassCardPickView: View {
                            placeholder: L("例: 北陸ひとり旅", "e.g. Hokuriku"), text: $destinationText,
                            id: "pass.pick.destination.text")
             }
-            Text(L("書いた言葉は、そのまま相手に届きます（署名はありません）。「経由 〇〇のあたり」は、受け取った人の位置で自動で入ります。",
-                   "What you write reaches them as is (unsigned). The \u{201C}via …\u{201D} line always uses where they were."))
-                .font(JPFont.caption)
-                .foregroundStyle(WebTheme.text3)
-                .fixedSize(horizontal: false, vertical: true)
+            // 2026-12-10 判断（長い説明の移し先・owner「過剰な説明は…移設したい」）: 署名が無いことと「経由」の入り方は
+            // 使い方「すれちがい乗車券の使い方」（`/help/pass`）へ移した
+            VStack(alignment: .leading, spacing: 0) {
+                Text(L("書いた言葉は、そのまま相手に届きます。", "What you write reaches them as is."))
+                    .font(JPFont.caption)
+                    .foregroundStyle(WebTheme.text3)
+                    .fixedSize(horizontal: false, vertical: true)
+                MoreInfoLink(.help(page: "pass"))
+            }
         }
     }
 

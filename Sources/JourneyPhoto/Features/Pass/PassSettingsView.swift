@@ -460,10 +460,14 @@ struct PassIntroSheet: View {
                         point(item.symbol, item.text)
                     }
                 }
-                Text(PassPrivacyText.introNote)
-                    .font(JPFont.caption)
-                    .foregroundStyle(WebTheme.text3)
-                    .fixedSize(horizontal: false, vertical: true)
+                // 2026-12-10 判断（長い説明の移し先）: 読まれる中身の一覧などはポリシーの5節へ
+                VStack(alignment: .leading, spacing: 0) {
+                    MoreInfoLink(PassPrivacyText.introMoreInfo)
+                    Text(PassPrivacyText.introNote)
+                        .font(JPFont.caption)
+                        .foregroundStyle(WebTheme.text3)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             .padding(.horizontal, JPSpace.l)
             .padding(.top, JPSpace.xl)

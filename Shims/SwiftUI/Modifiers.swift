@@ -84,6 +84,7 @@ public struct AccessibilityTraits: OptionSet {
     public static let isModal = AccessibilityTraits(rawValue: 1 << 5)
     public static let isButton = AccessibilityTraits(rawValue: 2)
     public static let isHeader = AccessibilityTraits(rawValue: 1 << 3)
+    public static let isLink = AccessibilityTraits(rawValue: 1 << 4)
     public static let isImage = AccessibilityTraits(rawValue: 1 << 2)
     /// 本物は iOS 15 以降（頻繁に更新される値の読み上げ）
     public static let updatesFrequently = AccessibilityTraits(rawValue: 1 << 9)

@@ -20,34 +20,38 @@ enum PassPrivacyText {
           "Your ticket isn\u{2019}t encrypted. Any Bluetooth device nearby \u{2014} not only this app \u{2014} can read:\nyour ticket photo (and, from the public gallery, who posted it), your note, the route (from and to), whether to show where you live, and your ticket design.\nIf \u{201C}From\u{201D} is set to your home, people who receive your ticket see the prefecture from your profile. It stays the same until you change your ticket.\nPeople you blocked may still receive your ticket. It may reach people right after you pass (it depends on their settings), so they can tell you were nearby a little earlier.")
     }
 
-    /// オンにする前の説明の点（記号・文）
+    /// オンにする前の説明の点（記号・文）。
+    ///
+    /// 2026-12-10 判断（長い説明の移し先・owner「過剰な説明はプライバシーポリシーとかなどの方に移設したい」）:
+    /// 6つの点を4つにした。読まれる中身の一覧（写真、ひとこと、区間、居住地、券面の種類）、居住地の都道府県が出ること、
+    /// すれちがった場所と時刻の残り方は、プライバシーポリシーの5節「すれちがい」と設定の札（`noteBody`）にあり、
+    /// 説明の下の「くわしくはプライバシーポリシー」（`introMoreInfo`）から読める。知らせの間（15分に1回）は使い方にある。
+    /// **残すもの**: Bluetooth を使うこと（審査 5.1.1(iv)）、アプリを閉じていても交換すること（審査 2.5.4）、
+    /// 暗号化していないこと、ブロックした人にも届くこと（知らずにオンにすると困ること）
     static var introPoints: [(symbol: String, text: String)] {
         [
             ("dot.radiowaves.left.and.right",
-             L("近くにいた人と、あなたが選んだ写真1枚を乗車券にして交換します。Bluetooth を使います。",
+             L("近くにいた人と、選んだ写真1枚を乗車券にして交換します。Bluetooth を使います。",
                "Swap one photo each, as a ticket, with people you pass nearby. This uses Bluetooth.")),
-            ("antenna.radiowaves.left.and.right",
-             L("中身は暗号化していません。乗車券の写真、ひとこと、区間（発と着）、居住地を出すかどうか、券面の種類は、近くの Bluetooth 機器なら誰でも読め、写真から持ち主も分かります。「発」を居住地にすると、受け取った人に居住地の都道府県が出ます。中身は乗車券を変えるまで同じです。",
-               "Nothing is encrypted. Your ticket photo, note, route (from and to), whether to show where you live and your ticket design can be read by any Bluetooth device nearby, and the photo shows who posted it. If \u{201C}From\u{201D} is set to your home, people who receive your ticket see your prefecture. It stays the same until you change your ticket.")),
             // 2026-11-26 判断（審査 2.5.4）: 裏でも Bluetooth を使う（`UIBackgroundModes` の bluetooth-central と bluetooth-peripheral）ことを先に言う
             ("moon",
              L(PassPrivacyText.backgroundUse.ja, PassPrivacyText.backgroundUse.en)),
-            ("clock",
-             L("受け取った乗車券は、すれちがうとすぐ届きます。知らせは\(PassPrivacyText.noticeMinutes)分に1回まで。設定で、夕方18時にまとめて受け取ることもできます。",
-               "Tickets you receive arrive as soon as you pass. Alerts come at most once every \(PassPrivacyText.noticeMinutes) minutes. In Settings, you can get them together at 6 PM instead.")),
-            ("mappin",
-             L("すれちがった場所は「〇〇のあたり」、時刻は「15時ごろ」くらいの大まかさで、この iPhone の中にだけ残ります。",
-               "Where and when you passed is kept only on this iPhone, roughly (\u{201C}around \u{2026}\u{201D}, \u{201C}around 3 PM\u{201D}).")),
+            ("antenna.radiowaves.left.and.right",
+             L("中身は暗号化していません。近くの Bluetooth 機器なら誰でも読め、写真から持ち主も分かります。",
+               "Nothing is encrypted. Any Bluetooth device nearby can read it, and the photo shows who posted it.")),
             ("hand.raised",
-             L("ブロックした人の乗車券はあなたには出ませんが、あなたの乗車券はブロックした人にも届くことがあります。いつでもオフにできます。",
-               "Tickets from people you blocked aren\u{2019}t shown to you, but your ticket may still reach them. Turn it off at any time.")),
+             L("ブロックした人にも、あなたの乗車券が届くことがあります。",
+               "Your ticket may still reach people you blocked.")),
         ]
     }
 
+    /// 説明の細かい点の行き先（ポリシーの5節「すれちがい」）
+    static let introMoreInfo = MoreInfo.privacyFeatures
+
     /// 裏でも交換すること（審査 2.5.4。説明の点と Bluetooth の確認の文 `NSBluetoothAlwaysUsageDescription` に同じ旨を書く）
     static let backgroundUse = (
-        ja: "オンの間は、アプリを閉じていても近くの人と交換します。「いつ」を「開いている間」にすると、アプリを開いている間だけになります。",
-        en: "While it\u{2019}s on, tickets are swapped with people nearby even when the app is closed. Set \u{201C}When\u{201D} to \u{201C}While open\u{201D} to swap only while the app is open."
+        ja: "オンの間は、アプリを閉じていても交換します。「いつ」で「開いている間」だけにもできます。",
+        en: "While it\u{2019}s on, tickets are swapped even when the app is closed. You can limit it to \u{201C}While open\u{201D} under \u{201C}When\u{201D}."
     )
 
     /// 説明の主ボタン（2026-11-26・審査 5.1.1(iv)）。「許可」「オンにする」とは呼ばない（押すと iOS の確認が出る）
@@ -55,8 +59,8 @@ enum PassPrivacyText {
 
     /// 説明の下の注記（押すと何が起きるか、やめたい人の戻り方）
     static var introNote: String {
-        L("「続ける」を押すと、iPhone が Bluetooth の使用を尋ねます。あとから、この画面の切り替えでいつでもオフにできます。",
-          "After you tap Continue, iPhone will ask to use Bluetooth. You can turn it off anytime with the switch on this screen.")
+        L("「続ける」を押すと、iPhone が Bluetooth の使用を尋ねます。いつでもオフにできます。",
+          "After you tap Continue, iPhone will ask to use Bluetooth. You can turn it off anytime.")
     }
 
     /// 知らせをまとめる間（分・`PassExchange.noticeInterval` から）

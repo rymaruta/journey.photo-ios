@@ -39,8 +39,9 @@ struct ProfileLooksView: View {
                     pageSample
                 }
                 section(L("コメントの横", "Beside comments"),
-                        note: L("いちばん多く出るところ。28pt の丸なので、顔や形がはっきりした写真ほど見分けやすくなります。",
-                                "The most frequent place. It's a 28pt circle, so clear faces and shapes are easiest to recognize.")) {
+                        // 2026-12-10 判断（長い説明の移し先）: 内部の寸法（28pt）は利用者に見せない
+                        note: L("いちばん多く出るところ。顔や形がはっきりした写真ほど見分けやすくなります。",
+                                "The most frequent place. Clear faces and shapes are easiest to recognize.")) {
                     commentSample
                 }
             }

@@ -191,11 +191,18 @@ enum TripDraft {
         return names.indices.contains(month - 1) ? names[month - 1] : "\(month)"
     }
 
-    /// 下書きの見出しの下の1行（並べた理由を書く。計算していないものは計算していないと言う）
+    /// 下書きの見出しの下の1行（並べた理由を書く。計算していないものは計算していないと言う）。
+    ///
+    /// 2026-12-10 判断（長い説明の移し先・owner「過剰な説明はプライバシーポリシーとかなどの方に移設したい」）:
+    /// 並べ方の決まり（地域でまとめて近い順、日の中は時間帯の案内の順、直線の距離）は使い方へ移し、
+    /// 移動時間が入っていないことだけ残す。旅行プランの頁はまだ無いので、使い方の目次へ飛ぶ（`explanationMoreInfo`）
     static var explanation: String {
-        L("地域でまとめ、近い順に日へ割りました。日の中は時間帯の案内の順（案内の無い所は近い順の位置のまま）。直線の距離で、移動時間は計算していません。",
-          "Grouped by region and spread over days, nearest first. Within a day, places follow their best time of day (others keep their place). Straight-line distance; travel time isn't calculated here.")
+        L("近い所をまとめて、日ごとに分けました。移動時間は入っていません。",
+          "Nearby places are grouped and split into days. Travel time isn't included.")
     }
+
+    /// 並べ方の細かい点の行き先（旅行プランの頁ができたら `.help(page:)` に替える）
+    static let explanationMoreInfo = MoreInfo.help(page: nil)
 
     // MARK: - 日の出・日の入り
 

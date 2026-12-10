@@ -240,17 +240,13 @@ struct LibraryTripIntroView: View {
                     .foregroundStyle(WebTheme.text)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
+                // 2026-12-10 判断（長い説明の移し先）: 棚の札と同じ3点（`DeviceTripText`）を使い、細かい点はポリシーへ
                 VStack(alignment: .leading, spacing: 18) {
-                    point("iphone",
-                          L("写真はどこにも送りません。旅を探すのは端末の中だけです",
-                            "Your photos stay on this iPhone. Trips are found on the device."))
-                    point("location",
-                          L("地名を引くため、おおよその位置（約1km）だけを Apple の地図に渡します",
-                            "Only a rough location (about 1 km) is sent to Apple Maps to look up place names."))
-                    point("photo.on.rectangle",
-                          L("一部の写真だけを許可しても使えます",
-                            "It works even if you allow only some photos."))
+                    point("iphone", DeviceTripText.introPrivacy)
+                    point("location", DeviceTripText.introPlaceNames)
+                    point("photo.on.rectangle", DeviceTripText.introLimited)
                 }
+                MoreInfoLink(DeviceTripText.introMoreInfo)
                 if refused {
                     HStack(alignment: .firstTextBaseline, spacing: JPSpace.xs) {
                         Image(systemName: "exclamationmark.circle")
