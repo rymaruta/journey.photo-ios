@@ -145,12 +145,14 @@ struct MiniPlayerFloatingFace: View, Equatable {
     var lifted: Bool
     /// 「動きを減らす」（器は SwiftUI の環境の外から中身を作り直すので、値で渡す）
     let reduceMotion: Bool
-    /// 文字の大きさ。中身は器の中で UIKit から受けるが、変わったら器に高さを測り直させるために値で持つ
+    /// 文字の大きさ。器の中の SwiftUI に渡し（`body`）、変わったら器に中身を入れ替えて高さを測り直させる
     let typeSize: DynamicTypeSize
 
     var body: some View {
         let _ = MiniPlayerDragProbe.note(.face)
         MiniPlayerBarContent(song: song, origin: origin, inSongPicker: false, lifted: lifted)
+            // 器の中の SwiftUI には外の文字の大きさが届かないことがある（最初の高さを測り違える・確かめ役の指摘）。値で渡す
+            .dynamicTypeSize(typeSize)
             // 影の出入りにだけ短い動きを付ける（位置は UIKit の描く層で動かす）
             .animation(MiniPlayerBar.liftAnimation(reduceMotion: reduceMotion), value: lifted)
             // 再生器全体を1つの入れ物にして道しるべを付ける（中の曲の札・停止ボタンは別々に読む）

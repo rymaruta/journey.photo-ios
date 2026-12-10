@@ -372,8 +372,37 @@ final class MiniPlayerPlacementTests: XCTestCase {
         for written in ["MiniPlayerPlacementStore", "host.rootView", "setNeedsLayout", "MusicPreviewPlayer"] {
             XCTAssertFalse(path.contains(written), "指の知らせのたびに \(written) を触る（SwiftUI を組み直す）")
         }
-        XCTAssertTrue(host.contains("UIPanGestureRecognizer(target: self, action: #selector(panned(_:)))"))
-        XCTAssertTrue(host.contains("pan.translation(in: nil)"), "動く物の座標で量を測っている")
+        XCTAssertTrue(host.contains("MiniPlayerPan(target: self, action: #selector(panned(_:)))"))
+        XCTAssertTrue(host.contains("final class MiniPlayerPan: UIPanGestureRecognizer"))
+    }
+
+    /// 🔴 指の受け口（パン）は 12pt 動くまで始めない。手前で始めると、停止ボタン・Apple Music のリンクを少しずれて押したとき
+    /// 押しが取り消される（確かめ役の指摘・UIKit のパンはおよそ 10pt で始まる）
+    func testPanWaitsForStartDistanceSoButtonsStillWork() async {
+        let start = CGPoint(x: 200, y: 700)
+        XCTAssertFalse(MiniPlayerDrag.startsPan(from: start, to: CGPoint(x: 206, y: 708)), "10pt ずれた押しで引きになる")
+        XCTAssertFalse(MiniPlayerDrag.startsPan(from: start, to: CGPoint(x: 211.9, y: 700)))
+        XCTAssertTrue(MiniPlayerDrag.startsPan(from: start, to: CGPoint(x: 200, y: 688)), "12pt 引いても始まらない")
+        XCTAssertTrue(MiniPlayerDrag.startsPan(from: start, to: CGPoint(x: 140, y: 600)))
+    }
+
+    /// 見えているずれは、動きが付いている間だけ画面の途中の値を読む（動いていない層の途中の値は古いことがある）
+    func testVisibleOffsetReadsPresentationOnlyWhileAnimating() async {
+        let model = CGSize(width: -40, height: 0), presented = CGSize(width: -90, height: 12)
+        XCTAssertEqual(MiniPlayerDrag.visibleOffset(model: model, presented: presented, animating: true), presented)
+        XCTAssertEqual(MiniPlayerDrag.visibleOffset(model: model, presented: presented, animating: false), model,
+                       "動いていないのに古い途中の値を読む（掴んだ所が飛ぶ）")
+        XCTAssertEqual(MiniPlayerDrag.visibleOffset(model: model, presented: nil, animating: true), model)
+    }
+
+    /// 寄っている最中は、見えているバーの所で掴める（層の値は行き先なので、そこでは掴めなかった）
+    func testMovingBarCanBeGrabbedWhereItIsShown() async {
+        let shown = CGRect(x: 20, y: 500, width: 280, height: 60)
+        XCTAssertTrue(MiniPlayerDrag.touchesMovingBar(CGPoint(x: 60, y: 530), presentedFrame: shown, animating: true),
+                      "寄っている最中に見えているバーを掴めない")
+        XCTAssertFalse(MiniPlayerDrag.touchesMovingBar(CGPoint(x: 60, y: 600), presentedFrame: shown, animating: true))
+        XCTAssertFalse(MiniPlayerDrag.touchesMovingBar(CGPoint(x: 60, y: 530), presentedFrame: shown, animating: false),
+                       "止まっているのに途中の枠で当たりを広げる")
     }
 
     /// UI テストの事実取りは、頼まれたときだけ数える（Release・ふだんの試験では数えない）

@@ -190,15 +190,15 @@ enum MiniPlayerPlacement {
 /// 置き場所（`.position`）・読み上げの枠・指の受け口を毎フレーム組み直していた。1回目（1.4.8）は中身を別の型に分けたが、
 /// 指に付いて動く間の組み直しそのものは残り、実機で滑らかにならなかった。
 /// **引いている間は SwiftUI に何も知らせない。** 指の量は UIKit のパンで受け、描く層の位置（`transform`）だけを動かす
-/// （`MiniPlayerDragHost`）。SwiftUI へ知らせるのは、持ち上げた・下ろした（影と縮み）と、離したあとの置き場所だけ。
-/// この型は「どの指の知らせで何をするか」を決める。描く層を動かす命令（`Step.move`）は SwiftUI の値を書かない
+/// （`MiniPlayerDragHost`）。SwiftUI へ知らせるのは、持ち上げた・下ろした（影の出入り。縮みは UIKit の層で付ける）と、
+/// 離したあとの置き場所だけ。この型は「どの指の知らせで何をするか」を決める。描く層を動かす命令（`Step.move`）は SwiftUI の値を書かない
 struct MiniPlayerDrag: Equatable {
 
     /// 指の知らせ1回で行うこと
     enum Step: Equatable {
         /// まだ始まりの距離（`MiniPlayerPlacement.dragStartDistance`）に届かない。何もしない
         case wait
-        /// 届いた。持ち上げて（影と縮み・SwiftUI へ1回だけ知らせる）、このずれに置く
+        /// 届いた。持ち上げて（影は SwiftUI へ1回だけ知らせる・縮みは UIKit の層）、このずれに置く
         case lift(CGSize)
         /// 指に付いて動く。描く層の位置だけを替える（SwiftUI へは知らせない）
         case move(CGSize)
@@ -269,6 +269,28 @@ struct MiniPlayerDrag: Equatable {
             return .place(next, from: from,
                           velocity: MiniPlayerPlacement.springVelocity(fingerVelocity: velocity, travel: travel))
         }
+    }
+
+    /// 指の受け口（パン）を始めてよいか。触れた所から始まりの距離（`MiniPlayerPlacement.dragStartDistance`）まで動いたら。
+    /// 2026-12-10 判断（確かめ役の指摘）: UIKit のパンは 12pt より手前（およそ 10pt）で始まり、始まると中の停止ボタン・
+    /// Apple Music のリンクの押しを取り消す。届くまではパンに指を渡さない（`MiniPlayerPan`）。少しずれて押しても止まる
+    static func startsPan(from start: CGPoint, to point: CGPoint) -> Bool {
+        let dx = point.x - start.x, dy = point.y - start.y
+        return (dx * dx + dy * dy).squareRoot() >= MiniPlayerPlacement.dragStartDistance
+    }
+
+    /// いま見えているずれ。**動きが付いている間だけ**画面に出ている途中の値（`presentation`）を読み、
+    /// それ以外は層の値を読む（動いていない層の `presentation` は1こま前の値のことがある・確かめ役の指摘）
+    static func visibleOffset(model: CGSize, presented: CGSize?, animating: Bool) -> CGSize {
+        guard animating, let presented else { return model }
+        return presented
+    }
+
+    /// 寄っている最中のバーに触れたか。動きが付いている間は、見えている枠（`presentation` の枠）で判定する
+    /// （層の値は行き先なので、見えているバーを掴めない・確かめ役の指摘）。動いていなければ判定しない（ふつうの当たり）
+    static func touchesMovingBar(_ point: CGPoint, presentedFrame: CGRect?, animating: Bool) -> Bool {
+        guard animating, let presentedFrame else { return false }
+        return presentedFrame.contains(point)
     }
 
     /// SwiftUI が置き場所を動かした（離したあとの寄せ・読み上げの「上へ移す」など）とき、見えている所を変えずに

@@ -1,6 +1,8 @@
 import SwiftUI
 #if os(iOS)
 import UIKit
+// パンの子クラスで指の知らせ（`touchesMoved` など）を上書きする
+import UIKit.UIGestureRecognizerSubclass
 
 /// 全体の再生器（`MiniPlayerBar`）を指で動かす器。
 ///
@@ -8,7 +10,7 @@ import UIKit
 /// 1.4.8 までは SwiftUI の `DragGesture` が指の知らせのたびに `@State` の量を書き、再生器の `body`・`GeometryReader`・
 /// 置き場所（`.position`）・指の受け口・読み上げの枠を毎フレーム組み直していた。指に付いて動く間の仕事が、
 /// 指の知らせ1回ごとに SwiftUI の描き直しの1周になる形そのものが、引いている間のカクつきのもと。
-/// **引いている間は SwiftUI に何も知らせない。** 指は UIKit のパン（`UIPanGestureRecognizer`）で受け、
+/// **引いている間は SwiftUI に何も知らせない。** 指は UIKit のパン（`UIPanGestureRecognizer` の子 `MiniPlayerPan`）で受け、
 /// 描く層（`carrier`）の `transform` だけを替える（中身の絵・字の影は描き直さない）。SwiftUI へ知らせるのは:
 /// - 持ち上げた・下ろした（影の出入り）: 1回の引きで2回
 /// - 離したあとの置き場所（`MiniPlayerPlacementStore.spot`）: 1回。SwiftUI が器を新しい所へ動かしたら
@@ -70,7 +72,7 @@ final class MiniPlayerDragView: UIView {
         host.safeAreaRegions = []
         addSubview(carrier)
         carrier.addSubview(host.view)
-        let pan = UIPanGestureRecognizer(target: self, action: #selector(panned(_:)))
+        let pan = MiniPlayerPan(target: self, action: #selector(panned(_:)))
         pan.maximumNumberOfTouches = 1
         carrier.addGestureRecognizer(pan)
         if MiniPlayerDragProbe.isOn {
@@ -132,8 +134,25 @@ final class MiniPlayerDragView: UIView {
         return nil
     }
 
+    /// 寄せる動きが付いているか（払って外へ送っている間は数えない・そのときは触れない）
+    private var settling: Bool {
+        !dismissing && !(carrier.layer.animationKeys() ?? []).isEmpty
+    }
+
+    /// 寄っている最中に見えているバー（器の枠の外にもいる）に触れたか
+    private func touchesMovingBar(_ point: CGPoint) -> Bool {
+        MiniPlayerDrag.touchesMovingBar(point, presentedFrame: carrier.layer.presentation()?.frame, animating: settling)
+    }
+
+    /// 寄っている最中は、見えているバーの所も器の中として受ける
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        super.point(inside: point, with: event) || touchesMovingBar(point)
+    }
+
+    /// 寄っている最中に見えているバーに触れたら、掴み直せるよう指の受け口（`carrier`）へ渡す。
     /// 再生器の外（引いている間の、元の置き場所の空いた所）は下の画面へ通す
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        if isUserInteractionEnabled, carrier.isUserInteractionEnabled, touchesMovingBar(point) { return carrier }
         let hit = super.hitTest(point, with: event)
         return hit === self ? nil : hit
     }
@@ -164,7 +183,7 @@ final class MiniPlayerDragView: UIView {
 
     // MARK: - 指
 
-    @objc private func panned(_ pan: UIPanGestureRecognizer) {
+    @objc private func panned(_ pan: MiniPlayerPan) {
         guard !dismissing else { return }
         switch pan.state {
         case .began:
@@ -189,10 +208,10 @@ final class MiniPlayerDragView: UIView {
     }
 
     /// 指に付いて動く。**描く層の位置だけ**（SwiftUI の値は書かない）
-    private func follow(_ pan: UIPanGestureRecognizer) {
-        // 量は窓の座標で測る（器は動かないが、念のため動く物の座標で測らない）
-        let translation = pan.translation(in: nil)
-        switch drag.change(translation: CGSize(width: translation.x, height: translation.y)) {
+    private func follow(_ pan: MiniPlayerPan) {
+        // 量は触れた所から、窓の座標で測る（パンが始まった所からでなく。動く物の座標でも測らない）
+        guard let translation = pan.translationFromTouch else { return }
+        switch drag.change(translation: translation) {
         case .wait:
             break
         case .lift(let offset):
@@ -203,7 +222,7 @@ final class MiniPlayerDragView: UIView {
         }
     }
 
-    private func finish(_ pan: UIPanGestureRecognizer, cancelled: Bool) {
+    private func finish(_ pan: MiniPlayerPan, cancelled: Bool) {
         let speed = pan.velocity(in: nil)
         let fingerVelocity = CGSize(width: speed.x, height: speed.y)
         let outcome = drag.release(spot: layout.spot, velocity: fingerVelocity, container: layout.container,
@@ -229,10 +248,13 @@ final class MiniPlayerDragView: UIView {
 
     // MARK: - 動き
 
-    /// いま見えているずれ（寄っている最中なら途中の所）
+    /// いま見えているずれ（寄っている最中なら途中の所）。動きが付いているときだけ `presentation` を読む
     private var shownOffset: CGSize {
-        let transform = (carrier.layer.presentation() ?? carrier.layer).affineTransform()
-        return CGSize(width: transform.tx, height: transform.ty)
+        let model = carrier.transform
+        let presented = carrier.layer.presentation()?.affineTransform()
+        return MiniPlayerDrag.visibleOffset(model: CGSize(width: model.tx, height: model.ty),
+                                            presented: presented.map { CGSize(width: $0.tx, height: $0.ty) },
+                                            animating: !(carrier.layer.animationKeys() ?? []).isEmpty)
     }
 
     /// 持ち上げる・下ろす。影は中身（SwiftUI）に1回だけ知らせ、縮みはこの器の層で付ける。「動きを減らす」なら縮めない
@@ -316,6 +338,41 @@ final class MiniPlayerDragView: UIView {
         carrier.layer.removeAllAnimations()
         carrier.transform = .identity
         carrier.isUserInteractionEnabled = true
+    }
+}
+
+/// 始まりの距離（12pt）まで動くまで指を受け取らないパン（2026-12-10 判断・確かめ役の指摘）。
+/// UIKit のパンはおよそ 10pt で始まり、始まると中の停止ボタン・Apple Music のリンクの押しを取り消す
+/// （`cancelsTouchesInView`）。届くまでは `touchesMoved` をパンに渡さないので、少しずれて押してもボタンが効く。
+/// 届いたら渡す（量は触れた所から測るので、届いた所から指に付いて動く）
+final class MiniPlayerPan: UIPanGestureRecognizer {
+
+    /// 触れた所（窓の座標）
+    private var start: CGPoint?
+
+    /// 触れた所からの量（窓の座標）。始まりの距離の間に渡さなかった分も含む（届いた所から指に付いて動く）
+    var translationFromTouch: CGSize? {
+        guard let start else { return nil }
+        let point = location(in: nil)
+        return CGSize(width: point.x - start.x, height: point.y - start.y)
+    }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        if state == .possible, start == nil { start = touches.first?.location(in: nil) }
+        super.touchesBegan(touches, with: event)
+    }
+
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
+        if state == .possible, let start, let point = touches.first?.location(in: nil),
+           !MiniPlayerDrag.startsPan(from: start, to: point) {
+            return
+        }
+        super.touchesMoved(touches, with: event)
+    }
+
+    override func reset() {
+        super.reset()
+        start = nil
     }
 }
 #endif
