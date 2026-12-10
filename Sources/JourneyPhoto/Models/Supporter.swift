@@ -62,11 +62,13 @@ enum SupporterText {
         return String(day.prefix(7))
     }
 
-    /// サポーター証の下の注記の要点（2026-12-10 判断・設定の案 A。前は3行の1文で値段まで入っていた。
-    /// 値段は Pro の案内と設定の行に出ている）
+    /// サポーター証の下の注記（2026-12-10 判断・設定の案 A。前は3行の1文で値段まで入っていた。
+    /// 値段は Pro の案内と設定の行に出ている）。
+    /// 同じ日の確かめ役の指摘: Web の使い方にサポーター証の頁が無いので「くわしく」は置かず、
+    /// 同じ番号は二度と出ないことと、再開すると続きから数えることも、ここで言う
     static var noteSummary: String {
-        L("番号は申し込んだ順です。\nやめても番号とメダルは残ります。",
-          "Numbers go in the order people joined.\nIf you stop, your number and medals stay.")
+        L("番号は申し込んだ順で、同じ番号は二度と出ません。\nやめても番号とメダルは残り、再開すると続きから数えます。",
+          "Numbers go in the order people joined and are never reused.\nIf you stop, your number and medals stay, and counting picks up where you left off.")
     }
 
     /// 「12 か月目」の数。0 か月（申し込んだ直後でサーバーがまだ数えていない）は 1 か月目

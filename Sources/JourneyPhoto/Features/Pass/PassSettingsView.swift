@@ -349,7 +349,8 @@ struct PassSettingsView: View {
 
     /// すれちがいで伝わること（2026-12-10 判断・owner「長すぎる」）: 3つの要点を箇条で。暗号化していないこと、写真から持ち主が
     /// 分かること、居住地を出すかと券面の種類も読めること、中身は乗車券を変えるまで同じことは、「くわしく」から開く
-    /// プライバシーポリシーの第5条に書く（Web の担当が直している）。オンにする前の説明（`PassIntroSheet`）にも今のまま残る
+    /// プライバシーポリシーの第5条に書く（Web の担当が直している）。暗号化していないことと写真から持ち主が分かることは、
+    /// オンにする前の説明（`PassIntroSheet`）にも残る
     private var privacyNote: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(PassPrivacyText.summaryTitle)

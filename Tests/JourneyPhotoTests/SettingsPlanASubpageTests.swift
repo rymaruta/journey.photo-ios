@@ -50,9 +50,12 @@ final class SettingsPlanASubpageTests: XCTestCase {
                        "読み終える前に「いません」と出した")
         XCTAssertEqual(BlockedUsersPhase.of(isLoading: false, hasLoaded: true, isEmpty: true, failed: false), .empty)
         XCTAssertEqual(BlockedUsersPhase.of(isLoading: false, hasLoaded: false, isEmpty: true, failed: true), .failed)
-        XCTAssertEqual(BlockedUsersPhase.of(isLoading: true, hasLoaded: true, isEmpty: false, failed: true), .list)
+        XCTAssertEqual(BlockedUsersPhase.of(isLoading: true, hasLoaded: true, isEmpty: false, failed: false), .list)
+        // 一覧があるときの読み直しの失敗は、一覧の上に帯（「もう一度試す」）を出す
+        XCTAssertEqual(BlockedUsersPhase.of(isLoading: false, hasLoaded: true, isEmpty: false, failed: true), .listFailed,
+                       "一覧があるときの読み直しの失敗を黙っている")
         let view = try source("Features/Settings/BlockedUsersView.swift")
-        for part in ["JPLoadingState(kind: .personRows(trailing: .pill))", "ErrorBanner(message: loadError",
+        for part in ["JPLoadingState(kind: .personRows(trailing: .pill))", "case .failed, .listFailed:", "ErrorBanner(message: loadError",
                      "Task { await load() }", "EmptyState(icon: BlockedUsersLayout.emptyIcon"] {
             XCTAssertTrue(view.contains(part), "ブロックした人に「\(part)」が無い")
         }
@@ -104,9 +107,11 @@ final class SettingsPlanASubpageTests: XCTestCase {
         let trunk = try source("Features/Settings/TrunkPrivacySection.swift")
         XCTAssertTrue(trunk.contains("MoreInfoLink(.privacyFeatures, identifier: \"settings.showTrunk.more\")"))
         XCTAssertEqual(TrunkPrivacyText.seenEyebrow, "ほかの人からの見え方")
-        // サポーター証は使い方へ（アプリの中で開く）
+        // サポーター証: Web の使い方に頁が無いので「くわしく」は置かず、細かい点も要点の文で言う
         let supporter = try source("Features/Pro/SupporterCardView.swift")
-        XCTAssertTrue(supporter.contains("MoreInfoLink(.help(page: nil), identifier: \"supporter.more\")"))
+        XCTAssertFalse(supporter.contains("MoreInfoLink("), "頁の無い使い方へ「くわしく」で飛ばしている")
+        XCTAssertTrue(SupporterText.noteSummary.contains("同じ番号は二度と出ません"))
+        XCTAssertTrue(SupporterText.noteSummary.contains("再開すると続きから数えます"))
         // AI の同意のシートは第9条、Google などの検索は第4条へ（2026-12-10 owner 了承）
         let sheet = try source("Features/Search/AIServerConsentSheet.swift")
         XCTAssertTrue(sheet.contains("Link(destination: MoreInfo.privacyThirdParties.url)"))

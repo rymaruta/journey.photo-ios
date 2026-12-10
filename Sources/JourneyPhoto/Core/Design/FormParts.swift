@@ -565,6 +565,9 @@ enum JPRowStyle {
         external ? .external : (chevron ? .chevron : .none)
     }
 
+    /// 右の値を題の下へ移すか。アクセシビリティの大きな文字のときだけ（ふつうの大きさでは右のまま1行で切る）
+    nonisolated static func valueBelowTitle(isAccessibilitySize: Bool) -> Bool { isAccessibilitySize }
+
     static var detailFont: Font { JPFont.footnote }
     static var detailColor: Color { WebTheme.text2 }
 }
@@ -635,9 +638,13 @@ struct JPToggleRow: View {
 /// 13px の text-2 の説明・右に値（等幅・説明と同じ灰）と矢印・`JPRowStyle`）。押す口は呼ぶ側（NavigationLink・Link・
 /// Button）が包む——包むときは `.buttonStyle(JPRowButtonStyle())`
 ///
-/// 2026-12-10 判断: **大きな文字の設定で値が右に収まらないときは、題の下へ移す**（`ViewThatFits`）。
-/// 題が細く折れず、値も切れない。ふつうの大きさでは右のまま
+/// 2026-12-10 判断: **アクセシビリティの大きな文字では、値を題の下へ移す**（`JPRowStyle.valueBelowTitle`）。
+/// 題が細く折れず、値も切れない。ふつうの大きさでは右のまま1行で切る（前の形）。
+/// 前は `ViewThatFits` で決めていたが、ふつうの文字でも長い値（投稿のアルバム、曲、カテゴリ、公式の人のバッジ）が
+/// 題の下へ落ちた（確かめ役の指摘）
 struct JPRowLabel: View {
+
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     let title: String
     var systemImage: String?
@@ -676,21 +683,17 @@ struct JPRowLabel: View {
                     .frame(width: 24)
                     .accessibilityHidden(true)
             }
-            if let value {
-                // 右に値を置いた形が収まらなければ、値を題の下へ（大きな文字のとき）
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 12) {
-                        JPRowText(title: title, detail: detail, pro: pro)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        Text(value)
-                            .font(JPFont.mono(13, relativeTo: .footnote))
-                            .foregroundStyle(JPRowStyle.detailColor)
-                            .lineLimit(1)
-                            .fixedSize()
-                    }
-                    JPRowText(title: title, detail: detail, pro: pro, valueBelow: value)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
+            if let value, JPRowStyle.valueBelowTitle(isAccessibilitySize: typeSize.isAccessibilitySize) {
+                // アクセシビリティの大きな文字: 値を題の下へ
+                JPRowText(title: title, detail: detail, pro: pro, valueBelow: value)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else if let value {
+                JPRowText(title: title, detail: detail, pro: pro)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Text(value)
+                    .font(JPFont.mono(13, relativeTo: .footnote))
+                    .foregroundStyle(JPRowStyle.detailColor)
+                    .lineLimit(1)
             } else {
                 JPRowText(title: title, detail: detail, pro: pro)
                     .frame(maxWidth: .infinity, alignment: .leading)

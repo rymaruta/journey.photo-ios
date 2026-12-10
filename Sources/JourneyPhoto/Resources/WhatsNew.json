@@ -8,7 +8,7 @@
         {
           "symbol": "sparkles",
           "title": { "ja": "AI で旅行プラン", "en": "Trip plans with AI" },
-          "detail": { "ja": "行き先を押すだけで、AI が日程を組みます。作っている間もアプリを使えて、できたらお知らせします。", "en": "In Trip plans, tap a destination card and AI puts together your days. Keep using the app while it works. You'll see a notice at the top when it's ready." },
+          "detail": { "ja": "行き先を押すだけで、AI が日程を組みます。作っている間もアプリを使えて、できたらお知らせします。", "en": "Tap a destination and AI plans your days. Keep using the app, and we'll let you know when it's ready." },
           "destination": "tripPlans"
         }
       ]
@@ -20,7 +20,7 @@
         {
           "symbol": "person.badge.plus",
           "title": { "ja": "お願いから1回で新規登録へ", "en": "Sign up in one tap" },
-          "detail": { "ja": "ログインを求められたら、「新規登録」から1回で登録できます。", "en": "When you're asked to sign in, for example to like or save a photo, tap Sign up to go straight to creating an account." },
+          "detail": { "ja": "ログインを求められたら、「新規登録」から1回で登録できます。", "en": "When asked to sign in, tap Sign up to create an account in one step." },
           "destination": "home"
         }
       ]
@@ -509,7 +509,7 @@
         {
           "symbol": "eye.slash",
           "title": { "ja": "検索エンジンにプロフィールを出さない", "en": "Hide your profile from search engines" },
-          "detail": { "ja": "設定の「検索エンジンにプロフィールを表示しない」をオンにすると、検索エンジンにプロフィールが出なくなります。", "en": "Turn on “Hide my profile from search engines” in Settings to keep your profile out of search engines." }
+          "detail": { "ja": "設定の「Google などの検索に出さない」をオンにすると、検索エンジンにプロフィールが出なくなります。", "en": "Turn on “Hide from Google and other search” in Settings to keep your profile out of search engines." }
         }
       ]
     },

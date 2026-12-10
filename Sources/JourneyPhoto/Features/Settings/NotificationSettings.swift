@@ -67,7 +67,7 @@ struct PushSettingsGroup: View {
             guard !isApplying else { return }
             wantsPush = push.isEnabled && authorized
         }
-        // **ほかの所から「受け取る」にしたときも合わせる**（Pro の「前の晩に知らせる」の
+        // **ほかの所から「受け取る」にしたときも合わせる**（Pro の「朝焼けの前の晩に知らせる」の
         // 「通知がオフのため届きません」を押した・2026-10-11）。端末の許可が前から
         // あると `isAuthorized` は変わらず、上だけではトグルが「切」のまま残る
         .onChange(of: push.isEnabled) { _, enabled in
@@ -130,6 +130,16 @@ enum PushSettingsRule {
     }
 }
 
+/// お知らせの入切だけの画面の出し分け（テストで見張る）
+enum NotificationSettingsRule {
+    /// プロフィールを読めず、朝焼けの行を出せないときだけ「もう一度」を出す（前に読めた値があれば、それで出す）
+    static func showsRetry(loadFailed: Bool, hasProfile: Bool) -> Bool { loadFailed && !hasProfile }
+
+    static var loadFailedMessage: String {
+        L("「朝焼けの前の晩に知らせる」を読み込めませんでした。", "Couldn\u{2019}t load the sunrise alert setting.")
+    }
+}
+
 /// お知らせ（ベル）の画面の歯車から開く、お知らせの入切だけの画面（2026-11-18 判断・案 B7）。
 /// 前は設定のいちばん上（Pro の節）が開き、入切を探して下へ送る必要があった。設定の下の画面と同じ入れ物（`SettingsPage`）。
 /// 2026-12-10 判断（設定の案 A）: 設定の「通知」の札と同じ2行（朝焼けの前の晩の入切も）を出す。そのためにプロフィールを読む
@@ -138,18 +148,33 @@ struct NotificationSettingsPage: View {
     @EnvironmentObject private var environment: AppEnvironment
     @State private var profile: UserProfile?
     @State private var loading = true
+    /// プロフィールを読めなかった（朝焼けの行が出せない）
+    @State private var loadFailed = false
+    /// 「もう一度試す」で読み直す
+    @State private var retryCount = 0
 
     var body: some View {
         SettingsPage(SettingsOutline.Part.notifications.title ?? L("通知", "Notifications")) {
             PushSettingsGroup(title: nil, profile: profile, profileLoading: loading)
+            // 2026-12-10 判断（確かめ役の指摘）: 読めなかったときに朝焼けの行を黙って消さない。何が出せないかと「もう一度」を出す
+            if NotificationSettingsRule.showsRetry(loadFailed: loadFailed, hasProfile: profile != nil) {
+                ErrorBanner(message: NotificationSettingsRule.loadFailedMessage, isBusy: loading) { retryCount += 1 }
+            }
         }
         // 名前の横を決めた・購入した（`noteProfileChanged`）ら読み直す（設定の `loadMyProfile` と同じ）
-        .task(id: auth.profileRevision) {
+        .task(id: "\(auth.profileRevision)-\(retryCount)") {
+            loading = true
             defer { loading = false }
             guard auth.userId != nil else { return }
             let profiles = environment.profiles
-            let fresh = try? await profiles.myProfile()
-            if let fresh { profile = fresh }
+            do {
+                profile = try await profiles.myProfile()
+                loadFailed = false
+            } catch is CancellationError {
+                // 画面を離れた。失敗と言わない
+            } catch {
+                loadFailed = true
+            }
         }
     }
 }

@@ -172,8 +172,13 @@ final class SettingsOutlineTests: XCTestCase {
         let toggle = slice(parts, from: "struct JPToggleRow: View {", to: "struct JPRowLabel: View {")
         XCTAssertTrue(toggle.contains("JPRowText(title: title, detail: detail, pro: pro)"))
         let row = slice(parts, from: "struct JPRowLabel: View {", to: "struct JPRowButtonStyle")
-        // 大きな文字で値が右に収まらなければ題の下へ
-        assertInOrder(["ViewThatFits(in: .horizontal) {", "Text(value)", "valueBelow: value)"], in: row, "値の置き場")
+        // アクセシビリティの大きな文字だけ値を題の下へ。ふつうの大きさでは右のまま1行で切る（確かめ役の指摘・
+        // `ViewThatFits` だと、ふつうの文字でも長い値が題の下へ落ちた）
+        XCTAssertTrue(JPRowStyle.valueBelowTitle(isAccessibilitySize: true))
+        XCTAssertFalse(JPRowStyle.valueBelowTitle(isAccessibilitySize: false), "ふつうの文字で値が題の下へ落ちる")
+        XCTAssertFalse(row.contains("ViewThatFits"), "値の置き場を幅で決めている")
+        assertInOrder(["JPRowStyle.valueBelowTitle(isAccessibilitySize: typeSize.isAccessibilitySize)", "valueBelow: value)",
+                       "Text(value)", ".lineLimit(1)"], in: row, "値の置き場")
         XCTAssertFalse(row.contains("WebTheme.faint"), "行の説明・値が白 60% のまま")
     }
 
@@ -252,9 +257,9 @@ final class SettingsOutlineTests: XCTestCase {
                        "PushOffNoticeRow(notice: .notAllowed,", "UIApplication.openNotificationSettingsURLString",
                        "LightAlertSettingsRows(profile: profile, isLoading: profileLoading)"], in: group, "通知の札")
         XCTAssertFalse(group.contains("「設定 → 通知 → Journey Photo」"), "許可の案内が押せない文のまま")
-        // 朝焼けの入切の帯は、許可されていない帯と重ねない
+        // 朝焼けの入切の帯は、許可されていない帯と重ねない（値は `PushPrimerTests` が見る）
         let rows = try source("Features/Pro/LightAlertSettingsRows.swift")
-        XCTAssertTrue(rows.contains("notice != .openSettings {"))
+        XCTAssertTrue(rows.contains("LightAlertPushNotice.inNotificationsCard("))
     }
 
     /// 下の画面（データとストレージ）で一時保存した写真を消して戻ったら、いちばん上の行の値を読み直す
@@ -456,6 +461,11 @@ final class SettingsOutlineTests: XCTestCase {
         let body = slice(page, from: "struct NotificationSettingsPage: View {", to: "\n}")
         XCTAssertTrue(body.contains("PushSettingsGroup(title: nil, profile: profile, profileLoading: loading)"))
         XCTAssertTrue(body.contains("SettingsPage("), "設定の下の画面と同じ入れ物でない")
+        // 読めなかったときに朝焼けの行を黙って消さない（「もう一度」を出す。前に読めた値があればそのまま）
+        XCTAssertTrue(NotificationSettingsRule.showsRetry(loadFailed: true, hasProfile: false))
+        XCTAssertFalse(NotificationSettingsRule.showsRetry(loadFailed: true, hasProfile: true))
+        XCTAssertFalse(NotificationSettingsRule.showsRetry(loadFailed: false, hasProfile: false))
+        XCTAssertTrue(body.contains("ErrorBanner(message: NotificationSettingsRule.loadFailedMessage"))
         let view = try source("Features/Settings/SettingsView.swift")
         XCTAssertFalse(view.contains("JPToggleRow(title: L(\"プッシュ通知を受け取る\""), "設定に入切の写しがある")
         XCTAssertEqual(page.components(separatedBy: "JPToggleRow(title: L(\"プッシュ通知を受け取る\"").count, 2)

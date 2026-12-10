@@ -70,9 +70,8 @@ struct LightAlertSettingsRows: View {
         // 🔴 **通知が届かない端末では、オンに見えて何も来なかった**（既定がオン・2026-10-11）。
         // 板 Settings の「通知が切られています」の行と同じ形で、押すと直せる所へ進む。
         // 端末で許可されていない（断られた）ときは、すぐ上の札の帯（`PushSettingsGroup`）が言うので重ねない
-        if let notice = LightAlertPushNotice.state(wants: wants, knownNotPro: knownNotPro,
-                                                   permission: push.permission, enabled: push.isEnabled),
-           notice != .openSettings {
+        if let notice = LightAlertPushNotice.inNotificationsCard(wants: wants, knownNotPro: knownNotPro,
+                                                                 permission: push.permission, enabled: push.isEnabled) {
             JPCardDivider()
             pushNoticeRow(notice)
         }
@@ -119,6 +118,8 @@ struct LightAlertSettingsRows: View {
                 defer { isSaving = false }
                 do {
                     try await environment.profiles.update(ProfilePatch(lightAlert: on))
+                    // 設定とお知らせの歯車の画面で、読んであるプロフィールを読み直させる（同じ入切が2か所で食い違わない）
+                    auth.noteProfileChanged()
                 } catch {
                     // 送れなければ元に戻す（入っているように見せて届かない／止めたつもりで届く、を作らない）
                     wants = before

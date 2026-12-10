@@ -320,8 +320,9 @@ final class ScreenWiringTests: XCTestCase {
         XCTAssertFalse(primer.contains("push.primer.later"))
         XCTAssertTrue(primer.contains(".sheetSwipeGuard(.hold)"))
         let rows = try source("Features/Pro/LightAlertSettingsRows.swift")
-        XCTAssertTrue(rows.contains("LightAlertPushNotice.state(wants: wants, knownNotPro: knownNotPro,"),
+        XCTAssertTrue(rows.contains("LightAlertPushNotice.inNotificationsCard(wants: wants, knownNotPro: knownNotPro,"),
                       "「前の晩に知らせる」がプッシュの状態を見ていない")
+        XCTAssertTrue(rows.contains("auth.noteProfileChanged()"), "保存しても、ほかの画面の入切が古いまま")
         XCTAssertTrue(rows.contains("permission: push.permission, enabled: push.isEnabled)"))
         // 2026-12-10: 断られた人の案内は「通知」の札の帯が1つだけ出す（`PushSettingsGroup`・朝焼けの入切の帯と重ねない）
         let group = try source("Features/Settings/NotificationSettings.swift")

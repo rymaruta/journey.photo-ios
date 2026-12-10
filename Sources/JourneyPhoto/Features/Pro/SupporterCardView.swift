@@ -53,16 +53,13 @@ struct SupporterCardView: View {
                     }
                     .frame(maxWidth: .infinity)
                     yearsSection(width: cardWidth)
-                    // 2026-12-10 判断（設定の案 A）: 2つの要点にし、細かい点（同じ番号は二度と出ない・再開すると続きから数える）は
-                    // 「くわしく」から開く使い方（/help・owner 了承）へ。値段は Pro の案内と設定の行に出ているので、ここでは言わない
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(SupporterText.noteSummary)
-                            .font(JPFont.footnote)
-                            .lineSpacing(13 * 0.8 - 4)
-                            .foregroundStyle(WebTheme.text2)
-                            .fixedSize(horizontal: false, vertical: true)
-                        MoreInfoLink(.help(page: nil), identifier: "supporter.more")
-                    }
+                    // 2026-12-10 判断（設定の案 A）: 2行の要点にした。値段は Pro の案内と設定の行に出ているので、ここでは言わない。
+                    // Web の使い方にサポーター証の頁が無いので「くわしく」は置かない（細かい点も要点の文で言う）
+                    Text(SupporterText.noteSummary)
+                        .font(JPFont.footnote)
+                        .lineSpacing(13 * 0.8 - 4)
+                        .foregroundStyle(WebTheme.text2)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 // 左右の端は設定と同じ 16（前は 20 で、設定の下の画面と割れていた）
                 .padding(.horizontal, JPSpace.gutter)

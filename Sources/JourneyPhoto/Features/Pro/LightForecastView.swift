@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 光と天気の知らせ（Pro・デザインの板 LightAlert・2026-10-09）。「行きたい場所の光（今週）」の一覧。
+/// 行きたい場所の光と天気（Pro・デザインの板 LightAlert・2026-10-09。2026-12-10 に前の名前「光と天気の知らせ」から改めた）。今週の一覧。
 ///
 /// 入口は2つ: 設定の「旅と写真」の「行きたい場所の光と天気」（`LightForecastSettingsRow`）と、前の晩 20:00 のプッシュ（`type: "light"`・
 /// お知らせの画面の上に積む `NotificationsViewModel.Route.light`）。
@@ -345,10 +345,11 @@ struct LightForecastView: View {
     }
 
     private func footer(_ forecast: LightForecast) -> some View {
+        // 2026-12-10 判断（設定の案 A・確かめ役の指摘）: 注記は説明と同じ 13pt の text-2（`JPRowStyle`）
         Text(LightForecastText.note)
-            .font(JPFont.caption)
+            .font(JPRowStyle.detailFont)
             .lineSpacing(3)
-            .foregroundStyle(WebTheme.text3)
+            .foregroundStyle(JPRowStyle.detailColor)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.top, 4)
     }

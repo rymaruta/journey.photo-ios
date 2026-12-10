@@ -58,7 +58,7 @@ struct BlockedUsersView: View {
             case .loading:
                 JPLoadingState(kind: .personRows(trailing: .pill))
                     .jpPlainListRow(top: 0, bottom: 0)
-            case .failed:
+            case .failed, .listFailed:
                 ErrorBanner(message: loadError ?? Labels.Common.loadFailed, isBusy: isLoading) {
                     Task { await load() }
                 }
@@ -203,12 +203,14 @@ enum BlockedUsersLayout {
     static let emptyIcon = "person.crop.circle.badge.xmark"
 }
 
-/// ブロックした人の一覧の出し方（2026-12-10 判断）。一覧があれば、読み直し中や読み直しの失敗でもそのまま出す
+/// ブロックした人の一覧の出し方（2026-12-10 判断）。一覧があれば、読み直し中や読み直しの失敗でもそのまま出す。
+/// 読み直しに失敗したときは、一覧の上に「もう一度試す」つきの帯を出す（`listFailed`・確かめ役の指摘。
+/// 前は一覧のまま黙っていて、古い一覧だと分からなかった）
 enum BlockedUsersPhase: Equatable {
-    case loading, failed, empty, list
+    case loading, failed, empty, list, listFailed
 
     static func of(isLoading: Bool, hasLoaded: Bool, isEmpty: Bool, failed: Bool) -> BlockedUsersPhase {
-        guard isEmpty else { return .list }
+        guard isEmpty else { return failed ? .listFailed : .list }
         if failed { return .failed }
         // **「いません」は読み終えてから**（最初の読み込みが取り消されると、空の一覧のまま「いません」と出ていた）
         if isLoading || !hasLoaded { return .loading }

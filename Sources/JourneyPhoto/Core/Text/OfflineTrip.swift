@@ -599,7 +599,7 @@ enum OfflineTripText {
         return "\(a) 〜 \(b)"
     }
 
-    /// 設定の行「2 件 · 48 MB」
+    /// 設定の行「2件 48 MB」（件数と容量は空白で区切る。中黒で区切らない）
     static func settingsDetail(count: Int, bytes: Int64) -> String {
         L("\(count)件\u{2002}\(OfflineTripBytes.label(bytes))", "\(count) \(count == 1 ? "trip" : "trips")\u{2002}\(OfflineTripBytes.label(bytes))")
     }
