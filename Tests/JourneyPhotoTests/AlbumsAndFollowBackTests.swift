@@ -23,7 +23,7 @@ final class AlbumsAndFollowBackTests: XCTestCase {
         XCTAssertNotEqual(InviteLink.expiry("", now: now), .expired)
         XCTAssertNotEqual(InviteLink.expiry("あした", now: now), .expired)
         XCTAssertEqual(InviteLink.expiry("2026-10-04T07:00:00.123Z", now: now),
-                       .valid(until: NotificationGroups.parse("2026-10-04T07:00:00.123Z")!))
+                       .valid(until: ServerDate.parse("2026-10-04T07:00:00.123Z")!))
     }
 
     /// **フォロー中が取れない間は、誰にもフォローバックを出さない**

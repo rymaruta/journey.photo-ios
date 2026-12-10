@@ -144,9 +144,7 @@ final class DraftLibrary: ObservableObject {
     /// 片づける印（`clearStory(stamp:)`・`StoryUploadCenter.pendingDraftStamp`）にもなるので、秒までだと
     /// 同じ秒に保存した別の下書き（複製・別の下書きとして保存）を巻き込んで消した。読む側は両方読める（`storyDate`）
     nonisolated static func storyStamp(_ date: Date) -> String {
-        let f = ISO8601DateFormatter()
-        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return f.string(from: date)
+        ServerDate.string(date, fractionalSeconds: true)
     }
 
     /// 前の版の1件を移すときの ID（**利用者 ID から決まる**・2026-10-29 の見直し）。移す処理が二つ同時に
@@ -173,10 +171,7 @@ final class DraftLibrary: ObservableObject {
 
     /// ストーリーの下書きの保存の時刻（秒まで・ミリ秒あり・なしの両方）
     nonisolated static func storyDate(_ stamp: String) -> Date? {
-        let f = ISO8601DateFormatter()
-        if let date = f.date(from: stamp) { return date }
-        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return f.date(from: stamp)
+        ServerDate.parse(stamp)
     }
 
     /// 期限を過ぎたか。読めない時刻は過ぎていないことにする（黙って消さない）

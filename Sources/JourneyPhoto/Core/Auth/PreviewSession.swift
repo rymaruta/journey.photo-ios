@@ -577,8 +577,8 @@ enum PreviewSession {
         let row: [String: Any] = [
             "id": "preview-kept-\(photoId)", "src": src, "userId": userId, "displayName": "あなた",
             "keptAs": photoId, "archive": true,
-            "createdAt": ISO8601DateFormatter().string(from: Date().addingTimeInterval(-3600)),
-            "expiresAt": ISO8601DateFormatter().string(from: Date().addingTimeInterval(20 * 3600)),
+            "createdAt": ServerDate.string(Date().addingTimeInterval(-3600)),
+            "expiresAt": ServerDate.string(Date().addingTimeInterval(20 * 3600)),
         ]
         guard let data = try? JSONSerialization.data(withJSONObject: row) else { return nil }
         return try? JSONDecoder.api.decode(Story.self, from: data)

@@ -241,12 +241,12 @@ for (const file of files) {
 // 撮っていた**（名前と中身が食い違っていた）ので、誰も見ていなかった。
 //
 // 通してよいのは、言葉に直す関数を通した値だけ（`TakenDay` /
-// `StoryPlayback.ago` / `NotificationGroups` / `timeAgo`）。
+// `RelativeTime` / `ServerDate` / `NotificationGroups` / `timeAgo`）。
 {
     // `Text(photo.date)` `Text("\(item.createdAt)")` のような形を拾う。
     // **関数を通していれば括弧の中に名前が出る**ので、そこで免除する
     const rawDate = /Text\(\s*"?\\?\(?\s*[A-Za-z_][A-Za-z0-9_.?]*\.(date|createdAt|updatedAt|expiresAt|takenOn|at)\b/g;
-    const formatters = /(TakenDay|StoryPlayback|NotificationGroups|timeAgo|ago\(|DateFormatter|formatted)/;
+    const formatters = /(TakenDay|RelativeTime|ServerDate|StoryPlayback|NotificationGroups|timeAgo|ago\(|DateFormatter|formatted)/;
     for (const file of files) {
         if (!file.includes("/Features/")) continue;
         const source = fs.readFileSync(file, "utf8");

@@ -52,9 +52,7 @@ enum PreviewSNSLoopSample {
     /// 写真を見本の投稿日で作り直す（撮影日 `date` は持たせない＝日は投稿日で数える）。旅の本棚の見本（`PreviewTripShelf`）も使う。
     /// `keepsLocation` が偽なら撮影地を落とす（撮影地の無い一冊の見本・札 #859）
     static func remade(_ photo: Photo, createdAt: Date, addTag: String?, owner: String?, keepsLocation: Bool = true) -> Photo? {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        var fields: [String: Any] = ["id": photo.id, "src": photo.src, "createdAt": formatter.string(from: createdAt)]
+        var fields: [String: Any] = ["id": photo.id, "src": photo.src, "createdAt": ServerDate.string(createdAt, fractionalSeconds: true)]
         let optional: [String: Any?] = [
             "thumbSrc": photo.thumbSrc, "src256": photo.src256, "thumbAvif": photo.thumbAvif, "thumbSm": photo.thumbSm,
             "thumbSmAvif": photo.thumbSmAvif, "srcAvif": photo.srcAvif, "dominantColor": photo.dominantColor,

@@ -410,9 +410,9 @@ enum DMText {
     }
 
     /// 受信箱・リクエストの行の時刻（今日は「12分前」、昨日は「昨日」、6日前までは「3日前」、それより前は「10月12日」）。
-    /// 2026-11-12 判断: 決まりはお知らせの行と共通（`NotificationText.ago` が元）。未来の時刻は「たった今」
+    /// 2026-11-12 判断: 決まりはお知らせの行と共通（`RelativeTime.ago` が元）。未来の時刻は「たった今」
     static func listTime(_ iso: String, now: Date = Date(), calendar: Calendar = .current) -> String? {
-        NotificationText.ago(iso, now: now, calendar: calendar)
+        RelativeTime.ago(iso, now: now, calendar: calendar)
     }
 
     /// 会話の日付の区切り（「今日」「昨日」「11月3日」「2025年11月3日」）
@@ -436,7 +436,7 @@ enum DMText {
     static func showsTime(current: DMMessage, next: DMMessage?) -> Bool {
         guard let next else { return true }
         if next.mine != current.mine { return true }
-        guard let a = NotificationGroups.parse(current.t), let b = NotificationGroups.parse(next.t) else { return true }
+        guard let a = ServerDate.parse(current.t), let b = ServerDate.parse(next.t) else { return true }
         return b.timeIntervalSince(a) >= 5 * 60
     }
 
@@ -473,14 +473,14 @@ enum DMText {
 
     /// 1通の下に出す時刻（「18:30」）。同じ人の続きで5分以内なら最後の1通だけ（`showsTime`）。出さないときは nil
     static func timeLabel(current: DMMessage, next: DMMessage?) -> String? {
-        guard showsTime(current: current, next: next), let date = NotificationGroups.parse(current.t) else { return nil }
+        guard showsTime(current: current, next: next), let date = ServerDate.parse(current.t) else { return nil }
         return clock(date)
     }
 
     /// 日付の区切りを前に置くか（前の1通と暦の日が違う）
     static func startsDay(current: DMMessage, previous: DMMessage?, calendar: Calendar = .current) -> Bool {
-        guard let date = NotificationGroups.parse(current.t) else { return false }
-        guard let previous, let before = NotificationGroups.parse(previous.t) else { return true }
+        guard let date = ServerDate.parse(current.t) else { return false }
+        guard let previous, let before = ServerDate.parse(previous.t) else { return true }
         return !calendar.isDate(date, inSameDayAs: before)
     }
 }
@@ -574,7 +574,7 @@ enum DMStoryCardState: Equatable {
     static func nextExpiry(_ messages: [DMMessage], after now: Date) -> Date? {
         messages.compactMap { m -> Date? in
             guard let story = m.story, story.state == "live",
-                  let at = story.expiresAt.flatMap(NotificationGroups.parse), at > now else { return nil }
+                  let at = story.expiresAt.flatMap(ServerDate.parse), at > now else { return nil }
             return at
         }.min()
     }
@@ -590,7 +590,7 @@ enum DMStoryCardState: Equatable {
         guard message.isStoryReply else { return .none }
         guard let story = message.story else { return .unknown }
         guard story.state == "live" else { return story.state == "ended" ? .ended : .unknown }
-        if let expires = story.expiresAt.flatMap(NotificationGroups.parse), expires <= now { return .ended }
+        if let expires = story.expiresAt.flatMap(ServerDate.parse), expires <= now { return .ended }
         let isVideo = story.mediaType == "video"
         return .live(storyId: story.id, image: isVideo ? nil : story.src.flatMap(URL.init(string:)), isVideo: isVideo)
     }

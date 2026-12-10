@@ -114,7 +114,7 @@ enum PostPreview {
     static func photos(_ items: [Item], userId: String, displayName: String?, published: Bool, audience: Audience,
                        grouped: Bool, category: String, tags: [String], song: Photo.Song? = nil,
                        now: Date) -> [Photo] {
-        let created = ISO8601DateFormatter().string(from: now)
+        let created = ServerDate.string(now)
         return items.enumerated().compactMap { index, item in
             var row: [String: Any] = [
                 "id": "\(idPrefix)\(index)",
@@ -122,7 +122,7 @@ enum PostPreview {
                 "userId": userId,
                 "published": published,
                 // 束の中の順は `createdAt` の古い順（`PhotoGroups.inPostOrder`）。選んだ順に1秒ずつずらす
-                "createdAt": ISO8601DateFormatter().string(from: now.addingTimeInterval(Double(index))),
+                "createdAt": ServerDate.string(now.addingTimeInterval(Double(index))),
                 "updatedAt": created,
                 "likes": 0,
             ]

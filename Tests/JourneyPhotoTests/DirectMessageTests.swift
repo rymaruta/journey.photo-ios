@@ -417,7 +417,7 @@ final class DirectMessageTests: XCTestCase {
         XCTAssertEqual(states[0].liveStoryId, "s1")
         XCTAssertNil(states[2].liveStoryId)
         // 開いている間に次に期限が来る時刻（その時刻に描き直す）。期限の無い札・終わった札・過ぎた札は数えない
-        XCTAssertEqual(DMStoryCardState.nextExpiry(conv.items, after: now), NotificationGroups.parse(later))
+        XCTAssertEqual(DMStoryCardState.nextExpiry(conv.items, after: now), ServerDate.parse(later))
         XCTAssertNil(DMStoryCardState.nextExpiry(conv.items, after: now.addingTimeInterval(7200)))
         // 一覧に無かったストーリーは札を「終了」に倒す
         var log = DMThreadLog(messages: conv.items)

@@ -119,10 +119,7 @@ struct HighlightService {
     /// 格子の左上の日付（「9/12」・端末の暦）。読めなければ nil
     static func dayLabel(_ iso: String?, calendar: Calendar = .current) -> String? {
         guard let iso, !iso.isEmpty else { return nil }
-        let withFraction = ISO8601DateFormatter()
-        withFraction.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        let plain = ISO8601DateFormatter()
-        guard let date = withFraction.date(from: iso) ?? plain.date(from: iso) else { return nil }
+        guard let date = ServerDate.parse(iso) else { return nil }
         let parts = calendar.dateComponents([.month, .day], from: date)
         guard let month = parts.month, let day = parts.day else { return nil }
         return "\(month)/\(day)"

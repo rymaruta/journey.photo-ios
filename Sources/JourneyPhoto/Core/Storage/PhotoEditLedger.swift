@@ -152,9 +152,6 @@ struct PhotoEditOverlay: Equatable {
     /// ISO8601（小数秒あり・なし）。読めなければ nil
     static func timestamp(_ raw: String?) -> Date? {
         guard let raw, !raw.isEmpty else { return nil }
-        let fractional = ISO8601DateFormatter()
-        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let date = fractional.date(from: raw) { return date }
-        return ISO8601DateFormatter().date(from: raw)
+        return ServerDate.parse(raw)
     }
 }

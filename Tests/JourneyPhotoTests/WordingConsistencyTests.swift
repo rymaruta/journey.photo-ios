@@ -17,7 +17,7 @@ final class WordingConsistencyTests: XCTestCase {
     }
 
     func testNumbersAndUnitsAreJoined() throws {
-        let now = try XCTUnwrap(NotificationGroups.parse("2027-01-15T08:00:00Z"))
+        let now = try XCTUnwrap(ServerDate.parse("2027-01-15T08:00:00Z"))
         let samples: [String?] = [
             TrunkText.redoTitle(left: 2),
             TrunkGachaText.coinsInHand(3),
@@ -32,7 +32,7 @@ final class WordingConsistencyTests: XCTestCase {
             DMText.requestNote(name: "B", remaining: 3, language: "ja"),
             DMText.firstMessageNote(name: "B", language: "ja"),
             PhotoMetaLine.groupPosition(2, of: 3),
-            NotificationText.ago("2027-01-12T08:00:00Z", now: now),
+            RelativeTime.ago("2027-01-12T08:00:00Z", now: now),
         ]
         for text in samples { assertNoSpacedUnit(text) }
         XCTAssertEqual(StoryPlayback.remaining(until: "2027-01-16T06:00:00Z", now: now),

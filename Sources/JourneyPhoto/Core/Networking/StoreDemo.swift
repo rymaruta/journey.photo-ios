@@ -222,10 +222,9 @@ enum StoreDemo {
     /// （伏見稲荷大社と八坂の塔は 5km 以内）から積んだ次の詳細を必ず開けるようにするため。
     /// ストアの絵（事実取りなし）は今までどおり撮影地なしで、絵は変わらない
     static func feed(now: Date = Date(), withPlaces: Bool = PreviewSession.pullProbe) -> [[String: Any]] {
-        let iso = ISO8601DateFormatter()
         return photos.map { p in
             let person = people[p.person]
-            let stamp = iso.string(from: now.addingTimeInterval(-Double(p.minutesAgo) * 60))
+            let stamp = ServerDate.string(now.addingTimeInterval(-Double(p.minutesAgo) * 60))
             var row: [String: Any] = [
                 "id": photoId(p.asset), "src": photoURL(p.asset), "thumbSrc": photoURL(p.asset),
                 "title": p.title, "userId": person.id, "uploadedBy": person.id, "displayName": person.name,
@@ -478,12 +477,11 @@ enum StoreDemo {
     /// 写真のコメントの見本（作った人の作った言葉）
     static func comments(photoId: String, now: Date) -> [[String: Any]] {
         guard photoId == self.photoId(photos[0].asset) else { return [] }
-        let iso = ISO8601DateFormatter()
         return [
             ["id": "store-demo-c1", "uid": people[1].id, "name": people[1].name, "text": "塔と富士山が一緒に入るのいいですね",
-             "t": iso.string(from: now.addingTimeInterval(-20 * 60))],
+             "t": ServerDate.string(now.addingTimeInterval(-20 * 60))],
             ["id": "store-demo-c2", "uid": people[3].id, "name": people[3].name, "text": "来月行くので参考にします",
-             "t": iso.string(from: now.addingTimeInterval(-10 * 60))],
+             "t": ServerDate.string(now.addingTimeInterval(-10 * 60))],
         ]
     }
 

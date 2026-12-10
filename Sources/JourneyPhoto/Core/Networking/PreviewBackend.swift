@@ -253,7 +253,7 @@ enum PreviewBackend {
                       publicLikes: @Sendable (String) async -> Int?) async -> Reply {
         let json = body.flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any] ?? [:]
         let uid = userId ?? "preview"
-        let stamp = ISO8601DateFormatter().string(from: now)
+        let stamp = ServerDate.string(now)
 
         // 見本の置き場（投稿の本体の PUT と、その画像の GET）
         if parts.first == host {
@@ -418,11 +418,10 @@ enum PreviewBackend {
             guard let src = json["publicUrl"] as? String, !src.isEmpty else {
                 return .json(["error": "publicUrl がありません"], status: 400)
             }
-            let iso = ISO8601DateFormatter()
             let row: [String: Any] = store.with { s in
                 var row: [String: Any] = [
                     "id": "preview-story-posted-\(s.next())", "src": src, "userId": uid,
-                    "createdAt": iso.string(from: now), "expiresAt": iso.string(from: now.addingTimeInterval(24 * 3600)),
+                    "createdAt": ServerDate.string(now), "expiresAt": ServerDate.string(now.addingTimeInterval(24 * 3600)),
                 ]
                 for field in ["caption", "mediaType", "location", "coords", "song", "durationSec", "archive",
                               "allowReplies", "texts", "songOnPhoto", "locationOnPhoto", "sharedPhotoId"] {
@@ -622,9 +621,7 @@ enum PreviewBackend {
                         samplePhoto: [String: Any]? = nil, unsent: Set<String> = [], demo: Bool = StoreDemo.isOn) -> Reply? {
         // App Store の見本（`StoreDemo`・札 #604）: 「夕焼けの人」との会話の文を見本の写真と場所に合わせる（番号は `msg` の番号）
         func say(_ n: Int, _ text: String) -> String { demo ? (StoreDemo.dmTexts[n] ?? text) : text }
-        let iso = ISO8601DateFormatter()
-        iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        func ago(_ minutes: Double) -> String { iso.string(from: now.addingTimeInterval(-minutes * 60)) }
+        func ago(_ minutes: Double) -> String { ServerDate.string(now.addingTimeInterval(-minutes * 60), fractionalSeconds: true) }
         func conv(_ i: Int) -> String { DMRules.conversationId(me, dmPeers[i].id) }
         func thread(_ i: Int, _ minutes: Double, _ excerpt: String, unread: Int, state: String,
                     lastMine: Bool = false) -> [String: Any] {
@@ -666,7 +663,7 @@ enum PreviewBackend {
                     m["storyId"] = "preview-story-dm-\(i)"
                     m["story"] = i == 5 || i == 6
                         ? ["id": "preview-story-dm-\(i)", "state": "live", "mediaType": "video",
-                           "expiresAt": iso.string(from: now.addingTimeInterval(3600))] as [String: Any]
+                           "expiresAt": ServerDate.string(now.addingTimeInterval(3600), fractionalSeconds: true)] as [String: Any]
                         : ["id": "preview-story-dm-\(i)", "state": "ended"]
                 }
                 return m
@@ -737,7 +734,7 @@ enum PreviewBackend {
                 return Reply.json(["error": "承認されるまではリンクを送れません", "code": "requestUrl"], status: 400)
             }
             let message: [String: Any] = ["id": (json["id"] as? String) ?? "preview-dm-sent", "from": me, "mine": true,
-                                          "text": text, "t": iso.string(from: now)]
+                                          "text": text, "t": ServerDate.string(now, fractionalSeconds: true)]
             // まだ会話の無い相手（新しいメッセージ・プロフィールから）への1通目は、承認待ち（`pending`）
             let known = dmPeers.indices.contains { conv($0) == parts[1] }
             return Reply.json(["success": true, "conversationId": parts[1], "state": known ? "inbox" : "pending",
@@ -754,9 +751,8 @@ enum PreviewBackend {
     /// 作者の顔の輪・人のページの輪を UI テストで撮るため——どの写真を開いても、その作者に輪が出る
     /// - Parameter sharedStory: 1人目の2本目に**紹介した写真**（その人の写真）を付ける（札 #541・`-JPPreviewSharedStory`）
     static func previewStories(feed: [[String: Any]], me: String, now: Date, sharedStory: Bool = false) -> [[String: Any]] {
-        let iso = ISO8601DateFormatter()
-        let created = iso.string(from: now.addingTimeInterval(-3600))
-        let expires = iso.string(from: now.addingTimeInterval(23 * 3600))
+        let created = ServerDate.string(now.addingTimeInterval(-3600))
+        let expires = ServerDate.string(now.addingTimeInterval(23 * 3600))
         var seen = Set<String>()
         var out: [[String: Any]] = []
         func story(_ id: String, src: String, user: String, name: Any?) -> [String: Any] {

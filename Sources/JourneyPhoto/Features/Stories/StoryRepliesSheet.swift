@@ -200,7 +200,7 @@ struct StoryRepliesSheet: View {
                 Text(item.displayName)
                     .font(JPFont.footnote.weight(.semibold))
                     .foregroundStyle(WebTheme.text)
-                if let ago = StoryPlayback.ago(from: item.t) {
+                if let ago = RelativeTime.elapsedAgo(item.t) {
                     Text(ago)
                         .font(JPFont.caption)
                         .foregroundStyle(WebTheme.text3)

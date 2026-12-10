@@ -790,16 +790,6 @@ enum StoryPlayback {
 
     // MARK: - 時刻
 
-    /// 「2時間前」。**サーバーの時刻が読めなければ何も出さない**
-    /// （「0分前」と書くより、書かない方が正しい）。未来も出さない。
-    /// 書き方は `NotificationText.elapsed`（アプリで1つ）。ストーリーは24時間で消えるので、暦の日ではなく経った時間で言う
-    static func ago(from iso: String?, now: Date = Date()) -> String? {
-        guard let iso, let date = parse(iso) else { return nil }
-        let seconds = now.timeIntervalSince(date)
-        guard seconds >= 0 else { return nil }
-        return NotificationText.elapsed(seconds)
-    }
-
     /// 「あと 22 時間で消えます」（自分のストーリーの見出し・板 25e）。
     /// **1時間を切ったら分で言う**。読めない・過ぎているときは出さない
     static func remaining(until iso: String?, now: Date = Date()) -> String? {
@@ -849,25 +839,10 @@ enum StoryPlayback {
         }
     }
 
-    /// サーバーは `toISOString()`（小数秒つき）だが、小数秒の無い ISO8601 も
-    /// 読めるようにしておく——片方だけだと**時刻が丸ごと消える**
+    /// 小数秒の有無どちらでも読む（`ServerDate`）
     private static func parse(_ iso: String) -> Date? {
-        fractional.date(from: iso) ?? plain.date(from: iso)
+        ServerDate.parse(iso)
     }
-
-    // 2026-11-25 判断（Swift 6）: ISO8601DateFormatter は Sendable と書かれていないが、Apple の文書で複数のスレッドから使ってよい。作った後は設定を変えないので `nonisolated(unsafe)` にする
-    nonisolated(unsafe) private static let fractional: ISO8601DateFormatter = {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return formatter
-    }()
-
-    // 2026-11-25 判断（Swift 6）: ISO8601DateFormatter は Sendable と書かれていないが、Apple の文書で複数のスレッドから使ってよい。作った後は設定を変えないので `nonisolated(unsafe)` にする
-    nonisolated(unsafe) private static let plain: ISO8601DateFormatter = {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime]
-        return formatter
-    }()
 
     // MARK: - 反応
 
