@@ -6728,7 +6728,7 @@ final class ScreenshotTests: JPUITestCase {
         }
         func facts() -> String {
             "blocked=\(probe("blocked")) stage=\(probe("stage")) presented=\(probe("presented")) opening=\(probe("opening"))"
-                + " handoff=\(probe("handoff"))"
+                + " handoff=\(probe("handoff")) links=\(probe("links"))"
         }
         /// 上のバーの題（バーの識別子と、バーの中の文）。表紙を読んでいる間、バーの題は透明で読み上げから外れる
         func barTitle() -> String {
@@ -6775,15 +6775,27 @@ final class ScreenshotTests: JPUITestCase {
         /// 開いている一冊の終わりの所（「棚に戻る」が押せる所）まで送る。
         /// 2026-12-10（Mac run 2265）: 見本 `many` の一冊は写真が多く（金沢 24枚・那覇 63枚）、ふつうの払い 15 回では届かなかった。
         /// 終わりの所（`trips.colophon`）が見えるまでは速く払い、見えたらふつうに払って「棚に戻る」を押せる所へ寄せる。
-        /// 届かなかったら、払った回数・いまの日の表示・最後に見えた日の見出しを `measured` に出す
+        /// 届かなかったら、払った回数・いまの日の表示・最後に見えた日の見出しを `measured` に出す。
+        /// 2026-12-10（Mac run 2273）: 「棚に戻る」が下の帯（「この一冊を送る」）の裏に入っていても `isHittable` は真になる。
+        /// 帯の上に出たところで止めないと、押しが帯に当たって棚へ戻らなかった（終わりの所の上端 697 で止めていた）。
+        /// **「棚に戻る」の下端が下の帯の上端より上に来るまで**送る
         func scrollToEnd(_ step: String) -> Bool {
             let back = app.buttons["trips.backToShelf"].firstMatch
             let colophon = app.descendants(matching: .any)["trips.colophon"].firstMatch
             let window = app.windows.firstMatch.frame
             // 終わりの所は遅延でない並びにあり、画面の外でも木に在る。**画面の中に上端が来たか**で見る
             func colophonShown() -> Bool { colophon.exists && colophon.frame.minY < window.maxY }
+            // 下の帯の上端（投稿した一冊は「この一冊を送る」、端末の一冊は「この旅の写真を投稿する」。無ければ下のタブの分を空ける）
+            func barTop() -> CGFloat {
+                for id in ["trips.share", "trips.devicePost"] {
+                    let button = app.buttons[id].firstMatch
+                    if button.exists, button.frame.height > 0 { return button.frame.minY - 12 }
+                }
+                return window.maxY - 100
+            }
+            func backClear() -> Bool { back.exists && back.isHittable && back.frame.maxY < barTop() }
             var pushes = 0
-            while !(back.exists && back.isHittable), pushes < 60 {
+            while !backClear(), pushes < 60 {
                 if colophonShown() {
                     app.swipeUp()
                 } else {
@@ -6792,10 +6804,11 @@ final class ScreenshotTests: JPUITestCase {
                 Thread.sleep(forTimeInterval: 0.6)
                 pushes += 1
             }
-            let reached = back.exists && back.isHittable
+            let reached = backClear()
             let shown = colophonShown()
             print("measured tripBookNeighbor \(step) scroll pushes=\(pushes) reached=\(reached) 終わりの所が見えた=\(shown)"
-                  + " 終わりの所の上端=\(colophon.exists ? "\(Int(colophon.frame.minY))" : "無し") \(readingPosition())")
+                  + " 終わりの所の上端=\(colophon.exists ? "\(Int(colophon.frame.minY))" : "無し")"
+                  + " 棚に戻るの枠=\(back.exists ? "\(back.frame)" : "無し") 下の帯の上端=\(Int(barTop())) \(readingPosition())")
             if !reached {
                 XCTFail("\(step): \(pushes) 回払っても終わりの所の「棚に戻る」に届かない（終わりの所 \(shown ? "見えた" : "見えない")）: \(readingPosition())")
             }
@@ -6857,6 +6870,9 @@ final class ScreenshotTests: JPUITestCase {
         // 3. 開いた一冊の終わりの所の「棚に戻る」で棚へ
         guard scrollToEnd("back") else { return }
         app.buttons["trips.backToShelf"].firstMatch.tap()
+        Thread.sleep(forTimeInterval: 1)
+        // 押しが「棚に戻る」に届いたか（links の back の数）・共有の画面が出ていないか
+        print("measured tripBookNeighbor back tapped links=\(probe("links")) 共有の画面=\(app.otherElements["ActivityListView"].exists ? "出た" : "無い") \(facts())")
         XCTAssertTrue(spine.waitForExistence(timeout: 10), "前の一冊から「棚に戻る」で棚へ戻らない: \(facts())")
         Thread.sleep(forTimeInterval: 1)
         print("measured tripBookNeighbor back \(facts())")

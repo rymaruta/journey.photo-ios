@@ -44,6 +44,8 @@ final class SpineSlideProbe: ObservableObject {
     var beganBy: String?, menuAt: Double?
     /// 前と次の一冊が何を待っているか（`TripBookReading.NeighborHandoff.waiting`・2026-12-10 実機の「前の一冊が反応しない」）
     var handoff: String?
+    /// 終わりの所の押しが届いた回数（「棚に戻る」・前と次の一冊・閉じ始めたあとで捨てた押し。Mac run 2273）
+    var backTaps = 0, openTaps = 0, droppedTaps = 0
 
     func touchDown(_ time: Double) {
         down = time
@@ -65,7 +67,8 @@ final class SpineSlideProbe: ObservableObject {
                                         opened: opened, decided: decided, received: received, failed: failed,
                                         tapped: tapped, others: others, lifted: lifted, target: target, opening: opening,
                                         blocked: blocked, presented: presented, skipped: skipped, liftBlocked: liftBlocked,
-                                        pressed: pressed, stage: stage, beganBy: beganBy, menuAt: menuAt, handoff: handoff)
+                                        pressed: pressed, stage: stage, beganBy: beganBy, menuAt: menuAt, handoff: handoff,
+                                        links: "back\(backTaps),open\(openTaps),dropped\(droppedTaps)")
     }
 }
 

@@ -190,12 +190,19 @@ struct TripBookshelfView<Opened: View>: View {
         return TripBookShelfLinks(previous: near.previous, next: near.next,
                                   open: { other in
                                       // 閉じ始めたあとの押し（二度押し・動きを減らす設定・VoiceOver）は捨てる
-                                      guard presented != nil else { return }
+                                      guard presented != nil else {
+                                          SpineSlideProbe.note { $0.droppedTaps += 1 }
+                                          return
+                                      }
+                                      SpineSlideProbe.note { $0.openTaps += 1 }
                                       handoff.choose(other)
                                       noteHandoff()
                                       presented = nil
                                   },
-                                  backToShelf: { presented = nil })
+                                  backToShelf: {
+                                      SpineSlideProbe.note { $0.backTaps += 1 }
+                                      presented = nil
+                                  })
     }
 
     /// 一冊の頁が画面から外れた。**上に写真の詳細などを積んで隠れただけ（まだ開いている）なら何もしない**

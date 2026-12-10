@@ -434,7 +434,8 @@ final class TripBookshelfMotionTests: XCTestCase, TripShelfFixture {
                                            beganBy: "move", menuAt: 0.62)
         XCTAssertTrue(line.contains(";beganBy=move;menuAt=620;"), line)
         XCTAssertTrue(TripBookshelf.probeLine(began: nil, moved: nil, ended: nil, travelled: 0, cancels: 0, opened: nil, decided: nil,
-                                              handoff: "page").hasSuffix(";handoff=page"))
+                                              handoff: "page", links: "back1,open0,dropped0")
+                        .hasSuffix(";handoff=page;links=back1,open0,dropped0"))
         XCTAssertTrue(TripBookshelf.buildProbeLine(alive: 1, built: 1, arts: 0, stall: 0, books: 12).hasSuffix(";books=12"))
     }
 }
