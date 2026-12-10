@@ -10,7 +10,9 @@ import Foundation
 /// - 背の題は旅でいちばん多い県の短い名（「新潟」「北海道」）、海外なら国名（「スペイン」）。取れなければ旅の題
 /// - 端末の中だけの旅は iPhone の印、自分だけの旅は鍵の印（色だけで言わない）
 /// - 2026-12-08 owner 承認（案の頁「旅の本棚の写真集」）: 背いっぱいに旅の代表の写真を切り出した**写真集の棚**。
-///   壁は灰白、棚板は白い板。数と決まりは下の「写真集の背」「壁と棚板」「押さえる・開く」
+///   数と決まりは下の「写真集の背」「壁と棚板」「押さえる・開く」
+/// - 2026-12-10 owner「推奨でお願い」（案の頁「旅の本棚の写真集」の「背表紙の字 案A」「棚の木 ウォルナット」）:
+///   背の字は県名も月も白の明朝の縦書き（月は漢数字）。棚はウォルナットの木（上と左右の枠・奥の板・棚板に木目）
 enum TripBookshelf {
 
     /// 棚の座標の名前（`TripBookshelfView`）。寸法を測る閉包（@Sendable）からも読むので、総称の画面の外に置く（2026-11-25 Swift 6）
@@ -106,28 +108,55 @@ enum TripBookshelf {
         spineBaseHeight + Double(min(max(days, 1), spineMaxDays)) * spineHeightPerDay
     }
 
-    /// 背の題（県名）: 白の細いゴシック 15pt（ヒラギノ角ゴ W3）、字の間 0.42 字。写真の上では細い明朝の横線が消えやすい
-    /// （案の頁「決めたことと理由」）。表紙と中の頁は今どおり明朝
-    static let titleFontName = "HiraginoSans-W3"
+    /// 背の題（県名）: 白の明朝（Shippori Mincho B1 Bold）15pt、字の間 0.3 字（2026-12-10 owner・案A）。
+    /// 細い明朝は写真の上で横の線が消えやすいので、同梱の Bold を使う。表紙と中の頁と同じ書体で、背から開いた一冊まで明朝1つにそろう。
+    /// 同梱の明朝（JIS 第1水準まで）に無い字を含む題は、語ぜんぶを端末の明朝にする（`JPFont.fixedMincho(_:for:)`）
+    static let titleFontName = JPFont.displayName
     static let titleSize: Double = 15
-    static let titleTracking: Double = 0.42
-    /// 1字の箱の高さ（字の大きさ）と、次の字までの間（字の間 0.42 字）
+    static let titleTracking: Double = 0.3
+    /// 1字の箱の高さ（字の大きさ）と、次の字までの間（字の間 0.3 字）
     static var titleSpacing: Double { titleSize * titleTracking }
     /// 背の題に入れる字の数の上限（長い名前は 5 字と縦の「︙」）
     static let spineTitleLimit = 6
     /// 題の上の余白。印（iPhone・鍵）が付く背は、印を上に置き、その下から題
-    static let titleTop: Double = 18
+    static let titleTop: Double = 20
     static let markTop: Double = 8
     static let markSize: Double = 12
     static let markGap: Double = 5
-    /// 月: 幅 12pt・太さ 1pt の線、線の下 7pt に 13pt の数字、その下に 12pt の「月」、背の下から 11pt
-    static let monthSize: Double = 13
-    static let monthUnitSize: Double = 12
-    static let monthRuleWidth: Double = 12
-    static let monthRuleGap: Double = 7
-    static let monthBottom: Double = 11
-    /// 月の塊の高さ（線 1・間 7・数字の行 15・「月」の行 15・下 11）
-    static var monthBlock: Double { 1 + monthRuleGap + 15 + 15 + monthBottom }
+    /// 月: 明朝 12pt の漢数字を縦に（「十一月」）、字の間 0.12 字、背の下から 12pt（2026-12-10 owner・案A）。
+    /// 上の細い線は置かない（漢数字の「一」と見分けにくい）。英語の表示は数字だけ（SF の等幅の数字 13pt・1行 15pt）
+    static let monthSize: Double = 12
+    static let monthTracking: Double = 0.12
+    static var monthSpacing: Double { monthSize * monthTracking }
+    static let monthDigitSize: Double = 13
+    static let monthDigitLine: Double = 15
+    static let monthBottom: Double = 12
+
+    /// 漢数字（1〜99）。「十」「十一」「二十」の形（位取りの「一〇」にしない）
+    static func kanjiNumber(_ value: Int) -> String {
+        let digits = ["", "一", "二", "三", "四", "五", "六", "七", "八", "九"]
+        let n = min(max(value, 0), 99)
+        guard n > 0 else { return "〇" }
+        let tens = n / 10, ones = n % 10
+        return (tens == 0 ? "" : (tens == 1 ? "" : digits[tens]) + "十") + digits[ones]
+    }
+
+    /// 背の月（縦に1字ずつ）。日本語は漢数字と「月」（「十一月」→「十」「一」「月」）、英語は数字だけの1つ（「11」）。
+    /// 範囲の外の月は 12 で回す（`monthColor(month:)` と同じ）
+    static func monthLetters(_ month: Int, language: String = Locale.preferredAppLanguage) -> [String] {
+        let m = ((month - 1) % 12 + 12) % 12 + 1
+        return language == "en" ? ["\(m)"] : (kanjiNumber(m) + "月").map(String.init)
+    }
+
+    /// 月の塊の高さ（字の箱と間と下の余白）。日本語は字の数で変わる（「八月」2字・「十一月」3字）
+    static func monthBlock(month: Int, language: String = Locale.preferredAppLanguage) -> Double {
+        guard language != "en" else { return monthDigitLine + monthBottom }
+        let letters = monthLetters(month, language: language)
+        return Double(letters.count) * monthSize + Double(max(0, letters.count - 1)) * monthSpacing + monthBottom
+    }
+
+    /// いちばん高い月の塊（日本語の3字「十一月」「十二月」）。題が月に重ならないかを見る試験で使う
+    static var monthBlockMax: Double { (1...12).map { monthBlock(month: $0) }.max() ?? 0 }
 
     /// 題の上端（背の上から）。印が付けば印の下から
     static func titleOrigin(marks: Int) -> Double {
@@ -146,6 +175,20 @@ enum TripBookshelf {
         guard maxCharacters > 0 else { return [] }
         guard chars.count > maxCharacters else { return chars }
         return Array(chars.prefix(max(0, maxCharacters - 1))) + ["︙"]
+    }
+
+    /// 書体が足りるかを確かめる字（背に出す字から、縦書きの字形と切った印の「︙」を除いた元の字）。
+    /// 同梱の明朝は縦書きの字形（︙ ︵ ︶ ﹁ ﹂ ︑ ︒ など）を持たないので、それで確かめると、長い題や括弧・読点を含む題だけ
+    /// 語ぜんぶが端末の明朝に落ち、段の中で書体が割れる（2026-12-10 確かめ役の指摘）。縦の字形は SwiftUI の1字ずつの補いに任せる
+    static func fontProbe(_ letters: [String]) -> String {
+        letters.map { letter in
+            String(String.UnicodeScalarView(letter.unicodeScalars.filter { !isVerticalForm($0) }))
+        }.joined()
+    }
+
+    /// 縦書きの字形（Vertical Forms U+FE10〜FE19、CJK Compatibility Forms U+FE30〜FE4F）
+    static func isVerticalForm(_ scalar: Unicode.Scalar) -> Bool {
+        (0xFE10...0xFE19).contains(scalar.value) || (0xFE30...0xFE4F).contains(scalar.value)
     }
 
     /// 縦書きの1字。縦の形が字に在れば置き換え、無い字（長音の「ー」・波の「〜」・ダッシュ）は 90° 回して縦向きに描く
@@ -480,7 +523,7 @@ enum TripBookshelf {
     // MARK: - 写真集の背（2026-12-08 owner 承認・案の頁「旅の本棚の写真集」）
     //
     // 背いっぱいに旅の代表の写真を切り出し、主役を背の真ん中に寄せる。字の下に上と下の影の帯、つやは背の丸みに沿った光の筋1本と
-    // 左右の陰、上下の端の反射。背と表紙の境の溝、本の頭の紙の厚み、角の丸み 2pt。真鍮は使わない（写真の上と明るい壁の上）。
+    // 左右の陰、上下の端の反射。背と表紙の境の溝、本の頭の紙の厚み、角の丸み 2pt。真鍮は使わない（写真の上と木の上）。
     // **描くたびに測らない**: 表紙を読んだときに1回だけ、背の形に切って縮めた細い絵（`spineArtSize`）を作り、その絵の行ごとの
     // 明るさと主役の位置を測って控え（`LimitedMemo`）に置く。背が描くのは控えの細い絵だけ（大きな表紙は持たない）
 
@@ -532,7 +575,7 @@ enum TripBookshelf {
     /// 月の塊の上端（背の高さに対する割合）。下の影の帯と、明るさを測る下の行はここから
     static func monthTopFraction(_ book: Book) -> Double {
         let height = spineHeight(days: book.days)
-        return max(0, (height - monthBlock) / height)
+        return max(0, (height - monthBlock(month: book.month)) / height)
     }
 
     /// 上の影の帯（上から: 濃さ a → 題の下端で a × 0.55 → そこから `topScrimFade` で 0）。4字以上の題が帯の外に出ない
@@ -744,52 +787,99 @@ enum TripBookshelf {
     /// 本の頭の紙の色（左 → 真ん中 → 右）
     static let paperColors: [UInt32] = [0xEDE9E0, 0xF6F3EC, 0xE4DFD4]
 
-    // MARK: - 壁と棚板（2026-12-08 owner 承認）
+    // MARK: - 木の棚（2026-12-10 owner「推奨でお願い」・案の頁「旅の本棚の写真集」の「棚の木 ウォルナット」）
     //
-    // 黒い画面で浮かないよう、壁は灰白に落とし、上から柔らかい光が当たる。いちばん明るいのは棚板の前の面だけ。
-    // 段の終わりには何も置かない（表紙を見せて立てかけると、同じ旅が2冊あるように見えて迷う）
+    // 前（2026-12-08）は灰白の壁と白い棚板。黒い画面になじむよう、ウォルナットの棚にした（いちばん明るい所が写真の背になる）。
+    // 上と左右の枠・奥の板・棚板に木目。段の終わりには何も置かない（表紙を見せて立てかけると、同じ旅が2冊あるように見えて迷う）。
+    // 木目は小さな絵を1回だけ作って敷き詰める（`WoodGrain`・明暗は `grain(x:y:)`）。棚は1枚の絵（`drawingGroup`）
 
-    /// 壁の色（上 → 下）と、上からの光（白の濃さ）、下の暗み
-    static let wallTop: UInt32 = 0xD4D0C9
-    static let wallBottom: UInt32 = 0xB2ADA5
-    static let wallLight = 0.42
-    static let wallFloorShade = 0.16
-    /// 段の壁の高さ（いちばん高い背 220 ＋ 本の頭 3 ＋ 上の余白）と、壁の左右の余白（画面の端から）、壁の中の本の左右の余白
+    /// 枠（上と左右・9pt）の木の色（光の側 → 陰の側）と、上の縁の 1pt の明かり（白みの橙 16%）
+    static let frameWidth: Double = 9
+    static let frameColors: [UInt32] = [0x5A3B27, 0x3E2819]
+    static let woodHighlight: UInt32 = 0xFFD6AA
+    static let woodHighlightOpacity = 0.16
+    /// 奥の板（上 → 下）。上の枠の下と左右の枠の際に陰（上 55%・左右 40%）
+    static let backTop: UInt32 = 0x2E1E14
+    static let backBottom: UInt32 = 0x21150D
+    static let backShadeTop = 0.55
+    static let backShadeSide = 0.40
+    static let backShadeTopDepth: Double = 12
+    static let backShadeSideDepth: Double = 8
+    /// 段の奥の板の高さ（いちばん高い背 220 ＋ 本の頭 3 ＋ 上の余白）と、枠の左右の余白（画面の端から）、枠の中の本の左右の余白。
+    /// 画面の端から本までは前と同じ 24pt（6 ＋ 9 ＋ 9）なので、段に並ぶ冊数は変わらない
     static let wallHeight: Double = 236
-    static let wallInset: Double = 10
-    static let rowInset: Double = 14
-    /// 段に並べられる幅（画面の幅から、壁と本の左右の余白を引く）
+    static let wallInset: Double = 6
+    static let rowInset: Double = 9
+    /// 段に並べられる幅（画面の幅から、枠と本の左右の余白を引く）
     static func rowWidth(screen: Double) -> Double {
-        max(0, screen - (wallInset + rowInset) * 2)
+        max(0, screen - (wallInset + frameWidth + rowInset) * 2)
     }
 
-    /// 棚板: 上の面 4pt と前の面 11pt（前の面は左右に 3pt はみ出す）。色は白い板（上の面・前の面の上 → 真ん中 → 下）
+    /// 棚板: 上の面 4pt と前の面 12pt（前の面は左右に 3pt はみ出す）。木の色（上の面 上 → 下、前の面 上 → 45% → 下）
     static let plankTop: Double = 4
-    static let plankFront: Double = 11
+    static let plankFront: Double = 12
     static let plankOverhang: Double = 3
-    static let plankTopColors: [UInt32] = [0xF6F4F0, 0xE2DFD9]
-    static let plankFrontColors: [UInt32] = [0xF4F2EE, 0xECEAE5, 0xD6D2CB]
+    static let plankTopColors: [UInt32] = [0x6E4A30, 0x573925]
+    static let plankFrontColors: [UInt32] = [0x5C3D28, 0x4B311F, 0x352214]
     /// 下の黒い画面へ落ちる板の影
-    static let plankShadow = 0.6
-    /// 壁に落ちる本の影（光は左上から: 右へ 6pt・上へ 1pt・ぼかし 9pt・濃さ 22%）と、本の下の接地の影（濃さ 55%）
+    static let plankShadow = 0.7
+    /// 板に落ちる本の影（光は左上から: 右へ 6pt・上へ 1pt・ぼかし 10pt・黒 45%。暗い板の上でも本が立って見える濃さ）と、
+    /// 本の下の接地の影（黒 70%）
     static let castX: Double = 6
     static let castY: Double = -1
-    static let castBlur: Double = 9
-    static let castOpacity = 0.22
-    static let castColor: UInt32 = 0x32281E
+    static let castBlur: Double = 10
+    static let castOpacity = 0.45
+    static let castColor: UInt32 = 0x000000
     static let footHeight: Double = 7
-    static let footOpacity = 0.55
-    static let footColor: UInt32 = 0x1E1812
+    static let footOpacity = 0.7
+    static let footColor: UInt32 = 0x000000
+    /// 空の棚の点線の1冊（白 30%・暗い木の上で見える）
+    static let emptyGhostOpacity = 0.30
+
+    /// 木目の小さな絵の画素（縦の木目。横の木目は縦横を入れ替える）。2 倍の絵で 24×96pt
+    static let grainTile = (width: 48, height: 192)
+    /// 木目の濃さ: 暗い筋（焦げ茶 #0F0803）と明るい筋（白みの橙）の最大の濃さ。奥の板は枠と棚板より少し薄く
+    static let grainDarkColor: UInt32 = 0x0F0803
+    static let grainDark = 0.34
+    static let grainLight = 0.07
+    static let grainBackOpacity = 0.78
+
+    /// 木目の1画素の明暗（-1〜1。負は暗い筋、正は明るい筋）。縦に流れる筋が、絵の高さで1回ゆるく波打つ。
+    /// 列ごとに決まった筋（年輪の太い暗い筋・明るい筋・細い繊維）を、波でずらした位置で補う。
+    /// 縦横とも絵の一辺で値がつながる（敷き詰めて継ぎ目が出ない・`testWoodGrainTiles`）
+    static func grain(x: Int, y: Int) -> Double {
+        let w = grainTile.width, h = grainTile.height
+        let px = ((x % w) + w) % w, py = ((y % h) + h) % h
+        let turn = 2 * Double.pi * Double(py) / Double(h)
+        let shift = 1.6 * sin(turn) + 0.7 * sin(2 * turn + 2 * Double.pi * Double(px) / Double(w))
+        let at = Double(px) + shift
+        let left = Int(at.rounded(.down)), t = at - at.rounded(.down)
+        let v = grainStripe(left) * (1 - t) + grainStripe(left + 1) * t
+        return min(1, max(-1, v))
+    }
+
+    /// 列ごとの筋の濃さ（-1〜1・列の番号だけで決まる）
+    static func grainStripe(_ column: Int) -> Double {
+        let w = grainTile.width
+        let c = UInt32(((column % w) + w) % w)
+        let hash = (c &* 2_654_435_761) >> 11
+        let fiber = Double(hash % 9) / 9 * 0.5 - 0.25
+        if hash % 7 == 0 { return -1 }
+        if hash % 7 == 3 { return -0.55 + fiber * 0.4 }
+        if hash % 11 == 5 { return 0.8 }
+        return fiber
+    }
 
     // MARK: - 押さえる（2026-12-08 owner 承認）
     //
     // 動きは「押さえると 8pt 浮く」「離すと表紙が手前に大きくなり、最初の見開きに替わる」の2つだけ。
-    // 動かすのは位置・大きさ・透明度だけで、押した印の墨の縁と接地の影は透明度だけを変える（明るさは動かさない）
+    // 動かすのは位置・大きさ・透明度だけで、押した印の白の縁と接地の影は透明度だけを変える（明るさは動かさない）
 
     static let liftOffset: Double = 8
     static let liftDuration = 0.12
-    /// 押した印の縁（墨 #07090A・1.5pt・背の外へ 3pt・角 4pt）。明るい壁の上なので真鍮は使わない
-    static let ringColor: UInt32 = 0x07090A
+    /// 押した印の縁（白・1.5pt・背の外へ 3pt・角 4pt）。暗い木の上では墨が見えないので、板の「白＝選択」に合わせて白
+    /// （2026-12-10・前は明るい壁の上の墨）。真鍮は使わない（木の上は黒い地ではない）
+    static let ringColor: UInt32 = 0xFFFFFF
     static let ringWidth: Double = 1.5
     static let ringOutset: Double = 3
     static let ringRadius: Double = 4

@@ -30,6 +30,8 @@ struct MiniPlayerBar: View {
     /// 指で引いている間か。**取り消された（電話が来た等）ときも戻す**ために
     /// `@GestureState` で持つ（取り消しでは `onEnded` が呼ばれない）
     @GestureState private var dragging = false
+    /// 下へ払って画面の外へ送っている間（送り終えたら止める・`dismiss`）
+    @State private var dismissing = false
     /// 再生器の高さ（文字の大きさで変わる）。範囲の計算に使う
     @State private var barHeight: CGFloat = MiniPlayerBar.pickerBarHeight
 
@@ -68,11 +70,37 @@ struct MiniPlayerBar: View {
     /// 停止ボタンのタップは 12pt 動かないので引きにならず、そのまま効く
     static let dragStartDistance: CGFloat = 12
 
+    /// 掴んだとき・離したときの縮みと影の出入りの長さ（秒）。2026-12-10 判断（owner 1.4.7「動きが不自然」）:
+    /// それまでは `@GestureState` の切り替わりで縮みと影がパッと切り替わっていた。指に付いて動く位置には付けない
+    static let liftDuration: Double = 0.18
+    /// 離して端へ寄るばね（前の `.spring(response: 0.35, dampingFraction: 0.8)` と同じ硬さ）
+    static let settleDuration: Double = 0.35
+    static let settleBounce: Double = 0.2
+
+    /// 掴んだ・離したときの縮みと影の動き。「動きを減らす」なら動き無し
+    static func liftAnimation(reduceMotion: Bool) -> Animation? {
+        reduceMotion ? nil : .easeOut(duration: liftDuration)
+    }
+
+    /// 端へ寄る・払って外へ送る動き。`initialVelocity` は指を離した速さ（`MiniPlayerPlacement.springVelocity`）。
+    /// 2026-12-10 判断: 前の `.spring` は初速を持てず、速く払っても一度止まってから寄り始めて見えた。
+    /// 初速を渡せる `interpolatingSpring` にする（硬さは前と同じ）。「動きを減らす」なら動き無し
+    static func settleAnimation(reduceMotion: Bool, initialVelocity: Double = 0) -> Animation? {
+        reduceMotion ? nil : .interpolatingSpring(duration: settleDuration, bounce: settleBounce,
+                                                  initialVelocity: initialVelocity)
+    }
+
+    /// 払って外へ送り終えたとき、止めてよいか。**払った時の曲がまだ鳴っているときだけ**止める
+    /// （2026-12-10 判断・確かめ役の指摘）。送っている間に曲が自然に終わって次の曲が始まっていたら、次の曲は止めない
+    static func stopsAfterDismiss(flung: Photo.Song?, playingNow: Photo.Song?) -> Bool {
+        flung != nil && flung == playingNow
+    }
+
     var body: some View {
         if let song = player.playingSong,
            SongPickerText.showsBar(playingFrom: player.origin, inSongPicker: inSongPicker) {
             if inSongPicker {
-                bar(song)
+                MiniPlayerBarContent(song: song, origin: player.origin, inSongPicker: true, lifted: false)
                     .padding(.horizontal, 12)
                     .accessibilityIdentifier("mini.player")
             } else {
@@ -80,6 +108,133 @@ struct MiniPlayerBar: View {
             }
         }
     }
+
+    /// 全体のバー。指で動かせて、離すと左右の近い端へ寄る（`MiniPlayerPlacement`）
+    private func floating(_ song: Photo.Song) -> some View {
+        GeometryReader { proxy in
+            let container = proxy.size
+            let size = CGSize(width: MiniPlayerPlacement.barWidth(container: container), height: barHeight)
+            let base = MiniPlayerPlacement.center(of: placement.spot, container: container, barSize: size)
+            // 置いた所（画面全体の座標）。探すの下の欄が重ならないよう読む（`MiniPlayerPlacement.clearance`・2026-11-25）
+            let origin = proxy.frame(in: .global).origin
+            let resting = CGRect(x: origin.x + base.x - size.width / 2, y: origin.y + base.y - size.height / 2,
+                                 width: size.width, height: size.height)
+            // 中身は別の型（`MiniPlayerBarContent`）。引いている間は毎フレーム `dragOffset` が変わるが、
+            // 中身の入力（曲・持ち上げ中か）は変わらないので、字の影2枚を持つ中身は組み直さない（2026-12-10 判断）
+            MiniPlayerBarContent(song: song, origin: player.origin, inSongPicker: false, lifted: dragging)
+                .onChange(of: resting, initial: true) { _, frame in
+                    if placement.restingFrame != frame { placement.restingFrame = frame }
+                }
+                .onDisappear { placement.restingFrame = nil }
+                .frame(width: size.width)
+                .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { barHeight = $0 }
+                // 再生器全体を1つの入れ物にして道しるべを付ける（中の曲の札・停止ボタンは別々に読む）
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("mini.player")
+                // 持ち上げた感じ: 少し縮める（影は中身の地の角丸にだけ・引いている間だけ）。
+                // 「動きを減らす」なら縮めない
+                .scaleEffect(dragging && !reduceMotion ? Self.liftedScale : 1)
+                // 縮みと影の出入りにだけ短い動きを付ける（下の `position` は指に付いて動くので付けない）
+                .animation(Self.liftAnimation(reduceMotion: reduceMotion), value: dragging)
+                // 払って外へ送っている間は押せない（停止の二度押しを防ぐ）
+                .allowsHitTesting(!dismissing)
+                // 普通に引けば動く（停止ボタンのタップは 12pt 動かないので引きにならず効く）
+                .gesture(dragGesture(container: container, size: size, base: base))
+                // 動き始めた瞬間に軽く震わせる（掴んだ合図）
+                .sensoryFeedback(.impact(weight: .light), trigger: dragging) { old, new in !old && new }
+                .position(x: base.x + dragOffset.width, y: base.y + dragOffset.height)
+        }
+        .coordinateSpace(.named(Self.area))
+        // 曲が替わった・バーが出直したら、払って外へ送っていた途中の量を捨てる（2026-12-10 判断・確かめ役の指摘）。
+        // 送っている間に曲が自然に終わると、バーが消えて動きの終わり（`dismiss` の completion）が来ないことがある。
+        // そのままだと次の曲のバーが画面の外に残る。出直したときにも効くよう `initial: true`（バーが出ていない間は
+        // この見張りも無いので、出た時に必ず1回戻す）
+        .onChange(of: player.playingSong, initial: true) { _, _ in
+            guard dismissing || dragOffset != .zero else { return }
+            dismissing = false
+            dragOffset = .zero
+        }
+        // 取り消された（`onEnded` が来ない）ときは元の場所へ戻す。払って外へ送っている間は戻さない
+        .onChange(of: dragging) { _, active in
+            guard !active, !dismissing, dragOffset != .zero else { return }
+            withAnimation(Self.settleAnimation(reduceMotion: reduceMotion)) { dragOffset = .zero }
+        }
+    }
+
+    private func dragGesture(container: CGSize, size: CGSize, base: CGPoint) -> some Gesture {
+        // 長押しせずに引く（2026-10-28 判断・`dragStartDistance`）。動かす間に再生器自身が動くので、
+        // 量は動かない枠の座標で測る
+        DragGesture(minimumDistance: Self.dragStartDistance, coordinateSpace: .named(Self.area))
+            .updating($dragging) { _, state, _ in state = true }
+            .onChanged { value in
+                guard !dismissing else { return }
+                dragOffset = value.translation
+            }
+            .onEnded { value in
+                guard !dismissing else { return }
+                let outcome = MiniPlayerPlacement.settle(from: placement.spot,
+                                                         translation: value.translation,
+                                                         predicted: value.predictedEndTranslation,
+                                                         container: container, barSize: size)
+                switch outcome {
+                case .dismiss:
+                    dismiss(value, container: container, size: size)
+                case .place(let spot):
+                    // 指を離した速さを引き継いで寄せる（一度止まってから動き出さない）
+                    let landing = MiniPlayerPlacement.center(of: spot, container: container, barSize: size)
+                    let travel = CGSize(width: landing.x - (base.x + value.translation.width),
+                                        height: landing.y - (base.y + value.translation.height))
+                    let velocity = MiniPlayerPlacement.springVelocity(fingerVelocity: value.velocity, travel: travel)
+                    withAnimation(Self.settleAnimation(reduceMotion: reduceMotion, initialVelocity: velocity)) {
+                        placement.spot = spot
+                        dragOffset = .zero
+                    }
+                }
+            }
+    }
+
+    /// 下へ払って消す。停止ボタンと同じ結果。置き場所は覚えたまま（次の曲も同じ所に出る）。
+    /// 2026-12-10 判断（owner 1.4.7「動きが不自然」）: 前は `dragOffset = .zero` を動き無しで入れてから止めていたので、
+    /// バーが元の場所へ飛んでから消えた。払った向きのまま画面の外まで送ってから止める（`MiniPlayerPlacement.dismissTranslation`）
+    private func dismiss(_ value: DragGesture.Value, container: CGSize, size: CGSize) {
+        let target = MiniPlayerPlacement.dismissTranslation(from: placement.spot, translation: value.translation,
+                                                            predicted: value.predictedEndTranslation,
+                                                            container: container, barSize: size)
+        let travel = CGSize(width: target.width - value.translation.width,
+                            height: target.height - value.translation.height)
+        let velocity = MiniPlayerPlacement.springVelocity(fingerVelocity: value.velocity, travel: travel)
+        guard let animation = Self.settleAnimation(reduceMotion: reduceMotion, initialVelocity: velocity) else {
+            // 「動きを減らす」: 動かさずに止める
+            dragOffset = .zero
+            player.stop()
+            return
+        }
+        // 払った時の曲を覚える（送っている間に次の曲が始まっていたら、そちらは止めない・`stopsAfterDismiss`）
+        let flung = player.playingSong
+        dismissing = true
+        withAnimation(animation, completionCriteria: .logicallyComplete) {
+            dragOffset = target
+        } completion: {
+            if Self.stopsAfterDismiss(flung: flung, playingNow: player.playingSong) { player.stop() }
+            // 消えたあとで元に戻す（次に鳴らしたら覚えた置き場所に出る）
+            dragOffset = .zero
+            dismissing = false
+        }
+    }
+}
+
+/// 再生器の中身（曲の絵・曲名・歌手名・リンク・停止ボタンと地）。
+/// 2026-12-10 判断: 全体のバーを引いている間は `MiniPlayerBar` の `dragOffset` が毎フレーム変わる。中身を同じ型の関数で
+/// 作っていたので、毎フレーム中身ごと組み直していた。入力（曲・どこから鳴らしたか・曲選びの中か・持ち上げ中か）が
+/// 変わらない間は組み直さないよう、別の型にした
+private struct MiniPlayerBarContent: View {
+    let song: Photo.Song
+    let origin: PlaybackOrigin?
+    let inSongPicker: Bool
+    /// 指で引いている間（影を出す）
+    let lifted: Bool
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// 曲の絵・曲名・歌手名と停止ボタン。
     /// 2026-10-28 判断（owner「再生中の音楽の透明をやめちゃったの？好きだったのに」）: #395 の不透明の面をやめ、透ける地に戻した。
@@ -92,27 +247,35 @@ struct MiniPlayerBar: View {
     /// - 軽くする: ぼかし（material）は使わない。再生器の外の影は置いている間は付けない
     ///   （引いている間だけ・角丸の形にだけ）。地の下に影があると透け感も濁る
     /// - 曲選びの中のバーは板 SongPicker どおり不透明の面（#17171a の段）のまま
-    private func bar(_ song: Photo.Song) -> some View {
+    var body: some View {
         HStack(spacing: 10) {
             if inSongPicker {
-                info(song)
+                info
             } else {
                 // 読み上げ: 曲の札（絵と名前）を1つにまとめ、移動の代わりの操作を付ける。停止ボタンは別に読む
-                info(song)
+                info
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(L("再生中の曲", "Now playing"))
                     .accessibilityValue([song.title, song.artist ?? ""].filter { !$0.isEmpty }
                         .joined(separator: L("、", ", ")))
                     .accessibilityHint(L("ドラッグで移動", "Drag to move"))
-                    .accessibilityAction(named: L("上へ移す", "Move up")) { move(up: true) }
-                    .accessibilityAction(named: L("下へ移す", "Move down")) { move(up: false) }
-                    .accessibilityAction(named: L("左の端へ", "Move to left edge")) { move(to: .leading) }
-                    .accessibilityAction(named: L("右の端へ", "Move to right edge")) { move(to: .trailing) }
+                    .accessibilityAction(named: L("上へ移す", "Move up")) {
+                        move { MiniPlayerPlacement.moved($0, up: true) }
+                    }
+                    .accessibilityAction(named: L("下へ移す", "Move down")) {
+                        move { MiniPlayerPlacement.moved($0, up: false) }
+                    }
+                    .accessibilityAction(named: L("左の端へ", "Move to left edge")) {
+                        move { MiniPlayerPlacement.moved($0, to: .leading) }
+                    }
+                    .accessibilityAction(named: L("右の端へ", "Move to right edge")) {
+                        move { MiniPlayerPlacement.moved($0, to: .trailing) }
+                    }
             }
             // 曲の頁へのリンク（2026-11-26・審査 5.2.5）。曲選びの中は黒い面なので真鍮、全体のバーは写真の上なので白
             AppleMusicLink(song: song, ground: inSongPicker ? .dark : .photo, compact: true)
             Button {
-                player.stop()
+                MusicPreviewPlayer.shared.stop()
             } label: {
                 Image(systemName: "stop.circle.fill")
                     .font(.title2)
@@ -131,32 +294,34 @@ struct MiniPlayerBar: View {
         .padding(.vertical, 8)
         // 曲選びの中のバーは v2 SongPicker の形（高さ 60・角 18・地 #1A1A1C・縁は白 8%）。
         // 全体のバーも同じ形（角 18）で、地は後ろが見える薄い黒（`glassTint`）
-        .frame(minHeight: inSongPicker ? Self.pickerBarHeight : nil)
+        .frame(minHeight: inSongPicker ? MiniPlayerBar.pickerBarHeight : nil)
         .background { ground }
     }
 
     /// 地。曲選びの中は不透明の面、全体のバーは後ろの写真が見える薄い黒（ぼかし無し・`glassTint`）
     @ViewBuilder private var ground: some View {
-        let shape = RoundedRectangle(cornerRadius: Self.pickerBarRadius)
+        let shape = RoundedRectangle(cornerRadius: MiniPlayerBar.pickerBarRadius)
         if inSongPicker {
-            shape.fill(Self.pickerBarFill)
+            shape.fill(MiniPlayerBar.pickerBarFill)
                 .overlay(shape.strokeBorder(WebTheme.hairline, lineWidth: 1))
         } else {
-            shape.fill(Color.black.opacity(Self.glassTint))
-                .overlay { shape.strokeBorder(Color.white.opacity(Self.glassBorder), lineWidth: 1) }
+            shape.fill(Color.black.opacity(MiniPlayerBar.glassTint))
+                .overlay { shape.strokeBorder(Color.white.opacity(MiniPlayerBar.glassBorder), lineWidth: 1) }
                 // 2026-10-28 判断（再生の重さの担当の手がかり）: #395 は `.shadow(radius: 14)` を再生器の中身ごとに
                 // 付けていて、スクロール中に影を描き直していた疑い。影は**角丸の形にだけ**、**引いている間だけ**付ける。
-                // 置いている間は影なし（地の下に影があると透け感も濁る）
+                // 置いている間は影なし（地の下に影があると透け感も濁る）。
+                // 出入りは薄く重ねる（2026-12-10 判断・動きは `MiniPlayerBar.liftAnimation`）
                 .background {
-                    if dragging {
+                    if lifted {
                         shape.fill(Color.black.opacity(0.5))
                             .shadow(color: .black, radius: 18, x: 0, y: 10)
+                            .transition(.opacity)
                     }
                 }
         }
     }
 
-    private func info(_ song: Photo.Song) -> some View {
+    private var info: some View {
         HStack(spacing: 10) {
             if let artwork = song.artworkURL {
                 RemoteImage(url: artwork)
@@ -164,8 +329,7 @@ struct MiniPlayerBar: View {
                     .clipShape(RoundedRectangle(cornerRadius: 6))
             }
             VStack(alignment: .leading, spacing: 1) {
-                Text(SongPickerText.barTitle(song.title, playingFrom: player.origin,
-                                             inSongPicker: inSongPicker))
+                Text(SongPickerText.barTitle(song.title, playingFrom: origin, inSongPicker: inSongPicker))
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(WebTheme.foreground)
                     .lineLimit(1)
@@ -183,81 +347,11 @@ struct MiniPlayerBar: View {
         .frame(minHeight: WebTheme.minTapTarget)
     }
 
-    /// 全体のバー。指で動かせて、離すと左右の近い端へ寄る（`MiniPlayerPlacement`）
-    private func floating(_ song: Photo.Song) -> some View {
-        GeometryReader { proxy in
-            let container = proxy.size
-            let size = CGSize(width: MiniPlayerPlacement.barWidth(container: container), height: barHeight)
-            let base = MiniPlayerPlacement.center(of: placement.spot, container: container, barSize: size)
-            // 置いた所（画面全体の座標）。探すの下の欄が重ならないよう読む（`MiniPlayerPlacement.clearance`・2026-11-25）
-            let origin = proxy.frame(in: .global).origin
-            let resting = CGRect(x: origin.x + base.x - size.width / 2, y: origin.y + base.y - size.height / 2,
-                                 width: size.width, height: size.height)
-            bar(song)
-                .onChange(of: resting, initial: true) { _, frame in
-                    if placement.restingFrame != frame { placement.restingFrame = frame }
-                }
-                .onDisappear { placement.restingFrame = nil }
-                .frame(width: size.width)
-                .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { barHeight = $0 }
-                // 再生器全体を1つの入れ物にして道しるべを付ける（中の曲の札・停止ボタンは別々に読む）
-                .accessibilityElement(children: .contain)
-                .accessibilityIdentifier("mini.player")
-                // 持ち上げた感じ: 少し縮める（影は `ground` の角丸にだけ・引いている間だけ）。
-                // 「動きを減らす」なら縮めない
-                .scaleEffect(dragging && !reduceMotion ? Self.liftedScale : 1)
-                // 普通に引けば動く（停止ボタンのタップは 12pt 動かないので引きにならず効く）
-                .gesture(dragGesture(container: container, size: size))
-                // 動き始めた瞬間に軽く震わせる（掴んだ合図）
-                .sensoryFeedback(.impact(weight: .light), trigger: dragging) { old, new in !old && new }
-                .position(x: base.x + dragOffset.width, y: base.y + dragOffset.height)
-        }
-        .coordinateSpace(.named(Self.area))
-        // 取り消された（`onEnded` が来ない）ときは元の場所へ戻す
-        .onChange(of: dragging) { _, active in
-            guard !active, dragOffset != .zero else { return }
-            withAnimation(settleAnimation) { dragOffset = .zero }
-        }
-    }
-
-    private func dragGesture(container: CGSize, size: CGSize) -> some Gesture {
-        // 長押しせずに引く（2026-10-28 判断・`dragStartDistance`）。動かす間に再生器自身が動くので、
-        // 量は動かない枠の座標で測る
-        DragGesture(minimumDistance: Self.dragStartDistance, coordinateSpace: .named(Self.area))
-            .updating($dragging) { _, state, _ in state = true }
-            .onChanged { value in dragOffset = value.translation }
-            .onEnded { value in
-                let outcome = MiniPlayerPlacement.settle(from: placement.spot,
-                                                         translation: value.translation,
-                                                         predicted: value.predictedEndTranslation,
-                                                         container: container, barSize: size)
-                switch outcome {
-                case .dismiss:
-                    // 停止ボタンと同じ結果。置き場所は覚えたまま（次の曲も同じ所に出る）
-                    dragOffset = .zero
-                    player.stop()
-                case .place(let spot):
-                    withAnimation(settleAnimation) {
-                        placement.spot = spot
-                        dragOffset = .zero
-                    }
-                }
-            }
-    }
-
-    private var settleAnimation: Animation? {
-        reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.8)
-    }
-
-    private func move(up: Bool) {
-        withAnimation(settleAnimation) {
-            placement.spot = MiniPlayerPlacement.moved(placement.spot, up: up)
-        }
-    }
-
-    private func move(to side: MiniPlayerPlacement.Side) {
-        withAnimation(settleAnimation) {
-            placement.spot = MiniPlayerPlacement.moved(placement.spot, to: side)
+    /// 読み上げの「上へ移す」などの操作
+    private func move(_ change: (MiniPlayerPlacement.Spot) -> MiniPlayerPlacement.Spot) {
+        let store = MiniPlayerPlacementStore.shared
+        withAnimation(MiniPlayerBar.settleAnimation(reduceMotion: reduceMotion)) {
+            store.spot = change(store.spot)
         }
     }
 }

@@ -267,7 +267,7 @@ final class ErgonomicsReview1125Tests: XCTestCase {
         XCTAssertTrue(catcher.contains("recognizer.isEnabled = false\n            recognizer.isEnabled = true"), "押さえを取り消していない")
         XCTAssertTrue(catcher.contains("if other === host?.panGestureRecognizer { return true }"), "押さえている間に縦に送れない")
         XCTAssertTrue(catcher.contains("&& other !== host?.panGestureRecognizer"), "縦の送りを押さえの失敗まで待たせている")
-        // 浮いた背の縁は背の外側だけ（写真の上にかけない）。明るい壁の上なので墨（2026-12-08 写真集の棚）
+        // 浮いた背の縁は背の外側だけ（写真の上にかけない）。暗い木の上なので白（2026-12-10 ウォルナットの棚）
         let shelf = try source("Features/Trips/TripShelf.swift")
         XCTAssertTrue(shelf.contains(".strokeBorder(ProMarkColors.color(TripBookshelf.ringColor), lineWidth: CGFloat(TripBookshelf.ringWidth))\n                    .padding(-CGFloat(TripBookshelf.ringOutset))"),
                       "押した印の縁が背の上（写真の上）にかかる")
@@ -312,7 +312,8 @@ final class ErgonomicsReview1125Tests: XCTestCase {
         // 事実取りの1行（UI テストが落ちたときに読む）
         XCTAssertEqual(TripBookshelf.probeLine(began: 0.28, moved: 0.46, ended: 0.76, travelled: 39, cancels: 0, opened: 1, decided: true),
                        "began=280;moved=460;ended=760;travelled=39;cancels=0;opened=1;opens=1;received=0;failed=0;tapped=0;others="
-                       + ";lifted=-;target=-;opening=-;blocked=-;presented=-;skipped=0;liftBlocked=0;pressed=-;stage=-;beganBy=-;menuAt=-")
+                       + ";lifted=-;target=-;opening=-;blocked=-;presented=-;skipped=0;liftBlocked=0;pressed=-;stage=-;beganBy=-;menuAt=-"
+                       + ";handoff=-;links=-")
     }
 
     /// 止めて離した指: 1pt 未満の揺れを動きに数えない（止めていた時間を 0 に戻して、古い速さを足さない）

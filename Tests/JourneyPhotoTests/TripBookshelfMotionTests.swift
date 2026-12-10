@@ -67,8 +67,13 @@ final class TripBookshelfMotionTests: XCTestCase, TripShelfFixture {
         // 質感は描き置き（背1冊・壁・表紙・見開きを1枚の絵に）
         let spine = try XCTUnwrap(shelf.range(of: "struct BookSpine: View {"))
         XCTAssertTrue(String(shelf[spine.lowerBound...].prefix(1800)).contains(".shelfDrawingGroup()"), "背を1枚の絵にしていない")
-        let wall = try XCTUnwrap(shelf.range(of: "struct ShelfWall: View {"))
-        XCTAssertTrue(String(shelf[wall.lowerBound...].prefix(3600)).contains(".shelfDrawingGroup()"), "壁と影を1枚の絵にしていない")
+        let wood = try source("Features/Trips/ShelfWood.swift")
+        let wall = try declaration("struct ShelfWall: View {", in: wood)
+        XCTAssertEqual(wall.components(separatedBy: ".shelfDrawingGroup()").count - 1, 1, "枠と奥の板と影を段ごとに1枚の絵にしていない")
+        XCTAssertTrue(wall.contains("WoodGrainFill(horizontal: true)") && wall.contains("TripBookshelf.castOpacity"),
+                      "枠と影が同じ絵に入っていない")
+        XCTAssertFalse(wood.contains("struct ShelfFrame"), "枠を別の絵にしている（段ごとに絵が2枚になる）")
+        XCTAssertEqual(wood.components(separatedBy: ".shelfDrawingGroup()").count - 1, 1, "木の部品の描き置きが1つでない")
         XCTAssertEqual(stage.components(separatedBy: ".drawingGroup()").count - 1, 2, "表紙と見開きを1枚の絵にしていない")
         // 表紙と見開きは控えに在る絵を `Image(uiImage:)` で描くだけ
         let face = try XCTUnwrap(stage.range(of: "struct BookCoverFace: View {"))
@@ -163,20 +168,22 @@ final class TripBookshelfMotionTests: XCTestCase, TripShelfFixture {
         }
         let shelf = try source("Features/Trips/TripShelf.swift")
         XCTAssertTrue(shelf.contains("case .row(let row, let lastInYear):\n                        shelfRow(row)"), "段ごとに棚を作っていない")
-        XCTAssertTrue(shelf.contains("ShelfPlank()"), "段に棚板が無い")
+        XCTAssertTrue(shelf.contains("ShelfCase(spines:"), "段を木の棚に並べていない")
+        XCTAssertTrue(try declaration("struct ShelfCase<Books: View>: View {", in: try source("Features/Trips/ShelfWood.swift"))
+                        .contains("ShelfPlank()"), "段に棚板が無い")
     }
 
     /// 空の棚: 点線の1冊と、今と同じ文と入口（自分の棚だけ）
     func testEmptyShelfShowsAGhostBook() throws {
-        let shelf = try source("Features/Trips/TripShelf.swift")
+        let shelf = try source("Features/Trips/TripShelf.swift") + source("Features/Trips/ShelfWood.swift")
         let list = try XCTUnwrap(shelf.range(of: "struct TripShelfList: View {"))
         let body = String(shelf[list.lowerBound...].prefix(4000))
         let ghost = try XCTUnwrap(body.range(of: "EmptyShelfCase()"))
         let state = try XCTUnwrap(body.range(of: "EmptyState(icon: nil, title: L(\"まだ旅はありません\""))
         XCTAssertLessThan(ghost.lowerBound, state.lowerBound, "点線の1冊の棚が文の上に無い")
         XCTAssertTrue(shelf.contains("StrokeStyle(lineWidth: 1, dash: [4, 3])"), "空の1冊が点線でない")
-        XCTAssertEqual(TripShelfList.explanation(isMine: true), L("同じ旅で撮った写真を2枚載せると、旅の記録が一冊できます",
-                                                                  "Post two photos from the same trip to make a travel book"))
+        XCTAssertEqual(TripShelfList.explanation(isMine: true), L("同じ旅で撮った写真を2枚以上載せると、旅の記録が一冊できます",
+                                                                  "Post two or more photos from the same trip to make a travel book"))
     }
 
 
@@ -252,7 +259,7 @@ final class TripBookshelfMotionTests: XCTestCase, TripShelfFixture {
         }
         let lettering = try declaration("struct SpineLettering: View {", in: shelf)
         XCTAssertTrue(lettering.contains(".dynamicTypeSize(...DynamicTypeSize.large)"))
-        XCTAssertTrue(lettering.contains("JPFont.number(TripBookshelf.monthSize"), "月の数字が字の段の数字でない")
+        XCTAssertTrue(lettering.contains("JPFont.number(TripBookshelf.monthDigitSize"), "英語の月の数字が字の段の数字でない")
         let lift = try declaration("struct SpineLiftLook: ViewModifier {", in: shelf)
         XCTAssertTrue(lift.contains(".strokeBorder("), "縁を線の真ん中で描いている（案は内側）")
         XCTAssertFalse(lift.contains(".stroke("))
@@ -432,7 +439,10 @@ final class TripBookshelfMotionTests: XCTestCase, TripShelfFixture {
         // 事実取りの欄（始まり方・メニューが出た時刻・一冊を作る ms）
         let line = TripBookshelf.probeLine(began: 0.6, moved: nil, ended: 0.7, travelled: 199, cancels: 0, opened: 4, decided: true,
                                            beganBy: "move", menuAt: 0.62)
-        XCTAssertTrue(line.hasSuffix(";beganBy=move;menuAt=620"), line)
+        XCTAssertTrue(line.contains(";beganBy=move;menuAt=620;"), line)
+        XCTAssertTrue(TripBookshelf.probeLine(began: nil, moved: nil, ended: nil, travelled: 0, cancels: 0, opened: nil, decided: nil,
+                                              handoff: "page", links: "back1,open0,dropped0")
+                        .hasSuffix(";handoff=page;links=back1,open0,dropped0"))
         XCTAssertTrue(TripBookshelf.buildProbeLine(alive: 1, built: 1, arts: 0, stall: 0, books: 12).hasSuffix(";books=12"))
     }
 }

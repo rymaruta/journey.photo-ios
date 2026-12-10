@@ -440,4 +440,61 @@ enum TripBookReading {
         guard let index = shown.firstIndex(where: { $0.id == id }) else { return (nil, nil) }
         return (index > 0 ? shown[index - 1] : nil, index + 1 < shown.count ? shown[index + 1] : nil)
     }
+
+    /// 前と次の一冊へ移る段取り（`TripBookshelfView`）。選んだ一冊は、**今の一冊が背の所へ閉じ切り**（`BookStageModel.close` の
+    /// `arrived`）、**しかも一冊の頁が画面から外れた**（戻る動きが終わった・頁の `onDisappear`）ときに開く。順はどちらが先でもよい。
+    ///
+    /// 2026-12-10 判断（TestFlight 1.4.7 の実機「前の一冊を押しても反応しない」）: 前は閉じ切った所（戻り始めから約 0.36 秒）で
+    /// 次の一冊を開き始め、約 0.4 秒後に頁を積んでいた。戻る動き（拡大の移り変わりの縮み）がまだ終わっていない間に次の頁を積むと、
+    /// NavigationStack はその積みを捨てることがある。動きを減らす設定では、閉じる段取りが無いので、戻し始めた次の瞬間に積んでいた。
+    /// 頁が外れるのを待ってから開けば、積みが捨てられない
+    struct NeighborHandoff {
+        /// 選んだ一冊（開くまで）
+        private(set) var target: TripBookshelf.Book?
+        private var closed = false
+        private var pageLeft = false
+
+        /// 終わりの所で前と次の一冊を選んだ（この直後に今の一冊を閉じる）。
+        /// **もう選んでいたら、待ちの印は残して一冊だけ差し替える**（閉じ始めたあとの二度押しで、閉じ切った印を消さない。
+        /// 消すと、もう来ない閉じ切りを待ち続けて、その一冊がずっと開かない）
+        mutating func choose(_ book: TripBookshelf.Book) {
+            if target == nil { self = NeighborHandoff() }
+            target = book
+        }
+
+        /// 今の一冊が背の所へ閉じ切った。開いてよくなったら、開く一冊を返す
+        mutating func stageClosed() -> TripBookshelf.Book? {
+            guard target != nil else { return nil }
+            closed = true
+            return take()
+        }
+
+        /// 一冊の頁が画面から外れた。開いてよくなったら、開く一冊を返す
+        mutating func pageDisappeared() -> TripBookshelf.Book? {
+            guard target != nil else { return nil }
+            pageLeft = true
+            return take()
+        }
+
+        /// やめる（別の一冊が開いた・棚を離れた）
+        mutating func cancel() { self = NeighborHandoff() }
+
+        /// 事実取りの値（`SpineSlideProbe.handoff`）: 待っていない「-」、頁が外れるのを待つ「page」（閉じ切った）、
+        /// 閉じ切るのを待つ「stage」（頁は外れた）、両方を待つ「both」
+        var waiting: String {
+            guard target != nil else { return "-" }
+            switch (closed, pageLeft) {
+            case (true, true): return "-"
+            case (true, false): return "page"
+            case (false, true): return "stage"
+            case (false, false): return "both"
+            }
+        }
+
+        private mutating func take() -> TripBookshelf.Book? {
+            guard closed, pageLeft, let target else { return nil }
+            self = NeighborHandoff()
+            return target
+        }
+    }
 }

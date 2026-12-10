@@ -266,6 +266,66 @@ final class TripBookReadingTests: XCTestCase, TripShelfFixture {
         XCTAssertNil(missing.next)
     }
 
+    /// 🔴 前と次の一冊は、今の一冊が閉じ切った**だけでは**開かない（2026-12-10 実機の「前の一冊を押しても反応しない」）。
+    /// 頁が画面から外れて（戻る動きが終わって）からでないと、NavigationStack が次の頁の積みを捨てることがある
+    func testNeighborWaitsForBothTheStageAndThePage() throws {
+        let other = TripBookshelf.book(try trip("jan", year: 2026, month: 1))
+        // 閉じ切るのが先（動きを減らす設定では閉じる段取りが無く、閉じ切ったことがすぐ来る）
+        var handoff = TripBookReading.NeighborHandoff()
+        handoff.choose(other)
+        XCTAssertEqual(handoff.waiting, "both")
+        XCTAssertNil(handoff.stageClosed(), "頁がまだ外れていないのに次の一冊を開いた")
+        XCTAssertEqual(handoff.waiting, "page")
+        XCTAssertEqual(handoff.pageDisappeared()?.id, "posted-jan")
+        XCTAssertNil(handoff.target, "開いた一冊を持ち続けている（後でもう一度開く）")
+        XCTAssertEqual(handoff.waiting, "-")
+        // 頁が外れるのが先（棚の閉じる動き〈約 0.36 秒〉より、頁の戻る動きが早く終わるとき）
+        handoff.choose(other)
+        XCTAssertNil(handoff.pageDisappeared(), "閉じ切る前に次の一冊を開いた")
+        XCTAssertEqual(handoff.waiting, "stage")
+        XCTAssertEqual(handoff.stageClosed()?.id, "posted-jan")
+    }
+
+    /// 選んでいないとき（「棚に戻る」「戻る」）は何も開かない。やめたら、あとで閉じ切っても開かない。
+    /// 開いたあと（待ちを終えたあと）に選び直すと、待ちは初めから
+    func testNeighborHandoffWithoutChoiceOrAfterCancel() throws {
+        let other = TripBookshelf.book(try trip("jan", year: 2026, month: 1))
+        var handoff = TripBookReading.NeighborHandoff()
+        XCTAssertNil(handoff.stageClosed())
+        XCTAssertNil(handoff.pageDisappeared())
+        // 選ぶ前の閉じ切りと外れは数えない
+        handoff.choose(other)
+        XCTAssertEqual(handoff.waiting, "both")
+        handoff.cancel()
+        XCTAssertNil(handoff.stageClosed())
+        XCTAssertNil(handoff.pageDisappeared(), "やめたのに次の一冊を開いた")
+        handoff.choose(other)
+        _ = handoff.stageClosed()
+        XCTAssertEqual(handoff.pageDisappeared()?.id, "posted-jan")
+        handoff.choose(TripBookshelf.book(try trip("may", year: 2026, month: 5)))
+        XCTAssertNil(handoff.pageDisappeared(), "開いたあとに選び直したのに、前の閉じ切りを数えた")
+        XCTAssertEqual(handoff.stageClosed()?.id, "posted-may")
+    }
+
+    /// 🔴 閉じ始めたあとにもう一度選んでも（動きを減らす設定・二度押し・VoiceOver）、閉じ切った印を消さない。
+    /// 消すと、もう来ない閉じ切りを待ち続けて、その一冊がずっと開かない（確かめ役の指摘・2026-12-10）
+    func testChoosingAgainWhileClosingKeepsTheMarks() throws {
+        let jan = TripBookshelf.book(try trip("jan", year: 2026, month: 1))
+        let may = TripBookshelf.book(try trip("may", year: 2026, month: 5))
+        var handoff = TripBookReading.NeighborHandoff()
+        handoff.choose(jan)
+        XCTAssertNil(handoff.stageClosed())
+        handoff.choose(jan)
+        XCTAssertEqual(handoff.waiting, "page", "二度押しで閉じ切った印が消えた")
+        XCTAssertEqual(handoff.pageDisappeared()?.id, "posted-jan", "二度押しのあと、その一冊が開かない")
+        // 頁が先に外れた所で、別の一冊を選び直した: 印は残し、開くのは選び直した一冊
+        handoff.choose(jan)
+        XCTAssertNil(handoff.pageDisappeared())
+        handoff.choose(may)
+        XCTAssertEqual(handoff.waiting, "stage")
+        XCTAssertEqual(handoff.stageClosed()?.id, "posted-may")
+    }
+
     // MARK: - 一冊の中身
 
     /// 開いた一冊の中身: 距離の出せない旅は ROUTE の行を出さず、数字の3つ目が日数。日の id と表示の中身がそろう
@@ -397,13 +457,18 @@ final class TripBookReadingTests: XCTestCase, TripShelfFixture {
         XCTAssertNil(dropped, "取り消したのに前の計算の結果を返した")
     }
 
-    /// 前と次の一冊で選んだ本は、一冊が開いたときと棚を離れたときに捨てる（後で勝手に開かない）
+    /// 前と次の一冊で選んだ本は、一冊が開いたときと棚を離れたときに捨てる（後で勝手に開かない）。
+    /// 捨てたあとの動きは `testNeighborHandoffWithoutChoiceOrAfterCancel`。ここは棚がその2か所で捨てていることを見る
     func testPendingOpenIsCleared() throws {
         let shelf = try source("Features/Trips/TripShelf.swift")
         let change = try XCTUnwrap(shelf.range(of: "SpineSlideProbe.note { $0.presented = new.id }"))
-        XCTAssertTrue(shelf[change.upperBound...].prefix(200).contains("pendingOpen = nil"), "一冊が開いても選んだ本が残る")
-        let disappear = try XCTUnwrap(shelf.range(of: ".onDisappear {"))
-        XCTAssertTrue(shelf[disappear.upperBound...].prefix(400).contains("pendingOpen = nil"), "棚を離れても選んだ本が残る")
+        XCTAssertTrue(shelf[change.upperBound...].prefix(200).contains("handoff.cancel()"), "一冊が開いても選んだ本が残る")
+        let disappear = try XCTUnwrap(shelf.range(of: "lifter.lift(nil)"))
+        XCTAssertTrue(shelf[disappear.upperBound...].prefix(400).contains("handoff.cancel()"), "棚を離れても選んだ本が残る")
+        // 頁が外れたのを知らせるのは、一冊の頁（開く先）の `onDisappear`
+        let destination = try XCTUnwrap(shelf.range(of: ".navigationDestination(item: $presented)"))
+        XCTAssertTrue(shelf[destination.upperBound...].prefix(600).contains(".onDisappear { pageDisappeared() }"),
+                      "頁が外れたのを待たずに前と次の一冊を開く")
     }
 
     /// 状態バーの陰は時計の裏の陰と同じ部品（写しを作らない）。段は案の頁の値

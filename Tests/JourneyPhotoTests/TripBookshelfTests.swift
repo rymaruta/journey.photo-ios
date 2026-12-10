@@ -18,8 +18,8 @@ final class TripBookshelfTests: XCTestCase, TripShelfFixture {
         XCTAssertEqual(TripBookshelf.spineHeight(days: 3), 210)
         XCTAssertEqual(TripBookshelf.spineHeight(days: 30), 220, "高さに上限が無い")
         XCTAssertEqual(TripBookshelf.titleSize, 15)
-        XCTAssertEqual(TripBookshelf.monthSize, 13)
-        XCTAssertGreaterThanOrEqual(TripBookshelf.monthUnitSize, 12, "本文系の最小 12pt")
+        XCTAssertEqual(TripBookshelf.monthSize, 12)
+        XCTAssertGreaterThanOrEqual(TripBookshelf.monthSize, 12, "本文系の最小 12pt")
         // 壁はいちばん高い背と本の頭、浮かせた分と押した印の縁が入る高さ（上で切れない）
         let tallest = TripBookshelf.spineHeight(days: 99) + TripBookshelf.headHeight
         XCTAssertLessThanOrEqual(tallest + TripBookshelf.liftOffset + TripBookshelf.ringOutset, TripBookshelf.wallHeight,
@@ -53,18 +53,22 @@ final class TripBookshelfTests: XCTestCase, TripShelfFixture {
 
     /// 🔴 6字の題は、印（iPhone・鍵）が付いた、いちばん低い背でも月の塊に重ならない
     func testSpineTitleFitsEveryHeight() {
-        XCTAssertEqual(TripBookshelf.titleSpacing, 15 * 0.42, accuracy: 0.0001, "字の間が 0.42 字でない")
+        XCTAssertEqual(TripBookshelf.titleSpacing, 15 * 0.3, accuracy: 0.0001, "字の間が 0.3 字でない")
         for days in 1...5 {
             for marks in 0...1 {
                 let end = TripBookshelf.titleEnd(characters: TripBookshelf.spineTitleLimit, marks: marks)
-                let monthTop = TripBookshelf.spineHeight(days: days) - TripBookshelf.monthBlock
+                let monthTop = TripBookshelf.spineHeight(days: days) - TripBookshelf.monthBlockMax
                 XCTAssertLessThanOrEqual(end, monthTop, "\(days)日・印\(marks)の背で6字の題が月に重なる")
             }
         }
-        // 題の上端: 印が無ければ 18、印が1つなら印の下（8 + 12 + 5）
-        XCTAssertEqual(TripBookshelf.titleOrigin(marks: 0), 18)
+        // 題の上端: 印が無ければ 20、印が1つなら印の下（8 + 12 + 5）
+        XCTAssertEqual(TripBookshelf.titleOrigin(marks: 0), 20)
         XCTAssertEqual(TripBookshelf.titleOrigin(marks: 1), 25)
-        XCTAssertEqual(TripBookshelf.monthBlock, 49)
+        // 月の塊: 「十一月」は 3字（12 × 3 ＋ 間 1.44 × 2 ＋ 下 12）、「八月」は 2字、英語は数字の1行（15 ＋ 下 12）
+        XCTAssertEqual(TripBookshelf.monthBlock(month: 11, language: "ja"), 36 + 2.88 + 12, accuracy: 0.0001)
+        XCTAssertEqual(TripBookshelf.monthBlock(month: 8, language: "ja"), 24 + 1.44 + 12, accuracy: 0.0001)
+        XCTAssertEqual(TripBookshelf.monthBlock(month: 11, language: "en"), 27)
+        XCTAssertEqual(TripBookshelf.monthBlockMax, TripBookshelf.monthBlock(month: 12), accuracy: 0.0001)
     }
 
     /// 🔴 長い名前の折り方: 長音・波・ダッシュは縦向きに回し、括弧と「…」は縦の形の字。県名・国名は切れない

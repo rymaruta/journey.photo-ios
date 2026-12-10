@@ -1057,6 +1057,24 @@ enum PreviewSession {
         #endif
     }
 
+    /// マイページの曲の行を、長い曲名と歌手名で撮る（2026-12-10・曲名と歌手名の2段がそれぞれ「…」で切れるか）。
+    /// `-JPPreviewSongTitle <曲名>`、歌手名は `-JPPreviewSongArtist <歌手名>`（無ければ曲の歌手名のまま）。
+    /// **入っている本人のプロフィールにだけ**重ねる。サーバーには送らない。Release では必ず `nil`
+    static let songTitleKey = "JPPreviewSongTitle"
+    static let songArtistKey = "JPPreviewSongArtist"
+
+    static var songTitle: (title: String, artist: String?)? {
+        #if DEBUG
+        guard userId != nil,
+              let title = UserDefaults.standard.string(forKey: songTitleKey)?
+                .trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty else { return nil }
+        let artist = UserDefaults.standard.string(forKey: songArtistKey)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return (title, artist?.isEmpty == false ? artist : nil)
+        #else
+        return nil
+        #endif
+    }
+
     /// ①現像の札と画面・②「1年前」の輪と閲覧を撮る（2026-11-12 札 #543）。端末の写真の代わりに
     /// 同梱の見本の絵で旅を作る（`DevelopPreview`）。`-JPPreviewDevelop YES`。Release では必ず false
     static let developKey = "JPPreviewDevelop"
