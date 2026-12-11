@@ -131,6 +131,8 @@ struct HomeFeedTile: View {
     /// （`HomeTileLikeButton`・`HomeTileMoreMenu`）だけが見る。以前は札が全部を見ていたので、どこかで
     /// ♥を1つ押すたびに、ホームに並ぶ札が全部描き直されていた
     @EnvironmentObject private var auth: AuthStore
+    /// 写真を2回たたいた回数（右下のいいねに渡す。付けるだけで外さない）
+    @State private var doubleTaps = 0
     var body: some View {
         let _ = PerfChangeLog.note(Self.self)   // なぜ評価し直したか（UI テストのときだけ・札 #594 の下調べ）
         let _ = PerfRecorder.shared.hit("home.tile.body")
@@ -170,6 +172,11 @@ struct HomeFeedTile: View {
                     .contentShape(RoundedRectangle(cornerRadius: HomeMosaic.corner))
             }
             .buttonStyle(.plain)
+            // 2回たたくといいね（案1・2026-12-11）。**付けるだけで、外さない**（`DoubleTapLike` と同じ約束）。
+            // 1回押しは、2回押しが成り立たなかったときに詳細を開く（写真の詳細の `PinchToMapHero` と同じ形）
+            .highPriorityGesture(TapGesture(count: 2).onEnded { doubleTaps += 1 })
+            // 2回押しのいいねは、読み上げでは名前の付いた操作で届ける
+            .accessibilityAction(named: L("いいね", "Like")) { doubleTaps += 1 }
             // 絵の上の文字（撮影地・撮った人・複数枚の印）も読む。題だけにすると、
             // 題のある写真では**画面に出ている撮影地と名前が読まれない**
             .accessibilityLabel(PostPreview.spokenTile(yours: marksAsYours, HomeTileText.readout(
@@ -190,7 +197,7 @@ struct HomeFeedTile: View {
                 liftByAction(.story)
             })
 
-            HomeTileLikeButton(photo: photo)
+            HomeTileLikeButton(photo: photo, doubleTaps: doubleTaps)
         }
         .overlay(alignment: .topTrailing) {
             if showsMore { HomeTileMoreMenu(photo: photo, ownerId: ownerId, onReport: onReport) }
@@ -383,6 +390,8 @@ struct HomeTileMoreMenu: View {
 /// 描き直されていた。いまは押した札の丸だけが描き直される
 struct HomeTileLikeButton: View {
     let photo: Photo
+    /// 写真を2回たたいた回数（`HomeFeedTile`）。増えたら**付けるだけ**——付いていれば合図だけ出す
+    var doubleTaps: Int = 0
 
     @EnvironmentObject private var favorites: FavoritesStore
     @EnvironmentObject private var auth: AuthStore
@@ -393,10 +402,20 @@ struct HomeTileLikeButton: View {
     /// 未ログインで押した♥の「ログインする」とログイン画面（`SignInPrompt`・2026-10-11）
     @State private var signInAsk: SignInRequest?
     @State private var signInOpen: SignInRequest?
+    /// いいねを付けた回数（ハートが震えて弾み、真鍮の粒が散る合図・`LikePop`・案1）
+    @State private var pops = 0
 
     var body: some View {
         likeButton
             .signInPrompt(ask: $signInAsk, open: $signInOpen)
+            .onChange(of: doubleTaps) { old, new in
+                guard new > old else { return }
+                // 付いていれば外さず、合図だけ（うっかり2回たたいて消えると、本人は気づけない）
+                switch HomeLikeGate.doubleTap(alreadyLiked: liked) {
+                case .popOnly: pops += 1
+                case .toggle: Task { await toggleLike() }
+                }
+            }
     }
 
     /// いいね（板: 右下の丸・32pt・等幅の数。ぼかしは外した・2026-10-28）
@@ -407,6 +426,8 @@ struct HomeTileLikeButton: View {
             HStack(spacing: 4) {
                 Image(systemName: liked ? "heart.fill" : "heart")
                     .font(.system(size: 13, weight: .semibold))
+                    // 付けたときだけ。小さい丸なので粒の広がりも小さく
+                    .likePop(pops, spread: 12)
                 Text("\(likeCount)")
                     .font(JPFont.mono(12))
             }
@@ -455,8 +476,9 @@ struct HomeTileLikeButton: View {
         let wasLiked = liked
         // 答えは押した人の控えにだけ書く（待っている間に人が替わったら書かない）
         let owner = favorites.owner
-        // 先に画面を変える（押した手応えを待たせない）
+        // 先に画面を変える（押した手応えを待たせない）。付けるときだけ震えて弾む（外すときは静かに）
         favorites.set(photo.id, favorite: !wasLiked)
+        if !wasLiked { pops += 1 }
         pendingDelta = wasLiked ? -1 : 1
         defer {
             pendingDelta = 0
@@ -546,6 +568,18 @@ enum HomeLikeGate {
     @MainActor
     static func decide(_ auth: AuthStore) -> Decision {
         decide(userId: auth.userId, isResolving: auth.isResolving)
+    }
+
+    /// 写真を2回たたいたとき（案1・2026-12-11）。**付けるだけで外さない。**
+    enum DoubleTap: Equatable {
+        /// 押したのと同じ道で送る（ログインしていなければ、その道が「ログインする」を出す）
+        case toggle
+        /// もう付いている。合図だけ出し、何も送らない
+        case popOnly
+    }
+
+    static func doubleTap(alreadyLiked: Bool) -> DoubleTap {
+        alreadyLiked ? .popOnly : .toggle
     }
 
     /// 送って、答えを控えに書く（ホームのカードのハート）。

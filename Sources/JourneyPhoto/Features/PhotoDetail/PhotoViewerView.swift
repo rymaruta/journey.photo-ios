@@ -58,6 +58,8 @@ struct PhotoViewerView: View {
     @State private var fitted: [Int: CGSize] = [:]
     /// ハートを弾けさせる回数。値が変わるたびに演出が走る
     @State private var burst = 0
+    /// いいねを付けた回数（下のハートが震えて弾む合図・`LikePop`・案1）
+    @State private var likePops = 0
     /// 未ログインで2回叩いたときの「ログインする」とログイン画面（`SignInPrompt`・2026-10-11）。
     /// 全画面の上に出すので、詳細画面ではなくここに持つ
     @State private var signInAsk: SignInRequest?
@@ -363,12 +365,15 @@ struct PhotoViewerView: View {
                 if isSignedIn && acceptsLike(photo) {
                     let liked = isLiked(photo)
                     Button {
+                        if !liked { likePops += 1 }
                         onToggleLike(photo)
                     } label: {
                         // v2 の板: 26 の細い線のハート。**白のまま**（写真の上・CLAUDE.md の owner の決まり）
                         Image(systemName: liked ? "heart.fill" : "heart")
                             .font(.system(size: Self.heartSize, weight: .light))
                             .foregroundStyle(WebTheme.foreground)
+                            // 付けたときだけ震えて弾む（案1・`LikePop`）
+                            .likePop(likePops)
                             .frame(width: WebTheme.minTapTarget, height: WebTheme.minTapTarget)
                             .contentShape(Rectangle())
                     }
@@ -432,6 +437,8 @@ struct PhotoViewerView: View {
             resetZoom()
         case .like:
             onDoubleTapLike(tap.target)
+            // 2回たたいて付けたときも、下のハートで付けたときと同じく震えて弾む（案1）
+            likePops += 1
             showBurst()
         case .burstOnly:
             showBurst()
@@ -460,13 +467,17 @@ struct PhotoViewerView: View {
     }
 
     private func showBurst() {
-        burst += 1
+        // 🔴 2026-12-11: `withAnimation` の外で変えていたので、`.transition(.scale…)` が効かず、
+        // ハートが拡大せずにぱっと出ていた。「動きを減らす」では動かさない（出る・消えるだけ）
+        withAnimation(reduceMotion ? nil : .spring(response: 0.25, dampingFraction: 0.6)) { burst += 1 }
         let shown = burst
         // **消すのは自分が出したぶんだけ。** 続けて叩かれたとき、
         // あとから出たハートまで一緒に消えないように
         Task {
             try? await Task.sleep(nanoseconds: 700_000_000)
-            if burst == shown { burst = 0 }
+            if burst == shown {
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { burst = 0 }
+            }
         }
     }
 }
