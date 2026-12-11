@@ -45,13 +45,25 @@ enum GroupAlbumRules {
         return Array(ids.prefix(announceMax))
     }
 
-    /// 読み直した最初の頁に、前に読んでいた続きの頁をつなぐ（札を開き直しても、下の方の写真と見ていた位置を失わない）
-    static func merged(first: [Photo], firstNext: Int?, previous: [Photo], previousFirstCount: Int, previousNext: Int?)
-        -> (photos: [Photo], next: Int?) {
-        let rest = previous.dropFirst(previousFirstCount)
+    /// 空の頁（見せられない写真ばかり）が続いたときに、続けて読む回数の上限（サーバーも1回に読む数に上限がある）
+    static let emptyPageFollowMax = 3
+
+    /// 読み直した最初の頁に、前に読んでいた続きをつなぐ（札を開き直しても、下の方の写真と見ていた位置を失わない）。
+    ///
+    /// 🔴 **つなぎ目は写真の id で探す**（2026-12-11 確かめ役。前は「前の最初の頁の枚数」で切っていて、新しい写真が増えると
+    /// 最初の頁から押し出された写真が抜けた）。新しい最初の頁の最後の写真を前の並びで探し、その後ろだけをつなぐ。
+    /// 見つからなければ（前の並びと重ならない）、新しい最初の頁だけにする（抜けた写真を、続きで読み直せる形に戻す）。
+    /// 最初の頁で全部（`firstNext` が無い）なら、それだけ。重なった写真は1枚にする
+    static func merged(first: [Photo], firstNext: String?, previous: [Photo], previousNext: String?)
+        -> (photos: [Photo], next: String?) {
+        guard firstNext != nil, let anchor = first.last?.id,
+              let at = previous.firstIndex(where: { $0.id == anchor }) else { return (first, firstNext) }
+        let rest = previous[previous.index(after: at)...]
         guard !rest.isEmpty else { return (first, firstNext) }
-        let seen = Set(first.map(\.id))
-        return (first + rest.filter { !seen.contains($0.id) }, previousNext)
+        var seen = Set(first.map(\.id))
+        var joined = first
+        for photo in rest where seen.insert(photo.id).inserted { joined.append(photo) }
+        return (joined, previousNext)
     }
 }
 
@@ -66,8 +78,8 @@ final class GroupAlbumModel: ObservableObject {
     @Published private(set) var albumId: String?
     /// 読んだ写真（新しい順・頁をつないだもの）
     @Published private(set) var photos: [Photo] = []
-    /// 続きの頁の位置（無ければ全部読んだ）
-    @Published private(set) var next: Int?
+    /// 続きの頁の位置（写真の id・無ければ全部読んだ）
+    @Published private(set) var next: String?
     @Published private(set) var loadingMore = false
     /// 足したあとの一言（会話の画面が上に出す）
     @Published private(set) var notice: GroupConversationNotice?
@@ -77,9 +89,6 @@ final class GroupAlbumModel: ObservableObject {
     /// そこで写真の並びを数え直さない（CLAUDE.md「描くたびに重い計算をしない」）。写真の側が見えている数を置く
     @Published private(set) var shownCount: Int?
 
-    /// 最初の頁の枚数（読み直したときに続きの頁をつなぐため）
-    private var firstCount = 0
-
     /// 開いた（札を押した・開き直した・引っぱった・もう一度）。まだ結んでいなければ、ここで作って結ぶ
     /// （**前からあるグループも初めての1回で**）。読めていれば中身を出したまま静かに読み直す
     func load(_ groupId: String, environment: AppEnvironment) async {
@@ -87,8 +96,9 @@ final class GroupAlbumModel: ObservableObject {
         do {
             var first = try await environment.groups.album(groupId)
             if first.album == nil { first = try await environment.groups.openAlbum(groupId) }
+            let filled = await self.filled(first, groupId: groupId, environment: environment)
             guard !Task.isCancelled else { return }
-            show(first)
+            show(filled)
         } catch {
             guard !Task.isCancelled else { return }
             // 一度読めていれば中身を残す（圏外の間は「前に見た写真」を出す）
@@ -98,13 +108,34 @@ final class GroupAlbumModel: ObservableObject {
 
     /// 下の端まで来た: 続きの頁を読む
     func loadMore(_ groupId: String, environment: AppEnvironment) async {
-        guard let cursor = next, !loadingMore, phase == .loaded else { return }
+        guard next != nil, !loadingMore, phase == .loaded else { return }
         loadingMore = true
         defer { loadingMore = false }
-        guard let more = try? await environment.groups.album(groupId, cursor: cursor), more.album != nil else { return }
-        let seen = Set(photos.map(\.id))
-        photos += more.photos.filter { !seen.contains($0.id) }
-        next = more.next
+        // 空の頁（見せられない写真ばかり）なら、続けて読む（上限まで）
+        for _ in 0...GroupAlbumRules.emptyPageFollowMax {
+            guard let before = next, let more = try? await environment.groups.album(groupId, before: before),
+                  more.album != nil else { return }
+            var seen = Set(photos.map(\.id))
+            photos += more.photos.filter { seen.insert($0.id).inserted }
+            next = more.next
+            if !more.photos.isEmpty { break }
+        }
+        refreshCount()
+    }
+
+    /// 最初の頁が空（見せられない写真ばかり）で続きがあれば、見せる前に読み進める（上限まで）。
+    /// 空のまま見せると「まだ写真がありません」で止まる（2026-12-11 確かめ役）
+    private func filled(_ first: GroupAlbumPage, groupId: String, environment: AppEnvironment) async -> GroupAlbumPage {
+        guard first.album != nil, first.photos.isEmpty, first.next != nil else { return first }
+        var next = first.next
+        var found: [Photo] = []
+        for _ in 0..<GroupAlbumRules.emptyPageFollowMax {
+            guard let before = next, let more = try? await environment.groups.album(groupId, before: before) else { break }
+            found = more.photos
+            next = more.next
+            if !found.isEmpty { break }
+        }
+        return GroupAlbumPage(album: first.album, photos: found, next: next, announcedCount: first.announcedCount)
     }
 
     /// 投稿の画面が全部を送り終えた: 上がった写真を1回だけ会話に知らせ、格子を読み直す
@@ -113,7 +144,7 @@ final class GroupAlbumModel: ObservableObject {
         guard !ids.isEmpty else { return }
         do {
             let first = try await environment.groups.openAlbum(groupId, addedPhotoIds: ids)
-            show(first)
+            show(await filled(first, groupId: groupId, environment: environment))
             if let text = GroupAlbumRules.addedNotice(announcedCount: first.announcedCount) {
                 notice = GroupConversationNotice(text: text)
             }
@@ -124,13 +155,15 @@ final class GroupAlbumModel: ObservableObject {
     }
 
     private func show(_ first: GroupAlbumPage) {
-        let joined = GroupAlbumRules.merged(first: first.photos, firstNext: first.next, previous: photos,
-                                            previousFirstCount: firstCount, previousNext: next)
+        let joined = GroupAlbumRules.merged(first: first.photos, firstNext: first.next, previous: photos, previousNext: next)
         albumId = first.album?.id
         photos = joined.photos
         next = joined.next
-        firstCount = first.photos.count
         phase = .loaded
+        refreshCount()
+    }
+
+    private func refreshCount() {
         shownCount = albumId == nil || next != nil ? nil : photos.count
     }
 

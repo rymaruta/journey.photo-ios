@@ -125,12 +125,12 @@ struct GroupService {
 }
 
 extension GroupService {
-    /// グループの写真の1頁（2026-12-11・札 #875 の 6）。`cursor` は前の答えの `next`。まだ作っていなければ `album` が nil
-    /// （読む口では作らない）
-    func album(_ groupId: String, cursor: Int? = nil) async throws -> GroupAlbumPage {
+    /// グループの写真の1頁（2026-12-11・札 #875 の 6）。`before` は前の答えの `next`（写真の id・その写真より古いものから）。
+    /// まだ作っていなければ `album` が nil（読む口では作らない）
+    func album(_ groupId: String, before: String? = nil) async throws -> GroupAlbumPage {
         try await refusing {
             try await api.authorized(.get, "/groups/\(encoded(groupId))/album",
-                                     query: cursor.map { ["cursor": String($0)] } ?? [:], as: GroupAlbumPage.self)
+                                     query: before.map { ["before": $0] } ?? [:], as: GroupAlbumPage.self)
         }
     }
 
@@ -155,12 +155,13 @@ struct GroupAlbumPage: Decodable, Equatable {
     }
     let album: Info?
     let photos: [Photo]
-    /// 続きの頁の位置（無ければ最後の頁）
-    let next: Int?
+    /// 続きの頁の位置（写真の id・この写真より古いものから。無ければ最後の頁）。数で持たないのは、読み直しや
+    /// 写真が外れたときに頁の境目がずれないため
+    let next: String?
     /// 会話に「足しました」と知らせた枚数（サーバーが数えた数・`POST` で `photoIds` を送ったときだけ。0 なら知らせていない）
     let announcedCount: Int
 
-    init(album: Info?, photos: [Photo], next: Int? = nil, announcedCount: Int = 0) {
+    init(album: Info?, photos: [Photo], next: String? = nil, announcedCount: Int = 0) {
         self.album = album
         self.photos = photos
         self.next = next
@@ -174,7 +175,7 @@ struct GroupAlbumPage: Decodable, Equatable {
         album = try? c.decodeIfPresent(Info.self, forKey: .album)
         // 1枚の型違いで全部を落とさない（`LenientPhotoList`）
         photos = (try? c.decodeIfPresent(LenientPhotoList.self, forKey: .photos))?.photos ?? []
-        next = try? c.decodeIfPresent(Int.self, forKey: .next)
+        next = try? c.decodeIfPresent(String.self, forKey: .next)
         announcedCount = max(0, (try? c.decodeIfPresent(Int.self, forKey: .announcedCount)) ?? 0)
     }
 }
