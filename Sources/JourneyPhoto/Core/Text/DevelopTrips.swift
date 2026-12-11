@@ -94,6 +94,23 @@ final class DevelopProgressStore {
         self.defaults = defaults
     }
 
+    /// ホームの札が使う控え。画面写真の試験（`PreviewSession.develop`・Debug のみ）では、起動のたびに空から始まる
+    /// 別の置き場を使う。前は起動の引数で控えを空に見せていたが、それだとその起動の中で「あとで」を書いても
+    /// 引数の値に負けて読めず、札が残った（2026-12-11 Mac run 48694566486）
+    static func forHome() -> DevelopProgressStore {
+        guard PreviewSession.develop, previewSuiteCleared,
+              let defaults = UserDefaults(suiteName: previewSuite) else { return DevelopProgressStore() }
+        return DevelopProgressStore(defaults: defaults)
+    }
+
+    private static let previewSuite = "com.journeyphoto.preview.develop"
+
+    /// 起動ごとに1回だけ、試験用の置き場を空にする
+    private static let previewSuiteCleared: Bool = {
+        UserDefaults(suiteName: previewSuite)?.removePersistentDomain(forName: previewSuite)
+        return true
+    }()
+
     private func key(_ userId: String) -> String { "develop.progress.v1.\(userId)" }
 
     func all(for userId: String?) -> [String: DevelopProgress] {

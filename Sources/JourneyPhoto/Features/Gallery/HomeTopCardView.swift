@@ -132,7 +132,7 @@ struct HomeTopCardView: View {
     @ObservedObject private var invite = FirstPhotoInviteModel.shared
 
     private let opened = OpenedTripBooks()
-    private let developStore = DevelopProgressStore()
+    private let developStore = DevelopProgressStore.forHome()
 
     var body: some View {
         let _ = PerfChangeLog.note(Self.self)   // なぜ評価し直したか（UI テストのときだけ・札 #594 の下調べ）

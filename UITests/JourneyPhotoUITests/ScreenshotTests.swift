@@ -12379,9 +12379,10 @@ final class ScreenshotTests: JPUITestCase {
 
     /// **①旅の下書き・②「1年前」**（2026-11-12 札 #543、2026-12-11 案3 で払う画面を場所ごとの見直しに替えた）。
     /// 見本の旅（`-JPPreviewDevelop`・同梱の絵）で、ホームの「旅の下書き」の札 → 場所ごとの見直し（はじめ・1枚外した後）、
-    /// ストーリーの列の「1年前」の輪 → 閲覧、の順に撮る。最後に「あとで」で札が畳まれるのを見る。見本で必ず出るので、**出なければ落とす**
+    /// ストーリーの列の「1年前」の輪 → 閲覧、の順に撮る。最後に「あとで」で札が畳まれるのを見る。見本で必ず出るので、**出なければ落とす**。
+    /// 旅の下書きの控えは、見本の起動ごとに空から始まる（`DevelopProgressStore.forHome`）
     func testCapturesDevelopAndYearAgo() {
-        let app = launchTrunk(["-JPPreviewDevelop", "YES", "-JPPreviewLayoutProbe", "YES"] + Self.freshDevelop)
+        let app = launchTrunk(["-JPPreviewDevelop", "YES", "-JPPreviewLayoutProbe", "YES"])
         let card = app.buttons["home.develop"].firstMatch
         guard expect(card.waitForExistence(timeout: 25), "ホームの旅の下書きの札", app) else { return }
         Thread.sleep(forTimeInterval: 2)
@@ -12428,7 +12429,7 @@ final class ScreenshotTests: JPUITestCase {
         }
         // 「あとで」で札が畳まれる（3日後にもう一度出る）
         app.terminate()
-        let again = launchTrunk(["-JPPreviewDevelop", "YES"] + Self.freshDevelop)
+        let again = launchTrunk(["-JPPreviewDevelop", "YES"])
         let later = again.buttons["home.tripDraft.later"].firstMatch
         guard expect(later.waitForExistence(timeout: 25) && later.isHittable, "旅の下書きの「あとで」", again) else { return }
         later.tap()
@@ -12437,15 +12438,10 @@ final class ScreenshotTests: JPUITestCase {
         shoot(again, "120j-ホーム（「あとで」の後）")
     }
 
-    /// ①旅の下書きの控え（`DevelopProgressStore`・端末の中）を、その起動の間だけ空として読ませる引数。
-    /// **前の試験で「あとで」や「この旅は出さない」を押した控えが残ると、札が出ない**。
-    /// 引数の値は文字なので `data(forKey:)` は nil＝控え無し
-    private static var freshDevelop: [String] { ["-develop.progress.v1.\(previewUserId)", ""] }
-
     /// **①②の状態**（2026-11-12 札 #543・章「状態」）。一部の写真だけ許可（札の一言）と、
     /// 圏外（1年前の閲覧の一言）。見本で必ず出るので、**出なければ落とす**
     func testCapturesDevelopStates() {
-        let limited = launchTrunk(["-JPPreviewDevelop", "YES", "-JPPreviewDevelopState", "limited"] + Self.freshDevelop)
+        let limited = launchTrunk(["-JPPreviewDevelop", "YES", "-JPPreviewDevelopState", "limited"])
         let card = limited.buttons["home.develop"].firstMatch
         guard expect(card.waitForExistence(timeout: 25), "一部の写真だけ許可の札", limited) else { return }
         guard expect(limited.staticTexts["選んで許可した写真の中から見つけました"].firstMatch.exists,
@@ -12454,7 +12450,7 @@ final class ScreenshotTests: JPUITestCase {
         shoot(limited, "120f-ホーム（旅の下書き・一部の写真だけ許可）")
         limited.terminate()
 
-        let offline = launchTrunk(["-JPPreviewDevelop", "YES", "-JPPreviewDevelopState", "offline"] + Self.freshDevelop)
+        let offline = launchTrunk(["-JPPreviewDevelop", "YES", "-JPPreviewDevelopState", "offline"])
         // 見直しは端末の中だけで済むので、圏外でも開ける（送るのは投稿の画面から）
         let offlineCard = offline.buttons["home.develop"].firstMatch
         guard expect(offlineCard.waitForExistence(timeout: 25) && offlineCard.isHittable, "圏外の札", offline) else { return }
@@ -12477,7 +12473,7 @@ final class ScreenshotTests: JPUITestCase {
     /// 写真の数は本番の一覧で決まる（見本ではない）ので、**出なければ撮らずに抜ける**（ScreenshotTests の決まり）
     func testCapturesFirstPhotoInvite() {
         // 誘いの印（`FirstPhotoInviteMemory`）は起動の引数で空にしない——引数の値は書いた印より先に読まれ、「出さない」が効かなくなる
-        let app = launchTrunk(["-JPPreviewDevelop", "YES"] + Self.freshDevelop)
+        let app = launchTrunk(["-JPPreviewDevelop", "YES"])
         let card = app.buttons["home.firstPhoto"].firstMatch
         guard card.waitForExistence(timeout: 30) else {
             note(app, "最初の1枚の誘い", "札が出ない（見本の旅の近くに写真の無い観光スポットが無い・一覧か結びの表が読めない）")
