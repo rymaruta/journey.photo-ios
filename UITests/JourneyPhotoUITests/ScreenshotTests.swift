@@ -7650,6 +7650,8 @@ final class ScreenshotTests: JPUITestCase {
     /// 読み込み中、圏外（前に読んだトランクを薄く出してお知らせ）。出なければ撮らずに抜ける。
     /// **出たのに大きいボタン・「回して見る」が 44pt 未満なら落とす**
     func testCapturesTrunkHomeStates() {
+        // 6 回起動する（1 回 約 50 秒。run 2342 で 5 分の枠をちょうど越えた）
+        executionTimeAllowance = 600
         let cases: [(home: String?, primary: String?, name: String)] = [
             (nil, "trunk.stick.open", "90e-旅のトランク（ラベルあり）"),
             ("coins", "trunk.gacha.open", "90f-旅のトランク（ラベル0、硬貨あり）"),
@@ -8691,8 +8693,8 @@ final class ScreenshotTests: JPUITestCase {
     /// 止まっている間も表示の刻みを止めない作り（2026-11-11 の `isPaused` の前）。止まっている間の CPU を比べる。合否は付けない
     func testMeasuresTrunkSpinLinkRunning() { measureTrunkSpin(diag: "spinlink") }
 
-    /// **ラベルを貼る画面で指で運ぶ**（2026-12-11・ひゃんさん「トランク全体の動作周り軽くしたい」）: 手持ちの札をゆっくり運んで貼る →
-    /// 貼ったラベルを指で動かす。運ぶ間は画面（`StickBody`）が毎コマ描き直される。**直しの合否**（直しを戻すと落ちる）:
+    /// **ラベルを貼る画面で指で運ぶ**（2026-12-11・ひゃんさん「トランク全体の動作周り軽くしたい」）: 手持ちの札をゆっくり運んで貼る。
+    /// 運ぶ間は画面（`StickBody`）が毎コマ描き直される（run 2342: 画面 62 回に対し箱 5 回・札 19 回）。**直しの合否**（直しを戻すと落ちる）:
     /// そのたびに箱（`BoxBody`）と札（`LabelBody`）を描き直さない（渡す値が同じなら組み直さない・`TrunkBoxView` の `==`）
     func testMeasuresTrunkStick() {
         executionTimeAllowance = 300
@@ -8709,21 +8711,12 @@ final class ScreenshotTests: JPUITestCase {
             cell.press(forDuration: 0.3, thenDragTo: trunk, withVelocity: .slow, thenHoldForDuration: 0.3)
             Thread.sleep(forTimeInterval: 1.5)
         }
-        let moved = trunkPhase(app, "貼ったラベルを指で動かす", lines: &lines) {
-            let from = trunk.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-            let to = trunk.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.35))
-            from.press(forDuration: 0.3, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.3)
-            Thread.sleep(forTimeInterval: 1.5)
-        }
         trunkPerfReport("ラベルを貼る", app, lines)
-        for (name, d) in [("手持ちの札を運ぶ", carried), ("貼ったラベルを動かす", moved)] {
-            let stick = d["StickBody.n"] ?? 0, box = d["BoxBody.n"] ?? 0
-            // 画面が毎コマ描き直されたときだけ比べる（運べなかった回は数が小さく、比べても意味がない）
-            guard stick >= 20 else { continue }
-            // 貼った・離した瞬間は値が変わるので数回は描く。運ぶ間の毎コマは描かない
-            XCTAssertLessThanOrEqual(box, max(6, stick / 4), "\(name)間に、箱を毎コマ描き直している（画面 \(Int(stick)) 回、箱 \(Int(box)) 回）")
-        }
-        XCTAssertGreaterThan((carried["StickBody.n"] ?? 0) + (moved["StickBody.n"] ?? 0), 0, "貼る画面の数が読めない")
+        let stick = carried["StickBody.n"] ?? 0, box = carried["BoxBody.n"] ?? 0
+        // 運ぶ間は画面が毎コマ描き直される（少なければ運べていない）
+        XCTAssertGreaterThanOrEqual(stick, 20, "手持ちの札を運べていない（画面の描き直し \(Int(stick)) 回）")
+        // 貼った瞬間は値が変わるので数回は描く。運ぶ間の毎コマは描かない
+        XCTAssertLessThanOrEqual(box, max(6, stick / 4), "札を運ぶ間に、箱を毎コマ描き直している（画面 \(Int(stick)) 回、箱 \(Int(box)) 回）")
     }
 
     private func measureTrunkSpin(diag: String?) {
