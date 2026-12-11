@@ -753,9 +753,11 @@ struct PhotoMapView: View {
         }
     }
 
-    /// 範囲の札・近くの写真の段を出すか（どちらも無い回に空の段で余白を作らない）
+    /// 範囲の札・近くの写真の段を出すか（どちらも無い回に空の段で余白を作らない）。
+    /// **札が出ている間は出さない**——札は背が高く、段が右の操作列（拡大・縮小）の上に重なった（Mac run 2364 の 13c）
     private var showsAreaRow: Bool {
-        model.areaFrame != nil || here != nil
+        guard selected == nil, selectedOfficial == nil, chosenPlace == nil else { return false }
+        return model.areaFrame != nil || here != nil
             || MapAreaButton.shows(areaApplied: false, movedByUser: movedSinceAreaSearch)
     }
 

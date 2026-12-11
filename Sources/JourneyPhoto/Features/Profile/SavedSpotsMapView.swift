@@ -7,7 +7,7 @@ import MapKit
 /// マイページの「行きたい場所」のタブの「地図で見る」から積む。並べるのは一覧と同じ行
 /// （撮影地と台帳の撮影スポット）で、分け方・枠の計算は `SavedSpotsMap`（Linux で試験）。
 ///
-///  - 地図は画面いっぱい、下に札（2026-12-11 判断・札 #875 の案7・owner 決定）
+///  - 地図はバーの下から、下に札（2026-12-11 判断・札 #875 の案7・owner 決定）
 ///  - 地図の枠は**保存した場所が全部入る範囲**（`SavedSpotsMap.frame`。地図のタブのように
 ///    「いちばん重い塊」には寄せない）
 ///  - ピンは撮影スポットと同じ印（`SpotMapMarker`・真鍮）。**押すと選ぶ／外す**（複数えらべる）。同時に
@@ -141,19 +141,13 @@ struct SavedSpotsMapView: View {
                 .padding(.vertical, 16)
             }
         } else {
-            GeometryReader { geo in
-                ZStack(alignment: .top) {
-                    map
-                        // 地図は画面の上端まで（案7の模型）。バーの地は透かし、時計とバーの裏だけ黒のぼかし
-                        .ignoresSafeArea(edges: .top)
-                    TopBarScrim(topInset: geo.safeAreaInsets.top)
+            // 地図はバーの下から札の上まで。2026-12-11 判断: 模型はバーの裏まで地図を敷くが、そうすると全部が入る枠
+            // （`frameIfNeeded`）の上の端のピンがバーの裏に隠れた（Mac run 2364 の 63・五稜郭）。札の分だけ地図を上げ、
+            // Apple の地図のロゴと「リーガル」を札で隠さない
+            map
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    bottomCard
                 }
-            }
-            // 札の分だけ地図を上げる（Apple の地図のロゴと「リーガル」を札で隠さない）
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                bottomCard
-            }
-            .toolbarBackground(.hidden, for: .navigationBar)
         }
     }
 
@@ -312,7 +306,7 @@ struct SavedSpotsMapView: View {
         }
         .padding(.horizontal, JPSpace.m)
         .padding(.top, JPSpace.m)
-        .padding(.bottom, JPSpace.xs)
+        .padding(.bottom, JPSpace.s)
         .frame(maxWidth: .infinity, alignment: .leading)
         // 地は下のタブの裏まで敷く（札とタブの間に地図を覗かせない）。上の縁は白 8% の線（案7の模型）
         .background {
@@ -383,6 +377,8 @@ struct SavedSpotsMapView: View {
                     .foregroundStyle(WebTheme.text3)
             }
         }
+        // 入れ物にしてから目印を付ける（付けたままだと中の「開く」の目印まで上書きされる・Mac run 2364）
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("savedMap.card")
     }
 
