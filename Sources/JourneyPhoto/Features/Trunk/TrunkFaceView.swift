@@ -13,6 +13,8 @@ struct TrunkFaceView: View {
     var parts: TrunkEquipped = .none
     /// 吊るしているラベルの手荷物タグ（上の面に持ち手からの紐を渡す・#305）
     var hangTags: [TrunkLooks.Tag] = []
+    /// 背面に貼ったラベル（2026-12-11 背面にもラベルを貼る・背面だけ）。正面の胴と同じく、絵の上・縁の革の下に描く
+    var labels: TrunkLabelsLayer?
 
     private var look: TrunkLook { TrunkLooks.look(model, stage: TrunkAging.stage(posts: posts)) }
 
@@ -26,6 +28,7 @@ struct TrunkFaceView: View {
                 TrunkSkin(look: look, w: size.w, h: size.h)
                 edgeWear(look, size)
                 art(size)
+                if side == .back, let labels { labels }
                 binding(look, size)
             }
             // 桟・帯・合わせ目・ベルト（z 1〜3）

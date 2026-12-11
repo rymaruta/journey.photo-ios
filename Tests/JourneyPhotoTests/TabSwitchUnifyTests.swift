@@ -54,8 +54,10 @@ final class TabSwitchUnifyTests: XCTestCase {
         for (path, _) in barOnly {
             XCTAssertFalse(try source(path).contains("ProfileTabPager("), "\(path) の中身を横にめくっている（横の操作とぶつかる）")
         }
-        // 自前の下線の札が新しく生えていないか（前に除いていたキャンピングカーの部屋は 2026-11-23 に消した・札 #709）
-        let allowed: Set<String> = []
+        // 自前の下線の札が新しく生えていないか（前に除いていたキャンピングカーの部屋は 2026-11-23 に消した・札 #709）。
+        // 除くのは下線ではない切り替えだけ: ラベルを貼る画面の「正面 | 背面」は、選んだ面を真鍮の丸い塗りで示す
+        // 2つの切り替えで、中身は横にめくらずトランクが半回転する（2026-12-11・板の頁17・札 #871）
+        let allowed: Set<String> = ["TrunkStickView.swift"]
         let files = try AppSources.swiftFiles()
         XCTAssertFalse(files.isEmpty)
         for file in files where !allowed.contains(file.name) {

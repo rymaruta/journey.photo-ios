@@ -174,7 +174,7 @@ struct SpinRGB: Equatable {
     let b: Double
 }
 
-/// 決まった向きへ回す合図（旅のトランクの「正面・側面・上と背面・底」・板 TrunkSpin）。
+/// 決まった向きへ回す合図（旅のトランクの「正面・側面・背面・底」・板 TrunkSpin）。
 /// `id` を替えるたびに、その向きへなめらかに回す（ラジアン。横の回りと縦の傾き）
 struct SpinAim: Equatable {
     let id: Int

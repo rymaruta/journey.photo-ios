@@ -22,13 +22,15 @@ final class TrunkPartsFitTests: XCTestCase {
         SpinMotion.faceVisible(normal, yaw: v.yaw, pitch: v.pitch)
     }
 
-    /// 「上と背面」で上の面（持ち手）と背面が見え、底は見えない（前は底と背面が見えた）
-    func testTopAndBackShowsTheTop() {
-        let v = view("topBack")
-        XCTAssertTrue(visible(top, v), "「上と背面」で上の面が見えない")
-        XCTAssertTrue(visible(back, v), "「上と背面」で背面が見えない")
-        XCTAssertFalse(visible(bottom, v), "「上と背面」で底が見える")
+    /// 「背面」で背面と、上の面（持ち手）が少し見え、底と正面は見えない（2026-12-11 「上と背面」から替えた）
+    func testBackShowsTheBackAndALittleOfTheTop() {
+        let v = view("back")
+        XCTAssertTrue(visible(back, v), "「背面」で背面が見えない")
+        XCTAssertTrue(visible(top, v), "「背面」で上の面が少しも見えない")
+        XCTAssertFalse(visible(bottom, v), "「背面」で底が見える")
         XCTAssertFalse(visible(front, v))
+        XCTAssertFalse(visible(left, v))
+        XCTAssertFalse(visible(right, v))
     }
 
     /// 「側面」で右の側面と、上の面が少し見える（板の rotateX(-10deg)・前は上の面が真横を向いて消えた）
