@@ -16,6 +16,8 @@ import Foundation
 ///     POST   /groups/{groupId}/join           招待に参加する
 ///     POST   /groups/{groupId}/decline        招待を断る
 ///     POST   /groups/{groupId}/report         通報 `{reason, messageId?, note?}`
+///     GET    /groups/{groupId}/album          グループの写真（共同アルバム）→ `GroupAlbumPage`。まだ無ければ `album: null`
+///     POST   /groups/{groupId}/album          開く（無ければ作って結ぶ）`{photoIds?}` → `GroupAlbumPage`（足した写真を会話に知らせる）
 ///
 /// 断り（`{error, code}`）は DM と同じ `DMService.Refused` に包む。`code` は `notFound`・`full`・`joinedFull`・
 /// `dailyLimit`・`photoNotFound`・`notOwner`・`badRequest`・`empty`・`messageNotFound`（言葉は `GroupText.refusal`）
@@ -119,6 +121,52 @@ struct GroupService {
                                              body: Body(reason: reason.rawValue, messageId: try messageId.map(encoded),
                                                         note: ModerationService.reportNote(note)))
         }
+    }
+}
+
+extension GroupService {
+    /// グループの写真（2026-12-11・札 #875 の 6）。まだ作っていなければ `album` が nil（読む口では作らない）
+    func album(_ groupId: String) async throws -> GroupAlbumPage {
+        try await refusing { try await api.authorized(.get, "/groups/\(encoded(groupId))/album", as: GroupAlbumPage.self) }
+    }
+
+    /// グループの写真を開く（無ければサーバーが作って結ぶ）。`addedPhotoIds` は今足した写真——会話に
+    /// 「写真を N 枚足しました」を出す（サーバーが本人の写真だけを数える）
+    func openAlbum(_ groupId: String, addedPhotoIds: [String] = []) async throws -> GroupAlbumPage {
+        struct Body: Encodable { let photoIds: [String]? }
+        return try await refusing {
+            try await api.authorized(.post, "/groups/\(encoded(groupId))/album",
+                                     body: Body(photoIds: addedPhotoIds.isEmpty ? nil : addedPhotoIds),
+                                     as: GroupAlbumPage.self)
+        }
+    }
+}
+
+/// `GET`・`POST /groups/{id}/album`。写真は見る人に今見せてよいものだけ（サーバーが決める）
+struct GroupAlbumPage: Decodable, Equatable {
+    struct Info: Decodable, Equatable {
+        let id: String
+        let photoCount: Int
+    }
+    let album: Info?
+    let photos: [Photo]
+    /// 会話に「足しました」を出せたか（`POST` で `photoIds` を送ったときだけ）
+    let announced: Bool
+
+    init(album: Info?, photos: [Photo], announced: Bool = false) {
+        self.album = album
+        self.photos = photos
+        self.announced = announced
+    }
+
+    private enum CodingKeys: String, CodingKey { case album, photos, announced }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        album = try? c.decodeIfPresent(Info.self, forKey: .album)
+        // 1枚の型違いで全部を落とさない（`LenientPhotoList`）
+        photos = (try? c.decodeIfPresent(LenientPhotoList.self, forKey: .photos))?.photos ?? []
+        announced = (try? c.decodeIfPresent(Bool.self, forKey: .announced)) == true
     }
 }
 
@@ -459,20 +507,24 @@ struct GroupEvent: Decodable, Equatable, Hashable {
     let type: String
     let targets: [String]
     let name: String?
+    /// `photos`（グループの写真に足した）の枚数
+    let count: Int?
 
-    init(type: String, targets: [String] = [], name: String? = nil) {
+    init(type: String, targets: [String] = [], name: String? = nil, count: Int? = nil) {
         self.type = type
         self.targets = targets
         self.name = name
+        self.count = count
     }
 
-    private enum CodingKeys: String, CodingKey { case type, targets, name }
+    private enum CodingKeys: String, CodingKey { case type, targets, name, count }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         type = try c.decode(String.self, forKey: .type)
         targets = (try? c.decodeIfPresent([String].self, forKey: .targets)) ?? []
         name = try? c.decodeIfPresent(String.self, forKey: .name)
+        count = try? c.decodeIfPresent(Int.self, forKey: .count)
     }
 }
 

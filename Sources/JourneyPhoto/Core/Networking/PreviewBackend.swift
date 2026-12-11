@@ -291,7 +291,11 @@ enum PreviewBackend {
             for row in dmFollowing(feed: await publicFeed(), me: uid) {
                 if let id = row["id"] as? String, let name = row["name"] as? String { names[id] = name }
             }
-            if let answer = groupReply(method: method, parts: parts, json: json, me: uid, now: now, names: names) {
+            // グループの写真の見本は公開の一覧の写真（写真の口のときだけ読む）
+            let albumSample = parts.count == 3 && parts[2] == "album"
+                ? Array(await publicFeed().filter { $0["id"] is String && $0["src"] is String }.prefix(12)) : []
+            if let answer = groupReply(method: method, parts: parts, json: json, me: uid, now: now, names: names,
+                                       albumSample: albumSample) {
                 return answer
             }
         }

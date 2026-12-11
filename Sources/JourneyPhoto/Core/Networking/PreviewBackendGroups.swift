@@ -7,7 +7,8 @@ import Foundation
 /// はじめから在るもの:
 /// - 入っているグループ1つ（名前なし・夕焼けの人と港の写真家と自分・夕焼けの人が作った・未読1）
 /// - 招待1つ（「週末の写真散歩」・山の朝が入れた・3人）
-/// 作る・送る・人を足す・抜ける・参加する・断る・名前・知らせ・通報は、この端末の中で覚える（アプリを閉じれば消える）
+/// 作る・送る・人を足す・抜ける・参加する・断る・名前・知らせ・通報・写真（共同アルバム）は、この端末の中で覚える
+/// （アプリを閉じれば消える）。写真は、はじめから在るグループで初めて開いたときに見本の写真（`albumSample`）を入れる
 extension PreviewBackend {
 
     static let groupSeedId = "6f1c2a10-0000-4000-8000-000000000001"
@@ -23,6 +24,8 @@ extension PreviewBackend {
             var muted = false
             let createdAt: String
             var read = 0
+            /// グループの写真（共同アルバム・2026-12-11）。nil はまだ作っていない（初めて「写真」を開いたときに作る）
+            var albumPhotos: [[String: Any]]?
         }
 
         private let lock = NSLock()
@@ -89,7 +92,8 @@ extension PreviewBackend {
 
     /// `/groups` の答え。知らない口は nil（ふだんの 503 へ）。`names` は名前の表（見本の相手とフォロー中の人）
     static func groupReply(method: String, parts: [String], json: [String: Any], me: String, now: Date,
-                           names: [String: String], store: GroupStore = PreviewBackend.groupStore) -> Reply? {
+                           names: [String: String], albumSample: [[String: Any]] = [],
+                           store: GroupStore = PreviewBackend.groupStore) -> Reply? {
         let stamp = ServerDate.string(now, fractionalSeconds: true)
         func name(_ id: String) -> String {
             if let p = dmPeers.first(where: { $0.id == id }), !p.name.isEmpty { return p.name }
@@ -130,6 +134,10 @@ extension PreviewBackend {
             g.messages.append(["id": store.nextMessageId(), "n": g.messages.count + 1, "from": me, "t": stamp, "event": event])
         }
         let notFound = Reply.json(["error": "グループが見つかりません", "code": "notFound"], status: 404)
+        func albumPage(_ photos: [[String: Any]]?, groupId: String) -> [String: Any] {
+            guard let photos else { return ["album": NSNull(), "photos": [Any]()] }
+            return ["album": ["id": "album-\(groupId)", "photoCount": photos.count], "photos": photos]
+        }
 
         return store.with { store -> Reply? in
             store.seedIfNeeded(me: me, now: now)
@@ -244,6 +252,19 @@ extension PreviewBackend {
                     return .json(["ok": true])
                 case ("POST", 3, "report"):
                     return .json(["success": true])
+                case ("GET", 3, "album"):
+                    return .json(albumPage(g.albumPhotos, groupId: id))
+                case ("POST", 3, "album"):
+                    if g.albumPhotos == nil { g.albumPhotos = id == PreviewBackend.groupSeedId ? albumSample : [] }
+                    let added = (json["photoIds"] as? [String]) ?? []
+                    if !added.isEmpty {
+                        appendEvent(&g, ["type": "photos", "count": added.count])
+                        g.read = g.messages.count
+                    }
+                    store.put(g)
+                    var body = albumPage(g.albumPhotos, groupId: id)
+                    body["announced"] = !added.isEmpty
+                    return .json(body)
                 default:
                     return nil
                 }

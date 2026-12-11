@@ -189,6 +189,7 @@ final class OthersPhotoExportGuardTests: XCTestCase {
         "Features/Upload/PostPreview.swift": "投稿の見え方の見本の行（送らない）",
         "Core/Auth/PreviewSession.swift": "Debug の見本",
         "Core/Networking/PreviewBackend.swift": "Debug の見本",
+        "Core/Networking/PreviewBackendGroups.swift": "Debug の見本（グループの写真の答え・2026-12-11）",
         "Core/Text/PreviewSNSLoopSample.swift": "Debug の見本",
         "Core/Networking/StoreDemo.swift": "Debug の App Store の見本の答え（送る本文ではない。写真は同梱の作例だけ・札 #604）",
     ]

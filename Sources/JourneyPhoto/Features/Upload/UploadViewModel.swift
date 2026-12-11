@@ -636,6 +636,10 @@ final class UploadViewModel: ObservableObject {
 
     @Published private(set) var albums: [Album] = []
     @Published var selectedAlbumId: String?
+    /// 開いたときから決まっている行き先（グループの「写真を足す」・2026-12-11・札 #875 の 6）。
+    /// グループのアルバムは `GET /albums` にも端末の控えにも無いので、行き先の一覧に足して残す。
+    /// 本人が選んだものではないので、これと同じ間は書きかけに数えない（`hasDraft`）。送ったあとも、これに戻す
+    private(set) var presetAlbum: Album?
     /// 選んだアルバムに入れなくなった（持ち主が消した・外された）。画面が端末の控え
     /// （`JoinedAlbumsStore`）から外す。外さないと行き先に残り続け、選ぶたびに全部落ちる
     var onAlbumGone: ((String) -> Void)?
@@ -1027,7 +1031,15 @@ final class UploadViewModel: ObservableObject {
             .filter { !mineIds.contains($0.id) }
             .map { Album(id: $0.id, title: $0.title, createdAt: nil,
                          memberCount: nil, inviteToken: nil, inviteExpiresAt: nil) }
-        albums = mine + extra
+        let known = Set((mine + extra).map(\.id))
+        albums = (presetAlbum.map { known.contains($0.id) ? [] : [$0] } ?? []) + mine + extra
+    }
+
+    /// 行き先のアルバムを決めて開く（`presetAlbum`）
+    func preset(album: Album) {
+        presetAlbum = album
+        selectedAlbumId = album.id
+        if !albums.contains(where: { $0.id == album.id }) { albums.insert(album, at: 0) }
     }
 
     /// 最初から入れたタグ（今日のテーマの「参加する」）。**本人が書いたものではない**ので、
@@ -1046,7 +1058,7 @@ final class UploadViewModel: ObservableObject {
             || !unreadableLibraryIds.isEmpty
             // 公開範囲は初期値と比べる（旅の写真から来たときは非公開で始まる。
             // 投稿し終えて片付けた画面を「書きかけ」にしない）
-            || song != nil || inspired != nil || selectedAlbumId != nil || published != initialPublished || audience != .everyone
+            || song != nil || inspired != nil || selectedAlbumId != presetAlbum?.id || published != initialPublished || audience != .everyone
             || !category.isEmpty
             // タグは**中身で**比べる（候補を足して外すと末尾に「, 」が残り、同じ中身が書きかけに見えた）
             || TagInput.parse(tagsText) != TagInput.parse(initialTagsText)
@@ -2811,7 +2823,7 @@ final class UploadViewModel: ObservableObject {
         // 初期値に戻す（旅の写真から来た画面は非公開のまま。`hasDraft` もこれと比べる）
         published = initialPublished
         audience = .everyone
-        selectedAlbumId = nil
+        selectedAlbumId = presetAlbum?.id
         sharable = []
         // 撮影スポットの切り替えは写真ごと（写真が入れ替わるので捨てる）。索引は持ったまま
         autoSpotDecisions = [:]
