@@ -300,11 +300,7 @@ struct TripPlanDetailView: View {
             // 並べ替え（2026-12-11 札 #875・12-02 の決定）: 押している間だけ行の右に ≡。日程のタブで、動かせる項目が2つ以上のときだけ
             if offlineManifest == nil, plan != nil, tab.wrappedValue == .days, TripPlanEdit.canReorder(days) {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button(TripPlanEdit.reorderTitle(reordering: reordering)) {
-                        reordering.toggle()
-                    }
-                    .font(reordering ? .body.weight(.semibold) : .body)
-                    .accessibilityIdentifier("tripPlan.reorder")
+                    TripReorderButton(reordering: $reordering)
                 }
             }
         }
@@ -2303,5 +2299,19 @@ struct TripStopSkeleton: View {
         RoundedRectangle(cornerRadius: 6)
             .fill(WebTheme.surface4)
             .frame(width: width, height: height)
+    }
+}
+
+/// 日程の右上の「並べ替え」と「完了」（2026-12-11 札 #875・12-02 の決定）。押している間だけ行の右に ≡ を出す
+private struct TripReorderButton: View {
+    @Binding var reordering: Bool
+
+    var body: some View {
+        let font: Font = reordering ? Font.body.weight(.semibold) : Font.body
+        Button(TripPlanEdit.reorderTitle(reordering: reordering)) {
+            reordering.toggle()
+        }
+        .font(font)
+        .accessibilityIdentifier("tripPlan.reorder")
     }
 }

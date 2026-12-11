@@ -59,7 +59,7 @@ struct TripToolTag: View {
                 .fixedSize(horizontal: !large || title.count <= Self.wrapCharacters, vertical: true)
                 .frame(maxWidth: large && title.count > Self.wrapCharacters ? 6 * 22 : nil, alignment: .leading)
         }
-        .frame(maxWidth: fillsWidth ? .infinity : nil)
+        .frame(maxWidth: fillsWidth ? CGFloat.infinity : nil)
         .padding(.leading, Self.leadingInset)
         .padding(.trailing, Self.trailingInset)
         .padding(.vertical, large ? 11 : 0)

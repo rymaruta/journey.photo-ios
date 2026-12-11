@@ -87,7 +87,7 @@ private extension View {
             .padding(.horizontal, JPSpace.m)
             .padding(.vertical, JPSpace.s)
             .frame(maxWidth: .infinity, minHeight: HomeTopCardView.cardHeight,
-                   maxHeight: inCarousel ? .infinity : nil, alignment: .topLeading)
+                   maxHeight: inCarousel ? CGFloat.infinity : nil, alignment: .topLeading)
             .jpCardFace()
             .clipShape(RoundedRectangle(cornerRadius: JPRadius.l))
             .padding(.horizontal, inCarousel ? 0 : JPSpace.gutter)

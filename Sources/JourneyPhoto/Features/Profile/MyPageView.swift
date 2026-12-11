@@ -1303,6 +1303,11 @@ struct MyPageView: View {
         .accessibilityLabel(L("旅の道具", "Travel tools"))
     }
 
+    /// 荷札の印の色（旅行プランは真鍮・共同アルバムは字と同じ白）
+    private func tagTint(_ tool: TripTool) -> Color {
+        tool == .plans ? WebTheme.accent : Color.white.opacity(TripToolTag.textOpacity)
+    }
+
     /// 荷札の並び（決まった順・`TripTool`）
     private var tripToolTags: some View {
         ForEach(TripTool.allCases) { tool in
@@ -1313,9 +1318,7 @@ struct MyPageView: View {
                 }
             } label: {
                 // 旅行プランの印は真鍮（案の模型どおり・黒地の上の合図）、共同アルバムは字と同じ白
-                TripToolTag(title: tool.title, systemImage: tool.systemImage,
-                            iconTint: tool == .plans ? WebTheme.accent : Color.white.opacity(TripToolTag.textOpacity),
-                            fillsWidth: true)
+                TripToolTag(title: tool.title, systemImage: tool.systemImage, iconTint: tagTint(tool), fillsWidth: true)
             }
             .buttonStyle(TripToolTagStyle())
             .modifier(TripToolTapFeedback())
