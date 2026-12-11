@@ -216,25 +216,23 @@ final class RegionListTests: XCTestCase {
         XCTAssertTrue(byQuery.spots.map(\.slug).contains("kinkakuji"))
         let byCategory = RegionList.filter(photos: photos, spots: try spots(), query: "", category: "city")
         XCTAssertEqual(byCategory.photos.map(\.id), ["b", "c"])
-        // 2026-10-08: カテゴリで絞っている間は撮影スポットを出さない（地図のピン・Web の `filterMapSpots` と同じ）
-        XCTAssertEqual(byCategory.spots, [], "カテゴリで絞っている間に観光スポットが残っている")
+        // 2026-12-11（札 #875 の案4・owner 決定）: カテゴリは写真だけに効く。観光スポットは残す（地図のピンと同じ）
+        XCTAssertEqual(byCategory.spots, try spots(), "カテゴリで絞ったら観光スポットが消えた")
         let both = RegionList.filter(photos: photos, spots: try spots(), query: "京都", category: "city")
         XCTAssertEqual(both.photos.map(\.id), ["b"])
-        XCTAssertEqual(both.spots, [], "語がスポットに当たっても、カテゴリの間は出さない")
+        XCTAssertEqual(both.spots, byQuery.spots, "語で当たったスポットが、カテゴリで消えた")
     }
 
-    /// 🔴 カテゴリで絞っている間、リストの県の段に撮影スポットの行が無い（地図のピンと同じ）。
-    /// 写真だけの段になり、写真の無い県の段は出ない
-    func testCategoryHidesSpotRows() throws {
+    /// 🔴 カテゴリで絞っても、リストの県の段に観光スポットの行は残る（地図のピンと同じ・2026-12-11 案4）。
+    /// 写真はカテゴリで絞る
+    func testCategoryKeepsSpotRows() throws {
         let photos = [
             try photo("a", location: "東京都中央区", category: "nature"),
             try photo("b", location: "京都府", category: "city"),
         ]
         let sections = RegionList.sections(photos: photos, spots: try spots(), category: "city", from: tokyo)
-        XCTAssertEqual(sections.map(\.key), [.prefecture("京都府")])
-        XCTAssertTrue(sections.allSatisfy { $0.spots.isEmpty }, "カテゴリで絞っている間に観光スポットの行がある")
-        XCTAssertEqual(RegionList.countLabel(sections[0]), L("写真1枚", "1 photo"))
-        // カテゴリを外せば戻る
+        XCTAssertEqual(sections.flatMap(\.spots).count, 6, "カテゴリで絞ったら観光スポットの行が消えた")
+        XCTAssertEqual(sections.flatMap(\.photos).map(\.id), ["b"], "写真はカテゴリで絞る")
         let all = RegionList.sections(photos: photos, spots: try spots(), from: tokyo)
         XCTAssertEqual(all.flatMap(\.spots).count, 6)
     }

@@ -9,19 +9,17 @@ import Combine
 @MainActor
 final class PhotoMapViewModel: ObservableObject {
 
-    /// 2026-10-31（#426）: マイページと同じ下線の札（`PagedTab`・`ProfileTabBar`）。目印は今までの `map.mode.<名前>`
-    enum Mode: String, CaseIterable, Identifiable, PagedTab {
-        /// 板 04c 案A の並び: 地図 / スポット / リスト
-        case map, spots, list
+    /// 「リストで見る」のシートの中の切り替え（2026-12-11 判断・札 #875 の案4）。
+    /// 前は地図の上に「地図 / スポット / リスト」の札を積んでいた（#426）。地図は画面いっぱいにし、
+    /// 一覧はシートにまとめた。目印は `map.list.<名前>`
+    enum ListMode: String, CaseIterable, Identifiable, Hashable {
+        /// 観光スポットを近い順に / 都道府県ごとのまとまり
+        case spots, regions
         var id: String { rawValue }
-        var tabTitle: String { label }
-        var tabIdentifier: String { "map.mode.\(rawValue)" }
         var label: String {
             switch self {
-            case .map: return L("地図", "Map")
-            case .spots: return L("スポット", "Spots")
-            // 2026-11-16 の使い勝手の見直し A9 で「撮影地」に改める案は、2026-11-18 owner の判断で「一旦変えない」
-            case .list: return L("リスト", "List")
+            case .spots: return L("観光スポット", "Spots")
+            case .regions: return L("県ごと", "By prefecture")
             }
         }
     }
@@ -75,6 +73,15 @@ final class PhotoMapViewModel: ObservableObject {
         query = typedQuery
     }
 
+    /// 欄で確定した（return）。種類の名前なら、欄を空けてチップの選択へ移す（欄の中に「建築 ×」が出る）。
+    /// 打っている途中（間引きの回）には移さない——続けて打つ語を欄から消さない
+    func submitQuery() {
+        commitTypedQuery()
+        guard let typed = typedCategory else { return }
+        category = typed
+        query = ""
+    }
+
     /// 間引きの待ちが済むまで待つ。**試験のためだけ**
     func awaitTypedQuery() async {
         await queryDebounceTask?.value
@@ -95,8 +102,17 @@ final class PhotoMapViewModel: ObservableObject {
 
     /// 絞り直した回数。**打つたびに絞り直していないことを試験で数えるためだけ**
     private(set) var refreshCount = 0
+    /// チップで選んだ種類（写真の分類）
     @Published private(set) var category: String?
-    @Published var mode: Mode = .map
+    /// 欄の語が種類の名前そのもの（「建築」「自然」など）なら、その種類（`CategoryChoices.named`）。
+    /// 2026-12-11 判断（札 #875 の案4）: 欄に種類の名前を打てば、チップを開かずに種類で絞る（押す回数 0）。
+    /// その間は語を撮影地や観光スポットの名前には当てない（当てると「建築」で観光スポットのピンが消える）。
+    /// 絞り直す（`refresh`）ときだけ決める——描くたびに語を比べない
+    @Published private(set) var typedCategory: String?
+    /// いま写真に効いている種類。欄に打った種類がチップより先（いま打っている方が新しい）
+    var activeCategory: String? { typedCategory ?? category }
+    /// シートの中の切り替え（観光スポット / 県ごと）
+    @Published var listMode: ListMode = .spots
     /// 「このエリアを検索」で固定した範囲
     @Published private(set) var areaFrame: MapFraming.Frame?
 
@@ -203,32 +219,19 @@ final class PhotoMapViewModel: ObservableObject {
         loaded && shown.isEmpty && officialPins.isEmpty
     }
 
-    /// **カテゴリで絞っているせいで、打った語に当たる撮影スポットを隠しているか**（2026-10-09）。
-    /// 帯の「見つかりませんでした」の代わりに理由を短く言う（`PhotoMapView.categoryHidesSpotsLine`。
-    /// 全文はリストの `RegionList.categoryHidesSpotsNote`・#181）。
-    /// 黙ると「その名前のスポットは無い」と読める。帯を出す回（`hasNothingToShow`）だけ読まれる
-    var categoryHidesMatchingSpots: Bool {
-        guard category != nil, !MapSearch.fold(query).isEmpty else { return false }
-        return !OfficialSpotIndex.matches(officialSpots, query: query, limit: 1, aliases: spotAliases).isEmpty
-    }
-
-    /// **種類のチップで、この範囲の観光スポットのピンを隠しているか**（2026-11-16 判断・使い勝手の見直し A9）。
-    /// 地図の上に1行で知らせ、「すべてに戻す」を添える。黙ると「この辺りに観光スポットは無い」と読める。
-    /// 隠しているピンが無い（引いている・範囲に無い）ときは言わない
-    @Published private(set) var categoryHidesSpotsHere = false
-
-    nonisolated static func categoryHidesSpots(category: String?, wouldShow: Int) -> Bool {
-        category != nil && wouldShow > 0
-    }
-
     /// 絞り直す。条件が変わったときにだけ呼ぶ
     private func refresh() {
         refreshCount += 1
-        shown = MapSearch.photos(photos, filter: MapSearch.Filter(query: query, category: category, frame: areaFrame))
+        let typed = CategoryChoices.named(query)
+        if typed != typedCategory { typedCategory = typed }
+        shown = MapSearch.photos(photos, filter: MapSearch.Filter(query: textQuery, category: activeCategory, frame: areaFrame))
         pins = MapPin.group(shown)
         pinLayout = MapPinClusters.layout(pins, frame: visibleFrame)
         refreshOfficialPins()
     }
+
+    /// 撮影地と観光スポットの名前に当てる語。欄の語が種類の名前なら空（種類として効かせる・`typedCategory`）
+    var textQuery: String { typedCategory == nil ? query : "" }
 
     /// 地図が動いたときの束ね直し。**組み方が変わらなければ知らせない**
     private func refreshPinLayout() {
@@ -243,18 +246,13 @@ final class PhotoMapViewModel: ObservableObject {
 
     /// 「このエリアを検索」中はその枠、そうでなければ見えている枠で数える。
     ///
-    /// 🔴 **カテゴリで絞っている間は撮影スポットのピンを置かない**（Web の `filterMapSpots` と同じ）。
-    /// チップは**写真の分類**（風景・建築…）で、台帳の `category`（神社・温泉街…）とは別の持ち物——
-    /// 対応表を作ると嘘の対応が混ざる。以前は写真のピンだけ絞れ、「風景」を選んでも
-    /// スポットのピンは全部残り、そのカテゴリのスポットに見えていた
+    /// 🔴 **2026-12-11 判断（札 #875 の案4・owner 決定）: 種類で絞っても観光スポットのピンは残す。**
+    /// 種類は写真の分類（風景・建築…）なので、絞るのは写真のピンだけ。前（2026-10-08〜）はピンごと隠し、
+    /// 「「風景」で絞っている間は、観光スポットを出しません」の帯をもう1段積んでいた。
+    /// 欄に種類の名前を打った回（`typedCategory`）も、語を名前に当てずにピンを残す（`textQuery`）
     private func refreshOfficialPins() {
-        // 2026-11-16 判断（使い勝手の見直し A9）: カテゴリが無ければ出ていたピンがあるかも数える（1行で知らせる・
-        // `categoryHidesSpotsHere`）。数えるのは今までカテゴリ無しで毎回していたのと同じ計算
-        let unfiltered = OfficialPins.visible(officialSpots, frame: areaFrame ?? visibleFrame,
-                                              query: query, aliases: spotAliases)
-        let next = category != nil ? [] : unfiltered
-        let hides = Self.categoryHidesSpots(category: category, wouldShow: unfiltered.count)
-        if hides != categoryHidesSpotsHere { categoryHidesSpotsHere = hides }
+        let next = OfficialPins.visible(officialSpots, frame: areaFrame ?? visibleFrame,
+                                        query: textQuery, aliases: spotAliases)
         requestPinDetails(next)
         guard OfficialPins.changed(officialPins, next) else { return }
         officialPins = next
@@ -334,19 +332,24 @@ final class PhotoMapViewModel: ObservableObject {
     }
 
     /// チップに出すカテゴリ。**座標のある写真だけ**から数える——座標の無い
-    /// 写真しか持たないカテゴリのチップは、押しても地図が空になる
-    var categories: [String] {
-        CategoryChoices.present(in: photos.filter { $0.coords != nil })
+    /// 写真しか持たないカテゴリのチップは、押しても地図が空になる。
+    /// 写真が入れ替わったとき（読み込み・ブロック）だけ数え直す（描くたびに全件を見ない）
+    @Published private(set) var categories: [String] = []
+
+    private func recountCategories() {
+        let next = CategoryChoices.present(in: photos.filter { $0.coords != nil })
+        if next != categories { categories = next }
     }
 
     /// 何かで絞っているか（空のときの言葉を「無い」と「見つからない」で分ける）
     var isFiltering: Bool {
-        !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || category != nil || areaFrame != nil
+        !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || activeCategory != nil || areaFrame != nil
     }
 
     /// ブロック／通報の直後に、読み込み済みのピンから落とす（通信しない）
     func drop(hiddenBy hidden: ModerationStore) {
         photos = hidden.visible(photos)
+        recountCategories()
         refresh()
     }
 
@@ -394,6 +397,7 @@ final class PhotoMapViewModel: ObservableObject {
         case .success(let fetched):
             photos = fetched
             loadFailed = false
+            recountCategories()
         case .failure:
             // **取れなかったのを「写真が無い」と言わない**。手元のぶんは残す
             loadFailed = true
@@ -405,6 +409,8 @@ final class PhotoMapViewModel: ObservableObject {
 
     /// チップ。**押し直すと外れる**（`CategoryChoices.toggle` と同じ約束）
     func select(category choice: String?) {
+        // 欄に種類の名前を打っている間にチップを押したら、欄の語は下ろす（どちらが効いているかを割らない）
+        if typedCategory != nil { query = "" }
         guard let choice else {
             category = nil
             refresh()
@@ -486,7 +492,7 @@ final class PhotoMapViewModel: ObservableObject {
     /// 分けて覚えるのは、地図を動かすたびに入れ替わる `officialPins` で写真の枠まで捨てないため
     var frame: MapFraming.Frame? {
         if let photos = photoFrame { return photos }
-        guard !MapSearch.fold(query).isEmpty else { return nil }
+        guard !MapSearch.fold(textQuery).isEmpty else { return nil }
         return spotFrame
     }
 

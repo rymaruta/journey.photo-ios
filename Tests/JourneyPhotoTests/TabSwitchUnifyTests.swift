@@ -42,7 +42,6 @@ final class TabSwitchUnifyTests: XCTestCase {
         ]
         // 札だけ（中身は横にめくらない——地図を横に動かす・フィルムの列とつまみを横に動かす）
         let barOnly: [(String, String)] = [
-            ("Features/Map/PhotoMapView.swift", "ProfileTabBar(tabs: PhotoMapViewModel.Mode.allCases, selection: $model.mode, movesContent: false)"),
             ("Features/Upload/PhotoEditView.swift", "ProfileTabBar(tabs: PhotoEditScreen.Tab.allCases, selection: $screen.tab, movesContent: false)"),
         ]
         for (path, call) in paged + barOnly {
@@ -69,7 +68,6 @@ final class TabSwitchUnifyTests: XCTestCase {
     /// 区分の目印（UI テスト・画面写真の道しるべ）は今までの名前のまま
     func testIdentifiersSurvive() {
         XCTAssertEqual(ProfileTab.posts.tabIdentifier, "profile.tab.posts")
-        XCTAssertEqual(PhotoMapViewModel.Mode.spots.tabIdentifier, "map.mode.spots")
         XCTAssertEqual(InspiredBy.Shelf.wishlist.tabIdentifier, "inspiredPicker.shelf.wishlist")
         XCTAssertEqual(PhotoEditScreen.Tab.adjust.tabTitle, L("調整", "Adjust"))
         XCTAssertEqual(FollowListView.Kind.followers.tabTitle, FollowListView.Kind.followers.title)

@@ -3,7 +3,11 @@ import MapKit
 
 /// 撮影地の地図（モック3）。
 ///
-///     検索窓 → カテゴリのチップ → 地図 / リスト → 地図（またはリスト）
+///     地図（画面いっぱい）の上に: 検索の欄と種類の丸 → 右の操作の列 → 下の「リストで見る」
+///
+/// **2026-12-11 判断（札 #875 の案4・owner 決定）**: 上に3段積んでいた検索の欄、種類のチップ、地図 / スポット / リストの札を
+/// 地図の上に浮かせ、地図を約 530pt から約 770pt に広げた。一覧は「リストで見る」のシート（観光スポット / 県ごと）にまとめた。
+/// 種類は右上の丸から選ぶか、欄に種類の名前（「建築」など）を打つ（`PhotoMapViewModel.typedCategory`）。
 ///
 /// **座標は約1km に丸めてある**ので、点が重なる。ピンを重ねて置くと
 /// 数が分からなくなるため、同じ座標の写真はまとめて1つの印にする。
@@ -125,31 +129,23 @@ struct PhotoMapView: View {
     /// 前の1回押しの合図が届いた時刻（UI テストのときだけ・2回の押しの間を ms で出す・run 1454 の調べ）
     @State private var lastSingleProbeAt: Date?
     @State private var singleGapMs = -1
+    /// 「リストで見る」のシート（観光スポット / 県ごと）を出しているか
+    @State private var showList = false
+    /// 種類のチップの段を開いているか（右上の丸で開け閉め・選んだら閉じる）
+    @State private var showsCategories = false
 
     var body: some View {
         // UI テストのときだけ: body の評価を数える（`PerfTimeline`・札 #594 の下調べ。無効なら何もしない）
         let _ = PerfTimeline.shared.count("body.map")
         let _ = PerfChangeLog.note(Self.self)   // なぜ評価し直したか（UI テストのときだけ・札 #594 の下調べ）
-        VStack(spacing: 0) {
-            searchField
-            // カテゴリは写真の分類。「スポット」の札では効かないので出さない
-            if model.mode != .spots {
-                categoryChips
-            }
-            modePicker
-            // 2026-11-16 判断（使い勝手の見直し A9）: 種類のチップで観光スポットのピンを隠しているときは1行で知らせる
-            if model.mode == .map, model.categoryHidesSpotsHere {
-                categoryHidesSpotsNote
-            }
-            switch model.mode {
-            case .map: mapArea
-            case .spots: spotsArea
-            case .list: listArea
-            }
+        GeometryReader { geo in
+            mapArea(topInset: geo.safeAreaInsets.top)
         }
         .webScreen()
         .navigationTitle(Labels.Navigation.mapTab)  // 見た目はロゴ（AppHeaderItems）。この字は次の画面の「戻る」と読み上げに使う
         .navigationBarTitleDisplayMode(.inline)
+        // 地図を上端まで敷く（バーの地を透かす・`TopBarScrim`）
+        .toolbarBackground(.hidden, for: .navigationBar)
         .toolbar { AppHeaderItems(unread: unread, onOpenNotifications: onOpenNotifications, messagesUnread: messagesUnread) }
         .task {
             PerfRecorder.shared.event("map.task>")   // 起動直後の停止の切り分け（UI テストのときだけ・2026-11-07）
@@ -238,17 +234,9 @@ struct PhotoMapView: View {
         .onChange(of: model.typedQuery) { _, typed in
             if typed.isEmpty { queryFraming.cleared() }
         }
-        .onChange(of: model.category) { _, _ in
+        .onChange(of: model.activeCategory) { _, _ in
             guard model.areaFrame == nil else { return }
             frame(model.frame)
-        }
-        // リストへ切り替えたら地点の札は下げる（地図に戻ると選択の印が
-        // 消えているので、札だけ残ると何を指しているか分からない）
-        .onChange(of: model.mode) { _, _ in
-            chosenPlace = nil
-            // 札を下げたのと同じ。検索の途中で「スポット」「リスト」へ移ったのに、
-            // 後から地図アプリが開いていた
-            directionsTask?.cancel()
         }
         // 索引を読み直してピンの中身（写真・出典・下書き）が変わったら、開いている札も
         // 新しい中身に差し替える（札だけ古い写真と出典のまま残らないように）
@@ -293,7 +281,7 @@ struct PhotoMapView: View {
         // ボタンを押した回と同じく `locationNote` が言葉にする
         .onChange(of: tabRouter.mapLocateRequests) { _, _ in
             switch MapTabReselect.action(onScreen: isOnScreen,
-                                         isMapMode: model.mode == .map,
+                                         isMapMode: !showList,
                                          followsLocation: camera.followsUserLocation,
                                          followsHeading: camera.followsUserHeading) {
             case .ignore:
@@ -343,6 +331,11 @@ struct PhotoMapView: View {
                 }
             }
         }
+        // 「リストで見る」（案4）。下から半分の高さで出し、上へ引くと全体。地図は後ろに見えたまま。
+        // 中の詳細でブロックした回は、閉じたときに落とす（一覧のシートと同じ）
+        .sheet(isPresented: $showList, onDismiss: { if needsDrop { dropHidden() } }) {
+            listSheet
+        }
     }
 
     // MARK: - 絞る口
@@ -354,7 +347,8 @@ struct PhotoMapView: View {
         model.clearArea()
         model.select(category: nil)
         model.query = query
-        model.mode = .map
+        // 語の当たりを地図で見せる（一覧のシートは下ろす）
+        showList = false
         // 空の語（タグ・語なしで探した回）は前の語を消すだけ（前の語の寄せ待ちも下ろす）
         queryFraming.received(query: query)
         guard !query.isEmpty else { return }
@@ -373,23 +367,23 @@ struct PhotoMapView: View {
         frame(queryFrame)
     }
 
-    /// **撮影地の文字列とスポットの名前だけ**で絞る（通信しない）。
-    /// 「都市」で当たるのは撮影地にその語が入っているときだけなので、
-    /// プレースホルダにもそう書く
+    /// **撮影地の文字列とスポットの名前だけ**で絞る（通信しない）。種類の名前（「建築」など）を打てば種類で絞る
+    /// （`PhotoMapViewModel.typedCategory`）。
     ///
-    /// **v2（2026-10-14・板 MapList）**: 高さ 44 の丸・地は surface-2（#161617）に白 8% の縁・
-    /// 虫めがねは text-3。欄は地図の上ではなく黒地の上に載るので、板の「リスト」の形を使う
+    /// **2026-12-11 判断（札 #875 の案4）**: 地図の上に浮かせたガラスの丸（高さ 44・左 12・右は種類の丸の分 64）。
+    /// 地図の上なので字と印は白（真鍮はガラスの上に置かない）。チップで種類を選んでいる間は、欄の右に白の「建築 ×」
     private var searchField: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: JPSpace.xs) {
             Image(systemName: "magnifyingglass")
-                .foregroundStyle(WebTheme.text3)
-            JPTextField(L("撮影地、観光スポット名で絞る", "Filter by place or photo spot"),
+                .foregroundStyle(WebTheme.muted2)
+                .accessibilityHidden(true)
+            JPTextField(L("場所や観光スポットを探す", "Search places and spots"),
                       text: $model.typedQuery)
                 .textFieldStyle(.plain)
                 .accessibilityIdentifier("map.search")
                 .foregroundStyle(WebTheme.foreground)
-                // 打っている間は間引いて絞る（`typedQuery`）。確定はその場で
-                .onSubmit { model.commitTypedQuery() }
+                // 打っている間は間引いて絞る（`typedQuery`）。確定はその場で（種類の名前ならチップへ移す）
+                .onSubmit { model.submitQuery() }
             if !model.typedQuery.isEmpty {
                 Button {
                     model.query = ""
@@ -401,52 +395,114 @@ struct PhotoMapView: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel(L("消す", "Clear"))
             }
+            if let category = model.category {
+                chosenCategoryChip(category)
+            }
         }
-        .padding(.horizontal, JPSpace.m)
+        .padding(.leading, JPSpace.m)
+        .padding(.trailing, model.category == nil ? JPSpace.xs : JPSpace.xxs)
         .frame(height: Self.searchFieldHeight)
-        .background(WebTheme.sheet, in: Capsule())
-        .overlay(Capsule().strokeBorder(WebTheme.hairline, lineWidth: JPStroke.hairline))
-        .padding(.horizontal, JPSpace.s)
-        .padding(.top, JPSpace.xs)
+        .jpGlass(in: Capsule())
     }
 
-    /// 検索欄の高さ（板 v2 の 44・押せるものの最小と同じ）。v1 は 52
+    /// 欄の中の「建築 ×」（案4の模型: 高さ 30・左右 10・白の地に墨の字）。押すと種類の絞り込みを外す（当たりは欄の高さ 44）
+    private func chosenCategoryChip(_ category: String) -> some View {
+        let name = Labels.Category.name(category)
+        return Button {
+            model.select(category: nil)
+        } label: {
+            HStack(spacing: JPSpace.xxs) {
+                Text(name)
+                    .font(.footnote.weight(.semibold))
+                    .lineLimit(1)
+                Image(systemName: "xmark")
+                    .font(.caption2.weight(.bold))
+                    .accessibilityHidden(true)
+            }
+            .foregroundStyle(WebTheme.accentText)
+            .padding(.horizontal, 10)
+            .frame(height: Self.chosenChipHeight)
+            .background(WebTheme.accentBackground, in: Capsule())
+            .frame(minHeight: WebTheme.minTapTarget)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(L("「\(name)」の絞り込みを外す", "Clear “\(name)” filter"))
+        .accessibilityIdentifier("map.category.clear")
+    }
+
+    /// 欄の高さ（押せるものの最小と同じ 44）と、欄の中の「建築 ×」の高さ（案4の模型の 30）
     nonisolated static let searchFieldHeight: CGFloat = WebTheme.minTapTarget
+    nonisolated static let chosenChipHeight: CGFloat = 30
+
+    /// 種類の丸（欄の右・44 のガラスの丸）。押すとチップの段を開け閉めする。種類で絞っている間は右上に白の点
+    /// （地図の上なので白。色だけで言わない——欄の「建築 ×」と読み上げの値でも言う）
+    private var filterButton: some View {
+        Button {
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { showsCategories.toggle() }
+        } label: {
+            Image(systemName: "line.3.horizontal.decrease")
+                .font(.system(size: WebTheme.toolbarIconSize, weight: .regular))
+                .foregroundStyle(WebTheme.foreground)
+                .frame(width: WebTheme.minTapTarget, height: WebTheme.minTapTarget)
+                .overlay(alignment: .topTrailing) {
+                    if model.activeCategory != nil {
+                        Circle()
+                            .fill(WebTheme.foreground)
+                            .frame(width: Self.filterDotSize, height: Self.filterDotSize)
+                            .padding(JPSpace.xs)
+                            .accessibilityHidden(true)
+                    }
+                }
+                .jpGlass(in: Circle())
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(L("種類で絞る", "Filter by category"))
+        .accessibilityValue(model.activeCategory.map { Labels.Category.name($0) } ?? Labels.Category.all)
+        .accessibilityAddTraits(showsCategories ? .isSelected : [])
+        .accessibilityIdentifier("map.filter")
+    }
+
+    /// 種類の丸の点（板の未読の点と同じ 8）
+    nonisolated static let filterDotSize: CGFloat = 8
 
     /// カテゴリ。**「すべて」を先頭に置く**（戻れない絞り込みを作らない）。
-    /// 出すのは座標のある写真に実際にある種類だけ
+    /// 出すのは座標のある写真に実際にある種類だけ。選んだら段を閉じる（地図を広く見せる・欄に「建築 ×」が出る）
     private var categoryChips: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                chip(Labels.Category.all, selected: model.category == nil) {
+            HStack(spacing: JPSpace.xs) {
+                chip(Labels.Category.all, selected: model.activeCategory == nil) {
                     model.select(category: nil)
                 }
                 ForEach(model.categories, id: \.self) { category in
                     chip(Labels.Category.name(category),
                          symbol: CategoryChoices.symbol(category),
-                         selected: model.category.map {
+                         selected: model.activeCategory.map {
                              CategoryChoices.isChosen(current: $0, choice: category)
                          } ?? false) {
                         model.select(category: category)
                     }
                 }
             }
-            .padding(.horizontal, JPSpace.m)
-            // 札の押せる余白（上下 5）の分だけ詰め、札の上下の見た目の間は 8（板 MapList の gap 8）
-            .padding(.vertical, JPSpace.xs - Self.chipTapSlack)
         }
+        .accessibilityIdentifier("map.categories")
     }
 
     /// チップの見た目の高さ（板 v2 MapList の `.chip` 34）と、押せる 44 までの上下の余白（5）
     nonisolated static let chipHeight: CGFloat = 34
     nonisolated static let chipTapSlack: CGFloat = (WebTheme.minTapTarget - chipHeight) / 2
 
-    /// チップ（**v2 の板 MapList の `.chip`**・2026-10-14）: 見た目 34・左右 14・13pt・
-    /// 地は白 7% に白 8% の縁、選んでいるものは白 94% に墨の字・太字＋チェックの印
-    /// （色だけで選んだことを伝えない）。上下 5 の余白まで押せる＝**押せる範囲は 44**
+    /// チップ（**v2 の板 MapList の `.chip`**・2026-10-14）: 見た目 34・左右 14・13pt。
+    /// 2026-12-11（案4）: 地図の上に浮かせたので、選んでいないものはガラス（白 7% の地は地図の上で読めない）。
+    /// 選んでいるものは白 94% に墨の字・太字＋チェックの印（色だけで選んだことを伝えない）。
+    /// 上下 5 の余白まで押せる＝**押せる範囲は 44**。押したら段を閉じる
     private func chip(_ title: String, symbol: String? = nil, selected: Bool,
                       action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+        Button {
+            action()
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { showsCategories = false }
+        } label: {
             HStack(spacing: 6) {
                 // 選んでいる札は先頭にチェック（板）。分類の記号はそのあと
                 if selected {
@@ -462,12 +518,11 @@ struct PhotoMapView: View {
             }
                 .padding(.horizontal, 14)
                 .frame(minHeight: Self.chipHeight)
-                .background(selected ? AnyShapeStyle(WebTheme.accentBackground)
-                                     : AnyShapeStyle(WebTheme.surface),
-                            in: Capsule())
-                .overlay(Capsule().strokeBorder(selected ? Color.clear : WebTheme.hairline,
-                                                lineWidth: JPStroke.hairline))
                 .foregroundStyle(selected ? WebTheme.accentText : WebTheme.text)
+                // 選んだものは白の地をガラスの上に重ねる（縁は消す）
+                .background(selected ? AnyShapeStyle(WebTheme.accentBackground) : AnyShapeStyle(Color.clear),
+                            in: Capsule())
+                .jpGlass(in: Capsule(), border: selected ? 0 : 0.10)
                 .padding(.vertical, Self.chipTapSlack)
                 .frame(minHeight: WebTheme.minTapTarget)
                 .contentShape(Rectangle())
@@ -476,69 +531,93 @@ struct PhotoMapView: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
-    /// 種類のチップで観光スポットを隠している知らせ（2026-11-16 判断 A9・案の模型: 高さ 36・真鍮の淡い地に真鍮の字、
-    /// 右に白の「すべてに戻す」）。黒地の上（地図の上の段）なので真鍮が読める
-    private var categoryHidesSpotsNote: some View {
-        HStack(spacing: JPSpace.xs) {
-            Text(Self.categoryHidesSpotsLine(model.category.map { Labels.Category.name($0) }))
-                .font(JPFont.footnote)
-                .foregroundStyle(WebTheme.accent)
-                .lineLimit(1)
-                .minimumScaleFactor(0.93)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            Button {
-                model.select(category: nil)
-            } label: {
-                Text(L("すべてに戻す", "Show all"))
-                    .font(JPFont.footnote.weight(.semibold))
-                    .foregroundStyle(WebTheme.foreground)
-                    // 見た目は 36 の帯の中、当たりは 44（上下に 4 はみ出す）
-                    .frame(minHeight: WebTheme.minTapTarget)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .padding(.vertical, -(WebTheme.minTapTarget - Self.categoryNoteHeight) / 2)
-            .accessibilityIdentifier("map.categoryHidesSpots.all")
+    /// 「観光スポット / 県ごと」（シートの見出しの行・板の「表示の切替」の繋がった形 `.seg`）。
+    /// 溝は白 7%、選んだ側は surface-8（案4の模型）。押す前に何が変わるかを形で読める
+    private var listModePicker: some View {
+        TravelStorySegment(items: PhotoMapViewModel.ListMode.allCases, selection: model.listMode, label: \.label,
+                           groupLabel: L("一覧の見せ方", "List view"), idPrefix: "map.list",
+                           groove: WebTheme.surface) { mode in
+            model.listMode = mode
         }
-        .padding(.horizontal, JPSpace.m)
-        .frame(height: Self.categoryNoteHeight)
-        .background(WebTheme.accentSoft)
-        .accessibilityIdentifier("map.categoryHidesSpots")
+        .frame(maxWidth: Self.listPickerWidth)
     }
 
-    /// 知らせの帯の高さ（案の模型 A9 の 36）
-    nonisolated static let categoryNoteHeight: CGFloat = 36
+    /// 切り替えの幅（板 MapList の `tablist` の 236）
+    nonisolated static let listPickerWidth: CGFloat = 236
 
-    /// 知らせの字。選んだ種類の名前で言う（名前が無ければ「種類」）。帯は1行なので短く。
-    /// 2026-11-30 判断: 地図の上の段の知らせと、何も出ていないときの帯で同じ文（前は帯だけ
-    /// 「カテゴリで絞っている間はスポットを出しません」だった）。リストの全文（`RegionList.categoryHidesSpotsNote`）は
-    /// 約3行に折れて右の操作列に重なるので、地図には出さない
-    nonisolated static func categoryHidesSpotsLine(_ category: String?) -> String {
-        let name = category ?? L("種類", "category")
-        return L("「\(name)」で絞っている間は、観光スポットを出しません", "Spots are hidden while “\(name)” is selected")
+    /// 「リストで見る」のシートの中身。地図と同じ絞り込み（欄・種類）で並べる
+    private var listSheet: some View {
+        NavigationStack {
+            VStack(spacing: 0) {
+                switch model.listMode {
+                case .spots: spotsArea
+                case .regions: listArea
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .jpSheetHeader(closeIdentifier: "map.list.close", background: WebTheme.sheet) {
+                listModePicker
+            } trailing: {
+                EmptyView()
+            }
+        }
+        .jpSheetDetents([.medium, .large])
+        .presentationBackground(WebTheme.sheet)
+        .presentationCornerRadius(JPRadius.xl)
+        .presentationDragIndicator(.visible)
     }
 
-    /// 「地図 / スポット / リスト」。地図は `shown` から、スポットは撮影スポットの台帳から、
-    /// リストは両方を都道府県ごとにまとめて描く（`RegionList`）。
-    ///
-    /// **2026-10-31 判断（#426・owner「同じような機能のある画面に水平展開」）: マイページ・ホームと同じ下線の札**
-    /// （`ProfileTabBar`——選んだ札は真鍮の字と下線、下線はばねで滑る、当たりは札の間の半分まで広げる）。
-    /// 以前は角 14 の帯（白 7%）に白 16% の面の札（板 Map / MapList の `tablist`・v2 2026-10-14）で、
-    /// 同じ「見せ方の切り替え」がホーム・マイページと別の形だった。黒地の上（検索欄の下・地図の上の段）なので真鍮が読める。
-    /// **中身は横にめくらない**——地図は横に動かして見るので、払いで札を替えると地図を動かしたいのか分からない
-    /// （人のページの地図の札と同じ判断・`ProfileTabPager.swipeBlocked`）。リスト・スポットだけめくれると、
-    /// 同じ札で効く所と効かない所が割れるので、この画面は札を押して替える
-    private var modePicker: some View {
-        ProfileTabBar(tabs: PhotoMapViewModel.Mode.allCases, selection: $model.mode, movesContent: false)
-            // **「スポット」のときだけ上を空ける**（owner の「枠同士が近すぎる」・2026-09-28）。
-            // 地図・リストはカテゴリのチップの下の余白がそのまま間になるが、
-            // スポットはチップを出さないので検索欄に隙間なしで付いていた
-            .padding(.top, model.mode == .spots ? JPSpace.s : 0)
+    /// 「リストで見る」（地図の下の真ん中・ガラスの丸に白の字）。札が出ている間は札に場所を譲る
+    private var listButton: some View {
+        Button {
+            showList = true
+        } label: {
+            HStack(spacing: JPSpace.xs) {
+                Image(systemName: "list.bullet")
+                    .font(.footnote.weight(.semibold))
+                    .accessibilityHidden(true)
+                Text(L("リストで見る", "View as list"))
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+            }
+            .foregroundStyle(WebTheme.foreground)
+            .padding(.horizontal, 18)
+            .frame(minHeight: WebTheme.minTapTarget)
+            .jpGlass(in: Capsule())
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("map.listButton")
+    }
+
+    /// 地図の上の段（欄と種類の丸 → チップの段 → 状態の帯）。左右 12・バーの下 8（案4の模型）
+    private var topControls: some View {
+        VStack(spacing: JPSpace.xs) {
+            HStack(spacing: JPSpace.xs) {
+                searchField
+                filterButton
+            }
+            if showsCategories {
+                categoryChips
+                    .transition(.opacity)
+            }
+            statusLine
+                .frame(maxWidth: .infinity)
+        }
+        .padding(.horizontal, JPSpace.s)
+        .padding(.top, JPSpace.xs)
+    }
+
+    /// 右の操作の列の上端（欄の下 12。チップの段を開いている間はその下）
+    private var controlsTop: CGFloat {
+        JPSpace.xs + Self.searchFieldHeight + JPSpace.s
+            + (showsCategories ? WebTheme.minTapTarget + JPSpace.xs : 0)
     }
 
     // MARK: - 地図
 
-    private var mapArea: some View {
+    /// - Parameter topInset: 時計とバーの高さ（その裏に黒のぼかしを敷く・`TopBarScrim`）
+    private func mapArea(topInset: CGFloat) -> some View {
         // 2026-11-16 判断（使い勝手の見直し A7）: 地図の空いている所を押したら札を閉じる（札の × をやめた・`MapCardDismiss`）。
         // **同時の合図**にして、地図を動かす指・地点を選ぶ指・ピンのボタンは今までどおり効かせる
         // 2回たたいて寄せる操作では閉じない: 1回目では閉じる予約だけをして、2回目が来たら取り消す（`MapCardDismiss.Pending`）
@@ -560,13 +639,18 @@ struct PhotoMapView: View {
                 )
         }
         .coordinateSpace(.named(Self.mapSpace))
+        // 地図は画面の上端まで（案4: 約 530pt → 約 770pt）。上の段と操作はバーの下に置く（重ねた物は安全な範囲に収まる）
+        .ignoresSafeArea(edges: .top)
         // 方位磁針・現在地・拡大縮小を**1本の列にまとめる**（`mapControls`）
         .mapScope(mapScope)
         // 2026-11-12 判断（第2章）: 読み込み中は**ピンの形の灰**（今は何も出ず、ピンが無いだけの地図だった）
         .overlay {
             if !model.loaded { MapPinSkeleton() }
         }
-        .overlay(alignment: .top) { statusLine }
+        // 時計とバーの裏に黒のぼかし（地図を上端まで敷いたので、ロゴと見出しの帯を読めるように・マイページと同じ）。
+        // 欄より先に重ねる（欄の上には掛けない）
+        .overlay(alignment: .top) { TopBarScrim(topInset: topInset) }
+        .overlay(alignment: .top) { topControls }
         // UI テストのときだけ（電波なしの絵・`PreviewSession.forcesOffline`・Debug のみ）: いま出している帯・札の種類を
         // 見えない要素 `map.stateProbe` に出す（2026-11-12・run 1117 で帯が出なかった訳を記録で調べる）
         .overlay(alignment: .topLeading) {
@@ -593,8 +677,8 @@ struct PhotoMapView: View {
         }
         .overlay(alignment: .topTrailing) {
             mapControls
-                .padding(.trailing, 16)
-                .padding(.top, 56)
+                .padding(.trailing, JPSpace.s)
+                .padding(.top, controlsTop)
         }
         // **下の帯にまとめる**（モック3）。上に置いていた「このエリアを検索」は
         // 左上のピンと重なっていた（実機の絵・run 45）。札が出ているときは
@@ -608,15 +692,17 @@ struct PhotoMapView: View {
                     wishlistLink
                         .padding(.horizontal, 16)
                 }
-                HStack(alignment: .bottom) {
-                    areaControl
-                    Spacer(minLength: 8)
-                    // 近くの写真への入口。**現在地が取れた回だけ**出す
-                    if here != nil {
-                        nearbyButton
+                if showsAreaRow {
+                    HStack(alignment: .bottom) {
+                        areaControl
+                        Spacer(minLength: 8)
+                        // 近くの写真への入口。**現在地が取れた回だけ**出す
+                        if here != nil {
+                            nearbyButton
+                        }
                     }
+                    .padding(.horizontal, 16)
                 }
-                .padding(.horizontal, 16)
 
                 // **消えたピンの札は出さない。** 絞り込みを変えるとピンは
                 // 入れ替わるが、札は値の写しなので残ってしまう。
@@ -636,6 +722,10 @@ struct PhotoMapView: View {
                 } else if let chosenPlace {
                     placeCard(chosenPlace)
                         .padding(.horizontal, 16)
+                } else {
+                    // 一覧はシートへ（案4）。札が出ている間は札に場所を譲る
+                    listButton
+                        .frame(maxWidth: .infinity)
                 }
             }
             // **地図の出どころの表示を覆わない。** Apple の地図は左下に
@@ -658,6 +748,12 @@ struct PhotoMapView: View {
                 selectedOfficial = nil
             }
         }
+    }
+
+    /// 範囲の札・近くの写真の段を出すか（どちらも無い回に空の段で余白を作らない）
+    private var showsAreaRow: Bool {
+        model.areaFrame != nil || here != nil
+            || MapAreaButton.shows(areaApplied: false, movedByUser: movedSinceAreaSearch)
     }
 
     /// 地図を押した所の座標を測る名前（`MapCardDismiss`）
@@ -889,7 +985,7 @@ struct PhotoMapView: View {
         // 字と「もう一度試す」だけの丸い札は、何が起きたかが印で分からなかった。現在地の様子は今までどおりの札
         let choice = Self.stateBand(offline: connectivity.isOffline, loaded: model.loaded, empty: emptyKind,
                                     areaOnly: model.areaFrame != nil && MapSearch.fold(model.query).isEmpty
-                                        && model.category == nil,
+                                        && model.activeCategory == nil,
                                     hasLocationNote: locationNote != nil, photosFailed: loadFailedNote != nil)
         if choice == .offlineNothing {
             // 電波が無く、前に見たピンも無い（「前に見たピンだけ」と言わない・確かめ役の指摘）
@@ -969,8 +1065,8 @@ struct PhotoMapView: View {
                 .contentShape(Capsule())
             }
             .buttonStyle(.plain)
-            // 右上の操作列（上から 56pt）と縦に重ならないよう、上は 8pt（下端 52pt）
-            .padding(.top, 8)
+            // 右の操作列と同じ高さに並ぶ。字が短いので真ん中に置いても列（右 12・幅 44）には届かない
+            .padding(.top, JPSpace.xxs)
             .accessibilityIdentifier("map.showAll")
         }
     }
@@ -982,10 +1078,8 @@ struct PhotoMapView: View {
         guard model.hasNothingToShow else { return nil }
         // 地図は画面に戻るたびに読み直す（`.task`）ので、案内はそれを言う
         switch Self.emptyBanner(loadFailed: model.loadFailed, photosEmpty: model.photos.isEmpty,
-                                filtering: model.isFiltering,
-                                categoryHidesSpots: model.categoryHidesMatchingSpots && !model.categoryHidesSpotsHere) {
+                                filtering: model.isFiltering) {
         case .failed: return Self.loadFailedText
-        case .categoryHidesSpots: return Self.categoryHidesSpotsLine(model.category.map { Labels.Category.name($0) })
         case .noResults: return L("見つかりませんでした", "No results")
         case .noPlaces: return L("撮影地の分かる写真がありません", "No photos with a place yet")
         }
@@ -995,8 +1089,7 @@ struct PhotoMapView: View {
     private var emptyKind: EmptyBanner? {
         guard model.hasNothingToShow else { return nil }
         return Self.emptyBanner(loadFailed: model.loadFailed, photosEmpty: model.photos.isEmpty,
-                                filtering: model.isFiltering,
-                                categoryHidesSpots: model.categoryHidesMatchingSpots && !model.categoryHidesSpotsHere)
+                                filtering: model.isFiltering)
     }
 
     /// 地図の上に出す帯（2026-11-12・第2章と確かめ役の指摘）
@@ -1007,7 +1100,7 @@ struct PhotoMapView: View {
         case failed
         /// 範囲だけで絞って空だった（「写真全体を見る」）
         case areaEmpty
-        /// 見つからない・撮影地の分かる写真が無い・カテゴリがスポットを隠している（字は `emptyMessage`）
+        /// 見つからない・撮影地の分かる写真が無い（字は `emptyMessage`）
         case empty
         /// 現在地の様子（今までどおりの丸い札）
         case location
@@ -1029,7 +1122,7 @@ struct PhotoMapView: View {
             switch empty {
             case .failed: return offline ? .offlineNothing : .failed
             case .noResults: return areaOnly ? .areaEmpty : .empty
-            case .categoryHidesSpots, .noPlaces: return .empty
+            case .noPlaces: return .empty
             }
         }
         if offline && loaded { return hasLocationNote ? .offlinePinsAndLocation : .offlinePins }
@@ -1042,21 +1135,15 @@ struct PhotoMapView: View {
     enum EmptyBanner: Equatable {
         /// 写真を読めなかった（「もう一度試す」を添える）
         case failed
-        /// カテゴリで絞っているせいで、語に当たる撮影スポットを隠している（`categoryHidesSpotsLine`）
-        case categoryHidesSpots
         /// 絞り込んで当たらなかった
         case noResults
         /// 読めたが撮影地の分かる写真が無い
         case noPlaces
     }
 
-    /// 🔴 2026-10-09: カテゴリを選んだままスポットの名前を打つと、帯は理由なしの
-    /// 「見つかりませんでした」だった（リストは `categoryHidesSpotsNote` で理由を言う・#181）。
-    /// 語に当たるスポットをカテゴリが隠している回は、理由を短く言う（`categoryHidesSpotsLine`）
-    nonisolated static func emptyBanner(loadFailed: Bool, photosEmpty: Bool, filtering: Bool,
-                                        categoryHidesSpots: Bool) -> EmptyBanner {
+    /// 2026-12-11（札 #875 の案4）: 種類で絞っても観光スポットのピンは残すので、「種類がスポットを隠している」の言い分けは無くした
+    nonisolated static func emptyBanner(loadFailed: Bool, photosEmpty: Bool, filtering: Bool) -> EmptyBanner {
         if loadFailed && photosEmpty { return .failed }
-        if categoryHidesSpots { return .categoryHidesSpots }
         return filtering ? .noResults : .noPlaces
     }
 
@@ -1094,7 +1181,7 @@ struct PhotoMapView: View {
     private var stateProbeValue: String {
         let choice = Self.stateBand(offline: connectivity.isOffline, loaded: model.loaded, empty: emptyKind,
                                     areaOnly: model.areaFrame != nil && MapSearch.fold(model.query).isEmpty
-                                        && model.category == nil,
+                                        && model.activeCategory == nil,
                                     hasLocationNote: locationNote != nil, photosFailed: loadFailedNote != nil)
         return "choice=\(choice) offline=\(connectivity.isOffline) loaded=\(model.loaded) "
             + "empty=\(emptyKind.map { "\($0)" } ?? "nil") location=\(location.state) "
@@ -1102,13 +1189,12 @@ struct PhotoMapView: View {
             + "pinCount=\(model.pins.count) spotPinCount=\(model.officialPins.count) loadFailed=\(model.loadFailed)"
     }
 
-    /// 地図の上のガラスの帯（第2章）。左 12・上 12。**右は操作列（右 16・幅 44・上から 56）の分を空ける**
-    /// ——帯は 56 より下まで伸びるので、横いっぱいにすると現在地・拡大の操作に重なる
+    /// 地図の上のガラスの帯（第2章）。欄の下 12・左は欄にそろえる。**右は操作列（幅 44・間 8）の分を空ける**
+    /// ——帯は操作列と同じ高さに並ぶので、横いっぱいにすると現在地・拡大の操作に重なる（案4の模型: 右 64）
     private func mapBand(_ band: JPStateBand) -> some View {
         band
-            .padding(.leading, JPSpace.s)
-            .padding(.trailing, JPSpace.m + WebTheme.minTapTarget + JPSpace.xs)
-            .padding(.top, JPSpace.s)
+            .padding(.trailing, WebTheme.minTapTarget + JPSpace.xs)
+            .padding(.top, JPSpace.xxs)
             .accessibilityIdentifier("map.stateBand")
     }
 
@@ -1136,7 +1222,7 @@ struct PhotoMapView: View {
         .padding(.vertical, retry ? 0 : 8)
         // 地図の上の札はガラス（v2 の板 Map・`jpGlass`）
         .jpGlass(in: Capsule())
-        .padding(.top, 12)
+        .padding(.top, JPSpace.xxs)
     }
 
     /// リスト・札の中の「読めなかった」と「もう一度試す」
@@ -1288,7 +1374,7 @@ struct PhotoMapView: View {
 
     /// 地図の下の「行きたい場所」の口を出すか: 地図を見ていて、行きたい場所があり、札が出ていないとき
     private var showsWishlistLink: Bool {
-        MapWishlistLink.shows(wishCount: wishlist.spotIds.count, mode: model.mode,
+        MapWishlistLink.shows(wishCount: wishlist.spotIds.count,
                               cardShown: selected != nil || selectedOfficial != nil || chosenPlace != nil)
     }
 
@@ -1703,7 +1789,7 @@ struct PhotoMapView: View {
             let item = await SpotDirections.item(name: pin.name, coords: pin.coords)
             // 🔴 **札がいま見えているかまで見る。** 引いてピンが消えた（`selectedOfficial` は
             // 残る）・「スポット」「リスト」へ移った回にも、地図アプリが開いていた
-            guard !Task.isCancelled, isOnScreen, model.mode == .map,
+            guard !Task.isCancelled, isOnScreen, !showList,
                   selectedOfficial?.spotId == pin.spotId,
                   model.showsCard(official: selectedOfficial, onScreen: isOnScreen) else { return }
             item.openInMaps(launchOptions: [
@@ -1919,9 +2005,10 @@ struct PhotoMapView: View {
     private var spotsArea: some View {
         let center = here ?? model.visibleFrame.map { Photo.Coords(lat: $0.latitude, lng: $0.longitude) }
         // 上の欄（「撮影地・スポット名で絞る」）で打った語は、地図のピンと同じく名前で当てる
-        let spots = MapSearch.fold(model.query).isEmpty
+        // 種類の名前を打った回は名前に当てない（`textQuery`・地図のピンと同じ）
+        let spots = MapSearch.fold(model.textQuery).isEmpty
             ? model.officialSpots
-            : OfficialSpotIndex.matches(model.officialSpots, query: model.query, aliases: model.spotAliases)
+            : OfficialSpotIndex.matches(model.officialSpots, query: model.textQuery, aliases: model.spotAliases)
         let rows = OfficialSpotList.rows(spots, photos: model.photos, from: center, links: model.photoLinks)
         // 丸写真の詳細を読む行（分けた置き場の索引だけの行のうち、頭から今の絞り込みでの深さまで）。
         // 詳細の和が小さいうちはどれも重ね済みで空——通信しない（`SpotDetailNeeds`・2026-10-08）
@@ -1947,7 +2034,7 @@ struct PhotoMapView: View {
                     ErrorBanner(title: L("観光スポットを読み込めませんでした", "Couldn't load photo spots"),
                                 message: ErrorBanner.defaultMessage, isBusy: model.isLoading) { retryLoad() }
                 } else if rows.isEmpty {
-                    EmptyState(icon: "mappin", message: MapSearch.fold(model.query).isEmpty
+                    EmptyState(icon: "mappin", message: MapSearch.fold(model.textQuery).isEmpty
                                ? L("公開中の観光スポットはまだありません", "No photo spots yet")
                                : L("見つかりませんでした", "No results"))
                 } else {
@@ -2018,12 +2105,12 @@ struct PhotoMapView: View {
     ///
     /// 絞り込みは上の欄とカテゴリだけ効かせる。**地図の見えている範囲では切らない**
     /// （全国を県で並べる札なので）。座標の無い写真も「県・国に分けられない写真」に入る。
-    /// カテゴリで絞っている間は撮影スポットの行を出さず、理由を上に1行で言う（`categoryNote`）
+    /// 種類は写真だけに効く（観光スポットの行は残す・地図のピンと同じ・2026-12-11 案4）
     @ViewBuilder
     private var listArea: some View {
         let center = here ?? model.visibleFrame.map { Photo.Coords(lat: $0.latitude, lng: $0.longitude) }
         let sections = RegionList.sections(photos: model.photos, spots: model.officialSpots,
-                                           query: model.query, category: model.category,
+                                           query: model.textQuery, category: model.activeCategory,
                                            aliases: model.spotAliases, links: model.photoLinks, from: center)
         let currentId = sections.first(where: \.isCurrent)?.id
         // 開いている県の撮影スポットの行を並ぶ順につないだもの。丸写真の詳細は頭から `regionListDepth` 行だけ読む
@@ -2031,7 +2118,7 @@ struct PhotoMapView: View {
         let openRows = SpotDetailNeeds.mapRegionRows(sections, isOpen: isOpen)
         let detailNeeds = SpotDetailNeeds.listed(
             openRows, through: regionListDepth.depth(query: model.query, category: model.category))
-        let filtering = !MapSearch.fold(model.query).isEmpty || model.category != nil
+        let filtering = !MapSearch.fold(model.textQuery).isEmpty || model.activeCategory != nil
         // **撮影スポットの台帳が届くまでは並べない。** 届く前は県を当てる手がかりが無く、
         // 座標だけの写真が「県・国に分けられない」段に入る。そこから詳細を開いた後に台帳が届くと、
         // 写真が県へ移って元の行が消え、詳細がその場で閉じる（台帳は控えがあればすぐ届く）
@@ -2043,9 +2130,8 @@ struct PhotoMapView: View {
             Spacer()
         } else if sections.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
-                // 写真の失敗は下の帯が言う（二度言わない）。ここでは台帳の失敗だけ
+                // 写真の失敗は地図の帯が言う（二度言わない）。ここでは台帳の失敗だけ
                 indexNote
-                categoryNote
                 // **失敗と空を分ける**（`listEmpty`）。空に警告の三角と「もう一度試す」を出さない
                 switch Self.listEmpty(loadFailed: model.loadFailed, photosEmpty: model.photos.isEmpty,
                                       filtering: filtering) {
@@ -2092,18 +2178,6 @@ struct PhotoMapView: View {
             loadFailedListNote
         }
         indexNote
-        categoryNote
-    }
-
-    /// カテゴリで絞っている間、撮影スポットの行が無い理由（地図のピンも同じく出さない）。
-    /// 黙ると「このカテゴリには撮影スポットが無い」と読める
-    @ViewBuilder
-    private var categoryNote: some View {
-        if model.category != nil {
-            listNote(RegionList.categoryHidesSpotsNote)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityIdentifier("map.list.categoryNote")
-        }
     }
 
     @ViewBuilder
@@ -2363,8 +2437,8 @@ struct MapPinSkeleton: View {
 
 /// 地図の下の「行きたい場所」の口（2026-11-12・案 第10章）。出す決まりと文（試験で見る）
 enum MapWishlistLink {
-    static func shows(wishCount: Int, mode: PhotoMapViewModel.Mode, cardShown: Bool) -> Bool {
-        wishCount > 0 && mode == .map && !cardShown
+    static func shows(wishCount: Int, cardShown: Bool) -> Bool {
+        wishCount > 0 && !cardShown
     }
 
     static func title(count: Int) -> String {

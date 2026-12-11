@@ -272,7 +272,7 @@ final class ScreenStatesTests: XCTestCase {
         let line = slice(map, from: "private var statusLine: some View", to: "/// 「無い」と「見つからない」を分ける")
         assertInOrder(["let choice = Self.stateBand(offline: connectivity.isOffline",
                        "areaOnly: model.areaFrame != nil && MapSearch.fold(model.query).isEmpty",
-                       "&& model.category == nil",
+                       "&& model.activeCategory == nil",
                        "if choice == .offlineNothing {", "skin: .glass",
                        "} else if choice == .failed {", "skin: .glass",
                        "} else if choice == .areaEmpty {", "actionTitle: L(\"写真全体を見る\"", "model.clearArea()",
@@ -280,8 +280,8 @@ final class ScreenStatesTests: XCTestCase {
                        "} else if choice == .offlinePinsAndLocation, let note = locationNote {",
                        "JPStateBand(kind: .offline", "statusCapsule(note, retry: false)",
                        "} else if choice == .offlinePins {", "前に見たピンだけを出しています"], in: line, "地図の上の帯")
-        // 右の操作列に重ねない
-        XCTAssertTrue(map.contains(".padding(.trailing, JPSpace.m + WebTheme.minTapTarget + JPSpace.xs)"))
+        // 右の操作列に重ねない（2026-12-11 案4: 帯は欄と同じ左右 12 の段の中。右は操作列の幅 44 と間 8）
+        XCTAssertTrue(map.contains(".padding(.trailing, WebTheme.minTapTarget + JPSpace.xs)"))
     }
 
     /// 地図の帯の選び方: 空・見つからない・現在地を電波なしで隠さない。「前に見たピンだけ」はピンがあるときだけ。

@@ -44,11 +44,41 @@ enum SavedSpotsTrip {
             keys.removeAll { $0 == key }
         }
 
+        /// 選んだ順の番号（1 から）。選んでいなければ nil（ピンの丸に出す・案7）
+        func number(of key: String) -> Int? {
+            keys.firstIndex(of: key).map { $0 + 1 }
+        }
+
         /// 選んだ順の場所。**地図に無い鍵は落とす**（開いている間に外れたものを数えない）
         func items(in pinned: [SavedSpotsMap.Item]) -> [SavedSpotsMap.Item] {
             let byKey = Dictionary(pinned.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
             return keys.compactMap { byKey[$0] }
         }
+    }
+
+    /// ピンを押した答え（2026-12-11 判断・札 #875 の案7）。**押すと選ぶ動きは残し、その場所の札（「開く ›」つき）を下に出す。**
+    /// 押す回数は増やさない: 開くのは「ピン、開く」の2回、3か所でプランを作るのは「ピン3、作る」の4回（前と同じ）。
+    /// 前は押すと選ぶだけで、開くには地図の下の「選んだ場所」の行まで送り、使い方の説明を2行読ませていた
+    struct PinTap: Equatable {
+        var selection: Selection
+        /// 下の札に出す場所の鍵（nil なら「ピンを押すと、旅行プランに選べます」）
+        var focused: String?
+        /// 上限で選べなかった（選びも札も変えず、知らせだけ出す）
+        var hitLimit = false
+    }
+
+    /// - 選べない場所（プランに入れる鍵が無い）: 選ばずに札だけ出す（札に「旅行プランに入れられません」）
+    /// - 選んでいる場所: 外す。札がその場所なら、残りの最後に選んだ場所へ移す（無ければ札を下ろす）
+    /// - 選んでいない場所: 選んで札を出す。上限なら何も変えない（`hitLimit`）
+    static func tap(_ item: SavedSpotsMap.Item, selection: Selection, focused: String?) -> PinTap {
+        guard canSelect(item) else { return PinTap(selection: selection, focused: item.key) }
+        var next = selection
+        if next.contains(item.key) {
+            next.remove(item.key)
+            return PinTap(selection: next, focused: focused == item.key ? next.keys.last : focused)
+        }
+        guard next.toggle(item.key) else { return PinTap(selection: selection, focused: focused, hitLimit: true) }
+        return PinTap(selection: next, focused: item.key)
     }
 
     /// 選べる場所か（プランに入れられる鍵がある）。撮影地でスラッグの無いもの・索引に無いスポットは選べない

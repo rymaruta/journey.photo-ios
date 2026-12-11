@@ -156,17 +156,55 @@ final class ScreenshotTests: JPUITestCase {
         // 検索が要る絵（13b・13c）と要らない絵（13d）を分ける。検索で撮れなかった回も
         // 13d は撮る（先に抜けると、撮れる絵まで黙って消えていた）
         shootSearchedSpot(app)
-        // 「スポット」の札（板 04c 案A）。撮ったら地図へ戻す（あとの画面に持ち越さない）
-        let spots = app.buttons["map.mode.spots"].firstMatch
-        if spots.waitForExistence(timeout: 5) {
-            spots.tap()
+        shootMapFilter(app)
+        // 「リストで見る」のシート（2026-12-11 札 #875 の案4）。撮ったら閉じる（あとの画面に持ち越さない）
+        let list = app.buttons["map.listButton"].firstMatch
+        if list.waitForExistence(timeout: 5) {
+            list.tap()
+            defer { closeMapList(app) }
             if app.buttons["map.spotRow"].firstMatch.waitForExistence(timeout: 10) {
-                shoot(app, "13d-マップ（スポットの一覧）")
+                shoot(app, "13d-マップ（リストで見る・観光スポット）")
+                let regions = app.buttons["map.list.regions"].firstMatch
+                if regions.exists, regions.isHittable {
+                    regions.tap()
+                    Thread.sleep(forTimeInterval: 2)
+                    shoot(app, "13d2-マップ（リストで見る・県ごと）")
+                    let spots = app.buttons["map.list.spots"].firstMatch
+                    if spots.exists { spots.tap() }
+                    _ = app.buttons["map.spotRow"].firstMatch.waitForExistence(timeout: 10)
+                }
                 shootSpotLight(app)
             }
-            let map = app.buttons["map.mode.map"].firstMatch
-            if map.exists { map.tap() }
         }
+    }
+
+    /// 「リストで見る」のシートを閉じる（見出しの行のガラスの「閉じる」）。無ければ何もしない
+    private func closeMapList(_ app: XCUIApplication) {
+        let close = app.buttons["map.list.close"].firstMatch
+        if close.waitForExistence(timeout: 3), close.isHittable { close.tap() }
+        _ = close.waitForNonExistence(timeout: 5)
+    }
+
+    /// 種類の丸（2026-12-11 案4）。押すとチップの段が出る。撮ったら閉じる。出なければ撮らない
+    private func shootMapFilter(_ app: XCUIApplication) {
+        let filter = app.buttons["map.filter"].firstMatch
+        guard filter.waitForExistence(timeout: 5), filter.isHittable else { return }
+        // 地図の広さと浮かせた物の位置を数で残す（案4: 地図 約 770pt）
+        let window = app.windows.firstMatch.frame
+        let field = app.textFields["map.search"].firstMatch
+        let list = app.buttons["map.listButton"].firstMatch
+        let tabBar = app.tabBars.firstMatch
+        let note = XCTAttachment(string: "window=\(window) search=\(field.frame) filter=\(filter.frame) "
+            + "list=\(list.exists ? "\(list.frame)" : "無し") tabBar=\(tabBar.exists ? "\(tabBar.frame)" : "無し")")
+        note.name = "13a-マップの寸法（地図は上端からタブの上まで）"
+        note.lifetime = .keepAlways
+        add(note)
+        print("measured mapLayout \(note.name) window=\(window) search=\(field.frame) tabBar=\(tabBar.frame)")
+        filter.tap()
+        Thread.sleep(forTimeInterval: 1)
+        shoot(app, "13a-マップ（種類の段）")
+        if filter.isHittable { filter.tap() }
+        Thread.sleep(forTimeInterval: 0.5)
     }
 
     /// **撮影スポットの「光の時刻」**（2026-10-03）。スポットの一覧の先頭の行から台帳の撮影スポットの画面
@@ -270,13 +308,10 @@ final class ScreenshotTests: JPUITestCase {
         // **地図の札の「スポットを見る」からは開けなかった**（PR #171 の Mac の回で2回とも
         // 70・71 が欠けた）。13f が撮れている道——「スポット」の一覧の行（`map.spotRow`）——を使う。
         // 呼ぶのは「鍋ヶ滝」で絞っている間なので、一覧の先頭は鍋ヶ滝になる
-        let spots = app.buttons["map.mode.spots"].firstMatch
-        guard spots.waitForExistence(timeout: 5) else { return }
-        spots.tap()
-        defer {
-            let map = app.buttons["map.mode.map"].firstMatch
-            if map.exists { map.tap() }
-        }
+        let list = app.buttons["map.listButton"].firstMatch
+        guard list.waitForExistence(timeout: 5) else { return }
+        list.tap()
+        defer { closeMapList(app) }
         let row = app.buttons["map.spotRow"].firstMatch
         guard row.waitForExistence(timeout: 10), row.isHittable else { return }
         row.tap()
@@ -444,8 +479,8 @@ final class ScreenshotTests: JPUITestCase {
     /// **落とさない**（この試験の決まり）。本数は本番のデータと位置で変わるので、
     /// 0本を失敗にすると見張りが読めなくなる。0本のときは添付の本数で気づく
     private func shootPhotoPins(_ app: XCUIApplication) {
-        let map = app.buttons["map.mode.map"].firstMatch
-        if map.exists { map.tap() }
+        // 地図はいつも出ている（2026-12-11 案4・一覧はシート）。開いていれば閉じる
+        closeMapList(app)
         func count() -> Int {
             app.descendants(matching: .any).matching(identifier: "map.photoPin").count
                 + app.descendants(matching: .any).matching(identifier: "map.photoCluster").count
@@ -2706,7 +2741,7 @@ final class ScreenshotTests: JPUITestCase {
 
             // 観光スポットの頁
             tabBar.buttons.element(boundBy: 3).tap()
-            let spots = app.buttons["map.mode.spots"].firstMatch
+            let spots = app.buttons["map.listButton"].firstMatch
             if spots.waitForExistence(timeout: 15) {
                 spots.tap()
                 let row = app.buttons.matching(identifier: "map.spotRow").firstMatch
@@ -2772,7 +2807,7 @@ final class ScreenshotTests: JPUITestCase {
         let tabBar = app.tabBars.firstMatch
         guard tabBar.waitForExistence(timeout: 20), tabBar.buttons.count > 3 else { return }
         tabBar.buttons.element(boundBy: 3).tap()
-        let spots = app.buttons["map.mode.spots"].firstMatch
+        let spots = app.buttons["map.listButton"].firstMatch
         guard spots.waitForExistence(timeout: 15) else { return }
         spots.tap()
         let rows = app.buttons.matching(identifier: "map.spotRow")
@@ -4178,6 +4213,12 @@ final class ScreenshotTests: JPUITestCase {
             Thread.sleep(forTimeInterval: 0.5)
         }
         guard tapped > 0 else { return unreached(app, "tapped > 0") }
+        // 2026-12-11（札 #875 の案7）: ピンを押すと、その場所の札（「開く ›」つき）が下に出る。押す回数は増やさない
+        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "savedMap.card").firstMatch.waitForExistence(timeout: 5),
+                      "ピンを押しても場所の札が出ない")
+        XCTAssertTrue(app.buttons["savedMap.open"].firstMatch.exists, "場所の札に「開く」が無い")
+        XCTAssertFalse(app.descendants(matching: .any).matching(identifier: "savedMap.hint").firstMatch.exists,
+                       "選んだのに案内の一行が残っている")
         let create = app.buttons["savedMap.createTrip"].firstMatch
         guard create.waitForExistence(timeout: 5) else { return unreached(app, "create.waitForExistence(timeout: 5)") }
         Thread.sleep(forTimeInterval: 1)
@@ -13925,8 +13966,8 @@ final class ScreenshotTests: JPUITestCase {
         }
         tabBar.buttons.element(boundBy: 3).tap()
         answerLocationPrompt()
-        let spots = app.buttons["map.mode.spots"].firstMatch
-        guard spots.waitForExistence(timeout: 15) else { return unreached(app, "地図のスポットの切り替え", probes: ["map.mode.spots"]) }
+        let spots = app.buttons["map.listButton"].firstMatch
+        guard spots.waitForExistence(timeout: 15) else { return unreached(app, "地図の「リストで見る」", probes: ["map.listButton"]) }
         spots.tap()
         let row = app.buttons.matching(NSPredicate(format: "identifier == 'map.spotRow' AND label CONTAINS %@", "伏見稲荷大社")).firstMatch
         guard row.waitForExistence(timeout: 15) else { return unreached(app, "見本の観光スポットの行", probes: ["map.spotRow"]) }

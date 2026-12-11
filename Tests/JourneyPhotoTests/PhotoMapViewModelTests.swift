@@ -286,26 +286,81 @@ extension PhotoMapViewModelTests {
         XCTAssertFalse(model.showsCard(official: nil, onScreen: false))
     }
 
-    /// 🔴 **カテゴリで絞っている間は撮影スポットのピンを置かない**（Web の `filterMapSpots` と同じ）。
-    /// チップは写真の分類で、スポットには対応が無い。以前は写真のピンだけ絞れ、スポットのピンは全部残った
-    func testCategoryHidesOfficialPins() async {
+    /// 🔴 **2026-12-11（札 #875 の案4・owner 決定）: 種類で絞っても観光スポットのピンは残す。**
+    /// 種類は写真の分類なので、絞るのは写真のピンだけ。前は種類を選ぶとスポットのピンが全部消え、それを言う帯が1段増えていた
+    func testCategoryKeepsOfficialPins() async {
         let model = await loaded(spots: spotsJSON)
         model.update(visible: narrow())
         XCTAssertEqual(model.officialPins.map(\.slug), ["takaya-jinja", "kotohira"], "下ごしらえ: 寄せると出る")
 
         model.select(category: "landscape")
         XCTAssertEqual(model.shown.map(\.id), ["a", "e"], "写真のピンはカテゴリで絞る（風景と landscape は同じ鍵）")
-        XCTAssertTrue(model.officialPins.isEmpty, "カテゴリで絞っているのにスポットのピンが残っている")
-        // 地図を動かしても、名前で当てても置かない
-        model.update(visible: narrow(lat: 34.141, lng: 133.681))
-        XCTAssertTrue(model.officialPins.isEmpty, "地図を動かしたらスポットのピンが戻った")
+        XCTAssertEqual(model.officialPins.map(\.slug), ["takaya-jinja", "kotohira"], "種類で絞ったら観光スポットのピンが消えた")
+        // 名前で当てれば、種類を選んだままでも当たったスポットが出る
         model.query = "たかや"
-        XCTAssertTrue(model.officialPins.isEmpty, "語で当たったスポットはカテゴリを無視して出ている")
+        XCTAssertEqual(model.officialPins.map(\.slug), ["takaya-jinja"])
+        XCTAssertFalse(model.hasNothingToShow, "スポットが出ているのに「見つかりませんでした」")
+    }
 
-        // 「すべて」に戻すと出る
+    /// 🔴 **欄に種類の名前を打てば種類で絞る（押す回数 0・案4）。** 語は撮影地・スポットの名前には当てない
+    /// （当てると「風景」でスポットのピンが全部消える）。名前の一部・名前を含む語は種類にしない
+    func testTypingACategoryNameFiltersByCategory() async {
+        let model = await loaded(spots: spotsJSON)
+        model.update(visible: narrow())
+        model.query = "風景"
+        XCTAssertEqual(model.typedCategory, "風景")
+        XCTAssertEqual(model.activeCategory, "風景")
+        XCTAssertEqual(model.shown.map(\.id), ["a", "e"], "種類の名前を打っても種類で絞らない")
+        XCTAssertEqual(model.officialPins.map(\.slug), ["takaya-jinja", "kotohira"], "種類の名前で観光スポットのピンが消えた")
+        XCTAssertTrue(model.isFiltering)
+        // 英語の綴り・別の綴りも同じ種類
+        model.query = " Landscape "
+        XCTAssertEqual(model.typedCategory, "風景")
+        model.query = "建物"
+        XCTAssertEqual(model.typedCategory, "建築")
+        XCTAssertEqual(model.shown.map(\.id), ["b"])
+        // 一部・含む語は種類にしない（撮影地の名前として当てる）
+        model.query = "建"
+        XCTAssertNil(model.typedCategory)
+        model.query = "パリ"
+        XCTAssertNil(model.typedCategory)
+        XCTAssertEqual(model.shown.map(\.id), ["a", "b"])
         model.query = ""
-        model.select(category: nil)
-        XCTAssertEqual(model.officialPins.map(\.slug), ["takaya-jinja", "kotohira"])
+        XCTAssertNil(model.activeCategory)
+    }
+
+    /// 欄で確定（return）したら、種類の名前はチップの選択へ移り、欄は空く（欄の中に「風景 ×」が出る）。
+    /// 打っている途中（間引きの回）には移さない。種類を打っている間にチップを押したら、欄の語は下ろす
+    func testSubmittingACategoryNameMovesItToTheChip() async {
+        let model = await loaded(spots: spotsJSON)
+        model.typedQuery = "風景"
+        await model.awaitTypedQuery()
+        XCTAssertEqual(model.query, "風景", "下ごしらえ: 間引きのあと語が効く")
+        XCTAssertNil(model.category, "打っている途中でチップへ移した（続けて打つ語を消す）")
+        model.submitQuery()
+        XCTAssertEqual(model.category, "風景")
+        XCTAssertEqual(model.query, "")
+        XCTAssertEqual(model.typedQuery, "", "欄が空かない")
+        XCTAssertEqual(model.shown.map(\.id), ["a", "e"])
+        // 種類の名前でない語は確定しても欄に残る
+        model.typedQuery = "パリ"
+        model.submitQuery()
+        XCTAssertEqual(model.query, "パリ")
+        XCTAssertEqual(model.category, "風景")
+        // 欄に種類を打っている間にチップを押すと、欄の語は下ろしてチップが効く
+        model.query = "建築"
+        XCTAssertEqual(model.activeCategory, "建築", "いま打っている種類が先")
+        model.select(category: "街")
+        XCTAssertEqual(model.query, "")
+        XCTAssertEqual(model.activeCategory, "街")
+        XCTAssertEqual(model.shown.map(\.id), ["c"])
+    }
+
+    /// チップの種類は写真が入れ替わったときだけ数える（描くたびに全件を見ない）
+    func testCategoriesAreCountedFromLoadedPhotos() async {
+        let model = await loaded(spots: spotsJSON)
+        // 座標の無い「動物」（d）はチップに出さない
+        XCTAssertEqual(model.categories, ["風景", "建築", "街"])
     }
 
     /// 名前で絞っているときは倍率に関係なく当たったものが出る（owner が名前で探す入口）
@@ -356,24 +411,6 @@ extension PhotoMapViewModelTests {
         XCTAssertFalse(model.hasNothingToShow, "スポットが出ているのに「見つかりませんでした」")
         model.query = "どこにもない場所"
         XCTAssertTrue(model.hasNothingToShow)
-    }
-
-    /// 🔴 2026-10-09: **カテゴリで絞ったままスポットの名前を打った回は、隠している理由を言う**
-    /// （帯が理由なしの「見つかりませんでした」だった。リストは `categoryHidesSpotsNote` を出す・#181）
-    func testCategoryHidingMatchingSpotsIsReported() async {
-        let model = await loaded(spots: spotsJSON)
-        model.select(category: "建築")
-        model.query = "たかや"
-        XCTAssertTrue(model.hasNothingToShow, "下ごしらえ: 写真もスポットのピンも無い")
-        XCTAssertTrue(model.categoryHidesMatchingSpots, "語に当たるスポットをカテゴリが隠している")
-        // 語に当たるスポットが無ければ言わない
-        model.query = "どこにもない場所"
-        XCTAssertFalse(model.categoryHidesMatchingSpots)
-        // カテゴリを外せばスポットは出る（隠していない）
-        model.query = "たかや"
-        model.select(category: nil)
-        XCTAssertFalse(model.categoryHidesMatchingSpots)
-        XCTAssertFalse(model.hasNothingToShow)
     }
 
     /// 🔴 **名前で当たったスポットへ寄せる。** 写真が当たらずスポットだけ

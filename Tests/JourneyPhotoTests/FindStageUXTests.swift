@@ -105,11 +105,11 @@ final class FindStageUXTests: XCTestCase {
 
     // MARK: A9 マップ
 
-    /// 3つ目の札は「リスト」のまま（2026-11-18 owner「ここは一旦変えない」。「撮影地」への改名の案は取りやめ）
-    func testListModeKeepsItsName() async {
-        XCTAssertEqual(PhotoMapViewModel.Mode.list.label, "リスト")
-        XCTAssertEqual(PhotoMapViewModel.Mode.list.tabIdentifier, "map.mode.list")
-        XCTAssertEqual(PhotoMapViewModel.Mode.allCases.map(\.label), ["地図", "スポット", "リスト"])
+    /// 2026-12-11（札 #875 の案4）: 地図 / スポット / リストの札はやめ、一覧は「リストで見る」のシートの
+    /// 「観光スポット / 県ごと」にまとめた。目印は `map.list.<名前>`
+    func testListSheetModes() async {
+        XCTAssertEqual(PhotoMapViewModel.ListMode.allCases.map(\.label), ["観光スポット", "県ごと"])
+        XCTAssertEqual(PhotoMapViewModel.ListMode.allCases.map(\.id), ["spots", "regions"])
     }
 
     /// 「このエリアを検索」は指で地図を動かした後だけ。絞っている間は解除の口として出し続ける
@@ -119,19 +119,9 @@ final class FindStageUXTests: XCTestCase {
         XCTAssertTrue(MapAreaButton.shows(areaApplied: true, movedByUser: false), "範囲の解除の口を消した")
     }
 
-    /// 種類のチップで観光スポットのピンを隠しているときだけ1行で知らせる（隠すピンが無ければ言わない）
-    func testCategoryNoteOnlyWhenSpotsAreActuallyHidden() async {
-        XCTAssertTrue(PhotoMapViewModel.categoryHidesSpots(category: "landscape", wouldShow: 3))
-        XCTAssertFalse(PhotoMapViewModel.categoryHidesSpots(category: "landscape", wouldShow: 0))
-        XCTAssertFalse(PhotoMapViewModel.categoryHidesSpots(category: nil, wouldShow: 3))
-        XCTAssertEqual(PhotoMapView.categoryHidesSpotsLine("風景"), "「風景」で絞っている間は、観光スポットを出しません")
-        XCTAssertFalse(PhotoMapView.categoryHidesSpotsLine("風景").contains("・"))
-    }
-
     /// 札の「行きたい」の模型の寸法（高さ 44・押せる大きさ）
     func testCardButtonsKeepTheTapTarget() async {
         XCTAssertGreaterThanOrEqual(PhotoMapView.cardButtonHeight, 44)
-        XCTAssertEqual(PhotoMapView.categoryNoteHeight, 36)
     }
 
     // MARK: A10 探す

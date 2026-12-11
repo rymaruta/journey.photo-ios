@@ -84,6 +84,61 @@ final class SavedSpotsTripTests: XCTestCase {
         XCTAssertNil(SavedSpotsTrip.draft([odd]))
     }
 
+    // MARK: - ピンを押す（2026-12-11・札 #875 の案7）
+
+    /// 押すと選び、同時にその場所の札を出す。番号は選んだ順。押す回数は増やさない:
+    /// 開くのは「ピン、開く」の2回、3か所でプランを作るのは「ピン3、作る」の4回
+    func testTapSelectsAndShowsTheCard() throws {
+        let a = try official("a", 35, 135), b = try official("b", 35.1, 135.1), c = place("c", 35.2, 135.2)
+        var tap = SavedSpotsTrip.tap(a, selection: .init(), focused: nil)
+        XCTAssertEqual(tap.selection.keys, ["SPOT-a"])
+        XCTAssertEqual(tap.focused, "SPOT-a", "1回押したのに札が出ない（開くまで2回で済まない）")
+        XCTAssertFalse(tap.hitLimit)
+        tap = SavedSpotsTrip.tap(b, selection: tap.selection, focused: tap.focused)
+        tap = SavedSpotsTrip.tap(c, selection: tap.selection, focused: tap.focused)
+        XCTAssertEqual(tap.selection.keys, ["SPOT-a", "SPOT-b", "c"], "3回押して3か所選べない（作るまで4回で済まない）")
+        XCTAssertEqual(tap.focused, "c", "札は最後に押した場所")
+        XCTAssertEqual(tap.selection.number(of: "SPOT-a"), 1)
+        XCTAssertEqual(tap.selection.number(of: "c"), 3)
+        XCTAssertNil(tap.selection.number(of: "SPOT-x"))
+    }
+
+    /// 押し直すと外れる。札がその場所なら、残りの最後に選んだ場所へ移す（無ければ下ろす）。ほかの場所の札はそのまま
+    func testTapAgainDeselectsAndMovesTheCard() throws {
+        let a = try official("a", 35, 135), b = try official("b", 35.1, 135.1)
+        var tap = SavedSpotsTrip.tap(a, selection: .init(), focused: nil)
+        tap = SavedSpotsTrip.tap(b, selection: tap.selection, focused: tap.focused)
+        let afterB = SavedSpotsTrip.tap(b, selection: tap.selection, focused: tap.focused)
+        XCTAssertEqual(afterB.selection.keys, ["SPOT-a"])
+        XCTAssertEqual(afterB.focused, "SPOT-a", "外したのに札が外した場所のまま")
+        let afterA = SavedSpotsTrip.tap(a, selection: tap.selection, focused: "SPOT-b")
+        XCTAssertEqual(afterA.focused, "SPOT-b", "見ている札を、別の場所を外しただけで替えた")
+        let none = SavedSpotsTrip.tap(a, selection: afterB.selection, focused: afterB.focused)
+        XCTAssertTrue(none.selection.isEmpty)
+        XCTAssertNil(none.focused, "何も選んでいないのに札が残る")
+    }
+
+    /// 選べない場所（プランに入れる鍵が無い）は選ばずに札だけ出す
+    func testUnselectablePinOnlyShowsTheCard() throws {
+        let a = try official("a", 35, 135)
+        let noSlug = SavedSpotsMap.item(DerivedSpot.Place(label: "名前だけ", slug: "", photos: [], broader: [],
+                                                          categories: [], coords: Photo.Coords(lat: 1, lng: 1)))
+        let picked = SavedSpotsTrip.tap(a, selection: .init(), focused: nil)
+        let tap = SavedSpotsTrip.tap(noSlug, selection: picked.selection, focused: picked.focused)
+        XCTAssertEqual(tap.selection, picked.selection, "選べない場所を選んだ")
+        XCTAssertEqual(tap.focused, noSlug.key)
+    }
+
+    /// 上限のときは選びも札も変えず、知らせだけ
+    func testTapAtTheLimitChangesNothing() throws {
+        var full = SavedSpotsTrip.Selection()
+        for i in 0..<SavedSpotsTrip.selectMax { full.toggle("k\(i)") }
+        let tap = SavedSpotsTrip.tap(try official("over", 35, 135), selection: full, focused: "k3")
+        XCTAssertTrue(tap.hitLimit)
+        XCTAssertEqual(tap.selection, full)
+        XCTAssertEqual(tap.focused, "k3")
+    }
+
     // MARK: - プランへの受け渡し
 
     /// 中身: 作る流れと同じ割り振り（地域で束ねる → 近い順 → 日へ）の `TripItem`・日付なし・題は地域から。
