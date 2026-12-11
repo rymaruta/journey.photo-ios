@@ -154,6 +154,74 @@ final class GroupAlbumTests: XCTestCase {
         XCTAssertNil(UploadAlbumDraft.kept(nil, preset: "g-album"))
     }
 
+    // MARK: - 空の頁で止まらない（見本の通信でモデルを動かす・2026-12-11 確かめ役）
+
+    private static let albumHost = "group-album-model.example.test"
+
+    private func groups() -> GroupService {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [ScriptedProtocol.self]
+        return GroupService(api: APIClient(baseURL: URL(string: "https://\(Self.albumHost)")!,
+                                           tokenProvider: StubTokenProvider(token: "t"), session: URLSession(configuration: config)))
+    }
+
+    private func page(_ ids: [String], next: String?) -> String {
+        let photos = ids.map { #"{"id":"\#($0)","src":"https://example.com/\#($0).jpg"}"# }.joined(separator: ",")
+        return #"{"album":{"id":"a1"},"photos":[\#(photos)],"next":\#(next.map { "\"\($0)\"" } ?? "null")}"#
+    }
+
+    private var albumQueries: [String?] {
+        ScriptedProtocol.calls.filter { $0.host == Self.albumHost && $0.path.hasSuffix("/album") }.map(\.query)
+    }
+
+    @MainActor
+    func testFirstEmptyPageIsFollowedBeforeShowing() async {
+        ScriptedProtocol.reset()
+        ScriptedProtocol.script = [
+            .init(match: "/album", status: 200, body: page([], next: "x60"), once: true),
+            .init(match: "/album", status: 200, body: page(["old"], next: nil), once: true),
+        ]
+        let model = GroupAlbumModel()
+        await model.load("g1", groups: groups())
+        XCTAssertEqual(model.phase, .loaded)
+        XCTAssertEqual(model.photos.map(\.id), ["old"])
+        XCTAssertNil(model.next)
+        XCTAssertEqual(albumQueries, [nil, "before=x60"])
+    }
+
+    @MainActor
+    func testEmptyPageThatCannotBeFollowedIsAFailureNotEmpty() async {
+        ScriptedProtocol.reset()
+        ScriptedProtocol.script = [
+            .init(match: "/album", status: 200, body: page([], next: "x60"), once: true),
+            .init(match: "/album", status: 500, body: #"{"error":"x"}"#, once: true),
+        ]
+        let model = GroupAlbumModel()
+        await model.load("g1", groups: groups())
+        // 「まだ写真がありません」ではなく失敗（「もう一度」を出す）
+        XCTAssertEqual(model.phase, .failed)
+        XCTAssertTrue(model.photos.isEmpty)
+    }
+
+    @MainActor
+    func testLoadMoreStartsFromTheLastShownPhotoAndFollowsPagesThatAddNothing() async {
+        ScriptedProtocol.reset()
+        ScriptedProtocol.script = [
+            .init(match: "/album", status: 200, body: page(["a", "b"], next: "hidden9"), once: true),
+            // 続き1: 重なりを除くと0枚 → 続けて読む
+            .init(match: "/album", status: 200, body: page(["b"], next: "z1"), once: true),
+            .init(match: "/album", status: 200, body: page(["c"], next: nil), once: true),
+        ]
+        let model = GroupAlbumModel()
+        let service = groups()
+        await model.load("g1", groups: service)
+        await model.loadMore("g1", groups: service)
+        XCTAssertEqual(model.photos.map(\.id), ["a", "b", "c"])
+        XCTAssertNil(model.next)
+        // 続きは手元の並びの最後の写真（b）から。0枚だった頁のあとはサーバーが読み終えた位置（z1）から
+        XCTAssertEqual(albumQueries, [nil, "before=b", "before=z1"])
+    }
+
     // MARK: - 見本の通信（UI テスト）が本物の形と合う
 
     func testPreviewBackendAlbumMatchesTheShapes() throws {

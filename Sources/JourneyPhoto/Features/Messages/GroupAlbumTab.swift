@@ -91,46 +91,52 @@ final class GroupAlbumModel: ObservableObject {
 
     /// 開いた（札を押した・開き直した・引っぱった・もう一度）。まだ結んでいなければ、ここで作って結ぶ
     /// （**前からあるグループも初めての1回で**）。読めていれば中身を出したまま静かに読み直す
-    func load(_ groupId: String, environment: AppEnvironment) async {
+    func load(_ groupId: String, groups: GroupService) async {
         if albumId == nil && photos.isEmpty { phase = .loading }
         do {
-            var first = try await environment.groups.album(groupId)
-            if first.album == nil { first = try await environment.groups.openAlbum(groupId) }
-            let filled = await self.filled(first, groupId: groupId, environment: environment)
+            var first = try await groups.album(groupId)
+            if first.album == nil { first = try await groups.openAlbum(groupId) }
+            let filled = try await self.filled(first, groupId: groupId, groups: groups)
             guard !Task.isCancelled else { return }
             show(filled)
         } catch {
             guard !Task.isCancelled else { return }
-            // 一度読めていれば中身を残す（圏外の間は「前に見た写真」を出す）
-            phase = albumId == nil ? .failed : .loaded
+            // 一度写真を出せていれば中身を残す（圏外の間は「前に見た写真」を出す）。出せる写真が無いまま読めなかったら、
+            // 「まだ写真がありません」ではなく失敗と「もう一度」（続きが残っているのに空と言わない・2026-12-11 確かめ役）
+            phase = photos.isEmpty ? .failed : .loaded
         }
     }
 
-    /// 下の端まで来た: 続きの頁を読む
-    func loadMore(_ groupId: String, environment: AppEnvironment) async {
+    /// 下の端まで来た: 続きの頁を読む。続きは**手元の並びの最後の写真**より古いものから。
+    /// 新しく並んだ写真が0枚（見せられない写真ばかり・重なりを除いたら0枚）なら、空の頁と同じく続けて読む（上限まで）
+    func loadMore(_ groupId: String, groups: GroupService) async {
         guard next != nil, !loadingMore, phase == .loaded else { return }
         loadingMore = true
         defer { loadingMore = false }
-        // 空の頁（見せられない写真ばかり）なら、続けて読む（上限まで）
+        var before = photos.last?.id ?? next
         for _ in 0...GroupAlbumRules.emptyPageFollowMax {
-            guard let before = next, let more = try? await environment.groups.album(groupId, before: before),
-                  more.album != nil else { return }
+            guard let cursor = before, let more = try? await groups.album(groupId, before: cursor), more.album != nil else { break }
             var seen = Set(photos.map(\.id))
-            photos += more.photos.filter { seen.insert($0.id).inserted }
+            let added = more.photos.filter { seen.insert($0.id).inserted }
+            photos += added
             next = more.next
-            if !more.photos.isEmpty { break }
+            // 次に読むのはサーバーが読み終えた位置から（同じ所を読み直さない）
+            before = more.next
+            if !added.isEmpty { break }
         }
         refreshCount()
     }
 
     /// 最初の頁が空（見せられない写真ばかり）で続きがあれば、見せる前に読み進める（上限まで）。
-    /// 空のまま見せると「まだ写真がありません」で止まる（2026-12-11 確かめ役）
-    private func filled(_ first: GroupAlbumPage, groupId: String, environment: AppEnvironment) async -> GroupAlbumPage {
+    /// 空のまま見せると「まだ写真がありません」で止まる（2026-12-11 確かめ役）。
+    /// 空の頁のまま続きを読めなかったら投げる（呼ぶ側が失敗と「もう一度」を出す）
+    func filled(_ first: GroupAlbumPage, groupId: String, groups: GroupService) async throws -> GroupAlbumPage {
         guard first.album != nil, first.photos.isEmpty, first.next != nil else { return first }
         var next = first.next
         var found: [Photo] = []
         for _ in 0..<GroupAlbumRules.emptyPageFollowMax {
-            guard let before = next, let more = try? await environment.groups.album(groupId, before: before) else { break }
+            guard let before = next else { break }
+            let more = try await groups.album(groupId, before: before)
             found = more.photos
             next = more.next
             if !found.isEmpty { break }
@@ -139,18 +145,18 @@ final class GroupAlbumModel: ObservableObject {
     }
 
     /// 投稿の画面が全部を送り終えた: 上がった写真を1回だけ会話に知らせ、格子を読み直す
-    func announce(_ saved: [Photo], groupId: String, environment: AppEnvironment) async {
+    func announce(_ saved: [Photo], groupId: String, groups: GroupService) async {
         let ids = GroupAlbumRules.announced(saved)
         guard !ids.isEmpty else { return }
         do {
-            let first = try await environment.groups.openAlbum(groupId, addedPhotoIds: ids)
-            show(await filled(first, groupId: groupId, environment: environment))
+            let first = try await groups.openAlbum(groupId, addedPhotoIds: ids)
             if let text = GroupAlbumRules.addedNotice(announcedCount: first.announcedCount) {
                 notice = GroupConversationNotice(text: text)
             }
+            show(try await filled(first, groupId: groupId, groups: groups))
         } catch {
             // 写真はもう足せている。格子だけ読み直す
-            await load(groupId, environment: environment)
+            await load(groupId, groups: groups)
         }
     }
 
@@ -217,10 +223,10 @@ struct GroupAlbumTab: View {
             }
         }
         // 札を開くたびに読み直す（読めていれば中身を出したまま静かに）
-        .task(id: groupId) { await model.load(groupId, environment: environment) }
+        .task(id: groupId) { await model.load(groupId, groups: environment.groups) }
         .onChange(of: photos.count, initial: true) { _, count in model.noteShown(count) }
         .onChange(of: connectivity.isOffline) { _, offline in
-            if !offline, model.phase == .failed { Task { await model.load(groupId, environment: environment) } }
+            if !offline, model.phase == .failed { Task { await model.load(groupId, groups: environment.groups) } }
         }
         .sheet(isPresented: $adding) {
             NavigationStack {
@@ -230,7 +236,7 @@ struct GroupAlbumTab: View {
                            onSaved: { TabRouter.shared.notePosted($0) },
                            // 全部を送り終えたときに1回だけ、会話に知らせる
                            onSubmitFinished: { [model, environment, groupId] saved in
-                               Task { await model.announce(saved, groupId: groupId, environment: environment) }
+                               Task { await model.announce(saved, groupId: groupId, groups: environment.groups) }
                            })
             }
         }
@@ -249,7 +255,7 @@ struct GroupAlbumTab: View {
                 if DMOfflineStrip.showsFailure(offline: connectivity.isOffline) {
                     ErrorBanner(title: L("写真を読み込めませんでした", "Couldn't load the photos"),
                                 message: ErrorBanner.defaultMessage) {
-                        Task { await model.load(groupId, environment: environment) }
+                        Task { await model.load(groupId, groups: environment.groups) }
                     }
                     .padding(.top, JPSpace.emptyTop)
                 }
@@ -263,7 +269,7 @@ struct GroupAlbumTab: View {
                                           "Add your trip photos and everyone in the group can see them."))
                         .padding(.top, JPSpace.emptyTop)
                 }
-                .refreshable { await model.load(groupId, environment: environment) }
+                .refreshable { await model.load(groupId, groups: environment.groups) }
                 .frame(maxHeight: .infinity)
                 .accessibilityIdentifier("group.photos.empty")
             } else {
@@ -290,7 +296,7 @@ struct GroupAlbumTab: View {
                     .accessibilityLabel(PhotoSpoken.label(photo))
                     .id(photo.id)
                     .onAppear {
-                        if photo.id == photos.last?.id { Task { await model.loadMore(groupId, environment: environment) } }
+                        if photo.id == photos.last?.id { Task { await model.loadMore(groupId, groups: environment.groups) } }
                     }
                 }
             }
@@ -301,7 +307,7 @@ struct GroupAlbumTab: View {
             }
         }
         .scrollPosition(id: $model.scrolledId, anchor: .top)
-        .refreshable { await model.load(groupId, environment: environment) }
+        .refreshable { await model.load(groupId, groups: environment.groups) }
         .frame(maxHeight: .infinity)
         .accessibilityIdentifier("group.photos.grid")
     }
