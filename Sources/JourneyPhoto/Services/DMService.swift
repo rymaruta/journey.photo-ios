@@ -421,6 +421,13 @@ struct DMConversation: Decodable, Equatable {
         full = try c.decodeIfPresent(Bool.self, forKey: .full) ?? false
         items = try c.decodeIfPresent([DMMessage].self, forKey: .items) ?? []
     }
+
+    /// 手元で承認した姿（受け取ったリクエストを承認した・返信して承認になった）。置き場所だけ `inbox` にし、ほかはそのまま。
+    /// 次の読み直しを待たずに、承認済みの会話の入口（旅行プランの共有など）を開ける
+    var acceptedLocally: DMConversation {
+        DMConversation(id: id, unchanged: unchanged, peerId: peerId, name: name, username: username, deleted: deleted,
+                       state: .inbox, canSend: canSend, requestRemaining: requestRemaining, t: t, full: full, items: items)
+    }
 }
 
 /// `POST /dm/{id}/messages` の応答

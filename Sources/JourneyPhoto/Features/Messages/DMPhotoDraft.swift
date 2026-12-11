@@ -12,9 +12,11 @@ struct DMPhotoDraft: Hashable {
     let photoId: String
     /// 札に出す題（写真の題・無ければ撮影地の短い呼び名・どちらも無ければ空）
     let cardTitle: String
-    /// 承認前の会話で欄の頭に入れる文（`DMPhotoDraftRules.lead`・「「題」の写真について、」など）。
-    /// 会話の画面はこの値を `DMPhotoDraftSlot.prefill(current:title:)` に渡す（名前は会話の画面の呼び方に合わせた）
-    let title: String
+    /// 写真の題と撮影地の短い呼び名（送った直後に会話へ出す写真の札・`quote(ownerId:)`）
+    let photoTitle: String
+    let place: String?
+    /// 承認前の会話で欄の頭に入れる文（`DMPhotoDraftRules.lead`・「「題」の写真について、」など）
+    let lead: String
     let imageURL: URL?
 
     /// - Parameters:
@@ -25,18 +27,22 @@ struct DMPhotoDraft: Hashable {
         let place = DMPhotoDraftRules.placeName(location)
         self.photoId = photoId
         self.cardTitle = title.isEmpty ? (place ?? "") : title
-        self.title = DMPhotoDraftRules.lead(photoTitle: title, place: place)
+        self.photoTitle = title
+        self.place = place
+        self.lead = DMPhotoDraftRules.lead(photoTitle: title, place: place)
         self.imageURL = imageURL
+    }
+
+    /// 送った直後に会話へ出す写真の札（サーバーの答えを待たずに出す・「＋」の写真と同じ `log.begin(photo:)`）
+    func quote(ownerId: String?) -> DMPhotoQuote {
+        DMPhotoQuote(id: photoId, state: "live", src: imageURL?.absoluteString,
+                     title: photoTitle.isEmpty ? nil : photoTitle, location: place, ownerId: ownerId)
     }
 }
 
 enum DMPhotoDraftRules {
 
-    /// 写真の札を付けて送れる会話か。**読み終えて、もう会話があり、承認前の残り（自分が始めた・まだ返されていない）が
-    /// 無い**とき（`dm.ts`: 受け取ったリクエストへの返信は承認になるので写真も通る）
-    static func attaches(loaded: Bool, isNew: Bool, remaining: Int?) -> Bool {
-        loaded && !isNew && remaining == nil
-    }
+    // 写真の札を付けて送れる会話かは「＋」と同じ門（`DMAttach.canAttach`・`DMAttach.canBegin`）。写しを作らない
 
     /// 札の上の一言
     static var cardCaption: String { L("この写真について送ります", "Sending about this photo") }
@@ -49,6 +55,23 @@ enum DMPhotoDraftRules {
     }
     static var blockedNoteWithoutTitle: String {
         L("相手が返信するまでは写真を送れません", "You can't send photos until they reply.")
+    }
+
+    /// まだ会話が無いときの一言（1通目の決まりと写真の一言を1つにまとめる・2026-12-11 確かめ役: 一言が2つ重なっていた）
+    static func firstMessageNote(name: String, titleAdded: Bool, language: String = Locale.preferredAppLanguage) -> String {
+        let limit = DMRules.requestLimit
+        let rule = L("\(name)さんが承認するまで、送れるのは文字\(limit)通までで、リンクと写真は送れません",
+                     "Until \(name) accepts, you can send up to \(limit) text messages, without links or photos.",
+                     language: language)
+        guard titleAdded else { return rule }
+        return rule + L("。どの写真の話かを文の頭に入れました", " We added which photo you mean to the start of your message.",
+                        language: language)
+    }
+
+    /// 写真の札を付けた1通が断られたときの欄の上の一言。写真が見られなくなった（`photoNotFound`）ときだけ。
+    /// ほかの断りは nil（サーバーの言葉・`DMText.refusal`）
+    static func refusalText(code: String?) -> String? {
+        code == "photoNotFound" ? L("この写真は送れなくなりました", "This photo can no longer be sent.") : nil
     }
 
     /// 札を付けられない会話で、欄が空なら頭に入れる文（2026-12-11 判断・撮影地の文字をそのまま入れると不自然だった）:
@@ -82,17 +105,15 @@ enum DMPhotoDraftRules {
     }
 }
 
-/// 送る1通と写真の札の結び。**押し直しは同じ鍵で送るので、写真も付いたまま**（`DMThreadLog` は文しか持たない）。
-/// 画面を持たないので Linux の試験で見張る
+/// 持ってきた写真の札の状態（届いた・外した・断られた・欄に題を入れた・焦点を移した）。
+/// **送る1通の鍵と写真は会話の控え（`DMThreadLog`・`log.begin(photo:)`）が持つ**——押し直しも同じ鍵・同じ写真で送る
+/// （`retryItem`）。ここで写しを持たない（2026-12-11 確かめ役）。画面を持たないので Linux の試験で見張る
 struct DMPhotoDraftSlot: Equatable {
-    /// 札を付けて送っている1通の鍵と写真
-    private(set) var clientId: String?
-    private(set) var photoId: String?
     /// 届いた（札を下ろす）
     private(set) var sent = false
-    /// サーバーが写真を断った（承認前 `requestPhoto`・見せられない写真 `photoNotFound`）
+    /// サーバーが承認前で写真を断った（`requestPhoto`）。札を下ろし、承認前の一言に替える
     private(set) var refusedPhoto = false
-    /// × で外した
+    /// × で外した・写真が見られなくなった（`photoNotFound`）
     private(set) var removed = false
     /// 承認前の会話で、題を欄に入れるかを決めた（1回だけ）・実際に入れた
     private(set) var prefilled = false
@@ -100,59 +121,45 @@ struct DMPhotoDraftSlot: Equatable {
     /// 開いた直後に欄へ焦点を移した（1回だけ）
     private(set) var focused = false
 
-    private var open: Bool { !sent && !removed }
-
-    /// 欄の上に札を出すか（送っている間は出さない: 吹き出しの方に入っている）
-    func showsCard(attaches: Bool) -> Bool {
-        open && !refusedPhoto && attaches && clientId == nil
+    /// 欄の上に札を出すか。「＋」と同じ門（`canAttach`）で、送っている間（`inFlight`: 控えに同じ写真の1通がある）は出さない
+    func showsCard(canAttach: Bool, inFlight: Bool) -> Bool {
+        !sent && !removed && !refusedPhoto && canAttach && !inFlight
     }
 
-    /// 札を付けられない一言を出すか（読み終えて承認前だった・送ってから断られた）
-    func showsBlockedNote(loaded: Bool, attaches: Bool) -> Bool {
-        open && clientId == nil && (refusedPhoto || (loaded && !attaches))
+    /// 札を付けられない一言を出すか（読み終えて承認前だった・送ってから承認前で断られた）。
+    /// **送れない会話（`canSend` が偽: 承認前の3通を使い切った・退会した相手）では出さない**（2026-12-11 確かめ役）
+    func showsBlockedNote(loaded: Bool, canSend: Bool, canAttach: Bool, inFlight: Bool) -> Bool {
+        !sent && !removed && !inFlight && canSend && (refusedPhoto || (loaded && !canAttach))
     }
 
-    /// 送り始める1通に札を結ぶ。札が出ているときだけ
-    mutating func claim(clientId: String, photoId: String, attaches: Bool) {
-        guard showsCard(attaches: attaches) else { return }
-        self.clientId = clientId
-        self.photoId = photoId
-    }
+    mutating func succeeded() { sent = true }
 
-    /// この1通に付ける写真（押し直しでも同じ）
-    func photoId(for clientId: String) -> String? {
-        clientId == self.clientId ? photoId : nil
-    }
-
-    mutating func succeeded(_ clientId: String) {
-        guard clientId == self.clientId else { return }
-        sent = true
-    }
-
-    /// 文が欄に戻された（断り）。写真の断りなら札は下ろし、ほかの断り（URL など）なら札を欄の上に戻す
-    mutating func returned(_ clientId: String, code: String?) {
-        guard clientId == self.clientId else { return }
-        self.clientId = nil
-        if code == "requestPhoto" || code == "photoNotFound" { refusedPhoto = true }
+    /// 札を付けた1通が断られた。承認前なら一言に替え、写真が見られなくなったら札を下ろす。ほかの断り（URL など）は札を戻す
+    mutating func refused(code: String?) {
+        switch code {
+        case "requestPhoto": refusedPhoto = true
+        case "photoNotFound": removed = true
+        default: break
+        }
     }
 
     mutating func remove() { removed = true }
 
-    /// 承認前の会話で欄に入れる文（`title` は `DMPhotoDraft.title`＝頭に入れる文）。**欄が空で、まだ入れていないときだけ**
+    /// 承認前の会話で欄に入れる文（`DMPhotoDraft.lead`）。**欄が空で、まだ入れていないときだけ**
     /// （打ちかけの文を上書きしない）
-    mutating func prefill(current draft: String, title: String) -> String? {
-        guard open, !prefilled else { return nil }
+    mutating func prefill(current draft: String, lead: String) -> String? {
+        guard !sent, !removed, !prefilled else { return nil }
         prefilled = true
-        guard draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !title.isEmpty else { return nil }
+        guard draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !lead.isEmpty else { return nil }
         titleAdded = true
-        return title
+        return lead
     }
 
     /// 一言で「写真の題を文に入れました」と言うか。**入れた・これから入れる**ときだけ（打ちかけの文があって入れない回に
     /// 言わない）。入れる前の1回目の描画と入れた後で文を替えない
-    func saysTitleAdded(current draft: String, title: String) -> Bool {
+    func saysTitleAdded(current draft: String, lead: String) -> Bool {
         titleAdded || (!prefilled && draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                       && !title.isEmpty)
+                       && !lead.isEmpty)
     }
 
     /// 開いた直後に1回だけ欄へ焦点を移すか

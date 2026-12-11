@@ -183,6 +183,7 @@ final class OthersPhotoExportGuardTests: XCTestCase {
         "Services/ImagePreparer.swift": "自分の写真を上げる形にする",
         "Features/Profile/ProfileImageFromPhoto.swift": "自分のカバーを上げる",
         "Core/Text/DirectMessages.swift": "サーバーの断りの種類（`photoNotFound` など・送る本文ではない）",
+        "Features/Messages/DMPhotoDraft.swift": "サーバーの断りの種類（`requestPhoto`・`photoNotFound`・送る本文ではない。写真は id の引用だけ・札 #875 の 2）",
         "Core/Text/Labels.swift": "カテゴリの表示名（送る本文ではない）",
         "Core/Text/InspiredBy.swift": "公開写真を読む見本の行（送らない）",
         "Core/Text/FirstMoments.swift": "公開写真を読む見本の行（送らない）",
@@ -325,6 +326,9 @@ final class OthersPhotoExportGuardTests: XCTestCase {
             // 旅のスタンプ帳（札 #712）: 帳面に入れる写真は本人のものだけ（1.2.0 の統合）
             ("Core/Text/StampBook.swift", "static func build("),
             ("Core/Text/StampBook.swift", "static func buildCancellable("),
+            // 会話の「＋」で送れる写真（2026-12-11・札 #875）: 自分の写真だけ
+            ("Core/Text/DMAttach.swift", "static func photos("),
+            ("Core/Text/DMAttach.swift", "static func photoEmpty("),
         ]
         for gate in gates {
             let code = try XCTUnwrap(all.first { $0.path == gate.path }?.code, gate.path)
@@ -332,6 +336,10 @@ final class OthersPhotoExportGuardTests: XCTestCase {
                                      "\(gate.path) に \(gate.signature) が無い")
             XCTAssertTrue(body.contains("PhotoOwnership."), "\(gate.path) の \(gate.signature) が `PhotoOwnership` を通っていない")
         }
+        // 会話の「＋」のトレイの読み込み口は、読めた写真を必ず `DMAttach.photos`（持ち主の確かめ）に通してから並べる
+        let tray = try XCTUnwrap(all.first { $0.path == "Features/Messages/DMAttachModel.swift" }?.code)
+        let load = try XCTUnwrap(OthersPhotoGuardScan.functionBody(tray, signature: "func loadPhotos("), "DMAttachModel に loadPhotos が無い")
+        XCTAssertTrue(load.contains("DMAttach.photos(fetched, me: me)"), "トレイの写真が持ち主の確かめを通っていない")
         // 写真の詳細の「自分の写真か」も同じ所
         let detail = try XCTUnwrap(all.first { $0.path == "Features/PhotoDetail/PhotoDetailView.swift" }?.code)
         XCTAssertTrue(detail.contains("private var isMine: Bool { PhotoOwnership.isMine(photo: current, me: auth.userId) }"))

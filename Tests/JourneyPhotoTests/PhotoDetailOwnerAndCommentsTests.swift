@@ -106,7 +106,7 @@ final class PhotoDetailOwnerAndCommentsTests: XCTestCase {
     /// 撮影地の文字（「瀋陽市, 遼寧省, 中国」）をそのまま入れない
     func testLeadUsesTitleThenShortPlaceThenThisPhoto() {
         func lead(_ title: String, _ location: String?) -> String? {
-            AuthorMessage.draft(photoId: "p1", title: title, location: location, imageURL: nil, canQuote: true)?.title
+            AuthorMessage.draft(photoId: "p1", title: title, location: location, imageURL: nil, canQuote: true)?.lead
         }
         XCTAssertEqual(lead("千本鳥居の朝", "瀋陽市, 遼寧省, 中国"),
                        L("「千本鳥居の朝」の写真について、", "About your photo \"千本鳥居の朝\": "))
@@ -129,73 +129,100 @@ final class PhotoDetailOwnerAndCommentsTests: XCTestCase {
 
     // MARK: - 会話の欄の上の写真の札
 
-    /// 承認前（まだ会話が無い・自分が始めて返事待ち）は付けられない（`dm.ts` の `requestPhoto`）。読み終える前も付けない
-    func testAttachesOnlyAfterAcceptance() {
-        XCTAssertTrue(DMPhotoDraftRules.attaches(loaded: true, isNew: false, remaining: nil))
-        XCTAssertFalse(DMPhotoDraftRules.attaches(loaded: true, isNew: true, remaining: 3), "まだ会話が無いのに付けた")
-        XCTAssertFalse(DMPhotoDraftRules.attaches(loaded: true, isNew: true, remaining: nil), "まだ会話が無いのに付けた")
-        XCTAssertFalse(DMPhotoDraftRules.attaches(loaded: true, isNew: false, remaining: 2), "返事待ちの会話に付けた")
-        XCTAssertFalse(DMPhotoDraftRules.attaches(loaded: false, isNew: false, remaining: nil), "読み終える前に付けた")
+    /// 札を付けられるかは「＋」と同じ門（`DMAttach.canAttach`）。承認前（まだ会話が無い・自分が始めて返事待ち）と
+    /// 送れない会話では付けない（`dm.ts` の `requestPhoto`）
+    func testCardUsesTheSameGateAsPlus() {
+        let slot = DMPhotoDraftSlot()
+        func card(canSend: Bool = true, isNew: Bool = false, remaining: Int? = nil, inFlight: Bool = false) -> Bool {
+            slot.showsCard(canAttach: DMAttach.canAttach(canSend: canSend, isNew: isNew, remaining: remaining),
+                           inFlight: inFlight)
+        }
+        XCTAssertTrue(card())
+        XCTAssertFalse(card(isNew: true, remaining: 3), "まだ会話が無いのに付けた")
+        XCTAssertFalse(card(remaining: 2), "返事待ちの会話に付けた")
+        XCTAssertFalse(card(canSend: false), "送れない会話に付けた")
+        XCTAssertFalse(card(inFlight: true), "送っている間も欄の上に札が残った")
     }
 
-    /// 送る1通に写真を結び、押し直し（同じ鍵）でも写真が付いたまま。届いたら札を下ろす
-    func testSlotKeepsPhotoOnRetryAndClearsWhenSent() {
+    /// 写真は会話の控えが持つ（`log.begin(photo:)`）。押し直し（同じ鍵）でも同じ写真で送る
+    func testRetryKeepsThePhoto() {
+        let draft = DMPhotoDraft(photoId: "p1", photoTitle: "千本鳥居の朝", location: "伏見稲荷大社", imageURL: nil)
+        var log = DMThreadLog()
+        XCTAssertTrue(log.begin(text: "何時ごろですか？", clientId: "k1", photo: draft.quote(ownerId: "you")))
+        log.fail("k1", reason: "圏外")
+        let again = log.retryItem("k1")
+        XCTAssertEqual(again?.photo?.id, "p1", "押し直しで写真が外れた")
+        XCTAssertEqual(again?.text, "何時ごろですか？")
+        XCTAssertEqual(draft.quote(ownerId: "you").title, "千本鳥居の朝")
+    }
+
+    /// 届いたら札を下ろす
+    func testCardClearsWhenSent() {
         var slot = DMPhotoDraftSlot()
-        XCTAssertTrue(slot.showsCard(attaches: true))
-        slot.claim(clientId: "k1", photoId: "p1", attaches: true)
-        XCTAssertEqual(slot.photoId(for: "k1"), "p1")
-        XCTAssertNil(slot.photoId(for: "k2"), "別の1通に写真が付いた")
-        XCTAssertFalse(slot.showsCard(attaches: true), "送っている間も欄の上に札が残った")
-        XCTAssertEqual(slot.photoId(for: "k1"), "p1", "押し直しで写真が外れた")
-        slot.succeeded("k1")
-        XCTAssertFalse(slot.showsCard(attaches: true))
-        slot.claim(clientId: "k2", photoId: "p1", attaches: true)
-        XCTAssertNil(slot.photoId(for: "k2"), "届いたあとの2通目にも写真を付けた")
+        slot.succeeded()
+        XCTAssertFalse(slot.showsCard(canAttach: true, inFlight: false))
+        XCTAssertFalse(slot.showsBlockedNote(loaded: true, canSend: true, canAttach: false, inFlight: false))
     }
 
-    /// 承認前の会話では札を結ばない
-    func testSlotDoesNotClaimBeforeAcceptance() {
-        var slot = DMPhotoDraftSlot()
-        slot.claim(clientId: "k1", photoId: "p1", attaches: false)
-        XCTAssertNil(slot.photoId(for: "k1"))
-        XCTAssertTrue(slot.showsBlockedNote(loaded: true, attaches: false))
-    }
-
-    /// 写真を断られたら札を下ろして一言に替える。ほかの断り（URL など）なら札を欄の上に戻す
+    /// 承認前で写真を断られたら一言に替える。写真が見られなくなったら札を下ろす。ほかの断り（URL など）なら札を戻す
     func testSlotAfterRefusal() {
         var slot = DMPhotoDraftSlot()
-        slot.claim(clientId: "k1", photoId: "p1", attaches: true)
-        slot.returned("k1", code: "requestUrl")
-        XCTAssertTrue(slot.showsCard(attaches: true), "URL の断りで写真の札が消えた")
-        slot.claim(clientId: "k2", photoId: "p1", attaches: true)
-        slot.returned("k2", code: "requestPhoto")
-        XCTAssertFalse(slot.showsCard(attaches: true))
-        XCTAssertTrue(slot.showsBlockedNote(loaded: true, attaches: true))
-        XCTAssertNil(slot.photoId(for: "k2"))
+        slot.refused(code: "requestUrl")
+        XCTAssertTrue(slot.showsCard(canAttach: true, inFlight: false), "URL の断りで写真の札が消えた")
+        slot.refused(code: "requestPhoto")
+        XCTAssertFalse(slot.showsCard(canAttach: true, inFlight: false))
+        XCTAssertTrue(slot.showsBlockedNote(loaded: true, canSend: true, canAttach: true, inFlight: false))
+        var gone = DMPhotoDraftSlot()
+        gone.refused(code: "photoNotFound")
+        XCTAssertFalse(gone.showsCard(canAttach: true, inFlight: false))
+        XCTAssertFalse(gone.showsBlockedNote(loaded: true, canSend: true, canAttach: false, inFlight: false))
+        XCTAssertEqual(DMPhotoDraftRules.refusalText(code: "photoNotFound"),
+                       L("この写真は送れなくなりました", "This photo can no longer be sent."))
+        XCTAssertNil(DMPhotoDraftRules.refusalText(code: "requestUrl"))
+    }
+
+    /// 送れない会話（承認前の3通を使い切った・退会した相手）では、一言も出さない（欄に題も入れない）
+    func testNoNoteWhenCannotSend() {
+        let slot = DMPhotoDraftSlot()
+        XCTAssertTrue(slot.showsBlockedNote(loaded: true, canSend: true, canAttach: false, inFlight: false))
+        XCTAssertFalse(slot.showsBlockedNote(loaded: true, canSend: false, canAttach: false, inFlight: false))
+        XCTAssertFalse(slot.showsBlockedNote(loaded: false, canSend: true, canAttach: false, inFlight: false),
+                       "読み終える前に一言を出した")
+    }
+
+    /// まだ会話が無いときの一言は1つ（1通目の決まりと写真の一言をまとめる）
+    func testFirstMessageNoteIsOne() {
+        let added = DMPhotoDraftRules.firstMessageNote(name: "さき", titleAdded: true, language: "ja")
+        XCTAssertTrue(added.contains("文字3通まで"))
+        XCTAssertTrue(added.contains("写真は送れません"))
+        XCTAssertTrue(added.contains("文の頭に入れました"))
+        XCTAssertFalse(DMPhotoDraftRules.firstMessageNote(name: "さき", titleAdded: false, language: "ja")
+            .contains("文の頭に入れました"), "入れていないのに入れたと言う")
+        XCTAssertTrue(DMPhotoDraftRules.firstMessageNote(name: "Saki", titleAdded: true, language: "en").contains("photos"))
     }
 
     /// × で外したら札も一言も出さない
     func testSlotRemove() {
         var slot = DMPhotoDraftSlot()
         slot.remove()
-        XCTAssertFalse(slot.showsCard(attaches: true))
-        XCTAssertFalse(slot.showsBlockedNote(loaded: true, attaches: false))
+        XCTAssertFalse(slot.showsCard(canAttach: true, inFlight: false))
+        XCTAssertFalse(slot.showsBlockedNote(loaded: true, canSend: true, canAttach: false, inFlight: false))
     }
 
     /// 承認前の会話で題を欄に入れるのは、欄が空のときに1回だけ（打ちかけの文を上書きしない）
     func testPrefillOnlyOnceAndOnlyWhenEmpty() {
         var slot = DMPhotoDraftSlot()
         let lead = DMPhotoDraftRules.lead(photoTitle: "千本鳥居の朝", place: nil)
-        let text = slot.prefill(current: "", title: lead)
+        let text = slot.prefill(current: "", lead: lead)
         XCTAssertEqual(text, lead)
-        XCTAssertNil(slot.prefill(current: "", title: lead), "2回入れた")
-        XCTAssertTrue(slot.saysTitleAdded(current: text ?? "", title: lead))
+        XCTAssertNil(slot.prefill(current: "", lead: lead), "2回入れた")
+        XCTAssertTrue(slot.saysTitleAdded(current: text ?? "", lead: lead))
         var typed = DMPhotoDraftSlot()
-        XCTAssertFalse(typed.saysTitleAdded(current: "こんにちは", title: lead), "入れていないのに入れたと言う")
-        XCTAssertNil(typed.prefill(current: "こんにちは", title: lead), "打ちかけの文を上書きした")
-        XCTAssertFalse(typed.saysTitleAdded(current: "こんにちは", title: lead))
+        XCTAssertFalse(typed.saysTitleAdded(current: "こんにちは", lead: lead), "入れていないのに入れたと言う")
+        XCTAssertNil(typed.prefill(current: "こんにちは", lead: lead), "打ちかけの文を上書きした")
+        XCTAssertFalse(typed.saysTitleAdded(current: "こんにちは", lead: lead))
         var empty = DMPhotoDraftSlot()
-        XCTAssertNil(empty.prefill(current: "", title: ""), "空の文を入れた")
+        XCTAssertNil(empty.prefill(current: "", lead: ""), "空の文を入れた")
     }
 
     /// 焦点を移すのは開いた直後の1回だけ

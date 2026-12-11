@@ -50,6 +50,8 @@ struct PhotoAuthorRow<Follow: View>: View {
     let showsFollow: Bool
     let showsMessage: Bool
     let draft: DMPhotoDraft?
+    /// 会話から開いた写真で、作者がその会話の相手なら来た会話へ戻す（`DMStart.messageAction`）。それ以外は nil
+    var backToConversation: (() -> Void)? = nil
     @ViewBuilder let follow: () -> Follow
 
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -87,7 +89,7 @@ struct PhotoAuthorRow<Follow: View>: View {
             if showsFollow { follow() }
             if showsMessage {
                 AuthorMessageButton(me: me, ownerId: ownerId, ownerName: name, ownerUsername: owner?.username,
-                                    draft: draft, iconOnly: compact)
+                                    draft: draft, iconOnly: compact, backToConversation: backToConversation)
             }
         }
     }
@@ -169,9 +171,17 @@ struct AuthorMessageButton: View {
     let draft: DMPhotoDraft?
     /// 作者の行が狭いとき: 印だけ（名前を見せるため・読み上げは「メッセージ」のまま）
     var iconOnly = false
+    /// 会話から開いた写真で、作者がその会話の相手のとき: 積まずに来た会話へ戻す
+    var backToConversation: (() -> Void)? = nil
 
     var body: some View {
-        if let id = DMStart.conversationId(me: me, peer: ownerId) {
+        if let backToConversation {
+            Button(action: backToConversation) { label }
+                .buttonStyle(.plain)
+                .accessibilityLabel(DMText.messageButtonTitle)
+                .accessibilityHint(DMStart.messageHint(fromConversation: true))
+                .accessibilityIdentifier("photo.message")
+        } else if let id = DMStart.conversationId(me: me, peer: ownerId) {
             NavigationLink {
                 DMConversationView(conversationId: id,
                                    startingWith: DMPeerSeed(id: ownerId, name: ownerName, username: ownerUsername),

@@ -85,15 +85,16 @@ final class DirectMessageWiringTests: XCTestCase {
         let view = try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMConversationView.swift")
         let send = slice(view, from: "private func send() async {", to: "\n    }\n")
         XCTAssertEqual(send.components(separatedBy: "DMRules.newClientId()").count - 1, 1)
-        XCTAssertTrue(send.contains("log.begin(text: text, clientId: clientId)"))
+        // 2026-12-11（札 #875 の 2）: 写真の頁から持ってきた写真も、同じ控え（`log.begin(photo:)`）と同じ送り方（`deliver(photoId:)`）
+        XCTAssertTrue(send.contains("log.begin(text: text, clientId: clientId, photo: photo)"))
+        XCTAssertTrue(send.contains("deliver(text: text, clientId: clientId, photoId: photo?.id)"))
         let retry = slice(view, from: "private func retry(_ clientId: String) async {", to: "\n    }\n")
         XCTAssertFalse(retry.contains("newClientId"), "押し直しで新しい鍵を作っている（二重に入る）")
-        XCTAssertTrue(retry.contains("log.retry(clientId)"))
-        XCTAssertTrue(retry.contains("deliver(text: text, clientId: clientId)"))
-        let deliver = slice(view, from: "private func deliver(text: String, clientId: String) async {", to: "private func accept() async")
-        // 2026-12-11（札 #875 の 2）: 写真の頁から持ってきた写真は、同じ鍵の1通に付けたまま送る（`DMPhotoDraftSlot`）
-        XCTAssertTrue(deliver.contains("environment.dm.send(conversationId, text: text, clientId: clientId,"))
-        XCTAssertTrue(deliver.contains("photoId: photoDraft.photoId(for: clientId)"))
+        // 2026-12-11（札 #875）: 写真の引用も同じ鍵・同じ写真で送り直す（`retryItem`）
+        XCTAssertTrue(retry.contains("log.retryItem(clientId)"))
+        XCTAssertTrue(retry.contains("deliver(text: item.text, clientId: clientId, photoId: item.photo?.id)"))
+        let deliver = slice(view, from: "private func deliver(text: String, clientId: String, photoId: String? = nil, planShared: Bool = false) async {", to: "private func accept() async")
+        XCTAssertTrue(deliver.contains("environment.dm.send(conversationId, text: text, clientId: clientId, photoId: photoId)"))
         // 送っている間は送信を押せない（同じ時に2通を走らせない）
         XCTAssertTrue(view.contains("!log.isSending"))
     }
@@ -176,7 +177,7 @@ final class DirectMessageWiringTests: XCTestCase {
            let clear = index(of: "fieldError = nil", in: change) {
             XCTAssertLessThan(skip, clear, "戻した本文で断りの文を消している")
         }
-        let deliver = slice(view, from: "private func deliver(text: String, clientId: String) async {", to: "private func accept() async")
+        let deliver = slice(view, from: "private func deliver(text: String, clientId: String, photoId: String? = nil, planShared: Bool = false) async {", to: "private func accept() async")
         if let mark = index(of: "restoredDraft = back", in: deliver), let set = index(of: "draft = back", in: deliver) {
             XCTAssertLessThan(mark, set, "戻す印を付ける前に欄へ戻している")
         }
@@ -184,7 +185,7 @@ final class DirectMessageWiringTests: XCTestCase {
 
     /// 会話の状態（読み込み中・失敗・見られない・ブロック中・退会・圏外）がそろっている
     func testConversationStates() async throws {
-        let view = try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMConversationView.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMConversationView.swift") + (try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMBubble.swift"))
         for part in ["JPLoadingState(kind: .bubbles)", "会話を読み込めませんでした", "ブロック中です", "ブロックを解除",
                      "この会話は表示できません", "受信箱にもどる", "このユーザーは退会したため、メッセージを送れません。",
                      "圏外です。つながると送れます", "Labels.Common.sendAgain", "返信すると承認したことになり",
@@ -253,5 +254,31 @@ final class DirectMessageWiringTests: XCTestCase {
                 XCTAssertFalse(text.contains(".system(size: \(size))"), "\(file): \(size)pt の字")
             }
         }
+    }
+
+    /// 会話の「＋」（2026-12-11・札 #875）の門は、モデルの関数（`DMAttach.canSharePlan`・`DMAttach.canBegin`）だけを呼ぶ。
+    /// 画面の配線を戻す（`planLock` を `canShare: true` に、`sendAttached(plan:)` の門を `peerId` に、`enabled` と
+    /// `beginAttached` を圏外だけに）と落ちる
+    func testAttachGatesAreWiredThroughTheModel() throws {
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMConversationView.swift")
+        let canShare = slice(view, from: "private var canSharePlan: Bool {", to: "\n    }\n")
+        XCTAssertTrue(canShare.contains("DMAttach.canSharePlan(incomingRequest: isIncomingRequest"), "共有の門がモデルを通っていない")
+        let peer = slice(view, from: "private var tripSharePeer: TripSharePeer? {", to: "\n    }\n")
+        XCTAssertTrue(peer.contains("guard canSharePlan, let peerId"), "今の入口とトレイで門が分かれている")
+        XCTAssertTrue(view.contains("planLock: DMAttach.planShareLock(canShare: canSharePlan),"), "旅行プランの札が承認前でも押せる")
+        let plan = slice(view, from: "private func sendAttached(plan: TripPlan) async {", to: "\n    }\n")
+        XCTAssertTrue(plan.contains("guard canSharePlan, let peer = tripSharePeer else { return }"), "承認前のリクエストから共有できる")
+        let canBegin = slice(view, from: "private var canBeginAttached: Bool {", to: "\n    }\n")
+        XCTAssertTrue(canBegin.contains("DMAttach.canBegin(canAttach: canAttach, offline: connectivity.isOffline, sending: log.isSending)"),
+                      "送っている最中でもトレイから送れる")
+        XCTAssertTrue(view.contains("enabled: canBeginAttached,"), "トレイの押せる・押せないが門と分かれている")
+        let begin = slice(view, from: "private func beginAttached(", to: "\n    }\n")
+        XCTAssertTrue(begin.contains("guard canBeginAttached else { return nil }"), "送り始める処理が送っている最中を止めていない")
+        // 返信して承認になったら、手元の会話も承認済みに（`accept()` と同じ）
+        let deliver = slice(view, from: "private func deliver(text: String, clientId: String, photoId: String? = nil, planShared: Bool = false) async {",
+                            to: "private func accept() async")
+        XCTAssertTrue(deliver.contains("meta = meta?.acceptedLocally"), "返信で承認になっても旅行プランの札が止まったまま")
+        // 動きを減らす設定では、最後の通までの送りも動かさない
+        XCTAssertTrue(view.contains("withAnimation(DMAttachMotion.scrollAnimation(reduceMotion: reduceMotion))"))
     }
 }

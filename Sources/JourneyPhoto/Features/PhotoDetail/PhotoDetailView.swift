@@ -18,6 +18,9 @@ struct PhotoDetailView: View {
     /// （写真・題・枚数・公開範囲とカテゴリの札・説明・作者・いいね等の列・撮影情報・タグ・曲）。まだサーバーに無い写真なので、
     /// コメント・近くの写真・撮影スポットの読み込みと、入力欄・「…」・下へ引いて戻る指は付けない。読むのは作者の名前だけ
     var postPreview: Bool = false
+    /// 会話から開いた写真の、会話の相手（2026-12-11・札 #875 の 2）。作者がこの人なら「メッセージ」は来た会話へ戻す
+    /// （同じ会話を2枚積まない・人の頁の `fromConversation` と同じ考え）
+    var fromConversationPeer: String? = nil
 
     @EnvironmentObject private var environment: AppEnvironment
     @EnvironmentObject private var auth: AuthStore
@@ -244,12 +247,13 @@ struct PhotoDetailView: View {
     private var acceptsReactions: Bool { PhotoDetailRules.acceptsReactions(published: shown.published) }
 
     init(photo: Photo, fromPublicFeed: Bool = true, context: [Photo] = [], focusCommentId: String? = nil,
-         postPreview: Bool = false) {
+         postPreview: Bool = false, fromConversationPeer: String? = nil) {
         self.photo = photo
         self.fromPublicFeed = fromPublicFeed
         self.context = context
         self.focusCommentId = focusCommentId
         self.postPreview = postPreview
+        self.fromConversationPeer = fromConversationPeer
         _current = State(initialValue: photo)
         // `AppEnvironment` は init で受け取れない（EnvironmentObject は body 以降）
         _model = StateObject(wrappedValue: PhotoDetailViewModel(
@@ -1433,11 +1437,18 @@ struct PhotoDetailView: View {
                                                   isMine: isMine, isFollowing: isFollowing,
                                                   blocked: hidden.blockedUserIds),
                 draft: AuthorMessage.draft(photoId: shown.id, title: shown.displayTitle, location: shown.location,
-                                           imageURL: shown.gridImageURL, canQuote: canSendPhoto)) {
+                                           imageURL: shown.gridImageURL, canQuote: canSendPhoto),
+                backToConversation: messageBack(ownerId)) {
                 // 取れなかった回も「フォロー」で出す（押されたら取り直してから送る）
                 followButton(ownerId, following: isFollowing ?? false)
             }
         }
+    }
+
+    /// 会話から開いた写真で、作者がその会話の相手なら「メッセージ」で来た会話へ戻る（`DMStart.messageAction`）。それ以外は nil
+    private func messageBack(_ ownerId: String) -> (() -> Void)? {
+        guard DMStart.messageAction(fromConversation: fromConversationPeer == ownerId) == .backToConversation else { return nil }
+        return { dismiss() }
     }
 
     /// 撮影地の行数。大きな文字では2行まで（`LargeTextLayout`）
