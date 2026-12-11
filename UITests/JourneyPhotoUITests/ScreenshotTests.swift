@@ -8691,6 +8691,41 @@ final class ScreenshotTests: JPUITestCase {
     /// 止まっている間も表示の刻みを止めない作り（2026-11-11 の `isPaused` の前）。止まっている間の CPU を比べる。合否は付けない
     func testMeasuresTrunkSpinLinkRunning() { measureTrunkSpin(diag: "spinlink") }
 
+    /// **ラベルを貼る画面で指で運ぶ**（2026-12-11・ひゃんさん「トランク全体の動作周り軽くしたい」）: 手持ちの札をゆっくり運んで貼る →
+    /// 貼ったラベルを指で動かす。運ぶ間は画面（`StickBody`）が毎コマ描き直される。**直しの合否**（直しを戻すと落ちる）:
+    /// そのたびに箱（`BoxBody`）と札（`LabelBody`）を描き直さない（渡す値が同じなら組み直さない・`TrunkBoxView` の `==`）
+    func testMeasuresTrunkStick() {
+        executionTimeAllowance = 300
+        let app = launchTrunk(Self.trunkPerfArgs)
+        guard openTrunk(app) else { return XCTFail("旅のトランクを開けない") }
+        guard openTrunkRow(app, "trunk.stick.open") else { return XCTFail("「ラベルを貼る」の入口が無い") }
+        guard app.buttons["trunk.stick.done"].firstMatch.waitForExistence(timeout: 10) else { return XCTFail("貼る画面が開かない") }
+        var lines: [String] = []
+        trunkPhase(app, "貼る画面・止まっている", lines: &lines) { Thread.sleep(forTimeInterval: 2) }
+        let cell = app.buttons.matching(identifier: "trunk.stick.tray").firstMatch
+        let trunk = app.descendants(matching: .any)["trunk.stick.trunk"].firstMatch
+        guard cell.waitForExistence(timeout: 5), trunk.exists else { return XCTFail("手持ちの札かトランクが無い") }
+        let carried = trunkPhase(app, "手持ちの札を運んで貼る", lines: &lines) {
+            cell.press(forDuration: 0.3, thenDragTo: trunk, withVelocity: .slow, thenHoldForDuration: 0.3)
+            Thread.sleep(forTimeInterval: 1.5)
+        }
+        let moved = trunkPhase(app, "貼ったラベルを指で動かす", lines: &lines) {
+            let from = trunk.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            let to = trunk.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.35))
+            from.press(forDuration: 0.3, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.3)
+            Thread.sleep(forTimeInterval: 1.5)
+        }
+        trunkPerfReport("ラベルを貼る", app, lines)
+        for (name, d) in [("手持ちの札を運ぶ", carried), ("貼ったラベルを動かす", moved)] {
+            let stick = d["StickBody.n"] ?? 0, box = d["BoxBody.n"] ?? 0
+            // 画面が毎コマ描き直されたときだけ比べる（運べなかった回は数が小さく、比べても意味がない）
+            guard stick >= 20 else { continue }
+            // 貼った・離した瞬間は値が変わるので数回は描く。運ぶ間の毎コマは描かない
+            XCTAssertLessThanOrEqual(box, max(6, stick / 4), "\(name)間に、箱を毎コマ描き直している（画面 \(Int(stick)) 回、箱 \(Int(box)) 回）")
+        }
+        XCTAssertGreaterThan((carried["StickBody.n"] ?? 0) + (moved["StickBody.n"] ?? 0), 0, "貼る画面の数が読めない")
+    }
+
     private func measureTrunkSpin(diag: String?) {
         executionTimeAllowance = 600
         let app = launchTrunk(Self.trunkPerfArgs + (diag.map { ["-JPPreviewTrunkDiag", $0] } ?? []))

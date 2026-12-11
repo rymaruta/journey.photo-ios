@@ -22,7 +22,9 @@ struct TrunkView: View {
     @EnvironmentObject private var toasts: ToastCenter
     @EnvironmentObject private var auth: AuthStore
     @StateObject private var model = TrunkViewModel()
-    @ObservedObject private var tabRouter = TabRouter.shared
+    /// 投稿の画面を開くためだけに使う。**見張らない**（2026-12-11・トランクを軽くする）: 見張ると、タブの切り替えや
+    /// 知らせの数が変わるたびに、この画面とトランクの絵まで描き直していた
+    private var tabRouter: TabRouter { TabRouter.shared }
     @State private var showSpin = false
     @State private var showPaywall = false
     @State private var showStick = false

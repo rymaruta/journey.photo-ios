@@ -306,6 +306,7 @@ struct TheirTrunkView: View {
         return ZStack(alignment: .topLeading) {
             TrunkBoxView(model: trunk.model, posts: trunk.agingPosts, stuck: trunk.stuck, ownerName: ownerName,
                          parts: trunk.equipped, tagPicks: trunk.tagPicks)
+                .equatable()
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(TrunkText.accessibilityLabel(model: trunk.model, labels: placed.count,
                                                                  tags: TrunkLooks.tags(stuck: trunk.stuck, posts: trunk.agingPosts,
