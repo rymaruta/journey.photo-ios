@@ -113,7 +113,7 @@ final class WhatsNewTests: XCTestCase {
     func testBundledJSONDecodes() async throws {
         let data = try AppSources.data("Sources/JourneyPhoto/Resources/WhatsNew.json")
         let all = WhatsNew.decode(data)
-        XCTAssertEqual(all.map(\.version), ["1.4.10", "1.1.99", "1.1.97", "1.1.96", "1.1.95", "1.1.94", "1.1.93", "1.1.92", "1.1.91", "1.1.90", "1.1.87", "1.1.86", "1.1.85", "1.1.84", "1.1.83", "1.1.82", "1.1.81", "1.1.80", "1.1.79", "1.1.78", "1.1.77", "1.1.76", "1.1.75", "1.1.74", "1.1.72", "1.1.18", "1.1.16", "1.1.15", "1.1.14", "1.0.82", "1.0.73", "1.0.67"])
+        XCTAssertEqual(all.map(\.version), ["1.4.11", "1.1.99", "1.1.97", "1.1.96", "1.1.95", "1.1.94", "1.1.93", "1.1.92", "1.1.91", "1.1.90", "1.1.87", "1.1.86", "1.1.85", "1.1.84", "1.1.83", "1.1.82", "1.1.81", "1.1.80", "1.1.79", "1.1.78", "1.1.77", "1.1.76", "1.1.75", "1.1.74", "1.1.72", "1.1.18", "1.1.16", "1.1.15", "1.1.14", "1.0.82", "1.0.73", "1.0.67"])
         // 1.1.99 は `testVersion1199`、1.1.97 は `testVersion1197`、1.1.96 は `testVersion1196`、1.1.95 は `testVersion1195`、1.1.94 は `testVersion1194`、1.1.93 は `testVersion1193`、1.1.92 は `testVersion1192`、1.1.91 は `testVersion1191`、1.1.90 は `testVersion1190`、1.1.87 は `testVersion1187`、1.1.86 は `testVersion1186`、1.1.85 は `testVersion1185`、1.1.84 は `testVersion1184OneItemPerChapter`、1.1.83 は `testVersion1183OthersPhotos`、1.1.82・1.1.81・1.1.80・1.1.79・1.1.78・1.1.77・1.1.76・1.1.75・1.1.74・1.1.72 の中身は `testVersion1172SummarizesChangesSince1087` で見る。以下は 1.1.18 以前の項目
         let releases = Array(all.dropFirst(25))
         // 版に重複が無い（履歴の区切りと「見た版」の比べ方が版で1つに決まる前提）
@@ -297,13 +297,13 @@ final class WhatsNewTests: XCTestCase {
         // project.yml が 1.1 の系を離れたため。版の決め方の確かめは `Tools/test_version_rule.py`
     }
 
-    /// 1.4.10（2026-12-11・札 #866）: 120点への8案のうち、利用者に見えるもの。ホームの3つは行き先がホーム、
+    /// 1.4.11（2026-12-11・札 #866。直前の 1.4.10 は別の直しの版で、この4つは入っていない）: 120点への8案のうち、利用者に見えるもの。ホームの3つは行き先がホーム、
     /// Siri と検索は行き先なし（説明だけ）。告知のシートは出さない（決めるのは owner）
-    func testVersion1410() async throws {
+    func testVersion1411() async throws {
         let data = try AppSources.data("Sources/JourneyPhoto/Resources/WhatsNew.json")
         let all = WhatsNew.decode(data)
         let v = try XCTUnwrap(all.first)
-        XCTAssertEqual(v.version, "1.4.10")
+        XCTAssertEqual(v.version, "1.4.11")
         XCTAssertEqual(v.date, WhatsNew.Day(year: 2026, month: 12, day: 11))
         XCTAssertEqual(v.items.map(\.title.ja), ["旅の写真が下書きに", "2回たたいて、いいね", "行きたい場所の近くで", "Siri と iPhone の検索から"])
         XCTAssertEqual(v.items.map(\.destination), [.home, .home, .home, nil])
