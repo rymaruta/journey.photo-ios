@@ -144,6 +144,11 @@ struct DMOutgoing: Identifiable, Equatable {
     let text: String
     let createdAt: Date
     var phase: Phase
+    /// 会話の「＋」から送った1通（2026-12-11・札 #875・`DMAttach`）。写真（`photo`）と観光スポットの頁のリンクは
+    /// 吹き出しではなく札で出し、断られても文を入力欄に戻さない（打った文ではない）
+    var attached = false
+    /// 「＋」から送った写真の札（送った直後から出す）。写真でなければ nil
+    var photo: DMPhotoQuote? = nil
 
     var id: String { clientId }
 }
@@ -206,20 +211,28 @@ struct DMThreadLog: Equatable {
     }
 
     /// 送り始める。**同じ鍵の1通がもう控えにあれば足さない**（押し直しで二重にしない）
+    /// `attached` と `photo` は会話の「＋」から送る1通（`DMOutgoing.attached`）
     @discardableResult
-    mutating func begin(text: String, clientId: String, at date: Date = Date()) -> Bool {
+    mutating func begin(text: String, clientId: String, attached: Bool = false, photo: DMPhotoQuote? = nil,
+                        at date: Date = Date()) -> Bool {
         guard !outgoing.contains(where: { $0.clientId == clientId }),
               !messages.contains(where: { $0.id == clientId }) else { return false }
-        outgoing.append(DMOutgoing(clientId: clientId, text: text, createdAt: date, phase: .sending))
+        outgoing.append(DMOutgoing(clientId: clientId, text: text, createdAt: date, phase: .sending,
+                                   attached: attached || photo != nil, photo: photo))
         return true
     }
 
     /// もう一度送る（同じ鍵のまま）。送れなかった1通だけ。送る本文を返す
     mutating func retry(_ clientId: String) -> String? {
+        retryItem(clientId)?.text
+    }
+
+    /// もう一度送る1通そのもの（写真の引用も同じ鍵・同じ写真で送り直す）
+    mutating func retryItem(_ clientId: String) -> DMOutgoing? {
         guard let i = outgoing.firstIndex(where: { $0.clientId == clientId }),
               case .failed = outgoing[i].phase else { return nil }
         outgoing[i].phase = .sending
-        return outgoing[i].text
+        return outgoing[i]
     }
 
     /// 送れた: サーバーの1通に置き換える

@@ -261,7 +261,7 @@ final class DirectMessageStartTests: XCTestCase {
         } else {
             XCTFail("1通目の前の一言が無い")
         }
-        let deliver = slice(view, from: "private func deliver(text: String, clientId: String) async {", to: "private func accept() async")
+        let deliver = slice(view, from: "private func deliver(text: String, clientId: String, photoId: String? = nil) async {", to: "private func accept() async")
         XCTAssertTrue(deliver.contains("await adoptCreatedConversation()"))
         let adopt = slice(view, from: "private func adoptCreatedConversation() async {", to: "\n    }\n")
         XCTAssertTrue(adopt.contains("isNew = false"))

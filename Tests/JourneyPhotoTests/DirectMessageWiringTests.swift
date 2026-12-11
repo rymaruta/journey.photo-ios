@@ -88,10 +88,11 @@ final class DirectMessageWiringTests: XCTestCase {
         XCTAssertTrue(send.contains("log.begin(text: text, clientId: clientId)"))
         let retry = slice(view, from: "private func retry(_ clientId: String) async {", to: "\n    }\n")
         XCTAssertFalse(retry.contains("newClientId"), "押し直しで新しい鍵を作っている（二重に入る）")
-        XCTAssertTrue(retry.contains("log.retry(clientId)"))
-        XCTAssertTrue(retry.contains("deliver(text: text, clientId: clientId)"))
-        let deliver = slice(view, from: "private func deliver(text: String, clientId: String) async {", to: "private func accept() async")
-        XCTAssertTrue(deliver.contains("environment.dm.send(conversationId, text: text, clientId: clientId)"))
+        // 2026-12-11（札 #875）: 写真の引用も同じ鍵・同じ写真で送り直す（`retryItem`）
+        XCTAssertTrue(retry.contains("log.retryItem(clientId)"))
+        XCTAssertTrue(retry.contains("deliver(text: item.text, clientId: clientId, photoId: item.photo?.id)"))
+        let deliver = slice(view, from: "private func deliver(text: String, clientId: String, photoId: String? = nil) async {", to: "private func accept() async")
+        XCTAssertTrue(deliver.contains("environment.dm.send(conversationId, text: text, clientId: clientId, photoId: photoId)"))
         // 送っている間は送信を押せない（同じ時に2通を走らせない）
         XCTAssertTrue(view.contains("!log.isSending"))
     }
@@ -174,7 +175,7 @@ final class DirectMessageWiringTests: XCTestCase {
            let clear = index(of: "fieldError = nil", in: change) {
             XCTAssertLessThan(skip, clear, "戻した本文で断りの文を消している")
         }
-        let deliver = slice(view, from: "private func deliver(text: String, clientId: String) async {", to: "private func accept() async")
+        let deliver = slice(view, from: "private func deliver(text: String, clientId: String, photoId: String? = nil) async {", to: "private func accept() async")
         if let mark = index(of: "restoredDraft = back", in: deliver), let set = index(of: "draft = back", in: deliver) {
             XCTAssertLessThan(mark, set, "戻す印を付ける前に欄へ戻している")
         }

@@ -39,12 +39,14 @@ struct DMConversationView: View {
     @EnvironmentObject private var hidden: ModerationStore
     @EnvironmentObject private var connectivity: Connectivity
     @EnvironmentObject private var store: DMInboxStore
+    @EnvironmentObject private var wishlist: WishlistStore
     /// 読んだ会話の通知を通知センターから消す（2026-11-10 札 #505・`PushCenter.removeDelivered`）
     @EnvironmentObject private var push: PushCenter
     /// 前面で届いたこの会話の通知（帯を出さずに読み直す・`NotificationRouter.noteDMArrival`）
     @ObservedObject private var router = NotificationRouter.shared
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     enum Phase: Equatable {
         case loading
@@ -115,6 +117,12 @@ struct DMConversationView: View {
     @State private var showAddPeople = false
     @State private var pickedGroup: GroupReady?
     @State private var openedGroup: GroupOpen?
+    /// 欄の左の「＋」のトレイ（2026-12-11・札 #875・`DMAttach`）。開いている札と、札ごとの読み込み。
+    /// 旅行プランは上の `tripPlans`（同じ一覧の口）を使う
+    @State private var attachOpen = false
+    @State private var attachTab: DMAttach.Tab = .photo
+    @State private var attachPhotos: DMAttach.Load<Photo> = .loading
+    @State private var attachSpots: DMAttach.Load<DMAttach.Spot> = .loading
 
     /// 受信箱の行（読み込む前の見出しの名前に使う）
     private var seed: DMThread? { store.inbox.items.first { $0.id == conversationId } }
@@ -156,6 +164,10 @@ struct DMConversationView: View {
     }
     private var canSend: Bool {
         phase == .loaded && !isDeletedPeer && (meta?.canSend ?? true) && remaining != 0
+    }
+    /// 「＋」を押せるか（承認前は押せない・`DMAttach.canAttach`）
+    private var canAttach: Bool {
+        DMAttach.canAttach(canSend: canSend, isNew: isNew, remaining: remaining)
     }
     /// 写真の札から写真の詳細を積んでいるか（戻ったら開いた写真を外す）
     private var photoIsOpen: Binding<Bool> {
@@ -207,6 +219,9 @@ struct DMConversationView: View {
                 // 場所が1つでも出た会話にだけ（リクエストの帯と重ねない・送れない会話にも出す——読めた写真から作れる）
                 if tripOffered, !tripFound.isEmpty {
                     DMTripBand(count: tripFound.count) { showTrip = true }
+                }
+                if attachOpen && canAttach {
+                    attachTray.transition(reduceMotion ? .opacity : .move(edge: .bottom))
                 }
                 footer
             }
@@ -338,6 +353,8 @@ struct DMConversationView: View {
         .onChange(of: connectivity.isOffline) { _, offline in
             if !offline, phase == .failed { Task { await load() } }
         }
+        // 欄を押して打ち始めたら「＋」のトレイは閉じる（キーボードと重ねない）
+        .onChange(of: fieldFocused) { _, focused in if focused { setAttachOpen(false) } }
         .onChange(of: draft) { old, new in
             let kept = PostLimits.limited(old: old, new: new, limit: DMRules.textMax)
             if kept != new { draft = kept }
@@ -528,10 +545,7 @@ struct DMConversationView: View {
                         }
                     }
                     ForEach(log.outgoing) { item in
-                        DMBubble(text: item.text, mine: true, time: nil,
-                                 maxWidth: DMLook.bubbleMaxWidth(container: threadWidth), outgoing: item.phase,
-                                 onRetry: { Task { await retry(item.clientId) } })
-                            .id(item.clientId)
+                        outgoingRow(item).id(item.clientId)
                     }
                     Color.clear.frame(height: 1).id(Self.bottomId)
                 }
@@ -545,6 +559,8 @@ struct DMConversationView: View {
                 threadWidth = width
             }
             .onAppear { proxy.scrollTo(Self.bottomId, anchor: .bottom) }
+            // 「＋」のトレイで会話が縮んでも、最後の通を見せたままにする（模型: 会話が上へ押し上がる）
+            .onChange(of: attachOpen) { _, _ in proxy.scrollTo(Self.bottomId, anchor: .bottom) }
             .onChange(of: log.messages.count + log.outgoing.count) { old, new in
                 // 通が減ったとき（送信の取り消し）は動きを付けずに送る（`DMBottomScroll`・2026-11-18 判断）
                 if DMBottomScroll.animates(from: old, to: new) {
@@ -791,6 +807,8 @@ struct DMConversationView: View {
                    hasError: fieldError != nil,
                    fieldLabel: remaining == 0 ? L("承認されるまで送れません", "You can't send until they accept")
                                               : L("\(peerName)さんへのメッセージ", "Message to \(peerName)"),
+                   attach: DMComposerAttach(open: attachOpen && canAttach, enabled: canAttach,
+                                            toggle: { setAttachOpen(!attachOpen) }),
                    onSend: { Task { await send() } }) {
             if let actionError {
                 noteRow(actionError, error: true)
@@ -814,6 +832,130 @@ struct DMConversationView: View {
     private var sendEnabled: Bool {
         canSend && !connectivity.isOffline && !log.isSending
             && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    // MARK: - 「＋」（2026-12-11・札 #875・`DMAttach`）
+
+    /// 下から出るトレイ。開いた札を読み（初めて開いたときだけ）、押したらすぐ送って閉じる
+    private var attachTray: some View {
+        DMAttachTray(tab: $attachTab, photos: attachPhotos, spots: attachSpots, plans: attachPlans,
+                     enabled: !connectivity.isOffline,
+                     onRetry: { tab in Task { await loadAttach(tab, force: true) } },
+                     onPost: {
+                         setAttachOpen(false)
+                         TabRouter.shared.openPost(.photo)
+                     },
+                     onPickPhoto: { photo in Task { await sendAttached(photo: photo) } },
+                     onPickSpot: { spot in Task { await sendAttached(spot: spot) } },
+                     onPickPlan: { plan in Task { await sendAttached(plan: plan) } })
+            .task(id: attachTab) { await loadAttach(attachTab) }
+    }
+
+    /// 旅行プランの札の中身（一覧の口は旅行プランを作る流れと同じ `tripPlans`）。読めた分があれば失敗でも出す
+    private var attachPlans: DMAttach.Load<TripPlan> {
+        let mine = DMAttach.plans(tripPlans.plans, me: auth.userId)
+        switch tripPlans.status {
+        case .loaded: return .loaded(mine)
+        case .loading: return mine.isEmpty ? .loading : .loaded(mine)
+        case .failed: return mine.isEmpty ? .failed : .loaded(mine)
+        }
+    }
+
+    private func setAttachOpen(_ open: Bool) {
+        guard open != attachOpen else { return }
+        if open { fieldFocused = false }
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) { attachOpen = open }
+    }
+
+    /// 札の中身を読む。**読めた分は読み直しの間も出したまま**（`force` は「もう一度」）
+    private func loadAttach(_ tab: DMAttach.Tab, force: Bool = false) async {
+        switch tab {
+        case .photo:
+            guard force || attachPhotos.items == nil else { return }
+            if attachPhotos.items == nil { attachPhotos = .loading }
+            let mine = await ProfileImageFromPhoto.myPhotos(environment: environment)
+            if let mine {
+                attachPhotos = .loaded(DMAttach.photos(mine))
+            } else if attachPhotos.items == nil {
+                attachPhotos = .failed
+            }
+        case .wish:
+            guard force || attachSpots.items == nil else { return }
+            if attachSpots.items == nil { attachSpots = .loading }
+            let index = try? await environment.spots.fetchIndex()
+            if let index {
+                attachSpots = .loaded(DMAttach.spots(keys: wishlist.spotIds, index: index, siteBase: AppConfig.siteBaseURL))
+            } else if attachSpots.items == nil {
+                attachSpots = .failed
+            }
+        case .plan:
+            guard force || tripPlans.status != .loaded else { return }
+            await tripPlans.load(environment: environment)
+        }
+    }
+
+    /// 送り始める前のそろえ（押せるか・トレイを閉じる・前の断りの文を消す）
+    private func beginAttached(text: String, photo: DMPhotoQuote? = nil) -> String? {
+        guard canAttach, !connectivity.isOffline else { return nil }
+        let clientId = DMRules.newClientId()
+        guard log.begin(text: text, clientId: clientId, attached: true, photo: photo) else { return nil }
+        actionError = nil
+        setAttachOpen(false)
+        return clientId
+    }
+
+    /// 自分の写真を1枚送る（写真の引用・送った直後から札を出す）
+    private func sendAttached(photo: Photo) async {
+        guard let clientId = beginAttached(text: "", photo: DMAttach.photoQuote(photo, me: auth.userId)) else { return }
+        await deliver(text: "", clientId: clientId, photoId: photo.id)
+    }
+
+    /// 行きたい場所の観光スポットを送る（頁のリンクだけの文・会話では札になる・`DMSpotShare`）
+    private func sendAttached(spot: DMAttach.Spot) async {
+        let text = DMSpotShare.message(pageURL: spot.pageURL)
+        guard let clientId = beginAttached(text: text) else { return }
+        await deliver(text: text, clientId: clientId)
+    }
+
+    /// 旅行プランを送る: 相手を仲間に入れ（今の共有の口）、会話にも1通で知らせる。
+    /// 共有を断られたら知らせの1通は送らない（欄の上に訳）
+    private func sendAttached(plan: TripPlan) async {
+        guard let peerId else { return }
+        let text = DMAttach.planMessage(plan)
+        guard let clientId = beginAttached(text: text) else { return }
+        do {
+            _ = try await environment.tripShare.share(planId: plan.planId, with: peerId)
+        } catch {
+            _ = log.withdraw(clientId)
+            actionError = (error as? LocalizedError)?.errorDescription
+                ?? L("旅行プランを共有できませんでした", "Couldn't share the trip")
+            return
+        }
+        await deliver(text: text, clientId: clientId)
+    }
+
+    /// 送っている・送れなかった1通。「＋」の写真と観光スポットは札で出す（答えが来たら同じ形の札に置き換わる）
+    @ViewBuilder
+    private func outgoingRow(_ item: DMOutgoing) -> some View {
+        if let photo = item.photo {
+            VStack(alignment: .trailing, spacing: 2) {
+                DMPhotoCard(message: DMMessage(id: item.clientId, from: auth.userId ?? "", mine: true, text: "", t: "",
+                                               photoId: photo.id, photoOnly: true, photo: photo),
+                            blocked: [], opening: true, onOpen: { _ in }, menu: { EmptyView() })
+                    .opacity(item.phase == .sending ? 0.6 : 1)
+                DMOutgoingStatus(phase: item.phase, onRetry: { Task { await retry(item.clientId) } })
+            }
+        } else if item.attached, let slug = DMSpotShare.slug(in: item.text, siteBase: AppConfig.siteBaseURL) {
+            VStack(alignment: .trailing, spacing: 2) {
+                DMSpotCard(slug: slug, mine: true, fallback: item.text)
+                    .opacity(item.phase == .sending ? 0.6 : 1)
+                DMOutgoingStatus(phase: item.phase, onRetry: { Task { await retry(item.clientId) } })
+            }
+        } else {
+            DMBubble(text: item.text, mine: true, time: nil,
+                     maxWidth: DMLook.bubbleMaxWidth(container: threadWidth), outgoing: item.phase,
+                     onRetry: { Task { await retry(item.clientId) } })
+        }
     }
 
     /// 欄の上の1行（断りは赤の字＋印、案内は白 82%）。**色だけにしない**（印と文で伝える）
@@ -952,17 +1094,20 @@ struct DMConversationView: View {
 
     /// 送れなかった1通を、**同じ鍵のまま**もう一度送る
     private func retry(_ clientId: String) async {
-        guard !connectivity.isOffline, !log.isSending, let text = log.retry(clientId) else { return }
-        await deliver(text: text, clientId: clientId)
+        guard !connectivity.isOffline, !log.isSending, let item = log.retryItem(clientId) else { return }
+        await deliver(text: item.text, clientId: clientId, photoId: item.photo?.id)
     }
 
-    private func deliver(text: String, clientId: String) async {
+    /// 1通を送る。`photoId` は「＋」から送る写真（`DMAttach`）
+    private func deliver(text: String, clientId: String, photoId: String? = nil) async {
         probe.sends += 1
+        // 「＋」から送った1通（写真・観光スポット・旅行プランの知らせ）。打った文ではないので、断られても欄に戻さない
+        let attached = log.outgoing.first { $0.clientId == clientId }?.attached == true
         do {
-            let result = try await environment.dm.send(conversationId, text: text, clientId: clientId)
+            let result = try await environment.dm.send(conversationId, text: text, clientId: clientId, photoId: photoId)
             log.succeed(clientId, with: result.message)
             // 送れたときだけ打ちかけの文を忘れる（送っている間に打ち直した文は残す）
-            TypingDrafts.sent(text, on: .dm(conversationId))
+            if !attached { TypingDrafts.sent(text, on: .dm(conversationId)) }
             // 受け取ったリクエストに返信した＝承認（受信箱へ移す）
             if isIncomingRequest { store.apply { $0.accepting(conversationId) } }
             if isNew {
@@ -975,9 +1120,13 @@ struct DMConversationView: View {
             }
         } catch let refused as DMService.Refused {
             probe.refusals += 1
-            if refused.status == 404 {
+            if refused.status == 404 && refused.code != "photoNotFound" {
                 _ = log.withdraw(clientId)
                 phase = .unavailable
+            } else if attached && DMText.returnsToField(code: refused.code) {
+                // 押し直しても通らない断り（承認前・送れない写真など）: 札を外し、欄の上に訳を出す
+                _ = log.withdraw(clientId)
+                actionError = DMSpotShare.failureText(refused)
             } else if DMText.returnsToField(code: refused.code) {
                 // 吹き出しにせず、入力に戻す（URL・上限・ブロック中など。押し直しても通らない）
                 // 送っている間に打ち足していても、送れなかった文は消さない（後ろに足す・`DMUnsend.draft`・2026-11-26）
@@ -1187,13 +1336,6 @@ struct DMBubble: View {
                 .opacity(outgoing == .sending ? 0.6 : 1)
                 .frame(maxWidth: maxWidth, alignment: mine ? .trailing : .leading)
                 .accessibilityLabel(spokenText)
-            if outgoing == .sending {
-                Text(L("送信中…", "Sending…"))
-                    .font(JPFont.caption)
-                    .foregroundStyle(WebTheme.text3)
-                    .padding(.horizontal, JPSpace.xxs)
-                    .accessibilityHidden(true)
-            }
             if let time {
                 Text(time)
                     .font(JPFont.caption.monospacedDigit())
@@ -1201,29 +1343,7 @@ struct DMBubble: View {
                     .padding(.horizontal, JPSpace.xxs)
                     .accessibilityHidden(true)
             }
-            if let reason = failedReason {
-                HStack(spacing: 6) {
-                    Image(systemName: "exclamationmark.circle")
-                        .foregroundStyle(WebTheme.danger)
-                        .accessibilityHidden(true)
-                    Text(reason)
-                    if let onRetry {
-                        Button(action: onRetry) {
-                            Text(Labels.Common.sendAgain)
-                                .font(JPFont.caption.weight(.semibold))
-                                .underline()
-                                .foregroundStyle(WebTheme.accent)
-                                .padding(.horizontal, 6)
-                                .frame(minHeight: WebTheme.minTapTarget)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("dm.retry")
-                    }
-                }
-                .font(JPFont.caption)
-                .foregroundStyle(WebTheme.text)
-            }
+            DMOutgoingStatus(phase: outgoing, onRetry: onRetry)
         }
         .frame(maxWidth: .infinity, alignment: mine ? .trailing : .leading)
     }
@@ -1275,6 +1395,48 @@ struct DMBubble: View {
 }
 
 /// 日付の区切り（「今日」「昨日」「11月3日」）。両側に白 8% の細い線（2026-11-11 案C）
+/// 送っている1通の下の行（「送信中…」・送れなかった訳と「もう一度送る」）。吹き出しと、「＋」から送った写真・
+/// 観光スポットの札で同じ形（2026-12-11 に `DMBubble` から切り出した）。届いた通（`phase` が nil）は何も出さない
+struct DMOutgoingStatus: View {
+    let phase: DMOutgoing.Phase?
+    var onRetry: (() -> Void)? = nil
+
+    var body: some View {
+        switch phase {
+        case .sending?:
+            Text(L("送信中…", "Sending…"))
+                .font(JPFont.caption)
+                .foregroundStyle(WebTheme.text3)
+                .padding(.horizontal, JPSpace.xxs)
+                .accessibilityHidden(true)
+        case .failed(let reason)?:
+            HStack(spacing: 6) {
+                Image(systemName: "exclamationmark.circle")
+                    .foregroundStyle(WebTheme.danger)
+                    .accessibilityHidden(true)
+                Text(reason)
+                if let onRetry {
+                    Button(action: onRetry) {
+                        Text(Labels.Common.sendAgain)
+                            .font(JPFont.caption.weight(.semibold))
+                            .underline()
+                            .foregroundStyle(WebTheme.accent)
+                            .padding(.horizontal, 6)
+                            .frame(minHeight: WebTheme.minTapTarget)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("dm.retry")
+                }
+            }
+            .font(JPFont.caption)
+            .foregroundStyle(WebTheme.text)
+        case nil:
+            EmptyView()
+        }
+    }
+}
+
 struct DMDayDivider: View {
     let text: String
 

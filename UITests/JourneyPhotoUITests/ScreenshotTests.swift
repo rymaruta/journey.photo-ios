@@ -11760,6 +11760,58 @@ final class ScreenshotTests: JPUITestCase {
         }
     }
 
+    /// **会話の「＋」（2026-12-11・札 #875 の 1・案「使いづらい画面の案」1）**。見本の会話（夕焼けの人・承認済み）で、
+    /// 欄の左の ＋ を押して下から出るトレイ（自分の写真）を撮り（86m10）、行きたい場所と旅行プランの札も撮る（86m10a・b）。
+    /// ＋ の的が 44pt あること、押すとトレイが出て、もう一度押すと閉じることを確かめる。**出なければ撮らずに抜ける**
+    func testCapturesDMAttachTray() {
+        let app = XCUIApplication.jp()
+        app.launchArguments += ["-legal.consent.version", "0"]
+        app.launchArguments += ["-JPSiteBaseURL", "https://journey-photo.com"]
+        app.launchArguments += ["-JPUserApiBaseURL", "https://gu7kxwdc5l.execute-api.ap-northeast-1.amazonaws.com"]
+        app.launchArguments += ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"]
+        app.launchArguments += ["-JPPreviewUserId", Self.previewUserId]
+        app.launchArguments += ["-foundingGift.done.\(Self.previewUserId)", "YES"]
+        app.launchArguments += ["-JPPreviewLocalBackend", "YES", "-JPPreviewDM", "YES"]
+        app.launch()
+        let agree = app.buttons["legal.agree"]
+        if agree.waitForExistence(timeout: 30) { agree.tap() }
+        guard app.tabBars.firstMatch.waitForExistence(timeout: 20) else { return }
+        let bubble = app.buttons["header.messages"].firstMatch
+        guard bubble.waitForExistence(timeout: 20) else { return }
+        bubble.tap()
+        guard app.descendants(matching: .any)["dm.inbox"].firstMatch.waitForExistence(timeout: 15),
+              openThread(app, named: "夕焼けの人") else { return }
+        let plus = app.buttons["dm.attach"].firstMatch
+        guard plus.waitForExistence(timeout: 10) else {
+            shoot(app, "86m10-メッセージ（＋が出ない）")
+            XCTFail("会話の欄の左に ＋ が無い")
+            return
+        }
+        XCTAssertGreaterThanOrEqual(plus.frame.width, 43.5, "＋ の的が 44pt 未満")
+        XCTAssertGreaterThanOrEqual(plus.frame.height, 43.5, "＋ の的が 44pt 未満")
+        XCTAssertTrue(plus.isEnabled, "承認済みの会話で ＋ が押せない")
+        plus.tap()
+        let tray = app.descendants(matching: .any)["dm.attach.tray"].firstMatch
+        let trayShown = tray.waitForExistence(timeout: 10)
+        Thread.sleep(forTimeInterval: 2)
+        shoot(app, trayShown ? "86m10-メッセージ（＋のトレイ・自分の写真）" : "86m10-メッセージ（＋のトレイが出ない）")
+        XCTAssertTrue(trayShown, "＋ を押してもトレイが出ない")
+        guard trayShown else { return }
+        for (id, tag) in [("dm.attach.tab.wish", "86m10a-メッセージ（＋のトレイ・行きたい場所）"),
+                          ("dm.attach.tab.plan", "86m10b-メッセージ（＋のトレイ・旅行プラン）")] {
+            let tab = app.buttons[id].firstMatch
+            XCTAssertTrue(tab.exists, "\(id) が無い")
+            guard tab.exists, tab.isHittable else { continue }
+            tab.tap()
+            Thread.sleep(forTimeInterval: 2)
+            shoot(app, tag)
+        }
+        // もう一度押すと閉じる（欄はそのまま使える）
+        plus.tap()
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertFalse(tray.exists, "＋ をもう一度押してもトレイが閉じない")
+    }
+
     /// **① 投稿したら共有カード**。見本の1枚を選んだ投稿画面（`-JPPreviewUploadSample`）で、見本の通信に投稿し、
     /// 上がった直後のカードの画面（120e）を撮る。続けて「ストーリーに載せる」で開く作る画面（120f）を撮る。
     /// **出なければ撮らずに抜ける**
