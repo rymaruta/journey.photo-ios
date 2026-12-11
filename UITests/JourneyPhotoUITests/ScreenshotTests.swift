@@ -10079,6 +10079,35 @@ final class ScreenshotTests: JPUITestCase {
                 lines.append("COVER \(tag) over id=\(id.isEmpty ? "-" : id) type=\(kind.rawValue) frame=\(e.frame) label=\(e.label.prefix(30))")
             }
         }
+        // 木の中の位置: 画面の木（`debugDescription`）で、札の中心を含み札より上に重なる「その他」の行を探し、
+        // その行と親の行（字下げの浅い行）を、型・識別子・frame のまま出す（添付は成果物に残らないので、ログに出す）
+        let tree = app.debugDescription.components(separatedBy: "\n")
+        let center = matches.first.map { CGPoint(x: $0.frame.midX, y: $0.frame.midY) }
+        func frameIn(_ line: String) -> CGRect? {
+            guard let open = line.range(of: "{{"), let close = line.range(of: "}}", range: open.upperBound..<line.endIndex) else { return nil }
+            let nums = line[open.lowerBound..<close.upperBound].components(separatedBy: CharacterSet(charactersIn: "{}, "))
+                .compactMap { Double($0) }
+            return nums.count == 4 ? CGRect(x: nums[0], y: nums[1], width: nums[2], height: nums[3]) : nil
+        }
+        func indent(_ line: String) -> Int { line.prefix { $0 == " " }.count }
+        var shown = 0
+        for (i, line) in tree.enumerated() where shown < 6 {
+            guard let center, let f = frameIn(line), f.contains(center), f.height < 200, f.width >= 400,
+                  !line.contains("profile.tab"), !line.contains("mypage.tabs.pinned") else { continue }
+            shown += 1
+            lines.append("COVER \(tag) tree[\(i)] \(line.trimmingCharacters(in: .whitespaces).prefix(200))")
+            var depth = indent(line)
+            var j = i - 1
+            var parents = 0
+            while j >= 0, parents < 12 {
+                if indent(tree[j]) < depth {
+                    depth = indent(tree[j])
+                    parents += 1
+                    lines.append("COVER \(tag)   parent\(parents) \(tree[j].trimmingCharacters(in: .whitespaces).prefix(200))")
+                }
+                j -= 1
+            }
+        }
         let text = lines.joined(separator: "\n")
         print(text)
         let attachment = XCTAttachment(string: text + "\n\n" + app.debugDescription)
