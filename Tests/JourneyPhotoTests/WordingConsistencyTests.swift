@@ -122,7 +122,7 @@ final class WordingConsistencyTests: XCTestCase {
         XCTAssertEqual(Set(writers), allowed, "許した所が直った。ここから消す")
         // 送り直すボタンが共通の文を読んでいること
         for name in ["StoriesRow.swift", "StoryComposerView.swift", "StoryViewerView.swift", "UploadSummary.swift",
-                     "DMConversationView.swift"] {
+                     "DMBubble.swift"] {  // 会話の送り直しは 2026-12-11 に DMBubble.swift（`DMOutgoingStatus`）へ分けた
             let file = try XCTUnwrap(files.first { $0.name == name }, name)
             XCTAssertTrue(file.text.contains("Labels.Common.sendAgain"), name)
         }

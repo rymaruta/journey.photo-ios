@@ -934,6 +934,19 @@ enum PreviewSession {
         #endif
     }
 
+    /// 「視差効果を減らす」の設定で開いたことにする（会話の「＋」のトレイ・2026-12-11 札 #875）。
+    /// シミュレーターの設定を UI テストから切り替えられないので、見本の通信のときだけ立てる。Release では必ず false
+    static let reduceMotionKey = "JPPreviewReduceMotion"
+
+    static var reduceMotion: Bool {
+        #if DEBUG
+        guard localBackend else { return false }
+        return UserDefaults.standard.bool(forKey: reduceMotionKey)
+        #else
+        return false
+        #endif
+    }
+
     /// 見本の通信（`dm`）に、グループの DM（`/groups`）の答えを足す（`PreviewBackend.groupReply`・2026-11-20 札 #582）。
     /// **これが無いと `/groups` は 503**（グループの口の無いサーバーと同じ: 入口は出ず、今の1対1のまま）。Release では必ず false
     static let groupsKey = "JPPreviewGroups"

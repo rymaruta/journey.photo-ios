@@ -54,6 +54,14 @@ enum DMLook {
     /// 送った写真（幅 220・縦 4:5＝高さ 275・角 14・縁も真鍮も載せない）
     nonisolated static let photoWidth: CGFloat = 220
     nonisolated static let photoHeight: CGFloat = 275
+    /// 会話の「＋」のトレイ（2026-12-11・札 #875・案「使いづらい画面の案」1 の模型）: 高さ 360・上の角 24・
+    /// 写真は 3 列・すき間 4・縦 4:5・行は 72（写真 56・角 10）。＋ の丸は 44（地は白 10%、開いている間は白に墨）
+    nonisolated static let attachTrayHeight: CGFloat = 360
+    nonisolated static let attachGridGap: CGFloat = 4
+    nonisolated static let attachPhotoAspect: CGFloat = 4.0 / 5.0
+    nonisolated static let attachRowHeight: CGFloat = 72
+    nonisolated static let attachThumb: CGFloat = 56
+    nonisolated static let attachPlusFillOpacity = 0.10
 
     /// 吹き出しの最大幅（会話の幅の 78%）。幅が読めない間（0）は 390pt の画面の値
     nonisolated static func bubbleMaxWidth(container: CGFloat) -> CGFloat {
@@ -343,6 +351,8 @@ struct DMComposer<Notes: View>: View {
     let hasError: Bool
     /// 欄の読み上げ（「〜さんへのメッセージ」）
     let fieldLabel: String
+    /// 欄の左の「＋」（1対1の会話だけ・2026-12-11 札 #875）。nil なら出さない
+    var attach: DMComposerAttach? = nil
     let onSend: () -> Void
     @ViewBuilder let notes: () -> Notes
 
@@ -350,6 +360,7 @@ struct DMComposer<Notes: View>: View {
         VStack(alignment: .leading, spacing: JPSpace.xs) {
             notes()
             HStack(alignment: .bottom, spacing: 6) {
+                if let attach { DMAttachButton(attach: attach) }
                 JPTextField(L("メッセージ", "Message"), text: $draft, axis: .vertical)
                     .lineLimit(1...5)
                     .font(JPFont.body)
@@ -384,6 +395,38 @@ struct DMComposer<Notes: View>: View {
         .overlay(alignment: .top) {
             Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
         }
+    }
+}
+
+/// 送信欄の「＋」の状態（開いているか・押せるか・押したとき）
+struct DMComposerAttach {
+    let open: Bool
+    let enabled: Bool
+    let toggle: () -> Void
+}
+
+/// 送信欄の左の「＋」（模型: 丸 44・地は白 10% に白の ＋。開いている間は白の地に墨・送るの丸と同じ大きさ）。
+/// 押せない（承認前）ときは薄くし、読み上げで訳を言う（色だけにしない）
+struct DMAttachButton: View {
+    let attach: DMComposerAttach
+
+    var body: some View {
+        Button(action: attach.toggle) {
+            Image(systemName: "plus")
+                .font(JPFont.headline)
+                .foregroundStyle(attach.open ? WebTheme.accentText : WebTheme.foreground)
+                .frame(width: DMLook.sendSize, height: DMLook.sendSize)
+                .background(attach.open ? WebTheme.foreground : Color.white.opacity(DMLook.attachPlusFillOpacity),
+                            in: Circle())
+                .opacity(attach.enabled ? 1 : 0.4)
+        }
+        .buttonStyle(.plain)
+        .disabled(!attach.enabled)
+        .animation(.easeOut(duration: 0.2), value: attach.open)
+        .accessibilityLabel(attach.open ? L("写真や場所を閉じる", "Close photos and places") : DMAttach.plusLabel)
+        .accessibilityHint(attach.enabled ? "" : DMAttach.lockedHint)
+        .accessibilityValue(attach.open ? L("開いています", "Open") : "")
+        .accessibilityIdentifier("dm.attach")
     }
 }
 

@@ -75,8 +75,10 @@ final class PhotoScreensV2Tests: XCTestCase {
         XCTAssertFalse(heading.contains("WebTheme.faint"), "黒地の日時が写真の上の透過の灰のまま")
         // 題を写真に重ねる負の余白は無い（v2 は写真の下）
         XCTAssertFalse(view.contains("heroOverlap"))
-        // 2026-11-13（札 #592）: 下へ引いて戻るときに薄れる子（`DetailPullFollow`）へ包んだ。題の上の余白は同じ
-        XCTAssertTrue(view.contains("content: details(proxy, hero: hero).padding(.top, JPSpace.l)"))
+        // 2026-11-13（札 #592）: 下へ引いて戻るときに薄れる子（`DetailPullFollow`）へ包んだ。
+        // 2026-12-11（札 #875）: 段の頭がいいねの段になったので、写真からの余白は 8（案の模型）
+        XCTAssertTrue(view.contains("content: details(proxy, hero: hero).padding(.top, Self.detailsTop)"))
+        XCTAssertEqual(PhotoDetailView.detailsTop, JPSpace.xs)
         // 説明は本文 15 の text-2
         let paragraphs = member("private var paragraphs", in: view)
         XCTAssertTrue(paragraphs.contains(".font(JPFont.body)"))
@@ -94,7 +96,8 @@ final class PhotoScreensV2Tests: XCTestCase {
         XCTAssertFalse(bar.contains("WebTheme.accent"), "いいね・保存の段に真鍮がある（ハートは白・CLAUDE.md）")
         // 左に いいね・コメント、右に 保存・共有（間に1つだけ伸びる空き）
         XCTAssertEqual(bar.components(separatedBy: "Spacer(minLength: 0)").count - 1, 1)
-        XCTAssertTrue(bar.contains(".fill(WebTheme.hairline)"), "段の下の区切り線が無い")
+        // 2026-12-11（札 #875）: 段は写真のすぐ下。段の下に線を引かない（題が段から離れて見える・案の模型）
+        XCTAssertFalse(bar.contains(".fill(WebTheme.hairline)"), "写真のすぐ下の段に区切り線が残っている")
     }
 
     /// コメントの送信は白い丸に墨（写真の上を流れる帯なので真鍮を置かない）。44pt
@@ -111,10 +114,11 @@ final class PhotoScreensV2Tests: XCTestCase {
     /// 写真の下の黒地の部品は不透明の灰（作者の @・撮影情報・コメント）。数字は等幅
     func testBelowPhotoUsesOpaqueGrays() throws {
         let view = try AppSources.code("Sources/JourneyPhoto/Features/PhotoDetail/PhotoDetailView.swift")
-        // 顔と名前は `authorIdentity`（大きな文字で並べ方を変えるため分けた・案8）
-        let author = member("private func authorIdentity", in: view)
+        // 顔と名前は作者の行の `identity`（2026-12-11 札 #875 で `PhotoAuthorRow` へ分けた）
+        let row = try AppSources.code("Sources/JourneyPhoto/Features/PhotoDetail/AuthorMessageButton.swift")
+        let author = member("private var identity", in: row)
         XCTAssertTrue(author.contains(".foregroundStyle(WebTheme.text3)"))
-        XCTAssertTrue(author.contains("NameMarks(profile: model.owner, nameSize: JPTypeScale.body, relativeTo: .subheadline)"),
+        XCTAssertTrue(author.contains("NameMarks(profile: owner, nameSize: JPTypeScale.body, relativeTo: .subheadline)"),
                       "名前の横の印が名前の字（15）に合っていない")
         XCTAssertTrue(author.contains(".frame(minHeight: WebTheme.minTapTarget)"))
         XCTAssertEqual(PhotoDetailView.authorAvatarSize, 40)
