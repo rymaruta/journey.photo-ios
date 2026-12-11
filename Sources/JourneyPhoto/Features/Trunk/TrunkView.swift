@@ -302,6 +302,15 @@ struct TrunkView: View {
                 .frame(width: 320, height: 18)
                 .padding(.top, -4)
                 .accessibilityHidden(true)
+            // 背面にもラベルがあるときだけ、ひとこと添える（正面の絵からは見えないため・2026-12-11 板の頁17）
+            let back = state.supportsSides ? TrunkPlacement.layout(state.stuck, stage: 0, side: .back).count : 0
+            if back > 0 {
+                Text(TrunkText.backLabelsNote(back))
+                    .font(JPFont.footnote)
+                    .foregroundStyle(TrunkStyle.muted)
+                    .padding(.top, 2)
+                    .accessibilityIdentifier("trunk.backNote")
+            }
         }
     }
 

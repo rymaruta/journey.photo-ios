@@ -453,15 +453,17 @@ final class TrunkWiringTests: XCTestCase {
     /// 回したときの面: 裏・左右・上・底を板 TrunkFaces の面で貼る（1色の側面に戻さない）
     func testSpinUsesTheFaces() throws {
         let spin = try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkSpinViewer.swift")
-        XCTAssertTrue(spin.contains("let back = render(TrunkFaceView(model: model, posts: posts, side: .back, parts: parts))"),
+        // 裏は背面の絵（尾錠と錠前を出さない）に、背面に貼ったラベルだけを重ねる（2026-12-11）
+        XCTAssertTrue(spin.contains("let back = render(TrunkFaceView(model: model, posts: posts, side: .back, parts: parts,"),
                       "裏がラベルの無い正面のまま（尾錠と錠前が背面に出る）")
+        XCTAssertTrue(spin.contains("TrunkPlacement.layout(stuck, stage: stage, side: .back)"), "背面のラベルを描いていない")
         for side in ["left", "right", "bottom"] {
             XCTAssertTrue(spin.contains("render(TrunkFaceView(model: model, posts: posts, side: .\(side), parts: parts))"), side)
         }
         // 上の面は吊るすタグの紐も渡す（#305）
         XCTAssertTrue(spin.contains("render(TrunkFaceView(model: model, posts: posts, side: .top, parts: parts,\n                                                      hangTags: TrunkLooks.tags(stuck: stuck, posts: posts, picks: tagPicks)))"), "top")
         // 型の名前と口を分けて書く（参照の検査が「試験から @MainActor の口を呼んでいる」と数えないように）
-        XCTAssertTrue(spin.contains("TrunkTextures" + ".box(model: model, posts: posts, parts: parts, stuck: stuck, tagPicks: tagPicks)"))
+        XCTAssertTrue(spin.contains("TrunkTextures" + ".box(model: model, posts: posts, parts: parts, stuck: stuck, wrinkles: wrinkles,"))
         let faceSource = try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkFaceView.swift")
         XCTAssertTrue(faceSource.contains("TrunkHangCords(cords: TrunkFaces.topCords(tags: hangTags, fittings: fittings))"))
         let boxSource = try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkBoxView.swift")

@@ -6,7 +6,7 @@ import UIKit
 /// 箱の表＝胴の絵（貼ったラベルごと・`TrunkBoxView` を1枚の絵にしたもの）。裏・左右・上・底は
 /// 板「旅のトランク」の TrunkFaces（2026-10-18）どおり、正面と同じ素材・古び方・付けた部品で描いた面
 /// （`TrunkFaceView`）。上に持ち手の立体。指で払うと回り（縦にも傾く）、離すと惰性で少し回って止まる。
-/// 下の4つのボタン（正面・側面・上と背面・底）で、その向きへ回せる（板 TrunkSpin）。
+/// 下の4つのボタン（正面・側面・背面・底）で、その向きへ回せる（板 TrunkSpin）。
 /// 「視差効果を減らす」の人には勝手に回さない。読み上げでは「裏返す」で表と裏を替えられる。
 struct TrunkSpinViewer: View {
     let model: TrunkModel
@@ -121,7 +121,8 @@ struct TrunkSpinViewer: View {
             guard !Task.isCancelled else { return }
             let diskSides = disk.flatMap(TrunkSpinDiskCache.sides)
             if diskSides != nil { TrunkPerfMeter.shared.hit("SpinDiskSidesHit") }
-            boxFaces = diskSides ?? TrunkTextures.box(model: model, posts: posts, parts: parts, stuck: stuck, tagPicks: tagPicks)
+            boxFaces = diskSides ?? TrunkTextures.box(model: model, posts: posts, parts: parts, stuck: stuck, wrinkles: wrinkles,
+                                                                tagPicks: tagPicks)
             // SceneKit が読んで塗った後の絵は、次に開いたときに使い回す
             if let textures, let boxFaces { TrunkTextures.keep(key, faces: textures, box: boxFaces) }
             // 塗った絵を、次に開くとき（アプリを開き直した後も）のために端末に置く（主スレッドの外で書く）
@@ -248,13 +249,18 @@ enum TrunkTextures {
         return MedalTextures.Faces(front: front, back: edge, edge: edge, edgeRepeat: 1)
     }
 
-    /// 左右・上・底と持ち手の絵（板 TrunkFaces・正面と同じ古び方と付けた部品）。`stuck` は吊るすタグの紐を上の面に渡すため
+    /// 左右・上・底と持ち手の絵（板 TrunkFaces・正面と同じ古び方と付けた部品）。`stuck` は吊るすタグの紐を上の面に渡すのと、
+    /// 背面に貼ったラベルを描くため（2026-12-11）
     static func box(model: TrunkModel, posts: Int, parts: TrunkEquipped = .none, stuck: [TrunkLabel] = [],
-                    tagPicks: [TrunkTagPick] = []) -> SpinBoxFaces {
-        let look = TrunkLooks.look(model, stage: TrunkAging.stage(posts: posts))
+                    wrinkles: [String: Double] = [:], tagPicks: [TrunkTagPick] = []) -> SpinBoxFaces {
+        let stage = TrunkAging.stage(posts: posts)
+        let look = TrunkLooks.look(model, stage: stage)
         let fittings = TrunkFittings(parts)
-        // 裏はラベルの無い胴に型押し（板 TrunkFaces の背面。ベルト・桟が回り込み、尾錠と錠前は正面だけ）
-        let back = render(TrunkFaceView(model: model, posts: posts, side: .back, parts: parts))
+        // 裏は胴に型押し（板 TrunkFaces の背面。ベルト・桟が回り込み、尾錠と錠前は正面だけ）。背面に貼ったラベルがあれば、
+        // 正面と同じ古び方とよれで描く（2026-12-11 背面にもラベルを貼る・板の頁17）
+        let backLabels = TrunkPlacement.layout(stuck, stage: stage, side: .back)
+        let back = render(TrunkFaceView(model: model, posts: posts, side: .back, parts: parts,
+                                        labels: backLabels.isEmpty ? nil : TrunkLabelsLayer(placed: backLabels, wrinkles: wrinkles)))
         return SpinBoxFaces(back: back,
                             left: render(TrunkFaceView(model: model, posts: posts, side: .left, parts: parts)),
                             right: render(TrunkFaceView(model: model, posts: posts, side: .right, parts: parts)),
