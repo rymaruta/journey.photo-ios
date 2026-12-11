@@ -44,48 +44,103 @@ final class MapSpotsV2Tests: XCTestCase {
     }
 
     private let map = "Features/Map/PhotoMapView.swift"
+    /// 「リストで見る」のシート（2026-12-11 に `PhotoMapView` から分けた）
+    private let listSheet = "Features/Map/MapListSheet.swift"
     private let official = "Features/Spots/OfficialSpotView.swift"
 
     // MARK: - 地図の上の欄・チップ・切り替え（板 MapList）
 
-    /// 検索欄は 44 の丸・surface-2 に白 8% の縁（v1 は 52・白 7%）
-    func testSearchFieldIsV2() throws {
+    /// 検索欄は 44 の丸。2026-12-11（札 #875 の案4）: 地図の上に浮かせたのでガラス（黒 55%＋ぼかし＋白 10% の縁）。
+    /// 字と印は白（真鍮はガラスの上に置かない）。種類で絞っている間は欄の中に白の「建築 ×」（高さ 30）
+    func testSearchFieldFloatsOnGlass() throws {
         XCTAssertEqual(PhotoMapView.searchFieldHeight, 44)
+        // 「建築 ×」の高さは字に合わせる（13pt の行 18 ＋ 6 × 2 ＝ 30・決め打ちにしない）
+        XCTAssertEqual(PhotoMapView.chosenChipInset, 6)
         let field = segment(try AppSources.code("Sources/JourneyPhoto/" + map), from: "private var searchField: some View {")
-        assertInOrder([".frame(height: Self.searchFieldHeight)",
-                       ".background(WebTheme.sheet, in: Capsule())",
-                       ".overlay(Capsule().strokeBorder(WebTheme.hairline, lineWidth: JPStroke.hairline))"],
+        assertInOrder(["model.submitQuery()", "if model.showsChosenCategoryChip, let category = model.category {",
+                       "chosenCategoryChip(category)",
+                       ".frame(minHeight: Self.searchFieldHeight)", ".jpGlass(in: Capsule())"],
                       in: field, "検索欄")
-        XCTAssertFalse(field.contains(".frame(height: 52)"), "v1 の 52 が残っている")
+        XCTAssertFalse(field.contains("WebTheme.accent)"), "ガラスの上に真鍮を置いている")
+        XCTAssertFalse(field.contains(".background(WebTheme.sheet, in: Capsule())"), "黒地の上の欄の形が残っている")
     }
 
-    /// チップは見た目 34・押せる 44（上下 5）・13pt。選んだ札は白 94% に墨＋チェック（色だけで伝えない）
+    /// 種類の丸（44・ガラス）。絞っている間は白の点（地図の上なので真鍮ではない）
+    func testFilterButtonIsGlass() throws {
+        XCTAssertEqual(PhotoMapView.filterDotSize, 8)
+        let button = segment(try AppSources.code("Sources/JourneyPhoto/" + map), from: "private var filterButton: some View {")
+        assertInOrder(["showsCategories.toggle()", "if model.activeCategory != nil {", ".fill(WebTheme.foreground)",
+                       ".jpGlass(in: Circle())", ".accessibilityIdentifier(\"map.filter\")"], in: button, "種類の丸")
+        XCTAssertFalse(button.contains("WebTheme.accent"), "ガラスの上に真鍮を置いている")
+    }
+
+    /// チップは見た目 34・押せる 44（上下 5）・13pt。選んだ札は白 94% に墨＋チェック（色だけで伝えない）。
+    /// 地図の上なので選んでいない札はガラス。押したら段を閉じる
     func testCategoryChipsAreV2() throws {
         XCTAssertEqual(PhotoMapView.chipHeight, 34)
         XCTAssertEqual(PhotoMapView.chipHeight + PhotoMapView.chipTapSlack * 2, WebTheme.minTapTarget)
         let chip = segment(try AppSources.code("Sources/JourneyPhoto/" + map), from: "private func chip(")
-        assertInOrder(["if selected {", "Image(systemName: \"checkmark\")",
+        assertInOrder(["action()", "showsCategories = false",
+                       "if selected {", "Image(systemName: \"checkmark\")",
                        ".font(.footnote.weight(selected ? .semibold : .regular))",
                        ".frame(minHeight: Self.chipHeight)",
                        "AnyShapeStyle(WebTheme.accentBackground)",
-                       ".overlay(Capsule().strokeBorder(selected ? Color.clear : WebTheme.hairline",
+                       ".jpGlass(in: Capsule(), border: selected ? 0 : 0.10)",
                        ".padding(.vertical, Self.chipTapSlack)",
                        ".frame(minHeight: WebTheme.minTapTarget)"], in: chip, "カテゴリのチップ")
     }
 
-    /// 「地図 / スポット / リスト」は角 14 の帯（白 7%）、選んだ札は白 16% の面に白の字（v1 は白 92% に墨）。
-    /// 札 38 ＋ 内側 3 × 2 ＝ 押せる 44
-    func testModePickerIsV2() throws {
-        // 2026-10-31 判断（#426）: 帯の切り替えから、マイページ・ホームと同じ下線の札（`ProfileTabBar`）へ。
-        // 中身は横にめくらない（地図を横に動かす操作とぶつかる）
-        let picker = segment(try AppSources.code("Sources/JourneyPhoto/" + map), from: "private var modePicker: some View {")
-        XCTAssertTrue(picker.contains("ProfileTabBar(tabs: PhotoMapViewModel.Mode.allCases, selection: $model.mode, movesContent: false)"),
-                      "地図の切り替えが共通の札でない")
-        XCTAssertFalse(picker.contains("ProfileTabPager("), "地図の札を横にめくっている（地図の操作とぶつかる）")
-        XCTAssertFalse(picker.contains("ProfileTabSwipe("))
-        XCTAssertEqual(PhotoMapViewModel.Mode.spots.tabIdentifier, "map.mode.spots", "UI テストの道しるべが変わった")
-        XCTAssertFalse(picker.contains("Color.white.opacity(0.92)"), "v1 の白の塗りが残っている")
-        XCTAssertFalse(picker.contains("WebTheme.accentText"), "選んだ札が墨の字のまま")
+    /// 2026-12-11（案4）: 上に積んでいた「地図 / スポット / リスト」の札は無くした。地図はいつも出し、
+    /// 一覧は「リストで見る」のシート（下の高さ・見出しの行にガラスの「閉じる」と「観光スポット / 県ごと」の切り替え）
+    func testListLivesInASheet() throws {
+        let code = try AppSources.code("Sources/JourneyPhoto/" + map)
+        XCTAssertFalse(code.contains("ProfileTabBar("), "地図の上に切り替えの札が残っている")
+        XCTAssertFalse(code.contains("private var modePicker"), "地図の上に切り替えの札が残っている")
+        let sheetCode = try AppSources.code("Sources/JourneyPhoto/" + listSheet)
+        XCTAssertTrue(code.contains("MapListSheet(model: model, here: here, regionOpen: $regionOpen"), "地図がシートを開かない")
+        let sheet = segment(sheetCode, from: "var body: some View {")
+        assertInOrder(["filterRows", "case .spots: spotsArea", "case .regions: listArea",
+                       ".jpSheetHeader(closeIdentifier: \"map.list.close\", background: WebTheme.sheet)", "listModePicker",
+                       ".jpSheetDetents([.medium, .large])", ".presentationBackground(WebTheme.sheet)",
+                       ".presentationCornerRadius(JPRadius.xl)"], in: sheet, "一覧のシート")
+        // 絞り込みの行: 外れるのは「×」の周り 44pt だけ（行の字を押しても外れない）
+        let rows = segment(sheetCode, from: "private var filterRows: some View {")
+        assertInOrder(["let filters = model.listFilters", "Text(PhotoMapViewModel.filterLine(filter.name))",
+                       "Button {", "model.clear(filter)", "Image(systemName: \"xmark\")",
+                       ".frame(width: WebTheme.minTapTarget, height: WebTheme.minTapTarget)",
+                       ".accessibilityIdentifier(\"map.list.filter.clear\")"], in: rows, "絞り込みの行")
+        let beforeText = rows.components(separatedBy: "Text(PhotoMapViewModel.filterLine(filter.name))").first ?? ""
+        XCTAssertFalse(beforeText.contains("Button {"), "行全体を押して外れる形に戻っている")
+        let picker = segment(sheetCode, from: "private var listModePicker: some View {")
+        XCTAssertTrue(picker.contains("TravelStorySegment(items: PhotoMapViewModel.ListMode.allCases"), "切り替えが共通の繋がった形でない")
+        XCTAssertTrue(picker.contains("idPrefix: \"map.list\""), "UI テストの道しるべが変わった")
+        XCTAssertEqual(MapListSheet.listPickerWidth, 236)
+        // 「リストで見る」は札が出ていないときだけ、地図の下の真ん中
+        let button = segment(code, from: "private var listButton: some View {")
+        assertInOrder(["showList = true", "L(\"リストで見る\"", ".jpGlass(in: Capsule())",
+                       ".accessibilityIdentifier(\"map.listButton\")"], in: button, "リストで見る")
+        assertInOrder(["} else if let chosenPlace {", "} else {", "listButton"], in: code, "札が出ている間は札に場所を譲る")
+    }
+
+    /// 地図は画面の上端まで敷き（案4: 約 530pt → 約 770pt）、バーの地を透かす。上の段と操作はバーの下
+    func testMapFillsTheScreen() throws {
+        let code = try AppSources.code("Sources/JourneyPhoto/" + map)
+        let area = segment(code, from: "private func mapArea(topInset: CGFloat) -> some View {")
+        assertInOrder([".coordinateSpace(.named(Self.mapSpace))", ".ignoresSafeArea(edges: .top)",
+                       ".overlay(alignment: .top) { TopBarScrim(topInset: topInset) }",
+                       ".overlay(alignment: .top) { topControls }"], in: area, "地図の広さ")
+        XCTAssertTrue(code.contains(".toolbarBackground(.hidden, for: .navigationBar)"))
+        XCTAssertTrue(code.contains("mapArea(topInset: geo.safeAreaInsets.top)"), "ロゴの裏のぼかしが無い")
+        // Apple の地図のロゴと「リーガル」を下の物で隠さない（下の物は下から 34 上げる）
+        XCTAssertTrue(area.contains(".padding(.bottom, 34)"))
+        // 大きな文字の設定: 操作列の上端を「欄 44＋チップ 44」の決め打ちで計算しない（欄・チップが伸びた分だけ下がる）
+        XCTAssertFalse(code.contains("controlsTop"), "操作列の上端を決め打ちで計算している")
+        let controls = segment(code, from: "private var topControls: some View {")
+        assertInOrder(["searchField", "filterButton", "if showsCategories {", "categoryChips",
+                       "HStack(alignment: .top, spacing: JPSpace.xs) {", "statusLine", "mapControls",
+                       ".frame(maxWidth: .infinity, alignment: .trailing)"], in: controls, "上の段")
+        XCTAssertFalse(segment(code, from: "private func chosenCategoryChip(").contains(".frame(height:"),
+                       "「建築 ×」の高さを決め打ちにしている")
     }
 
     // MARK: - ピン（板 Map・SpotPinOptions）
@@ -218,11 +273,11 @@ final class MapSpotsV2Tests: XCTestCase {
         XCTAssertTrue(strip.contains("RetryButton(isBusy: model.isLoading, compact: true)"))
     }
 
-    // MARK: - 「スポット」「リスト」（板 MapList）
+    // MARK: - 「リストで見る」の「観光スポット」「県ごと」（板 MapList）
 
     /// 行は札に入れず黒地に直に・明朝 18 の名前・12 の等幅の text-3・高さ 64・下に白 8% の線
     func testSpotRowsAreFlatV2Rows() throws {
-        let text = try AppSources.code("Sources/JourneyPhoto/" + map)
+        let text = try AppSources.code("Sources/JourneyPhoto/" + listSheet)
         // 行の部品は探すの撮影スポットの一覧と同じ `OfficialSpotRow`（札 #524 で切り出した）
         XCTAssertTrue(segment(text, from: "private func spotRow(").contains("OfficialSpotRow(row: row, photosKnown:"))
         let row = segment(try AppSources.code("Sources/JourneyPhoto/Features/Spots/OfficialSpotRow.swift"), from: "var body: some View")
@@ -232,17 +287,17 @@ final class MapSpotsV2Tests: XCTestCase {
                        "Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)"], in: row, "スポットの行")
         XCTAssertFalse(text.contains("Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 16)"),
                        "v1 の白 7% の札が残っている")
-        XCTAssertEqual(count("spotRow(row)", in: text), 2, "「スポット」「リスト」の両方が同じ行を使う")
+        XCTAssertEqual(count("spotRow(row)", in: text), 2, "「観光スポット」「県ごと」の両方が同じ行を使う")
     }
 
     /// 「スポット」の札の見出しは真鍮の眉と消える線。読み込み・失敗・空は v2 の共通の部品
     func testSpotsAreaUsesSharedStates() throws {
-        let area = segment(try AppSources.code("Sources/JourneyPhoto/" + map), from: "private var spotsArea: some View {")
+        let area = segment(try AppSources.code("Sources/JourneyPhoto/" + listSheet), from: "private var spotsArea: some View {")
         assertInOrder(["JPEyebrowLine(spotsHeading(", "if model.officialIndexState == .loading {",
                        "JPLoadingState(kind: .places)", "ErrorBanner(title: L(\"観光スポットを読み込めませんでした\"",
-                       "EmptyState(icon: \"mappin\", message: MapSearch.fold(model.query).isEmpty"], in: area, "「スポット」の札の状態")
+                       "EmptyState(icon: \"mappin\", message: MapSearch.fold(model.textQuery).isEmpty"], in: area, "「スポット」の札の状態")
         XCTAssertFalse(area.contains("ProgressView()"), "手書きの輪が残っている")
-        let list = segment(try AppSources.code("Sources/JourneyPhoto/" + map), from: "private var listArea: some View {")
+        let list = segment(try AppSources.code("Sources/JourneyPhoto/" + listSheet), from: "private var listArea: some View {")
         // 2026-11-12（第2章）: リストの読み込み中は場所の行の形
         XCTAssertTrue(list.contains("JPLoadingState(kind: .places)"))
         XCTAssertFalse(list.contains("ProgressView()"))
@@ -252,8 +307,8 @@ final class MapSpotsV2Tests: XCTestCase {
     /// 見出しは観光スポットの一覧と同じ部品（`RegionFoldHeader`・2026-11-30）。県の写真は 4:3
     func testRegionHeaderIsV2() throws {
         XCTAssertEqual(RegionFoldHeader.height, 56)
-        XCTAssertEqual(PhotoMapView.regionPhotoSize.width / PhotoMapView.regionPhotoSize.height, 4.0 / 3.0, accuracy: 0.01)
-        let text = try AppSources.code("Sources/JourneyPhoto/" + map)
+        XCTAssertEqual(MapListSheet.regionPhotoSize.width / MapListSheet.regionPhotoSize.height, 4.0 / 3.0, accuracy: 0.01)
+        let text = try AppSources.code("Sources/JourneyPhoto/" + listSheet)
         let section = segment(text, from: "private func regionSection(")
         assertInOrder(["RegionFoldHeader(title: section.title, count: RegionList.countLabel(section)",
                        "tag: section.isCurrent ? currentTagText(section) : nil", "identifier: \"map.region\""],
@@ -267,7 +322,7 @@ final class MapSpotsV2Tests: XCTestCase {
         assertInOrder([".foregroundStyle(WebTheme.accent)",
                        ".strokeBorder(WebTheme.accent.opacity(0.5), lineWidth: JPStroke.hairline)"], in: tag, "いまいる県の札")
         let photos = segment(text, from: "private func regionPhotos(")
-        assertInOrder(["LazyHStack(spacing: Self.photoStripSpacing)",
+        assertInOrder(["LazyHStack(spacing: PhotoMapView.photoStripSpacing)",
                        ".frame(width: Self.regionPhotoSize.width, height: Self.regionPhotoSize.height)",
                        ".clipShape(RoundedRectangle(cornerRadius: JPRadius.field))"], in: photos, "県の写真")
     }
@@ -405,8 +460,9 @@ final class MapSpotsV2Tests: XCTestCase {
     func testUITestIdentifiersSurvive() throws {
         let expected: [(String, [String])] = [
             (map, ["map.search", "map.photoPin", "map.photoCluster", "map.showAll", "map.pinCard",
-                   "map.officialCard", "map.officialCard.open", "map.placeCard", "map.spotRow", "map.region",
-                   "map.regionSpotRow", "map.list.categoryNote"]),
+                   "map.officialCard", "map.officialCard.open", "map.placeCard", "map.listButton", "map.filter",
+                   "map.category.clear", "map.categoryEmpty.clear"]),
+            (listSheet, ["map.spotRow", "map.region", "map.regionSpotRow", "map.list.close", "map.list", "map.list.filter"]),
             (official, ["spot.official", "spot.official.photoCredit", "spot.official.draftNotice",
                         "spot.official.wish", "spot.official.map", "spot.official.directions",
                         "spot.official.samples", "spot.official.composeGuide",
@@ -415,8 +471,6 @@ final class MapSpotsV2Tests: XCTestCase {
                         "spot.official.light.today", "spot.official.check", "spot.official.post",
                         "spot.official.share"]),
             ("Features/Spots/OfficialSpotMapView.swift", ["spot.official.mapScreen", "spot.official.mapScreen.directions"]),
-            // 見せ方の札の目印は区分の型が持つ（#426・`PagedTab.tabIdentifier`）
-            ("Features/Map/PhotoMapViewModel.swift", ["map.mode."]),
         ]
         for (path, ids) in expected {
             let text = try AppSources.code("Sources/JourneyPhoto/" + path)

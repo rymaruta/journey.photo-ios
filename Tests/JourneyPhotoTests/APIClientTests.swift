@@ -144,16 +144,16 @@ final class StubProtocol: URLProtocol {
     nonisolated(unsafe) private static var status = 200
     nonisolated(unsafe) private static var body = Data()
     nonisolated(unsafe) private static var error: Error?
-    nonisolated(unsafe) static var lastRequest: URLRequest?
+    nonisolated(unsafe) private static var _lastRequest: URLRequest?
     /// `URLProtocol` は `httpBody` を落とすことがあるので、
     /// `httpBodyStream` から読み直して覚えておく
-    nonisolated(unsafe) static var lastBody: Data?
+    nonisolated(unsafe) private static var _lastBody: Data?
     /// 本文を届いた順に全部。**同じ口を何度も叩く流れ**（1件ずつ送る同期）で、どれを送ったかを見る
-    nonisolated(unsafe) static var bodies: [Data] = []
+    nonisolated(unsafe) private static var _bodies: [Data] = []
     /// 何回叩かれたか。**二度押しを止められているか**を見るのに使う
-    nonisolated(unsafe) static var requestCount = 0
+    nonisolated(unsafe) private static var _requestCount = 0
     /// 叩かれた順の「メソッド パス」。**2手の流れの順番**を見るのに使う
-    nonisolated(unsafe) static var requests: [String] = []
+    nonisolated(unsafe) private static var _requests: [String] = []
     /// 順番に返す応答。**使い切ったら最後のものを返し続ける**
     /// （「断られてから引き直す」のような2手の流れを書くのに要る）
     nonisolated(unsafe) private static var queue: [(Int, Data)] = []
@@ -167,27 +167,65 @@ final class StubProtocol: URLProtocol {
     nonisolated(unsafe) private static var contentType: String?
     /// 応答に足す見出し（`ETag` など）。**既定は無し**。条件付きの取得
     /// （`ConditionalGetTests`）を試すときにだけ入れる
-    nonisolated(unsafe) static var responseHeaders: [String: String] = [:]
+    nonisolated(unsafe) private static var _responseHeaders: [String: String] = [:]
     /// 届いた要求を全部（見出しを見るため）
-    nonisolated(unsafe) static var allRequests: [URLRequest] = []
+    nonisolated(unsafe) private static var _allRequests: [URLRequest] = []
+
+    /// 🔴 **決め打ちの中身は錠で守る**（2026-12-11・Mac run 2370 で `PhotoMapViewModelTests` が `reset` のあたりで止まった）。
+    /// 要求は URLSession の糸で `startLoading` に来る。前の試験の裏の通信（地図の索引・結びの表など）が残っていると、
+    /// 次の試験の `reset`／`respond`（試験の糸）と同時に配列を書き換え、壊れた中身で応答を返さない・落ちることがあった。
+    /// 試験が読む値（`requests` など）も錠を通して読む・書くのは `setHeaders`／`clearRequests` から
+    private static let lock = NSLock()
+
+    /// 試験が読む値は錠を通して写しを返す（裏の通信が書いている最中に読まない・2026-12-11 見直しの指摘）
+    private static func locked<T>(_ read: () -> T) -> T {
+        lock.lock(); defer { lock.unlock() }
+        return read()
+    }
+    static var lastRequest: URLRequest? { locked { _lastRequest } }
+    static var lastBody: Data? { locked { _lastBody } }
+    static var bodies: [Data] { locked { _bodies } }
+    static var requestCount: Int { locked { _requestCount } }
+    static var requests: [String] { locked { _requests } }
+    static var responseHeaders: [String: String] { locked { _responseHeaders } }
+    static var allRequests: [URLRequest] { locked { _allRequests } }
+
+    /// 応答に足す見出しを決める（`ETag`・`Retry-After` など）。錠を通して書く
+    static func setHeaders(_ headers: [String: String]) {
+        lock.lock(); defer { lock.unlock() }
+        _responseHeaders = headers
+    }
+
+    /// 叩かれた記録（順・数・本文）を空にする。決め打ちの答えは残す（下ごしらえの通信を数えないため）
+    static func clearRequests() {
+        lock.lock(); defer { lock.unlock() }
+        _requests = []
+        _requestCount = 0
+        _allRequests = []
+        _bodies = []
+        _lastRequest = nil
+        _lastBody = nil
+    }
 
     static func reset() {
+        lock.lock(); defer { lock.unlock() }
         status = 200
         body = Data()
         error = nil
-        lastRequest = nil
-        lastBody = nil
-        bodies = []
-        requestCount = 0
-        requests = []
+        _lastRequest = nil
+        _lastBody = nil
+        _bodies = []
+        _requestCount = 0
+        _requests = []
         queue = []
         routes = []
         contentType = nil
-        responseHeaders = [:]
-        allRequests = []
+        _responseHeaders = [:]
+        _allRequests = []
     }
 
     static func respond(status: Int, body: String, contentType: String? = nil) {
+        lock.lock(); defer { lock.unlock() }
         self.status = status
         self.body = Data(body.utf8)
         self.error = nil
@@ -200,6 +238,7 @@ final class StubProtocol: URLProtocol {
     /// 道（URL のパス）で選んで返す。**当てはまる道が1つも無い要求は
     /// 404 で返す**——「叩かないはずの口」を叩いたら緑にならないように。
     static func respond(path: String, status: Int, body: String) {
+        lock.lock(); defer { lock.unlock() }
         routes.append((path, status, Data(body.utf8), 0))
     }
 
@@ -210,16 +249,19 @@ final class StubProtocol: URLProtocol {
     /// ビルドが止まる）。移し終えたら消す
     @available(*, deprecated, message: "応答の遅延は Linux で落ちる。要求の手前に Gate を掛ける（TestGate.swift）")
     static func respond(path: String, status: Int, body: String, delay: TimeInterval) {
+        lock.lock(); defer { lock.unlock() }
         routes.append((path, status, Data(body.utf8), delay))
     }
 
     /// 1回目・2回目…と順番に返す。
     static func respondInOrder(_ pairs: [(status: Int, body: String)]) {
+        lock.lock(); defer { lock.unlock() }
         queue = pairs.map { ($0.status, Data($0.body.utf8)) }
         error = nil
     }
 
     static func fail(with error: Error) {
+        lock.lock(); defer { lock.unlock() }
         self.error = error
         self.queue = []
     }
@@ -228,14 +270,20 @@ final class StubProtocol: URLProtocol {
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override func startLoading() {
-        StubProtocol.requestCount += 1
-        StubProtocol.requests.append("\(request.httpMethod ?? "GET") \(request.url?.path ?? "")")
-        StubProtocol.lastRequest = request
-        StubProtocol.allRequests.append(request)
-        StubProtocol.lastBody = request.httpBody ?? StubProtocol.readStream(request.httpBodyStream)
-        if let body = StubProtocol.lastBody { StubProtocol.bodies.append(body) }
+        // 決め打ちの中身を読む・書く所だけ錠の中（応答を返すのは錠の外——返した先が次の要求を出すことがある）
+        StubProtocol.lock.lock()
+        var holding = true
+        defer { if holding { StubProtocol.lock.unlock() } }
+        StubProtocol._requestCount += 1
+        StubProtocol._requests.append("\(request.httpMethod ?? "GET") \(request.url?.path ?? "")")
+        StubProtocol._lastRequest = request
+        StubProtocol._allRequests.append(request)
+        StubProtocol._lastBody = request.httpBody ?? StubProtocol.readStream(request.httpBodyStream)
+        if let body = StubProtocol._lastBody { StubProtocol._bodies.append(body) }
 
         if let error = StubProtocol.error {
+            StubProtocol.lock.unlock()
+            holding = false
             client?.urlProtocol(self, didFailWithError: error)
             return
         }
@@ -259,8 +307,10 @@ final class StubProtocol: URLProtocol {
             status = next.0
             body = next.1
         }
-        var headers = StubProtocol.responseHeaders
+        var headers = StubProtocol._responseHeaders
         if let contentType = StubProtocol.contentType { headers["Content-Type"] = contentType }
+        StubProtocol.lock.unlock()
+        holding = false
         let response = HTTPURLResponse(
             url: request.url!, statusCode: status, httpVersion: "HTTP/1.1", headerFields: headers
         )!

@@ -104,7 +104,8 @@ final class SpotThumbTests: XCTestCase {
         XCTAssertTrue(map.contains("SpotMapMarker(photoURL: pin.photo?.smallURL, fallbackURL: pin.photo?.smallFallbackURL)"),
                       "地図のピン")
         // 地図の一覧の丸は探すの撮影スポットの一覧と同じ行の部品（`OfficialSpotRow`・札 #524）
-        XCTAssertTrue(map.contains("OfficialSpotRow(row: row"), "地図の一覧の行（spotRow）")
+        XCTAssertTrue(try AppSources.text("Sources/JourneyPhoto/Features/Map/MapListSheet.swift").contains("OfficialSpotRow(row: row"),
+                      "地図の一覧の行（spotRow）")
         XCTAssertTrue(try AppSources.text("Sources/JourneyPhoto/Features/Spots/OfficialSpotRow.swift").contains("SpotThumbImage(image: photo)"),
                       "地図の一覧・探すの観光スポットの一覧の丸（OfficialSpotRow）")
         XCTAssertTrue(try AppSources.text("Sources/JourneyPhoto/Features/Trips/TripCreateView.swift")

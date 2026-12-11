@@ -44,11 +44,54 @@ enum SavedSpotsTrip {
             keys.removeAll { $0 == key }
         }
 
+        /// 選んだ順の番号（1 から）。選んでいなければ nil（ピンの丸に出す・案7）
+        func number(of key: String) -> Int? {
+            keys.firstIndex(of: key).map { $0 + 1 }
+        }
+
         /// 選んだ順の場所。**地図に無い鍵は落とす**（開いている間に外れたものを数えない）
         func items(in pinned: [SavedSpotsMap.Item]) -> [SavedSpotsMap.Item] {
             let byKey = Dictionary(pinned.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
             return keys.compactMap { byKey[$0] }
         }
+    }
+
+    /// ピンを押した答え（2026-12-11 判断・札 #875 の案7）。**押すと選ぶ動きは残し、その場所の札（「開く ›」つき）を下に出す。**
+    /// 押す回数は増やさない: 開くのは「ピン、開く」の2回、3か所でプランを作るのは「ピン3、作る」の4回（前と同じ）。
+    /// 前は押すと選ぶだけで、開くには地図の下の「選んだ場所」の行まで送り、使い方の説明を2行読ませていた
+    struct PinTap: Equatable {
+        var selection: Selection
+        /// 下の札に出す場所の鍵（nil なら「ピンを押すと、旅行プランに選べます」）
+        var focused: String?
+        /// 上限で選べなかった（選びも札も変えず、知らせだけ出す）
+        var hitLimit = false
+    }
+
+    /// - 選べない場所（プランに入れる鍵が無い）: 選ばずに札だけ出す（札に「旅行プランに入れられません」）
+    /// - 選んでいる場所: 外す。札がその場所なら、残りの最後に選んだ場所へ移す（無ければ札を下ろす）
+    /// - 選んでいない場所: 選んで札を出す。上限なら選ばずに札だけ出す（`hitLimit`・知らせも出す。2026-12-11 確かめ役の指摘:
+    ///   前は札も変えず、押したのに何も起きないように見えた）
+    static func tap(_ item: SavedSpotsMap.Item, selection: Selection, focused: String?) -> PinTap {
+        guard canSelect(item) else { return PinTap(selection: selection, focused: item.key) }
+        var next = selection
+        if next.contains(item.key) {
+            next.remove(item.key)
+            return PinTap(selection: next, focused: focused == item.key ? next.keys.last : focused)
+        }
+        guard next.toggle(item.key) else { return PinTap(selection: selection, focused: item.key, hitLimit: true) }
+        return PinTap(selection: next, focused: item.key)
+    }
+
+    /// 選んだ場所の並びの1行（「1. 伏見稲荷大社、2. 建長寺」）。札に出し、押すと順に札を替える（2026-12-11）
+    static func orderLine(_ items: [SavedSpotsMap.Item]) -> String {
+        items.enumerated().map { "\($0.offset + 1). \($0.element.name)" }.joined(separator: L("、", ", "))
+    }
+
+    /// 並びの行を押したときに次に札を出す場所（選んだ順に回る。札が選んでいない場所なら最初へ）
+    static func nextFocus(after focused: String?, in selection: Selection) -> String? {
+        guard !selection.isEmpty else { return nil }
+        guard let focused, let at = selection.keys.firstIndex(of: focused) else { return selection.keys.first }
+        return selection.keys[(at + 1) % selection.keys.count]
     }
 
     /// 選べる場所か（プランに入れられる鍵がある）。撮影地でスラッグの無いもの・索引に無いスポットは選べない

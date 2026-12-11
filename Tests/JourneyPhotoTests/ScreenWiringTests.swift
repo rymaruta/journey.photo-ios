@@ -46,8 +46,8 @@ final class ScreenWiringTests: XCTestCase {
 
     /// 地図のリスト: 空と失敗を `listEmpty` で分けている
     func testMapListWiresListEmpty() throws {
-        let map = try AppSources.code("Sources/JourneyPhoto/Features/Map/PhotoMapView.swift")
-        XCTAssertTrue(map.contains("switch Self.listEmpty(loadFailed: model.loadFailed, photosEmpty: model.photos.isEmpty,"))
+        let map = try AppSources.code("Sources/JourneyPhoto/Features/Map/MapListSheet.swift")
+        XCTAssertTrue(map.contains("switch PhotoMapView.listEmpty(loadFailed: model.loadFailed, photosEmpty: model.photos.isEmpty,"))
     }
 
     /// ログアウト: メニューと設定の両方が共有の印（`AuthStore.startSigningOut`）を通る

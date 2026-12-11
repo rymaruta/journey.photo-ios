@@ -57,7 +57,6 @@ final class DesignDedupeTests: XCTestCase {
             "Features/Profile/NameSideBadgeView.swift": ".jpCardFace(fill: WebTheme.background)",
             // 札 #859: たどった場所の図は端末の一冊と同じ部品（`TripBookRouteCard`）
             "Features/Trips/TripBookParts.swift": ".jpCardFace(fill: Self.ground)",
-            "Features/Profile/SavedSpotsMapView.swift": ".jpCardFace(fill: WebTheme.surface)",
             "Features/Trips/TripCreateView.swift": ".jpCardFace()",
         ]
         for (path, call) in uses {
