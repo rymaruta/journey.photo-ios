@@ -2,8 +2,11 @@ import Foundation
 
 /// 旅の記録のタブの頭の、荷札の道具の列（札 #714）。**並びは決まった順、新しい道具は最後に足す**。
 /// 2026-11-29 判断（札 #763）: 「スタンプ帳」の荷札はなくした（5 → 4）。スタンプ帳への入口は「行った県」の中
+/// 2026-12-11 判断（札 #875 の3・owner 承認・案の頁「使いづらい画面の案」の 3）: **荷札は旅行プランと共同アルバムの2つだけ**（4 → 2）。
+/// すれちがい帳と旅のトランク（集める楽しみ）が、計画する旅行プランと同じ形で並び、トランクは件数の点で旅行プランより目立つ日があった。
+/// 2つは ≡ のメニューの「旅の楽しみ」（`SiteMenuView`）へ移した。トランクの件数は、メニューの行の件数バッジと ≡ の点（`SiteMenuDot`）に出す
 enum TripTool: String, CaseIterable, Identifiable {
-    case plans, albums, trunk, passBook
+    case plans, albums
 
     var id: String { rawValue }
 
@@ -12,8 +15,6 @@ enum TripTool: String, CaseIterable, Identifiable {
         switch self {
         case .plans: return "trips.plans"
         case .albums: return "trips.albums"
-        case .trunk: return "trips.trunk"
-        case .passBook: return "trips.passBook"
         }
     }
 
@@ -21,20 +22,36 @@ enum TripTool: String, CaseIterable, Identifiable {
         switch self {
         case .plans: return L("旅行プラン", "Trip plans")
         case .albums: return Labels.Navigation.albums
-        case .trunk: return TrunkEntryText.title
-        case .passBook: return L("すれちがい帳", "Pass book")
         }
     }
 
-    /// 列に出す道具。トランクは口が読めたことのある人だけ（`TrunkAvailability`）
-    static func shown(trunkAvailable: Bool) -> [TripTool] {
-        allCases.filter { $0 != .trunk || trunkAvailable }
+    /// 名前の左の印（メニューの行と同じ絵）
+    var systemImage: String {
+        switch self {
+        case .plans: return "calendar"
+        case .albums: return "rectangle.stack"
+        }
     }
 
-    /// 荷札を折り返して並べるか（横に送らない）。**アクセシビリティの大きさの字のときだけ**。
-    /// 2026-11-23 判断（Mac run 1765 の `testCapturesTrunkLargeText`）: 大きな字では荷札が伸び、横に送る列では
-    /// 3枚目の「旅のトランク」から先が画面の右の外に出て、送らないと見えず押せなかった。入口を隠さないよう、全部を画面の中に並べる
+    /// 荷札を縦に積むか（横に2つ並べない）。**アクセシビリティの大きさの字のときだけ**。
+    /// 2026-11-23 判断（Mac run 1765 の `testCapturesTrunkLargeText`）: 大きな字では荷札が伸び、横の列では
+    /// 画面の右の外に出て、送らないと見えず押せなかった。入口を隠さないよう、全部を画面の中に並べる
     static func wrapsTags(isAccessibilitySize: Bool) -> Bool {
         isAccessibilitySize
+    }
+}
+
+/// ≡ のメニューの印に、旅のトランクの件数の点を出すか（2026-12-11 札 #875 の3）。
+/// マイページの荷札にあった件数の点を、移した先（メニューの「旅の楽しみ」）へ付けた。メニューの中は行の件数バッジ
+/// （`SiteMenuView.trunkRow`）、閉じている間は見出しの ≡ の点で、点からトランクへたどり着けるようにする
+enum SiteMenuDot {
+    /// 貼っていないラベルがあり、トランクの行がメニューに出る人だけ
+    static func shows(signedIn: Bool, trunkAvailable: Bool, summary: TrunkEntrySummary?) -> Bool {
+        TrunkEntryRule.shows(signedIn: signedIn, available: trunkAvailable) && TrunkEntryText.badge(summary) != nil
+    }
+
+    /// 読み上げ（点は色の合図なので、言葉でも言う）
+    static func label(dot: Bool) -> String {
+        dot ? L("メニュー、貼っていないラベルがあります", "Menu, labels to stick") : L("メニュー", "Menu")
     }
 }

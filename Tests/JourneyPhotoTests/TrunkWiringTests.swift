@@ -73,13 +73,14 @@ final class TrunkWiringTests: XCTestCase {
         XCTAssertTrue(stick.contains("places.onSaved = nil"), "閉じても onSaved が画面を抱え込む")
     }
 
-    /// 入口はマイページの旅の記録の札（名前の付いた行・画面写真の試験が押す）
-    func testEntryFromMyPage() throws {
+    /// 入口は ≡ のメニューの「旅の楽しみ」の行（名前の付いた行・画面写真の試験が押す）。
+    /// 2026-12-11（札 #875 の3）: マイページの荷札から移した
+    func testEntryFromMenu() throws {
+        let menu = try AppSources.code("Sources/JourneyPhoto/Features/Common/SiteMenuView.swift")
+        XCTAssertTrue(menu.contains("TrunkView(ownerName: name)"))
+        XCTAssertTrue(menu.contains(#".accessibilityIdentifier("menu.trunk")"#))
         let page = try AppSources.code("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
-        // 2026-11-23（札 #709）: 行は `MyPageTrunkRow`（数と件数バッジを見張るのはこの行の中だけ）
-        XCTAssertTrue(page.contains("MyPageTrunkRow(ownerName: model.profile?.name)"))
-        XCTAssertTrue(page.contains("TrunkView(ownerName: ownerName)"))
-        XCTAssertTrue(page.contains(#".accessibilityIdentifier("trips.trunk")"#))
+        XCTAssertFalse(page.contains(#""trips.trunk""#), "マイページにトランクの荷札が残っている")
     }
 
     /// 投稿が全部上がった所でラベルを渡し、`RootView` がほかの画面が閉じてから出す
@@ -112,8 +113,9 @@ final class TrunkWiringTests: XCTestCase {
                       "見本の届いた画面を出す直前に印を取っていない（閉じるとまた出る）")
     }
 
-    /// 🔴 画面写真の試験でトランクへ行く道（2026-10-21）: マイページの見出しが後から読み込まれてタブの列が動くので、
-    /// 「旅の記録」は位置が止まってから押し、選ばれたかを確かめて押し直す（`testCapturesTrunkOpen` の空振り）
+    /// 🔴 画面写真の試験でトランクへ行く道。2026-12-11（札 #875 の3）からホームの ≡ → 「旅のトランク」の行。
+    /// 旅の記録のタブ（`selectTripsTab`）は、マイページの見出しが後から読み込まれてタブの列が動くので、
+    /// 位置が止まってから押し、選ばれたかを確かめて押し直す（2026-10-21・`testCapturesTrunkOpen` の空振り）
     func testScreenshotsSelectTheTripsTabRobustly() throws {
         let shots = try AppSources.text("UITests/JourneyPhotoUITests/ScreenshotTests.swift")
         guard let start = shots.range(of: "private func openTrunk(_ app: XCUIApplication) -> Bool {"),
@@ -121,8 +123,9 @@ final class TrunkWiringTests: XCTestCase {
             return XCTFail("openTrunk が無い")
         }
         let body = String(shots[start.upperBound..<end.lowerBound])
-        XCTAssertTrue(body.contains("guard selectTripsTab(app) else { return false }"), "旅の記録のタブを選んだか確かめずに進む")
-        XCTAssertFalse(body.contains("tripsTab.tap()"), "旅の記録のタブを1回押すだけに戻った")
+        XCTAssertTrue(body.contains(#"app.buttons["header.menu"]"#) && body.contains(#"app.buttons["menu.trunk"]"#),
+                      "トランクへメニューから行っていない")
+        XCTAssertTrue(shots.contains("private func selectTripsTab(_ app: XCUIApplication) -> Bool {"))
         XCTAssertTrue(shots.contains(#"NSPredicate(format: "selected == true")"#), "選ばれたかを確かめていない")
     }
 
@@ -247,17 +250,14 @@ final class TrunkWiringTests: XCTestCase {
         XCTAssertFalse(arrived.contains("toasts.show(L(\"トランクに貼りました\""), "届いた画面の上でも知らせを出している（2つ見える）")
     }
 
-    /// マイページの入口は口が読めたときだけ出す配線
-    func testMyPageEntryIsGated() throws {
+    /// 入口（メニューの行と ≡ の点）は口が読めたときだけ出す配線。2026-12-11（札 #875 の3）: マイページの荷札からメニューへ移した
+    func testMenuEntryIsGated() throws {
+        let menu = try AppSources.code("Sources/JourneyPhoto/Features/Common/SiteMenuView.swift")
+        XCTAssertTrue(menu.contains("if TrunkEntryRule.shows(signedIn: auth.userId != nil, available: trunkAvailability.isAvailable) {"),
+                      "口が無いのに入口を出している")
+        XCTAssertFalse(SiteMenuDot.shows(signedIn: true, trunkAvailable: false, summary: TrunkEntrySummary(coins: 0, unstuck: 1)),
+                       "口が無いのに ≡ に点を出している")
         let page = try AppSources.code("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
-        // 荷札の列（札 #714）: トランクの札は `TripTool.shown` が口の有無で出し分ける
-        XCTAssertTrue(page.contains("ForEach(TripTool.shown(trunkAvailable: trunkAvailability.isAvailable)) { tool in"),
-                      "口が無いのに入口を出している")
-        let gated = try XCTUnwrap(page.range(of: "case .trunk:"))
-        XCTAssertTrue(String(page[gated.upperBound...].prefix(600)).contains("MyPageTrunkRow(ownerName:"),
-                      "口が無いのに入口を出している")
-        XCTAssertFalse(TripTool.shown(trunkAvailable: false).contains(.trunk), "口が無いのに入口を出している")
-        XCTAssertTrue(TripTool.shown(trunkAvailable: true).contains(.trunk))
         XCTAssertTrue(page.contains("await trunkAvailability.refresh(userId: auth.userId, service: environment.trunk)"))
         XCTAssertTrue(page.contains("service: environment.trunk, force: true)"), "前面に戻ったときに確かめ直していない")
         let edit = try AppSources.code("Sources/JourneyPhoto/Features/Profile/EditPhotoView.swift")

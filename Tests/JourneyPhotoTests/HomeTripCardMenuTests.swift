@@ -248,8 +248,11 @@ final class HomeTripCardMenuTests: XCTestCase {
 
     func testCardsAreWired() async throws {
         let view = try AppSources.text("Sources/JourneyPhoto/Features/Gallery/HomeTopCardView.swift")
-        XCTAssertTrue(view.contains("plans: HomeHiddenTrips.visible(plansOwner == auth.userId ? plans : [],"),
+        XCTAssertTrue(view.contains("let shownPlans = HomeHiddenTrips.visible(plansOwner == auth.userId ? plans : [],"),
                       "出さない旅・消した旅を札に渡している")
+        // 先頭の旅行プランの札（2026-12-11 札 #875 の3）も同じ絞った一覧から選ぶ
+        XCTAssertTrue(view.contains("plans: shownPlans,"))
+        XCTAssertTrue(view.contains("HomeTopCard.planCard(today: today, plans: shownPlans,"))
         XCTAssertEqual(view.components(separatedBy: ".tripCardMenu(menuItems(for: plan)").count - 1, 2,
                        "出発が近い・旅の最中の両方の札に「⋯」が無い")
         // 「⋯」と長押しは同じ中身

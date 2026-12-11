@@ -56,6 +56,10 @@ struct HomeTopCardView: View {
     @State private var pendingPlans: [TripPlan]?
     /// 最後に取れた条件（人と `reloadToken`）。同じなら取り直さない
     @State private var loadedKey: String?
+    /// この人の旅行プランを一度も読めずに失敗した（先頭の旅行プランの札を出さない・`HomeTopCard.planCard`）
+    @State private var plansFailed = false
+    /// 先頭の旅行プランの札の「旅行プランを作る」（行きたい場所を全部選んで日付の段から・`wishlistTripCreate`）
+    @State private var showWishlistCreate = false
     /// 札から旅行プランを開いた。戻ってきたら読み直す（そこで変えたかもしれない）
     @State private var reloadPlansOnReturn = false
     /// 札から開いた旅行プランから戻った回数。**読み込みの入口を `.task` 1つにまとめる**
@@ -149,6 +153,8 @@ struct HomeTopCardView: View {
             .fullScreenCover(isPresented: $showSwipe, onDismiss: { swipeStarted = SpotSwipeProgress().started }) {
                 SpotSwipeView()
             }
+            // 先頭の旅行プランの札の「旅行プランを作る」。作ったプランを開いたら、戻ったときに札を読み直す
+            .wishlistTripCreate(isPresented: $showWishlistCreate) { reloadPlansOnReturn = true }
             // 友達の行きたい場所の札の「話す」（札 #710 の案9）
             .sheet(item: $friendTalk) { hit in
                 FriendWishTalkSheet(photo: hit.photo, place: hit.place, peerId: hit.ownerId)
@@ -304,10 +310,11 @@ struct HomeTopCardView: View {
         let seasonCards = today.map {
             memo.seasonCards(.init(today: $0, spotsRevision: spotsRevision, wishlist: wishedKeys, quiz: quiz), spots: spots)
         }
+        // ホームに出さない旅・札から消した旅行プランは渡さない（2026-11-12・`HomeHiddenTrips`）
+        let shownPlans = HomeHiddenTrips.visible(plansOwner == auth.userId ? plans : [],
+                                                 hidden: removal.hiddenTrips, excluding: removal.removedIds)
         let cards = HomeTopCard.cards(now: cardsNow,
-                              // ホームに出さない旅・札から消した旅行プランは渡さない（2026-11-12・`HomeHiddenTrips`）
-                              plans: HomeHiddenTrips.visible(plansOwner == auth.userId ? plans : [],
-                                                             hidden: removal.hiddenTrips, excluding: removal.removedIds),
+                              plans: shownPlans,
                               myPhotos: myPhotos, openedBookDays: openedBooks, spots: spots,
                               wishlist: wishedKeys, quiz: quiz,
                               develop: PerfTimeline.shared.measure("home.topCard.develop") { developChoice },
@@ -322,7 +329,16 @@ struct HomeTopCardView: View {
         let all = HomeTopCard.withSwipe(cards, cover: cover)
         let audience = HomeTopCard.Audience.of(signedIn: auth.userId != nil,
                                                myPhotos: myPhotosKnown ? myPhotos : nil)
-        return HomeTopCard.arrange(all, audience: audience)
+        // 先頭の旅行プランの札（ログイン中だけ・2026-12-11 札 #875 の3）。3枚の並びの外に、いつも1枚目に置く
+        let plan = auth.userId == nil ? nil
+            : HomeTopCard.planCard(today: today, plans: shownPlans, load: planLoad, wishCount: wishedKeys.count)
+        return HomeTopCard.lineup(all, audience: audience, plan: plan)
+    }
+
+    /// 旅行プランの読み込み（先頭の旅行プランの札）。**一度読めたら、読み直しの失敗では札を消さない**
+    private var planLoad: HomeTopCard.PlanLoad {
+        if let me = auth.userId, plansOwner == me { return .loaded }
+        return plansFailed ? .failed : .loading
     }
 
     /// 「いまの季節のスポット」の段の中身。**索引が取れていない・候補が無い日・今日の一問が決着する前は nil**
@@ -579,6 +595,12 @@ struct HomeTopCardView: View {
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("home.spotSwipe")
+        case .planEntry(let entry):
+            // 日付のあるプランが無い日の旅行プランの札（2026-12-11 札 #875 の3）。行きたい場所があれば作る流れを日付の段から、
+            // 無ければ観光スポットを払う画面（「行きたい」を押した場所から作れる）
+            HomePlanEntryCard(entry: entry, inCarousel: inCarousel) {
+                if case .create = entry { showWishlistCreate = true } else { showSwipe = true }
+            }
         case .theme:
             WeeklyThemeCard(photos: themePhotos, myPhotos: myPhotos, inCarousel: inCarousel)
         case .quiz(let quiz):
@@ -890,6 +912,7 @@ struct HomeTopCardView: View {
             plansOwner = nil
             pendingPlans = nil
             loadedKey = nil
+            plansFailed = false
         }
         guard userId != nil else { return }
         let key = "\(userId ?? "-")#\(reloadToken)#\(returnReloads)"
@@ -898,7 +921,12 @@ struct HomeTopCardView: View {
         let fetched = try? await environment.trips.list()
         // **画面を離れて止められた・待っている間に人が替わった回は書かない**
         guard !Task.isCancelled, auth.userId == userId else { return }
-        guard let fetched else { return }
+        guard let fetched else {
+            // 一度も読めていなければ、先頭の旅行プランの札を出さない（骨組みのまま残さない）
+            if plansOwner != userId { plansFailed = true }
+            return
+        }
+        plansFailed = false
         pendingPlans = fetched
         plansOwner = userId
         loadedKey = key

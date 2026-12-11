@@ -1,4 +1,5 @@
 import XCTest
+@testable import JourneyPhoto
 
 /// マイページの「旅の記録」のタブに、共同アルバムと旅行プランの入口があること（2026-10-07）。
 ///
@@ -9,9 +10,9 @@ final class MyPageTripToolsTests: XCTestCase {
     func testTripsTabHasAlbumAndPlanEntries() throws {
         let view = try AppSources.text("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
         XCTAssertTrue(view.contains("tripToolsCard"), "旅の記録のタブに入口の札が無い")
-        XCTAssertTrue(view.contains("NavigationLink { AlbumsView() }"), "共同アルバムの入口が無い")
-        XCTAssertTrue(view.contains("NavigationLink { TripPlansView() }"), "旅行プランの入口が無い")
-        XCTAssertTrue(view.contains("\"trips.albums\""), "画面写真で探す名前が無い")
+        XCTAssertTrue(view.contains("case .albums: AlbumsView()"), "共同アルバムの入口が無い")
+        XCTAssertTrue(view.contains("case .plans: TripPlansView()"), "旅行プランの入口が無い")
+        XCTAssertEqual(TripTool.albums.identifier, "trips.albums", "画面写真で探す名前が変わった")
     }
 
     /// 札を置いたのは旅の記録のタブの中（`tripsArea`）。上の見出しの所に戻すと、

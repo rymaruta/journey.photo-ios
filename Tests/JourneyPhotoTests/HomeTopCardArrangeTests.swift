@@ -172,7 +172,7 @@ final class HomeTopCardArrangeTests: XCTestCase {
 
     func testHomeViewUsesTheArrangement() throws {
         let view = try AppSources.text("Sources/JourneyPhoto/Features/Gallery/HomeTopCardView.swift")
-        XCTAssertTrue(view.contains("return HomeTopCard.arrange(all, audience: audience)"), "ホームが最大3枚の並びを通していない")
+        XCTAssertTrue(view.contains("return HomeTopCard.lineup(all, audience: audience, plan: plan)"), "ホームが最大3枚の並びを通していない")
         let gallery = try AppSources.text("Sources/JourneyPhoto/Features/Gallery/GalleryView.swift")
         XCTAssertTrue(gallery.contains("myPhotosKnown: auth.userId != nil && model.myPhotosOwner == auth.userId"))
     }

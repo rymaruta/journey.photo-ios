@@ -57,18 +57,18 @@ final class CamperRemovalTests: XCTestCase {
         }
     }
 
-    /// メニューとマイページの行が同じ文と件数バッジを使う
-    func testBothRowsUseTheSameWords() async throws {
+    /// メニューの行が「いま何があるか」の文と件数バッジを使う。
+    /// 2026-12-11（札 #875 の3）: マイページの荷札は外し、件数の点はメニューの ≡ に移した（`SiteMenuDot`）
+    func testMenuRowUsesTheWordsAndBadge() async throws {
         let menu = try AppSources.text("Sources/JourneyPhoto/Features/Common/SiteMenuView.swift")
         XCTAssertTrue(menu.contains("note: TrunkEntryText.stock(trunkEntry.summary),"))
         XCTAssertTrue(menu.contains("badge: TrunkEntryText.badge(trunkEntry.summary))"))
         XCTAssertTrue(menu.contains("CountBadge(count: badge, maximum: 99)"), "メニューの行に件数バッジが無い")
-        // マイページは荷札（札 #714）。件数バッジは同じ数、「いま何があるか」は読み上げで言う
-        let page = try AppSources.text("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
-        XCTAssertTrue(page.contains("TripToolTag(title: TripTool.trunk.title, badge: TrunkEntryText.badge(trunkEntry.summary))"))
-        XCTAssertTrue(page.contains(".accessibilityValue(TrunkEntryText.accessibilityValue(trunkEntry.summary))"))
-        let tag = try AppSources.text("Sources/JourneyPhoto/Features/Profile/TripToolTag.swift")
-        XCTAssertTrue(tag.contains("CountBadge(count: badge, maximum: 99)"), "マイページの札に件数バッジが無い")
+        XCTAssertTrue(menu.contains(".accessibilityValue(TrunkEntryText.accessibilityValue(trunkEntry.summary))"))
+        // 閉じている間は見出しの ≡ に点（同じ件数から決める）
+        let header = try AppSources.text("Sources/JourneyPhoto/Features/Common/AppHeader.swift")
+        XCTAssertTrue(header.contains("SiteMenuDot.shows(signedIn: auth.userId != nil, trunkAvailable: trunkAvailability.isAvailable,"))
+        XCTAssertTrue(header.contains("summary: trunkEntry.summary)"))
     }
 
     // MARK: - 退会で、端末に残ったとおまわり号の控えを消す

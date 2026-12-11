@@ -77,6 +77,8 @@ enum HomeTopCard {
         case friendWish(FriendWish.Hit)
         /// 本人の写真が、写真の無い観光スポットの近くで撮られていた（2026-11-29・集客の計画の案3・`FirstPhotoInvite`）
         case firstPhoto(FirstPhotoInvite.Hit)
+        /// 先頭の旅行プランの札のうち、日付のあるプランが無い日の中身（`planCard`・2026-12-11 札 #875 の3）
+        case planEntry(PlanEntry)
 
         /// 並びの中の目印。**種類ごとに1枚まで**なので種類で足りる（並び順で持つと、
         /// 一冊の札が下がったときに隣の札と取り違える）
@@ -100,6 +102,7 @@ enum HomeTopCard {
             case .swipe: return "spotSwipe"
             case .friendWish: return "friendWish"
             case .firstPhoto: return "firstPhoto"
+            case .planEntry: return "planEntry"
             }
         }
     }
@@ -344,14 +347,66 @@ enum HomeTopCard {
         TripPlanText.date(fromYMD: TripPlanText.ymd(pickedIn: timeZone, now))
     }
 
+    // MARK: - 0. 先頭の旅行プランの札（2026-12-11 owner 承認・札 #875 の3「旅行プランの入口」）
+
+    /// 先頭の旅行プランの札の、日付のあるプランが無い日の中身
+    enum PlanEntry: Equatable {
+        /// 旅行プランを読んでいる（骨組み）
+        case loading
+        /// 行きたい場所がある: 「行きたい場所 N か所」。押すと行きたい場所を全部選んだ状態で日付の画面
+        case create(wishCount: Int)
+        /// 行きたい場所が無い: 「次の旅を決めよう」。押すと観光スポットを払う画面
+        case explore
+    }
+
+    /// 旅行プランの読み込み（札を出すかを決める）
+    enum PlanLoad: Equatable {
+        case loading, loaded, failed
+    }
+
+    /// 先頭の旅行プランの札が持つ種類（`lineup` が、3枚の並びからこれを抜いて先頭に置く）
+    static let planSlots: Set<String> = ["departure", "onTrip", "planEntry"]
+
+    /// 先頭の旅行プランの札（ログイン中だけ。呼び手が未ログインでは呼ばない）。
+    ///
+    /// 2026-12-11 判断（札 #875 の3・案の頁「使いづらい画面の案」の 3）: 前は日付のあるプランの出発前（7日以内）と
+    /// 旅の最中にしか札が出ず、旅行プランの入口は ≡ とマイページの荷札の奥だった（押す回数 2、行きたい場所から作るまで 4）。
+    /// **いつも先頭に1枚置く**（押す回数 1）。中身は
+    /// - 読めなかった → 出さない（ホームは壊さない。今と同じ）。読んでいる間は骨組み
+    /// - 旅の最中 → 今の「旅の途中」の札（いま一番要る日程なので、出発の近いほかのプランより前）
+    /// - 日付のあるプランの出発前 → 今の出発前の札（7日より先でも出す。「出発まで10日」）
+    /// - それ以外 → 行きたい場所があれば「旅行プランを作る」、無ければ「観光スポットを探す」
+    static func planCard(today: Date?, plans: [TripPlan], load: PlanLoad, wishCount: Int) -> Choice? {
+        switch load {
+        case .failed:
+            return nil
+        case .loading:
+            return .planEntry(.loading)
+        case .loaded:
+            if let today, let dated = onTrip(today: today, plans: plans) ?? departure(today: today, plans: plans, window: nil) {
+                return dated
+            }
+            return .planEntry(wishCount > 0 ? .create(wishCount: wishCount) : .explore)
+        }
+    }
+
+    /// ホームの札の並び: 先頭に旅行プランの札（あれば）、後ろに今までの最大3枚（`arrange`）。
+    /// 旅行プランの札は3枚の数に入れない（入れると、今週のお題や旅の一冊が押し出される日が増える）。
+    /// 先頭の札があるときは、3枚の側から出発前・旅の途中の札を抜く（同じプランを2枚出さない・旅の一冊の枠を空ける）
+    static func lineup(_ all: [Choice], audience: Audience, plan: Choice?) -> [Choice] {
+        guard let plan else { return arrange(all, audience: audience) }
+        return [plan] + arrange(all.filter { !planSlots.contains($0.slot) }, audience: audience)
+    }
+
     // MARK: - 1. 出発が近い
 
-    /// 一番近い出発。**同じ日なら先に作ったプラン**（並びが開くたびに変わらないように）
-    static func departure(today: Date, plans: [TripPlan]) -> Choice? {
+    /// 一番近い出発。**同じ日なら先に作ったプラン**（並びが開くたびに変わらないように）。
+    /// `window` が nil なら何日先でも（先頭の旅行プランの札・`planCard`）
+    static func departure(today: Date, plans: [TripPlan], window: Int? = departureWindowDays) -> Choice? {
         let candidates = plans.compactMap { plan -> (TripPlan, Int)? in
             guard let start = TripPlanText.date(fromYMD: plan.startDate) else { return nil }
             let days = TripBook.calendarDays(from: today, to: start)
-            guard (0...departureWindowDays).contains(days) else { return nil }
+            guard days >= 0, window.map({ days <= $0 }) ?? true else { return nil }
             return (plan, days)
         }
         guard let best = candidates.min(by: { lhs, rhs in

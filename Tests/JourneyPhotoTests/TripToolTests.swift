@@ -17,28 +17,45 @@ final class TripToolTests: XCTestCase, TripShelfFixture {
     }
 
 
-    /// 並びは決まった順、新しい道具は最後。トランクは口のある人だけ。
-    /// 2026-11-29 判断（札 #763）: 「スタンプ帳」の荷札はなくした（5 → 4）。入口は行った県の中
-    func testToolOrderAndGating() throws {
-        XCTAssertEqual(TripTool.allCases, [.plans, .albums, .trunk, .passBook])
-        XCTAssertEqual(TripTool.shown(trunkAvailable: true), [.plans, .albums, .trunk, .passBook])
-        XCTAssertEqual(TripTool.shown(trunkAvailable: false), [.plans, .albums, .passBook])
-        let page = try source("Features/Profile/MyPageView.swift")
-        XCTAssertTrue(page.contains("TripTool.shown(trunkAvailable: trunkAvailability.isAvailable)"))
-        XCTAssertFalse(page.contains("StampBookToolTag"), "マイページにスタンプ帳の荷札が残っている")
-        XCTAssertEqual(StampBookEntry.title, L("旅のスタンプ帳", "Travel stamp book"))
+    /// 並びは決まった順。2026-12-11 判断（札 #875 の3）: 荷札は旅行プランと共同アルバムの2つだけ。
+    /// すれちがい帳と旅のトランクは ≡ のメニューの「旅の楽しみ」へ移した（機能は消さない）
+    func testToolOrderIsPlansAndAlbums() throws {
+        XCTAssertEqual(TripTool.allCases, [.plans, .albums])
         // 今までの目印は変えない（UI テスト）
-        XCTAssertEqual(TripTool.allCases.map(\.identifier), ["trips.plans", "trips.albums", "trips.trunk", "trips.passBook"])
+        XCTAssertEqual(TripTool.allCases.map(\.identifier), ["trips.plans", "trips.albums"])
+        XCTAssertEqual(TripTool.allCases.map(\.systemImage), ["calendar", "rectangle.stack"])
         for tool in TripTool.allCases {
             XCTAssertFalse(tool.title.contains("・") || tool.title.contains("·"), tool.title)
         }
+        let page = try source("Features/Profile/MyPageView.swift")
+        XCTAssertFalse(page.contains("StampBookToolTag"), "マイページにスタンプ帳の荷札が残っている")
+        XCTAssertFalse(page.contains("MyPageTrunkRow"), "マイページにトランクの荷札が残っている")
+        XCTAssertFalse(page.contains("PassBookView()"), "マイページにすれちがい帳の荷札が残っている")
+        XCTAssertEqual(StampBookEntry.title, L("旅のスタンプ帳", "Travel stamp book"))
+        // 移した先（メニューの「旅の楽しみ」）にどちらの行も在る
+        let menu = try source("Features/Common/SiteMenuView.swift")
+        XCTAssertTrue(menu.contains("NavigationLink { PassBookView() }"), "メニューにすれちがい帳の行が無い")
+        XCTAssertTrue(menu.contains(".accessibilityIdentifier(\"menu.trunk\")"), "メニューにトランクの行が無い")
+        XCTAssertTrue(menu.contains("badge: TrunkEntryText.badge(trunkEntry.summary)"), "メニューのトランクの行に件数が無い")
+    }
+
+    /// 🔴 ≡ の点（トランクの件数の点を移した先）: 貼っていないラベルがあり、トランクの行が出る人だけ。戻すと落ちる
+    func testMenuDotFollowsTheTrunkBadge() {
+        let some = TrunkEntrySummary(coins: 0, unstuck: 2)
+        XCTAssertTrue(SiteMenuDot.shows(signedIn: true, trunkAvailable: true, summary: some))
+        XCTAssertFalse(SiteMenuDot.shows(signedIn: true, trunkAvailable: true, summary: TrunkEntrySummary(coins: 3, unstuck: 0)),
+                       "貼るラベルが無いのに点が出る（硬貨だけでは出さない。メニューの件数バッジと同じ）")
+        XCTAssertFalse(SiteMenuDot.shows(signedIn: true, trunkAvailable: true, summary: nil), "読めていないのに点が出る")
+        XCTAssertFalse(SiteMenuDot.shows(signedIn: true, trunkAvailable: false, summary: some), "トランクの行が無い人に点が出る")
+        XCTAssertFalse(SiteMenuDot.shows(signedIn: false, trunkAvailable: true, summary: some))
+        XCTAssertEqual(SiteMenuDot.label(dot: false), L("メニュー", "Menu"))
+        XCTAssertNotEqual(SiteMenuDot.label(dot: true), SiteMenuDot.label(dot: false), "点を言葉で言わない（色だけで伝える）")
     }
 
     /// 荷札の寸法（案の頁）。押せる高さ 44、字の地の差は濃い灰の面の段から読む
     func testTagMetrics() throws {
         XCTAssertEqual(TripToolTag.height, 44)
         XCTAssertEqual(TripToolTag.spacing, 10)
-        XCTAssertEqual(TripToolTag.edgeFade, 18)
         XCTAssertEqual(TripToolTag.chamfer, 8)
         XCTAssertEqual(TripToolTag.cornerRadius, 7)
         XCTAssertEqual(TripToolTag.holeDiameter, 7)
@@ -50,15 +67,15 @@ final class TripToolTests: XCTestCase, TripShelfFixture {
         XCTAssertEqual(TripToolTagStyle.pressedAngle, -1)
         XCTAssertEqual(TripToolTagStyle.pressedScale, 0.98)
         let tag = try source("Features/Profile/TripToolTag.swift")
-        // 真鍮は件数バッジだけ
-        XCTAssertFalse(tag.contains("WebTheme.accent"), "荷札に件数バッジ以外の真鍮がある")
-        XCTAssertTrue(tag.contains("CountBadge(count: badge, maximum: 99)"))
+        // 真鍮は呼び手が決める（旅行プランの印だけ）。荷札そのものは真鍮を持たない
+        XCTAssertFalse(tag.contains("WebTheme.accent"), "荷札の中に真鍮を直に書いている")
+        XCTAssertFalse(tag.contains("CountBadge"), "件数バッジ（トランクの分）が残っている")
         // 動きを減らす設定では明るくなるだけ
         XCTAssertTrue(tag.contains("pressed && !reduceMotion ? Self.pressedAngle : 0"))
         XCTAssertTrue(tag.contains("pressed && !reduceMotion ? Self.pressedScale : 1"))
     }
 
-    /// 🔴 道具の列は旅の記録のタブの頭（旅の棚より上）。旅が増えても道具の位置は変わらない。入口は今までと同じ4つ
+    /// 🔴 道具の列は旅の記録のタブの頭（旅の棚より上）。2つで幅を分け合う（横に送らない）
     func testToolStripSitsAboveTheShelf() throws {
         let page = try source("Features/Profile/MyPageView.swift")
         let area = try XCTUnwrap(page.range(of: "private var tripsArea: some View {"))
@@ -67,30 +84,27 @@ final class TripToolTests: XCTestCase, TripShelfFixture {
         let shelf = try XCTUnwrap(rest.range(of: "MyPageTripsShelf("))
         XCTAssertLessThan(tools.lowerBound, shelf.lowerBound, "道具の列が旅の棚の下にある")
         let card = try XCTUnwrap(page.range(of: "private var tripToolsCard: some View {"))
-        let strip = String(page[card.upperBound...].prefix(4000))
-        XCTAssertTrue(strip.contains("ScrollView(.horizontal, showsIndicators: false)"), "横に送る列になっていない")
-        for name in ["trips.plans", "trips.albums", "trips.passBook"] {
-            XCTAssertTrue(strip.contains("\"\(name)\""), "\(name) の札が無い")
-        }
-        XCTAssertTrue(strip.contains("MyPageTrunkRow(ownerName: model.profile?.name)"))
+        let strip = String(page[card.upperBound...].prefix(3000))
+        XCTAssertFalse(strip.contains("ScrollView(.horizontal"), "2つなのに横に送る列のまま")
+        XCTAssertTrue(strip.contains("ForEach(TripTool.allCases)"))
+        XCTAssertTrue(strip.contains("fillsWidth: true"), "荷札が幅を分け合っていない")
+        XCTAssertTrue(strip.contains(".accessibilityIdentifier(tool.identifier)"))
         XCTAssertFalse(strip.contains("JPRowLabel"), "縦の行が残っている")
     }
 
-    /// 🔴 大きな字（アクセシビリティの大きさ）では荷札を折り返して、全部を画面の中に並べる（Mac run 1765 の
-    /// `testCapturesTrunkLargeText`: 横に送る列では「旅のトランク」が画面の右の外に出て押せなかった）。ふつうの大きさは横に送る列のまま
-    func testToolStripWrapsAtAccessibilitySizes() throws {
-        XCTAssertTrue(TripTool.wrapsTags(isAccessibilitySize: true), "大きな字で荷札が横に送る列のまま（入口が画面の外に出る）")
-        XCTAssertFalse(TripTool.wrapsTags(isAccessibilitySize: false), "ふつうの字で折り返している")
+    /// 🔴 大きな字（アクセシビリティの大きさ）では荷札を縦に積み、全部を画面の中に並べる（Mac run 1765 の
+    /// `testCapturesTrunkLargeText`: 横の列では画面の右の外に出て押せなかった）。ふつうの大きさは横に2つ
+    func testToolStripStacksAtAccessibilitySizes() throws {
+        XCTAssertTrue(TripTool.wrapsTags(isAccessibilitySize: true), "大きな字で荷札が横の列のまま（入口が画面の外に出る）")
+        XCTAssertFalse(TripTool.wrapsTags(isAccessibilitySize: false), "ふつうの字で縦に積んでいる")
         let page = try source("Features/Profile/MyPageView.swift")
         let card = try XCTUnwrap(page.range(of: "private var tripToolsCard: some View {"))
         let tags = try XCTUnwrap(page.range(of: "private var tripToolTags: some View {"))
         let body = String(page[card.upperBound..<tags.lowerBound])
         let wrap = try XCTUnwrap(body.range(of: "if TripTool.wrapsTags(isAccessibilitySize: typeSize.isAccessibilitySize) {"))
-        let flow = try XCTUnwrap(body.range(of: "FlowLayout(spacing: TripToolTag.spacing"))
-        let scroll = try XCTUnwrap(body.range(of: "ScrollView(.horizontal, showsIndicators: false)"))
-        XCTAssertTrue(wrap.lowerBound < flow.lowerBound && flow.lowerBound < scroll.lowerBound, "大きな字の枝が折り返しになっていない")
-        // 荷札は1か所で書き、両方の並びで同じものを使う
-        XCTAssertEqual(body.components(separatedBy: "tripToolTags").count - 1, 2, "荷札の並びを両方の枝で使っていない")
+        let stack = try XCTUnwrap(body.range(of: "VStack(spacing: TripToolTag.spacing) { tripToolTags }"))
+        let row = try XCTUnwrap(body.range(of: "HStack(spacing: TripToolTag.spacing) { tripToolTags }"))
+        XCTAssertTrue(wrap.lowerBound < stack.lowerBound && stack.lowerBound < row.lowerBound, "大きな字の枝が縦に積む形になっていない")
         XCTAssertTrue(page.contains("@Environment(\\.dynamicTypeSize) private var typeSize"))
     }
 

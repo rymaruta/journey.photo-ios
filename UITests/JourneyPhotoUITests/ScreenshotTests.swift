@@ -4435,6 +4435,50 @@ final class ScreenshotTests: JPUITestCase {
         shoot(app, "67d-日付のシート（暦と近くの休み）")
     }
 
+    // MARK: - ホームの先頭の旅行プランの札（2026-12-11 札 #875 の3）
+
+    /// **ホームの先頭の旅行プランの札**（owner 承認・案の頁「使いづらい画面の案」の 3）。見本のプランを持たない
+    /// （`-JPTripPlanFixtureNone`）と、先頭は「旅行プランを作る」（行きたい場所がある）か「観光スポットを探す」（無い）の札で、
+    /// 押すと1回で日付の段か、払う画面が開く。見本のプラン（出発が30日後の金沢）があると、先頭は今の出発前の札（7日より先でも出る）
+    func testCapturesHomePlanEntry() {
+        do {
+            let app = launchTrunk(["-JPTripPlanFixture", "YES", "-JPTripPlanFixtureNone", "YES"])
+            defer { app.terminate() }
+            let entry = app.buttons["home.planEntry"].firstMatch
+            guard entry.waitForExistence(timeout: 30) else {
+                return unreached(app, "先頭の旅行プランの札", probes: ["home.planEntry", "home.planEntry.loading"])
+            }
+            Thread.sleep(forTimeInterval: 2)
+            shoot(app, "10p-ホーム（先頭の旅行プランの札・プランなし）")
+            XCTAssertLessThan(entry.frame.minX, 40, "旅行プランの札が先頭に無い: \(entry.frame)")
+            XCTAssertGreaterThanOrEqual(entry.frame.height, 44, "旅行プランの札が 44pt 未満")
+            guard entry.isHittable else { return }
+            let creates = entry.label.contains("旅行プランを作る")
+            entry.tap()
+            if creates {
+                // 日付の段（行きたい場所が選ばれている）。場所が1つも引けなければ①の段から
+                let dates = app.buttons["tripCreate.undated"].firstMatch.waitForExistence(timeout: 20)
+                XCTAssertTrue(dates || app.buttons["tripCreate.next"].firstMatch.exists, "「旅行プランを作る」を押しても作る流れが開かない")
+                Thread.sleep(forTimeInterval: 1)
+                shoot(app, "10q-旅行プランを作る（ホームの札から1回）")
+            } else {
+                XCTAssertTrue(app.descendants(matching: .any)["tripPicker.card"].firstMatch.waitForExistence(timeout: 20),
+                              "「観光スポットを探す」を押しても払う画面が開かない")
+                Thread.sleep(forTimeInterval: 1)
+                shoot(app, "10q-観光スポットを探す（ホームの札から1回）")
+            }
+        }
+        do {
+            let app = launchTrunk(["-JPTripPlanFixture", "YES"])
+            defer { app.terminate() }
+            let card = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "出発まで")).firstMatch
+            guard card.waitForExistence(timeout: 30) else { return unreached(app, "先頭の出発前の札") }
+            Thread.sleep(forTimeInterval: 2)
+            shoot(app, "10r-ホーム（先頭の旅行プランの札・出発前）")
+            XCTAssertLessThan(card.frame.minX, 40, "出発前の札が先頭に無い: \(card.frame)")
+        }
+    }
+
     // MARK: - ホームの旅行プランの札の「⋯」（2026-11-12）
 
     /// **ホームの上の札（出発が近い旅行プラン）の「⋯」と、削除の「元に戻す」**（owner「削除するときは旅行プランの
@@ -4556,6 +4600,15 @@ final class ScreenshotTests: JPUITestCase {
             cancel.tap()
             XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: confirm)], timeout: 3), .completed, "キャンセルで札が閉じない（\(tag)）")
         }
+    }
+
+    /// 日程の右上の「並べ替え」を押して持ち手 ≡ を出す（2026-12-11 札 #875・12-02 の決定: ≡ は並べ替えるときだけ）。出たら true
+    @discardableResult
+    private func startReorder(_ app: XCUIApplication) -> Bool {
+        let button = app.buttons["tripPlan.reorder"].firstMatch
+        guard button.waitForExistence(timeout: 10), button.isHittable else { return false }
+        button.tap()
+        return app.descendants(matching: .any)["tripPlan.dragHandle"].firstMatch.waitForExistence(timeout: 5)
     }
 
     private func openFixturePlan(_ app: XCUIApplication) -> Bool {
@@ -5270,6 +5323,8 @@ final class ScreenshotTests: JPUITestCase {
         // 千里浜の「…」の位置（「1 日目・3 番目」）を前後で見る。1 回目は止めずに離す。入らなければ 2 回目は行き先で止まってから離す。
         // **「止めずに離して 1 回目で入る」で縛らない理由**（札 #521・run 1031）: 試しの運びのあと 1.2 秒でも 7 回中 2 回入らなかった
         // （持ち上がったが drop が呼ばれない・落とす先から出た知らせも来ない）。各回の 1 回目の数と出来事の並びはログに残す
+        // ≡ は「並べ替え」を押している間だけ（2026-12-11 札 #875・12-02 の決定）
+        startReorder(app)
         let handles = app.descendants(matching: .any).matching(identifier: "tripPlan.dragHandle")
         let menu = app.buttons["「千里浜なぎさドライブウェイ」の操作"].firstMatch
         func order() -> String { (menu.value as? String) ?? "nil" }
@@ -5485,6 +5540,8 @@ final class ScreenshotTests: JPUITestCase {
     private func dragStage(_ app: XCUIApplication) -> (XCUIElement, XCUIElement, Int)? {
         guard openFixturePlan(app) else { return nil }
         Thread.sleep(forTimeInterval: 3)
+        // ≡ は「並べ替え」を押している間だけ（2026-12-11 札 #875・12-02 の決定）
+        guard startReorder(app) else { return nil }
         let source = app.descendants(matching: .any).matching(identifier: "tripPlan.dragHandle").element(boundBy: 2)
         let target = app.buttons["「越前海岸 呼鳥門」の操作"].firstMatch
         var pushes = 0
@@ -5600,6 +5657,10 @@ final class ScreenshotTests: JPUITestCase {
         let app = launchTrunk(["-JPTripPlanFixture", "YES"])
         guard openFixturePlan(app) else { return }
         Thread.sleep(forTimeInterval: 3)
+        // 🔴 並べ替えていない間は ≡ を出さない（2026-12-11 札 #875・12-02 の決定）。右上の「並べ替え」で出す
+        XCTAssertFalse(app.descendants(matching: .any)["tripPlan.dragHandle"].firstMatch.exists, "並べ替えていないのに ≡ が出ている")
+        shoot(app, "65g0-旅行プランの日程（並べ替える前・≡ なし）")
+        XCTAssertTrue(startReorder(app), "「並べ替え」を押しても ≡ が出ない")
         shoot(app, "65g-旅行プランの日程（持ち手 ≡）")
 
         // 1. 持ち手を上へ・下へ（読み上げの上下のスワイプと同じ操作）
@@ -6466,21 +6527,18 @@ final class ScreenshotTests: JPUITestCase {
         shoot(app, "注記（\(title)）の画面")
     }
 
-    /// マイページ → 旅の記録のタブ → 「旅のトランク」の行。開けたら true
+    /// ホーム → 見出しの ≡ → 「旅の楽しみ」の「旅のトランク」の行。開けたら true。
+    /// 2026-12-11（札 #875 の3）: 入口をマイページの荷札からメニューへ移した。ログイン中のマイページは上の帯を出さないので、ホームの ≡ から
     private func openTrunk(_ app: XCUIApplication) -> Bool {
         let tabBar = app.tabBars.firstMatch
         guard tabBar.waitForExistence(timeout: 20), tabBar.buttons.count > 4 else { return false }
-        tabBar.buttons.element(boundBy: 4).tap()
-        guard selectTripsTab(app) else { return false }
-        let row = app.buttons["trips.trunk"].firstMatch
+        tabBar.buttons.element(boundBy: 0).tap()
+        let menu = app.buttons["header.menu"].firstMatch
+        guard menu.waitForExistence(timeout: 10) else { return false }
+        menu.tap()
+        let row = app.buttons["menu.trunk"].firstMatch
         guard row.waitForExistence(timeout: 10) else { return false }
-        var rowPushes = 0
-        let bottom = app.windows.firstMatch.frame.maxY - 100
-        while row.exists, row.frame.maxY > bottom || !row.isHittable, rowPushes < 6 {
-            app.swipeUp()
-            Thread.sleep(forTimeInterval: 1)
-            rowPushes += 1
-        }
+        scrollTo(row, in: app)
         guard row.isHittable else { return false }
         row.tap()
         return app.descendants(matching: .any)["trunk.spin"].firstMatch.waitForExistence(timeout: 15)
@@ -6963,13 +7021,17 @@ final class ScreenshotTests: JPUITestCase {
         return selectTripsTab(app)
     }
 
-    /// 頭の荷札の列（旅行プランと共同アルバムは必ず在る・高さ 44pt）
+    /// 頭の荷札の列（旅行プランと共同アルバムだけ・高さ 44pt）。トランクとすれちがい帳は 2026-12-11 にメニューへ移した（札 #875 の3）
     private func assertToolTags(_ app: XCUIApplication) {
         for id in ["trips.plans", "trips.albums"] {
             let tag = app.buttons[id].firstMatch
             guard tag.waitForExistence(timeout: 10) else { XCTFail("荷札 \(id) が無い"); continue }
             // 端数の丸め（run 2156: 43.99999999999994）を許す。ほかの 44pt の見張りと同じ `44 - 0.01`
             XCTAssertGreaterThanOrEqual(tag.frame.height, 44 - 0.01, "荷札 \(id) が 44pt 未満")
+        }
+        // 荷札が出てから、外した2つが無いことを見る
+        for id in ["trips.trunk", "trips.passBook"] {
+            XCTAssertFalse(app.buttons[id].firstMatch.exists, "マイページに \(id) の荷札が残っている")
         }
     }
 
@@ -10066,7 +10128,7 @@ final class ScreenshotTests: JPUITestCase {
         let swipeProbe = app.descendants(matching: .any)["mypage.tabs.probe"].firstMatch
         let width = app.frame.width
         // 旅の記録の中身の目印（見本の利用者で出るものから、在る最初の1つ）
-        let tripMarks = ["trips.trunk", "trips.albums", "trips.plans", "trips.passBook"]
+        let tripMarks = ["trips.albums", "trips.plans"]
             .map { app.descendants(matching: .any)[$0].firstMatch }
 
         /// 画面と交わっているか。**画面の外の要素に `isHittable` を聞かない**——横に送る並びで画面の外へ出た札に聞くと、

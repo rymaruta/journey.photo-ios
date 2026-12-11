@@ -4,15 +4,20 @@ import SwiftUI
 ///
 /// 高さ 44pt（見た目も押せる高さも同じ）。左の角を 8pt 斜めに落とし、右の角は 7pt の丸。左から 11pt の所に
 /// 直径 7pt の穴（黒、白 22% の輪）。地は #1C1C1E から #161617 への薄い濃淡、縁は白 20%。
-/// 字は 15pt の太さ 600、白 95%。件数は名前の右 6pt に板の件数バッジ（`CountBadge`・真鍮はここだけ）。
-/// 大きな字では札が伸び、6字を超えると2行に折る
+/// 字は 15pt の太さ 600、白 95%。大きな字では札が伸び、6字を超えると2行に折る。
+///
+/// 2026-12-11 判断（札 #875 の3・案の頁「使いづらい画面の案」の 3 の模型）: 荷札は旅行プランと共同アルバムの2つになったので、
+/// **2つで幅いっぱいに分け**（`fillsWidth`）、名前の左にメニューの行と同じ印を置く（旅行プランの印は真鍮・模型どおり）。
+/// 件数バッジと右の小さな絵はトランクとスタンプ帳の分だったので外した（2つともメニューへ移った）
 struct TripToolTag: View {
 
     let title: String
-    var badge: Int? = nil
-    /// 名前の右に添える小さな絵（スタンプ帳の最近の3つ・`StampBookEntry.recentAccessory`）。読み上げは呼び手が値で言う。
-    /// 2026-11-23 判断（1.2.0 の統合）: 縦の行の右にあった最近の3つを、荷札でも同じ部品で出す（高さ 32pt で札の 44pt に収まる）
-    var accessory: AnyView? = nil
+    /// 名前の左の印（`TripTool.systemImage`）。無ければ出さない
+    var systemImage: String? = nil
+    /// 印の色（呼び手が決める。旅行プランは真鍮）
+    var iconTint: Color = Color.white.opacity(TripToolTag.textOpacity)
+    /// 列の幅を分け合う（名前と印は真ん中に寄せる）
+    var fillsWidth = false
 
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -40,6 +45,12 @@ struct TripToolTag: View {
     var body: some View {
         let large = typeSize.isAccessibilitySize
         HStack(spacing: 6) {
+            if let systemImage {
+                Image(systemName: systemImage)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(iconTint)
+                    .accessibilityHidden(true)
+            }
             Text(title)
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Color.white.opacity(Self.textOpacity))
@@ -47,13 +58,8 @@ struct TripToolTag: View {
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: !large || title.count <= Self.wrapCharacters, vertical: true)
                 .frame(maxWidth: large && title.count > Self.wrapCharacters ? 6 * 22 : nil, alignment: .leading)
-            if let badge {
-                CountBadge(count: badge, maximum: 99)
-            }
-            if let accessory {
-                accessory
-            }
         }
+        .frame(maxWidth: fillsWidth ? .infinity : nil)
         .padding(.leading, Self.leadingInset)
         .padding(.trailing, Self.trailingInset)
         .padding(.vertical, large ? 11 : 0)
@@ -74,7 +80,7 @@ struct TripToolTag: View {
         }
         .contentShape(TripToolTagShape())
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(badge.map { L("\(title)、新しいものが\($0)件", "\(title), \($0) new") } ?? title)
+        .accessibilityLabel(title)
         .accessibilityAddTraits(.isButton)
     }
 }
