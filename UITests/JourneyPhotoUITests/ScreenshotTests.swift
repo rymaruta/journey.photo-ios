@@ -11797,6 +11797,13 @@ final class ScreenshotTests: JPUITestCase {
         shoot(app, trayShown ? "86m10-メッセージ（＋のトレイ・自分の写真）" : "86m10-メッセージ（＋のトレイが出ない）")
         XCTAssertTrue(trayShown, "＋ を押してもトレイが出ない")
         guard trayShown else { return }
+        // 開いたあとも最後の通（見本の会話の「雪吊り、見に行かない？」）がトレイの上に見えている（run 2358 では隠れた）
+        let last = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "雪吊り")).firstMatch
+        XCTAssertTrue(last.exists, "最後の通が見つからない")
+        if last.exists {
+            print("[dm-attach] last=\(last.frame) tray=\(tray.frame)")
+            XCTAssertLessThanOrEqual(last.frame.maxY, tray.frame.minY + 1, "トレイを開くと最後の通がトレイに隠れる")
+        }
         for (id, tag) in [("dm.attach.tab.wish", "86m10a-メッセージ（＋のトレイ・行きたい場所）"),
                           ("dm.attach.tab.plan", "86m10b-メッセージ（＋のトレイ・旅行プラン）")] {
             let tab = app.buttons[id].firstMatch

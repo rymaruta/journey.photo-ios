@@ -1,0 +1,218 @@
+import SwiftUI
+
+// 会話の吹き出しまわりの部品（吹き出し・送っている1通の行・日付の区切り・時刻）。1対1とグループの会話で同じ部品。
+// 2026-12-11（札 #875）: `DMConversationView.swift` が 1,480 行になったので、見た目と動きを変えずにここへ分けた
+
+/// 吹き出し1つ（2026-11-11 案C「黒塗りに真鍮の縁」・`DMBubbleColors`）。
+///
+/// - 自分は accent-soft の塗り＋真鍮 1pt の縁＋白の字・右下の角 6。相手は surface-8・白の字・左下の角 6
+/// - 続けて送った吹き出し（`joinsPrevious`）は、上の付け根の側の角も 6 に詰めて1かたまりに見せる
+/// - 最大幅は会話の幅の 78%（`maxWidth`）
+/// - 本文の URL は押せるリンク（真鍮・下線・`DMLinks`）。開く先は Safari（SwiftUI のリンクの既定の動き）
+/// - 送っている最中は薄く、送れなかったら破線の縁＋「送れませんでした ・ もう一度送る」（真鍮の下線・当たり 44）
+struct DMBubble: View {
+    let text: String
+    let mine: Bool
+    let time: String?
+    var joinsPrevious = false
+    var maxWidth: CGFloat = DMLook.bubbleMaxWidth(container: 0)
+    var outgoing: DMOutgoing.Phase? = nil
+    var onRetry: (() -> Void)? = nil
+
+    var body: some View {
+        VStack(alignment: mine ? .trailing : .leading, spacing: 2) {
+            Text(Self.linked(text))
+                .font(JPFont.body)
+                .lineSpacing(3)
+                .foregroundStyle(DMBubbleColors.text(mine: mine))
+                .tint(DMBubbleColors.link)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .background(DMBubbleColors.fill(mine: mine), in: shape)
+                .overlay {
+                    if failedReason != nil {
+                        shape.stroke(WebTheme.danger, style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
+                    } else if mine {
+                        shape.stroke(DMBubbleColors.border(mine: true), lineWidth: DMLook.bubbleBorder)
+                    }
+                }
+                .opacity(outgoing == .sending ? 0.6 : 1)
+                .frame(maxWidth: maxWidth, alignment: mine ? .trailing : .leading)
+                .accessibilityLabel(spokenText)
+            if let time {
+                Text(time)
+                    .font(JPFont.caption.monospacedDigit())
+                    .foregroundStyle(WebTheme.text3)
+                    .padding(.horizontal, JPSpace.xxs)
+                    .accessibilityHidden(true)
+            }
+            DMOutgoingStatus(phase: outgoing, onRetry: onRetry)
+        }
+        .frame(maxWidth: .infinity, alignment: mine ? .trailing : .leading)
+    }
+
+    /// 本文にリンクを付けた形（見つけた URL だけ・http と https だけ）。字の並びはそのまま、リンクの所だけ印を付けてつなぐ
+    static func linked(_ text: String) -> AttributedString {
+        var out = AttributedString()
+        var cursor = text.startIndex
+        for link in DMLinks.find(in: text) {
+            if cursor < link.range.lowerBound { out += AttributedString(String(text[cursor..<link.range.lowerBound])) }
+            var piece = AttributedString(String(text[link.range]))
+            piece.link = link.url
+            #if os(iOS)
+            // 真鍮の字と下線（色だけにしない）。どちらの吹き出しの地も黒地の仲間（#1C170E 7.77:1・#2C2C2E 6.07:1）
+            piece[AttributeScopes.SwiftUIAttributes.UnderlineStyleAttribute.self] = .single
+            piece[AttributeScopes.SwiftUIAttributes.ForegroundColorAttribute.self] = DMBubbleColors.link
+            #endif
+            out += piece
+            cursor = link.range.upperBound
+        }
+        if cursor < text.endIndex { out += AttributedString(String(text[cursor...])) }
+        return out
+    }
+
+    /// 送れなかった理由（送れなかった1通だけ）
+    private var failedReason: String? {
+        if case .failed(let reason)? = outgoing { return reason }
+        return nil
+    }
+
+    private var shape: UnevenRoundedRectangle {
+        let r = DMLook.bubbleRadius, tail = DMLook.bubbleTailRadius
+        let top = joinsPrevious ? tail : r
+        // 付け根の下は、続きがあってもなくても 6（かたまりの最後が付け根）
+        let bottom = tail
+        return mine
+            ? UnevenRoundedRectangle(topLeadingRadius: r, bottomLeadingRadius: r, bottomTrailingRadius: bottom, topTrailingRadius: top)
+            : UnevenRoundedRectangle(topLeadingRadius: top, bottomLeadingRadius: bottom, bottomTrailingRadius: r, topTrailingRadius: r)
+    }
+
+    private var spokenText: String {
+        let who = mine ? L("あなた", "You") : L("相手", "Them")
+        switch outgoing {
+        case .sending?: return "\(who): \(text)、" + L("送信中", "sending")
+        case .failed?: return "\(who): \(text)、" + L("送れませんでした", "not sent")
+        case nil: return "\(who): \(text)" + (time.map { "、\($0)" } ?? "")
+        }
+    }
+}
+
+/// 送っている1通の下の行（「送信中…」・送れなかった訳と「もう一度送る」）。吹き出しと、「＋」から送った写真・
+/// 観光スポットの札で同じ形（2026-12-11 に `DMBubble` から切り出した）。届いた通（`phase` が nil）は何も出さない
+struct DMOutgoingStatus: View {
+    let phase: DMOutgoing.Phase?
+    var onRetry: (() -> Void)? = nil
+
+    var body: some View {
+        switch phase {
+        case .sending?:
+            Text(L("送信中…", "Sending…"))
+                .font(JPFont.caption)
+                .foregroundStyle(WebTheme.text3)
+                .padding(.horizontal, JPSpace.xxs)
+                .accessibilityHidden(true)
+        case .failed(let reason)?:
+            HStack(spacing: 6) {
+                Image(systemName: "exclamationmark.circle")
+                    .foregroundStyle(WebTheme.danger)
+                    .accessibilityHidden(true)
+                Text(reason)
+                if let onRetry {
+                    Button(action: onRetry) {
+                        Text(Labels.Common.sendAgain)
+                            .font(JPFont.caption.weight(.semibold))
+                            .underline()
+                            .foregroundStyle(WebTheme.accent)
+                            .padding(.horizontal, 6)
+                            .frame(minHeight: WebTheme.minTapTarget)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("dm.retry")
+                }
+            }
+            .font(JPFont.caption)
+            .foregroundStyle(WebTheme.text)
+        case nil:
+            EmptyView()
+        }
+    }
+}
+
+/// 送っている・送れなかった1通（2026-12-11・札 #875）。会話の「＋」から送った写真と観光スポットは、送った直後から
+/// 札で出す（答えが来たら同じ形の札に置き換わる）。ほかは吹き出し
+struct DMOutgoingRow: View {
+    let item: DMOutgoing
+    let me: String?
+    let threadWidth: CGFloat
+    let onRetry: () -> Void
+
+    var body: some View {
+        if let photo = item.photo {
+            VStack(alignment: .trailing, spacing: 2) {
+                DMPhotoCard(message: DMMessage(id: item.clientId, from: me ?? "", mine: true, text: "", t: "",
+                                               photoId: photo.id, photoOnly: true, photo: photo),
+                            blocked: [], opening: true, onOpen: { _ in }, menu: { EmptyView() })
+                    .opacity(item.phase == .sending ? 0.6 : 1)
+                DMOutgoingStatus(phase: item.phase, onRetry: onRetry)
+            }
+        } else if item.attached, let slug = DMSpotShare.slug(in: item.text, siteBase: AppConfig.siteBaseURL) {
+            VStack(alignment: .trailing, spacing: 2) {
+                DMSpotCard(slug: slug, mine: true, fallback: item.text)
+                    .opacity(item.phase == .sending ? 0.6 : 1)
+                DMOutgoingStatus(phase: item.phase, onRetry: onRetry)
+            }
+        } else {
+            DMBubble(text: item.text, mine: true, time: nil,
+                     maxWidth: DMLook.bubbleMaxWidth(container: threadWidth), outgoing: item.phase,
+                     onRetry: onRetry)
+        }
+    }
+}
+
+/// 日付の区切り（「今日」「昨日」「11月3日」）。両側に白 8% の細い線（2026-11-11 案C）
+struct DMDayDivider: View {
+    let text: String
+
+    var body: some View {
+        HStack(spacing: JPSpace.s) {
+            Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
+            Text(text)
+                .font(JPFont.caption)
+                .foregroundStyle(WebTheme.text3)
+                .fixedSize()
+            Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
+        }
+        .padding(.top, JPSpace.s)
+        .padding(.bottom, JPSpace.xxs)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(text)
+        .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// 写真だけの通の時刻（吹き出しの無い通・写真の下に）
+struct DMTimeLabel: View {
+    let text: String
+    let mine: Bool
+
+    var body: some View {
+        Text(text)
+            .font(JPFont.caption.monospacedDigit())
+            .foregroundStyle(WebTheme.text3)
+            .padding(.horizontal, JPSpace.xxs)
+            .frame(maxWidth: .infinity, alignment: mine ? .trailing : .leading)
+            .accessibilityHidden(true)
+    }
+}
+
+/// 会話の下へ送るときに動きを付けるか（2026-11-18 判断・送信の取り消しのあとに画面が約 60 秒固まった件）。
+///
+/// 取り消しで1通外れた直後に、動きつきで下へ送ると、同じ処理で欄に文を戻して入力の印を置くのでキーボードが上がり、
+/// 会話の一覧（`LazyVStack`）の配置が終わらなくなることがあった。主スレッドは 1 回の描画の中から戻らず、
+/// 積みは `GraphHost.flushTransactions` → `LazyVStack` の配置の繰り返しだけ（Mac の UI テストで、取り消しを
+/// くり返して数えた: 動きつきのまま 29 回中 5 回止まり、動きを外すと 22 回中 0 回）。
+/// 通が増えたとき（送った・届いた）は今までどおり動きを付ける
+enum DMBottomScroll {
+    static func animates(from old: Int, to new: Int) -> Bool { new > old }
+}

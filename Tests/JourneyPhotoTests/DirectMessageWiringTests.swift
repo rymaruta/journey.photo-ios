@@ -183,7 +183,7 @@ final class DirectMessageWiringTests: XCTestCase {
 
     /// 会話の状態（読み込み中・失敗・見られない・ブロック中・退会・圏外）がそろっている
     func testConversationStates() async throws {
-        let view = try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMConversationView.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMConversationView.swift") + (try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMBubble.swift"))
         for part in ["JPLoadingState(kind: .bubbles)", "会話を読み込めませんでした", "ブロック中です", "ブロックを解除",
                      "この会話は表示できません", "受信箱にもどる", "このユーザーは退会したため、メッセージを送れません。",
                      "圏外です。つながると送れます", "Labels.Common.sendAgain", "返信すると承認したことになり",

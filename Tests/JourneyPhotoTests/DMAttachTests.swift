@@ -116,4 +116,55 @@ final class DMAttachTests: XCTestCase {
         log.fail("k-2", reason: "x")
         XCTAssertEqual(log.retry("k-2"), "こんにちは")
     }
+
+    // MARK: トレイの読み込み（`DMAttachModel`）
+
+    /// 初めて読めなければ「読み込めませんでした」。読めた分は、読み直しに失敗しても消さない（空や失敗と言い切らない）
+    @MainActor
+    func testTrayKeepsLoadedPhotosWhenReloadFails() async throws {
+        let model = DMAttachModel()
+        XCTAssertEqual(model.photos, .loading)
+        await model.loadPhotos { nil }
+        XCTAssertEqual(model.photos, .failed, "読めなかったのに失敗を出さない")
+        let fetched = [try photo("p1"), try photo("draft", published: false)]
+        await model.loadPhotos { fetched }
+        XCTAssertEqual(model.photos.items?.map(\.id), ["p1"], "もう一度で読み直していない")
+        await model.loadPhotos { XCTFail("読めているのに読み直している"); return nil }
+        await model.loadPhotos(force: true) { nil }
+        XCTAssertEqual(model.photos.items?.map(\.id), ["p1"], "読み直しの失敗で、読めていた写真を消している")
+    }
+
+    /// 行きたい場所も同じ（索引が読めなければ失敗、読めたら公開の観光スポットだけ）
+    @MainActor
+    func testTrayLoadsSpotsFromIndex() async throws {
+        let model = DMAttachModel()
+        let keys: Set<String> = [SavedSpotKey.official("kenrokuen")]
+        await model.loadSpots(keys: keys, siteBase: site) { nil }
+        XCTAssertEqual(model.spots, .failed)
+        let index = try AskSamples.ledger()
+        await model.loadSpots(force: true, keys: keys, siteBase: site) { index }
+        XCTAssertEqual(model.spots.items?.map(\.slug), ["kenrokuen"])
+    }
+
+    /// 旅行プランの札: 読めた分があれば、読み直しの途中や失敗でも出す。まだ何も無いなら読み込み中か失敗
+    func testPlanTabState() {
+        let mine = [TripPlan(planId: "a", title: "秋の京都")]
+        XCTAssertEqual(DMAttachModel.plans(status: .loading, plans: [], me: "me"), .loading)
+        XCTAssertEqual(DMAttachModel.plans(status: .failed, plans: [], me: "me"), .failed)
+        XCTAssertEqual(DMAttachModel.plans(status: .loaded, plans: [], me: "me"), .loaded([]), "読めた0件を空と言わない")
+        XCTAssertEqual(DMAttachModel.plans(status: .failed, plans: mine, me: "me"), .loaded(mine))
+        XCTAssertEqual(DMAttachModel.plans(status: .loading, plans: mine, me: "me"), .loaded(mine))
+    }
+
+    // MARK: トレイを開いたときの会話の送り
+
+    /// トレイが出て会話が縮んだら、縮み終えた高さで最後の通まで送る。閉じた（広がった）・トレイの無い縮み（キーボード）・
+    /// 測る前（0）は送らない（Mac run 2358 の 86m10: 開いた瞬間に送ると最後の通がトレイに隠れた）
+    func testKeepsLastMessageAboveTheTray() {
+        XCTAssertTrue(DMAttachMotion.keepsBottom(oldHeight: 640, newHeight: 280, trayOpen: true), "トレイで縮んでも送らない")
+        XCTAssertFalse(DMAttachMotion.keepsBottom(oldHeight: 280, newHeight: 640, trayOpen: false), "閉じて広がったのに送る")
+        XCTAssertFalse(DMAttachMotion.keepsBottom(oldHeight: 640, newHeight: 380, trayOpen: false), "キーボードで縮んだときまで送る")
+        XCTAssertFalse(DMAttachMotion.keepsBottom(oldHeight: 0, newHeight: 280, trayOpen: true), "測る前に送る")
+        XCTAssertFalse(DMAttachMotion.keepsBottom(oldHeight: 280, newHeight: 280, trayOpen: true))
+    }
 }
