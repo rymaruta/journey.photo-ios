@@ -12711,7 +12711,22 @@ final class ScreenshotTests: JPUITestCase {
         photo.tap()
         let hero = app.buttons["detail.hero"].firstMatch
         let menu = app.buttons["photo.menu"].firstMatch
-        guard expect(hero.waitForExistence(timeout: 10) && hero.isHittable, "写真の詳細の写真", app) else { return }
+        // 事実取り（2026-12-11 Mac の回 2379）: 開いて 10 秒のうちに写真が「在る・押せる」になったかを 0.5 秒ごとに残す。
+        // 回 2379 では落ちた時点の画面の木に `detail.hero`（0,0,440,520）が在ったのに、在って押せるの判定で落ちた
+        var heroTimeline: [String] = []
+        let heroStart = Date()
+        while Date().timeIntervalSince(heroStart) < 10, !(hero.exists && hero.isHittable) {
+            heroTimeline.append(String(format: "%.1fs exists=%@ hittable=%@ frame=%@", Date().timeIntervalSince(heroStart),
+                                       "\(hero.exists)", "\(hero.exists && hero.isHittable)",
+                                       hero.exists ? String(describing: hero.frame) : "-"))
+            Thread.sleep(forTimeInterval: 0.5)
+        }
+        let heroReady = hero.exists && hero.isHittable
+        let heroNote = "[detailPull] 写真が押せるまで \(String(format: "%.1f", Date().timeIntervalSince(heroStart)))s ready=\(heroReady) "
+            + heroTimeline.suffix(6).joined(separator: " | ")
+        print(heroNote)
+        XCTContext.runActivity(named: heroNote) { _ in }
+        guard expect(heroReady, "写真の詳細の写真", app) else { return }
         guard expect(menu.waitForExistence(timeout: 5), "写真の詳細の「…」", app) else { return }
         Thread.sleep(forTimeInterval: 2)
         let topAtOpen = hero.frame.minY
