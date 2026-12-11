@@ -11123,10 +11123,14 @@ final class ScreenshotTests: JPUITestCase {
             send.tap()
             Thread.sleep(forTimeInterval: 2)
         }
-        // キーボードを閉じて、写真の頭へ戻す
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
-        app.swipeDown()
-        Thread.sleep(forTimeInterval: 1)
+        // 一度戻って開き直す（開いてすぐ2件が読めること＝押す回数 0 回を撮る）。キーボードを閉じるのに写真の辺りを
+        // たたくと、写真が大きく見る画面で開いてしまう（2026-12-11 Mac の回 2355）
+        let back = app.navigationBars.buttons["BackButton"].firstMatch
+        guard back.waitForExistence(timeout: 5) else { return XCTFail("写真の詳細から戻れない") }
+        back.tap()
+        Thread.sleep(forTimeInterval: 2)
+        guard openFirstLatestPhoto(app) else { return shoot(app, "20q-写真の詳細（開き直せない）") }
+        Thread.sleep(forTimeInterval: 3)
         let rows = app.buttons.matching(identifier: "photo.commentPreview.row")
         let all = app.buttons["photo.commentPreview.all"].firstMatch
         scrollUntilHittable(app, all, limit: 3)
