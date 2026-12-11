@@ -15,29 +15,25 @@ final class PerfBatch2Tests: XCTestCase {
 
     // MARK: - ホームの札
 
-    /// ガラス（ぼかし）を外し、黒 55% の丸だけにする（いいね・「…」の両方）
+    /// ガラス（ぼかし）を外し、黒 55% の丸だけにする（いいね。「…」は 2026-12-11 に外した・札 #875）
     func testHomeTileCirclesHaveNoGlass() throws {
         let mosaic = try AppSources.code("Sources/JourneyPhoto/Features/Gallery/HomeMosaic.swift")
         XCTAssertFalse(mosaic.contains("Material"), "ホームの札にぼかしの材質が残っている")
         XCTAssertTrue(mosaic.contains(".background(Color.black.opacity(0.55), in: Capsule())"), "いいねの丸の地が無い")
-        XCTAssertTrue(mosaic.contains(".background(Color.black.opacity(0.55), in: Circle())"), "「…」の丸の地が無い")
+        XCTAssertFalse(mosaic.contains("HomeTileMoreMenu"), "ホームの写真の札に「…」が戻った（12-02 の決定で外した）")
     }
 
     /// 札そのものはログインだけを見る。いいね・ブロックの store は、それを使う小さな部品だけが見る
     func testHomeTileObservesOnlyWhatItNeeds() throws {
         let mosaic = try AppSources.code("Sources/JourneyPhoto/Features/Gallery/HomeMosaic.swift")
-        let tile = try between(mosaic, "struct HomeFeedTile: View {", "struct HomeTileMoreMenu: View {")
+        let tile = try between(mosaic, "struct HomeFeedTile: View {", "struct HomeTileLikeButton: View {")
         XCTAssertEqual(tile.components(separatedBy: "@EnvironmentObject").count - 1, 1, "札が見る store が増えている")
         XCTAssertTrue(tile.contains("@EnvironmentObject private var auth: AuthStore"))
         for store in ["FavoritesStore", "LikeCountStore", "ModerationStore", "ToastCenter", "AppEnvironment"] {
             XCTAssertFalse(tile.contains(store), "札が \(store) を見ている（♥やブロックのたびに札が全部描き直される）")
         }
         XCTAssertTrue(tile.contains("HomeTileLikeButton(photo: photo, doubleTaps: doubleTaps)"))
-        XCTAssertTrue(tile.contains("HomeTileMoreMenu(photo: photo, ownerId: ownerId, onReport: onReport)"))
-
-        let menu = try between(mosaic, "struct HomeTileMoreMenu: View {", "struct HomeTileLikeButton: View {")
-        XCTAssertTrue(menu.contains("@EnvironmentObject private var hidden: ModerationStore"))
-        XCTAssertFalse(menu.contains("FavoritesStore") || menu.contains("LikeCountStore"))
+        XCTAssertFalse(tile.contains("Menu {"), "札に「…」のメニューが戻った")
 
         let like = try between(mosaic, "struct HomeTileLikeButton: View {", "enum HomeTileText")
         XCTAssertTrue(like.contains("@EnvironmentObject private var favorites: FavoritesStore"))

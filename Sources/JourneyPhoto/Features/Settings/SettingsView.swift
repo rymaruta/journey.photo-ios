@@ -13,7 +13,7 @@ struct SettingsView: View {
     @EnvironmentObject private var push: PushCenter
     @EnvironmentObject private var environment: AppEnvironment
     @EnvironmentObject private var pass: PassStore
-    /// 旅のトランクの口が在るか（無い間は行を出さない・マイページと同じ）と、入口の数（2026-10-18）
+    /// 旅のトランクの口が在るか（無い間は行を出さない・メニューと同じ）と、入口の数（2026-10-18）
     @ObservedObject private var trunkAvailability = TrunkAvailability.shared
     @ObservedObject private var trunkEntry = TrunkEntryStore.shared
     /// 自分のプロフィール（頭のアカウントの札・Pro の節の中身）の読み込みの段。
@@ -67,7 +67,7 @@ struct SettingsView: View {
             // Pro の節のためのプロフィール。名前の横を決めた・購入した（`noteProfileChanged`）ら読み直す
             .task(id: auth.profileRevision) { await loadMyProfile() }
             .task(id: auth.userId) { await loadSigninMethodsAvailability() }
-            // 旅のトランクの行（マイページを開く前に設定へ来た人にも出す）と、トランクの見せる設定・わたしの乗車券の揃え。
+            // 旅のトランクの行（メニューを開く前に設定へ来た人にも出す）と、トランクの見せる設定・わたしの乗車券の揃え。
             // 読むかはどちらも決まりのとおり（覚えている人は 6 時間に1回・`TrunkAvailabilityRule`・`TrunkEntryRule`）。
             // `GET /user/trunk` は入口の店（`TrunkEntryStore`）の1本にまとめる
             .task(id: auth.userId) {

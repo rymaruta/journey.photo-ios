@@ -9,15 +9,12 @@ import SwiftUI
 /// 以前は縦1列の札（作者・写真・題・説明・タグ・4つの操作）だった
 /// （提案の絵・2026-09-21）。owner の「ホームをアーティファクト通りに・
 /// 主に写真の表示部分」（2026-09-26）で板 01c の組みにした。
-/// 題・説明・保存・共有・フォローは写真の詳細にある。**通報とブロックは
-/// 各写真の「…」にも残す**（審査 1.2・審査メモの「各写真の『…』から」）
+/// 題・説明・保存・共有・フォロー・通報・ブロックは写真の詳細にある。
+/// 2026-12-11 判断（札 #875・12-02 の決定「ホームの写真の札の『…』を外す」）: 札ごとの「…」（通報・ブロック）は外した。
+/// 写真の上に重ねる丸を減らす（写真が主役）。通報とブロックは写真の詳細の「…」から（審査 1.2 の道は詳細に残る）
 struct HomeMosaic: View {
 
     let groups: [PhotoGroups.Group]
-    /// 「通報する」を押したとき。**シートは一覧（`GalleryView`）が出す。**
-    /// 写真に付けると、通報で一覧が読み直されて写真ごと消え、
-    /// 「受け付けました」やブロック失敗の文言を見る前にシートが閉じる
-    var onReport: (Photo) -> Void = { _ in }
     /// 並びの最後の段に置くもの（「新着」の続きを読む目印・#426）。**この遅れて作る並びの中に置く**——画面に
     /// 入ったときだけ作られるので、目印の `onAppear` が下まで送ったときだけ走る
     var footer: AnyView? = nil
@@ -70,7 +67,7 @@ struct HomeMosaic: View {
     private func tile(_ photo: Photo, byCover: [String: PhotoGroups.Group], large: Bool) -> some View {
         let group = byCover[photo.id]
         HomeFeedTile(photo: photo, siblings: group?.photos ?? [photo], large: large,
-                     isFirstPost: firstPostIds.contains(photo.id), onReport: onReport,
+                     isFirstPost: firstPostIds.contains(photo.id),
                      marksAsYours: marked.contains(photo.id))
             // 並びが描き直されただけでは、札を描き直さない（`HomeFeedTile` の `==`・2026-11-26 判断）
             .equatable()
@@ -81,11 +78,10 @@ struct HomeMosaic: View {
 ///
 /// **数（Mac run 1804・`testUsageSurveyProbe`）**: ホームの外側が描き直されるたびに、並びの `HomeMosaic.@self` が起き
 /// （ホームを速く送る 15 回・写真の詳細の往復 38 回・DM 14 回）、画面に出ている札の body がその数だけ評価し直されていた
-/// （`chg.HomeFeedTile.@self` が 172・154・56 回）。引き金は、ホームが毎回新しく作る `onReport`（閉じた処理は比べられず、
+/// （`chg.HomeFeedTile.@self` が 172・154・56 回）。引き金は、ホームが毎回新しく作る閉じた処理（当時の通報の口。比べられず、
 /// いつも「違う」になる）。札の body は読み上げの文（撮影地・名前・何分前の日付の読み）を毎回作る。
 ///
-/// 比べるのは、描く中身を変える値だけにする。`onReport` は比べない——中身はいつも同じ「通報する写真をホームの
-/// `reportTarget` に入れる」で、前の値を使っても同じシートを開く。札自身の状態（`@EnvironmentObject` のログイン）が
+/// 比べるのは、描く中身を変える値だけにする。札自身の状態（`@EnvironmentObject` のログイン）が
 /// 変わったときは、今までどおり描き直す
 extension HomeFeedTile: Equatable {
     nonisolated static func == (lhs: HomeFeedTile, rhs: HomeFeedTile) -> Bool {
@@ -121,14 +117,13 @@ struct HomeFeedTile: View {
     var large = false
     /// その人の**はじめての投稿**か（72 時間だけ・`HomeFreshMix.firstPostPhotoIds`）。左上に印を出す
     var isFirstPost = false
-    var onReport: (Photo) -> Void = { _ in }
     /// 投稿の前のプレビューで、今回の投稿の札に白 2pt の枠と「あなたの投稿」の札を付ける（札 #409・模型どおり）。
     /// 写真の上なので白。**プレビューの中だけの印**で、ふだんのホームでは付かない
     var marksAsYours = false
 
-    /// **札そのものが見る store はログインだけ**（「…」を出すか・2026-10-28 判断・重さの直し）。
-    /// いいね（`FavoritesStore`・`LikeCountStore`）とブロック（`ModerationStore`）は、それを使う小さな部品
-    /// （`HomeTileLikeButton`・`HomeTileMoreMenu`）だけが見る。以前は札が全部を見ていたので、どこかで
+    /// **札そのものが見る store はログインだけ**（読み上げの操作の「ストーリーで紹介」を出すか・2026-10-28 判断・重さの直し）。
+    /// いいね（`FavoritesStore`・`LikeCountStore`）は、それを使う小さな部品
+    /// （`HomeTileLikeButton`）だけが見る。以前は札が全部を見ていたので、どこかで
     /// ♥を1つ押すたびに、ホームに並ぶ札が全部描き直されていた
     @EnvironmentObject private var auth: AuthStore
     /// 写真を2回たたいた回数（右下のいいねに渡す。付けるだけで外さない）
@@ -160,10 +155,7 @@ struct HomeFeedTile: View {
                     }
                     .overlay(alignment: .bottomLeading) { caption }
                     .overlay(alignment: .topLeading) { firstPostMark }
-                    .overlay(alignment: .topTrailing) {
-                        // 「…」の丸と重ならないよう、印はその左
-                        multipleMark.padding(.trailing, showsMore ? 44 : 0)
-                    }
+                    .overlay(alignment: .topTrailing) { multipleMark }
                     .overlay(alignment: .topLeading) {
                         if marksAsYours { yoursMark }
                     }
@@ -199,9 +191,6 @@ struct HomeFeedTile: View {
 
             HomeTileLikeButton(photo: photo, doubleTaps: doubleTaps)
         }
-        .overlay(alignment: .topTrailing) {
-            if showsMore { HomeTileMoreMenu(photo: photo, ownerId: ownerId, onReport: onReport) }
-        }
     }
 
     /// 「あなたの投稿」の枠と札（`marksAsYours`）。札は左上・黒 60% の地に白の 12pt（マイページの「非公開」の札と同じ形）
@@ -233,12 +222,8 @@ struct HomeFeedTile: View {
         }
     }
 
-    /// **`userId` が無く `uploadedBy` だけの写真もある**（詳細の `ownerId` と同じ読み方）。
-    /// `userId` だけを見ると、自分の写真に通報が出て、他人の写真でブロックが出なかった
+    /// **`userId` が無く `uploadedBy` だけの写真もある**（詳細の `ownerId` と同じ読み方）
     private var ownerId: String? { photo.userId ?? photo.uploadedBy }
-
-    /// 自分の写真には出さない（編集は詳細で）
-    private var showsMore: Bool { ownerId == nil || ownerId != auth.userId }
 
     private var byline: String {
         HomeTileText.byline(author: AuthorName.shown(profile: nil, photoDisplayName: photo.displayName),
@@ -290,7 +275,7 @@ struct HomeFeedTile: View {
     ///
     /// 形はデザインの板（XN38・DesignSystem「ガラス（写真、地図の上）: 黒 55%＋ぼかし 18＋白 10% の縁」）の
     /// **ガラスの札**（`jpGlass`）。写真の上なので字は**白だけ**（板「写真の上には白しか置かない」・真鍮は沈む）。
-    /// 字は 12pt の太字（本文系の最小・板の Caption）、高さ 24、左上の角から 8（右上の「…」・複数枚の印と同じ間）。
+    /// 字は 12pt の太字（本文系の最小・板の Caption）、高さ 24、左上の角から 8（右上の複数枚の印と同じ間）。
     /// 押すものではない（押す回数は増えない）。読み上げは札の1つの読み上げに入れる（`HomeTileText.readout`）。
     /// Web の `HomeMosaic.tsx` の `home-first-post` と同じ言葉と形
     @ViewBuilder
@@ -323,64 +308,6 @@ struct HomeFeedTile: View {
         }
     }
 
-}
-
-/// ホームの札の「…」（通報・ブロック）。中身は写真詳細の「…」と同じ。見た目はいいねと
-/// 同じ黒い丸（32pt）で、押せる範囲は 44pt。
-///
-/// **ブロックの store を見るのはこの部品だけ**（2026-10-28 判断・重さの直し）。札（`HomeFeedTile`）が見ると、
-/// ブロックの帳が替わるたびにホームの札が全部描き直される
-struct HomeTileMoreMenu: View {
-    let photo: Photo
-    let ownerId: String?
-    var onReport: (Photo) -> Void = { _ in }
-
-    @EnvironmentObject private var hidden: ModerationStore
-    @EnvironmentObject private var toasts: ToastCenter
-    @EnvironmentObject private var environment: AppEnvironment
-    /// 「…」のブロックの確認
-    @State private var showBlockConfirm = false
-
-    var body: some View {
-        Menu {
-            Button { onReport(photo) } label: {
-                Label(Labels.Common.report, systemImage: Labels.Common.reportSymbol)
-            }
-            if ownerId != nil {
-                Button(role: .destructive) { showBlockConfirm = true } label: {
-                    Label(L("この人をブロック", "Block this person"), systemImage: "hand.raised")
-                }
-            }
-        } label: {
-            Image(systemName: "ellipsis")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(Color.white)
-                .frame(width: 32, height: 32)
-                // 2026-10-28 判断（重さの直し・owner 承認）: ガラス（`.ultraThinMaterial`）は外し、黒 55% の丸だけ。
-                // 札ごとに背後の写真をぼかす層が1枚ずつ要り、流す時の重さの元になる。理由は `HomeTileLikeButton` と同じ
-                .background(Color.black.opacity(0.55), in: Circle())
-                .padding(6)
-                .contentShape(Rectangle())
-        }
-        .accessibilityLabel(L("この写真の操作", "More actions"))
-        // 確認は4か所で同じ部品（`blockConfirmation`・2026-10-11）
-        .blockConfirmation(isPresented: $showBlockConfirm) { Task { await block() } }
-    }
-
-    private func block() async {
-        guard let ownerId else { return }
-        // 押した人。次の人の画面に「ブロックしました」「ブロックできませんでした」を出さない
-        let sender = hidden.owner
-        do {
-            try await hidden.blockAndHide(ownerId, environment: environment)
-            guard sender != nil, hidden.owner == sender else { return }
-            toasts.show(BlockConfirmationText.done)
-        } catch {
-            guard sender != nil, hidden.owner == sender else { return }
-            toasts.show((error as? LocalizedError)?.errorDescription ?? BlockConfirmationText.failed,
-                        kind: .failure)
-        }
-    }
 }
 
 /// ホームの札のいいね（右下の黒い丸）。

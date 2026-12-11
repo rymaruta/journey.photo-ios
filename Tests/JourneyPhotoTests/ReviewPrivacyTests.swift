@@ -264,7 +264,7 @@ final class ReviewPrivacyTests: XCTestCase {
     }
 
     /// 🔴 **ブロックの答えは、押した人がまだその人のときだけ書く**（2026-10-17）。
-    /// 返信のシート・すれちがいの束・ストーリーの閲覧・ホームのカード
+    /// 返信のシート・すれちがいの束・ストーリーの閲覧（ホームのカードの「…」は 2026-12-11 に外した・札 #875）
     func testBlockAnswerStaysWithThePersonWhoPressed() throws {
         XCTAssertTrue(StoryReplyActions.keepsBlock(sender: "a", viewer: "a"))
         XCTAssertFalse(StoryReplyActions.keepsBlock(sender: "a", viewer: "b"))
@@ -280,7 +280,7 @@ final class ReviewPrivacyTests: XCTestCase {
         XCTAssertEqual(story.components(separatedBy: "guard hidden.owner == owner, owner != nil, current?.id == storyId else { return }").count - 1, 2,
                        "人が替わったあとも、見ている人の束を飛ばす")
         let home = try AppSources.code("Sources/JourneyPhoto/Features/Gallery/HomeMosaic.swift")
-        XCTAssertEqual(home.components(separatedBy: "guard sender != nil, hidden.owner == sender else { return }").count - 1, 2)
+        XCTAssertFalse(home.contains("blockAndHide"), "ホームのカードに「…」のブロックが戻った")
         let edit = try AppSources.code("Sources/JourneyPhoto/Features/Profile/ProfileEditView.swift")
         // 2026-10-18: 8つ目は #304 のお礼（`claimReward`）。保存の途中で人が替わったら、次の人の分として頼まない
         XCTAssertEqual(edit.components(separatedBy: "Self.keepsSave(sender: sender, viewer: auth.userId)").count - 1, 8,

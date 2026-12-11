@@ -40,9 +40,6 @@ struct GalleryView: View {
     /// 背面へ行ったか（戻るときは background → inactive → active と段を踏むので、
     /// 直前の値だけでは「背面から戻った」と分からない）
     @State private var wentToBackground = false
-    /// 通報している写真。**シートはカードではなくここに付ける**
-    /// （`HomeMosaic.onReport` の注記）
-    @State private var reportTarget: Photo?
     /// いまこの画面が出ているか。**詳細を上に積んでいる間は読み直さない**
     @State private var isOnScreen = false
     /// 出ていない間にブロック／通報があった。戻ってきたときに読み直す
@@ -232,9 +229,6 @@ struct GalleryView: View {
                 await environment.gallery.expireRestricted(containing: url)
                 await model.load()
             }
-        }
-        .sheet(item: $reportTarget) { target in
-            ReportSheet(photoId: target.id, ownerId: target.userId ?? target.uploadedBy)
         }
         // すれちがいの束（札を押した・夕方の知らせを押した）。「帳に入れる」は閉じてから帳を積む
         .fullScreenCover(item: $passDeck) { deck in
@@ -630,7 +624,7 @@ struct GalleryView: View {
                 JPSectionHeading(eyebrow: L("フォロー中", "FOLLOWING"), spoken: L("フォロー中", "Following"),
                                  title: L("フォロー中の人の新しい写真", "New from people you follow"))
                     .padding(.horizontal, JPSpace.gutter)
-                HomeMosaic(groups: rows.following, onReport: { reportTarget = $0 }, firstPostIds: firstPosts)
+                HomeMosaic(groups: rows.following, firstPostIds: firstPosts)
                 // 2026-11-25 判断（人間工学の確かめ 観点15・Artifact「人間工学アーティファクト」の B）: 新しい写真の終わりに1行。
                 // 前は区切りなくほかの写真が続き、どこで見終わったか分からなかった。読むだけで、押す回数は増えない。
                 // この段は新しい写真がある日だけ出て、読み込み中（`.loading` の骨格）には並びごと描かないので、そのときは出ない
@@ -646,8 +640,7 @@ struct GalleryView: View {
         if isEmpty && rows.following.isEmpty && featured.isEmpty && !model.hasMorePages {
             feedEmptyState
         }
-        HomeMosaic(groups: rows.lead, onReport: { reportTarget = $0 },
-                   footer: rows.rest.isEmpty ? footer(rows) : nil, firstPostIds: firstPosts)
+        HomeMosaic(groups: rows.lead, footer: rows.rest.isEmpty ? footer(rows) : nil, firstPostIds: firstPosts)
         // 写真が0枚の日は段を出さない——空の知らせのすぐ下に作例の段が並ぶと、空なのか分からなくなる
         if !isEmpty, let seasonShelf {
             HomeSpotShelfView(shelf: seasonShelf.shelf, spots: seasonShelf.spots,
@@ -674,7 +667,7 @@ struct GalleryView: View {
                 .map(\.cover).prefix(HomeSignUpBenefitsLayout.photoCount)))
         }
         if !rows.rest.isEmpty {
-            HomeMosaic(groups: rows.rest, onReport: { reportTarget = $0 }, footer: footer(rows),
+            HomeMosaic(groups: rows.rest, footer: footer(rows),
                        firstPostIds: firstPosts)
         }
     }
