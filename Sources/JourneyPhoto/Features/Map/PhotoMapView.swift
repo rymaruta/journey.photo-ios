@@ -601,8 +601,11 @@ struct PhotoMapView: View {
                 categoryChips
                     .transition(.opacity)
             }
+            // 帯と現在地の札は右の操作列（幅 44・間 8）の分を空ける——同じ高さに並ぶので、
+            // 横いっぱいや長い字の札は現在地・拡大の操作に重なる（案4の模型: 右 64）
             statusLine
                 .frame(maxWidth: .infinity)
+                .padding(.trailing, WebTheme.minTapTarget + JPSpace.xs)
         }
         .padding(.horizontal, JPSpace.s)
         .padding(.top, JPSpace.xs)
@@ -1065,7 +1068,7 @@ struct PhotoMapView: View {
                 .contentShape(Capsule())
             }
             .buttonStyle(.plain)
-            // 右の操作列と同じ高さに並ぶ。字が短いので真ん中に置いても列（右 12・幅 44）には届かない
+            // 右の操作列と同じ高さに並ぶ（列の分は `topControls` が空ける）
             .padding(.top, JPSpace.xxs)
             .accessibilityIdentifier("map.showAll")
         }
@@ -1189,11 +1192,9 @@ struct PhotoMapView: View {
             + "pinCount=\(model.pins.count) spotPinCount=\(model.officialPins.count) loadFailed=\(model.loadFailed)"
     }
 
-    /// 地図の上のガラスの帯（第2章）。欄の下 12・左は欄にそろえる。**右は操作列（幅 44・間 8）の分を空ける**
-    /// ——帯は操作列と同じ高さに並ぶので、横いっぱいにすると現在地・拡大の操作に重なる（案4の模型: 右 64）
+    /// 地図の上のガラスの帯（第2章）。欄の下 12・左は欄にそろえる。右は操作列の分を空ける（`topControls`）
     private func mapBand(_ band: JPStateBand) -> some View {
         band
-            .padding(.trailing, WebTheme.minTapTarget + JPSpace.xs)
             .padding(.top, JPSpace.xxs)
             .accessibilityIdentifier("map.stateBand")
     }
