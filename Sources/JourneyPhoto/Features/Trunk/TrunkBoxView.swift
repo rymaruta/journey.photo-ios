@@ -6,6 +6,8 @@ import SwiftUI
 /// 重ね方はモックの z の順: 持ち手 → 胴（地・目・しみ・型ごとの古び・絵・ラベル）→ 縁の革・縫い目・桟 →
 /// ベルト → 帯・尾錠 → 鋲 → 角・留め金 → 錠前・名札 → 擦り傷・艶 → 縁の陰 → 手荷物タグ。
 /// 色はすべて `TrunkLooks.look(model, stage:)`（投稿の数で連続的に古びる・`TrunkAging.stage`）。
+///
+/// **中身が同じなら描き直さない（2026-12-11・トランクを軽くする）。** 置く画面は `.equatable()` を付ける（`==` は下）
 struct TrunkBoxView: View {
     let model: TrunkModel
     /// 公開している投稿の数（古び方）
@@ -1030,6 +1032,7 @@ struct TrunkFigure: View {
         let k = width / TrunkLooks.canvasWidth
         TrunkBoxView(model: model, posts: posts, stuck: stuck, ownerName: ownerName, parts: parts, wrinkles: wrinkles,
                      tagsFrom: tagsFrom, tagPicks: tagPicks)
+            .equatable()
             .scaleEffect(k, anchor: .topLeading)
             .frame(width: width, height: TrunkLooks.canvasHeight * k, alignment: .topLeading)
             .accessibilityElement(children: .ignore)
@@ -1089,5 +1092,23 @@ struct TrunkBodyFinish: ViewModifier {
                     .shadow(color: Color.black.opacity(0.75), radius: 25, x: 0, y: 30)
             }
         }
+    }
+}
+
+/// トランクの絵を、**親の画面が描き直されただけでは描き直さない**（2026-12-11・トランクを軽くする）。
+///
+/// 胴は影と `drawingGroup` を何十も重ねた重い絵で、body を評価し直すたびに組み直して塗り直す。親から渡す並び
+/// （`stuck`・`overrides` など）は親が毎回作り直す新しい値なので、SwiftUI の比べ方では中身が同じでも「違う」になり
+/// （`HomeTopCardView` の `==` と同じ）、自分の手で貼る画面ではラベルを指で運ぶ毎コマ、箱を丸ごと描き直していた。
+///
+/// 比べるのは保存した値の全部。この絵は外から見た目に効く物を読まない（`@Environment`・`@State` を持たない）ので、
+/// 全部が同じなら同じ絵になる。**値を足したら、ここにも足す**（`TrunkRedrawTests` が値の数で見張る）
+extension TrunkBoxView: Equatable {
+    nonisolated static func == (lhs: TrunkBoxView, rhs: TrunkBoxView) -> Bool {
+        lhs.model == rhs.model && lhs.posts == rhs.posts && lhs.stuck == rhs.stuck && lhs.ownerName == rhs.ownerName
+            && lhs.bodyOnly == rhs.bodyOnly && lhs.hangsOnFront == rhs.hangsOnFront && lhs.parts == rhs.parts
+            && lhs.overrides == rhs.overrides && lhs.hidden == rhs.hidden && lhs.wrinkles == rhs.wrinkles
+            && lhs.pop == rhs.pop && lhs.popScale == rhs.popScale && lhs.tagsFrom == rhs.tagsFrom
+            && lhs.tagPicks == rhs.tagPicks
     }
 }

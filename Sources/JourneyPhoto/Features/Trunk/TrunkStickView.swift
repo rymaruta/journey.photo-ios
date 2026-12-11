@@ -76,6 +76,8 @@ struct TrunkStickView: View {
 
     var body: some View {
         GeometryReader { geo in
+            // 測る起動のときだけ、この画面の body を評価した回数を数える（指で運ぶ間は毎コマ・`TrunkPerfMeter`・測るだけ）
+            let _ = TrunkPerfMeter.shared.hit("StickBody")
             let width = Double(geo.size.width)
             // モック: 見出し 56 ＋ 28 の下に 360×300。下の札と手持ちの並びに 330 を残して縮める。
             // 面を替えられるときは、見出しの下に「正面 | 背面」（6 ＋ 44）を置き、トランクとの間を 14 にする（板の頁17）
@@ -112,6 +114,10 @@ struct TrunkStickView: View {
             .coordinateSpace(.named(space))
         }
         .background { TrunkStyle.stageBackground(centerY: 0.34) }
+        // 測る起動（`-JPPreviewTrunkPerf YES`・Debug のみ）のときだけ: 数の見えない要素（全画面の上でも読めるようここにも置く）
+        .overlay(alignment: .bottomLeading) {
+            if TrunkPerfMeter.shared.enabled { TrunkPerfProbe() }
+        }
         .sensoryFeedback(.impact(weight: .medium), trigger: stickTicks)
         .task {
             places.bind(model)
@@ -330,6 +336,8 @@ struct TrunkStickView: View {
                         TrunkBoxView(model: s.effectiveModel, posts: s.posts ?? 0, stuck: stuck, ownerName: ownerName,
                                      parts: s.equipped, overrides: overrides, hidden: carry.flatMap { $0.fromTray ? nil : $0.label.id },
                                      wrinkles: wrinkles, pop: pop, popScale: popScale, tagPicks: s.tagPicks)
+                            // 指で運ぶ間（`carry` が毎コマ変わる）、渡す値が同じなら箱を組み直さない（`TrunkBoxView`）
+                            .equatable()
                     }
                 }
                 .scaleEffect(layout.scale, anchor: .topLeading)
@@ -595,6 +603,7 @@ struct TrunkStickView: View {
         let size = TrunkPlacement.size(label)
         let lifted = carry?.label.id == label.id
         return TrunkLabelView(label: label, w: size.w * 0.8, h: size.h * 0.8, rot: 0)
+            .equatable()
             .frame(width: 96, height: 96)
             .trunkCard(radius: 14)
             .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(WebTheme.accent, lineWidth: lifted ? 2 : 0))
@@ -641,6 +650,7 @@ struct TrunkStickView: View {
             let size = TrunkPlacement.size(carry.label)
             let rot = carry.fromTray ? TrunkPlacement.carryRotation : (carry.from?.rot ?? 0)
             TrunkLabelView(label: carry.label, w: size.w * layout.scale, h: size.h * layout.scale, rot: rot)
+                .equatable()
                 .scaleEffect(reduceMotion ? 1 : 1.1)
                 .shadow(color: Color.black.opacity(0.6), radius: 8, x: 0, y: 18)
                 .position(x: carry.x, y: carry.y - TrunkPlacement.liftOffset)

@@ -32,7 +32,9 @@ struct TrunkOpenView: View {
     @EnvironmentObject private var hidden: ModerationStore
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
-    @ObservedObject private var tabRouter = TabRouter.shared
+    /// 投稿の画面を開くためだけに使う。**見張らない**（2026-12-11・トランクを軽くする）: 見張ると、タブの切り替えや
+    /// 知らせの数が変わるたびに、この画面とトランクの絵まで描き直していた
+    private var tabRouter: TabRouter { TabRouter.shared }
 
     /// 開き具合（0 閉じ・1 開き切る）
     @State private var p: Double = 0
@@ -756,6 +758,7 @@ struct TrunkLidStage: ViewModifier, Animatable {
         } else {
             TrunkBoxView(model: model, posts: posts, stuck: stuck, ownerName: ownerName, parts: parts, wrinkles: wrinkles,
                          tagPicks: tagPicks)
+                .equatable()
                 .frame(width: TrunkLooks.canvasWidth, height: 40, alignment: .top)
                 .clipped()
         }
@@ -802,6 +805,7 @@ struct TrunkLidStage: ViewModifier, Animatable {
                 } else {
                     TrunkBoxView(model: model, posts: posts, stuck: stuck, ownerName: ownerName, bodyOnly: true,
                                  parts: parts, wrinkles: wrinkles, tagPicks: tagPicks)
+                        .equatable()
                 }
                 if pose.claspProgress > 0 { clasp(pose) }
                 RoundedRectangle(cornerRadius: 16).fill(Color.black.opacity(pose.lidShade))

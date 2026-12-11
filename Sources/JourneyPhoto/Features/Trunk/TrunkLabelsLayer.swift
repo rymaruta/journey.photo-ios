@@ -20,6 +20,8 @@ struct TrunkLabelsLayer: View {
                 if p.label.id != hidden {
                     TrunkLabelView(label: p.label, w: p.w, h: p.h, age: p.age, rot: p.rot,
                                    wrinkle: wrinkles[p.label.id] ?? 0)
+                        // 中身が同じラベルは描き直さない（2026-12-11 軽量化・#870）
+                        .equatable()
                         .scaleEffect(p.label.id == pop ? popScale : 1)
                         .position(x: p.x + p.w / 2, y: p.y + p.h / 2)
                 }

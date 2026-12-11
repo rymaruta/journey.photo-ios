@@ -57,7 +57,9 @@ struct TrunkGachaView: View {
     /// 重ねた硬貨と機械の絵の枠（飛ぶ硬貨の行き先を決める・`space` の座標）
     @State private var stackFrame = CGRect.zero
     @State private var machineFrame = CGRect.zero
-    @ObservedObject private var tabRouter = TabRouter.shared
+    /// 投稿の画面を開くためだけに使う。**見張らない**（2026-12-11・トランクを軽くする）: 見張ると、タブの切り替えや
+    /// 知らせの数が変わるたびに、この画面とトランクの絵まで描き直していた
+    private var tabRouter: TabRouter { TabRouter.shared }
 
     /// 機械の絵の大きさ（モック 300×540）
     private static let machine = (w: 300.0, h: 540.0)
