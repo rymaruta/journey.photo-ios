@@ -11031,7 +11031,8 @@ final class ScreenshotTests: JPUITestCase {
         // 人の写真か: 作者の横の「フォロー」「フォロー中」は人の写真にだけ出る（`PhotoDetailRules.showsFollow`）。
         // run 1159: ⋯ を開いて「編集」の有無で見ていた回は、閉じた後も共有の印が押せなかった（frame は画面の中・
         // isHittable=false・送っても動かない）。⋯ を開かずに見る
-        let follow = app.buttons.matching(NSPredicate(format: "label == %@ OR label == %@", "フォロー", "フォロー中")).firstMatch
+        // 2026-12-11: 言葉を人の頁と同じ「フォローする」にしたので、道しるべで見る
+        let follow = app.buttons["photo.follow"].firstMatch
         guard follow.waitForExistence(timeout: 15) else {
             shoot(app, "63a2-送るシート（新着の1枚目が自分の写真か、フォローが読めない）")
             return

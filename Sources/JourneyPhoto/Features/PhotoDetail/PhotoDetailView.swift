@@ -1454,9 +1454,9 @@ struct PhotoDetailView: View {
             // 外すときだけ確認を挟む（`unfollowConfirmation`）
             if isFollowing { showUnfollowConfirm = true } else { Task { await toggleFollow(userId, follow: true) } }
         } label: {
-            // 板 02・31 と同じ札（人のページと共通の `FollowPill`）
-            FollowPill(title: isFollowing ? L("フォロー中", "Following") : L("フォロー", "Follow"),
-                       isFollowing: isFollowing)
+            // 人の頁と同じ形・同じ言葉（`FollowPill`・2026-12-11 owner の答え）。外すときは確認が出るので下向きの印
+            FollowPill(title: isFollowing ? L("フォロー中", "Following") : L("フォローする", "Follow"),
+                       isFollowing: isFollowing, confirmsUnfollow: true)
         }
         .buttonStyle(.plain)
         .disabled(isFollowWorking)

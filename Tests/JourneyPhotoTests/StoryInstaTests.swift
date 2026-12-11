@@ -311,7 +311,8 @@ final class StoryInstaTests: XCTestCase {
             .contains("StoryAvatar(userId: userId, name: model.shownName ?? \"\", diameter: ProfileCover.avatarSize)"))
         XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
             .contains("StoryAvatar(userId: profile.userId, name: L(\"あなた\", \"You\"), diameter: side)"))
-        let detail = try AppSources.code("Sources/JourneyPhoto/Features/PhotoDetail/PhotoDetailView.swift")
+        // 写真の作者の行は 2026-12-11（札 #875）に `PhotoAuthorRow` へ分けた
+        let detail = try AppSources.code("Sources/JourneyPhoto/Features/PhotoDetail/AuthorMessageButton.swift")
         XCTAssertTrue(detail.contains("StoryAvatar(userId: ownerId,"))
         // 新しい口は作らない（`GET /stories` を読むだけ）
         let avatar = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryAvatar.swift")
