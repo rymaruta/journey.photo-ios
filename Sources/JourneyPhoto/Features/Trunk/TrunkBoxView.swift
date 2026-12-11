@@ -195,21 +195,11 @@ struct TrunkBoxView: View {
         shade
     }
 
-    /// 貼ったラベル（置き場つきはその場所に・置き場なしは新しい 11 枚をおまかせに・古いものほど褪せる）
+    /// 貼ったラベル（置き場つきはその場所に・置き場なしは新しい 11 枚をおまかせに・古いものほど褪せる）。
+    /// 正面の胴だけ（背面のラベルは `TrunkFaceView` の背面に描く・2026-12-11）
     private var labels: some View {
-        let placed = TrunkPlacement.layout(stuck, stage: stage, overrides: overrides)
-        return ZStack(alignment: .topLeading) {
-            // ラベルの id で見分ける（何番目かで見分けると、はがした直後に前のラベルが残る・`TrunkSlots.Placed.id`）
-            ForEach(placed) { p in
-                if p.label.id != hidden {
-                    TrunkLabelView(label: p.label, w: p.w, h: p.h, age: p.age, rot: p.rot,
-                                   wrinkle: wrinkles[p.label.id] ?? 0)
-                        .scaleEffect(p.label.id == pop ? popScale : 1)
-                        .position(x: p.x + p.w / 2, y: p.y + p.h / 2)
-                }
-            }
-        }
-        .frame(width: Self.W, height: Self.H, alignment: .topLeading)
+        TrunkLabelsLayer(placed: TrunkPlacement.layout(stuck, stage: stage, overrides: overrides),
+                         hidden: hidden, wrinkles: wrinkles, pop: pop, popScale: popScale)
     }
 
     // MARK: 縁・桟・ベルト

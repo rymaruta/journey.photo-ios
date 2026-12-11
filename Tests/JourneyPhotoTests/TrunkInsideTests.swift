@@ -153,12 +153,14 @@ final class TrunkInsideTests: XCTestCase {
         XCTAssertFalse(TrunkArtwork.backStrokes(.stars).isEmpty)
     }
 
-    /// 向きのボタン（正面・側面・上と背面・底）。底は下から見上げる・上と背面は上から
+    /// 向きのボタン（正面・側面・背面・底）。底は下から見上げる・背面は真後ろから少し見下ろす（2026-12-11）
     func testSpinViews() {
         let views = TrunkFaces.views
-        XCTAssertEqual(views.map(\.id), ["front", "side", "topBack", "bottom"])
+        XCTAssertEqual(views.map(\.id), ["front", "side", "back", "bottom"])
         XCTAssertLessThan(views[3].pitch, -1, "底が見えない傾き")
-        XCTAssertGreaterThan(views[2].pitch, 0.5)
+        XCTAssertEqual(abs(views[2].yaw), .pi, accuracy: 0.001, "背面が真後ろからでない")
+        XCTAssertGreaterThan(views[2].pitch, 0)
+        XCTAssertLessThan(views[2].pitch, 0.5, "見下ろしすぎて背面のラベルが読みにくい")
         XCTAssertEqual(abs(views[1].yaw), .pi / 2, accuracy: 0.001)
     }
 

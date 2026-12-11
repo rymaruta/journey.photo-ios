@@ -8020,6 +8020,23 @@ final class ScreenshotTests: JPUITestCase {
             Thread.sleep(forTimeInterval: 2)
             shoot(app, "97c-ラベルを貼る（おまかせで並べた）")
         }
+        // 背面へ移す（2026-12-11 板の頁17）: 選んでいる1枚を同じ所のまま背面へ → 背面が見え、「正面へ移す」に替わる。
+        // 背面では「おまかせで並べる」を出さない
+        let move = app.buttons["trunk.stick.moveSide"].firstMatch
+        if move.waitForExistence(timeout: 5) {
+            XCTAssertGreaterThanOrEqual(move.frame.height, 44, "「背面へ移す」が 44pt 未満")
+            move.tap()
+            Thread.sleep(forTimeInterval: 2)
+            shoot(app, "97g-ラベルを貼る（背面へ移した）")
+            XCTAssertTrue(app.buttons["trunk.stick.face.back"].firstMatch.isSelected, "移した面が見えていない")
+            XCTAssertFalse(app.buttons["trunk.stick.auto"].firstMatch.exists, "背面に「おまかせで並べる」が出ている")
+            let front = app.buttons["trunk.stick.face.front"].firstMatch
+            XCTAssertGreaterThanOrEqual(front.frame.height, 44, "「正面」が 44pt 未満")
+            front.tap()
+            Thread.sleep(forTimeInterval: 1)
+        } else {
+            XCTFail("「背面へ移す」が無い")
+        }
         done.tap()
     }
 
@@ -8564,7 +8581,7 @@ final class ScreenshotTests: JPUITestCase {
         XCTAssertGreaterThanOrEqual(post.frame.height, 44, "「写真を投稿する」が 44pt 未満")
     }
 
-    /// **回したときの面**: 手に取って回す → 側面 → 上と背面 → 底（板 TrunkFaces）。向きのボタンが無ければ落とす
+    /// **回したときの面**: 手に取って回す → 側面 → 背面 → 底（板 TrunkFaces）。向きのボタンが無ければ落とす
     func testCapturesTrunkSpinFaces() {
         let app = launchTrunk(["-JPPreviewTrunk", "YES", "-JPPreviewPro", "YES"])
         guard openTrunk(app) else { return XCTFail("旅のトランクを開けない") }
@@ -8582,8 +8599,8 @@ final class ScreenshotTests: JPUITestCase {
         } else {
             XCTFail("回す画面の面を描き終えない")
         }
-        // 正面（吊るすタグ・チャーム・鍵が回しても消えない・#305）→ 側面 → 上と背面（上の面と持ち手・紐）→ 底
-        for (id, name) in [("front", "91d-回した正面（吊るす部品）"), ("side", "91a-回した側面"), ("topBack", "91b-回した上と背面"),
+        // 正面（吊るすタグ・チャーム・鍵が回しても消えない・#305）→ 側面 → 背面（背面のラベル・2026-12-11）→ 底
+        for (id, name) in [("front", "91d-回した正面（吊るす部品）"), ("side", "91a-回した側面"), ("back", "91b-回した背面"),
                            ("bottom", "91c-回した底（蝶番と足）")] {
             let button = app.buttons["trunk.spin.view.\(id)"].firstMatch
             guard button.waitForExistence(timeout: 5) else { return XCTFail("向きのボタン \(id) が無い") }
@@ -8754,7 +8771,7 @@ final class ScreenshotTests: JPUITestCase {
                 XCTAssertEqual(applied, drawn, "止まり際の向きを描いていない（\(round) 回目）")
             }
             trunkPhase(app, "回す画面・向きのボタン\(round)", lines: &lines) {
-                for id in ["side", "topBack", "bottom", "front"] {
+                for id in ["side", "back", "bottom", "front"] {
                     let button = app.buttons["trunk.spin.view.\(id)"].firstMatch
                     if button.waitForExistence(timeout: 5) { button.tap() }
                     Thread.sleep(forTimeInterval: 1.5)
@@ -9021,7 +9038,7 @@ final class ScreenshotTests: JPUITestCase {
         }
     }
 
-    /// 回す箱を、開いた直後・向きのボタンで止めた所（側面・上と背面・底・正面）で撮る
+    /// 回す箱を、開いた直後・向きのボタンで止めた所（側面・背面・底・正面）で撮る
     private func shootSpinFaces(diag: String?) -> [(String, UIImage)] {
         let app = launchTrunk(Self.trunkPerfArgs + (diag.map { ["-JPPreviewTrunkDiag", $0] } ?? []))
         defer { app.terminate() }
@@ -9036,7 +9053,7 @@ final class ScreenshotTests: JPUITestCase {
         Thread.sleep(forTimeInterval: 3)
         noteSpinDisk(app, diag: diag)
         var shots = [("開いた直後", box.screenshot().image)]
-        for id in ["side", "topBack", "bottom", "front"] {
+        for id in ["side", "back", "bottom", "front"] {
             let button = app.buttons["trunk.spin.view.\(id)"].firstMatch
             guard button.waitForExistence(timeout: 5) else { XCTFail("向きのボタン \(id) が無い"); return shots }
             button.tap()

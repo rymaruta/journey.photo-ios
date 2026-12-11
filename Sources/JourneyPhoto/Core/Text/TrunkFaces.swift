@@ -67,8 +67,9 @@ enum TrunkFaces {
         return [
             View(id: "front", name: L("正面", "Front"), label: L("正面を見る", "Show the front"), yaw: rad(0), pitch: rad(8)),
             View(id: "side", name: L("側面", "Side"), label: L("側面を見る", "Show the side"), yaw: rad(-90), pitch: rad(10)),
-            View(id: "topBack", name: L("上と背面", "Top & back"), label: L("上と背面を見る", "Show the top and back"),
-                 yaw: rad(-160), pitch: rad(48)),
+            // 2026-12-11 背面にもラベルを貼る: 「上と背面」を「背面」に。背面のラベルが読めるよう、真後ろから少しだけ
+            // 見下ろす（上の面と持ち手は指で回せば見える・板の頁17）
+            View(id: "back", name: L("背面", "Back"), label: L("背面を見る", "Show the back"), yaw: rad(-180), pitch: rad(14)),
             View(id: "bottom", name: L("底", "Bottom"), label: L("底を見る（蝶番と足）", "Show the bottom (hinges and feet)"),
                  yaw: rad(-20), pitch: rad(-70)),
         ]

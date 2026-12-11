@@ -7,7 +7,11 @@ import SwiftUI
 /// 「ひとつ戻す」は直前の1手（貼る・動かす・はがす）を戻す。「おまかせで並べる」は空いているおまかせの
 /// 置き場に、手持ちの新しいものから貼る。「はがして手持ちに戻す」は選んでいる1枚（無ければいちばん新しい1枚）。
 ///
-/// 触覚と音: 貼ったとき。「視差効果を減らす」の人には、貼ったときの弾みと持ち上げの拡大を出さない
+/// 正面と背面（2026-12-11 背面にもラベルを貼る・板の頁17）: 見出しの下の「正面 | 背面」で面を替える（縦の軸で半回転）。
+/// 手持ちのラベルは見えている面に貼る。選んでいる1枚は「背面へ移す」「正面へ移す」で、置き場のまま、もう一方の面へ移す。
+/// 背面はおまかせの置き場を持たない（「おまかせで並べる」は正面だけ）。背面を知らないサーバーでは切り替えを出さない
+///
+/// 触覚と音: 貼ったとき。「視差効果を減らす」の人には、貼ったときの弾みと持ち上げの拡大と半回転を出さない
 struct TrunkStickView: View {
     @ObservedObject var model: TrunkViewModel
     var ownerName: String?
@@ -62,19 +66,30 @@ struct TrunkStickView: View {
     @State private var saving = false
     /// 「完了」で送れなかった（もう一度・保存せずに閉じる を選ぶ）
     @State private var showSaveFailed = false
+    /// 見えている面（2026-12-11 背面にもラベルを貼る）
+    @State private var face: TrunkSide = .front
+    /// 面を替える半回転の角度（0 で正面向き・±90 で真横）。回している間は運ばない
+    @State private var turn: Double = 0
+    @State private var turning = false
 
     private let space = "trunk.stick"
 
     var body: some View {
         GeometryReader { geo in
             let width = Double(geo.size.width)
-            // モック: 見出し 56 ＋ 28 の下に 360×300。下の札と手持ちの並びに 330 を残して縮める
-            let layout = TrunkStickLayout(width: width, top: 84, maxHeight: max(180, Double(geo.size.height) - 84 - 330))
+            // モック: 見出し 56 ＋ 28 の下に 360×300。下の札と手持ちの並びに 330 を残して縮める。
+            // 面を替えられるときは、見出しの下に「正面 | 背面」（6 ＋ 44）を置き、トランクとの間を 14 にする（板の頁17）
+            let top = sidesShown ? 56 + 6 + WebTheme.minTapTarget + 14 : 84
+            let layout = TrunkStickLayout(width: width, top: top, maxHeight: max(180, Double(geo.size.height) - top - 330))
             ZStack(alignment: .topLeading) {
                 VStack(spacing: 0) {
                     header
+                    if sidesShown {
+                        faceSwitch
+                            .padding(.top, 6)
+                    }
                     trunkArea(layout, width: width)
-                        .padding(.top, 28)
+                        .padding(.top, sidesShown ? 14 : 28)
                     controls
                         .padding(.top, 10)
                     trayHeader
@@ -164,10 +179,24 @@ struct TrunkStickView: View {
         (state?.pocket ?? []).filter { $0.id != pendingStick?.id }
     }
 
-    /// 回す・はがす相手（選んでいる1枚。無ければいちばん新しい1枚）
+    /// 回す・はがす・移す相手（見えている面の、選んでいる1枚。無ければその面のいちばん新しい1枚）
     private var target: TrunkLabel? {
-        if let selectedId, let label = stuck.first(where: { $0.id == selectedId }) { return label }
-        return stuck.first
+        let onFace = stuck.filter { side(of: $0) == face }
+        if let selectedId, let label = onFace.first(where: { $0.id == selectedId }) { return label }
+        return onFace.first
+    }
+
+    /// 「正面 | 背面」を出すか（背面を知らないサーバーでは出さない・`TrunkState.supportsSides`）
+    private var sidesShown: Bool { state?.supportsSides ?? false }
+
+    /// ラベルの面（画面の上だけで動かしている置き場を先に見る）
+    private func side(of label: TrunkLabel) -> TrunkSide {
+        (overrides[label.id] ?? label.pos)?.side ?? .front
+    }
+
+    /// 見えている面に描く並び（胴の座標）
+    private func placedOnFace() -> [TrunkSlots.Placed] {
+        TrunkPlacement.layout(stuck, stage: 0, overrides: overrides, side: face)
     }
 
     // MARK: 見出し
@@ -221,6 +250,69 @@ struct TrunkStickView: View {
         .frame(height: 56)
     }
 
+    // MARK: 正面と背面
+
+    /// 「正面 | 背面」（板の頁17: 幅 220・高さ 44・#141414 の地に白 8% の縁。選んだ面は真鍮の塗りに墨の字・数は SF の等幅数字）
+    private var faceSwitch: some View {
+        HStack(spacing: 0) {
+            faceButton(.front, title: L("正面", "Front"), count: TrunkPlacement.layout(stuck, stage: 0, overrides: overrides).count,
+                       id: "trunk.stick.face.front")
+            faceButton(.back, title: L("背面", "Back"),
+                       count: TrunkPlacement.layout(stuck, stage: 0, overrides: overrides, side: .back).count,
+                       id: "trunk.stick.face.back")
+        }
+        .padding(3)
+        .frame(width: 220, height: WebTheme.minTapTarget)
+        .background(TrunkStyle.cell, in: Capsule())
+        .overlay(Capsule().strokeBorder(WebTheme.hairline, lineWidth: 1))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(L("貼る面", "Side to stick on"))
+    }
+
+    private func faceButton(_ side: TrunkSide, title: String, count: Int, id: String) -> some View {
+        let on = face == side
+        return Button {
+            Task { await show(side) }
+        } label: {
+            HStack(spacing: 6) {
+                Text(title)
+                    .font(.system(size: 15, weight: .semibold))
+                Text("\(count)")
+                    .font(JPFont.mono(13))
+                    .opacity(0.75)
+            }
+            .foregroundStyle(on ? WebTheme.accentText : WebTheme.text)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(on ? WebTheme.accent : Color.clear, in: Capsule())
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .disabled(turning || carry != nil)
+        .accessibilityLabel(L("\(title)、ラベル\(count)枚", "\(title), \(count) labels"))
+        .accessibilityAddTraits(on ? [.isSelected] : [])
+        .accessibilityIdentifier(id)
+    }
+
+    /// 面を替える。縦の軸で半回転（0.45 秒・前半で真横まで回し、絵を替えて後半で戻す）。「視差効果を減らす」では入れ替えるだけ
+    private func show(_ side: TrunkSide) async {
+        guard side != face, !turning else { return }
+        if selectedId.flatMap({ id in stuck.first { $0.id == id } }).map({ self.side(of: $0) }) != side { selectedId = nil }
+        guard !reduceMotion else {
+            withAnimation(.easeInOut(duration: 0.2)) { face = side }
+            return
+        }
+        turning = true
+        // 背面へは右から左へ回す（正面へは逆向き）
+        let sign: Double = side == .back ? -1 : 1
+        withAnimation(.easeIn(duration: 0.225)) { turn = 90 * sign }
+        try? await Task.sleep(nanoseconds: 225_000_000)
+        face = side
+        turn = -90 * sign
+        withAnimation(.easeOut(duration: 0.225)) { turn = 0 }
+        try? await Task.sleep(nanoseconds: 225_000_000)
+        turning = false
+    }
+
     // MARK: トランク
 
     private func trunkArea(_ layout: TrunkStickLayout, width: Double) -> some View {
@@ -228,19 +320,28 @@ struct TrunkStickView: View {
         let size = layout.size
         return ZStack(alignment: .topLeading) {
             if let s {
-                TrunkBoxView(model: s.effectiveModel, posts: s.posts ?? 0, stuck: stuck, ownerName: ownerName,
-                             parts: s.equipped, overrides: overrides, hidden: carry.flatMap { $0.fromTray ? nil : $0.label.id },
-                             wrinkles: wrinkles, pop: pop, popScale: popScale, tagPicks: s.tagPicks)
-                    .scaleEffect(layout.scale, anchor: .topLeading)
-                    .frame(width: size.w, height: size.h, alignment: .topLeading)
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(TrunkText.accessibilityLabel(model: s.effectiveModel,
-                                                                     labels: TrunkPlacement.layout(stuck, stage: 0).count,
-                                                                     tags: TrunkLooks.tags(stuck: stuck, posts: s.posts ?? 0,
-                                                                                           picks: s.tagPicks).count,
-                                                                     equipped: s.equipped))
-                    .accessibilityAddTraits(.isImage)
-                    .accessibilityIdentifier("trunk.stick.trunk")
+                Group {
+                    if face == .back {
+                        backFace(s)
+                    } else {
+                        TrunkBoxView(model: s.effectiveModel, posts: s.posts ?? 0, stuck: stuck, ownerName: ownerName,
+                                     parts: s.equipped, overrides: overrides, hidden: carry.flatMap { $0.fromTray ? nil : $0.label.id },
+                                     wrinkles: wrinkles, pop: pop, popScale: popScale, tagPicks: s.tagPicks)
+                    }
+                }
+                .scaleEffect(layout.scale, anchor: .topLeading)
+                .frame(width: size.w, height: size.h, alignment: .topLeading)
+                .rotation3DEffect(.degrees(turn), axis: (x: 0, y: 1, z: 0), perspective: 0.4)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(face == .back
+                                    ? TrunkText.backAccessibilityLabel(labels: placedOnFace().count)
+                                    : TrunkText.accessibilityLabel(model: s.effectiveModel,
+                                                                   labels: TrunkPlacement.layout(stuck, stage: 0).count,
+                                                                   tags: TrunkLooks.tags(stuck: stuck, posts: s.posts ?? 0,
+                                                                                         picks: s.tagPicks).count,
+                                                                   equipped: s.equipped))
+                .accessibilityAddTraits(.isImage)
+                .accessibilityIdentifier("trunk.stick.trunk")
                 selection(layout)
                 ghost(layout)
             } else {
@@ -252,6 +353,18 @@ struct TrunkStickView: View {
         .gesture(trunkDrag(layout))
         .simultaneousGesture(rotateGesture)
         .frame(width: width)
+    }
+
+    /// 背面（板 TrunkFaces の背面に、背面に貼ったラベル）。正面の胴と同じ所（360×300 の枠の `bodyTop` から）に置くので、
+    /// 指の点と胴の座標の行き来（`TrunkStickLayout`）は正面と同じ
+    private func backFace(_ s: TrunkState) -> some View {
+        TrunkFaceView(model: s.effectiveModel, posts: s.posts ?? 0, side: .back, parts: s.equipped,
+                      labels: TrunkLabelsLayer(placed: TrunkPlacement.layout(stuck, stage: TrunkAging.stage(posts: s.posts ?? 0),
+                                                                             overrides: overrides, side: .back),
+                                               hidden: carry.flatMap { $0.fromTray ? nil : $0.label.id },
+                                               wrinkles: wrinkles, pop: pop, popScale: popScale))
+            .offset(y: TrunkLooks.bodyTop)
+            .frame(width: TrunkLooks.canvasWidth, height: TrunkLooks.canvasHeight, alignment: .topLeading)
     }
 
     /// 選んでいる1枚の枠（真鍮の破線・回す・はがす相手）
@@ -289,7 +402,7 @@ struct TrunkStickView: View {
 
     /// 置いてある1枚の枠（胴の座標）
     private func placedRect(_ id: String) -> TrunkSlots.Placed? {
-        TrunkPlacement.layout(stuck, stage: 0, overrides: overrides).first { $0.label.id == id }
+        placedOnFace().first { $0.label.id == id }
     }
 
     /// いまの置き場（置き場なしのラベルは、おまかせの置き場の真ん中）
@@ -297,7 +410,7 @@ struct TrunkStickView: View {
         if let p = overrides[id] { return p }
         if let p = stuck.first(where: { $0.id == id })?.pos { return p }
         guard let placed = placedRect(id) else { return nil }
-        return TrunkPlacement.pos(x: placed.x + placed.w / 2, y: placed.y + placed.h / 2, rot: placed.rot)
+        return TrunkPlacement.pos(x: placed.x + placed.w / 2, y: placed.y + placed.h / 2, rot: placed.rot, side: face)
     }
 
     /// トランクの上: 押さえたラベルを動かす・押しただけなら選ぶ
@@ -305,15 +418,15 @@ struct TrunkStickView: View {
         DragGesture(minimumDistance: 0, coordinateSpace: .named(space))
             .updating($dragging) { _, state, _ in state = true }
             .onChanged { value in
-                guard !model.busy else { return }
+                guard !model.busy, !turning else { return }
                 let moved = abs(Double(value.translation.width)) + abs(Double(value.translation.height))
                 if carry == nil {
                     // 2本指で回している最中は運び始めない（1本目が少し動いても）
                     guard moved > 6, !rotating else { return }
                     let start = layout.bodyPoint(screenX: Double(value.startLocation.x), screenY: Double(value.startLocation.y),
                                                  lifted: false)
-                    let placed = TrunkPlacement.layout(stuck, stage: 0, overrides: overrides)
-                    guard let label = TrunkPlacement.hit(placed, x: start.x, y: start.y), label.id != pendingStick?.id else { return }
+                    guard let label = TrunkPlacement.hit(placedOnFace(), x: start.x, y: start.y),
+                          label.id != pendingStick?.id else { return }
                     selectedId = label.id
                     carry = Carry(label: label, fromTray: false, from: currentPos(label.id),
                                   x: Double(value.location.x), y: Double(value.location.y))
@@ -334,8 +447,7 @@ struct TrunkStickView: View {
                 }
                 // 押しただけ: 指の下のラベルを選ぶ
                 let p = layout.bodyPoint(screenX: Double(value.location.x), screenY: Double(value.location.y), lifted: false)
-                let placed = TrunkPlacement.layout(stuck, stage: 0, overrides: overrides)
-                if let label = TrunkPlacement.hit(placed, x: p.x, y: p.y) { selectedId = label.id }
+                if let label = TrunkPlacement.hit(placedOnFace(), x: p.x, y: p.y) { selectedId = label.id }
             }
     }
 
@@ -364,16 +476,23 @@ struct TrunkStickView: View {
             if target != nil {
                 rotateButton(L("左に回す", "Rotate left"), symbol: "rotate.left", delta: -TrunkPlacement.rotateStep,
                              id: "trunk.stick.rotateLeft")
-                Text(L("いま貼った1枚を回す", "Rotate the last label"))
-                    .font(JPFont.footnote)
-                    .foregroundStyle(TrunkStyle.muted)
-                    .frame(minWidth: 120)
-                    .multilineTextAlignment(.center)
+                if sidesShown {
+                    moveButton
+                } else {
+                    Text(L("いま貼った1枚を回す", "Rotate the last label"))
+                        .font(JPFont.footnote)
+                        .foregroundStyle(TrunkStyle.muted)
+                        .frame(minWidth: 120)
+                        .multilineTextAlignment(.center)
+                }
                 rotateButton(L("右に回す", "Rotate right"), symbol: "rotate.right", delta: TrunkPlacement.rotateStep,
                              id: "trunk.stick.rotateRight")
             } else {
-                Text(L("下のラベルを押さえたまま、トランクの上へ運んで離します。",
-                       "Hold a label below, carry it onto the trunk and let go."))
+                Text(face == .back
+                     ? L("下のラベルを押さえたまま、背面の上へ運んで離します。",
+                         "Hold a label below, carry it onto the back and let go.")
+                     : L("下のラベルを押さえたまま、トランクの上へ運んで離します。",
+                         "Hold a label below, carry it onto the trunk and let go."))
                     .font(JPFont.footnote)
                     .foregroundStyle(TrunkStyle.muted)
                     .multilineTextAlignment(.center)
@@ -382,6 +501,39 @@ struct TrunkStickView: View {
             }
         }
         .frame(minHeight: WebTheme.minTapTarget)
+    }
+
+    /// 選んでいる1枚を、置き場（x、y、傾き）のまま、もう一方の面へ移す（板の頁17）。移したら、その面が見えるまで回し、
+    /// 移したラベルを選んだままにする。保存は回す・動かすと同じく `places` に任せる（「ひとつ戻す」で元の面へ戻る）
+    private var moveButton: some View {
+        let toBack = face == .front
+        return Button {
+            guard let target, let base = currentPos(target.id) else { return }
+            let other: TrunkSide = toBack ? .back : .front
+            places.note(target.id, from: base, to: base.on(other))
+            places.schedule(target.id, delay: 0)
+            selectedId = target.id
+            Task { await show(other) }
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "arrow.left.arrow.right")
+                    .font(.system(size: 15, weight: .semibold))
+                Text(toBack ? L("背面へ移す", "Move to back") : L("正面へ移す", "Move to front"))
+                    .font(.system(size: 15, weight: .semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            .foregroundStyle(WebTheme.accent)
+            .padding(.horizontal, 16)
+            .frame(minWidth: 140, minHeight: WebTheme.minTapTarget)
+            .overlay(Capsule().strokeBorder(WebTheme.accent.opacity(0.6), lineWidth: 1))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .disabled(turning || carry != nil || model.busy)
+        .accessibilityHint(L("選んでいるラベルを、同じ所のまま、もう一方の面に貼り替えます",
+                             "Moves the selected label to the other side, in the same spot"))
+        .accessibilityIdentifier("trunk.stick.moveSide")
     }
 
     private func rotateButton(_ label: String, symbol: String, delta: Double, id: String) -> some View {
@@ -459,7 +611,7 @@ struct TrunkStickView: View {
     private func trayDrag(_ label: TrunkLabel, _ layout: TrunkStickLayout) -> some Gesture {
         DragGesture(minimumDistance: 4, coordinateSpace: .named(space))
             .onChanged { value in
-                guard !model.busy, pendingStick == nil else { return }
+                guard !model.busy, pendingStick == nil, !turning else { return }
                 if trayIntent[label.id] == nil {
                     trayIntent[label.id] = abs(Double(value.translation.height)) >= abs(Double(value.translation.width))
                 }
@@ -498,7 +650,7 @@ struct TrunkStickView: View {
         let b = layout.bodyPoint(screenX: carry.x, screenY: carry.y, lifted: true)
         self.carry = nil
         guard TrunkPlacement.canDrop(x: b.x, y: b.y) else { return }
-        let pos = TrunkPlacement.pos(x: b.x, y: b.y, rot: TrunkPlacement.carryRotation)
+        let pos = TrunkPlacement.pos(x: b.x, y: b.y, rot: TrunkPlacement.carryRotation, side: face)
         Task { await stick(carry.label, at: pos) }
     }
 
@@ -546,6 +698,8 @@ struct TrunkStickView: View {
             model.actionError = TrunkText.noFreeSlot
             return
         }
+        // おまかせの置き場は正面だけ。背面を見ていたら、貼った所が見えるよう正面へ戻す
+        await show(.front)
         await stick(label, at: plan.pos)
     }
 
@@ -565,6 +719,8 @@ struct TrunkStickView: View {
 
     private var bottomButtons: some View {
         HStack(spacing: 8) {
+            // 背面では出さない（おまかせの置き場は正面だけ・板の頁17）。はがすボタンが幅いっぱいになる
+            if face == .front {
             Button {
                 Task {
                     let done = await model.autoArrange()
@@ -581,6 +737,7 @@ struct TrunkStickView: View {
             .buttonStyle(.plain)
             .disabled(model.busy || pocket.isEmpty)
             .accessibilityIdentifier("trunk.stick.auto")
+            }
             Button {
                 Task { await unstickTarget() }
             } label: {
@@ -619,7 +776,10 @@ struct TrunkStickView: View {
             if ok, selectedId == id { selectedId = nil }
         case let .moved(id, from):
             ok = await model.place(id, at: from)
+            // 面を移した1手を戻したら、戻した面を見せる
+            if ok { await show(from.side) }
         case let .unstuck(id, pos, slot):
+            await show(pos?.side ?? .front)
             if let pos {
                 ok = await model.stick(id, at: pos)
             } else if let slot {

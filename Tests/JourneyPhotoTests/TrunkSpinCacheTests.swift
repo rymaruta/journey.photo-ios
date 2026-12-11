@@ -66,7 +66,7 @@ final class TrunkSpinCacheTests: XCTestCase {
                              pos: TrunkPos(x: 0.1, y: 0.2, rot: 3))
         XCTAssertEqual(TrunkSpinDiskCache.fields(one).count, Mirror(reflecting: one).children.count, "ラベルの欄が合図に足りない")
         XCTAssertEqual(Mirror(reflecting: place).children.count, 3, "地名の欄が増えた（合図に足す）")
-        XCTAssertEqual(Mirror(reflecting: TrunkPos(x: 0, y: 0, rot: 0)).children.count, 3, "置き場の欄が増えた（合図に足す）")
+        XCTAssertEqual(Mirror(reflecting: TrunkPos(x: 0, y: 0, rot: 0)).children.count, 4, "置き場の欄が増えた（合図に足す）")
         XCTAssertEqual(TrunkSpinDiskCache.fields(TrunkEquipped.none).count, Mirror(reflecting: TrunkEquipped.none).children.count,
                        "部品の欄が合図に足りない")
         // 欄ごとに違えば合図が変わる
@@ -78,6 +78,9 @@ final class TrunkSpinCacheTests: XCTestCase {
                        pos: TrunkPos(x: 0.1, y: 0.2, rot: 3)),
             TrunkLabel(id: "a", photoId: "a", kind: .place, place: place, seed: 1, at: "2026-04-03T09:00:00Z", foil: false,
                        pos: TrunkPos(x: 0.1, y: 0.2, rot: 4)),
+            // 同じ所でも、背面に貼ったラベルは別の絵（2026-12-11）
+            TrunkLabel(id: "a", photoId: "a", kind: .place, place: place, seed: 1, at: "2026-04-03T09:00:00Z", foil: false,
+                       pos: TrunkPos(x: 0.1, y: 0.2, rot: 3, side: .back)),
         ]
         for other in others { XCTAssertNotEqual(TrunkSpinDiskCache.signature(key(stuck: [other])), base) }
         // 好きなデザイン（#706）が違えば合図が変わる（作る前の絵を使い回さない）

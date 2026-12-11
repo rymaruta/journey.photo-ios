@@ -380,6 +380,16 @@ enum TrunkText {
         return text
     }
 
+    /// 背面の読み上げ（2026-12-11 背面にもラベルを貼る）
+    static func backAccessibilityLabel(labels: Int) -> String {
+        L("トランクの背面。ラベル\(labels)枚", "Back of the trunk. \(Plural.count(labels, "label"))")
+    }
+
+    /// トランクの画面で、背面にもラベルがあるときのひとこと
+    static func backLabelsNote(_ count: Int) -> String {
+        L("ラベルは背面にも\(count)枚あります", "\(Plural.count(count, "label")) on the back too")
+    }
+
     /// 「はがして手持ちに戻す」が手持ちの上限で断られたとき
     /// 「完了」で置き場を送れなかった（混んでいた・圏外）
     static let placeNotSaved = L("置き場を保存できませんでした。電波のあるところで、もう一度「完了」を押してください。",

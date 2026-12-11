@@ -243,23 +243,37 @@ struct TrunkCustomProgress: Equatable {
     var canMake: Bool { tickets > 0 }
 }
 
-/// 貼ったラベルの置き場（サーバーの `pos`）。x・y はトランクの正面（胴）の 0〜1 で、ラベルの真ん中。
-/// rot は傾き（度・-30〜30）。**範囲の外の値は読まない**（おまかせに戻す）
+/// ラベルを貼った面（サーバーの `pos.side`・2026-12-11 トランクの背面にも貼る）。無ければ正面
+enum TrunkSide: String, Codable, Equatable, Hashable, CaseIterable {
+    case front
+    case back
+}
+
+/// 貼ったラベルの置き場（サーバーの `pos`）。x・y は**その面の胴**の 0〜1 で、ラベルの真ん中。
+/// rot は傾き（度・-30〜30）。`side` は面（背面のラベルは必ず置き場を持つ・おまかせは正面だけ）。
+/// **範囲の外の値・知らない面は読まない**（ラベルごと読まない＝正面に紛れて描かない）
 struct TrunkPos: Codable, Equatable, Hashable {
     let x: Double
     let y: Double
     let rot: Double
+    let side: TrunkSide
 
-    init(x: Double, y: Double, rot: Double) {
+    init(x: Double, y: Double, rot: Double, side: TrunkSide = .front) {
         self.x = x
         self.y = y
         self.rot = rot
+        self.side = side
     }
 
     /// 傾きの上限（サーバーの `ROT_MAX`）
     static let rotMax: Double = 30
 
-    private enum CodingKeys: String, CodingKey { case x, y, rot }
+    var isBack: Bool { side == .back }
+
+    /// 同じ所のまま面だけ替えたもの
+    func on(_ side: TrunkSide) -> TrunkPos { TrunkPos(x: x, y: y, rot: rot, side: side) }
+
+    private enum CodingKeys: String, CodingKey { case x, y, rot, side }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -270,7 +284,17 @@ struct TrunkPos: Codable, Equatable, Hashable {
               (-Self.rotMax...Self.rotMax).contains(rot) else {
             throw DecodingError.dataCorruptedError(forKey: .x, in: c, debugDescription: "置き場が範囲の外")
         }
-        self.init(x: x, y: y, rot: rot)
+        let side = try c.decodeIfPresent(TrunkSide.self, forKey: .side) ?? .front
+        self.init(x: x, y: y, rot: rot, side: side)
+    }
+
+    /// 送るときは背面のときだけ `side` を付ける（正面は今までと同じ本文）
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(x, forKey: .x)
+        try c.encode(y, forKey: .y)
+        try c.encode(rot, forKey: .rot)
+        if side == .back { try c.encode(side, forKey: .side) }
     }
 }
 
@@ -485,13 +509,16 @@ struct TrunkState: Decodable, Equatable {
     /// サーバーがタグの選びに対応しているか。**応答に `tagPicks` の欄があるか**で決める（対応したサーバーはいつも返す）。
     /// 対応していない間は、選ぶ口を出さず、PUT も送らない（旧サーバーが黙って捨てる設定を「保存した」と言わない）
     let supportsTagPicks: Bool
+    /// サーバーが背面に貼るのに対応しているか（2026-12-11）。**応答に `sides` の欄があるか**で決める。
+    /// 対応していない間は、面の切り替えを出さない（背面へ送っても古いサーバーは正面に貼ってしまう）
+    let supportsSides: Bool
 
     init(model: TrunkModel, effectiveModel: TrunkModel? = nil, pocket: [TrunkLabel], stuck: [TrunkLabel],
          limit: Int, isPro: Bool, rerollsLeft: Int, pendingReroll: TrunkPendingReroll? = nil,
          posts: Int?, receiveLabels: Bool, coins: Int = 0, parts: [String] = [],
          fragmentsConverted: TrunkFragmentsConverted? = nil, equipped: TrunkEquipped = .none, showTrunk: Bool = true, ticket: TrunkTicket? = nil,
          supportsSharing: Bool = true, tagPicks: [TrunkTagPick] = [], supportsTagPicks: Bool = true,
-         custom: TrunkCustomProgress? = nil) {
+         custom: TrunkCustomProgress? = nil, supportsSides: Bool = true) {
         self.model = model
         self.effectiveModel = effectiveModel ?? model
         self.pocket = pocket
@@ -512,6 +539,7 @@ struct TrunkState: Decodable, Equatable {
         self.tagPicks = TrunkTagPick.normalized(tagPicks)
         self.supportsTagPicks = supportsTagPicks
         self.custom = custom
+        self.supportsSides = supportsSides
     }
 
     /// 同じ状態で一部だけ替えたもの（端末の中の移り変わり・ガチャの結果を足す）
@@ -530,7 +558,7 @@ struct TrunkState: Decodable, Equatable {
                    fragmentsConverted: fragmentsConverted == nil ? self.fragmentsConverted : fragmentsConverted!, equipped: equipped ?? self.equipped, showTrunk: showTrunk ?? self.showTrunk,
                    ticket: ticket == nil ? self.ticket : ticket!, supportsSharing: supportsSharing,
                    tagPicks: tagPicks ?? self.tagPicks, supportsTagPicks: supportsTagPicks,
-                   custom: custom == nil ? self.custom : custom!)
+                   custom: custom == nil ? self.custom : custom!, supportsSides: supportsSides)
     }
 
     /// サーバーがラベルごとの作り直しと好きなデザインに対応しているか（`custom` の欄があるか）
@@ -550,7 +578,7 @@ struct TrunkState: Decodable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case model, effectiveModel, pocket, stuck, limit, isPro, rerolls, pendingReroll, posts, receiveLabels
-        case coins, parts, fragmentsConverted, equipped, showTrunk, ticket, tagPicks, custom
+        case coins, parts, fragmentsConverted, equipped, showTrunk, ticket, tagPicks, custom, sides
     }
     private enum RerollKeys: String, CodingKey { case left, month }
     private enum CustomKeys: String, CodingKey { case n, t, every, rerolls }
@@ -612,6 +640,8 @@ struct TrunkState: Decodable, Equatable {
         let picks = (try? c.decodeIfPresent([Lenient<String>].self, forKey: .tagPicks)) ?? nil
         supportsTagPicks = picks != nil
         tagPicks = TrunkTagPick.list(wire: picks?.map { $0.value ?? "" } ?? [])
+        // 背面に貼る（2026-12-11）。欄があれば対応している（値は見ない）
+        supportsSides = c.contains(.sides)
         // 好きなデザインで作るまでの進み（#706）。**欄が無い・形が違えば nil**（作り直しの口を出さない）
         if let k = try? c.nestedContainer(keyedBy: CustomKeys.self, forKey: .custom) {
             custom = TrunkCustomProgress(posts: LenientInt.read(k, .n) ?? 0, tickets: LenientInt.read(k, .t) ?? 0,

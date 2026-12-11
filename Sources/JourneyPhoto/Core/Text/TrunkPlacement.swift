@@ -30,12 +30,12 @@ enum TrunkPlacement {
         let x = p.x.isFinite ? min(1, max(0, p.x)) : 0.5
         let y = p.y.isFinite ? min(1, max(0, p.y)) : 0.5
         let rot = p.rot.isFinite ? min(TrunkPos.rotMax, max(-TrunkPos.rotMax, p.rot)) : 0
-        return TrunkPos(x: round(x, 1000), y: round(y, 1000), rot: round(rot, 10))
+        return TrunkPos(x: round(x, 1000), y: round(y, 1000), rot: round(rot, 10), side: p.side)
     }
 
-    /// 胴の上の点（pt）から置き場
-    static func pos(x: Double, y: Double, rot: Double) -> TrunkPos {
-        clamp(TrunkPos(x: x / bodyWidth, y: y / bodyHeight, rot: rot))
+    /// 胴の上の点（pt）から置き場（面は正面と背面で胴が同じ大きさ）
+    static func pos(x: Double, y: Double, rot: Double, side: TrunkSide = .front) -> TrunkPos {
+        clamp(TrunkPos(x: x / bodyWidth, y: y / bodyHeight, rot: rot, side: side))
     }
 
     /// 置き場から胴の上の点（pt）
@@ -45,12 +45,12 @@ enum TrunkPlacement {
 
     /// 傾けた置き場（範囲で止める）
     static func rotated(_ p: TrunkPos, by delta: Double) -> TrunkPos {
-        clamp(TrunkPos(x: p.x, y: p.y, rot: p.rot + delta))
+        clamp(TrunkPos(x: p.x, y: p.y, rot: p.rot + delta, side: p.side))
     }
 
     /// 動かした置き場（範囲で止める）
     static func moved(_ p: TrunkPos, toX x: Double, y: Double) -> TrunkPos {
-        pos(x: x, y: y, rot: p.rot)
+        pos(x: x, y: y, rot: p.rot, side: p.side)
     }
 
     /// 自分の手で貼ったラベルの大きさ（形の縦横の比を保つ）
@@ -82,8 +82,12 @@ enum TrunkPlacement {
     ///
     /// **同じ id のラベルは1枚だけ描く**（新しい方）。描く側はラベルの id で見分ける（`TrunkSlots.Placed.id`）ので、
     /// 並びに同じ id が重なると、はがした・貼り替えた直後に前のラベルの絵が残る（2026-10-19 の直し）
+    ///
+    /// - `side`: 描く面（2026-12-11 背面にも貼る）。**背面のラベルは、正面の番号の数え方では置き場つきと同じに数える**
+    ///   （正面には描かない）。こうすると、ラベルを背面へ移しても・背面のラベルを貼っても、正面のおまかせのラベルは動かない
+    ///   （サーバーも面を移すときに番号を書き直さない）。背面はおまかせの置き場を持たず、置き場つきのラベルだけを描く
     static func layout(_ stuckNewestFirst: [TrunkLabel], stage st: Double,
-                       overrides: [String: TrunkPos] = [:]) -> [TrunkSlots.Placed] {
+                       overrides: [String: TrunkPos] = [:], side: TrunkSide = .front) -> [TrunkSlots.Placed] {
         var seenIds = Set<String>()
         let stuckNewestFirst = stuckNewestFirst.filter { seenIds.insert($0.id).inserted }
         var drawn: [(index: Int, x: Double, y: Double, w: Double, h: Double, rot: Double, label: TrunkLabel)] = []
@@ -96,7 +100,8 @@ enum TrunkPlacement {
             if let n = stuckNewestFirst[i].slot, TrunkSlots.slots.indices.contains(n), claimed.insert(n).inserted { slotted[i] = n }
         }
         let loose = unplaced.filter { slotted[$0] == nil }
-        let window = Array(loose.prefix(TrunkSlots.capacity))
+        let window = side == .front ? Array(loose.prefix(TrunkSlots.capacity)) : []
+        if side == .back { slotted.removeAll() }
         var slotOf: [Int: Int] = [:]
         /// 番号つきで描かない（新しいラベルに置き場を譲った）もの
         var yielded = Set<Int>()
@@ -139,7 +144,7 @@ enum TrunkPlacement {
         }
         var placedCount = 0
         for (i, label) in stuckNewestFirst.enumerated() {
-            guard let pos = overrides[label.id] ?? label.pos, placedCount < maxPlaced else { continue }
+            guard let pos = overrides[label.id] ?? label.pos, pos.side == side, placedCount < maxPlaced else { continue }
             placedCount += 1
             let s = size(label)
             let c = point(pos)
