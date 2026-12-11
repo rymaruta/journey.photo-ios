@@ -91,7 +91,9 @@ final class DirectMessageWiringTests: XCTestCase {
         XCTAssertTrue(retry.contains("log.retry(clientId)"))
         XCTAssertTrue(retry.contains("deliver(text: text, clientId: clientId)"))
         let deliver = slice(view, from: "private func deliver(text: String, clientId: String) async {", to: "private func accept() async")
-        XCTAssertTrue(deliver.contains("environment.dm.send(conversationId, text: text, clientId: clientId)"))
+        // 2026-12-11（札 #875 の 2）: 写真の頁から持ってきた写真は、同じ鍵の1通に付けたまま送る（`DMPhotoDraftSlot`）
+        XCTAssertTrue(deliver.contains("environment.dm.send(conversationId, text: text, clientId: clientId,"))
+        XCTAssertTrue(deliver.contains("photoId: photoDraft.photoId(for: clientId)"))
         // 送っている間は送信を押せない（同じ時に2通を走らせない）
         XCTAssertTrue(view.contains("!log.isSending"))
     }

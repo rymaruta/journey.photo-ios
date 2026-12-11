@@ -33,6 +33,9 @@ struct DMConversationView: View {
     /// リクエストの一覧で「承認」を押して開いた（2026-11-16 判断・使い勝手の見直し A8）。開いたら帯を出さず、
     /// 読み終えたら書く欄にキーボードを出して「承認しました」を知らせる（`DMAcceptArrival`）
     var openedAfterAccept = false
+    /// 写真の頁の「メッセージ」から持ってきた写真（2026-12-11・札 #875 の 2）。欄の上に札を出し、1通目に付けて送る
+    /// （承認前の会話では付けられない・`DMPhotoDraft`）
+    var quoting: DMPhotoDraft? = nil
 
     @EnvironmentObject private var environment: AppEnvironment
     @EnvironmentObject private var auth: AuthStore
@@ -93,6 +96,8 @@ struct DMConversationView: View {
     @State private var acceptArrivalDone = false
     /// まだ会話が無い（`startingWith` で開き、`GET` が 404 `notFound` だった）。1通目が通って会話を読めたら false
     @State private var isNew = false
+    /// 持ってきた写真の札と、それを付けて送る1通の結び（`DMPhotoDraftSlot`）
+    @State private var photoDraft = DMPhotoDraftSlot()
     /// まだ会話を読めていない間に送れた通数（承認前の残りを、読めるまで手元で数える）
     @State private var newSent = 0
     /// UI テストのときだけ（`-JPPreviewDM`）: 送った・断られた・断りの文が消えた回数を見えない要素に出す（`dm.probe`）
@@ -792,6 +797,7 @@ struct DMConversationView: View {
                    fieldLabel: remaining == 0 ? L("承認されるまで送れません", "You can't send until they accept")
                                               : L("\(peerName)さんへのメッセージ", "Message to \(peerName)"),
                    onSend: { Task { await send() } }) {
+            if let quoting { photoDraftRow(quoting) }
             if let actionError {
                 noteRow(actionError, error: true)
             }
@@ -808,6 +814,29 @@ struct DMConversationView: View {
             }
             // 2026-11-16 判断（A8）: 受け取ったリクエストの「返信すると承認されます」は欄の上に出さない。
             // 同じことを上の帯（`requestBand`）が言っていて、2回出ていた
+        }
+    }
+
+    /// 写真の札を付けて送れる会話か（`DMPhotoDraftRules.attaches`）
+    private var quoteAttaches: Bool {
+        DMPhotoDraftRules.attaches(loaded: phase == .loaded, isNew: isNew, remaining: remaining)
+    }
+
+    /// 欄の上の写真の札、または承認前で付けられない一言（題を欄に入れる）。どちらも開いた直後に1回だけ欄へ焦点を移す
+    @ViewBuilder
+    private func photoDraftRow(_ quoting: DMPhotoDraft) -> some View {
+        if photoDraft.showsCard(attaches: quoteAttaches) {
+            DMPhotoDraftCard(draft: quoting) { photoDraft.remove() }
+                .onAppear { if canSend, photoDraft.focusOnce() { fieldFocused = true } }
+        } else if photoDraft.showsBlockedNote(loaded: phase == .loaded, attaches: quoteAttaches) {
+            noteRow(photoDraft.saysTitleAdded(current: draft, title: quoting.title)
+                        ? DMPhotoDraftRules.blockedNote : DMPhotoDraftRules.blockedNoteWithoutTitle,
+                    error: false)
+                .accessibilityIdentifier("dm.photoDraft.blocked")
+                .onAppear {
+                    if let text = photoDraft.prefill(current: draft, title: quoting.title) { draft = text }
+                    if canSend, photoDraft.focusOnce() { fieldFocused = true }
+                }
         }
     }
 
@@ -944,6 +973,7 @@ struct DMConversationView: View {
         guard sendEnabled, !text.isEmpty else { return }
         let clientId = DMRules.newClientId()
         guard log.begin(text: text, clientId: clientId) else { return }
+        if let quoting { photoDraft.claim(clientId: clientId, photoId: quoting.photoId, attaches: quoteAttaches) }
         clearedToSend = true
         draft = ""
         fieldError = nil
@@ -959,8 +989,10 @@ struct DMConversationView: View {
     private func deliver(text: String, clientId: String) async {
         probe.sends += 1
         do {
-            let result = try await environment.dm.send(conversationId, text: text, clientId: clientId)
+            let result = try await environment.dm.send(conversationId, text: text, clientId: clientId,
+                                                       photoId: photoDraft.photoId(for: clientId))
             log.succeed(clientId, with: result.message)
+            photoDraft.succeeded(clientId)
             // 送れたときだけ打ちかけの文を忘れる（送っている間に打ち直した文は残す）
             TypingDrafts.sent(text, on: .dm(conversationId))
             // 受け取ったリクエストに返信した＝承認（受信箱へ移す）
@@ -979,6 +1011,7 @@ struct DMConversationView: View {
                 _ = log.withdraw(clientId)
                 phase = .unavailable
             } else if DMText.returnsToField(code: refused.code) {
+                photoDraft.returned(clientId, code: refused.code)
                 // 吹き出しにせず、入力に戻す（URL・上限・ブロック中など。押し直しても通らない）
                 // 送っている間に打ち足していても、送れなかった文は消さない（後ろに足す・`DMUnsend.draft`・2026-11-26）
                 if let back = log.withdraw(clientId) {

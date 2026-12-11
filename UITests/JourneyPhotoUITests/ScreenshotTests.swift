@@ -11097,6 +11097,72 @@ final class ScreenshotTests: JPUITestCase {
         XCTAssertFalse(replying.exists, "送ったのに「返信中」が残っている")
     }
 
+    /// **写真を開いたところの新しいコメント2件と、作者の行の「メッセージ」**（2026-12-11 owner 決定・札 #875 の 5 と 2・#767）。
+    /// 見本の通信（`-JPPreviewDM` で新着の作者をフォロー中にする）で人の写真を開き、0件の1行（20p）→ コメントを3件書いて
+    /// 説明のすぐ下に新しい2件と「すべて見る」（20q）→ 押すと下のコメントの欄へ（20r）→ 作者の行の「メッセージ」から
+    /// 写真の札の入った会話（20s）。**出なければ撮らずに抜ける**（この試験の決まり）
+    func testCapturesPhotoDetailCommentPreviewAndMessage() {
+        guard let app = launchSNSPreview(sharedStory: false, extra: ["-JPPreviewDM", "YES"]),
+              openFirstLatestPhoto(app) else { return }
+        let preview = app.descendants(matching: .any)["photo.commentPreview"].firstMatch
+        if preview.waitForExistence(timeout: 10) {
+            Thread.sleep(forTimeInterval: 1)
+            shoot(app, "20p-写真の詳細（コメント0件）")
+        }
+        let field = app.textFields["photo.commentField"].firstMatch
+        let fieldAny = field.exists ? field : app.descendants(matching: .any)["photo.commentField"].firstMatch
+        guard fieldAny.waitForExistence(timeout: 15), fieldAny.isHittable else {
+            shoot(app, "20q-写真の詳細（コメントの欄が無い）")
+            return
+        }
+        let send = app.buttons["photo.commentSend"].firstMatch
+        for text in ["朱色がきれい。何時ごろですか？", "来月行くので参考にします", "雨の日もきれいですよ"] {
+            fieldAny.tap()
+            fieldAny.typeText(text)
+            guard send.waitForExistence(timeout: 5) else { return }
+            send.tap()
+            Thread.sleep(forTimeInterval: 2)
+        }
+        // キーボードを閉じて、写真の頭へ戻す
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
+        app.swipeDown()
+        Thread.sleep(forTimeInterval: 1)
+        let rows = app.buttons.matching(identifier: "photo.commentPreview.row")
+        let all = app.buttons["photo.commentPreview.all"].firstMatch
+        scrollUntilHittable(app, all, limit: 3)
+        let shown = rows.firstMatch.waitForExistence(timeout: 10)
+        Thread.sleep(forTimeInterval: 1)
+        shoot(app, shown ? "20q-写真の詳細（新しいコメント2件）" : "20q-写真の詳細（新しいコメント2件が出ない）")
+        guard shown else { return XCTFail("3件書いたのに説明の下に新しいコメントが出ない") }
+        XCTAssertEqual(rows.count, 2, "説明の下のコメントが2件でない")
+        XCTAssertTrue(all.exists, "3件あるのに「すべて見る」が無い")
+        if all.exists, all.isHittable {
+            XCTAssertGreaterThanOrEqual(all.frame.height, 44, "「すべて見る」の当たりが 44pt 未満")
+            all.tap()
+            Thread.sleep(forTimeInterval: 2)
+            shoot(app, "20r-写真の詳細（すべて見るでコメントの欄へ）")
+            app.swipeDown()
+            app.swipeDown()
+            Thread.sleep(forTimeInterval: 1)
+        }
+        let message = app.buttons["photo.message"].firstMatch
+        scrollUntilHittable(app, message, limit: 4)
+        guard message.exists, message.isHittable else {
+            shoot(app, "20s-写真から持ち主へメッセージ（作者の行に出ない）")
+            return
+        }
+        XCTAssertGreaterThanOrEqual(message.frame.height, 44, "「メッセージ」の当たりが 44pt 未満")
+        message.tap()
+        let card = app.descendants(matching: .any)["dm.photoDraft"].firstMatch
+        let blocked = app.descendants(matching: .any)["dm.photoDraft.blocked"].firstMatch
+        let opened = card.waitForExistence(timeout: 15) || blocked.waitForExistence(timeout: 5)
+        Thread.sleep(forTimeInterval: 1)
+        shoot(app, opened ? (card.exists ? "20s-写真から持ち主へメッセージ（写真の札）"
+                                         : "20s-写真から持ち主へメッセージ（承認前で題を文に）")
+                          : "20s-写真から持ち主へメッセージ（札が出ない）")
+        XCTAssertTrue(opened, "「メッセージ」から開いた会話に写真の札も一言も無い")
+    }
+
     /// **コメントの知らせから、そのコメントへの返信へ**（2026-11-18 案 B4、owner 採用）。見本の通信でコメントを1件書く
     /// （`-JPPreviewCommentNotice` で、お知らせに「写真へのコメント」として本文とコメントの id つきで返る）。ホームへ戻って
     /// ベル → 本文の1行（63g）→ 行を押すと、写真の詳細がそのコメントの位置で「〇〇さんに返信中」とキーボードを出して開く（63h）。

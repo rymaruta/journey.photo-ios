@@ -278,6 +278,9 @@ struct PhotoDetailView: View {
     nonisolated static let nearbyGap: CGFloat = 2
     /// いいね・コメントの間、保存・共有の間（v2 の板の gap 14 を、押せる 44 の余白 6 ずつの外で 4 の倍数に）
     nonisolated static let actionSpacing: CGFloat = 8
+    /// 写真の下の段の上の余白。2026-12-11（札 #875）: 段の頭がいいねの段（当たり 44 の中に印）になったので、
+    /// 案の模型どおり写真から 8（以前は題が頭で 20）
+    nonisolated static let detailsTop: CGFloat = JPSpace.xs
     /// 作者のアイコン（v2 の板 PhotoDetail の 40pt）
     nonisolated static let authorAvatarSize: CGFloat = 40
     /// 説明の行の間に足す量（v2 の板の line-height 1.8 を本文 15pt で）
@@ -350,13 +353,13 @@ struct PhotoDetailView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     imageButton(hero)
                     VStack(alignment: .leading, spacing: 16) {
+                        socialBar(proxy)
                         Group {
                             heading(hero)
                             chips
                             paragraphs
                             authorRow
                         }
-                        socialBar(proxy)
                         Group {
                             if let exif = shown.exif {
                                 ExifRow(exif: exif)
@@ -370,7 +373,7 @@ struct PhotoDetailView: View {
                         }
                     }
                     .padding(.horizontal, JPSpace.gutter)
-                    .padding(.top, JPSpace.l)
+                    .padding(.top, Self.detailsTop)
                 }
                 .padding(.bottom, 32)
             }
@@ -400,7 +403,7 @@ struct PhotoDetailView: View {
                             // **v2（2026-10-14・板 PhotoDetail）: 題は写真の下の黒地に置く**（以前は写真の裾に
                             // 重ねていた）。写真の上に残すのは撮影地・撮影スポットの行だけ（`photoFoot`）
                             DetailPullFollow(drag: pull, part: .rest, reduceMotion: reduceMotion,
-                                             content: details(proxy, hero: hero).padding(.top, JPSpace.l))
+                                             content: details(proxy, hero: hero).padding(.top, Self.detailsTop))
                         }
                         .padding(.bottom, 32)
                     }
@@ -962,15 +965,18 @@ struct PhotoDetailView: View {
 
     /// **板 02 の順。** 実装にだけある要素（公開範囲の印・カテゴリ・説明・曲・
     /// コメント一覧）は消さずに、読む流れの近いところへ差し込む。
-    /// （2026-11-16 の使い勝手の見直し A1 で操作の段を写真のすぐ下へ移す案は、2026-11-18 owner の判断で取りやめ。
-    /// 残したのは写真を2回たたいていいね（`doubleTapLike`）だけ）
     ///
-    ///     撮影スポットの行（撮影地）          ← 題の上
+    /// 2026-12-11 判断（owner が「使いづらい画面の案」の 2・5 と「決まったのに、まだ直っていないもの」を選んだ・札 #875）:
+    /// いいね・コメント・保存・共有の段を**写真のすぐ下**へ（12-02 の決定。11-18 の取りやめを改めた）、
+    /// 新しいコメント2件を**説明のすぐ下**へ（`CommentPreview`）、作者の行に「メッセージ」（`AuthorMessageButton`）
+    ///
+    ///     撮影スポットの行（撮影地）          ← 写真の裾
+    ///     いいね・コメント・保存・共有        ← 写真のすぐ下
     ///     題（明朝）
     ///     1/3枚（複数枚の場合のみ）
     ///     ［公開範囲の印・カテゴリ］ 説明     ← 題の近く
-    ///     作者 ＋ フォロー
-    ///     いいね・コメント・保存・共有
+    ///     新しいコメント2件 ／ すべて見る
+    ///     作者 ＋ フォロー ＋ メッセージ
     ///     撮影情報（開け閉め）
     ///     #タグ
     ///     曲
@@ -978,6 +984,7 @@ struct PhotoDetailView: View {
     ///     コメント（N）                      ← 下
     private func details(_ proxy: ScrollViewProxy, hero: HeroLineup) -> some View {
         VStack(alignment: .leading, spacing: 16) {
+            socialBar(proxy)
             // **`Group` で束ねる。** `VStack` の中身は10個までで、
             // 印を足したところで溢れた（`extra argument in call`）
             Group {
@@ -986,12 +993,12 @@ struct PhotoDetailView: View {
                 spotAutoNotice
                 chips
                 paragraphs
+                commentPreview(proxy)
                 authorRow
                 inspiredRow
                 inspiredProbe
                 storySourceRow
             }
-            socialBar(proxy)
             tripSection
             PhotoDetailExtras(photo: shown)   // 札 #710 の案9・10（行きたい場所の1行・色の名前）
             Group {
@@ -1426,13 +1433,15 @@ struct PhotoDetailView: View {
             if placeTypeSize.isAccessibilitySize {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 10) { authorIdentity(ownerId) }
-                    authorFollow(ownerId)
+                    authorButtons(ownerId)
                 }
             } else {
                 HStack(spacing: 10) {
                     authorIdentity(ownerId)
                     Spacer(minLength: 8)
-                    authorFollow(ownerId)
+                    // ボタンは切らずに右に残す（長い名前の方を1行で切る・案の模型「長い名前」）
+                    authorButtons(ownerId)
+                        .fixedSize()
                 }
             }
         }
@@ -1502,6 +1511,22 @@ struct PhotoDetailView: View {
         // **マイページは CI では撮れない**（ログインしないため）が、
         // 人のページは同じ部品で組んである——ここから撮る
         .accessibilityIdentifier("photo.author")
+    }
+
+    /// 作者の行の右のボタン: フォロー ＋ メッセージ（2026-12-11・札 #875 の 2）。間は 8（当たりの中心は 50 以上離れる）
+    private func authorButtons(_ ownerId: String) -> some View {
+        HStack(spacing: JPSpace.xs) {
+            authorFollow(ownerId)
+            if AuthorMessage.shows(postPreview: postPreview, viewerId: auth.userId, ownerId: ownerId, isMine: isMine,
+                                   isFollowing: isFollowing, blocked: hidden.blockedUserIds) {
+                AuthorMessageButton(me: auth.userId, ownerId: ownerId,
+                                    ownerName: AuthorName.shown(profile: model.owner, photoDisplayName: shown.displayName),
+                                    ownerUsername: model.owner?.username,
+                                    draft: AuthorMessage.draft(photoId: shown.id, title: shown.displayTitle,
+                                                               location: shown.location, imageURL: shown.gridImageURL,
+                                                               canQuote: canSendPhoto))
+            }
+        }
     }
 
     /// 作者のフォローのボタン（出す決まりは `PhotoDetailRules.showsFollow`）
@@ -2196,11 +2221,8 @@ struct PhotoDetailView: View {
                 }
             }
             .padding(.horizontal, -6)
-            // 段の下の区切り線（v2 の板: 白 8%）。上の作者・下の行き先と段を分ける
-            Rectangle()
-                .fill(WebTheme.hairline)
-                .frame(height: JPStroke.hairline)
-                .accessibilityHidden(true)
+            // 2026-12-11（札 #875）: 段が写真のすぐ下に来たので、段の下の区切り線は引かない（案の模型どおり。
+            // 写真と題の間に段があり、線で切ると題が段から離れて見える）。区切りは下のコメント2件の上の線
             // **いま押した操作の知らせを先に出す。** 前に出た `model.errorMessage`
             // （いいね・コメントの失敗）は消えないので、先に見るとフォローの失敗が隠れる
             if let message = actionError ?? model.errorMessage {
@@ -2401,6 +2423,28 @@ struct PhotoDetailView: View {
                 Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1)
             }
         }
+    }
+
+    /// 説明のすぐ下の新しいコメント2件（2026-12-11・札 #875 の 5・`CommentPreview`）。行と「すべて見る」は下の欄へ送る
+    private func commentPreview(_ proxy: ScrollViewProxy) -> some View {
+        CommentPreviewBlock(
+            stage: CommentPreview.stage(acceptsComments: acceptsReactions && !postPreview,
+                                        loadedForShown: model.commentsPhotoId == current.id,
+                                        unavailable: model.commentsUnavailable,
+                                        visible: dropped.comments(model.comments), visibleCount: visibleCommentCount),
+            signedIn: auth.userId != nil,
+            isBusy: model.isReloadingComments || model.isPosting,
+            onOpen: { id in
+                withAnimation {
+                    if let id {
+                        proxy.scrollTo(PhotoDetailRules.commentAnchor(id), anchor: PhotoDetailRules.arrivalAnchor)
+                    } else {
+                        proxy.scrollTo(Self.commentsAnchor, anchor: .top)
+                    }
+                }
+            },
+            onWrite: { commentFieldFocused = true },
+            onRetry: { Task { await model.reloadComments() } })
     }
 
     /// 見出しに出すコメントの数。サーバーの総数から、**読めた一覧のうち
