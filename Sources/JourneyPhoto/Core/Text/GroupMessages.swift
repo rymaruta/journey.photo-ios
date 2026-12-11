@@ -438,8 +438,21 @@ enum GroupText {
                 return t("\(who)が名前を「\(newName)」にしました", "\(who) named the group \"\(newName)\"")
             }
             return t("\(who)が名前を外しました", "\(who) removed the group name")
+        case photosEventType: return photosAdded(who: who, count: event.count, language: language)
         default: return t("グループが変わりました", "The group changed")
         }
+    }
+
+    /// グループの写真に足した出来事の種類（サーバーの `groupChat.ts` の `photos`）
+    static let photosEventType = "photos"
+
+    /// 「けんが写真を3枚足しました」（グループの写真・2026-12-11・札 #875 の 6）。枚数が読めなければ数を言わない
+    static func photosAdded(who: String, count: Int?, language: String = Locale.preferredAppLanguage) -> String {
+        guard let count, count > 0 else {
+            return L("\(who)が写真を足しました", "\(who) added photos", language: language)
+        }
+        return L("\(who)が写真を\(count)枚足しました",
+                 count == 1 ? "\(who) added 1 photo" : "\(who) added \(count) photos", language: language)
     }
 
     /// 受信箱の行の抜粋（「みお: 紅葉の時期がいいな」・自分なら「あなた: 」）。真ん中の1行は短い文
@@ -456,6 +469,7 @@ enum GroupText {
             case "left": return t("\(who)が抜けました", "\(who) left")
             case "removed": return t("\(who)が人を外しました", "\(who) removed someone")
             case "renamed": return t("\(who)が名前を変えました", "\(who) renamed the group")
+            case photosEventType: return t("\(who)が写真を足しました", "\(who) added photos")
             default: return ""
             }
         }

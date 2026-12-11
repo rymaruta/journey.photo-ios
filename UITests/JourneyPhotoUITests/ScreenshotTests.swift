@@ -12782,6 +12782,36 @@ final class ScreenshotTests: JPUITestCase {
         }
     }
 
+    /// **グループの写真（共同アルバム・2026-12-11・札 #875 の 6）**。はじめから在るグループの会話の上の「会話 | 写真」の
+    /// 「写真」を押す → 初めて開いたので作って結ぶ（見本の通信は公開の一覧の写真を入れる）→ 3 列の格子と「写真を足す」。
+    /// 押す回数は「グループ、写真、写真を足す」の 3 回（今は 7 回）。足す画面（行き先のアルバムが決まっている）まで撮る
+    func testCapturesGroupAlbum() {
+        guard let app = launchDMPreview(["-JPPreviewGroups", "YES"]) else { return }
+        let bubble = app.buttons["header.messages"].firstMatch
+        guard bubble.waitForExistence(timeout: 20) else { return }
+        bubble.tap()
+        let seeded = app.buttons.matching(identifier: "dm.group").matching(NSPredicate(format: "label CONTAINS %@", "兼六園")).firstMatch
+        guard expect(seeded.waitForExistence(timeout: 20), "はじめから在るグループ", app) else { return }
+        seeded.tap()
+        let photosTab = app.buttons["group.tab.photos"].firstMatch
+        guard expect(photosTab.waitForExistence(timeout: 15), "「会話 | 写真」の写真の札", app) else { return }
+        XCTAssertTrue(app.buttons["group.tab.chat"].firstMatch.exists, "会話の札が無い")
+        XCTAssertGreaterThanOrEqual(photosTab.frame.height, 44, "写真の札の当たりが 44pt 未満")
+        Thread.sleep(forTimeInterval: 1)
+        shoot(app, "86g8-グループ（会話 | 写真の札）")
+        photosTab.tap()
+        let grid = app.descendants(matching: .any)["group.photos.grid"].firstMatch
+        guard expect(grid.waitForExistence(timeout: 20), "グループの写真の格子", app) else { return }
+        Thread.sleep(forTimeInterval: 2)
+        shoot(app, "86g9-グループ（写真）")
+        let add = app.buttons["group.photos.add"].firstMatch
+        guard expect(add.waitForExistence(timeout: 5), "「写真を足す」", app) else { return }
+        XCTAssertGreaterThanOrEqual(add.frame.height, 44, "「写真を足す」の当たりが 44pt 未満")
+        add.tap()
+        Thread.sleep(forTimeInterval: 3)
+        shoot(app, "86g10-グループ（写真を足す）")
+    }
+
     /// 第6章の絵の試験の歯止め: 出るはずのものが出なければ**落とす**（黙って抜けない・2026-11-12 確かめ役）
     private func expect(_ ok: Bool, _ what: String, _ app: XCUIApplication) -> Bool {
         if !ok {
