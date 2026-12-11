@@ -154,7 +154,15 @@ struct DMOutgoingRow: View {
                                                photoId: photo.id, photoOnly: true, photo: photo),
                             blocked: [], opening: true, onOpen: { _ in }, menu: { EmptyView() })
                     .opacity(item.phase == .sending ? 0.6 : 1)
-                DMOutgoingStatus(phase: item.phase, onRetry: onRetry)
+                // 写真の頁から持ってきた写真に文を添えた1通は、送っている間と失敗した間も文の吹き出しを出す
+                // （届いた後の通と同じ並び・2026-12-11 確かめ役）。状態の一言は吹き出しの側が出す
+                if item.text.isEmpty {
+                    DMOutgoingStatus(phase: item.phase, onRetry: onRetry)
+                } else {
+                    DMBubble(text: item.text, mine: true, time: nil,
+                             maxWidth: DMLook.bubbleMaxWidth(container: threadWidth), outgoing: item.phase,
+                             onRetry: onRetry)
+                }
             }
         } else if item.attached, let slug = DMSpotShare.slug(in: item.text, siteBase: AppConfig.siteBaseURL) {
             VStack(alignment: .trailing, spacing: 2) {

@@ -24,6 +24,12 @@ enum AuthorMessage {
         return DMPhotoDraft(photoId: photoId, photoTitle: title, location: location, imageURL: imageURL)
     }
 
+    /// 会話から開いた写真の作者が、その会話の相手か（id は大文字小文字を区別しない・`DMStart` のほかの比べ方と同じ）
+    static func isConversationPeer(_ peer: String?, ownerId: String) -> Bool {
+        guard let peer, !peer.isEmpty else { return false }
+        return peer.lowercased() == ownerId.lowercased()
+    }
+
     /// 読み上げのヒント（押すと何が起きるかを言う）
     static func hint(quoting: Bool) -> String {
         quoting ? L("この写真を付けて、この人とのメッセージを開きます", "Opens your messages with this person, with this photo attached")

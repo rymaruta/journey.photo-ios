@@ -211,14 +211,16 @@ struct DMThreadLog: Equatable {
     }
 
     /// 送り始める。**同じ鍵の1通がもう控えにあれば足さない**（押し直しで二重にしない）
-    /// `attached` と `photo` は会話の「＋」から送る1通（`DMOutgoing.attached`）
+    /// `attached` は会話の「＋」から送る1通（打った文ではない・`DMOutgoing.attached`）。`photo` は付ける写真の札
+    /// （「＋」の写真と、写真の頁から持ってきた写真）。**写真を付けても、欄から送る1通は打った文**（`attached` は立てない。
+    /// 送れたら打ちかけの文を忘れる・2026-12-11 確かめ役）
     @discardableResult
     mutating func begin(text: String, clientId: String, attached: Bool = false, photo: DMPhotoQuote? = nil,
                         at date: Date = Date()) -> Bool {
         guard !outgoing.contains(where: { $0.clientId == clientId }),
               !messages.contains(where: { $0.id == clientId }) else { return false }
         outgoing.append(DMOutgoing(clientId: clientId, text: text, createdAt: date, phase: .sending,
-                                   attached: attached || photo != nil, photo: photo))
+                                   attached: attached, photo: photo))
         return true
     }
 

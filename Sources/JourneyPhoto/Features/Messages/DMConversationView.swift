@@ -830,8 +830,8 @@ struct DMConversationView: View {
 
     /// 送れるか。写真の札があるときは、文が空でも送れる（2026-12-11 確かめ役）
     private var sendEnabled: Bool {
-        canSend && !connectivity.isOffline && !log.isSending
-            && (!draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || photoToSend != nil)
+        DMSendRules.sendEnabled(canSend: canSend, offline: connectivity.isOffline, sending: log.isSending,
+                                draft: draft, hasPhoto: photoToSend != nil)
     }
 
     // MARK: - 「＋」（2026-12-11・札 #875・`DMAttach`）
@@ -1058,6 +1058,8 @@ struct DMConversationView: View {
         guard sendEnabled, !text.isEmpty || photo != nil else { return }
         let clientId = DMRules.newClientId()
         guard log.begin(text: text, clientId: clientId, photo: photo) else { return }
+        // 前の断りの文（「この写真は送れなくなりました」など）を残さない
+        actionError = nil
         clearedToSend = true
         draft = ""
         fieldError = nil
@@ -1074,7 +1076,8 @@ struct DMConversationView: View {
     private func deliver(text: String, clientId: String, photoId: String? = nil, planShared: Bool = false) async {
         probe.sends += 1
         // 「＋」から送った1通（写真・観光スポット・旅行プランの知らせ）。打った文ではないので、断られても欄に戻さない
-        let attached = log.outgoing.first { $0.clientId == clientId }?.attached == true
+        let item = log.outgoing.first { $0.clientId == clientId }
+        let attached = item?.attached == true
         // 写真の頁から持ってきた写真を付けた1通（打った文も入っている。断られたら文は欄に戻す）
         let draftPhoto = quoting.map { q in log.outgoing.contains { $0.clientId == clientId && $0.photo?.id == q.photoId } } ?? false
         do {
@@ -1082,7 +1085,7 @@ struct DMConversationView: View {
             log.succeed(clientId, with: result.message)
             if draftPhoto { photoDraft.succeeded() }
             // 送れたときだけ打ちかけの文を忘れる（送っている間に打ち直した文は残す）
-            if !attached { TypingDrafts.sent(text, on: .dm(conversationId)) }
+            if DMSendRules.forgetsTypingDraft(item) { TypingDrafts.sent(text, on: .dm(conversationId)) }
             // 受け取ったリクエストに返信した＝承認（受信箱へ移す）
             // 手元の会話も承認済みに（`accept()` と同じ・旅行プランの札などが止まったままにならない）
             if isIncomingRequest {
@@ -1099,24 +1102,25 @@ struct DMConversationView: View {
             }
         } catch let refused as DMService.Refused {
             probe.refusals += 1
-            if refused.status == 404 && refused.code != "photoNotFound" {
+            switch DMSendRules.refusal(status: refused.status, code: refused.code, draftPhoto: draftPhoto, attached: attached) {
+            case .unavailable:
                 _ = log.withdraw(clientId)
                 phase = .unavailable
-            } else if draftPhoto && DMText.returnsToField(code: refused.code) {
+            case .photoDraft:
                 // 持ってきた写真の1通: 写真が見られなくなった・承認前なら札を下ろす。打った文は欄に戻す
                 photoDraft.refused(code: refused.code)
                 if let back = log.withdraw(clientId), !back.isEmpty { returnToField(back) }
                 actionError = DMPhotoDraftRules.refusalText(code: refused.code) ?? refused.errorDescription
-            } else if attached && DMText.returnsToField(code: refused.code) {
+            case .attached:
                 // 押し直しても通らない断り（承認前・送れない写真など）: 札を外し、欄の上に訳を出す
                 _ = log.withdraw(clientId)
                 actionError = DMAttach.refusalText(refused, planShared: planShared)
-            } else if DMText.returnsToField(code: refused.code) {
+            case .toField:
                 // 吹き出しにせず、入力に戻す（URL・上限・ブロック中など。押し直しても通らない）
                 if let back = log.withdraw(clientId) { returnToField(back) }
                 fieldError = refused.errorDescription
                 if refused.code == "requestLimit" { await refreshSince() }
-            } else {
+            case .retry:
                 log.fail(clientId, reason: refused.errorDescription ?? L("送れませんでした", "Couldn't send"))
                 if planShared { actionError = DMAttach.planSharedButNotSent }
             }

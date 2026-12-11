@@ -1447,7 +1447,8 @@ struct PhotoDetailView: View {
 
     /// 会話から開いた写真で、作者がその会話の相手なら「メッセージ」で来た会話へ戻る（`DMStart.messageAction`）。それ以外は nil
     private func messageBack(_ ownerId: String) -> (() -> Void)? {
-        guard DMStart.messageAction(fromConversation: fromConversationPeer == ownerId) == .backToConversation else { return nil }
+        guard DMStart.messageAction(fromConversation: AuthorMessage.isConversationPeer(fromConversationPeer, ownerId: ownerId))
+                == .backToConversation else { return nil }
         return { dismiss() }
     }
 

@@ -156,6 +156,53 @@ final class PhotoDetailOwnerAndCommentsTests: XCTestCase {
         XCTAssertEqual(draft.quote(ownerId: "you").title, "千本鳥居の朝")
     }
 
+    /// 🔴 写真の札を付けて欄から送れたら、打ちかけの文を忘れる（打った文の1通。`attached` を立てない）。
+    /// 前は `begin(photo:)` が `attached` を立て、送れたあとも文が下書きとして欄に戻っていた（2026-12-11 確かめ役）
+    func testSentPhotoDraftForgetsTypingDraft() {
+        let draft = DMPhotoDraft(photoId: "p1", photoTitle: "千本鳥居の朝", location: nil, imageURL: nil)
+        var log = DMThreadLog()
+        XCTAssertTrue(log.begin(text: "何時ごろですか？", clientId: "k1", photo: draft.quote(ownerId: "you")))
+        XCTAssertTrue(DMSendRules.forgetsTypingDraft(log.outgoing.first), "写真の札つきで送れたのに文を忘れない")
+        // 「＋」から送った1通は欄の文ではない（忘れない）
+        XCTAssertTrue(log.begin(text: "", clientId: "k2", attached: true, photo: draft.quote(ownerId: "you")))
+        XCTAssertFalse(DMSendRules.forgetsTypingDraft(log.outgoing.last))
+    }
+
+    /// 写真の札があれば文が空でも送れる。送れない会話・圏外・送っている最中は送れない
+    func testSendEnabledWithPhotoAndEmptyText() {
+        func enabled(canSend: Bool = true, offline: Bool = false, sending: Bool = false, draft: String = "",
+                     photo: Bool = false) -> Bool {
+            DMSendRules.sendEnabled(canSend: canSend, offline: offline, sending: sending, draft: draft, hasPhoto: photo)
+        }
+        XCTAssertTrue(enabled(photo: true), "写真の札があるのに文が空だと送れない")
+        XCTAssertFalse(enabled(), "文も写真も無いのに送れる")
+        XCTAssertFalse(enabled(draft: "  \n"), "空白だけで送れる")
+        XCTAssertTrue(enabled(draft: "こんにちは"))
+        XCTAssertFalse(enabled(canSend: false, photo: true))
+        XCTAssertFalse(enabled(offline: true, photo: true))
+        XCTAssertFalse(enabled(sending: true, photo: true))
+    }
+
+    /// 写真が見られなくなった 404（`photoNotFound`）は、会話ごと見られない扱いにしない
+    func testPhotoNotFoundDoesNotCloseTheConversation() {
+        typealias R = DMSendRules
+        XCTAssertEqual(R.refusal(status: 404, code: "photoNotFound", draftPhoto: true, attached: false), .photoDraft)
+        XCTAssertEqual(R.refusal(status: 404, code: "photoNotFound", draftPhoto: false, attached: true), .attached)
+        XCTAssertEqual(R.refusal(status: 404, code: "notFound", draftPhoto: true, attached: false), .unavailable)
+        XCTAssertEqual(R.refusal(status: 404, code: nil, draftPhoto: false, attached: false), .unavailable)
+        XCTAssertEqual(R.refusal(status: 400, code: "requestPhoto", draftPhoto: true, attached: false), .photoDraft)
+        XCTAssertEqual(R.refusal(status: 400, code: "requestUrl", draftPhoto: false, attached: false), .toField)
+        XCTAssertEqual(R.refusal(status: 500, code: nil, draftPhoto: true, attached: false), .retry)
+    }
+
+    /// 会話の相手かどうかは大文字小文字を区別しない
+    func testConversationPeerIgnoresCase() {
+        XCTAssertTrue(AuthorMessage.isConversationPeer("ABC-1", ownerId: "abc-1"))
+        XCTAssertFalse(AuthorMessage.isConversationPeer("abc-2", ownerId: "abc-1"))
+        XCTAssertFalse(AuthorMessage.isConversationPeer(nil, ownerId: "abc-1"))
+        XCTAssertFalse(AuthorMessage.isConversationPeer("", ownerId: ""))
+    }
+
     /// 届いたら札を下ろす
     func testCardClearsWhenSent() {
         var slot = DMPhotoDraftSlot()

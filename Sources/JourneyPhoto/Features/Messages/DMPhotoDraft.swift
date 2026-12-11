@@ -105,6 +105,44 @@ enum DMPhotoDraftRules {
     }
 }
 
+/// 会話の欄から送る1通の判断（2026-12-11 確かめ役: 画面の外に出して値で見張る）
+enum DMSendRules {
+
+    /// 送れるか。写真の札があれば、文が空でも送れる
+    static func sendEnabled(canSend: Bool, offline: Bool, sending: Bool, draft: String, hasPhoto: Bool) -> Bool {
+        canSend && !offline && !sending && (!draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || hasPhoto)
+    }
+
+    /// 送れたあと、打ちかけの文を忘れるか。**打った文の1通だけ**（「＋」から送った1通は欄の文ではない）。
+    /// 写真の札を付けて欄から送った1通も打った文（`attached` は立てない）
+    static func forgetsTypingDraft(_ item: DMOutgoing?) -> Bool {
+        item?.attached != true
+    }
+
+    /// 断られたあとの扱い
+    enum Refusal: Equatable {
+        /// 会話ごと見られない（消した・ブロックの関係）
+        case unavailable
+        /// 写真の頁から持ってきた写真の1通: 札を下ろし、打った文は欄に戻す
+        case photoDraft
+        /// 「＋」から送った1通: 外して欄の上に訳
+        case attached
+        /// 打った文を欄に戻す（URL・上限など）
+        case toField
+        /// 吹き出しに残して「もう一度送る」
+        case retry
+    }
+
+    /// **写真が見られなくなった 404（`photoNotFound`）は、会話ごと見られない扱いにしない**（2026-12-11 確かめ役）
+    static func refusal(status: Int, code: String?, draftPhoto: Bool, attached: Bool) -> Refusal {
+        if status == 404 && code != "photoNotFound" { return .unavailable }
+        guard DMText.returnsToField(code: code) else { return .retry }
+        if draftPhoto { return .photoDraft }
+        if attached { return .attached }
+        return .toField
+    }
+}
+
 /// 持ってきた写真の札の状態（届いた・外した・断られた・欄に題を入れた・焦点を移した）。
 /// **送る1通の鍵と写真は会話の控え（`DMThreadLog`・`log.begin(photo:)`）が持つ**——押し直しも同じ鍵・同じ写真で送る
 /// （`retryItem`）。ここで写しを持たない（2026-12-11 確かめ役）。画面を持たないので Linux の試験で見張る

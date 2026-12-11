@@ -103,8 +103,11 @@ final class DirectMessageWiringTests: XCTestCase {
     func testSendButtonIsDisabledWhileSending() async throws {
         let view = try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMConversationView.swift")
         let enabled = slice(view, from: "private var sendEnabled: Bool {", to: "\n    }\n")
-        XCTAssertTrue(enabled.contains("!log.isSending"), "送っている最中に送信を押せる（2通が同時に走る）")
-        XCTAssertTrue(enabled.contains("!connectivity.isOffline"), "圏外で送信を押せる")
+        // 2026-12-11（札 #875 の 2）: 判断は `DMSendRules.sendEnabled` に出し、値で見張る（`PhotoDetailOwnerAndCommentsTests`）
+        XCTAssertTrue(enabled.contains("sending: log.isSending"), "送っている最中に送信を押せる（2通が同時に走る）")
+        XCTAssertTrue(enabled.contains("offline: connectivity.isOffline"), "圏外で送信を押せる")
+        XCTAssertFalse(DMSendRules.sendEnabled(canSend: true, offline: false, sending: true, draft: "a", hasPhoto: false))
+        XCTAssertFalse(DMSendRules.sendEnabled(canSend: true, offline: true, sending: false, draft: "a", hasPhoto: false))
         // 送るの丸は共通の入力欄（`DMComposer`・2026-11-20 札 #582）
         XCTAssertTrue(view.contains("sendEnabled: sendEnabled"))
         XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMParts.swift").contains(".disabled(!sendEnabled)"))
