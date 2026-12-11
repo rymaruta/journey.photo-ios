@@ -107,6 +107,8 @@ struct TripAIEntrySection: View {
 struct TripAIAskSheet: View {
     @State var ask: TripAIAsk
     let placeChoices: [TripAIPlaceChoice]
+    /// 行き先の候補をまだ作っている（行き先の列の終わりに読み込み中の印を出す・札 #840）
+    var placeChoicesLoading = false
     let start: (TripAIAsk) -> Void
     let index: [OfficialSpot]
     /// 行きたい場所（おまかせの行き先を決める2番目の手がかり）
@@ -226,6 +228,15 @@ struct TripAIAskSheet: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("tripAI.choice")
+                }
+                // 行き先の候補を作っている間（台帳を全部読むのでメインの外で作る）。「おまかせ」だけで終わりに見せない
+                if s == .place, placeChoicesLoading {
+                    ProgressView()
+                        .controlSize(.small)
+                        .tint(WebTheme.text3)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .accessibilityLabel(L("行き先の候補を読み込み中", "Loading places"))
+                        .accessibilityIdentifier("tripAI.choicesLoading")
                 }
             }
         }

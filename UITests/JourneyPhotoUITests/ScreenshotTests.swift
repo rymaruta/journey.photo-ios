@@ -6628,7 +6628,8 @@ final class ScreenshotTests: JPUITestCase {
 
     /// **本棚が出た直後の主の糸の塞がりを、作りごとに分けて測る**（2026-12-09・Mac run 2239。合否は付けない・値をログに出す）。
     /// ふつう、描き置き（`drawingGroup`）を外した形、背の絵を読まない形で、同じ見本（`many`）を開き、2秒の塞がり（stall）と
-    /// 一冊を作る ms（books）を比べる
+    /// 一冊を作る ms（books）を比べる。
+    /// 2026-12-10（札 #857）: 木目の絵を作った ms と、メインで作ったか（wood）、2秒のあいだの塞がりと背の絵が届いた時刻（trail）も出す
     func testPhotobookShelfStallBreakdown() {
         for mode in ["normal", "nogroup", "noart"] {
             var args = ["-JPPreviewTripShelf", "many", "-JPPreviewPullProbe", "YES"]
@@ -6641,7 +6642,8 @@ final class ScreenshotTests: JPUITestCase {
             func field(_ key: String) -> String {
                 line.split(separator: ";").first { $0.hasPrefix("\(key)=") }.map { String($0.dropFirst(key.count + 1)) } ?? "?"
             }
-            print("measured shelfStallBreakdown mode=\(mode) stall=\(field("stall"))ms books=\(field("books"))ms alive=\(field("alive"))")
+            print("measured shelfStallBreakdown mode=\(mode) stall=\(field("stall"))ms books=\(field("books"))ms alive=\(field("alive"))"
+                  + " wood=\(field("wood")) trail=\(field("trail"))")
             app.terminate()
         }
     }
