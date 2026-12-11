@@ -141,7 +141,7 @@ struct MyPageView: View {
         // **ログイン中は上のバーを出さない**（板 05c・05d）。カバーが画面の上端から
         // 敷かれ、設定は右上のガラスの丸（`settingsButton`）。未ログインでは
         // ログイン画面なので、これまでどおりバーに設定だけ置く
-        .toolbar(auth.userId == nil ? .automatic : .hidden, for: .navigationBar)
+        .toolbar(auth.userId == nil || PreviewSession.pinProbeShowBar ? .automatic : .hidden, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 if auth.userId == nil {
@@ -520,7 +520,9 @@ struct MyPageView: View {
                 ScrolledUnderClock.covered(contentMinY: proxy.frame(in: .scrollView).minY)
             } action: { scrolledUnderClock = $0 }
         }
-        .refreshable { await reloadAll() }
+        .modifier(MyPageRefresh(enabled: !PreviewSession.pinProbeNoRefresh) { await reloadAll() })
+        // 系統の上の端の効果（iOS 26）を出さない。カバーの無いとき、留まった札の上半分に重なって押せなかった（`hidesSystemTopScrollEdge`）
+        .hidesSystemTopScrollEdge()
         // 深く送ってから札を替えたら、新しい札は頭から（札の行を上端へ）。まだ送っていなければそのまま
         .onChange(of: tab) { _, _ in
             guard ProfileTabScroll.scrollsToRow(rowMinY: tabRow.minY, visibleTop: visibleTop) else { return }
@@ -2099,5 +2101,19 @@ struct WishVisitedLine: View {
         .foregroundStyle(WebTheme.text2)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("mypage.wishVisited")
+    }
+}
+
+/// 引き下げの更新。UI テストの事実取り（`PreviewSession.pinProbeNoRefresh`・札 #878）のときだけ付けない
+private struct MyPageRefresh: ViewModifier {
+    let enabled: Bool
+    let action: @Sendable () async -> Void
+
+    func body(content: Content) -> some View {
+        if enabled {
+            content.refreshable { await action() }
+        } else {
+            content
+        }
     }
 }

@@ -54,3 +54,20 @@ enum ScrolledUnderClock {
         contentMinY < -threshold
     }
 }
+
+extension View {
+    /// 上の端の、系統の送りの端の効果（iOS 26 のぼかしの帯）を出さない。時計の裏はこの画面が `TopBarScrim` で塗る。
+    ///
+    /// 2026-12-11 判断（札 #875・Mac run 2387、2399、2400 の数）: マイページで上のバーを隠し、カバーが無いとき、
+    /// 縦の送りの中に名前の無い入れ物が2つ、画面の上端から高さ 102（時計の帯 62 の下 40 まで）で残り、
+    /// 下へ送って上に留めた区分の札（y 62〜118）の上半分に重なって、札が押せないと判定された（`isHittable` が偽。
+    /// main でも同じ）。帯はこの画面では要らない（時計の裏は `TopBarScrim` が黒で塗る）ので、出さない
+    @ViewBuilder
+    func hidesSystemTopScrollEdge() -> some View {
+        if #available(iOS 26.0, macOS 26.0, *) {
+            self.scrollEdgeEffectHidden(true, for: .top)
+        } else {
+            self
+        }
+    }
+}

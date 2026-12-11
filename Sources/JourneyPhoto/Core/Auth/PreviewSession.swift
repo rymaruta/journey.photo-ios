@@ -231,6 +231,25 @@ enum PreviewSession {
     /// UI テストの事実取りだけ: マイページの札の行・中身の横の払いを、どの指の操作が受けたか（UIKit のパンの始まり・終わりと
     /// 移動量・速さ、留まった札の払い、横に送る札の行の送りの位置、選んだ札の替わり）を見えない要素 `mypage.tabs.probe` に出す
     /// （`-JPPreviewTabSwipeProbe YES`・Debug のみ・2026-11-13 #187 Mac run 1227・`ProfileTabSwipeLog`）。Release では必ず false
+    /// UI テストの事実取りだけ（札 #878）: マイページの引き下げの更新（`.refreshable`）を付けない（`-JPPreviewPinNoRefresh YES`）。
+    /// 留まった区分の札に重なる見えない入れ物が、どの部品のものかを分ける。Release では必ず false
+    static var pinProbeNoRefresh: Bool {
+        #if DEBUG
+        return UserDefaults.standard.bool(forKey: "JPPreviewPinNoRefresh")
+        #else
+        return false
+        #endif
+    }
+
+    /// UI テストの事実取りだけ（札 #878）: マイページの上のバーを隠さない（`-JPPreviewPinShowBar YES`）。Release では必ず false
+    static var pinProbeShowBar: Bool {
+        #if DEBUG
+        return UserDefaults.standard.bool(forKey: "JPPreviewPinShowBar")
+        #else
+        return false
+        #endif
+    }
+
     static var tabSwipeProbe: Bool {
         #if DEBUG
         return UserDefaults.standard.bool(forKey: "JPPreviewTabSwipeProbe")

@@ -9977,6 +9977,116 @@ final class ScreenshotTests: JPUITestCase {
         }
     }
 
+    /// 名前 `identifier` の要素の写し（全部）と、1つ目の中心の点に重なっている要素（名前のあるもの・押せるもの）の frame を
+    /// `COVER` の行に出す（UI テストの事実取り・2026-12-11 札 #875）。`isHittable` が偽になった理由を値で見る
+    private func recordCovering(_ app: XCUIApplication, _ identifier: String, tag: String) {
+        let matches = app.descendants(matching: .any).matching(identifier: identifier).allElementsBoundByIndex
+        var lines = ["COVER \(tag) window=\(app.windows.firstMatch.frame) \(identifier) count=\(matches.count)"]
+        for (i, e) in matches.enumerated() {
+            lines.append("COVER \(tag) \(identifier)[\(i)] frame=\(e.frame) hittable=\(e.isHittable)")
+        }
+        if let first = matches.first {
+            let point = CGPoint(x: first.frame.midX, y: first.frame.midY)
+            let all = app.descendants(matching: .any).allElementsBoundByIndex.prefix(1500)
+            for e in all where e.frame.contains(point) && !e.frame.isEmpty {
+                let id = e.identifier
+                let kind = e.elementType
+                guard !id.isEmpty || kind == .button || kind == .other || kind == .scrollView else { continue }
+                lines.append("COVER \(tag) over id=\(id.isEmpty ? "-" : id) type=\(kind.rawValue) frame=\(e.frame) label=\(e.label.prefix(30))")
+            }
+        }
+        // 木の中の位置: 画面の木（`debugDescription`）で、札の中心を含み札より上に重なる「その他」の行を探し、
+        // その行と親の行（字下げの浅い行）を、型・識別子・frame のまま出す（添付は成果物に残らないので、ログに出す）
+        let tree = app.debugDescription.components(separatedBy: "\n")
+        let center = matches.first.map { CGPoint(x: $0.frame.midX, y: $0.frame.midY) }
+        func frameIn(_ line: String) -> CGRect? {
+            guard let open = line.range(of: "{{"), let close = line.range(of: "}}", range: open.upperBound..<line.endIndex) else { return nil }
+            let nums = line[open.lowerBound..<close.upperBound].components(separatedBy: CharacterSet(charactersIn: "{}, "))
+                .compactMap { Double($0) }
+            return nums.count == 4 ? CGRect(x: nums[0], y: nums[1], width: nums[2], height: nums[3]) : nil
+        }
+        func indent(_ line: String) -> Int { line.prefix { $0 == " " }.count }
+        var shown = 0
+        for (i, line) in tree.enumerated() where shown < 6 {
+            guard let center, let f = frameIn(line), f.contains(center), f.height < 200, f.width >= 400,
+                  !line.contains("profile.tab"), !line.contains("mypage.tabs.pinned") else { continue }
+            shown += 1
+            lines.append("COVER \(tag) tree[\(i)] \(line.trimmingCharacters(in: .whitespaces).prefix(200))")
+            // 子の行（字下げの深い行・6行まで）も出す（何の部品かの手がかり）
+            for k in (i + 1)..<min(i + 7, tree.count) where indent(tree[k]) > indent(line) {
+                lines.append("COVER \(tag)   child \(tree[k].trimmingCharacters(in: .whitespaces).prefix(200))")
+            }
+            var depth = indent(line)
+            var j = i - 1
+            var parents = 0
+            while j >= 0, parents < 12 {
+                if indent(tree[j]) < depth {
+                    depth = indent(tree[j])
+                    parents += 1
+                    lines.append("COVER \(tag)   parent\(parents) \(tree[j].trimmingCharacters(in: .whitespaces).prefix(200))")
+                }
+                j -= 1
+            }
+        }
+        let text = lines.joined(separator: "\n")
+        print(text)
+        let attachment = XCTAttachment(string: text + "\n\n" + app.debugDescription)
+        attachment.name = "重なり（\(tag)）"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        shoot(app, "重なり（\(tag)）")
+    }
+
+    /// **札 #878 の切り分け（事実取り・落とさない）**: カバーの無いマイページで下へ送り、留まった区分の札に重なる要素を
+    /// 部品を1つずつ外して数える（そのまま・引き下げの更新なし `-JPPreviewPinNoRefresh`・上のバーを隠さない `-JPPreviewPinShowBar`）。
+    /// それぞれ、留まった「旅の記録」の札の**上半分（y 70）を実際に押して**切り替わるかも見る（利用者の指で押せるか）。
+    /// 人のページ（ホームの写真 → 作者）も同じく送って数える。結果は `COVER` と `REALTAP` の行
+    func testProbeMyPagePinCover() {
+        for (flags, name) in [([String](), "そのまま"), (["-JPPreviewPinNoRefresh", "YES"], "更新なし"),
+                              (["-JPPreviewPinShowBar", "YES"], "バーあり")] {
+            let app = launchProfileLooks(["-JPPreviewNoCover", "YES"] + flags)
+            defer { app.terminate() }
+            let tabBar = app.tabBars.firstMatch
+            guard tabBar.waitForExistence(timeout: 20), tabBar.buttons.count > 4 else { print("REALTAP \(name) タブが出ない"); continue }
+            tabBar.buttons.element(boundBy: 4).tap()
+            guard app.buttons["mypage.photo"].firstMatch.waitForExistence(timeout: 20) else { print("REALTAP \(name) 格子が出ない"); continue }
+            Thread.sleep(forTimeInterval: 3)
+            for _ in 0..<3 { app.swipeUp(); Thread.sleep(forTimeInterval: 1) }
+            let posts = app.buttons["profile.tab.posts"].firstMatch
+            print("REALTAP \(name) posts frame=\(posts.frame) hittable=\(posts.exists && posts.isHittable)")
+            recordCovering(app, "profile.tab.posts", tag: "probe \(name)")
+            let trips = app.buttons["profile.tab.trips"].firstMatch
+            guard trips.exists else { print("REALTAP \(name) 旅の記録の札が無い"); continue }
+            // 札の上半分（入れ物が重なる y 62〜102 の中）を、座標で実際に押す
+            let point = app.coordinate(withNormalizedOffset: .zero)
+                .withOffset(CGVector(dx: trips.frame.midX, dy: trips.frame.minY + 8))
+            point.tap()
+            Thread.sleep(forTimeInterval: 1.5)
+            let selected = app.buttons.matching(identifier: "profile.tab.trips")
+                .matching(NSPredicate(format: "selected == true")).firstMatch.exists
+            print("REALTAP \(name) tapY=\(trips.frame.minY + 8) tripsSelected=\(selected)")
+        }
+        // 人のページ（他人の頁が開けたときだけ数える）
+        let app = launchProfileLooks()
+        defer { app.terminate() }
+        let firstPhoto = app.buttons["feed.photo"].firstMatch
+        guard firstPhoto.waitForExistence(timeout: 20) else { return print("REALTAP 人のページ 写真が出ない") }
+        if firstPhoto.isHittable { firstPhoto.tap() } else { return print("REALTAP 人のページ 写真が押せない") }
+        let author = app.buttons["photo.author"].firstMatch
+        var pushes = 0
+        while author.waitForExistence(timeout: 5), !author.isHittable, pushes < 3 { app.swipeUp(); Thread.sleep(forTimeInterval: 1); pushes += 1 }
+        guard author.exists, author.isHittable else { return print("REALTAP 人のページ 作者が押せない") }
+        author.tap()
+        guard app.buttons["userProfile.more"].firstMatch.waitForExistence(timeout: 10) else {
+            return print("REALTAP 人のページ 他人の頁が開けない（自分の頁だった）")
+        }
+        Thread.sleep(forTimeInterval: 3)
+        for _ in 0..<3 { app.swipeUp(); Thread.sleep(forTimeInterval: 1) }
+        let posts = app.buttons["profile.tab.posts"].firstMatch
+        print("REALTAP 人のページ posts frame=\(posts.frame) hittable=\(posts.exists && posts.isHittable)")
+        recordCovering(app, "profile.tab.posts", tag: "probe 人のページ")
+    }
+
     private func checkPinnedTabs(_ extra: [String], _ suffix: String) {
         let app = launchProfileLooks(extra)
         defer { app.terminate() }
@@ -10007,6 +10117,7 @@ final class ScreenshotTests: JPUITestCase {
         XCTAssertFalse(edit.exists && edit.isHittable, "\(suffix): 送っても見出しが見えている（深く送れていない）")
         // 留まった札: 重ねた札が出ていて、押せて、時計の帯のすぐ下（画面の上 15% の中）に居る。送る前より上
         XCTAssertTrue(pinnedRow.exists, "\(suffix): 下へ送っても区分の札が上に留まらない")
+        if !(posts.exists && posts.isHittable) { recordCovering(app, "profile.tab.posts", tag: "pinTabs \(suffix)") }
         XCTAssertTrue(posts.exists && posts.isHittable, "\(suffix): 下へ送ると区分の札が押せない")
         XCTAssertLessThan(posts.frame.minY, height * 0.15, "\(suffix): 区分の札が上に留まっていない（minY \(posts.frame.minY)）")
         XCTAssertGreaterThan(posts.frame.minY, 20, "\(suffix): 区分の札が時計の帯の裏に入った（minY \(posts.frame.minY)）")
