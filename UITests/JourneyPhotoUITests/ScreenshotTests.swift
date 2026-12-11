@@ -4468,6 +4468,25 @@ final class ScreenshotTests: JPUITestCase {
                 shoot(app, "10q-観光スポットを探す（ホームの札から1回）")
             }
         }
+        // 行きたい場所を5か所持つ見本の利用者（`-JPPreviewWishlist`）: 「旅行プランを作る」を1回押すと、5か所を選んだ日付の段
+        do {
+            let app = launchTrunk(["-JPTripPlanFixture", "YES", "-JPTripPlanFixtureNone", "YES", "-JPPreviewWishlist", "YES"])
+            defer { app.terminate() }
+            let entry = app.buttons.matching(identifier: "home.planEntry")
+                .matching(NSPredicate(format: "label CONTAINS %@", "旅行プランを作る")).firstMatch
+            guard entry.waitForExistence(timeout: 30) else {
+                return unreached(app, "先頭の旅行プランの札（行きたい場所あり）", probes: ["home.planEntry", "home.planEntry.loading"])
+            }
+            Thread.sleep(forTimeInterval: 2)
+            shoot(app, "10p2-ホーム（先頭の旅行プランの札・行きたい場所あり）")
+            XCTAssertTrue(entry.label.contains("行きたい場所 5か所"), "札の数が見本の5か所でない: \(entry.label)")
+            guard entry.isHittable else { return XCTFail("旅行プランの札が押せない") }
+            entry.tap()
+            let undated = app.buttons["tripCreate.undated"].firstMatch
+            XCTAssertTrue(undated.waitForExistence(timeout: 20), "1回押しても日付の段が開かない（行き先を選ぶ段で止まった）")
+            Thread.sleep(forTimeInterval: 1)
+            shoot(app, "10q2-旅行プランを作る（ホームの札から1回・日付の段）")
+        }
         do {
             let app = launchTrunk(["-JPTripPlanFixture", "YES"])
             defer { app.terminate() }
@@ -10042,6 +10061,33 @@ final class ScreenshotTests: JPUITestCase {
         }
     }
 
+    /// 名前 `identifier` の要素の写し（全部）と、1つ目の中心の点に重なっている要素（名前のあるもの・押せるもの）の frame を
+    /// `COVER` の行に出す（UI テストの事実取り・2026-12-11 札 #875）。`isHittable` が偽になった理由を値で見る
+    private func recordCovering(_ app: XCUIApplication, _ identifier: String, tag: String) {
+        let matches = app.descendants(matching: .any).matching(identifier: identifier).allElementsBoundByIndex
+        var lines = ["COVER \(tag) window=\(app.windows.firstMatch.frame) \(identifier) count=\(matches.count)"]
+        for (i, e) in matches.enumerated() {
+            lines.append("COVER \(tag) \(identifier)[\(i)] frame=\(e.frame) hittable=\(e.isHittable)")
+        }
+        if let first = matches.first {
+            let point = CGPoint(x: first.frame.midX, y: first.frame.midY)
+            let all = app.descendants(matching: .any).allElementsBoundByIndex.prefix(1500)
+            for e in all where e.frame.contains(point) && !e.frame.isEmpty {
+                let id = e.identifier
+                let kind = e.elementType
+                guard !id.isEmpty || kind == .button || kind == .other || kind == .scrollView else { continue }
+                lines.append("COVER \(tag) over id=\(id.isEmpty ? "-" : id) type=\(kind.rawValue) frame=\(e.frame) label=\(e.label.prefix(30))")
+            }
+        }
+        let text = lines.joined(separator: "\n")
+        print(text)
+        let attachment = XCTAttachment(string: text + "\n\n" + app.debugDescription)
+        attachment.name = "重なり（\(tag)）"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        shoot(app, "重なり（\(tag)）")
+    }
+
     private func checkPinnedTabs(_ extra: [String], _ suffix: String) {
         let app = launchProfileLooks(extra)
         defer { app.terminate() }
@@ -10072,6 +10118,9 @@ final class ScreenshotTests: JPUITestCase {
         XCTAssertFalse(edit.exists && edit.isHittable, "\(suffix): 送っても見出しが見えている（深く送れていない）")
         // 留まった札: 重ねた札が出ていて、押せて、時計の帯のすぐ下（画面の上 15% の中）に居る。送る前より上
         XCTAssertTrue(pinnedRow.exists, "\(suffix): 下へ送っても区分の札が上に留まらない")
+        // 2026-12-11（札 #875・Mac run 2370 と 2380 の「カバーなし」で押せない）: 押せないときは、札の全部の写しと、
+        // 札の中心に重なっている要素の frame を数で残す（推定で直さない）
+        if !(posts.exists && posts.isHittable) { recordCovering(app, "profile.tab.posts", tag: "pinTabs \(suffix)") }
         XCTAssertTrue(posts.exists && posts.isHittable, "\(suffix): 下へ送ると区分の札が押せない")
         XCTAssertLessThan(posts.frame.minY, height * 0.15, "\(suffix): 区分の札が上に留まっていない（minY \(posts.frame.minY)）")
         XCTAssertGreaterThan(posts.frame.minY, 20, "\(suffix): 区分の札が時計の帯の裏に入った（minY \(posts.frame.minY)）")

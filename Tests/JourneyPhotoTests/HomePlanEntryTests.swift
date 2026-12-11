@@ -125,3 +125,11 @@ final class HomePlanEntryTests: XCTestCase {
         XCTAssertEqual(TripPlanEdit.reorderTitle(reordering: true), L("完了", "Done"))
     }
 }
+
+/// 行きたい場所の見本（UI テストだけ）は、印が無ければ空（ふだんの利用者の行きたい場所に混ざらない）
+final class WishlistPreviewSampleTests: XCTestCase {
+    func testSampleIsEmptyWithoutTheFlag() {
+        UserDefaults.standard.removeObject(forKey: "JPPreviewWishlist")
+        XCTAssertEqual(PreviewSession.wishlistSample, [])
+    }
+}
