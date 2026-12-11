@@ -304,6 +304,10 @@ struct TripPlanDetailView: View {
                 }
             }
         }
+        // 動かせる項目が1つ以下になったら「並べ替え」を終える（外した・別の端末で減った）
+        .onChange(of: TripPlanEdit.canReorder(days)) { _, _ in
+            reordering = TripPlanEdit.keepsReordering(reordering, days: days)
+        }
         // ひとこと（項目に添えるメモ・200字まで）。**変えたら日程と一緒に保存する**
         // （保存ボタンと「保存せずに戻る？」の確認は、ほかの変更と同じ扱い）
         .alert(L("ひとこと", "Note"),

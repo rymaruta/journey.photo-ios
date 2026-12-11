@@ -21,9 +21,8 @@ struct TripToolTag: View {
 
     @Environment(\.dynamicTypeSize) private var typeSize
 
-    /// 札どうしの間と、右の端を黒へ溶かす幅
+    /// 札どうしの間
     nonisolated static let spacing: CGFloat = 10
-    nonisolated static let edgeFade: CGFloat = 18
     nonisolated static let height: CGFloat = 44
     /// 名前の左（穴と斜めの角の分）と右
     nonisolated static let leadingInset: CGFloat = 24

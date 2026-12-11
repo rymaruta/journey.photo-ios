@@ -19,11 +19,13 @@ struct WishlistTripCreateCover: View {
     @EnvironmentObject private var hidden: ModerationStore
     /// 選んでおく場所。読み終えるまで nil（その間は骨組み）
     @State private var initial: [TripDraft.Place]?
+    /// 上限より多いときの1行（`WishlistTripStart.overflowNotice`）
+    @State private var notice: String?
 
     var body: some View {
         if let initial {
             // 場所が1つも引けなかった（索引も写真も読めない）ときは、作る流れの①（行き先を選ぶ）から始まる
-            TripCreateView(plans: plans, initial: initial, startAtDates: true, onSaved: onSaved)
+            TripCreateView(plans: plans, initial: initial, startAtDates: true, notice: notice, onSaved: onSaved)
         } else {
             NavigationStack {
                 JPLoadingState(kind: .rows)
@@ -47,6 +49,8 @@ struct WishlistTripCreateCover: View {
         let photos = (try? await environment.gallery.fetchPhotos()) ?? []
         guard !Task.isCancelled else { return }
         let places = DerivedSpot.allMergedBySlug(in: hidden.snapshot.visible(photos))
+        notice = WishlistTripStart.overflowNotice(
+            total: WishlistTripStart.count(wishlistKeys: wishlist.spotIds, places: places, index: index))
         initial = WishlistTripStart.places(wishlistKeys: wishlist.spotIds, places: places, index: index)
     }
 }

@@ -117,10 +117,15 @@ struct SiteMenuHeaderButton: View {
     @EnvironmentObject private var environment: AppEnvironment
     @ObservedObject private var trunkAvailability = TrunkAvailability.shared
     @ObservedObject private var trunkEntry = TrunkEntryStore.shared
+    /// メニューが見たことにした合図（`TabRouter.menuSeenRevision`）。そのたびに見たラベルを読み直す
+    @ObservedObject private var router = TabRouter.shared
+    private let menuSeen = SiteMenuDotMemory()
 
     var body: some View {
+        let _ = router.menuSeenRevision   // メニューで見たら点を読み直す
         let dot = SiteMenuDot.shows(signedIn: auth.userId != nil, trunkAvailable: trunkAvailability.isAvailable,
-                                    summary: trunkEntry.summary)
+                                    pocket: trunkEntry.state?.pocket.map(\.id) ?? [],
+                                    seen: menuSeen.seen(for: auth.userId))
         Button {
             TabRouter.shared.openMenu()
         } label: {

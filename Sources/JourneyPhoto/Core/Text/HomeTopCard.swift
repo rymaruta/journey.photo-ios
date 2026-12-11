@@ -357,6 +357,8 @@ enum HomeTopCard {
         case create(wishCount: Int)
         /// 行きたい場所が無い: 「次の旅を決めよう」。押すと観光スポットを払う画面
         case explore
+        /// 日付の無いプラン・過ぎた旅だけがある: 1つならそのプラン（`plan`）、いくつかなら一覧を開く
+        case existing(plan: TripPlan?, count: Int)
     }
 
     /// 旅行プランの読み込み（札を出すかを決める）
@@ -375,8 +377,11 @@ enum HomeTopCard {
     /// - 読めなかった → 出さない（ホームは壊さない。今と同じ）。読んでいる間は骨組み
     /// - 旅の最中 → 今の「旅の途中」の札（いま一番要る日程なので、出発の近いほかのプランより前）
     /// - 日付のあるプランの出発前 → 今の出発前の札（7日より先でも出す。「出発まで10日」）
-    /// - それ以外 → 行きたい場所があれば「旅行プランを作る」、無ければ「観光スポットを探す」
-    static func planCard(today: Date?, plans: [TripPlan], load: PlanLoad, wishCount: Int) -> Choice? {
+    /// - 日付の無いプラン・過ぎた旅だけがある → そのプラン（1つのとき）か一覧を開く札（2026-12-11 確かめ役の指摘:
+    ///   プランを持つ人に「作る」を出すと、同じ旅を2つ作らせる）
+    /// - プランが無い → 行きたい場所があれば「旅行プランを作る」、無ければ「観光スポットを探す」
+    /// `wishCount` は選べる行きたい場所の数（`WishlistTripStart.count`）。まだ数えていなければ nil（骨組み）
+    static func planCard(today: Date?, plans: [TripPlan], load: PlanLoad, wishCount: Int?) -> Choice? {
         switch load {
         case .failed:
             return nil
@@ -386,6 +391,10 @@ enum HomeTopCard {
             if let today, let dated = onTrip(today: today, plans: plans) ?? departure(today: today, plans: plans, window: nil) {
                 return dated
             }
+            if !plans.isEmpty {
+                return .planEntry(.existing(plan: plans.count == 1 ? plans[0] : nil, count: plans.count))
+            }
+            guard let wishCount else { return .planEntry(.loading) }
             return .planEntry(wishCount > 0 ? .create(wishCount: wishCount) : .explore)
         }
     }
@@ -393,9 +402,21 @@ enum HomeTopCard {
     /// ホームの札の並び: 先頭に旅行プランの札（あれば）、後ろに今までの最大3枚（`arrange`）。
     /// 旅行プランの札は3枚の数に入れない（入れると、今週のお題や旅の一冊が押し出される日が増える）。
     /// 先頭の札があるときは、3枚の側から出発前・旅の途中の札を抜く（同じプランを2枚出さない・旅の一冊の枠を空ける）
+    /// 先頭が「観光スポットを探す」（払う画面を開く）の日は、3枚の側から払う入口（`spotSwipe`）も抜く
+    /// （同じ画面へ行く札を2枚並べない・2026-12-11 確かめ役の指摘）
     static func lineup(_ all: [Choice], audience: Audience, plan: Choice?) -> [Choice] {
         guard let plan else { return arrange(all, audience: audience) }
-        return [plan] + arrange(all.filter { !planSlots.contains($0.slot) }, audience: audience)
+        var dropped = planSlots
+        if plan == .planEntry(.explore) { dropped.insert("spotSwipe") }
+        return [plan] + arrange(all.filter { !dropped.contains($0.slot) }, audience: audience)
+    }
+
+    /// 旅行プランの読み込み（先頭の札を出すか）。**この人のプランを札に入れ終えたら読めた**（`shownOwner`）。
+    /// 取れても、ホームが見えるまで差し替えを待つ間（`pendingPlans`）は骨組みのまま——空の一覧で「作る」を一瞬出さない。
+    /// 一度入れたら、読み直しの失敗では札を消さない。一度も読めずに失敗したら出さない
+    static func planLoad(me: String?, shownOwner: String?, failed: Bool) -> PlanLoad {
+        if let me, shownOwner == me { return .loaded }
+        return failed ? .failed : .loading
     }
 
     // MARK: - 1. 出発が近い

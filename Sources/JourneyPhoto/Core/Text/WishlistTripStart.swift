@@ -9,6 +9,19 @@ enum WishlistTripStart {
             .prefix(TripPicker.pickMax)
             .map { TripDraft.place(for: $0.item, index: index, places: places) }
     }
+
+    /// 選べる行きたい場所の数（`places` と同じ数え方・上限の前）。ホームの札の「行きたい場所 N か所」に出す
+    static func count(wishlistKeys: Set<String>, places: [DerivedSpot.Place], index: [OfficialSpot]) -> Int {
+        TripPlanText.choices(wishlistKeys: wishlistKeys, places: places, index: index).count
+    }
+
+    /// 上限より多いときに日付の段に出す1行（選んだ数と、ほかを選べる所）。上限までなら nil
+    static func overflowNotice(total: Int) -> String? {
+        guard total > TripPicker.pickMax else { return nil }
+        let n = TripPicker.pickMax
+        return L("\(n)か所を選びました。ほかは「行き先を選ぶ」で選べます",
+                 "\(Plural.count(n, "place")) picked. You can choose others in Choose places.")
+    }
 }
 
 /// マイページの行きたい場所のタブの言葉（2026-12-11 札 #875・12-02 の決定）

@@ -21,12 +21,30 @@ enum HomePlanEntryText {
     static var exploreLine: String { L("「行きたい」を押した場所から作れます", "Make one from places you mark as want to go") }
     static var exploreAction: String { L("観光スポットを探す", "Find spots") }
 
+    /// プランを持つ人（日付の無いプラン・過ぎた旅だけ）。1つならそのプランを開く
+    static func existingTitle(plan: TripPlan?, count: Int) -> String {
+        guard let plan else { return L("旅行プラン \(count)件", count == 1 ? "1 trip plan" : "\(count) trip plans") }
+        let title = plan.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        return title.isEmpty ? L("旅行プラン", "Trip plan") : title
+    }
+
+    static func existingLine(plan: TripPlan?) -> String {
+        guard let plan else { return L("作ったプランの一覧を開きます", "Opens the trips you made") }
+        return plan.startDate == nil ? L("日付はまだ決めていません", "No dates yet") : L("前の旅のプランです", "A plan from a past trip")
+    }
+
+    static func existingAction(plan: TripPlan?) -> String {
+        plan == nil ? L("一覧を開く", "Open the list") : L("開く", "Open")
+    }
+
     /// 札の中身（題・一行・ボタン）。読んでいる間は nil（骨組み）
     static func face(_ entry: HomeTopCard.PlanEntry) -> (title: String, line: String, action: String)? {
         switch entry {
         case .loading: return nil
         case .create(let n): return (createTitle(n), createLine, createAction)
         case .explore: return (exploreTitle, exploreLine, exploreAction)
+        case .existing(let plan, let count): return (existingTitle(plan: plan, count: count), existingLine(plan: plan),
+                                                     existingAction(plan: plan))
         }
     }
 

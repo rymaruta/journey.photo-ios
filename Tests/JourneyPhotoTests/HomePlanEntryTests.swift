@@ -28,10 +28,40 @@ final class HomePlanEntryTests: XCTestCase {
     func testNoPlanChoosesCreateOrExplore() {
         XCTAssertEqual(HomeTopCard.planCard(today: today, plans: [], load: .loaded, wishCount: 6), .planEntry(.create(wishCount: 6)))
         XCTAssertEqual(HomeTopCard.planCard(today: today, plans: [], load: .loaded, wishCount: 0), .planEntry(.explore))
-        // 日付の無いプラン・終わったプランだけなら、作る札
+        // 行きたい場所をまだ数えていなければ骨組み（0 と言い切らない）
+        XCTAssertEqual(HomeTopCard.planCard(today: today, plans: [], load: .loaded, wishCount: nil), .planEntry(.loading))
+    }
+
+    /// 🔴 日付の無いプラン・過ぎた旅だけの人には「作る」を出さない。1つならそのプラン、いくつかなら一覧を開く札
+    func testExistingPlansOpenInsteadOfCreate() {
+        let undated = plan("u", start: nil)
         let past = plan("old", start: "2026-10-01", end: "2026-10-03")
-        XCTAssertEqual(HomeTopCard.planCard(today: today, plans: [plan("u", start: nil), past], load: .loaded, wishCount: 2),
-                       .planEntry(.create(wishCount: 2)))
+        XCTAssertEqual(HomeTopCard.planCard(today: today, plans: [undated], load: .loaded, wishCount: 5),
+                       .planEntry(.existing(plan: undated, count: 1)))
+        XCTAssertEqual(HomeTopCard.planCard(today: today, plans: [past], load: .loaded, wishCount: 5),
+                       .planEntry(.existing(plan: past, count: 1)), "過ぎた旅だけの人に「作る」が出る")
+        XCTAssertEqual(HomeTopCard.planCard(today: today, plans: [undated, past], load: .loaded, wishCount: 0),
+                       .planEntry(.existing(plan: nil, count: 2)))
+        XCTAssertEqual(HomePlanEntryText.existingTitle(plan: undated, count: 1), "[u]")
+        XCTAssertEqual(HomePlanEntryText.existingLine(plan: undated), L("日付はまだ決めていません", "No dates yet"))
+        XCTAssertEqual(HomePlanEntryText.existingLine(plan: past), L("前の旅のプランです", "A plan from a past trip"))
+        XCTAssertEqual(HomePlanEntryText.existingAction(plan: nil), L("一覧を開く", "Open the list"))
+        XCTAssertEqual(HomePlanEntryText.existingTitle(plan: nil, count: 2), L("旅行プラン 2件", "2 trip plans"))
+    }
+
+    /// 🔴 読み込みの状態（`HomeTopCardView` の配線の元）: 札に入れ終えるまでは骨組み、一度も読めずに失敗したら出さない、
+    /// 一度入れたら読み直しの失敗では消さない
+    func testPlanLoadFollowsWhatIsShown() {
+        XCTAssertEqual(HomeTopCard.planLoad(me: "me", shownOwner: nil, failed: false), .loading,
+                       "取れても札に入れる前に「作る」を出している")
+        XCTAssertEqual(HomeTopCard.planLoad(me: "me", shownOwner: "me", failed: false), .loaded)
+        XCTAssertEqual(HomeTopCard.planLoad(me: "me", shownOwner: "me", failed: true), .loaded, "読み直しの失敗で札が消える")
+        XCTAssertEqual(HomeTopCard.planLoad(me: "me", shownOwner: nil, failed: true), .failed)
+        XCTAssertEqual(HomeTopCard.planLoad(me: "me", shownOwner: "other", failed: false), .loading, "前の人のプランで札を出す")
+        XCTAssertEqual(HomeTopCard.planLoad(me: nil, shownOwner: nil, failed: false), .loading)
+        let view = try? AppSources.code("Sources/JourneyPhoto/Features/Gallery/HomeTopCardView.swift")
+        XCTAssertTrue(view?.contains("HomeTopCard.planLoad(me: auth.userId, shownOwner: plansShownOwner, failed: plansFailed)") ?? false)
+        XCTAssertTrue(view?.contains("plansShownOwner = plansOwner") ?? false, "札に入れたときに持ち主を書いていない")
     }
 
     /// 🔴 日付のあるプランの出発前は、7日より先でも今の出発前の札（模型の「出発まで10日」）。前は7日より先だと札が無かった
@@ -73,6 +103,11 @@ final class HomePlanEntryTests: XCTestCase {
         }
         let entry = HomeTopCard.lineup([.theme], audience: .regular, plan: .planEntry(.create(wishCount: 3)))
         XCTAssertEqual(entry.map(\.slot), ["planEntry", "theme"])
+        // 🔴 先頭が「観光スポットを探す」の日は、払う入口（同じ画面）を3枚の側から抜く
+        let explore = HomeTopCard.lineup([.swipe(cover: nil), .theme], audience: .newcomer, plan: .planEntry(.explore))
+        XCTAssertEqual(explore.map(\.slot), ["planEntry", "theme"], "同じ払う画面へ行く札が2枚並ぶ")
+        let create = HomeTopCard.lineup([.swipe(cover: nil), .theme], audience: .newcomer, plan: .planEntry(.create(wishCount: 2)))
+        XCTAssertTrue(create.contains { $0.slot == "spotSwipe" }, "作る札の日に払う入口まで抜いた")
         // 未ログイン（札なし）は今までの並び
         XCTAssertEqual(HomeTopCard.lineup([.theme], audience: .guest, plan: nil), HomeTopCard.arrange([.theme], audience: .guest))
     }
@@ -90,6 +125,9 @@ final class HomePlanEntryTests: XCTestCase {
             XCTAssertFalse(spoken.contains("・") || spoken.contains("·"), spoken)
         }
         XCTAssertEqual(MyPageWishlistText.makeTrip, L("この中から旅行プランを作る", "Make a trip plan from these"))
+        // 🔴 トランクの入口はメニューへ移した。手持ちがいっぱいの知らせもメニューを案内する
+        XCTAssertTrue(TrunkText.fullNotice.contains(L("メニューの「旅のトランク」", "Travel trunk in the menu")), TrunkText.fullNotice)
+        XCTAssertFalse(TrunkText.fullNotice.contains(L("マイページ", "My Page")), "トランクの入口をマイページと案内している")
     }
 
     // MARK: - 行きたい場所から作る（ホームの札とマイページの同じ行き先）
@@ -108,6 +146,13 @@ final class HomePlanEntryTests: XCTestCase {
         let all = Set(many.map { SavedSpotKey.official($0.slug) })
         XCTAssertEqual(WishlistTripStart.places(wishlistKeys: all, places: [], index: many).count, TripPicker.pickMax)
         XCTAssertTrue(WishlistTripStart.places(wishlistKeys: [], places: [place], index: index).isEmpty)
+        // 🔴 札の数は作る流れと同じ数え方（引けない鍵は数えない）。上限を超えたら日付の段に1行
+        XCTAssertEqual(WishlistTripStart.count(wishlistKeys: keys.union([SavedSpotKey.official("unknown")]), places: [place],
+                                               index: index), 3, "引けない鍵まで数えている")
+        XCTAssertEqual(WishlistTripStart.count(wishlistKeys: all, places: [], index: many), TripPicker.pickMax + 5)
+        XCTAssertNil(WishlistTripStart.overflowNotice(total: TripPicker.pickMax))
+        XCTAssertEqual(WishlistTripStart.overflowNotice(total: TripPicker.pickMax + 1),
+                       L("40か所を選びました。ほかは「行き先を選ぶ」で選べます", "40 places picked. You can choose others in Choose places."))
     }
 
     // MARK: - 旅行プランの日程の ≡（12-02 の決定）
@@ -123,6 +168,10 @@ final class HomePlanEntryTests: XCTestCase {
         XCTAssertFalse(TripPlanEdit.showsHandles(reordering: true, days: one), "動かせないのに ≡ が出る")
         XCTAssertEqual(TripPlanEdit.reorderTitle(reordering: false), L("並べ替え", "Reorder"))
         XCTAssertEqual(TripPlanEdit.reorderTitle(reordering: true), L("完了", "Done"))
+        // 🔴 動かせる項目が1つ以下になったら「並べ替え」を終える（「完了」だけが残らない）
+        XCTAssertTrue(TripPlanEdit.keepsReordering(true, days: two))
+        XCTAssertFalse(TripPlanEdit.keepsReordering(true, days: one), "動かせないのに並べ替えのまま")
+        XCTAssertFalse(TripPlanEdit.keepsReordering(false, days: two))
     }
 }
 

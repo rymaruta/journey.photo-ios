@@ -56,8 +56,17 @@ struct HomeTopCardView: View {
     @State private var pendingPlans: [TripPlan]?
     /// 最後に取れた条件（人と `reloadToken`）。同じなら取り直さない
     @State private var loadedKey: String?
-    /// この人の旅行プランを一度も読めずに失敗した（先頭の旅行プランの札を出さない・`HomeTopCard.planCard`）
+    /// この人の旅行プランを一度も読めずに失敗した（先頭の旅行プランの札を出さない・`HomeTopCard.planLoad`）
     @State private var plansFailed = false
+    /// 札に入れ終えたプランの持ち主（取れても差し替えを待つ間は骨組みのまま・`HomeTopCard.planLoad`）
+    @State private var plansShownOwner: String?
+    /// 選べる行きたい場所の数（`WishlistTripStart.count`・作る流れと同じ数え方）。数え終えるまで nil。
+    /// 材料（行きたい場所・索引・公開の写真）が変わったときだけ、メインの外で数える
+    @State private var wishPlaceCount: Int?
+    /// 索引を取りに行ったか（取れなかったら、引けない鍵も含めた数で出す。骨組みのまま残さない）
+    @State private var spotsTried = false
+    /// 先頭の札から開くプラン（`existing`）。一覧は `HomePlanTarget.list`
+    @State private var planTarget: HomePlanTarget?
     /// 先頭の旅行プランの札の「旅行プランを作る」（行きたい場所を全部選んで日付の段から・`wishlistTripCreate`）
     @State private var showWishlistCreate = false
     /// 札から旅行プランを開いた。戻ってきたら読み直す（そこで変えたかもしれない）
@@ -155,6 +164,21 @@ struct HomeTopCardView: View {
             }
             // 先頭の旅行プランの札の「旅行プランを作る」。作ったプランを開いたら、戻ったときに札を読み直す
             .wishlistTripCreate(isPresented: $showWishlistCreate) { reloadPlansOnReturn = true }
+            // 先頭の札の「開く」「一覧を開く」（日付の無いプラン・過ぎた旅だけの人）。戻ったら札を読み直す
+            .navigationDestination(item: $planTarget) { target in
+                Group {
+                    switch target {
+                    case .plan(let planId): TripPlanOpenView(planId: planId)
+                    case .list: TripPlansView()
+                    }
+                }
+                .onAppear { reloadPlansOnReturn = true }
+            }
+            .task(id: wishCountKey) { await countWishPlaces() }
+            // 行きたい場所が変わったら（払う画面で足した・外した）、見えている間だけ数え直す（見えていない間は戻ったとき）
+            .onChange(of: wishlist.spotIds) { _, ids in
+                if isShown { wishedKeys = ids }
+            }
             // 友達の行きたい場所の札の「話す」（札 #710 の案9）
             .sheet(item: $friendTalk) { hit in
                 FriendWishTalkSheet(photo: hit.photo, place: hit.place, peerId: hit.ownerId)
@@ -331,14 +355,34 @@ struct HomeTopCardView: View {
                                                myPhotos: myPhotosKnown ? myPhotos : nil)
         // 先頭の旅行プランの札（ログイン中だけ・2026-12-11 札 #875 の3）。3枚の並びの外に、いつも1枚目に置く
         let plan = auth.userId == nil ? nil
-            : HomeTopCard.planCard(today: today, plans: shownPlans, load: planLoad, wishCount: wishedKeys.count)
+            : HomeTopCard.planCard(today: today, plans: shownPlans, load: planLoad, wishCount: wishPlaceCount)
         return HomeTopCard.lineup(all, audience: audience, plan: plan)
     }
 
     /// 旅行プランの読み込み（先頭の旅行プランの札）。**一度読めたら、読み直しの失敗では札を消さない**
     private var planLoad: HomeTopCard.PlanLoad {
-        if let me = auth.userId, plansOwner == me { return .loaded }
-        return plansFailed ? .failed : .loading
+        HomeTopCard.planLoad(me: auth.userId, shownOwner: plansShownOwner, failed: plansFailed)
+    }
+
+    /// 行きたい場所の数を数え直す鍵（行きたい場所・索引・公開の写真の並び）
+    private var wishCountKey: String {
+        "\(wishedKeys.sorted().joined(separator: ","))#\(spotsRevision)#\(spotsTried)#\(themePhotos.count)#\(themePhotos.first?.id ?? "-")"
+    }
+
+    /// 選べる行きたい場所を数える（メインの外・`WishlistTripStart.count`）。索引が取れなかったら鍵の数のまま
+    private func countWishPlaces() async {
+        guard spotsTried || !spots.isEmpty else { return }
+        let keys = wishedKeys, index = spots, photos = themePhotos   // 公開の写真（ブロックを落としたもの）
+        let counted: Int
+        if index.isEmpty {
+            counted = keys.count
+        } else {
+            counted = await OffMain.run {
+                WishlistTripStart.count(wishlistKeys: keys, places: DerivedSpot.allMergedBySlug(in: photos), index: index)
+            }
+        }
+        guard !Task.isCancelled else { return }
+        wishPlaceCount = counted
     }
 
     /// 「いまの季節のスポット」の段の中身。**索引が取れていない・候補が無い日・今日の一問が決着する前は nil**
@@ -599,7 +643,12 @@ struct HomeTopCardView: View {
             // 日付のあるプランが無い日の旅行プランの札（2026-12-11 札 #875 の3）。行きたい場所があれば作る流れを日付の段から、
             // 無ければ観光スポットを払う画面（「行きたい」を押した場所から作れる）
             HomePlanEntryCard(entry: entry, inCarousel: inCarousel) {
-                if case .create = entry { showWishlistCreate = true } else { showSwipe = true }
+                switch entry {
+                case .create: showWishlistCreate = true
+                case .explore: showSwipe = true
+                case .existing(let plan, _): planTarget = plan.map { .plan($0.planId) } ?? .list
+                case .loading: break
+                }
             }
         case .theme:
             WeeklyThemeCard(photos: themePhotos, myPhotos: myPhotos, inCarousel: inCarousel)
@@ -754,7 +803,9 @@ struct HomeTopCardView: View {
     private func loadSpots() async {
         guard spots.isEmpty else { return }
         let fetched = try? await environment.spots.fetchIndex()
-        guard !Task.isCancelled, let fetched else { return }
+        guard !Task.isCancelled else { return }
+        spotsTried = true
+        guard let fetched else { return }
         spots = fetched
         spotsRevision &+= 1
         PerfRecorder.shared.mark("home.spots.loaded")
@@ -913,6 +964,7 @@ struct HomeTopCardView: View {
             pendingPlans = nil
             loadedKey = nil
             plansFailed = false
+            plansShownOwner = nil
         }
         guard userId != nil else { return }
         let key = "\(userId ?? "-")#\(reloadToken)#\(returnReloads)"
@@ -940,6 +992,7 @@ struct HomeTopCardView: View {
         if let pendingPlans {
             plans = pendingPlans
             self.pendingPlans = nil
+            plansShownOwner = plansOwner
         }
     }
 }
@@ -986,6 +1039,19 @@ private struct TripCardMenuItems: View {
                 Label(item.title, systemImage: item.systemImage)
             }
             .accessibilityIdentifier(item.identifier)
+        }
+    }
+}
+
+/// 先頭の旅行プランの札から開く先（そのプランか一覧）
+enum HomePlanTarget: Hashable, Identifiable {
+    case plan(String)
+    case list
+
+    var id: String {
+        switch self {
+        case .plan(let planId): return "plan:\(planId)"
+        case .list: return "list"
         }
     }
 }

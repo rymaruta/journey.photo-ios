@@ -25,11 +25,14 @@ struct TripCreateView: View {
 
     /// - `initial`: はじめから選んだ場所（地図から・撮影スポットの頁から）
     /// - `startAtDates`: ②から始める（①に戻れば選んだ場所が並んでいる）
-    init(plans: TripPlansModel, initial: [TripDraft.Place] = [], startAtDates: Bool = false,
+    /// - `notice`: 日付の段の頭に出す1行（行きたい場所が上限より多く、上限まで選んだとき・`WishlistTripStart.overflowNotice`）
+    init(plans: TripPlansModel, initial: [TripDraft.Place] = [], startAtDates: Bool = false, notice: String? = nil,
          onSaved: @escaping (String) -> Void) {
         self.plans = plans
         self.onSaved = onSaved
-        _model = StateObject(wrappedValue: TripCreateModel(initial: initial))
+        let model = TripCreateModel(initial: initial)
+        model.startNotice = notice
+        _model = StateObject(wrappedValue: model)
         _showDates = State(initialValue: startAtDates && !initial.isEmpty)
     }
 
@@ -69,6 +72,8 @@ final class TripCreateModel: ObservableObject {
     @Published var dayCount = 1
     @Published var title = ""
     @Published var error: String?
+    /// 日付の段の頭に出す1行（`TripCreateView.init` の `notice`）。無ければ出さない
+    var startNotice: String?
     /// 保存の最中（閉じさせない・二度押しさせない）
     @Published var saving = false
 
@@ -409,6 +414,12 @@ struct TripCreateDatesStep: View {
                     .font(JPFont.screenTitle)
                     .foregroundStyle(WebTheme.foreground)
                     .accessibilityAddTraits(.isHeader)
+                if let notice = model.startNotice {
+                    Text(notice)
+                        .font(JPFont.footnote)
+                        .foregroundStyle(WebTheme.text2)
+                        .accessibilityIdentifier("tripCreate.notice")
+                }
 
                 if model.undated {
                     undatedCard

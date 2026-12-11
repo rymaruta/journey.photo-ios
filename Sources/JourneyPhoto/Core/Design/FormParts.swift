@@ -701,7 +701,7 @@ struct JPRowLabel: View {
     var iconColor: Color = WebTheme.muted2
     /// SF Symbols に無い絵（設定の Pro の行の Pro マーク・線の絵・板 43）。あれば `systemImage` より先に使う
     var icon: AnyView?
-    /// 右の件数バッジ（真鍮・`CountBadge`）。無ければ出さない（マイページの旅のトランクの行・2026-11-23 札 #709）
+    /// 右の件数バッジ（真鍮・`CountBadge`）。無ければ出さない（メニューの旅のトランクの行・2026-11-23 札 #709。2026-12-11 にマイページの荷札から移した）
     var badge: Int?
     /// 右の小さな絵（矢印の手前・旅のスタンプ帳の最近の3つ・2026-11-23 札 #712）。無ければ出さない
     var accessory: AnyView?

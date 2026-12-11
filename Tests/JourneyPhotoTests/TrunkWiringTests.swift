@@ -255,7 +255,7 @@ final class TrunkWiringTests: XCTestCase {
         let menu = try AppSources.code("Sources/JourneyPhoto/Features/Common/SiteMenuView.swift")
         XCTAssertTrue(menu.contains("if TrunkEntryRule.shows(signedIn: auth.userId != nil, available: trunkAvailability.isAvailable) {"),
                       "口が無いのに入口を出している")
-        XCTAssertFalse(SiteMenuDot.shows(signedIn: true, trunkAvailable: false, summary: TrunkEntrySummary(coins: 0, unstuck: 1)),
+        XCTAssertFalse(SiteMenuDot.shows(signedIn: true, trunkAvailable: false, pocket: ["a"], seen: []),
                        "口が無いのに ≡ に点を出している")
         let page = try AppSources.code("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
         XCTAssertTrue(page.contains("await trunkAvailability.refresh(userId: auth.userId, service: environment.trunk)"))

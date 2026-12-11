@@ -4452,7 +4452,7 @@ final class ScreenshotTests: JPUITestCase {
             shoot(app, "10p-ホーム（先頭の旅行プランの札・プランなし）")
             XCTAssertLessThan(entry.frame.minX, 40, "旅行プランの札が先頭に無い: \(entry.frame)")
             XCTAssertGreaterThanOrEqual(entry.frame.height, 44, "旅行プランの札が 44pt 未満")
-            guard entry.isHittable else { return }
+            guard entry.isHittable else { return XCTFail("旅行プランの札が押せない") }
             let creates = entry.label.contains("旅行プランを作る")
             entry.tap()
             if creates {

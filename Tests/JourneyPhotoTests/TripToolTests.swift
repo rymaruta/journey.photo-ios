@@ -39,17 +39,32 @@ final class TripToolTests: XCTestCase, TripShelfFixture {
         XCTAssertTrue(menu.contains("badge: TrunkEntryText.badge(trunkEntry.summary)"), "メニューのトランクの行に件数が無い")
     }
 
-    /// 🔴 ≡ の点（トランクの件数の点を移した先）: 貼っていないラベルがあり、トランクの行が出る人だけ。戻すと落ちる
-    func testMenuDotFollowsTheTrunkBadge() {
-        let some = TrunkEntrySummary(coins: 0, unstuck: 2)
-        XCTAssertTrue(SiteMenuDot.shows(signedIn: true, trunkAvailable: true, summary: some))
-        XCTAssertFalse(SiteMenuDot.shows(signedIn: true, trunkAvailable: true, summary: TrunkEntrySummary(coins: 3, unstuck: 0)),
-                       "貼るラベルが無いのに点が出る（硬貨だけでは出さない。メニューの件数バッジと同じ）")
-        XCTAssertFalse(SiteMenuDot.shows(signedIn: true, trunkAvailable: true, summary: nil), "読めていないのに点が出る")
-        XCTAssertFalse(SiteMenuDot.shows(signedIn: true, trunkAvailable: false, summary: some), "トランクの行が無い人に点が出る")
-        XCTAssertFalse(SiteMenuDot.shows(signedIn: false, trunkAvailable: true, summary: some))
+    /// 🔴 ≡ の点（トランクの件数の点を移した先）: 前にメニューを開いたあとに届いたラベルがあり、トランクの行が出る人だけ。戻すと落ちる
+    func testMenuDotOnlyForLabelsSinceTheMenuWasOpened() {
+        XCTAssertTrue(SiteMenuDot.shows(signedIn: true, trunkAvailable: true, pocket: ["a", "b"], seen: ["a"]))
+        XCTAssertFalse(SiteMenuDot.shows(signedIn: true, trunkAvailable: true, pocket: ["a", "b"], seen: ["a", "b"]),
+                       "メニューで見たラベルだけなのに点が出る（出しっぱなし）")
+        XCTAssertFalse(SiteMenuDot.shows(signedIn: true, trunkAvailable: true, pocket: [], seen: []), "ラベルが無いのに点が出る")
+        XCTAssertFalse(SiteMenuDot.shows(signedIn: true, trunkAvailable: false, pocket: ["a"], seen: []), "トランクの行が無い人に点が出る")
+        XCTAssertFalse(SiteMenuDot.shows(signedIn: false, trunkAvailable: true, pocket: ["a"], seen: []))
         XCTAssertEqual(SiteMenuDot.label(dot: false), L("メニュー", "Menu"))
         XCTAssertNotEqual(SiteMenuDot.label(dot: true), SiteMenuDot.label(dot: false), "点を言葉で言わない（色だけで伝える）")
+    }
+
+    /// 見たラベルは人ごとに覚え、メニューを開くたびに今の手持ちで置き換える（貼った・消したラベルは忘れる）。退会で消える
+    @MainActor
+    func testMenuDotMemory() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "menuDot-\(UUID().uuidString)"))
+        let memory = SiteMenuDotMemory(defaults: defaults)
+        XCTAssertEqual(memory.seen(for: "u1"), [])
+        memory.markSeen(["a", "b"], for: "u1")
+        XCTAssertEqual(memory.seen(for: "u1"), ["a", "b"])
+        XCTAssertEqual(memory.seen(for: "u2"), [], "別の人に前の人の見た印が残る")
+        memory.markSeen(["b"], for: "u1")
+        XCTAssertEqual(memory.seen(for: "u1"), ["b"])
+        AccountLocalData.remove(userId: "u1", username: nil, defaults: defaults,
+                                draftDirectory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        XCTAssertEqual(memory.seen(for: "u1"), [], "退会で見た印が残る")
     }
 
     /// 荷札の寸法（案の頁）。押せる高さ 44、字の地の差は濃い灰の面の段から読む

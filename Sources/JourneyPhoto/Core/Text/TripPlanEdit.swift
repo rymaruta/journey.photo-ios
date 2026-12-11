@@ -23,6 +23,11 @@ enum TripPlanEdit {
         reordering && canReorder(days)
     }
 
+    /// 日程が変わったあとも「並べ替え」を続けるか。動かせる項目が1つ以下になったら終える（「完了」だけが残らない・2026-12-11）
+    static func keepsReordering(_ reordering: Bool, days: [TripDay]) -> Bool {
+        reordering && canReorder(days)
+    }
+
     /// 右上のボタンの字（押す前は「並べ替え」、押している間は「完了」）
     static func reorderTitle(reordering: Bool) -> String {
         reordering ? L("完了", "Done") : L("並べ替え", "Reorder")
