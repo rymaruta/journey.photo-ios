@@ -2330,6 +2330,8 @@ final class UploadViewModel: ObservableObject {
                                         make: { UploadGrouping.newGroupId(fromTrip: fromTripImport) })
 
         var done: [UUID] = []
+        // 上がった写真の撮影地（裏で上がり終えたときの知らせ・`UploadDoneNotifier`・案4）
+        var donePlaces: [String] = []
         /// 送れなかった写真（「n枚目からもう一度」の番号に使う）
         var failedIds: [UUID] = []
         savedPhotoIds = []
@@ -2418,6 +2420,7 @@ final class UploadViewModel: ObservableObject {
                 michiSources.append(.init(data: item.prepared.data, coords: item.prepared.coords,
                                           day: item.prepared.takenOn, photoId: outcome.photoId))
                 done.append(item.id)
+                donePlaces.append(item.location)
                 // 上がった1枚はすぐ下書きから外す（束の終わりまで待たない）
                 markDraft(item.id, .posted)
             } catch {
@@ -2518,6 +2521,11 @@ final class UploadViewModel: ObservableObject {
                     CoverOfferStore.shared.notePosted(userId: savedPhotoOwner ?? draftOwner, photoIds: savedPhotoIds)
                     PushPrimerStore.shared.notePosted()
                     ReviewPromptStore.shared.noteHappyMoment()
+                    // アプリを離れている間に上がり終えたら知らせる（案4・許可は新しく求めない・`UploadDoneNotifier`）
+                    let place = UploadDoneNotifier.mainPlace(donePlaces)
+                    let count = done.count
+                    let inBackground = UIApplication.shared.applicationState == .background
+                    Task { await UploadDoneNotifier.notify(place: place, count: count, inBackground: inBackground) }
                     // × で外した写真も、開いていた下書きから外す（`pendingEntryRemovals`・#400 の見直し）
                     applyPendingEntryRemovals()
                 }

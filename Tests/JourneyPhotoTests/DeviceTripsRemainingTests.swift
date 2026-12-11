@@ -76,12 +76,11 @@ final class DeviceTripsRemainingTests: XCTestCase {
         let trip = try trip()
         let first = try XCTUnwrap(trip.shots.first)
         let book = try XCTUnwrap(DeviceTrips.books([trip], posted: [posted(first, in: trip)], zones: [:], isMine: true).first)
-        XCTAssertEqual(DevelopTrips.cardLine(book, name: "京都市"),
-                       L("京都市の旅", "Trip to 京都市") + "、" + L("残り5枚", "5 left"))
+        XCTAssertEqual(book.postedCount, 1)
         XCTAssertEqual(DevelopTrips.cardDetail(limited: false, posted: 1),
                        L("1枚載せました。続きを選べます", "You posted 1. Pick the rest when you like."))
         XCTAssertEqual(DevelopTrips.cardDetail(limited: false), DevelopTrips.cardDetail(limited: false, posted: 0))
-        for text in [DevelopTrips.cardLine(book, name: "京都市"), DevelopTrips.cardDetail(limited: false, posted: 3)] {
+        for text in [TripAlbumDraft.summary(book, places: []), DevelopTrips.cardDetail(limited: false, posted: 3)] {
             XCTAssertFalse(text.contains("・") || text.contains("急") || text.contains("消えます"))
         }
     }

@@ -20,6 +20,13 @@ struct ReportSheet: View {
     /// 送る口は `POST /groups/{id}/report`（サーバーが直近20通を、誰の通かとグループの名前を付けて写す）。
     /// ブロックの相手は `ownerId`（1通を名指ししたときは書いた人・会話全体なら無し）
     var group: GroupReport? = nil
+    /// 人（プロフィール）の通報（2026-12-07・札 #782。前はメールのアプリを開いていた）。理由と言葉は写真の通報と同じ。
+    /// 送る口は `POST /users/{id}/report`（`photoId` は使わない）。ブロックの相手は `ownerId`（通報する人）
+    var user: UserReport? = nil
+    /// 自分のストーリーに届いた返信1件の通報（2026-12-07・札 #782。前はメールのアプリを開いていた）。理由と言葉は
+    /// 写真の通報と同じで、どの返信かを上に出す（コメントの通報と同じ形）。送る口は
+    /// `POST /stories/{id}/replies/{replyId}/report`。ブロックの相手は `ownerId`（返した人）
+    var storyReply: StoryReplyReport? = nil
     /// コメントの通報（2026-10-11）。写真の通報の口に、誰のどのコメントかを補足に書いて送る
     /// （`ModerationService.commentReportNote`）。ブロックの相手はコメントを書いた人
     var comment: ModerationService.ReportedComment? = nil
@@ -50,6 +57,22 @@ struct ReportSheet: View {
         let text: String
     }
 
+    /// 通報する人
+    struct UserReport: Equatable {
+        let userId: String
+        /// 名前（どの人か見分ける）。分からなければ空
+        let name: String
+    }
+
+    /// 通報するストーリーへの返信
+    struct StoryReplyReport: Equatable {
+        let storyId: String
+        let replyId: String
+        /// 返した人の名前（どの返信か見分ける）
+        let authorName: String
+        let text: String
+    }
+
     /// 通報するグループの会話（1通を名指しするときは、その通と書いた人）
     struct GroupReport: Equatable {
         let groupId: String
@@ -62,6 +85,36 @@ struct ReportSheet: View {
     private var isChatReport: Bool { conversation != nil || tripMessage != nil || group != nil }
     /// 1通を名指しした通報か（送られる範囲の言葉を「このメッセージと…」にする）
     private var isMessageReport: Bool { tripMessage != nil || group?.messageId != nil }
+
+    /// 何が運営に届くかの一行の種類。写真・コメント・すれちがいのひとことの通報は出さない（nil）
+    enum Scope: Equatable { case message, chat, profile, reply }
+
+    /// 何が運営に届くかの一行の種類（試験が見るので private にしない）
+    var scope: Scope? {
+        if isChatReport { return isMessageReport ? .message : .chat }
+        if user != nil { return .profile }
+        if storyReply != nil { return .reply }
+        return nil
+    }
+
+    /// 何が運営に届き、相手には知らされないかの一行。会話（DM・グループ・旅行プラン）と、人と返信の通報で
+    /// 形と言葉をそろえる（2026-12-10・札 #850。人と返信の通報もサーバーから運営に届くようになった）
+    nonisolated static func scopeText(_ scope: Scope, language: String = Locale.preferredAppLanguage) -> String {
+        switch scope {
+        case .message:
+            return L("このメッセージと、会話の直近のやりとりが運営に届きます。相手には知らされません。",
+                     "This message and the latest messages in the chat are sent to our team. They won't be told.", language: language)
+        case .chat:
+            return L("この会話の直近のやりとりが運営に届きます。相手には知らされません。",
+                     "The latest messages in this conversation are sent to our team. They won't be told.", language: language)
+        case .profile:
+            return L("この人のプロフィールの内容が運営に届きます。相手には知らされません。",
+                     "This person's profile is sent to our team. They won't be told.", language: language)
+        case .reply:
+            return L("この返信の内容が運営に届きます。相手には知らされません。",
+                     "This reply is sent to our team. They won't be told.", language: language)
+        }
+    }
 
     /// 通報する写真の札の中身
     struct Subject: Equatable {
@@ -128,6 +181,25 @@ struct ReportSheet: View {
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .accessibilityIdentifier("report.groupMessage")
                         }
+                        if let user, !user.name.isEmpty {
+                            // 誰を通報するか（押し間違いに気づけるように）
+                            Text(L("\(user.name)さんのアカウント", "Account: \(user.name)"))
+                                .font(.subheadline)
+                                .foregroundStyle(WebTheme.muted2)
+                                .lineLimit(1)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .accessibilityIdentifier("report.user")
+                        }
+                        if let storyReply {
+                            // どの返信を通報するか（コメントの通報と同じ形）
+                            Text(L("\(storyReply.authorName)さんの返信：「\(storyReply.text)」",
+                                   "Reply from \(storyReply.authorName): \"\(storyReply.text)\""))
+                                .font(.subheadline)
+                                .foregroundStyle(WebTheme.muted2)
+                                .lineLimit(3)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .accessibilityIdentifier("report.storyReply")
+                        }
                         if let comment {
                             // どのコメントを通報するか（押し間違いに気づけるように）
                             Text(L("\(comment.authorName)さんのコメント：「\(comment.text)」",
@@ -188,8 +260,7 @@ struct ReportSheet: View {
             SheetCloseButton(onContent: true)
                 .disabled(isWorking)
             // v2 の板は明朝 24。字の段（32/26/22/20/18）に無いので、画面の題の 26 にそろえた
-            Text(passNote != nil ? L("書かれた言葉を通報", "Report text")
-                 : comment == nil || conversation != nil || group != nil ? L("通報", "Report") : L("コメントを通報", "Report comment"))
+            Text(title)
                 .font(JPFont.screenTitle)
                 .foregroundStyle(WebTheme.text)
                 .accessibilityAddTraits(.isHeader)
@@ -198,6 +269,14 @@ struct ReportSheet: View {
         .padding(.leading, JPSpace.s)
         .padding(.trailing, JPSpace.l)
         .padding(.top, JPSpace.s)
+    }
+
+    /// 見出し。何を通報するかで言い分ける（人・写真・会話は「通報」）
+    private var title: String {
+        if passNote != nil { return L("書かれた言葉を通報", "Report text") }
+        if storyReply != nil { return L("返信を通報", "Report reply") }
+        if comment != nil && conversation == nil && group == nil { return L("コメントを通報", "Report comment") }
+        return L("通報", "Report")
     }
 
     /// 理由（v2 の板 Report: 「理由（1つ）」の見出しの下に、左に丸の行を白 8% の線で区切って並べる。札にしない）。
@@ -289,7 +368,7 @@ struct ReportSheet: View {
                             Text(L("送っています…", "Sending…"))
                         }
                     } else {
-                        Text(done ? Labels.Common.close : Labels.Common.report)
+                        Text(Self.buttonTitle(done: done, failed: errorMessage != nil))
                     }
                 }
                 // 写真の無い画面の主ボタンは真鍮の塗り（owner「デザインの箇所は白より真鍮色が好き」（2026-09-29）・
@@ -298,13 +377,9 @@ struct ReportSheet: View {
             }
             .buttonStyle(.plain)
             .disabled(isWorking)
-            if isChatReport {
+            if let scope {
                 // 送られる範囲と、相手に知らされないこと（画面案「通報」）
-                Text(isMessageReport
-                     ? L("このメッセージと、会話の直近のやりとりが運営に届きます。相手には知らされません。",
-                         "This message and the latest messages in the chat are sent to our team. They won't be told.")
-                     : L("この会話の直近のやりとりが運営に届きます。相手には知らされません。",
-                         "The latest messages in this conversation are sent to our team. They won't be told."))
+                Text(Self.scopeText(scope))
                     .font(JPFont.caption)
                     .foregroundStyle(WebTheme.text2)
                     .multilineTextAlignment(.center)
@@ -349,6 +424,19 @@ struct ReportSheet: View {
                 await finishReport(blocker: blocker)
                 return
             }
+            if let user {
+                // 人の通報（2026-12-07 札 #782）。写真の印は付けない（プロフィールの写しはサーバーが取る）
+                try await environment.moderation.report(userId: user.userId, reason: reason, note: note)
+                await finishReport(blocker: blocker)
+                return
+            }
+            if let storyReply {
+                // ストーリーへの返信の通報（2026-12-07 札 #782）。返信の写しはサーバーが取る
+                try await environment.moderation.report(storyId: storyReply.storyId, replyId: storyReply.replyId,
+                                                        reason: reason, note: note)
+                await finishReport(blocker: blocker)
+                return
+            }
             if let tripMessage {
                 // 旅行プランの会話の1通の通報（2026-11-14 札 #597）。会話の写しはサーバーが取る
                 try await environment.tripShare.report(planId: tripMessage.planId, messageId: tripMessage.messageId,
@@ -368,8 +456,25 @@ struct ReportSheet: View {
             }
             await finishReport(blocker: blocker)
         } catch {
-            errorMessage = (error as? LocalizedError)?.errorDescription ?? L("通報を受け付けられませんでした", "Couldn't submit the report")
+            errorMessage = Self.failureText(error)
         }
+    }
+
+    /// 下のボタンの字。受け付けた後（ブロックだけ落ちた）は「閉じる」、送れなかった後は「もう一度試す」
+    /// （赤字の文の下で押し直せることが分かるように・2026-12-07）
+    nonisolated static func buttonTitle(done: Bool, failed: Bool) -> String {
+        if done { return Labels.Common.close }
+        return failed ? Labels.Common.retry : Labels.Common.report
+    }
+
+    /// 送れなかったときの文。**道がまだ無い 404**（新しい通報の口がサーバーに出る前の版・2026-12-07 札 #782）は
+    /// 「見つかりませんでした」と言わず、時間をおいてもう一度と書く（相手が消えたように読ませない）
+    nonisolated static func failureText(_ error: Error) -> String {
+        if let api = error as? APIError, api.isMissingRoute {
+            return L("いまは通報を送れませんでした。少し時間をおいて、もう一度お試しください。",
+                     "Couldn\u{2019}t send the report right now. Please wait a little and try again.")
+        }
+        return (error as? LocalizedError)?.errorDescription ?? L("通報を受け付けられませんでした", "Couldn't submit the report")
     }
 
     /// 受け付けたあと（写真・会話の通報で同じ）: 一緒にブロック → 公開一覧へ渡し直す → 知らせる

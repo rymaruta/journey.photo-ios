@@ -248,12 +248,13 @@ final class ReviewPrivacyTests: XCTestCase {
     }
 
     func testReplyMenuOffersReportAndBlockForOthersOnly() {
-        XCTAssertEqual(StoryReplyActions(reply(uid: "u2"), me: "me"), StoryReplyActions(report: true, block: true))
-        XCTAssertEqual(StoryReplyActions(reply(uid: "me"), me: "me"), StoryReplyActions(report: false, block: false),
+        XCTAssertEqual(StoryReplyActions(reply(uid: "u2"), me: "me", storyId: "s1"), StoryReplyActions(report: true, block: true))
+        XCTAssertEqual(StoryReplyActions(reply(uid: "me"), me: "me", storyId: "s1"), StoryReplyActions(report: false, block: false),
                        "自分の返信に通報・ブロックを出している")
-        XCTAssertEqual(StoryReplyActions(reply(uid: "u2", deleted: true), me: "me"), StoryReplyActions(report: true, block: false),
+        XCTAssertEqual(StoryReplyActions(reply(uid: "u2", deleted: true), me: "me", storyId: "s1"),
+                       StoryReplyActions(report: true, block: false),
                        "退会した人はブロックできないが、書かれた字は通報できる")
-        XCTAssertEqual(StoryReplyActions(reply(uid: nil), me: "me"), StoryReplyActions(report: true, block: false))
+        XCTAssertEqual(StoryReplyActions(reply(uid: nil), me: "me", storyId: "s1"), StoryReplyActions(report: true, block: false))
     }
 
     func testBlockedHereRepliesLeaveTheSheet() {
@@ -294,34 +295,6 @@ final class ReviewPrivacyTests: XCTestCase {
                       "アイコンのアップロードの前に、押した人かを見ていない")
     }
 
-    /// 通報はメールで運営の宛先へ（サーバーに返信の通報の口が無く、写真の通報の口は自分のストーリーを 400 で断る）
-    func testReplyReportMailCarriesWhoWhatAndWhere() throws {
-        let target = ModerationService.ReportedComment(id: "r1", authorId: "u2", authorName: "A&B+C", text: "1 + 1 = 2 & more")
-        let url = try XCTUnwrap(ModerationService.storyReplyReportURL(target, storyId: "story-1"))
-        XCTAssertEqual(url.scheme, "mailto")
-        let parts = try XCTUnwrap(URLComponents(url: url, resolvingAgainstBaseURL: false))
-        XCTAssertEqual(parts.path, LegalConsent.contactEmail)
-        let items = Dictionary(uniqueKeysWithValues: (parts.queryItems ?? []).map { ($0.name, $0.value ?? "") })
-        XCTAssertEqual(Set(items.keys), ["subject", "body"], "本文の & で問い合わせの欄が割れた")
-        XCTAssertTrue(items["subject"]?.hasPrefix(ModerationService.storyReplyMarker) == true)
-        let body = items["body"] ?? ""
-        for word in ["A&B+C (u2)", "r1", "story-1", "1 + 1 = 2 & more"] {
-            XCTAssertTrue(body.contains(word), "通報のメールに「\(word)」が無い")
-        }
-    }
-
-    /// `+` を符号にする（`queryItems` は `+` を残し、受け手によっては空白に読まれる）。
-    /// 相手の分からない返信で空のかっこを出さない
-    func testReplyReportMailEncodesPlusAndSkipsEmptyAuthorId() throws {
-        let target = ModerationService.ReportedComment(id: "r1", authorId: "", authorName: "A+B", text: "1+1")
-        let url = try XCTUnwrap(ModerationService.storyReplyReportURL(target, storyId: nil))
-        XCTAssertFalse(url.absoluteString.contains("+"), "mailto に生の + が残っている: \(url.absoluteString)")
-        XCTAssertTrue(url.absoluteString.contains("%2B"))
-        let body = ModerationService.storyReplyReportBody(target, storyId: nil)
-        XCTAssertFalse(body.contains("()"), "相手の分からない返信で空のかっこを出している")
-        XCTAssertTrue(body.contains("投稿者 / From: A+B\n"))
-    }
-
     /// 「…」の無い行（自分の返信）は吹き出しの右に 32 を空ける（右端まで伸びない）
     func testOwnReplyBubbleKeepsTrailingRoom() {
         XCTAssertEqual(StoryReplyActions(report: false, block: false).trailingSpace, JPSpace.section)
@@ -329,16 +302,10 @@ final class ReviewPrivacyTests: XCTestCase {
         XCTAssertFalse(StoryReplyActions(report: false, block: false).hasMenu)
     }
 
-    /// 🔴 シートの上には根のトーストが出ない——ブロックの結果・失敗が裏に隠れていた。
-    /// メールを開けないときの宛先は、切れないよう確認（alert）で全部出し、コピーできる
-    func testReplySheetShowsToastsAndAddressAlert() throws {
+    /// 🔴 シートの上には根のトーストが出ない——ブロックの結果・失敗が裏に隠れていた
+    func testReplySheetShowsToasts() throws {
         let sheet = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryRepliesSheet.swift")
         XCTAssertTrue(sheet.contains(".overlay(alignment: .top) { ToastOverlay() }"), "シートにトーストを重ねていない")
-        XCTAssertTrue(sheet.contains(".alert(StoryReplyActions.mailUnavailableTitle, isPresented: $mailUnavailable)"))
-        XCTAssertTrue(sheet.contains("UIPasteboard.general.string = LegalConsent.contactEmail"), "宛先をコピーできない")
-        XCTAssertFalse(sheet.contains("toasts.show(StoryReplyActions.mailUnavailable"), "宛先をトーストで出している（切れる）")
-        XCTAssertTrue(StoryReplyActions.mailUnavailable.contains(LegalConsent.contactEmail))
-        XCTAssertEqual(StoryReplyActions.copyAddress, "宛先をコピー")
     }
 
     /// Bluetooth の利用目的の文に、居住地を出す設定のとき相手に都道府県が出ることを書く
@@ -355,10 +322,11 @@ final class ReviewPrivacyTests: XCTestCase {
         XCTAssertTrue(sheet.contains("replyMenu(item, actions: actions)"), "返信の行に「…」が無い")
         XCTAssertTrue(sheet.contains(".blockConfirmation(presenting: $pendingBlock)"), "ブロックに確認が無い")
         XCTAssertTrue(sheet.contains("hidden.blockAndHide(uid, environment: environment)"), "ブロックをサーバーに送っていない")
-        XCTAssertTrue(sheet.contains("ModerationService.storyReplyReportURL(target, storyId: storyId)"), "通報を送っていない")
+        // 通報は写真の通報と同じシート（2026-12-07 札 #782。前はメール）。中身は `UserAndReplyReportTests`
+        XCTAssertTrue(sheet.contains(".sheet(item: $reportTarget)"), "通報のシートを開いていない")
         XCTAssertTrue(sheet.contains("ForEach(shown)"), "ブロックした人の返信が一覧に残る")
         let viewer = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryViewerView.swift")
-        XCTAssertTrue(viewer.contains("storyId: current?.id)"), "通報のメールにどのストーリーかが入らない")
+        XCTAssertTrue(viewer.contains("storyId: current?.id)"), "通報の送り先のストーリーが入らない")
     }
 
     // MARK: - 8. 登録の確認の控えの鍵

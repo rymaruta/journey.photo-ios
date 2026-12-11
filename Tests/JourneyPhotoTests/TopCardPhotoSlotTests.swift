@@ -17,8 +17,10 @@ final class TopCardPhotoSlotTests: XCTestCase {
     /// 札の面は写真を枠（`TopCardPhotoSlot`）に入れる。**写真に直に `.frame(maxHeight: .infinity)` を付ける形に戻すと落ちる**
     func testCardFacePutsPhotosInTheSlot() throws {
         let face = try AppSources.text("Sources/JourneyPhoto/Features/Gallery/TopCardFace.swift")
+        // 写真の段は面のいちばん後ろの部品。枠の型の注記の手前まで
+        // （2026-12-11 案3 でフィルムの3コマ `cardFilm` を消した）
         guard let start = face.range(of: "private func cardPhoto("),
-              let end = face.range(of: "private func cardFilm(", range: start.upperBound..<face.endIndex) else {
+              let end = face.range(of: "/// 札の左の写真の枠", range: start.upperBound..<face.endIndex) else {
             return XCTFail("札の面に写真の段（cardPhoto）が無い")
         }
         let photo = String(face[start.lowerBound..<end.lowerBound])

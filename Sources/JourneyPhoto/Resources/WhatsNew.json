@@ -2,6 +2,35 @@
   "_comment": "「新しくなったこと」の中身（WhatsNew.swift）。版ごとに1つ足す。version はその項目が初めて入る版（MARKETING_VERSION）。新しい版を上に。destination は home / search / map / mypage（下の札）か passBook / visitedMap / tripPlans（ホームに積む画面）のどれか（無ければ説明だけ）。symbol は SF Symbols の名前。announce: true を付けた版だけ起動でシートを出す（無ければホームの印だけ・札 #628。大きく変わる版にだけ付ける、決めるのは owner）",
   "releases": [
     {
+      "version": "1.4.11",
+      "date": "2026-12-11",
+      "items": [
+        {
+          "symbol": "photo.stack",
+          "title": { "ja": "旅の写真が下書きに", "en": "Trip photos, ready to post" },
+          "detail": { "ja": "旅から帰ると、ホームに旅の下書きが出ます。写真は場所ごとに分けてあるので、見て選ぶだけで載せられます。", "en": "After a trip, a draft appears on Home. Photos are grouped by place, so just review and post." },
+          "destination": "home"
+        },
+        {
+          "symbol": "heart",
+          "title": { "ja": "2回たたいて、いいね", "en": "Double-tap to like" },
+          "detail": { "ja": "ホームの写真を2回たたくと、いいねできます。", "en": "Double-tap a photo on Home to like it." },
+          "destination": "home"
+        },
+        {
+          "symbol": "mappin.and.ellipse",
+          "title": { "ja": "行きたい場所の近くで", "en": "Near places you want to visit" },
+          "detail": { "ja": "行きたい場所に入れた観光スポットの近くでホームを開くと、一番上にその場所の写真を見たり撮ったりできる案内が出ます。", "en": "Open Home near a spot on your list to see its photos or take your own." },
+          "destination": "home"
+        },
+        {
+          "symbol": "magnifyingglass",
+          "title": { "ja": "Siri と iPhone の検索から", "en": "From Siri and iPhone search" },
+          "detail": { "ja": "「Journey Photo で旅を開く」と話しかけると、旅が開きます。iPhone の検索でも、自分の旅や写真が見つかります。", "en": "Say \"Open trips in Journey Photo\" to open your trips. Your own trips and photos also show up in iPhone search." }
+        }
+      ]
+    },
+    {
       "version": "1.1.99",
       "date": "2026-11-16",
       "items": [

@@ -44,7 +44,7 @@ struct SearchGrid: View {
             .overlay(alignment: .bottomLeading) { caption(photo) }
             .clipShape(RoundedRectangle(cornerRadius: Self.corner))
             .contentShape(RoundedRectangle(cornerRadius: Self.corner))
-            .accessibilityLabel(photo.accessibilityText)
+            .accessibilityLabel(PhotoSpoken.label(photo))
     }
 
     @ViewBuilder

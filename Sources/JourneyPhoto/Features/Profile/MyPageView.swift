@@ -158,7 +158,11 @@ struct MyPageView: View {
             PerfRecorder.shared.event("mypage.load>")   // 起動直後の停止の切り分け（UI テストのときだけ・2026-11-07）
             await model.load(for: auth.userId)
             PerfRecorder.shared.event("mypage.load<")
+            // 旅の記録の棚の一冊を、主の糸の外で先に作っておく（棚を開いたときに県を引かない・札 #857）
+            await MyPageTripsShelf.prewarm(photos: model.photos, deviceTrips: deviceTrips)
         }
+        // 端末の検索に、自分の旅と公開の写真だけを載せ直す（案8・`OwnSpotlightSync`）
+        .modifier(OwnSpotlightSync(photos: model.photos, ownerId: auth.userId))
         // 自分の一覧の絞った写真は期限つきの URL（`/user/photos` が署名する）。期限切れで
         // 割れたら読み直して新しい URL をもらう（2026-10-18・札 #294・`SignedImageExpiry`）
         .task(id: auth.userId) {
@@ -900,7 +904,7 @@ struct MyPageView: View {
                             .background(WebTheme.card)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(photo.accessibilityText)
+                    .accessibilityLabel(PhotoSpoken.label(photo))
                 }
             }
             // 押したマスから写真の詳細が広がる（`PhotoZoom`）
@@ -1442,7 +1446,7 @@ struct MyPageView: View {
                     .accessibilityIdentifier("mypage.photo")
                     // 何の写真か（題）を名前に、印（ピン・下書き・複数枚）を値にして読む。
                     // 名前だけ差し替えると中の印が読まれなくなる
-                    .accessibilityLabel(photo.accessibilityText)
+                    .accessibilityLabel(PhotoSpoken.label(photo, showsAuthor: false))
                     .accessibilityValue(ProfileLine.gridState(
                         pinned: model.isPinned(photo.id),
                         draft: photo.published == false,
@@ -1606,14 +1610,33 @@ private struct MyPageTripsShelf: View {
     let posted: [LibraryTrips.PostedShot]
     let isPublic: (Photo) -> Bool
 
+    /// 棚に出す端末の旅。見本の「旅が無いとき」と人の棚（`others`）では出さない（`PreviewSession.tripShelfSample`）
+    static func shownDeviceBooks(_ store: DeviceTripShelfStore, posted: [LibraryTrips.PostedShot]) -> [LibraryTrip] {
+        PreviewSession.hidesDeviceTrips || PreviewSession.showsShelfAsOthers ? [] : store.books(posted: posted, isMine: true)
+    }
+
+    /// 写真を読み終えたら、棚の一冊と木目の絵を主の糸の外で先に作り、一冊は自分の棚の控え（`BookMemo.mine`）に入れる（2026-12-10 判断・札 #857）。
+    /// 棚を開いた時に一冊を作ると、作り終えるまで骨組みを挟み、そのあと棚を一度に組むことになる（Mac run 2306・2311 の塞がりが
+    /// main より大きかった）。旅をまとめる計算も外で行う。旅が無ければ何もしない
+    static func prewarm(photos: [Photo], deviceTrips: DeviceTripShelfStore) async {
+        guard !photos.isEmpty else { return }
+        // 棚の木目の絵も先に作る（本棚を初めて描く1コマで作らない）
+        await WoodGrain.prepare()
+        let grouped = await OffMain.run { (trips: TripBook.shelfTrips(from: photos), posted: LibraryTrips.postedShots(of: photos)) }
+        let input = TripShelfList.ShelfInput(posted: PreviewSession.tripShelfSample(grouped.trips, photos: photos),
+                                             device: shownDeviceBooks(deviceTrips, posted: grouped.posted).filter(TripBookshelf.showsOnShelf),
+                                             names: deviceTrips.names)
+        guard !input.isEmpty else { return }
+        _ = await TripShelfList.makeBooks(input, memo: .mine)
+    }
+
     var body: some View {
-        // 見本の「旅が無いとき」では端末の旅も出さない（`PreviewSession.tripShelfSample`）
-        let deviceBooks = PreviewSession.hidesDeviceTrips ? [] : deviceTrips.books(posted: posted, isMine: true)
         VStack(alignment: .leading, spacing: 20) {
             // 背表紙の棚と、旅が無いときの1行は `TripShelfList`（旅の側の部品）
             // 見本の `others` だけ、人の棚として開く（UI テストで人の一冊を撮る・Release では必ず自分の棚）
             TripShelfList(trips: trips, isPublic: isPublic, isMine: !PreviewSession.showsShelfAsOthers,
-                          deviceBooks: PreviewSession.showsShelfAsOthers ? [] : deviceBooks, deviceNames: deviceTrips.names)
+                          deviceBooks: Self.shownDeviceBooks(deviceTrips, posted: posted), deviceNames: deviceTrips.names,
+                          sharedMemo: .mine)
                 // 開いている一冊の表紙と見開き（`BookStageLayer`）を下の段より手前に描く
                 .zIndex(1)
             DeviceTripSection(store: deviceTrips)

@@ -6628,7 +6628,8 @@ final class ScreenshotTests: JPUITestCase {
 
     /// **本棚が出た直後の主の糸の塞がりを、作りごとに分けて測る**（2026-12-09・Mac run 2239。合否は付けない・値をログに出す）。
     /// ふつう、描き置き（`drawingGroup`）を外した形、背の絵を読まない形で、同じ見本（`many`）を開き、2秒の塞がり（stall）と
-    /// 一冊を作る ms（books）を比べる
+    /// 一冊を作る ms（books）を比べる。
+    /// 2026-12-10（札 #857）: 木目の絵を作った ms と、メインで作ったか（wood）、2秒のあいだの塞がりと背の絵が届いた時刻（trail）も出す
     func testPhotobookShelfStallBreakdown() {
         for mode in ["normal", "nogroup", "noart"] {
             var args = ["-JPPreviewTripShelf", "many", "-JPPreviewPullProbe", "YES"]
@@ -6641,7 +6642,8 @@ final class ScreenshotTests: JPUITestCase {
             func field(_ key: String) -> String {
                 line.split(separator: ";").first { $0.hasPrefix("\(key)=") }.map { String($0.dropFirst(key.count + 1)) } ?? "?"
             }
-            print("measured shelfStallBreakdown mode=\(mode) stall=\(field("stall"))ms books=\(field("books"))ms alive=\(field("alive"))")
+            print("measured shelfStallBreakdown mode=\(mode) stall=\(field("stall"))ms books=\(field("books"))ms alive=\(field("alive"))"
+                  + " wood=\(field("wood")) trail=\(field("trail"))")
             app.terminate()
         }
     }
@@ -12405,68 +12407,39 @@ final class ScreenshotTests: JPUITestCase {
         return ok
     }
 
-    /// **①現像・②「1年前」**（2026-11-12 札 #543）。見本の旅（`-JPPreviewDevelop`・同梱の絵）で、
-    /// ホームの「現像前の旅」の札 → 払う画面（はじめ・右へ払った後）→ 払い終えた表紙、
-    /// ストーリーの列の「1年前」の輪 → 閲覧、の順に撮る。見本で必ず出るので、**出なければ落とす**
+    /// **①旅の下書き・②「1年前」**（2026-11-12 札 #543、2026-12-11 案3 で払う画面を場所ごとの見直しに替えた）。
+    /// 見本の旅（`-JPPreviewDevelop`・同梱の絵）で、ホームの「旅の下書き」の札 → 場所ごとの見直し（はじめ・1枚外した後）、
+    /// ストーリーの列の「1年前」の輪 → 閲覧、の順に撮る。最後に「あとで」で札が畳まれるのを見る。見本で必ず出るので、**出なければ落とす**。
+    /// 旅の下書きの控えは、見本の起動ごとに空から始まる（`DevelopProgressStore.forHome`）
     func testCapturesDevelopAndYearAgo() {
-        let app = launchTrunk(["-JPPreviewDevelop", "YES", "-JPPreviewLayoutProbe", "YES"] + Self.freshDevelop)
+        let app = launchTrunk(["-JPPreviewDevelop", "YES", "-JPPreviewLayoutProbe", "YES"])
         let card = app.buttons["home.develop"].firstMatch
-        guard expect(card.waitForExistence(timeout: 25), "ホームの現像前の旅の札", app) else { return }
+        guard expect(card.waitForExistence(timeout: 25), "ホームの旅の下書きの札", app) else { return }
         Thread.sleep(forTimeInterval: 2)
-        shoot(app, "120a-ホーム（現像前の旅の札・1年前の輪）")
-        guard expect(card.isHittable, "押せる現像前の旅の札", app) else { return }
+        shoot(app, "120a-ホーム（旅の下書きの札・1年前の輪）")
+        guard expect(card.isHittable, "押せる「見て載せる」", app) else { return }
+        XCTAssertGreaterThanOrEqual(card.frame.height, 44, "「見て載せる」が 44pt 未満")
         card.tap()
-        let keep = app.buttons["develop.keep"].firstMatch
-        guard expect(keep.waitForExistence(timeout: 10), "現像の払う画面", app) else { return }
+        let post = app.buttons["tripDraft.post"].firstMatch
+        guard expect(post.waitForExistence(timeout: 10), "場所ごとの見直し", app) else { return }
         Thread.sleep(forTimeInterval: 2)
-        shoot(app, "120b-現像（はじめのコマ）")
-        // 上の札と × は状態バーの下（2026-11-13 デザインの点検: 状態バーの中に入っていた・`DevelopView.deckScreen`）。
-        // 機種の状態バーの高さに頼らず、アプリの安全な範囲の上端（見えない要素 `develop.safeTop`・画面の座標）と比べる
-        let counter = app.descendants(matching: .any).matching(identifier: "develop.counter").firstMatch
-        let topClose = app.buttons["develop.close"].firstMatch
-        let safeProbe = app.descendants(matching: .any).matching(identifier: "develop.safeTop").firstMatch
-        if expect(counter.exists && topClose.exists && safeProbe.exists, "現像の上の札と × と安全な範囲の値", app) {
-            // 値は「top=<安全な範囲の上端> inset=<そこで読める上の幅>」（`DevelopView`）。比べるのは上端
-            let probeValue = safeProbe.value as? String ?? ""
-            let safeTop = probeValue.split(separator: " ").first
-                .flatMap { $0.hasPrefix("top=") ? Double($0.dropFirst(4)) : nil } ?? -1
-            // 2026-11-14: × の読み上げの枠は当たりの形（角の側へ広げた `CornerTapArea`）の大きさになる（run 1278 で
-            // (-4, 50, 60, 60)）。比べる物を**見た目の枠の上端**（`develop.close.visual`）に替えた。当たりの上端も記録する
-            let visualProbe = app.descendants(matching: .any).matching(identifier: "develop.close.visual").firstMatch
-            let visualValue = visualProbe.exists ? (visualProbe.value as? String ?? "") : ""
-            let visualTop = visualValue.hasPrefix("minY=") ? Double(visualValue.dropFirst(5)) ?? -1 : -1
-            print("measured developTopBar \(probeValue) counterMinY=\(counter.frame.minY) closeHitMinY=\(topClose.frame.minY) closeVisual=\(visualValue) closeValue=\(topClose.value as? String ?? "")")
-            // 状態バーの無い機種は無いので、上端は 0 より下（0 なら測り方が違う）
-            XCTAssertGreaterThan(safeTop, 0, "安全な範囲の上端が取れない: \(probeValue)")
-            XCTAssertGreaterThanOrEqual(Double(counter.frame.minY), safeTop - 0.5, "現像の上の札が状態バーに重なる")
-            XCTAssertGreaterThan(visualTop, 0, "× の見た目の上端が取れない: \(visualValue)")
-            XCTAssertGreaterThanOrEqual(visualTop, safeTop - 0.5, "現像の × が状態バーに重なる")
+        shoot(app, "120b-旅の下書き（場所ごとの見直し・はじめ）")
+        XCTAssertGreaterThanOrEqual(post.frame.height, 44, "「N枚を載せる」が 44pt 未満")
+        let before = post.label
+        // 1枚目を押すと外れる（読み上げの値が「載せない」に替わり、ボタンの枚数が1つ減る）
+        let photo = app.buttons.matching(identifier: "tripDraft.photo").firstMatch
+        if expect(photo.exists && photo.isHittable, "見直しの写真", app) {
+            XCTAssertEqual(photo.value as? String, "載せる", "初めから選んだ写真が「載せる」で始まらない")
+            photo.tap()
+            XCTAssertEqual(photo.value as? String, "載せない", "押しても外れない")
+            XCTAssertNotEqual(post.label, before, "外しても「N枚を載せる」の枚数が替わらない")
+            Thread.sleep(forTimeInterval: 1)
+            shoot(app, "120c-旅の下書き（1枚外した後）")
         }
-        // 右へ払う（載せる）。払いの判定は 110pt 以上
-        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.4))
-        start.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.42)))
-        Thread.sleep(forTimeInterval: 1)
-        shoot(app, "120c-現像（右へ払った後・2コマ目）")
-        // 残りはボタンで（載せる・外すを交互に）
-        for k in 0..<12 {
-            guard keep.exists, keep.isHittable else { break }
-            if k % 3 == 2 { app.buttons["develop.skip"].firstMatch.tap() } else { keep.tap() }
-            Thread.sleep(forTimeInterval: 0.6)
-        }
-        let post = app.buttons["develop.post"].firstMatch
-        guard expect(post.waitForExistence(timeout: 5), "現像の表紙の「投稿する」", app) else { return }
-        Thread.sleep(forTimeInterval: 1)
-        shoot(app, "120d-現像（表紙・投稿する）")
-        XCTAssertGreaterThanOrEqual(post.frame.height, 44, "「投稿する」が 44pt 未満")
-        // 公開範囲は非公開で始まり、1回押すと公開に替わる（2026-11-12 確かめ役）
-        let audience = app.buttons["develop.audience"].firstMatch
-        if expect(audience.exists, "公開範囲の行", app) {
-            XCTAssertEqual(audience.value as? String, "自分だけ（非公開）", "現像の投稿が非公開で始まらない")
-            audience.tap()
-            XCTAssertEqual(audience.value as? String, "みんなに公開", "公開範囲が1回で替わらない")
-        }
-        let close = app.buttons["develop.close"].firstMatch
-        guard expect(close.waitForExistence(timeout: 5), "現像の閉じる", app) else { return }
+        // 戻る（上の帯は状態バーの下）
+        let close = app.buttons["tripDraft.close"].firstMatch
+        guard expect(close.waitForExistence(timeout: 5), "見直しの戻る", app) else { return }
+        XCTAssertGreaterThan(close.frame.minY, 20, "見直しの戻るが状態バーに重なる（\(close.frame)）")
         close.tap()
         let ring = app.buttons["stories.yearAgo"].firstMatch
         guard expect(ring.waitForExistence(timeout: 10) && ring.isHittable, "「1年前」の輪", app) else { return }
@@ -12474,61 +12447,46 @@ final class ScreenshotTests: JPUITestCase {
         guard expect(app.buttons["yearAgo.share"].firstMatch.waitForExistence(timeout: 10), "1年前の閲覧", app) else { return }
         Thread.sleep(forTimeInterval: 1.5)
         shoot(app, "120e-1年前（閲覧）")
-        // **途中で閉じた続き**（章「途中で閉じた」）: 控えを空にしない起動で札を押すと、払った続き（ここでは払い終えた表紙）から
+        // 「投稿にする」も同じ見直しを開く
+        let yearPost = app.buttons["yearAgo.post"].firstMatch
+        if yearPost.exists, yearPost.isHittable {
+            yearPost.tap()
+            guard expect(app.buttons["tripDraft.post"].firstMatch.waitForExistence(timeout: 10),
+                         "1年前の「投稿にする」からの見直し", app) else { return }
+            Thread.sleep(forTimeInterval: 1)
+            shoot(app, "120k-旅の下書き（1年前から）")
+            app.buttons["tripDraft.close"].firstMatch.tap()
+        }
+        // 「あとで」で札が畳まれる（3日後にもう一度出る）
         app.terminate()
         let again = launchTrunk(["-JPPreviewDevelop", "YES"])
-        let againCard = again.buttons["home.develop"].firstMatch
-        guard expect(againCard.waitForExistence(timeout: 25) && againCard.isHittable, "現像の途中の札", again) else { return }
+        let later = again.buttons["home.tripDraft.later"].firstMatch
+        guard expect(later.waitForExistence(timeout: 25) && later.isHittable, "旅の下書きの「あとで」", again) else { return }
+        later.tap()
+        XCTAssertTrue(again.buttons["home.develop"].firstMatch.waitForNonExistence(timeout: 5), "「あとで」を押しても札が残る")
         Thread.sleep(forTimeInterval: 1)
-        shoot(again, "120j-ホーム（現像の途中の札）")
-        againCard.tap()
-        guard expect(again.buttons["develop.post"].firstMatch.waitForExistence(timeout: 10),
-                     "途中で閉じた続き（表紙から）", again) else { return }
-        Thread.sleep(forTimeInterval: 1)
-        shoot(again, "120k-現像（途中で閉じた続き・表紙から）")
+        shoot(again, "120j-ホーム（「あとで」の後）")
     }
 
-    /// ①現像の払った控え（`DevelopProgressStore`・端末の中）を、その起動の間だけ空として読ませる引数。
-    /// **前の試験で払い終えた控えが残ると、札を押しても払う画面ではなく表紙から始まる**（Mac run 1129: 前の試験の後の
-    /// 起動で「develop.keep」「develop.addMore」が出なかった）。引数の値は文字なので `data(forKey:)` は nil＝控え無し
-    private static var freshDevelop: [String] { ["-develop.progress.v1.\(previewUserId)", ""] }
-
-    /// **①②の状態**（2026-11-12 札 #543・章「状態」）。一部の写真だけ許可（札の一言・払う画面の追加の口）と、
-    /// 圏外（表紙の一言と押せない「投稿する」・1年前の閲覧の一言）。見本で必ず出るので、**出なければ落とす**
+    /// **①②の状態**（2026-11-12 札 #543・章「状態」）。一部の写真だけ許可（札の一言）と、
+    /// 圏外（1年前の閲覧の一言）。見本で必ず出るので、**出なければ落とす**
     func testCapturesDevelopStates() {
-        let limited = launchTrunk(["-JPPreviewDevelop", "YES", "-JPPreviewDevelopState", "limited"] + Self.freshDevelop)
+        let limited = launchTrunk(["-JPPreviewDevelop", "YES", "-JPPreviewDevelopState", "limited"])
         let card = limited.buttons["home.develop"].firstMatch
         guard expect(card.waitForExistence(timeout: 25), "一部の写真だけ許可の札", limited) else { return }
+        guard expect(limited.staticTexts["選んで許可した写真の中から見つけました"].firstMatch.exists,
+                     "一部の写真だけ許可の一言", limited) else { return }
         Thread.sleep(forTimeInterval: 2)
-        shoot(limited, "120f-ホーム（現像前の旅・一部の写真だけ許可）")
-        guard expect(card.isHittable, "押せる札", limited) else { return }
-        card.tap()
-        let addMore = limited.buttons["develop.addMore"].firstMatch
-        guard expect(addMore.waitForExistence(timeout: 10), "「ほかの写真も選べるようにする」", limited) else { return }
-        Thread.sleep(forTimeInterval: 1.5)
-        shoot(limited, "120g-現像（一部の写真だけ許可・ほかの写真も選べるようにする）")
-        XCTAssertGreaterThanOrEqual(addMore.frame.height, 44, "「ほかの写真も選べるようにする」が 44pt 未満")
+        shoot(limited, "120f-ホーム（旅の下書き・一部の写真だけ許可）")
         limited.terminate()
 
-        let offline = launchTrunk(["-JPPreviewDevelop", "YES", "-JPPreviewDevelopState", "offline"] + Self.freshDevelop)
+        let offline = launchTrunk(["-JPPreviewDevelop", "YES", "-JPPreviewDevelopState", "offline"])
+        // 見直しは端末の中だけで済むので、圏外でも開ける（送るのは投稿の画面から）
         let offlineCard = offline.buttons["home.develop"].firstMatch
         guard expect(offlineCard.waitForExistence(timeout: 25) && offlineCard.isHittable, "圏外の札", offline) else { return }
         offlineCard.tap()
-        let keep = offline.buttons["develop.keep"].firstMatch
-        guard expect(keep.waitForExistence(timeout: 10), "圏外の払う画面", offline) else { return }
-        for _ in 0..<12 {
-            guard keep.exists, keep.isHittable else { break }
-            keep.tap()
-            Thread.sleep(forTimeInterval: 0.6)
-        }
-        let post = offline.buttons["develop.post"].firstMatch
-        guard expect(post.waitForExistence(timeout: 5) && offline.staticTexts["develop.offline"].firstMatch.exists,
-                     "圏外の表紙の一言", offline) else { return }
-        Thread.sleep(forTimeInterval: 1)
-        shoot(offline, "120h-現像（圏外の表紙・投稿は通信できる所で）")
-        XCTAssertFalse(post.isEnabled, "圏外で「投稿する」を押せる")
-        let close = offline.buttons["develop.close"].firstMatch
-        guard expect(close.waitForExistence(timeout: 5), "現像の閉じる", offline) else { return }
+        let close = offline.buttons["tripDraft.close"].firstMatch
+        guard expect(close.waitForExistence(timeout: 10), "圏外の見直し", offline) else { return }
         close.tap()
         let ring = offline.buttons["stories.yearAgo"].firstMatch
         guard expect(ring.waitForExistence(timeout: 10) && ring.isHittable, "「1年前」の輪", offline) else { return }
@@ -12545,7 +12503,7 @@ final class ScreenshotTests: JPUITestCase {
     /// 写真の数は本番の一覧で決まる（見本ではない）ので、**出なければ撮らずに抜ける**（ScreenshotTests の決まり）
     func testCapturesFirstPhotoInvite() {
         // 誘いの印（`FirstPhotoInviteMemory`）は起動の引数で空にしない——引数の値は書いた印より先に読まれ、「出さない」が効かなくなる
-        let app = launchTrunk(["-JPPreviewDevelop", "YES"] + Self.freshDevelop)
+        let app = launchTrunk(["-JPPreviewDevelop", "YES"])
         let card = app.buttons["home.firstPhoto"].firstMatch
         guard card.waitForExistence(timeout: 30) else {
             note(app, "最初の1枚の誘い", "札が出ない（見本の旅の近くに写真の無い観光スポットが無い・一覧か結びの表が読めない）")
@@ -13449,33 +13407,6 @@ final class ScreenshotTests: JPUITestCase {
             if !closed { afterMiss() }
         }
         return results
-    }
-
-    /// **現像の ×**（左上・追加の点検 5）。見た目 44pt のまま、当たりを角の側へ 60pt 四方まで広げた（上は安全な範囲の中まで）。
-    /// 見本の旅で必ず出るので、出なければ落とす
-    func testCornerTapAreaDevelopClose() {
-        let app = launchTrunk(["-JPPreviewDevelop", "YES", "-JPPreviewLayoutProbe", "YES"] + Self.freshDevelop)
-        defer { app.terminate() }
-        let card = app.buttons["home.develop"].firstMatch
-        let keep = app.buttons["develop.keep"].firstMatch
-        let close = app.buttons["develop.close"].firstMatch
-        func openDevelop() -> Bool {
-            guard card.waitForExistence(timeout: 25), card.isHittable else { return false }
-            card.tap()
-            return keep.waitForExistence(timeout: 10)
-        }
-        guard expect(openDevelop(), "現像の払う画面", app) else { return }
-        Thread.sleep(forTimeInterval: 1.5)
-        guard expect(close.exists, "現像の ×", app) else { return }
-        let results = probeCornerPoints(app, name: "develop.close", element: { close },
-                                        isOpen: { keep.exists }, reopen: openDevelop)
-        XCTAssertEqual(results["left"], true, "現像の × の当たりが左へ広がっていない（見た目の 14pt 外・安全な範囲の中で閉じない）")
-        // 当たりの上端は安全な範囲の中（状態バーの帯へ広げない）
-        let safe = (close.value as? String ?? "").split(separator: " ").first { $0.hasPrefix("safeTop=") }
-            .flatMap { Double($0.dropFirst(8)) } ?? -1
-        if close.exists, safe > 0 {
-            XCTAssertGreaterThanOrEqual(Double(close.frame.minY), safe - 0.5, "現像の × の当たりが状態バーの帯へ広がっている（\(close.frame)）")
-        }
     }
 
     /// **状態バーの帯で触れが取れるか**（事実取りだけ・合否なし・2026-11-14）。`-JPPreviewCornerNoClamp YES` で当たりを上へ止めずに

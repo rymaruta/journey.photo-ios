@@ -141,6 +141,8 @@ struct OfficialSpotView: View {
                     draftNotice(notice)
                 }
                 actions
+                // 撮影に向く時間帯（案6・板 15g）: 今日の日の出・夕焼け・日の入りと、写真が多く撮られた時間の棒
+                SpotGoldenCard(light: goldenLight, hours: SpotShotHours.hours(linked))
                 // 「この観光スポットから、次の一枚へ（見つける → 行く → 撮る → 残す）」の説明の帯は消した
                 // （2026-11-23 判断: CLAUDE.md「見れば分かる・説明文に頼らない」。押せない説明の行で、各段は
                 // この頁の本物の操作——経路・作例を重ねて撮る・投稿する——が担う。板 SpotDetail にも無い）
@@ -828,6 +830,13 @@ struct OfficialSpotView: View {
         return SpotLight.sheet(country: shown.region?.country, timeZone: shown.timeZone ?? spotBody?.timeZone,
                                lat: coords.lat, lng: coords.lng,
                                offset: lightOffset, now: Date())
+    }
+
+    /// 「撮影に向く時間帯」の札の今日の光（光の時刻の節と同じ座標と時刻帯で引く）
+    private var goldenLight: SpotShotHours.Light? {
+        guard let coords = shown.coords else { return nil }
+        return SpotShotHours.light(country: shown.region?.country, timeZone: shown.timeZone ?? spotBody?.timeZone,
+                                   lat: coords.lat, lng: coords.lng, now: Date())
     }
 
     /// 日付は前後に送れる。黒地の札の上なので、合図（今日に戻す・眉）は真鍮、時刻は白の等幅数字

@@ -125,9 +125,16 @@ enum ShootingTime {
 
     /// 撮った時間帯。**EXIF の撮影時刻だけ**から。`date` と日付が食い違えば nil
     static func dayPart(of photo: Photo) -> DayPart? {
-        guard let exif = PhotoMetaLine.parts(photo.exif?.dateTimeOriginal), let hour = exif.hh else { return nil }
+        hour(of: photo).flatMap(DayPart.of(hour:))
+    }
+
+    /// 撮った時（0〜23）。**EXIF の撮影時刻だけ**から。`date` と日付が食い違えば nil
+    /// （観光スポットの「撮影に向く時間帯」の棒も同じ決まりで数える・`SpotShotHours`）
+    static func hour(of photo: Photo) -> Int? {
+        guard let exif = PhotoMetaLine.parts(photo.exif?.dateTimeOriginal), let hour = exif.hh,
+              (0...23).contains(hour) else { return nil }
         if let (y, m, d) = TakenDay.ymd(photo.date), (y, m, d) != (exif.y, exif.m, exif.d) { return nil }
-        return DayPart.of(hour: hour)
+        return hour
     }
 
     // MARK: - 絞り込み

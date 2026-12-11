@@ -92,7 +92,7 @@ final class WebWordingAlignmentTests: XCTestCase {
     func testEyebrowHelpersAreJapanese() {
         // 表紙の眉「9.12 – 9.14の旅」と日の眉「1日目」は DevelopTripsTests・LibraryTripsTests が値で見る
         let eyebrows: [(String, String)] = [
-            ("DevelopTrips.cardEyebrow", DevelopTrips.cardEyebrow),
+            ("TripAlbumDraft.eyebrow", TripAlbumDraft.eyebrow),
             ("FirstPhotoInvite.eyebrow", FirstPhotoInvite.eyebrow),
             ("HomeSpotShelf.eyebrow", HomeSpotShelf.eyebrow("autumn")),
             ("HomeSpotShelf.eyebrow(?)", HomeSpotShelf.eyebrow("???")),
@@ -114,7 +114,7 @@ final class WebWordingAlignmentTests: XCTestCase {
             XCTAssertFalse(TrunkText.eyebrow(model).contains("TRUNK"), "トランクの眉が英字のまま")
             XCTAssertFalse(TrunkText.eyebrow(model, theirs: true).contains("TRUNK"), "人のトランクの眉が英字のまま")
         }
-        XCTAssertEqual(DevelopTrips.cardEyebrow, "おかえりなさい")
+        XCTAssertEqual(TripAlbumDraft.eyebrow, "旅の下書きができました")
         // 探すの場所の段の眉は和文（2026-12-02 札 #797 で観光スポットの段を「場所から探す」に替えた）
         XCTAssertEqual(SearchPlacesSection.eyebrow, "場所")
         XCTAssertEqual(SearchRecentSpotsSection.eyebrow, "最近見た")
@@ -248,16 +248,6 @@ final class WebWordingAlignmentTests: XCTestCase {
         }
     }
 
-    /// 通報の本文は「理由や補足」（中黒で並べない）
-    func testReportBodyHasNoMiddleDot() {
-        let reply = ModerationService.ReportedComment(id: "r1", authorId: "u1", authorName: "aki", text: "こんにちは")
-        for body in [ModerationService.storyReplyReportBody(reply, storyId: "s1"),
-                     ModerationService.profileReportBody(userId: "u1", displayName: "aki")] {
-            XCTAssertTrue(body.contains("理由や補足（任意）:"), body)
-            XCTAssertFalse(body.contains("理由・補足"), body)
-        }
-    }
-
     /// 今日の一問の共有の文は、英語も日本語も中黒で区切らない（英語は「Journey Photo: Where is this?」）
     func testQuizShareTextHasNoMiddleDot() {
         let url = URL(string: "https://journey-photo.com/q")!
@@ -280,7 +270,7 @@ final class WebWordingAlignmentTests: XCTestCase {
             }
         }
         for text in ["旅行プラン", "旅の途中", "旅の一冊", "1年前の今日", "今日の一問", FriendWish.eyebrowLabel,
-                     SpotSwipe.eyebrowLabel, DevelopTrips.cardEyebrow, FirstPhotoInvite.eyebrow] {
+                     SpotSwipe.eyebrowLabel, FirstPhotoInvite.eyebrow] {
             XCTAssertLessThanOrEqual(text.count, HomeTopCard.cardEyebrowMaxCharacters, "\(text) が札の幅を越える")
         }
     }

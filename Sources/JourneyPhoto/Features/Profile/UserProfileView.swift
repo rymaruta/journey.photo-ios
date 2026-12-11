@@ -1,5 +1,4 @@
 import SwiftUI
-import UIKit
 
 /// 他の人のプロフィール（板 31）。
 ///
@@ -28,9 +27,8 @@ struct UserProfileView: View {
     @StateObject private var trunk = TheirTrunkModel()
     @EnvironmentObject private var connectivity: Connectivity
     @State private var showBlockConfirm = false
-    /// 通報のメールを開けない端末(宛先を確認で出す・`StoryRepliesSheet` と同じ)
-    @State private var mailUnavailable = false
-    @Environment(\.openURL) private var openURL
+    /// 通報のシート（写真の通報と同じ `ReportSheet`・2026-12-07 札 #782。前はメールのアプリを開いていた）
+    @State private var showReport = false
     @State private var showUnfollowConfirm = false
     /// ログインしていない人の「フォローする」から開くログインの画面と、ログインできたら済ませる続き（2026-11-16 判断 A4）
     @State private var signInAsk: SignInRequest?
@@ -120,15 +118,10 @@ struct UserProfileView: View {
                                                             username: model.profile?.username))
             }
         }
-        .alert(StoryReplyActions.mailUnavailableTitle, isPresented: $mailUnavailable) {
-            Button(StoryReplyActions.copyAddress) {
-                UIPasteboard.general.string = LegalConsent.contactEmail
-                toasts.show(L("宛先をコピーしました", "Address copied"))
-            }
-            Button(Labels.Common.close, role: .cancel) {}
-        } message: {
-            Text(L("\(LegalConsent.contactEmail) へ、通報する人と理由をお知らせください。",
-                   "Please email \(LegalConsent.contactEmail) with the person and the reason."))
+        .sheet(isPresented: $showReport) {
+            // 写真の通報と同じシート・同じ理由の選び方。「この人をブロックする」も同じ所に出る
+            ReportSheet(photoId: "", ownerId: userId,
+                        user: ReportSheet.UserReport(userId: userId, name: model.shownName ?? ""))
         }
         .blockConfirmation(isPresented: $showBlockConfirm) {
             Task { await model.block(userId: userId, environment: environment, store: hidden, toasts: toasts) }
@@ -301,14 +294,6 @@ struct UserProfileView: View {
         }
     }
 
-    /// 通報(問い合わせの宛先へのメール)。開けない端末では宛先を確認で知らせる
-    private func reportProfile() {
-        guard let url = ModerationService.profileReportURL(userId: userId, displayName: model.shownName ?? "") else { return }
-        openURL(url) { accepted in
-            if !accepted { mailUnavailable = true }
-        }
-    }
-
     @ToolbarContentBuilder
     private var toolbarItems: some ToolbarContent {
         // **中央は空けておく**（`AppHeader` と同じ塞ぎ方）。名前は下の見出しにある
@@ -328,10 +313,10 @@ struct UserProfileView: View {
                         }
                         .accessibilityIdentifier("userProfile.share")
                     }
-                    // 通報(2026-11-07・審査 1.2): サーバーに人を通報する口は無いので、ストーリーの返信と同じく
-                    // 問い合わせの宛先へのメールで送る(`ModerationService.profileReportURL`)
+                    // 通報（審査 1.2）。2026-12-07（札 #782）: 写真の通報と同じアプリの中のシートで送る
+                    // （`POST /users/{id}/report`。前はメールのアプリを開いていた）
                     if canAct {
-                        Button { reportProfile() } label: {
+                        Button { showReport = true } label: {
                             Label(Labels.Common.report, systemImage: Labels.Common.reportSymbol)
                         }
                         Button(role: .destructive) { showBlockConfirm = true } label: {
@@ -449,6 +434,8 @@ struct UserProfileView: View {
                             .background(WebTheme.card)
                     }
                     .buttonStyle(.plain)
+                    // 読み上げ: 「場所の写真。撮った人 さん。日付。」（案8・札 #800。前は名前が空だった）
+                    .accessibilityLabel(PhotoSpoken.label(photo))
                     // 写真を開いて閉じる試験が人のページの写真を見分ける目印（`testPhotoZoomReturnsToGridCell`）
                     .accessibilityIdentifier("profile.photo")
                 }

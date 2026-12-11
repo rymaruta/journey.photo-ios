@@ -60,7 +60,6 @@ final class ErgonomicsFollowupTests: XCTestCase {
     func testCornerButtonsUseTheSharedCornerTapArea() throws {
         let expected: [(file: String, corner: String, count: Int)] = [
             ("Features/PhotoDetail/PhotoViewerView.swift", ".cornerTapArea(.topLeading)", 1),   // 写真を大きく見るの ×
-            ("Features/Trips/DevelopView.swift", ".cornerTapArea(.topLeading)", 2),             // 現像の ×（払う画面・表紙）
             ("Features/Common/SheetCloseButton.swift", ".cornerTapArea(.topLeading)", 1),       // バーの外の「閉じる」
             ("Features/Stories/StoryCameraView.swift", ".cornerTapArea(.topLeading)", 2),
             ("Features/Stories/StoryComposerView.swift", ".cornerTapArea(.topLeading)", 2),

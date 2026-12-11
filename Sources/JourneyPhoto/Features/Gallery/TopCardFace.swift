@@ -13,11 +13,8 @@ struct TopCardFace: View {
     var credit: TopCardCredit? = nil
     let backdrop: Photo?
     var backdropURL: URL? = nil
-    /// ①現像前の旅の札（2026-11-12 札 #543）: 左の写真の代わりに置く、色を抜いたフィルムの3コマ（端末の写真の id）。
-    /// 空なら写真（`backdrop`・`backdropURL`）を置く
-    var film: [String] = []
     /// 本人の端末の写真1枚（写真の無い観光スポットへの誘い・2026-11-29 `FirstPhotoInvite`）。色はそのまま（本人の写真の
-    /// 中身を見せる・フィルムの3コマとは違う）。nil なら `backdrop`・`backdropURL`
+    /// 中身を見せる）。nil なら `backdrop`・`backdropURL`
     var ownShot: String? = nil
     /// 右の印。nil は印を置かず、その幅（`trailingReserve`）だけ空ける——札の上に別の押せる物を重ねるとき
     /// （旅の最中の札の右の「＋」・2026-11-16 判断・使い勝手の見直し A2）
@@ -38,9 +35,7 @@ struct TopCardFace: View {
         // 以前は写真を右に 35% の薄さで敷き、題は明朝 26 だった。写真を薄めずに置けるので、
         // 字を写真の上に重ねない（真鍮の眉を黒地の上に置ける・CLAUDE.md）
         HStack(alignment: .center, spacing: 0) {
-            if !film.isEmpty {
-                cardFilm(film)
-            } else if let ownShot {
+            if let ownShot {
                 TopCardPhotoSlot { LibraryShotImage(id: ownShot, side: HomeTopCardView.photoWidth) }
             } else {
                 cardPhoto(backdrop: backdrop, backdropURL: backdropURL)
@@ -143,25 +138,6 @@ struct TopCardFace: View {
             }
         }
     }
-
-    /// ①現像前の旅の札の左: 色を抜いた3コマ（章「帯の3コマは色を抜いた表紙」）。幅は写真と同じ 112
-    private func cardFilm(_ ids: [String]) -> some View {
-        VStack(spacing: 2) {
-            ForEach(ids, id: \.self) { id in
-                LibraryShotImage(id: id, side: 112)
-                    .saturation(0.35)
-                    .brightness(-0.22)
-                    .colorMultiply(Color(red: 1, green: 0.9, blue: 0.74))
-            }
-        }
-        .padding(.vertical, 2)
-        .padding(.horizontal, 6)
-        .frame(width: HomeTopCardView.photoWidth)
-        .frame(maxHeight: .infinity)
-        .background(Color.black)
-        .clipped()
-        .accessibilityHidden(true)
-    }
 }
 
 /// 札の左の写真の枠（幅 112・札の背いっぱい）。**写真の縦横比で札の背を変えない**（2026-11-14）。
@@ -171,8 +147,8 @@ struct TopCardFace: View {
 /// 幅 112 に縦横比で合わせた背を返し、縦長の写真では札の背がそれに伸びていた。Mac run 1321 では
 /// 花の窟神社の写真（960×1280・3:4）で 112×1280/960 = 149.3 になり、並びの3枚とも 149.3 に揃った
 /// （横長の谷川岳 一ノ倉沢 960×720 なら 84 で、最小の 116 のまま。写真が読めるまでも 116）。
-/// 枠は背の要らない `Color.clear` で作り、写真は上に重ねて枠に合わせて切る（①現像前の旅の3コマ
-/// `LibraryShotImage` と同じ形）。高さを決めずに測っても写真の背を返さないので、札の背は最小の 116 か字の背で決まる
+/// 枠は背の要らない `Color.clear` で作り、写真は上に重ねて枠に合わせて切る（端末の写真の
+/// `LibraryShotImage` も同じ形）。高さを決めずに測っても写真の背を返さないので、札の背は最小の 116 か字の背で決まる
 struct TopCardPhotoSlot<Content: View>: View {
     @ViewBuilder let content: Content
 

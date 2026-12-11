@@ -104,78 +104,34 @@ struct ModerationService {
         return head + label + PostLimits.clamp(oneLine(comment.text), limit: room)
     }
 
-    // MARK: - ストーリーへの返信の通報（2026-10-16 判断）
+    // MARK: - 人と、ストーリーへの返信の通報（2026-12-07・札 #782）
     //
-    // 返信の一覧は**自分のストーリー**にしか出ない。写真の通報の口（`POST /photos/{id}/report`）に載せたいが、
-    // サーバーは自分の投稿への通報を 400 で断る（`report.ts`「自分の投稿は通報できません」）ので、
-    // コメントと同じ作法（写真の通報の補足に書く）が使えない。返信を通報する口もサーバーに無い。
-    // **新しい口は作らず、問い合わせの宛先（`LegalConsent.contactEmail`）へのメールで送る**——審査 1.2 の
-    // 「通報の受け皿」として Notes にも書いている宛先と同じ。中身はコメントの通報と同じ形（誰の・どの・何と書いたか）
+    // 前はサーバーに口が無く、問い合わせの宛先へのメールで送っていた（人の通報・返信の通報）。写真の通報と同じ
+    // アプリの中のシート（`ReportSheet`）で送る。理由の一覧と補足の上限は写真の通報と同じ（サーバーの `REPORT_REASONS`）。
+    // 行はサーバーが `report#` の頭で書き、相手のプロフィール・返信の本文を写して残す
 
-    /// 返信の通報のメールの件名の印（テストで見張る）
-    static let storyReplyMarker = "[ストーリーへの返信の通報]"
-
-    /// 返信の通報のメールの本文。**コメントの通報と同じ形**（誰の・どの返信か・本文）に、どのストーリーかを足す
-    static func storyReplyReportBody(_ reply: ReportedComment, storyId: String?) -> String {
-        var lines = [
-            storyReplyMarker,
-            // 相手の分からない返信（uid が無い）に空のかっこを出さない
-            reply.authorId.isEmpty ? "投稿者 / From: \(reply.authorName)"
-                : "投稿者 / From: \(reply.authorName) (\(reply.authorId))",
-            "返信ID / Reply ID: \(reply.id)",
-        ]
-        if let storyId, !storyId.isEmpty { lines.append("ストーリーID / Story ID: \(storyId)") }
-        lines.append("本文 / Text: \(reply.text)")
-        lines.append("")
-        lines.append(L("理由や補足（任意）:", "Reason / details (optional):"))
-        lines.append("")
-        return lines.joined(separator: "\n")
+    /// 人（プロフィール）を通報する（`POST /users/{id}/report`）。自分は 400、居ない人・退会した人は 404。
+    /// 押し直しは上書き（1人1相手に1件）
+    func report(userId: String, reason: ReportReason, note: String?) async throws {
+        try await api.authorizedVoid(
+            .post, "/users/\(encoded(userId))/report",
+            body: ReportBody(reason: reason.rawValue, note: Self.reportNote(note))
+        )
     }
 
-    /// 返信の通報のメール（`mailto:`）。作れなければ nil
-    static func storyReplyReportURL(_ reply: ReportedComment, storyId: String?) -> URL? {
-        mailtoURL(subject: "\(storyReplyMarker) \(reply.authorName)", body: storyReplyReportBody(reply, storyId: storyId))
+    /// 自分のストーリーに届いた返信1件を通報する（`POST /stories/{id}/replies/{replyId}/report`・投稿者だけ）。
+    /// 押し直しは上書き（1人1返信に1件）
+    func report(storyId: String, replyId: String, reason: ReportReason, note: String?) async throws {
+        try await api.authorizedVoid(
+            .post, "/stories/\(encoded(storyId))/replies/\(encoded(replyId))/report",
+            body: ReportBody(reason: reason.rawValue, note: Self.reportNote(note))
+        )
     }
 
-    /// 宛先（`LegalConsent.contactEmail`）への `mailto:`
-    private static func mailtoURL(subject: String, body: String) -> URL? {
-        var parts = URLComponents()
-        parts.scheme = "mailto"
-        parts.path = LegalConsent.contactEmail
-        // **`+` も符号にする**（`queryItems` は `+` を残す。受け手によっては空白に読まれ、
-        // 「1 + 1」の本文や名前が化ける）。`&`・`=`・`+` を除いた字の集まりで符号にして渡す
-        var allowed = CharacterSet.urlQueryAllowed
-        allowed.remove(charactersIn: "&=+")
-        func encode(_ text: String) -> String { text.addingPercentEncoding(withAllowedCharacters: allowed) ?? "" }
-        parts.percentEncodedQueryItems = [
-            URLQueryItem(name: "subject", value: encode(subject)),
-            URLQueryItem(name: "body", value: encode(body)),
-        ]
-        return parts.url
-    }
-
-    // MARK: - 人（プロフィール）の通報（2026-11-07 判断・審査 1.2）
-    //
-    // サーバーに人を通報する口は無い(写真の通報だけ)。返信と同じく**新しい口は作らず**、問い合わせの宛先への
-    // メールで送る。中身は誰を(名前・ID)と、書いてもらう理由の欄
-
-    /// 人の通報のメールの件名の印(テストで見張る)
-    static let profileReportMarker = "[ユーザーの通報]"
-
-    static func profileReportBody(userId: String, displayName: String) -> String {
-        [
-            profileReportMarker,
-            displayName.isEmpty ? "対象 / User: \(userId)" : "対象 / User: \(displayName) (\(userId))",
-            "",
-            L("理由や補足（任意）:", "Reason / details (optional):"),
-            "",
-        ].joined(separator: "\n")
-    }
-
-    /// 人の通報のメール(`mailto:`)。作れなければ nil
-    static func profileReportURL(userId: String, displayName: String) -> URL? {
-        mailtoURL(subject: "\(profileReportMarker) \(displayName.isEmpty ? userId : displayName)",
-                  body: profileReportBody(userId: userId, displayName: displayName))
+    /// 通報の本文（写真・人・返信で同じ形）
+    private struct ReportBody: Encodable {
+        let reason: String
+        let note: String?
     }
 
     // MARK: - すれちがいのカードのひとことの通報（2026-10-16 判断）
@@ -220,13 +176,9 @@ struct ModerationService {
     /// 通報する。**同じ人が押し直したら上書き**なので、二重送信を怖がらなくてよい。
     /// 自分の投稿は 400 で断られる。
     func report(photoId: String, reason: ReportReason, note: String?) async throws {
-        struct Body: Encodable {
-            let reason: String
-            let note: String?
-        }
         try await api.authorizedVoid(
             .post, "/photos/\(encoded(photoId))/report",
-            body: Body(reason: reason.rawValue, note: Self.reportNote(note))
+            body: ReportBody(reason: reason.rawValue, note: Self.reportNote(note))
         )
     }
 

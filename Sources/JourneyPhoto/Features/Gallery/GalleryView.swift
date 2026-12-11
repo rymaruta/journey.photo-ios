@@ -518,6 +518,9 @@ struct GalleryView: View {
                 // 全部の `gone`（非公開含む）で絞ると、Web で公開に戻した写真がこの端末でだけ
                 // 最大7日 札から消える（2026-09-30 の回帰）。消した id は使い回されないので安全。
                 // 非公開にしただけ・サーバー索引が古い回は、読み直しが返るまで札に残りうる（従来どおり）
+                // 行きたい場所の近くにいるときだけ、一番上に出る札（案7「着いたら開く」・板 15h）。
+                // 位置は尋ねない（許可済みの人だけ）。出ないときは何も描かない
+                HomeNearbyWishCard(photos: dropped.visible(model.allPhotosForTheme))
                 HomeTopCardView(themePhotos: dropped.visible(model.allPhotosForTheme),
                                 myPhotos: model.myPhotos.filter { !dropped.deleted.contains($0.id) },
                                 // 札の1枚目を人で替える（2026-11-12・`HomeTopCard.Audience`）。読めるまでは常連の並び
