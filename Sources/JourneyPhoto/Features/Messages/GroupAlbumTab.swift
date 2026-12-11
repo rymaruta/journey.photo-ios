@@ -177,7 +177,7 @@ struct GroupAlbumTab: View {
                            })
             }
         }
-        .accessibilityIdentifier("group.photos")
+        // 外側に名前を付けない（中の格子と「写真を足す」の名前を上書きしてしまう・Mac run 2365 で格子が見つからなかった）
     }
 
     @ViewBuilder
