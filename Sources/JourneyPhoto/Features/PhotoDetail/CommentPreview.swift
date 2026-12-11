@@ -6,7 +6,8 @@ import SwiftUI
 /// 説明のすぐ下に新しい2件を出し、開いてすぐ読めるようにする（案 0回）。全部は今のコメントの欄（下）にあり、
 /// 「コメント N件をすべて見る」と行を押すとそこへ送る（全部を読むのは今と同じ 1回）。
 ///
-/// **読み込みの途中で「0件」を出さない**（よく出る指摘）: 読み終えるまでは灰の骨組み、読めなかったら帯と「もう一度」。
+/// **読み込みの途中で「0件」を出さない**（よく出る指摘）: 読み終えるまでは行と同じ形の灰の骨組み、読めなかったら「—」
+/// （「もう一度」の帯は下のコメントの欄の1つだけ。2026-12-11 確かめ役: 同じ失敗の帯を2つ並べない）。
 /// 2件の決め方は画面を持たない `CommentPreview.stage` にまとめ、Linux の試験で見張る
 enum CommentPreview {
 
@@ -20,9 +21,10 @@ enum CommentPreview {
         case hidden
         /// 読んでいる（灰の骨組み）
         case loading
-        /// 読めなかった（帯と「もう一度」）
+        /// 読めなかった（「—」だけ。読み直しは下のコメントの欄の帯）
         case failed
-        /// 0件（ログイン中だけ「最初のコメントを書いてみましょう」）
+        /// 0件（ログイン中は「最初のコメントを書いてみましょう」、ログインしていなければ「まだコメントはありません」。
+        /// どちらも同じ 44 の1行＝ログインの有無で高さを変えない）
         case empty
         /// 新しい順の2件まで。`more` は「すべて見る」に出す総数（出した件数より多いときだけ。分からなければ nil）
         case items([PhotoComment], more: Int?)
@@ -55,6 +57,12 @@ enum CommentPreview {
 
     /// 0件のときの1行（押すとコメントの欄へ・ログイン中だけ）
     static var firstCommentPrompt: String { L("最初のコメントを書いてみましょう", "Be the first to comment") }
+    /// 0件のときの1行（ログインしていない。下の欄と同じ言葉）
+    static var noComments: String { L("まだコメントはありません", "No comments yet") }
+    /// 読めなかったときの読み上げ（画面には「—」）
+    static var failedLabel: String { L("コメントを読み込めませんでした", "Couldn't load comments") }
+    /// 1行の高さ（押せる 44）。骨組みも同じ高さにする
+    static let rowHeight: CGFloat = 44
 
     /// 1件の読み上げ（名前、本文、時刻）
     static func spokenRow(_ comment: PhotoComment, age: String?) -> String {
@@ -69,18 +77,12 @@ struct CommentPreviewBlock: View {
     let stage: CommentPreview.Stage
     /// ログイン中か（0件の「最初のコメントを書いてみましょう」はログイン中だけ・押すと下の欄に焦点）
     let signedIn: Bool
-    /// 読み直している・投稿している間（「もう一度」を押せない）
-    let isBusy: Bool
     let onOpen: (String?) -> Void
     let onWrite: () -> Void
-    let onRetry: () -> Void
 
     var body: some View {
         switch stage {
         case .hidden:
-            EmptyView()
-        case .empty where !signedIn:
-            // 未ログインの 0件は何も足さない（下の欄に「まだコメントはありません」とログインの入口がある）
             EmptyView()
         default:
             VStack(alignment: .leading, spacing: 0) {
@@ -104,17 +106,37 @@ struct CommentPreviewBlock: View {
         case .hidden:
             EmptyView()
         case .loading:
-            // 下の欄と同じコメントの形の灰（顔 32・2行の字。0.3 秒より早ければ出さない）
-            JPLoadingState(kind: .comments)
+            // 実際の行と同じ形と高さの灰（太い名前の短い棒と本文の棒・1行 44 を2つ）。読み終えて2件が来ても跳ねない
+            VStack(alignment: .leading, spacing: JPSpace.xs) {
+                ForEach(0..<CommentPreview.limit, id: \.self) { index in
+                    HStack(spacing: JPSpace.xs) {
+                        RoundedRectangle(cornerRadius: JPRadius.xs).fill(WebTheme.surface4).frame(width: 64, height: 14)
+                        RoundedRectangle(cornerRadius: JPRadius.xs).fill(WebTheme.surface4)
+                            .frame(maxWidth: index == 0 ? 220 : 160).frame(height: 14)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: CommentPreview.rowHeight, alignment: .leading)
+                }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(L("コメントを読み込んでいます", "Loading comments"))
         case .failed:
-            JPStateBand(kind: .partial, title: L("コメントを読み込めませんでした", "Couldn't load comments"),
-                        isBusy: isBusy, actionIdentifier: "photo.commentPreview.retry", action: onRetry)
+            Text("—")
+                .font(JPFont.footnote)
+                .foregroundStyle(WebTheme.text3)
+                .frame(maxWidth: .infinity, minHeight: CommentPreview.rowHeight, alignment: .leading)
+                .accessibilityLabel(CommentPreview.failedLabel)
+                .accessibilityIdentifier("photo.commentPreview.failed")
+        case .empty where !signedIn:
+            Text(CommentPreview.noComments)
+                .font(JPFont.footnote)
+                .foregroundStyle(WebTheme.text3)
+                .frame(maxWidth: .infinity, minHeight: CommentPreview.rowHeight, alignment: .leading)
         case .empty:
             Button(action: onWrite) {
                 Text(CommentPreview.firstCommentPrompt)
                     .font(JPFont.footnote)
                     .foregroundStyle(WebTheme.text3)
-                    .frame(maxWidth: .infinity, minHeight: WebTheme.minTapTarget, alignment: .leading)
+                    .frame(maxWidth: .infinity, minHeight: CommentPreview.rowHeight, alignment: .leading)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -129,7 +151,7 @@ struct CommentPreviewBlock: View {
                         Text(CommentPreview.seeAllLabel(more))
                             .font(JPFont.footnote)
                             .foregroundStyle(WebTheme.text3)
-                            .frame(maxWidth: .infinity, minHeight: WebTheme.minTapTarget, alignment: .leading)
+                            .frame(maxWidth: .infinity, minHeight: CommentPreview.rowHeight, alignment: .leading)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -149,7 +171,7 @@ struct CommentPreviewBlock: View {
              + Text(age.map { "  " + $0 } ?? "").font(JPFont.caption).foregroundStyle(WebTheme.text3))
                 .lineLimit(CommentPreview.lineLimit)
                 .multilineTextAlignment(.leading)
-                .frame(maxWidth: .infinity, minHeight: WebTheme.minTapTarget, alignment: .leading)
+                .frame(maxWidth: .infinity, minHeight: CommentPreview.rowHeight, alignment: .leading)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

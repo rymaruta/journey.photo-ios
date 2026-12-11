@@ -1417,135 +1417,31 @@ struct PhotoDetailView: View {
         }
     }
 
-    /// 作者（モック6-2）。アバター・名前・@ユーザー名・フォロー。
-    ///
-    /// **@ユーザー名は取れたときだけ。** 写真の行は表示名しか持っていない
-    /// ので、投稿者の公開プロフィールを1回だけ引く。取れなければ名前だけ
-    /// ——「@」だけの行を作らない。
-    ///
-    /// 認証の印と Pro マークは名前の横に出す（`NameMarks`・名前 13 に合わせる）。
-    /// 選んだバッジはここには出さない（プロフィールの頁だけ・2026-10-09 判断）。
+    /// 作者の行（`PhotoAuthorRow`・2026-12-11 札 #875 の 2 で `AuthorMessageButton.swift` へ分けた）。
+    /// フォローのボタンは状態（ログインの続き・外す確認）を持つのでこの画面に残し、行へ渡す
     @ViewBuilder
     private var authorRow: some View {
         if let ownerId {
-            // 大きな文字（アクセシビリティの大きさ）では、名前を2行まで折り返し、
-            // 「フォロー」を名前の下に置く（案8・板 P120LargeText。名前を「…」で切らない）
-            if placeTypeSize.isAccessibilitySize {
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 10) { authorIdentity(ownerId) }
-                    authorButtons(ownerId)
-                }
-            } else {
-                HStack(spacing: 10) {
-                    authorIdentity(ownerId)
-                    Spacer(minLength: 8)
-                    // ボタンは切らずに右に残す（長い名前の方を1行で切る・案の模型「長い名前」）
-                    authorButtons(ownerId)
-                        .fixedSize()
-                }
+            PhotoAuthorRow(
+                ownerId: ownerId, owner: model.owner, photoDisplayName: shown.displayName,
+                me: auth.userId,
+                showsFollow: PhotoDetailRules.showsFollow(isMine: isMine, signedIn: auth.userId != nil,
+                                                          signInResolving: auth.isResolving,
+                                                          isFollowing: isFollowing, lookupFailed: followLookupFailed,
+                                                          ownerBlocked: hidden.blockedUserIds.contains(ownerId)),
+                showsMessage: AuthorMessage.shows(postPreview: postPreview, viewerId: auth.userId, ownerId: ownerId,
+                                                  isMine: isMine, isFollowing: isFollowing,
+                                                  blocked: hidden.blockedUserIds),
+                draft: AuthorMessage.draft(photoId: shown.id, title: shown.displayTitle, location: shown.location,
+                                           imageURL: shown.gridImageURL, canQuote: canSendPhoto)) {
+                // 取れなかった回も「フォロー」で出す（押されたら取り直してから送る）
+                followButton(ownerId, following: isFollowing ?? false)
             }
         }
     }
 
-    /// 名前・「@ユーザー名」・撮影地の行数。大きな文字では2行まで（`LargeTextLayout`）
+    /// 撮影地の行数。大きな文字では2行まで（`LargeTextLayout`）
     private var nameLines: Int { LargeTextLayout.nameLines(isAccessibilitySize: placeTypeSize.isAccessibilitySize) }
-
-    /// 作者の顔と名前（顔と名前は別のボタン）
-    @ViewBuilder
-    private func authorIdentity(_ ownerId: String) -> some View {
-        // **作者にストーリーがあれば顔に輪を描き、押すとその人のストーリーから**
-        // （2026-10-22・`StoryAvatar`）。輪の無い人の顔は今までどおりプロフィールへ。
-        // 顔と名前を別のボタンに分けた（輪を押してプロフィールへ行かないように）
-        StoryAvatar(userId: ownerId,
-                    name: AuthorName.shown(profile: model.owner, photoDisplayName: shown.displayName),
-                    diameter: Self.authorAvatarSize) {
-            authorFace(ownerId, photoDisplayName: shown.displayName)
-        } plain: {
-            NavigationLink {
-                UserProfileView(userId: ownerId)
-            } label: {
-                authorFace(ownerId, photoDisplayName: shown.displayName)
-                    // v2 の板: 40pt（押せる高さは行の 44pt）
-                    .frame(width: Self.authorAvatarSize, height: Self.authorAvatarSize)
-                    .clipShape(Circle())
-                    .overlay(Circle().strokeBorder(WebTheme.hairline, lineWidth: JPStroke.hairline))
-                    // **輪のあるときと同じ 44 の幅**（`StoryAvatar` の輪は 44 四方）。輪の有無で名前が
-                    // 4pt ずれていた（2026-10-22 の確かめ）
-                    .frame(minWidth: WebTheme.minTapTarget, minHeight: WebTheme.minTapTarget)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            // 名前のリンクと同じ行き先なので、読み上げは名前の方だけ
-            .accessibilityHidden(true)
-        }
-        NavigationLink {
-            UserProfileView(userId: ownerId)
-        } label: {
-            HStack(spacing: 10) {
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 4) {
-                        Text(AuthorName.shown(profile: model.owner, photoDisplayName: shown.displayName))
-                            // v2 の板: 15px の太字（以前は 13）
-                            .font(JPFont.bodyEmphasis)
-                            .foregroundStyle(WebTheme.foreground)
-                            .lineLimit(nameLines)
-                        // 公式の封印と Pro マークだけ（選んだバッジはプロフィールの頁だけ）。
-                        // 大きさは名前の字（15・subheadline）に合わせる（`NameMarks` の注記）
-                        NameMarks(profile: model.owner, nameSize: JPTypeScale.body, relativeTo: .subheadline)
-                    }
-                    if let username = model.owner?.username, !username.isEmpty {
-                        Text("@\(username)")
-                            // v2 の板: 12px・黒地の灰（写真の下なので不透明の `text3`）
-                            .font(JPFont.caption)
-                            .foregroundStyle(WebTheme.text3)
-                            .lineLimit(nameLines)
-                    }
-                }
-            }
-            // アイコンを 34pt にしても、押せる高さは 44pt を保つ
-            .frame(minHeight: WebTheme.minTapTarget)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        // 実機の絵の道しるべ（`ScreenshotTests`）。
-        // **マイページは CI では撮れない**（ログインしないため）が、
-        // 人のページは同じ部品で組んである——ここから撮る
-        .accessibilityIdentifier("photo.author")
-    }
-
-    /// 作者の行の右のボタン: フォロー ＋ メッセージ（2026-12-11・札 #875 の 2）。間は 8（当たりの中心は 50 以上離れる）
-    private func authorButtons(_ ownerId: String) -> some View {
-        HStack(spacing: JPSpace.xs) {
-            authorFollow(ownerId)
-            if AuthorMessage.shows(postPreview: postPreview, viewerId: auth.userId, ownerId: ownerId, isMine: isMine,
-                                   isFollowing: isFollowing, blocked: hidden.blockedUserIds) {
-                AuthorMessageButton(me: auth.userId, ownerId: ownerId,
-                                    ownerName: AuthorName.shown(profile: model.owner, photoDisplayName: shown.displayName),
-                                    ownerUsername: model.owner?.username,
-                                    draft: AuthorMessage.draft(photoId: shown.id, title: shown.displayTitle,
-                                                               location: shown.location, imageURL: shown.gridImageURL,
-                                                               canQuote: canSendPhoto))
-            }
-        }
-    }
-
-    /// 作者のフォローのボタン（出す決まりは `PhotoDetailRules.showsFollow`）
-    @ViewBuilder
-    private func authorFollow(_ ownerId: String) -> some View {
-        // 取れなかった回も「フォロー」で出す（押されたら取り直してから送る）
-        if PhotoDetailRules.showsFollow(isMine: isMine, signedIn: auth.userId != nil,
-                                        signInResolving: auth.isResolving,
-                                        isFollowing: isFollowing, lookupFailed: followLookupFailed,
-                                        ownerBlocked: hidden.blockedUserIds.contains(ownerId)) {
-            followButton(ownerId, following: isFollowing ?? false)
-        }
-    }
-
-    /// 作者の顔の写真だけ（枠と丸めは呼ぶ側・`StoryAvatar`）。頭文字は作者のプロフィールの名前、読めていなければ写真の名前
-    private func authorFace(_ ownerId: String, photoDisplayName: String?) -> some View {
-        FaceImage(url: UserProfile.profileAssetURL(userId: ownerId, suffix: nil, cacheBust: nil),
-                  name: model.owner?.displayName ?? photoDisplayName, username: model.owner?.username)
-    }
 
     private func followButton(_ userId: String, following isFollowing: Bool) -> some View {
         Button {
@@ -2433,7 +2329,6 @@ struct PhotoDetailView: View {
                                         unavailable: model.commentsUnavailable,
                                         visible: dropped.comments(model.comments), visibleCount: visibleCommentCount),
             signedIn: auth.userId != nil,
-            isBusy: model.isReloadingComments || model.isPosting,
             onOpen: { id in
                 withAnimation {
                     if let id {
@@ -2443,8 +2338,7 @@ struct PhotoDetailView: View {
                     }
                 }
             },
-            onWrite: { commentFieldFocused = true },
-            onRetry: { Task { await model.reloadComments() } })
+            onWrite: { commentFieldFocused = true })
     }
 
     /// 見出しに出すコメントの数。サーバーの総数から、**読めた一覧のうち

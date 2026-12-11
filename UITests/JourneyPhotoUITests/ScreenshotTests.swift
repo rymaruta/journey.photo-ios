@@ -11104,9 +11104,9 @@ final class ScreenshotTests: JPUITestCase {
     func testCapturesPhotoDetailCommentPreviewAndMessage() {
         guard let app = launchSNSPreview(sharedStory: false, extra: ["-JPPreviewDM", "YES"]),
               openFirstLatestPhoto(app) else { return }
-        let preview = app.descendants(matching: .any)["photo.commentPreview"].firstMatch
-        if preview.waitForExistence(timeout: 10) {
-            Thread.sleep(forTimeInterval: 1)
+        // 待つのは決まった秒数ではなく、出るはずの物（2026-12-11 確かめ役: `Thread.sleep` をやめた）
+        let write = app.buttons["photo.commentPreview.write"].firstMatch
+        if write.waitForExistence(timeout: 10) {
             shoot(app, "20p-写真の詳細（コメント0件）")
         }
         let field = app.textFields["photo.commentField"].firstMatch
@@ -11121,21 +11121,20 @@ final class ScreenshotTests: JPUITestCase {
             fieldAny.typeText(text)
             guard send.waitForExistence(timeout: 5) else { return }
             send.tap()
-            Thread.sleep(forTimeInterval: 2)
+            // 書いたコメントが一覧に出るまで待つ
+            let posted = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+            guard posted.waitForExistence(timeout: 10) else { return XCTFail("書いたコメントが出ない: \(text)") }
         }
         // 一度戻って開き直す（開いてすぐ2件が読めること＝押す回数 0 回を撮る）。キーボードを閉じるのに写真の辺りを
         // たたくと、写真が大きく見る画面で開いてしまう（2026-12-11 Mac の回 2355）
         let back = app.navigationBars.buttons["BackButton"].firstMatch
         guard back.waitForExistence(timeout: 5) else { return XCTFail("写真の詳細から戻れない") }
         back.tap()
-        Thread.sleep(forTimeInterval: 2)
         guard openFirstLatestPhoto(app) else { return shoot(app, "20q-写真の詳細（開き直せない）") }
-        Thread.sleep(forTimeInterval: 3)
         let rows = app.buttons.matching(identifier: "photo.commentPreview.row")
         let all = app.buttons["photo.commentPreview.all"].firstMatch
+        let shown = rows.firstMatch.waitForExistence(timeout: 15)
         scrollUntilHittable(app, all, limit: 3)
-        let shown = rows.firstMatch.waitForExistence(timeout: 10)
-        Thread.sleep(forTimeInterval: 1)
         shoot(app, shown ? "20q-写真の詳細（新しいコメント2件）" : "20q-写真の詳細（新しいコメント2件が出ない）")
         guard shown else { return XCTFail("3件書いたのに説明の下に新しいコメントが出ない") }
         XCTAssertEqual(rows.count, 2, "説明の下のコメントが2件でない")
@@ -11143,8 +11142,10 @@ final class ScreenshotTests: JPUITestCase {
         if all.exists, all.isHittable {
             XCTAssertGreaterThanOrEqual(all.frame.height, 44, "「すべて見る」の当たりが 44pt 未満")
             all.tap()
-            Thread.sleep(forTimeInterval: 2)
-            shoot(app, "20r-写真の詳細（すべて見るでコメントの欄へ）")
+            // 下のコメントの欄の「返信」が押せる位置に来るまで待つ
+            if waitUntil(app.buttons["photo.commentReply"].firstMatch, "isHittable == true", timeout: 5) {
+                shoot(app, "20r-写真の詳細（すべて見るでコメントの欄へ）")
+            }
         }
         // 「メッセージ」が下に貼った入力欄の帯より上に出るまで送る。`isHittable` は帯の裏でも真を返し、押すと帯に当たる
         // （2026-12-11 Mac の回 2384: 写真の頭へ戻した位置で、作者の行が帯の裏にあり、押しても会話が開かなかった）
@@ -11158,7 +11159,7 @@ final class ScreenshotTests: JPUITestCase {
             let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
             let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4))
             from.press(forDuration: 0.05, thenDragTo: to)
-            Thread.sleep(forTimeInterval: 1)
+            _ = waitUntil(message, "isHittable == true", timeout: 2)
             messagePushes += 1
         }
         let frames = "[photoMessage] message=\(message.exists ? String(describing: message.frame) : "-")"
@@ -11174,11 +11175,16 @@ final class ScreenshotTests: JPUITestCase {
         let card = app.descendants(matching: .any)["dm.photoDraft"].firstMatch
         let blocked = app.descendants(matching: .any)["dm.photoDraft.blocked"].firstMatch
         let opened = card.waitForExistence(timeout: 15) || blocked.waitForExistence(timeout: 5)
-        Thread.sleep(forTimeInterval: 1)
         shoot(app, opened ? (card.exists ? "20s-写真から持ち主へメッセージ（写真の札）"
                                          : "20s-写真から持ち主へメッセージ（承認前で題を文に）")
                           : "20s-写真から持ち主へメッセージ（札が出ない）")
         XCTAssertTrue(opened, "「メッセージ」から開いた会話に写真の札も一言も無い")
+    }
+
+    /// 要素が述語を満たすまで待つ（決まった秒数で寝ない）。満たせば true
+    private func waitUntil(_ element: XCUIElement, _ format: String, timeout: TimeInterval) -> Bool {
+        let expectation = XCTNSPredicateExpectation(predicate: NSPredicate(format: format), object: element)
+        return XCTWaiter().wait(for: [expectation], timeout: timeout) == .completed
     }
 
     /// **コメントの知らせから、そのコメントへの返信へ**（2026-11-18 案 B4、owner 採用）。見本の通信でコメントを1件書く
