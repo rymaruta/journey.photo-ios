@@ -4217,6 +4217,10 @@ final class ScreenshotTests: JPUITestCase {
         XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "savedMap.card").firstMatch.waitForExistence(timeout: 5),
                       "ピンを押しても場所の札が出ない")
         XCTAssertTrue(app.buttons["savedMap.open"].firstMatch.exists, "場所の札に「開く」が無い")
+        // 2か所以上選んだら、札に選んだ順の並び（押すと順に札を替える）
+        if tapped >= 2 {
+            XCTAssertTrue(app.buttons["savedMap.order"].firstMatch.exists, "選んだ場所の並びが札に無い")
+        }
         XCTAssertFalse(app.descendants(matching: .any).matching(identifier: "savedMap.hint").firstMatch.exists,
                        "選んだのに案内の一行が残っている")
         let create = app.buttons["savedMap.createTrip"].firstMatch

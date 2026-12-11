@@ -70,8 +70,8 @@ final class ScreenStatesTests: XCTestCase {
             ("Features/Albums/InviteView.swift", ": L(\"この招待リンクは使えません\""),
             ("Features/Pass/PassCardPickView.swift", "ErrorBanner(title: L(\"写真を読み込めませんでした\""),
             ("Features/Profile/FavoritesView.swift", "ErrorBanner(title: L(\"いいねした写真を読み込めませんでした\""),
-            ("Features/Map/PhotoMapView.swift", "ErrorBanner(title: L(\"観光スポットを読み込めませんでした\""),
-            ("Features/Map/PhotoMapView.swift", "ErrorBanner(title: Self.loadFailedText, message: ErrorBanner.defaultMessage"),
+            ("Features/Map/MapListSheet.swift", "ErrorBanner(title: L(\"観光スポットを読み込めませんでした\""),
+            ("Features/Map/MapListSheet.swift", "ErrorBanner(title: PhotoMapView.loadFailedText, message: ErrorBanner.defaultMessage"),
             ("Features/Trips/TripPlansView.swift", "ErrorBanner(title: L(\"旅行プランを読み込めませんでした\""),
             ("Features/Trips/TripAddSheet.swift", "ErrorBanner(title: L(\"旅行プランを読み込めませんでした\""),
             ("Features/Trips/TripCreateView.swift", "ErrorBanner(title: L(\"行きたい場所を読み込めませんでした\""),
@@ -136,7 +136,7 @@ final class ScreenStatesTests: XCTestCase {
         let light = try AppSources.code("Sources/JourneyPhoto/Features/Pro/LightForecastView.swift")
         XCTAssertEqual(light.components(separatedBy: "EmptyState(icon: nil, title: LightForecastText.failureTitle(failure)").count - 1, 2,
                        "光の予報の失敗に印が付いている")
-        XCTAssertEqual(try AppSources.code("Sources/JourneyPhoto/Features/Map/PhotoMapView.swift").components(separatedBy: "EmptyState(icon: \"mappin\"").count - 1, 3)
+        XCTAssertEqual(try AppSources.code("Sources/JourneyPhoto/Features/Map/MapListSheet.swift").components(separatedBy: "EmptyState(icon: \"mappin\"").count - 1, 3)
     }
 
     /// 印は線画 44・#6E6E6E。失敗は丸に「!」、空は写真、電波なしは消えた電波
@@ -280,8 +280,9 @@ final class ScreenStatesTests: XCTestCase {
                        "} else if choice == .offlinePinsAndLocation, let note = locationNote {",
                        "JPStateBand(kind: .offline", "statusCapsule(note, retry: false)",
                        "} else if choice == .offlinePins {", "前に見たピンだけを出しています"], in: line, "地図の上の帯")
-        // 右の操作列に重ねない（2026-12-11 案4: 帯は欄と同じ左右 12 の段の中。右は操作列の幅 44 と間 8）
-        XCTAssertTrue(map.contains(".padding(.trailing, WebTheme.minTapTarget + JPSpace.xs)"))
+        // 右の操作列に重ねない（2026-12-11: 帯と操作列を同じ段に横に並べる）
+        let controls = slice(map, from: "private var topControls: some View", to: "// MARK: - 地図")
+        assertInOrder(["HStack(alignment: .top, spacing: JPSpace.xs) {", "statusLine", "mapControls"], in: controls, "帯と操作列")
     }
 
     /// 地図の帯の選び方: 空・見つからない・現在地を電波なしで隠さない。「前に見たピンだけ」はピンがあるときだけ。
@@ -328,7 +329,7 @@ final class ScreenStatesTests: XCTestCase {
         XCTAssertTrue(notes.contains("JPLoadingState(kind: .personRows(trailing: .thumb))"))
         let follow = try AppSources.code("Sources/JourneyPhoto/Features/Profile/FollowListView.swift")
         XCTAssertTrue(follow.contains("JPLoadingState(kind: .personRows(trailing: .pill))"))
-        let map = try AppSources.code("Sources/JourneyPhoto/Features/Map/PhotoMapView.swift")
+        let map = try AppSources.code("Sources/JourneyPhoto/Features/Map/MapListSheet.swift")
         XCTAssertTrue(slice(map, from: "private var listArea: some View", to: "} else if sections.isEmpty {")
             .contains("JPLoadingState(kind: .places)"))
         let albums = try AppSources.code("Sources/JourneyPhoto/Features/Albums/AlbumsView.swift")

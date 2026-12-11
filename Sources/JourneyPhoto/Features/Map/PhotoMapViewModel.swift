@@ -150,9 +150,9 @@ final class PhotoMapViewModel: ObservableObject {
     /// 出ないだけ（写真の機能は止めない）。描画には `officialPins` を使うので
     /// ここは知らせない
     private(set) var officialSpots: [OfficialSpot] = []
-    /// 撮影スポットの台帳を読み終えたか（「スポット」の札の「読み込み中」と「無い」を分ける）。
+    /// 撮影スポットの台帳を読み終えたか（「リストで見る」の「観光スポット」の「読み込み中」と「無い」を分ける）。
     /// **これは知らせる**——台帳は1回しか届かないので回り続けない。知らせないと、
-    /// 台帳が届く前に「スポット」を押した回に空の一覧のまま止まる
+    /// 台帳が届く前に「リストで見る」を押した回に空の一覧のまま止まる
     /// （ピンの集合は寄せていないと空のままで、`officialPins` の知らせが来ない）
     @Published private(set) var officialIndexState: IndexState = .loading
     /// 撮影スポットの別名（slug → 別名・`OfficialSpotService.fetchAliases`）。取れなければ空で、
@@ -162,7 +162,7 @@ final class PhotoMapViewModel: ObservableObject {
     /// 別名を取り終えたか（取れなかった回も立つ）。語への寄せの当たり外れはこれを待って決める
     @Published private(set) var aliasesSettled = false
     /// 写真を撮影スポットに自動で結んだ表（`OfficialSpotService.fetchPhotoLinks`・2026-10-31 #425）。
-    /// 「スポット」の行の枚数と「リスト」の県の段が、`spotId` と同じに数える。取れなければ空（`spotId` だけ）。
+    /// 「観光スポット」の行の枚数と「県ごと」の県の段が、`spotId` と同じに数える。取れなければ空（`spotId` だけ）。
     /// 索引と一緒に届ける（索引の「読み終えた」より前に入れ、数が後から変わらないようにする）
     @Published private(set) var photoLinks = SpotPhotoLinks.empty
     /// 表に映した `SpotLinkRevision` の値（同じ値では読み直さない）
@@ -228,6 +228,27 @@ final class PhotoMapViewModel: ObservableObject {
         pins = MapPin.group(shown)
         pinLayout = MapPinClusters.layout(pins, frame: visibleFrame)
         refreshOfficialPins()
+        refreshCategoryEmpty()
+    }
+
+    /// **種類で絞っていて、見えている範囲（範囲で絞っていればその枠）にその種類の写真が1枚も無いか**（2026-12-11）。
+    /// 地図の上の帯「この辺りに「人物」の写真はありません」に使う。観光スポットのピンは残るので、黙ると
+    /// 「写真が読めていない」のか「この辺りに無い」のか分からない。読めなかった回は言わない（失敗の帯が言う）。
+    /// 変わったときだけ知らせる（地図が動くたびに描き直させない）
+    @Published private(set) var categoryEmptyHere = false
+
+    private func refreshCategoryEmpty() {
+        let next: Bool
+        if activeCategory == nil || !loaded || (loadFailed && photos.isEmpty) {
+            next = false
+        } else if let frame = areaFrame ?? visibleFrame {
+            next = !shown.contains { photo in
+                photo.coords.map { MapSearch.contains(frame, latitude: $0.lat, longitude: $0.lng) } ?? false
+            }
+        } else {
+            next = shown.isEmpty
+        }
+        if next != categoryEmptyHere { categoryEmptyHere = next }
     }
 
     /// 撮影地と観光スポットの名前に当てる語。欄の語が種類の名前なら空（種類として効かせる・`typedCategory`）
@@ -286,7 +307,7 @@ final class PhotoMapViewModel: ObservableObject {
             let next = SpotDetailNeeds.overlay(self.officialSpots, with: merged)
             guard next != self.officialSpots else { return }
             self.officialSpots = next
-            // 一覧（「スポット」「リスト」の札）も同じ行を出す。ピンの側が先に重ねた回も描き直させる
+            // 一覧（「リストで見る」のシート）も同じ行を出す。ピンの側が先に重ねた回も描き直させる
             // ——一覧の鍵はこの行を「重ね済み」と見て読まないので、知らせないと古い行のまま残る
             self.listDetailsRevision += 1
             self.refreshOfficialPins()
@@ -297,7 +318,7 @@ final class PhotoMapViewModel: ObservableObject {
     /// （`officialSpots` は知らせない値・地図の描き直しで回らないように、行が変わった回だけ上がる）
     @Published private(set) var listDetailsRevision = 0
 
-    /// 「スポット」「リスト」の札に出す行（`needs`・`SpotDetailNeeds.mapSpotList` / `mapRegionList`）の詳細を読み、
+    /// 「リストで見る」の「観光スポット」「県ごと」に出す行（`needs`・`SpotDetailNeeds.mapSpotList` / `mapRegionList`）の詳細を読み、
     /// 届いたら行を入れ替えて一覧を描き直させる（分けた置き場・2026-10-08）。
     ///
     /// 詳細の和が予算（`OfficialSpotService.detailPrefetchBudget`）を超えると、索引のあとは全区分を読まない。
@@ -408,18 +429,64 @@ final class PhotoMapViewModel: ObservableObject {
     }
 
     /// チップ。**押し直すと外れる**（`CategoryChoices.toggle` と同じ約束）
+    ///
+    /// 🔴 **押し直しは、いま効いている種類（`activeCategory`）と比べる**（2026-12-11 確かめ役の指摘）。欄に「人物」と
+    /// 打っている間は「人物」のチップが選んだ形で見えるので、押したら外す（欄の語も下ろす）。前はチップの選択だけと
+    /// 比べていて、押しても外れなかった。別の種類を押したら、欄の語は下ろしてそちらにする
     func select(category choice: String?) {
-        // 欄に種類の名前を打っている間にチップを押したら、欄の語は下ろす（どちらが効いているかを割らない）
+        let current = activeCategory
         if typedCategory != nil { query = "" }
-        guard let choice else {
+        guard let choice, !(current.map { CategoryChoices.isChosen(current: $0, choice: choice) } ?? false) else {
             category = nil
             refresh()
             return
         }
-        let next = CategoryChoices.toggle(current: category ?? "", choice: choice)
-        category = next.isEmpty ? nil : next
+        category = choice
         refresh()
     }
+
+    /// 欄の中に「建築 ×」（チップの選択）を出すか。欄に種類の名前を打っている間は出さない
+    /// ——同じ種類が欄の字と「×」で二重に見え、どちらを外せばよいか割れる（効いている値は `activeCategory` の1つ）
+    var showsChosenCategoryChip: Bool { typedCategory == nil && category != nil }
+
+    // MARK: - いま効いている絞り込み（「リストで見る」のシートの1行・2026-12-11）
+
+    /// いま効いている絞り込み（種類・語）。シートの頭に「「人物」で絞り込み中 ×」で出し、その場で外せる
+    struct ActiveFilter: Equatable, Identifiable {
+        enum Kind: Equatable { case category, query }
+        let kind: Kind
+        /// 画面に出す名前（種類は画面の言葉・語は打ったまま）
+        let name: String
+        var id: String { "\(kind):\(name)" }
+    }
+
+    var activeFilters: [ActiveFilter] {
+        var out: [ActiveFilter] = []
+        if let category = activeCategory {
+            out.append(ActiveFilter(kind: .category, name: Labels.Category.name(category)))
+        }
+        let text = textQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !text.isEmpty { out.append(ActiveFilter(kind: .query, name: text)) }
+        return out
+    }
+
+    /// その絞り込みを外す（種類は欄に打った種類も一緒に下ろす・`select(category: nil)`）
+    func clear(_ filter: ActiveFilter) {
+        switch filter.kind {
+        case .category: select(category: nil)
+        case .query: query = ""
+        }
+    }
+
+    /// 「「人物」で絞り込み中」
+    nonisolated static func filterLine(_ name: String) -> String {
+        L("「\(name)」で絞り込み中", "Filtered by “\(name)”")
+    }
+
+    /// 地図を絞りの当たりへ寄せ直してよいか。**欄に種類の名前を打っただけでは寄せない**（2026-12-11 確かめ役の指摘:
+    /// 「街」と打って止まっただけで地図が勝手に動いた）。寄せるのは確定（return）でチップへ移ったとき。
+    /// 範囲で絞っている間は動かさない（押した範囲がそのまま答え）
+    var reframesOnFilterChange: Bool { areaFrame == nil && typedCategory == nil }
 
     /// 地図が落ち着いたときに呼ばれる。**知らせを出さない**
     /// （出すと描き直し → カメラの知らせ → … で回り続ける）。
@@ -432,6 +499,8 @@ final class PhotoMapViewModel: ObservableObject {
         if !canSearchArea { canSearchArea = true }
         refreshPinLayout()
         refreshOfficialPins()
+        // 種類で絞っている間だけ数える（絞っていなければ帯は出さないので、写真を見ない）
+        if activeCategory != nil || categoryEmptyHere { refreshCategoryEmpty() }
     }
 
     /// 「このエリアを検索」。**押したときの範囲**で固定する

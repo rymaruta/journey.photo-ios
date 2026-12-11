@@ -214,13 +214,13 @@ struct SavedSpotsMapView: View {
         guard !isBusy else { return }
         let wasSelected = selection.contains(item.key)
         let result = SavedSpotsTrip.tap(item, selection: selection, focused: focused)
+        focused = result.focused
         guard !result.hitLimit else {
-            // 写真から選ぶ板（`TripPickerView.choose`）と同じ知らせ方
+            // 上限: 選ばずに札だけ出し、写真から選ぶ板（`TripPickerView.choose`）と同じ知らせを出す
             toasts.show(limitText, kind: .failure)
             return
         }
         selection = result.selection
-        focused = result.focused
         createError = nil
         guard SavedSpotsTrip.canSelect(item) else { return }
         announce(wasSelected ? removedText(item) : L("\(item.name) を選びました。選んだ場所\(selection.count)か所",
@@ -276,6 +276,9 @@ struct SavedSpotsMapView: View {
         VStack(alignment: .leading, spacing: JPSpace.s) {
             if let item = focusedItem {
                 focusedRow(item)
+                if selection.count >= 2 {
+                    orderRow
+                }
             } else {
                 HStack(spacing: JPSpace.s) {
                     Image(systemName: "calendar")
@@ -380,6 +383,32 @@ struct SavedSpotsMapView: View {
         // 入れ物にしてから目印を付ける（付けたままだと中の「開く」の目印まで上書きされる・Mac run 2364）
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("savedMap.card")
+    }
+
+    /// 選んだ場所の並び（「1. 伏見稲荷大社、2. 建長寺」・1行）。押すと選んだ順に札を替える（2026-12-11 確かめ役の指摘:
+    /// 札は最後に押した場所だけで、何をどの順に選んだかが地図の番号を探さないと分からなかった）
+    private var orderRow: some View {
+        Button {
+            focused = SavedSpotsTrip.nextFocus(after: focused, in: selection)
+        } label: {
+            HStack(spacing: JPSpace.xxs) {
+                Text(SavedSpotsTrip.orderLine(selectedItems))
+                    .font(.footnote)
+                    .foregroundStyle(WebTheme.text2)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(WebTheme.text3)
+                    .accessibilityHidden(true)
+            }
+            .frame(minHeight: WebTheme.minTapTarget)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(L("選んだ場所の並び: ", "Selected places: ") + SavedSpotsTrip.orderLine(selectedItems))
+        .accessibilityHint(L("押すと次の場所の札を出します", "Double-tap to show the next place"))
+        .accessibilityIdentifier("savedMap.order")
     }
 
     /// 札の写真の大きさ（案7の模型の 56・行の写真の角は板の 10）

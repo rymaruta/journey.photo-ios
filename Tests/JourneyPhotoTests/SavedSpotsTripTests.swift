@@ -129,14 +129,28 @@ final class SavedSpotsTripTests: XCTestCase {
         XCTAssertEqual(tap.focused, noSlug.key)
     }
 
-    /// 上限のときは選びも札も変えず、知らせだけ
-    func testTapAtTheLimitChangesNothing() throws {
+    /// 上限のときは選ばずに札だけ出す（知らせも出す）。前は札も変えず、押したのに何も起きないように見えた
+    func testTapAtTheLimitShowsTheCardWithoutSelecting() throws {
         var full = SavedSpotsTrip.Selection()
         for i in 0..<SavedSpotsTrip.selectMax { full.toggle("k\(i)") }
         let tap = SavedSpotsTrip.tap(try official("over", 35, 135), selection: full, focused: "k3")
         XCTAssertTrue(tap.hitLimit)
-        XCTAssertEqual(tap.selection, full)
-        XCTAssertEqual(tap.focused, "k3")
+        XCTAssertEqual(tap.selection, full, "上限を越えて選んだ")
+        XCTAssertEqual(tap.focused, "SPOT-over", "上限のとき、押した場所の札が出ない")
+    }
+
+    /// 札の並びの1行（「1. A、2. B」）と、押すと選んだ順に札を替える
+    func testOrderLineAndNextFocus() throws {
+        let a = try official("a", 35, 135), b = try official("b", 35.1, 135.1), c = place("c", 35.2, 135.2)
+        var s = SavedSpotsTrip.Selection()
+        s.toggle(a.key); s.toggle(b.key); s.toggle(c.key)
+        XCTAssertEqual(SavedSpotsTrip.orderLine(s.items(in: [c, b, a])), L("1. a、2. b、3. C", "1. a, 2. b, 3. C"),
+                       "並びが選んだ順でない")
+        XCTAssertEqual(SavedSpotsTrip.nextFocus(after: "SPOT-a", in: s), "SPOT-b")
+        XCTAssertEqual(SavedSpotsTrip.nextFocus(after: "c", in: s), "SPOT-a", "最後から最初へ回らない")
+        XCTAssertEqual(SavedSpotsTrip.nextFocus(after: "not-selected", in: s), "SPOT-a")
+        XCTAssertEqual(SavedSpotsTrip.nextFocus(after: nil, in: s), "SPOT-a")
+        XCTAssertNil(SavedSpotsTrip.nextFocus(after: "SPOT-a", in: .init()))
     }
 
     // MARK: - プランへの受け渡し

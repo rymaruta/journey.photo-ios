@@ -171,7 +171,14 @@ final class StubProtocol: URLProtocol {
     /// 届いた要求を全部（見出しを見るため）
     nonisolated(unsafe) static var allRequests: [URLRequest] = []
 
+    /// 🔴 **決め打ちの中身は錠で守る**（2026-12-11・Mac run 2370 で `PhotoMapViewModelTests` が `reset` のあたりで止まった）。
+    /// 要求は URLSession の糸で `startLoading` に来る。前の試験の裏の通信（地図の索引・結びの表など）が残っていると、
+    /// 次の試験の `reset`／`respond`（試験の糸）と同時に配列を書き換え、壊れた中身で応答を返さない・落ちることがあった。
+    /// 試験が読むだけの値（`requests` など）は、要求が終わったあとに読むので錠を掛けない
+    private static let lock = NSLock()
+
     static func reset() {
+        lock.lock(); defer { lock.unlock() }
         status = 200
         body = Data()
         error = nil
@@ -188,6 +195,7 @@ final class StubProtocol: URLProtocol {
     }
 
     static func respond(status: Int, body: String, contentType: String? = nil) {
+        lock.lock(); defer { lock.unlock() }
         self.status = status
         self.body = Data(body.utf8)
         self.error = nil
@@ -200,6 +208,7 @@ final class StubProtocol: URLProtocol {
     /// 道（URL のパス）で選んで返す。**当てはまる道が1つも無い要求は
     /// 404 で返す**——「叩かないはずの口」を叩いたら緑にならないように。
     static func respond(path: String, status: Int, body: String) {
+        lock.lock(); defer { lock.unlock() }
         routes.append((path, status, Data(body.utf8), 0))
     }
 
@@ -210,16 +219,19 @@ final class StubProtocol: URLProtocol {
     /// ビルドが止まる）。移し終えたら消す
     @available(*, deprecated, message: "応答の遅延は Linux で落ちる。要求の手前に Gate を掛ける（TestGate.swift）")
     static func respond(path: String, status: Int, body: String, delay: TimeInterval) {
+        lock.lock(); defer { lock.unlock() }
         routes.append((path, status, Data(body.utf8), delay))
     }
 
     /// 1回目・2回目…と順番に返す。
     static func respondInOrder(_ pairs: [(status: Int, body: String)]) {
+        lock.lock(); defer { lock.unlock() }
         queue = pairs.map { ($0.status, Data($0.body.utf8)) }
         error = nil
     }
 
     static func fail(with error: Error) {
+        lock.lock(); defer { lock.unlock() }
         self.error = error
         self.queue = []
     }
@@ -228,6 +240,10 @@ final class StubProtocol: URLProtocol {
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override func startLoading() {
+        // 決め打ちの中身を読む・書く所だけ錠の中（応答を返すのは錠の外——返した先が次の要求を出すことがある）
+        StubProtocol.lock.lock()
+        var locked = true
+        defer { if locked { StubProtocol.lock.unlock() } }
         StubProtocol.requestCount += 1
         StubProtocol.requests.append("\(request.httpMethod ?? "GET") \(request.url?.path ?? "")")
         StubProtocol.lastRequest = request
@@ -236,6 +252,8 @@ final class StubProtocol: URLProtocol {
         if let body = StubProtocol.lastBody { StubProtocol.bodies.append(body) }
 
         if let error = StubProtocol.error {
+            StubProtocol.lock.unlock()
+            locked = false
             client?.urlProtocol(self, didFailWithError: error)
             return
         }
@@ -261,6 +279,8 @@ final class StubProtocol: URLProtocol {
         }
         var headers = StubProtocol.responseHeaders
         if let contentType = StubProtocol.contentType { headers["Content-Type"] = contentType }
+        StubProtocol.lock.unlock()
+        locked = false
         let response = HTTPURLResponse(
             url: request.url!, statusCode: status, httpVersion: "HTTP/1.1", headerFields: headers
         )!

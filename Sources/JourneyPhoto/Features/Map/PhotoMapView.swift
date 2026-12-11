@@ -31,8 +31,6 @@ struct PhotoMapView: View {
     @EnvironmentObject private var environment: AppEnvironment
     /// 下の「マップ」をもう一度押した合図（`MapTabReselect`）
     @ObservedObject private var tabRouter = TabRouter.shared
-    /// 写真の詳細で自動の結びを外した・戻した（`SpotLinkRevision`・#425）。「スポット」「リスト」の数を読み直す
-    @ObservedObject private var linkRevision = SpotLinkRevision.shared
     /// ブロック／通報したぶんをピンから落とすため（`needsDrop`）
     @EnvironmentObject private var hidden: ModerationStore
     /// 電波があるか（無いときは地図の上にガラスの帯・2026-11-12 第2章）
@@ -82,13 +80,11 @@ struct PhotoMapView: View {
     @State private var directionsTask: Task<Void, Never>?
     /// 一覧を開くとき（札の「写真を見る」）
     @State private var listing: MapPin?
-    /// リストの県の開閉。**押した県**だけを持つ（押した県は起点が動いても押したまま）
+    /// 「リストで見る」の「県ごと」の県の開閉（`MapListSheet`）。シートを閉じて開き直しても残すので、地図の側が持つ
     @State private var regionOpen: [String: Bool] = [:]
-    /// 起点の県として一度でも開いた県。**起点が替わっても閉じない**——閉じると、
-    /// その県から開いていた詳細が元の行ごと消えてその場で閉じる
+    /// 起点の県として一度でも開いた県（`MapListSheet.autoOpenedRegions`）
     @State private var autoOpenedRegions: Set<String> = []
-    /// 「スポット」「リスト」の札で詳細（丸写真）を読む深さ（頭から何行・`SpotDetailNeeds.ListDepth`）。
-    /// 分けた置き場の詳細の和が予算を超えたあと、**見えた行の頁と次の頁まで**だけ読む（2026-10-08）。
+    /// 「観光スポット」「県ごと」で詳細（丸写真）を読む深さ（`MapListSheet`・`SpotDetailNeeds.ListDepth`）。
     /// 測ったときの絞り込みと一緒に持ち、描く回の中で今の絞り込みと突き合わせる（変わっていれば頭から）
     @State private var spotListDepth = SpotDetailNeeds.ListDepth()
     @State private var regionListDepth = SpotDetailNeeds.ListDepth()
@@ -225,7 +221,8 @@ struct PhotoMapView: View {
         .onChange(of: model.query) { _, query in
             // 欄を空にした（× や手で消した）ら、探すから来た語の寄せ待ちも下ろす
             if query.isEmpty { queryFraming.cleared() }
-            guard model.areaFrame == nil else { return }
+            // 種類の名前を打っただけでは寄せない（確定でチップへ移ったときに寄せる・`reframesOnFilterChange`）
+            guard model.reframesOnFilterChange else { return }
             frame(model.frame)
         }
         // 欄を手で消した時点で寄せ待ちを下ろす。2026-10-07 判断: 絞りは間引く（`typedQuery`）ので、
@@ -235,7 +232,7 @@ struct PhotoMapView: View {
             if typed.isEmpty { queryFraming.cleared() }
         }
         .onChange(of: model.activeCategory) { _, _ in
-            guard model.areaFrame == nil else { return }
+            guard model.reframesOnFilterChange else { return }
             frame(model.frame)
         }
         // 索引を読み直してピンの中身（写真・出典・下書き）が変わったら、開いている札も
@@ -334,7 +331,8 @@ struct PhotoMapView: View {
         // 「リストで見る」（案4）。下から半分の高さで出し、上へ引くと全体。地図は後ろに見えたまま。
         // 中の詳細でブロックした回は、閉じたときに落とす（一覧のシートと同じ）
         .sheet(isPresented: $showList, onDismiss: { if needsDrop { dropHidden() } }) {
-            listSheet
+            MapListSheet(model: model, here: here, regionOpen: $regionOpen, autoOpenedRegions: $autoOpenedRegions,
+                         spotListDepth: $spotListDepth, regionListDepth: $regionListDepth) { retryLoad() }
         }
     }
 
@@ -395,13 +393,15 @@ struct PhotoMapView: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel(L("消す", "Clear"))
             }
-            if let category = model.category {
+            // 欄に種類の名前を打っている間は出さない（効いている値は1つ・`showsChosenCategoryChip`）
+            if model.showsChosenCategoryChip, let category = model.category {
                 chosenCategoryChip(category)
             }
         }
         .padding(.leading, JPSpace.m)
-        .padding(.trailing, model.category == nil ? JPSpace.xs : JPSpace.xxs)
-        .frame(height: Self.searchFieldHeight)
+        .padding(.trailing, model.showsChosenCategoryChip ? JPSpace.xxs : JPSpace.xs)
+        // 大きな文字の設定では字に合わせて伸ばす（44 は下限）
+        .frame(minHeight: Self.searchFieldHeight)
         .jpGlass(in: Capsule())
     }
 
@@ -421,7 +421,8 @@ struct PhotoMapView: View {
             }
             .foregroundStyle(WebTheme.accentText)
             .padding(.horizontal, 10)
-            .frame(height: Self.chosenChipHeight)
+            // 高さは字に合わせる（13pt で 30・案4の模型）。大きな文字の設定で字が切れないよう決め打ちにしない
+            .padding(.vertical, Self.chosenChipInset)
             .background(WebTheme.accentBackground, in: Capsule())
             .frame(minHeight: WebTheme.minTapTarget)
             .contentShape(Rectangle())
@@ -431,9 +432,10 @@ struct PhotoMapView: View {
         .accessibilityIdentifier("map.category.clear")
     }
 
-    /// 欄の高さ（押せるものの最小と同じ 44）と、欄の中の「建築 ×」の高さ（案4の模型の 30）
+    /// 欄の高さの下限（押せるものの最小と同じ 44）と、欄の中の「建築 ×」の上下の内側
+    /// （13pt の字の行の高さ 18 ＋ 6 × 2 で、案4の模型の 30）
     nonisolated static let searchFieldHeight: CGFloat = WebTheme.minTapTarget
-    nonisolated static let chosenChipHeight: CGFloat = 30
+    nonisolated static let chosenChipInset: CGFloat = 6
 
     /// 種類の丸（欄の右・44 のガラスの丸）。押すとチップの段を開け閉めする。種類で絞っている間は右上に白の点
     /// （地図の上なので白。色だけで言わない——欄の「建築 ×」と読み上げの値でも言う）
@@ -531,42 +533,6 @@ struct PhotoMapView: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
-    /// 「観光スポット / 県ごと」（シートの見出しの行・板の「表示の切替」の繋がった形 `.seg`）。
-    /// 溝は白 7%、選んだ側は surface-8（案4の模型）。押す前に何が変わるかを形で読める
-    private var listModePicker: some View {
-        TravelStorySegment(items: PhotoMapViewModel.ListMode.allCases, selection: model.listMode, label: \.label,
-                           groupLabel: L("一覧の見せ方", "List view"), idPrefix: "map.list",
-                           groove: WebTheme.surface) { mode in
-            model.listMode = mode
-        }
-        .frame(maxWidth: Self.listPickerWidth)
-    }
-
-    /// 切り替えの幅（板 MapList の `tablist` の 236）
-    nonisolated static let listPickerWidth: CGFloat = 236
-
-    /// 「リストで見る」のシートの中身。地図と同じ絞り込み（欄・種類）で並べる
-    private var listSheet: some View {
-        NavigationStack {
-            VStack(spacing: 0) {
-                switch model.listMode {
-                case .spots: spotsArea
-                case .regions: listArea
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .jpSheetHeader(closeIdentifier: "map.list.close", background: WebTheme.sheet) {
-                listModePicker
-            } trailing: {
-                EmptyView()
-            }
-        }
-        .jpSheetDetents([.medium, .large])
-        .presentationBackground(WebTheme.sheet)
-        .presentationCornerRadius(JPRadius.xl)
-        .presentationDragIndicator(.visible)
-    }
-
     /// 「リストで見る」（地図の下の真ん中・ガラスの丸に白の字）。札が出ている間は札に場所を譲る
     private var listButton: some View {
         Button {
@@ -601,20 +567,18 @@ struct PhotoMapView: View {
                 categoryChips
                     .transition(.opacity)
             }
-            // 帯と現在地の札は右の操作列（幅 44・間 8）の分を空ける——同じ高さに並ぶので、
-            // 横いっぱいや長い字の札は現在地・拡大の操作に重なる（案4の模型: 右 64）
-            statusLine
-                .frame(maxWidth: .infinity)
-                .padding(.trailing, WebTheme.minTapTarget + JPSpace.xs)
+            // 帯と現在地の札は、右の操作列（幅 44・間 8）と同じ段に横に並べる（案4の模型: 帯は右 64、操作は欄の下 12）。
+            // 2026-12-11 判断: 前は操作列を別に重ね、上端を「欄 44＋チップの段 44」の決め打ちで計算していた——
+            // 大きな文字の設定で欄とチップが伸びると、操作列が欄やチップに重なった。並べれば伸びた分だけ下がる
+            HStack(alignment: .top, spacing: JPSpace.xs) {
+                statusLine
+                    .frame(maxWidth: .infinity)
+                mapControls
+                    .padding(.top, JPSpace.xxs)
+            }
         }
         .padding(.horizontal, JPSpace.s)
         .padding(.top, JPSpace.xs)
-    }
-
-    /// 右の操作の列の上端（欄の下 12。チップの段を開いている間はその下）
-    private var controlsTop: CGFloat {
-        JPSpace.xs + Self.searchFieldHeight + JPSpace.s
-            + (showsCategories ? WebTheme.minTapTarget + JPSpace.xs : 0)
     }
 
     // MARK: - 地図
@@ -677,11 +641,6 @@ struct PhotoMapView: View {
                     .accessibilityIdentifier("map.stateProbe")
                     .accessibilityValue(stateProbeValue)
             }
-        }
-        .overlay(alignment: .topTrailing) {
-            mapControls
-                .padding(.trailing, JPSpace.s)
-                .padding(.top, controlsTop)
         }
         // **下の帯にまとめる**（モック3）。上に置いていた「このエリアを検索」は
         // 左上のピンと重なっていた（実機の絵・run 45）。札が出ているときは
@@ -991,7 +950,8 @@ struct PhotoMapView: View {
         let choice = Self.stateBand(offline: connectivity.isOffline, loaded: model.loaded, empty: emptyKind,
                                     areaOnly: model.areaFrame != nil && MapSearch.fold(model.query).isEmpty
                                         && model.activeCategory == nil,
-                                    hasLocationNote: locationNote != nil, photosFailed: loadFailedNote != nil)
+                                    hasLocationNote: locationNote != nil, photosFailed: loadFailedNote != nil,
+                                    categoryEmpty: model.categoryEmptyHere)
         if choice == .offlineNothing {
             // 電波が無く、前に見たピンも無い（「前に見たピンだけ」と言わない・確かめ役の指摘）
             mapBand(JPStateBand(kind: .offline, title: JPStateBand.offlineTitle,
@@ -1037,6 +997,14 @@ struct PhotoMapView: View {
                                 message: L("前に見たピンだけを出しています", "Showing pins you've already seen"),
                                 skin: .glass, isBusy: model.isLoading, actionIdentifier: "map.offline.retry") {
                 retryLoad()
+            })
+        } else if choice == .categoryEmpty, let category = model.activeCategory {
+            // 種類で絞って、この辺りにその種類の写真が無い（観光スポットのピンは残る・2026-12-11）。1回で外せる
+            mapBand(JPStateBand(kind: .empty(symbol: "photo"),
+                                title: Self.categoryEmptyLine(Labels.Category.name(category)),
+                                skin: .glass, actionTitle: L("種類を外す", "Clear filter"),
+                                actionIdentifier: "map.categoryEmpty.clear") {
+                model.select(category: nil)
             })
         } else if choice == .photosFailed, let note = loadFailedNote {
             mapBand(JPStateBand(kind: .partial, title: note, skin: .glass, isBusy: model.isLoading,
@@ -1115,25 +1083,35 @@ struct PhotoMapView: View {
         case offlinePinsAndLocation
         /// スポットのピンは出ているが写真を読めなかった
         case photosFailed
+        /// 種類で絞っていて、この辺りにその種類の写真が無い（観光スポットのピンは残る）
+        case categoryEmpty
         case none
     }
 
     /// どの帯を出すか。**空・見つからない・現在地の様子を電波なしの帯で隠さない**。
     /// 「前に見たピンだけ」はピンがあるときだけ（`empty == nil` はピンか写真が1つ以上ある）。
     /// 範囲の出口は、絞り込みが範囲だけの回に限る（語・カテゴリでも絞っていると範囲を外しても空のまま）
+    /// - Parameter categoryEmpty: 種類で絞っていて、見えている範囲にその種類の写真が無い（`categoryEmptyHere`）
     nonisolated static func stateBand(offline: Bool, loaded: Bool, empty: EmptyBanner?, areaOnly: Bool,
-                                      hasLocationNote: Bool, photosFailed: Bool) -> StateBandChoice {
+                                      hasLocationNote: Bool, photosFailed: Bool,
+                                      categoryEmpty: Bool = false) -> StateBandChoice {
         if let empty {
             switch empty {
             case .failed: return offline ? .offlineNothing : .failed
-            case .noResults: return areaOnly ? .areaEmpty : .empty
+            case .noResults: return areaOnly ? .areaEmpty : (categoryEmpty ? .categoryEmpty : .empty)
             case .noPlaces: return .empty
             }
         }
         if offline && loaded { return hasLocationNote ? .offlinePinsAndLocation : .offlinePins }
         if hasLocationNote { return .location }
         if photosFailed { return .photosFailed }
+        if categoryEmpty { return .categoryEmpty }
         return .none
+    }
+
+    /// 種類で絞って、この辺りにその種類の写真が無いときの帯の字（2026-12-11）
+    nonisolated static func categoryEmptyLine(_ name: String) -> String {
+        L("この辺りに「\(name)」の写真はありません", "No “\(name)” photos around here")
     }
 
     /// 地図の上の帯（何も出ていないとき）に何と言うか
@@ -1154,7 +1132,7 @@ struct PhotoMapView: View {
 
     /// 🔴 **読めなかった回は「もう一度試す」を添える**（以前は「開き直すと読み直します」と
     /// 言うだけで、押して読み直す出口が無かった。2026-10-02 の調査）
-    private static var loadFailedText: String {
+    static var loadFailedText: String {
         L("写真を読み込めませんでした", "Couldn't load photos")
     }
 
@@ -1187,7 +1165,8 @@ struct PhotoMapView: View {
         let choice = Self.stateBand(offline: connectivity.isOffline, loaded: model.loaded, empty: emptyKind,
                                     areaOnly: model.areaFrame != nil && MapSearch.fold(model.query).isEmpty
                                         && model.activeCategory == nil,
-                                    hasLocationNote: locationNote != nil, photosFailed: loadFailedNote != nil)
+                                    hasLocationNote: locationNote != nil, photosFailed: loadFailedNote != nil,
+                                    categoryEmpty: model.categoryEmptyHere)
         return "choice=\(choice) offline=\(connectivity.isOffline) loaded=\(model.loaded) "
             + "empty=\(emptyKind.map { "\($0)" } ?? "nil") location=\(location.state) "
             + "locationNote=\(locationNote ?? "nil") photoCount=\(model.photos.count) shownCount=\(model.shown.count) "
@@ -1226,14 +1205,6 @@ struct PhotoMapView: View {
         // 地図の上の札はガラス（v2 の板 Map・`jpGlass`）
         .jpGlass(in: Capsule())
         .padding(.top, JPSpace.xxs)
-    }
-
-    /// リスト・札の中の「読めなかった」と「もう一度試す」
-    private var loadFailedListNote: some View {
-        HStack(spacing: 8) {
-            listNote(Self.loadFailedText)
-            RetryButton(isBusy: model.isLoading, compact: true) { retryLoad() }
-        }
     }
 
     /// 🔴 **撮影スポットのピンだけ出ている回も、写真が取れなかったことを言う**
@@ -1791,7 +1762,7 @@ struct PhotoMapView: View {
         directionsTask = Task {
             let item = await SpotDirections.item(name: pin.name, coords: pin.coords)
             // 🔴 **札がいま見えているかまで見る。** 引いてピンが消えた（`selectedOfficial` は
-            // 残る）・「スポット」「リスト」へ移った回にも、地図アプリが開いていた
+            // 残る）・一覧のシートを開いた回にも、地図アプリが開いていた
             guard !Task.isCancelled, isOnScreen, !showList,
                   selectedOfficial?.spotId == pin.spotId,
                   model.showsCard(official: selectedOfficial, onScreen: isOnScreen) else { return }
@@ -2000,288 +1971,6 @@ struct PhotoMapView: View {
     nonisolated static let placePhotoSize: CGFloat = 76
     nonisolated static let photoStripSpacing: CGFloat = 2
 
-
-    // MARK: - スポット（板 04c 案A）
-
-    /// 撮影スポットを近い順に（`OfficialSpotList`）。起点は現在地、無ければ地図の中心
-    @ViewBuilder
-    private var spotsArea: some View {
-        let center = here ?? model.visibleFrame.map { Photo.Coords(lat: $0.latitude, lng: $0.longitude) }
-        // 上の欄（「撮影地・スポット名で絞る」）で打った語は、地図のピンと同じく名前で当てる
-        // 種類の名前を打った回は名前に当てない（`textQuery`・地図のピンと同じ）
-        let spots = MapSearch.fold(model.textQuery).isEmpty
-            ? model.officialSpots
-            : OfficialSpotIndex.matches(model.officialSpots, query: model.textQuery, aliases: model.spotAliases)
-        let rows = OfficialSpotList.rows(spots, photos: model.photos, from: center, links: model.photoLinks)
-        // 丸写真の詳細を読む行（分けた置き場の索引だけの行のうち、頭から今の絞り込みでの深さまで）。
-        // 詳細の和が小さいうちはどれも重ね済みで空——通信しない（`SpotDetailNeeds`・2026-10-08）
-        let detailNeeds = SpotDetailNeeds.mapSpotList(
-            rows, through: spotListDepth.depth(query: model.query, category: model.category))
-        ScrollView {
-            VStack(alignment: .leading, spacing: JPSpace.s) {
-                // 起点が何かを言う（現在地か地図の中心か）。v2: 真鍮の眉ラベルと消えていく線（黒地の上）
-                JPEyebrowLine(spotsHeading(hasHere: here != nil, hasCenter: center != nil))
-                // 写真が読めなかった回は、各行の「写真 0枚」が本当の0ではないと言う
-                // （「リスト」の札は `listNotes` で言っていた）
-                // （前に読めた写真が手元に残っている回は数が本物なので言わない——
-                // 他の知らせと同じく `model.photos.isEmpty` まで見る）
-                if model.loadFailed, model.photos.isEmpty {
-                    loadFailedListNote
-                }
-                // 読み込み中・失敗・空は v2 の共通の部品（Components 06「4つの状態」・同じ並び）
-                if model.officialIndexState == .loading {
-                    // **読み込み中に「無い」と言わない**。0.3 秒より早く届けば骨格も出さない。
-                    // 2026-11-12 判断（第2章）: 2本の線ではなく場所の行の形（写真 56・2 行の字）
-                    JPLoadingState(kind: .places)
-                } else if model.officialIndexState == .failed {
-                    ErrorBanner(title: L("観光スポットを読み込めませんでした", "Couldn't load photo spots"),
-                                message: ErrorBanner.defaultMessage, isBusy: model.isLoading) { retryLoad() }
-                } else if rows.isEmpty {
-                    EmptyState(icon: "mappin", message: MapSearch.fold(model.textQuery).isEmpty
-                               ? L("公開中の観光スポットはまだありません", "No photo spots yet")
-                               : L("見つかりませんでした", "No results"))
-                } else {
-                    // **Lazy にする。** 一覧は全件（公開済み364件・写真つき315件）で、
-                    // 素の VStack だと開いた瞬間に全行の写真（960px・計約31MB）を一斉に
-                    // 取りに行き、回線の細い端末では上の行まで時間切れで「読めない」の
-                    // 記号になっていた（owner の実機の絵・2026-09-28）
-                    LazyVStack(spacing: 0) {
-                        ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
-                            NavigationLink {
-                                OfficialSpotView(spot: row.spot, spots: model.officialSpots, photos: model.photos,
-                                                 photosKnown: model.photosKnown)
-                            } label: {
-                                spotRow(row)
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityIdentifier("map.spotRow")
-                            .onAppear {
-                                let next = spotListDepth.seen(index, query: model.query, category: model.category)
-                                if next != spotListDepth { spotListDepth = next }
-                            }
-                        }
-                    }
-                    // v2 の板 MapList: 行は札に入れず黒地に直に並べ、行の下に白 8% の線（`spotRow`）
-                }
-                // 読み終えたときだけ件数を言う（読み込み中・失敗の「0件」は事実と違う）
-                if model.officialIndexState == .ready {
-                // **「運営が確かめた」とは書かない**——公開済みには AI 照合で出した行も
-                // 含まれ、人の確認（`verifiedBy`）とは別の印（photo-gallery の CLAUDE.md）
-                Text(L("公開中の観光スポットだけ（いまは\(rows.count)件）。",
-                       "Published photo spots only (\(rows.count) now)."))
-                    .font(.caption)
-                    .lineSpacing(3)
-                    .foregroundStyle(WebTheme.text3)
-                    .padding(.top, JPSpace.xxs)
-                }
-            }
-            .padding(.horizontal, 16)
-            .padding(.top, 8)
-            .padding(.bottom, 24)
-        }
-        // 重ねたら鍵が空になって止まる。取れなかった区分は鍵が変わらないので叩き直さない。
-        // 読み直し（`load`）で回が変われば走り直す（`SpotDetailNeeds.listTaskId`）
-        .task(id: SpotDetailNeeds.listTaskId(detailNeeds, generation: model.loadGeneration)) {
-            await model.loadListDetails(detailNeeds)
-        }
-        // 写真の詳細で外した・戻したら、行の枚数を読み直す（出直したときにも走る・#425）
-        .task(id: linkRevision.value) { await model.refreshPhotoLinks(revision: linkRevision.value, spots: environment.spots) }
-    }
-
-    private func spotsHeading(hasHere: Bool, hasCenter: Bool) -> String {
-        if hasHere { return L("観光スポット\u{2002}近い順", "Photo spots\u{2002}nearest first") }
-        if hasCenter { return L("観光スポット\u{2002}地図の中心から近い順", "Photo spots\u{2002}nearest to the map") }
-        return L("観光スポット", "Photo spots")
-    }
-
-    /// 1行（`OfficialSpotRow`・探すの撮影スポットの一覧と同じ部品・札 #524 で切り出した）
-    private func spotRow(_ row: OfficialSpotList.Row) -> some View {
-        OfficialSpotRow(row: row, photosKnown: model.photosKnown)
-    }
-
-    // MARK: - リスト（都道府県ごと）
-
-    /// 撮影スポットと写真を**都道府県ごとのまとまり**にする（`RegionList`・owner の提案 2026-09-28）。
-    /// いまいる県（現在地、無ければ地図の中心）を先頭にして開き、ほかの県は閉じて件数だけ。
-    /// 県の先頭にその県で撮られた写真を横に並べ（**写真が主役**）、下に撮影スポットの行
-    /// （「スポット」の札と同じ行・近い順）。
-    ///
-    /// 絞り込みは上の欄とカテゴリだけ効かせる。**地図の見えている範囲では切らない**
-    /// （全国を県で並べる札なので）。座標の無い写真も「県・国に分けられない写真」に入る。
-    /// 種類は写真だけに効く（観光スポットの行は残す・地図のピンと同じ・2026-12-11 案4）
-    @ViewBuilder
-    private var listArea: some View {
-        let center = here ?? model.visibleFrame.map { Photo.Coords(lat: $0.latitude, lng: $0.longitude) }
-        let sections = RegionList.sections(photos: model.photos, spots: model.officialSpots,
-                                           query: model.textQuery, category: model.activeCategory,
-                                           aliases: model.spotAliases, links: model.photoLinks, from: center)
-        let currentId = sections.first(where: \.isCurrent)?.id
-        // 開いている県の撮影スポットの行を並ぶ順につないだもの。丸写真の詳細は頭から `regionListDepth` 行だけ読む
-        // （閉じた県は描かないので読まない・`SpotDetailNeeds`・2026-10-08）
-        let openRows = SpotDetailNeeds.mapRegionRows(sections, isOpen: isOpen)
-        let detailNeeds = SpotDetailNeeds.listed(
-            openRows, through: regionListDepth.depth(query: model.query, category: model.category))
-        let filtering = !MapSearch.fold(model.textQuery).isEmpty || model.activeCategory != nil
-        // **撮影スポットの台帳が届くまでは並べない。** 届く前は県を当てる手がかりが無く、
-        // 座標だけの写真が「県・国に分けられない」段に入る。そこから詳細を開いた後に台帳が届くと、
-        // 写真が県へ移って元の行が消え、詳細がその場で閉じる（台帳は控えがあればすぐ届く）
-        if model.officialIndexState == .loading || (sections.isEmpty && !model.loaded) {
-            // **読み込み中に「無い」と言わない**。v2 の読み込みの骨格（0.3 秒より早ければ出さない）。
-            // 2026-11-12 判断（第2章）: 格子ではなく場所の行の形（リストの中身と同じ形）
-            JPLoadingState(kind: .places)
-                .padding(.horizontal, JPSpace.gutter)
-            Spacer()
-        } else if sections.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
-                // 写真の失敗は地図の帯が言う（二度言わない）。ここでは台帳の失敗だけ
-                indexNote
-                // **失敗と空を分ける**（`listEmpty`）。空に警告の三角と「もう一度試す」を出さない
-                switch Self.listEmpty(loadFailed: model.loadFailed, photosEmpty: model.photos.isEmpty,
-                                      filtering: filtering) {
-                case .failed:
-                    ErrorBanner(title: Self.loadFailedText, message: ErrorBanner.defaultMessage,
-                                isBusy: model.isLoading) { retryLoad() }
-                case .noResults:
-                    EmptyState(icon: "mappin", message: L("見つかりませんでした", "No results"))
-                case .noPlaces:
-                    EmptyState(icon: "mappin", message: L("撮影地の分かる写真がありません", "No photos with a place yet"))
-                }
-            }
-            .padding(.top, 8)
-            Spacer()
-        } else {
-            ScrollView {
-                // v2 の板 MapList: 県は札に入れず、見出しの行（下に白 8% の線）で区切って黒地に直に並べる
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    listNotes
-                    ForEach(sections) { section in
-                        regionSection(section, openRows: openRows)
-                    }
-                }
-                .padding(.horizontal, JPSpace.m)
-                .padding(.top, JPSpace.xxs)
-                .padding(.bottom, JPSpace.xl)
-            }
-            .onAppear { if let currentId { autoOpenedRegions.insert(currentId) } }
-            .onChange(of: currentId) { _, id in if let id { autoOpenedRegions.insert(id) } }
-            // 重ねたら鍵が空になって止まる（「スポット」の札と同じ）
-            .task(id: SpotDetailNeeds.listTaskId(detailNeeds, generation: model.loadGeneration)) {
-                await model.loadListDetails(detailNeeds)
-            }
-            // 写真の詳細で外した・戻したら、県の段の数を読み直す（#425）
-            .task(id: linkRevision.value) { await model.refreshPhotoLinks(revision: linkRevision.value, spots: environment.spots) }
-        }
-    }
-
-    /// 片方だけ取れていない回の断り書き（リストは取れた方だけで描くので、黙ると
-    /// 「写真が無い」「スポットが無い」と読める）
-    @ViewBuilder
-    private var listNotes: some View {
-        if model.loadFailed {
-            loadFailedListNote
-        }
-        indexNote
-    }
-
-    @ViewBuilder
-    private var indexNote: some View {
-        if model.officialIndexState == .failed {
-            HStack(spacing: 8) {
-                listNote(L("観光スポットを読み込めませんでした", "Couldn't load photo spots"))
-                // 写真も読めていない回は上の行の「もう一度試す」が両方を読み直す（2つ並べない）
-                if !model.loadFailed {
-                    RetryButton(isBusy: model.isLoading, compact: true) { retryLoad() }
-                }
-            }
-        }
-    }
-
-    /// 一覧の上の断り書き（12 の text-3・黒地の上）
-    private func listNote(_ text: String) -> some View {
-        Text(text)
-            .font(.caption)
-            .foregroundStyle(WebTheme.text3)
-            .padding(.vertical, JPSpace.xxs)
-    }
-
-    /// 開いているか。押した県は押したとおり。押していない県は、起点の県（と、これまでに
-    /// 起点だった県）だけ開く
-    private func isOpen(_ section: RegionList.Section) -> Bool {
-        regionOpen[section.id] ?? (section.isCurrent || autoOpenedRegions.contains(section.id))
-    }
-
-    /// - Parameter openRows: 開いている県の撮影スポットの行を並ぶ順につないだもの（詳細を読む深さに使う。
-    ///   番号は行が見えたときにだけ引く——描くたびに表を作らない）
-    private func regionSection(_ section: RegionList.Section, openRows: [OfficialSpot]) -> some View {
-        let open = isOpen(section)
-        // **中も Lazy に。** 開いた県の行を一斉に描くと、丸写真を全部同時に取りに行く
-        // （「スポット」の札で「読めない」記号になった穴・`spotsArea` の注記）
-        return LazyVStack(spacing: 0) {
-            // 見出しは観光スポットの一覧と同じ部品（板 MapList・`RegionFoldHeader`）
-            RegionFoldHeader(title: section.title, count: RegionList.countLabel(section), open: open,
-                             tag: section.isCurrent ? currentTagText(section) : nil,
-                             identifier: "map.region") {
-                regionOpen[section.id] = !open
-            }
-            if open {
-                if !section.photos.isEmpty {
-                    regionPhotos(section.photos)
-                }
-                ForEach(section.spots) { row in
-                    NavigationLink {
-                        OfficialSpotView(spot: row.spot, spots: model.officialSpots, photos: model.photos,
-                                         photosKnown: model.photosKnown)
-                    } label: {
-                        spotRow(row)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("map.regionSpotRow")
-                    .onAppear {
-                        guard let index = openRows.firstIndex(where: { $0.spotId == row.id }) else { return }
-                        let next = regionListDepth.seen(index, query: model.query, category: model.category)
-                        if next != regionListDepth { regionListDepth = next }
-                    }
-                }
-            }
-        }
-    }
-
-    /// 見出しの「いまいる県」の札の字。現在地が無ければ地図の中心から決めている（「スポット」の札の見出しと同じ言い分け）
-    private func currentTagText(_ section: RegionList.Section) -> String {
-        here != nil ? (section.key.isCountry ? L("いまいる国", "You're here") : L("いまいる県", "You're here"))
-            : L("地図の中心", "Map center")
-    }
-
-    /// その県で撮られた写真を横に並べる。押すと写真の詳細。
-    /// **v2（板 MapList）**: 4:3 の写真をすき間 2 で並べ、外枠だけ角 12（板は 3 列の格子。
-    /// 4 枚目より先を見られなくしないよう横に送る・2026-10-14 判断）
-    private func regionPhotos(_ photos: [Photo]) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            LazyHStack(spacing: Self.photoStripSpacing) {
-                ForEach(photos) { photo in
-                    NavigationLink {
-                        PhotoDetailView(photo: photo, context: photos)
-                    } label: {
-                        DownsampledRemoteImage(url: photo.gridImageURL, contentMode: .fill,
-                                                aspectRatio: photo.aspectRatio.map { CGFloat($0) },
-                                                alignment: photo.gridAlignment,
-                                                assumedRatioLimit: PhotoFrame.assumedRatioLimit)
-                            .frame(width: Self.regionPhotoSize.width, height: Self.regionPhotoSize.height)
-                            .clipped()
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(photo.accessibilityText)
-                }
-            }
-        }
-        .frame(height: Self.regionPhotoSize.height)
-        .clipShape(RoundedRectangle(cornerRadius: JPRadius.field))
-        .padding(.top, JPSpace.s)
-        .padding(.bottom, JPSpace.xxs)
-    }
-
-    /// 県の写真の大きさ（4:3・板の 3 列の 1 枚ぶん）
-    nonisolated static let regionPhotoSize = CGSize(width: 116, height: 87)
 
     // MARK: - カメラ
 
