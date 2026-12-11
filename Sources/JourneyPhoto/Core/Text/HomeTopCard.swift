@@ -357,7 +357,7 @@ enum HomeTopCard {
         case create(wishCount: Int)
         /// 行きたい場所が無い: 「次の旅を決めよう」。押すと観光スポットを払う画面
         case explore
-        /// 日付の無いプラン・過ぎた旅だけがある: 1つならそのプラン（`plan`）、いくつかなら一覧を開く
+        /// 日付の無いプランがある: 1つならそのプラン（`plan`）、いくつかなら一覧を開く
         case existing(plan: TripPlan?, count: Int)
     }
 
@@ -377,8 +377,9 @@ enum HomeTopCard {
     /// - 読めなかった → 出さない（ホームは壊さない。今と同じ）。読んでいる間は骨組み
     /// - 旅の最中 → 今の「旅の途中」の札（いま一番要る日程なので、出発の近いほかのプランより前）
     /// - 日付のあるプランの出発前 → 今の出発前の札（7日より先でも出す。「出発まで10日」）
-    /// - 日付の無いプラン・過ぎた旅だけがある → そのプラン（1つのとき）か一覧を開く札（2026-12-11 確かめ役の指摘:
-    ///   プランを持つ人に「作る」を出すと、同じ旅を2つ作らせる）
+    /// - 日付の無いプランがある → そのプラン（1つのとき）か一覧を開く札（2026-12-11 確かめ役の指摘:
+    ///   日付を決めていないプランを持つ人に「作る」を出すと、同じ旅を2つ作らせる）。過ぎた旅のプランは数えない
+    ///   （次の旅を作る入口を隠さない）
     /// - プランが無い → 行きたい場所があれば「旅行プランを作る」、無ければ「観光スポットを探す」
     /// `wishCount` は選べる行きたい場所の数（`WishlistTripStart.count`）。まだ数えていなければ nil（骨組み）
     static func planCard(today: Date?, plans: [TripPlan], load: PlanLoad, wishCount: Int?) -> Choice? {
@@ -391,8 +392,10 @@ enum HomeTopCard {
             if let today, let dated = onTrip(today: today, plans: plans) ?? departure(today: today, plans: plans, window: nil) {
                 return dated
             }
-            if !plans.isEmpty {
-                return .planEntry(.existing(plan: plans.count == 1 ? plans[0] : nil, count: plans.count))
+            // 日付の無いプランだけを数える。過ぎた旅のプランしか無い人には、次の旅を作る入口（作る・探す）を出す
+            let undated = plans.filter { $0.startDate == nil }
+            if !undated.isEmpty {
+                return .planEntry(.existing(plan: undated.count == 1 ? undated[0] : nil, count: undated.count))
             }
             guard let wishCount else { return .planEntry(.loading) }
             return .planEntry(wishCount > 0 ? .create(wishCount: wishCount) : .explore)

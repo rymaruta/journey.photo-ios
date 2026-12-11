@@ -205,8 +205,9 @@ struct SiteMenuView: View {
 
     /// 見出しの ≡ の点のために、いまの手持ちのラベルを見たことにする（読めていなければ何もしない）
     private func markLabelsSeen() {
-        guard let pocket = trunkEntry.state?.pocket else { return }
-        SiteMenuDotMemory().markSeen(pocket.map(\.id), for: auth.userId)
+        // いまの人の中身だけ（人が替わった直後に、前の人のラベルを見たことにしない）
+        guard let userId = auth.userId, let pocket = trunkEntry.state(for: userId)?.pocket else { return }
+        SiteMenuDotMemory().markSeen(pocket.map(\.id), for: userId)
         TabRouter.shared.noteMenuSeen()
     }
 

@@ -124,7 +124,7 @@ struct SiteMenuHeaderButton: View {
     var body: some View {
         let _ = router.menuSeenRevision   // メニューで見たら点を読み直す
         let dot = SiteMenuDot.shows(signedIn: auth.userId != nil, trunkAvailable: trunkAvailability.isAvailable,
-                                    pocket: trunkEntry.state?.pocket.map(\.id) ?? [],
+                                    pocket: auth.userId.flatMap { trunkEntry.state(for: $0) }?.pocket.map(\.id) ?? [],
                                     seen: menuSeen.seen(for: auth.userId))
         Button {
             TabRouter.shared.openMenu()

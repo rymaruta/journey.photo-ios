@@ -32,21 +32,39 @@ final class HomePlanEntryTests: XCTestCase {
         XCTAssertEqual(HomeTopCard.planCard(today: today, plans: [], load: .loaded, wishCount: nil), .planEntry(.loading))
     }
 
-    /// 🔴 日付の無いプラン・過ぎた旅だけの人には「作る」を出さない。1つならそのプラン、いくつかなら一覧を開く札
-    func testExistingPlansOpenInsteadOfCreate() {
+    /// 🔴 日付の無いプランがある人には「作る」を出さない。1つならそのプラン、いくつかなら一覧を開く札。
+    /// 過ぎた旅のプランは数えない（次の旅を作る入口を隠さない）
+    func testUndatedPlansOpenInsteadOfCreate() {
         let undated = plan("u", start: nil)
+        let undated2 = plan("u2", start: nil)
         let past = plan("old", start: "2026-10-01", end: "2026-10-03")
         XCTAssertEqual(HomeTopCard.planCard(today: today, plans: [undated], load: .loaded, wishCount: 5),
                        .planEntry(.existing(plan: undated, count: 1)))
-        XCTAssertEqual(HomeTopCard.planCard(today: today, plans: [past], load: .loaded, wishCount: 5),
-                       .planEntry(.existing(plan: past, count: 1)), "過ぎた旅だけの人に「作る」が出る")
-        XCTAssertEqual(HomeTopCard.planCard(today: today, plans: [undated, past], load: .loaded, wishCount: 0),
+        XCTAssertEqual(HomeTopCard.planCard(today: today, plans: [undated, past], load: .loaded, wishCount: 5),
+                       .planEntry(.existing(plan: undated, count: 1)), "過ぎた旅まで数えている")
+        XCTAssertEqual(HomeTopCard.planCard(today: today, plans: [undated, undated2], load: .loaded, wishCount: 0),
                        .planEntry(.existing(plan: nil, count: 2)))
+        XCTAssertEqual(HomeTopCard.planCard(today: today, plans: [past], load: .loaded, wishCount: 5),
+                       .planEntry(.create(wishCount: 5)), "過ぎた旅だけの人に作る入口が出ない")
+        XCTAssertEqual(HomeTopCard.planCard(today: today, plans: [past], load: .loaded, wishCount: 0), .planEntry(.explore))
         XCTAssertEqual(HomePlanEntryText.existingTitle(plan: undated, count: 1), "[u]")
         XCTAssertEqual(HomePlanEntryText.existingLine(plan: undated), L("日付はまだ決めていません", "No dates yet"))
-        XCTAssertEqual(HomePlanEntryText.existingLine(plan: past), L("前の旅のプランです", "A plan from a past trip"))
         XCTAssertEqual(HomePlanEntryText.existingAction(plan: nil), L("一覧を開く", "Open the list"))
         XCTAssertEqual(HomePlanEntryText.existingTitle(plan: nil, count: 2), L("旅行プラン 2件", "2 trip plans"))
+    }
+
+    /// 🔴 行きたい場所の数は、公開の写真を全部読めてから数える。人が替わったら数え直すまで出さない（配線を見る）
+    func testWishCountWaitsForTheWholeFeed() throws {
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Gallery/HomeTopCardView.swift")
+        XCTAssertTrue(view.contains("guard spotsTried || !spots.isEmpty, inviteCensus.known else { return }"),
+                      "途中の一覧で行きたい場所を数えている")
+        let change = try XCTUnwrap(view.range(of: ".onChange(of: auth.userId) { _, userId in"))
+        XCTAssertTrue(view[change.upperBound...].prefix(200).contains("wishPlaceCount = nil"), "人が替わっても前の人の数を出す")
+        // ≡ の点は、いまの人の中身だけで決める
+        let header = try AppSources.code("Sources/JourneyPhoto/Features/Common/AppHeader.swift")
+        XCTAssertTrue(header.contains("auth.userId.flatMap { trunkEntry.state(for: $0) }?.pocket"))
+        let menu = try AppSources.code("Sources/JourneyPhoto/Features/Common/SiteMenuView.swift")
+        XCTAssertTrue(menu.contains("let pocket = trunkEntry.state(for: userId)?.pocket"))
     }
 
     /// 🔴 読み込みの状態（`HomeTopCardView` の配線の元）: 札に入れ終えるまでは骨組み、一度も読めずに失敗したら出さない、
@@ -128,6 +146,10 @@ final class HomePlanEntryTests: XCTestCase {
         // 🔴 トランクの入口はメニューへ移した。手持ちがいっぱいの知らせもメニューを案内する
         XCTAssertTrue(TrunkText.fullNotice.contains(L("メニューの「旅のトランク」", "Travel trunk in the menu")), TrunkText.fullNotice)
         XCTAssertFalse(TrunkText.fullNotice.contains(L("マイページ", "My Page")), "トランクの入口をマイページと案内している")
+        // 新しくなったことの過去の記録も、今の入口を案内する（アプリの中で見られる）
+        let news = try? AppSources.text("Sources/JourneyPhoto/Resources/WhatsNew.json")
+        XCTAssertFalse(news?.contains("入口はマイページの上と設定です") ?? true, "新しくなったことがトランクの入口をマイページと案内している")
+        XCTAssertTrue(news?.contains("入口はメニューと設定です") ?? false)
     }
 
     // MARK: - 行きたい場所から作る（ホームの札とマイページの同じ行き先）

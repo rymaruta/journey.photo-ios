@@ -241,6 +241,8 @@ struct HomeTopCardView: View {
             .onChange(of: push.isAuthorized) { _, _ in scheduleSeasonReminder() }
             .onChange(of: push.isEnabled) { _, _ in scheduleSeasonReminder() }
             .onChange(of: auth.userId) { _, userId in
+                // 前の人の行きたい場所の数を出さない（数え直すまで骨組み）
+                wishPlaceCount = nil
                 openedBooks = opened.ids(for: userId)
                 wishedKeys = wishlist.spotIds
                 removal.userChanged()
@@ -366,12 +368,14 @@ struct HomeTopCardView: View {
 
     /// 行きたい場所の数を数え直す鍵（行きたい場所・索引・公開の写真の並び）
     private var wishCountKey: String {
-        "\(wishedKeys.sorted().joined(separator: ","))#\(spotsRevision)#\(spotsTried)#\(themePhotos.count)#\(themePhotos.first?.id ?? "-")"
+        "\(auth.userId ?? "-")#\(wishedKeys.sorted().joined(separator: ","))#\(spotsRevision)#\(spotsTried)#\(inviteCensus.known)"
+            + "#\(themePhotos.count)#\(themePhotos.first?.id ?? "-")"
     }
 
-    /// 選べる行きたい場所を数える（メインの外・`WishlistTripStart.count`）。索引が取れなかったら鍵の数のまま
+    /// 選べる行きたい場所を数える（メインの外・`WishlistTripStart.count`）。索引が取れなかったら鍵の数のまま。
+    /// **公開の写真を全部読めるまで（`inviteCensus.known`）待つ**——途中の一覧で数えると、撮影地の行きたい場所が欠けて少なく出る
     private func countWishPlaces() async {
-        guard spotsTried || !spots.isEmpty else { return }
+        guard spotsTried || !spots.isEmpty, inviteCensus.known else { return }
         let keys = wishedKeys, index = spots, photos = themePhotos   // 公開の写真（ブロックを落としたもの）
         let counted: Int
         if index.isEmpty {

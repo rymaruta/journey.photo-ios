@@ -68,7 +68,7 @@ final class CamperRemovalTests: XCTestCase {
         // 閉じている間は見出しの ≡ に点（同じ件数から決める）
         let header = try AppSources.text("Sources/JourneyPhoto/Features/Common/AppHeader.swift")
         XCTAssertTrue(header.contains("SiteMenuDot.shows(signedIn: auth.userId != nil, trunkAvailable: trunkAvailability.isAvailable,"))
-        XCTAssertTrue(header.contains("pocket: trunkEntry.state?.pocket.map(\\.id) ?? [],"))
+        XCTAssertTrue(header.contains("pocket: auth.userId.flatMap { trunkEntry.state(for: $0) }?.pocket.map(\\.id) ?? [],"))
     }
 
     // MARK: - 退会で、端末に残ったとおまわり号の控えを消す
