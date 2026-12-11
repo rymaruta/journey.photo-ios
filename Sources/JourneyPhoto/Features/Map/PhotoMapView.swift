@@ -576,6 +576,9 @@ struct PhotoMapView: View {
                 mapControls
                     .padding(.top, JPSpace.xxs)
             }
+            // 🔴 **右に寄せる。** 帯が何も無い回は `statusLine` が幅を取らず、操作列が段の真ん中に来て
+            // ピンと札に重なった（Mac run 2391・地図を押しても札が閉じない）
+            .frame(maxWidth: .infinity, alignment: .trailing)
         }
         .padding(.horizontal, JPSpace.s)
         .padding(.top, JPSpace.xs)

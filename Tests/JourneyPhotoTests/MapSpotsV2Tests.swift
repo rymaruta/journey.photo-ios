@@ -129,7 +129,8 @@ final class MapSpotsV2Tests: XCTestCase {
         XCTAssertFalse(code.contains("controlsTop"), "操作列の上端を決め打ちで計算している")
         let controls = segment(code, from: "private var topControls: some View {")
         assertInOrder(["searchField", "filterButton", "if showsCategories {", "categoryChips",
-                       "HStack(alignment: .top, spacing: JPSpace.xs) {", "statusLine", "mapControls"], in: controls, "上の段")
+                       "HStack(alignment: .top, spacing: JPSpace.xs) {", "statusLine", "mapControls",
+                       ".frame(maxWidth: .infinity, alignment: .trailing)"], in: controls, "上の段")
         XCTAssertFalse(segment(code, from: "private func chosenCategoryChip(").contains(".frame(height:"),
                        "「建築 ×」の高さを決め打ちにしている")
     }
