@@ -67,7 +67,7 @@ final class ConditionalGetTests: XCTestCase {
         var headers: [String: String] = [:]
         if let etag { headers["ETag"] = etag }
         if let lastModified { headers["Last-Modified"] = lastModified }
-        StubProtocol.responseHeaders = headers
+        StubProtocol.setHeaders(headers)
     }
 
     private func header(_ name: String, ofRequest index: Int) -> String? {
@@ -216,7 +216,7 @@ final class ConditionalGetTests: XCTestCase {
     func testSpotIndexUsesTheSnapshotOnNotModified() async throws {
         let name = newName()
         StubProtocol.respond(status: 200, body: OfficialSpotServiceTests.threeSpots)
-        StubProtocol.responseHeaders = ["ETag": #"W/"s1""#]
+        StubProtocol.setHeaders(["ETag": #"W/"s1""#])
         _ = try await OfficialSpotService(url: spotsURL, session: session,
                                           snapshot: SpotSnapshotStore(fileName: name), splitFeed: false).fetchIndex()
 
@@ -232,7 +232,7 @@ final class ConditionalGetTests: XCTestCase {
     func testSpotIndexNotFoundForgetsTheValidator() async throws {
         let name = newName()
         StubProtocol.respond(status: 200, body: OfficialSpotServiceTests.threeSpots)
-        StubProtocol.responseHeaders = ["ETag": #""s1""#]
+        StubProtocol.setHeaders(["ETag": #""s1""#])
         let spots = OfficialSpotService(url: spotsURL, session: session, snapshot: SpotSnapshotStore(fileName: name), splitFeed: false)
         _ = try await spots.fetchIndex()
         respond(404, "not found")
@@ -246,7 +246,7 @@ final class ConditionalGetTests: XCTestCase {
     func testSpotIndexUnsavedResponseDropsTheValidator() async throws {
         let name = newName()
         StubProtocol.respond(status: 200, body: OfficialSpotServiceTests.threeSpots)
-        StubProtocol.responseHeaders = ["ETag": #""s1""#]
+        StubProtocol.setHeaders(["ETag": #""s1""#])
         let spots = OfficialSpotService(url: spotsURL, session: session, snapshot: SpotSnapshotStore(fileName: name), splitFeed: false)
         _ = try await spots.fetchIndex()
         respond(200, #"[{"spotId":1}]"#, etag: #""s2""#)
@@ -260,7 +260,7 @@ final class ConditionalGetTests: XCTestCase {
     func testSpotIndexNotModifiedRestartsTheShortCache() async throws {
         let name = newName()
         StubProtocol.respond(status: 200, body: OfficialSpotServiceTests.threeSpots)
-        StubProtocol.responseHeaders = ["ETag": #""s1""#]
+        StubProtocol.setHeaders(["ETag": #""s1""#])
         let spots = OfficialSpotService(url: spotsURL, session: session, snapshot: SpotSnapshotStore(fileName: name), splitFeed: false)
         _ = try await spots.fetchIndex()
         respond(304, "")

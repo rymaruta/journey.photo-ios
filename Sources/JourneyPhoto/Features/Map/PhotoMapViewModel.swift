@@ -470,6 +470,12 @@ final class PhotoMapViewModel: ObservableObject {
         return out
     }
 
+    /// 「リストで見る」のシートに出す絞り込みの行。**「観光スポット」の一覧では種類の行を出さない**——種類で絞れるのは写真だけで、
+    /// 観光スポットの行は種類で減らない（出すと絞れていると読める・2026-12-11 見直しの指摘）。語の行はどちらにも出す
+    var listFilters: [ActiveFilter] {
+        listMode == .spots ? activeFilters.filter { $0.kind != .category } : activeFilters
+    }
+
     /// その絞り込みを外す（種類は欄に打った種類も一緒に下ろす・`select(category: nil)`）
     func clear(_ filter: ActiveFilter) {
         switch filter.kind {

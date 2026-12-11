@@ -49,34 +49,36 @@ struct MapListSheet: View {
     }
 
 
-    /// いま効いている絞り込みの行（「「人物」で絞り込み中 ×」）。押すとその場で外す。地図の欄・種類の丸と同じ値
-    /// （`PhotoMapViewModel.activeFilters`）。黒地の上なので字は白、× は text-3
+    /// いま効いている絞り込みの行（「「人物」で絞り込み中 ×」）。地図の欄・種類の丸と同じ値（`PhotoMapViewModel.listFilters`）。
+    /// 「観光スポット」の一覧では種類の行を出さない（種類で絞れるのは写真だけ。出すと観光スポットも絞れていると読める）。
+    /// **外れるのは「×」の周り 44pt だけ**——行の字を押しただけで外れない（2026-12-11 見直しの指摘）。黒地の上なので字は白、× は text-3
     @ViewBuilder
     private var filterRows: some View {
-        let filters = model.activeFilters
+        let filters = model.listFilters
         if !filters.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(filters) { filter in
-                    Button {
-                        model.clear(filter)
-                    } label: {
-                        HStack(spacing: JPSpace.xs) {
-                            Text(PhotoMapViewModel.filterLine(filter.name))
-                                .font(.footnote.weight(.semibold))
-                                .foregroundStyle(WebTheme.text)
-                                .lineLimit(1)
+                    HStack(spacing: 0) {
+                        Text(PhotoMapViewModel.filterLine(filter.name))
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(WebTheme.text)
+                            .lineLimit(1)
+                        Button {
+                            model.clear(filter)
+                        } label: {
                             Image(systemName: "xmark")
                                 .font(.caption2.weight(.bold))
                                 .foregroundStyle(WebTheme.text3)
-                                .accessibilityHidden(true)
-                            Spacer(minLength: 0)
+                                .frame(width: WebTheme.minTapTarget, height: WebTheme.minTapTarget)
+                                .contentShape(Rectangle())
                         }
-                        .frame(minHeight: WebTheme.minTapTarget)
-                        .contentShape(Rectangle())
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(L("「\(filter.name)」の絞り込みを外す", "Clear “\(filter.name)” filter"))
+                        .accessibilityIdentifier("map.list.filter.clear")
+                        Spacer(minLength: 0)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(PhotoMapViewModel.filterLine(filter.name))
-                    .accessibilityHint(L("押すと絞り込みを外します", "Double-tap to clear this filter"))
+                    .frame(minHeight: WebTheme.minTapTarget)
+                    .accessibilityElement(children: .contain)
                     .accessibilityIdentifier("map.list.filter")
                 }
             }

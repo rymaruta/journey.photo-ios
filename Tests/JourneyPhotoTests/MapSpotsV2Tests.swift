@@ -103,6 +103,14 @@ final class MapSpotsV2Tests: XCTestCase {
                        ".jpSheetHeader(closeIdentifier: \"map.list.close\", background: WebTheme.sheet)", "listModePicker",
                        ".jpSheetDetents([.medium, .large])", ".presentationBackground(WebTheme.sheet)",
                        ".presentationCornerRadius(JPRadius.xl)"], in: sheet, "一覧のシート")
+        // 絞り込みの行: 外れるのは「×」の周り 44pt だけ（行の字を押しても外れない）
+        let rows = segment(sheetCode, from: "private var filterRows: some View {")
+        assertInOrder(["let filters = model.listFilters", "Text(PhotoMapViewModel.filterLine(filter.name))",
+                       "Button {", "model.clear(filter)", "Image(systemName: \"xmark\")",
+                       ".frame(width: WebTheme.minTapTarget, height: WebTheme.minTapTarget)",
+                       ".accessibilityIdentifier(\"map.list.filter.clear\")"], in: rows, "絞り込みの行")
+        let beforeText = rows.components(separatedBy: "Text(PhotoMapViewModel.filterLine(filter.name))").first ?? ""
+        XCTAssertFalse(beforeText.contains("Button {"), "行全体を押して外れる形に戻っている")
         let picker = segment(sheetCode, from: "private var listModePicker: some View {")
         XCTAssertTrue(picker.contains("TravelStorySegment(items: PhotoMapViewModel.ListMode.allCases"), "切り替えが共通の繋がった形でない")
         XCTAssertTrue(picker.contains("idPrefix: \"map.list\""), "UI テストの道しるべが変わった")

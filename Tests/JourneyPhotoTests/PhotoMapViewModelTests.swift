@@ -449,6 +449,21 @@ extension PhotoMapViewModelTests {
         XCTAssertNil(model.activeCategory)
     }
 
+    /// 「観光スポット」の一覧では種類の行を出さない（種類で絞れるのは写真だけ）。語の行は出す。「県ごと」は両方
+    func testListFiltersHideTheCategoryOnTheSpotList() async {
+        let model = await loaded(spots: spotsJSON)
+        model.select(category: "風景")
+        model.query = "パリ"
+        model.listMode = .spots
+        XCTAssertEqual(model.listFilters.map(\.kind), [.query], "観光スポットの一覧に種類の行を出している")
+        model.listMode = .regions
+        XCTAssertEqual(model.listFilters.map(\.kind), [.category, .query])
+        // 欄に種類を打っている間も、観光スポットの一覧には出さない
+        model.query = "建築"
+        model.listMode = .spots
+        XCTAssertTrue(model.listFilters.isEmpty)
+    }
+
     /// 種類で絞って、見えている範囲にその種類の写真が無ければ帯で言う（観光スポットのピンは残るので黙らない）
     func testCategoryEmptyHere() async {
         let model = await loaded(spots: spotsJSON)
