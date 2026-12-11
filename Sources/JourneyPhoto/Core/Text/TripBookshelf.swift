@@ -443,6 +443,8 @@ enum TripBookshelf {
         private var posted: [String: (trip: TripBook.Trip, book: Book)] = [:]
         private var device: [String: (trip: LibraryTrip, name: String?, book: Book)] = [:]
         private var built = 0
+        /// 控えの世代（`clear` のたびに上がる）
+        private var generation = 0
         /// 一冊を作り直した回数（試験）
         var builtCount: Int { lock.withLock { built } }
 
@@ -479,13 +481,41 @@ enum TripBookshelf {
             lock.withLock {
                 posted = [:]
                 device = [:]
+                generation += 1
             }
         }
 
         /// 投稿した旅 → 端末の旅の順の一冊（`TripShelfList` の並び）。どの糸から呼んでもよい。
         /// 鍵を持つのは控えを写すときと書き戻すときだけ（作っている間は持たない・`cachedBooks` を待たせない）
         func books(posted trips: [TripBook.Trip], device deviceTrips: [LibraryTrip], names: [String: String]) -> [Book] {
-            let (posted, device) = lock.withLock { (self.posted, self.device) }
+            let start = snapshot()
+            let made = build(posted: trips, device: deviceTrips, names: names, from: start)
+            commit(made, over: start)
+            return made.books
+        }
+
+        /// 写した控え。`generation` は写したときの世代（`clear` のたびに上がる）
+        struct Snapshot {
+            let generation: Int
+            let posted: [String: (trip: TripBook.Trip, book: Book)]
+            let device: [String: (trip: LibraryTrip, name: String?, book: Book)]
+        }
+
+        /// 作った一冊と、書き戻す控え
+        struct Made {
+            let books: [Book]
+            let posted: [String: (trip: TripBook.Trip, book: Book)]
+            let device: [String: (trip: LibraryTrip, name: String?, book: Book)]
+            let built: Int
+        }
+
+        func snapshot() -> Snapshot {
+            lock.withLock { Snapshot(generation: generation, posted: posted, device: device) }
+        }
+
+        /// 写した控えを使って一冊を作る（鍵は持たない）
+        func build(posted trips: [TripBook.Trip], device deviceTrips: [LibraryTrip], names: [String: String],
+                   from start: Snapshot) -> Made {
             let resolver = self.resolver ?? TripBookshelf.spineResolver
             var built = 0
             var nextPosted: [String: (trip: TripBook.Trip, book: Book)] = [:]
@@ -494,7 +524,7 @@ enum TripBookshelf {
             made.reserveCapacity(trips.count + deviceTrips.count)
             for trip in trips {
                 let book: Book
-                if let kept = posted[trip.id], kept.trip == trip {
+                if let kept = start.posted[trip.id], kept.trip == trip {
                     book = kept.book
                 } else {
                     book = TripBookshelf.book(trip, resolver: resolver)
@@ -506,7 +536,7 @@ enum TripBookshelf {
             for trip in deviceTrips {
                 let name = names[trip.id]
                 let book: Book
-                if let kept = device[trip.id], kept.trip == trip, kept.name == name {
+                if let kept = start.device[trip.id], kept.trip == trip, kept.name == name {
                     book = kept.book
                 } else {
                     book = TripBookshelf.book(trip, name: name, resolver: resolver)
@@ -515,12 +545,20 @@ enum TripBookshelf {
                 nextDevice[trip.id] = (trip, name, book)
                 made.append(book)
             }
+            return Made(books: made, posted: nextPosted, device: nextDevice, built: built)
+        }
+
+        /// 作った控えを書き戻す。写したあとに `clear`（ログアウト）があった回は書かない
+        /// （前の人の一冊を、空にした控えへ戻さない・確かめ役の指摘 2026-12-11）。書いたら true
+        @discardableResult
+        func commit(_ made: Made, over start: Snapshot) -> Bool {
             lock.withLock {
-                self.posted = nextPosted
-                self.device = nextDevice
-                self.built += built
+                guard generation == start.generation else { return false }
+                posted = made.posted
+                device = made.device
+                built += made.built
+                return true
             }
-            return made
         }
     }
 

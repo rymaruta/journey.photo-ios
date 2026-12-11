@@ -276,6 +276,22 @@ final class TripBookshelfMotionTests: XCTestCase, TripShelfFixture {
         XCTAssertNil(memo.cachedBooks(posted: [a], device: [], names: [:]), "ログアウトのあとも前の人の一冊が控えにある")
     }
 
+    /// 🔴 ログアウト（`clear`）の前に写して外で作っていた一冊は、空にした控えへ書き戻さない（確かめ役の指摘 2026-12-11）
+    func testBookMemoDropsWriteBackFromBeforeClear() throws {
+        let memo = TripBookshelf.BookMemo()
+        let a = try trip("a", year: 2026, month: 9)
+        let start = memo.snapshot()
+        let made = memo.build(posted: [a], device: [], names: [:], from: start)
+        memo.clear()
+        XCTAssertFalse(memo.commit(made, over: start), "ログアウトの前の一冊を書き戻した")
+        XCTAssertNil(memo.cachedBooks(posted: [a], device: [], names: [:]), "前の人の一冊が控えに戻った")
+        XCTAssertEqual(memo.builtCount, 0)
+        // ログアウトのあとに写した回は書ける
+        let again = memo.snapshot()
+        XCTAssertTrue(memo.commit(memo.build(posted: [a], device: [], names: [:], from: again), over: again))
+        XCTAssertNotNil(memo.cachedBooks(posted: [a], device: [], names: [:]))
+    }
+
     /// 🔴 一冊を開いたまま旅が変わっても（写真の URL を取り直した、いいねの数が変わった）、棚の出し方は同じ「棚」のまま
     /// （確かめ役の指摘 2026-12-10）。控えにある時も、作り直している間の前の棚も、同じ1つの枝（`.shelf`）で出す。
     /// 枝が替わると本棚（`TripBookshelfView`）が組み直され、開いていた一冊（`presented`）が閉じる
