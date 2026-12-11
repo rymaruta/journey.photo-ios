@@ -525,8 +525,6 @@ struct MyPageView: View {
             } action: { scrolledUnderClock = $0 }
         }
         .refreshable { await reloadAll() }
-        // 系統の上の端の効果（iOS 26）を出さない。カバーの無いとき、留まった札の上半分に重なって押せなかった（`hidesSystemTopScrollEdge`）
-        .hidesSystemTopScrollEdge()
         // 深く送ってから札を替えたら、新しい札は頭から（札の行を上端へ）。まだ送っていなければそのまま
         .onChange(of: tab) { _, _ in
             guard ProfileTabScroll.scrollsToRow(rowMinY: tabRow.minY, visibleTop: visibleTop) else { return }
