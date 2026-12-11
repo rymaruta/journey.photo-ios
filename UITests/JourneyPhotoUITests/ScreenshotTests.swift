@@ -4509,7 +4509,10 @@ final class ScreenshotTests: JPUITestCase {
         Thread.sleep(forTimeInterval: 0.5)
         shoot(app, "10h-ホーム（旅行プランの札のメニュー）")
 
-        // 削除: 確かめを出さずに札から消え、「元に戻す」が出る
+        // 削除: 確かめを出さずに札から消え、「元に戻す」が出る。
+        // 2026-12-11（札 #875 の3）: 先頭の旅行プランの札は、消すと次のプラン（出発が30日後の金沢）に替わり「⋯」は残る。
+        // 消えたかは鎌倉の札で見る
+        let kamakura = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "週末の鎌倉")).firstMatch
         delete.tap()
         let undo = app.buttons["home.tripMenu.undo"].firstMatch
         guard undo.waitForExistence(timeout: 5) else {
@@ -4519,12 +4522,12 @@ final class ScreenshotTests: JPUITestCase {
         // 🔴 「元に戻す」は6秒で閉じる。run 1167 では出てから押すまでに検査と撮影で 4.2 秒かかり（t=38.57→42.74、
         // 削除を押したのは t=35.28〜37.52）、押しに行った時には閉じていた。出たらすぐ撮って押し、検査はその後
         shoot(app, "10i-ホーム（旅行プランの札を削除・元に戻す）")
-        let cardGone = !more.exists
+        let cardGone = !kamakura.exists
         undo.tap()
         XCTAssertTrue(cardGone, "削除したのに札が残っている")
         XCTAssertFalse(app.alerts.firstMatch.exists, "削除で確かめのダイアログが出た")
         XCTAssertFalse(app.sheets.firstMatch.exists, "削除で確かめのダイアログが出た")
-        XCTAssertTrue(app.buttons["home.tripMenu"].firstMatch.waitForExistence(timeout: 5), "「元に戻す」で札が戻らない")
+        XCTAssertTrue(kamakura.waitForExistence(timeout: 5), "「元に戻す」で札が戻らない")
     }
 
     // MARK: - 旅行プランの日程（見本のプラン・2026-11-10 札 #521）
@@ -10128,7 +10131,8 @@ final class ScreenshotTests: JPUITestCase {
         let swipeProbe = app.descendants(matching: .any)["mypage.tabs.probe"].firstMatch
         let width = app.frame.width
         // 旅の記録の中身の目印（見本の利用者で出るものから、在る最初の1つ）
-        let tripMarks = ["trips.albums", "trips.plans"]
+        // 左の荷札（旅行プラン）を先に見る（右の共同アルバムは画面の半分より右に在る）
+        let tripMarks = ["trips.plans", "trips.albums"]
             .map { app.descendants(matching: .any)[$0].firstMatch }
 
         /// 画面と交わっているか。**画面の外の要素に `isHittable` を聞かない**——横に送る並びで画面の外へ出た札に聞くと、
