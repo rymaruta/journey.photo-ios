@@ -16,19 +16,21 @@ final class GroupAlbumTests: XCTestCase {
 
     func testAlbumPageDecodesAndDropsOnlyBrokenPhotos() throws {
         let page = try decode(GroupAlbumPage.self, """
-        {"album":{"id":"a1","photoCount":2,"photosMax":500},
+        {"album":{"id":"a1","photosMax":500},
          "photos":[{"id":"p1","src":"https://example.com/p1.jpg","userId":"u1"},{"id":7},
                    {"id":"p2","src":"https://example.com/p2.jpg","userId":"u2","title":"朝の港"}],
-         "announced":true}
+         "next":60,"announcedCount":2}
         """)
-        XCTAssertEqual(page.album, .init(id: "a1", photoCount: 2))
+        XCTAssertEqual(page.album, .init(id: "a1"))
         // 1枚の型違いで全部を落とさない
         XCTAssertEqual(page.photos.map(\.id), ["p1", "p2"])
-        XCTAssertTrue(page.announced)
-        // まだ作っていない（読む口は作らない）
-        let none = try decode(GroupAlbumPage.self, #"{"album":null,"photos":[]}"#)
+        XCTAssertEqual(page.next, 60)
+        XCTAssertEqual(page.announcedCount, 2)
+        // まだ作っていない（読む口は作らない）・最後の頁
+        let none = try decode(GroupAlbumPage.self, #"{"album":null,"photos":[],"next":null}"#)
         XCTAssertNil(none.album)
-        XCTAssertFalse(none.announced)
+        XCTAssertNil(none.next)
+        XCTAssertEqual(none.announcedCount, 0)
     }
 
     func testPhotosEventDecodesItsCount() throws {
@@ -55,12 +57,12 @@ final class GroupAlbumTests: XCTestCase {
         XCTAssertFalse(GroupText.photosAdded(who: "けん", count: 2, language: "ja").contains("・"))
     }
 
-    func testAddedNoticeSaysWhetherTheChatWasTold() {
-        XCTAssertEqual(GroupAlbumRules.addedNotice(count: 3, announced: true, language: "ja"), "3枚を足しました。会話にも知らせました")
-        XCTAssertEqual(GroupAlbumRules.addedNotice(count: 3, announced: false, language: "ja"), "3枚を足しました")
-        XCTAssertEqual(GroupAlbumRules.addedNotice(count: 1, announced: false, language: "en"), "Added 1 photo")
-        XCTAssertEqual(GroupAlbumRules.addedNotice(count: 2, announced: true, language: "en"),
-                       "Added 2 photos and let the group know in the chat")
+    func testAddedNoticeUsesTheCountTheServerAnnounced() {
+        XCTAssertEqual(GroupAlbumRules.addedNotice(announcedCount: 3, language: "ja"), "3枚を足しました。会話にも知らせました")
+        XCTAssertEqual(GroupAlbumRules.addedNotice(announcedCount: 1, language: "en"), "Added 1 photo and let the group know in the chat")
+        XCTAssertEqual(GroupAlbumRules.addedNotice(announcedCount: 2, language: "en"), "Added 2 photos and let the group know in the chat")
+        // サーバーが知らせなかった（二度目・自分の写真が無い・1日の上限）なら何も出さない
+        XCTAssertNil(GroupAlbumRules.addedNotice(announcedCount: 0, language: "ja"))
     }
 
     // MARK: - 札
@@ -78,17 +80,32 @@ final class GroupAlbumTests: XCTestCase {
         XCTAssertNil(GroupAlbumRules.tabDetail(.chat, shownCount: 42))
     }
 
-    // MARK: - 足した写真を1回にまとめて知らせる
+    // MARK: - 足した写真を1回にまとめて知らせる・頁をつなぐ
 
-    func testPendingPhotosAreNotRepeatedAndAreCapped() {
-        var ids: [String] = []
-        ids = GroupAlbumRules.pending(ids, adding: "p1")
-        ids = GroupAlbumRules.pending(ids, adding: "p2")
-        ids = GroupAlbumRules.pending(ids, adding: "p1")
-        XCTAssertEqual(ids, ["p1", "p2"])
-        for k in 0..<40 { ids = GroupAlbumRules.pending(ids, adding: "q\(k)") }
-        XCTAssertEqual(ids.count, GroupAlbumRules.announceMax)
-        XCTAssertEqual(ids.last, "q39")
+    private func photo(_ id: String) -> Photo {
+        // swiftlint:disable:next force_try
+        try! decode(Photo.self, #"{"id":"\#(id)","src":"https://example.com/\#(id).jpg"}"#)
+    }
+
+    func testAnnouncedPhotosAreNotRepeatedAndAreCapped() {
+        XCTAssertEqual(GroupAlbumRules.announced([photo("p1"), photo("p2"), photo("p1")]), ["p1", "p2"])
+        let many = (0..<40).map { photo("q\($0)") }
+        XCTAssertEqual(GroupAlbumRules.announced(many).count, GroupAlbumRules.announceMax)
+        XCTAssertEqual(GroupAlbumRules.announced([]), [])
+    }
+
+    func testReloadKeepsTheLaterPagesAndTheirCursor() {
+        // 前は 2 頁読んでいた（最初の頁 2 枚 + 続き 2 枚・まだ続きあり）。読み直した最初の頁に新しい1枚が増えた
+        let merged = GroupAlbumRules.merged(first: [photo("new"), photo("a")], firstNext: 2,
+                                            previous: [photo("a"), photo("b"), photo("c"), photo("d")],
+                                            previousFirstCount: 2, previousNext: 4)
+        XCTAssertEqual(merged.photos.map(\.id), ["new", "a", "c", "d"])
+        XCTAssertEqual(merged.next, 4)
+        // 最初の頁しか読んでいなければ、読み直した頁だけ
+        let single = GroupAlbumRules.merged(first: [photo("a")], firstNext: nil, previous: [photo("a")],
+                                            previousFirstCount: 1, previousNext: nil)
+        XCTAssertEqual(single.photos.map(\.id), ["a"])
+        XCTAssertNil(single.next)
     }
 
     // MARK: - 投稿の画面に行き先のアルバムを決めて開く
@@ -118,6 +135,14 @@ final class GroupAlbumTests: XCTestCase {
         XCTAssertTrue(model.hasDraft)
     }
 
+    func testGroupAlbumIsNotKeptInSavedDrafts() {
+        // グループの「写真を足す」から決まった行き先は下書きに残さない。自分で選んだアルバムは残す
+        XCTAssertNil(UploadAlbumDraft.kept("g-album", preset: "g-album"))
+        XCTAssertEqual(UploadAlbumDraft.kept("mine", preset: "g-album"), "mine")
+        XCTAssertEqual(UploadAlbumDraft.kept("mine", preset: nil), "mine")
+        XCTAssertNil(UploadAlbumDraft.kept(nil, preset: "g-album"))
+    }
+
     // MARK: - 見本の通信（UI テスト）が本物の形と合う
 
     func testPreviewBackendAlbumMatchesTheShapes() throws {
@@ -142,7 +167,7 @@ final class GroupAlbumTests: XCTestCase {
         XCTAssertTrue(PathID.isSafe(opened.album!.id))
         // 足した写真を知らせると、会話に1行
         let told = try JSONDecoder().decode(GroupAlbumPage.self, from: try call("POST", ["groups", gid, "album"], ["photoIds": ["s1"]]).1)
-        XCTAssertTrue(told.announced)
+        XCTAssertEqual(told.announcedCount, 1)
         let page = try JSONDecoder().decode(GroupMessagesPage.self, from: try call("GET", ["groups", gid, "messages"]).1)
         XCTAssertEqual(page.messages.last?.event, GroupEvent(type: "photos", count: 1))
     }

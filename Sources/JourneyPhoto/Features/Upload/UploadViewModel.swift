@@ -646,6 +646,9 @@ final class UploadViewModel: ObservableObject {
     /// 保存が通った1枚（保存の応答の行）。下の「投稿」から開いた画面が `TabRouter` に渡し、
     /// マイページ・ホームが読み直しを待たずに先に並べる（`PostedPhotos`・2026-10-03）
     var onSaved: ((Photo) -> Void)?
+    /// 1回の「投稿」で送り終えた（上がった写真をまとめて渡す。1枚も上がらなければ空）。
+    /// グループの「写真を足す」が、全部を送り終えたときに1回だけ会話へ知らせるのに使う（2026-12-11・札 #875 の 6）
+    var onSubmitFinished: (([Photo]) -> Void)?
     /// この送信で保存が通った写真の ID（初めての投稿の「この1枚をカバーに」・`CoverOfferStore.notePosted`・#304）
     private var savedPhotoIds: [String] = []
     /// この送信で保存が通った写真（保存の応答の行）。投稿の知らせが「行きたい場所に行けました」
@@ -1035,7 +1038,7 @@ final class UploadViewModel: ObservableObject {
         albums = (presetAlbum.map { known.contains($0.id) ? [] : [$0] } ?? []) + mine + extra
     }
 
-    /// 行き先のアルバムを決めて開く（`presetAlbum`）
+    /// 行き先のアルバムを決めて開く（`presetAlbum`）。開いた直後の状態は書きかけでも下書きでもない
     func preset(album: Album) {
         presetAlbum = album
         selectedAlbumId = album.id
@@ -1229,7 +1232,9 @@ final class UploadViewModel: ObservableObject {
     private func draftFields(now: Date) -> UploadDraftStore.Draft {
         var fields = UploadDraftStore.Draft(
             items: [], tagsText: tagsText, category: category, published: published,
-            audience: audience.rawValue, song: song, selectedAlbumId: selectedAlbumId,
+            // グループの「写真を足す」から開いた行き先（`presetAlbum`）は下書きに残さない。あとで下書きを開き直したとき、
+            // グループの写真に黙って入らないように（2026-12-11 確かめ役）
+            audience: audience.rawValue, song: song, selectedAlbumId: UploadAlbumDraft.kept(selectedAlbumId, preset: presetAlbum?.id),
             groupsAsOnePost: groupsAsOnePost, savedAt: UploadDraftStore.savedAtString(now),
             spot: spot.map { UploadDraftStore.Draft.Spot(spotId: $0.spotId, name: $0.name,
                                                          latitude: $0.coords?.lat, longitude: $0.coords?.lng) },
@@ -2499,6 +2504,7 @@ final class UploadViewModel: ObservableObject {
         case .failure?: postFailedTicks += 1
         case nil: break
         }
+        onSubmitFinished?(savedPhotos)
         // **曲が付かなかった回は閉じない。** `didPostAll` を立てると
         // `UploadView` が即 `dismiss()` するので、警告が一度も描かれない
         if items.isEmpty && failures.isEmpty {
@@ -2966,5 +2972,13 @@ enum PickerReconcile {
         var seen = Set<Key>()
         let added = picked.filter { !known.contains($0) && seen.insert($0).inserted }
         return (keep, added)
+    }
+}
+
+/// 下書きに残すアルバム（グループの「写真を足す」から決まった行き先は残さない・2026-12-11）
+enum UploadAlbumDraft {
+    static func kept(_ selected: String?, preset: String?) -> String? {
+        guard let selected, selected != preset else { return nil }
+        return selected
     }
 }

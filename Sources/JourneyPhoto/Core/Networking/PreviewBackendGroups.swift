@@ -135,8 +135,8 @@ extension PreviewBackend {
         }
         let notFound = Reply.json(["error": "グループが見つかりません", "code": "notFound"], status: 404)
         func albumPage(_ photos: [[String: Any]]?, groupId: String) -> [String: Any] {
-            guard let photos else { return ["album": NSNull(), "photos": [Any]()] }
-            return ["album": ["id": "album-\(groupId)", "photoCount": photos.count], "photos": photos]
+            guard let photos else { return ["album": NSNull(), "photos": [Any](), "next": NSNull()] }
+            return ["album": ["id": "album-\(groupId)"], "photos": photos, "next": NSNull()]
         }
 
         return store.with { store -> Reply? in
@@ -263,7 +263,7 @@ extension PreviewBackend {
                     }
                     store.put(g)
                     var body = albumPage(g.albumPhotos, groupId: id)
-                    body["announced"] = !added.isEmpty
+                    body["announcedCount"] = added.count
                     return .json(body)
                 default:
                     return nil

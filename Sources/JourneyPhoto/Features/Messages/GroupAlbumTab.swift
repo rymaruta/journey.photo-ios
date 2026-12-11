@@ -21,103 +21,123 @@ enum GroupScreenTab: String, CaseIterable, PagedTab {
 
 /// 写真の側の決まり（画面から分けて、単体テストで確かめる）
 enum GroupAlbumRules {
-    /// 投稿が続けて保存される間は待ち、最後の1枚から少し置いて1回だけ会話に知らせる（1枚ずつ「足しました」を出さない）
-    static let announceDelay: Duration = .seconds(2)
     /// 1回に知らせる写真の数の上限（サーバーの `GROUP_ALBUM_ANNOUNCE_MAX` と同じ）
     static let announceMax = 30
 
     /// 札の名前の右の数（見えている写真の数）。**読めるまでは出さない**（「0」と出してから跳ねない・CLAUDE.md「よく出る指摘」）。
-    /// 0 枚のときも出さない（空の状態が言う）
+    /// 頁が残っている間（全部を読んでいない）も、0 枚のときも出さない
     static func tabDetail(_ tab: GroupScreenTab, shownCount: Int?) -> String? {
         guard tab == .photos, let shownCount, shownCount > 0 else { return nil }
         return "\(shownCount)"
     }
 
-    /// 足したあとの一言（「3枚を足しました。会話にも知らせました」）
-    static func addedNotice(count: Int, announced: Bool, language: String = Locale.preferredAppLanguage) -> String {
-        if announced {
-            let en = count == 1 ? "Added 1 photo and let the group know in the chat" : "Added \(count) photos and let the group know in the chat"
-            return L("\(count)枚を足しました。会話にも知らせました", en, language: language)
-        }
-        return L("\(count)枚を足しました", count == 1 ? "Added 1 photo" : "Added \(count) photos", language: language)
+    /// 足したあとの一言（「3枚を足しました。会話にも知らせました」）。数はサーバーが会話に知らせた枚数。0 なら出さない
+    static func addedNotice(announcedCount: Int, language: String = Locale.preferredAppLanguage) -> String? {
+        guard announcedCount > 0 else { return nil }
+        let en = announcedCount == 1 ? "Added 1 photo and let the group know in the chat" : "Added \(announcedCount) photos and let the group know in the chat"
+        return L("\(announcedCount)枚を足しました。会話にも知らせました", en, language: language)
     }
 
-    /// 知らせる写真（重ねない・古い順・上限まで）
-    static func pending(_ ids: [String], adding id: String) -> [String] {
-        guard !ids.contains(id) else { return ids }
-        return Array((ids + [id]).suffix(announceMax))
+    /// 知らせる写真（今の投稿で上がった写真・重ねない・上限まで）
+    static func announced(_ photos: [Photo]) -> [String] {
+        var ids: [String] = []
+        for photo in photos where !ids.contains(photo.id) { ids.append(photo.id) }
+        return Array(ids.prefix(announceMax))
+    }
+
+    /// 読み直した最初の頁に、前に読んでいた続きの頁をつなぐ（札を開き直しても、下の方の写真と見ていた位置を失わない）
+    static func merged(first: [Photo], firstNext: Int?, previous: [Photo], previousFirstCount: Int, previousNext: Int?)
+        -> (photos: [Photo], next: Int?) {
+        let rest = previous.dropFirst(previousFirstCount)
+        guard !rest.isEmpty else { return (first, firstNext) }
+        let seen = Set(first.map(\.id))
+        return (first + rest.filter { !seen.contains($0.id) }, previousNext)
     }
 }
 
-/// 写真の側の中身（会話の画面が持つ。札を替えても、読めた写真と足している途中の写真を失わない）
+/// 写真の側の中身（会話の画面が持つ。札を替えても、読めた写真と見ていた位置を失わない）
 @MainActor
 final class GroupAlbumModel: ObservableObject {
 
     enum Phase: Equatable { case idle, loading, loaded, failed }
 
     @Published private(set) var phase: Phase = .idle
-    @Published private(set) var page: GroupAlbumPage?
+    /// 結んだアルバム（読めていなければ nil）
+    @Published private(set) var albumId: String?
+    /// 読んだ写真（新しい順・頁をつないだもの）
+    @Published private(set) var photos: [Photo] = []
+    /// 続きの頁の位置（無ければ全部読んだ）
+    @Published private(set) var next: Int?
+    @Published private(set) var loadingMore = false
     /// 足したあとの一言（会話の画面が上に出す）
     @Published private(set) var notice: GroupConversationNotice?
-    /// 札の右の数（見えている写真の数・読めていなければ nil）。会話の画面は打つたびに描き直すので、
+    /// 見ていた写真（格子の `scrollPosition(id:)`）。札を替えて戻っても、この写真の所から見せる
+    @Published var scrolledId: String?
+    /// 札の右の数（見えている写真の数・全部を読めていなければ nil）。会話の画面は打つたびに描き直すので、
     /// そこで写真の並びを数え直さない（CLAUDE.md「描くたびに重い計算をしない」）。写真の側が見えている数を置く
     @Published private(set) var shownCount: Int?
 
-    /// 今足して、まだ会話に知らせていない写真
-    private var added: [String] = []
-    private var announceTask: Task<Void, Never>?
+    /// 最初の頁の枚数（読み直したときに続きの頁をつなぐため）
+    private var firstCount = 0
 
-    /// 開いた（札を押した・もう一度）。まだ結んでいなければ、ここで作って結ぶ（**前からあるグループも初めての1回で**）
+    /// 開いた（札を押した・開き直した・引っぱった・もう一度）。まだ結んでいなければ、ここで作って結ぶ
+    /// （**前からあるグループも初めての1回で**）。読めていれば中身を出したまま静かに読み直す
     func load(_ groupId: String, environment: AppEnvironment) async {
-        if page == nil { phase = .loading }
+        if albumId == nil && photos.isEmpty { phase = .loading }
         do {
-            var next = try await environment.groups.album(groupId)
-            if next.album == nil { next = try await environment.groups.openAlbum(groupId) }
+            var first = try await environment.groups.album(groupId)
+            if first.album == nil { first = try await environment.groups.openAlbum(groupId) }
             guard !Task.isCancelled else { return }
-            show(next)
+            show(first)
         } catch {
             guard !Task.isCancelled else { return }
             // 一度読めていれば中身を残す（圏外の間は「前に見た写真」を出す）
-            phase = page == nil ? .failed : .loaded
+            phase = albumId == nil ? .failed : .loaded
         }
     }
 
-    /// 投稿の画面で1枚保存できた。続けて保存される分を待って、1回だけ会話に知らせる
-    func noteAdded(_ photo: Photo, groupId: String, environment: AppEnvironment) {
-        added = GroupAlbumRules.pending(added, adding: photo.id)
-        announceTask?.cancel()
-        announceTask = Task { [weak self] in
-            try? await Task.sleep(for: GroupAlbumRules.announceDelay)
-            guard !Task.isCancelled else { return }
-            await self?.announce(groupId, environment: environment)
-        }
+    /// 下の端まで来た: 続きの頁を読む
+    func loadMore(_ groupId: String, environment: AppEnvironment) async {
+        guard let cursor = next, !loadingMore, phase == .loaded else { return }
+        loadingMore = true
+        defer { loadingMore = false }
+        guard let more = try? await environment.groups.album(groupId, cursor: cursor), more.album != nil else { return }
+        let seen = Set(photos.map(\.id))
+        photos += more.photos.filter { !seen.contains($0.id) }
+        next = more.next
     }
 
-    private func announce(_ groupId: String, environment: AppEnvironment) async {
-        let ids = added
+    /// 投稿の画面が全部を送り終えた: 上がった写真を1回だけ会話に知らせ、格子を読み直す
+    func announce(_ saved: [Photo], groupId: String, environment: AppEnvironment) async {
+        let ids = GroupAlbumRules.announced(saved)
         guard !ids.isEmpty else { return }
-        added = []
         do {
-            let next = try await environment.groups.openAlbum(groupId, addedPhotoIds: ids)
-            show(next)
-            notice = GroupConversationNotice(text: GroupAlbumRules.addedNotice(count: ids.count, announced: next.announced))
+            let first = try await environment.groups.openAlbum(groupId, addedPhotoIds: ids)
+            show(first)
+            if let text = GroupAlbumRules.addedNotice(announcedCount: first.announcedCount) {
+                notice = GroupConversationNotice(text: text)
+            }
         } catch {
-            // 写真はもう足せている。一言だけ出して、格子は読み直す
-            notice = GroupConversationNotice(text: GroupAlbumRules.addedNotice(count: ids.count, announced: false))
+            // 写真はもう足せている。格子だけ読み直す
             await load(groupId, environment: environment)
         }
     }
 
-    private func show(_ next: GroupAlbumPage) {
-        page = next
+    private func show(_ first: GroupAlbumPage) {
+        let joined = GroupAlbumRules.merged(first: first.photos, firstNext: first.next, previous: photos,
+                                            previousFirstCount: firstCount, previousNext: next)
+        albumId = first.album?.id
+        photos = joined.photos
+        next = joined.next
+        firstCount = first.photos.count
         phase = .loaded
-        shownCount = next.album == nil ? nil : next.photos.count
+        shownCount = albumId == nil || next != nil ? nil : photos.count
     }
 
-    /// 写真の側が、この端末で落とした分（通報した写真・ブロックした人）を引いた数を置く
+    /// 写真の側が、この端末で落とした分（通報した写真・ブロックした人）を引いた数を置く。頁が残っていれば出さない
     func noteShown(_ count: Int) {
-        guard page?.album != nil, shownCount != count else { return }
-        shownCount = count
+        let value: Int? = albumId == nil || next != nil ? nil : count
+        if shownCount != value { shownCount = value }
     }
 
     func clearNotice(_ shown: GroupConversationNotice) {
@@ -131,7 +151,7 @@ struct GroupConversationNotice: Equatable {
     let text: String
 }
 
-/// 写真の側（共同アルバムの格子と「写真を足す」）
+/// 写真の側（共同アルバムの格子と、下の「写真を足す」）
 struct GroupAlbumTab: View {
 
     let groupId: String
@@ -146,34 +166,38 @@ struct GroupAlbumTab: View {
 
     var body: some View {
         // 通報した写真・ブロックした人の写真は落とす（サーバーもブロックの間柄は外すが、この端末で今した分も）。描くたびに1回だけ
-        let photos = hidden.visible(model.page?.photos ?? [])
+        let photos = hidden.visible(model.photos)
         VStack(spacing: 0) {
             if connectivity.isOffline {
-                DMOfflineStrip(text: model.page == nil
+                DMOfflineStrip(text: model.albumId == nil
                                ? L("圏外です。つながると写真を読み込みます", "You're offline. Photos will load once you reconnect.")
                                : L("前に見た写真だけを出しています", "Showing the photos you saw before"))
                     .padding(.top, JPSpace.xs)
             }
             content(photos)
         }
+        // 主な操作は画面の下半分に（空のときも同じ帯・CLAUDE.md「直感的で簡単に」）
         .safeAreaInset(edge: .bottom) {
-            if model.page?.album != nil && model.phase == .loaded && !photos.isEmpty {
-                addButton(L("写真を足す", "Add photos")).jpBottomBar()
+            if model.albumId != nil && model.phase == .loaded {
+                addButton(photos.isEmpty ? L("最初の写真を足す", "Add the first photo") : L("写真を足す", "Add photos"))
+                    .jpBottomBar()
             }
         }
-        .task(id: groupId) { if model.phase == .idle { await model.load(groupId, environment: environment) } }
+        // 札を開くたびに読み直す（読めていれば中身を出したまま静かに）
+        .task(id: groupId) { await model.load(groupId, environment: environment) }
         .onChange(of: photos.count, initial: true) { _, count in model.noteShown(count) }
         .onChange(of: connectivity.isOffline) { _, offline in
             if !offline, model.phase == .failed { Task { await model.load(groupId, environment: environment) } }
         }
         .sheet(isPresented: $adding) {
             NavigationStack {
-                UploadView(initialAlbum: model.page?.album.map { Album(id: $0.id, title: title, createdAt: nil, memberCount: nil,
-                                                                       inviteToken: nil, inviteExpiresAt: nil) },
-                           onSaved: { [model, environment, groupId] photo in
-                               // マイページ・ホームにも先に並べる（ほかの投稿の入口と同じ）
-                               TabRouter.shared.notePosted(photo)
-                               model.noteAdded(photo, groupId: groupId, environment: environment)
+                UploadView(initialAlbum: model.albumId.map { Album(id: $0, title: title, createdAt: nil, memberCount: nil,
+                                                                   inviteToken: nil, inviteExpiresAt: nil) },
+                           // マイページ・ホームにも先に並べる（ほかの投稿の入口と同じ）
+                           onSaved: { TabRouter.shared.notePosted($0) },
+                           // 全部を送り終えたときに1回だけ、会話に知らせる
+                           onSubmitFinished: { [model, environment, groupId] saved in
+                               Task { await model.announce(saved, groupId: groupId, environment: environment) }
                            })
             }
         }
@@ -201,15 +225,12 @@ struct GroupAlbumTab: View {
         case .loaded:
             if photos.isEmpty {
                 ScrollView {
-                    VStack(spacing: JPSpace.m) {
-                        EmptyState(title: L("まだ写真がありません", "No photos yet"),
-                                   message: L("旅の写真を足すと、仲間みんなで見られます",
-                                              "Add your trip photos and everyone in the group can see them."))
-                        addButton(L("最初の写真を足す", "Add the first photo"))
-                            .padding(.horizontal, JPSpace.xl)
-                    }
-                    .padding(.top, JPSpace.emptyTop)
+                    EmptyState(title: L("まだ写真がありません", "No photos yet"),
+                               message: L("旅の写真を足すと、仲間みんなで見られます",
+                                          "Add your trip photos and everyone in the group can see them."))
+                        .padding(.top, JPSpace.emptyTop)
                 }
+                .refreshable { await model.load(groupId, environment: environment) }
                 .frame(maxHeight: .infinity)
                 .accessibilityIdentifier("group.photos.empty")
             } else {
@@ -218,7 +239,8 @@ struct GroupAlbumTab: View {
         }
     }
 
-    /// 3 列・縦長 4:5・すき間 4・角なし（板の写真の格子）。押すと写真の詳細（保存の道は今の写真の詳細の決まりのまま）
+    /// 3 列・縦長 4:5・すき間 4・角なし（板の写真の格子）。押すと写真の詳細（保存の道は今の写真の詳細の決まりのまま）。
+    /// 見ていた写真は `GroupAlbumModel.scrolledId` に覚え、札を替えて戻ってもそこから見せる（見えない格子を組んだまま置かない）
     private func grid(_ photos: [Photo]) -> some View {
         ScrollView {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: WebTheme.gridSpacing), count: 3),
@@ -233,10 +255,20 @@ struct GroupAlbumTab: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(PhotoSpoken.label(photo))
+                    .id(photo.id)
+                    .onAppear {
+                        if photo.id == photos.last?.id { Task { await model.loadMore(groupId, environment: environment) } }
+                    }
                 }
             }
+            .scrollTargetLayout()
             .photoZoomScope(photos)
+            if model.loadingMore {
+                ProgressView().padding(.vertical, JPSpace.m)
+            }
         }
+        .scrollPosition(id: $model.scrolledId, anchor: .top)
+        .refreshable { await model.load(groupId, environment: environment) }
         .frame(maxHeight: .infinity)
         .accessibilityIdentifier("group.photos.grid")
     }
@@ -247,7 +279,7 @@ struct GroupAlbumTab: View {
             Label(text, systemImage: "photo.on.rectangle").jpPillButton(.accent)
         }
         .buttonStyle(.plain)
-        .disabled(model.page?.album == nil)
+        .disabled(model.albumId == nil)
         .accessibilityIdentifier("group.photos.add")
     }
 }

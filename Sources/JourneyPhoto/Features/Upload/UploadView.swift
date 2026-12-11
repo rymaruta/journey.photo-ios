@@ -120,7 +120,8 @@ struct UploadView: View {
          openDraft: String? = nil,
          resuming: UploadViewModel? = nil,
          initialAlbum: Album? = nil,
-         onSaved: ((Photo) -> Void)? = nil) {
+         onSaved: ((Photo) -> Void)? = nil,
+         onSubmitFinished: (([Photo]) -> Void)? = nil) {
         self.resumeJournal = resumeJournal
         // 送れなかった投稿を開き直した（ホームの輪の「投稿の画面で直す」・案 B2）: 開いたときの問いは出さない
         // （自分の送信の控えを「送れなかった投稿があります」と尋ねて、同じ写真を二重に並べない）
@@ -152,6 +153,7 @@ struct UploadView: View {
             model.onSaved = onSaved
             // グループの「写真を足す」から来た: 行き先のアルバムを決めて開く（2026-12-11・札 #875 の 6）
             if let initialAlbum { model.preset(album: initialAlbum) }
+            model.onSubmitFinished = onSubmitFinished
             return model
         }())
     }

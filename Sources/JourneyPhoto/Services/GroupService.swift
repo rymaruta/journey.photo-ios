@@ -125,48 +125,57 @@ struct GroupService {
 }
 
 extension GroupService {
-    /// グループの写真（2026-12-11・札 #875 の 6）。まだ作っていなければ `album` が nil（読む口では作らない）
-    func album(_ groupId: String) async throws -> GroupAlbumPage {
-        try await refusing { try await api.authorized(.get, "/groups/\(encoded(groupId))/album", as: GroupAlbumPage.self) }
+    /// グループの写真の1頁（2026-12-11・札 #875 の 6）。`cursor` は前の答えの `next`。まだ作っていなければ `album` が nil
+    /// （読む口では作らない）
+    func album(_ groupId: String, cursor: Int? = nil) async throws -> GroupAlbumPage {
+        try await refusing {
+            try await api.authorized(.get, "/groups/\(encoded(groupId))/album",
+                                     query: cursor.map { ["cursor": String($0)] } ?? [:], as: GroupAlbumPage.self)
+        }
     }
 
-    /// グループの写真を開く（無ければサーバーが作って結ぶ）。`addedPhotoIds` は今足した写真——会話に
-    /// 「写真を N 枚足しました」を出す（サーバーが本人の写真だけを数える）
+    /// 本文: 今の投稿で足した自分の写真の id（サーバーがアルバムに入った本人の写真だけを数え、二度は知らせない）
+    private struct AlbumAddedBody: Encodable { let photoIds: [String]? }
+
+    /// グループの写真を開く（無ければサーバーが作って結ぶ）。答えは最初の1頁。`addedPhotoIds` は投稿の画面が全部を
+    /// 送り終えたときの、今足した写真——会話に「写真を N 枚足しました」を出す（数は `announcedCount`）
     func openAlbum(_ groupId: String, addedPhotoIds: [String] = []) async throws -> GroupAlbumPage {
-        struct Body: Encodable { let photoIds: [String]? }
-        return try await refusing {
+        try await refusing {
             try await api.authorized(.post, "/groups/\(encoded(groupId))/album",
-                                     body: Body(photoIds: addedPhotoIds.isEmpty ? nil : addedPhotoIds),
+                                     body: AlbumAddedBody(photoIds: addedPhotoIds.isEmpty ? nil : addedPhotoIds),
                                      as: GroupAlbumPage.self)
         }
     }
 }
 
-/// `GET`・`POST /groups/{id}/album`。写真は見る人に今見せてよいものだけ（サーバーが決める）
+/// `GET`・`POST /groups/{id}/album` の1頁。写真は見る人に今見せてよいものだけ（サーバーが決める）
 struct GroupAlbumPage: Decodable, Equatable {
     struct Info: Decodable, Equatable {
         let id: String
-        let photoCount: Int
     }
     let album: Info?
     let photos: [Photo]
-    /// 会話に「足しました」を出せたか（`POST` で `photoIds` を送ったときだけ）
-    let announced: Bool
+    /// 続きの頁の位置（無ければ最後の頁）
+    let next: Int?
+    /// 会話に「足しました」と知らせた枚数（サーバーが数えた数・`POST` で `photoIds` を送ったときだけ。0 なら知らせていない）
+    let announcedCount: Int
 
-    init(album: Info?, photos: [Photo], announced: Bool = false) {
+    init(album: Info?, photos: [Photo], next: Int? = nil, announcedCount: Int = 0) {
         self.album = album
         self.photos = photos
-        self.announced = announced
+        self.next = next
+        self.announcedCount = announcedCount
     }
 
-    private enum CodingKeys: String, CodingKey { case album, photos, announced }
+    private enum CodingKeys: String, CodingKey { case album, photos, next, announcedCount }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         album = try? c.decodeIfPresent(Info.self, forKey: .album)
         // 1枚の型違いで全部を落とさない（`LenientPhotoList`）
         photos = (try? c.decodeIfPresent(LenientPhotoList.self, forKey: .photos))?.photos ?? []
-        announced = (try? c.decodeIfPresent(Bool.self, forKey: .announced)) == true
+        next = try? c.decodeIfPresent(Int.self, forKey: .next)
+        announcedCount = max(0, (try? c.decodeIfPresent(Int.self, forKey: .announcedCount)) ?? 0)
     }
 }
 
