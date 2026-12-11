@@ -1,0 +1,116 @@
+import SwiftUI
+
+/// 観光スポットの頁の「撮影に向く時間帯」の札（案6・板 15g）。中身は `SpotShotHours`。
+///
+/// - 黒地の札の上なので、眉と夕焼けの時刻と山の時は真鍮。ほかの時刻は白の等幅数字
+/// - 棒は時刻の分かる写真が10枚以上あるときだけ。山の2本だけ真鍮、ほかは白 28%
+/// - 大きな文字の設定では、3つの時刻を縦に積む（横に並べると切れる）
+/// - 光の時刻の節（日付を送れる詳しい表）はこの下にそのまま残す
+struct SpotGoldenCard: View {
+    let light: SpotShotHours.Light?
+    let hours: SpotShotHours.Hours?
+
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// 棒の高さ（板の 64pt）
+    static let chartHeight: CGFloat = 64
+
+    var body: some View {
+        if light != nil || hours != nil {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(eyebrow: L("撮影に向く時間帯", "Best light"))
+                    .jpEyebrow()
+                    .foregroundStyle(WebTheme.accent)
+                    .accessibilityAddTraits(.isHeader)
+                if let light { lightRow(light) }
+                if let hours { hoursChart(hours) }
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .jpCardFace()
+            .padding(.horizontal, JPSpace.m)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("spot.official.golden")
+        }
+    }
+
+    // MARK: - 今日の光
+
+    @ViewBuilder
+    private func lightRow(_ light: SpotShotHours.Light) -> some View {
+        if typeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 8) { lightCells(light) }
+        } else {
+            HStack(alignment: .top, spacing: 8) { lightCells(light) }
+        }
+    }
+
+    @ViewBuilder
+    private func lightCells(_ light: SpotShotHours.Light) -> some View {
+        lightCell(L("日の出", "Sunrise"), light.sunrise, glow: false)
+        lightCell(L("夕焼け", "Sunset glow"), light.glow, glow: true)
+        lightCell(L("日の入り", "Sunset"), light.sunset, glow: false)
+    }
+
+    private func lightCell(_ label: String, _ value: String, glow: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label)
+                .font(JPFont.caption)
+                .foregroundStyle(WebTheme.text3)
+            Text(value)
+                .font(JPFont.mono(17, medium: true, relativeTo: .body))
+                .foregroundStyle(glow ? WebTheme.accent : WebTheme.foreground)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+
+    // MARK: - 多く撮られた時間
+
+    private func hoursChart(_ hours: SpotShotHours.Hours) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .bottom, spacing: 3) {
+                ForEach(Array(hours.counts.enumerated()), id: \.offset) { index, count in
+                    let peak = hours.peaks.contains(hours.firstHour + index)
+                    UnevenRoundedRectangle(topLeadingRadius: 2, topTrailingRadius: 2)
+                        .fill(peak ? WebTheme.accent : Color.white.opacity(0.28))
+                        .frame(maxWidth: .infinity)
+                        .frame(height: max(2, Self.chartHeight * SpotShotHours.barHeight(count, in: hours)))
+                }
+            }
+            .frame(height: Self.chartHeight, alignment: .bottom)
+            .overlay(alignment: .bottom) {
+                Rectangle().fill(Color.white.opacity(0.12)).frame(height: 1)
+            }
+            .accessibilityHidden(true)
+            HStack {
+                ForEach(Array(SpotShotHours.axisLabels(hours).enumerated()), id: \.offset) { index, label in
+                    if index > 0 { Spacer(minLength: 4) }
+                    Text(label)
+                }
+            }
+            .font(JPFont.mono(12, relativeTo: .caption))
+            .foregroundStyle(WebTheme.text3)
+            .accessibilityHidden(true)
+            summary(hours)
+                .padding(.top, 2)
+                .accessibilityLabel(SpotShotHours.spoken(hours))
+        }
+    }
+
+    /// 「多く撮られたのは 7時台 と 16時台（128枚から）」。山の時だけ真鍮の太字
+    private func summary(_ hours: SpotShotHours.Hours) -> some View {
+        var text = Text(L("多く撮られたのは ", "Most taken around "))
+        for (index, hour) in hours.peaks.enumerated() {
+            if index > 0 { text = text + Text(L(" と ", " and ")) }
+            text = text + Text(SpotShotHours.hourLabel(hour)).bold().foregroundStyle(WebTheme.accent)
+        }
+        text = text + Text(L("（\(hours.total)枚から）", " (from \(hours.total) photos)"))
+            .font(JPFont.caption).foregroundStyle(WebTheme.text3)
+        return text
+            .font(JPFont.body)
+            .foregroundStyle(WebTheme.foreground)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
