@@ -261,7 +261,6 @@ struct TrunkStickView: View {
                        count: TrunkPlacement.layout(stuck, stage: 0, overrides: overrides, side: .back).count,
                        id: "trunk.stick.face.back")
         }
-        .padding(3)
         .frame(width: 220, height: WebTheme.minTapTarget)
         .background(TrunkStyle.cell, in: Capsule())
         .overlay(Capsule().strokeBorder(WebTheme.hairline, lineWidth: 1))
@@ -276,14 +275,18 @@ struct TrunkStickView: View {
         } label: {
             HStack(spacing: 6) {
                 Text(title)
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(JPFont.bodyEmphasis)
                 Text("\(count)")
                     .font(JPFont.mono(13))
                     .opacity(0.75)
             }
+            // 大きな文字の設定でも 220 の枠に1行で収める
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
             .foregroundStyle(on ? WebTheme.accentText : WebTheme.text)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(on ? WebTheme.accent : Color.clear, in: Capsule())
+            // 塗りは枠から 3 内側（板）。押せる範囲は枠の高さいっぱい（44）
+            .background { Capsule().fill(on ? WebTheme.accent : Color.clear).padding(3) }
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
@@ -519,7 +522,7 @@ struct TrunkStickView: View {
                 Image(systemName: "arrow.left.arrow.right")
                     .font(.system(size: 15, weight: .semibold))
                 Text(toBack ? L("背面へ移す", "Move to back") : L("正面へ移す", "Move to front"))
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(JPFont.bodyEmphasis)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
             }
