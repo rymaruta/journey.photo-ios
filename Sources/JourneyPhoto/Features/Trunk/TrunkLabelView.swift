@@ -9,6 +9,8 @@ import SwiftUI
 ///
 /// **紙に刷った物として描く**（字は Dynamic Type で伸ばさない・画面の言語でも変えない）。
 /// 中身は読み上げの1行で伝える（呼ぶ側が `accessibilityLabel` を付ける）。
+///
+/// **中身が同じなら描き直さない（2026-12-11）。** 置く所は `.equatable()` を付ける（`==` は下）
 struct TrunkLabelView: View {
     let spec: TrunkLabelSpec
     let w: Double
@@ -269,5 +271,17 @@ struct TrunkTicketShape: Shape {
             .close,
         ]
         return TrunkPaint.path(SVGPath.translate(segments, dx: Double(rect.minX), dy: Double(rect.minY)))
+    }
+}
+
+/// ラベル1枚を、**親が描き直されただけでは描き直さない**（2026-12-11・トランクを軽くする）。
+///
+/// 1枚ずつ `drawingGroup` と影を持つ。自分の手で貼る画面の手持ちの格子は、指で1枚運ぶ毎コマ、全部の札を
+/// 描き直していた（`TrunkBoxView` の `==` と同じ理由）。比べるのは保存した値の全部。
+/// **値を足したら、ここにも足す**（`TrunkRedrawTests` が値の数で見張る）
+extension TrunkLabelView: Equatable {
+    nonisolated static func == (lhs: TrunkLabelView, rhs: TrunkLabelView) -> Bool {
+        lhs.spec == rhs.spec && lhs.w == rhs.w && lhs.h == rhs.h && lhs.age == rhs.age && lhs.serial == rhs.serial
+            && lhs.wrinkle == rhs.wrinkle && lhs.wrinkleSeed == rhs.wrinkleSeed
     }
 }

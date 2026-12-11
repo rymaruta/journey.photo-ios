@@ -183,6 +183,7 @@ struct TrunkLabelThumb: View {
     var body: some View {
         let size = TrunkLabelDesign.spec(for: label).shape.fitted(maxWidth: maxWidth, maxHeight: maxHeight)
         TrunkLabelView(label: label, w: size.w, h: size.h, rot: rot)
+            .equatable()
             .frame(width: maxWidth, height: maxHeight)
     }
 }
