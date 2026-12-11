@@ -10037,54 +10037,11 @@ final class ScreenshotTests: JPUITestCase {
         shoot(app, "重なり（\(tag)）")
     }
 
-    /// **札 #878 の切り分け（事実取り・落とさない）**: カバーの無いマイページで下へ送り、留まった区分の札に重なる要素を
-    /// 部品を1つずつ外して数える（そのまま・引き下げの更新なし `-JPPreviewPinNoRefresh`・上のバーを隠さない `-JPPreviewPinShowBar`）。
-    /// それぞれ、留まった「旅の記録」の札の**上半分（y 70）を実際に押して**切り替わるかも見る（利用者の指で押せるか）。
-    /// 人のページ（ホームの写真 → 作者）も同じく送って数える。結果は `COVER` と `REALTAP` の行
-    func testProbeMyPagePinCover() {
-        for (flags, name) in [([String](), "そのまま"), (["-JPPreviewPinNoRefresh", "YES"], "更新なし"),
-                              (["-JPPreviewPinShowBar", "YES"], "バーあり")] {
-            let app = launchProfileLooks(["-JPPreviewNoCover", "YES"] + flags)
-            defer { app.terminate() }
-            let tabBar = app.tabBars.firstMatch
-            guard tabBar.waitForExistence(timeout: 20), tabBar.buttons.count > 4 else { print("REALTAP \(name) タブが出ない"); continue }
-            tabBar.buttons.element(boundBy: 4).tap()
-            guard app.buttons["mypage.photo"].firstMatch.waitForExistence(timeout: 20) else { print("REALTAP \(name) 格子が出ない"); continue }
-            Thread.sleep(forTimeInterval: 3)
-            for _ in 0..<3 { app.swipeUp(); Thread.sleep(forTimeInterval: 1) }
-            let posts = app.buttons["profile.tab.posts"].firstMatch
-            print("REALTAP \(name) posts frame=\(posts.frame) hittable=\(posts.exists && posts.isHittable)")
-            recordCovering(app, "profile.tab.posts", tag: "probe \(name)")
-            let trips = app.buttons["profile.tab.trips"].firstMatch
-            guard trips.exists else { print("REALTAP \(name) 旅の記録の札が無い"); continue }
-            // 札の上半分（入れ物が重なる y 62〜102 の中）を、座標で実際に押す
-            let point = app.coordinate(withNormalizedOffset: .zero)
-                .withOffset(CGVector(dx: trips.frame.midX, dy: trips.frame.minY + 8))
-            point.tap()
-            Thread.sleep(forTimeInterval: 1.5)
-            let selected = app.buttons.matching(identifier: "profile.tab.trips")
-                .matching(NSPredicate(format: "selected == true")).firstMatch.exists
-            print("REALTAP \(name) tapY=\(trips.frame.minY + 8) tripsSelected=\(selected)")
-        }
-        // 人のページ（他人の頁が開けたときだけ数える）
-        let app = launchProfileLooks()
-        defer { app.terminate() }
-        let firstPhoto = app.buttons["feed.photo"].firstMatch
-        guard firstPhoto.waitForExistence(timeout: 20) else { return print("REALTAP 人のページ 写真が出ない") }
-        if firstPhoto.isHittable { firstPhoto.tap() } else { return print("REALTAP 人のページ 写真が押せない") }
-        let author = app.buttons["photo.author"].firstMatch
-        var pushes = 0
-        while author.waitForExistence(timeout: 5), !author.isHittable, pushes < 3 { app.swipeUp(); Thread.sleep(forTimeInterval: 1); pushes += 1 }
-        guard author.exists, author.isHittable else { return print("REALTAP 人のページ 作者が押せない") }
-        author.tap()
-        guard app.buttons["userProfile.more"].firstMatch.waitForExistence(timeout: 10) else {
-            return print("REALTAP 人のページ 他人の頁が開けない（自分の頁だった）")
-        }
-        Thread.sleep(forTimeInterval: 3)
-        for _ in 0..<3 { app.swipeUp(); Thread.sleep(forTimeInterval: 1) }
-        let posts = app.buttons["profile.tab.posts"].firstMatch
-        print("REALTAP 人のページ posts frame=\(posts.frame) hittable=\(posts.exists && posts.isHittable)")
-        recordCovering(app, "profile.tab.posts", tag: "probe 人のページ")
+    /// 要素の上端から `dy` 下の点を、座標で実際に押す（XCTest の `isHittable` ではなく、指と同じ道で押す）
+    private func tapNearTop(_ app: XCUIApplication, _ element: XCUIElement, dy: CGFloat = 8) {
+        app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: element.frame.midX, dy: element.frame.minY + dy))
+            .tap()
     }
 
     private func checkPinnedTabs(_ extra: [String], _ suffix: String) {
@@ -10117,12 +10074,17 @@ final class ScreenshotTests: JPUITestCase {
         XCTAssertFalse(edit.exists && edit.isHittable, "\(suffix): 送っても見出しが見えている（深く送れていない）")
         // 留まった札: 重ねた札が出ていて、押せて、時計の帯のすぐ下（画面の上 15% の中）に居る。送る前より上
         XCTAssertTrue(pinnedRow.exists, "\(suffix): 下へ送っても区分の札が上に留まらない")
+        // 2026-12-11（札 #878・Mac run 2387、2399、2400、2408、2419 の数）: カバーの無いとき、XCTest は留まった札を
+        // `isHittable` が偽と答える。縦の送りの中に、名前の無い入れ物（画面の上端から、留まった札の上端の 40pt 下まで）が残り、
+        // XCTest の当たりの判定がそれに当たるため。引き下げの更新を外しても、上のバーを出しても残った（バーを出すと 156 に伸びた）。
+        // **指で押すと切り替わる**（札の上半分 y 70 を座標で押して「旅の記録」に替わった・run 2419 の3通りとも）ので、
+        // 利用者が押せない不具合ではない。押せるかは `isHittable` ではなく、下で札の上半分を実際に押して替わるかで見る
         if !(posts.exists && posts.isHittable) { recordCovering(app, "profile.tab.posts", tag: "pinTabs \(suffix)") }
-        XCTAssertTrue(posts.exists && posts.isHittable, "\(suffix): 下へ送ると区分の札が押せない")
+        XCTAssertTrue(posts.exists, "\(suffix): 下へ送ると区分の札が無い")
         XCTAssertLessThan(posts.frame.minY, height * 0.15, "\(suffix): 区分の札が上に留まっていない（minY \(posts.frame.minY)）")
         XCTAssertGreaterThan(posts.frame.minY, 20, "\(suffix): 区分の札が時計の帯の裏に入った（minY \(posts.frame.minY)）")
         XCTAssertLessThan(posts.frame.minY, restY, "\(suffix): 送る前と同じ位置のまま（送れていない）")
-        guard posts.isHittable, posts.frame.minY < height * 0.15 else { return }
+        guard posts.exists, posts.frame.minY < height * 0.15 else { return }
         // 留まった札の地は黒（格子の写真が透けない）: 札の行の右端の空き（字の無い所）の色を見る
         let luma = Self.luma(app.screenshot().image, at: CGPoint(x: app.frame.width - 6, y: posts.frame.midY))
         XCTAssertNotNil(luma, "\(suffix): 画面の絵を読めない")
@@ -10130,15 +10092,14 @@ final class ScreenshotTests: JPUITestCase {
         let pinnedY = posts.frame.minY
         shoot(app, "14x-マイページ（区分の札が留まる・\(suffix)）")
 
-        // 留まった札を押すと替わる。札の行は同じ位置
-        XCTAssertTrue(trips.isHittable, "\(suffix): 留まった「旅の記録」の札が押せない")
-        trips.tap()
+        // 留まった札を押すと替わる。札の行は同じ位置。**押すのは札の上半分**（見えない入れ物が重なる所・札 #878）
+        tapNearTop(app, trips)
         Thread.sleep(forTimeInterval: 1)
-        XCTAssertTrue(trips.isSelected, "\(suffix): 留まった「旅の記録」の札を押しても替わらない")
+        XCTAssertTrue(trips.isSelected, "\(suffix): 留まった「旅の記録」の札の上半分を押しても替わらない")
         XCTAssertEqual(posts.frame.minY, pinnedY, accuracy: 2, "\(suffix): 替えたら札の行が留まった位置から動いた")
 
-        // 投稿へ戻すと頭から（格子の1枚目が札の行のすぐ下）
-        posts.tap()
+        // 投稿へ戻すと頭から（格子の1枚目が札の行のすぐ下）。こちらも札の上半分を押す
+        tapNearTop(app, posts)
         Thread.sleep(forTimeInterval: 1)
         XCTAssertTrue(posts.isSelected, "\(suffix): 留まった「投稿」の札を押しても戻らない")
         XCTAssertTrue(photo.waitForExistence(timeout: 5), "\(suffix): 投稿へ戻ったら格子が消えた")
