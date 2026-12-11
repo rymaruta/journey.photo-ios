@@ -1,0 +1,73 @@
+import Foundation
+import UserNotifications
+
+/// 投稿が裏で上がり終えたときの知らせ（案4・2026-12-11・板 P120Upload の「終わった」）。
+///
+/// - **アプリを離れている間に上がり終えたときだけ**鳴らす（画面を見ている人には要らない）
+/// - **許可を新しく求めない。** 端末の通知の許可があるときだけ（すれちがいの知らせ `PassBundleNotifier` と同じ）。
+///   許可が無ければ OS が出さないだけ
+/// - 中身は自分の投稿の撮影地と枚数だけ（ロック画面に出るため、題や説明は書かない）
+/// - 押すと、2枚以上ならマイページの「旅の記録」、1枚ならマイページの投稿を開く（`AppDelegate`）
+enum UploadDoneNotifier {
+
+    /// 知らせの種類（`AppDelegate` が押した先を分ける）
+    static let kind = "upload.done"
+    static let identifier = "upload.done"
+
+    /// 「京都の旅 42枚を載せました」。撮影地が無ければ「42枚を載せました」、1枚なら「京都の写真を載せました」
+    static func title(place rawPlace: String, count: Int) -> String {
+        let place = LocationMatch.display(rawPlace)
+        if count <= 1 {
+            return place.isEmpty ? L("写真を載せました", "Your photo is posted")
+                                 : L("\(place)の写真を載せました", "Your photo of \(place) is posted")
+        }
+        let photos = Plural.count(count, "photo")
+        return place.isEmpty ? L("\(count)枚を載せました", "Posted \(photos)")
+                             : L("\(place)の旅 \(count)枚を載せました", "Posted \(photos) from \(place)")
+    }
+
+    /// いちばん多い撮影地（同じ数なら先に出たもの）。無ければ空
+    static func mainPlace(_ places: [String]) -> String {
+        var counts: [String: Int] = [:]
+        var order: [String] = []
+        for raw in places {
+            let place = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !place.isEmpty else { continue }
+            if counts[place] == nil { order.append(place) }
+            counts[place, default: 0] += 1
+        }
+        var best = ""
+        for place in order where (counts[place] ?? 0) > (counts[best] ?? 0) { best = place }
+        return best
+    }
+
+    /// 押した先の説明
+    static func body(count: Int) -> String {
+        count >= 2 ? L("押すと旅の記録が開きます", "Tap to open your trips")
+                   : L("押すとマイページが開きます", "Tap to open your page")
+    }
+
+    /// 押したときに開くマイページの札
+    static func tab(_ userInfo: [AnyHashable: Any]) -> ProfileTab? {
+        guard userInfo["kind"] as? String == kind else { return nil }
+        return (userInfo["count"] as? Int ?? 0) >= 2 ? .trips : .posts
+    }
+
+    /// 裏で上がり終えたら鳴らす。前面に居るときは何もしない
+    static func notify(place: String, count: Int, inBackground: Bool) async {
+        guard inBackground, count > 0, !PendingNotificationRemoval.disabled else { return }
+        let settings = await UNUserNotificationCenter.current().notificationSettings()
+        guard settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else { return }
+        let content = UNMutableNotificationContent()
+        content.title = title(place: place, count: count)
+        content.body = body(count: count)
+        content.sound = .default
+        content.userInfo = ["kind": kind, "count": count]
+        do {
+            try await UNUserNotificationCenter.current()
+                .add(UNNotificationRequest(identifier: identifier, content: content, trigger: nil))
+        } catch {
+            DevLog.print("[upload] 上がった知らせを出せませんでした: \(error)")
+        }
+    }
+}
