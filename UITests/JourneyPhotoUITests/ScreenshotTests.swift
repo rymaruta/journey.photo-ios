@@ -11145,13 +11145,27 @@ final class ScreenshotTests: JPUITestCase {
             all.tap()
             Thread.sleep(forTimeInterval: 2)
             shoot(app, "20r-写真の詳細（すべて見るでコメントの欄へ）")
-            app.swipeDown()
-            app.swipeDown()
-            Thread.sleep(forTimeInterval: 1)
         }
+        // 「メッセージ」が下に貼った入力欄の帯より上に出るまで送る。`isHittable` は帯の裏でも真を返し、押すと帯に当たる
+        // （2026-12-11 Mac の回 2384: 写真の頭へ戻した位置で、作者の行が帯の裏にあり、押しても会話が開かなかった）
         let message = app.buttons["photo.message"].firstMatch
-        scrollUntilHittable(app, message, limit: 4)
-        guard message.exists, message.isHittable else {
+        let bar = app.descendants(matching: .any)["photo.commentField"].firstMatch
+        func messageAboveBar() -> Bool {
+            message.exists && message.isHittable && (!bar.exists || message.frame.maxY < bar.frame.minY - 8)
+        }
+        var messagePushes = 0
+        while !messageAboveBar(), messagePushes < 4 {
+            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
+            let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4))
+            from.press(forDuration: 0.05, thenDragTo: to)
+            Thread.sleep(forTimeInterval: 1)
+            messagePushes += 1
+        }
+        let frames = "[photoMessage] message=\(message.exists ? String(describing: message.frame) : "-")"
+            + " bar=\(bar.exists ? String(describing: bar.frame) : "-") pushes=\(messagePushes)"
+        print(frames)
+        XCTContext.runActivity(named: frames) { _ in }
+        guard messageAboveBar() else {
             shoot(app, "20s-写真から持ち主へメッセージ（作者の行に出ない）")
             return
         }
