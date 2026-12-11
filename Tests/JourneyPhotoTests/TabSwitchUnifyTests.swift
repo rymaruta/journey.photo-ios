@@ -42,7 +42,6 @@ final class TabSwitchUnifyTests: XCTestCase {
         ]
         // 札だけ（中身は横にめくらない——地図を横に動かす・フィルムの列とつまみを横に動かす）
         let barOnly: [(String, String)] = [
-            ("Features/Map/PhotoMapView.swift", "ProfileTabBar(tabs: PhotoMapViewModel.Mode.allCases, selection: $model.mode, movesContent: false)"),
             ("Features/Upload/PhotoEditView.swift", "ProfileTabBar(tabs: PhotoEditScreen.Tab.allCases, selection: $screen.tab, movesContent: false)"),
         ]
         for (path, call) in paged + barOnly {
@@ -71,7 +70,6 @@ final class TabSwitchUnifyTests: XCTestCase {
     /// 区分の目印（UI テスト・画面写真の道しるべ）は今までの名前のまま
     func testIdentifiersSurvive() {
         XCTAssertEqual(ProfileTab.posts.tabIdentifier, "profile.tab.posts")
-        XCTAssertEqual(PhotoMapViewModel.Mode.spots.tabIdentifier, "map.mode.spots")
         XCTAssertEqual(InspiredBy.Shelf.wishlist.tabIdentifier, "inspiredPicker.shelf.wishlist")
         XCTAssertEqual(PhotoEditScreen.Tab.adjust.tabTitle, L("調整", "Adjust"))
         XCTAssertEqual(FollowListView.Kind.followers.tabTitle, FollowListView.Kind.followers.title)
@@ -100,7 +98,7 @@ final class TabSwitchUnifyTests: XCTestCase {
     func testNextPageMarkerIsLazy() throws {
         let gallery = try source("Features/Gallery/GalleryView.swift")
         // #537（2026-11-15）: 後ろに、はじめての投稿の印（`firstPostIds:`）を渡す引数が続く
-        XCTAssertTrue(gallery.contains("HomeMosaic(groups: rows.rest, onReport: { reportTarget = $0 }, footer: footer(rows),"),
+        XCTAssertTrue(gallery.contains("HomeMosaic(groups: rows.rest, footer: footer(rows),"),
                       "続きの目印が写真の一覧の遅れて作る並びの中に無い")
         XCTAssertTrue(gallery.contains("rows.truncated || model.hasMorePages ? AnyView(pageFooter) : nil"),
                       "並びを切った所（読めた新着を使い切った所）に目印を置いていない")

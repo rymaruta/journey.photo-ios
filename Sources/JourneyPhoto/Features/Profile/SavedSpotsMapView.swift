@@ -7,16 +7,20 @@ import MapKit
 /// マイページの「行きたい場所」のタブの「地図で見る」から積む。並べるのは一覧と同じ行
 /// （撮影地と台帳の撮影スポット）で、分け方・枠の計算は `SavedSpotsMap`（Linux で試験）。
 ///
+///  - 地図はバーの下から、下に札（2026-12-11 判断・札 #875 の案7・owner 決定）
 ///  - 地図の枠は**保存した場所が全部入る範囲**（`SavedSpotsMap.frame`。地図のタブのように
 ///    「いちばん重い塊」には寄せない）
-///  - ピンは撮影スポットと同じ印（`SpotMapMarker`・真鍮）。**押すと選ぶ／外す**（2026-10-03・
-///    複数えらべる）。選んだピンは板 MapPlace の選択中（accent-deep の丸・白 3pt の縁・黒 1pt の輪）
-///    に白のチェック（色だけで状態を言わない——形も変える）。開くのは下の「選んだ場所」の行から
-///  - 1か所以上選ぶと「この N か所で旅行プランを作る」（写真の無い画面の主ボタン＝真鍮の塗り＋墨）。
-///    押すと既存の旅行プランを作って日程の画面へ（`SavedSpotsTrip`・板 WishlistTab と同じ流れ）
+///  - ピンは撮影スポットと同じ印（`SpotMapMarker`・真鍮）。**押すと選ぶ／外す**（複数えらべる）。同時に
+///    **その場所の札を下に出す**（写真・名前・「開く ›」）。選んだピンは accent-deep の丸・白 3pt の縁に
+///    **選んだ順の番号**（色だけで状態を言わない——形と数も変える）。決め方は `SavedSpotsTrip.tap`
+///  - 1か所以上選ぶと札の下に「この N か所で旅行プランを作る」（写真の無い画面の主ボタン＝真鍮の塗り＋墨）。
+///    押すと作る流れの日付の段へ（`TripCreateView`・板 WishlistTab と同じ流れ）
 ///  - 旅行プランに入っている場所はピンの右上に小さな印（プランの一覧と突き合わせるだけ）
-///  - 座標の無いものは地図の下に一覧で残す（黙って消さない）
-///  - 0件のときは「撮影スポットを探す」（地図のタブ）への出口
+///  - 座標の無いものは札の下の「地図に置けない場所」から一覧で見る（黙って消さない）
+///  - 0件のときは「観光スポットを探す」（地図のタブ）への出口
+///
+/// 押す回数: 開くのは「ピン、開く」の2回、3か所でプランを作るのは「ピン3、作る」の4回（前と同じ）。
+/// 前は使い方の説明を2行置き、開くには地図の下の「選んだ場所」の行まで送っていた
 ///
 /// 🔴 **行は積んだときの写しを受け取る**（`MyPageView.wishIds` と同じ理由）。開いた
 /// スポットで♥を外した瞬間に行が消えると、開いている画面が閉じる。戻れば一覧が取り直す
@@ -38,8 +42,10 @@ struct SavedSpotsMapView: View {
     @State private var framedKeys: [String]?
     /// 押したピン・行の鍵。開く先は `navigationDestination(item:)`
     @State private var opened: String?
-    /// 選んだ場所（押した順）。近い順の案は最初に選んだ場所から始める
+    /// 選んだ場所（押した順）
     @State private var selection = SavedSpotsTrip.Selection()
+    /// 下の札に出している場所の鍵（最後に押したピン・`SavedSpotsTrip.tap`）
+    @State private var focused: String?
     /// 作っている最中（この画面だけの印）。**押した瞬間に同期で立てる**——`plans.busy` は
     /// `Task` の中で立つので、その前の二度押しで2つ作られうる
     @State private var creating = false
@@ -49,6 +55,9 @@ struct SavedSpotsMapView: View {
     @State private var createdPlanId: String?
     /// 作れなかった事情（サーバーの言い分をそのまま）
     @State private var createError: String?
+    /// 地図に置けない場所の一覧（札の下の行から開くシート）と、そこから開いた場所
+    @State private var showUnplaced = false
+    @State private var openedUnplaced: String?
 
     /// 選んだ順の場所（並べ方は作る流れが決める・`TripDraft.plan`）
     private var selectedItems: [SavedSpotsMap.Item] {
@@ -62,59 +71,83 @@ struct SavedSpotsMapView: View {
     private var membership: [String: [String]] {
         plans.status == .loaded ? SavedSpotsTrip.membership(plans.plans) : [:]
     }
+    /// 下の札に出している場所（地図に無くなった鍵は出さない）
+    private var focusedItem: SavedSpotsMap.Item? {
+        focused.flatMap { key in split.pinned.first { $0.key == key } }
+    }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                if split.isEmpty {
-                    emptyArea
-                } else {
-                    Text(SavedSpotsMap.summary(split))
-                        .font(.footnote)
-                        .foregroundStyle(WebTheme.faint)
-                        .padding(.horizontal, 16)
-                    if !split.pinned.isEmpty {
-                        map
-                        selectionArea
-                    }
-                    if !split.unplaced.isEmpty {
-                        unplacedList
-                    }
+        content
+            .webScreen()
+            .navigationTitle(L("行きたい場所", "Want to go"))
+            .navigationBarTitleDisplayMode(.inline)
+            .navigationDestination(item: $opened) { key in
+                destination(for: key)
+            }
+            .navigationDestination(item: $createdPlanId) { planId in
+                TripPlanDetailView(planId: planId, model: plans)
+            }
+            .fullScreenCover(isPresented: $showCreate, onDismiss: {
+                guard let planId = pendingPlanId else { return }
+                pendingPlanId = nil
+                selection = SavedSpotsTrip.Selection()
+                focused = nil
+                createdPlanId = planId
+            }) {
+                TripCreateView(plans: plans, initial: SavedSpotsTrip.draftPlaces(selectedItems), startAtDates: true) { planId in
+                    pendingPlanId = planId
+                    showCreate = false
                 }
             }
-            .padding(.vertical, 16)
-        }
-        .webScreen()
-        .navigationTitle(L("行きたい場所の地図", "Want-to-go map"))
-        .navigationBarTitleDisplayMode(.inline)
-        .navigationDestination(item: $opened) { key in
-            destination(for: key)
-        }
-        .navigationDestination(item: $createdPlanId) { planId in
-            TripPlanDetailView(planId: planId, model: plans)
-        }
-        .fullScreenCover(isPresented: $showCreate, onDismiss: {
-            guard let planId = pendingPlanId else { return }
-            pendingPlanId = nil
-            selection = SavedSpotsTrip.Selection()
-            createdPlanId = planId
-        }) {
-            TripCreateView(plans: plans, initial: SavedSpotsTrip.draftPlaces(selectedItems), startAtDates: true) { planId in
-                pendingPlanId = planId
-                showCreate = false
+            .sheet(isPresented: $showUnplaced) {
+                NavigationStack {
+                    ScrollView { unplacedList { openedUnplaced = $0.key }.padding(.vertical, JPSpace.m) }
+                        .webScreen()
+                        .navigationTitle(L("地図に置けない場所", "Not on the map"))
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) { SheetCloseButton() }
+                        }
+                        .navigationDestination(item: $openedUnplaced) { key in
+                            destination(for: key)
+                        }
+                }
             }
-        }
-        .safeAreaInset(edge: .bottom) {
-            if !selection.isEmpty {
-                createBar
+            .onAppear { frameIfNeeded() }
+            .onChange(of: split.pinned.map(\.key)) { _, _ in frameIfNeeded() }
+            // 日程の画面から戻るたびに取り直す（そこで外した・足した場所の印を合わせる）
+            .task(id: createdPlanId == nil) {
+                guard createdPlanId == nil else { return }
+                await plans.load(environment: environment)
             }
-        }
-        .onAppear { frameIfNeeded() }
-        .onChange(of: split.pinned.map(\.key)) { _, _ in frameIfNeeded() }
-        // 日程の画面から戻るたびに取り直す（そこで外した・足した場所の印を合わせる）
-        .task(id: createdPlanId == nil) {
-            guard createdPlanId == nil else { return }
-            await plans.load(environment: environment)
+    }
+
+    /// 地図に置ける場所があれば、地図を画面いっぱいに敷いて下に札。無ければ今までどおり一覧（と空の出口）
+    @ViewBuilder
+    private var content: some View {
+        if split.pinned.isEmpty {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    if split.isEmpty {
+                        emptyArea
+                    } else {
+                        Text(SavedSpotsMap.summary(split))
+                            .font(.footnote)
+                            .foregroundStyle(WebTheme.faint)
+                            .padding(.horizontal, 16)
+                        unplacedList { open($0) }
+                    }
+                }
+                .padding(.vertical, 16)
+            }
+        } else {
+            // 地図はバーの下から札の上まで。2026-12-11 判断: 模型はバーの裏まで地図を敷くが、そうすると全部が入る枠
+            // （`frameIfNeeded`）の上の端のピンがバーの裏に隠れた（Mac run 2364 の 63・五稜郭）。札の分だけ地図を上げ、
+            // Apple の地図のロゴと「リーガル」を札で隠さない
+            map
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    bottomCard
+                }
         }
     }
 
@@ -129,23 +162,20 @@ struct SavedSpotsMapView: View {
                 }
             }
         }
-        .frame(height: 420)
-        .clipShape(RoundedRectangle(cornerRadius: 16))
-        .padding(.horizontal, 16)
         // 地図そのものにラベルを付けない（1つの要素にまとまってピンに入れなくなりうる・`TripDayMapView` と同じ）
     }
 
-    /// ピン。**選べる場所は押すと選ぶ／外す**。選べない場所（プランに入れる鍵の無い撮影地）は今までどおり開く
+    /// ピン。**選べる場所は押すと選ぶ／外す**（札も出す）。選べない場所（プランに入れる鍵の無い撮影地）は札だけ
     private func pin(_ item: SavedSpotsMap.Item) -> some View {
         let selectable = SavedSpotsTrip.canSelect(item)
-        let selected = selection.contains(item.key)
+        let number = selection.number(of: item.key)
         let inPlans = SavedSpotsTrip.plans(containing: item, in: membership)
         return Button {
-            if selectable { toggle(item) } else { open(item) }
+            tap(item)
         } label: {
             // 印は 32〜44pt、押せる範囲は 44pt（中心は変わらない）
             SavedSpotPin(photoURL: item.imageURL, fallbackURL: item.imageFallbackURL,
-                         selected: selected, inPlan: !inPlans.isEmpty)
+                         number: number, inPlan: !inPlans.isEmpty)
                 .frame(width: WebTheme.minTapTarget, height: WebTheme.minTapTarget)
                 .contentShape(Rectangle())
         }
@@ -163,12 +193,13 @@ struct SavedSpotsMapView: View {
         .accessibilityAction(named: L("開く", "Open")) { open(item) }
         .accessibilityLabel(pinLabel(item, inPlans: inPlans))
         // 選択の状態は値と特性の両方で伝える（VoiceOver は「選択中」と読む）
-        .accessibilityValue(selectable ? (selected ? L("選択中", "Selected") : L("未選択", "Not selected")) : "")
-        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityValue(selectable ? (number.map { L("\($0)番目に選択中", "Selected, stop \($0)") }
+                                           ?? L("未選択", "Not selected")) : "")
+        .accessibilityAddTraits(number != nil ? .isSelected : [])
         .accessibilityHint(selectable
-            ? (selected ? L("押すと選択を外します", "Double-tap to deselect")
-                        : L("押すと旅行プランに入れる場所として選びます", "Double-tap to select for a trip"))
-            : SavedSpotsMap.openHint(item))
+            ? (number != nil ? L("押すと選択を外します", "Double-tap to deselect")
+                             : L("押すと旅行プランに入れる場所として選びます", "Double-tap to select for a trip"))
+            : L("押すと下に場所の札を出します", "Double-tap to show this place below"))
         .accessibilityIdentifier("savedMap.pin")
     }
 
@@ -178,16 +209,20 @@ struct SavedSpotsMapView: View {
         return parts.joined(separator: "\u{2002}")
     }
 
-    private func toggle(_ item: SavedSpotsMap.Item) {
-        let wasSelected = selection.contains(item.key)
+    /// ピンを押した（`SavedSpotsTrip.tap`）。上限なら知らせだけ
+    private func tap(_ item: SavedSpotsMap.Item) {
         guard !isBusy else { return }
-        guard selection.toggle(item.key) else {
-            // 写真から選ぶ板（`TripPickerView.choose`）と同じ知らせ方。一覧の下の文字では
-            // 地図を見ている人に見えない
+        let wasSelected = selection.contains(item.key)
+        let result = SavedSpotsTrip.tap(item, selection: selection, focused: focused)
+        focused = result.focused
+        guard !result.hitLimit else {
+            // 上限: 選ばずに札だけ出し、写真から選ぶ板（`TripPickerView.choose`）と同じ知らせを出す
             toasts.show(limitText, kind: .failure)
             return
         }
+        selection = result.selection
         createError = nil
+        guard SavedSpotsTrip.canSelect(item) else { return }
         announce(wasSelected ? removedText(item) : L("\(item.name) を選びました。選んだ場所\(selection.count)か所",
                                                      "Selected \(item.name). \(selection.count) selected"))
     }
@@ -232,108 +267,32 @@ struct SavedSpotsMapView: View {
         ))
     }
 
-    // MARK: - 選んだ場所（近い順の案）
+    // MARK: - 下の札（案7）
 
-    /// 地図の下。選ぶ前は使い方の一行、選んだら**近い順の案**で並べる（番号は回る順・等幅の数字）。
-    /// 行を押すとその場所を開く。× は選択から外すだけ（「行きたい」には残る）
-    private var selectionArea: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if selection.isEmpty {
-                Text(L("ピンを押して場所を選ぶと、旅行プランを作れます。複数えらべます。押し直すと外れます。開くには、選んだあと下の行を押します。",
-                       "Tap pins to choose places for a trip. You can pick several; tap again to remove. To open a place, select it and tap its row below."))
-                    .font(.caption)
-                    .foregroundStyle(WebTheme.muted2)
-                    .fixedSize(horizontal: false, vertical: true)
+    /// 地図の下の札（案7の模型: シートの地 surface-2・上の角 24・左右 16）。
+    /// 押す前は一行の案内、押したらその場所（写真 56・名前は明朝 17 で2行まで・「開く ›」）。
+    /// 選んでいれば下に主ボタン。座標の無い場所があれば一番下に一覧への行
+    private var bottomCard: some View {
+        VStack(alignment: .leading, spacing: JPSpace.s) {
+            if let item = focusedItem {
+                focusedRow(item)
+                if selection.count >= 2 {
+                    orderRow
+                }
             } else {
-                Text(L("選んだ場所", "Selected"))
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(WebTheme.foreground)
-                    .accessibilityAddTraits(.isHeader)
-                // **何をするかを正直に書く**（並べ方は作る流れの下書きで見せる・2026-11-10 札 #521）
-                Text(L("選んだ順です。次の画面で日付を入れると、地域と近さ、時間帯の案内で日ごとに並べた下書きができます。",
-                       "In the order you picked. Set dates next to get a draft grouped by area, distance and time of day."))
-                    .font(.caption)
-                    .foregroundStyle(WebTheme.muted2)
-                    .fixedSize(horizontal: false, vertical: true)
-                VStack(spacing: 0) {
-                    ForEach(Array(selectedItems.enumerated()), id: \.element.key) { offset, item in
-                        if offset > 0 {
-                            Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1)
-                        }
-                        selectedRow(offset, item)
-                    }
-                }
-                .jpCardFace(fill: WebTheme.surface)
-            }
-        }
-        .padding(.horizontal, 16)
-    }
-
-    private func selectedRow(_ offset: Int, _ item: SavedSpotsMap.Item) -> some View {
-        let inPlans = SavedSpotsTrip.plans(containing: item, in: membership)
-        let detail = SavedSpotsTrip.membershipPhrase(inPlans) ?? item.subtitle
-        return HStack(spacing: 8) {
-            Button { open(item) } label: {
-                HStack(spacing: 12) {
-                    // 回る順の番号（数は合図ではないので白・等幅の数字）
-                    Text("\(offset + 1)")
-                        .font(JPFont.mono(13, medium: true))
-                        .foregroundStyle(WebTheme.foreground)
-                        .frame(minWidth: 20)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(item.name)
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(WebTheme.foreground)
-                            .lineLimit(2)
-                        if let detail {
-                            Text(detail)
-                                .font(.caption)
-                                .foregroundStyle(WebTheme.faint)
-                                .lineLimit(1)
-                        }
-                    }
-                    Spacer(minLength: 0)
-                    Image(systemName: "chevron.right")
-                        .font(.footnote)
-                        .foregroundStyle(Color.white.opacity(0.35))
+                HStack(spacing: JPSpace.s) {
+                    Image(systemName: "calendar")
+                        .font(.system(size: 20))
+                        .foregroundStyle(WebTheme.accent)
                         .accessibilityHidden(true)
+                    Text(L("ピンを押すと、旅行プランに選べます", "Tap a pin to choose it for a trip"))
+                        .font(.subheadline)
+                        .foregroundStyle(WebTheme.text2)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                .padding(.leading, 14)
-                .frame(minHeight: 56)
-                .contentShape(Rectangle())
+                .frame(minHeight: 56, alignment: .leading)
+                .accessibilityIdentifier("savedMap.hint")
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(L("\(offset + 1)番目\u{2002}", "Stop \(offset + 1)\u{2002}") + pinLabel(item, inPlans: inPlans))
-            .accessibilityHint(SavedSpotsMap.openHint(item))
-            .accessibilityIdentifier("savedMap.selected")
-
-            Button {
-                guard !isBusy else { return }
-                selection.remove(item.key)
-                announce(removedText(item))
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.subheadline)
-                    .foregroundStyle(WebTheme.muted2)
-                    .webTappable()
-            }
-            .buttonStyle(.plain)
-            .disabled(isBusy)
-            .accessibilityLabel(L("「\(item.name)」を選択から外す", "Deselect \(item.name)"))
-        }
-        .padding(.trailing, 4)
-    }
-
-    // MARK: - 旅行プランを作る
-
-    /// 作っている最中か（この画面の印か、プランの書き込み中）。ピン・× ・主ボタンを止める
-    private var isBusy: Bool { creating || plans.busy != nil }
-    private var canCreate: Bool { !selection.isEmpty && !isBusy }
-
-    /// **写真の無い画面の主ボタン1つ＝真鍮の塗り＋墨の字**（デザインシステム・CLAUDE.md）。
-    /// 形は板 WishlistTab「この3か所で旅行プランを作る」（高さ 52・角は丸）
-    private var createBar: some View {
-        VStack(spacing: 6) {
             if let createError {
                 Text(createError)
                     .font(.footnote)
@@ -341,30 +300,168 @@ struct SavedSpotsMapView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityIdentifier("savedMap.createError")
             }
-            Button { create() } label: {
-                HStack(spacing: 8) {
-                    if isBusy { ProgressView().tint(WebTheme.accentText) }
-                    Text(SavedSpotsTrip.createLabel(count: selection.count))
-                        .font(.body.weight(.semibold))
-                        .lineLimit(2)
-                        .multilineTextAlignment(.center)
-                }
-                .foregroundStyle(WebTheme.accentText)
-                .padding(.horizontal, 16)
-                .frame(maxWidth: .infinity, minHeight: 52)
-                .background(WebTheme.accentFill, in: Capsule())
-                .contentShape(Capsule())
+            if !selection.isEmpty {
+                createButton
             }
-            .buttonStyle(.plain)
-            .disabled(!canCreate)
-            .opacity(canCreate ? 1 : 0.5)
-            .accessibilityHint(L("日付を入れると、日ごとに並べた下書きができます",
-                                 "Set dates and get a day-by-day draft."))
-            .accessibilityIdentifier("savedMap.createTrip")
+            if !split.unplaced.isEmpty {
+                unplacedLink
+            }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .background(WebTheme.background)
+        .padding(.horizontal, JPSpace.m)
+        .padding(.top, JPSpace.m)
+        .padding(.bottom, JPSpace.s)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        // 地は下のタブの裏まで敷く（札とタブの間に地図を覗かせない）。上の縁は白 8% の線（案7の模型）
+        .background {
+            UnevenRoundedRectangle(topLeadingRadius: JPRadius.xl, topTrailingRadius: JPRadius.xl)
+                .fill(WebTheme.sheet)
+                .overlay {
+                    UnevenRoundedRectangle(topLeadingRadius: JPRadius.xl, topTrailingRadius: JPRadius.xl)
+                        .stroke(WebTheme.hairline, lineWidth: JPStroke.hairline)
+                }
+                .ignoresSafeArea(edges: .bottom)
+        }
+    }
+
+    /// 押した場所の行（写真・名前・地域・「開く ›」）。選べない場所は一行の断り
+    private func focusedRow(_ item: SavedSpotsMap.Item) -> some View {
+        let inPlans = SavedSpotsTrip.plans(containing: item, in: membership)
+        let detail = SavedSpotsTrip.membershipPhrase(inPlans) ?? item.subtitle
+        return VStack(alignment: .leading, spacing: JPSpace.xs) {
+            HStack(spacing: JPSpace.s) {
+                Group {
+                    if let url = item.imageURL {
+                        SpotThumbImage(url: url, fallbackURL: item.imageFallbackURL)
+                    } else {
+                        // 写真の無い場所はピンと同じカメラの印（空の枠にしない）
+                        Image(systemName: "camera.fill")
+                            .font(.system(size: 17))
+                            .foregroundStyle(WebTheme.text3)
+                    }
+                }
+                .frame(width: Self.cardPhotoSize, height: Self.cardPhotoSize)
+                .background(WebTheme.surface3)
+                .clipShape(RoundedRectangle(cornerRadius: JPRadius.s))
+                .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: JPSpace.xxs) {
+                    Text(item.name)
+                        .font(JPFont.rowTitle)
+                        .foregroundStyle(WebTheme.text)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let detail {
+                        Text(detail)
+                            .font(.footnote)
+                            .foregroundStyle(WebTheme.text3)
+                            .lineLimit(1)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityElement(children: .combine)
+                if item.canOpen {
+                    Button { open(item) } label: {
+                        // 線の小ボタン（板の副ボタン 44・白 14% の縁）
+                        HStack(spacing: JPSpace.xxs) {
+                            Text(L("開く", "Open"))
+                            Image(systemName: "chevron.right")
+                                .font(.caption.weight(.semibold))
+                                .accessibilityHidden(true)
+                        }
+                        .jpOutlineButton(.regular)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(L("「\(item.name)」を開く", "Open \(item.name)"))
+                    .accessibilityIdentifier("savedMap.open")
+                }
+            }
+            if !SavedSpotsTrip.canSelect(item) {
+                Text(L("旅行プランには入れられない場所です", "This place can't be added to a trip"))
+                    .font(.caption)
+                    .foregroundStyle(WebTheme.text3)
+            }
+        }
+        // 入れ物にしてから目印を付ける（付けたままだと中の「開く」の目印まで上書きされる・Mac run 2364）
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("savedMap.card")
+    }
+
+    /// 選んだ場所の並び（「1. 伏見稲荷大社、2. 建長寺」・1行）。押すと選んだ順に札を替える（2026-12-11 確かめ役の指摘:
+    /// 札は最後に押した場所だけで、何をどの順に選んだかが地図の番号を探さないと分からなかった）
+    private var orderRow: some View {
+        Button {
+            focused = SavedSpotsTrip.nextFocus(after: focused, in: selection)
+        } label: {
+            HStack(spacing: JPSpace.xxs) {
+                Text(SavedSpotsTrip.orderLine(selectedItems))
+                    .font(.footnote)
+                    .foregroundStyle(WebTheme.text2)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(WebTheme.text3)
+                    .accessibilityHidden(true)
+            }
+            .frame(minHeight: WebTheme.minTapTarget)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(L("選んだ場所の並び: ", "Selected places: ") + SavedSpotsTrip.orderLine(selectedItems))
+        .accessibilityHint(L("押すと次の場所の札を出します", "Double-tap to show the next place"))
+        .accessibilityIdentifier("savedMap.order")
+    }
+
+    /// 札の写真の大きさ（案7の模型の 56・行の写真の角は板の 10）
+    nonisolated static let cardPhotoSize: CGFloat = 56
+
+    /// 座標の無い場所の一覧へ（札の一番下・押すとシート）
+    private var unplacedLink: some View {
+        Button { showUnplaced = true } label: {
+            HStack(spacing: JPSpace.xxs) {
+                Text(L("地図に置けない場所 \(split.unplaced.count)か所",
+                       "\(split.unplaced.count) not on the map"))
+                Image(systemName: "chevron.right")
+                    .font(.caption2.weight(.semibold))
+                    .accessibilityHidden(true)
+            }
+            .font(.footnote)
+            .foregroundStyle(WebTheme.text3)
+            .frame(maxWidth: .infinity, minHeight: WebTheme.minTapTarget, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("savedMap.unplacedLink")
+    }
+
+    // MARK: - 旅行プランを作る
+
+    /// 作っている最中か（この画面の印か、プランの書き込み中）。ピン・主ボタンを止める
+    private var isBusy: Bool { creating || plans.busy != nil }
+    private var canCreate: Bool { !selection.isEmpty && !isBusy }
+
+    /// **写真の無い画面の主ボタン1つ＝真鍮の塗り＋墨の字**（デザインシステム・CLAUDE.md）。
+    /// 形は板 WishlistTab「この3か所で旅行プランを作る」（高さは板 Components の主ボタン 50・角は丸）
+    private var createButton: some View {
+        Button { create() } label: {
+            HStack(spacing: 8) {
+                if isBusy { ProgressView().tint(WebTheme.accentText) }
+                Text(SavedSpotsTrip.createLabel(count: selection.count))
+                    .font(.body.weight(.semibold))
+                    .lineLimit(2)
+                    .multilineTextAlignment(.center)
+            }
+            .foregroundStyle(WebTheme.accentText)
+            .padding(.horizontal, 16)
+            .frame(maxWidth: .infinity, minHeight: JPHeight.primaryButton)
+            .background(WebTheme.accentFill, in: Capsule())
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .disabled(!canCreate)
+        .opacity(canCreate ? 1 : 0.5)
+        .accessibilityHint(L("日付を入れると、日ごとに並べた下書きができます",
+                             "Set dates and get a day-by-day draft."))
+        .accessibilityIdentifier("savedMap.createTrip")
     }
 
     /// 作る流れの日付の段へ（題と日程は下書きで決め、保存は作る流れが1回で送る）
@@ -377,21 +474,17 @@ struct SavedSpotsMapView: View {
 
     // MARK: - 座標の無いもの
 
-    private var unplacedList: some View {
+    /// - Parameter onOpen: 行を押したとき（地図の画面と、札の下から開くシートで積む先が違う）
+    private func unplacedList(onOpen: @escaping (SavedSpotsMap.Item) -> Void) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(L("地図に置けない場所", "Not on the map"))
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(WebTheme.foreground)
-                .accessibilityAddTraits(.isHeader)
             Text(L("場所（座標）が分からないため、地図には出していません。",
                    "These don't have a known location, so they aren't on the map."))
                 .font(.caption)
                 .foregroundStyle(WebTheme.faint)
-                .padding(.top, 4)
                 .padding(.bottom, 6)
             ForEach(split.unplaced) { item in
                 if item.canOpen {
-                    Button { open(item) } label: { unplacedRow(item) }
+                    Button { onOpen(item) } label: { unplacedRow(item) }
                         .buttonStyle(.plain)
                         .accessibilityHint(SavedSpotsMap.openHint(item))
                 } else {
@@ -496,8 +589,8 @@ struct FindSpotsButton: View {
 
 /// 「行きたい場所」の地図のピン。選んでいないときは撮影スポットと同じ印（`SpotMapMarker`）。
 ///
-///     選択中  accent-deep の丸 44pt・白 3pt の縁・黒 1pt の輪・白のチェック（板 MapPlace の選択中）。
-///             **色だけで状態を言わない**（デザインシステム「選択は必ず形も変える」）——拡大＋チェック
+///     選択中  accent-deep の丸 44pt・白 3pt の縁・黒 1pt の輪・白の**選んだ順の番号**（案7・2026-12-11。前は白のチェック）。
+///             **色だけで状態を言わない**（デザインシステム「選択は必ず形も変える」）——丸の形と数字
 ///     プラン  右上に白い丸 18pt・墨のスーツケース・黒 2pt の縁。地図の上（黒地ではない）なので白。
 ///             真鍮の小さな丸は未読・件数の合図と紛れる
 ///
@@ -506,14 +599,15 @@ struct SavedSpotPin: View {
     let photoURL: URL?
     /// 読めなかったときに一度だけ切り替える先（`SpotMapMarker.fallbackURL`）
     var fallbackURL: URL? = nil
-    let selected: Bool
+    /// 選んだ順の番号（1 から）。選んでいなければ nil
+    let number: Int?
     let inPlan: Bool
 
     var body: some View {
         ZStack(alignment: .topTrailing) {
-            if selected {
-                Image(systemName: "checkmark")
-                    .font(.system(size: 17, weight: .bold))
+            if let number {
+                Text("\(number)")
+                    .font(JPFont.mono(15, medium: true))
                     .foregroundStyle(Color.white)
                     .frame(width: 44, height: 44)
                     .background(WebTheme.accentDeep, in: Circle())

@@ -241,7 +241,9 @@ final class AIQuality1123Tests: XCTestCase {
                     itemLink(item, name: name, number: number, season: season, chips: chips, time: time, thumb: thumb)
                     TripStopPhotoSlot(invites: invites, name: name) { invitePost(item) }
                     itemMenu(di, ii, item, name: name)
-                    dragHandle(di, ii, item, name: name)
+                    if TripPlanEdit.showsHandles(reordering: reordering, days: days) {
+                        dragHandle(di, ii, item, name: name)
+                    }
                 }
             }
             if !pending {

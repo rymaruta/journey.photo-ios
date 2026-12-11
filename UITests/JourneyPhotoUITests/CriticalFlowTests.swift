@@ -1340,7 +1340,7 @@ final class CriticalFlowTests: JPUITestCase {
         XCTAssertTrue(wait(like, "selected == true", timeout: 20), "ログインしても、押したいいねが済んでいない（押し直しが要る）")
     }
 
-    /// A7・A9: マップの3つ目の札は「リスト」のまま（2026-11-18 owner）。「このエリアを検索」は地図を動かした後だけ。
+    /// A7・A9: 一覧は地図の下の「リストで見る」（2026-12-11 札 #875 の案4）。「このエリアを検索」は地図を動かした後だけ。
     /// 観光スポットの札に「行きたい」があり、押すと入る。札の × は無く、地図を押すと閉じる
     func testMapSpotCardWishAndTapMapToClose() {
         if #available(iOS 16.4, *) {
@@ -1357,9 +1357,11 @@ final class CriticalFlowTests: JPUITestCase {
                 .map { alert.buttons[$0] }.first { $0.exists }
             (allow ?? alert.buttons.element(boundBy: 0)).tap()
         }
-        let listTab = app.buttons["map.mode.list"].firstMatch
-        XCTAssertTrue(listTab.waitForExistence(timeout: 20), "マップの切り替えが無い")
-        XCTAssertEqual(listTab.label, "リスト", "3つ目の札が「リスト」でない")
+        // 2026-12-11（札 #875 の案4）: 上の「地図 / スポット / リスト」の札はやめ、地図の下の「リストで見る」にまとめた
+        let listButton = app.buttons["map.listButton"].firstMatch
+        XCTAssertTrue(listButton.waitForExistence(timeout: 20), "マップの「リストで見る」が無い")
+        XCTAssertEqual(listButton.label, "リストで見る")
+        XCTAssertFalse(app.buttons["map.mode.list"].firstMatch.exists, "上の切り替えの札が残っている")
         Thread.sleep(forTimeInterval: 3)
         XCTAssertFalse(app.buttons["map.searchArea"].firstMatch.exists, "地図を動かす前から「このエリアを検索」が出ている")
 

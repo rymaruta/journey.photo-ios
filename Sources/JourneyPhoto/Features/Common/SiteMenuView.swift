@@ -165,7 +165,10 @@ struct SiteMenuView: View {
             await trunkAvailability.refresh(userId: auth.userId, service: environment.trunk)
             await trunkEntry.refresh(userId: auth.userId, available: trunkAvailability.isAvailable,
                                      service: environment.trunk)
+            // 開いたときの手持ちのラベルを見たことにする（見出しの ≡ の点を消す・`SiteMenuDot`）
+            markLabelsSeen()
         }
+        .onAppear { markLabelsSeen() }
     }
 
     /// 旅のトランク（2026-11-12 に設定の「旅の道具」から移した）。**口が読めたことのある人だけ**（`TrunkEntryRule.shows`）。
@@ -198,6 +201,14 @@ struct SiteMenuView: View {
                 }
             }
         }
+    }
+
+    /// 見出しの ≡ の点のために、いまの手持ちのラベルを見たことにする（読めていなければ何もしない）
+    private func markLabelsSeen() {
+        // いまの人の中身だけ（人が替わった直後に、前の人のラベルを見たことにしない）
+        guard let userId = auth.userId, let pocket = trunkEntry.state(for: userId)?.pocket else { return }
+        SiteMenuDotMemory().markSeen(pocket.map(\.id), for: userId)
+        TabRouter.shared.noteMenuSeen()
     }
 
     /// 規約のリンク（真鍮・黒地の上・外へ出るリンク——CLAUDE.md の owner の好み「出典と規約のリンクは真鍮」）と版

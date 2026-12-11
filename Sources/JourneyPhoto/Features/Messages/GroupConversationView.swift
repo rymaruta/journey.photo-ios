@@ -11,6 +11,8 @@ import UIKit
 /// - 空（作った直後）は重ねた顔と「けん、みおと話そう」と、はじめの一言の候補（押すと入力欄に入るだけ・AI ではない）
 /// - 外されたグループは、外されるまでの話を読めるが送れない（欄の代わりに理由と「受信箱から消す」）
 ///
+/// 上に「会話 | 写真」（2026-12-11・札 #875 の 6）。写真の側はグループの共同アルバム（`GroupAlbumTab`）。
+///
 /// 既読の人数・入力中の印は出さない（1対1と同じ）。読み直しは開いている間 15 秒ごと（`GroupRules.pollInterval`）と、
 /// この会話の知らせが前面で届いたとき
 struct GroupConversationView: View {
@@ -60,7 +62,10 @@ struct GroupConversationView: View {
     @State private var openedPhoto: Photo?
     @State private var openedPhotoIsPublic = true
     @State private var openingPhoto = false
-    @State private var shownNotice: ShownNotice?
+    @State private var shownNotice: GroupConversationNotice?
+    /// 上の「会話 | 写真」。写真の側の中身は札を替えても残す（`GroupAlbumModel`）
+    @State private var tab: GroupScreenTab = .chat
+    @StateObject private var album = GroupAlbumModel()
     /// UI テストのときだけ（`-JPPreviewGroups`）: 送った・読み直した回数といまの通の数を見えない要素に出す
     @State private var probe = (sends: 0, loads: 0, details: 0)
 
@@ -74,11 +79,6 @@ struct GroupConversationView: View {
         let userId: String
         let name: String
         var id: String { userId }
-    }
-
-    struct ShownNotice: Equatable {
-        let id = UUID()
-        let text: String
     }
 
     private var conversationKey: String { GroupText.conversationId(groupId: groupId) }
@@ -99,34 +99,24 @@ struct GroupConversationView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if connectivity.isOffline && phase != .unavailable {
-                DMOfflineStrip(text: L("圏外です。つながると送れます", "You're offline. You can send once you reconnect."))
-                    .padding(.top, JPSpace.xs)
+            // 外されたグループ・見られないグループには写真の側を出さない（読み込み中も札は出しておき、形を変えない）
+            if showsTabs {
+                ProfileTabBar(tabs: GroupScreenTab.allCases, selection: $tab,
+                              detail: { GroupAlbumRules.tabDetail($0, shownCount: album.shownCount) },
+                              movesContent: false)
             }
-            switch phase {
-            case .loading:
-                ScrollView { JPLoadingState(kind: .bubbles).padding(.horizontal, JPSpace.gutter) }
-                    .frame(maxHeight: .infinity)
-                composer.disabled(true)
-            case .failed:
-                ScrollView {
-                    // 圏外で読めなかった回は、上の圏外の帯だけ（帯を2本重ねない・1対1の会話と同じ・`DMOfflineStrip.showsFailure`）
-                    if DMOfflineStrip.showsFailure(offline: connectivity.isOffline) {
-                        ErrorBanner(title: L("会話を読み込めませんでした", "Couldn't load the conversation"),
-                                    message: DMText.loadFailedMessage) {
-                            Task { await load() }
-                        }
-                        .padding(.top, JPSpace.emptyTop)
-                    }
-                }
-                .frame(maxHeight: .infinity)
-                composer.disabled(true)
-            case .unavailable:
-                unavailableState
-            case .loaded:
-                thread
-                footer
+            if showsTabs && tab == .photos {
+                GroupAlbumTab(groupId: groupId, title: title, model: album)
+            } else {
+                conversation
             }
+        }
+        // 写真を足したあと: 一言を出し、会話の「写真を足しました」の1行を読み直す
+        .onChange(of: album.notice) { _, notice in
+            guard let notice else { return }
+            shownNotice = notice
+            album.clearNotice(notice)
+            if phase == .loaded { Task { await load(quiet: true, withDetail: false) } }
         }
         .overlay(alignment: .top) {
             if let shownNotice {
@@ -186,7 +176,7 @@ struct GroupConversationView: View {
             Text(BlockConfirmationText.message)
         }
         .task(id: groupId) {
-            if let notice { shownNotice = ShownNotice(text: notice) }
+            if let notice { shownNotice = GroupConversationNotice(text: notice) }
             await load()
         }
         .task(id: "\(groupId)#\(scenePhase == .active)") { await poll() }
@@ -211,6 +201,42 @@ struct GroupConversationView: View {
             if new == restoredDraft { return }
             restoredDraft = nil
             if fieldError != nil, !new.isEmpty, new != old { fieldError = nil }
+        }
+    }
+
+    private var showsTabs: Bool { phase != .unavailable && !removed }
+
+    /// 会話の側（2026-12-11 に「会話 | 写真」の札の下へ移した。中身は前のまま）
+    private var conversation: some View {
+        VStack(spacing: 0) {
+            if connectivity.isOffline && phase != .unavailable {
+                DMOfflineStrip(text: L("圏外です。つながると送れます", "You're offline. You can send once you reconnect."))
+                    .padding(.top, JPSpace.xs)
+            }
+            switch phase {
+            case .loading:
+                ScrollView { JPLoadingState(kind: .bubbles).padding(.horizontal, JPSpace.gutter) }
+                    .frame(maxHeight: .infinity)
+                composer.disabled(true)
+            case .failed:
+                ScrollView {
+                    // 圏外で読めなかった回は、上の圏外の帯だけ（帯を2本重ねない・1対1の会話と同じ・`DMOfflineStrip.showsFailure`）
+                    if DMOfflineStrip.showsFailure(offline: connectivity.isOffline) {
+                        ErrorBanner(title: L("会話を読み込めませんでした", "Couldn't load the conversation"),
+                                    message: DMText.loadFailedMessage) {
+                            Task { await load() }
+                        }
+                        .padding(.top, JPSpace.emptyTop)
+                    }
+                }
+                .frame(maxHeight: .infinity)
+                composer.disabled(true)
+            case .unavailable:
+                unavailableState
+            case .loaded:
+                thread
+                footer
+            }
         }
     }
 

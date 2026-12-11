@@ -342,7 +342,7 @@ final class DesignFoundationTests: XCTestCase {
                                                    "ErrorBanner(message: reloadError, look: .classic)"]),
             // 2026-11-12（第2章）: 見出し・説明・一手のボタンの空（下線の字の一手をやめた）
             ("Features/Profile/UserProfileView.swift", ["EmptyState(title: UserProfileEmpty.title, message: empty.message,"]),
-            ("Features/Map/PhotoMapView.swift", ["ErrorBanner(title: Self.loadFailedText, message: ErrorBanner.defaultMessage",
+            ("Features/Map/MapListSheet.swift", ["ErrorBanner(title: PhotoMapView.loadFailedText, message: ErrorBanner.defaultMessage",
                                                  "EmptyState(icon: \"mappin\", message: L(\"見つかりませんでした\""]),
         ]
         for (path, calls) in expected {

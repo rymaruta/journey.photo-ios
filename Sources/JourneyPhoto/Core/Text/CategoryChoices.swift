@@ -78,4 +78,12 @@ enum CategoryChoices {
             photos.contains { isChosen(current: $0.category ?? "", choice: choice) }
         }
     }
+
+    /// 打った語が種類の名前そのものなら、その選択肢（`all` の語）。日本語・英語・別の綴り（「建物」「landscape」）も
+    /// 鍵で見る。前後の空白は無視し、名前の一部（「建」）や名前を含む語（「建築物」）は種類にしない（地図の欄・札 #875 の案4）
+    static func named(_ text: String) -> String? {
+        let typed = key(text)
+        guard !typed.isEmpty else { return nil }
+        return all.first { key($0) == typed }
+    }
 }

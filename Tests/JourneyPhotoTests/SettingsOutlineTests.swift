@@ -407,11 +407,11 @@ final class SettingsOutlineTests: XCTestCase {
         let card = slice(page, from: "private var tripToolsCard: some View {", to: "nonisolated static func wishlistPool")
         XCTAssertFalse(card.contains(#""trips.camper""#), "マイページにとおまわり号の行が戻った")
         XCTAssertFalse(page.contains("Camper"), "マイページにとおまわり号の部品が残っている")
-        XCTAssertTrue(card.contains("MyPageTrunkRow(ownerName: model.profile?.name)"), "マイページの旅のトランクの行が消えた")
-        XCTAssertTrue(page.contains(id("trips.trunk")), "マイページの「trips.trunk」の行が消えた")
-        for name in ["trips.albums", "trips.plans", "trips.passBook"] {
-            XCTAssertTrue(card.contains(id(name)), "マイページの「\(name)」の行が消えた")
-        }
+        // 2026-12-11（札 #875 の3）: マイページの荷札は旅行プランと共同アルバムだけ。トランクとすれちがい帳はメニューへ移した
+        XCTAssertTrue(card.contains("ForEach(TripTool.allCases)"), "マイページの旅の道具の荷札が消えた")
+        XCTAssertEqual(TripTool.allCases.map(\.identifier), ["trips.plans", "trips.albums"])
+        XCTAssertTrue(menu.contains(id("menu.trunk")), "メニューの旅のトランクの行が消えた")
+        XCTAssertTrue(menu.contains(id("menu.pass")), "メニューのすれちがいの行が消えた")
         let profile = try AppSources.code("Sources/JourneyPhoto/Features/Profile/UserProfileView.swift")
         XCTAssertFalse(profile.contains(#""profile.camper""#), "ほかの人のページに「とおまわり号を訪ねる」が戻った")
         // キャンプ場は #339 で外した（`trips.camper` に `trips.camp` が含まれるので識別子は引用ごと見る）

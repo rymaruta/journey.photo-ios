@@ -266,7 +266,7 @@ final class DirectMessageRedesignTests: XCTestCase {
         let colors = parts.components(separatedBy: "enum " + Self.colorsEnum + " {").dropFirst().first ?? ""
         XCTAssertTrue(colors.contains("mine ? WebTheme.accentSoft : WebTheme.surface8"))
         XCTAssertTrue(colors.contains("mine ? WebTheme.accent : Color.clear"))
-        let view = try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMConversationView.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMConversationView.swift") + (try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMBubble.swift"))
         let requests = try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMRequestsView.swift")
         for (name, text) in [("会話", view), ("リクエスト", requests), ("部品", parts)] {
             XCTAssertFalse(text.contains("WebTheme.accentBackground"), "\(name): 白の塗りが残っている")
@@ -288,7 +288,9 @@ final class DirectMessageRedesignTests: XCTestCase {
     /// 字は JPFont の段か jpSystemFont（大きい文字の設定に追従）。DM の画面に固定の大きさの字を置かない（印は除く）
     func testTextFollowsDynamicType() throws {
         for file in ["Features/Messages/DMConversationView.swift", "Features/Messages/DMInboxView.swift",
-                     "Features/Messages/DMRequestsView.swift", "Features/Messages/DMParts.swift"] {
+                     "Features/Messages/DMRequestsView.swift", "Features/Messages/DMParts.swift",
+                     "Features/Messages/DMBubble.swift", "Features/Messages/DMStoryReplyCard.swift",
+                     "Features/Messages/DMAttachTray.swift"] {
             let text = try AppSources.code("Sources/JourneyPhoto/" + file)
             for line in text.components(separatedBy: "\n") where line.contains(".font(.system(size:") {
                 XCTAssertTrue(isIconLine(line, in: text), "\(file): 固定の字 \(line.trimmingCharacters(in: .whitespaces))")
@@ -325,8 +327,9 @@ final class DirectMessageRedesignTests: XCTestCase {
 
     /// 会話: 写真の札・ストーリーの写真 104×138・日付の線・リンク・写真だけの通は吹き出しを出さない
     func testConversationWiring() throws {
-        // 写真の札と写真を開く道は 1対1とグループで同じ部品（`DMPhotoCard`・`DMPhotoOpen`・2026-11-20 札 #582）
-        let view = try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMConversationView.swift") + (try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMParts.swift"))
+        // 写真の札と写真を開く道は 1対1とグループで同じ部品（`DMPhotoCard`・`DMPhotoOpen`・2026-11-20 札 #582）。
+        // 吹き出しとストーリーへの返信の札は 2026-12-11（札 #875）に `DMBubble.swift`・`DMStoryReplyCard.swift` へ分けた
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMConversationView.swift") + (try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMParts.swift")) + (try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMBubble.swift")) + (try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMStoryReplyCard.swift"))
         XCTAssertTrue(view.contains("if message.hasPhoto { photoCard(for: message) }"))
         // 1.1.83（資料⑤）: 撮影スポットの頁のリンクの通は札にし、吹き出しには残りの文だけ（`DMSpotShare.remainder`）
         XCTAssertTrue(view.contains("if let text = spotSlug == nil ? message.bubbleText"), "写真だけの通に吹き出しを出している")
@@ -334,7 +337,8 @@ final class DirectMessageRedesignTests: XCTestCase {
         XCTAssertTrue(view.contains(".frame(width: DMLook.storyThumbWidth,"))
         XCTAssertTrue(view.contains("Text(Self.linked(text))"), "本文のリンクを押せない")
         XCTAssertTrue(view.contains("piece.link = link.url"))
-        XCTAssertTrue(view.contains("PhotoDetailView(photo: openedPhoto, fromPublicFeed: openedPhotoIsPublic)"))
+        // 2026-12-11（札 #875 の 2）: 会話の相手を渡す（同じ相手の「メッセージ」で来た会話へ戻る）
+        XCTAssertTrue(view.contains("PhotoDetailView(photo: openedPhoto, fromPublicFeed: openedPhotoIsPublic, fromConversationPeer: peerId)"))
         XCTAssertTrue(view.contains(#".accessibilityIdentifier("dm.photoCard.live")"#))
         XCTAssertTrue(view.contains("DMPhotoCardState.of(message, blocked: blocked)")
                       && view.contains("DMPhotoCard(message: message, blocked: hidden.blockedUserIds"), "ブロックした持ち主の写真を出す")

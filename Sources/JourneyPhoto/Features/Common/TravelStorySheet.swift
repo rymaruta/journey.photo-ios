@@ -458,6 +458,8 @@ struct TravelStorySegment<Item: Identifiable & Hashable>: View {
     let groupLabel: String
     let idPrefix: String
     var isEnabled: (Item) -> Bool = { _ in true }
+    /// 溝の地。既定は surface-2（黒地の上）。surface-2 のシートの上では見えないので、地図の一覧のシートは白 7%（`WebTheme.surface`）を渡す
+    var groove: Color = WebTheme.sheet
     let select: (Item) -> Void
 
     var body: some View {
@@ -484,7 +486,7 @@ struct TravelStorySegment<Item: Identifiable & Hashable>: View {
             }
         }
         .padding(.horizontal, 3)
-        .background(WebTheme.sheet, in: RoundedRectangle(cornerRadius: JPRadius.field))
+        .background(groove, in: RoundedRectangle(cornerRadius: JPRadius.field))
         .accessibilityElement(children: .contain)
         .accessibilityLabel(groupLabel)
     }

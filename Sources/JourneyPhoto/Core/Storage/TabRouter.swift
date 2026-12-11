@@ -99,6 +99,10 @@ final class TabRouter: ObservableObject {
     }
     func openMenu() { menuRequests += 1 }
 
+    /// メニューが手持ちのラベルを見たことにした回数（見出しの ≡ の点を読み直す合図・`SiteMenuDot`・2026-12-11）
+    @Published private(set) var menuSeenRevision = 0
+    func noteMenuSeen() { menuSeenRevision += 1 }
+
     /// 見出しの吹き出し（メッセージの受信箱・2026-11-10 札 #505）。**シートは `RootView` が出す**
     @Published private(set) var messagesRequests = 0
     func openMessages() { messagesRequests += 1 }

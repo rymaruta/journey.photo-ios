@@ -101,17 +101,49 @@ struct AppHeaderItems: ToolbarContent {
                 // v2（Main の板の aria-label）: 未読の点は色の合図なので、読み上げでも「未読あり」と言う
                 .accessibilityLabel(AppHeaderInbox.bellLabel(unread: unread > 0))
                 .accessibilityIdentifier("header.notifications")
-                Button {
-                    TabRouter.shared.openMenu()
-                } label: {
-                    Image(systemName: "line.3.horizontal")
-                        .webToolbarIcon()
-                        .appHeaderHitArea()
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(L("メニュー", "Menu"))
-                .accessibilityIdentifier("header.menu")
+                // 2026-12-11（札 #875 の3）: 旅のトランクの件数の点は、マイページの荷札からメニューへ移した。閉じている間は ≡ に点
+                SiteMenuHeaderButton()
             }
+        }
+    }
+}
+
+/// 見出しの ≡（メニュー）。旅のトランクに貼っていないラベルがあれば真鍮の点（`SiteMenuDot`・2026-12-11 札 #875 の3）。
+/// マイページの荷札にあった件数の点を、移した先のメニューへ付けた（メニューの中は行の件数バッジ）。
+/// **数を見張るのはこの部品だけ**（見出し全体を描き直さない）。読むかは決まりのとおり（`TrunkEntryRule.needsRead`・
+/// 覚えている人は 6 時間に1回、同じ人の読み込みは相乗り）。口の有無はアプリ（`RootView`）とマイページが確かめる
+struct SiteMenuHeaderButton: View {
+    @EnvironmentObject private var auth: AuthStore
+    @EnvironmentObject private var environment: AppEnvironment
+    @ObservedObject private var trunkAvailability = TrunkAvailability.shared
+    @ObservedObject private var trunkEntry = TrunkEntryStore.shared
+    /// メニューが見たことにした合図（`TabRouter.menuSeenRevision`）。そのたびに見たラベルを読み直す
+    @ObservedObject private var router = TabRouter.shared
+    private let menuSeen = SiteMenuDotMemory()
+
+    var body: some View {
+        let _ = router.menuSeenRevision   // メニューで見たら点を読み直す
+        let dot = SiteMenuDot.shows(signedIn: auth.userId != nil, trunkAvailable: trunkAvailability.isAvailable,
+                                    pocket: auth.userId.flatMap { trunkEntry.state(for: $0) }?.pocket.map(\.id) ?? [],
+                                    seen: menuSeen.seen(for: auth.userId))
+        Button {
+            TabRouter.shared.openMenu()
+        } label: {
+            Image(systemName: "line.3.horizontal")
+                .webToolbarIcon()
+                .overlay(alignment: .topTrailing) {
+                    if dot {
+                        BrassDot()
+                            .offset(x: WebTheme.toolbarBadgeOffset.x, y: WebTheme.toolbarBadgeOffset.y)
+                    }
+                }
+                .appHeaderHitArea()
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(SiteMenuDot.label(dot: dot))
+        .accessibilityIdentifier("header.menu")
+        .task(id: "\(auth.userId ?? "-")#\(trunkAvailability.isAvailable)") {
+            await trunkEntry.refresh(userId: auth.userId, available: trunkAvailability.isAvailable, service: environment.trunk)
         }
     }
 }

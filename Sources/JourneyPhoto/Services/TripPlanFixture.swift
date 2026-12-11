@@ -22,6 +22,16 @@ enum TripPlanFixture {
     static let offlineKey = "JPTripPlanFixtureOffline"
     static let failKey = "JPTripPlanFixtureFail"
     static let soonKey = "JPTripPlanFixtureSoon"
+    static let noneKey = "JPTripPlanFixtureNone"
+
+    /// 見本のプランを1つも持たない（`-JPTripPlanFixtureNone YES`・ホームの先頭の旅行プランの札の「旅行プランを作る」を撮る・2026-12-11 札 #875）
+    static var none: Bool {
+        #if DEBUG
+        return isOn && UserDefaults.standard.bool(forKey: noneKey)
+        #else
+        return false
+        #endif
+    }
 
     /// 出発の近い見本を足す（ホームの上の札に「出発まで 2 日」を出す）
     static var soon: Bool {
@@ -67,6 +77,7 @@ enum TripPlanFixture {
     }
 
     static func initialPlans(today: Date, soon: Bool = TripPlanFixture.soon) -> [TripPlan] {
+        if none { return [] }
         let start = TripPlanText.calendar.date(byAdding: .day, value: 30, to: today) ?? today
         let end = TripPlanText.calendar.date(byAdding: .day, value: 1, to: start) ?? start
         #if DEBUG

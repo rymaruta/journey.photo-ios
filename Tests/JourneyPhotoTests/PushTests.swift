@@ -232,7 +232,7 @@ final class PushTakeoverTests: XCTestCase {
         let defaults = registeredByA("push-release-1")
         let push = center(defaults)
         await push.use(userId: nil)
-        StubProtocol.requests = []
+        StubProtocol.clearRequests()
 
         await push.use(userId: "b")
 
@@ -247,7 +247,7 @@ final class PushTakeoverTests: XCTestCase {
         let push = center(defaults)
         await push.use(userId: "a")
         await push.use(userId: nil)
-        StubProtocol.requests = []
+        StubProtocol.clearRequests()
 
         await push.use(userId: "b")
 
@@ -264,7 +264,7 @@ final class PushTakeoverTests: XCTestCase {
         XCTAssertEqual(defaults.string(forKey: ownerKey), "a", "外せなかったのに持ち主を消している")
         await push.use(userId: nil)
         StubProtocol.respond(status: 200, body: #"{"ok":true}"#)
-        StubProtocol.requests = []
+        StubProtocol.clearRequests()
 
         await push.use(userId: "b")
 
@@ -278,7 +278,7 @@ final class PushTakeoverTests: XCTestCase {
         await push.use(userId: "a")
         await push.signingOut()
         await push.use(userId: nil)
-        StubProtocol.requests = []
+        StubProtocol.clearRequests()
 
         await push.use(userId: "b")
 
@@ -296,7 +296,7 @@ final class PushTakeoverTests: XCTestCase {
         XCTAssertEqual(defaults.string(forKey: ownerKey), "b", "引き取ったことを覚えていない")
 
         StubProtocol.respond(status: 200, body: #"{"ok":true}"#)
-        StubProtocol.requests = []
+        StubProtocol.clearRequests()
         let relaunched = center(defaults)
         await relaunched.use(userId: "b")
 
@@ -314,7 +314,7 @@ final class PushTakeoverTests: XCTestCase {
         XCTAssertEqual(defaults.string(forKey: ownerKey), "a")
 
         StubProtocol.respond(status: 200, body: #"{"ok":true}"#)
-        StubProtocol.requests = []
+        StubProtocol.clearRequests()
         let relaunched = center(defaults)
         await relaunched.use(userId: "b")
 
@@ -329,14 +329,14 @@ final class PushTakeoverTests: XCTestCase {
         defaults.removeObject(forKey: "photo-gallery-push-owner-known")
         let push = center(defaults)
         await push.use(userId: nil)
-        StubProtocol.requests = []
+        StubProtocol.clearRequests()
 
         await push.use(userId: "b")
 
         XCTAssertEqual(StubProtocol.requests, ["POST /user/devices", "DELETE /user/devices"])
         XCTAssertNil(defaults.string(forKey: ownerKey))
         // 一度引き取ったら、持ち主は分かっている（次の起動で流し直さない）
-        StubProtocol.requests = []
+        StubProtocol.clearRequests()
         let relaunched = center(defaults)
         await relaunched.use(userId: "b")
         XCTAssertEqual(StubProtocol.requests, [])
@@ -349,7 +349,7 @@ final class PushTakeoverTests: XCTestCase {
         defaults.set(true, forKey: "photo-gallery-push-enabled.b")
         let push = center(defaults)
         await push.use(userId: nil)
-        StubProtocol.requests = []
+        StubProtocol.clearRequests()
 
         await push.use(userId: "b")
 
@@ -376,7 +376,7 @@ final class PushTakeoverTests: XCTestCase {
         await push.disable()
         XCTAssertNotNil(push.errorMessage)
         StubProtocol.respond(status: 200, body: #"{"ok":true}"#)
-        StubProtocol.requests = []
+        StubProtocol.clearRequests()
 
         await push.use(userId: "a")
 
@@ -384,7 +384,7 @@ final class PushTakeoverTests: XCTestCase {
         XCTAssertNil(defaults.string(forKey: ownerKey))
         XCTAssertNil(push.errorMessage, "外し直せたのに失敗の文言が残っている")
 
-        StubProtocol.requests = []
+        StubProtocol.clearRequests()
         await push.use(userId: "a")
         XCTAssertEqual(StubProtocol.requests, [], "外し終えたのに前面に戻るたびに流している")
     }
@@ -404,7 +404,7 @@ final class PushTakeoverTests: XCTestCase {
         }, defaults: defaults, releaseDevice: {}, readAuthorization: { true })
         await push.use(userId: "a")
         await push.signingOut()
-        StubProtocol.requests = []
+        StubProtocol.clearRequests()
 
         // 退会の途中に前面へ戻る → APNs からトークンが返る
         await push.use(userId: "a")
@@ -414,7 +414,7 @@ final class PushTakeoverTests: XCTestCase {
         // ログアウトを経て同じ人で入り直したら、また預ける
         await push.use(userId: nil)
         await push.use(userId: "a")
-        StubProtocol.requests = []
+        StubProtocol.clearRequests()
         await push.registerIfPossible()
         XCTAssertEqual(StubProtocol.requests, ["POST /user/devices"])
     }
@@ -440,7 +440,7 @@ final class PushTakeoverTests: XCTestCase {
         // 起動し直す（まだ A でログインしたまま）
         let relaunched = make()
         await relaunched.use(userId: "a")
-        StubProtocol.requests = []
+        StubProtocol.clearRequests()
         await relaunched.registerIfPossible()
 
         XCTAssertFalse(relaunched.isEnabled, "退会した人の「受け取る」が残っている")
@@ -454,7 +454,7 @@ final class PushTakeoverTests: XCTestCase {
         // 「受け取らない」にしてある A（持ち主が A なので外し直す）
         defaults.set(false, forKey: "photo-gallery-push-enabled.a")
         let push = center(defaults)
-        StubProtocol.requests = []
+        StubProtocol.clearRequests()
 
         async let one: Void = push.use(userId: "a")
         async let two: Void = push.use(userId: "a")
@@ -486,7 +486,7 @@ final class PushTakeoverTests: XCTestCase {
         XCTAssertEqual(defaults.string(forKey: ownerKey), "a", "端末ごと外しただけでサーバーの持ち主を消した")
         XCTAssertEqual(StubProtocol.requests, [], "認証の無い間にサーバーへ送っている")
 
-        StubProtocol.requests = []
+        StubProtocol.clearRequests()
         await push.use(userId: "b")
         XCTAssertEqual(StubProtocol.requests, ["POST /user/devices", "DELETE /user/devices"],
                        "B でサーバーから A の宛先を引き取っていない")
@@ -583,7 +583,7 @@ final class PushTakeoverTests: XCTestCase {
         let defaults = registeredByA("push-release-7")
         let push = center(defaults)
         await push.use(userId: nil)
-        StubProtocol.requests = []
+        StubProtocol.clearRequests()
 
         await push.use(userId: "a")
 

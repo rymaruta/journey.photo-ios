@@ -157,14 +157,14 @@ final class APIClientThrottleRetryTests: XCTestCase {
 
     /// `Retry-After`（秒）があればそれに従う。長すぎる指示は上限に丸める
     func testRetryAfterHeaderIsHonouredAndCapped() async throws {
-        StubProtocol.responseHeaders = ["Retry-After": "2"]
+        StubProtocol.setHeaders(["Retry-After": "2"])
         StubProtocol.respondInOrder([(503, ""), (200, #"{"ok":true}"#)])
         let pauses = Pauses()
         _ = try await client(pauses: pauses).authorized(.get, "/user/profile", as: Payload.self)
         XCTAssertEqual(pauses.values, [2])
 
         StubProtocol.reset()
-        StubProtocol.responseHeaders = ["Retry-After": "120"]
+        StubProtocol.setHeaders(["Retry-After": "120"])
         StubProtocol.respondInOrder([(503, ""), (200, #"{"ok":true}"#)])
         let capped = Pauses()
         _ = try await client(pauses: capped).authorized(.get, "/user/profile", as: Payload.self)

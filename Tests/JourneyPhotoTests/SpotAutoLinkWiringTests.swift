@@ -129,7 +129,7 @@ final class SpotAutoLinkWiringTests: XCTestCase {
         let spotView = try AppSources.text("Sources/JourneyPhoto/Features/Spots/OfficialSpotView.swift")
         XCTAssertTrue(spotView.contains("SpotPhotoLinks.photos(photos, linkedTo: spot.spotId, links: photoLinks)"))
         XCTAssertTrue(spotView.contains("let links = await environment.spots.fetchPhotoLinks()"))
-        let map = try AppSources.text("Sources/JourneyPhoto/Features/Map/PhotoMapView.swift")
+        let map = try AppSources.text("Sources/JourneyPhoto/Features/Map/MapListSheet.swift")
         XCTAssertTrue(map.contains("OfficialSpotList.rows(spots, photos: model.photos, from: center, links: model.photoLinks)"))
         XCTAssertTrue(map.contains("aliases: model.spotAliases, links: model.photoLinks, from: center)"))
         let upload = try AppSources.text("Sources/JourneyPhoto/Features/Upload/UploadView.swift")

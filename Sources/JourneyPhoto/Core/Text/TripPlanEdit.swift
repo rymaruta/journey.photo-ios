@@ -10,6 +10,29 @@ import Foundation
 /// ときは何も変えない。サーバーは上限を超えた日程を 403 で断るので、画面の側で先に止める。
 enum TripPlanEdit {
 
+    // MARK: - 並べ替えの持ち手（2026-12-11 札 #875・12-02 の決定）
+
+    /// 「並べ替え」を出すか。**動かせる項目が2つ以上あるときだけ**（1つでは並べ替える先が無い）
+    static func canReorder(_ days: [TripDay]) -> Bool {
+        days.reduce(0) { $0 + $1.items.count } >= 2
+    }
+
+    /// 行の右に持ち手 ≡ を出すか。**「並べ替え」を押している間だけ**（前はどの行にも出ていて、行の右が混んでいた）。
+    /// 並べ替えの途中で項目が1つ以下になったら出さない。並べ替えないときの上へ・下へ・別の日へは「…」と読み上げの操作から
+    static func showsHandles(reordering: Bool, days: [TripDay]) -> Bool {
+        reordering && canReorder(days)
+    }
+
+    /// 日程が変わったあとも「並べ替え」を続けるか。動かせる項目が1つ以下になったら終える（「完了」だけが残らない・2026-12-11）
+    static func keepsReordering(_ reordering: Bool, days: [TripDay]) -> Bool {
+        reordering && canReorder(days)
+    }
+
+    /// 右上のボタンの字（押す前は「並べ替え」、押している間は「完了」）
+    static func reorderTitle(reordering: Bool) -> String {
+        reordering ? L("完了", "Done") : L("並べ替え", "Reorder")
+    }
+
     // MARK: - 日を消す
 
     /// 日を消す前に確かめるか。**予定の入った日だけ**（空の日はすぐ消す）。

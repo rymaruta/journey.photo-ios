@@ -119,6 +119,8 @@ final class WishlistStore: ObservableObject {
                 }
             }
         }
+        // UI テストの見本（`PreviewSession.wishlistSample`・Release では空）。ログイン中だけ
+        if signedInUser != nil { ids.formUnion(PreviewSession.wishlistSample) }
         spotIds = ids
     }
 
