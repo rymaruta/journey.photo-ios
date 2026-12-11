@@ -9977,6 +9977,62 @@ final class ScreenshotTests: JPUITestCase {
         }
     }
 
+    /// 名前 `identifier` の要素の写し（全部）と、1つ目の中心の点に重なっている要素（名前のあるもの・押せるもの）の frame を
+    /// `COVER` の行に出す（UI テストの事実取り・2026-12-11 札 #875）。`isHittable` が偽になった理由を値で見る
+    private func recordCovering(_ app: XCUIApplication, _ identifier: String, tag: String) {
+        let matches = app.descendants(matching: .any).matching(identifier: identifier).allElementsBoundByIndex
+        var lines = ["COVER \(tag) window=\(app.windows.firstMatch.frame) \(identifier) count=\(matches.count)"]
+        for (i, e) in matches.enumerated() {
+            lines.append("COVER \(tag) \(identifier)[\(i)] frame=\(e.frame) hittable=\(e.isHittable)")
+        }
+        if let first = matches.first {
+            let point = CGPoint(x: first.frame.midX, y: first.frame.midY)
+            let all = app.descendants(matching: .any).allElementsBoundByIndex.prefix(1500)
+            for e in all where e.frame.contains(point) && !e.frame.isEmpty {
+                let id = e.identifier
+                let kind = e.elementType
+                guard !id.isEmpty || kind == .button || kind == .other || kind == .scrollView else { continue }
+                lines.append("COVER \(tag) over id=\(id.isEmpty ? "-" : id) type=\(kind.rawValue) frame=\(e.frame) label=\(e.label.prefix(30))")
+            }
+        }
+        // 木の中の位置: 画面の木（`debugDescription`）で、札の中心を含み札より上に重なる「その他」の行を探し、
+        // その行と親の行（字下げの浅い行）を、型・識別子・frame のまま出す（添付は成果物に残らないので、ログに出す）
+        let tree = app.debugDescription.components(separatedBy: "\n")
+        let center = matches.first.map { CGPoint(x: $0.frame.midX, y: $0.frame.midY) }
+        func frameIn(_ line: String) -> CGRect? {
+            guard let open = line.range(of: "{{"), let close = line.range(of: "}}", range: open.upperBound..<line.endIndex) else { return nil }
+            let nums = line[open.lowerBound..<close.upperBound].components(separatedBy: CharacterSet(charactersIn: "{}, "))
+                .compactMap { Double($0) }
+            return nums.count == 4 ? CGRect(x: nums[0], y: nums[1], width: nums[2], height: nums[3]) : nil
+        }
+        func indent(_ line: String) -> Int { line.prefix { $0 == " " }.count }
+        var shown = 0
+        for (i, line) in tree.enumerated() where shown < 6 {
+            guard let center, let f = frameIn(line), f.contains(center), f.height < 200, f.width >= 400,
+                  !line.contains("profile.tab"), !line.contains("mypage.tabs.pinned") else { continue }
+            shown += 1
+            lines.append("COVER \(tag) tree[\(i)] \(line.trimmingCharacters(in: .whitespaces).prefix(200))")
+            var depth = indent(line)
+            var j = i - 1
+            var parents = 0
+            while j >= 0, parents < 12 {
+                if indent(tree[j]) < depth {
+                    depth = indent(tree[j])
+                    parents += 1
+                    lines.append("COVER \(tag)   parent\(parents) \(tree[j].trimmingCharacters(in: .whitespaces).prefix(200))")
+                }
+                j -= 1
+            }
+        }
+        let text = lines.joined(separator: "\n")
+        print(text)
+        let attachment = XCTAttachment(string: text + "\n\n" + app.debugDescription)
+        attachment.name = "重なり（\(tag)）"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        shoot(app, "重なり（\(tag)）")
+    }
+
     private func checkPinnedTabs(_ extra: [String], _ suffix: String) {
         let app = launchProfileLooks(extra)
         defer { app.terminate() }
@@ -10007,6 +10063,7 @@ final class ScreenshotTests: JPUITestCase {
         XCTAssertFalse(edit.exists && edit.isHittable, "\(suffix): 送っても見出しが見えている（深く送れていない）")
         // 留まった札: 重ねた札が出ていて、押せて、時計の帯のすぐ下（画面の上 15% の中）に居る。送る前より上
         XCTAssertTrue(pinnedRow.exists, "\(suffix): 下へ送っても区分の札が上に留まらない")
+        if !(posts.exists && posts.isHittable) { recordCovering(app, "profile.tab.posts", tag: "pinTabs \(suffix)") }
         XCTAssertTrue(posts.exists && posts.isHittable, "\(suffix): 下へ送ると区分の札が押せない")
         XCTAssertLessThan(posts.frame.minY, height * 0.15, "\(suffix): 区分の札が上に留まっていない（minY \(posts.frame.minY)）")
         XCTAssertGreaterThan(posts.frame.minY, 20, "\(suffix): 区分の札が時計の帯の裏に入った（minY \(posts.frame.minY)）")
