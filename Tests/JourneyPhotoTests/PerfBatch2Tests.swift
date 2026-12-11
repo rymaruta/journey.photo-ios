@@ -32,7 +32,7 @@ final class PerfBatch2Tests: XCTestCase {
         for store in ["FavoritesStore", "LikeCountStore", "ModerationStore", "ToastCenter", "AppEnvironment"] {
             XCTAssertFalse(tile.contains(store), "札が \(store) を見ている（♥やブロックのたびに札が全部描き直される）")
         }
-        XCTAssertTrue(tile.contains("HomeTileLikeButton(photo: photo)"))
+        XCTAssertTrue(tile.contains("HomeTileLikeButton(photo: photo, doubleTaps: doubleTaps)"))
         XCTAssertTrue(tile.contains("HomeTileMoreMenu(photo: photo, ownerId: ownerId, onReport: onReport)"))
 
         let menu = try between(mosaic, "struct HomeTileMoreMenu: View {", "struct HomeTileLikeButton: View {")

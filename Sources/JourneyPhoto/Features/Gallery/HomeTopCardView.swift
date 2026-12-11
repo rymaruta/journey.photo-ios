@@ -112,12 +112,9 @@ struct HomeTopCardView: View {
     @Environment(\.scenePhase) private var scenePhase
     /// 端末の写真の一冊（①現像の「現像前の旅」を探す・2026-11-12 札 #543）。読むのは店（起動・ログインで後ろで読む）
     @ObservedObject private var deviceTrips = DeviceTripShelfStore.shared
-    /// ①現像の送り終わりを見張る（1枚も上がらず札を開き直したら、札を出し直す・2026-11-12 確かめ役）
-    @ObservedObject private var developPosting = DevelopPostCenter.shared
-    /// 現像の画面を開いている旅
-    @State private var developing: LibraryTrip?
-    /// 現像の「題・公開範囲を変える」で選んだ写真（画面が閉じきってから投稿の画面へ渡す）
-    @State private var developEdit: (trip: LibraryTrip, ids: [String], published: Bool)?
+    /// 旅の下書きの見直し（案3・板 15e）。閉じたあとに投稿の画面を開くなら `draftPost`
+    @State private var draftReviewing: LibraryTrip?
+    @State private var draftPost: (trip: LibraryTrip, ids: [String])?
     /// 現像の控え（払った途中・閉じた旅）を読み直す合図（画面を閉じたら上げる）
     @State private var developRevision = 0
     /// 札から消した・抜けた旅行プランと、ホームに出さない印（2026-11-12・`TripPlanRemovalQueue`）
@@ -219,14 +216,16 @@ struct HomeTopCardView: View {
                 removal.userChanged()
                 removal.loadHidden(userId: userId, today: cardsDay)
             }
-            // ①現像の画面（2026-11-12 札 #543）。閉じたら札を読み直し、「題・公開範囲を変える」なら今の投稿の画面へ
-            .fullScreenCover(item: $developing, onDismiss: {
+            // 旅の下書きの見直し（案3・板 15e）。「N枚を載せる」なら、閉じきってから今の投稿の画面へ
+            .fullScreenCover(item: $draftReviewing, onDismiss: {
+                guard let post = draftPost else { developRevision += 1; return }
+                draftPost = nil
+                // 載せると決めた旅は札から下ろす（投稿の画面を途中で閉じても、送信の控えの「続きから」で戻れる）
+                developStore.close(post.trip.id, for: auth.userId, now: cardsNow)
                 developRevision += 1
-                guard let edit = developEdit else { return }
-                developEdit = nil
-                DevelopPhotos.openUploadScreen(ids: edit.ids, trip: edit.trip, published: edit.published)
+                DevelopPhotos.openUploadScreen(ids: post.ids, trip: post.trip)
             }) { trip in
-                DevelopView(trip: trip, name: developName(trip)) { ids, published in developEdit = (trip, ids, published) }
+                TripDraftReviewView(trip: trip, name: developName(trip), spots: spots) { ids in draftPost = (trip, ids) }
             }
     }
 
@@ -247,10 +246,9 @@ struct HomeTopCardView: View {
     /// ホームに出す「現像前の旅」の札（`DevelopTrips.candidate`）。`developRevision` で閉じた旅を読み直す
     private var developChoice: HomeTopCard.Choice? {
         _ = developRevision
-        _ = developPosting.isPosting
         guard auth.userId != nil else { return nil }
         guard let trip = DevelopTrips.candidate(books: deviceBooks, now: cardsNow,
-                                                closed: developStore.closed(for: auth.userId)) else { return nil }
+                                                closed: developStore.hidden(for: auth.userId, now: cardsNow)) else { return nil }
         return .develop(trip: trip, name: developName(trip))
     }
 
@@ -281,17 +279,6 @@ struct HomeTopCardView: View {
         let state = friendWishMemory.state(for: me)
         let next = FriendWish.record(hit, state: state, today: cardsDay)
         if next != state { friendWishMemory.save(next, for: me) }
-    }
-
-    /// 札の2行目。途中で閉じた旅は「続きから 4 / 10、」
-    private func developLine(_ trip: LibraryTrip, name: String?) -> String {
-        let frames = DevelopTrips.frames(of: trip)
-        if let saved = developStore.progress(trip.id, for: auth.userId), !saved.decisions.isEmpty {
-            let done = min(frames.count, DevelopTrips.nextIndex(frames, decisions: saved.decisions))
-            return DevelopTrips.resumePrefix(done: done, total: frames.count)
-                + DeviceTrips.tripTitle(of: trip, name: name)
-        }
-        return DevelopTrips.cardLine(trip, name: name)
     }
 
     /// 札のあいだ
@@ -364,6 +351,17 @@ struct HomeTopCardView: View {
 
     @ViewBuilder
     private func content(_ choices: [HomeTopCard.Choice]) -> some View {
+        // 旅の下書き（案3・板 15d）は写真4枚と場所の札を持つ背の高い札なので、横にめくる並びに入れず上に1枚で置く
+        let draft = choices.first(where: \.isTripDraft)
+        let rest = choices.filter { !$0.isTripDraft }
+        VStack(spacing: JPSpace.m) {
+            if let draft { card(for: draft, inCarousel: false) }
+            if !rest.isEmpty { carousel(rest) }
+        }
+    }
+
+    @ViewBuilder
+    private func carousel(_ choices: [HomeTopCard.Choice]) -> some View {
         if choices.count == 1, let only = choices.first {
             // 1枚の日はいまと同じ（左右 16 の余白で画面いっぱい）
             card(for: only, inCarousel: false)
@@ -466,22 +464,19 @@ struct HomeTopCardView: View {
             }
             .buttonStyle(.plain)
         case .develop(let trip, let name):
-            // ①現像前の旅（2026-11-12 札 #543）。左の写真の代わりに、色を抜いたフィルムの3コマ
-            Button {
-                developing = trip
-            } label: {
-                // 2026-11-12（説明なしで分かる 項目6）: 題は中身の名前「まだ載せていない旅」、3行目はどこから見つけたか
-                card(eyebrow: DevelopTrips.cardEyebrow, eyebrowLabel: DevelopTrips.cardEyebrowSpoken,
-                     title: DevelopTrips.cardTitle,
-                     line: developLine(trip, name: name),
-                     // 一部の写真だけ許可: 「選んで許可した写真の中から見つけました」（章「状態」）
-                     detail: DevelopTrips.cardDetail(limited: deviceTrips.status == .limited
-                                                     || PreviewSession.developLimited,
-                                                     posted: trip.postedCount),
-                     backdrop: nil, film: Array(DevelopTrips.frames(of: trip).prefix(3)), inCarousel: inCarousel)
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("home.develop")
+            // 旅の下書き（案3・2026-12-11・板 15d）。前の「まだ載せていない旅」の札（色を抜いたフィルムの3コマ・払う画面）を
+            // 場所ごとの見直しに替えた。「1年前」の輪の「投稿にする」も同じ見直しを開く
+            HomeTripDraftCard(trip: trip, name: name, spots: spots,
+                              limited: deviceTrips.status == .limited || PreviewSession.developLimited,
+                              onReview: { draftReviewing = trip },
+                              onLater: {
+                                  developStore.later(trip.id, for: auth.userId, now: cardsNow)
+                                  developRevision += 1
+                              },
+                              onClose: {
+                                  developStore.close(trip.id, for: auth.userId, now: cardsNow)
+                                  developRevision += 1
+                              })
         case .oneYearAgo(let photo, let byUploadDate):
             NavigationLink {
                 // 1年前の札は自分の写真（`HomeTopCard.oneYearAgo(myPhotos:)`）。個別ページが
@@ -607,14 +602,13 @@ struct HomeTopCardView: View {
 
     private func card(eyebrow: String, eyebrowLabel: String, title: String, line: String,
                       detail: String?, credit: TopCardCredit? = nil, backdrop: Photo?, backdropURL: URL? = nil,
-                      film: [String] = [], ownShot: String? = nil,
+                      ownShot: String? = nil,
                       trailingSymbol: String? = "chevron.right", detailTruncation: Text.TruncationMode = .middle,
                       reservesMenu: Bool = false, inCarousel: Bool) -> some View {
         // 札の面は探すの「今日の一問」の段と同じ部品（`TopCardFace`・2026-11-12 に切り出した）。
-        // ①現像前の旅の札は左の写真の代わりにフィルムの3コマ（`film`・札 #543。1.1.84 のまとめで面に移した）。
         // 旅行プランの札は右上の「⋯」の分を空ける（`reservesMenu`・1.1.84 のまとめで面に移した）
         TopCardFace(eyebrow: eyebrow, eyebrowLabel: eyebrowLabel, title: title, line: line, detail: detail,
-                    credit: credit, backdrop: backdrop, backdropURL: backdropURL, film: film, ownShot: ownShot,
+                    credit: credit, backdrop: backdrop, backdropURL: backdropURL, ownShot: ownShot,
                     trailingSymbol: trailingSymbol,
                     detailTruncation: detailTruncation, reservesMenu: reservesMenu, inCarousel: inCarousel)
     }

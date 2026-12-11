@@ -52,7 +52,7 @@ struct StoriesRow: View {
     /// 「投稿にする」で開く①現像の旅
     @State private var developTrip: LibraryTrip?
     /// 現像の「題・公開範囲を変える」で選んだ写真
-    @State private var developEdit: (ids: [String], published: Bool)?
+    @State private var developEdit: [String]?
     /// 見た・出したの印を読み直す合図
     @State private var yearAgoRevision = 0
     private let yearAgoStore = YearAgoRingStore()
@@ -286,13 +286,13 @@ struct StoriesRow: View {
                                  onPost: { yearAgoNext = .post })
             }
         }
-        // 「投稿にする」は①の現像の画面を、その旅で開く
+        // 「投稿にする」は、ホームの旅の下書きと同じ場所ごとの見直しを、その旅で開く（案3・2026-12-11）
         .fullScreenCover(item: $developTrip, onDismiss: {
             guard let ids = developEdit, let trip = yearAgoPick?.trip else { return }
             developEdit = nil
-            DevelopPhotos.openUploadScreen(ids: ids.ids, trip: trip, published: ids.published)
+            DevelopPhotos.openUploadScreen(ids: ids, trip: trip)
         }) { trip in
-            DevelopView(trip: trip, name: yearAgoName(trip)) { developEdit = (ids: $0, published: $1) }
+            TripDraftReviewView(trip: trip, name: yearAgoName(trip)) { developEdit = $0 }
         }
     }
 

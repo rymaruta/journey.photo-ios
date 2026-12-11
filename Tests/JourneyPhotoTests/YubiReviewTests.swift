@@ -73,26 +73,18 @@ final class YubiReviewTests: XCTestCase {
         XCTAssertFalse(PhotoLift.allowsStory(ownerId: nil, me: "me"))
     }
 
-    func testDevelopPostDefaultsAndReopen() {
+    func testDevelopPostStartsPrivate() {
         XCTAssertFalse(DevelopTrips.startsPublic, "旅の写真から来た投稿を公開で始めた")
         XCTAssertTrue(DevelopTrips.uploadStartsPrivate(hasTripPhotos: true, chosePublic: false))
         XCTAssertFalse(DevelopTrips.uploadStartsPrivate(hasTripPhotos: true, chosePublic: true), "選んだ公開が届かない")
         XCTAssertFalse(DevelopTrips.uploadStartsPrivate(hasTripPhotos: false, chosePublic: false))
-        XCTAssertEqual(DevelopTrips.audienceLabel(published: false), "自分だけ（非公開）")
-        XCTAssertTrue(DevelopTrips.reopensAfterPost(posted: 0), "1枚も上がらないのに札を閉じたまま")
-        XCTAssertFalse(DevelopTrips.reopensAfterPost(posted: 2))
-        XCTAssertTrue(DevelopTrips.closingCancelsPendingPost, "取り消しの間に閉じると送り出した")
     }
 
-    /// 画面が送っている最中を見張る・閉じたら取り消す・開き直す・非公開で始める（コードの形で縛る）
+    /// 旅の下書きから来た投稿は非公開で始める（コードの形で縛る・2026-12-11 案3 で払う画面を見直しの画面に替えた）
     func testDevelopWiring() throws {
-        let view = try AppSources.text("Sources/JourneyPhoto/Features/Trips/DevelopView.swift")
-        XCTAssertTrue(view.contains("@ObservedObject private var postCenter = DevelopPostCenter.shared"))
-        XCTAssertTrue(view.contains("posting: postCenter.isPosting"))
-        XCTAssertFalse(view.contains("published: true"), "①の投稿を公開に決め打ちしている")
-        let center = try AppSources.text("Sources/JourneyPhoto/Features/Trips/DevelopPostCenter.swift")
-        XCTAssertTrue(center.contains("DevelopTrips.reopensAfterPost(posted: posted)"))
-        XCTAssertFalse(center.contains("published: true"))
+        let photos = try AppSources.text("Sources/JourneyPhoto/Features/Trips/DevelopPhotos.swift")
+        XCTAssertTrue(photos.contains("published: Bool = DevelopTrips.startsPublic"))
+        XCTAssertFalse(photos.contains("published: true"), "旅の下書きの投稿を公開に決め打ちしている")
         let root = try AppSources.text("Sources/JourneyPhoto/App/RootView.swift")
         XCTAssertTrue(root.contains("DevelopTrips.uploadStartsPrivate(hasTripPhotos:"))
     }
@@ -139,7 +131,7 @@ final class YubiReviewTests: XCTestCase {
     func testNoMiddleDots() {
         let trip = LibraryTrip(id: "t", shots: [], start: Date(), end: Date(), days: [], center: nil,
                                timeZone: .current)
-        XCTAssertFalse(DevelopTrips.cardLine(trip, name: "金沢").contains("·"))
+        XCTAssertFalse(TripAlbumDraft.summary(trip, places: []).contains("·"))
         XCTAssertFalse(YearAgoTrips.storyText(years: 1, name: "竹富町").contains("·"))
     }
 }

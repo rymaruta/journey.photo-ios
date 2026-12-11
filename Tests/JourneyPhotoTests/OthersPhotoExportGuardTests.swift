@@ -152,7 +152,6 @@ final class OthersPhotoExportGuardTests: XCTestCase {
         "Services/PhotoService.swift#Replace": "自分の写真の差し替え（サーバーが持ち主を確かめる）",
         "Services/ProfileService.swift#ProfilePatch": "自分の写真をプロフィールの先頭に留める（サーバーが持ち主を確かめる）",
         "Services/HighlightService.swift#Body": "自分のストーリーをハイライトの表紙に",
-        "Core/Text/DevelopTrips.swift#DevelopProgress": "端末の自分の旅の表紙",
         "Core/Text/MichiStamp.swift#MichiStampRecord": "道の駅のスタンプの記録。自分が投稿した写真の id と、自分の写真から切り抜いた端末の絵だけ（共有の道なし・札 #829）",
         "Core/Text/PassBook.swift#PassSettings": "すれちがいの札の写真。自分の公開写真だけ（`PassCardPickView.pick` が `PhotoOwnership.mine`）",
         // 人の写真を id で指すだけ（画像は持たない。持ち主が消す・非公開にすると見えなくなる）

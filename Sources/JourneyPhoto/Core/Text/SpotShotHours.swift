@@ -103,8 +103,8 @@ enum SpotShotHours {
     static func spoken(_ h: Hours) -> String {
         let peaks = h.peaks.map(hourLabel)
         let joined = peaks.count == 2 ? L("\(peaks[0])と\(peaks[1])", "\(peaks[0]) and \(peaks[1])") : (peaks.first ?? "")
-        return L("多く撮られたのは\(joined)。\(h.total)枚から",
-                 "Most photos were taken around \(joined), from \(h.total) photos")
+        let from = h.total == 1 ? "from 1 photo" : "from \(h.total) photos"
+        return L("多く撮られたのは\(joined)。\(h.total)枚から", "Most photos were taken around \(joined), \(from)")
     }
 
     /// 棒の高さ（0〜1）。いちばん多い時を1にする

@@ -106,7 +106,7 @@ struct SpotGoldenCard: View {
             if index > 0 { text = text + Text(L(" と ", " and ")) }
             text = text + Text(SpotShotHours.hourLabel(hour)).bold().foregroundStyle(WebTheme.accent)
         }
-        text = text + Text(L("（\(hours.total)枚から）", " (from \(hours.total) photos)"))
+        text = text + Text(L("（\(hours.total)枚から）", hours.total == 1 ? " (from 1 photo)" : " (from \(hours.total) photos)"))
             .font(JPFont.caption).foregroundStyle(WebTheme.text3)
         return text
             .font(JPFont.body)

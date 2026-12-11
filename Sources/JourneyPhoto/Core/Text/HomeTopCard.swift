@@ -80,6 +80,12 @@ enum HomeTopCard {
 
         /// 並びの中の目印。**種類ごとに1枚まで**なので種類で足りる（並び順で持つと、
         /// 一冊の札が下がったときに隣の札と取り違える）
+        /// 旅の下書き（案3）。横にめくる並びに入れず、上に1枚で置く（`HomeTopCardView.content`）
+        var isTripDraft: Bool {
+            if case .develop = self { return true }
+            return false
+        }
+
         var slot: String {
             switch self {
             case .departure: return "departure"

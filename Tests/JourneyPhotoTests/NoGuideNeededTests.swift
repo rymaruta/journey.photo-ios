@@ -8,18 +8,21 @@ final class NoGuideNeededTests: XCTestCase {
 
     // MARK: - 項目6 ホームの札「現像前の旅」
 
-    /// 札の題は中身の名前、3行目はどこから見つけたか。「現像」の言葉を札に出さない
+    /// 札の題は旅の名前、眉は何の札か、3行目はどこから見つけたか。「現像」の言葉を札に出さない
+    /// （2026-12-11 案3: ホームの札を「旅の下書き」に替えた）
     func testDevelopCardSaysWhatItIs() throws {
-        XCTAssertEqual(DevelopTrips.cardTitle, "まだ載せていない旅")
+        XCTAssertEqual(TripAlbumDraft.eyebrow, "旅の下書きができました")
         XCTAssertEqual(DevelopTrips.cardDetail(limited: false), "写真アプリから見つけました")
         XCTAssertEqual(DevelopTrips.cardDetail(limited: true), "選んで許可した写真の中から見つけました")
-        XCTAssertEqual(DevelopTrips.resumePrefix(done: 4, total: 10), "続きから 4 / 10、")
-        XCTAssertFalse(DevelopTrips.cardEyebrowSpoken.contains("現像"))
-        let view = try AppSources.text("Sources/JourneyPhoto/Features/Gallery/HomeTopCardView.swift")
-        XCTAssertTrue(view.contains("title: DevelopTrips.cardTitle,"), "札の題が「まだ載せていない旅」でない")
-        XCTAssertTrue(view.contains("eyebrow: DevelopTrips.cardEyebrow, eyebrowLabel: DevelopTrips.cardEyebrowSpoken"))
-        XCTAssertNil(view.range(of: #"L\("[^"]*現像"#, options: .regularExpression),
-                     "ホームの札の字に「現像」が残っている")
+        XCTAssertFalse(TripAlbumDraft.eyebrowSpoken.contains("現像"))
+        let card = try AppSources.text("Sources/JourneyPhoto/Features/Gallery/HomeTripDraftCard.swift")
+        XCTAssertTrue(card.contains("Text(DeviceTrips.tripTitle(of: trip, name: name))"), "札の題が旅の名前でない")
+        XCTAssertTrue(card.contains("Text(eyebrow: TripAlbumDraft.eyebrow)"))
+        for path in ["Sources/JourneyPhoto/Features/Gallery/HomeTopCardView.swift",
+                     "Sources/JourneyPhoto/Features/Gallery/HomeTripDraftCard.swift"] {
+            XCTAssertNil(try AppSources.text(path).range(of: #"L\("[^"]*現像"#, options: .regularExpression),
+                         "ホームの札の字に「現像」が残っている")
+        }
     }
 
     // MARK: - 項目7 写真の編集の「元の写真」

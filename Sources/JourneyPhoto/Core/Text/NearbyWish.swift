@@ -46,7 +46,7 @@ enum NearbyWish {
     /// 「みんなの写真 128枚」と、多く撮られた時。写真が無ければ nil（行ごと出さない）
     static func photoLine(count: Int, peakHour: Int?) -> String? {
         guard count > 0 else { return nil }
-        var line = L("みんなの写真 \(count)枚", "\(count) photos by everyone")
+        var line = L("みんなの写真 \(count)枚", count == 1 ? "1 photo by everyone" : "\(count) photos by everyone")
         if let peakHour {
             line += L("　多く撮られたのは \(SpotShotHours.hourLabel(peakHour))", ", mostly around \(SpotShotHours.hourLabel(peakHour))")
         }

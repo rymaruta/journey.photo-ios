@@ -1,7 +1,7 @@
 import XCTest
 @testable import JourneyPhoto
 
-/// ①「フィルムを現像するみたいに」（2026-11-12・札 #543）の決まり（`DevelopTrips`・`DevelopProgressStore`）。
+/// ホームに出す旅の札（2026-11-12・札 #543。2026-12-11 案3 で旅の下書きに替えた）の決まり（`DevelopTrips`・`DevelopProgressStore`）。
 final class DevelopTripsTests: XCTestCase {
 
     private let tokyo = TimeZone(identifier: "Asia/Tokyo")!
@@ -73,56 +73,6 @@ final class DevelopTripsTests: XCTestCase {
         XCTAssertEqual(DevelopTrips.frames(of: t).count, 10)
     }
 
-    // MARK: - 払う判定（章: 110pt 以上、または 30pt 以上を 0.6pt/ms 以上で）
-
-    func testSwipeDecision() {
-        XCTAssertEqual(DevelopTrips.decide(dx: 110, velocity: 0), .keep)
-        XCTAssertEqual(DevelopTrips.decide(dx: -110, velocity: 0), .skip)
-        XCTAssertNil(DevelopTrips.decide(dx: 109, velocity: 0), "足りない払いで決めた")
-        XCTAssertEqual(DevelopTrips.decide(dx: 30, velocity: 600), .keep, "勢いの払いが通らない")
-        XCTAssertEqual(DevelopTrips.decide(dx: -30, velocity: -600), .skip)
-        XCTAssertNil(DevelopTrips.decide(dx: 29, velocity: 2000), "30pt に届かない勢いで決めた")
-        XCTAssertNil(DevelopTrips.decide(dx: 60, velocity: 599))
-        // 右へ動かして左へ速く戻した（向きの合わない勢い）は決めない
-        XCTAssertNil(DevelopTrips.decide(dx: 40, velocity: -900))
-    }
-
-    /// 色は右へ払うときだけ戻る（0 → 120pt で 0 → 1）
-    func testColorReturnsOnlyToTheRight() {
-        XCTAssertEqual(DevelopTrips.colorAmount(dx: 0), 0)
-        XCTAssertEqual(DevelopTrips.colorAmount(dx: 60), 0.5, accuracy: 0.0001)
-        XCTAssertEqual(DevelopTrips.colorAmount(dx: 200), 1)
-        XCTAssertEqual(DevelopTrips.colorAmount(dx: -80), 0)
-    }
-
-    // MARK: - 払い終えたあと
-
-    func testNextIndexAndKept() {
-        let frames = ["a", "b", "c", "d"]
-        let decisions: [String: DevelopTrips.Decision] = ["a": .keep, "b": .skip]
-        XCTAssertEqual(DevelopTrips.nextIndex(frames, decisions: decisions), 2, "途中で閉じた続きのコマが違う")
-        XCTAssertEqual(DevelopTrips.kept(frames, decisions: decisions), ["a"])
-        let all: [String: DevelopTrips.Decision] = ["a": .keep, "b": .skip, "c": .keep, "d": .keep]
-        XCTAssertEqual(DevelopTrips.nextIndex(frames, decisions: all), 4)
-        XCTAssertEqual(DevelopTrips.kept(frames, decisions: all), ["a", "c", "d"])
-    }
-
-    /// 表紙を先頭に、残りは旅の並び。表紙が載せたコマに無ければそのまま
-    func testUploadOrderPutsCoverFirst() {
-        XCTAssertEqual(DevelopTrips.uploadOrder(kept: ["a", "c", "d"], cover: "c"), ["c", "a", "d"])
-        XCTAssertEqual(DevelopTrips.uploadOrder(kept: ["a", "c", "d"], cover: nil), ["a", "c", "d"])
-        XCTAssertEqual(DevelopTrips.uploadOrder(kept: ["a", "c"], cover: "z"), ["a", "c"])
-    }
-
-    func testTexts() {
-        let t = trip()
-        XCTAssertEqual(DevelopTrips.coverEyebrow(t), L("9.12 – 9.14の旅", "TRIP 9.12 – 9.14"))
-        let day = DevelopTrips.day(of: "k1-0", in: t)
-        XCTAssertEqual(day?.number, 2)
-        XCTAssertEqual(DevelopTrips.counter(index: 3, total: 10, day: day, place: "金沢市"), L("4 / 10  2日目  金沢市", "4 / 10  DAY 2  金沢市"))
-        XCTAssertEqual(DevelopTrips.counter(index: 3, total: 10, day: day, place: nil), L("4 / 10  2日目  9.13", "4 / 10  DAY 2  9.13"))
-    }
-
     // MARK: - 端末の控え
 
     func testProgressStoreKeepsAndCloses() {
@@ -131,15 +81,13 @@ final class DevelopTripsTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: suite) }
         let store = DevelopProgressStore(defaults: defaults)
         let now = Date()
-        store.save(DevelopProgress(decisions: ["a": .keep], updatedAt: now), trip: "t1", for: "u1", now: now)
-        XCTAssertEqual(store.progress("t1", for: "u1")?.decisions["a"], .keep)
+        store.save(DevelopProgress(updatedAt: now), trip: "t1", for: "u1", now: now)
+        XCTAssertNotNil(store.progress("t1", for: "u1"))
         XCTAssertNil(store.progress("t1", for: "u2"), "別の人の控えが見えた")
-        XCTAssertTrue(store.closed(for: "u1").isEmpty)
+        XCTAssertTrue(store.hidden(for: "u1", now: now).isEmpty)
         store.close("t1", for: "u1", now: now)
-        XCTAssertEqual(store.closed(for: "u1"), ["t1"])
-        XCTAssertEqual(store.progress("t1", for: "u1")?.decisions["a"], .keep, "閉じたら払った結果まで消えた")
-        store.reopen("t1", for: "u1", now: now)
-        XCTAssertTrue(store.closed(for: "u1").isEmpty)
+        XCTAssertEqual(store.hidden(for: "u1", now: now), ["t1"])
+        XCTAssertTrue(store.hidden(for: "u2", now: now).isEmpty, "別の人の札まで閉じた")
     }
 
     /// 30日より古い控えは消す（端末に溜めない）
@@ -219,25 +167,6 @@ final class DevelopStateTests: XCTestCase {
         XCTAssertEqual(DevelopTrips.cardDetail(limited: true), "選んで許可した写真の中から見つけました")
         XCTAssertEqual(DevelopTrips.cardDetail(limited: false), "写真アプリから見つけました",
                        "全部許可した人に、どこから見つけた旅かを言っていない（説明なしで分かる 項目6）")
-        XCTAssertEqual(DevelopTrips.addMoreLabel, "ほかの写真も選べるようにする")
-    }
-
-    /// 圏外: 表紙に一言を出し、「投稿する」は押せない（払うのは最後までできる）
-    func testOfflineCover() {
-        XCTAssertEqual(DevelopTrips.coverNotice(offline: true), "通信できないので、地名はあとで入ります。投稿は通信できる所で")
-        XCTAssertNil(DevelopTrips.coverNotice(offline: false))
-        XCTAssertFalse(DevelopTrips.canPost(offline: true, undoShown: false, posting: false), "圏外で投稿を押せた")
-        XCTAssertTrue(DevelopTrips.canPost(offline: false, undoShown: false, posting: false))
-        XCTAssertFalse(DevelopTrips.canPost(offline: false, undoShown: true, posting: false), "取り消しの間にもう一度押せた")
-        XCTAssertFalse(DevelopTrips.canPost(offline: false, undoShown: false, posting: true), "送っている途中にもう一度押せた")
-    }
-
-    /// 読めない写真の札は章の字。出しておくのは短い間だけ
-    func testUnreadableNotice() {
-        XCTAssertEqual(DevelopTrips.unreadableTitle, "この写真は読み込めませんでした")
-        XCTAssertEqual(DevelopTrips.unreadableDetail, "iCloud から落とせなかった写真は飛ばします")
-        XCTAssertGreaterThan(DevelopTrips.unreadableNoticeSeconds, 1)
-        XCTAssertLessThanOrEqual(DevelopTrips.unreadableNoticeSeconds, 3)
     }
 
     /// ②圏外: 一言を出す（見るのは止めない）

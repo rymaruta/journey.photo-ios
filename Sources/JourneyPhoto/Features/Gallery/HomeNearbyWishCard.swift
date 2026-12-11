@@ -17,7 +17,7 @@ struct HomeNearbyWishCard: View {
     @EnvironmentObject private var auth: AuthStore
     @EnvironmentObject private var environment: AppEnvironment
     @EnvironmentObject private var wishlist: WishlistStore
-    @EnvironmentObject private var tabRouter: TabRouter
+    private var tabRouter: TabRouter { TabRouter.shared }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @StateObject private var location = CurrentLocation()
 

@@ -336,7 +336,10 @@ final class TripBookFactsTests: XCTestCase {
         XCTAssertFalse(home.contains("TripBook.title(of:"), "ホームの札が旅の記録の中の題（「の旅」なし）を使っている")
         XCTAssertFalse(home.contains("DeviceTrips.title(of:"), "ホームの札が旅の記録の中の題（「の旅」なし）を使っている")
         XCTAssertTrue(home.contains("TripBook.tripTitle(of: trip)"))
-        XCTAssertTrue(home.contains("DeviceTrips.tripTitle(of: trip, name: name)"))
+        // 端末の旅の札は旅の下書きの札（2026-12-11 案3）
+        let draft = try source("Features/Gallery/HomeTripDraftCard.swift")
+        XCTAssertFalse(draft.contains("DeviceTrips.title(of:"), "旅の下書きの札が旅の記録の中の題（「の旅」なし）を使っている")
+        XCTAssertTrue(draft.contains("DeviceTrips.tripTitle(of: trip, name: name)"))
     }
 
     /// 題は画面に出す形（住所のままにしない・同じ画面の写真の行と揃える・2026-10-11 レビュー）
