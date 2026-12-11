@@ -140,7 +140,7 @@ struct PhotoViewerView: View {
                         // 🔴 **2回押しの後ろに付ける**——こうすると1回押しは2回押しが成り立たなかったときだけ
                         // 届き、2回押し（いいね・拡大を戻す）で隠れたり出たりしない。拡大中は倍率を保ったまま
                         .onTapGesture { toggleChrome() }
-                        .accessibilityLabel(photo.accessibilityText)
+                        .accessibilityLabel(PhotoSpoken.label(photo))
                         .tag(offset)
                 }
             }

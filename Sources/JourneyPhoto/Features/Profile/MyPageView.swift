@@ -159,6 +159,8 @@ struct MyPageView: View {
             await model.load(for: auth.userId)
             PerfRecorder.shared.event("mypage.load<")
         }
+        // 端末の検索に、自分の旅と公開の写真だけを載せ直す（案8・`OwnSpotlightSync`）
+        .modifier(OwnSpotlightSync(photos: model.photos, ownerId: auth.userId))
         // 自分の一覧の絞った写真は期限つきの URL（`/user/photos` が署名する）。期限切れで
         // 割れたら読み直して新しい URL をもらう（2026-10-18・札 #294・`SignedImageExpiry`）
         .task(id: auth.userId) {
@@ -900,7 +902,7 @@ struct MyPageView: View {
                             .background(WebTheme.card)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(photo.accessibilityText)
+                    .accessibilityLabel(PhotoSpoken.label(photo))
                 }
             }
             // 押したマスから写真の詳細が広がる（`PhotoZoom`）
@@ -1442,7 +1444,7 @@ struct MyPageView: View {
                     .accessibilityIdentifier("mypage.photo")
                     // 何の写真か（題）を名前に、印（ピン・下書き・複数枚）を値にして読む。
                     // 名前だけ差し替えると中の印が読まれなくなる
-                    .accessibilityLabel(photo.accessibilityText)
+                    .accessibilityLabel(PhotoSpoken.label(photo, showsAuthor: false))
                     .accessibilityValue(ProfileLine.gridState(
                         pinned: model.isPinned(photo.id),
                         draft: photo.published == false,

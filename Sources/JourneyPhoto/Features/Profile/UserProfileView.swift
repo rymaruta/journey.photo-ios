@@ -449,6 +449,8 @@ struct UserProfileView: View {
                             .background(WebTheme.card)
                     }
                     .buttonStyle(.plain)
+                    // 読み上げ: 「場所の写真。撮った人 さん。日付。」（案8・札 #800。前は名前が空だった）
+                    .accessibilityLabel(PhotoSpoken.label(photo))
                     // 写真を開いて閉じる試験が人のページの写真を見分ける目印（`testPhotoZoomReturnsToGridCell`）
                     .accessibilityIdentifier("profile.photo")
                 }

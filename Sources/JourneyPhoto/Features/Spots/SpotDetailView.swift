@@ -158,7 +158,7 @@ struct SpotDetailView: View {
                                 // 名前を付ける（`OfficialSpotView` の代表写真と同じ）
                                 .accessibilityElement(children: .ignore)
                                 .accessibilityAddTraits(.isImage)
-                                .accessibilityLabel(photo.accessibilityText)
+                                .accessibilityLabel(PhotoSpoken.label(photo))
                         }
                         .buttonStyle(.plain)
                         .tag(index)

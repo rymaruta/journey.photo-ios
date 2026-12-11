@@ -111,7 +111,8 @@ final class PhotoScreensV2Tests: XCTestCase {
     /// 写真の下の黒地の部品は不透明の灰（作者の @・撮影情報・コメント）。数字は等幅
     func testBelowPhotoUsesOpaqueGrays() throws {
         let view = try AppSources.code("Sources/JourneyPhoto/Features/PhotoDetail/PhotoDetailView.swift")
-        let author = member("private var authorRow", in: view)
+        // 顔と名前は `authorIdentity`（大きな文字で並べ方を変えるため分けた・案8）
+        let author = member("private func authorIdentity", in: view)
         XCTAssertTrue(author.contains(".foregroundStyle(WebTheme.text3)"))
         XCTAssertTrue(author.contains("NameMarks(profile: model.owner, nameSize: JPTypeScale.body, relativeTo: .subheadline)"),
                       "名前の横の印が名前の字（15）に合っていない")

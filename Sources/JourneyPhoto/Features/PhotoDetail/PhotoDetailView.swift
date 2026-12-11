@@ -1381,7 +1381,7 @@ struct PhotoDetailView: View {
             Text(LocationMatch.display(location))
                 .underline(true, color: Color.white.opacity(0.6))
                 .accessibilityLabel(PhotoTrip.placeSpokenName(LocationMatch.display(location), joined: spokenAsPlace))
-                .lineLimit(1)
+                .lineLimit(nameLines)
             if spotSuffix {
                 Text(PhotoMetaLine.separator + Labels.Common.placeDetails)
                     .foregroundStyle(WebTheme.muted2)
@@ -1421,76 +1421,98 @@ struct PhotoDetailView: View {
     @ViewBuilder
     private var authorRow: some View {
         if let ownerId {
-            HStack(spacing: 10) {
-                // **作者にストーリーがあれば顔に輪を描き、押すとその人のストーリーから**
-                // （2026-10-22・`StoryAvatar`）。輪の無い人の顔は今までどおりプロフィールへ。
-                // 顔と名前を別のボタンに分けた（輪を押してプロフィールへ行かないように）
-                StoryAvatar(userId: ownerId,
-                            name: AuthorName.shown(profile: model.owner, photoDisplayName: shown.displayName),
-                            diameter: Self.authorAvatarSize) {
-                    authorFace(ownerId, photoDisplayName: shown.displayName)
-                } plain: {
-                    NavigationLink {
-                        UserProfileView(userId: ownerId)
-                    } label: {
-                        authorFace(ownerId, photoDisplayName: shown.displayName)
-                            // v2 の板: 40pt（押せる高さは行の 44pt）
-                            .frame(width: Self.authorAvatarSize, height: Self.authorAvatarSize)
-                            .clipShape(Circle())
-                            .overlay(Circle().strokeBorder(WebTheme.hairline, lineWidth: JPStroke.hairline))
-                            // **輪のあるときと同じ 44 の幅**（`StoryAvatar` の輪は 44 四方）。輪の有無で名前が
-                            // 4pt ずれていた（2026-10-22 の確かめ）
-                            .frame(minWidth: WebTheme.minTapTarget, minHeight: WebTheme.minTapTarget)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    // 名前のリンクと同じ行き先なので、読み上げは名前の方だけ
-                    .accessibilityHidden(true)
+            // 大きな文字（アクセシビリティの大きさ）では、名前を2行まで折り返し、
+            // 「フォロー」を名前の下に置く（案8・板 P120LargeText。名前を「…」で切らない）
+            if placeTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 10) { authorIdentity(ownerId) }
+                    authorFollow(ownerId)
                 }
-                NavigationLink {
-                    UserProfileView(userId: ownerId)
-                } label: {
-                    HStack(spacing: 10) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            HStack(spacing: 4) {
-                                Text(AuthorName.shown(profile: model.owner, photoDisplayName: shown.displayName))
-                                    // v2 の板: 15px の太字（以前は 13）
-                                    .font(JPFont.bodyEmphasis)
-                                    .foregroundStyle(WebTheme.foreground)
-                                    .lineLimit(1)
-                                // 公式の封印と Pro マークだけ（選んだバッジはプロフィールの頁だけ）。
-                                // 大きさは名前の字（15・subheadline）に合わせる（`NameMarks` の注記）
-                                NameMarks(profile: model.owner, nameSize: JPTypeScale.body, relativeTo: .subheadline)
-                            }
-                            if let username = model.owner?.username, !username.isEmpty {
-                                Text("@\(username)")
-                                    // v2 の板: 12px・黒地の灰（写真の下なので不透明の `text3`）
-                                    .font(JPFont.caption)
-                                    .foregroundStyle(WebTheme.text3)
-                                    .lineLimit(1)
-                            }
-                        }
-                    }
-                    // アイコンを 34pt にしても、押せる高さは 44pt を保つ
-                    .frame(minHeight: WebTheme.minTapTarget)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                // 実機の絵の道しるべ（`ScreenshotTests`）。
-                // **マイページは CI では撮れない**（ログインしないため）が、
-                // 人のページは同じ部品で組んである——ここから撮る
-                .accessibilityIdentifier("photo.author")
-
-                Spacer(minLength: 8)
-
-                // 取れなかった回も「フォロー」で出す（押されたら取り直してから送る）
-                if PhotoDetailRules.showsFollow(isMine: isMine, signedIn: auth.userId != nil,
-                                                signInResolving: auth.isResolving,
-                                                isFollowing: isFollowing, lookupFailed: followLookupFailed,
-                                                ownerBlocked: hidden.blockedUserIds.contains(ownerId)) {
-                    followButton(ownerId, following: isFollowing ?? false)
+            } else {
+                HStack(spacing: 10) {
+                    authorIdentity(ownerId)
+                    Spacer(minLength: 8)
+                    authorFollow(ownerId)
                 }
             }
+        }
+    }
+
+    /// 名前・「@ユーザー名」・撮影地の行数。大きな文字では2行まで（`LargeTextLayout`）
+    private var nameLines: Int { LargeTextLayout.nameLines(isAccessibilitySize: placeTypeSize.isAccessibilitySize) }
+
+    /// 作者の顔と名前（顔と名前は別のボタン）
+    @ViewBuilder
+    private func authorIdentity(_ ownerId: String) -> some View {
+        // **作者にストーリーがあれば顔に輪を描き、押すとその人のストーリーから**
+        // （2026-10-22・`StoryAvatar`）。輪の無い人の顔は今までどおりプロフィールへ。
+        // 顔と名前を別のボタンに分けた（輪を押してプロフィールへ行かないように）
+        StoryAvatar(userId: ownerId,
+                    name: AuthorName.shown(profile: model.owner, photoDisplayName: shown.displayName),
+                    diameter: Self.authorAvatarSize) {
+            authorFace(ownerId, photoDisplayName: shown.displayName)
+        } plain: {
+            NavigationLink {
+                UserProfileView(userId: ownerId)
+            } label: {
+                authorFace(ownerId, photoDisplayName: shown.displayName)
+                    // v2 の板: 40pt（押せる高さは行の 44pt）
+                    .frame(width: Self.authorAvatarSize, height: Self.authorAvatarSize)
+                    .clipShape(Circle())
+                    .overlay(Circle().strokeBorder(WebTheme.hairline, lineWidth: JPStroke.hairline))
+                    // **輪のあるときと同じ 44 の幅**（`StoryAvatar` の輪は 44 四方）。輪の有無で名前が
+                    // 4pt ずれていた（2026-10-22 の確かめ）
+                    .frame(minWidth: WebTheme.minTapTarget, minHeight: WebTheme.minTapTarget)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            // 名前のリンクと同じ行き先なので、読み上げは名前の方だけ
+            .accessibilityHidden(true)
+        }
+        NavigationLink {
+            UserProfileView(userId: ownerId)
+        } label: {
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 4) {
+                        Text(AuthorName.shown(profile: model.owner, photoDisplayName: shown.displayName))
+                            // v2 の板: 15px の太字（以前は 13）
+                            .font(JPFont.bodyEmphasis)
+                            .foregroundStyle(WebTheme.foreground)
+                            .lineLimit(nameLines)
+                        // 公式の封印と Pro マークだけ（選んだバッジはプロフィールの頁だけ）。
+                        // 大きさは名前の字（15・subheadline）に合わせる（`NameMarks` の注記）
+                        NameMarks(profile: model.owner, nameSize: JPTypeScale.body, relativeTo: .subheadline)
+                    }
+                    if let username = model.owner?.username, !username.isEmpty {
+                        Text("@\(username)")
+                            // v2 の板: 12px・黒地の灰（写真の下なので不透明の `text3`）
+                            .font(JPFont.caption)
+                            .foregroundStyle(WebTheme.text3)
+                            .lineLimit(nameLines)
+                    }
+                }
+            }
+            // アイコンを 34pt にしても、押せる高さは 44pt を保つ
+            .frame(minHeight: WebTheme.minTapTarget)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        // 実機の絵の道しるべ（`ScreenshotTests`）。
+        // **マイページは CI では撮れない**（ログインしないため）が、
+        // 人のページは同じ部品で組んである——ここから撮る
+        .accessibilityIdentifier("photo.author")
+    }
+
+    /// 作者のフォローのボタン（出す決まりは `PhotoDetailRules.showsFollow`）
+    @ViewBuilder
+    private func authorFollow(_ ownerId: String) -> some View {
+        // 取れなかった回も「フォロー」で出す（押されたら取り直してから送る）
+        if PhotoDetailRules.showsFollow(isMine: isMine, signedIn: auth.userId != nil,
+                                        signInResolving: auth.isResolving,
+                                        isFollowing: isFollowing, lookupFailed: followLookupFailed,
+                                        ownerBlocked: hidden.blockedUserIds.contains(ownerId)) {
+            followButton(ownerId, following: isFollowing ?? false)
         }
     }
 
@@ -2086,72 +2108,91 @@ struct PhotoDetailView: View {
         return answer
     }
 
+    /// 段の左: いいね・コメント（読む操作）
+    @ViewBuilder
+    private func readActions(_ proxy: ScrollViewProxy) -> some View {
+        Button {
+            // 端末側のハートも合わせる（圏外でも一覧が出る）
+            Task { await toggleLikeHere() }
+        } label: {
+            // **いちばん押されるボタンがいちばん小さかった。**
+            // 既定の字のままで 20pt ほどしか無く、指では狙いにくい
+            // **分からない数は出さない**（読み込み前・圏外に「0」と描かない。
+            // `actionLabel` は数が nil なら印だけ）
+            actionLabel(systemImage: model.liked ? "heart.fill" : "heart",
+                        count: model.likes, pops: likePops)
+        }
+        .buttonStyle(.plain)
+        // 読み上げは「いいね、N」（印の名前と数字を連ねない）
+        .accessibilityLabel(L("いいね", "Like"))
+        .accessibilityValue(model.likes.map { "\($0)" } ?? "")
+        .accessibilityAddTraits(model.liked ? .isSelected : [])
+        // UI テストが名指しで押す（`CriticalFlowTests`・2026-10-22）
+        .accessibilityIdentifier("photo.like")
+
+        // 吹き出しを押すと下のコメントへ送る。**数は取れたときだけ**
+        // ——読み込み前・圏外に「0」を出すと「まだ無い」と読まれる。
+        // 2026-10-07 判断: 数は見出しと同じ `visibleCommentCount`（ブロックした人の分を引く）。
+        // サーバーの総数のままだと、見出しの「コメント（N）」と食い違った
+        Button {
+            withAnimation { proxy.scrollTo(Self.commentsAnchor, anchor: .top) }
+        } label: {
+            actionLabel(systemImage: "bubble.right", count: visibleCommentCount)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(CommentsHeading.label(commentCount: visibleCommentCount))
+    }
+
+    /// 段の右: 保存・共有（手元に残す操作）
+    @ViewBuilder
+    private var keepActions: some View {
+        // **保存**。いいねとは別の入れ物（`saves#<uid>`）。
+        //
+        // 🔴 以前はいいねの控え（`FavoritesStore`）を共用していたので、
+        // 保存を押すとハートが灯り、マイページの「いいねした写真」に
+        // **保存しただけの写真が並んで**いた。
+        Button {
+            Task { await toggleSave() }
+        } label: {
+            actionLabel(systemImage: savedPhotos.contains(current.id) ? "bookmark.fill" : "bookmark")
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(L("保存", "Save"))
+        .accessibilityAddTraits(savedPhotos.contains(current.id) ? .isSelected : [])
+        .accessibilityIdentifier("photo.save")
+
+        // **シェア**（配るのは画像ではなくページ）。個別ページが無い写真では
+        // 出さない——そのときは3つが両端揃えで並ぶ。
+        // 2026-11-11（札 #541）: 行き先はアプリの「送る」シート（ストーリーに載せる・リンクをコピー・
+        // ほかのアプリ）。印の場所と形は今のまま。外のアプリへは中の「ほかのアプリ」から
+        if shareURL(for: current) != nil {
+            Button {
+                Task { await openSendSheet() }
+            } label: {
+                actionLabel(systemImage: "square.and.arrow.up")
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Labels.Common.share)
+            .accessibilityIdentifier("photo.share")
+        }
+    }
+
     private func socialBar(_ proxy: ScrollViewProxy) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             // v2 の板 PhotoDetail: 左に いいね・コメント、右に 保存・共有。数は本文 15 の等幅の数字の白。
             // 外に -6 は、各ボタンの横の余白 6pt ぶん（印の端を本文の端に揃える）
-            HStack(spacing: Self.actionSpacing) {
-                Button {
-                    // 端末側のハートも合わせる（圏外でも一覧が出る）
-                    Task { await toggleLikeHere() }
-                } label: {
-                    // **いちばん押されるボタンがいちばん小さかった。**
-                    // 既定の字のままで 20pt ほどしか無く、指では狙いにくい
-                    // **分からない数は出さない**（読み込み前・圏外に「0」と描かない。
-                    // `actionLabel` は数が nil なら印だけ）
-                    actionLabel(systemImage: model.liked ? "heart.fill" : "heart",
-                                count: model.likes, pops: likePops)
+            // 大きな文字（アクセシビリティの大きさ）で1行に収まらないときは、
+            // 「いいね・コメント」と「保存・共有」の2段に積む（案8・板 P120LargeText。印を切らない）
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: Self.actionSpacing) {
+                    readActions(proxy)
+                    // v2: 保存・共有は右に寄せる（読む操作と手元に残す操作を分ける）
+                    Spacer(minLength: 0)
+                    keepActions
                 }
-                .buttonStyle(.plain)
-                // 読み上げは「いいね、N」（印の名前と数字を連ねない）
-                .accessibilityLabel(L("いいね", "Like"))
-                .accessibilityValue(model.likes.map { "\($0)" } ?? "")
-                .accessibilityAddTraits(model.liked ? .isSelected : [])
-                // UI テストが名指しで押す（`CriticalFlowTests`・2026-10-22）
-                .accessibilityIdentifier("photo.like")
-
-                // 吹き出しを押すと下のコメントへ送る。**数は取れたときだけ**
-                // ——読み込み前・圏外に「0」を出すと「まだ無い」と読まれる。
-                // 2026-10-07 判断: 数は見出しと同じ `visibleCommentCount`（ブロックした人の分を引く）。
-                // サーバーの総数のままだと、見出しの「コメント（N）」と食い違った
-                Button {
-                    withAnimation { proxy.scrollTo(Self.commentsAnchor, anchor: .top) }
-                } label: {
-                    actionLabel(systemImage: "bubble.right", count: visibleCommentCount)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(CommentsHeading.label(commentCount: visibleCommentCount))
-                // v2: 保存・共有は右に寄せる（読む操作と手元に残す操作を分ける）
-                Spacer(minLength: 0)
-
-                // **保存**。いいねとは別の入れ物（`saves#<uid>`）。
-                //
-                // 🔴 以前はいいねの控え（`FavoritesStore`）を共用していたので、
-                // 保存を押すとハートが灯り、マイページの「いいねした写真」に
-                // **保存しただけの写真が並んで**いた。
-                Button {
-                    Task { await toggleSave() }
-                } label: {
-                    actionLabel(systemImage: savedPhotos.contains(current.id) ? "bookmark.fill" : "bookmark")
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(L("保存", "Save"))
-                .accessibilityAddTraits(savedPhotos.contains(current.id) ? .isSelected : [])
-                .accessibilityIdentifier("photo.save")
-
-                // **シェア**（配るのは画像ではなくページ）。個別ページが無い写真では
-                // 出さない——そのときは3つが両端揃えで並ぶ。
-                // 2026-11-11（札 #541）: 行き先はアプリの「送る」シート（ストーリーに載せる・リンクをコピー・
-                // ほかのアプリ）。印の場所と形は今のまま。外のアプリへは中の「ほかのアプリ」から
-                if shareURL(for: current) != nil {
-                    Button {
-                        Task { await openSendSheet() }
-                    } label: {
-                        actionLabel(systemImage: "square.and.arrow.up")
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(Labels.Common.share)
-                    .accessibilityIdentifier("photo.share")
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: Self.actionSpacing) { readActions(proxy) }
+                    HStack(spacing: Self.actionSpacing) { keepActions }
                 }
             }
             .padding(.horizontal, -6)

@@ -36,7 +36,7 @@ struct TagPhotoGrid<Destination: View>: View {
                         .clipped()
                         .overlay(alignment: .bottom) { LeadCaption(photo: lead) }
                         .contentShape(Rectangle())
-                        .accessibilityLabel(lead.accessibilityText)
+                        .accessibilityLabel(PhotoSpoken.label(lead))
                 }
                 .buttonStyle(.plain)
             }
@@ -58,7 +58,7 @@ struct TagPhotoGrid<Destination: View>: View {
                                         .accessibilityLabel(L("複数枚の投稿", "Multiple photos"))
                                 }
                             }
-                            .accessibilityLabel(photo.accessibilityText)
+                            .accessibilityLabel(PhotoSpoken.label(photo))
                     }
                     .buttonStyle(.plain)
                 }

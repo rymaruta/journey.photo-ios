@@ -169,7 +169,7 @@ struct PhotoTile: View {
             .contentShape(RoundedRectangle(cornerRadius: Self.corner))
             .overlay(alignment: .bottomLeading) { caption }
             .overlay(alignment: .topTrailing) { multipleMark }
-            .accessibilityLabel(photo.accessibilityText)
+            .accessibilityLabel(PhotoSpoken.label(photo))
     }
 
     /// 複数枚の印。**束ねた写真が2枚以上この並びに在るときだけ**
