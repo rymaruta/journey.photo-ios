@@ -10096,6 +10096,10 @@ final class ScreenshotTests: JPUITestCase {
                   !line.contains("profile.tab"), !line.contains("mypage.tabs.pinned") else { continue }
             shown += 1
             lines.append("COVER \(tag) tree[\(i)] \(line.trimmingCharacters(in: .whitespaces).prefix(200))")
+            // 子の行（字下げの深い行・6行まで）も出す（何の部品かの手がかり）
+            for k in (i + 1)..<min(i + 7, tree.count) where indent(tree[k]) > indent(line) {
+                lines.append("COVER \(tag)   child \(tree[k].trimmingCharacters(in: .whitespaces).prefix(200))")
+            }
             var depth = indent(line)
             var j = i - 1
             var parents = 0

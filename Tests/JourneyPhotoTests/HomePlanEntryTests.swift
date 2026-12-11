@@ -133,3 +133,15 @@ final class WishlistPreviewSampleTests: XCTestCase {
         XCTAssertEqual(PreviewSession.wishlistSample, [])
     }
 }
+
+/// マイページの留まった区分の札に、系統の上の端の効果（iOS 26）の入れ物が重ならない（札 #875・Mac run 2387、2399、2400 の数）
+final class MyPagePinnedTabsEdgeTests: XCTestCase {
+    func testMyPageHidesTheSystemTopScrollEdge() throws {
+        let page = try AppSources.code("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
+        let scroll = try XCTUnwrap(page.range(of: ".refreshable { await reloadAll() }"))
+        XCTAssertTrue(page[scroll.upperBound...].prefix(300).contains(".hidesSystemTopScrollEdge()"),
+                      "マイページの縦の送りが系統の上の端の効果を出している（留まった札の上半分が押せない）")
+        let scrim = try AppSources.code("Sources/JourneyPhoto/Features/Profile/TopBarScrim.swift")
+        XCTAssertTrue(scrim.contains("self.scrollEdgeEffectHidden(true, for: .top)"))
+    }
+}
