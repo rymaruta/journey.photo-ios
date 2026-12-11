@@ -23,7 +23,7 @@ struct DMAttachTray: View {
     let planNote: String
     /// 旅行プランを共有できないときの1行（承認前など）。あれば行を押せなくする
     let planLock: String?
-    /// 押して送れるか（圏外・送っている最中・共有を待つ間は false・`DMAttach.trayEnabled`）
+    /// 押して送れるか（圏外・送っている最中・共有を待つ間は false・`DMAttach.canBegin`）
     let enabled: Bool
     let onRetry: (DMAttach.Tab) -> Void
     let onPost: () -> Void

@@ -61,12 +61,55 @@ final class DMAttachTests: XCTestCase {
         XCTAssertTrue(DMAttach.planShareNote(peerName: "さき").contains("さき"))
     }
 
-    /// 圏外・送っている最中・共有を待つ間は、トレイから次の1通を送れない
+    /// 圏外・送っている最中（旅行プランの共有を待つ間も、知らせの1通が送っている最中になる）・「＋」を押せない会話では、
+    /// トレイから次の1通を送り始められない
     func testTrayIsDisabledWhileSending() {
-        XCTAssertTrue(DMAttach.trayEnabled(offline: false, sending: false, busy: false))
-        XCTAssertFalse(DMAttach.trayEnabled(offline: false, sending: true, busy: false), "送っている最中に次を送れる")
-        XCTAssertFalse(DMAttach.trayEnabled(offline: false, sending: false, busy: true), "共有を待つ間に次を送れる")
-        XCTAssertFalse(DMAttach.trayEnabled(offline: true, sending: false, busy: false), "圏外で送れる")
+        XCTAssertTrue(DMAttach.canBegin(canAttach: true, offline: false, sending: false))
+        XCTAssertFalse(DMAttach.canBegin(canAttach: true, offline: false, sending: true), "送っている最中に次を送れる")
+        XCTAssertFalse(DMAttach.canBegin(canAttach: true, offline: true, sending: false), "圏外で送れる")
+        XCTAssertFalse(DMAttach.canBegin(canAttach: false, offline: false, sending: false), "承認前に送れる")
+        // 共有を待つ間: 共有の前に知らせの1通を控えに入れるので「送っている最中」になる
+        var log = DMThreadLog()
+        XCTAssertTrue(log.begin(text: "旅行プラン「秋の京都」を共有しました", clientId: "k-plan", attached: true))
+        XCTAssertFalse(DMAttach.canBegin(canAttach: true, offline: false, sending: log.isSending), "共有を待つ間に次を送れる")
+    }
+
+    /// 旅行プランを共有できるのは、今の入口と同じ門（承認済みの会話）だけ
+    func testCanSharePlanMatchesTheExistingGate() {
+        func share(incoming: Bool = false, peer: Bool = true, isNew: Bool = false, deleted: Bool = false,
+                   state: DMEntryState? = .inbox, remaining: Int? = nil) -> Bool {
+            DMAttach.canSharePlan(incomingRequest: incoming, hasPeer: peer, isNew: isNew, deletedPeer: deleted,
+                                  state: state, remaining: remaining)
+        }
+        XCTAssertTrue(share(), "承認済みの会話で共有できない")
+        XCTAssertFalse(share(incoming: true, state: .request), "受け取った承認前のリクエストで共有できる")
+        XCTAssertFalse(share(state: .request), "承認前の会話で共有できる")
+        XCTAssertFalse(share(state: .pending), "自分が始めた承認前の会話で共有できる")
+        XCTAssertFalse(share(remaining: 2), "承認前の残りがあるのに共有できる")
+        XCTAssertFalse(share(isNew: true), "まだ会話が無いのに共有できる")
+        XCTAssertFalse(share(deleted: true), "退会した相手と共有できる")
+        XCTAssertFalse(share(peer: false))
+        XCTAssertFalse(share(state: nil), "読む前に共有できる")
+    }
+
+    /// 返信して承認になったら、手元の会話も承認済みにする（置き場所だけを替え、ほかはそのまま）
+    func testAcceptedLocallyOpensTheInbox() {
+        let request = DMConversation(id: "c", peerId: "p", name: "さき", state: .request, canSend: true, t: "t1",
+                                     items: [DMMessage(id: "m1", from: "p", mine: false, text: "こんにちは", t: "t1")])
+        let accepted = request.acceptedLocally
+        XCTAssertEqual(accepted.state, .inbox)
+        XCTAssertEqual(accepted.items, request.items)
+        XCTAssertEqual(accepted.peerId, "p")
+        XCTAssertEqual(accepted.t, "t1")
+        XCTAssertTrue(DMAttach.canSharePlan(incomingRequest: false, hasPeer: true, isNew: false, deletedPeer: false,
+                                            state: accepted.state, remaining: accepted.requestRemaining),
+                      "承認になったあとも旅行プランの札が止まったまま")
+    }
+
+    /// 「視差効果を減らす」では、最後の通までの送りも動かさない
+    func testScrollIsStillWhenMotionIsReduced() {
+        XCTAssertNil(DMAttachMotion.scrollAnimation(reduceMotion: true), "動きを減らす設定で動かして送る")
+        XCTAssertNotNil(DMAttachMotion.scrollAnimation(reduceMotion: false))
     }
 
     /// 共有は通ったのに知らせの1通が断られたら、共有できたことも言う。ほかは今までの言葉

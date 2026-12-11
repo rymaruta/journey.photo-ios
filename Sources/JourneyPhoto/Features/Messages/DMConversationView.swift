@@ -83,8 +83,6 @@ struct DMConversationView: View {
     @State private var openingPhoto = false
     /// 「視差効果を減らす」（UI テストは `-JPPreviewReduceMotion` でも立てる・Debug のみ）
     private var reduceMotion: Bool { systemReduceMotion || PreviewSession.reduceMotion }
-    /// 「＋」の旅行プランの共有を待っている（その間はトレイから次を送れない）
-    @State private var attachBusy = false
     /// 会話の幅（吹き出しの最大幅＝この 78%）
     @State private var threadWidth: CGFloat = 0
     /// 引用札の見せ方に使う時刻。**開いている間に期限が来たら進めて描き直す**（「タップで見る」を残さない）
@@ -146,8 +144,14 @@ struct DMConversationView: View {
     private var tripSharePeer: TripSharePeer? {
         // 旅行プランの入口（`tripOffered`）と同じく、受け取った承認前のリクエストでは出さない。加えて、自分が送って
         // まだ承認されていない会話でも出さない（サーバーが断る・`tripShare.ts` の `canShareDirectly`）
-        guard tripOffered, let peerId, !isNew, !isDeletedPeer, meta?.state == .inbox, remaining == nil else { return nil }
+        guard canSharePlan, let peerId else { return nil }
         return TripSharePeer(id: peerId, name: peerName)
+    }
+
+    /// 旅行プランを共有できる会話か（`DMAttach.canSharePlan`・今の入口と「＋」のトレイで同じ門）
+    private var canSharePlan: Bool {
+        DMAttach.canSharePlan(incomingRequest: isIncomingRequest, hasPeer: peerId != nil, isNew: isNew,
+                              deletedPeer: isDeletedPeer, state: meta?.state, remaining: remaining)
     }
 
     /// 相手からのリクエスト（自分が受け取った・まだ承認していない）
@@ -564,7 +568,10 @@ struct DMConversationView: View {
             .onAppear { proxy.scrollTo(Self.bottomId, anchor: .bottom) }
             // 「＋」のトレイが開き終えたら、縮んだ会話の最後の通まで送る（模型: 会話が上へ押し上がる・`DMAttachModel.settledOpens`）
             .onChange(of: attach.settledOpens) { _, _ in
-                withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(Self.bottomId, anchor: .bottom) }
+                // 「視差効果を減らす」では動かさずに送る
+                withAnimation(DMAttachMotion.scrollAnimation(reduceMotion: reduceMotion)) {
+                    proxy.scrollTo(Self.bottomId, anchor: .bottom)
+                }
             }
             .onChange(of: log.messages.count + log.outgoing.count) { old, new in
                 // 通が減ったとき（送信の取り消し）は動きを付けずに送る（`DMBottomScroll`・2026-11-18 判断）
@@ -777,8 +784,8 @@ struct DMConversationView: View {
                      plans: DMAttachModel.plans(status: tripPlans.status, plans: tripPlans.plans, me: auth.userId),
                      photoEmpty: attach.photoEmpty,
                      planNote: DMAttach.planShareNote(peerName: peerName),
-                     planLock: DMAttach.planShareLock(canShare: tripSharePeer != nil),
-                     enabled: DMAttach.trayEnabled(offline: connectivity.isOffline, sending: log.isSending, busy: attachBusy),
+                     planLock: DMAttach.planShareLock(canShare: canSharePlan),
+                     enabled: canBeginAttached,
                      onRetry: { tab in Task { await loadAttach(tab, force: true) } },
                      onPost: {
                          setAttachOpen(false)
@@ -815,11 +822,15 @@ struct DMConversationView: View {
         }
     }
 
+    /// トレイから次の1通を送り始められるか（`DMAttach.canBegin`・トレイの `enabled` と送り始める門で同じ）
+    private var canBeginAttached: Bool {
+        DMAttach.canBegin(canAttach: canAttach, offline: connectivity.isOffline, sending: log.isSending)
+    }
+
     /// 送り始める前のそろえ（押せるか・トレイを閉じる・前の断りの文を消す）
     private func beginAttached(text: String, photo: DMPhotoQuote? = nil) -> String? {
         // 送っている最中・共有を待つ間は次を送らない（同じ時に2通を走らせない・欄の送信と同じ決まり）
-        guard canAttach, DMAttach.trayEnabled(offline: connectivity.isOffline, sending: log.isSending, busy: attachBusy)
-        else { return nil }
+        guard canBeginAttached else { return nil }
         let clientId = DMRules.newClientId()
         guard log.begin(text: text, clientId: clientId, attached: true, photo: photo) else { return nil }
         actionError = nil
@@ -841,14 +852,13 @@ struct DMConversationView: View {
     }
 
     /// 旅行プランを送る: 相手を仲間に入れ（今の共有の口）、会話にも1通で知らせる。
-    /// **門は今の入口と同じ `tripSharePeer`**（承認前のリクエストでは共有しない）。
+    /// **門は今の入口と同じ `canSharePlan`**（承認前のリクエストでは共有しない）。共有を待つ間は、先に入れた知らせの
+    /// 1通が「送っている最中」なので、トレイから次は送れない（`DMAttach.canBegin`）
     /// 共有を断られたら知らせの1通は送らない（欄の上に訳）。共有が通って1通が断られたら、共有できたことも言う
     private func sendAttached(plan: TripPlan) async {
-        guard let peer = tripSharePeer, !attachBusy else { return }
+        guard canSharePlan, let peer = tripSharePeer else { return }
         let text = DMAttach.planMessage(plan)
         guard let clientId = beginAttached(text: text) else { return }
-        attachBusy = true
-        defer { attachBusy = false }
         do {
             _ = try await environment.tripShare.share(planId: plan.planId, with: peer.id)
         } catch {
@@ -1011,7 +1021,11 @@ struct DMConversationView: View {
             // 送れたときだけ打ちかけの文を忘れる（送っている間に打ち直した文は残す）
             if !attached { TypingDrafts.sent(text, on: .dm(conversationId)) }
             // 受け取ったリクエストに返信した＝承認（受信箱へ移す）
-            if isIncomingRequest { store.apply { $0.accepting(conversationId) } }
+            // 手元の会話も承認済みに（`accept()` と同じ・旅行プランの札などが止まったままにならない）
+            if isIncomingRequest {
+                store.apply { $0.accepting(conversationId) }
+                meta = meta?.acceptedLocally
+            }
             if isNew {
                 // 1通目で会話ができた。会話をはじめから読み、受信箱にも出す（`since` はまだ無い）
                 newSent += 1
@@ -1115,11 +1129,7 @@ struct DMConversationView: View {
         do {
             try await environment.dm.accept(conversationId)
             store.apply { $0.accepting(conversationId) }
-            if let meta {
-                self.meta = DMConversation(id: meta.id, peerId: meta.peerId, name: meta.name, username: meta.username,
-                                           deleted: meta.deleted, state: .inbox, canSend: meta.canSend,
-                                           requestRemaining: meta.requestRemaining, t: meta.t, items: meta.items)
-            }
+            meta = meta?.acceptedLocally
             // 2026-11-16 判断（A8）: 承認したらそのまま書ける（欄を押させない）
             arriveAccepted()
         } catch {

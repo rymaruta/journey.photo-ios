@@ -106,4 +106,9 @@ enum DMAttachMotion {
     static func animation(reduceMotion: Bool) -> Animation? {
         reduceMotion ? nil : .easeOut(duration: duration)
     }
+
+    /// 開き終えたあと、最後の通まで送るときの動き。「視差効果を減らす」では動かさずに送る
+    static func scrollAnimation(reduceMotion: Bool) -> Animation? {
+        reduceMotion ? nil : .easeOut(duration: 0.2)
+    }
 }

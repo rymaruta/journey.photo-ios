@@ -134,9 +134,20 @@ enum DMAttach {
         canShare ? nil : L("承認すると共有できます", "You can share once you accept.")
     }
 
-    /// トレイから送れるか（圏外・送っている最中・旅行プランの共有を待っている間は止める）
-    static func trayEnabled(offline: Bool, sending: Bool, busy: Bool) -> Bool {
-        !offline && !sending && !busy
+    /// 旅行プランを共有できる会話か。**今の入口（作ったプランの「[名前] と共有する」）と同じ門**:
+    /// 受け取った承認前のリクエストではなく、相手がいて、まだ会話が無いのではなく、退会しておらず、承認済み（`inbox`）で、
+    /// 自分が始めた承認前（残りの通数がある）でもない（サーバーの `tripShare.ts` の `canShareDirectly`）。
+    /// 会話の画面の `tripSharePeer` も、トレイの札も、送る処理もここだけを呼ぶ
+    static func canSharePlan(incomingRequest: Bool, hasPeer: Bool, isNew: Bool, deletedPeer: Bool,
+                             state: DMEntryState?, remaining: Int?) -> Bool {
+        !incomingRequest && hasPeer && !isNew && !deletedPeer && state == .inbox && remaining == nil
+    }
+
+    /// トレイから次の1通を送り始められるか（「＋」を押せる会話で、圏外でなく、送っている最中でない）。
+    /// 旅行プランの共有を待つ間も止まる: 共有の前に知らせの1通を控えに入れる（送っている最中になる）ので。
+    /// トレイの `enabled` も、送り始める処理の門も、ここだけを呼ぶ
+    static func canBegin(canAttach: Bool, offline: Bool, sending: Bool) -> Bool {
+        canAttach && !offline && !sending
     }
 
     /// 「＋」から送った1通が断られたときの欄の上の文。旅行プランの共有は通ったのに知らせの1通が断られたら、
