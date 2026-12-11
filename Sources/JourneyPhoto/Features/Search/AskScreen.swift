@@ -32,12 +32,19 @@ struct AskScreen: View {
     /// 答えの「みんなの写真」に使う公開の写真と、取りに行き終えたか（`AskPhotoSource`・札 #837）
     @State private var publicPhotos: [Photo] = []
     @State private var photosLoaded = false
-    @State private var officialSpots: [OfficialSpot] = []
+    @State private var officialSpots: [OfficialSpot] = [] { didSet { officialSpotsRevision &+= 1 } }
+    /// 台帳を入れ替えた回数（行き先の札の鍵・件数が同じまま中身が替わっても作り直す）
+    @State private var officialSpotsRevision = 0
     /// 旅行プランの行き先の札（`AskPlanFlow.placeChoices`）。2026-12-04 判断（札 #837・Mac の回 2179 の timeline）:
     /// **`body` で作らない。** 6,043 件の台帳を 20 の行き先で読むので 1 回 0.9〜1.3 秒かかり、描き直すたびに（索引が届いた、
     /// 引き始めた、閉じた）メインの流れが止まっていた（`choicesStart@1014, choicesEnd@2315, hitch2404@2342`）。
     /// 手がかりの県か台帳が変わったときだけ、メインの外で作る
     @State private var placeChoices: [TripAIPlaceChoice] = []
+    /// 今の `placeChoices` を作った鍵。今の鍵と違う間は「作っている」（行き先の列に読み込み中の印を出す）
+    @State private var placeChoicesKey: AskPlanFlow.ChoicesKey?
+    private var placeChoicesTaskKey: AskPlanFlow.ChoicesKey {
+        AskPlanFlow.ChoicesKey(prefectures: AskPlanFlow.firstPrefectures(engine: engine), spotsRevision: officialSpotsRevision)
+    }
     /// 下の欄の字。**打っている間にこの画面の `body` を描き直さない**（2026-12-04 判断・owner「入力枠で文字を打つ時や変換するとき重い」）。
     /// 前は `@State var draft: String` で、1字打つたび（変換の途中の字も）に画面全体（会話、地図、写真、例の札、前の会話の一覧）を
     /// 描き直していた。字は箱（`AskDraft`）に入れ、見張るのは下の欄（`AskComposerField` の `@ObservedObject`）だけにする。
@@ -170,7 +177,8 @@ struct AskScreen: View {
                     .accessibilityAddTraits(.isHeader)
                 }
             }
-            .modifier(AskPlanFlow(ask: $planAsk, index: officialSpots, placeChoices: placeChoices))
+            .modifier(AskPlanFlow(ask: $planAsk, index: officialSpots, placeChoices: placeChoices,
+                                  placeChoicesLoading: placeChoicesKey != placeChoicesTaskKey))
             .background {
                 if let planJob { AskPlanJobWatch(job: planJob) { settle(planJob, $0) } }
             }
@@ -211,11 +219,13 @@ struct AskScreen: View {
             probeMark("refillEnd")
         }
         .task(id: auth.userId) { await loadPro() }
-        .task(id: AskPlanFlow.ChoicesKey(prefectures: AskPlanFlow.firstPrefectures(engine: engine), spots: officialSpots.count)) {
+        .task(id: placeChoicesTaskKey) {
+            let key = placeChoicesTaskKey
             let first = AskPlanFlow.firstPrefectures(engine: engine), spots = officialSpots
             let choices = await AskPlanFlow.placeChoices(first: first, spots: spots)
             guard !Task.isCancelled else { return }
             placeChoices = choices
+            placeChoicesKey = key
         }
         .onAppear {
             #if DEBUG
@@ -765,6 +775,7 @@ struct AskPlanFlow: ViewModifier {
     @Binding var ask: TripAIAsk?
     let index: [OfficialSpot]
     let placeChoices: [TripAIPlaceChoice]
+    var placeChoicesLoading = false
     @EnvironmentObject private var environment: AppEnvironment
     @EnvironmentObject private var auth: AuthStore
     @EnvironmentObject private var wishlist: WishlistStore
@@ -777,7 +788,7 @@ struct AskPlanFlow: ViewModifier {
         content
             .sheet(isPresented: Binding(get: { ask != nil }, set: { if !$0 { ask = nil } })) {
                 if let ask {
-                    TripAIAskSheet(ask: ask, placeChoices: placeChoices,
+                    TripAIAskSheet(ask: ask, placeChoices: placeChoices, placeChoicesLoading: placeChoicesLoading,
                                    start: startAfterSheet, index: index, wishlist: wishlist.spotIds)
                 }
             }
@@ -798,10 +809,10 @@ struct AskPlanFlow: ViewModifier {
         }
     }
 
-    /// 行き先の札を作り直す鍵（手がかりの県と、台帳の件数）
+    /// 行き先の札を作り直す鍵（手がかりの県と、台帳を入れ替えた回数）
     struct ChoicesKey: Equatable {
         let prefectures: [String]
-        let spots: Int
+        let spotsRevision: Int
     }
 
     /// 行き先の手がかり: 答えに出た観光スポットの県（6つまで・軽い）

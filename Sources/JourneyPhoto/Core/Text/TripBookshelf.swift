@@ -432,30 +432,103 @@ enum TripBookshelf {
     /// いちばん近い県を探すので、冊数・枚数が増えるほど重い。棚の `body` で毎回引いていたので、一冊を開く・閉じるたびに
     /// マイページが描き直されると（`onDisappear`・`onAppear` で状態を書く）、動きの最中にすべての旅の県を引き直していた。
     /// 同じ旅（`==`）・同じ地名なら前に作った一冊をそのまま返す。棚に無くなった旅は控えから落とす
-    final class BookMemo {
-        private let resolver: PrefectureResolver
+    ///
+    /// 2026-12-10 判断（札 #857）: 棚はこれを**主の糸の外**で呼ぶ（`TripShelfList.makeBooks`）。本棚が出た直後に、一冊を作る
+    /// （県を引く）のに主の糸が 126〜168ms 塞がっていた（Mac run 2242・2243 の `books`）。控えは鍵で守る。
+    /// 役所の点の表（`spineResolver`・同梱の JSON を読む）も、作るときに初めて触る（画面を作るとき＝主の糸で読まない）
+    final class BookMemo: @unchecked Sendable {
+        /// nil なら役所の点の表（`TripBookshelf.spineResolver`）。作るときに初めて読む
+        private let resolver: PrefectureResolver?
+        private let lock = NSLock()
         private var posted: [String: (trip: TripBook.Trip, book: Book)] = [:]
         private var device: [String: (trip: LibraryTrip, name: String?, book: Book)] = [:]
+        private var built = 0
+        /// 控えの世代（`clear` のたびに上がる）
+        private var generation = 0
         /// 一冊を作り直した回数（試験）
-        private(set) var builtCount = 0
+        var builtCount: Int { lock.withLock { built } }
 
-        init(resolver: PrefectureResolver = TripBookshelf.spineResolver) {
+        init(resolver: PrefectureResolver? = nil) {
             self.resolver = resolver
         }
 
-        /// 投稿した旅 → 端末の旅の順の一冊（`TripShelfList` の並び）
+        /// 自分の棚（マイページ）の控え。マイページが写真を読み終えたら、主の糸の外で先に作っておく
+        /// （`MyPageTripsShelf.prewarm`・札 #857）。棚を開いたときは控えから出すだけ
+        static let mine = BookMemo()
+
+        /// 全部の一冊が控えにあれば、それを返す（作らない・控えも変えない）。1冊でも無ければ nil。
+        /// 画面（主の糸）から呼ぶので待たない: ほかの糸が控えを書いている最中なら nil（棚は前の棚か骨組みのまま）
+        func cachedBooks(posted trips: [TripBook.Trip], device deviceTrips: [LibraryTrip], names: [String: String]) -> [Book]? {
+            guard lock.try() else { return nil }
+            defer { lock.unlock() }
+            return {
+                var made: [Book] = []
+                made.reserveCapacity(trips.count + deviceTrips.count)
+                for trip in trips {
+                    guard let kept = posted[trip.id], kept.trip == trip else { return nil }
+                    made.append(kept.book)
+                }
+                for trip in deviceTrips {
+                    guard let kept = device[trip.id], kept.trip == trip, kept.name == names[trip.id] else { return nil }
+                    made.append(kept.book)
+                }
+                return made
+            }()
+        }
+
+        /// 控えを空にする（ログアウト・次の人に前の人の旅を残さない）
+        func clear() {
+            lock.withLock {
+                posted = [:]
+                device = [:]
+                generation += 1
+            }
+        }
+
+        /// 投稿した旅 → 端末の旅の順の一冊（`TripShelfList` の並び）。どの糸から呼んでもよい。
+        /// 鍵を持つのは控えを写すときと書き戻すときだけ（作っている間は持たない・`cachedBooks` を待たせない）
         func books(posted trips: [TripBook.Trip], device deviceTrips: [LibraryTrip], names: [String: String]) -> [Book] {
+            let start = snapshot()
+            let made = build(posted: trips, device: deviceTrips, names: names, from: start)
+            commit(made, over: start)
+            return made.books
+        }
+
+        /// 写した控え。`generation` は写したときの世代（`clear` のたびに上がる）
+        struct Snapshot {
+            let generation: Int
+            let posted: [String: (trip: TripBook.Trip, book: Book)]
+            let device: [String: (trip: LibraryTrip, name: String?, book: Book)]
+        }
+
+        /// 作った一冊と、書き戻す控え
+        struct Made {
+            let books: [Book]
+            let posted: [String: (trip: TripBook.Trip, book: Book)]
+            let device: [String: (trip: LibraryTrip, name: String?, book: Book)]
+            let built: Int
+        }
+
+        func snapshot() -> Snapshot {
+            lock.withLock { Snapshot(generation: generation, posted: posted, device: device) }
+        }
+
+        /// 写した控えを使って一冊を作る（鍵は持たない）
+        func build(posted trips: [TripBook.Trip], device deviceTrips: [LibraryTrip], names: [String: String],
+                   from start: Snapshot) -> Made {
+            let resolver = self.resolver ?? TripBookshelf.spineResolver
+            var built = 0
             var nextPosted: [String: (trip: TripBook.Trip, book: Book)] = [:]
             var nextDevice: [String: (trip: LibraryTrip, name: String?, book: Book)] = [:]
             var made: [Book] = []
             made.reserveCapacity(trips.count + deviceTrips.count)
             for trip in trips {
                 let book: Book
-                if let kept = posted[trip.id], kept.trip == trip {
+                if let kept = start.posted[trip.id], kept.trip == trip {
                     book = kept.book
                 } else {
                     book = TripBookshelf.book(trip, resolver: resolver)
-                    builtCount += 1
+                    built += 1
                 }
                 nextPosted[trip.id] = (trip, book)
                 made.append(book)
@@ -463,19 +536,39 @@ enum TripBookshelf {
             for trip in deviceTrips {
                 let name = names[trip.id]
                 let book: Book
-                if let kept = device[trip.id], kept.trip == trip, kept.name == name {
+                if let kept = start.device[trip.id], kept.trip == trip, kept.name == name {
                     book = kept.book
                 } else {
                     book = TripBookshelf.book(trip, name: name, resolver: resolver)
-                    builtCount += 1
+                    built += 1
                 }
                 nextDevice[trip.id] = (trip, name, book)
                 made.append(book)
             }
-            posted = nextPosted
-            device = nextDevice
-            return made
+            return Made(books: made, posted: nextPosted, device: nextDevice, built: built)
         }
+
+        /// 作った控えを書き戻す。写したあとに `clear`（ログアウト）があった回は書かない
+        /// （前の人の一冊を、空にした控えへ戻さない・確かめ役の指摘 2026-12-11）。書いたら true
+        @discardableResult
+        func commit(_ made: Made, over start: Snapshot) -> Bool {
+            lock.withLock {
+                guard generation == start.generation else { return false }
+                posted = made.posted
+                device = made.device
+                built += made.built
+                return true
+            }
+        }
+    }
+
+    // MARK: - 背の絵の現れ方
+
+    /// 背の描き置きの層（札 #857・2026-12-10）。絵が無ければ無地の背だけ、絵が現れている間は無地の上に絵の背を重ね、
+    /// 現れ終えたら絵の背だけ。**止まっているときは、いつも1冊1枚**（描き置きを増やさない）
+    static func spineLayers(hasArt: Bool, arriving: Bool) -> (plain: Bool, art: Bool) {
+        guard hasArt else { return (plain: true, art: false) }
+        return (plain: arriving, art: true)
     }
 
     // MARK: - 背の地の色

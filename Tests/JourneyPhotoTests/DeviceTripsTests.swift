@@ -161,7 +161,7 @@ final class DeviceTripsTests: XCTestCase {
         let mine = try AppSources.text("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
         XCTAssertTrue(mine.contains("DeviceTripSection(store:"))
         // 端末の旅は本棚に投稿した旅と一緒に並ぶ（札 #714）。投稿済みの日がある旅を外すのは今までどおり
-        XCTAssertTrue(mine.contains("deviceTrips.books(posted: posted, isMine: true)"))
+        XCTAssertTrue(mine.contains("store.books(posted: posted, isMine: true)"))
     }
 
     // MARK: - 地名（一冊につき1回）
