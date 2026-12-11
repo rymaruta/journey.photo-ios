@@ -119,8 +119,6 @@ struct DMConversationView: View {
     @State private var openedGroup: GroupOpen?
     /// 欄の左の「＋」のトレイ（2026-12-11・札 #875・`DMAttachModel`）。旅行プランは上の `tripPlans`（同じ一覧の口）を使う
     @StateObject private var attach = DMAttachModel()
-    /// 会話の高さ（トレイが出て縮んだら最後の通まで送り直す・`DMAttachMotion.keepsBottom`）
-    @State private var threadHeight: CGFloat = 0
 
     /// 受信箱の行（読み込む前の見出しの名前に使う）
     private var seed: DMThread? { store.inbox.items.first { $0.id == conversationId } }
@@ -560,13 +558,9 @@ struct DMConversationView: View {
                 threadWidth = width
             }
             .onAppear { proxy.scrollTo(Self.bottomId, anchor: .bottom) }
-            // 「＋」のトレイで会話が縮んだら、縮み終えた高さで最後の通まで送る（模型: 会話が上へ押し上がる）
-            .onGeometryChange(for: CGFloat.self) { geometry in geometry.size.height } action: { height in
-                let old = threadHeight
-                threadHeight = height
-                if DMAttachMotion.keepsBottom(oldHeight: old, newHeight: height, trayOpen: attach.isOpen) {
-                    proxy.scrollTo(Self.bottomId, anchor: .bottom)
-                }
+            // 「＋」のトレイが開き終えたら、縮んだ会話の最後の通まで送る（模型: 会話が上へ押し上がる・`DMAttachModel.settledOpens`）
+            .onChange(of: attach.settledOpens) { _, _ in
+                withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(Self.bottomId, anchor: .bottom) }
             }
             .onChange(of: log.messages.count + log.outgoing.count) { old, new in
                 // 通が減ったとき（送信の取り消し）は動きを付けずに送る（`DMBottomScroll`・2026-11-18 判断）

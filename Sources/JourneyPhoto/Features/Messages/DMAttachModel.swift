@@ -13,11 +13,22 @@ final class DMAttachModel: ObservableObject {
     @Published var tab: DMAttach.Tab = .photo
     @Published private(set) var photos: DMAttach.Load<Photo> = .loading
     @Published private(set) var spots: DMAttach.Load<DMAttach.Spot> = .loading
+    /// 開き終えた回数。会話はこれが増えたら最後の通まで送る（トレイが出て縮み終えた高さで送る）。
+    ///
+    /// 2026-12-11 判断（Mac run 2358 の 86m10 の絵、run 2372 の数: 開いたあと最後の通が y=744、トレイの上端が y=498）:
+    /// 開くと同時に送ると、まだ縮む前の高さで送るので、縮んだ分だけ最後の通がトレイの下に隠れた。
+    /// 会話の高さの変わり目（`onGeometryChange`）で送る形も外れた（run 2372）。動きが終わってから送る
+    @Published private(set) var settledOpens = 0
 
-    /// 開く・閉じる。「視差効果を減らす」では動かさない（`DMAttachMotion.animation`）
+    /// 開く・閉じる。「視差効果を減らす」では動かさない（`DMAttachMotion.animation`）。開き終えたら `settledOpens` を進める
     func setOpen(_ open: Bool, reduceMotion: Bool) {
         guard open != isOpen else { return }
-        withAnimation(DMAttachMotion.animation(reduceMotion: reduceMotion)) { isOpen = open }
+        withAnimation(DMAttachMotion.animation(reduceMotion: reduceMotion)) {
+            isOpen = open
+        } completion: { [weak self] in
+            guard let self, open, self.isOpen else { return }
+            self.settledOpens += 1
+        }
     }
 
     /// 自分の写真を読む。`fetch` は読めなければ nil。`force` は「もう一度」（読めた分があっても読み直す）
@@ -56,21 +67,12 @@ final class DMAttachModel: ObservableObject {
     }
 }
 
-/// トレイの出し入れの動きと、そのとき会話をどこまで送るか
+/// トレイの出し入れの動き
 enum DMAttachMotion {
     /// 出し入れの時間（模型の `transition: transform .25s ease`）
     static let duration = 0.25
 
     static func animation(reduceMotion: Bool) -> Animation? {
         reduceMotion ? nil : .easeOut(duration: duration)
-    }
-
-    /// 会話の高さが変わったとき、最後の通まで送り直すか。**トレイが出て会話が縮んだときだけ**。
-    ///
-    /// 2026-12-11 判断（Mac run 2358 の 86m10 の絵: トレイを開くと最後の通が隠れた）: 開くと同時に下へ送ると、
-    /// まだ縮む前の高さで送るので、そのあと縮んだ分だけ最後の通がトレイの下に隠れる。縮み終えた高さを受けてから送る。
-    /// 閉じたとき（広がる）・トレイの無いとき（キーボードなど）は今までどおり送らない
-    static func keepsBottom(oldHeight: CGFloat, newHeight: CGFloat, trayOpen: Bool) -> Bool {
-        trayOpen && oldHeight > 0 && newHeight < oldHeight - 0.5
     }
 }

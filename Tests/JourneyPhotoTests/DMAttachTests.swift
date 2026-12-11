@@ -158,13 +158,20 @@ final class DMAttachTests: XCTestCase {
 
     // MARK: トレイを開いたときの会話の送り
 
-    /// トレイが出て会話が縮んだら、縮み終えた高さで最後の通まで送る。閉じた（広がった）・トレイの無い縮み（キーボード）・
-    /// 測る前（0）は送らない（Mac run 2358 の 86m10: 開いた瞬間に送ると最後の通がトレイに隠れた）
-    func testKeepsLastMessageAboveTheTray() {
-        XCTAssertTrue(DMAttachMotion.keepsBottom(oldHeight: 640, newHeight: 280, trayOpen: true), "トレイで縮んでも送らない")
-        XCTAssertFalse(DMAttachMotion.keepsBottom(oldHeight: 280, newHeight: 640, trayOpen: false), "閉じて広がったのに送る")
-        XCTAssertFalse(DMAttachMotion.keepsBottom(oldHeight: 640, newHeight: 380, trayOpen: false), "キーボードで縮んだときまで送る")
-        XCTAssertFalse(DMAttachMotion.keepsBottom(oldHeight: 0, newHeight: 280, trayOpen: true), "測る前に送る")
-        XCTAssertFalse(DMAttachMotion.keepsBottom(oldHeight: 280, newHeight: 280, trayOpen: true))
+    /// 開き終えたときだけ、会話を最後の通まで送る合図を進める（閉じたとき・開いたままもう一度開いたときは進めない）。
+    /// Mac run 2358・2372: 開くと同時に送ると、縮む前の高さで送るので最後の通がトレイに隠れた
+    @MainActor
+    func testSettledOpenSignalsScrollOnlyWhenOpened() {
+        let model = DMAttachModel()
+        model.setOpen(true, reduceMotion: false)
+        XCTAssertTrue(model.isOpen)
+        XCTAssertEqual(model.settledOpens, 1, "開き終えても最後の通まで送らない")
+        model.setOpen(true, reduceMotion: false)
+        XCTAssertEqual(model.settledOpens, 1, "開いたままなのにもう一度送る")
+        model.setOpen(false, reduceMotion: true)
+        XCTAssertFalse(model.isOpen)
+        XCTAssertEqual(model.settledOpens, 1, "閉じたのに送る")
+        model.setOpen(true, reduceMotion: true)
+        XCTAssertEqual(model.settledOpens, 2, "動きを減らす設定で開いたときに送らない")
     }
 }
