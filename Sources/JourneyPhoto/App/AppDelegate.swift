@@ -108,7 +108,7 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
         }
         // すれちがいの束が前面で届いた: ホームの札を「いま」で出し直す
         if kind == PassBundleNotifier.kind { await MainActor.run { PassStore.shared.noteArrival() } }
-        if kind != SeasonReminder.kind && kind != PassBundleNotifier.kind {
+        if kind != SeasonReminder.kind && kind != PassBundleNotifier.kind && kind != UploadDoneNotifier.kind {
             await MainActor.run { NotificationRouter.shared.noteArrival() }
         }
         return [.banner, .list, .sound, .badge]
@@ -130,6 +130,11 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
         let kind = response.notification.request.content.userInfo["kind"] as? String
         if let destination = SeasonReminder.destination(response.notification.request.content.userInfo) {
             await MainActor.run { TabRouter.shared.openSeasonReminder(destination) }
+            return
+        }
+        // 投稿が裏で上がり終えた知らせ（案4）: マイページの旅の記録（1枚なら投稿）を開く
+        if let tab = UploadDoneNotifier.tab(response.notification.request.content.userInfo) {
+            await MainActor.run { TabRouter.shared.openMyPage(tab: tab) }
             return
         }
         // すれちがいの束（端末の中で予約したもの）: ホームへ行って束を開く

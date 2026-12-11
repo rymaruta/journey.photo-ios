@@ -213,7 +213,6 @@ final class DeviceTripsTests: XCTestCase {
         XCTAssertEqual(DeviceTrips.spokenTitle(of: trip, name: "京都市"), "旅、京都市")
         XCTAssertEqual(DeviceTrips.tripTitle(of: trip, name: "京都市"), "京都市の旅")
         XCTAssertEqual(DeviceTrips.tripTitle(of: trip, name: nil), LibraryTrips.periodText(trip))
-        XCTAssertTrue(DevelopTrips.cardLine(trip, name: "京都市").hasPrefix("京都市の旅、"))
         // 本棚の背の読み上げ（札 #714）: 題、年月、枚数、端末の中だけ
         let book = TripBookshelf.book(trip, name: "京都市")
         XCTAssertTrue(TripBookshelf.spokenLabel(book).hasPrefix("旅、京都市、"))

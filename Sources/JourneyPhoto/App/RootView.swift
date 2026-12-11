@@ -1439,6 +1439,8 @@ struct RootView: View {
             }) {
                 NavigationStack { StoryComposerView(openDraft: openStoryDraftId, startsWithCamera: storyStartsWithCamera) }
             }
+            // 端末の検索で押した自分の旅・写真を開く。ログアウトしたら載せた物を消す（案8・`OwnSpotlightOpener`）
+            .modifier(OwnSpotlightOpener(userId: auth.userId))
             // アイコン長押しの「ストーリーを撮る」（札 #500）。ログイン済みで、ほかの画面が出ていないときだけ開く
             .modifier(StoryShortcutOpener(
                 signedIn: auth.userId != nil,

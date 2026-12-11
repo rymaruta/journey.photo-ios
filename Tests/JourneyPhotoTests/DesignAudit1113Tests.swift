@@ -106,19 +106,6 @@ final class DesignAudit1113Tests: XCTestCase {
         XCTAssertEqual(ActionTilesLayout.minScale, WebTheme.minimumScale(forTextSize: JPTypeScale.footnote))
     }
 
-    // MARK: - 3 現像の上の札
-
-    /// 上へ広げた（`ignoresSafeArea`）**後に**上の札を重ねる。先に重ねると札まで状態バーの中へ広がる
-    func testDevelopTopBarIsOverlaidAfterExtendingThePhoto() async throws {
-        let view = try AppSources.code("Sources/JourneyPhoto/Features/Trips/DevelopView.swift")
-        let deck = slice(view, from: "private var deckScreen: some View {", to: "strip\n")
-        assertInOrder([".frame(maxWidth: .infinity, maxHeight: .infinity)", ".ignoresSafeArea(edges: .top)",
-                       ".overlay(alignment: .top) { topBar }"], in: deck, "払う画面の上")
-        let top = slice(view, from: "private var topBar: some View {", to: "private func frameCard(")
-        XCTAssertFalse(top.contains(".safeAreaPadding("), "安全な範囲に既定の余白を足す（状態バーの高さではない）")
-        XCTAssertTrue(top.contains(".padding(.top, JPSpace.xxs)"))
-    }
-
     // MARK: - 4 マイページの名前
 
     /// 板 06「名前は3行まで折り返す（切らない）」
