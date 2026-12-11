@@ -18,11 +18,10 @@ enum AuthorMessage {
     }
 
     /// 会話に持っていく写真の札。**全体に公開した写真だけ**（今の「送る」と同じ・`canSendPhoto`）。
-    /// それ以外の写真では札を付けずに会話だけ開く
+    /// それ以外の写真では札を付けずに会話だけ開く。題が無い写真は撮影地の短い呼び名で呼ぶ（`DMPhotoDraftRules.lead`）
     static func draft(photoId: String, title: String, location: String?, imageURL: URL?, canQuote: Bool) -> DMPhotoDraft? {
         guard canQuote, !photoId.isEmpty else { return nil }
-        let name = title.isEmpty ? (location ?? "") : title
-        return DMPhotoDraft(photoId: photoId, title: name, imageURL: imageURL)
+        return DMPhotoDraft(photoId: photoId, photoTitle: title, location: location, imageURL: imageURL)
     }
 
     /// 読み上げのヒント（押すと何が起きるかを言う）

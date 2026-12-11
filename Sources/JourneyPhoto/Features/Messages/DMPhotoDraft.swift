@@ -6,17 +6,26 @@ import SwiftUI
 /// `dmPhotoQuote.ts`。画像のファイルは渡らない＝持ち主の写真へ人を連れて行くだけ。CLAUDE.md「他人の写真は、その人のもの」）。
 ///
 /// サーバーは**承認前の会話では写真を断る**（`dm.ts` の `requestPhoto`: まだ会話が無い・自分が始めて相手がまだ返していない）。
-/// 今の DM の決まりはそのまま守り、そういう会話では札を付けず、写真の題を欄の文に入れて「相手が返信するまでは写真を
-/// 送れません」と一言出す（2026-12-11 判断。黙って写真を落とさない・送る文は欄で見えて直せる）
+/// 今の DM の決まりはそのまま守り、そういう会話では札を付けず、どの写真の話かを欄の文の頭に入れて「相手が返信するまでは
+/// 写真を送れません」と一言出す（2026-12-11 判断。黙って写真を落とさない・送る文は欄で見えて直せる）
 struct DMPhotoDraft: Hashable {
     let photoId: String
-    /// 札の題（写真の題・無ければ撮影地・それも無ければ空）
+    /// 札に出す題（写真の題・無ければ撮影地の短い呼び名・どちらも無ければ空）
+    let cardTitle: String
+    /// 承認前の会話で欄の頭に入れる文（`DMPhotoDraftRules.lead`・「「題」の写真について、」など）。
+    /// 会話の画面はこの値を `DMPhotoDraftSlot.prefill(current:title:)` に渡す（名前は会話の画面の呼び方に合わせた）
     let title: String
     let imageURL: URL?
 
-    init(photoId: String, title: String, imageURL: URL?) {
+    /// - Parameters:
+    ///   - photoTitle: 写真の題（無ければ空）
+    ///   - location: 写真の撮影地（そのままの文字。短い呼び名はここで取る）
+    init(photoId: String, photoTitle: String, location: String?, imageURL: URL?) {
+        let title = photoTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        let place = DMPhotoDraftRules.placeName(location)
         self.photoId = photoId
-        self.title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.cardTitle = title.isEmpty ? (place ?? "") : title
+        self.title = DMPhotoDraftRules.lead(photoTitle: title, place: place)
         self.imageURL = imageURL
     }
 }
@@ -35,17 +44,41 @@ enum DMPhotoDraftRules {
     static var removeLabel: String { L("写真を外す", "Remove photo") }
     /// 承認前の会話で札を付けられないときの一言
     static var blockedNote: String {
-        L("相手が返信するまでは写真を送れません。写真の題を文に入れました",
-          "You can't send photos until they reply. The photo's title was added to your message.")
+        L("相手が返信するまでは写真を送れません。どの写真の話かを文の頭に入れました",
+          "You can't send photos until they reply. We added which photo you mean to the start of your message.")
     }
     static var blockedNoteWithoutTitle: String {
         L("相手が返信するまでは写真を送れません", "You can't send photos until they reply.")
     }
 
-    /// 札を付けられない会話で、欄が空なら入れる文（「「題」の写真について、」）。題が無ければ入れない
-    static func fallbackText(title: String) -> String? {
-        guard !title.isEmpty else { return nil }
-        return L("「\(title)」の写真について、", "About your photo \"\(title)\": ")
+    /// 札を付けられない会話で、欄が空なら頭に入れる文（2026-12-11 判断・撮影地の文字をそのまま入れると不自然だった）:
+    /// 題があれば「「題」の写真について、」、無ければ撮影地の短い呼び名で「瀋陽市で撮った写真について、」、
+    /// どちらも無ければ「この写真について、」
+    static func lead(photoTitle: String, place: String?) -> String {
+        if !photoTitle.isEmpty {
+            return L("「\(photoTitle)」の写真について、", "About your photo \"\(photoTitle)\": ")
+        }
+        if let place, !place.isEmpty {
+            return L("\(place)で撮った写真について、", "About your photo taken in \(place): ")
+        }
+        return L("この写真について、", "About this photo: ")
+    }
+
+    /// 撮影地のいちばん短い呼び名。**先頭の欠片**（場所の検索の答えは小さい順・人が打った短い地名はそのまま）から、
+    /// 括弧の中（「蔵王キツネ村（宮城県白石市）」の県と市）と番地・郵便番号の欠片を落とす。無ければ nil
+    ///
+    ///     「瀋陽市, 遼寧省, 中国」→「瀋陽市」　「蔵王キツネ村（宮城県白石市）」→「蔵王キツネ村」　「京都府京都市」→ そのまま
+    static func placeName(_ raw: String?) -> String? {
+        let parts = (raw ?? "").components(separatedBy: CharacterSet(charactersIn: ",，、"))
+            .map { part -> String in
+                var name = part
+                for open in ["（", "("] {
+                    if let cut = name.range(of: open) { name = String(name[..<cut.lowerBound]) }
+                }
+                return name.trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+            .filter { !$0.isEmpty && $0.rangeOfCharacter(from: .letters) != nil }
+        return parts.first
     }
 }
 
@@ -105,21 +138,21 @@ struct DMPhotoDraftSlot: Equatable {
 
     mutating func remove() { removed = true }
 
-    /// 承認前の会話で欄に入れる文。**欄が空で、まだ入れていないときだけ**（打ちかけの文を上書きしない）
+    /// 承認前の会話で欄に入れる文（`title` は `DMPhotoDraft.title`＝頭に入れる文）。**欄が空で、まだ入れていないときだけ**
+    /// （打ちかけの文を上書きしない）
     mutating func prefill(current draft: String, title: String) -> String? {
         guard open, !prefilled else { return nil }
         prefilled = true
-        guard draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              let text = DMPhotoDraftRules.fallbackText(title: title) else { return nil }
+        guard draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !title.isEmpty else { return nil }
         titleAdded = true
-        return text
+        return title
     }
 
     /// 一言で「写真の題を文に入れました」と言うか。**入れた・これから入れる**ときだけ（打ちかけの文があって入れない回に
     /// 言わない）。入れる前の1回目の描画と入れた後で文を替えない
     func saysTitleAdded(current draft: String, title: String) -> Bool {
         titleAdded || (!prefilled && draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                       && DMPhotoDraftRules.fallbackText(title: title) != nil)
+                       && !title.isEmpty)
     }
 
     /// 開いた直後に1回だけ欄へ焦点を移すか
@@ -146,8 +179,8 @@ struct DMPhotoDraftCard: View {
                 Text(DMPhotoDraftRules.cardCaption)
                     .font(JPFont.caption)
                     .foregroundStyle(WebTheme.text3)
-                if !draft.title.isEmpty {
-                    Text(draft.title)
+                if !draft.cardTitle.isEmpty {
+                    Text(draft.cardTitle)
                         .font(JPFont.bodyEmphasis)
                         .foregroundStyle(WebTheme.foreground)
                         .lineLimit(1)

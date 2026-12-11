@@ -93,13 +93,38 @@ final class PhotoDetailOwnerAndCommentsTests: XCTestCase {
         XCTAssertFalse(shows(preview: true), "投稿の前のプレビューに出た")
     }
 
-    /// 写真の札は全体に公開した写真だけ。題が無ければ撮影地を題に
+    /// 写真の札は全体に公開した写真だけ。札の題は写真の題、無ければ撮影地の短い呼び名
     func testDraftOnlyForShareablePhotos() {
         XCTAssertNil(AuthorMessage.draft(photoId: "p1", title: "朝", location: nil, imageURL: nil, canQuote: false))
-        XCTAssertEqual(AuthorMessage.draft(photoId: "p1", title: "", location: "伏見稲荷大社", imageURL: nil,
-                                           canQuote: true)?.title, "伏見稲荷大社")
+        XCTAssertEqual(AuthorMessage.draft(photoId: "p1", title: "", location: "瀋陽市, 遼寧省, 中国", imageURL: nil,
+                                           canQuote: true)?.cardTitle, "瀋陽市")
         XCTAssertEqual(AuthorMessage.draft(photoId: "p1", title: "千本鳥居の朝", location: "伏見稲荷大社",
                                            imageURL: nil, canQuote: true)?.photoId, "p1")
+    }
+
+    /// 承認前の会話で欄の頭に入れる文（2026-12-11 判断）: 題 → 撮影地の短い呼び名 → 「この写真」。
+    /// 撮影地の文字（「瀋陽市, 遼寧省, 中国」）をそのまま入れない
+    func testLeadUsesTitleThenShortPlaceThenThisPhoto() {
+        func lead(_ title: String, _ location: String?) -> String? {
+            AuthorMessage.draft(photoId: "p1", title: title, location: location, imageURL: nil, canQuote: true)?.title
+        }
+        XCTAssertEqual(lead("千本鳥居の朝", "瀋陽市, 遼寧省, 中国"),
+                       L("「千本鳥居の朝」の写真について、", "About your photo \"千本鳥居の朝\": "))
+        XCTAssertEqual(lead("", "瀋陽市, 遼寧省, 中国"),
+                       L("瀋陽市で撮った写真について、", "About your photo taken in 瀋陽市: "))
+        XCTAssertEqual(lead("", nil), L("この写真について、", "About this photo: "))
+        XCTAssertEqual(lead("  ", "  "), L("この写真について、", "About this photo: "), "空白だけの題と撮影地で「」を入れた")
+    }
+
+    /// 撮影地のいちばん短い呼び名: 先頭の欠片から括弧と番地を落とす
+    func testShortPlaceName() {
+        XCTAssertEqual(DMPhotoDraftRules.placeName("瀋陽市, 遼寧省, 中国"), "瀋陽市")
+        XCTAssertEqual(DMPhotoDraftRules.placeName("蔵王キツネ村（宮城県白石市）"), "蔵王キツネ村")
+        XCTAssertEqual(DMPhotoDraftRules.placeName("Louvre (Paris, France)"), "Louvre")
+        XCTAssertEqual(DMPhotoDraftRules.placeName("京都府京都市"), "京都府京都市")
+        XCTAssertEqual(DMPhotoDraftRules.placeName("4-2-8, 芝公園, 港区"), "芝公園")
+        XCTAssertNil(DMPhotoDraftRules.placeName(nil))
+        XCTAssertNil(DMPhotoDraftRules.placeName(" , "))
     }
 
     // MARK: - 会話の欄の上の写真の札
@@ -160,17 +185,17 @@ final class PhotoDetailOwnerAndCommentsTests: XCTestCase {
     /// 承認前の会話で題を欄に入れるのは、欄が空のときに1回だけ（打ちかけの文を上書きしない）
     func testPrefillOnlyOnceAndOnlyWhenEmpty() {
         var slot = DMPhotoDraftSlot()
-        let text = slot.prefill(current: "", title: "千本鳥居の朝")
-        XCTAssertEqual(text, DMPhotoDraftRules.fallbackText(title: "千本鳥居の朝"))
-        XCTAssertTrue(text?.contains("千本鳥居の朝") == true)
-        XCTAssertNil(slot.prefill(current: "", title: "千本鳥居の朝"), "2回入れた")
-        XCTAssertTrue(slot.saysTitleAdded(current: text ?? "", title: "千本鳥居の朝"))
+        let lead = DMPhotoDraftRules.lead(photoTitle: "千本鳥居の朝", place: nil)
+        let text = slot.prefill(current: "", title: lead)
+        XCTAssertEqual(text, lead)
+        XCTAssertNil(slot.prefill(current: "", title: lead), "2回入れた")
+        XCTAssertTrue(slot.saysTitleAdded(current: text ?? "", title: lead))
         var typed = DMPhotoDraftSlot()
-        XCTAssertFalse(typed.saysTitleAdded(current: "こんにちは", title: "千本鳥居の朝"), "入れていないのに入れたと言う")
-        XCTAssertNil(typed.prefill(current: "こんにちは", title: "千本鳥居の朝"), "打ちかけの文を上書きした")
-        XCTAssertFalse(typed.saysTitleAdded(current: "こんにちは", title: "千本鳥居の朝"))
-        var untitled = DMPhotoDraftSlot()
-        XCTAssertNil(untitled.prefill(current: "", title: ""), "題の無い写真で空の「」を入れた")
+        XCTAssertFalse(typed.saysTitleAdded(current: "こんにちは", title: lead), "入れていないのに入れたと言う")
+        XCTAssertNil(typed.prefill(current: "こんにちは", title: lead), "打ちかけの文を上書きした")
+        XCTAssertFalse(typed.saysTitleAdded(current: "こんにちは", title: lead))
+        var empty = DMPhotoDraftSlot()
+        XCTAssertNil(empty.prefill(current: "", title: ""), "空の文を入れた")
     }
 
     /// 焦点を移すのは開いた直後の1回だけ
