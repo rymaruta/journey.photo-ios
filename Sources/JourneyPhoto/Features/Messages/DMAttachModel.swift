@@ -19,11 +19,31 @@ final class DMAttachModel: ObservableObject {
     /// 開くと同時に送ると、まだ縮む前の高さで送るので、縮んだ分だけ最後の通がトレイの下に隠れた。
     /// 会話の高さの変わり目（`onGeometryChange`）で送る形も外れた（run 2372）。動きが終わってから送る
     @Published private(set) var settledOpens = 0
+    /// 送れる写真が無いときの訳（自分の写真が無い・全体に公開した写真が無い）
+    @Published private(set) var photoEmpty: DMAttach.PhotoEmpty = .noPosts
+    /// 読めた観光スポットの索引（「行きたい」が変わったら、読み直さずに一覧を作り直す・`rebuildSpots`）
+    private var spotIndex: [OfficialSpot]?
+    /// 「視差効果を減らす」で開いたときの、次の描画を待つ処理（閉じた・開き直したら取り消す。試験のあとに残さない）
+    private var settleTask: Task<Void, Never>?
 
-    /// 開く・閉じる。「視差効果を減らす」では動かさない（`DMAttachMotion.animation`）。開き終えたら `settledOpens` を進める
+    /// 開く・閉じる。開き終えたら `settledOpens` を進める。
+    /// 「視差効果を減らす」では動かさず、**次の描画のあとに**進める（動きが無いと終わりの合図が描画より先に来て、
+    /// 縮む前の高さで送ることになる）
     func setOpen(_ open: Bool, reduceMotion: Bool) {
         guard open != isOpen else { return }
-        withAnimation(DMAttachMotion.animation(reduceMotion: reduceMotion)) {
+        settleTask?.cancel()
+        settleTask = nil
+        if reduceMotion {
+            isOpen = open
+            guard open else { return }
+            settleTask = Task { @MainActor [weak self] in
+                try? await Task.sleep(for: DMAttachMotion.reducedMotionSettle)
+                guard let self, !Task.isCancelled, self.isOpen else { return }
+                self.settledOpens += 1
+            }
+            return
+        }
+        withAnimation(DMAttachMotion.animation(reduceMotion: false)) {
             isOpen = open
         } completion: { [weak self] in
             guard let self, open, self.isOpen else { return }
@@ -31,16 +51,24 @@ final class DMAttachModel: ObservableObject {
         }
     }
 
-    /// 自分の写真を読む。`fetch` は読めなければ nil。`force` は「もう一度」（読めた分があっても読み直す）
-    func loadPhotos(force: Bool = false, fetch: () async -> [Photo]?) async {
+    /// 自分の写真を読む。`fetch` は読めなければ nil。`force` は「もう一度」（読めた分があっても読み直す）。
+    /// 並べるのは `me` の写真だけ（`DMAttach.photos`）
+    func loadPhotos(force: Bool = false, me: String?, fetch: () async -> [Photo]?) async {
         guard force || photos.items == nil else { return }
         if photos.items == nil { photos = .loading }
-        let mine = await fetch()
-        if let mine {
-            photos = .loaded(DMAttach.photos(mine))
+        let fetched = await fetch()
+        if let fetched {
+            photoEmpty = DMAttach.photoEmpty(fetched, me: me)
+            photos = .loaded(DMAttach.photos(fetched, me: me))
         } else if photos.items == nil {
             photos = .failed
         }
+    }
+
+    /// 「行きたい」が変わった（トレイを開いたまま外した・足した）: 読めた索引から一覧を作り直す。まだ読めていなければ何もしない
+    func rebuildSpots(keys: Set<String>, siteBase: URL) {
+        guard let spotIndex else { return }
+        spots = .loaded(DMAttach.spots(keys: keys, index: spotIndex, siteBase: siteBase))
     }
 
     /// 行きたい場所を読む（観光スポットの索引と、自分の「行きたい」の鍵から）。`fetchIndex` は読めなければ nil
@@ -50,6 +78,7 @@ final class DMAttachModel: ObservableObject {
         if spots.items == nil { spots = .loading }
         let index = await fetchIndex()
         if let index {
+            spotIndex = index
             spots = .loaded(DMAttach.spots(keys: keys, index: index, siteBase: siteBase))
         } else if spots.items == nil {
             spots = .failed
@@ -71,6 +100,8 @@ final class DMAttachModel: ObservableObject {
 enum DMAttachMotion {
     /// 出し入れの時間（模型の `transition: transform .25s ease`）
     static let duration = 0.25
+    /// 「視差効果を減らす」で開いたとき、最後の通まで送るのを待つ時間（次の描画のあと。60Hz で3回分）
+    static let reducedMotionSettle: Duration = .milliseconds(50)
 
     static func animation(reduceMotion: Bool) -> Animation? {
         reduceMotion ? nil : .easeOut(duration: duration)

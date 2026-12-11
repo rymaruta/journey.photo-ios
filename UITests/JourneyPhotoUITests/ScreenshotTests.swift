@@ -11764,23 +11764,7 @@ final class ScreenshotTests: JPUITestCase {
     /// 欄の左の ＋ を押して下から出るトレイ（自分の写真）を撮り（86m10）、行きたい場所と旅行プランの札も撮る（86m10a・b）。
     /// ＋ の的が 44pt あること、押すとトレイが出て、もう一度押すと閉じることを確かめる。**出なければ撮らずに抜ける**
     func testCapturesDMAttachTray() {
-        let app = XCUIApplication.jp()
-        app.launchArguments += ["-legal.consent.version", "0"]
-        app.launchArguments += ["-JPSiteBaseURL", "https://journey-photo.com"]
-        app.launchArguments += ["-JPUserApiBaseURL", "https://gu7kxwdc5l.execute-api.ap-northeast-1.amazonaws.com"]
-        app.launchArguments += ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"]
-        app.launchArguments += ["-JPPreviewUserId", Self.previewUserId]
-        app.launchArguments += ["-foundingGift.done.\(Self.previewUserId)", "YES"]
-        app.launchArguments += ["-JPPreviewLocalBackend", "YES", "-JPPreviewDM", "YES"]
-        app.launch()
-        let agree = app.buttons["legal.agree"]
-        if agree.waitForExistence(timeout: 30) { agree.tap() }
-        guard app.tabBars.firstMatch.waitForExistence(timeout: 20) else { return }
-        let bubble = app.buttons["header.messages"].firstMatch
-        guard bubble.waitForExistence(timeout: 20) else { return }
-        bubble.tap()
-        guard app.descendants(matching: .any)["dm.inbox"].firstMatch.waitForExistence(timeout: 15),
-              openThread(app, named: "夕焼けの人") else { return }
+        guard let app = openDMAttachThread(extra: []) else { return }
         let plus = app.buttons["dm.attach"].firstMatch
         guard plus.waitForExistence(timeout: 10) else {
             shoot(app, "86m10-メッセージ（＋が出ない）")
@@ -11817,6 +11801,50 @@ final class ScreenshotTests: JPUITestCase {
         plus.tap()
         Thread.sleep(forTimeInterval: 1)
         XCTAssertFalse(tray.exists, "＋ をもう一度押してもトレイが閉じない")
+    }
+
+    /// **会話の「＋」を「視差効果を減らす」の設定で開く**（2026-12-11・札 #875）。動きが無いときも、次の描画のあとに
+    /// 最後の通まで送り、最後の通がトレイの上に見えていることを確かめる（86m10c）。**出なければ撮らずに抜ける**
+    func testCapturesDMAttachTrayReducedMotion() {
+        guard let app = openDMAttachThread(extra: ["-JPPreviewReduceMotion", "YES"]) else { return }
+        let plus = app.buttons["dm.attach"].firstMatch
+        guard plus.waitForExistence(timeout: 10) else { return XCTFail("会話の欄の左に ＋ が無い") }
+        plus.tap()
+        let tray = app.descendants(matching: .any)["dm.attach.tray"].firstMatch
+        let trayShown = tray.waitForExistence(timeout: 10)
+        Thread.sleep(forTimeInterval: 2)
+        shoot(app, trayShown ? "86m10c-メッセージ（＋のトレイ・動きを減らす）" : "86m10c-メッセージ（＋のトレイが出ない・動きを減らす）")
+        XCTAssertTrue(trayShown, "動きを減らす設定で ＋ を押してもトレイが出ない")
+        guard trayShown else { return }
+        let last = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "雪吊り")).firstMatch
+        XCTAssertTrue(last.exists, "最後の通が見つからない")
+        if last.exists {
+            print("[dm-attach-reduced] last=\(last.frame) tray=\(tray.frame)")
+            XCTAssertLessThanOrEqual(last.frame.maxY, tray.frame.minY + 1, "動きを減らす設定で開くと最後の通がトレイに隠れる")
+        }
+    }
+
+    /// 見本の通信で、承認済みの会話（夕焼けの人）を開く。開けなければ nil
+    private func openDMAttachThread(extra: [String]) -> XCUIApplication? {
+        let app = XCUIApplication.jp()
+        app.launchArguments += ["-legal.consent.version", "0"]
+        app.launchArguments += ["-JPSiteBaseURL", "https://journey-photo.com"]
+        app.launchArguments += ["-JPUserApiBaseURL", "https://gu7kxwdc5l.execute-api.ap-northeast-1.amazonaws.com"]
+        app.launchArguments += ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"]
+        app.launchArguments += ["-JPPreviewUserId", Self.previewUserId]
+        app.launchArguments += ["-foundingGift.done.\(Self.previewUserId)", "YES"]
+        app.launchArguments += ["-JPPreviewLocalBackend", "YES", "-JPPreviewDM", "YES"]
+        app.launchArguments += extra
+        app.launch()
+        let agree = app.buttons["legal.agree"]
+        if agree.waitForExistence(timeout: 30) { agree.tap() }
+        guard app.tabBars.firstMatch.waitForExistence(timeout: 20) else { return nil }
+        let bubble = app.buttons["header.messages"].firstMatch
+        guard bubble.waitForExistence(timeout: 20) else { return nil }
+        bubble.tap()
+        guard app.descendants(matching: .any)["dm.inbox"].firstMatch.waitForExistence(timeout: 15),
+              openThread(app, named: "夕焼けの人") else { return nil }
+        return app
     }
 
     /// **① 投稿したら共有カード**。見本の1枚を選んだ投稿画面（`-JPPreviewUploadSample`）で、見本の通信に投稿し、

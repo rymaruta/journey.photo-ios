@@ -46,7 +46,7 @@ struct DMConversationView: View {
     @ObservedObject private var router = NotificationRouter.shared
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
 
     enum Phase: Equatable {
         case loading
@@ -81,6 +81,10 @@ struct DMConversationView: View {
     @State private var openedPhoto: Photo?
     @State private var openedPhotoIsPublic = true
     @State private var openingPhoto = false
+    /// 「視差効果を減らす」（UI テストは `-JPPreviewReduceMotion` でも立てる・Debug のみ）
+    private var reduceMotion: Bool { systemReduceMotion || PreviewSession.reduceMotion }
+    /// 「＋」の旅行プランの共有を待っている（その間はトレイから次を送れない）
+    @State private var attachBusy = false
     /// 会話の幅（吹き出しの最大幅＝この 78%）
     @State private var threadWidth: CGFloat = 0
     /// 引用札の見せ方に使う時刻。**開いている間に期限が来たら進めて描き直す**（「タップで見る」を残さない）
@@ -771,7 +775,10 @@ struct DMConversationView: View {
     private var attachTray: some View {
         DMAttachTray(tab: $attach.tab, photos: attach.photos, spots: attach.spots,
                      plans: DMAttachModel.plans(status: tripPlans.status, plans: tripPlans.plans, me: auth.userId),
-                     enabled: !connectivity.isOffline,
+                     photoEmpty: attach.photoEmpty,
+                     planNote: DMAttach.planShareNote(peerName: peerName),
+                     planLock: DMAttach.planShareLock(canShare: tripSharePeer != nil),
+                     enabled: DMAttach.trayEnabled(offline: connectivity.isOffline, sending: log.isSending, busy: attachBusy),
                      onRetry: { tab in Task { await loadAttach(tab, force: true) } },
                      onPost: {
                          setAttachOpen(false)
@@ -781,6 +788,8 @@ struct DMConversationView: View {
                      onPickSpot: { spot in Task { await sendAttached(spot: spot) } },
                      onPickPlan: { plan in Task { await sendAttached(plan: plan) } })
             .task(id: attach.tab) { await loadAttach(attach.tab) }
+            // 開いたまま「行きたい」を外した・足した: 読めた索引から作り直す（読み直さない）
+            .onChange(of: wishlist.spotIds) { _, keys in attach.rebuildSpots(keys: keys, siteBase: AppConfig.siteBaseURL) }
     }
 
     /// 開くときは欄のキーボードを下げる（トレイとキーボードを重ねない）
@@ -793,7 +802,9 @@ struct DMConversationView: View {
     private func loadAttach(_ tab: DMAttach.Tab, force: Bool = false) async {
         switch tab {
         case .photo:
-            await attach.loadPhotos(force: force) { await ProfileImageFromPhoto.myPhotos(environment: environment) }
+            await attach.loadPhotos(force: force, me: auth.userId) {
+                await ProfileImageFromPhoto.myPhotos(environment: environment)
+            }
         case .wish:
             await attach.loadSpots(force: force, keys: wishlist.spotIds, siteBase: AppConfig.siteBaseURL) {
                 try? await environment.spots.fetchIndex()
@@ -806,7 +817,9 @@ struct DMConversationView: View {
 
     /// 送り始める前のそろえ（押せるか・トレイを閉じる・前の断りの文を消す）
     private func beginAttached(text: String, photo: DMPhotoQuote? = nil) -> String? {
-        guard canAttach, !connectivity.isOffline else { return nil }
+        // 送っている最中・共有を待つ間は次を送らない（同じ時に2通を走らせない・欄の送信と同じ決まり）
+        guard canAttach, DMAttach.trayEnabled(offline: connectivity.isOffline, sending: log.isSending, busy: attachBusy)
+        else { return nil }
         let clientId = DMRules.newClientId()
         guard log.begin(text: text, clientId: clientId, attached: true, photo: photo) else { return nil }
         actionError = nil
@@ -828,20 +841,23 @@ struct DMConversationView: View {
     }
 
     /// 旅行プランを送る: 相手を仲間に入れ（今の共有の口）、会話にも1通で知らせる。
-    /// 共有を断られたら知らせの1通は送らない（欄の上に訳）
+    /// **門は今の入口と同じ `tripSharePeer`**（承認前のリクエストでは共有しない）。
+    /// 共有を断られたら知らせの1通は送らない（欄の上に訳）。共有が通って1通が断られたら、共有できたことも言う
     private func sendAttached(plan: TripPlan) async {
-        guard let peerId else { return }
+        guard let peer = tripSharePeer, !attachBusy else { return }
         let text = DMAttach.planMessage(plan)
         guard let clientId = beginAttached(text: text) else { return }
+        attachBusy = true
+        defer { attachBusy = false }
         do {
-            _ = try await environment.tripShare.share(planId: plan.planId, with: peerId)
+            _ = try await environment.tripShare.share(planId: plan.planId, with: peer.id)
         } catch {
             _ = log.withdraw(clientId)
             actionError = (error as? LocalizedError)?.errorDescription
                 ?? L("旅行プランを共有できませんでした", "Couldn't share the trip")
             return
         }
-        await deliver(text: text, clientId: clientId)
+        await deliver(text: text, clientId: clientId, planShared: true)
     }
 
     /// 欄の上の1行（断りは赤の字＋印、案内は白 82%）。**色だけにしない**（印と文で伝える）
@@ -985,7 +1001,7 @@ struct DMConversationView: View {
     }
 
     /// 1通を送る。`photoId` は「＋」から送る写真（`DMAttach`）
-    private func deliver(text: String, clientId: String, photoId: String? = nil) async {
+    private func deliver(text: String, clientId: String, photoId: String? = nil, planShared: Bool = false) async {
         probe.sends += 1
         // 「＋」から送った1通（写真・観光スポット・旅行プランの知らせ）。打った文ではないので、断られても欄に戻さない
         let attached = log.outgoing.first { $0.clientId == clientId }?.attached == true
@@ -1012,7 +1028,7 @@ struct DMConversationView: View {
             } else if attached && DMText.returnsToField(code: refused.code) {
                 // 押し直しても通らない断り（承認前・送れない写真など）: 札を外し、欄の上に訳を出す
                 _ = log.withdraw(clientId)
-                actionError = DMSpotShare.failureText(refused)
+                actionError = DMAttach.refusalText(refused, planShared: planShared)
             } else if DMText.returnsToField(code: refused.code) {
                 // 吹き出しにせず、入力に戻す（URL・上限・ブロック中など。押し直しても通らない）
                 // 送っている間に打ち足していても、送れなかった文は消さない（後ろに足す・`DMUnsend.draft`・2026-11-26）
@@ -1027,9 +1043,11 @@ struct DMConversationView: View {
                 if refused.code == "requestLimit" { await refreshSince() }
             } else {
                 log.fail(clientId, reason: refused.errorDescription ?? L("送れませんでした", "Couldn't send"))
+                if planShared { actionError = DMAttach.planSharedButNotSent }
             }
         } catch {
             log.fail(clientId, reason: (error as? LocalizedError)?.errorDescription ?? L("送れませんでした", "Couldn't send"))
+            if planShared { actionError = DMAttach.planSharedButNotSent }
         }
     }
 

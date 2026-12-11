@@ -17,7 +17,13 @@ struct DMAttachTray: View {
     let photos: DMAttach.Load<Photo>
     let spots: DMAttach.Load<DMAttach.Spot>
     let plans: DMAttach.Load<TripPlan>
-    /// 押して送れるか（圏外・送っている最中は false）
+    /// 送れる写真が無いときの訳（自分の写真が無い・全体に公開した写真が無い）
+    let photoEmpty: DMAttach.PhotoEmpty
+    /// 旅行プランの札の上の1行（「共有すると、[名前]さんも…」）
+    let planNote: String
+    /// 旅行プランを共有できないときの1行（承認前など）。あれば行を押せなくする
+    let planLock: String?
+    /// 押して送れるか（圏外・送っている最中・共有を待つ間は false・`DMAttach.trayEnabled`）
     let enabled: Bool
     let onRetry: (DMAttach.Tab) -> Void
     let onPost: () -> Void
@@ -59,12 +65,18 @@ struct DMAttachTray: View {
             failed(.photo)
         case .loaded(let items) where items.isEmpty:
             ScrollView {
-                EmptyState(icon: nil, title: DMAttach.emptyPhotosTitle, message: DMAttach.emptyPhotosMessage,
-                           actionTitle: L("写真を投稿する", "Post a photo"), actionIdentifier: "dm.attach.post",
-                           action: onPost)
+                switch photoEmpty {
+                case .noPosts:
+                    EmptyState(icon: nil, title: DMAttach.emptyPhotosTitle, message: DMAttach.emptyPhotosMessage,
+                               actionTitle: L("写真を投稿する", "Post a photo"), actionIdentifier: "dm.attach.post",
+                               action: onPost)
+                case .noPublic:
+                    EmptyState(icon: nil, title: DMAttach.noPublicPhotosTitle, message: DMAttach.noPublicPhotosMessage)
+                }
             }
         case .loaded(let items):
             ScrollView {
+                paneNote(DMAttach.photoHint, identifier: "dm.attach.photoHint")
                 LazyVGrid(columns: gridColumns, spacing: DMLook.attachGridGap) {
                     ForEach(items) { photo in photoCell(photo) }
                 }
@@ -121,7 +133,8 @@ struct DMAttachTray: View {
                 LazyVStack(spacing: 0) {
                     ForEach(items) { spot in
                         row(title: spot.name, detail: spot.region, identifier: "dm.attach.spot",
-                            spoken: L("\(spot.name)を送る", "Send \(spot.name)"), action: { onPickSpot(spot) }) {
+                            action: DMAttach.sendLabel, spoken: L("\(spot.name)を送る", "Send \(spot.name)"),
+                            enabled: enabled, onTap: { onPickSpot(spot) }) {
                             if let image = spot.image {
                                 SpotThumbImage(url: image.smallURL, fallbackURL: image.smallFallbackURL)
                             } else {
@@ -148,14 +161,16 @@ struct DMAttachTray: View {
             ScrollView { EmptyState(icon: nil, title: DMAttach.emptyPlanTitle, message: DMAttach.emptyPlanMessage) }
         case .loaded(let items):
             ScrollView {
+                paneNote(planLock ?? planNote, identifier: planLock == nil ? "dm.attach.planNote" : "dm.attach.planLock")
                 LazyVStack(spacing: 0) {
                     ForEach(items) { plan in
                         let title = DMAttach.planTitle(plan)
                         row(title: title,
                             detail: TripStyle.planLine(start: plan.startDate, end: plan.endDate,
                                                        places: plan.itemCount, finished: false),
-                            identifier: "dm.attach.plan",
-                            spoken: L("\(title)を送る", "Send \(title)"), action: { onPickPlan(plan) }) {
+                            identifier: "dm.attach.plan", action: DMAttach.shareLabel,
+                            spoken: L("\(title)を共有する", "Share \(title)"), enabled: enabled && planLock == nil,
+                            onTap: { onPickPlan(plan) }) {
                             thumbMark("flag")
                         }
                     }
@@ -168,9 +183,10 @@ struct DMAttachTray: View {
     // MARK: 部品
 
     /// 1行（模型: 高さ 72・写真 56 角 10・明朝の名前と 13 の副文・右に真鍮の「送る」）。行ぜんたいが押せる
-    private func row<Thumb: View>(title: String, detail: String?, identifier: String, spoken: String,
-                                  action: @escaping () -> Void, @ViewBuilder thumb: () -> Thumb) -> some View {
-        Button(action: action) {
+    private func row<Thumb: View>(title: String, detail: String?, identifier: String, action: String, spoken: String,
+                                  enabled: Bool, onTap: @escaping () -> Void,
+                                  @ViewBuilder thumb: () -> Thumb) -> some View {
+        Button(action: onTap) {
             HStack(spacing: JPSpace.s) {
                 thumb()
                     .frame(width: DMLook.attachThumb, height: DMLook.attachThumb)
@@ -189,7 +205,7 @@ struct DMAttachTray: View {
                     }
                 }
                 Spacer(minLength: JPSpace.xs)
-                Text(DMAttach.sendLabel)
+                Text(action)
                     .font(JPFont.body.weight(.semibold))
                     .foregroundStyle(WebTheme.accent)
             }
@@ -206,6 +222,18 @@ struct DMAttachTray: View {
         .accessibilityLabel(spoken)
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier(identifier)
+    }
+
+    /// 札の中身の上の1行（押す前に何が起きるか・押せない訳）。13 の text-2・左右は画面の端の余白
+    private func paneNote(_ text: String, identifier: String) -> some View {
+        Text(text)
+            .font(JPFont.footnote)
+            .foregroundStyle(WebTheme.text2)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, JPSpace.gutter)
+            .padding(.vertical, JPSpace.xs)
+            .accessibilityIdentifier(identifier)
     }
 
     /// 写真の無い行の印（旗・ピン）。旅行プランの一覧の枠と同じ形

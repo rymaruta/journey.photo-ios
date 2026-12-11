@@ -56,10 +56,18 @@ enum DMAttach {
 
     // MARK: 自分の写真
 
-    /// 並べる写真。**自分の写真のうち、全体に公開したものだけ**（人の写真は呼ぶ側が渡さない。
-    /// 公開を絞った写真は相手が開けないので出さない）。並びは受け取った順（新しい順）
-    static func photos(_ mine: [Photo]) -> [Photo] {
-        mine.filter(CollectionScreen.isShareable)
+    /// 並べる写真。**自分の写真（`PhotoOwnership`）のうち、全体に公開したものだけ**。読み込み口が自分の写真の口でも、
+    /// ここでもう一度持ち主を確かめる（CLAUDE.md「他人の写真は、その人のもの」・持ち主の分からない写真は落とす）。
+    /// 公開を絞った写真と下書きは相手が開けないので出さない。並びは受け取った順（新しい順）
+    static func photos(_ fetched: [Photo], me: String?) -> [Photo] {
+        PhotoOwnership.mine(fetched, me: me).filter(CollectionScreen.isShareable)
+    }
+
+    /// 送れる写真が無いときの訳。自分の写真が1枚も無い（投稿を勧める）か、全体に公開した写真が無いか
+    enum PhotoEmpty: Equatable { case noPosts, noPublic }
+
+    static func photoEmpty(_ fetched: [Photo], me: String?) -> PhotoEmpty {
+        PhotoOwnership.mine(fetched, me: me).isEmpty ? .noPosts : .noPublic
     }
 
     /// 送った直後に会話へ出す写真の札（サーバーの答えを待たずに出す。答えが来たら置き換わる）
@@ -108,9 +116,38 @@ enum DMAttach {
         plan.title.isEmpty ? L("無題のプラン", "Untitled trip") : plan.title
     }
 
-    /// プランを共有したあとに会話へ送る1通（相手の旅行プランの一覧に入ったことを、会話の中でも分かるように）
+    /// プランを共有したあとに会話へ送る1通（相手の旅行プランの一覧に入ったことを、会話の中でも分かるように）。
+    /// 2026-12-11: 押すとプランを開ける札・相手の言葉で出す文にするにはサーバーに欄が要るので、札（Issue）にした
     static func planMessage(_ plan: TripPlan) -> String {
         L("旅行プラン「\(planTitle(plan))」を共有しました", "I shared the trip \u{201C}\(planTitle(plan))\u{201D} with you")
+    }
+
+    /// 旅行プランの札の上の1行（押す前に何が起きるか）。確かめのダイアログは出さない
+    static func planShareNote(peerName: String) -> String {
+        L("共有すると、\(peerName)さんもこのプランを見て編集できます",
+          "Once shared, \(peerName) can also view and edit the plan.")
+    }
+
+    /// 旅行プランを共有できないときの1行（承認前のリクエストなど）。共有できるなら nil。
+    /// 門は今の入口（作ったプランの「[名前] と共有する」・`DMConversationView.tripSharePeer`）と同じ
+    static func planShareLock(canShare: Bool) -> String? {
+        canShare ? nil : L("承認すると共有できます", "You can share once you accept.")
+    }
+
+    /// トレイから送れるか（圏外・送っている最中・旅行プランの共有を待っている間は止める）
+    static func trayEnabled(offline: Bool, sending: Bool, busy: Bool) -> Bool {
+        !offline && !sending && !busy
+    }
+
+    /// 「＋」から送った1通が断られたときの欄の上の文。旅行プランの共有は通ったのに知らせの1通が断られたら、
+    /// 共有できたことも言う（黙って「送れませんでした」だけにすると、共有も失敗したと思わせる）
+    static func refusalText(_ error: Error, planShared: Bool) -> String {
+        if planShared { return planSharedButNotSent }
+        return DMSpotShare.failureText(error)
+    }
+
+    static var planSharedButNotSent: String {
+        L("プランは共有しました。メッセージは送れませんでした", "The plan was shared, but the message couldn't be sent.")
     }
 
     // MARK: 言葉
@@ -121,6 +158,13 @@ enum DMAttach {
         L("承認されると、写真や行きたい場所を送れます", "Once they accept, you can send photos and places.")
     }
     static var sendLabel: String { L("送る", "Send") }
+    static var shareLabel: String { L("共有", "Share") }
+    /// 写真の札の上の1行（押す前に何が起きるか・押せばすぐ送る）
+    static var photoHint: String { L("押すとすぐ送ります", "Tap a photo to send it right away.") }
+    static var noPublicPhotosTitle: String { L("全体に公開した写真がありません", "No public photos") }
+    static var noPublicPhotosMessage: String {
+        L("全体に公開した写真を、ここから送れます", "Photos shared with everyone can be sent from here.")
+    }
     static var emptyPhotosTitle: String { L("まだ投稿がありません", "No posts yet") }
     static var emptyPhotosMessage: String { L("投稿した写真を、ここから送れます", "Photos you post can be sent from here.") }
     static var emptyWishTitle: String { L("行きたい場所はまだありません", "No places saved yet") }

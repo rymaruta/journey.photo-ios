@@ -7,9 +7,10 @@ final class DMAttachTests: XCTestCase {
     private let site = URL(string: "https://journey-photo.com")!
 
     private func photo(_ id: String, title: String = "", location: String? = nil, published: Bool? = nil,
-                       audience: String? = nil) throws -> Photo {
+                       audience: String? = nil, owner: String? = "me") throws -> Photo {
         var fields = ["\"id\":\"\(id)\"", "\"src\":\"https://example.test/\(id).jpg\"",
                       "\"thumbSrc\":\"https://example.test/\(id)-thumb.jpg\""]
+        if let owner { fields.append("\"userId\":\"\(owner)\"") }
         if !title.isEmpty { fields.append("\"title\":\"\(title)\"") }
         if let location { fields.append("\"location\":\"\(location)\"") }
         if let published { fields.append("\"published\":\(published)") }
@@ -33,7 +34,46 @@ final class DMAttachTests: XCTestCase {
     func testOnlyPublicPhotosAreOffered() throws {
         let photos = [try photo("p1"), try photo("draft", published: false), try photo("p2"),
                       try photo("friends", audience: "followers")]
-        XCTAssertEqual(DMAttach.photos(photos).map(\.id), ["p1", "p2"])
+        XCTAssertEqual(DMAttach.photos(photos, me: "me").map(\.id), ["p1", "p2"])
+    }
+
+    /// 読み込み口が人の写真を混ぜて返しても、並べるのは自分の写真だけ（持ち主の分からない写真・ログインしていないときも出さない）
+    func testOthersPhotosAreNeverOffered() throws {
+        let photos = [try photo("mine"), try photo("theirs", owner: "x"), try photo("unknown", owner: nil)]
+        XCTAssertEqual(DMAttach.photos(photos, me: "me").map(\.id), ["mine"], "人の写真を送れてしまう")
+        XCTAssertEqual(DMAttach.photos(photos, me: nil), [])
+    }
+
+    /// 送れる写真が無いときの訳: 自分の写真が無ければ投稿を勧め、あるのに全体に公開したものが無ければそう言う
+    func testPhotoEmptyReason() throws {
+        XCTAssertEqual(DMAttach.photoEmpty([], me: "me"), .noPosts)
+        XCTAssertEqual(DMAttach.photoEmpty([try photo("theirs", owner: "x")], me: "me"), .noPosts, "人の写真で「公開した写真が無い」と言う")
+        XCTAssertEqual(DMAttach.photoEmpty([try photo("draft", published: false)], me: "me"), .noPublic,
+                       "写真があるのに「まだ投稿がありません」と言う")
+    }
+
+    // MARK: 送れるか・断られたとき
+
+    /// 旅行プランは今の入口と同じ門（共有できる相手）のときだけ。それ以外は訳を出して押せなくする
+    func testPlanShareIsLockedWithoutSharePeer() {
+        XCTAssertNil(DMAttach.planShareLock(canShare: true))
+        XCTAssertEqual(DMAttach.planShareLock(canShare: false), L("承認すると共有できます", "You can share once you accept."))
+        XCTAssertTrue(DMAttach.planShareNote(peerName: "さき").contains("さき"))
+    }
+
+    /// 圏外・送っている最中・共有を待つ間は、トレイから次の1通を送れない
+    func testTrayIsDisabledWhileSending() {
+        XCTAssertTrue(DMAttach.trayEnabled(offline: false, sending: false, busy: false))
+        XCTAssertFalse(DMAttach.trayEnabled(offline: false, sending: true, busy: false), "送っている最中に次を送れる")
+        XCTAssertFalse(DMAttach.trayEnabled(offline: false, sending: false, busy: true), "共有を待つ間に次を送れる")
+        XCTAssertFalse(DMAttach.trayEnabled(offline: true, sending: false, busy: false), "圏外で送れる")
+    }
+
+    /// 共有は通ったのに知らせの1通が断られたら、共有できたことも言う。ほかは今までの言葉
+    func testRefusalTextAfterPlanShared() {
+        let refused = DMService.Refused(status: 400, message: "x", code: "requestUrl")
+        XCTAssertEqual(DMAttach.refusalText(refused, planShared: true), DMAttach.planSharedButNotSent)
+        XCTAssertEqual(DMAttach.refusalText(refused, planShared: false), DMSpotShare.refusedBeforeAccept)
     }
 
     /// 送った直後の札は、その写真の縮小版と題と撮影地。サーバーが入れていた「無題」は題にしない
@@ -124,13 +164,13 @@ final class DMAttachTests: XCTestCase {
     func testTrayKeepsLoadedPhotosWhenReloadFails() async throws {
         let model = DMAttachModel()
         XCTAssertEqual(model.photos, .loading)
-        await model.loadPhotos { nil }
+        await model.loadPhotos(me: "me") { nil }
         XCTAssertEqual(model.photos, .failed, "読めなかったのに失敗を出さない")
-        let fetched = [try photo("p1"), try photo("draft", published: false)]
-        await model.loadPhotos { fetched }
+        let fetched = [try photo("p1"), try photo("draft", published: false), try photo("theirs", owner: "x")]
+        await model.loadPhotos(me: "me") { fetched }
         XCTAssertEqual(model.photos.items?.map(\.id), ["p1"], "もう一度で読み直していない")
-        await model.loadPhotos { XCTFail("読めているのに読み直している"); return nil }
-        await model.loadPhotos(force: true) { nil }
+        await model.loadPhotos(me: "me") { XCTFail("読めているのに読み直している"); return nil }
+        await model.loadPhotos(force: true, me: "me") { nil }
         XCTAssertEqual(model.photos.items?.map(\.id), ["p1"], "読み直しの失敗で、読めていた写真を消している")
     }
 
@@ -144,6 +184,19 @@ final class DMAttachTests: XCTestCase {
         let index = try AskSamples.ledger()
         await model.loadSpots(force: true, keys: keys, siteBase: site) { index }
         XCTAssertEqual(model.spots.items?.map(\.slug), ["kenrokuen"])
+        // 開いたまま「行きたい」に足した・外した: 読み直さずに作り直す
+        model.rebuildSpots(keys: keys.union([SavedSpotKey.official("eikando")]), siteBase: site)
+        XCTAssertEqual(Set(model.spots.items?.map(\.slug) ?? []), ["kenrokuen", "eikando"], "足した行きたい場所が出ない")
+        model.rebuildSpots(keys: [], siteBase: site)
+        XCTAssertEqual(model.spots.items?.map(\.slug), [], "外した行きたい場所が残る")
+    }
+
+    /// 索引をまだ読めていないときは作り直さない（読み込み中・失敗を「0件」にしない）
+    @MainActor
+    func testRebuildBeforeLoadKeepsState() {
+        let model = DMAttachModel()
+        model.rebuildSpots(keys: [SavedSpotKey.official("kenrokuen")], siteBase: site)
+        XCTAssertEqual(model.spots, .loading)
     }
 
     /// 旅行プランの札: 読めた分があれば、読み直しの途中や失敗でも出す。まだ何も無いなら読み込み中か失敗
@@ -171,7 +224,22 @@ final class DMAttachTests: XCTestCase {
         model.setOpen(false, reduceMotion: true)
         XCTAssertFalse(model.isOpen)
         XCTAssertEqual(model.settledOpens, 1, "閉じたのに送る")
+    }
+
+    /// 「視差効果を減らす」で開いたら、すぐではなく次の描画のあとに合図を進める（同じ時に送ると縮む前の高さで送る）。
+    /// 待つ間に閉じたら進めない
+    @MainActor
+    func testReducedMotionSignalsAfterNextFrame() async throws {
+        let model = DMAttachModel()
         model.setOpen(true, reduceMotion: true)
-        XCTAssertEqual(model.settledOpens, 2, "動きを減らす設定で開いたときに送らない")
+        XCTAssertTrue(model.isOpen)
+        XCTAssertEqual(model.settledOpens, 0, "描画を待たずに送っている")
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(model.settledOpens, 1, "動きを減らす設定で開いたときに送らない")
+        model.setOpen(false, reduceMotion: true)
+        model.setOpen(true, reduceMotion: true)
+        model.setOpen(false, reduceMotion: true)
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(model.settledOpens, 1, "待つ間に閉じたのに送る")
     }
 }
