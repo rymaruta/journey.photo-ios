@@ -372,9 +372,16 @@ final class PhotoTripTests: XCTestCase {
         // 撮影地の行の下・題の上（v2: 写真の裾 `photoFoot` に撮影地 → 撮影スポットの順。題は写真の下）
         let foot = try XCTUnwrap(view.components(separatedBy: "private func photoFoot(_ hero: HeroLineup) -> some View {").dropFirst().first)
         XCTAssertTrue(foot.prefix(300).contains("placeRow\n            spotGuideRow"))
-        // 3・4. いいね・コメント・保存・共有の段の下に「行き先」の段
-        // （2026-11-18 owner の判断で、段を写真のすぐ下へ移す案 A1 は取りやめ。板どおりの並び）
-        XCTAssertTrue(view.contains("socialBar(proxy)\n            tripSection"))
+        // 3・4. 作者の行などの後に「行き先」の段。いいね・コメント・保存・共有の段は写真のすぐ下
+        // （2026-12-11 owner 決定・札 #875。11-18 の取りやめを改めた・`PhotoDetailOwnerAndCommentsTests`）
+        XCTAssertTrue(view.contains("storySourceRow\n            }\n            tripSection"))
+        let details = try XCTUnwrap(view.components(separatedBy: "private func details(_ proxy: ScrollViewProxy, hero: HeroLineup) -> some View {").dropFirst().first)
+        let bar = try XCTUnwrap(details.range(of: "socialBar(proxy)"))
+        let title = try XCTUnwrap(details.range(of: "heading(hero)"))
+        let preview = try XCTUnwrap(details.range(of: "paragraphs\n                commentPreview(proxy)\n                authorRow"),
+                                    "新しいコメント2件が説明のすぐ下に無い")
+        XCTAssertTrue(bar.lowerBound < title.lowerBound && title.lowerBound < preview.lowerBound,
+                      "いいねの段が写真のすぐ下（題の上）に無い")
         XCTAssertTrue(view.contains("PhotoTrip.sectionDestination(photo: shown, stage: tripStage)"))
         XCTAssertTrue(view.contains(".id(shown.id)"), "写真を送っても前の写真の経路の仕事が残る")
         XCTAssertTrue(view.contains("tripSpot.flatMap { PhotoTrip.whenLine(spot: $0, now: Date()) }"),

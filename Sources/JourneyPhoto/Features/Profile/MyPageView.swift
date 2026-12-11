@@ -87,6 +87,8 @@ struct MyPageView: View {
     @StateObject private var draftDeleter = DraftDeleteUndo()
     /// 枠から下書きの一覧を積む（押す・長押しのメニューの「下書きの一覧を開く」）
     @State private var showDraftsList = false
+    /// 行きたい場所の「この中から旅行プランを作る」（2026-12-11 札 #875・ホームの先頭の旅行プランの札と同じ行き先）
+    @State private var showWishlistCreate = false
     /// 旅のトランクの口が在るか（無い間は入口を出さない・2026-10-17）
     @ObservedObject private var trunkAvailability = TrunkAvailability.shared
     @State private var trunkForeground = TrunkForegroundGate()
@@ -130,6 +132,8 @@ struct MyPageView: View {
         .overlay(alignment: .bottom) { DraftUndoBar(deleter: draftDeleter, identifier: "mypage.drafts.undo") }
         // 下書きが変わったら（保存・削除・元に戻す）件数と枠をすぐ描き直す（#408）
         .background { DraftRevisionWatcher { refreshDraftCount() } }
+        // 行きたい場所から旅行プランを作る流れも格子の外から積む（作ったプランの日程の画面を積む・`wishlistTripCreate`）
+        .wishlistTripCreate(isPresented: $showWishlistCreate)
         // 下書きの一覧は格子の外から積む（遅延の格子の中の `navigationDestination` は効かないことがある）
         .navigationDestination(isPresented: $showDraftsList) {
             DraftsView(presentation: .pushed,
@@ -976,6 +980,17 @@ struct MyPageView: View {
                 FindSpotsButton()
                     .frame(maxWidth: .infinity)
             case .list:
+                // 先頭に「この中から旅行プランを作る」（2026-12-11 札 #875・12-02 の決定）。押すと行きたい場所を全部選んだ状態で
+                // 日付の画面（ホームの先頭の旅行プランの札と同じ行き先・押す回数 1）。写真のある画面の主ボタン＝白
+                Button {
+                    showWishlistCreate = true
+                } label: {
+                    Text(MyPageWishlistText.makeTrip)
+                        .jpPillButton(.main(onPhoto: true))
+                }
+                .buttonStyle(.plain)
+                .padding(.horizontal, ProfileV2.gutter)
+                .accessibilityIdentifier("mypage.wishlistTrip")
                 // 「地図で見る」（保存を地図で見る・2026-10-03）。並べるのは下の一覧と同じ行
                 wishlistMapLink(SavedSpotsMap.split(places: wanted, officialRows: officialRows),
                                 pool: pool,
@@ -1268,76 +1283,46 @@ struct MyPageView: View {
 
     /// 旅の記録のタブの頭の、**荷札の道具の列**（札 #714・2026-11-23 owner 決定・案の頁「旅の道具の入口」）。
     ///
-    /// 2026-10-07 に縦の札の行で置いた入口（共同アルバム・旅行プラン・すれちがい帳・トランク）を、横に送る荷札の列に替えた。
-    /// 旅の一冊の下にあると旅が増えるほど道具が下がった（約1.5画面）。**入口は増やさない**（同じ行き先を札にしただけ）。
-    /// 並びは決まった順（`TripTool`）で、新しい道具は最後に足す。件数は真鍮の件数バッジ（トランクの貼っていないラベル）
-    @ViewBuilder
+    /// 2026-10-07 に縦の札の行で置いた入口を、荷札の列に替えた。旅の一冊の下にあると旅が増えるほど道具が下がった（約1.5画面）。
+    /// 並びは決まった順（`TripTool`）。
+    ///
+    /// 2026-12-11 判断（札 #875 の3・owner 承認）: 荷札は旅行プランと共同アルバムの2つ。**2つで幅いっぱいに分ける**（横に送らない）。
+    /// すれちがい帳と旅のトランクは ≡ のメニューの「旅の楽しみ」へ移した（トランクの件数の点もそちらへ・`SiteMenuDot`）。
+    /// 大きな字では縦に積む（横に2つ並べると名前が折れて札が伸びる）
     private var tripToolsCard: some View {
-        if TripTool.wrapsTags(isAccessibilitySize: typeSize.isAccessibilitySize) {
-            // 2026-11-23 判断（1.2.0 の統合・Mac run 1765 の `testCapturesTrunkLargeText`）: 大きな字では荷札が伸び、
-            // 横に送る列では「旅のトランク」から先が画面の右の外に出て、送らないと見えず押せなかった（入口が隠れる）。
-            // アクセシビリティの大きさでは**折り返して、全部の荷札を画面の中に並べる**（横に送らない・右の端を溶かさない）
-            FlowLayout(spacing: TripToolTag.spacing, lineSpacing: TripToolTag.spacing) {
-                tripToolTags
+        Group {
+            if TripTool.wrapsTags(isAccessibilitySize: typeSize.isAccessibilitySize) {
+                VStack(spacing: TripToolTag.spacing) { tripToolTags }
+            } else {
+                HStack(spacing: TripToolTag.spacing) { tripToolTags }
             }
-            .padding(.horizontal, ProfileV2.gutter)
-            .padding(.vertical, 2)
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel(L("旅の道具", "Travel tools"))
-        } else {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: TripToolTag.spacing) {
-                    tripToolTags
-                }
-                .padding(.leading, ProfileV2.gutter)
-                .padding(.trailing, TripToolTag.edgeFade)
-                .padding(.vertical, 2)
-            }
-            // 右の端は 18pt だけ黒へ溶かす（横に送れると分かる）。最後まで送ると札は溶けた所より左に来る
-            .mask {
-                HStack(spacing: 0) {
-                    Color.black
-                    LinearGradient(colors: [Color.black, Color.black.opacity(0)], startPoint: .leading, endPoint: .trailing)
-                        .frame(width: TripToolTag.edgeFade)
-                }
-            }
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel(L("旅の道具", "Travel tools"))
         }
+        .padding(.horizontal, ProfileV2.gutter)
+        .padding(.vertical, 2)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(L("旅の道具", "Travel tools"))
     }
 
-    /// 荷札の並び（決まった順・`TripTool`）。横に送る列と、大きな字の折り返しで同じものを使う
-    @ViewBuilder
+    /// 荷札の印の色（旅行プランは真鍮・共同アルバムは字と同じ白）
+    private func tagTint(_ tool: TripTool) -> Color {
+        tool == .plans ? WebTheme.accent : Color.white.opacity(TripToolTag.textOpacity)
+    }
+
+    /// 荷札の並び（決まった順・`TripTool`）
     private var tripToolTags: some View {
-        ForEach(TripTool.shown(trunkAvailable: trunkAvailability.isAvailable)) { tool in
-            switch tool {
-            case .plans:
-                NavigationLink { TripPlansView() } label: {
-                    TripToolTag(title: tool.title)
+        ForEach(TripTool.allCases) { tool in
+            NavigationLink {
+                switch tool {
+                case .plans: TripPlansView()
+                case .albums: AlbumsView()
                 }
-                .buttonStyle(TripToolTagStyle())
-                .modifier(TripToolTapFeedback())
-                .accessibilityIdentifier("trips.plans")
-            case .albums:
-                NavigationLink { AlbumsView() } label: {
-                    TripToolTag(title: tool.title)
-                }
-                .buttonStyle(TripToolTagStyle())
-                .modifier(TripToolTapFeedback())
-                .accessibilityIdentifier("trips.albums")
-            case .trunk:
-                // 旅のトランク（2026-10-17 owner 承認）。**口が読めたことのある人にだけ出す**（`TrunkAvailability`・`TripTool.shown`）。
-                // 貼っていないラベルの枚数を件数バッジで出す。数を見張るのはこの札の中だけ
-                MyPageTrunkRow(ownerName: model.profile?.name)
-            case .passBook:
-                // すれちがい帳（板 PassBook の戻り先がマイページ・2026-10-16）
-                NavigationLink { PassBookView() } label: {
-                    TripToolTag(title: tool.title)
-                }
-                .buttonStyle(TripToolTagStyle())
-                .modifier(TripToolTapFeedback())
-                .accessibilityIdentifier("trips.passBook")
+            } label: {
+                // 旅行プランの印は真鍮（案の模型どおり・黒地の上の合図）、共同アルバムは字と同じ白
+                TripToolTag(title: tool.title, systemImage: tool.systemImage, iconTint: tagTint(tool), fillsWidth: true)
             }
+            .buttonStyle(TripToolTagStyle())
+            .modifier(TripToolTapFeedback())
+            .accessibilityIdentifier(tool.identifier)
         }
     }
 
@@ -1570,35 +1555,6 @@ struct MyPageGridCell: View {
                         .accessibilityHidden(true)
                 }
             }
-    }
-}
-
-/// 旅の記録の道具の列の「旅のトランク」の札（2026-11-23・札 #709 → #714 で荷札に）。
-/// 貼っていないラベルの枚数を真鍮の件数バッジで出す（メニューの行と同じ）。読み上げは「いま何があるか」まで言う。
-/// **数の見張りはこの札の中だけ**（`TrunkEntryStore` が変わってもマイページ全体を描き直さない）。
-/// 読むかは決まりのとおり（`TrunkEntryRule.needsRead`・覚えている人は 6 時間に1回）で、トランクから戻ったら読み直す
-private struct MyPageTrunkRow: View {
-    let ownerName: String?
-    @EnvironmentObject private var auth: AuthStore
-    @EnvironmentObject private var environment: AppEnvironment
-    @ObservedObject private var trunkEntry = TrunkEntryStore.shared
-
-    var body: some View {
-        NavigationLink {
-            TrunkView(ownerName: ownerName)
-                .onDisappear { trunkEntry.markStale() }
-        } label: {
-            TripToolTag(title: TripTool.trunk.title, badge: TrunkEntryText.badge(trunkEntry.summary))
-        }
-        .buttonStyle(TripToolTagStyle())
-        .modifier(TripToolTapFeedback())
-        .accessibilityValue(TrunkEntryText.accessibilityValue(trunkEntry.summary))
-        .accessibilityIdentifier("trips.trunk")
-        // 出るたびに読むかを決める（トランクから戻ったときも走る。`markStale` が無ければ読まない）
-        .task(id: auth.userId) {
-            await trunkEntry.refresh(userId: auth.userId, available: TrunkAvailability.shared.isAvailable,
-                                     service: environment.trunk)
-        }
     }
 }
 

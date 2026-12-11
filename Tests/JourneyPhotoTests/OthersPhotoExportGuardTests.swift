@@ -157,6 +157,7 @@ final class OthersPhotoExportGuardTests: XCTestCase {
         // 人の写真を id で指すだけ（画像は持たない。持ち主が消す・非公開にすると見えなくなる）
         "Services/DMService.swift#Body": "DM で写真を引用して送る（持ち主の写真へ連れて行くだけ）",
         "Services/GroupService.swift#Body": "グループで写真を引用して送る（同上）",
+        "Services/GroupService.swift#AlbumAddedBody": "グループの写真に今足した自分の写真の id を知らせるだけ（画像は持たない。サーバーがアルバムに入った本人の写真だけを数える）",
         "Core/Text/PassBook.swift#PassEncounter": "すれちがった相手の札（相手が自分で選んだ公開写真の id）",
         "Models/TheirTrunk.swift#TrunkTicket": "相手のトランクの札（相手の公開写真の id）",
         "Core/AI/AskAnswer.swift#AskAnswer": "AI の答えに並べる公開写真の id（見せるだけ）",
@@ -183,12 +184,14 @@ final class OthersPhotoExportGuardTests: XCTestCase {
         "Services/ImagePreparer.swift": "自分の写真を上げる形にする",
         "Features/Profile/ProfileImageFromPhoto.swift": "自分のカバーを上げる",
         "Core/Text/DirectMessages.swift": "サーバーの断りの種類（`photoNotFound` など・送る本文ではない）",
+        "Features/Messages/DMPhotoDraft.swift": "サーバーの断りの種類（`requestPhoto`・`photoNotFound`・送る本文ではない。写真は id の引用だけ・札 #875 の 2）",
         "Core/Text/Labels.swift": "カテゴリの表示名（送る本文ではない）",
         "Core/Text/InspiredBy.swift": "公開写真を読む見本の行（送らない）",
         "Core/Text/FirstMoments.swift": "公開写真を読む見本の行（送らない）",
         "Features/Upload/PostPreview.swift": "投稿の見え方の見本の行（送らない）",
         "Core/Auth/PreviewSession.swift": "Debug の見本",
         "Core/Networking/PreviewBackend.swift": "Debug の見本",
+        "Core/Networking/PreviewBackendGroups.swift": "Debug の見本（グループの写真の答え・2026-12-11）",
         "Core/Text/PreviewSNSLoopSample.swift": "Debug の見本",
         "Core/Networking/StoreDemo.swift": "Debug の App Store の見本の答え（送る本文ではない。写真は同梱の作例だけ・札 #604）",
     ]
@@ -325,6 +328,9 @@ final class OthersPhotoExportGuardTests: XCTestCase {
             // 旅のスタンプ帳（札 #712）: 帳面に入れる写真は本人のものだけ（1.2.0 の統合）
             ("Core/Text/StampBook.swift", "static func build("),
             ("Core/Text/StampBook.swift", "static func buildCancellable("),
+            // 会話の「＋」で送れる写真（2026-12-11・札 #875）: 自分の写真だけ
+            ("Core/Text/DMAttach.swift", "static func photos("),
+            ("Core/Text/DMAttach.swift", "static func photoEmpty("),
         ]
         for gate in gates {
             let code = try XCTUnwrap(all.first { $0.path == gate.path }?.code, gate.path)
@@ -332,6 +338,10 @@ final class OthersPhotoExportGuardTests: XCTestCase {
                                      "\(gate.path) に \(gate.signature) が無い")
             XCTAssertTrue(body.contains("PhotoOwnership."), "\(gate.path) の \(gate.signature) が `PhotoOwnership` を通っていない")
         }
+        // 会話の「＋」のトレイの読み込み口は、読めた写真を必ず `DMAttach.photos`（持ち主の確かめ）に通してから並べる
+        let tray = try XCTUnwrap(all.first { $0.path == "Features/Messages/DMAttachModel.swift" }?.code)
+        let load = try XCTUnwrap(OthersPhotoGuardScan.functionBody(tray, signature: "func loadPhotos("), "DMAttachModel に loadPhotos が無い")
+        XCTAssertTrue(load.contains("DMAttach.photos(fetched, me: me)"), "トレイの写真が持ち主の確かめを通っていない")
         // 写真の詳細の「自分の写真か」も同じ所
         let detail = try XCTUnwrap(all.first { $0.path == "Features/PhotoDetail/PhotoDetailView.swift" }?.code)
         XCTAssertTrue(detail.contains("private var isMine: Bool { PhotoOwnership.isMine(photo: current, me: auth.userId) }"))

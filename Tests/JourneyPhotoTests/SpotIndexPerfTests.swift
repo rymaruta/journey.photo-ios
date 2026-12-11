@@ -105,7 +105,7 @@ final class SpotIndexPerfTests: XCTestCase {
     /// サーバーが「変わっていない（304）」と答えた回の取り直し（60秒の控えを過ぎた・引き下げた回）
     func testMeasureNotModifiedRefetch() {
         let spots = service()
-        StubProtocol.responseHeaders = ["ETag": #""v1""#]
+        StubProtocol.setHeaders(["ETag": #""v1""#])
         StubProtocol.respond(path: "/app/data/spot-feed/index.json", status: 200,
                              body: String(decoding: Self.largeIndex(), as: UTF8.self))
         let first = expectation(description: "1回目")

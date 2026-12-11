@@ -46,8 +46,8 @@ final class ScreenWiringTests: XCTestCase {
 
     /// 地図のリスト: 空と失敗を `listEmpty` で分けている
     func testMapListWiresListEmpty() throws {
-        let map = try AppSources.code("Sources/JourneyPhoto/Features/Map/PhotoMapView.swift")
-        XCTAssertTrue(map.contains("switch Self.listEmpty(loadFailed: model.loadFailed, photosEmpty: model.photos.isEmpty,"))
+        let map = try AppSources.code("Sources/JourneyPhoto/Features/Map/MapListSheet.swift")
+        XCTAssertTrue(map.contains("switch PhotoMapView.listEmpty(loadFailed: model.loadFailed, photosEmpty: model.photos.isEmpty,"))
     }
 
     /// ログアウト: メニューと設定の両方が共有の印（`AuthStore.startSigningOut`）を通る
@@ -247,8 +247,8 @@ final class ScreenWiringTests: XCTestCase {
     /// ブロックの確認は5か所で同じ部品（2026-10-11）。写真の詳細の持ち主・コメントを書いた人は
     /// 押した時点の相手を受け取る `presenting:` 版。確認の文言を自前で持つ所があると落ちる
     func testEveryBlockGoesThroughTheSameConfirmation() throws {
-        for path in ["Features/Gallery/HomeMosaic.swift", "Features/Profile/UserProfileView.swift",
-                     "Features/Stories/StoryViewerView.swift"] {
+        // ホームの写真の札の「…」は 2026-12-11 に外した（札 #875・12-02 の決定）。ブロックは写真の詳細から
+        for path in ["Features/Profile/UserProfileView.swift", "Features/Stories/StoryViewerView.swift"] {
             let text = try AppSources.code("Sources/JourneyPhoto/" + path)
             XCTAssertEqual(count(".blockConfirmation(isPresented: $showBlockConfirm)", in: text), 1,
                            "\(path) が共通の確認を使っていない")

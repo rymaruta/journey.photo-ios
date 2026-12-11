@@ -13,14 +13,13 @@ final class HomeFeedTileEquatableTests: XCTestCase {
 
     private func tile(_ p: Photo, siblings: [Photo]? = nil, large: Bool = false, first: Bool = false,
                       yours: Bool = false) -> HomeFeedTile {
-        HomeFeedTile(photo: p, siblings: siblings ?? [p], large: large, isFirstPost: first,
-                     onReport: { _ in }, marksAsYours: yours)
+        HomeFeedTile(photo: p, siblings: siblings ?? [p], large: large, isFirstPost: first, marksAsYours: yours)
     }
 
-    /// 🔴 毎回新しい `onReport` だけが違う札は同じ。描く値（写真・同じ投稿の写真・大きさ・印）が違えば違う
+    /// 🔴 同じ値の札は同じ。描く値（写真・同じ投稿の写真・大きさ・印）が違えば違う
     func testTilesCompareOnlyWhatTheyDraw() throws {
         let a = try photo("a"), b = try photo("b")
-        XCTAssertTrue(tile(a) == tile(a), "閉じた処理が新しくなっただけで描き直す")
+        XCTAssertTrue(tile(a) == tile(a), "同じ値なのに描き直す")
         XCTAssertFalse(tile(a) == tile(b), "写真が替わったのに描き直さない")
         XCTAssertFalse(tile(a) == tile(try photo("a", location: "大阪")), "写真の中身（撮影地）が替わったのに描き直さない")
         XCTAssertFalse(tile(a) == tile(a, siblings: [a, b]), "複数枚の印が変わったのに描き直さない")
@@ -40,7 +39,7 @@ final class HomeFeedTileEquatableTests: XCTestCase {
             .filter { $0.hasPrefix("    let ") || ($0.hasPrefix("    var ") && !$0.hasSuffix("{")) }
             .map { $0.trimmingCharacters(in: .whitespaces).split(separator: " ").prefix(2).joined(separator: " ")
                 .components(separatedBy: ":").first ?? "" }
-        XCTAssertEqual(passed, ["let photo", "var siblings", "var large", "var isFirstPost", "var onReport", "var marksAsYours"],
+        XCTAssertEqual(passed, ["let photo", "var siblings", "var large", "var isFirstPost", "var marksAsYours"],
                        "HomeFeedTile が親から受け取る値が変わった。HomeFeedTileInputs も見直す")
     }
 }

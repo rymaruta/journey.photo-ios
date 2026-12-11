@@ -35,8 +35,9 @@ enum TrunkText {
 
     /// 投稿が上がったのに、手持ちがいっぱいでラベルが届かなかった（`labelSkipped: "full"`）ときの一言
     static var fullNotice: String {
-        L("手持ちのラベルがいっぱいで、今回は届きませんでした。マイページの「旅のトランク」で貼るか削除すると、また届きます。",
-          "Your label pocket is full, so no label this time. Stick or delete one in Travel trunk on My Page to receive again.")
+        // 2026-12-11（札 #875 の3）: 入口をマイページの荷札からメニューへ移したので、案内もメニューへ
+        L("手持ちのラベルがいっぱいで、今回は届きませんでした。メニューの「旅のトランク」で貼るか削除すると、また届きます。",
+          "Your label pocket is full, so no label this time. Stick or delete one in Travel trunk in the menu to receive again.")
     }
 
     /// トランクの行の大きさが上限に近く、ラベルを受け取れなかった（`labelSkipped: "storage"`）ときの一言

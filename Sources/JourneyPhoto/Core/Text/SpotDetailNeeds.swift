@@ -86,11 +86,11 @@ enum SpotDetailNeeds {
         offline || loading ? "" : key(needs)
     }
 
-    // MARK: - 長い一覧（地図の「スポット」「リスト」の札・2026-10-08）
+    // MARK: - 長い一覧（地図の「リストで見る」の「観光スポット」「県ごと」・2026-10-08）
 
     /// 長い一覧で、一度に詳細を読む行の数（1頁）。
     ///
-    /// 地図の「スポット」「リスト」の札は全件（数千件）を Lazy に並べる。全件の詳細を読むと、
+    /// 地図の「リストで見る」の「観光スポット」「県ごと」は全件（数千件）を Lazy に並べる。全件の詳細を読むと、
     /// 分けた置き場で**全区分を読むのと同じ**になるので、**見えた行の頁と次の頁まで**だけ読む
     static let listPage = 30
 
@@ -133,12 +133,12 @@ enum SpotDetailNeeds {
         indexOnly(Array(spots.prefix(max(0, depth))))
     }
 
-    /// 地図の「スポット」の札（近い順の一覧）: **頭から `depth` 行**のうち、まだ索引だけの行
+    /// 地図の「リストで見る」の「観光スポット」（近い順の一覧）: **頭から `depth` 行**のうち、まだ索引だけの行
     static func mapSpotList(_ rows: [OfficialSpotList.Row], through depth: Int) -> [OfficialSpot] {
         indexOnly(rows.prefix(max(0, depth)).map(\.spot))
     }
 
-    /// 地図の「リスト」の札で、**開いている県**の撮影スポットの行を、画面に並ぶ順につないだもの。
+    /// 地図の「リストで見る」の「県ごと」で、**開いている県**の撮影スポットの行を、画面に並ぶ順につないだもの。
     /// 閉じた県の行は描かないので入れない（件数だけ出る）。詳細を読む行は、これを `listed` で頭から切る
     static func mapRegionRows(_ sections: [RegionList.Section],
                               isOpen: (RegionList.Section) -> Bool) -> [OfficialSpot] {

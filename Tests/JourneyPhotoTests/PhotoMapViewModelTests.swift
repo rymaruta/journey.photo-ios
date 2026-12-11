@@ -28,11 +28,17 @@ final class PhotoMapViewModelTests: XCTestCase {
     /// 通信は `URLProtocol` で差し替える。**写真と索引は別の口**なので道で
     /// 叩き分ける。`spots` が nil なら索引の口は 404（本番の今の姿）。
     /// `indexGate` を渡すと、索引の要求をその手前で止める（索引が遅い回）
-    private func environment(spots: String? = nil, aliases: String? = nil, indexGate: Gate? = nil) -> AppEnvironment {
+    ///
+    /// - Parameters:
+    ///   - indexPath: 索引の口の道（既定は本番と同じ `spots.json`）。**2つの回に別の答えを返す試験は、道を分けて先に全部決める**
+    ///   - resets: 決め打ちを消してから足すか。2つ目の環境を作るときは false（1つ目の分を残す）。
+    ///     🔴 試験の途中で `StubProtocol.reset` を呼ばない——裏の通信と取り合う（2026-12-11・Mac run 2370 の停止）
+    private func environment(spots: String? = nil, aliases: String? = nil, indexGate: Gate? = nil,
+                             indexPath: String = "/app/data/spots.json", resets: Bool = true) -> AppEnvironment {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [StubProtocol.self]
         let session = URLSession(configuration: config)
-        StubProtocol.reset()
+        if resets { StubProtocol.reset() }
         AppConfig.testOverrides = [
             "JPEnvironmentName": "staging",
             "JPSiteBaseURL": "https://site.example.test",
@@ -43,7 +49,7 @@ final class PhotoMapViewModelTests: XCTestCase {
         ]
         StubProtocol.respond(path: "/app/data/photos.json", status: 200, body: photosJSON)
         if let spots {
-            StubProtocol.respond(path: "/app/data/spots.json", status: 200, body: spots)
+            StubProtocol.respond(path: indexPath, status: 200, body: spots)
         }
         if let aliases {
             StubProtocol.respond(path: "/app/data/spot-search.json", status: 200, body: aliases)
@@ -54,7 +60,7 @@ final class PhotoMapViewModelTests: XCTestCase {
             snapshot: PhotoSnapshotStore(fileName: UUID().uuidString)
         )
         let index = OfficialSpotService(
-            url: URL(string: "https://site.example.test/app/data/spots.json")!,
+            url: URL(string: "https://site.example.test" + indexPath)!,
             session: session,
             snapshot: SpotSnapshotStore(fileName: UUID().uuidString),
             beforeRequest: indexGate.map { gate in { @Sendable () async in await gate.wait() } }
@@ -286,26 +292,204 @@ extension PhotoMapViewModelTests {
         XCTAssertFalse(model.showsCard(official: nil, onScreen: false))
     }
 
-    /// 🔴 **カテゴリで絞っている間は撮影スポットのピンを置かない**（Web の `filterMapSpots` と同じ）。
-    /// チップは写真の分類で、スポットには対応が無い。以前は写真のピンだけ絞れ、スポットのピンは全部残った
-    func testCategoryHidesOfficialPins() async {
+    /// 🔴 **2026-12-11（札 #875 の案4・owner 決定）: 種類で絞っても観光スポットのピンは残す。**
+    /// 種類は写真の分類なので、絞るのは写真のピンだけ。前は種類を選ぶとスポットのピンが全部消え、それを言う帯が1段増えていた
+    func testCategoryKeepsOfficialPins() async {
         let model = await loaded(spots: spotsJSON)
         model.update(visible: narrow())
         XCTAssertEqual(model.officialPins.map(\.slug), ["takaya-jinja", "kotohira"], "下ごしらえ: 寄せると出る")
 
         model.select(category: "landscape")
         XCTAssertEqual(model.shown.map(\.id), ["a", "e"], "写真のピンはカテゴリで絞る（風景と landscape は同じ鍵）")
-        XCTAssertTrue(model.officialPins.isEmpty, "カテゴリで絞っているのにスポットのピンが残っている")
-        // 地図を動かしても、名前で当てても置かない
-        model.update(visible: narrow(lat: 34.141, lng: 133.681))
-        XCTAssertTrue(model.officialPins.isEmpty, "地図を動かしたらスポットのピンが戻った")
+        XCTAssertEqual(model.officialPins.map(\.slug), ["takaya-jinja", "kotohira"], "種類で絞ったら観光スポットのピンが消えた")
+        // 名前で当てれば、種類を選んだままでも当たったスポットが出る
         model.query = "たかや"
-        XCTAssertTrue(model.officialPins.isEmpty, "語で当たったスポットはカテゴリを無視して出ている")
+        XCTAssertEqual(model.officialPins.map(\.slug), ["takaya-jinja"])
+        XCTAssertFalse(model.hasNothingToShow, "スポットが出ているのに「見つかりませんでした」")
+    }
 
-        // 「すべて」に戻すと出る
+    /// 🔴 **欄に種類の名前を打てば種類で絞る（押す回数 0・案4）。** 語は撮影地・スポットの名前には当てない
+    /// （当てると「風景」でスポットのピンが全部消える）。名前の一部・名前を含む語は種類にしない
+    func testTypingACategoryNameFiltersByCategory() async {
+        let model = await loaded(spots: spotsJSON)
+        model.update(visible: narrow())
+        model.query = "風景"
+        XCTAssertEqual(model.typedCategory, "風景")
+        XCTAssertEqual(model.activeCategory, "風景")
+        XCTAssertEqual(model.shown.map(\.id), ["a", "e"], "種類の名前を打っても種類で絞らない")
+        XCTAssertEqual(model.officialPins.map(\.slug), ["takaya-jinja", "kotohira"], "種類の名前で観光スポットのピンが消えた")
+        XCTAssertTrue(model.isFiltering)
+        // 英語の綴り・別の綴りも同じ種類
+        model.query = " Landscape "
+        XCTAssertEqual(model.typedCategory, "風景")
+        model.query = "建物"
+        XCTAssertEqual(model.typedCategory, "建築")
+        XCTAssertEqual(model.shown.map(\.id), ["b"])
+        // 一部・含む語は種類にしない（撮影地の名前として当てる）
+        model.query = "建"
+        XCTAssertNil(model.typedCategory)
+        model.query = "パリ"
+        XCTAssertNil(model.typedCategory)
+        XCTAssertEqual(model.shown.map(\.id), ["a", "b"])
         model.query = ""
+        XCTAssertNil(model.activeCategory)
+    }
+
+    /// 欄で確定（return）したら、種類の名前はチップの選択へ移り、欄は空く（欄の中に「風景 ×」が出る）。
+    /// 打っている途中（間引きの回）には移さない。種類を打っている間にチップを押したら、欄の語は下ろす
+    func testSubmittingACategoryNameMovesItToTheChip() async {
+        let model = await loaded(spots: spotsJSON)
+        model.typedQuery = "風景"
+        await model.awaitTypedQuery()
+        XCTAssertEqual(model.query, "風景", "下ごしらえ: 間引きのあと語が効く")
+        XCTAssertNil(model.category, "打っている途中でチップへ移した（続けて打つ語を消す）")
+        model.submitQuery()
+        XCTAssertEqual(model.category, "風景")
+        XCTAssertEqual(model.query, "")
+        XCTAssertEqual(model.typedQuery, "", "欄が空かない")
+        XCTAssertEqual(model.shown.map(\.id), ["a", "e"])
+        // 種類の名前でない語は確定しても欄に残る
+        model.typedQuery = "パリ"
+        model.submitQuery()
+        XCTAssertEqual(model.query, "パリ")
+        XCTAssertEqual(model.category, "風景")
+        // 欄に種類を打っている間にチップを押すと、欄の語は下ろしてチップが効く
+        model.query = "建築"
+        XCTAssertEqual(model.activeCategory, "建築", "いま打っている種類が先")
+        model.select(category: "街")
+        XCTAssertEqual(model.query, "")
+        XCTAssertEqual(model.activeCategory, "街")
+        XCTAssertEqual(model.shown.map(\.id), ["c"])
+    }
+
+    /// チップの種類は写真が入れ替わったときだけ数える（描くたびに全件を見ない）
+    func testCategoriesAreCountedFromLoadedPhotos() async {
+        let model = await loaded(spots: spotsJSON)
+        // 座標の無い「動物」（d）はチップに出さない
+        XCTAssertEqual(model.categories, ["風景", "建築", "街"])
+    }
+
+    /// ブロック・通報で写真を落としたら、チップの種類も数え直す（押しても空になるチップを残さない）
+    func testDroppingPhotosRecountsCategories() async {
+        let model = await loaded(spots: spotsJSON)
+        let store = ModerationStore(defaults: UserDefaults(suiteName: UUID().uuidString)!)
+        store.use(userId: "me")
+        store.markReported("b")
+        model.drop(hiddenBy: store)
+        XCTAssertEqual(model.categories, ["風景", "街"], "通報で「建築」の写真が無くなったのに、チップが残っている")
+    }
+
+    /// 🔴 欄に種類の名前を打っている間は、そのチップが選んだ形で見える。押したら外す（欄の語も下ろす）。
+    /// 前はチップの選択だけと比べていて、押しても外れなかった（確かめ役の指摘）
+    func testTappingTheTypedCategoryChipClearsIt() async {
+        let model = await loaded(spots: spotsJSON)
+        model.query = "風景"
+        XCTAssertEqual(model.activeCategory, "風景")
+        model.select(category: "風景")
+        XCTAssertNil(model.activeCategory, "打った種類と同じチップを押しても外れない")
+        XCTAssertEqual(model.query, "")
+        XCTAssertNil(model.category)
+        XCTAssertEqual(Set(model.shown.map(\.id)), ["a", "b", "c", "e"])
+        // 英語の綴りで打っても同じ
+        model.query = "landscape"
+        model.select(category: "風景")
+        XCTAssertNil(model.activeCategory)
+        // チップの押し直しも今までどおり外れる
+        model.select(category: "建築")
+        model.select(category: "建築")
+        XCTAssertNil(model.category)
+    }
+
+    /// 欄の中の「風景 ×」は、チップで選んだときだけ。欄に種類を打っている間は出さない（効いている値は1つ）
+    func testChosenChipShowsOnlyForTheChipSelection() async {
+        let model = await loaded(spots: spotsJSON)
+        XCTAssertFalse(model.showsChosenCategoryChip)
+        model.select(category: "風景")
+        XCTAssertTrue(model.showsChosenCategoryChip)
+        model.query = "建築"
+        XCTAssertFalse(model.showsChosenCategoryChip, "欄の種類とチップの「×」が二重に出る")
+        model.query = "パリ"
+        XCTAssertTrue(model.showsChosenCategoryChip, "ふつうの語ではチップの選択が見える")
+    }
+
+    /// 種類の名前を打っただけでは地図を寄せない（「街」と打って止まっただけで動いた）。確定でチップへ移ったら寄せる
+    func testTypedCategoryDoesNotReframeUntilSubmitted() async {
+        let model = await loaded(spots: spotsJSON)
+        XCTAssertTrue(model.reframesOnFilterChange)
+        model.query = "街"
+        XCTAssertFalse(model.reframesOnFilterChange, "打っただけで地図を寄せる")
+        model.submitQuery()
+        XCTAssertTrue(model.reframesOnFilterChange, "確定しても寄せない")
+        model.update(visible: narrow())
+        model.applyArea()
+        XCTAssertFalse(model.reframesOnFilterChange, "範囲で絞っている間に寄せる")
+    }
+
+    /// シートの頭の「「人物」で絞り込み中 ×」。種類と語を1行ずつ、その場で外せる
+    func testActiveFiltersForTheListSheet() async throws {
+        let model = await loaded(spots: spotsJSON)
+        XCTAssertTrue(model.activeFilters.isEmpty)
+        model.select(category: "風景")
+        model.query = "パリ"
+        XCTAssertEqual(model.activeFilters.map(\.kind), [.category, .query])
+        XCTAssertEqual(model.activeFilters.map(\.name), [Labels.Category.name("風景"), "パリ"])
+        XCTAssertEqual(PhotoMapViewModel.filterLine("人物"), "「人物」で絞り込み中")
+        // 行が足りないときは落とさず失敗にする（添字で止めると、ほかの試験まで流れなくなる）
+        guard model.activeFilters.count == 2 else { return XCTFail("絞り込みの行が2つない: \(model.activeFilters)") }
+        model.clear(model.activeFilters[1])
+        XCTAssertEqual(model.query, "")
+        model.clear(model.activeFilters[0])
+        XCTAssertNil(model.activeCategory)
+        // 欄に打った種類は種類の1行だけ（語の行を二重に出さない）。外すと欄も空く
+        model.query = "建築"
+        XCTAssertEqual(model.activeFilters.map(\.kind), [.category])
+        let typed = try XCTUnwrap(model.activeFilters.first)
+        model.clear(typed)
+        XCTAssertEqual(model.query, "")
+        XCTAssertNil(model.activeCategory)
+    }
+
+    /// 「観光スポット」の一覧では種類の行を出さない（種類で絞れるのは写真だけ）。語の行は出す。「県ごと」は両方
+    func testListFiltersHideTheCategoryOnTheSpotList() async {
+        let model = await loaded(spots: spotsJSON)
+        model.select(category: "風景")
+        model.query = "パリ"
+        model.listMode = .spots
+        XCTAssertEqual(model.listFilters.map(\.kind), [.query], "観光スポットの一覧に種類の行を出している")
+        model.listMode = .regions
+        XCTAssertEqual(model.listFilters.map(\.kind), [.category, .query])
+        // 欄に種類を打っている間も、観光スポットの一覧には出さない
+        model.query = "建築"
+        model.listMode = .spots
+        XCTAssertTrue(model.listFilters.isEmpty)
+    }
+
+    /// 種類で絞って、見えている範囲にその種類の写真が無ければ帯で言う（観光スポットのピンは残るので黙らない）
+    func testCategoryEmptyHere() async {
+        let model = await loaded(spots: spotsJSON)
+        model.update(visible: narrow())   // e（風景）のあたり
+        XCTAssertFalse(model.categoryEmptyHere, "絞っていないのに言う")
+        model.select(category: "建築")    // b はパリ
+        XCTAssertTrue(model.categoryEmptyHere, "この辺りに建築の写真が無いのに言わない")
+        model.select(category: "風景")
+        XCTAssertFalse(model.categoryEmptyHere, "この辺りに風景の写真があるのに言う")
+        // 欄に打った種類でも同じ
         model.select(category: nil)
-        XCTAssertEqual(model.officialPins.map(\.slug), ["takaya-jinja", "kotohira"])
+        model.query = "街"
+        XCTAssertTrue(model.categoryEmptyHere)
+        // 地図を動かして写真のある所へ行けば下ろす
+        model.update(visible: narrow(lat: 35.68, lng: 139.76))
+        XCTAssertFalse(model.categoryEmptyHere)
+        XCTAssertEqual(PhotoMapView.categoryEmptyLine("人物"), "この辺りに「人物」の写真はありません")
+        XCTAssertEqual(PhotoMapView.stateBand(offline: false, loaded: true, empty: nil, areaOnly: false,
+                                              hasLocationNote: false, photosFailed: false, categoryEmpty: true),
+                       .categoryEmpty)
+        XCTAssertEqual(PhotoMapView.stateBand(offline: false, loaded: true, empty: .noResults, areaOnly: false,
+                                              hasLocationNote: false, photosFailed: false, categoryEmpty: true),
+                       .categoryEmpty, "写真もスポットも無いときも種類の言い方で")
+        XCTAssertEqual(PhotoMapView.stateBand(offline: false, loaded: true, empty: nil, areaOnly: false,
+                                              hasLocationNote: true, photosFailed: false, categoryEmpty: true),
+                       .location, "押した現在地の答えを隠す")
     }
 
     /// 名前で絞っているときは倍率に関係なく当たったものが出る（owner が名前で探す入口）
@@ -356,24 +540,6 @@ extension PhotoMapViewModelTests {
         XCTAssertFalse(model.hasNothingToShow, "スポットが出ているのに「見つかりませんでした」")
         model.query = "どこにもない場所"
         XCTAssertTrue(model.hasNothingToShow)
-    }
-
-    /// 🔴 2026-10-09: **カテゴリで絞ったままスポットの名前を打った回は、隠している理由を言う**
-    /// （帯が理由なしの「見つかりませんでした」だった。リストは `categoryHidesSpotsNote` を出す・#181）
-    func testCategoryHidingMatchingSpotsIsReported() async {
-        let model = await loaded(spots: spotsJSON)
-        model.select(category: "建築")
-        model.query = "たかや"
-        XCTAssertTrue(model.hasNothingToShow, "下ごしらえ: 写真もスポットのピンも無い")
-        XCTAssertTrue(model.categoryHidesMatchingSpots, "語に当たるスポットをカテゴリが隠している")
-        // 語に当たるスポットが無ければ言わない
-        model.query = "どこにもない場所"
-        XCTAssertFalse(model.categoryHidesMatchingSpots)
-        // カテゴリを外せばスポットは出る（隠していない）
-        model.query = "たかや"
-        model.select(category: nil)
-        XCTAssertFalse(model.categoryHidesMatchingSpots)
-        XCTAssertFalse(model.hasNothingToShow)
     }
 
     /// 🔴 **名前で当たったスポットへ寄せる。** 写真が当たらずスポットだけ
@@ -465,20 +631,24 @@ extension PhotoMapViewModelTests {
     func testOlderLoadDoesNotOverwriteNewerOne() async throws {
         let model = PhotoMapViewModel()
         let gate = Gate()
+        // 🔴 **決め打ちは先に全部決める**（2026-12-11・Mac run 2370 で止まった）。前は2回目のあとに `StubProtocol.reset` で
+        // 答えを差し替えていたが、1回目の裏の通信（結びの表は索引と並行に取る）が飛んでいる最中に中身を書き換えていた。
+        // 1回目は別の道（`spots-old.json`）で1件を返す
+        let first = environment(spots: """
+        [{"spotId":"sp_c3","slug":"abashiri-ryuhyo","name":"網走の流氷","coords":{"lat":44.02,"lng":144.28},"stage":"review"}]
+        """, indexGate: gate, indexPath: "/app/data/spots-old.json")
+        let second = environment(spots: spotsJSON, resets: false)
         // 1回目: 索引の手前で止める
-        await model.load(environment: environment(spots: spotsJSON, indexGate: gate))
+        await model.load(environment: first)
         await gate.untilWaiting(1)
         // 2回目: すぐ届く（3件）
-        await model.load(environment: environment(spots: spotsJSON))
+        await model.load(environment: second)
         await model.awaitIndex()
         XCTAssertEqual(model.officialSpots.count, 3)
         XCTAssertFalse(model.isLoading)
-        // 1回目が遅れて別の答え（1件）を受け取っても書かない（道は先に足した方が勝つので消してから）
-        StubProtocol.reset()
-        StubProtocol.respond(path: "/app/data/spots.json", status: 200, body: """
-        [{"spotId":"sp_c3","slug":"abashiri-ryuhyo","name":"網走の流氷","coords":{"lat":44.02,"lng":144.28},"stage":"review"}]
-        """)
+        // 1回目が遅れて別の答え（1件）を受け取っても書かない
         await gate.open()
+        // 1回目は2回目が始まった時点で取り消してあるので、門を開けても要求は出ない（出ても書かない）。少し待って確かめる
         for _ in 0..<40 {
             await Task.yield()
             try await Task.sleep(nanoseconds: 5_000_000)

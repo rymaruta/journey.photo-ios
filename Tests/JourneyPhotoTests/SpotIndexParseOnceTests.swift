@@ -60,7 +60,7 @@ final class SpotIndexParseOnceTests: XCTestCase {
     /// 索引と区分（`SpotFeedShardsTests` と同じ置き場）を返す。`etag` があれば応答に付ける
     private func serve(index: String = SpotFeedShardsTests.index(), etag: String?) {
         StubProtocol.reset()
-        if let etag { StubProtocol.responseHeaders = ["ETag": etag] }
+        if let etag { StubProtocol.setHeaders(["ETag": etag]) }
         StubProtocol.respond(path: indexPath, status: 200, body: index)
         StubProtocol.respond(path: "/app/data/spot-feed/jp-kanto.json", status: 200, body: SpotFeedShardsTests.kanto)
         StubProtocol.respond(path: "/app/data/spot-feed/fr.json", status: 200, body: SpotFeedShardsTests.france)
@@ -160,7 +160,7 @@ final class SpotIndexParseOnceTests: XCTestCase {
 
         // 壊れた索引に、新しい印（v2）が付いて届く
         StubProtocol.reset()
-        StubProtocol.responseHeaders = ["ETag": #""v2""#]
+        StubProtocol.setHeaders(["ETag": #""v2""#])
         StubProtocol.respond(path: indexPath, status: 200, body: #"{"v":1,"shards":[{"key":"jp-kanto"}]}"#)
         let afterBroken = try await spots.fetchIndex(force: true)
         XCTAssertEqual(afterBroken.map(\.spotId), good.map(\.spotId), "壊れた索引で前回の良い控えを出していない")

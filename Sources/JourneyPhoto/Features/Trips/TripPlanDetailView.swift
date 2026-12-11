@@ -12,6 +12,7 @@ import UIKit
 /// 送れる状態なら、戻るときに確かめずに送ってから戻る。端末に控えは持たない（今の決まりのまま）。
 ///
 /// 並べ替えは行の右の**運ぶ印を押さえて運ぶ**（同じ日の中も、別の日へも・`TripPlanEdit.dropped`）。
+/// 運ぶ印 ≡ は、右上の「並べ替え」を押している間だけ出す（2026-12-11 札 #875・12-02 の決定）。
 /// 行のほかの所を押すと今どおり撮影スポットが開く。読み上げでは持ち手 ≡ を上下にスワイプ（2026-11-12）と「…」。
 /// 場所と場所の間には移動の見込みの1行（`TripLegRow`・Apple の地図が返した数だけ）。
 struct TripPlanDetailView: View {
@@ -73,6 +74,8 @@ struct TripPlanDetailView: View {
     @State private var discarding = false
     /// 運んでいる行の落とし先（その行の上に真鍮の線を出す）。日の末尾は `item == nil`
     @State private var dropTarget: DropSpot?
+    /// 「並べ替え」を押している（行の右に持ち手 ≡ を出す・`TripPlanEdit.showsHandles`）
+    @State private var reordering = false
     /// 開いている区間のシート
     @State private var legTarget: LegTarget?
     /// 「日付」のシート（2026-11-16 判断・使い勝手の見直し A5）
@@ -294,6 +297,16 @@ struct TripPlanDetailView: View {
                     .accessibilityIdentifier("tripPlan.autosaveStatus")
                 }
             }
+            // 並べ替え（2026-12-11 札 #875・12-02 の決定）: 押している間だけ行の右に ≡。日程のタブで、動かせる項目が2つ以上のときだけ
+            if offlineManifest == nil, plan != nil, tab.wrappedValue == .days, TripPlanEdit.canReorder(days) {
+                ToolbarItem(placement: .topBarTrailing) {
+                    TripReorderButton(reordering: $reordering)
+                }
+            }
+        }
+        // 動かせる項目が1つ以下になったら「並べ替え」を終える（外した・別の端末で減った）
+        .onChange(of: TripPlanEdit.canReorder(days)) { _, _ in
+            reordering = TripPlanEdit.keepsReordering(reordering, days: days)
         }
         // ひとこと（項目に添えるメモ・200字まで）。**変えたら日程と一緒に保存する**
         // （保存ボタンと「保存せずに戻る？」の確認は、ほかの変更と同じ扱い）
@@ -1356,8 +1369,9 @@ struct TripPlanDetailView: View {
         // （前は骨組みの横の「…」の読み上げと ≡ に「観光スポット（読み込めませんでした）」が出ていた）
         let name = TripPlanText.displayName(for: item, index: index, places: places, loading: !indexTried)
         // 右の印は「…」と ≡ の2つ（2026-11-12 判断・1.1.85・札 #570・資料「みんなで埋める旅行プラン」の場面7）。
+        // 2026-12-11（札 #875・12-02 の決定）: ≡ は右上の「並べ替え」を押している間だけ（`TripPlanEdit.showsHandles`）
         // - 2026-11-11 は「…」1つにして、並べ替えは行を押さえて運ぶ形だった。**どこを掴めば動くかが見えなかった**ので、
-        //   行の右端に ≡ の持ち手を常に出す（owner「ドラッグアンドドロップで入れ替えたり…簡単に操作できるように」）
+        //   行の右端に ≡ の持ち手を出す（owner「ドラッグアンドドロップで入れ替えたり…簡単に操作できるように」）
         // - 運ぶのは ≡ だけ。行のほかの所を押すと今どおり撮影スポットが開く（押した所と運ぶ所が混ざらない）
         // - 外すは今どおり「…」の中（誤って押しやすい × を行に置かない）
         // - 読み上げの人は ≡ を上下にスワイプで上へ・下へ、操作で「N日目へ」「外す」（`TripPlanEdit.accessibilityMoves`）
@@ -1377,7 +1391,9 @@ struct TripPlanDetailView: View {
                     itemLink(item, name: name, number: number, season: season, chips: chips, time: time, thumb: thumb)
                     TripStopPhotoSlot(invites: invites, name: name) { invitePost(item) }
                     itemMenu(di, ii, item, name: name)
-                    dragHandle(di, ii, item, name: name)
+                    if TripPlanEdit.showsHandles(reordering: reordering, days: days) {
+                        dragHandle(di, ii, item, name: name)
+                    }
                 }
             }
             if !pending {
@@ -2287,5 +2303,19 @@ struct TripStopSkeleton: View {
         RoundedRectangle(cornerRadius: 6)
             .fill(WebTheme.surface4)
             .frame(width: width, height: height)
+    }
+}
+
+/// 日程の右上の「並べ替え」と「完了」（2026-12-11 札 #875・12-02 の決定）。押している間だけ行の右に ≡ を出す
+private struct TripReorderButton: View {
+    @Binding var reordering: Bool
+
+    var body: some View {
+        let font: Font = reordering ? Font.body.weight(.semibold) : Font.body
+        Button(TripPlanEdit.reorderTitle(reordering: reordering)) {
+            reordering.toggle()
+        }
+        .font(font)
+        .accessibilityIdentifier("tripPlan.reorder")
     }
 }

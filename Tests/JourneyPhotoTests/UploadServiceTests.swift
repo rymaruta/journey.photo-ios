@@ -775,6 +775,8 @@ final class ScriptedProtocol: URLProtocol {
         /// 送った先の host。控えはすべての試験で共有なので、前の試験が残した通信と分けたい試験は、
         /// 試験ごとに別の host を使ってこれで絞る（2026-12-06・PR #846 の検証で `TrunkEntryTests` が他の試験の読みを数えた）
         var host: String? = nil
+        /// 送った URL の問い（`?before=…` など。グループの写真の続きの位置を確かめる・2026-12-11）
+        var query: String? = nil
     }
 
     /// 🔴 **控えは錠を掛けて読み書きする**（2026-10-18）。`startLoading` は URL の読み込みのスレッドで走るので、
@@ -822,7 +824,8 @@ final class ScriptedProtocol: URLProtocol {
             method: request.httpMethod ?? "",
             contentType: request.value(forHTTPHeaderField: "Content-Type"),
             body: request.httpBody ?? Self.read(request.httpBodyStream),
-            host: request.url?.host
+            host: request.url?.host,
+            query: request.url?.query
         ), path: path)
         let response = HTTPURLResponse(
             url: request.url!,

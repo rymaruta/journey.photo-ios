@@ -291,7 +291,11 @@ enum PreviewBackend {
             for row in dmFollowing(feed: await publicFeed(), me: uid) {
                 if let id = row["id"] as? String, let name = row["name"] as? String { names[id] = name }
             }
-            if let answer = groupReply(method: method, parts: parts, json: json, me: uid, now: now, names: names) {
+            // グループの写真の見本は公開の一覧の写真（写真の口のときだけ読む）
+            let albumSample = parts.count == 3 && parts[2] == "album"
+                ? Array(await publicFeed().filter { $0["id"] is String && $0["src"] is String }.prefix(12)) : []
+            if let answer = groupReply(method: method, parts: parts, json: json, me: uid, now: now, names: names,
+                                       albumSample: albumSample) {
                 return answer
             }
         }
@@ -733,8 +737,14 @@ enum PreviewBackend {
             if text.contains("http") || text.contains("www.") {
                 return Reply.json(["error": "承認されるまではリンクを送れません", "code": "requestUrl"], status: 400)
             }
-            let message: [String: Any] = ["id": (json["id"] as? String) ?? "preview-dm-sent", "from": me, "mine": true,
+            var message: [String: Any] = ["id": (json["id"] as? String) ?? "preview-dm-sent", "from": me, "mine": true,
                                           "text": text, "t": ServerDate.string(now, fractionalSeconds: true)]
+            // 会話の「＋」から送った写真（2026-12-11・札 #875）。本物と同じく写真の通として返す（札の絵は無い＝「写真を送りました」）
+            if let photoId = json["photoId"] as? String, !photoId.isEmpty {
+                message["photoId"] = photoId
+                message["photoOnly"] = text.isEmpty
+                message["photo"] = ["id": photoId, "state": "live"] as [String: Any]
+            }
             // まだ会話の無い相手（新しいメッセージ・プロフィールから）への1通目は、承認待ち（`pending`）
             let known = dmPeers.indices.contains { conv($0) == parts[1] }
             return Reply.json(["success": true, "conversationId": parts[1], "state": known ? "inbox" : "pending",
