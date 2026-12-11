@@ -91,6 +91,9 @@ struct CommentPreviewBlock: View {
                 Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            // 入れ物の道しるべが中の行・「すべて見る」の道しるべを上書きしないよう、中を残す入れ物にする
+            // （2026-12-11 Mac の回 2367: 行が `photo.commentPreview.row` で見つからなかった）
+            .accessibilityElement(children: .contain)
             .accessibilityIdentifier("photo.commentPreview")
         }
     }
