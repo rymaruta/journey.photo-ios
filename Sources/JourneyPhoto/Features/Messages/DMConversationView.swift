@@ -220,6 +220,10 @@ struct DMConversationView: View {
                         .padding(.top, JPSpace.emptyTop)
                     }
                 }
+                // 読めなかった間も入力欄を押せない形で残す（読み込み中と同じ。やり直すたびに欄が出たり消えたりしない・
+                // グループの会話と同じ・2026-12-12 判断）
+                .frame(maxHeight: .infinity)
+                composer.disabled(true)
             case .unavailable:
                 unavailableState
             case .loaded:
@@ -699,11 +703,12 @@ struct DMConversationView: View {
         guard !openingPhoto else { return }
         openingPhoto = true
         defer { openingPhoto = false }
-        if let found = await DMPhotoOpen.find(quote, environment: environment, me: auth.userId) {
-            openedPhotoIsPublic = found.isPublic
-            openedPhoto = found.photo
+        let outcome = await DMPhotoOpen.find(quote, environment: environment, me: auth.userId)
+        if case let .found(photo, isPublic) = outcome {
+            openedPhotoIsPublic = isPublic
+            openedPhoto = photo
         } else {
-            actionError = DMPhotoOpen.notFoundMessage
+            actionError = outcome.message
         }
     }
 
@@ -952,7 +957,7 @@ struct DMConversationView: View {
                 EmptyState(icon: nil, title: L("メッセージを送れません", "You can't message this person"),
                            message: L("新しくメッセージを送れるのは、フォローしている人だけです。",
                                       "You can only start a conversation with people you follow."),
-                           actionTitle: L("もどる", "Go back"),
+                           actionTitle: L("戻る", "Go back"),
                            actionIdentifier: "dm.unavailable.back") {
                     dismiss()
                 }
@@ -962,14 +967,16 @@ struct DMConversationView: View {
                 EmptyState(icon: nil, title: L("この会話は表示できません", "This conversation isn't available"),
                            message: L("会話が削除されたか、見られない状態になっています。",
                                       "It was deleted or can't be viewed right now."),
-                           actionTitle: L("受信箱にもどる", "Back to inbox"),
+                           actionTitle: L("受信箱に戻る", "Back to inbox"),
                            actionIdentifier: "dm.unavailable.back") {
                     dismiss()
                 }
                 .padding(.top, JPSpace.emptyTop)
             }
             if let actionError {
-                Text(actionError).font(JPFont.caption).foregroundStyle(WebTheme.danger)
+                // 欄の上の断りと同じ1行（印と文・左右の余白。端に張り付いていた・2026-12-12）
+                DMNoteRow(text: actionError, error: true)
+                    .padding(.horizontal, JPSpace.gutter)
             }
         }
     }

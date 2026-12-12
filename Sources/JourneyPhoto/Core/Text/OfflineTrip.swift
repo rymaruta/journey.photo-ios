@@ -695,3 +695,8 @@ enum OfflineTripMap {
         Region(lat: c.lat, lng: c.lng, latDelta: stopSpan, lngDelta: stopSpan)
     }
 }
+
+extension OfflineTripManifest {
+    /// 画面に出す題（空なら「無題のプラン」・`TripPlan.displayTitle` と同じ）
+    var displayTitle: String { TripPlan.displayTitle(title) }
+}

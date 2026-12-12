@@ -319,7 +319,7 @@ struct TripPlansView: View {
                 .frame(width: TripStyle.planThumb, height: TripStyle.planThumb)
                 .background(WebTheme.sheet, in: RoundedRectangle(cornerRadius: JPRadius.field))
             VStack(alignment: .leading, spacing: 3) {
-                Text(manifest.title.isEmpty ? L("無題のプラン", "Untitled trip") : manifest.title)
+                Text(manifest.displayTitle)
                     .font(JPFont.rowTitle)
                     .foregroundStyle(WebTheme.foreground)
                     .lineLimit(2)
@@ -407,7 +407,7 @@ struct TripPlansView: View {
                         .jpEyebrow()
                         .foregroundStyle(WebTheme.accent)
                 }
-                Text(plan.title.isEmpty ? L("無題のプラン", "Untitled trip") : plan.title)
+                Text(plan.displayTitle)
                     .font(JPFont.rowTitle)
                     .foregroundStyle(finished ? WebTheme.text2 : WebTheme.foreground)
                     .lineLimit(2)

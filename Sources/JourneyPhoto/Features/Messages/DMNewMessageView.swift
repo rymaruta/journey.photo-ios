@@ -57,6 +57,10 @@ struct DMNewMessageView: View {
     /// 50人の外で、語に当たったフォロー中の人
     @State private var beyond: [FollowUser] = []
     @State private var searching = false
+    /// 50人の外を探せなかった（「見つかりませんでした」と混ぜない・2026-12-12 判断）
+    @State private var searchFailed = false
+    /// 同じ語でもう一度探す（`task(id:)` は語が同じだと走り直さないので、回数を鍵に足す）
+    @State private var searchAttempt = 0
     /// 選んだ人（選んだ順・何人でも選べる形のときだけ）
     @State private var selected: [FollowUser] = []
     /// グループを作っている・人を足している最中
@@ -112,7 +116,7 @@ struct DMNewMessageView: View {
             if !offline, phase == .failed { Task { await load() } }
         }
         // 50人の外を探す（打ち終わるのを 0.3 秒待つ・語が変わったら前の検索は取り消す）
-        .task(id: query) { await searchBeyond(query) }
+        .task(id: "\(searchAttempt):\(query)") { await searchBeyond(query) }
         .accessibilityIdentifier("dm.new")
         // 主ボタンは画面の札（`dm.new`）の外に置く。中に置くと札の印が主ボタンの印（`group.pick.go`）を上書きし、
         // UI テストが主ボタンを見つけられなかった（Mac run 1627・画面写真には出ている・2026-11-20）
@@ -170,11 +174,16 @@ struct DMNewMessageView: View {
                     row(user)
                 }
                 if shown.isEmpty {
-                    Text(searching ? L("探しています…", "Searching…") : L("見つかりませんでした", "No matches"))
-                        .font(JPFont.footnote)
-                        .foregroundStyle(WebTheme.text2)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, JPSpace.xl)
+                    if searchFailed && !searching {
+                        ErrorBanner(message: Labels.Common.loadFailed) { searchAttempt += 1 }
+                            .padding(.vertical, JPSpace.m)
+                    } else {
+                        Text(searching ? L("探しています…", "Searching…") : L("見つかりませんでした", "No matches"))
+                            .font(JPFont.footnote)
+                            .foregroundStyle(WebTheme.text2)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, JPSpace.xl)
+                    }
                 }
                 if hasMoreThanShown && query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     // 黙って食い違わせない（フォロー一覧と同じ文に、探し方を1つ足す）
@@ -395,14 +404,17 @@ struct DMNewMessageView: View {
         guard !trimmed.isEmpty, hasMoreThanShown, let followingIds else {
             beyond = []
             searching = false
+            searchFailed = false
             return
         }
         searching = true
+        searchFailed = false
         try? await Task.sleep(nanoseconds: 300_000_000)
         guard !Task.isCancelled else { return }
-        let profiles = (try? await environment.search.search(query: trimmed)) ?? []
+        let profiles = try? await environment.search.search(query: trimmed)
         guard !Task.isCancelled, trimmed == query.trimmingCharacters(in: .whitespacesAndNewlines) else { return }
-        beyond = DMStart.searchHits(profiles, following: followingIds, me: auth.userId,
+        searchFailed = profiles == nil
+        beyond = DMStart.searchHits(profiles ?? [], following: followingIds, me: auth.userId,
                                     blocked: hidden.blockedUserIds, excluding: Set(following.map(\.id)))
         searching = false
     }

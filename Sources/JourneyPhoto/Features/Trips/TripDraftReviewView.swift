@@ -122,7 +122,8 @@ struct TripDraftReviewView: View {
         .accessibilityIdentifier("tripDraft.photo")
     }
 
-    /// 右上の印: 選んでいれば真鍮の丸にチェック、外していれば白の輪
+    /// 右上の印: 選んでいれば白の丸に墨のチェック、外していれば白の輪。
+    /// 2026-12-12 判断: 写真の上なので真鍮を置かない（板: 写真の上は白だけ）。`InspiredPickerView` の選んだ印と同じ形
     @ViewBuilder
     private func mark(_ isOn: Bool) -> some View {
         if isOn {
@@ -130,7 +131,7 @@ struct TripDraftReviewView: View {
                 .font(.system(size: 11, weight: .bold))
                 .foregroundStyle(WebTheme.accentText)
                 .frame(width: 20, height: 20)
-                .background(WebTheme.accentFill, in: Circle())
+                .background(Color.white, in: Circle())
         } else {
             Circle()
                 .strokeBorder(Color.white.opacity(0.8), lineWidth: 1.5)

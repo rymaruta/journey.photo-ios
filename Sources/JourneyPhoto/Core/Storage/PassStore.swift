@@ -452,19 +452,22 @@ final class PassStore: ObservableObject {
 
     /// 届いたカードの写真と持ち主を引く。**写真は公開一覧から**（ブロックした人・通報した写真・
     /// 自分で消した写真は一覧の側で落ちている）。公開範囲を絞った写真はカードにしない
-    func resolve(gallery: PublicGalleryService, profiles: ProfileService, now: Date = Date()) async {
+    /// - Returns: 写真の一覧を読めなかったら false（すれちがい帳が「まだありません」と言わずに失敗と「もう一度」を出す・2026-12-12）
+    @discardableResult
+    func resolve(gallery: PublicGalleryService, profiles: ProfileService, now: Date = Date()) async -> Bool {
         let owner = userId
         let due = encounters.filter { $0.deliverAt <= now }
-        guard owner != nil, !due.isEmpty else { return }
-        guard let all = try? await gallery.fetchPhotos() else { return }
-        guard userId == owner else { return }
+        guard owner != nil, !due.isEmpty else { return true }
+        guard let all = try? await gallery.fetchPhotos() else { return false }
+        guard userId == owner else { return true }
         let found = applyResolved(all: all, now: now)
         let ownerIds = Set(found.values.compactMap { $0.userId ?? $0.uploadedBy })
         for id in ownerIds where owners[id] == nil {
             guard let profile = try? await profiles.publicProfile(userId: id) else { continue }
-            guard userId == owner else { return }
+            guard userId == owner else { return true }
             owners[id] = profile
         }
+        return true
     }
 
     /// 公開一覧（`all`）から、届いたカードの写真と持ち主を決める。**一覧に無い写真のカードは見せない**

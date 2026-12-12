@@ -46,7 +46,7 @@ enum Labels {
         static var account: String { L("アカウント", "Account") }
         static var upload: String { L("アップロード", "Upload") }
         static var profile: String { L("プロフィール", "Profile") }
-        static var login: String { L("ログイン", "Login") }
+        static var login: String { L("ログイン", "Sign in") }
         static var logout: String { L("ログアウト", "Logout") }
         static var signup: String { L("新規登録", "Sign up") }
     }

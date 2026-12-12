@@ -85,7 +85,7 @@ struct OfflineSavedView: View {
         }
         .task { freeSpace = Self.freeSpace() }
         .navigationDestination(isPresented: $showPlans) { TripPlansView() }
-        .confirmationDialog(L("「\(removing?.title ?? "")」を端末から削除しますか？", "Remove \"\(removing?.title ?? "")\" from this iPhone?"),
+        .confirmationDialog(L("「\(removing?.displayTitle ?? "")」を端末から削除しますか？", "Remove \"\(removing?.displayTitle ?? "")\" from this iPhone?"),
                             isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
                             titleVisibility: .visible) {
             Button(L("削除する", "Remove"), role: .destructive) {
@@ -175,7 +175,7 @@ struct OfflineSavedView: View {
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
                         // 板は 17 だが、明朝の下限 18（`JPTypeScale.title3`）を守る
-                        Text(manifest.title.isEmpty ? L("無題のプラン", "Untitled trip") : manifest.title)
+                        Text(manifest.displayTitle)
                             .font(JPFont.rowTitle)
                             .foregroundStyle(WebTheme.text)
                             .multilineTextAlignment(.leading)
@@ -202,7 +202,7 @@ struct OfflineSavedView: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(L("「\(manifest.title)」を端末から削除", "Remove \(manifest.title) from iPhone"))
+            .accessibilityLabel(L("「\(manifest.displayTitle)」を端末から削除", "Remove \(manifest.displayTitle) from iPhone"))
         }
         .overlay(alignment: .bottom) {
             Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)

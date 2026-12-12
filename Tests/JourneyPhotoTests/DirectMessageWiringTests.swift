@@ -190,7 +190,7 @@ final class DirectMessageWiringTests: XCTestCase {
     func testConversationStates() async throws {
         let view = try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMConversationView.swift") + (try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMBubble.swift"))
         for part in ["JPLoadingState(kind: .bubbles)", "会話を読み込めませんでした", "ブロック中です", "ブロックを解除",
-                     "この会話は表示できません", "受信箱にもどる", "このユーザーは退会したため、メッセージを送れません。",
+                     "この会話は表示できません", "受信箱に戻る", "このユーザーは退会したため、メッセージを送れません。",
                      "圏外です。つながると送れます", "Labels.Common.sendAgain", "返信すると承認したことになり",
                      "DMText.requestNote(name: peerName, remaining: remaining)"] {
             XCTAssertTrue(view.contains(part), part)

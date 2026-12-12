@@ -492,7 +492,7 @@ struct GroupConversationView: View {
             EmptyState(icon: nil, title: L("このグループは表示できません", "This group isn't available"),
                        message: L("グループから抜けたか、グループが無くなりました。",
                                   "You left the group, or it no longer exists."),
-                       actionTitle: L("受信箱にもどる", "Back to inbox"),
+                       actionTitle: L("受信箱に戻る", "Back to inbox"),
                        actionIdentifier: "group.unavailable.back") {
                 dismiss()
             }
@@ -603,11 +603,12 @@ struct GroupConversationView: View {
         guard !openingPhoto else { return }
         openingPhoto = true
         defer { openingPhoto = false }
-        if let found = await DMPhotoOpen.find(quote, environment: environment, me: auth.userId) {
-            openedPhotoIsPublic = found.isPublic
-            openedPhoto = found.photo
+        let outcome = await DMPhotoOpen.find(quote, environment: environment, me: auth.userId)
+        if case let .found(photo, isPublic) = outcome {
+            openedPhotoIsPublic = isPublic
+            openedPhoto = photo
         } else {
-            actionError = DMPhotoOpen.notFoundMessage
+            actionError = outcome.message
         }
     }
 

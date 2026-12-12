@@ -133,11 +133,13 @@ struct JapaneseColorPhotosView: View {
                         }
                     }
                 } else if failed {
-                    ErrorBanner(message: L("写真を読み込めませんでした", "Couldn't load photos"), isBusy: false, look: .classic) {
+                    // 2026-12-12 判断: ほかの一覧と同じ失敗の帯（三角の古い形はマイページだけ）。読み込み中は格子と同じ形の灰
+                    // （行の形から格子に跳ねていた）
+                    ErrorBanner(message: L("写真を読み込めませんでした", "Couldn't load photos")) {
                         Task { await load() }
                     }
                 } else {
-                    JPLoadingState(kind: .rows)
+                    JPLoadingState(kind: .photoGrid(count: 9))
                 }
             }
             .padding(.vertical, JPSpace.s)

@@ -214,7 +214,9 @@ struct BadgeShelfView: View {
                     .lineLimit(1)
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
-                if isMine, !shown.isEmpty {
+                // 2026-12-12 判断: 数と線は進み具合（`status`）を読めてから。持ち物だけで数えると「3 / 3」と満タンに見え、
+                // 読み終えて「3 / 12」に跳ねる。読めなかった間は出さない（下に失敗と「もう一度試す」）
+                if isMine, !shown.isEmpty, status != nil {
                     HStack(spacing: 0) {
                         Text("\(count.earned)").foregroundStyle(WebTheme.foreground)
                             .font(JPFont.number(JPTypeScale.footnote, weight: .semibold, relativeTo: .footnote))
@@ -225,13 +227,13 @@ struct BadgeShelfView: View {
                         .accessibilityLabel(L("\(count.total)個のうち\(count.earned)個", "\(count.earned) of \(count.total)"))
                 }
             }
-            if isMine, !shown.isEmpty {
+            if isMine, !shown.isEmpty, status != nil {
                 progressLine(earned: count.earned, total: count.total)
             }
             if let errorMessage {
-                Text(errorMessage)
-                    .font(.footnote)
-                    .foregroundStyle(WebTheme.danger)
+                ErrorBanner(message: errorMessage, isBusy: loading) {
+                    Task { await load() }
+                }
             }
             if shown.isEmpty {
                 if loading {
@@ -323,8 +325,7 @@ struct BadgeShelfView: View {
             if let newStatus { status = newStatus }
             // 進み具合が読めなくても、プロフィールの `badges` で持っているものは出す
             errorMessage = (newStatus == nil && status == nil)
-                ? L("進み具合を読み込めませんでした。引っぱって読み直せます。",
-                    "Couldn't load your progress. Pull to retry.")
+                ? L("進み具合を読み込めませんでした", "Couldn't load your progress")
                 : nil
         case .other(let userId):
             let profiles = environment.profiles

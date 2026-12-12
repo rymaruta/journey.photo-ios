@@ -137,6 +137,9 @@ extension View {
                 }
                 .buttonStyle(.plain)
                 .disabled(preparing)
+                // 読んでいる間は中が輪だけになるので、名前を外から付ける（名前の無いボタンと読まれていた・2026-12-12）
+                .accessibilityLabel(FirstPhotoInvite.postLabel)
+                .accessibilityValue(preparing ? L("読み込み中", "Loading") : "")
                 .accessibilityHint(FirstPhotoInvite.hint)
                 .accessibilityIdentifier("home.firstPhoto.post")
                 .padding(.trailing, (inCarousel ? 0 : JPSpace.gutter) + JPSpace.xs)

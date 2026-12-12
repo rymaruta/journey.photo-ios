@@ -536,17 +536,43 @@ struct DMContextMenuIf<Menu: View>: ViewModifier {
 @MainActor
 enum DMPhotoOpen {
     static var notFoundMessage: String { L("この写真はここから開けません", "This photo can't be opened from here") }
+    /// 探す途中で読めなかった回（「開けません」と言い切らない・2026-12-12 判断）
+    static var failedMessage: String { L("写真を読み込めませんでした。もう一度お試しください", "Couldn't load the photo. Please try again.") }
 
-    static func find(_ quote: DMPhotoQuote, environment: AppEnvironment, me: String?) async -> (photo: Photo, isPublic: Bool)? {
-        let feed = (try? await environment.gallery.fetchPhotos()) ?? []
-        if let found = feed.first(where: { $0.id == quote.id }) { return (found, true) }
+    enum Outcome {
+        case found(Photo, isPublic: Bool)
+        /// どこを読んでも無かった
+        case notFound
+        /// どこにも無く、途中で読めない所があった（通信の失敗）
+        case failed
+
+        /// 見つからなかったときに出す1行（見つかったら nil）
+        var message: String? {
+            switch self {
+            case .found: return nil
+            case .notFound: return DMPhotoOpen.notFoundMessage
+            case .failed: return DMPhotoOpen.failedMessage
+            }
+        }
+    }
+
+    static func find(_ quote: DMPhotoQuote, environment: AppEnvironment, me: String?) async -> Outcome {
+        var missed = false
+        let feed: [Photo]
+        do { feed = try await environment.gallery.fetchPhotos() } catch { feed = []; missed = true }
+        if let found = feed.first(where: { $0.id == quote.id }) { return .found(found, isPublic: true) }
         // 公開範囲を絞った写真（フォロワー・親しい友達）は公開の一覧に無い。自分に見えるぶんを読む（2026-11-11 確かめ役の指摘）
-        let restricted = (try? await environment.photos.restrictedFeed()) ?? []
-        if let found = restricted.first(where: { $0.id == quote.id }) { return (found, false) }
-        let mine = me != nil && quote.ownerId == me
-        let own: Photo? = mine ? (try? await environment.photos.myPhoto(id: quote.id)) ?? nil : nil
-        if let own { return (own, false) }
-        return nil
+        let restricted: [Photo]
+        do { restricted = try await environment.photos.restrictedFeed() } catch { restricted = []; missed = true }
+        if let found = restricted.first(where: { $0.id == quote.id }) { return .found(found, isPublic: false) }
+        if me != nil && quote.ownerId == me {
+            do {
+                if let own = try await environment.photos.myPhoto(id: quote.id) { return .found(own, isPublic: false) }
+            } catch {
+                missed = true
+            }
+        }
+        return missed ? .failed : .notFound
     }
 }
 

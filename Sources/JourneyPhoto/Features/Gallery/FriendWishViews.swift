@@ -165,17 +165,26 @@ struct FriendWishTalkSheet: View {
                         .frame(minHeight: tapTarget)
                         .overlay(RoundedRectangle(cornerRadius: 22).strokeBorder(WebTheme.outline, lineWidth: JPStroke.hairline))
                         .accessibilityIdentifier("friendWish.field")
+                    // 2026-12-12 判断: メッセージの画面の送るボタンと同じ形（黒地の上の真鍮の丸・読み上げは「送信」）。
+                    // 送っている間は印を輪に替え、押したことが見て分かるようにする
                     Button { Task { await send() } } label: {
-                        Image(systemName: "arrow.up")
-                            .font(.body.weight(.semibold))
-                            .foregroundStyle(WebTheme.accentText)
-                            .frame(width: 44, height: 44)
-                            .background(WebTheme.accentBackground, in: Circle())
-                            .webTappable()
+                        ZStack {
+                            if sending {
+                                ProgressView().tint(WebTheme.accentText)
+                            } else {
+                                Image(systemName: "arrow.up")
+                                    .font(.body.weight(.semibold))
+                                    .foregroundStyle(WebTheme.accentText)
+                            }
+                        }
+                        .frame(width: 44, height: 44)
+                        .background(WebTheme.accentFill, in: Circle())
+                        .webTappable()
                     }
                     .buttonStyle(.plain)
                     .disabled(sending)
-                    .accessibilityLabel(L("送る", "Send"))
+                    .accessibilityLabel(Labels.Common.send)
+                    .accessibilityValue(sending ? L("送っています", "Sending") : "")
                     .accessibilityIdentifier("friendWish.send")
                 }
             }

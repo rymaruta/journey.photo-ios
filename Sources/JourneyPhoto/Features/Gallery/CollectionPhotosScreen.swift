@@ -153,6 +153,8 @@ struct CollectionPhotosScreen: View {
                 }
                 .webToolbarIcon()
                 .accessibilityLabel(Labels.Common.share)
+                // 2026-12-12 判断: 読めるまでは押せない（読み込み中や読めなかった回に「0枚」の文を配っていた）
+                .disabled(isLoading || shown.isEmpty)
             }
         }
     }

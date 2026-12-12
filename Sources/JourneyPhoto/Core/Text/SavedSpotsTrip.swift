@@ -174,7 +174,7 @@ enum SavedSpotsTrip {
     static func membership(_ plans: [TripPlan]) -> [String: [String]] {
         var out: [String: [String]] = [:]
         for plan in plans {
-            let title = plan.title.isEmpty ? L("無題のプラン", "Untitled trip") : plan.title
+            let title = plan.displayTitle
             var inThisPlan = Set<String>()
             for day in plan.days {
                 for item in day.items where inThisPlan.insert(itemKey(item)).inserted {

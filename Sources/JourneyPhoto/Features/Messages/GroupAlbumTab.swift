@@ -81,6 +81,8 @@ final class GroupAlbumModel: ObservableObject {
     /// 続きの頁の位置（写真の id・無ければ全部読んだ）
     @Published private(set) var next: String?
     @Published private(set) var loadingMore = false
+    /// 続きの頁を読めなかった（格子の下に「もう一度試す」を出す。黙って止まると続きを読む道が引っぱるだけになる・2026-12-12）
+    @Published private(set) var moreFailed = false
     /// 足したあとの一言（会話の画面が上に出す）
     @Published private(set) var notice: GroupConversationNotice?
     /// 見ていた写真（格子の `scrollPosition(id:)`）。札を替えて戻っても、この写真の所から見せる
@@ -93,6 +95,7 @@ final class GroupAlbumModel: ObservableObject {
     /// （**前からあるグループも初めての1回で**）。読めていれば中身を出したまま静かに読み直す
     func load(_ groupId: String, groups: GroupService) async {
         if albumId == nil && photos.isEmpty { phase = .loading }
+        moreFailed = false
         do {
             var first = try await groups.album(groupId)
             if first.album == nil { first = try await groups.openAlbum(groupId) }
@@ -112,10 +115,19 @@ final class GroupAlbumModel: ObservableObject {
     func loadMore(_ groupId: String, groups: GroupService) async {
         guard next != nil, !loadingMore, phase == .loaded else { return }
         loadingMore = true
+        moreFailed = false
         defer { loadingMore = false }
         var before = photos.last?.id ?? next
         for _ in 0...GroupAlbumRules.emptyPageFollowMax {
-            guard let cursor = before, let more = try? await groups.album(groupId, before: cursor), more.album != nil else { break }
+            guard let cursor = before else { break }
+            let more: GroupAlbumPage
+            do {
+                more = try await groups.album(groupId, before: cursor)
+            } catch {
+                if !Task.isCancelled { moreFailed = true }
+                break
+            }
+            guard more.album != nil else { break }
             var seen = Set(photos.map(\.id))
             let added = more.photos.filter { seen.insert($0.id).inserted }
             photos += added
@@ -304,6 +316,9 @@ struct GroupAlbumTab: View {
             .photoZoomScope(photos)
             if model.loadingMore {
                 ProgressView().padding(.vertical, JPSpace.m)
+            } else if model.moreFailed {
+                RetryButton(compact: true) { Task { await model.loadMore(groupId, groups: environment.groups) } }
+                    .padding(.vertical, JPSpace.s)
             }
         }
         .scrollPosition(id: $model.scrolledId, anchor: .top)

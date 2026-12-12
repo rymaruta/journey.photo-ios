@@ -44,6 +44,11 @@ struct SigninMethodsView: View {
                 }
                 .padding(.horizontal, JPSpace.xxs)
                 .accessibilityIdentifier("signinMethods.error")
+                // 一覧を読めなかったとき（何も出ていない）は、その場で読み直せる
+                if methods.isEmpty {
+                    RetryButton(isBusy: isLoading) { Task { await load() } }
+                        .padding(.horizontal, JPSpace.xxs)
+                }
             }
             if !methods.isEmpty {
                 SettingsGroup(nil) {

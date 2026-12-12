@@ -79,7 +79,7 @@ struct LibraryTripListView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             Button { addMore() } label: {
                 // 黒地の上の文字リンクなので真鍮（owner 2026-10-02）
-                Text(L("追加で選ぶ", "Select more"))
+                Text(L("写真を追加で選ぶ", "Select more photos"))
                     .font(JPFont.footnote.weight(.semibold))
                     .webTappable()
             }

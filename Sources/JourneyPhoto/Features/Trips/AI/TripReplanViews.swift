@@ -98,6 +98,13 @@ struct TripReplanBar: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("tripReplan.bar")
+        // 案が届いたら打った条件を片づける。組めなかった回は欄を開き直し、打った字をそのまま見せる（2026-12-12 判断）
+        .onChange(of: proposed) { _, new in
+            if new != nil { text = "" }
+        }
+        .onChange(of: notice) { _, new in
+            if new != nil, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { writing = true }
+        }
     }
 
     /// 自由に打つ欄（120 字まで・打った文は AI を呼ぶ前に `TripReplan.refusesTyped` で見る）
@@ -134,7 +141,8 @@ struct TripReplanBar: View {
     private func submit() {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty, working == nil else { return }
-        text = ""
+        // 2026-12-12 判断: 打った条件は案が届くまで欄に残す。断られた、圏外、上限のときに打ち直させない
+        // （消すのは `proposed` が届いたとき・下の onChange）
         writing = false
         focused = false
         run(t, t, true)

@@ -24,8 +24,7 @@ enum HomePlanEntryText {
     /// 日付の無いプランを持つ人。1つならそのプランを開く
     static func existingTitle(plan: TripPlan?, count: Int) -> String {
         guard let plan else { return L("旅行プラン \(count)件", count == 1 ? "1 trip plan" : "\(count) trip plans") }
-        let title = plan.title.trimmingCharacters(in: .whitespacesAndNewlines)
-        return title.isEmpty ? L("旅行プラン", "Trip plan") : title
+        return plan.displayTitle
     }
 
     static func existingLine(plan: TripPlan?) -> String {

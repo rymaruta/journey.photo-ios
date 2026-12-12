@@ -355,8 +355,11 @@ struct HomeTileLikeButton: View {
                     .font(.system(size: 13, weight: .semibold))
                     // 付けたときだけ。小さい丸なので粒の広がりも小さく
                     .likePop(pops, spread: 12)
-                Text("\(likeCount)")
-                    .font(JPFont.mono(12))
+                // 0 は出さない（2026-12-12 判断: 探す・写真の詳細と同じ。数が分からない回も 0 に見えていた）
+                if likeCount > 0 {
+                    Text("\(likeCount)")
+                        .font(JPFont.mono(12))
+                }
             }
             .foregroundStyle(Color.white)
             .padding(.horizontal, 10)
@@ -371,7 +374,8 @@ struct HomeTileLikeButton: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(L("いいね \(likeCount)", "Like, \(likeCount)"))
+        .accessibilityLabel(likeCount > 0 ? L("いいね \(likeCount)", "Like, \(likeCount)") : L("いいね", "Like"))
+        .accessibilityIdentifier("home.like")
         // 色で分けないので、押したかどうかは形と読み上げで伝える
         .accessibilityAddTraits(liked ? .isSelected : [])
     }

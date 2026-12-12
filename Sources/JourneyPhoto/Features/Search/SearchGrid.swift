@@ -76,7 +76,7 @@ struct SearchGrid: View {
                         Image(systemName: "heart")
                             .font(.caption2)
                         Text("\(likes)")
-                            .font(.caption)
+                            .font(JPFont.mono(12))
                     }
                 }
                 .foregroundStyle(Color.white.opacity(0.85))
