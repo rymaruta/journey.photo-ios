@@ -217,7 +217,7 @@ enum TripReelRenderer {
             brass.setStroke()
             line.lineWidth = 6
             line.lineCapStyle = .round
-            line.lineJoin = .round
+            line.lineJoinStyle = .round
             line.stroke()
         }
         for (index, point) in points.enumerated() {
