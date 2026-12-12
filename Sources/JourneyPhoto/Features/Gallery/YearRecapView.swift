@@ -1,0 +1,233 @@
+import SwiftUI
+
+/// 今年の旅のまとめ（2026-12-12 案「次のおすすめ6案」の1・デザインの板 頁20 の YearRecap）。
+///
+/// ホームの札「2026年の旅」から開く。見出し（行った県と国、距離）→ 写真、旅、行った県の数 →
+/// いちばん「いいね」が集まった1枚 → 季節ごとの1枚 → 「ストーリーに載せる」「画像を保存」。
+/// 押す回数: 札 → ストーリーに載せる の2回で作る画面が開く。写っている写真は全部自分の、全体に公開した写真（`YearRecap`）
+struct YearRecapView: View {
+
+    let summary: YearRecap.Summary
+    /// 公開一覧（写真の詳細の個別ページの有無を決める・`LikedPhotos.fromPublicFeed`）
+    var publicPhotos: [Photo] = []
+
+    @EnvironmentObject private var toasts: ToastCenter
+    @EnvironmentObject private var auth: AuthStore
+    @State private var rendered: Data?
+    @State private var working: Action?
+    @State private var failed = false
+    @State private var storySeed: StoryComposerSeed?
+
+    enum Action: Equatable { case story, save }
+
+    private var lead: Photo? { summary.best ?? summary.seasons.last?.photo }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: JPSpace.m) {
+                VStack(alignment: .leading, spacing: JPSpace.xs) {
+                    JPEyebrowLine(summary.eyebrow, spoken: L("\(summary.year)年の旅", "Your \(summary.year) in travel"))
+                    Text("\(summary.headline.0)\n\(summary.headline.1)")
+                        .font(JPFont.screenTitle)
+                        .foregroundStyle(WebTheme.text)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.isHeader)
+                }
+                statsRow
+                if let best = summary.best { bestPhoto(best) }
+                if !summary.seasons.isEmpty { seasonsRow }
+                actions
+            }
+            .padding(.horizontal, JPSpace.m)
+            .padding(.vertical, JPSpace.m)
+        }
+        .background(Color.black)
+        .navigationTitle(summary.eyebrow)
+        .navigationBarTitleDisplayMode(.inline)
+        .fullScreenCover(item: $storySeed) { seed in
+            NavigationStack { StoryComposerView(seed: seed) }
+        }
+        .accessibilityIdentifier("yearRecap")
+    }
+
+    private var statsRow: some View {
+        HStack(alignment: .top, spacing: JPSpace.xs) {
+            ForEach(summary.stats, id: \.label) { stat in
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(alignment: .firstTextBaseline, spacing: 3) {
+                        Text(stat.value)
+                            .font(JPFont.figureLarge)
+                            .foregroundStyle(WebTheme.text)
+                        if !stat.unit.isEmpty {
+                            Text(stat.unit)
+                                .font(JPFont.caption)
+                                .foregroundStyle(WebTheme.text3)
+                        }
+                    }
+                    Text(stat.label)
+                        .font(JPFont.caption)
+                        .foregroundStyle(WebTheme.text2)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityElement(children: .combine)
+            }
+        }
+        .padding(.vertical, JPSpace.s)
+        .padding(.horizontal, 14)
+        .background(WebTheme.raised, in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(WebTheme.border, lineWidth: 1))
+    }
+
+    private func bestPhoto(_ photo: Photo) -> some View {
+        VStack(alignment: .leading, spacing: JPSpace.xs) {
+            Text(L("いちばん「いいね」が集まった1枚", "Your most liked photo"))
+                .font(JPFont.bodyEmphasis)
+                .foregroundStyle(WebTheme.text)
+            NavigationLink {
+                PhotoDetailView(photo: photo, fromPublicFeed: LikedPhotos.fromPublicFeed(publicPhotos)(photo), context: [photo])
+            } label: {
+                Color.clear
+                    .frame(height: 210)
+                    .overlay { RemoteImage(url: photo.detailImageURL ?? photo.gridImageURL, alignment: photo.gridAlignment) }
+                    .overlay(alignment: .bottom) { bestFooter(photo) }
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private func bestFooter(_ photo: Photo) -> some View {
+        HStack {
+            if let place = photo.location, !place.isEmpty {
+                Label(place, systemImage: "mappin")
+                    .font(JPFont.footnote)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: JPSpace.xs)
+            // いいねのハートは白（いいねの色は白で揃える）
+            Label("\(photo.likes ?? 0)", systemImage: "heart.fill")
+                .font(JPFont.meta)
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, JPSpace.s)
+        .padding(.vertical, 10)
+        .background(LinearGradient(colors: [.black.opacity(0.7), .clear], startPoint: .bottom, endPoint: .top))
+    }
+
+    private var seasonsRow: some View {
+        VStack(alignment: .leading, spacing: JPSpace.xs) {
+            Text(L("季節ごとの1枚", "One photo per season"))
+                .font(JPFont.bodyEmphasis)
+                .foregroundStyle(WebTheme.text)
+            HStack(spacing: 6) {
+                ForEach(summary.seasons, id: \.season) { pick in
+                    NavigationLink {
+                        PhotoDetailView(photo: pick.photo, fromPublicFeed: LikedPhotos.fromPublicFeed(publicPhotos)(pick.photo),
+                                        context: summary.seasons.map(\.photo))
+                    } label: {
+                        VStack(spacing: JPSpace.xxs) {
+                            Color.clear
+                                .frame(height: 72)
+                                .overlay { RemoteImage(url: pick.photo.gridImageURL, alignment: pick.photo.gridAlignment) }
+                                .clipShape(RoundedRectangle(cornerRadius: 8))
+                            Text(pick.season.label)
+                                .font(JPFont.caption)
+                                .foregroundStyle(WebTheme.text2)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .frame(maxWidth: summary.seasons.count < 4 ? 90 : .infinity)
+                    .accessibilityLabel(L("\(pick.season.label)の1枚", "\(pick.season.label) photo"))
+                }
+            }
+        }
+    }
+
+    private var actions: some View {
+        VStack(alignment: .leading, spacing: JPSpace.xs) {
+            HStack(spacing: 10) {
+                Button { Task { await run(.story) } } label: {
+                    label(L("ストーリーに載せる", "Add to story"), for: .story)
+                }
+                .jpPillButton(.primary)
+                .accessibilityIdentifier("yearRecap.story")
+                Button { Task { await run(.save) } } label: {
+                    label(L("画像を保存", "Save image"), for: .save)
+                }
+                .jpPillButton(.outline)
+                .accessibilityIdentifier("yearRecap.save")
+            }
+            .disabled(working != nil)
+            if failed {
+                HStack(spacing: JPSpace.xs) {
+                    Text(L("写真を読み込めませんでした。通信を確かめてください", "Couldn't load the photos. Check your connection."))
+                        .font(JPFont.caption)
+                        .foregroundStyle(WebTheme.text2)
+                    Button(L("もう一度", "Try again")) { Task { await run(.story) } }
+                        .font(JPFont.caption.weight(.semibold))
+                        .foregroundStyle(WebTheme.text)
+                        .frame(minHeight: 44)
+                }
+            }
+        }
+        .padding(.top, JPSpace.xxs)
+    }
+
+    private func label(_ text: String, for action: Action) -> some View {
+        ZStack {
+            Text(text).opacity(working == action ? 0 : 1)
+            if working == action { ProgressView().tint(action == .story ? .black : .white) }
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    /// 絵を作り（1度だけ）、ストーリーの作る画面を開くか、端末の写真に保存する
+    private func run(_ action: Action) async {
+        guard working == nil else { return }
+        working = action
+        defer { working = nil }
+        failed = false
+        guard let data = await renderedData() else {
+            failed = true
+            return
+        }
+        switch action {
+        case .story:
+            storySeed = StoryComposerSeed(photo: data, text: "")
+        case .save:
+            switch await ComposeCamera.save(data) {
+            case .saved:
+                toasts.show(L("写真に保存しました", "Saved to Photos"))
+            case .denied:
+                toasts.show(L("写真への保存が許可されていません。設定の「写真」から許可できます",
+                              "Saving to Photos isn't allowed. You can allow it in Settings."), kind: .failure)
+            case .failed:
+                toasts.show(L("保存できませんでした。もう一度お試しください", "Couldn't save. Please try again."), kind: .failure)
+            }
+        }
+    }
+
+    private func renderedData() async -> Data? {
+        if let rendered { return rendered }
+        // まとめは自分の写真から作るが、絵に描く前に持ち主をもう一度確かめる（人の写真を自分の物に入れない）
+        guard let lead, PhotoOwnership.isMine(photo: lead, me: auth.userId) else { return nil }
+        let lines = YearRecapStoryCard.Lines(summary)
+        async let bestData: Data? = Self.load(lead.detailImageURL ?? lead.gridImageURL)
+        var loaded: [Data?] = []
+        for pick in summary.seasons {
+            loaded.append(PhotoOwnership.isMine(photo: pick.photo, me: auth.userId) ? await Self.load(pick.photo.gridImageURL) : nil)
+        }
+        let seasons = loaded
+        guard let best = await bestData else { return nil }
+        let data = await Task.detached(priority: .userInitiated) {
+            YearRecapStoryCard.render(lines, best: best, seasons: seasons)
+        }.value
+        rendered = data
+        return data
+    }
+
+    private static func load(_ url: URL?) async -> Data? {
+        guard let url else { return nil }
+        return await TripBookCardRenderer.coverData(url)
+    }
+}

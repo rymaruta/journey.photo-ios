@@ -79,6 +79,8 @@ enum HomeTopCard {
         case firstPhoto(FirstPhotoInvite.Hit)
         /// 先頭の旅行プランの札のうち、日付のあるプランが無い日の中身（`planCard`・2026-12-11 札 #875 の3）
         case planEntry(PlanEntry)
+        /// 今年の旅（12月と1月の最初の週だけ・`YearRecap`・2026-12-12 案「次のおすすめ6案」の1）
+        case yearRecap(YearRecap.Summary)
 
         /// 並びの中の目印。**種類ごとに1枚まで**なので種類で足りる（並び順で持つと、
         /// 一冊の札が下がったときに隣の札と取り違える）
@@ -103,6 +105,7 @@ enum HomeTopCard {
             case .friendWish: return "friendWish"
             case .firstPhoto: return "firstPhoto"
             case .planEntry: return "planEntry"
+            case .yearRecap: return "yearRecap"
             }
         }
     }
@@ -144,6 +147,7 @@ enum HomeTopCard {
     /// - 季節の札（行きたい場所の季節・今日の撮影スポット）は**どれか1枚**（`seasonSlots`・案「見頃の2枚並びを1枚に」）。
     ///   行きたい場所の方が先（自分で選んだ場所）
     /// - 今日の一問はホームに出さない（探すへ移した）。1年前は常連の3枚目だけ（届いた日だけ割り込む）
+    /// - 今年の旅（`yearRecap`・2026-12-12）は常連だけ、旅の札のすぐ後ろ（12月と1月の最初の週だけ当たる）
     static func priority(for audience: Audience) -> [String] {
         switch audience {
         case .guest:
@@ -156,8 +160,8 @@ enum HomeTopCard {
             return ["theme", "firstPhoto", "spotSwipe", "friendWish", "wishlistSeason", "inSeason", "departure", "onTrip", "bookReady",
                     "develop"]
         case .regular:
-            return ["departure", "onTrip", "bookReady", "develop", "friendWish", "firstPhoto", "theme", "oneYearAgo", "wishlistSeason",
-                    "inSeason", "spotSwipe"]
+            return ["departure", "onTrip", "bookReady", "develop", "yearRecap", "friendWish", "firstPhoto", "theme", "oneYearAgo",
+                    "wishlistSeason", "inSeason", "spotSwipe"]
         }
     }
 
@@ -170,8 +174,8 @@ enum HomeTopCard {
             return ["theme", "spotSwipe", "firstPhoto", "friendWish", "departure", "onTrip", "bookReady", "develop", "wishlistSeason",
                     "inSeason"]
         case .regular:
-            return ["departure", "onTrip", "bookReady", "develop", "friendWish", "firstPhoto", "theme", "wishlistSeason", "inSeason",
-                    "spotSwipe", "oneYearAgo"]
+            return ["departure", "onTrip", "bookReady", "develop", "yearRecap", "friendWish", "firstPhoto", "theme", "wishlistSeason",
+                    "inSeason", "spotSwipe", "oneYearAgo"]
         }
     }
 
@@ -256,6 +260,7 @@ enum HomeTopCard {
             // 友達が行きたい場所で撮った（札 #710 の案9）。選ぶ順と並べる順は人ごとの表で決める
             friendWish.map { Choice.friendWish($0) },
             firstPhoto.map { Choice.firstPhoto($0) },
+            mine.yearRecap,
         ]
         let seasonal = seasonCards ?? Self.seasonCards(today: today, spots: spots, wishlist: wishlist, quiz: quiz)
         // 旅の札 → 季節の札（今月の見ごろ）→ 今日のテーマ → 振り返り（owner・2026-09-29）
@@ -289,7 +294,7 @@ enum HomeTopCard {
         return SeasonCards(wished: wished, inSeason: inSeason(today: today, spots: spots, excluding: seasonExcluded))
     }
 
-    /// 自分の写真から決まる2枚（一冊ができた・1年前の今ごろ）。
+    /// 自分の写真から決まる札（一冊ができた・1年前の今ごろ・今年の旅）。
     ///
     /// 2026-11-24 判断（札 #594・owner「アプリ全体的に挙動重い」1.2.1）: Mac run 1779 の `testUsageSurveyProbe` で、札の並び
     /// （`home.topCard.choices`）が body のたびに 1 回 約 10ms（起動 7 回 127ms・写真の詳細の往復 19 回 217ms）かかっていた。
@@ -298,11 +303,14 @@ enum HomeTopCard {
     struct PhotoCards: Equatable {
         let bookReady: Choice?
         let yearAgo: Choice?
+        /// 今年の旅（2026-12-12・`YearRecap`）。時期の外か写真が少なければ nil
+        var yearRecap: Choice? = nil
     }
 
     static func photoCards(today: Date, myPhotos: [Photo], openedBookDays: Set<String>, timeZone: TimeZone) -> PhotoCards {
         PhotoCards(bookReady: bookReady(today: today, myPhotos: myPhotos, openedBookDays: openedBookDays, timeZone: timeZone),
-                   yearAgo: oneYearAgo(today: today, myPhotos: myPhotos, timeZone: timeZone))
+                   yearAgo: oneYearAgo(today: today, myPhotos: myPhotos, timeZone: timeZone),
+                   yearRecap: YearRecap.summary(today: today, myPhotos: myPhotos, timeZone: timeZone).map { Choice.yearRecap($0) })
     }
 
     /// 札の並びの**1枚目**に、撮影スポットを払う入口を置く（2026-11-11 owner「撮影スポットを払う」の①・
