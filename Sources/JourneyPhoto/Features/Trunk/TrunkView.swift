@@ -215,9 +215,10 @@ struct TrunkView: View {
                 } else {
                     summary(state)
                 }
+                // 棚の間（模型: 数の行から 12、棚と棚の間 16。初めての一歩のあとは主ボタンから少し離す）
                 ForEach(TrunkHomeShelf.allCases, id: \.self) { shelf in
                     self.shelf(shelf, state: state, disabled: saved)
-                        .padding(.top, 22)
+                        .padding(.top, shelf == TrunkHomeShelf.allCases.first ? (model.isEmpty ? 24 : 12) : 16)
                 }
                 Color.clear.frame(height: 32)
             }
@@ -359,14 +360,16 @@ struct TrunkView: View {
         let stuck = NavigationLink {
             TrunkStuckLabelsView(labels: state.stuck)
         } label: {
-            summaryItem(String(s.stuck), TrunkHome.stuckCaption, link: true)
+            summaryItem(String(s.stuck), TrunkHome.stuckCaption(s.stuck), link: true)
                 .frame(minHeight: WebTheme.minTapTarget)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("trunk.allLabels")
-        let countries = summaryItem(String(s.countries), TrunkHome.countriesCaption)
-        let since = summaryItem(s.sinceYear.map(String.init) ?? "—", TrunkHome.sinceCaption)
+        // 0の国と地域、分からない年（「—年から」）は並べない（2026-12-12 判断）
+        let countries = TrunkHome.summaryShowsCountries(s)
+            ? summaryItem(String(s.countries), TrunkHome.countriesCaption(s.countries)) : nil
+        let since = s.sinceYear.map { summaryItem(String($0), TrunkHome.sinceCaption) }
         return ViewThatFits(in: .horizontal) {
             HStack(spacing: 20) { stuck; countries; since }
             VStack(spacing: 4) { stuck; countries; since }
@@ -412,7 +415,7 @@ struct TrunkView: View {
             }
             .buttonStyle(TrunkPressStyle())
             .disabled(disabled)
-            .opacity(disabled ? 0.45 : 1)
+            .opacity(disabled ? Self.dimmed : 1)
             .accessibilityIdentifier(TrunkHome.postIdentifier)
         }
         .padding(.horizontal, 24)
@@ -428,11 +431,13 @@ struct TrunkView: View {
     private static let tileHeight: CGFloat = 112
     private static let tileRadius: CGFloat = 16
     private static let tileSpacing: CGFloat = 8
+    /// 押せない間の薄さ（圏外で前のトランクを出している間。カードと「写真を投稿」で同じにする・2026-12-12 判断）
+    static let dimmed: Double = 0.4
 
     /// 棚（明朝の見出しと、右へ消える真鍮の線。下に3枚のカード）。手荷物タグに対応していないサーバーでは
     /// 「集める」が2枚になり、2枚で横いっぱいを分ける（右に穴を空けない）
     private func shelf(_ shelf: TrunkHomeShelf, state: TrunkState, disabled: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
                 Text(TrunkHome.shelfTitle(shelf))
                     .font(JPFont.rowTitle)
@@ -445,11 +450,15 @@ struct TrunkView: View {
             }
             HStack(alignment: .top, spacing: Self.tileSpacing) {
                 ForEach(TrunkHome.tiles(shelf, showsTags: state.supportsTagPicks), id: \.self) { tile in
+                    // 押した手ざわりは札ごと少し沈む形（四角い地の色は丸い札の外にはみ出すので使わない・2026-12-12 判断）
                     Button { open(tile) } label: { tileFace(tile, state: state) }
-                        .buttonStyle(JPRowButtonStyle())
+                        .buttonStyle(TrunkPressStyle())
                         .disabled(disabled)
-                        .opacity(disabled ? 0.4 : 1)
-                        .accessibilityElement(children: .combine)
+                        .opacity(disabled ? Self.dimmed : 1)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(TrunkHome.tileTitle(tile))
+                        .accessibilityValue(TrunkHome.tileSpokenValue(tile, state: state))
+                        .accessibilityAddTraits(.isButton)
                         .accessibilityIdentifier(TrunkHome.identifier(tile))
                 }
             }
@@ -464,8 +473,10 @@ struct TrunkView: View {
             TrunkShelfIcon(tile: tile)
             Spacer(minLength: 0)
             VStack(alignment: .leading, spacing: 2) {
+                // 6字の名前（「ラベルを貼る」）も 375pt 幅の iPhone で縮まずに入る 13（2026-12-12 判断: 15 では札ごとに
+                // 縮み方が割れた）
                 Text(TrunkHome.tileTitle(tile))
-                    .font(JPFont.bodyEmphasis)
+                    .font(JPFont.footnote.weight(.semibold))
                     .foregroundStyle(WebTheme.text)
                 Text(TrunkHome.tileValue(tile, state: state))
                     .font(JPFont.meta)
@@ -480,13 +491,8 @@ struct TrunkView: View {
         .padding(.top, 10)
         .padding(.bottom, 12)
         .frame(maxWidth: .infinity, minHeight: Self.tileHeight, alignment: .leading)
-        .trunkCard(radius: Self.tileRadius)
-        .overlay {
-            if badge != nil {
-                RoundedRectangle(cornerRadius: Self.tileRadius)
-                    .strokeBorder(WebTheme.accent.opacity(0.55), lineWidth: JPStroke.hairline)
-            }
-        }
+        // やることがある札は縁を真鍮に替える（白の縁に重ねると2本に見える・2026-12-12 判断）
+        .trunkCard(radius: Self.tileRadius, border: badge != nil ? WebTheme.accent.opacity(0.55) : WebTheme.hairline)
         .overlay(alignment: .topTrailing) {
             if let badge {
                 CountBadge(count: badge, maximum: 99)

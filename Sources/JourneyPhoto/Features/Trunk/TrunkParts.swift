@@ -135,10 +135,10 @@ extension TrunkButtonFace {
 
 extension View {
     /// トランクの札（v2 の surface-1 に白 8% の縁・2026-11-12 判断）。前は #121212 の塗りだけで縁が無かった
-    func trunkCard(radius: CGFloat = 14) -> some View {
+    func trunkCard(radius: CGFloat = 14, border: Color = WebTheme.hairline) -> some View {
         self
             .background(TrunkStyle.cell, in: RoundedRectangle(cornerRadius: radius))
-            .overlay(RoundedRectangle(cornerRadius: radius).strokeBorder(WebTheme.hairline, lineWidth: JPStroke.hairline))
+            .overlay(RoundedRectangle(cornerRadius: radius).strokeBorder(border, lineWidth: JPStroke.hairline))
     }
 }
 

@@ -42,7 +42,7 @@ final class TrunkEasy183Tests: XCTestCase {
         for old in ["0x121212", "0x1A1A1A", "0x201B11"] {
             XCTAssertFalse(parts.contains(old), "v1 の値 \(old) が残っている")
         }
-        XCTAssertTrue(parts.contains("strokeBorder(WebTheme.hairline"), "札に白 8% の縁が無い")
+        XCTAssertTrue(parts.contains("border: Color = WebTheme.hairline"), "札に白 8% の縁が無い")
     }
 
     // MARK: 取り消し（知らせに添える）

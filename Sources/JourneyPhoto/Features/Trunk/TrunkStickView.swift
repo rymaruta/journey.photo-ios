@@ -606,6 +606,9 @@ struct TrunkStickView: View {
             }
             .buttonStyle(.plain)
             .disabled(carry != nil)
+            // ラベルを運んでいる間は押せないので、押せないと見て分かるようにする（2026-12-12 判断）
+            .opacity(carry != nil ? TrunkView.dimmed : 1)
+            .animation(.easeOut(duration: 0.15), value: carry != nil)
             .accessibilityIdentifier("trunk.pocket")
         }
         .padding(.horizontal, 20)
