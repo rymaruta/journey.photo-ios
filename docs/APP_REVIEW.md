@@ -10,7 +10,8 @@ App Store Connect の「App Review に関する情報」に入れる文と、そ
 
 ## Notes に貼る文面
 
-審査官は英語を読むので、**貼るのは英語**（3,994字。上限 4,000 字。Python の `len()` で数えた）。日本語は owner が中身を確かめる用。
+審査官は英語を読むので、**貼るのは英語**（3,999字。上限 4,000 字。Python の `len()` で数えた）。日本語は owner が中身を確かめる用。
+2026-12-12 に、メッセージの行を承認前の写真の決まり（相手自身の写真だけ送れる・札 #883）に合わせた。字数を空けるため、同じ行の言い方を短くした。
 2026-11-23 に AI の行を同意の画面（1.1.119）に合わせ、2026-11-24 にログインの行を Apple と Google のある 1.2.x に合わせた。
 2026-11-26 に、申請し直す前に直した: 通知の尋ね方（初めての投稿かフォローのあとに説明とボタン1つ）、Sandbox ではサポーターのバッジが付かないこと、
 Sandbox の Apple ID の定期購入が買ったアカウントに残ること、曲の試聴（iTunes Search API の30秒と Apple Music へのリンク）、
@@ -29,7 +30,7 @@ USER-GENERATED CONTENT (1.2)
 - Photos and comments: "..." > Report (8 reasons + note) or Block. Reported or blocked content disappears for the reporter at once. Unblock: Settings > Blocked people.
 - Stories: Report and Block in the viewer; "..." on each story reply.
 - Profiles: "..." > Report or Block.
-- Messages (1:1, Home top right): in a conversation, "..." > Report or Block. Reports include the latest 20 messages. Until a request is accepted: 3 texts max, no links or photos.
+- Messages (1:1, Home top right): in a chat, "..." > Report or Block. Reports include the latest 20 messages. Until accepted: max 3 messages, no links, only the recipient's own photos.
 - Trip plan chat (members invited by link): long-press a message > Report or Block. Members can leave.
 - Pass cards: Report, Block and Remove on each card.
 - Reports reach journey.photo.official@gmail.com; we review them within 24 hours and remove violations.
