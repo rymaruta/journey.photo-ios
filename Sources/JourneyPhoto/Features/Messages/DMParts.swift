@@ -535,9 +535,9 @@ struct DMContextMenuIf<Menu: View>: ViewModifier {
 /// 自分に見えるぶん（`/feed/restricted`）→ 自分の写真、の順。**単体で写真を読む口は無い**ので、どれにも無ければ nil
 @MainActor
 enum DMPhotoOpen {
-    static var notFoundMessage: String { L("この写真はここから開けません", "This photo can't be opened from here") }
+    nonisolated static var notFoundMessage: String { L("この写真はここから開けません", "This photo can't be opened from here") }
     /// 探す途中で読めなかった回（「開けません」と言い切らない・2026-12-12 判断）
-    static var failedMessage: String { L("写真を読み込めませんでした。もう一度お試しください", "Couldn't load the photo. Please try again.") }
+    nonisolated static var failedMessage: String { L("写真を読み込めませんでした。もう一度お試しください", "Couldn't load the photo. Please try again.") }
 
     enum Outcome {
         case found(Photo, isPublic: Bool)
@@ -566,11 +566,9 @@ enum DMPhotoOpen {
         do { restricted = try await environment.photos.restrictedFeed() } catch { restricted = []; missed = true }
         if let found = restricted.first(where: { $0.id == quote.id }) { return .found(found, isPublic: false) }
         if me != nil && quote.ownerId == me {
-            do {
-                if let own = try await environment.photos.myPhoto(id: quote.id) { return .found(own, isPublic: false) }
-            } catch {
-                missed = true
-            }
+            var own: Photo?
+            do { own = try await environment.photos.myPhoto(id: quote.id) } catch { missed = true }
+            if let own { return .found(own, isPublic: false) }
         }
         return missed ? .failed : .notFound
     }
