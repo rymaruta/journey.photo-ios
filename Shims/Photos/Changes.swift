@@ -13,6 +13,8 @@ open class PHAssetChangeRequest: NSObject {}
 open class PHAssetCreationRequest: PHAssetChangeRequest {
     open class func forAsset() -> PHAssetCreationRequest { PHAssetCreationRequest() }
     open func addResource(with type: PHAssetResourceType, data: Data, options: PHAssetResourceCreationOptions?) {}
+    /// 本物と同じ形（ファイルから足す・動画）
+    open func addResource(with type: PHAssetResourceType, fileURL: URL, options: PHAssetResourceCreationOptions?) {}
 }
 
 /// 中身の種類（本物と同じ値）

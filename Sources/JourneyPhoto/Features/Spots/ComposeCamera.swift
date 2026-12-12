@@ -328,6 +328,20 @@ final class ComposeCamera: ObservableObject {
             return .failed
         }
     }
+
+    /// 自分の旅から作った動画を端末の写真に足す（追加だけの許可・旅を縦の動画にする `TripReelView`）
+    static func saveVideo(at url: URL) async -> ComposeGuide.SaveOutcome {
+        let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
+        guard status == .authorized || status == .limited else { return .denied }
+        do {
+            try await PHPhotoLibrary.shared().performChanges {
+                PHAssetCreationRequest.forAsset().addResource(with: .video, fileURL: url, options: nil)
+            }
+            return .saved
+        } catch {
+            return .failed
+        }
+    }
 }
 
 /// 撮れた1枚（ファイルの中身＝HEIF か JPEG と、カメラが付けた撮影情報）。
