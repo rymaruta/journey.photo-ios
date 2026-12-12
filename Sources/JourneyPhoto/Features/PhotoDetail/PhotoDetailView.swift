@@ -2590,7 +2590,7 @@ struct PhotoDetailView: View {
             .accessibilityLabel(comment.likedByMe
                 ? L("\(comment.name)さんのコメントのいいねを取り消す", "Unlike comment by \(comment.name)")
                 : L("\(comment.name)さんのコメントにいいね", "Like comment by \(comment.name)"))
-            .accessibilityValue(L("いいね\(comment.likeCount)件", "\(comment.likeCount) likes"))
+            .accessibilityValue(L("いいね\(comment.likeCount)件", comment.likeCount == 1 ? "1 like" : "\(comment.likeCount) likes"))
             .accessibilityAddTraits(comment.likedByMe ? .isSelected : [])
             .accessibilityIdentifier("photo.commentLike")
         } else if let count {
@@ -2601,7 +2601,7 @@ struct PhotoDetailView: View {
             .foregroundStyle(WebTheme.text3)
             .frame(width: 44)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(L("いいね\(comment.likeCount)件", "\(comment.likeCount) likes"))
+            .accessibilityLabel(L("いいね\(comment.likeCount)件", comment.likeCount == 1 ? "1 like" : "\(comment.likeCount) likes"))
         }
     }
 

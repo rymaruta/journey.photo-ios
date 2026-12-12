@@ -113,7 +113,7 @@ enum TripMoney {
 
     static func paidLine(_ id: String, book: Book, me: String?) -> String {
         let name = payerName(id, book: book, me: me)
-        return L("\(name)が払った", "Paid by \(name)")
+        return L("\(name)が出した", "Paid by \(name)")
     }
 
     /// 「1,200」の形（単位は脇に小さく出す）

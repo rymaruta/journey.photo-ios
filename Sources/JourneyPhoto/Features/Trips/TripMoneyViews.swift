@@ -2,7 +2,7 @@ import SwiftUI
 
 /// 旅行プランのお金のメモ（2026-12-13・次のおすすめ6案の案4・札 #896・板「PlanMoney」の模型）。
 ///
-/// 仲間と共有したプランの「日程 | 会話 | お金のメモ」の3つめ。払ったものの一覧、合計と1人あたり、精算するならの送り方。
+/// 仲間と共有したプランの「日程 | 会話 | お金のメモ」の3つめ。使ったお金の一覧、合計と1人あたり、精算するならの送り方。
 /// **お金は動かさない**（メモだけ。決まりは `TripMoney`）。行を押すと直す・消す。仲間の誰でも書ける（サーバーが確かめる）
 struct TripMoneyPane: View {
     let planId: String
@@ -45,7 +45,7 @@ struct TripMoneyPane: View {
     @ViewBuilder
     private var content: some View {
         if book.items.isEmpty {
-            Text(L("宿代やごはん代など、誰が払ったかを書いておくと、1人あたりと精算の仕方がすぐ分かります。",
+            Text(L("宿代やごはん代など、誰がいくら出したかを書いておくと、1人あたりと精算の仕方がすぐ分かります。",
                    "Note who paid for the stay, meals and more to see the per-person amount and how to settle up."))
                 .font(JPFont.footnote)
                 .foregroundStyle(WebTheme.text3)
@@ -105,7 +105,7 @@ struct TripMoneyPane: View {
         Button {
             editing = .add
         } label: {
-            Label(L("払ったものを足す", "Add an expense"), systemImage: "plus")
+            Label(L("使ったお金を足す", "Add an expense"), systemImage: "plus")
                 .font(JPFont.footnote.weight(.semibold))
                 .jpOutlineButton(.regular, tone: .plain, fullWidth: true)
         }
@@ -175,7 +175,7 @@ enum TripMoneyEditTarget: Identifiable, Equatable {
     }
 }
 
-/// 払ったものを足す・直すシート（何に、いくら、誰が払った）
+/// 使ったお金を足す、直すシート（何に、いくら、出した人）
 struct TripMoneyEditSheet: View {
     let target: TripMoneyEditTarget
     let book: TripMoney.Book
@@ -239,7 +239,7 @@ struct TripMoneyEditSheet: View {
                             .keyboardType(.numberPad)
                     }
                     VStack(alignment: .leading, spacing: 6) {
-                        JPFieldTitle(L("誰が払った", "Paid by"))
+                        JPFieldTitle(L("出した人", "Paid by"))
                         // 選んでいる人は真鍮の線と字（黒地の上・旅の日付の候補と同じ形）
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: JPSpace.xs) {
@@ -286,7 +286,7 @@ struct TripMoneyEditSheet: View {
                 .padding(.bottom, JPSpace.l)
             }
             .webScreen()
-            .navigationTitle(isAdding ? L("払ったものを足す", "Add an expense") : L("払ったものを直す", "Edit expense"))
+            .navigationTitle(isAdding ? L("使ったお金を足す", "Add an expense") : L("使ったお金を直す", "Edit expense"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { SheetCloseButton() }
