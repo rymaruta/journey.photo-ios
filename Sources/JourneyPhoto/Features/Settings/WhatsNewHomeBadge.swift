@@ -11,14 +11,17 @@ import SwiftUI
 struct WhatsNewHomeBadge: View {
 
     @ObservedObject private var gate = WhatsNewGate.shared
-    @State private var releases: [WhatsNew.Release] = []
-    @State private var showSheet = false
+    /// 開いているシートの中身。**中身と「開く」を1つの値で渡す**（`.sheet(item:)`）。
+    /// 前は `releases` と `showSheet` を別に持ち、押したときに2つを続けて書いていた。どちらも
+    /// この body で読んでいないので body が描き直されず、シートは押す前の空の `releases` で開いた
+    /// （2026-12-12 owner のスクリーンショット: 見出しと「閉じる」だけで、項目が1つも出ない）
+    @State private var presented: WhatsNewSheet?
 
     var body: some View {
         if gate.shouldPresent {
             Button {
-                releases = gate.pending
-                showSheet = !releases.isEmpty
+                let pending = gate.pending
+                presented = pending.isEmpty ? nil : WhatsNewSheet(releases: pending)
             } label: {
                 HStack(spacing: JPSpace.xs) {
                     Circle()
@@ -43,8 +46,8 @@ struct WhatsNewHomeBadge: View {
             .accessibilityHint(L("押すと、この版で変わったことを開きます", "Opens what changed in this version"))
             .accessibilityIdentifier("home.whatsNew")
             // 閉じたら読んだことにする（印が消える）。項目から別の画面へ移って閉じた回も同じ
-            .sheet(isPresented: $showSheet, onDismiss: { gate.markSeen() }) {
-                WhatsNewView(releases: releases, primaryTitle: L("閉じる", "Close"))
+            .sheet(item: $presented, onDismiss: { gate.markSeen() }) { sheet in
+                WhatsNewView(releases: sheet.releases, primaryTitle: L("閉じる", "Close"))
             }
         }
     }
@@ -52,4 +55,10 @@ struct WhatsNewHomeBadge: View {
     static var title: String { L("新しくなったこと", "What's new") }
     /// 色の合図（真鍮の点）を読み上げでも言う
     static var spokenLabel: String { L("新しくなったこと、未読あり", "What's new, unread") }
+}
+
+/// ホームの印から開く「新しくなったこと」の中身（`.sheet(item:)` に渡す）
+struct WhatsNewSheet: Identifiable {
+    let id = UUID()
+    let releases: [WhatsNew.Release]
 }

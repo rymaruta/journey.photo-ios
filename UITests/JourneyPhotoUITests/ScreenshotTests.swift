@@ -1763,6 +1763,11 @@ final class ScreenshotTests: JPUITestCase {
         let title = app.staticTexts["新しくなったこと"].firstMatch
         let close = app.buttons["whatsNew.close"].firstMatch
         guard close.waitForExistence(timeout: 10) else { return XCTFail("印を押しても「新しくなったこと」が開かない") }
+        // 2026-12-12: 開いても項目が1つも出ない（見出しと「閉じる」だけ）ことがあった。押す前の空の中身で
+        // シートを開いていたため（`WhatsNewHomeBadge` の `.sheet(item:)`）。開いたことだけでなく、中身があることを見る
+        let firstItem = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH 'whatsNew.item.'")).firstMatch
+        XCTAssertTrue(firstItem.waitForExistence(timeout: 5), "印から開いた「新しくなったこと」に項目が1つも無い")
         Thread.sleep(forTimeInterval: 1)
         shoot(app, "02b-新しくなったこと")
         close.tap()
