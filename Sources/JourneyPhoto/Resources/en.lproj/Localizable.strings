@@ -22,3 +22,14 @@
 "NOTIF_STORY_MENTION" = "%@ mentioned you in a story";
 "NOTIF_STORY_SHARE" = "%@ shared your photo in a story";
 "NOTIF_COMMENT_REPLY" = "%@ replied to your comment";
+
+/* Overnight likes and follows, sent as one push at 7 a.m. (2026-12-13, `NIGHT_LOC_KEYS` in `notify.ts`, level 3).
+   Arguments are names and "how many more" (1 or more). */
+"NOTIF_NIGHT_L1" = "Overnight, %@ liked your photo";
+"NOTIF_NIGHT_LN" = "Overnight, %1$@ and %2$@ more liked your photos";
+"NOTIF_NIGHT_F1" = "Overnight, %@ followed you";
+"NOTIF_NIGHT_FN" = "Overnight, %1$@ and %2$@ more followed you";
+"NOTIF_NIGHT_L1_F1" = "Overnight, %1$@ liked your photo and %2$@ followed you";
+"NOTIF_NIGHT_L1_FN" = "Overnight, %1$@ liked your photo, and %2$@ and %3$@ more followed you";
+"NOTIF_NIGHT_LN_F1" = "Overnight, %1$@ and %2$@ more liked your photos, and %3$@ followed you";
+"NOTIF_NIGHT_LN_FN" = "Overnight, %1$@ and %2$@ more liked your photos, and %3$@ and %4$@ more followed you";

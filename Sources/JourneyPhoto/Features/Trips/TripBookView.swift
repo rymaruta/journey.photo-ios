@@ -45,6 +45,9 @@ struct TripBookView: View {
     @State private var showStory = false
     /// 一冊の中身（距離・数字・たどった場所・行）。一冊が替わったときだけ数える。**数え終えるまでは骨組み**
     @State private var summary: TripBookReading.Summary?
+    /// 縦の動画にする中身（`TripReel.plan`）。一冊を数えるときに一緒に作る。公開した写真が2枚未満なら nil（入口を出さない）
+    @State private var reelPlan: TripReel.Plan?
+    @State private var showReel = false
 
     var body: some View {
         ScrollView {
@@ -57,6 +60,7 @@ struct TripBookView: View {
                 TripBookFigureRow(figures: summary?.figures)
                     .padding(.horizontal, JPSpace.l)
                     .padding(.top, JPSpace.m)
+                reelButton
                 if let stops = summary?.stops, !stops.isEmpty {
                     TripBookRouteCard(stops: stops, routeLine: summary?.routeLine)
                         .padding(.horizontal, JPSpace.gutter)
@@ -90,6 +94,12 @@ struct TripBookView: View {
             }
         }
         // 旅をストーリーに（第9章・2026-11-12 判断）。一冊はもう帰ってきた旅なので、搭乗券は「ただいま」から
+        // 旅を縦の動画にする（次のおすすめ6案の案2・2026-12-13 判断）
+        .sheet(isPresented: $showReel) {
+            if let reelPlan {
+                TripReelView(plan: reelPlan, name: book.id)
+            }
+        }
         .sheet(isPresented: $showStory) {
             if let story = storySource {
                 TravelStorySheet(leadURL: story.lead, filmURLs: story.film, facts: story.facts, phase: .home)
@@ -123,6 +133,8 @@ struct TripBookView: View {
             let trip = book
             guard let made = await TripBookReading.offMain({ TripBookReading.summary(of: trip) }) else { return }
             summary = made
+            let distance = made.distance
+            reelPlan = await TripBookReading.offMain({ TripReel.plan(of: trip, distance: distance) }) ?? nil
         }
         // 開いたときに1回だけ作っておく（押してから待たせない）。同じ旅なら同じファイルを上書き。
         // **表紙・枚数が変わったら作り直す**（表紙はいいねの数で選ぶので、写真が同じでも替わる）
@@ -139,6 +151,21 @@ struct TripBookView: View {
             if !Task.isCancelled { cardURL = made }
         }
 
+    }
+
+    /// 「15秒の動画にする」（次のおすすめ6案の案2・2026-12-13 判断）。数字の下に置く——下の帯は「送る」と
+    /// 「ストーリーに」で埋まっているので、帯を詰めずに一冊の流れの中に置いた。自分の一冊で、公開した写真が2枚以上のときだけ
+    @ViewBuilder
+    private var reelButton: some View {
+        if TripBook.canShare(book, isMine: isMine), reelPlan != nil {
+            Button { showReel = true } label: {
+                Label(L("15秒の動画にする", "Make a 15-second video"), systemImage: "play.rectangle")
+                    .jpOutlineButton(.inline)
+            }
+            .buttonStyle(.plain)
+            .padding(.top, JPSpace.m)
+            .accessibilityIdentifier("trips.reel")
+        }
     }
 
     /// 下端の「この一冊を送る」。**配るのは表紙と題・期間・数字を載せた1枚**（2026-09-30）。

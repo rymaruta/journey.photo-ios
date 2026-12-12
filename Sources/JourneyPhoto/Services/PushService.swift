@@ -17,8 +17,10 @@ struct PushService {
     /// サーバーは通知の文を鍵（`NOTIF_COMMENT_REPLY` など）で送り、端末が `Localizable.strings` で引く。
     /// **鍵を持たない古いアプリは鍵の文字列をそのまま出す**ので、サーバーは段を名乗った端末にだけ新しい鍵を送る。
     /// 段 2 = `NOTIF_COMMENT_REPLY`・`NOTIF_STORY_MENTION`・`NOTIF_STORY_SHARE` を持つ（`NotificationTextTests` が見る）。
+    /// 段 3 = 夜の知らせを朝にまとめる鍵（`NOTIF_NIGHT_*`・2026-12-13）を持つ。サーバーは段 3 の端末にだけ、
+    /// その人の時間の 23 時から 7 時のいいねとフォローを止めて、7 時に1つにまとめて送る。
     /// **鍵を足して段を上げるときは、サーバーの段と一緒に上げる**
-    static let pushKeys = 2
+    static let pushKeys = 3
 
     /// 端末を登録する。`POST /user/devices`
     func register(token: String) async throws {
@@ -26,8 +28,11 @@ struct PushService {
             let token: String
             /// 文言の段（上）。古いサーバーは読まない
             let pushKeys: Int
+            /// 端末の時間帯（"Asia/Tokyo"）。夜かどうかを、その人の時間で決める。古いサーバーは読まない
+            let timeZone: String
         }
-        try await api.authorizedVoid(.post, "/user/devices", body: Body(token: token, pushKeys: Self.pushKeys))
+        try await api.authorizedVoid(.post, "/user/devices",
+                                     body: Body(token: token, pushKeys: Self.pushKeys, timeZone: TimeZone.current.identifier))
     }
 
     /// 端末を外す。`DELETE /user/devices`

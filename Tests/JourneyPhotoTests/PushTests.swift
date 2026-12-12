@@ -80,7 +80,9 @@ final class PushServiceTests: XCTestCase {
         let json = try XCTUnwrap(try JSONSerialization.jsonObject(with: body) as? [String: Any])
         XCTAssertEqual(json["token"] as? String, String(repeating: "a", count: 64))
         // 文言の段（2026-11-15 札 #618）。送らないとサーバーはコメントへの返信・メンションをこの端末に送らない
-        XCTAssertEqual(json["pushKeys"] as? Int, 2)
+        // 段 3（2026-12-13）: 夜のいいねとフォローを朝にまとめる鍵を持つ。夜かどうかは端末の時間帯で決める
+        XCTAssertEqual(json["pushKeys"] as? Int, 3)
+        XCTAssertEqual(json["timeZone"] as? String, TimeZone.current.identifier)
     }
 
     /// **ログアウトの前に外す。** あとだと認証が通らず、外せないまま

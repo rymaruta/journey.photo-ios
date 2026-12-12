@@ -453,6 +453,47 @@ final class NotificationPushStringsTests: XCTestCase {
     }
 }
 
+/// 夜の知らせを朝にまとめる鍵（段 3・2026-12-13・サーバーの `NIGHT_LOC_KEYS`）。
+/// 両方の言語に在り、引数の数がサーバーの送る数と合う（合わないと名前が抜けるか落ちる）
+final class NightSummaryTextTests: XCTestCase {
+
+    private func strings(_ lang: String) throws -> [String: String] {
+        let text = try AppSources.text("Sources/JourneyPhoto/Resources/\(lang).lproj/Localizable.strings")
+        var out: [String: String] = [:]
+        for line in text.split(separator: "\n") {
+            let parts = line.split(separator: "\"", omittingEmptySubsequences: false)
+            if parts.count >= 4, parts[1].hasPrefix("NOTIF_") { out[String(parts[1])] = String(parts[3]) }
+        }
+        return out
+    }
+
+    func testEveryKeyHasTheArgumentsTheServerSends() throws {
+        let expected = ["NOTIF_NIGHT_L1": 1, "NOTIF_NIGHT_LN": 2, "NOTIF_NIGHT_F1": 1, "NOTIF_NIGHT_FN": 2,
+                        "NOTIF_NIGHT_L1_F1": 2, "NOTIF_NIGHT_L1_FN": 3, "NOTIF_NIGHT_LN_F1": 3, "NOTIF_NIGHT_LN_FN": 4]
+        for lang in ["ja", "en"] {
+            let table = try strings(lang)
+            for (key, count) in expected {
+                let text = try XCTUnwrap(table[key], "\(key) が \(lang).lproj に無い")
+                let plain = text.components(separatedBy: "%@").count - 1
+                let numbered = (1...4).filter { text.contains("%\($0)$@") }.count
+                XCTAssertEqual(count == 1 ? plain : numbered, count, "\(key)(\(lang)) の引数の数")
+                if count > 1 { XCTAssertEqual(plain, 0, "\(key)(\(lang)) は番号つきの %n$@ だけ") }
+                XCTAssertFalse(text.contains("・") || text.contains("·"), "\(key)(\(lang)) に中黒")
+            }
+        }
+    }
+
+    func testRaisesTheKeyLevel() {
+        XCTAssertGreaterThanOrEqual(PushService.pushKeys, 3)
+    }
+
+    /// まとめを押したら、お知らせの一覧を開く（行き先は持たない）
+    func testSummaryPushOpensTheList() {
+        // 知らない種類は行き先を持たない（一覧を開いて止まる）
+        XCTAssertNil(AppNotification.fromPush(["type": "nightsummary"])?.kind)
+    }
+}
+
 /// 行を `NavigationLink` で包まなくなったので、行き先は id で持つ。
 /// 開くときに引き直せるか（公開一覧 → 自分の写真の順）
 @MainActor
