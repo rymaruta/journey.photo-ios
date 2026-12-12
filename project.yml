@@ -125,6 +125,8 @@ targets:
         NSPhotoLibraryAddUsageDescription: 撮った写真や動画を端末に保存するために使います。
         # ストーリーの動画に音を入れるとき（`StoryCameraView` の動画・札 #500）。審査官が読む文面
         NSMicrophoneUsageDescription: ストーリーの動画に音声を録音するために使います。
+        # 旅行プランの「カレンダーに入れる」（2026-12-13・案3）。書き込みだけ（中身は読まない）
+        NSCalendarsWriteOnlyAccessUsageDescription: 旅行プランの日を、カレンダーに終日の予定として入れるために使います。カレンダーの予定を読むことはありません。
         # 一部だけ許可（.limited）のとき、iOS が起動ごとに出す「写真を選び直す」案内を止める。
         # 選び足す口は旅の一覧の上に置く（`PhotoLibrary.presentLimitedPicker`）
         PHPhotoLibraryPreventAutomaticLimitedAccessAlert: true

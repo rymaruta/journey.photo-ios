@@ -1980,6 +1980,15 @@ struct TripPlanDetailView: View {
                 if !isOffline { inviteButton(plan) }
             }
 
+            // 「カレンダーに入れる」（2026-12-13・案3）。日付の決まった日があり、場所の名前が読めてから出す
+            // （読み込み中の仮の名前で入れない）
+            if indexTried {
+                let entries = TripPlanCalendar.entries(title: plan.displayTitle, days: days, start: start, end: end) {
+                    TripPlanText.displayName(for: $0, index: index, places: places, loading: false)
+                }
+                if !entries.isEmpty { TripPlanCalendarButton(planId: planId, entries: entries) }
+            }
+
             // 仲間（共有する・人数と顔・「日程 | 会話」・2026-11-12）。圏外の間は出さない（送れない）。
             // 誘うは上の行へ移したので、出すものが無いプラン（共有していない・DM の相手もいない）は段ごと置かない
             shareSection(plan)
