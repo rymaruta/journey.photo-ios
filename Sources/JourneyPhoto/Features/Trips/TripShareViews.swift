@@ -510,7 +510,7 @@ struct TripInboxRow: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(item.title.isEmpty ? L("旅行プラン", "Trip") : item.title)
+                    Text(TripPlan.displayTitle(item.title))
                         .font(JPFont.body.weight(unread ? .bold : .medium))
                         .foregroundStyle(WebTheme.text)
                         .lineLimit(1)
@@ -531,7 +531,7 @@ struct TripInboxRow: View {
         .frame(minHeight: DMLook.rowHeight)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
-        .accessibilityLabel([unread ? L("未読", "Unread") : nil, item.title, TripShareText.inboxExcerpt(item)]
+        .accessibilityLabel([unread ? L("未読", "Unread") : nil, TripPlan.displayTitle(item.title), TripShareText.inboxExcerpt(item)]
             .compactMap { $0 }.joined(separator: "、"))
     }
 

@@ -5004,7 +5004,7 @@ final class ScreenshotTests: JPUITestCase {
     func testSignInAskOffersSignUp() {
         let app = launchSignedOutHome([])
         guard app.tabBars.firstMatch.waitForExistence(timeout: 30) else { return unreached(app, "タブ") }
-        let like = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'いいね '")).firstMatch
+        let like = app.buttons.matching(identifier: "home.like").firstMatch
         guard like.waitForExistence(timeout: 30) else { return unreached(app, "ホームのいいね") }
         guard like.isHittable else { return unreached(app, "ホームのいいね（押せる所）") }
 
@@ -5167,7 +5167,7 @@ final class ScreenshotTests: JPUITestCase {
     /// 札が下へずれる。大きい文字では読み込みが遅く、いいねの位置を読んでから押すまでの約1秒の間にずれて、下の札の写真を押していた。
     /// **いいねの位置が 0.5 秒止まってから押す**。それでも詳細が開いたら、位置を記録して戻り、もう1回だけ押す
     private func tapHomeLike(_ app: XCUIApplication, opens target: XCUIElement, _ tag: String) -> Bool {
-        let like = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'いいね '")).firstMatch
+        let like = app.buttons.matching(identifier: "home.like").firstMatch
         for attempt in 1...2 {
             guard like.waitForExistence(timeout: 30) else { return false }
             var frame = like.frame

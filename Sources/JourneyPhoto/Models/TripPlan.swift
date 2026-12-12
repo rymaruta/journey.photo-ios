@@ -200,3 +200,13 @@ struct TripPlanList: Decodable {
         sharedFailed = (try? c.decode(Bool.self, forKey: .sharedFailed)) ?? false
     }
 }
+
+extension TripPlan {
+    /// 画面に出す題。空なら「無題のプラン」（2026-12-12 判断: ホーム、共有、端末に保存の画面で「旅行プラン」と割れていたのを1つにした）
+    var displayTitle: String { TripPlan.displayTitle(title) }
+
+    static func displayTitle(_ raw: String) -> String {
+        let t = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        return t.isEmpty ? L("無題のプラン", "Untitled trip") : t
+    }
+}

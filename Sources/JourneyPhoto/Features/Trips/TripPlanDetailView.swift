@@ -230,6 +230,28 @@ struct TripPlanDetailView: View {
         resetIfNeeded()
     }
 
+    /// 候補の材料（写真の一覧・索引・自分の写真・別名）を読む。開くたびと、候補のシートの「もう一度試す」から
+    private func loadSources() async {
+        // 2026-11-23 判断: 写真の一覧と索引を同時に聞く（前は写真の一覧を待ってから索引を聞き、その間 `sp_…` が見えていた）
+        async let photosCall = try? await environment.gallery.fetchPhotos()
+        async let indexCall = try? await environment.spots.fetchIndex()
+        let fetchedIndex = await indexCall
+        if let fetchedIndex { index = fetchedIndex; gotIndex = true }
+        indexTried = true
+        let fetchedPhotos = await photosCall
+        if let fetchedPhotos { photos = fetchedPhotos; gotPhotos = true }
+        // 自分の写真（札 #710 の案3）。ログインしている人の分だけ。取れなかった回は前の分を残す
+        var mine: [Photo]?
+        if auth.userId != nil { mine = try? await environment.photos.myPhotos() }
+        // 自分の写真だけ（`PhotoOwnership`・持ち主の分からない行も入れない）
+        if let mine { myPhotos = PhotoOwnership.mine(mine, me: auth.userId) }
+        // 別名は取れなくてもよい（名前と読みで当たる・`fetchAliases` は投げない）
+        let fetchedAliases = await environment.spots.fetchAliases()
+        if !fetchedAliases.isEmpty { aliases = fetchedAliases }
+        sourcesFailed = !gotPhotos || !gotIndex
+        refreshPlaces()
+    }
+
     private func refreshPlaces() {
         places = DerivedSpot.allMergedBySlug(in: dropped.visible(photos))
     }
@@ -374,26 +396,7 @@ struct TripPlanDetailView: View {
         // 🔴 **取り直せなかった回は、取れていた材料を消さない。** この `.task` は
         // 項目のスポットを開いて戻るたびに走る。圏外で戻ると、読めていた場所の名前と
         // リンクが消えて鍵（sp_…）だけになり、候補も「読み込めませんでした」になっていた
-        .task {
-            // 2026-11-23 判断: 写真の一覧と索引を同時に聞く（前は写真の一覧を待ってから索引を聞き、その間 `sp_…` が見えていた）
-            async let photosCall = try? await environment.gallery.fetchPhotos()
-            async let indexCall = try? await environment.spots.fetchIndex()
-            let fetchedIndex = await indexCall
-            if let fetchedIndex { index = fetchedIndex; gotIndex = true }
-            indexTried = true
-            let fetchedPhotos = await photosCall
-            if let fetchedPhotos { photos = fetchedPhotos; gotPhotos = true }
-            // 自分の写真（札 #710 の案3）。ログインしている人の分だけ。取れなかった回は前の分を残す
-            var mine: [Photo]?
-            if auth.userId != nil { mine = try? await environment.photos.myPhotos() }
-            // 自分の写真だけ（`PhotoOwnership`・持ち主の分からない行も入れない）
-            if let mine { myPhotos = PhotoOwnership.mine(mine, me: auth.userId) }
-            // 別名は取れなくてもよい（名前と読みで当たる・`fetchAliases` は投げない）
-            let fetchedAliases = await environment.spots.fetchAliases()
-            if !fetchedAliases.isEmpty { aliases = fetchedAliases }
-            sourcesFailed = !gotPhotos || !gotIndex
-            refreshPlaces()
-        }
+        .task { await loadSources() }
         // 出ている間に届いたブロック（起動直後のサーバーとの同期など）も拾う。
         // **上に積んでいる間は触らない**（行が消えると上の画面が閉じる）
         .onChange(of: hidden.revision) { _, _ in
@@ -499,6 +502,7 @@ struct TripPlanDetailView: View {
                                       TripPlanSheetDay(label: L("\($0 + 1)日目", "Day \($0 + 1)"), date: pickDayDate($0))
                                   },
                                   sourcesFailed: sourcesFailed,
+                                  onRetry: { Task { await loadSources() } },
                                   choices: pickChoices,
                                   index: index,
                                   aliases: aliases,
@@ -1965,7 +1969,7 @@ struct TripPlanDetailView: View {
     private func header(_ plan: TripPlan) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             // 題（v2 の板 TripPlanDays: 明朝の大見出し・Title 1）
-            Text(plan.title.isEmpty ? L("無題のプラン", "Untitled trip") : plan.title)
+            Text(plan.displayTitle)
                 .font(JPFont.screenTitle)
                 .foregroundStyle(WebTheme.foreground)
                 .accessibilityAddTraits(.isHeader)
@@ -2006,7 +2010,7 @@ struct TripPlanDetailView: View {
     /// 会話の画面（題・仲間の段・切り替えは日程と同じ所に置き、下に会話と入力欄）
     private func chatScreen(_ plan: TripPlan) -> some View {
         VStack(alignment: .leading, spacing: JPSpace.s) {
-            Text(plan.title.isEmpty ? L("無題のプラン", "Untitled trip") : plan.title)
+            Text(plan.displayTitle)
                 .font(JPFont.screenTitle)
                 .foregroundStyle(WebTheme.foreground)
                 .accessibilityAddTraits(.isHeader)
@@ -2143,7 +2147,7 @@ struct TripPlanDetailView: View {
     /// v2 の板 TripPlanDays: 一番下に `WebTheme.danger` の字の行を1つだけ（札で囲まない）。
     /// 確かめは**画面の中に開く**（板は系統の確認の札だが、保存のアラートと重ならないよう前のまま）
     private func deleteCard(_ plan: TripPlan) -> some View {
-        let title = plan.title.isEmpty ? L("無題のプラン", "Untitled trip") : plan.title
+        let title = plan.displayTitle
         // 共有したプランの仲間（作った人でない）は「抜ける」。作った人の削除は仲間全員から消える（サーバーが分ける）
         let leaving = plan.share != nil && !(plan.share?.isOwner(auth.userId) ?? false)
         return VStack(spacing: JPSpace.xs) {

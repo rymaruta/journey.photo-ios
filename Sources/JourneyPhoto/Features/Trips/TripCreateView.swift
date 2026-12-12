@@ -197,6 +197,8 @@ struct TripCreatePickStep: View {
     @State private var places: [DerivedSpot.Place] = []
     @State private var loaded = false
     @State private var failed = false
+    /// 「もう一度試す」で読み直す
+    @State private var attempt = 0
 
     private var choices: [TripDraft.Place] {
         TripPlanText.choices(wishlistKeys: wishlist.spotIds, places: places, index: index)
@@ -210,7 +212,8 @@ struct TripCreatePickStep: View {
                     .font(JPFont.screenTitle)
                     .foregroundStyle(WebTheme.foreground)
                     .accessibilityAddTraits(.isHeader)
-                TripCreateTabs(tab: $model.tab, wishlistCount: loaded ? choices.count : nil)
+                // 読めなかったときは「0」と言わない（実際より少ない数を出さない）
+                TripCreateTabs(tab: $model.tab, wishlistCount: loaded && !(failed && choices.isEmpty) ? choices.count : nil)
             }
             .padding(.horizontal, JPSpace.gutter)
             .padding(.top, JPSpace.xs)
@@ -243,7 +246,7 @@ struct TripCreatePickStep: View {
             .accessibilityIdentifier("tripCreate.next")
             .jpBottomBar()
         }
-        .task {
+        .task(id: attempt) {
             guard !loaded else { return }
             let fetchedIndex = try? await environment.spots.fetchIndex()
             let fetchedPhotos = try? await environment.gallery.fetchPhotos()
@@ -261,7 +264,11 @@ struct TripCreatePickStep: View {
             JPLoadingState(kind: .rows)
         } else if rows.isEmpty && failed {
             ErrorBanner(title: L("行きたい場所を読み込めませんでした", "Couldn't load your saved places"),
-                        message: L("通信を確かめて、開き直してください", "Check your connection and try again."))
+                        message: Labels.Common.checkConnection) {
+                loaded = false
+                failed = false
+                attempt += 1
+            }
         } else if rows.isEmpty {
             EmptyState(title: L("行きたい場所はまだありません", "No saved places yet"),
                        message: L("写真を見て選ぶと、そのまま旅行プランの下書きになります",
@@ -302,7 +309,7 @@ struct TripCreateTabs: View {
 
     var body: some View {
         HStack(spacing: JPSpace.l) {
-            item(.wishlist, L("行きたい場所", "Saved places"), count: wishlistCount)
+            item(.wishlist, L("行きたい場所", "Want to go"), count: wishlistCount)
             item(.photos, L("写真から選ぶ", "By photo"), count: nil)
             Spacer(minLength: 0)
         }

@@ -85,6 +85,8 @@ struct PhotoLiftOverlay: View {
     /// 顔の段（フォロー中・今の DM の顔の列と同じ人）
     @State private var faces: [FollowUser] = []
     @State private var facesLoadedFor: String?
+    /// 顔を読めなかった（「フォロー中の人がいません」と混ぜない・2026-12-12 判断）
+    @State private var facesFailed = false
     /// 「ストーリーで紹介」: 作る画面に入れる写真（読み終えたら開く）
     @State private var storySeed: StoryComposerSeed?
     @State private var showComposer = false
@@ -174,10 +176,7 @@ struct PhotoLiftOverlay: View {
                     .accessibilityLabel(L("\(user.displayName)さんへ送る", "Send to \(user.displayName)"))
                 }
                 if faces.isEmpty {
-                    Text(L("フォロー中の人がいません", "You're not following anyone yet"))
-                        .font(JPFont.caption)
-                        .foregroundStyle(WebTheme.muted2)
-                        .frame(maxWidth: .infinity, minHeight: 52)
+                    facesEmpty
                 }
             }
             .padding(.vertical, JPSpace.xs)
@@ -187,6 +186,36 @@ struct PhotoLiftOverlay: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("lift.faces")
+    }
+
+    /// 顔が無いときの1行。読んでいる間は輪、読めなかったら「もう一度試す」、読めて0人のときだけ「いません」
+    /// （2026-12-12 判断: 読み込み中も失敗も「フォロー中の人がいません」と出ていた）
+    @ViewBuilder
+    private var facesEmpty: some View {
+        Group {
+            if facesFailed {
+                Button {
+                    Task { await loadFaces() }
+                } label: {
+                    Label(Labels.Common.retry, systemImage: "arrow.clockwise")
+                        .font(JPFont.caption.weight(.semibold))
+                        .foregroundStyle(WebTheme.foreground)
+                        .frame(minHeight: WebTheme.minTapTarget)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint(L("フォロー中の人を読み込めませんでした", "Couldn't load the people you follow"))
+            } else if facesLoadedFor == nil {
+                ProgressView()
+                    .tint(WebTheme.foreground)
+                    .accessibilityLabel(L("読み込み中", "Loading"))
+            } else {
+                Text(L("フォロー中の人がいません", "You're not following anyone yet"))
+                    .font(JPFont.caption)
+                    .foregroundStyle(WebTheme.muted2)
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: 52)
     }
 
     // MARK: - 動き
@@ -218,18 +247,23 @@ struct PhotoLiftOverlay: View {
 
     private func loadFaces() async {
         guard let me = auth.userId, facesLoadedFor != me else { return }
+        facesFailed = false
         let fetched = try? await environment.social.following(userId: me)
-        guard let users = fetched?.users, auth.userId == me else { return }
+        guard auth.userId == me else { return }
+        guard let users = fetched?.users else {
+            facesFailed = true
+            return
+        }
         faces = DMStart.candidates(users, me: me, blocked: hidden.blockedUserIds)
         facesLoadedFor = me
     }
 
-    /// とっておく（しおり）。3秒たってから送る（取り消せる間は送らない）。もうとってある写真はそのまま
+    /// 保存（保存の印）。3秒たってから送る（取り消せる間は送らない）。もうとってある写真はそのまま
     private func save(_ photo: Photo) {
         guard auth.userId != nil else { return }
         let id = photo.id
         guard !savedPhotos.contains(id) else {
-            toasts.show(L("もうとってあります", "Already saved"), kind: .info)
+            toasts.show(L("もう保存してあります", "Already saved"), kind: .info)
             return
         }
         let saves = environment.saves

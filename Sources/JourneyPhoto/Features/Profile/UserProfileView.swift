@@ -179,7 +179,7 @@ struct UserProfileView: View {
     private var missingState: some View {
         ScrollView {
             EmptyState(icon: nil, title: UserProfileEmpty.missingTitle, message: UserProfileEmpty.missingMessage,
-                       actionTitle: L("もどる", "Go back"), actionIdentifier: "profile.missing.back") {
+                       actionTitle: L("戻る", "Go back"), actionIdentifier: "profile.missing.back") {
                 dismiss()
             }
             .padding(.top, JPSpace.emptyTop)

@@ -149,7 +149,7 @@ struct OfflineTripContent: View {
 
             // 題（v2 の板 OfflineTrip: 明朝 26 → 13 の text-2 の等幅の1行）
             VStack(alignment: .leading, spacing: JPSpace.xxs) {
-                Text(manifest.title.isEmpty ? L("無題のプラン", "Untitled trip") : manifest.title)
+                Text(manifest.displayTitle)
                     .font(JPFont.screenTitle)
                     .foregroundStyle(WebTheme.foreground)
                     .accessibilityAddTraits(.isHeader)

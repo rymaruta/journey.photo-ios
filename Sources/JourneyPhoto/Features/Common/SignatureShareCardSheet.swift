@@ -146,7 +146,7 @@ struct SignatureShareCardSheet: View {
                             Image(systemName: "photo.badge.exclamationmark")
                             Text(L("画像を生成できませんでした", "Could not create image"))
                             Text(L("別の比率を選ぶか、もう一度お試しください", "Choose another ratio or try again"))
-                            Button(L("再試行", "Try again")) {
+                            Button(Labels.Common.retry) {
                                 renderedByKey.removeValue(forKey: CardKey(ratio: ratio, style: style,
                                     showsDate: ShareCardDateChoice.drawsDate(style) ? showsDate : true,
                                     volume: style == .magazine ? volume : nil))

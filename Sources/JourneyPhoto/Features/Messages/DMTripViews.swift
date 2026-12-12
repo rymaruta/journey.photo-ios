@@ -253,7 +253,9 @@ struct DMTripCandidatesSheet: View {
     let near: Photo.Coords?
     let onPick: (OfficialSpot) -> Void
 
+    @EnvironmentObject private var environment: AppEnvironment
     @State private var query = ""
+    @State private var retrying = false
     /// 文からの候補。**開いたとき（索引が読めたとき）に1回だけ作る**（索引の全部と文を比べるので重い・2026-11-12）
     @State private var suggested: [OfficialSpot] = []
 
@@ -283,8 +285,15 @@ struct DMTripCandidatesSheet: View {
                         .jpFieldBox()
                         .accessibilityIdentifier("dmTrip.search")
                     if trip.failed {
-                        ErrorBanner(message: L("観光スポットの一覧を読み込めませんでした。通信を確かめて、開き直してください",
-                                               "Couldn't load photo spots. Check your connection and try again."))
+                        // その場で読み直せる（読めなかった回は `load` が読み直す）
+                        ErrorBanner(title: L("観光スポットの一覧を読み込めませんでした", "Couldn't load photo spots"),
+                                    message: Labels.Common.checkConnection, isBusy: retrying) {
+                            Task {
+                                retrying = true
+                                await trip.load(environment: environment)
+                                retrying = false
+                            }
+                        }
                     } else if !trip.loaded {
                         JPLoadingState(kind: .rows)
                     } else if shown.isEmpty {

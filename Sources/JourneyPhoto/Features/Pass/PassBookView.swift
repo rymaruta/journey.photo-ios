@@ -22,6 +22,10 @@ struct PassBookView: View {
     @State private var viewport: CGFloat = 0
     @State private var opened: PassBookOpen?
     @State private var isLoading = true
+    /// 届いた乗車券の写真を読めなかった（圏外で開き直したときなど。「まだありません」と言わない・2026-12-12 判断）
+    @State private var loadFailed = false
+    /// 「もう一度試す」の回数（`task(id:)` を走り直させる）
+    @State private var attempt = 0
     /// すれちがい乗車券の設定を積む（頭の行・空の状態の主ボタン。2026-10-16・次の一手）
     @State private var showSettings = false
     /// 積む設定で、はじめから「オンにする」前の説明を出すか（空の状態の「説明を読んでオンにする」・札 #519）
@@ -84,6 +88,14 @@ struct PassBookView: View {
                 if contents.isEmpty {
                     if isLoading && pass.hasDelivered() {
                         JPLoadingState(kind: .grid)
+                    } else if loadFailed && pass.hasDelivered() {
+                        ErrorBanner(title: L("乗車券を読み込めませんでした", "Couldn't load your tickets"),
+                                    message: Labels.Common.checkConnection) {
+                            isLoading = true
+                            attempt += 1
+                        }
+                        .padding(.horizontal, JPSpace.l)
+                        .padding(.top, JPSpace.l)
                     } else if let actionTitle = status.emptyActionTitle {
                         // オフ: 主ボタン1つ。押すと設定を積み、まず「オンにする」前の説明（札 #519）
                         EmptyState(title: L("まだ乗車券がありません", "No tickets yet"), message: status.emptyMessage,
@@ -134,8 +146,8 @@ struct PassBookView: View {
         .toolbar {
             ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1) }
         }
-        .task(id: hidden.revision) {
-            await pass.resolve(gallery: environment.gallery, profiles: environment.profiles)
+        .task(id: "\(hidden.revision):\(attempt)") {
+            loadFailed = !(await pass.resolve(gallery: environment.gallery, profiles: environment.profiles))
             isLoading = false
         }
         .sheet(item: $reportTarget) { target in

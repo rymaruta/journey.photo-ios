@@ -155,7 +155,7 @@ struct CloseFriendsView: View {
                 if isSaving {
                     ProgressView()
                 } else {
-                    Button(L("保存", "Save")) {
+                    Button(Labels.Common.save) {
                         Task { await save() }
                     }
                     .font(.body.weight(.semibold))

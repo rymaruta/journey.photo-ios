@@ -2500,7 +2500,7 @@ struct StoryViewerView: View {
                         Text(L("反応を見る", "Insights"))
                             .font(JPFont.bodyEmphasis)
                     } else if isQuiet {
-                        Text(L("まだ誰も見ていません", "No views yet"))
+                        Text(StoryInsightsView.noViewersYet)
                             .font(JPFont.bodyEmphasis)
                     } else {
                         ownCount(StoryInsightsView.viewersTitle, viewers.count)
@@ -2544,7 +2544,7 @@ struct StoryViewerView: View {
     private var insightsLabel: String {
         // 画面に出している文と同じことを読む
         if viewersLoaded != true { return L("反応を見る", "Insights") }
-        if isQuiet { return L("まだ誰も見ていません", "No views yet") }
+        if isQuiet { return StoryInsightsView.noViewersYet }
         // 英語は1つなら単数（「1 viewers」「1 likes」にしない）
         let seen = L("見た人\(viewers.count)人", viewers.count == 1 ? "1 viewer" : "\(viewers.count) viewers")
         guard repliesLoaded else { return seen }

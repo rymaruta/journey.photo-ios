@@ -213,7 +213,7 @@ struct HomeTopCardView: View {
             .onChange(of: connectivity.isOffline) { _, offline in
                 if !offline { resumeRemovals() }
             }
-            .confirmationDialog(HomeTripCardMenu.confirmTitle(confirmingEveryone.map(planTitle) ?? ""),
+            .confirmationDialog(HomeTripCardMenu.confirmTitle(confirmingEveryone.map(\.displayTitle) ?? ""),
                                 isPresented: Binding(get: { confirmingEveryone != nil },
                                                      set: { if !$0 { confirmingEveryone = nil } }),
                                 titleVisibility: .visible) {
@@ -474,7 +474,7 @@ struct HomeTopCardView: View {
                 }
             } label: {
                 card(eyebrow: L("旅行プラン", "TRIP PLAN"), eyebrowLabel: L("旅行プラン", "Trip plan"),
-                     title: planTitle(plan),
+                     title: plan.displayTitle,
                      line: daysUntil == 0
                         ? L("今日から\u{2002}1日目", "Starts today\u{2002}Day 1")
                         : L("出発まで\(daysUntil)日", daysUntil == 1 ? "1 day to go" : "\(daysUntil) days to go"),
@@ -495,7 +495,7 @@ struct HomeTopCardView: View {
                     .onAppear { reloadPlansOnReturn = true }
             } label: {
                 card(eyebrow: L("旅の途中", "ON TRIP"), eyebrowLabel: L("旅の途中", "On a trip"),
-                     title: planTitle(plan),
+                     title: plan.displayTitle,
                      line: Self.onTripLine(dayNumber: dayNumber),
                      detail: tripLight(plan),
                      backdrop: nil,
@@ -762,7 +762,7 @@ struct HomeTopCardView: View {
         guard let userId = auth.userId else { return }
         switch item {
         case .hideFromHome:
-            removal.hide(plan, title: planTitle(plan), userId: userId)
+            removal.hide(plan, title: plan.displayTitle, userId: userId)
         case .delete, .deleteForEveryone, .leave:
             if item.needsConfirm { confirmingEveryone = plan } else { remove(plan, item) }
         }
@@ -770,7 +770,7 @@ struct HomeTopCardView: View {
 
     private func remove(_ plan: TripPlan, _ item: HomeTripCardMenu.Item) {
         guard let userId = auth.userId else { return }
-        removal.remove(planId: plan.planId, title: planTitle(plan), item: item, userId: userId, send: sendRemoval)
+        removal.remove(planId: plan.planId, title: plan.displayTitle, item: item, userId: userId, send: sendRemoval)
     }
 
     /// 送る口。**押した人と今の人が違えば送らない**（書き残しのまま・その人が戻ったら送る）
@@ -785,11 +785,6 @@ struct HomeTopCardView: View {
 
     private func resumeRemovals() {
         removal.resume(userId: auth.userId, send: sendRemoval)
-    }
-
-    private func planTitle(_ plan: TripPlan) -> String {
-        let title = plan.title.trimmingCharacters(in: .whitespacesAndNewlines)
-        return title.isEmpty ? L("旅行プラン", "Trip plan") : title
     }
 
     /// 撮影地があれば撮影地、無ければ題。どちらも無ければ一言だけ

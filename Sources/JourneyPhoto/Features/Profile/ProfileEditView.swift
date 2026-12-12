@@ -41,6 +41,8 @@ struct ProfileEditView: View {
     /// いまの内容を読めたか。**読めるまで保存させない**
     /// ——読めていない空の欄で上書きすると、プロフィールが丸ごと消える
     @State private var loaded = false
+    /// 今の内容を読めなかった（「もう一度試す」をその場に出す）
+    @State private var loadFailed = false
     /// 読み込んだ時点の欄。🔴 **保存ではこれと比べて、変えた欄だけを送る**
     /// （`ProfileDraft.patch`）——全部送ると、開いている間に別の端末で直した
     /// 表示名・BGM などを開いた時点の値へ巻き戻す
@@ -86,8 +88,14 @@ struct ProfileEditView: View {
             // **知らせは上に出す。** 保存は右上なので、下に出すと失敗しても
             // 「押しても何も起きない」に見える（読めなかった警告も同じ）
             if let message {
-                Section { Text(message).font(.callout) }
-                    .listRowBackground(Color.clear)
+                Section {
+                    Text(message).font(.callout)
+                    // 読めなかったときは、開き直さずにその場で読み直せる
+                    if loadFailed {
+                        RetryButton(isBusy: isLoading) { Task { await load() } }
+                    }
+                }
+                .listRowBackground(Color.clear)
             }
 
             Section {
@@ -170,7 +178,7 @@ struct ProfileEditView: View {
                 if isSaving || preparingImage != nil {
                     ProgressView()
                 } else {
-                    Button(L("保存", "Save")) {
+                    Button(Labels.Common.save) {
                         // 🔴 **門は押したその場で閉じる。** `isSaving` を Task の中で立てて
                         // いたので、描き直しの前に2回押すと保存が2本走った
                         // （`HighlightEditorView`・`DeleteAccountView` と同じ）
@@ -223,7 +231,7 @@ struct ProfileEditView: View {
                 var kept = request
                 kept.position = position
                 coverSource = kept
-                message = L("写真を選びました。右上の「保存」で反映されます。", "Photo selected. Tap Save to apply it.")
+                message = L("写真を選びました。右上の「保存する」で反映されます。", "Photo selected. Tap Save to apply it.")
             }
         }
         .onChange(of: coverCrop?.id) { _, open in childOpen = open != nil }
@@ -232,7 +240,7 @@ struct ProfileEditView: View {
             AvatarCropView(photos: myPhotos ?? []) { data, image in
                 pendingAvatar = data
                 avatarPreview = image
-                message = L("写真を選びました。右上の「保存」で反映されます。", "Photo selected. Tap Save to apply it.")
+                message = L("写真を選びました。右上の「保存する」で反映されます。", "Photo selected. Tap Save to apply it.")
             }
         }
         .navigationDestination(isPresented: $showLooks) {
@@ -363,7 +371,7 @@ struct ProfileEditView: View {
             }
             .frame(height: Self.coverHeight - 40 + Self.avatarSide + ProfileCover.cutoutWidth, alignment: .top)
         } footer: {
-            Text(L("写真、文字、BGMは右上の「保存」で反映されます。バッジは選択画面で決定します。",
+            Text(L("写真、文字、BGMは右上の「保存する」で反映されます。バッジは選択画面で決定します。",
                    "Save photos, text and BGM with the button above. Confirm badges on their selection screen."))
                 .font(JPFont.caption)
                 .foregroundStyle(WebTheme.text3)
@@ -550,9 +558,14 @@ struct ProfileEditView: View {
         isLoading = true
         defer { isLoading = false }
         guard let profile = try? await environment.profiles.myProfile() else {
-            message = L("いまの内容を読み込めませんでした。開き直してください（このまま保存すると消えてしまいます）",
-                        "Couldn't load your current profile. Please reopen this screen (saving now would erase it).")
+            loadFailed = true
+            message = L("いまの内容を読み込めませんでした。もう一度試してください（このまま保存すると消えてしまいます）",
+                        "Couldn't load your current profile. Please try again (saving now would erase it).")
             return
+        }
+        if loadFailed {
+            loadFailed = false
+            message = nil
         }
         userId = profile.userId
         loadedProfile = profile
@@ -602,8 +615,8 @@ struct ProfileEditView: View {
         let sender = auth.userId
         guard Self.keepsSave(sender: sender, viewer: auth.userId) else { return }
         guard loaded, let original else {
-            message = L("いまの内容を読み込めていないので保存できません。開き直してください",
-                        "Can't save before your current profile is loaded. Please reopen this screen.")
+            message = L("いまの内容を読み込めていないので保存できません。上の「もう一度試す」で読み直してください",
+                        "Can't save before your current profile is loaded. Tap Try again above.")
             return
         }
 
@@ -763,7 +776,7 @@ struct ProfileEditView: View {
                 pendingCover = prepared.data
                 coverPreview = preview
             }
-            message = L("写真を選びました。右上の「保存」で反映されます。",
+            message = L("写真を選びました。右上の「保存する」で反映されます。",
                         "Photo selected. Tap Save to apply it.")
         } catch {
             message = (error as? LocalizedError)?.errorDescription ?? L("画像を準備できませんでした", "Couldn't prepare the image")

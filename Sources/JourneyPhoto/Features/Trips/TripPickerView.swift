@@ -537,7 +537,7 @@ struct TripPickerView: View {
             Button {
                 Task { await loadDeck() }
             } label: {
-                Text(L("再試行", "Retry"))
+                Text(Labels.Common.retry)
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(WebTheme.foreground)
                     .webTappable()

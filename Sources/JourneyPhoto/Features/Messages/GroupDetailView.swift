@@ -51,6 +51,10 @@ struct GroupDetailView: View {
         List {
             headerSection
                 .profileListRow()
+            // 名前や知らせを変えられなかった一言は、変えた所（見出し）のすぐ下に出す（一番下だと画面の外で見えなかった・2026-12-12）
+            if let errorMessage {
+                DMNoteRow(text: errorMessage, error: true).profileListRow()
+            }
             if let current {
                 if current.seatsLeft > 0 {
                     addRow.profileListRow(divider: true)
@@ -95,9 +99,6 @@ struct GroupDetailView: View {
                 .profileListRow()
             } else {
                 JPLoadingState(kind: .people).profileListRow()
-            }
-            if let errorMessage {
-                DMNoteRow(text: errorMessage, error: true).profileListRow()
             }
         }
         .listStyle(.plain)

@@ -31,6 +31,8 @@ struct TripPlanPickSheet: View {
     let dayLabels: [TripPlanSheetDay]
     /// 候補の材料を取れなかった（圏外など）。**「まだ保存していない」と混ぜない**
     var sourcesFailed = false
+    /// 読めなかったときの「もう一度試す」
+    var onRetry: (() -> Void)?
     /// 行きたい場所（`TripPlanText.choices`）
     let choices: [TripPlanText.Choice]
     /// 撮影スポットの索引と別名（打った字で観光スポットを探す）
@@ -106,17 +108,18 @@ struct TripPlanPickSheet: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("trips.pick.noResults")
             }
-            group(L("行きたい場所", "Saved places"), g.wanted)
+            group(L("行きたい場所", "Want to go"), g.wanted)
             group(L("観光スポット", "Photo spots"), g.spots)
         } else if choices.isEmpty && sourcesFailed {
             ErrorBanner(title: L("行きたい場所を読み込めませんでした", "Couldn't load your saved places"),
-                        message: L("通信を確かめて、開き直してください", "Check your connection and try again."))
+                        message: Labels.Common.checkConnection,
+                        retry: onRetry)
         } else if choices.isEmpty {
             EmptyState(icon: nil, title: L("行きたい場所はまだありません", "No saved places yet"),
                        message: L("上の欄で観光スポットを探して足せます", "Search for photo spots above to add them."))
         } else {
             // **どこから来た候補かを書く。** 「行きたい」はログイン中はサーバーの一覧（`WishlistStore`）
-            group(L("行きたい場所", "Saved places"), g.wanted)
+            group(L("行きたい場所", "Want to go"), g.wanted)
         }
     }
 

@@ -26,7 +26,7 @@ final class SaveWordingTests: XCTestCase {
     }
 
     func testPhotoSaveIsCalledSave() throws {
-        XCTAssertEqual(try uiStrings(matching: "とっておく|とっておき|しおり"), [],
+        XCTAssertEqual(try uiStrings(matching: "とっておく|とっておき|とってあ|しおり"), [],
                        "写真を残す言葉に「とっておく」「しおり」が残っている（「保存」にそろえる）")
     }
 

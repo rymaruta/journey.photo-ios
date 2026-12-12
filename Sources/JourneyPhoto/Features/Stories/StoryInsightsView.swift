@@ -214,6 +214,8 @@ struct StoryInsightsView: View {
     /// 見た人・リアクションの呼び名（札・上の升・閲覧画面の足元で同じ言葉・2026-11-30）
     nonisolated static var viewersTitle: String { L("見た人", "Viewers") }
     nonisolated static var reactionsTitle: String { L("リアクション", "Reactions") }
+    /// 見た人が0人（足もとの帯とこの一覧で同じ文。2026-12-12 判断: 英語が2通りに割れていた）
+    nonisolated static var noViewersYet: String { L("まだ誰も見ていません", "No views yet") }
 
     /// 行の右の印の読み上げ（板 v2 の `aria-label`）。**どの反応を送ったかを言う**（2026-11-30。前は何を
     /// 送られても「いいねしました」と読んでいた）
@@ -290,7 +292,7 @@ struct StoryInsightsView: View {
                 // **「まだ0人」と「読めなかった」を混ぜない**
                 Text(scope == .reactions
                      ? L("まだリアクションはありません", "No reactions yet")
-                     : L("まだ誰も見ていません", "No one has seen it yet"))
+                     : StoryInsightsView.noViewersYet)
                     .font(.subheadline)
                     .foregroundStyle(WebTheme.faint)
                     .padding(.vertical, 12)

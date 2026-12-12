@@ -18,7 +18,9 @@ struct GroupInviteView: View {
     @EnvironmentObject private var store: DMInboxStore
     @Environment(\.dismiss) private var dismiss
 
-    @State private var working = false
+    /// 送っている返事（押した側のボタンにだけ輪を出す。2026-12-12 判断: 「断る」でも「参加する」の中が回っていた）
+    @State private var working: Answer?
+    private enum Answer { case join, decline }
     @State private var errorMessage: String?
     @State private var showBlock = false
     /// 参加できた: この画面のまま会話に替える（積みを入れ替えない・戻ると一覧）
@@ -92,13 +94,17 @@ struct GroupInviteView: View {
             .multilineTextAlignment(.center)
             HStack(spacing: JPSpace.xs) {
                 Button { Task { await decline() } } label: {
-                    Text(L("断る", "Decline")).jpOutlineButton(.regular, tone: .plain, fullWidth: true)
+                    HStack(spacing: JPSpace.xs) {
+                        if working == .decline { ProgressView().tint(WebTheme.text) }
+                        Text(L("断る", "Decline"))
+                    }
+                    .jpOutlineButton(.regular, tone: .plain, fullWidth: true)
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("group.invite.decline")
                 Button { Task { await join() } } label: {
                     HStack(spacing: JPSpace.xs) {
-                        if working { ProgressView().tint(WebTheme.accentText) }
+                        if working == .join { ProgressView().tint(WebTheme.accentText) }
                         Text(L("参加する", "Join"))
                     }
                     .font(JPFont.bodyEmphasis)
@@ -110,7 +116,7 @@ struct GroupInviteView: View {
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("group.invite.join")
             }
-            .disabled(working || connectivity.isOffline)
+            .disabled(working != nil || connectivity.isOffline)
             .padding(.top, JPSpace.xxs)
         }
         .padding(JPSpace.m)
@@ -120,9 +126,9 @@ struct GroupInviteView: View {
     }
 
     private func join() async {
-        guard !working else { return }
-        working = true
-        defer { working = false }
+        guard working == nil else { return }
+        working = .join
+        defer { working = nil }
         errorMessage = nil
         do {
             try await environment.groups.join(invite.id)
@@ -134,9 +140,9 @@ struct GroupInviteView: View {
     }
 
     private func decline() async {
-        guard !working else { return }
-        working = true
-        defer { working = false }
+        guard working == nil else { return }
+        working = .decline
+        defer { working = nil }
         errorMessage = nil
         do {
             try await environment.groups.decline(invite.id)

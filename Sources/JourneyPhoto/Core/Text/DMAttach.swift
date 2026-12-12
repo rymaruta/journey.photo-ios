@@ -113,7 +113,7 @@ enum DMAttach {
 
     /// プランの題（無題は「無題のプラン」）
     static func planTitle(_ plan: TripPlan) -> String {
-        plan.title.isEmpty ? L("無題のプラン", "Untitled trip") : plan.title
+        plan.displayTitle
     }
 
     /// プランを共有したあとに会話へ送る1通（相手の旅行プランの一覧に入ったことを、会話の中でも分かるように）。
