@@ -108,6 +108,7 @@ final class OthersPhotoExportGuardTests: XCTestCase {
         "Features/Spots/ComposeCamera.swift": "自分で撮った写真",
         "Features/Upload/CameraPicker.swift": "自分で撮った写真",
         "Features/Upload/UploadViewModel.swift": "自分が上げる写真",
+        "Services/YearRecapStoryCard.swift": "今年の旅のストーリーの絵。渡すのは自分の写真だけ（`YearRecapView` が `PhotoOwnership.isMine` で確かめる・2026-12-13）",
         "Services/MichiStampReader.swift": "道の駅のスタンプ: 自分が投稿した・撮った・選んだ写真から切り抜く（端末の中だけ・札 #829）",
         "Features/Profile/MichiStampPrompt.swift": "道の駅のスタンプ: 自分が投稿した・撮った写真の小さな絵（端末の中だけ・札 #829）",
         "Features/Trips/OfflineTripLive.swift": "電波なしで使う旅の材料（地図・作例）をアプリの中にだけ置く（外へは出さない）",
@@ -214,6 +215,7 @@ final class OthersPhotoExportGuardTests: XCTestCase {
         "Features/Common/SignatureShareCardSheet.swift": "持ち主の顔（アイコン）を共有カードに載せる。カードは自分の写真だけ",
         "Features/Common/TravelStorySheet.swift": "旅をストーリーにの写真。自分の写真と自分の一冊だけ",
         "Features/Trips/TripBookView.swift": "旅の一冊の絵。自分の一冊だけ（`TripBook.canShare(_:isMine:)`）",
+        "Features/Gallery/YearRecapView.swift": "今年の旅の絵。自分の写真だけ（`PhotoOwnership.isMine`・2026-12-13）",
         "Features/Profile/AvatarCropView.swift": "自分の写真をアイコンに（候補は `ProfileImageFromPhoto.myPhotos`）",
         "Features/Profile/ProfileEditView.swift": "自分の写真をカバーに（候補は `ProfileImageFromPhoto.myPhotos`）",
         "Features/Profile/EditPhotoView.swift": "自分の写真の編集（写真の詳細で `isMine` のときだけ開く）",
@@ -252,6 +254,7 @@ final class OthersPhotoExportGuardTests: XCTestCase {
     static let ownOnlySinks: [String: [String: Gate]] = [
         "StoryComposerSeed(": [
             "Features/Gallery/PhotoLiftOverlay.swift": .calls("PhotoOwnership.isMine("),
+            "Features/Gallery/YearRecapView.swift": .calls("PhotoOwnership.isMine("),
             "Features/Stories/StoriesRow.swift": .upstream("端末の自分の写真（1年前）"),
         ],
         "StoryShareSeed(": [
@@ -280,6 +283,7 @@ final class OthersPhotoExportGuardTests: XCTestCase {
             "Features/PhotoDetail/PhotoDetailView.swift": .calls("PhotoDetailRules.showsSocialCard("),
             "Features/Trips/TripBookView.swift": .calls("TripBook.canShare("),
             "Features/Common/TravelStorySheet.swift": .upstream("`TravelStorySheet(` の入口で見張る"),
+            "Features/Gallery/YearRecapView.swift": .calls("PhotoOwnership.isMine("),
         ],
         "EditPhotoView(": [
             "Features/PhotoDetail/PhotoDetailView.swift": .calls("PhotoOwnership.isMine("),
