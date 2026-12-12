@@ -7686,13 +7686,11 @@ final class ScreenshotTests: JPUITestCase {
             }
         }
 
-        let pocketRow = app.buttons["trunk.pocket"].firstMatch
-        scrollTo(pocketRow, in: app)
+        let modelsTile = app.buttons["trunk.models"].firstMatch
+        scrollTo(modelsTile, in: app)
         Thread.sleep(forTimeInterval: 1)
-        shoot(app, "90a-旅のトランク（下・カードと札）")
-        guard pocketRow.isHittable else { return }
-        XCTAssertGreaterThanOrEqual(pocketRow.frame.height, 44, "手持ちの行が 44pt 未満")
-        pocketRow.tap()
+        shoot(app, "90a-旅のトランク（下・集める棚と飾る棚）")
+        guard openTrunkPocket(app) else { return }
         let cell = app.buttons["trunk.pocket.cell"].firstMatch
         guard cell.waitForExistence(timeout: 10) else { return }
         Thread.sleep(forTimeInterval: 2)
@@ -7717,7 +7715,11 @@ final class ScreenshotTests: JPUITestCase {
             shoot(app, "92d-手持ちのラベル（作り直した）")
         }
         XCTAssertFalse(app.buttons["trunk.pocket.custom"].firstMatch.exists, "作れる回数が無いのに「好きなデザインで作る」が出ている")
-        goBack(app)
+        // 受け取りのスイッチは手持ちのラベルの画面のいちばん下（2026-12-12 案1 でトランクの画面から移した）
+        let receive = app.switches["trunk.receive"].firstMatch
+        scrollTo(receive, in: app)
+        XCTAssertTrue(receive.exists, "手持ちのラベルに受け取りのスイッチが無い")
+        closeTrunkPocket(app)
         Thread.sleep(forTimeInterval: 1)
 
         let modelsRow = app.buttons["trunk.models"].firstMatch
@@ -7766,27 +7768,24 @@ final class ScreenshotTests: JPUITestCase {
         XCTAssertTrue(empty.waitForExistence(timeout: 10), "ラベルの無い人に空の状態が出ない")
         Thread.sleep(forTimeInterval: 2)
         shoot(app, "90b-旅のトランク（まだラベルが無い）")
-        let pocketRow = app.buttons["trunk.pocket"].firstMatch
-        scrollTo(pocketRow, in: app)
-        guard pocketRow.isHittable else { return }
-        pocketRow.tap()
+        guard openTrunkPocket(app) else { return }
         if app.descendants(matching: .any)["trunk.pocket.empty"].firstMatch.waitForExistence(timeout: 10) {
             Thread.sleep(forTimeInterval: 1)
             shoot(app, "92b-手持ちのラベル（空・Pro の案内）")
         }
     }
 
-    /// **旅のトランクの最初の画面の状態**（札 #711・案「トランクを見やすく」版3）: 大きいボタンが状態で替わる
-    /// （ラベルあり →「ラベルを貼る」、ラベル0で硬貨あり →「カプセルを回す」、どちらも0・初めて →「写真を投稿」）、
-    /// 読み込み中、圏外（前に読んだトランクを薄く出してお知らせ）。出なければ撮らずに抜ける。
-    /// **出たのに大きいボタン・「回して見る」が 44pt 未満なら落とす**
+    /// **旅のトランクの最初の画面の状態**（2026-12-12 案1「集める棚と飾る棚」）: カードの置き場は変えず、
+    /// やることがあるカードにだけ真鍮の数（ラベルあり →「ラベルを貼る」、ラベル0で硬貨あり →「カプセル」）。
+    /// 初めて →「写真を投稿」。読み込み中、圏外（前に読んだトランクを薄く出してお知らせ）。出なければ撮らずに抜ける。
+    /// **出たのにカード・「回して見る」が 44pt 未満なら落とす**
     func testCapturesTrunkHomeStates() {
         // 6 回起動する（1 回 約 50 秒。run 2342 で 5 分の枠をちょうど越えた）
         executionTimeAllowance = 600
         let cases: [(home: String?, primary: String?, name: String)] = [
             (nil, "trunk.stick.open", "90e-旅のトランク（ラベルあり）"),
             ("coins", "trunk.gacha.open", "90f-旅のトランク（ラベル0、硬貨あり）"),
-            ("none", "trunk.emptyPost", "90g-旅のトランク（どちらも0）"),
+            ("none", "trunk.stick.open", "90g-旅のトランク（どちらも0）"),
             ("first", "trunk.emptyPost", "90h-旅のトランク（初めて開いた）"),
             ("loading", nil, "90i-旅のトランク（読み込み中）"),
             ("offline", "trunk.stick.open", "90j-旅のトランク（圏外、前に見たトランク）"),
@@ -7801,7 +7800,7 @@ final class ScreenshotTests: JPUITestCase {
             if let id = c.primary {
                 let primary = app.buttons[id].firstMatch
                 guard primary.waitForExistence(timeout: 10) else { app.terminate(); continue }
-                XCTAssertGreaterThanOrEqual(primary.frame.height, 44, "\(c.name) の大きいボタンが 44pt 未満")
+                XCTAssertGreaterThanOrEqual(primary.frame.height, 44, "\(c.name) の \(id) が 44pt 未満")
                 let chip = app.buttons["trunk.spin.chip"].firstMatch
                 if chip.exists { XCTAssertGreaterThanOrEqual(chip.frame.height, 44, "「回して見る」が 44pt 未満") }
                 if c.home == "offline" {
@@ -7830,10 +7829,7 @@ final class ScreenshotTests: JPUITestCase {
     func testCapturesProPaywallFromTrunk() {
         let app = launchTrunk(["-JPPreviewTrunk", "empty"])
         guard openTrunk(app) else { return XCTFail("旅のトランクを開けない") }
-        let pocketRow = app.buttons["trunk.pocket"].firstMatch
-        scrollTo(pocketRow, in: app)
-        guard pocketRow.isHittable else { return XCTFail("手持ちの行を押せない") }
-        pocketRow.tap()
+        guard openTrunkPocket(app) else { return XCTFail("貼る画面から手持ちのラベルを開けない") }
         let proLink = app.buttons["trunk.pocket.pro"].firstMatch
         guard proLink.waitForExistence(timeout: 10) else { return XCTFail("Pro でない見本の手持ちに「Pro なら…」が無い") }
         scrollTo(proLink, in: app)
@@ -8115,6 +8111,24 @@ final class ScreenshotTests: JPUITestCase {
         return true
     }
 
+    /// 手持ちのラベルを開く（2026-12-12 案1: トランクの画面の「ラベルを貼る」→ 貼る画面の「一覧と設定」のシート）。開けたら true
+    private func openTrunkPocket(_ app: XCUIApplication) -> Bool {
+        guard openTrunkRow(app, "trunk.stick.open") else { return false }
+        let link = app.buttons["trunk.pocket"].firstMatch
+        guard link.waitForExistence(timeout: 10), link.isHittable else { return false }
+        XCTAssertGreaterThanOrEqual(link.frame.height, 44, "「一覧と設定」が 44pt 未満")
+        link.tap()
+        return true
+    }
+
+    /// 手持ちのラベル（シート）と貼る画面を閉じて、トランクの画面へ戻る
+    private func closeTrunkPocket(_ app: XCUIApplication) {
+        let close = app.buttons["trunk.pocket.close"].firstMatch
+        if close.waitForExistence(timeout: 5), close.isHittable { close.tap() }
+        let done = app.buttons["trunk.stick.done"].firstMatch
+        if done.waitForExistence(timeout: 5), done.isHittable { done.tap() }
+    }
+
     /// **自分の手で貼る**: 手持ちのラベルを押さえてトランクへ運ぶ → 貼った → 右に回す。出なければ撮らずに抜ける
     func testCapturesTrunkStick() {
         let app = launchTrunk(["-JPPreviewTrunk", "YES"])
@@ -8326,13 +8340,8 @@ final class ScreenshotTests: JPUITestCase {
     func testCapturesTrunkGachaComplete() {
         let app = launchTrunk(["-JPPreviewTrunk", "YES", "-JPPreviewTrunkHome", "complete"])
         guard openTrunk(app) else { return XCTFail("旅のトランクを開けない") }
-        // トランクの最初の画面の大きいボタンは「部品箱を見る」（止めた機械へ向けない）
-        let primary = app.buttons["trunk.partsBox"].firstMatch
-        if primary.waitForExistence(timeout: 10) {
-            XCTAssertTrue(primary.label.contains("部品箱を見る"), "全部そろったのに大きいボタンが部品箱でない: \(primary.label)")
-        } else {
-            XCTFail("全部そろったのに部品箱への大きいボタンが無い")
-        }
+        // 部品箱のカードはいつもの置き場にある（2026-12-12 案1: 置き場は状態で変えない）
+        XCTAssertTrue(app.buttons["trunk.partsBox"].firstMatch.waitForExistence(timeout: 10), "全部そろったのに部品箱のカードが無い")
         shoot(app, "98g0-トランク（部品が全部そろった）")
         guard openTrunkRow(app, "trunk.gacha.open") else { return XCTFail("カプセルの機械の入口が無い") }
         let title = app.staticTexts["trunk.gacha.complete"].firstMatch
@@ -10817,10 +10826,7 @@ final class ScreenshotTests: JPUITestCase {
         guard openTrunk(app) else { return }
         Thread.sleep(forTimeInterval: 2)
         shoot(app, "90x-大きい文字（旅のトランク）")
-        let pocketRow = app.buttons["trunk.pocket"].firstMatch
-        scrollTo(pocketRow, in: app)
-        guard pocketRow.isHittable else { return }
-        pocketRow.tap()
+        guard openTrunkPocket(app) else { return }
         let cell = app.buttons["trunk.pocket.cell"].firstMatch
         guard cell.waitForExistence(timeout: 10) else { return }
         cell.tap()

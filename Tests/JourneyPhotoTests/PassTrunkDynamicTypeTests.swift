@@ -97,7 +97,9 @@ final class PassTrunkDynamicTypeTests: XCTestCase {
               "HStack(spacing: 8) { chipItems }"]),
             ("Trunk/TrunkSpinViewer.swift", "private var viewButtons: some View {",
              ["count: typeSize.isAccessibilitySize ? 2 : 4"]),
-            ("Trunk/TrunkView.swift", "private func statCell(", ["lineLimit(typeSize.isAccessibilitySize ? 3 : 1)"]),
+            ("Trunk/TrunkView.swift", "private func tileFace(", ["lineLimit(typeSize.isAccessibilitySize ? 3 : 1)"]),
+            ("Trunk/TrunkView.swift", "private func summary(",
+             ["ViewThatFits(in: .horizontal)", "VStack(spacing: 4) { stuck; countries; since }"]),
             ("Trunk/TrunkParts.swift", "struct TrunkButtonFace: View {", ["lineLimit(typeSize.isAccessibilitySize ? 3 : 1)"]),
             ("Pass/PassViewerView.swift", "private func actions(_ content: PassCardContent) -> some View {",
              // 2026-11-14: 等分した幅に入るかで横と縦を決める（`ViewThatFits` は合計で選び、等分した横で切れた）

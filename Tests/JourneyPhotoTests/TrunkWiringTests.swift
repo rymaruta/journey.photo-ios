@@ -159,8 +159,12 @@ final class TrunkWiringTests: XCTestCase {
 
     /// 真鍮は黒い地の上だけ（写真の上に置く画面は無い）・押せるものは 44pt
     func testTapTargets() throws {
-        let parts = try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkParts.swift")
-        XCTAssertTrue(parts.contains(".frame(minHeight: 52)"), "札の行が 52 でない")
+        // 受け取りのスイッチの札は 52（2026-12-12 案1 で手持ちのラベルの画面へ移した）。「10枚のラベル ›」は 44
+        let pocket = try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkPocketView.swift")
+        XCTAssertTrue(pocket.contains(".frame(minHeight: 52)"), "受け取りの札が 52 でない")
+        let main = try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkView.swift")
+        XCTAssertTrue(main.contains(".frame(minHeight: WebTheme.minTapTarget)"), "「10枚のラベル ›」の当たりが 44 でない")
+        XCTAssertTrue(main.contains("minHeight: Self.tileHeight"), "棚のカードの高さを決まりの値で組んでいない")
         // 好きなデザインで作る・届いた画面の閉じるは `SheetCloseButton(onContent: true)`（当たり 44pt・2026-11-13 #187）
         for path in ["Features/Trunk/TrunkCustomView.swift", "Features/Trunk/LabelArrivedView.swift"] {
             XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/" + path).contains("SheetCloseButton(onContent: true)"), "\(path) の閉じるがシートの「閉じる」でない")
@@ -299,11 +303,10 @@ final class TrunkWiringTests: XCTestCase {
     /// 部品はトランクの絵と回す画面に映る。画面写真の試験が各画面を1枚ずつ撮る
     func testNextVersionEntriesAndScreenshots() throws {
         let main = try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkView.swift")
-        // 2026-11-23（札 #711）: 入口は大きいボタンと4つのカード。目印は今までの行の名前のまま（`TrunkHome.identifier`）
+        // 2026-12-12（案1）: 入口は2つの棚の6つのカード。目印は今までの行の名前のまま（`TrunkHome.identifier`）
         XCTAssertEqual(TrunkHome.identifier(TrunkHomeTile.stick), "trunk.stick.open")
         XCTAssertEqual(TrunkHome.identifier(TrunkHomeTile.parts), "trunk.partsBox")
         XCTAssertEqual(TrunkHome.identifier(TrunkHomeTile.gacha), "trunk.gacha.open")
-        XCTAssertTrue(main.contains(".accessibilityIdentifier(TrunkHome.identifier(action))"), "大きいボタンに目印が無い")
         XCTAssertTrue(main.contains(".accessibilityIdentifier(TrunkHome.identifier(tile))"), "カードに目印が無い")
         let coins = TrunkSample.state(isPro: false, coins: 3)
         XCTAssertEqual(TrunkHome.tileValue(.gacha, state: coins), "硬貨3枚", "入口に硬貨の数が無い")

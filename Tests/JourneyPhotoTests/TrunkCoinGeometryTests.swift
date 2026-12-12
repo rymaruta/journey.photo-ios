@@ -111,7 +111,6 @@ final class TrunkCoinGeometryTests: XCTestCase {
         let gacha = try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkGachaView.swift")
         XCTAssertFalse(gacha.contains("struct TrunkCoinMark"), "古い硬貨が残っている")
         XCTAssertTrue(gacha.contains("TrunkCoinStackView(coins: coins, size: 26)"), "機械の数の行が重ねた硬貨でない")
-        XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkView.swift").contains("TrunkCoinMark(size: 20)"))
         XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkPartsBoxView.swift").contains("TrunkCoinMark(size: 14)"))
         XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/Features/Profile/CoverOfferView.swift").contains("TrunkCoinMark(size: 16)"))
         let arrived = try AppSources.code("Sources/JourneyPhoto/Features/Trunk/LabelArrivedView.swift")

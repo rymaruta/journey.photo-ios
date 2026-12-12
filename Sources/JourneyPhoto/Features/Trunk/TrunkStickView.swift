@@ -43,6 +43,8 @@ struct TrunkStickView: View {
     /// 手持ちの札を押さえてから、縦に動かしたか（横なら並びを送る）
     @State private var trayIntent: [String: Bool] = [:]
     @State private var selectedId: String?
+    /// 手持ちのラベルの一覧と設定（2026-12-12 案1: トランクの画面の「手持ちのラベル」の行をここへ寄せた）
+    @State private var showPocket = false
     /// 保存を待っている置き場（ラベルごと・回した・動かした）。画面の上にはこれを出す（`TrunkPlaceCommitter`）
     @StateObject private var places = TrunkPlaceCommitter()
     /// 貼るのを待っている1枚（応答の前から、離した所に出す）
@@ -94,10 +96,10 @@ struct TrunkStickView: View {
                         .padding(.top, sidesShown ? 14 : 28)
                     controls
                         .padding(.top, 10)
+                    // 見出しの行は「一覧と設定」の当たり（46）の高さ。上下の間はその分だけ詰めた（2026-12-12 案1）
                     trayHeader
-                        .padding(.top, 14)
+                        .padding(.top, 2)
                     tray(layout)
-                        .padding(.top, 10)
                     if let error = model.actionError {
                         Text(error)
                             .font(JPFont.footnote)
@@ -119,6 +121,18 @@ struct TrunkStickView: View {
             if TrunkPerfMeter.shared.enabled { TrunkPerfProbe() }
         }
         .sensoryFeedback(.impact(weight: .medium), trigger: stickTicks)
+        // 一覧はシートで重ねる（押して進むと貼る画面の `.onDisappear` が走り、置きかけを送ってしまう）
+        .sheet(isPresented: $showPocket) {
+            NavigationStack {
+                TrunkPocketView(model: model)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button(Labels.Common.close) { showPocket = false }
+                                .accessibilityIdentifier("trunk.pocket.close")
+                        }
+                    }
+            }
+        }
         .task {
             places.bind(model)
             places.onSaved = { id, from in steps.append(.moved(id, from: from)) }
@@ -568,14 +582,31 @@ struct TrunkStickView: View {
     // MARK: 手持ち
 
     private var trayHeader: some View {
-        HStack(alignment: .firstTextBaseline) {
+        HStack(alignment: .center, spacing: 8) {
             Text(eyebrow: L("手持ちのラベル", "Your pocket"))
                 .jpEyebrow()
                 .foregroundStyle(WebTheme.accent)
-            Spacer()
             Text(L("\(pocket.count)枚", "\(pocket.count)"))
                 .font(JPFont.mono(12))
                 .foregroundStyle(TrunkStyle.faint)
+            Spacer()
+            // 一覧と設定（削除・好きなデザイン・受け取りのスイッチ）。当たりは 44 ちょうどにしない（端数で 44 を割る）
+            Button { showPocket = true } label: {
+                HStack(spacing: 3) {
+                    Text(L("一覧と設定", "List and settings"))
+                        .font(JPFont.caption.weight(.semibold))
+                    Image(systemName: "chevron.right")
+                        .font(.caption2.weight(.semibold))
+                        .accessibilityHidden(true)
+                }
+                .foregroundStyle(WebTheme.accent)
+                .padding(.leading, 12)
+                .frame(minHeight: WebTheme.minTapTarget + 2)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(carry != nil)
+            .accessibilityIdentifier("trunk.pocket")
         }
         .padding(.horizontal, 20)
     }

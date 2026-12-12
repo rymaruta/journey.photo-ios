@@ -325,18 +325,13 @@ final class TrunkPartsTests: XCTestCase {
         // 全部そろった機械では、硬貨の数の行のもらい方を出さない（札 #763）
         XCTAssertEqual(TrunkGachaText.coinRowNote(complete: false), "公開の投稿1件で1枚")
         XCTAssertNil(TrunkGachaText.coinRowNote(complete: true), "止めた機械にもらい方が残る")
-        // 全部そろったら、トランクの最初の画面の大きいボタンは「部品箱を見る」（止めた機械へ向けない）
+        // 全部そろったら、トランクの最初の画面のカプセルに硬貨の数を付けない（止めた機械へ向けない・2026-12-12 案1）
         let complete = TrunkSample.state(isPro: false, coins: 3).copy(pocket: [], parts: Array(all))
-        XCTAssertEqual(TrunkHome.primary(complete), .parts)
-        XCTAssertEqual(TrunkHome.title(.parts), "部品箱を見る")
-        XCTAssertEqual(TrunkHome.subtitle(.parts, pocket: 0, coins: 3), "部品が全部そろいました")
-        XCTAssertEqual(TrunkHome.identifier(TrunkHomeAction.parts), "trunk.partsBox")
-        XCTAssertFalse(TrunkHome.tiles(for: .parts, showsTags: true).contains(.parts), "部品箱を2つ並べる")
-        XCTAssertEqual(TrunkHome.tiles(for: .parts, showsTags: true).last, .gacha, "止めた機械が前に出る")
+        XCTAssertNil(TrunkHome.badge(.gacha, state: complete), "止めた機械に硬貨の数が付く")
+        XCTAssertEqual(TrunkHome.identifier(.parts), "trunk.partsBox")
         XCTAssertEqual(TrunkHome.screen(loading: false, offline: false, showingSaved: false, state: complete), .complete)
-        // 貼っていないラベルがあればそちらが先。1つ足りなければ今までどおり「カプセルを回す」
-        XCTAssertEqual(TrunkHome.primary(complete.copy(pocket: TrunkSample.state(isPro: false).pocket)), .stick)
-        XCTAssertEqual(TrunkHome.primary(complete.copy(parts: Array(all.subtracting(["key.12"])))), .gacha)
+        // 1つ足りなければ今までどおり、カプセルに硬貨の数
+        XCTAssertEqual(TrunkHome.badge(.gacha, state: complete.copy(parts: Array(all.subtracting(["key.12"])))), 3)
         XCTAssertEqual(TrunkGachaText.title(TrunkPartCatalog.part("lock.2")!), "真鍮の錠前「菊」", "モックの見出しの形")
         XCTAssertEqual(TrunkGachaText.title(TrunkPartCatalog.part("lock.12")!), "錠前「金の星」", "金属の名前を重ねた")
         let kiku = TrunkPartCatalog.part("lock.2")!
@@ -481,9 +476,9 @@ final class TrunkPartsTests: XCTestCase {
         XCTAssertEqual(TrunkWelcomeText.later, "あとで")
         XCTAssertEqual(copy.id, "trunk.fragmentsConverted")
         XCTAssertEqual(copy.eyebrow, ProfileRewardText.eyebrow)
-        // 見本の「全部そろった」（画面写真 98g0・98g）は、大きいボタンが「部品箱を見る」になる形（Mac run 1905 で手持ちが残っていた）
+        // 見本の「全部そろった」（画面写真 98g0・98g）は、手持ちが残らず「全部そろった」の形（Mac run 1905 で手持ちが残っていた）
         let complete = TrunkViewModel.previewState(home: "complete", isPro: false, empty: false, coins: nil)
-        XCTAssertEqual(TrunkHome.primary(complete), .parts)
+        XCTAssertEqual(TrunkHome.screen(loading: false, offline: false, showingSaved: false, state: complete), .complete)
         // 見本の「替えた知らせ」は、実際の知らせと同じ形の値を持つ（画面写真 98h）
         let preview = TrunkViewModel.previewState(home: "converted", isPro: false, empty: false, coins: nil)
         XCTAssertEqual(preview.fragmentsConverted, TrunkFragmentsConverted(at: "2026-11-29T03:00:00.000Z", fragments: 7, coins: 2))

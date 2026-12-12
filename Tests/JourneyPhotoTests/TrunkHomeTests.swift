@@ -4,81 +4,63 @@ import XCTest
 import FoundationNetworking
 #endif
 
-/// 旅のトランクの最初の画面（札 #711・案「トランクを見やすく」版3・2026-11-23 owner 承認）。
-/// 状態で替わる大きいボタン1つ・4つのカード・6つの状態・「回して見る」・圏外で前に読んだトランクを出す
+/// 旅のトランクの最初の画面（2026-12-12 案1「集める棚と飾る棚」・owner が選んだ。デザインの板の頁19）。
+/// 2つの棚の6つのカード（置き場は状態で変えない）・真鍮の数・6つの状態・「回して見る」・圏外で前に読んだトランクを出す
 final class TrunkHomeTests: XCTestCase {
 
-    // MARK: 大きいボタンの選び方
+    // MARK: 2つの棚
 
-    func testPrimaryFollowsWhatYouHave() {
-        XCTAssertEqual(TrunkHome.primary(pocket: 2, coins: 3, isEmpty: false), .stick, "貼っていないラベルがあれば貼る")
-        XCTAssertEqual(TrunkHome.primary(pocket: 1, coins: 0, isEmpty: false), .stick)
-        XCTAssertEqual(TrunkHome.primary(pocket: 0, coins: 3, isEmpty: false), .gacha, "ラベルが無くて硬貨があれば回す")
-        XCTAssertEqual(TrunkHome.primary(pocket: 0, coins: 0, isEmpty: false), .post, "どちらも無ければ投稿")
-        // まだ何も届いていない人は、硬貨があっても投稿（初めの一歩）
-        XCTAssertEqual(TrunkHome.primary(pocket: 0, coins: 1, isEmpty: true), .post)
+    /// 置き場は状態で変えない。6つは重ならず、目印も重ならない
+    func testShelvesAreFixed() {
+        XCTAssertEqual(TrunkHome.tiles(.collect, showsTags: true), [.gacha, .parts, .tags])
+        XCTAssertEqual(TrunkHome.tiles(.decorate, showsTags: true), [.stick, .open, .models])
+        XCTAssertEqual(TrunkHome.tiles(.collect, showsTags: false), [.gacha, .parts], "対応していないサーバーでタグを出す")
+        XCTAssertEqual(TrunkHome.tiles(.decorate, showsTags: false), [.stick, .open, .models])
+        let all = TrunkHomeShelf.allCases.flatMap { TrunkHome.tiles($0, showsTags: true) }
+        XCTAssertEqual(Set(all), Set(TrunkHomeTile.allCases), "棚に無いカードがある")
+        XCTAssertEqual(all.count, TrunkHomeTile.allCases.count, "同じカードが2つ並ぶ")
+        let ids = all.map(TrunkHome.identifier) + [TrunkHome.postIdentifier, "trunk.allLabels", "trunk.spin.chip"]
+        XCTAssertEqual(Set(ids).count, ids.count, "目印が重なる")
+        XCTAssertEqual(TrunkHome.shelfTitle(.collect), "集める")
+        XCTAssertEqual(TrunkHome.shelfTitle(.decorate), "飾る")
     }
 
-    func testPrimaryWording() {
-        XCTAssertEqual(TrunkHome.title(.stick), "ラベルを貼る")
-        XCTAssertEqual(TrunkHome.title(.gacha), "カプセルを回す")
-        XCTAssertEqual(TrunkHome.title(.post), "写真を投稿")
-        XCTAssertEqual(TrunkHome.subtitle(.stick, pocket: 2, coins: 3), "貼っていないラベルが2枚")
-        XCTAssertEqual(TrunkHome.subtitle(.gacha, pocket: 0, coins: 3), "硬貨が3枚あります")
-        XCTAssertEqual(TrunkHome.subtitle(.post, pocket: 0, coins: 0), "投稿するとラベルと硬貨が届きます")
-    }
-
-    /// 大きいボタンと同じことはカードに出さない。カードは4つ（タグに対応していないサーバーでは3つ）
-    func testTilesNeverRepeatThePrimary() {
-        let same: [TrunkHomeAction: TrunkHomeTile] = [.stick: .stick, .gacha: .gacha]
-        for action in [TrunkHomeAction.stick, .gacha, .post] {
-            let tiles = TrunkHome.tiles(for: action, showsTags: true)
-            XCTAssertEqual(tiles.count, 4, "\(action)")
-            XCTAssertEqual(Set(tiles).count, 4)
-            if let dup = same[action] { XCTAssertFalse(tiles.contains(dup), "\(action) の入口が2つ並ぶ") }
-            // 目印は大きいボタンとカードで重ならない（UI テストが1つに決められる）
-            let ids = tiles.map(TrunkHome.identifier) + [TrunkHome.identifier(action)]
-            XCTAssertEqual(Set(ids).count, ids.count, "\(action) の目印が重なる")
-            XCTAssertEqual(TrunkHome.tiles(for: action, showsTags: false), tiles.filter { $0 != .tags })
+    /// 真鍮の数は、やることがある所だけ（貼っていないラベル →「ラベルを貼る」、硬貨 →「カプセル」）
+    func testBadgesOnlyWhereThereIsSomethingToDo() {
+        let state = TrunkSample.state(isPro: false, coins: 3)
+        XCTAssertEqual(TrunkHome.badge(.stick, state: state), state.pocket.count)
+        XCTAssertEqual(TrunkHome.badge(.gacha, state: state), 3)
+        for tile in [TrunkHomeTile.parts, .tags, .open, .models] {
+            XCTAssertNil(TrunkHome.badge(tile, state: state), "\(tile) に数が付く")
         }
-        XCTAssertEqual(TrunkHome.tiles(for: .stick, showsTags: true), [.gacha, .parts, .tags, .open])
-        XCTAssertEqual(TrunkHome.tiles(for: .gacha, showsTags: true), [.parts, .tags, .open, .stick])
-    }
-
-    /// 2つずつの段。3枚（手荷物タグに対応していないサーバー）なら3枚目は1段を横いっぱいに使う（左に1枚だけ残さない）
-    func testThreeTilesWidenTheLastOne() throws {
-        for action in [TrunkHomeAction.stick, .gacha, .post] {
-            let four = TrunkHome.tiles(for: action, showsTags: true)
-            XCTAssertEqual(TrunkHome.tileRows(four).map(\.count), [2, 2], "\(action)")
-            let three = TrunkHome.tiles(for: action, showsTags: false)
-            XCTAssertEqual(three.count, 3)
-            let rows = TrunkHome.tileRows(three)
-            XCTAssertEqual(rows.map(\.count), [2, 1], "\(action) の3枚目が1段を使っていない")
-            XCTAssertEqual(rows.flatMap { $0 }, three, "並びが変わった")
-        }
-        // 画面は段ごとに横に並べる（2列の格子だと最後の1枚が左に残る）
-        let main = try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkView.swift")
-        XCTAssertTrue(main.contains("let rows = TrunkHome.tileRows(TrunkHome.tiles(for: TrunkHome.primary(state), showsTags: state.supportsTagPicks))"))
-        XCTAssertTrue(main.contains("ForEach(rows, id: \\.self) { row in"))
-        XCTAssertTrue(main.contains(".frame(maxWidth: .infinity, minHeight: 84, alignment: .leading)"), "カードが横いっぱいに広がらない")
+        let none = state.copy(pocket: [], coins: 0)
+        XCTAssertNil(TrunkHome.badge(.stick, state: none), "手持ちが0なのに数が付く")
+        XCTAssertNil(TrunkHome.badge(.gacha, state: none), "硬貨が0なのに数が付く")
     }
 
     func testTileWording() {
         let state = TrunkSample.state(isPro: false, coins: 3)
-        XCTAssertEqual(TrunkHome.tileValue(.gacha, state: state), "硬貨3枚")
-        XCTAssertEqual(TrunkHome.tileValue(.stick, state: state), "手持ち\(state.pocket.count)枚")
-        XCTAssertEqual(TrunkHome.tileValue(.open, state: state), "メダルと乗車券")
-        let c = TrunkPartsBoxText.collected(state.ownedParts)
-        XCTAssertEqual(TrunkHome.tileValue(.parts, state: state), "\(c.owned) / \(c.total) 集めた")
+        XCTAssertEqual(TrunkHome.tileTitle(.gacha), "カプセル")
+        XCTAssertEqual(TrunkHome.tileTitle(.parts), "部品箱")
         XCTAssertEqual(TrunkHome.tileTitle(.tags), TrunkTagText.title)
+        XCTAssertEqual(TrunkHome.tileTitle(.stick), "ラベルを貼る")
+        XCTAssertEqual(TrunkHome.tileTitle(.open), "ふたを開ける")
+        XCTAssertEqual(TrunkHome.tileTitle(.models), "トランクの型")
+        XCTAssertEqual(TrunkHome.tileValue(.gacha, state: state), "硬貨3枚")
+        XCTAssertEqual(TrunkHome.tileValue(.stick, state: state),
+                       "手持ち \(TrunkText.pocketCounter(count: state.pocket.count, limit: state.limit))")
+        XCTAssertEqual(TrunkHome.tileValue(.open, state: state), "メダルと乗車券")
+        XCTAssertEqual(TrunkHome.tileValue(.models, state: state), TrunkText.info(state.effectiveModel).name)
+        let c = TrunkPartsBoxText.collected(state.ownedParts)
+        XCTAssertEqual(TrunkHome.tileValue(.parts, state: state), "\(c.owned) / \(c.total)")
         XCTAssertEqual(TrunkHome.spinTitle, "回して見る")
-        XCTAssertEqual(TrunkHome.stuckCaption, "貼ったラベル")
+        XCTAssertEqual(TrunkHome.postTitle, "写真を投稿")
+        XCTAssertEqual(TrunkHome.stuckCaption, "枚のラベル")
         // 「・」「·」で区切らない・「撮りどき」「捨てる」を出さない（CLAUDE.md の好み）
         var words = [TrunkHome.firstNote, TrunkHome.offlineSavedNote, TrunkHome.offlineRetry, TrunkHome.stillOffline,
-                     TrunkHome.spinTitle, TrunkHome.spinLabel]
-        for action in [TrunkHomeAction.stick, .gacha, .post] {
-            words += [TrunkHome.title(action), TrunkHome.subtitle(action, pocket: 2, coins: 3)]
-        }
+                     TrunkHome.spinTitle, TrunkHome.spinLabel, TrunkHome.postTitle,
+                     TrunkHome.stuckCaption, TrunkHome.countriesCaption, TrunkHome.sinceCaption]
+        words += TrunkHomeShelf.allCases.map(TrunkHome.shelfTitle)
         for tile in TrunkHomeTile.allCases { words += [TrunkHome.tileTitle(tile), TrunkHome.tileValue(tile, state: state)] }
         for word in words {
             XCTAssertFalse(word.contains("・") || word.contains("·"), "「\(word)」を中黒で区切っている")
@@ -173,14 +155,17 @@ final class TrunkHomeTests: XCTestCase {
         if case .failed = model.phase {} else { XCTFail("失敗の画面にならない: \(model.phase)") }
     }
 
-    /// 圏外で前に読んだトランクを出している間は、下の「手持ちのラベル」「トランクの型」も押せない（カードと同じ薄さ）
-    func testMenuRowsAreDisabledWhileShowingSaved() throws {
+    /// 圏外で前に読んだトランクを出している間は、棚のカードも押せない（薄くし、読み上げでも淡色表示）
+    func testShelvesAreDisabledWhileShowingSaved() throws {
         let main = try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkView.swift")
-        XCTAssertTrue(main.contains("menu(state, disabled: saved)"), "圏外の間も下の行が押せる")
-        for id in ["trunk.pocket", "trunk.models"] {
-            let row = "            .buttonStyle(JPRowButtonStyle())\n            .disabled(disabled)\n            .opacity(disabled ? 0.4 : 1)\n            .accessibilityIdentifier(\"\(id)\")"
-            XCTAssertTrue(main.contains(row), "\(id) が圏外の間も押せる・薄くならない")
-        }
+        XCTAssertTrue(main.contains("self.shelf(shelf, state: state, disabled: saved)"), "圏外の間もカードが押せる")
+        XCTAssertTrue(main.contains("firstStep(disabled: saved)"), "圏外の間も「写真を投稿」が押せる")
+        XCTAssertTrue(main.contains("""
+                        .disabled(disabled)
+                        .opacity(disabled ? 0.4 : 1)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier(TrunkHome.identifier(tile))
+"""), "カードが圏外の間も押せる・薄くならない")
     }
 
     /// 電波が戻ったら読み直す（前に読んだトランク・「電波がありません」を出しているときだけ）
@@ -228,14 +213,23 @@ final class TrunkHomeTests: XCTestCase {
         // 写真の無い画面の主ボタン: 真鍮の塗りに墨（板・CLAUDE.md の owner の好み）
         XCTAssertTrue(main.contains(".foregroundStyle(WebTheme.accentText)"))
         XCTAssertTrue(main.contains(".background(WebTheme.accentFill, in: Capsule())"))
-        XCTAssertTrue(main.contains("minHeight: JPHeight.primaryButton"), "主ボタンが 50 でない")
+        XCTAssertTrue(main.contains("minHeight: JPHeight.primaryButton"), "「写真を投稿」が 50 でない")
         // 圏外は前に読んだトランク（メモリの写し）を渡す
         XCTAssertTrue(main.contains("TrunkEntryStore.shared.state(for: $0)"))
         XCTAssertTrue(main.contains("await model.load(offline: connectivity.isOffline, saved: savedState)"))
         // 揺れは「動きを減らす」で止める
         XCTAssertTrue(main.contains("if !reduceMotion {"))
-        // 受け取りの設定は #706 のあとに移す（今は残す）
-        XCTAssertTrue(main.contains("\"trunk.receive\""))
+        // 「10枚のラベル ›」から貼ったラベルの一覧、2つの棚
+        XCTAssertTrue(main.contains(".accessibilityIdentifier(\"trunk.allLabels\")"))
+        XCTAssertTrue(main.contains("ForEach(TrunkHomeShelf.allCases, id: \\.self)"))
+        XCTAssertTrue(main.contains(".accessibilityIdentifier(TrunkHome.postIdentifier)"))
+        // 受け取りの設定は手持ちのラベルの画面へ移した（2026-12-12 案1）。手持ちのラベルは貼る画面の「一覧と設定」から
+        XCTAssertFalse(main.contains("\"trunk.receive\""), "受け取りのスイッチがトランクの画面に残っている")
+        let pocket = try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkPocketView.swift")
+        XCTAssertTrue(pocket.contains(".accessibilityIdentifier(\"trunk.receive\")"), "受け取りのスイッチが無い")
+        let stick = try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkStickView.swift")
+        XCTAssertTrue(stick.contains(".accessibilityIdentifier(\"trunk.pocket\")"), "貼る画面から手持ちのラベルへ行けない")
+        XCTAssertTrue(stick.contains("TrunkPocketView(model: model)"))
     }
 
     /// 見本の鍵は Debug だけ
