@@ -7,8 +7,8 @@ import Foundation
 /// - 受信箱の会話の行・プッシュから開く先は、DM の会話 ID と混ざらない `trip_<planId>` で運ぶ（`conversationId`）
 enum TripShareText {
 
-    /// 日程と会話の切り替え（板「表示の切替」と同じ形）
-    enum Tab: Hashable { case days, chat }
+    /// 日程と会話とお金のメモの切り替え（板「表示の切替」と同じ形）。お金のメモは 2026-12-13（案4・札 #896）
+    enum Tab: Hashable { case days, chat, money }
 
     /// 項目の同じさ（サーバーの `itemKey` と同じ・足した人の鍵）
     static func itemKey(_ item: TripItem) -> String {

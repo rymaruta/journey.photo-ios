@@ -225,6 +225,21 @@ struct SocialService {
         )
     }
 
+    struct CommentLikeResult: Decodable, Equatable {
+        let liked: Bool
+        let likeCount: Int
+    }
+
+    /// コメントにいいねを付ける（`liked: true`）か外す。何度押しても同じ結果（2026-12-13・札 #895）。
+    /// 知らせは送らない（サーバーが決める）
+    func setCommentLike(photoId: String, commentId: String, liked: Bool) async throws -> CommentLikeResult {
+        try await api.authorized(
+            liked ? .post : .delete,
+            "/user/comments/\(encoded(photoId))/\(encoded(commentId))/like",
+            as: CommentLikeResult.self
+        )
+    }
+
     // MARK: - フォロー
 
     struct FollowStats: Decodable {
@@ -290,6 +305,11 @@ struct PhotoComment: Decodable, Identifiable, Equatable {
     /// **返信の相手**（2026-11-11・札 #541 の ②）。返信のときだけ在る。`name` は返信した時点の相手の名前の写しで、
     /// 相手が退会していればサーバーが伏せて `deleted` を立てる（`comments.ts`）。形が崩れていても1件ごと落とさない
     var replyTo: ReplyTo? = nil
+    /// コメントへのいいね（2026-12-13・札 #895・`commentLikes.ts`）。古いサーバーは送らない（0 と false）。
+    /// 誰が押したかは受け取らない。数と、自分が押したかと、写真を投稿した人が押したかだけ
+    var likeCount = 0
+    var likedByMe = false
+    var likedByOwner = false
 
     struct ReplyTo: Decodable, Equatable {
         let id: String
@@ -300,7 +320,7 @@ struct PhotoComment: Decodable, Identifiable, Equatable {
 
     var isFromDeletedUser: Bool { deleted == true }
 
-    private enum CodingKeys: String, CodingKey { case id, uid, name, text, t, deleted, replyTo }
+    private enum CodingKeys: String, CodingKey { case id, uid, name, text, t, deleted, replyTo, likeCount, likedByMe, likedByOwner }
 
     init(id: String, uid: String, name: String, text: String, t: String?, deleted: Bool?, replyTo: ReplyTo? = nil) {
         self.id = id
@@ -322,6 +342,10 @@ struct PhotoComment: Decodable, Identifiable, Equatable {
         deleted = try c.decodeIfPresent(Bool.self, forKey: .deleted)
         // 返信の相手は飾り。壊れていても一覧ごと落とさない（ふつうのコメントとして出す）
         replyTo = (try? c.decodeIfPresent(ReplyTo.self, forKey: .replyTo)) ?? nil
+        // いいねも飾り。壊れていても一覧ごと落とさない
+        likeCount = max(0, ((try? c.decodeIfPresent(Int.self, forKey: .likeCount)) ?? nil) ?? 0)
+        likedByMe = ((try? c.decodeIfPresent(Bool.self, forKey: .likedByMe)) ?? nil) ?? false
+        likedByOwner = ((try? c.decodeIfPresent(Bool.self, forKey: .likedByOwner)) ?? nil) ?? false
     }
 }
 
