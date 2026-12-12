@@ -126,7 +126,7 @@ App Store Connect に入れる文面。**2026-11-15 に 1.1.91 で書き、2026-
 – いいね、コメント（返信もできます）、フォロー、保存。返信やメンションは通知で届きます
 – フォローしている人と、1対1のメッセージ
 – 写真や観光スポットを送れます。届いた観光スポットは、すぐ行きたい場所に
-– 相手が承認するまでは文字3通までで、リンクは送れません
+– 相手が承認するまでは3通までで、リンクは送れません。写真は相手自身の写真だけ送れます
 – 送ったメッセージは取り消せます。会話からその場で通報、ブロックもできます
 – プロフィールの QR コードとリンクで、会った人とすぐつながれます
 
@@ -206,7 +206,7 @@ TALK
 - Likes, comments with replies, follows and saves
 - Chat one to one with people you follow
 - Send photos and spots
-- Before someone accepts, up to 3 text messages, no links
+- Before someone accepts, up to 3 messages, no links, and only the recipient's own photos
 - Unsend messages. Report or block from a conversation
 
 KEEP YOUR TRIPS

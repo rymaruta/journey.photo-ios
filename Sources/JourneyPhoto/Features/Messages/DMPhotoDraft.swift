@@ -6,13 +6,18 @@ import SwiftUI
 /// `dmPhotoQuote.ts`。画像のファイルは渡らない＝持ち主の写真へ人を連れて行くだけ。CLAUDE.md「他人の写真は、その人のもの」）。
 ///
 /// サーバーは**承認前の会話では写真を断る**（`dm.ts` の `requestPhoto`: まだ会話が無い・自分が始めて相手がまだ返していない）。
-/// 今の DM の決まりはそのまま守り、そういう会話では札を付けず、どの写真の話かを欄の文の頭に入れて「相手が返信するまでは
-/// 写真を送れません」と一言出す（2026-12-11 判断。黙って写真を落とさない・送る文は欄で見えて直せる）
+/// **ただし受け取る相手自身の写真は通す**（2026-12-12 判断・札 #883）。写真の頁の「メッセージ」は作者との会話を開くので、
+/// ふつうは承認前でも札を付けて送れる（`DMPhotoDraftRules.canAttach`）。
+/// それ以外（相手の写真ではない・サーバーが断った）では札を付けず、どの写真の話かを欄の文の頭に入れて「この写真は、
+/// 相手が返信するまで送れません」と一言出す（2026-12-11 判断・2026-12-12 に「この写真は」の形へ。黙って写真を落とさない・
+/// 送る文は欄で見えて直せる・`DMPhotoDraftRules.blockedNote`）
 struct DMPhotoDraft: Hashable {
     let photoId: String
+    /// 写真の持ち主（会話の相手の写真かを見る・送った直後の札の `ownerId`）
+    let ownerId: String
     /// 札に出す題（写真の題・無ければ撮影地の短い呼び名・どちらも無ければ空）
     let cardTitle: String
-    /// 写真の題と撮影地の短い呼び名（送った直後に会話へ出す写真の札・`quote(ownerId:)`）
+    /// 写真の題と撮影地の短い呼び名（送った直後に会話へ出す写真の札・`quote()`）
     let photoTitle: String
     let place: String?
     /// 承認前の会話で欄の頭に入れる文（`DMPhotoDraftRules.lead`・「「題」の写真について、」など）
@@ -22,10 +27,11 @@ struct DMPhotoDraft: Hashable {
     /// - Parameters:
     ///   - photoTitle: 写真の題（無ければ空）
     ///   - location: 写真の撮影地（そのままの文字。短い呼び名はここで取る）
-    init(photoId: String, photoTitle: String, location: String?, imageURL: URL?) {
+    init(photoId: String, ownerId: String, photoTitle: String, location: String?, imageURL: URL?) {
         let title = photoTitle.trimmingCharacters(in: .whitespacesAndNewlines)
         let place = DMPhotoDraftRules.placeName(location)
         self.photoId = photoId
+        self.ownerId = ownerId
         self.cardTitle = title.isEmpty ? (place ?? "") : title
         self.photoTitle = title
         self.place = place
@@ -34,44 +40,58 @@ struct DMPhotoDraft: Hashable {
     }
 
     /// 送った直後に会話へ出す写真の札（サーバーの答えを待たずに出す・「＋」の写真と同じ `log.begin(photo:)`）
-    func quote(ownerId: String?) -> DMPhotoQuote {
+    func quote() -> DMPhotoQuote {
         DMPhotoQuote(id: photoId, state: "live", src: imageURL?.absoluteString,
                      title: photoTitle.isEmpty ? nil : photoTitle, location: place, ownerId: ownerId)
+    }
+
+    /// 会話の相手の写真か（大文字小文字を区別しない・`AuthorMessage.isConversationPeer`）
+    func isOwned(by peer: String?) -> Bool {
+        AuthorMessage.isConversationPeer(peer, ownerId: ownerId)
     }
 }
 
 enum DMPhotoDraftRules {
 
-    // 写真の札を付けて送れる会話かは「＋」と同じ門（`DMAttach.canAttach`・`DMAttach.canBegin`）。写しを作らない
+    /// 写真の札を付けて送れる会話か。ふだんは「＋」と同じ門（`DMAttach.canAttach`）。**相手自身の写真なら、
+    /// 承認前（まだ会話が無い・自分が始めて返事待ち）でも送れる**会話なら付ける（2026-12-12 判断・札 #883・
+    /// サーバーの `dm.ts` の `isRecipientsVisiblePhoto`）。3通を使い切った会話（`canSend` が偽）では付けない
+    static func canAttach(canSend: Bool, isNew: Bool, remaining: Int?, ownedByPeer: Bool) -> Bool {
+        ownedByPeer ? canSend : DMAttach.canAttach(canSend: canSend, isNew: isNew, remaining: remaining)
+    }
 
     /// 札の上の一言
     static var cardCaption: String { L("この写真について送ります", "Sending about this photo") }
     /// 札を外すボタンの読み上げ
     static var removeLabel: String { L("写真を外す", "Remove photo") }
-    /// 承認前の会話で札を付けられないときの一言
-    static var blockedNote: String {
-        L("相手が返信するまでは写真を送れません。どの写真の話かを文の頭に入れました",
-          "You can't send photos until they reply. We added which photo you mean to the start of your message.")
-    }
-    static var blockedNoteWithoutTitle: String {
-        L("相手が返信するまでは写真を送れません", "You can't send photos until they reply.")
+    /// 承認前の会話で札を付けられないときの一言。**写真全般ではなく「この写真は」と言う**（2026-12-12・札 #883:
+    /// 相手自身の写真なら承認前でも送れるので、「写真を送れません」は言い過ぎ）。`titleAdded` は題を欄に入れたとき
+    static func blockedNote(titleAdded: Bool, language: String = Locale.preferredAppLanguage) -> String {
+        let note = L("この写真は、相手が返信するまで送れません", "This photo can't be sent until they reply.", language: language)
+        guard titleAdded else { return note }
+        return note + L("。どの写真の話かを文の頭に入れました", ". We added which photo you mean to the start of your message.",
+                        language: language)
     }
 
-    /// まだ会話が無いときの一言（1通目の決まりと写真の一言を1つにまとめる・2026-12-11 確かめ役: 一言が2つ重なっていた）
+    /// まだ会話が無いときの一言（1通目の決まりと写真の一言を1つにまとめる・2026-12-11 確かめ役: 一言が2つ重なっていた）。
+    /// どちらの文も使い回す（`DMText.firstMessageNote` と `blockedNote`・写しを作らない）
     static func firstMessageNote(name: String, titleAdded: Bool, language: String = Locale.preferredAppLanguage) -> String {
-        let limit = DMRules.requestLimit
-        let rule = L("\(name)さんが承認するまで、送れるのは文字\(limit)通までで、リンクと写真は送れません",
-                     "Until \(name) accepts, you can send up to \(limit) text messages, without links or photos.",
-                     language: language)
-        guard titleAdded else { return rule }
-        return rule + L("。どの写真の話かを文の頭に入れました", " We added which photo you mean to the start of your message.",
-                        language: language)
+        DMText.firstMessageNote(name: name, language: language) + L("。", ". ", language: language)
+            + blockedNote(titleAdded: titleAdded, language: language)
     }
 
     /// 写真の札を付けた1通が断られたときの欄の上の一言。写真が見られなくなった（`photoNotFound`）ときだけ。
     /// ほかの断りは nil（サーバーの言葉・`DMText.refusal`）
     static func refusalText(code: String?) -> String? {
         code == "photoNotFound" ? L("この写真は送れなくなりました", "This photo can no longer be sent.") : nil
+    }
+
+    /// 写真の札を付けた1通が断られたときに、欄の上の赤い一言（`actionError`）に出す文。**承認前の断り（`requestPhoto`）は
+    /// 出さない**——札を下ろして承認前の一言（`blockedNote`）に替わるので、同じことを2行で言わない（2026-12-12 確かめ役）。
+    /// 写真が見られなくなったら `refusalText`、ほかはサーバーの言葉（`fallback`）
+    static func actionText(code: String?, fallback: String?) -> String? {
+        if code == "requestPhoto" { return nil }
+        return refusalText(code: code) ?? fallback
     }
 
     /// 札を付けられない会話で、欄が空なら頭に入れる文（2026-12-11 判断・撮影地の文字をそのまま入れると不自然だった）:
@@ -149,7 +169,8 @@ enum DMSendRules {
 struct DMPhotoDraftSlot: Equatable {
     /// 届いた（札を下ろす）
     private(set) var sent = false
-    /// サーバーが承認前で写真を断った（`requestPhoto`）。札を下ろし、承認前の一言に替える
+    /// サーバーが承認前で写真を断った（`requestPhoto`・相手自身の写真でない、または新しい決まりの前のサーバー）。
+    /// 札を下ろし、承認前の一言に替える
     private(set) var refusedPhoto = false
     /// × で外した・写真が見られなくなった（`photoNotFound`）
     private(set) var removed = false

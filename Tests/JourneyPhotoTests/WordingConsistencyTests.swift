@@ -42,7 +42,7 @@ final class WordingConsistencyTests: XCTestCase {
     /// 名前とつなぐ「さん」は空きなし（「Bさん」）
     func testHonorificIsJoinedToTheName() {
         XCTAssertEqual(DMText.firstMessageNote(name: "B", language: "ja"),
-                       "Bさんが承認するまで、送れるのは文字3通までで、リンクは送れません")
+                       "Bさんが承認するまで、送れるのは3通までで、リンクは送れません")
         XCTAssertEqual(DMText.requestNote(name: "B", remaining: 1, language: "ja"), "Bさんが承認するまで、あと1通送れます")
         XCTAssertEqual(BlockConfirmationText.title("mika"), L("mikaさんをブロックしますか？", "Block mika?"))
     }

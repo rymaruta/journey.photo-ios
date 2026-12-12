@@ -227,7 +227,7 @@ final class DirectMessageTests: XCTestCase {
             DMText.refusal(status: status, code: code, fallback: fallback, language: "ja")
         }
         XCTAssertEqual(ja("requestUrl"), "URLは送れません。リンクを消して、文字だけで送ってください")
-        XCTAssertEqual(ja("requestLimit", 429), "承認されるまで、送れるのは文字3通までです")
+        XCTAssertEqual(ja("requestLimit", 429), "承認されるまで、送れるのは3通までです")
         XCTAssertEqual(ja("busy", 409), "混み合っています。もう一度お試しください")
         XCTAssertEqual(ja("dailyLimit", 429), "今日はこれ以上送れません。明日またお試しください")
         XCTAssertEqual(ja("blockedByMe", 403), "ブロック中の相手には送れません")
@@ -255,10 +255,10 @@ final class DirectMessageTests: XCTestCase {
     /// 承認前の残りの案内（板: 2通目のあとは「あと1通」・使い切ったら 3/3）
     func testRequestNote() {
         XCTAssertNil(DMText.requestNote(name: "B", remaining: nil, language: "ja"))
-        XCTAssertEqual(DMText.requestNote(name: "B", remaining: 3, language: "ja"), "Bさんが承認するまで、送れるのは文字3通までです")
-        XCTAssertEqual(DMText.requestNote(name: "B", remaining: 2, language: "ja"), "Bさんが承認するまで、送れるのは文字3通までです")
+        XCTAssertEqual(DMText.requestNote(name: "B", remaining: 3, language: "ja"), "Bさんが承認するまで、送れるのは3通までです")
+        XCTAssertEqual(DMText.requestNote(name: "B", remaining: 2, language: "ja"), "Bさんが承認するまで、送れるのは3通までです")
         XCTAssertEqual(DMText.requestNote(name: "B", remaining: 1, language: "ja"), "Bさんが承認するまで、あと1通送れます")
-        XCTAssertEqual(DMText.requestNote(name: "B", remaining: 0, language: "ja"), "Bさんが承認するまで、送れるのは文字3通までです（3/3）")
+        XCTAssertEqual(DMText.requestNote(name: "B", remaining: 0, language: "ja"), "Bさんが承認するまで、送れるのは3通までです（3/3）")
     }
 
     // MARK: - 未読の数え方

@@ -200,7 +200,8 @@ final class DirectMessageRedesignTests: XCTestCase {
 
     func testPhotoRefusalWords() {
         XCTAssertEqual(DMText.refusal(status: 400, code: "requestPhoto", fallback: "x", language: "ja"),
-                       "承認されるまでは写真を送れません。文字で送ってください")
+                       "承認されるまでは、相手の写真のほかは送れません",
+                       "サーバーの `dm.ts` の `PHOTO_REFUSED` と同じ文にそろえる（札 #883）")
         XCTAssertEqual(DMText.refusal(status: 404, code: "photoNotFound", fallback: "x", language: "ja"), "この写真は送れません")
         XCTAssertTrue(DMText.returnsToField(code: "requestPhoto"))
         XCTAssertTrue(DMText.returnsToField(code: "photoNotFound"))

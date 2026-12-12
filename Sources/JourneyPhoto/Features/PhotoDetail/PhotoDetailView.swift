@@ -1436,8 +1436,9 @@ struct PhotoDetailView: View {
                 showsMessage: AuthorMessage.shows(postPreview: postPreview, viewerId: auth.userId, ownerId: ownerId,
                                                   isMine: isMine, isFollowing: isFollowing,
                                                   blocked: hidden.blockedUserIds),
-                draft: AuthorMessage.draft(photoId: shown.id, title: shown.displayTitle, location: shown.location,
-                                           imageURL: shown.gridImageURL, canQuote: canSendPhoto),
+                draft: AuthorMessage.draft(photoId: shown.id, ownerId: ownerId, title: shown.displayTitle,
+                                           location: shown.location, imageURL: shown.gridImageURL,
+                                           canQuote: canSendPhoto),
                 backToConversation: messageBack(ownerId)) {
                 // 取れなかった回も「フォロー」で出す（押されたら取り直してから送る）
                 followButton(ownerId, following: isFollowing ?? false)

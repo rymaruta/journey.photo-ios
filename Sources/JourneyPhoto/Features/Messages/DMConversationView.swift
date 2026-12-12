@@ -14,7 +14,7 @@ import UIKit
 /// - 開いている間は `?since=` で読み直す（`DMRules.pollInterval`・前面にいる間だけ）
 /// - **まだ会話が無い相手**（プロフィールの「メッセージ」・受信箱の「新しいメッセージ」から・2026-11-10 判断）は、
 ///   `GET` の 404 `notFound` を「これから始まる」と読み、空の会話の画面から1通目を送れる（サーバーは送れば会話を作る）。
-///   欄の上には送る前に決まり（文字3通まで・リンク不可）を出す（`DMText.firstMessageNote`）
+///   欄の上には送る前に決まり（3通まで・リンク不可）を出す（`DMText.firstMessageNote`）
 ///
 /// **2026-11-11 作り直し（札 #541・owner 承認の案C「黒塗りに真鍮の縁」）**:
 /// - 自分の吹き出しは accent-soft の塗り＋真鍮 1pt の縁＋白の字（`DMBubbleColors`）。続けて送った吹き出しは付け根の側の角を
@@ -34,7 +34,7 @@ struct DMConversationView: View {
     /// 読み終えたら書く欄にキーボードを出して「承認しました」を知らせる（`DMAcceptArrival`）
     var openedAfterAccept = false
     /// 写真の頁の「メッセージ」から持ってきた写真（2026-12-11・札 #875 の 2）。欄の上に札を出し、1通目に付けて送る
-    /// （承認前の会話では付けられない・`DMPhotoDraft`）
+    /// （承認前の会話では、相手自身の写真だけ付けられる・`DMPhotoDraftRules.canAttach`・札 #883）
     var quoting: DMPhotoDraft? = nil
 
     @EnvironmentObject private var environment: AppEnvironment
@@ -793,23 +793,30 @@ struct DMConversationView: View {
         return log.outgoing.contains { $0.photo?.id == quoting.photoId }
     }
 
-    /// 欄の上に写真の札を出すか（「＋」と同じ門 `canAttach`）
+    /// 持ってきた写真の札を付けられるか（ふだんは「＋」と同じ門。相手自身の写真なら承認前でも・札 #883）
+    private var photoDraftCanAttach: Bool {
+        DMPhotoDraftRules.canAttach(canSend: canSend, isNew: isNew, remaining: remaining,
+                                    ownedByPeer: quoting?.isOwned(by: peerId) == true)
+    }
+
+    /// 欄の上に写真の札を出すか
     private var photoCardShown: Bool {
-        quoting != nil && photoDraft.showsCard(canAttach: canAttach, inFlight: photoDraftInFlight)
+        quoting != nil && photoDraft.showsCard(canAttach: photoDraftCanAttach, inFlight: photoDraftInFlight)
     }
 
     /// 承認前で写真を付けられない一言を出すか（送れない会話では出さない）
     private var photoNoteShown: Bool {
-        quoting != nil && photoDraft.showsBlockedNote(loaded: phase == .loaded, canSend: canSend, canAttach: canAttach,
-                                                      inFlight: photoDraftInFlight)
+        quoting != nil && photoDraft.showsBlockedNote(loaded: phase == .loaded, canSend: canSend,
+                                                      canAttach: photoDraftCanAttach, inFlight: photoDraftInFlight)
     }
 
     /// 次に送る1通に付ける写真の札。札が出ていて、「＋」と同じく送り始められるとき（`DMAttach.canBegin`）
     private var photoToSend: DMPhotoQuote? {
         guard let quoting, photoCardShown,
-              DMAttach.canBegin(canAttach: canAttach, offline: connectivity.isOffline, sending: log.isSending)
+              DMAttach.canBegin(canAttach: photoDraftCanAttach, offline: connectivity.isOffline,
+                                sending: log.isSending)
         else { return nil }
-        return quoting.quote(ownerId: peerId)
+        return quoting.quote()
     }
 
     /// 欄の上の写真の札、または承認前で付けられない一言（題を欄に入れる）。どちらも開いた直後に1回だけ欄へ焦点を移す。
@@ -823,7 +830,7 @@ struct DMConversationView: View {
             let added = photoDraft.saysTitleAdded(current: draft, lead: quoting.lead)
             noteRow(isNew && newSent == 0
                         ? DMPhotoDraftRules.firstMessageNote(name: peerName, titleAdded: added)
-                        : (added ? DMPhotoDraftRules.blockedNote : DMPhotoDraftRules.blockedNoteWithoutTitle),
+                        : DMPhotoDraftRules.blockedNote(titleAdded: added),
                     error: false)
                 .accessibilityIdentifier("dm.photoDraft.blocked")
                 .onAppear {
@@ -1114,10 +1121,11 @@ struct DMConversationView: View {
                 _ = log.withdraw(clientId)
                 phase = .unavailable
             case .photoDraft:
-                // 持ってきた写真の1通: 写真が見られなくなった・承認前なら札を下ろす。打った文は欄に戻す
+                // 持ってきた写真の1通: 写真が見られなくなった・承認前なら札を下ろす。打った文は欄に戻す。
+                // 承認前の断りは欄の上の一言（`photoDraftRow`）が言うので、ここでは出さない（`actionText`）
                 photoDraft.refused(code: refused.code)
                 if let back = log.withdraw(clientId), !back.isEmpty { returnToField(back) }
-                actionError = DMPhotoDraftRules.refusalText(code: refused.code) ?? refused.errorDescription
+                actionError = DMPhotoDraftRules.actionText(code: refused.code, fallback: refused.errorDescription)
             case .attached:
                 // 押し直しても通らない断り（承認前・送れない写真など）: 札を外し、欄の上に訳を出す
                 _ = log.withdraw(clientId)
