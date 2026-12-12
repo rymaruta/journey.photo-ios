@@ -138,7 +138,7 @@ final class UXDeadEndsTests: XCTestCase {
             }
 """), "投稿0枚に「写真を投稿」が無い")
         XCTAssertTrue(mypage.contains("actionTitle: MyPageEmpty.browseTitle, actionIdentifier: \"mypage.emptySaved\") {\n                    tabRouter.openHome()"))
-        XCTAssertEqual(MyPageEmpty.postTitle, "写真を投稿")
+        XCTAssertEqual(MyPageEmpty.postTitle, "写真を投稿する")
 
         let shelf = try AppSources.code("Sources/JourneyPhoto/Features/Trips/TripShelf.swift")
         XCTAssertTrue(shelf.contains("actionTitle: isMine ? Self.startTripTitle : nil"), "人の棚にも出している／自分の棚に無い")

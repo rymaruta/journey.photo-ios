@@ -1664,7 +1664,7 @@ struct StoryViewerView: View {
                     .jpPhotoTextShadow()
                 HStack(spacing: 8) {
                     Image(systemName: "arrow.clockwise")
-                    Text(L("読み直す", "Reload"))
+                    Text(Labels.Common.retry)
                 }
                 .jpSystemFont(StoryViewerMetrics.smallTextSize, weight: .semibold)
                 .foregroundStyle(.white)

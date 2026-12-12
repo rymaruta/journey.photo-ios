@@ -19,6 +19,8 @@ struct SongPickerView: View {
     /// 検索の回の番号。くるくるを戻すのは最新の回だけ
     @State private var searchRuns = SongPickerText.SearchRuns()
     @State private var message: String?
+    /// 検索が通信などで失敗した（「見つかりませんでした」とは分け、その場で「もう一度試す」を出す・2026-12-12）
+    @State private var searchFailed = false
 
     private let recentStore = RecentSongsStore()
 
@@ -29,10 +31,16 @@ struct SongPickerView: View {
     var body: some View {
         List {
             if let message {
-                Text(message)
-                    .font(JPFont.body)
-                    .foregroundStyle(WebTheme.text2)
-                    .listRowBackground(Color.clear)
+                HStack(spacing: JPSpace.xs) {
+                    Text(message)
+                        .font(JPFont.body)
+                        .foregroundStyle(WebTheme.text2)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if searchFailed {
+                        RetryButton(isBusy: isSearching, compact: true) { Task { await search() } }
+                    }
+                }
+                .listRowBackground(Color.clear)
             }
             ForEach(rows, id: \.previewUrl) { song in
                 row(song)
@@ -152,6 +160,7 @@ struct SongPickerView: View {
     private func search() async {
         isSearching = true
         message = nil
+        searchFailed = false
         // **最新の回だけが戻す。** 古い検索が遅れて終わったとき、新しい検索の
         // 途中のくるくるを消さない
         let run = searchRuns.begin()
@@ -166,6 +175,7 @@ struct SongPickerView: View {
         } catch {
             guard SongPickerText.isCurrent(sent: sent, now: query) else { return }
             message = (error as? LocalizedError)?.errorDescription ?? L("検索できませんでした", "Search failed")
+            searchFailed = true
         }
     }
 }

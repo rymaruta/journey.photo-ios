@@ -223,7 +223,7 @@ struct SpotDetailView: View {
     /// **推測しない。** 同じ一覧に実際に在って、含む関係にあるものだけ
     /// （`DerivedSpot.broader`）。無ければ行ごと出さない。
     private var placeLine: String? {
-        place.broader.isEmpty ? nil : place.broader.map { LocationMatch.display($0) }.joined(separator: "、")
+        place.broader.isEmpty ? nil : place.broader.map { LocationMatch.display($0) }.joined(separator: L("、", ", "))
     }
 
     /// 概要。
@@ -259,6 +259,8 @@ struct SpotDetailView: View {
                                                 title: L("行きたい", "Want to go"), filled: wanted)
                 }
                 .buttonStyle(.plain)
+                // 読み上げでも、もう入れてあるかが分かるように（見た目は旗の塗りだけで分けている）
+                .accessibilityAddTraits(wanted ? .isSelected : [])
 
                 // 旅行プランに入れる（撮影地のまま入る・入れた場所は「行きたい」にも入る）
                 Button {

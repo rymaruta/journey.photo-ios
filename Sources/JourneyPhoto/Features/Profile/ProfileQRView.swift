@@ -330,7 +330,7 @@ enum ProfileQRText {
     static var openSettings: String { L("設定を開く", "Open Settings") }
     static var unavailable: String { L("この端末ではカメラを使えません", "The camera isn't available on this device") }
     static var cannotMake: String { L("QR を作れませんでした", "Couldn't make the QR code") }
-    static var retry: String { L("もう一度", "Try again") }
+    static var retry: String { Labels.Common.retry }
     static var loading: String { L("QR を用意しています", "Preparing your QR code") }
     /// 使えない合図を読んだとき（資料 第10章「古い QR を読んだとき」。Web の `/qr` の頁と同じ言葉）
     static var passNotValid: String {

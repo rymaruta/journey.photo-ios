@@ -307,7 +307,7 @@ struct JPStateBand: View {
     nonisolated static let glassCorner: CGFloat = 22
 
     /// 電波が無いときの見出し（どの画面も同じ言葉）
-    static var offlineTitle: String { L("電波が届いていません", "No connection") }
+    nonisolated static var offlineTitle: String { L("電波が届いていません", "No connection") }
     /// 右の小ボタンの既定の字
     static var retryTitle: String { L("もう一度", "Retry") }
 

@@ -94,7 +94,15 @@ struct TrunkPocketView: View {
     private func receiveCard(_ state: TrunkState) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Toggle(isOn: Binding(get: { model.state?.receiveLabels ?? true },
-                                 set: { on in Task { await model.setReceiveLabels(on) } })) {
+                                 set: { on in
+                                     Task {
+                                         // 失敗の一行は画面の上に出て、下のこの切り替えからは見えないことがある。その場でも知らせる（2026-12-12）
+                                         let saved = await model.setReceiveLabels(on)
+                                         if !saved, let error = model.actionError {
+                                             toasts.show(error, kind: .failure)
+                                         }
+                                     }
+                                 })) {
                 Text(L("投稿のお礼にラベルを受け取る", "Receive a label when you post"))
                     .font(.subheadline)
                     .foregroundStyle(WebTheme.text)
@@ -284,8 +292,8 @@ struct TrunkPocketView: View {
                 HStack(spacing: 8) { actionButtons(state, selected: selected) }
                 VStack(spacing: 8) { actionButtons(state, selected: selected) }
             }
+            // 薄くするのは `TrunkButtonFace`（押せない間。保存している間も薄くなる）
             .disabled(selected == nil || model.busy)
-            .opacity(selected == nil ? 0.4 : 1)
         }
         .padding(.horizontal, 20)
         .padding(.top, 14)

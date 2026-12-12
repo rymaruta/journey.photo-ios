@@ -278,7 +278,7 @@ struct GroupDetailView: View {
 
     private func muteRow(_ current: GroupMembership) -> some View {
         Toggle(isOn: Binding(get: { !current.muted }, set: { on in Task { await setMuted(!on) } })) {
-            Text(L("知らせ", "Notifications"))
+            Text(L("通知", "Notifications"))
                 .font(JPFont.body)
                 .foregroundStyle(WebTheme.text)
         }
@@ -286,7 +286,7 @@ struct GroupDetailView: View {
         .tint(WebTheme.accentDeep)
         .disabled(working || connectivity.isOffline)
         .frame(minHeight: GroupLook.infoRowHeight)
-        .accessibilityHint(L("このグループの知らせだけを止めます", "Mutes notifications for this group only"))
+        .accessibilityHint(L("このグループの通知だけを止めます", "Mutes notifications for this group only"))
         .accessibilityIdentifier("group.mute")
     }
 
@@ -369,7 +369,7 @@ struct GroupDetailView: View {
             let detail = try await environment.groups.setMuted(groupId, muted)
             if let m = detail.membership { apply(m) }
         } catch {
-            errorMessage = GroupText.message(for: error, fallback: L("知らせを変えられませんでした", "Couldn't change notifications"))
+            errorMessage = GroupText.message(for: error, fallback: L("通知を変えられませんでした", "Couldn't change notifications"))
         }
     }
 

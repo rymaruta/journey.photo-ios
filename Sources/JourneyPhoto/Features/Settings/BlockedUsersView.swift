@@ -95,6 +95,8 @@ struct BlockedUsersView: View {
                     // 押しても反応する
                     .buttonStyle(.borderless)
                     .disabled(working.contains(user.id))
+                    // 読み上げでは誰の解除か分かるように（「解除」だけでは行の名前と離れて聞こえる）
+                    .accessibilityLabel(L("\(user.displayName)のブロックを解除", "Unblock \(user.displayName)"))
                 }
                 // 板 v2: 人の行は 64、下に白 8% の区切り線
                 .frame(minHeight: JPHeight.tallRow)

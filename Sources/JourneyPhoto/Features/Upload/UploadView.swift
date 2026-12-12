@@ -352,7 +352,7 @@ struct UploadView: View {
         }
         // 開いたときに一度だけ。黙って戻すと、新しく投稿しに来た人が前の写真に驚く（ストーリーと同じ）
         .alert(L("下書きを続けますか？", "Continue your draft?"), isPresented: $showRestore) {
-            Button(L("続ける", "Continue")) { restoreDraft() }
+            Button(L("続きから", "Continue")) { restoreDraft() }
             Button(L("下書きを削除", "Delete draft"), role: .destructive) {
                 model.discardDraft()
             }

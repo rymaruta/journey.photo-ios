@@ -1681,9 +1681,10 @@ struct PhotoDetailView: View {
         defer { sendFacesLoading = false }
         let fetched = try? await environment.social.following(userId: me)
         guard auth.userId == me else { return }
-        if let fetched {
-            sendFaces = DMStart.candidates(fetched.users, me: me, blocked: hidden.blockedUserIds)
-        }
+        // 読めなかった回は「読んだ」にしない。次にシートを開いたとき読み直す（2026-12-12: 一度失敗すると
+        // この画面の間ずっと顔の段が出なかった）
+        guard let fetched else { return }
+        sendFaces = DMStart.candidates(fetched.users, me: me, blocked: hidden.blockedUserIds)
         sendFacesLoaded = true
     }
 

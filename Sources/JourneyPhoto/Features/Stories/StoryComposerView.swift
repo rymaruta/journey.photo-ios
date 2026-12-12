@@ -686,11 +686,12 @@ struct StoryComposerView: View {
                     dismiss()
                 }
             }
-            Button(L("やめる", "Stop sending"), role: .destructive) { uploads.discard() }
+            // ホームの輪（`StoriesRow`）と同じ言葉と数え方にする（「やめる」では消えると分からなかった・2026-12-12）
+            Button(StoryQueue.discardTitle, role: .destructive) { uploads.discard() }
             Button(Labels.Common.cancel, role: .cancel) {}
         } message: {
-            if case .failed(let message, _) = uploads.phase {
-                Text(message)
+            if case .failed(let message, let remaining) = uploads.phase {
+                Text(message + "\n" + StoryQueue.discardNote(remaining: remaining))
             }
         }
         .alert(L("書きかけの下書きがあります", "You have a saved draft"), isPresented: $showRestore) {
@@ -2460,14 +2461,15 @@ struct StoryComposerView: View {
                 .accessibilityAction(named: L("この写真を外す", "Remove this photo")) { remove(at: index) }
             }
             if shots.count < StoryQueue.maxShots {
+                // 投稿の「追加」（`UploadView.addTile`）と同じ言葉と並び（2026-12-12）
                 Menu {
-                    Button { showLibrary = true } label: {
-                        Label(L("ライブラリ", "Library"), systemImage: "photo")
-                    }
                     if CameraPicker.isAvailable {
                         Button { showCamera = true } label: {
-                            Label(L("カメラ", "Camera"), systemImage: "camera")
+                            Label(L("写真を撮る", "Take a photo"), systemImage: "camera")
                         }
+                    }
+                    Button { showLibrary = true } label: {
+                        Label(L("ライブラリから選ぶ", "Choose from library"), systemImage: "photo.on.rectangle")
                     }
                 } label: {
                     Image(systemName: "plus")

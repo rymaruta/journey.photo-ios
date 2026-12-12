@@ -77,7 +77,7 @@ final class TravelSummaryCardTests: XCTestCase {
         XCTAssertEqual(L("旅の記録を開く", "Opens the travel log", language: "en"), "Opens the travel log")
         XCTAssertEqual(Model.accessibilityHint(isMine: true), "旅の記録を開く")
         XCTAssertEqual(Model.accessibilityHint(isMine: false), "旅の記録を開く")
-        XCTAssertEqual(TravelRecordScreenText.emptyActionTitle(isMine: true), "写真を投稿")
+        XCTAssertEqual(TravelRecordScreenText.emptyActionTitle(isMine: true), "写真を投稿する")
         XCTAssertNil(TravelRecordScreenText.emptyActionTitle(isMine: false))
     }
 

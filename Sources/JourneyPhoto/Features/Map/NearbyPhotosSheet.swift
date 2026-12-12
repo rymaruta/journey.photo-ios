@@ -158,7 +158,7 @@ struct NearbyPhotosSheet: View {
             }
             .contentShape(Rectangle())
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(title(item.photo) + "、" + NearbyPhotos.label(km: item.km))
+            .accessibilityLabel(title(item.photo) + L("、", ", ") + NearbyPhotos.label(km: item.km))
             .accessibilityAddTraits(.isButton)
     }
 

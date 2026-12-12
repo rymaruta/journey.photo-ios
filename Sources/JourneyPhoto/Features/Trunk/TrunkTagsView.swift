@@ -481,11 +481,12 @@ struct TrunkTagPickerSheet: View {
     /// 保存する。成功したら閉じる。失敗したら選びを残して「もう一度」を出す
     private func commit(_ pick: TrunkTagPick) {
         guard let state = model.state else { return }
-        failed = nil
         guard !model.busy else { return }
         let picks = TrunkTagText.picks(replacing: slot, with: pick, in: state.tagPicks, stuck: state.stuck)
         Task {
+            // 失敗の札は、保存できるまで出したまま（もう一度押すたびに下の列が入れ替わって見えていた・2026-12-12）
             if await model.setTagPicks(picks) {
+                failed = nil
                 dismiss()
             } else if model.actionError != nil {
                 // 通信・断りで失敗したときだけ「保存できませんでした」を出す（書き込み中・未対応の false は出さない）

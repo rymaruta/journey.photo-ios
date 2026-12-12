@@ -51,6 +51,8 @@ struct PlaceSearchField: View {
     @State private var spotAliases: [String: [String]] = [:]
     @State private var searchTask: Task<Void, Never>?
     @State private var isSearching = false
+    /// 地名の候補を引けなかった語（候補が0件とは分けて言う・2026-12-12）。nil なら失敗していない
+    @State private var failedQuery: String?
     /// **打っている人がいるときだけ候補を出す。**
     /// 撮影地は写真の座標から自動でも入る（`UploadViewModel.fillPlaceName`）。
     /// 入った瞬間に `.onChange` が走ると、頼んでいない検索が飛び、
@@ -133,7 +135,19 @@ struct PlaceSearchField: View {
             }
 
             if isSearching {
-                Text(L("探しています…", "Searching…")).font(.caption).foregroundStyle(.secondary)
+                Text(L("探しています…", "Searching…")).font(.caption).foregroundStyle(WebTheme.text3)
+            } else if let failedQuery {
+                HStack(spacing: JPSpace.xs) {
+                    Text(L("地名の候補を読み込めませんでした", "Couldn\u{2019}t load place suggestions"))
+                        .font(.caption)
+                        .foregroundStyle(WebTheme.text3)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    RetryButton(compact: true) {
+                        searchTask?.cancel()
+                        searchTask = Task { await searchPlaces(failedQuery) }
+                    }
+                }
+                .accessibilityIdentifier("place.searchFailed")
             }
         }
     }
@@ -199,6 +213,8 @@ struct PlaceSearchField: View {
         }
         // 自分で入れた値（自動補完・候補の選択）では探しに行かない。
         // **選んだ直後も探さない**——選んだ名前で探し直して、候補がまた開いていた
+        // 打ち直したら、前の語で引けなかった知らせは外す
+        failedQuery = nil
         guard focused, value != pickedLabel else {
             suggestions = []
             spotSuggestions = []
@@ -213,12 +229,24 @@ struct PlaceSearchField: View {
         searchTask = Task {
             try? await Task.sleep(for: .milliseconds(400))
             guard !Task.isCancelled else { return }
-            isSearching = true
-            defer { isSearching = false }
-            let found = (try? await environment.discovery.searchPlaces(trimmed)) ?? []
+            await searchPlaces(trimmed)
+        }
+    }
+
+    /// 地名の候補を引く。引けなかったら、候補が無いのと分けて一行で知らせる（「もう一度試す」で引き直す）
+    private func searchPlaces(_ query: String) async {
+        isSearching = true
+        defer { isSearching = false }
+        do {
+            let found = try await environment.discovery.searchPlaces(query)
             guard !Task.isCancelled else { return }
+            failedQuery = nil
             // 選んだ直後に自分の候補を出し直さない
             suggestions = found.filter { $0.label != location }
+        } catch {
+            guard !Task.isCancelled else { return }
+            suggestions = []
+            failedQuery = query
         }
     }
 

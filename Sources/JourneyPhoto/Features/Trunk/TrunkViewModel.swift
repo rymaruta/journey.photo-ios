@@ -131,6 +131,8 @@ final class TrunkViewModel: ObservableObject {
             state = fresh.keepingPosts(from: state)
             showingSaved = false
             phase = .loaded
+            // 読み直せたら、前の失敗の一行は消す（別の画面の失敗がトランクの頭に残り続けていた・2026-12-12）
+            actionError = nil
         } catch is CancellationError {
             return
         } catch {

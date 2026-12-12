@@ -206,7 +206,7 @@ struct StoryVideoTrimSheet: View {
             }
             .buttonStyle(.plain)
             .padding(12)
-            .accessibilityLabel(playback.isMuted ? L("音を入れる", "Turn sound on") : L("音を止める", "Turn sound off"))
+            .accessibilityLabel(playback.isMuted ? L("音を出す", "Turn sound on") : L("音を消す", "Turn sound off"))
         }
         .overlay(alignment: .bottomTrailing) {
             if let positionLabel {

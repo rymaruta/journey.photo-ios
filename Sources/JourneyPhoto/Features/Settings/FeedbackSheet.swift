@@ -338,7 +338,7 @@ struct FeedbackSheet: View {
             dismiss()
         case .sentWithoutPhoto:
             // 本文は届いている。閉じる（残すと、押し直したときに本文が二重に届く）
-            toasts.show(L("ひとことは届きました。写真は送れませんでした",
+            toasts.show(L("内容は届きました。写真は送れませんでした",
                           "Your note arrived, but the photo couldn't be sent."))
             dismiss()
         case .unreachable where connectivity.isOffline:

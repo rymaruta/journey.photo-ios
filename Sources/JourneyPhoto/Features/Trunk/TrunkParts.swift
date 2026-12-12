@@ -83,6 +83,8 @@ struct TrunkButtonFace: View {
     var kind: Kind = .main
 
     @Environment(\.dynamicTypeSize) private var typeSize
+    /// 押せない間（`.disabled`）は薄くする。`.buttonStyle(.plain)` に色を決めた面だと、押せなくても見た目が変わらなかった（2026-12-12）
+    @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
         let main = kind == .main || kind == .mainOnPhoto
@@ -97,6 +99,7 @@ struct TrunkButtonFace: View {
                            fill: Self.fill(kind),
                            border: kind == .danger ? JPOutlineTone.danger.border : (main ? Color.clear : WebTheme.line),
                            fullWidth: true, minHeight: Self.height(kind), textInset: nil)
+            .opacity(isEnabled ? 1 : 0.4)
             // 当たり: 44（下の高さのシートは 46・`webTappable`・札 #768）。見た目は板の 50・44 のまま
             .webTappable(width: false)
     }

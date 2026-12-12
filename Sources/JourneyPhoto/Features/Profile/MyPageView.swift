@@ -1181,7 +1181,7 @@ struct MyPageView: View {
                     .font(JPFont.rowTitle)
                     .foregroundStyle(WebTheme.foreground)
                     .lineLimit(1)
-                let place = spot.broader.map { LocationMatch.display($0) }.joined(separator: "、")
+                let place = spot.broader.map { LocationMatch.display($0) }.joined(separator: L("、", ", "))
                 if let visit {
                     WishVisitedLine(photo: visit)
                 } else if !place.isEmpty {
@@ -1977,7 +1977,7 @@ final class MyPageViewModel: ObservableObject {
 /// マイページの空の画面の文言（2026-10-16・行き止まりの直し）。画面を持たないのでテストから読める
 enum MyPageEmpty {
     /// 投稿0枚の次の一手（下の「投稿」の「写真を投稿」と同じ語）
-    static var postTitle: String { L("写真を投稿", "Post a photo") }
+    static var postTitle: String { L("写真を投稿する", "Post a photo") }
     /// 保存0枚の次の一手（写真に出会うホームへ）
     static var browseTitle: String { L("写真を見に行く", "Browse photos") }
     /// 行きたい場所0件の本文。見出しが「まだありません」と言うので、ここは埋め方だけ

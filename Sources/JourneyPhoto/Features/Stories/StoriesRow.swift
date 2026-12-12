@@ -178,7 +178,7 @@ struct StoriesRow: View {
                 Button(Labels.Common.sendAgain) { posts.retry() }
             }
             // 開くのはアプリの根（`RootView`）。どのタブにいても同じ口で開く（知らせの「直す」と同じ）
-            Button(L("投稿の画面で直す", "Open the post")) {
+            Button(L("投稿の画面で直す", "Edit the post")) {
                 if let job = posts.failedJob { posts.requestEditing(job.id) }
             }
             Button(Labels.Common.cancel, role: .cancel) {}
