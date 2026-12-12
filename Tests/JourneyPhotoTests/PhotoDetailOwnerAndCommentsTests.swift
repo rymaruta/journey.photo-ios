@@ -95,10 +95,10 @@ final class PhotoDetailOwnerAndCommentsTests: XCTestCase {
 
     /// 写真の札は全体に公開した写真だけ。札の題は写真の題、無ければ撮影地の短い呼び名
     func testDraftOnlyForShareablePhotos() {
-        XCTAssertNil(AuthorMessage.draft(photoId: "p1", title: "朝", location: nil, imageURL: nil, canQuote: false))
-        XCTAssertEqual(AuthorMessage.draft(photoId: "p1", title: "", location: "瀋陽市, 遼寧省, 中国", imageURL: nil,
+        XCTAssertNil(AuthorMessage.draft(photoId: "p1", ownerId: "you", title: "朝", location: nil, imageURL: nil, canQuote: false))
+        XCTAssertEqual(AuthorMessage.draft(photoId: "p1", ownerId: "you", title: "", location: "瀋陽市, 遼寧省, 中国", imageURL: nil,
                                            canQuote: true)?.cardTitle, "瀋陽市")
-        XCTAssertEqual(AuthorMessage.draft(photoId: "p1", title: "千本鳥居の朝", location: "伏見稲荷大社",
+        XCTAssertEqual(AuthorMessage.draft(photoId: "p1", ownerId: "you", title: "千本鳥居の朝", location: "伏見稲荷大社",
                                            imageURL: nil, canQuote: true)?.photoId, "p1")
     }
 
@@ -106,7 +106,7 @@ final class PhotoDetailOwnerAndCommentsTests: XCTestCase {
     /// 撮影地の文字（「瀋陽市, 遼寧省, 中国」）をそのまま入れない
     func testLeadUsesTitleThenShortPlaceThenThisPhoto() {
         func lead(_ title: String, _ location: String?) -> String? {
-            AuthorMessage.draft(photoId: "p1", title: title, location: location, imageURL: nil, canQuote: true)?.lead
+            AuthorMessage.draft(photoId: "p1", ownerId: "you", title: title, location: location, imageURL: nil, canQuote: true)?.lead
         }
         XCTAssertEqual(lead("千本鳥居の朝", "瀋陽市, 遼寧省, 中国"),
                        L("「千本鳥居の朝」の写真について、", "About your photo \"千本鳥居の朝\": "))
@@ -144,27 +144,52 @@ final class PhotoDetailOwnerAndCommentsTests: XCTestCase {
         XCTAssertFalse(card(inFlight: true), "送っている間も欄の上に札が残った")
     }
 
+    /// 🔴 相手自身の写真なら、承認前（まだ会話が無い・自分が始めて返事待ち）でも札を付けて送る（2026-12-12 判断・札 #883・
+    /// サーバーの `dm.ts` の `isRecipientsVisiblePhoto`）。題を欄に入れる一言は出さない。相手の写真でなければ今までどおり
+    func testPeersOwnPhotoAttachesBeforeAcceptance() {
+        let slot = DMPhotoDraftSlot()
+        let draft = DMPhotoDraft(photoId: "p1", ownerId: "You-1", photoTitle: "千本鳥居の朝", location: nil, imageURL: nil)
+        XCTAssertTrue(draft.isOwned(by: "you-1"), "持ち主の比べ方が大文字小文字を区別した")
+        XCTAssertFalse(draft.isOwned(by: "them-2"))
+        XCTAssertFalse(draft.isOwned(by: nil))
+        func gate(canSend: Bool = true, isNew: Bool = false, remaining: Int? = nil, peer: String?) -> Bool {
+            DMPhotoDraftRules.canAttach(canSend: canSend, isNew: isNew, remaining: remaining,
+                                        ownedByPeer: draft.isOwned(by: peer))
+        }
+        for (isNew, remaining) in [(true, 3), (false, 2), (false, 1)] {
+            let canAttach = gate(isNew: isNew, remaining: remaining, peer: "you-1")
+            XCTAssertTrue(slot.showsCard(canAttach: canAttach, inFlight: false),
+                          "相手自身の写真なのに承認前で札を付けない（isNew: \(isNew), 残り \(remaining)）")
+            XCTAssertFalse(slot.showsBlockedNote(loaded: true, canSend: true, canAttach: canAttach, inFlight: false),
+                           "相手自身の写真なのに「写真を送れません」と言い、題を欄に入れる")
+            XCTAssertFalse(gate(isNew: isNew, remaining: remaining, peer: "them-2"), "相手の写真でないのに承認前で付けた")
+        }
+        XCTAssertFalse(gate(canSend: false, remaining: 0, peer: "you-1"), "3通を使い切った会話に付けた")
+        XCTAssertTrue(gate(peer: "them-2"), "承認済みの会話で付けない")
+        XCTAssertEqual(draft.quote().ownerId, "You-1", "送った直後の札の持ち主が写真の持ち主でない")
+    }
+
     /// 写真は会話の控えが持つ（`log.begin(photo:)`）。押し直し（同じ鍵）でも同じ写真で送る
     func testRetryKeepsThePhoto() {
-        let draft = DMPhotoDraft(photoId: "p1", photoTitle: "千本鳥居の朝", location: "伏見稲荷大社", imageURL: nil)
+        let draft = DMPhotoDraft(photoId: "p1", ownerId: "you", photoTitle: "千本鳥居の朝", location: "伏見稲荷大社", imageURL: nil)
         var log = DMThreadLog()
-        XCTAssertTrue(log.begin(text: "何時ごろですか？", clientId: "k1", photo: draft.quote(ownerId: "you")))
+        XCTAssertTrue(log.begin(text: "何時ごろですか？", clientId: "k1", photo: draft.quote()))
         log.fail("k1", reason: "圏外")
         let again = log.retryItem("k1")
         XCTAssertEqual(again?.photo?.id, "p1", "押し直しで写真が外れた")
         XCTAssertEqual(again?.text, "何時ごろですか？")
-        XCTAssertEqual(draft.quote(ownerId: "you").title, "千本鳥居の朝")
+        XCTAssertEqual(draft.quote().title, "千本鳥居の朝")
     }
 
     /// 🔴 写真の札を付けて欄から送れたら、打ちかけの文を忘れる（打った文の1通。`attached` を立てない）。
     /// 前は `begin(photo:)` が `attached` を立て、送れたあとも文が下書きとして欄に戻っていた（2026-12-11 確かめ役）
     func testSentPhotoDraftForgetsTypingDraft() {
-        let draft = DMPhotoDraft(photoId: "p1", photoTitle: "千本鳥居の朝", location: nil, imageURL: nil)
+        let draft = DMPhotoDraft(photoId: "p1", ownerId: "you", photoTitle: "千本鳥居の朝", location: nil, imageURL: nil)
         var log = DMThreadLog()
-        XCTAssertTrue(log.begin(text: "何時ごろですか？", clientId: "k1", photo: draft.quote(ownerId: "you")))
+        XCTAssertTrue(log.begin(text: "何時ごろですか？", clientId: "k1", photo: draft.quote()))
         XCTAssertTrue(DMSendRules.forgetsTypingDraft(log.outgoing.first), "写真の札つきで送れたのに文を忘れない")
         // 「＋」から送った1通は欄の文ではない（忘れない）
-        XCTAssertTrue(log.begin(text: "", clientId: "k2", attached: true, photo: draft.quote(ownerId: "you")))
+        XCTAssertTrue(log.begin(text: "", clientId: "k2", attached: true, photo: draft.quote()))
         XCTAssertFalse(DMSendRules.forgetsTypingDraft(log.outgoing.last))
     }
 

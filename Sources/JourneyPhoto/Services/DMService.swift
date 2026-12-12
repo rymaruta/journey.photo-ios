@@ -79,7 +79,8 @@ struct DMService {
     /// 続きを送る。`clientId` は**再送で二重に入れないための鍵**（同じ1通の再送は同じ鍵・`DMOutbox`）。
     ///
     /// `photoId` を渡すと写真を送る（2026-11-11・札 #541・`dm.ts` の `photoId`）。写真があれば `text` は空でよい。
-    /// **承認前は送れない**（400 `requestPhoto`）・送る人に見せられない写真は 404 `photoNotFound`。
+    /// **承認前は、受け取る相手自身の写真だけ送れる**（ほかは 400 `requestPhoto`・札 #883）・送る人に見せられない写真は
+    /// 404 `photoNotFound`。
     /// `photoId` が nil なら欄ごと送らない（今までと同じ本文）
     func send(_ id: String, text: String, clientId: String, photoId: String? = nil) async throws -> DMSendResult {
         struct Body: Encodable { let text: String; let id: String; let photoId: String? }

@@ -34,7 +34,7 @@ struct DMConversationView: View {
     /// 読み終えたら書く欄にキーボードを出して「承認しました」を知らせる（`DMAcceptArrival`）
     var openedAfterAccept = false
     /// 写真の頁の「メッセージ」から持ってきた写真（2026-12-11・札 #875 の 2）。欄の上に札を出し、1通目に付けて送る
-    /// （承認前の会話では付けられない・`DMPhotoDraft`）
+    /// （承認前の会話では、相手自身の写真だけ付けられる・`DMPhotoDraftRules.canAttach`・札 #883）
     var quoting: DMPhotoDraft? = nil
 
     @EnvironmentObject private var environment: AppEnvironment
@@ -788,23 +788,30 @@ struct DMConversationView: View {
         return log.outgoing.contains { $0.photo?.id == quoting.photoId }
     }
 
-    /// 欄の上に写真の札を出すか（「＋」と同じ門 `canAttach`）
+    /// 持ってきた写真の札を付けられるか（ふだんは「＋」と同じ門。相手自身の写真なら承認前でも・札 #883）
+    private var photoDraftCanAttach: Bool {
+        DMPhotoDraftRules.canAttach(canSend: canSend, isNew: isNew, remaining: remaining,
+                                    ownedByPeer: quoting?.isOwned(by: peerId) == true)
+    }
+
+    /// 欄の上に写真の札を出すか
     private var photoCardShown: Bool {
-        quoting != nil && photoDraft.showsCard(canAttach: canAttach, inFlight: photoDraftInFlight)
+        quoting != nil && photoDraft.showsCard(canAttach: photoDraftCanAttach, inFlight: photoDraftInFlight)
     }
 
     /// 承認前で写真を付けられない一言を出すか（送れない会話では出さない）
     private var photoNoteShown: Bool {
-        quoting != nil && photoDraft.showsBlockedNote(loaded: phase == .loaded, canSend: canSend, canAttach: canAttach,
-                                                      inFlight: photoDraftInFlight)
+        quoting != nil && photoDraft.showsBlockedNote(loaded: phase == .loaded, canSend: canSend,
+                                                      canAttach: photoDraftCanAttach, inFlight: photoDraftInFlight)
     }
 
     /// 次に送る1通に付ける写真の札。札が出ていて、「＋」と同じく送り始められるとき（`DMAttach.canBegin`）
     private var photoToSend: DMPhotoQuote? {
         guard let quoting, photoCardShown,
-              DMAttach.canBegin(canAttach: canAttach, offline: connectivity.isOffline, sending: log.isSending)
+              DMAttach.canBegin(canAttach: photoDraftCanAttach, offline: connectivity.isOffline,
+                                sending: log.isSending)
         else { return nil }
-        return quoting.quote(ownerId: peerId)
+        return quoting.quote()
     }
 
     /// 欄の上の写真の札、または承認前で付けられない一言（題を欄に入れる）。どちらも開いた直後に1回だけ欄へ焦点を移す。
