@@ -213,7 +213,7 @@ struct HomeTopCardView: View {
             .onChange(of: connectivity.isOffline) { _, offline in
                 if !offline { resumeRemovals() }
             }
-            .confirmationDialog(HomeTripCardMenu.confirmTitle(confirmingEveryone.map(planTitle) ?? ""),
+            .confirmationDialog(HomeTripCardMenu.confirmTitle(confirmingEveryone.map(\.displayTitle) ?? ""),
                                 isPresented: Binding(get: { confirmingEveryone != nil },
                                                      set: { if !$0 { confirmingEveryone = nil } }),
                                 titleVisibility: .visible) {
