@@ -195,12 +195,12 @@ final class StoryPickerTests: JPUITestCase {
         XCTAssertNotNil(took, "\(count)枚を選んで「次へ」の後、\(Int(Self.shareDeadline))秒たっても「シェアする」が押せない")
         if let took { note("\(tag)-押せるまで", String(format: "%.1f 秒", took)) }
 
-        // 続けて、仕上げる段の「＋」→「ライブラリ」（シートの写真選び）から1枚足す
+        // 続けて、仕上げる段の「＋」→「ライブラリから選ぶ」（シートの写真選び）から1枚足す
         guard took != nil else { return }
         addFromLibrarySheet(app, tag: "\(tag)-6", before: count)
     }
 
-    /// 仕上げる段の並びの「＋」→「ライブラリ」で1枚足す。足した後も「シェアする」が押せること。
+    /// 仕上げる段の並びの「＋」→「ライブラリから選ぶ」で1枚足す。足した後も「シェアする」が押せること。
     /// `before` は足す前に並んでいる枚数
     private func addFromLibrarySheet(_ app: XCUIApplication, tag: String, before: Int) {
         let plus = app.buttons["写真を追加"].firstMatch
@@ -209,7 +209,7 @@ final class StoryPickerTests: JPUITestCase {
             return
         }
         plus.tap()
-        let library = app.buttons["ライブラリ"].firstMatch
+        let library = app.buttons["ライブラリから選ぶ"].firstMatch
         guard library.waitForExistence(timeout: 5) else {
             shoot(app, "\(tag)-メニューが出ない")
             return

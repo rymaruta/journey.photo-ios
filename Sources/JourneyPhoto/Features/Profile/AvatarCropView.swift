@@ -53,7 +53,7 @@ struct AvatarCropView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button(L("決める", "Done")) { decide() }
+                Button(L("完了", "Done")) { decide() }
                     .font(.body.weight(.semibold))
                     .foregroundStyle(image == nil ? WebTheme.muted2 : WebTheme.accent)
                     .disabled(image == nil || loading)

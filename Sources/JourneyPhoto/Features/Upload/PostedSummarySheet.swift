@@ -202,7 +202,7 @@ enum PostedSummaryText {
     static var coverAction: String { L("する", "Use") }
     static var coverDone: String { L("カバーにしました", "Cover updated") }
     static var coverFailed: String { L("カバーにできませんでした", "Couldn't set the cover") }
-    static var retry: String { L("もう一度", "Retry") }
+    static var retry: String { Labels.Common.retry }
     static func labelsRow(_ count: Int) -> String {
         L("ラベルが\(count)枚届きました", count == 1 ? "A label arrived" : "\(count) labels arrived")
     }

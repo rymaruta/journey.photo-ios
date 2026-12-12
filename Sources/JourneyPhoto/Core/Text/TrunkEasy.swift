@@ -211,7 +211,7 @@ enum TrunkLidCopy {
 
 /// 部品箱の圏外の帯（2026-11-12 判断・案「部品箱」の状態: 前に見た部品箱を出し、付け替えは電波が戻ってから）
 enum TrunkPartsOfflineCopy {
-    static var title: String { L("電波が届いていません", "No signal") }
+    static var title: String { JPStateBand.offlineTitle }
     static var detail: String {
         L("前に見た部品箱を出しています。付け替えは電波が戻ってから", "Showing your parts box from last time. Change parts once you\u{2019}re back online.")
     }

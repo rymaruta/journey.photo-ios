@@ -545,8 +545,8 @@ enum PassSettingsText {
     static func route(_ settings: PassSettings) -> String {
         let from: String
         switch settings.origin {
-        case .home: from = L("発は居住地", "From where I live")
-        case .hidden: from = L("発は出さない", "From hidden")
+        case .home: from = L("発は居住地", "From home")
+        case .hidden: from = L("発は出さない", "Origin hidden")
         case .custom: from = L("発は「\(settings.originLabel ?? "")」", "From \u{201C}\(settings.originLabel ?? "")\u{201D}")
         }
         let to = settings.destinationLabel.map { L("着は「\($0)」", "to \u{201C}\($0)\u{201D}") }

@@ -334,7 +334,7 @@ final class TrunkRerollCustomTests: XCTestCase {
 
     func testRedoWording() {
         XCTAssertEqual(TrunkText.redoTitle(left: 3), L("作り直す\u{2002}あと3回", "Redo\u{2002}3 left"))
-        XCTAssertEqual(TrunkText.redoTitle(left: 1, again: true), L("もう一度作り直す\u{2002}あと1回", "Try again\u{2002}1 left"))
+        XCTAssertEqual(TrunkText.redoTitle(left: 1, again: true), L("もう一度作り直す\u{2002}あと1回", "Redo once more\u{2002}1 left"))
         XCTAssertEqual(TrunkText.candidateCaption(0), L("最初", "First"))
         XCTAssertEqual(TrunkText.candidateCaption(2), L("2回目", "Redo 2"))
     }

@@ -150,7 +150,7 @@ enum TrunkHome {
     // MARK: 初めての人
 
     /// まだ何も届いていない人に、数の行の代わりに出すボタン（初めの一歩は投稿。硬貨とラベルは投稿のお礼で届く）
-    static var postTitle: String { L("写真を投稿", "Post a photo") }
+    static var postTitle: String { L("写真を投稿する", "Post a photo") }
     static let postIdentifier = "trunk.emptyPost"
 
     // MARK: 回して見る

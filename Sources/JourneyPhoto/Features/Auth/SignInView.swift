@@ -1349,8 +1349,8 @@ struct SignInView: View {
                 email: email, code: sent, newPassword: password
             )
             guard done else {
+                // コードだけ打ち直してもらう。打った新しいパスワードは残す（2026-12-12 owner「まかせる」）
                 applyCodeFailure(hidesAccount: true)
-                if codeEntry.phase == .expired || codeEntry.phase == .wrong { password = "" }
                 return
             }
             codeEntry.finish(.verified)

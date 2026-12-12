@@ -464,10 +464,10 @@ struct OfflineSpotView: View {
             Button {
                 UIPasteboard.general.string = OfflineTripText.coordinates(coords)
                 copied = true
-                UIAccessibility.post(notification: .announcement, argument: L("座標を写しました", "Coordinates copied"))
+                UIAccessibility.post(notification: .announcement, argument: L("座標をコピーしました", "Coordinates copied"))
             } label: {
                 // 板 OfflineSpot: 32 の線の小ボタン（当たりは 44）
-                Label(copied ? L("写しました", "Copied") : L("写す", "Copy"),
+                Label(copied ? L("コピーしました", "Copied") : L("コピー", "Copy"),
                       systemImage: copied ? "checkmark" : "doc.on.doc")
                     .font(JPFont.caption.weight(.semibold))
                     .foregroundStyle(WebTheme.foreground)
@@ -478,7 +478,7 @@ struct OfflineSpotView: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(L("座標を写す", "Copy coordinates"))
+            .accessibilityLabel(L("座標をコピー", "Copy coordinates"))
         }
         .padding(.leading, 14)
         .padding(.trailing, 10)

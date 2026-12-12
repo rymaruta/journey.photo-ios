@@ -251,7 +251,7 @@ struct TheirTrunkView: View {
                     .accessibilityElement(children: .contain)
                     .accessibilityIdentifier("trunk.their.failed")
             case .offline:
-                ErrorBanner(title: L("電波がありません", "No signal"), message: TheirTrunkText.offlineMessage,
+                ErrorBanner(title: JPStateBand.offlineTitle, message: TheirTrunkText.offlineMessage,
                             retry: { Task { await reload() } })
                     .frame(maxHeight: .infinity)
                     .accessibilityElement(children: .contain)

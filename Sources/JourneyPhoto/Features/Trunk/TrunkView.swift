@@ -30,6 +30,8 @@ struct TrunkView: View {
     @State private var showStick = false
     /// カードから開く画面
     @State private var route: TrunkHomeTile?
+    /// 前に読んだトランクの帯の「もう一度」を押して、読み直している間
+    @State private var reloading = false
     /// 初めて開いたときの揺れ（トランクを左右に少し回す角度）と「回して見る」の光
     @State private var wiggle = 0.0
     @State private var chipGlow = false
@@ -81,7 +83,10 @@ struct TrunkView: View {
                 // 買えたかもしれない: Pro かどうか・上限・回数を読み直す
                 Task { await model.refreshAfterPaywall(offline: connectivity.isOffline) }
             }) { PaywallView(origin: .trunk) }
-            .fullScreenCover(isPresented: $showStick) { TrunkStickView(model: model, ownerName: ownerName) }
+            // 子の画面を閉じたら、そこでの失敗の一行は持ち帰らない（2026-12-12）
+            .fullScreenCover(isPresented: $showStick, onDismiss: { model.actionError = nil }) {
+                TrunkStickView(model: model, ownerName: ownerName)
+            }
             // 「カプセルを回す」はこの全画面の中で機械へ進む（はじめての硬貨と同じ画面・`TrunkWelcomeView`）。
             // 閉じたら硬貨と部品を読み直す（中で回していれば数が変わっている）
             .fullScreenCover(item: $converted, onDismiss: {
@@ -93,6 +98,7 @@ struct TrunkView: View {
                 }
             }
             .navigationDestination(item: $route) { tile in destination(tile) }
+            .onChange(of: route) { _, now in if now == nil { model.actionError = nil } }
             // 電波が戻ったら読み直す（圏外で前に読んだトランク・「電波がありません」を出している間だけ。
             // 2026-11-23 確かめ役の指摘: 「もう一度」を押すまで薄いままだった。見張りは他の画面と同じ `Connectivity`）
             .onChange(of: connectivity.isOffline) { _, offline in
@@ -137,7 +143,7 @@ struct TrunkView: View {
                 .accessibilityIdentifier("trunk.failed")
         case .offline:
             // 前に読んだトランクが手元に無い（この起動でまだ一度も読めていない）ときだけ。あれば `loaded` で薄く出す
-            ErrorBanner(title: L("電波がありません", "No signal"),
+            ErrorBanner(title: JPStateBand.offlineTitle,
                         message: L("電波のあるところで開くと、トランクを読み込みます。",
                                    "Open this again where you have a signal to load your trunk."),
                         retry: { Task { await model.load(offline: connectivity.isOffline, saved: savedState) } })
@@ -157,12 +163,20 @@ struct TrunkView: View {
                 RoundedRectangle(cornerRadius: 4).fill(WebTheme.surface4)
                     .frame(width: 120, height: 12)
                     .padding(.top, 6)
-                TrunkFigure(model: .leather, posts: 0, width: 300)
+                // 読めた後の `trunkStage` と同じ大きさと余白（前は 300 幅で、読めると棚が 85pt ほど下へ跳ねた・2026-12-12）
+                TrunkFigureFit(model: .leather, posts: 0, maxWidth: 360)
                     .opacity(0.22)
-                    .padding(.top, 30)
+                    .padding(.horizontal, 15)
+                    .padding(.vertical, 12)
+                    .frame(maxWidth: 378)
+                    .padding(.top, 18)
+                // 足元の光の分
+                Color.clear.frame(height: 14)
+                // 数の行（`summary`）と同じ 44 の高さ
                 RoundedRectangle(cornerRadius: 6).fill(WebTheme.surface4)
                     .frame(width: 240, height: 16)
-                    .padding(.top, 26)
+                    .frame(minHeight: WebTheme.minTapTarget)
+                    .padding(.top, 8)
                 ForEach(0..<2, id: \.self) { _ in
                     VStack(alignment: .leading, spacing: 10) {
                         RoundedRectangle(cornerRadius: 4).fill(WebTheme.surface4)
@@ -241,8 +255,11 @@ struct TrunkView: View {
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
             Button {
+                guard !reloading else { return }
+                reloading = true
                 Task {
                     await model.load(offline: connectivity.isOffline, saved: savedState)
+                    reloading = false
                     if model.showingSaved { toasts.show(TrunkHome.stillOffline, kind: .info) }
                 }
             } label: {
@@ -253,6 +270,9 @@ struct TrunkView: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            // 読み直している間は押せない（続けて押すと、読み直しと「まだ電波がありません」が重なっていた）
+            .disabled(reloading)
+            .opacity(reloading ? 0.4 : 1)
             .accessibilityIdentifier("trunk.offlineSaved.retry")
         }
         .padding(.leading, 14)

@@ -54,7 +54,7 @@ final class TrunkHomeTests: XCTestCase {
         let c = TrunkPartsBoxText.collected(state.ownedParts)
         XCTAssertEqual(TrunkHome.tileValue(.parts, state: state), "\(c.owned) / \(c.total)")
         XCTAssertEqual(TrunkHome.spinTitle, "回して見る")
-        XCTAssertEqual(TrunkHome.postTitle, "写真を投稿")
+        XCTAssertEqual(TrunkHome.postTitle, "写真を投稿する")
         XCTAssertEqual(TrunkHome.stuckCaption(10), "枚のラベル")
         // 「・」「·」で区切らない・「撮りどき」「捨てる」を出さない（CLAUDE.md の好み）
         var words = [TrunkHome.firstNote, TrunkHome.offlineSavedNote, TrunkHome.offlineRetry, TrunkHome.stillOffline,

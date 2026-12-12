@@ -516,7 +516,7 @@ final class UploadLocalDraftTests: XCTestCase {
         XCTAssertTrue(view.contains(#"Button(L("下書きに保存", "Save draft")) { saveDraftAndClose() }"#),
                       "閉じる確認に「下書きに保存」が無い")
         XCTAssertTrue(view.contains(#".alert(L("下書きを続けますか？", "Continue your draft?"), isPresented: $showRestore)"#))
-        XCTAssertTrue(view.contains(#"Button(L("続ける", "Continue")) { restoreDraft() }"#))
+        XCTAssertTrue(view.contains(#"Button(L("続きから", "Continue")) { restoreDraft() }"#))
         XCTAssertTrue(view.contains("model.discardDraft()"))
         // 外す・開いた後に分かった人を持ち主にする決まりは `UploadLoadingWaysOutTests` が値で確かめる（2026-12-01）
         XCTAssertTrue(view.contains("model.noteSignedInUser(id)"),

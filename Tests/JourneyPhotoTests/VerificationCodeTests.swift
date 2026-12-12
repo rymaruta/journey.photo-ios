@@ -250,6 +250,10 @@ final class VerificationCodeTests: XCTestCase {
         XCTAssertTrue(screen.contains("if codeEntry.phase != .verified { focusedField = .code }"), "開いたとき焦点を当て直さない")
         let failure = try slice(view, from: "private func applyCodeFailure", to: "/// 「コードを送り直す」")
         XCTAssertTrue(failure.contains("guard codeEntry.phase == .wrong else { return }"), "送り直した後に空に戻してしまう")
+        // 2026-12-12 owner「まかせる」: 再設定でコードを間違えても、打った新しいパスワードは消さない
+        let reset = try slice(view, from: "private func confirmReset", to: "// MARK: - 右下のキーで進む")
+        XCTAssertTrue(reset.contains("applyCodeFailure(hidesAccount: true)"))
+        XCTAssertFalse(reset.contains("password = \"\""), "コードを間違えたら新しいパスワードまで消している")
         let field = try AppSources.text("Sources/JourneyPhoto/Features/Auth/VerificationCodeField.swift")
         XCTAssertTrue(field.contains(".onTapGesture { focus.wrappedValue = .code }"), "箱の端を押しても焦点が来ない")
     }

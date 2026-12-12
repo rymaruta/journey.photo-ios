@@ -966,7 +966,7 @@ struct UserProfileEmpty: Equatable {
     }
 
     var actionTitle: String {
-        isSelf ? L("写真を投稿", "Post a photo") : L("ほかの人の写真を探す", "Find other people's photos")
+        isSelf ? L("写真を投稿する", "Post a photo") : L("ほかの人の写真を探す", "Find other people's photos")
     }
 
     var actionIdentifier: String { isSelf ? "userProfile.emptyPost" : "userProfile.emptyFindOthers" }

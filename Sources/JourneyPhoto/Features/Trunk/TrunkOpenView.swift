@@ -46,6 +46,8 @@ struct TrunkOpenView: View {
     @State private var lidImages: TrunkLidImages?
     @State private var profile: UserProfile?
     @State private var phase: Phase = .loading
+    /// 読めなかった帯の「もう一度試す」を押して、読み直している間（続けて押せないように・2026-12-12）
+    @State private var retrying = false
     @State private var cardImage: UIImage?
     @State private var held: TrunkHeld?
     @State private var viewingMedal: EarnedBadge?
@@ -368,12 +370,20 @@ struct TrunkOpenView: View {
                         Text(L("メダルと会員証を読み込めませんでした", "Couldn\u{2019}t load your medals and card"))
                             .font(JPFont.footnote.weight(.semibold))
                             .foregroundStyle(WebTheme.text)
-                        Text(L("電波のあるところで開き直すと入ります", "Try again where you have a signal"))
+                        // 隣のボタンでその場で読み直せる（「開き直すと」と言わない・2026-12-12）
+                        Text(Labels.Common.checkConnection)
                             .font(JPFont.footnote)
                             .foregroundStyle(TrunkStyle.muted)
                     }
                     Spacer(minLength: 0)
-                    RetryButton(compact: true) { Task { await load() } }
+                    RetryButton(isBusy: retrying, compact: true) {
+                        guard !retrying else { return }
+                        retrying = true
+                        Task {
+                            await load()
+                            retrying = false
+                        }
+                    }
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 8)

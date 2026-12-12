@@ -67,7 +67,7 @@ enum TrunkText {
     /// 「作り直す　あと 3 回」（区切りは空白・中黒を使わない）
     static func redoTitle(left: Int, again: Bool = false) -> String {
         let n = max(0, left)
-        return again ? L("もう一度作り直す\u{2002}あと\(n)回", "Try again\u{2002}\(n) left")
+        return again ? L("もう一度作り直す\u{2002}あと\(n)回", "Redo once more\u{2002}\(n) left")
                      : L("作り直す\u{2002}あと\(n)回", "Redo\u{2002}\(n) left")
     }
 

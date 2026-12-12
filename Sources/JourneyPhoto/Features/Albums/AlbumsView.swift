@@ -258,10 +258,12 @@ struct AlbumsView: View {
     /// （Web は `/j?t=` が中身を見せてから聞く）。ダイアログの「開く」と同じ1本
     private func openInvite() {
         let token = InviteLink.token(from: inviteText)
-        inviteText = ""
         openedToken = token.isEmpty ? nil : InviteToken(id: token)
         if openedToken == nil {
+            // 貼った文は残す（開き直すと欄に入ったまま、直して開ける）
             model.flash(L("招待リンクを読み取れませんでした", "Couldn't read that invite link"))
+        } else {
+            inviteText = ""
         }
     }
 

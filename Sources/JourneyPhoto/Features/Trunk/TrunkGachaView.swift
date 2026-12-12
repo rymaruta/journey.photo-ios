@@ -607,8 +607,8 @@ struct TrunkGachaView: View {
                         TrunkButtonFace(title: TrunkGachaText.spinTitle(coins: coins))
                     }
                     .buttonStyle(.plain)
+                    // 圏外の間は押せない（薄くするのは `TrunkButtonFace` が押せないのを見て行う）
                     .disabled(!idleControls.canTurn)
-                    .opacity(idleControls.offlineNote ? 0.45 : 1)
                     .accessibilityIdentifier("trunk.gacha.insert")
                 } else {
                     // 硬貨 0: 埋め方の一手（投稿へ1回で・2026-11-12 判断）

@@ -125,7 +125,7 @@ enum SettingsAccountRowStyle {
     nonisolated static let minHeight: CGFloat = 64
 
     static var failedTitle: String { L("読み込めませんでした", "Couldn\u{2019}t load") }
-    static var failedDetail: String { L("電波の良いところで", "Check your connection") }
+    static var failedDetail: String { L("通信を確かめてください", "Check your connection") }
 
     /// 「@名前」。無ければ出さない
     static func handle(_ username: String?) -> String? {

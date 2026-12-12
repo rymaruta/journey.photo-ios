@@ -72,7 +72,8 @@ struct PlaceSpotListView: View {
         let list = built ?? SpotListBuild()
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
-                header(total: list.total)
+                // 読み終えるまでは件数を出さない（「0件」が出てから数に跳ねていた・2026-12-12）
+                header(total: built == nil ? nil : list.total)
                 if showsFilterBox(total: list.total) {
                     SearchBox(prompt: filterPrompt, text: $state.name, identifier: "placeList.field")
                         .padding(.horizontal, JPSpace.gutter)
@@ -156,7 +157,7 @@ struct PlaceSpotListView: View {
         L("観光スポット \(n.formatted())件", n == 1 ? "1 spot" : "\(n.formatted()) spots")
     }
 
-    private func header(total: Int) -> some View {
+    private func header(total: Int?) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title)
                 .font(JPFont.screenTitle)
@@ -175,14 +176,16 @@ struct PlaceSpotListView: View {
         .accessibilityIdentifier("placeList.header")
     }
 
-    private func subline(total: Int) -> String {
+    private func subline(total: Int?) -> String {
+        // 数がまだ分からない間は「観光スポット」だけ（0件と読めないように）
+        let count = total.map(Self.countLine) ?? L("観光スポット", "Spots")
         switch kind {
         case .prefecture(let p, .some):
-            return PrefectureAreas.displayName(p) + "\u{3000}" + Self.countLine(total)
+            return PrefectureAreas.displayName(p) + "\u{3000}" + count
         case .near:
             return L("現在地から近い順", "Closest first")
         default:
-            return Self.countLine(total)
+            return count
         }
     }
 

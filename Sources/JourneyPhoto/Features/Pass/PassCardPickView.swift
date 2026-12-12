@@ -24,6 +24,8 @@ struct PassCardPickView: View {
     /// 公開一覧を読めなかった（2026-10-21）。0枚とは分けて出し、読み直せるようにする
     @State private var loadFailed = false
     @State private var isRetrying = false
+    /// 券面の「読めませんでした」の「もう一度試す」を押して、読み直している間（2026-12-12）
+    @State private var profileRetrying = false
     @State private var selected: String?
     @State private var note = ""
     /// 乗車券の区間（2026-10-16 判断・owner「発・着を自分で決めたい」）
@@ -268,14 +270,14 @@ struct PassCardPickView: View {
                 JPRadioRow(title: L("自分で書く", "Write my own"), selected: originChoice == .custom) { originChoice = .custom }
                     .accessibilityIdentifier("pass.pick.origin.custom")
                 JPCardDivider()
-                JPRadioRow(title: L("出さない（どこか発）", "Don\u{2019}t show (somewhere)"), selected: originChoice == .hidden) {
+                JPRadioRow(title: L("出さない（どこか発）", "Hide (shows \u{201C}Somewhere\u{201D})"), selected: originChoice == .hidden) {
                     originChoice = .hidden
                 }
                 .accessibilityIdentifier("pass.pick.origin.hidden")
             }
             if originChoice == .custom {
                 labelField(L("出発地（\(PassExchange.labelLimit)字まで）", "From (up to \(PassExchange.labelLimit))"),
-                           placeholder: L("例: 雪国", "e.g. Snow"), text: $originText, id: "pass.pick.origin.text")
+                           placeholder: L("例: 雪国", "e.g. Snow country"), text: $originText, id: "pass.pick.origin.text")
             }
             Text(L("着（旅先）", "To"))
                 .font(.caption.weight(.medium))
@@ -288,7 +290,7 @@ struct PassCardPickView: View {
                 }
                 .accessibilityIdentifier("pass.pick.destination.auto")
                 JPCardDivider()
-                JPRadioRow(title: L("自分で書く（旅先）", "Write my own (trip)"), selected: destinationCustom) { destinationCustom = true }
+                JPRadioRow(title: L("自分で書く（旅先）", "Write my own"), selected: destinationCustom) { destinationCustom = true }
                     .accessibilityIdentifier("pass.pick.destination.custom")
             }
             if destinationCustom {
@@ -347,11 +349,23 @@ struct PassCardPickView: View {
             JPEyebrowLine(L("券面", "Ticket design"))
             if !isLoading, profile == nil {
                 // 読めなかった: 鍵はかけず、押しても買う案内は開かない（`PassTicketFaceStyle.option` の .unknown）
-                Text(PassTicketFaceStyle.profileUnreadable)
-                    .font(JPFont.caption)
-                    .foregroundStyle(WebTheme.text3)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("pass.pick.face.unreadable")
+                // 文が「もう一度お試しください」と言うので、その場で読み直せるボタンを隣に置く（2026-12-12）
+                HStack(alignment: .center, spacing: JPSpace.s) {
+                    Text(PassTicketFaceStyle.profileUnreadable)
+                        .font(JPFont.caption)
+                        .foregroundStyle(WebTheme.text3)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    RetryButton(isBusy: profileRetrying, compact: true) {
+                        guard !profileRetrying else { return }
+                        profileRetrying = true
+                        Task {
+                            await reloadProfile()
+                            profileRetrying = false
+                        }
+                    }
+                }
+                .accessibilityIdentifier("pass.pick.face.unreadable")
             } else {
             Text(isPro
                  ? L("選んだ券面で、すれちがった人の手元に届きます。", "Your ticket reaches people you pass in this design.")

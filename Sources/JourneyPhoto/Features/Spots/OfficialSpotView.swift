@@ -529,6 +529,8 @@ struct OfficialSpotView: View {
                                             title: L("行きたい", "Want to go"), filled: wanted)
             }
             .buttonStyle(.plain)
+            // 読み上げでも、もう入れてあるかが分かるように（見た目は旗の塗りだけで分けている）
+            .accessibilityAddTraits(wanted ? .isSelected : [])
             .accessibilityIdentifier("spot.official.wish")
         case .trip:
             // 旅行プランに入れる（出発が近いプランを先に選んで開く・入れた場所は「行きたい」にも入る）
