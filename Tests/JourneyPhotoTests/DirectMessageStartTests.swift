@@ -237,7 +237,9 @@ final class DirectMessageStartTests: XCTestCase {
         // 50人の外の検索は、フォロー中の全員の ID が読めたときだけ
         let beyond = slice(picker, from: "private func searchBeyond(_ text: String) async {", to: "\n    }\n")
         XCTAssertTrue(beyond.contains("hasMoreThanShown, let followingIds"))
-        XCTAssertTrue(beyond.contains("DMStart.searchHits(profiles, following: followingIds"))
+        XCTAssertTrue(beyond.contains("DMStart.searchHits(profiles ?? [], following: followingIds"))
+        // 探せなかった回は「見つかりませんでした」と言わない（2026-12-12）
+        XCTAssertTrue(beyond.contains("searchFailed = profiles == nil"))
     }
 
     /// 会話: 会話を始める入口から開いたときだけ 404 `notFound` を空の会話として開く（受信箱の 404 は今までどおり）。

@@ -77,13 +77,12 @@ struct PassBookView: View {
                         .font(JPFont.caption)
                         .foregroundStyle(WebTheme.text3)
                 }
-                .padding(.horizontal, JPSpace.gutter + JPSpace.xxs)
+                .padding(.horizontal, JPSpace.l)
                 .padding(.top, 10)
 
                 let status = self.status
-                // 2026-12-12 判断: 頭の行と数は下のタブ・格子と同じ左の端（16）。題だけ設定の画面と同じ 16＋4
                 statusRow(status)
-                    .padding(.horizontal, JPSpace.gutter)
+                    .padding(.horizontal, JPSpace.l)
                     .padding(.top, 14)
 
                 if contents.isEmpty {
@@ -95,7 +94,7 @@ struct PassBookView: View {
                             isLoading = true
                             attempt += 1
                         }
-                        .padding(.horizontal, JPSpace.gutter)
+                        .padding(.horizontal, JPSpace.l)
                         .padding(.top, JPSpace.l)
                     } else if let actionTitle = status.emptyActionTitle {
                         // オフ: 主ボタン1つ。押すと設定を積み、まず「オンにする」前の説明（札 #519）
@@ -109,7 +108,7 @@ struct PassBookView: View {
                     }
                 } else {
                     statsRow(PassBook.stats(book.filter { byId[$0.id] != nil }, prefectures: pass.ownerPrefectures))
-                        .padding(.horizontal, JPSpace.gutter)
+                        .padding(.horizontal, JPSpace.l)
                         .padding(.top, 18)
                     // 綴じた順 / 場所ごと / よく会う人。2026-10-31 判断（#426）: マイページと同じ札（下線が滑る・
                     // 当たりが広い・中身を横にめくる）。**同じカードを並べ直すだけ**なので、めくった先もすぐ出る
