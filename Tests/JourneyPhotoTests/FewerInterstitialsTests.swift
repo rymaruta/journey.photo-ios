@@ -270,6 +270,16 @@ final class FewerInterstitialsTests: XCTestCase {
                       "1枚が出ている間に評価・届いた画面・案内が重なる")
     }
 
+    /// 印から開くシートは、中身と「開く」を1つの値で渡す（2026-12-12）。`releases` と `showSheet` を別々に
+    /// 書いていた頃は、どちらも body で読まないので描き直されず、押す前の空の中身で開いて項目が1つも出なかった
+    func testBadgeOpensSheetWithItsReleases() async throws {
+        let badge = try AppSources.code("Sources/JourneyPhoto/Features/Settings/WhatsNewHomeBadge.swift")
+        XCTAssertTrue(badge.contains(".sheet(item: $presented, onDismiss: { gate.markSeen() })"),
+                      "印のシートが中身を一緒に受け取らない（空の中身で開く）")
+        XCTAssertTrue(badge.contains("WhatsNewView(releases: sheet.releases"), "シートが渡された中身を使っていない")
+        XCTAssertFalse(badge.contains("isPresented: $showSheet"), "中身と別の真偽値でシートを開いている")
+    }
+
     /// 設定から読んでも印を消す
     func testSettingsHistoryClearsBadge() async throws {
         let settings = try AppSources.code("Sources/JourneyPhoto/Features/Settings/SettingsView.swift")
