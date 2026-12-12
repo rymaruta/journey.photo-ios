@@ -63,32 +63,34 @@ enum DMPhotoDraftRules {
     static var cardCaption: String { L("この写真について送ります", "Sending about this photo") }
     /// 札を外すボタンの読み上げ
     static var removeLabel: String { L("写真を外す", "Remove photo") }
-    /// 承認前の会話で札を付けられないときの一言
-    static var blockedNote: String {
-        L("相手が返信するまでは写真を送れません。どの写真の話かを文の頭に入れました",
-          "You can't send photos until they reply. We added which photo you mean to the start of your message.")
-    }
-    static var blockedNoteWithoutTitle: String {
-        L("相手が返信するまでは写真を送れません", "You can't send photos until they reply.")
+    /// 承認前の会話で札を付けられないときの一言。**写真全般ではなく「この写真は」と言う**（2026-12-12・札 #883:
+    /// 相手自身の写真なら承認前でも送れるので、「写真を送れません」は言い過ぎ）。`titleAdded` は題を欄に入れたとき
+    static func blockedNote(titleAdded: Bool, language: String = Locale.preferredAppLanguage) -> String {
+        let note = L("この写真は、相手が返信するまで送れません", "This photo can't be sent until they reply.", language: language)
+        guard titleAdded else { return note }
+        return note + L("。どの写真の話かを文の頭に入れました", ". We added which photo you mean to the start of your message.",
+                        language: language)
     }
 
-    /// まだ会話が無いときの一言（1通目の決まりと写真の一言を1つにまとめる・2026-12-11 確かめ役: 一言が2つ重なっていた）
-    /// 決まりの文は札を付けたときと同じ（`DMText.firstMessageNote`・写しを作らない）。続けて、この写真を付けられないことを言う
+    /// まだ会話が無いときの一言（1通目の決まりと写真の一言を1つにまとめる・2026-12-11 確かめ役: 一言が2つ重なっていた）。
+    /// どちらの文も使い回す（`DMText.firstMessageNote` と `blockedNote`・写しを作らない）
     static func firstMessageNote(name: String, titleAdded: Bool, language: String = Locale.preferredAppLanguage) -> String {
-        let rule = DMText.firstMessageNote(name: name, language: language)
-        guard titleAdded else {
-            return rule + L("。この写真は、相手が返信するまで送れません", " This photo can't be sent until they reply.",
-                            language: language)
-        }
-        return rule + L("。この写真は相手が返信するまで送れないので、どの写真の話かを文の頭に入れました",
-                        " This photo can't be sent until they reply, so we added which photo you mean to the start of your message.",
-                        language: language)
+        DMText.firstMessageNote(name: name, language: language) + L("。", ". ", language: language)
+            + blockedNote(titleAdded: titleAdded, language: language)
     }
 
     /// 写真の札を付けた1通が断られたときの欄の上の一言。写真が見られなくなった（`photoNotFound`）ときだけ。
     /// ほかの断りは nil（サーバーの言葉・`DMText.refusal`）
     static func refusalText(code: String?) -> String? {
         code == "photoNotFound" ? L("この写真は送れなくなりました", "This photo can no longer be sent.") : nil
+    }
+
+    /// 写真の札を付けた1通が断られたときに、欄の上の赤い一言（`actionError`）に出す文。**承認前の断り（`requestPhoto`）は
+    /// 出さない**——札を下ろして承認前の一言（`blockedNote`）に替わるので、同じことを2行で言わない（2026-12-12 確かめ役）。
+    /// 写真が見られなくなったら `refusalText`、ほかはサーバーの言葉（`fallback`）
+    static func actionText(code: String?, fallback: String?) -> String? {
+        if code == "requestPhoto" { return nil }
+        return refusalText(code: code) ?? fallback
     }
 
     /// 札を付けられない会話で、欄が空なら頭に入れる文（2026-12-11 判断・撮影地の文字をそのまま入れると不自然だった）:

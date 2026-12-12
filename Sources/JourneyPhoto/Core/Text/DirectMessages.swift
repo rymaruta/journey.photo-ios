@@ -369,9 +369,9 @@ enum DMText {
         case "empty":
             return t("メッセージを入力してください", "Type a message.")
         case "requestPhoto":
-            // 承認前は写真を送れない（2026-11-11 判断・URL と同じ考え・`dm.ts` の `PHOTO_REFUSED`）
-            return t("承認されるまでは写真を送れません。文字で送ってください",
-                     "You can't send photos until they accept. Send text instead.")
+            // 承認前に送れる写真は相手自身の写真だけ（2026-12-12 判断・札 #883）。文は `dm.ts` の `PHOTO_REFUSED` と同じ
+            return t("承認されるまでは、相手の写真のほかは送れません",
+                     "Until they accept, you can only send photos that are theirs.")
         case "photoNotFound":
             return t("この写真は送れません", "This photo can't be sent.")
         case APIError.contentRejectedCode:
@@ -505,7 +505,7 @@ enum DMText {
 // MARK: - ストーリーの返信欄（画面案「ストーリーからの返信」A〜E）
 
 /// ストーリーへの返信が会話に写るときの門（2026-11-10 札 #505）。サーバーは文字の返信を、その人との会話の1通として
-/// 写す（`mirrorStoryReplyToDm`）。承認前の会話には**文字3通まで・URL 不可**が掛かり、外れた返信は会話に写らない
+/// 写す（`mirrorStoryReplyToDm`）。承認前の会話には**3通まで・URL 不可**が掛かり、外れた返信は会話に写らない
 /// ——黙って会話に残らない返信を作らないよう、返信欄が先に知って止める（板の案 B・D・E）
 struct DMReplyGate: Equatable {
     /// ストーリーの持ち主（会話の相手）
@@ -726,7 +726,7 @@ struct DMPeerSeed: Hashable, Identifiable {
 /// サーバーの門（`api-user/src/dm.ts` の `sendDm`・本番 main 2b9a4384）: 新しい会話を始められるのは
 /// **自分が相手をフォローしているときだけ**（していなければ 404 `notFound`）。だから入口はフォロー中の人にだけ出す——
 /// 押して断られる体験を作らない。届いた側の置き場所（受信箱かリクエスト）は相手との関係で決まるが、
-/// 送る側の決まり（返信か承認までは文字3通・URL 不可）は全員に同じ
+/// 送る側の決まり（返信か承認までは3通まで・URL 不可・写真は相手自身のものだけ）は全員に同じ
 enum DMStart {
 
     /// プロフィールの「メッセージ」を押したときの動き（2026-11-10・確かめ役の指摘）。
@@ -894,7 +894,7 @@ enum DMLinks {
 // MARK: - 写真を送る（2026-11-11・札 #541）
 
 /// 写真を DM で送る口（写真の詳細の「送る」のシートから呼ぶ）。会話 id は2人から組む（`DMStart.conversationId`）。
-/// **承認前の相手には送れない**（サーバーが 400 `requestPhoto` を返す・`DMText.refusal` の言葉）
+/// **承認前の相手には、その相手自身の写真のほかは送れない**（サーバーが 400 `requestPhoto` を返す・`DMText.refusal` の言葉・札 #883）
 enum DMPhotoSend {
 
     enum Failure: Error, Equatable {

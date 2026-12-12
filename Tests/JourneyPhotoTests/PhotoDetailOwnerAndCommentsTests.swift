@@ -266,11 +266,32 @@ final class PhotoDetailOwnerAndCommentsTests: XCTestCase {
     func testFirstMessageNoteIsOne() {
         let added = DMPhotoDraftRules.firstMessageNote(name: "さき", titleAdded: true, language: "ja")
         XCTAssertEqual(added, "さきさんが承認するまで、送れるのは3通までで、リンクは送れません。"
-                       + "この写真は相手が返信するまで送れないので、どの写真の話かを文の頭に入れました")
+                       + "この写真は、相手が返信するまで送れません。どの写真の話かを文の頭に入れました")
         XCTAssertEqual(DMPhotoDraftRules.firstMessageNote(name: "さき", titleAdded: false, language: "ja"),
                        "さきさんが承認するまで、送れるのは3通までで、リンクは送れません。この写真は、相手が返信するまで送れません",
                        "入れていないのに入れたと言う")
         XCTAssertTrue(DMPhotoDraftRules.firstMessageNote(name: "Saki", titleAdded: true, language: "en").contains("photo"))
+    }
+
+    /// 🔴 承認前の一言は写真全般ではなく「この写真は」と言う（相手自身の写真なら送れるので・2026-12-12 札 #883）
+    func testBlockedNoteSaysThisPhoto() {
+        for added in [true, false] {
+            let note = DMPhotoDraftRules.blockedNote(titleAdded: added, language: "ja")
+            XCTAssertTrue(note.hasPrefix("この写真は、相手が返信するまで送れません"), note)
+            XCTAssertFalse(note.contains("写真を送れません"), "写真全般を送れないと言っている: \(note)")
+            XCTAssertEqual(note.contains("文の頭に入れました"), added)
+            XCTAssertTrue(DMPhotoDraftRules.blockedNote(titleAdded: added, language: "en").hasPrefix("This photo"))
+        }
+    }
+
+    /// 🔴 写真の頁から持ってきた1通が承認前で断られたら、欄の上の赤い一言は出さない（承認前の一言だけ・同じことを2行で
+    /// 言わない・2026-12-12 確かめ役）。写真が見られなくなったときと、ほかの断りは今までどおり
+    func testRequestPhotoRefusalSaysItOnce() {
+        XCTAssertNil(DMPhotoDraftRules.actionText(code: "requestPhoto", fallback: "承認されるまでは、相手の写真のほかは送れません"))
+        XCTAssertEqual(DMPhotoDraftRules.actionText(code: "photoNotFound", fallback: "x"),
+                       L("この写真は送れなくなりました", "This photo can no longer be sent."))
+        XCTAssertEqual(DMPhotoDraftRules.actionText(code: "requestUrl", fallback: "URLは送れません"), "URLは送れません")
+        XCTAssertNil(DMPhotoDraftRules.actionText(code: "busy", fallback: nil))
     }
 
     /// 🔴 1通目の前の決まりは「文字3通」と言わない（2026-12-12・札 #883）。相手自身の写真を付けて送れるので、
