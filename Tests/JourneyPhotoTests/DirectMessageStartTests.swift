@@ -98,9 +98,9 @@ final class DirectMessageStartTests: XCTestCase {
     /// 1通目の前の一言（送る前に決まりを言う）。サーバーの断り（3通・リンク）と同じ数・同じ言い方
     func testFirstMessageNoteSaysTheRulesBeforeSending() async {
         XCTAssertEqual(DMText.firstMessageNote(name: "B", language: "ja"),
-                       "Bさんが承認するまで、送れるのは文字3通までで、リンクは送れません")
+                       "Bさんが承認するまで、送れるのは3通までで、リンクは送れません")
         XCTAssertEqual(DMText.firstMessageNote(name: "B", language: "en"),
-                       "Until B accepts, you can send up to 3 text messages, without links.")
+                       "Until B accepts, you can send up to 3 messages, without links.")
         XCTAssertEqual(DMRules.requestLimit, 3)
         XCTAssertTrue(DMText.refusal(status: 429, code: "requestLimit", fallback: "", language: "ja").contains("3通"))
     }

@@ -73,13 +73,15 @@ enum DMPhotoDraftRules {
     }
 
     /// まだ会話が無いときの一言（1通目の決まりと写真の一言を1つにまとめる・2026-12-11 確かめ役: 一言が2つ重なっていた）
+    /// 決まりの文は札を付けたときと同じ（`DMText.firstMessageNote`・写しを作らない）。続けて、この写真を付けられないことを言う
     static func firstMessageNote(name: String, titleAdded: Bool, language: String = Locale.preferredAppLanguage) -> String {
-        let limit = DMRules.requestLimit
-        let rule = L("\(name)さんが承認するまで、送れるのは文字\(limit)通までで、リンクと写真は送れません",
-                     "Until \(name) accepts, you can send up to \(limit) text messages, without links or photos.",
-                     language: language)
-        guard titleAdded else { return rule }
-        return rule + L("。どの写真の話かを文の頭に入れました", " We added which photo you mean to the start of your message.",
+        let rule = DMText.firstMessageNote(name: name, language: language)
+        guard titleAdded else {
+            return rule + L("。この写真は、相手が返信するまで送れません", " This photo can't be sent until they reply.",
+                            language: language)
+        }
+        return rule + L("。この写真は相手が返信するまで送れないので、どの写真の話かを文の頭に入れました",
+                        " This photo can't be sent until they reply, so we added which photo you mean to the start of your message.",
                         language: language)
     }
 

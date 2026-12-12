@@ -351,7 +351,7 @@ enum DMText {
             return t("URLは送れません。リンクを消して、文字だけで送ってください",
                      "Links can't be sent yet. Remove the link and send text only.")
         case "requestLimit":
-            return t("承認されるまで、送れるのは文字\(DMRules.requestLimit)通までです",
+            return t("承認されるまで、送れるのは\(DMRules.requestLimit)通までです",
                      "You can send up to \(DMRules.requestLimit) messages until they accept.")
         case "busy":
             return t("混み合っています。もう一度お試しください", "It's busy right now. Please try again.")
@@ -402,13 +402,13 @@ enum DMText {
         let limit = DMRules.requestLimit
         switch remaining {
         case ...0:
-            return t("\(name)さんが承認するまで、送れるのは文字\(limit)通までです（\(limit)/\(limit)）",
+            return t("\(name)さんが承認するまで、送れるのは\(limit)通までです（\(limit)/\(limit)）",
                      "Until \(name) accepts, you can send up to \(limit) messages (\(limit)/\(limit)).")
         case 1:
             return t("\(name)さんが承認するまで、あと1通送れます",
                      "You can send 1 more message until \(name) accepts.")
         default:
-            return t("\(name)さんが承認するまで、送れるのは文字\(limit)通までです",
+            return t("\(name)さんが承認するまで、送れるのは\(limit)通までです",
                      "Until \(name) accepts, you can send up to \(limit) messages.")
         }
     }
@@ -416,11 +416,13 @@ enum DMText {
     /// 1通目を送る前の案内（2026-11-10 判断・まだ会話が無い相手を、プロフィールか「新しいメッセージ」から開いたとき）。
     /// **送る前に**決まりが分かるように、通数とリンクの決まりを1つの文で言う。言い方はサーバーの断り
     /// （「承認されるまでは3通までです」「承認されるまではリンクを送れません」・`dm.ts`）と、
-    /// リクエスト一覧の説明（「相手が送れるのは文字3通までで、リンクは送れません」）にそろえる
+    /// リクエスト一覧の説明にそろえる。
+    /// 2026-12-12 判断（札 #883）: 「文字3通」と言わない。相手自身の写真は承認前でも付けて送れ、写真の1通も3通に入るので、
+    /// 写真を付けているときに「文字」と言うとずれる
     static func firstMessageNote(name: String, language: String = Locale.preferredAppLanguage) -> String {
         let limit = DMRules.requestLimit
-        return L("\(name)さんが承認するまで、送れるのは文字\(limit)通までで、リンクは送れません",
-                 "Until \(name) accepts, you can send up to \(limit) text messages, without links.",
+        return L("\(name)さんが承認するまで、送れるのは\(limit)通までで、リンクは送れません",
+                 "Until \(name) accepts, you can send up to \(limit) messages, without links.",
                  language: language)
     }
 

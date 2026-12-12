@@ -265,12 +265,29 @@ final class PhotoDetailOwnerAndCommentsTests: XCTestCase {
     /// まだ会話が無いときの一言は1つ（1通目の決まりと写真の一言をまとめる）
     func testFirstMessageNoteIsOne() {
         let added = DMPhotoDraftRules.firstMessageNote(name: "さき", titleAdded: true, language: "ja")
-        XCTAssertTrue(added.contains("文字3通まで"))
-        XCTAssertTrue(added.contains("写真は送れません"))
-        XCTAssertTrue(added.contains("文の頭に入れました"))
-        XCTAssertFalse(DMPhotoDraftRules.firstMessageNote(name: "さき", titleAdded: false, language: "ja")
-            .contains("文の頭に入れました"), "入れていないのに入れたと言う")
-        XCTAssertTrue(DMPhotoDraftRules.firstMessageNote(name: "Saki", titleAdded: true, language: "en").contains("photos"))
+        XCTAssertEqual(added, "さきさんが承認するまで、送れるのは3通までで、リンクは送れません。"
+                       + "この写真は相手が返信するまで送れないので、どの写真の話かを文の頭に入れました")
+        XCTAssertEqual(DMPhotoDraftRules.firstMessageNote(name: "さき", titleAdded: false, language: "ja"),
+                       "さきさんが承認するまで、送れるのは3通までで、リンクは送れません。この写真は、相手が返信するまで送れません",
+                       "入れていないのに入れたと言う")
+        XCTAssertTrue(DMPhotoDraftRules.firstMessageNote(name: "Saki", titleAdded: true, language: "en").contains("photo"))
+    }
+
+    /// 🔴 1通目の前の決まりは「文字3通」と言わない（2026-12-12・札 #883）。相手自身の写真を付けて送れるので、
+    /// 写真の札を出しているときに「文字」と言うとずれる。承認前の残りの案内と、3通を超えたときの断りも同じ言い方
+    func testRequestRuleDoesNotSayTextOnly() {
+        for language in ["ja", "en"] {
+            let notes = [DMText.firstMessageNote(name: "B", language: language),
+                         DMPhotoDraftRules.firstMessageNote(name: "B", titleAdded: true, language: language),
+                         DMText.requestNote(name: "B", remaining: 3, language: language) ?? "",
+                         DMText.requestNote(name: "B", remaining: 0, language: language) ?? "",
+                         DMText.refusal(status: 429, code: "requestLimit", fallback: "x", language: language)]
+            for note in notes {
+                XCTAssertFalse(note.contains("文字"), "「文字」と言っている: \(note)")
+                XCTAssertFalse(note.contains("text message"), "text messages と言っている: \(note)")
+            }
+        }
+        XCTAssertEqual(DMText.firstMessageNote(name: "B", language: "ja"), "Bさんが承認するまで、送れるのは3通までで、リンクは送れません")
     }
 
     /// × で外したら札も一言も出さない
