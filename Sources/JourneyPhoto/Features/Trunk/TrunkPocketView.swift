@@ -7,6 +7,7 @@ import SwiftUI
 /// 下の帯: 選んでいるラベル → 貼る（真鍮の塗り）・好きなデザインで作る（作れる回数があるときだけ・#706）・削除（危険の字）。
 /// 2026-11-23（札 #706）: Pro の月3回の作り直しはやめた（作り直しは届いた画面で、全員が1枚につき3回）。
 /// **「捨てる」とは言わない**（削除）。削除は確認してから（戻せない）。
+/// 2026-12-12（案1）: 入口は貼る画面の「一覧と設定」（シート）。いちばん下に受け取りのスイッチ。
 struct TrunkPocketView: View {
     @ObservedObject var model: TrunkViewModel
 
@@ -76,6 +77,7 @@ struct TrunkPocketView: View {
                         ForEach(state.pocket) { label in cell(label) }
                     }
                 }
+                receiveCard(state)
             }
             .padding(.horizontal, 20)
             .padding(.top, 8)
@@ -85,6 +87,34 @@ struct TrunkPocketView: View {
         .overlay(alignment: .bottom) {
             if !state.pocket.isEmpty { actionBar(state) }
         }
+    }
+
+    /// ラベルを受け取るか（オフの間は投稿してもラベルは届かない。戻してもさかのぼらない）。
+    /// 2026-12-12 案1: トランクの画面の下の札から、ラベルを扱うこの画面へ移した（#706 のときからの予定）
+    private func receiveCard(_ state: TrunkState) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Toggle(isOn: Binding(get: { model.state?.receiveLabels ?? true },
+                                 set: { on in Task { await model.setReceiveLabels(on) } })) {
+                Text(L("投稿のお礼にラベルを受け取る", "Receive a label when you post"))
+                    .font(.subheadline)
+                    .foregroundStyle(WebTheme.text)
+            }
+            .tint(WebTheme.accent)
+            .disabled(model.busy || model.showingSaved)
+            .accessibilityIdentifier("trunk.receive")
+            if !state.receiveLabels {
+                Text(L("止めている間に投稿した写真には、あとから受け取りに戻しても届きません。",
+                       "Photos you post while this is off won\u{2019}t bring labels later, even if you turn it back on."))
+                    .font(.caption)
+                    .foregroundStyle(TrunkStyle.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .frame(minHeight: 52)
+        .trunkCard(radius: 14)
+        .padding(.top, 8)
     }
 
     private var pocketEyebrow: some View {

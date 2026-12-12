@@ -2,14 +2,14 @@ import SwiftUI
 
 /// 旅のトランク（モック Main.dc.html・2026-10-17 owner 承認）。入口は ≡ のメニューの「旅の楽しみ」（2026-12-11 札 #875 の3 にマイページの荷札から移した）。
 ///
-/// **2026-11-23 判断（札 #711・案「トランクを見やすく」版3・owner 承認）**: 同じ形の行が9本並び、毎日使う
-/// 「ラベルを貼る」とたまにしか使わない「トランクの型」の見分けがつかなかった。上から:
-/// 眉ラベル（MY TRUNK 型の名前）→ トランク（押すと回す・右下に「回して見る」）→ 数え札3つ（「貼ったラベル ›」で一覧）→
-/// **状態で替わる大きいボタン1つ**（真鍮の塗りに墨・`TrunkHome.primary`）→ **4つのカード**（カプセル・部品箱・手荷物タグ・
-/// ふた。大きいボタンと同じことは出さない）→ 手持ちのラベル・トランクの型・受け取りの札。
-/// 最近貼ったラベル3枚の段はなくした（トランクの絵に貼ってあるものと同じだった）。
-/// 状態は6つ（ラベルあり・ラベル0で硬貨あり・どちらも0・初めて開いた・読み込み中・圏外。`TrunkHome.screen`）。
-/// 受け取りの設定は「手持ちのラベル」の画面へ移す案だが、ステッカーの札 #706 のあとに作るので今は最後の札に残す
+/// **2026-12-12 判断（案1「集める棚と飾る棚」・owner が選んだ。デザインの板の頁19）**: 前（札 #711）は状態で替わる
+/// 大きいボタン1つと、状態で並びが入れ替わる4つのカード、その下に手持ち・型・受け取りの行で、押せる所が10か所、
+/// 強さがみな同じだった（owner「どこに何があるかわからん、ただおいただけ」）。上から:
+/// 眉ラベル（MY TRUNK 型の名前）→ トランク（押すと回す・右下に「回して見る」）→ 数の行1行（「10枚のラベル ›」で一覧）→
+/// **「集める」の棚**（カプセル・部品箱・手荷物タグ）→ **「飾る」の棚**（ラベルを貼る・ふたを開ける・トランクの型）。
+/// 6つの置き場は状態で変えない。やることがあるカードにだけ真鍮の数と縁（`TrunkHome.badge`）。
+/// 「手持ちのラベル」の行は「ラベルを貼る」に1つにした（貼る画面の「一覧と設定」から開く）。受け取りのスイッチは
+/// 手持ちのラベルの画面へ移した。まだ何も届いていない人には、数の行の代わりに「写真を投稿」を出す
 struct TrunkView: View {
     /// 名札に刻む名前（寝台列車・飛行艇の型）
     var ownerName: String?
@@ -28,7 +28,7 @@ struct TrunkView: View {
     @State private var showSpin = false
     @State private var showPaywall = false
     @State private var showStick = false
-    /// 大きいボタンとカードから開く画面
+    /// カードから開く画面
     @State private var route: TrunkHomeTile?
     /// 初めて開いたときの揺れ（トランクを左右に少し回す角度）と「回して見る」の光
     @State private var wiggle = 0.0
@@ -150,7 +150,7 @@ struct TrunkView: View {
         }
     }
 
-    /// 読み込み中（案の模型: 形は同じで灰。眉ラベル・薄いトランク・数え札・大きいボタン・4つのカード）
+    /// 読み込み中（形は同じで灰。眉ラベル・薄いトランク・数の行・2つの棚の3枚ずつのカード）
     private var loadingSkeleton: some View {
         ScrollView {
             VStack(spacing: 0) {
@@ -160,21 +160,23 @@ struct TrunkView: View {
                 TrunkFigure(model: .leather, posts: 0, width: 300)
                     .opacity(0.22)
                     .padding(.top, 30)
-                RoundedRectangle(cornerRadius: 10).fill(WebTheme.surface4)
-                    .frame(height: 48)
-                    .padding(.horizontal, 20)
-                    .padding(.top, 24)
-                Capsule().fill(WebTheme.surface4)
-                    .frame(height: JPHeight.primaryButton)
-                    .padding(.horizontal, 20)
-                    .padding(.top, 14)
-                LazyVGrid(columns: tileColumns, spacing: 8) {
-                    ForEach(0..<4, id: \.self) { _ in
-                        RoundedRectangle(cornerRadius: 14).fill(WebTheme.surface4).frame(height: 84)
+                RoundedRectangle(cornerRadius: 6).fill(WebTheme.surface4)
+                    .frame(width: 240, height: 16)
+                    .padding(.top, 26)
+                ForEach(0..<2, id: \.self) { _ in
+                    VStack(alignment: .leading, spacing: 10) {
+                        RoundedRectangle(cornerRadius: 4).fill(WebTheme.surface4)
+                            .frame(width: 56, height: 16)
+                        HStack(spacing: Self.tileSpacing) {
+                            ForEach(0..<3, id: \.self) { _ in
+                                RoundedRectangle(cornerRadius: Self.tileRadius).fill(WebTheme.surface4)
+                                    .frame(height: Self.tileHeight)
+                            }
+                        }
                     }
+                    .padding(.horizontal, 20)
+                    .padding(.top, 22)
                 }
-                .padding(.horizontal, 20)
-                .padding(.top, 10)
             }
             // 読み上げは「読み込み中」1つ（骨格の一つずつを読ませない）
             .accessibilityElement(children: .ignore)
@@ -209,26 +211,15 @@ struct TrunkView: View {
                 trunkStage(state)
                     .opacity(saved ? 0.55 : 1)
                 if model.isEmpty {
-                    Text(TrunkHome.firstNote)
-                        .font(.subheadline)
-                        .foregroundStyle(TrunkStyle.muted)
-                        .multilineTextAlignment(.center)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.horizontal, 24)
-                        .padding(.top, 12)
-                        // 子の目印（押せるもの）を消さないよう、入れ物の要素にしてから名前を付ける（2026-10-17・run 464）
-                        .accessibilityElement(children: .contain)
-                        .accessibilityIdentifier("trunk.empty")
+                    firstStep(disabled: saved)
                 } else {
-                    stats(state)
+                    summary(state)
                 }
-                primaryButton(state, disabled: saved)
-                    .padding(.top, 14)
-                tiles(state, disabled: saved)
-                    .padding(.top, 10)
-                menu(state, disabled: saved)
-                    .padding(.top, 12)
-                    .padding(.bottom, 32)
+                ForEach(TrunkHomeShelf.allCases, id: \.self) { shelf in
+                    self.shelf(shelf, state: state, disabled: saved)
+                        .padding(.top, 22)
+                }
+                Color.clear.frame(height: 32)
             }
         }
         // 子の目印（押せるもの）を消さないよう、入れ物の要素にしてから名前を付ける（2026-10-17・run 464）
@@ -359,117 +350,120 @@ struct TrunkView: View {
         }
     }
 
-    /// 数え札（モック: 22pt の数字・12pt の説明・上下に線）。「貼ったラベル ›」は真鍮で、押すと貼ったラベルの一覧
-    /// （前の「最近貼ったラベル」の「すべて見る」と同じ1回）
-    private func stats(_ state: TrunkState) -> some View {
+    // MARK: 数の行・初めての一歩
+
+    /// 数の行（模型: トランクの下の1行。数は 15 の白、言葉は 12 の灰）。「10枚のラベル ›」は真鍮で、押すと
+    /// 貼ったラベルの一覧（前の数え札の「貼ったラベル ›」と同じ1回）。大きい字の設定では縦に積む
+    private func summary(_ state: TrunkState) -> some View {
         let s = TrunkText.stats(state)
-        return HStack(spacing: 8) {
-            NavigationLink {
-                TrunkStuckLabelsView(labels: state.stuck)
-            } label: {
-                statCell(String(s.stuck), TrunkHome.stuckCaption, link: true)
-                    .frame(minHeight: WebTheme.minTapTarget)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("trunk.allLabels")
-            statCell(String(s.countries), L("の国と地域", "Countries & regions"))
-            statCell(s.sinceYear.map(String.init) ?? "—", L("年から", "Since"))
+        let stuck = NavigationLink {
+            TrunkStuckLabelsView(labels: state.stuck)
+        } label: {
+            summaryItem(String(s.stuck), TrunkHome.stuckCaption, link: true)
+                .frame(minHeight: WebTheme.minTapTarget)
+                .contentShape(Rectangle())
         }
-        .padding(.vertical, 12)
-        .overlay(alignment: .top) { TrunkStyle.line.frame(height: 1) }
-        .overlay(alignment: .bottom) { TrunkStyle.line.frame(height: 1) }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("trunk.allLabels")
+        let countries = summaryItem(String(s.countries), TrunkHome.countriesCaption)
+        let since = summaryItem(s.sinceYear.map(String.init) ?? "—", TrunkHome.sinceCaption)
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 20) { stuck; countries; since }
+            VStack(spacing: 4) { stuck; countries; since }
+        }
         .padding(.horizontal, 20)
-        .padding(.top, 12)
+        .padding(.top, 8)
     }
 
-    private func statCell(_ value: String, _ caption: String, link: Bool = false) -> some View {
-        VStack(spacing: 2) {
+    private func summaryItem(_ value: String, _ caption: String, link: Bool = false) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 3) {
             Text(value)
-                .font(JPFont.number(22, weight: .semibold, relativeTo: .title2))
+                .font(JPFont.number(15, weight: .semibold, relativeTo: .subheadline))
                 .foregroundStyle(WebTheme.text)
-            HStack(spacing: 2) {
-                Text(caption)
-                if link {
-                    Image(systemName: "chevron.right")
-                        .font(.caption2.weight(.semibold))
-                        .accessibilityHidden(true)
-                }
+            Text(caption)
+                .font(JPFont.caption)
+                .foregroundStyle(link ? WebTheme.accent : TrunkStyle.muted)
+            if link {
+                Image(systemName: "chevron.right")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(WebTheme.accent)
+                    .accessibilityHidden(true)
             }
-            .font(.caption)
-            .foregroundStyle(link ? WebTheme.accent : TrunkStyle.muted)
-            // アクセシビリティの大きさでは折り返す（1行では「貼ったラ…」と切れた・2026-10-21 Mac run 628）
-            .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
-            .multilineTextAlignment(.center)
-            .minimumScaleFactor(0.8)
         }
-        .frame(maxWidth: .infinity)
+        .lineLimit(1)
         .accessibilityElement(children: .combine)
     }
 
-    // MARK: 大きいボタンと4つのカード
-
-    /// 状態で替わる大きいボタン（写真の無い画面なので真鍮の塗りに墨・50 の丸。2行目は何があるから押すのか）
-    private func primaryButton(_ state: TrunkState, disabled: Bool) -> some View {
-        let action = TrunkHome.primary(state)
-        return Button { perform(action) } label: {
-            VStack(spacing: 1) {
-                Text(TrunkHome.title(action))
+    /// まだ何も届いていない人（数の行の代わり）: ひとことと「写真を投稿」（写真の無い画面の主ボタン: 真鍮の塗りに墨・50 の丸）
+    private func firstStep(disabled: Bool) -> some View {
+        VStack(spacing: 14) {
+            Text(TrunkHome.firstNote)
+                .font(.subheadline)
+                .foregroundStyle(TrunkStyle.muted)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            Button { tabRouter.openPost(.photo) } label: {
+                Text(TrunkHome.postTitle)
                     .font(.callout.weight(.bold))
-                Text(TrunkHome.subtitle(action, pocket: state.pocket.count, coins: state.coins))
-                    .font(JPFont.caption)
-                    .opacity(0.8)
+                    .foregroundStyle(WebTheme.accentText)
+                    .frame(maxWidth: .infinity, minHeight: JPHeight.primaryButton)
+                    .background(WebTheme.accentFill, in: Capsule())
+                    .contentShape(Capsule())
             }
-            .foregroundStyle(WebTheme.accentText)
-            .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
-            .multilineTextAlignment(.center)
-            .minimumScaleFactor(0.8)
-            .padding(.vertical, 6)
-            .padding(.horizontal, 16)
-            .frame(maxWidth: .infinity, minHeight: JPHeight.primaryButton)
-            .background(WebTheme.accentFill, in: Capsule())
-            .contentShape(Capsule())
+            .buttonStyle(TrunkPressStyle())
+            .disabled(disabled)
+            .opacity(disabled ? 0.45 : 1)
+            .accessibilityIdentifier(TrunkHome.postIdentifier)
         }
-        .buttonStyle(TrunkPressStyle())
-        .disabled(disabled)
-        .opacity(disabled ? 0.45 : 1)
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier(TrunkHome.identifier(action))
-        .padding(.horizontal, 20)
+        .padding(.horizontal, 24)
+        .padding(.top, 12)
+        // 子の目印（押せるもの）を消さないよう、入れ物の要素にしてから名前を付ける（2026-10-17・run 464）
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("trunk.empty")
     }
 
-    private let tileColumns = Array(repeating: GridItem(.flexible(), spacing: 8), count: 2)
+    // MARK: 2つの棚
 
-    /// 2つずつの段（`TrunkHome.tileRows`）。3枚のとき（手荷物タグに対応していないサーバー）は3枚目が横いっぱい
-    private func tiles(_ state: TrunkState, disabled: Bool) -> some View {
-        let rows = TrunkHome.tileRows(TrunkHome.tiles(for: TrunkHome.primary(state), showsTags: state.supportsTagPicks))
-        return VStack(spacing: 8) {
-            ForEach(rows, id: \.self) { row in
-                HStack(spacing: 8) {
-                    ForEach(row, id: \.self) { tile in
-                        Button { open(tile) } label: { tileFace(tile, state: state) }
-                            .buttonStyle(JPRowButtonStyle())
-                            .disabled(disabled)
-                            .opacity(disabled ? 0.4 : 1)
-                            .accessibilityElement(children: .combine)
-                            .accessibilityIdentifier(TrunkHome.identifier(tile))
-                    }
+    /// カードの高さ・角・間（模型: 3列・高さ 112・角 16・間 8）
+    private static let tileHeight: CGFloat = 112
+    private static let tileRadius: CGFloat = 16
+    private static let tileSpacing: CGFloat = 8
+
+    /// 棚（明朝の見出しと、右へ消える真鍮の線。下に3枚のカード）。手荷物タグに対応していないサーバーでは
+    /// 「集める」が2枚になり、2枚で横いっぱいを分ける（右に穴を空けない）
+    private func shelf(_ shelf: TrunkHomeShelf, state: TrunkState, disabled: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                Text(TrunkHome.shelfTitle(shelf))
+                    .font(JPFont.rowTitle)
+                    .foregroundStyle(WebTheme.text)
+                    .accessibilityAddTraits(.isHeader)
+                LinearGradient(colors: [WebTheme.accent.opacity(0.5), WebTheme.accent.opacity(0)],
+                               startPoint: .leading, endPoint: .trailing)
+                    .frame(height: 1)
+                    .accessibilityHidden(true)
+            }
+            HStack(alignment: .top, spacing: Self.tileSpacing) {
+                ForEach(TrunkHome.tiles(shelf, showsTags: state.supportsTagPicks), id: \.self) { tile in
+                    Button { open(tile) } label: { tileFace(tile, state: state) }
+                        .buttonStyle(JPRowButtonStyle())
+                        .disabled(disabled)
+                        .opacity(disabled ? 0.4 : 1)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier(TrunkHome.identifier(tile))
                 }
             }
         }
         .padding(.horizontal, 20)
     }
 
-    /// カード（模型: 札の地・角 14・高さ 84 以上。上に真鍮の印、下に名前 15 と数 12）
+    /// カード（模型: 札の地・角 16・高さ 112。上に真鍮の線画、下に名前と数。やることがあれば真鍮の縁と右上の数）
     private func tileFace(_ tile: TrunkHomeTile, state: TrunkState) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 4) {
-                tileIcon(tile)
-                Spacer(minLength: 4)
-            }
-            .frame(height: 22)
+        let badge = TrunkHome.badge(tile, state: state)
+        return VStack(alignment: .leading, spacing: 6) {
+            TrunkShelfIcon(tile: tile)
             Spacer(minLength: 0)
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(TrunkHome.tileTitle(tile))
                     .font(JPFont.bodyEmphasis)
                     .foregroundStyle(WebTheme.text)
@@ -477,35 +471,29 @@ struct TrunkView: View {
                     .font(JPFont.meta)
                     .foregroundStyle(TrunkStyle.muted)
             }
+            // アクセシビリティの大きさでは折り返す（1行では字が切れる・2026-10-21 Mac run 628 と同じ）
             .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
-            .minimumScaleFactor(0.8)
+            .minimumScaleFactor(0.75)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        .frame(maxWidth: .infinity, minHeight: 84, alignment: .leading)
-        .trunkCard(radius: 14)
-        .contentShape(RoundedRectangle(cornerRadius: 14))
-    }
-
-    @ViewBuilder
-    private func tileIcon(_ tile: TrunkHomeTile) -> some View {
-        if tile == .gacha {
-            TrunkCoinMark(size: 20)
-        } else {
-            Image(systemName: TrunkHome.symbol(tile))
-                .font(.system(size: 19, weight: .regular))
-                .foregroundStyle(WebTheme.accent)
-                .accessibilityHidden(true)
+        .padding(.leading, 12)
+        .padding(.trailing, 10)
+        .padding(.top, 10)
+        .padding(.bottom, 12)
+        .frame(maxWidth: .infinity, minHeight: Self.tileHeight, alignment: .leading)
+        .trunkCard(radius: Self.tileRadius)
+        .overlay {
+            if badge != nil {
+                RoundedRectangle(cornerRadius: Self.tileRadius)
+                    .strokeBorder(WebTheme.accent.opacity(0.55), lineWidth: JPStroke.hairline)
+            }
         }
-    }
-
-    private func perform(_ action: TrunkHomeAction) {
-        switch action {
-        case .stick: showStick = true
-        case .gacha: route = .gacha
-        case .parts: route = .parts
-        case .post: tabRouter.openPost(.photo)
+        .overlay(alignment: .topTrailing) {
+            if let badge {
+                CountBadge(count: badge, maximum: 99)
+                    .padding(8)
+            }
         }
+        .contentShape(RoundedRectangle(cornerRadius: Self.tileRadius))
     }
 
     private func open(_ tile: TrunkHomeTile) {
@@ -528,71 +516,11 @@ struct TrunkView: View {
                               ownerName: ownerName, parts: state.equipped,
                               wrinkles: TrunkWrinkles(userId: auth.userId).strengths, tagPicks: state.tagPicks)
             }
+        case .models:
+            TrunkModelsView(model: model, ownerName: ownerName)
         case .stick:
             EmptyView()
         }
-    }
-
-    // MARK: 下の札
-
-    /// 手持ち・型・受け取り（モック: 札・行 52・区切り）。受け取りは #706 のあとに「手持ちのラベル」の画面へ移す。
-    ///
-    /// `disabled`: 圏外で前に読んだトランクを出している間（2026-11-23 判断・確かめ役の指摘: 大きいボタンとカードは
-    /// 押せないのに、この2行だけ押せて、開いた先で書き込みが失敗していた）。カードと同じ薄さにし、`.disabled` で
-    /// 読み上げでも「淡色表示」（押せない）と伝わる。電波が戻れば `TrunkHome.reloadsWhenBack` で読み直して押せるようになる
-    private func menu(_ state: TrunkState, disabled: Bool) -> some View {
-        VStack(spacing: 0) {
-            NavigationLink {
-                TrunkPocketView(model: model)
-            } label: {
-                TrunkMenuRow(title: L("手持ちのラベル", "Label pocket"),
-                             value: TrunkText.pocketCounter(count: state.pocket.count, limit: state.limit))
-            }
-            .buttonStyle(JPRowButtonStyle())
-            .disabled(disabled)
-            .opacity(disabled ? 0.4 : 1)
-            .accessibilityIdentifier("trunk.pocket")
-            TrunkStyle.line.frame(height: 1)
-            NavigationLink {
-                TrunkModelsView(model: model, ownerName: ownerName)
-            } label: {
-                TrunkMenuRow(title: L("トランクの型", "Trunk style"), value: TrunkText.info(state.effectiveModel).name)
-            }
-            .buttonStyle(JPRowButtonStyle())
-            .disabled(disabled)
-            .opacity(disabled ? 0.4 : 1)
-            .accessibilityIdentifier("trunk.models")
-            TrunkStyle.line.frame(height: 1)
-            receiveRow(state)
-        }
-        .trunkCard(radius: 14)
-        .clipShape(RoundedRectangle(cornerRadius: 14))
-        .padding(.horizontal, 20)
-    }
-
-    /// ラベルを受け取るか（オフの間は投稿してもラベルは届かない。戻してもさかのぼらない）
-    private func receiveRow(_ state: TrunkState) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Toggle(isOn: Binding(get: { model.state?.receiveLabels ?? true },
-                                 set: { on in Task { await model.setReceiveLabels(on) } })) {
-                Text(L("投稿のお礼にラベルを受け取る", "Receive a label when you post"))
-                    .font(.subheadline)
-                    .foregroundStyle(WebTheme.text)
-            }
-            .tint(WebTheme.accent)
-            .disabled(model.busy || model.showingSaved)
-            .accessibilityIdentifier("trunk.receive")
-            if !state.receiveLabels {
-                Text(L("止めている間に投稿した写真には、あとから受け取りに戻しても届きません。",
-                       "Photos you post while this is off won\u{2019}t bring labels later, even if you turn it back on."))
-                    .font(.caption)
-                    .foregroundStyle(TrunkStyle.muted)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 8)
-        .frame(minHeight: 52)
     }
 
     /// 区切りの投稿を越えたら「変わったところ」を短く知らせる（モック Aging の注記）。人ごと・区切りごとに1回

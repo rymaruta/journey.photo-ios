@@ -74,37 +74,6 @@ struct TrunkPocketBar: View {
     }
 }
 
-/// 札の行（モック Main の「手持ちのラベル 28 / 30 ›」: 高さ 52・左右 16・15pt）
-struct TrunkMenuRow: View {
-    let title: String
-    var value: String?
-    var chevron = true
-
-    var body: some View {
-        HStack(spacing: 4) {
-            Text(title)
-                .font(.subheadline)
-                .foregroundStyle(WebTheme.text)
-            Spacer(minLength: 8)
-            if let value {
-                Text(value)
-                    .font(JPFont.mono(15, relativeTo: .subheadline))
-                    .foregroundStyle(TrunkStyle.muted)
-                    .lineLimit(1)
-            }
-            if chevron {
-                Image(systemName: "chevron.right")
-                    .font(JPFont.footnote.weight(.semibold))
-                    .foregroundStyle(TrunkStyle.muted)
-                    .accessibilityHidden(true)
-            }
-        }
-        .padding(.horizontal, 16)
-        .frame(minHeight: 52)
-        .contentShape(Rectangle())
-    }
-}
-
 /// トランクの頁のボタン。**v2 の板の2つの高さだけ**（2026-11-12 判断・案の 00 共通の直し）:
 /// 主ボタンは 50 の丸（写真の無い画面は真鍮の塗り＋墨、写真のある画面は白 94%＋墨・`JPPillStyle.main(onPhoto:)`）、
 /// 副ボタンは 44 の丸で白 14% の線。前は自前の形（高さ 52・角 14・副は #1A1A1A の塗り・48）だった。

@@ -366,9 +366,9 @@ final class TrunkTagPicksTests: XCTestCase {
     /// トランクの画面から選ぶ画面へ入れる（対応したサーバーのときだけ）
     func testTagsRowIsWired() throws {
         let main = try AppSources.text("Sources/JourneyPhoto/Features/Trunk/TrunkView.swift")
-        // 2026-11-23（札 #711）: 行から4つのカードの1つへ。対応していないサーバーではカードを出さない
+        // 2026-12-12（案1）: 「集める」の棚の3枚目。対応していないサーバーではカードを出さない
         XCTAssertTrue(main.contains("showsTags: state.supportsTagPicks"), "対応していないサーバーでも行を出す")
-        XCTAssertFalse(TrunkHome.tiles(for: .stick, showsTags: false).contains(.tags))
+        XCTAssertFalse(TrunkHome.tiles(.collect, showsTags: false).contains(.tags))
         XCTAssertTrue(main.contains("TrunkTagsView(model: model"))
         XCTAssertEqual(TrunkHome.identifier(.tags), "trunk.tags.open")
         XCTAssertTrue(main.contains("TrunkTagText.pickResetNotice"), "はがして枠が戻ったことを知らせない")
