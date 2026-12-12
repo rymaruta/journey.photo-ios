@@ -110,6 +110,26 @@ enum TrunkHome {
         }
     }
 
+    /// 読み上げの値（2026-12-12 判断: 「21 / 108」を「21 スラッシュ 108」と読ませない。板の模型の aria と同じ言い方）
+    static func tileSpokenValue(_ tile: TrunkHomeTile, state: TrunkState) -> String {
+        switch tile {
+        case .parts:
+            let c = TrunkPartsBoxText.collected(state.ownedParts)
+            return L("\(c.total)個中\(c.owned)個", "\(c.owned) of \(c.total)")
+        case .stick:
+            let count = state.pocket.count, limit = max(1, state.limit)
+            return L("手持ち \(limit)枚中\(count)枚", "\(count) of \(limit) in pocket")
+        case .tags:
+            let posts = state.posts ?? 0
+            let open = TrunkAging.tagCount(posts: posts)
+            guard open > 0 else { return tileValue(tile, state: state) }
+            let shown = TrunkLooks.tags(stuck: state.stuck, posts: posts, picks: state.tagPicks).count
+            return L("\(open)枚中\(shown)枚", "\(shown) of \(open) tags")
+        case .gacha, .open, .models:
+            return tileValue(tile, state: state)
+        }
+    }
+
     // MARK: 状態
 
     /// 最初の画面の見え方を決める
@@ -161,9 +181,18 @@ enum TrunkHome {
     // MARK: 数の行・空
 
     /// 数の行（トランクの下の1行。「10枚のラベル ›」は押すと貼ったラベルの一覧）。数のあとに続ける言葉
-    static var stuckCaption: String { L("枚のラベル", "labels") }
-    static var countriesCaption: String { L("つの国と地域", "countries & regions") }
+    /// 2026-12-12 判断（細かい所を整える）: 数に合わせて言葉を変える。「10つの国と地域」「1 labels」を出さない
+    /// （「つ」で数えるのは9まで。10からは「10の国と地域」）
+    static func stuckCaption(_ count: Int) -> String { L("枚のラベル", count == 1 ? "label" : "labels") }
+    static func countriesCaption(_ count: Int) -> String {
+        L((1...9).contains(count) ? "つの国と地域" : "の国と地域", count == 1 ? "country or region" : "countries & regions")
+    }
     static var sinceCaption: String { L("年から", "onward") }
+
+    /// 数の行に並べるもの。国と地域が0、年が分からない（日付の無いラベルだけ）ときは、その項目を出さない
+    /// （「0の国と地域」「—年から」を並べない。貼ったラベルの数は一覧への入口なので、0でも出す）
+    static func summaryShowsCountries(_ stats: TrunkText.Stats) -> Bool { stats.countries > 0 }
+    static func summaryShowsSince(_ stats: TrunkText.Stats) -> Bool { stats.sinceYear != nil }
 
     static var firstNote: String {
         L("写真を投稿すると、お礼に旅のラベルが1枚届きます。届いたラベルをトランクに貼っていきましょう。",

@@ -55,16 +55,51 @@ final class TrunkHomeTests: XCTestCase {
         XCTAssertEqual(TrunkHome.tileValue(.parts, state: state), "\(c.owned) / \(c.total)")
         XCTAssertEqual(TrunkHome.spinTitle, "回して見る")
         XCTAssertEqual(TrunkHome.postTitle, "写真を投稿")
-        XCTAssertEqual(TrunkHome.stuckCaption, "枚のラベル")
+        XCTAssertEqual(TrunkHome.stuckCaption(10), "枚のラベル")
         // 「・」「·」で区切らない・「撮りどき」「捨てる」を出さない（CLAUDE.md の好み）
         var words = [TrunkHome.firstNote, TrunkHome.offlineSavedNote, TrunkHome.offlineRetry, TrunkHome.stillOffline,
                      TrunkHome.spinTitle, TrunkHome.spinLabel, TrunkHome.postTitle,
-                     TrunkHome.stuckCaption, TrunkHome.countriesCaption, TrunkHome.sinceCaption]
+                     TrunkHome.stuckCaption(1), TrunkHome.countriesCaption(3), TrunkHome.countriesCaption(12),
+                     TrunkHome.sinceCaption]
         words += TrunkHomeShelf.allCases.map(TrunkHome.shelfTitle)
-        for tile in TrunkHomeTile.allCases { words += [TrunkHome.tileTitle(tile), TrunkHome.tileValue(tile, state: state)] }
+        for tile in TrunkHomeTile.allCases {
+            words += [TrunkHome.tileTitle(tile), TrunkHome.tileValue(tile, state: state),
+                      TrunkHome.tileSpokenValue(tile, state: state)]
+        }
         for word in words {
             XCTAssertFalse(word.contains("・") || word.contains("·"), "「\(word)」を中黒で区切っている")
             XCTAssertFalse(word.contains("撮りどき") || word.contains("捨て"), word)
+        }
+    }
+
+    /// 数の行の言葉は数に合わせる（2026-12-12: 「10つの国と地域」「1 labels」を出さない）
+    func testSummaryCaptionsFollowTheCount() {
+        XCTAssertEqual(TrunkHome.countriesCaption(1), L("つの国と地域", "country or region"))
+        XCTAssertEqual(TrunkHome.countriesCaption(9), L("つの国と地域", "countries & regions"))
+        XCTAssertEqual(TrunkHome.countriesCaption(10), L("の国と地域", "countries & regions"))
+        XCTAssertEqual(TrunkHome.countriesCaption(23), L("の国と地域", "countries & regions"))
+        XCTAssertEqual(TrunkHome.stuckCaption(1), L("枚のラベル", "label"))
+        XCTAssertEqual(TrunkHome.stuckCaption(2), L("枚のラベル", "labels"))
+    }
+
+    /// 0の国と地域、分からない年は数の行に並べない。貼ったラベルの数は一覧への入口なので残す
+    func testSummaryHidesEmptyItems() {
+        let none = TrunkText.Stats(stuck: 2, countries: 0, sinceYear: nil)
+        XCTAssertFalse(TrunkHome.summaryShowsCountries(none))
+        XCTAssertFalse(TrunkHome.summaryShowsSince(none))
+        let some = TrunkText.Stats(stuck: 2, countries: 1, sinceYear: 2024)
+        XCTAssertTrue(TrunkHome.summaryShowsCountries(some))
+        XCTAssertTrue(TrunkHome.summaryShowsSince(some))
+    }
+
+    /// 読み上げは「21 / 108」を「108個中21個」の言い方にする（板の模型と同じ）
+    func testTileSpokenValues() {
+        let state = TrunkSample.state(isPro: false, coins: 3)
+        let c = TrunkPartsBoxText.collected(state.ownedParts)
+        XCTAssertEqual(TrunkHome.tileSpokenValue(.parts, state: state), L("\(c.total)個中\(c.owned)個", "\(c.owned) of \(c.total)"))
+        XCTAssertEqual(TrunkHome.tileSpokenValue(.gacha, state: state), TrunkHome.tileValue(.gacha, state: state))
+        for tile in TrunkHomeTile.allCases {
+            XCTAssertFalse(TrunkHome.tileSpokenValue(tile, state: state).contains(" / "), "\(tile) の読み上げにスラッシュが残る")
         }
     }
 
@@ -162,10 +197,10 @@ final class TrunkHomeTests: XCTestCase {
         XCTAssertTrue(main.contains("firstStep(disabled: saved)"), "圏外の間も「写真を投稿」が押せる")
         XCTAssertTrue(main.contains("""
                         .disabled(disabled)
-                        .opacity(disabled ? 0.4 : 1)
-                        .accessibilityElement(children: .combine)
-                        .accessibilityIdentifier(TrunkHome.identifier(tile))
-"""), "カードが圏外の間も押せる・薄くならない")
+                        .opacity(disabled ? Self.dimmed : 1)
+"""), "カードが圏外の間も押せる、薄くならない")
+        XCTAssertTrue(main.contains(".opacity(disabled ? Self.dimmed : 1)\n            .accessibilityIdentifier(TrunkHome.postIdentifier)"),
+                      "「写真を投稿」とカードで薄さが割れている")
     }
 
     /// 電波が戻ったら読み直す（前に読んだトランク・「電波がありません」を出しているときだけ）

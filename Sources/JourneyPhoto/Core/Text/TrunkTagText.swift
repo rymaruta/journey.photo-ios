@@ -57,7 +57,8 @@ enum TrunkTagText {
     static func rowValue(shown: Int, open: Int) -> String {
         guard open > 0 else {
             let first = TrunkAging.tagThresholds[0]
-            return L("投稿\(first)件で1枚目", "1st tag at \(first) posts")
+            // カードの幅（12pt で7字まで）に収める（2026-12-12 判断: 前の「投稿20件で1枚目」は縮んで 12pt を割った）
+            return L("投稿\(first)件から", "From \(first) posts")
         }
         return L("\(shown) / \(open)枚", "\(shown) / \(open) tags")
     }
