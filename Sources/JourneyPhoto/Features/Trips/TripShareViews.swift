@@ -118,11 +118,12 @@ struct TripShareStrip: View {
         .accessibilityIdentifier("tripShare.faces")
     }
 
-    /// 「日程 | 会話」（板「表示の切替」）。会話に未読があれば真鍮の点
+    /// 「日程 | 会話 | お金のメモ」（板「表示の切替」）。会話に未読があれば真鍮の点
     private var tabPicker: some View {
         HStack(spacing: 2) {
             segment(.days, title: L("日程", "Plan"), id: "tripShare.tab.days", dot: false)
             segment(.chat, title: L("会話", "Chat"), id: "tripShare.tab.chat", dot: chatUnread)
+            segment(.money, title: L("お金のメモ", "Money"), id: "tripShare.tab.money", dot: false)
         }
         .padding(3)
         .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: JPRadius.field))
@@ -131,7 +132,7 @@ struct TripShareStrip: View {
     private func segment(_ value: TripShareText.Tab, title: String, id: String, dot: Bool) -> some View {
         Button { tab = value } label: {
             HStack(spacing: 6) {
-                Text(title)
+                Text(title).lineLimit(1).minimumScaleFactor(0.8)
                 if dot { BrassDot().accessibilityHidden(true) }
             }
             .font(tab == value ? JPFont.bodyEmphasis : JPFont.body)

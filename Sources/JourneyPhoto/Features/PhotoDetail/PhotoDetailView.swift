@@ -2510,8 +2510,12 @@ struct PhotoDetailView: View {
                         .foregroundStyle(WebTheme.text2)
                         .lineSpacing(Self.commentLineSpacing)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    // 「返信」（12・灰・当たり 44・案の模型）。行の高さは字のまま、当たりだけはみ出させる
-                    if CommentThreads.canReply(to: comment, viewerId: auth.userId, acceptsComments: acceptsReactions) {
+                    // 「返信」（12・灰・当たり 44・案の模型）。行の高さは字のまま、当たりだけはみ出させる。
+                    // 写真を投稿した人がいいねしたら、その横に小さく「投稿した人がいいね」（札 #895・案の模型）
+                    let canReply = CommentThreads.canReply(to: comment, viewerId: auth.userId, acceptsComments: acceptsReactions)
+                    if canReply || comment.likedByOwner {
+                    HStack(spacing: 14) {
+                    if canReply {
                         Button {
                             model.replyingTo = comment
                             commentFieldFocused = true
@@ -2527,7 +2531,20 @@ struct PhotoDetailView: View {
                         .accessibilityLabel(L("\(comment.name)さんに返信", "Reply to \(comment.name)"))
                         .accessibilityIdentifier("photo.commentReply")
                     }
+                    if comment.likedByOwner {
+                        HStack(spacing: 4) {
+                            Image(systemName: "heart.fill").font(.system(size: 10))
+                            Text(L("投稿した人がいいね", "Liked by the poster"))
+                        }
+                        .font(JPFont.caption)
+                        .foregroundStyle(WebTheme.text3)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("photo.commentOwnerLiked")
+                    }
+                    }
+                    }
                 }
+                    commentLike(comment)
                 }
                 .padding(.vertical, entry.isReply ? JPSpace.xs : JPSpace.s)
                 // 返信は顔 32 と間 12 のぶん下げる（相手の本文の頭に揃える）
@@ -2544,6 +2561,47 @@ struct PhotoDetailView: View {
                     }
                 }
             }
+        }
+    }
+
+    /// コメントのいいね（2026-12-13・札 #895・案の模型）。行の右に、白いハートと数を縦に並べる（当たり 44）。
+    /// ハートは白（いいねの色。真鍮は未読や件数の合図）。ログインしていなければ押せないので、数が1以上のときだけ数を出す
+    @ViewBuilder
+    private func commentLike(_ comment: PhotoComment) -> some View {
+        let count = comment.likeCount > 0 ? Text(verbatim: "\(comment.likeCount)") : nil
+        if auth.userId != nil {
+            Button {
+                Task { await model.toggleCommentLike(comment) }
+            } label: {
+                VStack(spacing: 0) {
+                    Image(systemName: comment.likedByMe ? "heart.fill" : "heart")
+                        .font(.system(size: 15))
+                        .foregroundStyle(comment.likedByMe ? WebTheme.foreground : WebTheme.text3)
+                    if let count {
+                        count.font(JPFont.mono(12)).foregroundStyle(WebTheme.text3)
+                    }
+                }
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .padding(.top, -JPSpace.xs)
+            .disabled(model.likingCommentIds.contains(comment.id))
+            .accessibilityLabel(comment.likedByMe
+                ? L("\(comment.name)さんのコメントのいいねを取り消す", "Unlike comment by \(comment.name)")
+                : L("\(comment.name)さんのコメントにいいね", "Like comment by \(comment.name)"))
+            .accessibilityValue(L("いいね\(comment.likeCount)件", "\(comment.likeCount) likes"))
+            .accessibilityAddTraits(comment.likedByMe ? .isSelected : [])
+            .accessibilityIdentifier("photo.commentLike")
+        } else if let count {
+            VStack(spacing: 0) {
+                Image(systemName: "heart").font(.system(size: 15))
+                count.font(JPFont.mono(12))
+            }
+            .foregroundStyle(WebTheme.text3)
+            .frame(width: 44)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(L("いいね\(comment.likeCount)件", "\(comment.likeCount) likes"))
         }
     }
 

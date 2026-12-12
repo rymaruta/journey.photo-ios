@@ -44,6 +44,45 @@ struct TripShareService {
         try await api.authorizedVoid(.delete, "/trip-share/\(encoded(planId))/members/\(encoded(userId))")
     }
 
+    // MARK: - お金のメモ（2026-12-13・案4・札 #896・`tripMoney.ts`）
+
+    private struct ExpenseBody: Encodable {
+        let title: String
+        let amount: Int
+        let paidBy: String?
+    }
+
+    func expenses(planId: String) async throws -> TripMoney.Book {
+        if TripPlanFixture.isOn { return await TripShareFixtureStore.shared.money(planId: planId) }
+        return try await api.authorized(.get, "/user/trips/\(encoded(planId))/expenses", as: TripMoney.Book.self)
+    }
+
+    /// 足す。`paidBy` を渡さなければ自分が払った
+    func addExpense(planId: String, title: String, amount: Int, paidBy: String?) async throws -> TripMoney.Book {
+        if TripPlanFixture.isOn {
+            return await TripShareFixtureStore.shared.addMoney(planId: planId, title: title, amount: amount, paidBy: paidBy)
+        }
+        return try await api.authorized(.post, "/user/trips/\(encoded(planId))/expenses",
+                                        body: ExpenseBody(title: title, amount: amount, paidBy: paidBy),
+                                        as: TripMoney.Book.self)
+    }
+
+    func editExpense(planId: String, expenseId: String, title: String, amount: Int, paidBy: String) async throws -> TripMoney.Book {
+        if TripPlanFixture.isOn {
+            return await TripShareFixtureStore.shared.editMoney(planId: planId, expenseId: expenseId, title: title,
+                                                                amount: amount, paidBy: paidBy)
+        }
+        return try await api.authorized(.put, "/user/trips/\(encoded(planId))/expenses/\(encoded(expenseId))",
+                                        body: ExpenseBody(title: title, amount: amount, paidBy: paidBy),
+                                        as: TripMoney.Book.self)
+    }
+
+    func deleteExpense(planId: String, expenseId: String) async throws -> TripMoney.Book {
+        if TripPlanFixture.isOn { return await TripShareFixtureStore.shared.deleteMoney(planId: planId, expenseId: expenseId) }
+        return try await api.authorized(.delete, "/user/trips/\(encoded(planId))/expenses/\(encoded(expenseId))",
+                                        as: TripMoney.Book.self)
+    }
+
     func chat(planId: String) async throws -> TripChatPage {
         if TripPlanFixture.isOn { return await TripShareFixtureStore.shared.chat(planId: planId) }
         return try await api.authorized(.get, "/trip-share/\(encoded(planId))/chat", as: TripChatPage.self)
@@ -189,6 +228,36 @@ actor TripShareFixtureStore {
     private func members(_ planId: String) -> [TripMember] {
         [TripMember(id: Self.me, name: L("わたし", "Me"), username: nil, deleted: nil, owner: true),
          TripMember(id: Self.friend, name: "あお", username: nil, deleted: nil, owner: nil)]
+    }
+
+    private var money: [String: [TripMoney.Expense]] = [:]
+
+    private func moneyBook(_ planId: String) -> TripMoney.Book {
+        TripMoney.Book(items: money[planId] ?? [], members: members(planId).map { .init(userId: $0.id, name: $0.name) })
+    }
+
+    func money(planId: String) -> TripMoney.Book { moneyBook(planId) }
+
+    func addMoney(planId: String, title: String, amount: Int, paidBy: String?) -> TripMoney.Book {
+        serial += 1
+        let id = String(format: "fx%06d", serial)
+        money[planId, default: []].append(.init(id: id, title: title, amount: amount, paidBy: paidBy ?? Self.me,
+                                                createdBy: Self.me, createdAt: nil))
+        return moneyBook(planId)
+    }
+
+    func editMoney(planId: String, expenseId: String, title: String, amount: Int, paidBy: String) -> TripMoney.Book {
+        if let index = money[planId]?.firstIndex(where: { $0.id == expenseId }) {
+            let old = money[planId]![index]
+            money[planId]![index] = .init(id: old.id, title: title, amount: amount, paidBy: paidBy,
+                                          createdBy: old.createdBy, createdAt: old.createdAt)
+        }
+        return moneyBook(planId)
+    }
+
+    func deleteMoney(planId: String, expenseId: String) -> TripMoney.Book {
+        money[planId]?.removeAll { $0.id == expenseId }
+        return moneyBook(planId)
     }
 
     private func plan(_ planId: String) async -> TripPlan? {

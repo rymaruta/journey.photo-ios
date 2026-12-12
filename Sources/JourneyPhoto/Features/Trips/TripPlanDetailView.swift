@@ -276,6 +276,8 @@ struct TripPlanDetailView: View {
             } else if let plan {
                 if tab.wrappedValue == .chat, plan.share != nil {
                     chatScreen(plan)
+                } else if tab.wrappedValue == .money, plan.share != nil {
+                    moneyScreen(plan)
                 } else {
                     editor(plan)
                 }
@@ -2030,6 +2032,20 @@ struct TripPlanDetailView: View {
         }
         .padding(.top, JPSpace.xs)
         .onAppear { chatUnread = false }
+    }
+
+    /// お金のメモの画面（2026-12-13・案4・札 #896）。題・仲間の段・切り替えは日程と同じ所に置き、下にメモ
+    private func moneyScreen(_ plan: TripPlan) -> some View {
+        VStack(alignment: .leading, spacing: JPSpace.s) {
+            Text(plan.displayTitle)
+                .font(JPFont.screenTitle)
+                .foregroundStyle(WebTheme.foreground)
+                .accessibilityAddTraits(.isHeader)
+                .padding(.horizontal, JPSpace.gutter)
+            shareStrip(plan).padding(.horizontal, JPSpace.gutter)
+            TripMoneyPane(planId: planId, me: auth.userId)
+        }
+        .padding(.top, JPSpace.xs)
     }
 
     /// 仲間の名前と会話の未読（共有したプランだけ）

@@ -51,6 +51,8 @@ final class PhotoDetailViewModel: ObservableObject {
     @Published private(set) var isPosting = false
     /// 消している途中のコメント（二度押しで2回送ると、2回目が「見つかりません」を出す）
     @Published private(set) var deletingCommentIds: Set<String> = []
+    /// いいねを送っている途中のコメント（2026-12-13・札 #895）。送っている間は押しても送らない
+    @Published private(set) var likingCommentIds: Set<String> = []
     /// この画面で書いた・消したコメント。**読み込んだ一覧に重ねて採る**
     /// ——投稿の前に読んだ一覧が後から届いて、書いたばかりのコメントが消えたり、
     /// 消したコメントが戻ったりしていた（`CommentMerge`）
@@ -435,6 +437,53 @@ final class PhotoDetailViewModel: ObservableObject {
     private func isJustPosted(_ id: String) -> Bool {
         guard let at = postedAt[id] else { return false }
         return now().timeIntervalSince(at) < Self.justPostedWindow
+    }
+
+    /// コメントのいいねを付ける、外す（2026-12-13・札 #895）。
+    ///
+    /// **先に画面を変え、答えで合わせる。** 押してから何も起きない時間を作らない。
+    /// 数はサーバーの答えを使う（二重に押した回、別の端末で押した回でずれないように）。
+    /// 失敗したら押す前に戻し、操作の段に知らせる。知らせはサーバーが送らない
+    func toggleCommentLike(_ comment: PhotoComment) async {
+        guard isSignedIn else { return }
+        guard !likingCommentIds.contains(comment.id) else { return }
+        guard let index = comments.firstIndex(where: { $0.id == comment.id }) else { return }
+        let before = comments[index]
+        let liked = !before.likedByMe
+        likingCommentIds.insert(comment.id)
+        defer { likingCommentIds.remove(comment.id) }
+        errorMessage = nil
+        let id = photoId
+        update(commentId: comment.id) {
+            $0.likedByMe = liked
+            $0.likeCount = max(0, before.likeCount + (liked ? 1 : -1))
+        }
+        do {
+            let answer = try await social.setCommentLike(photoId: id, commentId: comment.id, liked: liked)
+            guard id == photoId else { return }
+            update(commentId: comment.id) {
+                $0.likedByMe = answer.liked
+                $0.likeCount = max(0, answer.likeCount)
+            }
+        } catch {
+            guard id == photoId else { return }
+            update(commentId: comment.id) {
+                $0.likedByMe = before.likedByMe
+                $0.likeCount = before.likeCount
+            }
+            if SocialService.isNotFound(error) {
+                errorMessage = L("このコメントはもうありません", "This comment is no longer available.")
+            } else {
+                errorMessage = (error as? LocalizedError)?.errorDescription
+                    ?? L("いいねできませんでした", "Couldn't like the comment")
+            }
+        }
+    }
+
+    /// 一覧の1件を書き換える（無ければ何もしない）
+    private func update(commentId: String, _ change: (inout PhotoComment) -> Void) {
+        guard let index = comments.firstIndex(where: { $0.id == commentId }) else { return }
+        change(&comments[index])
     }
 
     /// コメントを消す。
