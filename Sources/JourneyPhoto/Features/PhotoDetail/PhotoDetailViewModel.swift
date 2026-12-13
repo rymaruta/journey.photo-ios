@@ -31,13 +31,14 @@ final class PhotoDetailViewModel: ObservableObject {
     @Published private(set) var reloadingComments: Set<String> = []
     /// 打ち直したら、送れなかった知らせ（`commentPostError`）を消す——古い失敗を新しい文の上に残さない。
     /// **打ちかけの文は写真ごとに覚える**（写真から戻っても、隣へ送って戻っても欄に戻す・`TypingDrafts`・2026-11-30）
-    @Published var draftComment = "" {
-        didSet {
-            guard draftComment != oldValue else { return }
-            commentPostError = nil
-            TypingDrafts.remember(draftComment, on: .comment(photoId))
-        }
+    ///
+    /// **入力欄だけが見る別の箱（`comment`）に持つ**（2026-12-13 判断・見た目は同じ）。ここに `@Published` で
+    /// 置くと、1文字打つたびに写真詳細の画面全体（写真・コメント一覧・操作の段）を描き直していた
+    var draftComment: String {
+        get { comment.text }
+        set { comment.text = newValue }
     }
+    let comment = CommentDraft()
     @Published var errorMessage: String?
     /// **返信している相手のコメント**（2026-11-11・札 #541 の ②）。コメントの下の「返信」で入り、
     /// 欄の上に「〇〇さんに返信中」と ×。送れたら外す。隣へ送る（`show`）・相手のコメントが一覧から
@@ -113,7 +114,14 @@ final class PhotoDetailViewModel: ObservableObject {
         self.social = social
         self.likes = initialLikes
         // 前に開いたときの打ちかけのコメント（init の中なので覚え直さない）
-        self.draftComment = TypingDrafts.recalled(.comment(photoId))
+        comment.text = TypingDrafts.recalled(.comment(photoId))
+        // 打ち直したら古い失敗を消し、写真ごとに覚える（init で戻した文は覚え直さないので、つなぐのは後）
+        comment.onEdit = { [weak self] text in self?.commentEdited(text) }
+    }
+
+    private func commentEdited(_ text: String) {
+        if commentPostError != nil { commentPostError = nil }
+        TypingDrafts.remember(text, on: .comment(photoId))
     }
 
     /// 今の人（`auth.userId`）。**ログインの有無ではなく人で見る**——A から B へ直接切り替えた
@@ -528,4 +536,13 @@ final class PhotoDetailViewModel: ObservableObject {
             errorMessage = (error as? LocalizedError)?.errorDescription ?? L("削除できませんでした", "Couldn't delete")
         }
     }
+}
+
+/// 打ちかけのコメント（写真詳細の入力欄だけが見る・`PhotoDetailViewModel.draftComment`）
+@MainActor
+final class CommentDraft: ObservableObject {
+    @Published var text = "" {
+        didSet { if text != oldValue { onEdit?(text) } }
+    }
+    var onEdit: ((String) -> Void)?
 }

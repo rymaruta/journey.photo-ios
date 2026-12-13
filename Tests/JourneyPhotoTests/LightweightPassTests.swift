@@ -87,4 +87,19 @@ final class LightweightPassTests: XCTestCase {
         XCTAssertLessThan(pixels, DownsampledImageSize.maximum)
         XCTAssertLessThanOrEqual(pixels, 512)
     }
+
+    // MARK: - 打ちかけの文は欄だけが見る
+
+    /// 写真詳細のコメントの文は `CommentDraft` に持ち、`CommentInputRow` だけが見る（打つたびに画面全体を描き直さない）
+    func testCommentDraftIsObservedOnlyByTheInputRow() throws {
+        let model = try AppSources.code("Sources/JourneyPhoto/Features/PhotoDetail/PhotoDetailViewModel.swift")
+        XCTAssertFalse(model.contains("@Published var draftComment"))
+        XCTAssertTrue(model.contains("let comment = CommentDraft()"))
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/PhotoDetail/PhotoDetailView.swift")
+        XCTAssertFalse(view.contains("draftComment"), "写真詳細の画面全体が打ちかけの文を見ている")
+        XCTAssertTrue(view.contains("CommentInputRow("))
+        let row = try AppSources.code("Sources/JourneyPhoto/Features/PhotoDetail/CommentInputRow.swift")
+        XCTAssertTrue(row.contains("@ObservedObject var draft: CommentDraft"))
+        XCTAssertTrue(row.contains("PostLimits.limited(old: old, new: value, limit: PostLimits.comment)"), "上限で止める直しが抜けた")
+    }
 }
