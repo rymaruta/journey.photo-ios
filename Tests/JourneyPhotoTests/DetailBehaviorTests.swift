@@ -1,5 +1,7 @@
 import XCTest
+#if canImport(UIKit)
 import Combine
+#endif
 @testable import JourneyPhoto
 #if canImport(FoundationNetworking)
 import FoundationNetworking
@@ -167,16 +169,21 @@ final class DetailBehaviorTests: XCTestCase {
     /// 欄の文は `CommentDraft` に持ち、模型の変化の知らせは出さない。送れなかった知らせを消すときだけ出す
     func testTypingACommentDoesNotRedrawTheWholeScreen() async {
         let model = PhotoDetailViewModel(photoId: "p1", social: SocialService(api: api()))
+        // 変化の知らせを数えるのは本物の Combine だけ（Linux の模型は `sink` を持たない）
+        #if canImport(UIKit)
         var modelChanges = 0
         var draftChanges = 0
         let a = model.objectWillChange.sink { modelChanges += 1 }
         let b = model.comment.objectWillChange.sink { draftChanges += 1 }
         defer { a.cancel(); b.cancel() }
+        #endif
         model.draftComment = "き"
         model.draftComment = "きれ"
         model.comment.text = "きれい"
+        #if canImport(UIKit)
         XCTAssertEqual(modelChanges, 0, "打つたびに画面全体を描き直している")
         XCTAssertEqual(draftChanges, 3)
+        #endif
         XCTAssertEqual(model.draftComment, "きれい")
         XCTAssertEqual(PhotoDetailViewModel(photoId: "p1", social: SocialService(api: api())).draftComment, "きれい",
                        "欄から打った文を覚えていない")
@@ -186,12 +193,18 @@ final class DetailBehaviorTests: XCTestCase {
         StubProtocol.fail(with: URLError(.notConnectedToInternet))
         await model.postComment()
         XCTAssertNotNil(model.commentPostError)
+        #if canImport(UIKit)
         modelChanges = 0
+        #endif
         model.comment.text = "きれい！"
         XCTAssertNil(model.commentPostError, "打ち直したのに古い失敗が残っている")
+        #if canImport(UIKit)
         XCTAssertEqual(modelChanges, 1)
+        #endif
         model.comment.text = "きれい！！"
+        #if canImport(UIKit)
         XCTAssertEqual(modelChanges, 1)
+        #endif
     }
 
     // MARK: - 2. 受信箱の行から会話を消す
