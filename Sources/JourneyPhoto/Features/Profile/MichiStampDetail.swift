@@ -11,7 +11,7 @@ struct MichiStampDetailView: View {
 
     @ObservedObject private var store = MichiStampStore.shared
     @EnvironmentObject private var environment: AppEnvironment
-    @EnvironmentObject private var toasts: ToastCenter
+    @ToastSender private var toasts
     @Environment(\.dismiss) private var dismiss
 
     /// 駅を直したら替わる（初めは `stationId`）

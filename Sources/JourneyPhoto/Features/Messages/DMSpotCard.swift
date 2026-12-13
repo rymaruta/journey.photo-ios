@@ -24,7 +24,7 @@ struct DMSpotCard: View {
 
     @EnvironmentObject private var environment: AppEnvironment
     @EnvironmentObject private var wishlist: WishlistStore
-    @EnvironmentObject private var toasts: ToastCenter
+    @ToastSender private var toasts
 
     private typealias Phase = DMSpotCardPhase
     /// 読み終えた中身から始める（`DMSpotCardMemory`）。作り直した行で読み込み中の灰色が一瞬出ず、

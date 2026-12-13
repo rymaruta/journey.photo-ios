@@ -7,7 +7,7 @@ import SwiftUI
 struct TrunkModelsView: View {
     @ObservedObject var model: TrunkViewModel
     var ownerName: String?
-    @EnvironmentObject private var toasts: ToastCenter
+    @ToastSender private var toasts
 
     var body: some View {
         ScrollView {
@@ -152,7 +152,7 @@ struct TrunkProModelsView: View {
     @ObservedObject var model: TrunkViewModel
     var ownerName: String?
 
-    @EnvironmentObject private var toasts: ToastCenter
+    @ToastSender private var toasts
     @State private var showPaywall = false
 
     var body: some View {

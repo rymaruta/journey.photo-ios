@@ -49,7 +49,7 @@ struct DMInboxView: View {
     @EnvironmentObject private var connectivity: Connectivity
     @EnvironmentObject private var store: DMInboxStore
     /// 会話を消せなかった一言（受信箱はシートなので、知らせはこの画面に重ねて出す）
-    @EnvironmentObject private var toasts: ToastCenter
+    @ToastSender private var toasts
 
     /// 通知から開く会話（`RootView` が置く。受け取ったら空にする）
     @Binding var openConversation: String?

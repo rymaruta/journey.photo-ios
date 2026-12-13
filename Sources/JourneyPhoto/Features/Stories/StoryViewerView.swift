@@ -21,7 +21,7 @@ struct StoryViewerView: View {
 
     @EnvironmentObject private var environment: AppEnvironment
     @EnvironmentObject private var hidden: ModerationStore
-    @EnvironmentObject private var toasts: ToastCenter
+    @ToastSender private var toasts
     /// アプリの状態（前面・通知センターを出した・ホームへ戻った）
     @Environment(\.scenePhase) private var scenePhase
     /// 前面に居るか。**`scenePhase` を直に読まず、ここへ写してから読む。**

@@ -25,7 +25,7 @@ struct TripAddSheet: View {
     @EnvironmentObject private var environment: AppEnvironment
     @EnvironmentObject private var auth: AuthStore
     @EnvironmentObject private var wishlist: WishlistStore
-    @EnvironmentObject private var toasts: ToastCenter
+    @ToastSender private var toasts
     @Environment(\.dismiss) private var dismiss
 
     @StateObject private var plans = TripPlansModel()

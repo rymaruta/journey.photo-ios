@@ -38,7 +38,7 @@ struct PhotoMapView: View {
     /// 「行きたい」の鍵（地図の下の「行きたい場所 · 旅行プランを作る」・2026-11-12）
     @EnvironmentObject private var wishlist: WishlistStore
     /// 札の「行きたい」が送れなかったときの知らせ（`WishlistSync.notice`）
-    @EnvironmentObject private var toasts: ToastCenter
+    @ToastSender private var toasts
     /// ブロック／通報があったが、まだピンから落としていない。
     /// **見ている最中には絞らない**（`FavoritesView` の `photos` の注記）——
     /// 押した元の `NavigationLink` が消えると、開いている詳細がその場で閉じ、

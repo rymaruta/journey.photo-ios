@@ -27,7 +27,7 @@ struct PassViewerView: View {
     @EnvironmentObject private var environment: AppEnvironment
     @EnvironmentObject private var favorites: FavoritesStore
     @EnvironmentObject private var hidden: ModerationStore
-    @EnvironmentObject private var toasts: ToastCenter
+    @ToastSender private var toasts
     @EnvironmentObject private var connectivity: Connectivity
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion

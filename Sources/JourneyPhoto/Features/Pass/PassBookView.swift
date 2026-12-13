@@ -13,7 +13,7 @@ struct PassBookView: View {
     @EnvironmentObject private var pass: PassStore
     @EnvironmentObject private var environment: AppEnvironment
     @EnvironmentObject private var hidden: ModerationStore
-    @EnvironmentObject private var toasts: ToastCenter
+    @ToastSender private var toasts
     @State private var reportTarget: PassCardContent?
     @State private var noteReportTarget: PassCardContent?
     @State private var blockTarget: PassCardContent?

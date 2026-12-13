@@ -72,7 +72,7 @@ struct StoryComposerView: View {
     /// 送るのは裏の係（画面を閉じても続く・板 27）
     @ObservedObject private var uploads = StoryUploadCenter.shared
     @EnvironmentObject private var auth: AuthStore
-    @EnvironmentObject private var toasts: ToastCenter
+    @ToastSender private var toasts
     @Environment(\.dismiss) private var dismiss
     /// 写真を許可していない人の「設定で写真へのアクセスを許可」（札 #627）
     @Environment(\.openURL) private var openURL

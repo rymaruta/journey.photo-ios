@@ -15,7 +15,7 @@ struct CoverOfferView: View {
 
     @EnvironmentObject private var environment: AppEnvironment
     @EnvironmentObject private var auth: AuthStore
-    @EnvironmentObject private var toasts: ToastCenter
+    @ToastSender private var toasts
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
     @State private var applying = false

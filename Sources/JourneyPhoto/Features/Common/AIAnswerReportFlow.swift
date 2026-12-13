@@ -21,7 +21,7 @@ struct AIAnswerReportFlow: ViewModifier {
 
     @EnvironmentObject private var environment: AppEnvironment
     @EnvironmentObject private var auth: AuthStore
-    @EnvironmentObject private var toasts: ToastCenter
+    @ToastSender private var toasts
     @ObservedObject private var reports = AIAnswerReports.shared
 
     func body(content: Content) -> some View {

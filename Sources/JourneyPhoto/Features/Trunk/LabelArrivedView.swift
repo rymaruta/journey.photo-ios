@@ -30,7 +30,7 @@ struct LabelArrivedView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @EnvironmentObject private var environment: AppEnvironment
     @EnvironmentObject private var auth: AuthStore
-    @EnvironmentObject private var toasts: ToastCenter
+    @ToastSender private var toasts
     /// 画面写真の見本（`-JPPreviewTrunkArrived`）ではサーバーを読まず、見本の手持ちを出す
     @StateObject private var model = TrunkViewModel(preview: PreviewSession.opensTrunkArrived ? .sample
                                                              : PreviewSession.trunkSample)

@@ -545,7 +545,7 @@ struct AskWishButton: View {
 
     @EnvironmentObject private var environment: AppEnvironment
     @EnvironmentObject private var wishlist: WishlistStore
-    @EnvironmentObject private var toasts: ToastCenter
+    @ToastSender private var toasts
 
     var body: some View {
         let key = SavedSpotKey.official(spot.slug)

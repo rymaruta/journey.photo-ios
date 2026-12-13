@@ -16,7 +16,7 @@ struct TripReelView: View {
     let name: String
 
     @Environment(\.dismiss) private var dismiss
-    @EnvironmentObject private var toasts: ToastCenter
+    @ToastSender private var toasts
 
     private enum Phase: Equatable {
         case making(Double)

@@ -322,7 +322,7 @@ struct HomeTileLikeButton: View {
 
     @EnvironmentObject private var favorites: FavoritesStore
     @EnvironmentObject private var auth: AuthStore
-    @EnvironmentObject private var toasts: ToastCenter
+    @ToastSender private var toasts
     /// サーバーが答えたいいねの数（詳細画面で押したぶんもここに来る）
     @EnvironmentObject private var likeCounts: LikeCountStore
     @EnvironmentObject private var environment: AppEnvironment

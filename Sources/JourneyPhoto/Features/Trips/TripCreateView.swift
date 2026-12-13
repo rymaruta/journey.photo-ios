@@ -191,7 +191,7 @@ struct TripCreatePickStep: View {
     @EnvironmentObject private var environment: AppEnvironment
     @EnvironmentObject private var wishlist: WishlistStore
     @EnvironmentObject private var hidden: ModerationStore
-    @EnvironmentObject private var toasts: ToastCenter
+    @ToastSender private var toasts
 
     @State private var index: [OfficialSpot] = []
     @State private var places: [DerivedSpot.Place] = []

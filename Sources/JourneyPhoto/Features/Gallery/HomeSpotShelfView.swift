@@ -28,7 +28,7 @@ struct HomeSpotShelfView: View {
 
     @EnvironmentObject private var environment: AppEnvironment
     @EnvironmentObject private var wishlist: WishlistStore
-    @EnvironmentObject private var toasts: ToastCenter
+    @ToastSender private var toasts
     /// アクセシビリティ用の大きさでは出典の行数の上限を外す（`credit` の注記）
     @Environment(\.dynamicTypeSize) private var typeSize
 

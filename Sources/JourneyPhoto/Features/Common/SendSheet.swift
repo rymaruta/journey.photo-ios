@@ -31,7 +31,7 @@ struct SendSheet<People: View>: View {
     }
 
     @Environment(\.dismiss) private var dismiss
-    @EnvironmentObject private var toasts: ToastCenter
+    @ToastSender private var toasts
 
     private var hasPeople: Bool { People.self != EmptyView.self }
 

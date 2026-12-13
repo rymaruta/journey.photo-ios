@@ -31,7 +31,7 @@ struct PhotoDetailView: View {
     @EnvironmentObject private var hidden: ModerationStore
     /// 大きく見る画面の中の知らせ（いいねが届かなかった）。**全画面の上では、
     /// この画面の赤字（`actionError`・`model.errorMessage`）が見えない**
-    @EnvironmentObject private var toasts: ToastCenter
+    @ToastSender private var toasts
     @Environment(\.dismiss) private var dismiss
     /// 積まれた画面か（下へ引いて戻るのは、戻る先があるときだけ・札 #592）
     @Environment(\.isPresented) private var isPresented

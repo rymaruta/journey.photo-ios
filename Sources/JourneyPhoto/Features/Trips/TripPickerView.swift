@@ -35,7 +35,7 @@ struct TripPickerView: View {
 
     @EnvironmentObject private var environment: AppEnvironment
     @EnvironmentObject private var wishlist: WishlistStore
-    @EnvironmentObject private var toasts: ToastCenter
+    @ToastSender private var toasts
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// 払っている指の横の動き

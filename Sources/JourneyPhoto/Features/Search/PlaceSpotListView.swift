@@ -30,7 +30,7 @@ struct PlaceSpotListView: View {
 
     @EnvironmentObject private var environment: AppEnvironment
     @EnvironmentObject private var auth: AuthStore
-    @EnvironmentObject private var toasts: ToastCenter
+    @ToastSender private var toasts
     @Environment(\.openURL) private var openURL
     @StateObject private var location = CurrentLocation()
     @State private var state = SpotListState()

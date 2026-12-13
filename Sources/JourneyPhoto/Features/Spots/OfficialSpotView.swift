@@ -37,7 +37,7 @@ struct OfficialSpotView: View {
     var photosKnown = true
 
     @EnvironmentObject private var wishlist: WishlistStore
-    @EnvironmentObject private var toasts: ToastCenter
+    @ToastSender private var toasts
     @EnvironmentObject private var environment: AppEnvironment
     @EnvironmentObject private var auth: AuthStore
     /// 受信箱（送る前に送れない相手を見分ける・`DMSpotShare.unreachablePeers`）

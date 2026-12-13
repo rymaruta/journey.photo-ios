@@ -11,7 +11,7 @@ import SwiftUI
 struct TrunkPocketView: View {
     @ObservedObject var model: TrunkViewModel
 
-    @EnvironmentObject private var toasts: ToastCenter
+    @ToastSender private var toasts
     @State private var selectedId: String?
     @State private var confirmDelete = false
     /// 好きなデザインで作るラベル（#706）

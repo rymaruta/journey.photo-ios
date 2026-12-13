@@ -22,7 +22,7 @@ struct SpotDetailView: View {
     /// 「旅行プランに入れる」のシート（2026-11-10 札 #521）
     @State private var tripAdd: TripAddTarget?
     @EnvironmentObject private var wishlist: WishlistStore
-    @EnvironmentObject private var toasts: ToastCenter
+    @ToastSender private var toasts
     @EnvironmentObject private var environment: AppEnvironment
     /// 渡された写真は開いた時点の写しなので、ブロック／通報をここで反映する。
     /// **見ている最中には絞らない**（`FavoritesView` の `photos` の注記）——

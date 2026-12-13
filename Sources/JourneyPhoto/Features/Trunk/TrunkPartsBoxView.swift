@@ -12,7 +12,7 @@ struct TrunkPartsBoxView: View {
     @ObservedObject var model: TrunkViewModel
     var ownerName: String?
 
-    @EnvironmentObject private var toasts: ToastCenter
+    @ToastSender private var toasts
     @EnvironmentObject private var auth: AuthStore
     @EnvironmentObject private var connectivity: Connectivity
     @Environment(\.accessibilityReduceMotion) private var reduceMotion

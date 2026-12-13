@@ -580,7 +580,7 @@ struct AskActFlow: ViewModifier {
 
     @EnvironmentObject private var environment: AppEnvironment
     @EnvironmentObject private var auth: AuthStore
-    @EnvironmentObject private var toasts: ToastCenter
+    @ToastSender private var toasts
     @EnvironmentObject private var messages: DMInboxStore
     @EnvironmentObject private var hidden: ModerationStore
 

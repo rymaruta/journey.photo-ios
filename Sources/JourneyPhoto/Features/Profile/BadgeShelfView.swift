@@ -36,7 +36,7 @@ struct BadgeShelfView: View {
     @State private var showVisitedMap = false
     /// 「外す」を送っている間（二度押しで2本送らない）
     @State private var removing = false
-    @EnvironmentObject private var toasts: ToastCenter
+    @ToastSender private var toasts
 
     init(mode: Mode, preloaded: UserProfile? = nil, allowsChoosing: Bool = true) {
         self.mode = mode

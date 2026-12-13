@@ -35,7 +35,7 @@ struct TripPlanDetailView: View {
     @EnvironmentObject private var offline: OfflineTripStore
     @EnvironmentObject private var connectivity: Connectivity
     /// 「プランを入れ替えました」の知らせ（札 #667）
-    @EnvironmentObject private var toasts: ToastCenter
+    @ToastSender private var toasts
     @Environment(\.dismiss) private var dismiss
     /// 移動の見込み（アプリを開いている間の控え・`TravelEstimator`）
     @ObservedObject private var travel = TravelEstimator.shared

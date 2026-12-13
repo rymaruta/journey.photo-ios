@@ -133,7 +133,7 @@ struct ReportSheet: View {
 
     @EnvironmentObject private var environment: AppEnvironment
     @EnvironmentObject private var hidden: ModerationStore
-    @EnvironmentObject private var toasts: ToastCenter
+    @ToastSender private var toasts
     @Environment(\.dismiss) private var dismiss
 
     @State private var reason: ModerationService.ReportReason = .harassment

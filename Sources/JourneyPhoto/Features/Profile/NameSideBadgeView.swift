@@ -44,7 +44,7 @@ struct NameSideBadgeView: View {
     @EnvironmentObject private var environment: AppEnvironment
     @EnvironmentObject private var auth: AuthStore
     @EnvironmentObject private var store: StoreService
-    @EnvironmentObject private var toasts: ToastCenter
+    @ToastSender private var toasts
     @Environment(\.dismiss) private var dismiss
     /// Pro の案内（PRO 限定の段から）
     @State private var showPaywall = false

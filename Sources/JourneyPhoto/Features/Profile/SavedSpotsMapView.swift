@@ -35,7 +35,7 @@ struct SavedSpotsMapView: View {
     let photosKnown: Bool
 
     @EnvironmentObject private var environment: AppEnvironment
-    @EnvironmentObject private var toasts: ToastCenter
+    @ToastSender private var toasts
 
     @State private var camera: MapCameraPosition = .automatic
     /// 枠を決めたときのピンの鍵（同じ集まりなら決め直さない・`frameIfNeeded`）

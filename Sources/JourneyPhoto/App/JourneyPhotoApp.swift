@@ -217,6 +217,8 @@ struct JourneyPhotoApp: App {
                 .environmentObject(seenStories)
                 .environmentObject(push)
                 .environmentObject(toasts)
+                // 知らせを出すだけの画面は見張らない口で受ける（`ToastSender`・2026-12-13）
+                .environment(\.toastCenter, toasts)
                 .environmentObject(store)
                 .environmentObject(offlineTrips)
                 .environmentObject(connectivity)

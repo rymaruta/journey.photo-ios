@@ -77,7 +77,7 @@ struct PhotoLiftOverlay: View {
     @EnvironmentObject private var auth: AuthStore
     @EnvironmentObject private var environment: AppEnvironment
     @EnvironmentObject private var savedPhotos: SavedPhotosStore
-    @EnvironmentObject private var toasts: ToastCenter
+    @ToastSender private var toasts
     @EnvironmentObject private var hidden: ModerationStore
     @Environment(\.scenePhase) private var scenePhase
     @ObservedObject private var undo: CountdownUndo

@@ -26,7 +26,7 @@ struct ProfileQRView: View {
     /// QR の中身を作る所（無ければ `ProfileQRSources.current(api:)`・試験で替えられる）
     private let given: (any ProfileQRSource)?
     @EnvironmentObject private var environment: AppEnvironment
-    @EnvironmentObject private var toasts: ToastCenter
+    @ToastSender private var toasts
     @Environment(\.scenePhase) private var scenePhase
     @State private var mode: Mode
     /// 見せる QR の中身（読み込み中・失敗・できた）
