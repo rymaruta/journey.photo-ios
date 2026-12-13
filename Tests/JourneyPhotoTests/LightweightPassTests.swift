@@ -133,6 +133,44 @@ final class LightweightPassTests: XCTestCase {
         XCTAssertEqual(seen, ["あ", "あい"])
     }
 
+    // MARK: - トランクを2本指で回す
+
+    /// 回している間の角度は `TrunkLiveTurn` に持ち、トランクと選んでいる枠だけが見る。指を離したら保存へ書く
+    func testTrunkRotationRedrawsOnlyTheTrunk() throws {
+        let stick = try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkStickView.swift")
+        XCTAssertTrue(stick.contains("@State private var liveTurn = TrunkLiveTurn()"), "画面全体が回す角度を見ている")
+        XCTAssertTrue(stick.contains("liveTurn.set(id, from: base, to: TrunkPlacement.rotated(base, by: value.rotation.degrees))"))
+        XCTAssertFalse(stick.contains("places.note(id, from: base, to: TrunkPlacement.rotated(base, by: value.rotation.degrees))"),
+                       "1コマごとに保存の予定へ書いて、画面全体を描き直している")
+        XCTAssertTrue(stick.contains("TrunkLiveTurnReader(live: liveTurn, base: overrides) { overrides in"))
+        // 指を離した・取り消された・閉じた・完了、のどれでも回した置き場を保存へ渡す
+        XCTAssertEqual(stick.components(separatedBy: "if let turn = liveTurn.take() { places.note(turn.id, from: turn.from, to: turn.to) }").count - 1, 3)
+        // 重なる順は前のまま: トランク → 選んでいる枠 → 離す所の影
+        let area = stick.components(separatedBy: "private func trunkArea(").last ?? ""
+        let box = try XCTUnwrap(area.range(of: "TrunkBoxView(")?.lowerBound)
+        let frame = try XCTUnwrap(area.range(of: "selection(layout, overrides: overrides)")?.lowerBound)
+        let ghost = try XCTUnwrap(area.range(of: "ghost(layout)")?.lowerBound)
+        XCTAssertLessThan(box, frame)
+        XCTAssertLessThan(frame, ghost)
+    }
+
+    @MainActor
+    func testLiveTurnMergesAndHandsOverOnce() {
+        let live = TrunkLiveTurn()
+        let a = TrunkPos(x: 0.5, y: 0.5, rot: 0)
+        let b = TrunkPos(x: 0.2, y: 0.2, rot: 0)
+        XCTAssertEqual(live.merged(["b": b]), ["b": b])
+        live.set("a", from: a, to: TrunkPos(x: 0.5, y: 0.5, rot: 8))
+        live.set("a", from: a, to: TrunkPos(x: 0.5, y: 0.5, rot: 12))
+        XCTAssertEqual(live.merged(["b": b])["a"]?.rot, 12)
+        XCTAssertEqual(live.merged(["b": b])["b"], b)
+        let taken = live.take()
+        XCTAssertEqual(taken?.from, a, "回し始めた置き場を失った（ひとつ戻すで戻せない）")
+        XCTAssertEqual(taken?.to.rot, 12)
+        XCTAssertNil(live.take(), "同じ1枚を2回送る")
+        XCTAssertNil(live.turn)
+    }
+
     // MARK: - 描き直しのたびに計算しない
 
     /// マイページの行きたい場所（観光スポットの行と行けた場所）は、入力が変わったときだけ計算する
