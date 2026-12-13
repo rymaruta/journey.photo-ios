@@ -299,6 +299,9 @@ struct SettingsView: View {
             .buttonStyle(JPRowButtonStyle())
             .accessibilityIdentifier("settings.compositionCatalog")
             JPCardDivider()
+            // ホーム画面のアイコンを選ぶ（札 #902・誰でも・未ログインでも）
+            AppIconSettingsRow()
+            JPCardDivider()
             // **データとストレージ**（モック12）は下の画面へ。行の値は一時保存した写真の大きさ（見えないものは消せない）
             NavigationLink { SettingsStoragePage() } label: {
                 JPRowLabel(title: SettingsOutline.storageTitle,
@@ -431,8 +434,8 @@ enum SettingsOutline {
             case .pro: return ["settings.pro", "settings.nameSide", "settings.supporterCard"]
             case .audience: return ["settings.closeFriends", "settings.blocked"]
             case .privacy: return ["settings.pass", "settings.searchHidden", "settings.aiConsent", "settings.trunkPrivacy"]
-            case .trips: return ["settings.lightForecast", "settings.compositionCatalog", "settings.storage",
-                                 "settings.offlineTrips"]
+            case .trips: return ["settings.lightForecast", "settings.compositionCatalog", "settings.appIcon",
+                                 "settings.storage", "settings.offlineTrips"]
             case .help: return ["settings.help", "settings.whatsNew", "settings.feedback", "settings.contact", "settings.legal"]
             case .danger: return ["settings.logout", "settings.deleteAccount"]
             }
