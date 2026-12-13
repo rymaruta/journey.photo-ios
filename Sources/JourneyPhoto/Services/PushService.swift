@@ -19,8 +19,9 @@ struct PushService {
     /// 段 2 = `NOTIF_COMMENT_REPLY`・`NOTIF_STORY_MENTION`・`NOTIF_STORY_SHARE` を持つ（`NotificationTextTests` が見る）。
     /// 段 3 = 夜の知らせを朝にまとめる鍵（`NOTIF_NIGHT_*`・2026-12-13）を持つ。サーバーは段 3 の端末にだけ、
     /// その人の時間の 23 時から 7 時のいいねとフォローを止めて、7 時に1つにまとめて送る。
+    /// 段 4 = コメントで呼んだ知らせの鍵（`NOTIF_COMMENT_MENTION`・2026-12-14・#901）を持つ。
     /// **鍵を足して段を上げるときは、サーバーの段と一緒に上げる**
-    static let pushKeys = 3
+    static let pushKeys = 4
 
     /// 端末を登録する。`POST /user/devices`
     func register(token: String) async throws {

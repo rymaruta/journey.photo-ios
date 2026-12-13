@@ -134,6 +134,10 @@ final class PhotoDetailViewModel: ObservableObject {
             likedConfirmedAt = nil
             // 前の人の「送れなかった」を次の人の欄に出さない（2026-10-21）
             commentPostError = nil
+            // 前の人のフォロー中を、次の人の候補に出さない
+            comment.picks = []
+            comment.following = []
+            comment.followingLoaded = false
         }
         self.userId = userId
         isSignedIn = userId != nil
@@ -162,6 +166,7 @@ final class PhotoDetailViewModel: ObservableObject {
             commentsUnavailable = false
             // 前の1枚の書きかけは前の1枚に覚えてある。この1枚の書きかけを欄に戻す
             draftComment = TypingDrafts.recalled(.comment(photoId))
+            comment.picks = []
             replyingTo = nil
             errorMessage = nil
             commentPostError = nil
@@ -376,6 +381,34 @@ final class PhotoDetailViewModel: ObservableObject {
         }
     }
 
+    // MARK: - コメントで人を呼ぶ（札 #901）
+
+    /// 欄で打ちかけの `@…` に合う候補
+    func mentionCandidates(query: String) -> [CommentMentions.Candidate] {
+        CommentMentions.candidates(query: query, comments: comments, owner: owner,
+                                   following: comment.following, me: userId, picked: comment.picks)
+    }
+
+    /// 候補を選んだ: 本文の `@…` を `@名前 ` にし、呼ぶ人に足す
+    func pickMention(_ candidate: CommentMentions.Candidate) {
+        comment.text = CommentMentions.insert(candidate.name, into: comment.text)
+        comment.picks = CommentMentions.kept(comment.picks + [CommentMentions.Pick(uid: candidate.uid, name: candidate.name)],
+                                             in: comment.text)
+    }
+
+    /// フォロー中の人を候補のために読む。**初めて `@` を打ったときの1回だけ**（取れなかったら次の `@` で読み直す）
+    func loadMentionFollowing() async {
+        guard let me = userId, !comment.followingLoaded else { return }
+        comment.followingLoaded = true
+        do {
+            let users = try await social.following(userId: me).users
+            guard me == userId else { return }
+            comment.following = users
+        } catch {
+            if me == userId { comment.followingLoaded = false }
+        }
+    }
+
     func postComment() async {
         // 二度押しで同じ文を2件送らない（ボタンが押せなくなるのは描き直しの後）。
         // 先頭で断る——下で知らせを消す前に（二度目の押下で別の失敗の知らせを消さない）
@@ -395,8 +428,11 @@ final class PhotoDetailViewModel: ObservableObject {
         let id = photoId
         // **押した時点の相手**を掴む（送っている間に「返信」を押し替えても、送った文の相手は変えない）
         let target = replyingTo
+        // 呼んだ人も押した時点で掴む（本文から消した人は呼ばない）
+        let picks = CommentMentions.kept(self.comment.picks, in: text)
         do {
-            let comment = try await social.postComment(photoId: id, text: text, replyTo: target?.id)
+            let comment = try await social.postComment(photoId: id, text: text, replyTo: target?.id,
+                                                       mentions: picks.map(\.uid))
             // 送った先の1枚に控える（隣へ送った後に届いても、戻ったときに出す）
             postedComments[id, default: []].append(comment)
             // 送れた文は忘れる（隣へ送った後でも、戻ったときに送った文を欄に戻さない）
@@ -416,6 +452,7 @@ final class PhotoDetailViewModel: ObservableObject {
             // 続きを書いていたら丸ごと消えていた
             if draftComment.trimmingCharacters(in: .whitespacesAndNewlines) == text {
                 draftComment = ""
+                self.comment.picks = []
             }
             // 送った相手への返信中だけ外す（送っている間に別の人へ押し替えていたら残す）
             if replyingTo?.id == target?.id { replyingTo = nil }
@@ -545,4 +582,9 @@ final class CommentDraft: ObservableObject {
         didSet { if text != oldValue { onEdit?(text) } }
     }
     var onEdit: ((String) -> Void)?
+    /// 候補から選んで呼んだ人（札 #901）。送るときは本文に `@名前` が残っている人だけ（`CommentMentions.kept`）
+    @Published var picks: [CommentMentions.Pick] = []
+    /// 候補に出すフォロー中の人。**初めて `@` を打ったときに読む**（写真を開くたびには読まない）
+    @Published var following: [FollowUser] = []
+    var followingLoaded = false
 }

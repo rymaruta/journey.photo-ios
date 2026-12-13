@@ -848,11 +848,12 @@ final class NotificationsViewModel: ObservableObject {
             if let id = notification.targetUserId ?? notification.byId { return .user(id) }
             return .none
         // 紹介（`storyshare`）は紹介された自分の写真、返信（`commentreply`）はコメントの付いた写真（札 #541）
-        case .like, .comment, .inspired, .storyshare, .commentreply:
+        // 呼ばれた（`commentmention`）も、返信と同じくそのコメントの位置へ（#901）
+        case .like, .comment, .inspired, .storyshare, .commentreply, .commentmention:
             guard let id = notification.photoId else { return .none }
             // 返信・コメントは**そのコメントの位置へ**送り、返信の欄を開く（`commentId`・札 #541、コメントは
             // 2026-11-18 の案 B4 から）。`commentId` の無い古いコメントの知らせは今までどおり写真の頭
-            let commentId = notification.kind == .commentreply || notification.kind == .comment ? notification.commentId : nil
+            let commentId = [.commentreply, .commentmention, .comment].contains(notification.kind) ? notification.commentId : nil
             if let photo = feed.first(where: { $0.id == id }) {
                 return commentId.map { .comment(photo, fromPublicFeed: true, commentId: $0) } ?? .photo(photo, fromPublicFeed: true)
             }
@@ -861,7 +862,7 @@ final class NotificationsViewModel: ObservableObject {
             }
             // 返信の付いた**人の写真**は、範囲を絞っていると手元の一覧に無いことがある（自分の一覧にも無い）。
             // 押せないままにせず、押したときに取り直して引き当てる（`findPhoto`）
-            if notification.kind == .commentreply, PathID.isSafe(id) {
+            if notification.kind == .commentreply || notification.kind == .commentmention, PathID.isSafe(id) {
                 return .findPhoto(photoId: id, commentId: commentId)
             }
             return .none
