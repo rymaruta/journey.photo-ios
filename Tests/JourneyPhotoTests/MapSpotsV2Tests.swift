@@ -160,8 +160,8 @@ final class MapSpotsV2Tests: XCTestCase {
                        ".padding(photoPinInset)",
                        ".background(Color.white, in: RoundedRectangle(cornerRadius: photoPinRadius))"], in: frame, "写真のピンの枠")
         // 2026-10-28: 影は外した（重さの直し・`PerfBatch2Tests.testMapPinsHaveNoShadow`）
-        // 1つの撮影地のピンと束の両方が同じ枠を通る
-        XCTAssertEqual(count("Self.photoPinFrame(RemoteImage(", in: text), 2)
+        // 1つの撮影地のピンと束の両方が同じ枠を通る（2026-12-13 から絵は縮めて読む `PhotoPinImage`）
+        XCTAssertEqual(count("Self.photoPinFrame(PhotoPinImage(", in: text), 2)
         XCTAssertEqual(count(".offset(x: Self.badgeOffset.x, y: Self.badgeOffset.y)", in: text), 2)
         XCTAssertFalse(text.contains(".clipShape(RoundedRectangle(cornerRadius: 8))"), "v1 の角 8 のピンが残っている")
     }

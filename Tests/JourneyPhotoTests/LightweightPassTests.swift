@@ -68,7 +68,9 @@ final class LightweightPassTests: XCTestCase {
     func testPinsAndGridsUseTheCachedDownsampledImage() throws {
         let map = try AppSources.code("Sources/JourneyPhoto/Features/Map/PhotoMapView.swift")
         XCTAssertEqual(map.components(separatedBy: "Self.photoPinFrame(PhotoPinImage(").count - 1, 2, "地図の印と束が同じ部品で読んでいない")
-        XCTAssertEqual(plainRemoteImages(map), 0, "地図の印が展開した絵を控えない部品に戻っている")
+        // 残る1つは札の頭の大きな写真（縮めない・SpotThumbTests.testLargeImagesKeepTheFullURL）
+        XCTAssertEqual(plainRemoteImages(map), 1, "地図の印が展開した絵を控えない部品に戻っている")
+        XCTAssertTrue(map.contains(".overlay(RemoteImage(url: photo.url))"))
         let mine = try AppSources.code("Sources/JourneyPhoto/Features/Profile/MyPhotosMap.swift")
         XCTAssertTrue(mine.contains("PhotoPinImage(photo: pin.photos.first)"))
         XCTAssertEqual(plainRemoteImages(mine), 0)

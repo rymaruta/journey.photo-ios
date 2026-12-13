@@ -103,7 +103,9 @@ final class PhotoScreensV2Tests: XCTestCase {
     /// コメントの送信は白い丸に墨（写真の上を流れる帯なので真鍮を置かない）。44pt
     func testCommentSendIsWhiteCircle() throws {
         let view = try AppSources.code("Sources/JourneyPhoto/Features/PhotoDetail/PhotoDetailView.swift")
-        let composer = member("private var composer", in: view)
+        XCTAssertTrue(member("private var composer", in: view).contains("CommentInputRow("))
+        // 2026-12-13: 欄と送信は `CommentInputRow` に分けた（打つたびに画面全体を描き直さないため）
+        let composer = try AppSources.code("Sources/JourneyPhoto/Features/PhotoDetail/CommentInputRow.swift")
         XCTAssertTrue(composer.contains(".background(WebTheme.accentBackground, in: Circle())"))
         XCTAssertTrue(composer.contains(".foregroundStyle(WebTheme.accentText)"))
         XCTAssertTrue(composer.contains(".frame(width: WebTheme.minTapTarget, height: WebTheme.minTapTarget)"))

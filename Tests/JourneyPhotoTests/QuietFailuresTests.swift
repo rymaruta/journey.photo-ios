@@ -29,7 +29,7 @@ final class QuietFailuresTests: XCTestCase {
 
     func testComposerShowsCommentFailureAboveTheField() throws {
         let view = try AppSources.code("Sources/JourneyPhoto/Features/PhotoDetail/PhotoDetailView.swift")
-        let composer = slice(view, from: "private var composer: some View {", to: "TextField(L(\"コメントを書く\"")
+        let composer = slice(view, from: "private var composer: some View {", to: "CommentInputRow(")
         XCTAssertTrue(composer.contains("model.commentPostError"), "入力欄の近くに送れなかったことを出していない")
         XCTAssertTrue(composer.contains("WebTheme.danger"), "失敗の色は danger")
         XCTAssertTrue(composer.contains(".font(JPFont.footnote)"), "失敗の字は JPFont の 13pt")
