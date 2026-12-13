@@ -1,5 +1,5 @@
 import XCTest
-#if canImport(UIKit)
+#if os(iOS)
 import Combine
 #endif
 @testable import JourneyPhoto
@@ -169,8 +169,8 @@ final class DetailBehaviorTests: XCTestCase {
     /// 欄の文は `CommentDraft` に持ち、模型の変化の知らせは出さない。送れなかった知らせを消すときだけ出す
     func testTypingACommentDoesNotRedrawTheWholeScreen() async {
         let model = PhotoDetailViewModel(photoId: "p1", social: SocialService(api: api()))
-        // 変化の知らせを数えるのは本物の Combine だけ（Linux の模型は `sink` を持たない）
-        #if canImport(UIKit)
+        // 変化の知らせを数えるのは本物の Combine だけ（Linux の模型は `sink` を持たない・UIKit は模型にもあるので os で分ける）
+        #if os(iOS)
         var modelChanges = 0
         var draftChanges = 0
         let a = model.objectWillChange.sink { modelChanges += 1 }
@@ -180,7 +180,7 @@ final class DetailBehaviorTests: XCTestCase {
         model.draftComment = "き"
         model.draftComment = "きれ"
         model.comment.text = "きれい"
-        #if canImport(UIKit)
+        #if os(iOS)
         XCTAssertEqual(modelChanges, 0, "打つたびに画面全体を描き直している")
         XCTAssertEqual(draftChanges, 3)
         #endif
@@ -193,16 +193,16 @@ final class DetailBehaviorTests: XCTestCase {
         StubProtocol.fail(with: URLError(.notConnectedToInternet))
         await model.postComment()
         XCTAssertNotNil(model.commentPostError)
-        #if canImport(UIKit)
+        #if os(iOS)
         modelChanges = 0
         #endif
         model.comment.text = "きれい！"
         XCTAssertNil(model.commentPostError, "打ち直したのに古い失敗が残っている")
-        #if canImport(UIKit)
+        #if os(iOS)
         XCTAssertEqual(modelChanges, 1)
         #endif
         model.comment.text = "きれい！！"
-        #if canImport(UIKit)
+        #if os(iOS)
         XCTAssertEqual(modelChanges, 1)
         #endif
     }
