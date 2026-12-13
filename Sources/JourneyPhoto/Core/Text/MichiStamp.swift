@@ -590,6 +590,41 @@ enum MichiStampText {
     static var replaced: String { L("写真を替えました", "Photo replaced") }
     static var approximate: String { L("位置はおおよそです", "Approximate location") }
 
+    // 制覇・記録・次に寄れる駅・駅の札（2026-12-13）
+    /// 県の駅をすべて押した印（紙の上の朱の判と、全国のタイル）
+    static var completeSeal: String { L("制覇", "Complete") }
+    static func completeAccessibility(_ prefecture: String) -> String {
+        L("\(prefecture)の駅をすべて押しました", "All stations in \(prefecture) stamped")
+    }
+    static var records: String { L("記録", "Your record") }
+    static var thisYear: String { L("今年", "This year") }
+    static var bestDay: String { L("いちばん多く回った日", "Busiest day") }
+    static var topPrefecture: String { L("いちばん押した県", "Top prefecture") }
+    static var firstDay: String { L("はじめて押した日", "First stamp") }
+    static var completedPrefectures: String { L("すべて押した県", "Prefectures completed") }
+    static var nextStations: String { L("次に寄れる道の駅", "Stations to visit next") }
+    static var fromHere: String { L("いまいる所から近い順", "Closest to where you are") }
+    static func fromStation(_ station: MichiStation) -> String {
+        L("最後に押した\(station.inText)から近い順", "Closest to \(station.inText), your latest stamp")
+    }
+    static var noneNearby: String { L("近くのまだの駅はありません", "No stations left nearby") }
+    static var pressedLabel: String { L("押しました", "Stamped") }
+    static var notPressed: String { L("まだ押していません", "Not stamped yet") }
+    /// 「2015年4月に登録」。読めない値は nil
+    static func since(_ raw: String?) -> String? {
+        guard let raw, raw.count == 7, let year = Int(raw.prefix(4)), let month = Int(raw.suffix(2)), (1...12).contains(month)
+        else { return nil }
+        return L("\(year)年\(month)月に登録", "Registered \(TakenDay.monthName(month)) \(year)")
+    }
+    static var directions: String { L("経路", "Directions") }
+    static var opening: String { L("開いています…", "Opening…") }
+    static func directionsAccessibility(_ station: MichiStation) -> String {
+        L("\(station.inText)への経路", "Directions to \(station.inText)")
+    }
+    static var opensInMaps: String { L("Apple のマップで開きます", "Opens in Apple Maps") }
+    static func away(_ text: String) -> String { L("ここから \(text)", "\(text) away") }
+    static var unknownDay: String { L("日付なし", "No date") }
+
     // 枠の読み上げ
     static func frameAccessibility(_ station: MichiStation, day: String?) -> String {
         if let label = TakenDay.label(day) {

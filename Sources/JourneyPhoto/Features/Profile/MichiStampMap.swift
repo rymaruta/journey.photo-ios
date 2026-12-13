@@ -7,7 +7,8 @@ import MapKit
 /// - 真鍮の点が行った駅。県を選ぶと、まだの駅も灰の輪で出す。点を押すと名前と押した日の札が出る
 /// - 地図は Apple の地図（`Map`）。行きたい場所の地図（`SavedSpotsMapView`）と同じく、点が全部入る枠に寄せる
 ///   （`SavedSpotsMap.frame`）。Apple の地図のロゴと「リーガル」は地図の下の端にそのまま出す（上に何も重ねない）
-/// - 地図の下に、行った駅の行（押すとスタンプを開いた画面）
+/// - 地図の下に、行った駅の行（押すとスタンプを開いた画面）。押した日ごとにまとめる（2026-12-13）
+/// - 灰の点（まだの駅）を押すと、場所と経路の札（`MichiStationSheet`・2026-12-13）
 /// - 本人だけ（端末の台帳だけを読む）
 struct MichiStampMapView: View {
     @ObservedObject private var store = MichiStampStore.shared
@@ -17,6 +18,9 @@ struct MichiStampMapView: View {
     @State private var selected: String?
     @State private var camera: MapCameraPosition = .automatic
     @State private var framedKey: String?
+    @State private var peeked: MichiStation?
+    @State private var takingPhoto = false
+    @State private var library = false
 
     private let stations = MichiStations.bundled
 
@@ -54,16 +58,7 @@ struct MichiStampMapView: View {
                     legendDot(MichiStampText.visitedCount(visited.count), filled: true)
                     if scope != nil { legendDot(MichiStampText.notYetCount(notYet.count), filled: false) }
                 }
-                if !visited.isEmpty {
-                    JPCard {
-                        ForEach(Array(visited.enumerated()), id: \.element.station.id) { index, item in
-                            if index > 0 { JPCardDivider() }
-                            NavigationLink { MichiStampDetailView(stationId: item.station.id) } label: { row(item) }
-                                .buttonStyle(JPRowButtonStyle())
-                                .accessibilityIdentifier("michi.map.row.\(item.station.id)")
-                        }
-                    }
-                }
+                if !visited.isEmpty { dayList(visited) }
             }
             .padding(.horizontal, ProfileV2.gutter)
             .padding(.top, JPSpace.xs)
@@ -78,6 +73,17 @@ struct MichiStampMapView: View {
             scope = store.ledger.latestPrefecture(stations: stations)
         }
         .task(id: frameKey(visited: visited, notYet: notYet)) { frame(visited: visited, notYet: notYet) }
+        .sheet(item: $peeked) { station in
+            MichiStationSheet(station: station, take: {
+                peeked = nil
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 450_000_000)
+                    takingPhoto = true
+                }
+            })
+            .jpSheetDetents([.medium, .large])
+        }
+        .michiStampCapture(camera: $takingPhoto, library: $library)
         .accessibilityIdentifier("michi.map.screen")
     }
 
@@ -103,11 +109,18 @@ struct MichiStampMapView: View {
         Map(position: $camera) {
             ForEach(notYet) { station in
                 Annotation("", coordinate: coordinate(station)) {
-                    Circle()
-                        .fill(StampInk.swiftUIColor(0x0E0E0F))
-                        .overlay(Circle().strokeBorder(StampInk.swiftUIColor(0x6A6A6A), lineWidth: 1.6))
-                        .frame(width: 10, height: 10)
-                        .accessibilityLabel(MichiStampText.emptyFrameAccessibility(station))
+                    // 押すと場所と経路の札（当たりは 44pt）
+                    Button { peeked = station } label: {
+                        Circle()
+                            .fill(StampInk.swiftUIColor(0x0E0E0F))
+                            .overlay(Circle().strokeBorder(StampInk.swiftUIColor(0x6A6A6A), lineWidth: 1.6))
+                            .frame(width: 10, height: 10)
+                            .frame(width: WebTheme.minTapTarget, height: WebTheme.minTapTarget)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(MichiStampText.emptyFrameAccessibility(station))
+                    .accessibilityIdentifier("michi.map.dot.\(station.id)")
                 }
             }
             ForEach(visited.map(\.station)) { station in
@@ -154,6 +167,39 @@ struct MichiStampMapView: View {
         .accessibilityIdentifier("michi.map.pin.\(station.id)")
     }
 
+    /// 行った駅の行を、押した日ごとにまとめる（「11月3日　4駅」の見出しの下に、その日の駅）
+    private func dayList(_ visited: [(station: MichiStation, record: MichiStampRecord)]) -> some View {
+        let byId = Dictionary(visited.map { ($0.station.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let groups = MichiDayGroup.make(visited.map(\.record))
+        return VStack(alignment: .leading, spacing: JPSpace.s) {
+            ForEach(groups) { group in
+                VStack(alignment: .leading, spacing: JPSpace.xs) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(group.day.map(MichiNationalPage.dayLabel) ?? MichiStampText.unknownDay)
+                            .font(JPFont.footnote.weight(.semibold))
+                            .foregroundStyle(WebTheme.text2)
+                        Spacer(minLength: JPSpace.xs)
+                        Text(MichiStampText.stations(group.stationIds.count))
+                            .font(JPFont.mono(13, relativeTo: .footnote))
+                            .foregroundStyle(WebTheme.text3)
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityAddTraits(.isHeader)
+                    .padding(.horizontal, JPSpace.xxs)
+                    JPCard {
+                        ForEach(Array(group.stationIds.compactMap { byId[$0] }.enumerated()), id: \.element.station.id) { index, item in
+                            if index > 0 { JPCardDivider() }
+                            NavigationLink { MichiStampDetailView(stationId: item.station.id) } label: { row(item) }
+                                .buttonStyle(JPRowButtonStyle())
+                                .accessibilityIdentifier("michi.map.row.\(item.station.id)")
+                        }
+                    }
+                }
+                .accessibilityIdentifier("michi.map.day.\(group.id)")
+            }
+        }
+    }
+
     private func row(_ item: (station: MichiStation, record: MichiStampRecord)) -> some View {
         HStack(spacing: JPSpace.s) {
             ZStack {
@@ -163,15 +209,17 @@ struct MichiStampMapView: View {
             .frame(width: 36, height: 36)
             .clipShape(RoundedRectangle(cornerRadius: JPRadius.xs))
             .accessibilityHidden(true)
-            Text(item.station.name)
-                .font(JPFont.body)
-                .foregroundStyle(WebTheme.foreground)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            if let day = TakenDay.label(item.record.day) {
-                Text(day)
-                    .font(JPFont.mono(13, relativeTo: .footnote))
+            // 日付は日ごとの見出しが持つので、行は名前と所在地
+            VStack(alignment: .leading, spacing: 2) {
+                Text(item.station.name)
+                    .font(JPFont.body)
+                    .foregroundStyle(WebTheme.foreground)
+                Text(item.station.placeLine)
+                    .font(JPFont.caption)
                     .foregroundStyle(WebTheme.text3)
+                    .lineLimit(1)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             Image(systemName: "chevron.right")
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(WebTheme.text3)

@@ -6315,6 +6315,21 @@ final class ScreenshotTests: JPUITestCase {
             }
         }
 
+        // まだの駅の枠を押すと、場所と経路の札（2026-12-13）
+        let empties = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "michi.empty.")).allElementsBoundByIndex
+        if let empty = empties.first(where: { $0.isHittable }) {
+            empty.tap()
+            let directions = app.buttons["michi.station.directions"].firstMatch
+            if directions.waitForExistence(timeout: 10) {
+                XCTAssertGreaterThanOrEqual(directions.frame.height, 44, "まだの駅の札の「経路」が 44pt 未満")
+                Thread.sleep(forTimeInterval: 1)
+                shoot(app, "87n-まだの道の駅の札")
+                let close = app.buttons["sheet.close"].firstMatch
+                if close.waitForExistence(timeout: 5) { close.tap() }
+                Thread.sleep(forTimeInterval: 1)
+            }
+        }
+
         // 全国の頁
         let national = app.buttons["michi.national"].firstMatch
         guard national.waitForExistence(timeout: 10), national.isHittable else { return }
@@ -6323,6 +6338,17 @@ final class ScreenshotTests: JPUITestCase {
         guard nationalPage.waitForExistence(timeout: 10) else { return }
         Thread.sleep(forTimeInterval: 1)
         shoot(app, "87j-道の駅の頁（全国）")
+        // 全国の頁の下の「記録」（見本は 11月3日に2駅）
+        let records = app.descendants(matching: .any)["michi.records"].firstMatch
+        var recordSwipes = 0
+        while records.exists, !records.isHittable, recordSwipes < 6 {
+            app.swipeUp()
+            Thread.sleep(forTimeInterval: 0.5)
+            recordSwipes += 1
+        }
+        if records.exists, records.isHittable {
+            shoot(app, "87o-道の駅の記録と次に寄れる駅")
+        }
 
         // 行った道の駅の地図（全国の頁の右上の「地図」）
         let mapButton = app.buttons["michi.map"].firstMatch
