@@ -55,8 +55,8 @@ struct MyPhotosMap: View {
                             Button {
                                 selected = pin
                             } label: {
-                                RemoteImage(url: pin.photos.first?.gridImageURL,
-                                            alignment: pin.photos.first?.gridAlignment ?? .center)
+                                // 44pt の印に 512px は要らない（地図タブと同じ 256px と、縮めて控える部品・2026-12-13）
+                                PhotoPinImage(photo: pin.photos.first)
                                     .frame(width: 44, height: 44)
                                     .clipShape(RoundedRectangle(cornerRadius: 8))
                                     .overlay(RoundedRectangle(cornerRadius: 8)

@@ -2205,7 +2205,12 @@ struct PhotoDetailView: View {
                             Color.clear
                                 .aspectRatio(1, contentMode: .fit)
                                 .overlay {
-                                    RemoteImage(url: item.gridImageURL, alignment: item.gridAlignment)
+                                    // 縮めて展開した絵を控える部品（2026-12-13・近くの写真の格子）
+                                    DownsampledRemoteImage(url: item.gridImageURL, contentMode: .fill,
+                                                           aspectRatio: item.aspectRatio.map { CGFloat($0) },
+                                                           alignment: item.gridAlignment,
+                                                           assumedRatioLimit: PhotoFrame.assumedRatioLimit,
+                                                           appearAnimation: .easeOut(duration: 0.15))
                                 }
                                 .clipped()
                                 .contentShape(Rectangle())

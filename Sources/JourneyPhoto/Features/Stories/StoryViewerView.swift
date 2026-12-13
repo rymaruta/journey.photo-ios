@@ -1233,7 +1233,10 @@ struct StoryViewerView: View {
         HStack(spacing: 10) {
             Group {
                 if let url = highlight.coverURL {
-                    RemoteImage(url: url)
+                    // 原寸の写真を 34pt の丸に。縮めて読む（2026-12-13・ストーリーの輪と同じ）
+                    DownsampledRemoteImage(url: url, contentMode: .fill,
+                                           assumedRatioLimit: StoryThumbnailSize.assumedRatioLimit,
+                                           appearAnimation: .easeOut(duration: 0.15))
                 } else {
                     Circle().fill(WebTheme.surface)
                 }
@@ -1856,7 +1859,12 @@ struct StoryViewerView: View {
         HStack(spacing: 10) {
             if let highlight {
                 Group {
-                    if let url = highlight.coverURL { RemoteImage(url: url) } else { Circle().fill(WebTheme.surface) }
+                    if let url = highlight.coverURL {
+                        // 原寸の写真を小さな丸に。縮めて読む（2026-12-13）
+                        DownsampledRemoteImage(url: url, contentMode: .fill,
+                                               assumedRatioLimit: StoryThumbnailSize.assumedRatioLimit,
+                                               appearAnimation: .easeOut(duration: 0.15))
+                    } else { Circle().fill(WebTheme.surface) }
                 }
                 .frame(width: StoryViewerMetrics.menuAvatar, height: StoryViewerMetrics.menuAvatar)
                 .clipShape(Circle())

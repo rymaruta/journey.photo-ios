@@ -35,4 +35,56 @@ final class LightweightPassTests: XCTestCase {
         XCTAssertTrue(root.contains("@ToastSender private var toasts"))
         XCTAssertFalse(root.contains("toasts.keepClearAbove"), "RootView が知らせの高さを読むと、知らせのたびに全体を描き直す")
     }
+
+    // MARK: - 小さな枠の絵は縮めて読み、展開した絵を控える
+
+    /// `DownsampledRemoteImage(` の中にも `RemoteImage(` が含まれるので、前に `Downsampled` が無いものを数える
+    private func plainRemoteImages(_ text: String) -> Int {
+        let plain = try! NSRegularExpression(pattern: "(?<!Downsampled)RemoteImage\\(")
+        return plain.numberOfMatches(in: text, range: NSRange(text.startIndex..., in: text))
+    }
+
+    private func block(_ start: String, until end: String, in text: String) throws -> String {
+        let a = try XCTUnwrap(text.range(of: start), "見つからない: \(start)")
+        let b = text.range(of: end, range: a.upperBound..<text.endIndex)?.lowerBound ?? text.endIndex
+        return String(text[a.lowerBound..<b])
+    }
+
+    /// 原寸（1920px）のストーリーの写真を、ハイライトの丸と DM の札で原寸のまま展開しない（2026-12-13）
+    func testStoryCoversAreDownsampled() throws {
+        let row = try AppSources.code("Sources/JourneyPhoto/Features/Profile/HighlightsRow.swift")
+        XCTAssertEqual(plainRemoteImages(row), 0, "ハイライトの丸が原寸のまま展開している")
+        let viewer = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryViewerView.swift")
+        for start in ["private func highlightLabel(", "private func menuHeader("] {
+            let part = try block(start, until: "\n    private func ", in: viewer)
+            XCTAssertEqual(plainRemoteImages(part), 0, "\(start) の丸が原寸のまま展開している")
+            XCTAssertTrue(part.contains("assumedRatioLimit: StoryThumbnailSize.assumedRatioLimit"))
+        }
+        let card = try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMStoryReplyCard.swift")
+        XCTAssertEqual(plainRemoteImages(card), 0, "DM のストーリーの札が原寸のまま展開している")
+    }
+
+    /// 地図の写真の印・探すの格子・写真の詳細の近くの格子は、縮めて展開した絵を控える部品で読む
+    func testPinsAndGridsUseTheCachedDownsampledImage() throws {
+        let map = try AppSources.code("Sources/JourneyPhoto/Features/Map/PhotoMapView.swift")
+        XCTAssertEqual(map.components(separatedBy: "Self.photoPinFrame(PhotoPinImage(").count - 1, 2, "地図の印と束が同じ部品で読んでいない")
+        XCTAssertEqual(plainRemoteImages(map), 0, "地図の印が展開した絵を控えない部品に戻っている")
+        let mine = try AppSources.code("Sources/JourneyPhoto/Features/Profile/MyPhotosMap.swift")
+        XCTAssertTrue(mine.contains("PhotoPinImage(photo: pin.photos.first)"))
+        XCTAssertEqual(plainRemoteImages(mine), 0)
+        let search = try AppSources.code("Sources/JourneyPhoto/Features/Search/SearchGrid.swift")
+        XCTAssertEqual(plainRemoteImages(search), 0, "探すの格子が展開した絵を控えない部品に戻っている")
+        let detail = try AppSources.code("Sources/JourneyPhoto/Features/PhotoDetail/PhotoDetailView.swift")
+        XCTAssertTrue(detail.contains("DownsampledRemoteImage(url: item.gridImageURL, contentMode: .fill,"), "近くの写真の格子が縮めて読んでいない")
+        // 大きな写真は今までどおり（ImageDownsampleWiringTests.testLargeFramesKeepTheRemoteImage）
+        XCTAssertTrue(detail.contains("RemoteImage(url: item.detailImageURL, alignment: item.gridAlignment)"))
+    }
+
+    /// 印の絵は 44pt を 3 倍で覆う大きさまで縮める（256px の版でも足りる）
+    func testPinImageNeedsFewPixels() throws {
+        let pixels = try XCTUnwrap(DownsampledImageSize.pixels(filling: CGSize(width: 40, height: 40), scale: 3,
+                                                                assumedRatioLimit: PhotoFrame.assumedRatioLimit))
+        XCTAssertLessThan(pixels, DownsampledImageSize.maximum)
+        XCTAssertLessThanOrEqual(pixels, 512)
+    }
 }
