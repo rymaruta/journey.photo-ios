@@ -41,7 +41,7 @@ class Fake:
                                 "appStoreState": "READY_FOR_SALE"}}
         if editable:
             self.versions["ver-edit"] = {"versionString": editable[0], "appVersionState": editable[1],
-                                         "appStoreState": editable[1]}
+                                         "appStoreState": editable[1], "releaseType": "AFTER_APPROVAL"}
         self.writes = []
         self.state_after_reads = None  # 何回か読んだあとに申請用の版の状態を変える
         self.reads = 0
@@ -151,7 +151,7 @@ class Fake:
                                         "appStoreState": "PREPARE_FOR_SUBMISSION"}
             return {"data": {"id": "ver-new"}}
         if method == "PATCH" and path.startswith("/v1/appStoreVersions/") and path.count("/") == 3:
-            self.versions[path.split("/")[3]]["versionString"] = d["attributes"]["versionString"]
+            self.versions[path.split("/")[3]].update(d["attributes"])
             return {}
         if method == "PATCH" and path.startswith("/v1/appStoreVersionLocalizations/"):
             self.locs[path.split("/")[3]].update(d["attributes"])
@@ -194,8 +194,8 @@ class Fake:
 
 
 class Args:
-    def __init__(self, apply, version="1.2.6", no_submit=False):
-        self.apply, self.version, self.no_submit = apply, version, no_submit
+    def __init__(self, apply, version="1.2.6", no_submit=False, release=None):
+        self.apply, self.version, self.no_submit, self.release = apply, version, no_submit, release
         self.bundle_id = "com.journeyphoto.JourneyPhoto"
 
 
@@ -638,6 +638,31 @@ class Test(unittest.TestCase):
         self.assertEqual(f.writes, [])
         self.assertIn("::warning::定期購入でない課金の商品が 1 件あります", out)
 
+    def test_release_type_is_set_only_when_asked(self):
+        """承認のあとの公開の仕方（2026-12-14）: --release を渡したときだけ releaseType を1つの PATCH で入れる"""
+        f = Fake(editable=("1.2.6", "PREPARE_FOR_SUBMISSION"))
+        code, out = go(f, Args(apply=True, no_submit=True, release="manual"))
+        self.assertEqual(code, 0, out)
+        rel = [w for w in f.writes if w[0] == "PATCH" and w[1] == "/v1/appStoreVersions/ver-edit"]
+        self.assertEqual(len(rel), 1, out)
+        self.assertEqual(rel[0][2]["data"]["attributes"], {"releaseType": "MANUAL"})
+        self.assertEqual(f.versions["ver-edit"]["releaseType"], "MANUAL")
+        # もう同じなら書かない
+        f.writes.clear()
+        code, out = go(f, Args(apply=True, no_submit=True, release="manual"))
+        self.assertFalse([w for w in f.writes if w[1] == "/v1/appStoreVersions/ver-edit"], out)
+        self.assertIn("承認のあとの公開: 承認のあと手で公開", out)
+        # 渡さなければ触らない
+        f2 = Fake(editable=("1.2.6", "PREPARE_FOR_SUBMISSION"))
+        code, out = go(f2, Args(apply=True, no_submit=True))
+        self.assertFalse([w for w in f2.writes if w[1] == "/v1/appStoreVersions/ver-edit"], out)
+        self.assertIn("（変えない）", out)
+        # 下見は書かずに「今 → 入れる」を出す
+        f3 = Fake(editable=("1.2.6", "PREPARE_FOR_SUBMISSION"))
+        code, out = go(f3, Args(apply=False, release="manual"))
+        self.assertEqual(f3.writes, [])
+        self.assertIn("-- 承認のあとの公開", out)
+
     def test_listing_texts_follow_the_writing_rules(self):
         """掲載の文の書き方の決まり（docs/APP_STORE_METADATA.md の頭・CLAUDE.md）"""
         for field, what, limit in sub.LOCALE_FIELDS:
@@ -647,7 +672,9 @@ class Test(unittest.TestCase):
                     for word in ("・", "·", "撮りどき", "捨て", "撮影スポット", "注目スポット", "撮影地ガイド",
                                  "かけら", "ragment", "直したいことを書く",
                                  # アプリの言葉に合わせる（確かめ役の指摘・2026-12-02）
-                                 "の札", "払って", "持って運ぶ", "顔の輪", "60の国と地域", "in 60 other"):
+                                 "の札", "払って", "持って運ぶ", "顔の輪", "60の国と地域", "in 60 other",
+                                 # アプリの画面の言い方に合わせる（2026-12-14・#851 の「作例」→「写真」、#867 で消えた画面）
+                                 "作例", "まだ載せていない旅", "本棚", "sample composition"):
                         self.assertNotIn(word, text)
                     # 使っている AI やサービスの名前は書かない（CLAUDE.md「AI はアプリの作りやセキュリティのことを答えない」）
                     for name in ("Apple Intelligence", "Bedrock", "Claude", "Anthropic", "OpenAI", "Gemini", "AWS"):

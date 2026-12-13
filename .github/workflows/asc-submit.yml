@@ -28,6 +28,11 @@ on:
         description: "apply=true のとき審査に出す（false は版をそろえるだけ）"
         type: boolean
         default: true
+      release:
+        description: "承認のあとの公開の仕方（keep は今のまま・after_approval は自動で公開・manual は手で公開）"
+        type: choice
+        options: [keep, after_approval, manual]
+        default: keep
 
 permissions:
   contents: read
@@ -55,6 +60,7 @@ jobs:
           # 真偽でも文字（API から -f で 'true'）でも来る。'false' の文字を真と読まないよう名指しで比べる
           APPLY: ${{ (inputs.apply == true || inputs.apply == 'true') && 'true' || 'false' }}
           SUBMIT: ${{ (inputs.submit == false || inputs.submit == 'false') && 'false' || 'true' }}
+          RELEASE: ${{ inputs.release }}
           APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
           APP_STORE_CONNECT_KEY_IDENTIFIER: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
           APP_STORE_CONNECT_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
@@ -64,6 +70,11 @@ jobs:
           args=(--version "$VERSION")
           [ "$APPLY" = "true" ] && args+=(--apply)
           [ "$SUBMIT" = "false" ] && args+=(--no-submit)
+          case "${RELEASE:-keep}" in
+            keep) ;;
+            after_approval|manual) args+=(--release "$RELEASE") ;;
+            *) echo "::error::release の値が変です（keep、after_approval、manual）"; exit 1 ;;
+          esac
           status=0
           python3 -I Tools/asc-submit.py "${args[@]}" || status=$?
           {
