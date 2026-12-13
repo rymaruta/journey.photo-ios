@@ -31,7 +31,17 @@ struct MyPhotosMap: View {
     @State private var front = FrontConfirm()
     @State private var frontSettle: Task<Void, Never>?
 
-    private var pins: [MapPin] { MapPin.group(dropped?.visible(photos) ?? photos) }
+    /// ピンの組み分けの控え。写真と落とした人が変わったときだけ組み直す（描き直しのたびに3回組んでいた・2026-12-13）
+    @State private var pinMemo = DerivedMemo<PinKey, [MapPin]>()
+
+    private struct PinKey: Equatable {
+        let photos: [Photo]
+        let dropped: ModerationSnapshot?
+    }
+
+    private var pins: [MapPin] {
+        pinMemo.value(for: PinKey(photos: photos, dropped: dropped)) { MapPin.group(dropped?.visible(photos) ?? photos) }
+    }
 
     /// 空の地図の案内。🔴 **「投稿するときに場所を入れると」は本人にだけ言う**——
     /// 人のページで、見ている人を投稿した人として扱っていた。ほかは地図のタブ

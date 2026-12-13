@@ -102,4 +102,29 @@ final class LightweightPassTests: XCTestCase {
         XCTAssertTrue(row.contains("@ObservedObject var draft: CommentDraft"))
         XCTAssertTrue(row.contains("PostLimits.limited(old: old, new: value, limit: PostLimits.comment)"), "上限で止める直しが抜けた")
     }
+
+    // MARK: - 描き直しのたびに計算しない
+
+    /// マイページの行きたい場所（観光スポットの行と行けた場所）は、入力が変わったときだけ計算する
+    func testWishlistRowsAreMemoized() {
+        let memo = MyPageTabMemo()
+        let keys: Set<String> = ["SPOT-takaya-jinja"]
+        let first = memo.officialWishRows(keys: keys, index: [])
+        XCTAssertEqual(memo.officialWishRows(keys: keys, index: []), first)
+        XCTAssertEqual(memo.officialRows.computeCount, 1)
+        _ = memo.officialWishRows(keys: ["SPOT-other"], index: [])
+        XCTAssertEqual(memo.officialRows.computeCount, 2, "鍵が変わったのに前の行を返した")
+        _ = memo.wishVisits(keys: keys, mine: [], spots: [])
+        _ = memo.wishVisits(keys: keys, mine: [], spots: [])
+        XCTAssertEqual(memo.visits.computeCount, 1)
+    }
+
+    /// プロフィールの地図のピンは、描き直しのたびに組み直さない
+    func testProfileMapPinsAreMemoized() throws {
+        let map = try AppSources.code("Sources/JourneyPhoto/Features/Profile/MyPhotosMap.swift")
+        XCTAssertTrue(map.contains("pinMemo.value(for: PinKey(photos: photos, dropped: dropped))"))
+        let page = try AppSources.code("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
+        XCTAssertFalse(page.contains("OfficialWishlist.rows("))
+        XCTAssertFalse(page.contains("WishVisit.visits("))
+    }
 }
