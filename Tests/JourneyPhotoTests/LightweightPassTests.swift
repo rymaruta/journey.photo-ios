@@ -127,4 +127,18 @@ final class LightweightPassTests: XCTestCase {
         XCTAssertFalse(page.contains("OfficialWishlist.rows("))
         XCTAssertFalse(page.contains("WishVisit.visits("))
     }
+
+    /// ストーリーの進行バーで毎フレーム描き直すのは今の1本だけ（区切り全部を組み直さない）
+    func testStoryProgressRedrawsOnlyTheCurrentSegment() throws {
+        let viewer = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryViewerView.swift")
+        guard let start = viewer.range(of: "private func progressBar(for story: Story)"),
+              let end = viewer.range(of: "private func segment(fill:", range: start.upperBound..<viewer.endIndex)
+        else { return XCTFail("進行バーが見つからない") }
+        let bar = String(viewer[start.upperBound..<end.lowerBound])
+        guard let current = bar.range(of: "if i == index {"), let timeline = bar.range(of: "TimelineView(.animation(") else {
+            return XCTFail("今の1本だけを時計で描く形になっていない")
+        }
+        XCTAssertLessThan(current.lowerBound, timeline.lowerBound, "区切り全部を時計で描き直している")
+        XCTAssertEqual(bar.components(separatedBy: "TimelineView(").count - 1, 1)
+    }
 }

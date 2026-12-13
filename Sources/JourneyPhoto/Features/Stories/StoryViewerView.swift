@@ -1120,21 +1120,32 @@ struct StoryViewerView: View {
     /// **画面の描画ごとに伸ばす**（`TimelineView(.animation)`）。止まっている間は
     /// 描き直しも止める（`paused`）。時計の刻みで伸ばすと、刻みの遅れがそのまま
     /// 「一瞬止まってから動く」段差に見えた（`StoryPlayback.Clock`）
+    ///
+    /// **時計で描き直すのは今の1本だけ**（2026-12-13 判断・見た目は同じ）。前は区切り全部を毎フレーム組み直していた。
+    /// 前の区切りは塗り切り、後ろは空なので時刻で変わらない
     private func progressBar(for story: Story) -> some View {
         let video = videoProgress?.storyId == story.id ? videoProgress?.progress : nil
-        return TimelineView(.animation(minimumInterval: nil,
-                                       paused: !clock.isRunning && !(video?.playing ?? false))) { context in
-            let fills = StoryPlayback.segmentFills(
+        let duration = StoryPlayback.duration(seconds: story.durationSec)
+        let fills = { (date: Date) in
+            StoryPlayback.segmentFills(
                 count: visible.count,
                 current: index,
-                elapsed: clock.elapsed(at: context.date),
-                duration: StoryPlayback.duration(seconds: story.durationSec),
+                elapsed: clock.elapsed(at: date),
+                duration: duration,
                 isVideo: story.isVideo,
-                videoFraction: video?.fraction(at: context.date)
+                videoFraction: video?.fraction(at: date)
             )
-            HStack(spacing: StoryViewerMetrics.progressGap) {
-                ForEach(fills.indices, id: \.self) { i in
-                    segment(fill: fills[i], isCurrent: i == index)
+        }
+        let still = fills(Date())
+        return HStack(spacing: StoryViewerMetrics.progressGap) {
+            ForEach(still.indices, id: \.self) { i in
+                if i == index {
+                    TimelineView(.animation(minimumInterval: nil,
+                                            paused: !clock.isRunning && !(video?.playing ?? false))) { context in
+                        segment(fill: fills(context.date)[i], isCurrent: true)
+                    }
+                } else {
+                    segment(fill: still[i], isCurrent: false)
                 }
             }
         }
