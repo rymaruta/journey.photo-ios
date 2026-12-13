@@ -268,7 +268,7 @@ final class DMUnsendTests: XCTestCase {
         let action = slice(view, from: "private func unsend(_ message: DMMessage) async {", to: "private func accept() async")
         guard let remove = action.range(of: "log.unsend(message.id)"),
               let call = action.range(of: "environment.dm.unsend(conversationId, messageId: removed.id)"),
-              let toField = action.range(of: "draft = returned") else {
+              let toField = action.range(of: "draft.text = returned") else {
             return XCTFail("取り消しの手順が見つからない")
         }
         XCTAssertLessThan(remove.lowerBound, call.lowerBound, "サーバーの答えを待ってから消している（押したらすぐ消えない）")

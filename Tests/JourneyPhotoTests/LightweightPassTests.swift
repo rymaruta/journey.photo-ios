@@ -92,17 +92,45 @@ final class LightweightPassTests: XCTestCase {
 
     // MARK: - 打ちかけの文は欄だけが見る
 
-    /// 写真詳細のコメントの文は `CommentDraft` に持ち、`CommentInputRow` だけが見る（打つたびに画面全体を描き直さない）
+    /// 写真詳細のコメントの文は `TextDraft` に持ち、`CommentInputRow` だけが見る（打つたびに画面全体を描き直さない）
     func testCommentDraftIsObservedOnlyByTheInputRow() throws {
         let model = try AppSources.code("Sources/JourneyPhoto/Features/PhotoDetail/PhotoDetailViewModel.swift")
         XCTAssertFalse(model.contains("@Published var draftComment"))
-        XCTAssertTrue(model.contains("let comment = CommentDraft()"))
+        XCTAssertTrue(model.contains("let comment = TextDraft()"))
         let view = try AppSources.code("Sources/JourneyPhoto/Features/PhotoDetail/PhotoDetailView.swift")
         XCTAssertFalse(view.contains("draftComment"), "写真詳細の画面全体が打ちかけの文を見ている")
         XCTAssertTrue(view.contains("CommentInputRow("))
         let row = try AppSources.code("Sources/JourneyPhoto/Features/PhotoDetail/CommentInputRow.swift")
-        XCTAssertTrue(row.contains("@ObservedObject var draft: CommentDraft"))
+        XCTAssertTrue(row.contains("@ObservedObject var draft: TextDraft"))
         XCTAssertTrue(row.contains("PostLimits.limited(old: old, new: value, limit: PostLimits.comment)"), "上限で止める直しが抜けた")
+    }
+
+    /// メッセージとグループの会話も、打ちかけの文は欄の部品（`DMComposer`）だけが見る。
+    /// 前は画面の `@State` の文で、1字ごとに吹き出しの一覧ごと描き直していた
+    func testMessageDraftIsObservedOnlyByTheComposer() throws {
+        for path in ["Sources/JourneyPhoto/Features/Messages/DMConversationView.swift",
+                     "Sources/JourneyPhoto/Features/Messages/GroupConversationView.swift"] {
+            let view = try AppSources.code(path)
+            XCTAssertTrue(view.contains("@State private var draft = TextDraft()"), path)
+            XCTAssertFalse(view.contains("@State private var draft = \"\""), "\(path): 画面全体が打ちかけの文を見ている")
+            XCTAssertFalse(view.contains(".onChange(of: draft)"), "\(path): 画面が文の変化を見張っている")
+            XCTAssertTrue(view.contains("onEdit: edited(old:new:)"), "\(path): 上限と打ちかけの始末が欄につながっていない")
+        }
+        let composer = try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMParts.swift")
+        XCTAssertTrue(composer.contains("@ObservedObject var draft: TextDraft"))
+        XCTAssertTrue(composer.contains(".onChange(of: draft.text) { old, new in onEdit(old, new) }"))
+    }
+
+    /// 文の箱は、文が本当に変わったときだけ知らせる（同じ文を入れ直しても呼ばない）
+    @MainActor
+    func testTextDraftReportsOnlyRealEdits() {
+        let draft = TextDraft()
+        var seen: [String] = []
+        draft.onEdit = { seen.append($0) }
+        draft.text = "あ"
+        draft.text = "あ"
+        draft.text = "あい"
+        XCTAssertEqual(seen, ["あ", "あい"])
     }
 
     // MARK: - 描き直しのたびに計算しない

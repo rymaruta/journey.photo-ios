@@ -166,7 +166,7 @@ final class DetailBehaviorTests: XCTestCase {
     }
 
     /// 1文字打つたびに写真詳細の画面全体を描き直さない（2026-12-13・見た目はそのまま軽くする）。
-    /// 欄の文は `CommentDraft` に持ち、模型の変化の知らせは出さない。送れなかった知らせを消すときだけ出す
+    /// 欄の文は `TextDraft` に持ち、模型の変化の知らせは出さない。送れなかった知らせを消すときだけ出す
     func testTypingACommentDoesNotRedrawTheWholeScreen() async {
         let model = PhotoDetailViewModel(photoId: "p1", social: SocialService(api: api()))
         // 変化の知らせを数えるのは本物の Combine だけ（Linux の模型は `sink` を持たない・UIKit は模型にもあるので os で分ける）

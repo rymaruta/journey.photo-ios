@@ -102,7 +102,7 @@ final class DirectMessageWiringTests: XCTestCase {
     /// 送信の丸は送っている最中は押せない（`sendEnabled` を名指しで見る・押し直しの guard とは別・レビュー指摘2）
     func testSendButtonIsDisabledWhileSending() async throws {
         let view = try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMConversationView.swift")
-        let enabled = slice(view, from: "private var sendEnabled: Bool {", to: "\n    }\n")
+        let enabled = slice(view, from: "private func sendEnabled(_ text: String) -> Bool {", to: "\n    }\n")
         // 2026-12-11（札 #875 の 2）: 判断は `DMSendRules.sendEnabled` に出し、値で見張る（`PhotoDetailOwnerAndCommentsTests`）
         XCTAssertTrue(enabled.contains("sending: log.isSending"), "送っている最中に送信を押せる（2通が同時に走る）")
         XCTAssertTrue(enabled.contains("offline: connectivity.isOffline"), "圏外で送信を押せる")
@@ -175,13 +175,14 @@ final class DirectMessageWiringTests: XCTestCase {
     /// 断られて欄に本文を戻したとき、戻した変化で断りの文を消さない（run 937: 送った 1・断られた 1・消えた 1）
     func testRestoredDraftKeepsTheRefusal() async throws {
         let view = try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMConversationView.swift")
-        let change = slice(view, from: ".onChange(of: draft) { old, new in", to: ".alert(")
+        let change = slice(view, from: "private func edited(old: String, new: String) {", to: "/// 送信欄")
+        XCTAssertFalse(change.isEmpty, "欄の文が変わったときの始末が見つからない")
         if let skip = index(of: "if new == restoredDraft { return }", in: change),
            let clear = index(of: "fieldError = nil", in: change) {
             XCTAssertLessThan(skip, clear, "戻した本文で断りの文を消している")
         }
         let deliver = slice(view, from: "private func deliver(text: String, clientId: String, photoId: String? = nil, planShared: Bool = false) async {", to: "private func accept() async")
-        if let mark = index(of: "restoredDraft = back", in: deliver), let set = index(of: "draft = back", in: deliver) {
+        if let mark = index(of: "restoredDraft = back", in: deliver), let set = index(of: "draft.text = back", in: deliver) {
             XCTAssertLessThan(mark, set, "戻す印を付ける前に欄へ戻している")
         }
     }

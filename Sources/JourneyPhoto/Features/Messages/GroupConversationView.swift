@@ -45,8 +45,9 @@ struct GroupConversationView: View {
     /// 名前を引く表（メンバーと、見えている通を書いた人）
     @State private var names: [String: String] = [:]
     @State private var log = DMThreadLog()
-    /// 欄の文（開いたときは、このグループの打ちかけの文から・`TypingDrafts`）
-    @State private var draft = ""
+    /// 欄の文（開いたときは、このグループの打ちかけの文から・`TypingDrafts`）。箱をこの画面は見張らず、欄の部品（`DMComposer`）だけが見張る（1字ごとに会話ごと描き直さない・
+    /// 2026-12-13・軽量化・札 #899）。文が変わったときの始末は `edited(old:new:)`
+    @State private var draft = TextDraft()
     @State private var fieldError: String?
     @State private var restoredDraft: String?
     /// 送るために欄を空にした（1対1の会話と同じ・`TypingDrafts.fieldChanged`）
@@ -85,8 +86,9 @@ struct GroupConversationView: View {
     private var shownInfo: GroupInfo? { info ?? seed ?? store.groups.groups.first { $0.id == groupId }?.info }
     private var title: String { shownInfo.map(GroupText.title) ?? L("グループ", "Group") }
     private var canSend: Bool { phase == .loaded && canSendHere && !removed }
-    private var sendEnabled: Bool {
-        canSend && !connectivity.isOffline && !log.isSending && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    /// 今の文で送れるか
+    private func sendEnabled(_ text: String) -> Bool {
+        canSend && !connectivity.isOffline && !log.isSending && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
     /// 見せる通（ブロックした人の通は外す。真ん中の1行は残す）
     private var visible: [DMMessage] {
@@ -182,7 +184,7 @@ struct GroupConversationView: View {
         .task(id: "\(groupId)#\(scenePhase == .active)") { await poll() }
         .onAppear { router.conversationOpened(conversationKey) }
         // 打ちかけの文を欄に戻す（1対1の会話と同じ・`TypingDrafts`・2026-11-30）
-        .onAppear { if draft.isEmpty { draft = TypingDrafts.recalled(.group(groupId)) } }
+        .onAppear { if draft.text.isEmpty { draft.text = TypingDrafts.recalled(.group(groupId)) } }
         .onDisappear { router.conversationClosed(conversationKey) }
         // この会話の知らせが前面で届いた: 待たずに読み直す
         .onChange(of: router.dmArrival) { _, arrival in
@@ -192,16 +194,18 @@ struct GroupConversationView: View {
         .onChange(of: connectivity.isOffline) { _, offline in
             if !offline, phase == .failed { Task { await load() } }
         }
-        .onChange(of: draft) { old, new in
-            let kept = PostLimits.limited(old: old, new: new, limit: DMRules.textMax)
-            if kept != new { draft = kept }
-            // 打ちかけの文を覚える。送るために空にした回は忘れない（送れたら `deliver` が忘れる）
-            TypingDrafts.fieldChanged(kept, on: .group(groupId), clearedToSend: clearedToSend)
-            clearedToSend = false
-            if new == restoredDraft { return }
-            restoredDraft = nil
-            if fieldError != nil, !new.isEmpty, new != old { fieldError = nil }
-        }
+    }
+
+    /// 欄の文が変わった（`DMComposer` が呼ぶ）。上限で切り、打ちかけの文を覚え、打ち始めたら断りの文を消す
+    private func edited(old: String, new: String) {
+        let kept = PostLimits.limited(old: old, new: new, limit: DMRules.textMax)
+        if kept != new { draft.text = kept }
+        // 打ちかけの文を覚える。送るために空にした回は忘れない（送れたら `deliver` が忘れる）
+        TypingDrafts.fieldChanged(kept, on: .group(groupId), clearedToSend: clearedToSend)
+        clearedToSend = false
+        if new == restoredDraft { return }
+        restoredDraft = nil
+        if fieldError != nil, !new.isEmpty, new != old { fieldError = nil }
     }
 
     private var showsTabs: Bool { phase != .unavailable && !removed }
@@ -429,7 +433,7 @@ struct GroupConversationView: View {
             HStack(spacing: JPSpace.xs) {
                 ForEach(GroupRules.starters, id: \.self) { phrase in
                     PillChip(title: phrase, selected: false) {
-                        draft = GroupRules.starterDraft(current: draft, adding: phrase)
+                        draft.text = GroupRules.starterDraft(current: draft.text, adding: phrase)
                         fieldFocused = true
                     }
                     .accessibilityIdentifier("group.starter")
@@ -471,8 +475,8 @@ struct GroupConversationView: View {
     }
 
     private var composer: some View {
-        DMComposer(draft: $draft, focus: $fieldFocused, canType: canSend, sendEnabled: sendEnabled,
-                   hasError: fieldError != nil,
+        DMComposer(draft: draft, focus: $fieldFocused, canType: canSend, sendEnabled: sendEnabled(_:),
+                   onEdit: edited(old:new:), hasError: fieldError != nil,
                    fieldLabel: L("\(title) へのメッセージ", "Message to \(title)"),
                    onSend: { Task { await send() } }) {
             if let actionError {
@@ -553,12 +557,12 @@ struct GroupConversationView: View {
     // MARK: - 送る
 
     private func send() async {
-        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard sendEnabled, !text.isEmpty else { return }
+        let text = draft.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard sendEnabled(draft.text), !text.isEmpty else { return }
         let clientId = DMRules.newClientId()
         guard log.begin(text: text, clientId: clientId) else { return }
         clearedToSend = true
-        draft = ""
+        draft.text = ""
         fieldError = nil
         await deliver(text: text, clientId: clientId)
     }
@@ -582,9 +586,9 @@ struct GroupConversationView: View {
             } else if GroupText.returnsToField(code: refused.code) {
                 // 送っている間に打ち足していても、送れなかった文は消さない（後ろに足す・`DMUnsend.draft`・2026-11-26）
                 if let back = log.withdraw(clientId) {
-                    let restored = DMUnsend.draft(current: draft, returning: back)
+                    let restored = DMUnsend.draft(current: draft.text, returning: back)
                     restoredDraft = restored
-                    draft = restored
+                    draft.text = restored
                     // 会話から戻っていても、欄に戻した文を覚え直す（次に開いたときに欄に戻す）
                     TypingDrafts.remember(restored, on: .group(groupId))
                 }

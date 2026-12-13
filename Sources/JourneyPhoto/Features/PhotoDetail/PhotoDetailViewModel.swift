@@ -38,7 +38,7 @@ final class PhotoDetailViewModel: ObservableObject {
         get { comment.text }
         set { comment.text = newValue }
     }
-    let comment = CommentDraft()
+    let comment = TextDraft()
     @Published var errorMessage: String?
     /// **返信している相手のコメント**（2026-11-11・札 #541 の ②）。コメントの下の「返信」で入り、
     /// 欄の上に「〇〇さんに返信中」と ×。送れたら外す。隣へ送る（`show`）・相手のコメントが一覧から
@@ -538,11 +538,3 @@ final class PhotoDetailViewModel: ObservableObject {
     }
 }
 
-/// 打ちかけのコメント（写真詳細の入力欄だけが見る・`PhotoDetailViewModel.draftComment`）
-@MainActor
-final class CommentDraft: ObservableObject {
-    @Published var text = "" {
-        didSet { if text != oldValue { onEdit?(text) } }
-    }
-    var onEdit: ((String) -> Void)?
-}

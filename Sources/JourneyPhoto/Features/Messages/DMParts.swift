@@ -341,12 +341,16 @@ struct DMActionToast: View {
 /// - 送れるときだけ真鍮の塗りに墨の矢印（7.11:1・板「写真の無い画面の主ボタン＝送信」・2026-11-11 案C）
 /// - 入力欄・送るの丸と、その下（下の札・画面の下端）の間は 12pt（`DMLook.composerBottomGap`）
 struct DMComposer<Notes: View>: View {
-    @Binding var draft: String
+    /// 打ちかけの文。**見張るのはこの部品だけ**（2026-12-13・軽量化）。会話の画面は箱を見張らずに持つので、
+    /// 1字打つたびに描き直すのは欄だけ（前は画面の `@State` の文で、吹き出しの一覧ごと描き直していた）
+    @ObservedObject var draft: TextDraft
     let focus: FocusState<Bool>.Binding
     /// 欄に打てるか（送れない会話では欄ごと止める）
     let canType: Bool
-    /// 送るの丸を押せるか（打てて・圏外でなく・空でなく・送っている最中でない）
-    let sendEnabled: Bool
+    /// 送るの丸を押せるか（打てて・圏外でなく・空でなく・送っている最中でない）。今の文を渡して決める
+    let sendEnabled: (String) -> Bool
+    /// 文が変わったとき（前の文、今の文）。上限で切る、打ちかけを覚える、断りの文を消す
+    let onEdit: (String, String) -> Void
     /// 欄の上に断りの文が出ている（縁を赤に）
     let hasError: Bool
     /// 欄の読み上げ（「〜さんへのメッセージ」）
@@ -359,9 +363,10 @@ struct DMComposer<Notes: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: JPSpace.xs) {
             notes()
+            let sendEnabled = self.sendEnabled(draft.text)
             HStack(alignment: .bottom, spacing: 6) {
                 if let attach { DMAttachButton(attach: attach) }
-                JPTextField(L("メッセージ", "Message"), text: $draft, axis: .vertical)
+                JPTextField(L("メッセージ", "Message"), text: $draft.text, axis: .vertical)
                     .lineLimit(1...5)
                     .font(JPFont.body)
                     .foregroundStyle(WebTheme.text)
@@ -388,6 +393,7 @@ struct DMComposer<Notes: View>: View {
                 .accessibilityIdentifier("dm.send")
             }
         }
+        .onChange(of: draft.text) { old, new in onEdit(old, new) }
         .padding(.horizontal, JPSpace.s)
         .padding(.top, JPSpace.xs)
         .padding(.bottom, DMLook.composerBottomGap)
