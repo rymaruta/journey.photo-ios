@@ -1,0 +1,162 @@
+import XCTest
+@testable import JourneyPhoto
+
+/// 見た目を変えずに軽くする（2026-12-13・ひゃんさん「見た目はそのままで重さガッツリ削りたい」）。
+/// 画面の組みは Linux で描けないので、見張りは書き方で見る。動きで確かめられる所は値で見る
+final class LightweightPassTests: XCTestCase {
+
+    // MARK: - 知らせを出すだけの画面は見張らない
+
+    /// 知らせの中身を画面で読むのは2つだけ。ほかは `@ToastSender`（環境の参照）で受け、知らせのたびに描き直さない
+    func testOnlyToastReadersObserveToastCenter() throws {
+        let readers: Set<String> = ["Features/Common/ToastOverlay.swift", "Features/Search/SearchBottomField.swift"]
+        var observing: [String] = []
+        for file in try AppSources.swiftFiles() {
+            let code = AppSources.droppingCommentLines(file.text)
+            if code.contains("@EnvironmentObject private var toasts: ToastCenter")
+                || code.contains("@ObservedObject private var toasts: ToastCenter") {
+                observing.append(file.path)
+            }
+        }
+        // ToastOverlay.swift には入れ物（ToastOverlayHost）と本体の2つ
+        XCTAssertEqual(Set(observing), readers, "知らせを出すだけの画面が ToastCenter を見張っている（知らせのたびに画面ごと描き直す）")
+    }
+
+    /// 見張らない口に、アプリが同じ1つを配っている（配り忘れると起動で止まる）
+    func testAppInjectsToastSenderEnvironment() throws {
+        let app = try AppSources.code("Sources/JourneyPhoto/App/JourneyPhotoApp.swift")
+        XCTAssertTrue(app.contains(".environmentObject(toasts)"))
+        XCTAssertTrue(app.contains(".environment(\\.toastCenter, toasts)"))
+    }
+
+    /// RootView は知らせを見張らない（高さの値も入れ物が読む）
+    func testRootViewDoesNotObserveToasts() throws {
+        let root = try AppSources.code("Sources/JourneyPhoto/App/RootView.swift")
+        XCTAssertTrue(root.contains("@ToastSender private var toasts"))
+        XCTAssertFalse(root.contains("toasts.keepClearAbove"), "RootView が知らせの高さを読むと、知らせのたびに全体を描き直す")
+    }
+
+    // MARK: - 小さな枠の絵は縮めて読み、展開した絵を控える
+
+    /// `DownsampledRemoteImage(` の中にも `RemoteImage(` が含まれるので、前に `Downsampled` が無いものを数える
+    private func plainRemoteImages(_ text: String) -> Int {
+        let plain = try! NSRegularExpression(pattern: "(?<!Downsampled)RemoteImage\\(")
+        return plain.numberOfMatches(in: text, range: NSRange(text.startIndex..., in: text))
+    }
+
+    private func block(_ start: String, until end: String, in text: String) throws -> String {
+        let a = try XCTUnwrap(text.range(of: start), "見つからない: \(start)")
+        let b = text.range(of: end, range: a.upperBound..<text.endIndex)?.lowerBound ?? text.endIndex
+        return String(text[a.lowerBound..<b])
+    }
+
+    /// 原寸（1920px）のストーリーの写真を、ハイライトの丸と DM の札で原寸のまま展開しない（2026-12-13）
+    func testStoryCoversAreDownsampled() throws {
+        let row = try AppSources.code("Sources/JourneyPhoto/Features/Profile/HighlightsRow.swift")
+        XCTAssertEqual(plainRemoteImages(row), 0, "ハイライトの丸が原寸のまま展開している")
+        let viewer = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryViewerView.swift")
+        for start in ["private func highlightLabel(", "private func menuHeader("] {
+            let part = try block(start, until: "\n    private func ", in: viewer)
+            XCTAssertEqual(plainRemoteImages(part), 0, "\(start) の丸が原寸のまま展開している")
+            XCTAssertTrue(part.contains("assumedRatioLimit: StoryThumbnailSize.assumedRatioLimit"))
+        }
+        let card = try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMStoryReplyCard.swift")
+        XCTAssertEqual(plainRemoteImages(card), 0, "DM のストーリーの札が原寸のまま展開している")
+    }
+
+    /// 地図の写真の印・探すの格子・写真の詳細の近くの格子は、縮めて展開した絵を控える部品で読む
+    func testPinsAndGridsUseTheCachedDownsampledImage() throws {
+        let map = try AppSources.code("Sources/JourneyPhoto/Features/Map/PhotoMapView.swift")
+        XCTAssertEqual(map.components(separatedBy: "Self.photoPinFrame(PhotoPinImage(").count - 1, 2, "地図の印と束が同じ部品で読んでいない")
+        // 残る1つは札の頭の大きな写真（縮めない・SpotThumbTests.testLargeImagesKeepTheFullURL）
+        XCTAssertEqual(plainRemoteImages(map), 1, "地図の印が展開した絵を控えない部品に戻っている")
+        XCTAssertTrue(map.contains(".overlay(RemoteImage(url: photo.url))"))
+        let mine = try AppSources.code("Sources/JourneyPhoto/Features/Profile/MyPhotosMap.swift")
+        XCTAssertTrue(mine.contains("PhotoPinImage(photo: pin.photos.first)"))
+        XCTAssertEqual(plainRemoteImages(mine), 0)
+        let search = try AppSources.code("Sources/JourneyPhoto/Features/Search/SearchGrid.swift")
+        XCTAssertEqual(plainRemoteImages(search), 0, "探すの格子が展開した絵を控えない部品に戻っている")
+        let detail = try AppSources.code("Sources/JourneyPhoto/Features/PhotoDetail/PhotoDetailView.swift")
+        XCTAssertTrue(detail.contains("DownsampledRemoteImage(url: item.gridImageURL, contentMode: .fill,"), "近くの写真の格子が縮めて読んでいない")
+        // 大きな写真は今までどおり（ImageDownsampleWiringTests.testLargeFramesKeepTheRemoteImage）
+        XCTAssertTrue(detail.contains("RemoteImage(url: item.detailImageURL, alignment: item.gridAlignment)"))
+    }
+
+    /// 印の絵は 44pt を 3 倍で覆う大きさまで縮める（256px の版でも足りる）
+    func testPinImageNeedsFewPixels() throws {
+        let pixels = try XCTUnwrap(DownsampledImageSize.pixels(filling: CGSize(width: 40, height: 40), scale: 3,
+                                                                assumedRatioLimit: PhotoFrame.assumedRatioLimit))
+        XCTAssertLessThan(pixels, DownsampledImageSize.maximum)
+        XCTAssertLessThanOrEqual(pixels, 512)
+    }
+
+    // MARK: - 打ちかけの文は欄だけが見る
+
+    /// 写真詳細のコメントの文は `CommentDraft` に持ち、`CommentInputRow` だけが見る（打つたびに画面全体を描き直さない）
+    func testCommentDraftIsObservedOnlyByTheInputRow() throws {
+        let model = try AppSources.code("Sources/JourneyPhoto/Features/PhotoDetail/PhotoDetailViewModel.swift")
+        XCTAssertFalse(model.contains("@Published var draftComment"))
+        XCTAssertTrue(model.contains("let comment = CommentDraft()"))
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/PhotoDetail/PhotoDetailView.swift")
+        XCTAssertFalse(view.contains("draftComment"), "写真詳細の画面全体が打ちかけの文を見ている")
+        XCTAssertTrue(view.contains("CommentInputRow("))
+        let row = try AppSources.code("Sources/JourneyPhoto/Features/PhotoDetail/CommentInputRow.swift")
+        XCTAssertTrue(row.contains("@ObservedObject var draft: CommentDraft"))
+        XCTAssertTrue(row.contains("PostLimits.limited(old: old, new: value, limit: PostLimits.comment)"), "上限で止める直しが抜けた")
+    }
+
+    // MARK: - 描き直しのたびに計算しない
+
+    /// マイページの行きたい場所（観光スポットの行と行けた場所）は、入力が変わったときだけ計算する
+    func testWishlistRowsAreMemoized() {
+        let memo = MyPageTabMemo()
+        let keys: Set<String> = ["SPOT-takaya-jinja"]
+        let first = memo.officialWishRows(keys: keys, index: [])
+        XCTAssertEqual(memo.officialWishRows(keys: keys, index: []), first)
+        XCTAssertEqual(memo.officialRows.computeCount, 1)
+        _ = memo.officialWishRows(keys: ["SPOT-other"], index: [])
+        XCTAssertEqual(memo.officialRows.computeCount, 2, "鍵が変わったのに前の行を返した")
+        _ = memo.wishVisits(keys: keys, mine: [], spots: [])
+        _ = memo.wishVisits(keys: keys, mine: [], spots: [])
+        XCTAssertEqual(memo.visits.computeCount, 1)
+    }
+
+    /// プロフィールの地図のピンは、描き直しのたびに組み直さない
+    func testProfileMapPinsAreMemoized() throws {
+        let map = try AppSources.code("Sources/JourneyPhoto/Features/Profile/MyPhotosMap.swift")
+        XCTAssertTrue(map.contains("pinMemo.value(for: PinKey(photos: photos, dropped: dropped))"))
+        let page = try AppSources.code("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
+        XCTAssertFalse(page.contains("OfficialWishlist.rows("))
+        XCTAssertFalse(page.contains("WishVisit.visits("))
+    }
+
+    /// ストーリーの進行バーで毎フレーム描き直すのは今の1本だけ（区切り全部を組み直さない）
+    func testStoryProgressRedrawsOnlyTheCurrentSegment() throws {
+        let viewer = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryViewerView.swift")
+        guard let start = viewer.range(of: "private func progressBar(for story: Story)"),
+              let end = viewer.range(of: "private func segment(fill:", range: start.upperBound..<viewer.endIndex)
+        else { return XCTFail("進行バーが見つからない") }
+        let bar = String(viewer[start.upperBound..<end.lowerBound])
+        guard let current = bar.range(of: "if i == index {"), let timeline = bar.range(of: "TimelineView(.animation(") else {
+            return XCTFail("今の1本だけを時計で描く形になっていない")
+        }
+        XCTAssertLessThan(current.lowerBound, timeline.lowerBound, "区切り全部を時計で描き直している")
+        XCTAssertEqual(bar.components(separatedBy: "TimelineView(").count - 1, 1)
+    }
+
+    // MARK: - 起動
+
+    /// ふだんの起動（同じ版・新しいインストール）では、お知らせの一覧を読まない。読まなくても答えは同じ
+    func testWhatsNewSkipsTheListWhenNothingCanShow() {
+        XCTAssertFalse(WhatsNew.needsReleases(seen: "1.4.21", current: "1.4.21", usedBefore: true))
+        XCTAssertFalse(WhatsNew.needsReleases(seen: nil, current: "1.4.21", usedBefore: false))
+        XCTAssertTrue(WhatsNew.needsReleases(seen: nil, current: "1.4.21", usedBefore: true))
+        XCTAssertTrue(WhatsNew.needsReleases(seen: "1.4.20", current: "1.4.21", usedBefore: true))
+        // 読まないと決めた回は、どんな一覧でも出すものが無い（決まりが `pending` とずれていない）
+        let list = [WhatsNew.Release(version: "9.9.9", items: [])]
+        for (seen, used) in [("1.4.21", true), (nil, false)] as [(String?, Bool)]
+        where !WhatsNew.needsReleases(seen: seen, current: "1.4.21", usedBefore: used) {
+            XCTAssertTrue(WhatsNew.pending(releases: list, seen: seen, current: "1.4.21", usedBefore: used).isEmpty)
+        }
+    }
+}

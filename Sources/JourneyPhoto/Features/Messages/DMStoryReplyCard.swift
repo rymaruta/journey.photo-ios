@@ -54,7 +54,10 @@ struct DMStoryReplyCard: View {
         case .live(_, let image, _):
             ZStack(alignment: .bottomLeading) {
                 if let image {
-                    RemoteImage(url: image)
+                    // 原寸（1920px・縮めた版はサーバーに無い）を 104×138pt の札に。札の大きさまで縮めて読む（2026-12-13）
+                    DownsampledRemoteImage(url: image, contentMode: .fill,
+                                           assumedRatioLimit: StoryThumbnailSize.assumedRatioLimit,
+                                           appearAnimation: .easeOut(duration: 0.15))
                 } else {
                     WebTheme.surface4
                     Image(systemName: "play.fill")

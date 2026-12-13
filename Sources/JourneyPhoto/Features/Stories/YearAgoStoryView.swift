@@ -24,7 +24,7 @@ struct YearAgoStoryView: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @EnvironmentObject private var toasts: ToastCenter
+    @ToastSender private var toasts
     @EnvironmentObject private var connectivity: Connectivity
 
     @State private var index = 0

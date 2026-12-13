@@ -38,7 +38,7 @@ struct PhotoMapView: View {
     /// 「行きたい」の鍵（地図の下の「行きたい場所 · 旅行プランを作る」・2026-11-12）
     @EnvironmentObject private var wishlist: WishlistStore
     /// 札の「行きたい」が送れなかったときの知らせ（`WishlistSync.notice`）
-    @EnvironmentObject private var toasts: ToastCenter
+    @ToastSender private var toasts
     /// ブロック／通報があったが、まだピンから落としていない。
     /// **見ている最中には絞らない**（`FavoritesView` の `photos` の注記）——
     /// 押した元の `NavigationLink` が消えると、開いている詳細がその場で閉じ、
@@ -822,8 +822,7 @@ struct PhotoMapView: View {
                 } label: {
                     ZStack(alignment: .topTrailing) {
                         // 44pt の印に 512px は要らない（256px の `thumbSm` から）
-                        Self.photoPinFrame(RemoteImage(url: pin.photos.first?.pinImageURL,
-                                                       alignment: pin.photos.first?.gridAlignment ?? .center))
+                        Self.photoPinFrame(PhotoPinImage(photo: pin.photos.first))
                         // **数えた枚数**（モックのクラスタの数字にあたる）
                         if pin.photos.count > 1 {
                             CountBadge(count: pin.photos.count)
@@ -852,8 +851,7 @@ struct PhotoMapView: View {
                             .fill(Color.white.opacity(0.55))
                             .frame(width: Self.photoPinSize, height: Self.photoPinSize)
                             .offset(x: 3, y: 3)
-                        Self.photoPinFrame(RemoteImage(url: cluster.cover?.pinImageURL,
-                                                       alignment: cluster.cover?.gridAlignment ?? .center))
+                        Self.photoPinFrame(PhotoPinImage(photo: cluster.cover))
                         CountBadge(count: cluster.photoCount)
                             .offset(x: Self.badgeOffset.x, y: Self.badgeOffset.y)
                     }
@@ -2155,5 +2153,23 @@ struct MapWishlistDestination: View {
         let rows = OfficialWishlist.rows(keys: keys, index: officialSpots)
         SavedSpotsMapView(split: SavedSpotsMap.split(places: places, officialRows: rows),
                           officialSpots: officialSpots, photos: photos, photosKnown: photosKnown)
+    }
+}
+
+/// 地図の写真の印の絵（地図タブの印と束、マイページの地図。2026-12-13・軽量化）。
+///
+/// 前は `RemoteImage`（`AsyncImage`）で、展開した絵を控えなかった。地図を動かして束の組みが変わると印が作り直され、
+/// そのたびに通信の控えから読み直して展開し直し、読み込み中の輪が一瞬出ていた。小さい版（`thumbSm`）の無い写真は
+/// 原寸（1920px・展開して約 11MB）を縮めずに展開していた。縮めて展開した絵を URL ごとに控える部品で読む。
+/// 地の色、読み込み中の輪、失敗の記号、自動の1回の読み直し、0.15 秒の淡い出は同じ
+struct PhotoPinImage: View {
+    let photo: Photo?
+
+    var body: some View {
+        DownsampledRemoteImage(url: photo?.pinImageURL, contentMode: .fill,
+                               aspectRatio: photo?.aspectRatio.map { CGFloat($0) },
+                               alignment: photo?.gridAlignment ?? .center,
+                               assumedRatioLimit: PhotoFrame.assumedRatioLimit,
+                               appearAnimation: .easeOut(duration: 0.15))
     }
 }

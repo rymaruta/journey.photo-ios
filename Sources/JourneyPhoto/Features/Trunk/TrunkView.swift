@@ -19,7 +19,7 @@ struct TrunkView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @EnvironmentObject private var environment: AppEnvironment
     @EnvironmentObject private var connectivity: Connectivity
-    @EnvironmentObject private var toasts: ToastCenter
+    @ToastSender private var toasts
     @EnvironmentObject private var auth: AuthStore
     @StateObject private var model = TrunkViewModel()
     /// 投稿の画面を開くためだけに使う。**見張らない**（2026-12-11・トランクを軽くする）: 見張ると、タブの切り替えや

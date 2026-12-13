@@ -39,7 +39,12 @@ struct SearchGrid: View {
         Color.clear
             .aspectRatio(3.0 / 4.0, contentMode: .fit)
             .overlay {
-                RemoteImage(url: photo.gridImageURL, alignment: photo.gridAlignment)
+                // 縮めて展開した絵を控える部品（2026-12-13）。格子の外へ出て戻るたびに展開し直さない
+                DownsampledRemoteImage(url: photo.gridImageURL, contentMode: .fill,
+                                       aspectRatio: photo.aspectRatio.map { CGFloat($0) },
+                                       alignment: photo.gridAlignment,
+                                       assumedRatioLimit: PhotoFrame.assumedRatioLimit,
+                                       appearAnimation: .easeOut(duration: 0.15))
             }
             .overlay(alignment: .bottomLeading) { caption(photo) }
             .clipShape(RoundedRectangle(cornerRadius: Self.corner))

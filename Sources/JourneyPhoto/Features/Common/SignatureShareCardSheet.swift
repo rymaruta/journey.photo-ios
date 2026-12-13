@@ -29,7 +29,7 @@ struct SignatureShareCardSheet: View {
     }
 
     @Environment(\.dismiss) private var dismiss
-    @EnvironmentObject private var toasts: ToastCenter
+    @ToastSender private var toasts
     /// 自分の写真の一覧（雑誌の Vol. の番号を数える・`MagazineVolume`）
     @EnvironmentObject private var environment: AppEnvironment
     @EnvironmentObject private var auth: AuthStore

@@ -691,8 +691,34 @@ final class MyPageTabMemo {
     let travel = DerivedMemo<[Photo], ProfileTravelRecord.Summary>()
     /// 投稿の格子の「複数枚」の印の写真（同じく写真が変わったときだけ）
     let multiple = DerivedMemo<[Photo], Set<String>>()
+    /// 行きたい場所の観光スポットの行と、行けた場所（2026-12-13 判断: 索引 1,000 件超の表を描き直しのたびに作っていた）
+    let officialRows = DerivedMemo<OfficialRowsKey, [OfficialWishlist.Row]>()
+    let visits = DerivedMemo<VisitsKey, [String: Photo]>()
+
+    struct OfficialRowsKey: Equatable {
+        let keys: Set<String>
+        let index: [OfficialSpot]
+    }
+
+    struct VisitsKey: Equatable {
+        let keys: Set<String>
+        let mine: [Photo]
+        let spots: [OfficialSpot]
+    }
 
     init() {}
+
+    func officialWishRows(keys: Set<String>, index: [OfficialSpot]) -> [OfficialWishlist.Row] {
+        officialRows.value(for: OfficialRowsKey(keys: keys, index: index)) {
+            OfficialWishlist.rows(keys: keys, index: index)
+        }
+    }
+
+    func wishVisits(keys: Set<String>, mine: [Photo], spots: [OfficialSpot]) -> [String: Photo] {
+        visits.value(for: VisitsKey(keys: keys, mine: mine, spots: spots)) {
+            WishVisit.visits(keys: keys, mine: mine, spots: spots)
+        }
+    }
 
     func travelSummary(_ photos: [Photo]) -> ProfileTravelRecord.Summary {
         travel.value(for: photos) { ProfileTravelRecord.Summary(photos: photos) }

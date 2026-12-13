@@ -34,7 +34,7 @@ struct PhotoTripSection: View {
     let when: String?
 
     @EnvironmentObject private var wishlist: WishlistStore
-    @EnvironmentObject private var toasts: ToastCenter
+    @ToastSender private var toasts
     @EnvironmentObject private var environment: AppEnvironment
 
     /// 「経路」を探している最中（連打で2つ開かない）・その仕事（離れたら取り消す）

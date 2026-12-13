@@ -10,7 +10,7 @@ struct RootView: View {
     @EnvironmentObject private var auth: AuthStore
     @EnvironmentObject private var consent: LegalConsent
     @EnvironmentObject private var environment: AppEnvironment
-    @EnvironmentObject private var toasts: ToastCenter
+    @ToastSender private var toasts
     /// ブロックした人（見出しの吹き出しの点に、ブロックした相手の未読を数えない）
     @EnvironmentObject private var hidden: ModerationStore
     /// メッセージの受信箱の控え（見出しの吹き出しの点・2026-11-10 札 #505）
@@ -1845,13 +1845,9 @@ struct RootView: View {
         }
         // 短い知らせ（Web の `Toast`）。ミニプレイヤーより上に出す
         .overlay(alignment: .bottom) {
-            // 画面の下に押せる物を並べた画面（地図の札）が出ている間は、その上に出す（`ToastPlacement`）
-            GeometryReader { geo in
-                ToastOverlay()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                    .padding(.bottom, ToastPlacement.bottomPadding(containerMaxY: geo.frame(in: .global).maxY,
-                                                                   keepClearAbove: toasts.keepClearAbove))
-            }
+            // 画面の下に押せる物を並べた画面（地図の札）が出ている間は、その上に出す（`ToastPlacement`）。
+            // 知らせを見張るのはこの部品だけ（RootView は知らせのたびに描き直さない・2026-12-13）
+            ToastOverlayHost()
         }
         // AI で作った旅行プランの知らせ（札 #621・アプリの上の帯。通知の許可は求めない）。押すとその日程が開く
         .overlay(alignment: .top) {

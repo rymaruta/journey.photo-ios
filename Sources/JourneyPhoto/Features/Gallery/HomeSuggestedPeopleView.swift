@@ -17,7 +17,7 @@ struct HomeSuggestedPeopleView: View {
     let onSeeFeed: (Set<String>) -> Void
 
     @EnvironmentObject private var environment: AppEnvironment
-    @EnvironmentObject private var toasts: ToastCenter
+    @ToastSender private var toasts
     /// この場でフォローした人（押し直しで外せる）
     @State private var followedHere: Set<String> = []
     /// 送っている最中の人（連打で2回送らない）

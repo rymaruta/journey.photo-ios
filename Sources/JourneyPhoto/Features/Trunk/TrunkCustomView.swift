@@ -23,7 +23,7 @@ struct TrunkCustomView: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var typeSize
-    @EnvironmentObject private var toasts: ToastCenter
+    @ToastSender private var toasts
 
     enum Tab: CaseIterable { case shape, palette, art }
 

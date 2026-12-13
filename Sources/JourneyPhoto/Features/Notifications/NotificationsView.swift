@@ -9,7 +9,7 @@ struct NotificationsView: View {
     @EnvironmentObject private var push: PushCenter
     /// ブロックした人の行・プッシュの行き先を手元で落とすため（`shown`・`opensPushTarget`）
     @EnvironmentObject private var hidden: ModerationStore
-    @EnvironmentObject private var toasts: ToastCenter
+    @ToastSender private var toasts
     /// 手元に無い写真を引き当てられなかったとき、圏外なら「消された」と言わない（`findPhoto`）
     @EnvironmentObject private var connectivity: Connectivity
     /// メッセージの未読会話（アイコンの数字に残す分・2026-11-10 札 #505）

@@ -31,7 +31,7 @@ struct PhotoDetailView: View {
     @EnvironmentObject private var hidden: ModerationStore
     /// 大きく見る画面の中の知らせ（いいねが届かなかった）。**全画面の上では、
     /// この画面の赤字（`actionError`・`model.errorMessage`）が見えない**
-    @EnvironmentObject private var toasts: ToastCenter
+    @ToastSender private var toasts
     @Environment(\.dismiss) private var dismiss
     /// 積まれた画面か（下へ引いて戻るのは、戻る先があるときだけ・札 #592）
     @Environment(\.isPresented) private var isPresented
@@ -2205,7 +2205,12 @@ struct PhotoDetailView: View {
                             Color.clear
                                 .aspectRatio(1, contentMode: .fit)
                                 .overlay {
-                                    RemoteImage(url: item.gridImageURL, alignment: item.gridAlignment)
+                                    // 縮めて展開した絵を控える部品（2026-12-13・近くの写真の格子）
+                                    DownsampledRemoteImage(url: item.gridImageURL, contentMode: .fill,
+                                                           aspectRatio: item.aspectRatio.map { CGFloat($0) },
+                                                           alignment: item.gridAlignment,
+                                                           assumedRatioLimit: PhotoFrame.assumedRatioLimit,
+                                                           appearAnimation: .easeOut(duration: 0.15))
                                 }
                                 .clipped()
                                 .contentShape(Rectangle())
@@ -2282,47 +2287,13 @@ struct PhotoDetailView: View {
                 }
                 .accessibilityIdentifier("photo.commentReplying")
             }
-            HStack(spacing: JPSpace.xs) {
-                JPTextField(L("コメントを書く", "Write a comment"), text: $model.draftComment, axis: .vertical)
-                    .focused($commentFieldFocused)
-                    // **サーバーの上限で止める。** 超えたぶんは黙って切られ、送った文と同じとして
-                    // 下書きも消えるので、後ろが二度と戻らなかった（Web は maxLength=500）
-                    .onChange(of: model.draftComment) { old, value in
-                        let kept = PostLimits.limited(old: old, new: value, limit: PostLimits.comment)
-                        if kept != value { model.draftComment = kept }
-                    }
-                    .lineLimit(1...4)
-                    .font(.subheadline)
-                    .padding(.horizontal, JPSpace.m)
-                    .padding(.vertical, 11)
-                    .frame(minHeight: WebTheme.minTapTarget)
-                    // v2 の板: 入力欄の地（surface-2）と白 8% の縁
-                    .background(WebTheme.sheet, in: Capsule())
-                    .overlay(Capsule().strokeBorder(WebTheme.hairline, lineWidth: JPStroke.hairline))
-                    .accessibilityIdentifier("photo.commentField")
-                let canSend = !(model.isPosting || model.isReloadingComments
-                                // 空の判定は `postComment` と同じ（改行だけでも押せない）
-                                || model.draftComment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                Button {
-                    Task { clearNotices(); await model.postComment() }
-                } label: {
-                    // **白い丸に墨の印**（v2 の板）。下の帯は写真の上を流れるので真鍮を置かない
-                    // （CLAUDE.md: 写真詳細のコメント送信は白）
-                    Image(systemName: "paperplane.fill")
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(WebTheme.accentText)
-                        .frame(width: WebTheme.minTapTarget, height: WebTheme.minTapTarget)
-                        .background(WebTheme.accentBackground, in: Circle())
-                        // 送れない間は薄く（形は同じまま・押せないことは読み上げの「無効」でも伝わる）
-                        .opacity(canSend ? 1 : 0.4)
-                        .contentShape(Circle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(Labels.Common.send)
-                .accessibilityIdentifier("photo.commentSend")
-                // コメントを読み直している間も押せない（`postComment` は黙って断るので、押せる形にしない）
-                .disabled(!canSend)
-            }
+            // 欄と送信は別の部品（`CommentInputRow`）。1文字ごとに描き直すのはそこだけ（2026-12-13）
+            CommentInputRow(
+                draft: model.comment,
+                focus: $commentFieldFocused,
+                isBusy: model.isPosting || model.isReloadingComments,
+                onSend: { Task { clearNotices(); await model.postComment() } }
+            )
           }
             .padding(.horizontal, 16)
             .padding(.top, 10)

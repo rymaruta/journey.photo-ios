@@ -26,7 +26,7 @@ struct StoryRepliesSheet: View {
 
     @EnvironmentObject private var environment: AppEnvironment
     @EnvironmentObject private var hidden: ModerationStore
-    @EnvironmentObject private var toasts: ToastCenter
+    @ToastSender private var toasts
     /// メッセージの受信箱（返信の人がリクエストの棚にいるか・2026-11-10 札 #505）
     @EnvironmentObject private var messages: DMInboxStore
     /// 当たりの一辺（このシートは下の高さで縮んで描かれるので 46・`jpSheetDetents`・札 #768）

@@ -8,7 +8,7 @@ struct UploadView: View {
     @EnvironmentObject private var joined: JoinedAlbumsStore
     /// 撮影スポットの索引を読むため（`model.fetchSpotIndex`）。撮影地の欄（`PlaceSearchField`）も同じものを読む
     @EnvironmentObject private var environment: AppEnvironment
-    @EnvironmentObject private var toasts: ToastCenter
+    @ToastSender private var toasts
     /// 圏外か（「圏外のため送れません」の一言と「下書きに保存」・2026-11-12）
     @EnvironmentObject private var connectivity: Connectivity
     @StateObject private var model: UploadViewModel

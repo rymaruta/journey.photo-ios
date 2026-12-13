@@ -29,7 +29,10 @@ final class ToastPlacementTests: XCTestCase {
         XCTAssertTrue(body.contains("toasts.keepClearAbove = top"), "地図の札が知らせに上端を渡していない")
         XCTAssertTrue(body.contains(".onDisappear { toasts.keepClearAbove = nil }"), "札が消えても知らせが上に残る")
         let rootView = try AppSources.text("Sources/JourneyPhoto/App/RootView.swift")
-        XCTAssertTrue(rootView.contains("ToastPlacement.bottomPadding(containerMaxY:"), "知らせが覆ってはいけない所を見ていない")
+        // 2026-12-13: 高さを決めるのは知らせの入れ物（`ToastOverlayHost`）。RootView は知らせを見張らない
+        XCTAssertTrue(rootView.contains("ToastOverlayHost()"), "知らせの置き場が全体に無い")
+        let overlay = try AppSources.text("Sources/JourneyPhoto/Features/Common/ToastOverlay.swift")
+        XCTAssertTrue(overlay.contains("ToastPlacement.bottomPadding(containerMaxY:"), "知らせが覆ってはいけない所を見ていない")
         XCTAssertFalse(rootView.contains("ToastOverlay().padding(.bottom, 116)"))
     }
 }

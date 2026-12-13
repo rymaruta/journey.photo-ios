@@ -136,7 +136,10 @@ struct HighlightsRow: View {
             // （アーカイブから外した）。丸ごと隠さず、絵だけ伏せる
             Group {
                 if let url = highlight.coverURL {
-                    RemoteImage(url: url)
+                    // 表紙は原寸（1920px）のストーリーの写真。丸の大きさまで縮めて読む（2026-12-13・ストーリーの輪と同じ）
+                    DownsampledRemoteImage(url: url, contentMode: .fill,
+                                           assumedRatioLimit: StoryThumbnailSize.assumedRatioLimit,
+                                           appearAnimation: .easeOut(duration: 0.15))
                 } else if highlight.cover?.isVideo == true {
                     // 表紙が動画（絵として読めない）。空の輪（✦）と見分ける
                     Circle().fill(WebTheme.card)

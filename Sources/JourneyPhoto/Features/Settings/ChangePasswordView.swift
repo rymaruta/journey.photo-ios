@@ -15,7 +15,7 @@ import SwiftUI
 struct ChangePasswordView: View {
 
     @EnvironmentObject private var auth: AuthStore
-    @EnvironmentObject private var toasts: ToastCenter
+    @ToastSender private var toasts
     @Environment(\.dismiss) private var dismiss
 
     @State private var current = ""

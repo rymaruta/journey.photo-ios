@@ -5,6 +5,21 @@ import SwiftUI
 /// うまくいった操作を**何も言わない**のをやめる。いいね・ブロック・
 /// コピーのように画面がほとんど変わらない操作は、押せたのかどうかが
 /// 分からない。
+/// 知らせを画面の下に置く入れ物（`RootView` の上に重ねる）。`keepClearAbove` を読むのはここだけにして、
+/// 知らせが出る・消えるときに描き直すのをこの部品にとどめる（2026-12-13・軽量化。前は RootView が見張っていた）
+struct ToastOverlayHost: View {
+    @EnvironmentObject private var toasts: ToastCenter
+
+    var body: some View {
+        GeometryReader { geo in
+            ToastOverlay()
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                .padding(.bottom, ToastPlacement.bottomPadding(containerMaxY: geo.frame(in: .global).maxY,
+                                                               keepClearAbove: toasts.keepClearAbove))
+        }
+    }
+}
+
 struct ToastOverlay: View {
 
     @EnvironmentObject private var toasts: ToastCenter

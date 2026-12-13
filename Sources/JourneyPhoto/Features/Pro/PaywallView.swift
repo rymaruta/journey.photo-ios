@@ -26,7 +26,7 @@ struct PaywallView: View {
 
     @EnvironmentObject private var store: StoreService
     @EnvironmentObject private var environment: AppEnvironment
-    @EnvironmentObject private var toasts: ToastCenter
+    @ToastSender private var toasts
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
 

@@ -18,7 +18,7 @@ import UIKit
 struct MichiStampPromptHost: ViewModifier {
     @ObservedObject private var center = MichiStampPromptCenter.shared
     @EnvironmentObject private var auth: AuthStore
-    @EnvironmentObject private var toasts: ToastCenter
+    @ToastSender private var toasts
     /// ほかの画面が出ていないか（`PostModalGate.trunkMayShow`）
     let mayShow: @MainActor () -> Bool
 
@@ -87,7 +87,7 @@ struct MichiStampCapture: ViewModifier {
     @Binding var library: Bool
 
     @EnvironmentObject private var auth: AuthStore
-    @EnvironmentObject private var toasts: ToastCenter
+    @ToastSender private var toasts
     @State private var picked: [PhotosPickerItem] = []
     @State private var reading = false
     @State private var offer: MichiStampPromptCenter.Offer?
@@ -189,7 +189,7 @@ struct MichiStampReadSheet: View {
     let offer: MichiStampPromptCenter.Offer
 
     @ObservedObject private var store = MichiStampStore.shared
-    @EnvironmentObject private var toasts: ToastCenter
+    @ToastSender private var toasts
     @Environment(\.dismiss) private var dismiss
     /// 行の番号 → 選んだ駅
     @State private var picks: [Int: MichiStation] = [:]

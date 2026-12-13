@@ -21,7 +21,7 @@ struct StoryViewerView: View {
 
     @EnvironmentObject private var environment: AppEnvironment
     @EnvironmentObject private var hidden: ModerationStore
-    @EnvironmentObject private var toasts: ToastCenter
+    @ToastSender private var toasts
     /// アプリの状態（前面・通知センターを出した・ホームへ戻った）
     @Environment(\.scenePhase) private var scenePhase
     /// 前面に居るか。**`scenePhase` を直に読まず、ここへ写してから読む。**
@@ -1120,21 +1120,32 @@ struct StoryViewerView: View {
     /// **画面の描画ごとに伸ばす**（`TimelineView(.animation)`）。止まっている間は
     /// 描き直しも止める（`paused`）。時計の刻みで伸ばすと、刻みの遅れがそのまま
     /// 「一瞬止まってから動く」段差に見えた（`StoryPlayback.Clock`）
+    ///
+    /// **時計で描き直すのは今の1本だけ**（2026-12-13 判断・見た目は同じ）。前は区切り全部を毎フレーム組み直していた。
+    /// 前の区切りは塗り切り、後ろは空なので時刻で変わらない
     private func progressBar(for story: Story) -> some View {
         let video = videoProgress?.storyId == story.id ? videoProgress?.progress : nil
-        return TimelineView(.animation(minimumInterval: nil,
-                                       paused: !clock.isRunning && !(video?.playing ?? false))) { context in
-            let fills = StoryPlayback.segmentFills(
+        let duration = StoryPlayback.duration(seconds: story.durationSec)
+        let fills = { (date: Date) in
+            StoryPlayback.segmentFills(
                 count: visible.count,
                 current: index,
-                elapsed: clock.elapsed(at: context.date),
-                duration: StoryPlayback.duration(seconds: story.durationSec),
+                elapsed: clock.elapsed(at: date),
+                duration: duration,
                 isVideo: story.isVideo,
-                videoFraction: video?.fraction(at: context.date)
+                videoFraction: video?.fraction(at: date)
             )
-            HStack(spacing: StoryViewerMetrics.progressGap) {
-                ForEach(fills.indices, id: \.self) { i in
-                    segment(fill: fills[i], isCurrent: i == index)
+        }
+        let still = fills(Date())
+        return HStack(spacing: StoryViewerMetrics.progressGap) {
+            ForEach(still.indices, id: \.self) { i in
+                if i == index {
+                    TimelineView(.animation(minimumInterval: nil,
+                                            paused: !clock.isRunning && !(video?.playing ?? false))) { context in
+                        segment(fill: fills(context.date)[i], isCurrent: true)
+                    }
+                } else {
+                    segment(fill: still[i], isCurrent: false)
                 }
             }
         }
@@ -1233,7 +1244,10 @@ struct StoryViewerView: View {
         HStack(spacing: 10) {
             Group {
                 if let url = highlight.coverURL {
-                    RemoteImage(url: url)
+                    // 原寸の写真を 34pt の丸に。縮めて読む（2026-12-13・ストーリーの輪と同じ）
+                    DownsampledRemoteImage(url: url, contentMode: .fill,
+                                           assumedRatioLimit: StoryThumbnailSize.assumedRatioLimit,
+                                           appearAnimation: .easeOut(duration: 0.15))
                 } else {
                     Circle().fill(WebTheme.surface)
                 }
@@ -1856,7 +1870,12 @@ struct StoryViewerView: View {
         HStack(spacing: 10) {
             if let highlight {
                 Group {
-                    if let url = highlight.coverURL { RemoteImage(url: url) } else { Circle().fill(WebTheme.surface) }
+                    if let url = highlight.coverURL {
+                        // 原寸の写真を小さな丸に。縮めて読む（2026-12-13）
+                        DownsampledRemoteImage(url: url, contentMode: .fill,
+                                               assumedRatioLimit: StoryThumbnailSize.assumedRatioLimit,
+                                               appearAnimation: .easeOut(duration: 0.15))
+                    } else { Circle().fill(WebTheme.surface) }
                 }
                 .frame(width: StoryViewerMetrics.menuAvatar, height: StoryViewerMetrics.menuAvatar)
                 .clipShape(Circle())

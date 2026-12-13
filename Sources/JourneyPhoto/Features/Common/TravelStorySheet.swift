@@ -23,7 +23,7 @@ struct TravelStorySheet: View {
     let facts: TravelStory.Facts
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @EnvironmentObject private var toasts: ToastCenter
+    @ToastSender private var toasts
     /// 自分の写真の一覧（雑誌の Vol. の番号を数える・`MagazineVolume`）
     @EnvironmentObject private var environment: AppEnvironment
     @EnvironmentObject private var auth: AuthStore

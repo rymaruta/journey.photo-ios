@@ -54,7 +54,7 @@ struct UserProfileView: View {
     @State private var dropped = ModerationSnapshot()
     @State private var front = FrontConfirm()
     @State private var frontSettle: Task<Void, Never>?
-    @EnvironmentObject private var toasts: ToastCenter
+    @ToastSender private var toasts
     /// 画面に出ているか（`MyPageView` と同じ）。ブロックを解いたときの読み直しを、
     /// 出ている間だけその場で・出ていなければ戻ってきたときにする
     @State private var isOnScreen = false

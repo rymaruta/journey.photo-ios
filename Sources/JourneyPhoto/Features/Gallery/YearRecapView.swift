@@ -11,7 +11,7 @@ struct YearRecapView: View {
     /// 公開一覧（写真の詳細の個別ページの有無を決める・`LikedPhotos.fromPublicFeed`）
     var publicPhotos: [Photo] = []
 
-    @EnvironmentObject private var toasts: ToastCenter
+    @ToastSender private var toasts
     @EnvironmentObject private var auth: AuthStore
     @State private var rendered: Data?
     @State private var working: Action?

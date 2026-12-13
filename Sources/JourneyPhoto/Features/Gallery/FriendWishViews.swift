@@ -98,7 +98,7 @@ struct FriendWishTalkSheet: View {
 
     @EnvironmentObject private var auth: AuthStore
     @EnvironmentObject private var environment: AppEnvironment
-    @EnvironmentObject private var toasts: ToastCenter
+    @ToastSender private var toasts
     @Environment(\.dismiss) private var dismiss
     @State private var text = ""
     @State private var sending = false

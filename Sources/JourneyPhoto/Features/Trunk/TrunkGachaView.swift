@@ -21,7 +21,7 @@ struct TrunkGachaView: View {
     @ObservedObject var model: TrunkViewModel
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @EnvironmentObject private var toasts: ToastCenter
+    @ToastSender private var toasts
     @EnvironmentObject private var connectivity: Connectivity
     @State private var phase: TrunkGachaPhase = .idle
     /// 画面に出ているか（1周したあと返事を待つ間に戻った人へ、一言で知らせる）
@@ -1026,7 +1026,7 @@ struct TrunkGachaOpenView: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @EnvironmentObject private var toasts: ToastCenter
+    @ToastSender private var toasts
     /// 出た時刻（動きの起点）。動きを減らす設定では nil（終わった形）
     @State private var start: Date?
     @State private var successes = 0

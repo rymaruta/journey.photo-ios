@@ -12,7 +12,7 @@ struct TripPlanCalendarButton: View {
     let planId: String
     let entries: [TripPlanCalendar.Entry]
 
-    @EnvironmentObject private var toasts: ToastCenter
+    @ToastSender private var toasts
     @Environment(\.openURL) private var openURL
     @State private var stored: String?
     @State private var working = false

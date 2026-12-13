@@ -1,4 +1,7 @@
 import XCTest
+#if os(iOS)
+import Combine
+#endif
 @testable import JourneyPhoto
 #if canImport(FoundationNetworking)
 import FoundationNetworking
@@ -160,6 +163,48 @@ final class DetailBehaviorTests: XCTestCase {
         await model.postComment()
         XCTAssertEqual(PhotoDetailViewModel(photoId: "p1", social: SocialService(api: api())).draftComment, "きれい",
                        "送れなかったコメントが消えた")
+    }
+
+    /// 1文字打つたびに写真詳細の画面全体を描き直さない（2026-12-13・見た目はそのまま軽くする）。
+    /// 欄の文は `CommentDraft` に持ち、模型の変化の知らせは出さない。送れなかった知らせを消すときだけ出す
+    func testTypingACommentDoesNotRedrawTheWholeScreen() async {
+        let model = PhotoDetailViewModel(photoId: "p1", social: SocialService(api: api()))
+        // 変化の知らせを数えるのは本物の Combine だけ（Linux の模型は `sink` を持たない・UIKit は模型にもあるので os で分ける）
+        #if os(iOS)
+        var modelChanges = 0
+        var draftChanges = 0
+        let a = model.objectWillChange.sink { modelChanges += 1 }
+        let b = model.comment.objectWillChange.sink { draftChanges += 1 }
+        defer { a.cancel(); b.cancel() }
+        #endif
+        model.draftComment = "き"
+        model.draftComment = "きれ"
+        model.comment.text = "きれい"
+        #if os(iOS)
+        XCTAssertEqual(modelChanges, 0, "打つたびに画面全体を描き直している")
+        XCTAssertEqual(draftChanges, 3)
+        #endif
+        XCTAssertEqual(model.draftComment, "きれい")
+        XCTAssertEqual(PhotoDetailViewModel(photoId: "p1", social: SocialService(api: api())).draftComment, "きれい",
+                       "欄から打った文を覚えていない")
+
+        // 送れなかったあとに打ち直すと、古い失敗を消す（そのときだけ画面に知らせる）
+        model.setSignedIn(true)
+        StubProtocol.fail(with: URLError(.notConnectedToInternet))
+        await model.postComment()
+        XCTAssertNotNil(model.commentPostError)
+        #if os(iOS)
+        modelChanges = 0
+        #endif
+        model.comment.text = "きれい！"
+        XCTAssertNil(model.commentPostError, "打ち直したのに古い失敗が残っている")
+        #if os(iOS)
+        XCTAssertEqual(modelChanges, 1)
+        #endif
+        model.comment.text = "きれい！！"
+        #if os(iOS)
+        XCTAssertEqual(modelChanges, 1)
+        #endif
     }
 
     // MARK: - 2. 受信箱の行から会話を消す

@@ -27,7 +27,7 @@ struct StoryReelView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @EnvironmentObject private var hidden: ModerationStore
     @EnvironmentObject private var environment: AppEnvironment
-    @EnvironmentObject private var toasts: ToastCenter
+    @ToastSender private var toasts
 
     @State private var group: Int
     /// 指で動かしている間の値。**打ち切られても（通知センター・電話・背面）自動で

@@ -10,7 +10,7 @@ struct MyPageView: View {
     @EnvironmentObject private var savedPhotos: SavedPhotosStore
     @EnvironmentObject private var wishlist: WishlistStore
     @EnvironmentObject private var environment: AppEnvironment
-    @EnvironmentObject private var toasts: ToastCenter
+    @ToastSender private var toasts
     @StateObject private var model = MyPageViewModel()
     /// 「行きたい」の台帳のスポットの名前を引く索引（`app/data/spots.json`）。
     /// 取れなければ空——鍵のぶんは slug から起こした名前で行だけ出す
@@ -949,9 +949,9 @@ struct MyPageView: View {
         // 台帳の撮影スポット（`SPOT-<slug>`）。索引と突き合わせて名前を引く。
         // **索引が無くても行は出す**（`OfficialWishlist`）——スポットの画面で
         // 押した直後に「まだありません」と言わない
-        let officialRows = OfficialWishlist.rows(keys: wishIds, index: officialSpots)
+        let officialRows = tabMemo.officialWishRows(keys: wishIds, index: officialSpots)
         // 行きたい場所に行けた（札 #710 の案1）: 自分の写真と鍵を毎回突き合わせて導く（保存しない）
-        let visits = WishVisit.visits(keys: wishIds, mine: model.photos, spots: officialSpots)
+        let visits = tabMemo.wishVisits(keys: wishIds, mine: model.photos, spots: officialSpots)
         VStack(alignment: .leading, spacing: 10) {
             // **「まだ無い」と「取れていない」を分ける**（`ProfileSections`）。
             // 数えるのは撮影地の行とスポットの行の両方。「取れていない」は

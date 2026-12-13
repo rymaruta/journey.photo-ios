@@ -114,8 +114,37 @@ actor OfficialSpotService {
     ///
     /// **分けた置き場が無い（404）・知らない版・読めず控えも無い**ときは、今までどおり
     /// 古い置き場（`spots.json`）を読む（新しい置き場をまだ出していない Web）
+    ///
+    /// **同時に来た呼び出しは1本にまとめる**（2026-12-13・軽量化）。起動直後のホームでは、上の札・今日のクイズ・
+    /// 行きたい場所の札・友だちの札がほぼ同時に呼び、60秒の控え（`freshCache`）が空のうちは、それぞれが約 1.1MB の
+    /// 索引を取りに行って解析し直していた（actor でも `await` の間に次の呼び出しが入る）。走っている取得があれば、
+    /// それを待つだけにする（公開一覧の `staticInFlight` と同じ形）。返す行は同じ。`force` は待たずに取り直す
     func fetchIndex(force: Bool = false) async throws -> [OfficialSpot] {
         if !force, let fresh = freshCache { return withLoadedDetails(fresh) }
+        let task: Task<[OfficialSpot], Error>
+        if !force, let running = indexInFlight {
+            task = running.task
+        } else {
+            indexSeq += 1
+            let seq = indexSeq
+            task = Task { try await self.loadIndex(seq: seq) }
+            indexInFlight = (seq, task)
+        }
+        do {
+            return try await task.valueReleasingOnCancel()
+        } catch is CancellationError {
+            // 待っていた側が取り消された（取得は続き、終われば控えに入る）。手元の控えがあれば出す
+            if let cached { return withLoadedDetails(cached) }
+            throw APIError.unreachable
+        }
+    }
+
+    /// 走っている索引の取得（`fetchIndex` がまとめる）。番号は始めた順
+    private var indexInFlight: (seq: Int, task: Task<[OfficialSpot], Error>)?
+    private var indexSeq = 0
+
+    private func loadIndex(seq: Int) async throws -> [OfficialSpot] {
+        defer { if indexInFlight?.seq == seq { indexInFlight = nil } }
         await beforeRequest?()
         if let feedIndexURL, let rows = await fetchFeedIndex(feedIndexURL) {
             let keys = Set(shardTable.keys)

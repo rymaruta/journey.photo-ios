@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import Combine
 
 /// 短い知らせ（トースト）。**Web の `useToast` と同じ役目。**
@@ -169,5 +170,41 @@ enum ToastPlacement {
     static func bottomPadding(containerMaxY: CGFloat, keepClearAbove: CGFloat?) -> CGFloat {
         guard let top = keepClearAbove, top.isFinite, top > 0, top < containerMaxY else { return base }
         return max(base, containerMaxY - top + gap)
+    }
+}
+
+// MARK: - 知らせを出すだけの画面（見張らない）
+
+/// 知らせを**出すだけ**の画面が使う口（2026-12-13 判断・軽量化）。
+///
+/// `@EnvironmentObject` で受けると、知らせが出るときと消えるときに、その画面がまるごと描き直される。
+/// 知らせの中身（`current`・`undo`・`keepClearAbove`）を画面で読むのは `ToastOverlay` と `SearchBottomField` だけで、
+/// ほかの約60画面は `show` を呼ぶだけだった。開いている重い画面（マイページ、写真の詳細、ホームのいいね）が、
+/// 知らせのたびに全部組み直されていた。
+///
+/// 同じ1つの `ToastCenter` を環境の値（参照）で渡す。参照は変わらないので、知らせが替わっても描き直さない。
+/// 使い方は今までと同じ（`toasts.show(...)`）。中身を画面で読む所は `@EnvironmentObject` のまま
+@propertyWrapper
+struct ToastSender: DynamicProperty {
+    @Environment(\.toastCenter) private var center
+
+    init() {}
+
+    var wrappedValue: ToastCenter {
+        // `@EnvironmentObject` と同じく、配り忘れは起動で止める（黙って知らせを捨てない）
+        guard let center else { fatalError("ToastCenter が環境に配られていません（.environment(\\.toastCenter, …)）") }
+        return center
+    }
+}
+
+private struct ToastCenterKey: EnvironmentKey {
+    static let defaultValue: ToastCenter? = nil
+}
+
+extension EnvironmentValues {
+    /// 知らせの置き場（`ToastSender` が読む）。`.environmentObject(toasts)` と一緒に配る
+    var toastCenter: ToastCenter? {
+        get { self[ToastCenterKey.self] }
+        set { self[ToastCenterKey.self] = newValue }
     }
 }

@@ -284,6 +284,13 @@ enum WhatsNew {
     ///   - seen: 前に見た版（UserDefaults）。この仕組みより前の版・新しいインストールでは nil
     ///   - current: いまの版（`CFBundleShortVersionString` ＝ `MARKETING_VERSION`）
     ///   - usedBefore: 起動した時点で規約に同意済みだったか（＝前の版を開いたことがある）
+    /// 版の一覧を読む必要があるか。**読まなくても出さないと決まる回**（新しいインストール・同じ版をもう一度開いた）は
+    /// 一覧（同梱の JSON）を開かない（起動を軽くする・2026-12-13）。`pending` の最初の2つの断りと同じ決まり
+    static func needsReleases(seen: String?, current: String, usedBefore: Bool) -> Bool {
+        guard let seen else { return usedBefore }
+        return seen != current
+    }
+
     static func pending(releases: [Release], seen: String?, current: String, usedBefore: Bool) -> [Release] {
         guard let seen else {
             // 見た版が無い: 新しいインストールなら出さない。前の版を使っていた人には一番新しい版だけ
