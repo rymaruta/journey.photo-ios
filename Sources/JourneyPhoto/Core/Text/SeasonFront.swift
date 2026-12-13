@@ -251,16 +251,21 @@ enum SeasonFront {
 
     /// 札の写真の数の行（「この7日間の写真 12枚」「先週の写真 3枚」）
     static func countLine(week: Int, count: Int) -> String {
-        if week == thisWeek { return L("この7日間の写真 \(count)枚", "\(count) photos in the last 7 days") }
-        return L("\(weekLabel(week))の写真 \(count)枚", "\(count) photos \(weekLabel(week).lowercased())")
+        if week == thisWeek { return L("この7日間の写真 \(count)枚", "\(englishPhotos(count)) in the last 7 days") }
+        return L("\(weekLabel(week))の写真 \(count)枚", "\(englishPhotos(count)) \(weekLabel(week).lowercased())")
+    }
+
+    /// 英語の枚数（1枚のときは「1 photo」）
+    private static func englishPhotos(_ count: Int) -> String {
+        count == 1 ? "1 photo" : "\(count) photos"
     }
 
     /// 写真の無い週の行（「今週の紅葉の写真はまだありません」）
     static func emptyWeekLine(kind: Kind, week: Int) -> String {
         if week == thisWeek {
-            return L("この7日間の\(kind.label)の写真はまだありません", "No \(kind.label.lowercased()) photos in the last 7 days")
+            return L("この7日間の\(kind.label)の写真はまだありません", "No photos of \(kind.label.lowercased()) in the last 7 days")
         }
-        return L("\(weekLabel(week))の\(kind.label)の写真はありません", "No \(kind.label.lowercased()) photos \(weekLabel(week).lowercased())")
+        return L("\(weekLabel(week))の\(kind.label)の写真はありません", "No photos of \(kind.label.lowercased()) \(weekLabel(week).lowercased())")
     }
 
     /// 1枚も無いときの行
