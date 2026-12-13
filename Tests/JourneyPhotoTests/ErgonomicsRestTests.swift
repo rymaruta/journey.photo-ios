@@ -53,7 +53,7 @@ final class ErgonomicsRestTests: XCTestCase {
         let dm = try AppSources.text("Sources/JourneyPhoto/Features/Messages/DMConversationView.swift")
         XCTAssertFalse(dm.contains(".toolbar(.hidden, for: .tabBar)"), "会話の画面で下の札を隠している（HIG Tab bars）")
         // 入力欄は 1対1とグループで同じ部品（`DMComposer`・2026-11-20 札 #582）
-        XCTAssertTrue(dm.contains("DMComposer(draft: $draft"))
+        XCTAssertTrue(dm.contains("DMComposer(draft: draft"))
         let composer = slice(try AppSources.text("Sources/JourneyPhoto/Features/Messages/DMParts.swift"), from: "struct DMComposer<Notes: View>: View {", length: 4000)
         XCTAssertTrue(composer.contains(".padding(.bottom, DMLook.composerBottomGap)"), "DM の入力欄の下が 12pt でない")
         let trip = try AppSources.text("Sources/JourneyPhoto/Features/Trips/TripShareViews.swift")

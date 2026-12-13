@@ -22,7 +22,7 @@ struct SearchView: View {
     @EnvironmentObject private var auth: AuthStore
     /// タブの切り替え（「地図で見る」）。**`TabRouter.shared` を直に見る**（ほかの画面と同じ）
     /// ——`@EnvironmentObject` はどこからも配られておらず、開いた瞬間に落ちた（verify.sh の NG）
-    @ObservedObject private var tabRouter = TabRouter.shared
+    private var tabRouter: TabRouter { TabRouter.shared }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @StateObject private var model = SearchViewModel()
     /// 引き下げ・「もう一度試す」の読み直しの最中
@@ -299,12 +299,14 @@ struct SearchView: View {
             // 2026-11-14 判断（点検「画面と手ざわり」）: **探すを開いたまま下の「探す」をもう一度押したら、
             // 結果を頭へ戻して探す口に字を打てるようにする。** 詳細を積んでいた回は iOS が根へ戻すだけ
             // （`TabRouter.searchRootOnScreen` を押した瞬間に見る）
-            .onChange(of: tabRouter.searchFocusRequests) { _, _ in
-                guard isOnScreen else { return }
-                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.3)) {
-                    proxy.scrollTo(Self.resultsTopID, anchor: .top)
+            .tabRouterHooks { tabRouter in
+                Color.clear.onChange(of: tabRouter.searchFocusRequests) { _, _ in
+                    guard isOnScreen else { return }
+                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.3)) {
+                        proxy.scrollTo(Self.resultsTopID, anchor: .top)
+                    }
+                    fieldFocused = true
                 }
-                fieldFocused = true
             }
             }
         }
@@ -353,11 +355,7 @@ struct SearchView: View {
         }
         // 結果は送った字で探す（写真は手元で絞り、人は 300ms 待ってから探す）
         .onChange(of: searched) { _, newValue in
-            // 読み取りで入れた字のままでなければ、読み取りを捨てる（打ち直して送った・×で消した）
-            if let current = reading, !SearchSentence.keepsReading(current, afterQueryChange: newValue) {
-                reading = nil
-            }
-            Task { await model.search(newValue, environment: environment) }
+            startSearch(newValue)
         }
         // 場所の札と季節の札の件数・時間帯の控えは、索引が変わったとき（届いた・詳細を重ねた）だけ数え直す
         .onChange(of: officialSpots) { old, spots in
@@ -431,8 +429,10 @@ struct SearchView: View {
         }
         // 見出しの「探す」: **この札が前に出ているときだけ**探す口に焦点を当てる。ほかの札（ホーム・マップ）から
         // 押した回は札を移るだけ（移った途端にキーボードを出さない・`isOnScreen` はまだ false）
-        .onChange(of: tabRouter.searchRequests) { _, _ in
-            if isOnScreen { fieldFocused = true }
+        .tabRouterHooks { tabRouter in
+            Color.clear.onChange(of: tabRouter.searchRequests) { _, _ in
+                if isOnScreen { fieldFocused = true }
+            }
         }
         // 索引は語が入ったときに取る（取れなければ節を出さないだけ・写真の検索はそのまま）
         // **語が変わるたびに見直す**（取れていなければ取り直す・取れたら何もしない。
@@ -590,6 +590,29 @@ struct SearchView: View {
         guard let next = plan.searched else { return }
         searched = next
         if plan.readsSentence { readSentence(next) }
+        startSearch(next)
+    }
+
+    /// 欄の字を打った・消した（`JPTextField` の字の受け口）。
+    /// **欄の字・送った字・人の検索を同じ回で替える**（2026-12-13 軽量化・札 #899）。前は欄の字が替わって1回、
+    /// `onChange` で送った字を替えて1回、人の検索の `Task` が一覧を替えて1回と、1字ごとに画面を3回組んでいた
+    private var queryField: Binding<String> {
+        Binding(get: { query }, set: { text in
+            guard text != query else { return }
+            query = text
+            apply(SearchSubmit.plan(.typed, text: text, scope: model.scope, searched: searched))
+        })
+    }
+
+    /// 送った字で人を探し始める。**同じ語ではもう一度始めない**——`apply` がその場で始めたあと、
+    /// `onChange(of: searched)` からもう一度呼ばれる（直に `searched` を替える道はこちらだけで始まる）
+    private func startSearch(_ text: String) {
+        guard model.lastSearchedQuery != text else { return }
+        // 読み取りで入れた字のままでなければ、読み取りを捨てる（打ち直して送った・×で消した）
+        if let current = reading, !SearchSentence.keepsReading(current, afterQueryChange: text) {
+            reading = nil
+        }
+        model.startSearch(text, environment: environment)
     }
 
     /// 結果のいちばん上の「✦ AI に頼む」の1行（札 #675・案1 の模型 `.askrow`: 真鍮 8% の地、真鍮の字、角 12、高さ 52 以上）。
@@ -821,7 +844,7 @@ struct SearchView: View {
                 .font(.system(size: 17))
                 .foregroundStyle(WebTheme.text3)
                 .accessibilityHidden(true)
-            JPTextField(fieldPrompt, text: $query)
+            JPTextField(fieldPrompt, text: queryField)
                 .focused($fieldFocused)
                 .textFieldStyle(.plain)
                 // 押せる高さは 44 以上（Mac の回 1798: 字の欄の高さ 22 のままだった。枠は 44 でも、欄そのものの当たりは字の高さだった）
@@ -2325,9 +2348,18 @@ final class SearchViewModel: ObservableObject {
     }
 
     func search(_ query: String, environment: AppEnvironment) async {
-        let service = environment.search
-        await search(query) { try await service.search(query: $0) }
+        startSearch(query, environment: environment)
     }
+
+    /// 人の検索を始める（待たずに返す）。打った字を受けたその場で呼ぶ（2026-12-13 軽量化・札 #899）。
+    /// 欄の字・送った字・人の一覧を同じ回で替えるので、1字打つたびの画面の組み直しが1回で済む
+    func startSearch(_ query: String, environment: AppEnvironment) {
+        let service = environment.search
+        startSearch(query) { try await service.search(query: $0) }
+    }
+
+    /// 人の一覧を最後に探し始めた語（同じ語で2回始めないための目印）
+    var lastSearchedQuery: String { query }
 
     /// サーバーが探す語か（`userSearch.ts` の `normalizeQuery` と `isSearchableQuery` と同じ）
     nonisolated static func isSearchablePeopleQuery(_ raw: String) -> Bool {
@@ -2350,6 +2382,13 @@ final class SearchViewModel: ObservableObject {
     func search(_ query: String,
                 debounce: Duration = .milliseconds(300),
                 fetchUsers: @escaping @MainActor (String) async throws -> [UserProfile]) async {
+        startSearch(query, debounce: debounce, fetchUsers: fetchUsers)
+    }
+
+    /// `search(_:debounce:fetchUsers:)` の本体。待つ所は中の `searchTask` だけなので、呼んだその場で終わる
+    func startSearch(_ query: String,
+                     debounce: Duration = .milliseconds(300),
+                     fetchUsers: @escaping @MainActor (String) async throws -> [UserProfile]) {
         searchTask?.cancel()
         searchGeneration += 1
         let generation = searchGeneration

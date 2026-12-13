@@ -62,8 +62,10 @@ struct DMConversationView: View {
     @State private var phase: Phase = .loading
     @State private var meta: DMConversation?
     @State private var log = DMThreadLog()
-    /// 欄の文。**開いたときは、この会話の打ちかけの文から始める**（戻っても消さない・`TypingDrafts`・2026-11-30）
-    @State private var draft = ""
+    /// 欄の文。**開いたときは、この会話の打ちかけの文から始める**（戻っても消さない・`TypingDrafts`・2026-11-30）。
+    /// 箱をこの画面は見張らない。見張るのは欄の部品（`DMComposer`）だけで、1字打つたびに吹き出しの一覧ごと
+    /// 描き直さない（2026-12-13・軽量化・札 #899）。文が変わったときの始末は `edited(old:new:)`
+    @State private var draft = TextDraft()
     /// 欄の上の断りの文（URL・上限など）。次に打ち始めたら消す
     @State private var fieldError: String?
     /// 断られて欄に戻した本文。**戻したこと自体は「打ち始めた」に数えない**（2026-11-10 run 937 の数:
@@ -359,7 +361,7 @@ struct DMConversationView: View {
         // 開いている会話を知らせる（この会話の通知は前面で帯を出さない）
         .onAppear { router.conversationOpened(conversationId) }
         // 打ちかけの文を欄に戻す（会話から戻って開き直したとき。積んだ画面から戻っただけなら欄はそのまま）
-        .onAppear { if draft.isEmpty { draft = TypingDrafts.recalled(.dm(conversationId)) } }
+        .onAppear { if draft.text.isEmpty { draft.text = TypingDrafts.recalled(.dm(conversationId)) } }
         .onDisappear { router.conversationClosed(conversationId) }
         // この会話の通知が前面で届いた: 10秒を待たずに読み直す
         .onChange(of: router.dmArrival) { _, arrival in
@@ -371,19 +373,6 @@ struct DMConversationView: View {
         }
         // 欄を押して打ち始めたら「＋」のトレイは閉じる（キーボードと重ねない）
         .onChange(of: fieldFocused) { _, focused in if focused { setAttachOpen(false) } }
-        .onChange(of: draft) { old, new in
-            let kept = PostLimits.limited(old: old, new: new, limit: DMRules.textMax)
-            if kept != new { draft = kept }
-            // 打ちかけの文を覚える。送るために空にした回は忘れない（送れたら `deliver` が忘れる）
-            TypingDrafts.fieldChanged(kept, on: .dm(conversationId), clearedToSend: clearedToSend)
-            clearedToSend = false
-            if new == restoredDraft { return }
-            restoredDraft = nil
-            if fieldError != nil, !new.isEmpty, new != old {
-                fieldError = nil
-                probe.errorCleared += 1
-            }
-        }
         .dmDeleteConfirm(isPresented: $showDeleteConfirm) { Task { await removeConversation() } }
         .alert(BlockConfirmationText.title(peerName), isPresented: $showBlockConfirm) {
             Button(L("ブロック", "Block"), role: .destructive) { Task { await block() } }
@@ -756,10 +745,25 @@ struct DMConversationView: View {
         }
     }
 
+    /// 欄の文が変わった（`DMComposer` が呼ぶ）。上限で切り、打ちかけの文を覚え、打ち始めたら断りの文を消す
+    private func edited(old: String, new: String) {
+        let kept = PostLimits.limited(old: old, new: new, limit: DMRules.textMax)
+        if kept != new { draft.text = kept }
+        // 打ちかけの文を覚える。送るために空にした回は忘れない（送れたら `deliver` が忘れる）
+        TypingDrafts.fieldChanged(kept, on: .dm(conversationId), clearedToSend: clearedToSend)
+        clearedToSend = false
+        if new == restoredDraft { return }
+        restoredDraft = nil
+        if fieldError != nil, !new.isEmpty, new != old {
+            fieldError = nil
+            probe.errorCleared += 1
+        }
+    }
+
     /// 送信欄（画面案: 欄 44・送る丸 44。承認前の残り・断りの文は欄の上）。形はグループの会話と同じ部品（`DMComposer`）
     private var composer: some View {
-        DMComposer(draft: $draft, focus: $fieldFocused, canType: canSend, sendEnabled: sendEnabled,
-                   hasError: fieldError != nil,
+        DMComposer(draft: draft, focus: $fieldFocused, canType: canSend, sendEnabled: sendEnabled(_:),
+                   onEdit: edited(old:new:), hasError: fieldError != nil,
                    fieldLabel: remaining == 0 ? L("承認されるまで送れません", "You can't send until they accept")
                                               : L("\(peerName)さんへのメッセージ", "Message to \(peerName)"),
                    attach: DMComposerAttach(open: attach.isOpen && canAttach, enabled: canAttach,
@@ -827,23 +831,26 @@ struct DMConversationView: View {
             DMPhotoDraftCard(draft: quoting) { photoDraft.remove() }
                 .onAppear { if photoDraft.focusOnce() { fieldFocused = true } }
         } else if photoNoteShown {
-            let added = photoDraft.saysTitleAdded(current: draft, lead: quoting.lead)
-            noteRow(isNew && newSent == 0
-                        ? DMPhotoDraftRules.firstMessageNote(name: peerName, titleAdded: added)
-                        : DMPhotoDraftRules.blockedNote(titleAdded: added),
-                    error: false)
+            // 題が欄に残っているかで一言が変わるので、ここだけ打ちかけの文を見張る
+            TextDraftReader(draft: draft) { text in
+                let added = photoDraft.saysTitleAdded(current: text, lead: quoting.lead)
+                noteRow(isNew && newSent == 0
+                            ? DMPhotoDraftRules.firstMessageNote(name: peerName, titleAdded: added)
+                            : DMPhotoDraftRules.blockedNote(titleAdded: added),
+                        error: false)
+            }
                 .accessibilityIdentifier("dm.photoDraft.blocked")
                 .onAppear {
-                    if let text = photoDraft.prefill(current: draft, lead: quoting.lead) { draft = text }
+                    if let text = photoDraft.prefill(current: draft.text, lead: quoting.lead) { draft.text = text }
                     if photoDraft.focusOnce() { fieldFocused = true }
                 }
         }
     }
 
-    /// 送れるか。写真の札があるときは、文が空でも送れる（2026-12-11 確かめ役）
-    private var sendEnabled: Bool {
+    /// 今の文で送れるか。写真の札があるときは、文が空でも送れる（2026-12-11 確かめ役）
+    private func sendEnabled(_ text: String) -> Bool {
         DMSendRules.sendEnabled(canSend: canSend, offline: connectivity.isOffline, sending: log.isSending,
-                                draft: draft, hasPhoto: photoToSend != nil)
+                                draft: text, hasPhoto: photoToSend != nil)
     }
 
     // MARK: - 「＋」（2026-12-11・札 #875・`DMAttach`）
@@ -1066,16 +1073,16 @@ struct DMConversationView: View {
     // MARK: - 送る
 
     private func send() async {
-        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        let text = draft.text.trimmingCharacters(in: .whitespacesAndNewlines)
         // 写真の頁から持ってきた写真は、同じ1通に付けて送る（鍵と写真は控えが持つ・押し直しも同じ写真）
         let photo = photoToSend
-        guard sendEnabled, !text.isEmpty || photo != nil else { return }
+        guard sendEnabled(draft.text), !text.isEmpty || photo != nil else { return }
         let clientId = DMRules.newClientId()
         guard log.begin(text: text, clientId: clientId, photo: photo) else { return }
         // 前の断りの文（「この写真は送れなくなりました」など）を残さない
         actionError = nil
         clearedToSend = true
-        draft = ""
+        draft.text = ""
         fieldError = nil
         await deliver(text: text, clientId: clientId, photoId: photo?.id)
     }
@@ -1148,9 +1155,9 @@ struct DMConversationView: View {
     /// 断られた文を欄に戻す。送っている間に打ち足していても、送れなかった文は消さない（後ろに足す・`DMUnsend.draft`・2026-11-26）。
     /// 会話から戻っていても、欄に戻した文を覚え直す（次に開いたときに欄に戻す）
     private func returnToField(_ back: String) {
-        let restored = DMUnsend.draft(current: draft, returning: back)
+        let restored = DMUnsend.draft(current: draft.text, returning: back)
         restoredDraft = restored
-        draft = restored
+        draft.text = restored
         TypingDrafts.remember(restored, on: .dm(conversationId))
     }
 
@@ -1175,11 +1182,11 @@ struct DMConversationView: View {
         // 見張り（UI テストのときだけ）: 押した時点から数える。答えを待つ間に届いた読み直しで戻っても `readded` に出る
         if PreviewSession.dm { unsendProbe.unsent.append(removed.id) }
         actionError = nil
-        let before = draft
-        let returned = DMUnsend.returnedText(removed, canSend: canSend).map { DMUnsend.draft(current: draft, returning: $0) }
+        let before = draft.text
+        let returned = DMUnsend.returnedText(removed, canSend: canSend).map { DMUnsend.draft(current: draft.text, returning: $0) }
         if let returned {
             restoredDraft = returned
-            draft = returned
+            draft.text = returned
             fieldFocused = true
         }
         var failure: Error?
@@ -1196,9 +1203,9 @@ struct DMConversationView: View {
         case .refused:
             log.restore(removed)
             if let returned {
-                let back = DMUnsend.draftAfterFailure(current: draft, returned: returned, before: before)
+                let back = DMUnsend.draftAfterFailure(current: draft.text, returned: returned, before: before)
                 restoredDraft = back
-                draft = back
+                draft.text = back
             }
             actionError = L("送信を取り消せませんでした。", "Couldn't unsend.")
         case .unknown:

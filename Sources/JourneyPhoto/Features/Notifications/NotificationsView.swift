@@ -211,7 +211,9 @@ struct NotificationsView: View {
     }
 
     private var list: some View {
-        List {
+        // 出す行は1回だけ絞る（空かどうかと並べる所の両方で使う・2026-12-13 軽量化・札 #899）
+        let rows = shownRows
+        return List {
             // 届かない端末では一覧のいちばん上で言う（決まりは `ActivityPushBanner`・2026-10-11）
             if let banner = ActivityPushBanner.state(permission: push.permission) {
                 pushBanner(banner)
@@ -242,7 +244,7 @@ struct NotificationsView: View {
                 JPLoadingState(kind: .personRows(trailing: .thumb))
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
-            } else if shownRows.isEmpty && !model.isLoading {
+            } else if rows.isEmpty && !model.isLoading {
                 emptyState
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
@@ -250,7 +252,7 @@ struct NotificationsView: View {
 
             // **時間ごとにまとめる**（モック10）。並べ替えはしない
             // ——サーバーが返した新しい順のまま切るだけ
-            ForEach(NotificationGroups.grouped(shownRows)) { group in
+            ForEach(NotificationGroups.grouped(rows)) { group in
                 Section {
                     // 同じ写真へのいいねは1行にまとめる（板の「ほか N人」）。
                     // まとめるのは見出しの中だけ——昨日のいいねを今日の行に

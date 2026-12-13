@@ -30,7 +30,7 @@ struct PhotoMapView: View {
 
     @EnvironmentObject private var environment: AppEnvironment
     /// 下の「マップ」をもう一度押した合図（`MapTabReselect`）
-    @ObservedObject private var tabRouter = TabRouter.shared
+    private var tabRouter: TabRouter { TabRouter.shared }
     /// ブロック／通報したぶんをピンから落とすため（`needsDrop`）
     @EnvironmentObject private var hidden: ModerationStore
     /// 電波があるか（無いときは地図の上にガラスの帯・2026-11-12 第2章）
@@ -203,8 +203,10 @@ struct PhotoMapView: View {
             }
         }
         // 探すの0件の出口から来た回。地図がもう出来ていれば `onAppear` より先にここで受ける
-        .onChange(of: tabRouter.mapRequests) { _, _ in
-            applyPendingQuery()
+        .tabRouterHooks { tabRouter in
+            Color.clear.onChange(of: tabRouter.mapRequests) { _, _ in
+                applyPendingQuery()
+            }
         }
         .onDisappear {
             frontSettle?.cancel()
@@ -276,19 +278,21 @@ struct PhotoMapView: View {
         // **地図を開いたまま「マップ」をもう一度押したら現在地へ**
         // （`TabRouter.mapLocateRequests`）。位置情報が切られていれば、
         // ボタンを押した回と同じく `locationNote` が言葉にする
-        .onChange(of: tabRouter.mapLocateRequests) { _, _ in
-            switch MapTabReselect.action(onScreen: isOnScreen,
-                                         isMapMode: !showList,
-                                         followsLocation: camera.followsUserLocation,
-                                         followsHeading: camera.followsUserHeading) {
-            case .ignore:
-                break
-            case .stopHeading:
-                zoomChain.reset()
-                camera = .userLocation(fallback: camera.fallbackPosition ?? camera)
-            case .locate:
-                zoomChain.reset()
-                location.locate()
+        .tabRouterHooks { tabRouter in
+            Color.clear.onChange(of: tabRouter.mapLocateRequests) { _, _ in
+                switch MapTabReselect.action(onScreen: isOnScreen,
+                                             isMapMode: !showList,
+                                             followsLocation: camera.followsUserLocation,
+                                             followsHeading: camera.followsUserHeading) {
+                case .ignore:
+                    break
+                case .stopHeading:
+                    zoomChain.reset()
+                    camera = .userLocation(fallback: camera.fallbackPosition ?? camera)
+                case .locate:
+                    zoomChain.reset()
+                    location.locate()
+                }
             }
         }
         // 近くの写真のシートの中でブロックした回も同じ（地図は見え続けている）

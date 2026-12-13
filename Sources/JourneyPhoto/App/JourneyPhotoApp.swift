@@ -427,10 +427,16 @@ struct JourneyPhotoApp: App {
                     hidden.use(userId: auth.userId)
                     joinedAlbums.use(userId: auth.userId)
                     wishlist.use(userId: auth.userId)
-                    storyDrafts.use(userId: auth.userId)
+                    // 下書きの、どの記録からも指されない画像の掃除は**起動で1回だけ**、ログインの確認が終わってから
+                    // （2026-12-13 軽量化・札 #899）。この task は確認中と確認後の2回走り、どちらも全員ぶんの記録を
+                    // 読み直していた。掃除は人を問わない（全員ぶんの記録で指されている画像を残す）ので1回で同じになる
+                    let sweeps = LaunchDraftSweep.take(resolving: auth.isResolving)
+                    storyDrafts.use(userId: auth.userId, sweeping: sweeps)
                     // 写真の投稿の下書きの、どの記録からも指されない画像を片づける（`StoryDraftStore` の
                     // `use` と同じ頃合い・2026-10-11）。下書き自体は投稿の画面が開いたときに人ごとに読む
-                    PerfSignpost.measure(.launchSyncSweepOrphans) { UploadDraftStore().sweepOrphans() }
+                    if sweeps {
+                        PerfSignpost.measure(.launchSyncSweepOrphans) { UploadDraftStore().sweepOrphans() }
+                    }
                     // 前の版の「1件だけ」の下書きを新しい形（何件でも・#400）に移し、期限の過ぎたストーリーの
                     // 下書きを消す（ログインの状態が決まってから・人ごと）
                     if let userId = auth.userId {
