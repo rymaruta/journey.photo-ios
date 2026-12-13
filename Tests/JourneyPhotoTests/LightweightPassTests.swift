@@ -141,4 +141,20 @@ final class LightweightPassTests: XCTestCase {
         XCTAssertLessThan(current.lowerBound, timeline.lowerBound, "区切り全部を時計で描き直している")
         XCTAssertEqual(bar.components(separatedBy: "TimelineView(").count - 1, 1)
     }
+
+    // MARK: - 起動
+
+    /// ふだんの起動（同じ版・新しいインストール）では、お知らせの一覧を読まない。読まなくても答えは同じ
+    func testWhatsNewSkipsTheListWhenNothingCanShow() {
+        XCTAssertFalse(WhatsNew.needsReleases(seen: "1.4.21", current: "1.4.21", usedBefore: true))
+        XCTAssertFalse(WhatsNew.needsReleases(seen: nil, current: "1.4.21", usedBefore: false))
+        XCTAssertTrue(WhatsNew.needsReleases(seen: nil, current: "1.4.21", usedBefore: true))
+        XCTAssertTrue(WhatsNew.needsReleases(seen: "1.4.20", current: "1.4.21", usedBefore: true))
+        // 読まないと決めた回は、どんな一覧でも出すものが無い（決まりが `pending` とずれていない）
+        let list = [WhatsNew.Release(version: "9.9.9", items: [])]
+        for (seen, used) in [("1.4.21", true), (nil, false)] as [(String?, Bool)]
+        where !WhatsNew.needsReleases(seen: seen, current: "1.4.21", usedBefore: used) {
+            XCTAssertTrue(WhatsNew.pending(releases: list, seen: seen, current: "1.4.21", usedBefore: used).isEmpty)
+        }
+    }
 }

@@ -39,8 +39,10 @@ final class WhatsNewGate: ObservableObject {
         self.current = current
         let seen = defaults.string(forKey: Self.seenKey)
         let usedBefore = defaults.integer(forKey: Self.consentKey) > 0
-        pending = WhatsNew.pending(releases: releases ?? WhatsNew.bundled(),
-                                   seen: seen, current: current, usedBefore: usedBefore)
+        // ふだんの起動（同じ版）では同梱の一覧を読まない（`WhatsNew.needsReleases`）
+        let list = releases ?? (WhatsNew.needsReleases(seen: seen, current: current, usedBefore: usedBefore)
+                                ? WhatsNew.bundled() : [])
+        pending = WhatsNew.pending(releases: list, seen: seen, current: current, usedBefore: usedBefore)
         // 新しいインストール・同じ版・新しい項目の無い更新: いまの版を覚えて終わり
         // （覚えないと、次の更新で「この仕組みより前の人」と同じ扱いになる）
         if pending.isEmpty, !current.isEmpty { defaults.set(current, forKey: Self.seenKey) }
