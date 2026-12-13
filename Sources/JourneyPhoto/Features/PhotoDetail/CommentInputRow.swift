@@ -2,10 +2,10 @@ import SwiftUI
 
 /// 写真詳細の下の帯の、コメントの欄と送信ボタン（v2 の板 PhotoDetail: 丸い欄 44 と白い丸の送信 44）。
 ///
-/// **打ちかけの文（`TextDraft`）はこの部品だけが見る**（2026-12-13 判断）。写真詳細の画面全体が
+/// **打ちかけの文（`CommentDraft`）はこの部品だけが見る**（2026-12-13 判断）。写真詳細の画面全体が
 /// 文を見ていたので、1文字打つたびに写真・コメント一覧・操作の段まで描き直していた。見た目と動きは前と同じ
 struct CommentInputRow: View {
-    @ObservedObject var draft: TextDraft
+    @ObservedObject var draft: CommentDraft
     var focus: FocusState<Bool>.Binding
     /// 送っている間・コメントを読み直している間（押せない）
     let isBusy: Bool
