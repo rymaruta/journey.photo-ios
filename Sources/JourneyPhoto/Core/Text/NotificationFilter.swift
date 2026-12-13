@@ -37,7 +37,8 @@ enum NotificationFilter: String, CaseIterable, Identifiable {
         switch self {
         case .all: return true
         case .like: return kind == .like
-        case .comment: return kind == .comment || kind == .storyreply || kind == .storymention || kind == .commentreply
+        case .comment:
+            return kind == .comment || kind == .storyreply || kind == .storymention || kind == .commentreply || kind == .commentmention
         case .follow: return kind == .follow
         }
         // `badge`・`inspired`・`storyshare` は上のどれにも当たらない（「すべて」だけ）

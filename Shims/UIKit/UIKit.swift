@@ -87,6 +87,12 @@ open class UIApplication {
         .invalid
     }
     public func endBackgroundTask(_ identifier: UIBackgroundTaskIdentifier) {}
+    /// ホーム画面のアイコンを替える（本物と同じ名前・札 #902）。模型は覚えるだけ
+    public var supportsAlternateIcons: Bool { true }
+    public private(set) var alternateIconName: String?
+    public func setAlternateIconName(_ alternateIconName: String?) async throws {
+        self.alternateIconName = alternateIconName
+    }
 }
 
 public struct UIBackgroundTaskIdentifier: Hashable, Sendable {

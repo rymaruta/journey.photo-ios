@@ -295,8 +295,10 @@ public struct Capsule: View, Shape {
     public init() {}
     public var body: Never { fatalError("模型") }
 }
+public enum RoundedCornerStyle { case circular, continuous }
 public struct RoundedRectangle: View, Shape {
     public init(cornerRadius: Double) {}
+    public init(cornerRadius: Double, style: RoundedCornerStyle) {}
     public func strokeBorder<S: ShapeStyle>(_ style: S, lineWidth: Double) -> RoundedRectangle { self }
     /// 破線の縁（本物は `StrokeStyle` の `dash` を使う）
     public func strokeBorder<S: ShapeStyle>(_ style: S, style strokeStyle: StrokeStyle) -> RoundedRectangle { self }

@@ -2,6 +2,22 @@
   "_comment": "「新しくなったこと」の中身（WhatsNew.swift）。版ごとに1つ足す。version はその項目が初めて入る版（MARKETING_VERSION）。新しい版を上に。destination は home / search / map / mypage（下の札）か passBook / visitedMap / tripPlans（ホームに積む画面）のどれか（無ければ説明だけ）。symbol は SF Symbols の名前。announce: true を付けた版だけ起動でシートを出す（無ければホームの印だけ・札 #628。大きく変わる版にだけ付ける、決めるのは owner）",
   "releases": [
     {
+      "version": "1.4.23",
+      "date": "2026-12-14",
+      "items": [
+        {
+          "symbol": "at",
+          "title": { "ja": "コメントでメンションできる", "en": "Mention people in comments" },
+          "detail": { "ja": "コメントの欄で @ を打つと、メンションできる人が出ます。選んだ人に知らせが届きます。", "en": "Type @ in a comment to pick someone. They get a notification." }
+        },
+        {
+          "symbol": "app.badge",
+          "title": { "ja": "アプリのアイコンを選べる", "en": "Choose your app icon" },
+          "detail": { "ja": "設定の「アプリのアイコン」から、桜、紅葉、雪、真鍮のアイコンを選べます。", "en": "Pick a Sakura, Autumn leaves, Snow, or Brass icon in Settings > App icon." }
+        }
+      ]
+    },
+    {
       "version": "1.4.11",
       "date": "2026-12-11",
       "items": [
