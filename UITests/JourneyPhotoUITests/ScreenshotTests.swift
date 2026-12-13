@@ -6324,10 +6324,13 @@ final class ScreenshotTests: JPUITestCase {
                 XCTAssertGreaterThanOrEqual(directions.frame.height, 44, "まだの駅の札の「経路」が 44pt 未満")
                 Thread.sleep(forTimeInterval: 1)
                 shoot(app, "87n-まだの道の駅の札")
-                // 帳面の閉じるも同じ識別子なので、下に出ている札の方（いちばん下にある方）を押す
-                let closes = app.buttons.matching(identifier: "sheet.close").allElementsBoundByIndex
-                if let close = closes.filter({ $0.isHittable }).max(by: { $0.frame.minY < $1.frame.minY }) {
-                    close.tap()
+                // 札は半分の高さで出るので、札の見出しの帯をつまんで下へ払って閉じる
+                // （閉じるの識別子は帳面と同じで押し分けられないため）
+                let bars = app.navigationBars.allElementsBoundByIndex
+                if let bar = bars.max(by: { $0.frame.minY < $1.frame.minY }) {
+                    let top = bar.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2))
+                    let bottom = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98))
+                    top.press(forDuration: 0.1, thenDragTo: bottom)
                 }
                 Thread.sleep(forTimeInterval: 1)
             }
