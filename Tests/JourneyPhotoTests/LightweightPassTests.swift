@@ -171,6 +171,17 @@ final class LightweightPassTests: XCTestCase {
         XCTAssertNil(live.turn)
     }
 
+    // MARK: - メダルの絵
+
+    /// メダルの棚とトランクの中の小さいメダルは、780px の絵を表示の画素に縮めて描く（できるまでは前と同じ絵）
+    func testSmallMedalsUseTheDownsampledArt() throws {
+        let shelf = try AppSources.code("Sources/JourneyPhoto/Features/Profile/BadgeShelfView.swift")
+        XCTAssertTrue(shelf.contains("RasterBadgeArt(image: BadgeCatalog.largeImage(item.key, tier: item.tier),\n                           side: BadgeShelfRules.medalSide, fullUntilReady: true)"))
+        XCTAssertFalse(shelf.contains("Image(BadgeCatalog.largeImage(item.key"), "棚の格子で大きい絵をそのまま描いている")
+        let inside = try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkInsideView.swift")
+        XCTAssertTrue(inside.contains("RasterBadgeArt(image: BadgeCatalog.largeImage(badge.key, tier: badge.tier), side: 64, fullUntilReady: true)"))
+    }
+
     // MARK: - 描き直しのたびに計算しない
 
     /// マイページの行きたい場所（観光スポットの行と行けた場所）は、入力が変わったときだけ計算する

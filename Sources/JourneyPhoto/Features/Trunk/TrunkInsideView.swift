@@ -353,11 +353,8 @@ struct TrunkInsideView: View {
         case .medal(let badge):
             let up = lifted == .medal(badge)
             Button { onPick(.medal(badge)) } label: {
-                Image(BadgeCatalog.largeImage(badge.key, tier: badge.tier))
-                    .resizable()
-                    .interpolation(.high)
-                    .aspectRatio(contentMode: .fit)
-                    .frame(width: 64, height: 64)
+                // 780px の絵を 64pt の画素に縮めて描く（2026-12-13 軽量化）
+                RasterBadgeArt(image: BadgeCatalog.largeImage(badge.key, tier: badge.tier), side: 64, fullUntilReady: true)
                     .shadow(color: Color.black.opacity(up ? 0.7 : 0.55), radius: up ? 6 : 1.5, x: 0, y: up ? 14 : 3)
                     .scaleEffect(up ? 1.12 : 1)
                     .offset(y: up ? -10 : 0)

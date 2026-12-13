@@ -55,7 +55,13 @@ struct MedalViewerView: View {
         .statusBarHidden(true)
         .task {
             guard textures == nil else { return }
-            textures = MedalTextures.make(badge: badge, ownerName: ownerName)
+            // 1024px の貼り絵2枚は画面の処理の外で描く（開く瞬間に止まらない・できるまでは前と同じく大きい絵を出す・
+            // 2026-12-13 軽量化・札 #899）
+            let badge = badge, ownerName = ownerName
+            let made = await Task.detached(priority: .userInitiated) {
+                MedalTextures.make(badge: badge, ownerName: ownerName)
+            }.value
+            if !Task.isCancelled { textures = made }
         }
     }
 

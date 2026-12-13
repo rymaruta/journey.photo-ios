@@ -76,7 +76,7 @@ enum MedalTextureLayout {
 
 // MARK: - 貼り絵を描く
 
-/// 表・裏・縁の貼り絵。**重くないので画面の処理で描く**（1024px を2枚・数十ms）
+/// 表・裏・縁の貼り絵（1024px を2枚・数十ms）。メダルの画面は画面の処理の外で呼ぶ（`MedalViewerView`・2026-12-13）
 enum MedalTextures {
 
     struct Faces {

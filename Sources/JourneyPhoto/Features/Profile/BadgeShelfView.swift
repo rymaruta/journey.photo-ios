@@ -269,11 +269,9 @@ struct BadgeShelfView: View {
     @ViewBuilder
     private func tile(_ item: BadgeCatalog.ShelfItem) -> some View {
         let content = VStack(spacing: JPSpace.xxs) {
-            Image(BadgeCatalog.largeImage(item.key, tier: item.tier))
-                .resizable()
-                .interpolation(.high)
-                .aspectRatio(contentMode: .fit)
-                .frame(width: BadgeShelfRules.medalSide, height: BadgeShelfRules.medalSide)
+            // 780px の絵を 84pt の画素に縮めて描く（格子の 24 枚ぶん大きい絵を描かない・2026-12-13 軽量化）
+            RasterBadgeArt(image: BadgeCatalog.largeImage(item.key, tier: item.tier),
+                           side: BadgeShelfRules.medalSide, fullUntilReady: true)
                 // 板: まだのものは色を抜いて 35%。持っているものは影で浮かせる
                 .grayscale(item.isEarned ? 0 : 1)
                 .opacity(item.isEarned ? 1 : 0.35)
