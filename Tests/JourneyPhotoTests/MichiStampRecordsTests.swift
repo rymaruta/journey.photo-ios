@@ -110,7 +110,8 @@ final class MichiStampRecordsTests: XCTestCase {
         XCTAssertEqual(stats.firstDay, "2025-08-10")
         // 山梨県 3/3（制覇）が、静岡県 2/2 より多い
         XCTAssertEqual(stats.topPrefecture, MichiStampStats.Prefecture(name: "山梨県", have: 3, total: 3))
-        XCTAssertEqual(stats.completed, 2)
+        // 山梨県、静岡県、北海道（1駅）の3県とも全部押している
+        XCTAssertEqual(stats.completed, 3)
         let pressedYear = calendar.component(.year, from: Self.base)
         XCTAssertEqual(stats.thisYear, 4 + (pressedYear == 2026 ? 1 : 0))
     }
