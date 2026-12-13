@@ -202,6 +202,8 @@ struct MichiStampReadSheet: View {
         let prefecture: String
         let landing: [String]
         let notice: String
+        /// 押して届いた節目（制覇・数の節目・はじめての県）
+        var milestone: MichiMilestone?
         var id: String { landing.joined(separator: ",") }
     }
 
@@ -248,7 +250,7 @@ struct MichiStampReadSheet: View {
             }
             .navigationDestination(item: $opened) { result in
                 MichiStampBookView(start: .prefecture(result.prefecture), landing: result.landing, notice: result.notice,
-                                   close: { dismiss() })
+                                   milestone: result.milestone, close: { dismiss() })
             }
             .sheet(item: $choosing) { item in
                 MichiStationPickSheet(candidates: candidates(item), disabled: pressed,
@@ -360,7 +362,8 @@ struct MichiStampReadSheet: View {
             saveFailed = false
             guard let first = done.first.flatMap({ MichiStations.bundled.station($0) }) else { return }
             let notice = done.count > 1 ? MichiStampText.pressedMany(done.count) : MichiStampText.pressedOne(first)
-            opened = Pressed(prefecture: first.prefecture, landing: done, notice: notice)
+            let milestone = MichiMilestones.after(pressing: done, ledger: store.ledger, stations: MichiStations.bundled)
+            opened = Pressed(prefecture: first.prefecture, landing: done, notice: notice, milestone: milestone)
         } catch {
             saveFailed = true
         }

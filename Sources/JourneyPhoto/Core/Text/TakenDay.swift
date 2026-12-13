@@ -60,7 +60,7 @@ enum TakenDay {
         return (y, m, d)
     }
 
-    private static func monthName(_ month: Int) -> String {
+    static func monthName(_ month: Int) -> String {
         let names = ["January", "February", "March", "April", "May", "June",
                      "July", "August", "September", "October", "November", "December"]
         return names[max(0, min(11, month - 1))]

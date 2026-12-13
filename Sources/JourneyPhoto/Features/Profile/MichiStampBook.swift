@@ -9,6 +9,8 @@ import UIKit
 /// - 色: 紙はスタンプ帳と同じクリームの紙と墨の字（`StampPaper`・`StampInk`）。国の帳面の色や体裁は使わない。
 ///   真鍮は黒い地の上だけ（全国の頁のタイル、ボタン、知らせの点）。新しく押した枠は、紙の上に真鍮を置かず枠の中を少し明るくする
 /// - 本人だけ。共有・保存（書き出し）の道は置かない
+/// - 2026-12-13（ひゃんさん「最高で最強にして」）: まだの駅の枠を押すと場所と経路の札（`MichiStationSheet`）。
+///   県の駅をすべて押すと見出しに朱の「制覇」の判（`MichiCompleteSeal`）。押した直後の知らせに節目（`MichiMilestone`）
 enum MichiBookStart: Hashable, Identifiable {
     case national
     case prefecture(String)
@@ -369,6 +371,8 @@ struct MichiStampBookView: View {
     var landing: [String] = []
     /// 上に出す知らせ（「2つのスタンプを押しました」）
     var notice: String?
+    /// 知らせの2行目に出す節目（「山梨県の21駅をすべて押しました」・2026-12-13）
+    var milestone: MichiMilestone?
     /// 聞く画面（シート）の中で開いたときの閉じ方（左上に「閉じる」を置き、シートごと閉じる）
     var close: (() -> Void)?
 
@@ -388,6 +392,10 @@ struct MichiStampBookView: View {
     @State private var freshIds: Set<String> = []
     @State private var began = false
     @State private var showsMap = false
+    /// 開いている駅の札（まだの駅の枠・次に寄れる駅の行）
+    @State private var peeked: MichiStation?
+    /// 節目の手ざわり（強い節目は「成功」の振動）
+    @State private var celebrated = 0
 
     private let stations = MichiStations.bundled
     /// 頁の並び（0 が全国）
@@ -401,12 +409,13 @@ struct MichiStampBookView: View {
                 if let prefecture = Self.pages[page] {
                     MichiPrefecturePage(prefecture: prefecture, ledger: store.ledger, stations: stations,
                                         number: page, isLast: page == Self.pages.count - 1,
-                                        landing: landingIds, order: landing, fresh: freshIds, flip: flip,
-                                        open: { opened = $0 }, landed: { landingIds.remove($0) })
+                                        landing: landingIds, order: landing, fresh: freshIds,
+                                        sealLanding: sealLanding(prefecture), flip: flip,
+                                        open: { opened = $0 }, peek: { peeked = $0 }, landed: { landingIds.remove($0) })
                 } else {
-                    MichiNationalPage(ledger: store.ledger, stations: stations) { prefecture in
-                        go(to: Self.pages.firstIndex(of: prefecture) ?? 0)
-                    }
+                    MichiNationalPage(ledger: store.ledger, stations: stations,
+                                      open: { go(to: Self.pages.firstIndex(of: $0) ?? 0) },
+                                      peek: { peeked = $0 })
                 }
             }
             .rotation3DEffect(.degrees(turn), axis: (x: 0, y: 1, z: 0),
@@ -426,7 +435,10 @@ struct MichiStampBookView: View {
         })
         .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar }
         .overlay(alignment: .top) {
-            if let shownNotice { MichiNotice(text: shownNotice).padding(.horizontal, JPSpace.xs).padding(.top, JPSpace.xxs) }
+            if let shownNotice {
+                MichiNotice(text: shownNotice, detail: milestone?.text)
+                    .padding(.horizontal, JPSpace.xs).padding(.top, JPSpace.xxs)
+            }
         }
         .webScreen()
         .navigationTitle(MichiStampText.section)
@@ -452,7 +464,12 @@ struct MichiStampBookView: View {
         }
         .navigationDestination(isPresented: $showsMap) { MichiStampMapView() }
         .navigationDestination(item: $opened) { station in MichiStampDetailView(stationId: station.id) }
+        .sheet(item: $peeked) { station in
+            MichiStationSheet(station: station, take: { takeAfterClosing() })
+                .jpSheetDetents([.medium, .large])
+        }
         .sensoryFeedback(.impact(weight: .light), trigger: landed)
+        .sensoryFeedback(.success, trigger: celebrated)
         .michiStampCapture(camera: $camera, library: $library)
         .onAppear(perform: begin)
         .accessibilityIdentifier("michi.book")
@@ -468,8 +485,31 @@ struct MichiStampBookView: View {
         guard let notice else { return }
         shownNotice = notice
         Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 4_000_000_000)
+            // 強い節目（制覇・数の節目）は、スタンプが枠に入ったあとにもう一度「成功」の振動
+            if milestone?.isBig == true {
+                try? await Task.sleep(nanoseconds: 700_000_000)
+                celebrated += 1
+            }
+            try? await Task.sleep(nanoseconds: milestone == nil ? 4_000_000_000 : 5_000_000_000)
             withAnimation(.easeOut(duration: 0.24)) { shownNotice = nil }
+        }
+    }
+
+    /// その県の制覇の判を押す動きを付けるか（いま押して、その県をすべて押したとき）
+    private func sealLanding(_ prefecture: String) -> Bool {
+        switch milestone {
+        case .completed(let name, _): return name == prefecture && !landing.isEmpty
+        case .allJapan: return !landing.isEmpty && landing.contains { stations.station($0)?.prefecture == prefecture }
+        default: return false
+        }
+    }
+
+    /// 駅の札を閉じてから、撮る画面を開く（2つの画面を同時に出さない）
+    private func takeAfterClosing() {
+        peeked = nil
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 450_000_000)
+            camera = true
         }
     }
 
@@ -528,14 +568,25 @@ struct MichiStampBookView: View {
 /// 頁の上に出す知らせ（案の頁の形: 浮いた地に真鍮の点と白の字）
 struct MichiNotice: View {
     let text: String
+    /// 2行目の節目（黒い地の上なので真鍮）
+    var detail: String?
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
             Circle().fill(WebTheme.accent).frame(width: 8, height: 8).accessibilityHidden(true)
-            Text(text)
-                .font(JPFont.body)
-                .foregroundStyle(WebTheme.foreground)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(text)
+                    .font(JPFont.body)
+                    .foregroundStyle(WebTheme.foreground)
+                if let detail {
+                    Text(detail)
+                        .font(JPFont.bodyEmphasis)
+                        .foregroundStyle(WebTheme.accent)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("michi.notice.milestone")
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.horizontal, JPSpace.m)
         .padding(.vertical, JPSpace.s)
@@ -560,8 +611,12 @@ struct MichiPrefecturePage: View {
     /// 押した順（2つ目は 0.2 秒遅らせる）
     let order: [String]
     let fresh: Set<String>
+    /// 制覇の判を押す動きを付ける（いまその県をすべて押した）
+    var sealLanding = false
     let flip: (Int) -> Void
     let open: (MichiStation) -> Void
+    /// まだの駅の札を開く（2026-12-13。それまで空の枠は押しても何も起きなかった）
+    let peek: (MichiStation) -> Void
     let landed: (String) -> Void
 
     private let columns = Array(repeating: GridItem(.flexible(), spacing: JPSpace.xs), count: 5)
@@ -569,6 +624,7 @@ struct MichiPrefecturePage: View {
     var body: some View {
         let list = stations.stations(in: prefecture)
         let landingOrder = list.filter { order.contains($0.id) }.map(\.id)
+        let have = ledger.count(in: prefecture, stations: stations)
         StampPaper(bottom: JPSpace.xs) {
             VStack(spacing: JPSpace.xs) {
                 HStack {
@@ -578,9 +634,13 @@ struct MichiPrefecturePage: View {
                         Text(prefecture)
                             .font(JPFont.cardTitle)
                             .accessibilityAddTraits(.isHeader)
-                        Text(MichiStampText.countWithUnit(ledger.count(in: prefecture, stations: stations), list.count))
+                        Text(MichiStampText.countWithUnit(have, list.count))
                             .font(JPFont.mono(JPTypeScale.footnote, relativeTo: .footnote))
                             .foregroundStyle(StampInk.swiftUIColor(StampInk.sumiSoft))
+                        if !list.isEmpty, have == list.count {
+                            MichiCompleteSeal(prefecture: prefecture, landing: sealLanding,
+                                              delay: Double(landingOrder.count) * 0.2 + 0.6)
+                        }
                     }
                     .lineLimit(1)
                     .accessibilityElement(children: .combine)
@@ -602,7 +662,10 @@ struct MichiPrefecturePage: View {
                             .buttonStyle(.plain)
                             .accessibilityIdentifier("michi.stamp.\(station.id)")
                         } else {
-                            MichiFrameCell(station: station, record: nil)
+                            Button { peek(station) } label: { MichiFrameCell(station: station, record: nil) }
+                                .buttonStyle(.plain)
+                                .accessibilityHint(L("場所と経路を見ます", "Shows where it is and how to get there"))
+                                .accessibilityIdentifier("michi.empty.\(station.id)")
                         }
                     }
                 }
@@ -629,167 +692,45 @@ struct MichiPrefecturePage: View {
     }
 }
 
-/// 全国の頁: 日本の形に寄せた県のタイル（沖縄は左上に離す）。行った県は真鍮の縁と埋まり具合の棒
-struct MichiNationalPage: View {
-    let ledger: MichiStampLedger
-    let stations: MichiStations
-    let open: (String) -> Void
+/// 県の駅をすべて押した印（紙の上の朱の判。その県の朱肉の色の二重の縁と明朝の「制覇」）。
+/// いま押してその県をすべて押したときは、スタンプが枠に入ったあとに上から押す動き（動きを減らす設定では止める）
+struct MichiCompleteSeal: View {
+    let prefecture: String
+    var landing = false
+    var delay = 0.6
 
-    /// 県 → [列, 行]（8列 × 12行・案の頁の並び）
-    static let tiles: [String: (Int, Int)] = [
-        "沖縄県": (0, 0), "北海道": (7, 0), "青森県": (7, 1), "秋田県": (6, 2), "岩手県": (7, 2), "石川県": (4, 3),
-        "新潟県": (5, 3), "山形県": (6, 3), "宮城県": (7, 3), "福井県": (3, 4), "富山県": (4, 4), "長野県": (5, 4),
-        "群馬県": (6, 4), "福島県": (7, 4), "島根県": (0, 5), "鳥取県": (1, 5), "兵庫県": (2, 5), "京都府": (3, 5),
-        "岐阜県": (4, 5), "山梨県": (5, 5), "埼玉県": (6, 5), "栃木県": (7, 5), "山口県": (0, 6), "広島県": (1, 6),
-        "岡山県": (2, 6), "大阪府": (3, 6), "滋賀県": (4, 6), "静岡県": (5, 6), "東京都": (6, 6), "茨城県": (7, 6),
-        "愛媛県": (0, 7), "香川県": (1, 7), "徳島県": (2, 7), "奈良県": (3, 7), "愛知県": (4, 7), "神奈川県": (6, 7),
-        "千葉県": (7, 7), "福岡県": (0, 8), "高知県": (1, 8), "和歌山県": (2, 8), "三重県": (3, 8), "佐賀県": (0, 9),
-        "大分県": (1, 9), "長崎県": (0, 10), "熊本県": (1, 10), "宮崎県": (2, 10), "鹿児島県": (1, 11),
-    ]
-    /// タイルの高さと間。縦は中心どうしが 50pt（48 + 2）。横は 8 列なので幅いっぱいでも 50pt に届かない——
-    /// 押し損ねても入れるよう、下に県の一覧（行）を置く（2026-12-06 確かめ役の指摘）
-    static let tileHeight: CGFloat = 48
-    static let gap: CGFloat = 2
-    static let columnGap: CGFloat = 1
-    /// 全国の頁の左右の余白（タイルを幅 375 の画面でも 44pt 以上にする）。字の段は内側に `textInset` を足す
-    static let pagePadding: CGFloat = 4
-    static let textInset: CGFloat = 12
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var shown: Bool
 
-    /// 1つのタイルの幅（頁の幅から）
-    static func tileWidth(pageWidth: CGFloat) -> CGFloat {
-        (pageWidth - pagePadding * 2 - columnGap * 7) / 8
-    }
-
-    /// 地方ごとの地の色（案の頁: 隣の地方と交互に少しだけ変えて、まとまりを見せる）
-    static func regionFill(_ prefecture: String) -> Color {
-        let index = PrefectureAreas.area(of: prefecture).flatMap { PrefectureAreas.all.firstIndex(of: $0) } ?? 0
-        return StampInk.swiftUIColor(index % 2 == 0 ? 0x1B1B1F : 0x141417)
-    }
-
-    /// タイルの短い名前（「県」「府」「都」を外す。北海道はそのまま）
-    static func shortName(_ prefecture: String) -> String {
-        // 「道」で終わる北海道はそのまま（「県」「府」「都」だけを外す）
-        guard let last = prefecture.last, "県府都".contains(last) else { return prefecture }
-        return String(prefecture.dropLast())
+    init(prefecture: String, landing: Bool = false, delay: Double = 0.6) {
+        self.prefecture = prefecture
+        self.landing = landing
+        self.delay = delay
+        _shown = State(initialValue: !landing)
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: JPSpace.s) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(MichiStampText.national)
-                    .font(JPFont.cardTitle)
-                    .foregroundStyle(WebTheme.foreground)
-                    .accessibilityAddTraits(.isHeader)
-                Spacer()
-                Text(MichiStampText.countWithUnit(ledger.known(stations).count, stations.all.count))
-                    .font(JPFont.mono(JPTypeScale.footnote, relativeTo: .footnote))
-                    .foregroundStyle(WebTheme.text2)
-            }
-            .padding(.horizontal, Self.textInset)
-            if ledger.isEmpty {
-                Text(MichiStampText.emptyHint)
-                    .font(JPFont.body)
-                    .foregroundStyle(WebTheme.text2)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, Self.textInset)
-                    .accessibilityIdentifier("michi.empty")
-            }
-            HStack(spacing: JPSpace.m) {
-                legend(MichiStampText.visited, fill: Self.onFill, border: WebTheme.accent.opacity(0.6))
-                legend(MichiStampText.notYet, fill: StampInk.swiftUIColor(0x1C1C1F), border: .clear)
-            }
-            .padding(.horizontal, Self.textInset)
-            GeometryReader { geo in
-                let width = (geo.size.width - Self.columnGap * 7) / 8
-                ZStack(alignment: .topLeading) {
-                    ForEach(RegionList.prefectures, id: \.self) { prefecture in
-                        if let position = Self.tiles[prefecture] {
-                            tile(prefecture)
-                                .frame(width: width, height: Self.tileHeight)
-                                .offset(x: CGFloat(position.0) * (width + Self.columnGap),
-                                        y: CGFloat(position.1) * (Self.tileHeight + Self.gap))
-                        }
-                    }
+        let ink = StampInk.swiftUIColor(StampInk.color(prefecture: prefecture))
+        Text(MichiStampText.completeSeal)
+            .font(JPFont.display(13, relativeTo: .caption))
+            .foregroundStyle(ink)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(ink, lineWidth: 1.5))
+            .padding(2)
+            .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(ink.opacity(0.6), lineWidth: 0.75))
+            .rotationEffect(.degrees(-8))
+            .scaleEffect(shown ? 1 : 1.8)
+            .opacity(shown ? 0.9 : 0)
+            .accessibilityLabel(MichiStampText.completeAccessibility(prefecture))
+            .accessibilityIdentifier("michi.complete.\(prefecture)")
+            .onAppear {
+                guard !shown else { return }
+                guard !reduceMotion else {
+                    shown = true
+                    return
                 }
+                withAnimation(.spring(response: 0.32, dampingFraction: 0.55).delay(delay)) { shown = true }
             }
-            .frame(height: Self.tileHeight * 12 + Self.gap * 11)
-            // タイルの字は 12pt で固定の幅に収める（大きな文字の設定では下の行の一覧で読む）
-            .dynamicTypeSize(...DynamicTypeSize.large)
-            // 押し損ねても入れる、県の一覧（行の形）
-            VStack(alignment: .leading, spacing: JPSpace.xs) {
-                Text(MichiStampText.prefectureList)
-                    .font(JPFont.footnote.weight(.semibold))
-                    .foregroundStyle(WebTheme.text2)
-                    .accessibilityAddTraits(.isHeader)
-                JPCard {
-                    ForEach(Array(RegionList.prefectures.enumerated()), id: \.element) { index, prefecture in
-                        if index > 0 { JPCardDivider() }
-                        Button { open(prefecture) } label: {
-                            JPRowLabel(title: prefecture,
-                                       value: MichiStampText.countWithUnit(ledger.count(in: prefecture, stations: stations),
-                                                                           stations.total(in: prefecture)))
-                        }
-                        .buttonStyle(JPRowButtonStyle())
-                        .accessibilityIdentifier("michi.row.\(prefecture)")
-                    }
-                }
-            }
-            .padding(.top, JPSpace.s)
-            Text(MichiStampText.credit(listAsOf: stations.listAsOf))
-                .font(JPFont.caption)
-                .foregroundStyle(WebTheme.text3)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, Self.textInset)
-                .accessibilityIdentifier("michi.credit")
-        }
-        .accessibilityIdentifier("michi.national.page")
-    }
-
-    private static let onFill = StampInk.swiftUIColor(0x2A241A)
-
-    private func legend(_ text: String, fill: Color, border: Color) -> some View {
-        HStack(spacing: 6) {
-            RoundedRectangle(cornerRadius: 4).fill(fill)
-                .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(border, lineWidth: 1))
-                .frame(width: 16, height: 16)
-            Text(text).font(JPFont.caption).foregroundStyle(WebTheme.text2)
-        }
-        .accessibilityElement(children: .combine)
-    }
-
-    private func tile(_ prefecture: String) -> some View {
-        let have = ledger.count(in: prefecture, stations: stations)
-        let total = stations.total(in: prefecture)
-        let on = have > 0
-        return Button { open(prefecture) } label: {
-            VStack(spacing: 0) {
-                Text(Self.shortName(prefecture))
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(on ? WebTheme.foreground : WebTheme.text3)
-                // 区切りは県の頁の見出しと同じ（細い空白の「12 / 128」）。北海道でも幅 44 に収まる
-                Text(on ? MichiStampText.count(have, total) : "\(total)")
-                    .font(JPFont.mono(12, relativeTo: .caption))
-                    .foregroundStyle(on ? WebTheme.accent : WebTheme.text3)
-                    .fixedSize()
-            }
-            .lineLimit(1)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(on ? Self.onFill : Self.regionFill(prefecture), in: RoundedRectangle(cornerRadius: 6))
-            .overlay(alignment: .bottomLeading) {
-                if on, total > 0 {
-                    GeometryReader { geo in
-                        Rectangle().fill(WebTheme.accent)
-                            .frame(width: max(geo.size.width * 0.08, geo.size.width * CGFloat(have) / CGFloat(total)), height: 4)
-                            .frame(maxHeight: .infinity, alignment: .bottom)
-                    }
-                }
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 6))
-            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(on ? WebTheme.accent.opacity(0.6) : .clear, lineWidth: 1))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(MichiStampText.tileAccessibility(prefecture, have: have, total: total))
-        .accessibilityIdentifier("michi.tile.\(prefecture)")
     }
 }
