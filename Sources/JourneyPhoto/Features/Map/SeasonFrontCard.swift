@@ -268,7 +268,7 @@ struct SeasonFrontCard: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(L("\(head.name ?? "この場所")の写真を見る", "See photos at \(head.name ?? "this place")"))
+                .accessibilityLabel(head.name.map { L("\($0)の写真を見る", "See photos at \($0)") } ?? L("写真を見る", "See photos"))
                 .accessibilityIdentifier("map.seasonFront.open")
             }
         } else {
