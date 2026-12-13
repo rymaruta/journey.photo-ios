@@ -104,6 +104,8 @@ public struct MapContentBuilder {
     public static func buildBlock<C0: MapContent, C1: MapContent, C2: MapContent>(_ c0: C0, _ c1: C1, _ c2: C2) -> TupleMapContent { TupleMapContent() }
     /// 4つ（写真のピンの束 `MapPinClusters` を足した）
     public static func buildBlock<C0: MapContent, C1: MapContent, C2: MapContent, C3: MapContent>(_ c0: C0, _ c1: C1, _ c2: C2, _ c3: C3) -> TupleMapContent { TupleMapContent() }
+    /// 5つ（見頃の前線の印 `SeasonFrontMarker` を足した）
+    public static func buildBlock<C0: MapContent, C1: MapContent, C2: MapContent, C3: MapContent, C4: MapContent>(_ c0: C0, _ c1: C1, _ c2: C2, _ c3: C3, _ c4: C4) -> TupleMapContent { TupleMapContent() }
 }
 
 public struct TupleMapContent: MapContent {}

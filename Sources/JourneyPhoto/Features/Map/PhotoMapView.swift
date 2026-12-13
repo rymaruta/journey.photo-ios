@@ -129,6 +129,11 @@ struct PhotoMapView: View {
     @State private var showList = false
     /// 種類のチップの段を開いているか（右上の丸で開け閉め・選んだら閉じる）
     @State private var showsCategories = false
+    /// 見頃の前線を出しているか（検索欄の右の丸・`SeasonFrontCard`）。出している間は写真と観光スポットのピンを下げる
+    @State private var seasonOn = false
+    /// 前線の種類（nil ならいちばん写真の多い種類）と、見ている週（0 が6週前、6 が今週）
+    @State private var seasonKind: SeasonFront.Kind?
+    @State private var seasonWeek = SeasonFront.thisWeek
 
     var body: some View {
         // UI テストのときだけ: body の評価を数える（`PerfTimeline`・札 #594 の下調べ。無効なら何もしない）
@@ -561,6 +566,7 @@ struct PhotoMapView: View {
         VStack(spacing: JPSpace.xs) {
             HStack(spacing: JPSpace.xs) {
                 searchField
+                SeasonFrontButton(isOn: seasonOn) { toggleSeasonFront() }
                 filterButton
             }
             if showsCategories {
@@ -649,54 +655,27 @@ struct PhotoMapView: View {
         // 左上のピンと重なっていた（実機の絵・run 45）。札が出ているときは
         // その上に乗る
         .overlay(alignment: .bottom) {
-            VStack(alignment: .leading, spacing: 10) {
-                // 2026-11-12 判断（デザインの案 第10章「どこに何を置くか」・マップ＝計画する）: 行きたい場所があれば、
-                // 地図の下に「行きたい場所 N · 旅行プランを作る」。押すと行きたい場所の地図（選んで旅行プランを作る・
-                // `SavedSpotsMapView`）。旅行プランを作るまで 3 → 2回。札（ピン・スポット・地点）が出ている間は出さない
-                if showsWishlistLink {
-                    wishlistLink
-                        .padding(.horizontal, 16)
-                }
-                if showsAreaRow {
-                    HStack(alignment: .bottom) {
-                        areaControl
-                        Spacer(minLength: 8)
-                        // 近くの写真への入口。**現在地が取れた回だけ**出す
-                        if here != nil {
-                            nearbyButton
-                        }
-                    }
+            if seasonOn {
+                // 見頃の前線を出している間は、札をこの1枚にする（行きたい場所、範囲、ピンの札は前線を閉じてから）
+                SeasonFrontCard(snapshot: model.seasonFront,
+                                loaded: model.loaded,
+                                failed: model.loadFailed,
+                                kind: $seasonKind,
+                                week: $seasonWeek,
+                                onOpen: { place, week in openSeasonPlace(place, week: week) },
+                                onRetry: { retryLoad() })
                     .padding(.horizontal, 16)
-                }
-
-                // **消えたピンの札は出さない。** 絞り込みを変えるとピンは
-                // 入れ替わるが、札は値の写しなので残ってしまう。
-                // 撮影スポットの札は、そこから開いた画面を積んでいる間だけ残す（`showsCard`）
-                // **札は model.pins から引き直した最新のピンで描く。** `selected` は
-                // 押した時点の写しで、`MapPin ==` は id（座標）しか比べないので、
-                // 絞り込みで同じ座標の写真が減っても写しは古い枚数・写真のままだった
-                // **選びは絞りの間も持ち続け、見える結果に入れば札を出す**（2026-09-30 判断:
-                // 絞りで下ろすと、日本語入力・×・倍率・範囲との組み合わせで回帰が続いたため）
-                if let current = PhotoMapViewModel.refreshed(selected, in: model.pins) {
-                    pinCard(current)
-                        .padding(.horizontal, 16)
-                } else if let selectedOfficial,
-                          model.showsCard(official: selectedOfficial, onScreen: isOnScreen) {
-                    officialCard(selectedOfficial)
-                        .padding(.horizontal, 16)
-                } else if let chosenPlace {
-                    placeCard(chosenPlace)
-                        .padding(.horizontal, 16)
-                } else {
-                    // 一覧はシートへ（案4）。札が出ている間は札に場所を譲る
-                    listButton
-                        .frame(maxWidth: .infinity)
-                }
+                    .padding(.bottom, 34)
+            } else {
+                bottomControls
             }
-            // **地図の出どころの表示を覆わない。** Apple の地図は左下に
-            // 「法律に基づく情報」を出す決まりで、実機の絵（run 47）では
-            // 「このエリアを検索」がそこへ重なっていた
-            .padding(.bottom, 34)
+        }
+        .onChange(of: seasonKind) { _, _ in
+            if seasonOn { frameSeasonFront() }
+        }
+        // 読み込みの前に前線を開いた回は、写真が届いてから寄せる
+        .onChange(of: model.seasonFront) { old, _ in
+            if seasonOn, old.fronts.isEmpty { frameSeasonFront() }
         }
         // **選んだピンが束に吸われた（または多すぎて枠の外で置かれなくなった）ら選びを外す**
         // ——札が地図に無いピンを指さない（2026-10-02 のレビュー）。絞りで結果から外れたぶんは
@@ -713,6 +692,58 @@ struct PhotoMapView: View {
                 selectedOfficial = nil
             }
         }
+    }
+
+    /// 地図の下の段（行きたい場所 → 範囲と近くの写真 → ピンの札か「リストで見る」）。見頃の前線の間は `SeasonFrontCard` に替わる
+    private var bottomControls: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            // 2026-11-12 判断（デザインの案 第10章「どこに何を置くか」・マップ＝計画する）: 行きたい場所があれば、
+            // 地図の下に「行きたい場所 N · 旅行プランを作る」。押すと行きたい場所の地図（選んで旅行プランを作る・
+            // `SavedSpotsMapView`）。旅行プランを作るまで 3 → 2回。札（ピン・スポット・地点）が出ている間は出さない
+            if showsWishlistLink {
+                wishlistLink
+                    .padding(.horizontal, 16)
+            }
+            if showsAreaRow {
+                HStack(alignment: .bottom) {
+                    areaControl
+                    Spacer(minLength: 8)
+                    // 近くの写真への入口。**現在地が取れた回だけ**出す
+                    if here != nil {
+                        nearbyButton
+                    }
+                }
+                .padding(.horizontal, 16)
+            }
+
+            // **消えたピンの札は出さない。** 絞り込みを変えるとピンは
+            // 入れ替わるが、札は値の写しなので残ってしまう。
+            // 撮影スポットの札は、そこから開いた画面を積んでいる間だけ残す（`showsCard`）
+            // **札は model.pins から引き直した最新のピンで描く。** `selected` は
+            // 押した時点の写しで、`MapPin ==` は id（座標）しか比べないので、
+            // 絞り込みで同じ座標の写真が減っても写しは古い枚数・写真のままだった
+            // **選びは絞りの間も持ち続け、見える結果に入れば札を出す**（2026-09-30 判断:
+            // 絞りで下ろすと、日本語入力・×・倍率・範囲との組み合わせで回帰が続いたため）
+            if let current = PhotoMapViewModel.refreshed(selected, in: model.pins) {
+                pinCard(current)
+                    .padding(.horizontal, 16)
+            } else if let selectedOfficial,
+                      model.showsCard(official: selectedOfficial, onScreen: isOnScreen) {
+                officialCard(selectedOfficial)
+                    .padding(.horizontal, 16)
+            } else if let chosenPlace {
+                placeCard(chosenPlace)
+                    .padding(.horizontal, 16)
+            } else {
+                // 一覧はシートへ（案4）。札が出ている間は札に場所を譲る
+                listButton
+                    .frame(maxWidth: .infinity)
+            }
+        }
+        // **地図の出どころの表示を覆わない。** Apple の地図は左下に
+        // 「法律に基づく情報」を出す決まりで、実機の絵（run 47）では
+        // 「このエリアを検索」がそこへ重なっていた
+        .padding(.bottom, 34)
     }
 
     /// 範囲の札・近くの写真の段を出すか（どちらも無い回に空の段で余白を作らない）。
@@ -813,7 +844,8 @@ struct PhotoMapView: View {
     private var pinMarkers: some MapContent {
         UserAnnotation()
         // **置くのは `pinLayout`**——多すぎるときだけ近いピンを束ねてある（`MapPinClusters`）
-        ForEach(model.pinLayout.pins) { pin in
+        // 見頃の前線を出している間は、写真と観光スポットのピンを下げる（前線の印だけにする）
+        ForEach(seasonOn ? [] : model.pinLayout.pins) { pin in
             Annotation(LocationMatch.display(pin.title), coordinate: pin.coordinate) {
                 Button {
                     selected = pin
@@ -839,7 +871,7 @@ struct PhotoMapView: View {
             }
         }
         // 束。押すとその束が収まる枠まで寄る（札は出さない——ピンを選んだことにしない）
-        ForEach(model.pinLayout.clusters) { cluster in
+        ForEach(seasonOn ? [] : model.pinLayout.clusters) { cluster in
             Annotation("", coordinate: CLLocationCoordinate2D(latitude: cluster.latitude,
                                                               longitude: cluster.longitude)) {
                 Button {
@@ -862,7 +894,7 @@ struct PhotoMapView: View {
                 .accessibilityIdentifier("map.photoCluster")
             }
         }
-        ForEach(model.officialPins) { pin in
+        ForEach(seasonOn ? [] : model.officialPins) { pin in
             Annotation(pin.name, coordinate: CLLocationCoordinate2D(latitude: pin.coords.lat,
                                                                       longitude: pin.coords.lng)) {
                 Button {
@@ -884,6 +916,17 @@ struct PhotoMapView: View {
                 .accessibilityAddTraits(selectedOfficial?.id == pin.id ? .isSelected : [])
                 // 読み上げでも下書きだと分かるように（画面の札と同じ語）
                 .accessibilityLabel(pin.isDraft ? L("\(pin.name)（下書き）", "\(pin.name) (draft)") : pin.name)
+            }
+        }
+        // 見頃の前線の印（光と、その週の写真）。先頭だけ名前を地図に出す
+        ForEach(seasonPlaces) { place in
+            Annotation(place.id == seasonHead?.id ? (place.name ?? "") : "",
+                       coordinate: CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude),
+                       anchor: .center) {
+                SeasonFrontMarker(place: place, kind: seasonFrontNow?.kind ?? .autumnLeaves, week: seasonWeek,
+                                  isHead: place.id == seasonHead?.id) {
+                    openSeasonPlace(place, week: seasonWeek)
+                }
             }
         }
     }
@@ -2018,6 +2061,57 @@ struct PhotoMapView: View {
         if let pin = selected, hidden.visible(pin.photos).count != pin.photos.count {
             selected = nil
         }
+    }
+
+    // MARK: - 見頃の前線
+
+    /// いま出している前線（選んだ種類、無ければいちばん写真の多い種類）
+    private var seasonFrontNow: SeasonFront.Front? {
+        if let seasonKind, let front = model.seasonFront.front(seasonKind) { return front }
+        return model.seasonFront.fronts.first
+    }
+
+    /// 地図に置く所（その週か、その前3週までに写真のあった所）。前線を出していない間は空
+    private var seasonPlaces: [SeasonFront.Place] {
+        guard seasonOn, let front = seasonFrontNow else { return [] }
+        return front.places.filter { SeasonFront.strength($0, at: seasonWeek) > 0 }
+    }
+
+    /// その週の先頭（いちばん写真の多い所）
+    private var seasonHead: SeasonFront.Place? {
+        guard seasonOn else { return nil }
+        return seasonFrontNow?.head(at: seasonWeek)
+    }
+
+    /// 入口の丸。開くときは今週から、札とチップの段は閉じて前線へ寄せる。閉じたら地図はそのまま（見ていた所に残る）
+    private func toggleSeasonFront() {
+        let opening = !seasonOn
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
+            seasonOn = opening
+            if opening {
+                showsCategories = false
+                selected = nil
+                selectedOfficial = nil
+                chosenPlace = nil
+                seasonWeek = SeasonFront.thisWeek
+            }
+        }
+        if opening { frameSeasonFront() }
+    }
+
+    /// 前線の収まる所へ寄せる（写真がまだ無ければ動かさない）
+    private func frameSeasonFront() {
+        guard let front = seasonFrontNow else { return }
+        frame(SeasonFront.frame(front, week: seasonWeek))
+    }
+
+    /// 前線の1か所の、その週の写真を一覧で開く（写真のピンの一覧と同じシート）
+    private func openSeasonPlace(_ place: SeasonFront.Place, week: Int) {
+        guard place.photosByWeek.indices.contains(week), !place.photosByWeek[week].isEmpty else { return }
+        listing = MapPin(id: "season.\(place.id).\(week)",
+                         coordinate: CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude),
+                         title: place.name ?? L("撮影地", "Place"),
+                         photos: place.photosByWeek[week])
     }
 
     /// 地図をその枠へ寄せる。nil なら動かさない（既定に戻して地球儀にしない）
