@@ -241,9 +241,8 @@ struct SeasonFrontCard: View {
                         .foregroundStyle(WebTheme.foreground)
                         .lineLimit(1)
                     Text(SeasonFront.countLine(week: week, count: head.counts[week]))
-                        .font(.footnote)
+                        .font(.footnote.monospacedDigit())
                         .foregroundStyle(WebTheme.muted2)
-                        .monospacedDigit()
                         .lineLimit(1)
                 }
                 Spacer(minLength: JPSpace.xs)
@@ -331,9 +330,8 @@ struct SeasonFrontCard: View {
             .accessibilityIdentifier("map.seasonFront.weeks")
 
             Text(SeasonFront.weekLabel(week))
-                .font(.footnote.weight(.semibold))
+                .font(.footnote.weight(.semibold).monospacedDigit())
                 .foregroundStyle(WebTheme.text)
-                .monospacedDigit()
                 .frame(minWidth: 44, alignment: .trailing)
                 .lineLimit(1)
                 .accessibilityHidden(true)
