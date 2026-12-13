@@ -105,6 +105,70 @@ final class LightweightPassTests: XCTestCase {
         XCTAssertTrue(row.contains("PostLimits.limited(old: old, new: value, limit: PostLimits.comment)"), "上限で止める直しが抜けた")
     }
 
+    /// メッセージとグループの会話も、打ちかけの文は欄の部品（`DMComposer`）だけが見る。
+    /// 前は画面の `@State` の文で、1字ごとに吹き出しの一覧ごと描き直していた
+    func testMessageDraftIsObservedOnlyByTheComposer() throws {
+        for path in ["Sources/JourneyPhoto/Features/Messages/DMConversationView.swift",
+                     "Sources/JourneyPhoto/Features/Messages/GroupConversationView.swift"] {
+            let view = try AppSources.code(path)
+            XCTAssertTrue(view.contains("@State private var draft = TextDraft()"), path)
+            XCTAssertFalse(view.contains("@State private var draft = \"\""), "\(path): 画面全体が打ちかけの文を見ている")
+            XCTAssertFalse(view.contains(".onChange(of: draft)"), "\(path): 画面が文の変化を見張っている")
+            XCTAssertTrue(view.contains("onEdit: edited(old:new:)"), "\(path): 上限と打ちかけの始末が欄につながっていない")
+        }
+        let composer = try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMParts.swift")
+        XCTAssertTrue(composer.contains("@ObservedObject var draft: TextDraft"))
+        XCTAssertTrue(composer.contains(".onChange(of: draft.text) { old, new in onEdit(old, new) }"))
+    }
+
+    // MARK: - トランクを2本指で回す
+
+    /// 回している間の角度は `TrunkLiveTurn` に持ち、トランクと選んでいる枠だけが見る。指を離したら保存へ書く
+    func testTrunkRotationRedrawsOnlyTheTrunk() throws {
+        let stick = try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkStickView.swift")
+        XCTAssertTrue(stick.contains("@State private var liveTurn = TrunkLiveTurn()"), "画面全体が回す角度を見ている")
+        XCTAssertTrue(stick.contains("liveTurn.set(id, from: base, to: TrunkPlacement.rotated(base, by: value.rotation.degrees))"))
+        XCTAssertFalse(stick.contains("places.note(id, from: base, to: TrunkPlacement.rotated(base, by: value.rotation.degrees))"),
+                       "1コマごとに保存の予定へ書いて、画面全体を描き直している")
+        XCTAssertTrue(stick.contains("TrunkLiveTurnReader(live: liveTurn, base: overrides) { overrides in"))
+        // 指を離した・取り消された・閉じた・完了、のどれでも回した置き場を保存へ渡す
+        XCTAssertEqual(stick.components(separatedBy: "if let turn = liveTurn.take() { places.note(turn.id, from: turn.from, to: turn.to) }").count - 1, 3)
+        // 重なる順は前のまま: トランク → 選んでいる枠 → 離す所の影
+        let area = stick.components(separatedBy: "private func trunkArea(").last ?? ""
+        let box = try XCTUnwrap(area.range(of: "TrunkBoxView(")?.lowerBound)
+        let frame = try XCTUnwrap(area.range(of: "selection(layout, overrides: overrides)")?.lowerBound)
+        let ghost = try XCTUnwrap(area.range(of: "ghost(layout)")?.lowerBound)
+        XCTAssertLessThan(box, frame)
+        XCTAssertLessThan(frame, ghost)
+    }
+
+    @MainActor
+    func testLiveTurnMergesAndHandsOverOnce() {
+        let live = TrunkLiveTurn()
+        let a = TrunkPos(x: 0.5, y: 0.5, rot: 0)
+        let b = TrunkPos(x: 0.2, y: 0.2, rot: 0)
+        XCTAssertEqual(live.merged(["b": b]), ["b": b])
+        live.set("a", from: a, to: TrunkPos(x: 0.5, y: 0.5, rot: 8))
+        live.set("a", from: a, to: TrunkPos(x: 0.5, y: 0.5, rot: 12))
+        XCTAssertEqual(live.merged(["b": b])["a"]?.rot, 12)
+        XCTAssertEqual(live.merged(["b": b])["b"], b)
+        let taken = live.take()
+        XCTAssertEqual(taken?.from, a, "回し始めた置き場を失った（ひとつ戻すで戻せない）")
+        XCTAssertEqual(taken?.to.rot, 12)
+        XCTAssertNil(live.take(), "同じ1枚を2回送る")
+        XCTAssertNil(live.turn)
+    }
+
+    // MARK: - メダルを開く
+
+    /// メダルを開いたときの貼り絵2枚は、縮める仕事と同じ専用の列で描く（画面の処理を止めない）
+    func testMedalViewerDrawsTexturesOffTheMainThread() throws {
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Profile/MedalViewerView.swift")
+        XCTAssertTrue(view.contains("let made = await NameBadgeRaster.onRenderQueue {\n                MedalTextures.make(badge: badge, ownerName: ownerName)"))
+        XCTAssertFalse(view.contains("textures = MedalTextures.make("), "開く瞬間に画面の処理で描いている")
+        XCTAssertFalse(view.contains("Task.detached(priority: .userInitiated) {\n                MedalTextures.make("), "決まった列の外で描いている")
+    }
+
     // MARK: - 描き直しのたびに計算しない
 
     /// マイページの行きたい場所（観光スポットの行と行けた場所）は、入力が変わったときだけ計算する
@@ -158,5 +222,50 @@ final class LightweightPassTests: XCTestCase {
         where !WhatsNew.needsReleases(seen: seen, current: "1.4.21", usedBefore: used) {
             XCTAssertTrue(WhatsNew.pending(releases: list, seen: seen, current: "1.4.21", usedBefore: used).isEmpty)
         }
+    }
+
+    // MARK: - 探すの入力、下の札の合図、起動の掃除
+
+    /// 探すは1字打つたびに、欄の字・送った字・人の検索を同じ回で替える（画面の組み直しを1回にする）
+    func testSearchTypingChangesEverythingInOneTurn() throws {
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Search/SearchView.swift")
+        XCTAssertTrue(view.contains("JPTextField(fieldPrompt, text: queryField)"), "欄が字だけを替えている")
+        XCTAssertFalse(view.contains("Task { await model.search(newValue"), "人の検索を次の回へ送っている")
+        XCTAssertTrue(view.contains("guard model.lastSearchedQuery != text else { return }"), "同じ語で2回探し始める")
+    }
+
+    /// 人の検索は呼んだその場で始まる（待たずに一覧と「探しています」を替える）
+    @MainActor
+    func testPeopleSearchStartsWithoutWaiting() {
+        let model = SearchViewModel()
+        model.startSearch("hakone", debounce: .seconds(30)) { _ in [] }
+        XCTAssertTrue(model.isSearching)
+        XCTAssertEqual(model.lastSearchedQuery, "hakone")
+        // 30 秒待つ探し物を残さない（空の語で前の探し物を止める）
+        model.startSearch("") { _ in [] }
+        XCTAssertFalse(model.isSearching)
+    }
+
+    /// 合図を受けるだけの4画面は `TabRouter` を丸ごと見張らない（見えない部品が受ける）
+    func testScreensDoNotObserveTheWholeTabRouter() throws {
+        for path in ["Sources/JourneyPhoto/Features/Search/SearchView.swift",
+                     "Sources/JourneyPhoto/Features/Map/PhotoMapView.swift",
+                     "Sources/JourneyPhoto/Features/Profile/MyPageView.swift",
+                     "Sources/JourneyPhoto/Features/Drafts/DraftsView.swift"] {
+            let view = try AppSources.code(path)
+            XCTAssertFalse(view.contains("@ObservedObject private var tabRouter"), "\(path) が合図のたびに画面ごと組み直す")
+            XCTAssertTrue(view.contains(".tabRouterHooks { tabRouter in"), "\(path) が合図を受けていない")
+        }
+    }
+
+    /// 起動の下書きの掃除は、ログインの確認が終わった最初の回だけ
+    func testLaunchDraftSweepRunsOnceAfterSignInIsKnown() throws {
+        XCTAssertFalse(LaunchDraftSweep.sweeps(resolving: true, alreadySwept: false), "確認中に掃除している")
+        XCTAssertTrue(LaunchDraftSweep.sweeps(resolving: false, alreadySwept: false))
+        XCTAssertFalse(LaunchDraftSweep.sweeps(resolving: false, alreadySwept: true), "2回掃除している")
+        let app = try AppSources.code("Sources/JourneyPhoto/App/JourneyPhotoApp.swift")
+        XCTAssertTrue(app.contains("storyDrafts.use(userId: auth.userId, sweeping: sweeps)"))
+        let composer = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
+        XCTAssertTrue(composer.contains("autoDrafts.use(userId: auth.userId, sweeping: false)"), "作る画面で同じ掃除を2回している")
     }
 }

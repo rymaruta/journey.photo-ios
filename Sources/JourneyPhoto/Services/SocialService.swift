@@ -199,15 +199,21 @@ struct SocialService {
 
     /// - Parameter replyTo: 返信するコメントの id（札 #541 の ②）。無ければふつうのコメント。
     ///   相手への知らせはサーバーが決める（自分自身・ブロックのある相手・退会した人には送らない・`comments.ts`）
-    func postComment(photoId: String, text: String, replyTo: String? = nil) async throws -> PhotoComment {
+    /// - Parameter mentions: 呼んだ人の id（札 #901・最大5人）。呼べない人はサーバーが黙って落とす
+    func postComment(photoId: String, text: String, replyTo: String? = nil, mentions: [String] = []) async throws -> PhotoComment {
         struct Body: Encodable {
             let text: String
             /// 返信のときだけ送る（無い＝ふつうのコメント・古いサーバーは読まない）
             let replyTo: String?
+            /// 呼んだ人がいるときだけ送る（空なら欄ごと送らない）
+            let mentions: [String]?
         }
+        let ids = Array(mentions.filter(PathID.isSafe).prefix(CommentMentions.max))
         let posted = try await api.authorized(
             .post, "/photos/\(encoded(photoId))/comments",
-            body: Body(text: text, replyTo: replyTo.flatMap { PathID.isSafe($0) ? $0 : nil }), as: PostedComment.self
+            body: Body(text: text, replyTo: replyTo.flatMap { PathID.isSafe($0) ? $0 : nil },
+                       mentions: ids.isEmpty ? nil : ids),
+            as: PostedComment.self
         ).comment
         // 返事が来る理由ができた: 通知の説明の合図（初めての1回だけ出る・`PushPrimerStore`・2026-11-15 札 #618）
         PushPrimerStore.reachedOut()
@@ -310,6 +316,15 @@ struct PhotoComment: Decodable, Identifiable, Equatable {
     var likeCount = 0
     var likedByMe = false
     var likedByOwner = false
+    /// **コメントで呼んだ人**（2026-12-14・札 #901）。`name` は呼んだ時点の名前の写しで、退会した人は
+    /// サーバーが伏せて `deleted` を立てる。古いサーバーは送らない（空）。壊れた1人は落とす
+    var mentions: [Mention] = []
+
+    struct Mention: Decodable, Equatable {
+        let uid: String
+        let name: String
+        let deleted: Bool?
+    }
 
     struct ReplyTo: Decodable, Equatable {
         let id: String
@@ -320,9 +335,11 @@ struct PhotoComment: Decodable, Identifiable, Equatable {
 
     var isFromDeletedUser: Bool { deleted == true }
 
-    private enum CodingKeys: String, CodingKey { case id, uid, name, text, t, deleted, replyTo, likeCount, likedByMe, likedByOwner }
+    private enum CodingKeys: String, CodingKey { case id, uid, name, text, t, deleted, replyTo, likeCount, likedByMe, likedByOwner, mentions }
 
-    init(id: String, uid: String, name: String, text: String, t: String?, deleted: Bool?, replyTo: ReplyTo? = nil) {
+    init(id: String, uid: String, name: String, text: String, t: String?, deleted: Bool?, replyTo: ReplyTo? = nil,
+         mentions: [Mention] = []) {
+        self.mentions = mentions
         self.id = id
         self.uid = uid
         self.name = name
@@ -346,6 +363,9 @@ struct PhotoComment: Decodable, Identifiable, Equatable {
         likeCount = max(0, ((try? c.decodeIfPresent(Int.self, forKey: .likeCount)) ?? nil) ?? 0)
         likedByMe = ((try? c.decodeIfPresent(Bool.self, forKey: .likedByMe)) ?? nil) ?? false
         likedByOwner = ((try? c.decodeIfPresent(Bool.self, forKey: .likedByOwner)) ?? nil) ?? false
+        // 呼んだ人も飾り。1人ずつ読み、壊れた人だけ落とす
+        mentions = ((try? c.decodeIfPresent([Lenient<Mention>].self, forKey: .mentions)) ?? nil)?
+            .compactMap(\.value) ?? []
     }
 }
 

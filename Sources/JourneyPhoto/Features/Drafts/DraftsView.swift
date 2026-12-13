@@ -41,7 +41,7 @@ struct DraftsView: View {
 
     @EnvironmentObject private var auth: AuthStore
     @ObservedObject private var library = DraftLibrary.shared
-    @ObservedObject private var tabRouter = TabRouter.shared
+    private var tabRouter: TabRouter { TabRouter.shared }
     @Environment(\.dismiss) private var dismiss
 
     private enum Phase: Equatable { case loading, loaded, failed }
@@ -93,7 +93,9 @@ struct DraftsView: View {
             }
             .task(id: library.revision) { await reload() }
             // 作る画面を閉じたら読み直す（保存し直した・投稿して外れた）
-            .onChange(of: tabRouter.postSheetsClosed) { _, _ in Task { await reload() } }
+            .tabRouterHooks { tabRouter in
+                Color.clear.onChange(of: tabRouter.postSheetsClosed) { _, _ in Task { await reload() } }
+            }
             // 一覧を閉じたら、元に戻すを待っていた削除を済ませる（画像を消す）
             .onDisappear { deleter.finish() }
             // 消す前の確かめと、読めない写真の問い（マイページの枠と同じもの・#408）

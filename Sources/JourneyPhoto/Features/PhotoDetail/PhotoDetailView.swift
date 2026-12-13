@@ -97,6 +97,8 @@ struct PhotoDetailView: View {
     @State private var showViewer = false
     /// つまんで地図へ（離した所が `PinchToMap.openScale` 以下）。行き先は「地図で見る ›」と同じ地図
     @State private var pinchOpensMap = false
+    /// コメントの本文で押した「@名前」の人（札 #901・`commentText` のリンクを `openURL` で受ける）
+    @State private var mentionProfileId: String?
     @State private var actionError: String?
     /// 編集して保存したあとの姿。**`photo` は `let` で書き換えられない**
     /// ——編集シートを閉じても題も説明も古いままだった（保存はできていた
@@ -622,6 +624,10 @@ struct PhotoDetailView: View {
         // つまむと地図（2026-11-12 札 #543）。行き先は「地図で見る ›」と同じ（この写真と近くの写真の地図）
         .navigationDestination(isPresented: $pinchOpensMap) {
             NearbyMapScreen(opened: shown, nearby: nearby, openedFromPublicFeed: fromPublicFeed)
+        }
+        .navigationDestination(isPresented: Binding(get: { mentionProfileId != nil },
+                                                    set: { if !$0 { mentionProfileId = nil } })) {
+            if let uid = mentionProfileId { UserProfileView(userId: uid) }
         }
         .fullScreenCover(isPresented: $showViewer) {
             // **ブロック・通報した写真を落とした並びで開く**（`PhotoDetailRules.viewerLineup`）。
@@ -2292,7 +2298,11 @@ struct PhotoDetailView: View {
                 draft: model.comment,
                 focus: $commentFieldFocused,
                 isBusy: model.isPosting || model.isReloadingComments,
-                onSend: { Task { clearNotices(); await model.postComment() } }
+                onSend: { Task { clearNotices(); await model.postComment() } },
+                // `@` で人を呼ぶ（札 #901）
+                mentionCandidates: { model.mentionCandidates(query: $0) },
+                onPickMention: { model.pickMention($0) },
+                onMentionStart: { Task { await model.loadMentionFollowing() } }
             )
           }
             .padding(.horizontal, 16)
@@ -2482,6 +2492,14 @@ struct PhotoDetailView: View {
                         .foregroundStyle(WebTheme.text2)
                         .lineSpacing(Self.commentLineSpacing)
                         .frame(maxWidth: .infinity, alignment: .leading)
+                        // リンクの色は tint で決まることがあるので、真鍮をここでも指す（`DMBubble` と同じ）
+                        .tint(WebTheme.accent)
+                        // 本文で呼んだ人の名前を押した（札 #901）。受けるのは本文の中のリンクだけ
+                        .environment(\.openURL, OpenURLAction { url in
+                            guard let uid = CommentMentions.uid(from: url) else { return .discarded }
+                            mentionProfileId = uid
+                            return .handled
+                        })
                     // 「返信」（12・灰・当たり 44・案の模型）。行の高さは字のまま、当たりだけはみ出させる。
                     // 写真を投稿した人がいいねしたら、その横に小さく「投稿した人がいいね」（札 #895・案の模型）
                     let canReply = CommentThreads.canReply(to: comment, viewerId: auth.userId, acceptsComments: acceptsReactions)
@@ -2580,11 +2598,26 @@ struct PhotoDetailView: View {
     /// コメントの本文。**返信は頭に相手の名前（「@けんじ」）を真鍮で**（札 #541 の ②・黒地の上の合図・案の模型 2-B）。
     /// 退会した相手は灰（伏せた名前）
     /// 名前の色は内側で決める（外の `.foregroundStyle(text2)` より内側の指定が勝つ）
+    ///
+    /// **本文の中で呼んだ人（「@そら」）も真鍮で、押すとその人のプロフィール**（札 #901）。
+    /// 1つの文の中で一部だけ押せるようにするため、リンクの文字にして `openURL` で受ける（`mentionProfileId`）
     private func commentText(_ comment: PhotoComment) -> Text {
-        guard let mention = CommentThreads.mention(comment) else { return Text(comment.text) }
+        var body = AttributedString()
+        for segment in CommentMentions.segments(comment.text, mentions: comment.mentions) {
+            var part = AttributedString(segment.text)
+            if let uid = segment.uid, let url = CommentMentions.link(uid) {
+                part.link = url
+                #if os(iOS)
+                // 真鍮（黒地の上の合図）。鍵をはっきり書く（`DMBubble.linked` と同じ・Linux の AttributedString には SwiftUI の欄が無い）
+                part[AttributeScopes.SwiftUIAttributes.ForegroundColorAttribute.self] = WebTheme.accent
+                #endif
+            }
+            body += part
+        }
+        guard let mention = CommentThreads.mention(comment) else { return Text(body) }
         return Text(mention + " ")
             .foregroundStyle(comment.replyTo?.deleted == true ? WebTheme.text3 : WebTheme.accent)
-            + Text(comment.text)
+            + Text(body)
     }
 
     /// コメントした人の顔（v2 の板: 32pt の丸）。退会した人は人の形の印だけ（プロフィールを引かない）

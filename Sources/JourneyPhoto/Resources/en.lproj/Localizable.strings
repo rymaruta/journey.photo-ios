@@ -22,6 +22,7 @@
 "NOTIF_STORY_MENTION" = "%@ mentioned you in a story";
 "NOTIF_STORY_SHARE" = "%@ shared your photo in a story";
 "NOTIF_COMMENT_REPLY" = "%@ replied to your comment";
+"NOTIF_COMMENT_MENTION" = "%@ mentioned you in a comment";
 
 /* Overnight likes and follows, sent as one push at 7 a.m. (2026-12-13, `NIGHT_LOC_KEYS` in `notify.ts`, level 3).
    Arguments are names and "how many more" (1 or more). */

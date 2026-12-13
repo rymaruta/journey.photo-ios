@@ -50,7 +50,7 @@ final class SettingsOutlineTests: XCTestCase {
              "Features/Settings/AIServerConsentSettingRow.swift",
              "Features/Pro/ProSettingsSection.swift", "Features/Pro/LightAlertSettingsRows.swift",
              "Features/Trips/OfflineSavedView.swift",
-             "Features/Settings/SearchHiddenSettingRow.swift"].map { try AppSources.code("Sources/JourneyPhoto/" + $0) }.joined(separator: "\n")
+             "Features/Settings/SearchHiddenSettingRow.swift", "Features/Settings/AppIconSettings.swift"].map { try AppSources.code("Sources/JourneyPhoto/" + $0) }.joined(separator: "\n")
     }
 
     /// 設定と、設定から移した道具の置き場（≡ メニュー・2026-11-12）
@@ -74,7 +74,8 @@ final class SettingsOutlineTests: XCTestCase {
         XCTAssertEqual(SettingsOutline.Part.privacy.items,
                        ["settings.pass", "settings.searchHidden", "settings.aiConsent", "settings.trunkPrivacy"])
         XCTAssertEqual(SettingsOutline.Part.trips.items,
-                       ["settings.lightForecast", "settings.compositionCatalog", "settings.storage", "settings.offlineTrips"])
+                       ["settings.lightForecast", "settings.compositionCatalog", "settings.appIcon", "settings.storage",
+                        "settings.offlineTrips"])
         XCTAssertEqual(SettingsOutline.Part.help.items,
                        ["settings.help", "settings.whatsNew", "settings.feedback", "settings.contact", "settings.legal"])
         // 道具の行は設定に無い（≡ にある）
@@ -287,8 +288,8 @@ final class SettingsOutlineTests: XCTestCase {
         // 構図一覧・データとストレージは、ログインの出し分けの外（光と天気の行の `if` を閉じた後、圏外の旅の `if` の前）
         let always = slice(trips, from: "LightForecastSettingsRow(profile: myProfile)\n                JPCardDivider()\n            }",
                            to: "OfflineSavedSettingsRow(")
-        assertInOrder(["CompositionCatalogView()", id("settings.compositionCatalog"), "SettingsStoragePage()",
-                       id("settings.storage"), "if auth.userId != nil {"], in: always, "旅と写真")
+        assertInOrder(["CompositionCatalogView()", id("settings.compositionCatalog"), "AppIconSettingsRow()",
+                       "SettingsStoragePage()", id("settings.storage"), "if auth.userId != nil {"], in: always, "旅と写真")
         XCTAssertEqual(always.components(separatedBy: "if auth.userId != nil {").count, 2,
                        "構図一覧・データとストレージを未ログインで隠している")
         let menu = try AppSources.code("Sources/JourneyPhoto/Features/Common/SiteMenuView.swift")
@@ -358,7 +359,8 @@ final class SettingsOutlineTests: XCTestCase {
                       in: privacy, "プライバシーの順")
         let trips = slice(view, from: "private var tripsSection: some View {", to: "private var helpSection")
         assertInOrder(["SettingsOutline.Part.trips.title", "LightForecastSettingsRow(profile: myProfile)",
-                       id("settings.compositionCatalog"), id("settings.storage"), "OfflineSavedSettingsRow("],
+                       id("settings.compositionCatalog"), "AppIconSettingsRow()", id("settings.storage"),
+                       "OfflineSavedSettingsRow("],
                       in: trips, "旅と写真の順")
         let help = slice(view, from: "private var helpSection: some View {", to: "private var logoutSection")
         assertInOrder(["SettingsOutline.Part.help.title", id("settings.help"), id("settings.whatsNew"),

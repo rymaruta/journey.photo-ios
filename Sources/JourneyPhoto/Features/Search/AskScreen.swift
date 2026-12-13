@@ -47,9 +47,9 @@ struct AskScreen: View {
     }
     /// 下の欄の字。**打っている間にこの画面の `body` を描き直さない**（2026-12-04 判断・owner「入力枠で文字を打つ時や変換するとき重い」）。
     /// 前は `@State var draft: String` で、1字打つたび（変換の途中の字も）に画面全体（会話、地図、写真、例の札、前の会話の一覧）を
-    /// 描き直していた。字は箱（`AskDraft`）に入れ、見張るのは下の欄（`AskComposerField` の `@ObservedObject`）だけにする。
+    /// 描き直していた。字は箱（`TextDraft`）に入れ、見張るのは下の欄（`AskComposerField` の `@ObservedObject`）だけにする。
     /// この画面は箱を `@State` で持つだけで見張らない（`@StateObject` にしない）。字を読むのは押したとき（送る、閉じる）だけ
-    @State private var draft = AskDraft()
+    @State private var draft = TextDraft()
     @FocusState private var focused: Bool
     @State private var task: Task<Void, Never>?
     /// 旅行プランを作る頼みのとき、旅行プランの AI のシートに渡す頼み（`AskPlanFlow`）
@@ -839,17 +839,10 @@ struct AskPlanFlow: ViewModifier {
     }
 }
 
-/// 「AI に頼む」の下の欄の字の箱（2026-12-04 判断・`AskScreen.draft` の注記）。
-/// 字が変わって描き直されるのは、箱を `@ObservedObject` で見張る部品（`AskComposerField`）だけ
-@MainActor
-final class AskDraft: ObservableObject {
-    @Published var text = ""
-}
-
 /// 「AI に頼む」の下の欄と送信のボタン、「続けて書いてください」の1行（2026-12-04 判断・`AskScreen.draft` の注記）。
 /// 1字打つたびに描き直されるのは、この部品だけ
 struct AskComposerField: View {
-    @ObservedObject var draft: AskDraft
+    @ObservedObject var draft: TextDraft
     var focused: FocusState<Bool>.Binding
     /// 答えを待っている間は打てない（送れない）
     let pending: Bool

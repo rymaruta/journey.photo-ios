@@ -53,7 +53,9 @@ struct NotificationService {
 struct AppNotification: Decodable, Identifiable, Equatable {
 
     enum Kind: String, Decodable {
-        case like, comment, follow, storyreply, badge, inspired, storymention, storyshare, commentreply
+        case like, comment, follow, storyreply, badge, inspired, storymention, storyshare, commentreply, commentmention
+        // `commentmention`＝コメントで呼ばれた（@名前・2026-12-14・#901・`comments.ts`）。`photoId` はコメントの付いた写真、
+        // `commentId` は呼んだコメント（押すとそのコメントへ）。写真の持ち主と返信の相手には届かない（今までの知らせ1つだけ）。
         // `storyshare`＝自分の写真をストーリーで紹介された（2026-11-11・札 #541 の ①・`stories.ts`）。`photoId`・`photoSrc` は
         // **紹介された自分の写真**（押すとそこへ）、`byId` / `byName` は紹介した人。
         // `commentreply`＝自分のコメントに返信が付いた（同 ②・`comments.ts`）。`photoId` はコメントの付いた写真（押すとそこへ）。

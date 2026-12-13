@@ -338,7 +338,7 @@ final class TrunkWiringTests: XCTestCase {
         XCTAssertTrue(stick.contains("Button(L(\"保存せずに閉じる\", \"Close without saving\"))"))
         XCTAssertTrue(stick.contains("places.discardAll()\n                dismiss()"), "保存せずに閉じても送る")
         XCTAssertTrue(stick.contains("Text(L(\"保存しています\", \"Saving\"))"), "送っている間に何も出さない")
-        XCTAssertTrue(stick.contains(".onDisappear {\n            places.sendLeftovers()"), "閉じたときに残りを捨てる")
+        XCTAssertTrue(stick.contains(".onDisappear {\n            if let turn = liveTurn.take() { places.note(turn.id, from: turn.from, to: turn.to) }\n            places.sendLeftovers()"), "閉じたときに残りを捨てる")
         XCTAssertFalse(stick.contains("捨て"))
         // 2本指: 取り消されても下がる印・回し始めたラベルを送ってから印を下げる
         XCTAssertTrue(stick.contains("@GestureState private var rotating = false"))

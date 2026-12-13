@@ -229,10 +229,10 @@ final class AskFormTests: XCTestCase {
     }
 
     /// 2026-12-04（owner「AIに頼むの入力枠で文字を打つ時や変換するとき重い」）: 1字ごとに画面全体（会話、地図、写真、例の札）を
-    /// 描き直していた。欄の字は箱（`AskDraft`）に入れ、見張るのは下の欄の部品だけ。画面は箱を見張らずに持つ
+    /// 描き直していた。欄の字は箱（`TextDraft`）に入れ、見張るのは下の欄の部品だけ。画面は箱を見張らずに持つ
     func testTypingRedrawsOnlyTheComposer() throws {
         let screen = try AppSources.text("Sources/JourneyPhoto/Features/Search/AskScreen.swift")
-        XCTAssertTrue(screen.contains("@State private var draft = AskDraft()"), "画面が欄の字を持っている（1字ごとに画面全体を描き直す）")
+        XCTAssertTrue(screen.contains("@State private var draft = TextDraft()"), "画面が欄の字を持っている（1字ごとに画面全体を描き直す）")
         XCTAssertFalse(screen.contains("@StateObject private var draft"), "画面が欄の字の箱を見張っている（1字ごとに画面全体を描き直す）")
         XCTAssertFalse(screen.contains("@State private var draft = \"\""), "画面が欄の字を持っている（1字ごとに画面全体を描き直す）")
         let field = try XCTUnwrap(screen.range(of: "struct AskComposerField: View {"), "下の欄の部品が無い")

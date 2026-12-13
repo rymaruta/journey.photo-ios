@@ -268,7 +268,7 @@ final class DMUnsendTests: XCTestCase {
         let action = slice(view, from: "private func unsend(_ message: DMMessage) async {", to: "private func accept() async")
         guard let remove = action.range(of: "log.unsend(message.id)"),
               let call = action.range(of: "environment.dm.unsend(conversationId, messageId: removed.id)"),
-              let toField = action.range(of: "draft = returned") else {
+              let toField = action.range(of: "draft.text = returned") else {
             return XCTFail("取り消しの手順が見つからない")
         }
         XCTAssertLessThan(remove.lowerBound, call.lowerBound, "サーバーの答えを待ってから消している（押したらすぐ消えない）")
@@ -278,7 +278,7 @@ final class DMUnsendTests: XCTestCase {
         XCTAssertTrue(action.contains("DMUnsend.returnedText(removed, canSend: canSend)"), "送れない欄にも文を戻す")
         // 分からない（時間切れ）の回は、戻した文を欄から消さない（サーバーで消えていたら文を失う）
         let unknown = slice(action, from: "case .unknown:", to: "\n        }\n")
-        XCTAssertFalse(unknown.contains("draft ="), "時間切れの回に、戻した文を欄から外している")
+        XCTAssertFalse(unknown.contains("draft.text ="), "時間切れの回に、戻した文を欄から外している")
         XCTAssertTrue(action.contains("actionError = L("), "失敗したときに一言を出さない")
         XCTAssertTrue(action.contains("store.refresh(service: environment.dm"), "受信箱の最後の一言を読み直さない")
     }

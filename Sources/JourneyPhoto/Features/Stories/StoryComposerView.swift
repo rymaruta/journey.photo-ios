@@ -567,7 +567,8 @@ struct StoryComposerView: View {
             // 前の版の「1件だけ」の下書きを新しい形に移し、期限の過ぎた下書きを消してから読む（#400）
             if let userId = auth.userId { draftLibrary.prepare(for: userId) }
             drafts.use(userId: auth.userId)
-            autoDrafts.use(userId: auth.userId)
+            // 掃除は上の1回で足りる（自動の枠も同じ置き場を同じ決まりで掃除する）
+            autoDrafts.use(userId: auth.userId, sweeping: false)
             refreshDraftCount()
             loadAttachesLocation(for: auth.userId)
             // 下書きを戻すより先に読む（下書きを開いた回は、このあと下書きの値で上書きする）

@@ -275,7 +275,7 @@ final class DirectMessageRedesignTests: XCTestCase {
             XCTAssertFalse(text.contains("Color.white.opacity(0.2), lineWidth"), "\(name): 入力欄の縁が白 20%")
         }
         // 入力欄は 1対1とグループで同じ部品（`DMComposer`・2026-11-20 札 #582 で切り出した）
-        XCTAssertTrue(view.contains("DMComposer(draft: $draft"))
+        XCTAssertTrue(view.contains("DMComposer(draft: draft"))
         XCTAssertTrue(view.contains("hasError: fieldError != nil"))
         XCTAssertTrue(parts.contains("sendEnabled ? WebTheme.accentFill : Color.white.opacity(0.16)"), "送るボタンが真鍮でない")
         XCTAssertTrue(parts.contains("hasError ? WebTheme.danger : WebTheme.outline"), "入力欄の縁が outline でない")

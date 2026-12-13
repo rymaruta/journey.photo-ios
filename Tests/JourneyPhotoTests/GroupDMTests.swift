@@ -187,7 +187,7 @@ final class GroupDMTests: XCTestCase {
         // 押したときは欄に入れて焦点を当てるだけ（送らない・AI を呼ばない）
         let view = try AppSources.text("Sources/JourneyPhoto/Features/Messages/GroupConversationView.swift")
         let chip = slice(view, from: "PillChip(title: phrase, selected: false) {", to: ".accessibilityIdentifier(\"group.starter\")")
-        XCTAssertTrue(chip.contains("draft = GroupRules.starterDraft(current: draft, adding: phrase)"))
+        XCTAssertTrue(chip.contains("draft.text = GroupRules.starterDraft(current: draft.text, adding: phrase)"))
         XCTAssertFalse(chip.contains("send("), "候補を押しただけで送っている")
         XCTAssertFalse(chip.contains("deliver("))
         XCTAssertFalse(view.contains("tripAI") || view.contains("environment.ask"), "空の言葉に AI を使っている")

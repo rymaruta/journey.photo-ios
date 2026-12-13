@@ -111,11 +111,18 @@ enum TravelDistance {
 
     /// 画面に出す文字（3桁区切り）。
     static func formatted(_ kilometers: Double) -> String {
+        decimal.string(from: NSNumber(value: kilometers)) ?? "0"
+    }
+
+    /// 3桁区切りの整え方は1つだけ作って使い回す（描くたびに作らない・2026-12-13 軽量化・札 #899）。
+    /// 地域の設定は前と同じく今の設定に従う（`autoupdatingCurrent`）
+    private static let decimal: NumberFormatter = {
         let formatter = NumberFormatter()
+        formatter.locale = .autoupdatingCurrent
         formatter.numberStyle = .decimal
         formatter.maximumFractionDigits = 0
-        return formatter.string(from: NSNumber(value: kilometers)) ?? "0"
-    }
+        return formatter
+    }()
 
     private static func radians(_ degrees: Double) -> Double { degrees * .pi / 180 }
 }
