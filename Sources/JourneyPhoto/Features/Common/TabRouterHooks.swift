@@ -7,7 +7,12 @@ import SwiftUI
 /// 合図を受けるだけの画面は、見えない部品にこの見張りを付け、そこで `onChange` を受ける
 struct TabRouterReader<Content: View>: View {
     @ObservedObject private var tabRouter = TabRouter.shared
-    @ViewBuilder let content: (TabRouter) -> Content
+    private let content: (TabRouter) -> Content
+
+    /// 見張る相手は1つだけなので、渡すのは中身だけ（`tabRouter` が private なので、作り方は自分で書く）
+    init(@ViewBuilder content: @escaping (TabRouter) -> Content) {
+        self.content = content
+    }
 
     var body: some View { content(tabRouter) }
 }
