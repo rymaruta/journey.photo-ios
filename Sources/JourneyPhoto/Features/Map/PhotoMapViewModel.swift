@@ -26,6 +26,11 @@ final class PhotoMapViewModel: ObservableObject {
 
     @Published private(set) var photos: [Photo] = []
     @Published private(set) var loaded = false
+    /// 見頃の前線（紅葉、雪、桜の写真が、この7週間にどこで撮られたか・`SeasonFront`）。
+    /// **写真が替わったときだけ作り直す**（描くたびに全件を読まない）
+    @Published private(set) var seasonFront = SeasonFront.Snapshot.empty
+    /// 前線を作るときの「今」。**試験のためだけに差し替える**
+    var now: () -> Date = { Date() }
     /// 写真の一覧を取れなかった（圏外で控えも無い）。**0枚とは分ける**
     @Published private(set) var loadFailed = false
     /// 撮影スポットの行・画面で写真の数を言ってよいか（読み込み前・初回の失敗で手元が空なら「0枚」と言わない）。
@@ -360,6 +365,8 @@ final class PhotoMapViewModel: ObservableObject {
     private func recountCategories() {
         let next = CategoryChoices.present(in: photos.filter { $0.coords != nil })
         if next != categories { categories = next }
+        let front = SeasonFront.snapshot(photos, now: now())
+        if front != seasonFront { seasonFront = front }
     }
 
     /// 何かで絞っているか（空のときの言葉を「無い」と「見つからない」で分ける）
