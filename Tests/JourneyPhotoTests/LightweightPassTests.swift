@@ -121,18 +121,6 @@ final class LightweightPassTests: XCTestCase {
         XCTAssertTrue(composer.contains(".onChange(of: draft.text) { old, new in onEdit(old, new) }"))
     }
 
-    /// 文の箱は、文が本当に変わったときだけ知らせる（同じ文を入れ直しても呼ばない）
-    @MainActor
-    func testTextDraftReportsOnlyRealEdits() {
-        let draft = TextDraft()
-        var seen: [String] = []
-        draft.onEdit = { seen.append($0) }
-        draft.text = "あ"
-        draft.text = "あ"
-        draft.text = "あい"
-        XCTAssertEqual(seen, ["あ", "あい"])
-    }
-
     // MARK: - トランクを2本指で回す
 
     /// 回している間の角度は `TrunkLiveTurn` に持ち、トランクと選んでいる枠だけが見る。指を離したら保存へ書く
@@ -171,15 +159,14 @@ final class LightweightPassTests: XCTestCase {
         XCTAssertNil(live.turn)
     }
 
-    // MARK: - メダルの絵
+    // MARK: - メダルを開く
 
-    /// メダルの棚とトランクの中の小さいメダルは、780px の絵を表示の画素に縮めて描く（できるまでは前と同じ絵）
-    func testSmallMedalsUseTheDownsampledArt() throws {
-        let shelf = try AppSources.code("Sources/JourneyPhoto/Features/Profile/BadgeShelfView.swift")
-        XCTAssertTrue(shelf.contains("RasterBadgeArt(image: BadgeCatalog.largeImage(item.key, tier: item.tier),\n                           side: BadgeShelfRules.medalSide, fullUntilReady: true)"))
-        XCTAssertFalse(shelf.contains("Image(BadgeCatalog.largeImage(item.key"), "棚の格子で大きい絵をそのまま描いている")
-        let inside = try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkInsideView.swift")
-        XCTAssertTrue(inside.contains("RasterBadgeArt(image: BadgeCatalog.largeImage(badge.key, tier: badge.tier), side: 64, fullUntilReady: true)"))
+    /// メダルを開いたときの貼り絵2枚は、縮める仕事と同じ専用の列で描く（画面の処理を止めない）
+    func testMedalViewerDrawsTexturesOffTheMainThread() throws {
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Profile/MedalViewerView.swift")
+        XCTAssertTrue(view.contains("let made = await NameBadgeRaster.onRenderQueue {\n                MedalTextures.make(badge: badge, ownerName: ownerName)"))
+        XCTAssertFalse(view.contains("textures = MedalTextures.make("), "開く瞬間に画面の処理で描いている")
+        XCTAssertFalse(view.contains("Task.detached"))
     }
 
     // MARK: - 描き直しのたびに計算しない
@@ -254,6 +241,9 @@ final class LightweightPassTests: XCTestCase {
         model.startSearch("hakone", debounce: .seconds(30)) { _ in [] }
         XCTAssertTrue(model.isSearching)
         XCTAssertEqual(model.lastSearchedQuery, "hakone")
+        // 30 秒待つ探し物を残さない（空の語で前の探し物を止める）
+        model.startSearch("") { _ in [] }
+        XCTAssertFalse(model.isSearching)
     }
 
     /// 合図を受けるだけの4画面は `TabRouter` を丸ごと見張らない（見えない部品が受ける）

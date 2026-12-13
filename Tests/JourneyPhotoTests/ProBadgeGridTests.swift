@@ -79,12 +79,10 @@ final class ProBadgeGridTests: XCTestCase {
         XCTAssertTrue(view.contains("if let rendered, Self.matches(renderedKey: rendered.key, key: key)"),
                       "前の鍵で作った絵を出さない")
         XCTAssertFalse(view.contains("if let rendered {"))
-        // できるまでは大きい絵を描かない（透明の枠だけ）。前から絵がすぐ出ていた所（`fullUntilReady`）だけ、
-        // できるまで大きい絵を出す（一瞬空く見え方を足さない・2026-12-13 軽量化）
-        XCTAssertTrue(view.contains("var fullUntilReady = false"), "既定で大きい絵を開く")
-        XCTAssertEqual(view.components(separatedBy: "Image(name)").count - 1, 1)
-        XCTAssertTrue(view.contains("return fullUntilReady ? Image(name) : nil"))
+        // できるまでは大きい絵を描かない（透明の枠だけ）
+        XCTAssertFalse(view.contains("Image(name)"), "大きい絵を画面の処理で開かない")
         XCTAssertTrue(view.contains("Color.clear\n            .frame(width: side, height: side)"))
+        XCTAssertTrue(view.contains("return nil"))
         XCTAssertTrue(view.contains("await NameBadgeRaster.shared(named: name, pixels: pixels)"))
     }
 

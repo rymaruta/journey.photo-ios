@@ -175,7 +175,7 @@ final class DirectMessageWiringTests: XCTestCase {
     /// 断られて欄に本文を戻したとき、戻した変化で断りの文を消さない（run 937: 送った 1・断られた 1・消えた 1）
     func testRestoredDraftKeepsTheRefusal() async throws {
         let view = try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMConversationView.swift")
-        let change = slice(view, from: "private func edited(old: String, new: String) {", to: "/// 送信欄")
+        let change = slice(view, from: "private func edited(old: String, new: String) {", to: "private var composer: some View {")
         XCTAssertFalse(change.isEmpty, "欄の文が変わったときの始末が見つからない")
         if let skip = index(of: "if new == restoredDraft { return }", in: change),
            let clear = index(of: "fieldError = nil", in: change) {

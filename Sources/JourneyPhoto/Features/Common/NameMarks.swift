@@ -162,16 +162,11 @@ struct NameBadgeImage: View {
 ///
 /// **作り直しの合図は絵の名前と画素の数**（`taskID`）。倍率・文字の大きさ・絵が替われば作り直し、
 /// 前の鍵で作った絵は使わない（`matches`）
-///
-/// `fullUntilReady` を立てた所は、縮めた絵ができるまで大きい絵をそのまま出す（前から絵がすぐ出ていた棚など。
-/// 一瞬空く見え方を足さずに、2回目からは縮めた絵で描く・2026-12-13・軽量化・札 #899）
 struct RasterBadgeArt: View {
     /// 絵の入れ物の名前（大きい絵。`BadgeCatalog.largeImage` など）
     let image: String
     /// 一辺（pt）
     let side: Double
-    /// 縮めた絵ができるまで、大きい絵をそのまま出す（既定は透明の枠だけ）
-    var fullUntilReady = false
 
     @Environment(\.displayScale) private var displayScale
     /// 縮めて作った絵（鍵が合うときだけ使う）
@@ -218,7 +213,7 @@ struct RasterBadgeArt: View {
     private func art(name: String, pixels: Int?, key: String) -> Image? {
         if let rendered, Self.matches(renderedKey: rendered.key, key: key) { return Image(uiImage: rendered.image) }
         if let pixels, let hit = NameBadgeRaster.cached(image: name, pixels: pixels) { return Image(uiImage: hit) }
-        return fullUntilReady ? Image(name) : nil
+        return nil
     }
 }
 
