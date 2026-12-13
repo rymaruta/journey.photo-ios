@@ -236,4 +236,46 @@ final class LightweightPassTests: XCTestCase {
             XCTAssertTrue(WhatsNew.pending(releases: list, seen: seen, current: "1.4.21", usedBefore: used).isEmpty)
         }
     }
+
+    // MARK: - 探すの入力、下の札の合図、起動の掃除
+
+    /// 探すは1字打つたびに、欄の字・送った字・人の検索を同じ回で替える（画面の組み直しを1回にする）
+    func testSearchTypingChangesEverythingInOneTurn() throws {
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Search/SearchView.swift")
+        XCTAssertTrue(view.contains("JPTextField(fieldPrompt, text: queryField)"), "欄が字だけを替えている")
+        XCTAssertFalse(view.contains("Task { await model.search(newValue"), "人の検索を次の回へ送っている")
+        XCTAssertTrue(view.contains("guard model.lastSearchedQuery != text else { return }"), "同じ語で2回探し始める")
+    }
+
+    /// 人の検索は呼んだその場で始まる（待たずに一覧と「探しています」を替える）
+    @MainActor
+    func testPeopleSearchStartsWithoutWaiting() {
+        let model = SearchViewModel()
+        model.startSearch("hakone", debounce: .seconds(30)) { _ in [] }
+        XCTAssertTrue(model.isSearching)
+        XCTAssertEqual(model.lastSearchedQuery, "hakone")
+    }
+
+    /// 合図を受けるだけの4画面は `TabRouter` を丸ごと見張らない（見えない部品が受ける）
+    func testScreensDoNotObserveTheWholeTabRouter() throws {
+        for path in ["Sources/JourneyPhoto/Features/Search/SearchView.swift",
+                     "Sources/JourneyPhoto/Features/Map/PhotoMapView.swift",
+                     "Sources/JourneyPhoto/Features/Profile/MyPageView.swift",
+                     "Sources/JourneyPhoto/Features/Drafts/DraftsView.swift"] {
+            let view = try AppSources.code(path)
+            XCTAssertFalse(view.contains("@ObservedObject private var tabRouter"), "\(path) が合図のたびに画面ごと組み直す")
+            XCTAssertTrue(view.contains(".tabRouterHooks { tabRouter in"), "\(path) が合図を受けていない")
+        }
+    }
+
+    /// 起動の下書きの掃除は、ログインの確認が終わった最初の回だけ
+    func testLaunchDraftSweepRunsOnceAfterSignInIsKnown() throws {
+        XCTAssertFalse(LaunchDraftSweep.sweeps(resolving: true, alreadySwept: false), "確認中に掃除している")
+        XCTAssertTrue(LaunchDraftSweep.sweeps(resolving: false, alreadySwept: false))
+        XCTAssertFalse(LaunchDraftSweep.sweeps(resolving: false, alreadySwept: true), "2回掃除している")
+        let app = try AppSources.code("Sources/JourneyPhoto/App/JourneyPhotoApp.swift")
+        XCTAssertTrue(app.contains("storyDrafts.use(userId: auth.userId, sweeping: sweeps)"))
+        let composer = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
+        XCTAssertTrue(composer.contains("autoDrafts.use(userId: auth.userId, sweeping: false)"), "作る画面で同じ掃除を2回している")
+    }
 }

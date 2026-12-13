@@ -246,10 +246,12 @@ final class StoryDraftStore: ObservableObject {
         "journey-photo-story-draft-lifetime-start:\(userId):\(id)"
     }
 
-    func use(userId: String?) {
+    /// - Parameter sweeping: 指されていない画像の掃除もする（既定）。同じ置き場をすぐ前に掃除した回は false
+    ///   （作る画面の自動の枠・起動で2回目の回。どの枠でも掃除する範囲は同じ・2026-12-13 軽量化・札 #899）
+    func use(userId: String?, sweeping: Bool = true) {
         self.userId = userId
         draft = load()
-        sweepOrphans()
+        if sweeping { sweepOrphans() }
     }
 
     /// 人を決めて読むだけ（掃除しない）。一覧（`DraftLibrary`）が下書きを1件ずつ読むときに使う——

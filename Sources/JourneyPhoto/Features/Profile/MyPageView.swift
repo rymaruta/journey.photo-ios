@@ -77,7 +77,7 @@ struct MyPageView: View {
     /// 帯（カバーか額縁）の下端にアイコンを重ねる並びにするか
     private var bandShown: Bool { hasCover || showsCoverFrame }
     /// 下の「投稿」の画面を閉じた合図（`TabRouter.postSheetsClosed`）
-    @ObservedObject private var tabRouter = TabRouter.shared
+    private var tabRouter: TabRouter { TabRouter.shared }
     /// 端末の下書きの件数（写真の格子の先頭の「下書き」の札・2026-10-29・#400）。0 なら札ごと出さない
     @State private var draftCount = 0
     /// 枠の長押しに出す下書き（一覧と同じ並びの先頭5件・`DraftLibrary.shown`・下書きが変わったときだけ読む）
@@ -231,16 +231,20 @@ struct MyPageView: View {
         // 読み直しで元の行（`Trip.id` は写真の id をつないだもの）が変わるか、
         // 失敗の帯がタブごと差し替えて、開いている画面が閉じる。出ていない回は
         // 戻ってきたとき（`onAppear`）の読み直しが拾う
-        .onChange(of: tabRouter.postSheetsClosed) { _, _ in
-            // 下書きの件数は画面に出ていなくても読み直す（端末の記録だけ・一覧を積んだ画面は閉じない）
-            refreshDraftCount()
-            guard auth.userId != nil, isOnScreen else { return }
-            // 上げた写真は読み直しを待たずに先に並べる（索引が遅れて返らないことがある・`PostedPhotos`）
-            model.showPosted(tabRouter.lastPosted, for: auth.userId)
-            Task { await model.load(for: auth.userId) }
+        .tabRouterHooks { tabRouter in
+            Color.clear.onChange(of: tabRouter.postSheetsClosed) { _, _ in
+                // 下書きの件数は画面に出ていなくても読み直す（端末の記録だけ・一覧を積んだ画面は閉じない）
+                refreshDraftCount()
+                guard auth.userId != nil, isOnScreen else { return }
+                // 上げた写真は読み直しを待たずに先に並べる（索引が遅れて返らないことがある・`PostedPhotos`）
+                model.showPosted(tabRouter.lastPosted, for: auth.userId)
+                Task { await model.load(for: auth.userId) }
+            }
         }
         // 外から札を指して開かれた（見頃のお知らせ →「行きたい場所」・2026-11-15 札 #618）
-        .onChange(of: tabRouter.myPageRequests) { _, _ in takeRequestedTab() }
+        .tabRouterHooks { tabRouter in
+            Color.clear.onChange(of: tabRouter.myPageRequests) { _, _ in takeRequestedTab() }
+        }
         .onAppear {
             takeRequestedTab()
             refreshDraftCount()
