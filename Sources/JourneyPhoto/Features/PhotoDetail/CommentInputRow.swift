@@ -124,7 +124,7 @@ private struct MentionCandidatePanel: View {
         .background(WebTheme.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(WebTheme.hairline, lineWidth: JPStroke.hairline))
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(L("呼べる人", "People to mention"))
+        .accessibilityLabel(L("メンションできる人", "People to mention"))
         .accessibilityIdentifier("photo.mentionCandidates")
     }
 }

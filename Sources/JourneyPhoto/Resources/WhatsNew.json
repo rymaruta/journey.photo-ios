@@ -7,8 +7,8 @@
       "items": [
         {
           "symbol": "at",
-          "title": { "ja": "コメントで人を呼べる", "en": "Mention people in comments" },
-          "detail": { "ja": "コメントの欄で @ を打つと、呼べる人が出ます。選んだ人に知らせが届きます。", "en": "Type @ in a comment to pick someone. They get a notification." }
+          "title": { "ja": "コメントでメンションできる", "en": "Mention people in comments" },
+          "detail": { "ja": "コメントの欄で @ を打つと、メンションできる人が出ます。選んだ人に知らせが届きます。", "en": "Type @ in a comment to pick someone. They get a notification." }
         },
         {
           "symbol": "app.badge",

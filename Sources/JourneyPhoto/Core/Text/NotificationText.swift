@@ -157,7 +157,7 @@ enum NotificationText {
         case .storyshare: rest = L(" があなたの写真をストーリーで紹介しました", " shared your photo in a story")
         case .commentreply: rest = L(" があなたのコメントに返信しました", " replied to your comment")
         // 文言はプッシュの `NOTIF_COMMENT_MENTION` と同じ（#901）
-        case .commentmention: rest = L(" がコメントであなたを呼びました", " mentioned you in a comment")
+        case .commentmention: rest = L(" がコメントであなたをメンションしました", " mentioned you in a comment")
         // 光と天気の知らせは一覧の行にならない（プッシュだけ）
         case .badge, .light, .none: return nil
         }

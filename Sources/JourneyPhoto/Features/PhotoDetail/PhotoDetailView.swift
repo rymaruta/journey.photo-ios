@@ -2492,6 +2492,8 @@ struct PhotoDetailView: View {
                         .foregroundStyle(WebTheme.text2)
                         .lineSpacing(Self.commentLineSpacing)
                         .frame(maxWidth: .infinity, alignment: .leading)
+                        // リンクの色は tint で決まることがあるので、真鍮をここでも指す（`DMBubble` と同じ）
+                        .tint(WebTheme.accent)
                         // 本文で呼んだ人の名前を押した（札 #901）。受けるのは本文の中のリンクだけ
                         .environment(\.openURL, OpenURLAction { url in
                             guard let uid = CommentMentions.uid(from: url) else { return .discarded }
@@ -2605,7 +2607,10 @@ struct PhotoDetailView: View {
             var part = AttributedString(segment.text)
             if let uid = segment.uid, let url = CommentMentions.link(uid) {
                 part.link = url
-                part.foregroundColor = WebTheme.accent
+                #if os(iOS)
+                // 真鍮（黒地の上の合図）。鍵をはっきり書く（`DMBubble.linked` と同じ・Linux の AttributedString には SwiftUI の欄が無い）
+                part[AttributeScopes.SwiftUIAttributes.ForegroundColorAttribute.self] = WebTheme.accent
+                #endif
             }
             body += part
         }

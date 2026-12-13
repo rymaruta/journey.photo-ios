@@ -304,7 +304,7 @@ final class WhatsNewTests: XCTestCase {
         let v = try XCTUnwrap(WhatsNew.decode(data).first)
         XCTAssertEqual(v.version, "1.4.23")
         XCTAssertEqual(v.date, WhatsNew.Day(year: 2026, month: 12, day: 14))
-        XCTAssertEqual(v.items.map(\.title.ja), ["コメントで人を呼べる", "アプリのアイコンを選べる"])
+        XCTAssertEqual(v.items.map(\.title.ja), ["コメントでメンションできる", "アプリのアイコンを選べる"])
         XCTAssertEqual(v.items.map(\.destination), [nil, nil])
         XCTAssertFalse(v.announce)
         XCTAssertTrue(v.items[1].detail.ja.contains("設定の「アプリのアイコン」"), "設定の場所を言っていない")

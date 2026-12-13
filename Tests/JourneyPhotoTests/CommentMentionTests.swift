@@ -107,6 +107,34 @@ final class CommentMentionTests: XCTestCase {
                                                  me: "me", picked: full).isEmpty)
     }
 
+    /// コメントの名前は書いた時点の写し。名前を変えた人は、フォロー中や持ち主の今の名前で出す
+    /// （サーバーは今の名前が本文にある人だけを呼ぶ）
+    func testCandidatesUseCurrentNames() {
+        let comments = [comment("c1", uid: "u1", name: "けん")]
+        let following = [FollowUser(id: "u1", name: "けんじ", deleted: nil)]
+        let all = CommentMentions.candidates(query: "", comments: comments, owner: nil, following: following,
+                                             me: nil, picked: [])
+        XCTAssertEqual(all.map(\.name), ["けんじ"])
+        XCTAssertEqual(all.map(\.reason), [.commenter])
+    }
+
+    /// 送るとき、本文に `@名前 ` が残っている候補の人も呼ぶ（下書きから本文だけが戻ったとき）。
+    /// 名前の途中では当てない（「@そらまめ」で「そら」を呼ばない）
+    func testRestoredPicksFromText() {
+        let comments = [comment("c1", uid: "u1", name: "そら"), comment("c2", uid: "u3", name: "そらまめ")]
+        let following = [FollowUser(id: "u2", name: "あお", deleted: nil)]
+        func restored(_ text: String, _ picks: [CommentMentions.Pick] = []) -> [String] {
+            CommentMentions.restored(picks, in: text, comments: comments, owner: nil, following: following, me: nil).map(\.uid)
+        }
+        XCTAssertEqual(restored("@そら きれい"), ["u1"])
+        XCTAssertEqual(restored("@そらまめ きれい"), ["u3"])
+        XCTAssertEqual(restored("きれい @あお"), ["u2"])
+        XCTAssertEqual(restored("@あおい きれい"), [], "名前の途中で当てている")
+        XCTAssertEqual(restored("きれい"), [])
+        // 選んだ人は先に残す（同じ人を2回入れない）
+        XCTAssertEqual(restored("@そら と @あお", [.init(uid: "u2", name: "あお")]), ["u2", "u1"])
+    }
+
     func testCandidatesAreCapped() {
         let following = (1...9).map { FollowUser(id: "f\($0)", name: "n\($0)", deleted: nil) }
         XCTAssertEqual(CommentMentions.candidates(query: "", comments: [], owner: nil, following: following,
@@ -162,6 +190,20 @@ final class CommentMentionTests: XCTestCase {
         XCTAssertEqual(model.draftComment, "")
     }
 
+    /// 本文が下書きから戻り、選んだ人が空でも、本文の `@名前 ` から呼ぶ人を作り直して送る
+    func testPostRebuildsMentionsFromRestoredText() async throws {
+        prepare()
+        StubProtocol.respond(path: "/photos/p1/comments", status: 200,
+                             body: #"{"comment":{"id":"c9","uid":"tester","name":"me","text":"@あお きれい"}}"#)
+        let model = PhotoDetailViewModel(photoId: "p1", social: SocialService(api: api()))
+        model.setSignedIn(true)
+        model.comment.following = [FollowUser(id: "u2", name: "あお", deleted: nil)]
+        model.draftComment = "@あお きれい"
+        XCTAssertTrue(model.comment.picks.isEmpty)
+        await model.postComment()
+        XCTAssertEqual(try postedBody()["mentions"] as? [String], ["u2"])
+    }
+
     /// 誰も呼ばないときは欄ごと送らない（古いサーバーにも同じ形）
     func testPostWithoutMentionsOmitsTheField() async throws {
         prepare()
@@ -195,7 +237,7 @@ final class CommentMentionTests: XCTestCase {
             #"{"type":"commentmention","photoId":"p2","photoSrc":"https://x/p2.jpg","byId":"u8","byName":"みか","commentId":"c9"}"#.utf8))
         XCTAssertEqual(n.kind, .commentmention, "種類を足し忘れると nil になり、行が出ない")
         XCTAssertEqual(NotificationText.line(for: .init(lead: n, others: 0, unread: false))?.plain,
-                       L("みか がコメントであなたを呼びました", "みか mentioned you in a comment"))
+                       L("みか がコメントであなたをメンションしました", "みか mentioned you in a comment"))
         XCTAssertTrue(NotificationFilter.comment.matches(.commentmention))
         XCTAssertFalse(NotificationFilter.like.matches(.commentmention))
 

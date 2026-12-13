@@ -148,7 +148,8 @@ public enum ScenePhase: Equatable { case active, inactive, background }
 public struct EnvironmentValues {
     public var dismiss: DismissAction { DismissAction() }
     public var scenePhase: ScenePhase { .active }
-    public var openURL: OpenURLAction { OpenURLAction() }
+    /// 本物と同じく書ける（`.environment(\.openURL, OpenURLAction { … })` で、リンクを押したときを受ける）
+    public var openURL: OpenURLAction { get { OpenURLAction() } set {} }
     public var colorScheme: ColorScheme { .light }
     /// 「視差効果を減らす」（本物と同じ）
     public var accessibilityReduceMotion: Bool { false }
@@ -185,6 +186,15 @@ public struct DismissAction {
 }
 
 public struct OpenURLAction {
+    /// 受けた結果（本物と同じ）
+    public struct Result {
+        public static let handled = Result()
+        public static let discarded = Result()
+        public static let systemAction = Result()
+    }
+    public init() {}
+    /// リンクを押したときを自分で受ける形（本物は iOS 14〜）
+    public init(handler: @escaping (URL) -> Result) {}
     public func callAsFunction(_ url: URL) {}
     /// 開けたかを受け取る形（本物と同じ）
     public func callAsFunction(_ url: URL, completion: @escaping (Bool) -> Void) {}

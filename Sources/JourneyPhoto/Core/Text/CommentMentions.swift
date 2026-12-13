@@ -90,10 +90,46 @@ enum CommentMentions {
                            following: [FollowUser],
                            me: String?,
                            picked: [Pick]) -> [Candidate] {
-        let pickedIds = Set(picked.map(\.uid))
         guard picked.count < max else { return [] }
-        var seen: Set<String> = pickedIds
+        let pool = pool(comments: comments, owner: owner, following: following, me: me, excluding: Set(picked.map(\.uid)))
+        let q = query.lowercased()
+        let hits = q.isEmpty ? pool : pool.filter {
+            $0.name.lowercased().contains(q) || ($0.username?.lowercased().contains(q) ?? false)
+        }
+        return Array(hits.prefix(candidateLimit))
+    }
+
+    /// 送るときの呼ぶ人。選んだ人に加えて、**本文に `@名前 ` がそのまま残っている候補の人**も入れる
+    /// （写真を替えて戻ったときや開き直したとき、本文は下書きから戻るが選んだ人は戻らない。
+    /// 名前の後ろが空白か文の終わりの所だけ当てる。「@そらまめ」で「そら」を呼ばない）
+    static func restored(_ picks: [Pick], in text: String,
+                         comments: [PhotoComment], owner: UserProfile?, following: [FollowUser], me: String?) -> [Pick] {
+        guard text.contains("@") else { return [] }
+        let extra = pool(comments: comments, owner: owner, following: following, me: me, excluding: Set(picks.map(\.uid)))
+            .filter { written($0.name, in: text) }
+            .map { Pick(uid: $0.uid, name: $0.name) }
+        return kept(picks + extra, in: text)
+    }
+
+    /// 本文に `@名前` が、後ろに空白か文の終わりを置いて書いてあるか
+    static func written(_ name: String, in text: String) -> Bool {
+        var rest = text[...]
+        while let r = rest.range(of: "@\(name)") {
+            if r.upperBound == rest.endIndex || rest[r.upperBound].isWhitespace { return true }
+            rest = rest[r.upperBound...]
+        }
+        return false
+    }
+
+    /// 候補の元。名前は**今の名前**を先に使う（コメントの名前は書いた時点の写しで、名前を変えた人は
+    /// 古いまま。サーバーは今の名前が本文にある人だけを呼ぶ・`commentMentions.ts`）
+    private static func pool(comments: [PhotoComment], owner: UserProfile?, following: [FollowUser],
+                             me: String?, excluding: Set<String>) -> [Candidate] {
+        var seen = excluding
         if let me { seen.insert(me) }
+        var current: [String: String] = [:]
+        for user in following where user.deleted != true { if let name = user.name { current[user.id] = name } }
+        if let owner, let name = owner.displayName { current[owner.userId] = name }
         var pool: [Candidate] = []
         func add(uid: String, name: String?, username: String?, reason: Candidate.Reason) {
             guard let name = name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty,
@@ -104,7 +140,7 @@ enum CommentMentions {
         }
         // 一覧は新しい順。最近話した人ほど上に
         for comment in comments where !comment.isFromDeletedUser {
-            add(uid: comment.uid, name: comment.name, username: nil, reason: .commenter)
+            add(uid: comment.uid, name: current[comment.uid] ?? comment.name, username: nil, reason: .commenter)
         }
         if let owner {
             add(uid: owner.userId, name: owner.displayName, username: owner.username, reason: .owner)
@@ -112,11 +148,7 @@ enum CommentMentions {
         for user in following where user.deleted != true {
             add(uid: user.id, name: user.name, username: user.username, reason: .following)
         }
-        let q = query.lowercased()
-        let hits = q.isEmpty ? pool : pool.filter {
-            $0.name.lowercased().contains(q) || ($0.username?.lowercased().contains(q) ?? false)
-        }
-        return Array(hits.prefix(candidateLimit))
+        return pool
     }
 
     // MARK: - 本文

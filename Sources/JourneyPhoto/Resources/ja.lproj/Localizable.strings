@@ -24,7 +24,7 @@
 "NOTIF_STORY_MENTION" = "%@ がストーリーであなたをメンションしました";
 "NOTIF_STORY_SHARE" = "%@ があなたの写真をストーリーで紹介しました";
 "NOTIF_COMMENT_REPLY" = "%@ があなたのコメントに返信しました";
-"NOTIF_COMMENT_MENTION" = "%@ がコメントであなたを呼びました";
+"NOTIF_COMMENT_MENTION" = "%@ がコメントであなたをメンションしました";
 
 /* 夜の知らせを朝にまとめる（2026-12-13・`notify.ts` の `NIGHT_LOC_KEYS`・段 3）。
    その人の時間の 23 時から 7 時のいいねとフォローは鳴らさず、7 時に1つにまとめて届く。

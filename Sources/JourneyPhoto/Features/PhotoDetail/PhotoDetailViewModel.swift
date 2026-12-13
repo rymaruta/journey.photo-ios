@@ -429,7 +429,8 @@ final class PhotoDetailViewModel: ObservableObject {
         // **押した時点の相手**を掴む（送っている間に「返信」を押し替えても、送った文の相手は変えない）
         let target = replyingTo
         // 呼んだ人も押した時点で掴む（本文から消した人は呼ばない）
-        let picks = CommentMentions.kept(self.comment.picks, in: text)
+        let picks = CommentMentions.restored(self.comment.picks, in: text, comments: comments, owner: owner,
+                                             following: self.comment.following, me: userId)
         do {
             let comment = try await social.postComment(photoId: id, text: text, replyTo: target?.id,
                                                        mentions: picks.map(\.uid))
