@@ -75,6 +75,39 @@ final class OfficialSpotServiceTests: XCTestCase {
         XCTAssertEqual(StubProtocol.requestCount, 1)
     }
 
+    /// 索引も、並んだ呼び出しは1本にまとめる（2026-12-13・起動直後のホームで3〜4本が同時に約 1.1MB を取っていた）。
+    /// 待っていた1つが取り消されても、ほかの呼び出しの答えは止めない。`force` はまとめずに取り直す
+    func testIndexLoadIsSharedBetweenConcurrentCallers() async throws {
+        StubProtocol.respond(status: 200, body: Self.threeSpots)
+        let gate = Gate()
+        let name = UUID().uuidString
+        snapshotNames.append(name)
+        let spots = OfficialSpotService(url: url, session: session, snapshot: SpotSnapshotStore(fileName: name),
+                                        beforeRequest: { await gate.wait() }, splitFeed: false)
+        // 1本目が要求の手前で止まっている間に、取り消される1つと並んだ2つが来る
+        let first = Task { try await spots.fetchIndex() }
+        await gate.untilWaiting(1)
+        let cancelled = Task { try? await spots.fetchIndex() }
+        cancelled.cancel()
+        _ = await cancelled.value
+        async let a = spots.fetchIndex()
+        async let b = spots.fetchIndex()
+        await Task.yield()
+        await gate.open()
+        let (one, two, three) = try await (first.value, a, b)
+        XCTAssertFalse(one.isEmpty)
+        XCTAssertEqual(one.map(\.slug), two.map(\.slug))
+        XCTAssertEqual(one.map(\.slug), three.map(\.slug))
+        XCTAssertEqual(StubProtocol.requestCount, 1, "並んだ呼び出しが別々に索引を取っている")
+        let arrived = await gate.arrived
+        XCTAssertEqual(arrived, 1, "並んだ呼び出しが別々に取得を始めている")
+        // 控えの間は叩かない。force は取り直す
+        _ = try await spots.fetchIndex()
+        XCTAssertEqual(StubProtocol.requestCount, 1)
+        _ = try await spots.fetchIndex(force: true)
+        XCTAssertEqual(StubProtocol.requestCount, 2)
+    }
+
     /// Web が配る索引の形（`content/spots.json` → `app/data/spots.json`）。
     /// **知らない項目（`extra`）は無視される**ことも、ここで一緒に見る
     static let threeSpots = """
