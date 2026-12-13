@@ -757,8 +757,8 @@ final class WhatsNewTests: XCTestCase {
 
     func testVersion1172SummarizesChangesSince1087() async throws {
         let data = try AppSources.data("Sources/JourneyPhoto/Resources/WhatsNew.json")
-        // 1.1.97・1.1.96・1.1.95・1.1.94・1.1.93・1.1.92・1.1.91・1.1.90・1.1.87・1.1.86・1.1.85・1.1.84・1.1.83 はそれぞれの試験で見る。ここは 1.1.82 から
-        let all = Array(WhatsNew.decode(data).dropFirst(15))
+        // 1.1.97・1.1.96・1.1.95・1.1.94・1.1.93・1.1.92・1.1.91・1.1.90・1.1.87・1.1.86・1.1.85・1.1.84・1.1.83 はそれぞれの試験で見る。ここは 1.1.82 から（上に 1.4.23・1.4.11・1.1.99 も載るので 16 を飛ばす）
+        let all = Array(WhatsNew.decode(data).dropFirst(16))
         // 1.1.82（2026-11-11・札 #541・#524・#526・#521）: DM の新しい見た目・写真をストーリーで紹介・コメントに返信・
         // 探すの撮影スポットの地図（おすすめの新しい投稿・今週のお題 #537 は #540 が分かるまで次の版へ）・録画は押し続けない・トランクが軽く・日をまたぐ移動の目安・検索エンジンに出さない
         let v1182 = try XCTUnwrap(all.first)
