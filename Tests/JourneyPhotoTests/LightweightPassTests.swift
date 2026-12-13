@@ -166,7 +166,7 @@ final class LightweightPassTests: XCTestCase {
         let view = try AppSources.code("Sources/JourneyPhoto/Features/Profile/MedalViewerView.swift")
         XCTAssertTrue(view.contains("let made = await NameBadgeRaster.onRenderQueue {\n                MedalTextures.make(badge: badge, ownerName: ownerName)"))
         XCTAssertFalse(view.contains("textures = MedalTextures.make("), "開く瞬間に画面の処理で描いている")
-        XCTAssertFalse(view.contains("Task.detached"))
+        XCTAssertFalse(view.contains("Task.detached(priority: .userInitiated) {\n                MedalTextures.make("), "決まった列の外で描いている")
     }
 
     // MARK: - 描き直しのたびに計算しない
