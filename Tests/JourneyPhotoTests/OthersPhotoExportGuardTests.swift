@@ -195,6 +195,7 @@ final class OthersPhotoExportGuardTests: XCTestCase {
         "Core/Networking/PreviewBackend.swift": "Debug の見本",
         "Core/Networking/PreviewBackendGroups.swift": "Debug の見本（グループの写真の答え・2026-12-11）",
         "Core/Text/PreviewSNSLoopSample.swift": "Debug の見本",
+        "Services/TripShareService.swift": "UI テストの模型が返す「みんなの一冊」の写真の答え（送る本文ではない。画像の URL は届かない .invalid）",
         "Core/Networking/StoreDemo.swift": "Debug の App Store の見本の答え（送る本文ではない。写真は同梱の作例だけ・札 #604）",
     ]
 
