@@ -24,6 +24,9 @@ struct PostedSummarySheet: View {
 
     @State private var pushAsking = false
     @State private var cover: CoverState = .idle
+    /// 投稿に使った絵の控え（カードごとに1回だけ絵にする）。前は描き直すたびに `UIImage(data:)` で絵を作り直していた
+    /// （2026-12-14 軽量化・札 #899）。初めの1枚目から絵が出るのは前と同じ
+    @State private var cardImage = DerivedMemo<UUID, UIImage?>()
 
     enum CoverState: Equatable { case idle, applying, done, failed }
 
@@ -147,7 +150,7 @@ struct PostedSummarySheet: View {
     /// 投稿に使った絵（位置などを落とした絵・`PostedShareCard.photoData`）
     @ViewBuilder
     private func thumbnail(_ card: PostedShareCard) -> some View {
-        if let image = UIImage(data: card.photoData) {
+        if let image = cardImage.value(for: card.id, { UIImage(data: card.photoData) }) {
             Image(uiImage: image)
                 .resizable()
                 .scaledToFit()

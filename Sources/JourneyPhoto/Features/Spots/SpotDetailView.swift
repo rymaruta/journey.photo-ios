@@ -40,35 +40,62 @@ struct SpotDetailView: View {
     /// この近くの撮影スポット（台帳・2026-10-16）。`spotId` の欄には読んだ座標の鍵を入れる（`nearbySpotKey`）
     @State private var nearbySpotLoaded: PhotoTrip.Loaded?
 
-    private var linked: [Photo] { dropped.visible(spot.photos) }
+    /// 2026-12-14 軽量化・札 #899: 見えている写真、地点、見出しの写真、近くの撮影地は、写真と落とした人が
+    /// 変わったときだけ作り直す。前は描き直すたびに（見出しの写真を払うたびにも）何度も数え直していた。
+    /// 近くの撮影地は全部の撮影地を突き合わせるので重い。初めて描くときにその場で作るので、中身は前と同じ
+    @State private var derivedMemo = DerivedMemo<Derived.Key, Derived>()
 
-    /// 画面に出す地点。**分類・より広い撮影地・座標も、見えている写真から作り直す。**
-    ///
-    /// 🔴 `spot` は開いた時点の一覧から作ったもので、ブロック・通報した人の
-    /// 写真の分類チップ・撮影地・**撮影座標（地図のピンと「マップで開く」）**が
-    /// 残っていた——その人の写真しか無い地点では、写真の節は空なのにピンだけ出た
-    private var place: DerivedSpot.Place {
-        DerivedSpot.Place(
-            label: spot.label,
-            slug: spot.slug,
-            photos: linked,
-            broader: DerivedSpot.broader(of: spot.label, in: dropped.visible(photos)),
-            categories: DerivedSpot.categories(of: linked),
-            coords: linked.compactMap(\.coords).first
-        )
+    private var derived: Derived {
+        let key = Derived.Key(spot: spot, photos: photos, dropped: dropped)
+        return derivedMemo.value(for: key) { Derived.make(key) }
     }
+
+    private var linked: [Photo] { derived.linked }
+
+    /// 画面に出す地点（作り方は `Derived.make`）
+    private var place: DerivedSpot.Place { derived.place }
 
     /// 見出しの写真。いちばん多く押された1枚を先頭に、残りを新しい順
-    private var hero: [Photo] {
-        // 表紙が落ちた回は、残りから同じ基準（いちばん押された1枚）で選び直す
-        let cover = spot.cover.flatMap { c in linked.contains(where: { $0.id == c.id }) ? c : nil }
-            ?? GallerySort.popular.apply(linked).first
-        guard let cover else { return [] }
-        return [cover] + linked.filter { $0.id != cover.id }
-    }
+    private var hero: [Photo] { derived.hero }
 
-    private var nearby: [(place: DerivedSpot.Place, km: Double)] {
-        DerivedSpot.nearby(place, in: dropped.visible(photos))
+    private var nearby: [(place: DerivedSpot.Place, km: Double)] { derived.nearby }
+
+    /// この画面で写真から作るもの。入力（地点、写真、落とした人）が同じなら同じ答えになる
+    struct Derived {
+        let linked: [Photo]
+        let place: DerivedSpot.Place
+        let hero: [Photo]
+        let nearby: [(place: DerivedSpot.Place, km: Double)]
+
+        struct Key: Equatable {
+            let spot: DerivedSpot.Place
+            let photos: [Photo]
+            let dropped: ModerationSnapshot
+        }
+
+        static func make(_ key: Key) -> Derived {
+            let spot = key.spot
+            let linked = key.dropped.visible(spot.photos)
+            let visible = key.dropped.visible(key.photos)
+            // 🔴 **分類、より広い撮影地、座標も、見えている写真から作り直す。**
+            // `spot` は開いた時点の一覧から作ったもので、ブロック、通報した人の
+            // 写真の分類チップ、撮影地、**撮影座標（地図のピンと「マップで開く」）**が
+            // 残っていた。その人の写真しか無い地点では、写真の節は空なのにピンだけ出た
+            let place = DerivedSpot.Place(
+                label: spot.label,
+                slug: spot.slug,
+                photos: linked,
+                broader: DerivedSpot.broader(of: spot.label, in: visible),
+                categories: DerivedSpot.categories(of: linked),
+                coords: linked.compactMap(\.coords).first
+            )
+            // 表紙が落ちた回は、残りから同じ基準（いちばん押された1枚）で選び直す
+            let cover = spot.cover.flatMap { c in linked.contains(where: { $0.id == c.id }) ? c : nil }
+                ?? GallerySort.popular.apply(linked).first
+            let hero: [Photo] = cover.map { cover in [cover] + linked.filter { $0.id != cover.id } } ?? []
+            return Derived(linked: linked, place: place, hero: hero,
+                           nearby: DerivedSpot.nearby(place, in: visible))
+        }
     }
 
     var body: some View {

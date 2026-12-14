@@ -175,7 +175,7 @@ final class ScreenWiringTests: XCTestCase {
         // 横並びを置くのは1か所（定義と、並びの中の1回）
         XCTAssertEqual(count("featuredSections(", in: gallery), 2, "横並びを2か所に置いている")
         let lines = gallery.components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
-        guard let top = lines.firstIndex(of: "HomeTopCardView(themePhotos: dropped.visible(model.allPhotosForTheme),"),
+        guard let top = lines.firstIndex(of: "HomeTopCardView(themePhotos: visibleAll,"),
               let section = lines[top...].firstIndex(of: "feedSection(rows, featured: featured)") else {
             return XCTFail("上の札の下に1本の並びが無い")
         }
@@ -186,8 +186,11 @@ final class ScreenWiringTests: XCTestCase {
     /// ホームの上段札: 消した自分の写真だけ落とす（全部の gone は回帰するので使わない・2026-10-12）
     func testHomeTopCardsDropDeletedOwnPhotosOnly() throws {
         let gallery = try AppSources.code("Sources/JourneyPhoto/Features/Gallery/GalleryView.swift")
-        XCTAssertTrue(gallery.contains("myPhotos: model.myPhotos.filter { !dropped.deleted.contains($0.id) }"),
+        // 2026-12-14 軽量化・札 #899: 絞った並びは控え（`HomeShownPhotosMemo.own`）から受け取る
+        XCTAssertTrue(gallery.contains("shownMemo.own(model.myPhotos, droppingDeleted: dropped.deleted)"),
                       "消した写真を札から落としていない")
+        XCTAssertTrue(gallery.contains("photos.filter { !deleted.contains($0.id) }"), "消した印だけで絞っていない")
+        XCTAssertTrue(gallery.contains("myPhotos: ownPhotos,"), "上の札に絞った自分の写真を渡していない")
         // 全部の gone で myPhotos を絞ると公開に戻した写真が最大7日消える
         XCTAssertFalse(gallery.contains("myPhotos: dropped.visible(model.myPhotos)"),
                        "myPhotos を全部の gone で絞っている（回帰）")

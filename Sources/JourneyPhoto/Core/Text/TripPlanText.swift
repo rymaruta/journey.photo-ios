@@ -187,9 +187,19 @@ enum TripPlanText {
     /// 2026-11-23 判断（owner の画面写真で、AI で作り終えた直後の日程に `sp_…` が並んでいた）: 観光スポットの鍵
     /// （`sp_…`）は人の読む字ではないので出さない。読み込み中は行の骨組み（`isPending`）、読めなかったら `unresolvedSpot`
     static func label(for item: TripItem, index: [OfficialSpot], places: [DerivedSpot.Place]) -> String {
+        label(for: item, spot: { id in index.first { $0.spotId == id } }, places: places)
+    }
+
+    /// 鍵の表で引く版（2026-12-14 軽量化・札 #899）。答えは索引を渡したときと同じ
+    static func label(for item: TripItem, lookup: SpotLookup, places: [DerivedSpot.Place]) -> String {
+        label(for: item, spot: { lookup.spot($0) }, places: places)
+    }
+
+    /// 名前の決まりは1か所（観光スポットの引き方だけを受け取る）
+    private static func label(for item: TripItem, spot: (String) -> OfficialSpot?, places: [DerivedSpot.Place]) -> String {
         switch item {
         case .spot(let spotId, _):
-            let name = index.first { $0.spotId == spotId }?.name ?? ""
+            let name = spot(spotId)?.name ?? ""
             return name.isEmpty ? unresolvedSpot : name
         case .location(let slug, _):
             if let place = places.first(where: { $0.slug == slug }) { return LocationMatch.display(place.label) }
@@ -203,6 +213,12 @@ enum TripPlanText {
         return !index.contains { $0.spotId == spotId && !$0.name.isEmpty }
     }
 
+    /// 鍵の表で引く版（2026-12-14 軽量化・札 #899）。同じ鍵のどれか1行に名前があれば引けている（上と同じ）
+    static func isPending(_ item: TripItem, lookup: SpotLookup, loading: Bool) -> Bool {
+        guard loading, case .spot(let spotId, _) = item else { return false }
+        return !lookup.hasName(spotId)
+    }
+
     /// 名前をまだ引けていない間の言葉（2026-11-23 判断・確かめ役の指摘: 骨組みの間も「読み込めませんでした」が
     /// 「…」の読み上げと ≡ に出ていた）
     static var loadingSpot: String { L("読み込み中", "Loading") }
@@ -213,9 +229,48 @@ enum TripPlanText {
         isPending(item, index: index, loading: loading) ? loadingSpot : label(for: item, index: index, places: places)
     }
 
+    /// 鍵の表で引く版（2026-12-14 軽量化・札 #899）
+    static func displayName(for item: TripItem, lookup: SpotLookup, places: [DerivedSpot.Place], loading: Bool) -> String {
+        isPending(item, lookup: lookup, loading: loading) ? loadingSpot : label(for: item, lookup: lookup, places: places)
+    }
+
     /// 名前を引く索引。読み込んだ索引が空のうち（開いた直後）は、AI で作ったときの候補で引く（2026-11-23 判断）
     static func nameIndex(loaded: [OfficialSpot], candidates: [OfficialSpot]) -> [OfficialSpot] {
         loaded.isEmpty ? candidates : loaded
+    }
+
+    /// 観光スポットを鍵（`spotId`）で引く表（2026-12-14 軽量化・札 #899）。
+    ///
+    /// 日程の画面は描き直すたびに、項目ごとに索引（約3,900行）を頭からなめていた。移動の見込みは区間ごとに
+    /// 何度も届き、そのたびに画面ごと描き直すので重かった。索引が変わったときに1回だけ作り、あとは表で引く。
+    /// 答えは索引をなめたときと同じ: 同じ鍵の行が2つあれば先の行（`first`）、名前があるかは同じ鍵のどれか1行（`contains`）
+    struct SpotLookup {
+        private let byId: [String: OfficialSpot]
+        private let namedIds: Set<String>
+
+        init(_ index: [OfficialSpot]) {
+            var byId: [String: OfficialSpot] = [:]
+            byId.reserveCapacity(index.count)
+            var namedIds = Set<String>()
+            for spot in index {
+                if byId[spot.spotId] == nil { byId[spot.spotId] = spot }
+                if !spot.name.isEmpty { namedIds.insert(spot.spotId) }
+            }
+            self.byId = byId
+            self.namedIds = namedIds
+        }
+
+        /// その鍵の行。同じ鍵が2つあれば先の行
+        func spot(_ spotId: String) -> OfficialSpot? { byId[spotId] }
+
+        /// 項目の観光スポット。撮影地は nil
+        func spot(for item: TripItem) -> OfficialSpot? {
+            guard case .spot(let spotId, _) = item else { return nil }
+            return byId[spotId]
+        }
+
+        /// 名前のある行が1つでもある鍵か
+        func hasName(_ spotId: String) -> Bool { namedIds.contains(spotId) }
     }
 
     // MARK: - 旅の一冊（板 TripPlans F30・2026-11-10 札 #521）
@@ -264,5 +319,15 @@ enum TripPlanText {
         if (plan.startDate ?? "") != (start ?? "") { p.startDate = start ?? "" }
         if (plan.endDate ?? "") != (end ?? "") { p.endDate = end ?? "" }
         return p
+    }
+}
+
+extension TripDraft {
+    /// `place(for:index:places:loading:)` を鍵の表で引く版（2026-12-14 軽量化・札 #899）。答えは索引を渡したときと同じ。
+    /// 表に無い観光スポットと撮影地は今の決まりへそのまま渡す（索引に無い鍵は、空の索引で引いたときと同じ答えになる）
+    static func place(for item: TripItem, lookup: TripPlanText.SpotLookup, places: [DerivedSpot.Place],
+                      loading: Bool = false) -> Place {
+        if let spot = lookup.spot(for: item) { return place(spot: spot) }
+        return place(for: item, index: [], places: places, loading: loading)
     }
 }

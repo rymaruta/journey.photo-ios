@@ -48,7 +48,10 @@ struct WishlistTripCreateCover: View {
         let index = (try? await environment.spots.fetchIndex()) ?? []
         let photos = (try? await environment.gallery.fetchPhotos()) ?? []
         guard !Task.isCancelled else { return }
-        let places = DerivedSpot.allMergedBySlug(in: hidden.snapshot.visible(photos))
+        // 撮影地の行は公開の写真を全部なめるので、主スレッドの外で作る（2026-12-14 軽量化・札 #899）。
+        // 作っている間は今どおり読み込み中の骨組み
+        let snapshot = hidden.snapshot
+        let places = await OffMain.run { DerivedSpot.allMergedBySlug(in: snapshot.visible(photos)) }
         notice = WishlistTripStart.overflowNotice(
             total: WishlistTripStart.count(wishlistKeys: wishlist.spotIds, places: places, index: index))
         initial = WishlistTripStart.places(wishlistKeys: wishlist.spotIds, places: places, index: index)

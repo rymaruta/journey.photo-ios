@@ -421,7 +421,7 @@ final class TripPlanStage1Tests: XCTestCase {
         let day2 = TripDay(items: [.spot(spotId: "sp_a", note: nil), .spot(spotId: "sp_b", note: nil)])
         XCTAssertEqual(TripDayMap.stops(of: day2, index: [a, b], places: [], startNumber: 4).map(\.number), [4, 5])
         let detail = try AppSources.text("Sources/JourneyPhoto/Features/Trips/TripPlanDetailView.swift")
-        XCTAssertTrue(detail.contains("TripDayMap.stops(of: day, index: index, places: places, startNumber: numbers.first ?? 1)"),
+        XCTAssertTrue(detail.contains("TripDayMap.stops(of: days[di], lookup: lookup, places: places,") && detail.contains("let stops = layout.mapStops(di)"),
                       "日の地図に通し番号を渡していない")
     }
 

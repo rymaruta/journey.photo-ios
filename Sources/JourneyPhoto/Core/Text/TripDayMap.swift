@@ -27,13 +27,29 @@ enum TripDayMap {
     ///   2026-11-10 札 #521。以前は日ごとに1から振り、日程の「4」が地図では「1」になっていた）
     static func stops(of day: TripDay, index: [OfficialSpot], places: [DerivedSpot.Place],
                       startNumber: Int = 1) -> [Stop] {
+        stops(of: day, places: places, startNumber: startNumber,
+              spot: { id in index.first { $0.spotId == id } },
+              name: { TripPlanText.label(for: $0, index: index, places: places) })
+    }
+
+    /// 鍵の表で引く版（2026-12-14 軽量化・札 #899）。答えは索引を渡したときと同じ
+    static func stops(of day: TripDay, lookup: TripPlanText.SpotLookup, places: [DerivedSpot.Place],
+                      startNumber: Int = 1) -> [Stop] {
+        stops(of: day, places: places, startNumber: startNumber,
+              spot: { lookup.spot($0) },
+              name: { TripPlanText.label(for: $0, lookup: lookup, places: places) })
+    }
+
+    /// 並べ方は1か所（観光スポットと名前の引き方だけを受け取る）
+    private static func stops(of day: TripDay, places: [DerivedSpot.Place], startNumber: Int,
+                              spot: (String) -> OfficialSpot?, name label: (TripItem) -> String) -> [Stop] {
         var previous: (coords: Photo.Coords, name: String)?
         return day.items.enumerated().map { offset, item in
-            let name = TripPlanText.label(for: item, index: index, places: places)
+            let name = label(item)
             let coords: Photo.Coords?
             switch item {
             case .spot(let spotId, _):
-                coords = index.first { $0.spotId == spotId }?.coords
+                coords = spot(spotId)?.coords
             case .location(let slug, _):
                 coords = places.first { $0.slug == slug }?.coords
             }

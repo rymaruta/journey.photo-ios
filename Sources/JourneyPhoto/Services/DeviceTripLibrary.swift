@@ -331,7 +331,8 @@ final class DeviceTripShelfStore: ObservableObject {
     @Published private(set) var trips: [LibraryTrip] = [] { didSet { booksRevision &+= 1 } }
     /// 一冊の地名（鍵は旅の id）
     @Published private(set) var names: [String: String] = [:]
-    @Published private(set) var zones: [String: String] = [:] { didSet { booksRevision &+= 1 } }
+    /// 一冊の時間帯（鍵は旅の id）。**中身が変わったときだけ** `books` の控えを捨てる（2026-12-14 軽量化・札 #899）
+    @Published private(set) var zones: [String: String] = [:] { didSet { if zones != oldValue { booksRevision &+= 1 } } }
 
     /// `books` の控え（2026-11-12 確かめ役: ホームの札とストーリーの列が描くたびに切り直していた）。
     /// 旅・時間帯・許可が変わるたびに番号が上がり、控えは捨てる
@@ -719,8 +720,9 @@ final class DeviceTripShelfStore: ObservableObject {
                 current.failedAt[trip.id] = now()
             }
             if let zone = found.timeZone { current.zones[trip.id] = zone.identifier }
-            names = current.names
-            zones = current.zones
+            // 変わったときだけ入れる（同じ値を入れても、見ている画面が描き直し、一冊の控えも捨てていた・2026-12-14 軽量化・札 #899）
+            if names != current.names { names = current.names }
+            if zones != current.zones { zones = current.zones }
         }
         guard !Task.isCancelled, run == runId else { return }
         index = current

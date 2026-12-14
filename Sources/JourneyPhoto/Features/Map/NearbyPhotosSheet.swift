@@ -85,6 +85,9 @@ struct NearbyPhotosSheet: View {
 
     @ViewBuilder
     private var content: some View {
+        // 2026-12-14 軽量化・札 #899: 距離を測って並べる計算（全部の写真）は、描き直し1回につき1回だけ。
+        // 前は空の判定、見出しの件数、並び、マスごとの前後の写真で何度も測り直していた（見た目は同じ）
+        let found = self.found
         if photos.isEmpty && couldNotLoad {
             // 🔴 **「無い」と「取れていない」を分ける。**
             // 地図が1枚も持っていないのは「この範囲に無い」ではなく「まだ読めていない」——同じ文で出すと、
@@ -123,10 +126,12 @@ struct NearbyPhotosSheet: View {
             .padding(.horizontal, JPSpace.m)
             .padding(.top, JPSpace.s)
             .padding(.bottom, JPSpace.xs)
+            // 写真の詳細の前後の写真。マスごとに作り直さず、1回だけ作って渡す
+            let context = found.map(\.photo)
             LazyVGrid(columns: columns, spacing: 2) {
                 ForEach(found, id: \.photo.id) { item in
                     NavigationLink {
-                        PhotoDetailView(photo: item.photo, context: found.map(\.photo))
+                        PhotoDetailView(photo: item.photo, context: context)
                     } label: {
                         cell(item)
                     }

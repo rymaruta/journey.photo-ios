@@ -250,8 +250,15 @@ struct TripCreatePickStep: View {
             guard !loaded else { return }
             let fetchedIndex = try? await environment.spots.fetchIndex()
             let fetchedPhotos = try? await environment.gallery.fetchPhotos()
+            // 撮影地の行は公開の写真を全部なめるので、主スレッドの外で作る（2026-12-14 軽量化・札 #899）。
+            // 作り終えてから索引と一緒に入れる（それまでは今どおり読み込み中の骨組み）
+            var fetchedPlaces: [DerivedSpot.Place]?
+            if let fetchedPhotos {
+                let snapshot = hidden.snapshot
+                fetchedPlaces = await OffMain.run { DerivedSpot.allMergedBySlug(in: snapshot.visible(fetchedPhotos)) }
+            }
             if let fetchedIndex { index = fetchedIndex }
-            if let fetchedPhotos { places = DerivedSpot.allMergedBySlug(in: hidden.snapshot.visible(fetchedPhotos)) }
+            if let fetchedPlaces { places = fetchedPlaces }
             failed = fetchedIndex == nil || fetchedPhotos == nil
             loaded = true
         }

@@ -25,6 +25,23 @@ struct MapListSheet: View {
     /// 写真の詳細で自動の結びを外した・戻した（`SpotLinkRevision`・#425）。行の枚数と県の段を読み直す
     @ObservedObject private var linkRevision = SpotLinkRevision.shared
 
+    /// 2026-12-14 軽量化・札 #899: 「観光スポット」の行と「県ごと」の段は、入力（索引、写真、語、種類、別名、結び、起点）が
+    /// 変わったときだけ作り直す。前は描き直すたびに（行が1つ見えるたびにも）全部の観光スポットと写真を突き合わせていた。
+    /// 初めて描くときにその場で作るので、中身は前と同じ
+    @State private var spotRowsMemo = DerivedMemo<ListKey, [OfficialSpotList.Row]>()
+    @State private var sectionsMemo = DerivedMemo<ListKey, [RegionList.Section]>()
+
+    /// 一覧を作る入力。「観光スポット」の行は種類を使わないので `category` は nil で作る
+    struct ListKey: Equatable {
+        let spots: [OfficialSpot]
+        let photos: [Photo]
+        let query: String
+        let category: String?
+        let aliases: [String: [String]]
+        let links: SpotPhotoLinks
+        let center: Photo.Coords?
+    }
+
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
@@ -116,10 +133,14 @@ struct MapListSheet: View {
         let center = here ?? model.visibleFrame.map { Photo.Coords(lat: $0.latitude, lng: $0.longitude) }
         // 上の欄（「撮影地・スポット名で絞る」）で打った語は、地図のピンと同じく名前で当てる
         // 種類の名前を打った回は名前に当てない（`textQuery`・地図のピンと同じ）
-        let spots = MapSearch.fold(model.textQuery).isEmpty
-            ? model.officialSpots
-            : OfficialSpotIndex.matches(model.officialSpots, query: model.textQuery, aliases: model.spotAliases)
-        let rows = OfficialSpotList.rows(spots, photos: model.photos, from: center, links: model.photoLinks)
+        let rowsKey = ListKey(spots: model.officialSpots, photos: model.photos, query: model.textQuery, category: nil,
+                              aliases: model.spotAliases, links: model.photoLinks, center: center)
+        let rows = spotRowsMemo.value(for: rowsKey) {
+            let spots = MapSearch.fold(model.textQuery).isEmpty
+                ? model.officialSpots
+                : OfficialSpotIndex.matches(model.officialSpots, query: model.textQuery, aliases: model.spotAliases)
+            return OfficialSpotList.rows(spots, photos: model.photos, from: center, links: model.photoLinks)
+        }
         // 丸写真の詳細を読む行（分けた置き場の索引だけの行のうち、頭から今の絞り込みでの深さまで）。
         // 詳細の和が小さいうちはどれも重ね済みで空——通信しない（`SpotDetailNeeds`・2026-10-08）
         let detailNeeds = SpotDetailNeeds.mapSpotList(
@@ -219,9 +240,14 @@ struct MapListSheet: View {
     @ViewBuilder
     private var listArea: some View {
         let center = here ?? model.visibleFrame.map { Photo.Coords(lat: $0.latitude, lng: $0.longitude) }
-        let sections = RegionList.sections(photos: model.photos, spots: model.officialSpots,
-                                           query: model.textQuery, category: model.activeCategory,
-                                           aliases: model.spotAliases, links: model.photoLinks, from: center)
+        let sectionsKey = ListKey(spots: model.officialSpots, photos: model.photos, query: model.textQuery,
+                                  category: model.activeCategory, aliases: model.spotAliases, links: model.photoLinks,
+                                  center: center)
+        let sections = sectionsMemo.value(for: sectionsKey) {
+            RegionList.sections(photos: model.photos, spots: model.officialSpots,
+                                query: model.textQuery, category: model.activeCategory,
+                                aliases: model.spotAliases, links: model.photoLinks, from: center)
+        }
         let currentId = sections.first(where: \.isCurrent)?.id
         // 開いている県の撮影スポットの行を並ぶ順につないだもの。丸写真の詳細は頭から `regionListDepth` 行だけ読む
         // （閉じた県は描かないので読まない・`SpotDetailNeeds`・2026-10-08）
