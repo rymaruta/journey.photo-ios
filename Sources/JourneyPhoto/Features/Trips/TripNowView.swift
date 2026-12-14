@@ -229,7 +229,7 @@ struct TripNowView: View {
         let move = TripNow.moveLine(from: previous, to: row.stop)
         let light = lightLine(row.stop)
         return VStack(alignment: .leading, spacing: JPSpace.xs) {
-            Text(L("次の場所", "Next stop"))
+            Text(eyebrow: L("次の場所", "Next stop"))
                 .jpEyebrow()
                 .foregroundStyle(WebTheme.accent)
             Text(row.stop.name)
