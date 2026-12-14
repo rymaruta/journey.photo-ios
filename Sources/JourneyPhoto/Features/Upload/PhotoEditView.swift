@@ -33,6 +33,10 @@ struct PhotoEditView: View {
     @State private var screen: PhotoEditScreen
     @StateObject private var preview = PhotoEditPreview()
     @State private var confirmDiscard = false
+    /// 写真に保存している途中か
+    @State private var saving = false
+    /// 写真に保存した結果の一言（写真の上に3秒出す）
+    @State private var saveMessage: String?
     /// 写真に指が触れているか。**`@GestureState` で持つ**——ジェスチャーが途中で取り消されたとき
     /// （着信・通知・別のジェスチャーに奪われた）は `onEnded` が届かないことがあるが、
     /// `@GestureState` は取り消しでも自動で false に戻る。false になったら `.ended` を送る
@@ -53,11 +57,11 @@ struct PhotoEditView: View {
     }
 
     /// 板の色（黒地の上の灰。デザインシステムの値）
-    private static let selectedFill = Color(red: 0x1A / 255.0, green: 0x1A / 255.0, blue: 0x1A / 255.0)
-    private static let idle = Color(red: 0xB8 / 255.0, green: 0xB8 / 255.0, blue: 0xB8 / 255.0)
-    private static let hint = Color(red: 0x99 / 255.0, green: 0x99 / 255.0, blue: 0x99 / 255.0)
+    static let selectedFill = Color(red: 0x1A / 255.0, green: 0x1A / 255.0, blue: 0x1A / 255.0)
+    static let idle = Color(red: 0xB8 / 255.0, green: 0xB8 / 255.0, blue: 0xB8 / 255.0)
+    static let hint = Color(red: 0x99 / 255.0, green: 0x99 / 255.0, blue: 0x99 / 255.0)
     /// つまみの塗り（板の outline #666666。#3A3A3A は黒地で見えにくかった）
-    private static let track = WebTheme.outline
+    static let track = WebTheme.outline
     /// プリセットの見本の大きさ（pt）
     private static let thumbSize: CGFloat = 64
     /// 道具の段（フィルム・調整）の高さ。字が大きいときは伸びて、写真の欄が縮む
@@ -94,7 +98,8 @@ struct PhotoEditView: View {
             Group {
                 switch screen.tab {
                 case .film: filmPanel
-                case .adjust: adjustPanel
+                case .adjust, .color, .effects: PhotoEditToolPanel(screen: $screen)
+                case .crop: PhotoEditCropPanel(screen: $screen)
                 }
             }
             .frame(minHeight: Self.panelHeight, alignment: .top)
@@ -103,8 +108,12 @@ struct PhotoEditView: View {
         // 色の背景は安全域の外まで塗る（`background(_:ignoresSafeAreaEdges:)` の既定）
         .background(Color.black)
         .preferredColorScheme(.dark)
-        .onChange(of: screen.current) { _, recipe in
+        // 切り抜きの札では枠の外も見せる（`PhotoEditScreen.previewRecipe`）
+        .onChange(of: screen.previewRecipe) { _, recipe in
             preview.request(recipe)
+        }
+        .onChange(of: preview.pixelSize) { _, size in
+            screen.imageSize = size
         }
         .confirmationDialog(L("編集を保存せずに閉じますか？", "Close without saving your edits?"),
                             isPresented: $confirmDiscard, titleVisibility: .visible) {
@@ -136,6 +145,7 @@ struct PhotoEditView: View {
                               enabled: screen.canUndo) { screen.undo() }
                 historyButton(symbol: "arrow.uturn.forward", label: L("やり直す", "Redo"),
                               enabled: screen.canRedo) { screen.redo() }
+                saveButton
             }
             Spacer(minLength: 0)
             Button {
@@ -157,6 +167,57 @@ struct PhotoEditView: View {
         .frame(height: 52)
         // 大きくできない上のバー（高さ 52）。字は上限で止め、長押しで大きく見せる（`typeLimit` の注記）
         .dynamicTypeSize(...Self.typeLimit)
+    }
+
+    /// 「写真に保存」（2026-12-14・ひゃんさん「保存する時もね」）。編集した写真を端末の写真に足す。
+    /// 投稿しなくても残せる。押すのは1回（今までは端末に残す道が無かった）
+    private var saveButton: some View {
+        Button {
+            saveToPhotos()
+        } label: {
+            ZStack {
+                if saving {
+                    ProgressView().tint(WebTheme.foreground)
+                } else {
+                    Image(systemName: "square.and.arrow.down")
+                        .jpSystemFont(19, weight: .medium, relativeTo: .body)
+                        .foregroundStyle(WebTheme.foreground)
+                }
+            }
+            .frame(width: 44, height: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(saving)
+        .accessibilityLabel(PhotoEditScreen.saveButtonLabel)
+        .accessibilityShowsLargeContentViewer()
+        .accessibilityIdentifier("photoEdit.save")
+    }
+
+    /// 編集を当てた写真を書き出し（長い辺 4096・撮影情報と位置なし）、端末の写真に足す
+    private func saveToPhotos() {
+        guard !saving else { return }
+        saving = true
+        let recipe = screen.finished
+        let source = source
+        Task { @MainActor in
+            let data = await Task.detached(priority: .userInitiated) {
+                try? PhotoRenderer.shared.exportForLibrary(data: source(), recipe: recipe)
+            }.value
+            let outcome: ComposeGuide.SaveOutcome
+            if let data { outcome = await ComposeCamera.save(data) } else { outcome = .failed }
+            saving = false
+            showSaveMessage(PhotoEditScreen.saveMessage(for: outcome))
+        }
+    }
+
+    private func showSaveMessage(_ text: String) {
+        saveMessage = text
+        UIAccessibility.post(notification: .announcement, argument: text)
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: UInt64(ToastCenter.duration * 1_000_000_000))
+            if saveMessage == text { saveMessage = nil }
+        }
     }
 
     private func historyButton(symbol: String, label: String, enabled: Bool,
@@ -182,6 +243,22 @@ struct PhotoEditView: View {
                 Color.black
                 photoContent
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                if screen.tab == .crop, !screen.showsBeforeLabel, let aspect = cropImageAspect {
+                    PhotoCropOverlay(screen: $screen, imageAspect: aspect)
+                }
+                if let saveMessage {
+                    // 写真の上なので白（「編集前」の札と同じ形）。上の真ん中
+                    Text(saveMessage)
+                        .jpSystemFont(13, weight: .semibold, relativeTo: .footnote)
+                        .foregroundStyle(Color.white)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(Color.black.opacity(0.62), in: Capsule())
+                        .padding(12)
+                        .frame(maxWidth: .infinity, alignment: .top)
+                        .accessibilityHidden(true)
+                }
                 if screen.showsBeforeLabel {
                     // 写真の上なので白（真鍮は写真の上では読めない）
                     Text(L("編集前", "Original"))
@@ -240,10 +317,24 @@ struct PhotoEditView: View {
         }
     }
 
+    /// 切り抜きの枠を重ねる絵の縦横比。**いま出ている絵の比**（描き直しの途中でも枠が絵からずれない）。
+    /// 絵がまだ無ければ写真の大きさから
+    private var cropImageAspect: Double? {
+        if let edited = preview.edited, edited.size.height > 0 { return Double(edited.size.width / edited.size.height) }
+        guard let frame = screen.cropFrameSize, frame.height > 0 else { return nil }
+        return frame.width / frame.height
+    }
+
     /// 写真の右下の「元の写真」の印。**押している間だけ元の写真（無編集）**、離したら戻る。
     /// 写真の上なので白（「編集前」の札と同じ黒 62% の丸）。見た目は札、当たりは 44。
     /// 読み上げは写真の操作「編集前を見る」が受け持つ（写真の要素は中を1つにまとめている）
+    @ViewBuilder
     private var originalButton: some View {
+        // 切り抜きの札では出さない（枠の右下の隅と重なる。比べるのは写真の長押しで）
+        if screen.tab != .crop { originalButtonBody }
+    }
+
+    private var originalButtonBody: some View {
         HStack(spacing: JPSpace.xxs) {
             Image(systemName: "photo")
                 .accessibilityHidden(true)
@@ -275,7 +366,7 @@ struct PhotoEditView: View {
 
     private func startPreview(box: CGSize) {
         preview.start(source: source, box: box, scale: Double(displayScale),
-                      thumbPoints: Double(Self.thumbSize), current: screen.current)
+                      thumbPoints: Double(Self.thumbSize), current: screen.previewRecipe)
     }
 
     /// 写真の欄の中身（`PhotoEditScreen.photoShown`）
@@ -411,210 +502,5 @@ struct PhotoEditView: View {
         .accessibilityLabel(name)
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         .accessibilityShowsLargeContentViewer()
-    }
-
-    // MARK: - 調整
-
-    private var adjustPanel: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 2) {
-                    ForEach(PhotoEditScreen.Adjustment.allCases) { item in
-                        adjustmentButton(item)
-                    }
-                }
-                .padding(.horizontal, 10)
-            }
-            // 印と名前の横の帯（`typeLimit` の注記）。名前は長押しで大きく見せる
-            .dynamicTypeSize(...Self.typeLimit)
-            HStack(spacing: 12) {
-                let value = screen.adjustmentSlider
-                Slider(value: Binding(get: { value }, set: { screen.dragAdjustment($0) }),
-                       in: PhotoEditScreen.adjustmentSliderRange,
-                       onEditingChanged: { editing in if !editing { screen.endDrag() } })
-                    .tint(Self.track)
-                    .accessibilityLabel(screen.adjustment.label)
-                    .accessibilityValue(PhotoEditScreen.valueText(value))
-                Text(PhotoEditScreen.valueText(value))
-                    .font(JPFont.number(15, weight: .regular, relativeTo: .subheadline))
-                    .foregroundStyle(WebTheme.foreground)
-                    // 上限を外したので、字が伸びたら幅も伸ばす
-                    .frame(minWidth: 44, alignment: .trailing)
-                    .fixedSize()
-                    .accessibilityHidden(true)
-                Button {
-                    screen.resetAdjustment()
-                } label: {
-                    Text(L("0に戻す", "Reset"))
-                        .jpSystemFont(13, relativeTo: .footnote)
-                        .foregroundStyle(value == 0 ? WebTheme.faint : WebTheme.foreground)
-                        .padding(.horizontal, 4)
-                        .frame(minHeight: 44)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .disabled(value == 0)
-                .accessibilityLabel(L("\(screen.adjustment.label)を0に戻す", "Reset \(screen.adjustment.label)"))
-            }
-            .padding(.horizontal, 16)
-        }
-    }
-
-    private func adjustmentButton(_ item: PhotoEditScreen.Adjustment) -> some View {
-        let selected = screen.adjustment == item
-        let changed = item.isChanged(in: screen.current)
-        return Button {
-            screen.adjustment = item
-        } label: {
-            VStack(spacing: 5) {
-                Image(systemName: item.symbol)
-                    .jpSystemFont(19, weight: .semibold, relativeTo: .body)
-                    // 変えた項目は真鍮（黒地の上）。選んでいるだけなら白、ふだんは灰
-                    .foregroundStyle(changed ? WebTheme.accent : (selected ? WebTheme.foreground : Self.idle))
-                    .frame(width: 40, height: 40)
-                    .background(selected ? Self.selectedFill : Color.clear, in: Circle())
-                Text(item.label)
-                    .jpSystemFont(12, relativeTo: .caption)
-                    .foregroundStyle(selected ? WebTheme.foreground : Self.idle)
-                    .lineLimit(1)
-                    .fixedSize()
-            }
-            .frame(minWidth: 76, minHeight: 64)
-            .overlay(alignment: .topTrailing) {
-                if changed {
-                    // ストーリーの道具の C 案と同じ合図（真鍮の 8pt の点）
-                    Circle()
-                        .fill(WebTheme.accent)
-                        .frame(width: StoryTool.dotSize, height: StoryTool.dotSize)
-                        .padding(.top, 4)
-                        .padding(.trailing, 14)
-                        .accessibilityHidden(true)
-                }
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(item.accessibilityLabel(changed: changed))
-        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
-        .accessibilityShowsLargeContentViewer()
-    }
-}
-
-/// 編集画面の見本を描く（Core Image・`PhotoRenderer`）。
-///
-/// - **画面に合う大きさに縮めて読む**（`PhotoRenderer.previewPixelSize`。原本をそのまま Core Image に渡さない）。
-///   枠の大きさが取れるまでは読み始めない（`PhotoEditLoadSteps`）
-/// - **描くのは画面の処理の外。** つまみを動かしている間も画面は止まらない
-/// - **最新だけを描く**（`LatestOnlyQueue`）。描いている間に来た値は最後の1つだけ残し、途中の値は捨てる
-/// - 画面用の写真と元の写真（無編集）を**先に出す**——長押しで即座に出すため、持っておく
-/// - プリセットの見本（64pt）は**その後で**、読んだ写真を縮めたものに強さ 1 で当てて1枚ずつ描く
-///   （原本をもう一度デコードしない）。画面を閉じたら（`stop`）残りは描かない
-@MainActor
-final class PhotoEditPreview: ObservableObject {
-
-    /// 「なし」の見本の鍵（画面の処理の外の描画からも読む）
-    nonisolated static let noneKey = ""
-
-    @Published private(set) var edited: UIImage?
-    @Published private(set) var before: UIImage?
-    @Published private(set) var thumbs: [String: UIImage] = [:]
-    @Published private(set) var failed = false
-    /// 編集後の絵を描けなかった（描けた絵がまだ無い間だけ立てる・`PhotoEditScreen.photoShown`）
-    @Published private(set) var renderFailed = false
-
-    /// 読んだ写真（`PhotoRenderer.Loaded` は Core Image の画像を持つ。描くときは読むだけ）
-    private final class Box: @unchecked Sendable {
-        let loaded: PhotoRenderer.Loaded
-        init(_ loaded: PhotoRenderer.Loaded) { self.loaded = loaded }
-    }
-
-    private var box: Box?
-    /// 読み込みの順番（純・`PhotoEditLoadSteps`）
-    private var steps = PhotoEditLoadSteps()
-    /// 写真を読んで見本を描く仕事。画面を閉じたら取り消す
-    private var loading: Task<Void, Never>?
-    private var queue = LatestOnlyQueue<PhotoRecipe>()
-    /// 読み終わる前に来た最新の値
-    private var waiting: PhotoRecipe?
-
-    /// 枠の大きさが来るたびに呼ぶ。**始めるのは1回だけ**（大きさが 0 の回は何もしない）
-    func start(source: @escaping @Sendable () -> Data, box size: CGSize, scale: Double, thumbPoints: Double,
-               current: PhotoRecipe) {
-        if waiting == nil, box == nil { waiting = current }
-        guard let pixels = steps.sized(box: size, scale: scale) else { return }
-        let run = steps.run
-        failed = false
-        // 見本は 64pt の正方形を埋める（fill）。2:1 の写真でも短い辺が足りるよう倍を読む
-        let thumbPixels = Int((thumbPoints * scale * 2).rounded(.up))
-        loading?.cancel()
-        loading = Task { [weak self] in
-            // 1. 画面用の写真と、長押しで出す「編集前」（元の写真・無編集。`PhotoEditScreen.Press` の注記）
-            let first = await Task.detached(priority: .userInitiated) { () -> (Box, UIImage?)? in
-                guard let full = PhotoRenderer.load(data: source(), maxPixelSize: pixels) else { return nil }
-                return (Box(full), PhotoRenderer.shared.preview(.identity, loaded: full).map { UIImage(cgImage: $0) })
-            }.value
-            guard let self, !Task.isCancelled else { return }
-            guard self.steps.photoLoaded(first != nil, run: run), let first else {
-                if self.steps.phase == .failed { self.failed = true }
-                return
-            }
-            self.box = first.0
-            self.before = first.1
-            if let waiting = self.waiting {
-                self.waiting = nil
-                self.request(waiting)
-            }
-            // 2. プリセットの見本。読んだ写真を縮めて（デコードし直さない）、1枚ずつ描いて出す
-            let loaded = first.0
-            let small = await Task.detached(priority: .utility) {
-                Box(PhotoRenderer.downscaled(loaded.loaded, maxPixelSize: thumbPixels))
-            }.value
-            for key in PhotoEditLoadSteps.thumbOrder {
-                guard !Task.isCancelled, self.steps.acceptsThumb(run: run) else { return }
-                let recipe = key == Self.noneKey ? PhotoRecipe.identity
-                                                 : PhotoRecipe(preset: .init(id: key, strength: 1))
-                let image = await Task.detached(priority: .utility) {
-                    PhotoRenderer.shared.preview(recipe, loaded: small.loaded).map { UIImage(cgImage: $0) }
-                }.value
-                guard !Task.isCancelled, self.steps.acceptsThumb(run: run) else { return }
-                if let image { self.thumbs[key] = image }
-            }
-            self.steps.thumbsDrawn(run: run)
-        }
-    }
-
-    /// 画面を閉じた。読み込み・見本の残りを取り消す
-    func stop() {
-        steps.disappeared()
-        loading?.cancel()
-        loading = nil
-    }
-
-    /// 描いてほしい値。描いている最中なら最新だけを待たせる
-    func request(_ recipe: PhotoRecipe) {
-        guard box != nil else {
-            waiting = recipe
-            return
-        }
-        if let job = queue.submit(recipe) { run(job) }
-    }
-
-    private func run(_ recipe: PhotoRecipe) {
-        guard let box else { return }
-        Task { [weak self] in
-            let image = await Task.detached(priority: .userInitiated) {
-                PhotoRenderer.shared.preview(recipe, loaded: box.loaded).map { UIImage(cgImage: $0) }
-            }.value
-            guard let self else { return }
-            // 描き終えた絵は出してよい（表示中の絵より新しい）。待っていた最新があれば続けて描く
-            if let image {
-                self.edited = image
-                self.renderFailed = false
-            } else if self.edited == nil {
-                // 最初の絵を描けなかった。スピナーを回し続けない（元の写真に添えて知らせる）
-                self.renderFailed = true
-            }
-            if let next = self.queue.finish() { self.run(next) }
-        }
     }
 }

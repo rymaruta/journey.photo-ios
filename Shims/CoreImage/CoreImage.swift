@@ -13,6 +13,18 @@ public final class CIImage {
     public func cropped(to rect: CGRect) -> CIImage { self }
     /// 縁の画素を外へ伸ばす（縁でぼかしが透明を拾わないように・本物と同じ）
     public func clampedToExtent() -> CIImage { self }
+    /// 形を変える（写真の編集の回転・切り抜き `PhotoRenderer`・2026-12-14）
+    public func transformed(by matrix: CGAffineTransform) -> CIImage { self }
+}
+
+/// CoreGraphics の変形（本物と同じ6つの数）。Linux の Foundation には無いのでここに置く
+public struct CGAffineTransform: Equatable {
+    public var a: CGFloat, b: CGFloat, c: CGFloat, d: CGFloat, tx: CGFloat, ty: CGFloat
+    public init(a: CGFloat, b: CGFloat, c: CGFloat, d: CGFloat, tx: CGFloat, ty: CGFloat) {
+        self.a = a; self.b = b; self.c = c; self.d = d; self.tx = tx; self.ty = ty
+    }
+    public init(translationX tx: CGFloat, y ty: CGFloat) { self.init(a: 1, b: 0, c: 0, d: 1, tx: tx, ty: ty) }
+    public init(scaleX sx: CGFloat, y sy: CGFloat) { self.init(a: sx, b: 0, c: 0, d: sy, tx: 0, ty: 0) }
 }
 
 /// 本物は `NSObject` の子で、引数は KVC（`setValue(_:forKey:)`）で渡す
@@ -25,6 +37,7 @@ open class CIFilter {
 
 public final class CIVector {
     public init(x: CGFloat, y: CGFloat) {}
+    public init(x: CGFloat, y: CGFloat, z: CGFloat, w: CGFloat) {}
 }
 
 public struct CIFormat: Equatable {
@@ -49,3 +62,4 @@ public final class CIContext {
 }
 
 public let kCIInputImageKey = "inputImage"
+public let kCIInputBackgroundImageKey = "inputBackgroundImage"

@@ -26,7 +26,7 @@ final class PhotoRecipeTests: XCTestCase {
     }
 
     func testUnknownKeysAreIgnored() throws {
-        let recipe = try decode(#"{"v":1,"exposure":0.5,"grain":0.3,"vignette":{"amount":1}}"#)
+        let recipe = try decode(#"{"v":1,"exposure":0.5,"bloom":0.3,"halo":{"amount":1}}"#)
         XCTAssertEqual(recipe, PhotoRecipe(exposure: 0.5))
     }
 

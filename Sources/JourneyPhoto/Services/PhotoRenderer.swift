@@ -128,33 +128,97 @@ final class PhotoRenderer: Sendable {
 
     // MARK: - 当てる
 
-    /// レシピのフィルターを順に当てる。無編集なら元の画像のまま。
-    /// 作れないフィルター・引数があっても**落とさず**、その段を飛ばす（写真は出す）
+    /// レシピを当てる。先に切り抜きと回転（`PhotoGeometryPlan`）、次にフィルターを順に（`PhotoRecipePlan`）。
+    /// 無編集なら元の画像のまま。作れないフィルター・引数があっても**落とさず**、その段を飛ばす（写真は出す）。
+    ///
+    /// 返す画像の枠（`extent`）は、形を変えなければ元のまま、切り抜いたら左下が原点の仕上がりの大きさ。
+    /// 描く側はいつも**返した画像の枠**で描く（`preview`・`export`）
     func apply(_ recipe: PhotoRecipe, to image: CIImage) -> CIImage {
+        let r = recipe.sanitized
         var output = image
-        for step in PhotoRecipePlan.steps(for: recipe) {
+        var frame = image.extent
+        if let plan = PhotoGeometryPlan.plan(originX: Double(frame.minX), originY: Double(frame.minY),
+                                             width: Double(frame.width), height: Double(frame.height),
+                                             geometry: r.geometry) {
+            let t = plan.transform
+            let rect = CGRect(x: plan.crop.x, y: plan.crop.y, width: plan.crop.width, height: plan.crop.height)
+            output = image
+                .transformed(by: CGAffineTransform(a: t.a, b: t.b, c: t.c, d: t.d, tx: t.tx, ty: t.ty))
+                .cropped(to: rect)
+                .transformed(by: CGAffineTransform(translationX: -rect.minX, y: -rect.minY))
+            frame = CGRect(x: 0, y: 0, width: rect.width, height: rect.height)
+        }
+        let steps = PhotoRecipePlan.steps(for: r, originX: Double(frame.minX), originY: Double(frame.minY),
+                                          width: Double(frame.width), height: Double(frame.height))
+        guard !steps.isEmpty else { return output }
+        // ぼかしを使う段（明瞭度・シャープ・影の起こし）が縁で透明を拾わないよう、縁の画素を外へ伸ばしてから当てる
+        output = output.clampedToExtent()
+        for step in steps {
+            if step.filter == PhotoRecipePlan.grainFilter {
+                output = Self.addingGrain(to: output, step: step)
+                continue
+            }
             guard let filter = CIFilter(name: step.filter) else { continue }
             filter.setValue(output, forKey: kCIInputImageKey)
             for (key, value) in step.parameters {
+                // 古い OS に無い鍵を KVC で渡すと例外で落ちる。数以外は在るときだけ渡す
                 switch value {
                 case .number(let number):
                     filter.setValue(number, forKey: key)
                 case .flag(let flag):
-                    // 古い OS に無い鍵を KVC で渡すと例外で落ちる。在るときだけ渡す
                     guard filter.inputKeys.contains(key) else { continue }
                     filter.setValue(flag, forKey: key)
                 case .vector(let values):
-                    // 使っている引数（中立点・曲線の点）はどれも2つの値
-                    guard values.count == 2 else { continue }
-                    filter.setValue(CIVector(x: CGFloat(values[0]), y: CGFloat(values[1])), forKey: key)
+                    guard let vector = Self.vector(values) else { continue }
+                    filter.setValue(vector, forKey: key)
+                case .data(let data):
+                    guard filter.inputKeys.contains(key) else { continue }
+                    filter.setValue(data, forKey: key)
+                case .colorSpace(let name):
+                    guard filter.inputKeys.contains(key), let space = CGColorSpace(name: name as CFString) else { continue }
+                    filter.setValue(space, forKey: key)
                 }
             }
             if let next = filter.outputImage {
                 output = next
             }
         }
-        // 縁のにじみで画像の枠が広がっても、元の枠で切る
-        return output.cropped(to: image.extent)
+        // 縁を伸ばした分と、にじみで広がった枠を、仕上がりの枠で切る
+        return output.cropped(to: frame)
+    }
+
+    /// 2つか4つの値の `CIVector`（中立点・曲線の点・周辺光量の中心）
+    private static func vector(_ values: [Double]) -> CIVector? {
+        switch values.count {
+        case 2: return CIVector(x: CGFloat(values[0]), y: CGFloat(values[1]))
+        case 4: return CIVector(x: CGFloat(values[0]), y: CGFloat(values[1]),
+                                z: CGFloat(values[2]), w: CGFloat(values[3]))
+        default: return nil
+        }
+    }
+
+    /// 粒子（フィルム風のざらつき）を足す。乱数の絵を灰色にして ±`amount` の幅に縮め、
+    /// 粒の大きさ（`size` 画素）に引き伸ばしてから写真に足す。足すのは明るさだけ（色の点は出さない）
+    private static func addingGrain(to image: CIImage, step: PhotoRecipePlan.Step) -> CIImage {
+        guard case .number(let amount)? = step.parameters["amount"],
+              case .number(let size)? = step.parameters["size"],
+              let noise = CIFilter(name: "CIRandomGenerator")?.outputImage,
+              let matrix = CIFilter(name: "CIColorMatrix"),
+              let add = CIFilter(name: "CIAdditionCompositing") else { return image }
+        let scaled = noise.transformed(by: CGAffineTransform(scaleX: CGFloat(size), y: CGFloat(size)))
+        // 赤の乱数（0…1）だけを使い、−amount/2…+amount/2 の灰色にする。足すだけなので透明度は 0
+        let gray = CIVector(x: CGFloat(amount), y: 0, z: 0, w: 0)
+        matrix.setValue(scaled, forKey: kCIInputImageKey)
+        matrix.setValue(gray, forKey: "inputRVector")
+        matrix.setValue(gray, forKey: "inputGVector")
+        matrix.setValue(gray, forKey: "inputBVector")
+        matrix.setValue(CIVector(x: 0, y: 0, z: 0, w: 0), forKey: "inputAVector")
+        matrix.setValue(CIVector(x: CGFloat(-amount / 2), y: CGFloat(-amount / 2), z: CGFloat(-amount / 2), w: 0),
+                        forKey: "inputBiasVector")
+        guard let grain = matrix.outputImage else { return image }
+        add.setValue(grain, forKey: kCIInputImageKey)
+        add.setValue(image, forKey: kCIInputBackgroundImageKey)
+        return add.outputImage ?? image
     }
 
     // MARK: - プレビュー
@@ -162,7 +226,7 @@ final class PhotoRenderer: Sendable {
     /// 画面に出す画像。`loaded` は `load(data:maxPixelSize:)` で**画面の大きさに縮めたもの**
     func preview(_ recipe: PhotoRecipe, loaded: Loaded) -> CGImage? {
         let output = apply(recipe, to: loaded.image)
-        return context.createCGImage(output, from: loaded.image.extent,
+        return context.createCGImage(output, from: output.extent,
                                      format: .RGBA8, colorSpace: loaded.colorSpace)
     }
 
@@ -174,16 +238,33 @@ final class PhotoRenderer: Sendable {
     /// 撮影情報（EXIF の項目・丸めた座標・撮影日）は**原本から** `ImagePreparer.prepare` で
     /// 取る。ここが返すのは画素だけ
     func export(data: Data, recipe: PhotoRecipe) throws -> Data {
-        guard let loaded = Self.load(data: data, maxPixelSize: ImagePreparer.maxPixelSize) else {
+        try export(data: data, recipe: recipe, maxPixelSize: ImagePreparer.maxPixelSize,
+                   quality: ImagePreparer.jpegQuality)
+    }
+
+    /// 端末の写真に保存する大きさ（長い辺）と品質。投稿（1920）より大きく残す（2026-12-14・ひゃんさんの
+    /// 「保存する時も」）。4096 は 1,200 万画素の写真の長い辺と同じくらいで、古い端末でもメモリで落ちない大きさ
+    static let libraryMaxPixelSize = 4096
+    static let libraryJPEGQuality = 0.92
+
+    /// 編集した写真を、端末の写真に保存する JPEG にする（長い辺 4096・品質 0.92）。
+    /// 投稿と同じ関所（`encodeStripped`）を通すので、撮影情報と位置は付かない
+    func exportForLibrary(data: Data, recipe: PhotoRecipe) throws -> Data {
+        try export(data: data, recipe: recipe, maxPixelSize: Self.libraryMaxPixelSize,
+                   quality: Self.libraryJPEGQuality)
+    }
+
+    private func export(data: Data, recipe: PhotoRecipe, maxPixelSize: Int, quality: Double) throws -> Data {
+        guard let loaded = Self.load(data: data, maxPixelSize: maxPixelSize) else {
             throw ImagePreparer.PrepareError.unreadable
         }
         let output = apply(recipe, to: loaded.image)
-        guard let cgImage = context.createCGImage(output, from: loaded.image.extent,
+        guard let cgImage = context.createCGImage(output, from: output.extent,
                                                   format: .RGBA8, colorSpace: loaded.colorSpace),
-              max(cgImage.width, cgImage.height) <= ImagePreparer.maxPixelSize else {
+              max(cgImage.width, cgImage.height) <= maxPixelSize else {
             throw ImagePreparer.PrepareError.encodeFailed
         }
-        return try ImagePreparer.encodeStripped(cgImage)
+        return try ImagePreparer.encodeStripped(cgImage) { try ImagePreparer.encodeJPEG($0, quality: quality) }
     }
 
     /// 投稿の本体にする1枚（投稿画面・`UploadViewModel`）。`source` は**編集の元**

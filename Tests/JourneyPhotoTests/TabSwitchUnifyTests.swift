@@ -71,7 +71,8 @@ final class TabSwitchUnifyTests: XCTestCase {
     func testIdentifiersSurvive() {
         XCTAssertEqual(ProfileTab.posts.tabIdentifier, "profile.tab.posts")
         XCTAssertEqual(InspiredBy.Shelf.wishlist.tabIdentifier, "inspiredPicker.shelf.wishlist")
-        XCTAssertEqual(PhotoEditScreen.Tab.adjust.tabTitle, L("調整", "Adjust"))
+        XCTAssertEqual(PhotoEditScreen.Tab.adjust.tabIdentifier, "photoEdit.tab.adjust")
+        XCTAssertEqual(PhotoEditScreen.Tab.adjust.tabTitle, L("明るさ", "Light"))
         XCTAssertEqual(FollowListView.Kind.followers.tabTitle, FollowListView.Kind.followers.title)
         XCTAssertEqual(PassBook.Order.allCases.map(\.tabTitle), PassBook.Order.allCases.map(\.label))
     }

@@ -35,6 +35,7 @@ final class P2AccessibilityTests: XCTestCase {
     /// 🔴 **操作で編集前を出したまま編集したら、編集後に戻す**（写真が動かず「効かない」と取り違える）
     func testEditingEndsTheActionComparison() async {
         var screen = PhotoEditScreen()
+        screen.tab = .adjust
         screen.toggleCompare()
         screen.dragAdjustment(30)
         XCTAssertFalse(screen.showsBeforeLabel, "つまみを動かしても編集前のまま")

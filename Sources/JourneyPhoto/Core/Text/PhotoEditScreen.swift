@@ -10,99 +10,7 @@ import Foundation
 /// プリセット名は今のまま）。
 struct PhotoEditScreen: Equatable {
 
-    /// フィルム / 調整。2026-10-31（#426）: マイページと同じ下線の札（`PagedTab`・`ProfileTabBar`）
-    enum Tab: String, CaseIterable, Equatable, PagedTab {
-        case film, adjust
-
-        var tabTitle: String {
-            switch self {
-            case .film: return L("フィルム", "Film")
-            case .adjust: return L("調整", "Adjust")
-            }
-        }
-
-        var tabIdentifier: String { "photoEdit.tab.\(rawValue)" }
-    }
-
-    /// 調整の6項目（並びは画面の順）
-    enum Adjustment: String, CaseIterable, Identifiable, Equatable {
-        case exposure, contrast, saturation, temperature, highlights, shadows
-
-        var id: String { rawValue }
-
-        var label: String {
-            switch self {
-            case .exposure: return L("露出", "Exposure")
-            case .contrast: return L("コントラスト", "Contrast")
-            case .saturation: return L("彩度", "Saturation")
-            case .temperature: return L("色温度", "Warmth")
-            case .highlights: return L("ハイライト", "Highlights")
-            case .shadows: return L("シャドウ", "Shadows")
-            }
-        }
-
-        /// SF Symbols の名前
-        var symbol: String {
-            switch self {
-            case .exposure: return "sun.max"
-            case .contrast: return "circle.lefthalf.filled"
-            case .saturation: return "drop"
-            case .temperature: return "thermometer.medium"
-            case .highlights: return "circle.tophalf.filled"
-            case .shadows: return "circle.bottomhalf.filled"
-            }
-        }
-
-        /// レシピの値（露出は EV・ほかは −1…+1）
-        func value(in recipe: PhotoRecipe) -> Double {
-            switch self {
-            case .exposure: return recipe.exposure
-            case .contrast: return recipe.contrast
-            case .saturation: return recipe.saturation
-            case .temperature: return recipe.temperature
-            case .highlights: return recipe.highlights
-            case .shadows: return recipe.shadows
-            }
-        }
-
-        func setting(_ value: Double, in recipe: PhotoRecipe) -> PhotoRecipe {
-            var next = recipe
-            switch self {
-            case .exposure: next.exposure = value
-            case .contrast: next.contrast = value
-            case .saturation: next.saturation = value
-            case .temperature: next.temperature = value
-            case .highlights: next.highlights = value
-            case .shadows: next.shadows = value
-            }
-            return next.sanitized
-        }
-
-        /// レシピの値の幅の端（つまみの ±100 がここに当たる）
-        private var unit: Double {
-            self == .exposure ? PhotoRecipe.exposureRange.upperBound : PhotoRecipe.unitRange.upperBound
-        }
-
-        /// つまみの位置（−100…+100）
-        func sliderValue(in recipe: PhotoRecipe) -> Double {
-            PhotoRecipe.clamp(value(in: recipe) / unit * 100, PhotoEditScreen.adjustmentSliderRange)
-        }
-
-        /// つまみの位置 → レシピの値。**整数に丸める**（表示する値と描く値をそろえる）
-        func recipeValue(slider: Double) -> Double {
-            PhotoRecipe.clamp(slider, PhotoEditScreen.adjustmentSliderRange).rounded() / 100 * unit
-        }
-
-        /// 変えてあるか（つまみの表示で 0 でない）。真鍮の点とアイコンの色を決める
-        func isChanged(in recipe: PhotoRecipe) -> Bool {
-            sliderValue(in: recipe).rounded() != 0
-        }
-
-        /// 読み上げ（「露出・変えてあります」。ストーリーの道具と同じ言い方）
-        func accessibilityLabel(changed: Bool) -> String {
-            changed ? L("\(label)、変えてあります", "\(label), adjusted") : label
-        }
-    }
+    // 札（`Tab`）・印（`Item`）・つまみの項目（`Adjustment`）は `PhotoEditTools.swift`
 
     static let adjustmentSliderRange: ClosedRange<Double> = -100...100
     static let strengthSliderRange: ClosedRange<Double> = 0...100
@@ -112,7 +20,12 @@ struct PhotoEditScreen: Equatable {
 
     private(set) var history: PhotoEditHistory
     var tab: Tab = .film
-    var adjustment: Adjustment = .exposure
+    /// 札ごとに選んでいる印（札を行き来しても選んだ印を覚えておく）
+    private var chosen: [Tab: Item] = [:]
+    /// トーンカーブで動かしている線（明るさ・赤・緑・青）
+    var curveChannel: PhotoCurves.Channel = .master
+    /// 色ごとの調整で選んでいる色
+    var mixerBand: PhotoColorBand = .red
 
     init(original: PhotoRecipe = .identity) {
         history = PhotoEditHistory(original: original)
@@ -153,18 +66,41 @@ struct PhotoEditScreen: Equatable {
         history.preview(next)
     }
 
-    // MARK: - 調整
+    // MARK: - 札の中の印
 
-    var adjustmentSlider: Double { adjustment.sliderValue(in: current).rounded() }
+    /// 今の札で選んでいる印（印の列が無い札は nil）
+    var item: Item? {
+        get { chosen[tab] ?? tab.items.first }
+        set { if let newValue, tab.items.contains(newValue) { chosen[tab] = newValue } }
+    }
+
+    /// 今の札で選んでいるつまみの項目（トーンカーブ・色ごとを選んでいれば nil）。
+    /// 入れると、その項目の札へ移って選ぶ
+    var adjustment: Adjustment? {
+        get {
+            if case .adjustment(let a)? = item { return a }
+            return nil
+        }
+        set {
+            guard let newValue else { return }
+            tab = newValue.tab
+            chosen[tab] = .adjustment(newValue)
+        }
+    }
+
+    // MARK: - つまみ1本の項目
+
+    var adjustmentSlider: Double { adjustment.map { $0.sliderValue(in: current).rounded() } ?? 0 }
 
     mutating func dragAdjustment(_ slider: Double) {
+        guard let adjustment else { return }
         endActionCompare()
         history.preview(adjustment.setting(adjustment.recipeValue(slider: slider), in: current))
     }
 
     /// 「0に戻す」（1手として。取り消せる）
     mutating func resetAdjustment() {
-        guard adjustment.isChanged(in: current) else { return }
+        guard let adjustment, adjustment.isChanged(in: current) else { return }
         endActionCompare()
         history.apply(adjustment.setting(0, in: current))
     }
@@ -172,6 +108,212 @@ struct PhotoEditScreen: Equatable {
     /// 指を離した。動かした分を1手にする
     mutating func endDrag() {
         history.commit()
+    }
+
+    // MARK: - トーンカーブ
+
+    /// 今の線（5点。横の位置は決まっていて、縦だけ動かす・`PhotoToneCurve.xs`）
+    var curve: PhotoToneCurve { current.sanitized.curves[curveChannel] }
+
+    /// 点 `index` を高さ `y`（0…1）へ。**両端の点も動かせる**（黒を持ち上げる・白を下げるのも曲線の役目）。
+    /// 隣の点を追い越さない（`PhotoToneCurve` が上り坂に揃える）
+    mutating func dragCurve(point index: Int, y: Double) {
+        guard PhotoToneCurve.xs.indices.contains(index), y.isFinite else { return }
+        endActionCompare()
+        var ys = curve.ys
+        ys[index] = min(max(y, 0), 1)
+        var next = current
+        next.curves[curveChannel] = PhotoToneCurve(ys: ys)
+        history.preview(next.sanitized)
+    }
+
+    /// 今の線をまっすぐに戻す（1手）
+    mutating func resetCurve() {
+        guard !curve.isIdentity else { return }
+        endActionCompare()
+        var next = current
+        next.curves[curveChannel] = .identity
+        history.apply(next.sanitized)
+    }
+
+    // MARK: - 色ごとの調整
+
+    /// 選んでいる色のつまみの位置（−100…+100）
+    func mixerSlider(_ part: MixerPart) -> Double {
+        (part.value(in: current.sanitized.mixer[mixerBand]) * 100).rounded()
+    }
+
+    mutating func dragMixer(_ part: MixerPart, slider: Double) {
+        endActionCompare()
+        let value = PhotoRecipe.clamp(slider, Self.adjustmentSliderRange).rounded() / 100
+        var next = current
+        next.mixer[mixerBand] = part.setting(value, in: next.mixer[mixerBand])
+        history.preview(next.sanitized)
+    }
+
+    /// 選んでいる色の3本を 0 に戻す（1手）
+    mutating func resetMixerBand() {
+        guard !current.sanitized.mixer[mixerBand].isZero else { return }
+        endActionCompare()
+        var next = current
+        next.mixer[mixerBand] = .zero
+        history.apply(next.sanitized)
+    }
+
+    /// 変えてある色か（色の丸に真鍮の点を付ける）
+    func isMixerBandChanged(_ band: PhotoColorBand) -> Bool {
+        !current.sanitized.mixer[band].isZero
+    }
+
+    // MARK: - 切り抜き・回転
+
+    /// 写真の大きさ（画素。向きを直した後）。切り抜きの枠の比を決めるのに使う。読み終えたら画面が入れる
+    var imageSize: PixelSize?
+
+    struct PixelSize: Equatable {
+        var width: Double
+        var height: Double
+    }
+
+    var geometry: PhotoGeometry { current.sanitized.geometry }
+
+    /// 回して傾きを直した枠の大きさ（写真の大きさが分からなければ nil）
+    var cropFrameSize: (width: Double, height: Double)? {
+        guard let imageSize else { return nil }
+        return PhotoGeometryPlan.frameSize(width: imageSize.width, height: imageSize.height, geometry: geometry)
+    }
+
+    /// 選んでいる縦横比の、画素での比（自由なら nil）
+    private var cropRatio: Double? {
+        guard let frame = cropFrameSize else { return nil }
+        return PhotoGeometryPlan.ratio(geometry.aspect, frameWidth: frame.width, frameHeight: frame.height)
+    }
+
+    /// 縦横比を選ぶ（1手）。今の枠の真ん中のまま、その比で一番大きい枠にする。自由は枠を残す
+    mutating func selectAspect(_ aspect: PhotoCropAspect) {
+        endActionCompare()
+        var next = current.sanitized
+        next.geometry.aspect = aspect
+        if let frame = cropFrameSize,
+           let ratio = PhotoGeometryPlan.ratio(aspect, frameWidth: frame.width, frameHeight: frame.height) {
+            let crop = next.geometry.crop ?? .full
+            next.geometry.crop = PhotoGeometryPlan.fitted(ratio: ratio, frameWidth: frame.width, frameHeight: frame.height,
+                                                          centerX: crop.x + crop.width / 2,
+                                                          centerY: crop.y + crop.height / 2)
+        }
+        history.apply(next.sanitized)
+    }
+
+    /// 縦と横を入れ替える（4:5 ⇄ 5:4。1:1・自由・元の比率では何もしない）
+    var canSwapAspect: Bool { geometry.aspect.swapped != geometry.aspect }
+
+    mutating func swapAspect() {
+        guard canSwapAspect else { return }
+        selectAspect(geometry.aspect.swapped)
+    }
+
+    /// 右へ 90° 回す（1手）。切り抜きの枠も一緒に回す。比は縦横が入れ替わる
+    mutating func turnClockwise() {
+        endActionCompare()
+        var next = current.sanitized
+        next.geometry.quarterTurns = (next.geometry.quarterTurns + 1) % 4
+        next.geometry.crop = next.geometry.crop.map(PhotoGeometryPlan.turnedClockwise)
+        next.geometry.aspect = next.geometry.aspect.swapped
+        history.apply(next.sanitized)
+    }
+
+    /// 左右反転（1手）。切り抜きの枠も一緒に返す
+    mutating func flipHorizontally() {
+        endActionCompare()
+        var next = current.sanitized
+        next.geometry.flipped.toggle()
+        next.geometry.crop = next.geometry.crop.map(PhotoGeometryPlan.flipped)
+        history.apply(next.sanitized)
+    }
+
+    /// 傾きの補正のつまみ（−45…+45 度。0.1 度刻み）
+    var straightenSlider: Double { (geometry.straighten * 10).rounded() / 10 }
+
+    /// 傾きを動かしている途中（離したら `endDrag`）。比を選んでいれば、枠を新しい土台の比に合わせ直す
+    mutating func dragStraighten(_ degrees: Double) {
+        endActionCompare()
+        var next = current.sanitized
+        next.geometry.straighten = (PhotoRecipe.clamp(degrees, PhotoGeometry.straightenRange) * 10).rounded() / 10
+        history.preview(refitted(next))
+    }
+
+    /// 枠ごと動かす（`dx`・`dy` は枠の割合）
+    mutating func moveCrop(from start: PhotoCropRect, dx: Double, dy: Double) {
+        endActionCompare()
+        var next = current.sanitized
+        next.geometry.crop = PhotoGeometryPlan.moved(start, dx: dx, dy: dy)
+        history.preview(next.sanitized)
+    }
+
+    /// 隅を引っぱる（`start` は引き始めの枠。選んだ比を保つ）
+    mutating func dragCropCorner(_ corner: PhotoGeometryPlan.Corner, from start: PhotoCropRect, dx: Double, dy: Double) {
+        guard let frame = cropFrameSize else { return }
+        endActionCompare()
+        var next = current.sanitized
+        next.geometry.crop = PhotoGeometryPlan.dragged(start, corner: corner, dx: dx, dy: dy, ratio: cropRatio,
+                                                       frameWidth: frame.width, frameHeight: frame.height)
+        history.preview(next.sanitized)
+    }
+
+    /// 元に戻せる形の変更があるか
+    var canResetGeometry: Bool { !geometry.isIdentity || geometry.aspect != .free }
+
+    /// 切り抜き・回転・傾きを全部元に戻す（1手）
+    mutating func resetGeometry() {
+        guard canResetGeometry else { return }
+        endActionCompare()
+        var next = current
+        next.geometry = .identity
+        history.apply(next.sanitized)
+    }
+
+    /// 傾きを変えたあと、選んでいる比の枠を新しい土台に合わせ直す（比が崩れないように）
+    private func refitted(_ recipe: PhotoRecipe) -> PhotoRecipe {
+        var next = recipe
+        guard let imageSize, let crop = next.geometry.crop else { return next.sanitized }
+        let frame = PhotoGeometryPlan.frameSize(width: imageSize.width, height: imageSize.height, geometry: next.geometry)
+        guard let ratio = PhotoGeometryPlan.ratio(next.geometry.aspect, frameWidth: frame.width, frameHeight: frame.height) else {
+            return next.sanitized
+        }
+        let fitted = PhotoGeometryPlan.fitted(ratio: ratio, frameWidth: frame.width, frameHeight: frame.height,
+                                              centerX: crop.x + crop.width / 2, centerY: crop.y + crop.height / 2)
+        // 大きさは今の枠より大きくしない（引き締めた枠を傾きのたびに広げない）
+        let scale = min(1, crop.width / fitted.width, crop.height / fitted.height)
+        next.geometry.crop = PhotoCropRect(x: crop.x + crop.width / 2 - fitted.width * scale / 2,
+                                           y: crop.y + crop.height / 2 - fitted.height * scale / 2,
+                                           width: fitted.width * scale, height: fitted.height * scale).sanitized
+        return next.sanitized
+    }
+
+    /// 描いてもらうレシピ。切り抜きの札では枠の外も見せる（切り抜く前の写真に枠を重ねる）。ほかの札では切った姿
+    var previewRecipe: PhotoRecipe { tab == .crop ? current.withoutCrop : current }
+
+    // MARK: - 写真に保存（2026-12-14）
+
+    /// 保存の印の読み上げ
+    static var saveButtonLabel: String { L("写真に保存", "Save to Photos") }
+
+    /// 保存の結果の一言（写真の上に出す）
+    static func saveMessage(for outcome: ComposeGuide.SaveOutcome) -> String {
+        switch outcome {
+        case .saved: return L("編集した写真を保存しました", "Saved the edited photo")
+        case .denied: return L("写真への保存が許可されていません。設定の「写真」から許可できます",
+                               "Saving to Photos isn't allowed. You can allow it in Settings.")
+        case .failed: return L("保存できませんでした。もう一度お試しください", "Couldn't save. Please try again.")
+        }
+    }
+
+    /// 傾きの文字（+1.5° / 0° / −2.0°）。負の符号はマイナス記号
+    static func degreesText(_ degrees: Double) -> String {
+        let d = (PhotoRecipe.clamp(degrees, PhotoGeometry.straightenRange) * 10).rounded() / 10
+        if d == 0 { return "0°" }
+        let body = String(format: "%.1f°", abs(d))
+        return d > 0 ? "+" + body : "−" + body
     }
 
     /// つまみの値の文字（+12 / 0 / −5）。負の符号は文字のハイフンではなくマイナス記号
