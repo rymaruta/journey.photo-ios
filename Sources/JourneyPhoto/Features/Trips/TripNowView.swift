@@ -1,0 +1,438 @@
+import SwiftUI
+
+/// 「旅のいま」の1日ぶんの材料（プランからでも、圏外で端末に保存した中身からでも同じ形にする）
+struct TripNowDay: Equatable {
+    let planId: String
+    let title: String
+    /// 1から
+    let dayNumber: Int
+    /// 0から（出発の時刻を覚える鍵・`TripStartStore`）
+    let dayIndex: Int
+    /// 今日の日付（`YYYY-MM-DD`）
+    let ymd: String
+    let stops: [TripNow.Stop]
+    /// 明日の1か所目（全部着いたあとの一行）
+    let tomorrowFirst: String?
+    /// 明日の出発の時刻（分）
+    let tomorrowStart: Int
+
+    /// プランから作る。今日がプランの日に入っていなければ nil
+    @MainActor
+    static func make(plan: TripPlan, index: [OfficialSpot], places: [DerivedSpot.Place], now: Date = Date()) -> TripNowDay? {
+        guard let di = TripPlanText.todayIndex(days: plan.days, start: plan.startDate, end: plan.endDate, now: now, in: .current),
+              plan.days.indices.contains(di) else { return nil }
+        let lookup = TripPlanText.SpotLookup(index)
+        let stops = plan.days[di].items.map { item -> TripNow.Stop in
+            let place = TripDraft.place(for: item, index: index, places: places)
+            let spot = lookup.spot(for: item)
+            return TripNow.Stop(key: SavedSpotsTrip.itemKey(item), name: place.name, coords: place.coords,
+                                stay: TripTimes.stayMinutes(for: spot), times: spot?.timeKeys ?? [])
+        }
+        let next = di + 1
+        let tomorrow = plan.days.indices.contains(next) ? plan.days[next].items.first : nil
+        let tomorrowYMD = plan.days.indices.contains(next)
+            ? TripPlanText.dayDate(index: next, day: plan.days[next], start: plan.startDate, end: plan.endDate) : nil
+        let ymd = TripPlanText.dayDate(index: di, day: plan.days[di], start: plan.startDate, end: plan.endDate)
+            ?? TripPlanText.ymd(pickedIn: .current, now)
+        return TripNowDay(planId: plan.planId, title: plan.displayTitle, dayNumber: di + 1, dayIndex: di, ymd: ymd,
+                          stops: stops,
+                          tomorrowFirst: tomorrow.map { TripDraft.place(for: $0, index: index, places: places).name },
+                          tomorrowStart: TripStartStore.shared.minutes(planId: plan.planId, ymd: tomorrowYMD, day: next))
+    }
+
+    /// 圏外で、端末に保存した中身から作る（板 72c と同じ中身）。今日の日が無ければ nil
+    @MainActor
+    static func make(manifest: OfflineTripManifest, now: Date = Date()) -> TripNowDay? {
+        let today = TripPlanText.ymd(pickedIn: .current, now)
+        guard let at = manifest.days.firstIndex(where: { $0.date == today }) else { return nil }
+        let day = manifest.days[at]
+        let next = manifest.days.indices.contains(at + 1) ? manifest.days[at + 1] : nil
+        return TripNowDay(planId: manifest.planId, title: TripPlan.displayTitle(manifest.title),
+                          dayNumber: day.number, dayIndex: day.number - 1, ymd: today,
+                          stops: day.stops.map { TripNow.Stop(key: $0.key, name: $0.name, coords: $0.coords) },
+                          tomorrowFirst: next?.stops.first?.name,
+                          tomorrowStart: TripStartStore.shared.minutes(planId: manifest.planId, ymd: next?.date, day: day.number))
+    }
+}
+
+/// ホームの「旅の途中」の札から開く（2026-12-14・頁23の案3）。プランを読んでから「旅のいま」を出す。
+/// **圏外で端末に保存した旅があれば、それで組む**（サーバーを待たない）。今日がプランの日でなければ、今までどおり日程を開く
+struct TripNowOpenView: View {
+    let planId: String
+    @StateObject private var model = TripPlansModel()
+    @EnvironmentObject private var environment: AppEnvironment
+    @EnvironmentObject private var offline: OfflineTripStore
+    @EnvironmentObject private var connectivity: Connectivity
+    @EnvironmentObject private var hidden: ModerationStore
+    @State private var index: [OfficialSpot] = []
+    @State private var places: [DerivedSpot.Place] = []
+    /// 索引を聞き終えたか（成否を問わない）。聞き終えるまでは骨組みを出す（`sp_…` を名前として見せない）
+    @State private var indexTried = false
+    @State private var day: TripNowDay?
+
+    private var manifest: OfflineTripManifest? { offline.manifest(planId) }
+
+    var body: some View {
+        Group {
+            if let day {
+                TripNowView(day: day, offlineSaved: manifest != nil)
+            } else if model.plan(planId) != nil, indexTried {
+                // 今日がプランの日に入っていない（日付を変えた・日付の無いプラン）: 今までどおりの日程
+                TripPlanOpenView(planId: planId, opensToday: true)
+            } else if model.status == .failed {
+                ErrorBanner(title: Labels.Common.loadFailed, message: Labels.Common.checkConnection) {
+                    Task { await load() }
+                }
+            } else if model.status == .loaded, model.plan(planId) == nil {
+                ErrorBanner(message: L("プランが見つかりません", "Trip not found"))
+            } else {
+                JPLoadingState(kind: .rows).padding(.horizontal, JPSpace.gutter)
+            }
+        }
+        .webScreen()
+        .task { await load() }
+        .onChange(of: model.plans) { _, _ in rebuild() }
+    }
+
+    private func load() async {
+        // 圏外で保存した旅があれば、まずそれで出す（電波が戻ったらプランで組み直す）
+        if connectivity.isOffline, let manifest, let saved = TripNowDay.make(manifest: manifest) {
+            day = saved
+        }
+        // 索引とプランを同時に聞く（日程の画面の `loadSources` と同じ形）
+        async let indexCall = try? await environment.spots.fetchIndex()
+        await model.load(environment: environment)
+        let fetchedIndex = await indexCall
+        if let fetchedIndex { index = fetchedIndex }
+        indexTried = true
+        rebuild()
+        // 撮影地（`location`）が今日の日程にあるときだけ、名前と座標のために写真の一覧を読む（重いので、要らない日は読まない）
+        guard let plan = model.plan(planId), needsPlaces(plan),
+              let photos = try? await environment.gallery.fetchPhotos() else { return }
+        places = await Self.buildPlaces(photos, dropped: hidden.snapshot)
+        rebuild()
+    }
+
+    /// 撮影地の行（主スレッドの外・`TripPlanDetailView.buildPlaces` と同じ）
+    nonisolated private static func buildPlaces(_ photos: [Photo], dropped: ModerationSnapshot) async -> [DerivedSpot.Place] {
+        await OffMain.run { DerivedSpot.allMergedBySlug(in: dropped.visible(photos)) }
+    }
+
+    private func needsPlaces(_ plan: TripPlan) -> Bool {
+        guard let di = TripPlanText.todayIndex(days: plan.days, start: plan.startDate, end: plan.endDate,
+                                               now: Date(), in: .current),
+              plan.days.indices.contains(di) else { return false }
+        let items = plan.days[di].items + (plan.days.indices.contains(di + 1) ? Array(plan.days[di + 1].items.prefix(1)) : [])
+        return items.contains { if case .location = $0 { return true } else { return false } }
+    }
+
+    /// 材料が変わったときだけ組み直す（描くたびに引かない）
+    private func rebuild() {
+        guard indexTried else { return }
+        if let plan = model.plan(planId) {
+            day = TripNowDay.make(plan: plan, index: index, places: places)
+        } else if connectivity.isOffline, let manifest {
+            day = TripNowDay.make(manifest: manifest)
+        }
+    }
+}
+
+/// 「旅のいま」（模型 P23TripNow）。次の場所を大きく1つ、その下に今日の予定
+struct TripNowView: View {
+    let day: TripNowDay
+    /// 端末に保存した旅か（圏外でも見られると書くのは、そのときだけ）
+    let offlineSaved: Bool
+
+    @ObservedObject private var starts = TripStartStore.shared
+    @State private var arrived = 0
+    @State private var loadedProgress = false
+    @State private var now = Date()
+    @State private var onScreen = false
+
+    private var start: Int { starts.minutes(planId: day.planId, ymd: day.ymd, day: day.dayIndex) }
+    private var rows: [TripNow.Row] { TripNow.rows(day.stops, arrived: arrived, start: start) }
+    private var nextIndex: Int? { TripNow.nextIndex(arrived: arrived, count: day.stops.count) }
+
+    var body: some View {
+        let rows = self.rows
+        ScrollView {
+            VStack(alignment: .leading, spacing: JPSpace.l) {
+                header
+                if day.stops.isEmpty {
+                    emptyCard
+                } else if let ni = nextIndex, rows.indices.contains(ni) {
+                    nextCard(rows[ni], previous: ni > 0 ? day.stops[ni - 1] : nil)
+                } else {
+                    doneCard
+                }
+                if !rows.isEmpty { todayList(rows) }
+                footer
+            }
+            .padding(.horizontal, JPSpace.gutter)
+            .padding(.top, JPSpace.s)
+            .padding(.bottom, JPSpace.screenEnd)
+        }
+        .safeAreaInset(edge: .bottom) { postButton }
+        .navigationTitle(L("旅のいま", "Trip now"))
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                NavigationLink {
+                    TripPlanOpenView(planId: day.planId, opensToday: true)
+                } label: {
+                    Text(L("日程", "Plan"))
+                        .font(JPFont.bodyEmphasis)
+                        .foregroundStyle(WebTheme.text)
+                        .webTappable()
+                }
+                .accessibilityLabel(L("日程を全部見る", "See the whole plan"))
+                .accessibilityIdentifier("tripNow.plan")
+            }
+        }
+        .onAppear {
+            onScreen = true
+            guard !loadedProgress else { return }
+            loadedProgress = true
+            arrived = TripNow.clamp(TripNowProgress.shared.arrived(planId: day.planId, ymd: day.ymd), count: day.stops.count)
+        }
+        .onDisappear { onScreen = false }
+        // 日の入りまでの残りを1分ごとに直す（画面を離れたら止まる）
+        .task {
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 60_000_000_000)
+                now = Date()
+            }
+        }
+    }
+
+    // MARK: - 見出し
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: JPSpace.xxs) {
+            JPEyebrowLine(TripNow.eyebrow(dayNumber: day.dayNumber))
+            Text(day.title)
+                .font(JPFont.screenTitle)
+                .foregroundStyle(WebTheme.text)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+            if let label = TakenDay.label(day.ymd) {
+                Text(label)
+                    .font(JPFont.footnote)
+                    .foregroundStyle(WebTheme.text3)
+            }
+        }
+    }
+
+    // MARK: - 次の場所
+
+    private func nextCard(_ row: TripNow.Row, previous: TripNow.Stop?) -> some View {
+        let move = TripNow.moveLine(from: previous, to: row.stop)
+        let light = lightLine(row.stop)
+        return VStack(alignment: .leading, spacing: JPSpace.xs) {
+            Text(L("次の場所", "Next stop"))
+                .jpEyebrow()
+                .foregroundStyle(WebTheme.accent)
+            Text(row.stop.name)
+                .font(JPFont.cardTitle)
+                .foregroundStyle(WebTheme.text)
+                .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: JPSpace.xxs) {
+                if let planned = TripNow.plannedLine(row.arrive) { infoLine(planned, symbol: "clock") }
+                if let move { infoLine(move, symbol: "figure.walk") }
+                if let light { infoLine(light, symbol: "sun.horizon") }
+            }
+            HStack(spacing: JPSpace.xs) {
+                if let coords = row.stop.coords {
+                    Button {
+                        Task { await SpotDirections.openDirections(name: row.stop.name, coords: coords, stillWanted: { onScreen }) }
+                    } label: {
+                        Label(L("経路", "Directions"), systemImage: "arrow.triangle.turn.up.right.diamond")
+                            .frame(maxWidth: .infinity)
+                            .jpPillButton(.outline)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint(L("Apple のマップで、今いる所からの経路を開きます", "Opens directions in Apple Maps"))
+                }
+                Button {
+                    setArrived(row.index + 1)
+                } label: {
+                    Text(L("着いた", "I'm here"))
+                        .frame(maxWidth: .infinity)
+                        .jpPillButton(.main(onPhoto: false))
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint(L("次の場所へ進みます", "Moves on to the next stop"))
+                .accessibilityIdentifier("tripNow.arrived")
+            }
+            .padding(.top, JPSpace.xs)
+        }
+        .padding(JPSpace.m)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .jpCardFace()
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(TripNow.spokenNext(row, move: move, light: light))
+        .accessibilityIdentifier("tripNow.next")
+    }
+
+    private func infoLine(_ text: String, symbol: String) -> some View {
+        Label {
+            Text(text).fixedSize(horizontal: false, vertical: true)
+        } icon: {
+            Image(systemName: symbol).foregroundStyle(WebTheme.text3)
+        }
+        .font(JPFont.body)
+        .foregroundStyle(WebTheme.muted)
+    }
+
+    /// 次の場所の日の入り（端末の時計・座標から計算する。圏外でも出る）
+    private func lightLine(_ stop: TripNow.Stop) -> String? {
+        guard let c = stop.coords, let times = SunTimes.compute(day.ymd, lat: c.lat, lng: c.lng),
+              let nowMinute = TripTimes.minuteOfDay(now, zone: .current) else { return nil }
+        // 今日でない日（日付をまたいで開いたままの画面）は言わない
+        guard TripPlanText.ymd(pickedIn: .current, now) == day.ymd else { return nil }
+        return TripNow.lightLine(now: nowMinute, sunset: TripTimes.minuteOfDay(times.sunset, zone: .current))
+    }
+
+    private var doneCard: some View {
+        VStack(alignment: .leading, spacing: JPSpace.xs) {
+            Text(TripNow.doneTitle)
+                .font(JPFont.cardTitle)
+                .foregroundStyle(WebTheme.text)
+            if let line = TripNow.tomorrowLine(firstName: day.tomorrowFirst, start: day.tomorrowStart) {
+                Text(line)
+                    .font(JPFont.body)
+                    .foregroundStyle(WebTheme.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Button {
+                setArrived(max(0, day.stops.count - 1))
+            } label: {
+                Text(L("最後の場所に戻す", "Back to the last stop"))
+                    .font(JPFont.footnote)
+                    .foregroundStyle(WebTheme.text2)
+                    .webTappable()
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(JPSpace.m)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .jpCardFace()
+        .accessibilityIdentifier("tripNow.done")
+    }
+
+    private var emptyCard: some View {
+        VStack(alignment: .leading, spacing: JPSpace.xs) {
+            Text(TripNow.emptyTitle)
+                .font(JPFont.cardTitle)
+                .foregroundStyle(WebTheme.text)
+            NavigationLink {
+                TripPlanOpenView(planId: day.planId, opensToday: true)
+            } label: {
+                Text(L("日程に場所を足す", "Add places to the plan"))
+                    .jpPillButton(.main(onPhoto: false))
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(JPSpace.m)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .jpCardFace()
+    }
+
+    // MARK: - 今日の予定
+
+    private func todayList(_ rows: [TripNow.Row]) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            JPEyebrowLine(L("今日の予定", "Today's plan"))
+                .padding(.bottom, JPSpace.xs)
+            ForEach(rows) { row in
+                Button {
+                    // 行を押すと、その場所を次にする（「着いた」を押しすぎたとき・順を変えて回ったときに戻せる）
+                    setArrived(row.index)
+                } label: {
+                    listRow(row)
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint(row.mark == .next ? "" : L("ここを次の場所にします", "Makes this the next stop"))
+                if row.index < rows.count - 1 { JPCardDivider() }
+            }
+        }
+    }
+
+    private func listRow(_ row: TripNow.Row) -> some View {
+        HStack(spacing: JPSpace.s) {
+            markDot(row.mark)
+            Text(row.arrive.map(TripTimes.clock) ?? "—")
+                .font(JPFont.footnote.monospacedDigit())
+                .foregroundStyle(WebTheme.text3)
+                .frame(minWidth: 40, alignment: .leading)
+            Text(row.stop.name)
+                .font(JPFont.body)
+                .foregroundStyle(row.mark == .done ? WebTheme.text3 : WebTheme.text)
+                .lineLimit(2)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Text(row.mark.label)
+                .font(JPFont.caption)
+                .foregroundStyle(row.mark == .next ? WebTheme.accent : WebTheme.text3)
+        }
+        .frame(minHeight: JPHeight.row)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel([TripTimes.spokenStop(row.arrive, name: row.stop.name), row.mark.label].joined(separator: L("、", ", ")))
+        .accessibilityIdentifier("tripNow.row")
+    }
+
+    /// 行の頭の丸（済: 真鍮の塗り、次: 真鍮の輪、これから: 白 14% の輪）。真鍮は黒い地の上だけ
+    private func markDot(_ mark: TripNow.Mark) -> some View {
+        ZStack {
+            switch mark {
+            case .done:
+                Circle().fill(WebTheme.accent)
+                Image(systemName: "checkmark").font(.system(size: 7, weight: .bold)).foregroundStyle(WebTheme.accentText)
+            case .next:
+                Circle().strokeBorder(WebTheme.accent, lineWidth: JPStroke.emphasis)
+            case .later:
+                Circle().strokeBorder(WebTheme.line, lineWidth: JPStroke.hairline)
+            }
+        }
+        .frame(width: 14, height: 14)
+        .accessibilityHidden(true)
+    }
+
+    // MARK: - 足元
+
+    private var footer: some View {
+        VStack(alignment: .leading, spacing: JPSpace.xxs) {
+            if offlineSaved {
+                Label(TripNow.offlineNote, systemImage: "antenna.radiowaves.left.and.right.slash")
+                    .font(JPFont.footnote)
+                    .foregroundStyle(WebTheme.text3)
+            }
+            if !day.stops.isEmpty {
+                Text(TripNow.estimateNote)
+                    .font(JPFont.footnote)
+                    .foregroundStyle(WebTheme.text3)
+            }
+        }
+    }
+
+    private var postButton: some View {
+        Button {
+            MissionRouter.shared.post()
+        } label: {
+            Label(L("撮った写真を投稿する", "Post your photos"), systemImage: "plus")
+                .frame(maxWidth: .infinity)
+                .jpPillButton(.outline)
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, JPSpace.gutter)
+        .padding(.vertical, JPSpace.xs)
+        .background(WebTheme.background)
+        .accessibilityIdentifier("tripNow.post")
+    }
+
+    private func setArrived(_ value: Int) {
+        let next = TripNow.clamp(value, count: day.stops.count)
+        withAnimation(.easeOut(duration: 0.2)) { arrived = next }
+        TripNowProgress.shared.set(next, planId: day.planId, ymd: day.ymd)
+    }
+}
