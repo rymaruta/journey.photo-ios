@@ -2,6 +2,17 @@
   "_comment": "「新しくなったこと」の中身（WhatsNew.swift）。版ごとに1つ足す。version はその項目が初めて入る版（MARKETING_VERSION）。新しい版を上に。destination は home / search / map / mypage（下の札）か passBook / visitedMap / tripPlans（ホームに積む画面）のどれか（無ければ説明だけ）。symbol は SF Symbols の名前。announce: true を付けた版だけ起動でシートを出す（無ければホームの印だけ・札 #628。大きく変わる版にだけ付ける、決めるのは owner）",
   "releases": [
     {
+      "version": "1.5.6",
+      "date": "2026-12-14",
+      "items": [
+        {
+          "symbol": "music.note.list",
+          "title": { "ja": "マイページの曲を5曲まで", "en": "Up to five songs on your profile" },
+          "detail": { "ja": "プロフィールの編集で、曲を5曲まで入れられます。マイページでは、曲を左右にスワイプして切り替えられます。", "en": "Add up to five songs in Edit profile. On your profile, swipe the song left or right to switch." }
+        }
+      ]
+    },
+    {
       "version": "1.5.3",
       "date": "2026-12-14",
       "items": [
