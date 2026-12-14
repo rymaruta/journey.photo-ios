@@ -169,6 +169,10 @@ struct TripPlanDetailView: View {
         get { TripPlanText.nameIndex(loaded: loadedIndex, candidates: aiNotes.note(planId)?.candidates ?? []) }
         nonmutating set { loadedIndex = newValue }
     }
+    /// 描き直しても材料が同じなら作り直さない控え（2026-12-14 軽量化・札 #899・`TripPlanDetailMemo`）
+    @State private var memo = TripPlanDetailMemo()
+    /// `index` を鍵で引く表（2026-12-14 軽量化・札 #899）。索引か AI の候補が変わったときだけ作り直す
+    private var lookup: TripPlanText.SpotLookup { memo.lookup(index) }
     /// 索引を一度でも聞き終えたか（成否を問わない）。聞き終えるまでは、名前を引けない観光スポットの行を骨組みにする
     @State private var indexTried = false
     /// 候補の材料（写真の一覧・スポットの索引）を**取れなかった**か。
@@ -240,6 +244,11 @@ struct TripPlanDetailView: View {
         indexTried = true
         let fetchedPhotos = await photosCall
         if let fetchedPhotos { photos = fetchedPhotos; gotPhotos = true }
+        // 撮影地の行は、自分の写真と別名を聞いている間に主スレッドの外で作っておく（2026-12-14 軽量化・札 #899）。
+        // 入れるのは今までどおり読み終えたとき（下の `landPlaces`）
+        let placesTicket = memo.startPlaces()
+        let placesSource = photos, placesDropped = dropped
+        async let builtPlaces = Self.buildPlaces(placesSource, dropped: placesDropped)
         // 自分の写真（札 #710 の案3）。ログインしている人の分だけ。取れなかった回は前の分を残す
         var mine: [Photo]?
         if auth.userId != nil { mine = try? await environment.photos.myPhotos() }
@@ -249,11 +258,34 @@ struct TripPlanDetailView: View {
         let fetchedAliases = await environment.spots.fetchAliases()
         if !fetchedAliases.isEmpty { aliases = fetchedAliases }
         sourcesFailed = !gotPhotos || !gotIndex
-        refreshPlaces()
+        let nextPlaces = await builtPlaces
+        landPlaces(nextPlaces, ticket: placesTicket, needsFront: false)
     }
 
+    /// 撮影地の行を作り直す（画面に戻ったとき・ブロックが届いたとき）。
+    ///
+    /// 2026-12-14 軽量化・札 #899: 公開の写真を全部なめるので重い（`allMergedBySlug`）。主スレッドの外で作り、
+    /// できるまでは前の行を出したままにする（空にしない）。前は主スレッドで作り、その間画面が止まっていた
     private func refreshPlaces() {
-        places = DerivedSpot.allMergedBySlug(in: dropped.visible(photos))
+        let ticket = memo.startPlaces()
+        let snapshot = dropped, source = photos
+        Task { @MainActor in
+            let next = await Self.buildPlaces(source, dropped: snapshot)
+            landPlaces(next, ticket: ticket, needsFront: true)
+        }
+    }
+
+    /// 撮影地の行（主スレッドの外・`OffMain`）
+    nonisolated private static func buildPlaces(_ photos: [Photo], dropped: ModerationSnapshot) async -> [DerivedSpot.Place] {
+        await OffMain.run { DerivedSpot.allMergedBySlug(in: dropped.visible(photos)) }
+    }
+
+    /// できた撮影地の行を入れる。**後から頼んだ分が先にできていたら、古い分では上書きしない**。
+    /// 画面に戻ったとき・ブロックで作り直した分は、上に別の画面を積んでいる間は入れない
+    /// （行が消えると上の画面が閉じる。前は作るのが一瞬だったので、積む前に入っていた）
+    private func landPlaces(_ next: [DerivedSpot.Place], ticket: Int, needsFront: Bool) {
+        guard memo.isLatestPlaces(ticket), !needsFront || onTop else { return }
+        places = next
     }
 
     /// 圏外で、端末に保存した中身がある（板 72c）。**このときはプランを変えさせない**（電波が戻るまで）
@@ -725,9 +757,13 @@ struct TripPlanDetailView: View {
         })
         // 候補のシートの季節の一文のために、「行きたい」の撮影スポットも（ふつうは数か所）
         let wanted = wishlist.spotIds
-        return SpotDetailNeeds.indexOnly(index.filter {
-            ids.contains($0.spotId) || wanted.contains(SavedSpotKey.official($0.slug))
-        })
+        let index = self.index
+        // 索引をなめるのは、索引・日程の観光スポット・行きたい場所が変わったときだけ（2026-12-14 軽量化・札 #899）
+        return memo.needs(.init(index: index, ids: ids, wanted: wanted)) {
+            SpotDetailNeeds.indexOnly(index.filter {
+                ids.contains($0.spotId) || wanted.contains(SavedSpotKey.official($0.slug))
+            })
+        }
     }
 
     /// 区間の材料と区間（日ごと）。🔴 **描くたびに1回だけ作り、日の節へ渡す**（確かめ役の指摘: 日の節ごと・区間ごとに
@@ -739,29 +775,35 @@ struct TripPlanDetailView: View {
         var key: String { all.map(\.key).joined(separator: ";") }
         /// 座標のある場所が1か所だけのとき、その番号と1行
         let single: (number: Int, hint: String)?
+        /// 日の地図の場所（日の節の「地図で見る」・2026-12-14 軽量化・札 #899: 日の節で作り直さない）
+        let mapStopsByDay: [[TripDayMap.Stop]]
 
         func legs(_ di: Int) -> [TripTravel.Leg] { legsByDay.indices.contains(di) ? legsByDay[di] : [] }
+        func mapStops(_ di: Int) -> [TripDayMap.Stop] { mapStopsByDay.indices.contains(di) ? mapStopsByDay[di] : [] }
     }
 
     private func travelLayout() -> TravelLayout {
         let numbers = TripStyle.stopNumbers(days.map(\.items.count))
-        let spots = Dictionary(index.map { ($0.spotId, $0) }, uniquingKeysWith: { first, _ in first })
-        let stopsByDay = days.indices.map { di in
-            TripDayMap.stops(of: days[di], index: index, places: places,
+        let lookup = self.lookup
+        let mapStopsByDay = days.indices.map { di in
+            TripDayMap.stops(of: days[di], lookup: lookup, places: places,
                              startNumber: numbers.indices.contains(di) ? (numbers[di].first ?? 1) : 1)
-                .enumerated().map { offset, stop -> TripTravel.Stop in
-                    var spot: OfficialSpot?
-                    if days[di].items.indices.contains(offset), case .spot(let id, _) = days[di].items[offset] {
-                        spot = spots[id]
-                    }
-                    return TripTravel.stop(name: stop.name, coords: stop.coords, number: stop.number, spot: spot)
+        }
+        let stopsByDay = days.indices.map { di in
+            mapStopsByDay[di].enumerated().map { offset, stop -> TripTravel.Stop in
+                var spot: OfficialSpot?
+                if days[di].items.indices.contains(offset), case .spot(let id, _) = days[di].items[offset] {
+                    spot = lookup.spot(id)
                 }
+                return TripTravel.stop(name: stop.name, coords: stop.coords, number: stop.number, spot: spot)
+            }
         }
         let flat = stopsByDay.flatMap { $0 }
         let located = flat.filter { $0.coords != nil }
         let single = TripTravel.singlePlaceHint(locatedPlaces: located.count, allPlaces: flat.count)
             .flatMap { hint in located.first.map { ($0.number, hint) } }
-        return TravelLayout(stopsByDay: stopsByDay, legsByDay: TripTravel.planLegs(stopsByDay), single: single)
+        return TravelLayout(stopsByDay: stopsByDay, legsByDay: TripTravel.planLegs(stopsByDay), single: single,
+                            mapStopsByDay: mapStopsByDay)
     }
 
     /// 圏外では聞かない（Apple のサーバーに聞くため）
@@ -864,7 +906,7 @@ struct TripPlanDetailView: View {
                 if let proposal = replan {
                     TripReplanPreview(proposal: proposal, showingAfter: $replanShowingAfter,
                                       heading: { di, day in dayHeading(di, day) },
-                                      resolve: { TripDraft.place(for: $0, index: index, places: places, loading: !indexTried) })
+                                      resolve: { TripDraft.place(for: $0, lookup: lookup, places: places, loading: !indexTried) })
                 } else {
                     // 通し番号（1日目 1・2、2日目 3 …・板 TripPlanDays）。圏外の画面・地図の画像の点と同じ数え方
                     let numbers = TripStyle.stopNumbers(days.map(\.items.count))
@@ -1043,7 +1085,8 @@ struct TripPlanDetailView: View {
         if TripPlanFixture.isOn { TripPlanFixtureCounter.shared.daySectionCount += 1 }
         #endif
         let ymd = TripPlanText.dayDate(index: di, day: day, start: start, end: end)
-        let resolved = day.items.map { TripDraft.place(for: $0, index: index, places: places) }
+        let lookup = self.lookup
+        let resolved = day.items.map { TripDraft.place(for: $0, lookup: lookup, places: places) }
         let sun = TripDraft.sun(ymd: ymd, spots: daySpots(day))
         let legs = layout.legs(di)
         let estimatesByLeg = legs.map { estimates(for: $0) }
@@ -1065,8 +1108,9 @@ struct TripPlanDetailView: View {
                     TripStartButton(start: startMinutes, open: startOpen)
                         .padding(.trailing, JPSpace.xxs)
                 }
-                // 地図で見る。**地図に置ける場所がある日だけ**（押しても空の地図を出さない）
-                let stops = TripDayMap.stops(of: day, index: index, places: places, startNumber: numbers.first ?? 1)
+                // 地図で見る。**地図に置ける場所がある日だけ**（押しても空の地図を出さない）。
+                // 場所は区間の材料と一緒に作ったもの（`TravelLayout.mapStops`・同じ日・同じ通し番号）
+                let stops = layout.mapStops(di)
                 if TripDayMap.hasPins(stops) {
                     Button {
                         mapDay = MapTarget(day: di, stops: stops)
@@ -1247,8 +1291,7 @@ struct TripPlanDetailView: View {
     }
 
     private func spotFor(_ item: TripItem) -> OfficialSpot? {
-        guard case .spot(let id, _) = item else { return nil }
-        return index.first { $0.spotId == id }
+        lookup.spot(for: item)
     }
 
     /// 区間の行き先が夕方の場所（夕方の斜光・日没後の案内）なら、その名前
@@ -1370,10 +1413,11 @@ struct TripPlanDetailView: View {
 
     private func itemRow(_ di: Int, _ ii: Int, _ item: TripItem, number: Int,
                          season: String?, chips: [TripDraft.TimeChip], time: TripTimes.Row? = nil) -> some View {
-        let pending = TripPlanText.isPending(item, index: index, loading: !indexTried)
+        let lookup = self.lookup
+        let pending = TripPlanText.isPending(item, lookup: lookup, loading: !indexTried)
         // 2026-11-23 判断（確かめ役の指摘）: 骨組みの間は名前を「読み込み中」にし、「…」と ≡ と「替える」は出さない
         // （前は骨組みの横の「…」の読み上げと ≡ に「観光スポット（読み込めませんでした）」が出ていた）
-        let name = TripPlanText.displayName(for: item, index: index, places: places, loading: !indexTried)
+        let name = TripPlanText.displayName(for: item, lookup: lookup, places: places, loading: !indexTried)
         // 右の印は「…」と ≡ の2つ（2026-11-12 判断・1.1.85・札 #570・資料「みんなで埋める旅行プラン」の場面7）。
         // 2026-12-11（札 #875・12-02 の決定）: ≡ は右上の「並べ替え」を押している間だけ（`TripPlanEdit.showsHandles`）
         // - 2026-11-11 は「…」1つにして、並べ替えは行を押さえて運ぶ形だった。**どこを掴めば動くかが見えなかった**ので、
@@ -1416,7 +1460,7 @@ struct TripPlanDetailView: View {
 
     /// 点線の枠: その観光スポットを撮影地に入れて投稿の画面を開く（札 #710 の案3）。押す回数 枠 → 写真 → 投稿 = 3
     private func invitePost(_ item: TripItem) {
-        guard case .spot(let spotId, _) = item, let spot = index.first(where: { $0.spotId == spotId }) else { return }
+        guard let spot = lookup.spot(for: item) else { return }
         stopPost = TripStopPostTarget(spot: UploadSpotTarget(spot))
     }
 
@@ -1486,8 +1530,9 @@ struct TripPlanDetailView: View {
 
     /// 外した場所の行（日の下・点線の枠・打ち消した名前と「戻す」）。押す回数は 1（以前は戻す道が無く、足し直していた）
     private func removedRow(_ removed: TripPlanEdit.Removed) -> some View {
-        let name = TripPlanText.displayName(for: removed.item, index: index, places: places, loading: !indexTried)
-        let pending = TripPlanText.isPending(removed.item, index: index, loading: !indexTried)
+        let lookup = self.lookup
+        let name = TripPlanText.displayName(for: removed.item, lookup: lookup, places: places, loading: !indexTried)
+        let pending = TripPlanText.isPending(removed.item, lookup: lookup, loading: !indexTried)
         return HStack(spacing: JPSpace.xs) {
             if pending {
                 TripStopSkeleton.bone(width: 120, height: 13)
@@ -1900,7 +1945,7 @@ struct TripPlanDetailView: View {
                           time: TripTimes.Row? = nil, thumb: TripStopThumb? = nil) -> some View {
         switch item {
         case .spot(let spotId, _):
-            if let spot = index.first(where: { $0.spotId == spotId }) {
+            if let spot = lookup.spot(spotId) {
                 NavigationLink {
                     OfficialSpotView(spot: spot, spots: index, photos: photos, photosKnown: gotPhotos)
                 } label: {
@@ -1986,7 +2031,7 @@ struct TripPlanDetailView: View {
             // （読み込み中の仮の名前で入れない）
             if indexTried {
                 let entries = TripPlanCalendar.entries(title: plan.displayTitle, days: days, start: start, end: end) {
-                    TripPlanText.displayName(for: $0, index: index, places: places, loading: false)
+                    TripPlanText.displayName(for: $0, lookup: lookup, places: places, loading: false)
                 }
                 if !entries.isEmpty { TripPlanCalendarButton(planId: planId, entries: entries) }
             }
@@ -2028,7 +2073,7 @@ struct TripPlanDetailView: View {
                 .padding(.horizontal, JPSpace.gutter)
             shareStrip(plan).padding(.horizontal, JPSpace.gutter)
             TripChatPane(planId: planId, plan: plan, members: members,
-                         resolveName: { TripPlanText.displayName(for: $0, index: index, places: places, loading: !indexTried) })
+                         resolveName: { TripPlanText.displayName(for: $0, lookup: lookup, places: places, loading: !indexTried) })
         }
         .padding(.top, JPSpace.xs)
         .onAppear { chatUnread = false }
@@ -2347,4 +2392,58 @@ private struct TripReorderButton: View {
         .font(font)
         .accessibilityIdentifier("tripPlan.reorder")
     }
+}
+
+/// 日程の画面の控え（2026-12-14 軽量化・札 #899）。材料が前と同じなら、前に作ったものを返す。
+/// 画面の状態ではないので、書き換えても描き直しは起きない（`HomeTopCardMemo` と同じ形）。
+///
+/// 移動の見込みは区間と手段ごとに何度も届き、そのたびに日程の画面ごと描き直す。そのたびに索引（約3,900行）を
+/// 何度もなめていたので、索引から作るものをここに控える。配列は同じ中身を指していればすぐ「同じ」と分かるので、
+/// 描くたびに比べても軽い
+final class TripPlanDetailMemo {
+
+    // MARK: 鍵で引く索引
+
+    private var lookupSource: [OfficialSpot] = []
+    private var lookupValue = TripPlanText.SpotLookup([])
+
+    /// 索引の表。索引が変わったときだけ作り直す
+    func lookup(_ index: [OfficialSpot]) -> TripPlanText.SpotLookup {
+        if index != lookupSource { lookupValue = TripPlanText.SpotLookup(index) }
+        // 同じ中身の別の配列でも持ち替える（次からはすぐ「同じ」と分かる）
+        lookupSource = index
+        return lookupValue
+    }
+
+    // MARK: 詳細を重ねる観光スポット
+
+    /// 詳細を重ねる観光スポットの材料（索引・日程の観光スポット・行きたい場所の鍵）
+    struct NeedsKey: Equatable {
+        let index: [OfficialSpot]
+        let ids: Set<String>
+        let wanted: Set<String>
+    }
+
+    private var needsKey: NeedsKey?
+    private var needsValue: [OfficialSpot] = []
+
+    /// 材料が前と同じなら前の答え。変わったときだけ `make` で作る
+    func needs(_ key: NeedsKey, make: () -> [OfficialSpot]) -> [OfficialSpot] {
+        if key != needsKey { needsValue = make() }
+        needsKey = key
+        return needsValue
+    }
+
+    // MARK: 撮影地の行
+
+    private var placesTicket = 0
+
+    /// 撮影地の行を作り始める（その回の番号を返す）
+    func startPlaces() -> Int {
+        placesTicket &+= 1
+        return placesTicket
+    }
+
+    /// いちばん新しく頼んだ回か（後から頼んだ分が先にできていたら、古い分は入れない）
+    func isLatestPlaces(_ ticket: Int) -> Bool { ticket == placesTicket }
 }

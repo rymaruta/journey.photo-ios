@@ -93,8 +93,10 @@ final class YubiReviewTests: XCTestCase {
 
     func testYearAgoUsesPostedShots() throws {
         let row = try AppSources.text("Sources/JourneyPhoto/Features/Stories/StoriesRow.swift")
-        XCTAssertTrue(row.contains("deviceTrips.books(posted: LibraryTrips.postedShots(of: myPhotos)"),
+        // 2026-12-14 軽量化・札 #899: 投稿した写真の日と位置は控え（`postedMemo`）から受け取る
+        XCTAssertTrue(row.contains("deviceTrips.books(posted: postedShots, isMine: true)"),
                       "投稿済みの旅を「1年前」にもう一度出す")
+        XCTAssertTrue(row.contains("postedMemo.value(for: photos) { LibraryTrips.postedShots(of: photos) }"))
     }
 
     @MainActor

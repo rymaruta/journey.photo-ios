@@ -226,11 +226,6 @@ struct DMInboxView: View {
         store.groupsAvailable ? store.groups.groups : []
     }
 
-    /// 1対1・旅行プラン・グループを時刻の順に混ぜた一覧（2026-11-20 判断・案の画面 4。前は旅行プランを上にまとめていた）
-    private var items: [MessagesInboxItem] {
-        MessagesInboxItem.merged(dms: threads, trips: trips, groups: groups)
-    }
-
     @ViewBuilder
     private var content: some View {
         VStack(spacing: 0) {
@@ -259,7 +254,13 @@ struct DMInboxView: View {
     }
 
     private var list: some View {
-        List {
+        // 2026-12-14 軽量化・札 #899: ブロックした人の会話を除く、一覧を混ぜる、リクエストを数えるのは、
+        // 描き直し1回につき1回だけ。前は空の判定、行の並び、読み直しの鍵で、それぞれ何度も作り直していた
+        let threads = self.threads
+        // 1対1・旅行プラン・グループを時刻の順に混ぜた一覧（2026-11-20 判断・案の画面 4。前は旅行プランを上にまとめていた）
+        let items = MessagesInboxItem.merged(dms: threads, trips: trips, groups: groups)
+        let requestCount = self.requestCount
+        return List {
             if requestCount > 0 {
                 requestEntry.inboxRow()
             }

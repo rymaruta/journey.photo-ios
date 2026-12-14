@@ -100,13 +100,51 @@ struct OfficialSpotView: View {
 
     /// この撮影スポットの写真: **本人が選んだ `spotId`、無ければ自動の結び**（外した写真は入れない・
     /// `SpotPhotoLinks`・Web の `photosLinkedTo`）。撮影地の文字列そのものでは当てない
-    private var linked: [Photo] { dropped.visible(SpotPhotoLinks.photos(photos, linkedTo: spot.spotId, links: photoLinks)) }
+    private var linked: [Photo] { linkedPhotos.photos }
 
     /// 自動で結んだ写真を含むか（節の見出しの下に断る・Web の `autoNote`）
-    private var linkedHasAuto: Bool { linked.contains { SpotAutoLink.explicitSpotId($0) == nil } }
+    private var linkedHasAuto: Bool { linkedPhotos.hasAuto }
 
     private var nearby: [(spot: OfficialSpot, km: Double)] {
-        OfficialSpotIndex.nearby(spot, in: spots)
+        let key = NearbyKey(spot: spot, spots: spots)
+        return nearbyMemo.value(for: key) { OfficialSpotIndex.nearby(spot, in: spots) }
+    }
+
+    /// 2026-12-14 軽量化・札 #899: この観光スポットの写真と、近くの観光スポットは、入力が変わったときだけ作り直す。
+    /// 前は描き直すたびに、写真の結びを十数回、近くの観光スポット（索引の全部との距離と並べ替え）を毎回作っていた。
+    /// 格子のマスごとの前後の写真でも作り直していた。初めて描くときにその場で作るので、中身は前と同じ
+    @State private var linkedMemo = DerivedMemo<LinkedKey, LinkedPhotos>()
+    @State private var nearbyMemo = DerivedMemo<NearbyKey, [(spot: OfficialSpot, km: Double)]>()
+
+    struct LinkedKey: Equatable {
+        let photos: [Photo]
+        let spotId: String
+        let links: SpotPhotoLinks
+        let dropped: ModerationSnapshot
+    }
+
+    struct NearbyKey: Equatable {
+        let spot: OfficialSpot
+        let spots: [OfficialSpot]
+    }
+
+    /// この観光スポットの写真と、自動で結んだ写真を含むか
+    struct LinkedPhotos {
+        let photos: [Photo]
+        let hasAuto: Bool
+
+        init(_ photos: [Photo]) {
+            self.photos = photos
+            hasAuto = photos.contains { SpotAutoLink.explicitSpotId($0) == nil }
+        }
+    }
+
+    /// 上の `linked` の中身（落とした人の写真は除く）。入力が同じなら前の答えを返す
+    private var linkedPhotos: LinkedPhotos {
+        let key = LinkedKey(photos: photos, spotId: spot.spotId, links: photoLinks, dropped: dropped)
+        return linkedMemo.value(for: key) {
+            LinkedPhotos(dropped.visible(SpotPhotoLinks.photos(photos, linkedTo: spot.spotId, links: photoLinks)))
+        }
     }
 
     /// 「行きたい」の鍵。**撮影地の鍵と混ぜない**（`SavedSpotKey`）

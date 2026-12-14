@@ -251,9 +251,9 @@ final class AIQuality1123Tests: XCTestCase {
 """), "骨組みの間は「…」と ≡ を出さない（行の写真の欄・点線の＋・写真の一行も出さない・札 #710 と合わせた形）")
         // 骨組みの枠は行の写真（`TripStopThumbView`）と同じ寸法
         XCTAssertEqual(TripStopSkeleton.photoSide, TripStopThumbView.side)
-        XCTAssertTrue(src.contains("let name = TripPlanText.displayName(for: item, index: index, places: places, loading: !indexTried)"))
-        XCTAssertTrue(src.contains("resolveName: { TripPlanText.displayName(for: $0, index: index, places: places, loading: !indexTried) }"))
-        XCTAssertTrue(src.contains("resolve: { TripDraft.place(for: $0, index: index, places: places, loading: !indexTried) }"))
+        XCTAssertTrue(src.contains("let name = TripPlanText.displayName(for: item, lookup: lookup, places: places, loading: !indexTried)"))
+        XCTAssertTrue(src.contains("resolveName: { TripPlanText.displayName(for: $0, lookup: lookup, places: places, loading: !indexTried) }"))
+        XCTAssertTrue(src.contains("resolve: { TripDraft.place(for: $0, lookup: lookup, places: places, loading: !indexTried) }"))
         // 骨組みに写真の欄と同じ枠（44pt・角10）
         XCTAssertEqual(TripStopSkeleton.photoSide, 44)
         XCTAssertEqual(TripStopSkeleton.photoCorner, 10)

@@ -15,8 +15,13 @@ struct WeeklyThemeCard: View {
     /// 外の余白を持たず、隣の札と背を揃えるため高さいっぱいに伸びる
     var inCarousel = false
 
-    private var theme: WeeklyTheme.Theme { WeeklyTheme.current() }
-    private var joined: Bool { WeeklyTheme.hasJoined(theme, myPhotos: myPhotos) }
+    /// 今週のお題。**札を作るときに1回だけ決める**（2026-12-14 軽量化・札 #899。前は body のたびに7回決めていた）。
+    /// 札は持ち物が変わらないので、body は作り直したときにしか走らない（前と同じ時に決め直す）
+    private let theme = WeeklyTheme.current()
+
+    /// 札の中身（みんなの参加・背景）の控え。今週のお題と公開の写真が同じなら前の答えを返す
+    /// （2026-12-14 軽量化・札 #899。前は body のたびに、参加と背景で公開の写真を全部なめていた）
+    @State private var contentMemo = DerivedMemo<WeeklyThemeCardContent.Key, WeeklyThemeCardContent>()
 
     /// 札に並べる参加の数の上限（幅 24 の写真。題の下の1行に収める）
     nonisolated static let participantThumbs = 4
@@ -27,17 +32,6 @@ struct WeeklyThemeCard: View {
     /// 下は 16 で、合わせて 24 ＋ 4 ＋ 16 ＝ 44
     nonisolated static let participantTapTop: CGFloat = 4
     nonisolated static let participantTapBottom: CGFloat = 16
-
-    /// 背景に使う写真。**今週の参加があればその1枚目**、無ければそのタグの公開写真でいいねの多い1枚
-    /// （無ければ背景なしで出す——別のお題の写真を当てない）
-    private func backdrop(_ participants: [Photo]) -> Photo? {
-        if let first = participants.first { return first }
-        let key = TagChoices.key(theme.tag)
-        let matched = photos.filter { photo in
-            (photo.tags ?? []).contains { TagChoices.key($0) == key }
-        }
-        return GallerySort.popular.apply(matched).first
-    }
 
     /// **v2（2026-10-14・Main の板の「TODAY'S THEME」の札）**: 隣の札（`HomeTopCardView`）と同じ
     /// 地（#0E0E0F）・白 8% の縁・角 16。眉は真鍮＋消える線、題は明朝、説明は text-2。
@@ -50,7 +44,12 @@ struct WeeklyThemeCard: View {
     /// **#537 案2（2026-11-11）: 眉を「THIS WEEK」に。今週の参加があれば、説明の行を「みんなの参加」の行に替える**
     /// （24 の写真を最大4枚＋「今週 N件の投稿」。行は 24 なので札の背 116 に収まる）。参加が0件の週は説明のまま
     var body: some View {
-        let participants = WeeklyTheme.participants(theme, photos: photos)
+        let now = Date()
+        let content = contentMemo.value(for: WeeklyThemeCardContent.Key(theme: theme, week: WeeklyTheme.weekRange(now),
+                                                                        photos: photos)) {
+            WeeklyThemeCardContent.make(theme: theme, photos: photos, now: now)
+        }
+        let participants = content.participants
         VStack(alignment: .leading, spacing: JPSpace.xxs) {
             // 眉ラベル。札の地は黒なので真鍮。タグは右に添え書き
             JPEyebrowLine(L("今週のお題", "THIS WEEK"), spoken: L("今週のお題", "This week's theme"),
@@ -79,7 +78,7 @@ struct WeeklyThemeCard: View {
         .frame(maxWidth: .infinity, minHeight: HomeTopCardView.cardHeight,
                maxHeight: inCarousel ? .infinity : nil, alignment: .topLeading)
         .background(alignment: .trailing) {
-            if let backdrop = backdrop(participants) {
+            if let backdrop = content.backdrop {
                 // **写真は脇役。** 文字が読めなくならないよう、右側だけに薄く
                 RemoteImage(url: backdrop.gridImageURL, alignment: backdrop.gridAlignment)
                     .frame(width: 160)
@@ -135,7 +134,7 @@ struct WeeklyThemeCard: View {
     /// 題の右の小ボタン（見た目 36・当たり 44）。参加済みは**押せない印**（同じ週に何度も促さない）
     @ViewBuilder
     private var joinControl: some View {
-        if joined {
+        if WeeklyTheme.hasJoined(theme, myPhotos: myPhotos) {
             HStack(spacing: JPSpace.xxs) {
                 Image(systemName: "checkmark.circle.fill")
                     .accessibilityHidden(true)
@@ -171,6 +170,39 @@ struct WeeklyThemeCard: View {
     /// 「参加する」の字の左右（板 padding 0 14）
     nonisolated static let joinInset: CGFloat = 14
 
+}
+
+/// 今週のお題の札の中身（みんなの参加・背景の写真）。描くたびに作らず、今週と公開の写真が同じなら
+/// 前の答えを使う（`WeeklyThemeCard.contentMemo`・2026-12-14 軽量化・札 #899）
+struct WeeklyThemeCardContent {
+    /// 控えの鍵（今週のお題・今週の範囲・公開の写真）
+    struct Key: Equatable {
+        let theme: WeeklyTheme.Theme
+        let week: Range<Date>?
+        let photos: [Photo]
+    }
+
+    /// みんなの参加（`WeeklyTheme.participants`）
+    let participants: [Photo]
+    /// 背景に使う写真
+    let backdrop: Photo?
+
+    static func make(theme: WeeklyTheme.Theme, photos: [Photo], now: Date = Date()) -> WeeklyThemeCardContent {
+        let participants = WeeklyTheme.participants(theme, photos: photos, now: now)
+        return WeeklyThemeCardContent(participants: participants,
+                                      backdrop: backdrop(theme: theme, participants: participants, photos: photos))
+    }
+
+    /// 背景に使う写真。**今週の参加があればその1枚目**、無ければそのタグの公開写真でいいねの多い1枚
+    /// （無ければ背景なしで出す——別のお題の写真を当てない）
+    static func backdrop(theme: WeeklyTheme.Theme, participants: [Photo], photos: [Photo]) -> Photo? {
+        if let first = participants.first { return first }
+        let key = TagChoices.key(theme.tag)
+        let matched = photos.filter { photo in
+            (photo.tags ?? []).contains { TagChoices.key($0) == key }
+        }
+        return GallerySort.popular.apply(matched).first
+    }
 }
 
 /// 今週のお題の札の文（試験で読む）

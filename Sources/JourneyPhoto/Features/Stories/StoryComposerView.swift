@@ -94,7 +94,13 @@ struct StoryComposerView: View {
     @State private var shots: [StoryShot] = []
     /// いま編集している写真の位置
     @State private var current = 0
-    @State private var caption = ""
+    /// 写真の上のひとこと（2026-12-14 軽量化・札 #899）。**画面は箱を見張らずに持ち、欄の部品（`TextDraftReader`）だけが見る。**
+    /// 前は画面の `@State` の文で、1字打つたびに（変換の途中の字も）約 3,500 行の画面全体を描き直していた。
+    /// 読むのも書くのも `caption` を通す（下書き・自動の書きかけ・投稿は、いつも今の字を読む）
+    @State private var captionDraft = TextDraft()
+    /// ひとことのうち、画面全体の見え方が変わる所だけの写し（空か・開いた下書きのひとことと同じか）。
+    /// 変わったときだけ画面を描き直す（欄の出し入れ・帯・「…」の文・閉じる確認は、どれもこの2つでしか変わらない）
+    @State private var captionMark = CaptionMark(caption: "", restored: nil)
     /// 撮影地と、その候補（`StorySpotSuggestion.Place`）。撮影地が変わるのは本人が決めたときだけ
     @State private var place = StorySpotSuggestion.Place()
     /// 24時間のあとも残すか（ハイライトの材料になる）。
@@ -287,6 +293,35 @@ struct StoryComposerView: View {
         )
     }
 
+    /// 写真の上のひとこと。中身は箱（`captionDraft`）にある。書くと、見え方の変わり目（`captionMark`）も合わせて直す
+    private var caption: String {
+        get { captionDraft.text }
+        nonmutating set {
+            // 同じ字は書かない（前の `@State` と同じく、同じ値では描き直さない）
+            if captionDraft.text != newValue { captionDraft.text = newValue }
+            noteCaption()
+        }
+    }
+
+    /// `captionMark` を今のひとことと開いた下書き（`restoredContent`）に合わせる。変わったときだけ書く
+    private func noteCaption() {
+        let mark = CaptionMark(caption: captionDraft.text, restored: restoredContent?.caption)
+        if mark != captionMark { captionMark = mark }
+    }
+
+    /// ひとことのうち画面全体の見え方を決める所（2026-12-14 軽量化・札 #899）。
+    /// 画面がひとことを読むのは「空か」（欄を出すか・案内の帯・「…」の「ひとことを書く／直す」）と、
+    /// 閉じる確認（`leave`）の「開いた下書きと同じか」だけ。この2つが変わったときだけ画面全体を描き直す
+    struct CaptionMark: Equatable {
+        let isEmpty: Bool
+        let matchesRestored: Bool
+
+        init(caption: String, restored: String?) {
+            isEmpty = caption.isEmpty
+            matchesRestored = caption == restored
+        }
+    }
+
     /// 下書きに残る中身（写真の並び・写真ごとの文字と合わせ方・ひとこと・撮影地・曲・秒数・残すか）
     private var content: StoryComposerContent {
         StoryComposerContent(shotIds: shots.map(\.id), overlays: shots.map(\.overlays),
@@ -299,7 +334,9 @@ struct StoryComposerView: View {
 
     /// ✕ と下へ払うのを通すか（`UnsavedLeave`）
     private var leave: UnsavedLeave {
-        Self.leave(content, restored: restoredContent)
+        // ひとことの変わり目を読む（読まないと、ひとことだけを直したときに閉じる確認が古いまま残る・札 #899）
+        _ = captionMark
+        return Self.leave(content, restored: restoredContent)
     }
 
     /// 開いたときに何を出すか（2026-10-16 判断・行き止まりの直し）
@@ -1355,7 +1392,9 @@ struct StoryComposerView: View {
 
     /// 「ひとこと」の欄が見えているか（書いてある・打っている・打ち始めた直後）。`StoryTextEditing.showsCaptionField`
     private var captionShown: Bool {
-        StoryTextEditing.showsCaptionField(caption: caption, focused: captionFocused, opening: captionOpening)
+        // 空になった・書き始めたときに描き直す（ひとことの字は箱にあり、画面は見張っていない・札 #899）
+        _ = captionMark
+        return StoryTextEditing.showsCaptionField(caption: caption, focused: captionFocused, opening: captionOpening)
     }
 
     /// 写真の真ん中に何か出ているか（ひとことの欄か、撮影地の札・候補）。曲の札はこれを避ける
@@ -1460,43 +1499,47 @@ struct StoryComposerView: View {
             // 🔴 **案内の字は白・薄い帯の上に**（2026-10-21・全画面の点検 run 609 の 90・91）。既定の灰の案内は
             // 赤い花や滝の白の上で溶けて読めなかった。写真の上は白だけ（CLAUDE.md）なので、字は白 90% に
             // 影を付け、まだ何も書いていない間だけ黒の薄い帯（`captionHintScrim`）を敷く
-            TextField(L("ひとことを書く", "Write a caption"), text: Binding(
-                get: { caption },
-                // サーバーが 200字で切る（`stories.ts`）。**改行は入れない**（見る画面は1段落）
-                // 数え方はサーバーと同じ UTF-16（`PostLimits.limited`）。字で数えると絵文字の入った文が
-                // 黙って切られた。改行の置き換えは先に（置き換えたあとの長さで止める）
-                set: { caption = PostLimits.limited(old: caption,
-                                                    new: $0.replacingOccurrences(of: "\n", with: " "),
-                                                    limit: PostLimits.storyCaption) }
-            ), prompt: Text(L("ひとことを書く", "Write a caption"))
-                .foregroundStyle(Color.white.opacity(Self.captionHintOpacity)),
-               axis: .vertical)
-                .focused($captionFocused)
-                // 隠している間（高さ0で画面に残す）は別の名札にする。XCUI は隠した欄の枠も高さのある物として
-                // 返した（PR #405）ので、見えている欄だけを "story.caption" と呼ぶ（2026-10-29）
-                .accessibilityIdentifier(captionShown ? "story.caption" : "story.caption.hidden")
-                .font(JPFont.display(Self.captionSize, relativeTo: .largeTitle))
-                .foregroundStyle(.white)
-                .lineLimit(1...4)
-                .jpPhotoTextShadow()
-                .background(alignment: .leading) {
-                    if caption.isEmpty {
-                        RoundedRectangle(cornerRadius: JPRadius.s)
-                            .fill(Color.black.opacity(Self.captionHintScrim))
-                            .padding(.horizontal, -10)
-                            .padding(.vertical, -4)
-                            .allowsHitTesting(false)
-                            .accessibilityHidden(true)
+            // 2026-12-14 軽量化・札 #899: 打った字を見るのはこの欄だけ（箱 `captionDraft` を見張る）。
+            // 画面全体は、空になった・書き始めた・開いた下書きと同じになった、のときだけ描き直す（`captionMark`）
+            TextDraftReader(draft: captionDraft) { _ in
+                TextField(L("ひとことを書く", "Write a caption"), text: Binding(
+                    get: { caption },
+                    // サーバーが 200字で切る（`stories.ts`）。**改行は入れない**（見る画面は1段落）
+                    // 数え方はサーバーと同じ UTF-16（`PostLimits.limited`）。字で数えると絵文字の入った文が
+                    // 黙って切られた。改行の置き換えは先に（置き換えたあとの長さで止める）
+                    set: { caption = PostLimits.limited(old: caption,
+                                                        new: $0.replacingOccurrences(of: "\n", with: " "),
+                                                        limit: PostLimits.storyCaption) }
+                ), prompt: Text(L("ひとことを書く", "Write a caption"))
+                    .foregroundStyle(Color.white.opacity(Self.captionHintOpacity)),
+                   axis: .vertical)
+                    .focused($captionFocused)
+                    // 隠している間（高さ0で画面に残す）は別の名札にする。XCUI は隠した欄の枠も高さのある物として
+                    // 返した（PR #405）ので、見えている欄だけを "story.caption" と呼ぶ（2026-10-29）
+                    .accessibilityIdentifier(captionShown ? "story.caption" : "story.caption.hidden")
+                    .font(JPFont.display(Self.captionSize, relativeTo: .largeTitle))
+                    .foregroundStyle(.white)
+                    .lineLimit(1...4)
+                    .jpPhotoTextShadow()
+                    .background(alignment: .leading) {
+                        if caption.isEmpty {
+                            RoundedRectangle(cornerRadius: JPRadius.s)
+                                .fill(Color.black.opacity(Self.captionHintScrim))
+                                .padding(.horizontal, -10)
+                                .padding(.vertical, -4)
+                                .allowsHitTesting(false)
+                                .accessibilityHidden(true)
+                        }
                     }
-                }
-                // 🔴 2026-10-29 判断（#404）: **空で打っていない欄は描かない**（帯も案内も・高さも取らない）。
-                // 入口は写真を押す・「…」・一度だけの案内。木からは外さず見えなくするだけ（外すと、写真を
-                // 押したときにピントを渡す欄が無い）。見えない間は指も読み上げも素通り。撮影地の札は今のまま出す
-                .frame(height: captionShown ? nil : 0)
-                .opacity(captionShown ? 1 : 0)
-                .allowsHitTesting(captionShown)
-                .accessibilityHidden(!captionShown)
-                .padding(.bottom, captionShown ? 0 : -10)
+                    // 🔴 2026-10-29 判断（#404）: **空で打っていない欄は描かない**（帯も案内も・高さも取らない）。
+                    // 入口は写真を押す・「…」・一度だけの案内。木からは外さず見えなくするだけ（外すと、写真を
+                    // 押したときにピントを渡す欄が無い）。見えない間は指も読み上げも素通り。撮影地の札は今のまま出す
+                    .frame(height: captionShown ? nil : 0)
+                    .opacity(captionShown ? 1 : 0)
+                    .allowsHitTesting(captionShown)
+                    .accessibilityHidden(!captionShown)
+                    .padding(.bottom, captionShown ? 0 : -10)
+            }
             // 撮影地は**動かせる札で見せる**（札 #499）。固定の札は、どの写真にも札が無いときだけ
             // （札が上限で置けなかった・札を置いた写真を外した・前の動きの下書き）
             if !place.location.isEmpty {
@@ -3146,6 +3189,8 @@ struct StoryComposerView: View {
         allowReplies = draft.allowReplies != false
         message = nil
         restoredContent = store == nil ? content : nil
+        // 開いた下書きが替わったので、閉じる確認の変わり目を今の中身で取り直す（札 #899）
+        noteCaption()
         if store == nil {
             openedDraftStamp = draft.savedAt
         } else {
