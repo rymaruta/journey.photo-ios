@@ -14060,16 +14060,17 @@ final class ScreenshotTests: JPUITestCase {
         XCTAssertTrue(photo.exists && photo.frame.height >= window.height / 3, "AX5 で写真の欄が潰れた（\(photo.frame)）")
         // 明るさのタブ（強さ・値・0に戻すの上限を外した段。2026-12-14 に「調整」から「明るさ」「色」「効果」に分けた）
         let adjust = app.descendants(matching: .any)["photoEdit.tab.adjust"].firstMatch
-        XCTAssertTrue(adjust.exists && adjust.isHittable, "AX5 で明るさのタブが押せない")
-        if adjust.exists, adjust.isHittable {
+        XCTAssertTrue(adjust.exists && window.contains(adjust.frame), "AX5 で明るさのタブが画面の外（\(adjust.frame)）")
+        if adjust.exists, window.contains(adjust.frame) {
             adjust.tap()
             Thread.sleep(forTimeInterval: 1)
             shoot(app, "45y-大きい文字 AX5（写真の編集・明るさ）")
             let reset = app.buttons.matching(NSPredicate(format: "label ENDSWITH %@", "を0に戻す")).firstMatch
             XCTAssertTrue(reset.exists && window.contains(reset.frame), "AX5 の明るさで「0に戻す」が画面の外（\(reset.frame)）")
-            // トーンカーブ（2026-12-14）
+            // トーンカーブ（2026-12-14）。大きい文字では項目の列が横に長く、端の札は画面の外にある。
+            // 画面の外の札に `isHittable` を聞くと試験が落ちる（run 49217418776）ので、枠で見る
             let curve = app.descendants(matching: .any)["photoEdit.item.curve"].firstMatch
-            if curve.exists, curve.isHittable {
+            if curve.exists, window.contains(curve.frame) {
                 curve.tap()
                 Thread.sleep(forTimeInterval: 1)
                 shoot(app, "45y2-大きい文字 AX5（写真の編集・トーンカーブ）")
@@ -14078,14 +14079,14 @@ final class ScreenshotTests: JPUITestCase {
         // 色と効果のタブ（2026-12-14）
         for (tab, name) in [("color", "色"), ("effects", "効果")] {
             let button = app.descendants(matching: .any)["photoEdit.tab.\(tab)"].firstMatch
-            guard button.exists, button.isHittable else { continue }
+            guard button.exists, window.contains(button.frame) else { continue }
             button.tap()
             Thread.sleep(forTimeInterval: 1)
             shoot(app, "45y3-大きい文字 AX5（写真の編集・\(name)）")
         }
         // 切り抜きのタブ（2026-12-14）: 枠が写真の上に出て、比率と回す操作が画面の中で押せる
         let crop = app.descendants(matching: .any)["photoEdit.tab.crop"].firstMatch
-        if crop.exists, crop.isHittable {
+        if crop.exists, window.contains(crop.frame) {
             crop.tap()
             Thread.sleep(forTimeInterval: 1.5)
             shoot(app, "45z-大きい文字 AX5（写真の編集・切り抜き）")
