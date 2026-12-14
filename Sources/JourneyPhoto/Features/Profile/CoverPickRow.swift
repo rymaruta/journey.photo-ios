@@ -2,8 +2,9 @@ import SwiftUI
 
 /// プロフィールの編集の「カバーにする写真」（#304・板 50 CoverPick・2026-10-18）。
 ///
-/// 自分の投稿のうち全体に公開している写真から4枚（いいねの多い順／最近）。押すと上の帯がすぐ替わり
-/// （編集の見本に入る）、ほかの人に見えるのは右上の「保存」のあと（編集のいままでの約束どおり）。
+/// 自分の投稿のうち全体に公開している写真から4枚（いいねの多い順／最近）。置き場はカバーのシート（`CoverPickSheet`）。
+/// 押すと帯に映す範囲を合わせる画面が開き、決めると編集の見本に入る。ほかの人に見えるのは右上の「保存」のあと
+/// （案内の一言はシートの下に1つだけ置く・2026-12-15。前の「上の帯がすぐ替わります」は、合わせる画面を挟むようになって合わなくなっていた）。
 /// 眉ラベルは黒地の上なので真鍮。並べ方は選んでいる方を白い塗り（板どおり・ほかの画面の絞り込みと同じ形）。
 /// 選んだ1枚は真鍮の輪（黒地の上）と、写真の上の白い印。いいねの数は出さない（競う数にしない）
 struct CoverPickRow: View {
@@ -33,11 +34,6 @@ struct CoverPickRow: View {
                     empty
                 } else {
                     grid(thumbs)
-                    Text(L("押すと、上の帯がすぐ替わります。ほかの人に見えるのは「保存」のあとです。",
-                           "Tap to preview it above. Others see it after you tap Save."))
-                        .font(JPFont.caption)
-                        .foregroundStyle(WebTheme.text3)
-                        .fixedSize(horizontal: false, vertical: true)
                 }
             } else {
                 ProgressView().frame(maxWidth: .infinity, minHeight: 60)

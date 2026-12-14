@@ -173,7 +173,7 @@ struct UserProfile: Decodable, Equatable, Identifiable {
     /// マイページに出す曲（2026-12-14 owner「マイページの曲5個くらい設定できるようにして欲しい」）。
     /// 鳴らせる曲だけを、サーバーの並びのまま最大5曲（`ProfileSongs.max`）。先頭が最初に出る
     var bgmSongs: [Photo.Song] {
-        var list = (songs ?? []).filter { !$0.title.isEmpty && $0.previewURL != nil }
+        var list = ProfileSongs.playable(songs ?? [])
         #if DEBUG
         if userId == PreviewSession.userId, !list.isEmpty {
             // UI テストの見本の曲名と歌手名（`PreviewSession.songTitle`・入っている本人の先頭の曲だけ）

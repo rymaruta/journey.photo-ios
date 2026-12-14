@@ -2,11 +2,19 @@ import SwiftUI
 import PhotosUI
 import UIKit
 
-/// プロフィールの編集。名前・自己紹介・リンクと、アイコン／カバー。
+/// プロフィールの編集（マイページの「編集」から）。
 ///
-/// アーティファクト 32 の写真見本と右上の保存を保ち、
-/// 入力欄は基本情報・場所とリンク・ひとこと／テーマ色などに分ける。
+/// 2026-12-15 判断（owner「編集ボタン押した後の画面もっとシンプルかつわかりやすく」「他人からの見え方とかもよくわからん」）:
+/// - **いちばん上は「ほかの人からの見え方」の見本**（`ProfileEditPreview`）。打った内容がそのまま、人のページと同じ形で出る。
+///   カバーとアイコンは見本の上で押して変える
+/// - 欄は**見本と同じ順**に並べる（名前 → ユーザー名 → 居住地 → ひとこと → 自己紹介 → 色 → BGM）。
+///   ページに出ないもの（ハイライトは別の列、リンクは Web 版だけ）は下へ
+/// - カバーの候補の列と、帯の上のガラスの札2つ、「ほかの人からの見え方」の別の画面、古い案内の一言は外した。
+///   カバーの選び方は見本の帯を押して出るシート（`CoverPickSheet`）に1つにまとめた
 struct ProfileEditView: View {
+
+    /// 開いてすぐカバーのシートを出す（マイページの額縁「ここにあなたの1枚」から来たとき・`CoverFrameBand`）
+    var opensCover = false
 
     @EnvironmentObject private var environment: AppEnvironment
     @EnvironmentObject private var auth: AuthStore
@@ -21,8 +29,7 @@ struct ProfileEditView: View {
     /// 居住地（モック2-9 の「居住地」の行）
     @State private var homeLocation = ""
     @State private var themeColor = ""
-    /// いま持っている曲。**丸ごと覚えておく**——Web 版は5曲まで持てるので、
-    /// 1曲だけ送ると残りが消える。アプリが触るのは**先頭だけ**
+    /// いま持っている曲（5曲まで・`ProfileSongs`）。**丸ごと覚えておく**——変えた時だけ丸ごと送る（`ProfileDraft.patch`）
     @State private var songs: [Photo.Song] = []
     @State private var showSongPicker = false
 
@@ -55,7 +62,7 @@ struct ProfileEditView: View {
     @State private var preparingImage: ProfileService.ImageKind?
     /// 変えた欄があるときの戻るの確認（`unsavedLeaveGuard`）
     @State private var showLeaveConfirm = false
-    /// 読めたプロフィール
+    /// 読めたプロフィール（名前の横の印を見本に出す）
     @State private var loadedProfile: UserProfile?
     // #304（2026-10-18）: アイコン・カバーを自分の写真から
     /// 自分の写真（カバーの候補・アイコンの切り抜きの元）。nil は読み込み中・読めなかった
@@ -67,25 +74,24 @@ struct ProfileEditView: View {
     @State private var coverCrop: CoverCropRequest?
     /// この編集の間に選んだカバーの元と、合わせた位置（「位置を調整」で選び直さずに合わせ直すため）。
     /// 2026-10-28 判断: **元の写真はサーバーにも端末にも残さない**（上げるのは切り抜いた絵だけ）。
-    /// だから開き直したあとの「位置を調整」は、写真を選び直す流れになる。
+    /// だから開き直したあとは、写真を選び直して合わせる。
     /// 持つのは元の中身（圧縮のまま）と画面用の 1500px の絵だけ。**新しい写真を読む前に手放す**（2つ同時に持たない）
     @State private var coverSource: CoverCropRequest?
-    /// いまカバーが置かれているか（HEAD・分からなければ nil）。「位置を調整」を出すかに使う
+    /// いまカバーが置かれているか（HEAD・分からなければ nil）。無ければ見本の帯を額縁にする
     @State private var hasRemoteCover: Bool?
+    /// カバーを選ぶシート（`CoverPickSheet`）と、そこで選んだこと（閉じてから行う）
+    @State private var showCoverSheet = false
+    @State private var coverChoice: CoverPickSheet.Choice?
     /// アイコンを切り抜く画面（板 50b）
     @State private var showAvatarCrop = false
-    /// ほかの人からの見え方（板 50c）
-    @State private var showLooks = false
-    /// 積んだ画面（切り抜き・見え方）が開いている（その間は「編集を閉じた」と数えない・`ProfileReward.editorOpen`）
+    /// 積んだ画面（切り抜き）が開いている（その間は「編集を閉じた」と数えない・`ProfileReward.editorOpen`）
     @State private var childOpen = false
 
     var body: some View {
         Form {
-            imagesHeader
+            previewSection
 
-            coverPickSection
-
-            // **知らせは上に出す。** 保存は右上なので、下に出すと失敗しても
+            // **知らせは見本のすぐ下に出す。** 保存は右上なので、下に出すと失敗しても
             // 「押しても何も起きない」に見える（読めなかった警告も同じ）
             if let message {
                 Section {
@@ -98,6 +104,7 @@ struct ProfileEditView: View {
                 .listRowBackground(Color.clear)
             }
 
+            // 見本の上から下と同じ順（名前 → @ユーザー名と居住地 → ひとこと → 自己紹介）
             Section {
                 labeled(L("表示名", "Display name"), over: PostLimits.overLimitNote(displayName, limit: PostLimits.Profile.displayName)) {
                     JPTextField("", text: $displayName)
@@ -108,54 +115,26 @@ struct ProfileEditView: View {
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                 }
+                labeled(L("居住地", "Where you're based"), over: PostLimits.overLimitNote(homeLocation, limit: PostLimits.Profile.homeLocation)) {
+                    JPTextField(L("例: 東京都", "e.g. Tokyo"), text: $homeLocation)
+                        .onChange(of: homeLocation, limitLength($homeLocation, to: PostLimits.Profile.homeLocation, loaded: \.homeLocation))
+                }
+                labeled(L("ひとこと", "Status"), over: PostLimits.overLimitNote(statusText, limit: PostLimits.Profile.statusText)) {
+                    JPTextField(L("短いひとこと", "A short status"), text: $statusText)
+                        .onChange(of: statusText, limitLength($statusText, to: PostLimits.Profile.statusText, loaded: \.statusText))
+                }
                 labeled(L("自己紹介", "Bio"), over: PostLimits.overLimitNote(bio, limit: PostLimits.Profile.bio),
                         multiline: true) {
-                    // 板の下書き「ひとこと」は付けない——下の演出欄に同じ名前の欄
-                    // （statusText）があり、どちらに書くのか紛れる
                     // 行数は `bioLines` の注記（owner 2026-10-12: 枠が小さい）
                     JPTextField(L("好きな写真や旅について", "Tell people about your photography and travels"), text: $bio, axis: .vertical)
                         .lineLimit(Self.bioLines)
                         .onChange(of: bio, limitLength($bio, to: PostLimits.Profile.bio, loaded: \.bio))
                 }
-            } header: {
-                Text(L("基本情報", "About you"))
             }
             .listRowBackground(Color.clear)
 
-            // ストーリーハイライトの1件目はここから（マイページの列は0件の間は出さない・2026-12-02 札 #794）。
-            // 基本情報のすぐ下（編集を開いてすぐ見える所・送らずに押せる。確かめ役の指摘で下から上げた）
-            HighlightCreateSection()
-
-            looksSection
-
+            // アイコンの周りの細い輪の色（見本の顔にすぐ出る）
             Section {
-                labeled(L("居住地", "Where you're based"), over: PostLimits.overLimitNote(homeLocation, limit: PostLimits.Profile.homeLocation)) {
-                    JPTextField(L("例: 東京都", "e.g. Tokyo"), text: $homeLocation)
-                        .onChange(of: homeLocation, limitLength($homeLocation, to: PostLimits.Profile.homeLocation, loaded: \.homeLocation))
-                }
-                labeled(L("Instagram", "Instagram"), over: PostLimits.overLimitNote(instagram, limit: PostLimits.Profile.instagram)) {
-                    JPTextField(L("ユーザー名（@なし）", "Username without @"), text: $instagram)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .onChange(of: instagram, limitLength($instagram, to: PostLimits.Profile.instagram, loaded: \.instagram))
-                }
-                labeled(L("ウェブサイト", "Website"), over: PostLimits.overLimitNote(website, limit: PostLimits.Profile.website)) {
-                    JPTextField(L("https://", "https://"), text: $website)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .keyboardType(.URL)
-                        .onChange(of: website, limitLength($website, to: PostLimits.Profile.website, loaded: \.website))
-                }
-            } header: {
-                Text(L("場所とリンク", "Location and links"))
-            }
-            .listRowBackground(Color.clear)
-
-            Section {
-                labeled(L("ひとこと", "Status"), over: PostLimits.overLimitNote(statusText, limit: PostLimits.Profile.statusText)) {
-                    JPTextField(L("短いひとこと", "A short status"), text: $statusText)
-                        .onChange(of: statusText, limitLength($statusText, to: PostLimits.Profile.statusText, loaded: \.statusText))
-                }
                 ThemeColorField(themeColor: $themeColor)
                     .listRowInsets(EdgeInsets(top: 8, leading: ProfileV2.gutter, bottom: 8, trailing: ProfileV2.gutter))
             }
@@ -163,10 +142,13 @@ struct ProfileEditView: View {
 
             bgmSection
 
-            // 2026-11-12 owner 案 A: 「バッジ」の節（名前の横のバッジの行）は外した。入口はマイページの名前の横
-            // （飾っていない人には点線の丸・`MyPageNameSlot`）。バッジは「書く」物ではなく「飾る」物なので、
-            // 名前や紹介文を書く画面の下の方では見つけにくかった
+            // ストーリーハイライトの1件目はここから（マイページの列は0件の間は出さない・2026-12-02 札 #794）
+            HighlightCreateSection()
 
+            linksSection
+
+            // 2026-11-12 owner 案 A: 「バッジ」の節（名前の横のバッジの行）は外した。入口はマイページの名前の横
+            // （飾っていない人には点線の丸・`MyPageNameSlot`）
         }
         .disabled(isSaving)
         .webScreen()
@@ -197,7 +179,7 @@ struct ProfileEditView: View {
         }
         .overlay { if isLoading { ProgressView() } }
         // 写真も含め、保存前の変更を戻る確認に含める。
-        // 変えた欄がある間は標準の戻るを隠し、自前の戻るで「保存して戻る／変更を捨てる」を
+        // 変えた欄がある間は標準の戻るを隠し、自前の戻るで「保存して戻る／保存せずに戻る」を
         // 確かめる（親しい友達・旅行プランと同じ `unsavedLeaveGuard`）。画像の準備中・保存中は
         // 戻らせない（戻れると保存の結果を見届けられない。以前の戻るを隠す門と同じ）
         .unsavedLeaveGuard(leave, isPresented: $showLeaveConfirm, canSave: loaded,
@@ -217,10 +199,20 @@ struct ProfileEditView: View {
         } message: {
             Text(saveError ?? "")
         }
-        .task { await load() }
+        .task {
+            await load()
+            // マイページの額縁から来たときは、開いてすぐカバーを選べる（読めてから。読めないと保存できない）
+            if opensCover, loaded { showCoverSheet = true }
+        }
         .onChange(of: coverItem) { _, item in
             // 選んだ写真の ID は「完了」で決める（キャンセルしたら前の選択のまま）
             Task { await stage(item, kind: .cover) }
+        }
+        // カバーを選ぶシート。**選んだことは閉じ終わってから行う**（閉じる途中に位置を合わせる画面を重ねない）
+        .sheet(isPresented: $showCoverSheet, onDismiss: { runCoverChoice() }) {
+            CoverPickSheet(photos: myPhotos, sort: $coverSort, selectedId: pickedCoverId,
+                           canAdjust: coverSource != nil,
+                           onChoose: { coverChoice = $0 })
         }
         // カバーの位置を合わせる（owner 2026-10-28）。決めたら見本に入り、保存で反映（ほかの写真と同じ約束）
         .fullScreenCover(item: $coverCrop) { request in
@@ -231,7 +223,7 @@ struct ProfileEditView: View {
                 var kept = request
                 kept.position = position
                 coverSource = kept
-                message = L("写真を選びました。右上の「保存する」で反映されます。", "Photo selected. Tap Save to apply it.")
+                message = Self.stagedNote
             }
         }
         .onChange(of: coverCrop?.id) { _, open in childOpen = open != nil }
@@ -240,17 +232,10 @@ struct ProfileEditView: View {
             AvatarCropView(photos: myPhotos ?? []) { data, image in
                 pendingAvatar = data
                 avatarPreview = image
-                message = L("写真を選びました。右上の「保存する」で反映されます。", "Photo selected. Tap Save to apply it.")
+                message = Self.stagedNote
             }
         }
-        .navigationDestination(isPresented: $showLooks) {
-            ProfileLooksView(userId: userId ?? auth.userId,
-                             name: displayName.isEmpty ? (loadedProfile?.name ?? "") : displayName,
-                             username: username.isEmpty ? nil : username,
-                             avatarPreview: avatarPreview, coverPreview: coverPreview)
-        }
         .onChange(of: showAvatarCrop) { _, open in childOpen = open }
-        .onChange(of: showLooks) { _, open in childOpen = open }
         // お礼の知らせは編集を閉じてから（板 53）。積んだ画面へ進んだときは閉じたと数えない
         .onAppear {
             childOpen = false
@@ -261,152 +246,75 @@ struct ProfileEditView: View {
         }
     }
 
-    /// カバーにする写真（#304・板 50）。押すと上の帯の見本に入る（保存で反映）
-    private var coverPickSection: some View {
-        Section {
-            CoverPickRow(photos: myPhotos, sort: $coverSort, selectedId: pickedCoverId,
-                         disabled: !loaded || isSaving || preparingImage != nil,
-                         onPick: { photo in Task { await stagePhoto(photo) } },
-                         onPost: { TabRouter.shared.openPost(.photo) })
-                .listRowInsets(EdgeInsets(top: JPSpace.s, leading: ProfileV2.gutter, bottom: JPSpace.s, trailing: ProfileV2.gutter))
-        }
-        .listRowBackground(Color.clear)
-        .listRowSeparator(.hidden)
+    /// 写真を選んだあとの知らせ（見本に入った・保存で反映）
+    static var stagedNote: String {
+        L("写真を選びました。右上の「保存する」で反映されます。", "Photo selected. Tap Save to apply it.")
     }
 
-    /// ほかの人からの見え方（#304・板 50c）。人のページとコメントの横の見本
-    private var looksSection: some View {
+    /// いちばん上の見本（`ProfileEditPreview`）。打った内容と選んだ写真がそのまま出る
+    private var previewSection: some View {
         Section {
-            Button {
-                childOpen = true
-                showLooks = true
-            } label: {
-                linkRow(title: L("ほかの人からの見え方", "How others see you"),
-                        detail: L("人のページ、コメントの横", "Your page and beside comments"), systemImage: "eye")
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("profileEdit.looks")
-            .listRowInsets(EdgeInsets(top: 0, leading: ProfileV2.gutter, bottom: 0, trailing: ProfileV2.gutter))
-        }
-        .listRowBackground(Color.clear)
-    }
-
-    /// カバーとアイコンの見本（板 v2 ProfileEdit の上端）。**見える場所でそのまま選び直せる**。
-    ///
-    /// v2: カバーは端 16・高さ 150・角 16 の札で、右下にガラスの「カバーを変える」（写真の上なので白の字）。
-    /// アイコンは 84pt を札の下端に 40pt 重ね（黒い 4pt の縁）、右下に白い 28pt のカメラの丸（墨の印・
-    /// 黒 3pt の縁）——どこを押せば変わるかを絵で言う
-    private var imagesHeader: some View {
-        Section {
-            ZStack(alignment: .topLeading) {
-                // 写真は重ね（overlay）に置く——引き伸ばした写真を直に包むと、横長の
-                // カバーで行の幅が画面より広くなる（写真の詳細で踏んだのと同じ）
-                Color.clear
-                    .frame(maxWidth: .infinity)
-                    .frame(height: Self.coverHeight)
-                    .overlay {
-                        if let coverPreview {
-                            Image(uiImage: coverPreview).resizable().scaledToFill()
-                        } else {
-                            RemoteImage(url: (userId ?? auth.userId).flatMap { UserProfile.profileAssetURL(userId: $0, suffix: "cover", cacheBust: imageBust) })
-                        }
-                    }
-                    .background(WebTheme.card)
-                    .clipShape(RoundedRectangle(cornerRadius: JPRadius.l))
-                    .overlay(alignment: .topTrailing) {
-                        if coverSource != nil || hasRemoteCover == true {
-                            adjustCoverButton
-                                .padding(.trailing, 10)
-                                .padding(.top, 6)
-                        }
-                    }
-                    .overlay(alignment: .bottomTrailing) {
-                        PhotosPicker(selection: $coverItem, matching: .images) {
-                            // 板 50: 候補（下の「カバーにする写真」）のほかの写真から選ぶ口
-                            CoverGlassLabel(title: L("ほかの写真から", "Other photos"), systemImage: "photo")
-                        }
-                        // **行の中に押せるものが2つある。** 既定の形だと行全体が
-                        // 1つのボタンになり、押した方と違う選択が開く（`ThemeColorField` と同じ手当て）
-                        .buttonStyle(.borderless)
-                        // 保存中・写真の準備中は選ばせない
-                        .disabled(!loaded || isSaving || preparingImage != nil)
-                        .padding(.trailing, 10)
-                        .padding(.bottom, 6)
-                    }
-                Button {
+            ProfileEditPreview(
+                coverImage: coverPreview,
+                coverURL: (userId ?? auth.userId).flatMap { UserProfile.profileAssetURL(userId: $0, suffix: "cover", cacheBust: imageBust) },
+                hasCover: hasRemoteCover,
+                avatarImage: avatarPreview,
+                avatarURL: (userId ?? auth.userId).flatMap { UserProfile.profileAssetURL(userId: $0, suffix: nil, cacheBust: imageBust) },
+                name: displayName, username: username, home: homeLocation,
+                status: statusText, bio: bio, themeColor: themeColor, songs: ProfileSongs.playable(songs),
+                profile: loadedProfile,
+                disabled: !loaded || isSaving || preparingImage != nil,
+                onCover: { showCoverSheet = true },
+                onAvatar: {
                     childOpen = true
                     showAvatarCrop = true
-                } label: {
-                    Group {
-                        if let avatarPreview {
-                            Image(uiImage: avatarPreview).resizable().scaledToFill()
-                        } else {
-                            FaceImage(url: (userId ?? auth.userId).flatMap { UserProfile.profileAssetURL(userId: $0, suffix: nil, cacheBust: imageBust) },
-                                      name: displayName, username: username)
-                        }
-                    }
-                        .frame(width: Self.avatarSide, height: Self.avatarSide)
-                        .background(WebTheme.card)
-                        .clipShape(Circle())
-                        .overlay(Circle().strokeBorder(Color.black, lineWidth: ProfileCover.cutoutWidth)
-                            .padding(-ProfileCover.cutoutWidth))
-                        .overlay(alignment: .bottomTrailing) {
-                            Image(systemName: "camera")
-                                .font(.system(size: 13, weight: .semibold))
-                                .foregroundStyle(WebTheme.accentText)
-                                .frame(width: 28, height: 28)
-                                .background(Color.white, in: Circle())
-                                .overlay(Circle().strokeBorder(Color.black, lineWidth: 3).padding(-3))
-                                .offset(x: 2, y: 2)
-                        }
-                        .frame(minWidth: WebTheme.minTapTarget, minHeight: WebTheme.minTapTarget)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.borderless)
-                .disabled(!loaded || isSaving || preparingImage != nil)
-                .accessibilityLabel(L("アイコンを変える", "Change avatar"))
-                .accessibilityIdentifier("profileEdit.avatar")
-                .padding(.leading, JPSpace.m)
-                .padding(.top, Self.coverHeight - 40)
-            }
-            .frame(height: Self.coverHeight - 40 + Self.avatarSide + ProfileCover.cutoutWidth, alignment: .top)
-        } footer: {
-            Text(L("写真、文字、BGMは右上の「保存する」で反映されます。バッジは選択画面で決定します。",
-                   "Save photos, text and BGM with the button above. Confirm badges on their selection screen."))
-                .font(JPFont.caption)
-                .foregroundStyle(WebTheme.text3)
+                })
+            .listRowInsets(EdgeInsets(top: JPSpace.s, leading: ProfileV2.gutter, bottom: JPSpace.s, trailing: ProfileV2.gutter))
         }
-        .listRowInsets(EdgeInsets(top: 0, leading: ProfileV2.gutter, bottom: 0, trailing: ProfileV2.gutter))
         .listRowBackground(Color.clear)
         .listRowSeparator(.hidden)
     }
 
-    /// カバーの「位置を調整」（owner 2026-10-28）。写真の上なのでガラスに白の字（「ほかの写真から」と同じ形）。
-    /// この編集の間に選んだ元があれば、その元で合わせ直す。**無ければ写真を選び直す**——上げたカバーは
-    /// 切り抜いたあとの絵で、元の写真は手元に無い（`coverSource` の注記）
-    @ViewBuilder
-    private var adjustCoverButton: some View {
-        Group {
-            if let coverSource {
-                Button { coverCrop = coverSource } label: {
-                    CoverGlassLabel(title: L("位置を調整", "Adjust"), systemImage: "crop")
-                }
-            } else {
-                PhotosPicker(selection: $coverItem, matching: .images) {
-                    CoverGlassLabel(title: L("位置を調整", "Adjust"), systemImage: "crop")
-                }
-                    .accessibilityHint(L("写真を選び直して、帯に映る範囲を合わせます",
-                                         "Choose the photo again to set what shows in the cover"))
-            }
+    /// シートで選んだカバーを、シートが閉じ終わってから行う
+    private func runCoverChoice() {
+        guard let choice = coverChoice else { return }
+        coverChoice = nil
+        switch choice {
+        case .photo(let photo):
+            Task { await stagePhoto(photo) }
+        case .device(let item):
+            coverItem = item
+        case .adjust:
+            if let coverSource { coverCrop = coverSource }
         }
-        .buttonStyle(.borderless)
-        .disabled(!loaded || isSaving || preparingImage != nil)
-        .accessibilityIdentifier("profileEdit.coverAdjust")
     }
 
-    /// 板 v2 ProfileEdit: カバーの札の高さ 150・アイコン 84
-    nonisolated static let coverHeight: CGFloat = 150
-    nonisolated static let avatarSide: CGFloat = 84
+    /// リンク（Instagram・ウェブサイト）。**アプリのページには出ない**ので、見本に無いことが分かるよう下にまとめ、
+    /// どこに出るかを一言で書く（ウェブサイトは Web 版の人のページ・`UserProfileClient`）
+    private var linksSection: some View {
+        Section {
+            labeled(L("Instagram", "Instagram"), over: PostLimits.overLimitNote(instagram, limit: PostLimits.Profile.instagram)) {
+                JPTextField(L("ユーザー名（@なし）", "Username without @"), text: $instagram)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .onChange(of: instagram, limitLength($instagram, to: PostLimits.Profile.instagram, loaded: \.instagram))
+            }
+            labeled(L("ウェブサイト", "Website"), over: PostLimits.overLimitNote(website, limit: PostLimits.Profile.website)) {
+                JPTextField(L("https://", "https://"), text: $website)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .keyboardType(.URL)
+                    .onChange(of: website, limitLength($website, to: PostLimits.Profile.website, loaded: \.website))
+            }
+        } header: {
+            Text(L("リンク", "Links"))
+        } footer: {
+            Text(L("リンクはアプリのページには出ません。ウェブサイトは Web 版のあなたのページに出ます。",
+                   "Links don't show on your page in the app. Your website shows on your web page."))
+        }
+        .listRowBackground(Color.clear)
+    }
+
     /// 名前の列の幅（板 v2 の `.fr`: 104）。値がどの行でも同じ所から始まる
     nonisolated static let labelColumn: CGFloat = 104
     /// 自己紹介の欄の行数。板は高さ 88（2〜3行）だが、owner（2026-10-12）が「枠が小さい」と言ったので、
@@ -520,7 +428,7 @@ struct ProfileEditView: View {
                     // 板 v2: 真鍮の音符の行・説明は行の中に
                     linkRow(title: songs.isEmpty ? L("BGM を選ぶ", "Choose BGM") : L("曲を追加", "Add a song"),
                             detail: songs.isEmpty
-                                ? L("30秒の試聴が、あなたのマイページで流せるようになります。5曲まで入れられます。",
+                                ? L("あなたのページで、30秒の試聴を流せるようになります。5曲まで入れられます。",
                                     "A 30-second preview people can play on your page. Up to 5 songs.")
                                 : L("あと\(ProfileSongs.remaining(songs))曲入れられます",
                                     "\(ProfileSongs.remaining(songs)) more can be added"),
@@ -535,9 +443,9 @@ struct ProfileEditView: View {
         } footer: {
             // 曲を選ぶ前の説明は行の中（`linkRow`）。選んだあとはマイページでの見え方をここに
             Text(songs.count > 1
-                 ? L("マイページでは、左右にスワイプして曲を切り替えられます。いちばん上の曲が最初に出ます。",
+                 ? L("ページでは、左右にスワイプして曲を切り替えられます。いちばん上の曲が最初に出ます。",
                      "On your page, swipe left or right to switch songs. The top song shows first.")
-                 : songs.isEmpty ? "" : L("30秒の試聴が、あなたのマイページで流せるようになります。",
+                 : songs.isEmpty ? "" : L("あなたのページで、30秒の試聴を流せます。",
                      "A 30-second preview people can play on your page."))
         }
         .listRowBackground(Color.clear)
@@ -614,9 +522,16 @@ struct ProfileEditView: View {
         themeColor = draft.themeColor
         songs = draft.songs
         loaded = true
-        // カバーが置かれているか（「位置を調整」を出すか）。待たずに次へ
+        // カバーが置かれているか（無ければ見本の帯を額縁にする）。待たずに次へ
         let owner = profile.userId
-        Task { hasRemoteCover = await ProfileImageFromPhoto.exists(userId: owner, kind: .cover) }
+        // UI テストの見本（`-JPPreviewNoCover`）は、マイページと同じくカバーが無い姿で撮る
+        Task {
+            if PreviewSession.forcesNoCover {
+                hasRemoteCover = false
+            } else {
+                hasRemoteCover = await ProfileImageFromPhoto.exists(userId: owner, kind: .cover)
+            }
+        }
         // 候補の元（読めなくても編集はできる。候補の節が出ないだけ）
         myPhotos = await ProfileImageFromPhoto.myPhotos(environment: environment) ?? []
     }
@@ -807,31 +722,10 @@ struct ProfileEditView: View {
                 pendingCover = prepared.data
                 coverPreview = preview
             }
-            message = L("写真を選びました。右上の「保存する」で反映されます。",
-                        "Photo selected. Tap Save to apply it.")
+            message = Self.stagedNote
         } catch {
             message = (error as? LocalizedError)?.errorDescription ?? L("画像を準備できませんでした", "Couldn't prepare the image")
         }
     }
 }
 
-
-/// 写真の上に置く、ガラスに白の字の小さな札（カバーの「ほかの写真から」「位置を調整」）。
-/// 2026-11-25（Swift 6）: Xcode 27 の `PhotosPicker` は見出しの閉包をメインアクタの外で作るので、
-/// ガラス（`jpGlass`・メインアクタ）は body で組む。見た目は前と同じ
-private struct CoverGlassLabel: View {
-    let title: String
-    let systemImage: String
-
-    var body: some View {
-        Label(title, systemImage: systemImage)
-            .font(JPFont.footnote.weight(.semibold))
-            .foregroundStyle(WebTheme.foreground)
-            .padding(.horizontal, 14)
-            .frame(minHeight: JPHeight.inlineButton)
-            .jpGlass(in: Capsule())
-            // 見た目は 36pt、押せる高さは 44pt
-            .padding(.vertical, ProfileV2.tapSlack(visible: JPHeight.inlineButton))
-            .contentShape(Rectangle())
-    }
-}
