@@ -35,14 +35,32 @@ final class HighlightCoverTests: XCTestCase {
         Photo.Song(title: url, artist: nil, artwork: nil, previewUrl: url, trackUrl: nil)
     }
 
-    /// 🔴 **「別の曲にする」は先頭を差し替える**（積み上げると5曲の人の最後の1曲が消えた）
-    func testPickingAnotherSongReplacesTheFirst() {
+    /// 🔴 **曲を足すと後ろに付く**（2026-12-14・5曲まで）。同じ曲は2度入れない。5曲を超えない
+    /// （超えるとサーバーの上限で最後の曲が黙って消える）
+    func testAddingASongAppendsUpToFive() {
+        let two = ["a", "b"].map(song)
+        XCTAssertEqual(ProfileSongs.appending(two, song("z")).map(\.previewUrl), ["a", "b", "z"])
+        XCTAssertEqual(ProfileSongs.appending(two, song("b")).map(\.previewUrl), ["a", "b"], "同じ曲が2度入った")
+        XCTAssertEqual(ProfileSongs.appending([], song("z")).map(\.previewUrl), ["z"])
         let five = ["a", "b", "c", "d", "e"].map(song)
-        let after = ProfileSongs.replacingFirst(five, with: song("z"))
-        XCTAssertEqual(after.map(\.previewUrl), ["z", "b", "c", "d", "e"], "曲が積み上がった")
-        // 後ろに同じ曲があれば外す
-        XCTAssertEqual(ProfileSongs.replacingFirst(five, with: song("c")).map(\.previewUrl), ["c", "b", "d", "e"])
-        XCTAssertEqual(ProfileSongs.replacingFirst([], with: song("z")).map(\.previewUrl), ["z"])
+        XCTAssertEqual(ProfileSongs.appending(five, song("z")).map(\.previewUrl), ["a", "b", "c", "d", "e"], "6曲目が入った")
+        XCTAssertEqual(ProfileSongs.remaining(five), 0)
+        XCTAssertEqual(ProfileSongs.remaining(two), 3)
+        XCTAssertEqual(ProfileSongs.max, 5, "サーバーの PROFILE_SONGS_MAX と同じ")
+    }
+
+    /// 並べ替え: 1曲を別の位置へ（範囲の外は端に寄せる）
+    func testMovingASong() {
+        let list = ["a", "b", "c"].map(song)
+        XCTAssertEqual(ProfileSongs.moving(list, from: 2, to: 0).map(\.previewUrl), ["c", "a", "b"])
+        XCTAssertEqual(ProfileSongs.moving(list, from: 0, to: 1).map(\.previewUrl), ["b", "a", "c"])
+        XCTAssertEqual(ProfileSongs.moving(list, from: 1, to: 9).map(\.previewUrl), ["a", "c", "b"])
+        XCTAssertEqual(ProfileSongs.moving(list, from: 7, to: 0).map(\.previewUrl), ["a", "b", "c"])
+        // 長押しで動かす形（`onMove` の `toOffset` は動かす前の並びでの位置）
+        XCTAssertEqual(ProfileSongs.moving(list, fromOffsets: [0], toOffset: 3).map(\.previewUrl), ["b", "c", "a"])
+        XCTAssertEqual(ProfileSongs.moving(list, fromOffsets: [2], toOffset: 0).map(\.previewUrl), ["c", "a", "b"])
+        XCTAssertEqual(ProfileSongs.moving(list, fromOffsets: [0], toOffset: 2).map(\.previewUrl), ["b", "a", "c"])
+        XCTAssertEqual(ProfileSongs.removing(list, atOffsets: [1]).map(\.previewUrl), ["a", "c"])
     }
 
     /// 🔴 **選び直しても、いまの表紙が並びに残っていれば変えない。** 選ぶたびに

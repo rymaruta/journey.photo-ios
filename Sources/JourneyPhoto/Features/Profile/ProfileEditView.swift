@@ -500,41 +500,43 @@ struct ProfileEditView: View {
         .contentShape(Rectangle())
     }
 
-    /// BGM（モック2-9 の「BGM」の行）。**先頭の1曲だけを触る。**
-    /// Web 版の2曲目以降は残したまま送り返す
+    /// BGM（モック2-9 の「BGM」の行）。**5曲まで**（2026-12-14 owner「マイページの曲5個くらい設定できるようにして欲しい」）。
+    /// 並びはマイページのカルーセルの順（いちばん上が最初に出る）。並べ替えは行を長押しして動かすか、行の「…」から。
+    /// 外すのは左へスワイプか「…」から。以前は先頭の1曲だけを触り、2曲目以降は Web で並べるしかなかった
     private var bgmSection: some View {
         Section {
-            if let song = songs.first {
-                SongRow(song: song)
-                Button(L("別の曲にする", "Pick another")) { showSongPicker = true }
-                Button(role: .destructive) {
-                    // **先頭だけ外す。** 丸ごと消すと Web のプレイリストを壊す
-                    if !songs.isEmpty { songs.removeFirst() }
-                } label: {
-                    // 危険の色はテーマの赤（無指定だと系統の赤 #FF453A になる）
-                    Text(L("BGM を外す", "Remove BGM"))
-                        .foregroundStyle(WebTheme.danger)
+            ForEach(Array(songs.enumerated()), id: \.offset) { index, song in
+                HStack(spacing: 0) {
+                    SongRow(song: song)
+                    songMenu(index: index, song: song)
                 }
-            } else {
+            }
+            .onMove { from, to in songs = ProfileSongs.moving(songs, fromOffsets: from, toOffset: to) }
+            .onDelete { songs = ProfileSongs.removing(songs, atOffsets: $0) }
+            if ProfileSongs.remaining(songs) > 0 {
                 Button {
                     showSongPicker = true
                 } label: {
                     // 板 v2: 真鍮の音符の行・説明は行の中に
-                    linkRow(title: L("BGM を選ぶ", "Choose BGM"),
-                            detail: L("30秒の試聴が、あなたのマイページで流せるようになります。",
-                                      "A 30-second preview people can play on your page."),
-                            systemImage: "music.note")
+                    linkRow(title: songs.isEmpty ? L("BGM を選ぶ", "Choose BGM") : L("曲を追加", "Add a song"),
+                            detail: songs.isEmpty
+                                ? L("30秒の試聴が、あなたのマイページで流せるようになります。5曲まで入れられます。",
+                                    "A 30-second preview people can play on your page. Up to 5 songs.")
+                                : L("あと\(ProfileSongs.remaining(songs))曲入れられます",
+                                    "\(ProfileSongs.remaining(songs)) more can be added"),
+                            systemImage: songs.isEmpty ? "music.note" : "plus")
                 }
                 .buttonStyle(.plain)
                 .listRowInsets(EdgeInsets(top: 0, leading: ProfileV2.gutter, bottom: 0, trailing: ProfileV2.gutter))
+                .accessibilityIdentifier("profileEdit.song.add")
             }
         } header: {
             Text(L("BGM", "BGM"))
         } footer: {
-            // 曲を選ぶ前の説明は行の中（`linkRow`）に移した。選んだあとは同じ説明をここに
+            // 曲を選ぶ前の説明は行の中（`linkRow`）。選んだあとはマイページでの見え方をここに
             Text(songs.count > 1
-                 ? L("マイページには先頭の1曲が出ます。ほかに\(songs.count - 1)曲あります（ウェブで並べ替えられます）。",
-                     "Your page shows the first track. \(songs.count - 1) more are saved (reorder them on the web).")
+                 ? L("マイページでは、左右にスワイプして曲を切り替えられます。いちばん上の曲が最初に出ます。",
+                     "On your page, swipe left or right to switch songs. The top song shows first.")
                  : songs.isEmpty ? "" : L("30秒の試聴が、あなたのマイページで流せるようになります。",
                      "A 30-second preview people can play on your page."))
         }
@@ -545,10 +547,39 @@ struct ProfileEditView: View {
             // （写真の投稿・ストーリーの呼び手は前から包んでいる）
             NavigationStack {
                 SongPickerView { picked in
-                    songs = ProfileSongs.replacingFirst(songs, with: picked)
+                    songs = ProfileSongs.appending(songs, picked)
                 }
             }
         }
+    }
+
+    /// 曲の行の「…」: 並べ替えと外す（長押しで動かす・スワイプで外すのと同じ。見えるところにも置く）
+    private func songMenu(index: Int, song: Photo.Song) -> some View {
+        Menu {
+            if index > 0 {
+                Button {
+                    songs = ProfileSongs.moving(songs, from: index, to: 0)
+                } label: { Label(L("いちばん上にする", "Move to top"), systemImage: "arrow.up.to.line") }
+                Button {
+                    songs = ProfileSongs.moving(songs, from: index, to: index - 1)
+                } label: { Label(L("1つ上へ", "Move up"), systemImage: "arrow.up") }
+            }
+            if index < songs.count - 1 {
+                Button {
+                    songs = ProfileSongs.moving(songs, from: index, to: index + 1)
+                } label: { Label(L("1つ下へ", "Move down"), systemImage: "arrow.down") }
+            }
+            Button(role: .destructive) {
+                if songs.indices.contains(index) { songs.remove(at: index) }
+            } label: { Label(L("この曲を外す", "Remove this song"), systemImage: "minus.circle") }
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(WebTheme.text2)
+                .frame(width: WebTheme.minTapTarget, height: WebTheme.minTapTarget)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel(L("「\(song.title)」を並べ替える、外す", "Reorder or remove \(song.title)"))
     }
 
     private func load() async {

@@ -834,12 +834,15 @@ struct MyPageView: View {
     /// 見た目は `ProfileBgmLine`（再生器の見張りを行の中に閉じる）。**見出しの中の曲の行（高さ 44、曲名と歌手名の2段）**
     /// （2026-10-21 判断・左右の余白は見出しが持つ）。2026-12-02（札 #794・案 A）: 札をやめ、
     /// 「[ジャケット] 曲名と歌手名 …… Apple Music で聴く ↗」の行にした（リンクは審査 5.2.5 のため行の右に残す）。
-    /// 2026-12-10（owner「曲の枠は少し小さすぎる」）: 行を 44 にし、ジャケット 44・曲名と歌手名の2段にした
+    /// 2026-12-10（owner「曲の枠は少し小さすぎる」）: 行を 44 にし、ジャケット 44・曲名と歌手名の2段にした。
+    /// 2026-12-14（owner「曲5個くらい」「カルーセルみたいにスワイプ」）: 2曲以上は同じ行を横に送る `ProfileBgmCarousel`
+    /// （場所と高さは1曲のときと同じ）
     @ViewBuilder
     private func bgmLine(_ profile: UserProfile) -> some View {
         // UI テストのときだけ: 曲の無い姿を撮る（`-JPPreviewNoSong`・Release では必ず false）
-        if let song = profile.bgm, !PreviewSession.forcesNoSong {
-            ProfileBgmLine(song: song)
+        let songs = profile.bgmSongs
+        if !songs.isEmpty, !PreviewSession.forcesNoSong {
+            ProfileBgmCarousel(songs: songs)
         }
     }
 

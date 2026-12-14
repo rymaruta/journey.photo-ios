@@ -64,12 +64,37 @@ final class ProfileBgmTests: XCTestCase {
         XCTAssertEqual(try profile(json("preview-me")).bgm?.artist, "元の歌手")
     }
 
+    /// 2026-12-14: マイページは鳴らせる曲を**全部**（サーバーの並びのまま・5曲まで）カルーセルで出す
+    func testAllPlayableSongsAreShownInOrder() throws {
+        let entries = (1...7).map { #"{"title":"曲\#($0)","previewUrl":"https://audio.example/\#($0).m4a"}"# }
+        let broken = #"{"title":"","previewUrl":"https://audio.example/x.m4a"}"#
+        let p = try profile(#"{"userId":"u1","songs":["# + ([broken] + entries).joined(separator: ",") + "]}")
+        XCTAssertEqual(p.bgmSongs.map(\.title), ["曲1", "曲2", "曲3", "曲4", "曲5"], "鳴らせない曲を出した、または5曲を超えた")
+        XCTAssertEqual(p.bgm?.title, "曲1", "最初に出すのは先頭の曲")
+    }
+
+    /// カルーセルの番号は並びの中に収める（曲が減っても無い曲を指さない）
+    func testCarouselPageIsClamped() {
+        XCTAssertEqual(ProfileBgmCarousel.clampedPage(4, count: 2), 1)
+        XCTAssertEqual(ProfileBgmCarousel.clampedPage(nil, count: 3), 0)
+        XCTAssertEqual(ProfileBgmCarousel.clampedPage(-1, count: 3), 0)
+        XCTAssertNil(ProfileBgmCarousel.clampedPage(0, count: 0))
+    }
+
+    /// 読み上げ: カルーセルの中では何曲目かも言う（点は読み上げない）。1曲だけなら言わない
+    func testPositionIsReadOnlyWithTwoOrMore() {
+        XCTAssertNil(ProfileSongs.position(index: 0, count: 1))
+        let s = Photo.Song(title: "曲", artist: nil, artwork: nil, previewUrl: "https://audio.example/a.m4a", trackUrl: nil)
+        let label = ProfileSongLine.accessibilityLabel(s, position: ProfileSongs.position(index: 1, count: 3))
+        XCTAssertTrue(label.contains("2") && label.contains("3"), label)
+    }
+
     func testNoSongsMeansNoCard() throws {
         XCTAssertNil(try profile(#"{"userId":"u1"}"#).bgm)
         XCTAssertNil(try profile(#"{"userId":"u1","songs":[]}"#).bgm)
     }
 
-    /// 🔴 **Web の2曲目以降を消さない。** アプリは先頭しか触らないが、
+    /// 🔴 **Web の2曲目以降を消さない。** アプリでも5曲まで触るが（2026-12-14）、
     /// 送るのは一覧ごとなので、持っているぶんを全部入れないと
     /// **保存した瞬間に残りが消える**
     func testPatchCarriesTheWholePlaylist() {

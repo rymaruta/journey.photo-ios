@@ -58,7 +58,10 @@ final class PlaybackScrollLoadTests: XCTestCase {
                       "進みの線の時計が見えているかで止まらない")
         XCTAssertTrue(view.contains(".onAppear { appeared = true }"))
         XCTAssertTrue(view.contains(".onDisappear { appeared = false }"))
-        XCTAssertTrue(view.contains("Self.isInViewport(size: proxy.size, visibleBounds: proxy.bounds(of: .scrollView))"))
+        // 縦（マイページ）と横（曲のカルーセル・2026-12-14）の両方の枠で見る。軸を決めずに読むと、
+        // いちばん近いカルーセルの枠だけを見て、縦に送って隠れても時計が止まらない
+        XCTAssertTrue(view.contains("Self.isInViewport(size: proxy.size, visibleBounds: proxy.bounds(of: .scrollView(axis: .vertical)))"))
+        XCTAssertTrue(view.contains("Self.isInViewport(size: proxy.size, visibleBounds: proxy.bounds(of: .scrollView(axis: .horizontal)))"))
         XCTAssertTrue(view.contains(".onGeometryChange(for: Bool.self)"),
                       "送るたびに変わる値（枠そのもの）を見張っている。真偽だけにする")
     }

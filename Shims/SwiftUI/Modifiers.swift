@@ -548,6 +548,8 @@ public struct NamedCoordinateSpace {
     public static func named(_ name: String) -> NamedCoordinateSpace { NamedCoordinateSpace() }
     /// いちばん近い ScrollView の座標（本物と同じ・iOS 17）
     public static var scrollView: NamedCoordinateSpace { NamedCoordinateSpace() }
+    /// その向きでいちばん近い ScrollView の座標（本物と同じ・iOS 17。縦と横の入れ子で使い分ける）
+    public static func scrollView(axis: Axis) -> NamedCoordinateSpace { NamedCoordinateSpace() }
     /// その部品自身の座標（本物と同じ）
     public static var local: NamedCoordinateSpace { NamedCoordinateSpace() }
     /// 画面の座標（本物と同じ・iOS 17。手に取って運ぶ・2026-11-12）
@@ -709,6 +711,14 @@ extension ViewAlignedScrollTargetBehavior {
 public struct ViewAlignedScrollTargetBehavior: ScrollTargetBehavior { public init() {} }
 extension ScrollTargetBehavior where Self == ViewAlignedScrollTargetBehavior {
     public static var viewAligned: ViewAlignedScrollTargetBehavior { ViewAlignedScrollTargetBehavior() }
+}
+/// 枠の幅ずつ止まる（本物と同じ・iOS 17。マイページの曲のカルーセル）
+public struct PagingScrollTargetBehavior: ScrollTargetBehavior {
+    public init() {}
+    public func updateTarget(_ target: inout ScrollTarget, context: TargetContext) {}
+}
+extension ScrollTargetBehavior where Self == PagingScrollTargetBehavior {
+    public static var paging: PagingScrollTargetBehavior { PagingScrollTargetBehavior() }
 }
 public struct ContentMarginPlacement {
     public static let automatic = ContentMarginPlacement()

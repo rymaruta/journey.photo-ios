@@ -1093,6 +1093,20 @@ enum PreviewSession {
         #endif
     }
 
+    /// マイページの曲のカルーセルを撮る（2026-12-14）。`-JPPreviewSongCount 3` で本人の曲を3曲にそろえる
+    /// （足りない分は先頭の曲を写す・`UserProfile.bgmSongs`）。サーバーには送らない。Release では必ず `nil`
+    static let songCountKey = "JPPreviewSongCount"
+
+    static var songCount: Int? {
+        #if DEBUG
+        guard userId != nil else { return nil }
+        let count = UserDefaults.standard.integer(forKey: songCountKey)
+        return count > 0 ? min(count, ProfileSongs.max) : nil
+        #else
+        return nil
+        #endif
+    }
+
     /// マイページの曲の行を、長い曲名と歌手名で撮る（2026-12-10・曲名と歌手名の2段がそれぞれ「…」で切れるか）。
     /// `-JPPreviewSongTitle <曲名>`、歌手名は `-JPPreviewSongArtist <歌手名>`（無ければ曲の歌手名のまま）。
     /// **入っている本人のプロフィールにだけ**重ねる。サーバーには送らない。Release では必ず `nil`
