@@ -127,6 +127,8 @@ struct PhotoDetailView: View {
     /// **どの `spotId` で読んだかを持つ**（`PhotoTrip.Loaded`）。写真を送った直後は前の写真の分が
     /// 残っているので、今の写真の `spotId` と同じときだけ使う（`PhotoTrip.stage`）
     @State private var tripLoaded: PhotoTrip.Loaded?
+    /// 「いつ行くといいか」の月ごとの数と、数えたときの鍵（`visitMonthsKey`）。鍵が今と違えば使わない
+    @State private var visitMonths: (key: String, summary: VisitMonths.Summary?)?
     /// 🔴 **自動の結びの表を読み終えるまでは「読み込み中」**（2026-10-31 #425）。読む前に撮影地の
     /// 「行き先」を出すと、読み終えて撮影スポットに替わったとき、先に押した「行きたい」が別の鍵に入る。
     /// 本人が選んだ `spotId` を持つ写真は表に左右されないので待たない
@@ -1378,11 +1380,31 @@ struct PhotoDetailView: View {
     private var tripSection: some View {
         if let destination = PhotoTrip.sectionDestination(photo: shown, stage: tripStage) {
             PhotoTripSection(destination: destination,
-                             when: tripSpot.flatMap { PhotoTrip.whenLine(spot: $0, now: Date()) })
+                             when: tripSpot.flatMap { PhotoTrip.whenLine(spot: $0, now: Date()) },
+                             months: visitMonths?.key == visitMonthsKey ? visitMonths?.summary : nil)
                 // **写真ごとに作り直す。** 送った先の写真で、前の写真の「経路」の仕事が
                 // Apple のマップを開かない（作り直しで `onDisappear` が取り消す）
                 .id(shown.id)
+                // 月ごとの数は、スポット・写真の一覧・結びの表・ブロックが替わったときだけ数え直す（描くたびに数えない）
+                .task(id: visitMonthsKey) { countVisitMonths() }
         }
+    }
+
+    /// 「いつ行くといいか」の数え直しの鍵（`VisitMonths`・2026-12-14 板 頁23 案1）。台帳のスポットで、
+    /// 写真の一覧と結びの表を読み終えたときだけ
+    private var visitMonthsKey: String? {
+        guard let spot = tripSpot, let photos = tripStage.loaded?.photos, photoLinks != nil else { return nil }
+        return "\(spot.spotId)|\(photos.count)|\(hidden.revision)"
+    }
+
+    /// みんなの写真（このスポットに結ばれた公開の写真）を撮った月ごとに数える。足りなければ nil（札を出さない）
+    private func countVisitMonths() {
+        guard let key = visitMonthsKey, let spot = tripSpot, let photos = tripStage.loaded?.photos,
+              let links = photoLinks else { return }
+        let linked = hidden.visible(SpotPhotoLinks.photos(photos, linkedTo: spot.spotId, links: links))
+        let today = TripPlanText.ymd(pickedIn: .current, Date())
+        guard let (y, m, d) = TakenDay.ymd(today) else { return }
+        visitMonths = (key, VisitMonths.summary(of: linked, today: (y, m, d)))
     }
 
     /// 板: 12pt・白・下線（白 60%）、添え書きは白 50%。写真の裾に乗るので影を付ける。

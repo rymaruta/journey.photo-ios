@@ -6,6 +6,10 @@ import SwiftUI
 /// **経路**と「いつ」の1行（次のゴールデンアワーかおすすめの季節・`PhotoTrip.whenLine`）を出す。
 /// 写真が主役なので1つの段に収め、多くしない。
 ///
+/// **2026-12-14（頁23 案1 写真から旅へ）**: 観光スポットに結ばれたみんなの写真が3枚以上あるときは、「いつ」の1行の
+/// 代わりに「いつ行くといいか」の札（`VisitMonthsCard`・月ごとの写真の数）を出す。「旅行プランに入れる」は
+/// いちばん多い月を渡し、新しい旅行プランをその月の週末から作り始められる（`VisitMonths`）。
+///
 /// **保存（写真のしおり）と分ける。** 保存は写真を手元に残す（しおりの印・上の段）。
 /// 行きたいは**場所**を旅の候補に入れる（旗の印・文字つき）——押すと「行きたい」の一覧と旅のプランに並ぶ。
 /// 鍵はスポットの頁・撮影地の頁と同じ（`PhotoTrip.Destination.wishKey`）なので、どこで押しても状態がそろう。
@@ -32,6 +36,9 @@ struct PhotoTripSection: View {
     let destination: PhotoTrip.Destination
     /// 「いつ」の1行（台帳のスポットで、座標か季節が分かるときだけ）
     let when: String?
+    /// みんなの写真の月ごとの数（台帳のスポットで、撮った日の分かる写真が足りるときだけ・`VisitMonths`）。
+    /// あるときは「いつ」の1行の代わりに「いつ行くといいか」の札を出す（板 頁23 案1・2026-12-14）
+    var months: VisitMonths.Summary? = nil
 
     @EnvironmentObject private var wishlist: WishlistStore
     @ToastSender private var toasts
@@ -44,6 +51,8 @@ struct PhotoTripSection: View {
     @State private var directionsTask: Task<Void, Never>?
     /// 段が出ているか（「経路」を探している間に離れたら開かない・`SpotDirections`）
     @State private var onScreen = false
+    /// 「いつ行くといいか」で選んでいる月（nil はいちばん多い月）
+    @State private var pickedMonth: Int?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -65,7 +74,12 @@ struct PhotoTripSection: View {
                                       + (PhotoTrip.offersDirections(destination) ? [L("経路", "Directions")] : []))
             }
             .tripAddSheet($tripAdd)
-            if let when {
+            if let months {
+                VisitMonthsCard(summary: months, month: Binding(
+                    get: { pickedMonth ?? months.best },
+                    set: { pickedMonth = $0 }
+                ))
+            } else if let when {
                 Label {
                     Text(when)
                         .font(JPFont.footnote.monospacedDigit())
@@ -119,7 +133,8 @@ struct PhotoTripSection: View {
 
     private var tripButton: some View {
         Button {
-            tripAdd = TripAddTarget(place: Self.tripPlace(destination), wishKey: destination.wishKey)
+            tripAdd = TripAddTarget(place: Self.tripPlace(destination), wishKey: destination.wishKey,
+                                    best: months.map { VisitMonths.Pick(month: $0.best, summary: $0) })
         } label: {
             SpotDetailParts.actionLabel(icon: "calendar.badge.plus", title: L("旅行プランに入れる", "Add to trip"),
                                         filled: false)
