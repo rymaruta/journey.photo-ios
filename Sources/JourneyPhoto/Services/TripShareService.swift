@@ -44,6 +44,26 @@ struct TripShareService {
         try await api.authorizedVoid(.delete, "/trip-share/\(encoded(planId))/members/\(encoded(userId))")
     }
 
+    // MARK: - みんなの一冊（2026-12-14・頁23の案4・`TripBookTogether`）
+
+    private struct BookBody: Encodable {
+        let inBook: Bool
+        private enum CodingKeys: String, CodingKey { case inBook = "in" }
+    }
+
+    /// 仲間と、一冊に入れているか、旅の日付に撮った公開の写真
+    func book(planId: String) async throws -> TripBookTogether.Book {
+        if TripPlanFixture.isOn { return try await TripShareFixtureStore.shared.book(planId: planId) }
+        return try await api.authorized(.get, "/trip-share/\(encoded(planId))/book", as: TripBookTogether.Book.self)
+    }
+
+    /// 自分の写真を一冊に入れる・やめる（本人のぶんだけ）。答えは読み直した一冊
+    func setBook(planId: String, inBook: Bool) async throws -> TripBookTogether.Book {
+        if TripPlanFixture.isOn { return try await TripShareFixtureStore.shared.setBook(planId: planId, inBook: inBook) }
+        return try await api.authorized(.put, "/trip-share/\(encoded(planId))/book", body: BookBody(inBook: inBook),
+                                        as: TripBookTogether.Book.self)
+    }
+
     // MARK: - お金のメモ（2026-12-13・案4・札 #896・`tripMoney.ts`）
 
     private struct ExpenseBody: Encodable {
@@ -273,6 +293,45 @@ actor TripShareFixtureStore {
     func detail(planId: String) async throws -> TripShareDetail {
         guard let p = await plan(planId) else { throw APIError.server(status: 404, message: "") }
         return TripShareDetail(plan: p, members: members(planId), isOwner: true, membersMax: 20, invite: nil)
+    }
+
+    // みんなの一冊の見本: あおは入れている（2枚）、自分は入れていない。入れると自分の2枚が並ぶ。
+    // 自分は、見本で入っている利用者（`-JPPreviewUserId`）。画面の「自分」と同じ ID でないと、入れても「入れる」のまま見える
+    private var bookIn: Set<String> = [TripShareFixtureStore.friend]
+    private var bookMe: String { PreviewSession.userId ?? Self.me }
+
+    func book(planId: String) async throws -> TripBookTogether.Book {
+        guard let p = await plan(planId) else { throw APIError.server(status: 404, message: "") }
+        let me = bookMe
+        let flagged = bookIn
+        let people = members(planId).map {
+            let id = $0.id == Self.me ? me : $0.id
+            return TripBookTogether.Member(id: id, name: $0.name, owner: $0.owner, inBook: flagged.contains(id))
+        }
+        let start = p.startDate ?? p.endDate ?? "2027-04-03"
+        let next = TripPlanText.date(fromYMD: start)
+            .flatMap { TripPlanText.calendar.date(byAdding: .day, value: 1, to: $0) }
+            .map { TripPlanText.ymd($0) } ?? start
+        let shots: [(String, String, String, String)] = [
+            ("book-aoi-1", Self.friend, "あお", start), ("book-me-1", me, L("わたし", "Me"), start),
+            ("book-aoi-2", Self.friend, "あお", next), ("book-me-2", me, L("わたし", "Me"), next),
+        ]
+        let photos = shots.filter { flagged.contains($0.1) }.compactMap { Self.bookPhoto(id: $0.0, owner: $0.1, name: $0.2, day: $0.3) }
+        return TripBookTogether.Book(members: people, photos: photos, startDate: p.startDate, endDate: p.endDate)
+    }
+
+    func setBook(planId: String, inBook: Bool) async throws -> TripBookTogether.Book {
+        if inBook { bookIn.insert(bookMe) } else { bookIn.remove(bookMe) }
+        return try await book(planId: planId)
+    }
+
+    /// 見本の写真（画像は読めない宛先。並びと動きを確かめる見本で、絵は灰色のまま）
+    private static func bookPhoto(id: String, owner: String, name: String, day: String) -> Photo? {
+        let fields: [String: Any] = ["id": id, "src": "https://trip-book.invalid/photo/\(id).jpg", "userId": owner,
+                                     "displayName": name, "date": day, "createdAt": "\(day)T03:00:00.000Z",
+                                     "published": true, "width": 1200, "height": 900]
+        guard let data = try? JSONSerialization.data(withJSONObject: fields) else { return nil }
+        return try? JSONDecoder.api.decode(Photo.self, from: data)
     }
 
     func chat(planId: String) -> TripChatPage {
