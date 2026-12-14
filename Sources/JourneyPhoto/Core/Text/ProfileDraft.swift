@@ -117,13 +117,52 @@ struct ProfileDraft: Equatable {
     }
 }
 
-/// プロフィールの BGM（`songs`）の触り方。**画面が触るのは先頭の1曲だけ**
-/// （Web で並べた2曲目以降は残して送り返す）。
+/// プロフィールの BGM（`songs`）の触り方。**最大5曲**（サーバーの `PROFILE_SONGS_MAX`・`userProfile.ts`）。
+/// 2026-12-14 owner「マイページの曲5個くらい設定できるようにして欲しい」: アプリでも5曲まで足し、並べ替え、外せるようにした。
+/// 以前は先頭の1曲だけを触り、2曲目以降は Web で並べたまま送り返していた
 enum ProfileSongs {
-    /// 「別の曲にする」: **先頭を差し替える。** 以前は先頭に足していたので、選び直す
-    /// たびに曲が積み上がり、5曲持っている人はサーバーの上限（5曲・`userProfile.ts`）で
-    /// **Web で並べた最後の1曲が黙って消えた**。同じ曲が後ろに残らないように外す
-    static func replacingFirst(_ songs: [Photo.Song], with picked: Photo.Song) -> [Photo.Song] {
-        [picked] + songs.dropFirst().filter { $0.previewUrl != picked.previewUrl }
+    /// 持てる曲の数（サーバーの `PROFILE_SONGS_MAX` と同じ）
+    static let max = 5
+
+    /// 曲を足す: **後ろに足す。** 同じ曲（試聴の URL が同じ）がもう入っていれば足さない。5曲を超えない
+    static func appending(_ songs: [Photo.Song], _ picked: Photo.Song) -> [Photo.Song] {
+        guard !songs.contains(where: { $0.previewUrl == picked.previewUrl }) else { return songs }
+        return Array((songs + [picked]).prefix(max))
+    }
+
+    /// あと何曲足せるか（0 なら「追加」を出さない）
+    static func remaining(_ songs: [Photo.Song]) -> Int {
+        Swift.max(0, max - songs.count)
+    }
+
+    /// 1曲を別の位置へ（範囲の外は端に寄せる）
+    static func moving(_ songs: [Photo.Song], from: Int, to: Int) -> [Photo.Song] {
+        guard songs.indices.contains(from) else { return songs }
+        var list = songs
+        let song = list.remove(at: from)
+        list.insert(song, at: Swift.min(Swift.max(0, to), list.count))
+        return list
+    }
+
+    /// 行を長押しして動かしたとき（`ForEach.onMove` の形。`to` は動かす前の並びでの差し込み位置）
+    static func moving(_ songs: [Photo.Song], fromOffsets offsets: IndexSet, toOffset to: Int) -> [Photo.Song] {
+        let valid = offsets.filter { songs.indices.contains($0) }
+        guard !valid.isEmpty else { return songs }
+        let moved = valid.sorted().map { songs[$0] }
+        var rest = removing(songs, atOffsets: IndexSet(valid))
+        let insertAt = to - valid.filter { $0 < to }.count
+        rest.insert(contentsOf: moved, at: Swift.min(Swift.max(0, insertAt), rest.count))
+        return rest
+    }
+
+    /// 行を外す（`ForEach.onDelete` の形）
+    static func removing(_ songs: [Photo.Song], atOffsets offsets: IndexSet) -> [Photo.Song] {
+        songs.enumerated().filter { !offsets.contains($0.offset) }.map(\.element)
+    }
+
+    /// マイページで何曲目か（読み上げ用）。1曲だけなら nil
+    static func position(index: Int, count: Int) -> String? {
+        guard count > 1 else { return nil }
+        return L("\(count)曲中\(index + 1)曲目", "Song \(index + 1) of \(count)")
     }
 }

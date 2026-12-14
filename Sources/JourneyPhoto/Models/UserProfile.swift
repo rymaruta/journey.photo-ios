@@ -170,19 +170,35 @@ struct UserProfile: Decodable, Equatable, Identifiable {
     /// 初期メンバーの印の資格（初期ユーザーのバッジを持っている）
     var hasEarlyMemberQualification: Bool { earnedBadges[FoundingGiftGate.badgeKey] != nil }
 
-    /// 画面に出す1曲。**先頭だけ**（モックのカードは1枚）
-    var bgm: Photo.Song? {
-        guard let songs else { return nil }
-        guard let song = songs.first(where: { !$0.title.isEmpty && $0.previewURL != nil }) else { return nil }
+    /// マイページに出す曲（2026-12-14 owner「マイページの曲5個くらい設定できるようにして欲しい」）。
+    /// 鳴らせる曲だけを、サーバーの並びのまま最大5曲（`ProfileSongs.max`）。先頭が最初に出る
+    var bgmSongs: [Photo.Song] {
+        var list = (songs ?? []).filter { !$0.title.isEmpty && $0.previewURL != nil }
         #if DEBUG
-        // UI テストの見本の曲名と歌手名（`PreviewSession.songTitle`・入っている本人だけ）
-        if userId == PreviewSession.userId, let preview = PreviewSession.songTitle {
-            return Photo.Song(title: preview.title, artist: preview.artist ?? song.artist, artwork: song.artwork,
-                              previewUrl: song.previewUrl, trackUrl: song.trackUrl, startSec: song.startSec)
+        if userId == PreviewSession.userId, !list.isEmpty {
+            // UI テストの見本の曲名と歌手名（`PreviewSession.songTitle`・入っている本人の先頭の曲だけ）
+            if let preview = PreviewSession.songTitle {
+                let song = list[0]
+                list[0] = Photo.Song(title: preview.title, artist: preview.artist ?? song.artist, artwork: song.artwork,
+                                     previewUrl: song.previewUrl, trackUrl: song.trackUrl, startSec: song.startSec)
+            }
+            // UI テストの曲の数（`PreviewSession.songCount`）。足りない分は先頭の曲を名前を変えて写す
+            if let count = PreviewSession.songCount {
+                let first = list[0]
+                while list.count < count {
+                    list.append(Photo.Song(title: "\(first.title) \(list.count + 1)", artist: first.artist,
+                                           artwork: first.artwork, previewUrl: first.previewUrl,
+                                           trackUrl: first.trackUrl, startSec: first.startSec))
+                }
+                list = Array(list.prefix(count))
+            }
         }
         #endif
-        return song
+        return Array(list.prefix(ProfileSongs.max))
     }
+
+    /// 最初に出す1曲（`bgmSongs` の先頭）
+    var bgm: Photo.Song? { bgmSongs.first }
 
     var id: String { userId }
 

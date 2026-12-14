@@ -9636,6 +9636,44 @@ final class ScreenshotTests: JPUITestCase {
         app.terminate()
     }
 
+    /// **マイページの曲のカルーセル**（2026-12-14 owner「曲5個くらい」「カルーセルみたいにスワイプ」）。
+    /// 見本の利用者の曲を3曲にそろえて（`-JPPreviewSongCount 3`）、1曲目と、左へ払った2曲目を撮る。
+    /// 行の高さは1曲のときと同じ 44（マイページを縦に伸ばさない）。曲の行が出なければ撮らない（この試験の決まり）
+    func testCapturesMyPageBgmCarousel() {
+        let app = XCUIApplication.jp()
+        app.launchArguments += ["-legal.consent.version", "0"]
+        app.launchArguments += ["-JPSiteBaseURL", "https://journey-photo.com"]
+        app.launchArguments += ["-JPUserApiBaseURL", "https://gu7kxwdc5l.execute-api.ap-northeast-1.amazonaws.com"]
+        app.launchArguments += ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"]
+        app.launchArguments += ["-JPPreviewUserId", Self.previewUserId]
+        app.launchArguments += ["-foundingGift.done.\(Self.previewUserId)", "YES"]
+        app.launchArguments += ["-JPPreviewSongCount", "3"]
+        app.launch()
+
+        let agree = app.buttons["legal.agree"]
+        if agree.waitForExistence(timeout: 30) { agree.tap() }
+        let tabBar = app.tabBars.firstMatch
+        guard tabBar.waitForExistence(timeout: 20), tabBar.buttons.count > 4 else { return }
+        tabBar.buttons.element(boundBy: 4).tap()
+        guard app.buttons["mypage.edit"].firstMatch.waitForExistence(timeout: 20) else { return }
+        let first = app.descendants(matching: .any)["mypage.bgm"].firstMatch
+        guard first.waitForExistence(timeout: 20) else { return }
+        XCTAssertGreaterThanOrEqual(first.frame.height, 44 - 0.5, "曲の行が 44pt より低い")
+        XCTAssertLessThanOrEqual(first.frame.height, 44 + 0.5, "カルーセルで曲の行が伸びた")
+        Thread.sleep(forTimeInterval: 1)
+        shoot(app, "14o-マイページ（曲のカルーセル・1曲目）")
+        let startX = first.frame.minX
+        first.swipeLeft()
+        Thread.sleep(forTimeInterval: 1)
+        // 払うと2曲目の行が同じ場所に来る（読み上げの「3曲中2曲目」で見分ける）
+        let second = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier == 'mypage.bgm' AND label CONTAINS '3曲中2曲目'")).firstMatch
+        XCTAssertTrue(second.waitForExistence(timeout: 5), "2曲目の行が無い")
+        XCTAssertEqual(second.frame.minX, startX, accuracy: 2, "払っても2曲目が1曲目の場所に来ない")
+        shoot(app, "14o-マイページ（曲のカルーセル・2曲目）")
+        app.terminate()
+    }
+
     /// **全体の再生器を指で動かす**（2026-10-28 owner「再生中の音楽自由に動かせるといいね」・`MiniPlayerPlacement`）。
     /// マイページの BGM を鳴らしてホームへ移り、「いまの季節のスポット」の説明文の上に再生器が重なった所を1枚
     /// （地は透けるガラスで、それでも曲名・歌手名が読めること）。次に**長押しせずに**左上へ引いて離し、

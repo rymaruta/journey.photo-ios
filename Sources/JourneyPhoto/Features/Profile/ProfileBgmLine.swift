@@ -33,9 +33,13 @@ import UIKit
 /// 見えているか（`onAppear`/`onDisappear` と、スクロールの見えている枠に掛かっているか）で止める
 ///
 /// 人のプロフィール（`UserProfileView`）には BGM の行が無い（2026-12-05 に確かめた）。出すときはこの行を使う
+///
+/// 2026-12-14: 2曲以上ある人は、この行を横に並べたカルーセル（`ProfileBgmCarousel`）で出す。行そのものは変えない
 struct ProfileBgmLine: View {
 
     let song: Photo.Song
+    /// カルーセルの中で何曲目か（読み上げ用・「5曲中1曲目」）。1曲だけなら nil
+    var position: String? = nil
 
     @ObservedObject private var player = MusicPreviewPlayer.shared
 
@@ -120,16 +124,19 @@ struct ProfileBgmLine: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(ProfileSongLine.accessibilityLabel(song))
+        .accessibilityLabel(ProfileSongLine.accessibilityLabel(song, position: position))
         .accessibilityValue(playing ? L("再生中", "Playing") : "")
         .accessibilityHint(playing ? L("止める", "Stop") : L("30秒の試聴を再生", "Plays a 30-second preview"))
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("mypage.bgm")
         .onAppear { appeared = true }
         .onDisappear { appeared = false }
-        // 値は「見えているか」の真偽だけ——送るたびに枠は変わるが、書き換えるのは境目をまたいだときだけ
+        // 値は「見えているか」の真偽だけ——送るたびに枠は変わるが、書き換えるのは境目をまたいだときだけ。
+        // 縦（マイページ）と横（曲のカルーセル・2026-12-14）の両方の見えている枠で見る
+        // （軸を決めずに読むと、いちばん近いカルーセルの枠だけを見て、縦に送って隠れても時計が止まらない）
         .onGeometryChange(for: Bool.self) { proxy in
-            Self.isInViewport(size: proxy.size, visibleBounds: proxy.bounds(of: .scrollView))
+            Self.isInViewport(size: proxy.size, visibleBounds: proxy.bounds(of: .scrollView(axis: .vertical)))
+                && Self.isInViewport(size: proxy.size, visibleBounds: proxy.bounds(of: .scrollView(axis: .horizontal)))
         } action: { inViewport = $0 }
         // ジャケットは曲の `artwork` が替わったときだけ読む（控えにあればすぐ出す）
         .task(id: song.artwork) { await loadArtwork() }
@@ -273,9 +280,10 @@ enum ProfileSongLine {
         isPlaying ? "pause.fill" : "play.fill"
     }
 
-    /// 読み上げ（曲名と歌手名）
-    static func accessibilityLabel(_ song: Photo.Song) -> String {
+    /// 読み上げ（曲名と歌手名。カルーセルの中なら何曲目かも）
+    static func accessibilityLabel(_ song: Photo.Song, position: String? = nil) -> String {
         let name = SongSticker.text(for: song) ?? song.title
-        return L("BGM \(name)", "Profile song \(name)")
+        guard let position else { return L("BGM \(name)", "Profile song \(name)") }
+        return L("BGM \(position) \(name)", "Profile song, \(position), \(name)")
     }
 }

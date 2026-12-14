@@ -181,6 +181,10 @@ public struct ForEach: View {
     public init<D: RandomAccessCollection, ID: Hashable, C: View>(
         _ data: D, id: KeyPath<D.Element, ID>, @ViewBuilder content: @escaping (D.Element) -> C) {}
     public var body: Never { fatalError("模型") }
+    /// 行を長押しして動かす（本物と同じ・List と Form の中）
+    public func onMove(perform action: ((IndexSet, Int) -> Void)?) -> ForEach { self }
+    /// 行を左へスワイプして外す（本物と同じ・List と Form の中）
+    public func onDelete(perform action: ((IndexSet) -> Void)?) -> ForEach { self }
 }
 
 public struct List: View {
