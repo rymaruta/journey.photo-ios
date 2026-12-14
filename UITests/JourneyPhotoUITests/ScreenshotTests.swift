@@ -9663,13 +9663,19 @@ final class ScreenshotTests: JPUITestCase {
         Thread.sleep(forTimeInterval: 1)
         shoot(app, "14o-マイページ（曲のカルーセル・1曲目）")
         let startX = first.frame.minX
-        first.swipeLeft()
+        // 行の右寄りから画面の左端の手前まで速く引いて離す。`swipeLeft()` では並びが動かなかった
+        // （PR #924 の Mac・run 49286344315。ホームの上の札の試験と同じく、押したと取られた見込み）
+        let from = first.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5))
+        let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0))
+            .withOffset(CGVector(dx: 0, dy: first.frame.midY))
+        from.press(forDuration: 0.01, thenDragTo: to, withVelocity: .fast, thenHoldForDuration: 0)
         Thread.sleep(forTimeInterval: 1)
         // 払うと2曲目の行が同じ場所に来る（読み上げの「3曲中2曲目」で見分ける）
         let second = app.descendants(matching: .any)
             .matching(NSPredicate(format: "identifier == 'mypage.bgm' AND label CONTAINS '3曲中2曲目'")).firstMatch
         XCTAssertTrue(second.waitForExistence(timeout: 5), "2曲目の行が無い")
-        XCTAssertEqual(second.frame.minX, startX, accuracy: 2, "払っても2曲目が1曲目の場所に来ない")
+        XCTAssertEqual(second.frame.minX, startX, accuracy: 2,
+                       "払っても2曲目が1曲目の場所に来ない（1曲目の左端 \(first.frame.minX)）")
         shoot(app, "14o-マイページ（曲のカルーセル・2曲目）")
         app.terminate()
     }
