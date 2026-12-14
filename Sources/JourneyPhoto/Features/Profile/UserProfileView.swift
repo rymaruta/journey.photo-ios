@@ -336,7 +336,20 @@ struct UserProfileView: View {
 
     /// 🔴 ブロック・通報した写真を落とした一覧。以前は読み込んだまま描いていて、
     /// 詳細でブロックして戻っても、その人の写真の格子と地図が押せた（審査 1.2）
-    private var shownPhotos: [Photo] { dropped.visible(model.photos) }
+    ///
+    /// 2026-12-14 軽量化・札 #899: 写真と落とした人が変わったときだけ絞り直す。前は描き直すたびに十回ほど、
+    /// 格子のマスごとの前後の写真でも絞り直していた。同じ入れ物を返すので、旅の記録の控えの比べも速い
+    private var shownPhotos: [Photo] {
+        let key = ShownPhotosKey(photos: model.photos, dropped: dropped)
+        return shownPhotosMemo.value(for: key) { dropped.visible(model.photos) }
+    }
+
+    @State private var shownPhotosMemo = DerivedMemo<ShownPhotosKey, [Photo]>()
+
+    struct ShownPhotosKey: Equatable {
+        let photos: [Photo]
+        let dropped: ModerationSnapshot
+    }
 
     /// 旅のトランクの段（板 ProfileTrunk）。**読めて中身があるときだけ**出す——見せていない（404）・
     /// 読み込み中・失敗・ブロックの関係では、空の枠も灰色の空き地も置かない

@@ -18,6 +18,9 @@ struct HomeMosaic: View {
     /// 並びの最後の段に置くもの（「新着」の続きを読む目印・#426）。**この遅れて作る並びの中に置く**——画面に
     /// 入ったときだけ作られるので、目印の `onAppear` が下まで送ったときだけ走る
     var footer: AnyView? = nil
+    /// `footer` の中身を決める値（`==` が比べる・`AnyView` は比べられない）。**`footer` を渡すときは必ず一緒に渡す**
+    /// （2026-12-14 軽量化・札 #899）
+    var footerState: HomeFeedFooterState? = nil
     /// 「あなたの投稿」の枠と札を付ける写真の id（投稿の前のプレビューだけ・札 #409）。ふだんは空
     var marked: Set<String> = []
     /// **はじめての投稿**の写真の id（札に印を出す・`HomeFreshMix.firstPostPhotoIds`・札 #537 案1）
@@ -72,6 +75,32 @@ struct HomeMosaic: View {
             // 並びが描き直されただけでは、札を描き直さない（`HomeFeedTile` の `==`・2026-11-26 判断）
             .equatable()
     }
+}
+
+/// ホームの並びを、**ホーム（`GalleryView`）が描き直されただけでは描き直さない**（2026-12-14 軽量化・札 #899）。
+///
+/// ホームは続きの目印を `AnyView` で渡すので、SwiftUI の比べ方ではいつも「違う」になり、ホームの body のたびに並びの body
+/// （束の索引と段の組み）を作り直していた。比べるのは、描く中身を変える値だけにする。目印の中身は `footerState` で比べる
+extension HomeMosaic: Equatable {
+    nonisolated static func == (lhs: HomeMosaic, rhs: HomeMosaic) -> Bool {
+        let same = lhs.drawnInputs == rhs.drawnInputs
+        // 違ったら、どの値が違ったかを数える（UI テストのときだけ・`PerfChangeLog.noteDifferences`）
+        if !same { PerfChangeLog.noteDifferences("HomeMosaic", lhs.drawnInputs, rhs.drawnInputs) }
+        return same
+    }
+
+    /// 親から渡される値のうち、描く中身を変えるもの
+    nonisolated var drawnInputs: HomeMosaicInputs {
+        HomeMosaicInputs(groups: groups, footerState: footerState, marked: marked, firstPostIds: firstPostIds)
+    }
+}
+
+/// ホームの並びが親から受け取る値のうち、描く中身を変えるもの（`HomeMosaic` の `==` が比べる・`AnyView` は入れない）
+struct HomeMosaicInputs: Equatable {
+    let groups: [PhotoGroups.Group]
+    let footerState: HomeFeedFooterState?
+    let marked: Set<String>
+    let firstPostIds: Set<String>
 }
 
 /// ホームの札を、**並び（`HomeMosaic`）が描き直されただけでは描き直さない**（2026-11-26 判断・アプリを軽く）。

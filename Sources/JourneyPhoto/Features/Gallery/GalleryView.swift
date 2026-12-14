@@ -30,8 +30,13 @@ struct GalleryView: View {
     /// すれちがいの「いま」。**時計で待たない**（ロック中に 18 時を越えると古いまま残る）——前面に来た・
     /// 知らせが届いた／押された・画面に戻ったときに入れ直す（2026-10-16 の読み直し）
     @State private var passNow = Date()
-    /// 「ホーム」をもう一度押した合図（一番上へ戻る）
-    @ObservedObject private var tabRouter = TabRouter.shared
+    /// 下の札の合図（「ホーム」をもう一度押した、シートを閉じたなど）。**画面ごとには見張らない**——合図は
+    /// `.tabRouterHooks` の見えない部品で受ける（2026-12-14 軽量化・札 #899。前は `@ObservedObject` で、
+    /// どの合図が増えてもホームの body を全部組み直していた）
+    private var tabRouter: TabRouter { TabRouter.shared }
+    /// 下のシート（投稿・メニュー）を閉じた回数の写し。輪・上の札・季節の段の読み直しの合図に渡す。
+    /// 入れるのは `.tabRouterHooks` だけ（2026-12-14 軽量化・札 #899）
+    @State private var closedSheets = HomeClosedSheets(TabRouter.shared)
     /// ストーリーの輪を読み直す合図（引き下げ・前面に戻った）
     /// 引き下げ・「もう一度試す」の読み直しの最中（重ねて走らせない）
     @State private var isRefreshing = false
@@ -65,6 +70,9 @@ struct GalleryView: View {
     /// 1本の並び（混ぜる・ブロックを落とす・投稿で束ねる・季節の段の前後に割る）の控え。
     /// 描き直しのたびに計算し直さない——材料か「見せない」が変わったときだけ（`HomeFeedPageMemo`）
     @State private var pageMemo = HomeFeedPageMemo()
+    /// 札や段に渡す写真の並び（「見せない」を落とした全件・消した印を落とした自分の写真）の控え。
+    /// 描き直すたびに新しい配列を作らない（受け取る札の `==` が同じ並びと分かるように・`HomeShownPhotosMemo`）
+    @State private var shownMemo = HomeShownPhotosMemo()
     /// フォロー中の人の新しい写真を、どこまで上に出したか（`FollowingSeenStore`・札 #595）。
     /// **並べる基準は、人が決まったときと引き下げたときにだけ読み直す**（`FollowingBaseline`）——上に出した端から
     /// 覚えた値で並べ直すと、見ている間に上の段が消えて下の写真がずれる
@@ -188,11 +196,19 @@ struct GalleryView: View {
         // 🔴 **画面に出ている間だけ**（`MyPageView` と同じ）。旅の一冊などを上に積んだまま
         // 読み直すと、札が差し替わって開いている画面ごと閉じる。出ていない回は
         // 戻ってきたとき（`onAppear`）の読み直しが拾う
-        .onChange(of: tabRouter.postSheetsClosed) { _, _ in
-            guard auth.userId != nil, isOnScreen else { return }
-            // 上げた写真は読み直しを待たずに先に足す（索引が遅れて返らないことがある・`PostedPhotos`）
-            model.showPosted(tabRouter.lastPosted, viewerId: auth.userId)
-            reloadMyPhotos()
+        .tabRouterHooks { tabRouter in
+            Color.clear.onChange(of: tabRouter.postSheetsClosed) { _, _ in
+                guard auth.userId != nil, isOnScreen else { return }
+                // 上げた写真は読み直しを待たずに先に足す（索引が遅れて返らないことがある・`PostedPhotos`）
+                model.showPosted(tabRouter.lastPosted, viewerId: auth.userId)
+                reloadMyPhotos()
+            }
+        }
+        // 閉じた回数の写しを入れる（輪・上の札・季節の段の読み直しの合図。変わったときだけホームを描き直す）
+        .tabRouterHooks { tabRouter in
+            Color.clear.onChange(of: HomeClosedSheets(tabRouter), initial: true) { _, closed in
+                if closedSheets != closed { closedSheets = closed }
+            }
         }
         // **前面に戻ったら輪を読み直す。** 日をまたいで戻っても昨日の輪のまま、
         // フォローしている人の新しいストーリーも出なかった
@@ -240,10 +256,12 @@ struct GalleryView: View {
         .navigationDestination(isPresented: $showVisitedMap) { VisitedMapScreen() }
         .navigationDestination(isPresented: $showTripPlans) { TripPlansView() }
         .navigationDestination(item: $requestedSpot) { opened in
-            OfficialSpotView(spot: opened.spot, spots: opened.spots, photos: dropped.visible(model.allPhotosForTheme))
+            OfficialSpotView(spot: opened.spot, spots: opened.spots, photos: visibleAllPhotos)
         }
         // 「新しくなったこと」の項目 → ホームに積む（札 #519）。ホームがまだ出ていなかった回は出たときに受け取る
-        .onChange(of: tabRouter.homeScreenRequests) { _, _ in openRequestedScreen() }
+        .tabRouterHooks { tabRouter in
+            Color.clear.onChange(of: tabRouter.homeScreenRequests) { _, _ in openRequestedScreen() }
+        }
         .onAppear { openRequestedScreen() }
         .onChange(of: pass.openRequests) { _, _ in
             passNow = Date()
@@ -469,6 +487,9 @@ struct GalleryView: View {
     /// （マイページ・人のページは今までどおり）
     private func feed(_ photos: [Photo]) -> some View {
         let fresh = followingFresh
+        // 札に渡す並びは body で1回だけ取る（控えから同じ配列が返る・2026-12-14 軽量化・札 #899）
+        let visibleAll = visibleAllPhotos
+        let ownPhotos = ownPhotosShown
         let featured = featuredGroups(excluding: Set(fresh.map(\.id)))
         let rows = pageMemo.rows(HomeFeedPageMemo.Input(
             following: fresh, recommended: model.recommendedPhotos, latest: photos,
@@ -499,8 +520,7 @@ struct GalleryView: View {
                 WhatsNewHomeBadge()
                 let passBundle = passCards(now: passNow)
                 PassHomeSlot(cards: passBundle, now: passNow) { passDeck = PassDeck(cards: passBundle) }
-                StoriesRow(reloadToken: tabRouter.postSheetsClosed &+ storiesRefresh,
-                           myPhotos: model.myPhotos.filter { !dropped.deleted.contains($0.id) })
+                StoriesRow(reloadToken: closedSheets.posts &+ storiesRefresh, myPhotos: ownPhotos)
                 // **今週のお題**（札 #537 案2・前は今日のテーマ）。通信はしない——日付から決まる。
                 // 整理案 01c で1枚目の写真の後ろの細い帯にしたが、owner の
                 // 「前の方が好きだった」で先頭の大きな札に戻した（2026-09-26）
@@ -514,15 +534,15 @@ struct GalleryView: View {
                 // 非公開にしただけ・サーバー索引が古い回は、読み直しが返るまで札に残りうる（従来どおり）
                 // 行きたい場所の近くにいるときだけ、一番上に出る札（案7「着いたら開く」・板 15h）。
                 // 位置は尋ねない（許可済みの人だけ）。出ないときは何も描かない
-                HomeNearbyWishCard(photos: dropped.visible(model.allPhotosForTheme))
-                HomeTopCardView(themePhotos: dropped.visible(model.allPhotosForTheme),
-                                myPhotos: model.myPhotos.filter { !dropped.deleted.contains($0.id) },
+                HomeNearbyWishCard(photos: visibleAll)
+                HomeTopCardView(themePhotos: visibleAll,
+                                myPhotos: ownPhotos,
                                 // 札の1枚目を人で替える（2026-11-12・`HomeTopCard.Audience`）。読めるまでは常連の並び
                                 myPhotosKnown: auth.userId != nil && model.myPhotosOwner == auth.userId,
-                                reloadToken: storiesRefresh &+ tabRouter.menuSheetsClosed,
+                                reloadToken: storiesRefresh &+ closedSheets.menus,
                                 seasonShelf: $seasonShelf,
                                 // 友達が行きたい場所で撮った札（札 #710 の案9）: 公開の一覧とフォローしている人
-                                friendPhotos: dropped.visible(model.allPhotosForTheme),
+                                friendPhotos: visibleAll,
                                 followingIds: model.followingIds,
                                 // 写真の無い観光スポットへの誘いが数える一覧（ブロックで絞る前・読めたときだけ誘う・2026-11-29）
                                 inviteCensus: .init(photos: model.allPhotosForTheme, known: model.allPhotosKnown),
@@ -556,11 +576,10 @@ struct GalleryView: View {
         }
         // **ホームを開いたまま「ホーム」をもう一度押したら一番上へ**
         // （`TabRouter.homeTopRequests`）。「おすすめの人」でフォローした後も頭へ（上にその人の写真が出る）
-        .onChange(of: tabRouter.homeTopRequests &+ scrollToTopRequests) { _, _ in
-            withAnimation(.easeOut(duration: 0.3)) {
-                proxy.scrollTo(Self.feedTopID, anchor: .top)
-            }
+        .tabRouterHooks { tabRouter in
+            Color.clear.onChange(of: tabRouter.homeTopRequests) { _, _ in scrollToFeedTop(proxy) }
         }
+        .onChange(of: scrollToTopRequests) { _, _ in scrollToFeedTop(proxy) }
         // 1. の候補が変わった・画面の頭へ戻った → 頭にいれば（またはまだ決めていなければ）上に出す分を決め直す。
         // 下へ送っている間は控えのまま（上に写真が現れても増えても、下の写真がずれない）
         .onChange(of: FollowingSettleKey(candidates: followingCandidates.map(\.id), atHead: !topCardsAway),
@@ -576,6 +595,25 @@ struct GalleryView: View {
     }
 
     private static let feedTopID = "home-feed-top"
+
+    /// 公開の全件から、ブロック・通報・消した写真を落とした並び（今週のお題・近くの札・季節の段・観光スポットの頁）。
+    /// 材料と「見せない」の写しが同じなら、前と同じ配列を返す（`HomeShownPhotosMemo`）
+    private var visibleAllPhotos: [Photo] {
+        shownMemo.visible(model.allPhotosForTheme, hiding: dropped)
+    }
+
+    /// 自分の写真から**消した印だけ**を落とした並び（`dropped.deleted`・2026-10-12 判断）。
+    /// 全部の `gone`（非公開を含む）で絞ると、Web で公開に戻した写真がこの端末でだけ最大7日 札から消える
+    private var ownPhotosShown: [Photo] {
+        shownMemo.own(model.myPhotos, droppingDeleted: dropped.deleted)
+    }
+
+    /// 並びの頭へ送る（「ホーム」をもう一度押した・「おすすめの人」でフォローした）
+    private func scrollToFeedTop(_ proxy: ScrollViewProxy) {
+        withAnimation(.easeOut(duration: 0.3)) {
+            proxy.scrollTo(Self.feedTopID, anchor: .top)
+        }
+    }
 
     /// 1. の候補（`HomeFeed.followingFresh`）。基準（覚え・新しくフォローした人）は画面が持つ（`followingBaseline`）
     private var followingCandidates: [Photo] {
@@ -625,6 +663,8 @@ struct GalleryView: View {
                                  title: L("フォロー中の人の新しい写真", "New from people you follow"))
                     .padding(.horizontal, JPSpace.gutter)
                 HomeMosaic(groups: rows.following, firstPostIds: firstPosts)
+                    // ホームが描き直されただけでは、並びを描き直さない（`HomeMosaic` の `==`・2026-12-14 軽量化・札 #899）
+                    .equatable()
                 // 2026-11-25 判断（人間工学の確かめ 観点15・Artifact「人間工学アーティファクト」の B）: 新しい写真の終わりに1行。
                 // 前は区切りなくほかの写真が続き、どこで見終わったか分からなかった。読むだけで、押す回数は増えない。
                 // この段は新しい写真がある日だけ出て、読み込み中（`.loading` の骨格）には並びごと描かないので、そのときは出ない
@@ -640,12 +680,14 @@ struct GalleryView: View {
         if isEmpty && rows.following.isEmpty && featured.isEmpty && !model.hasMorePages {
             feedEmptyState
         }
-        HomeMosaic(groups: rows.lead, footer: rows.rest.isEmpty ? footer(rows) : nil, firstPostIds: firstPosts)
+        HomeMosaic(groups: rows.lead, footer: rows.rest.isEmpty ? footer(rows) : nil,
+                   footerState: rows.rest.isEmpty ? footerState(rows) : nil, firstPostIds: firstPosts)
+            .equatable()
         // 写真が0枚の日は段を出さない——空の知らせのすぐ下に作例の段が並ぶと、空なのか分からなくなる
         if !isEmpty, let seasonShelf {
             HomeSpotShelfView(shelf: seasonShelf.shelf, spots: seasonShelf.spots,
-                              photos: dropped.visible(model.allPhotosForTheme),
-                              reloadToken: storiesRefresh &+ tabRouter.menuSheetsClosed)
+                              photos: visibleAllPhotos,
+                              reloadToken: storiesRefresh &+ closedSheets.menus)
                 // 板: 段の上 12＋写真の隙間 4・下 8＋4（一覧の段の間 24 から詰める）
                 .padding(.top, Self.seasonShelfTopTrim)
                 .padding(.bottom, Self.seasonShelfBottomTrim)
@@ -668,7 +710,8 @@ struct GalleryView: View {
         }
         if !rows.rest.isEmpty {
             HomeMosaic(groups: rows.rest, footer: footer(rows),
-                       firstPostIds: firstPosts)
+                       footerState: footerState(rows), firstPostIds: firstPosts)
+                .equatable()
         }
     }
 
@@ -676,6 +719,14 @@ struct GalleryView: View {
     /// 画面の外でも `onAppear` がすぐ走り、送らなくても全部のページを読んでいた（#426 確かめ役）
     private func footer(_ rows: HomeFeedPageMemo.Rows) -> AnyView? {
         rows.truncated || model.hasMorePages ? AnyView(pageFooter) : nil
+    }
+
+    /// 続きを読む目印が描く値（`footer(rows)` を置く回だけ nil 以外）。`HomeMosaic` の `==` はこれを比べる
+    /// （`AnyView` は比べられないので、目印の中身を決める値をここに全部入れる・2026-12-14 軽量化・札 #899）
+    private func footerState(_ rows: HomeFeedPageMemo.Rows) -> HomeFeedFooterState? {
+        guard rows.truncated || model.hasMorePages else { return nil }
+        return HomeFeedFooterState(hasMorePages: model.hasMorePages, pageFailed: model.pageFailed,
+                                   isLoadingPage: model.isLoadingPage, loadedPageCount: model.loadedPageCount)
     }
 
     /// 季節の段の上下を、一覧の段の間（24）から板の間（上 16・下 12）へ詰める量
@@ -852,6 +903,70 @@ final class HomeFeedPageMemo {
         let firstLatest = main.firstIndex { arranged.fromLatest.contains($0.cover.id) }.map { following.count + $0 }
         return Rows(following: following, lead: split.lead, rest: split.rest,
                     truncated: arranged.truncated, firstLatestTile: firstLatest)
+    }
+}
+
+/// ホームの札や段に渡す写真の並びの控え（2026-12-14 軽量化・札 #899）。
+///
+/// 前はホームの body のたびに `dropped.visible(model.allPhotosForTheme)` を4回、自分の写真の絞り込みを2回作っていた。
+/// 毎回新しい配列なので、受け取る札（`HomeTopCardView` の `==` など）は中身を1枚ずつ比べ、全件をなめ直していた。
+/// 材料（同じ入れ物なら中身を見ずに一致）と絞る印が同じなら、前と同じ配列を返す。中身は前と同じ
+final class HomeShownPhotosMemo {
+
+    struct VisibleKey: Equatable {
+        let photos: [Photo]
+        let hidden: ModerationSnapshot
+    }
+
+    struct OwnKey: Equatable {
+        let photos: [Photo]
+        let deleted: Set<String>
+    }
+
+    private let visibleMemo = DerivedMemo<VisibleKey, [Photo]>()
+    private let ownMemo = DerivedMemo<OwnKey, [Photo]>()
+
+    init() {}
+
+    /// ブロック・通報・消した写真を落とした並び（`ModerationSnapshot.visible` と同じ中身）
+    func visible(_ photos: [Photo], hiding hidden: ModerationSnapshot) -> [Photo] {
+        visibleMemo.value(for: VisibleKey(photos: photos, hidden: hidden)) { hidden.visible(photos) }
+    }
+
+    /// 消した印の付いた写真だけを落とした並び（自分の写真）
+    func own(_ photos: [Photo], droppingDeleted deleted: Set<String>) -> [Photo] {
+        ownMemo.value(for: OwnKey(photos: photos, deleted: deleted)) {
+            photos.filter { !deleted.contains($0.id) }
+        }
+    }
+
+    /// 計算した回数（試験用）
+    var computeCount: Int { visibleMemo.computeCount + ownMemo.computeCount }
+}
+
+/// ホームの続きを読む目印（`GalleryView.pageFooter`）の中身を決める値。`HomeMosaic` の `==` が比べる（2026-12-14 軽量化・札 #899）
+struct HomeFeedFooterState: Equatable {
+    let hasMorePages: Bool
+    let pageFailed: Bool
+    let isLoadingPage: Bool
+    let loadedPageCount: Int
+}
+
+/// 下のシートを閉じた回数（`TabRouter.postSheetsClosed`・`menuSheetsClosed`）の写し（2026-12-14 軽量化・札 #899）。
+/// ホームはこの2つだけを描くのに使う（輪・上の札・季節の段の読み直しの合図）。ほかの合図ではホームを描き直さない
+struct HomeClosedSheets: Equatable {
+    /// 下の「投稿」のシートを閉じた回数
+    let posts: Int
+    /// メニューのシートを閉じた回数
+    let menus: Int
+
+    init(posts: Int, menus: Int) {
+        self.posts = posts
+        self.menus = menus
+    }
+
+    @MainActor init(_ router: TabRouter) {
+        self.init(posts: router.postSheetsClosed, menus: router.menuSheetsClosed)
     }
 }
 

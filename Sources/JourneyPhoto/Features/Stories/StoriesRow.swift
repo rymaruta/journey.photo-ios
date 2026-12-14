@@ -56,6 +56,9 @@ struct StoriesRow: View {
     /// 見た・出したの印を読み直す合図
     @State private var yearAgoRevision = 0
     private let yearAgoStore = YearAgoRingStore()
+    /// 投稿した写真の日と位置（`LibraryTrips.postedShots`）の控え。自分の写真が変わったときだけ作る
+    /// （`HomeTopCardMemo.postedShots` と同じ形・2026-12-14 軽量化・札 #899）
+    @State private var postedMemo = DerivedMemo<[Photo], [LibraryTrips.PostedShot]>()
 
     /// 閲覧のあとに開くもの
     enum YearAgoNext {
@@ -91,8 +94,9 @@ struct StoriesRow: View {
                         } else {
                             mineRing(ordered.mine)
                         }
-                        // ②「1年前」の輪: 自分の輪の右、人の輪より前（章）
-                        yearAgoRing
+                        // ②「1年前」の輪: 自分の輪の右、人の輪より前（章）。去年の旅は body で1回だけ探す
+                        // （2026-12-14 軽量化・札 #899。前は輪の形と中身で2回探していた）
+                        yearAgoRing(yearAgoPick)
                         // 一度も一覧を読めなかった（圏外で開いた）: 自分の輪の右に小さな「もう一度」（2026-11-30）
                         if Self.offersRetry(settled: model.settled, loaded: model.loaded,
                                             hasRings: !model.stories.isEmpty) {
@@ -101,12 +105,13 @@ struct StoriesRow: View {
                         ForEach(ordered.others) { story in
                             // **見たものは輪を落とす。** 全部同じ輪だと
                             // 「どれがまだか」が分からず、行が意味を失う
-                            let unseen = seen.hasUnseen(model.siblings(of: story))
+                            let siblings = model.siblings(of: story)
+                            let unseen = seen.hasUnseen(siblings)
                             Button {
                                 open(story)
                             } label: {
                                 ringItem(story: story,
-                                         count: model.siblings(of: story).count,
+                                         count: siblings.count,
                                          unseen: unseen,
                                          name: story.authorName)
                             }
@@ -114,7 +119,7 @@ struct StoriesRow: View {
                             // 「haru_t のストーリー 3本（まだ見ていない）」（板 v2 StoryRings の `aria-label`）。
                             // 輪の色と切れ目で見せていることを、読み上げでも言う
                             .accessibilityLabel(Self.ringLabel(name: story.authorName,
-                                                               count: model.siblings(of: story).count,
+                                                               count: siblings.count,
                                                                unseen: unseen))
                         }
                     }
@@ -303,27 +308,33 @@ struct StoriesRow: View {
         guard auth.userId != nil else { return nil }
         let preview = DevelopPreview.trips()
         let trips = preview.isEmpty
-            ? deviceTrips.books(posted: LibraryTrips.postedShots(of: myPhotos), isMine: true) : preview
+            ? deviceTrips.books(posted: postedShots, isMine: true) : preview
         return YearAgoTrips.find(trips: trips, now: Date())
+    }
+
+    /// 投稿した写真の日と位置（`postedMemo`）。同じ自分の写真なら前と同じ並びを返す
+    private var postedShots: [LibraryTrips.PostedShot] {
+        let photos = myPhotos
+        return postedMemo.value(for: photos) { LibraryTrips.postedShots(of: photos) }
     }
 
     private func yearAgoName(_ trip: LibraryTrip) -> String? {
         DevelopPreview.names()[trip.id] ?? deviceTrips.names[trip.id]
     }
 
-    private var yearAgoState: YearAgoTrips.RingState {
+    private func yearAgoState(_ pick: YearAgoTrips.Pick?) -> YearAgoTrips.RingState {
         _ = yearAgoRevision
         let today = YearAgoTrips.todayKey(Date())
-        return YearAgoTrips.ringState(pick: yearAgoPick, todayKey: today,
+        return YearAgoTrips.ringState(pick: pick, todayKey: today,
                                       seenDay: yearAgoStore.seenDay(for: auth.userId),
                                       postedDay: yearAgoStore.postedDay(for: auth.userId))
     }
 
-    /// 輪（未見の輪と同じ真鍮・見たら灰の細い輪）。写真はその日の1枚目
+    /// 輪（未見の輪と同じ真鍮・見たら灰の細い輪）。写真はその日の1枚目。`found` は body で1回探した去年の旅
     @ViewBuilder
-    private var yearAgoRing: some View {
-        let state = yearAgoState
-        if state != .hidden, let pick = yearAgoPick, let first = pick.photoIds.first {
+    private func yearAgoRing(_ found: YearAgoTrips.Pick?) -> some View {
+        let state = yearAgoState(found)
+        if state != .hidden, let pick = found, let first = pick.photoIds.first {
             Button {
                 yearAgoStore.markSeen(YearAgoTrips.todayKey(Date()), for: auth.userId)
                 showYearAgo = true
@@ -715,7 +726,10 @@ struct StoriesRow: View {
 @MainActor
 final class StoriesViewModel: ObservableObject {
 
-    @Published private(set) var stories: [Story] = []
+    @Published private(set) var stories: [Story] = [] { didSet { siblingIndex = nil } }
+    /// 人ごとの束の索引（`StorySiblingIndex`）。一覧が替わったら捨て、次に引いたときに1回だけ作る
+    /// （2026-12-14 軽量化・札 #899。前は輪1つにつき全件をなめて並べ替えるのを、描くたびに5回していた）
+    private var siblingIndex: StorySiblingIndex?
     /// 一度でも一覧を読めたか（読み終える前に「輪が無い」の行を出さない・2026-10-14）
     @Published private(set) var loaded = false
     /// 一度でも読み込みが終わったか（**取れなかった回も含む**）。終わるまで輪の列を出さない
@@ -726,7 +740,10 @@ final class StoriesViewModel: ObservableObject {
     /// その1本と**同じ投稿者の束**（輪の色は束ごとに決める——1本でも
     /// 未読なら点ける）
     func siblings(of story: Story) -> [Story] {
-        StoryPlayback.siblings(of: story, in: stories).stories
+        if let siblingIndex { return siblingIndex.siblings(of: story) }
+        let made = StorySiblingIndex(stories)
+        siblingIndex = made
+        return made.siblings(of: story)
     }
 
     /// 消した1本を外す。**閲覧画面には開いたときの写しを渡している**ので、
@@ -795,4 +812,26 @@ final class StoriesViewModel: ObservableObject {
 struct EditingPost: Identifiable {
     let id = UUID()
     let model: UploadViewModel
+}
+
+/// 人ごとの束の索引（2026-12-14 軽量化・札 #899）。`StoryPlayback.siblings(of:in:)` と同じ並び
+/// （同じ人の分を一覧の順に集め、投稿の古い順に並べる）を、一覧1つにつき1回だけ作る
+struct StorySiblingIndex {
+    private let byUser: [String: [Story]]
+
+    init(_ stories: [Story]) {
+        var grouped: [String: [Story]] = [:]
+        for story in stories {
+            guard let userId = story.userId, !userId.isEmpty else { continue }
+            grouped[userId, default: []].append(story)
+        }
+        byUser = grouped.mapValues { same in same.sorted { ($0.createdAt ?? "") < ($1.createdAt ?? "") } }
+    }
+
+    /// その1本と同じ投稿者の束。人の分からない1本・一覧に無い1本は、その1本だけ（`StoryPlayback.siblings` と同じ）
+    func siblings(of story: Story) -> [Story] {
+        guard let userId = story.userId, !userId.isEmpty, let same = byUser[userId],
+              same.contains(where: { $0.id == story.id }) else { return [story] }
+        return same
+    }
 }
