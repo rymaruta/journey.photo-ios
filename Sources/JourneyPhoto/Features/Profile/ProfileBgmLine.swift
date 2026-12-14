@@ -207,7 +207,7 @@ struct ProfileBgmLine: View {
     }
 
     /// 行がスクロールの見えている枠に掛かっているか。`visibleBounds` は見えている枠を行の座標で
-    /// 表したもの（`GeometryProxy.bounds(of: .scrollView)`）。スクロールの中に無い（nil）なら出ている扱い。
+    /// 表したもの（`GeometryProxy.bounds(of: .scrollView(axis:))`）。スクロールの中に無い（nil）なら出ている扱い。
     /// 1pt でも掛かれば出ている（入ってきた瞬間から進みを動かす）
     nonisolated static func isInViewport(size: CGSize, visibleBounds: CGRect?) -> Bool {
         guard let visible = visibleBounds else { return true }

@@ -127,7 +127,11 @@ final class AppReview1126Tests: XCTestCase {
         // マイページの BGM は見出しの中の曲の行（高さ 44、曲名と歌手名の2段・2026-12-10）。
         // リンクは行の右（大きな文字では曲の下）に、どちらの形でも残す
         let myPage = try slice(try AppSources.code("Sources/JourneyPhoto/Features/Profile/MyPageView.swift"), from: "private func bgmLine(", to: "private var highlightsRow")
-        XCTAssertTrue(myPage.contains("ProfileBgmLine(song: song)"))
+        // 2026-12-14: 曲はカルーセル（`ProfileBgmCarousel`）。1曲でも2曲以上でも、行は同じ `ProfileBgmLine`
+        XCTAssertTrue(myPage.contains("ProfileBgmCarousel(songs: songs)"))
+        let carousel = try AppSources.code("Sources/JourneyPhoto/Features/Profile/ProfileBgmCarousel.swift")
+        XCTAssertEqual(carousel.components(separatedBy: "ProfileBgmLine(song: song").count - 1, 2,
+                       "1曲のときかカルーセルの中で、リンクを持つ曲の行を使っていない")
         let bgm = try AppSources.code("Sources/JourneyPhoto/Features/Profile/ProfileBgmLine.swift")
         XCTAssertEqual(bgm.components(separatedBy: "AppleMusicLink(song: song)").count - 1, 2,
                        "マイページの BGM の行の横か下に Apple Music のリンクが無い")
