@@ -85,6 +85,7 @@ struct PlaceSearchField: View {
                     externalPick?.wrappedValue = nil
                     switch chip {
                     case .spot(let spot): pick(spot: spot)
+                    case .nearby(let place): pick(nearby: place)
                     case .recent(let name): pick(name: name)
                     }
                 }
@@ -168,6 +169,18 @@ struct PlaceSearchField: View {
         spotSuggestions = []
         suggestions = []
         onPick?(spot.name)
+    }
+
+    /// 写真の近くの場所を選ぶ（欄の外のチップ・2026-12-14・`PhotoPlaceHints`）。座標は観光スポットと同じ決まり
+    /// （写真から近ければ写真の座標のまま、遠ければその場所の約1kmに丸めた座標）。観光スポットの紐付けは外す
+    private func pick(nearby place: NearbyPlace) {
+        pickedLabel = place.name
+        coords = PlaceCoordsRule.coordsForPickedSpot(place.coordsToSend, photo: near)
+        pickedSpot?.wrappedValue = nil
+        location = place.name
+        spotSuggestions = []
+        suggestions = []
+        onPick?(place.name)
     }
 
     /// 最近使った撮影地を選ぶ（欄の外のチップ・2026-11-16 判断 A11）。名前だけ（座標は持たない——前に選んだ場所の

@@ -1,0 +1,186 @@
+import XCTest
+@testable import JourneyPhoto
+
+/// 写真の位置と撮った時刻から、撮影地の候補（近くの場所）を出す決まり（2026-12-14・`PhotoPlaceHints`）
+final class PhotoPlaceHintsTests: XCTestCase {
+
+    private let kiyomizu = Photo.Coords(lat: 34.99485, lng: 135.78504)
+
+    private func place(_ name: String, dLat: Double, kind: NearbyPlace.Kind = .sight) -> NearbyPlace {
+        NearbyPlace(name: name, coords: Photo.Coords(lat: kiyomizu.lat + dLat, lng: kiyomizu.lng), kind: kind)
+    }
+
+    // MARK: - 並び
+
+    func testRankNearestFirstSightsBeforeFood() {
+        let places = [
+            place("茶屋", dLat: 0.0010, kind: .food),   // 約110m
+            place("清水寺", dLat: 0.0012),               // 約130m
+            place("駅", dLat: 0.0005, kind: .other),     // 約55m
+            place("遠い寺", dLat: 0.0120),               // 約1.3km（丸める前の位置からは遠すぎる）
+        ]
+        let ranked = PhotoPlaceHints.rank(places, from: kiyomizu, exact: true)
+        XCTAssertEqual(ranked.map(\.name), ["駅", "清水寺", "茶屋"], "名所は店より先、遠すぎるものは出さない")
+        // 丸めた位置しか分からないときは、遠い方の上限を広げる
+        let loose = PhotoPlaceHints.rank(places, from: kiyomizu, exact: false, limit: 5)
+        XCTAssertTrue(loose.map(\.name).contains("遠い寺"))
+    }
+
+    func testRankDropsBlankAndDuplicateNames() {
+        let ranked = PhotoPlaceHints.rank([place("清水寺", dLat: 0.001), place(" 清水寺", dLat: 0.002), place("  ", dLat: 0)],
+                                          from: kiyomizu, exact: true)
+        XCTAssertEqual(ranked.map(\.name), ["清水寺"])
+    }
+
+    func testOnlyRoundedPositionLeavesTheDevice() {
+        XCTAssertEqual(PhotoPlaceHints.requestCenter(kiyomizu), Photo.Coords(lat: 34.99, lng: 135.79))
+        XCTAssertEqual(PhotoPlaceHints.cacheKey(kiyomizu), "34.99,135.79")
+        XCTAssertEqual(place("清水寺", dLat: 0).coordsToSend, Photo.Coords(lat: 34.99, lng: 135.79), "選んだ場所の座標も丸める")
+    }
+
+    // MARK: - 撮った時刻
+
+    func testTakenAtUsesOffsetThenFallback() throws {
+        let tokyo = try XCTUnwrap(PhotoPlaceHints.takenAt(dateTimeOriginal: "2026:11:20 08:00:00", offset: "+09:00"))
+        let utc = try XCTUnwrap(PhotoPlaceHints.takenAt(dateTimeOriginal: "2026:11:19 23:00:00", offset: "+00:00"))
+        XCTAssertEqual(tokyo, utc)
+        let fallback = try XCTUnwrap(TimeZone(secondsFromGMT: 9 * 3600))
+        XCTAssertEqual(PhotoPlaceHints.takenAt(dateTimeOriginal: "2026:11:20 08:00:00", offset: nil, fallback: fallback), tokyo)
+        XCTAssertNil(PhotoPlaceHints.takenAt(dateTimeOriginal: "2026-11-20", offset: nil))
+        XCTAssertNil(PhotoPlaceHints.takenAt(dateTimeOriginal: nil, offset: "+09:00"))
+        XCTAssertNil(PhotoPlaceHints.timeZone(offset: "+9:00"))
+        XCTAssertEqual(PhotoPlaceHints.timeZone(offset: "-05:30")?.secondsFromGMT(), -(5 * 3600 + 30 * 60))
+    }
+
+    func testNearestInTimeWithinWindow() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let a = Photo.Coords(lat: 35, lng: 135)
+        let b = Photo.Coords(lat: 36, lng: 136)
+        let shots = [(date: now.addingTimeInterval(-40 * 60), coords: a), (date: now.addingTimeInterval(10 * 60), coords: b)]
+        XCTAssertEqual(PhotoPlaceHints.nearestInTime(to: now, among: shots), b)
+        XCTAssertNil(PhotoPlaceHints.nearestInTime(to: now.addingTimeInterval(5 * 3600), among: shots), "同じ頃ではない")
+    }
+
+    // MARK: - 探す位置
+
+    private func shot(_ coords: Photo.Coords?, exact: Photo.Coords? = nil, at: Date? = nil) -> PhotoPlaceHints.Shot {
+        PhotoPlaceHints.Shot(id: UUID(), coords: coords,
+                             hint: (exact == nil && at == nil) ? nil : PhotoPlaceHint(exactCoords: exact, takenAt: at))
+    }
+
+    func testCenterPrefersOwnExactPosition() throws {
+        let mine = shot(PhotoPlaceHints.rounded(kiyomizu), exact: kiyomizu)
+        let center = try XCTUnwrap(PhotoPlaceHints.center(for: mine, in: [mine], library: nil, attaches: true))
+        XCTAssertEqual(center.coords, kiyomizu)
+        XCTAssertTrue(center.exact)
+        XCTAssertEqual(center.source, .photo)
+    }
+
+    func testCenterUsesSameTimeShotThenLibraryThenAnyShot() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let far = Photo.Coords(lat: 43.06, lng: 141.35)
+        let mine = shot(nil, at: now)
+        let sameTime = shot(nil, exact: kiyomizu, at: now.addingTimeInterval(30 * 60))
+        let otherDay = shot(nil, exact: far, at: now.addingTimeInterval(-86_400))
+
+        let fromSameTime = try XCTUnwrap(PhotoPlaceHints.center(for: mine, in: [mine, otherDay, sameTime], library: far,
+                                                                attaches: true))
+        XCTAssertEqual(fromSameTime.coords, kiyomizu)
+        XCTAssertEqual(fromSameTime.source, .otherPhoto)
+        XCTAssertFalse(PhotoPlaceHints.needsLibraryLookup(for: mine, in: [mine, sameTime], attaches: true))
+
+        // 同じ頃の写真が無ければ、ライブラリで同じ頃に撮った写真の位置
+        XCTAssertTrue(PhotoPlaceHints.needsLibraryLookup(for: mine, in: [mine, otherDay], attaches: true))
+        let fromLibrary = try XCTUnwrap(PhotoPlaceHints.center(for: mine, in: [mine, otherDay], library: kiyomizu,
+                                                               attaches: true))
+        XCTAssertEqual(fromLibrary.source, .library)
+        XCTAssertEqual(fromLibrary.coords, kiyomizu)
+
+        // ライブラリでも見つからなければ、今までどおり同じ投稿のほかの写真の位置
+        let fallback = try XCTUnwrap(PhotoPlaceHints.center(for: mine, in: [mine, otherDay], library: nil, attaches: true))
+        XCTAssertEqual(fallback.coords, far)
+    }
+
+    func testSwitchOffUsesNoPosition() {
+        let mine = shot(PhotoPlaceHints.rounded(kiyomizu), exact: kiyomizu, at: Date())
+        let other = shot(nil, exact: kiyomizu, at: Date())
+        XCTAssertNil(PhotoPlaceHints.center(for: mine, in: [mine], library: nil, attaches: false), "オフなのに写真の位置で探す")
+        XCTAssertNil(PhotoPlaceHints.center(for: other, in: [other], library: kiyomizu, attaches: false))
+        XCTAssertFalse(PhotoPlaceHints.needsLibraryLookup(for: shot(nil, at: Date()), in: [], attaches: false))
+    }
+
+    func testNoTimeMeansNoLibraryLookup() {
+        XCTAssertFalse(PhotoPlaceHints.needsLibraryLookup(for: shot(nil), in: [], attaches: true))
+        XCTAssertNil(PhotoPlaceHints.center(for: shot(nil), in: [], library: nil, attaches: true))
+    }
+
+    // MARK: - チップ
+
+    func testChipsCloseSpotThenNearbyThenRecent() throws {
+        let json = "{\"spotId\":\"sp_k\",\"slug\":\"k\",\"name\":\"清水寺\",\"stage\":\"published\","
+            + "\"coords\":{\"lat\":34.99,\"lng\":135.79}}"
+        let spot = try JSONDecoder.api.decode(OfficialSpot.self, from: Data(json.utf8))
+        let nearby = [place("清水寺", dLat: 0.001), place("地主神社", dLat: 0.0015), place("音羽の滝", dLat: 0.002)]
+        let close = UploadPlaceStatus.chips(nearSpots: [spot], nearby: nearby, recent: ["白石城"], closeSpot: true)
+        XCTAssertEqual(close.map(\.name), ["清水寺", "地主神社", "音羽の滝"], "同じ名前は観光スポットの方を残す・3つまで")
+        XCTAssertEqual(close.first, .spot(spot))
+        let notClose = UploadPlaceStatus.chips(nearSpots: [spot], nearby: Array(nearby.dropFirst()), recent: ["白石城"])
+        XCTAssertEqual(notClose.map(\.name), ["地主神社", "音羽の滝", "清水寺"], "遠い観光スポットは近くの場所のあと")
+    }
+
+    func testLineSaysWhereCandidatesCameFrom() {
+        XCTAssertEqual(UploadPlaceStatus.needsPlace.line(hintedFrom: .library),
+                       L("写真に位置情報が無いので、同じ頃に撮った写真の位置から候補を出しました",
+                         "This photo has no location, so here are places near photos you took around the same time."))
+        XCTAssertEqual(UploadPlaceStatus.needsPlace.line(hintedFrom: nil), UploadPlaceStatus.needsPlace.line)
+        XCTAssertEqual(UploadPlaceStatus.fromPhoto.line(hintedFrom: .photo), UploadPlaceStatus.fromPhoto.line)
+        XCTAssertNil(UploadPlaceStatus.choose.line(hintedFrom: .library))
+    }
+
+    // MARK: - 引く役
+
+    @MainActor
+    func testModelSendsRoundedCenterOnceAndUsesLibraryOnlyWhenReadable() async {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        var asked: [Photo.Coords] = []
+        var libraryAsks = 0
+        let found = [place("清水寺", dLat: 0.001), place("茶屋", dLat: 0.0005, kind: .food)]
+        let model = UploadPlaceHintsModel(
+            findNearby: { asked.append($0); return found },
+            libraryCoordsNear: { _ in libraryAsks += 1; return self.kiyomizu },
+            canReadLibrary: { true })
+        let withGPS = photo(exact: kiyomizu, at: now)
+        let noGPS = photo(exact: nil, at: now.addingTimeInterval(3 * 3600))
+        let items = [withGPS, noGPS]
+
+        await model.refresh(wanted: items, in: items, attaches: true)
+        XCTAssertEqual(asked, [PhotoPlaceHints.requestCenter(kiyomizu)], "丸めた位置を1回だけ渡す")
+        XCTAssertEqual(libraryAsks, 1)
+        XCTAssertEqual(model.center(for: noGPS, in: items, attaches: true)?.source, .library)
+        XCTAssertEqual(model.nearby(for: withGPS, in: items, attaches: true).map(\.name), ["茶屋", "清水寺"])
+
+        await model.refresh(wanted: items, in: items, attaches: true)
+        XCTAssertEqual(asked.count, 1)
+        XCTAssertEqual(libraryAsks, 1, "引き直さない")
+
+        // オフなら何も引かず、何も出さない
+        let off = UploadPlaceHintsModel(findNearby: { _ in XCTFail("オフなのに引いた"); return [] },
+                                        libraryCoordsNear: { _ in XCTFail("オフなのにライブラリを読んだ"); return nil },
+                                        canReadLibrary: { true })
+        await off.refresh(wanted: items, in: items, attaches: false)
+        XCTAssertTrue(off.nearby(for: withGPS, in: items, attaches: false).isEmpty)
+
+        // ライブラリの許可が無ければ読まない
+        let noAccess = UploadPlaceHintsModel(findNearby: { _ in [] },
+                                             libraryCoordsNear: { _ in XCTFail("許可が無いのに読んだ"); return nil },
+                                             canReadLibrary: { false })
+        await noAccess.refresh(wanted: [noGPS], in: [noGPS], attaches: true)
+    }
+
+    private func photo(exact: Photo.Coords?, at: Date) -> PendingPhoto {
+        var prepared = ImagePreparer.Prepared(data: Data([1, 2, 3]), fileName: "p.jpg", contentType: "image/jpeg", exif: nil,
+                                              coords: exact.map(PhotoPlaceHints.rounded), takenOn: nil)
+        prepared.placeHint = PhotoPlaceHint(exactCoords: exact, takenAt: at)
+        return PendingPhoto(prepared: prepared)
+    }
+}

@@ -97,6 +97,8 @@ public let kCGImagePropertyExifExposureTime: CFString = "ExposureTime"
 public let kCGImagePropertyExifISOSpeedRatings: CFString = "ISOSpeedRatings"
 public let kCGImagePropertyExifFocalLength: CFString = "FocalLength"
 public let kCGImagePropertyExifDateTimeOriginal: CFString = "DateTimeOriginal"
+/// 撮影日時の時差（`+09:00`・iOS 13〜）
+public let kCGImagePropertyExifOffsetTimeOriginal: CFString = "OffsetTimeOriginal"
 public let kCGImagePropertyExifBodySerialNumber: CFString = "BodySerialNumber"
 public let kCGImagePropertyExifLensSerialNumber: CFString = "LensSerialNumber"
 public let kCGImagePropertyGPSLatitude: CFString = "Latitude"

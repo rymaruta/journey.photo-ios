@@ -160,10 +160,24 @@ enum UploadPlaceStatus: Equatable {
     }
 
     /// 欄の下の一言。出さないなら nil
-    var line: String? {
+    var line: String? { line(hintedFrom: nil) }
+
+    /// 欄の下の一言（2026-12-14）。位置の無い写真で、ほかの写真の位置から近くの場所の候補を出せたときは、そう言う
+    /// （`hintedFrom` はその候補を探した位置の出どころ。近くの場所の候補が無ければ nil）
+    func line(hintedFrom source: PhotoPlaceHints.Center.Source?) -> String? {
         switch self {
         case .fromPhoto: return L("写真の位置から入れました", "Filled in from the photo's location")
-        case .needsPlace: return L("写真に位置情報が無いので、入れてください", "This photo has no location. Please add the place.")
+        case .needsPlace:
+            switch source {
+            case .library:
+                return L("写真に位置情報が無いので、同じ頃に撮った写真の位置から候補を出しました",
+                         "This photo has no location, so here are places near photos you took around the same time.")
+            case .otherPhoto:
+                return L("写真に位置情報が無いので、一緒に選んだ写真の位置から候補を出しました",
+                         "This photo has no location, so here are places near the other photos you picked.")
+            case .photo, nil:
+                return L("写真に位置情報が無いので、入れてください", "This photo has no location. Please add the place.")
+            }
         case .choose, .none: return nil
         }
     }
@@ -172,25 +186,35 @@ enum UploadPlaceStatus: Equatable {
     var offersChange: Bool { self == .fromPhoto }
     static var changeTitle: String { L("変える", "Change") }
 
-    /// 候補のチップを出すか
-    var showsChips: Bool { self == .needsPlace || self == .choose }
+    /// 候補のチップを出すか。
+    ///
+    /// 2026-12-14（owner「exif情報から撮影地の候補出して欲しい」）: **写真の位置から入れた回にも出す。** 入るのは
+    /// 市区町村の名前（「京都市, 京都府」）だけなので、近くの場所（寺、公園、店）を押せば、その名前に替えられる
+    var showsChips: Bool { self != .none }
+
+    /// 最近使った撮影地もチップに混ぜるか。写真の位置から入れた回は、撮った場所が分かっているので出さない
+    var showsRecentChips: Bool { self == .needsPlace || self == .choose }
 
     /// チップの1つ
     enum Chip: Equatable, Identifiable {
         /// 写真の近くの観光スポット
         case spot(OfficialSpot)
+        /// 写真の近くの場所（Apple の地図の地点・2026-12-14・`PhotoPlaceHints`）
+        case nearby(NearbyPlace)
         /// 最近使った撮影地（この端末で投稿した撮影地・`RecentSearchesStore.places`）
         case recent(String)
 
         var id: String {
             switch self {
             case .spot(let spot): return "spot:\(spot.spotId)"
+            case .nearby(let place): return "nearby:\(place.id)"
             case .recent(let name): return "recent:\(name)"
             }
         }
         var name: String {
             switch self {
             case .spot(let spot): return spot.name
+            case .nearby(let place): return place.name
             case .recent(let name): return name
             }
         }
@@ -199,27 +223,32 @@ enum UploadPlaceStatus: Equatable {
     /// 並べる数（模型: 3つ。字が大きいときは横に送れる）
     static let chipLimit = 3
 
-    /// チップの並び。**近くの観光スポットが先**（撮った場所に近い順・`PlaceSpotSuggestions`）、残りに最近使った撮影地。
-    /// 同じ名前は1つ（観光スポットを残す）。合わせて `chipLimit` まで
-    static func chips(nearSpots: [OfficialSpot], recent: [String], limit: Int = chipLimit) -> [Chip] {
+    /// チップの並び（2026-12-14）。
+    /// 1. **すぐ近く（`closeSpotKm` 以内）の観光スポット**を1つ（押すと観光スポットの頁の作例にも並ぶ）
+    /// 2. 写真の近くの場所（`PhotoPlaceHints.rank` の並び）
+    /// 3. 残りの観光スポット（近い順）
+    /// 4. 最近使った撮影地
+    /// 同じ名前は1つ（先に出た方を残す）。合わせて `limit` まで
+    static func chips(nearSpots: [OfficialSpot], nearby: [NearbyPlace] = [], recent: [String],
+                      closeSpot: Bool = false, limit: Int = chipLimit) -> [Chip] {
         var out: [Chip] = []
         var names = Set<String>()
-        for spot in nearSpots where names.insert(MapSearch.fold(spot.name)).inserted {
-            out.append(.spot(spot))
+        func add(_ chip: Chip) {
+            guard out.count < limit, names.insert(MapSearch.fold(chip.name)).inserted else { return }
+            out.append(chip)
         }
+        let spots = nearSpots.map(Chip.spot)
+        if closeSpot, let first = spots.first { add(first) }
+        nearby.forEach { add(.nearby($0)) }
+        spots.forEach(add)
         for name in recent {
             let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmed.isEmpty, names.insert(MapSearch.fold(trimmed)).inserted else { continue }
-            out.append(.recent(trimmed))
+            guard !trimmed.isEmpty else { continue }
+            add(.recent(trimmed))
         }
-        return Array(out.prefix(limit))
+        return out
     }
 
-    /// 近くの観光スポットを探す位置。この写真の位置、無ければ同じ投稿のほかの写真の位置（同じ旅で撮った1枚）。
-    /// 🔴 **「地図に位置を載せる」がオフなら使わない**（オフは「写真の位置を使わない」。端末の中で引くだけでも、
-    /// 写真の位置から選んだ候補を見せない・`UploadViewModel.attachesLocation` の注記と同じ線）
-    static func chipCenter(own: Photo.Coords?, others: [Photo.Coords?], attaches: Bool) -> Photo.Coords? {
-        guard attaches else { return nil }
-        return own ?? others.lazy.compactMap { $0 }.first
-    }
+    /// 先に出す観光スポットの近さ（km）。観光スポットの座標は約1kmに丸めてあるので、狭くしすぎない
+    static let closeSpotKm: Double = 1.5
 }

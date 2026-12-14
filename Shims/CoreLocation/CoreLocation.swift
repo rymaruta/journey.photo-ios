@@ -6,6 +6,7 @@
 import Foundation
 
 public typealias CLLocationDegrees = Double
+public typealias CLLocationDistance = Double
 public typealias CLLocationAccuracy = Double
 
 /// 精度の指定。**精細な位置は求めない**（`docs/APP_REVIEW.md` の

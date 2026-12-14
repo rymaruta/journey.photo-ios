@@ -160,7 +160,10 @@ final class UXQuickWinsTalkPostTests: XCTestCase {
                                             attaches: true, clearedByUser: false), .fromPhoto)
         XCTAssertEqual(UploadPlaceStatus.fromPhoto.line, L("写真の位置から入れました", "Filled in from the photo's location"))
         XCTAssertTrue(UploadPlaceStatus.fromPhoto.offersChange)
-        XCTAssertFalse(UploadPlaceStatus.fromPhoto.showsChips)
+        // 2026-12-14: 写真の位置から入れた回も、近くの場所のチップを出す（入るのは市区町村の名前だけ）。最近の撮影地は混ぜない
+        XCTAssertTrue(UploadPlaceStatus.fromPhoto.showsChips)
+        XCTAssertFalse(UploadPlaceStatus.fromPhoto.showsRecentChips)
+        XCTAssertFalse(UploadPlaceStatus.none.showsChips)
         // 本人が書き換えたら何も言わない（写真の位置から入れた、と嘘をつかない）
         XCTAssertEqual(UploadPlaceStatus.of(location: "蔵王キツネ村の入口", photoPlaceName: "蔵王キツネ村", photoHasCoords: true,
                                             attaches: true, clearedByUser: false), .none)
@@ -198,16 +201,6 @@ final class UXQuickWinsTalkPostTests: XCTestCase {
         XCTAssertEqual(chips.first, .spot(a))
         XCTAssertEqual(chips.last, .recent("鍋ヶ滝"))
         XCTAssertEqual(UploadPlaceStatus.chips(nearSpots: [], recent: []), [])
-    }
-
-    /// 近くを探す位置: この写真 → ほかの写真。オフなら写真の位置を使わない（プライバシー）
-    func testChipCenterRespectsLocationSwitch() async throws {
-        let mine = Photo.Coords(lat: 38.1, lng: 140.6)
-        let other = Photo.Coords(lat: 35.0, lng: 135.0)
-        XCTAssertEqual(UploadPlaceStatus.chipCenter(own: mine, others: [nil, other], attaches: true), mine)
-        XCTAssertEqual(UploadPlaceStatus.chipCenter(own: nil, others: [nil, other], attaches: true), other)
-        XCTAssertNil(UploadPlaceStatus.chipCenter(own: mine, others: [other], attaches: false), "オフなのに写真の位置で候補を探す")
-        XCTAssertNil(UploadPlaceStatus.chipCenter(own: nil, others: [nil], attaches: true))
     }
 
     /// 最近使った撮影地は、探すの言葉とは別の鍵・アカウントごと・新しい順
@@ -271,6 +264,7 @@ final class UXQuickWinsTalkPostTests: XCTestCase {
         let field = try AppSources.code("Sources/JourneyPhoto/Features/Upload/PlaceSearchField.swift")
         XCTAssertTrue(field.contains("case .spot(let spot): pick(spot: spot)"))
         XCTAssertTrue(field.contains("case .recent(let name): pick(name: name)"))
+        XCTAssertTrue(field.contains("case .nearby(let place): pick(nearby: place)"))
         let pickName = slice(field, from: "private func pick(name: String) {", to: "\n    }\n")
         XCTAssertTrue(pickName.contains("coords = nil"), "最近の撮影地に前の座標を付ける")
         XCTAssertTrue(pickName.contains("pickedLabel = name"))
