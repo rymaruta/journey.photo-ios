@@ -1386,7 +1386,7 @@ struct PhotoDetailView: View {
                 // Apple のマップを開かない（作り直しで `onDisappear` が取り消す）
                 .id(shown.id)
                 // 月ごとの数は、スポット・写真の一覧・結びの表・ブロックが替わったときだけ数え直す（描くたびに数えない）
-                .task(id: visitMonthsKey) { countVisitMonths() }
+                .task(id: visitMonthsKey) { await countVisitMonths() }
         }
     }
 
@@ -1397,14 +1397,20 @@ struct PhotoDetailView: View {
         return "\(spot.spotId)|\(photos.count)|\(hidden.revision)"
     }
 
-    /// みんなの写真（このスポットに結ばれた公開の写真）を撮った月ごとに数える。足りなければ nil（札を出さない）
-    private func countVisitMonths() {
+    /// みんなの写真（このスポットに結ばれた公開の写真）を撮った月ごとに数える。足りなければ nil（札を出さない）。
+    /// 公開の写真を全部なめるので、主スレッドの外で数える（2026-12-14・札 #899 の軽量化と同じ形）
+    private func countVisitMonths() async {
         guard let key = visitMonthsKey, let spot = tripSpot, let photos = tripStage.loaded?.photos,
               let links = photoLinks else { return }
-        let linked = hidden.visible(SpotPhotoLinks.photos(photos, linkedTo: spot.spotId, links: links))
-        let today = TripPlanText.ymd(pickedIn: .current, Date())
-        guard let (y, m, d) = TakenDay.ymd(today) else { return }
-        visitMonths = (key, VisitMonths.summary(of: linked, today: (y, m, d)))
+        guard let (y, m, d) = TakenDay.ymd(TripPlanText.ymd(pickedIn: .current, Date())) else { return }
+        let spotId = spot.spotId
+        let snapshot = hidden.snapshot
+        let summary = await OffMain.run {
+            VisitMonths.summary(of: snapshot.visible(SpotPhotoLinks.photos(photos, linkedTo: spotId, links: links)),
+                                today: (y, m, d))
+        }
+        guard !Task.isCancelled else { return }
+        visitMonths = (key, summary)
     }
 
     /// 板: 12pt・白・下線（白 60%）、添え書きは白 50%。写真の裾に乗るので影を付ける。
