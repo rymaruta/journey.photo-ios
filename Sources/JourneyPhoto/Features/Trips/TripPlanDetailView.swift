@@ -310,6 +310,8 @@ struct TripPlanDetailView: View {
                     chatScreen(plan)
                 } else if tab.wrappedValue == .money, plan.share != nil {
                     moneyScreen(plan)
+                } else if tab.wrappedValue == .book, plan.share != nil {
+                    bookScreen(plan)
                 } else {
                     editor(plan)
                 }
@@ -2089,6 +2091,20 @@ struct TripPlanDetailView: View {
                 .padding(.horizontal, JPSpace.gutter)
             shareStrip(plan).padding(.horizontal, JPSpace.gutter)
             TripMoneyPane(planId: planId, me: auth.userId)
+        }
+        .padding(.top, JPSpace.xs)
+    }
+
+    /// みんなの一冊の画面（2026-12-14・頁23の案4）。題・仲間の段・切り替えは日程と同じ所に置き、下に一冊
+    private func bookScreen(_ plan: TripPlan) -> some View {
+        VStack(alignment: .leading, spacing: JPSpace.s) {
+            Text(plan.displayTitle)
+                .font(JPFont.screenTitle)
+                .foregroundStyle(WebTheme.foreground)
+                .accessibilityAddTraits(.isHeader)
+                .padding(.horizontal, JPSpace.gutter)
+            shareStrip(plan).padding(.horizontal, JPSpace.gutter)
+            TripBookTogetherPane(planId: planId, me: auth.userId)
         }
         .padding(.top, JPSpace.xs)
     }

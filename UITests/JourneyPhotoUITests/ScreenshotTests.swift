@@ -5934,6 +5934,41 @@ final class ScreenshotTests: JPUITestCase {
         shoot(app, "66e-旅行プラン（仲間を誘う）")
     }
 
+    /// みんなの一冊（2026-12-14・頁23の案4）。共有した金沢のプランの「写真」で、あおの写真が日ごとに並び、
+    /// 「自分の写真を入れる」を押すと自分の写真も並んで「入れるのをやめる」に変わる。やめると元に戻る
+    func testCapturesTripBookTogether() {
+        let app = launchTrunk(["-JPTripPlanFixture", "YES", "-JPTripShareFixture", "YES"])
+        guard openTripsRow(app, "trips.plans") else { XCTFail("旅行プランの一覧が開かない"); return }
+        let plan = app.descendants(matching: .any).matching(identifier: "trips.plan")
+            .matching(NSPredicate(format: "label CONTAINS %@", "金沢")).firstMatch
+        XCTAssertTrue(plan.waitForExistence(timeout: 10), "見本の金沢のプランが無い")
+        guard plan.exists else { return }
+        plan.tap()
+        let bookTab = app.buttons["tripShare.tab.book"].firstMatch
+        XCTAssertTrue(bookTab.waitForExistence(timeout: 15), "「写真」の切り替えが無い")
+        guard bookTab.exists else { return }
+        XCTAssertGreaterThanOrEqual(bookTab.frame.height, 44, "「写真」の切り替えが 44pt より低い")
+        bookTab.tap()
+        let join = app.buttons["tripBook.join"].firstMatch
+        XCTAssertTrue(join.waitForExistence(timeout: 10), "「自分の写真を入れる」が出ない")
+        let photos = app.descendants(matching: .any).matching(identifier: "tripBook.photo")
+        XCTAssertTrue(photos.firstMatch.waitForExistence(timeout: 10), "あおの写真が並ばない")
+        XCTAssertEqual(photos.count, 2, "入れる前は、あおの2枚だけ")
+        Thread.sleep(forTimeInterval: 1)
+        shoot(app, "66g-旅行プラン（みんなの一冊・入れる前）")
+        guard join.exists else { return }
+        join.tap()
+        let leave = app.buttons["tripBook.leave"].firstMatch
+        XCTAssertTrue(leave.waitForExistence(timeout: 10), "入れたあとに「入れるのをやめる」が出ない")
+        XCTAssertEqual(photos.count, 4, "入れたあとは自分の2枚も並ぶ")
+        Thread.sleep(forTimeInterval: 1)
+        shoot(app, "66h-旅行プラン（みんなの一冊・入れたあと）")
+        guard leave.exists else { return }
+        leave.tap()
+        XCTAssertTrue(app.buttons["tripBook.join"].firstMatch.waitForExistence(timeout: 10), "やめたあとに「入れる」へ戻らない")
+        XCTAssertEqual(photos.count, 2, "やめたあとは、あおの2枚だけ")
+    }
+
     /// 旅行プランの会話の1通を通報する（2026-11-14・札 #597・審査ガイドライン 1.2）。見本（`-JPTripShareFixture`）の
     /// 「あお」の通を長押しすると「コピー」「通報」「ブロック」が出て、「通報」で DM と同じ通報のシート（どの通か・理由・送られる範囲）が開く。
     /// 自分の通（「いいね、朝いちで行こう」）の長押しはコピーだけで、通報・ブロックは出ない
