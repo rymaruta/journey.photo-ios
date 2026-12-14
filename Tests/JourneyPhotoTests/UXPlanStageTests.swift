@@ -144,7 +144,7 @@ final class UXPlanStageTests: XCTestCase {
 
         let home = try AppSources.code("Sources/JourneyPhoto/Features/Gallery/HomeTopCardView.swift")
         let onTrip = slice(home, from: "case .onTrip(let plan, let dayNumber):", to: "case .bookReady")
-        assertInOrder(["NavigationLink {", "TripPlanOpenView(planId: plan.planId, opensToday: true)",
+        assertInOrder(["NavigationLink {", "TripNowOpenView(planId: plan.planId)",
                        "trailingSymbol: nil", ".overlay(alignment: .bottomTrailing) { onTripPostButton(inCarousel: inCarousel) }",
                        ".tripCardMenu("], in: onTrip, "旅の最中の札: 押すと今日の日程 → 右下に「＋」")
         XCTAssertFalse(onTrip.contains("Button {\n                MissionRouter.shared.post()"), "札全体が投稿の画面を開くまま")
@@ -153,7 +153,7 @@ final class UXPlanStageTests: XCTestCase {
         XCTAssertTrue(post.contains(".frame(width: WebTheme.minTapTarget, height: WebTheme.minTapTarget)"), "「＋」の当たり 44")
         XCTAssertEqual(HomeTopCardView.postCircle, 36)
         let departure = slice(home, from: "case .departure(let plan, let daysUntil):", to: "case .onTrip")
-        assertInOrder(["if Self.opensPlan(daysUntil: daysUntil) {", "TripPlanOpenView(planId: plan.planId, opensToday: true)",
+        assertInOrder(["if Self.opensPlan(daysUntil: daysUntil) {", "TripNowOpenView(planId: plan.planId)",
                        "TripPlansView()"], in: departure, "出発の当日はプラン、前の日までは一覧")
         // 札の字が「＋」の下に潜らない（右の印の代わりに丸の幅を空ける）
         XCTAssertEqual(TopCardFace.trailingReserve, HomeTopCardView.postCircle)

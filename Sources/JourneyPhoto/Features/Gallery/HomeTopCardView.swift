@@ -463,10 +463,11 @@ struct HomeTopCardView: View {
         switch choice {
         case .departure(let plan, let daysUntil):
             NavigationLink {
-                // 出発の当日は、一覧を挟まずにそのプランの今日の日程（2026-11-16 判断・使い勝手の見直し A2・
-                // 押す回数 札 → 一覧 → プラン → 送る（2＋送る）→ 1）。出発の前の日までは今どおり一覧
+                // 出発の当日は、一覧を挟まずに「旅のいま」（2026-11-16 判断・使い勝手の見直し A2・
+                // 押す回数 札 → 一覧 → プラン → 送る（2＋送る）→ 1。2026-12-14 から日程ではなく「旅のいま」・頁23の案3）。
+                // 出発の前の日までは今どおり一覧
                 if Self.opensPlan(daysUntil: daysUntil) {
-                    TripPlanOpenView(planId: plan.planId, opensToday: true)
+                    TripNowOpenView(planId: plan.planId)
                         .onAppear { reloadPlansOnReturn = true }
                 } else {
                     TripPlansView()
@@ -489,9 +490,11 @@ struct HomeTopCardView: View {
         case .onTrip(let plan, let dayNumber):
             // 2026-11-16 判断（使い勝手の見直し A2）: 札を押すと今日の日程（今日の日まで送った姿）。
             // 前は札が投稿の画面を開き、日程は メニュー → 旅行プラン → プラン → 送る（3＋送る）だった → 1。
-            // 投稿の入口は札の右の「＋」（36 の丸・当たり 44）だけに残す（押す回数は今どおり 1）
+            // 投稿の入口は札の右の「＋」（36 の丸・当たり 44）だけに残す（押す回数は今どおり 1）。
+            // 2026-12-14（頁23の案3・owner「3つとも作る」）: 開くのは「旅のいま」（次の場所と今日の予定）。
+            // 日程の全体は、その画面の右上の「日程」から（押す回数 2）
             NavigationLink {
-                TripPlanOpenView(planId: plan.planId, opensToday: true)
+                TripNowOpenView(planId: plan.planId)
                     .onAppear { reloadPlansOnReturn = true }
             } label: {
                 card(eyebrow: L("旅の途中", "ON TRIP"), eyebrowLabel: L("旅の途中", "On a trip"),
@@ -503,7 +506,7 @@ struct HomeTopCardView: View {
                      trailingSymbol: nil, detailTruncation: .tail, reservesMenu: true, inCarousel: inCarousel)
             }
             .buttonStyle(.plain)
-            .accessibilityHint(L("今日の日程を開きます", "Opens today's plan"))
+            .accessibilityHint(L("次の場所と今日の予定を開きます", "Opens your next stop and today's plan"))
             .overlay(alignment: .bottomTrailing) { onTripPostButton(inCarousel: inCarousel) }
             .tripCardMenu(menuItems(for: plan), label: HomeTripCardMenu.menuLabel, inCarousel: inCarousel) { item in
                 choose(item, plan)

@@ -4424,7 +4424,7 @@ final class ScreenshotTests: JPUITestCase {
 
     // MARK: - 使い勝手の見直し「計画する」（2026-11-16・A2・A5・A6）
 
-    /// **旅の日のホームの札 → 今日の日程**（A2）: 見本の「金沢、福井の旅」（昨日出発・今日は2日目・`-JPTripPlanFixtureOnTrip`）。
+    /// **旅の日のホームの札 → 旅のいま → 今日の日程**（A2・2026-12-14 頁23の案3）: 見本の「金沢、福井の旅」（昨日出発・今日は2日目・`-JPTripPlanFixtureOnTrip`）。
     /// 札の右下に「＋」（投稿の入口・当たり 44）、札を1回押すと今日の日まで送った日程（見出し「今日」・縁が真鍮の札）。
     /// 出なければ撮らずに抜ける
     func testCapturesOnTripCardOpensToday() {
@@ -4445,13 +4445,35 @@ final class ScreenshotTests: JPUITestCase {
             return
         }
         card.tap()
-        let today = app.descendants(matching: .any)["tripPlan.today"].firstMatch
-        guard today.waitForExistence(timeout: 20) else {
-            note(app, "今日の日程", "札から開いた日程に今日の札が無い")
+        // 2026-12-14（頁23の案3）: 札から開くのは「旅のいま」（次の場所と今日の予定）
+        let next = app.descendants(matching: .any)["tripNow.next"].firstMatch
+        guard next.waitForExistence(timeout: 20) else {
+            note(app, "旅のいま", "札から開いた画面に次の場所が無い")
             return
         }
         Thread.sleep(forTimeInterval: 2)
-        shoot(app, "67b-今日の日程（ホームの札から1回）")
+        shoot(app, "67b-旅のいま（ホームの札から1回）")
+        XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "tripNow.row").count, 2, "今日の予定の行の数")
+        let arrived = app.buttons["tripNow.arrived"].firstMatch
+        XCTAssertTrue(arrived.isHittable, "「着いた」が押せない")
+        XCTAssertGreaterThanOrEqual(arrived.frame.height, 44, "「着いた」の当たりが 44pt 未満")
+        arrived.tap()
+        Thread.sleep(forTimeInterval: 1)
+        shoot(app, "67c-旅のいま（着いたを1回）")
+        // 右上の「日程」から、今日の日まで送った日程
+        let plan = app.buttons["tripNow.plan"].firstMatch
+        guard plan.waitForExistence(timeout: 5) else {
+            note(app, "旅のいま", "右上の「日程」が無い")
+            return
+        }
+        plan.tap()
+        let today = app.descendants(matching: .any)["tripPlan.today"].firstMatch
+        guard today.waitForExistence(timeout: 20) else {
+            note(app, "今日の日程", "旅のいまから開いた日程に今日の札が無い")
+            return
+        }
+        Thread.sleep(forTimeInterval: 2)
+        shoot(app, "67d-今日の日程（旅のいまから）")
         XCTAssertTrue(today.frame.minY < app.frame.height * 0.6, "今日の日まで送られていない: \(today.frame)")
     }
 
