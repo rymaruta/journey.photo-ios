@@ -278,5 +278,79 @@ final class PhotoRendererExportTests: XCTestCase {
         let image = try XCTUnwrap(PhotoRenderer.shared.preview(recipe, loaded: loaded))
         XCTAssertEqual(max(image.width, image.height), 600)
     }
+
+    // MARK: - 2026-12-14 に足した道具と「写真に保存」
+
+    /// 足した道具のフィルターが全部あり、渡す鍵も読める（粒子はフィルターではなく自前で描く）
+    func testEveryNewToolFilterExists() {
+        var curves = PhotoCurves.identity
+        curves.green = PhotoToneCurve(ys: [0, 0.3, 0.55, 0.8, 1])
+        var mixer = PhotoColorMixer.identity
+        mixer[.blue] = PhotoColorShift(hue: 0.3, saturation: 0.2, luminance: -0.2)
+        let steps = PhotoRecipePlan.steps(for: PhotoRecipe(whites: 0.3, blacks: -0.3, tint: 0.4, vibrance: 0.5,
+                                                           clarity: 0.5, dehaze: 0.4, vignette: -0.5, grain: 0.5,
+                                                           sharpness: 0.5, noiseReduction: 0.5,
+                                                           curves: curves, mixer: mixer))
+        XCTAssertTrue(steps.contains { $0.filter == PhotoRecipePlan.grainFilter })
+        for step in steps where step.filter != PhotoRecipePlan.grainFilter {
+            let filter = CIFilter(name: step.filter)
+            XCTAssertNotNil(filter, step.filter)
+            for key in step.parameters.keys {
+                XCTAssertTrue(filter?.inputKeys.contains(key) ?? false, "\(step.filter).\(key)")
+            }
+        }
+    }
+
+    /// 全部の道具を当てても書き出せて、大きさは変わらない
+    func testExportWithEveryToolKeepsTheSize() throws {
+        let data = try makeJPEG(width: 1200, height: 900, colorSpaceName: CGColorSpace.displayP3)
+        var mixer = PhotoColorMixer.identity
+        mixer[.red] = PhotoColorShift(hue: 0.2, saturation: 0.3, luminance: 0.1)
+        let all = PhotoRecipe(whites: 0.3, blacks: -0.3, tint: 0.4, vibrance: 0.5, clarity: 0.5, dehaze: 0.4,
+                              vignette: -0.5, grain: 0.5, sharpness: 0.5, noiseReduction: 0.5, mixer: mixer)
+        let image = try decode(PhotoRenderer.shared.export(data: data, recipe: all))
+        XCTAssertEqual(image.width, 1200)
+        XCTAssertEqual(image.height, 900)
+    }
+
+    /// 回して切り抜いた大きさで書き出す
+    func testExportTurnsAndCrops() throws {
+        let data = try makeJPEG(width: 1200, height: 800, colorSpaceName: CGColorSpace.sRGB)
+        let geometry = PhotoGeometry(quarterTurns: 1, crop: PhotoCropRect(x: 0, y: 0, width: 1, height: 0.5))
+        let image = try decode(PhotoRenderer.shared.export(data: data, recipe: PhotoRecipe(geometry: geometry)))
+        XCTAssertEqual(image.width, 800, "回したら横は元の縦")
+        XCTAssertEqual(image.height, 600, "縦 1200 の上半分")
+    }
+
+    /// 傾けても角に透明（黒）が入らない
+    func testStraightenLeavesNoEmptyCorner() throws {
+        let gray = try makeJPEG(width: 400, height: 300, colorSpaceName: CGColorSpace.sRGB, gray: true)
+        let image = try decode(PhotoRenderer.shared.export(data: gray, recipe: PhotoRecipe(geometry: PhotoGeometry(straighten: 12))))
+        let srgb = try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB))
+        let corner = try XCTUnwrap(image.cropping(to: CGRect(x: 0, y: 0, width: 2, height: 2)))
+        let pixel = try centerPixel(corner, in: srgb)
+        XCTAssertGreaterThan(pixel[0], 0.3, "左上の角が黒い: \(pixel)")
+    }
+
+    /// 色かぶりの向き: ＋でマゼンタ寄り（緑が減る）
+    func testTintDirection() throws {
+        let gray = try makeJPEG(width: 64, height: 64, colorSpaceName: CGColorSpace.sRGB, gray: true)
+        let loaded = try XCTUnwrap(PhotoRenderer.load(data: gray, maxPixelSize: 64))
+        let srgb = try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB))
+        let magenta = try centerPixel(XCTUnwrap(PhotoRenderer.shared.preview(PhotoRecipe(tint: 1), loaded: loaded)), in: srgb)
+        XCTAssertGreaterThan(magenta[0], magenta[1] + 0.02, "＋でマゼンタ寄り: \(magenta)")
+    }
+
+    /// 「写真に保存」: 長い辺 4096 まで・撮影情報と位置なし
+    func testLibraryExportFitsIn4096WithoutMetadata() throws {
+        let data = try makeJPEG(width: 6000, height: 4000, colorSpaceName: CGColorSpace.displayP3)
+        let saved = try PhotoRenderer.shared.exportForLibrary(data: data, recipe: recipe)
+        let props = try properties(of: saved)
+        XCTAssertNil(props[kCGImagePropertyGPSDictionary], "位置が残っていない")
+        let exif = props[kCGImagePropertyExifDictionary] as? [CFString: Any] ?? [:]
+        XCTAssertNil(exif[kCGImagePropertyExifDateTimeOriginal])
+        let width = try XCTUnwrap(props[kCGImagePropertyPixelWidth] as? Int)
+        XCTAssertEqual(width, PhotoRenderer.libraryMaxPixelSize)
+    }
 }
 #endif

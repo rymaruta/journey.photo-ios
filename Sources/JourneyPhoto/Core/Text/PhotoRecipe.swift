@@ -3,14 +3,18 @@ import Foundation
 /// 写真の編集レシピ（**非破壊**）。元の画素には手を付けず、「どう補正するか」だけを持つ。
 /// 描くのは `PhotoRenderer`、Core Image のフィルターの並びに直すのは `PhotoRecipePlan`。
 ///
-/// owner の指示（2026-10-02）: Core Image 中心の写真編集、Phase 1 は「エンジン」だけ。
-/// 編集画面・投稿画面への組み込みは次の枝（デザインを owner に見せてから）。
+/// owner の指示（2026-10-02）: Core Image 中心の写真編集。
+/// 2026-12-14（ひゃんさん「写真の編集機能を Lightroom ぐらいにして、保存する時もね」）: 項目を足した。
 ///
 /// 項目と幅（**0 が無変更**）:
 /// - `exposure`: 露出（EV）。−2…+2
-/// - `contrast` / `saturation` / `temperature` / `highlights` / `shadows`: −1…+1 の正規化値。
+/// - `contrast` / `saturation` / `temperature` / `highlights` / `shadows` / `whites` / `blacks` /
+///   `tint` / `vibrance` / `clarity` / `dehaze` / `vignette`: −1…+1 の正規化値。
 ///   フィルターの引数への直し方は `PhotoRecipePlan` に1か所だけ置く（ここは「つまみの位置」）
-/// - `temperature` は＋で暖かく（黄）、−で冷たく（青）。**色かぶり（tint）は入れない**
+/// - `temperature` は＋で暖かく（黄）、−で冷たく（青）。`tint` は＋でマゼンタ、−でグリーン
+/// - `vignette` は−で四隅を暗く、＋で明るく（Lightroom と同じ向き）
+/// - `grain` / `sharpness` / `noiseReduction`: 0…1（片側だけ）
+/// - `curves`（トーンカーブ）・`mixer`（カラーミキサー）・`geometry`（切り抜きと回転）: `PhotoRecipeParts`
 /// - `preset`: プリセットの id と強さ（0…1）。つまみの値はプリセットの上に**足す**
 ///
 /// **版番号 `v`** を書き出す。版を上げるのは**既存の鍵の意味が変わるとき**だけ
@@ -29,6 +33,19 @@ struct PhotoRecipe: Equatable, Codable {
     var highlights: Double = 0
     var shadows: Double = 0
     var preset: PresetChoice? = nil
+    var whites: Double = 0
+    var blacks: Double = 0
+    var tint: Double = 0
+    var vibrance: Double = 0
+    var clarity: Double = 0
+    var dehaze: Double = 0
+    var vignette: Double = 0
+    var grain: Double = 0
+    var sharpness: Double = 0
+    var noiseReduction: Double = 0
+    var curves: PhotoCurves = .identity
+    var mixer: PhotoColorMixer = .identity
+    var geometry: PhotoGeometry = .identity
 
     /// 選んだプリセット。`id` は `PhotoPresets` の id（画面の名前ではない・変えない）
     struct PresetChoice: Equatable, Codable {
@@ -55,12 +72,17 @@ struct PhotoRecipe: Equatable, Codable {
     static let exposureRange: ClosedRange<Double> = -2...2
     /// 正規化した項目の幅
     static let unitRange: ClosedRange<Double> = -1...1
-    /// プリセットの強さの幅
+    /// 片側だけの項目（粒子・シャープ・ノイズ軽減）とプリセットの強さの幅
     static let strengthRange: ClosedRange<Double> = 0...1
 
     init(exposure: Double = 0, contrast: Double = 0, saturation: Double = 0,
          temperature: Double = 0, highlights: Double = 0, shadows: Double = 0,
-         preset: PresetChoice? = nil) {
+         preset: PresetChoice? = nil,
+         whites: Double = 0, blacks: Double = 0, tint: Double = 0, vibrance: Double = 0,
+         clarity: Double = 0, dehaze: Double = 0, vignette: Double = 0,
+         grain: Double = 0, sharpness: Double = 0, noiseReduction: Double = 0,
+         curves: PhotoCurves = .identity, mixer: PhotoColorMixer = .identity,
+         geometry: PhotoGeometry = .identity) {
         self.exposure = exposure
         self.contrast = contrast
         self.saturation = saturation
@@ -68,29 +90,58 @@ struct PhotoRecipe: Equatable, Codable {
         self.highlights = highlights
         self.shadows = shadows
         self.preset = preset
+        self.whites = whites
+        self.blacks = blacks
+        self.tint = tint
+        self.vibrance = vibrance
+        self.clarity = clarity
+        self.dehaze = dehaze
+        self.vignette = vignette
+        self.grain = grain
+        self.sharpness = sharpness
+        self.noiseReduction = noiseReduction
+        self.curves = curves
+        self.mixer = mixer
+        self.geometry = geometry
     }
+
+    /// 両側（−1…+1）の項目。読み書き・無編集の判定・幅の収め方を1か所で回す
+    static var unitKeys: [WritableKeyPath<PhotoRecipe, Double>] { [
+        \.contrast, \.saturation, \.temperature, \.highlights, \.shadows,
+        \.whites, \.blacks, \.tint, \.vibrance, \.clarity, \.dehaze, \.vignette,
+    ] }
+    /// 片側（0…1）の項目
+    static var positiveKeys: [WritableKeyPath<PhotoRecipe, Double>] { [\.grain, \.sharpness, \.noiseReduction] }
 
     /// 何も変えないレシピか。**幅に収めてから**見る（NaN や 0 の強さのプリセットも無編集）
     var isIdentity: Bool {
         let s = sanitized
-        return s.exposure == 0 && s.contrast == 0 && s.saturation == 0
-            && s.temperature == 0 && s.highlights == 0 && s.shadows == 0
+        return s.exposure == 0
+            && (Self.unitKeys + Self.positiveKeys).allSatisfy { s[keyPath: $0] == 0 }
             && (s.preset == nil || s.preset?.strength == 0)
+            && s.curves.isIdentity && s.mixer.isIdentity && s.geometry.isIdentity
+    }
+
+    /// 切り抜きだけを外したもの（回転・反転・傾きは残す）。切り抜きの札で、枠の外まで見せて描くのに使う
+    var withoutCrop: PhotoRecipe {
+        var next = self
+        next.geometry.crop = nil
+        return next
     }
 
     /// 幅に収めたもの。NaN・無限大は 0（無変更）。**知らないプリセットは外す**
     /// （新しい版のアプリで選んだもの・消したもの。id だけ残しても描けない）。
     /// 強さ 0 のプリセットは残す——つまみを 0 まで下げても、どれを選んでいるかは残したい
     var sanitized: PhotoRecipe {
-        var next = PhotoRecipe(exposure: Self.clamp(exposure, Self.exposureRange),
-                               contrast: Self.clamp(contrast, Self.unitRange),
-                               saturation: Self.clamp(saturation, Self.unitRange),
-                               temperature: Self.clamp(temperature, Self.unitRange),
-                               highlights: Self.clamp(highlights, Self.unitRange),
-                               shadows: Self.clamp(shadows, Self.unitRange))
+        var next = PhotoRecipe(exposure: Self.clamp(exposure, Self.exposureRange))
+        for key in Self.unitKeys { next[keyPath: key] = Self.clamp(self[keyPath: key], Self.unitRange) }
+        for key in Self.positiveKeys { next[keyPath: key] = Self.clamp(self[keyPath: key], Self.strengthRange) }
         if let preset, PhotoPresets.preset(id: preset.id) != nil {
             next.preset = PresetChoice(id: preset.id, strength: Self.clamp(preset.strength, Self.strengthRange))
         }
+        next.curves = curves
+        next.mixer = mixer.sanitized
+        next.geometry = geometry.sanitized
         return next
     }
 
@@ -104,20 +155,35 @@ struct PhotoRecipe: Equatable, Codable {
 
     private enum CodingKeys: String, CodingKey {
         case v, exposure, contrast, saturation, temperature, highlights, shadows, preset
+        case whites, blacks, tint, vibrance, clarity, dehaze, vignette, grain, sharpness, noiseReduction
+        case curves, mixer, geometry
     }
 
-    /// **幅に収めてから書く。** NaN のまま渡すと `JSONEncoder` が投げ、下書きごと保存に失敗する
+    /// 数の項目と鍵の組（読み書きを1か所で回す）
+    private static var numberKeys: [(CodingKeys, WritableKeyPath<PhotoRecipe, Double>)] { [
+        (.exposure, \.exposure), (.contrast, \.contrast), (.saturation, \.saturation),
+        (.temperature, \.temperature), (.highlights, \.highlights), (.shadows, \.shadows),
+        (.whites, \.whites), (.blacks, \.blacks), (.tint, \.tint), (.vibrance, \.vibrance),
+        (.clarity, \.clarity), (.dehaze, \.dehaze), (.vignette, \.vignette), (.grain, \.grain),
+        (.sharpness, \.sharpness), (.noiseReduction, \.noiseReduction),
+    ] }
+    /// 2026-10-02 からある鍵（無変更でも書く。古いアプリが読む形を変えない）
+    private static let originalKeys: Set<CodingKeys> = [.exposure, .contrast, .saturation, .temperature,
+                                                        .highlights, .shadows]
+
+    /// **幅に収めてから書く。** NaN のまま渡すと `JSONEncoder` が投げ、下書きごと保存に失敗する。
+    /// 2026-12-14 に足した鍵は、変えてあるときだけ書く（下書きを小さく保つ）
     func encode(to encoder: Encoder) throws {
         let s = sanitized
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(Self.currentVersion, forKey: .v)
-        try c.encode(s.exposure, forKey: .exposure)
-        try c.encode(s.contrast, forKey: .contrast)
-        try c.encode(s.saturation, forKey: .saturation)
-        try c.encode(s.temperature, forKey: .temperature)
-        try c.encode(s.highlights, forKey: .highlights)
-        try c.encode(s.shadows, forKey: .shadows)
+        for (key, path) in Self.numberKeys where Self.originalKeys.contains(key) || s[keyPath: path] != 0 {
+            try c.encode(s[keyPath: path], forKey: key)
+        }
         try c.encodeIfPresent(s.preset, forKey: .preset)
+        if !s.curves.isIdentity { try c.encode(s.curves, forKey: .curves) }
+        if !s.mixer.isIdentity { try c.encode(s.mixer, forKey: .mixer) }
+        if s.geometry != .identity { try c.encode(s.geometry, forKey: .geometry) }
     }
 
     /// **投げない。** 鍵が無い・型が違う値は 0（無変更）。`v` が無ければ 1 として読む。
@@ -132,16 +198,14 @@ struct PhotoRecipe: Equatable, Codable {
             self = .identity
             return
         }
-        func read(_ key: CodingKeys) -> Double {
-            (try? c.decodeIfPresent(Double.self, forKey: key)) ?? 0
+        var next = PhotoRecipe()
+        for (key, path) in Self.numberKeys {
+            next[keyPath: path] = (try? c.decodeIfPresent(Double.self, forKey: key)) ?? 0
         }
-        self = PhotoRecipe(exposure: read(.exposure),
-                           contrast: read(.contrast),
-                           saturation: read(.saturation),
-                           temperature: read(.temperature),
-                           highlights: read(.highlights),
-                           shadows: read(.shadows),
-                           preset: (try? c.decodeIfPresent(PresetChoice.self, forKey: .preset)) ?? nil)
-            .sanitized
+        next.preset = (try? c.decodeIfPresent(PresetChoice.self, forKey: .preset)) ?? nil
+        next.curves = (try? c.decodeIfPresent(PhotoCurves.self, forKey: .curves)) ?? .identity
+        next.mixer = (try? c.decodeIfPresent(PhotoColorMixer.self, forKey: .mixer)) ?? .identity
+        next.geometry = (try? c.decodeIfPresent(PhotoGeometry.self, forKey: .geometry)) ?? .identity
+        self = next.sanitized
     }
 }

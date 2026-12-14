@@ -221,6 +221,8 @@ public struct Color: View, ShapeStyle, Hashable {
     nonisolated public init(_ name: String) {}
     nonisolated public init(_ ui: UIColorShim) {}
     nonisolated public init(red: Double, green: Double, blue: Double) {}
+    /// 色相・鮮やかさ・明るさで作る（写真の編集の色ごとの丸 `PhotoEditToolPanel.swatch`・本物と同じ）
+    nonisolated public init(hue: Double, saturation: Double, brightness: Double, opacity: Double = 1) {}
     nonisolated public static let gray = Color()
     nonisolated public func opacity(_ v: Double) -> Color { self }
     public var body: Never { fatalError("模型") }

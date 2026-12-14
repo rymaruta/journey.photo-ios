@@ -14047,7 +14047,7 @@ final class ScreenshotTests: JPUITestCase {
         let window = app.windows.firstMatch.frame
         let photo = app.descendants(matching: .any)["photoEdit.photo"].firstMatch
         var parts = ["window=\(window)", "photo=\(photo.exists ? "\(photo.frame)" : "none")"]
-        for id in ["photoEdit.cancel", "photoEdit.done", "photoEdit.original"] {
+        for id in ["photoEdit.cancel", "photoEdit.save", "photoEdit.done", "photoEdit.original"] {
             // 「元の写真」はボタンではない（押さえる間だけの操作・`DragGesture`）ので、種類を問わず探す（run 1278）
             let b = app.descendants(matching: .any).matching(identifier: id).firstMatch
             parts.append("\(id)=\(b.exists ? "\(b.frame) hittable=\(b.isHittable)" : "none")")
@@ -14058,14 +14058,40 @@ final class ScreenshotTests: JPUITestCase {
         XCTContext.runActivity(named: line) { _ in }
         // 写真が主役のまま（欄が潰れない）。道具の段が伸びても、写真の欄は画面の高さの 3 分の 1 以上
         XCTAssertTrue(photo.exists && photo.frame.height >= window.height / 3, "AX5 で写真の欄が潰れた（\(photo.frame)）")
-        // 調整のタブ（強さ・値・0に戻すの上限を外した段）
-        let adjust = app.buttons["調整"].firstMatch
-        if adjust.exists, adjust.isHittable {
+        // 明るさのタブ（強さ・値・0に戻すの上限を外した段。2026-12-14 に「調整」から「明るさ」「色」「効果」に分けた）
+        let adjust = app.descendants(matching: .any)["photoEdit.tab.adjust"].firstMatch
+        XCTAssertTrue(adjust.exists && window.contains(adjust.frame), "AX5 で明るさのタブが画面の外（\(adjust.frame)）")
+        if adjust.exists, window.contains(adjust.frame) {
             adjust.tap()
             Thread.sleep(forTimeInterval: 1)
-            shoot(app, "45y-大きい文字 AX5（写真の編集・調整）")
+            shoot(app, "45y-大きい文字 AX5（写真の編集・明るさ）")
             let reset = app.buttons.matching(NSPredicate(format: "label ENDSWITH %@", "を0に戻す")).firstMatch
-            XCTAssertTrue(reset.exists && window.contains(reset.frame), "AX5 の調整で「0に戻す」が画面の外（\(reset.frame)）")
+            XCTAssertTrue(reset.exists && window.contains(reset.frame), "AX5 の明るさで「0に戻す」が画面の外（\(reset.frame)）")
+            // トーンカーブ（2026-12-14）。大きい文字では項目の列が横に長く、端の札は画面の外にある。
+            // 画面の外の札に `isHittable` を聞くと試験が落ちる（run 49217418776）ので、枠で見る
+            let curve = app.descendants(matching: .any)["photoEdit.item.curve"].firstMatch
+            if curve.exists, window.contains(curve.frame) {
+                curve.tap()
+                Thread.sleep(forTimeInterval: 1)
+                shoot(app, "45y2-大きい文字 AX5（写真の編集・トーンカーブ）")
+            }
+        }
+        // 色と効果のタブ（2026-12-14）
+        for (tab, name) in [("color", "色"), ("effects", "効果")] {
+            let button = app.descendants(matching: .any)["photoEdit.tab.\(tab)"].firstMatch
+            guard button.exists, window.contains(button.frame) else { continue }
+            button.tap()
+            Thread.sleep(forTimeInterval: 1)
+            shoot(app, "45y3-大きい文字 AX5（写真の編集・\(name)）")
+        }
+        // 切り抜きのタブ（2026-12-14）: 枠が写真の上に出て、比率と回す操作が画面の中で押せる
+        let crop = app.descendants(matching: .any)["photoEdit.tab.crop"].firstMatch
+        if crop.exists, window.contains(crop.frame) {
+            crop.tap()
+            Thread.sleep(forTimeInterval: 1.5)
+            shoot(app, "45z-大きい文字 AX5（写真の編集・切り抜き）")
+            let frame = app.descendants(matching: .any)["photoEdit.crop"].firstMatch
+            XCTAssertTrue(frame.exists, "切り抜きの枠が出ない")
         }
     }
 

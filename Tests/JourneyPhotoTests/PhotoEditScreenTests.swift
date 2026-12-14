@@ -64,6 +64,7 @@ final class PhotoEditScreenTests: XCTestCase {
 
     func testFinishedIncludesAnUnreleasedDrag() {
         var screen = PhotoEditScreen()
+        screen.tab = .adjust
         screen.dragAdjustment(20)
         XCTAssertEqual(screen.finished.exposure, 0.4, accuracy: 1e-9)
     }

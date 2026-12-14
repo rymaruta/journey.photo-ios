@@ -2,6 +2,22 @@
   "_comment": "「新しくなったこと」の中身（WhatsNew.swift）。版ごとに1つ足す。version はその項目が初めて入る版（MARKETING_VERSION）。新しい版を上に。destination は home / search / map / mypage（下の札）か passBook / visitedMap / tripPlans（ホームに積む画面）のどれか（無ければ説明だけ）。symbol は SF Symbols の名前。announce: true を付けた版だけ起動でシートを出す（無ければホームの印だけ・札 #628。大きく変わる版にだけ付ける、決めるのは owner）",
   "releases": [
     {
+      "version": "1.5.2",
+      "date": "2026-12-14",
+      "items": [
+        {
+          "symbol": "slider.horizontal.3",
+          "title": { "ja": "写真の編集がもっと細かく", "en": "More detailed photo editing" },
+          "detail": { "ja": "白レベル、黒レベル、トーンカーブ、色ごとの調整、明瞭度、かすみの除去、粒子などを足しました。切り抜き、回転、傾きの補正もできます。", "en": "Whites, blacks, tone curve, color mixer, clarity, dehaze, grain and more. You can also crop, rotate, and straighten." }
+        },
+        {
+          "symbol": "square.and.arrow.down",
+          "title": { "ja": "編集した写真を保存", "en": "Save your edits" },
+          "detail": { "ja": "編集の画面の上の保存ボタンで、編集した写真を iPhone の写真に保存できます。", "en": "Tap the save button at the top of the editor to save the edited photo to Photos." }
+        }
+      ]
+    },
+    {
       "version": "1.4.23",
       "date": "2026-12-14",
       "items": [
