@@ -189,6 +189,8 @@ open class MKMapItem: NSObject {
     public var phoneNumber: String?
     public var url: URL?
     public let placemark: MKPlacemark
+    /// 地点の種類（本物は iOS 13〜）。種類の無い地点は nil
+    public var pointOfInterestCategory: MKPointOfInterestCategory?
     public override init() { placemark = MKPlacemark(coordinate: CLLocationCoordinate2D(latitude: 0, longitude: 0)) }
     /// 座標から起こす（経路を Apple の地図に頼むとき）
     public init(placemark: MKPlacemark) { self.placemark = placemark }
@@ -276,7 +278,83 @@ public final class MKLocalSearch {
         public var mapItems: [MKMapItem] = []
     }
     public init(request: Request) {}
+    /// 近くの地点を探す（本物は iOS 14〜）
+    public init(request: MKLocalPointsOfInterestRequest) {}
     public func start() async throws -> Response { Response() }
+}
+
+/// 地点の種類（本物は iOS 13〜。iOS 18 で増えた種類も並べる）
+public struct MKPointOfInterestCategory: Hashable, RawRepresentable, Sendable {
+    public let rawValue: String
+    public init(rawValue: String) { self.rawValue = rawValue }
+    public static let airport = Self(rawValue: "airport")
+    public static let amusementPark = Self(rawValue: "amusementPark")
+    public static let aquarium = Self(rawValue: "aquarium")
+    public static let atm = Self(rawValue: "atm")
+    public static let bakery = Self(rawValue: "bakery")
+    public static let bank = Self(rawValue: "bank")
+    public static let beach = Self(rawValue: "beach")
+    public static let brewery = Self(rawValue: "brewery")
+    public static let cafe = Self(rawValue: "cafe")
+    public static let campground = Self(rawValue: "campground")
+    public static let carRental = Self(rawValue: "carRental")
+    public static let evCharger = Self(rawValue: "evCharger")
+    public static let fireStation = Self(rawValue: "fireStation")
+    public static let fitnessCenter = Self(rawValue: "fitnessCenter")
+    public static let foodMarket = Self(rawValue: "foodMarket")
+    public static let gasStation = Self(rawValue: "gasStation")
+    public static let hospital = Self(rawValue: "hospital")
+    public static let hotel = Self(rawValue: "hotel")
+    public static let laundry = Self(rawValue: "laundry")
+    public static let library = Self(rawValue: "library")
+    public static let marina = Self(rawValue: "marina")
+    public static let movieTheater = Self(rawValue: "movieTheater")
+    public static let museum = Self(rawValue: "museum")
+    public static let nationalPark = Self(rawValue: "nationalPark")
+    public static let nightlife = Self(rawValue: "nightlife")
+    public static let park = Self(rawValue: "park")
+    public static let parking = Self(rawValue: "parking")
+    public static let pharmacy = Self(rawValue: "pharmacy")
+    public static let police = Self(rawValue: "police")
+    public static let postOffice = Self(rawValue: "postOffice")
+    public static let publicTransport = Self(rawValue: "publicTransport")
+    public static let restaurant = Self(rawValue: "restaurant")
+    public static let restroom = Self(rawValue: "restroom")
+    public static let school = Self(rawValue: "school")
+    public static let stadium = Self(rawValue: "stadium")
+    public static let store = Self(rawValue: "store")
+    public static let theater = Self(rawValue: "theater")
+    public static let university = Self(rawValue: "university")
+    public static let winery = Self(rawValue: "winery")
+    public static let zoo = Self(rawValue: "zoo")
+    // iOS 18〜
+    public static let castle = Self(rawValue: "castle")
+    public static let distillery = Self(rawValue: "distillery")
+    public static let fairground = Self(rawValue: "fairground")
+    public static let fortress = Self(rawValue: "fortress")
+    public static let landmark = Self(rawValue: "landmark")
+    public static let musicVenue = Self(rawValue: "musicVenue")
+    public static let nationalMonument = Self(rawValue: "nationalMonument")
+    public static let planetarium = Self(rawValue: "planetarium")
+    public static let spa = Self(rawValue: "spa")
+}
+
+/// 地点の種類で絞る（本物は iOS 13〜）
+public final class MKPointOfInterestFilter {
+    public init(including categories: [MKPointOfInterestCategory]) {}
+    public init(excluding categories: [MKPointOfInterestCategory]) {}
+    public static let includingAll = MKPointOfInterestFilter(excluding: [])
+}
+
+/// ある点の周りの地点を探す（本物は iOS 14〜）
+public final class MKLocalPointsOfInterestRequest {
+    public let coordinate: CLLocationCoordinate2D
+    public let radius: CLLocationDistance
+    public var pointOfInterestFilter: MKPointOfInterestFilter?
+    public init(center coordinate: CLLocationCoordinate2D, radius: CLLocationDistance) {
+        self.coordinate = coordinate
+        self.radius = radius
+    }
 }
 
 extension View {

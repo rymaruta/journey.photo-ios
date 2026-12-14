@@ -1,0 +1,76 @@
+import Foundation
+import SwiftUI
+
+/// 投稿画面の撮影地の候補のうち、**写真の近くの場所**（寺、公園、店など）を探して持つ（2026-12-14）。
+///
+/// owner「exif情報から撮影地の候補出して欲しい。アップするのが忙しいと忘れたりして、これどこだっけなってなってしまう」。
+/// 写真の位置（EXIF の GPS）から、Apple の地図で近くの場所を引き、近い順にチップへ出す（`UploadPlaceStatus.chips`）。
+/// 位置の無い写真は、同じ投稿で同じ頃に撮った写真、無ければ端末の写真ライブラリで同じ頃に撮った写真の位置から探す
+/// （`PhotoPlaceHints.center`）。
+///
+/// - 🔴 **Apple へ渡すのは約1kmに丸めた位置だけ**（`PhotoPlaceHints.requestCenter`）。丸める前の位置で並べ替えるのは端末の中
+/// - 🔴 **「地図に位置を載せる」がオフなら探さない**（オフは「写真の位置を使わない」）
+/// - 写真ライブラリを読むのは、もう許可がある（全部か一部）ときだけ。候補のためにダイアログは出さない
+/// - サーバーは使わない（費用0円）。同じ丸めた位置は1回だけ引く
+@MainActor
+final class UploadPlaceHintsModel: ObservableObject {
+    /// 丸めた位置（`PhotoPlaceHints.cacheKey`）ごとの近くの場所。引いて0件でも空の配列で覚える（引き直さない）
+    @Published private(set) var nearbyByKey: [String: [NearbyPlace]] = [:]
+    /// 写真ライブラリで同じ頃に撮った写真の位置（位置の無い写真ごと）。見つからなかった写真は入れない
+    @Published private(set) var libraryCoords: [UUID: Photo.Coords] = [:]
+
+    private let findNearby: (Photo.Coords) async -> [NearbyPlace]
+    private let libraryCoordsNear: (Date) async -> Photo.Coords?
+    private let canReadLibrary: () -> Bool
+    /// ライブラリを引き終えた写真（見つからなかった写真も入れる・引き直さない）
+    private var libraryLooked = Set<UUID>()
+
+    init(findNearby: @escaping (Photo.Coords) async -> [NearbyPlace] = { await NearbyPlaceFinder.places(around: $0) },
+         libraryCoordsNear: @escaping (Date) async -> Photo.Coords? = { await PhotoLibrary.coords(takenNear: $0) },
+         canReadLibrary: @escaping () -> Bool = { PhotoLibrary.canRead(PhotoLibrary.status) }) {
+        self.findNearby = findNearby
+        self.libraryCoordsNear = libraryCoordsNear
+        self.canReadLibrary = canReadLibrary
+    }
+
+    /// 投稿の写真1枚ぶんの手がかり
+    static func shot(_ item: PendingPhoto) -> PhotoPlaceHints.Shot {
+        PhotoPlaceHints.Shot(id: item.id, coords: item.prepared.coords, hint: item.prepared.placeHint)
+    }
+
+    /// その写真の候補を探す位置
+    func center(for item: PendingPhoto, in items: [PendingPhoto], attaches: Bool) -> PhotoPlaceHints.Center? {
+        PhotoPlaceHints.center(for: Self.shot(item), in: items.map(Self.shot), library: libraryCoords[item.id],
+                               attaches: attaches)
+    }
+
+    /// その写真の近くの場所（近い順・`PhotoPlaceHints.limit` まで）。まだ引いていなければ空
+    func nearby(for item: PendingPhoto, in items: [PendingPhoto], attaches: Bool) -> [NearbyPlace] {
+        guard let center = center(for: item, in: items, attaches: attaches),
+              let found = nearbyByKey[PhotoPlaceHints.cacheKey(center.coords)] else { return [] }
+        return PhotoPlaceHints.rank(found, from: center.coords, exact: center.exact)
+    }
+
+    /// 候補を出す写真（`wanted`）の手がかりをそろえる。ライブラリを引いてから、近くの場所を引く
+    func refresh(wanted: [PendingPhoto], in items: [PendingPhoto], attaches: Bool) async {
+        guard attaches, !wanted.isEmpty else { return }
+        let post = items.map(Self.shot)
+        let libraryReadable = canReadLibrary()
+        for item in wanted where libraryReadable && !libraryLooked.contains(item.id) {
+            let shot = Self.shot(item)
+            guard PhotoPlaceHints.needsLibraryLookup(for: shot, in: post, attaches: attaches),
+                  let takenAt = shot.hint?.takenAt else { continue }
+            libraryLooked.insert(item.id)
+            if let coords = await libraryCoordsNear(takenAt) { libraryCoords[item.id] = coords }
+            if Task.isCancelled { return }
+        }
+        for item in wanted {
+            guard let center = center(for: item, in: items, attaches: attaches) else { continue }
+            let key = PhotoPlaceHints.cacheKey(center.coords)
+            guard nearbyByKey[key] == nil else { continue }
+            let found = await findNearby(PhotoPlaceHints.requestCenter(center.coords))
+            if Task.isCancelled { return }
+            nearbyByKey[key] = found
+        }
+    }
+}

@@ -90,6 +90,8 @@ struct UploadView: View {
     @State private var chipSpotIndex: [OfficialSpot]?
     /// 最近使った撮影地（開いたとき・人が替わったときに読む）
     @State private var recentPlaceNames: [String] = []
+    /// 写真の近くの場所（寺、公園、店など）の候補（2026-12-14・`UploadPlaceHintsModel`）
+    @StateObject private var placeHints = UploadPlaceHintsModel()
 
     /// 最初から入れておくタグ（今日のテーマの「参加する」から来たとき）。
     /// **入れるだけで、消せる**——決めつけない
@@ -1007,6 +1009,10 @@ struct UploadView: View {
             guard wantsChipSpots, chipSpotIndex == nil else { return }
             chipSpotIndex = (try? await environment.spots.fetchIndex()) ?? []
         }
+        // 撮影地の候補のチップの、写真の近くの場所（チップを出す写真が替わったとき・2026-12-14）
+        .task(id: placeHintKey) {
+            await placeHints.refresh(wanted: chipItems, in: model.items, attaches: model.attachesLocation)
+        }
         // 画面写真の試験だけ: 公開一覧の1枚を元の写真に選んだ状態にする（`PreviewSession.showsInspiredSample`・
         // Debug のみ。画面の状態だけで、控えにもサーバーにも書かない）
         .task {
@@ -1452,11 +1458,17 @@ struct UploadView: View {
 
     /// 近くの観光スポットのチップを作る索引が要るか（チップを出す写真があって、近くを探す位置があるとき）
     private var wantsChipSpots: Bool {
-        model.items.contains { item in
-            placeStatusOf(item).showsChips
-                && UploadPlaceStatus.chipCenter(own: item.prepared.coords, others: model.items.map(\.prepared.coords),
-                                                attaches: model.attachesLocation) != nil
-        }
+        chipItems.contains { placeHints.center(for: $0, in: model.items, attaches: model.attachesLocation) != nil }
+    }
+
+    /// 撮影地の候補のチップを出す写真
+    private var chipItems: [PendingPhoto] {
+        model.items.filter { placeStatusOf($0).showsChips }
+    }
+
+    /// 近くの場所を探し直す合図（チップを出す写真と「地図に位置を載せる」）
+    private var placeHintKey: [String] {
+        chipItems.map(\.id.uuidString) + ["\(model.attachesLocation)", "\(model.items.count)"]
     }
 
     /// その写真の撮影地の状態（`UploadPlaceStatus.of`）
@@ -1955,7 +1967,10 @@ struct UploadView: View {
     @ViewBuilder
     private func placeStatus(_ item: PendingPhoto) -> some View {
         let status = placeStatusOf(item)
-        if let line = status.line {
+        let center = placeHints.center(for: item, in: model.items, attaches: model.attachesLocation)
+        let hinted = placeHints.nearby(for: item, in: model.items, attaches: model.attachesLocation).isEmpty
+            ? nil : center?.source
+        if let line = status.line(hintedFrom: hinted) {
             HStack(alignment: .firstTextBaseline, spacing: JPSpace.s) {
                 // 黒地の上の合図なので真鍮（板: 真鍮＝合図と手がかり）
                 Text(line)
@@ -2000,16 +2015,21 @@ struct UploadView: View {
         }
     }
 
-    /// その写真のチップ（近くの観光スポット → 最近使った撮影地・`UploadPlaceStatus.chips`）
+    /// その写真のチップ（すぐ近くの観光スポット → 写真の近くの場所 → 残りの観光スポット → 最近使った撮影地・
+    /// `UploadPlaceStatus.chips`）。写真の位置から入れた回は、最近使った撮影地を混ぜない
     private func placeChips(for item: PendingPhoto) -> [UploadPlaceStatus.Chip] {
-        let center = UploadPlaceStatus.chipCenter(own: item.prepared.coords,
-                                                  others: model.items.map(\.prepared.coords),
-                                                  attaches: model.attachesLocation)
+        let center = placeHints.center(for: item, in: model.items, attaches: model.attachesLocation)
         var near: [OfficialSpot] = []
+        var closeSpot = false
         if let center, let index = chipSpotIndex {
-            near = PlaceSpotSuggestions.suggestions(query: "", near: center, index: index)
+            near = PlaceSpotSuggestions.suggestions(query: "", near: center.coords, index: index)
+            closeSpot = near.first?.coords.map {
+                TravelDistance.kilometers(from: center.coords, to: $0) <= UploadPlaceStatus.closeSpotKm
+            } ?? false
         }
-        return UploadPlaceStatus.chips(nearSpots: near, recent: recentPlaceNames)
+        let nearby = placeHints.nearby(for: item, in: model.items, attaches: model.attachesLocation)
+        let recent = placeStatusOf(item).showsRecentChips ? recentPlaceNames : []
+        return UploadPlaceStatus.chips(nearSpots: near, nearby: nearby, recent: recent, closeSpot: closeSpot)
     }
 
     /// 候補のチップ1つ（模型: 高さ 36・白 14%・字 13。最近使った撮影地は頭に「最近」）。当たりは 44
@@ -2158,6 +2178,7 @@ enum UploadPlaceChipLayout {
     static func label(_ chip: UploadPlaceStatus.Chip) -> String {
         switch chip {
         case .spot(let spot): return L("観光スポット \(spot.name) を撮影地に入れる", "Use the spot \(spot.name) as the place")
+        case .nearby(let place): return L("近くの場所 \(place.name) を撮影地に入れる", "Use the nearby place \(place.name)")
         case .recent(let name): return L("最近使った撮影地 \(name) を入れる", "Use your recent place \(name)")
         }
     }

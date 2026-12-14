@@ -49,6 +49,9 @@ enum ImagePreparer {
         /// **作れなければ nil——投稿は止めない**（Web もサムネ無しで続ける）。
         /// 組み立て直す側（下書きの復元・テスト）は持たないので既定は nil
         var thumbnail: Data? = nil
+        /// 撮影地の候補を探す手がかり（丸める前の位置・撮った時刻・`PhotoPlaceHints`）。**端末の中だけ**——
+        /// 送る本体にも、下書きにも入れない。組み立て直す側（下書きの復元・テスト）は持たないので既定は nil
+        var placeHint: PhotoPlaceHint? = nil
 
         /// サムネのファイル名（Web の `thumbFileName` と同じ `<名前>_thumb.jpg`）
         var thumbnailFileName: String {
@@ -62,7 +65,7 @@ enum ImagePreparer {
             Prepared(data: data, fileName: fileName, contentType: "image/jpeg",
                      exif: exif, coords: coords, takenOn: takenOn,
                      dominantColor: dominantColor ?? self.dominantColor,
-                     thumbnail: thumbnail)
+                     thumbnail: thumbnail, placeHint: placeHint)
         }
     }
 
@@ -114,7 +117,8 @@ enum ImagePreparer {
             // **原本から取る。** 焼き込みや再圧縮のあとでは色がわずかに動く
             // ——読み込み中の地の色なので実害は無いが、Web と同じものを出す
             dominantColor: DominantColorExtractor.hex(from: data),
-            thumbnail: thumbnail
+            thumbnail: thumbnail,
+            placeHint: readPlaceHint(from: properties)
         )
     }
 
@@ -160,7 +164,9 @@ enum ImagePreparer {
             takenOn: takenOn,
             dominantColor: prepared.dominantColor,
             // サムネイル（画素だけ・撮影情報なし）は付け直す前のものをそのまま使う
-            thumbnail: prepared.thumbnail
+            thumbnail: prepared.thumbnail,
+            // 撮った時刻は分かっている（位置はカメラが付けない）。同じ頃の写真から撮影地の候補を探せる
+            placeHint: PhotoPlaceHint(exactCoords: prepared.placeHint?.exactCoords, takenAt: capturedAt)
         )
     }
 
@@ -195,7 +201,9 @@ enum ImagePreparer {
             coords: prepared.coords,
             takenOn: takenOn,
             dominantColor: prepared.dominantColor,
-            thumbnail: prepared.thumbnail
+            thumbnail: prepared.thumbnail,
+            placeHint: PhotoPlaceHint(exactCoords: prepared.placeHint?.exactCoords,
+                                      takenAt: prepared.placeHint?.takenAt ?? takenAt)
         )
     }
 
@@ -375,6 +383,11 @@ enum ImagePreparer {
     /// **`0,0` は「座標なし」。** GPS を掴めなかったカメラ・アプリが 0 を
     /// 書くことがあり、そのまま送るとギニア湾（ヌル島）にピンが立つ。
     static func readCoords(from properties: [CFString: Any]) -> Photo.Coords? {
+        readExactCoords(from: properties).map(PhotoPlaceHints.rounded)
+    }
+
+    /// 丸める前の GPS（`readCoords` の元）。**端末の中で撮影地の候補を近い順に並べるためだけ**に使い、外へ出さない
+    static func readExactCoords(from properties: [CFString: Any]) -> Photo.Coords? {
         guard let gps = properties[kCGImagePropertyGPSDictionary] as? [CFString: Any],
               let latValue = gps[kCGImagePropertyGPSLatitude] as? Double,
               let lngValue = gps[kCGImagePropertyGPSLongitude] as? Double else {
@@ -386,7 +399,18 @@ enum ImagePreparer {
         let lng = lngRef.uppercased() == "W" ? -lngValue : lngValue
         guard lat.isFinite, lng.isFinite, abs(lat) <= 90, abs(lng) <= 180 else { return nil }
         guard !(lat == 0 && lng == 0) else { return nil }
-        return Photo.Coords(lat: (lat * 100).rounded() / 100, lng: (lng * 100).rounded() / 100)
+        return Photo.Coords(lat: lat, lng: lng)
+    }
+
+    /// 撮影地の候補を探す手がかり（丸める前の位置・撮った時刻・2026-12-14）。どちらも無ければ nil
+    static func readPlaceHint(from properties: [CFString: Any]) -> PhotoPlaceHint? {
+        let exif = properties[kCGImagePropertyExifDictionary] as? [CFString: Any] ?? [:]
+        let hint = PhotoPlaceHint(
+            exactCoords: readExactCoords(from: properties),
+            takenAt: PhotoPlaceHints.takenAt(dateTimeOriginal: exif[kCGImagePropertyExifDateTimeOriginal] as? String,
+                                             offset: exif[kCGImagePropertyExifOffsetTimeOriginal] as? String)
+        )
+        return hint.exactCoords == nil && hint.takenAt == nil ? nil : hint
     }
 
     /// EXIF の撮影日時（`2026:09:13 08:21:05`）を、**保存する形**

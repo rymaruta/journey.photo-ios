@@ -1,0 +1,230 @@
+import Foundation
+
+/// 撮影地の候補を探すための手がかり（写真1枚ぶん）。**端末の中だけで使う**——サーバーへは送らず、下書きにも残さない。
+///
+/// 2026-12-14（owner「exif情報から撮影地の候補出して欲しい。アップするのが忙しいと忘れたりして、これどこだっけなってなってしまう」）
+struct PhotoPlaceHint: Equatable, Sendable {
+    /// 丸める前の写真の位置。近くの場所を近い順に並べるためだけに使う（Apple の地図に渡すのは約1kmに丸めた位置）
+    var exactCoords: Photo.Coords?
+    /// 撮った時刻。EXIF の撮影日時を、時差（`OffsetTimeOriginal`）が書いてあればそれで、無ければ端末の時間帯で読む
+    var takenAt: Date?
+}
+
+/// 写真の近くの場所（Apple の地図の地点）
+struct NearbyPlace: Equatable, Sendable, Identifiable {
+    /// 並べる重みを決める種類
+    enum Kind: Sendable {
+        /// 名所（寺社、公園、博物館、浜など。種類の無い地点もここ）
+        case sight
+        /// 食べる所（カフェ、店、酒蔵など）
+        case food
+        /// それ以外（駅、宿など）
+        case other
+    }
+
+    let name: String
+    /// 地点の位置（公開の値）
+    let coords: Photo.Coords
+    let kind: Kind
+
+    var id: String { "\(name)|\(coords.lat)|\(coords.lng)" }
+
+    /// 選んだときに撮影地と一緒に送る座標。**約1kmに丸める**（地名の候補を選んだときと同じ細かさ）
+    var coordsToSend: Photo.Coords { PhotoPlaceHints.rounded(coords) }
+}
+
+/// 撮影地の候補を、写真の位置（EXIF）と撮った時刻から探す決まり（2026-12-14）。
+///
+/// 今までは、位置のある写真には市区町村の名前（「京都市, 京都府」）だけが自動で入り、位置の無い写真
+/// （位置を記録しないカメラの写真など）は字を打つしかなかった。あとで投稿すると「これどこだっけ」になる。
+///
+/// - **位置のある写真:** 写真の位置の近くの場所（寺、公園、店など。Apple の地図）を候補に出す。押せば撮影地になる
+/// - **位置の無い写真:** 同じ投稿の写真か、端末の写真ライブラリで**同じ頃に撮った写真**の位置から探す
+///   （ライブラリを読むのは、写真ライブラリの許可があるときだけ）
+/// - **自動では入れない。** 候補を出すだけで、決めるのは本人（違う場所が黙って公開されない）
+/// - **外へ出る位置は約1kmに丸める。** Apple の地図に渡すのは丸めた位置（`requestCenter`）。丸める前の位置は
+///   端末の中で近い順に並べるのに使うだけ。同じ頃の写真の位置はサーバーへ送らない
+/// - **費用は増えない。** Apple の地図（MapKit）は端末から引き、当サイトのサーバーを通らない
+enum PhotoPlaceHints {
+
+    /// Apple の地図に頼む半径（m）。中心を約1kmに丸めるので、丸めたずれ（最大 約0.7km）を見込んで広めにとる
+    static let requestRadiusMeters: Double = 1_500
+    /// 候補にする距離の上限（km）。丸める前の写真の位置から測れるとき
+    static let maxKmFromExact: Double = 0.8
+    /// 丸めた位置しか分からない（下書きから戻した写真など）ときの上限（km）
+    static let maxKmFromRounded: Double = 1.6
+    /// 出す数
+    static let limit = 3
+    /// 「同じ頃」と呼ぶ時間（前後90分）。これより離れた写真の位置は使わない
+    static let timeWindow: TimeInterval = 90 * 60
+
+    /// 種類ごとの重み（距離に掛ける）。**名所を先に**——同じくらいの近さなら、店より寺や公園を出す
+    static func weight(_ kind: NearbyPlace.Kind) -> Double {
+        switch kind {
+        case .sight: return 1
+        case .food: return 1.6
+        case .other: return 2.2
+        }
+    }
+
+    /// 約1km（小数第2位）に丸める（`ImagePreparer.readCoords` と同じ細かさ）
+    static func rounded(_ coords: Photo.Coords) -> Photo.Coords {
+        Photo.Coords(lat: (coords.lat * 100).rounded() / 100, lng: (coords.lng * 100).rounded() / 100)
+    }
+
+    /// Apple の地図に渡す中心。**丸めた位置だけ**
+    static func requestCenter(_ coords: Photo.Coords) -> Photo.Coords { rounded(coords) }
+
+    /// 近くの場所を引いた結果の控えの鍵（丸めた中心。同じ所で撮った写真は1回で済む）
+    static func cacheKey(_ coords: Photo.Coords) -> String {
+        let center = requestCenter(coords)
+        return String(format: "%.2f,%.2f", center.lat, center.lng)
+    }
+
+    /// 候補の並び。種類の重みを掛けた距離の近い順・同じ名前は1つ・上限より遠いものは出さない
+    /// - Parameters:
+    ///   - from: 測る位置（丸める前の写真の位置があればそれ）
+    ///   - exact: `from` が丸める前の位置か（遠さの上限が変わる）
+    static func rank(_ places: [NearbyPlace], from: Photo.Coords, exact: Bool, limit: Int = limit) -> [NearbyPlace] {
+        let maxKm = exact ? maxKmFromExact : maxKmFromRounded
+        var measured: [RankedPlace] = []
+        measured.reserveCapacity(places.count)
+        for place in places {
+            let name = place.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !name.isEmpty else { continue }
+            let km: Double = TravelDistance.kilometers(from: from, to: place.coords)
+            guard km <= maxKm else { continue }
+            // すぐそば（30m 以内）は同じ近さとみなし、種類の重みで並べる
+            let score: Double = max(km, 0.03) * weight(place.kind)
+            measured.append(RankedPlace(place: place, score: score))
+        }
+        measured.sort(by: RankedPlace.isBefore)
+        var names = Set<String>()
+        var out: [NearbyPlace] = []
+        for entry in measured where names.insert(MapSearch.fold(entry.place.name)).inserted {
+            out.append(entry.place)
+            if out.count >= limit { break }
+        }
+        return out
+    }
+
+    private struct RankedPlace {
+        let place: NearbyPlace
+        let score: Double
+
+        /// 点の小さい方が先。同じなら名前順（毎回同じ並び）
+        static func isBefore(_ a: RankedPlace, _ b: RankedPlace) -> Bool {
+            if a.score != b.score { return a.score < b.score }
+            return a.place.name < b.place.name
+        }
+    }
+
+    /// 撮った時刻がいちばん近い写真の位置。`timeWindow` より離れていれば nil
+    static func nearestInTime(to target: Date, among shots: [(date: Date, coords: Photo.Coords)],
+                              window: TimeInterval = timeWindow) -> Photo.Coords? {
+        var best: (gap: TimeInterval, coords: Photo.Coords)?
+        for shot in shots {
+            let gap = abs(shot.date.timeIntervalSince(target))
+            guard gap <= window else { continue }
+            if best == nil || gap < best!.gap { best = (gap, shot.coords) }
+        }
+        return best?.coords
+    }
+
+    /// EXIF の撮影日時（`2026:09:13 08:21:05`）を時刻にする。時差（`+09:00`）が読めればそれで、
+    /// 読めなければ `fallback`（端末の時間帯）で読む。読めない値は nil
+    static func takenAt(dateTimeOriginal raw: String?, offset: String?, fallback: TimeZone = .current) -> Date? {
+        guard let raw = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else { return nil }
+        let parser = DateFormatter()
+        parser.locale = Locale(identifier: "en_US_POSIX")
+        parser.timeZone = offset.flatMap(timeZone(offset:)) ?? fallback
+        parser.dateFormat = "yyyy:MM:dd HH:mm:ss"
+        return parser.date(from: raw)
+    }
+
+    /// `+09:00`・`-05:30` を時間帯にする。読めなければ nil
+    static func timeZone(offset raw: String) -> TimeZone? {
+        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard text.count == 6, let sign = text.first, sign == "+" || sign == "-" else { return nil }
+        let parts = text.dropFirst().split(separator: ":")
+        guard parts.count == 2, let hours = Int(parts[0]), let minutes = Int(parts[1]),
+              (0...14).contains(hours), (0..<60).contains(minutes) else { return nil }
+        let seconds = (hours * 3600 + minutes * 60) * (sign == "-" ? -1 : 1)
+        return TimeZone(secondsFromGMT: seconds)
+    }
+
+    // MARK: - 探す位置（写真ごと）
+
+    /// 候補を探す位置と、その出どころ
+    struct Center: Equatable {
+        enum Source: Equatable {
+            /// この写真の位置
+            case photo
+            /// 同じ投稿のほかの写真の位置
+            case otherPhoto
+            /// 端末の写真ライブラリで同じ頃に撮った写真の位置
+            case library
+        }
+        let coords: Photo.Coords
+        /// `coords` が丸める前の位置か
+        let exact: Bool
+        let source: Source
+    }
+
+    /// 写真1枚ぶんの材料
+    struct Shot: Equatable {
+        let id: UUID
+        /// 約1kmに丸めた位置（`Prepared.coords`）
+        let coords: Photo.Coords?
+        let hint: PhotoPlaceHint?
+
+        var bestCoords: Photo.Coords? { hint?.exactCoords ?? coords }
+        var hasExact: Bool { hint?.exactCoords != nil }
+    }
+
+    /// 候補を探す位置。
+    /// 1. この写真の位置
+    /// 2. 同じ投稿で、撮った時刻が前後90分の写真の位置（いちばん近い時刻）
+    /// 3. 端末の写真ライブラリで同じ頃に撮った写真の位置（`library`・呼び手が引いておく）
+    /// 4. 同じ投稿のほかの写真の位置（時刻が分からないとき。今までの決まり）
+    ///
+    /// 🔴 **「地図に位置を載せる」がオフなら探さない**（オフは「写真の位置を使わない」・今までの決まりと同じ線）
+    static func center(for shot: Shot, in post: [Shot], library: Photo.Coords?, attaches: Bool) -> Center? {
+        guard attaches else { return nil }
+        if let own = shot.bestCoords { return Center(coords: own, exact: shot.hasExact, source: .photo) }
+        let others = post.filter { $0.id != shot.id && $0.bestCoords != nil }
+        if let target = shot.hint?.takenAt {
+            var best: (gap: TimeInterval, shot: Shot)?
+            for other in others {
+                guard let date = other.hint?.takenAt else { continue }
+                let gap = abs(date.timeIntervalSince(target))
+                guard gap <= timeWindow else { continue }
+                if best == nil || gap < best!.gap { best = (gap, other) }
+            }
+            if let found = best?.shot, let coords = found.bestCoords {
+                return Center(coords: coords, exact: found.hasExact, source: .otherPhoto)
+            }
+        }
+        if let library { return Center(coords: library, exact: true, source: .library) }
+        if let other = others.first, let coords = other.bestCoords {
+            return Center(coords: coords, exact: other.hasExact, source: .otherPhoto)
+        }
+        return nil
+    }
+
+    /// 端末の写真ライブラリで同じ頃の写真を探す必要があるか（この写真に位置が無く、同じ投稿に同じ頃の写真も無い）
+    static func needsLibraryLookup(for shot: Shot, in post: [Shot], attaches: Bool) -> Bool {
+        guard attaches, shot.bestCoords == nil, shot.hint?.takenAt != nil else { return false }
+        let center = center(for: shot, in: post, library: nil, attaches: attaches)
+        // 時刻の分からないほかの写真の位置（4）は、ライブラリの同じ頃の写真より弱い
+        return center == nil || center?.source == .otherPhoto && !hasSameTimeOther(shot, in: post)
+    }
+
+    private static func hasSameTimeOther(_ shot: Shot, in post: [Shot]) -> Bool {
+        guard let target = shot.hint?.takenAt else { return false }
+        return post.contains { other in
+            guard other.id != shot.id, other.bestCoords != nil, let date = other.hint?.takenAt else { return false }
+            return abs(date.timeIntervalSince(target)) <= timeWindow
+        }
+    }
+}
