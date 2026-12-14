@@ -21,6 +21,9 @@ struct TripAddSheet: View {
     let place: TripDraft.Place
     /// 「行きたい」の鍵（撮影スポットは `SPOT-<slug>`・撮影地は slug）
     let wishKey: String
+    /// みんなの写真がいちばん多いころ（写真の詳細から開いたときだけ・`VisitMonths`・2026-12-14 板 頁23 案1）。
+    /// あれば、頭に1行添え、時期の外れたプランに添え書きし、「新しい旅行プラン」はその月の週末を選んだ形で開く
+    var best: VisitMonths.Pick? = nil
 
     @EnvironmentObject private var environment: AppEnvironment
     @EnvironmentObject private var auth: AuthStore
@@ -70,7 +73,9 @@ struct TripAddSheet: View {
             toasts.show(L("旅行プラン「\(title)」を作りました", "Created “\(title)”"))
             dismiss()
         }) {
-            TripCreateView(plans: plans, initial: [place], startAtDates: true) { made in
+            TripCreateView(plans: plans, initial: [place], startAtDates: true,
+                           notice: newPlanStart == nil ? nil : best.map { VisitMonths.createNotice(month: $0.month) },
+                           start: newPlanStart) { made in
                 Task { await wish() }
                 createdPlanId = made
                 showCreate = false
@@ -90,6 +95,14 @@ struct TripAddSheet: View {
                         .font(JPFont.cardTitle)
                         .foregroundStyle(WebTheme.foreground)
                         .accessibilityAddTraits(.isHeader)
+                    if let best {
+                        Text(VisitMonths.sheetLine(place: place.name, month: best.month))
+                            .font(JPFont.footnote)
+                            .foregroundStyle(WebTheme.text2)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.top, JPSpace.xxs)
+                            .accessibilityIdentifier("tripAdd.best")
+                    }
                 }
 
                 switch plans.status {
@@ -155,6 +168,13 @@ struct TripAddSheet: View {
                                                 finished: false))
                             .font(JPFont.meta)
                             .foregroundStyle(WebTheme.text3)
+                        if let best, VisitMonths.isQuiet(planStart: plan.startDate, pick: best) {
+                            Text(VisitMonths.quietNote(best: best.month))
+                                .font(JPFont.caption)
+                                .foregroundStyle(WebTheme.accent)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .accessibilityIdentifier("tripAdd.quiet")
+                        }
                     }
                     Spacer(minLength: JPSpace.xs)
                     TripPickMark(isOn: on)
@@ -232,10 +252,11 @@ struct TripAddSheet: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(L("新しい旅行プラン", "New trip"))
                         .font(JPFont.bodyEmphasis)
-                    Text(L("\(place.name)から作る", "Start with \(place.name)"))
+                    Text(best.map { VisitMonths.newPlanNote(month: $0.month) }
+                         ?? L("\(place.name)から作る", "Start with \(place.name)"))
                         .font(JPFont.caption)
                         .foregroundStyle(WebTheme.text3)
-                        .lineLimit(1)
+                        .lineLimit(2)
                 }
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right")
@@ -258,6 +279,8 @@ struct TripAddSheet: View {
         chose = true
         let today = TripPlanText.ymd(pickedIn: .current, Date())
         guard let plan = TripPlanEdit.defaultPlan(plans.plans, today: today) else { return }
+        // 写真のいちばん多いころから外れたプランは先に選ばない（「新しい旅行プラン」をその月の週末で作る方を勧める）
+        if let best, VisitMonths.isQuiet(planStart: plan.startDate, pick: best) { return }
         planId = plan.planId
         day = suggestedDay(plan)
     }
@@ -267,6 +290,14 @@ struct TripAddSheet: View {
         return TripPlanEdit.suggestedDay(plan.days, coords: place.coords) { item in
             TripDraft.place(for: item, index: index, places: places).coords
         }
+    }
+
+    /// 「新しい旅行プラン」で選んでおく出発日（写真のいちばん多い月の、明日以降で最初の土曜）
+    private var newPlanStart: String? {
+        guard let best else { return nil }
+        let today = TripPlanText.ymd(pickedIn: .current, Date())
+        guard let (y, m, d) = TakenDay.ymd(today) else { return nil }
+        return VisitMonths.suggestedStart(month: best.month, today: (y, m, d))
     }
 
     private func canAdd(_ plan: TripPlan) -> Bool {
@@ -335,7 +366,7 @@ extension View {
     func tripAddSheet(_ target: Binding<TripAddTarget?>) -> some View {
         sheet(item: target) { t in
             NavigationStack {
-                TripAddSheet(place: t.place, wishKey: t.wishKey)
+                TripAddSheet(place: t.place, wishKey: t.wishKey, best: t.best)
             }
             .jpSheetDetents([.medium, .large])
         }
@@ -345,5 +376,7 @@ extension View {
 struct TripAddTarget: Identifiable {
     let place: TripDraft.Place
     let wishKey: String
+    /// みんなの写真がいちばん多いころ（写真の詳細から開いたときだけ）
+    var best: VisitMonths.Pick? = nil
     var id: String { place.id }
 }
