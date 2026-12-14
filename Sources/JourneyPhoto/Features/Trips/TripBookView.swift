@@ -67,6 +67,10 @@ struct TripBookView: View {
                         .padding(.top, JPSpace.xl)
                 }
                 pages
+                // 次の旅の種（頁23の案5）。自分の一冊だけ。種が無ければ何も出さない
+                if isMine {
+                    NextTripSeedsSection(book: book)
+                }
                 TripBookColophon(note: TripBookReading.colophonNote(byUploadDate: TripStyle.groupedByUploadDate(book.photos)))
                     .padding(.horizontal, JPSpace.gutter)
                     .padding(.top, CGFloat(TripBook.daySpacing))

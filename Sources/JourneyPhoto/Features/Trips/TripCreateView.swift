@@ -28,13 +28,15 @@ struct TripCreateView: View {
     /// - `notice`: 日付の段の頭に出す1行（行きたい場所が上限より多く、上限まで選んだとき・`WishlistTripStart.overflowNotice`）
     /// - `start`: はじめから選んでおく出発日（「2027-08-07」）。写真の詳細の「旅行プランに入れる」が、写真のいちばん多い月の
     ///   週末を渡す（`VisitMonths.suggestedStart`・2026-12-14）。暦はその月で開き、変えられる
+    /// - `title`: はじめから入れておく題（旅の一冊の「次の旅の種」が、下書きの名前を渡す・`NextTripSeeds`・2026-12-14）。変えられる
     init(plans: TripPlansModel, initial: [TripDraft.Place] = [], startAtDates: Bool = false, notice: String? = nil,
-         start: String? = nil, onSaved: @escaping (String) -> Void) {
+         start: String? = nil, title: String? = nil, onSaved: @escaping (String) -> Void) {
         self.plans = plans
         self.onSaved = onSaved
         let model = TripCreateModel(initial: initial)
         model.startNotice = notice
         model.start = start
+        if let title { model.title = String(title.prefix(TripPlanService.titleMax)) }
         _model = StateObject(wrappedValue: model)
         _showDates = State(initialValue: startAtDates && !initial.isEmpty)
     }
