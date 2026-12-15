@@ -130,7 +130,6 @@ final class OthersPhotoExportGuardTests: XCTestCase {
         "Features/Stories/PreviewStorySample.swift": "Debug の見本",
         "Features/Upload/PreviewUploadSample.swift": "Debug の見本",
         "Features/Trips/DevelopPreview.swift": "Debug の見本の旅（同梱の構図の見本の絵を、投稿の画面に渡す形にするだけ・2026-11-29）",
-        "Core/Text/SiteLink.swift": "サイトのリンクの道の名前（`/photo/<id>` を読むだけ・送る本文ではない・札 #545）",
         "Core/Networking/StoreDemo.swift": "Debug の App Store の見本。同梱の作例写真（CC0・`photo-sources.json`）を JPEG にして返すだけ（利用者の写真は読まない・札 #604）",
     ]
 
@@ -197,6 +196,7 @@ final class OthersPhotoExportGuardTests: XCTestCase {
         "Core/Networking/PreviewBackendGroups.swift": "Debug の見本（グループの写真の答え・2026-12-11）",
         "Core/Text/PreviewSNSLoopSample.swift": "Debug の見本",
         "Services/TripShareService.swift": "UI テストの模型が返す「みんなの一冊」の写真の答え（送る本文ではない。画像の URL は届かない .invalid）",
+        "Core/Text/SiteLink.swift": "サイトのリンクの道の名前（`/photo/<id>` を読むだけ・送る本文ではない・札 #545）",
         "Core/Networking/StoreDemo.swift": "Debug の App Store の見本の答え（送る本文ではない。写真は同梱の作例だけ・札 #604）",
     ]
 
