@@ -1118,7 +1118,8 @@ final class CriticalFlowTests: JPUITestCase {
         XCTAssertTrue(answer.waitForExistence(timeout: 30), "使い切ったときに答えが出ない（段: \(stageText())）")
         let band = app.buttons["search.ask.band"].firstMatch
         XCTAssertTrue(band.waitForExistence(timeout: 5), "使い切っても帯が出ない（段: \(stageText())）")
-        XCTAssertTrue(band.label.contains("今日の AI は3回使いました"), "帯の文が違う: \(band.label)")
+        // 無料の1日の上限（`AskLimits.freeDay`。2026-12-15 に 3 → 20、札 #935）
+        XCTAssertTrue(band.label.contains("今日の AI は20回使いました"), "帯の文が違う: \(band.label)")
         XCTAssertEqual(app.alerts.count, 0, "確かめのダイアログを出した")
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = "AI に頼む（今日の分を使い切った）"
