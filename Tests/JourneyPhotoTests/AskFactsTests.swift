@@ -78,7 +78,8 @@ final class AskFactsTests: XCTestCase {
                                   month: nil, now: now, deviceZone: tokyo)
         XCTAssertEqual(facts.map(\.kind), [.season, .light])
         XCTAssertEqual(facts[0].label, "時期")
-        XCTAssertEqual(facts[0].text, "1月 3枚。いちばん多い月です")
+        // 撮った時刻（EXIF はその場の時刻）が多い時間帯も添える
+        XCTAssertEqual(facts[0].text, "1月 3枚。いちばん多い月です。朝7時台によく撮られています")
         XCTAssertEqual(facts[0].source, "みんなの写真 4枚から")
         // いちばん多い1月の、来年の15日（今日は12月）
         XCTAssertEqual(facts[1].label, "光")
