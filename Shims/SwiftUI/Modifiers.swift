@@ -278,6 +278,8 @@ extension View {
     public func lineLimit(_ range: ClosedRange<Int>) -> ModifiedContent<Self, Mod.Layout> { ModifiedContent() }
     public func lineLimit(_ range: PartialRangeFrom<Int>) -> ModifiedContent<Self, Mod.Layout> { ModifiedContent() }
     public func multilineTextAlignment(_ a: TextAlignment) -> ModifiedContent<Self, Mod.Layout> { ModifiedContent() }
+    /// 長く押して文をコピーできる（`.textSelection(.enabled)`）
+    public func textSelection(_ s: TextSelectability) -> ModifiedContent<Self, Mod.Layout> { ModifiedContent() }
     public func lineSpacing(_ v: Double) -> ModifiedContent<Self, Mod.Layout> { ModifiedContent() }
     public func minimumScaleFactor(_ v: Double) -> ModifiedContent<Self, Mod.Layout> { ModifiedContent() }
     public func layoutPriority(_ value: Double) -> ModifiedContent<Self, Mod.Layout> { ModifiedContent() }
@@ -807,4 +809,10 @@ extension MatchedTransitionSourceConfiguration {
 }
 extension NavigationTransition where Self == AutomaticNavigationTransition {
     public static var automatic: AutomaticNavigationTransition { AutomaticNavigationTransition() }
+}
+
+/// `.textSelection(_:)` の値（模型）
+public struct TextSelectability: Sendable {
+    public static let enabled = TextSelectability()
+    public static let disabled = TextSelectability()
 }

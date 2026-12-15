@@ -417,14 +417,16 @@ struct AskScreen: View {
     /// 前の会話の行の中身（時計の印と問い）。画面の行と上の帯の一覧（シート）で同じ1つを使う。
     /// 当たりは 44（下の高さのシートの中は 46・`webTappable`・札 #768）
     private func conversationLabel(_ conversation: AskHistoryStore.Conversation) -> some View {
-        HStack(spacing: 12) {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
             Image(systemName: "clock")
                 .foregroundStyle(WebTheme.text3)
                 .accessibilityHidden(true)
+            // 2026-12-15 判断（札 #938）: 長い問いも見分けられるよう2行まで出す（それより長い分だけ「…」）
             Text(conversation.question)
                 .font(JPFont.body)
                 .foregroundStyle(WebTheme.text2)
-                .lineLimit(1)
+                .lineLimit(2)
+                .multilineTextAlignment(.leading)
             Spacer(minLength: 0)
         }
         .webTappable(width: false)

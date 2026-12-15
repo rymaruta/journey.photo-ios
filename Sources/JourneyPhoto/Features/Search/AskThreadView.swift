@@ -302,6 +302,8 @@ struct AskThreadView: View {
                 .font(JPFont.body)
                 .foregroundStyle(WebTheme.text)
                 .fixedSize(horizontal: false, vertical: true)
+                // 長く押すとコピーできる（`AskLead` と同じ。札 #938）
+                .textSelection(.enabled)
                 .accessibilityIdentifier("search.ask.text")
         }
         .padding(.horizontal, 14)

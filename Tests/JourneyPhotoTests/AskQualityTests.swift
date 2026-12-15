@@ -113,7 +113,7 @@ final class AskQualityTests: XCTestCase {
         }
     }
 
-    /// 箇条書きの答えの見本: 文だけの答えは中身が残る（前は1〜2文、80字に切って箇条を捨てた）。札のある答えは1〜2文のまま
+    /// 箇条書きの答えの見本: 文だけの答えは中身が残る（前は1〜2文、80字に切って箇条を捨てた）。札のある答えは札に無い箇条を混ぜない
     func testListAnswersKeepTheirContent() throws {
         let steps = """
         ストーリーに曲を付けるには、次の順に進みます:
@@ -132,14 +132,14 @@ final class AskQualityTests: XCTestCase {
         let tipLead = AskAnswerShape.shape(tips, spots: [], textOnly: true).lead
         XCTAssertEqual(tipLead, "夕日はこう撮ると色が残ります。\n太陽は画面の端に置く\n露出を少し下げる\n日の入りの前後 20 分を待つ")
 
-        // 300 字を超えたら、行の切れ目か文の切れ目で切る（途中で「…」にしない）
+        // 2026-12-15 判断（札 #938）: 300 字を超えても切らない。12 の手順が全部残る（前は 300 字で後ろの行が消えた）
         let long = (1...12).map { "\($0). 長い手順の説明の文がここに続いて、少しずつ進めます。" }.joined(separator: "\n")
-        let clipped = AskAnswerShape.shape(long, spots: [], textOnly: true).lead
-        XCTAssertLessThanOrEqual(clipped.count, AskAnswerShape.textLimit)
-        XCTAssertFalse(clipped.hasSuffix("…"))
-        XCTAssertTrue(clipped.hasSuffix("進めます。"))
+        let whole = AskAnswerShape.shape(long, spots: [], textOnly: true).lead
+        XCTAssertEqual(whole, long)
+        XCTAssertGreaterThan(whole.count, 300)
+        XCTAssertTrue(whole.contains("12. 長い手順"), "後ろの行が消えた")
 
-        // 札のある答えは今までどおり頭の1〜2文（札に無い箇条は文に混ぜない）
+        // 札のある答えも、札に無い箇条は文に混ぜない
         let cards = AskAnswerShape.shape("2つ選びました。\n- 架空の岬: 無い所", spots: [], textOnly: false)
         XCTAssertEqual(cards.lead, "2つ選びました。")
     }
@@ -167,7 +167,7 @@ final class AskQualityTests: XCTestCase {
         AskEngine(history: AskHistoryStore(defaults: UserDefaults(suiteName: "AskQualityTests.\(UUID().uuidString)")!))
     }
 
-    /// 文だけの答え（text）は 300 字まで箇条も残し、札を足さない（前は1〜2文に切り、関係ない札を足していた）
+    /// 文だけの答え（text）は箇条も残し、札を足さない（前は1〜2文に切り、関係ない札を足していた）
     func testTextAnswerKeepsListAndAddsNoCards() async throws {
         let rows = try AskSamples.ledger()
         let calls = Calls()

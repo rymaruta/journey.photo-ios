@@ -3308,20 +3308,30 @@ struct FlowLayout: Layout {
     var lineSpacing: CGFloat?
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
+        let sizes = Self.measure(subviews, width: proposal.width ?? .infinity)
         let placed = Self.arrange(sizes, width: proposal.width ?? .infinity,
                                   spacing: spacing, lineSpacing: lineSpacing ?? spacing)
         return CGSize(width: proposal.width ?? placed.size.width, height: placed.size.height)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
+        let sizes = Self.measure(subviews, width: bounds.width)
         let placed = Self.arrange(sizes, width: bounds.width,
                                   spacing: spacing, lineSpacing: lineSpacing ?? spacing)
         for (index, subview) in subviews.enumerated() {
             let origin = placed.origins[index]
             subview.place(at: CGPoint(x: bounds.minX + origin.x, y: bounds.minY + origin.y),
                           proposal: ProposedViewSize(sizes[index]))
+        }
+    }
+
+    /// 札の大きさ。1行に収まらない札（AI の答えの下の長い頼みなど）は、行の幅で折り返した大きさにする
+    /// （2026-12-15 判断、札 #938。それまでは行からはみ出していた。収まる札は今までどおり）
+    static func measure(_ subviews: Subviews, width: CGFloat) -> [CGSize] {
+        subviews.map { subview in
+            let ideal = subview.sizeThatFits(.unspecified)
+            guard width.isFinite, ideal.width > width else { return ideal }
+            return subview.sizeThatFits(ProposedViewSize(width: width, height: nil))
         }
     }
 
