@@ -3,9 +3,12 @@ import SwiftUI
 /// 旅の一冊の日の見出しの下に置く「その日のことば」（デザインの頁24 案4・板 `P24BookDayWords`）。
 ///
 /// 形は5つ: 読み込み中（骨組み）→ 何も無い（点線の札のボタン）→ 下書きしている → 下書き（まだ残していない）→ 残した文。
-/// 読めなかったときは「もう一度」。**自分の一冊だけ**に置く（`TripBookView.isMine`）
+/// 読めなかったときは「もう一度」を**最初の日だけ**に出す（日の数だけ同じ失敗の行を並べない）。
+/// **自分の一冊だけ**に置く（`TripBookView.isMine`）
 struct TripBookDayWordsRow: View {
     let day: TripBook.Day
+    /// 一冊の最初の日か（読めなかったときの行を出すのはこの日だけ）
+    let isFirstDay: Bool
     @ObservedObject var model: DayWordsModel
     /// サーバーとの口（「このまま残す」と「もう一度」で使う）
     let backend: DayWordsModel.Backend
@@ -31,12 +34,12 @@ struct TripBookDayWordsRow: View {
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(L("読み込み中", "Loading"))
             case .failed:
-                failed
+                if isFirstDay { failed }
             case .ready:
                 ready
             }
         }
-        .padding(.bottom, JPSpace.m)
+        .padding(.bottom, model.phase == .failed && !isFirstDay ? 0 : JPSpace.m)
     }
 
     static let buttonHeight: CGFloat = 56

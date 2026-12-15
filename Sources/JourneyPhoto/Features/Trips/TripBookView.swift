@@ -322,7 +322,8 @@ struct TripBookView: View {
             TripBookDayHeading(number: day.number, monthDay: TripBook.monthDay(day.date), place: day.place,
                                count: day.photos.count, flipID: TripBookPageFlip.headerID(day: day.number))
             if isMine, auth.userId != nil {
-                TripBookDayWordsRow(day: day, model: dayWords, backend: dayWordsBackend) { text in
+                TripBookDayWordsRow(day: day, isFirstDay: TripBookPageFlip.headerID(day: day.number) == summary?.dayIDs.first,
+                                    model: dayWords, backend: dayWordsBackend) { text in
                     let key = DayWords.key(day)
                     editingWords = DayWordsEdit(day: key, dayNumber: day.number, text: text,
                                                 isKept: dayWords.words[key] != nil)
