@@ -1278,6 +1278,8 @@ if "Tools/upload-shots.sh" not in (ROOT / ".github/actions/mac-test-part/action.
 # `webcredentials.apps`（チーム ID + バンドル ID）の**両方**が要る。片方だけだと
 # 何も起きない（エラーも出ない）ので、黙って候補が消える壊れ方になる。
 WEBCRED_DOMAINS = ["webcredentials:journey-photo.com", "webcredentials:www.journey-photo.com"]
+# サイトのリンクからアプリを開く（applinks・2026-12-16 札 #545 の第2段）。AASA の `applinks.details[].appIDs` にも要る
+APPLINK_DOMAINS = ["applinks:journey-photo.com", "applinks:www.journey-photo.com"]
 # チーム ID は project.yml に無い（署名は CI の鍵とプロファイルで決まる）。docs/RELEASE.md のチーム
 TEAM_ID = "5T76NZUL2L"
 _associated = {}
@@ -1292,6 +1294,10 @@ for name in ("Debug", "Release"):
         if domain not in _associated[name]:
             fail(f"{name} の entitlements に {domain} がありません"
                  f"——保存したパスワードの候補が出ません（札 #661）")
+    for domain in APPLINK_DOMAINS:
+        if domain not in _associated[name]:
+            fail(f"{name} の entitlements に {domain} がありません"
+                 f"——サイトのリンクでアプリが開きません（札 #545 の第2段）")
 if len(_associated) == 2 and _associated["Debug"] != _associated["Release"]:
     fail("Debug と Release の associated-domains が違います（同じ中身にする・札 #661）")
 
@@ -1313,6 +1319,11 @@ else:
     if _app_id not in ((_aasa.get("webcredentials") or {}).get("apps") or []):
         fail(f"apple-app-site-association の webcredentials.apps に {_app_id} がありません"
              f"——アプリの権限だけでは保存したパスワードの候補が出ません（札 #661）")
+    _applink_ids = {app for detail in ((_aasa.get("applinks") or {}).get("details") or [])
+                    for app in (detail.get("appIDs") or [])}
+    if _app_id not in _applink_ids:
+        fail(f"apple-app-site-association の applinks.details に {_app_id} がありません"
+             f"——アプリの権限だけではサイトのリンクでアプリが開きません（札 #545 の第2段）")
 
 # ---- Swift の部品と Dependabot の写し ---------------------------------------
 # 2026-11-30 判断: Dependabot は project.yml（XcodeGen）を読めないので、`.github/dependabot-swift/Package.swift` に
