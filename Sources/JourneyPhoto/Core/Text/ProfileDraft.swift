@@ -130,6 +130,11 @@ enum ProfileSongs {
         return Array((songs + [picked]).prefix(max))
     }
 
+    /// ページに出す曲: 鳴らせる曲だけを、並びのまま最大5曲（マイページ・人のページ・編集の見本で同じ）
+    static func playable(_ songs: [Photo.Song]) -> [Photo.Song] {
+        Array(songs.filter { !$0.title.isEmpty && $0.previewURL != nil }.prefix(max))
+    }
+
     /// あと何曲足せるか（0 なら「追加」を出さない）
     static func remaining(_ songs: [Photo.Song]) -> Int {
         Swift.max(0, max - songs.count)

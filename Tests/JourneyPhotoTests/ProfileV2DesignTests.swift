@@ -253,8 +253,10 @@ final class ProfileV2DesignTests: XCTestCase {
 
     func testProfileEditIsTwoColumnTable() throws {
         XCTAssertEqual(ProfileEditView.labelColumn, 104)
-        XCTAssertEqual(ProfileEditView.coverHeight, 150)
-        XCTAssertEqual(ProfileEditView.avatarSide, 84)
+        // 見本の帯と顔は人のページと同じ寸法（2026-12-15・前は板 v2 ProfileEdit の 84 で、人のページの 88 と割れていた）
+        XCTAssertEqual(ProfileEditPreview.coverHeight, ProfileCover.height)
+        XCTAssertEqual(ProfileEditPreview.avatarSide, ProfileCover.avatarSize)
+        XCTAssertEqual(ProfileEditPreview.avatarOverlap, ProfileCover.avatarOverlap)
         let edit = try AppSources.text("Sources/JourneyPhoto/Features/Profile/ProfileEditView.swift")
         let labeled = try slice(edit, from: "private func labeled<Field: View>", to: "private func linkRow")
         XCTAssertTrue(labeled.contains(".frame(width: Self.labelColumn, alignment: .leading)"))
@@ -265,6 +267,42 @@ final class ProfileV2DesignTests: XCTestCase {
         // 2026-11-12 owner 案 A で「名前の横のバッジ」の節を外したので、行の部品の次は BGM の節
         let link = try slice(edit, from: "private func linkRow", to: "/// BGM（モック2-9 の「BGM」の行）")
         XCTAssertTrue(link.contains(".foregroundStyle(WebTheme.accent)"), "BGM の行の印は真鍮（黒地の上）")
+    }
+
+    /// 編集の上は「ほかの人からの見え方」の見本で、欄は見本と同じ順（2026-12-15 owner「もっとシンプルかつわかりやすく」
+    /// 「他人からの見え方とかもよくわからん」）。カバーの候補の列・帯の上の札・別の画面の「見え方」は外した
+    func testProfileEditStartsWithLivePreview() throws {
+        let edit = try AppSources.text("Sources/JourneyPhoto/Features/Profile/ProfileEditView.swift")
+        let body = try slice(edit, from: "    var body: some View {", to: "static var stagedNote")
+        let preview = try XCTUnwrap(body.range(of: "previewSection"))
+        // 欄は見本の上から下と同じ順
+        var last = preview.upperBound
+        for field in ["L(\"表示名\"", "L(\"ユーザー名\"", "L(\"居住地\"", "L(\"ひとこと\"", "L(\"自己紹介\"",
+                      "ThemeColorField(", "bgmSection", "HighlightCreateSection()", "linksSection"] {
+            let at = try XCTUnwrap(body.range(of: field, range: last..<body.endIndex), "\(field) が見本の順に並んでいない")
+            last = at.upperBound
+        }
+        XCTAssertFalse(body.contains("CoverPickRow("), "カバーの候補が編集の上に戻っている（シートの中だけ）")
+        XCTAssertFalse(edit.contains("ProfileLooksView"), "見え方の別の画面が残っている")
+        XCTAssertFalse(edit.contains("バッジは選択画面で決定します"), "古い案内の一言が残っている")
+        // 見本は打った値をそのまま渡す（保存した値ではない）
+        let section = try slice(edit, from: "private var previewSection", to: "private func runCoverChoice")
+        for value in ["name: displayName", "username: username", "home: homeLocation", "status: statusText", "bio: bio",
+                      "themeColor: themeColor", "songs: ProfileSongs.playable(songs)"] {
+            XCTAssertTrue(section.contains(value), "見本に \(value) を渡していない")
+        }
+        // 人のページにも曲を出す（見本が本物と違わないように）
+        let others = try AppSources.text("Sources/JourneyPhoto/Features/Profile/UserProfileView.swift")
+        XCTAssertTrue(others.contains("ProfileBgmCarousel(songs: songs)"), "人のページに BGM が無い（見本と違う）")
+    }
+
+    /// ページに出す曲は鳴らせる曲だけ、5曲まで（マイページ・人のページ・編集の見本で同じ）
+    func testPlayableSongsMatchPage() {
+        let ok = Photo.Song(title: "A", artist: "x", artwork: nil, previewUrl: "https://example.com/a.m4a", trackUrl: nil, startSec: nil)
+        let silent = Photo.Song(title: "B", artist: "x", artwork: nil, previewUrl: "", trackUrl: nil, startSec: nil)
+        let untitled = Photo.Song(title: "", artist: "x", artwork: nil, previewUrl: "https://example.com/c.m4a", trackUrl: nil, startSec: nil)
+        XCTAssertEqual(ProfileSongs.playable([silent, ok, untitled]).map(\.title), ["A"])
+        XCTAssertEqual(ProfileSongs.playable(Array(repeating: ok, count: 7)).count, ProfileSongs.max)
     }
 
     /// 自己紹介の欄は空でも5行分を開ける（owner 2026-10-12: 枠が小さい・#227）

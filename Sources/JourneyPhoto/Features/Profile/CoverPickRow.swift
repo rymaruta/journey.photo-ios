@@ -2,8 +2,9 @@ import SwiftUI
 
 /// プロフィールの編集の「カバーにする写真」（#304・板 50 CoverPick・2026-10-18）。
 ///
-/// 自分の投稿のうち全体に公開している写真から4枚（いいねの多い順／最近）。押すと上の帯がすぐ替わり
-/// （編集の見本に入る）、ほかの人に見えるのは右上の「保存」のあと（編集のいままでの約束どおり）。
+/// 自分の投稿のうち全体に公開している写真から4枚（いいねの多い順／最近）。置き場はカバーのシート（`CoverPickSheet`）。
+/// 押すと帯に映す範囲を合わせる画面が開き、決めると編集の見本に入る。ほかの人に見えるのは右上の「保存」のあと
+/// （案内の一言はシートの下に1つだけ置く・2026-12-15。前の「上の帯がすぐ替わります」は、合わせる画面を挟むようになって合わなくなっていた）。
 /// 眉ラベルは黒地の上なので真鍮。並べ方は選んでいる方を白い塗り（板どおり・ほかの画面の絞り込みと同じ形）。
 /// 選んだ1枚は真鍮の輪（黒地の上）と、写真の上の白い印。いいねの数は出さない（競う数にしない）
 struct CoverPickRow: View {
@@ -15,6 +16,9 @@ struct CoverPickRow: View {
     let onPick: (Photo) -> Void
     /// 投稿が無い人の「写真を投稿する」
     let onPost: () -> Void
+
+    /// 当たりの一辺（下の高さのシート `CoverPickSheet` の中は 46。縮んで描かれても 44 を割らない・`JPSheetTap`）
+    @Environment(\.jpTapTarget) private var tapTarget
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -33,11 +37,6 @@ struct CoverPickRow: View {
                     empty
                 } else {
                     grid(thumbs)
-                    Text(L("押すと、上の帯がすぐ替わります。ほかの人に見えるのは「保存」のあとです。",
-                           "Tap to preview it above. Others see it after you tap Save."))
-                        .font(JPFont.caption)
-                        .foregroundStyle(WebTheme.text3)
-                        .fixedSize(horizontal: false, vertical: true)
                 }
             } else {
                 ProgressView().frame(maxWidth: .infinity, minHeight: 60)
@@ -62,8 +61,8 @@ struct CoverPickRow: View {
                     .frame(height: 32)
                     .background(on ? WebTheme.accentBackground : Color.clear, in: Capsule())
                     .overlay(Capsule().strokeBorder(on ? Color.clear : WebTheme.line, lineWidth: 1))
-                    // 見た目は 32、当たりは 44
-                    .frame(minHeight: WebTheme.minTapTarget)
+                    // 見た目は 32、当たりは 44（シートの中は 46）
+                    .frame(minHeight: tapTarget)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.borderless)
@@ -97,7 +96,7 @@ struct CoverPickRow: View {
                         .overlay(RoundedRectangle(cornerRadius: 12)
                             .strokeBorder(on ? WebTheme.accent : .clear, lineWidth: 2)
                             .padding(-4))
-                        .frame(minHeight: WebTheme.minTapTarget)
+                        .frame(minHeight: tapTarget)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.borderless)
@@ -124,7 +123,7 @@ struct CoverPickRow: View {
                     .font(JPFont.body.weight(.semibold))
                     .foregroundStyle(WebTheme.accentText)
                     .padding(.horizontal, 16)
-                    .frame(minHeight: WebTheme.minTapTarget)
+                    .frame(minHeight: tapTarget)
                     .background(WebTheme.accentFill, in: Capsule())
             }
             .buttonStyle(.borderless)

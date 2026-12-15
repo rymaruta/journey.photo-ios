@@ -3,14 +3,14 @@ import SwiftUI
 /// カバーが無いときの**自分のマイページだけ**の額縁（#304・板 52 MyPageCoverFrame・2026-10-18）。
 ///
 /// 帯の場所に真鍮の細い縁（1pt・黒地の上なので真鍮）と明朝の「ここにあなたの1枚」。灰色の塗りは置かない・
-/// 責める言い方をしない。押すとプロフィールの編集（カバーの候補・板 50）へ。**人のページには出さない**（黒のまま・板 31）
+/// 責める言い方をしない。押すとプロフィールの編集へ進み、カバーを選ぶシートがすぐ開く（`ProfileEditView.opensCover`）。**人のページには出さない**（黒のまま・板 31）
 struct CoverFrameBand: View {
 
     /// 板 52: 高さ 150・左右 12・角 14
     nonisolated static let height: CGFloat = 150
 
     var body: some View {
-        NavigationLink { ProfileEditView() } label: {
+        NavigationLink { ProfileEditView(opensCover: true) } label: {
             VStack(spacing: 8) {
                 Image(systemName: "photo")
                     .font(.system(size: 22, weight: .light))

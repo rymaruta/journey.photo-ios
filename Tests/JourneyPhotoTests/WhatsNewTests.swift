@@ -297,17 +297,18 @@ final class WhatsNewTests: XCTestCase {
         // project.yml が 1.1 の系を離れたため。版の決め方の確かめは `Tools/test_version_rule.py`
     }
 
-    /// 1.5.6（2026-12-14・札 #923）: マイページの曲を5曲まで・左右に払って切り替える。行き先なし（説明だけ）。
-    /// 告知のシートは出さない（決めるのは owner）
+    /// 1.5.6（2026-12-14・札 #923 #931）: プロフィールの編集の上に、ほかの人からの見え方（行き先はマイページ）。
+    /// マイページの曲を5曲まで・左右に払って切り替える（行き先なし・説明だけ）。告知のシートは出さない（決めるのは owner）
     func testVersion156() async throws {
         let data = try AppSources.data("Sources/JourneyPhoto/Resources/WhatsNew.json")
         let v = try XCTUnwrap(WhatsNew.decode(data).first)
         XCTAssertEqual(v.version, "1.5.6")
         XCTAssertEqual(v.date, WhatsNew.Day(year: 2026, month: 12, day: 14))
-        XCTAssertEqual(v.items.map(\.title.ja), ["マイページの曲を5曲まで"])
-        XCTAssertEqual(v.items.map(\.symbol), ["music.note.list"])
-        XCTAssertEqual(v.items.map(\.destination), [nil])
-        XCTAssertTrue(v.items[0].detail.ja.contains("5曲まで"))
+        XCTAssertEqual(v.items.map(\.title.ja), ["編集しながら、見え方が分かる", "マイページの曲を5曲まで"])
+        XCTAssertEqual(v.items.map(\.symbol), ["person.crop.rectangle", "music.note.list"])
+        XCTAssertEqual(v.items.map(\.destination), [.mypage, nil])
+        XCTAssertTrue(v.items[0].detail.ja.contains("ほかの人から見たあなたのページ"))
+        XCTAssertTrue(v.items[1].detail.ja.contains("5曲まで"))
         XCTAssertFalse(v.announce)
     }
 

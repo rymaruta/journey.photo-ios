@@ -6,6 +6,12 @@
       "date": "2026-12-14",
       "items": [
         {
+          "symbol": "person.crop.rectangle",
+          "title": { "ja": "編集しながら、見え方が分かる", "en": "See how others see you while editing" },
+          "detail": { "ja": "プロフィールの編集の上に、ほかの人から見たあなたのページが出ます。打った内容がそのまま映ります。カバーとアイコンは、そこを押して変えられます。", "en": "Edit profile now shows your page as others see it, right at the top. Tap the cover or your photo there to change them." },
+          "destination": "mypage"
+        },
+        {
           "symbol": "music.note.list",
           "title": { "ja": "マイページの曲を5曲まで", "en": "Up to five songs on your profile" },
           "detail": { "ja": "プロフィールの編集で、曲を5曲まで入れられます。マイページでは、曲を左右にスワイプして切り替えられます。", "en": "Add up to five songs in Edit profile. On your profile, swipe the song left or right to switch." }

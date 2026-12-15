@@ -10623,9 +10623,11 @@ final class ScreenshotTests: JPUITestCase {
         }
     }
 
-    /// **マイページの額縁 → プロフィールの編集（カバーの候補）→ 候補を押す → アイコンの切り抜き → ほかの人からの見え方**
-    /// （板 52・50・50b・50c）。サーバーには何も送らない（保存は押さない）。出なければ撮らない（この試験の決まり）。
-    /// 額縁・候補・「決める」が 44pt 未満なら落とす
+    /// **マイページの額縁 → プロフィールの編集（カバーのシートがすぐ開く）→ 候補を押す → 位置を合わせる →
+    /// 上の見本（ほかの人からの見え方）→ アイコンの切り抜き → 見本の帯を押すとシートがまた開く**
+    /// （板 52・50・50b。2026-12-15 に「ほかの人からの見え方」の別の画面をやめ、編集の上の見本にした）。
+    /// サーバーには何も送らない（保存は押さない）。出なければ撮らない（この試験の決まり）。
+    /// 額縁・候補・見本のカバーとアイコンが 44pt 未満なら落とす
     func testCapturesProfileCoverPick() {
         let app = launchProfileLooks(["-JPPreviewNoCover", "YES"])
         let tabBar = app.tabBars.firstMatch
@@ -10640,10 +10642,12 @@ final class ScreenshotTests: JPUITestCase {
         guard frame.isHittable else { return }
         frame.tap()
 
+        // 額縁から来たときは、カバーを選ぶシートがすぐ開く
         let pick = app.descendants(matching: .any)["profileEdit.coverPick"].firstMatch
-        guard pick.waitForExistence(timeout: 15) else { return XCTFail("額縁からカバーの候補へ進まない") }
+        guard pick.waitForExistence(timeout: 15) else { return XCTFail("額縁からカバーのシートが開かない") }
         Thread.sleep(forTimeInterval: 3)
-        shoot(app, "104a-プロフィールの編集（カバーの候補）")
+        shoot(app, "104a-プロフィールの編集（カバーのシート）")
+        XCTAssertTrue(app.buttons["profileEdit.coverDevice"].firstMatch.exists, "「端末の写真から選ぶ」が無い")
         let first = app.buttons["profileEdit.coverPick.0"].firstMatch
         if first.waitForExistence(timeout: 10) {
             XCTAssertGreaterThanOrEqual(first.frame.height, 44, "候補が 44pt 未満")
@@ -10651,7 +10655,7 @@ final class ScreenshotTests: JPUITestCase {
             XCTAssertGreaterThanOrEqual(recent.frame.height, 44, "「最近」が 44pt 未満")
             if first.isHittable {
                 first.tap()
-                // 選んだ直後にカバーの位置を合わせる画面（owner 2026-10-28）。出なければ撮らずに先へ
+                // シートが閉じてから、カバーの位置を合わせる画面（owner 2026-10-28）。出なければ撮らずに先へ
                 let done = app.buttons["coverCrop.done"].firstMatch
                 if done.waitForExistence(timeout: 20) {
                     Thread.sleep(forTimeInterval: 2)
@@ -10661,13 +10665,23 @@ final class ScreenshotTests: JPUITestCase {
                     XCTAssertTrue(app.buttons["coverCrop.cancel"].firstMatch.exists, "「キャンセル」が無い")
                     done.tap()
                 }
-                Thread.sleep(forTimeInterval: 4)
-                shoot(app, "104b-プロフィールの編集（候補を選んだ）")
             }
+        } else {
+            app.buttons["profileEdit.coverClose"].firstMatch.tap()
         }
+
+        // 編集の上の見本（ほかの人からの見え方）
+        let preview = app.descendants(matching: .any)["profileEdit.preview"].firstMatch
+        guard preview.waitForExistence(timeout: 10) else { return XCTFail("編集の上に見本が無い") }
+        Thread.sleep(forTimeInterval: 4)
+        shoot(app, "104b-プロフィールの編集（ほかの人からの見え方）")
+        let cover = app.buttons["profileEdit.cover"].firstMatch
+        XCTAssertTrue(cover.exists, "見本のカバーが押せない")
+        XCTAssertGreaterThanOrEqual(cover.frame.height, 44, "見本のカバーが 44pt 未満")
 
         let avatar = app.buttons["profileEdit.avatar"].firstMatch
         if avatar.waitForExistence(timeout: 5), avatar.isHittable {
+            XCTAssertGreaterThanOrEqual(avatar.frame.height, 44, "見本のアイコンが 44pt 未満")
             avatar.tap()
             let done = app.buttons["avatarCrop.done"].firstMatch
             if done.waitForExistence(timeout: 10) {
@@ -10678,16 +10692,12 @@ final class ScreenshotTests: JPUITestCase {
             }
         }
 
-        let looks = app.buttons["profileEdit.looks"].firstMatch
-        guard looks.waitForExistence(timeout: 10) else { return }
-        scrollTo(looks, in: app)
-        guard looks.isHittable else { return }
-        looks.tap()
-        guard app.descendants(matching: .any)["profileLooks"].firstMatch.waitForExistence(timeout: 10) else {
-            return XCTFail("ほかの人からの見え方が開かない")
-        }
-        Thread.sleep(forTimeInterval: 3)
-        shoot(app, "104d-ほかの人からの見え方")
+        // 見本の帯を押すと、シートがまた開く（この編集で選んだ写真があれば「位置を調整」も出る）
+        guard cover.waitForExistence(timeout: 10), cover.isHittable else { return }
+        cover.tap()
+        guard pick.waitForExistence(timeout: 10) else { return XCTFail("見本の帯を押してもカバーのシートが開かない") }
+        Thread.sleep(forTimeInterval: 2)
+        shoot(app, "104d-カバーのシート（見本の帯から）")
     }
 
     /// **プロフィールの編集の「プロフィールの色」**（2026-11-29 owner「虹色のとこだけ残してデフォルト色消そう」）。

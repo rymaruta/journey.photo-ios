@@ -523,6 +523,12 @@ struct UserProfileView: View {
                         .padding(.top, JPSpace.xxs)
                 }
             }
+            // BGM（2026-12-15）: マイページと同じ曲の行（2曲以上は左右に払って切り替え・`ProfileBgmCarousel`）。
+            // 前は人のページに出しておらず、編集で選んだ曲がほかの人には聴けなかった。公開プロフィールの口
+            // （`toPublicProfile`）は前から曲を返している。編集の見本（`ProfileEditPreview`）と同じ並び
+            if let songs = model.profile?.bgmSongs, !songs.isEmpty, !PreviewSession.forcesNoSong {
+                ProfileBgmCarousel(songs: songs)
+            }
         }
         .padding(.horizontal, ProfileV2.gutter)
         .padding(.top, hasCover ? -ProfileCover.avatarOverlap : 8)
