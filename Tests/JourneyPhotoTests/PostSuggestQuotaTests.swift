@@ -21,13 +21,13 @@ final class PostSuggestQuotaTests: XCTestCase {
     func testDayAndMonthLimitsWithTokyoBoundaries() async {
         let d = defaults()
         var clock = night
-        let q = PostSuggestQuota(defaults: d, now: { clock })
-        XCTAssertEqual(PostSuggestQuota.day(night), "2026-11-26")
+        let q = OnDeviceAIQuota(OnDeviceAIQuota.postSuggest, defaults: d, now: { clock })
+        XCTAssertEqual(OnDeviceAIQuota.day(night), "2026-11-26")
         for _ in 0..<20 { q.count() }
         XCTAssertEqual(q.blocked, .day)
         // 日本時間の0時を過ぎたら今日の分は戻る（UTC ではまだ同じ日）
         clock = night.addingTimeInterval(45 * 60)
-        XCTAssertEqual(PostSuggestQuota.day(clock), "2026-11-27")
+        XCTAssertEqual(OnDeviceAIQuota.day(clock), "2026-11-27")
         XCTAssertNil(q.blocked)
         XCTAssertEqual(q.usedThisMonth, 20)
         // 月 300 回
@@ -35,10 +35,10 @@ final class PostSuggestQuotaTests: XCTestCase {
         XCTAssertEqual(q.blocked, .month, "月の上限は日の上限より先に言う")
         // 翌月の1日（日本時間）に戻る
         clock = night.addingTimeInterval(10 * 86_400 + 45 * 60)
-        XCTAssertEqual(PostSuggestQuota.month(clock), "2026-12")
+        XCTAssertEqual(OnDeviceAIQuota.month(clock), "2026-12")
         XCTAssertNil(q.blocked)
-        XCTAssertEqual(PostSuggestQuota.line(.day), "今日の候補は使い切りました")
-        XCTAssertEqual(PostSuggestQuota.line(.month), "今月の候補は使い切りました")
+        XCTAssertEqual(q.line(.day), "今日の候補は使い切りました")
+        XCTAssertEqual(q.line(.month), "今月の候補は使い切りました")
     }
 
     private func model() -> UploadViewModel {
@@ -60,7 +60,7 @@ final class PostSuggestQuotaTests: XCTestCase {
     func testBlocksAtLimitAndCountsOnlyShown() async {
         UserDefaults.standard.set("sample", forKey: OnDeviceAI.modeKey)
         let d = defaults()
-        let quota = PostSuggestQuota(defaults: d, now: { self.night })
+        let quota = OnDeviceAIQuota(OnDeviceAIQuota.postSuggest, defaults: d, now: { self.night })
         let model = model()
         model.postSuggestQuota = quota
         model.postSuggestQuotaCountsSample = true

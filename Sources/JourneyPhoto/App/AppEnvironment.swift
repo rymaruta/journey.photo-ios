@@ -19,6 +19,8 @@ final class AppEnvironment: ObservableObject {
     let saves: SaveService
     /// 「行きたい場所」（`/user/spots`・本人だけ）。**写真の保存とは別の入れ物**
     let savedSpots: SavedSpotService
+    /// 旅の一冊の「その日のことば」（`/user/day-words`・本人だけ・デザインの頁24 案4）
+    let dayWords: DayWordsService
     let notifications: NotificationService
     let moderation: ModerationService
     let account: AccountService
@@ -92,6 +94,7 @@ final class AppEnvironment: ObservableObject {
         self.social = SocialService(api: api)
         self.saves = SaveService(api: api)
         self.savedSpots = SavedSpotService(api: api)
+        self.dayWords = DayWordsService(api: api)
         self.spotWants = SpotWantsService(api: api)
         self.notifications = NotificationService(api: api)
         self.moderation = ModerationService(api: api)

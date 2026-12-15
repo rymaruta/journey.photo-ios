@@ -135,6 +135,27 @@ enum PostSuggest {
     /// 画面に出してよい言葉か（CLAUDE.md の言葉の決まり）。**直せない言葉を含む候補は落とす**
     static let bannedWords = ["撮りどき", "撮り時", "捨て"]
 
+    /// AI の答えの前後に付きやすい、かぎかっこと引用符
+    static let wrappers: Set<Character> = ["「", "」", "『", "』", "\"", "“", "”", "'", "‘", "’", "【", "】"]
+
+    /// 画面の言葉の決まりに合わせる（「撮影スポット」は「観光スポット」、中黒は「、」）。
+    /// 旅の一冊の「その日のことば」の下書き（`DayWords.tidyDraft`）も同じものを通す
+    static func houseWording(_ raw: String) -> String {
+        var text = raw.replacingOccurrences(of: "撮影スポット", with: "観光スポット")
+        for dot in ["・", "·", "･", "•"] {
+            text = text.replacingOccurrences(of: " \(dot) ", with: "、")
+                .replacingOccurrences(of: dot, with: "、")
+        }
+        while text.contains("、、") { text = text.replacingOccurrences(of: "、、", with: "、") }
+        return text
+    }
+
+    /// 出さない中身（禁じた言葉、URL）を含むか
+    static func hasBannedContent(_ text: String) -> Bool {
+        let lowered = text.lowercased()
+        return bannedWords.contains(where: { text.contains($0) }) || lowered.contains("http") || lowered.contains("www.")
+    }
+
     /// 1つの候補の字を整える。出せなければ nil
     ///
     /// - 前後の空白・かぎかっこ・引用符・先頭の `#` を落とす。題は最後の「。」も落とす
@@ -146,21 +167,14 @@ enum PostSuggest {
         // 1行目だけ（題に改行は入らない。説明も候補は1つの段落にする）
         if let line = text.split(whereSeparator: \.isNewline).first { text = String(line) }
         text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let wrappers: Set<Character> = ["「", "」", "『", "』", "\"", "“", "”", "'", "‘", "’", "【", "】"]
         while let first = text.first, wrappers.contains(first) || first == "#" || first == "＃" { text.removeFirst() }
         while let last = text.last, wrappers.contains(last) { text.removeLast() }
-        text = text.replacingOccurrences(of: "撮影スポット", with: "観光スポット")
-        for dot in ["・", "·", "･", "•"] {
-            text = text.replacingOccurrences(of: " \(dot) ", with: "、")
-                .replacingOccurrences(of: dot, with: "、")
-        }
-        while text.contains("、、") { text = text.replacingOccurrences(of: "、、", with: "、") }
+        text = houseWording(text)
         if isTitle {
             while let last = text.last, last == "。" || last == "." || last == "、" { text.removeLast() }
         }
         text = text.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "、")))
-        if bannedWords.contains(where: { text.contains($0) }) { return nil }
-        if text.contains("http") || text.contains("www.") { return nil }
+        if hasBannedContent(text) { return nil }
         let range = isTitle ? titleLength : captionLength
         guard range.contains(text.count) else { return nil }
         return text

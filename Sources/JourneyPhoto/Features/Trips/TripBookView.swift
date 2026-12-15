@@ -48,6 +48,10 @@ struct TripBookView: View {
     /// 縦の動画にする中身（`TripReel.plan`）。一冊を数えるときに一緒に作る。公開した写真が2枚未満なら nil（入口を出さない）
     @State private var reelPlan: TripReel.Plan?
     @State private var showReel = false
+    /// 日の見出しの下の「その日のことば」（デザインの頁24 案4・自分の一冊だけ）
+    @StateObject private var dayWords = DayWordsModel()
+    /// 書く、直すシートで開いている日
+    @State private var editingWords: DayWordsEdit?
 
     var body: some View {
         ScrollView {
@@ -103,6 +107,16 @@ struct TripBookView: View {
             if let reelPlan {
                 TripReelView(plan: reelPlan, name: book.id)
             }
+        }
+        .sheet(item: $editingWords) { edit in
+            DayWordsEditorSheet(edit: edit, model: dayWords, backend: dayWordsBackend)
+        }
+        // 自分のことばを読む（人が替わったら前の人の分を消して読み直す）。人の一冊では読まない
+        .task(id: isMine ? auth.userId : nil) {
+            dayWords.reset()
+            dayWords.isPro = auth.isAdmin || MyProfileCache.shared.profile(for: auth.userId)?.isPro == true
+            guard isMine, auth.userId != nil else { return }
+            await dayWords.load(dayWordsBackend)
         }
         .sheet(isPresented: $showStory) {
             if let story = storySource {
@@ -301,10 +315,23 @@ struct TripBookView: View {
     }
 
     /// 日の見出し（眉と右の枚数 → 明朝の地名・`TripBookDayHeading`）。地名は画面に出す形（`LocationMatch.display`）
+    ///
+    /// 自分の一冊だけ、見出しの下に「その日のことば」（`TripBookDayWordsRow`）
     private func dayHeader(_ day: TripBook.Day) -> some View {
-        TripBookDayHeading(number: day.number, monthDay: TripBook.monthDay(day.date), place: day.place,
-                           count: day.photos.count, flipID: TripBookPageFlip.headerID(day: day.number))
+        VStack(alignment: .leading, spacing: 0) {
+            TripBookDayHeading(number: day.number, monthDay: TripBook.monthDay(day.date), place: day.place,
+                               count: day.photos.count, flipID: TripBookPageFlip.headerID(day: day.number))
+            if isMine, auth.userId != nil {
+                TripBookDayWordsRow(day: day, model: dayWords, backend: dayWordsBackend) { text in
+                    let key = DayWords.key(day)
+                    editingWords = DayWordsEdit(day: key, dayNumber: day.number, text: text,
+                                                isKept: dayWords.words[key] != nil)
+                }
+            }
+        }
     }
+
+    private var dayWordsBackend: DayWordsModel.Backend { .live(environment.dayWords) }
 
     /// ページの写真。**寸法が分かれば、読み込む前に縦横比で枠を取る**（2026-10-02）——
     /// ページは `LazyVStack` で遅れて読むので、枠が無いと絵が出た瞬間に下のページが跳ねる
