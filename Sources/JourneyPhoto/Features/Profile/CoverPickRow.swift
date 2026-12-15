@@ -17,6 +17,9 @@ struct CoverPickRow: View {
     /// 投稿が無い人の「写真を投稿する」
     let onPost: () -> Void
 
+    /// 当たりの一辺（下の高さのシート `CoverPickSheet` の中は 46。縮んで描かれても 44 を割らない・`JPSheetTap`）
+    @Environment(\.jpTapTarget) private var tapTarget
+
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
@@ -58,8 +61,8 @@ struct CoverPickRow: View {
                     .frame(height: 32)
                     .background(on ? WebTheme.accentBackground : Color.clear, in: Capsule())
                     .overlay(Capsule().strokeBorder(on ? Color.clear : WebTheme.line, lineWidth: 1))
-                    // 見た目は 32、当たりは 44
-                    .frame(minHeight: WebTheme.minTapTarget)
+                    // 見た目は 32、当たりは 44（シートの中は 46）
+                    .frame(minHeight: tapTarget)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.borderless)
@@ -93,7 +96,7 @@ struct CoverPickRow: View {
                         .overlay(RoundedRectangle(cornerRadius: 12)
                             .strokeBorder(on ? WebTheme.accent : .clear, lineWidth: 2)
                             .padding(-4))
-                        .frame(minHeight: WebTheme.minTapTarget)
+                        .frame(minHeight: tapTarget)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.borderless)
@@ -120,7 +123,7 @@ struct CoverPickRow: View {
                     .font(JPFont.body.weight(.semibold))
                     .foregroundStyle(WebTheme.accentText)
                     .padding(.horizontal, 16)
-                    .frame(minHeight: WebTheme.minTapTarget)
+                    .frame(minHeight: tapTarget)
                     .background(WebTheme.accentFill, in: Capsule())
             }
             .buttonStyle(.borderless)
