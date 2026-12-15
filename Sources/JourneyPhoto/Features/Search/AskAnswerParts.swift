@@ -474,14 +474,18 @@ struct AskNextChips: View {
         FlowLayout(spacing: 8, lineSpacing: 0) {
             ForEach(chips, id: \.self) { chip in
                 Button { onFill(chip) } label: {
+                    // 2026-12-15 判断（札 #938）: 長い頼み（観光スポットの名前入り）も「…」で切らず折り返す。
+                    // 1行のときは今までどおり丸い札（高さ 34、角 17）、2行になったら同じ角の札で縦に伸びる
                     Text(chip)
                         .font(.footnote)
                         .foregroundStyle(WebTheme.chipText)
-                        .lineLimit(1)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
                         .frame(minHeight: 34)
-                        .background(WebTheme.surface, in: Capsule())
-                        .overlay(Capsule().strokeBorder(WebTheme.hairline, lineWidth: JPStroke.hairline))
+                        .background(WebTheme.surface, in: RoundedRectangle(cornerRadius: 17))
+                        .overlay(RoundedRectangle(cornerRadius: 17).strokeBorder(WebTheme.hairline, lineWidth: JPStroke.hairline))
                         // 見た目 34、当たり 44
                         .frame(minHeight: WebTheme.minTapTarget)
                         .contentShape(Rectangle())
