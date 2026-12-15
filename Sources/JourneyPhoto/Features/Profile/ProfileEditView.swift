@@ -34,6 +34,8 @@ struct ProfileEditView: View {
     @State private var showSongPicker = false
     /// 流し始め（好きな部分）を選んでいる曲（2026-12-16 owner「マイページの曲の好きな部分を設定できるようにしたい」）
     @State private var songStartTarget: SongStartTarget?
+    /// フル尺（YouTube）を付ける曲
+    @State private var fullLengthTarget: SongStartTarget?
 
     @State private var coverItem: PhotosPickerItem?
     @State private var pendingAvatar: Data?
@@ -472,6 +474,16 @@ struct ProfileEditView: View {
             }
             .presentationDetents([.large])
         }
+        .sheet(item: $fullLengthTarget) { target in
+            NavigationStack {
+                // フル尺の動画を付けて、好きな位置を流し始めにする（30秒の試聴はそのまま）
+                ProfileSongFullLengthEditor(song: target.song) { updated in
+                    guard let index = songs.firstIndex(where: { $0.previewUrl == target.song.previewUrl }) else { return }
+                    songs = ProfileSongs.replacing(songs, at: index, with: updated)
+                }
+            }
+            .presentationDetents([.large])
+        }
     }
 
     /// 流し始めを選ぶ曲（`sheet(item:)` に渡す）
@@ -489,6 +501,16 @@ struct ProfileEditView: View {
             } label: {
                 Label(L("流し始め（\(Photo.Song.startLabel(song.startSec))）",
                         "Start point (\(Photo.Song.startLabel(song.startSec)))"), systemImage: "waveform")
+            }
+            // フル尺（YouTube）。付けると、ページの曲の行に「フル尺」が出る
+            Button {
+                fullLengthTarget = SongStartTarget(song: song)
+            } label: {
+                Label(song.youtubeId == nil
+                      ? L("フル尺を付ける（YouTube）", "Add full song (YouTube)")
+                      : L("フル尺（\(YouTubeLink.startLabel(song.youtubeStart))）",
+                          "Full song (\(YouTubeLink.startLabel(song.youtubeStart)))"),
+                      systemImage: "play.rectangle")
             }
             if index > 0 {
                 Button {
@@ -513,8 +535,8 @@ struct ProfileEditView: View {
                 .frame(width: WebTheme.minTapTarget, height: WebTheme.minTapTarget)
                 .contentShape(Rectangle())
         }
-        .accessibilityLabel(L("「\(song.title)」の流し始めを選ぶ、並べ替える、外す",
-                              "Choose the start point, reorder or remove \(song.title)"))
+        .accessibilityLabel(L("「\(song.title)」の流し始めとフル尺を選ぶ、並べ替える、外す",
+                              "Choose the start point or full song, reorder or remove \(song.title)"))
     }
 
     private func load() async {
