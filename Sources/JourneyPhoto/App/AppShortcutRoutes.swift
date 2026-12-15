@@ -29,8 +29,8 @@ enum AppShortcutRoutes {
     /// サイトのリンク（写真・人・QR・観光スポット）。ホームに積んで開く（`SiteLink`・札 #545 の第2段）。
     /// サイトの形でなければ何もしないで false（Google のログインの戻りなど、ほかの URL はほかの口が受ける）
     @discardableResult
-    static func openSiteLink(_ url: URL) -> Bool {
-        guard let link = SiteLink.parse(url) else { return false }
+    static func openSiteLink(_ url: URL, base: URL = AppConfig.siteBaseURL) -> Bool {
+        guard let link = SiteLink.parse(url, base: base) else { return false }
         TabRouter.shared.openOnHome(.siteLink(link))
         return true
     }

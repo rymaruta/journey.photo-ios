@@ -109,10 +109,10 @@ final class SiteLinkTests: XCTestCase {
     func testOpenSiteLinkQueuesOnHome() {
         let router = TabRouter.shared
         _ = router.takePendingHomeScreen()
-        XCTAssertTrue(AppShortcutRoutes.openSiteLink(URL(string: "https://journey-photo.com/photo/p_123")!))
+        XCTAssertTrue(AppShortcutRoutes.openSiteLink(URL(string: "https://journey-photo.com/photo/p_123")!, base: base))
         XCTAssertEqual(router.takePendingHomeScreen(), .siteLink(.photo("p_123")))
         // ほかの URL は積まない
-        XCTAssertFalse(AppShortcutRoutes.openSiteLink(URL(string: "https://example.com/photo/p_123")!))
+        XCTAssertFalse(AppShortcutRoutes.openSiteLink(URL(string: "https://example.com/photo/p_123")!, base: base))
         XCTAssertNil(router.takePendingHomeScreen())
     }
 }
