@@ -1,4 +1,5 @@
 import Foundation
+import Combine
 
 /// 旅の一冊の「その日のことば」の状態（決まりは `DayWords` の注記・デザインの頁24 案4）。
 ///
