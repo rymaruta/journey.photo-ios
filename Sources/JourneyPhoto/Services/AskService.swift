@@ -247,12 +247,14 @@ enum AskFixture {
         case "usedUpMonth": throw AskService.Failure.limit(.month, nil)
         case "global": throw AskService.Failure.limit(.global, nil)
         case "pro":
-            return AskUsage(tier: "pro", kind: kind.rawValue, day: .init(used: 1, limit: AskLimits.proDay, remaining: 19),
-                            month: .init(used: 1, limit: AskLimits.proMonth, remaining: 299, resetsOn: TripAIText.nextReset()),
+            return AskUsage(tier: "pro", kind: kind.rawValue, day: .init(used: 1, limit: AskLimits.proDay, remaining: AskLimits.proDay - 1),
+                            month: .init(used: 1, limit: AskLimits.proMonth, remaining: AskLimits.proMonth - 1, resetsOn: TripAIText.nextReset()),
                             serverAllowed: true)
         default:
-            return AskUsage(tier: "free", kind: kind.rawValue, day: .init(used: 1, limit: AskLimits.freeDay, remaining: 2),
-                            month: .init(used: 3, limit: AskLimits.freeMonth, remaining: 7, resetsOn: TripAIText.nextReset()),
+            // 残りは「今日はあと2回」「今月はあと7回」のまま（UI テストが読む）。使った数を上限から逆に出す
+            return AskUsage(tier: "free", kind: kind.rawValue,
+                            day: .init(used: AskLimits.freeDay - 2, limit: AskLimits.freeDay, remaining: 2),
+                            month: .init(used: AskLimits.freeMonth - 7, limit: AskLimits.freeMonth, remaining: 7, resetsOn: TripAIText.nextReset()),
                             serverAllowed: false)
         }
     }

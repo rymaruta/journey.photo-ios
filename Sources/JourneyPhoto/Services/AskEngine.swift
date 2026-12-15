@@ -677,8 +677,12 @@ final class AskEngine: ObservableObject {
     private func fill(_ answer: inout AskAnswer, picks: [AskLibrary.Pick], query: AskLibrary.Query, intent: AskQuery.Intent,
                       question: String, extraPhotoIds: [String], library: AskLibrary, backend: Backend) async {
         answer.chips = chips(query: query, library: library)
+        // 答えのもと（時期と光の数字・2026-12-15 判断）。1つの所について「いつ」「何時」と聞いたときだけ
+        answer.facts = AskFacts.sheet(question: question, picks: picks.map(\.spot), library: library)
         if intent.near, library.here == nil { answer.note = answer.note ?? AskText.noLocationLine }
-        if query.season != nil, Self.asksWeekly(question) { answer.note = answer.note ?? AskText.weeklyLine }
+        // 週ごとの見頃は台帳に無い。答えのもとにみんなの写真の月の数があれば、そちらが答えになるので添え書きは出さない
+        let hasSeasonFact = answer.facts?.rows.contains { $0.kind == .season } ?? false
+        if query.season != nil, Self.asksWeekly(question), !hasSeasonFact { answer.note = answer.note ?? AskText.weeklyLine }
         guard !picks.isEmpty else {
             answer.photoIds = extraPhotoIds
             rememberPhotos(library: library, ids: extraPhotoIds)

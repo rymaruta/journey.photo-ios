@@ -43,7 +43,9 @@ enum AskDevice {
         観光スポットごとの理由は lead に書かず、reasons に、道具が返した名前のまま1つずつ、1文で書きます。
         写真のことは findPhotos、利用者自身の行きたい場所は myWishlist、利用者自身の旅行プランは myTrips、
         アプリの使い方は appHelp で引いて答えます。引けないことは、一般的な知識で短く答えます。
-        季節の案内は春夏秋冬の4つだけで、週ごとの見頃は分かりません。分からないことは分からないと言います。
+        季節の案内は春夏秋冬の4つだけで、週ごとの見頃は分かりません。
+        質問の後に「答えのもと」があるときは、時期と時刻はその数字だけを使い、ほかの月日や時刻を作りません。
+        分からないことは分からないと言います。
         DM やコメントの返事の文は書きません。
         \(AskGuard.safetyInstructions)
         """
@@ -52,13 +54,17 @@ enum AskDevice {
     /// 渡す文（直前の2往復と質問）。前のやりとりはデータとして囲む。2026-12-01 判断: 質問は囲まない
     /// （囲むと、AI が質問をデータとみて答えないことがあった）。区切りの印の字だけは質問から消す（`AskGuard.plain`）。
     /// 前の答えは、文と挙げた所の名前（`AskContext.answerText`）
-    static func prompt(_ question: String, history: [AskService.Turn]) -> String {
+    ///
+    /// 2026-12-15 判断: 質問に観光スポットの名前があり、時期か時刻を聞いているときは、アプリが数えた答えのもと
+    /// （`AskFacts`）をデータとして足す。答えの下に出す数字と、AI の文の数字をそろえるため
+    static func prompt(_ question: String, history: [AskService.Turn], facts: AskFactSheet? = nil) -> String {
         var lines: [String] = []
         for turn in history.suffix(AskService.historyTurns) {
             lines.append("前の質問: " + AskGuard.dataBlock(turn.question, limit: 200))
             lines.append("前の答え: " + AskGuard.dataBlock(turn.answer, limit: 400))
         }
         lines.append("質問: " + AskGuard.plain(question, limit: AskQuery.maxLength))
+        if let facts { lines.append("答えのもと: " + AskGuard.dataBlock(AskFacts.promptLines(facts), limit: 300)) }
         return lines.joined(separator: "\n")
     }
 
@@ -107,15 +113,16 @@ enum AskDevice {
             let box = AskLibraryBox(library, count: asked.count, month: asked.month)
             let shortBox = AskLibraryBox(library, count: asked.count, month: asked.month, lineLimit: retryLines)
             let limit = asked.count ?? AskLibrary.maxSpots
+            let facts = AskFacts.sheet(question: question, picks: [], library: library)
             return await withTaskGroup(of: Result?.self) { group in
                 group.addTask {
                     do {
-                        return try await respond(question, history: history, box: box, collector: AskCollector(limit: limit))
+                        return try await respond(question, history: history, facts: facts, box: box, collector: AskCollector(limit: limit))
                     } catch let error where AskDevice.exceededContext(error) {
                         // 2026-12-01 判断: 文脈が長すぎた。前のやりとりを外し、渡す行を減らして、もう1回だけ試す
                         DevLog.print("[ask] device failed \(errorKind(error)), retrying shorter")
                         do {
-                            return try await respond(question, history: [], box: shortBox, collector: AskCollector(limit: limit))
+                            return try await respond(question, history: [], facts: facts, box: shortBox, collector: AskCollector(limit: limit))
                         } catch {
                             DevLog.print("[ask] device failed \(errorKind(error))")
                             return nil
@@ -142,7 +149,7 @@ enum AskDevice {
     #if canImport(FoundationModels)
     /// 端末の AI に1回聞く（道具が AI に返す行の数は `box.lineLimit`）
     @available(iOS 26.0, macOS 26.0, *)
-    private static func respond(_ question: String, history: [AskService.Turn], box: AskLibraryBox,
+    private static func respond(_ question: String, history: [AskService.Turn], facts: AskFactSheet?, box: AskLibraryBox,
                                 collector: AskCollector) async throws -> Result {
         let tools: [any Tool] = [
             AskSpotsTool(box: box, collector: collector),
@@ -156,7 +163,7 @@ enum AskDevice {
         // 2026-11-20 判断（札 #663）: 決まった形（頭の文と、観光スポットごとの理由）で受ける。
         // 受けた形は「文＋- 名前: 理由」の行にそろえ、呼び手が `AskAnswerShape` で札に振り分ける
         // （サーバーの答えと同じ道。名前が札に合わない理由は出さない）
-        let response = try await session.respond(to: prompt(question, history: history),
+        let response = try await session.respond(to: prompt(question, history: history, facts: facts),
                                                  generating: AskDeviceReply.self,
                                                  options: GenerationOptions(temperature: 0.3))
         let reply = response.content

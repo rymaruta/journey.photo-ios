@@ -4,7 +4,8 @@ import Foundation
 /// （`POST /user/trip-ai` `{"action":"reserve","kind":"ask"|"trip","via":"device"|"server"}`）。
 ///
 /// 上限（サーバーが決める。ここの数は返事が無いときの表示だけ・`AskLimits`）:
-/// - AI に頼む: 無料 1日3回かつ月10回、Pro 1日20回かつ月300回
+/// - AI に頼む: 無料 1日20回かつ月300回、Pro 1日50回かつ月1000回（2026-12-15 ひゃんさんの依頼で上げた。札 #935。
+///   無料は端末の AI だけで費用0円。Pro のサーバーの AI は月90円の1人の止めのまま）
 /// - 旅行プランの AI: 無料 1日5回かつ月30回、Pro 1日20回かつ月300回
 ///
 /// 取れないとき（429）の `reason`: `day`（今日の分）、`month`（今月の分）、`userCost`（1人ごとの推定金額の止め・月90円）、
@@ -42,10 +43,10 @@ struct AskUsage: Decodable, Equatable {
 
 /// 回数の数（返事が無いときの表示だけ。正はサーバーの `tripAiConfig.ts`）
 enum AskLimits {
-    static let freeDay = 3
-    static let freeMonth = 10
-    static let proDay = 20
-    static let proMonth = 300
+    static let freeDay = 20
+    static let freeMonth = 300
+    static let proDay = 50
+    static let proMonth = 1000
     /// 旅行プランの AI の1日の数（月はサーバーの `TRIP_AI_LIMITS` と同じ `TripAILimits`）
     static let tripFreeDay = 5
     static let tripProDay = 20
