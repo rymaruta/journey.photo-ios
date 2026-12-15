@@ -100,7 +100,8 @@ struct ProfileBgmLine: View {
     private var playButton: some View {
         let playing = player.isPlaying(song.previewURL)
         return Button {
-            player.toggle(song.previewURL, song: song)
+            // 持ち主が選んだ流し始め（好きな部分）から鳴らす（2026-12-16 owner）
+            player.toggle(song.previewURL, song: song, from: Double(song.startSec ?? 0))
         } label: {
             HStack(spacing: Self.artworkSpacing) {
                 jacket(playing: playing)
@@ -194,7 +195,7 @@ struct ProfileBgmLine: View {
                                 paused: Self.progressTicksPerSecond(playing: true, appeared: appeared,
                                                                     inViewport: inViewport,
                                                                     reduceMotion: reduceMotion) == 0)) { _ in
-            edge(progress: player.previewProgress(for: song.previewURL))
+            edge(progress: player.previewProgress(for: song.previewURL, from: Double(song.startSec ?? 0)))
         }
     }
 

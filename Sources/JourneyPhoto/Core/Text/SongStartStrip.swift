@@ -87,9 +87,9 @@ enum SongStartStrip {
         return String(format: "%d:%02d", sec / 60, sec % 60)
     }
 
-    /// 数字の横の「から 5秒」
-    static func lengthNote(window: Int) -> String {
-        L("から\(window)秒", "for \(window)s")
+    /// 数字の横の「から 5秒」。終わりまで鳴らす所（マイページの曲）は「から最後まで」
+    static func lengthNote(window: Int, untilEnd: Bool = false) -> String {
+        untilEnd ? L("から最後まで", "to the end") : L("から\(window)秒", "for \(window)s")
     }
 
     /// 試聴の状態（読み込み中・鳴っている・流せない・止まっている）

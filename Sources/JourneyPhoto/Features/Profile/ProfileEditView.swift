@@ -32,6 +32,8 @@ struct ProfileEditView: View {
     /// いま持っている曲（5曲まで・`ProfileSongs`）。**丸ごと覚えておく**——変えた時だけ丸ごと送る（`ProfileDraft.patch`）
     @State private var songs: [Photo.Song] = []
     @State private var showSongPicker = false
+    /// 流し始め（好きな部分）を選んでいる曲（2026-12-16 owner「マイページの曲の好きな部分を設定できるようにしたい」）
+    @State private var songStartTarget: SongStartTarget?
 
     @State private var coverItem: PhotosPickerItem?
     @State private var pendingAvatar: Data?
@@ -459,11 +461,35 @@ struct ProfileEditView: View {
                 }
             }
         }
+        .sheet(item: $songStartTarget) { target in
+            NavigationStack {
+                // ストーリーの「流し始め」と同じ画面。マイページでは選んだ位置から試聴の終わりまで鳴る
+                SongStartSheet(song: target.song, durationSec: ProfileSongs.startWindow, untilEnd: true) { picked in
+                    // 並べ替えや外すのと重なっても、同じ曲の所だけを入れ替える
+                    guard let index = songs.firstIndex(where: { $0.previewUrl == target.song.previewUrl }) else { return }
+                    songs = ProfileSongs.replacing(songs, at: index, with: picked)
+                }
+            }
+            .presentationDetents([.large])
+        }
+    }
+
+    /// 流し始めを選ぶ曲（`sheet(item:)` に渡す）
+    private struct SongStartTarget: Identifiable {
+        let song: Photo.Song
+        var id: String { song.previewUrl }
     }
 
     /// 曲の行の「…」: 並べ替えと外す（長押しで動かす・スワイプで外すのと同じ。見えるところにも置く）
     private func songMenu(index: Int, song: Photo.Song) -> some View {
         Menu {
+            // 流し始め（好きな部分）。ストーリーの曲のメニューと同じ言い方で、いまの位置を出す
+            Button {
+                songStartTarget = SongStartTarget(song: song)
+            } label: {
+                Label(L("流し始め（\(Photo.Song.startLabel(song.startSec))）",
+                        "Start point (\(Photo.Song.startLabel(song.startSec)))"), systemImage: "waveform")
+            }
             if index > 0 {
                 Button {
                     songs = ProfileSongs.moving(songs, from: index, to: 0)
@@ -487,7 +513,8 @@ struct ProfileEditView: View {
                 .frame(width: WebTheme.minTapTarget, height: WebTheme.minTapTarget)
                 .contentShape(Rectangle())
         }
-        .accessibilityLabel(L("「\(song.title)」を並べ替える、外す", "Reorder or remove \(song.title)"))
+        .accessibilityLabel(L("「\(song.title)」の流し始めを選ぶ、並べ替える、外す",
+                              "Choose the start point, reorder or remove \(song.title)"))
     }
 
     private func load() async {
