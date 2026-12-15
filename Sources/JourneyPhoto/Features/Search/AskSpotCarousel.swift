@@ -4,7 +4,7 @@ import SwiftUI
 // 模型: Artifact「AI に頼む 答えの見た目」（https://claude.ai/artifact/JQU5fnbW8J6RjKqT7P8qpU）の A。
 // 値は模型どおり（板「journey.photo iOS」の黒塗りの真鍮。DesignSystem 01〜05、Components 01〜06）。
 // - はじめの1〜2文は明朝 20pt（4行を超えるときは 18pt・`AskAnswerShape.leadPointSize`）
-// - 写真の大きな札（幅 268、写真の高さ 190、角 16）を横に送る。札には名前（明朝 18）、理由1行（13、text-2）、
+// - 写真の大きな札（幅 268、写真の高さ 190、角 16）を横に送る。札には名前（明朝 18）、理由（13、text-2。2026-12-15 から行数で切らない）、
 //   おすすめの季節と撮影に向く時間帯のチップ（台帳に欄がある所だけ）、「行きたい」（高さ 36、当たり 44）
 // - 札を送ると地図のピンが大きくなり（`SpotMapMarker.selected`）、ピンを押すと札がその場所へ送られる
 // - 札を押すと観光スポットの頁、写真を押すと持ち主の写真の詳細へ（写真の格子は `AskThreadView.photoGrid`）
@@ -260,6 +260,15 @@ struct AskSpotCarousel: View {
     @State private var firstXAtAppear: CGFloat?
     @State private var firstXAfterHalf: CGFloat?
 
+    /// 札ごとに添える文（AI の理由は全部、無ければ台帳の案内のはじめの1文・`AskAnswerShape.cardReason`）
+    private var cardReasons: [String: String] {
+        var out: [String: String] = [:]
+        for spot in spots {
+            out[spot.spotId] = AskAnswerShape.cardReason(ai: reasons[spot.spotId], guide: AskLibrary.guide(for: spot, season: season))
+        }
+        return out
+    }
+
     /// 札1枚の幅（大きな字では見えている幅の 86%）
     private var cardWidth: CGFloat {
         dynamicType.isAccessibilitySize && containerWidth > 0 ? containerWidth * 0.86 : Self.cardWidth
@@ -279,9 +288,12 @@ struct AskSpotCarousel: View {
             }
             ScrollViewReader { proxy in
                 ScrollView(.horizontal, showsIndicators: false) {
+                    let texts = cardReasons
+                    let slots = Array(Set(texts.values)).sorted()
                     LazyHStack(alignment: .top, spacing: Self.gap) {
                         ForEach(spots) { spot in
-                            AskSpotCard(spot: spot, reason: reasons[spot.spotId] ?? AskLibrary.guide(for: spot, season: season),
+                            AskSpotCard(spot: spot, reason: texts[spot.spotId],
+                                        reasonSlots: slots,
                                         officialSpots: officialSpots, photos: photos, photosKnown: photosKnown)
                                 // 大きな字では札の幅を画面の 86% に広げる（模型の「確かめていないこと」の想定）
                                 .frame(width: cardWidth)
@@ -434,6 +446,9 @@ struct AskCardSnap: ScrollTargetBehavior {
 struct AskSpotCard: View {
     let spot: OfficialSpot
     let reason: String?
+    /// 並びのほかの札の文（2026-12-15 判断・札 #938）。文は行数で切らずに全部出し、どの札も最も長い文の高さにそろえる
+    /// （見えない字で場所だけ取る。札の下の季節と「行きたい」の段が札ごとに上下しない）。縦に積むときは空
+    var reasonSlots: [String] = []
     let officialSpots: [OfficialSpot]
     let photos: [Photo]
     let photosKnown: Bool
@@ -480,12 +495,22 @@ struct AskSpotCard: View {
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("search.ask.spot")
                 if let reason, !reason.isEmpty {
-                    Text(reason)
-                        .jpSystemFont(13, relativeTo: .footnote)
-                        .foregroundStyle(WebTheme.text2)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                        .accessibilityIdentifier("search.ask.spotReason")
+                    ZStack(alignment: .topLeading) {
+                        ForEach(reasonSlots.filter { $0 != reason }, id: \.self) { other in
+                            reasonText(other)
+                                .hidden()
+                                .accessibilityHidden(true)
+                        }
+                        reasonText(reason)
+                            .accessibilityIdentifier("search.ask.spotReason")
+                    }
+                } else if !reasonSlots.isEmpty {
+                    ZStack(alignment: .topLeading) {
+                        ForEach(reasonSlots, id: \.self) { other in
+                            reasonText(other).hidden()
+                        }
+                    }
+                    .accessibilityHidden(true)
                 }
                 HStack(alignment: .center, spacing: 8) {
                     AskSpotTags(spot: spot)
@@ -503,6 +528,15 @@ struct AskSpotCard: View {
         .overlay(RoundedRectangle(cornerRadius: AskSpotCarousel.cardRadius).strokeBorder(WebTheme.hairline, lineWidth: JPStroke.hairline))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("search.ask.card")
+    }
+
+    /// 札に添える文（13、text-2）。行数で切らず、折り返して全部出す
+    private func reasonText(_ text: String) -> some View {
+        Text(text)
+            .jpSystemFont(13, relativeTo: .footnote)
+            .foregroundStyle(WebTheme.text2)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

@@ -619,8 +619,9 @@ final class AskEngine: ObservableObject {
         let kind = AskFormCheck.kind(ai: declared, words: AskAnswerKind.byWords(question), spotCount: shown.count)
         answer.kind = kind
         if AskFormCheck.unreadable(ai: declared, spotCount: shown.count) { answer.unreadable = true }
-        // 2026-11-20 判断（札 #663）: 札のある答えの文ははじめの1〜2文だけ。「- 名前: 説明」の行は札の理由に振り分け、札に無い名前の行は出さない。
-        // 2026-12-01 判断: 札の無い文だけの答え（text、steps）は、箇条も文として残して 300 字まで（`AskAnswerShape.textLimit`）
+        // 2026-11-20 判断（札 #663）: 「- 名前: 説明」の行は札の理由に振り分け、札に無い名前の行は出さない。
+        // 2026-12-01 判断: 札の無い文だけの答え（text、steps）は、箇条も文として残す。
+        // 2026-12-15 判断（札 #938）: 文は字数で切らず、全部出す（`AskAnswerShape`）
         let textOnly = shown.isEmpty && (kind == .text || kind == .steps)
         let shaped = AskAnswerShape.shape(screened.text, spots: shown.map(\.spot), textOnly: textOnly)
         // 2026-12-01 判断: 台帳に無い場所らしい名前で替えるのは、札のある答えの頭の文と札の理由だけ

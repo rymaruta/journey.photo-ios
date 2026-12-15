@@ -300,7 +300,9 @@ enum AskFold {
             // 2026-11-21 判断（確かめ役の指摘）: 「札」は中の言葉。呼び名は「観光スポット」
             return L("観光スポット\(names.count)つ（\(head)\(more)）", "\(names.count) spots (\(head)\(more))")
         }
-        let lead = AskAnswerShape.lead(answer.text)
+        // 畳んだ1行は、はじめの1文の頭だけ（押すと答えが全部開く）
+        let firstLine = AskAnswerShape.lead(answer.text).components(separatedBy: .newlines).first ?? ""
+        let lead = AskAnswerShape.firstSentence(firstLine)
         return lead.count > 28 ? String(lead.prefix(27)) + "…" : lead
     }
 }

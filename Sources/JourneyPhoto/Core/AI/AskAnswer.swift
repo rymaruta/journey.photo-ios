@@ -205,13 +205,13 @@ enum AskServerNotice {
 /// - 端末の AI の答えにもサーバーの答えにも使う（サーバーは変えない）
 ///
 /// 2026-12-01 判断（owner「AI機能の品質上げたいね。回答になってないときある」）: 札の無い文だけの答え（種類が text と steps）は、
-/// 1〜2文、80字では答えきれず、箇条の中身を捨てて答えになっていなかった。文だけの答えは、合わない箇条も文として残し、
-/// **300字まで**にする（`shape(_:spots:textOnly:)`）。札のある答えは今までどおり頭の1〜2文
+/// 合わない箇条も文として残す（`shape(_:spots:textOnly:)`）。
+///
+/// 2026-12-15 判断（owner「AIに頼むの結果の文章も途中で切れるのではなく表示されて欲しい」・札 #938）: AI の答えの文は
+/// **字数で切らない**。前は札のある答えを 80 字、文だけの答えを 300 字で切り、「…」で終わったり後ろの行が消えたりしていた。
+/// 長さは AI への頼み（端末は 60 字と 300 字、サーバーは 120〜200 字）で決め、画面では言い切った文を全部出す。
+/// 札のある答えで箇条の行を文に混ぜない決まり（台帳に無い所を AI が作った恐れ）は今までどおり
 enum AskAnswerShape {
-
-    static let leadLimit = 80
-    /// 文だけの答え（種類が text と steps）の上限
-    static let textLimit = 300
 
     // MARK: - 案A の頭の1〜2文（2026-11-20 owner 承認・Artifact「AI に頼む 答えの見た目」）
 
@@ -252,7 +252,7 @@ enum AskAnswerShape {
         var reasons: [String: String]
     }
 
-    /// `textOnly`: 札の無い文だけの答え（種類が text と steps）。合わない箇条も1行ずつ文として残し、`textLimit` 字まで
+    /// `textOnly`: 札の無い文だけの答え（種類が text と steps）。合わない箇条も1行ずつ文として残す
     static func shape(_ text: String, spots: [OfficialSpot], textOnly: Bool = false) -> Shaped {
         var leadLines: [String] = []
         var reasons: [String: String] = [:]
@@ -284,44 +284,35 @@ enum AskAnswerShape {
         return dropListMark(line)
     }
 
-    /// 文だけの答え（`textLimit` 字まで）。行の切れ目で区切り、入りきらない行は文の切れ目まで入れる
+    /// 文だけの答え。行ごとに太字の印を外し、箇条へつなぐ「:」は句点にして、行の切れ目で並べる（字数では切らない）
     static func body(_ lines: [String]) -> String {
-        var out: [String] = []
-        var used = 0
-        for raw in lines {
+        lines.compactMap { raw -> String? in
             // 太字の印（**）だけ外す。「投稿」のようなかぎかっこは、押す所の名前なので残す
             var line = raw.replacingOccurrences(of: "**", with: "").trimmingCharacters(in: .whitespaces)
             if line.hasSuffix(":") || line.hasSuffix("：") { line = String(line.dropLast()) + "。" }
-            guard !line.isEmpty else { continue }
-            let extra = line.count + (out.isEmpty ? 0 : 1)
-            if used + extra <= textLimit {
-                out.append(line)
-                used += extra
-                continue
-            }
-            // 入りきらない行は、入る文だけ（1文も入らず、何も出していなければ「、」で切る）
-            var part = ""
-            for sentence in splitSentences(line) {
-                guard used + (out.isEmpty ? 0 : 1) + part.count + sentence.count <= textLimit else { break }
-                part += sentence
-            }
-            if !part.isEmpty { out.append(part) } else if out.isEmpty { out.append(cut(line, limit: textLimit)) }
-            break
+            return line.isEmpty ? nil : line
         }
-        return out.joined(separator: "\n")
+        .joined(separator: "\n")
     }
 
-    /// はじめの1〜2文（80字まで）
+    /// 札のある答えの頭の文。印を外し、箇条へつなぐ終わり（「次の通りです:」）は句点にする（字数では切らない・2026-12-15 判断）
     static func lead(_ text: String) -> String {
         var t = stripMarkup(text).trimmingCharacters(in: .whitespacesAndNewlines)
-        // 「おすすめは次の通りです:」のように箇条へつなぐ終わりは句点にする
         if t.hasSuffix(":") || t.hasSuffix("：") { t = String(t.dropLast()) + "。" }
-        guard !t.isEmpty else { return "" }
-        let sentences = splitSentences(t)
-        var out = sentences.first ?? t
-        if out.count > leadLimit { return cut(out) }
-        if sentences.count > 1, out.count + sentences[1].count <= leadLimit { out += sentences[1] }
-        return out
+        return t
+    }
+
+    /// はじめの1文（畳んだ答えの1行や、台帳の案内を札に添えるとき）。句点は残す
+    static func firstSentence(_ text: String) -> String {
+        splitSentences(text.trimmingCharacters(in: .whitespacesAndNewlines)).first ?? ""
+    }
+
+    /// 札の観光スポットに添える文: AI の理由があれば全部、無ければ台帳の案内のはじめの1文（2026-12-15 判断）。
+    /// 札の並びでは行数で切らず、どの札も最も長い文の高さにそろえる（`AskSpotCard.reasonSlots`）
+    static func cardReason(ai: String?, guide: String?) -> String? {
+        if let ai = ai?.trimmingCharacters(in: .whitespacesAndNewlines), !ai.isEmpty { return ai }
+        let first = firstSentence(guide ?? "")
+        return first.isEmpty ? nil : first
     }
 
     static func splitSentences(_ t: String) -> [String] {
@@ -337,15 +328,6 @@ enum AskAnswerShape {
         let rest = cur.trimmingCharacters(in: .whitespaces)
         if !rest.isEmpty { out.append(rest) }
         return out
-    }
-
-    /// 1文が上限（ふだんは80字）を超えたら、上限までの最後の「、」で切って「…」
-    static func cut(_ sentence: String, limit: Int = leadLimit) -> String {
-        let head = String(sentence.prefix(limit))
-        if let comma = head.lastIndex(where: { $0 == "、" || $0 == "," }), head.distance(from: head.startIndex, to: comma) >= 10 {
-            return String(head[..<comma]) + "…"
-        }
-        return String(sentence.prefix(limit - 1)) + "…"
     }
 
     /// 箇条の行（「- 名前: 説明」「・名前：説明」「1. 名前: 説明」）

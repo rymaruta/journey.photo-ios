@@ -25,16 +25,18 @@ struct AskWideSpotCard: View {
     static var mapHeight: CGFloat { AskSpotCarousel.mapHeight }
 
     /// 見どころ（台帳の季節と時間帯の案内の初めの1文。無ければ概要）。3つまで
+    /// 2026-12-15 判断（札 #938）: AI の理由は1文目だけにせず全部、台帳の案内ははじめの1文。どちらも行数で切らない
     nonisolated static func highlights(_ spot: OfficialSpot, reason: String?) -> [String] {
         var out: [String] = []
-        func add(_ raw: String?) {
+        func add(_ raw: String?, whole: Bool = false) {
             guard let raw else { return }
-            let first = AskAnswerShape.splitSentences(raw.trimmingCharacters(in: .whitespacesAndNewlines)).first ?? ""
-            let line = first.trimmingCharacters(in: CharacterSet(charactersIn: "。 "))
+            let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            let picked = whole ? text : AskAnswerShape.firstSentence(text)
+            let line = picked.trimmingCharacters(in: CharacterSet(charactersIn: "。 "))
             guard !line.isEmpty, !out.contains(line), out.count < 3 else { return }
             out.append(line)
         }
-        add(reason)
+        add(reason, whole: true)
         spot.seasons.forEach { add($0.text) }
         spot.times.forEach { add($0.text) }
         if out.isEmpty { add(spot.summary) }
@@ -94,7 +96,6 @@ struct AskWideSpotCard: View {
                                 Text(line)
                                     .jpSystemFont(14, relativeTo: .subheadline)
                                     .foregroundStyle(WebTheme.text)
-                                    .lineLimit(2)
                                     .fixedSize(horizontal: false, vertical: true)
                                     .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
                                     .overlay(alignment: .bottom) {
@@ -148,7 +149,8 @@ struct AskSpotStack: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             ForEach(spots) { spot in
-                AskSpotCard(spot: spot, reason: reasons[spot.spotId] ?? AskLibrary.guide(for: spot, season: season),
+                AskSpotCard(spot: spot,
+                            reason: AskAnswerShape.cardReason(ai: reasons[spot.spotId], guide: AskLibrary.guide(for: spot, season: season)),
                             officialSpots: officialSpots, photos: photos, photosKnown: photosKnown)
             }
         }

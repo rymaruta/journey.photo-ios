@@ -25,13 +25,13 @@ final class AskAnswerShapeTests: XCTestCase {
         ]
     }
 
-    /// 写真の8行: 文は1〜2文、理由は札に付き、札に無い名前は消える
+    /// 写真の8行: 文は箇条を除いた全部（2026-12-15 から3文目も切らない）、理由は札に付き、札に無い名前は消える
     func testPhotoAnswerSplitsIntoLeadAndSpotReasons() throws {
         let rows = try spots()
         let shaped = AskAnswerShape.shape("愛知県で季節の案内がある所を選びました。どこも写真に向きます。季節を変えると、ほかの所も出ます。\n"
                                           + Self.photoAnswer, spots: rows)
-        XCTAssertEqual(shaped.lead, "愛知県で季節の案内がある所を選びました。どこも写真に向きます。", "文がはじめの1〜2文にならない")
-        XCTAssertLessThanOrEqual(shaped.lead.count, AskAnswerShape.leadLimit)
+        XCTAssertEqual(shaped.lead, "愛知県で季節の案内がある所を選びました。どこも写真に向きます。季節を変えると、ほかの所も出ます。",
+                       "文が途中で切れた")
         XCTAssertFalse(shaped.lead.contains("- "), "箇条の行が文に残った")
         XCTAssertEqual(shaped.reasons["sp_aichi"], "秋や冬の朝に訪れると、名古屋城の大天守を思わせる屋根が美しく映えます。")
         XCTAssertEqual(shaped.reasons["sp_atsuta"], "冬や夏に訪れると、織田信長が奉納した信長塀が歴史を感じさせます。")
@@ -64,13 +64,33 @@ final class AskAnswerShapeTests: XCTestCase {
         XCTAssertEqual(shaped.reasons.count, 2)
     }
 
-    /// 1文が80字を超えたら文の切れ目で切る
-    func testLongSentenceIsCut() {
+    /// 2026-12-15 判断（owner「途中で切れるのではなく表示されて欲しい」・札 #938）: 長い文も「…」で切らず、3文目も残す。
+    /// この試験は前の決まり（80字で「…」）に戻すと落ちる
+    func testLongLeadIsNotCut() {
         let long = String(repeating: "瀬戸内の島々を望む展望台から", count: 6) + "、夕日がきれいに見えます。次の文。"
         let lead = AskAnswerShape.lead(long)
-        XCTAssertLessThanOrEqual(lead.count, AskAnswerShape.leadLimit)
-        XCTAssertTrue(lead.hasSuffix("…"))
-        XCTAssertEqual(AskAnswerShape.lead("短い文です。2つ目です。3つ目です。"), "短い文です。2つ目です。")
+        XCTAssertEqual(lead, long)
+        XCTAssertFalse(lead.hasSuffix("…"))
+        XCTAssertEqual(AskAnswerShape.lead("短い文です。2つ目です。3つ目です。"), "短い文です。2つ目です。3つ目です。")
+        // 箇条へつなぐ終わりは句点にする（前のまま）
+        XCTAssertEqual(AskAnswerShape.lead("おすすめは次の通りです:"), "おすすめは次の通りです。")
+    }
+
+    /// 札に添える文: AI の理由は全部、無ければ台帳の案内のはじめの1文
+    func testCardReasonKeepsWholeAIReason() {
+        let ai = "朝の参道が静かで、木漏れ日がきれいです。人が少ない7時台がおすすめです。"
+        XCTAssertEqual(AskAnswerShape.cardReason(ai: ai, guide: "台帳の案内。2文目。"), ai)
+        XCTAssertEqual(AskAnswerShape.cardReason(ai: "  ", guide: "台帳の案内です。2文目です。"), "台帳の案内です。")
+        XCTAssertNil(AskAnswerShape.cardReason(ai: nil, guide: nil))
+        XCTAssertNil(AskAnswerShape.cardReason(ai: nil, guide: "  "))
+    }
+
+    /// 札1枚を広くした答えの見どころ: AI の理由は2文あっても全部、台帳の案内ははじめの1文
+    func testHighlightsKeepWholeAIReason() throws {
+        let spot = try XCTUnwrap(try spots().first)
+        let reason = "秋の朝がきれいです。紅葉が池に映ります。"
+        let lines = AskWideSpotCard.highlights(spot, reason: reason)
+        XCTAssertEqual(lines.first, "秋の朝がきれいです。紅葉が池に映ります")
     }
 
     /// 端末の AI の決まった形の答えも同じ道で札に振り分ける
@@ -83,7 +103,7 @@ final class AskAnswerShapeTests: XCTestCase {
 
     // MARK: - 手順（AskEngine）を通した答え
 
-    /// 端末の AI が写真と同じ形で答えても、答えの文は1〜2文、理由は札、札に無い名前は消える
+    /// 端末の AI が写真と同じ形で答えても、答えの文は箇条を除いた全部（切らない）、理由は札、札に無い名前は消える
     @MainActor
     func testEngineShapesDeviceAnswer() async throws {
         let rows = try AskSamples.ledger()
@@ -108,7 +128,7 @@ final class AskAnswerShapeTests: XCTestCase {
         let engine = AskEngine(history: AskHistoryStore(defaults: UserDefaults(suiteName: "AskAnswerShapeTests.\(UUID().uuidString)")!))
         await engine.start("香川で夕日がきれいな所を教えて", backend: backend)
         let a = try XCTUnwrap(engine.thread.first?.answer)
-        XCTAssertEqual(a.text, "香川で夕日がきれいな所を2つ選びました。どちらも夕方の案内があります。")
+        XCTAssertEqual(a.text, "香川で夕日がきれいな所を2つ選びました。どちらも夕方の案内があります。海に沈む夕日を撮れます。")
         XCTAssertEqual(a.reasons?["sp_yashima"], "山上の展望台から、瀬戸内の島へ沈む夕日が見えます。")
         XCTAssertEqual(a.reasons?["sp_chichibugahama"], "潮だまりに空が映ります。")
         XCTAssertEqual(a.reasons?.count, 2)
