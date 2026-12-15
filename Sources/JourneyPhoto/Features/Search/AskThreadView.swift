@@ -195,6 +195,11 @@ struct AskThreadView: View {
                     leadView(a, layout: layout, spots: spots)
                     Group { formView(layout, a: a, spots: spots) }
                         .modifier(AskReveal(active: fresh, delay: 0.25))
+                    // 答えのもと（時期と光の数字と出どころ・2026-12-15 判断）
+                    if let sheet = a.facts, !sheet.rows.isEmpty {
+                        AskFactsBox(sheet: sheet, showsName: a.spotIds != [sheet.spotId])
+                            .modifier(AskReveal(active: fresh, delay: 0.35))
+                    }
                     let acts = AskAct.acts(for: a, layout: layout, signedIn: auth.userId != nil, offline: connectivity.isOffline)
                     if !acts.isEmpty {
                         AskActsRow(acts: acts, vertical: largeText, busy: makingPlan) { act in tap(act, answer: a, spots: spots) }

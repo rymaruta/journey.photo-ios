@@ -78,6 +78,8 @@ struct AskAnswer: Equatable, Codable {
     var unreadable: Bool? = nil
     /// 旅行プランの答え（流れ）。旅行プランの AI が作って保存したもの
     var plan: AskPlanAnswer? = nil
+    /// 答えのもと（時期と光の数字と、その出どころ・`AskFacts`）。2026-12-15〜。前の版の控えには無いので nil を許す
+    var facts: AskFactSheet? = nil
     /// AI を使った答えか（「AI の答えは間違うことがあります」を出す）
     var usedAI: Bool { engine == .device || engine == .server }
 
@@ -162,6 +164,8 @@ enum AskText {
         return (failedTitle, failedDetail)
     }
     static var noLocationLine: String { L("現在地が分からないので、近さでは絞っていません", "Couldn't get your location, so results aren't sorted by distance.") }
+    /// 答えのもとの箱の眉ラベル（`AskFactsBox`）
+    static var factsTitle: String { L("答えのもと", "Where this comes from") }
     static var weeklyLine: String { L("観光スポットの情報に週ごとの見頃は無いので、季節の案内がある所を出しました", "Spot info has no weekly timing, so these have notes for the season.") }
 
     /// 「現在地から 30km」
