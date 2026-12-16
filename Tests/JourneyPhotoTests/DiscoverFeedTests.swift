@@ -156,7 +156,9 @@ final class DiscoverFeedTests: XCTestCase {
     private func freshDefaults() -> UserDefaults {
         let name = "DiscoverFeedTests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: name)!
-        addTeardownBlock { defaults.removePersistentDomain(forName: name) }
+        defaults.removePersistentDomain(forName: name)
+        // 片づけでは名前だけを持つ（UserDefaults を閉じ込めると、並行処理の確かめで落ちる）
+        addTeardownBlock { UserDefaults.standard.removePersistentDomain(forName: name) }
         return defaults
     }
 
