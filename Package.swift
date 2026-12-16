@@ -60,6 +60,8 @@ let package = Package(
         .target(name: "AuthenticationServices", dependencies: ["SwiftUI"], path: "Shims/AuthenticationServices"),
         // nonce の SHA-256（Apple でサインイン・札 #601）。Linux には CryptoKit が無い
         .target(name: "CryptoKit", path: "Shims/CryptoKit"),
+        // マイページの曲のフル尺（YouTube の埋め込みの再生器・2026-12-16）
+        .target(name: "WebKit", dependencies: ["UIKit"], path: "Shims/WebKit"),
         .target(name: "Amplify", path: "Shims/Amplify"),
         .target(name: "AWSCognitoAuthPlugin", dependencies: ["Amplify"], path: "Shims/AWSCognitoAuthPlugin"),
         .target(name: "AWSPluginsCore", dependencies: ["Amplify"], path: "Shims/AWSPluginsCore"),
@@ -75,7 +77,7 @@ let package = Package(
                 "SwiftUI", "Combine", "UIKit", "PhotosUI", "Photos", "MapKit", "CoreLocation",
                 "AVFoundation", "AVKit", "ImageIO", "CoreImage", "Vision", "UniformTypeIdentifiers", "UserNotifications",
                 "StoreKit", "QuartzCore", "Network", "CoreMotion", "CoreBluetooth", "AudioToolbox", "Amplify", "AWSCognitoAuthPlugin", "AWSPluginsCore",
-                "AuthenticationServices", "CryptoKit",
+                "AuthenticationServices", "CryptoKit", "WebKit",
             ],
             path: "Sources/JourneyPhoto",
             exclude: ["Resources", "Assets.xcassets"],

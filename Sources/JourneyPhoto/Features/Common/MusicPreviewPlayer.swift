@@ -173,10 +173,11 @@ final class MusicPreviewPlayer: ObservableObject {
     /// この再生器を見ている画面（マイページ全体・ミニプレイヤー）が毎回描き直される。
     /// 見たい行が `TimelineView` の中で自分から読みに来る（`ProfileBgmLine`）。
     /// その曲が鳴っていない（止めた・一時停止・別の曲）ときは 0
-    func previewProgress(for url: URL?) -> Double {
+    /// `from` は流し始め（秒）。進みは流し始めから試聴の終わりまでで数える（マイページの曲・2026-12-16）
+    func previewProgress(for url: URL?, from start: Double = 0) -> Double {
         guard isPlaying(url), let player else { return 0 }
         return Self.previewProgress(current: player.currentTime().seconds,
-                                    duration: player.currentItem?.duration.seconds)
+                                    duration: player.currentItem?.duration.seconds, from: start)
     }
 
     /// 試聴のいまの位置（秒）。その曲が鳴っていなければ nil。進みと同じく知らせ（publish）にはしない
@@ -188,15 +189,19 @@ final class MusicPreviewPlayer: ObservableObject {
     }
 
     /// 進みの計算（画面を持たない・単体テスト用）。いつも 0〜1 に収める。
-    /// 長さが読めない（nil・NaN・無限・0 以下）なら 30 秒で割る。今の位置が NaN なら 0
-    nonisolated static func previewProgress(current: Double, duration: Double?) -> Double {
+    /// 長さが読めない（nil・NaN・無限・0 以下）なら 30 秒で割る。今の位置が NaN なら 0。
+    /// `from`（流し始め）があれば、流し始めを 0・試聴の終わりを 1 として数える
+    nonisolated static func previewProgress(current: Double, duration: Double?, from start: Double = 0) -> Double {
         guard current.isFinite, current > 0 else { return 0 }
         var total = previewSeconds
         if let duration, duration.isFinite, duration > 0 { total = duration }
-        return min(1, max(0, current / total))
+        let begin = start.isFinite ? min(max(0, start), total) : 0
+        guard total > begin else { return 1 }
+        return min(1, max(0, (current - begin) / (total - begin)))
     }
 
-    func toggle(_ url: URL?, song: Photo.Song? = nil, origin: PlaybackOrigin = .app) {
+    /// `from` は鳴らし始める位置（秒・マイページの曲の流し始め）
+    func toggle(_ url: URL?, song: Photo.Song? = nil, from startSeconds: Double = 0, origin: PlaybackOrigin = .app) {
         guard let url else { return }
         // **鳴っているときだけ止める。** 一時停止中の同じ曲は ▶ を出しているので、
         // 押したら鳴らす（止めると、▶ を押したのに何も起きない）
@@ -204,7 +209,7 @@ final class MusicPreviewPlayer: ObservableObject {
             stop()
             return
         }
-        start(url, song: song, origin: origin)
+        start(url, song: song, origin: origin, from: startSeconds)
     }
 
     /// 頭から鳴らす（鳴っていても頭出しし直す）。ストーリーの曲に使う——

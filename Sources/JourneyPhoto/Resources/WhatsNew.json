@@ -2,6 +2,24 @@
   "_comment": "「新しくなったこと」の中身（WhatsNew.swift）。版ごとに1つ足す。version はその項目が初めて入る版（MARKETING_VERSION）。新しい版を上に。destination は home / search / map / mypage（下の札）か passBook / visitedMap / tripPlans（ホームに積む画面）のどれか（無ければ説明だけ）。symbol は SF Symbols の名前。announce: true を付けた版だけ起動でシートを出す（無ければホームの印だけ・札 #628。大きく変わる版にだけ付ける、決めるのは owner）",
   "releases": [
     {
+      "version": "1.5.11",
+      "date": "2026-12-16",
+      "items": [
+        {
+          "symbol": "waveform",
+          "title": { "ja": "マイページの曲を好きな部分から", "en": "Play your profile songs from your favorite part" },
+          "detail": { "ja": "プロフィールの編集で、曲の「…」から流し始めを選べます。あなたのページでは、選んだ所から曲が流れます。", "en": "In Edit profile, tap … on a song and choose the start point. Your page plays the song from there." },
+          "destination": "mypage"
+        },
+        {
+          "symbol": "play.rectangle",
+          "title": { "ja": "マイページの曲をフル尺で", "en": "Full-length songs on your page" },
+          "detail": { "ja": "プロフィールの編集で、曲の「…」から YouTube の動画を付けられます。曲の中の好きな所から流せます。", "en": "In Edit profile, tap … on a song to add its YouTube video. You can start it from any point in the song." },
+          "destination": "mypage"
+        }
+      ]
+    },
+    {
       "version": "1.5.10",
       "date": "2026-12-16",
       "items": [

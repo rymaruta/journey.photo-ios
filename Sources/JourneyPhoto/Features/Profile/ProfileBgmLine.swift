@@ -78,21 +78,67 @@ struct ProfileBgmLine: View {
     @State private var inViewport = true
     /// 読んだジャケットと、どの URL の絵か（曲が替わった直後に前の曲の絵を出さない・`SongStickerPainter.Art`）
     @State private var loadedArtwork: SongStickerPainter.LoadedArtwork?
+    /// フル尺の再生器を開いている
+    @State private var showFullLength = false
 
     var body: some View {
-        if typeSize.isAccessibilitySize {
-            // 大きな文字: リンクは曲の下の行（右に寄せたまま）。間はリンクの当たりの上の広げ幅と同じにして、
-            // 曲の再生のボタンと当たりを重ねない
-            VStack(alignment: .trailing, spacing: AppleMusicLink.verticalSlack) {
-                playButton
-                AppleMusicLink(song: song)
+        Group {
+            if typeSize.isAccessibilitySize {
+                // 大きな文字: リンクは曲の下の行（右に寄せたまま）。間はリンクの当たりの上の広げ幅と同じにして、
+                // 曲の再生のボタンと当たりを重ねない
+                VStack(alignment: .trailing, spacing: AppleMusicLink.verticalSlack) {
+                    playButton
+                    HStack(spacing: JPSpace.s) {
+                        fullLengthButton
+                        AppleMusicLink(song: song)
+                    }
+                }
+            } else {
+                HStack(spacing: JPSpace.s) {
+                    playButton
+                    fullLengthButton
+                        .layoutPriority(1)
+                    // フル尺があるときは、リンクを「Apple Music ↗」に縮めて曲名の幅を残す
+                    AppleMusicLink(song: song, compact: song.youtubeId != nil)
+                        .layoutPriority(1)
+                }
             }
-        } else {
-            HStack(spacing: JPSpace.s) {
-                playButton
-                AppleMusicLink(song: song)
-                    .layoutPriority(1)
+        }
+        .sheet(isPresented: $showFullLength) {
+            if let id = song.youtubeId {
+                NavigationStack {
+                    ProfileSongFullLengthPlayer(song: song, videoID: id)
+                }
+                .jpSheetDetents([.medium, .large])
             }
+        }
+    }
+
+    /// 「▶ フル尺」（持ち主が YouTube の動画を付けた曲だけ・2026-12-16 owner）。押すと見える再生器で選んだ位置から流す。
+    /// 字は Apple Music のリンクと同じ形（caption の semibold・真鍮・押せる高さ 44）で、行を増やさない
+    @ViewBuilder
+    private var fullLengthButton: some View {
+        if song.youtubeId != nil {
+            Button {
+                showFullLength = true
+            } label: {
+                HStack(spacing: 3) {
+                    Image(systemName: "play.rectangle")
+                        .font(.system(size: 11, weight: .semibold))
+                        .accessibilityHidden(true)
+                    Text(L("フル尺", "Full song"))
+                        .font(JPFont.caption.weight(.semibold))
+                        .lineLimit(1)
+                }
+                .foregroundStyle(WebTheme.accent)
+                .fixedSize()
+                .frame(minWidth: WebTheme.minTapTarget)
+                .contentShape(VerticalSlackShape(slack: AppleMusicLink.verticalSlack))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(L("フル尺で聴く", "Listen to the full song"))
+            .accessibilityHint(L("YouTube の再生器で、選んだ位置から流します", "Plays from the chosen point in the YouTube player"))
+            .accessibilityIdentifier("mypage.bgm.fullLength")
         }
     }
 
@@ -100,7 +146,8 @@ struct ProfileBgmLine: View {
     private var playButton: some View {
         let playing = player.isPlaying(song.previewURL)
         return Button {
-            player.toggle(song.previewURL, song: song)
+            // 持ち主が選んだ流し始め（好きな部分）から鳴らす（2026-12-16 owner）
+            player.toggle(song.previewURL, song: song, from: Double(song.startSec ?? 0))
         } label: {
             HStack(spacing: Self.artworkSpacing) {
                 jacket(playing: playing)
@@ -194,7 +241,7 @@ struct ProfileBgmLine: View {
                                 paused: Self.progressTicksPerSecond(playing: true, appeared: appeared,
                                                                     inViewport: inViewport,
                                                                     reduceMotion: reduceMotion) == 0)) { _ in
-            edge(progress: player.previewProgress(for: song.previewURL))
+            edge(progress: player.previewProgress(for: song.previewURL, from: Double(song.startSec ?? 0)))
         }
     }
 

@@ -135,17 +135,19 @@ struct Photo: Identifiable, Decodable, Equatable {
 
     struct Song: Codable, Equatable {
         init(title: String, artist: String?, artwork: String?, previewUrl: String, trackUrl: String?,
-             startSec: Int? = nil) {
+             startSec: Int? = nil, youtubeId: String? = nil, youtubeStart: Int? = nil) {
             self.title = title
             self.artist = artist
             self.artwork = artwork
             self.previewUrl = previewUrl
             self.trackUrl = trackUrl
             self.startSec = startSec
+            self.youtubeId = YouTubeLink.validID(youtubeId)
+            self.youtubeStart = self.youtubeId == nil ? nil : YouTubeLink.clampStart(youtubeStart.map(Double.init))
         }
 
         private enum CodingKeys: String, CodingKey {
-            case title, artist, artwork, previewUrl, trackUrl, startSec
+            case title, artist, artwork, previewUrl, trackUrl, startSec, youtubeId, youtubeStart
         }
 
         init(from decoder: Decoder) throws {
@@ -157,6 +159,10 @@ struct Photo: Identifiable, Decodable, Equatable {
             trackUrl = try c.decodeIfPresent(String.self, forKey: .trackUrl)
             // **読めない値で曲ごと落とさない**（無いのと同じに扱う）
             startSec = Self.clampStart((try? c.decodeIfPresent(Double.self, forKey: .startSec)) ?? nil)
+            // フル尺（YouTube）。形の合わない ID は無いのと同じ（サーバーと同じ確かめ・`YouTubeLink`）
+            youtubeId = YouTubeLink.validID((try? c.decodeIfPresent(String.self, forKey: .youtubeId)) ?? nil)
+            youtubeStart = youtubeId == nil
+                ? nil : YouTubeLink.clampStart((try? c.decodeIfPresent(Double.self, forKey: .youtubeStart)) ?? nil)
         }
 
         let title: String
@@ -169,6 +175,17 @@ struct Photo: Identifiable, Decodable, Equatable {
         /// 選べる（`stories.ts` が 0〜29 に丸めて保存）。**読まずにいたので、アプリで見る人には
         /// いつも曲の頭が流れていた**（Web はこの位置から流す）
         let startSec: Int?
+        /// フル尺で聴く YouTube の動画の ID（マイページの曲だけ・2026-12-16 owner「フル尺の中から選べるように」）。
+        /// 30秒の試聴（`previewUrl`）はそのまま残し、こちらは「フル尺」のボタンで見える再生器に流す
+        let youtubeId: String?
+        /// フル尺の流し始め（秒・0 か無しは頭から）
+        let youtubeStart: Int?
+
+        /// フル尺の動画と流し始めを付けた曲（`id` が nil なら外す）
+        func withYouTube(id: String?, start: Int?) -> Song {
+            Song(title: title, artist: artist, artwork: artwork, previewUrl: previewUrl,
+                 trackUrl: trackUrl, startSec: startSec, youtubeId: id, youtubeStart: start)
+        }
 
         /// サーバーと同じ丸め（`stories.ts`: 0 以下は無し・29 まで・四捨五入）
         static func clampStart(_ raw: Double?) -> Int? {
@@ -193,7 +210,8 @@ struct Photo: Identifiable, Decodable, Equatable {
         func starting(at seconds: Double?, window: Int) -> Song {
             let capped = seconds.map { min($0, Double(Self.maxStart(window: window))) }
             return Song(title: title, artist: artist, artwork: artwork, previewUrl: previewUrl,
-                        trackUrl: trackUrl, startSec: Self.clampStart(capped))
+                        trackUrl: trackUrl, startSec: Self.clampStart(capped),
+                        youtubeId: youtubeId, youtubeStart: youtubeStart)
         }
 
         /// 表示秒数が収まる流し始めにした曲。**収まっていればそのまま**（同じ値を返す＝

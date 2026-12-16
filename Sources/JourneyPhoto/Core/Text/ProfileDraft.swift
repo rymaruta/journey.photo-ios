@@ -135,6 +135,19 @@ enum ProfileSongs {
         Array(songs.filter { !$0.title.isEmpty && $0.previewURL != nil }.prefix(max))
     }
 
+    /// 流し始めを選ぶ画面の枠の秒数（2026-12-16 owner「マイページの曲の好きな部分を設定できるようにしたい」）。
+    /// マイページでは流し始めから試聴の終わりまで鳴るので、少なくともこの秒数は好きな部分が続くようにする
+    /// （流し始めは 0〜20 秒。Web のマイページも同じ位置から流す・`MusicContext.tsx`）
+    static let startWindow = 10
+
+    /// 1曲の流し始めを入れ替える（範囲の外の位置は何もしない）
+    static func replacing(_ songs: [Photo.Song], at index: Int, with song: Photo.Song) -> [Photo.Song] {
+        guard songs.indices.contains(index) else { return songs }
+        var list = songs
+        list[index] = song
+        return list
+    }
+
     /// あと何曲足せるか（0 なら「追加」を出さない）
     static func remaining(_ songs: [Photo.Song]) -> Int {
         Swift.max(0, max - songs.count)

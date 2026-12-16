@@ -282,7 +282,7 @@ final class StoryDesignRestTests: XCTestCase {
         XCTAssertTrue(view.contains("Text(L(\"この位置にする\", \"Use this point\")).jpPillButton(.main(onPhoto: false))"))
         XCTAssertFalse(view.contains("L(\"決める\""), "上の「決める」が残っている")
         XCTAssertFalse(view.contains("Slider("), "細い横棒のまま")
-        XCTAssertTrue(view.contains("length: Double(window)"), "枠の秒数ぶんを繰り返していない")
+        XCTAssertTrue(view.contains("length: untilEnd ? nil : Double(window)"), "枠の秒数ぶんを繰り返していない（マイページの曲だけ終わりまで流す）")
         XCTAssertTrue(view.contains(".onAppear { if playedSession == nil { playFromStart() } }"))
         XCTAssertTrue(view.contains(".accessibilityAdjustableAction"))
         let composer = try AppSources.text("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")

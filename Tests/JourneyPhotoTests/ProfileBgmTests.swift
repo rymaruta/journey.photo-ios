@@ -115,6 +115,61 @@ final class ProfileBgmTests: XCTestCase {
         patch.displayName = "ゆき"
         XCTAssertNil(patch.songs)
     }
+
+    // MARK: - 流し始め（好きな部分・2026-12-16 owner「マイページの曲の好きな部分を設定できるようにしたい」）
+
+    private func song(_ name: String, start: Int? = nil) -> Photo.Song {
+        Photo.Song(title: name, artist: nil, artwork: nil, previewUrl: "https://audio.example/\(name).m4a",
+                   trackUrl: nil, startSec: start)
+    }
+
+    /// サーバーが返す `startSec` を読み、保存のときもそのまま送る（送らないと選んだ位置が消える）
+    func testStartPointIsDecodedAndSentBack() throws {
+        let p = try profile("""
+        {"userId":"u1","songs":[{"title":"A","previewUrl":"https://audio.example/a.m4a","startSec":12}]}
+        """)
+        XCTAssertEqual(p.songs?.first?.startSec, 12)
+        let body = try JSONEncoder().encode(p.songs?.first)
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: Any])
+        XCTAssertEqual(json["startSec"] as? Int, 12)
+    }
+
+    /// 1曲の流し始めだけを入れ替え、並びとほかの曲は変えない。範囲の外は何もしない
+    func testReplacingChangesOnlyThatSong() {
+        let list = [song("a"), song("b"), song("c")]
+        let picked = song("b").starting(at: 15, window: ProfileSongs.startWindow)
+        let out = ProfileSongs.replacing(list, at: 1, with: picked)
+        XCTAssertEqual(out.map(\.title), ["a", "b", "c"])
+        XCTAssertEqual(out.map(\.startSec), [nil, 15, nil])
+        XCTAssertEqual(ProfileSongs.replacing(list, at: 9, with: picked), list)
+    }
+
+    /// 流し始めは、好きな部分が少なくとも枠の秒数ぶん続く所まで（試聴 30 秒 − 10 秒 = 20 秒）
+    func testStartPointKeepsTheWindowInsideThePreview() {
+        XCTAssertEqual(Photo.Song.maxStart(window: ProfileSongs.startWindow), 20)
+        XCTAssertEqual(song("a").starting(at: 27, window: ProfileSongs.startWindow).startSec, 20)
+        XCTAssertNil(song("a").starting(at: 0, window: ProfileSongs.startWindow).startSec)
+    }
+
+    /// 選ぶ画面の数字の横は「から最後まで」（マイページでは試聴の終わりまで鳴る）。ストーリーは「から5秒」のまま
+    func testLengthNoteForProfileSongs() {
+        XCTAssertEqual(SongStartStrip.lengthNote(window: 10, untilEnd: true), "から最後まで")
+        XCTAssertEqual(SongStartStrip.lengthNote(window: 5), "から5秒")
+    }
+
+    /// 進みの輪は、流し始めを 0・試聴の終わりを 1 として数える（12 秒から鳴らして、すぐ 4 割に見せない）
+    @MainActor
+    func testProgressCountsFromTheStartPoint() {
+        XCTAssertEqual(MusicPreviewPlayer.previewProgress(current: 12, duration: 30, from: 12), 0)
+        XCTAssertEqual(MusicPreviewPlayer.previewProgress(current: 21, duration: 30, from: 12), 0.5, accuracy: 0.0001)
+        XCTAssertEqual(MusicPreviewPlayer.previewProgress(current: 30, duration: 30, from: 12), 1)
+        XCTAssertEqual(MusicPreviewPlayer.previewProgress(current: 5, duration: 30, from: 12), 0)
+        XCTAssertEqual(MusicPreviewPlayer.previewProgress(current: 15, duration: 30, from: 0), 0.5, accuracy: 0.0001)
+        for current in stride(from: -5.0, through: 40, by: 0.9) {
+            let value = MusicPreviewPlayer.previewProgress(current: current, duration: 30, from: 29.5)
+            XCTAssertTrue((0...1).contains(value), "\(current) 秒で \(value)")
+        }
+    }
 }
 
 /// プロフィールの項目（モック2-1 / 2-9）。
