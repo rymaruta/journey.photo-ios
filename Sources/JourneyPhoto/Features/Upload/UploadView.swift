@@ -642,7 +642,7 @@ struct UploadView: View {
             .buttonStyle(.plain)
             // 送っている間は外せない——送信は1枚ごとに `spot` を読むので、束の途中で紐付けが割れる
             .disabled(model.isWorking)
-            .accessibilityLabel(L("観光スポットの紐付けを外す", "Don't link to this spot"))
+            .accessibilityLabel(L("観光スポットを外す", "Remove the sightseeing spot"))
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 6)
@@ -892,7 +892,7 @@ struct UploadView: View {
                         }
                         // 写真のある画面の主ボタン（白・50）
                         .jpPillButton(.main(onPhoto: true))
-                        .opacity(next.enabled || model.isLoadingPicked ? 1 : 0.5)
+                        .opacity(next.enabled || model.isLoadingPicked ? 1 : UploadSubmitBar.disabledOpacity)
                         .accessibilityLabel(next.title)
                     }
                     .buttonStyle(.plain)
