@@ -264,6 +264,12 @@ public struct ShareLink: View {
     public var body: Never { fatalError("模型") }
 }
 
+/// 貼り付けのボタン（本物と同じ形・iOS 16〜）。押した人がそのまま貼るので「ペーストを許可」の確かめが出ない
+public struct PasteButton: View {
+    public init<T>(payloadType: T.Type, onPaste: @escaping ([T]) -> Void) {}
+    public var body: Never { fatalError("模型") }
+}
+
 public struct NavigationStack: View {
     public init<R: View>(@ViewBuilder root: () -> R) {}
     public var body: Never { fatalError("模型") }

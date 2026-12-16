@@ -156,7 +156,8 @@ final class ProfileSongLineTests: XCTestCase {
         let view = try AppSources.text("Sources/JourneyPhoto/Features/Profile/ProfileBgmLine.swift")
         XCTAssertTrue(view.contains("TimelineView(.animation(minimumInterval: reduceMotion ? Self.reducedProgressInterval"),
                       "進みを行の中の TimelineView で読んでいない・動きを減らすを見ていない")
-        XCTAssertTrue(view.contains("player.previewProgress(for: song.previewURL)"))
+        XCTAssertTrue(view.contains("player.previewProgress(for: song.previewURL, from: Double(song.startSec ?? 0))"),
+                      "進みを流し始めの位置から数えていない")
         XCTAssertGreaterThan(ProfileBgmLine.reducedProgressInterval, ProfileBgmLine.progressInterval)
         let player = try AppSources.text("Sources/JourneyPhoto/Features/Common/MusicPreviewPlayer.swift")
         let published = player.components(separatedBy: "\n").filter { $0.contains("@Published") }

@@ -20,6 +20,8 @@ struct SongStartSheet: View {
     let song: Photo.Song
     /// 表示秒数。**流し始めの上限を決める**（`Photo.Song.maxStart`）
     let durationSec: Int
+    /// 流し始めから**試聴の終わりまで**鳴らす所か（マイページの曲・2026-12-16）。ストーリーは表示秒数ぶんだけ
+    let untilEnd: Bool
     /// 決めたときに、流し始めを入れた曲を渡す
     let onDone: (Photo.Song) -> Void
 
@@ -36,9 +38,10 @@ struct SongStartSheet: View {
     /// 枠を動かした・帯を押した（触覚）
     @State private var moveTick = 0
 
-    init(song: Photo.Song, durationSec: Int, onDone: @escaping (Photo.Song) -> Void) {
+    init(song: Photo.Song, durationSec: Int, untilEnd: Bool = false, onDone: @escaping (Photo.Song) -> Void) {
         self.song = song
         self.durationSec = durationSec
+        self.untilEnd = untilEnd
         self.onDone = onDone
         _start = State(initialValue: min(song.startSec ?? 0, Photo.Song.maxStart(window: durationSec)))
     }
@@ -177,7 +180,7 @@ struct SongStartSheet: View {
                 .accessibilityIdentifier("songStart.play")
                 Text(SongStartStrip.clock(start))
                     .font(JPFont.mono(20, relativeTo: .title3))
-                Text(SongStartStrip.lengthNote(window: window))
+                Text(SongStartStrip.lengthNote(window: window, untilEnd: untilEnd))
                     .font(JPFont.footnote)
                     .foregroundStyle(WebTheme.text3)
             }
@@ -302,7 +305,8 @@ struct SongStartSheet: View {
     private func playFromStart() {
         stoppedByMe = false
         // 曲選びの試し聴きと同じ扱い（全体のミニプレイヤーには出さない）。表示秒数ぶんを繰り返す
+        // （終わりまで鳴らす所は、見る人と同じく試聴の終わりまで鳴らしてから戻る）
         playedSession = player.play(song.previewURL, song: song, loops: true, from: Double(start),
-                                    length: Double(window), origin: .songPicker)
+                                    length: untilEnd ? nil : Double(window), origin: .songPicker)
     }
 }
