@@ -46,6 +46,17 @@ struct HomeSideSwitch: View {
     }
 }
 
+/// 発見フィードの右の列（いいね、行きたい、行き先）の大きさ。
+///
+/// 2026-12-16 owner「いいねとか行きたいのボタンもなんか大きすぎるな」で、印を 26〜28pt から 20pt、
+/// 太さを中くらいに下げ、押せる所を 56〜64×56 から 52×44 にした（押せる高さ 44 は保つ）。字は本文系の最小の 12pt
+enum DiscoverColumnMetrics {
+    static let icon: CGFloat = 20
+    static let weight: Font.Weight = .medium
+    static let width: CGFloat = 52
+    static let height: CGFloat = WebTheme.minTapTarget
+}
+
 /// **発見フィード**（頁31・2026-12-16）。全画面の写真を縦に1枚ずつめくる。並べ方は `DiscoverFeed`。
 ///
 /// 操作（頁31 c〜f）: 1回押すと写真だけ（もう1回で戻る）、2回押すといいね（付けるだけで外さない）、
