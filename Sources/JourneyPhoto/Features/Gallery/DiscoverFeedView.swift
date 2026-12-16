@@ -1,4 +1,7 @@
 import SwiftUI
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 /// ホームの上の「フィード | 一覧」（デザインの板 頁30の下の段・2026-12-16 owner「切り替えいいね」）。
 ///
@@ -157,7 +160,7 @@ struct DiscoverFeedView: View {
         } else if arranged.isEmpty {
             emptyPage(size)
         } else {
-            ScrollView(.vertical) {
+            ScrollView(.vertical, showsIndicators: false) {
                 LazyVStack(spacing: 0) {
                     ForEach(arranged.fresh) { photo in
                         page(photo, size: size).id(photo.id)
@@ -171,7 +174,6 @@ struct DiscoverFeedView: View {
             }
             .scrollTargetBehavior(.paging)
             .scrollPosition(id: $current)
-            .scrollIndicators(.hidden)
             .ignoresSafeArea(edges: .bottom)
             .accessibilityIdentifier("discover.feed")
         }
