@@ -484,7 +484,8 @@ struct UserProfileView: View {
                 // **板どおり黒の縁**（板 31）。カバーの写真の上でも丸が割れない。色の輪はこの縁の内側（顔の縁）
                 .coverCutout(true)
                 Spacer(minLength: 8)
-                if canAct {
+                // 読めなかった間は、フォローの状態が分からないので押す札を出さない（下の断りの「もう一度」が先）
+                if canAct && model.profile != nil {
                     HStack(spacing: JPSpace.xs) {
                         followButton
                         if showsMessageButton { messageButton }

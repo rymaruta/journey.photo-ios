@@ -484,7 +484,7 @@ struct AskSpotCard: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(L("\(spot.name)の頁を開く", "Open \(spot.name)"))
+            .accessibilityLabel(L("\(spot.name)のページを開く", "Open \(spot.name)"))
             .accessibilityIdentifier("search.ask.spotPhoto")
             VStack(alignment: .leading, spacing: 6) {
                 NavigationLink {
