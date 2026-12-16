@@ -606,7 +606,9 @@ struct AskActFlow: ViewModifier {
                     spotSheet(spots)
                         .task { await loadFaces() }
                 case .sharePlan(let planId, let title):
-                    TripInviteSheet(title: title, link: inviteLink, failed: inviteError)
+                    TripInviteSheet(title: title, link: inviteLink, failed: inviteError) {
+                        await loadInvite(planId)
+                    }
                         .task { await loadInvite(planId) }
                 }
             }

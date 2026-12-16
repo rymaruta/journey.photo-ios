@@ -115,7 +115,7 @@ struct TripBookDayWordsRow: View {
                 .font(JPFont.eyebrow)
                 .foregroundStyle(WebTheme.accent)
             Text(draft)
-                .font(.subheadline)
+                .font(JPFont.body)
                 .lineSpacing(6)
                 .foregroundStyle(WebTheme.text)
                 .fixedSize(horizontal: false, vertical: true)
@@ -178,7 +178,7 @@ struct TripBookDayWordsRow: View {
     private func kept(_ text: String) -> some View {
         HStack(alignment: .top, spacing: JPSpace.xs) {
             Text(text)
-                .font(.subheadline)
+                .font(JPFont.body)
                 .lineSpacing(6)
                 .foregroundStyle(WebTheme.text)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -270,6 +270,7 @@ struct DayWordsEditorSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var text: String
     @State private var confirmDelete = false
+    @State private var confirmClose = false
     @FocusState private var focused: Bool
 
     init(edit: DayWordsEdit, model: DayWordsModel, backend: DayWordsModel.Backend) {
@@ -282,6 +283,10 @@ struct DayWordsEditorSheet: View {
     private var saving: Bool { model.saving.contains(edit.day) }
     private var fits: Bool { DayWords.fits(text) }
     private var isEmpty: Bool { DayWords.clean(text).isEmpty }
+    /// 閉じるときに確かめるか（打ちかけの文を、払うだけ、閉じるだけで失わない）
+    private var leave: UnsavedLeave {
+        UnsavedLeave.decide(hasChanges: DayWords.clean(text) != DayWords.clean(edit.text), isSaving: saving)
+    }
 
     var body: some View {
         NavigationStack {
@@ -335,7 +340,18 @@ struct DayWordsEditorSheet: View {
             .padding(.horizontal, JPSpace.l)
             .padding(.top, JPSpace.s)
             .background(WebTheme.background)
-            .jpSheetHeader(L("\(edit.dayNumber)日目のことば", "Day \(edit.dayNumber)"), closeIdentifier: "trips.dayWords.close")
+            .jpSheetHeader(L("\(edit.dayNumber)日目のことば", "Day \(edit.dayNumber)"),
+                           closeAction: { if leave == .confirm { confirmClose = true } else { dismiss() } },
+                           closeIdentifier: "trips.dayWords.close",
+                           closeDisabled: saving)
+            .unsavedCloseGuard(leave, isPresented: $confirmClose,
+                               title: L("書いた文を残しますか", "Keep what you wrote?"),
+                               canSave: fits && !isEmpty,
+                               saveTitle: L("残して閉じる", "Keep and close"),
+                               discardTitle: L("保存せずに閉じる", "Close without saving"),
+                               message: L("閉じると、書いた文は消えます", "If you close, what you wrote will be lost."),
+                               onSave: { Task { await keep() } },
+                               onDiscard: { dismiss() })
         }
         .jpSheetDetents([.medium, .large])
         .onAppear {

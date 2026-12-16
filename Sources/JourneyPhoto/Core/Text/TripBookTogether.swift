@@ -139,8 +139,10 @@ enum TripBookTogether {
                             "No public photos from the trip dates yet.")
     static let emptyMine = L("旅の日付に撮った、公開している自分の写真はまだありません。",
                              "You have no public photos from the trip dates yet.")
-    static let joinFailed = L("変えられませんでした。通信を確かめて、もう一度お試しください。",
-                              "Couldn't change this. Check your connection and try again.")
+    static let joinFailed = L("写真を入れる設定を変えられませんでした。通信を確かめて、もう一度お試しください。",
+                              "Couldn't change whether your photos are included. Check your connection and try again.")
+    static let offlineNote = L("通信がつながると、写真を入れるかどうかを変えられます。",
+                               "You can change this once you're back online.")
 
     /// 切り替えの名前（枚数はチップが添える）
     static func scopeName(_ scope: Scope) -> String {

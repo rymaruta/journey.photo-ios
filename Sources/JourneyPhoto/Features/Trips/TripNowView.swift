@@ -362,7 +362,7 @@ struct TripNowView: View {
         HStack(spacing: JPSpace.s) {
             markDot(row.mark)
             Text(row.arrive.map(TripTimes.clock) ?? "—")
-                .font(JPFont.footnote.monospacedDigit())
+                .font(JPFont.mono(13, relativeTo: .footnote))
                 .foregroundStyle(WebTheme.text3)
                 .frame(minWidth: 40, alignment: .leading)
             Text(row.stop.name)

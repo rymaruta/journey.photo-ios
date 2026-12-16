@@ -100,9 +100,12 @@ struct TripBookTogetherPane: View {
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: JPSpace.xs)
                     Button { Task { await setIn(false) } } label: {
-                        Text(TripBookTogether.leaveButton)
-                            .font(JPFont.footnote.weight(.semibold))
-                            .jpOutlineButton(.regular, tone: .plain, fullWidth: false)
+                        HStack(spacing: JPSpace.xs) {
+                            if working { ProgressView().controlSize(.small).tint(WebTheme.foreground) }
+                            Text(TripBookTogether.leaveButton)
+                        }
+                        .font(JPFont.footnote.weight(.semibold))
+                        .jpOutlineButton(.regular, tone: .plain, fullWidth: false)
                     }
                     .buttonStyle(.plain)
                     .disabled(working || connectivity.isOffline)
@@ -125,7 +128,14 @@ struct TripBookTogetherPane: View {
                 .disabled(working || connectivity.isOffline)
                 .accessibilityIdentifier("tripBook.join")
             }
-            if changeFailed {
+            if connectivity.isOffline {
+                // 押せない理由を言う（圏外の間は入れる、やめるを送れない）
+                Text(TripBookTogether.offlineNote)
+                    .font(JPFont.caption)
+                    .foregroundStyle(WebTheme.text3)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("tripBook.offline")
+            } else if changeFailed {
                 Text(TripBookTogether.joinFailed)
                     .font(JPFont.caption)
                     .foregroundStyle(WebTheme.danger)

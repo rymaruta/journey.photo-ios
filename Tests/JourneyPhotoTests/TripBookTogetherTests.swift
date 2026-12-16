@@ -106,7 +106,7 @@ final class TripBookTogetherTests: XCTestCase {
     func testWordingRules() {
         let texts = [TripBookTogether.title, TripBookTogether.tabTitle, TripBookTogether.joinButton, TripBookTogether.leaveButton,
                      TripBookTogether.joinNote, TripBookTogether.inLine, TripBookTogether.othersNote, TripBookTogether.noDates,
-                     TripBookTogether.emptyAll, TripBookTogether.emptyMine, TripBookTogether.joinFailed,
+                     TripBookTogether.emptyAll, TripBookTogether.emptyMine, TripBookTogether.joinFailed, TripBookTogether.offlineNote,
                      TripBookTogether.scopeName(.all), TripBookTogether.scopeName(.mine)]
         for text in texts {
             XCTAssertFalse(text.contains("・") || text.contains("·"), "中黒で区切らない: \(text)")

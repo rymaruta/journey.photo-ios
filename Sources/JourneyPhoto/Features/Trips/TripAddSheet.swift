@@ -40,6 +40,8 @@ struct TripAddSheet: View {
     @State private var showCreate = false
     @State private var createdPlanId: String?
     @State private var error: String?
+    /// 「◯日目に入れる」を押してから終わるまで（読み直しの間も待ちの形にして、二度押しで2回足さない）
+    @State private var adding = false
 
     private var selectedPlan: TripPlan? { planId.flatMap { plans.plan($0) } }
 
@@ -55,11 +57,11 @@ struct TripAddSheet: View {
             } else {
                 // 下の高さに開くので、「閉じる」は中身の見出しの行（バーの「閉じる」は縮んで 44pt を割る・札 #779）
                 content
-                    .jpSheetHeader(closeIdentifier: "tripAdd.close", closeDisabled: plans.busy != nil)
+                    .jpSheetHeader(closeIdentifier: "tripAdd.close", closeDisabled: plans.busy != nil || adding)
             }
         }
         .webScreen()
-        .sheetSwipeGuard(.busy(plans.busy != nil))
+        .sheetSwipeGuard(.busy(plans.busy != nil || adding))
         .task {
             await plans.load(environment: environment)
             let fetched = try? await environment.spots.fetchIndex()
@@ -69,7 +71,7 @@ struct TripAddSheet: View {
         .fullScreenCover(isPresented: $showCreate, onDismiss: {
             guard let made = createdPlanId else { return }
             createdPlanId = nil
-            let title = plans.plan(made)?.title ?? ""
+            let title = plans.plan(made)?.displayTitle ?? TripPlan.displayTitle("")
             toasts.show(L("旅行プラン「\(title)」を作りました", "Created “\(title)”"))
             dismiss()
         }) {
@@ -137,14 +139,14 @@ struct TripAddSheet: View {
             if let plan = selectedPlan {
                 Button { add(to: plan) } label: {
                     HStack(spacing: JPSpace.xs) {
-                        if plans.busy != nil { ProgressView().tint(WebTheme.accentText) }
+                        if plans.busy != nil || adding { ProgressView().tint(WebTheme.accentText) }
                         Text(Self.addTitle(day: day))
                     }
                     .jpPillButton(.main(onPhoto: false))
                 }
                 .buttonStyle(.plain)
-                .disabled(plans.busy != nil || !canAdd(plan))
-                .opacity(plans.busy == nil && canAdd(plan) ? 1 : TripStyle.disabledOpacity)
+                .disabled(plans.busy != nil || adding || !canAdd(plan))
+                .opacity(plans.busy == nil && !adding && canAdd(plan) ? 1 : TripStyle.disabledOpacity)
                 .accessibilityIdentifier("tripAdd.add")
                 .jpBottomBar()
             }
@@ -160,7 +162,7 @@ struct TripAddSheet: View {
             } label: {
                 HStack(spacing: JPSpace.s) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(plan.title.isEmpty ? L("無題のプラン", "Untitled trip") : plan.title)
+                        Text(plan.displayTitle)
                             .font(JPFont.rowTitle)
                             .foregroundStyle(WebTheme.foreground)
                             .lineLimit(2)
@@ -307,10 +309,12 @@ struct TripAddSheet: View {
     /// 🔴 **送る前に読み直し、いまのサーバーの日程に足す**（2026-11-10 確かめ役の指摘・札 #521）。
     /// 開いたときの日程に足して丸ごと送ると、その後に日程の画面が自動保存した直しを上書きして消していた
     private func add(to plan: TripPlan) {
-        guard canAdd(plan) else { return }
+        guard canAdd(plan), !adding else { return }
         let chosenDay = day
         error = nil
+        adding = true
         Task {
+            defer { adding = false }
             guard let fresh = await plans.fetchFresh(environment: environment) else {
                 error = Labels.Common.checkConnection
                 return
@@ -333,7 +337,7 @@ struct TripAddSheet: View {
             // 開いている日程の画面に知らせる（版をそろえる・`TripPlanChanges`）
             TripPlanChanges.shared.changed(plan.planId)
             await wish()
-            let title = plan.title.isEmpty ? L("無題のプラン", "Untitled trip") : plan.title
+            let title = plan.displayTitle
             toasts.show(L("「\(title)」の\(dayNumber)日目に入れました", "Added to day \(dayNumber) of “\(title)”"))
             dismiss()
         }

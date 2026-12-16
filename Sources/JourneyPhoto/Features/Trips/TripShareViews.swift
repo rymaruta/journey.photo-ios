@@ -155,13 +155,19 @@ struct TripInviteSheet: View {
     let title: String
     let link: TripInviteLink?
     let failed: String?
+    /// リンクを作れなかったときの「もう一度」（無ければ出さない）
+    var retry: (() async -> Void)? = nil
     @Environment(\.openURL) private var openURL
     @Environment(\.dismiss) private var dismiss
     @State private var copied = false
+    @State private var retrying = false
+
+    /// 見出しと LINE の文に出す題（空の題は「無題のプラン」と同じ扱いにそろえる）
+    private var shownTitle: String { TripPlan.displayTitle(title) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: JPSpace.m) {
-            Text(TripShareText.inviteTitle(title.isEmpty ? L("旅行プラン", "this trip") : title))
+            Text(TripShareText.inviteTitle(shownTitle))
                 .font(JPFont.cardTitle)
                 .foregroundStyle(WebTheme.foreground)
                 .accessibilityAddTraits(.isHeader)
@@ -191,6 +197,12 @@ struct TripInviteSheet: View {
                         UIPasteboard.general.string = url.absoluteString
                         copied = true
                     }
+                    // 「コピーしました」は2秒で元の文に戻す（押し直したときにも効いたと分かるように）
+                    .task(id: copied) {
+                        guard copied else { return }
+                        try? await Task.sleep(nanoseconds: 2_000_000_000)
+                        copied = false
+                    }
                     ShareLink(item: url) {
                         Text(L("ほかのアプリ", "Other apps"))
                             .jpOutlineButton(.regular, tone: .plain, fullWidth: true)
@@ -201,6 +213,17 @@ struct TripInviteSheet: View {
                 Text(failed)
                     .font(JPFont.footnote)
                     .foregroundStyle(WebTheme.danger)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let retry {
+                    RetryButton(isBusy: retrying) {
+                        retrying = true
+                        Task {
+                            await retry()
+                            retrying = false
+                        }
+                    }
+                    .accessibilityIdentifier("tripShare.inviteRetry")
+                }
             } else {
                 ProgressView().frame(maxWidth: .infinity, minHeight: 48)
             }
@@ -214,7 +237,7 @@ struct TripInviteSheet: View {
 
     /// LINE の「送る相手を選ぶ」を開く（入っていなければ共有のシートと同じく、ほかの道で送ってもらう）
     private func sendByLine(_ url: URL) {
-        let text = "\(TripShareText.inviteTitle(title)) \(url.absoluteString)"
+        let text = "\(TripShareText.inviteTitle(shownTitle)) \(url.absoluteString)"
         let encoded = text.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
         guard let line = URL(string: "https://line.me/R/msg/text/?\(encoded)") else { return }
         openURL(line)
