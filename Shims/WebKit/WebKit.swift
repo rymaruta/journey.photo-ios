@@ -2,6 +2,10 @@
 //
 // 本物の名前と形だけを写す。中身は動かない。使うのは YouTube の埋め込みの再生器（`YouTubePlayerView`）のぶんだけ
 import Foundation
+// Linux では URLRequest が別モジュールに居る
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 import UIKit
 
 public struct WKAudiovisualMediaTypes: OptionSet, Sendable {
