@@ -233,6 +233,18 @@ enum PreviewSession {
         #endif
     }
 
+    /// UI テストで、発見フィードの見えている写真の形（縦か横）と、文字の段の左右の端を見えない要素 `discover.probe` に出す
+    /// （Debug のみ・2026-12-16 札 #953。1.5.15 で文字が左右の画面の外に出た）。`-JPDiscoverProbe YES`。Release では必ず false
+    static let discoverProbeKey = "JPDiscoverProbe"
+
+    static var discoverProbe: Bool {
+        #if DEBUG
+        return UserDefaults.standard.bool(forKey: discoverProbeKey)
+        #else
+        return false
+        #endif
+    }
+
     static var feedProbe: Bool {
         #if DEBUG
         return UserDefaults.standard.bool(forKey: feedProbeKey)

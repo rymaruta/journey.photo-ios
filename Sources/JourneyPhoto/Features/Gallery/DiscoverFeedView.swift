@@ -3,7 +3,7 @@ import SwiftUI
 import FoundationNetworking
 #endif
 
-/// ホームの上の「フィード | 一覧」（デザインの板 頁30の下の段・2026-12-16 owner「切り替えいいね」）。
+/// ホームの上の「一覧 | フィード」（デザインの板 頁30の下の段・2026-12-16 owner「切り替えいいね」）。
 ///
 /// 板: 地図とマイページの見た目は変えない。ホームの上に字の切り替えを1つだけ置く。選んでいる方は白の字と
 /// 真鍮の下線（タブと同じ）、選んでいない方は text-3。押せる高さは 44
@@ -12,8 +12,9 @@ struct HomeSideSwitch: View {
 
     var body: some View {
         HStack(spacing: JPSpace.l) {
-            item(.feed, DiscoverFeed.feedTab)
+            // 2026-12-16 owner「一覧が左、フィードは右」。開いたときにどちらを出すかは `DiscoverFeedMemory` のまま
             item(.list, DiscoverFeed.listTab)
+            item(.feed, DiscoverFeed.feedTab)
         }
         .frame(maxWidth: .infinity)
         .frame(height: WebTheme.minTapTarget)
@@ -79,6 +80,8 @@ struct DiscoverFeedView: View {
     @State private var opened: Opened?
     @State private var reporting: Photo?
     @State private var prefetched = Set<URL>()
+    /// UI テストのときだけ: 文字の段の左右の端を測る（`PreviewSession.discoverProbe`。ふだんは何も測らない）
+    @StateObject private var probe = DiscoverProbe()
 
     private static let endID = "discover-end"
     private var memory: DiscoverFeedMemory { DiscoverFeedMemory() }
@@ -88,6 +91,12 @@ struct DiscoverFeedView: View {
             content(geometry.size, bottom: geometry.safeAreaInsets.bottom)
         }
         .background(WebTheme.background)
+        .overlay(alignment: .topLeading) {
+            if PreviewSession.discoverProbe {
+                DiscoverProbeLabel(probe: probe, current: current,
+                                   landscape: all.first { $0.id == current }.map(DiscoverFeed.isLandscape))
+            }
+        }
         .task(id: arrangeKey) { await arrange() }
         .task { await loadSpots() }
         .onChange(of: current) { _, id in pageChanged(id) }
@@ -198,24 +207,32 @@ struct DiscoverFeedView: View {
             if landscape {
                 landscapeBody(photo, size: size)
             } else {
+                // 🔴 写真は1枚の枠に固定して切る。埋める写真は枠より大きい寸法を返し、ZStack がその大きさになると、
+                // 下の文字の段も写真の幅まで広がって左右が画面の外に出る（2026-12-16 の 1.5.15、ひゃんさんの実機）
                 portraitImage(photo)
+                    .frame(width: size.width, height: size.height)
+                    .clipped()
                 if !photoOnly {
                     LinearGradient(stops: [
                         .init(color: Color.black.opacity(0), location: 0),
                         .init(color: Color.black.opacity(0.7), location: 1),
                     ], startPoint: .top, endPoint: .bottom)
-                    .frame(height: min(size.height * 0.42, 320))
+                    .frame(width: size.width, height: min(size.height * 0.42, 320))
                     .allowsHitTesting(false)
                 }
             }
             if !photoOnly {
                 HStack(alignment: .bottom, spacing: JPSpace.s) {
                     caption(photo)
+                        .modifier(DiscoverEdgeProbe(id: photo.id, side: .caption, probe: probe))
                     Spacer(minLength: 0)
                     column(photo)
+                        .modifier(DiscoverEdgeProbe(id: photo.id, side: .column, probe: probe))
                 }
                 .padding(.horizontal, JPSpace.m)
                 .padding(.bottom, JPSpace.xl)
+                // 文字の段の幅も1枚の幅に固定する（写真の大きさに引きずられない）
+                .frame(width: size.width)
                 .transition(.opacity)
             }
         }
@@ -268,6 +285,8 @@ struct DiscoverFeedView: View {
                 DownsampledRemoteImage(url: photo.gridImageURL, contentMode: .fill, showsProgress: false)
                     .blur(radius: 32)
                     .overlay(Color.black.opacity(0.45))
+                    .frame(width: size.width, height: size.height)
+                    .clipped()
                     .accessibilityHidden(true)
             }
             DownsampledRemoteImage(url: photo.detailImageURL, contentMode: .fit,
@@ -331,7 +350,7 @@ struct DiscoverFeedView: View {
         Button(action: action) {
             VStack(spacing: 2) {
                 Image(systemName: icon)
-                    .font(.system(size: 26, weight: .semibold))
+                    .font(.system(size: DiscoverColumnMetrics.icon, weight: DiscoverColumnMetrics.weight))
                 Text(title)
                     .font(JPFont.caption)
                     .lineLimit(1)
@@ -339,7 +358,7 @@ struct DiscoverFeedView: View {
             }
             .foregroundStyle(Color.white)
             .shadow(color: Color.black.opacity(0.45), radius: 4, x: 0, y: 1)
-            .frame(width: 64, height: 56)
+            .frame(width: DiscoverColumnMetrics.width, height: DiscoverColumnMetrics.height)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -614,5 +633,58 @@ private struct DiscoverPillStyle: ButtonStyle {
             .frame(minHeight: WebTheme.minTapTarget)
             .background(filled ? WebTheme.accentBackground : WebTheme.surface, in: Capsule())
             .opacity(configuration.isPressed ? 0.7 : 1)
+    }
+}
+
+
+// MARK: - UI テストのときだけ（`PreviewSession.discoverProbe`）
+
+/// 文字の段の左右の端（画面の座標）。写真ごとに覚える
+final class DiscoverProbe: ObservableObject {
+    enum Side { case caption, column }
+    @Published var captionMinX: [String: CGFloat] = [:]
+    @Published var columnMaxX: [String: CGFloat] = [:]
+}
+
+/// 場所名の段の左端と、右の列の右端を測る。UI テストのときだけ。ふだんは何も足さない
+struct DiscoverEdgeProbe: ViewModifier {
+    let id: String
+    let side: DiscoverProbe.Side
+    let probe: DiscoverProbe
+
+    func body(content: Content) -> some View {
+        if PreviewSession.discoverProbe {
+            content.onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
+                switch side {
+                case .caption: probe.captionMinX[id] = frame.minX
+                case .column: probe.columnMaxX[id] = frame.maxX
+                }
+            }
+        } else {
+            content
+        }
+    }
+}
+
+/// 見えている写真の形と、文字の段の左右の端を出す見えない要素（`discover.probe`）
+private struct DiscoverProbeLabel: View {
+    @ObservedObject var probe: DiscoverProbe
+    let current: String?
+    let landscape: Bool?
+
+    var body: some View {
+        Text(".")
+            .font(.caption2)
+            .foregroundStyle(Color.clear)
+            .allowsHitTesting(false)
+            .accessibilityIdentifier("discover.probe")
+            .accessibilityValue(value)
+    }
+
+    private var value: String {
+        guard let current, let landscape else { return "none" }
+        let left = probe.captionMinX[current].map { String(Int($0.rounded())) } ?? "?"
+        let right = probe.columnMaxX[current].map { String(Int($0.rounded())) } ?? "?"
+        return "\(landscape ? "landscape" : "portrait") \(left) \(right)"
     }
 }
