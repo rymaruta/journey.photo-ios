@@ -46,7 +46,10 @@ struct MichiStampMapView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: JPSpace.s) {
                 scopeChips
-                if visited.isEmpty && notYet.isEmpty {
+                if store.readFailed {
+                    ErrorBanner(title: MichiStampText.readFailedTitle, message: MichiStampText.readFailedNote) { store.reload() }
+                        .accessibilityIdentifier("michi.map.readFailed")
+                } else if visited.isEmpty && notYet.isEmpty {
                     Text(MichiStampText.mapEmpty)
                         .font(JPFont.body)
                         .foregroundStyle(WebTheme.text2)

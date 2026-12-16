@@ -52,7 +52,7 @@ struct NextTripSeedsSection: View {
         }) { draft in
             TripCreateView(plans: plans, initial: draft.places, startAtDates: true, start: draft.start,
                            title: draft.name) { planId in
-                made = Made(title: plans.plan(planId)?.title ?? draft.name, planId: planId)
+                made = Made(title: TripPlan.displayTitle(plans.plan(planId)?.title ?? draft.name), planId: planId)
                 creating = nil
             }
         }
@@ -94,7 +94,7 @@ struct NextTripSeedsSection: View {
         Button { openedPlanId = made.planId } label: {
             HStack(spacing: JPSpace.s) {
                 Image(systemName: "checkmark.circle.fill")
-                    .font(.system(size: 18))
+                    .jpSystemFont(18, relativeTo: .body)
                     .foregroundStyle(WebTheme.accent)
                     .accessibilityHidden(true)
                 Text(NextTripSeeds.madeLine(made.title))
@@ -103,7 +103,7 @@ struct NextTripSeedsSection: View {
                     .multilineTextAlignment(.leading)
                 Spacer(minLength: JPSpace.xs)
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 13, weight: .semibold))
+                    .jpSystemFont(13, weight: .semibold, relativeTo: .footnote)
                     .foregroundStyle(WebTheme.muted)
                     .accessibilityHidden(true)
             }

@@ -540,6 +540,7 @@ final class MichiStampTests: XCTestCase {
             MichiStampText.unreadTitle, MichiStampText.unreadNote, MichiStampText.whichStation, MichiStampText.nearPhoto,
             MichiStampText.searchOther, MichiStampText.noClue, MichiStampText.pressedMany(2), MichiStampText.pressedOne(station),
             MichiStampText.unchanged, MichiStampText.saveFailed, MichiStampText.readFailed, MichiStampText.notFoundInPhoto,
+            MichiStampText.readFailedTitle, MichiStampText.readFailedNote, MichiStampText.writeFailed(MichiStampStore.StoreError.unreadableLedger),
             MichiStampText.dayPhotos, MichiStampText.replacePhoto, MichiStampText.fixStation, MichiStampText.removeStamp,
             MichiStampText.removeConfirm, MichiStampText.frameAccessibility(station, day: "2026-11-03"),
         ]

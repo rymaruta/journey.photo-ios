@@ -180,7 +180,7 @@ struct ProfileSongFullLengthEditor: View {
                     Text(L("流し始め", "Starts"))
                         .foregroundStyle(WebTheme.text3)
                     Text(YouTubeLink.startLabel(start))
-                        .monospacedDigit()
+                        .font(JPFont.footnote.monospacedDigit())
                         .accessibilityIdentifier("fullLength.startLabel")
                     Spacer()
                     if (start ?? 0) > 0 {
@@ -246,8 +246,7 @@ struct ProfileSongFullLengthEditor: View {
                 Spacer()
                 Text(model.duration > 0 ? YouTubeLink.timeLabel(Int(model.duration)) : "—")
             }
-            .font(JPFont.caption)
-            .monospacedDigit()
+            .font(JPFont.caption.monospacedDigit())
             .foregroundStyle(WebTheme.text3)
         }
     }

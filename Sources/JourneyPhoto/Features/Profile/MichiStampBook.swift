@@ -139,7 +139,7 @@ private struct MichiReadFailedBand: View {
 
     var body: some View {
         HStack(spacing: JPSpace.xs) {
-            Text(L("道の駅のスタンプを読めませんでした", "Couldn\u{2019}t load your station stamps"))
+            Text(MichiStampText.readFailedTitle)
                 .font(JPFont.caption)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Button(L("もう一度", "Try again")) { store.reload() }
@@ -405,6 +405,13 @@ struct MichiStampBookView: View {
 
     var body: some View {
         ScrollView {
+            // 読めなかったときは、0 や「まだ」を正しい数のように見せず、先に断りと「もう一度」を出す
+            if store.readFailed {
+                ErrorBanner(title: MichiStampText.readFailedTitle, message: MichiStampText.readFailedNote) { store.reload() }
+                    .padding(.horizontal, ProfileV2.gutter)
+                    .padding(.top, JPSpace.xs)
+                    .accessibilityIdentifier("michi.book.readFailed")
+            }
             Group {
                 if let prefecture = Self.pages[page] {
                     MichiPrefecturePage(prefecture: prefecture, ledger: store.ledger, stations: stations,
@@ -413,7 +420,7 @@ struct MichiStampBookView: View {
                                         sealLanding: sealLanding(prefecture), flip: flip,
                                         open: { opened = $0 }, peek: { peeked = $0 }, landed: { landingIds.remove($0) })
                 } else {
-                    MichiNationalPage(ledger: store.ledger, stations: stations,
+                    MichiNationalPage(ledger: store.ledger, stations: stations, readFailed: store.readFailed,
                                       open: { go(to: Self.pages.firstIndex(of: $0) ?? 0) },
                                       peek: { peeked = $0 })
                 }

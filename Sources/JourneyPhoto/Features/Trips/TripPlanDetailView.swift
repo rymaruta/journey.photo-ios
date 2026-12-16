@@ -391,7 +391,9 @@ struct TripPlanDetailView: View {
             Text(L("\(TripPlanService.noteMax)字まで。空にすると外します", "Up to \(TripPlanService.noteMax) characters. Leave empty to remove."))
         }
         .sheet(isPresented: $inviting) {
-            TripInviteSheet(title: plan?.title ?? "", link: inviteLink, failed: inviteError)
+            TripInviteSheet(title: plan?.title ?? "", link: inviteLink, failed: inviteError) {
+                if let plan { await invite(plan) }
+            }
         }
         .task(id: plan?.share?.memberIds ?? []) { await loadShare() }
         .onAppear { adoptAINote() }

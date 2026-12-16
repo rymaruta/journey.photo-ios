@@ -408,9 +408,19 @@ struct PhotoEditView: View {
             // 黒地の上なので真鍮（デザインシステム: 真鍮は黒い地の上だけ）
             ProgressView().tint(WebTheme.accent)
         case .failed:
-            Text(L("写真を読み込めませんでした", "Couldn't load the photo"))
-                .font(.footnote)
-                .foregroundStyle(WebTheme.faint)
+            // 手元の写真を読めないときは、もう一度読んでも同じなので、次にすることを言う
+            VStack(spacing: JPSpace.xs) {
+                Text(L("写真を読み込めませんでした", "Couldn't load the photo"))
+                    .font(JPFont.bodyEmphasis)
+                    .foregroundStyle(WebTheme.text)
+                Text(L("閉じて、写真を選び直してください", "Close this and choose the photo again."))
+                    .font(JPFont.footnote)
+                    .foregroundStyle(WebTheme.text3)
+            }
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, JPSpace.gutter)
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("photoEdit.loadFailed")
         }
     }
 

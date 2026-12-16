@@ -109,6 +109,8 @@ struct SeasonFrontCard: View {
     let loaded: Bool
     /// 写真を読めなかった（手元に1枚も無い回だけ失敗の形にする）
     let failed: Bool
+    /// 読み直している最中（「もう一度」を待ちの形にして、二度押しを止める）
+    var isBusy = false
     @Binding var kind: SeasonFront.Kind?
     @Binding var week: Int
     let onOpen: (SeasonFront.Place, Int) -> Void
@@ -148,11 +150,20 @@ struct SeasonFrontCard: View {
     @ViewBuilder
     private var content: some View {
         if !loaded {
-            // 読み込み中は骨組み（数や「まだありません」を先に出さない）
+            // 読み込み中は骨組み（数や「まだありません」を先に出さない）。高さは読み終えた札と同じ
+            // （見出しの段 30・場所と見本の写真 44・週の列 44）。札は下に寄せてあるので、低いと読み終えた瞬間に上へ伸びる
             VStack(alignment: .leading, spacing: JPSpace.xs) {
                 RoundedRectangle(cornerRadius: 4).fill(WebTheme.raised).frame(width: 96, height: 12)
-                RoundedRectangle(cornerRadius: 4).fill(WebTheme.raised).frame(width: 160, height: 18)
+                    .frame(height: 30, alignment: .leading)
+                HStack(spacing: JPSpace.s) {
+                    RoundedRectangle(cornerRadius: 4).fill(WebTheme.raised).frame(width: 160, height: 18)
+                    Spacer(minLength: JPSpace.xs)
+                    ForEach(0..<2, id: \.self) { _ in
+                        RoundedRectangle(cornerRadius: JPRadius.xs).fill(WebTheme.raised).frame(width: 44, height: 44)
+                    }
+                }
                 RoundedRectangle(cornerRadius: 4).fill(WebTheme.raised).frame(height: 28)
+                    .frame(height: WebTheme.minTapTarget)
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(L("見頃の前線を読み込んでいます", "Loading the peak season front"))
@@ -163,13 +174,19 @@ struct SeasonFrontCard: View {
                     .foregroundStyle(WebTheme.text)
                 Spacer(minLength: JPSpace.xs)
                 Button(action: onRetry) {
-                    Text(L("もう一度", "Try again"))
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(WebTheme.foreground)
-                        .frame(minHeight: WebTheme.minTapTarget)
-                        .contentShape(Rectangle())
+                    HStack(spacing: JPSpace.xxs) {
+                        if isBusy {
+                            ProgressView().controlSize(.small).tint(WebTheme.foreground)
+                        }
+                        Text(L("もう一度", "Try again"))
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(WebTheme.foreground)
+                    }
+                    .frame(minHeight: WebTheme.minTapTarget)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .disabled(isBusy)
                 .accessibilityIdentifier("map.seasonFront.retry")
             }
         } else if let front = current {
@@ -191,10 +208,10 @@ struct SeasonFrontCard: View {
     /// 眉の字（いま見頃 紅葉）と種類の切り替え（写真のある種類が2つ以上のときだけ）
     private func header(_ front: SeasonFront.Front) -> some View {
         HStack(alignment: .center, spacing: JPSpace.xs) {
-            Text(week == SeasonFront.thisWeek
+            Text(eyebrow: week == SeasonFront.thisWeek
                  ? L("いま見頃 \(front.kind.label)", "Peak now: \(front.kind.label)")
                  : L("\(SeasonFront.weekLabel(week))の\(front.kind.label)", "\(front.kind.label), \(SeasonFront.weekLabel(week).lowercased())"))
-                .font(JPFont.eyebrow)
+                .jpEyebrow()
                 .foregroundStyle(WebTheme.muted)
                 .lineLimit(1)
             Spacer(minLength: JPSpace.xs)
@@ -236,12 +253,12 @@ struct SeasonFrontCard: View {
             let photos = head.photosByWeek[week]
             HStack(alignment: .center, spacing: JPSpace.s) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(head.name ?? L("場所の名前なし", "No place name"))
+                    Text(head.name ?? Self.unnamedPlace)
                         .font(JPFont.rowTitle)
                         .foregroundStyle(WebTheme.foreground)
                         .lineLimit(1)
                     Text(SeasonFront.countLine(week: week, count: head.counts[week]))
-                        .font(.footnote.monospacedDigit())
+                        .font(JPFont.mono(13, relativeTo: .footnote))
                         .foregroundStyle(WebTheme.muted2)
                         .lineLimit(1)
                 }
@@ -286,14 +303,17 @@ struct SeasonFrontCard: View {
                 playing.toggle()
             } label: {
                 Image(systemName: playing ? "pause.fill" : "play.fill")
-                    .font(.system(size: 15, weight: .semibold))
+                    .jpSystemFont(15, weight: .semibold, relativeTo: .subheadline)
                     .foregroundStyle(WebTheme.foreground)
                     .frame(width: WebTheme.minTapTarget, height: WebTheme.minTapTarget)
                     .jpGlass(in: Circle())
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(playing ? L("止める", "Pause") : L("6週前から再生", "Play from 6 weeks ago"))
+            // 今週を選んでいるときだけ6週前に戻して流す（`.task(id: playing)`）。途中の週ならその週から
+            .accessibilityLabel(playing ? L("止める", "Pause")
+                                : week >= SeasonFront.thisWeek ? L("6週前から再生", "Play from 6 weeks ago")
+                                : L("\(SeasonFront.weekLabel(week))から再生", "Play from \(SeasonFront.weekLabel(week).lowercased())"))
             .accessibilityIdentifier("map.seasonFront.play")
 
             GeometryReader { geo in
@@ -330,7 +350,7 @@ struct SeasonFrontCard: View {
             .accessibilityIdentifier("map.seasonFront.weeks")
 
             Text(SeasonFront.weekLabel(week))
-                .font(.footnote.weight(.semibold).monospacedDigit())
+                .font(JPFont.number(13, weight: .semibold, relativeTo: .footnote))
                 .foregroundStyle(WebTheme.text)
                 .frame(minWidth: 44, alignment: .trailing)
                 .lineLimit(1)
@@ -339,10 +359,14 @@ struct SeasonFrontCard: View {
         .sensoryFeedback(.selection, trigger: week)
     }
 
-    /// 印の読み上げ（京都、この7日間の紅葉の写真 12枚）
+    /// 名前の無い場所の呼び名（地図のピンの札、読み上げ、開いた一覧の題と同じ言葉）
+    static var unnamedPlace: String { L("場所の名前なし", "No place name") }
+
+    /// 印の読み上げ（京都、紅葉、この7日間の写真 12枚）
     static func spokenPlace(_ place: SeasonFront.Place, kind: SeasonFront.Kind, week: Int) -> String {
         let count = place.counts.indices.contains(week) ? place.counts[week] : 0
-        let name = place.name ?? L("場所の名前なし", "No place name")
-        return "\(name)、\(SeasonFront.countLine(week: week, count: count))"
+        let name = place.name ?? unnamedPlace
+        return L("\(name)、\(kind.label)、\(SeasonFront.countLine(week: week, count: count))",
+                 "\(name), \(kind.label), \(SeasonFront.countLine(week: week, count: count))")
     }
 }

@@ -168,7 +168,7 @@ final class DirectMessageStartTests: XCTestCase {
     func testProfileMessageButtonWiring() async throws {
         let view = try AppSources.code("Sources/JourneyPhoto/Features/Profile/UserProfileView.swift")
         let header = slice(view, from: "private var header: some View {", to: "VStack(alignment: .leading, spacing: JPSpace.xxs)")
-        XCTAssertTrue(header.contains("if canAct {"))
+        XCTAssertTrue(header.contains("if canAct && model.profile != nil {"))
         XCTAssertTrue(header.contains("if showsMessageButton { messageButton }"), "フォローしていない人にも出している")
         let gate = slice(view, from: "private var showsMessageButton: Bool {", to: "\n    }\n")
         XCTAssertTrue(gate.contains("isFollowing: model.isFollowing"))

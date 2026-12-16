@@ -232,7 +232,7 @@ struct MichiStampDetailView: View {
                 toasts.show(MichiStampText.moved)
             }
         } catch {
-            toasts.show(MichiStampText.saveFailed, kind: .failure)
+            toasts.show(MichiStampText.writeFailed(error), kind: .failure)
         }
     }
 
@@ -242,7 +242,7 @@ struct MichiStampDetailView: View {
             dismiss()
             toasts.show(MichiStampText.removed)
         } catch {
-            toasts.show(MichiStampText.saveFailed, kind: .failure)
+            toasts.show(MichiStampText.writeFailed(error), kind: .failure)
         }
     }
 
@@ -283,7 +283,7 @@ struct MichiStampDetailView: View {
             try store.replaceImages(id, stamp: result.stamp, photo: result.photo)
             toasts.show(MichiStampText.replaced)
         } catch {
-            toasts.show(MichiStampText.saveFailed, kind: .failure)
+            toasts.show(MichiStampText.writeFailed(error), kind: .failure)
         }
     }
 }

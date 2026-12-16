@@ -195,7 +195,8 @@ struct MichiStampReadSheet: View {
     @State private var picks: [Int: MichiStation] = [:]
     @State private var choosing: MichiStampPromptCenter.Item?
     @State private var opened: Pressed?
-    @State private var saveFailed = false
+    /// 押せなかったときの文（nil なら出さない）
+    @State private var saveFailed: String?
 
     /// 押したあとに開く頁
     struct Pressed: Hashable, Identifiable {
@@ -232,8 +233,8 @@ struct MichiStampReadSheet: View {
                     VStack(spacing: JPSpace.xs) {
                         ForEach(offer.items) { item in row(item) }
                     }
-                    if saveFailed {
-                        ErrorBanner(message: MichiStampText.saveFailed) { press() }
+                    if let saveFailed {
+                        ErrorBanner(message: saveFailed) { press() }
                             .accessibilityIdentifier("michi.read.failed")
                     }
                 }
@@ -359,13 +360,13 @@ struct MichiStampReadSheet: View {
         }
         do {
             let done = try store.press(items)
-            saveFailed = false
+            saveFailed = nil
             guard let first = done.first.flatMap({ MichiStations.bundled.station($0) }) else { return }
             let notice = done.count > 1 ? MichiStampText.pressedMany(done.count) : MichiStampText.pressedOne(first)
             let milestone = MichiMilestones.after(pressing: done, ledger: store.ledger, stations: MichiStations.bundled)
             opened = Pressed(prefecture: first.prefecture, landing: done, notice: notice, milestone: milestone)
         } catch {
-            saveFailed = true
+            saveFailed = MichiStampText.writeFailed(error)
         }
     }
 }

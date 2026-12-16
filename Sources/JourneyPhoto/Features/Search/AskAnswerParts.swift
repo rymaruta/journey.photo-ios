@@ -65,7 +65,7 @@ struct AskWideSpotCard: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(L("\(spot.name)の頁を開く", "Open \(spot.name)"))
+                .accessibilityLabel(L("\(spot.name)のページを開く", "Open \(spot.name)"))
                 .accessibilityIdentifier("search.ask.spotPhoto")
                 VStack(alignment: .leading, spacing: 6) {
                     NavigationLink {
@@ -446,9 +446,14 @@ struct AskActsRow: View {
                         .contentShape(Capsule())
                 } else {
                     HStack(spacing: 6) {
-                        Image(systemName: act.systemImage)
-                            .jpSystemFont(14, weight: .semibold, relativeTo: .subheadline)
-                            .accessibilityHidden(true)
+                        // 旅行プランを作っている間は印を待ちに替える（押したのが効いたと分かるように）
+                        if busy && act == .makePlan {
+                            ProgressView().controlSize(.small).tint(WebTheme.foreground)
+                        } else {
+                            Image(systemName: act.systemImage)
+                                .jpSystemFont(14, weight: .semibold, relativeTo: .subheadline)
+                                .accessibilityHidden(true)
+                        }
                         Text(act.label)
                             .jpSystemFont(14, weight: .semibold, relativeTo: .subheadline)
                             .lineLimit(1)
@@ -606,7 +611,9 @@ struct AskActFlow: ViewModifier {
                     spotSheet(spots)
                         .task { await loadFaces() }
                 case .sharePlan(let planId, let title):
-                    TripInviteSheet(title: title, link: inviteLink, failed: inviteError)
+                    TripInviteSheet(title: title, link: inviteLink, failed: inviteError) {
+                        await loadInvite(planId)
+                    }
                         .task { await loadInvite(planId) }
                 }
             }

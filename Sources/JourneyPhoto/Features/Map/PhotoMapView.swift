@@ -664,6 +664,7 @@ struct PhotoMapView: View {
                 SeasonFrontCard(snapshot: model.seasonFront,
                                 loaded: model.loaded,
                                 failed: model.loadFailed,
+                                isBusy: model.isLoading,
                                 kind: $seasonKind,
                                 week: $seasonWeek,
                                 onOpen: { place, week in openSeasonPlace(place, week: week) },
@@ -922,13 +923,16 @@ struct PhotoMapView: View {
                 .accessibilityLabel(pin.isDraft ? L("\(pin.name)（下書き）", "\(pin.name) (draft)") : pin.name)
             }
         }
-        // 見頃の前線の印（光と、その週の写真）。先頭だけ名前を地図に出す
+        // 見頃の前線の印（光と、その週の写真）。先頭だけ名前を地図に出す。
+        // 先頭は全部の場所から探すので、印ごとに求めず1回だけ（印の数の2乗の計算にしない）
+        let seasonHeadId = seasonHead?.id
+        let seasonKindNow = seasonFrontNow?.kind ?? .autumnLeaves
         ForEach(seasonPlaces) { place in
-            Annotation(place.id == seasonHead?.id ? (place.name ?? "") : "",
+            Annotation(place.id == seasonHeadId ? (place.name ?? "") : "",
                        coordinate: CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude),
                        anchor: .center) {
-                SeasonFrontMarker(place: place, kind: seasonFrontNow?.kind ?? .autumnLeaves, week: seasonWeek,
-                                  isHead: place.id == seasonHead?.id) {
+                SeasonFrontMarker(place: place, kind: seasonKindNow, week: seasonWeek,
+                                  isHead: place.id == seasonHeadId) {
                     openSeasonPlace(place, week: seasonWeek)
                 }
             }
@@ -2114,7 +2118,7 @@ struct PhotoMapView: View {
         guard place.photosByWeek.indices.contains(week), !place.photosByWeek[week].isEmpty else { return }
         listing = MapPin(id: "season.\(place.id).\(week)",
                          coordinate: CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude),
-                         title: place.name ?? L("撮影地", "Place"),
+                         title: place.name ?? SeasonFrontCard.unnamedPlace,
                          photos: place.photosByWeek[week])
     }
 

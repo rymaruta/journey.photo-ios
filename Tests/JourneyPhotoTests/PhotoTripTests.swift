@@ -384,8 +384,10 @@ final class PhotoTripTests: XCTestCase {
                       "いいねの段が写真のすぐ下（題の上）に無い")
         XCTAssertTrue(view.contains("PhotoTrip.sectionDestination(photo: shown, stage: tripStage)"))
         XCTAssertTrue(view.contains(".id(shown.id)"), "写真を送っても前の写真の経路の仕事が残る")
-        XCTAssertTrue(view.contains("tripSpot.flatMap { PhotoTrip.whenLine(spot: $0, now: Date()) }"),
+        // 2026-12-16: 「いつ」はスポットが替わったときだけ求めて控える（描くたびに日の出と日の入りを計算しない）
+        XCTAssertTrue(view.contains("guard let spot = tripSpot else { whenLine = nil; return }"),
                       "「いつ」は台帳のスポットのときだけ")
+        XCTAssertTrue(view.contains(".task(id: tripSpot?.spotId)"))
 
         let section = try AppSources.text("Sources/JourneyPhoto/Features/PhotoDetail/PhotoTripSection.swift")
         XCTAssertTrue(section.contains("let key = destination.wishKey"))

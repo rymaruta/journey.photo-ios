@@ -129,6 +129,8 @@ struct PhotoDetailView: View {
     @State private var tripLoaded: PhotoTrip.Loaded?
     /// 「いつ行くといいか」の月ごとの数と、数えたときの鍵（`visitMonthsKey`）。鍵が今と違えば使わない
     @State private var visitMonths: (key: String, summary: VisitMonths.Summary?)?
+    /// 「いつ」の1行と、求めたときのスポット（描くたびに日の出と日の入りを計算しない）
+    @State private var whenLine: (spotId: String, line: String?)?
     /// 🔴 **自動の結びの表を読み終えるまでは「読み込み中」**（2026-10-31 #425）。読む前に撮影地の
     /// 「行き先」を出すと、読み終えて撮影スポットに替わったとき、先に押した「行きたい」が別の鍵に入る。
     /// 本人が選んだ `spotId` を持つ写真は表に左右されないので待たない
@@ -1379,14 +1381,21 @@ struct PhotoDetailView: View {
     @ViewBuilder
     private var tripSection: some View {
         if let destination = PhotoTrip.sectionDestination(photo: shown, stage: tripStage) {
+            // 「いつ」の1行は、月ごとの数を数えている間は出さない（数え終えると札に替わり、下の中身が押し下がるため）
+            let counting = visitMonthsKey != nil && visitMonths?.key != visitMonthsKey
             PhotoTripSection(destination: destination,
-                             when: tripSpot.flatMap { PhotoTrip.whenLine(spot: $0, now: Date()) },
+                             when: counting || whenLine?.spotId != tripSpot?.spotId ? nil : whenLine?.line,
                              months: visitMonths?.key == visitMonthsKey ? visitMonths?.summary : nil)
                 // **写真ごとに作り直す。** 送った先の写真で、前の写真の「経路」の仕事が
                 // Apple のマップを開かない（作り直しで `onDisappear` が取り消す）
                 .id(shown.id)
                 // 月ごとの数は、スポット・写真の一覧・結びの表・ブロックが替わったときだけ数え直す（描くたびに数えない）
                 .task(id: visitMonthsKey) { await countVisitMonths() }
+                // 「いつ」（次のゴールデンアワー）は日の出と日の入りを4日ぶん求めるので、スポットが替わったときだけ求める
+                .task(id: tripSpot?.spotId) {
+                    guard let spot = tripSpot else { whenLine = nil; return }
+                    whenLine = (spot.spotId, PhotoTrip.whenLine(spot: spot, now: Date()))
+                }
         }
     }
 
