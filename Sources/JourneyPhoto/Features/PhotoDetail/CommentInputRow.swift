@@ -25,7 +25,7 @@ struct CommentInputRow: View {
                     // 上限に達したら黙って候補を消さず、理由を1行で言う
                     Text(L("呼べるのは\(CommentMentions.max)人までです", "You can mention up to \(CommentMentions.max) people"))
                         .font(JPFont.caption)
-                        .foregroundStyle(WebTheme.text2)
+                        .foregroundStyle(WebTheme.muted2)
                         .padding(.horizontal, JPSpace.m)
                         .transition(.opacity)
                         .accessibilityIdentifier("photo.mentionLimit")
