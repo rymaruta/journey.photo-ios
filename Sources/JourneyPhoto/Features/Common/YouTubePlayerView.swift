@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import WebKit
 
 /// YouTube の埋め込みの再生器（マイページの曲のフル尺・2026-12-16 owner「YouTube で作る」）。
