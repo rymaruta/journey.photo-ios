@@ -119,20 +119,44 @@ struct TripShareStrip: View {
     }
 
     /// 「日程 | 会話 | お金のメモ | 写真」（板「表示の切替」）。会話に未読があれば真鍮の点。
-    /// 写真（みんなの一冊）は 2026-12-14 に後ろへ足した（今ある3つの位置を動かさない）
+    /// 写真（みんなの一冊）は 2026-12-14 に後ろへ足した（今ある3つの位置を動かさない）。
+    /// 2026-12-16（頁28 案3）: 4つが1列に入らない幅と文字の大きさでは **2つずつ2段** に並べる
+    /// （前は 0.8 まで縮めても「お金のメモ」が切れていた）。並び順は同じ
     private var tabPicker: some View {
-        HStack(spacing: 2) {
-            segment(.days, title: L("日程", "Plan"), id: "tripShare.tab.days", dot: false)
-            segment(.chat, title: L("会話", "Chat"), id: "tripShare.tab.chat", dot: chatUnread)
-            segment(.money, title: L("お金のメモ", "Money"), id: "tripShare.tab.money", dot: false)
-            segment(.book, title: TripBookTogether.tabTitle, id: "tripShare.tab.book", dot: false)
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 2) {
+                ForEach(tabSpecs, id: \.id) { segment($0) }
+            }
+            VStack(spacing: 2) {
+                HStack(spacing: 2) { ForEach(tabSpecs.prefix(2), id: \.id) { segment($0) } }
+                HStack(spacing: 2) { ForEach(tabSpecs.suffix(2), id: \.id) { segment($0) } }
+            }
         }
         .padding(3)
         .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: JPRadius.field))
     }
 
-    private func segment(_ value: TripShareText.Tab, title: String, id: String, dot: Bool) -> some View {
-        Button { tab = value } label: {
+    private struct TabSpec {
+        let value: TripShareText.Tab
+        let title: String
+        let id: String
+        let dot: Bool
+    }
+
+    private var tabSpecs: [TabSpec] {
+        [
+            TabSpec(value: .days, title: L("日程", "Plan"), id: "tripShare.tab.days", dot: false),
+            TabSpec(value: .chat, title: L("会話", "Chat"), id: "tripShare.tab.chat", dot: chatUnread),
+            TabSpec(value: .money, title: L("お金のメモ", "Money"), id: "tripShare.tab.money", dot: false),
+            TabSpec(value: .book, title: TripBookTogether.tabTitle, id: "tripShare.tab.book", dot: false),
+        ]
+    }
+
+    /// 1列は4つが同じ幅に割れるので、合計が入っても1つがわずかに足りないことがある。そのぶんだけ 0.8 まで縮める
+    /// （大きく足りないときは `ViewThatFits` が2段にする）
+    private func segment(_ spec: TabSpec) -> some View {
+        let value = spec.value, title = spec.title, dot = spec.dot
+        return Button { tab = value } label: {
             HStack(spacing: 6) {
                 Text(title).lineLimit(1).minimumScaleFactor(0.8)
                 if dot { BrassDot().accessibilityHidden(true) }
@@ -146,7 +170,7 @@ struct TripShareStrip: View {
         .buttonStyle(.plain)
         .accessibilityLabel(dot ? L("\(title)、未読あり", "\(title), unread") : title)
         .accessibilityAddTraits(tab == value ? [.isSelected] : [])
-        .accessibilityIdentifier(id)
+        .accessibilityIdentifier(spec.id)
     }
 }
 

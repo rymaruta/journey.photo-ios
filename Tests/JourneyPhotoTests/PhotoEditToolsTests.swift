@@ -229,6 +229,47 @@ final class PhotoEditScreenToolsTests: XCTestCase {
         XCTAssertEqual(screen.item, .adjustment(.grain))
     }
 
+    /// 2026-12-16（頁28 案1）: トーンカーブと色ごとは道具の段の中で開き、「‹」で札の最初の項目に戻る。
+    /// 札を行き来しても開いたまま（札ごとに選んだ項目を覚える）
+    func testToolBoardOpensInsideThePanelAndCloses() {
+        var screen = PhotoEditScreen()
+        screen.tab = .adjust
+        XCTAssertFalse(screen.showsToolBoard)
+        screen.item = .curve
+        XCTAssertTrue(screen.showsToolBoard)
+        screen.tab = .color
+        XCTAssertFalse(screen.showsToolBoard, "色の札は自分の項目を出す")
+        screen.item = .mixer
+        XCTAssertTrue(screen.showsToolBoard)
+        screen.tab = .adjust
+        XCTAssertTrue(screen.showsToolBoard, "明るさの札に戻ってもトーンカーブのまま")
+        screen.closeToolBoard()
+        XCTAssertFalse(screen.showsToolBoard)
+        XCTAssertEqual(screen.item, .adjustment(.exposure))
+        screen.tab = .color
+        screen.closeToolBoard()
+        XCTAssertEqual(screen.item, .adjustment(.temperature))
+        // 板を開いていないときは何もしない（選んだつまみを変えない）
+        screen.item = .adjustment(.saturation)
+        screen.closeToolBoard()
+        XCTAssertEqual(screen.item, .adjustment(.saturation))
+    }
+
+    /// 色ごとはつまみ1本を切り替える。切り替えても値は残る
+    func testMixerPartSwitchKeepsValues() {
+        var screen = PhotoEditScreen()
+        XCTAssertEqual(screen.mixerPart, .hue)
+        screen.mixerBand = .blue
+        screen.dragMixer(.hue, slider: 30)
+        screen.endDrag()
+        screen.mixerPart = .luminance
+        screen.dragMixer(screen.mixerPart, slider: -20)
+        screen.endDrag()
+        XCTAssertEqual(screen.mixerSlider(.hue), 30)
+        XCTAssertEqual(screen.mixerSlider(.luminance), -20)
+        XCTAssertEqual(screen.mixerSlider(.saturation), 0)
+    }
+
     func testOneSidedSliders() {
         XCTAssertEqual(PhotoEditScreen.Adjustment.grain.sliderRange, 0...100)
         XCTAssertEqual(PhotoEditScreen.Adjustment.whites.sliderRange, -100...100)

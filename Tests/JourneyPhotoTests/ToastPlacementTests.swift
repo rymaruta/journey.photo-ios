@@ -35,4 +35,15 @@ final class ToastPlacementTests: XCTestCase {
         XCTAssertTrue(overlay.contains("ToastPlacement.bottomPadding(containerMaxY:"), "知らせが覆ってはいけない所を見ていない")
         XCTAssertFalse(rootView.contains("ToastOverlay().padding(.bottom, 116)"))
     }
+
+    /// 2026-12-16（頁28 案4）: スタンプ帳の「スタンプを撮る」の帯も、知らせを帯の上に出す（探すの欄と同じ口）
+    func testStampBarKeepsToastsAbove() throws {
+        let book = try AppSources.code("Sources/JourneyPhoto/Features/Profile/MichiStampBook.swift")
+        let bar = try XCTUnwrap(book.range(of: "private var bottomBar: some View {"))
+        let end = try XCTUnwrap(book.range(of: "struct MichiNotice", range: bar.upperBound..<book.endIndex))
+        XCTAssertTrue(book[bar.upperBound..<end.lowerBound].contains(".keepsToastsAbove()"), "知らせが「スタンプを撮る」に重なる")
+        let center = try AppSources.code("Sources/JourneyPhoto/Core/Storage/ToastCenter.swift")
+        // 消えるときは自分が置いた値だけ外す（地図の札の値を消さない）
+        XCTAssertTrue(center.contains("if let keptTop, toasts.keepClearAbove == keptTop { toasts.keepClearAbove = nil }"))
+    }
 }

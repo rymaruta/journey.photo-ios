@@ -26,6 +26,9 @@ struct PhotoEditScreen: Equatable {
     var curveChannel: PhotoCurves.Channel = .master
     /// 色ごとの調整で選んでいる色
     var mixerBand: PhotoColorBand = .red
+    /// 色ごとの調整で動かしている1本（色相・彩度・明るさ）。2026-12-16（デザインの頁28 案1）に3本を並べるのをやめ、
+    /// 切り替えて1本だけ出す形にした（道具の段を同じ高さに収めるため）
+    var mixerPart: MixerPart = .hue
 
     init(original: PhotoRecipe = .identity) {
         history = PhotoEditHistory(original: original)
@@ -86,6 +89,17 @@ struct PhotoEditScreen: Equatable {
             tab = newValue.tab
             chosen[tab] = .adjustment(newValue)
         }
+    }
+
+    /// 道具の段に専用の板（トーンカーブ・色ごとの調整）を開いているか。開いている間は印の列を隠し、
+    /// 板の左上の「‹」で列に戻る（デザインの頁28 案1・2026-12-16 ひゃんさん「4つとも作る」）。
+    /// どの札も道具の段の高さ（`PhotoEditView.panelHeight`）に収め、札や項目を替えても写真の大きさを変えない
+    var showsToolBoard: Bool { item == .curve || item == .mixer }
+
+    /// 専用の板を閉じて、印の列に戻る。選ぶのは札の最初の項目（板の模型と同じ）
+    mutating func closeToolBoard() {
+        guard showsToolBoard, let first = tab.items.first else { return }
+        item = first
     }
 
     // MARK: - つまみ1本の項目

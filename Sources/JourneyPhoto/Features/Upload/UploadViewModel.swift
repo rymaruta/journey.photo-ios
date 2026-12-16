@@ -441,7 +441,8 @@ final class UploadViewModel: ObservableObject {
         didSet {
             // 編集の元（一時ファイル）は、並びから居なくなった写真の分を消す
             // （外した・選び直した・投稿した・`reset()`。どの道でもここを通る）
-            let inUse = Set(items.compactMap(\.editSource))
+            // 「取り消す」で戻せる間の1枚（`pendingRemoval`）の編集の元も残す
+            let inUse = Set(items.compactMap(\.editSource) + [pendingRemoval?.item.editSource].compactMap { $0 })
             if inUse != editSources.urls { editSources.keep(only: inUse) }
             // 写真の並びが変わったら「n枚目からもう一度」は下ろす（番号が今の並びと合わなくなる・2026-11-12）
             if resendFrom != nil,
@@ -1138,6 +1139,7 @@ final class UploadViewModel: ObservableObject {
     /// なので外す（新しい1件の写真は保存のときに新しい印が付く）
     @discardableResult
     func saveDraftAsNew(now: Date = Date(), newId: String = UUID().uuidString) -> Bool {
+        commitPendingRemoval()
         guard draftSaveBlock == nil, let current = drafts else { return false }
         let keys = draftKeys
         let removals = pendingEntryRemovals
@@ -1191,6 +1193,7 @@ final class UploadViewModel: ObservableObject {
     /// - Returns: 書けたか。書けなければ画面は閉じない（知らせを出す）
     @discardableResult
     func saveDraft(now: Date = Date()) -> Bool {
+        commitPendingRemoval()
         guard draftSaveBlock == nil, let drafts, let draftOwner else { return false }
         let ok = drafts.save(draftInputs(), fields: draftFields(now: now), for: draftOwner)
         if ok {
@@ -1289,6 +1292,7 @@ final class UploadViewModel: ObservableObject {
     ///
     /// 画像は主スレッドの外で書く。裏の猶予（`BackgroundWindow`）は呼ぶ側が**裏に回った瞬間に**取る
     func autoSaveDraft(now: Date = Date()) async {
+        commitPendingRemoval()
         guard let draftOwner, !draftOwner.isEmpty else { return }
         let idle = !isWorking && !isLoadingPicked && preparingCaptures == 0 && !isRestoringDraft
         if journalId != nil {
@@ -1371,6 +1375,7 @@ final class UploadViewModel: ObservableObject {
     /// - 書きかけの枠を持っていない画面（`ownsAutoSlot`）・ほかの画面の控え・本人の下書きには触らない
     ///   （`discardAutoDraft` / `discardJournal` がそう作ってある）
     func closeWithoutDraft() {
+        commitPendingRemoval()
         guard !hasDraft else { return }
         discardAutoDraft()
         discardJournal()
@@ -1391,6 +1396,7 @@ final class UploadViewModel: ObservableObject {
     ///   （「続きから」・2026-10-16）。控えから戻すと、この画面がその控えを引き継ぐ（送り直すと同じ控えに書く）
     @discardableResult
     func restoreDraft(from slot: UploadDraftStore.Slot = .saved) async -> Bool {
+        commitPendingRemoval()
         let source: UploadDraftStore?
         switch slot {
         case .saved, .entry: source = drafts
@@ -1574,6 +1580,7 @@ final class UploadViewModel: ObservableObject {
 
     /// 下書きを消す（「下書きを削除」）
     func discardDraft() {
+        commitPendingRemoval()
         guard let drafts, let draftOwner else { return }
         drafts.clear(for: draftOwner)
         restoredDraft = false
@@ -1854,11 +1861,122 @@ final class UploadViewModel: ObservableObject {
         // 送っている間は外さない（ボタンの `.disabled` は次の描画まで効かない）。
         // 保存の最中に本体を片付けると、通った行の画像が割れる
         guard !isWorking else { return }
+        commitPendingRemoval()
+        let removed = detach(photoId)
+        discardStaged(photoId)
+        forgetStoredCopies(of: photoId)
+        dropMarksIfEmpty()
+        // **ライブラリの選択からも外す。** 残すと、次に「追加」を開いたときに
+        // 選ばれたままで、閉じると外したはずの写真が戻ってくる
+        if let key = removed?.pickerItem {
+            // **ここは読み直しを通す**（`setSelectionQuietly` にしない）。
+            // 走り出す前の読み込みの取り消しを didSet に任せている。読めなかった
+            // 写真は読み直さない（`unreadable`）ので、知らせは消えない
+            pickerItems.removeAll { $0 == key }
+        }
+    }
+
+    /// 帯の × で外した直後の1枚。「取り消す」（約6秒・`ToastCenter.undoDuration`）で戻せる間だけ持つ
+    /// （2026-12-16・デザインの頁28 案2・ひゃんさん「4つとも作る」）
+    struct PendingRemoval {
+        let item: PendingPhoto
+        /// 並びの何番目に居たか（戻すときに同じ所へ）
+        let index: Int
+        /// ライブラリの選択の中の何番目に居たか（ライブラリから選んだ写真だけ）
+        let pickerIndex: Int?
+        let groupId: String?
+        let restoredDraft: Bool
+    }
+    /// 戻せる間の1枚。**端末の下書きと置いた本体は、戻せなくなってから片付ける**（`commitPendingRemoval`）
+    private(set) var pendingRemoval: PendingRemoval?
+    private var pendingRemovalCommit: Task<Void, Never>?
+    /// 外したときの知らせ（「取り消す」を添える）
+    static var removedToast: String { L("写真を外しました", "Photo removed") }
+    /// 戻せる時間（知らせの「取り消す」と同じ長さに少し足す。知らせが消える前に片付けない）
+    static let removalUndoSeconds: TimeInterval = ToastCenter.undoDuration + 0.5
+
+    /// 帯の × から外す。**戻せる形で外したら true**（画面が「取り消す」付きの知らせを出す）。
+    /// 写真を読み込んでいる間は戻せる形にしない（選択の読み直しと重なるため、今までどおり外して false）
+    @discardableResult
+    func removeUndoably(_ photoId: UUID) -> Bool {
+        guard !isWorking, let index = items.firstIndex(where: { $0.id == photoId }) else { return false }
+        guard !isLoadingPicked else {
+            remove(photoId)
+            return false
+        }
+        commitPendingRemoval()
+        let item = items[index]
+        let pickerIndex = item.pickerItem.flatMap { key in pickerItems.firstIndex(of: key) }
+        // 先に控える（`items` の didSet が編集の元を消さないように）
+        pendingRemoval = PendingRemoval(item: item, index: index, pickerIndex: pickerIndex,
+                                        groupId: groupId, restoredDraft: restoredDraft)
+        detach(photoId)
+        dropMarksIfEmpty()
+        // 選択から外すのは静かに（読み直しを走らせない。読み込み中でないことは上で確かめた）。
+        // 読み直しが走ると、戻す前に端末の写しを片付けてしまう
+        if let pickerIndex { setSelectionQuietly(pickerItems.enumerated().filter { $0.offset != pickerIndex }.map(\.element)) }
+        pendingRemovalCommit?.cancel()
+        let seconds = Self.removalUndoSeconds
+        pendingRemovalCommit = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+            guard !Task.isCancelled else { return }
+            self?.commitPendingRemoval()
+        }
+        return true
+    }
+
+    /// 外した1枚を戻す（「取り消す」）。戻せたら true。送っている間・もう片付けた後は false
+    @discardableResult
+    func undoRemoval() -> Bool {
+        guard !isWorking, let pending = pendingRemoval else { return false }
+        pendingRemoval = nil
+        pendingRemovalCommit?.cancel()
+        pendingRemovalCommit = nil
+        var item = pending.item
+        // 外したときに描いている途中だった編集後のサムネは、もう一度描く（下の `applyEdit` と同じ）
+        let needsStrip = item.editedPreview == nil && !item.recipe.isIdentity
+        if needsStrip { item.recipe = .identity }
+        items.insert(item, at: min(pending.index, items.count))
+        if items.count == 1 {
+            // 最後の1枚を外して空になったときに下ろした印を戻す
+            groupId = pending.groupId
+            restoredDraft = pending.restoredDraft
+        }
+        if let key = item.pickerItem, !pickerItems.contains(key) {
+            var selection = pickerItems
+            selection.insert(key, at: min(pending.pickerIndex ?? selection.count, selection.count))
+            setSelectionQuietly(selection)
+        }
+        if needsStrip, !applyEdit(item.id, recipe: pending.item.recipe),
+           let i = items.firstIndex(where: { $0.id == item.id }) {
+            // 開けない写真（送った後など）は描き直さず、編集だけ元に戻す
+            items[i].recipe = pending.item.recipe
+        }
+        startPlaceLookup(for: item)
+        return true
+    }
+
+    /// 戻せる間の1枚を、もう戻せないものとして片付ける（置いた本体と端末の写し）。
+    /// 時間切れのほか、別の写真を外す・選び直す・下書きに残す・投稿する・閉じる前に呼ぶ
+    func commitPendingRemoval() {
+        guard let pending = pendingRemoval else { return }
+        pendingRemoval = nil
+        pendingRemovalCommit?.cancel()
+        pendingRemovalCommit = nil
+        discardStaged(pending.item.id)
+        forgetStoredCopies(of: pending.item.id)
+        dropMarksIfEmpty()
+        let inUse = Set(items.compactMap(\.editSource))
+        if inUse != editSources.urls { editSources.keep(only: inUse) }
+    }
+
+    /// 並びから外す（画面の上の分だけ）。端末の写し・置いた本体・ライブラリの選択は呼ぶ側が決める
+    @discardableResult
+    private func detach(_ photoId: UUID) -> PendingPhoto? {
         placeTasks[photoId]?.cancel()
         placeTasks[photoId] = nil
         stripRenders[photoId]?.cancel()
         stripRenders[photoId] = nil
-        discardStaged(photoId)
         // 元の写真を載せる1枚を外したら、次の写真に引き継ぐ
         inspiredCarrier.removed(photoId)
         // 🔴 1組だけ書いている間に**先頭の写真を外したら、書いた撮影地・題・説明を次の写真へ移してから外す**
@@ -1871,22 +1989,17 @@ final class UploadViewModel: ObservableObject {
         }
         let removed = items.first { $0.id == photoId }
         items.removeAll { $0.id == photoId }
-        forgetStoredCopies(of: photoId)
-        // **ライブラリの選択からも外す。** 残すと、次に「追加」を開いたときに
-        // 選ばれたままで、閉じると外したはずの写真が戻ってくる
-        if let key = removed?.pickerItem {
-            // **ここは読み直しを通す**（`setSelectionQuietly` にしない）。
-            // 走り出す前の読み込みの取り消しを didSet に任せている。読めなかった
-            // 写真は読み直さない（`unreadable`）ので、知らせは消えない
-            pickerItems.removeAll { $0 == key }
-        }
-        // **最後の1枚を外したら束の印も捨てる。** カメラの分（印なし）は上の
-        // 読み直しを通らないので、ここで捨てないと次に撮った写真が前の投稿の束に入る
-        if items.isEmpty {
-            groupId = nil
-            if restoredDraft && draftKeys.isEmpty {
-                restoredDraft = false
-            }
+        return removed
+    }
+
+    /// **最後の1枚を外したら束の印も捨てる。** カメラの分（印なし）は
+    /// 選択の読み直しを通らないので、ここで捨てないと次に撮った写真が前の投稿の束に入る。
+    /// 端末の写しを片付けた後に呼ぶ（`draftKeys` が空になってから「開き直した」を下ろす）
+    private func dropMarksIfEmpty() {
+        guard items.isEmpty else { return }
+        groupId = nil
+        if restoredDraft && draftKeys.isEmpty {
+            restoredDraft = false
         }
     }
 
@@ -1930,6 +2043,8 @@ final class UploadViewModel: ObservableObject {
     private func loadPicked(_ picked: [PhotosPickerItem], retryingUnreadable: Bool = false) async {
         // 走り出す前に取り消された回は、古い選択で一覧を削らない
         guard !Task.isCancelled else { return }
+        // 選び直したら、外したばかりの1枚はもう戻せない（選択と並びを読み比べる前に片付ける）
+        commitPendingRemoval()
         // **選び直しは差分で。** 外した分だけ落とし、足した分だけ読む。
         // 以前は丸ごと入れ替えていて、「追加」を押すと打った題やカメラで撮った
         // 分まで消えていた（2026-09-26 のレビュー）
@@ -2318,6 +2433,7 @@ final class UploadViewModel: ObservableObject {
     }
 
     func submit() async {
+        commitPendingRemoval()
         // 🔴 **二度押しで二重に出さない**（`StoryComposerView.post` と同じ穴）。
         // ボタンの `.disabled` は次の描画まで効かず、素早い2回押しで
         // `submit()` が2本走る

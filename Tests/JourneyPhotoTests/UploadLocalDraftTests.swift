@@ -383,6 +383,85 @@ final class UploadLocalDraftTests: XCTestCase {
         XCTAssertEqual(again.items.map(\.title), ["残す"], "外した写真が蘇った")
     }
 
+    /// 2026-12-16（頁28 案2）: 帯の × は**戻せる形で外す**。戻せる間は端末の下書きに残し、
+    /// 「取り消す」で同じ所へ戻る。戻した写真は題も下書きの印もそのまま
+    func testUndoableRemovalComesBackInPlace() async {
+        let first = model(owner: "a")
+        var a = PendingPhoto(prepared: shot(1))
+        a.title = "一"
+        var b = PendingPhoto(prepared: shot(2))
+        b.title = "二"
+        var c = PendingPhoto(prepared: shot(3))
+        c.title = "三"
+        first.items = [a, b, c]
+        XCTAssertTrue(first.saveDraft())
+
+        let next = model(owner: "a")
+        let restored = await next.restoreDraft()
+        XCTAssertTrue(restored)
+        let middle = next.items[1].id
+        XCTAssertTrue(next.removeUndoably(middle))
+        XCTAssertEqual(next.items.map(\.title), ["一", "三"])
+        XCTAssertEqual(store().draft(for: "a")?.items.map(\.title), ["一", "二", "三"],
+                       "戻せる間に端末の下書きから消した")
+        XCTAssertTrue(next.undoRemoval())
+        XCTAssertEqual(next.items.map(\.title), ["一", "二", "三"], "同じ所へ戻らない")
+        XCTAssertEqual(next.items[1].id, middle)
+        XCTAssertFalse(next.undoRemoval(), "二度戻した")
+
+        // 戻せる時間が過ぎた（ここでは片付けを直に呼ぶ）後は、今までどおり端末からも外れる
+        XCTAssertTrue(next.removeUndoably(middle))
+        next.commitPendingRemoval()
+        XCTAssertFalse(next.undoRemoval(), "片付けた後に戻した")
+        XCTAssertEqual(store().draft(for: "a")?.items.map(\.title), ["一", "三"],
+                       "片付けた後も外した写真が端末の下書きに残った")
+    }
+
+    /// 戻せる間に別の写真を外したら、前の1枚は片付ける（戻せるのは最後に外した1枚だけ）。
+    /// 下書きに残す・投稿するときも、先に片付ける
+    func testUndoableRemovalIsCommittedByTheNextStep() async {
+        let first = model(owner: "a")
+        var a = PendingPhoto(prepared: shot(1))
+        a.title = "一"
+        var b = PendingPhoto(prepared: shot(2))
+        b.title = "二"
+        var c = PendingPhoto(prepared: shot(3))
+        c.title = "三"
+        first.items = [a, b, c]
+        XCTAssertTrue(first.saveDraft())
+
+        let next = model(owner: "a")
+        _ = await next.restoreDraft()
+        XCTAssertTrue(next.removeUndoably(next.items[0].id))
+        XCTAssertTrue(next.removeUndoably(next.items[0].id))
+        XCTAssertEqual(next.items.map(\.title), ["三"])
+        XCTAssertTrue(next.undoRemoval())
+        XCTAssertEqual(next.items.map(\.title), ["二", "三"], "最後に外した1枚だけ戻る")
+        XCTAssertEqual(store().draft(for: "a")?.items.map(\.title), ["二", "三"], "前の1枚を片付けていない")
+
+        XCTAssertTrue(next.removeUndoably(next.items[0].id))
+        XCTAssertTrue(next.saveDraft())
+        XCTAssertFalse(next.undoRemoval(), "下書きに残した後に戻した")
+        XCTAssertEqual(store().draft(for: "a")?.items.map(\.title), ["三"])
+    }
+
+    /// 最後の1枚を外して戻したら、開き直した印も戻る（閉じる確認の言い方が変わらない）
+    func testUndoingTheLastPhotoKeepsTheRestoredMark() async {
+        let first = model(owner: "a")
+        var only = PendingPhoto(prepared: shot(1))
+        only.title = "一"
+        first.items = [only]
+        XCTAssertTrue(first.saveDraft())
+        let next = model(owner: "a")
+        _ = await next.restoreDraft()
+        XCTAssertTrue(next.restoredDraft)
+        XCTAssertTrue(next.removeUndoably(next.items[0].id))
+        XCTAssertTrue(next.items.isEmpty)
+        XCTAssertTrue(next.undoRemoval())
+        XCTAssertTrue(next.restoredDraft)
+        XCTAssertEqual(next.items.map(\.title), ["一"])
+    }
+
     /// 復元中は投稿できない（`draftSaveBlock` の loading と同じ門）
     func testCanSubmitBlocksWhileRestoringDraft() async throws {
         let source = try AppSources.text("Sources/JourneyPhoto/Features/Upload/UploadViewModel.swift")

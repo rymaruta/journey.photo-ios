@@ -158,7 +158,7 @@ final class P2AccessibilityTests: XCTestCase {
         XCTAssertTrue(code.contains(".frame(minHeight: Self.panelHeight, alignment: .top)"),
                       "道具の段が固定の高さのままで、大きな字がはみ出す")
         XCTAssertGreaterThanOrEqual(PhotoEditView.typeLimit, .xxLarge, "上限が小さすぎる")
-        XCTAssertEqual(PhotoEditView.panelHeight, 150)
+        XCTAssertEqual(PhotoEditView.panelHeight, 160)
     }
 
     /// 🔴 **入力欄の縁は `outline`（部品の縁の 3:1）。** 白 12%（`border`）は黒の上で 1.27 で、欄が見えない

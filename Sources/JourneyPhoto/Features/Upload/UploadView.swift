@@ -1339,7 +1339,7 @@ struct UploadView: View {
         }
         .overlay(alignment: .topTrailing) {
             Button {
-                model.remove(item.id)
+                removePhoto(item.id)
             } label: {
                 Image(systemName: "xmark")
                     .font(.system(size: 11, weight: .bold))
@@ -1359,6 +1359,17 @@ struct UploadView: View {
             .offset(x: UploadStripLayout.removeHitOffsetX, y: -UploadStripLayout.removeOffset)
             .accessibilityLabel(L("\(index + 1)枚目を外す", "Remove photo \(index + 1)"))
         }
+    }
+
+    /// 帯の × で外す。**約6秒「取り消す」で戻せる**（2026-12-16・デザインの頁28 案2・ひゃんさん「4つとも作る」）。
+    /// 前はすぐ消えて戻せず、端末の下書きからも外れていた。読み込み中は今までどおり外すだけ（`removeUndoably`）
+    private func removePhoto(_ id: UUID) {
+        guard model.removeUndoably(id) else { return }
+        toasts.show(UploadViewModel.removedToast, kind: .info,
+                    undo: ToastCenter.Undo(title: L("取り消す", "Undo"),
+                                           failure: L("写真を戻せませんでした", "Couldn\u{2019}t bring the photo back.")) { [model] in
+                        model.undoRemoval()
+                    })
     }
 
     /// 写真を選ぶ画面を開く（「ライブラリから選ぶ」）。

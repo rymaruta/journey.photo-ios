@@ -7,9 +7,11 @@ final class LightweightPassTests: XCTestCase {
 
     // MARK: - 知らせを出すだけの画面は見張らない
 
-    /// 知らせの中身を画面で読むのは2つだけ。ほかは `@ToastSender`（環境の参照）で受け、知らせのたびに描き直さない
+    /// 知らせの中身を画面で読むのは2つだけ。ほかは `@ToastSender`（環境の参照）で受け、知らせのたびに描き直さない。
+    /// 2026-12-16: 探すの欄が持っていた「知らせを帯の上に出す」見張りを、小さな部品 `KeepsToastsAbove`（ToastCenter.swift）に
+    /// まとめた（スタンプ帳の帯も使う）。部品は帯の分だけを描き直し、画面の body は描き直さない
     func testOnlyToastReadersObserveToastCenter() throws {
-        let readers: Set<String> = ["Features/Common/ToastOverlay.swift", "Features/Search/SearchBottomField.swift"]
+        let readers: Set<String> = ["Features/Common/ToastOverlay.swift", "Core/Storage/ToastCenter.swift"]
         var observing: [String] = []
         for file in try AppSources.swiftFiles() {
             let code = AppSources.droppingCommentLines(file.text)
