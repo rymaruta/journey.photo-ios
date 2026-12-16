@@ -536,7 +536,7 @@ struct MichiStampBookView: View {
         withAnimation(.easeOut(duration: 0.34)) { turn = 0 }
     }
 
-    /// 下の帯: 「スタンプを撮る」と写真から選ぶ、断りの文
+    /// 下の帯: 「スタンプを撮る」と写真から選ぶ、断りの文。知らせはこの帯の上に出る（`keepsToastsAbove()`）
     private var bottomBar: some View {
         VStack(spacing: JPSpace.xs) {
             HStack(spacing: JPSpace.xs) {
@@ -569,6 +569,8 @@ struct MichiStampBookView: View {
         .padding(.top, JPSpace.s)
         .padding(.bottom, JPSpace.xs)
         .background(WebTheme.background)
+        // 2026-12-16（頁28 案4）: 押したあとの知らせ（いつもは下から 116）が「スタンプを撮る」に重なっていた。帯の上に出す
+        .keepsToastsAbove()
     }
 }
 

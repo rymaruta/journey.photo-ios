@@ -178,7 +178,7 @@ enum ToastPlacement {
 /// 知らせを**出すだけ**の画面が使う口（2026-12-13 判断・軽量化）。
 ///
 /// `@EnvironmentObject` で受けると、知らせが出るときと消えるときに、その画面がまるごと描き直される。
-/// 知らせの中身（`current`・`undo`・`keepClearAbove`）を画面で読むのは `ToastOverlay` と `SearchBottomField` だけで、
+/// 知らせの中身（`current`・`undo`・`keepClearAbove`）を画面で読むのは `ToastOverlay` と `KeepsToastsAbove` だけで、
 /// ほかの約60画面は `show` を呼ぶだけだった。開いている重い画面（マイページ、写真の詳細、ホームのいいね）が、
 /// 知らせのたびに全部組み直されていた。
 ///
@@ -207,4 +207,49 @@ extension EnvironmentValues {
         get { self[ToastCenterKey.self] }
         set { self[ToastCenterKey.self] = newValue }
     }
+}
+
+// MARK: - 知らせに覆わせない帯
+
+/// 画面の下に押せる帯を置いた画面が、知らせ（`ToastOverlay`）をその帯の上に出すための口（2026-12-16 判断・頁28 案4）。
+/// 帯の上端（画面全体の座標）を測り、出ている間だけ `ToastCenter.keepClearAbove` に置く。消えたら、自分が置いた値の
+/// ときだけ外す（地図の札など、ほかの画面が置いた値は残す）。ほかの画面が離れるときに外した値は、出ている間は置き直す。
+/// 探すの下の欄（`SearchBottomField`）と、道の駅のスタンプ帳の「スタンプを撮る」の帯が使う
+struct KeepsToastsAbove: ViewModifier {
+    @EnvironmentObject private var toasts: ToastCenter
+    /// この帯が知らせの「覆わない所」に置いた上端
+    @State private var keptTop: CGFloat?
+    @State private var measured: CGFloat?
+    @State private var visible = false
+
+    func body(content: Content) -> some View {
+        content
+            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { top in
+                measured = top
+                keep(top)
+            }
+            .onAppear {
+                visible = true
+                if let measured { keep(measured) }
+            }
+            .onDisappear {
+                visible = false
+                if let keptTop, toasts.keepClearAbove == keptTop { toasts.keepClearAbove = nil }
+                keptTop = nil
+            }
+            .onChange(of: toasts.keepClearAbove) { _, now in
+                if visible, now == nil, let keptTop { toasts.keepClearAbove = keptTop }
+            }
+    }
+
+    private func keep(_ top: CGFloat) {
+        guard visible, top.isFinite, top > 0 else { return }
+        keptTop = top
+        if toasts.keepClearAbove != top { toasts.keepClearAbove = top }
+    }
+}
+
+extension View {
+    /// 知らせをこの帯の上に出す（`KeepsToastsAbove`）
+    func keepsToastsAbove() -> some View { modifier(KeepsToastsAbove()) }
 }

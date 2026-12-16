@@ -5,11 +5,14 @@ import SwiftUI
 ///
 /// 描く線は書き出しと同じ式（`PhotoColorLUT.evaluate`・なめらかで行き過ぎない曲線）。
 /// 読み上げでは点ごとに上下で動かせる（調整できる要素）
+///
+/// 2026-12-16（デザインの頁28 案1）: 印の列の代わりに道具の段の中で開く。左上の「‹ トーンカーブ」で列に戻る。
+/// 段の高さ（`PhotoEditView.panelHeight`）に収めるため、箱を 112 から 108 にした
 struct PhotoCurveEditor: View {
     @Binding var screen: PhotoEditScreen
 
     /// 曲線の箱の高さ（pt）。横は画面の幅いっぱい
-    static let boxHeight: CGFloat = 112
+    static let boxHeight: CGFloat = 108
     /// 点の見た目の大きさと、当たりの大きさ
     private static let dotSize: CGFloat = 12
     private static let hitSize: CGFloat = 44
@@ -21,18 +24,11 @@ struct PhotoCurveEditor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 6) {
-                ForEach(PhotoCurves.Channel.allCases) { channel in
-                    channelChip(channel)
-                }
-                Spacer(minLength: 0)
-                PhotoEditResetButton(enabled: !screen.curve.isIdentity, title: L("直線に戻す", "Reset"),
-                                     accessibilityLabel: L("\(screen.curveChannel.label)の線を直線に戻す",
-                                                           "Reset the \(screen.curveChannel.label) curve")) {
-                    screen.resetCurve()
-                }
+            ViewThatFits(in: .horizontal) {
+                topRow(compact: false)
+                topRow(compact: true)
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, 12)
             .dynamicTypeSize(...PhotoEditView.typeLimit)
             GeometryReader { proxy in
                 let size = proxy.size
@@ -55,40 +51,28 @@ struct PhotoCurveEditor: View {
 
     // MARK: - 線の札
 
-    private func channelChip(_ channel: PhotoCurves.Channel) -> some View {
-        let selected = screen.curveChannel == channel
-        let changed = !screen.current.sanitized.curves[channel].isIdentity
-        return Button {
-            screen.curveChannel = channel
-        } label: {
-            HStack(spacing: 4) {
-                if channel != .master {
-                    Circle().fill(Self.lineColor(channel)).frame(width: 8, height: 8)
-                        .accessibilityHidden(true)
-                }
-                Text(channel.label)
-                    .jpSystemFont(12, weight: selected ? .semibold : .regular, relativeTo: .caption)
-                    .foregroundStyle(selected ? WebTheme.accent : PhotoEditView.idle)
-                    .fixedSize()
+    /// 「‹ トーンカーブ」、線の札（明るさ・赤・緑・青）、「直線に戻す」
+    private func topRow(compact: Bool) -> some View {
+        HStack(spacing: 4) {
+            PhotoEditBoardBack(title: PhotoEditScreen.Item.curve.label, compact: compact) {
+                screen.closeToolBoard()
             }
-            .padding(.horizontal, 10)
-            .frame(minHeight: 28)
-            .background(selected ? PhotoEditView.selectedFill : Color.clear, in: Capsule())
-            .overlay(alignment: .topTrailing) {
-                if changed {
-                    Circle().fill(WebTheme.accent)
-                        .frame(width: StoryTool.dotSize, height: StoryTool.dotSize)
-                        .accessibilityHidden(true)
+            ForEach(PhotoCurves.Channel.allCases) { channel in
+                PhotoEditBoardChip(label: channel.label,
+                                   leading: channel == .master ? nil : Self.lineColor(channel),
+                                   selected: screen.curveChannel == channel,
+                                   changed: !screen.current.sanitized.curves[channel].isIdentity,
+                                   accessibilityLabel: L("\(channel.label)の線", "\(channel.label) curve")) {
+                    screen.curveChannel = channel
                 }
             }
-            .frame(minHeight: 44)
-            .contentShape(Rectangle())
+            Spacer(minLength: 0)
+            PhotoEditResetButton(enabled: !screen.curve.isIdentity, title: L("直線に戻す", "Reset"),
+                                 accessibilityLabel: L("\(screen.curveChannel.label)の線を直線に戻す",
+                                                       "Reset the \(screen.curveChannel.label) curve")) {
+                screen.resetCurve()
+            }
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(changed ? L("\(channel.label)の線、変えてあります", "\(channel.label) curve, adjusted")
-                                    : L("\(channel.label)の線", "\(channel.label) curve"))
-        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
-        .accessibilityShowsLargeContentViewer()
     }
 
     /// 線の色。明るさは白、色の線はその色（黒地の上で見える明るさ）

@@ -2,13 +2,35 @@ import SwiftUI
 import UIKit
 
 /// 「明るさ」「色」「効果」の札の中身（2026-12-14）。今までの「調整」と同じ形——丸い印の横の列と、その下のつまみ。
-/// トーンカーブ（`PhotoCurveEditor`）と色ごとの調整（`mixerPanel`）だけ、つまみの代わりに専用の板を出す。
+/// トーンカーブ（`PhotoCurveEditor`）と色ごとの調整（`mixerBoard`）だけ、印を押すと専用の板に替わる。
+///
+/// 2026-12-16（デザインの頁28 案1・ひゃんさん「4つとも作る」）: 専用の板は印の列の**代わりに**道具の段の中で開き、
+/// 左上の「‹」で列に戻る。前は列の下に板を足していたので段が 234pt まで伸び、項目を替えるたびに写真が縮んでいた。
+/// どの札も `PhotoEditView.panelHeight` に収める
 ///
 /// 色の決まりは今の調整のまま: 変えた項目は印を真鍮＋右上に 8pt の真鍮の点、選んでいる項目は #1A1A1A の丸
 struct PhotoEditToolPanel: View {
     @Binding var screen: PhotoEditScreen
 
     var body: some View {
+        Group {
+            switch screen.item {
+            case .curve?:
+                PhotoCurveEditor(screen: $screen)
+                    .transition(.opacity)
+            case .mixer?:
+                mixerBoard
+                    .transition(.opacity)
+            default:
+                itemList
+                    .transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: 0.18), value: screen.showsToolBoard)
+    }
+
+    /// 印の横の列と、選んだ項目のつまみ
+    private var itemList: some View {
         VStack(alignment: .leading, spacing: 8) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 2) {
@@ -22,15 +44,8 @@ struct PhotoEditToolPanel: View {
             .id(screen.tab)
             // 印と名前の横の帯（`PhotoEditView.typeLimit` の注記）。名前は長押しで大きく見せる
             .dynamicTypeSize(...PhotoEditView.typeLimit)
-            switch screen.item {
-            case .adjustment(let adjustment)?:
+            if case .adjustment(let adjustment)? = screen.item {
                 sliderRow(adjustment)
-            case .curve?:
-                PhotoCurveEditor(screen: $screen)
-            case .mixer?:
-                mixerPanel
-            case nil:
-                EmptyView()
             }
         }
     }
@@ -106,27 +121,46 @@ struct PhotoEditToolPanel: View {
 
     // MARK: - 色ごとの調整
 
-    /// 8色の丸（選ぶ）と、選んだ色の「色相」「彩度」「明るさ」の3本
-    private var mixerPanel: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 0) {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 0) {
-                        ForEach(PhotoColorBand.allCases) { band in
-                            bandButton(band)
-                        }
+    /// 上: 「‹ 色ごと」と「色相」「彩度」「明るさ」の切り替え、選んだ色を0に戻す。中: 8色の丸。下: つまみ1本。
+    /// 2026-12-16（頁28 案1）: 3本を並べると段が 248pt になったので、切り替えて1本だけ出す
+    private var mixerBoard: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ViewThatFits(in: .horizontal) {
+                mixerTopRow(compact: false)
+                mixerTopRow(compact: true)
+            }
+            .padding(.horizontal, 12)
+            .dynamicTypeSize(...PhotoEditView.typeLimit)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 0) {
+                    ForEach(PhotoColorBand.allCases) { band in
+                        bandButton(band)
                     }
-                    .padding(.horizontal, 10)
                 }
-                PhotoEditResetButton(enabled: screen.isMixerBandChanged(screen.mixerBand),
-                                     accessibilityLabel: L("\(screen.mixerBand.label)を0に戻す",
-                                                           "Reset \(screen.mixerBand.label)")) {
-                    screen.resetMixerBand()
-                }
-                .padding(.trailing, 16)
+                .padding(.horizontal, 10)
+            }
+            mixerRow(screen.mixerPart)
+        }
+    }
+
+    private func mixerTopRow(compact: Bool) -> some View {
+        HStack(spacing: 4) {
+            PhotoEditBoardBack(title: PhotoEditScreen.Item.mixer.label, compact: compact) {
+                screen.closeToolBoard()
             }
             ForEach(PhotoEditScreen.MixerPart.allCases) { part in
-                mixerRow(part)
+                PhotoEditBoardChip(label: part.label, selected: screen.mixerPart == part,
+                                   changed: screen.mixerSlider(part) != 0,
+                                   accessibilityLabel: L("\(screen.mixerBand.label)の\(part.label)",
+                                                         "\(screen.mixerBand.label) \(part.label)")) {
+                    screen.mixerPart = part
+                }
+            }
+            Spacer(minLength: 0)
+            PhotoEditResetButton(enabled: screen.isMixerBandChanged(screen.mixerBand),
+                                 accessibilityLabel: L("\(screen.mixerBand.label)を0に戻す",
+                                                       "Reset \(screen.mixerBand.label)")) {
+                screen.resetMixerBand()
             }
         }
     }
@@ -167,12 +201,6 @@ struct PhotoEditToolPanel: View {
     private func mixerRow(_ part: PhotoEditScreen.MixerPart) -> some View {
         let value = screen.mixerSlider(part)
         return HStack(spacing: 12) {
-            Text(part.label)
-                .jpSystemFont(13, relativeTo: .footnote)
-                .foregroundStyle(PhotoEditView.idle)
-                .frame(minWidth: 52, alignment: .leading)
-                .fixedSize()
-                .accessibilityHidden(true)
             Slider(value: Binding(get: { value }, set: { screen.dragMixer(part, slider: $0) }),
                    in: PhotoEditScreen.adjustmentSliderRange,
                    onEditingChanged: { editing in if !editing { screen.endDrag() } })
@@ -188,6 +216,82 @@ struct PhotoEditToolPanel: View {
         }
         .padding(.horizontal, 16)
         .frame(minHeight: 44)
+    }
+}
+
+/// 専用の板（トーンカーブ・色ごと）の左上の「‹ トーンカーブ」。押すと印の列に戻る。
+/// 幅が足りない画面では「‹」だけにする（`ViewThatFits` で行ごと選ぶ）
+struct PhotoEditBoardBack: View {
+    let title: String
+    let compact: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 2) {
+                Image(systemName: "chevron.left")
+                    .jpSystemFont(15, weight: .semibold, relativeTo: .subheadline)
+                if !compact {
+                    Text(title)
+                        .jpSystemFont(13, weight: .semibold, relativeTo: .footnote)
+                        .lineLimit(1)
+                        .fixedSize()
+                }
+            }
+            .foregroundStyle(WebTheme.foreground)
+            .padding(.leading, 4)
+            .padding(.trailing, compact ? 4 : 8)
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(L("\(title)を閉じて、項目の一覧に戻る", "Close \(title)"))
+        .accessibilityShowsLargeContentViewer()
+        .accessibilityIdentifier("photoEdit.board.back")
+    }
+}
+
+/// 専用の板の中の切り替えの札（トーンカーブの線、色ごとの色相・彩度・明るさ）。
+/// 選んでいるのは真鍮の字と #1A1A1A の丸、変えてあるものは右上に真鍮の点
+struct PhotoEditBoardChip: View {
+    let label: String
+    var leading: Color?
+    let selected: Bool
+    let changed: Bool
+    let accessibilityLabel: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                if let leading {
+                    Circle().fill(leading).frame(width: 8, height: 8)
+                        .accessibilityHidden(true)
+                }
+                Text(label)
+                    .jpSystemFont(12, weight: selected ? .semibold : .regular, relativeTo: .caption)
+                    .foregroundStyle(selected ? WebTheme.accent : PhotoEditView.idle)
+                    .lineLimit(1)
+                    .fixedSize()
+            }
+            .padding(.horizontal, 9)
+            .frame(minHeight: 28)
+            .background(selected ? PhotoEditView.selectedFill : Color.clear, in: Capsule())
+            .overlay(alignment: .topTrailing) {
+                if changed {
+                    Circle().fill(WebTheme.accent)
+                        .frame(width: StoryTool.dotSize, height: StoryTool.dotSize)
+                        .accessibilityHidden(true)
+                }
+            }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(changed ? L("\(accessibilityLabel)、変えてあります", "\(accessibilityLabel), adjusted")
+                                    : accessibilityLabel)
+        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityShowsLargeContentViewer()
     }
 }
 

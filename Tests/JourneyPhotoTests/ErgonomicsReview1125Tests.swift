@@ -163,7 +163,7 @@ final class ErgonomicsReview1125Tests: XCTestCase {
         XCTAssertFalse(search.contains("MiniPlayerPlacementStore"), "探すの重い body が再生器の置き場所を見張っている")
         let bottom = try AppSources.code("Sources/JourneyPhoto/Features/Search/SearchBottomField.swift")
         XCTAssertTrue(bottom.contains("MiniPlayerPlacement.clearance(field: resting, player: placement.restingFrame)"))
-        XCTAssertTrue(bottom.contains("toasts.keepClearAbove"), "知らせが欄に重なる")
+        XCTAssertTrue(bottom.contains(".keepsToastsAbove()"), "知らせが欄に重なる")
         let bar = try AppSources.code("Sources/JourneyPhoto/Features/Common/MiniPlayerBar.swift")
         XCTAssertTrue(bar.contains(".onDisappear { placement.restingFrame = nil }"), "曲が止まっても欄が持ち上がったまま")
     }
