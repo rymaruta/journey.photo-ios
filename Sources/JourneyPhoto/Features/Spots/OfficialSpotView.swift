@@ -180,7 +180,8 @@ struct OfficialSpotView: View {
                 }
                 actions
                 // 撮影に向く時間帯（案6・板 15g）: 今日の日の出・夕焼け・日の入りと、写真が多く撮られた時間の棒
-                SpotGoldenCard(light: goldenLight, hours: SpotShotHours.hours(linked))
+                // 2026-12-16（頁29 案1）: 帯を作れる日は、3つの時刻の代わりに1日の光の帯
+                SpotGoldenCard(light: goldenLight, hours: shotHours, band: dayBand)
                 // 「この観光スポットから、次の一枚へ（見つける → 行く → 撮る → 残す）」の説明の帯は消した
                 // （2026-11-23 判断: CLAUDE.md「見れば分かる・説明文に頼らない」。押せない説明の行で、各段は
                 // この頁の本物の操作——経路・作例を重ねて撮る・投稿する——が担う。板 SpotDetail にも無い）
@@ -870,6 +871,16 @@ struct OfficialSpotView: View {
         return SpotLight.sheet(country: shown.region?.country, timeZone: shown.timeZone ?? spotBody?.timeZone,
                                lat: coords.lat, lng: coords.lng,
                                offset: lightOffset, now: Date())
+    }
+
+    /// 写真が多く撮られた時間（10枚に満たなければ nil）
+    private var shotHours: SpotShotHours.Hours? { SpotShotHours.hours(linked) }
+
+    /// 「撮影に向く時間帯」の札の1日の光の帯（頁29 案1。光の時刻の節と同じ座標と時刻帯）
+    private var dayBand: SpotDayBand? {
+        guard let coords = shown.coords else { return nil }
+        return SpotDayBand.make(country: shown.region?.country, timeZone: shown.timeZone ?? spotBody?.timeZone,
+                                lat: coords.lat, lng: coords.lng, now: Date(), hours: shotHours)
     }
 
     /// 「撮影に向く時間帯」の札の今日の光（光の時刻の節と同じ座標と時刻帯で引く）
