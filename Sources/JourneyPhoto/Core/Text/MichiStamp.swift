@@ -566,6 +566,19 @@ enum MichiStampText {
     static var readFailed: String {
         L("写真を読めませんでした。別の写真でお試しください", "Couldn\u{2019}t read that photo. Try another one.")
     }
+    /// 書けなかったときの文。帳を読めないから書かなかったのに「iPhone の空き」と言わない
+    static func writeFailed(_ error: Error) -> String {
+        if case MichiStampStore.StoreError.unreadableLedger = error {
+            return L("スタンプ帳を読めないため、押せませんでした。スタンプ帳を開いて「もう一度」をお試しください",
+                     "Couldn\u{2019}t stamp because your stamp book couldn\u{2019}t be loaded. Open the stamp book and try again.")
+        }
+        return saveFailed
+    }
+    /// 端末のスタンプ帳を読めなかったとき（数を「0」と見せない）。読めない間は書かないので、帳は消えていない
+    static var readFailedTitle: String { L("道の駅のスタンプを読めませんでした", "Couldn\u{2019}t load your station stamps") }
+    static var readFailedNote: String {
+        L("押したスタンプは消えていません。もう一度お試しください", "Your stamps haven\u{2019}t been lost. Please try again.")
+    }
     static var notFoundInPhoto: String {
         L("スタンプが見つかりませんでした。スタンプの所を大きく撮ってください",
           "No stamp found. Try a closer photo of the stamp.")

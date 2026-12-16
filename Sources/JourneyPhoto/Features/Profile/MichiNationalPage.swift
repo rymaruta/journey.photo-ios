@@ -8,6 +8,8 @@ import UIKit
 struct MichiNationalPage: View {
     let ledger: MichiStampLedger
     let stations: MichiStations
+    /// 台帳を読めなかった（数は「—」、空の案内は出さない。断りは頁の上に出す）
+    var readFailed = false
     let open: (String) -> Void
     /// 駅の札を開く（次に寄れる駅の行）
     let peek: (MichiStation) -> Void
@@ -61,12 +63,12 @@ struct MichiNationalPage: View {
                     .foregroundStyle(WebTheme.foreground)
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
-                Text(MichiStampText.countWithUnit(ledger.known(stations).count, stations.all.count))
+                Text(readFailed ? "—" : MichiStampText.countWithUnit(ledger.known(stations).count, stations.all.count))
                     .font(JPFont.mono(JPTypeScale.footnote, relativeTo: .footnote))
                     .foregroundStyle(WebTheme.text2)
             }
             .padding(.horizontal, Self.textInset)
-            if ledger.isEmpty {
+            if ledger.isEmpty && !readFailed {
                 Text(MichiStampText.emptyHint)
                     .font(JPFont.body)
                     .foregroundStyle(WebTheme.text2)
