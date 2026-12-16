@@ -6979,6 +6979,38 @@ final class ScreenshotTests: JPUITestCase {
         shoot(app, "34l-旅の一冊（撮影地なし）")
     }
 
+    /// **その日のことば**（デザインの頁24 案4・札 #942）。自分の一冊の1日目の見出しの下で「下書き」を押す →
+    /// 下書き（まだ残していない）→「このまま残す」→ 残した文。端末の AI は見本（`-JPOnDeviceAI sample`・決まった下書き）、
+    /// 残す口は端末の中の見本の通信（`-JPPreviewLocalBackend`）。サーバーには何も送らない
+    func testCapturesTripBookDayWords() {
+        let app = launchTrunk(["-JPPreviewTripShelf", "states", "-JPPreviewLocalBackend", "YES", "-JPOnDeviceAI", "sample"])
+        guard openTripShelf(app) else { return XCTFail("旅の記録のタブを開けない") }
+        guard openBook(app, titled: "新倉山浅間公園") else { return XCTFail("一冊を開けない") }
+        let draft = app.buttons["trips.dayWords.1.draft"].firstMatch
+        var pushes = 0
+        while !(draft.exists && draft.isHittable), pushes < 4 {
+            app.swipeUp()
+            Thread.sleep(forTimeInterval: 1)
+            pushes += 1
+        }
+        guard draft.exists, draft.isHittable else {
+            let ids = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'trips.dayWords.'"))
+                .allElementsBoundByIndex.map(\.identifier)
+            return XCTFail("1日目の「この日のことばを下書き」が無い（ことばの部品: \(ids)）")
+        }
+        shoot(app, "34p-旅の一冊（その日のことば・何も無い日）")
+        draft.tap()
+        let keep = app.buttons["trips.dayWords.1.keep"].firstMatch
+        guard keep.waitForExistence(timeout: 10) else { return XCTFail("下書きが出ない") }
+        Thread.sleep(forTimeInterval: 0.5)
+        shoot(app, "34q-旅の一冊（その日のことば・下書き）")
+        keep.tap()
+        let kept = app.descendants(matching: .any)["trips.dayWords.1.text"].firstMatch
+        XCTAssertTrue(kept.waitForExistence(timeout: 10), "「このまま残す」を押しても、残した文が出ない")
+        XCTAssertFalse(keep.exists, "残したあとも下書きの札が残っている")
+        shoot(app, "34r-旅の一冊（その日のことば・残した文）")
+    }
+
     /// **終わりの所の前と次の一冊で、別の一冊が開く**（2026-12-10・TestFlight 1.4.7 の実機「前の一冊を押しても反応しない」）。
     /// 同じ年の段: 見本 `states`（2026 の短い4冊）の「新倉山浅間公園」を開き、終わりの所の「前の一冊」（金沢）を押す → 題が替わる。
     /// 開いた金沢の終わりの所の「棚に戻る」で棚へ戻る（棚の背が出て、開く段階が idle）。
