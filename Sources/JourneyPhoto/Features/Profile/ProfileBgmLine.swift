@@ -109,7 +109,7 @@ struct ProfileBgmLine: View {
                 NavigationStack {
                     ProfileSongFullLengthPlayer(song: song, videoID: id)
                 }
-                .presentationDetents([.medium, .large])
+                .jpSheetDetents([.medium, .large])
             }
         }
     }

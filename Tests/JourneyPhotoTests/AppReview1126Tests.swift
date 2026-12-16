@@ -133,7 +133,8 @@ final class AppReview1126Tests: XCTestCase {
         XCTAssertEqual(carousel.components(separatedBy: "ProfileBgmLine(song: song").count - 1, 2,
                        "1曲のときかカルーセルの中で、リンクを持つ曲の行を使っていない")
         let bgm = try AppSources.code("Sources/JourneyPhoto/Features/Profile/ProfileBgmLine.swift")
-        XCTAssertEqual(bgm.components(separatedBy: "AppleMusicLink(song: song)").count - 1, 2,
+        // 2026-12-16（札 #944）: フル尺（YouTube）を付けた曲では、横並びの形のリンクを縮める（`compact:`）。数えるのは呼び出しの頭
+        XCTAssertEqual(bgm.components(separatedBy: "AppleMusicLink(song: song").count - 1, 2,
                        "マイページの BGM の行の横か下に Apple Music のリンクが無い")
         let viewer = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryViewerView.swift")
         let header = try slice(viewer, from: "private func header(for story: Story)", to: "private func highlightLabel(")
