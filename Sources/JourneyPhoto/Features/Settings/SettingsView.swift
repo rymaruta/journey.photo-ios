@@ -220,6 +220,17 @@ struct SettingsView: View {
                 .buttonStyle(JPRowButtonStyle())
                 .accessibilityIdentifier("settings.signinMethods")
             }
+            // 管理画面（2026-12-16 ひゃんさん「入口はマイページの設定に管理画面というのを追加して」）。
+            // 管理者だけ（`AuthStore.isAdmin`）。出し分けのある行なので節の最後（ほかの人の並びは動かない）
+            if auth.isAdmin {
+                JPCardDivider()
+                NavigationLink { AdminSettingsPage() } label: {
+                    JPRowLabel(title: AdminText.title,
+                               detail: L("Web のトップの写真、写真の管理", "Website top photo, photos"))
+                }
+                .buttonStyle(JPRowButtonStyle())
+                .accessibilityIdentifier("settings.admin")
+            }
         }
     }
 
@@ -429,7 +440,7 @@ enum SettingsOutline {
         /// 節の中の行（上からの順）。ログインしていないときに出るのは `trips` の構図・データと `help` だけ
         var items: [String] {
             switch self {
-            case .account: return ["settings.me", "settings.password", "settings.signinMethods"]
+            case .account: return ["settings.me", "settings.password", "settings.signinMethods", "settings.admin"]
             case .notifications: return ["settings.push", "settings.lightAlert"]
             case .pro: return ["settings.pro", "settings.nameSide", "settings.supporterCard"]
             case .audience: return ["settings.closeFriends", "settings.blocked"]
@@ -444,11 +455,12 @@ enum SettingsOutline {
 
     /// 人によって出たり消えたりする行（サーバーが対応しているとき・サポーターだけ・出せる人だけ・Pro か保存がある人だけ）。
     /// **どれも節の最後に置く**ので、出なくてもほかの行の位置は動かない（2026-12-10 判断・テストで見張る）
-    static let conditional: Set<String> = ["settings.signinMethods", "settings.supporterCard", "settings.trunkPrivacy",
-                                           "settings.offlineTrips"]
+    static let conditional: Set<String> = ["settings.signinMethods", "settings.admin", "settings.supporterCard",
+                                           "settings.trunkPrivacy", "settings.offlineTrips"]
 
     /// 下の画面へ移した行（行の目印 → その画面の中の目印）
     static let subpages: [String: [String]] = [
+        "settings.admin": ["admin.siteHero", "admin.webPhotos"],
         "settings.trunkPrivacy": ["settings.showTrunk", "settings.ticketInTrunk", "settings.showTrunk.preview"],
         "settings.storage": ["settings.cache", "settings.clearCache"],
     ]

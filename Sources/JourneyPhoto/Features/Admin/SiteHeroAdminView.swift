@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Web のトップの大きな写真を決める画面（管理者だけ・メニューの「ほか」の管理者の欄から）。
+/// Web のトップの大きな写真を決める画面（管理者だけ・設定の「管理画面」から・`AdminSettingsPage`）。
 ///
 /// 2026-12-16 ひゃんさん「管理者だけ変更できる機能も欲しい。選択かランダムにできるのがいい」「アプリ側から変更できると嬉しい」。
 /// Web の管理画面の「トップの大きな写真」（`app/admin/SiteHeroPanel.tsx`）と同じ口・同じ言葉。
@@ -22,7 +22,7 @@ struct SiteHeroAdminView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: JPSpace.m) {
-                Text(SiteMenuText.siteHero)
+                Text(AdminText.siteHero)
                     .font(JPFont.display(SettingsLayout.titleSize, relativeTo: .largeTitle))
                     .foregroundStyle(WebTheme.text)
                     .accessibilityAddTraits(.isHeader)
@@ -48,7 +48,7 @@ struct SiteHeroAdminView: View {
             .padding(.bottom, JPSpace.section)
         }
         .webScreen()
-        .navigationTitle(SiteMenuText.siteHero)
+        .navigationTitle(AdminText.siteHero)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1) }
