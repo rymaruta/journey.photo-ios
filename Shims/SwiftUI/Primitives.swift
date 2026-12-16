@@ -516,3 +516,13 @@ public enum DynamicTypeSize: Comparable {
     /// アクセシビリティの大きさか（本物と同じ）
     public var isAccessibilitySize: Bool { self >= .accessibility1 }
 }
+
+// MARK: - NSUserActivity（Linux の Foundation に無い。本物は Foundation・サイトのリンクからアプリへ・札 #545）
+
+/// 本物の `NSUserActivity` のうち、ユニバーサルリンクで使う所だけ
+open class NSUserActivity {
+    public let activityType: String
+    open var webpageURL: URL?
+    public init(activityType: String) { self.activityType = activityType }
+}
+public let NSUserActivityTypeBrowsingWeb = "NSUserActivityTypeBrowsingWeb"

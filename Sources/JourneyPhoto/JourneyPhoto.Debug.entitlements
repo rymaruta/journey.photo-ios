@@ -38,6 +38,13 @@
     <array>
         <string>webcredentials:journey-photo.com</string>
         <string>webcredentials:www.journey-photo.com</string>
+        <!--
+          サイトのリンクからアプリを開く（applinks・札 #545 の第2段・デザインの頁25 案1・2026-12-16）。
+          開く形（写真・人・QR・観光スポット）はサイトの AASA の `applinks.components` が決め、受けるのは `SiteLink.parse`。
+          App ID の「Associated Domains」は webcredentials のときに有効にしてあるので、足すのは値だけ
+        -->
+        <string>applinks:journey-photo.com</string>
+        <string>applinks:www.journey-photo.com</string>
     </array>
 </dict>
 </plist>

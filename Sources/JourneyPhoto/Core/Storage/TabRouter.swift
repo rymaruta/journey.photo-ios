@@ -8,6 +8,8 @@ enum HomeScreenRequest: Equatable, Sendable {
     case tripPlans
     /// 観光スポットの頁（見頃のお知らせを押した・`SeasonReminder.destination`・2026-11-15 札 #618）
     case officialSpot(slug: String)
+    /// サイトのリンクから開いた写真・人・QR・観光スポット（`SiteLink`・札 #545 の第2段・2026-12-16）
+    case siteLink(SiteLink)
 }
 
 /// 下の札を外から切り替える道（見出しの「探す」→ 探す、メニュー → 各札）。
