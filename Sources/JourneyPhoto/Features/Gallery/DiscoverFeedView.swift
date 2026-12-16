@@ -172,9 +172,11 @@ struct DiscoverFeedView: View {
                 }
                 .scrollTargetLayout()
             }
+            // 🔴 めくる幅（見えている高さ）と1枚の高さを同じにする。下のタブバーの分まで広げると、
+            // めくるたびに前の写真の下端が上に覗き、今の写真の下がタブバーの裏に隠れる（2026-12-16 の 1.5.14）
+            .frame(width: size.width, height: size.height)
             .scrollTargetBehavior(.paging)
             .scrollPosition(id: $current)
-            .ignoresSafeArea(edges: .bottom)
             .accessibilityIdentifier("discover.feed")
         }
     }

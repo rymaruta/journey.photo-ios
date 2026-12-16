@@ -51,10 +51,16 @@ final class DiscoverFeedUITests: JPUITestCase {
         XCTAssertTrue(landed, "写真のページも空の状態も出ていない")
         guard page.exists else { return }
 
+        // (1') 1枚が切り替えとタブバーの間にちょうど収まる
+        let feed = app.descendants(matching: .any)["discover.feed"].firstMatch
+        assertOnePageFills(app, feed: feed, when: "開いたところ")
+
         // (2) 上へ払うと次の写真へ（ページの読み上げの名前が替わる）
         let firstLabel = page.label
-        app.descendants(matching: .any)["discover.feed"].firstMatch.swipeUp()
+        feed.swipeUp()
         Thread.sleep(forTimeInterval: 1)
+        // めくったあとも、前後の写真が少しも見えない（めくる幅と1枚の高さがずれていない）
+        assertOnePageFills(app, feed: feed, when: "1枚めくった")
         let nextPage = app.descendants(matching: .any).matching(identifier: "discover.page")
             .allElementsBoundByIndex.first { $0.isHittable }
         shoot(app, "31-発見フィード（1枚めくった）")
@@ -80,6 +86,31 @@ final class DiscoverFeedUITests: JPUITestCase {
         app.buttons["home.side.feed"].firstMatch.tap()
         XCTAssertTrue(app.buttons["home.side.feed"].firstMatch.waitForSelected(timeout: 5),
                       "「フィード」に戻らない")
+    }
+}
+
+private extension DiscoverFeedUITests {
+    /// 見えている所に重なるページは1枚だけで、その枠はフィードの枠と同じ。フィードは切り替えの下からタブバーの上まで
+    func assertOnePageFills(_ app: XCUIApplication, feed: XCUIElement, when: String,
+                            file: StaticString = #filePath, line: UInt = #line) {
+        let box = feed.frame
+        let toggle = app.buttons["home.side.feed"].firstMatch.frame
+        XCTAssertGreaterThanOrEqual(box.minY, toggle.maxY - 1, "\(when): フィードが切り替えに重なっている", file: file, line: line)
+        let tabBar = app.tabBars.firstMatch
+        if tabBar.exists {
+            XCTAssertLessThanOrEqual(box.maxY, tabBar.frame.minY + 1, "\(when): フィードがタブバーの裏まで伸びている",
+                                     file: file, line: line)
+        }
+        // 写真のページと、新しい写真が尽きたところのページ
+        let pages = NSPredicate(format: "identifier IN %@", ["discover.page", "discover.end"])
+        let seen = app.descendants(matching: .any).matching(pages).allElementsBoundByIndex
+            .map(\.frame).filter { $0.intersection(box).height > 1 }
+        XCTAssertEqual(seen.count, 1, "\(when): 見えている所にページが \(seen.count) 枚かかっている（前後の写真が覗いている）",
+                       file: file, line: line)
+        if let only = seen.first {
+            XCTAssertEqual(only.minY, box.minY, accuracy: 1, "\(when): 写真の上端がずれている", file: file, line: line)
+            XCTAssertEqual(only.height, box.height, accuracy: 1, "\(when): 写真の高さが見えている所と違う", file: file, line: line)
+        }
     }
 }
 
