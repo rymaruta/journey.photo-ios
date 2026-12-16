@@ -492,6 +492,58 @@ extension PhotoMapViewModelTests {
                        .location, "押した現在地の答えを隠す")
     }
 
+    /// 「写真がまだ無い所」（頁29 案5・2026-12-16）: 写真のピンを隠し、写真の結びが無い観光スポットだけを残す。
+    /// 種類とは同時に効かせない。引いていて何も出ない回は「寄せると出る」と言う
+    func testWithoutPhotosKeepsOnlySpotsWithNoPhotos() async {
+        let model = await loaded(spots: spotsJSON)
+        model.update(visible: narrow())
+        XCTAssertTrue(model.canFilterWithoutPhotos)
+        XCTAssertEqual(model.officialPins.map(\.slug), ["takaya-jinja", "kotohira"])
+
+        model.toggleWithoutPhotos()
+        XCTAssertTrue(model.withoutPhotos)
+        XCTAssertTrue(model.shown.isEmpty, "写真のピンを隠していない")
+        XCTAssertEqual(model.officialPins.map(\.slug), ["kotohira"], "写真のある高屋神社を残した")
+        XCTAssertEqual(model.listSpots.map(\.slug), ["kotohira", "abashiri-ryuhyo"])
+        XCTAssertEqual(model.activeFilters.map(\.kind), [.withoutPhotos])
+        XCTAssertTrue(model.isFiltering)
+        XCTAssertFalse(model.categoryEmptyHere, "観光スポットが出ているのに帯を出す")
+
+        // 引くと観光スポットを置かない。帯は「寄せると出る」
+        model.update(visible: MapFraming.Frame(latitude: 36, longitude: 138, latitudeSpan: 12, longitudeSpan: 12))
+        XCTAssertTrue(model.categoryEmptyHere)
+        XCTAssertTrue(model.officialPinsNeedZoom)
+        XCTAssertEqual(PhotoMapView.withoutPhotosEmptyLine(zoomedOut: true),
+                       "地図を寄せると、写真がまだ無い観光スポットが出ます")
+
+        // 寄せても無い所は「どこも写真がある」
+        model.update(visible: narrow(lat: 48.85, lng: 2.35))
+        XCTAssertTrue(model.categoryEmptyHere)
+        XCTAssertFalse(model.officialPinsNeedZoom)
+
+        // 種類を選ぶと外れる（同時には効かせない）
+        model.select(category: "建築")
+        XCTAssertFalse(model.withoutPhotos)
+        XCTAssertEqual(model.activeCategory, "建築")
+        // 入れると種類は下りる
+        model.toggleWithoutPhotos()
+        XCTAssertNil(model.activeCategory)
+        XCTAssertTrue(model.withoutPhotos)
+        // 欄やリストの × で外れて、写真のピンが戻る
+        model.clear(PhotoMapViewModel.ActiveFilter(kind: .withoutPhotos, name: PhotoMapViewModel.withoutPhotosLabel))
+        XCTAssertFalse(model.withoutPhotos)
+        XCTAssertEqual(model.shown.count, 4)
+        XCTAssertEqual(model.listSpots.count, 3)
+    }
+
+    /// 写真を読めなかった回は「写真がまだ無い所」を出さない（写真のある所を「まだ無い」と言わない）
+    func testWithoutPhotosNeedsKnownPhotos() async {
+        let model = PhotoMapViewModel()
+        XCTAssertFalse(model.canFilterWithoutPhotos)
+        model.toggleWithoutPhotos()
+        XCTAssertFalse(model.withoutPhotos, "写真を読む前に入った")
+    }
+
     /// 名前で絞っているときは倍率に関係なく当たったものが出る（owner が名前で探す入口）
     func testQueryShowsMatchingSpotsRegardlessOfZoom() async {
         let model = await loaded(spots: spotsJSON)
