@@ -2,6 +2,17 @@
   "_comment": "「新しくなったこと」の中身（WhatsNew.swift）。版ごとに1つ足す。version はその項目が初めて入る版（MARKETING_VERSION）。新しい版を上に。destination は home / search / map / mypage（下の札）か passBook / visitedMap / tripPlans（ホームに積む画面）のどれか（無ければ説明だけ）。symbol は SF Symbols の名前。announce: true を付けた版だけ起動でシートを出す（無ければホームの印だけ・札 #628。大きく変わる版にだけ付ける、決めるのは owner）",
   "releases": [
     {
+      "version": "1.5.10",
+      "date": "2026-12-16",
+      "items": [
+        {
+          "symbol": "pencil.line",
+          "title": { "ja": "旅の一冊に、その日のことば", "en": "Words for each day of your trip book" },
+          "detail": { "ja": "自分の旅の一冊の日ごとに、2〜3行のことばを残せます。写真の題と場所と時刻から、iPhone の中で下書きも作れます。直してから残せて、見えるのはあなただけです。", "en": "Keep a few lines for each day of your own trip book. Your iPhone can draft them from your photo titles, places and times. Edit before you keep them. Only you can see them." }
+        }
+      ]
+    },
+    {
       "version": "1.5.9",
       "date": "2026-12-16",
       "items": [
@@ -9,11 +20,6 @@
           "symbol": "link",
           "title": { "ja": "リンクからアプリで開く", "en": "Links open in the app" },
           "detail": { "ja": "メッセージやメールで届いた写真、人、観光スポットのリンクを押すと、アプリで開きます。iPhone のカメラでプロフィールの QR を読んだときも、アプリで開きます。", "en": "Links to photos, people and spots that you get in messages or email now open in the app. So does a profile QR code scanned with the iPhone camera." }
-        },
-        {
-          "symbol": "pencil.line",
-          "title": { "ja": "旅の一冊に、その日のことば", "en": "Words for each day of your trip book" },
-          "detail": { "ja": "自分の旅の一冊の日ごとに、2〜3行のことばを残せます。写真の題と場所と時刻から、iPhone の中で下書きも作れます。直してから残せて、見えるのはあなただけです。", "en": "Keep a few lines for each day of your own trip book. Your iPhone can draft them from your photo titles, places and times. Edit before you keep them. Only you can see them." }
         }
       ]
     },
