@@ -52,6 +52,7 @@ final class OthersPhotoExportGuardTests: XCTestCase {
         "Features/Common/SendSheet.swift": (["shareLink"], "写真のページのリンクと文（画像は渡さない）"),
         "Features/Gallery/CollectionPhotosScreen.swift": (["shareLink"], "まとめの題・件数・リンクの文"),
         "Features/Gallery/DailyQuizView.swift": (["shareLink"], "クイズの結果の文"),
+        "Features/Gallery/DiscoverFeedView.swift": (["shareLink"], "発見フィードの長押し。写真のページのリンク（`PhotoLink.url`、画像は渡さない）"),
         "Features/PhotoDetail/PhotoViewerView.swift": (["shareLink"], "写真のページのリンク（`shareURL`）"),
         "Features/Profile/ProfileQRView.swift": (["shareLink"], "プロフィールのリンク"),
         "Features/Profile/UserProfileView.swift": (["shareLink"], "プロフィールのリンク"),
@@ -225,6 +226,7 @@ final class OthersPhotoExportGuardTests: XCTestCase {
         "Features/Profile/EditPhotoView.swift": "自分の写真の編集（写真の詳細で `isMine` のときだけ開く）",
         "Features/Stories/StoryComposerView.swift": "自分のストーリーの絵（`StoryFilterRenderer.coverData`・名前が同じだけ）",
         "Features/Stories/StoryViewerView.swift": "次のストーリーの先読み（見せるだけ）",
+        "Features/Gallery/DiscoverFeedView.swift": "発見フィードの次の2枚の先読み（`URLCache` に温めるだけで、見せるだけ、2026-12-16）",
         "Features/Stories/SongStickerView.swift": "曲のジャケット（写真ではない）",
         "Features/Common/DownsampledRemoteImage.swift": "一覧の縮小画像を見せるだけ（外へ出さない）",
         // 1.2.0 の統合（札 #714 の本棚）で増えた。どちらも見せるだけで、画像を外へ出したり自分の物に入れたりしない（2026-11-23 確かめた）

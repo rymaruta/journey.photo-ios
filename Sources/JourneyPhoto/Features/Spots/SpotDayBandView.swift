@@ -1,0 +1,141 @@
+import SwiftUI
+
+/// 「撮影に向く時間帯」の札の **1日の光の帯**（頁29 案1・2026-12-16）。中身は `SpotDayBand`。
+///
+/// - 上に1行「夕方のゴールデンアワーまで あと34分」。帯の上の白い線が今。どちらも分ごとに描き直す（`TimelineView`）
+/// - 帯の色: ゴールデンアワーは真鍮（黒地の札の上）、ブルーアワーは青、昼は白 16%、夜は白 5%
+/// - 帯の下に日の出と日の入りの時刻を、その位置に置く。大きな文字の設定では、位置に置かず2行に積む
+/// - 帯は絵なので読み上げない。代わりに上の1行と、日の出と日の入りを言葉で読む
+struct SpotDayBandView: View {
+    let band: SpotDayBand
+
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// 帯の高さ（板 29b の 30）
+    static let bandHeight: CGFloat = 30
+    /// 今の線が帯の上下にはみ出す長さ
+    static let nowOverhang: CGFloat = 4
+    /// ブルーアワーの青（帯の中だけの色。文字には使わない）
+    static let blue = Color(red: 0.17, green: 0.27, blue: 0.47)
+    /// 時刻の札の幅（位置に置くとき）
+    static let labelWidth: CGFloat = 120
+
+    var body: some View {
+        TimelineView(.everyMinute) { context in
+            let now = band.minute(of: context.date)
+            VStack(alignment: .leading, spacing: 8) {
+                if let now, let status = band.status(at: now) {
+                    Text(status)
+                        .font(JPFont.body.weight(.semibold))
+                        .foregroundStyle(WebTheme.foreground)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("spot.golden.status")
+                }
+                bar(now: now)
+                    .accessibilityHidden(true)
+                times
+                legend
+                    .accessibilityHidden(true)
+            }
+            .accessibilityElement(children: .combine)
+        }
+        .accessibilityIdentifier("spot.golden.band")
+    }
+
+    // MARK: - 帯
+
+    private func color(_ kind: SpotDayBand.Kind) -> Color {
+        switch kind {
+        case .golden: return WebTheme.accent
+        case .blue: return Self.blue
+        case .day: return Color.white.opacity(0.16)
+        case .night: return Color.white.opacity(0.05)
+        }
+    }
+
+    private func bar(now: Int?) -> some View {
+        GeometryReader { geo in
+            let width = geo.size.width
+            ZStack(alignment: .topLeading) {
+                ForEach(Array(band.segments.enumerated()), id: \.offset) { _, segment in
+                    Rectangle()
+                        .fill(color(segment.kind))
+                        .frame(width: max(0, width * (band.fraction(segment.end) - band.fraction(segment.start))),
+                               height: Self.bandHeight)
+                        .offset(x: width * band.fraction(segment.start))
+                }
+            }
+            .frame(width: width, height: Self.bandHeight, alignment: .topLeading)
+            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .overlay(alignment: .topLeading) {
+                if let now, band.showsNow(now) {
+                    Capsule()
+                        .fill(Color.white)
+                        .frame(width: 2, height: Self.bandHeight + Self.nowOverhang * 2)
+                        .shadow(color: .black.opacity(0.6), radius: 1.5)
+                        .offset(x: width * band.fraction(now) - 1, y: -Self.nowOverhang)
+                }
+            }
+        }
+        .frame(height: Self.bandHeight)
+        .padding(.vertical, Self.nowOverhang)
+    }
+
+    // MARK: - 日の出と日の入り
+
+    private var sunriseText: String { L("日の出 \(band.clock(band.sunrise))", "Sunrise \(band.clock(band.sunrise))") }
+    private var sunsetText: String { L("日の入り \(band.clock(band.sunset))", "Sunset \(band.clock(band.sunset))") }
+
+    @ViewBuilder
+    private var times: some View {
+        if typeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(sunriseText)
+                Text(sunsetText)
+            }
+            .font(JPFont.mono(12, relativeTo: .caption))
+            .foregroundStyle(WebTheme.text2)
+        } else {
+            GeometryReader { geo in
+                let width = geo.size.width
+                let w = min(Self.labelWidth, width / 2)
+                ZStack(alignment: .topLeading) {
+                    label(sunriseText, center: width * band.fraction(band.sunrise), width: w, in: width)
+                    label(sunsetText, center: width * band.fraction(band.sunset), width: w, in: width)
+                }
+            }
+            .frame(height: 18)
+            .font(JPFont.mono(12, relativeTo: .caption))
+            .foregroundStyle(WebTheme.text2)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(band.spoken)
+        }
+    }
+
+    /// 札を、その時刻の位置を中心に置く（端からはみ出さない）
+    private func label(_ text: String, center: CGFloat, width w: CGFloat, in width: CGFloat) -> some View {
+        Text(text)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .frame(width: w)
+            .offset(x: min(max(0, center - w / 2), max(0, width - w)))
+    }
+
+    // MARK: - 色の見本
+
+    private var legend: some View {
+        HStack(spacing: 14) {
+            swatch(WebTheme.accent, L("ゴールデンアワー", "Golden hour"))
+            swatch(Self.blue, L("ブルーアワー", "Blue hour"))
+        }
+        .font(JPFont.caption)
+        .foregroundStyle(WebTheme.text2)
+    }
+
+    private func swatch(_ color: Color, _ text: String) -> some View {
+        HStack(spacing: 5) {
+            RoundedRectangle(cornerRadius: 3, style: .continuous).fill(color).frame(width: 10, height: 10)
+            Text(text)
+        }
+    }
+}

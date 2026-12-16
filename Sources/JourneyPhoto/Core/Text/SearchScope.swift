@@ -106,8 +106,9 @@ enum SearchDiscovery {
         /// `places`: 近くの観光スポットの1行と、場所から探す（札6つと「47都道府県から選ぶ」・札 #797）。
         /// `recentSpots`: 最近見た観光スポット（見たことのある人だけ）。`sights`: 季節で探す（桜、紅葉、雪景色・0件の札は出さない）。
         /// `dayParts`: 時間帯で探す（朝、日中、夕方、夜・0件の札は出さない・2026-12-04）。
-        /// `quiz`: 今日の一問（その日の問題が取れた日だけ）。`spots`・`featured`・`seasonal` は みんなの写真の段
-        case places, recentSpots, sights, dayParts, quiz, spots, featured, seasonal, colors, gear
+        /// `quiz`: 今日の一問（その日の問題が取れた日だけ）。`spots`・`featured`・`seasonal` は みんなの写真の段。
+        /// `composition`: 構図のガイド（作例4つと「37種をすべて見る」・頁29 案4）
+        case places, recentSpots, sights, dayParts, quiz, spots, featured, seasonal, colors, gear, composition
         var id: String { rawValue }
 
         /// この段へ飛ぶチップ。チップを持たない段は nil
@@ -118,6 +119,7 @@ enum SearchDiscovery {
             case .dayParts: return .dayParts
             case .colors: return .colors
             case .gear: return .gear
+            case .composition: return .composition
             case .recentSpots, .quiz, .spots, .featured, .seasonal: return nil
             }
         }
@@ -126,7 +128,7 @@ enum SearchDiscovery {
     /// 段へ飛ぶチップ（最初の画面の頭の1列・2026-12-04 owner 採用の案「探すのチップ」）。
     /// 押すとその段まで画面が動くだけで、新しい画面は開かない
     enum Jump: String, CaseIterable, Identifiable {
-        case places, seasons, dayParts, colors, gear
+        case places, seasons, dayParts, colors, gear, composition
         var id: String { rawValue }
 
         var label: String {
@@ -136,6 +138,7 @@ enum SearchDiscovery {
             case .dayParts: return L("時間帯", "Time of day")
             case .colors: return L("色", "Colors")
             case .gear: return L("機材", "Gear")
+            case .composition: return L("構図", "Composition")
             }
         }
 
@@ -147,6 +150,7 @@ enum SearchDiscovery {
             case .dayParts: return .dayParts
             case .colors: return .colors
             case .gear: return .gear
+            case .composition: return .composition
             }
         }
     }
@@ -160,7 +164,7 @@ enum SearchDiscovery {
     enum JumpRow: Equatable {
         /// 出さない（最初の画面でない、または飛ぶ先が1つしかない）
         case hidden
-        /// 読み込みの途中。5つ分の薄い骨組み（読み終えてから数を決める。途中でチップの数を変えない）
+        /// 読み込みの途中。チップの種類の数の薄い骨組み（読み終えてから数を決める。途中でチップの数を変えない）
         case skeleton
         case chips([Jump])
     }
@@ -200,7 +204,9 @@ enum SearchDiscovery {
     /// 前（2026-11-12）は 撮影スポット（地方 → 県の段）→ 今日の一問 → 人気の撮影地 → おすすめ → いまの季節 → 季節と時間帯 → 色 → 機材。
     /// 2026-12-04 判断（owner 採用の案「探すのチップ」）: 時間帯で探す（朝、日中、夕方、夜）を季節で探すの次に置いた。
     /// 前は季節で探すの下に時間帯のチップ（朝、夕方、夜）の1行があった。字を打たずに時間帯で探す道は残したまま、段に分けてチップから飛べるようにした
-    static let order: [Section] = [.places, .recentSpots, .sights, .dayParts, .quiz, .spots, .featured, .seasonal, .colors, .gear]
+    /// 2026-12-16 判断（頁29 案4・owner「4,5も欲しいね」）: 最後に構図のガイドを置いた（作例はアプリの中にあり、いつも出せる）
+    static let order: [Section] = [.places, .recentSpots, .sights, .dayParts, .quiz, .spots, .featured, .seasonal, .colors, .gear,
+                                   .composition]
 
     static func sections(present: Set<Section>) -> [Section] {
         order.filter { present.contains($0) }

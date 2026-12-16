@@ -30,7 +30,7 @@ struct CompositionExampleThumb: View {
     }
 }
 
-/// 縮めた作例写真の控え（構図の種類ごとに1枚）
+/// 縮めた作例写真の控え（構図の種類と大きさごとに1枚）
 enum CompositionExampleThumbs {
 
     @MainActor private static var cache: [String: UIImage] = [:]
@@ -42,11 +42,13 @@ enum CompositionExampleThumbs {
 
     @MainActor static func image(for kind: CompositionKind, size: CGSize, scale: CGFloat) -> UIImage? {
         let name = assetName(for: kind)
-        if let hit = cache[name] { return hit }
+        // 大きさごとに控える（行の 48×64 と探すの札の 120×160 で同じ絵を使い回さない）
+        let key = "\(name)@\(Int(size.width))x\(Int(size.height))@\(Int(scale))"
+        if let hit = cache[key] { return hit }
         guard let full = UIImage(named: name) else { return nil }
         let pixels = CGSize(width: size.width * scale, height: size.height * scale)
         let thumb = full.preparingThumbnail(of: pixels) ?? full
-        cache[name] = thumb
+        cache[key] = thumb
         return thumb
     }
 }

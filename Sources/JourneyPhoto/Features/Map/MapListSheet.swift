@@ -133,12 +133,13 @@ struct MapListSheet: View {
         let center = here ?? model.visibleFrame.map { Photo.Coords(lat: $0.latitude, lng: $0.longitude) }
         // 上の欄（「撮影地・スポット名で絞る」）で打った語は、地図のピンと同じく名前で当てる
         // 種類の名前を打った回は名前に当てない（`textQuery`・地図のピンと同じ）
-        let rowsKey = ListKey(spots: model.officialSpots, photos: model.photos, query: model.textQuery, category: nil,
+        // 「写真がまだ無い所」で絞っている間は、写真の無い観光スポットだけを並べる（地図のピンと同じ・頁29 案5）
+        let rowsKey = ListKey(spots: model.listSpots, photos: model.photos, query: model.textQuery, category: nil,
                               aliases: model.spotAliases, links: model.photoLinks, center: center)
         let rows = spotRowsMemo.value(for: rowsKey) {
             let spots = MapSearch.fold(model.textQuery).isEmpty
-                ? model.officialSpots
-                : OfficialSpotIndex.matches(model.officialSpots, query: model.textQuery, aliases: model.spotAliases)
+                ? model.listSpots
+                : OfficialSpotIndex.matches(model.listSpots, query: model.textQuery, aliases: model.spotAliases)
             return OfficialSpotList.rows(spots, photos: model.photos, from: center, links: model.photoLinks)
         }
         // 丸写真の詳細を読む行（分けた置き場の索引だけの行のうち、頭から今の絞り込みでの深さまで）。
@@ -240,11 +241,13 @@ struct MapListSheet: View {
     @ViewBuilder
     private var listArea: some View {
         let center = here ?? model.visibleFrame.map { Photo.Coords(lat: $0.latitude, lng: $0.longitude) }
-        let sectionsKey = ListKey(spots: model.officialSpots, photos: model.photos, query: model.textQuery,
+        // 「写真がまだ無い所」の間は写真の段を出さない（写真のピンを隠すのと同じ・頁29 案5）
+        let listPhotos = model.withoutPhotos ? [] : model.photos
+        let sectionsKey = ListKey(spots: model.listSpots, photos: listPhotos, query: model.textQuery,
                                   category: model.activeCategory, aliases: model.spotAliases, links: model.photoLinks,
                                   center: center)
         let sections = sectionsMemo.value(for: sectionsKey) {
-            RegionList.sections(photos: model.photos, spots: model.officialSpots,
+            RegionList.sections(photos: listPhotos, spots: model.listSpots,
                                 query: model.textQuery, category: model.activeCategory,
                                 aliases: model.spotAliases, links: model.photoLinks, from: center)
         }
@@ -254,7 +257,7 @@ struct MapListSheet: View {
         let openRows = SpotDetailNeeds.mapRegionRows(sections, isOpen: isOpen)
         let detailNeeds = SpotDetailNeeds.listed(
             openRows, through: regionListDepth.depth(query: model.query, category: model.category))
-        let filtering = !MapSearch.fold(model.textQuery).isEmpty || model.activeCategory != nil
+        let filtering = !MapSearch.fold(model.textQuery).isEmpty || model.activeCategory != nil || model.withoutPhotos
         // **撮影スポットの台帳が届くまでは並べない。** 届く前は県を当てる手がかりが無く、
         // 座標だけの写真が「県・国に分けられない」段に入る。そこから詳細を開いた後に台帳が届くと、
         // 写真が県へ移って元の行が消え、詳細がその場で閉じる（台帳は控えがあればすぐ届く）

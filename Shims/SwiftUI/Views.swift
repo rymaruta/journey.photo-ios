@@ -502,6 +502,14 @@ extension TimelineSchedule where Self == AnimationTimelineSchedule {
     }
 }
 
+public struct EveryMinuteTimelineSchedule: TimelineSchedule {
+    public init() {}
+}
+
+extension TimelineSchedule where Self == EveryMinuteTimelineSchedule {
+    public static var everyMinute: EveryMinuteTimelineSchedule { EveryMinuteTimelineSchedule() }
+}
+
 public struct TimelineView<Schedule: TimelineSchedule, Content: View>: View {
     public init(_ schedule: Schedule, @ViewBuilder content: @escaping (TimelineViewDefaultContext) -> Content) {}
     public var body: Never { fatalError("模型") }

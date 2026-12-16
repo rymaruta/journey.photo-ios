@@ -6,9 +6,12 @@ import SwiftUI
 /// - 棒は時刻の分かる写真が10枚以上あるときだけ。山の2本だけ真鍮、ほかは白 28%
 /// - 大きな文字の設定では、3つの時刻を縦に積む（横に並べると切れる）
 /// - 光の時刻の節（日付を送れる詳しい表）はこの下にそのまま残す
+/// - 2026-12-16（頁29 案1）: 帯を作れる日は、3つの時刻の代わりに **1日の光の帯**（`SpotDayBand`）を出す。
+///   白い線が今、その上に「〜まで あと34分」。棒は帯と同じ目盛りにそろえる。帯を作れない日（白夜、極夜）は3つの時刻のまま
 struct SpotGoldenCard: View {
     let light: SpotShotHours.Light?
     let hours: SpotShotHours.Hours?
+    var band: SpotDayBand? = nil
 
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -16,14 +19,18 @@ struct SpotGoldenCard: View {
     static let chartHeight: CGFloat = 64
 
     var body: some View {
-        if light != nil || hours != nil {
+        if light != nil || hours != nil || band != nil {
             VStack(alignment: .leading, spacing: 10) {
                 Text(eyebrow: L("撮影に向く時間帯", "Best light"))
                     .jpEyebrow()
                     .foregroundStyle(WebTheme.accent)
                     .accessibilityAddTraits(.isHeader)
-                if let light { lightRow(light) }
-                if let hours { hoursChart(hours) }
+                if let band {
+                    SpotDayBandView(band: band)
+                } else if let light {
+                    lightRow(light)
+                }
+                if let hours { hoursChart(band.map { hours.padded(firstHour: $0.axisStartHour, lastHour: $0.axisEndHour - 1) } ?? hours) }
             }
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)

@@ -405,10 +405,12 @@ struct PhotoMapView: View {
             // 欄に種類の名前を打っている間は出さない（効いている値は1つ・`showsChosenCategoryChip`）
             if model.showsChosenCategoryChip, let category = model.category {
                 chosenCategoryChip(category)
+            } else if model.withoutPhotos {
+                chosenWithoutPhotosChip
             }
         }
         .padding(.leading, JPSpace.m)
-        .padding(.trailing, model.showsChosenCategoryChip ? JPSpace.xxs : JPSpace.xs)
+        .padding(.trailing, model.showsChosenCategoryChip || model.withoutPhotos ? JPSpace.xxs : JPSpace.xs)
         // 大きな文字の設定では字に合わせて伸ばす（44 は下限）
         .frame(minHeight: Self.searchFieldHeight)
         .jpGlass(in: Capsule())
@@ -416,10 +418,21 @@ struct PhotoMapView: View {
 
     /// 欄の中の「建築 ×」（案4の模型: 高さ 30・左右 10・白の地に墨の字）。押すと種類の絞り込みを外す（当たりは欄の高さ 44）
     private func chosenCategoryChip(_ category: String) -> some View {
-        let name = Labels.Category.name(category)
-        return Button {
+        chosenChip(Labels.Category.name(category), identifier: "map.category.clear") {
             model.select(category: nil)
-        } label: {
+        }
+    }
+
+    /// 欄の中の「写真がまだ無い所 ×」（種類の「建築 ×」と同じ形・頁29 案5）
+    private var chosenWithoutPhotosChip: some View {
+        chosenChip(PhotoMapViewModel.withoutPhotosLabel, identifier: "map.withoutPhotos.clear") {
+            model.toggleWithoutPhotos()
+        }
+    }
+
+    /// 欄の中の選択の札（白の地に墨の字と ×）。押すとその絞り込みを外す
+    private func chosenChip(_ name: String, identifier: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
             HStack(spacing: JPSpace.xxs) {
                 Text(name)
                     .font(.footnote.weight(.semibold))
@@ -438,7 +451,7 @@ struct PhotoMapView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(L("「\(name)」の絞り込みを外す", "Clear “\(name)” filter"))
-        .accessibilityIdentifier("map.category.clear")
+        .accessibilityIdentifier(identifier)
     }
 
     /// 欄の高さの下限（押せるものの最小と同じ 44）と、欄の中の「建築 ×」の上下の内側
@@ -457,7 +470,7 @@ struct PhotoMapView: View {
                 .foregroundStyle(WebTheme.foreground)
                 .frame(width: WebTheme.minTapTarget, height: WebTheme.minTapTarget)
                 .overlay(alignment: .topTrailing) {
-                    if model.activeCategory != nil {
+                    if model.activeCategory != nil || model.withoutPhotos {
                         Circle()
                             .fill(WebTheme.foreground)
                             .frame(width: Self.filterDotSize, height: Self.filterDotSize)
@@ -470,7 +483,8 @@ struct PhotoMapView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(L("種類で絞る", "Filter by category"))
-        .accessibilityValue(model.activeCategory.map { Labels.Category.name($0) } ?? Labels.Category.all)
+        .accessibilityValue(model.withoutPhotos ? PhotoMapViewModel.withoutPhotosLabel
+                            : model.activeCategory.map { Labels.Category.name($0) } ?? Labels.Category.all)
         .accessibilityAddTraits(showsCategories ? .isSelected : [])
         .accessibilityIdentifier("map.filter")
     }
@@ -483,7 +497,16 @@ struct PhotoMapView: View {
     private var categoryChips: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: JPSpace.xs) {
-                chip(Labels.Category.all, selected: model.activeCategory == nil) {
+                // 2026-12-16（頁29 案5）: 「写真がまだ無い所」を先頭に。写真を読めていて、観光スポットの台帳が
+                // あるときだけ出す。押すと写真のピンを隠し、写真が1枚も無い観光スポットだけを残す
+                if model.canFilterWithoutPhotos || model.withoutPhotos {
+                    chip(PhotoMapViewModel.withoutPhotosLabel, symbol: "camera.badge.ellipsis",
+                         selected: model.withoutPhotos) {
+                        model.toggleWithoutPhotos()
+                    }
+                    .accessibilityIdentifier("map.withoutPhotos")
+                }
+                chip(Labels.Category.all, selected: model.activeCategory == nil && !model.withoutPhotos) {
                     model.select(category: nil)
                 }
                 ForEach(model.categories, id: \.self) { category in
@@ -1001,7 +1024,7 @@ struct PhotoMapView: View {
         // 字と「もう一度試す」だけの丸い札は、何が起きたかが印で分からなかった。現在地の様子は今までどおりの札
         let choice = Self.stateBand(offline: connectivity.isOffline, loaded: model.loaded, empty: emptyKind,
                                     areaOnly: model.areaFrame != nil && MapSearch.fold(model.query).isEmpty
-                                        && model.activeCategory == nil,
+                                        && model.activeCategory == nil && !model.withoutPhotos,
                                     hasLocationNote: locationNote != nil, photosFailed: loadFailedNote != nil,
                                     categoryEmpty: model.categoryEmptyHere)
         if choice == .offlineNothing {
@@ -1049,6 +1072,15 @@ struct PhotoMapView: View {
                                 message: L("前に見たピンだけを出しています", "Showing pins you've already seen"),
                                 skin: .glass, isBusy: model.isLoading, actionIdentifier: "map.offline.retry") {
                 retryLoad()
+            })
+        } else if choice == .categoryEmpty, model.withoutPhotos {
+            // 「写真がまだ無い所」で、見えている所に当たる観光スポットが無い。引いている回は「寄せると出る」と言う
+            // （頁29 案5）。1回で外せる
+            mapBand(JPStateBand(kind: .empty(symbol: "camera"),
+                                title: Self.withoutPhotosEmptyLine(zoomedOut: model.officialPinsNeedZoom),
+                                skin: .glass, actionTitle: L("絞り込みを外す", "Clear filter"),
+                                actionIdentifier: "map.withoutPhotos.clearBand") {
+                model.toggleWithoutPhotos()
             })
         } else if choice == .categoryEmpty, let category = model.activeCategory {
             // 種類で絞って、この辺りにその種類の写真が無い（観光スポットのピンは残る・2026-12-11）。1回で外せる
@@ -1166,6 +1198,13 @@ struct PhotoMapView: View {
         L("この辺りに「\(name)」の写真はありません", "No “\(name)” photos around here")
     }
 
+    /// 「写真がまだ無い所」で、見えている所に当たる観光スポットが無いときの帯の字（頁29 案5）
+    nonisolated static func withoutPhotosEmptyLine(zoomedOut: Bool) -> String {
+        zoomedOut
+            ? L("地図を寄せると、写真がまだ無い観光スポットが出ます", "Zoom in to see spots with no photos yet")
+            : L("この辺りの観光スポットには、どこも写真があります", "Every spot around here already has photos")
+    }
+
     /// 地図の上の帯（何も出ていないとき）に何と言うか
     enum EmptyBanner: Equatable {
         /// 写真を読めなかった（「もう一度試す」を添える）
@@ -1216,7 +1255,7 @@ struct PhotoMapView: View {
     private var stateProbeValue: String {
         let choice = Self.stateBand(offline: connectivity.isOffline, loaded: model.loaded, empty: emptyKind,
                                     areaOnly: model.areaFrame != nil && MapSearch.fold(model.query).isEmpty
-                                        && model.activeCategory == nil,
+                                        && model.activeCategory == nil && !model.withoutPhotos,
                                     hasLocationNote: locationNote != nil, photosFailed: loadFailedNote != nil,
                                     categoryEmpty: model.categoryEmptyHere)
         return "choice=\(choice) offline=\(connectivity.isOffline) loaded=\(model.loaded) "

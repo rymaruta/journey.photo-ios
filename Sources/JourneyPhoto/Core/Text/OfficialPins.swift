@@ -40,8 +40,10 @@ enum OfficialPins {
     ///   - frame: いま見えている枠（「このエリアを検索」中はその枠）。nil なら置かない
     ///   - query: 検索窓の文字。空でなければ倍率を見ずに当たったものを出す
     ///   - aliases: slug → 別名（`OfficialSpotService.fetchAliases`）。「さがす」と同じ当て方にする
+    ///   - excluding: 置かない観光スポットの id（地図の「写真がまだ無い所」で、写真のある所を外す・頁29 案5）
     static func visible(_ spots: [OfficialSpot], frame: MapFraming.Frame?, query: String = "",
-                        aliases: [String: [String]] = [:]) -> [Pin] {
+                        aliases: [String: [String]] = [:], excluding: Set<String> = []) -> [Pin] {
+        let spots = excluding.isEmpty ? spots : spots.filter { !excluding.contains($0.spotId) }
         if !MapSearch.fold(query).isEmpty {
             // 索引の側で名前の一致順（完全 → 前方 → 部分 → 地域）に並んでいる。座標の無い行は置けない
             let matched = OfficialSpotIndex.matches(spots, query: query, aliases: aliases).compactMap(pin)

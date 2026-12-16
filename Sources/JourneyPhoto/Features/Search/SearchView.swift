@@ -1124,6 +1124,7 @@ struct SearchView: View {
         case .colors: colors
         case .seasonal: seasonal
         case .gear: gear
+        case .composition: SearchCompositionSection()
         }
     }
 
@@ -2142,6 +2143,8 @@ final class SearchViewModel: ObservableObject {
         if !colors.isEmpty { present.insert(.colors) }
         if !seasonal.isEmpty { present.insert(.seasonal) }
         if !gear.isEmpty { present.insert(.gear) }
+        // 構図のガイドはアプリの中の作例なので、いつも置く（頁29 案4）
+        present.insert(.composition)
         return SearchDiscovery.sections(present: present)
     }
 

@@ -17,8 +17,8 @@ final class SearchJumpChipsTests: XCTestCase {
     // MARK: - 段があるものだけチップを出す
 
     func testChipsOnlyForShownSections() {
-        // 段がそろっていれば5つ、段の順で
-        XCTAssertEqual(SearchDiscovery.jumps(in: SearchDiscovery.order), [.places, .seasons, .dayParts, .colors, .gear])
+        // 段がそろっていれば6つ、段の順で（構図は 2026-12-16・頁29 案4）
+        XCTAssertEqual(SearchDiscovery.jumps(in: SearchDiscovery.order), [.places, .seasons, .dayParts, .colors, .gear, .composition])
         // 色、機材、季節、時間帯の段が無い人（写真がまだ無いなど）は「場所」だけ
         XCTAssertEqual(SearchDiscovery.jumps(in: [.places, .recentSpots, .quiz]), [.places])
         XCTAssertEqual(SearchDiscovery.jumps(in: [.places, .sights, .spots, .gear]), [.places, .seasons, .gear])
@@ -29,12 +29,13 @@ final class SearchJumpChipsTests: XCTestCase {
     func testModelWithoutContentShowsOnlyPlacesChip() {
         let model = SearchViewModel()
         let bare = model.discovery()
-        XCTAssertEqual(bare, [.places], "中身の無い段を出している")
-        XCTAssertEqual(SearchDiscovery.jumps(in: bare), [.places], "段が無いのにチップを出している")
+        // 構図のガイドはアプリの中の作例なので、写真が無くてもいつも出る
+        XCTAssertEqual(bare, [.places, .composition], "中身の無い段を出している")
+        XCTAssertEqual(SearchDiscovery.jumps(in: bare), [.places, .composition], "段が無いのにチップを出している")
 
         let full = model.discovery(hasQuiz: true, hasRecentSpots: true, hasSights: true, hasDayParts: true)
-        XCTAssertEqual(full, [.places, .recentSpots, .sights, .dayParts, .quiz])
-        XCTAssertEqual(SearchDiscovery.jumps(in: full), [.places, .seasons, .dayParts])
+        XCTAssertEqual(full, [.places, .recentSpots, .sights, .dayParts, .quiz, .composition])
+        XCTAssertEqual(SearchDiscovery.jumps(in: full), [.places, .seasons, .dayParts, .composition])
 
         // 時間帯の段が無ければ、時間帯のチップも出さない
         let noTime = model.discovery(hasSights: true, hasDayParts: false)
@@ -45,7 +46,7 @@ final class SearchJumpChipsTests: XCTestCase {
     // MARK: - チップと段の対応
 
     func testChipSectionMapping() {
-        XCTAssertEqual(SearchDiscovery.Jump.allCases.map(\.section), [.places, .sights, .dayParts, .colors, .gear])
+        XCTAssertEqual(SearchDiscovery.Jump.allCases.map(\.section), [.places, .sights, .dayParts, .colors, .gear, .composition])
         // 行き来しても同じチップに戻る（飛ぶ先の段が、そのチップを持つ）
         for jump in SearchDiscovery.Jump.allCases {
             XCTAssertEqual(jump.section.jump, jump, "\(jump) の飛ぶ先の段が別のチップを持つ")
@@ -54,7 +55,7 @@ final class SearchJumpChipsTests: XCTestCase {
         for section in [SearchDiscovery.Section.recentSpots, .quiz, .spots, .featured, .seasonal] {
             XCTAssertNil(section.jump, "\(section) にチップがある")
         }
-        XCTAssertEqual(SearchDiscovery.Jump.allCases.map(\.label), ["場所", "季節", "時間帯", "色", "機材"])
+        XCTAssertEqual(SearchDiscovery.Jump.allCases.map(\.label), ["場所", "季節", "時間帯", "色", "機材", "構図"])
         // 画面の言葉の決まり（中黒で区切らない）
         XCTAssertFalse(SearchDiscovery.Jump.allCases.contains { $0.label.contains("・") || $0.label.contains("·") })
     }
@@ -119,7 +120,7 @@ final class SearchJumpChipsTests: XCTestCase {
         // 読み込みの途中は、チップの数が決まっていなくても骨組み（数を途中で変えない）
         XCTAssertEqual(SearchDiscovery.jumpRow(discovering: true, loading: true, jumps: [.places]), .skeleton)
         XCTAssertEqual(SearchDiscovery.jumpRow(discovering: true, loading: true, jumps: all), .skeleton)
-        XCTAssertEqual(SearchDiscovery.skeletonCount, 5)
+        XCTAssertEqual(SearchDiscovery.skeletonCount, 6)
         // 読み終えて飛ぶ先が1つなら列ごと出さない
         XCTAssertEqual(SearchDiscovery.jumpRow(discovering: true, loading: false, jumps: [.places]), .hidden)
         XCTAssertEqual(SearchDiscovery.jumpRow(discovering: true, loading: false, jumps: []), .hidden)
@@ -255,5 +256,19 @@ final class SearchJumpChipsTests: XCTestCase {
     func testChipMeasures() {
         XCTAssertEqual(PillChip.height, 34, "見た目の高さは 34")
         XCTAssertEqual(PillChip.height + PillChip.tapSlack * 2, 44, "押せる所が 44 に届かない")
+    }
+
+    // MARK: - 構図のガイド（頁29 案4）
+
+    /// 探すの構図の札は4つ、重ならず、定番の三分割から
+    func testCompositionCardsInSearch() {
+        let kinds = SearchCompositionSection.featured
+        XCTAssertEqual(kinds.count, 4)
+        XCTAssertEqual(Set(kinds).count, kinds.count, "同じ構図が2回出る")
+        XCTAssertEqual(kinds.first, .thirds)
+        XCTAssertEqual(SearchCompositionSection.photoSize.width / SearchCompositionSection.photoSize.height, 0.75, accuracy: 0.001,
+                       "作例と同じ縦3:4でない")
+        XCTAssertGreaterThanOrEqual(SearchCompositionSection.photoSize.height, WebTheme.minTapTarget)
+        XCTAssertEqual(SearchDiscovery.order.last, .composition)
     }
 }

@@ -2,6 +2,35 @@
   "_comment": "「新しくなったこと」の中身（WhatsNew.swift）。版ごとに1つ足す。version はその項目が初めて入る版（MARKETING_VERSION）。新しい版を上に。destination は home / search / map / mypage（下の札）か passBook / visitedMap / tripPlans（ホームに積む画面）のどれか（無ければ説明だけ）。symbol は SF Symbols の名前。announce: true を付けた版だけ起動でシートを出す（無ければホームの印だけ・札 #628。大きく変わる版にだけ付ける、決めるのは owner）",
   "releases": [
     {
+      "version": "1.5.14",
+      "date": "2026-12-16",
+      "items": [
+        {
+          "symbol": "rectangle.stack",
+          "title": { "ja": "ホームに発見フィード", "en": "Discover feed on Home" },
+          "detail": { "ja": "ホームの上の「フィード」で、みんなの写真を1枚ずつ大きくめくれます。2回押すといいね、左へスワイプすると観光スポットや撮影地のページを開きます。「一覧」でいつものホームに戻ります。", "en": "Tap Feed at the top of Home to swipe through photos one at a time. Double-tap to like, swipe left to open the spot or place page. Tap List for the usual Home." },
+          "destination": "home"
+        },
+        {
+          "symbol": "sun.horizon",
+          "title": { "ja": "観光スポットに、光の1日", "en": "A day of light on spot pages" },
+          "detail": { "ja": "観光スポットのページで、日の出から日の入りまでの光の移り変わりと、撮影に向く時間帯が一目で分かります。", "en": "Spot pages show the light from sunrise to sunset and the best hours to shoot." }
+        },
+        {
+          "symbol": "square.grid.3x3",
+          "title": { "ja": "探すから構図のガイドへ", "en": "Composition guides from Search" },
+          "detail": { "ja": "探すの「構図」から、構図の決め方ごとの写真の例を見られます。", "en": "Open Composition in Search to see example photos for each way of framing." },
+          "destination": "search"
+        },
+        {
+          "symbol": "camera.badge.ellipsis",
+          "title": { "ja": "写真がまだ無い観光スポット", "en": "Spots with no photos yet" },
+          "detail": { "ja": "マップの「写真がまだ無い所」で、まだ誰も写真を載せていない観光スポットだけを出せます。", "en": "Tap No photos yet on the map to show only spots nobody has posted yet." },
+          "destination": "map"
+        }
+      ]
+    },
+    {
       "version": "1.5.11",
       "date": "2026-12-16",
       "items": [
