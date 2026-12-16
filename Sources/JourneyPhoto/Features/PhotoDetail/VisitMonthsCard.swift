@@ -23,16 +23,17 @@ struct VisitMonthsCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: JPSpace.xs) {
-            HStack(alignment: .firstTextBaseline, spacing: JPSpace.xs) {
-                Text(L("いつ行くといいか", "When to go"))
-                    .font(JPFont.bodyEmphasis)
-                    .foregroundStyle(WebTheme.foreground)
-                    .accessibilityAddTraits(.isHeader)
-                Spacer(minLength: JPSpace.xs)
-                Text(VisitMonths.basis(summary))
-                    .font(JPFont.caption.monospacedDigit())
-                    .foregroundStyle(WebTheme.text3)
-                    .lineLimit(1)
+            // 大きな文字で1行に入らなければ、添え書き（みんなの写真 86枚から）を見出しの下に回す（数の所で切らない）
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: JPSpace.xs) {
+                    title
+                    Spacer(minLength: JPSpace.xs)
+                    basis
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    title
+                    basis
+                }
             }
             chart
             Text(VisitMonths.line(summary, month: month))
@@ -50,6 +51,20 @@ struct VisitMonthsCard: View {
         )
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("photo.trip.months")
+    }
+
+    private var title: some View {
+        Text(L("いつ行くといいか", "When to go"))
+            .font(JPFont.bodyEmphasis)
+            .foregroundStyle(WebTheme.foreground)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private var basis: some View {
+        Text(VisitMonths.basis(summary))
+            .font(JPFont.caption.monospacedDigit())
+            .foregroundStyle(WebTheme.text3)
+            .lineLimit(1)
     }
 
     private var chart: some View {

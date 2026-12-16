@@ -63,7 +63,7 @@ enum AppIconChoice: String, CaseIterable, Identifiable {
         L("ホーム画面のアイコンだけが変わります。アプリの中の見た目はそのままです。",
           "Only the Home Screen icon changes. The app itself looks the same.")
     }
-    static var failure: String { L("アイコンを変えられませんでした。もう一度お試しください。", "Couldn\u{2019}t change the icon. Please try again.") }
+    static var failure: String { L("アイコンを変えられませんでした", "Couldn\u{2019}t change the icon") }
 }
 
 private extension Color {
@@ -78,19 +78,24 @@ struct AppIconSettingsRow: View {
     @State private var current = AppIconChoice(iconName: UIApplication.shared.alternateIconName)
 
     var body: some View {
-        NavigationLink { AppIconPickerPage(current: $current) } label: {
-            JPRowLabel(title: AppIconChoice.title, value: current.label)
+        // アイコンを替えられない端末では行ごと出さない（押しても何も起きない画面へ連れて行かない）
+        if UIApplication.shared.supportsAlternateIcons {
+            NavigationLink { AppIconPickerPage(current: $current) } label: {
+                JPRowLabel(title: AppIconChoice.title, value: current.label)
+            }
+            .buttonStyle(JPRowButtonStyle())
+            .accessibilityIdentifier("settings.appIcon")
         }
-        .buttonStyle(JPRowButtonStyle())
-        .accessibilityIdentifier("settings.appIcon")
     }
 }
 
 /// アイコンを選ぶ画面。3つずつ並べ、選んでいる物は真鍮の輪と真鍮の名前（黒地の上の合図）
 struct AppIconPickerPage: View {
     @Binding var current: AppIconChoice
-    @State private var changing = false
-    @State private var failed = false
+    /// 替えている途中のアイコン（その枠に回る印を出す）
+    @State private var changing: AppIconChoice?
+    /// 替えられなかったアイコン（「もう一度」で同じアイコンをやり直す）
+    @State private var failed: AppIconChoice?
 
     private let columns = Array(repeating: GridItem(.flexible(), spacing: JPSpace.s), count: 3)
 
@@ -101,11 +106,17 @@ struct AppIconPickerPage: View {
                     tile(choice)
                 }
             }
-            if failed {
-                Text(AppIconChoice.failure)
-                    .font(JPFont.footnote)
-                    .foregroundStyle(WebTheme.danger)
-                    .accessibilityIdentifier("settings.appIcon.failed")
+            if let failed {
+                HStack(spacing: JPSpace.s) {
+                    Text(AppIconChoice.failure)
+                        .font(JPFont.footnote)
+                        .foregroundStyle(WebTheme.danger)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("settings.appIcon.failed")
+                    Spacer(minLength: JPSpace.xs)
+                    RetryButton(isBusy: changing != nil, compact: true) { pick(failed) }
+                        .accessibilityIdentifier("settings.appIcon.retry")
+                }
             }
             Text(AppIconChoice.note)
                 .font(JPFont.caption)
@@ -132,6 +143,11 @@ struct AppIconPickerPage: View {
                         .overlay(Image("BrandMark").resizable().renderingMode(.template).scaledToFit()
                             .foregroundStyle(choice.markColor).frame(width: 38, height: 38))
                         .frame(width: 64, height: 64)
+                    if changing == choice {
+                        ProgressView().tint(WebTheme.foreground)
+                            .frame(width: 64, height: 64)
+                            .background(Color.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+                    }
                 }
                 Text(choice.label)
                     .font(.footnote)
@@ -142,23 +158,23 @@ struct AppIconPickerPage: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .disabled(changing)
-        .accessibilityLabel(choice.label)
+        .disabled(changing != nil)
+        .accessibilityLabel(L("\(choice.label)のアイコン", "\(choice.label) icon"))
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityIdentifier("settings.appIcon.\(choice.rawValue)")
     }
 
     private func pick(_ choice: AppIconChoice) {
-        guard choice != current, !changing, UIApplication.shared.supportsAlternateIcons else { return }
-        changing = true
-        failed = false
+        guard choice != current, changing == nil, UIApplication.shared.supportsAlternateIcons else { return }
+        changing = choice
+        failed = nil
         Task { @MainActor in
-            defer { changing = false }
+            defer { changing = nil }
             do {
                 try await UIApplication.shared.setAlternateIconName(choice.iconName)
                 current = choice
             } catch {
-                failed = true
+                failed = choice
             }
         }
     }

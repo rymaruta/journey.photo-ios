@@ -17,18 +17,30 @@ struct CommentInputRow: View {
     var onMentionStart: () -> Void = {}
 
     var body: some View {
+        // 打ちかけの `@…` は1回だけ求める（1文字ごとに3回求めていた）
+        let query = CommentMentions.activeQuery(in: draft.text)
         VStack(alignment: .leading, spacing: JPSpace.xs) {
-            if focus.wrappedValue, let query = CommentMentions.activeQuery(in: draft.text) {
-                let candidates = mentionCandidates(query)
-                if !candidates.isEmpty {
-                    MentionCandidatePanel(candidates: candidates, onPick: onPickMention)
+            if focus.wrappedValue, let query {
+                if draft.picks.count >= CommentMentions.max {
+                    // 上限に達したら黙って候補を消さず、理由を1行で言う
+                    Text(L("呼べるのは\(CommentMentions.max)人までです", "You can mention up to \(CommentMentions.max) people"))
+                        .font(JPFont.caption)
+                        .foregroundStyle(WebTheme.text2)
+                        .padding(.horizontal, JPSpace.m)
                         .transition(.opacity)
+                        .accessibilityIdentifier("photo.mentionLimit")
+                } else {
+                    let candidates = mentionCandidates(query)
+                    if !candidates.isEmpty {
+                        MentionCandidatePanel(candidates: candidates, onPick: onPickMention)
+                            .transition(.opacity)
+                    }
                 }
             }
             field
         }
-        .animation(.easeOut(duration: 0.15), value: CommentMentions.activeQuery(in: draft.text) == nil)
-        .onChange(of: CommentMentions.activeQuery(in: draft.text) != nil) { _, typing in
+        .animation(.easeOut(duration: 0.15), value: query == nil)
+        .onChange(of: query != nil) { _, typing in
             if typing { onMentionStart() }
         }
     }
@@ -60,13 +72,21 @@ struct CommentInputRow: View {
             } label: {
                 // **白い丸に墨の印**（v2 の板）。下の帯は写真の上を流れるので真鍮を置かない
                 // （CLAUDE.md: 写真詳細のコメント送信は白）
-                Image(systemName: "paperplane.fill")
-                    .font(.body.weight(.semibold))
+                // 送っている間は印を回る印に替える（「空で送れない」の薄い形と見分ける）
+                let sending = isBusy && !draft.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                ZStack {
+                    if sending {
+                        ProgressView().controlSize(.small).tint(WebTheme.accentText)
+                    } else {
+                        Image(systemName: "paperplane.fill")
+                            .font(.body.weight(.semibold))
+                    }
+                }
                     .foregroundStyle(WebTheme.accentText)
                     .frame(width: WebTheme.minTapTarget, height: WebTheme.minTapTarget)
                     .background(WebTheme.accentBackground, in: Circle())
                     // 送れない間は薄く（形は同じまま・押せないことは読み上げの「無効」でも伝わる）
-                    .opacity(canSend ? 1 : 0.4)
+                    .opacity(canSend || sending ? 1 : 0.4)
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
@@ -110,19 +130,20 @@ private struct MentionCandidatePanel: View {
                         Spacer(minLength: 0)
                     }
                     .padding(.horizontal, 12)
-                    .frame(height: 52)
+                    // 大きな文字では2行が伸びるので、高さは下限だけ決める
+                    .frame(minHeight: 52)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("\(candidate.name)、\(candidate.reasonLabel)")
-                .accessibilityHint(L("コメントでこの人を呼びます", "Mentions this person in the comment"))
+                .accessibilityLabel(L("\(candidate.name)、\(candidate.reasonLabel)", "\(candidate.name), \(candidate.reasonLabel)"))
+                .accessibilityHint(L("コメントでこの人をメンションします", "Mentions this person in the comment"))
                 .accessibilityAddTraits(.isButton)
                 .accessibilityIdentifier("photo.mentionCandidate")
             }
         }
-        .background(WebTheme.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(WebTheme.hairline, lineWidth: JPStroke.hairline))
+        .background(WebTheme.card, in: RoundedRectangle(cornerRadius: JPRadius.m, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: JPRadius.m, style: .continuous).strokeBorder(WebTheme.hairline, lineWidth: JPStroke.hairline))
         .accessibilityElement(children: .contain)
         .accessibilityLabel(L("メンションできる人", "People to mention"))
         .accessibilityIdentifier("photo.mentionCandidates")
