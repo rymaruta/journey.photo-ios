@@ -51,10 +51,19 @@ final class DiscoverFeedUITests: JPUITestCase {
         XCTAssertTrue(landed, "写真のページも空の状態も出ていない")
         guard page.exists else { return }
 
+        // (1') 1枚が切り替えとタブバーの間にちょうど収まる
+        let feed = app.descendants(matching: .any)["discover.feed"].firstMatch
+        let top = assertOnePageFills(app, when: "開いたところ")
+
         // (2) 上へ払うと次の写真へ（ページの読み上げの名前が替わる）
         let firstLabel = page.label
-        app.descendants(matching: .any)["discover.feed"].firstMatch.swipeUp()
+        feed.swipeUp()
         Thread.sleep(forTimeInterval: 1)
+        // めくったあとも、前後の写真が少しも見えない（めくる幅と1枚の高さがずれていない）
+        let topAfter = assertOnePageFills(app, when: "1枚めくった")
+        if let top, let topAfter {
+            XCTAssertEqual(topAfter, top, accuracy: 1, "1枚めくった: 写真の上端が開いたところからずれている")
+        }
         let nextPage = app.descendants(matching: .any).matching(identifier: "discover.page")
             .allElementsBoundByIndex.first { $0.isHittable }
         shoot(app, "31-発見フィード（1枚めくった）")
@@ -80,6 +89,32 @@ final class DiscoverFeedUITests: JPUITestCase {
         app.buttons["home.side.feed"].firstMatch.tap()
         XCTAssertTrue(app.buttons["home.side.feed"].firstMatch.waitForSelected(timeout: 5),
                       "「フィード」に戻らない")
+    }
+}
+
+private extension DiscoverFeedUITests {
+    /// 切り替えの下からタブバーの上まで（見えている所）にかかるページは1枚だけで、その1枚の下端はタブバーの上端。
+    /// ScrollView の枠はタブバーの裏まで広がる（OS の作り）ので、枠ではなく見えている所で測る。上端を返す
+    @discardableResult
+    func assertOnePageFills(_ app: XCUIApplication, when: String,
+                            file: StaticString = #filePath, line: UInt = #line) -> CGFloat? {
+        let toggle = app.buttons["home.side.feed"].firstMatch.frame
+        let tabBar = app.tabBars.firstMatch
+        let bottom = tabBar.exists ? tabBar.frame.minY : app.frame.maxY
+        let visible = CGRect(x: 0, y: toggle.maxY, width: app.frame.width, height: max(bottom - toggle.maxY, 0))
+        // 写真のページと、新しい写真が尽きたところのページ
+        let pages = NSPredicate(format: "identifier IN %@", ["discover.page", "discover.end"])
+        let seen = app.descendants(matching: .any).matching(pages).allElementsBoundByIndex
+            .map(\.frame).filter { $0.intersection(visible).height > 1 }
+        XCTAssertEqual(seen.count, 1, "\(when): 見えている所にページが \(seen.count) 枚かかっている（前後の写真が覗いている）",
+                       file: file, line: line)
+        guard let only = seen.first else { return nil }
+        XCTAssertGreaterThanOrEqual(only.minY, toggle.maxY - 1, "\(when): 写真が切り替えに重なっている", file: file, line: line)
+        if tabBar.exists {
+            XCTAssertEqual(only.maxY, bottom, accuracy: 1,
+                           "\(when): 写真の下端がタブバーの上端と違う（\(only.maxY) と \(bottom)）", file: file, line: line)
+        }
+        return only.minY
     }
 }
 
