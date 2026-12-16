@@ -85,8 +85,7 @@ struct DiscoverFeedView: View {
 
     var body: some View {
         GeometryReader { geometry in
-            let size = geometry.size
-            content(size)
+            content(geometry.size, bottom: geometry.safeAreaInsets.bottom)
         }
         .background(WebTheme.background)
         .task(id: arrangeKey) { await arrange() }
@@ -152,8 +151,9 @@ struct DiscoverFeedView: View {
 
     // MARK: - 画面
 
+    /// `size` は切り替えの下からタブバーの上まで（見えている所）。`bottom` はタブバーとホームの線の分
     @ViewBuilder
-    private func content(_ size: CGSize) -> some View {
+    private func content(_ size: CGSize, bottom: CGFloat) -> some View {
         if arrangedKey == nil {
             // 並べ終えるまでは骨組み（板 31g。0.3 秒より早ければ見えない）
             loadingPage(size)
@@ -163,22 +163,32 @@ struct DiscoverFeedView: View {
             ScrollView(.vertical, showsIndicators: false) {
                 LazyVStack(spacing: 0) {
                     ForEach(arranged.fresh) { photo in
-                        page(photo, size: size).id(photo.id)
+                        paged(page(photo, size: size), bottom: bottom).id(photo.id)
                     }
-                    endPage(size).id(Self.endID)
+                    paged(endPage(size), bottom: bottom).id(Self.endID)
                     ForEach(arranged.seen) { photo in
-                        page(photo, size: size).id(photo.id)
+                        paged(page(photo, size: size), bottom: bottom).id(photo.id)
                     }
                 }
                 .scrollTargetLayout()
             }
-            // 🔴 めくる幅（見えている高さ）と1枚の高さを同じにする。下のタブバーの分まで広げると、
-            // めくるたびに前の写真の下端が上に覗き、今の写真の下がタブバーの裏に隠れる（2026-12-16 の 1.5.14）
-            .frame(width: size.width, height: size.height)
+            // 🔴 めくる幅と1枚の高さを、こちらで決めた同じ値にする（2026-12-16 の 1.5.14 の不具合）。
+            // 縦の ScrollView はタブバーの裏まで自分で広がり、めくる幅もその分ずれる（安全域を数えるかは OS 任せ）。
+            // だから下の安全域は自分で消して高さを「見えている所 + タブバーの分」に固定し、
+            // 1枚も同じ高さにして、写真は上の「見えている所」だけに描く（タブバーの裏は黒の余白）
+            .frame(width: size.width, height: size.height + bottom)
+            .ignoresSafeArea(.container, edges: .bottom)
             .scrollTargetBehavior(.paging)
             .scrollPosition(id: $current)
             .accessibilityIdentifier("discover.feed")
         }
+    }
+
+    /// めくる1枚: 上の `size` に写真を描き、下にタブバーの分の黒の余白を足す（めくる幅とそろえる）
+    private func paged(_ view: some View, bottom: CGFloat) -> some View {
+        view
+            .padding(.bottom, bottom)
+            .background(WebTheme.background)
     }
 
     private func page(_ photo: Photo, size: CGSize) -> some View {
