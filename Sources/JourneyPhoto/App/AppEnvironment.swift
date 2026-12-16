@@ -21,6 +21,8 @@ final class AppEnvironment: ObservableObject {
     let savedSpots: SavedSpotService
     /// 旅の一冊の「その日のことば」（`/user/day-words`・本人だけ・デザインの頁24 案4）
     let dayWords: DayWordsService
+    /// Web のトップの大きな写真の設定（管理者だけ・2026-12-16）
+    let siteHero: SiteHeroService
     let notifications: NotificationService
     let moderation: ModerationService
     let account: AccountService
@@ -95,6 +97,7 @@ final class AppEnvironment: ObservableObject {
         self.saves = SaveService(api: api)
         self.savedSpots = SavedSpotService(api: api)
         self.dayWords = DayWordsService(api: api)
+        self.siteHero = SiteHeroService(api: api)
         self.spotWants = SpotWantsService(api: api)
         self.notifications = NotificationService(api: api)
         self.moderation = ModerationService(api: api)

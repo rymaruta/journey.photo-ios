@@ -128,6 +128,13 @@ struct SiteMenuView: View {
                         }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("menu.admin")
+                        // Web のトップの大きな写真（2026-12-16 ひゃんさん「アプリ側から変更できると嬉しい」）。
+                        // アプリの中で開く（上の行と違い外へ出ない）ので、「（Web）」は付けず、何の写真かを名前で言う
+                        NavigationLink { SiteHeroAdminView() } label: {
+                            SiteMenuPlainRow(title: SiteMenuText.siteHero)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("menu.siteHero")
                     }
                     // **ログアウトはログイン中だけ。** 設定の最下部と同じ手順
                     // （通知の宛先を外してから抜ける・`SettingsView.logoutSection`）
@@ -247,6 +254,8 @@ enum SiteMenuText {
     /// 分からなかった。押すと何が起きるかを名前で言う。メニューのほかの行に外へ出る印は無い
     /// （規約のリンクも下線だけ）ので、印は足さず、板どおり › のまま「（Web）」で外へ出ることを示す
     static var admin: String { L("写真の管理（Web）", "Manage photos (Web)") }
+    /// 運営者だけに出る行。Web のトップに大きく出す写真を決める（アプリの中の画面・`SiteHeroAdminView`）
+    static var siteHero: String { L("Web のトップの写真", "Website top photo") }
 }
 
 /// 「見る」の行（v2 の板 SiteMenu の `.mi`）: 72 の高さ・左に 40 の角 12 の印の札（#161617）・
