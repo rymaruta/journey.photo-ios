@@ -227,6 +227,9 @@ struct RootView: View {
         // `color-scheme: dark` で明暗の切り替えを持たない＝端末が
         // ライトでも黒地。ここで端末に従うと、ライトの人だけ別アプリに見える
         .preferredColorScheme(.dark)
+        // サイトのリンク（写真・人・QR・観光スポット）でアプリが開いた → ホームに積んで開く（札 #545 の第2段・2026-12-16）。
+        // 規約の同意の画面が出ている間も受け取る（`TabRouter` が持ち越し、ホームが出たところで開く）ので、札の外の一番上に付ける
+        .modifier(SiteLinkOpener())
         // 押せるものは白（Web の `--accent-bg` は白92%）。既定の橙は
         // Web のどこにも出てこない色だった
         .tint(WebTheme.foreground)

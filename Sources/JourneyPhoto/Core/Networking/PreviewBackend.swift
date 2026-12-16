@@ -196,6 +196,10 @@ enum PreviewBackend {
         fileprivate var postedStories: [[String: Any]] { posted }
         fileprivate func addStory(_ row: [String: Any]) { posted.append(row) }
         fileprivate func removeStory(_ id: String) { posted.removeAll { ($0["id"] as? String) == id } }
+        /// 旅の一冊の「その日のことば」（`/user/day-words`・デザインの頁24 案4）。日付 → 文
+        private var dayWords: [String: String] = [:]
+        fileprivate var allDayWords: [String: String] { dayWords }
+        fileprivate func setDayWords(_ day: String, _ text: String) { dayWords[day] = text.isEmpty ? nil : text }
         fileprivate func blob(_ key: String) -> Data? { blobs[key] }
         fileprivate func setBlob(_ key: String, _ data: Data) { blobs[key] = data }
     }
@@ -480,6 +484,18 @@ enum PreviewBackend {
         case ("GET", let p) where dm && p.count == 3 && p[0] == "users" && p[1] == uid && p[2] == "following":
             let users = dmFollowing(feed: await publicFeed(), me: uid)
             return .json(["users": users, "total": users.count])
+
+        // 旅の一冊の「その日のことば」（本人だけ・`dayWords.ts`）。空の文はその日の分を消す
+        case ("GET", let p) where p == ["user", "day-words"]:
+            return .json(["words": store.with { $0.allDayWords }])
+        case ("PUT", let p) where p.count == 3 && p[0] == "user" && p[1] == "day-words":
+            guard DayWords.isDayKey(p[2]) else { return .json(["error": "日付の指定が不正です"], status: 400) }
+            guard let raw = json["text"] as? String else { return .json(["error": "文の指定が不正です"], status: 400) }
+            let text = DayWords.clean(raw)
+            guard DayWords.fits(text) else {
+                return .json(["error": "\(DayWords.maxChars)字までで書いてください", "code": "too_long"], status: 400)
+            }
+            return .json(["words": store.with { s in s.setDayWords(p[2], text); return s.allDayWords }])
 
         // プロフィールの QR（2026-11-12 札 #545）。合図は見本の決まった形（本物は 24 バイトの乱数）。更新すると替わる
         case ("GET", let p) where p == ["user", "qr"]:
