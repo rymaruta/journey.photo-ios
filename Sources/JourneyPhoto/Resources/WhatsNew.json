@@ -8,7 +8,7 @@
         {
           "symbol": "rectangle.stack",
           "title": { "ja": "ホームに発見フィード", "en": "Discover feed on Home" },
-          "detail": { "ja": "ホームの上の「フィード」で、みんなの写真を1枚ずつ大きくめくれます。2回押すといいね、左へ払うとその場所のページを開きます。「一覧」でいつものホームに戻ります。", "en": "Tap Feed at the top of Home to swipe through photos one at a time. Double-tap to like, swipe left to open the place. Tap List for the usual Home." },
+          "detail": { "ja": "ホームの上の「フィード」で、みんなの写真を1枚ずつ大きくめくれます。2回押すといいね、左へスワイプすると観光スポットや撮影地のページを開きます。「一覧」でいつものホームに戻ります。", "en": "Tap Feed at the top of Home to swipe through photos one at a time. Double-tap to like, swipe left to open the spot or place page. Tap List for the usual Home." },
           "destination": "home"
         },
         {

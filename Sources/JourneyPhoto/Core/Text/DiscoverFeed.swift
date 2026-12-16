@@ -235,7 +235,8 @@ enum DiscoverFeed {
     static var openList: String { L("一覧で見る", "See as list") }
     static var emptyTitle: String { L("まだ写真がありません", "No photos yet") }
     static var wantToGo: String { L("行きたい", "Want to go") }
-    static var toPlace: String { L("この場所へ", "This place") }
+    /// 右の列の行き先のボタン。狭い列なので短く、行き先の種類で言う（観光スポットか撮影地）
+    static func toPlace(isSpot: Bool) -> String { isSpot ? L("スポット", "Spot") : L("撮影地", "Place") }
     static var like: String { L("いいね", "Like") }
     static var menuWish: String { L("行きたい場所に入れる", "Add to Want to go") }
     static var menuUnwish: String { L("行きたい場所から外す", "Remove from Want to go") }

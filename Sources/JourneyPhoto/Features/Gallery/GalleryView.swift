@@ -696,10 +696,7 @@ struct GalleryView: View {
         // **ホームを開いたまま「ホーム」をもう一度押したら一番上へ**
         // （`TabRouter.homeTopRequests`）。「おすすめの人」でフォローした後も頭へ（上にその人の写真が出る）
         .tabRouterHooks { tabRouter in
-            Color.clear.onChange(of: tabRouter.homeTopRequests) { _, _ in
-                guard homeSide != .feed else { return }
-                scrollToFeedTop(proxy)
-            }
+            Color.clear.onChange(of: tabRouter.homeTopRequests) { _, _ in scrollToFeedTop(proxy) }
         }
         .onChange(of: scrollToTopRequests) { _, _ in scrollToFeedTop(proxy) }
         // 1. の候補が変わった・画面の頭へ戻った → 頭にいれば（またはまだ決めていなければ）上に出す分を決め直す。
@@ -753,6 +750,8 @@ struct GalleryView: View {
 
     /// 並びの頭へ送る（「ホーム」をもう一度押した・「おすすめの人」でフォローした）
     private func scrollToFeedTop(_ proxy: ScrollViewProxy) {
+        // フィードを見ている間は一覧を動かさない（「ホーム」はフィードの次の写真へ送る）
+        guard homeSide != .feed else { return }
         withAnimation(.easeOut(duration: 0.3)) {
             proxy.scrollTo(Self.feedTopID, anchor: .top)
         }

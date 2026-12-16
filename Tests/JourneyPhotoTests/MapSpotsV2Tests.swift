@@ -69,7 +69,7 @@ final class MapSpotsV2Tests: XCTestCase {
     func testFilterButtonIsGlass() throws {
         XCTAssertEqual(PhotoMapView.filterDotSize, 8)
         let button = segment(try AppSources.code("Sources/JourneyPhoto/" + map), from: "private var filterButton: some View {")
-        assertInOrder(["showsCategories.toggle()", "if model.activeCategory != nil {", ".fill(WebTheme.foreground)",
+        assertInOrder(["showsCategories.toggle()", "if model.activeCategory != nil || model.withoutPhotos {", ".fill(WebTheme.foreground)",
                        ".jpGlass(in: Circle())", ".accessibilityIdentifier(\"map.filter\")"], in: button, "種類の丸")
         XCTAssertFalse(button.contains("WebTheme.accent"), "ガラスの上に真鍮を置いている")
     }

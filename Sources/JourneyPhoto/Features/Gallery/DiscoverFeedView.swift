@@ -45,7 +45,7 @@ struct HomeSideSwitch: View {
 /// **発見フィード**（頁31・2026-12-16）。全画面の写真を縦に1枚ずつめくる。並べ方は `DiscoverFeed`。
 ///
 /// 操作（頁31 c〜f）: 1回押すと写真だけ（もう1回で戻る）、2回押すといいね（付けるだけで外さない）、
-/// 長押しでメニュー、左へ払うと観光スポットの頁（無ければ撮影地の頁）。右の列は いいね、行きたい、この場所へ。
+/// 長押しでメニュー、左へ払うと観光スポットの頁（無ければ撮影地の頁）。右の列は いいね、行きたい、行き先（スポットか撮影地）。
 ///
 /// 🔴 **他人の写真は保存も書き出しもしない**（CLAUDE.md「他人の写真は、その人のもの」）。共有はリンクだけ。
 /// 曲の付いた写真でも音は流さない（めくるたびに音が急に鳴らないように）
@@ -223,7 +223,8 @@ struct DiscoverFeedView: View {
         .accessibilityLabel(DiscoverFeed.spoken(photo: photo, place: placeLabel(photo), byline: byline(photo)))
         .accessibilityAction(named: DiscoverFeed.like) { doubleTaps[photo.id, default: 0] += 1 }
         .modifier(DiscoverWishAction(key: wishKey(photo)) { toggleWish(photo) })
-        .modifier(DiscoverPlaceAction(enabled: hasPlace(photo)) { openPlace(photo) })
+        .modifier(DiscoverPlaceAction(enabled: hasPlace(photo),
+                                      label: spot(for: photo) != nil ? DiscoverFeed.menuSpot : DiscoverFeed.menuPlace) { openPlace(photo) })
         .accessibilityAction(named: DiscoverFeed.menuDetail) { opened = .detail(photo.id) }
         .accessibilityIdentifier("discover.page")
     }
@@ -295,7 +296,7 @@ struct DiscoverFeedView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// 右の列（板 31a: いいね、行きたい、この場所へ。間は 12）
+    /// 右の列（板 31a: いいね、行きたい、行き先。間は 12）
     private func column(_ photo: Photo) -> some View {
         VStack(spacing: JPSpace.s) {
             HomeTileLikeButton(photo: photo, doubleTaps: doubleTaps[photo.id] ?? 0, style: .column)
@@ -305,7 +306,7 @@ struct DiscoverFeedView: View {
                              selected: wanted, identifier: "discover.wish") { toggleWish(photo) }
             }
             if hasPlace(photo) {
-                columnButton(icon: "arrow.right.circle", title: DiscoverFeed.toPlace,
+                columnButton(icon: "arrow.right.circle", title: DiscoverFeed.toPlace(isSpot: spot(for: photo) != nil),
                              selected: false, identifier: "discover.place") { openPlace(photo) }
             }
         }
@@ -466,7 +467,7 @@ struct DiscoverFeedView: View {
 
     private func wishKey(_ photo: Photo) -> String? { destinationOf(photo)?.wishKey }
 
-    /// 「この場所へ」を出すか。観光スポットか、頁の建つ撮影地（2枚以上）があるとき
+    /// 行き先のボタンを出すか。観光スポットか、頁の建つ撮影地（2枚以上）があるとき
     private func hasPlace(_ photo: Photo) -> Bool {
         if spot(for: photo) != nil { return true }
         guard let label = photo.location?.trimmingCharacters(in: .whitespaces), !label.isEmpty else { return false }
@@ -572,14 +573,15 @@ private struct DiscoverWishAction: ViewModifier {
     }
 }
 
-/// 読み上げの「この場所へ」（観光スポットか撮影地の頁があるときだけ）
+/// 読み上げの行き先（観光スポットか撮影地のページがあるときだけ。言葉は長押しのメニューと同じ）
 private struct DiscoverPlaceAction: ViewModifier {
     let enabled: Bool
+    let label: String
     let action: () -> Void
 
     func body(content: Content) -> some View {
         if enabled {
-            content.accessibilityAction(named: DiscoverFeed.toPlace, action)
+            content.accessibilityAction(named: label, action)
         } else {
             content
         }
