@@ -297,16 +297,18 @@ final class WhatsNewTests: XCTestCase {
         // project.yml が 1.1 の系を離れたため。版の決め方の確かめは `Tools/test_version_rule.py`
     }
 
-    /// 1.5.9（2026-12-16・札 #942）: 旅の一冊の日ごとの「その日のことば」。行き先なし（説明だけ）。告知のシートは出さない（決めるのは owner）
+    /// 1.5.9（2026-12-16）: 札 #545 の第2段（サイトのリンクと iPhone のカメラで読んだ QR がアプリで開く）と、
+    /// 札 #942（旅の一冊の日ごとの「その日のことば」）。どちらも行き先なし（説明だけ）。告知のシートは出さない（決めるのは owner）
     func testVersion159() async throws {
         let data = try AppSources.data("Sources/JourneyPhoto/Resources/WhatsNew.json")
         let v = try XCTUnwrap(WhatsNew.decode(data).first)
         XCTAssertEqual(v.version, "1.5.9")
         XCTAssertEqual(v.date, WhatsNew.Day(year: 2026, month: 12, day: 16))
-        XCTAssertEqual(v.items.map(\.title.ja), ["旅の一冊に、その日のことば"])
-        XCTAssertEqual(v.items.map(\.symbol), ["pencil.line"])
-        XCTAssertEqual(v.items.map(\.destination), [nil])
-        XCTAssertTrue(try XCTUnwrap(v.items.first).detail.ja.contains("見えるのはあなただけ"))
+        XCTAssertEqual(v.items.map(\.title.ja), ["リンクからアプリで開く", "旅の一冊に、その日のことば"])
+        XCTAssertEqual(v.items.map(\.symbol), ["link", "pencil.line"])
+        XCTAssertEqual(v.items.map(\.destination), [nil, nil])
+        XCTAssertTrue(v.items[0].detail.ja.contains("QR"))
+        XCTAssertTrue(v.items[1].detail.ja.contains("見えるのはあなただけ"))
         XCTAssertFalse(v.announce)
     }
 

@@ -6,6 +6,11 @@
       "date": "2026-12-16",
       "items": [
         {
+          "symbol": "link",
+          "title": { "ja": "リンクからアプリで開く", "en": "Links open in the app" },
+          "detail": { "ja": "メッセージやメールで届いた写真、人、観光スポットのリンクを押すと、アプリで開きます。iPhone のカメラでプロフィールの QR を読んだときも、アプリで開きます。", "en": "Links to photos, people and spots that you get in messages or email now open in the app. So does a profile QR code scanned with the iPhone camera." }
+        },
+        {
           "symbol": "pencil.line",
           "title": { "ja": "旅の一冊に、その日のことば", "en": "Words for each day of your trip book" },
           "detail": { "ja": "自分の旅の一冊の日ごとに、2〜3行のことばを残せます。写真の題と場所と時刻から、iPhone の中で下書きも作れます。直してから残せて、見えるのはあなただけです。", "en": "Keep a few lines for each day of your own trip book. Your iPhone can draft them from your photo titles, places and times. Edit before you keep them. Only you can see them." }

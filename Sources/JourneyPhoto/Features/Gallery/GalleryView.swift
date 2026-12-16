@@ -25,6 +25,11 @@ struct GalleryView: View {
     @State private var showTripPlans = false
     /// 見頃のお知らせから開く観光スポットの頁（`HomeScreenRequest.officialSpot`・2026-11-15 札 #618）
     @State private var requestedSpot: RequestedSpot?
+    /// サイトのリンクから開いた写真と人（`HomeScreenRequest.siteLink`・札 #545 の第2段・2026-12-16）
+    @State private var linkedPhoto: LinkedPhoto?
+    @State private var linkedPerson: LinkedPerson?
+    /// リンクで開けなかったときの一言（消えた写真・使えない QR など）
+    @ToastSender private var toasts
     /// 「新しくなったこと」から頼まれた画面を、シートが閉じきるまで待って積む
     @State private var homeScreenWait: Task<Void, Never>?
     /// すれちがいの「いま」。**時計で待たない**（ロック中に 18 時を越えると古いまま残る）——前面に来た・
@@ -258,6 +263,12 @@ struct GalleryView: View {
         .navigationDestination(item: $requestedSpot) { opened in
             OfficialSpotView(spot: opened.spot, spots: opened.spots, photos: visibleAllPhotos)
         }
+        .navigationDestination(item: $linkedPhoto) { opened in
+            PhotoDetailView(photo: opened.photo, fromPublicFeed: opened.fromPublicFeed, context: [opened.photo])
+        }
+        .navigationDestination(item: $linkedPerson) { opened in
+            UserProfileView(userId: opened.userId)
+        }
         // 「新しくなったこと」の項目 → ホームに積む（札 #519）。ホームがまだ出ていなかった回は出たときに受け取る
         .tabRouterHooks { tabRouter in
             Color.clear.onChange(of: tabRouter.homeScreenRequests) { _, _ in openRequestedScreen() }
@@ -347,8 +358,80 @@ struct GalleryView: View {
                 } else {
                     tabRouter.openMyPage(tab: .wishlist)
                 }
+            case .siteLink(let link):
+                await openSiteLink(link)
             }
         }
+    }
+
+    /// サイトのリンクで開いた頁をアプリの画面で開く（札 #545 の第2段・2026-12-16）。**開けないときは一言を出す**
+    /// （リンクを押したのに、ホームが出ただけで何も起きない、にしない）
+    private func openSiteLink(_ link: SiteLink) async {
+        switch link {
+        case .spot(let slug):
+            do {
+                let spots = try await environment.spots.fetchIndex()
+                guard !Task.isCancelled else { return }
+                if let spot = spots.first(where: { $0.slug == slug }) {
+                    requestedSpot = RequestedSpot(spot: spot, spots: spots)
+                } else {
+                    toasts.show(SiteLinkText.spotGone, kind: .failure)
+                }
+            } catch {
+                guard !Task.isCancelled else { return }
+                showRetry(SiteLinkText.spotFailed, link: link)
+            }
+        case .person(let userId):
+            openLinkedPerson(userId)
+        case .pass(let pass):
+            do {
+                let userId = try await ProfileQRSources.current(api: environment.api).resolve(pass: pass)
+                guard !Task.isCancelled else { return }
+                if let userId {
+                    openLinkedPerson(userId)
+                } else {
+                    toasts.show(SiteLinkText.passNotValid, kind: .failure)
+                }
+            } catch {
+                guard !Task.isCancelled else { return }
+                showRetry(SiteLinkText.passCheckFailed, link: link)
+            }
+        case .photo(let photoId):
+            // 写真1枚を読む口は無いので、取り直した一覧と自分の写真から探す（お知らせの `findPhoto` と同じ考え）
+            let published = try? await environment.gallery.fetchPhotos(force: true)
+            let mine = await ownPhotosForLink()
+            guard !Task.isCancelled else { return }
+            let visible = published.map { hidden.snapshot.visible($0) }
+            switch SiteLinkPhotoLookup.find(photoId, published: visible, mine: mine, offline: connectivity.isOffline) {
+            case .found(let photo, let fromPublicFeed):
+                linkedPhoto = LinkedPhoto(photo: photo, fromPublicFeed: fromPublicFeed)
+            case .gone:
+                toasts.show(NotificationText.photoGoneMessage, kind: .failure)
+            case .failed:
+                showRetry(NotificationText.photoOpenFailedMessage, link: link)
+            }
+        }
+    }
+
+    /// 自分の写真（下書き・非公開も）。ログインしていない・読めなかったら空
+    private func ownPhotosForLink() async -> [Photo] {
+        guard auth.userId != nil else { return [] }
+        return (try? await environment.photos.myPhotos()) ?? []
+    }
+
+    /// 自分の頁ならマイページへ（人の頁の形で自分を出さない）。ほかの人は人の頁を積む
+    private func openLinkedPerson(_ userId: String) {
+        if userId == auth.userId {
+            tabRouter.openMyPage()
+        } else {
+            linkedPerson = LinkedPerson(userId: userId)
+        }
+    }
+
+    /// 読めなかった（圏外など）。「もう一度」で同じリンクを開き直す
+    private func showRetry(_ text: String, link: SiteLink) {
+        toasts.show(text, kind: .failure, actionTitle: Labels.Common.retry,
+                    action: { TabRouter.shared.openOnHome(.siteLink(link)) })
     }
 
     /// 夕方の知らせを押した分の束を開く。**写真を引けるまで待つ**（引けた束が空なら諦める）
@@ -1064,6 +1147,20 @@ private struct FollowingSettleKey: Equatable {
 
 /// ホームに積む観光スポットの頁（見頃のお知らせから・2026-11-15 札 #618）。積む口（`navigationDestination(item:)`）は
 /// `Hashable` を求めるので、綴りで同じものとみなす
+/// サイトのリンクから開いた写真（札 #545 の第2段・2026-12-16）。積む口は `Hashable` を求めるので、写真の id で同じものとみなす
+struct LinkedPhoto: Hashable {
+    let photo: Photo
+    let fromPublicFeed: Bool
+
+    static func == (a: LinkedPhoto, b: LinkedPhoto) -> Bool { a.photo.id == b.photo.id }
+    func hash(into hasher: inout Hasher) { hasher.combine(photo.id) }
+}
+
+/// サイトのリンクから開いた人の頁
+struct LinkedPerson: Hashable {
+    let userId: String
+}
+
 struct RequestedSpot: Hashable {
     let spot: OfficialSpot
     /// 「近くの観光スポット」を引く索引（`OfficialSpotView.spots`）
