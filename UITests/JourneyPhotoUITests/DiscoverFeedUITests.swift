@@ -104,7 +104,6 @@ final class DiscoverFeedUITests: JPUITestCase {
         Thread.sleep(forTimeInterval: 0.5)
 
         // (4) 一覧へ → フィードへ
-        let listTab = app.buttons["home.side.list"].firstMatch
         XCTAssertTrue(listTab.waitForExistence(timeout: 5))
         listTab.tap()
         XCTAssertTrue(listTab.waitForSelected(timeout: 5), "「一覧」を押しても切り替わらない")
