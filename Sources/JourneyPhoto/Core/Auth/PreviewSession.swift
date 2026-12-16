@@ -86,6 +86,19 @@ enum PreviewSession {
         #endif
     }
 
+    /// UI テストで開くホームの見方（Debug のみ・2026-12-16 頁31）。`-JPHomeSide list` か `feed`。
+    /// UI テストは `XCUIApplication.jp()` が既定で `list` を渡す（今までのホームの試験をそのまま通す）。
+    /// 決めた値は端末に覚えない（切り替えても次の起動はまた渡した方）。Release では必ず nil
+    static let homeSideKey = "JPHomeSide"
+
+    static var homeSide: DiscoverFeedMemory.Side? {
+        #if DEBUG
+        return UserDefaults.standard.string(forKey: homeSideKey).flatMap(DiscoverFeedMemory.Side.init(rawValue:))
+        #else
+        return nil
+        #endif
+    }
+
     /// UI テストで持たせるバッジ（Debug のみ）。`-JPPreviewBadges "prefectures:2,earlyUser:1"`。
     ///
     /// 鍵を持たない入り方では `GET /user/badges` が読めず、見本の利用者が持っているメダルも

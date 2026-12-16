@@ -85,6 +85,14 @@ struct GalleryView: View {
     private let followingSeenStore = FollowingSeenStore()
     /// 「おすすめの人」でフォローしたあと、並びの頭へ送る合図（上にその人の写真が出る）
     @State private var scrollToTopRequests = 0
+    /// ホームの見方（「フィード | 一覧」・頁31・2026-12-16）。最後に見た方で開く（初めてはフィード）。
+    /// 人ごとに端末で覚える（`DiscoverFeedMemory`）。読むまでは `nil`（切り替えの前に中身を出さない）
+    @State private var homeSide: DiscoverFeedMemory.Side?
+    /// 発見フィードを一度でも開いたか（開くまでは作らない。開いた後は一覧と並べて残し、戻っても位置を失わない）
+    @State private var discoverBuilt = false
+    /// フィードを開いたまま「ホーム」をもう一度押した数（次の写真へ送る合図）
+    @State private var discoverNextRequests = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// ヘッダーのベル用（タブから外したので、ここから開く）
     var unread: Int = 0
     var onOpenNotifications: () -> Void = {}
@@ -96,9 +104,10 @@ struct GalleryView: View {
         let _ = PerfRecorder.shared.bodyHit(.home)
         let _ = PerfChangeLog.note(Self.self)   // なぜ評価し直したか（UI テストのときだけ・札 #594 の下調べ）
         VStack(spacing: 0) {
-            // **切り替えは置かない。** 範囲の切り替え（自分／フォロー中／すべて）は整理案 01c（2026-09-26）で、
+            // 範囲の切り替え（自分／フォロー中／すべて）は整理案 01c（2026-09-26）で、
             // フィードの切り替え（おすすめ／フォロー中／新着）は札 #595（2026-11-13）で外し、1本の並びにした。
-            // 自分の写真はマイページが持ち場
+            // 2026-12-16（頁31）: その上に「フィード | 一覧」を置いた。一覧は今までのホームのまま。
+            // フィードは全画面の縦写真をめくる発見フィード（`DiscoverFeedView`）。自分の写真はマイページが持ち場
             switch model.state {
             case .loading:
                 // v2（Components 06）: 中身と同じ形の灰の骨格（0.3 秒より早ければ出さない）
@@ -120,9 +129,28 @@ struct GalleryView: View {
                 if connectivity.isOffline {
                     HomeOfflineBand(isBusy: isRefreshing) { retryHome() }
                 }
-                // 🔴 **0枚でも並びごと描く**（ストーリー・上の札・空の知らせの一手を残す）
-                feed(photos)
-                    .onAppear { PerfRecorder.shared.mark("home.feed.appear") }   // 起動直後の停止の切り分け（UI テストのときだけ・2026-11-07）
+                if let side = homeSide {
+                    HomeSideSwitch(side: Binding(get: { side }, set: { chooseSide($0) }))
+                }
+                // 一覧とフィードは重ねて両方残す（切り替えても、一覧の送った位置とフィードのめくった所を失わない）。
+                // フィードは一度開くまで作らない（一覧だけ見る人に並べ替えと読み込みをさせない）
+                ZStack {
+                    // 🔴 **0枚でも並びごと描く**（ストーリー・上の札・空の知らせの一手を残す）
+                    feed(photos)
+                        .onAppear { PerfRecorder.shared.mark("home.feed.appear") }   // 起動直後の停止の切り分け（UI テストのときだけ・2026-11-07）
+                        // 見方を読むまでは出さない（フィードで開く人に一覧を一瞬見せない）
+                        .opacity(homeSide == .list ? 1 : 0)
+                        .allowsHitTesting(homeSide == .list)
+                        .accessibilityHidden(homeSide != .list)
+                    if discoverBuilt {
+                        DiscoverFeedView(photos: visibleAllPhotos,
+                                         nextRequests: discoverNextRequests,
+                                         onOpenList: { chooseSide(.list) })
+                            .opacity(homeSide == .feed ? 1 : 0)
+                            .allowsHitTesting(homeSide == .feed)
+                            .accessibilityHidden(homeSide != .feed)
+                    }
+                }
             }
         }
         .webScreen()
@@ -150,6 +178,14 @@ struct GalleryView: View {
         }
         // **ログイン状態が決まってから範囲を決める**（範囲は選んでいるフィードが決める）。
         // フォロー中の一覧は、その範囲を選ぶ人にだけ要る
+        // 「フィード | 一覧」のどちらで開くかは人ごとに覚える（人が替わったら、その人の最後の方で開き直す）
+        .task(id: auth.userId) { loadHomeSide() }
+        .tabRouterHooks { tabRouter in
+            Color.clear.onChange(of: tabRouter.homeTopRequests) { _, _ in
+                // フィードを見ているときの「ホーム」は次の写真へ（一覧の頭へ戻すのは一覧のときだけ）
+                if homeSide == .feed { discoverNextRequests += 1 }
+            }
+        }
         .task(id: auth.userId) {
             // **取りに行った人で反映する。** 待っている間に人が替わっても、
             // 再開した時点の `auth.userId` で前の人の集合を記録しない
@@ -660,7 +696,10 @@ struct GalleryView: View {
         // **ホームを開いたまま「ホーム」をもう一度押したら一番上へ**
         // （`TabRouter.homeTopRequests`）。「おすすめの人」でフォローした後も頭へ（上にその人の写真が出る）
         .tabRouterHooks { tabRouter in
-            Color.clear.onChange(of: tabRouter.homeTopRequests) { _, _ in scrollToFeedTop(proxy) }
+            Color.clear.onChange(of: tabRouter.homeTopRequests) { _, _ in
+                guard homeSide != .feed else { return }
+                scrollToFeedTop(proxy)
+            }
         }
         .onChange(of: scrollToTopRequests) { _, _ in scrollToFeedTop(proxy) }
         // 1. の候補が変わった・画面の頭へ戻った → 頭にいれば（またはまだ決めていなければ）上に出す分を決め直す。
@@ -678,6 +717,27 @@ struct GalleryView: View {
     }
 
     private static let feedTopID = "home-feed-top"
+
+    /// 「フィード | 一覧」のどちらで開くかを読む（UI テストは既定で一覧。`PreviewSession.homeSide`）
+    private func loadHomeSide() {
+        let side = PreviewSession.homeSide ?? DiscoverFeedMemory().side(for: auth.userId)
+        homeSide = side
+        if side == .feed { discoverBuilt = true }
+    }
+
+    /// 「フィード | 一覧」を切り替える（すぐに覚える。次に開くときもこちら）
+    private func chooseSide(_ side: DiscoverFeedMemory.Side) {
+        guard side != homeSide else { return }
+        if side == .feed { discoverBuilt = true }
+        if reduceMotion {
+            homeSide = side
+        } else {
+            withAnimation(.easeInOut(duration: 0.2)) { homeSide = side }
+        }
+        if PreviewSession.homeSide == nil {
+            DiscoverFeedMemory().setSide(side, for: auth.userId)
+        }
+    }
 
     /// 公開の全件から、ブロック・通報・消した写真を落とした並び（今週のお題・近くの札・季節の段・観光スポットの頁）。
     /// 材料と「見せない」の写しが同じなら、前と同じ配列を返す（`HomeShownPhotosMemo`）

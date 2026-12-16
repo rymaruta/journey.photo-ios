@@ -118,6 +118,8 @@ enum AccountLocalData {
         WishVisitMemory(defaults: defaults).removeAll(for: userId)
         // 写真の無い観光スポットへの誘いで、押した・出さないを選んだ観光スポット（2026-11-29・`FirstPhotoInvite`）
         FirstPhotoInviteMemory(defaults: defaults).removeAll(for: userId)
+        // ホームの見方、発見フィードで見た写真と出さない写真（2026-12-16・頁31）
+        DiscoverFeedMemory(defaults: defaults).removeAll(for: userId)
         // 共有のために書いた旅の一冊の画像（表紙の写真を含む）
         TripBookCard.removeAll()
         if let username, !username.isEmpty {

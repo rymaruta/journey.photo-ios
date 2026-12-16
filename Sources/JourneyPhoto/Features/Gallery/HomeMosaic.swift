@@ -348,6 +348,10 @@ struct HomeTileLikeButton: View {
     let photo: Photo
     /// 写真を2回たたいた回数（`HomeFeedTile`）。増えたら**付けるだけ**——付いていれば合図だけ出す
     var doubleTaps: Int = 0
+    /// 形。ホームの札は右下の丸（`chip`）、発見フィードは右の列の印と数（`column`・頁31 a）
+    var style: Style = .chip
+
+    enum Style { case chip, column }
 
     @EnvironmentObject private var favorites: FavoritesStore
     @EnvironmentObject private var auth: AuthStore
@@ -379,34 +383,58 @@ struct HomeTileLikeButton: View {
         Button {
             Task { await toggleLike() }
         } label: {
-            HStack(spacing: 4) {
-                Image(systemName: liked ? "heart.fill" : "heart")
-                    .font(.system(size: 13, weight: .semibold))
-                    // 付けたときだけ。小さい丸なので粒の広がりも小さく
-                    .likePop(pops, spread: 12)
-                // 0 は出さない（2026-12-12 判断: 探す・写真の詳細と同じ。数が分からない回も 0 に見えていた）
-                if likeCount > 0 {
-                    Text("\(likeCount)")
-                        .font(JPFont.mono(12))
-                }
+            switch style {
+            case .chip: chipLabel
+            case .column: columnLabel
             }
-            .foregroundStyle(Color.white)
-            .padding(.horizontal, 10)
-            .frame(minWidth: 44, minHeight: 32)
-            // 2026-10-28 判断（重さの直し・owner 承認）: 板はガラスの丸（黒 55% ＋ぼかし）だが、ぼかし
-            // （`.ultraThinMaterial`）は外した。ホームの札1枚に丸が2つ（いいね・「…」）あり、それぞれ背後の写真を
-            // 毎コマぼかし直すので、流す時の重さの元になる。黒 55% の地はそのまま——写真の上の白い字は同じ地で読める
-            .background(Color.black.opacity(0.55), in: Capsule())
-            // **押せる範囲は丸の外まで広げる**（見た目は 32pt のまま、押せる高さは
-            // 44pt）。丸の縁の少し上を押すと、背後の写真が拾って詳細が開いていた
-            .padding(6)
-            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(likeCount > 0 ? L("いいね \(likeCount)", "Like, \(likeCount)") : L("いいね", "Like"))
-        .accessibilityIdentifier("home.like")
+        .accessibilityIdentifier(style == .chip ? "home.like" : "discover.like")
         // 色で分けないので、押したかどうかは形と読み上げで伝える
         .accessibilityAddTraits(liked ? .isSelected : [])
+    }
+
+    /// 発見フィードの右の列（板 頁31 a: 印 28pt、下に等幅の数、押せる所は 56×56）。写真の上なので白だけ
+    private var columnLabel: some View {
+        VStack(spacing: 2) {
+            Image(systemName: liked ? "heart.fill" : "heart")
+                .font(.system(size: 28, weight: .semibold))
+                .likePop(pops, spread: 20)
+            Text(likeCount > 0 ? "\(likeCount)" : DiscoverFeed.like)
+                .font(JPFont.mono(12))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        .foregroundStyle(Color.white)
+        .shadow(color: Color.black.opacity(0.45), radius: 4, x: 0, y: 1)
+        .frame(width: 56, height: 56)
+        .contentShape(Rectangle())
+    }
+
+    private var chipLabel: some View {
+        HStack(spacing: 4) {
+            Image(systemName: liked ? "heart.fill" : "heart")
+                .font(.system(size: 13, weight: .semibold))
+                // 付けたときだけ。小さい丸なので粒の広がりも小さく
+                .likePop(pops, spread: 12)
+            // 0 は出さない（2026-12-12 判断: 探す・写真の詳細と同じ。数が分からない回も 0 に見えていた）
+            if likeCount > 0 {
+                Text("\(likeCount)")
+                    .font(JPFont.mono(12))
+            }
+        }
+        .foregroundStyle(Color.white)
+        .padding(.horizontal, 10)
+        .frame(minWidth: 44, minHeight: 32)
+        // 2026-10-28 判断（重さの直し・owner 承認）: 板はガラスの丸（黒 55% ＋ぼかし）だが、ぼかし
+        // （`.ultraThinMaterial`）は外した。ホームの札1枚に丸が2つ（いいね・「…」）あり、それぞれ背後の写真を
+        // 毎コマぼかし直すので、流す時の重さの元になる。黒 55% の地はそのまま——写真の上の白い字は同じ地で読める
+        .background(Color.black.opacity(0.55), in: Capsule())
+        // **押せる範囲は丸の外まで広げる**（見た目は 32pt のまま、押せる高さは
+        // 44pt）。丸の縁の少し上を押すと、背後の写真が拾って詳細が開いていた
+        .padding(6)
+        .contentShape(Rectangle())
     }
 
     private var liked: Bool { favorites.contains(photo.id) }

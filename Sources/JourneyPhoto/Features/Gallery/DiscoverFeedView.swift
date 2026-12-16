@@ -1,0 +1,602 @@
+import SwiftUI
+
+/// ホームの上の「フィード | 一覧」（デザインの板 頁30の下の段・2026-12-16 owner「切り替えいいね」）。
+///
+/// 板: 地図とマイページの見た目は変えない。ホームの上に字の切り替えを1つだけ置く。選んでいる方は白の字と
+/// 真鍮の下線（タブと同じ）、選んでいない方は text-3。押せる高さは 44
+struct HomeSideSwitch: View {
+    @Binding var side: DiscoverFeedMemory.Side
+
+    var body: some View {
+        HStack(spacing: JPSpace.l) {
+            item(.feed, DiscoverFeed.feedTab)
+            item(.list, DiscoverFeed.listTab)
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: WebTheme.minTapTarget)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(DiscoverFeed.switchSpoken)
+        .accessibilityIdentifier("home.side")
+    }
+
+    private func item(_ value: DiscoverFeedMemory.Side, _ title: String) -> some View {
+        let chosen = side == value
+        return Button {
+            side = value
+        } label: {
+            VStack(spacing: 6) {
+                Text(title)
+                    .font(JPFont.bodyEmphasis)
+                    .foregroundStyle(chosen ? WebTheme.text : WebTheme.text3)
+                Capsule()
+                    .fill(chosen ? WebTheme.accent : Color.clear)
+                    .frame(width: 20, height: 2)
+            }
+            .padding(.horizontal, JPSpace.xs)
+            .frame(minHeight: WebTheme.minTapTarget)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(chosen ? [.isSelected, .isButton] : .isButton)
+        .accessibilityIdentifier(value == .feed ? "home.side.feed" : "home.side.list")
+    }
+}
+
+/// **発見フィード**（頁31・2026-12-16）。全画面の写真を縦に1枚ずつめくる。並べ方は `DiscoverFeed`。
+///
+/// 操作（頁31 c〜f）: 1回押すと写真だけ（もう1回で戻る）、2回押すといいね（付けるだけで外さない）、
+/// 長押しでメニュー、左へ払うと観光スポットの頁（無ければ撮影地の頁）。右の列は いいね、行きたい、この場所へ。
+///
+/// 🔴 **他人の写真は保存も書き出しもしない**（CLAUDE.md「他人の写真は、その人のもの」）。共有はリンクだけ。
+/// 曲の付いた写真でも音は流さない（めくるたびに音が急に鳴らないように）
+struct DiscoverFeedView: View {
+
+    /// 公開の写真（ブロック、報告、消した写真を落とした並び・`GalleryView.visibleAllPhotos`）
+    let photos: [Photo]
+    /// 「ホーム」をもう一度押した回数。増えたら次の写真へ（頁31 m）
+    let nextRequests: Int
+    /// 写真が尽きたときの「一覧で見る」
+    let onOpenList: () -> Void
+
+    @EnvironmentObject private var auth: AuthStore
+    @EnvironmentObject private var environment: AppEnvironment
+    @EnvironmentObject private var wishlist: WishlistStore
+    @ToastSender private var toasts
+    @StateObject private var location = CurrentLocation()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    @State private var arranged = DiscoverFeed.Arranged(fresh: [], seen: [])
+    @State private var arrangedKey: ArrangeKey?
+    @State private var current: String?
+    @State private var photoOnly = false
+    @State private var doubleTaps: [String: Int] = [:]
+    @State private var spotRows: [OfficialSpot]?
+    @State private var links: SpotPhotoLinks?
+    @State private var opened: Opened?
+    @State private var reporting: Photo?
+    @State private var prefetched = Set<URL>()
+
+    private static let endID = "discover-end"
+    private var memory: DiscoverFeedMemory { DiscoverFeedMemory() }
+
+    var body: some View {
+        GeometryReader { geometry in
+            let size = geometry.size
+            content(size)
+        }
+        .background(WebTheme.background)
+        .task(id: arrangeKey) { await arrange() }
+        .task { await loadSpots() }
+        .onChange(of: current) { _, id in pageChanged(id) }
+        .onChange(of: nextRequests) { _, _ in goNext() }
+        .navigationDestination(item: $opened) { destination($0) }
+        .sheet(item: $reporting) { photo in
+            ReportSheet(photoId: photo.id, ownerId: DiscoverFeed.owner(of: photo))
+        }
+    }
+
+    // MARK: - 並べる
+
+    private struct ArrangeKey: Equatable {
+        let count: Int
+        let first: String?
+        let last: String?
+        let viewer: String?
+        let day: String
+    }
+
+    private var arrangeKey: ArrangeKey {
+        ArrangeKey(count: photos.count, first: photos.first?.id, last: photos.last?.id, viewer: auth.userId,
+                   day: DiscoverFeed.dayKey(Date(), calendar: DiscoverFeed.japanCalendar))
+    }
+
+    /// 並べ直す（写真の一覧、人、日付が変わったときだけ）。重い計算はメインの外で。
+    /// 見ていた写真が新しい並びにも在れば、その写真のまま（読み込みの途中で位置を飛ばさない）
+    private func arrange() async {
+        let key = arrangeKey
+        guard key != arrangedKey else { return }
+        // 位置は尋ねない。許可済みで探している最中なら少しだけ待つ（近さを並びに入れるため）
+        location.locateIfAllowed()
+        var waited = 0
+        while location.state == .locating, waited < 8 {
+            try? await Task.sleep(nanoseconds: 100_000_000)
+            waited += 1
+        }
+        guard !Task.isCancelled else { return }
+        var near: Photo.Coords?
+        if case let .located(lat, lng) = location.state { near = Photo.Coords(lat: lat, lng: lng) }
+        let context = DiscoverFeed.Context(now: Date(), viewerId: auth.userId,
+                                           seen: Set(memory.seen(for: auth.userId)),
+                                           hidden: Set(memory.hidden(for: auth.userId)), near: near)
+        let input = photos
+        let result = await Task.detached(priority: .userInitiated) {
+            DiscoverFeed.arrange(input, context: context)
+        }.value
+        guard !Task.isCancelled else { return }
+        let keep = current
+        arranged = result
+        arrangedKey = key
+        let all = result.fresh + result.seen
+        if let keep, all.contains(where: { $0.id == keep }) {
+            current = keep
+        } else {
+            current = all.first?.id
+        }
+    }
+
+    private var all: [Photo] { arranged.fresh + arranged.seen }
+
+    // MARK: - 画面
+
+    @ViewBuilder
+    private func content(_ size: CGSize) -> some View {
+        if arrangedKey == nil {
+            // 並べ終えるまでは骨組み（板 31g。0.3 秒より早ければ見えない）
+            loadingPage(size)
+        } else if arranged.isEmpty {
+            emptyPage(size)
+        } else {
+            ScrollView(.vertical) {
+                LazyVStack(spacing: 0) {
+                    ForEach(arranged.fresh) { photo in
+                        page(photo, size: size).id(photo.id)
+                    }
+                    endPage(size).id(Self.endID)
+                    ForEach(arranged.seen) { photo in
+                        page(photo, size: size).id(photo.id)
+                    }
+                }
+                .scrollTargetLayout()
+            }
+            .scrollTargetBehavior(.paging)
+            .scrollPosition(id: $current)
+            .scrollIndicators(.hidden)
+            .ignoresSafeArea(edges: .bottom)
+            .accessibilityIdentifier("discover.feed")
+        }
+    }
+
+    private func page(_ photo: Photo, size: CGSize) -> some View {
+        let landscape = DiscoverFeed.isLandscape(photo)
+        return ZStack(alignment: .bottom) {
+            backdrop(photo)
+            if landscape {
+                landscapeBody(photo, size: size)
+            } else {
+                portraitImage(photo)
+                if !photoOnly {
+                    LinearGradient(stops: [
+                        .init(color: Color.black.opacity(0), location: 0),
+                        .init(color: Color.black.opacity(0.7), location: 1),
+                    ], startPoint: .top, endPoint: .bottom)
+                    .frame(height: min(size.height * 0.42, 320))
+                    .allowsHitTesting(false)
+                }
+            }
+            if !photoOnly {
+                HStack(alignment: .bottom, spacing: JPSpace.s) {
+                    caption(photo)
+                    Spacer(minLength: 0)
+                    column(photo)
+                }
+                .padding(.horizontal, JPSpace.m)
+                .padding(.bottom, JPSpace.xl)
+                .transition(.opacity)
+            }
+        }
+        .frame(width: size.width, height: size.height)
+        .clipped()
+        .contentShape(Rectangle())
+        .onTapGesture(count: 2) { doubleTaps[photo.id, default: 0] += 1 }
+        .onTapGesture {
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) { photoOnly.toggle() }
+        }
+        .simultaneousGesture(DragGesture(minimumDistance: 24).onEnded { value in
+            let dx = value.translation.width
+            let dy = value.translation.height
+            guard dx < -70, abs(dx) > abs(dy) * 1.8 else { return }
+            openPlace(photo)
+        })
+        .contextMenu { menu(photo) }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(DiscoverFeed.spoken(photo: photo, place: placeLabel(photo), byline: byline(photo)))
+        .accessibilityAction(named: DiscoverFeed.like) { doubleTaps[photo.id, default: 0] += 1 }
+        .modifier(DiscoverWishAction(key: wishKey(photo)) { toggleWish(photo) })
+        .modifier(DiscoverPlaceAction(enabled: hasPlace(photo)) { openPlace(photo) })
+        .accessibilityAction(named: DiscoverFeed.menuDetail) { opened = .detail(photo.id) }
+        .accessibilityIdentifier("discover.page")
+    }
+
+    /// 地の色（板 31g: 写真の主な色。読めないときは黒）
+    private func backdrop(_ photo: Photo) -> some View {
+        let rgb = DiscoverFeed.rgb(photo.dominantColor)
+        return Rectangle()
+            .fill(rgb.map { Color(red: $0.red, green: $0.green, blue: $0.blue).opacity(0.55) } ?? WebTheme.background)
+            .overlay(Color.black.opacity(0.25))
+    }
+
+    /// 縦の写真は画面いっぱい（板 31a）
+    private func portraitImage(_ photo: Photo) -> some View {
+        DownsampledRemoteImage(url: photo.detailImageURL, contentMode: .fill,
+                               aspectRatio: photo.aspectRatio.map { CGFloat($0) },
+                               alignment: photo.gridAlignment, showsProgress: false)
+            .accessibilityHidden(true)
+    }
+
+    /// 横の写真は切らない。地はその写真をぼかし、文字は写真の下に置く（板 31b）
+    private func landscapeBody(_ photo: Photo, size: CGSize) -> some View {
+        let ratio = CGFloat(photo.aspectRatio ?? 1.5)
+        let height = size.width / max(ratio, 0.1)
+        return ZStack {
+            if !reduceMotion {
+                DownsampledRemoteImage(url: photo.gridImageURL, contentMode: .fill, showsProgress: false)
+                    .blur(radius: 32)
+                    .overlay(Color.black.opacity(0.45))
+                    .accessibilityHidden(true)
+            }
+            DownsampledRemoteImage(url: photo.detailImageURL, contentMode: .fit,
+                                   aspectRatio: ratio, showsProgress: false)
+                .frame(width: size.width, height: height)
+                // 文字の段の分だけ上へ（写真に文字を重ねない）
+                .offset(y: photoOnly ? 0 : -size.height * 0.08)
+                .accessibilityHidden(true)
+        }
+        .frame(width: size.width, height: size.height)
+    }
+
+    private func caption(_ photo: Photo) -> some View {
+        let place = placeLabel(photo)
+        return VStack(alignment: .leading, spacing: 4) {
+            if !place.isEmpty {
+                Text(place)
+                    .font(JPFont.cardTitle)
+                    .foregroundStyle(Color.white)
+                    .lineLimit(2)
+            }
+            Button { if let owner = DiscoverFeed.owner(of: photo) { opened = .person(owner) } } label: {
+                Text(byline(photo))
+                    .font(JPFont.footnote.weight(.semibold))
+                    .foregroundStyle(WebTheme.muted)
+                    .lineLimit(1)
+                    .frame(minHeight: 32, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            // 大きな文字では撮影情報をたたむ（板 31j）
+            if !typeSize.isAccessibilitySize, let exif = PhotoMetaLine.exifLine(photo.exif) {
+                Text(exif)
+                    .font(JPFont.mono(12))
+                    .foregroundStyle(WebTheme.muted2)
+                    .lineLimit(1)
+            }
+        }
+        .shadow(color: Color.black.opacity(0.4), radius: 4, x: 0, y: 1)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// 右の列（板 31a: いいね、行きたい、この場所へ。間は 12）
+    private func column(_ photo: Photo) -> some View {
+        VStack(spacing: JPSpace.s) {
+            HomeTileLikeButton(photo: photo, doubleTaps: doubleTaps[photo.id] ?? 0, style: .column)
+            if let key = wishKey(photo) {
+                let wanted = wishlist.contains(key)
+                columnButton(icon: wanted ? "flag.fill" : "flag", title: DiscoverFeed.wantToGo,
+                             selected: wanted, identifier: "discover.wish") { toggleWish(photo) }
+            }
+            if hasPlace(photo) {
+                columnButton(icon: "arrow.right.circle", title: DiscoverFeed.toPlace,
+                             selected: false, identifier: "discover.place") { openPlace(photo) }
+            }
+        }
+    }
+
+    private func columnButton(icon: String, title: String, selected: Bool, identifier: String,
+                              action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 2) {
+                Image(systemName: icon)
+                    .font(.system(size: 26, weight: .semibold))
+                Text(title)
+                    .font(JPFont.caption)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            .foregroundStyle(Color.white)
+            .shadow(color: Color.black.opacity(0.45), radius: 4, x: 0, y: 1)
+            .frame(width: 64, height: 56)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityIdentifier(identifier)
+    }
+
+    @ViewBuilder
+    private func menu(_ photo: Photo) -> some View {
+        if let key = wishKey(photo) {
+            Button { toggleWish(photo) } label: {
+                Label(wishlist.contains(key) ? DiscoverFeed.menuUnwish : DiscoverFeed.menuWish,
+                      systemImage: wishlist.contains(key) ? "flag.slash" : "flag")
+            }
+        }
+        if hasPlace(photo) {
+            Button { openPlace(photo) } label: {
+                Label(spot(for: photo) != nil ? DiscoverFeed.menuSpot : DiscoverFeed.menuPlace,
+                      systemImage: "mappin.and.ellipse")
+            }
+        }
+        if let owner = DiscoverFeed.owner(of: photo) {
+            Button { opened = .person(owner) } label: {
+                Label(DiscoverFeed.menuPerson, systemImage: "person.crop.circle")
+            }
+        }
+        Button { opened = .detail(photo.id) } label: {
+            Label(DiscoverFeed.menuDetail, systemImage: "text.bubble")
+        }
+        if CollectionScreen.isShareable(photo), let url = PhotoLink.url(photoId: photo.id, isPublished: true) {
+            ShareLink(item: url) { Label(DiscoverFeed.menuShare, systemImage: "link") }
+        }
+        Divider()
+        Button { hide(photo) } label: {
+            Label(DiscoverFeed.menuHide, systemImage: "eye.slash")
+        }
+        Button(role: .destructive) { reporting = photo } label: {
+            Label(DiscoverFeed.menuReport, systemImage: "exclamationmark.bubble")
+        }
+    }
+
+    /// 新しい写真が尽きたとき（板 31h）
+    private func endPage(_ size: CGSize) -> some View {
+        VStack(spacing: JPSpace.m) {
+            Image(systemName: "checkmark.circle")
+                .font(.system(size: 34, weight: .regular))
+                .foregroundStyle(WebTheme.accent)
+                .accessibilityHidden(true)
+            Text(DiscoverFeed.endTitle)
+                .font(JPFont.stateTitle)
+                .foregroundStyle(WebTheme.text)
+                .multilineTextAlignment(.center)
+            Text(arranged.seen.isEmpty ? DiscoverFeed.endNoteNoSeen : DiscoverFeed.endNoteWithSeen)
+                .font(JPFont.body)
+                .foregroundStyle(WebTheme.text2)
+                .multilineTextAlignment(.center)
+            HStack(spacing: JPSpace.s) {
+                Button(DiscoverFeed.again) { goTop() }
+                    .buttonStyle(DiscoverPillStyle(filled: false))
+                    .accessibilityIdentifier("discover.again")
+                Button(DiscoverFeed.openList) { onOpenList() }
+                    .buttonStyle(DiscoverPillStyle(filled: true))
+                    .accessibilityIdentifier("discover.openList")
+            }
+            .padding(.top, JPSpace.xs)
+        }
+        .padding(.horizontal, JPSpace.xl)
+        .frame(width: size.width, height: size.height)
+        .background(WebTheme.background)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("discover.end")
+    }
+
+    private func emptyPage(_ size: CGSize) -> some View {
+        VStack(spacing: JPSpace.m) {
+            Text(DiscoverFeed.emptyTitle)
+                .font(JPFont.stateTitle)
+                .foregroundStyle(WebTheme.text)
+            Button(DiscoverFeed.openList) { onOpenList() }
+                .buttonStyle(DiscoverPillStyle(filled: true))
+        }
+        .frame(width: size.width, height: size.height)
+        .accessibilityIdentifier("discover.empty")
+    }
+
+    private func loadingPage(_ size: CGSize) -> some View {
+        ZStack(alignment: .bottomLeading) {
+            WebTheme.surface
+            VStack(alignment: .leading, spacing: 8) {
+                RoundedRectangle(cornerRadius: 6).fill(WebTheme.surface).frame(width: 180, height: 22)
+                RoundedRectangle(cornerRadius: 6).fill(WebTheme.surface).frame(width: 120, height: 14)
+            }
+            .padding(JPSpace.m)
+            .padding(.bottom, JPSpace.xl)
+        }
+        .frame(width: size.width, height: size.height)
+        .accessibilityLabel(L("読み込み中", "Loading"))
+    }
+
+    // MARK: - 行き先
+
+    enum Opened: Hashable, Identifiable {
+        case spot(slug: String)
+        case place(label: String)
+        case person(String)
+        case detail(String)
+
+        var id: Self { self }
+    }
+
+    @ViewBuilder
+    private func destination(_ opened: Opened) -> some View {
+        switch opened {
+        case .spot(let slug):
+            if let rows = spotRows, let spot = rows.first(where: { $0.slug == slug }) {
+                OfficialSpotView(spot: spot, spots: rows, photos: photos)
+            }
+        case .place(let label):
+            if let place = DerivedSpot.place(label, in: photos) {
+                SpotDetailView(spot: place, photos: photos)
+            }
+        case .person(let userId):
+            UserProfileView(userId: userId)
+        case .detail(let photoId):
+            if let photo = all.first(where: { $0.id == photoId }) {
+                PhotoDetailView(photo: photo, fromPublicFeed: true, context: [photo])
+            }
+        }
+    }
+
+    private func spot(for photo: Photo) -> OfficialSpot? {
+        let id = links?.spotId(for: photo) ?? photo.spotId
+        return PhotoTrip.spot(id: id, in: spotRows)
+    }
+
+    private func destinationOf(_ photo: Photo) -> PhotoTrip.Destination? {
+        PhotoTrip.destination(photo: photo, spot: spot(for: photo))
+    }
+
+    private func wishKey(_ photo: Photo) -> String? { destinationOf(photo)?.wishKey }
+
+    /// 「この場所へ」を出すか。観光スポットか、頁の建つ撮影地（2枚以上）があるとき
+    private func hasPlace(_ photo: Photo) -> Bool {
+        if spot(for: photo) != nil { return true }
+        guard let label = photo.location?.trimmingCharacters(in: .whitespaces), !label.isEmpty else { return false }
+        return DerivedSpot.openable(label, in: photos) != nil
+    }
+
+    private func openPlace(_ photo: Photo) {
+        if let spot = spot(for: photo) {
+            opened = .spot(slug: spot.slug)
+        } else if let label = photo.location?.trimmingCharacters(in: .whitespaces), !label.isEmpty,
+                  DerivedSpot.openable(label, in: photos) != nil {
+            opened = .place(label: label)
+        }
+    }
+
+    private func placeLabel(_ photo: Photo) -> String {
+        spot(for: photo)?.name ?? HomeTileText.place(photo.location)
+    }
+
+    private func byline(_ photo: Photo) -> String {
+        HomeTileText.byline(author: AuthorName.shown(profile: nil, photoDisplayName: photo.displayName),
+                            ago: RelativeTime.ago(photo.createdAt))
+    }
+
+    // MARK: - 操作
+
+    private func toggleWish(_ photo: Photo) {
+        guard let key = wishKey(photo) else { return }
+        Task {
+            let outcome = await WishlistSync.toggle(key, store: wishlist, service: environment.savedSpots)
+            if let notice = WishlistSync.notice(for: outcome) { toasts.show(notice.text, kind: notice.kind) }
+        }
+    }
+
+    /// 表示しない（すぐ外し、知らせの「元に戻す」で同じ所へ戻せる）
+    private func hide(_ photo: Photo) {
+        let userId = auth.userId
+        memory.hide(photo.id, for: userId)
+        let before = arranged
+        let next = nextId(after: photo.id)
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
+            arranged.fresh.removeAll { $0.id == photo.id }
+            arranged.seen.removeAll { $0.id == photo.id }
+            if current == photo.id { current = next }
+        }
+        toasts.show(DiscoverFeed.hiddenNotice, kind: .success, actionTitle: DiscoverFeed.undoHide) {
+            memory.unhide(photo.id, for: userId)
+            guard auth.userId == userId else { return }
+            arranged = before
+            current = photo.id
+        }
+    }
+
+    private func loadSpots() async {
+        async let rows = environment.spots.fetchIndexRows()
+        async let table = environment.spots.fetchPhotoLinks()
+        let (index, photoLinks) = await (rows, table)
+        guard !Task.isCancelled else { return }
+        spotRows = index
+        links = photoLinks
+    }
+
+    /// 写真が替わった: 見た印を付け、次の2枚を先に読む（板 31g）
+    private func pageChanged(_ id: String?) {
+        guard let id, id != Self.endID else { return }
+        memory.markSeen([id], for: auth.userId)
+        let list = all
+        guard let index = list.firstIndex(where: { $0.id == id }) else { return }
+        for ahead in list.dropFirst(index + 1).prefix(DiscoverFeed.prefetchAhead) {
+            guard let url = ahead.detailImageURL, prefetched.insert(url).inserted else { continue }
+            URLSession.shared.dataTask(with: url).resume()
+        }
+    }
+
+    private func nextId(after id: String) -> String? {
+        let ids = arranged.fresh.map(\.id) + [Self.endID] + arranged.seen.map(\.id)
+        guard let index = ids.firstIndex(of: id), index + 1 < ids.count else { return nil }
+        return ids[index + 1]
+    }
+
+    /// 「ホーム」をもう一度押した: 次の写真へ（頁31 m）
+    private func goNext() {
+        guard let current, let next = nextId(after: current) else { return }
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.3)) { self.current = next }
+    }
+
+    private func goTop() {
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.3)) { current = all.first?.id }
+    }
+}
+
+/// 読み上げの「行きたい」（行き先のある写真だけ）
+private struct DiscoverWishAction: ViewModifier {
+    let key: String?
+    let action: () -> Void
+
+    func body(content: Content) -> some View {
+        if key != nil {
+            content.accessibilityAction(named: DiscoverFeed.wantToGo, action)
+        } else {
+            content
+        }
+    }
+}
+
+/// 読み上げの「この場所へ」（観光スポットか撮影地の頁があるときだけ）
+private struct DiscoverPlaceAction: ViewModifier {
+    let enabled: Bool
+    let action: () -> Void
+
+    func body(content: Content) -> some View {
+        if enabled {
+            content.accessibilityAction(named: DiscoverFeed.toPlace, action)
+        } else {
+            content
+        }
+    }
+}
+
+/// 尽きたときのボタン（黒地の上。主は白の塗りに墨、もう一方は白 7% の地）
+private struct DiscoverPillStyle: ButtonStyle {
+    let filled: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(JPFont.bodyEmphasis)
+            .foregroundStyle(filled ? WebTheme.accentText : WebTheme.text)
+            .padding(.horizontal, JPSpace.l)
+            .frame(minHeight: WebTheme.minTapTarget)
+            .background(filled ? WebTheme.accentBackground : WebTheme.surface, in: Capsule())
+            .opacity(configuration.isPressed ? 0.7 : 1)
+    }
+}

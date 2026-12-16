@@ -19,6 +19,8 @@ extension XCUIApplication {
         app.launchArguments += ["-JPNoSystemNotifications", "YES"]
         // 効果音を鳴らさない（`SoundEffects.muteArgument`・カプセルが開く音など・2026-11-25）。試験の間に Mac のスピーカーから鳴らさない
         app.launchArguments += ["-JPNoSounds", "YES"]
+        // ホームは今までの一覧で開く（`PreviewSession.homeSide`・2026-12-16 頁31。発見フィードの試験は `feed` に替える）
+        app.launchArguments += ["-JPHomeSide", "list"]
         // 自分の試験で起動したアプリは自分の試験の終わりに閉じる（次の試験の launch に閉じる仕事を残さない・札 #681）
         JPUITestCase.running?.closeAtEnd(app)
         return app
