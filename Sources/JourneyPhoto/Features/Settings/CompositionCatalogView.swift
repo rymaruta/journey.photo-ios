@@ -12,7 +12,10 @@ import UIKit
 /// 戻るボタンも「撮影ガイド」になっていた）。題も戻るボタンも「構図一覧」。左右の端は設定と同じ 16、行は設定の行と同じ字
 /// （題 15・説明 13 の text-2・矢印 13 の白 35%・`JPRowStyle`）
 struct CompositionCatalogView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
+        ScrollViewReader { proxy in
         ScrollView {
             VStack(alignment: .leading, spacing: JPSpace.s) {
                 Text(CompositionCatalogText.title)
@@ -24,6 +27,13 @@ struct CompositionCatalogView: View {
                     .lineSpacing(3)
                     .foregroundStyle(WebTheme.text2)
                     .fixedSize(horizontal: false, vertical: true)
+                // 段へ飛ぶチップ（2026-12-16・頁29 案4「一覧は種類で絞れる」。構図のシートと同じ部品）。
+                // 一覧の左右の端（16）に合わせるので、チップの列の内側の余白の分だけ外へ出す
+                CompositionSectionChips { section in
+                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) { proxy.scrollTo(section.id, anchor: .top) }
+                }
+                .padding(.horizontal, -JPSpace.gutter)
+                .padding(.top, JPSpace.xxs)
                 ForEach(CompositionSection.allCases) { section in
                     VStack(alignment: .leading, spacing: 0) {
                         JPEyebrowLine(section.title)
@@ -60,11 +70,13 @@ struct CompositionCatalogView: View {
                             .accessibilityIdentifier("composition.catalog.\(kind.rawValue)")
                         }
                     }
+                    .id(section.id)
                 }
             }
             .padding(.horizontal, JPSpace.gutter)
             .padding(.top, JPSpace.xs)
             .padding(.bottom, JPSpace.section)
+        }
         }
         .webScreen()
         // 題は戻るボタン（説明の画面の「< 構図一覧」）のために持つが、バーの中央には出さない（設定の下の画面と同じ）

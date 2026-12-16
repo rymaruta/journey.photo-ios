@@ -369,7 +369,10 @@ final class StoryV2DesignTests: XCTestCase {
                        "isSelected ? JPStroke.emphasis : JPStroke.hairline",
                        "accessibilityIdentifier(\"composition.card."], in: card, "構図の札")
         XCTAssertFalse(picker.contains("LazyVGrid"), "v1 の3列の格子が残っている")
-        XCTAssertTrue(picker.contains("accessibilityIdentifier(\"composition.chip.\\(section.id)\")"))
+        // 段へ飛ぶチップは構図一覧と同じ部品（2026-12-16・頁29 案4）
+        XCTAssertTrue(picker.contains("CompositionSectionChips"))
+        let chips = try AppSources.code("Sources/JourneyPhoto/Features/Spots/CompositionSectionChips.swift")
+        XCTAssertTrue(chips.contains("accessibilityIdentifier(\"composition.chip.\\(section.id)\")"))
     }
 
     // MARK: - ストーリーを作る（v2 StoryComposer・StoryComposerText）

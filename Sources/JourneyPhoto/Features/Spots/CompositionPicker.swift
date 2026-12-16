@@ -33,7 +33,9 @@ struct CompositionPicker: View {
             header
             ScrollViewReader { proxy in
                 VStack(alignment: .leading, spacing: 0) {
-                    chips(proxy)
+                    CompositionSectionChips { section in
+                        withAnimation(.easeOut(duration: 0.25)) { proxy.scrollTo(section.id, anchor: .top) }
+                    }
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 24) {
                             group(id: "recent", title: L("よく使う", "Recent"), kinds: recents, includesNone: true)
@@ -71,33 +73,6 @@ struct CompositionPicker: View {
         .padding(.leading, 8)
         .padding(.trailing, 20)
         .padding(.top, 16)
-    }
-
-    /// 段へ飛ぶチップ（表示の切り替えではなく送るだけ。白 7% の地・白の字、当たりは 44pt）
-    private func chips(_ proxy: ScrollViewProxy) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(CompositionSection.allCases) { section in
-                    Button {
-                        withAnimation(.easeOut(duration: 0.25)) { proxy.scrollTo(section.id, anchor: .top) }
-                    } label: {
-                        Text(section.chip)
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(WebTheme.text)
-                            .padding(.horizontal, 14)
-                            .frame(minHeight: 32)
-                            .background(WebTheme.surface, in: Capsule())
-                            .overlay(Capsule().strokeBorder(WebTheme.hairline, lineWidth: JPStroke.hairline))
-                            // 見た目 32・当たり 44（板の決まり。下の高さのシートの中は 46・札 #768）
-                            .webTappable(width: false)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityHint(L("この段まで送ります", "Scrolls to this group"))
-                    .accessibilityIdentifier("composition.chip.\(section.id)")
-                }
-            }
-            .padding(.horizontal, 16)
-        }
     }
 
     // MARK: - 段
