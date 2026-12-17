@@ -466,6 +466,29 @@ jobs:
         id: build
         uses: ./.github/actions/mac-test-build
 
+      # EXP-BEGIN
+      - name: 実験（古い組みが混ざらないこと）
+        shell: bash
+        run: |
+          set -uo pipefail
+          python3 Tools/normalize-mtimes.py save
+          root="$PWD"; parent="$(dirname "$root")"; old="$parent/exp-old-checkout"
+          rm -rf "$old"; mv "$root" "$old"; mkdir "$root"; cp -R "$old/." "$root/"; rm -rf "$old"
+          cd "$root"
+          python3 Tools/normalize-mtimes.py restore
+          run_build() {
+            local label="$1" t=$SECONDS
+            XCODE_LOG="build/logs/exp-$label.log" bash Tools/xcode-test.sh build > "build/logs/exp-$label.out" 2>&1
+            local rc=$?
+            local n; n="$(grep -c '^SwiftCompile' "build/logs/exp-$label.log" 2>/dev/null || true)"
+            local files; files="$(grep -h '^SwiftCompile normal arm64 /' "build/logs/exp-$label.log" | sed 's# (in target.*##; s#.*/##' | sort -u | head -5 | tr '\n' ' ')"
+            echo "measured [exp] $label rc=${rc} $((SECONDS - t))s swiftcompile_lines=${n} files=${files}"
+          }
+          run_build nochange
+          python3 -c "p='Sources/JourneyPhoto/Core/Design/WebTheme.swift'; t=open(p).read(); a='static let minTapTarget: CGFloat = 44'; assert a in t; open(p,'w').write(t.replace(a,'static let minTapTarget: CGFloat = 45',1))"
+          run_build changed_value
+      # EXP-END
+
       # 組んだ品をそのまま使う（落とさない・`products: local`）。失敗したテストの名前と理由は、まとめの頁に出す
       # （`mac-test-part` の「テスト結果をSummaryに表示」）。公開リポジトリなので、xcresult（画面の絵・録画・診断）と
       # 生ログは成果物に置かない。画面写真を非公開の S3 に置く段は PR の回では動かない（置き場も渡さない）
