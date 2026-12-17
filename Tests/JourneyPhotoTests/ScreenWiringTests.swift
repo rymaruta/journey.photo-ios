@@ -233,4 +233,69 @@ final class ScreenWiringTests: XCTestCase {
         // 起動したときには聞かない（設定の「受け取る」・説明・「前の晩に知らせる」の行の3か所だけ）
         XCTAssertEqual(count("requestAuthorization(options:", in: try AppSources.code("Sources/JourneyPhoto/Core/Push/PushCenter.swift")), 1)
     }
+
+    /// 写真詳細の撮影地の行: 開いた写真を一覧に渡す。共有は並ぶ写真で URL を決める（2026-10-07）
+    func testPlaceRowPassesOpenedPhotoAndShareSeesPhotos() throws {
+        let detail = try AppSources.code("Sources/JourneyPhoto/Features/PhotoDetail/PhotoDetailView.swift")
+        XCTAssertTrue(detail.contains("TagPhotosView(kind: .location(location), opened: shown)"),
+                      "下書き・限定写真から開くと空の一覧になる")
+        let tag = try AppSources.code("Sources/JourneyPhoto/Features/Gallery/TagPhotosView.swift")
+        XCTAssertTrue(tag.contains("CollectionScreen.withOpened(PhotoQuery.photos(all, in: kind), opened: opened, kind: kind)"))
+        XCTAssertFalse(tag.contains("onAppear { photos = hidden.visible(photos) }"),
+                       "タグ一覧が戻るスワイプ途中で photos を即絞っている")
+        let screen = try AppSources.code("Sources/JourneyPhoto/Features/Gallery/CollectionPhotosScreen.swift")
+        XCTAssertTrue(screen.contains("photos: shown)"), "共有の URL を並ぶ写真で決めていない")
+        XCTAssertTrue(screen.contains("FrontConfirm"), "色・機材・季節の一覧が前面確定前に絞っている")
+        XCTAssertTrue(screen.contains("FrontConfirm.settleNanoseconds"),
+                      "戻り後の絞りをスワイプキャンセルで止められない")
+    }
+
+    /// ログアウト: メニューと設定の両方が共有の印（`AuthStore.startSigningOut`）を通る
+    func testSignOutButtonsShareTheGate() throws {
+        for path in ["Features/Common/SiteMenuView.swift", "Features/Settings/SettingsView.swift"] {
+            let screen = try AppSources.code("Sources/JourneyPhoto/" + path)
+            XCTAssertTrue(screen.contains("auth.startSigningOut {"), "\(path) が共有の印を通らずにログアウトしている")
+            XCTAssertFalse(screen.contains("await auth.signOut()"), "\(path) が直にログアウトしている")
+        }
+    }
+
+    /// ストーリー: 閉じる確認の「下書きに保存」は読み込み中を見る（`leaveDialog`）
+    func testStoryComposerLeaveDialogSeesLoading() throws {
+        let composer = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
+        XCTAssertTrue(composer.contains("canSave: leaveDialog.canSave"))
+        XCTAssertTrue(composer.contains("loading: loadingPicks > 0"))
+        XCTAssertTrue(composer.contains("if let blocked = Self.draftSaveBlockedNote(loading: loadingPicks > 0) {"),
+                      "読み込み中の下書き保存が黙って戻る")
+    }
+
+    /// 地図のリスト: 空と失敗を `listEmpty` で分けている
+    func testMapListWiresListEmpty() throws {
+        let map = try AppSources.code("Sources/JourneyPhoto/Features/Map/MapListSheet.swift")
+        XCTAssertTrue(map.contains("switch PhotoMapView.listEmpty(loadFailed: model.loadFailed, photosEmpty: model.photos.isEmpty,"))
+    }
+
+    /// プロフィール編集: 準備中／保存中に写真を選び直したら知らせる（黙って picker だけ消さない）
+    func testProfileEditBusyPickerShowsMessage() throws {
+        let edit = try AppSources.code("Sources/JourneyPhoto/Features/Profile/ProfileEditView.swift")
+        XCTAssertTrue(edit.contains("いま準備中です。終わってから選んでください"),
+                      "準備中の再選択が黙って終わっている")
+        XCTAssertTrue(edit.contains("保存が終わるまでお待ちください"),
+                      "保存中の再選択が黙って終わっている")
+    }
+
+    /// 探すの欄の当たりは 44 以上（字の欄の高さだけで決めない・Mac の回 1798 で 22）。枠のどこを押しても打てる
+    func testSearchFieldHitAreaIsAtLeast44() throws {
+        let search = try AppSources.code("Sources/JourneyPhoto/Features/Search/SearchView.swift")
+        XCTAssertTrue(search.contains(".textFieldStyle(.plain)\n                .frame(maxWidth: .infinity, minHeight: WebTheme.minTapTarget)\n                .contentShape(Rectangle())"),
+                      "探すの欄の当たりが字の高さのまま")
+        XCTAssertTrue(search.contains(".onTapGesture { fieldFocused = true }\n        .jpSearchBoxFace()"), "枠の余白を押しても打てない")
+        XCTAssertGreaterThanOrEqual(WebTheme.minTapTarget, 44)
+    }
+
+    /// 探すの欄の読み上げの枠が、下のタブの裏まで伸びた地に広がらない（Mac の回 1796: 欄の下端が画面の下端 956 になった）
+    func testSearchFieldAccessibilityFrameStaysOnField() throws {
+        let bottom = try AppSources.code("Sources/JourneyPhoto/Features/Search/SearchBottomField.swift")
+        XCTAssertTrue(bottom.contains(".allowsHitTesting(false)\n                    .accessibilityHidden(true)"), "下の地が読み上げに出る")
+        XCTAssertTrue(bottom.contains(".accessibilityElement(children: .contain)"), "入れ物が欄と1つに読まれる")
+    }
 }

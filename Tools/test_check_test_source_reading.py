@@ -25,7 +25,6 @@ class CountTests(unittest.TestCase):
     func testA() throws {
         _ = try AppSources.text("project.yml")
         _ = try AppSources.text("UITests/JourneyPhotoUITests/ScreenshotTests.swift")
-        _ = try AppSources.data("Sources/JourneyPhoto/Resources/WhatsNew.json")
     }
 '''
         self.assertEqual(r.count_file(text), 0)
@@ -100,19 +99,22 @@ class RatchetTests(unittest.TestCase):
         self.root = Path(self.tmp.name)
         (self.root / "Tests/JourneyPhotoTests").mkdir(parents=True)
         (self.root / "Tools").mkdir()
-        self.saved = r.BASELINE
+        self.saved = (r.BASELINE, r.KEEP)
         r.BASELINE = self.root / "Tools/source-reading-baseline.json"
+        r.KEEP = self.root / "Tools/source-reading-keep.json"
 
     def tearDown(self):
-        r.BASELINE = self.saved
+        r.BASELINE, r.KEEP = self.saved
         self.tmp.cleanup()
 
-    def write_test(self, name, reads):
+    def write_test(self, name, reads, extra=""):
         body = "\n".join(f'        _ = try AppSources.code("Sources/JourneyPhoto/A{i}.swift")' for i in range(reads))
-        (self.root / "Tests/JourneyPhotoTests" / name).write_text(f"    func testA() throws {{\n{body}\n    }}\n", encoding="utf-8")
+        (self.root / "Tests/JourneyPhotoTests" / name).write_text(
+            f"    func testA() throws {{\n{body}\n{extra}    }}\n", encoding="utf-8")
 
-    def write_baseline(self, files, keep=None):
-        r.BASELINE.write_text(json.dumps({"files": files, "keep": keep or {}}), encoding="utf-8")
+    def write_baseline(self, files, keep=None, keep_files=None):
+        r.BASELINE.write_text(json.dumps({"files": files, "keepFiles": keep_files or {}}), encoding="utf-8")
+        r.KEEP.write_text(json.dumps({"keep": keep or {}}), encoding="utf-8")
 
     def test_increase_new_file_and_decrease_are_all_ng(self):
         self.write_test("AFoo.swift", 2)
@@ -126,24 +128,34 @@ class RatchetTests(unittest.TestCase):
         self.write_test("BNew.swift", 1)
         self.assertIn("新しく", r.check(self.root)[0])
 
-    def test_keep_needs_a_reason_and_exempts_the_file(self):
-        self.write_test("AFoo.swift", 2)
-        self.write_baseline({}, {"AFoo.swift": "審査の決まり"})
+    def test_keep_file_is_counted_separately_and_cannot_grow(self):
+        self.write_test("SafetyFoo.swift", 2)
+        self.write_baseline({}, {"SafetyFoo.swift": "審査の決まり"}, {"SafetyFoo.swift": 2})
         self.assertEqual(r.check(self.root), [])
-        self.write_baseline({}, {"AFoo.swift": ""})
+        self.write_test("SafetyFoo.swift", 3)
+        self.assertIn("増えた", r.check(self.root)[0], "keep のファイルに読みを足しても通る")
+
+    def test_keep_needs_a_reason(self):
+        self.write_test("AFoo.swift", 2)
+        self.write_baseline({}, {"AFoo.swift": ""}, {"AFoo.swift": 2})
         self.assertIn("理由", r.check(self.root)[0])
 
-    def test_update_refuses_an_increase_and_lowers_a_decrease(self):
+    def test_data_and_swift_files_are_counted(self):
+        self.assertEqual(r.count_file('    func testA() { _ = try AppSources.data("Sources/JourneyPhoto/Resources/X.json") }\n'), 1)
+        self.assertEqual(r.count_file('    func testA() { for f in try AppSources.swiftFiles() {} }\n'), 1)
+
+    def test_write_refuses_an_increase_and_lowers_a_decrease(self):
         self.write_test("AFoo.swift", 3)
         self.write_baseline({"AFoo.swift": 2})
-        ok, message = r.update(self.root)
+        ok, message = r.write(self.root)
         self.assertFalse(ok)
         self.assertIn("増えている", message)
         self.assertEqual(json.loads(r.BASELINE.read_text())["files"], {"AFoo.swift": 2}, "増えたときに基準を書き直した")
         self.write_test("AFoo.swift", 1)
-        ok, _ = r.update(self.root)
+        ok, _ = r.write(self.root)
         self.assertTrue(ok)
         self.assertEqual(json.loads(r.BASELINE.read_text())["files"], {"AFoo.swift": 1})
+        self.assertEqual(r.check(self.root), [])
 
 
 if __name__ == "__main__":

@@ -950,4 +950,15 @@ final class TheirTrunkTests: XCTestCase {
             PreviewSession.theirTrunkSample
         })
     }
+
+    func testPhotosMatchTheFirstSegmentThenContains() throws {
+        let list = try photos(["京都, 日本", "清水寺（京都）", "京都府立植物園", "大阪", nil, "京都/嵐山"])
+        XCTAssertEqual(TheirTrunkText.photos(at: "京都", in: list).map(\.id), ["p0", "p5"], "先頭の区切りが同じもの")
+        XCTAssertEqual(TheirTrunkText.photos(at: "清水寺", in: list).map(\.id), ["p1"])
+        // 先頭で当たらなければ、撮影地に含むもの
+        XCTAssertEqual(TheirTrunkText.photos(at: "植物園", in: list).map(\.id), ["p2"])
+        XCTAssertTrue(TheirTrunkText.photos(at: "札幌", in: list).isEmpty)
+        XCTAssertTrue(TheirTrunkText.photos(at: " ", in: list).isEmpty)
+        XCTAssertEqual(TheirTrunkText.head(" パリ ， フランス"), "パリ")
+    }
 }

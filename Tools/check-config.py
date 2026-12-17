@@ -1440,7 +1440,7 @@ for _message in ui_test_ratchet.check():
 
 # ---- 単体テストが実装のソースの文字を照らす試験が増えない（2026-12-17・札 #961・#816）------------
 # `AppSources.text/code` で `Sources/` の実装を読む回数が、`Tools/source-reading-baseline.json` の基準値と食い違ったら NG
-# （増えても減っても。減らした PR が `python3 Tools/source_reading_ratchet.py --update` で基準を下げる）。
+# （増えても減っても。減らした PR が `python3 Tools/source_reading_ratchet.py --write` で基準を下げる）。
 # 文字でしか守れない不具合・審査・安全の配線は、基準値の keep に理由つきで置く。数え方と試験は Tools/source_reading_ratchet.py
 import source_reading_ratchet  # noqa: E402
 
