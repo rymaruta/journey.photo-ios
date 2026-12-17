@@ -646,20 +646,89 @@ final class CriticalFlowTests: JPUITestCase {
         executionTimeAllowance = 900
         var extra = ["-JPPreviewUploadSample", "YES", "-JPPreviewStories", "YES", "-JPPreviewFeedProbe", "YES"]
         if let kind { extra += ["-JPPreviewUploadSampleKind", kind] }
+        // 事実取り（札 #972）: 主スレッドの積みを、画面の木を読まずにファイルへ書かせ、落ちたら終わりにログへ出す。
+        // 主スレッドが止まると UI の問い合わせが時間切れになる（Mac の回 2612・2613・2623）ので、画面の木には頼らない
+        let base = ProcessInfo.processInfo.environment["SIMULATOR_SHARED_RESOURCES_DIRECTORY"] ?? NSTemporaryDirectory()
+        let samplePath = (base as NSString).appendingPathComponent("jp-main-samples-story-\(perfTestName).txt")
+        try? FileManager.default.removeItem(atPath: samplePath)
+        extra += ["-JPMainSampleFile", samplePath]
+        addTeardownBlock { [weak self] in
+            guard let run = self?.testRun, run.totalFailureCount > 0 else { return }
+            Self.logMainSamples(samplePath)
+        }
         let app = launch(extra)
         storyCrashStep(app, "launched kind=\(kind ?? "asset")")
         return app
     }
 
+    /// 事実取り（札 #972）: アプリの通しの記録（`perf.timeline`・`PerfTimeline`）の止まり（`st=`）・メモリ（`mem=`）・
+    /// 止まっている最中の積み（`rs=`）を `[timeline] <段>` の行に出す。読めなければ「読めない」と書く（落とさない）
+    private func noteTimeline(_ app: XCUIApplication, _ step: String) {
+        guard app.state == .runningForeground else { return print("[timeline] \(step) state=\(app.state.rawValue)") }
+        let element = app.descendants(matching: .any)["perf.timeline"].firstMatch
+        let value = ((try? element.snapshot())?.value as? String) ?? "読めない"
+        // 記録の行は Mac のログで 570 字ほどで切れるので、数にまとめて短く出す（全部は添付の木には残らない）
+        func list(_ key: String) -> [String] {
+            guard let part = value.components(separatedBy: " | ").first(where: { $0.hasPrefix(key + "=[") }) else { return [] }
+            return part.dropFirst(key.count + 2).dropLast().split(separator: ",").map(String.init)
+        }
+        func pairs(_ key: String) -> [(at: Int, v: Int)] {
+            list(key).compactMap { item in
+                let kv = item.split(separator: ":")
+                guard kv.count == 2, let a = Int(kv[0]), let v = Int(kv[1]) else { return nil }
+                return (a, v)
+            }
+        }
+        let stalls = pairs("st"), memory = pairs("mem")
+        let top = stalls.sorted { $0.v > $1.v }.prefix(5).map { "\($0.at):\($0.v)" }.joined(separator: ",")
+        let recent = stalls.suffix(4).map { "\($0.at):\($0.v)" }.joined(separator: ",")
+        let t = value.components(separatedBy: " | ").first { $0.hasPrefix("t=") } ?? "t=?"
+        let line = "[timeline] \(step) \(t) stalls=\(stalls.count)/\(stalls.reduce(0) { $0 + $1.v })ms top=[\(top)] recent=[\(recent)]"
+            + " memMax=\(memory.map(\.v).max() ?? 0) memLast=\(memory.last.map { "\($0.at):\($0.v)" } ?? "-")"
+        print(line)
+        XCTContext.runActivity(named: line) { _ in }
+    }
+
+    /// 主スレッドの積みのファイル（`-JPMainSampleFile`・`PerfMainSampler`）を、短い行にしてログへ出す。
+    /// 行数、返事が 200ms 以上遅い行（pending 含む）の数、その行のこのアプリの段の上位、遅い行の時刻（壁時計）の幅
+    private static func logMainSamples(_ path: String) {
+        guard let text = try? String(contentsOfFile: path, encoding: .utf8) else {
+            return print("[mainSamples] ファイルが読めない \(path)")
+        }
+        let lines = text.split(separator: "\n").map(String.init)
+        let slow = lines.filter { line in
+            guard let ping = line.components(separatedBy: "ping=").dropFirst().first?.split(separator: " ").first else { return false }
+            return ping == "pending" || (Int(ping) ?? 0) >= 200
+        }
+        var counts: [String: Int] = [:]
+        for line in slow {
+            let frames = (line.components(separatedBy: " | ").dropFirst().first ?? "").components(separatedBy: " ; ")
+            for frame in Set(frames) where frame.hasPrefix("JourneyPhoto") { counts[String(frame.prefix(120)), default: 0] += 1 }
+        }
+        print("[mainSamples] 行=\(lines.count) 遅い行=\(slow.count) 最初=\(slow.first.map { String($0.prefix(90)) } ?? "-") 最後=\(slow.last.map { String($0.prefix(90)) } ?? "-")")
+        for (i, item) in counts.sorted(by: { $0.value > $1.value }).prefix(15).enumerated() {
+            print("[mainSamples] 段 \(i + 1): \(item.value)x \(item.key)")
+        }
+        for line in slow.suffix(3) { print("[mainSamples] 遅い行の最後: \(String(line.prefix(480)))") }
+    }
+
     /// 見本の1枚を投稿 → 共有カードの「ストーリーに載せる」→ 作る画面の「シェアする」を `shares` 回 → カードを閉じる、まで。
     /// どの段も**出なければ落とす**（この組の決まり）
     private func postAndShare(_ app: XCUIApplication, shares: Int, tag: String) {
+        noteTimeline(app, "\(tag).beforeUploadTab")
         tab(app, 2)
         // 2026-11-18（案 B1）: 下の「投稿」で写真の一覧が開き、見本の1枚（`-JPPreviewUploadSample`）はそのまま欄の段に入る
         // （前の選ぶシートの「写真を投稿」を押す手は無くなった）
         let thumb = app.buttons["upload.thumb.0"].firstMatch
         // 実寸の HEIC は作って整えるのに数秒かかる
-        XCTAssertTrue(thumb.waitForExistence(timeout: 60), "見本の1枚が投稿画面に入らない")
+        // 2026-12-17 事実取り（札 #972・Mac の回 2612・2613）: 2回目の投稿でここを60秒待って「UI の問い合わせが時間切れ」になる。
+        // 待つ上限は同じ60秒のまま、5秒ごとに止まりとメモリの記録（`perf.timeline`）を読んで残す
+        var thumbShown = false
+        for slice in 1...12 where !thumbShown {
+            thumbShown = thumb.waitForExistence(timeout: 5)
+            if !thumbShown { noteTimeline(app, "\(tag).waitThumb\(slice * 5)s") }
+        }
+        XCTAssertTrue(thumbShown, "見本の1枚が投稿画面に入らない")
         storyCrashStep(app, "\(tag).upload.thumb")
         let titleField = app.textFields["upload.title"].firstMatch
         reveal(titleField, in: app, "題の欄")
