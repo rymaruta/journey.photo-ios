@@ -30,13 +30,6 @@ outputs:
 runs:
   using: composite
   steps:
-    # 2026-12-17 判断（札 #961）: Spotlight の索引を止める。組んだあとの単体の段で、機種を探す呼び出しや段の頭が数分止まった
-    # （run 49934426221: 段の頭から最初の行まで 52 秒、品を見つけるまで 3.5 分）。組んだばかりの 8GB の DerivedData を索引している疑い。
-    # 効いたかは `Tools/xcode-test.sh` の `measured [xt]` の行で見る。止められなくても進む
-    - name: Spotlight の索引を止める
-      shell: bash
-      run: sudo -n mdutil -a -i off >/dev/null 2>&1 || true
-
     - name: Xcode を選ぶ
       id: xcode
       shell: bash

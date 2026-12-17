@@ -51,5 +51,24 @@ class UdidForTests(unittest.TestCase):
             self.assertNotIn("-destination \"platform=iOS Simulator,name=$DEVICE", text, name)
 
 
+class UdidPassthroughTests(unittest.TestCase):
+    """UDID を渡されたら `simctl list` を呼ばずに返す（2026-12-17・札 #961。起こしたあとの一覧は 196 秒戻らなかった）"""
+
+    def test_udid_is_returned_without_listing(self):
+        import io
+        import subprocess
+        from unittest import mock
+        out = io.StringIO()
+        with mock.patch.object(subprocess, "run", side_effect=AssertionError("simctl list を呼んだ")), \
+                mock.patch("sys.argv", ["pick-simulator.py", "--udid", A]), mock.patch("sys.stdout", out):
+            self.assertEqual(pick.main(), 0)
+        self.assertEqual(out.getvalue().strip(), A)
+
+    def test_boot_and_xcode_scripts_use_the_given_udid(self):
+        for name in ("boot-simulator.sh", "warm-simulator.sh", "xcode-test.sh"):
+            with open(os.path.join(ROOT, "Tools", name), encoding="utf-8") as f:
+                self.assertIn("${SIM_UDID:-", f.read(), name)
+
+
 if __name__ == "__main__":
     unittest.main()

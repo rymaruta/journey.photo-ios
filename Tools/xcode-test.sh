@@ -33,7 +33,9 @@ DEVICE="${DEVICE:-$(python3 Tools/pick-simulator.py)}"
 echo "シミュレータ: $DEVICE"
 # 名前から1台に決めて、xcodebuild にも UDID（`id=`）で渡す（2026-12-04 判断・run 2149）。同じ名前の台が iOS ごとにあり、
 # 名前で渡すと xcodebuild と `simctl` が別の台を起こして、2〜3台が同時に動きランナーが応答しなくなった
-SIM_UDID="$(python3 Tools/pick-simulator.py --udid "$DEVICE" 2>/dev/null || true)"
+# 2026-12-17 判断（札 #961）: `SIM_UDID` が渡されていれば、探さない。起こしたあとの `simctl list` が 196 秒戻らなかった（実験の run 49945886508・
+# 「行き先を決めた」の行が 196s）。PR の検証の単体の段では、探す呼び出しが 4 か所で数分を使っていた
+SIM_UDID="${SIM_UDID:-$(python3 Tools/pick-simulator.py --udid "$DEVICE" 2>/dev/null || true)}"
 if [ -n "$SIM_UDID" ]; then
     SIM_DEST="platform=iOS Simulator,id=$SIM_UDID"
 else
@@ -93,11 +95,6 @@ case "$mode" in
         extra="$extra -test-timeouts-enabled YES"
         extra="$extra -default-test-execution-time-allowance $UNIT_TIME_ALLOWANCE"
         extra="$extra -maximum-test-execution-time-allowance $UNIT_TIME_MAXIMUM"
-        # 単体テストを同じ Mac の中で並べて流す（2026-12-17・札 #961）。シミュレーターの複製ごとに別のプロセスで、組ごとに割り振る
-        # （プロセス全体の共有物は複製ごとに分かれるので、今より混ざらない）。台の数は増やさない。1 なら今まで通り1本ずつ
-        if [ "${UNIT_PARALLEL_WORKERS:-1}" -gt 1 ]; then
-            extra="$extra -parallel-testing-enabled YES -parallel-testing-worker-count $UNIT_PARALLEL_WORKERS"
-        fi
         ;;
     ui)
         result="${1:?結果の .xcresult の置き場を渡す}"

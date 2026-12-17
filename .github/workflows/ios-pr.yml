@@ -112,6 +112,8 @@ jobs:
       # 2026-12-04（run 2149）: 同じ名前のシミュレータを1台の UDID に決める（別の台を起こして Mac が応答しなくなった）
       - name: シミュレータの選び方の回帰テスト
         run: python3 Tools/test_pick_simulator.py
+      - name: 更新時刻を中身から決める道具の回帰テスト
+        run: python3 Tools/test_normalize_mtimes.py
       - name: アプリの大きさの内訳（リンクの地図・Assets.car）の数え方の回帰テスト
         run: python3 Tools/test_linkmap_summary.py
       # 2026-11-23（札 #604）: App Store の絵を 6.9インチと中型（1206×2622）の2組で作る。Pillow はこの回だけの venv に入れる
@@ -454,7 +456,6 @@ jobs:
     env:
       # 単体テストの対象（共有カードだけの変更は、その組だけ。`Tools/xcode-test.sh` が読む）
       UNIT_ONLY_TESTING: ${{ needs.plan.outputs.unit }}
-      UNIT_PARALLEL_WORKERS: "2"  # EXP
     steps:
       - uses: actions/checkout@v7
 
@@ -464,32 +465,6 @@ jobs:
       - name: 組む
         id: build
         uses: ./.github/actions/mac-test-build
-
-      # EXP-BEGIN
-      - name: 実験（差分ビルドの時間）
-        shell: bash
-        run: |
-          set -uo pipefail
-          root="$PWD"; parent="$(dirname "$root")"; old="$parent/exp-old-checkout"
-          rm -rf "$old"; mv "$root" "$old"; mkdir "$root"; cp -R "$old/." "$root/"; rm -rf "$old"
-          cd "$root"
-          python3 Tools/normalize-mtimes.py
-          run_build() {
-            local label="$1" t=$SECONDS
-            XCODE_LOG="build/logs/exp-$label.log" bash Tools/xcode-test.sh build > "build/logs/exp-$label.out" 2>&1
-            local rc=$?
-            local n; n="$(grep -c '^SwiftCompile\|^    builtin-SwiftPerFileCompile' "build/logs/exp-$label.log" 2>/dev/null || true)"
-            echo "measured [exp] $label rc=${rc} $((SECONDS - t))s swiftcompile_lines=${n}"
-            echo "- 実験 ${label}: $((SECONDS - t)) 秒（終了 ${rc}・SwiftCompile の行 ${n}）" >> "$GITHUB_STEP_SUMMARY"
-          }
-          run_build nochange
-          echo "// exp" >> Sources/JourneyPhoto/Core/Text/SVGPath.swift
-          python3 Tools/normalize-mtimes.py >/dev/null
-          run_build leaf_comment
-          python3 -c "import re,sys; p='Sources/JourneyPhoto/Core/Design/WebTheme.swift'; t=open(p).read(); t=t.replace('enum WebTheme {', 'enum WebTheme {\n    static let jpExpMarker = 0', 1); open(p,'w').write(t)"
-          python3 Tools/normalize-mtimes.py >/dev/null
-          run_build webtheme_member
-      # EXP-END
 
       # 組んだ品をそのまま使う（落とさない・`products: local`）。失敗したテストの名前と理由は、まとめの頁に出す
       # （`mac-test-part` の「テスト結果をSummaryに表示」）。公開リポジトリなので、xcresult（画面の絵・録画・診断）と

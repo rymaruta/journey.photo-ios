@@ -59,6 +59,10 @@ def is_udid(text):
 
 
 def main():
+    # UDID をそのまま渡されたら、一覧を取らずに返す（起こしたあとの `simctl list` は数分戻らないことがある・札 #961）
+    if len(sys.argv) == 3 and sys.argv[1] == "--udid" and is_udid(sys.argv[2]):
+        print(sys.argv[2])
+        return 0
     raw = subprocess.run(["xcrun", "simctl", "list", "devices", "available", "-j"],
                          capture_output=True, text=True, check=True).stdout
     # `--udid <名前>`: その名前の1台の UDID（UDID を渡せばそのまま返す）。シミュレータを名前で扱う所は全部これを通す
