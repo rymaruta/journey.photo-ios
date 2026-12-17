@@ -775,9 +775,12 @@ final class CriticalFlowTests: JPUITestCase {
                 app.swipeDown(velocity: .fast)
                 pollUntil(timeout: 1.5, what: "閲覧画面の印が消える") { probeValue() == "-" }
             }
-            // 2026-12-17 判断（札 #961・#966 の PR の検証）: 印が消えたのは閉じる動きの途中。元の 1.5 秒の固定待ちは動きの終わりまで
-            // 待っていたので、印だけで返すと、次の押し（タブ、輪）が取りこぼされ「ログイン中のマイページが出ない」で落ちた。
-            // 次に押す下のタブの帯が、押せる状態で止まるまで待ってから進む
+            // 2026-12-17 判断（札 #961）: 印が消えたのは閉じる動きの途中のことがある（元は 1.5 秒の固定待ちが動きの終わりまで待っていた）。
+            // 次に押す下のタブの帯が、押せる状態で止まるまで待ってから進む。
+            // 🔴 「ログイン中のマイページが出ない」（`openFromMyPage`）で `testTwoPostsSharedToStoryOpen`・`testPostedPhotoSharedTwiceFromSameCardOpens`
+            // が落ちる原因は、この待ちではない: 同じ 2 本は origin/main（f242bb1b・run 2602）でも同じ文で落ちる。ホームの輪から開いた閲覧画面で
+            // 印（`story.viewer.probe`）が読めず「写真を見る」も出ない（`home.open1.first sharedPhotoButton=false probe=-`）ため、閉じる払いが
+            // 行われず、閲覧画面が下のタブを覆ったまま（タブの帯は 3 秒、輪は 10 秒待っても押せない）。直すのは別の仕事
             waitUntilStill(app.tabBars.firstMatch, timeout: 3, hittable: true)
             print("[storyCrash] \(label).closed probe=\(probeValue()) state=\(app.state.rawValue)")
             if app.state != .runningForeground {
