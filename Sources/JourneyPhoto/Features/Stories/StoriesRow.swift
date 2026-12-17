@@ -390,14 +390,17 @@ struct StoriesRow: View {
                 Button {
                     showComposer = true
                 } label: {
+                    // 2026-12-17 判断（札 #972）: 押せる枠（44）を右下へ `plusHitInset` ずらし、丸の絵は逆向きに戻す。
+                    // 枠が丸の中心から対称だと左上の端が輪の中心（32）を 2pt 越え、自分の輪の真ん中を押すと
+                    // 閲覧画面でなく投稿画面が開いていた（UI テストの Mac の回 2602・2607）
                     plusBadge
+                        .offset(x: -StoryRingMetrics.plusHitInset.width, y: -StoryRingMetrics.plusHitInset.height)
                         .frame(width: WebTheme.minTapTarget, height: WebTheme.minTapTarget)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 // 丸の中心を、輪が無いときの「＋」と同じ所（輪の右下・外へ 2pt）に置く
-                .offset(x: Self.plusCenter - WebTheme.minTapTarget / 2,
-                        y: Self.plusCenter - WebTheme.minTapTarget / 2)
+                .offset(x: Self.plusHitOrigin.x, y: Self.plusHitOrigin.y)
                 .accessibilityHidden(true)
                 .accessibilityIdentifier("stories.mine.add")
             }
@@ -427,6 +430,13 @@ struct StoriesRow: View {
     /// （輪が無いときの `.overlay(alignment: .bottomTrailing) { plusBadge.offset(x: 2, y: 2) }` と同じ所）
     nonisolated static var plusCenter: CGFloat {
         StoryRingMetrics.size - (StoryRingMetrics.plusSize / 2 + StoryRingMetrics.gap) + 2
+    }
+
+    /// 「＋」の押せる枠（`WebTheme.minTapTarget` 四方）の左上の端（輪の左上から）。丸の中心 `plusCenter` から枠の半分を引き、
+    /// `plusHitInset` だけ右下へずらす。ビューと単体テストが同じ値を使う（札 #972）
+    nonisolated static var plusHitOrigin: CGPoint {
+        CGPoint(x: plusCenter - WebTheme.minTapTarget / 2 + StoryRingMetrics.plusHitInset.width,
+                y: plusCenter - WebTheme.minTapTarget / 2 + StoryRingMetrics.plusHitInset.height)
     }
 
     /// 自分の顔（顔写真が無ければ名前の頭文字。プロフィールをまだ読んでいなければ人の印・`MyProfileCache`）
