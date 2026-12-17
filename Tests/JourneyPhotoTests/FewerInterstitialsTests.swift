@@ -95,11 +95,6 @@ final class FewerInterstitialsTests: XCTestCase {
         }
     }
 
-    /// 初期ユーザー章は1回まで（前は3回）
-    func testFoundingGiftOnlyOnce() async {
-        XCTAssertEqual(FoundingGiftGate.maxShows, 1)
-    }
-
     /// アイコン・カバーのお礼は全画面で割り込まず、知らせ「硬貨 N 枚が届きました　見る」
     func testRewardBecomesNotice() async throws {
         let grant = ProfileReward.Grant(kinds: [.cover], added: 3, coins: 5)

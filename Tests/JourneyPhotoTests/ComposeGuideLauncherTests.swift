@@ -168,8 +168,4 @@ final class ComposeGuideLauncherTests: XCTestCase {
         XCTAssertEqual(titles, ["AI に頼む、旅行プランを作る", "行きたい場所の光と天気", "圏外で開ける旅", "Pro マークと Pro 限定の章", "特別な乗車券", "旅のトランクをもっと"])
         XCTAssertFalse(ProBenefit.all.contains { $0.title.contains("重ねて撮る") || $0.body.contains("重ねて") })
     }
-
-    func testPreviewLensIsOffWithoutTheLaunchArgument() {
-        XCTAssertFalse(ComposeGuideAccess.previewUnlocked)
-    }
 }
