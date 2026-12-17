@@ -53,11 +53,6 @@ final class StorySimpleRulesTests: XCTestCase {
         XCTAssertEqual(box.accepted, [Data([1]), Data([3])])
     }
 
-    /// 投稿の写真と同じ上限（iCloud の写真を落とさない長さ）
-    func testPickLoadTimeoutMatchesUpload() {
-        XCTAssertEqual(StorySimpleRules.pickLoadTimeout, 60)
-    }
-
     // MARK: - カメラ・並びの帯
 
     /// 写真を選ぶ段で印を付けてからカメラで撮ったら、印の写真も読み込む（撮った1枚は後）

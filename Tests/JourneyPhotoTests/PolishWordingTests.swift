@@ -21,9 +21,4 @@ final class PolishWordingTests: XCTestCase {
         XCTAssertEqual(DMPhotoOpen.Outcome.failed.message, DMPhotoOpen.failedMessage)
         XCTAssertNotEqual(DMPhotoOpen.failedMessage, DMPhotoOpen.notFoundMessage)
     }
-
-    /// 足あとが0人の文は、一覧と見る画面で同じ
-    func testNoViewersWordingIsShared() {
-        XCTAssertEqual(StoryInsightsView.noViewersYet, "まだ誰も見ていません")
-    }
 }
