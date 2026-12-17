@@ -512,9 +512,7 @@ final class MagazineCardRenderTests: XCTestCase {
     typealias M = MagazineCard
 
     static func photo(width: CGFloat, height: CGFloat, white: Bool = false) -> UIImage {
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        return UIGraphicsImageRenderer(size: CGSize(width: width, height: height), format: format).image { context in
+        return UIGraphicsImageRenderer(size: CGSize(width: width, height: height), format: .unitScale).image { context in
             let colors = (white ? [UIColor.white, UIColor.white]
                                 : [UIColor(red: 0.62, green: 0.80, blue: 0.98, alpha: 1), UIColor(red: 0.85, green: 0.78, blue: 0.62, alpha: 1)])
                 .map(\.cgColor) as CFArray
