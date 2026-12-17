@@ -93,7 +93,7 @@ runs:
         # 組んだ台の Xcode と違えば、組んだ版を選び直す（無ければ警告して今のまま・`Tools/select-xcode.sh`）
         built="$(tr -d '[:space:]' < build/products-in/xcode.txt 2>/dev/null || true)"
         if [ -n "$built" ] && [ "${DEVELOPER_DIR:-}" != "/Applications/Xcode_$built.app/Contents/Developer" ]; then
-          echo "::warning::組んだ Xcode（$built）と選んだ Xcode（${DEVELOPER_DIR:-既定}）が違うので、選び直します"
+          echo "::warning::組んだ Xcode（${built}）と選んだ Xcode（${DEVELOPER_DIR:-既定}）が違うので、選び直します"
           bash Tools/select-xcode.sh "$built"
         fi
 

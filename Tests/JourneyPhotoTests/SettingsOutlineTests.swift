@@ -50,7 +50,8 @@ final class SettingsOutlineTests: XCTestCase {
              "Features/Settings/AIServerConsentSettingRow.swift",
              "Features/Pro/ProSettingsSection.swift", "Features/Pro/LightAlertSettingsRows.swift",
              "Features/Trips/OfflineSavedView.swift",
-             "Features/Settings/SearchHiddenSettingRow.swift", "Features/Settings/AppIconSettings.swift"].map { try AppSources.code("Sources/JourneyPhoto/" + $0) }.joined(separator: "\n")
+             "Features/Settings/SearchHiddenSettingRow.swift", "Features/Settings/AppIconSettings.swift",
+             "Features/Admin/AdminSettingsPage.swift"].map { try AppSources.code("Sources/JourneyPhoto/" + $0) }.joined(separator: "\n")
     }
 
     /// 設定と、設定から移した道具の置き場（≡ メニュー・2026-11-12）
@@ -67,7 +68,8 @@ final class SettingsOutlineTests: XCTestCase {
         XCTAssertNil(SettingsOutline.Part.danger.title, "危ない操作の札に眉ラベルを付けている")
         XCTAssertEqual(SettingsOutline.Part.allCases.compactMap(\.title),
                        ["アカウント", "通知", "Pro", "見せる相手", "プライバシー", "旅と写真", "ヘルプ"])
-        XCTAssertEqual(SettingsOutline.Part.account.items, ["settings.me", "settings.password", "settings.signinMethods"])
+        XCTAssertEqual(SettingsOutline.Part.account.items,
+                       ["settings.me", "settings.password", "settings.signinMethods", "settings.admin"])
         XCTAssertEqual(SettingsOutline.Part.notifications.items, ["settings.push", "settings.lightAlert"])
         XCTAssertEqual(SettingsOutline.Part.pro.items, ["settings.pro", "settings.nameSide", "settings.supporterCard"])
         XCTAssertEqual(SettingsOutline.Part.audience.items, ["settings.closeFriends", "settings.blocked"])
@@ -106,7 +108,8 @@ final class SettingsOutlineTests: XCTestCase {
     /// 🔴 人によって出たり消えたりする行は、どれも節の最後（出なくてもほかの行の位置が動かない・2026-12-10 判断）
     func testConditionalRowsSitAtTheEndOfTheirPart() {
         XCTAssertEqual(SettingsOutline.conditional,
-                       ["settings.signinMethods", "settings.supporterCard", "settings.trunkPrivacy", "settings.offlineTrips"])
+                       ["settings.signinMethods", "settings.admin", "settings.supporterCard", "settings.trunkPrivacy",
+                        "settings.offlineTrips"])
         for part in SettingsOutline.Part.allCases {
             let items = part.items
             guard let first = items.firstIndex(where: SettingsOutline.conditional.contains) else { continue }
