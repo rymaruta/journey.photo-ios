@@ -225,6 +225,8 @@ jobs:
           python3 Tools/pick-ui-tests.py --small "${SCREENS:-}" > /tmp/ui-small.txt
           if [ -s /tmp/ui-small.txt ]; then
             echo "small=true" >> "$GITHUB_OUTPUT"
+            # 2026-12-16（札 #953）: `いろいろな大きさ` なら、小さい iPhone に加えて標準・Pro・Air の大きさでも流す
+            echo "kinds=$(python3 Tools/pick-ui-tests.py --kinds "${SCREENS:-}")" >> "$GITHUB_OUTPUT"
             {
               echo "### 小さい iPhone（375pt）でも流す"
               sed 's/^/- /' /tmp/ui-small.txt
@@ -670,14 +672,36 @@ jobs:
         if: ${{ always() && steps.scope.outputs.small == 'true' && (steps.ui.outcome == 'success' || steps.ui.outcome == 'failure') }}
         # 上限を置く（2026-11-25・run 45609158163 はこの段が 28 分を越えても終わらず、手で止めたのでログも絵も残らなかった）。
         # 時間切れで落ちても、下の段（絵を置く・ログを集める）は走る
-        timeout-minutes: 20
+        # `いろいろな大きさ` の回は機種が4台なので長めに置く（2026-12-16・札 #953）
+        timeout-minutes: ${{ steps.scope.outputs.kinds == 'small' && 20 || 40 }}
+        env:
+          KINDS: ${{ steps.scope.outputs.kinds }}
         run: |
-          set -euo pipefail
-          echo "機種を選ぶ: $(date -u +%T)"
-          SMALL="$(python3 Tools/store-screenshots.py --device small)"
-          echo "### 小さい iPhone: $SMALL" >> "$GITHUB_STEP_SUMMARY"
-          echo "流し始め: $(date -u +%T)"
-          DEVICE="$SMALL" bash Tools/xcode-test.sh ui build/ios/test/Small.xcresult /tmp/ui-small.txt
+          set -uo pipefail
+          # 機種の組ごとに流す（`small` は小さい iPhone。ほかは `pick-ui-tests.py` の `SIZE_KINDS`）。
+          # 1台が落ちても残りの大きさは流し、最後に落とす（どの大きさでずれたかを一度に見る）
+          failed=""
+          for kind in ${KINDS:-small}; do
+            echo "機種を選ぶ（${kind}）: $(date -u +%T)"
+            if ! NAME="$(python3 Tools/store-screenshots.py --device "$kind")"; then
+              echo "::warning::${kind} の大きさの iPhone のシミュレータがありません。この大きさは流しません"
+              echo "### $kind: シミュレータが無いので流していない" >> "$GITHUB_STEP_SUMMARY"
+              continue
+            fi
+            echo "### ${kind} の iPhone: ${NAME}" >> "$GITHUB_STEP_SUMMARY"
+            if [ "$kind" = "small" ]; then BUNDLE=build/ios/test/Small.xcresult; else BUNDLE="build/ios/test/Size-$kind.xcresult"; fi
+            echo "流し始め（${NAME}）: $(date -u +%T)"
+            if DEVICE="$NAME" bash Tools/xcode-test.sh ui "$BUNDLE" /tmp/ui-small.txt; then
+              echo "- 通った" >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "- 落ちた" >> "$GITHUB_STEP_SUMMARY"
+              failed="$failed $kind"
+            fi
+          done
+          if [ -n "$failed" ]; then
+            echo "::error::次の大きさで落ちた:$failed"
+            exit 1
+          fi
 
       # 小さい iPhone の絵は、組 `small` として別に置く（`bash Tools/fetch-shots.sh <run>` の `small/`）
       - name: 小さい iPhone の画面写真を非公開の S3 に置く
@@ -942,6 +966,8 @@ jobs:
           # 裏で走らせないと処理が終わった後になり間に合わない
           python3 -I Tools/testflight-quiet.py --app-id "${APP_APPLE_ID:-}" --version "${MARKETING:-}" --build "${BUILD_NUMBER:-}" &
           quiet=$!
+          # publish が失敗して段が抜けても、裏の python を残さない
+          trap 'kill $quiet 2>/dev/null || true' EXIT
           if [ "${BETA_REVIEW:-}" = "true" ]; then
             app-store-connect publish --path "build/ios/ipa/*.ipa" --testflight
           else
