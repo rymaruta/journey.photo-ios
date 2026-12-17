@@ -1076,6 +1076,10 @@ jobs:
           git checkout -- project.yml
           xcodegen generate
           XCODE_LOG=/tmp/xcodebuild-warm.log bash Tools/xcode-test.sh build
+          # 2026-12-17 判断（札 #961）: 組んだ後に、各ファイルの印と更新時刻を控えの中（DerivedData の Build）に残す。読む側（`mac-test-build`）が
+          # 印の同じファイルだけ時刻を戻すので、変えていないファイルは組み直されない（理由は `Tools/normalize-mtimes.py`）
+          # 記録を残せなくても控えの保存は止めない（控えのほうが記録より価値が大きい）
+          python3 Tools/normalize-mtimes.py save || echo "::warning::更新時刻の記録を残せませんでした。控えだけ保存します（次の回は全部組み直し）"
 
       - name: mainのビルドキャッシュを保存
         if: ${{ steps.warm.outcome == 'success' && github.ref == 'refs/heads/main' }}

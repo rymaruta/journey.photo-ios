@@ -86,6 +86,13 @@ runs:
       # XcodeGen は Tools/toolchain.env で決めた版（brew のその日の版にしない・2026-11-25 判断）
       run: bash Tools/toolchain.sh generate
 
+    # 中身が控えを作った回と同じファイルだけ、更新時刻をそのときに戻す（`Tools/normalize-mtimes.py restore`）。checkout したファイルは更新時刻が今になり、
+    # 控えの組み立てが全部古い扱いになる。変えたファイルは今の時刻のままなので、控えより必ず新しい。
+    # プロジェクトを作ったあとに呼ぶ。記録を残すのは main の回（`ios-testflight.yml` の「控えを温める」の `save`）
+    - name: 変えていないファイルの更新時刻を戻す
+      shell: bash
+      run: python3 Tools/normalize-mtimes.py restore
+
     # 書き方の理由（-sdk を渡さない・arm64 に絞る・xcodebuild を直に叩く）は ios-testflight.yml の「組む（本物の SwiftUI で型検査される最初の機会）」の段の注記。
     # 組むのにかかった秒と、組んだもの（アプリ・単体テスト・UI テスト）をまとめの頁に出す
     - name: 組む
