@@ -877,6 +877,9 @@ jobs:
           LATEST="$(printf '%s' "$LATEST" | tr -d '[:space:]')"
           case "$LATEST" in ''|*[!0-9]*) LATEST=0 ;; esac
           bash Tools/set-build-number.sh $(( LATEST + 1 ))
+          # 上げたあとにテスターへの知らせを切る段（`Tools/testflight-quiet.py`）が、このビルドを探すのに使う
+          echo "APP_APPLE_ID=$APP_APPLE_ID" >> "$GITHUB_ENV"
+          echo "BUILD_NUMBER=$(( LATEST + 1 ))" >> "$GITHUB_ENV"
           echo "表に出る版: ${MARKETING}（ビルド番号 $(( LATEST + 1 ))）"
           # ビルド番号と版は project.yml に書くので、プロジェクトを作り直す
           xcodegen generate
@@ -954,6 +957,15 @@ jobs:
           # **内部テストには要らない。** 上げるだけなら `--path` で足りる。
           # 外部に配るときだけ `betaReview` を true にする（その前に
           # App Store Connect の「テスト情報」を埋めること）。
+          #
+          # 🔴 **テスターに知らせない**（2026-12-16 owner「テストフライトでリリースしたらテストユーザに通知されるのやめて欲しい迷惑」）。
+          # Apple の既定は、ビルドの処理が終わって自動配布のグループに入った時に、テスターへメールと TestFlight の通知を出す
+          # （ビルドごとの `autoNotifyEnabled`。画面では「テスターに自動で通知」）。アップロードと同時に
+          # `Tools/testflight-quiet.py` を裏で走らせ、ビルドが現れたら処理中のうちに切る。配る（グループに入る）ことは止めない。
+          # 切れなくても上げることは止めない（警告だけ）。`--testflight` の回は処理を待ってから外部の審査に出すので、
+          # 裏で走らせないと処理が終わった後になり間に合わない
+          python3 -I Tools/testflight-quiet.py --app-id "${APP_APPLE_ID:-}" --version "${MARKETING:-}" --build "${BUILD_NUMBER:-}" &
+          quiet=$!
           if [ "${BETA_REVIEW:-}" = "true" ]; then
             app-store-connect publish --path "build/ios/ipa/*.ipa" --testflight
           else
@@ -961,6 +973,7 @@ jobs:
             echo "### TestFlight に上げました（内部テストはすぐ配れます）" >> "$GITHUB_STEP_SUMMARY"
             echo "外部テスターにも配るなら、App Store Connect の「テスト情報」を埋めてから \`betaReview: true\` で流し直してください" >> "$GITHUB_STEP_SUMMARY"
           fi
+          wait "$quiet" || echo "::warning::テスターへの知らせを切れなかったかもしれません（上のログ）。上げることはできています"
 
       # **上げるのに成功した回だけ印を付ける。** 次の回の版はこの続きになる
       # （`Tools/next-marketing-version.sh`）。失敗した回は印が無いので、

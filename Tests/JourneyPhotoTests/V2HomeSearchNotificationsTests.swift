@@ -217,17 +217,24 @@ final class V2HomeSearchNotificationsTests: XCTestCase {
         XCTAssertTrue(view.contains("作者に届きます"))
     }
 
-    /// 運営者だけの行（Web の /admin を Safari で開く）は、押すと何が起きるか分かる名前（2026-11-15 判断）。
-    /// 前は「管理」だけで、何をする所か・アプリの外へ出ることが分からなかった
-    func testAdminMenuRowSaysWhatItOpens() throws {
-        XCTAssertEqual(SiteMenuText.admin, "写真の管理（Web）")
+    /// 管理者の入口は設定の「管理画面」だけ（2026-12-16 ひゃんさん「入口はマイページの設定に管理画面というのを追加して」）。
+    /// メニュー（≡）には管理者の行を置かない。管理画面の行は、押すと何が起きるかを名前で言う（2026-11-15 判断）
+    func testAdminEntryLivesInSettings() throws {
+        XCTAssertEqual(AdminText.title, "管理画面")
+        XCTAssertEqual(AdminText.webPhotos, "写真の管理（Web）")
+        XCTAssertEqual(AdminText.siteHero, "Web のトップの写真")
         let menu = try AppSources.code("Sources/JourneyPhoto/Features/Common/SiteMenuView.swift")
-        let view = slice(menu, from: "struct SiteMenuView", to: "struct SiteMenuRow")
-        let admin = slice(view, from: "if auth.isAdmin {", to: "Labels.Navigation.logout")
-        assertInOrder(["appendingPathComponent(\"admin\")", "SiteMenuPlainRow(title: SiteMenuText.admin)",
-                       ".accessibilityIdentifier(\"menu.admin\")"],
-                      in: admin, "管理者の行（/admin を開く → 名前 → 道しるべ）")
-        XCTAssertFalse(menu.contains("L(\"管理\", \"Admin\")"), "何をする所か分からない「管理」の名前が残っている")
+        XCTAssertFalse(menu.contains("auth.isAdmin"), "メニューに管理者の行が残っている（設定の「管理画面」へ移した）")
+        let settings = try AppSources.code("Sources/JourneyPhoto/Features/Settings/SettingsView.swift")
+        let account = slice(settings, from: "private var accountSection: some View", to: "private func loadSigninMethodsAvailability")
+        assertInOrder(["if auth.isAdmin {", "AdminSettingsPage()", "JPRowLabel(title: AdminText.title",
+                       ".accessibilityIdentifier(\"settings.admin\")"],
+                      in: account, "管理画面の行（管理者だけ → 開く画面 → 名前 → 目印）")
+        let page = try AppSources.code("Sources/JourneyPhoto/Features/Admin/AdminSettingsPage.swift")
+        assertInOrder(["SiteHeroAdminView()", "AdminText.siteHero", "appendingPathComponent(\"admin\")",
+                       "AdminText.webPhotos, external: true"],
+                      in: page, "管理画面の中（トップの写真 → Web の写真の管理）")
+        XCTAssertFalse(page.contains("L(\"管理\", \"Admin\")"), "何をする所か分からない「管理」の名前が残っている")
     }
 
     // MARK: - 探す

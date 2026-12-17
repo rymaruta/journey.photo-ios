@@ -188,3 +188,4 @@ Swift の止まり（`fatalError`・配列の範囲外・`!` で nil）は `EXC_
 | 普段の Apple アカウントと開発者アカウントが別 | **iPhone のアカウントは切り替えない。** 開発者側の「ユーザとアクセス」で普段のアドレスを招待（役割は App Manager か 管理者）→ 内部グループに入れる |
 | `Validation failed (409) SDK version issue` | **2027年4月から iOS 27 SDK（Xcode 27）以上でないと受け取られない**（ITMS-90725・2026-11-19 の警告。その前は iOS 26 SDK）。Xcode 27 が入っている台は `xcode-27` だけなので、Mac の job はその台で動かす（#647）。ワークフローは入っている Xcode の最新を自動で選ぶ（`Xcodeを選択（iOS 27 SDK）` の段） |
 | 上がっているのに実行が赤い（`missing required Beta App Information`） | `app-store-connect publish` の **`--testflight` は「外部テストの審査に出す」**。内部テストには要らない。外部に配るときだけ `betaReview: true`（先に「テスト情報」を埋める） |
+| 新しいビルドのたびにテスターへメールや通知が届く | 2026-12-16 から、上げる段がビルドごとの「テスターに自動で通知」（`autoNotifyEnabled`）を処理中に切る（`Tools/testflight-quiet.py`）。配るのは今までどおりで、テスターは TestFlight アプリを開けば新しいビルドを入れられる。切れなかった回は実行のまとめに警告が出る |

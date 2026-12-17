@@ -1417,6 +1417,19 @@ if project is not None:
         if ((update.get("cooldown") or {}).get("default-days") or 0) < 3:
             fail(f".github/dependabot.yml の {eco} に3日の cooldown がありません（出て間もない版を待つ）")
 
+# ---- シェルの変数のすぐ後ろに日本語の字を置かない（2026-12-16）-------------------------
+# Mac の bash は `$built）` の「）」の前半のバイトまで変数の名前として読み、`set -u` で落ちた
+# （PR の検証の UI テストの台・`.github/actions/mac-test-part`）。変数は `${built}` と括る
+_SHELL_VAR_THEN_WIDE = re.compile(r"\$[A-Za-z_][A-Za-z0-9_]*(?=[^\x00-\x7f])")
+for _shell_file in sorted(list((ROOT / ".github").rglob("*.yml")) + list((ROOT / "Tools").glob("*.sh"))):
+    for _no, _line in enumerate(_shell_file.read_text(encoding="utf-8").splitlines(), 1):
+        if _line.lstrip().startswith("#"):
+            continue
+        _hit = _SHELL_VAR_THEN_WIDE.search(_line)
+        if _hit:
+            fail(f"{_shell_file.relative_to(ROOT)}:{_no} の {_hit.group(0)} のすぐ後ろに日本語の字があります。"
+                 f"Mac の bash は変数の名前の続きと読むので、{{}} で括ってください")
+
 # ---- 結果 -----------------------------------------------------------------
 if errors:
     for message in errors:
