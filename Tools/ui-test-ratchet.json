@@ -2,7 +2,7 @@
   "note": "UI テストの壊れやすい書き方の数の基準値（札 #961）。1ファイル1行 [sleep, offset, longWait, namedWait, allow]。増えても減っても Tools/check-config.py が NG にする。減らした PR は `python3 Tools/ui_test_ratchet.py --write` で下げる。手で上げない",
   "files": {
     "JourneyPhotoUITests/CreateFlowLibraryTests.swift": [9, 2, 3, 0, 0],
-    "JourneyPhotoUITests/CriticalFlowTests.swift": [7, 18, 25, 0, 0],
+    "JourneyPhotoUITests/CriticalFlowTests.swift": [1, 18, 25, 0, 0],
     "JourneyPhotoUITests/DiscoverFeedUITests.swift": [3, 1, 3, 0, 0],
     "JourneyPhotoUITests/JPUITestCase.swift": [1, 0, 0, 5, 1],
     "JourneyPhotoUITests/MedalViewerTests.swift": [2, 0, 1, 1, 0],

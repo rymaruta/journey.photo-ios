@@ -367,7 +367,7 @@ final class CriticalFlowTests: JPUITestCase {
         join.tap()
         let thumb = app.buttons["upload.thumb.0"].firstMatch
         XCTAssertTrue(thumb.waitForExistence(timeout: 20), "見本の1枚が投稿画面に入らない")
-        Thread.sleep(forTimeInterval: 1)
+        waitUntilStill(thumb)
 
         // 上のバー（題「新規投稿」の辺り）から下へ大きく払う
         var log: [String] = []
@@ -460,7 +460,7 @@ final class CriticalFlowTests: JPUITestCase {
         row.tap()
         let send = app.buttons["feedback.send"].firstMatch
         XCTAssertTrue(send.waitForExistence(timeout: 10), "意見のシートが開かない")
-        Thread.sleep(forTimeInterval: 1)
+        waitUntilStill(send)
         swipeSheetDown(app, log: &log, "意見")
         let closed = send.waitForNonExistence(timeout: 10)
         log.append("払った後: closed=\(closed) row=\(row.exists)")
@@ -483,7 +483,7 @@ final class CriticalFlowTests: JPUITestCase {
         nameLine.tap()
         let save = app.descendants(matching: .any)["nameSide.save"].firstMatch
         XCTAssertTrue(save.waitForExistence(timeout: 10), "名前の横のシートが開かない")
-        Thread.sleep(forTimeInterval: 1)
+        waitUntilStill(save)
         swipeSheetDown(app, log: &log, "名前の横")
         let closed = save.waitForNonExistence(timeout: 10)
         log.append("払った後: closed=\(closed) nameLine=\(nameLine.exists)")
@@ -553,7 +553,8 @@ final class CriticalFlowTests: JPUITestCase {
         log.append("\(what) 払う前: bars=\(bars.map { "\($0.frame)" }) chose=\(bar.map { "\($0.frame)" } ?? "none")"
                    + " window=\(app.windows.firstMatch.frame)")
         from.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)))
-        Thread.sleep(forTimeInterval: 1.5)
+        // 払ったあとの動き（戻る、閉じる）が止まるまで。払った部品が消えたら止まったと見る
+        if let bar { waitUntilStill(bar, timeout: 1.5, orGone: true) } else { waitUntilStill(app.windows.firstMatch, timeout: 1.5) }
     }
 
     /// 払う試験の各段の値を、ログと添付に残す（推定で直さないため）
@@ -668,7 +669,7 @@ final class CriticalFlowTests: JPUITestCase {
         enter("Kagawa", into: place, "撮影地の欄")
         let submit = app.buttons["upload.submit"].firstMatch
         XCTAssertTrue(submit.waitForExistence(timeout: 5), "「投稿する」が無い")
-        XCTAssertTrue(wait(submit, "enabled == true", timeout: 30), "題と撮影地を入れても「投稿する」が押せない")
+        XCTAssertTrue(waitForPredicate(submit, "enabled == true", timeout: 30), "題と撮影地を入れても「投稿する」が押せない")
         submit.tap()
         // 2026-11-18（案 B2）: 画面はすぐ閉じ、上がったら知らせの「カードにする」から共有カードを開く。
         // 知らせは6秒で消えるので、押した直後から待つ。run 1472: 押した直後の記録（`storyCrashStep`・要素の木を全部書く）に
@@ -688,13 +689,13 @@ final class CriticalFlowTests: JPUITestCase {
         XCTAssertTrue(toStory.waitForExistence(timeout: 90), "投稿しても共有カード（ストーリーに載せる）が出ない")
         storyCrashStep(app, "\(tag).postedCard.shown")
         for round in 1...shares {
-            XCTAssertTrue(toStory.waitForExistence(timeout: 15) && wait(toStory, "hittable == true", timeout: 10),
+            XCTAssertTrue(toStory.waitForExistence(timeout: 15) && waitForPredicate(toStory, "hittable == true", timeout: 10),
                           "\(round)回目: カードの「ストーリーに載せる」が押せない")
             toStory.tap()
             // 作る画面（`StoryComposerView(sharing:)`）。札の絵が入ると「シェアする」が押せる
             let share = app.buttons.matching(NSPredicate(format: "label == %@", "シェアする")).firstMatch
             XCTAssertTrue(share.waitForExistence(timeout: 30), "\(round)回目: 「ストーリーに載せる」で作る画面が開かない")
-            XCTAssertTrue(wait(share, "enabled == true", timeout: 30),
+            XCTAssertTrue(waitForPredicate(share, "enabled == true", timeout: 30),
                           "\(round)回目: 作る画面の「シェアする」が押せるようにならない（札の絵が入らない）")
             storyCrashStep(app, "\(tag).composer\(round).ready")
             share.tap()
@@ -766,7 +767,8 @@ final class CriticalFlowTests: JPUITestCase {
             // 見終わるまで（出した1本は5秒ずつ・束の終わりで次の人へ送るか閉じる）0.5 秒刻みで見る
             var lastProbe = ""
             for tick in 1...28 {
-                Thread.sleep(forTimeInterval: 0.5)
+                // 0.5 秒の間、アプリが前に居続けるかを見る（落ちたらその場で次の行が拾う）。眠りでも時間切れの記録でもない
+                _ = holdsFor(seconds: 0.5, interval: 0.1) { app.state == .runningForeground }
                 if app.state != .runningForeground {
                     storyCrashStep(app, "\(label).crashed+\(Double(tick) * 0.5)s lastProbe=\(lastProbe)")
                     return XCTFail("[storyCrash] \(entry) から\(round)回目に開いて \(Double(tick) * 0.5) 秒でアプリが前に居ない（state=\(app.state.rawValue)・最後の中身 \(lastProbe)）")
@@ -785,8 +787,15 @@ final class CriticalFlowTests: JPUITestCase {
             // 無く、閉じずに輪が押せなかった。閲覧画面の印（`story.viewer.probe`）で見る
             for _ in 1...3 where probeValue() != "-" {
                 app.swipeDown(velocity: .fast)
-                Thread.sleep(forTimeInterval: 1.5)
+                pollUntil(timeout: 1.5, what: "閲覧画面の印が消える") { probeValue() == "-" }
             }
+            // 2026-12-17 判断（札 #961）: 印が消えたのは閉じる動きの途中のことがある（元は 1.5 秒の固定待ちが動きの終わりまで待っていた）。
+            // 次に押す下のタブの帯が、押せる状態で止まるまで待ってから進む。
+            // 🔴 「ログイン中のマイページが出ない」（`openFromMyPage`）で `testTwoPostsSharedToStoryOpen`・`testPostedPhotoSharedTwiceFromSameCardOpens`
+            // が落ちる原因は、この待ちではない: 同じ 2 本は origin/main（f242bb1b・run 2602）でも同じ文で落ちる。ホームの輪から開いた閲覧画面で
+            // 印（`story.viewer.probe`）が読めず「写真を見る」も出ない（`home.open1.first sharedPhotoButton=false probe=-`）ため、閉じる払いが
+            // 行われず、閲覧画面が下のタブを覆ったまま（タブの帯は 3 秒、輪は 10 秒待っても押せない）。直すのは別の仕事
+            waitUntilStill(app.tabBars.firstMatch, timeout: 3, hittable: true)
             print("[storyCrash] \(label).closed probe=\(probeValue()) state=\(app.state.rawValue)")
             if app.state != .runningForeground {
                 storyCrashStep(app, "\(label).crashedAfterClose")
@@ -795,7 +804,7 @@ final class CriticalFlowTests: JPUITestCase {
             guard round < rounds else { break }
             // もう一度（今度は「見た」の輪から）。前の要素を使い回さず、探し直す
             let again = ring()
-            let ready = again.waitForExistence(timeout: 15) && wait(again, "hittable == true", timeout: 10)
+            let ready = again.waitForExistence(timeout: 15) && waitForPredicate(again, "hittable == true", timeout: 10)
             storyCrashStep(app, "\(entry).beforeReopen ready=\(ready)")
             guard ready else {
                 // 押せない理由を値で残す（何が上に居るか）
