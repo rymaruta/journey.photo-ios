@@ -99,12 +99,18 @@ final class DiscoverFeedUITests: JPUITestCase {
         let detail = app.buttons["写真の詳細とコメント"].firstMatch
         XCTAssertTrue(detail.waitForExistence(timeout: 5), "長押しのメニューが出ていない")
         shoot(app, "31-発見フィード（長押しのメニュー）")
-        // 閉じる（メニューの外を押す）
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
+        // 閉じる（メニューの外を押す）。小さい iPhone（SE）は、メニューと写真の見本が画面の上まで来て
+        // 1回目の押す所が見本に当たることがあるので、消えるまで外の別の所を押し直す（2026-12-16 の SE の回）
+        for point in [CGVector(dx: 0.5, dy: 0.04), CGVector(dx: 0.06, dy: 0.5), CGVector(dx: 0.5, dy: 0.97)] {
+            app.coordinate(withNormalizedOffset: point).tap()
+            if detail.waitForNonExistence(timeout: 3) { break }
+        }
+        XCTAssertFalse(detail.exists, "長押しのメニューが閉じない")
         Thread.sleep(forTimeInterval: 0.5)
 
         // (4) 一覧へ → フィードへ
         XCTAssertTrue(listTab.waitForExistence(timeout: 5))
+        XCTAssertTrue(listTab.isHittable, "「一覧」が押せる状態にない")
         listTab.tap()
         XCTAssertTrue(listTab.waitForSelected(timeout: 5), "「一覧」を押しても切り替わらない")
         shoot(app, "31-ホームの一覧")
