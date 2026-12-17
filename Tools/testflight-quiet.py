@@ -5,33 +5,36 @@
 
 呼ぶのは `.github/workflows/ios-testflight.yml` の「TestFlightへアップロード」。アップロードと同時に裏で走らせる。
 
-## 2026-12-17 判断: 「処理中に切る」道は使えない。処理が終わってから、切ってから足す
+## 2026-12-17 判断: 処理中に見えれば切る。見えなければ、処理が終わってから切って足す
 
-- 事実（出荷の記録）: ビルドは**処理が終わる（VALID）まで `/v1/builds` の一覧に現れない**。
-  1.5.16（run 2577）は、アップロード完了の約8分45秒後に VALID で初めて見つかった。1.5.17（run 2594）は、処理中も探す
-  指定（`filter[processingState]`）を付けても、アップロード完了の約3分20秒後まで0件だった
-  （この回の探索は、アップロードの前から始めた5分の枠が切れて終わった。処理の途中までしか見ていない）。
-  処理中の詳細を読む道（`/v1/builds/{id}/buildBetaDetail`）は、ビルドの id が要るので使えない
-- だから、処理が終わる前に `autoNotifyEnabled` は切れない。別の道:
-  1. 内部グループの**自動配布**（`betaGroups.hasAccessToAllBuilds`。画面では「自動配布を有効にする」）が有効だと、
-     Apple が処理の終わりに自動で配る。こちらからは止められないので、**待たずに警告して終わる**。owner が画面で切る
-  2. 自動配布が無効なら、Apple は配らない。処理が終わったら、先に `autoNotifyEnabled=false` にして、切れたことを
-     確かめてから、`POST /v1/betaGroups/{id}/relationships/builds` で内部グループに足す。外部グループには触らない
+- 記録: 1.5.16（run 2577）は、アップロード完了の約8分45秒後に VALID で初めて見つかった。1.5.17（run 2594）は、
+  アップロード完了の約3分20秒後まで0件だった（探索の枠がアップロード前から数えて5分で切れた。処理の途中までしか見ていない）。
+  **処理中にビルドが一覧に見えるかは、まだ分かっていない。** この版は、それが分かる材料（初めて見えた時刻・状態・詳細）を出す
+- 流れ:
+  1. 内部グループを読む（`GET /v1/betaGroups`。`hasAccessToAllBuilds` が false のグループだけ「自動配布が無効」とみなす）
+  2. アップロード完了（`--done-file` ができた時刻。無ければ起動から `--allowance` 秒後）から `--budget` 秒（既定 900）まで探す。
+     自動配布が有効でも待つ（処理中に見えれば間に合うため）
+  3. **処理中（PROCESSING）に詳細も見えたら、その場で `autoNotifyEnabled=false`** にして、答えで確かめる
+  4. **VALID で初めて見えたら間に合っていない。** 自動配布が有効なグループがあれば、画面で切るよう警告する。
+     自動配布が無効のグループには、切ってから `POST /v1/betaGroups/{id}/relationships/builds` で足す
+     （足すのは処理が終わってから。切れたことを確かめられなければ足さない）。外部グループには触らない
+- 初めて見えた時刻（アップロード完了から何秒）、状態、詳細が一緒に見えたかを、実行のまとめに必ず出す（id は出さない）
+- 待ちの起点: アップロード完了を、呼ぶ側が作る `--done-file`（`app-store-connect publish` が返った直後に作る）の時刻にする。
+  `--testflight` の回は publish が処理の終わりまで返らないので作らず、起動から `--allowance` 秒後を起点にする
 - 資料で確かめたこと（Apple の App Store Connect API）: `GET /v1/betaGroups`（`filter[app]`、`filter[isInternalGroup]`、
-  `fields[betaGroups]` に `hasAccessToAllBuilds`、`limit` 最大200）。ビルドを足す `POST /v1/betaGroups/{id}/relationships/builds`
-  は本文 `{"data":[{"type":"builds","id":…}]}`、成功は 204、失敗は 403・404・409・422・429。`PATCH /v1/buildBetaDetails/{id}`
+  `fields[betaGroups]` に `hasAccessToAllBuilds`、`limit` 最大200）。`POST /v1/betaGroups/{id}/relationships/builds` は本文
+  `{"data":[{"type":"builds","id":…}]}`、成功は 204、失敗は 403・404・409・422・429。`PATCH /v1/buildBetaDetails/{id}`
   の本文は `data.type=buildBetaDetails`、`id`、`attributes`。Apple の help（内部テスターを足す）に
   「自動配布を有効にしていないと、ビルドを手で足す必要がある」とある
 - **確かめていないこと**:
-  - `hasAccessToAllBuilds` が画面の「自動配布を有効にする」と同じものか（Apple の `BetaGroup` の資料にこの項目の説明は無い。
-    fastlane と他の人の記録からの推測）
-  - 自動配布が有効なグループにこちらから足せるか（他の人の記録では 422 や画面の拒否）。足せなくても、有効なら足さずに終わる
+  - 処理中にビルドと詳細が一覧に見えるか（上）
+  - `hasAccessToAllBuilds` が画面の「自動配布を有効にする」と同じものか（Apple の資料に説明が無い。fastlane と他の人の記録からの推測）
+  - 自動配布が有効なグループにこちらから足せるか（他の人の記録では 422）。有効なら足さない
   - `autoNotifyEnabled` は、Apple の資料では「外部グループに配られたときの招待を自動で送るか」の設定。
     **内部テスターへの知らせがこれで止まるか、内部グループに足した時に知らせが出るかは、資料では確かめられていない**
-  - 処理が終わるまでの長さ（記録では約9分。待ちの上限は 25 分）
+  - 処理が終わるまでの長さ（記録では約9分。待ちの上限は15分）
 - 失敗しても上げることは止めない（呼ぶ側が警告にする）。鍵とビルドの id はログに出さない
-- 長さ: 待つのは `--budget`（既定 1500 秒）。通信の再試行（最大約 93 秒の待ち＋各 60 秒の時間切れ）が重なっても、
-  全体は `budget + 120` 秒で必ず終わる（`signal.alarm`）。409・423・429・5xx は予算の残るあいだ再試行し、403 などはすぐあきらめる
+- 長さ: 全体は `allowance + budget + 120` 秒で必ず終わる（`signal.alarm`）。409・423・429・5xx は期限まで再試行し、403 などはすぐあきらめる
 """
 from __future__ import annotations
 
@@ -115,56 +118,87 @@ def add_to_group(c, group_id: str, build_id: str) -> None:
            {"data": [{"type": "builds", "id": build_id}]})
 
 
-def with_retry(fn, deadline, clock, sleep, interval):
-    """通信の失敗（409・423・429・5xx）は予算が残るあいだ送り直す。403 などはそのまま上へ出す"""
+def with_retry(fn, expired, clock, sleep, interval):
+    """通信の失敗（409・423・429・5xx）は、`expired()` になるまで送り直す。403 などはそのまま上へ出す"""
     while True:
         try:
             return fn()
         except ApiError as e:
-            if not retryable(e) or clock() >= deadline:
+            if not retryable(e) or expired():
                 raise
             sleep(interval)
 
 
 def run(c, app_id: str, version: str, build: str, budget: float, interval: float,
-        clock=time.monotonic, sleep=time.sleep) -> tuple[int, str]:
-    """(終わりのコード, まとめの1行) を返す。0=知らせを止めて配れた（または配る先が無い）・1=止められなかった／配らなかった
+        clock=time.monotonic, sleep=time.sleep, uploaded_at=lambda: None, allowance: float = 600.0,
+        say=print) -> tuple[int, str]:
+    """(終わりのコード, まとめの1行) を返す。0=知らせを止められた（または止める必要が無い）・1=止められなかった／配らなかった
 
-    1. 内部グループの自動配布を読む。**有効のグループがあれば、待たずに終わる**（Apple は処理が終わった瞬間に配って
-       知らせるので、こちらからは止められない。owner が App Store Connect で切る）
-    2. 自動配布が無効なら、処理が終わる（VALID）まで待つ（ビルドは処理が終わるまで一覧に現れない。1.5.16、1.5.17 の記録）
-    3. VALID になったら、先に `autoNotifyEnabled=false` にして、切れたことを確かめてから、内部グループに足す。
-       切れなかったときは足さない（足すと知らせが出るかもしれない）
+    - 待ちの起点は**アップロード完了**（`uploaded_at()` が返す時刻。無ければ、起動から `allowance` 秒後）。そこから `budget` 秒まで探す
+    - 内部グループの自動配布は、有効でも待つ（処理中に見えれば、間に合う）
+    - **初めて見えた時刻（アップロード完了から何秒か）と状態、詳細が一緒に見えたか**を `say` とまとめに出す
+    - 処理中（PROCESSING）に、詳細も見えたら、その場で `autoNotifyEnabled=false` にして、切れたことを確かめる
+    - VALID で初めて見えたら間に合っていない。自動配布が有効なグループがあれば、警告する。
+      自動配布が無効のグループには、切ってから足す（足すのは、処理が終わってからだけ）
     """
-    deadline = clock() + budget
+    start = clock()
+    wait_state = {"origin": None}
+
+    def origin():
+        if wait_state["origin"] is None:
+            up = uploaded_at()
+            if up is not None:
+                wait_state["origin"] = up
+            elif clock() - start >= allowance:
+                wait_state["origin"] = start + allowance
+        return wait_state["origin"]
+
+    def ago(t):
+        o = origin()
+        return f"アップロード後 {int(t - o)} 秒" if wait_state["origin"] is not None and uploaded_at() is not None \
+            else f"起動から {int(t - start)} 秒（アップロード完了は確かめられていません）"
+
+    def deadline_passed():
+        o = origin()
+        return o is not None and clock() >= o + budget
+
     label = f"{version} ({build})"
-    wait = lambda fn: with_retry(fn, deadline, clock, sleep, interval)  # noqa: E731
+    wait = lambda fn: with_retry(fn, lambda: deadline_passed(), clock, sleep, interval)  # noqa: E731
     try:
         groups = wait(lambda: internal_groups(c, app_id))
     except ApiError as e:
         return 1, f"{label}: 内部グループを読めませんでした（{e.status} {e.codes}）。知らせは止めていません"
-    auto = [g for g in groups if (g.get("attributes") or {}).get("hasAccessToAllBuilds") is not False]
-    if auto:
-        names = "、".join(clean_name((g.get("attributes") or {}).get("name")) for g in auto)
-        return 1, (f"{label}: 内部グループの自動配布が有効なので、テスターへの知らせを止められません（{names}）。"
-                   "App Store Connect の TestFlight で、対象の内部グループの「自動配布を有効にする」を切ってください")
+    manual = [g for g in groups if (g.get("attributes") or {}).get("hasAccessToAllBuilds") is False]
+    auto = [g for g in groups if g not in manual]
     seen = "まだ一覧に出ていません"
+    first = None  # 初めて見えた時の説明
+    cut_early = False
     while True:
         try:
             b, detail, n = find_build(c, app_id, version, build)
             seen = f"見つかったビルド {n} 件、詳細 {'あり' if detail else 'なし'}"
-            state = ((b or {}).get("attributes") or {}).get("processingState")
-            if b is not None and state in ("FAILED", "INVALID"):
-                return 1, f"{label}: ビルドの処理が済みませんでした（{state}）。グループには足していません"
-            if b is not None and detail is not None and state == "VALID":
-                return finish(c, label, b, detail, groups, wait)
+            if b is not None:
+                state = (b.get("attributes") or {}).get("processingState") or "?"
+                if first is None:
+                    first = f"初めて見えたのは{ago(clock())}、状態 {state}、詳細 {'あり' if detail else 'なし'}"
+                    say(f"{label}: {first}")
+                if state in ("FAILED", "INVALID"):
+                    return 1, f"{label}: ビルドの処理が済みませんでした（{state}）。グループには足していません。{first}"
+                if state == "PROCESSING" and detail is not None and not cut_early:
+                    if not turn_off_confirmed(c, detail, wait):
+                        return 1, f"{label}: 知らせを切れたことを確かめられませんでした。グループには足していません。{first}"
+                    cut_early = True
+                    if not manual:
+                        return 0, f"{label}: 処理中にテスターへの自動の知らせを切りました（{ago(clock())}）。{first}"
+                if state == "VALID" and detail is not None:
+                    return finish(c, label, b, detail, manual, auto, wait, cut_early, first)
         except ApiError as e:
             if not retryable(e):
                 return 1, f"{label}: App Store Connect が断りました（{e.status} {e.codes}。{seen}）。グループには足していません"
             seen = f"直前の通信が {e.status} で失敗（{seen}）"
-        if clock() >= deadline:
+        if deadline_passed():
             return 1, (f"{label}: 決めた時間の内に処理が終わりませんでした（探した状態 {STATES}。{seen}）。"
-                       "グループには足していません")
+                       f"グループには足していません。{first or 'ビルドは一度も見えませんでした'}")
         sleep(interval)
 
 
@@ -172,24 +206,34 @@ def clean_name(name) -> str:
     return re.sub(r"[\x00-\x1f]", "", str(name or "名前なし"))[:40]
 
 
-def finish(c, label, b, detail, groups, wait) -> tuple[int, str]:
-    """処理が終わったビルドの知らせを切り、切れたあとで内部グループに足す"""
-    if (detail.get("attributes") or {}).get("autoNotifyEnabled") is not False:
-        res = wait(lambda: turn_off(c, detail["id"]))
-        after = ((res.get("data") or {}).get("attributes") or {}).get("autoNotifyEnabled")
-        if after is not False:
-            return 1, f"{label}: 知らせを切れたことを確かめられなかったので、グループには足していません"
+def turn_off_confirmed(c, detail, wait) -> bool:
+    """知らせを切って、切れたことを答えで確かめる（もう切れていれば書かない）"""
+    if (detail.get("attributes") or {}).get("autoNotifyEnabled") is False:
+        return True
+    res = wait(lambda: turn_off(c, detail["id"]))
+    return ((res.get("data") or {}).get("attributes") or {}).get("autoNotifyEnabled") is False
+
+
+def finish(c, label, b, detail, manual, auto, wait, cut_early, first) -> tuple[int, str]:
+    """処理が終わったビルドの知らせを切り（まだなら）、切れたあとで、自動配布が無効の内部グループに足す"""
+    if not cut_early and not turn_off_confirmed(c, detail, wait):
+        return 1, f"{label}: 知らせを切れたことを確かめられなかったので、グループには足していません。{first}"
     failed = []
-    for g in groups:
+    for g in manual:
         try:
             wait(lambda g=g: add_to_group(c, g["id"], b["id"]))
         except (ApiError, Unsure) as e:
             failed.append(f"{clean_name((g.get('attributes') or {}).get('name'))}（{getattr(e, 'status', '届かず')}）")
     if failed:
-        return 1, f"{label}: 知らせは切りましたが、次のグループには足せませんでした: {'、'.join(failed)}"
-    if not groups:
-        return 0, f"{label}: 知らせを切りました（足す内部グループがありません）"
-    return 0, f"{label}: 知らせを切ってから、内部グループ {len(groups)} 件に足しました"
+        return 1, f"{label}: 知らせは切りましたが、次のグループには足せませんでした: {'、'.join(failed)}。{first}"
+    if auto and not cut_early:
+        names = "、".join(clean_name((g.get("attributes") or {}).get("name")) for g in auto)
+        return 1, (f"{label}: 処理が終わるまでビルドが見えなかったので、間に合いませんでした。自動配布が有効な内部グループ"
+                   f"（{names}）には、もう配られて知らせが出たかもしれません。App Store Connect の TestFlight で、"
+                   f"対象の内部グループの「自動配布を有効にする」を切ってください。{first}")
+    tail = f"内部グループ {len(manual)} 件に足しました" if manual else "足す内部グループはありません"
+    head = "処理中に切り、処理が終わってから" if cut_early else "処理が終わってから切り、"
+    return 0, f"{label}: {head}{tail}。{first}"
 
 
 def main(argv=None) -> int:
@@ -197,7 +241,10 @@ def main(argv=None) -> int:
     ap.add_argument("--app-id", required=True, help="アプリの Apple ID（数字）")
     ap.add_argument("--version", required=True, help="表に出る版（例 1.5.16）")
     ap.add_argument("--build", required=True, help="ビルド番号（例 1）")
-    ap.add_argument("--budget", type=float, default=1500.0, help="ビルドの処理が終わるのを待つ秒（記録では約9分。上げる処理と並行で待つ）")
+    ap.add_argument("--budget", type=float, default=900.0, help="アップロード完了から、ビルドの処理が終わるのを待つ秒（記録では約9分）")
+    ap.add_argument("--allowance", type=float, default=600.0,
+                    help="アップロードが終わる（--done-file ができる）のを待つ秒。過ぎたら、そこから budget を数える")
+    ap.add_argument("--done-file", default="", help="アップロードが終わったら、呼ぶ側が作るファイル。作られた時刻が待ちの起点")
     ap.add_argument("--interval", type=float, default=15.0)
     a = ap.parse_args(argv)
     if not re.fullmatch(r"\d+", a.app_id) or not re.fullmatch(r"\d+(\.\d+){1,3}", a.version) \
@@ -211,14 +258,24 @@ def main(argv=None) -> int:
         return 1
     def on_alarm(*_):
         raise TimeoutError("全体の制限時間")
-    # 再試行（最大約93秒の待ち＋各60秒の時間切れ）が重なっても、全体は budget + 120 秒で終える
+    # 再試行（最大約93秒の待ち＋各60秒の時間切れ）が重なっても、全体は allowance + budget + 120 秒で終える
     signal.signal(signal.SIGALRM, on_alarm)
-    signal.alarm(int(a.budget) + 120)
+    signal.alarm(int(a.allowance + a.budget) + 120)
+
+    def uploaded_at():
+        """--done-file の作られた時刻を、単調時計の上の時刻にして返す（まだ無ければ None）"""
+        if not a.done_file:
+            return None
+        try:
+            return time.monotonic() - (time.time() - os.stat(a.done_file).st_mtime)
+        except OSError:
+            return None
     try:
         with tempfile.TemporaryDirectory() as keydir:
             c = ascs.Asc(env["APP_STORE_CONNECT_ISSUER_ID"], env["APP_STORE_CONNECT_KEY_IDENTIFIER"],
                          env["APP_STORE_CONNECT_PRIVATE_KEY"], keydir)
-            code, line = run(c, a.app_id, a.version, a.build, a.budget, a.interval)
+            code, line = run(c, a.app_id, a.version, a.build, a.budget, a.interval,
+                             uploaded_at=uploaded_at, allowance=a.allowance)
     except ApiError as e:
         code, line = 1, f"App Store Connect が断りました: {e.status} {e.codes}"
     except (Unsure, Stop, SystemExit, TimeoutError) as e:
