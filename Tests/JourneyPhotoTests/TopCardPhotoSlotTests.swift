@@ -33,9 +33,7 @@ final class TopCardPhotoSlotTests: XCTestCase {
     #if os(iOS)
     /// 縦横比のある写真（ピクセルの大きさ＝点の大きさ）
     private func photo(width: CGFloat, height: CGFloat) -> UIImage {
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        return UIGraphicsImageRenderer(size: CGSize(width: width, height: height), format: format).image { context in
+        return UIGraphicsImageRenderer(size: CGSize(width: width, height: height), format: .unitScale).image { context in
             UIColor.gray.setFill()
             context.fill(CGRect(x: 0, y: 0, width: width, height: height))
         }

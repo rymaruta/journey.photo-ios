@@ -365,9 +365,7 @@ final class PhotoColorCardTests: XCTestCase {
 
     /// 単色・4辺に色の付いた写真（UIImage）
     static func image(_ size: CGSize, fill: UIColor, edges: Bool = false) -> UIImage {
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        return UIGraphicsImageRenderer(size: size, format: format).image { context in
+        return UIGraphicsImageRenderer(size: size, format: .unitScale).image { context in
             fill.setFill()
             context.cgContext.fill(CGRect(origin: .zero, size: size))
             guard edges else { return }

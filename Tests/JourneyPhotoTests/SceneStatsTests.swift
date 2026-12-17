@@ -10,9 +10,7 @@ import SceneKit
 final class SceneStatsTests: XCTestCase {
 
     private func image(side: Int) -> UIImage {
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        let r = UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format)
+        let r = UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: .unitScale)
         return r.image { ctx in
             UIColor.red.setFill()
             ctx.fill(CGRect(x: 0, y: 0, width: side, height: side))

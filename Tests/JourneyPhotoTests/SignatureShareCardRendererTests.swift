@@ -7,7 +7,7 @@ import CoreLocation
 #if !os(Linux)
 final class SignatureShareCardRendererTests: XCTestCase {
     func testPortraitCardRendersExpectedDimensionsAndRemovesMetadata() async throws {
-        let source = UIGraphicsImageRenderer(size: CGSize(width: 800, height: 600)).jpegData(
+        let source = UIGraphicsImageRenderer(size: CGSize(width: 800, height: 600), format: .unitScale).jpegData(
             withCompressionQuality: 0.95) { context in
                 UIColor.systemTeal.setFill()
                 context.fill(CGRect(x: 0, y: 0, width: 800, height: 600))
@@ -29,7 +29,7 @@ final class SignatureShareCardRendererTests: XCTestCase {
     }
 
     func testExportedCardBorderReachesImageCorners() async throws {
-        let source = UIGraphicsImageRenderer(size: CGSize(width: 400, height: 400))
+        let source = UIGraphicsImageRenderer(size: CGSize(width: 400, height: 400), format: .unitScale)
             .jpegData(withCompressionQuality: 0.95) { context in
                 UIColor.white.setFill()
                 context.fill(CGRect(x: 0, y: 0, width: 400, height: 400))
@@ -54,7 +54,7 @@ final class SignatureShareCardRendererTests: XCTestCase {
     }
 
     func testSquareCardRenders() async throws {
-        let source = UIGraphicsImageRenderer(size: CGSize(width: 400, height: 400)).jpegData(
+        let source = UIGraphicsImageRenderer(size: CGSize(width: 400, height: 400), format: .unitScale).jpegData(
             withCompressionQuality: 0.9) { context in
                 UIColor.gray.setFill()
                 context.fill(CGRect(x: 0, y: 0, width: 400, height: 400))
@@ -67,7 +67,7 @@ final class SignatureShareCardRendererTests: XCTestCase {
         XCTAssertEqual(UIImage(data: try XCTUnwrap(result))?.size, CGSize(width: 1080, height: 1080))
     }
     func testStoryCardRendersExpectedDimensions() async throws {
-        let source = UIGraphicsImageRenderer(size: CGSize(width: 1200, height: 800))
+        let source = UIGraphicsImageRenderer(size: CGSize(width: 1200, height: 800), format: .unitScale)
             .jpegData(withCompressionQuality: 0.9) { context in
                 UIColor.black.setFill()
                 context.fill(CGRect(x: 0, y: 0, width: 1200, height: 800))
@@ -85,7 +85,7 @@ final class SignatureShareCardRendererTests: XCTestCase {
     }
 
     func testWideLandscapePhotoCanBeExportedInAllRatios() async throws {
-        let source = UIGraphicsImageRenderer(size: CGSize(width: 1800, height: 650))
+        let source = UIGraphicsImageRenderer(size: CGSize(width: 1800, height: 650), format: .unitScale)
             .jpegData(withCompressionQuality: 0.85) { context in
                 UIColor.blue.setFill()
                 context.fill(CGRect(x: 0, y: 0, width: 1800, height: 650))
@@ -109,7 +109,7 @@ final class SignatureShareCardRendererTests: XCTestCase {
     }
 
     func testLongCameraLensAndVisibleMarksRenderForAllRatios() async throws {
-        let source = UIGraphicsImageRenderer(size: CGSize(width: 1200, height: 800))
+        let source = UIGraphicsImageRenderer(size: CGSize(width: 1200, height: 800), format: .unitScale)
             .jpegData(withCompressionQuality: 0.9) { context in
                 UIColor.darkGray.setFill()
                 context.fill(CGRect(x: 0, y: 0, width: 1200, height: 800))
@@ -215,7 +215,7 @@ final class SignatureShareCardRendererTests: XCTestCase {
     /// 2026-11-05 フェード型: 3 比率とも大きさが正しく、写真は全面・下は黒へ溶け、地図の線が出る。
     /// 2026-11-14: 地図は写真の上（黒 49〜88%）なので白で描く（真鍮は黒地の上だけ・明るい写真の上で真鍮の線が 1.46〜1.93 だった）
     func testFadeStyleRendersAllRatios() async throws {
-        let source = UIGraphicsImageRenderer(size: CGSize(width: 1200, height: 1200))
+        let source = UIGraphicsImageRenderer(size: CGSize(width: 1200, height: 1200), format: .unitScale)
             .jpegData(withCompressionQuality: 0.95) { context in
                 UIColor(red: 0.5, green: 0.7, blue: 0.9, alpha: 1).setFill()
                 context.fill(CGRect(x: 0, y: 0, width: 1200, height: 1200))
@@ -226,8 +226,10 @@ final class SignatureShareCardRendererTests: XCTestCase {
             name: "Photographer", username: "photographer", location: "山梨県（山中湖村）", coords: pin,
             camera: "Hasselblad X2D II 100C", lens: "XCD 35-100E", exposure: "1/100s",
             aperture: "f/4", iso: 50, verified: false, proStyle: nil, early: false, badge: nil)
+        // 地図の枠を 2〜4 画素おきに全部見るので、1点ごとに箱を作らず、絵ごとに1回だけ読む（札 #610）
+        let reader = RGBAPixels.Reader()
         func rgb(_ image: CGImage, _ x: Int, _ y: Int) throws -> [Int] {
-            try RGBAPixels.pixel(image, x, y).prefix(3).map(Int.init)
+            try reader.pixel(image, x, y).prefix(3).map(Int.init)
         }
         for ratio in [SignatureShareCardRenderer.Ratio.portrait, .story, .square] {
             let layout = ShareCardMap.FadeLayout(ratio: ratio)
@@ -267,7 +269,7 @@ final class SignatureShareCardRendererTests: XCTestCase {
 
     /// 2026-11-06 展示札・表紙: 3 比率とも大きさが正しく、写真が出て、黒い面があり、地図の線（真鍮）が出る
     func testNewStylesRenderAllRatios() async throws {
-        let source = UIGraphicsImageRenderer(size: CGSize(width: 1200, height: 1200))
+        let source = UIGraphicsImageRenderer(size: CGSize(width: 1200, height: 1200), format: .unitScale)
             .jpegData(withCompressionQuality: 0.95) { context in
                 UIColor(red: 0.5, green: 0.7, blue: 0.9, alpha: 1).setFill()
                 context.fill(CGRect(x: 0, y: 0, width: 1200, height: 1200))
@@ -278,8 +280,10 @@ final class SignatureShareCardRendererTests: XCTestCase {
             name: "Photographer", username: "photographer", location: "山梨県（山中湖村）", coords: pin,
             camera: "Hasselblad X2D II 100C", lens: "XCD 35-100E", exposure: "1/100s",
             aperture: "f/4", iso: 50, verified: false, proStyle: nil, early: false, badge: nil)
+        // 地図の枠を 2〜4 画素おきに全部見るので、1点ごとに箱を作らず、絵ごとに1回だけ読む（札 #610）
+        let reader = RGBAPixels.Reader()
         func rgb(_ image: CGImage, _ x: Int, _ y: Int) throws -> [Int] {
-            try RGBAPixels.pixel(image, x, y).prefix(3).map(Int.init)
+            try reader.pixel(image, x, y).prefix(3).map(Int.init)
         }
         func isPhotoBlue(_ p: [Int]) -> Bool { p[2] > 150 && p[2] > p[0] + 40 }
         func isDark(_ p: [Int]) -> Bool { (p.max() ?? 255) < 40 }
@@ -341,7 +345,7 @@ final class SignatureShareCardRendererTests: XCTestCase {
 
     /// 日本の写真は、撮影地の文字の県を真鍮 75% で塗る（案A-3）。海外の写真・県名の無い文字は塗らない
     func testJapanCardFillsPrefectureNamedInPlace() async throws {
-        let source = UIGraphicsImageRenderer(size: CGSize(width: 1200, height: 800))
+        let source = UIGraphicsImageRenderer(size: CGSize(width: 1200, height: 800), format: .unitScale)
             .jpegData(withCompressionQuality: 0.95) { context in
                 UIColor.black.setFill()
                 context.fill(CGRect(x: 0, y: 0, width: 1200, height: 800))
@@ -400,7 +404,7 @@ final class SignatureShareCardRendererTests: XCTestCase {
     }
 
     func testOverseasCardRenders() async throws {
-        let source = UIGraphicsImageRenderer(size: CGSize(width: 1200, height: 800))
+        let source = UIGraphicsImageRenderer(size: CGSize(width: 1200, height: 800), format: .unitScale)
             .jpegData(withCompressionQuality: 0.95) { context in
                 UIColor.darkGray.setFill()
                 context.fill(CGRect(x: 0, y: 0, width: 1200, height: 800))
@@ -425,7 +429,7 @@ final class SignatureShareCardRendererTests: XCTestCase {
     }
 
     func testMultiplePhotographerMarksRenderWithLongNameAcrossRatios() async throws {
-        let source = UIGraphicsImageRenderer(size: CGSize(width: 1200, height: 800))
+        let source = UIGraphicsImageRenderer(size: CGSize(width: 1200, height: 800), format: .unitScale)
             .jpegData(withCompressionQuality: 0.9) { context in
                 UIColor.darkGray.setFill()
                 context.fill(CGRect(x: 0, y: 0, width: 1200, height: 800))
@@ -448,7 +452,7 @@ final class SignatureShareCardRendererTests: XCTestCase {
     }
 
     func testRegionalMapWithCoarsePinRendersAcrossAllRatios() async throws {
-        let photo = UIGraphicsImageRenderer(size: CGSize(width: 1200, height: 800))
+        let photo = UIGraphicsImageRenderer(size: CGSize(width: 1200, height: 800), format: .unitScale)
             .jpegData(withCompressionQuality: 0.9) { context in
                 UIColor.gray.setFill()
                 context.fill(CGRect(x: 0, y: 0, width: 1200, height: 800))
@@ -467,7 +471,7 @@ final class SignatureShareCardRendererTests: XCTestCase {
     }
 
     func testShareMapRendersCoastalAndIslandLocationsInAllRatios() async throws {
-        let source = UIGraphicsImageRenderer(size: CGSize(width: 400, height: 400))
+        let source = UIGraphicsImageRenderer(size: CGSize(width: 400, height: 400), format: .unitScale)
             .jpegData(withCompressionQuality: 0.9) { context in
                 UIColor.gray.setFill()
                 context.fill(CGRect(x: 0, y: 0, width: 400, height: 400))
@@ -494,7 +498,7 @@ final class SignatureShareCardRendererTests: XCTestCase {
     }
 
     func testWorldwideMapExportAcrossAllRatios() async throws {
-        let source = UIGraphicsImageRenderer(size: CGSize(width: 300, height: 300))
+        let source = UIGraphicsImageRenderer(size: CGSize(width: 300, height: 300), format: .unitScale)
             .jpegData(withCompressionQuality: 0.8) { context in
                 UIColor.gray.setFill()
                 context.fill(CGRect(x: 0, y: 0, width: 300, height: 300))
@@ -542,7 +546,7 @@ final class SignatureShareCardRendererTests: XCTestCase {
     }
 
     func testStoryLandscapePhotoRendersWithoutInsetComposite() async throws {
-        let source = UIGraphicsImageRenderer(size: CGSize(width: 1200, height: 600))
+        let source = UIGraphicsImageRenderer(size: CGSize(width: 1200, height: 600), format: .unitScale)
             .jpegData(withCompressionQuality: 0.95) { context in
                 UIColor.red.setFill()
                 context.fill(CGRect(x: 0, y: 0, width: 1200, height: 600))
@@ -579,12 +583,12 @@ final class SignatureShareCardRendererTests: XCTestCase {
     }
 
     func testAvatarImageCanBeRendered() async throws {
-        let photo = UIGraphicsImageRenderer(size: CGSize(width: 800, height: 1000))
+        let photo = UIGraphicsImageRenderer(size: CGSize(width: 800, height: 1000), format: .unitScale)
             .jpegData(withCompressionQuality: 0.9) { context in
                 UIColor.gray.setFill()
                 context.fill(CGRect(x: 0, y: 0, width: 800, height: 1000))
             }
-        let avatar = UIGraphicsImageRenderer(size: CGSize(width: 100, height: 100))
+        let avatar = UIGraphicsImageRenderer(size: CGSize(width: 100, height: 100), format: .unitScale)
             .pngData { context in
                 UIColor.red.setFill()
                 context.fill(CGRect(x: 0, y: 0, width: 100, height: 100))
@@ -625,7 +629,7 @@ final class SignatureShareCardRendererTests: XCTestCase {
     }
 
     private func grayPhoto() -> Data {
-        UIGraphicsImageRenderer(size: CGSize(width: 800, height: 1000)).jpegData(withCompressionQuality: 0.95) { context in
+        UIGraphicsImageRenderer(size: CGSize(width: 800, height: 1000), format: .unitScale).jpegData(withCompressionQuality: 0.95) { context in
             UIColor.darkGray.setFill()
             context.fill(CGRect(x: 0, y: 0, width: 800, height: 1000))
         }

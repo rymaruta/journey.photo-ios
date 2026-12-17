@@ -322,7 +322,7 @@ struct AskSpotCarousel: View {
                                 }
                         }
                     }
-                    // 回 1619・1626 の絵 11z2: contentMargins でも safeAreaPadding でも1枚目の札の左が約 6pt（模型は 16）だった。
+                    // 回 1619・1626 の絵（答えの絵。今は 11z5 と `CriticalFlowTests.testSearchAskOpensFromHomeAndAnswers` の添付）: contentMargins でも safeAreaPadding でも1枚目の札の左が約 6pt（模型は 16）だった。
                     // 余白は並びの中に直に付ける（2026-11-20 判断）。止まる位置は `AskCardSnap` が札の幅＋12 ごとにそろえる
                     .padding(.horizontal, JPSpace.gutter)
                 }
@@ -339,7 +339,7 @@ struct AskSpotCarousel: View {
                 .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .named(AskCarouselStats.space)).minX }) { x in
                     AskCarouselStats.shared.position("scroll", x)
                 }
-                // 回 1619〜1641 の絵 11z2、11z5: 答えが出た直後だけ1枚目の札の左が約 6pt（少しあとの絵、送ったあと、大きな字では 16）。
+                // 回 1619〜1641 の絵（答えの絵と 11z5）: 答えが出た直後だけ1枚目の札の左が約 6pt（少しあとの絵、送ったあと、大きな字では 16）。
                 // 並べ直し（並びの幅が決まる、案内の文の詳細が届く）が終わってから1回だけ、1枚目を左から 16 へ送り直す（動きなし）。
                 // どの変化のあとにずれるかは `search.ask.cardProbe` の記録で見る
                 .onChange(of: settled) { _, _ in

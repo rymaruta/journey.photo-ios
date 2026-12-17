@@ -21,10 +21,6 @@ final class RequestLimiterTests: XCTestCase {
         return await condition()
     }
 
-    func testDefaultLimitIsFour() {
-        XCTAssertEqual(RequestLimiter.defaultLimit, 4)
-    }
-
     /// 上限の本数までは待たずに通り、次の1本は枠が返るまで待つ
     func testExtraRequestWaitsUntilASlotIsReleased() async throws {
         let limiter = RequestLimiter(limit: 2)

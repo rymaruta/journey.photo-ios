@@ -14,7 +14,7 @@ final class TripBookCardRendererTests: XCTestCase {
 
     /// 明るい写真（昼の空と雪・下の方に橙の動物の形）。4:5 なので切り抜かずに枠にそのまま入る
     private func brightPhoto() -> Data {
-        UIGraphicsImageRenderer(size: CGSize(width: 1600, height: 2000)).jpegData(withCompressionQuality: 0.95) { ctx in
+        UIGraphicsImageRenderer(size: CGSize(width: 1600, height: 2000), format: .unitScale).jpegData(withCompressionQuality: 0.95) { ctx in
             UIColor(red: 0.62, green: 0.80, blue: 0.95, alpha: 1).setFill()
             ctx.fill(CGRect(x: 0, y: 0, width: 1600, height: 1100))
             UIColor(red: 0.96, green: 0.96, blue: 0.94, alpha: 1).setFill()
@@ -27,7 +27,7 @@ final class TripBookCardRendererTests: XCTestCase {
 
     /// 暗い写真（夜の街の灯り）
     private func darkPhoto() -> Data {
-        UIGraphicsImageRenderer(size: CGSize(width: 2000, height: 1500)).jpegData(withCompressionQuality: 0.95) { ctx in
+        UIGraphicsImageRenderer(size: CGSize(width: 2000, height: 1500), format: .unitScale).jpegData(withCompressionQuality: 0.95) { ctx in
             UIColor(red: 0.04, green: 0.06, blue: 0.14, alpha: 1).setFill()
             ctx.fill(CGRect(x: 0, y: 0, width: 2000, height: 1500))
             UIColor(red: 1.0, green: 0.78, blue: 0.35, alpha: 1).setFill()
@@ -123,9 +123,7 @@ private enum LegacyTripBookCard {
                        height(lines.period, mono, 2), height(lines.stats, body, 2)]
         let gaps: [Double] = [20, 22, 18]
         let top = max(margin, size.height - margin - heights.reduce(0, +) - gaps.reduce(0, +))
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        return UIGraphicsImageRenderer(size: size, format: format).jpegData(withCompressionQuality: 0.88) { _ in
+        return UIGraphicsImageRenderer(size: size, format: .unitScale).jpegData(withCompressionQuality: 0.88) { _ in
             UIColor.black.setFill()
             UIRectFill(CGRect(origin: .zero, size: size))
             if let cover, let image = UIImage(data: cover) {

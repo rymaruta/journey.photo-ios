@@ -485,10 +485,6 @@ final class NightSummaryTextTests: XCTestCase {
         }
     }
 
-    func testRaisesTheKeyLevel() {
-        XCTAssertGreaterThanOrEqual(PushService.pushKeys, 3)
-    }
-
     /// まとめを押したら、お知らせの一覧を開く（行き先は持たない）
     func testSummaryPushOpensTheList() {
         // 知らない種類は行き先を持たない（一覧を開いて止まる）

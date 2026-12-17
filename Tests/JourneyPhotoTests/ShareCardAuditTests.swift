@@ -78,7 +78,9 @@ final class ShareCardAuditTests: XCTestCase {
         case "空9:16": size = CGSize(width: 1080, height: 1920)
         default: size = CGSize(width: 1600, height: 1200)
         }
-        return UIGraphicsImageRenderer(size: size).jpegData(withCompressionQuality: 0.95) { context in
+        // 倍率は 1（2026-12-17 判断・札 #879）。`UIGraphicsImageRenderer(size:)` だけだと画面の倍率 3 で作り、
+        // パノラマが 12000×3000（3600 万画素）になる。1 本で 26 回読み込む上に 3 本を同時に流すので、重く、メモリも食う
+        return UIGraphicsImageRenderer(size: size, format: .unitScale).jpegData(withCompressionQuality: 0.95) { context in
             let cg = context.cgContext
             switch kind {
             case "白", "白4:5", "白1:1": UIColor.white.setFill(); cg.fill(CGRect(origin: .zero, size: size))
@@ -452,6 +454,19 @@ final class ShareCardAuditTests: XCTestCase {
             XCTAssertEqual(String(format: "%.4f", together[index].minTextContrast),
                            String(format: "%.4f", one.minTextContrast), "\(index)")
         }
+    }
+
+    /// 見本の写真は、書いた大きさのとおりの画素で作る（倍率 3 に戻すと、1600×1200 が 4800×3600 になって落ちる・札 #879）
+    func testSamplePhotosAreOneToOne() throws {
+        let expected: [String: CGSize] = ["白": CGSize(width: 1600, height: 1200), "パノラマ": CGSize(width: 4000, height: 1000),
+                                          "縦長": CGSize(width: 1000, height: 2400)]
+        for (name, size) in expected {
+            let image = try XCTUnwrap(UIImage(data: try XCTUnwrap(Self.photos[name])), name)
+            let cg = try XCTUnwrap(image.cgImage, name)
+            XCTAssertEqual(CGSize(width: cg.width, height: cg.height), size, "\(name) の見本が書いた大きさと違う")
+        }
+        let extra = try XCTUnwrap(UIImage(data: try XCTUnwrap(Self.extraPhotos["空9:16"]))?.cgImage)
+        XCTAssertEqual(CGSize(width: extra.width, height: extra.height), CGSize(width: 1080, height: 1920))
     }
 
     /// 全部の型が下の試験に並んでいるか（型を足したら試験も足す）
