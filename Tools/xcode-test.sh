@@ -21,6 +21,12 @@ cd "$(dirname "$0")/.."
 
 mode="${1:?build / unit / ui のどれかを渡す}"
 LOG="${XCODE_LOG:-/tmp/xcodebuild-full.log}"
+# 2026-12-17 判断（札 #961）: 段の中の時間を `measured [xt] …` の行で出す（この道具が起動してからの秒）。
+# PR の検証の単体の段で、「組む段の品で流します」の行が出るまでに 2.4〜4.6 分かかっていた（run 49934426221 ほか 10 回）。どこで使うかは行で分かる
+phase() { echo "measured [xt] $mode $1 ${SECONDS}s"; }
+if command -v sysctl >/dev/null 2>&1; then
+    echo "measured [host] cpu=$(sysctl -n hw.ncpu 2>/dev/null) mem=$(( $(sysctl -n hw.memsize 2>/dev/null || echo 0) / 1073741824 ))GB"
+fi
 # 機種名は固定しない（Xcode が上がると入っているシミュレータが替わる）。
 # 3段で同じ機種を使うよう、ワークフローが `DEVICE` を渡せる
 DEVICE="${DEVICE:-$(python3 Tools/pick-simulator.py)}"
@@ -33,6 +39,7 @@ if [ -n "$SIM_UDID" ]; then
 else
     SIM_DEST="platform=iOS Simulator,name=$DEVICE,arch=arm64"
 fi
+phase "行き先を決めた"
 
 # **1本ごとの時間の上限（秒）。** 2026-10-18 判断。
 # 🔴 上限が無いと、1本が待ち続けたときに段ごと 90分のジョブの上限まで抜けられない。
@@ -86,6 +93,11 @@ case "$mode" in
         extra="$extra -test-timeouts-enabled YES"
         extra="$extra -default-test-execution-time-allowance $UNIT_TIME_ALLOWANCE"
         extra="$extra -maximum-test-execution-time-allowance $UNIT_TIME_MAXIMUM"
+        # 単体テストを同じ Mac の中で並べて流す（2026-12-17・札 #961）。シミュレーターの複製ごとに別のプロセスで、組ごとに割り振る
+        # （プロセス全体の共有物は複製ごとに分かれるので、今より混ざらない）。台の数は増やさない。1 なら今まで通り1本ずつ
+        if [ "${UNIT_PARALLEL_WORKERS:-1}" -gt 1 ]; then
+            extra="$extra -parallel-testing-enabled YES -parallel-testing-worker-count $UNIT_PARALLEL_WORKERS"
+        fi
         ;;
     ui)
         result="${1:?結果の .xcresult の置き場を渡す}"
@@ -148,6 +160,7 @@ if [ -z "${XCTESTRUN:-}" ] && [ "$mode" != "build" ]; then
         echo "組む段の品で流します: $(basename "$built")"
     fi
 fi
+phase "品を見つけた"
 if [ -n "${XCTESTRUN:-}" ]; then
     if [ "$mode" = "build" ]; then
         echo "XCTESTRUN は組んだ品で流すとき（unit・ui）だけ渡す" >&2
@@ -200,6 +213,7 @@ if { [ "$mode" = "unit" ] || { [ "$mode" = "ui" ] && [ "${STORE_STATUS_BAR:-}" =
         DEVICE="$DEVICE" bash Tools/warm-simulator.sh "$products" | tee -a "$LOG"
     fi
 fi
+phase "温め終わり"
 
 # **流し始めから最初のテストまでの内訳を数で出す**（札 #610・2026-11-14 判断）。
 # 単体テストの段で、結果の置き場を書いてから最初のテストが始まるまで 78〜526秒と回ごとに大きく違った
@@ -258,5 +272,7 @@ xcodebuild \
         echo "::group::シミュレーターでアプリが落ちた記録"
         python3 Tools/sim-crash-summary.py "$crash_marker" || true
         echo "::endgroup::"
+        phase "xcodebuild が落ちた"
         exit 1
     }
+phase "xcodebuild 終わり"
