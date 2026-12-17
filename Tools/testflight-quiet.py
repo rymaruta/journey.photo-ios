@@ -8,8 +8,15 @@
 
 - 切るのは、そのビルドの `buildBetaDetails.autoNotifyEnabled`（Apple の App Store Connect API。画面では
   「テスターに自動で通知」）。既定は「知らせる」で、こちらの上げ方（`app-store-connect publish`）は何も指定していなかった
-- **処理が終わる前に切る。** 処理が終わると、自動配布の内部グループに配られ、その時に知らせが出る。
+- **処理が終わる前に切る。** 処理が終わると、自動配布のグループに配られ、その時に知らせが出る。
   処理が終わったあとに切れた回は、その回の知らせはもう出ているかもしれないので、警告で知らせる
+- 2026-12-17 判断: 最初の出荷（1.5.16）で、切れたのは処理が終わったあと（VALID）だった。見立ては、`/v1/builds` に
+  `filter[processingState]` を付けていなかったので、処理中のビルドが一覧に出てこなかった（fastlane の spaceship は
+  PROCESSING,FAILED,INVALID,VALID の全部を明示して渡している）。全部の状態を渡し、`buildBetaDetail` は
+  一覧の中に無ければ `/v1/builds/{id}/buildBetaDetail` で直に読む（codemagic-cli-tools はこの道で、処理中の詳細
+  `internalBuildState=PROCESSING` を読んで待つ）。直したあとの出荷で確かめる（確かめていない）
+- Apple の資料では `autoNotifyEnabled` は「外部グループに配られたときに招待を自動で送るか」の設定。
+  内部グループへの通知がこれで止まるかは、資料からは確かめられていない
 - 配る（グループに入る）ことは止めない。テスターは TestFlight アプリを開けば新しいビルドを入れられる
 - 書くのは PATCH だけ（同じ値を何度送っても同じ）。鍵とビルドの id はログに出さない
 - この段が失敗しても上げることは止めない（呼ぶ側が警告にする）
@@ -38,6 +45,8 @@ def find_build(c, app_id: str, version: str, build: str) -> tuple[dict | None, d
         "filter[app]": app_id,
         "filter[version]": build,
         "filter[preReleaseVersion.version]": version,
+        # 付けないと処理中のビルドが一覧に出ず、VALID になってから見つかる（2026-12-17 判断。上の注記）
+        "filter[processingState]": "PROCESSING,FAILED,INVALID,VALID",
         "include": "buildBetaDetail",
         "fields[builds]": "version,processingState,buildBetaDetail",
         "fields[buildBetaDetails]": "autoNotifyEnabled,internalBuildState,externalBuildState",
@@ -50,6 +59,16 @@ def find_build(c, app_id: str, version: str, build: str) -> tuple[dict | None, d
     rel = ((b.get("relationships") or {}).get("buildBetaDetail") or {}).get("data") or {}
     detail = next((x for x in page.get("included") or []
                    if x.get("type") == "buildBetaDetails" and x.get("id") == rel.get("id")), None)
+    if detail is None:
+        # 一覧の中に詳細が無いときは、ビルドから直に読む（無ければ、まだ作られていない）
+        try:
+            one = c.get(f"/v1/builds/{b['id']}/buildBetaDetail",
+                        {"fields[buildBetaDetails]": "autoNotifyEnabled,internalBuildState,externalBuildState"})
+        except ApiError as e:
+            if e.status != 404:
+                raise
+            one = {}
+        detail = one.get("data") or None
     return b, detail
 
 

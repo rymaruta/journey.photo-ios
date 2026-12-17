@@ -5,6 +5,8 @@
 - もう切れているなら書かない
 - 処理が終わったあとに切れた回は「この回の知らせは出たかもしれない」と言う
 - 時間の内に現れなければ失敗（1）を返す
+- 2026-12-17: 一覧に `filter[processingState]` で PROCESSING を含める（付けないと処理中のビルドが見えず、
+  VALID になってから切ることになった）。詳細が一覧に入っていなくても、ビルドから直に読んで処理中に切る
 """
 import importlib.util
 import pathlib
@@ -18,15 +20,25 @@ spec.loader.exec_module(tfq)
 class Fake:
     """GET は呼ばれた回ごとに pages を順に返す（尽きたら最後のもの）。PATCH は記録して値を持つ"""
 
-    def __init__(self, pages, notify=True, state="PROCESSING"):
+    def __init__(self, pages, notify=True, state="PROCESSING", inline_detail=True, detail_404=False):
         self.pages, self.notify, self.state = list(pages), notify, state
+        self.inline_detail, self.detail_404 = inline_detail, detail_404
         self.gets, self.patches = [], []
 
     def get(self, path, params=None):
         self.gets.append((path, dict(params or {})))
+        if path == "/v1/builds/b1/buildBetaDetail":
+            if self.detail_404:
+                raise tfq.ApiError(404, "NOT_FOUND")
+            return {"data": {"type": "buildBetaDetails", "id": "d1", "attributes": {"autoNotifyEnabled": self.notify}}}
+        # Apple は processingState を渡さないと処理中のビルドを返さない（見立て）。模型もそう振る舞う
+        states = (params or {}).get("filter[processingState]", "VALID").split(",")
         present = self.pages.pop(0) if len(self.pages) > 1 else self.pages[0]
-        if not present:
+        if not present or self.state not in states:
             return {"data": []}
+        if not self.inline_detail:
+            return {"data": [{"type": "builds", "id": "b1", "attributes": {"version": "1", "processingState": self.state},
+                              "relationships": {"buildBetaDetail": {"data": None}}}]}
         return {
             "data": [{"type": "builds", "id": "b1", "attributes": {"version": "1", "processingState": self.state},
                       "relationships": {"buildBetaDetail": {"data": {"type": "buildBetaDetails", "id": "d1"}}}}],
@@ -86,6 +98,30 @@ class QuietTests(unittest.TestCase):
 
     def test_gives_up_after_budget(self):
         c = Fake([False])
+        code, line = self.go(c, budget=60)
+        self.assertEqual(code, 1)
+        self.assertEqual(c.patches, [])
+        self.assertIn("現れず", line)
+
+    def test_sees_processing_build_so_it_is_turned_off_before_processing_ends(self):
+        # 回帰: filter[processingState] に PROCESSING が入っていないと、処理中のビルドは見えず patches が空のまま
+        c = Fake([True], state="PROCESSING")
+        code, line = self.go(c)
+        self.assertEqual(code, 0)
+        self.assertEqual(len(c.patches), 1)
+        self.assertIn("処理中", line)
+        self.assertIn("PROCESSING", c.gets[0][1]["filter[processingState]"].split(","))
+
+    def test_reads_detail_directly_when_list_does_not_include_it(self):
+        c = Fake([True], inline_detail=False)
+        code, line = self.go(c)
+        self.assertEqual(code, 0)
+        self.assertEqual(len(c.patches), 1)
+        self.assertIn("処理中", line)
+        self.assertEqual(c.patches[0][1], "/v1/buildBetaDetails/d1")
+
+    def test_waits_when_detail_not_created_yet(self):
+        c = Fake([True], inline_detail=False, detail_404=True)
         code, line = self.go(c, budget=60)
         self.assertEqual(code, 1)
         self.assertEqual(c.patches, [])
