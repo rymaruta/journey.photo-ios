@@ -3,30 +3,43 @@ import SwiftUI
 // 「AI に頼む」の答えの見た目 案A（札 #663・2026-11-20 owner 承認「推奨いいね」）。
 // 模型: Artifact「AI に頼む 答えの見た目」（https://claude.ai/artifact/JQU5fnbW8J6RjKqT7P8qpU）の A。
 // 値は模型どおり（板「journey.photo iOS」の黒塗りの真鍮。DesignSystem 01〜05、Components 01〜06）。
-// - はじめの1〜2文は明朝 20pt（4行を超えるときは 18pt・`AskAnswerShape.leadPointSize`）
+// - 答えの文は本文の字の普通の段落（`AskReply`・2026-12-17 判断。前は明朝 20pt の見出しの形）
 // - 写真の大きな札（幅 268、写真の高さ 190、角 16）を横に送る。札には名前（明朝 18）、理由（13、text-2。どちらも 2026-12-15 から行数で切らない）、
 //   おすすめの季節と撮影に向く時間帯のチップ（台帳に欄がある所だけ）、「行きたい」（高さ 36、当たり 44）
 // - 札を送ると地図のピンが大きくなり（`SpotMapMarker.selected`）、ピンを押すと札がその場所へ送られる
 // - 札を押すと観光スポットの頁、写真を押すと持ち主の写真の詳細へ（写真の格子は `AskThreadView.photoGrid`）
 // - 圏外では地図を出さない。写真を控えていない所は印だけ
 
-/// 頭の1〜2文（明朝）。断りの1行も同じ所に 18pt で置く
-struct AskLead: View {
+/// 答えの文（2026-12-17 判断・owner「書式的なのがきらい」「レイアウトと改善して」）。
+///
+/// 人が話すような文が読みやすく見えるよう、見出しの明朝や枠の箱をやめ、本文の字の普通の段落で出す。
+/// 値はデザインの板 頁24「根拠つきで答える AI」の答えの文どおり（15、行の高さ 1.7、text-1）。段落の間は 10。
+/// 断りの1行、AI を使わない答え（使い方の頁の文、決まり文）も同じ形で出す（答えごとに見た目を割らない）
+struct AskReply: View {
     let text: String
-    var small = false
+
+    /// 段落（改行で分ける。空の行は詰める）
+    nonisolated static func paragraphs(_ text: String) -> [String] {
+        text.components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+    }
 
     var body: some View {
-        let size = AskAnswerShape.leadPointSize(text, small: small)
-        Text(text)
-            .font(JPFont.display(size, relativeTo: .title3))
-            .tracking(size * 0.02)
-            // 模型の行の高さ 1.55
-            .lineSpacing(size * 0.3)
-            .foregroundStyle(WebTheme.text)
-            .fixedSize(horizontal: false, vertical: true)
-            // 2026-12-15 判断（札 #938）: 長く押すと答えの文をコピーできる（AI の答えはアプリの文で、ほかの人の写真ではない）
-            .textSelection(.enabled)
-            .frame(maxWidth: .infinity, alignment: .leading)
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(Array(Self.paragraphs(text).enumerated()), id: \.offset) { _, paragraph in
+                Text(paragraph)
+                    .font(JPFont.body)
+                    // 行の高さ 1.7（15pt の字に 7pt を足す。字の大きさの設定に合わせて間も広がる）
+                    .lineSpacing(7)
+                    .foregroundStyle(WebTheme.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                    // 2026-12-15 判断（札 #938）: 長く押すと答えの文をコピーできる（AI の答えはアプリの文で、ほかの人の写真ではない）
+                    .textSelection(.enabled)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -73,10 +86,11 @@ struct AskLoadingSkeleton: View {
             Label(AskText.loading, systemImage: "sparkle")
                 .jpSystemFont(13, relativeTo: .footnote)
                 .foregroundStyle(WebTheme.text2)
-            VStack(alignment: .leading, spacing: 10) {
-                bone(height: 20).padding(.trailing, 40)
-                // 2行目は幅 60%
-                bone(height: 20).padding(.trailing, 140)
+            // 答えの文の骨格（本文の字の3行。3行目は幅 60%）
+            VStack(alignment: .leading, spacing: 11) {
+                bone(height: 14).padding(.trailing, 24)
+                bone(height: 14).padding(.trailing, 40)
+                bone(height: 14).padding(.trailing, 140)
             }
             switch kind {
             case .cards?, .compare?:

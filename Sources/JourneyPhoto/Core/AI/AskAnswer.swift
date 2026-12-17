@@ -137,7 +137,8 @@ enum AskText {
     // （AI に頼むの下の欄、旅行プランの「AI で作る」の札、自分で頼むのシート、組み直しのチップ）。
     // 外部の AI に送ることの知らせと明示の許可は、初めて送る前の同意の画面（`AIServerConsent`・`AIServerConsentSheet`）で済んでいる
     // （App Store 審査ガイドライン 5.1.2(i)、プライバシーポリシー第9条）。同意の画面と、設定から取り消す行はそのまま残す
-    static var generalBadge: String { L("一般的な答え", "General answer") }
+    /// 一般的な知識で答えたときの、答えの下の1文（2026-12-17 判断: 枠の札「一般的な答え」をやめて文にした）
+    static var generalNote: String { L("アプリの中の情報ではなく、一般的な知識で答えています。", "Answered from general knowledge, not from info in the app.") }
     static var spotsSource: String { L("観光スポットの情報", "tourist spot info") }
     static var followUp: String { L("続けて聞く", "Ask a follow-up") }
     static var makePlan: String { L("旅行プランにする", "Make a trip plan") }
@@ -211,40 +212,30 @@ enum AskServerNotice {
 /// **字数で切らない**。前は札のある答えを 80 字、文だけの答えを 300 字で切り、「…」で終わったり後ろの行が消えたりしていた。
 /// 長さは AI への頼み（端末は 60 字と 300 字、サーバーは 120〜200 字）で決め、画面では言い切った文を全部出す。
 /// 札のある答えで箇条の行を文に混ぜない決まり（台帳に無い所を AI が作った恐れ）は今までどおり
+///
+/// 2026-12-17 判断（owner「書式的なのがきらい」）: 文だけの答えも箇条や番号で返さず、普通の文にそろえる（`AskSpeech`）
 enum AskAnswerShape {
 
-    // MARK: - 案A の頭の1〜2文（2026-11-20 owner 承認・Artifact「AI に頼む 答えの見た目」）
+    // MARK: - 頭の文
 
-    /// 明朝の大きさ。ふだんは 20pt、20pt で4行を超える長さ（約68字・390pt の画面で1行約17字）なら 18pt
-    static let leadLargeSize: Double = 20
-    static let leadSmallSize: Double = 18
-    static let leadLargeMaxChars = 68
+    // 2026-12-17 判断（owner「書式的なのがきらい」「レイアウトと改善して」）: 頭の文を明朝 20pt の見出しの形で出すのをやめ、
+    // 答えの文はいつも本文の字の普通の段落で出す（`AskReply`・デザインの板 頁24 の答えの文と同じ 15、行の高さ 1.7）。
+    // 字の大きさを長さで変える決まり（20pt と 18pt）と、長い答えだけ札の箱に入れる決まりは要らなくなったので消した
 
-    static func leadPointSize(_ text: String, small: Bool = false) -> Double {
-        small || text.count > leadLargeMaxChars ? leadSmallSize : leadLargeSize
-    }
-
-    /// 観光スポットの札のある答えの、札の上の明朝の1〜2文。AI の答えは文（20pt か 18pt）、
-    /// AI を使わない答え（使い切った、圏外）は見出し（「冬の案内がある観光スポット（6か所）」）を 18pt で
-    static func leadLine(_ a: AskAnswer) -> (text: String, small: Bool)? {
+    /// 観光スポットの札のある答えの、札の上の文。AI の答えは AI の文、AI を使わない答え（使い切った、圏外）は
+    /// アプリの決まり文（「秋に向く所を2つ選びました。」）
+    static func leadLine(_ a: AskAnswer) -> String? {
         // 2026-11-21 判断（札 #675 の答えの形・版3「圏外と使い切った」）: AI を使わずに札を選んだ答え（圏外、使い切った、
         // ログインしていない）は、形はそのまま、頭の文はアプリの決まり文（「秋に向く所を2つ選びました。」）
         if !a.usedAI, a.engine != .refused, !a.spotIds.isEmpty, a.kind != .plan {
             let labels = ShootingTime.Season.allCases.map(\.label)
             let season = a.chips.first { labels.contains($0) }
-            return (AskLeadCheck.pickedLine(count: a.spotIds.count, season: season), true)
+            return AskLeadCheck.pickedLine(count: a.spotIds.count, season: season)
         }
-        if a.usedAI, !a.text.isEmpty { return (a.text, leadPointSize(a.text) < leadLargeSize) }
-        if let heading = a.heading, !heading.isEmpty { return (heading, true) }
-        if !a.text.isEmpty { return (a.text, true) }
+        if a.usedAI, !a.text.isEmpty { return a.text }
+        if let heading = a.heading, !heading.isEmpty { return heading }
+        if !a.text.isEmpty { return a.text }
         return nil
-    }
-
-    /// 本文の字の札で出す AI の答えか: 札の無い文だけの答え（種類が text と steps）で、頭の文の長さ（`leadLargeMaxChars`）を
-    /// 超えるか、2行以上あるもの（2026-12-01 判断）。短い答えは今までどおり明朝の頭の文
-    static func bodyText(_ a: AskAnswer) -> Bool {
-        guard a.usedAI, a.spotIds.isEmpty, a.kind == .text || a.kind == .steps else { return false }
-        return a.text.count > leadLargeMaxChars || a.text.contains("\n")
     }
 
     struct Shaped: Equatable {
@@ -252,7 +243,7 @@ enum AskAnswerShape {
         var reasons: [String: String]
     }
 
-    /// `textOnly`: 札の無い文だけの答え（種類が text と steps）。合わない箇条も1行ずつ文として残す
+    /// `textOnly`: 札の無い文だけの答え（種類が text と steps）。合わない箇条も文として残す（`AskSpeech` が普通の文にする）
     static func shape(_ text: String, spots: [OfficialSpot], textOnly: Bool = false) -> Shaped {
         var leadLines: [String] = []
         var reasons: [String: String] = [:]
@@ -268,38 +259,19 @@ enum AskAnswerShape {
                 if reasons[spot.spotId] == nil, !pair.reason.isEmpty { reasons[spot.spotId] = pair.reason }
                 continue
             }
-            if hasListMark(line) {
-                // 札のある答えでは、札に合わない箇条は文に混ぜない（台帳に無い所を AI が作った恐れがある）
-                if textOnly { leadLines.append(itemLine(line)) }
-                continue
-            }
+            // 札のある答えでは、札に合わない箇条は文に混ぜない（台帳に無い所を AI が作った恐れがある）
+            if hasListMark(line), !textOnly { continue }
             leadLines.append(line)
         }
-        return Shaped(lead: textOnly ? body(leadLines) : lead(leadLines.joined()), reasons: reasons)
+        let joined = leadLines.joined(separator: "\n")
+        return Shaped(lead: textOnly ? AskSpeech.plain(joined) : lead(joined), reasons: reasons)
     }
 
-    /// 文だけの答えの1行。記号の印（「-」「•」）は外し、番号の印（「1.」）は手順の順なので残す
-    static func itemLine(_ line: String) -> String {
-        guard let first = line.first, !first.isNumber else { return line }
-        return dropListMark(line)
-    }
-
-    /// 文だけの答え。行ごとに太字の印を外し、箇条へつなぐ「:」は句点にして、行の切れ目で並べる（字数では切らない）
-    static func body(_ lines: [String]) -> String {
-        lines.compactMap { raw -> String? in
-            // 太字の印（**）だけ外す。「投稿」のようなかぎかっこは、押す所の名前なので残す
-            var line = raw.replacingOccurrences(of: "**", with: "").trimmingCharacters(in: .whitespaces)
-            if line.hasSuffix(":") || line.hasSuffix("：") { line = String(line.dropLast()) + "。" }
-            return line.isEmpty ? nil : line
-        }
-        .joined(separator: "\n")
-    }
-
-    /// 札のある答えの頭の文。印を外し、箇条へつなぐ終わり（「次の通りです:」）は句点にする（字数では切らない・2026-12-15 判断）
+    /// 札のある答えの頭の文。1つの段落の普通の文にし、箇条へつなぐ終わり（「次の通りです:」）は句点にする
+    /// （字数では切らない・2026-12-15 判断）
     static func lead(_ text: String) -> String {
-        var t = stripMarkup(text).trimmingCharacters(in: .whitespacesAndNewlines)
-        if t.hasSuffix(":") || t.hasSuffix("：") { t = String(t.dropLast()) + "。" }
-        return t
+        let plain = AskSpeech.plain(stripMarkup(text))
+        return plain.replacingOccurrences(of: "\n", with: AskSpeech.isEnglish(plain) ? " " : "")
     }
 
     /// はじめの1文（畳んだ答えの1行や、台帳の案内を札に添えるとき）。句点は残す

@@ -175,9 +175,9 @@ struct AskThreadView: View {
                 // 報告した答えは隠す（2026-11-26・審査 1.2）
                 AIAnswerHiddenLine()
             } else if a.engine == .refused {
-                // 断りは頭の文だけ（一手も次に頼めることも出さない・回数は使わない）。明朝 18。
+                // 断りは頭の文だけ（一手も次に頼めることも出さない・回数は使わない）。
                 // 2026-11-20 判断: 続けて聞く欄を自動で選ばない（キーボードが断りの1行を覆う）
-                AskLead(text: a.text, small: true)
+                AskReply(text: a.text)
                     .accessibilityIdentifier("search.ask.refusal")
             } else {
                 switch a.state {
@@ -236,17 +236,17 @@ struct AskThreadView: View {
         .accessibilityIdentifier("search.ask.answer")
     }
 
-    /// 頭の文（明朝 20、長いときは 18）。使い方の頁の行（AI を使わない答え）と、AI の文だけの長い答え（`AskAnswerShape.bodyText`）は
-    /// 本文の字の札で出す（2026-12-01 判断: 300 字の答えを見出し用の明朝で出していた）
+    /// 答えの文（2026-12-17 判断・owner「書式的なのがきらい」「レイアウトと改善して」）。どの答えも本文の字の普通の段落
+    /// （`AskReply`）で出す。前は短い答えを明朝 20 の見出しの形、長い答えと使い方の頁の行を枠の箱で出し分けていた。
+    /// AI の文は出す前にも普通の文にそろえる（`AskSpeech`。前の版の控えから戻した、箇条書きの答えのため）
     @ViewBuilder
     private func leadView(_ a: AskAnswer, layout: AskAnswerLayout, spots: [OfficialSpot]) -> some View {
-        if layout == .leadOnly, !a.text.isEmpty, a.engine == .table || AskAnswerShape.bodyText(a) {
-            textCard(a.text, general: a.general)
-        } else if let lead = AskAnswerShape.leadLine(a) {
+        let line = layout == .leadOnly && a.engine == .table && !a.text.isEmpty ? a.text : AskAnswerShape.leadLine(a)
+        if let line {
             VStack(alignment: .leading, spacing: JPSpace.xs) {
-                if a.general, layout == .leadOnly { generalBadge }
-                AskLead(text: lead.text, small: lead.small)
+                AskReply(text: a.usedAI ? AskSpeech.plain(line) : line)
                     .accessibilityIdentifier("search.ask.text")
+                if a.general, layout == .leadOnly { generalNote }
             }
         }
     }
@@ -284,32 +284,13 @@ struct AskThreadView: View {
         }
     }
 
-    private var generalBadge: some View {
-        Text(AskText.generalBadge)
-            .font(JPFont.caption.weight(.semibold))
-            .foregroundStyle(WebTheme.text2)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 1)
-            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(WebTheme.line, lineWidth: JPStroke.hairline))
+    /// 一般的な知識で答えた印（2026-12-17 判断: 枠の札をやめ、答えの下の小さな1文にした）
+    private var generalNote: some View {
+        Text(AskText.generalNote)
+            .font(JPFont.caption)
+            .foregroundStyle(WebTheme.text3)
+            .fixedSize(horizontal: false, vertical: true)
             .accessibilityIdentifier("search.ask.general")
-    }
-
-    /// 使い方の頁の行（AI を使わない答え）。札 #0E0E0F、縁 白 8%、角 16
-    private func textCard(_ text: String, general: Bool) -> some View {
-        VStack(alignment: .leading, spacing: JPSpace.xs) {
-            if general { generalBadge }
-            Text(text)
-                .font(JPFont.body)
-                .foregroundStyle(WebTheme.text)
-                .fixedSize(horizontal: false, vertical: true)
-                // 長く押すとコピーできる（`AskLead` と同じ。札 #938）
-                .textSelection(.enabled)
-                .accessibilityIdentifier("search.ask.text")
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .jpCardFace()
     }
 
     // MARK: - 一手（押しても AI は呼ばない）
