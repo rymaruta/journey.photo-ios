@@ -57,6 +57,10 @@ FRAMES = [
 SMALL_FALLBACK = (1170, 2532)
 OTHER_KINDS = {
     "small": [(750, 1334), (1080, 2340), (1125, 2436), SMALL_FALLBACK],
+    # 2026-12-16（札 #953・`pick-ui-tests.py` の `いろいろな大きさ`）: 標準の 6.1 インチ（393pt。iPhone 16、15 など）と、
+    # Air（420pt）。標準と Pro の 402pt（iPhone 17、18、Pro）は App Store の中型の枠（`medium`）と同じ選び方
+    "standard": [(1179, 2556)],
+    "air": [(1260, 2736)],
 }
 
 
@@ -254,6 +258,11 @@ KNOWN_SIZES = {
     "iPhone Air": (1260, 2736),
     "iPhone 17": (1206, 2622),
     "iPhone 17e": (1170, 2532),
+    # 2026-12-16（札 #953）: 標準の 6.1 インチ（393pt・`standard`）。Apple の機種の仕様
+    "iPhone 16": (1179, 2556),
+    "iPhone 16 Pro": (1206, 2622),
+    "iPhone 15": (1179, 2556),
+    "iPhone 15 Pro": (1179, 2556),
     "iPhone SE (2nd generation)": (750, 1334),
     "iPhone SE (3rd generation)": (750, 1334),
     "iPhone 12 mini": (1080, 2340),
@@ -399,7 +408,7 @@ def main():
     if len(sys.argv) == 3 and sys.argv[1] == "--device":
         name = device_for(sys.argv[2])
         if not name:
-            what = "小さい画面（375pt）の UI テストを流す機種" if sys.argv[2] in OTHER_KINDS else "App Store 用の絵を撮る機種"
+            what = "大きさを変えて UI テストを流す機種" if sys.argv[2] in OTHER_KINDS else "App Store 用の絵を撮る機種"
             print(f"::error::{what}（{sys.argv[2]}）のシミュレータがありません（縮めて合わせない）", file=sys.stderr)
             return 1
         print(name)
