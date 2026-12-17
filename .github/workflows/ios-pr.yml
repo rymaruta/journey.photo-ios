@@ -481,7 +481,7 @@ jobs:
             XCODE_LOG="build/logs/exp-$label.log" bash Tools/xcode-test.sh build > "build/logs/exp-$label.out" 2>&1
             local rc=$?
             local n; n="$(grep -c '^SwiftCompile' "build/logs/exp-$label.log" 2>/dev/null || true)"
-            local files; files="$(grep -h '^SwiftCompile normal arm64 /' "build/logs/exp-$label.log" | sed 's# (in target.*##; s#.*/##' | sort -u | head -5 | tr '\n' ' ')"
+            local files; files="$(grep -h '^SwiftCompile normal arm64 /' "build/logs/exp-$label.log" | sed 's# (in target.*##; s#.*/##' | sort -u | head -5 | tr '\n' ' ' || true)"
             echo "measured [exp] $label rc=${rc} $((SECONDS - t))s swiftcompile_lines=${n} files=${files}"
           }
           run_build nochange
