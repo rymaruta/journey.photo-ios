@@ -127,5 +127,24 @@ class RestoreTests(unittest.TestCase):
             self.assertGreater(mtime(t.p("F7.swift")), newest_saved)
 
 
+class SaveTests(unittest.TestCase):
+    def test_unreadable_or_vanished_file_is_skipped(self):
+        from unittest import mock
+        with Tree() as t:
+            write(t.p("A.swift"), "a")
+            write(t.p("B.swift"), "b")
+            real = nm.digest
+
+            def flaky(path):
+                if path.endswith("B.swift"):
+                    raise PermissionError("読めない")
+                return real(path)
+
+            with mock.patch.object(nm, "digest", flaky):
+                count, targets = nm.save(t.root, t.derived)
+            self.assertEqual((count, targets), (1, 1))
+            self.assertEqual(list(nm.load(t.derived)), ["A.swift"])
+
+
 if __name__ == "__main__":
     unittest.main()

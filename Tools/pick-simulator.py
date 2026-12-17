@@ -73,11 +73,8 @@ def main():
         return 0
     raw = subprocess.run(["xcrun", "simctl", "list", "devices", "available", "-j"],
                          capture_output=True, text=True, check=True).stdout
-    # `--udid <名前>`: その名前の1台の UDID（UDID を渡せばそのまま返す）。シミュレータを名前で扱う所は全部これを通す
+    # `--udid <名前>`: その名前の1台の UDID（UDID を渡された場合は、上で一覧を取る前に返している）。シミュレータを名前で扱う所は全部これを通す
     if len(sys.argv) == 3 and sys.argv[1] == "--udid":
-        if is_udid(sys.argv[2]):
-            print(sys.argv[2])
-            return 0
         udid = udid_for(sys.argv[2], json.loads(raw))
         if not udid:
             print(f"シミュレータ「{sys.argv[2]}」がありません。", file=sys.stderr)

@@ -54,7 +54,10 @@ def files(root):
 def build_manifest(root):
     entries = {}
     for rel, path in files(root):
-        entries[rel] = [digest(path), os.stat(path).st_mtime_ns]
+        try:
+            entries[rel] = [digest(path), os.stat(path).st_mtime_ns]
+        except OSError:
+            continue  # 読めない・途中で消えたファイルは記録しない（戻すときは「記録に無い」扱いで、今の時刻のまま）
     return {"version": VERSION, "files": entries}
 
 

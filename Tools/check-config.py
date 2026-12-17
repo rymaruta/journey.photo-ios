@@ -628,14 +628,21 @@ if testflight_yml.exists() and pr_yml.exists():
     # 片方が欠けると、変えていないファイルも全部組み直し（または古い記録で戻す）になる。UDID は起こす前に1回だけ決めて渡す
     warm_step = re.search(r"- name: 控えを温める.*?(?=\n      - name: )", flow, re.S)
     part_text = (ROOT / ".github/actions/mac-test-part/action.yml").read_text(encoding="utf-8")
-    if "python3 Tools/normalize-mtimes.py restore" not in build_action_text \
+    # 順番: 記録の復元（restore）は、プロジェクトを作った（generate）後ろ・組む段より前。`compile: "false"` の回でも害がないよう `if:` を付けない
+    at_gen = build_action_text.find("bash Tools/toolchain.sh generate")
+    at_restore = build_action_text.find("python3 Tools/normalize-mtimes.py restore")
+    at_compile = build_action_text.find("    - name: 組む\n")
+    restore_block = build_action_text[max(0, build_action_text.rfind("    - name:", 0, at_restore)):at_restore] if at_restore >= 0 else ""
+    if not (-1 < at_gen < at_restore < at_compile) or "if:" in restore_block \
             or not warm_step or "python3 Tools/normalize-mtimes.py save" not in warm_step.group(0) \
             or "bash Tools/xcode-test.sh build" not in warm_step.group(0) \
-            or warm_step.group(0).index("xcode-test.sh build") > warm_step.group(0).index("normalize-mtimes.py save"):
-        fail("更新時刻の記録（`normalize-mtimes.py save`・控えを温める段の組んだ後）と復元（`restore`・mac-test-build）の両方が要ります（札 #961）")
-    if 'echo "SIM_UDID=$udid" >> "$GITHUB_ENV"' not in part_text or 'echo "SIM_UDID_FOR=$device" >> "$GITHUB_ENV"' not in part_text \
-            or part_text.index("SIM_UDID=") > part_text.index("boot-simulator.sh start"):
-        fail("mac-test-part が、シミュレーターを起こす前に SIM_UDID と SIM_UDID_FOR を書いていません（起こしたあとの機種探しが数分戻らない・札 #961）")
+            or warm_step.group(0).index("xcode-test.sh build") > warm_step.group(0).index("normalize-mtimes.py save") \
+            or '|| echo "::warning::' not in warm_step.group(0).split("normalize-mtimes.py save", 1)[1].split("\n", 1)[0]:
+        fail("更新時刻の記録の復元（`restore`）は mac-test-build の generate の後・組む段の前に `if:` なしで、保存（`save`）は控えを温める段の組んだ後に落ちても止めない形で要ります（札 #961）")
+    udid_lines = [l.strip() for l in part_text.splitlines() if l.strip().startswith("echo ") and "GITHUB_ENV" in l]
+    if 'echo "SIM_UDID=$udid" >> "$GITHUB_ENV"' not in udid_lines or 'echo "SIM_UDID_FOR=$device" >> "$GITHUB_ENV"' not in udid_lines \
+            or part_text.index('echo "SIM_UDID=$udid"') > part_text.index("boot-simulator.sh start"):
+        fail("mac-test-part が、シミュレーターを起こす前に SIM_UDID と SIM_UDID_FOR を `echo … >> $GITHUB_ENV` で書いていません（起こしたあとの機種探しが数分戻らない・札 #961）")
     # **組む台は1つの action**（札 #848）。テスト用ビルドを準備・重さの記録が `mac-test-build` を使い、組んだ Xcode の版を流す台へ渡す
     perf_file = ROOT / ".github/workflows/ios-perf.yml"
     perf_flow = perf_file.read_text(encoding="utf-8") if perf_file.exists() else ""
