@@ -547,7 +547,7 @@ final class CriticalFlowTests: JPUITestCase {
                    + " window=\(app.windows.firstMatch.frame)")
         from.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)))
         // 払ったあとの動き（戻る、閉じる）が止まるまで。払った部品が消えたら止まったと見る
-        if let bar { waitUntilStill(bar, timeout: 1.5, orGone: true) }
+        if let bar { waitUntilStill(bar, timeout: 1.5, orGone: true) } else { waitUntilStill(app.windows.firstMatch, timeout: 1.5) }
     }
 
     /// 払う試験の各段の値を、ログと添付に残す（推定で直さないため）
@@ -760,7 +760,8 @@ final class CriticalFlowTests: JPUITestCase {
             // 見終わるまで（出した1本は5秒ずつ・束の終わりで次の人へ送るか閉じる）0.5 秒刻みで見る
             var lastProbe = ""
             for tick in 1...28 {
-                pollUntil(timeout: 0.5, interval: 0.5) { app.state != .runningForeground }
+                // 0.5 秒の間、アプリが前に居続けるかを見る（落ちたらその場で次の行が拾う）。眠りでも時間切れの記録でもない
+                _ = holdsFor(seconds: 0.5, interval: 0.1) { app.state == .runningForeground }
                 if app.state != .runningForeground {
                     storyCrashStep(app, "\(label).crashed+\(Double(tick) * 0.5)s lastProbe=\(lastProbe)")
                     return XCTFail("[storyCrash] \(entry) から\(round)回目に開いて \(Double(tick) * 0.5) 秒でアプリが前に居ない（state=\(app.state.rawValue)・最後の中身 \(lastProbe)）")
