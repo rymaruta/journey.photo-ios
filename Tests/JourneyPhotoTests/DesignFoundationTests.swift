@@ -160,8 +160,8 @@ final class DesignFoundationTests: XCTestCase {
             }
         }
         // 写真の詳細は v2（2026-10-14・第3段）で題から下を写真の下の黒地に移した——黒地の部品は text2・text3 を使う。
-        // 写真の上に残る部品（撮影地・撮影スポットの行・ページの点・コメントの欄）は
-        // `PhotoScreensV2Tests.testPhotoFootIsWhiteOnly`・`testCommentSendIsWhiteCircle` が部品ごとに見張る
+        // 写真の上に残る部品（撮影地・撮影スポットの行・ページの点・コメントの欄）の寸法は
+        // `PhotoScreensV2Tests.testPhotoFootIsWhiteOnly` が値で、色と並びは UI テストと画面写真が見る
         let detail = try AppSources.code("Sources/JourneyPhoto/Features/PhotoDetail/PhotoDetailView.swift")
         XCTAssertTrue(detail.contains("WebTheme.muted2"), "写真の詳細の写真の上の字をたどれない")
         XCTAssertFalse(detail.contains("WebTheme.card"), "写真の詳細に札の面")

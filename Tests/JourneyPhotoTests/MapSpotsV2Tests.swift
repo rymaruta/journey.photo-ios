@@ -13,10 +13,6 @@ final class MapSpotsV2Tests: XCTestCase {
 
     // MARK: - 読む口
 
-    private func count(_ needle: String, in text: String) -> Int {
-        text.components(separatedBy: needle).count - 1
-    }
-
     private let map = "Features/Map/PhotoMapView.swift"
     /// 「リストで見る」のシート（2026-12-11 に `PhotoMapView` から分けた）
     private let listSheet = "Features/Map/MapListSheet.swift"

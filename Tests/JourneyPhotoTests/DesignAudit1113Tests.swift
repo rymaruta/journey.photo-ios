@@ -15,10 +15,6 @@ final class DesignAudit1113Tests: XCTestCase {
 
     // MARK: - 道具
 
-    private func count(_ needle: String, in text: String) -> Int {
-        text.components(separatedBy: needle).count - 1
-    }
-
     // MARK: - 1 観光スポットの一覧の丸
 
     /// 板 04「10px 以上の塗りの丸に真鍮を使わない」。地は surface-3、写真の無い丸のカメラは text-3、縁だけ真鍮

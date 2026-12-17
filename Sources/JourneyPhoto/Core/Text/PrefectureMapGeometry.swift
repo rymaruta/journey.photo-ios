@@ -254,7 +254,7 @@ enum VisitedMapStyle {
     nonisolated static let pressedBlack: Double = 0.2
     nonisolated static let pressedZeroWhite: Double = 0.08
 
-    /// 白と黒（押す間・祝いの明るさで混ぜる。画面のファイルに色の値を書かない・`VisitedMapWiringTests`）
+    /// 白と黒（押す間・祝いの明るさで混ぜる。画面のファイルに色の値を書かない）
     nonisolated static let white: UInt32 = 0xFFFFFF
     nonisolated static let black: UInt32 = 0x000000
 
