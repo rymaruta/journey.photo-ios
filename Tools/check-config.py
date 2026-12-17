@@ -383,9 +383,11 @@ for lic in ("OFL-ShipporiMincho.txt", "OFL-KleeOne.txt",
 # **`$名前` の直後に全角文字を置かない**（`${名前}` と書く）。
 # macOS の /bin/bash（3.2）は `$MARKETING（` の「（」のバイトまで名前として
 # 読み、`set -u` の下で「unbound variable」で止まる。Linux の bash では
-# 起きないので手元では気づけない（TestFlight run #92 がここで落ちた）
-for shell_file in sorted([*(ROOT / ".github/workflows").glob("*.yml"), *(ROOT / "Tools").glob("*.sh"),
-                          ROOT / "codemagic.yaml"]):
+# 起きないので手元では気づけない（TestFlight run #92 がここで落ちた）。
+# 2026-12-17: 複合アクション（`.github/actions/*/action.yml`）も同じ bash で動く。ここが見張りの外で、
+# `mac-test-part` の `$built）` が UI テストの job を、1本も流す前に止めた
+for shell_file in sorted([*(ROOT / ".github/workflows").glob("*.yml"), *(ROOT / ".github/actions").glob("*/action.yml"),
+                          *(ROOT / "Tools").glob("*.sh"), ROOT / "codemagic.yaml"]):
     if not shell_file.exists():
         continue
     for number, line in enumerate(shell_file.read_text(encoding="utf-8").splitlines(), 1):
