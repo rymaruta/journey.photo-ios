@@ -111,12 +111,6 @@ final class CriticalFlowTests: JPUITestCase {
         field.typeText(text)
     }
 
-    /// `element` が `predicate` を満たすまで待つ
-    private func wait(_ element: XCUIElement, _ predicate: String, _ args: [Any] = [], timeout: TimeInterval = 15) -> Bool {
-        let p = NSPredicate(format: predicate, argumentArray: args)
-        return XCTWaiter().wait(for: [expectation(for: p, evaluatedWith: element)], timeout: timeout) == .completed
-    }
-
     /// ホームの1枚目の写真を開く
     private func openFirstFeedPhoto(_ app: XCUIApplication) {
         tab(app, 0)
