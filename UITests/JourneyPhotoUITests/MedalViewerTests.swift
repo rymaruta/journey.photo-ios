@@ -152,19 +152,14 @@ final class MedalViewerTests: JPUITestCase {
         tabBar.buttons.element(boundBy: 4).tap()
 
         // どちらの経路も、マイページの名前の行から名前の横（シート）を開く
-        let nameLine = element(app, "mypage.nameLine")
-        guard nameLine.waitForExistence(timeout: 20) else { return false }
-        nameLine.tap()
-
-        guard element(app, "nameSide.save").waitForExistence(timeout: 10) else { return false }
-        Thread.sleep(forTimeInterval: 1)
+        guard openNameSide(in: app, tag: tag) else { return false }
         shoot(app, "\(tag)-0-名前の横")
 
         switch route {
         case .shelf:
             let link = element(app, "nameSide.shelf")
             guard link.waitForExistence(timeout: 5) else { return false }
-            if !link.isHittable { app.swipeUp(); Thread.sleep(forTimeInterval: 0.8) }
+            if !link.isHittable { app.swipeUp(); _ = waitUntilHittable(link, timeout: 3) }
             guard link.isHittable else { return false }
             link.tap()
             let medal = element(app, "shelf.medal.\(key)")
@@ -177,6 +172,50 @@ final class MedalViewerTests: JPUITestCase {
             badge.press(forDuration: 1.0)
         }
         return true
+    }
+
+    /// マイページの名前の行を押して、名前の横（シート）を開く。**押しても開かなければ押し直す（最大 3 回）**。
+    ///
+    /// 2026-12-17 判断（札 #805・Mac の run 2081 と 2091）: 小さい iPhone（SE 第3世代・375pt）の**最初の1件**
+    /// （`testNameSideCloseAfterSpin`。名前順で先頭）だけ、名前の行を押しても名前の横が開かず（押してから 10〜12 秒、
+    /// 画面の木にシートが無い）、`XCTSkip` で飛んでいた。同じ道の後ろの6件は同じ機種で通る。最初の1件だけの差は
+    /// 「作ったばかりのシミュレータの最初の起動」（立ち上がりに 36 秒）で、マイページの中身が読み込み途中
+    /// （画面の木で「行った県 0/47」のまま）に押していた、と見ている（**確かめていない**）。**行の位置が止まってから押し、開かなければ押し直し、
+    /// 何回目で開いたか・行の枠・押せる状態を `MEDALREPRO` に残す**（押し直しで開けば、最初の押しが読み込みで
+    /// 取りこぼされた証拠。3回押しても開かなければ本当に開かない）
+    private func openNameSide(in app: XCUIApplication, tag: String) -> Bool {
+        let nameLine = element(app, "mypage.nameLine")
+        guard nameLine.waitForExistence(timeout: 20) else { return false }
+        let save = element(app, "nameSide.save")
+        for attempt in 1...3 {
+            // 並びが止まる（枠が 0.4 秒たっても変わらない）まで待つ。読み込みで押し下げられている間に押すと外れる
+            let settled = settle(nameLine, timeout: 6)
+            let frame = nameLine.frame
+            nameLine.tap()
+            let opened = save.waitForExistence(timeout: 8)
+            note("\(tag)-名前の行を押した", "attempt=\(attempt) settled=\(settled) frame=\(frame) hittable=\(nameLine.isHittable) opened=\(opened)")
+            if opened { return true }
+        }
+        return false
+    }
+
+    /// 押せる形になるまで待つ（決まった秒数で寝ない）。なれば true
+    private func waitUntilHittable(_ element: XCUIElement, timeout: TimeInterval) -> Bool {
+        let expectation = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isHittable == true"), object: element)
+        return XCTWaiter().wait(for: [expectation], timeout: timeout) == .completed
+    }
+
+    /// 要素の枠が `interval` 秒のあいだ動かなくなるまで待つ（最長 `timeout` 秒）。止まれば true
+    private func settle(_ element: XCUIElement, timeout: TimeInterval, interval: TimeInterval = 0.4) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        var last = element.frame
+        while Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(interval))
+            let now = element.frame
+            if now == last { return true }
+            last = now
+        }
+        return false
     }
 
     /// 閉じた後に見えるはずの元の画面の目印

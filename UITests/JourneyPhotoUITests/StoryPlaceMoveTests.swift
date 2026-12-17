@@ -74,18 +74,57 @@ final class StoryPlaceMoveTests: JPUITestCase {
             shoot(app, "作る画面が開けない")
             return nil
         }
-        Thread.sleep(forTimeInterval: 1)
+        // 2026-12-17 判断（札 #961）: 決まった 1 秒ではなく、曲の札が押せる形になるまで待つ（遅い Mac では 1 秒で足りない）
+        _ = waitUntil(app.descendants(matching: .any)["story.songSticker"].firstMatch, "isHittable == true", timeout: 10)
         return app
+    }
+
+    /// 要素が述語を満たすまで待つ（決まった秒数で寝ない）。満たせば true
+    private func waitUntil(_ element: XCUIElement, _ format: String, timeout: TimeInterval) -> Bool {
+        let expectation = XCTNSPredicateExpectation(predicate: NSPredicate(format: format), object: element)
+        return XCTWaiter().wait(for: [expectation], timeout: timeout) == .completed
+    }
+
+    /// 条件が真になるまで、短い間隔で確かめ直す（最長 `timeout` 秒）。真になれば true
+    private func waitUntil(timeout: TimeInterval, _ condition: () -> Bool) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if condition() { return true }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        }
+        return condition()
     }
 
     private func tool(_ app: XCUIApplication, _ name: String) -> XCUIElement {
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
     }
 
+    /// キーボードのピントを持つ要素（打つ欄）
+    private func focusedField(_ app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "hasKeyboardFocus == true")).firstMatch
+    }
+
     /// 打つ画面に文字を入れて「完了」。入れられなければ false
+    ///
+    /// 2026-12-17 判断（札 #522・#961）: **キーボードが出ただけでは打たない。** 欄にピントが来てから打ち、打った字が
+    /// 欄に入ったことを確かめる。入っていなければ（run 42886441355 は完了の後の札に `Texttest` が無く、`typing=0` で
+    /// キーボードも残っていた）、ピントを取り直して 1 回だけ打ち直し、何が起きたかを `STORYMOVE` に残す
     private func typeAndDone(_ app: XCUIApplication, _ text: String) -> Bool {
         guard app.keyboards.firstMatch.waitForExistence(timeout: 8) else { return false }
+        let field = focusedField(app)
+        guard field.waitForExistence(timeout: 8) else {
+            log("キーボードは出たが欄にピントが来ない(\(text)) kb=\(app.keyboards.count) probe=\(probe(app))")
+            return false
+        }
+        func typedIn() -> Bool { (focusedField(app).value as? String)?.contains(text) == true }
         app.typeText(text)
+        if !waitUntil(timeout: 3, typedIn) {
+            log("打った字が欄に入らない(\(text)) value=\(keyboardFocus(app)) probe=\(probe(app))")
+            if field.isHittable { field.tap() }
+            _ = field.waitForExistence(timeout: 3)
+            app.typeText(text)
+            if !waitUntil(timeout: 3, typedIn) { log("打ち直しても欄に入らない(\(text)) value=\(keyboardFocus(app))") }
+        }
         let done = app.buttons["story.typing.done"].firstMatch
         guard done.waitForExistence(timeout: 3) else { return false }
         done.tap()
@@ -102,7 +141,8 @@ final class StoryPlaceMoveTests: JPUITestCase {
             shoot(app, "完了の後もキーボードが残る")
             XCTFail("「完了」を押して 6 秒たってもキーボードが消えない（\(text)）")
         }
-        Thread.sleep(forTimeInterval: 0.6)
+        // 打つ画面が閉じて、作る画面に戻るまで待つ（前は 0.6 秒寝ていた）
+        _ = done.waitForNonExistence(timeout: 5)
         return true
     }
 
@@ -144,10 +184,14 @@ final class StoryPlaceMoveTests: JPUITestCase {
             let from = start.screenPoint, to = end.screenPoint
             let frame = "frame=\(Int(before.minX)),\(Int(before.minY)),\(Int(before.width))x\(Int(before.height))"
             start.press(forDuration: 0.1, thenDragTo: end)
-            Thread.sleep(forTimeInterval: 0.7)
+            // 2026-12-17 判断（札 #961）: 決まった 0.7 秒ではなく、札が動き終えるまで（最長 3 秒）。動かなければ 3 秒で「動かない」と数える
+            func delta() -> CGFloat {
+                let f = find().frame
+                return abs(f.midY - before.midY) + abs(f.midX - before.midX)
+            }
+            _ = waitUntil(timeout: 3) { delta() > Self.movedThreshold }
             let after = find().frame
-            let delta = abs(after.midY - before.midY) + abs(after.midX - before.midX)
-            let didMove = delta > Self.movedThreshold
+            let didMove = delta() > Self.movedThreshold
             if didMove { moved += 1 }
             log("\(name) #\(i) dragDy=\(Int(dy)) before=\(Int(before.midX)),\(Int(before.midY)) after=\(Int(after.midX)),\(Int(after.midY)) moved=\(didMove) from=\(Int(from.x)),\(Int(from.y)) to=\(Int(to.x)),\(Int(to.y)) \(frame) \(front) probe=\(probe(app))")
         }
@@ -182,7 +226,8 @@ final class StoryPlaceMoveTests: JPUITestCase {
         }
         app.buttons["story.place.set"].firstMatch.tap()
         _ = field.waitForNonExistence(timeout: 5)
-        Thread.sleep(forTimeInterval: 0.8)
+        // 札が写真の上に出るまで待つ（前は 0.8 秒寝ていた）
+        _ = element(app, label: "Capetest").waitForExistence(timeout: 5)
         log("場所を入れた probe=\(probe(app))")
         shoot(app, "場所を入れた")
 
