@@ -1,6 +1,6 @@
 import XCTest
 
-/// **ホームの発見フィード**（頁31・2026-12-16）。「フィード | 一覧」の切り替えで、全画面の写真を縦にめくる。
+/// **ホームの発見フィード**（頁31・2026-12-16）。「一覧 | フィード」の切り替えで、全画面の写真を縦にめくる。
 ///
 /// 確かめること: (1) フィードで開くと写真のページ（無ければ空の状態）が出る (2) 上へ払うと次の写真へ進む
 /// (3) 長押しでメニューが出る (4)「一覧」に切り替えると今までのホームに戻り、「フィード」でまた戻る。
@@ -28,6 +28,8 @@ final class DiscoverFeedUITests: JPUITestCase {
             app.launchArguments[index + 1] = "feed"
         }
         app.launchArguments += ["-legal.consent.version", "0"]
+        // 見えている写真の形（縦か横）と文字の段の左右の端を、見えない要素 `discover.probe` に出す
+        app.launchArguments += ["-JPDiscoverProbe", "YES"]
         app.launchArguments += ["-JPSiteBaseURL", "https://journey-photo.com"]
         app.launchArguments += ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"]
         app.launchArguments += ["-JPPreviewUserId", Self.previewUserId]
@@ -41,8 +43,11 @@ final class DiscoverFeedUITests: JPUITestCase {
     func testDiscoverFeedPagesAndSwitchesBackToList() {
         let app = launchOnFeed()
         let feedTab = app.buttons["home.side.feed"].firstMatch
-        XCTAssertTrue(feedTab.waitForExistence(timeout: 30), "ホームの上に「フィード | 一覧」が出ていない")
+        XCTAssertTrue(feedTab.waitForExistence(timeout: 30), "ホームの上に「一覧 | フィード」が出ていない")
         XCTAssertTrue(feedTab.isSelected, "フィードで開いていない")
+        // 並びは左に「一覧」、右に「フィード」（2026-12-16 owner「一覧が左、フィードは右」）
+        let listTab = app.buttons["home.side.list"].firstMatch
+        XCTAssertLessThanOrEqual(listTab.frame.maxX, feedTab.frame.minX + 1, "「一覧」が「フィード」の左にない")
 
         let page = app.descendants(matching: .any)["discover.page"].firstMatch
         let empty = app.descendants(matching: .any)["discover.empty"].firstMatch
@@ -51,19 +56,37 @@ final class DiscoverFeedUITests: JPUITestCase {
         XCTAssertTrue(landed, "写真のページも空の状態も出ていない")
         guard page.exists else { return }
 
-        // (1') 1枚が切り替えとタブバーの間にちょうど収まる
+        // (1') 1枚が切り替えとタブバーの間にちょうど収まり、文字は左右とも画面の余白の内側。
+        // 縦の写真と横の写真の両方で確かめるまで、めくりながら測る（2026-12-16 の 1.5.14、1.5.15 の実機の不具合）
         let feed = app.descendants(matching: .any)["discover.feed"].firstMatch
-        let top = assertOnePageFills(app, when: "開いたところ")
+        let firstLabel = page.label
+        guard let top = assertOnePageFills(app, when: "開いたところ") else { return }
+        var shapes = Set<String>()
+        assertTextInsideMargins(app, when: "開いたところ", shapes: &shapes)
+        // 右の列のボタンは控えめな大きさで、押せる高さ 44 は保つ（2026-12-16 owner「ボタンもなんか大きすぎる」）
+        for id in ["discover.wish", "discover.place"] {
+            let button = app.buttons[id].firstMatch
+            guard button.exists else { continue }
+            XCTAssertGreaterThanOrEqual(button.frame.height, 44, "\(id) の押せる高さが 44 より低い")
+            XCTAssertLessThanOrEqual(button.frame.width, 53, "\(id) が前の大きさのまま（幅 \(button.frame.width)）")
+        }
 
         // (2) 上へ払うと次の写真へ（ページの読み上げの名前が替わる）
-        let firstLabel = page.label
-        feed.swipeUp()
-        Thread.sleep(forTimeInterval: 1)
-        // めくったあとも、前後の写真が少しも見えない（めくる幅と1枚の高さがずれていない）
-        let topAfter = assertOnePageFills(app, when: "1枚めくった")
-        if let top, let topAfter {
-            XCTAssertEqual(topAfter, top, accuracy: 1, "1枚めくった: 写真の上端が開いたところからずれている")
-        }
+        var swipes = 0
+        repeat {
+            feed.swipeUp()
+            swipes += 1
+            Thread.sleep(forTimeInterval: 1)
+            let when = "\(swipes)枚めくった"
+            // めくったあとも、前後の写真が少しも見えない（めくる幅と1枚の高さがずれていない）
+            if let topAfter = assertOnePageFills(app, when: when) {
+                XCTAssertEqual(topAfter, top, accuracy: 1, "\(when): 写真の上端が開いたところからずれている")
+            }
+            assertTextInsideMargins(app, when: when, shapes: &shapes)
+        } while swipes < 3 || (shapes.count < 2 && swipes < 14)
+        print("発見フィードで測った写真の形: \(shapes.sorted().joined(separator: ", "))（\(swipes)枚めくった）")
+        XCTAssertTrue(shapes.contains("portrait"), "縦の写真に当たらず、縦の写真の文字の位置を確かめられていない")
+        XCTAssertTrue(shapes.contains("landscape"), "横の写真に当たらず、横の写真の文字の位置を確かめられていない")
         let nextPage = app.descendants(matching: .any).matching(identifier: "discover.page")
             .allElementsBoundByIndex.first { $0.isHittable }
         shoot(app, "31-発見フィード（1枚めくった）")
@@ -76,13 +99,18 @@ final class DiscoverFeedUITests: JPUITestCase {
         let detail = app.buttons["写真の詳細とコメント"].firstMatch
         XCTAssertTrue(detail.waitForExistence(timeout: 5), "長押しのメニューが出ていない")
         shoot(app, "31-発見フィード（長押しのメニュー）")
-        // 閉じる（メニューの外を押す）
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
+        // 閉じる（メニューの外を押す）。小さい iPhone（SE）は、メニューと写真の見本が画面の上まで来て
+        // 1回目の押す所が見本に当たることがあるので、消えるまで外の別の所を押し直す（2026-12-16 の SE の回）
+        for point in [CGVector(dx: 0.5, dy: 0.04), CGVector(dx: 0.06, dy: 0.5), CGVector(dx: 0.5, dy: 0.97)] {
+            app.coordinate(withNormalizedOffset: point).tap()
+            if detail.waitForNonExistence(timeout: 3) { break }
+        }
+        XCTAssertFalse(detail.exists, "長押しのメニューが閉じない")
         Thread.sleep(forTimeInterval: 0.5)
 
         // (4) 一覧へ → フィードへ
-        let listTab = app.buttons["home.side.list"].firstMatch
         XCTAssertTrue(listTab.waitForExistence(timeout: 5))
+        XCTAssertTrue(listTab.isHittable, "「一覧」が押せる状態にない")
         listTab.tap()
         XCTAssertTrue(listTab.waitForSelected(timeout: 5), "「一覧」を押しても切り替わらない")
         shoot(app, "31-ホームの一覧")
@@ -115,6 +143,26 @@ private extension DiscoverFeedUITests {
                            "\(when): 写真の下端がタブバーの上端と違う（\(only.maxY) と \(bottom)）", file: file, line: line)
         }
         return only.minY
+    }
+
+    /// 見えている写真の、場所名の段の左端と右の列の右端が、画面の左右の余白（16pt）の内側か。写真の形を `shapes` に足す
+    func assertTextInsideMargins(_ app: XCUIApplication, when: String, shapes: inout Set<String>,
+                                 file: StaticString = #filePath, line: UInt = #line) {
+        let probe = app.descendants(matching: .any)["discover.probe"].firstMatch
+        guard probe.waitForExistence(timeout: 3), let value = probe.value as? String else {
+            XCTFail("\(when): 測りの要素が無い", file: file, line: line)
+            return
+        }
+        let parts = value.split(separator: " ").map(String.init)
+        // 新しい写真が尽きたところのページ（文字の段が無い）は数えない
+        guard parts.count == 3, let left = Double(parts[1]), let right = Double(parts[2]) else { return }
+        shapes.insert(parts[0])
+        let width = Double(app.frame.width)
+        XCTAssertGreaterThanOrEqual(left, 16 - 1, "\(when)（\(parts[0])）: 場所名が左の余白の外に出ている（左端 \(left)）",
+                                    file: file, line: line)
+        XCTAssertLessThanOrEqual(right, width - 16 + 1,
+                                 "\(when)（\(parts[0])）: 右の列が右の余白の外に出ている（右端 \(right)、画面の幅 \(width)）",
+                                 file: file, line: line)
     }
 }
 

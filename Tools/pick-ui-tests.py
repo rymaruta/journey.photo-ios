@@ -22,6 +22,8 @@
 - `小さい画面`・`small` → 名指ししたテストを、いつもの機種（6.9 インチ・440pt）のあとで**小さい iPhone（375pt。iOS 27 に載らないときは 390pt）でも**流す
   （`python3 Tools/pick-ui-tests.py --small "<screens>"` が小さい機種で流す一覧を出す。2026-11-25 判断）。
   全部（空・`all`）や名指しが無いときは止める（小さい機種は名指ししたテストだけ・毎回30分以内）
+- `いろいろな大きさ`・`sizes` → 小さい iPhone に加えて、標準（393pt）、標準と Pro（402pt）、Air（420pt）でも流す
+  （`python3 Tools/pick-ui-tests.py --kinds "<screens>"` が機種の組を出す。2026-12-16 判断・札 #953）
 
     python3 Tools/pick-ui-tests.py "testCapturesSignInLayout, testCapturesHomeHeaderGapAndFollowingEnd, 小さい画面"
 
@@ -96,6 +98,10 @@ def calls(bodies):
 
 # 小さい iPhone（375pt）でも流す印（2026-11-25 判断）。テストの名前・絵の名前としては探さない
 SMALL_WORDS = ("小さい画面", "small")
+# いろいろな大きさの iPhone でも流す印（2026-12-16 判断・札 #953。ひゃんさん「大きいのだけじゃなくても調べてね」）。
+# 小さい iPhone に加えて、標準（393pt）、標準と Pro（402pt）、Air（420pt）でも名指ししたテストを流す（`SIZE_KINDS`）
+SIZES_WORDS = ("いろいろな大きさ", "sizes")
+SIZE_KINDS = ("small", "standard", "medium", "air")
 
 
 def nfc(text):
@@ -181,9 +187,21 @@ def jobs(submit, store_shots, screens):
             "build-job": not build_only and (not sharded(submit, store_shots, screens) or split)}
 
 
+def wants_sizes(screens):
+    """`いろいろな大きさ`・`sizes` の印があるか"""
+    return any(nfc(w.strip()) in SIZES_WORDS for w in re.split(r"[,、]", screens or ""))
+
+
 def wants_small(screens):
-    """`小さい画面`・`small` の印があるか"""
-    return any(nfc(w.strip()) in SMALL_WORDS for w in re.split(r"[,、]", screens or ""))
+    """`小さい画面`・`small` の印があるか（`いろいろな大きさ` も小さい iPhone を含む）"""
+    return wants_sizes(screens) or any(nfc(w.strip()) in SMALL_WORDS for w in re.split(r"[,、]", screens or ""))
+
+
+def size_kinds(screens):
+    """大きい機種のあとで流す機種の組（`store-screenshots.py --device` の組の名前）。印が無ければ空"""
+    if wants_sizes(screens):
+        return list(SIZE_KINDS)
+    return ["small"] if wants_small(screens) else []
 
 
 def small_args(screens, tests):
@@ -228,7 +246,7 @@ def pick(screens, tests, measures=None):
     chosen = {name for name in tests if name.startswith(f"{ALWAYS}/")}
     missing = []
     for word in words:
-        if nfc(word) in ("none", "なし") or nfc(word) in SMALL_WORDS:
+        if nfc(word) in ("none", "なし") or nfc(word) in SMALL_WORDS or nfc(word) in SIZES_WORDS:
             continue
         hits = [name for name, text in tests.items() if nfc(word) in nfc(text)]
         if not hits:
@@ -655,6 +673,10 @@ def main():
         lines += ["- 分けた組 1〜3: 流さない（絞った回）"]
         (out / "plan.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
         print("\n".join(lines))
+        return 0
+    if len(sys.argv) > 1 and sys.argv[1] == "--kinds":
+        # 大きい機種のあとで流す機種の組（空白区切り）。印が無ければ何も出さない
+        print(" ".join(size_kinds(sys.argv[2] if len(sys.argv) > 2 else "")))
         return 0
     if len(sys.argv) > 1 and sys.argv[1] == "--small":
         # 小さい iPhone（375pt）で流す一覧。印が無ければ何も出さずに 0（流さない）

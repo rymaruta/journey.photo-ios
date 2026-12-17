@@ -395,11 +395,11 @@ struct HomeTileLikeButton: View {
         .accessibilityAddTraits(liked ? .isSelected : [])
     }
 
-    /// 発見フィードの右の列（板 頁31 a: 印 28pt、下に等幅の数、押せる所は 56×56）。写真の上なので白だけ
+    /// 発見フィードの右の列（下に等幅の数）。大きさは `DiscoverColumnMetrics`。写真の上なので白だけ
     private var columnLabel: some View {
         VStack(spacing: 2) {
             Image(systemName: liked ? "heart.fill" : "heart")
-                .font(.system(size: 28, weight: .semibold))
+                .font(.system(size: DiscoverColumnMetrics.icon, weight: DiscoverColumnMetrics.weight))
                 .likePop(pops, spread: 20)
             Text(likeCount > 0 ? "\(likeCount)" : DiscoverFeed.like)
                 .font(JPFont.mono(12))
@@ -408,7 +408,7 @@ struct HomeTileLikeButton: View {
         }
         .foregroundStyle(Color.white)
         .shadow(color: Color.black.opacity(0.45), radius: 4, x: 0, y: 1)
-        .frame(width: 56, height: 56)
+        .frame(width: DiscoverColumnMetrics.width, height: DiscoverColumnMetrics.height)
         .contentShape(Rectangle())
     }
 
