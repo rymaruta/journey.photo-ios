@@ -26,20 +26,31 @@ struct AskReply: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            ForEach(Array(Self.paragraphs(text).enumerated()), id: \.offset) { _, paragraph in
-                Text(paragraph)
-                    .font(JPFont.body)
-                    // 行の高さ 1.7（15pt の字に 7pt を足す。字の大きさの設定に合わせて間も広がる）
-                    .lineSpacing(7)
-                    .foregroundStyle(WebTheme.text)
-                    .fixedSize(horizontal: false, vertical: true)
-                    // 2026-12-15 判断（札 #938）: 長く押すと答えの文をコピーできる（AI の答えはアプリの文で、ほかの人の写真ではない）
-                    .textSelection(.enabled)
+        let paragraphs = Self.paragraphs(text)
+        // 1段落なら字1つ（読み上げも字の1つのまま）。2段落からは、まとめて1つとして読み上げる
+        if paragraphs.count <= 1 {
+            line(paragraphs.first ?? "")
+                .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(Array(paragraphs.enumerated()), id: \.offset) { _, paragraph in
+                    line(paragraph)
+                }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
+    }
+
+    private func line(_ paragraph: String) -> some View {
+        Text(paragraph)
+            .font(JPFont.body)
+            // 行の高さ 1.7（15pt の字に 7pt を足す。字の大きさの設定に合わせて間も広がる）
+            .lineSpacing(7)
+            .foregroundStyle(WebTheme.text)
+            .fixedSize(horizontal: false, vertical: true)
+            // 2026-12-15 判断（札 #938）: 長く押すと答えの文をコピーできる（AI の答えはアプリの文で、ほかの人の写真ではない）
+            .textSelection(.enabled)
     }
 }
 
