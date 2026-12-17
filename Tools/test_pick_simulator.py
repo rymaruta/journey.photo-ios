@@ -52,22 +52,59 @@ class UdidForTests(unittest.TestCase):
 
 
 class UdidPassthroughTests(unittest.TestCase):
-    """UDID を渡されたら `simctl list` を呼ばずに返す（2026-12-17・札 #961。起こしたあとの一覧は 196 秒戻らなかった）"""
+    """UDID が分かっているときは `simctl list` を呼ばずに返す（2026-12-17・札 #961。起こしたあとの一覧は 196 秒戻らなかった）"""
 
-    def test_udid_is_returned_without_listing(self):
+    def run_main(self, argv, env):
         import io
         import subprocess
         from unittest import mock
         out = io.StringIO()
-        with mock.patch.object(subprocess, "run", side_effect=AssertionError("simctl list を呼んだ")), \
-                mock.patch("sys.argv", ["pick-simulator.py", "--udid", A]), mock.patch("sys.stdout", out):
-            self.assertEqual(pick.main(), 0)
-        self.assertEqual(out.getvalue().strip(), A)
+        listed = []
 
-    def test_boot_and_xcode_scripts_use_the_given_udid(self):
-        for name in ("boot-simulator.sh", "warm-simulator.sh", "xcode-test.sh"):
-            with open(os.path.join(ROOT, "Tools", name), encoding="utf-8") as f:
-                self.assertIn("${SIM_UDID:-", f.read(), name)
+        def fake_run(*args, **kwargs):
+            listed.append(args)
+            raise AssertionError("simctl list を呼んだ")
+
+        with mock.patch.object(subprocess, "run", side_effect=fake_run), \
+                mock.patch.dict(os.environ, env, clear=False), \
+                mock.patch("sys.argv", ["pick-simulator.py"] + argv), mock.patch("sys.stdout", out):
+            os.environ.pop("SIM_UDID", None) if "SIM_UDID" not in env else None
+            os.environ.pop("SIM_UDID_FOR", None) if "SIM_UDID_FOR" not in env else None
+            try:
+                code = pick.main()
+            except AssertionError:
+                code = "listed"
+        return code, out.getvalue().strip()
+
+    def test_udid_is_returned_without_listing(self):
+        self.assertEqual(self.run_main(["--udid", A], {}), (0, A))
+
+    def test_env_udid_is_used_for_the_same_device_name(self):
+        self.assertEqual(self.run_main(["--udid", "iPhone 18 Pro Max"], {"SIM_UDID": B, "SIM_UDID_FOR": "iPhone 18 Pro Max"}), (0, B))
+
+    def test_env_udid_is_not_used_for_another_device_name(self):
+        code, _ = self.run_main(["--udid", "iPhone 18"], {"SIM_UDID": B, "SIM_UDID_FOR": "iPhone 18 Pro Max"})
+        self.assertEqual(code, "listed")
+
+    def test_boot_script_runs_without_listing_when_the_udid_is_given(self):
+        """空の `xcrun` を PATH の先頭に置いて動かす。`simctl list` を呼ばず、渡した UDID で起こす"""
+        import subprocess
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            log = os.path.join(tmp, "calls.txt")
+            xcrun = os.path.join(tmp, "xcrun")
+            with open(xcrun, "w", encoding="utf-8") as f:
+                f.write('#!/bin/sh\necho "$@" >> "%s"\n' % log)
+            os.chmod(xcrun, 0o755)
+            env = dict(os.environ, PATH=tmp + os.pathsep + os.environ["PATH"], DEVICE="iPhone 18 Pro Max",
+                       SIM_UDID=A, SIM_UDID_FOR="iPhone 18 Pro Max", RUNNER_TEMP=tmp)
+            subprocess.run(["bash", os.path.join(ROOT, "Tools/boot-simulator.sh"), "wait"], env=env, check=True,
+                           capture_output=True, text=True, timeout=60)
+            with open(log, encoding="utf-8") as f:
+                calls = f.read()
+        self.assertNotIn("simctl list", calls)
+        self.assertIn("simctl boot " + A, calls)
+        self.assertIn("simctl bootstatus " + A, calls)
 
 
 if __name__ == "__main__":

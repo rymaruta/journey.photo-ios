@@ -27,7 +27,7 @@ set -u
 products="${1:?組んだ品の置き場（build/products）を渡す}"
 DEVICE="${DEVICE:-$(python3 "$(dirname "$0")/pick-simulator.py")}"
 # 名前から1台に決めて UDID で扱う（`boot-simulator.sh` と同じ台。2026-12-04 判断・run 2149）
-UDID="${SIM_UDID:-$(python3 "$(dirname "$0")/pick-simulator.py" --udid "$DEVICE" 2>/dev/null || echo "$DEVICE")}"
+UDID="$(python3 "$(dirname "$0")/pick-simulator.py" --udid "$DEVICE" 2>/dev/null || echo "$DEVICE")"
 app="$(find "$products" -maxdepth 2 -name 'JourneyPhoto.app' -type d | head -1)"
 if [ -z "$app" ]; then
     echo "::warning::温め: JourneyPhoto.app が見つかりません（${products}）。温めずに進みます"

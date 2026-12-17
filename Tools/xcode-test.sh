@@ -33,9 +33,12 @@ DEVICE="${DEVICE:-$(python3 Tools/pick-simulator.py)}"
 echo "シミュレータ: $DEVICE"
 # 名前から1台に決めて、xcodebuild にも UDID（`id=`）で渡す（2026-12-04 判断・run 2149）。同じ名前の台が iOS ごとにあり、
 # 名前で渡すと xcodebuild と `simctl` が別の台を起こして、2〜3台が同時に動きランナーが応答しなくなった
-# 2026-12-17 判断（札 #961）: `SIM_UDID` が渡されていれば、探さない。起こしたあとの `simctl list` が 196 秒戻らなかった（実験の run 49945886508・
-# 「行き先を決めた」の行が 196s）。PR の検証の単体の段では、探す呼び出しが 4 か所で数分を使っていた
-SIM_UDID="${SIM_UDID:-$(python3 Tools/pick-simulator.py --udid "$DEVICE" 2>/dev/null || true)}"
+# 環境変数 `SIM_UDID` が渡されていれば、`pick-simulator.py` は一覧を取らずに返す（理由は `pick-simulator.py`・札 #961）。
+# 空のときは理由が消えないよう警告を1行出す（名前で渡して進む）
+SIM_UDID="$(python3 Tools/pick-simulator.py --udid "$DEVICE" 2>/dev/null || true)"
+[ -n "$SIM_UDID" ] || echo "::warning::シミュレータ「${DEVICE}」の UDID を決められませんでした。名前で渡して進みます"
+export SIM_UDID
+export SIM_UDID_FOR="$DEVICE"
 if [ -n "$SIM_UDID" ]; then
     SIM_DEST="platform=iOS Simulator,id=$SIM_UDID"
 else

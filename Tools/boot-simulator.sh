@@ -19,9 +19,8 @@ set -u
 mode="${1:?start か wait を渡す}"
 DEVICE="${DEVICE:-$(python3 "$(dirname "$0")/pick-simulator.py")}"
 # 名前から1台に決めて UDID で扱う（同じ名前の台が iOS ごとにあり、名前だと別の台を起こす。2026-12-04 判断・run 2149）
-# `SIM_UDID` があればそれを使う（2026-12-17 判断・札 #961: 起こしたあとの機種探し（`simctl list`）が 3 分以上戻らない回があった。
-# 起こす前に1回だけ決めて渡す。`.github/actions/mac-test-part`）
-UDID="${SIM_UDID:-$(python3 "$(dirname "$0")/pick-simulator.py" --udid "$DEVICE" 2>/dev/null || echo "$DEVICE")}"
+# 環境変数 `SIM_UDID` があれば `pick-simulator.py` が一覧を取らずに返す（2026-12-17・札 #961。理由は `pick-simulator.py`）
+UDID="$(python3 "$(dirname "$0")/pick-simulator.py" --udid "$DEVICE" 2>/dev/null || echo "$DEVICE")"
 mark="${RUNNER_TEMP:-/tmp}/jp-sim-boot-started"
 
 case "$mode" in

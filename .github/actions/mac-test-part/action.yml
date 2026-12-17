@@ -73,7 +73,9 @@ runs:
         echo "DEVICE=$device" >> "$GITHUB_ENV"
         # 機種の探し（`simctl list`）は、起こす前に1回だけ。起こしたあとは数分戻らないことがあるので、UDID を渡して探させない（札 #961）
         udid="$(python3 Tools/pick-simulator.py --udid "$device" 2>/dev/null || true)"
+        [ -n "$udid" ] || echo "::warning::シミュレータ「${device}」の UDID を決められませんでした。名前で渡して進みます"
         echo "SIM_UDID=$udid" >> "$GITHUB_ENV"
+        echo "SIM_UDID_FOR=$device" >> "$GITHUB_ENV"
         DEVICE="$device" bash Tools/boot-simulator.sh start
 
     # 組んだ品と割り振りは REST で落とす（`Tools/test-products.py fetch`。zip の CRC と包みの終わりまでを確かめ、壊れていれば取り直す）。

@@ -7,6 +7,7 @@
 しかも直すたびにまた古くなる。
 """
 import json
+import os
 import re
 import subprocess
 import sys
@@ -62,6 +63,13 @@ def main():
     # UDID をそのまま渡されたら、一覧を取らずに返す（起こしたあとの `simctl list` は数分戻らないことがある・札 #961）
     if len(sys.argv) == 3 and sys.argv[1] == "--udid" and is_udid(sys.argv[2]):
         print(sys.argv[2])
+        return 0
+    # 環境変数 `SIM_UDID`（`.github/actions/mac-test-part` が起こす前に1回だけ決める）があれば、それを返す。
+    # シミュレーターを起こしたあとの `simctl list` は 196 秒戻らなかった（run 49945886508）。名前→UDID の決め方はここ1か所
+    # `SIM_UDID_FOR` は、その UDID を決めたときの機種名。違う名前を頼まれたら使わない（別の機種の段で取り違えない）
+    if len(sys.argv) == 3 and sys.argv[1] == "--udid" and is_udid(os.environ.get("SIM_UDID", "")) \
+            and os.environ.get("SIM_UDID_FOR") == sys.argv[2]:
+        print(os.environ["SIM_UDID"])
         return 0
     raw = subprocess.run(["xcrun", "simctl", "list", "devices", "available", "-j"],
                          capture_output=True, text=True, check=True).stdout
