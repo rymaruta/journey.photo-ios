@@ -511,24 +511,33 @@ final class CriticalFlowTests: JPUITestCase {
         let thumb = app.buttons["upload.thumb.0"].firstMatch
         guard thumb.waitForExistence(timeout: 20) else { log.append("見本の1枚が入らない"); return }
         let details = app.buttons["upload.details"].firstMatch
-        for _ in 0..<4 where !(details.exists && details.isHittable) { app.swipeUp(); Thread.sleep(forTimeInterval: 1) }
+        for _ in 0..<4 where !(details.exists && details.isHittable) { app.swipeUp(); waitUntilStill(details, timeout: 1, stablePolls: 2, hittable: true) }
         guard details.exists, details.isHittable else { log.append("詳しい設定が無い"); return }
         details.tap()
         let audience = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "公開範囲")).firstMatch
-        for _ in 0..<4 where !(audience.exists && audience.isHittable) { app.swipeUp(); Thread.sleep(forTimeInterval: 1) }
+        for _ in 0..<4 where !(audience.exists && audience.isHittable) { app.swipeUp(); waitUntilStill(audience, timeout: 1, stablePolls: 2, hittable: true) }
         guard audience.exists, audience.isHittable else { log.append("公開範囲の行が無い"); return }
         audience.tap()
         let close = app.buttons["親しい友達"].firstMatch
         guard close.waitForExistence(timeout: 5) else { log.append("公開範囲のメニューに親しい友達が無い"); return }
         close.tap()
         let pick = app.buttons["親しい友達を選ぶ"].firstMatch
-        for _ in 0..<4 where !(pick.exists && pick.isHittable) { app.swipeUp(); Thread.sleep(forTimeInterval: 1) }
+        for _ in 0..<4 where !(pick.exists && pick.isHittable) { app.swipeUp(); waitUntilStill(pick, timeout: 1, stablePolls: 2, hittable: true) }
         guard pick.exists, pick.isHittable else { log.append("親しい友達を選ぶの行が無い"); return }
+        // いちばん下にある上のバー＝いちばん上に積んだシートのバー。`firstMatch` はシートの下の画面のバーに当たり、動かないので待ちにならない
+        func lowestBar() -> XCUIElement? {
+            app.navigationBars.allElementsBoundByIndex.filter { $0.exists && $0.isHittable }.max { $0.frame.minY < $1.frame.minY }
+        }
+        let barsBefore = app.navigationBars.count
         pick.tap()
-        Thread.sleep(forTimeInterval: 2)
+        // 積んだ画面のバーが増えるのを待ち、そのバーが動き終わるまで待つ
+        pollUntil(timeout: 2, what: "積んだ画面のバーが出る") { app.navigationBars.count > barsBefore }
+        if let stacked = lowestBar() { waitUntilStill(stacked, timeout: 2) }
         log.append("積んだ後: bar=\(app.navigationBars.firstMatch.identifier) thumb=\(thumb.exists)")
+        // 払う前に、払うシート側のバーを掴んでおく（払ったあと、それが消える・動き終わるのを待つ）
+        let sheetBar = lowestBar()
         swipeSheetDown(app, log: &log, "積んだ親しい友達")
-        Thread.sleep(forTimeInterval: 2)
+        if let sheetBar { waitUntilStill(sheetBar, timeout: 2, orGone: true) } else { waitUntilStill(app.windows.firstMatch, timeout: 2) }
         log.append("払った後: stop=\(app.buttons["投稿をやめる"].firstMatch.exists)"
                    + " back=\(app.buttons["保存せずに戻る"].firstMatch.exists)"
                    + " sheets=\(app.sheets.firstMatch.buttons.allElementsBoundByIndex.map(\.label))"
@@ -867,7 +876,7 @@ final class CriticalFlowTests: JPUITestCase {
         XCTAssertTrue(password.waitForExistence(timeout: 5), "パスワードの欄が無い")
         enter(Self.previewPassword, into: password, "パスワードの欄")
         let submit = app.buttons["signin.submit"].firstMatch
-        XCTAssertTrue(wait(submit, "enabled == true", timeout: 5), "入れてもログインが押せない")
+        XCTAssertTrue(waitForPredicate(submit, "enabled == true", timeout: 5), "入れてもログインが押せない")
         submit.tap()
 
         XCTAssertTrue(nameLine.waitForExistence(timeout: 30), "ログインしてもマイページに戻らない")
@@ -888,7 +897,7 @@ final class CriticalFlowTests: JPUITestCase {
         XCTAssertTrue(password.waitForExistence(timeout: 5), "パスワードの欄が無い")
         // 右下のキーで焦点がパスワードの欄へ移ったか（読めない環境では、続けて打てるかで見る）
         if password.responds(to: NSSelectorFromString("hasKeyboardFocus")) {
-            XCTAssertTrue(wait(password, "hasKeyboardFocus == true", timeout: 5),
+            XCTAssertTrue(waitForPredicate(password, "hasKeyboardFocus == true", timeout: 5),
                           "メールの欄で右下のキーを押しても、パスワードの欄に焦点が移らない")
         }
         XCTAssertTrue(app.keyboards.firstMatch.exists, "メールの欄で右下のキーを押したらキーボードが閉じた（次の欄へ進まない）")
@@ -913,9 +922,8 @@ final class CriticalFlowTests: JPUITestCase {
         enter("000000", into: field, "確認コードの欄")
         let error = app.descendants(matching: .any)["signin.code.error"].firstMatch
         XCTAssertTrue(error.waitForExistence(timeout: 15), "違う6桁で押さずに確かめない（失敗の文が出ない）")
-        // 箱が空に戻る（揺らしてから 0.6 秒）
-        Thread.sleep(forTimeInterval: 1.5)
-        // 欄の読み上げの値は、空のとき「空」（`VerificationCodeField.spokenValue`）
+        // 箱が空に戻る（揺らしてから 0.6 秒）。欄の読み上げの値は、空のとき「空」（`VerificationCodeField.spokenValue`）
+        pollUntil(timeout: 3) { let v = (field.value as? String) ?? ""; return v.isEmpty || v == "空" }
         let emptied = (field.value as? String) ?? ""
         XCTAssertTrue(emptied.isEmpty || emptied == "空", "違うコードのあと箱が空に戻らない（\(emptied)）")
         field.typeText("4829")
@@ -941,14 +949,15 @@ final class CriticalFlowTests: JPUITestCase {
             XCTAssertTrue(password.waitForExistence(timeout: 5), "パスワードの欄が無い\(tag)")
             enter("Wrong-0000", into: password, "パスワードの欄")
             let submit = app.buttons["signin.submit"].firstMatch
-            XCTAssertTrue(wait(submit, "enabled == true", timeout: 5), "入れてもログインが押せない\(tag)")
+            XCTAssertTrue(waitForPredicate(submit, "enabled == true", timeout: 5), "入れてもログインが押せない\(tag)")
             submit.tap()
 
             let error = app.descendants(matching: .any)["signin.error"].firstMatch
             XCTAssertTrue(error.waitForExistence(timeout: 15), "違うパスワードでも失敗の文が出ない\(tag)")
             // キーボードを下ろして（下ろした状態の1画面で見えるか）
             if app.keyboards.firstMatch.exists { app.descendants(matching: .any)["signin.form"].firstMatch.swipeDown(velocity: .slow) }
-            Thread.sleep(forTimeInterval: 1)
+            pollUntil(timeout: 2) { !app.keyboards.firstMatch.exists }
+            waitUntilStill(error, timeout: 2)
             let window = app.windows.firstMatch.frame
             let keyboard = app.keyboards.firstMatch
             print("[signin-error]\(tag) window=\(window) error=\(error.frame) email=\(email.frame) submit=\(submit.frame) "
@@ -992,7 +1001,7 @@ final class CriticalFlowTests: JPUITestCase {
         shot.lifetime = .keepAlways
         add(shot)
         recent.tap()
-        XCTAssertTrue(wait(field, "value == %@", [word], timeout: 5), "最近の言葉を押しても、その言葉で探さない")
+        XCTAssertTrue(waitForPredicate(field, "value == %@", [word], timeout: 5), "最近の言葉を押しても、その言葉で探さない")
 
         clear.tap()
         field.tap()
@@ -1041,7 +1050,7 @@ final class CriticalFlowTests: JPUITestCase {
         let chipText = chip.label
         if !chip.isHittable { app.swipeUp() }
         chip.tap()
-        XCTAssertTrue(wait(field, "value == %@", [chipText], timeout: 5), "次に頼めることを押しても欄に入らない")
+        XCTAssertTrue(waitForPredicate(field, "value == %@", [chipText], timeout: 5), "次に頼めることを押しても欄に入らない")
         XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "search.ask.answer").count, 1,
                        "次に頼めることを押しただけで AI に頼んだ")
         field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: chipText.count + 2))
@@ -1262,9 +1271,8 @@ final class CriticalFlowTests: JPUITestCase {
         let delete = app.buttons["削除"].firstMatch
         XCTAssertTrue(delete.waitForExistence(timeout: 5), "長押しで「削除」が出ない")
         delete.tap()
-        XCTAssertTrue(wait(rows.firstMatch, "exists == true"), "消したら一覧が全部消えた")
-        let deadline = Date().addingTimeInterval(5)
-        while rows.count != before - 1, Date() < deadline { Thread.sleep(forTimeInterval: 0.3) }
+        XCTAssertTrue(waitForPredicate(rows.firstMatch, "exists == true"), "消したら一覧が全部消えた")
+        pollUntil(timeout: 5) { rows.count == before - 1 }
         XCTAssertEqual(rows.count, before - 1, "長押しの「削除」で前の会話が消えない")
     }
 
@@ -1372,15 +1380,15 @@ final class CriticalFlowTests: JPUITestCase {
         XCTAssertTrue(listButton.waitForExistence(timeout: 20), "マップの「リストで見る」が無い")
         XCTAssertEqual(listButton.label, "リストで見る")
         XCTAssertFalse(app.buttons["map.mode.list"].firstMatch.exists, "上の切り替えの札が残っている")
-        Thread.sleep(forTimeInterval: 3)
-        XCTAssertFalse(app.buttons["map.searchArea"].firstMatch.exists, "地図を動かす前から「このエリアを検索」が出ている")
+        XCTAssertTrue(holdsFor(seconds: 3) { !app.buttons["map.searchArea"].firstMatch.exists },
+                      "地図を動かす前から「このエリアを検索」が出ている")
 
         let field = app.textFields["map.search"].firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 10), "マップの探す欄が無い")
         enter("鍋ヶ滝\n", into: field, "マップの探す欄")
         let pin = app.buttons["鍋ヶ滝"].firstMatch
         XCTAssertTrue(pin.waitForExistence(timeout: 20), "「鍋ヶ滝」と打っても観光スポットのピンが出ない")
-        Thread.sleep(forTimeInterval: 2)
+        waitUntilStill(pin, timeout: 3)
         pin.tap()
         let card = app.descendants(matching: .any).matching(identifier: "map.officialCard").firstMatch
         XCTAssertTrue(card.waitForExistence(timeout: 10), "ピンを押しても観光スポットの札が出ない")
@@ -1400,13 +1408,13 @@ final class CriticalFlowTests: JPUITestCase {
         XCTAssertGreaterThanOrEqual(wish.frame.height, 44, "「行きたい」の当たりが 44pt 未満")
         let wantedBefore = wish.isSelected
         wish.tap()
-        XCTAssertTrue(wait(wish, "selected == %@", [!wantedBefore], timeout: 10), "「行きたい」を押しても入らない")
+        XCTAssertTrue(waitForPredicate(wish, "selected == %@", [!wantedBefore], timeout: 10), "「行きたい」を押しても入らない")
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = "A7-地図の観光スポットの札（行きたい）"
         shot.lifetime = .keepAlways
         add(shot)
         wish.tap()
-        XCTAssertTrue(wait(wish, "selected == %@", [wantedBefore], timeout: 10), "もう一度押しても「行きたい」が戻らない")
+        XCTAssertTrue(waitForPredicate(wish, "selected == %@", [wantedBefore], timeout: 10), "もう一度押しても「行きたい」が戻らない")
 
         // 地図の空いている所（ピンの上 150pt）を押すと札が閉じる
         let empty = app.coordinate(withNormalizedOffset: .zero)
@@ -1416,8 +1424,7 @@ final class CriticalFlowTests: JPUITestCase {
         // ピンを押し直すと、また開く（押したそばから閉じない）
         pin.tap()
         XCTAssertTrue(card.waitForExistence(timeout: 10), "ピンを押し直しても札が開かない")
-        Thread.sleep(forTimeInterval: 1.5)
-        XCTAssertTrue(card.exists, "ピンを押して開いた札が、すぐ閉じた")
+        XCTAssertTrue(holdsFor(seconds: 1.5) { card.exists }, "ピンを押して開いた札が、すぐ閉じた")
         // 札の名前がボタンに付いていない（入れ物にして読み上げの「閉じる」を足した後も、行きたいが名前で見つかる）
         XCTAssertTrue(wish.waitForExistence(timeout: 5), "読み上げの閉じるを足したら、札の「行きたい」の名前が消えた")
 
@@ -1436,18 +1443,19 @@ final class CriticalFlowTests: JPUITestCase {
             if !card.exists {
                 pin.tap()
                 XCTAssertTrue(card.waitForExistence(timeout: 10), "ピンを押し直しても札が開かない（たたき直し \(attempt) 回目）")
-                Thread.sleep(forTimeInterval: 1.5)
+                waitUntilStill(card, timeout: 2)
             }
             let probeBefore = (probe.value as? String) ?? "(なし)"
             empty.doubleTap()
-            Thread.sleep(forTimeInterval: 1.5)
+            // 2回たたきと分かるのは、2回押しの数（`doubles`）が増えたとき。1回押しの数だけ先に変わっても返さない
+            pollUntil(timeout: 1.5) { doubles((probe.value as? String) ?? "(なし)") > doubles(probeBefore) }
             let probeAfter = (probe.value as? String) ?? "(なし)"
             let line = "attempt=\(attempt) before=\(probeBefore) after=\(probeAfter) cardExists=\(card.exists)"
             attempts.append(line)
             print("measured mapDoubleTap \(line)")
             if doubles(probeAfter) > doubles(probeBefore) {
                 recognized = true
-                XCTAssertTrue(card.exists, "地図を2回たたいて寄せたら札が閉じた（\(line)）")
+                XCTAssertTrue(holdsFor(seconds: 1.5) { card.exists }, "地図を2回たたいて寄せたら札が閉じた（\(line)）")
                 break
             }
         }
@@ -1462,7 +1470,14 @@ final class CriticalFlowTests: JPUITestCase {
                       "地図を動かしても「このエリアを検索」が出ない")
 
         // Apple の地点の札も × が無く、地図を押せば閉じる。地点が画面に無い回は数だけ残す（地図の中身は Apple 次第）
-        Thread.sleep(forTimeInterval: 2)
+        // 地点が出始めた時点で返さない。出た数が 2 回続けて同じになるまで待つ（出なければ元の 2 秒）
+        var lastFeatures = -1, sameFeatures = 0
+        pollUntil(timeout: 2, what: "地図の地点の数が落ち着く") {
+            let n = app.otherElements.matching(identifier: "VKPointFeature").count
+            sameFeatures = (n == lastFeatures && n > 0) ? sameFeatures + 1 : 0
+            lastFeatures = n
+            return sameFeatures >= 2
+        }
         let window = app.windows.firstMatch.frame
         let features = app.otherElements.matching(identifier: "VKPointFeature").allElementsBoundByIndex
             .filter { $0.isHittable && $0.frame.minY > window.minY + 220 && $0.frame.maxY < window.maxY - 260 }
@@ -1732,7 +1747,7 @@ final class CriticalFlowTests: JPUITestCase {
             start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: 50)),
                         withVelocity: .slow, thenHoldForDuration: 1.5)
             note("press>")
-            Thread.sleep(forTimeInterval: 1.5)
+            pollUntil(timeout: 1.5) { !field.exists }
             small = probe()
             print("measured askPull small attempt=\(attempt) clock=\(clock) probe=\(small)")
             // 捨てる回も、アプリが「閉じる」と決めたか（probe の endCloses）と、画面が本当に閉じたかが合うかを確かめる
@@ -1764,7 +1779,7 @@ final class CriticalFlowTests: JPUITestCase {
             typing.typeText(String(ch))
             perKey.append(Int(Date().timeIntervalSince(at) * 1000))
         }
-        Thread.sleep(forTimeInterval: 0.5)
+        waitUntilStill(typing, timeout: 1)
         print("measured askTyping perKeyMs=\(perKey) probe=\(probe())")
     }
 
@@ -1783,7 +1798,7 @@ final class CriticalFlowTests: JPUITestCase {
         field.tap()
         let keyboard = app.keyboards.firstMatch
         if keyboard.waitForExistence(timeout: 5) {
-            Thread.sleep(forTimeInterval: 0.6)
+            waitUntilStill(keyboard, timeout: 2)
             print("measured searchField typing field=\(field.frame) keyboard=\(keyboard.frame)")
             XCTAssertLessThanOrEqual(field.frame.maxY, keyboard.frame.minY + 1, "打つ間、探すの欄がキーボードの裏に隠れる")
             XCTAssertLessThan(keyboard.frame.minY - field.frame.maxY, 60, "打つ間、探すの欄がキーボードから離れている")
