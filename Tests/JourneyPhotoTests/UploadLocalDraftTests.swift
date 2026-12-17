@@ -462,22 +462,6 @@ final class UploadLocalDraftTests: XCTestCase {
         XCTAssertEqual(next.items.map(\.title), ["一"])
     }
 
-    /// 復元中は投稿できない（`draftSaveBlock` の loading と同じ門）
-    func testCanSubmitBlocksWhileRestoringDraft() async throws {
-        let source = try AppSources.text("Sources/JourneyPhoto/Features/Upload/UploadViewModel.swift")
-        XCTAssertTrue(source.contains("&& !isRestoringDraft"), "canSubmit が復元中を止めていない")
-        // 印は縮小画像の await より前に立つ（復元中に「追加」されると下書きが消える）
-        let restoreStart = try XCTUnwrap(source.range(of: "func restoreDraft(from slot: UploadDraftStore.Slot = .saved) async -> Bool"), "restoreDraft が無い")
-        let restoreEnd = source.range(of: "\n    func discardDraft()")?.lowerBound
-            ?? source.index(restoreStart.upperBound, offsetBy: 3500, limitedBy: source.endIndex)
-            ?? source.endIndex
-        let restoreBody = String(source[restoreStart.upperBound..<restoreEnd])
-        let flag = try XCTUnwrap(restoreBody.range(of: "isRestoringDraft = true"), "復元の印が無い")
-        let awaitThumb = try XCTUnwrap(restoreBody.range(of: "await Task.detached"), "縮小画像の待ちが無い")
-        XCTAssertLessThan(flag.lowerBound, awaitThumb.lowerBound,
-                          "縮小画像の待ちよりあとに印を立てている（その間に追加できる）")
-    }
-
     /// 戻した写真には一覧用の縮小画像（512px）を作り直して付ける（無いと一覧がサムネ無しになる）
     func testRestoredPhotosGetThumbnailsAgain() async {
         let first = model(owner: "a")
@@ -589,28 +573,6 @@ final class UploadLocalDraftTests: XCTestCase {
                        "選ぶ画面から戻るたびに尋ねる")
     }
 
-    /// 画面の配線: × の確認に「下書きに保存」・開いたときの問い・人が替わったら持ち主を外す
-    func testUploadViewIsWired() async throws {
-        let view = try AppSources.text("Sources/JourneyPhoto/Features/Upload/UploadView.swift")
-        XCTAssertTrue(view.contains(#"Button(L("下書きに保存", "Save draft")) { saveDraftAndClose() }"#),
-                      "閉じる確認に「下書きに保存」が無い")
-        XCTAssertTrue(view.contains(#".alert(L("下書きを続けますか？", "Continue your draft?"), isPresented: $showRestore)"#))
-        XCTAssertTrue(view.contains(#"Button(L("続きから", "Continue")) { restoreDraft() }"#))
-        XCTAssertTrue(view.contains("model.discardDraft()"))
-        // 外す・開いた後に分かった人を持ち主にする決まりは `UploadLoadingWaysOutTests` が値で確かめる（2026-12-01）
-        XCTAssertTrue(view.contains("model.noteSignedInUser(id)"),
-                      "人が替わっても前の人の書きかけを次の人の下書きに保存できる")
-        // 2026-11-18（案 B1）: 写真を選ぶ画面を自動で開く道は無くした（写真が無い間は画面そのものが一覧）。
-        // 問いの最中に OS の写真選びを重ねて開くことは無い
-        XCTAssertFalse(view.contains("autoOpenDelay"), "問いの最中に写真を選ぶ画面を重ねて開く道が残っている")
-        XCTAssertFalse(view.contains("showLibrary = true\n        }\n        // 写真を選んだ直後"), "開いたときに写真選びを自動で開いている")
-        XCTAssertTrue(view.contains("|| initialTag != nil || initialSpot != nil"),
-                      "テーマ・スポットから開いた回にも下書きを尋ねる（タグ・紐付けを上書きする）")
-        XCTAssertTrue(view.contains("model.isWorking || model.isRestoringDraft"),
-                      "下書き復元中に「追加」が押せる（下書きが消える）")
-        XCTAssertTrue(view.contains("model.dropUnsureDraftPhotos()"),
-                      "「投稿をやめる」で届いたか分からない写真を外していない")
-    }
 }
 
 /// お知らせの一覧の上の「通知をオンにする」（`ActivityPushBanner`・2026-10-11）
@@ -624,28 +586,5 @@ final class ActivityPushBannerTests: XCTestCase {
         XCTAssertNil(ActivityPushBanner.state(permission: .unknown), "読めていないうちに出す（ちらつく）")
         XCTAssertEqual(ActivityPushBanner.openSettings.action, L("設定を開く", "Open Settings"))
         XCTAssertEqual(ActivityPushBanner.turnOn.action, L("オンにする", "Turn on"))
-    }
-
-    /// 帯の配線: 設定と同じ道（`push.enable()`）で許可を求め、断られていたら設定アプリの通知を開く
-    func testNotificationsViewIsWired() throws {
-        let view = try AppSources.text("Sources/JourneyPhoto/Features/Notifications/NotificationsView.swift")
-        XCTAssertTrue(view.contains("if let banner = ActivityPushBanner.state(permission: push.permission)"),
-                      "一覧の上に帯が無い")
-        XCTAssertTrue(view.contains("await push.enable()"), "「オンにする」が設定と同じ許可の道を通らない")
-        XCTAssertTrue(view.contains("UIApplication.openNotificationSettingsURLString"),
-                      "断られた人を設定アプリの通知へ案内していない")
-        XCTAssertTrue(view.contains(".background(WebTheme.accentFill, in: Capsule())"),
-                      "写真の無い画面の主ボタンが真鍮の塗りでない")
-        XCTAssertTrue(view.contains(".foregroundStyle(WebTheme.accentText)"), "真鍮の塗りに墨の字でない")
-        XCTAssertTrue(view.contains(".accessibilityLabel(banner.action)"), "読み上げが押す所の文字でない")
-    }
-
-    /// 初めての投稿のあとの説明: 承認された言い方。2026-11-25（審査 5.1.1(iv)）から主ボタンは「続ける」だけ（「あとで」は外した）
-    func testPrimerUsesApprovedCopy() throws {
-        let primer = try AppSources.text("Sources/JourneyPhoto/Features/Settings/PushPrimerView.swift")
-        XCTAssertTrue(primer.contains("いいね、コメントが届いたらお知らせしますか？"))
-        XCTAssertTrue(primer.contains("Text(PushPrimerText.proceed)"))
-        XCTAssertEqual(PushPrimerText.proceed, "続ける")
-        XCTAssertFalse(primer.contains(#"Text(L("あとで", "Not now"))"#))
     }
 }

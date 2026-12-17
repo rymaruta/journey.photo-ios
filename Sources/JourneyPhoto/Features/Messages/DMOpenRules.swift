@@ -1,0 +1,45 @@
+import Foundation
+
+/// 通知から会話を開く・会話を読み直す、の判断（値で試験する）。
+///
+/// 2026-12-17 判断（札 #816・#961）: `RootView` と `DMConversationView` の中の `guard` を、元のファイルの
+/// 文字を読む試験で見張っていた。判断だけをここに出して、値で試験する。画面は結果を使うだけ
+enum DMOpenRules {
+
+    /// 受信箱がもう出ているときに、通知の会話を積んでよいか。**今ログインしている人の会話だけ**
+    /// （ログアウト・切り替えの前に届いた前の人の通知を、次の人で開かない）
+    static func opensInInbox(conversationId: String, currentUser: String?) -> Bool {
+        guard let me = currentUser else { return false }
+        return GroupText.opens(conversationId, me: me)
+    }
+
+    /// 待ったあとに、通知の会話を開いてよいか。ログインしていない・待っている間に人が替わった・
+    /// ほかの画面がまだ出ている・今の人の会話でない回は開かない（吹き出しから見られる）
+    static func opensAfterWaiting(conversationId: String, ownerWhenTapped: String?, currentUser: String?,
+                                  otherScreenShowing: Bool) -> Bool {
+        guard let owner = ownerWhenTapped, currentUser == owner, !otherScreenShowing else { return false }
+        return GroupText.opens(conversationId, me: owner)
+    }
+
+    /// 開いている会話を10秒ごとに読み直してよいか（読み込み済みで、圏外でないとき）。
+    /// 前面でない間は読み直しの輪そのものを回さない（`pollTaskKey`）
+    static func refreshesNow(loaded: Bool, offline: Bool) -> Bool { loaded && !offline }
+
+    /// 読み直しの仕事の鍵。**前面かどうかが鍵に入る**ので、裏へ回ると仕事が止まり、戻ると始め直す
+    static func pollTaskKey(conversationId: String, foreground: Bool) -> String { "\(conversationId)#\(foreground)" }
+
+    /// 欄の文が変わったときの、断りの文と「戻した本文」の印の扱い
+    struct FieldEdit: Equatable {
+        /// 戻した本文の印を残すか（戻した変化そのものでは外さない）
+        var keepsRestoredMark: Bool
+        /// 断りの文を消すか
+        var clearsRefusal: Bool
+    }
+
+    /// 断られて欄に本文を戻したとき、**戻した変化で断りの文を消さない**（run 937: 送った 1・断られた 1・消えた 1）。
+    /// 戻した本文と違う文に変わったときだけ、印を外し、空でない新しい文なら断りの文を消す
+    static func fieldEdit(old: String, new: String, restoredDraft: String?, hasRefusal: Bool) -> FieldEdit {
+        if new == restoredDraft { return FieldEdit(keepsRestoredMark: true, clearsRefusal: false) }
+        return FieldEdit(keepsRestoredMark: false, clearsRefusal: hasRefusal && !new.isEmpty && new != old)
+    }
+}

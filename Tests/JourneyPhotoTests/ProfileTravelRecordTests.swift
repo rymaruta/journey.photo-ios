@@ -136,50 +136,6 @@ final class ProfileTravelRecordTests: XCTestCase {
         XCTAssertTrue(ProfileTravelRecord.distanceNote(isMine: false).contains(L("公開", "public")))
     }
 
-    // MARK: - 画面の配線（Linux では描けないので、書いてあることを見る）
-
-    /// 人のページは公開写真だけの口（`othersSummary`・`othersShelf`）を、ブロックの印つきで通す。
-    /// 写真の一覧（`model.photos`）から直に作らない
-    func testUserProfileWiresPublicOnlyRecord() throws {
-        let user = try AppSources.text("Sources/JourneyPhoto/Features/Profile/UserProfileView.swift")
-        // 2026-10-28: 計算は控え（`OthersTravelMemo`）を通す。控えの中は同じ公開写真だけの口
-        XCTAssertTrue(user.contains("travelMemo.othersSummary(shownPhotos, blocked: isBlocked)"))
-        XCTAssertTrue(user.contains("travelMemo.othersShelf(shownPhotos, blocked: isBlocked)"))
-        let memo = try AppSources.text("Sources/JourneyPhoto/Features/Profile/ProfileTabPager.swift")
-        XCTAssertTrue(memo.contains("ProfileTravelRecord.othersSummary(photos, blocked: blocked)"))
-        XCTAssertTrue(memo.contains("ProfileTravelRecord.othersShelf(photos, blocked: blocked)"))
-        // 2026-12-02（札 #794）: 人のページもマイページと同じ旅の記録の札（押すと節の画面）
-        XCTAssertTrue(user.contains("TravelSummaryCard(summary: summary, isMine: false)"))
-        XCTAssertTrue(user.contains("ProfileTripsLine(shelf: shelf)"))
-        XCTAssertFalse(user.contains("TravelDistance.total(of: model.photos)"), "限定の写真まで数える")
-        XCTAssertFalse(user.contains("TripBook.shelfTrips(from: model.photos)"), "限定の写真まで束ねる")
-        // 板 F33 の並び: 数 → 旅の記録 → 旅 → ハイライト
-        let counts = try XCTUnwrap(user.range(of: "                        counts\n"))
-        let record = try XCTUnwrap(user.range(of: "                        travelRecord\n"))
-        let trips = try XCTUnwrap(user.range(of: "                        tripsLine\n"))
-        let highlights = try XCTUnwrap(user.range(of: "HighlightsRow(userId: userId, isMine: false)"))
-        XCTAssertTrue(counts.upperBound <= record.lowerBound && record.upperBound <= trips.lowerBound
-                      && trips.upperBound <= highlights.lowerBound)
-    }
-
-    /// マイページは同じ部品を、自分の写真すべてで使う（見た目と動きは変えない）
-    func testMyPageUsesSameSectionWithAllOwnPhotos() throws {
-        let mine = try AppSources.text("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
-        // 自分の写真すべて（`model.photos`）から。2026-10-28: 控え（`MyPageTabMemo.travelSummary`）を通す
-        XCTAssertTrue(mine.contains("tabMemo.travelSummary(model.photos)"))
-        let memo = try AppSources.text("Sources/JourneyPhoto/Features/Profile/ProfileTabPager.swift")
-        XCTAssertTrue(memo.contains("travel.value(for: photos) { ProfileTravelRecord.Summary(photos: photos) }"))
-        // 2026-12-02（札 #794）: マイページは旅の記録の札。節は札を押した先の画面（同じ部品）
-        XCTAssertTrue(mine.contains("TravelSummaryCard(summary: summary,"))
-        let card = try AppSources.text("Sources/JourneyPhoto/Features/Profile/TravelSummaryCard.swift")
-        XCTAssertTrue(card.contains("TravelRecordSection(summary: shown, isMine: isMine)"))
-        XCTAssertFalse(mine.contains("othersSummary"), "マイページが公開写真だけに絞られた")
-        XCTAssertFalse(mine.contains("TravelRecordView("), "旅の記録の部品の写しを残している")
-        // 余白は今までの値（端 16・上 8）を部品が持つ
-        let section = try AppSources.text("Sources/JourneyPhoto/Features/Profile/TravelRecordSection.swift")
-        XCTAssertTrue(section.contains(".padding(.horizontal, ProfileV2.gutter)\n        .padding(.top, JPSpace.xs)"))
-    }
-
     // MARK: - 確かめ役の指摘（2026-10-16）
 
     private func publicTrip() throws -> TripBook.Trip {
@@ -193,13 +149,6 @@ final class ProfileTravelRecordTests: XCTestCase {
         XCTAssertTrue(TripBook.canShare(trip), "前提: 公開写真だけの一冊")
         XCTAssertTrue(TripBook.canShare(trip, isMine: true))
         XCTAssertFalse(TripBook.canShare(trip, isMine: false), "他人の写真を名前なしで配れる")
-        let book = try AppSources.text("Sources/JourneyPhoto/Features/Trips/TripBookView.swift")
-        XCTAssertTrue(book.contains("if TripBook.canShare(book, isMine: isMine) {"), "共有の出し分けが自分の一冊かを見ていない")
-        let parts = try AppSources.text("Sources/JourneyPhoto/Features/Profile/TravelRecordSection.swift")
-        XCTAssertTrue(parts.contains("TripBookView(trip: latest, isPublic: shelf.hasPage, isMine: false)"))
-        XCTAssertTrue(parts.contains("TripShelfList(trips: shelf.trips, isPublic: shelf.hasPage, isMine: false)"))
-        let shelf = try AppSources.text("Sources/JourneyPhoto/Features/Trips/TripShelf.swift")
-        XCTAssertTrue(shelf.contains("TripBookView(trip: trip, isPublic: isPublic, isMine: isMine)"), "棚から開いた一冊に印が渡らない")
     }
 
     /// 🔴 旅が無いときの1行（2026-11-23 owner 決定・札 #714）。人の棚は本人の操作（「載せる」）を言わない。
@@ -212,14 +161,6 @@ final class ProfileTravelRecordTests: XCTestCase {
         for text in [TripShelfList.explanation(isMine: true), TripShelfList.explanation(isMine: false)] {
             XCTAssertFalse(text.contains("・") || text.contains("·"), text)
         }
-        let shelf = try AppSources.text("Sources/JourneyPhoto/Features/Trips/TripShelf.swift")
-        XCTAssertEqual(shelf.components(separatedBy: "Self.explanation(isMine: isMine)").count - 1, 1,
-                       "説明の1行は空の状態だけで出す")
-        let empty = try XCTUnwrap(shelf.range(of: "if input.isEmpty {"))
-        let explanation = try XCTUnwrap(shelf.range(of: "Self.explanation(isMine: isMine)"))
-        let shelfView = try XCTUnwrap(shelf.range(of: "TripBookshelfView(books: books, isMine: isMine)"))
-        XCTAssertTrue(empty.upperBound < explanation.lowerBound && explanation.upperBound < shelfView.lowerBound,
-                      "説明の1行が旅のある棚にも出ている")
     }
 
     /// 🔴 本のある自分の棚の下の注記（2026-12-10 owner「2枚以上写真ないとできない旨を、わかりやすく」）。
@@ -243,36 +184,13 @@ final class ProfileTravelRecordTests: XCTestCase {
         }
         XCTAssertFalse(shelf.hasPage(try photo("other", date: "2026-05-01")), "棚に無い写真")
         XCTAssertTrue(ProfileTravelRecord.othersShelf(photos, blocked: true).trips.isEmpty)
-        // 開く入口は棚の答えをそのまま渡す（自前の「全部ある」を書かない）
-        let parts = try AppSources.text("Sources/JourneyPhoto/Features/Profile/TravelRecordSection.swift")
-        XCTAssertFalse(parts.contains("{ _ in true }"))
-        XCTAssertFalse(parts.contains("let isPublic: (Photo) -> Bool"), "入口が個別ページの有無を外から受け取っている")
-        XCTAssertEqual(parts.components(separatedBy: "isPublic: shelf.hasPage").count - 1, 2)
     }
 
     /// 🔴 板 UserProfile の「旅」の形: 小見出し「旅」・札1枚・左に 44pt の表紙・明朝の題・等幅の数字（12pt）。
     /// 題が長ければ題を省き、日数・枚数は切らない。真鍮の本の印と「旅 ·」は無い
     func testTripCardMatchesBoard() throws {
-        let parts = try AppSources.text("Sources/JourneyPhoto/Features/Profile/TravelRecordSection.swift")
-        let line = String(parts[try XCTUnwrap(parts.range(of: "struct ProfileTripsLine"))!.lowerBound...])
-        let card = String(line[try XCTUnwrap(line.range(of: "private func card("))!.lowerBound...])
-        XCTAssertFalse(line.contains("book.closed"), "板に無い真鍮の本の印")
-        XCTAssertFalse(line.contains("L(\"旅 ·\""), "板に無い「旅 ·」の文")
-        XCTAssertTrue(line.contains("Text(L(\"旅\", \"Trips\"))"), "小見出し「旅」")
         XCTAssertEqual(ProfileTripsLine.cardHeight, 44)
-        XCTAssertTrue(card.contains(".frame(width: Self.cardHeight, height: Self.cardHeight)"), "左の 44pt の表紙")
-        XCTAssertTrue(card.contains("RemoteImage(url: cover.gridImageURL"))
-        XCTAssertTrue(card.contains(".font(JPFont.rowTitle)"), "題は明朝")
-        XCTAssertTrue(card.contains(".font(JPFont.mono(12))"), "数字は等幅で 12pt（板の 11 を上げた）")
-        let title = try XCTUnwrap(card.range(of: ".font(JPFont.rowTitle)"))
-        let facts = try XCTUnwrap(card.range(of: "Text(Self.facts(trip))"))
-        let titleMods = String(card[title.upperBound..<facts.lowerBound])
-        XCTAssertTrue(titleMods.contains(".truncationMode(.tail)") && titleMods.contains(".lineLimit(1)"), "長い題を省かない")
-        let factsMods = String(card[facts.upperBound...].prefix(260))
-        XCTAssertTrue(factsMods.contains(".fixedSize()"), "日数・枚数が切られる")
-        XCTAssertTrue(factsMods.contains(".layoutPriority(1)"))
         XCTAssertEqual(ProfileTripsLine.cardFillOpacity, 0.05)
         XCTAssertEqual(ProfileTripsLine.cardStrokeOpacity, 0.10)
-        XCTAssertEqual(ProfileTripsLine.facts(try publicTrip()), L("2日間\u{2002}2枚", "2 days · 2 photos"))
     }
 }

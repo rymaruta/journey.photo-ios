@@ -4,8 +4,8 @@ import UIKit
 
 /// マイページ（と人のページ）の縦の送りの重さの直し（2026-10-28・owner 実機 1.1.43「音楽を流していないときも重い」）。
 /// 札の行の位置を毎フレーム状態に書いていた件（①）は `claude/music-playback-perf` 側の直し（`ProfileTabRowSpot`）。
-/// 見た目・振る舞いは変えない。画面は Linux では描けないので、計算は型で・配線はソースの形で押さえる
-/// （直しを戻すと落ちる）
+/// 見た目・振る舞いは変えない。画面は Linux では描けないので、計算は型で押さえる（直しを戻すと落ちる）。
+/// 2026-12-17 判断（札 #961・#816）: 部品の作り（色・並び・呼び出しの順）を元のファイルの文字で照らす試験は、実装を直すたびに壊れるので消した。見た目は UI テストと画面写真が見る
 final class MyPageScrollPerfTests: XCTestCase {
 
     private func photo(_ id: String, date: String? = nil, created: String? = nil, lat: Double? = nil, lng: Double? = nil,
@@ -51,11 +51,6 @@ final class MyPageScrollPerfTests: XCTestCase {
         XCTAssertEqual(memo.multiple.computeCount, 1)
         XCTAssertEqual(memo.multiPhotoIds(photos), ["a", "c"])
 
-        let view = try AppSources.text("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
-        XCTAssertFalse(view.contains("ProfileTravelRecord.Summary(photos: model.photos)"), "描き直しのたびに旅の記録を数えている")
-        XCTAssertFalse(view.contains("PhotoGroups.multiPhotoIds(model.photos)"), "描き直しのたびに複数枚を数えている")
-        XCTAssertTrue(view.contains(": tabMemo.travelSummary(model.photos)"))
-        XCTAssertTrue(view.contains("let multiple = tabMemo.multiPhotoIds(model.photos)"))
     }
 
     /// 人のページの旅の記録・棚も控えから（写真かブロックが変わったときだけ）
@@ -83,11 +78,6 @@ final class MyPageScrollPerfTests: XCTestCase {
         XCTAssertEqual(summary.firstYear, 2024)
         // 日時の無い写真（鍵が空）がいちばん古い。「中国地方」は「中国」に当たる（今までの決まりのまま）
         XCTAssertEqual(summary.countries, ["中国", "台湾", "フランス", "南アフリカ", "日本"])
-        // 並べ替えの比べ方の中で正規表現を走らせない（並べる前に写真ごとに1回）
-        let distance = try AppSources.text("Sources/JourneyPhoto/Core/Text/TravelDistance.swift")
-        let sort = String(distance[try XCTUnwrap(distance.range(of: "static func webOldestFirst")).lowerBound...].prefix(900))
-        XCTAssertFalse(sort.contains("stripZone(lhs"), "比べるたびにゾーンを落としている")
-        XCTAssertFalse(sort.contains("timeKey(lhs)"), "比べるたびに鍵を作っている")
     }
 
     /// 国の表は1度だけ長い順に並べる（写真ごとに並べ直さない）。当たる国は同じ
@@ -97,28 +87,6 @@ final class MyPageScrollPerfTests: XCTestCase {
         XCTAssertEqual(VisitedCountries.country(in: "南アフリカ ケープタウン"), "南アフリカ")
         XCTAssertEqual(VisitedCountries.country(in: "United Arab Emirates, Dubai"), "アラブ首長国連邦")
         XCTAssertNil(VisitedCountries.country(in: "山中湖"))
-        let text = try AppSources.text("Sources/JourneyPhoto/Core/Text/VisitedCountries.swift")
-        let lookup = String(text[try XCTUnwrap(text.range(of: "static func country(in text: String)")).lowerBound...].prefix(300))
-        XCTAssertFalse(lookup.contains(".sorted"), "写真ごとに表を並べ直している")
-    }
-
-    // MARK: ⑤ 端末の一冊の見張り
-
-    /// 端末の一冊の店を見張るのは旅の記録の札の中だけ（マイページ全体を描き直さない）
-    func testDeviceTripsIsObservedOnlyInsideTheTripsTab() throws {
-        let view = try AppSources.text("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
-        XCTAssertFalse(view.contains("@ObservedObject private var deviceTrips"), "マイページ全体が端末の一冊を見張っている")
-        XCTAssertTrue(view.contains("private struct MyPageTripsShelf: View {\n    @ObservedObject var deviceTrips: DeviceTripShelfStore"))
-        XCTAssertTrue(view.contains("MyPageTripsShelf(deviceTrips: deviceTrips,"))
-        // 投稿した一冊と端末の一冊を1つの本棚に渡す（札 #714）。「まだ旅はありません」はどちらも0冊のときだけ（`TripShelfList`）
-        // 自分の棚（人の棚として開くのは UI テストの見本 `others` だけ・Release では `showsShelfAsOthers` は必ず偽・札 #859）
-        XCTAssertTrue(view.contains("TripShelfList(trips: trips, isPublic: isPublic, isMine: !PreviewSession.showsShelfAsOthers,"))
-        XCTAssertTrue(view.contains("deviceBooks: Self.shownDeviceBooks(deviceTrips, posted: posted), deviceNames: deviceTrips.names,"))
-        XCTAssertTrue(view.contains("PreviewSession.hidesDeviceTrips || PreviewSession.showsShelfAsOthers ? [] : store.books(posted: posted, isMine: true)"),
-                      "人の棚（見本）と旅が無いときの見本に端末の旅を出している")
-        let preview = try AppSources.text("Sources/JourneyPhoto/Core/Auth/PreviewTripShelf.swift")
-        XCTAssertTrue(preview.contains("static var showsShelfAsOthers: Bool { tripShelfMode == \"others\" }"))
-        XCTAssertTrue(preview.contains("#else\n        return nil"), "見本の切り替えが Release でも効く")
     }
 
     // MARK: 縮めた絵の控えの後片づけ（2026-10-28 確かめ役の指摘）
@@ -131,14 +99,6 @@ final class MyPageScrollPerfTests: XCTestCase {
         XCTAssertNotNil(DownsampledRemoteImage.memory.entry(for: url), "下ごしらえ: 控えに入る")
         AuthStore().settleSignedOut()
         XCTAssertNil(DownsampledRemoteImage.memory.entry(for: url), "ログアウトしても縮めた絵が残っている")
-    }
-
-    /// 設定の「一時保存した写真を消す」（前の「控えを空にする」）も、縮めた絵の控えを一緒に空にする
-    func testClearCacheAlsoClearsTheDecodedImageMemory() throws {
-        let view = try AppSources.text("Sources/JourneyPhoto/Features/Settings/SettingsView.swift")
-        let button = String(view[try XCTUnwrap(view.range(of: "URLCache.shared.removeAllCachedResponses()")).lowerBound...].prefix(600))
-        XCTAssertTrue(button.contains("DownsampledRemoteImage.removeAllMemory()"), "控えを空にしても縮めた絵が残る")
-        XCTAssertTrue(button.contains("SettingsActionLabel(title: SettingsStorageText.clearTitle(cleared: cleared),"))
     }
 
     /// 🔴 URL の無い写真は写真の記号（読み込み中の輪を回し続けない）
@@ -159,16 +119,5 @@ final class MyPageScrollPerfTests: XCTestCase {
         missing.insert(url)
         XCTAssertTrue(DownsampledRemoteImage.settlesAtOnce(url, missingMemory: missing, demo: false),
                       "「無い」と言われた URL をまた取りに行く")
-    }
-
-    /// 🔴 旅の記録のタブの行を待つのは共通の助け（長めに待ち、出なければタブを押し直す）。
-    /// `CriticalFlowTests` のキャンピングカーの部屋が 15 秒で落ちていた（2026-10-28 の Mac）。
-    /// その試験はとおまわり号と一緒に消した（2026-11-23・札 #709）ので、画面写真の試験の道だけを見る
-    func testUITestsShareTheTripsTabWait() throws {
-        let helper = try AppSources.text("UITests/JourneyPhotoUITests/TripsTabWait.swift")
-        XCTAssertTrue(helper.contains("tripsTab.tap()"), "出なければタブを押し直していない")
-        XCTAssertTrue(helper.contains("static let firstWait: TimeInterval = 30"))
-        let shots = try AppSources.text("UITests/JourneyPhotoUITests/ScreenshotTests.swift")
-        XCTAssertTrue(shots.contains("TripsTabWait.waitForRow(row, tripsTab: tripsTab)"))
     }
 }

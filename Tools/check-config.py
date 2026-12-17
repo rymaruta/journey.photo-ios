@@ -1449,6 +1449,23 @@ for _shell_file in sorted(list((ROOT / ".github").rglob("*.yml")) + list((ROOT /
             fail(f"{_shell_file.relative_to(ROOT)}:{_no} の {_hit.group(0)} のすぐ後ろに日本語の字があります。"
                  f"Mac の bash は変数の名前の続きと読むので、{{}} で括ってください")
 
+# ---- UI テストの壊れやすい書き方が増えない（2026-12-17・札 #961）-------------------------
+# `Thread.sleep`・`withNormalizedOffset`・30秒以上の `timeout:` などの数が、`Tools/ui-test-ratchet.json` の基準値と食い違ったら NG
+# （増えても減っても。減らした PR が基準値も下げる）。条件を待つ道具と閉じる道具は `UITests/JourneyPhotoUITests/JPUITestCase.swift`
+import ui_test_ratchet  # noqa: E402  Tools/ui_test_ratchet.py（数え方と比べ方。試験は Tools/test_ui_test_ratchet.py）
+
+for _message in ui_test_ratchet.check():
+    fail(_message)
+
+# ---- 単体テストが実装のソースの文字を照らす試験が増えない（2026-12-17・札 #961・#816）------------
+# `AppSources.text/code` で `Sources/` の実装を読む回数が、`Tools/source-reading-baseline.json` の基準値と食い違ったら NG
+# （増えても減っても。減らした PR が `python3 Tools/source_reading_ratchet.py --write` で基準を下げる）。
+# 文字でしか守れない不具合・審査・安全の配線は、基準値の keep に理由つきで置く。数え方と試験は Tools/source_reading_ratchet.py
+import source_reading_ratchet  # noqa: E402
+
+for _message in source_reading_ratchet.check():
+    fail(_message)
+
 # ---- 結果 -----------------------------------------------------------------
 if errors:
     for message in errors:
