@@ -964,9 +964,10 @@ jobs:
           # 自動配布が有効な内部グループには警告し、無効なグループには、切ってから足す（詳しくは同ファイルの注記）。
           # 切れなくても上げることは止めない（警告だけ）。裏で走らせるのは、`--testflight` の回の待ちと重ねるため
           # アップロード完了の時刻は、publish が返った直後に作るファイルで知らせる（待ちの起点。`--testflight` の回は作らない）
-          rm -f "$RUNNER_TEMP/testflight-upload-done"
+          DONE_FILE="${RUNNER_TEMP:-/tmp}/testflight-upload-done"
+          rm -f "$DONE_FILE" || true
           python3 -I Tools/testflight-quiet.py --app-id "${APP_APPLE_ID:-}" --version "${MARKETING:-}" --build "${BUILD_NUMBER:-}" \
-            --done-file "$RUNNER_TEMP/testflight-upload-done" &
+            --done-file "$DONE_FILE" &
           quiet=$!
           # publish が失敗して段が抜けても、裏の python を残さない
           trap 'kill $quiet 2>/dev/null || true' EXIT
@@ -974,7 +975,7 @@ jobs:
             app-store-connect publish --path "build/ios/ipa/*.ipa" --testflight
           else
             app-store-connect publish --path "build/ios/ipa/*.ipa"
-            touch "$RUNNER_TEMP/testflight-upload-done"
+            touch "$DONE_FILE" || true
             echo "### TestFlight に上げました（内部テストはすぐ配れます）" >> "$GITHUB_STEP_SUMMARY"
             echo "外部テスターにも配るなら、App Store Connect の「テスト情報」を埋めてから \`betaReview: true\` で流し直してください" >> "$GITHUB_STEP_SUMMARY"
           fi

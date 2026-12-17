@@ -26,7 +26,10 @@ class Fake:
     "PROCESSING-nodetail"=ビルドは見えるが詳細は無い）。PATCH と POST は呼ばれた順に log へ記録する"""
 
     def __init__(self, groups, states=("VALID",), notify=True, patch_keeps_notify=True,
-                 group_errors=None, groups_error=None, builds_error=None):
+                 group_errors=None, groups_error=None, builds_error=None, mix=None, exit_first_gets=0, post_unsure=(),
+                 revert_after_patch=False):
+        self.mix, self.exit_first_gets, self.post_unsure = mix, exit_first_gets, set(post_unsure)
+        self.revert_after_patch = revert_after_patch
         self.groups, self.states, self.notify = groups, list(states), notify
         self.patch_keeps_notify = patch_keeps_notify
         self.group_errors = group_errors or {}
@@ -45,32 +48,54 @@ class Fake:
             return {"data": {"type": "buildBetaDetails", "id": "d1", "attributes": {"autoNotifyEnabled": self.notify}}}
         if self.builds_error:
             raise tfq.ApiError(self.builds_error, "FORBIDDEN")
+        if self.exit_first_gets > 0:
+            self.exit_first_gets -= 1
+            raise SystemExit("NG: App Store Connect が何度引いても答えませんでした")
         state = self.states.pop(0) if len(self.states) > 1 else self.states[0]
         if state is None:
             return {"data": []}
         self.nodetail = state.endswith("-nodetail")
         state = state.replace("-nodetail", "")
-        if self.nodetail:
-            return {"data": [{"type": "builds", "id": "b1", "attributes": {"version": "1", "processingState": state},
-                              "relationships": {"buildBetaDetail": {"data": None}}}]}
-        return {
-            "data": [{"type": "builds", "id": "b1", "attributes": {"version": "1", "processingState": state},
-                      "relationships": {"buildBetaDetail": {"data": {"type": "buildBetaDetails", "id": "d1"}}}}],
-            "included": [{"type": "buildBetaDetails", "id": "d1", "attributes": {"autoNotifyEnabled": self.notify}}],
-        }
+        if self.pending_revert and state == "VALID":
+            self.notify, self.pending_revert = True, False  # Apple が処理の終わりに「知らせる」に戻した、という想定
+        mine = self.build("b1", "1", "1.5.16", state)
+        data, included = [mine], [{"type": "preReleaseVersions", "id": "p1", "attributes": {"version": "1.5.16"}}]
+        if not self.nodetail:
+            included.append({"type": "buildBetaDetails", "id": "d1", "attributes": {"autoNotifyEnabled": self.notify}})
+        wrong_build = self.build("b8", "2", "1.5.16", state)   # 同じ版の別のビルド番号
+        wrong_pre = self.build("b9", "1", "1.5.15", state)     # 別の版の同じビルド番号
+        included.append({"type": "preReleaseVersions", "id": "p0", "attributes": {"version": "1.5.15"}})
+        wrong_pre["relationships"]["preReleaseVersion"]["data"]["id"] = "p0"
+        if self.mix == "wrong_only":
+            data = [wrong_build, wrong_pre]
+        elif self.mix == "wrong_first":
+            data = [wrong_build, wrong_pre, mine]
+        return {"data": data, "included": included}
+
+    def build(self, bid, number, pre, state):
+        rel = {"buildBetaDetail": {"data": None if self.nodetail else {"type": "buildBetaDetails", "id": "d1"}},
+               "preReleaseVersion": {"data": {"type": "preReleaseVersions", "id": "p1"}}}
+        return {"type": "builds", "id": bid, "attributes": {"version": number, "processingState": state},
+                "relationships": rel}
 
     def call(self, method, path, body=None):
         if method == "PATCH":
             self.log.append(("PATCH", path, body, self.states[0]))
             if self.patch_keeps_notify:
                 self.notify = body["data"]["attributes"]["autoNotifyEnabled"]
+            if self.revert_after_patch and len([x for x in self.log if x[0] == "PATCH"]) == 1:
+                self.pending_revert = True
             return {"data": {"type": "buildBetaDetails", "id": "d1", "attributes": {"autoNotifyEnabled": self.notify}}}
         gid = path.split("/")[3]
         if gid in self.group_errors:
             raise tfq.ApiError(self.group_errors[gid], "X")
+        if gid in self.post_unsure:
+            raise tfq.Unsure("POST 503")
         # 足す時点で知らせが切れていること（順番が逆なら、ここで記録に残る）
         self.log.append(("POST", path, body, self.notify))
         return {}
+
+    pending_revert = False
 
     def posts(self):
         return [x for x in self.log if x[0] == "POST"]
@@ -249,6 +274,54 @@ class QuietTests(unittest.TestCase):
         self.assertEqual(params["filter[app]"], "123")
         self.assertEqual(params["filter[isInternalGroup]"], "true")
         self.assertIn("hasAccessToAllBuilds", params["fields[betaGroups]"])
+
+    def test_builds_are_asked_for_this_app_version_and_build_number(self):
+        c = Fake([group("g1", "A", False)])
+        self.go(c)
+        params = [g[1] for g in c.gets if g[0] == "/v1/builds"][0]
+        self.assertEqual(params["filter[app]"], "123")
+        self.assertEqual(params["filter[version]"], "1")
+        self.assertEqual(params["filter[preReleaseVersion.version]"], "1.5.16")
+
+    def test_other_builds_in_the_answer_are_never_touched(self):
+        # サーバーの絞りが効かず、別のビルド番号・別の版が返っても、書かない・足さない
+        c = Fake([group("g1", "A", False)], mix="wrong_only")
+        code, line = self.go(c, budget=60)
+        self.assertEqual(code, 1)
+        self.assertEqual(c.log, [])
+        self.assertIn("見つかったビルド 0 件", line)
+
+    def test_picks_only_the_matching_build_among_several(self):
+        c = Fake([group("g1", "A", False)], mix="wrong_first")
+        code, _ = self.go(c)
+        self.assertEqual(code, 0)
+        self.assertEqual(c.posts()[0][2], {"data": [{"type": "builds", "id": "b1"}]})
+
+    def test_rechecks_notify_before_adding_when_cut_early(self):
+        c = Fake([group("g1", "Manual", False)], states=("PROCESSING", "VALID"), revert_after_patch=True)
+        code, _ = self.go(c)
+        self.assertEqual(code, 0)
+        self.assertEqual([x[0] for x in c.log], ["PATCH", "PATCH", "POST"])  # 戻っていたので切り直してから足す
+        self.assertIs(c.posts()[0][3], False)
+
+    def test_get_giving_up_with_system_exit_is_retried_until_deadline(self):
+        c = Fake([group("g1", "Auto", True)], states=("PROCESSING",), exit_first_gets=3)
+        code, line = self.go(c)
+        self.assertEqual(code, 0)
+        self.assertEqual(len(c.patches()), 1)
+
+    def test_get_system_exit_forever_ends_at_deadline_without_raising(self):
+        c = Fake([group("g1", "A", False)], exit_first_gets=10 ** 6)
+        code, line = self.go(c, budget=60)
+        self.assertEqual(code, 1)
+        self.assertEqual(c.log, [])
+
+    def test_post_unsure_is_a_warning_for_that_group_only(self):
+        c = Fake([group("g1", "A", False), group("g2", "B", False)], post_unsure=("g1",))
+        code, line = self.go(c)
+        self.assertEqual(code, 1)
+        self.assertEqual(len(c.posts()), 1)
+        self.assertIn("A", line)
 
     def test_bad_arguments_fail_without_network(self):
         self.assertEqual(tfq.main(["--app-id", "abc", "--version", "1.5.16", "--build", "1"]), 1)

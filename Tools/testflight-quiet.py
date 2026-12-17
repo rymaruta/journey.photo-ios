@@ -21,11 +21,24 @@
 - 初めて見えた時刻（アップロード完了から何秒）、状態、詳細が一緒に見えたかを、実行のまとめに必ず出す（id は出さない）
 - 待ちの起点: アップロード完了を、呼ぶ側が作る `--done-file`（`app-store-connect publish` が返った直後に作る）の時刻にする。
   `--testflight` の回は publish が処理の終わりまで返らないので作らず、起動から `--allowance` 秒後を起点にする
-- 資料で確かめたこと（Apple の App Store Connect API）: `GET /v1/betaGroups`（`filter[app]`、`filter[isInternalGroup]`、
-  `fields[betaGroups]` に `hasAccessToAllBuilds`、`limit` 最大200）。`POST /v1/betaGroups/{id}/relationships/builds` は本文
-  `{"data":[{"type":"builds","id":…}]}`、成功は 204、失敗は 403・404・409・422・429。`PATCH /v1/buildBetaDetails/{id}`
-  の本文は `data.type=buildBetaDetails`、`id`、`attributes`。Apple の help（内部テスターを足す）に
-  「自動配布を有効にしていないと、ビルドを手で足す必要がある」とある
+- 資料の裏取り（読んだ頁の URL。`https://developer.apple.com/tutorials/data/documentation/appstoreconnectapi/` の下。2026-12-17 に WebFetch で読んだ）:
+  - 確かめた（`get-v1-betagroups.json`）: `GET /v1/betaGroups` の `filter[app]`、`filter[isInternalGroup]`、`fields[betaGroups]` に
+    `hasAccessToAllBuilds`、`limit` は最大 200。`filter[hasAccessToAllBuilds]` は無い。**ページ送りの書き方は読んでいない**ので、
+    内部グループが 200 を超えないこと（実際は数件）を前提にしている
+  - 確かめた（`post-v1-betagroups-_id_-relationships-builds.json`、`betagroupbuildslinkagesrequest/data-data.dictionary.json`）:
+    `POST /v1/betaGroups/{id}/relationships/builds` の本文は `{"data":[{"type":"builds","id":…}]}`（`type` は `builds`）。
+    成功は 204、失敗は 400・401・403・404・409・422・429
+  - 確かめた（`patch-v1-buildbetadetails-_id_.json`、`buildbetadetailupdaterequest/data-data.dictionary.json`）:
+    `PATCH /v1/buildBetaDetails/{id}` の本文は `data.type=buildBetaDetails`、`data.id`、`data.attributes`。成功は 200。
+    **`attributes` の中身（`autoNotifyEnabled`）は、その頁では読めていない**（`buildbetadetail/attributes-data.dictionary.json`
+    で `BuildBetaDetail` の属性として `autoNotifyEnabled`（boolean）があるのは確かめた）
+  - 確かめた（`get-v1-builds.json`）: `GET /v1/builds` の `filter[processingState]`（PROCESSING、FAILED、INVALID、VALID）、
+    `filter[preReleaseVersion.version]`、`filter[version]`、`filter[app]`、`include` に `buildBetaDetail` と `preReleaseVersion`、
+    `fields[preReleaseVersions]`。**`filter[processingState]` の既定値は、その頁に書かれていない**
+  - 確かめていない: `GET /v1/builds/{id}/buildBetaDetail`（Apple の頁は読めていない。codemagic-cli-tools の
+    `read_beta_detail` が同じ道を使っているのをソースで見ただけ）
+  - 確かめた（`https://developer.apple.com/help/app-store-connect/test-a-beta-version/add-internal-testers`）:
+    「自動配布を有効にしていないと、ビルドを手で足す必要がある」
 - **確かめていないこと**:
   - 処理中にビルドと詳細が一覧に見えるか（上）
   - `hasAccessToAllBuilds` が画面の「自動配布を有効にする」と同じものか（Apple の資料に説明が無い。fastlane と他の人の記録からの推測）
@@ -34,7 +47,12 @@
     **内部テスターへの知らせがこれで止まるか、内部グループに足した時に知らせが出るかは、資料では確かめられていない**
   - 処理が終わるまでの長さ（記録では約9分。待ちの上限は15分）
 - 失敗しても上げることは止めない（呼ぶ側が警告にする）。鍵とビルドの id はログに出さない
-- 長さ: 全体は `allowance + budget + 120` 秒で必ず終わる（`signal.alarm`）。409・423・429・5xx は期限まで再試行し、403 などはすぐあきらめる
+- 長さ: 全体は `allowance + budget + 120` 秒を目安に、`signal.alarm` で打ち切る（python の起動から数える。
+  アップロードが10分を超えると、`budget` の途中で切られうる）。`urlopen` の中の `TimeoutError` が `URLError` に包まれて再試行される
+  ことがあるが、`run` の期限で終わる。通信の失敗の扱い: GET の 5xx と接続失敗は `Client.get` の中で再試行され、だめなら
+  `SystemExit` になる。`run` はそれを `run` の期限まで続ける。ApiError の 409・423・429・5xx も期限まで再試行する。
+  403 などはすぐあきらめる。POST（グループに足す）の 5xx は `Unsure` になり、再試行しない（そのグループの失敗として警告）。
+  「初めて見えた時刻」の行は、`flush` して、`kill` や alarm で失われないようにする
 """
 from __future__ import annotations
 
@@ -64,24 +82,29 @@ def retryable(e: ApiError) -> bool:
 
 
 def find_build(c, app_id: str, version: str, build: str) -> tuple[dict | None, dict | None, int]:
-    """そのアプリの「版＋ビルド番号」のビルドと、その buildBetaDetail、見つけた件数を返す。まだ無ければ (None, None, 0)"""
+    """そのアプリの「版＋ビルド番号」のビルドと、その buildBetaDetail、見つけた件数を返す。まだ無ければ (None, None, 0)
+
+    本物のテスターに影響する操作なので、絞りを信じきらず、返ってきたビルドの版とビルド番号を自分でも確かめる
+    （違うビルドが混ざったら、無いものとして扱う）"""
     page = c.get("/v1/builds", {
         "filter[app]": app_id,
         "filter[version]": build,
         "filter[preReleaseVersion.version]": version,
         # 全部の状態を探す（FAILED、INVALID も見つけて早く終えるため。処理中のビルドは出ない記録）
         "filter[processingState]": STATES,
-        "include": "buildBetaDetail",
-        "fields[builds]": "version,processingState,buildBetaDetail",
+        "include": "buildBetaDetail,preReleaseVersion",
+        "fields[builds]": "version,processingState,buildBetaDetail,preReleaseVersion",
         "fields[buildBetaDetails]": "autoNotifyEnabled,internalBuildState,externalBuildState",
+        "fields[preReleaseVersions]": "version",
         "limit": "5",
     })
-    builds = page.get("data") or []
-    if not builds:
+    included = page.get("included") or []
+    mine = [b for b in page.get("data") or [] if is_this_build(b, included, version, build)]
+    if not mine:
         return None, None, 0
-    b = builds[0]
+    b = mine[0]
     rel = ((b.get("relationships") or {}).get("buildBetaDetail") or {}).get("data") or {}
-    detail = next((x for x in page.get("included") or []
+    detail = next((x for x in included
                    if x.get("type") == "buildBetaDetails" and x.get("id") == rel.get("id")), None)
     if detail is None:
         # 一覧の中に詳細が無いときは、ビルドから直に読む（無ければ、まだ作られていない）
@@ -93,7 +116,18 @@ def find_build(c, app_id: str, version: str, build: str) -> tuple[dict | None, d
                 raise
             one = {}
         detail = one.get("data") or None
-    return b, detail, len(builds)
+    return b, detail, len(mine)
+
+
+def is_this_build(b: dict, included: list, version: str, build: str) -> bool:
+    """ビルド番号が合い、版が（読めるなら）合っているか。版が読めないときは、サーバーの絞りを信じる"""
+    if str((b.get("attributes") or {}).get("version")) != build:
+        return False
+    pre = (((b.get("relationships") or {}).get("preReleaseVersion") or {}).get("data") or {}).get("id")
+    pv = next((x for x in included if x.get("type") == "preReleaseVersions" and x.get("id") == pre), None)
+    if pv is not None and str((pv.get("attributes") or {}).get("version")) != version:
+        return False
+    return True
 
 
 def turn_off(c, detail_id: str) -> dict:
@@ -118,20 +152,28 @@ def add_to_group(c, group_id: str, build_id: str) -> None:
            {"data": [{"type": "builds", "id": build_id}]})
 
 
+def say_now(text):
+    print(text, flush=True)
+
+
 def with_retry(fn, expired, clock, sleep, interval):
-    """通信の失敗（409・423・429・5xx）は、`expired()` になるまで送り直す。403 などはそのまま上へ出す"""
+    """通信の失敗（409・423・429・5xx、`Client.get` が諦めた `SystemExit`）は、`expired()` になるまで送り直す。
+    403 などはそのまま上へ出す"""
     while True:
         try:
             return fn()
         except ApiError as e:
             if not retryable(e) or expired():
                 raise
-            sleep(interval)
+        except SystemExit:
+            if expired():
+                raise
+        sleep(interval)
 
 
 def run(c, app_id: str, version: str, build: str, budget: float, interval: float,
         clock=time.monotonic, sleep=time.sleep, uploaded_at=lambda: None, allowance: float = 600.0,
-        say=print) -> tuple[int, str]:
+        say=None) -> tuple[int, str]:
     """(終わりのコード, まとめの1行) を返す。0=知らせを止められた（または止める必要が無い）・1=止められなかった／配らなかった
 
     - 待ちの起点は**アップロード完了**（`uploaded_at()` が返す時刻。無ければ、起動から `allowance` 秒後）。そこから `budget` 秒まで探す
@@ -141,6 +183,7 @@ def run(c, app_id: str, version: str, build: str, budget: float, interval: float
     - VALID で初めて見えたら間に合っていない。自動配布が有効なグループがあれば、警告する。
       自動配布が無効のグループには、切ってから足す（足すのは、処理が終わってからだけ）
     """
+    say = say or say_now
     start = clock()
     wait_state = {"origin": None}
 
@@ -154,16 +197,19 @@ def run(c, app_id: str, version: str, build: str, budget: float, interval: float
         return wait_state["origin"]
 
     def ago(t):
-        o = origin()
-        return f"アップロード後 {int(t - o)} 秒" if wait_state["origin"] is not None and uploaded_at() is not None \
-            else f"起動から {int(t - start)} 秒（アップロード完了は確かめられていません）"
+        up = uploaded_at()
+        if up is not None and wait_state["origin"] is not None:
+            return f"アップロード後 {int(t - wait_state['origin'])} 秒"
+        return f"起動から {int(t - start)} 秒（アップロード完了は確かめられていません）"
 
     def deadline_passed():
         o = origin()
         return o is not None and clock() >= o + budget
 
+    def wait(fn):
+        return with_retry(fn, deadline_passed, clock, sleep, interval)
+
     label = f"{version} ({build})"
-    wait = lambda fn: with_retry(fn, lambda: deadline_passed(), clock, sleep, interval)  # noqa: E731
     try:
         groups = wait(lambda: internal_groups(c, app_id))
     except ApiError as e:
@@ -196,6 +242,9 @@ def run(c, app_id: str, version: str, build: str, budget: float, interval: float
             if not retryable(e):
                 return 1, f"{label}: App Store Connect が断りました（{e.status} {e.codes}。{seen}）。グループには足していません"
             seen = f"直前の通信が {e.status} で失敗（{seen}）"
+        except SystemExit:
+            # `Client.get` が何度引いても答えなかった。期限まで続ける
+            seen = f"直前の通信が届きませんでした（{seen}）"
         if deadline_passed():
             return 1, (f"{label}: 決めた時間の内に処理が終わりませんでした（探した状態 {STATES}。{seen}）。"
                        f"グループには足していません。{first or 'ビルドは一度も見えませんでした'}")
@@ -216,7 +265,8 @@ def turn_off_confirmed(c, detail, wait) -> bool:
 
 def finish(c, label, b, detail, manual, auto, wait, cut_early, first) -> tuple[int, str]:
     """処理が終わったビルドの知らせを切り（まだなら）、切れたあとで、自動配布が無効の内部グループに足す"""
-    if not cut_early and not turn_off_confirmed(c, detail, wait):
+    # 処理中に切っていても、足す直前に見直す（戻っていたら切り直す）
+    if not turn_off_confirmed(c, detail, wait):
         return 1, f"{label}: 知らせを切れたことを確かめられなかったので、グループには足していません。{first}"
     failed = []
     for g in manual:
@@ -281,7 +331,7 @@ def main(argv=None) -> int:
     except (Unsure, Stop, SystemExit, TimeoutError) as e:
         code, line = 1, f"App Store Connect に届きませんでした（{e}）"
     signal.alarm(0)
-    print(line if code == 0 else f"::warning::{line}")
+    print(line if code == 0 else f"::warning::{line}", flush=True)
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary:
         with open(summary, "a", encoding="utf-8") as f:
