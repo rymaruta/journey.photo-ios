@@ -66,10 +66,6 @@ final class PerformanceTests: JPUITestCase {
               ("values", walls.map(String.init).joined(separator: ","))], test: test)
     }
 
-    // 2026-12-17 判断（札 #961）: このファイルに残した `Thread.sleep` は、**測る窓**（止まった画面の様子を決まった秒数だけ見る・
-    // 見えない要素の更新 0.5 秒ごとを待つ・慣性やメモリが落ち着く時間）。条件で待つと測る長さが変わり、前の回と比べられなくなる。
-    // 画面の動きを待つだけの所（焦点、閉じる動き）は `JPUITestCase.pollUntil` と `waitUntilStill` に替えた
-
     /// 見えない要素 `perf.probe` を読む（0.5 秒ごとに更新されるので、少し待ってから）
     private func readProbe(_ app: XCUIApplication, label: String) -> PerfProbeReading {
         Thread.sleep(forTimeInterval: 1)
@@ -393,7 +389,7 @@ final class PerformanceTests: JPUITestCase {
                 return true
             }
             if app.keyboards.firstMatch.exists { return true }
-            pollUntil(timeout: 0.5) { app.keyboards.firstMatch.exists }
+            Thread.sleep(forTimeInterval: 0.5)
         }
         return false
     }
@@ -660,7 +656,7 @@ final class PerformanceTests: JPUITestCase {
         let closeMessages = app.buttons["messages.close"].firstMatch
         if closeMessages.waitForExistence(timeout: 5) { closeMessages.tap() }
         XCTAssertTrue(closeMessages.waitForNonExistence(timeout: 10), "DM の一覧が閉じない")
-        waitUntilStill(tabs, timeout: 2)
+        Thread.sleep(forTimeInterval: 1)
 
         // 7. 投稿の札を開く（下のタブの真ん中）
         began = Date()
