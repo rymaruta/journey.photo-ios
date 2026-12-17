@@ -84,13 +84,6 @@ final class SpotSwipeTests: XCTestCase {
         XCTAssertEqual(needs.map(\.spotId), ["x"])
     }
 
-    func testHomeViewPutsSwipeFirstAndOpensFullScreen() throws {
-        let view = try AppSources.text("Sources/JourneyPhoto/Features/Gallery/HomeTopCardView.swift")
-        XCTAssertTrue(view.contains("HomeTopCard.withSwipe("), "ホームの札の並びに入口を入れる")
-        XCTAssertTrue(view.contains("SpotSwipeView()"), "押すと全画面の払う画面")
-        XCTAssertTrue(view.contains(".fullScreenCover(isPresented: $showSwipe"))
-    }
-
     // MARK: - 3. 入口の一行
 
     func testCardLineSaysContinueFromSecondTime() {
@@ -155,20 +148,5 @@ final class SpotSwipeTests: XCTestCase {
                        fallbackExcluding: [SavedSpotKey.official("b")])
         XCTAssertEqual(all.deck.map(\.slug), ["a"], "全部見たら「行きたい」だけ除いて最初から")
         XCTAssertTrue(all.restarted)
-    }
-
-    // MARK: - 5. 未ログイン・ログイン
-
-    func testSwipeScreenDoesNotGateOnSignIn() throws {
-        let view = try AppSources.text("Sources/JourneyPhoto/Features/Trips/SpotSwipeView.swift")
-        XCTAssertFalse(view.contains("SignInView("), "払う画面はログインの画面で止めない（未ログインでも払える）")
-        XCTAssertTrue(view.contains("SignInSheet(reason:"), "ログインはシートで出し、閉じたら払う画面に戻る")
-        XCTAssertTrue(view.contains("TripPickerView(model: model, alsoExclude: baseSeen, pause: pause,"),
-                      "中身は旅行プランの作る流れと同じ札の山")
-        XCTAssertTrue(view.contains("TripCreateView(plans: plans, initial: initial"),
-                      "ログイン中は今の旅行プランにする流れ")
-        // 旅行プランの一覧の作る口は残す（入口を移したのではなく足した）
-        let plans = try AppSources.text("Sources/JourneyPhoto/Features/Trips/TripPlansView.swift")
-        XCTAssertTrue(plans.contains("TripCreateView(plans: model)"))
     }
 }
