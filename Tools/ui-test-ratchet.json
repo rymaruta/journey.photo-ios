@@ -16,7 +16,7 @@
     "JourneyPhotoUITests/StoryPickerTests.swift": [10, 1, 1, 1, 0],
     "JourneyPhotoUITests/StoryPlaceMoveTests.swift": [0, 1, 1, 1, 0],
     "JourneyPhotoUITests/TripsTabWait.swift": [0, 0, 0, 2, 0],
-    "JourneyPhotoUITests/UploadPreviewTests.swift": [14, 6, 4, 0, 0],
+    "JourneyPhotoUITests/UploadPreviewTests.swift": [0, 6, 4, 0, 6],
     "JourneyPhotoUITests/UploadSuggestTests.swift": [6, 4, 2, 0, 0],
     "JourneyPhotoUITests/UploadTitleFieldTests.swift": [5, 2, 2, 0, 0]
   }
