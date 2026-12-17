@@ -439,8 +439,8 @@ jobs:
           case "$sdkmajor" in ''|*[!0-9]*) sdkmajor=0 ;; esac
           echo "いちばん新しい iOS SDK: ${sdk:-不明}"
           echo "### Xcode $ver / iOS SDK ${sdk:-不明}" >> "$GITHUB_STEP_SUMMARY"
-          # この Xcode の Swift の版を出し、手元と PR の検証の Linux の段の版（Tools/toolchain.env）と違えば警告（2026-11-25）
-          bash Tools/toolchain.sh check-swift
+          # Swift の版の確認（Tools/toolchain.env と違えば警告・2026-11-25）は、上の `select-xcode.sh` が済ませている。
+          # ここでもう一度呼ぶと、まとめの頁に同じ行が2本出る（2026-12-17）
 
           # **上げない回は止めない。** 絵を撮る用途は古い SDK でも成立するし、
           # そちらまで赤くすると「本物の SwiftUI で通るか」が読めなくなる

@@ -1466,6 +1466,23 @@ import source_reading_ratchet  # noqa: E402
 for _message in source_reading_ratchet.check():
     fail(_message)
 
+# ---- 配信の `build` の job が Xcode を `Tools/select-xcode.sh` で選ぶ（2026-12-17・札 #858・PR #978）-------------
+# 「いちばん新しい版」を自分で選ぶと、main が書く控えの Xcode と、PR の検証が読む控えの Xcode がずれて、控えが更新されなくなる
+# （Xcode 27.3 の RC が台に入った日、組むのに 24 分かかって cancelled になった）。版は Tools/toolchain.env の JP_XCODE
+_testflight_text = (ROOT / ".github/workflows/ios-testflight.yml").read_text(encoding="utf-8")
+_select_step = re.search(r"- name: Xcodeを選択（iOS 27 SDK）.*?(?=\n      - name: )", _testflight_text, re.S)
+if not _select_step:
+    fail("ios-testflight.yml に「Xcodeを選択（iOS 27 SDK）」の段がありません")
+else:
+    if "bash Tools/select-xcode.sh" not in _select_step.group(0):
+        fail("ios-testflight.yml の「Xcodeを選択」の段が Tools/select-xcode.sh を呼んでいません"
+             "（版は Tools/toolchain.env の JP_XCODE で決める。控えの版が PR の検証とずれます）")
+    if re.search(r"^\s*[^#\s].*ls -d /Applications/Xcode_", _select_step.group(0), re.M):
+        fail("ios-testflight.yml の「Xcodeを選択」の段が、Xcode の一覧を直に読んでいます（`ls -d /Applications/Xcode_`）。"
+             "Tools/select-xcode.sh を使ってください")
+    if "toolchain.sh check-swift" in _select_step.group(0):
+        fail("ios-testflight.yml の「Xcodeを選択」の段が Swift の版の確認を2回呼んでいます（select-xcode.sh が済ませています）")
+
 # ---- 結果 -----------------------------------------------------------------
 if errors:
     for message in errors:
