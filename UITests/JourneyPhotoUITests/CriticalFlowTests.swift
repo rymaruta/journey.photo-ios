@@ -82,7 +82,7 @@ final class CriticalFlowTests: JPUITestCase {
             let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
             let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4))
             from.press(forDuration: 0.05, thenDragTo: to)
-            pollUntil(timeout: 1) { element.exists && element.isHittable }
+            waitUntilStill(element, timeout: 1, stablePolls: 2, hittable: true)
             n += 1
         }
         XCTAssertTrue(element.exists && element.isHittable, "\(what) まで送っても押せない")
@@ -207,7 +207,7 @@ final class CriticalFlowTests: JPUITestCase {
         let like = app.buttons["photo.like"].firstMatch
         reveal(like, in: app, "いいね")
         // 数の読み込みを待つ（公開の数・読めない写真もある——そのときは印だけ見る）
-        _ = waitForPredicate(like, "value != ''", timeout: 10)
+        waitForPredicate(like, "value != ''", timeout: 10)
         let likedBefore = like.isSelected
         let countBefore = Int(like.value as? String ?? "")
         like.tap()
@@ -503,18 +503,18 @@ final class CriticalFlowTests: JPUITestCase {
         let thumb = app.buttons["upload.thumb.0"].firstMatch
         guard thumb.waitForExistence(timeout: 20) else { log.append("見本の1枚が入らない"); return }
         let details = app.buttons["upload.details"].firstMatch
-        for _ in 0..<4 where !(details.exists && details.isHittable) { app.swipeUp(); pollUntil(timeout: 1) { details.exists && details.isHittable } }
+        for _ in 0..<4 where !(details.exists && details.isHittable) { app.swipeUp(); waitUntilStill(details, timeout: 1, stablePolls: 2, hittable: true) }
         guard details.exists, details.isHittable else { log.append("詳しい設定が無い"); return }
         details.tap()
         let audience = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "公開範囲")).firstMatch
-        for _ in 0..<4 where !(audience.exists && audience.isHittable) { app.swipeUp(); pollUntil(timeout: 1) { audience.exists && audience.isHittable } }
+        for _ in 0..<4 where !(audience.exists && audience.isHittable) { app.swipeUp(); waitUntilStill(audience, timeout: 1, stablePolls: 2, hittable: true) }
         guard audience.exists, audience.isHittable else { log.append("公開範囲の行が無い"); return }
         audience.tap()
         let close = app.buttons["親しい友達"].firstMatch
         guard close.waitForExistence(timeout: 5) else { log.append("公開範囲のメニューに親しい友達が無い"); return }
         close.tap()
         let pick = app.buttons["親しい友達を選ぶ"].firstMatch
-        for _ in 0..<4 where !(pick.exists && pick.isHittable) { app.swipeUp(); pollUntil(timeout: 1) { pick.exists && pick.isHittable } }
+        for _ in 0..<4 where !(pick.exists && pick.isHittable) { app.swipeUp(); waitUntilStill(pick, timeout: 1, stablePolls: 2, hittable: true) }
         guard pick.exists, pick.isHittable else { log.append("親しい友達を選ぶの行が無い"); return }
         pick.tap()
         waitUntilStill(app.navigationBars.firstMatch, timeout: 2)
@@ -897,9 +897,8 @@ final class CriticalFlowTests: JPUITestCase {
         enter("000000", into: field, "確認コードの欄")
         let error = app.descendants(matching: .any)["signin.code.error"].firstMatch
         XCTAssertTrue(error.waitForExistence(timeout: 15), "違う6桁で押さずに確かめない（失敗の文が出ない）")
-        // 箱が空に戻る（揺らしてから 0.6 秒）。欄の読み上げの値は、空のとき「空」（下）
+        // 箱が空に戻る（揺らしてから 0.6 秒）。欄の読み上げの値は、空のとき「空」（`VerificationCodeField.spokenValue`）
         pollUntil(timeout: 3) { let v = (field.value as? String) ?? ""; return v.isEmpty || v == "空" }
-        // 欄の読み上げの値は、空のとき「空」（`VerificationCodeField.spokenValue`）
         let emptied = (field.value as? String) ?? ""
         XCTAssertTrue(emptied.isEmpty || emptied == "空", "違うコードのあと箱が空に戻らない（\(emptied)）")
         field.typeText("4829")
@@ -1268,7 +1267,7 @@ final class CriticalFlowTests: JPUITestCase {
         print("measured detailHero \(heroProbe)")
         XCTAssertTrue(hero.waitForExistence(timeout: 5), "写真の詳細の写真が Button として無い（同じ名前の要素: \(heroProbe)）")
         // いいね済みなら一度外してから（2回たたくのは付けるだけ・外さない）。段は題・作者の下なので送って押し、写真まで戻す
-        _ = waitForPredicate(like, "value != ''", timeout: 10)
+        waitForPredicate(like, "value != ''", timeout: 10)
         if like.isSelected {
             reveal(like, in: app, "いいね")
             like.tap()
@@ -1277,7 +1276,7 @@ final class CriticalFlowTests: JPUITestCase {
             while !hero.isHittable, backs < 6 {
                 app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4))
                     .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)))
-                pollUntil(timeout: 1) { hero.isHittable }
+                waitUntilStill(hero, timeout: 1, stablePolls: 2, hittable: true)
                 backs += 1
             }
             XCTAssertTrue(hero.isHittable, "写真まで戻せない")
@@ -1422,14 +1421,15 @@ final class CriticalFlowTests: JPUITestCase {
             }
             let probeBefore = (probe.value as? String) ?? "(なし)"
             empty.doubleTap()
-            pollUntil(timeout: 1.5) { ((probe.value as? String) ?? "(なし)") != probeBefore }
+            // 2回たたきと分かるのは、2回押しの数（`doubles`）が増えたとき。1回押しの数だけ先に変わっても返さない
+            pollUntil(timeout: 1.5) { doubles((probe.value as? String) ?? "(なし)") > doubles(probeBefore) }
             let probeAfter = (probe.value as? String) ?? "(なし)"
             let line = "attempt=\(attempt) before=\(probeBefore) after=\(probeAfter) cardExists=\(card.exists)"
             attempts.append(line)
             print("measured mapDoubleTap \(line)")
             if doubles(probeAfter) > doubles(probeBefore) {
                 recognized = true
-                XCTAssertTrue(card.exists, "地図を2回たたいて寄せたら札が閉じた（\(line)）")
+                XCTAssertTrue(holdsFor(seconds: 1.5) { card.exists }, "地図を2回たたいて寄せたら札が閉じた（\(line)）")
                 break
             }
         }

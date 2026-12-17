@@ -79,9 +79,19 @@ class JPUITestCase: XCTestCase {
 extension JPUITestCase {
 
     /// 条件が成り立つまで待つ。成り立てば true、`timeout` 秒たっても成り立たなければ false。
-    /// 間隔をあける間も XCTest の待ちの仕組み（`XCTWaiter`）を通すので、固定の眠りではない
+    /// 間隔をあける間も XCTest の待ちの仕組み（`XCTWaiter`）を通すので、固定の眠りではない。
+    /// **条件の関数が1回かかる時間は上限に含まれない**（画面を読む条件は1回に数百ミリ秒かかり、その分、上限を超えて返ることがある）。
+    /// 時間切れは失敗にしない（戻り値で呼ぶ側が決める）が、何を待って切れたかを `measured [timeout]` の行に残す（記録に原因が残る）
     @discardableResult
-    func pollUntil(timeout: TimeInterval = 10, interval: TimeInterval = 0.1, _ condition: () -> Bool) -> Bool {
+    func pollUntil(timeout: TimeInterval = 10, interval: TimeInterval = 0.1, what: String? = nil,
+                   file: StaticString = #fileID, line: UInt = #line, _ condition: () -> Bool) -> Bool {
+        let ok = poll(timeout: timeout, interval: interval, condition)
+        if !ok { print("measured [timeout] \(timeout) 秒待っても成り立たない: \(what ?? "(条件の名前なし)") at \(file):\(line)") }
+        return ok
+    }
+
+    /// `pollUntil` の中身（時間切れを記録しない。`holdsFor` は時間切れが成功なのでこちらを使う）
+    private func poll(timeout: TimeInterval, interval: TimeInterval, _ condition: () -> Bool) -> Bool {
         let deadline = Date().addingTimeInterval(timeout)
         while true {
             if condition() { return true }
@@ -92,41 +102,48 @@ extension JPUITestCase {
         }
     }
 
-    /// `element` が `predicate`（例: `"exists == true"`、`"label CONTAINS %@"`）を満たすまで待つ
+    /// `element` が `predicate`（例: `"exists == true"`、`"label CONTAINS %@"`）を満たすまで待つ。時間切れは false（記録に残す）
+    @discardableResult
     func waitForPredicate(_ element: XCUIElement, _ predicate: String, _ args: [Any] = [],
-                          timeout: TimeInterval = 15) -> Bool {
+                          timeout: TimeInterval = 15, file: StaticString = #fileID, line: UInt = #line) -> Bool {
         let p = NSPredicate(format: predicate, argumentArray: args)
-        return XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: p, object: element)],
-                                timeout: timeout) == .completed
+        let ok = XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: p, object: element)],
+                                  timeout: timeout) == .completed
+        if !ok { print("measured [timeout] \(timeout) 秒待っても \(predicate) にならない: \(element) at \(file):\(line)") }
+        return ok
     }
 
-    /// `element` が画面から消えるまで待つ
+    /// `element` が画面から消えるまで待つ。時間切れは false（記録に残す）
     @discardableResult
-    func waitUntilGone(_ element: XCUIElement, timeout: TimeInterval = 10) -> Bool {
-        pollUntil(timeout: timeout) { !element.exists }
+    func waitUntilGone(_ element: XCUIElement, timeout: TimeInterval = 10,
+                       file: StaticString = #fileID, line: UInt = #line) -> Bool {
+        pollUntil(timeout: timeout, what: "消える \(element)", file: file, line: line) { !element.exists }
     }
 
     /// `element` の枠が動き終わるまで待つ（出てくる動き、シートの上がり、スクロールの慣性のあと）。
-    /// 連続した `stablePolls` 回、枠が同じなら止まったと見る。止まれば true、上限までに止まらなければ false
-    /// `orGone` を true にすると、部品が消えたときも「動き終わった」と見る（払って閉じる動きのあと）
+    /// 連続した `stablePolls` 回、枠が同じなら止まったと見る。止まれば true、上限までに止まらなければ false（記録に残す）。
+    /// `orGone` を true にすると、部品が消えたときも「動き終わった」と見る（払って閉じる動きのあと）。
+    /// `hittable` を true にすると、押せる状態で止まったときだけ止まったと見る（送ったあとの慣性が止まるまで）。
+    /// **動かないことしか見ない。** 絵や文字の読み込みが終わったかは分からない（それは読み込み済みの印で見る）
     @discardableResult
     func waitUntilStill(_ element: XCUIElement, timeout: TimeInterval = 5, stablePolls: Int = 3,
-                        orGone: Bool = false) -> Bool {
+                        orGone: Bool = false, hittable: Bool = false,
+                        file: StaticString = #fileID, line: UInt = #line) -> Bool {
         var last = CGRect.null
         var same = 0
-        return pollUntil(timeout: timeout, interval: 0.1) {
+        return pollUntil(timeout: timeout, interval: 0.1, what: "止まる \(element)", file: file, line: line) {
             guard element.exists else { same = 0; last = .null; return orGone }
             let frame = element.frame
             same = (frame == last) ? same + 1 : 1
             last = frame
-            return same >= stablePolls
+            return same >= stablePolls && (!hittable || element.isHittable)
         }
     }
 
     /// 「`seconds` 秒の間、`condition` が成り立ち続ける」ことを確かめる（「押したあとで印が戻らない」「札がすぐ閉じない」など、
     /// 何も起きないことの確かめ）。途中で崩れたらその場で false を返す（眠って待たない）。最後まで保てば true
     func holdsFor(seconds: TimeInterval, interval: TimeInterval = 0.1, _ condition: () -> Bool) -> Bool {
-        !pollUntil(timeout: seconds, interval: interval) { !condition() }
+        !poll(timeout: seconds, interval: interval) { !condition() }
     }
 
     /// 閉じたい部品（メニュー、シート）の枠 `avoiding` を避けた、`container`（画面）の中の押す場所を、広い帯の順に返す。

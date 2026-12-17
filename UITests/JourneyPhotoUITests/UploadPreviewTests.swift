@@ -50,10 +50,10 @@ final class UploadPreviewTests: JPUITestCase {
         let home = app.descendants(matching: .any)["postPreview.page.home"].firstMatch
         XCTAssertTrue(waitForPredicate(home, "label CONTAINS 'ホームには出ません'", timeout: 10),
                       "非公開なのにホームのページが「ホームには出ません」と言わない（\(home.label)）")
-        waitUntilStill(home, timeout: 3)
+        Thread.sleep(forTimeInterval: 2) // ui-ratchet:allow 測る窓: 絵の読み込み済みを知らせる印が無く、撮る前に決まった秒数を置く（枠が動かないだけでは読み込みを待てない・札 #961）
         shoot(app, "409e-投稿のプレビュー（非公開、ホーム）")
         tapTab(app, "myPage")
-        waitUntilStill(page(app, "myPage"), timeout: 3)
+        Thread.sleep(forTimeInterval: 2) // ui-ratchet:allow 測る窓: 絵の読み込み済みを知らせる印が無く、撮る前に決まった秒数を置く（枠が動かないだけでは読み込みを待てない・札 #961）
         shoot(app, "409f-投稿のプレビュー（非公開、マイページ）")
     }
 
@@ -73,7 +73,7 @@ final class UploadPreviewTests: JPUITestCase {
         XCTAssertFalse(first.isEmpty)
         XCTAssertNotEqual(first, second, "開き直しても同じ置き場（前の写真の控えが出る）")
         tapTab(app, "myPage")
-        waitUntilStill(page(app, "myPage"), timeout: 3)
+        Thread.sleep(forTimeInterval: 3) // ui-ratchet:allow 測る窓: 絵の読み込み済みを知らせる印が無く、撮る前に決まった秒数を置く（枠が動かないだけでは読み込みを待てない・札 #961）
         shoot(app, "409g-投稿のプレビュー（開き直し、マイページ）")
     }
 
@@ -141,16 +141,16 @@ final class UploadPreviewTests: JPUITestCase {
         shoot(app, "409a-投稿の帯（\(tag)）")
 
         guard openPreview(app) else { return fail(app, "[\(tag)] 「プレビュー」を押してもシートが出ない") }
-        waitUntilStill(page(app, "detail"), timeout: 3)
+        Thread.sleep(forTimeInterval: 2) // ui-ratchet:allow 測る窓: 絵の読み込み済みを知らせる印が無く、撮る前に決まった秒数を置く（枠が動かないだけでは読み込みを待てない・札 #961）
         shoot(app, "409b-投稿のプレビュー（\(tag)、詳細）")
         tapTab(app, "home")
         XCTAssertTrue(app.descendants(matching: .any)["postPreview.page.home"].firstMatch.waitForExistence(timeout: 10),
                       "[\(tag)] ホームのページが無い")
-        waitUntilStill(page(app, "home"), timeout: 3)
+        Thread.sleep(forTimeInterval: 3) // ui-ratchet:allow 測る窓: 絵の読み込み済みを知らせる印が無く、撮る前に決まった秒数を置く（枠が動かないだけでは読み込みを待てない・札 #961）
         shoot(app, "409c-投稿のプレビュー（\(tag)、ホーム）")
         swipePage(app, left: true)
         XCTAssertTrue(waitSelected(app, "myPage"), "[\(tag)] 左へ払ってもマイページのページにならない")
-        waitUntilStill(page(app, "myPage"), timeout: 3)
+        Thread.sleep(forTimeInterval: 3) // ui-ratchet:allow 測る窓: 絵の読み込み済みを知らせる印が無く、撮る前に決まった秒数を置く（枠が動かないだけでは読み込みを待てない・札 #961）
         shoot(app, "409c2-投稿のプレビュー（\(tag)、マイページ）")
         // 閉じれば書きかけのまま投稿の画面へ戻る
         closePreview(app)
@@ -191,7 +191,7 @@ final class UploadPreviewTests: JPUITestCase {
         // （前の選ぶシートの「写真を投稿」を押す手は無くなった）
         guard app.buttons["upload.thumb.0"].firstMatch.waitForExistence(timeout: 60) else { return nil }
         // 写真の位置から撮影地を引く・撮影スポットの索引を読む間を待つ（読み終えると「プレビュー」が押せる）
-        _ = waitForPredicate(app.buttons["upload.preview"].firstMatch, "enabled == true", timeout: 20)
+        waitForPredicate(app.buttons["upload.preview"].firstMatch, "enabled == true", timeout: 20)
         return app
     }
 
@@ -210,7 +210,7 @@ final class UploadPreviewTests: JPUITestCase {
             let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
             let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
             from.press(forDuration: 0.05, thenDragTo: to)
-            pollUntil(timeout: 1) { field.exists && field.isHittable }
+            waitUntilStill(field, timeout: 1, stablePolls: 2, hittable: true)
             pushes += 1
         }
         XCTAssertTrue(field.exists && field.isHittable, "題の欄まで送っても押せない")
@@ -244,7 +244,8 @@ final class UploadPreviewTests: JPUITestCase {
             let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
             let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
             from.press(forDuration: 0.05, thenDragTo: to)
-            pollUntil(timeout: 1) { aboveBar() }
+            pollUntil(timeout: 1, what: "帯の上に出る") { aboveBar() }
+            waitUntilStill(row, timeout: 1, stablePolls: 2)
             pushes += 1
         }
         guard aboveBar() else { return false }
@@ -287,11 +288,6 @@ final class UploadPreviewTests: JPUITestCase {
             XCTContext.runActivity(named: text) { _ in }
         }
         return ok
-    }
-
-    /// プレビューの中の1ページ（`detail`・`home`・`myPage`）。写真を撮る前に、動き終わるのを待つ対象
-    private func page(_ app: XCUIApplication, _ name: String) -> XCUIElement {
-        app.descendants(matching: .any)["postPreview.page.\(name)"].firstMatch
     }
 
     private func shoot(_ app: XCUIApplication, _ name: String) {
