@@ -20,7 +20,9 @@ spec.loader.exec_module(tfq)
 class Fake:
     """GET は呼ばれた回ごとに pages を順に返す（尽きたら最後のもの）。PATCH は記録して値を持つ"""
 
-    def __init__(self, pages, notify=True, state="PROCESSING", inline_detail=True, detail_404=False):
+    def __init__(self, pages, notify=True, state="PROCESSING", inline_detail=True, detail_404=False,
+                 list_errors=(), patch_errors=(), detail_error=None):
+        self.list_errors, self.patch_errors, self.detail_error = list(list_errors), list(patch_errors), detail_error
         self.pages, self.notify, self.state = list(pages), notify, state
         self.inline_detail, self.detail_404 = inline_detail, detail_404
         self.gets, self.patches = [], []
@@ -28,9 +30,13 @@ class Fake:
     def get(self, path, params=None):
         self.gets.append((path, dict(params or {})))
         if path == "/v1/builds/b1/buildBetaDetail":
+            if self.detail_error:
+                raise tfq.ApiError(self.detail_error, "FORBIDDEN")
             if self.detail_404:
                 raise tfq.ApiError(404, "NOT_FOUND")
             return {"data": {"type": "buildBetaDetails", "id": "d1", "attributes": {"autoNotifyEnabled": self.notify}}}
+        if self.list_errors:
+            raise tfq.ApiError(self.list_errors.pop(0), "CONFLICT")
         # Apple は processingState を渡さないと処理中のビルドを返さない（見立て）。模型もそう振る舞う
         states = (params or {}).get("filter[processingState]", "VALID").split(",")
         present = self.pages.pop(0) if len(self.pages) > 1 else self.pages[0]
@@ -46,6 +52,8 @@ class Fake:
         }
 
     def call(self, method, path, body=None):
+        if self.patch_errors:
+            raise tfq.ApiError(self.patch_errors.pop(0), "CONFLICT")
         self.patches.append((method, path, body))
         self.notify = body["data"]["attributes"]["autoNotifyEnabled"]
         return {"data": {"type": "buildBetaDetails", "id": "d1", "attributes": {"autoNotifyEnabled": self.notify}}}
@@ -101,7 +109,7 @@ class QuietTests(unittest.TestCase):
         code, line = self.go(c, budget=60)
         self.assertEqual(code, 1)
         self.assertEqual(c.patches, [])
-        self.assertIn("現れず", line)
+        self.assertIn("切れませんでした", line)
 
     def test_sees_processing_build_so_it_is_turned_off_before_processing_ends(self):
         # 回帰: filter[processingState] に PROCESSING が入っていないと、処理中のビルドは見えず patches が空のまま
@@ -125,7 +133,42 @@ class QuietTests(unittest.TestCase):
         code, line = self.go(c, budget=60)
         self.assertEqual(code, 1)
         self.assertEqual(c.patches, [])
-        self.assertIn("現れず", line)
+        self.assertIn("切れませんでした", line)
+
+    def test_retries_conflict_on_list_while_budget_remains(self):
+        c = Fake([True], list_errors=[409, 500])
+        code, line = self.go(c)
+        self.assertEqual(code, 0)
+        self.assertEqual(len(c.patches), 1)
+
+    def test_retries_conflict_on_patch(self):
+        c = Fake([True], patch_errors=[409])
+        code, _ = self.go(c)
+        self.assertEqual(code, 0)
+        self.assertEqual(len(c.patches), 1)
+
+    def test_gives_up_at_once_on_403(self):
+        c = Fake([True], list_errors=[403])
+        code, line = self.go(c)
+        self.assertEqual(code, 1)
+        self.assertEqual(len(c.gets), 1)  # 再試行せず、1回で終わる
+        self.assertIn("403", line)
+        self.assertEqual(c.patches, [])
+
+    def test_403_on_direct_detail_read_is_not_swallowed(self):
+        # 404 以外は「まだ無い」ではない。待ち続けずにすぐあきらめる
+        c = Fake([True], inline_detail=False, detail_error=403)
+        code, line = self.go(c)
+        self.assertEqual(code, 1)
+        self.assertIn("403", line)
+        self.assertEqual(len([g for g in c.gets if g[0].endswith("/buildBetaDetail")]), 1)
+
+    def test_failure_line_says_what_was_searched_and_found(self):
+        c = Fake([True], inline_detail=False, detail_404=True)
+        _, line = self.go(c, budget=30)
+        self.assertIn("PROCESSING,FAILED,INVALID,VALID", line)
+        self.assertIn("1 件", line)
+        self.assertNotIn("b1", line)
 
     def test_bad_arguments_fail_without_network(self):
         self.assertEqual(tfq.main(["--app-id", "abc", "--version", "1.5.16", "--build", "1"]), 1)

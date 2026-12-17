@@ -942,6 +942,8 @@ jobs:
           # 裏で走らせないと処理が終わった後になり間に合わない
           python3 -I Tools/testflight-quiet.py --app-id "${APP_APPLE_ID:-}" --version "${MARKETING:-}" --build "${BUILD_NUMBER:-}" &
           quiet=$!
+          # publish が失敗して段が抜けても、裏の python を残さない
+          trap 'kill $quiet 2>/dev/null || true' EXIT
           if [ "${BETA_REVIEW:-}" = "true" ]; then
             app-store-connect publish --path "build/ios/ipa/*.ipa" --testflight
           else
