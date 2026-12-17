@@ -643,15 +643,35 @@ final class CriticalFlowTests: JPUITestCase {
         return app
     }
 
+    /// 事実取り（札 #972）: アプリの通しの記録（`perf.timeline`・`PerfTimeline`）の止まり（`st=`）・メモリ（`mem=`）・
+    /// 止まっている最中の積み（`rs=`）を `[timeline] <段>` の行に出す。読めなければ「読めない」と書く（落とさない）
+    private func noteTimeline(_ app: XCUIApplication, _ step: String) {
+        guard app.state == .runningForeground else { return print("[timeline] \(step) state=\(app.state.rawValue)") }
+        let element = app.descendants(matching: .any)["perf.timeline"].firstMatch
+        let value = ((try? element.snapshot())?.value as? String) ?? "読めない"
+        let parts = value.components(separatedBy: " | ").filter { $0.hasPrefix("t=") || $0.hasPrefix("st=") || $0.hasPrefix("mem=") || $0.hasPrefix("rs=") }
+        let line = "[timeline] \(step) " + parts.map { String($0.suffix(700)) }.joined(separator: " | ")
+        print(line)
+        XCTContext.runActivity(named: line) { _ in }
+    }
+
     /// 見本の1枚を投稿 → 共有カードの「ストーリーに載せる」→ 作る画面の「シェアする」を `shares` 回 → カードを閉じる、まで。
     /// どの段も**出なければ落とす**（この組の決まり）
     private func postAndShare(_ app: XCUIApplication, shares: Int, tag: String) {
+        noteTimeline(app, "\(tag).beforeUploadTab")
         tab(app, 2)
         // 2026-11-18（案 B1）: 下の「投稿」で写真の一覧が開き、見本の1枚（`-JPPreviewUploadSample`）はそのまま欄の段に入る
         // （前の選ぶシートの「写真を投稿」を押す手は無くなった）
         let thumb = app.buttons["upload.thumb.0"].firstMatch
         // 実寸の HEIC は作って整えるのに数秒かかる
-        XCTAssertTrue(thumb.waitForExistence(timeout: 60), "見本の1枚が投稿画面に入らない")
+        // 2026-12-17 事実取り（札 #972・Mac の回 2612・2613）: 2回目の投稿でここを60秒待って「UI の問い合わせが時間切れ」になる。
+        // 待つ上限は同じ60秒のまま、5秒ごとに止まりとメモリの記録（`perf.timeline`）を読んで残す
+        var thumbShown = false
+        for slice in 1...12 where !thumbShown {
+            thumbShown = thumb.waitForExistence(timeout: 5)
+            if !thumbShown { noteTimeline(app, "\(tag).waitThumb\(slice * 5)s") }
+        }
+        XCTAssertTrue(thumbShown, "見本の1枚が投稿画面に入らない")
         storyCrashStep(app, "\(tag).upload.thumb")
         let titleField = app.textFields["upload.title"].firstMatch
         reveal(titleField, in: app, "題の欄")
