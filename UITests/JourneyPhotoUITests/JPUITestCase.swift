@@ -67,6 +67,119 @@ class JPUITestCase: XCTestCase {
     }
 }
 
+// MARK: - 待つ道具と、メニューやシートを閉じる道具（2026-12-17・札 #961）
+
+/// 2026-12-17 判断（札 #961）: UI テストの「決まった時間を眠る」と「画面の割合で決め打ちした座標」を、この道具に替える。
+/// 同じ日に、長押しのメニューを閉じる決め打ちの座標（`withNormalizedOffset(dx: 0.5, dy: 0.08)`）が、375pt の iPhone SE では
+/// メニューの中に入り、「一覧」が押せずに落ちた。
+/// - **待つ道具は、上限の秒で必ず終わる。** 条件が成り立った瞬間に返る（成り立っていれば待たない）。眠る時間を固定しない。
+///   上限は「この条件が通常かかる時間の数倍」にし、通すために延ばさない
+/// - **閉じる道具は、画面の大きさに頼らない。** 閉じたい部品の枠を避けた外の帯の中心を、広い順に押し、閉じたかを毎回確かめる
+/// - 数は `Tools/ui-test-ratchet.json` で見張る（増えると `Tools/check-config.py` が NG。減らしたら基準値も下げる）
+extension JPUITestCase {
+
+    /// 条件が成り立つまで待つ。成り立てば true、`timeout` 秒たっても成り立たなければ false。
+    /// 間隔をあける間も XCTest の待ちの仕組み（`XCTWaiter`）を通すので、固定の眠りではない。
+    /// **条件の関数が1回かかる時間は上限に含まれない**（画面を読む条件は1回に数百ミリ秒かかり、その分、上限を超えて返ることがある）。
+    /// 時間切れは失敗にしない（戻り値で呼ぶ側が決める）が、何を待って切れたかを `measured [timeout]` の行に残す（記録に原因が残る）
+    @discardableResult
+    func pollUntil(timeout: TimeInterval = 10, interval: TimeInterval = 0.1, what: String? = nil,
+                   file: StaticString = #fileID, line: UInt = #line, _ condition: () -> Bool) -> Bool {
+        let ok = poll(timeout: timeout, interval: interval, condition)
+        if !ok { print("measured [timeout] \(timeout) 秒待っても成り立たない: \(what ?? "(条件の名前なし)") at \(file):\(line)") }
+        return ok
+    }
+
+    /// `pollUntil` の中身（時間切れを記録しない。`holdsFor` は時間切れが成功なのでこちらを使う）
+    private func poll(timeout: TimeInterval, interval: TimeInterval, _ condition: () -> Bool) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while true {
+            if condition() { return true }
+            if Date() >= deadline { return false }
+            let pace = XCTestExpectation(description: "poll")
+            pace.isInverted = true
+            _ = XCTWaiter().wait(for: [pace], timeout: min(interval, max(0.01, deadline.timeIntervalSinceNow)))
+        }
+    }
+
+    /// `element` が `predicate`（例: `"exists == true"`、`"label CONTAINS %@"`）を満たすまで待つ。時間切れは false（記録に残す）
+    @discardableResult
+    func waitForPredicate(_ element: XCUIElement, _ predicate: String, _ args: [Any] = [],
+                          timeout: TimeInterval = 15, file: StaticString = #fileID, line: UInt = #line) -> Bool {
+        let p = NSPredicate(format: predicate, argumentArray: args)
+        let ok = XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: p, object: element)],
+                                  timeout: timeout) == .completed
+        if !ok { print("measured [timeout] \(timeout) 秒待っても \(predicate) にならない: \(element) at \(file):\(line)") }
+        return ok
+    }
+
+    /// `element` が画面から消えるまで待つ。時間切れは false（記録に残す）
+    @discardableResult
+    func waitUntilGone(_ element: XCUIElement, timeout: TimeInterval = 10,
+                       file: StaticString = #fileID, line: UInt = #line) -> Bool {
+        pollUntil(timeout: timeout, what: "消える \(element)", file: file, line: line) { !element.exists }
+    }
+
+    /// `element` の枠が動き終わるまで待つ（出てくる動き、シートの上がり、スクロールの慣性のあと）。
+    /// 連続した `stablePolls` 回、枠が同じなら止まったと見る。止まれば true、上限までに止まらなければ false（記録に残す）。
+    /// `orGone` を true にすると、部品が消えたときも「動き終わった」と見る（払って閉じる動きのあと）。
+    /// `hittable` を true にすると、押せる状態で止まったときだけ止まったと見る（送ったあとの慣性が止まるまで）。
+    /// **動かないことしか見ない。** 絵や文字の読み込みが終わったかは分からない（それは読み込み済みの印で見る）
+    @discardableResult
+    func waitUntilStill(_ element: XCUIElement, timeout: TimeInterval = 5, stablePolls: Int = 3,
+                        orGone: Bool = false, hittable: Bool = false,
+                        file: StaticString = #fileID, line: UInt = #line) -> Bool {
+        var last = CGRect.null
+        var same = 0
+        return pollUntil(timeout: timeout, interval: 0.1, what: "止まる \(element)", file: file, line: line) {
+            guard element.exists else { same = 0; last = .null; return orGone }
+            let frame = element.frame
+            same = (frame == last) ? same + 1 : 1
+            last = frame
+            return same >= stablePolls && (!hittable || element.isHittable)
+        }
+    }
+
+    /// 「`seconds` 秒の間、`condition` が成り立ち続ける」ことを確かめる（「押したあとで印が戻らない」「札がすぐ閉じない」など、
+    /// 何も起きないことの確かめ）。途中で崩れたらその場で false を返す（眠って待たない）。最後まで保てば true
+    func holdsFor(seconds: TimeInterval, interval: TimeInterval = 0.1, _ condition: () -> Bool) -> Bool {
+        !poll(timeout: seconds, interval: interval) { !condition() }
+    }
+
+    /// 閉じたい部品（メニュー、シート）の枠 `avoiding` を避けた、`container`（画面）の中の押す場所を、広い帯の順に返す。
+    /// 上、下、左、右の4つの帯のうち、枠の周り 8pt を空け、幅と高さが 24pt 以上あるものの中心。画面の大きさにも枠の位置にも頼らない
+    static func outsideTapPoints(container: CGRect, avoiding: CGRect) -> [CGPoint] {
+        let margin: CGFloat = 8
+        let minSide: CGFloat = 24
+        let hole = avoiding.insetBy(dx: -margin, dy: -margin)
+        let bands = [
+            CGRect(x: container.minX, y: container.minY, width: container.width, height: hole.minY - container.minY),
+            CGRect(x: container.minX, y: hole.maxY, width: container.width, height: container.maxY - hole.maxY),
+            CGRect(x: container.minX, y: container.minY, width: hole.minX - container.minX, height: container.height),
+            CGRect(x: hole.maxX, y: container.minY, width: container.maxX - hole.maxX, height: container.height),
+        ]
+        return bands
+            .filter { $0.width >= minSide && $0.height >= minSide }
+            .sorted { $0.width * $0.height > $1.width * $1.height }
+            .map { CGPoint(x: $0.midX, y: $0.midY) }
+    }
+
+    /// 外を押して、メニューやシート（`overlay`）を閉じる。閉じたら true。
+    /// `outsideTapPoints` の場所を広い順に押し、押すたびに `overlay` が消えたかを確かめる（閉じたと思い込まない）。
+    /// どこを押しても閉じなければ false（呼ぶ側が `XCTAssertTrue` で理由を書く）
+    @discardableResult
+    func dismissOverlay(_ overlay: XCUIElement, in app: XCUIApplication, timeout: TimeInterval = 2) -> Bool {
+        guard overlay.exists else { return true }
+        let container = app.frame
+        let origin = app.coordinate(withNormalizedOffset: .zero) // ui-ratchet:allow 画面の左上を原点にして、枠から出した点へ寄せる
+        for point in Self.outsideTapPoints(container: container, avoiding: overlay.frame) {
+            origin.withOffset(CGVector(dx: point.x - container.minX, dy: point.y - container.minY)).tap()
+            if waitUntilGone(overlay, timeout: timeout) { return true }
+        }
+        return !overlay.exists
+    }
+}
+
 /// アプリを閉じる決まり（`JPUITestCase` の後始末と、失敗の扱い）
 enum JPAppClose {
 
