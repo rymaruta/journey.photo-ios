@@ -82,7 +82,7 @@ final class CriticalFlowTests: JPUITestCase {
             let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
             let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4))
             from.press(forDuration: 0.05, thenDragTo: to)
-            Thread.sleep(forTimeInterval: 1)
+            waitUntilStill(element, timeout: 1, stablePolls: 2, hittable: true)
             n += 1
         }
         XCTAssertTrue(element.exists && element.isHittable, "\(what) まで送っても押せない")
@@ -151,9 +151,9 @@ final class CriticalFlowTests: JPUITestCase {
         people.element(boundBy: 0).tap()
         let go = app.buttons["group.pick.go"].firstMatch
         XCTAssertTrue(go.waitForExistence(timeout: 5), "主ボタンが出ない")
-        XCTAssertTrue(wait(go, "label == %@", ["メッセージを送る"], timeout: 5), "1人で「メッセージを送る」にならない: \(go.label)")
+        XCTAssertTrue(waitForPredicate(go, "label == %@", ["メッセージを送る"], timeout: 5), "1人で「メッセージを送る」にならない: \(go.label)")
         people.element(boundBy: 1).tap()
-        XCTAssertTrue(wait(go, "label == %@", ["グループで話す"], timeout: 5), "2人で「グループで話す」にならない: \(go.label)")
+        XCTAssertTrue(waitForPredicate(go, "label == %@", ["グループで話す"], timeout: 5), "2人で「グループで話す」にならない: \(go.label)")
         go.tap()
 
         // 作った直後の空の会話: 候補を押すと欄に入るだけ → 送る
@@ -166,13 +166,13 @@ final class CriticalFlowTests: JPUITestCase {
         let before = (probe.value as? String) ?? ""
         starter.tap()
         let field = app.descendants(matching: .any)["dm.field"].firstMatch
-        XCTAssertTrue(wait(field, "value CONTAINS %@", ["どこ行く"], timeout: 5), "候補を押しても欄に入らない: \(String(describing: field.value))")
+        XCTAssertTrue(waitForPredicate(field, "value CONTAINS %@", ["どこ行く"], timeout: 5), "候補を押しても欄に入らない: \(String(describing: field.value))")
         XCTAssertEqual((probe.value as? String) ?? "", before, "候補を押しただけで送った・読み直した")
         let send = app.buttons["dm.send"].firstMatch
-        XCTAssertTrue(wait(send, "isEnabled == true", timeout: 5), "送るが押せない")
+        XCTAssertTrue(waitForPredicate(send, "isEnabled == true", timeout: 5), "送るが押せない")
         send.tap()
-        XCTAssertTrue(wait(probe, "value CONTAINS %@", ["sends=1"], timeout: 10), "送っていない: \(String(describing: probe.value))")
-        XCTAssertTrue(wait(probe, "value CONTAINS %@", ["count=2"], timeout: 10), "送った1通が会話に出ない: \(String(describing: probe.value))")
+        XCTAssertTrue(waitForPredicate(probe, "value CONTAINS %@", ["sends=1"], timeout: 10), "送っていない: \(String(describing: probe.value))")
+        XCTAssertTrue(waitForPredicate(probe, "value CONTAINS %@", ["count=2"], timeout: 10), "送った1通が会話に出ない: \(String(describing: probe.value))")
         XCTAssertFalse(app.buttons["dm.retry"].firstMatch.exists, "送れなかった")
 
         // 詳しい画面 → 人を足す → 4人
@@ -181,16 +181,16 @@ final class CriticalFlowTests: JPUITestCase {
         info.tap()
         XCTAssertTrue(app.descendants(matching: .any)["group.detail"].firstMatch.waitForExistence(timeout: 10), "詳しい画面が開かない")
         let members = app.descendants(matching: .any).matching(identifier: "group.member")
-        XCTAssertTrue(wait(members.firstMatch, "exists == true", timeout: 10))
+        XCTAssertTrue(waitForPredicate(members.firstMatch, "exists == true", timeout: 10))
         XCTAssertEqual(members.count, 3, "作ったグループが3人でない")
         let add = app.buttons["group.add"].firstMatch
         XCTAssertTrue(add.waitForExistence(timeout: 5), "人を足すが無い")
         add.tap()
         XCTAssertTrue(people.firstMatch.waitForExistence(timeout: 15), "人を足す一覧が出ない")
         people.element(boundBy: 0).tap()
-        XCTAssertTrue(wait(go, "label == %@", ["1人を足す"], timeout: 5), "「1人を足す」にならない: \(go.label)")
+        XCTAssertTrue(waitForPredicate(go, "label == %@", ["1人を足す"], timeout: 5), "「1人を足す」にならない: \(go.label)")
         go.tap()
-        XCTAssertTrue(wait(members.element(boundBy: 3), "exists == true", timeout: 15), "足した人が詳しい画面に出ない（\(members.count)人）")
+        XCTAssertTrue(waitForPredicate(members.element(boundBy: 3), "exists == true", timeout: 15), "足した人が詳しい画面に出ない（\(members.count)人）")
 
         // 抜ける（確かめを出す）→ 受信箱に戻る
         let leave = app.buttons["group.leave"].firstMatch
@@ -200,7 +200,7 @@ final class CriticalFlowTests: JPUITestCase {
         XCTAssertTrue(confirm.waitForExistence(timeout: 5), "抜ける確かめが出ない")
         confirm.tap()
         XCTAssertTrue(app.descendants(matching: .any)["dm.inbox"].firstMatch.waitForExistence(timeout: 15), "抜けたあと受信箱に戻らない")
-        XCTAssertTrue(wait(conversation, "exists == false", timeout: 10), "抜けたグループの会話が残っている")
+        XCTAssertTrue(waitForPredicate(conversation, "exists == false", timeout: 10), "抜けたグループの会話が残っている")
     }
 
     // MARK: - 2. いいね・保存
@@ -213,20 +213,20 @@ final class CriticalFlowTests: JPUITestCase {
         let like = app.buttons["photo.like"].firstMatch
         reveal(like, in: app, "いいね")
         // 数の読み込みを待つ（公開の数・読めない写真もある——そのときは印だけ見る）
-        _ = wait(like, "value != ''", timeout: 10)
+        waitForPredicate(like, "value != ''", timeout: 10)
         let likedBefore = like.isSelected
         let countBefore = Int(like.value as? String ?? "")
         like.tap()
-        XCTAssertTrue(wait(like, "selected == %@", [!likedBefore]), "いいねを押しても♥が変わらない")
+        XCTAssertTrue(waitForPredicate(like, "selected == %@", [!likedBefore]), "いいねを押しても♥が変わらない")
         if let countBefore {
             let expected = countBefore + (likedBefore ? -1 : 1)
-            XCTAssertTrue(wait(like, "value == %@", ["\(expected)"]),
+            XCTAssertTrue(waitForPredicate(like, "value == %@", ["\(expected)"]),
                           "いいねの数が \(countBefore) → \(expected) にならない（今は \(String(describing: like.value))）")
         }
         like.tap()
-        XCTAssertTrue(wait(like, "selected == %@", [likedBefore]), "もう一度押しても♥が戻らない")
+        XCTAssertTrue(waitForPredicate(like, "selected == %@", [likedBefore]), "もう一度押しても♥が戻らない")
         if let countBefore {
-            XCTAssertTrue(wait(like, "value == %@", ["\(countBefore)"]),
+            XCTAssertTrue(waitForPredicate(like, "value == %@", ["\(countBefore)"]),
                           "もう一度押しても数が \(countBefore) に戻らない（今は \(String(describing: like.value))）")
         }
 
@@ -234,14 +234,12 @@ final class CriticalFlowTests: JPUITestCase {
         reveal(save, in: app, "保存")
         let savedBefore = save.isSelected
         save.tap()
-        XCTAssertTrue(wait(save, "selected == %@", [!savedBefore]), "保存を押しても印が変わらない")
+        XCTAssertTrue(waitForPredicate(save, "selected == %@", [!savedBefore]), "保存を押しても印が変わらない")
         // 送れなかった回は印が戻る（`toggleSave`）。答えが届いた後も変わったままか
-        Thread.sleep(forTimeInterval: 3)
-        XCTAssertEqual(save.isSelected, !savedBefore, "保存の印が送ったあとに戻った（送れていない）")
+        XCTAssertTrue(holdsFor(seconds: 3) { save.isSelected == !savedBefore }, "保存の印が送ったあとに戻った（送れていない）")
         save.tap()
-        XCTAssertTrue(wait(save, "selected == %@", [savedBefore]), "もう一度押しても保存の印が戻らない")
-        Thread.sleep(forTimeInterval: 3)
-        XCTAssertEqual(save.isSelected, savedBefore, "保存を外したあとに印が戻った（送れていない）")
+        XCTAssertTrue(waitForPredicate(save, "selected == %@", [savedBefore]), "もう一度押しても保存の印が戻らない")
+        XCTAssertTrue(holdsFor(seconds: 3) { save.isSelected == savedBefore }, "保存を外したあとに印が戻った（送れていない）")
     }
 
     // MARK: - 3. コメント
@@ -257,7 +255,7 @@ final class CriticalFlowTests: JPUITestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 10), "コメントの欄が無い（ログイン中なのに）")
         enter(text, into: field, "コメントの欄")
         let send = app.buttons["photo.commentSend"].firstMatch
-        XCTAssertTrue(wait(send, "enabled == true", timeout: 5), "書いたのに送信が押せない")
+        XCTAssertTrue(waitForPredicate(send, "enabled == true", timeout: 5), "書いたのに送信が押せない")
         send.tap()
 
         let row = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
@@ -316,7 +314,7 @@ final class CriticalFlowTests: JPUITestCase {
 
         let submit = app.buttons["upload.submit"].firstMatch
         XCTAssertTrue(submit.waitForExistence(timeout: 5), "「投稿する」が無い")
-        XCTAssertTrue(wait(submit, "enabled == true", timeout: 15), "題と撮影地を入れても「投稿する」が押せない")
+        XCTAssertTrue(waitForPredicate(submit, "enabled == true", timeout: 15), "題と撮影地を入れても「投稿する」が押せない")
         submit.tap()
         // 2026-11-18（案 B2・owner 採用）: 「投稿する」で画面がすぐ閉じ、裏の係（`PostUploadCenter`）が送る。
         // 上がったら知らせ「投稿しました　カードにする」（共有カードは画面いっぱいに出さない・1.1.83 の決めを置き換えた）
@@ -648,20 +646,89 @@ final class CriticalFlowTests: JPUITestCase {
         executionTimeAllowance = 900
         var extra = ["-JPPreviewUploadSample", "YES", "-JPPreviewStories", "YES", "-JPPreviewFeedProbe", "YES"]
         if let kind { extra += ["-JPPreviewUploadSampleKind", kind] }
+        // 事実取り（札 #972）: 主スレッドの積みを、画面の木を読まずにファイルへ書かせ、落ちたら終わりにログへ出す。
+        // 主スレッドが止まると UI の問い合わせが時間切れになる（Mac の回 2612・2613・2623）ので、画面の木には頼らない
+        let base = ProcessInfo.processInfo.environment["SIMULATOR_SHARED_RESOURCES_DIRECTORY"] ?? NSTemporaryDirectory()
+        let samplePath = (base as NSString).appendingPathComponent("jp-main-samples-story-\(perfTestName).txt")
+        try? FileManager.default.removeItem(atPath: samplePath)
+        extra += ["-JPMainSampleFile", samplePath]
+        addTeardownBlock { [weak self] in
+            guard let run = self?.testRun, run.totalFailureCount > 0 else { return }
+            Self.logMainSamples(samplePath)
+        }
         let app = launch(extra)
         storyCrashStep(app, "launched kind=\(kind ?? "asset")")
         return app
     }
 
+    /// 事実取り（札 #972）: アプリの通しの記録（`perf.timeline`・`PerfTimeline`）の止まり（`st=`）・メモリ（`mem=`）・
+    /// 止まっている最中の積み（`rs=`）を `[timeline] <段>` の行に出す。読めなければ「読めない」と書く（落とさない）
+    private func noteTimeline(_ app: XCUIApplication, _ step: String) {
+        guard app.state == .runningForeground else { return print("[timeline] \(step) state=\(app.state.rawValue)") }
+        let element = app.descendants(matching: .any)["perf.timeline"].firstMatch
+        let value = ((try? element.snapshot())?.value as? String) ?? "読めない"
+        // 記録の行は Mac のログで 570 字ほどで切れるので、数にまとめて短く出す（全部は添付の木には残らない）
+        func list(_ key: String) -> [String] {
+            guard let part = value.components(separatedBy: " | ").first(where: { $0.hasPrefix(key + "=[") }) else { return [] }
+            return part.dropFirst(key.count + 2).dropLast().split(separator: ",").map(String.init)
+        }
+        func pairs(_ key: String) -> [(at: Int, v: Int)] {
+            list(key).compactMap { item in
+                let kv = item.split(separator: ":")
+                guard kv.count == 2, let a = Int(kv[0]), let v = Int(kv[1]) else { return nil }
+                return (a, v)
+            }
+        }
+        let stalls = pairs("st"), memory = pairs("mem")
+        let top = stalls.sorted { $0.v > $1.v }.prefix(5).map { "\($0.at):\($0.v)" }.joined(separator: ",")
+        let recent = stalls.suffix(4).map { "\($0.at):\($0.v)" }.joined(separator: ",")
+        let t = value.components(separatedBy: " | ").first { $0.hasPrefix("t=") } ?? "t=?"
+        let line = "[timeline] \(step) \(t) stalls=\(stalls.count)/\(stalls.reduce(0) { $0 + $1.v })ms top=[\(top)] recent=[\(recent)]"
+            + " memMax=\(memory.map(\.v).max() ?? 0) memLast=\(memory.last.map { "\($0.at):\($0.v)" } ?? "-")"
+        print(line)
+        XCTContext.runActivity(named: line) { _ in }
+    }
+
+    /// 主スレッドの積みのファイル（`-JPMainSampleFile`・`PerfMainSampler`）を、短い行にしてログへ出す。
+    /// 行数、返事が 200ms 以上遅い行（pending 含む）の数、その行のこのアプリの段の上位、遅い行の時刻（壁時計）の幅
+    private static func logMainSamples(_ path: String) {
+        guard let text = try? String(contentsOfFile: path, encoding: .utf8) else {
+            return print("[mainSamples] ファイルが読めない \(path)")
+        }
+        let lines = text.split(separator: "\n").map(String.init)
+        let slow = lines.filter { line in
+            guard let ping = line.components(separatedBy: "ping=").dropFirst().first?.split(separator: " ").first else { return false }
+            return ping == "pending" || (Int(ping) ?? 0) >= 200
+        }
+        var counts: [String: Int] = [:]
+        for line in slow {
+            let frames = (line.components(separatedBy: " | ").dropFirst().first ?? "").components(separatedBy: " ; ")
+            for frame in Set(frames) where frame.hasPrefix("JourneyPhoto") { counts[String(frame.prefix(120)), default: 0] += 1 }
+        }
+        print("[mainSamples] 行=\(lines.count) 遅い行=\(slow.count) 最初=\(slow.first.map { String($0.prefix(90)) } ?? "-") 最後=\(slow.last.map { String($0.prefix(90)) } ?? "-")")
+        for (i, item) in counts.sorted(by: { $0.value > $1.value }).prefix(15).enumerated() {
+            print("[mainSamples] 段 \(i + 1): \(item.value)x \(item.key)")
+        }
+        for line in slow.suffix(3) { print("[mainSamples] 遅い行の最後: \(String(line.prefix(480)))") }
+    }
+
     /// 見本の1枚を投稿 → 共有カードの「ストーリーに載せる」→ 作る画面の「シェアする」を `shares` 回 → カードを閉じる、まで。
     /// どの段も**出なければ落とす**（この組の決まり）
     private func postAndShare(_ app: XCUIApplication, shares: Int, tag: String) {
+        noteTimeline(app, "\(tag).beforeUploadTab")
         tab(app, 2)
         // 2026-11-18（案 B1）: 下の「投稿」で写真の一覧が開き、見本の1枚（`-JPPreviewUploadSample`）はそのまま欄の段に入る
         // （前の選ぶシートの「写真を投稿」を押す手は無くなった）
         let thumb = app.buttons["upload.thumb.0"].firstMatch
         // 実寸の HEIC は作って整えるのに数秒かかる
-        XCTAssertTrue(thumb.waitForExistence(timeout: 60), "見本の1枚が投稿画面に入らない")
+        // 2026-12-17 事実取り（札 #972・Mac の回 2612・2613）: 2回目の投稿でここを60秒待って「UI の問い合わせが時間切れ」になる。
+        // 待つ上限は同じ60秒のまま、5秒ごとに止まりとメモリの記録（`perf.timeline`）を読んで残す
+        var thumbShown = false
+        for slice in 1...12 where !thumbShown {
+            thumbShown = thumb.waitForExistence(timeout: 5)
+            if !thumbShown { noteTimeline(app, "\(tag).waitThumb\(slice * 5)s") }
+        }
+        XCTAssertTrue(thumbShown, "見本の1枚が投稿画面に入らない")
         storyCrashStep(app, "\(tag).upload.thumb")
         let titleField = app.textFields["upload.title"].firstMatch
         reveal(titleField, in: app, "題の欄")
@@ -1292,28 +1359,27 @@ final class CriticalFlowTests: JPUITestCase {
         print("measured detailHero \(heroProbe)")
         XCTAssertTrue(hero.waitForExistence(timeout: 5), "写真の詳細の写真が Button として無い（同じ名前の要素: \(heroProbe)）")
         // いいね済みなら一度外してから（2回たたくのは付けるだけ・外さない）。段は題・作者の下なので送って押し、写真まで戻す
-        _ = wait(like, "value != ''", timeout: 10)
+        waitForPredicate(like, "value != ''", timeout: 10)
         if like.isSelected {
             reveal(like, in: app, "いいね")
             like.tap()
-            XCTAssertTrue(wait(like, "selected == false"), "いいねを外せない")
+            XCTAssertTrue(waitForPredicate(like, "selected == false"), "いいねを外せない")
             var backs = 0
             while !hero.isHittable, backs < 6 {
                 app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4))
                     .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)))
-                Thread.sleep(forTimeInterval: 1)
+                waitUntilStill(hero, timeout: 1, stablePolls: 2, hittable: true)
                 backs += 1
             }
             XCTAssertTrue(hero.isHittable, "写真まで戻せない")
         }
         hero.doubleTap()
-        XCTAssertTrue(wait(like, "selected == true", timeout: 10), "写真を2回たたいても、いいねが付かない")
+        XCTAssertTrue(waitForPredicate(like, "selected == true", timeout: 10), "写真を2回たたいても、いいねが付かない")
         XCTAssertFalse(app.buttons["viewer.close"].firstMatch.waitForExistence(timeout: 2),
                        "2回たたいたら大きく見る画面が開いた")
         // もう一度2回たたいても外れない
         hero.doubleTap()
-        Thread.sleep(forTimeInterval: 2)
-        XCTAssertTrue(like.isSelected, "2回たたき直したら、いいねが外れた")
+        XCTAssertTrue(holdsFor(seconds: 2) { like.isSelected }, "2回たたき直したら、いいねが外れた")
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = "A1-写真の詳細（2回たたいていいね）"
         shot.lifetime = .keepAlways
@@ -1351,11 +1417,11 @@ final class CriticalFlowTests: JPUITestCase {
         XCTAssertTrue(password.waitForExistence(timeout: 5), "パスワードの欄が無い")
         enter(Self.previewPassword, into: password, "パスワードの欄")
         let submit = app.buttons["signin.submit"].firstMatch
-        XCTAssertTrue(wait(submit, "enabled == true", timeout: 5), "入れてもログインが押せない")
+        XCTAssertTrue(waitForPredicate(submit, "enabled == true", timeout: 5), "入れてもログインが押せない")
         submit.tap()
         XCTAssertTrue(app.staticTexts["登録すると、いいねできます"].firstMatch.waitForNonExistence(timeout: 30),
                       "ログインしてもログインの画面が閉じない")
-        XCTAssertTrue(wait(like, "selected == true", timeout: 20), "ログインしても、押したいいねが済んでいない（押し直しが要る）")
+        XCTAssertTrue(waitForPredicate(like, "selected == true", timeout: 20), "ログインしても、押したいいねが済んでいない（押し直しが要る）")
     }
 
     /// A7・A9: 一覧は地図の下の「リストで見る」（2026-12-11 札 #875 の案4）。「このエリアを検索」は地図を動かした後だけ。
@@ -1577,7 +1643,7 @@ final class CriticalFlowTests: JPUITestCase {
         let winter = app.buttons["placeList.chip.season.winter"].firstMatch
         XCTAssertTrue(winter.waitForExistence(timeout: 10), "冬のチップが無い（冬の案内がある観光スポットが0件？）")
         winter.tap()
-        XCTAssertTrue(wait(winter, "isSelected == true", timeout: 5), "冬のチップを押しても選ばれない")
+        XCTAssertTrue(waitForPredicate(winter, "isSelected == true", timeout: 5), "冬のチップを押しても選ばれない")
         let picked = app.buttons.matching(identifier: "placeList.row").firstMatch
         XCTAssertTrue(picked.waitForExistence(timeout: 10), "冬で絞ると行が無い")
         let name = picked.label
@@ -1620,8 +1686,7 @@ final class CriticalFlowTests: JPUITestCase {
         XCTAssertTrue(hokkaido.isSelected, "開いたときに北海道のチップに印が無い")
         // 指で下へ流すと、印が北海道から次の地方へ移る
         for _ in 0..<3 { app.swipeUp(velocity: .slow) }
-        Thread.sleep(forTimeInterval: 1)
-        XCTAssertTrue(wait(hokkaido, "isSelected == false", timeout: 5), "流しても印が北海道に残る")
+        XCTAssertTrue(waitForPredicate(hokkaido, "isSelected == false", timeout: 5), "流しても印が北海道に残る")
         // 地方のチップ「沖縄」で跳ぶ。画面の外のチップは `isHittable` が落ちる（回 2080）ので、枠が画面の中に来るまで帯を左へ送る
         let okinawaChip = app.buttons["prefectures.jump.沖縄"].firstMatch
         XCTAssertTrue(okinawaChip.waitForExistence(timeout: 5))
@@ -1634,17 +1699,11 @@ final class CriticalFlowTests: JPUITestCase {
                 let start = visible.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
                 start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: -200, dy: 0)))
             }
-            Thread.sleep(forTimeInterval: 0.5)
+            waitUntilStill(okinawaChip, timeout: 1)
             pushes += 1
         }
         // 帯が止まってから押す（流れている帯への1回目の指は、帯を止めるだけでボタンに届かない）
-        var last = okinawaChip.frame
-        for _ in 0..<6 {
-            Thread.sleep(forTimeInterval: 0.3)
-            let now = okinawaChip.frame
-            if now == last { break }
-            last = now
-        }
+        waitUntilStill(okinawaChip, timeout: 2)
         let tileQuery = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'prefectures.tile.'"))
         func tilePlaces() -> [String] {
             tileQuery.allElementsBoundByIndex.map { "\($0.identifier)@\(Int($0.frame.minY))" }
@@ -1661,9 +1720,9 @@ final class CriticalFlowTests: JPUITestCase {
         let arrived = XCTWaiter().wait(for: [expectation(for: onScreen, evaluatedWith: NSObject())], timeout: 10) == .completed
         print("measured prefectureJump arrived=\(arrived) selected=\(okinawaChip.isSelected) after=\(tilePlaces())")
         XCTAssertTrue(arrived, "沖縄のチップで沖縄県の札へ跳ばない")
-        Thread.sleep(forTimeInterval: 1)
+        waitUntilStill(okinawa, timeout: 3)
         XCTAssertTrue(window.contains(CGPoint(x: okinawa.frame.midX, y: okinawa.frame.midY)), "沖縄県の札が画面に出ない")
-        XCTAssertTrue(wait(okinawaChip, "isSelected == true", timeout: 5), "沖縄へ跳んでも沖縄のチップに印が移らない")
+        XCTAssertTrue(waitForPredicate(okinawaChip, "isSelected == true", timeout: 5), "沖縄へ跳んでも沖縄のチップに印が移らない")
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = "探す-47都道府県（沖縄へ跳んだ）"
         shot.lifetime = .keepAlways
