@@ -959,12 +959,15 @@ jobs:
           # App Store Connect の「テスト情報」を埋めること）。
           #
           # 🔴 **テスターに知らせない**（2026-12-16 owner「テストフライトでリリースしたらテストユーザに通知されるのやめて欲しい迷惑」）。
-          # Apple の既定は、ビルドの処理が終わって自動配布のグループに入った時に、テスターへメールと TestFlight の通知を出す
-          # （ビルドごとの `autoNotifyEnabled`。画面では「テスターに自動で通知」）。アップロードと同時に
-          # `Tools/testflight-quiet.py` を裏で走らせ、ビルドが現れたら処理中のうちに切る。配る（グループに入る）ことは止めない。
-          # 切れなくても上げることは止めない（警告だけ）。`--testflight` の回は処理を待ってから外部の審査に出すので、
-          # 裏で走らせないと処理が終わった後になり間に合わない
-          python3 -I Tools/testflight-quiet.py --app-id "${APP_APPLE_ID:-}" --version "${MARKETING:-}" --build "${BUILD_NUMBER:-}" &
+          # ビルドが処理中に一覧に見えるかは、まだ分かっていない（1.5.16 は VALID で初めて見え、1.5.17 は3分20秒まで見えなかった）。
+          # `Tools/testflight-quiet.py` を裏で走らせ、処理中に見えたらその場で切る。VALID で初めて見えたら、
+          # 自動配布が有効な内部グループには警告し、無効なグループには、切ってから足す（詳しくは同ファイルの注記）。
+          # 切れなくても上げることは止めない（警告だけ）。裏で走らせるのは、`--testflight` の回の待ちと重ねるため
+          # アップロード完了の時刻は、publish が返った直後に作るファイルで知らせる（待ちの起点。`--testflight` の回は作らない）
+          DONE_FILE="${RUNNER_TEMP:-/tmp}/testflight-upload-done"
+          rm -f "$DONE_FILE" || true
+          python3 -I Tools/testflight-quiet.py --app-id "${APP_APPLE_ID:-}" --version "${MARKETING:-}" --build "${BUILD_NUMBER:-}" \
+            --done-file "$DONE_FILE" &
           quiet=$!
           # publish が失敗して段が抜けても、裏の python を残さない
           trap 'kill $quiet 2>/dev/null || true' EXIT
@@ -972,6 +975,7 @@ jobs:
             app-store-connect publish --path "build/ios/ipa/*.ipa" --testflight
           else
             app-store-connect publish --path "build/ios/ipa/*.ipa"
+            touch "$DONE_FILE" || true
             echo "### TestFlight に上げました（内部テストはすぐ配れます）" >> "$GITHUB_STEP_SUMMARY"
             echo "外部テスターにも配るなら、App Store Connect の「テスト情報」を埋めてから \`betaReview: true\` で流し直してください" >> "$GITHUB_STEP_SUMMARY"
           fi
