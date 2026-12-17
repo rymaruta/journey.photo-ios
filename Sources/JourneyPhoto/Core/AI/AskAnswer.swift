@@ -270,7 +270,8 @@ enum AskAnswerShape {
     /// 札のある答えの頭の文。1つの段落の普通の文にし、箇条へつなぐ終わり（「次の通りです:」）は句点にする
     /// （字数では切らない・2026-12-15 判断）
     static func lead(_ text: String) -> String {
-        let plain = AskSpeech.plain(stripMarkup(text))
+        // 太字だけの行（「**おすすめ**」）を見出しと見分けるので、太字の印を外す前に文にそろえる
+        let plain = stripMarkup(AskSpeech.plain(text))
         return plain.replacingOccurrences(of: "\n", with: AskSpeech.isEnglish(plain) ? " " : "")
     }
 

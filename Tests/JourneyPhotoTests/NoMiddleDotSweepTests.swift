@@ -32,6 +32,7 @@ final class NoMiddleDotSweepTests: XCTestCase {
         "PostSuggest.swift|·",                         // 同上
         "TripShareService.swift|金沢・福井の旅",
         "AskAnswer.swift|-・•*●○◆■▪︎–—",              // AI の答えの箇条の頭の印を読む字（札 #663・区切りではない）
+        "AskSpeech.swift|・",                           // AI の答えの箇条の頭の印を外して文にする字（札 #970・区切りではない）
     ]
 
     func testNoMiddleDotSeparatorsInScreenText() throws {
