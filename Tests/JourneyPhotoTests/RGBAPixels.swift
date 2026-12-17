@@ -34,9 +34,16 @@ enum RGBAPixels {
         try of(XCTUnwrap(image.cropping(to: CGRect(x: x, y: y, width: 1, height: 1))))
     }
 
-    /// 同じ絵の画素を何度も読むときの入れ物（2026-12-17 判断・札 #610）。`pixel` は1点ごとに 1×1 の箱を作る（約 25 マイクロ秒。
-    /// 地図の枠を 2 画素おきに全部見る試験は、1 つで 5〜6 万回 = 約 1.5 秒）。絵が替わるまで、全部の画素を1回だけ読んで使い回す。
+    /// 同じ絵の画素を何度も読むときの入れ物（2026-12-17 判断・札 #610）。`pixel` は1点ごとに 1×1 の箱を作る
+    /// （1回 約 25 マイクロ秒、地図の枠を 2 画素おきに見て 1 つの試験で 5〜6 万回 = 約 1.5 秒は、`testFadeStyleRendersAllRatios` の
+    /// 4.3 秒（run 979 の job のログ）から割った見積もり。実測ではない）。絵が替わるまで、全部の画素を1回だけ読んで使い回す。
     /// 返す数は `pixel` と同じ（絵の全部を描いた箱の、その点）
+    /// 絵の外の点を読もうとした（その1本の試験だけが失敗する）
+    struct OutOfRange: Error, CustomStringConvertible {
+        let message: String
+        var description: String { message }
+    }
+
     final class Reader {
         private var image: CGImage?
         private var width = 0
@@ -47,6 +54,11 @@ enum RGBAPixels {
                 rgba = try RGBAPixels.of(image)
                 width = image.width
                 self.image = image
+            }
+            // 範囲の外は、元の `pixel`（`XCTUnwrap(image.cropping(...))`）と同じく、その1本だけが失敗する形で投げる
+            let height = rgba.count / (width * 4)
+            guard x >= 0, x < width, y >= 0, y < height else {
+                throw OutOfRange(message: "(\(x), \(y)) は \(width)×\(height) の絵の外")
             }
             let i = (y * width + x) * 4
             return Array(rgba[i..<i + 4])

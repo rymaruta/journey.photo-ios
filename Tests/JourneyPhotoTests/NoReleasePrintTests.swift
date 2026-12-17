@@ -25,6 +25,12 @@ final class NoReleasePrintTests: XCTestCase {
         }
     }
 
+    /// `print(` の字が無い文は、何も見つけない（速い道の確かめ。`#if` の段が閉じていない文でも同じ）
+    func testTextWithoutPrintFindsNothing() {
+        XCTAssertEqual(Self.releasePrints(in: "let a = 1\n#if os(iOS)\nlet b = 2\n"), [])
+        XCTAssertEqual(Self.releasePrints(in: ""), [])
+    }
+
     /// 見張り自身の確かめ（DEBUG の中・`#else` の側・注記・`DevLog.print`・`Swift.print`・`DevLog` の宣言）
     func testDetector() {
         let text = """
@@ -48,7 +54,8 @@ final class NoReleasePrintTests: XCTestCase {
     /// `#if DEBUG` の外にある `print(` の行（1 から数える）
     static func releasePrints(in text: String) -> [Int] {
         // `print(` の字が1つも無いファイルは、1行ずつ見ない（2026-12-17 判断・札 #610）。アプリのソースは約 26 万行で、
-        // 全部を Debug の組み立てで 1 行ずつ切って正規表現に掛けると 10 秒かかっていた（`print(` を含むファイルは 27）
+        // 全部を Debug の組み立てで 1 行ずつ切って正規表現に掛けると 10 秒かかっていた（run 979 の job のログで 10.68 秒。
+        // 行数は `Sources` の `wc -l`、`print(` を含むファイルの数は `grep -rl` で、どちらも 2026-12-17 の数）
         guard text.contains("print(") else { return [] }
         var stack: [Bool] = []   // その段が DEBUG の中か
         var lines: [Int] = []
