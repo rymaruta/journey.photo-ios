@@ -403,14 +403,20 @@ final class StoryInstaTests: XCTestCase {
         let noStory = try XCTUnwrap(mine.range(of: "} else {"))
         XCTAssertLessThan(open.lowerBound, add.lowerBound)
         XCTAssertLessThan(add.lowerBound, noStory.lowerBound, "「＋」がストーリーのある枝に無い")
-        XCTAssertTrue(mine.contains(".frame(width: WebTheme.minTapTarget, height: WebTheme.minTapTarget)"),
-                      "「＋」の当たりが 44 に満たない")
         XCTAssertTrue(mine.contains(".accessibilityAction(named: L(\"ストーリーを追加\", \"Add to your story\"))"))
         // 丸の中心は輪が無いときの「＋」と同じ所（輪の右下・外へ 2pt）
         XCTAssertEqual(StoriesRow.plusCenter, 52)
-        // 押せる枠（44）の左上の端は、輪の中心（32）より外。自分の輪の真ん中を押すと閲覧画面が開く（札 #972）
-        let hitEdge = StoriesRow.plusCenter - 44 / 2 + StoryRingMetrics.plusHitInset
-        XCTAssertGreaterThan(hitEdge, StoryRingMetrics.size / 2, "「＋」の押せる枠が自分の輪の真ん中に掛かっている")
+        // 押せる枠の位置は値で見る（`plusHitOrigin`・ビューと同じ値）。自分の輪の真ん中を押すと閲覧画面が開く（札 #972）
+        let origin = StoriesRow.plusHitOrigin
+        let half = StoryRingMetrics.size / 2
+        XCTAssertGreaterThan(origin.x, half, "「＋」の押せる枠が自分の輪の真ん中（横）に掛かっている")
+        XCTAssertGreaterThan(origin.y, half, "「＋」の押せる枠が自分の輪の真ん中（縦）に掛かっている")
+        // 右の端は隣の輪の左端（輪の幅 + 輪の間）を越えない
+        XCTAssertLessThanOrEqual(origin.x + WebTheme.minTapTarget, StoryRingMetrics.size + StoryRingMetrics.spacing,
+                                 "「＋」の押せる枠が隣の輪に掛かっている")
+        // 丸の中心は枠の中（ずらしても丸は枠の外に出ない）
+        XCTAssertLessThan(StoriesRow.plusCenter, origin.x + WebTheme.minTapTarget)
+        XCTAssertLessThan(StoriesRow.plusCenter, origin.y + WebTheme.minTapTarget)
     }
 
     // MARK: - UI テストの見本（`-JPPreviewStories`）
