@@ -524,11 +524,20 @@ final class CriticalFlowTests: JPUITestCase {
         let pick = app.buttons["親しい友達を選ぶ"].firstMatch
         for _ in 0..<4 where !(pick.exists && pick.isHittable) { app.swipeUp(); waitUntilStill(pick, timeout: 1, stablePolls: 2, hittable: true) }
         guard pick.exists, pick.isHittable else { log.append("親しい友達を選ぶの行が無い"); return }
+        // いちばん下にある上のバー＝いちばん上に積んだシートのバー。`firstMatch` はシートの下の画面のバーに当たり、動かないので待ちにならない
+        func lowestBar() -> XCUIElement? {
+            app.navigationBars.allElementsBoundByIndex.filter { $0.exists && $0.isHittable }.max { $0.frame.minY < $1.frame.minY }
+        }
+        let barsBefore = app.navigationBars.count
         pick.tap()
-        waitUntilStill(app.navigationBars.firstMatch, timeout: 2)
+        // 積んだ画面のバーが増えるのを待ち、そのバーが動き終わるまで待つ
+        pollUntil(timeout: 2, what: "積んだ画面のバーが出る") { app.navigationBars.count > barsBefore }
+        if let stacked = lowestBar() { waitUntilStill(stacked, timeout: 2) }
         log.append("積んだ後: bar=\(app.navigationBars.firstMatch.identifier) thumb=\(thumb.exists)")
+        // 払う前に、払うシート側のバーを掴んでおく（払ったあと、それが消える・動き終わるのを待つ）
+        let sheetBar = lowestBar()
         swipeSheetDown(app, log: &log, "積んだ親しい友達")
-        waitUntilStill(app.navigationBars.firstMatch, timeout: 2, orGone: true)
+        if let sheetBar { waitUntilStill(sheetBar, timeout: 2, orGone: true) } else { waitUntilStill(app.windows.firstMatch, timeout: 2) }
         log.append("払った後: stop=\(app.buttons["投稿をやめる"].firstMatch.exists)"
                    + " back=\(app.buttons["保存せずに戻る"].firstMatch.exists)"
                    + " sheets=\(app.sheets.firstMatch.buttons.allElementsBoundByIndex.map(\.label))"
@@ -1452,7 +1461,14 @@ final class CriticalFlowTests: JPUITestCase {
                       "地図を動かしても「このエリアを検索」が出ない")
 
         // Apple の地点の札も × が無く、地図を押せば閉じる。地点が画面に無い回は数だけ残す（地図の中身は Apple 次第）
-        pollUntil(timeout: 2) { app.otherElements.matching(identifier: "VKPointFeature").count > 0 }
+        // 地点が出始めた時点で返さない。出た数が 2 回続けて同じになるまで待つ（出なければ元の 2 秒）
+        var lastFeatures = -1, sameFeatures = 0
+        pollUntil(timeout: 2, what: "地図の地点の数が落ち着く") {
+            let n = app.otherElements.matching(identifier: "VKPointFeature").count
+            sameFeatures = (n == lastFeatures && n > 0) ? sameFeatures + 1 : 0
+            lastFeatures = n
+            return sameFeatures >= 2
+        }
         let window = app.windows.firstMatch.frame
         let features = app.otherElements.matching(identifier: "VKPointFeature").allElementsBoundByIndex
             .filter { $0.isHittable && $0.frame.minY > window.minY + 220 && $0.frame.maxY < window.maxY - 260 }
@@ -1773,7 +1789,7 @@ final class CriticalFlowTests: JPUITestCase {
         field.tap()
         let keyboard = app.keyboards.firstMatch
         if keyboard.waitForExistence(timeout: 5) {
-            waitUntilStill(field, timeout: 2)
+            waitUntilStill(keyboard, timeout: 2)
             print("measured searchField typing field=\(field.frame) keyboard=\(keyboard.frame)")
             XCTAssertLessThanOrEqual(field.frame.maxY, keyboard.frame.minY + 1, "打つ間、探すの欄がキーボードの裏に隠れる")
             XCTAssertLessThan(keyboard.frame.minY - field.frame.maxY, 60, "打つ間、探すの欄がキーボードから離れている")
