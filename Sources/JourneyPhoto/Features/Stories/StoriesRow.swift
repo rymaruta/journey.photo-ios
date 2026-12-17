@@ -390,14 +390,18 @@ struct StoriesRow: View {
                 Button {
                     showComposer = true
                 } label: {
+                    // 2026-12-17 判断（札 #972）: 押せる枠（44）を右下へ `plusHitInset` ずらし、丸の絵は逆向きに戻す。
+                    // 枠が丸の中心から対称だと左上の端が輪の中心（32）を 2pt 越え、自分の輪の真ん中を押すと
+                    // 閲覧画面でなく投稿画面が開いていた（UI テストの Mac の回 2602・2607）
                     plusBadge
+                        .offset(x: -StoryRingMetrics.plusHitInset, y: -StoryRingMetrics.plusHitInset)
                         .frame(width: WebTheme.minTapTarget, height: WebTheme.minTapTarget)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 // 丸の中心を、輪が無いときの「＋」と同じ所（輪の右下・外へ 2pt）に置く
-                .offset(x: Self.plusCenter - WebTheme.minTapTarget / 2,
-                        y: Self.plusCenter - WebTheme.minTapTarget / 2)
+                .offset(x: Self.plusCenter - WebTheme.minTapTarget / 2 + StoryRingMetrics.plusHitInset,
+                        y: Self.plusCenter - WebTheme.minTapTarget / 2 + StoryRingMetrics.plusHitInset)
                 .accessibilityHidden(true)
                 .accessibilityIdentifier("stories.mine.add")
             }

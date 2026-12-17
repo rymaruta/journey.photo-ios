@@ -408,6 +408,9 @@ final class StoryInstaTests: XCTestCase {
         XCTAssertTrue(mine.contains(".accessibilityAction(named: L(\"ストーリーを追加\", \"Add to your story\"))"))
         // 丸の中心は輪が無いときの「＋」と同じ所（輪の右下・外へ 2pt）
         XCTAssertEqual(StoriesRow.plusCenter, 52)
+        // 押せる枠（44）の左上の端は、輪の中心（32）より外。自分の輪の真ん中を押すと閲覧画面が開く（札 #972）
+        let hitEdge = StoriesRow.plusCenter - 44 / 2 + StoryRingMetrics.plusHitInset
+        XCTAssertGreaterThan(hitEdge, StoryRingMetrics.size / 2, "「＋」の押せる枠が自分の輪の真ん中に掛かっている")
     }
 
     // MARK: - UI テストの見本（`-JPPreviewStories`）
