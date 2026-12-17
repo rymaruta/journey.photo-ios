@@ -1,0 +1,95 @@
+{
+  "note": "UI テストの壊れやすい書き方の数の基準値（札 #961）。増えると Tools/check-config.py が NG にする。減らしたら `python3 Tools/ui_test_ratchet.py --write` で下げる。手で上げない",
+  "total": {
+    "sleep": 940,
+    "offset": 219,
+    "longWait": 195
+  },
+  "files": {
+    "JourneyPhotoUITests/CreateFlowLibraryTests.swift": {
+      "sleep": 9,
+      "offset": 2,
+      "longWait": 3
+    },
+    "JourneyPhotoUITests/CriticalFlowTests.swift": {
+      "sleep": 0,
+      "offset": 18,
+      "longWait": 25
+    },
+    "JourneyPhotoUITests/DiscoverFeedUITests.swift": {
+      "sleep": 3,
+      "offset": 1,
+      "longWait": 3
+    },
+    "JourneyPhotoUITests/JPUITestCase.swift": {
+      "sleep": 1,
+      "offset": 0,
+      "longWait": 0
+    },
+    "JourneyPhotoUITests/MedalViewerTests.swift": {
+      "sleep": 4,
+      "offset": 0,
+      "longWait": 1
+    },
+    "JourneyPhotoUITests/PerformanceTests.swift": {
+      "sleep": 36,
+      "offset": 6,
+      "longWait": 5
+    },
+    "JourneyPhotoUITests/PhotoAccessPrompt.swift": {
+      "sleep": 2,
+      "offset": 1,
+      "longWait": 0
+    },
+    "JourneyPhotoUITests/PlaceSuggestionHitTests.swift": {
+      "sleep": 7,
+      "offset": 6,
+      "longWait": 2
+    },
+    "JourneyPhotoUITests/ScreenshotTests.swift": {
+      "sleep": 845,
+      "offset": 168,
+      "longWait": 140
+    },
+    "JourneyPhotoUITests/SmokeTests.swift": {
+      "sleep": 0,
+      "offset": 1,
+      "longWait": 4
+    },
+    "JourneyPhotoUITests/StoryCaptionTests.swift": {
+      "sleep": 2,
+      "offset": 1,
+      "longWait": 1
+    },
+    "JourneyPhotoUITests/StoryLibraryFirstTests.swift": {
+      "sleep": 6,
+      "offset": 1,
+      "longWait": 1
+    },
+    "JourneyPhotoUITests/StoryPickerTests.swift": {
+      "sleep": 10,
+      "offset": 1,
+      "longWait": 1
+    },
+    "JourneyPhotoUITests/StoryPlaceMoveTests.swift": {
+      "sleep": 4,
+      "offset": 1,
+      "longWait": 1
+    },
+    "JourneyPhotoUITests/UploadPreviewTests.swift": {
+      "sleep": 0,
+      "offset": 6,
+      "longWait": 4
+    },
+    "JourneyPhotoUITests/UploadSuggestTests.swift": {
+      "sleep": 6,
+      "offset": 4,
+      "longWait": 2
+    },
+    "JourneyPhotoUITests/UploadTitleFieldTests.swift": {
+      "sleep": 5,
+      "offset": 2,
+      "longWait": 2
+    }
+  }
+}

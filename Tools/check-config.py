@@ -1428,6 +1428,17 @@ for _shell_file in sorted(list((ROOT / ".github").rglob("*.yml")) + list((ROOT /
             fail(f"{_shell_file.relative_to(ROOT)}:{_no} の {_hit.group(0)} のすぐ後ろに日本語の字があります。"
                  f"Mac の bash は変数の名前の続きと読むので、{{}} で括ってください")
 
+# ---- UI テストの壊れやすい書き方が増えない（2026-12-17・札 #961）-------------------------
+# `Thread.sleep`・`withNormalizedOffset`・30秒以上の `timeout:` の数が、`Tools/ui-test-ratchet.json` の基準値より
+# 増えたら NG。条件を待つ道具と閉じる道具は `UITests/JourneyPhotoUITests/JPUITestCase.swift`。減らしたら基準値も下げる
+import ui_test_ratchet  # noqa: E402  Tools/ui_test_ratchet.py（数え方と比べ方。試験は Tools/test_ui_test_ratchet.py）
+
+_ratchet_problems, _ratchet_shrunk = ui_test_ratchet.check()
+for _message in _ratchet_problems:
+    fail(_message)
+for _message in _ratchet_shrunk:
+    print(f"[info] {_message}。基準値を下げてください: python3 Tools/ui_test_ratchet.py --write")
+
 # ---- 結果 -----------------------------------------------------------------
 if errors:
     for message in errors:
