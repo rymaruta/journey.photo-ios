@@ -415,10 +415,12 @@ jobs:
 
           # `Xcode_26.3.0.app` → `26.3.0`。数字とドットだけのものに限る
           # （`Xcode.app` や `Xcode_beta.app` は版が読めないので外す）
-          ver="$(ls -d /Applications/Xcode_*.app 2>/dev/null \
-                 | sed 's#.*/Xcode_##; s#\.app$##' \
-                 | grep -E '^[0-9]+(\.[0-9]+)*$' \
-                 | sort -V | tail -1)"
+          # 2026-12-17 判断: 版の選び方は `Tools/select-xcode.sh`（PR の検証・テストの回と1か所）。Tools/toolchain.env の JP_XCODE を選び、
+          # 台に無ければ、いちばん新しい版にして警告する。ここだけ「いちばん新しい版」だと、main の回が RC の控えを書き、
+          # PR の検証は別の版の古い控えを読み続ける（理由は toolchain.env の JP_XCODE）
+          select_out="$(bash Tools/select-xcode.sh 2>&1)"
+          echo "$select_out" | grep '^::' || true
+          ver="$(echo "$select_out" | grep -v '^::' | grep -E '^[0-9]+(\.[0-9]+)*$' | head -1)"
           if [ -n "$ver" ] && [ -d "/Applications/Xcode_$ver.app/Contents/Developer" ]; then
             echo "DEVELOPER_DIR=/Applications/Xcode_$ver.app/Contents/Developer" >> "$GITHUB_ENV"
             export DEVELOPER_DIR="/Applications/Xcode_$ver.app/Contents/Developer"
