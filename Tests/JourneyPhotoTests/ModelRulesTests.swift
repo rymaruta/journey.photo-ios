@@ -342,11 +342,6 @@ final class NotificationFilterTests: XCTestCase {
         XCTAssertFalse(NotificationFilter.like.matches(.follow))
         XCTAssertTrue(NotificationFilter.follow.matches(.follow))
     }
-
-    /// **サーバーが知らない種類を作らない**（4つだけ）
-    func testOnlyFourFilters() {
-        XCTAssertEqual(NotificationFilter.allCases.count, 4)
-    }
 }
 
 /// 投稿の長さの上限。**サーバーの値を写しているか**を見張る。

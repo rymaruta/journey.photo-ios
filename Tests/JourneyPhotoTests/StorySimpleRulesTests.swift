@@ -53,9 +53,22 @@ final class StorySimpleRulesTests: XCTestCase {
         XCTAssertEqual(box.accepted, [Data([1]), Data([3])])
     }
 
-    /// 投稿の写真と同じ上限（iCloud の写真を落とさない長さ）
-    func testPickLoadTimeoutMatchesUpload() {
-        XCTAssertEqual(StorySimpleRules.pickLoadTimeout, 60)
+    /// 🔴 **時間を渡さない呼び方（アプリの道）は、`pickLoadTimeout` の上限で動く。** 上の試験は 0.1 秒を渡すので、
+    /// 既定が外れても気づけない（2026-10-07 の直し「返らない写真で止まったまま」の見張り）。
+    /// 上限は、iCloud から落とす写真を切らない長さ（30秒以上）で、止まったままに見えない長さ（120秒以内）。
+    /// 少し待って返る写真は、既定の上限でも読めて数に入る
+    @MainActor
+    func testDefaultTimeoutIsUsedAndKeepsSlowButFinishingPicks() async {
+        XCTAssertGreaterThanOrEqual(StorySimpleRules.pickLoadTimeout, 30, "iCloud の写真を切ってしまう短さ")
+        XCTAssertLessThanOrEqual(StorySimpleRules.pickLoadTimeout, 120, "返らない1枚で読み込み中が長く解けない")
+        final class Box { var accepted: [Data] = [] }
+        let box = Box()
+        let failed = await StorySimpleRules.readPicks([1, 2], read: { i in
+            try? await Task.sleep(nanoseconds: 50_000_000)
+            return Data([UInt8(i)])
+        }, accept: { box.accepted.append($0) })
+        XCTAssertEqual(failed, 0, "既定の上限が短すぎて、少し遅い写真を読めなかった数に入れた")
+        XCTAssertEqual(box.accepted, [Data([1]), Data([2])])
     }
 
     // MARK: - カメラ・並びの帯

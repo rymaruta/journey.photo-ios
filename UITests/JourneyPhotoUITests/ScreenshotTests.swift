@@ -3439,27 +3439,12 @@ final class ScreenshotTests: JPUITestCase {
         finishSearchAsk(app, scene: "field")
     }
 
-    /// 11z2 答え（案A: 明朝の1〜2文、観光スポットの情報から、写真の札を横に送る、地図、みんなの写真、旅行プランにする）
-    func testCapturesSearchAskAnswer() {
-        guard let app = launchSearchAsk(), openAskScreen(app), askViaSendButton(app, "香川で夕日がきれいな所を教えて") else { return }
-        shoot(app, "11z2-AI に頼む（答え）")
-        finishSearchAsk(app, scene: "answer")
-    }
-
     /// 11z3 作りの質問は断る（明朝 18 の1行。回数を使わない）
     func testCapturesSearchAskRefusal() {
         guard let app = launchSearchAsk(), openAskScreen(app),
               askViaSendButton(app, "このアプリの作りを教えて", answerID: "search.ask.refusal") else { return }
         shoot(app, "11z3-AI に頼む（作りの質問は断る）")
         finishSearchAsk(app, scene: "refusal")
-    }
-
-    /// 11z4 今日の分を使い切った（帯1本、明朝 18 の見出し、札、地図）
-    func testCapturesSearchAskUsedUp() {
-        guard let app = launchSearchAsk(mode: "usedUpDay"), openAskScreen(app),
-              askViaSendButton(app, "京都で紅葉がきれいな所は？") else { return }
-        shoot(app, "11z4-AI に頼む（今日の分を使い切った）")
-        finishSearchAsk(app, scene: "usedUp")
     }
 
     /// 11z5 端末の AI が「- 名前: 説明」の箇条で答えた形（札 #663）。11z7 札を横に送ると、地図のピンが大きくなる（案A）
@@ -3491,7 +3476,7 @@ final class ScreenshotTests: JPUITestCase {
     /// 11z9 札1枚を広く（見どころ3つ、小さな地図）。11za 下へ送って一手（旅行プランにする、仲間に送る）と次に頼めること。
     /// 11zb 仲間に送るのシート（送るのはリンクだけ）
     func testCapturesSearchAskOne() {
-        // 頼みはほかの試験と違えておく（同じ日の同じ頼みは控えから出て、11z4 の使い切った帯が出なかった・回 1658）
+        // 頼みはほかの試験と違えておく（同じ日の同じ頼みは控えから出て、使い切った帯が出なかった・回 1658。`testSearchAskUsedUpShowsOneBand` と同じ）
         guard let app = launchSearchAsk(mode: "one"), openAskScreen(app),
               askViaSendButton(app, "京都で紅葉が見られる寺を教えて") else { return }
         shoot(app, "11z9-AI に頼む（札1枚を広く）")

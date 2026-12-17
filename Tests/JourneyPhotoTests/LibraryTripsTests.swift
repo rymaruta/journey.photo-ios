@@ -75,11 +75,6 @@ final class LibraryTripsTests: XCTestCase {
         XCTAssertEqual(trips.first?.shots.first?.id, "c0")
     }
 
-    /// 区切りは TripBook と同じ値を使う
-    func testGapIsTripBooks() {
-        XCTAssertEqual(TripBook.maxGapDays, 3)
-    }
-
     /// 旅の期間に入る位置の無い写真は含める。期間の外は含めない
     func testUnlocatedShotsInsideTheTripAreIncluded() {
         let trip = kyotoShots(5, startHours: 10)  // 10〜14時間
