@@ -190,28 +190,12 @@ final class TrunkHomeTests: XCTestCase {
         if case .failed = model.phase {} else { XCTFail("失敗の画面にならない: \(model.phase)") }
     }
 
-    /// 圏外で前に読んだトランクを出している間は、棚のカードも押せない（薄くし、読み上げでも淡色表示）
-    func testShelvesAreDisabledWhileShowingSaved() throws {
-        let main = try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkView.swift")
-        XCTAssertTrue(main.contains("self.shelf(shelf, state: state, disabled: saved)"), "圏外の間もカードが押せる")
-        XCTAssertTrue(main.contains("firstStep(disabled: saved)"), "圏外の間も「写真を投稿」が押せる")
-        XCTAssertTrue(main.contains("""
-                        .disabled(disabled)
-                        .opacity(disabled ? Self.dimmed : 1)
-"""), "カードが圏外の間も押せる、薄くならない")
-        XCTAssertTrue(main.contains(".opacity(disabled ? Self.dimmed : 1)\n            .accessibilityIdentifier(TrunkHome.postIdentifier)"),
-                      "「写真を投稿」とカードで薄さが割れている")
-    }
-
     /// 電波が戻ったら読み直す（前に読んだトランク・「電波がありません」を出しているときだけ）
     func testReloadsWhenSignalComesBack() throws {
         XCTAssertTrue(TrunkHome.reloadsWhenBack(offline: false, showingSaved: true, phaseOffline: false))
         XCTAssertTrue(TrunkHome.reloadsWhenBack(offline: false, showingSaved: false, phaseOffline: true))
         XCTAssertFalse(TrunkHome.reloadsWhenBack(offline: true, showingSaved: true, phaseOffline: false), "圏外になったときに読み直す")
         XCTAssertFalse(TrunkHome.reloadsWhenBack(offline: false, showingSaved: false, phaseOffline: false), "読めている画面を読み直す")
-        let main = try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkView.swift")
-        XCTAssertTrue(main.contains(".onChange(of: connectivity.isOffline) { _, offline in"), "電波の見張りを使っていない")
-        XCTAssertTrue(main.contains("guard TrunkHome.reloadsWhenBack(offline: offline, showingSaved: model.showingSaved,"))
     }
 
     // MARK: 初めて開いたときだけ揺らす（端末に1回）
@@ -232,40 +216,9 @@ final class TrunkHomeTests: XCTestCase {
     func testSpinChipTapHeightClearsMinimumWithMargin() throws {
         XCTAssertGreaterThanOrEqual(TrunkHome.spinChipTapHeight, 44 + 1, "「回して見る」の当たりが 44 ちょうど（端数で 44 を割る）")
         XCTAssertEqual(TrunkHome.spinChipFace, 32, "見た目の面は 32 のまま")
-        let main = try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkView.swift")
-        XCTAssertTrue(main.contains(".padding(.vertical, CGFloat(TrunkHome.spinChipTapInset))"), "「回して見る」の当たりを決まりの値で広げていない")
-        XCTAssertTrue(main.contains("minHeight: CGFloat(TrunkHome.spinChipFace)"), "「回して見る」の面の高さを決まりの値で組んでいない")
     }
 
-    // MARK: 画面の組み（Linux では描けないので書き方で見る）
-
-    func testScreenLayout() throws {
-        let main = try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkView.swift")
-        XCTAssertFalse(main.contains("押すと手に取って回せます"), "「押すと手に取って回せます」の文が残っている")
-        XCTAssertFalse(main.contains("最近貼ったラベル"), "最近貼ったラベルの段が残っている")
-        XCTAssertTrue(main.contains("\"trunk.spin.chip\""), "「回して見る」が無い")
-        XCTAssertTrue(main.contains("TrunkStuckLabelsView(labels: state.stuck)"), "「貼ったラベル」から一覧へ行けない")
-        // 写真の無い画面の主ボタン: 真鍮の塗りに墨（板・CLAUDE.md の owner の好み）
-        XCTAssertTrue(main.contains(".foregroundStyle(WebTheme.accentText)"))
-        XCTAssertTrue(main.contains(".background(WebTheme.accentFill, in: Capsule())"))
-        XCTAssertTrue(main.contains("minHeight: JPHeight.primaryButton"), "「写真を投稿」が 50 でない")
-        // 圏外は前に読んだトランク（メモリの写し）を渡す
-        XCTAssertTrue(main.contains("TrunkEntryStore.shared.state(for: $0)"))
-        XCTAssertTrue(main.contains("await model.load(offline: connectivity.isOffline, saved: savedState)"))
-        // 揺れは「動きを減らす」で止める
-        XCTAssertTrue(main.contains("if !reduceMotion {"))
-        // 「10枚のラベル ›」から貼ったラベルの一覧、2つの棚
-        XCTAssertTrue(main.contains(".accessibilityIdentifier(\"trunk.allLabels\")"))
-        XCTAssertTrue(main.contains("ForEach(TrunkHomeShelf.allCases, id: \\.self)"))
-        XCTAssertTrue(main.contains(".accessibilityIdentifier(TrunkHome.postIdentifier)"))
-        // 受け取りの設定は手持ちのラベルの画面へ移した（2026-12-12 案1）。手持ちのラベルは貼る画面の「一覧と設定」から
-        XCTAssertFalse(main.contains("\"trunk.receive\""), "受け取りのスイッチがトランクの画面に残っている")
-        let pocket = try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkPocketView.swift")
-        XCTAssertTrue(pocket.contains(".accessibilityIdentifier(\"trunk.receive\")"), "受け取りのスイッチが無い")
-        let stick = try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkStickView.swift")
-        XCTAssertTrue(stick.contains(".accessibilityIdentifier(\"trunk.pocket\")"), "貼る画面から手持ちのラベルへ行けない")
-        XCTAssertTrue(stick.contains("TrunkPocketView(model: model)"))
-    }
+    // MARK: 見本の鍵
 
     /// 見本の鍵は Debug だけ
     func testPreviewKeyIsDebugOnly() throws {

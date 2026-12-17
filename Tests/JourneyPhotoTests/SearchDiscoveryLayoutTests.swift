@@ -3,8 +3,8 @@ import XCTest
 
 /// 「さがす」の3点（2026-10-30 owner 採用・#419・Search の板 `project/Search.dc.html` の①②③）。
 ///
-/// 画面は Linux では描けないので、`V2HomeSearchNotificationsTests` と同じく**値は数で**、
-/// **部品の作りは元のファイルを読んで**見張る。どれも直しを戻すと落ちる
+/// 画面は Linux では描けないので、**値は数で**、
+/// **部品の作りは元のファイルを読んで**見張る（まだ値にできていない分。基準値は `Tools/source-reading-baseline.json`）。どれも直しを戻すと落ちる
 final class SearchDiscoveryLayoutTests: XCTestCase {
 
     private func slice(_ text: String, from start: String, to end: String,

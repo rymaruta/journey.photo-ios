@@ -1,0 +1,25 @@
+import Foundation
+
+/// 通知を押したとき、どの画面へ行くか。**判断と順番だけ**を持つ（`AppDelegate` はこれを開くだけ）。
+///
+/// 2026-12-17 判断（札 #816・#961）: 以前は `AppDelegate` の `if` の並びで決めていて、「会話の通知がお知らせより先」
+/// という順番を、元のファイルの文字の並びを読む試験で見張っていた。順番を値にして、押された通知の中身から
+/// 行き先を返す形にした。順番は上から:
+/// 見頃のお知らせ → 投稿の完了 → すれちがいの束 → サインインの方法 → メッセージの会話 → お知らせ
+enum NotificationTap: Equatable {
+    case seasonReminder(SeasonReminder.Destination)
+    case uploadDone(ProfileTab)
+    case passBundle
+    case signinMethods
+    case conversation(String)
+    case activity(AppNotification?)
+
+    static func resolve(_ userInfo: [AnyHashable: Any]) -> NotificationTap {
+        if let destination = SeasonReminder.destination(userInfo) { return .seasonReminder(destination) }
+        if let tab = UploadDoneNotifier.tab(userInfo) { return .uploadDone(tab) }
+        if userInfo["kind"] as? String == PassBundleNotifier.kind { return .passBundle }
+        if NotificationRouter.isSigninMethods(userInfo) { return .signinMethods }
+        if let conversationId = NotificationRouter.dmConversationId(userInfo) { return .conversation(conversationId) }
+        return .activity(AppNotification.fromPush(userInfo))
+    }
+}

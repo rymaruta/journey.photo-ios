@@ -40,6 +40,10 @@ echo "== 設定ファイル =="
 python3 Tools/check-config.py
 # 表に出る版の決め方（App Store ごとに真ん中を上げる・2026-11-23 owner）
 python3 Tools/test_version_rule.py
+# UI テストの壊れやすい書き方の見張り（数え方と比べ方・2026-12-17・札 #961）
+python3 Tools/test_ui_test_ratchet.py
+# 単体テストが実装の文字を照らす試験の見張り（数え方と比べ方・2026-12-17・札 #961・#816）
+python3 Tools/test_check_test_source_reading.py
 
 echo
 echo "== ビルドとテスト（模型に向けて・Swift があるときだけ） =="

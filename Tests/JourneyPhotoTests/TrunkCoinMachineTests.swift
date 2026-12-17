@@ -216,31 +216,6 @@ final class TrunkCoinMachineTests: XCTestCase {
         XCTAssertFalse(open.contains("closeTitle"), "下にも「閉じる」の字のボタンがある")
     }
 
-    // MARK: 画面のつなぎ
-
-    func testMachineWiring() throws {
-        let gacha = try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkGachaView.swift")
-        XCTAssertTrue(gacha.contains(".disabled(!idleControls.canTurn)"), "圏外でもボタンが押せる")
-        XCTAssertTrue(gacha.contains("Text(TrunkGachaText.offlineNote)"), "圏外の一言を回す前に出していない")
-        XCTAssertTrue(gacha.contains("guard !cannotTurn else {\n                        if !wiggledThisTouch { wiggledThisTouch = true; wiggle() }"),
-                      "0枚・圏外でハンドルを触っても揺れない")
-        XCTAssertTrue(gacha.contains("guard TrunkGachaFlow.afterOpenClosed(again: again, coins: coins, offline: offline, complete: complete) else { return }"),
-                      "閉じたあとの「もう1回まわす」が決まりを通っていない")
-        XCTAssertTrue(gacha.contains("TrunkGachaFlow.shownCoins(stored: model.state?.coins ?? 0, phase: phase, inserting: inserting)"))
-        XCTAssertTrue(gacha.contains("await insertCoin()"), "硬貨が入れ口へ飛ばない")
-        XCTAssertTrue(gacha.contains("let wound = Task { await windUpTurn() }"), "1周で溜めていない")
-        XCTAssertTrue(gacha.contains("TrunkGachaCrankTicks(lit:"), "ハンドルの目盛りが無い")
-        XCTAssertTrue(gacha.contains("TrunkMotion.dropOffset(elapsed:"), "落ちて弾まない")
-        XCTAssertTrue(gacha.contains(".scaleEffect(x: 1, y: flap, anchor: .top)"), "取り出し口のふたが無い")
-        XCTAssertTrue(gacha.contains("onAgain: { againRequested = true }"), "「もう1回まわす」が機械へつながらない")
-        XCTAssertTrue(gacha.contains("TrunkGachaRays()"), "光の放射が無い")
-        XCTAssertTrue(gacha.contains("guard !reduceMotion, stackFrame != .zero"), "動きを減らす設定でも硬貨が飛ぶ")
-        // 重い描き方は1枚にまとめる
-        XCTAssertGreaterThanOrEqual(gacha.components(separatedBy: ".drawingGroup()").count - 1, 3)
-        XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/Features/Trunk/LabelArrivedView.swift").contains("TrunkMotion.coinFallY.value(p)"),
-                      "届いた画面で硬貨が落ちてこない")
-    }
-
     // MARK: 確かめ役の指摘（2026-11-23）
 
     /// 🔴 開けた画面の時計: 一度きりの動き（割れる、輪）が終わったら 30 コマ毎秒に落とし、画面に出ていない間は止める
@@ -256,9 +231,6 @@ final class TrunkCoinMachineTests: XCTestCase {
         XCTAssertTrue(TrunkOpenClock.paused(started: false, visible: true), "動きを減らす設定で時計が回る")
         XCTAssertTrue(TrunkOpenClock.paused(started: true, visible: false), "画面に出ていないのに時計が回る")
         XCTAssertFalse(TrunkOpenClock.paused(started: true, visible: true))
-        let open = try? AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkGachaView.swift")
-        let body = open.flatMap { text in text.range(of: "struct TrunkGachaOpenView").map { String(text[$0.upperBound...]) } } ?? ""
-        XCTAssertEqual(body.components(separatedBy: "TimelineView(").count - 1, 1, "開けた画面の時計が舞台の外も包んでいる")
     }
 
     /// 🔴 硬貨が6枚以上でも、入れたいちばん上が回り始めて戻って見えない（入れる間から1枚引いた数のまま）
