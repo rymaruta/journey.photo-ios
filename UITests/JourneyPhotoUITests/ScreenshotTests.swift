@@ -11343,6 +11343,33 @@ final class ScreenshotTests: JPUITestCase {
         return true
     }
 
+    /// 新着の札の読み上げから、同じ1枚を見分ける鍵を作る。**末尾の日付を落とす**（上の人の帯の札は「… 12月8日」、
+    /// 新着の格子の札は日付なしで、同じ1枚でも読み上げが違う・回 2583 と 2584）
+    static func feedTileKey(_ label: String) -> String {
+        label.replacingOccurrences(of: #"\s*\d{1,2}月\d{1,2}日$"#, with: "", options: .regularExpression)
+    }
+
+    /// 一度戻ったホームで、`key` で始まる札を探して開く（`feedTileKey`）。下へ、だめなら上へ送って探す（上限あり）。
+    /// 札は番号ではなく題で選ぶので、帯の数や並びが変わっても同じ1枚を開く。開けなければ false
+    private func reopenFeedTile(_ app: XCUIApplication, key: String) -> Bool {
+        let tile = app.buttons.matching(NSPredicate(format: "identifier == %@ AND label BEGINSWITH %@", "feed.photo", key)).firstMatch
+        let lowPoint = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+        let highPoint = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
+        for (from, to) in [(lowPoint, highPoint), (highPoint, lowPoint)] {
+            var pushes = 0
+            while !(tile.waitForExistence(timeout: 3) && tile.isHittable), pushes < Self.shelfPushLimit {
+                from.press(forDuration: 0.05, thenDragTo: to)
+                Thread.sleep(forTimeInterval: 1)
+                pushes += 1
+            }
+            if tile.exists && tile.isHittable { break }
+        }
+        print("[reopenTile] key=\(key) found=\(tile.exists) label=\(tile.exists ? tile.label : "-")")
+        guard tile.exists, tile.isHittable else { return false }
+        tile.tap()
+        return true
+    }
+
     /// 要素が押せるまで短い引きで送る（上限あり）
     private func scrollUntilHittable(_ app: XCUIApplication, _ element: XCUIElement, limit: Int = 8) {
         var pushes = 0
@@ -11519,7 +11546,12 @@ final class ScreenshotTests: JPUITestCase {
     /// 写真の札の入った会話（20s）。**出なければ撮らずに抜ける**（この試験の決まり）
     func testCapturesPhotoDetailCommentPreviewAndMessage() {
         guard let app = launchSNSPreview(sharedStory: false, extra: ["-JPPreviewDM", "YES"]),
-              openFirstLatestPhoto(app) else { return }
+              let tile = revealNewestFeedTile(app) else { return }
+        // 2026-12-17 判断（札 #963）: 開いた1枚を覚えておき、開き直すときは**同じ1枚**を札の題で探す。
+        // 前は「新着の何枚目か」で開き直していて、小さい iPhone（SE）では1回目が上の人の写真（index 0）、
+        // 開き直しが新着の別の写真（index 3）になり、書いたコメントの無い別の1枚を開いていた（回 2584）
+        let openedKey = Self.feedTileKey(tile.label)
+        tile.tap()
         // 待つのは決まった秒数ではなく、出るはずの物（2026-12-11 確かめ役: `Thread.sleep` をやめた）
         let write = app.buttons["photo.commentPreview.write"].firstMatch
         if write.waitForExistence(timeout: 10) {
@@ -11548,7 +11580,10 @@ final class ScreenshotTests: JPUITestCase {
         let back = app.navigationBars.buttons["BackButton"].firstMatch
         guard back.waitForExistence(timeout: 5) else { return XCTFail("写真の詳細から戻れない") }
         back.tap()
-        guard openFirstLatestPhoto(app) else { return shoot(app, "20q-写真の詳細（開き直せない）") }
+        guard reopenFeedTile(app, key: openedKey) else {
+            shoot(app, "20q-写真の詳細（開き直せない）")
+            return XCTFail("戻ったホームに、さっき開いた写真「\(openedKey)」の札が無い（別の写真を開くとコメントが無いので、開き直さない）")
+        }
         let rows = app.buttons.matching(identifier: "photo.commentPreview.row")
         let all = app.buttons["photo.commentPreview.all"].firstMatch
         let shown = rows.firstMatch.waitForExistence(timeout: 15)
