@@ -1,6 +1,7 @@
 #if !os(Linux)
 import XCTest
 import CoreGraphics
+import UIKit
 
 /// 試験で絵の画素を読むための RGBA の箱（8bit・premultipliedLast・DeviceRGB・上の行から）。
 /// 2026-12-07 判断（#852）: `CGContext(data: &rgba…)` で渡した番地は、`CGContext(...)` を呼んでいる間しか
@@ -31,6 +32,36 @@ enum RGBAPixels {
     /// 絵の1点（x, y は上の行から）の [R, G, B, A]
     static func pixel(_ image: CGImage, _ x: Int, _ y: Int) throws -> [UInt8] {
         try of(XCTUnwrap(image.cropping(to: CGRect(x: x, y: y, width: 1, height: 1))))
+    }
+
+    /// 同じ絵の画素を何度も読むときの入れ物（2026-12-17 判断・札 #610）。`pixel` は1点ごとに 1×1 の箱を作る（約 25 マイクロ秒。
+    /// 地図の枠を 2 画素おきに全部見る試験は、1 つで 5〜6 万回 = 約 1.5 秒）。絵が替わるまで、全部の画素を1回だけ読んで使い回す。
+    /// 返す数は `pixel` と同じ（絵の全部を描いた箱の、その点）
+    final class Reader {
+        private var image: CGImage?
+        private var width = 0
+        private var rgba: [UInt8] = []
+
+        func pixel(_ image: CGImage, _ x: Int, _ y: Int) throws -> [UInt8] {
+            if self.image !== image {
+                rgba = try RGBAPixels.of(image)
+                width = image.width
+                self.image = image
+            }
+            let i = (y * width + x) * 4
+            return Array(rgba[i..<i + 4])
+        }
+    }
+}
+
+extension UIGraphicsImageRendererFormat {
+    /// 試験の見本の写真・絵を作る形（1 点 = 1 画素）。`UIGraphicsImageRenderer(size:)` だけだと、シミュレーターの画面の倍率（3）で
+    /// 作るので、1600×1200 の見本が 4800×3600（約 1,700 万画素）になる。共有カードの点検は 1 本で 26 回それを読み込み、
+    /// 12000×3000 の見本まであった（2026-12-17 判断・札 #879・#610）。試験が見たいのは見本の大きさ（点）なので、倍率は 1 にする
+    static var unitScale: UIGraphicsImageRendererFormat {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return format
     }
 }
 #endif

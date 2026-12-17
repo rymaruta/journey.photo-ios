@@ -47,6 +47,9 @@ final class NoReleasePrintTests: XCTestCase {
 
     /// `#if DEBUG` の外にある `print(` の行（1 から数える）
     static func releasePrints(in text: String) -> [Int] {
+        // `print(` の字が1つも無いファイルは、1行ずつ見ない（2026-12-17 判断・札 #610）。アプリのソースは約 26 万行で、
+        // 全部を Debug の組み立てで 1 行ずつ切って正規表現に掛けると 10 秒かかっていた（`print(` を含むファイルは 27）
+        guard text.contains("print(") else { return [] }
         var stack: [Bool] = []   // その段が DEBUG の中か
         var lines: [Int] = []
         for (index, raw) in text.components(separatedBy: "\n").enumerated() {
