@@ -384,7 +384,9 @@ for lic in ("OFL-ShipporiMincho.txt", "OFL-KleeOne.txt",
 # macOS の /bin/bash（3.2）は `$MARKETING（` の「（」のバイトまで名前として
 # 読み、`set -u` の下で「unbound variable」で止まる。Linux の bash では
 # 起きないので手元では気づけない（TestFlight run #92 がここで落ちた）
-for shell_file in sorted([*(ROOT / ".github/workflows").glob("*.yml"), *(ROOT / "Tools").glob("*.sh"),
+# 2026-12-17: `.github/actions/*/action.yml` も見る（`$built（` で PR の検証の UI テストが止まった）
+for shell_file in sorted([*(ROOT / ".github/workflows").glob("*.yml"), *(ROOT / ".github/actions").glob("*/action.yml"),
+                          *(ROOT / "Tools").glob("*.sh"),
                           ROOT / "codemagic.yaml"]):
     if not shell_file.exists():
         continue
