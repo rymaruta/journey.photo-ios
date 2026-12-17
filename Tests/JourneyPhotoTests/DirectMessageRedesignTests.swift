@@ -7,7 +7,7 @@ import FoundationNetworking
 /// DM の作り直し（2026-11-11・札 #541・owner 承認の案C「黒塗りに真鍮の縁」）と、承認後の URL のリンク・写真を送る口の試験。
 ///
 /// 画面を持たない層（`DMLinks`・`DMMessage`・`DMPhotoQuote`・`DMText`・`DMService`・`DMPhotoSend`）は値で、
-/// 画面の色・寸法・配線は元のファイルを読んで見張る（Linux では SwiftUI を描けない）
+/// 画面の色・寸法は UI テストと画面写真が見る（Linux では SwiftUI を描けない）
 final class DirectMessageRedesignTests: XCTestCase {
 
     private static let me = "11111111-1111-4111-8111-111111111111"
@@ -76,15 +76,6 @@ final class DirectMessageRedesignTests: XCTestCase {
         XCTAssertFalse(DMLinks.isOpenable(try XCTUnwrap(URL(string: "https://apple.com@evil.com/login"))))
         // 前後のふつうのリンクは残る
         XCTAssertEqual(links("a.jp と https://apple.com@evil.com と https://b.jp"), ["a.jp", "https://b.jp"])
-    }
-
-    /// 見つける式は1回だけ作る（吹き出しを描くたびに作らない）
-    func testLinkPatternsAreBuiltOnce() throws {
-        let text = try AppSources.code("Sources/JourneyPhoto/Core/Text/DirectMessages.swift")
-        let finder = text.components(separatedBy: "enum DMLinks {").dropFirst().first ?? ""
-        let find = finder.components(separatedBy: "static func isOpenable").first ?? ""
-        XCTAssertFalse(find.contains("try? NSRegularExpression"), "find のたびに式を作っている")
-        XCTAssertTrue(finder.contains("private static let regexes: [NSRegularExpression]"))
     }
 
     @MainActor
@@ -253,101 +244,5 @@ final class DirectMessageRedesignTests: XCTestCase {
         XCTAssertEqual(DMLook.bubbleMaxWidth(container: 320), 320 * 0.78, accuracy: 0.001)
         XCTAssertEqual(DMLook.bubbleMaxWidth(container: 0), 390 * 0.78, accuracy: 0.001)
         for size in [DMLook.sendSize, DMLook.fieldHeight] { XCTAssertGreaterThanOrEqual(size, WebTheme.minTapTarget) }
-    }
-
-    // MARK: - 画面の色と配線（元のファイルを読む）
-
-    /// 吹き出しの色の型の名前（元のファイルの字を探すだけ。型そのものは @MainActor なので呼ばない）
-    private static let colorsEnum = "DMBubble" + "Colors"
-
-    /// 案C: 自分の吹き出しは accent-soft の塗り＋真鍮の縁、相手は surface-8。送るボタン・承認は真鍮の塗りに墨。
-    /// 入力欄と削除の縁は outline。**白の塗り（accentBackground）を DM の画面に残さない**
-    func testColorsFollowPlanC() throws {
-        let parts = try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMParts.swift")
-        let colors = parts.components(separatedBy: "enum " + Self.colorsEnum + " {").dropFirst().first ?? ""
-        XCTAssertTrue(colors.contains("mine ? WebTheme.accentSoft : WebTheme.surface8"))
-        XCTAssertTrue(colors.contains("mine ? WebTheme.accent : Color.clear"))
-        let view = try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMConversationView.swift") + (try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMBubble.swift"))
-        let requests = try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMRequestsView.swift")
-        for (name, text) in [("会話", view), ("リクエスト", requests), ("部品", parts)] {
-            XCTAssertFalse(text.contains("WebTheme.accentBackground"), "\(name): 白の塗りが残っている")
-            XCTAssertFalse(text.contains("Color.white.opacity(0.28)"), "\(name): 部品の縁が 3:1 に届かない白 28%")
-            XCTAssertFalse(text.contains("Color.white.opacity(0.2), lineWidth"), "\(name): 入力欄の縁が白 20%")
-        }
-        // 入力欄は 1対1とグループで同じ部品（`DMComposer`・2026-11-20 札 #582 で切り出した）
-        XCTAssertTrue(view.contains("DMComposer(draft: draft"))
-        XCTAssertTrue(view.contains("hasError: fieldError != nil"))
-        XCTAssertTrue(parts.contains("sendEnabled ? WebTheme.accentFill : Color.white.opacity(0.16)"), "送るボタンが真鍮でない")
-        XCTAssertTrue(parts.contains("hasError ? WebTheme.danger : WebTheme.outline"), "入力欄の縁が outline でない")
-        XCTAssertEqual(view.components(separatedBy: ".background(WebTheme.accentFill, in: Capsule())").count - 1, 1, "帯の承認")
-        XCTAssertEqual(requests.components(separatedBy: ".background(WebTheme.accentFill, in: Capsule())").count - 1, 1, "札の承認")
-        XCTAssertTrue(view.contains(Self.colorsEnum + ".fill(mine: mine)"))
-        XCTAssertTrue(view.contains("shape.stroke(" + Self.colorsEnum + ".border(mine: true), lineWidth: DMLook.bubbleBorder)"))
-        XCTAssertFalse(view.contains("maxWidth: CGFloat = 304"), "吹き出しの最大幅が固定のまま")
-    }
-
-    /// 字は JPFont の段か jpSystemFont（大きい文字の設定に追従）。DM の画面に固定の大きさの字を置かない（印は除く）
-    func testTextFollowsDynamicType() throws {
-        for file in ["Features/Messages/DMConversationView.swift", "Features/Messages/DMInboxView.swift",
-                     "Features/Messages/DMRequestsView.swift", "Features/Messages/DMParts.swift",
-                     "Features/Messages/DMBubble.swift", "Features/Messages/DMStoryReplyCard.swift",
-                     "Features/Messages/DMAttachTray.swift"] {
-            let text = try AppSources.code("Sources/JourneyPhoto/" + file)
-            for line in text.components(separatedBy: "\n") where line.contains(".font(.system(size:") {
-                XCTAssertTrue(isIconLine(line, in: text), "\(file): 固定の字 \(line.trimmingCharacters(in: .whitespaces))")
-            }
-        }
-        let view = try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMConversationView.swift")
-        XCTAssertFalse(view.contains(".font(.system(size: 15))"), "本文が固定の 15")
-        XCTAssertFalse(view.contains(".font(.system(size: 16, weight: .semibold))"), "見出しの名前が固定の 16")
-        let parts = try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMParts.swift")
-        XCTAssertFalse(parts.contains(".font(.system(size: 15, weight: unread ? .bold : .medium))"))
-        XCTAssertFalse(parts.contains(".font(.system(size: 14, weight: unread ? .medium : .regular))"))
-    }
-
-    /// 固定の大きさが許されるのは印（直前の行が `Image(systemName:`）だけ
-    private func isIconLine(_ line: String, in text: String) -> Bool {
-        let lines = text.components(separatedBy: "\n")
-        guard let i = lines.firstIndex(of: line), i > 0 else { return false }
-        return lines[i - 1].contains("Image(systemName:") || line.contains("Image(systemName:")
-    }
-
-    /// 受信箱: 顔は行の外（輪を押すとストーリー・行を押すと会話）・一覧の下の説明文はやめた・空の受信箱に顔の列
-    func testInboxLayout() throws {
-        let inbox = try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMInboxView.swift")
-        XCTAssertTrue(inbox.contains("DMStoryFace(userId: thread.peerId"))
-        XCTAssertEqual(inbox.components(separatedBy: "DMText.startHint").count - 1, 1, "一覧の下の説明文が残っている")
-        XCTAssertTrue(inbox.contains("DMPeopleFacesRow(people: faces)"))
-        XCTAssertTrue(inbox.contains("route = .start(DMStart.seed(user))"), "顔を押してもその人との会話にならない")
-        XCTAssertTrue(inbox.contains("DMStart.candidates(fetched.users, me: me, blocked: hidden.blockedUserIds)"),
-                      "顔の列がブロックした人・自分をふるっていない")
-        let parts = try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMParts.swift")
-        let row = parts.components(separatedBy: "struct DMThreadRow: View {").dropFirst().first ?? ""
-        XCTAssertFalse(row.prefix(1500).contains("DMAvatar("), "行の中に顔を入れている（ボタンの中にボタン）")
-    }
-
-    /// 会話: 写真の札・ストーリーの写真 104×138・日付の線・リンク・写真だけの通は吹き出しを出さない
-    func testConversationWiring() throws {
-        // 写真の札と写真を開く道は 1対1とグループで同じ部品（`DMPhotoCard`・`DMPhotoOpen`・2026-11-20 札 #582）。
-        // 吹き出しとストーリーへの返信の札は 2026-12-11（札 #875）に `DMBubble.swift`・`DMStoryReplyCard.swift` へ分けた
-        let view = try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMConversationView.swift") + (try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMParts.swift")) + (try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMBubble.swift")) + (try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMStoryReplyCard.swift"))
-        XCTAssertTrue(view.contains("if message.hasPhoto { photoCard(for: message) }"))
-        // 1.1.83（資料⑤）: 撮影スポットの頁のリンクの通は札にし、吹き出しには残りの文だけ（`DMSpotShare.remainder`）
-        XCTAssertTrue(view.contains("if let text = spotSlug == nil ? message.bubbleText"), "写真だけの通に吹き出しを出している")
-        XCTAssertTrue(view.contains("DMDayDivider(text: DMText.dayLabel(date))"))
-        XCTAssertTrue(view.contains(".frame(width: DMLook.storyThumbWidth,"))
-        XCTAssertTrue(view.contains("Text(Self.linked(text))"), "本文のリンクを押せない")
-        XCTAssertTrue(view.contains("piece.link = link.url"))
-        // 2026-12-11（札 #875 の 2）: 会話の相手を渡す（同じ相手の「メッセージ」で来た会話へ戻る）
-        XCTAssertTrue(view.contains("PhotoDetailView(photo: openedPhoto, fromPublicFeed: openedPhotoIsPublic, fromConversationPeer: peerId)"))
-        XCTAssertTrue(view.contains(#".accessibilityIdentifier("dm.photoCard.live")"#))
-        XCTAssertTrue(view.contains("DMPhotoCardState.of(message, blocked: blocked)")
-                      && view.contains("DMPhotoCard(message: message, blocked: hidden.blockedUserIds"), "ブロックした持ち主の写真を出す")
-        XCTAssertTrue(view.contains(#"identifier: "dm.photoCard.unknown""#))
-        // 写真を開く: 公開の一覧 → 絞った写真のうち自分に見えるぶん → 自分の写真
-        XCTAssertTrue(view.contains("environment.photos.restrictedFeed()"), "フォロワー限定の写真を開けない")
-        XCTAssertTrue(view.contains(#"identifier: "dm.photoCard.gone""#))
-        // 承認前の会話では今までどおり URL を断る（サーバーの requestUrl・欄に戻す）
-        XCTAssertTrue(DMText.returnsToField(code: "requestUrl"))
     }
 }

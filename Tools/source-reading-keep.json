@@ -1,0 +1,31 @@
+{
+  "note": "実装のソースを文字で読む試験を残してよいファイルと、その理由（どの不具合・審査の決まり・全体の見張りか）。足すときは、値や動きで確かめられない理由を書く。読む回数は source-reading-baseline.json の keepFiles が見張る（増えたら NG）",
+  "keep": {
+    "AppReview1126Tests.swift": "App Store 審査の資料と実装の整合（審査に出す文と画面の突き合わせ）",
+    "AppReviewFixesTests.swift": "App Store 審査の指摘の整合（資料と画面の突き合わせ）",
+    "CamperRemovalTests.swift": "消した機能（キャンピングカー）の残りが無いことを全体で見張る",
+    "DesignDedupeTests.swift": "デザインの部品を写さない決まり（板の部品の置き場）を全体で見張る",
+    "DesignFoundationTests.swift": "デザインの板の決まり（字の大きさ・色・余白）を全体で見張る",
+    "DestructiveButtonFillTests.swift": "危険の色の決まりを全体で見張る",
+    "FollowupWordingTests.swift": "画面の言葉の決まり（CLAUDE.md「画面の言葉の決まり」）を文字で見張る検査（(a)）",
+    "FormRowCornerTests.swift": "フォームの行の角の決まりを全体で見張る",
+    "HelpEntryTests.swift": "ヘルプの入口の決まりを全体で見張る",
+    "InputPlaceholderTests.swift": "入力欄の案内の言葉の決まりを全体で見張る",
+    "JapaneseSeparatorWordingTests.swift": "画面の言葉の決まり（CLAUDE.md「画面の言葉の決まり」）を文字で見張る検査（(a)）",
+    "NoDataLossTests.swift": "打ちかけの文を失わない決まりを全体で見張る（CLAUDE.md「戻っても困らない」）",
+    "NoSakureiWordingTests.swift": "画面の言葉の決まり（CLAUDE.md「画面の言葉の決まり」）を文字で見張る検査（(a)）",
+    "PassWordingTests.swift": "画面の言葉の決まり（CLAUDE.md「画面の言葉の決まり」）を文字で見張る検査（(a)）",
+    "PlaceTermWordingTests.swift": "画面の言葉の決まり（CLAUDE.md「画面の言葉の決まり」）を文字で見張る検査（(a)）",
+    "RemoteImageRetryTests.swift": "画像の読み込みの失敗の扱いを全体で見張る",
+    "ReviewPrivacyTests.swift": "理由の要る API（プライバシー）の使い方を全体で見張る",
+    "SafetyWiringTests.swift": "購入の不具合直し（6330306b: 他人の取引・二度押し・送り直し）、下書きの復元順と持ち主、AI へ送る前の同意（審査 5.1.2(i)）、チップが AI を呼ばない（費用の上限）、他人のページは公開写真だけの口、の配線。順番は実装を読む以外に守れない",
+    "ScreenWiringTests.swift": "ブロックした人の落とし漏れ・戻りの絞り（FrontConfirm）・起動で通知を聞かない・写真選びの不具合直し（469ab111）・選んだ写真の上限時間（ea03fc2b）の配線。外すと利用者が困り、Linux では画面を動かせない",
+    "SheetClosePlacementTests.swift": "シートの閉じるの置き場の決まりを全体で見張る",
+    "SheetSwipeGuardTests.swift": "シートの下へ払う閉じ方の決まりを全体で見張る",
+    "StoreDemoTests.swift": "ストアの見本の決まりを全体で見張る",
+    "TextAndColorSweepTests.swift": "12pt 未満の字・系統の赤緑・「どこで答えたか」の1行を、全ファイルを走って見張る規約の見張り",
+    "UploadCacheControlTests.swift": "アップロードの設定（キャッシュ）の整合",
+    "WebWordingAlignmentTests.swift": "画面の言葉の決まり（CLAUDE.md「画面の言葉の決まり」）を文字で見張る検査（(a)）",
+    "WishlistFlagSymbolTests.swift": "行きたい場所の印の決まりを全体で見張る"
+  }
+}

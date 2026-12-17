@@ -125,40 +125,24 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
         _ center: UNUserNotificationCenter,
         didReceive response: UNNotificationResponse
     ) async {
-        // 見頃のお知らせ（端末の中で予約したもの）はお知らせ画面の出来事ではない。
-        // 2026-11-15 札 #618: 開くだけだったのを、名前を出したスポットの頁（何か所かなら「行きたい場所」）へ
-        let kind = response.notification.request.content.userInfo["kind"] as? String
-        if let destination = SeasonReminder.destination(response.notification.request.content.userInfo) {
+        // どこへ行くかの順番と判断は `NotificationTap.resolve`（値で試験している）。ここは行き先を開くだけ
+        switch NotificationTap.resolve(response.notification.request.content.userInfo) {
+        case .seasonReminder(let destination):
             await MainActor.run { TabRouter.shared.openSeasonReminder(destination) }
-            return
-        }
-        // 投稿が裏で上がり終えた知らせ（案4）: マイページの旅の記録（1枚なら投稿）を開く
-        if let tab = UploadDoneNotifier.tab(response.notification.request.content.userInfo) {
+        case .uploadDone(let tab):
             await MainActor.run { TabRouter.shared.openMyPage(tab: tab) }
-            return
-        }
-        // すれちがいの束（端末の中で予約したもの）: ホームへ行って束を開く
-        if kind == PassBundleNotifier.kind {
+        case .passBundle:
             await MainActor.run {
                 TabRouter.shared.openHome()
                 PassStore.shared.requestOpen()
             }
-            return
-        }
-        // 「Apple でサインインできます」などの知らせ（札 #601・2026-11-23 owner）: 「サインインの方法」を開く
-        // （サーバーの `federatedNotice.ts` が `{type: "signin_methods"}` を付ける）。ベルの一覧には積まれない種類
-        if NotificationRouter.isSigninMethods(response.notification.request.content.userInfo) {
+        case .signinMethods:
             await MainActor.run { NotificationRouter.shared.openSigninMethods() }
-            return
-        }
-        // メッセージ（`NOTIF_DM`・2026-11-10 札 #505）: お知らせではなく、その会話を開く。
-        // ベルの一覧には積まれない種類（サーバーは `notifs#` に書かない）
-        if let conversationId = NotificationRouter.dmConversationId(response.notification.request.content.userInfo) {
+        case .conversation(let conversationId):
             await MainActor.run { NotificationRouter.shared.openConversation(conversationId) }
-            return
+        case .activity(let target):
+            await MainActor.run { NotificationRouter.shared.openActivity(target: target) }
         }
-        let target = AppNotification.fromPush(response.notification.request.content.userInfo)
-        await MainActor.run { NotificationRouter.shared.openActivity(target: target) }
     }
 }
 

@@ -325,23 +325,6 @@ final class TripBookFactsTests: XCTestCase {
         XCTAssertEqual(TripStyle.coverDateLine(trip), "2026.09.12 — 09.14\u{2002}3日間")
     }
 
-    /// 旅の記録の外（共有シートの題・ホームの札）は文脈が無いので「の旅」の付いた題を使う（2026-11-15）
-    func testOutsideTheRecordKeepsTheTripWord() throws {
-        func source(_ path: String) throws -> String {
-            try AppSources.text("Sources/JourneyPhoto/\(path)")
-        }
-        let book = try source("Features/Trips/TripBookView.swift")
-        XCTAssertTrue(book.contains("SharePreview(TripBook.tripTitle(of: book))"), "共有シートの題から「の旅」が落ちた")
-        let home = try source("Features/Gallery/HomeTopCardView.swift")
-        XCTAssertFalse(home.contains("TripBook.title(of:"), "ホームの札が旅の記録の中の題（「の旅」なし）を使っている")
-        XCTAssertFalse(home.contains("DeviceTrips.title(of:"), "ホームの札が旅の記録の中の題（「の旅」なし）を使っている")
-        XCTAssertTrue(home.contains("TripBook.tripTitle(of: trip)"))
-        // 端末の旅の札は旅の下書きの札（2026-12-11 案3）
-        let draft = try source("Features/Gallery/HomeTripDraftCard.swift")
-        XCTAssertFalse(draft.contains("DeviceTrips.title(of:"), "旅の下書きの札が旅の記録の中の題（「の旅」なし）を使っている")
-        XCTAssertTrue(draft.contains("DeviceTrips.tripTitle(of: trip, name: name)"))
-    }
-
     /// 題は画面に出す形（住所のままにしない・同じ画面の写真の行と揃える・2026-10-11 レビュー）
     func testTitleUsesTheShortPlace() throws {
         let raw = "蔵王キツネ村, 南蔵王七ヶ宿線, 福岡八宮, 白石市, 宮城県, 989-0733, 日本"
@@ -351,20 +334,6 @@ final class TripBookFactsTests: XCTestCase {
         ]).first)
         XCTAssertTrue(TripBook.title(of: trip).contains("蔵王キツネ村（宮城県白石市）"))
         XCTAssertFalse(TripBook.title(of: trip).contains("989-0733"))
-    }
-
-    /// 旅の一冊の道のりの札・日の見出しも短い形（比べは元の文字のまま）
-    func testTripBookViewShowsShortPlaces() throws {
-        let view = try AppSources.text("Sources/JourneyPhoto/Features/Trips/TripBookView.swift")
-        // 札 #859: たどった場所の行と日の見出しは、端末の一冊と同じ部品（`TripBookParts`）
-        let parts = try AppSources.text("Sources/JourneyPhoto/Features/Trips/TripBookParts.swift")
-        XCTAssertTrue(parts.contains("Text(LocationMatch.display(stop.place))"), "道のりの行が住所のまま")
-        XCTAssertTrue(parts.contains("title: place.isEmpty ? nil : LocationMatch.display(place)"), "日の見出しが住所のまま")
-        XCTAssertTrue(view.contains("Text(LocationMatch.display(place))"), "写真の行が住所のまま")
-        let reading = try AppSources.text("Sources/JourneyPhoto/Core/Text/TripBookReading.swift")
-        XCTAssertTrue(reading.contains("place != dayPlace"), "同じ地名の比べは元の文字で")
-        XCTAssertEqual(TripBookReading.pill(day: 1, place: "蔵王キツネ村, 白石市, 宮城県, 989-0733, 日本", monthDay: "09.12").label,
-                       LocationMatch.display("蔵王キツネ村, 白石市, 宮城県, 989-0733, 日本"), "いまの日の表示が住所のまま")
     }
 
     // MARK: 数

@@ -51,21 +51,6 @@ final class PlaybackScrollLoadTests: XCTestCase {
                        "枠のちょうど外（上）")
     }
 
-    /// 進みの線の `TimelineView` が上の計算で止まること（計算だけあって画面が使っていない、を防ぐ）
-    func testBgmRingUsesTheVisibilityToPause() async throws {
-        let view = try AppSources.text("Sources/JourneyPhoto/Features/Profile/ProfileBgmLine.swift")
-        XCTAssertTrue(view.contains("paused: Self.progressTicksPerSecond(playing: true, appeared: appeared,"),
-                      "進みの線の時計が見えているかで止まらない")
-        XCTAssertTrue(view.contains(".onAppear { appeared = true }"))
-        XCTAssertTrue(view.contains(".onDisappear { appeared = false }"))
-        // 縦（マイページ）と横（曲のカルーセル・2026-12-14）の両方の枠で見る。軸を決めずに読むと、
-        // いちばん近いカルーセルの枠だけを見て、縦に送って隠れても時計が止まらない
-        XCTAssertTrue(view.contains("Self.isInViewport(size: proxy.size, visibleBounds: proxy.bounds(of: .scrollView(axis: .vertical)))"))
-        XCTAssertTrue(view.contains("Self.isInViewport(size: proxy.size, visibleBounds: proxy.bounds(of: .scrollView(axis: .horizontal)))"))
-        XCTAssertTrue(view.contains(".onGeometryChange(for: Bool.self)"),
-                      "送るたびに変わる値（枠そのもの）を見張っている。真偽だけにする")
-    }
-
     // MARK: - 再生器の知らせ
 
     /// 🔴 再生器は**値が変わったときだけ**知らせる。ストーリーの曲の流れ（鳴らす→再開→長押しで止める
@@ -118,14 +103,5 @@ final class PlaybackScrollLoadTests: XCTestCase {
         // 文字の大きさが変わって高さが替わったときだけ書く
         XCTAssertEqual(spot.record(CGRect(x: 0, y: 0, width: 393, height: 52), height: height), 52)
 
-        for page in ["MyPageView", "UserProfileView"] {
-            let text = try AppSources.text("Sources/JourneyPhoto/Features/Profile/\(page).swift")
-            XCTAssertFalse(text.contains("tabRowMinY"), "\(page) が札の行の上端を見張る値に置いている")
-            XCTAssertTrue(text.contains("if let height = tabRow.record(frame, height: tabRowHeight) { tabRowHeight = height }"),
-                          "\(page) が札の行の位置を箱に控えていない")
-        }
-        let pager = try AppSources.text("Sources/JourneyPhoto/Features/Profile/ProfileTabPager.swift")
-        XCTAssertTrue(pager.contains("final class ProfileTabRowSpot {"), "箱を見張る形（ObservableObject）にしている")
-        XCTAssertTrue(pager.contains("var rowOverflow: () -> CGFloat"), "はみ出しを値で受けている（呼ぶ側が毎フレーム書くことになる）")
     }
 }

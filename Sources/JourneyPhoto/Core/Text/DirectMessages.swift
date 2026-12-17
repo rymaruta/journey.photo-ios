@@ -772,6 +772,20 @@ enum DMStart {
         starting && refused.isConversationMissing
     }
 
+    /// 会話を読んで断られたときの扱い。**「これから始まる」の判断が先**（404 を先に「表示できません」と読むと、
+    /// 会話を始める入口から開いた新しい相手が開けない）。断りでないエラー（圏外など）は呼び出し側が失敗として扱う
+    enum LoadOutcome: Equatable { case opensEmpty, unavailable, failed }
+
+    static func loadOutcome(_ refused: DMService.Refused, starting: Bool) -> LoadOutcome {
+        if opensEmpty(refused, starting: starting) { return .opensEmpty }
+        return refused.status == 404 ? .unavailable : .failed
+    }
+
+    /// 承認前に送れる残りの通数。まだ会話が無い間は手元で数え（`newSent` は送れた通数）、会話があればサーバーの値
+    static func remainingBeforeApproval(isNew: Bool, newSent: Int, server: Int?) -> Int? {
+        isNew ? max(0, DMRules.requestLimit - newSent) : server
+    }
+
     /// 新しいメッセージの一覧に並べる人（フォロー中の一覧から、自分・退会した人・ブロックした人を落とす）。
     /// 並びはサーバーのまま（新しくフォローした順）
     static func candidates(_ users: [FollowUser], me: String?, blocked: Set<String>) -> [FollowUser] {

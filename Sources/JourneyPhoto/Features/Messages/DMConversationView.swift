@@ -171,7 +171,7 @@ struct DMConversationView: View {
     private var tripOffered: Bool { !isIncomingRequest }
     /// 承認前の残り（自分が始めて、相手がまだ話していない間だけ）。まだ会話が無い間は手元で数える
     private var remaining: Int? {
-        isNew ? max(0, DMRules.requestLimit - newSent) : meta?.requestRemaining
+        DMStart.remainingBeforeApproval(isNew: isNew, newSent: newSent, server: meta?.requestRemaining)
     }
     private var canSend: Bool {
         phase == .loaded && !isDeletedPeer && (meta?.canSend ?? true) && remaining != 0
@@ -351,7 +351,7 @@ struct DMConversationView: View {
             }
         }
         // 開いている間だけ読み直す（前面・電波あり）
-        .task(id: "\(conversationId)#\(scenePhase == .active)") { await poll() }
+        .task(id: DMOpenRules.pollTaskKey(conversationId: conversationId, foreground: scenePhase == .active)) { await poll() }
         // 引用札の期限が来たら描き直す（`since` の読み直しでは古い通の札は届き直さない・2026-11-10 再確認の指摘）
         .task(id: DMStoryCardState.nextExpiry(log.messages, after: cardClock)) {
             guard let at = DMStoryCardState.nextExpiry(log.messages, after: cardClock) else { return }
@@ -752,9 +752,9 @@ struct DMConversationView: View {
         // 打ちかけの文を覚える。送るために空にした回は忘れない（送れたら `deliver` が忘れる）
         TypingDrafts.fieldChanged(kept, on: .dm(conversationId), clearedToSend: clearedToSend)
         clearedToSend = false
-        if new == restoredDraft { return }
-        restoredDraft = nil
-        if fieldError != nil, !new.isEmpty, new != old {
+        let edit = DMOpenRules.fieldEdit(old: old, new: new, restoredDraft: restoredDraft, hasRefusal: fieldError != nil)
+        if !edit.keepsRestoredMark { restoredDraft = nil }
+        if edit.clearsRefusal {
             fieldError = nil
             probe.errorCleared += 1
         }
@@ -1006,12 +1006,12 @@ struct DMConversationView: View {
             log.replace(with: fetched.items)
             phase = .loaded
             await markRead()
-        } catch let refused as DMService.Refused where DMStart.opensEmpty(refused, starting: startingWith != nil) {
+        } catch let refused as DMService.Refused where DMStart.loadOutcome(refused, starting: startingWith != nil) == .opensEmpty {
             // まだ会話が無い＝これから始まる（会話を始める入口から開いたときだけ）。**道そのものが無い 404** は含めない
             guard !Task.isCancelled else { return }
             isNew = true
             phase = .loaded
-        } catch let refused as DMService.Refused where refused.status == 404 {
+        } catch let refused as DMService.Refused where DMStart.loadOutcome(refused, starting: startingWith != nil) == .unavailable {
             phase = .unavailable
         } catch {
             guard !Task.isCancelled else { return }
@@ -1025,7 +1025,7 @@ struct DMConversationView: View {
         guard scenePhase == .active else { return }
         while !Task.isCancelled {
             try? await Task.sleep(for: DMRules.pollInterval)
-            guard !Task.isCancelled, phase == .loaded, !connectivity.isOffline else { continue }
+            guard !Task.isCancelled, DMOpenRules.refreshesNow(loaded: phase == .loaded, offline: connectivity.isOffline) else { continue }
             await refreshSince()
         }
     }
