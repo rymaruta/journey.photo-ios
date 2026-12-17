@@ -11476,6 +11476,12 @@ final class ScreenshotTests: JPUITestCase {
             return
         }
         fieldAny.tap()
+        // 2026-12-17 判断（札 #788）: **焦点が来てから打つ。** 来ないまま打つとキーボードが入りきる前の字が化けて、
+        // コメントが並ばず「返信の印が無い」で抜けていた（run 2002・2022）。来なければ撮らずに抜ける（この試験の決まり）
+        guard waitForKeyboardFocus(fieldAny) else {
+            shoot(app, "63c-コメントに返信（欄に焦点が来ない）")
+            return
+        }
         fieldAny.typeText("どこから撮りましたか？")
         let send = app.buttons["photo.commentSend"].firstMatch
         guard send.waitForExistence(timeout: 5) else { return }
@@ -11490,15 +11496,19 @@ final class ScreenshotTests: JPUITestCase {
         reply.tap()
         let replying = app.descendants(matching: .any)["photo.commentReplying"].firstMatch
         let replyingShown = replying.waitForExistence(timeout: 5)
-        Thread.sleep(forTimeInterval: 1)
+        // 決まった秒数で寝ない: 「返信」の後は欄にキーボードの焦点が戻るのを待つ（絵にキーボードが入るまで）
+        _ = waitForKeyboardFocus(fieldAny)
         shoot(app, replyingShown ? "63c-コメントに返信中" : "63c-コメントに返信中（返信中の行が出ない）")
         guard replyingShown else { return XCTFail("「返信」を押しても「〇〇さんに返信中」が出ない") }
+        guard waitForKeyboardFocus(fieldAny) else { return shoot(app, "63c-コメントに返信（返信のあと欄に焦点が来ない）") }
         fieldAny.typeText("坂の上からです")
         send.tap()
-        Thread.sleep(forTimeInterval: 3)
+        // 送った返信が並ぶまで待つ（前は 3 秒寝ていた）
+        let posted = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "坂の上からです")).firstMatch
+        XCTAssertTrue(posted.waitForExistence(timeout: 15), "送った返信「坂の上からです」が並ばない（打った字が化けた疑い）")
         // キーボードを閉じて並びを見る
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
-        Thread.sleep(forTimeInterval: 1)
+        _ = app.keyboards.firstMatch.waitForNonExistence(timeout: 5)
         shoot(app, "63d-コメントの返信（1段下げて並ぶ）")
         XCTAssertFalse(replying.exists, "送ったのに「返信中」が残っている")
     }
@@ -11524,6 +11534,8 @@ final class ScreenshotTests: JPUITestCase {
         let send = app.buttons["photo.commentSend"].firstMatch
         for text in ["朱色がきれい。何時ごろですか？", "来月行くので参考にします", "雨の日もきれいですよ"] {
             fieldAny.tap()
+            // 2026-12-17 判断（札 #788 と同じ型）: 焦点が来てから打つ（来ないまま打つと字が化ける）
+            guard waitForKeyboardFocus(fieldAny) else { return shoot(app, "20q-写真の詳細（コメントの欄に焦点が来ない）") }
             fieldAny.typeText(text)
             guard send.waitForExistence(timeout: 5) else { return }
             send.tap()
