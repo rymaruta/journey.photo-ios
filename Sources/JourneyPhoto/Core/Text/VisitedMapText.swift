@@ -215,7 +215,9 @@ enum VisitedMapText {
 
     static func celebrationEyebrow(_ celebration: VisitedPrefectures.Celebration) -> String {
         switch celebration {
-        case .allVisited: return L("47都道府県", "47 PREFECTURES")
+        // 2026-12-18 判断（札 #572）: 前は「47都道府県 / 47 PREFECTURES」で、バッジの縁の刻印（PREFECTURES）と
+        // 同じ言葉だった。地図の記録の祝いだと分かる言葉にする（バッジは写真の撮影地で数えるため別物）
+        case .allVisited: return L("行った県の地図", "VISITED MAP")
         case .roundCompleted(let n): return L("\(n)周目", "ROUND \(n)")
         }
     }

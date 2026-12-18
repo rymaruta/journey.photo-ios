@@ -452,10 +452,26 @@ final class BadgeCatalogTests: XCTestCase {
         XCTAssertTrue(items.allSatisfy { $0.progress == nil })
     }
 
+    /// 札 #572: 進み具合の行は読めるまでも2行分の高さを取る（読めたあとに棚・詳細が飛ばない）。戻すと落ちる
+    func testProgressLineReservesTwoLinesOfHeight() {
+        XCTAssertEqual(BadgeShelfRules.progressPlaceholder.components(separatedBy: "\n").count, 2)
+        XCTAssertTrue(BadgeShelfRules.reservesProgress(mode: .mine))
+        XCTAssertFalse(BadgeShelfRules.reservesProgress(mode: .other(userId: "u1")))
+        // 実際の2行の文は、空けた高さ（2行）に収まる
+        let text = BadgeCatalog.progressText("prefectures", progress: BadgeProgress(count: 13, tier: 1, next: 30), earned: true)
+        XCTAssertEqual(text?.components(separatedBy: "\n").count, 2)
+    }
+
     /// 「あと◯で次」「達成」「あと◯枚」（板 Shelf）
     func testProgressTexts() {
         XCTAssertEqual(BadgeCatalog.progressText("prefectures", progress: BadgeProgress(count: 30, tier: 2, next: 47), earned: true),
-                       L("あと17で次", "17 more to next"))
+                       L("撮影地で30県\nあと17県で白金", "30 from photo locations\n17 more for Platinum"))
+        // 銅のまま（owner の本番の値: 写真の撮影地で13県）。数え方と、銀までの残りを出す
+        XCTAssertEqual(BadgeCatalog.progressText("prefectures", progress: BadgeProgress(count: 13, tier: 1, next: 30), earned: true),
+                       L("撮影地で13県\nあと17県で銀", "13 from photo locations\n17 more for Silver"))
+        XCTAssertEqual(BadgeCatalog.progressText("prefectures", progress: BadgeProgress(count: 3, tier: 0, next: 10), earned: false),
+                       L("撮影地で3県\nあと7県で銅", "3 from photo locations\n7 more for Bronze"))
+        XCTAssertNil(BadgeCatalog.progressText("prefectures", progress: nil, earned: true), "読めなかったとき 0 を出さない")
         XCTAssertEqual(BadgeCatalog.progressText("morning", progress: BadgeProgress(count: 25, tier: 1, next: 50), earned: true),
                        L("あと25枚で次", "25 more photos to next"))
         XCTAssertEqual(BadgeCatalog.progressText("books", progress: BadgeProgress(count: 7, tier: 1, next: 10), earned: true),
