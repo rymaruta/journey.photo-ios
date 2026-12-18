@@ -289,9 +289,9 @@ struct AskLibrary {
         photos.filter { passesGuard([$0.title?.resolved() ?? "", $0.location ?? ""]) }
     }
 
-    /// AI に渡してよい文か（どれも先に断る所に当たらない）
+    /// AI に渡してよい文か（どれも先に断る所に当たらない）。話題の組は当てない（台帳の「公園の管理者」で行を落とさない・サーバーと同じ分け方・札 #810）
     static func passesGuard(_ texts: [String]) -> Bool {
-        !texts.contains { !$0.isEmpty && AskGuard.declinesBeforeAsking($0) }
+        !texts.contains { !$0.isEmpty && AskGuard.declinesBeforeAsking($0, asData: true) }
     }
 
     /// 行きたい場所の行（その人自身の物）
