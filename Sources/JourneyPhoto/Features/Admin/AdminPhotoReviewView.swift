@@ -9,6 +9,7 @@ import SwiftUI
 struct AdminPhotoReviewView: View {
 
     @ObservedObject var model: AdminPhotosModel
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         ScrollView {
@@ -75,15 +76,23 @@ struct AdminPhotoReviewView: View {
         }
     }
 
+    @ViewBuilder
     private func chips(_ book: AdminPhotoBook) -> some View {
-        HStack(spacing: JPSpace.xs) {
-            ForEach(AdminPhotoFilter.allCases, id: \.self) { filter in
-                PillChip(title: filter.title, count: book.count(for: filter), selected: model.filter == filter) {
-                    model.select(filter)
-                }
+        // 大きな文字のときは縦に並べる（3つの札が横に詰まらない）
+        if typeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: JPSpace.xs) { chipButtons(book) }
+        } else {
+            HStack(spacing: JPSpace.xs) { chipButtons(book) }
+                .padding(.vertical, -PillChip.tapSlack)
+        }
+    }
+
+    private func chipButtons(_ book: AdminPhotoBook) -> some View {
+        ForEach(AdminPhotoFilter.allCases, id: \.self) { filter in
+            PillChip(title: filter.title, count: book.count(for: filter), selected: model.filter == filter) {
+                model.select(filter)
             }
         }
-        .padding(.vertical, -PillChip.tapSlack)
     }
 }
 
@@ -163,6 +172,7 @@ struct AdminPhotoDetailView: View {
         .navigationTitle(AdminText.review)
         .navigationBarTitleDisplayMode(.inline)
         .modifier(AdminNoticeToast(model: model))
+        .onDisappear { if model.failure?.id == photoId { model.clearFailure() } }
         // 効いたことを手にも知らせる（成功は軽く、失敗は強く）
         .sensoryFeedback(.success, trigger: model.successTick)
         .sensoryFeedback(.error, trigger: model.failureTick)
@@ -193,15 +203,20 @@ struct AdminPhotoDetailView: View {
         }
         .confirmationDialog(AdminPhotoText.deleteTitle, isPresented: deleteIsShown, titleVisibility: .visible) {
             Button(L("削除", "Delete"), role: .destructive) {
-                // 消せたら一覧から行が無くなり、この画面は自分で閉じる（上の `Color.clear`）
-                Task { await model.confirmDelete() }
+                // 消せたら一覧から行が無くなり、この画面は自分で閉じる（上の `Color.clear`）。
+                // 窓は押すと閉じて `pendingDelete` が空になるので、ID はここで取る
+                let id = photoId
+                Task { await model.confirmDelete(id) }
             }
             Button(L("キャンセル", "Cancel"), role: .cancel) { model.cancelDelete() }
         } message: {
             Text(AdminPhotoText.deleteMessage)
         }
         .confirmationDialog(AdminPhotoText.republishTitle, isPresented: republishIsShown, titleVisibility: .visible) {
-            Button(L("公開に戻す", "Publish")) { Task { await model.confirmRepublish() } }
+            Button(L("公開に戻す", "Publish again")) {
+                let id = photoId
+                Task { await model.confirmRepublish(id) }
+            }
             Button(L("キャンセル", "Cancel"), role: .cancel) { model.cancelRepublish() }
         } message: {
             Text(AdminPhotoText.republishMessage)

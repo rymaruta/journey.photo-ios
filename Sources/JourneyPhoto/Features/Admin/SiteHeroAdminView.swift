@@ -161,7 +161,7 @@ struct SiteHeroAdminView: View {
                 state = nil
                 draft = nil
             } else {
-                loadError = error.localizedDescription
+                loadError = AdminAccess.failureMessage(error)
             }
         }
     }
@@ -182,7 +182,7 @@ struct SiteHeroAdminView: View {
             if AdminAccess.isUnavailable(error) {
                 unavailable = true
             } else {
-                toasts.show(error.localizedDescription, kind: .failure)
+                toasts.show(AdminAccess.failureMessage(error), kind: .failure)
             }
         }
     }

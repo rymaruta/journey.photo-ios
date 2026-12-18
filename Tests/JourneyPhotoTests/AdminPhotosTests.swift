@@ -233,13 +233,14 @@ final class AdminPhotosTests: XCTestCase {
         // キャンセル: 何も送らず、写真は残る
         model.cancelDelete()
         XCTAssertNil(model.pendingDelete)
-        let skipped = await model.confirmDelete()
-        XCTAssertFalse(skipped)
         XCTAssertTrue(fake.calls.isEmpty)
         XCTAssertNotNil(model.row("p1"))
-        // 確定: 1回だけ送り、一覧から外れる
+        // 確定: 1回だけ送り、一覧から外れる。
+        // **確認の窓は「削除」を押すと閉じて、先に `cancelDelete` が呼ばれる**（`isPresented` の set）。
+        // それでも押した時点の ID で消えること
         model.requestDelete("p1")
-        let done = await model.confirmDelete()
+        model.cancelDelete()
+        let done = await model.confirmDelete("p1")
         XCTAssertTrue(done)
         XCTAssertEqual(fake.calls, ["delete p1"])
         XCTAssertNil(model.row("p1"))
@@ -253,12 +254,14 @@ final class AdminPhotosTests: XCTestCase {
         await model.load()
         fake.writeError = APIError.unreachable
         model.requestDelete("p1")
-        let first = await model.confirmDelete()
+        let first = await model.confirmDelete("p1")
         XCTAssertFalse(first)
         XCTAssertNotNil(model.row("p1"), "失敗したのに一覧から消している")
         let failure = try XCTUnwrap(model.failure)
         XCTAssertEqual(failure.action, .delete)
         XCTAssertEqual(failure.message, APIError.unreachable.localizedDescription)
+        XCTAssertEqual(AdminAccess.failureMessage(APIError.server(status: 500, message: "DynamoDB ScanCommand failed")),
+                       "うまくいきませんでした。もう一度お試しください", "サーバーの本文をそのまま出している")
         // 「もう一度」は確認を挟まずに送り直す（確認は済んでいる）
         fake.writeError = nil
         await model.retry(failure)
@@ -273,10 +276,11 @@ final class AdminPhotosTests: XCTestCase {
         model.requestRepublish("p3")
         XCTAssertTrue(fake.calls.isEmpty)
         model.cancelRepublish()
-        await model.confirmRepublish()
-        XCTAssertTrue(fake.calls.isEmpty)
+        XCTAssertTrue(fake.calls.isEmpty, "キャンセルで送っている")
+        // 窓は押すと閉じて `cancelRepublish` が先に呼ばれる。それでも押した時点の ID で公開に戻ること
         model.requestRepublish("p3")
-        await model.confirmRepublish()
+        model.cancelRepublish()
+        await model.confirmRepublish("p3")
         XCTAssertEqual(fake.calls, ["published p3 true"])
     }
 
@@ -358,6 +362,54 @@ final class AdminPhotosTests: XCTestCase {
         XCTAssertFalse(label.contains("p3"))
     }
 
+
+    func testStaticPageNoticeFollowsTheWebWording() async throws {
+        let fake = FakeAdminService(listResult: .success(try await book()))
+        fake.staticPage = .pending
+        let model = AdminPhotosModel(service: fake)
+        await model.load()
+        await model.setPublished("p2", false)
+        XCTAssertEqual(model.takeNotice()?.text, "非公開にしました。検索から開ける個別ページは、次のサイト更新まで残ることがあります")
+        fake.staticPage = .fresh
+        await model.setPublished("p1", false)
+        XCTAssertEqual(model.takeNotice()?.text, "非公開にしました", "印が無いのに残ると言っている")
+        fake.staticPage = .pending
+        model.requestDelete("p3")
+        await model.confirmDelete("p3")
+        XCTAssertEqual(model.takeNotice()?.text, "削除しました。検索から開ける個別ページは、次のサイト更新まで残ることがあります")
+    }
+
+    func testServiceReadsStaticMarks() async throws {
+        StubProtocol.respond(status: 200, body: #"{"success":true,"staticStale":true}"#)
+        let a = try await service().setPublished("p1", false)
+        XCTAssertEqual(a, .pending)
+        StubProtocol.respond(status: 200, body: #"{"success":true,"staticOutdated":true}"#)
+        let b = try await service().setFeatured("p1", true)
+        XCTAssertEqual(b, .outdated)
+        StubProtocol.respond(status: 200, body: #"{"success":true}"#)
+        let c = try await service().delete("p1")
+        XCTAssertEqual(c, .fresh)
+        StubProtocol.respond(status: 200, body: "")
+        let d = try await service().delete("p1")
+        XCTAssertEqual(d, .fresh)
+    }
+
+    func testListThatReturnsDuringAnActionIsDropped() async throws {
+        let first = try await book()
+        let fake = FakeAdminService(listResult: .success(first))
+        let model = AdminPhotosModel(service: fake)
+        await model.load()
+        fake.pause = true
+        async let action: Void = model.setPublished("p2", false)
+        while !model.busy.contains("p2") { await Task.yield() }
+        // 操作の最中に、操作の前の一覧が返ってくる
+        await model.load(force: true)
+        XCTAssertEqual(model.row("p2")?.published, false, "古い一覧が操作の結果を上書きしている")
+        fake.resume()
+        await action
+        XCTAssertEqual(model.row("p2")?.published, false)
+    }
+
     // MARK: - 言葉
 
     func testTextsHideIdsAndNeverUseMiddleDots() async throws {
@@ -385,27 +437,29 @@ final class FakeAdminService: AdminPhotoServing {
     var writeError: Error?
     private(set) var calls: [String] = []
     var pause = false
+    var staticPage: AdminStaticPage = .fresh
     private var waiter: CheckedContinuation<Void, Never>?
 
     init(listResult: Result<AdminPhotoBook, Error>) { self.listResult = listResult }
 
     nonisolated func list() async throws -> AdminPhotoBook { try await MainActor.run { try listResult.get() } }
 
-    nonisolated func setPublished(_ id: String, _ published: Bool) async throws {
+    nonisolated func setPublished(_ id: String, _ published: Bool) async throws -> AdminStaticPage {
         try await write("published \(id) \(published)")
     }
 
-    nonisolated func setFeatured(_ id: String, _ featured: Bool) async throws {
+    nonisolated func setFeatured(_ id: String, _ featured: Bool) async throws -> AdminStaticPage {
         try await write("featured \(id) \(featured)")
     }
 
-    nonisolated func delete(_ id: String) async throws { try await write("delete \(id)") }
+    nonisolated func delete(_ id: String) async throws -> AdminStaticPage { try await write("delete \(id)") }
 
     func resume() { pause = false; waiter?.resume(); waiter = nil }
 
-    private func write(_ call: String) async throws {
+    private func write(_ call: String) async throws -> AdminStaticPage {
         calls.append(call)
         if pause { await withCheckedContinuation { waiter = $0 } }
         if let writeError { throw writeError }
+        return staticPage
     }
 }

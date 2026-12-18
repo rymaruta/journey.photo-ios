@@ -14,9 +14,39 @@ import Foundation
 /// 管理者でないと 403（トップの大きな写真の口は 404）。画面は `AdminAccess.isUnavailable` で見分け、中身を出さない
 protocol AdminPhotoServing: Sendable {
     func list() async throws -> AdminPhotoBook
-    func setPublished(_ id: String, _ published: Bool) async throws
-    func setFeatured(_ id: String, _ featured: Bool) async throws
-    func delete(_ id: String) async throws
+    /// 書く口は、サイトの個別ページがどうなったか（`staticStale`・`staticOutdated`）を返す
+    @discardableResult func setPublished(_ id: String, _ published: Bool) async throws -> AdminStaticPage
+    @discardableResult func setFeatured(_ id: String, _ featured: Bool) async throws -> AdminStaticPage
+    @discardableResult func delete(_ id: String) async throws -> AdminStaticPage
+}
+
+/// 非公開・削除のあと、検索から開ける個別ページ（静的な HTML）が残るか。**言葉は Web の管理画面と同じ**
+/// （photo-gallery の `lib/utils/staticPage.ts`）。サーバーが作り直しを頼めなかったときだけ印が付く
+enum AdminStaticPage: Equatable {
+    case fresh
+    /// 隠した・消したのに、ページがまだ取れる（`staticStale`）
+    case pending
+    /// 公開のままだが、消した項目がまだ出ている（`staticOutdated`）
+    case outdated
+
+    init(response data: Data) {
+        struct Marks: Decodable { let staticStale: Bool?; let staticOutdated: Bool? }
+        let marks = try? JSONDecoder().decode(Marks.self, from: data)
+        self = marks?.staticStale == true ? .pending : (marks?.staticOutdated == true ? .outdated : .fresh)
+    }
+
+    /// 知らせの文。印が立っているときだけ一文を足す（「必ず残る」とは言わない）
+    func notice(_ message: String) -> String {
+        switch self {
+        case .fresh: return message
+        case .outdated:
+            return L("\(message)。消した内容は、検索から開けるページに次のサイト更新まで残ることがあります",
+                     "\(message). What you removed may still show on the photo's own page until the next site update.")
+        case .pending:
+            return L("\(message)。検索から開ける個別ページは、次のサイト更新まで残ることがあります",
+                     "\(message). The photo's own page may stay reachable until the next site update.")
+        }
+    }
 }
 
 struct AdminPhotoService: AdminPhotoServing {
@@ -38,20 +68,22 @@ struct AdminPhotoService: AdminPhotoServing {
         return AdminPhotoBook(photos: list.photos, dropped: list.dropped)
     }
 
-    func setPublished(_ id: String, _ published: Bool) async throws {
-        try await api.authorizedVoid(.put, "/photos/\(try PathID.segment(id))", body: Patch(published: published, featured: nil))
+    func setPublished(_ id: String, _ published: Bool) async throws -> AdminStaticPage {
+        AdminStaticPage(response: try await api.authorizedVoid(.put, "/photos/\(try PathID.segment(id))",
+                                                               body: Patch(published: published, featured: nil)))
     }
 
-    func setFeatured(_ id: String, _ featured: Bool) async throws {
-        try await api.authorizedVoid(.put, "/photos/\(try PathID.segment(id))", body: Patch(published: nil, featured: featured))
+    func setFeatured(_ id: String, _ featured: Bool) async throws -> AdminStaticPage {
+        AdminStaticPage(response: try await api.authorizedVoid(.put, "/photos/\(try PathID.segment(id))",
+                                                               body: Patch(published: nil, featured: featured)))
     }
 
     /// 消す。**404（もう無い）は消せたのと同じ**（ほかの端末や Web で先に消した回）
-    func delete(_ id: String) async throws {
+    func delete(_ id: String) async throws -> AdminStaticPage {
         do {
-            try await api.authorizedVoid(.delete, "/photos/\(try PathID.segment(id))")
+            return AdminStaticPage(response: try await api.authorizedVoid(.delete, "/photos/\(try PathID.segment(id))"))
         } catch where SocialService.isNotFound(error) {
-            return
+            return .fresh
         }
     }
 
@@ -163,6 +195,18 @@ enum AdminAccess {
     static func isUnavailable(_ error: Error) -> Bool {
         guard case .server(let status, _)? = error as? APIError else { return false }
         return status == 403 || status == 404
+    }
+
+    /// 失敗の文。**サーバーの本文は出さない**（固定の文だけ）。圏外とログイン切れは、直し方が違うのでそれぞれの文
+    static func failureMessage(_ error: Error) -> String {
+        if let api = error as? APIError {
+            switch api {
+            case .unreachable, .notAuthenticated: return api.localizedDescription
+            case .server(401, _): return api.localizedDescription
+            default: break
+            }
+        }
+        return L("うまくいきませんでした。もう一度お試しください", "That didn't work. Please try again.")
     }
 
     /// 権限が無いときに画面へ出す文。**サーバーの文は出さない**（中身のヒントを出さない）

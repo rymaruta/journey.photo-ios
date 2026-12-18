@@ -956,8 +956,13 @@ extension APIClient {
     /// アプリの API の口（Cognito の鍵）。`AppEnvironment` を受け取れない所（画面の init・通知）が使う。
     /// UI テストの見本の通信（`PreviewBackend`・Debug のみ）のときだけ、鍵と URLSession を端末の中の答え手へ向ける
     /// （2026-10-22 判断: 写真の詳細・投稿・マイページ・通知が各自 `CognitoTokenProvider` で作っていたので、1か所に寄せた）
-    static func app() -> APIClient {
-        APIClient(tokenProvider: PreviewBackend.tokenProvider ?? CognitoTokenProvider(), session: PreviewBackend.session,
+    ///
+    /// `baseURL` は既定がユーザー API。管理 API の口（`AppEnvironment.adminPhotos`・2026-12-18）は根だけ替えて同じ組み立てを使う。
+    /// `tokenProvider` を渡すのは `AppEnvironment` だけ（試験が差し替えた鍵をそのまま使う）
+    static func app(baseURL: URL = AppConfig.userAPIBaseURL, tokenProvider: TokenProviding? = nil) -> APIClient {
+        APIClient(baseURL: baseURL,
+                  tokenProvider: tokenProvider ?? PreviewBackend.tokenProvider ?? CognitoTokenProvider(),
+                  session: PreviewBackend.session,
                   limiter: RequestLimiter.shared, writeLimiter: RequestLimiter.sharedWrites, retryPause: previewRetryPause)
     }
 
