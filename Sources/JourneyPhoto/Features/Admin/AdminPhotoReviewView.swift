@@ -72,9 +72,17 @@ struct AdminPhotoReviewView: View {
         }
     }
 
+    @ViewBuilder
     private var chipButtons: some View {
+        // 「投稿の推移」で日を選んで来たときは、その日の札を先頭に出す（押すと外れる）
+        if let day = model.day {
+            PillChip(title: AdminTrendText.chip(day, calendar: model.context.calendar),
+                     count: model.allRows().count, selected: true, removable: true) {
+                model.clearDay()
+            }
+        }
         ForEach(AdminPhotoFilter.allCases.filter { shows($0) }, id: \.self) { filter in
-            PillChip(title: filter.title, count: model.count(filter), selected: model.filter == filter) {
+            PillChip(title: filter.title, count: model.count(filter), selected: model.day == nil && model.filter == filter) {
                 model.select(filter)
             }
         }
@@ -109,7 +117,7 @@ struct AdminPhotoReviewView: View {
     private func list(_ book: AdminPhotoBook) -> some View {
         let page = model.visibleRows()
         if page.rows.isEmpty {
-            EmptyState(title: model.query.isEmpty ? model.filter.emptyText : AdminText.noMatchTitle,
+            EmptyState(title: model.query.isEmpty ? (model.day == nil ? model.filter.emptyText : AdminTrendText.noPosts) : AdminText.noMatchTitle,
                        message: model.query.isEmpty ? L("引いて、最新の状態に更新できます", "Pull down to refresh.")
                                                     : AdminText.noMatch(model.query))
                 .frame(maxHeight: .infinity, alignment: .top)

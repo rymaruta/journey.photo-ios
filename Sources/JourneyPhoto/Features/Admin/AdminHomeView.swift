@@ -14,6 +14,7 @@ enum AdminRoute: Hashable {
 /// 数（公開の写真、今日の投稿、下書き、おすすめ）は押すとその一覧へ行く。下の「確認を始める」で、確認待ちを1枚ずつ進める。
 /// アップロードは Web に残す。押す回数: 設定 → 管理画面の2回で数字に着き、「確認を始める」でもう1回で1枚目。
 ///
+/// 入口の確かめは `AdminEntryGate`（端末の確認・確認の手段が無い端末は確かめずに入れる）。
 /// 出すかどうかは `AuthStore.isAdmin`（設定の行）。**許すかどうかはいつもサーバー**で、管理者でなければ
 /// 403 が返り、この画面は数字も入口も出さず「この機能は使えません」だけにする。
 /// 数は読むだけの口（`GET /admin/photos`）から数える。読み込み中は骨組み、読めなければ「—」と「もう一度」（0 を出さない）。
@@ -24,7 +25,11 @@ struct AdminHomeView: View {
     @EnvironmentObject private var auth: AuthStore
 
     var body: some View {
-        AdminHomeScreen(service: environment.adminPhotos, userId: auth.userId)
+        // 入るときに1回、Face ID かパスコードで確かめる（同じ起動の間は5分、確かめ直さない）。中身はそのあとで作る
+        // （確かめる前に写真の一覧を読みに行かない）
+        AdminEntryGateView {
+            AdminHomeScreen(service: environment.adminPhotos, userId: auth.userId)
+        }
     }
 }
 
@@ -46,6 +51,10 @@ private struct AdminHomeScreen: View {
             } else {
                 todo
                 AdminNumbers(model: model) { filter in open(filter) }
+                AdminTrendView(model: model) { day in
+                    model.focus(day: day)
+                    route = .review
+                }
                 entrances
             }
         }

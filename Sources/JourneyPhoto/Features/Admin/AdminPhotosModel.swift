@@ -65,6 +65,9 @@ final class AdminPhotosModel: ObservableObject {
             scheduleSearch()
         }
     }
+    /// 「投稿の推移」で押した日（その日の初め）。ある間は、公開の写真のうちその日の投稿だけを出す。
+    /// 札を選ぶと外れる（`select`）
+    @Published private(set) var day: Date? { didSet { rebuild() } }
     @Published private(set) var review: AdminReviewState { didSet { rebuild() } }
     @Published private(set) var log: AdminActionLog
     /// 画像が読めなかった写真（一覧に出したものだけ）
@@ -103,6 +106,7 @@ final class AdminPhotosModel: ObservableObject {
         var listed: [String: Int] = [:]
         var counts: [AdminPhotoFilter: Int] = [:]
         var summary: AdminSummary?
+        var trend: AdminPostTrend?
     }
     private var derived = Derived()
     /// 探す文字をまだ反映していない間の、前の探す文字（反映したもの）
@@ -144,6 +148,9 @@ final class AdminPhotosModel: ObservableObject {
 
     var summary: AdminSummary? { derived.summary }
 
+    /// 直近14日の日ごとの公開の投稿数。読めていないときは nil（0 にしない）
+    var trend: AdminPostTrend? { derived.trend }
+
     /// 札と探す文字で絞った全部の行（続きの分も含む）
     func allRows() -> [AdminPhotoRow] { derived.rows }
 
@@ -161,7 +168,9 @@ final class AdminPhotosModel: ObservableObject {
         for (index, row) in book.rows.enumerated() { next.rowIndex[row.id] = index }
         for filter in AdminPhotoFilter.allCases { next.counts[filter] = book.count(for: filter, context) }
         next.summary = book.summary(context)
-        let rows = book.rows(for: filter, context)
+        next.trend = AdminPostTrend(book: book, context: context)
+        var rows = book.rows(for: filter, context)
+        if let day { rows = rows.filter { $0.createdDate.map { context.calendar.isDate($0, inSameDayAs: day) } ?? false } }
         next.rows = appliedQuery.isEmpty ? rows : rows.filter { $0.matches(query: appliedQuery) }
         for (index, row) in next.rows.enumerated() { next.listed[row.id] = index }
         derived = next
@@ -224,9 +233,26 @@ final class AdminPhotosModel: ObservableObject {
 
     /// 札を替える。続きの数は最初に戻す（別の札を途中から見せない）
     func select(_ filter: AdminPhotoFilter) {
+        if day != nil { day = nil }
         guard filter != self.filter else { return }
         self.filter = filter
         shownCount = Self.pageSize
+    }
+
+    /// 「投稿の推移」の1日を開く。公開の写真（新着）のうち、その日の投稿だけの一覧にする
+    func focus(day: Date) {
+        shownCount = Self.pageSize
+        query = ""
+        let start = context.calendar.startOfDay(for: day)
+        if filter != .latest { filter = .latest }
+        self.day = start
+    }
+
+    /// その日だけの絞りを外す
+    func clearDay() {
+        guard day != nil else { return }
+        shownCount = Self.pageSize
+        day = nil
     }
 
     /// いま出す行と、続きがあるか
@@ -321,7 +347,12 @@ final class AdminPhotosModel: ObservableObject {
         await perform(id, .setFeatured(featured)) {
             try await self.service.setFeatured(id, featured)
         } apply: { book in
-            book.update(id) { $0.featured = featured }
+            // 付けた日はサーバーが書く。読み直すまでは今の時刻を入れる（外したら消す）
+            let at = self.now()
+            book.update(id) {
+                if $0.featured != featured { $0.featuredDate = featured ? at : nil }
+                $0.featured = featured
+            }
         }
     }
 

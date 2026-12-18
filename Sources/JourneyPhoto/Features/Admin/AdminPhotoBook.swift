@@ -54,6 +54,9 @@ struct AdminPhotoRow: Identifiable, Equatable {
     let photo: Photo
     var published: Bool
     var featured: Bool
+    /// おすすめを付けた日（サーバーの `featuredAt`）。2026-12-16 より前に付けた印には無い。
+    /// 付けた操作のあとは、読み直さなくてもその時刻を入れる（「記録がありません」と見せない）
+    var featuredDate: Date?
     /// 探す文字（題、場所、タグ、投稿した人を小文字で1つに）。読み込んだときに1回だけ作る
     let searchText: String
 
@@ -61,6 +64,7 @@ struct AdminPhotoRow: Identifiable, Equatable {
         self.photo = photo
         self.published = photo.published != false
         self.featured = photo.featured == true
+        self.featuredDate = photo.featured == true ? photo.featuredAt.flatMap(ServerDate.parse) : nil
         self.createdDate = photo.createdAt.flatMap(ServerDate.parse)
         self.touchedDate = (photo.updatedAt ?? photo.createdAt).flatMap(ServerDate.parse)
         self.searchText = ([photo.displayTitle, photo.location ?? "", photo.displayName ?? ""] + (photo.tags ?? []))

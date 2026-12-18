@@ -33,6 +33,22 @@ enum AdminPhotoText {
         return row.featured ? L("公開、おすすめに出しています", "Public, featured") : L("公開", "Public")
     }
 
+    /// おすすめにした日の一行（おすすめに出している写真だけ）。付けた日が無い写真（2026-12-16 より前の印）は、無いと言う。
+    /// 例「おすすめにした日 12月16日（2日前）」。日は端末の暦で書く
+    static func featuredLine(_ row: AdminPhotoRow, now: Date, calendar: Calendar = .current) -> String? {
+        guard row.featured else { return nil }
+        guard let date = row.featuredDate else {
+            return L("おすすめにした日は記録がありません", "No record of when it was featured")
+        }
+        let day = AdminTrendText.dayText(date, calendar: calendar)
+        // 1週間以内だけ「昨日」「2日前」を添える（それより前は日付と同じ字になる）
+        let ago = now.timeIntervalSince(date) < 7 * 86_400
+            ? RelativeTime.ago(ServerDate.string(date, fractionalSeconds: true), now: now, calendar: calendar) : nil
+        let base = L("おすすめにした日 \(day)", "Featured on \(day)")
+        guard let ago else { return base }
+        return "\(base)（\(ago)）"
+    }
+
     /// 一覧の1行の読み上げ（題、投稿した人、時刻、目印を続けて）
     static func rowLabel(_ row: AdminPhotoRow, _ context: AdminFilterContext) -> String {
         ([title(row.photo), author(row.photo), RelativeTime.ago(row.photo.createdAt, now: context.now)]
