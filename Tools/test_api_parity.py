@@ -92,5 +92,54 @@ class ServerEndpointsTest(unittest.TestCase):
         self.assertNotIn(("GET", "/ping"), self.endpoints())
 
 
+# 管理 API（user API とは別の HTTP API）。/admin/ 以下だけ読む。/photos/{id} は混ぜない
+ADMIN = """service: photo-gallery-api
+functions:
+  getPhotosForAdmin:
+    handler: src/photos.getPhotosForAdmin
+    events:
+      - httpApi:
+          path: /admin/photos
+          method: GET
+          authorizer:
+            name: cognitoAuthorizer
+  updatePhoto:
+    handler: src/photosMutate.updatePhoto
+    events:
+      - httpApi:
+          path: /photos/{id}
+          method: PUT
+          authorizer:
+            name: cognitoAuthorizer
+"""
+
+
+class AdminEndpointsTest(unittest.TestCase):
+    def root(self, d, with_admin=True):
+        root = pathlib.Path(d)
+        (root / "api-user").mkdir()
+        (root / "api-user" / "serverless.yml").write_text(USER, encoding="utf-8")
+        if with_admin:
+            (root / "api").mkdir()
+            (root / "api" / "serverless.yml").write_text(ADMIN, encoding="utf-8")
+        return root
+
+    def test_reads_only_admin_routes_with_auth(self):
+        with tempfile.TemporaryDirectory() as d:
+            eps = parity.admin_endpoints(self.root(d))
+        self.assertTrue(eps[("GET", "/admin/photos")], "認証つきで拾える")
+        self.assertNotIn(("PUT", "/photos/{}"), eps, "user API と同じ綴りの道は混ぜない")
+
+    def test_missing_file_means_not_seen_not_an_error(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = self.root(d, with_admin=False)
+            self.assertIsNone(parity.admin_endpoints(root))
+            self.assertIn(("GET", "/user/profile"), parity.server_endpoints(root), "user API は今までどおり読む")
+
+    def test_user_api_reading_is_unchanged_by_the_admin_file(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.assertNotIn(("GET", "/admin/photos"), parity.server_endpoints(self.root(d)))
+
+
 if __name__ == "__main__":
     unittest.main()
