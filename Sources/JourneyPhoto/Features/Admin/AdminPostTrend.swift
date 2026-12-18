@@ -20,8 +20,8 @@ struct AdminPostTrend: Equatable {
 
     /// 古い日から新しい日の順（最後が今日）
     let days: [Day]
-    /// 形が読めず数に入っていない写真の数（実際より少ないことを画面で言う）
-    let dropped: Int
+    /// 数に入っていない写真の数（実際より少ないことを画面で言う）。読み込めなかった行と、投稿の時刻が読めない公開の写真
+    let unreadable: Int
 
     init(book: AdminPhotoBook, context: AdminFilterContext) {
         let calendar = context.calendar
@@ -31,12 +31,14 @@ struct AdminPostTrend: Equatable {
             if let start = calendar.date(byAdding: .day, value: -offset, to: today) { starts.append(start) }
         }
         var counts: [Date: Int] = [:]
-        for row in book.rows where row.isPublic && !context.deleting.contains(row.id) {
-            guard let date = row.createdDate else { continue }
+        var undated = 0
+        // 公開の写真かどうかは新着の札と同じ決まり（条件を写さない）。消す予定の写真も外れる
+        for row in book.rows(for: .latest, context) {
+            guard let date = row.createdDate else { undated += 1; continue }
             counts[calendar.startOfDay(for: date), default: 0] += 1
         }
         self.days = starts.map { Day(start: $0, count: counts[$0] ?? 0) }
-        self.dropped = book.dropped
+        self.unreadable = book.dropped + undated
     }
 
     /// 14日の合計
@@ -57,10 +59,6 @@ enum AdminTrendText {
     static var open: String { L("この日の写真を見る", "See this day's photos") }
     static var noPosts: String { L("この日の公開の投稿はありません", "No public posts this day") }
     static var unreadable: String { L("読み込めなかったので、数を出せません", "Couldn't load, so there are no numbers") }
-    static func dropped(_ count: Int) -> String {
-        L("形が読めなかった写真が\(count)枚あるため、実際より少ないことがあります",
-          "\(Plural.count(count, "photo")) couldn't be read, so these may be lower than the real numbers")
-    }
 
     /// 月と日（「12月17日」）。端末の暦と時間帯で書く
     static func dayText(_ day: Date, calendar: Calendar) -> String {

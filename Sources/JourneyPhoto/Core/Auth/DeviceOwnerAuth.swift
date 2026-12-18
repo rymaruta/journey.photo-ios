@@ -55,6 +55,19 @@ struct SystemDeviceOwnerAuthenticator: DeviceOwnerAuthenticating {
     }
 }
 
+/// 確認の手段が無い端末として振る舞う（確認なしで入れる）。UI テストが確認の窓で止まらないための差し替え
+struct SkippedDeviceOwnerAuthenticator: DeviceOwnerAuthenticating {
+    func isAvailable() -> Bool { false }
+    func authenticate(reason: String) async -> DeviceOwnerAuthResult { .unavailable }
+}
+
+enum DeviceOwnerAuthenticators {
+    /// アプリが使う確認の口。**Release は必ず本物**。Debug で `-JPPreviewSkipDeviceAuth YES` のときだけ飛ばす（`PreviewSession`）
+    static var standard: any DeviceOwnerAuthenticating {
+        PreviewSession.skipsDeviceAuth ? SkippedDeviceOwnerAuthenticator() : SystemDeviceOwnerAuthenticator()
+    }
+}
+
 /// 確認できた時刻を、**この起動の間だけ**覚える（端末の外にも、ディスクにも残さない）。
 /// 管理画面を出入りしても、5分の間は確かめ直さない
 final class DeviceOwnerAuthMemory: @unchecked Sendable {

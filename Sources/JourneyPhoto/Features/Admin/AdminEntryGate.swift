@@ -7,6 +7,14 @@ import SwiftUI
 /// - 失敗や取りやめのときは入口（この画面）に戻して「もう一度」を出す。中身（写真の一覧）は読みに行かない
 /// - 端末に確認の手段（生体認証もパスコード）が無いときは、確認なしで入れる（運営が締め出されない）
 /// - 許すかどうかはいつもサーバー。これは端末をなくしたときの備えで、サーバーの権限の代わりではない
+///
+/// 割り切り（2026-12-18）:
+/// - 5分は**最後に確認できた時刻から**数える（使っている間は延びない）。5分たってから入り直すと、また確認する
+/// - すでに開いている画面は、アプリが背景から戻っても**閉じない**（戻ったときに確かめ直さない）。
+///   端末をなくしたときの備えは、端末自体のロック（開くのにパスコードが要る）に任せる。確かめ直すのは次に入り直すとき
+/// - ログアウトと人の切り替えでは覚えを消す（`AuthStore.settleSignedOut`）
+/// - UI テスト（`ScreenshotTests.testCapturesAdminScreens`）は `-JPPreviewSkipDeviceAuth YES` で確認を飛ばす（Debug のみ）。
+///   この引数が無いと、パスコードのあるシミュレータでは確認の窓で止まる
 @MainActor
 final class AdminEntryGate: ObservableObject {
 
@@ -33,7 +41,7 @@ final class AdminEntryGate: ObservableObject {
 
     /// 確かめ直さなくてよい（5分以内に確認できた）か、確認の手段が無ければ、初めから開いておく
     /// （窓も、確認中の画面も出さない）
-    init(authenticator: any DeviceOwnerAuthenticating = SystemDeviceOwnerAuthenticator(),
+    init(authenticator: any DeviceOwnerAuthenticating = DeviceOwnerAuthenticators.standard,
          memory: DeviceOwnerAuthMemory = .shared, now: @escaping () -> Date = Date.init) {
         self.authenticator = authenticator
         self.memory = memory

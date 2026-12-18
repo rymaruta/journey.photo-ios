@@ -4,8 +4,8 @@ import SwiftUI
 ///
 /// 2026-12-18 判断（案 `iOS 管理画面案` の「投稿の推移」）:
 /// - 棒は押して日を選ぶ（初めは今日）。選んだ日の数は棒の上に大きく、下の「この日の写真を見る」でその日の一覧へ行く
-///   （押す回数: 管理画面 → 棒 → 見るの3回。今日の分は2回）。棒は幅が 44pt に届かないので、押す所は棒の列の全高にして、
-///   確かな入口は下の 44pt のボタンに置く
+///   （押す回数: 管理画面 → 棒 → 見るの3回。今日の分は2回）。14本が一画面に収まると幅が 44pt を割るので、
+///   **1本を 44pt 幅にして、棒の列は横に払って動かす**（初めは今日が見える右端。日付の字は 12pt のまま縮めない）
 /// - 色は選んだ日だけ真鍮（黒い地の上だけ）、ほかは縁の灰。数は SF の等幅数字
 /// - 読み込み中は同じ高さの骨組み、読めなかったときは棒を出さず「—」（0 の棒を見せない）
 /// - 数は読み込み済みの一覧から数えるだけ（通信なし・他人の写真は数だけで、画像も名前も出さない）
@@ -17,9 +17,10 @@ struct AdminTrendView: View {
 
     /// 選んだ日。nil は今日
     @State private var picked: Date?
-    @Environment(\.dynamicTypeSize) private var typeSize
-
     private static let barAreaHeight: CGFloat = 96
+    /// 1本の幅（押せる大きさの最小）と、隣との間
+    static let barWidth: CGFloat = 44
+    private static let barGap: CGFloat = 4
 
     var body: some View {
         VStack(alignment: .leading, spacing: JPSpace.xs) {
@@ -30,8 +31,8 @@ struct AdminTrendView: View {
             .padding(JPSpace.m)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(WebTheme.card, in: RoundedRectangle(cornerRadius: JPRadius.l))
-            if let trend = model.trend, trend.dropped > 0 {
-                Text(AdminTrendText.dropped(trend.dropped))
+            if let trend = model.trend, trend.unreadable > 0 {
+                Text(AdminText.unreadablePhotos(trend.unreadable))
                     .font(JPFont.caption)
                     .foregroundStyle(WebTheme.text3)
                     .fixedSize(horizontal: false, vertical: true)
@@ -62,10 +63,20 @@ struct AdminTrendView: View {
             if let trend = model.trend { chart(trend) }
         case .failed, .unavailable:
             // 読めなかった。0 の棒を出さない
-            Text("—")
-                .font(JPFont.figureLarge)
-                .foregroundStyle(WebTheme.text3)
-                .accessibilityLabel(AdminTrendText.unreadable)
+            HStack(spacing: JPSpace.s) {
+                Text("—")
+                    .font(JPFont.figureLarge)
+                    .foregroundStyle(WebTheme.text3)
+                    .accessibilityLabel(AdminTrendText.unreadable)
+                Spacer(minLength: 0)
+                if model.phase != .unavailable {
+                    Button { Task { await model.load(force: true) } } label: {
+                        Text(L("もう一度", "Try again")).jpOutlineButton(.inline)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("admin.trend.retry")
+                }
+            }
         }
     }
 
@@ -99,12 +110,16 @@ struct AdminTrendView: View {
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("admin.trend.selected")
             }
-            HStack(alignment: .bottom, spacing: typeSize.isAccessibilitySize ? 2 : 4) {
-                ForEach(trend.days) { day in
-                    bar(day, peak: trend.peak, selected: selected?.start == day.start, today: today, calendar: calendar)
+            // 1本 44pt 幅・間 4pt。14本は画面より広いので横に払う。初めは今日（右端）が見える
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .bottom, spacing: Self.barGap) {
+                    ForEach(trend.days) { day in
+                        bar(day, peak: trend.peak, selected: selected?.start == day.start, today: today, calendar: calendar)
+                            .id(day.start)
+                    }
                 }
             }
-            .frame(maxWidth: .infinity)
+            .defaultScrollAnchor(.trailing)
             if let selected {
                 Button { openDay(selected.start) } label: {
                     Text(AdminTrendText.open).jpOutlineButton(.regular, fullWidth: true)
@@ -135,10 +150,8 @@ struct AdminTrendView: View {
                     .font(JPFont.mono(12))
                     .foregroundStyle(selected ? WebTheme.text : WebTheme.text3)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.6)
             }
-            .frame(maxWidth: .infinity)
-            .frame(height: Self.barAreaHeight + 20)
+            .frame(width: Self.barWidth, height: Self.barAreaHeight + 24)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

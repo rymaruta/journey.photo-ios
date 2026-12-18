@@ -42,8 +42,7 @@ enum AdminPhotoText {
         }
         let day = AdminTrendText.dayText(date, calendar: calendar)
         // 1週間以内だけ「昨日」「2日前」を添える（それより前は日付と同じ字になる）
-        let ago = now.timeIntervalSince(date) < 7 * 86_400
-            ? RelativeTime.ago(ServerDate.string(date, fractionalSeconds: true), now: now, calendar: calendar) : nil
+        let ago = now.timeIntervalSince(date) < 7 * 86_400 ? RelativeTime.ago(date, now: now, calendar: calendar) : nil
         let base = L("おすすめにした日 \(day)", "Featured on \(day)")
         guard let ago else { return base }
         return "\(base)（\(ago)）"

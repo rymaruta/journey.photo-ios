@@ -400,6 +400,11 @@ enum AdminText {
     static var previousPhoto: String { L("前の写真", "Previous photo") }
     static var nextPhoto: String { L("次の写真", "Next photo") }
     static var moreActions: String { L("そのほかの操作", "More actions") }
+    /// 読み込めなかった写真（トップの推移と一覧で同じ文）。数に入っていないことを言う
+    static func unreadablePhotos(_ count: Int) -> String {
+        L("読み込めなかった写真が\(count)枚あり、数に入っていません",
+          "\(Plural.count(count, "photo")) couldn't be loaded and aren't counted")
+    }
     static var viewOnly: String { L("写真は見るだけです（保存や共有はできません）", "Photos are view-only (no saving or sharing)") }
     static var activityEmpty: String { L("まだ操作の記録はありません", "No actions yet") }
     static var activityEmptyHint: String { L("確認済み、非公開、おすすめ、削除をすると、ここに残ります", "Reviews, hides, features and deletes show up here") }

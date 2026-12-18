@@ -71,7 +71,56 @@ final class AdminStageThreeTests: XCTestCase {
         XCTAssertEqual(book.dropped, 1)
         let trend = AdminPostTrend(book: book, context: context(deleting: ["a"]))
         XCTAssertEqual(trend.total, 0, "消す予定の写真は数えない")
-        XCTAssertEqual(trend.dropped, 1, "読めなかった行は、少なく出ることを画面で言うために持つ")
+        XCTAssertEqual(trend.unreadable, 1, "読めなかった行は、少なく出ることを画面で言うために持つ")
+    }
+
+    func testTrendCountsPublicPhotosWithoutAReadableTimeAsUnreadable() throws {
+        let book = try book("[" + [
+            row("a", at: "2026-12-18T00:10:00.000Z"),
+            row("nodate", at: "not-a-date"),
+            row("draftNodate", at: "not-a-date", extra: #","published":false"#),
+        ].joined(separator: ",") + "]")
+        let trend = AdminPostTrend(book: book, context: context())
+        XCTAssertEqual(trend.total, 1)
+        XCTAssertEqual(trend.unreadable, 1, "時刻が読めない公開の写真は、数に入らないので言う（下書きは数えない）")
+    }
+
+    func testTrendAgreesWithTheLatestFilterForEveryRow() throws {
+        let book = try book("[" + [
+            row("a", at: "2026-12-18T00:10:00.000Z"),
+            row("b", at: "2026-12-17T00:10:00.000Z", extra: #","published":false"#),
+            row("c", at: "2026-12-16T00:10:00.000Z", extra: #","audience":"closeFriends""#),
+            row("d", at: "2026-12-15T00:10:00.000Z"),
+        ].joined(separator: ",") + "]")
+        let c = context()
+        XCTAssertEqual(AdminPostTrend(book: book, context: c).total, book.count(for: .latest, c), "新着の札と同じ決まり")
+    }
+
+    func testUnreadableSentenceIsTheSameOnTopAndList() {
+        XCTAssertFalse(AdminText.unreadablePhotos(2).contains("形"))
+        XCTAssertTrue(AdminText.unreadablePhotos(2).contains(L("読み込めなかった写真", "couldn't be loaded")))
+    }
+
+    func testSignOutForgetsTheEntranceConfirmation() async {
+        let d = UserDefaults(suiteName: "admin.stage3.auth.\(UUID().uuidString)")!
+        let auth = AuthStore(gateway: AuthStoreGateway(
+            isSignedIn: { true }, currentUserId: { "u1" }, currentUsername: { "name-u1" },
+            isSessionExpired: { false }, signOut: { .signedOut }, deleteUser: {}, prepare: {}, latch: .forTesting()))
+        auth.trailDefaults = d
+        auth.consentDefaults = d
+        auth.externalSignInMemory = ExternalSignInMemory(defaults: d)
+        await auth.restore()
+        DeviceOwnerAuthMemory.shared.record(Date())
+        XCTAssertTrue(DeviceOwnerAuthMemory.shared.isFresh(now: Date(), within: 300), "下ごしらえ")
+        await auth.signOut()
+        XCTAssertFalse(DeviceOwnerAuthMemory.shared.isFresh(now: Date(), within: 300), "ログアウトしても5分の猶予が残った")
+    }
+
+    func testAgoFromDateMatchesAgoFromText() {
+        let iso = "2026-12-16T03:00:00.000Z"
+        let c = calendar("UTC")
+        XCTAssertEqual(RelativeTime.ago(ServerDate.parse(iso)!, now: Self.now, calendar: c),
+                       RelativeTime.ago(iso, now: Self.now, calendar: c))
     }
 
     func testModelHasNoTrendUntilLoadedAndKeepsNoneWhenFailed() async throws {
@@ -262,8 +311,8 @@ final class AdminStageThreeTests: XCTestCase {
     func testEntryTextsAreSetAndPlain() {
         for text in [AdminEntryText.reason, AdminEntryText.checking, AdminEntryText.lockedTitle,
                      AdminEntryText.lockedMessage(.cancelled), AdminEntryText.lockedMessage(.failed),
-                     AdminTrendText.title, AdminTrendText.subtitle, AdminTrendText.open, AdminTrendText.noPosts,
-                     AdminTrendText.dropped(2), AdminTrendText.chip(Self.now, calendar: calendar("UTC"))] {
+                     AdminTrendText.title, AdminTrendText.subtitle, AdminTrendText.open, AdminTrendText.noPosts, AdminText.unreadablePhotos(2),
+                     AdminTrendText.chip(Self.now, calendar: calendar("UTC"))] {
             XCTAssertFalse(text.isEmpty)
             XCTAssertFalse(text.contains("・") || text.contains("·"), "中黒で区切らない: \(text)")
         }

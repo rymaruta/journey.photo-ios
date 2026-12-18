@@ -132,7 +132,7 @@ struct AdminPhotoReviewView: View {
                         }
                 }
                 if book.dropped > 0 {
-                    Text(L("形が読めなかった写真が\(book.dropped)枚あります", "\(Plural.count(book.dropped, "photo")) couldn't be read"))
+                    Text(AdminText.unreadablePhotos(book.dropped))
                         .font(JPFont.caption)
                         .foregroundStyle(WebTheme.text3)
                         .listRowSeparator(.hidden)
