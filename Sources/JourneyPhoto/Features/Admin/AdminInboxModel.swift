@@ -36,27 +36,37 @@ final class AdminInboxModel<Item: Identifiable & Equatable & Sendable>: Observab
         self.fetch = fetch
     }
 
-    /// 先頭から読む。`force` なしでは、読めた一覧があれば読み直さない（戻ってきたときの無駄な通信を避ける）
+    /// 空の答えに続きがあるとき、続けて読む回数の上限（口は1回に最大14日分しか見ない。直近が空でも、先に件がある）
+    static var maxEmptyReads: Int { 6 }
+
+    /// 先頭から読む。`force` なしでは、読めた一覧があれば読み直さない（戻ってきたときの無駄な通信を避ける）。
+    /// 空で続きがあれば、上限まで続けて読む。**途中でやめたら、読む前の状態に戻す**（骨組みのまま止めない）。
+    /// 失敗の状態から引いたときは、骨組みに替えない（失敗の文と「もう一度」を残したまま読み直す）
     func load(force: Bool = false) async {
         if !force, phase == .loaded { return }
         token += 1
         let mine = token
+        let before = phase
         isLoadingMore = false
-        if items.isEmpty { phase = .loading }
+        if items.isEmpty, !isFailed(before) { phase = .loading }
         do {
-            let page = try await fetch(nil)
+            let result = try await read(from: nil, existing: [])
             guard mine == token else { return }
-            items = Self.unique(page.items, after: [])
-            next = page.next
+            items = result.items
+            next = result.next
             notice = nil
             phase = .loaded
         } catch {
-            guard mine == token, !Task.isCancelled, !(error is CancellationError) else { return }
+            guard mine == token else { return }
+            if Task.isCancelled || error is CancellationError {
+                phase = before
+                return
+            }
             fail(error)
         }
     }
 
-    /// 続きを読む。二度押しは受けない
+    /// 続きを読む。二度押しは受けない。空で続きがあれば、上限まで続けて読む
     func loadMore() async {
         guard phase == .loaded, !isLoadingMore, let cursor = next else { return }
         let mine = token
@@ -64,15 +74,34 @@ final class AdminInboxModel<Item: Identifiable & Equatable & Sendable>: Observab
         notice = nil
         defer { if mine == token { isLoadingMore = false } }
         do {
-            let page = try await fetch(cursor)
+            let result = try await read(from: cursor, existing: items)
             guard mine == token else { return }
-            items += Self.unique(page.items, after: items)
-            // 同じ目印が返ってきたら終わりにする（同じ所を読み続けない）
-            next = page.next == cursor ? nil : page.next
+            items += result.items
+            next = result.next
         } catch {
             guard mine == token, !Task.isCancelled, !(error is CancellationError) else { return }
             fail(error)
         }
+    }
+
+    /// `cursor` から読み、件が1つも増えなければ上限まで次を読む。**同じ目印が返ったら終わり**（同じ所を読み続けない）
+    private func read(from cursor: String?, existing: [Item]) async throws -> (items: [Item], next: String?) {
+        var cursor = cursor
+        var found: [Item] = []
+        var next: String?
+        for _ in 0...Self.maxEmptyReads {
+            let page = try await fetch(cursor)
+            found = Self.unique(page.items, after: existing)
+            next = page.next == cursor ? nil : page.next
+            guard found.isEmpty, let following = next else { break }
+            cursor = following
+        }
+        return (found, next)
+    }
+
+    private func isFailed(_ phase: Phase) -> Bool {
+        if case .failed = phase { return true }
+        return false
     }
 
     private func fail(_ error: Error) {
@@ -144,6 +173,7 @@ enum AdminInboxText {
     static var loadingMore: String { L("読み込んでいます", "Loading") }
     static var feedbackEnd: String { L("ここまでです。意見箱は過去365日の分を読めます", "That's all. Feedback from the past 365 days is shown.") }
     static var reportsEnd: String { L("ここまでです。通報は過去90日の分を読めます", "That's all. Reports from the past 90 days are shown.") }
+    static var moreAhead: String { L("まだ読み込んでいない分があります", "There's more that hasn't been loaded yet") }
     static var filteredEmpty: String { L("読み込んだ分には、この種類はありません", "None of this type in what's loaded so far") }
     static var filteredMore: String { L("続きを読み込むと見つかるかもしれません", "Loading more may find some") }
 
@@ -152,6 +182,7 @@ enum AdminInboxText {
     static var hasPhoto: String { L("写真つき", "Has a photo") }
     static var photoNote: String { L("写真はこの画面では見られません", "The attached photo can't be viewed here") }
     static var truncated: String { L("全文ではありません", "Not the full text") }
+    static var unknownDay: String { L("日付不明", "Date unknown") }
     static var noText: String { L("本文はありません", "No text") }
 
     // 通報
@@ -191,10 +222,15 @@ enum AdminInboxText {
     }
 
     /// 時刻（その日の中の時分）。読めなければ nil
-    static func time(_ iso: String?, calendar: Calendar = .current) -> String? {
+    /// 口の「日」は日本の暦なので、時刻も日本時間で出す（端末の時差に引かれて、日の見出しとずれない）
+    static let displayZone = TimeZone(identifier: "Asia/Tokyo") ?? .current
+
+    static func time(_ iso: String?, locale: Locale = .current) -> String? {
         guard let iso, let date = ServerDate.parse(iso) else { return nil }
-        let style = Date.FormatStyle(date: .omitted, time: .shortened, locale: .current, calendar: calendar,
-                                     timeZone: calendar.timeZone)
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = displayZone
+        let style = Date.FormatStyle(date: .omitted, time: .shortened, locale: locale, calendar: calendar,
+                                     timeZone: displayZone)
         return date.formatted(style)
     }
 

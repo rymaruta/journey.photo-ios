@@ -279,6 +279,113 @@ final class AdminInboxTests: XCTestCase {
         XCTAssertNil(model.notice)
     }
 
+    // MARK: - 空の答えに続きがある（口は1回に14日分しか見ない）
+
+    func testEmptyPagesWithNextAreReadThroughUntilSomethingIsFound() async {
+        let script = Script([page([], next: "2026-12-04"), page([], next: "2026-11-20"), page(["a"], next: nil)])
+        let model = model(script)
+        await model.load()
+        XCTAssertEqual(script.cursors, [nil, "2026-12-04", "2026-11-20"], "空で続きがあれば、続けて読む")
+        XCTAssertEqual(model.items.map(\.id), ["a"])
+        XCTAssertEqual(model.phase, .loaded)
+    }
+
+    func testGivesUpAfterTheLimitAndKeepsTheNextSoNoEmptyClaimIsMade() async {
+        let empties = (0..<20).map { page([], next: "2026-11-\(String(format: "%02d", 30 - $0))") }
+        let script = Script(empties)
+        let model = model(script)
+        await model.load()
+        XCTAssertEqual(script.cursors.count, AdminInboxModel<AdminFeedbackItem>.maxEmptyReads + 1, "上限で止める")
+        XCTAssertTrue(model.items.isEmpty)
+        XCTAssertNotNil(model.next, "続きがあるので、空の文は出さず「続きを読み込む」を出す（画面は next で決める）")
+        XCTAssertEqual(model.phase, .loaded)
+        // 続きを読み込むと、また上限まで読む
+        await model.loadMore()
+        XCTAssertEqual(script.cursors.count, 2 * (AdminInboxModel<AdminFeedbackItem>.maxEmptyReads + 1))
+    }
+
+    func testLoadMoreAlsoReadsThroughEmptyPages() async {
+        let script = Script([page(["a"], next: "2026-12-10"), page([], next: "2026-11-26"), page(["b"], next: nil)])
+        let model = model(script)
+        await model.load()
+        await model.loadMore()
+        XCTAssertEqual(model.items.map(\.id), ["a", "b"])
+        XCTAssertNil(model.next)
+    }
+
+    func testEmptyAnswerWithoutNextIsARealEmpty() async {
+        let model = model(Script([page([], next: nil)]))
+        await model.load()
+        XCTAssertEqual(model.phase, .loaded)
+        XCTAssertTrue(model.items.isEmpty)
+        XCTAssertNil(model.next, "空の文を出してよいのは、読めて next が nil のときだけ")
+    }
+
+    // MARK: - 引いて更新を途中でやめる
+
+    /// 返事を待たせ、取り消されると CancellationError を投げる
+    private func slowModel(first: Result<AdminInboxPage<AdminFeedbackItem>, Error>) -> AdminInboxModel<AdminFeedbackItem> {
+        let count = Counter()
+        return AdminInboxModel { _ in
+            if count.bump() == 1 { return try first.get() }
+            try await Task.sleep(nanoseconds: 60_000_000_000)
+            return AdminInboxPage(items: [], next: nil)
+        }
+    }
+
+    private final class Counter: @unchecked Sendable {
+        private let lock = NSLock()
+        private var n = 0
+        func bump() -> Int { lock.withLock { n += 1; return n } }
+    }
+
+    func testCancelledPullRestoresThePreviousPhaseInsteadOfStayingOnTheSkeleton() async throws {
+        let model = slowModel(first: page([], next: nil))
+        await model.load()
+        XCTAssertEqual(model.phase, .loaded)
+        let task = Task { await model.load(force: true) }
+        try await Task.sleep(nanoseconds: 100_000_000)
+        task.cancel()
+        await task.value
+        XCTAssertEqual(model.phase, .loaded, "取り消されたあとも骨組みのまま止まっている")
+    }
+
+    func testPullFromFailureKeepsTheFailureAndNeverShowsTheSkeleton() async throws {
+        let model = slowModel(first: .failure(APIError.unreachable))
+        await model.load()
+        guard case .failed = model.phase else { return XCTFail("失敗の状態になっていない") }
+        let failed = model.phase
+        let task = Task { await model.load(force: true) }
+        try await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertEqual(model.phase, failed, "失敗から引いたとき、骨組みに替えない")
+        task.cancel()
+        await task.value
+        XCTAssertEqual(model.phase, failed, "取り消されたら元の失敗に戻る")
+    }
+
+    // MARK: - 通報の目印・時刻
+
+    func testReportIdsUseDayAndPositionNeverTheNote() {
+        let items = [AdminReportItem(day: "2026-12-17", kind: "photo", reason: "spam", note: "秘密の補足 123"),
+                     AdminReportItem(day: "2026-12-17", kind: "dm", reason: "spam", note: "別の補足"),
+                     AdminReportItem(day: "2026-12-16", kind: "user", reason: "other")]
+        let first = AdminInboxService.numbered(items, before: nil)
+        XCTAssertEqual(first.map(\.id), ["2026-12-17#0", "2026-12-17#1", "2026-12-16#0"])
+        XCTAssertFalse(first.map(\.id).joined().contains("補足"))
+        // 続き（その日の5件目から）は、続きの目印から数える。同じ件は何度読んでも同じ目印
+        let more = AdminInboxService.numbered(items, before: "2026-12-17.5")
+        XCTAssertEqual(more.map(\.id), ["2026-12-17#5", "2026-12-17#6", "2026-12-16#0"])
+        XCTAssertEqual(AdminInboxService.numbered(items, before: "2026-12-17.5").map(\.id), more.map(\.id))
+        let sameKindAndTime = AdminInboxModel<AdminReportItem>.unique(first + more, after: [])
+        XCTAssertEqual(sameKindAndTime.count, 5, "同じ補足、同じ時刻の2件でも、位置が違えば別の件")
+    }
+
+    func testTimeIsShownInJapanTimeLikeTheDayHeader() throws {
+        let text = try XCTUnwrap(AdminInboxText.time("2026-12-18T15:30:00Z", locale: Locale(identifier: "en_US_POSIX")))
+        XCTAssertTrue(text.contains("12:30"), "日本時間の 0:30 になっていない: \(text)")
+        XCTAssertTrue(text.uppercased().contains("AM"), text)
+    }
+
     func testEmptyScreenTextOnlyForARealEmptyAnswer() {
         XCTAssertEqual(AdminInboxText.emptyTitle, "この期間には届いていません")
         XCTAssertFalse(AdminInboxText.emptyTitle.contains("まだありません"))

@@ -32,7 +32,30 @@ struct AdminInboxService: AdminInboxServing {
     }
 
     func reports(before: String?, limit: Int) async throws -> AdminInboxPage<AdminReportItem> {
-        try await load("/user/admin/reports", before: before, limit: limit)
+        let page: AdminInboxPage<AdminReportItem> = try await load("/user/admin/reports", before: before, limit: limit)
+        return AdminInboxPage(items: Self.numbered(page.items, before: before), next: page.next)
+    }
+
+    /// 通報に、日の中の位置の目印を付ける。口は日ごとの列を新しい順に返し、続き（`2026-12-17.5`）は
+    /// 「その日の5件目から」なので、位置は続きの目印から数え始められる（同じ件は何度読んでも同じ目印）
+    static func numbered(_ items: [AdminReportItem], before: String?) -> [AdminReportItem] {
+        let parts = (before ?? "").split(separator: ".", maxSplits: 1).map(String.init)
+        let startDay = parts.first
+        let skip = parts.count == 2 ? Int(parts[1]) ?? 0 : 0
+        var position = 0
+        var current: String?
+        var started = false
+        return items.map { item in
+            if !started || item.day != current {
+                // 最初の日だけ、続きの目印の位置から数え始める
+                position = (!started && item.day != nil && item.day == startDay) ? skip : 0
+                current = item.day
+                started = true
+            }
+            defer { position += 1 }
+            return AdminReportItem(day: item.day, kind: item.kind, reason: item.reason, createdAt: item.createdAt,
+                                   note: item.note, position: position)
+        }
     }
 
     /// 答えは端末に残さない（口は `no-store` を返す。こちらも古い控えを読まない）
@@ -90,7 +113,6 @@ struct AdminFeedbackItem: Decodable, Equatable, Sendable, Identifiable {
     let day: String?
     let createdAt: String?
     let platform: String?
-    let screen: String?
     let appVersion: String?
     let os: String?
     /// 利用者の原文（500字で切ってある）。**データ**。解釈しない
@@ -100,14 +122,13 @@ struct AdminFeedbackItem: Decodable, Equatable, Sendable, Identifiable {
     let wantsReply: Bool
     let hasPhoto: Bool
 
-    init(id: String, day: String? = nil, createdAt: String? = nil, platform: String? = nil, screen: String? = nil,
+    init(id: String, day: String? = nil, createdAt: String? = nil, platform: String? = nil,
          appVersion: String? = nil, os: String? = nil, text: String, truncated: Bool = false,
          wantsReply: Bool = false, hasPhoto: Bool = false) {
         self.id = id
         self.day = day
         self.createdAt = createdAt
         self.platform = platform
-        self.screen = screen
         self.appVersion = appVersion
         self.os = os
         self.text = text
@@ -117,7 +138,7 @@ struct AdminFeedbackItem: Decodable, Equatable, Sendable, Identifiable {
     }
 
     private enum Keys: String, CodingKey {
-        case id, day, createdAt, platform, screen, appVersion, os, text, truncated, wantsReply, hasPhoto
+        case id, day, createdAt, platform, appVersion, os, text, truncated, wantsReply, hasPhoto
     }
 
     init(from decoder: Decoder) throws {
@@ -127,7 +148,6 @@ struct AdminFeedbackItem: Decodable, Equatable, Sendable, Identifiable {
         day = Self.string(c, .day)
         createdAt = Self.string(c, .createdAt)
         platform = Self.string(c, .platform)
-        screen = Self.string(c, .screen)
         appVersion = Self.string(c, .appVersion)
         os = Self.string(c, .os)
         text = Self.string(c, .text) ?? ""
@@ -162,16 +182,18 @@ struct AdminReportItem: Decodable, Equatable, Sendable, Identifiable {
 
     var knownKind: AdminReportKind? { AdminReportKind(rawValue: kind) }
 
-    /// 一覧の重なりを避ける目印（口は通報の ID を返さない）。**画面には出さない**
+    /// 一覧の重なりを避ける目印（口は通報の ID を返さない）。日と、その日の中の位置だけで作る
+    /// （補足の原文や通報された物の ID は入れない）。**画面には出さない**
     let id: String
 
-    init(day: String? = nil, kind: String, reason: String, createdAt: String? = nil, note: String? = nil) {
+    init(day: String? = nil, kind: String, reason: String, createdAt: String? = nil, note: String? = nil,
+         position: Int = 0) {
         self.day = day
         self.kind = kind
         self.reason = reason
         self.createdAt = createdAt
         self.note = note
-        id = [day, createdAt, kind, reason, note].map { $0 ?? "" }.joined(separator: "\u{1F}")
+        id = "\(day ?? "none")#\(position)"
     }
 
     private enum Keys: String, CodingKey { case day, kind, reason, createdAt, note }

@@ -253,7 +253,14 @@ private struct AdminInboxPageView<Item: Identifiable & Equatable & Sendable, Hea
     private var loaded: some View {
         let shown = visible(model.items)
         if let notice = model.notice { noticeRow(notice) }
-        if model.items.isEmpty {
+        if model.items.isEmpty && model.next != nil {
+            // 空でも、続きがある（口は1回に14日分しか見ない）。「届いていません」とは言わない
+            Text(AdminInboxText.moreAhead)
+                .font(JPFont.footnote)
+                .foregroundStyle(WebTheme.text2)
+                .padding(.horizontal, JPSpace.xxs)
+                .accessibilityIdentifier("\(idPrefix).moreAhead")
+        } else if model.items.isEmpty {
             EmptyState(icon: "tray", title: AdminInboxText.emptyTitle, message: emptyMessage)
                 .accessibilityIdentifier("\(idPrefix).empty")
         } else if shown.isEmpty {
@@ -268,7 +275,7 @@ private struct AdminInboxPageView<Item: Identifiable & Equatable & Sendable, Hea
             .accessibilityIdentifier("\(idPrefix).filteredEmpty")
         } else {
             ForEach(AdminInboxText.groups(shown, day: day)) { group in
-                SettingsGroup(AdminInboxText.dayLabel(group.day)) {
+                SettingsGroup(AdminInboxText.dayLabel(group.day) ?? AdminInboxText.unknownDay) {
                     ForEach(Array(group.items.enumerated()), id: \.element.id) { index, item in
                         if index > 0 { JPCardDivider() }
                         row(item)
@@ -276,7 +283,7 @@ private struct AdminInboxPageView<Item: Identifiable & Equatable & Sendable, Hea
                 }
             }
         }
-        if !model.items.isEmpty { footer }
+        if !model.items.isEmpty || model.next != nil { footer }
     }
 
     /// 続きがあれば「続きを読み込む」、終わりなら読める範囲を言う
