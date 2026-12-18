@@ -6,6 +6,8 @@ enum AdminRoute: Hashable {
     case detail(String)
     case activity
     case siteHero
+    case feedback
+    case reports
     case aiUsage
 }
 
@@ -78,6 +80,8 @@ private struct AdminHomeScreen: View {
             case .detail(let id): AdminPhotoDetailView(model: model, photoId: id)
             case .activity: AdminActivityView(model: model)
             case .siteHero: SiteHeroAdminView()
+            case .feedback: AdminFeedbackView()
+            case .reports: AdminReportsView()
             case .aiUsage: AdminAiUsageView()
             }
         }
@@ -143,11 +147,26 @@ private struct AdminHomeScreen: View {
             .buttonStyle(JPRowButtonStyle())
             .accessibilityIdentifier("admin.siteHero")
             JPCardDivider()
-            Button { route = .aiUsage } label: {
-                JPRowLabel(title: AdminAiUsageText.title, detail: AdminAiUsageText.detail)
+            // 意見箱、通報、AI の使用量（読むだけ・件数は出さない）。1つの Group にして、ビルダーの子の上限（10）を越えない
+            Group {
+                Button { route = .feedback } label: {
+                    JPRowLabel(title: AdminInboxText.feedbackTitle, detail: AdminInboxText.feedbackDetail)
+                }
+                .buttonStyle(JPRowButtonStyle())
+                .accessibilityIdentifier("admin.feedback")
+                JPCardDivider()
+                Button { route = .reports } label: {
+                    JPRowLabel(title: AdminInboxText.reportsTitle, detail: AdminInboxText.reportsDetail)
+                }
+                .buttonStyle(JPRowButtonStyle())
+                .accessibilityIdentifier("admin.reports")
+                JPCardDivider()
+                Button { route = .aiUsage } label: {
+                    JPRowLabel(title: AdminAiUsageText.title, detail: AdminAiUsageText.detail)
+                }
+                .buttonStyle(JPRowButtonStyle())
+                .accessibilityIdentifier("admin.aiUsage")
             }
-            .buttonStyle(JPRowButtonStyle())
-            .accessibilityIdentifier("admin.aiUsage")
             JPCardDivider()
             Button { route = .activity } label: {
                 JPRowLabel(title: AdminText.activity, detail: AdminText.activityDetail)

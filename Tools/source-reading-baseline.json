@@ -238,6 +238,7 @@
     "YubiReviewTests.swift": 6
   },
   "keepFiles": {
+    "AdminInboxSafetyWiringTests.swift": 2,
     "AppReview1126Tests.swift": 20,
     "AppReviewFixesTests.swift": 8,
     "CamperRemovalTests.swift": 4,

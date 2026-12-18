@@ -1,6 +1,7 @@
 {
   "note": "実装のソースを文字で読む試験を残してよいファイルと、その理由（どの不具合・審査の決まり・全体の見張りか）。足すときは、値や動きで確かめられない理由を書く。読む回数は source-reading-baseline.json の keepFiles が見張る（増えたら NG）",
   "keep": {
+    "AdminInboxSafetyWiringTests.swift": "管理画面の意見箱と通報で、利用者の原文を Text(verbatim:) だけで出し（リンク・書式にしない）、端末に残さない見張り。見た目の部品は型の値で確かめられない（2本だけ）",
     "AppReview1126Tests.swift": "App Store 審査の資料と実装の整合（審査に出す文と画面の突き合わせ）",
     "AppReviewFixesTests.swift": "App Store 審査の指摘の整合（資料と画面の突き合わせ）",
     "CamperRemovalTests.swift": "消した機能（キャンピングカー）の残りが無いことを全体で見張る",
