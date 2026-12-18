@@ -80,11 +80,6 @@ def server_endpoints(root: Path):
     for f in sorted(api_user.glob("serverless.*.yml")):
         if USER_API_IMPORT in f.read_text(encoding="utf-8"):
             files.append(f)
-    # 管理 API（`api/serverless.yml`・別の HTTP API）の `/admin/` 以下の口も同じ口として読む（管理画面 `AdminPhotoService`・
-    # 2026-12-18）。`/photos/{id}` など user API と同じ綴りの道は混ぜない（どちらの API の口か見分けがつかなくなる）
-    admin_file = root / "api" / "serverless.yml"
-    admin_only = {admin_file} if admin_file.exists() else set()
-    files += sorted(admin_only)
     endpoints = {}
     # httpApi の各項目は path → method → （あれば）authorizer の順で並ぶ
     pattern = re.compile(
@@ -96,8 +91,6 @@ def server_endpoints(root: Path):
         body = text.split("\nfunctions:\n", 1)[-1].split("\nresources:\n", 1)[0]
         for m in pattern.finditer(body):
             path = normalize(m.group("path"))
-            if f in admin_only and not path.startswith("/admin/"):
-                continue
             method = m.group("method").upper()
             needs_auth = "authorizer" in m.group("rest")
             endpoints[(method, path)] = needs_auth
