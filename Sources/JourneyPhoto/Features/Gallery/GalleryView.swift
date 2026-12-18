@@ -191,8 +191,10 @@ struct GalleryView: View {
             // 再開した時点の `auth.userId` で前の人の集合を記録しない
             let userId = auth.userId
             model.expect(viewerId: userId)
-            // 人が決まった・替わった → フォロー中の人の写真を上に出した所の基準を読み直す（札 #595）
-            followingBaseline.capture(viewer: userId, store: followingSeenStore)
+            // 人が決まった・替わった → フォロー中の人の写真を上に出した所の基準を読み直す（札 #595）。
+            // 2026-12-18 判断（札 #967）: **同じ人のままなら読み直さない。** 詳細から戻ると `.task` が走り直し、
+            // ここで覚え（上に出した端から進んでいる）を読み直すと、3件出ていた帯が0件になった。読み直すのは引き下げだけ
+            followingBaseline.captureIfViewerChanged(viewer: userId, store: followingSeenStore)
             // **人が替わったら一覧を読み直す**（前の人の限定公開を捨てる）。
             // 初回（`shownViewer` がまだ無い）は上の `.task` が読むので何もしない
             if let previous = shownViewer, previous != userId {
@@ -1140,6 +1142,13 @@ struct FollowingBaseline: Equatable {
         seen = store.seen(for: viewer)
         shown = nil
         followees = []
+    }
+
+    /// 人が決まった・替わったときだけ `capture` する。同じ人のまま呼ばれたら（詳細から戻って `.task` が走り直した回）何もしない——
+    /// 上に出した端から進んだ覚えで読み直すと、いま出している帯が空になる（札 #967）
+    mutating func captureIfViewerChanged(viewer: String?, store: FollowingSeenStore) {
+        guard self.viewer != viewer else { return }
+        capture(viewer: viewer, store: store)
     }
 
     /// 「おすすめの人」で新しくフォローした（頭へ送るので、上に出す分も決め直す）
