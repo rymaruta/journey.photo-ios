@@ -452,6 +452,16 @@ final class BadgeCatalogTests: XCTestCase {
         XCTAssertTrue(items.allSatisfy { $0.progress == nil })
     }
 
+    /// 札 #572: 進み具合の行は読めるまでも2行分の高さを取る（読めたあとに棚・詳細が飛ばない）。戻すと落ちる
+    func testProgressLineReservesTwoLinesOfHeight() {
+        XCTAssertEqual(BadgeShelfRules.progressPlaceholder.components(separatedBy: "\n").count, 2)
+        XCTAssertTrue(BadgeShelfRules.reservesProgress(mode: .mine))
+        XCTAssertFalse(BadgeShelfRules.reservesProgress(mode: .other(userId: "u1")))
+        // 実際の2行の文は、空けた高さ（2行）に収まる
+        let text = BadgeCatalog.progressText("prefectures", progress: BadgeProgress(count: 13, tier: 1, next: 30), earned: true)
+        XCTAssertEqual(text?.components(separatedBy: "\n").count, 2)
+    }
+
     /// 「あと◯で次」「達成」「あと◯枚」（板 Shelf）
     func testProgressTexts() {
         XCTAssertEqual(BadgeCatalog.progressText("prefectures", progress: BadgeProgress(count: 30, tier: 2, next: 47), earned: true),

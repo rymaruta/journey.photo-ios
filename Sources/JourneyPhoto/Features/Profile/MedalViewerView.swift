@@ -127,6 +127,13 @@ struct MedalViewerView: View {
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 32)
                     .accessibilityIdentifier("medalViewer.mapNote")
+            } else if onShowMap != nil {
+                // 2026-12-18 判断（札 #572）: 読めるまで・読めなかったときも一行の場所を空けておく（下のボタンが飛ばない）
+                Text(BadgeShelfRules.progressPlaceholder)
+                    .font(JPFont.footnote)
+                    .multilineTextAlignment(.center)
+                    .opacity(0)
+                    .accessibilityHidden(true)
             }
             if let onShowMap {
                 Button(action: onShowMap) {
