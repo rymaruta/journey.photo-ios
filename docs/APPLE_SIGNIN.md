@@ -58,23 +58,18 @@
 
 1. <https://github.com/rymaruta/journey.photo-web/settings/variables/actions> で、変数 `APPLE_SIGNIN_ENABLED` を `true` にする
 2. 付ける前の Cognito のプールの設定を控える（下の 2）
-3. Deploy API Lambdas を流す。別のスタックが配られ、**Cognito のプールにトリガーが3つ付きます**（Define・Create・Verify。
-   ログイン全体に関わる変更）。同じ回で user API の段に `POST /auth/apple` の流量の制限（秒 5 件・瞬間 10 件）が付きます
+3. Deploy API Lambdas を流す。別のスタックが配られます。同じ回で user API の段に `POST /auth/apple` の流量の制限（秒 5 件・瞬間 10 件）が付きます
+4. Maintenance の `attach-apple-triggers`（staging は `attach-apple-triggers-staging`）を、下見で流してから apply で流す。
+   **Cognito のプールにトリガーが3つ付きます**（Define・Create・Verify。ログイン全体に関わる変更）。
+   2026-12-01 から、トリガーはスタックでは付けません（serverless の `existing: true` を外した。反映が止まる件の直し）
 
 ## 2. トリガーを付ける前と後に、プールの設定を比べる
 
-serverless の「既にあるプールにトリガーを付ける」仕組みは `UpdateUserPool` を呼びます。`UpdateUserPool` は
-**渡さなかった項目を既定に戻す**ことがあるので、付ける前と後で比べます。
+`attach-apple-triggers` は `UpdateUserPool` を呼びます。`UpdateUserPool` は**渡さなかった項目を既定に戻す**ことがあるので、
+道具は今の設定を丸ごと送り返し、付けたあと読み直して、LambdaConfig の3つ以外が変わっていないかを照らします。
+念のため、付ける前と後に Maintenance の `signin-readiness` を流し、「プールの設定の指紋」を比べます。
 
-```bash
-aws cognito-idp describe-user-pool --user-pool-id <プールの ID> --query UserPool > before.json
-# ここで Deploy API Lambdas を流す
-aws cognito-idp describe-user-pool --user-pool-id <プールの ID> --query UserPool > after.json
-diff <(jq -S 'del(.LastModifiedDate, .LambdaConfig)' before.json) <(jq -S 'del(.LastModifiedDate, .LambdaConfig)' after.json)
-jq '.LambdaConfig' after.json
-```
-
-- 1つ目の `diff` は**何も出ないのが正しい**（トリガー以外は変わらない）。出たら、戻す（下の 5）
+- 指紋は**同じなのが正しい**（トリガー以外は変わらない）。違ったら、戻す（下の 5）
 - `LambdaConfig` には、今の PostConfirmation に加えて `DefineAuthChallenge`・`CreateAuthChallenge`・`VerifyAuthChallengeResponse` が
   同じ1つの関数（`photo-gallery-apple-signin-<環境>-appleAuthChallenge`）を指していること
 
@@ -97,10 +92,10 @@ jq '.LambdaConfig' after.json
 
 1. アプリのクライアントから `ALLOW_CUSTOM_AUTH` を外す（3 と同じく、今の設定を読んでから1つだけ外す）。
    これで Apple でのログインは止まり、メールのログインはそのまま
-2. 変数 `APPLE_SIGNIN_ENABLED` を `false` にする
-3. `aws cloudformation delete-stack --stack-name photo-gallery-apple-signin-<環境>`
-4. `aws cognito-idp describe-user-pool` で `LambdaConfig` を見る。Define・Create・Verify が残っていたら外す
-   （PostConfirmation は残す。外すときも 2 と同じく前後を比べる）
+2. Maintenance の `attach-apple-triggers` を `remove=true` で流し、Define・Create・Verify を外す
+   （この関数を指すものだけを外す。PostConfirmation は残る。前後を 2 と同じく比べる）
+3. 変数 `APPLE_SIGNIN_ENABLED` を `false` にする
+4. `aws cloudformation delete-stack --stack-name photo-gallery-apple-signin-<環境>`（ワークフローを通して）
 5. 次の Deploy API Lambdas で、user API の段の `POST /auth/apple` の流量の設定も消える
 
 逆の順（スタックを先に消す）だと、クライアントが CUSTOM_AUTH を受けたまま、トリガーの関数が無い時間ができます。
