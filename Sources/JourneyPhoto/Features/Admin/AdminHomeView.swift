@@ -6,6 +6,7 @@ enum AdminRoute: Hashable {
     case detail(String)
     case activity
     case siteHero
+    case aiUsage
 }
 
 /// 管理画面のトップ（管理者だけ・設定の「管理画面」から）。
@@ -68,6 +69,7 @@ private struct AdminHomeScreen: View {
             case .detail(let id): AdminPhotoDetailView(model: model, photoId: id)
             case .activity: AdminActivityView(model: model)
             case .siteHero: SiteHeroAdminView()
+            case .aiUsage: AdminAiUsageView()
             }
         }
     }
@@ -131,6 +133,12 @@ private struct AdminHomeScreen: View {
             }
             .buttonStyle(JPRowButtonStyle())
             .accessibilityIdentifier("admin.siteHero")
+            JPCardDivider()
+            Button { route = .aiUsage } label: {
+                JPRowLabel(title: AdminAiUsageText.title, detail: AdminAiUsageText.detail)
+            }
+            .buttonStyle(JPRowButtonStyle())
+            .accessibilityIdentifier("admin.aiUsage")
             JPCardDivider()
             Button { route = .activity } label: {
                 JPRowLabel(title: AdminText.activity, detail: AdminText.activityDetail)
