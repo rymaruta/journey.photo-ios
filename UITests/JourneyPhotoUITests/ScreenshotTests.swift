@@ -1833,6 +1833,8 @@ final class ScreenshotTests: JPUITestCase {
         app.launchArguments += ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"]
         app.launchArguments += ["-JPPreviewUserId", Self.previewUserId]
         app.launchArguments += ["-foundingGift.done.\(Self.previewUserId)", "YES"]
+        // 管理画面の入口の端末の確認（Face ID・パスコード）を飛ばす（Debug のみ）。無いと、パスコードのあるシミュレータは確認の窓で止まる
+        app.launchArguments += ["-JPPreviewSkipDeviceAuth", "YES"]
         app.launch()
 
         let agree = app.buttons["legal.agree"]

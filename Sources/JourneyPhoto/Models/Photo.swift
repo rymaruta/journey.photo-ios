@@ -47,6 +47,9 @@ struct Photo: Identifiable, Decodable, Equatable {
     /// owner が手で選んだ「おすすめ」。トップのカテゴリ別の特集に出る
     /// （Web の `lib/utils/featured.ts`）。
     let featured: Bool?
+    /// おすすめを付けた日時（ISO 8601）。サーバーが付けた回にだけ書く（2026-12-16 から。それ以前の印には無い）。
+    /// 管理の一覧（`GET /admin/photos`）だけが返す。読むのは管理画面（`AdminPhotoRow.featuredDate`）
+    let featuredAt: String?
 
     /// 同じ投稿としてまとめる印。**行は1枚ずつのまま**
     /// （個別ページもサイトマップもこれまでどおり）で、

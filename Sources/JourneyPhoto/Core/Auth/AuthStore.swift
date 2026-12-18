@@ -490,6 +490,8 @@ final class AuthStore: ObservableObject {
         gateway.forgetProviderSessions()
         // ログイン画面の Apple・Google のボタンの前回の答えも消す（2026-11-23 判断。次の人は「覚えが無い」から始める）
         externalSignInMemory.forget()
+        // 管理画面の入口の確認（5分の猶予）も次の人に引き継がない（`AdminEntryGate`・2026-12-18）
+        DeviceOwnerAuthMemory.shared.forget()
         // サーバーの AI への同意も次の人に引き継がない（札 #826・2026-12-04 判断）。同じ人が入り直したら、次に送る前にまた聞く
         AIServerConsent.removeData(for: leaving ?? userId, defaults: consentDefaults)
         state = .signedOut

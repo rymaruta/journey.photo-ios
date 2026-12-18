@@ -19,6 +19,11 @@ enum RelativeTime {
     /// 読めない時刻は何も出さない。
     static func ago(_ iso: String?, now: Date = Date(), calendar: Calendar = .current) -> String? {
         guard let iso, let date = ServerDate.parse(iso) else { return nil }
+        return ago(date, now: now, calendar: calendar)
+    }
+
+    /// 読み終えた時刻から書く（`ago(_ iso:)` と同じ決まり。文字に書き戻して読み直さない）
+    static func ago(_ date: Date, now: Date = Date(), calendar: Calendar = .current) -> String {
         if date > now { return L("たった今", "just now") }
         if calendar.isDate(date, inSameDayAs: now) {
             return elapsed(now.timeIntervalSince(date))

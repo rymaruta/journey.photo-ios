@@ -44,6 +44,19 @@ enum PreviewSession {
         #endif
     }
 
+    /// 管理画面の入口の端末の確認（Face ID・パスコード）を飛ばす（Debug のみ・UI テストだけ）。`-JPPreviewSkipDeviceAuth YES`。
+    /// 2026-12-18 判断: シミュレータにパスコードがあると確認の窓が出て UI テストが止まるため。Release では必ず false
+    /// （`DeviceOwnerAuthenticators.standard`）
+    static let skipDeviceAuthKey = "JPPreviewSkipDeviceAuth"
+
+    static var skipsDeviceAuth: Bool {
+        #if DEBUG
+        return UserDefaults.standard.bool(forKey: skipDeviceAuthKey)
+        #else
+        return false
+        #endif
+    }
+
     /// ログイン画面を、登録の確認コードの画面（6桁の箱）から開く（Debug のみ・UI テストだけ）。`-JPPreviewVerificationCode YES`。
     /// 2026-11-23 判断: 本物の Cognito に登録せずに確認コードの画面の絵を撮り、見本の認証（`-JPPreviewLocalBackend`）と
     /// 合わせて「6桁で自動で確かめてログインする」流れを確かめるため。送り先は見本のメール（`PreviewBackend.email`）。Release では必ず false

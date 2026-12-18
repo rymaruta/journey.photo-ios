@@ -148,6 +148,12 @@ struct AdminPhotoDetailView: View {
                 .font(JPFont.footnote)
                 .foregroundStyle(WebTheme.text2)
                 .accessibilityIdentifier("admin.detail.state")
+            if let featured = AdminPhotoText.featuredLine(row, now: context.now, calendar: context.calendar) {
+                Text(featured)
+                    .font(JPFont.footnote)
+                    .foregroundStyle(WebTheme.text2)
+                    .accessibilityIdentifier("admin.detail.featuredAt")
+            }
             let marks = AdminPhotoText.marks(row, context)
             if !marks.isEmpty {
                 Text(marks.joined(separator: "、")).font(JPFont.footnote).foregroundStyle(WebTheme.accent)
