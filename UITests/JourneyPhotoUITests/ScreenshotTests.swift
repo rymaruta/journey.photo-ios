@@ -11387,13 +11387,12 @@ final class ScreenshotTests: JPUITestCase {
     /// 札は番号ではなく題で選ぶので、帯の数や並びが変わっても同じ1枚を開く。開けなければ false
     private func reopenFeedTile(_ app: XCUIApplication, key: String) -> Bool {
         let tile = app.buttons.matching(NSPredicate(format: "identifier == %@ AND label BEGINSWITH %@", "feed.photo", key)).firstMatch
-        let lowPoint = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
-        let highPoint = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
-        for (from, to) in [(lowPoint, highPoint), (highPoint, lowPoint)] {
+        // 2026-12-18 判断（札 #961）: 送りは既にある `dragFeed`、待ちは `pollUntil`（座標の決め打ちと眠りを増やさない）。
+        // 下へ（指は上へ）、だめなら上へ（指は下へ）。`dragFeed` は画面の高さの4割までに丸める
+        for dy: CGFloat in [-1000, 1000] {
             var pushes = 0
-            while !(tile.waitForExistence(timeout: 3) && tile.isHittable), pushes < Self.shelfPushLimit {
-                from.press(forDuration: 0.05, thenDragTo: to)
-                Thread.sleep(forTimeInterval: 1)
+            while !pollUntil(timeout: 3, what: "開き直す札 \(key)", { tile.exists && tile.isHittable }), pushes < Self.shelfPushLimit {
+                dragFeed(app, by: dy)
                 pushes += 1
             }
             if tile.exists && tile.isHittable { break }
