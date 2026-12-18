@@ -81,20 +81,43 @@ def server_endpoints(root: Path):
         if USER_API_IMPORT in f.read_text(encoding="utf-8"):
             files.append(f)
     endpoints = {}
-    # httpApi の各項目は path → method → （あれば）authorizer の順で並ぶ
-    pattern = re.compile(
-        r"path:\s*(?P<path>\S+)\s*\n\s*method:\s*(?P<method>\w+)(?P<rest>(?:\s*\n(?!\s*- httpApi)[^\n]*)*)"
-    )
     for f in files:
-        text = f.read_text(encoding="utf-8")
-        # 関数の並び（`functions:`）の中だけを見る。`resources:` の中の字（認可の部品の名前など）を口の続きと読まない
-        body = text.split("\nfunctions:\n", 1)[-1].split("\nresources:\n", 1)[0]
-        for m in pattern.finditer(body):
-            path = normalize(m.group("path"))
-            method = m.group("method").upper()
-            needs_auth = "authorizer" in m.group("rest")
-            endpoints[(method, path)] = needs_auth
+        endpoints.update(_routes_in(f))
     return endpoints
+
+
+# httpApi の各項目は path → method → （あれば）authorizer の順で並ぶ
+_ROUTE = re.compile(
+    r"path:\s*(?P<path>\S+)\s*\n\s*method:\s*(?P<method>\w+)(?P<rest>(?:\s*\n(?!\s*- httpApi)[^\n]*)*)"
+)
+
+
+def _routes_in(f: Path):
+    """1つの serverless の設定から (メソッド, パス) → 認証が要るか。**ファイルごと**に正規表現をかける。"""
+    text = f.read_text(encoding="utf-8")
+    # 関数の並び（`functions:`）の中だけを見る。`resources:` の中の字（認可の部品の名前など）を口の続きと読まない
+    body = text.split("\nfunctions:\n", 1)[-1].split("\nresources:\n", 1)[0]
+    out = {}
+    for m in _ROUTE.finditer(body):
+        out[(m.group("method").upper(), normalize(m.group("path")))] = "authorizer" in m.group("rest")
+    return out
+
+
+ADMIN_PREFIX = "/admin/"
+
+
+def admin_endpoints(root: Path):
+    """管理 API（`api/serverless.yml`・user API とは別の HTTP API）の `/admin/` 以下の口。
+
+    管理画面（`AdminPhotoService`・2026-12-18）が叩く。**`/admin/` 以下だけ読む**——`/photos/{id}` など
+    user API と同じ綴りの道を混ぜると、どちらの API の口か見分けがつかなくなる。
+    ファイルが無いとき（環境の隣の photo-gallery は `api-user` などだけを部分で取る）は None
+    （「見ていない」と言って飛ばす。サーバーに無いとは言わない）。
+    """
+    f = root / "api" / "serverless.yml"
+    if not f.exists():
+        return None
+    return {k: v for k, v in _routes_in(f).items() if k[1].startswith(ADMIN_PREFIX)}
 
 
 # 別のスタックが user API の HTTP API に経路を足すときに取り込む書き出しの名前
@@ -229,10 +252,17 @@ def main() -> int:
         return 0
 
     server = server_endpoints(root)
+    admin = admin_endpoints(root)
+    if admin is not None:
+        server.update(admin)
     calls = app_calls(HERE)
 
     problems = []
+    unseen = []
     for (method, path), (authed, where) in sorted(calls.items()):
+        if admin is None and path.startswith(ADMIN_PREFIX) and (method, path) not in server:
+            unseen.append(f"{method} {path}")
+            continue
         if (method, path) not in server:
             problems.append(f"{where}: {method} {path} はサーバーにありません（404 になります）")
             continue
@@ -243,6 +273,8 @@ def main() -> int:
     problems += choice_problems(root)
 
     unused = sorted(k for k in server if k not in calls)
+    if unseen:
+        print(f"管理 API（api/serverless.yml）が見つからないので、見ていない口（{len(unseen)}）: " + "、".join(unseen))
 
     # **どのブランチと突き合わせたかを必ず言う。**
     #
