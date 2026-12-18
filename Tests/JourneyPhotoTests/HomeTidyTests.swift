@@ -136,4 +136,36 @@ final class HomeTidyTests: XCTestCase {
         store.removeData(for: "me")
         XCTAssertNil(store.seen(for: "me"))
     }
+
+    /// 🔴 札 #967: 詳細から戻ると `.task` が走り直す。同じ人のまま基準を読み直すと、上に出して進んだ覚えで帯が空になった。
+    /// 同じ人なら読み直さず（帯は残る）、人が替わったときと引き下げだけが読み直す
+    func testFollowingStripSurvivesTaskRerunForSameViewer() throws {
+        let suite = "HomeTidyTests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = FollowingSeenStore(defaults: defaults)
+        var baseline = FollowingBaseline()
+        let photos = [try photo("a", owner: "f", at: "2026-10-01T00:00:00Z"),
+                      try photo("b", owner: "f", at: "2026-10-02T00:00:00Z"),
+                      try photo("c", owner: "g", at: "2026-10-03T00:00:00Z")]
+
+        func strip() -> [String] {
+            let shown = HomeFeed.followingFresh(photos, viewerId: "me", followingIds: ["f", "g"], seen: baseline.seen)
+            if let newest = shown.compactMap(\.createdAt).max() { store.mark(newest, for: "me") }   // 画面が出した端から覚える
+            return shown.map(\.id)
+        }
+
+        baseline.captureIfViewerChanged(viewer: "me", store: store)
+        XCTAssertEqual(strip().count, 3, "最初は3件出る")
+        // 詳細から戻って `.task` が走り直した回（同じ人）
+        baseline.captureIfViewerChanged(viewer: "me", store: store)
+        XCTAssertEqual(strip().count, 3, "戻ると帯が3件から0件になった")
+        // 引き下げは読み直す（出した分は上から外れる）
+        baseline.capture(viewer: "me", store: store)
+        XCTAssertEqual(strip(), [])
+        // 人が替わったら読み直す
+        baseline.captureIfViewerChanged(viewer: "other", store: store)
+        XCTAssertEqual(baseline.viewer, "other")
+        XCTAssertNil(baseline.seen)
+    }
 }
