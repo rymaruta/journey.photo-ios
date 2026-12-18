@@ -330,9 +330,12 @@ final class APIClientThrottleRetryTests: XCTestCase {
 
     /// 本番の配線は書く枠も共通のものを渡す
     func testProductionWiringUsesTheSharedWriteLimiter() throws {
-        for path in ["Sources/JourneyPhoto/App/AppEnvironment.swift", "Sources/JourneyPhoto/Core/Networking/PreviewBackend.swift"] {
+        // 本番の APIClient は `APIClient.app(...)` の1か所で作る（2026-12-18・管理 API の口も同じ作り）
+        let expected = [("Sources/JourneyPhoto/Core/Networking/PreviewBackend.swift", "writeLimiter: RequestLimiter.sharedWrites"),
+                        ("Sources/JourneyPhoto/App/AppEnvironment.swift", "APIClient.app(")]
+        for (path, needle) in expected {
             let source = try AppSources.text(path)
-            XCTAssertTrue(source.contains("writeLimiter: RequestLimiter.sharedWrites"), "\(path) が共通の書く枠を使っていない")
+            XCTAssertTrue(source.contains(needle), "\(path) が共通の書く枠の作り方を使っていない")
         }
     }
 
@@ -360,9 +363,11 @@ final class APIClientThrottleRetryTests: XCTestCase {
 
     /// 本番の配線(`AppEnvironment`・`APIClient.app()`)は共通の絞りを渡す。外すと画面ごとの実体が別枠になる
     func testProductionWiringUsesTheSharedLimiter() throws {
-        for path in ["Sources/JourneyPhoto/App/AppEnvironment.swift", "Sources/JourneyPhoto/Core/Networking/PreviewBackend.swift"] {
+        let expected = [("Sources/JourneyPhoto/Core/Networking/PreviewBackend.swift", "limiter: RequestLimiter.shared"),
+                        ("Sources/JourneyPhoto/App/AppEnvironment.swift", "APIClient.app(")]
+        for (path, needle) in expected {
             let source = try AppSources.text(path)
-            XCTAssertTrue(source.contains("limiter: RequestLimiter.shared"), "\(path) が共通の絞りを使っていない")
+            XCTAssertTrue(source.contains(needle), "\(path) が共通の絞りの作り方を使っていない")
         }
     }
 

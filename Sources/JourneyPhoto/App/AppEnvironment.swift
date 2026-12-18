@@ -23,6 +23,8 @@ final class AppEnvironment: ObservableObject {
     let dayWords: DayWordsService
     /// Web のトップの大きな写真の設定（管理者だけ・2026-12-16）
     let siteHero: SiteHeroService
+    /// 管理画面の写真の口（管理者だけ・管理 API・2026-12-18）
+    let adminPhotos: AdminPhotoService
     let notifications: NotificationService
     let moderation: ModerationService
     let account: AccountService
@@ -82,9 +84,7 @@ final class AppEnvironment: ObservableObject {
          api: APIClient? = nil) {
         // 起動直後の停止の切り分け（UI テストのときだけ・`PerfRecorder.event`・2026-11-07 札 #435 / #429）
         defer { PerfRecorder.shared.event("AppEnvironment.init") }   // 作り終えた時刻（始めは1つ前の出来事から読む）
-        let api = api ?? APIClient(tokenProvider: tokenProvider, session: PreviewBackend.session,
-                                          limiter: RequestLimiter.shared, writeLimiter: RequestLimiter.sharedWrites,
-                                          retryPause: APIClient.previewRetryPause)
+        let api = api ?? APIClient.app(tokenProvider: tokenProvider)
         self.api = api
         self.gallery = gallery
         self.spots = spots
@@ -98,6 +98,8 @@ final class AppEnvironment: ObservableObject {
         self.savedSpots = SavedSpotService(api: api)
         self.dayWords = DayWordsService(api: api)
         self.siteHero = SiteHeroService(api: api)
+        // 管理 API は別の根（`JPApiBaseURL`）。キーの無いテストの回は、渡された口をそのまま使う
+        self.adminPhotos = AdminPhotoService(api: AppConfig.adminAPIBaseURL.map { APIClient.app(baseURL: $0, tokenProvider: tokenProvider) } ?? api)
         self.spotWants = SpotWantsService(api: api)
         self.notifications = NotificationService(api: api)
         self.moderation = ModerationService(api: api)

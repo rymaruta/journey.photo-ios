@@ -60,7 +60,8 @@ final class V2HomeSearchNotificationsTests: XCTestCase {
     /// メニュー（≡）には管理者の行を置かない。管理画面の行は、押すと何が起きるかを名前で言う（2026-11-15 判断）
     func testAdminEntryLivesInSettings() throws {
         XCTAssertEqual(AdminText.title, "管理画面")
-        XCTAssertEqual(AdminText.webPhotos, "写真の管理（Web）")
+        XCTAssertEqual(AdminText.review, "写真の確認")
+        XCTAssertEqual(AdminText.web, "Web の管理を開く")
         XCTAssertEqual(AdminText.siteHero, "Web のトップの写真")
     }
 }
