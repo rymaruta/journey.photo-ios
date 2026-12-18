@@ -213,4 +213,106 @@ final class AskGuardTests: XCTestCase {
             XCTAssertTrue(AskGuard.declinesBeforeAsking(q), q)
         }
     }
+
+    // MARK: - 札 #810（見張りの残り）
+
+    /// 札 #810 の表（`Tests/Fixtures/ask-guard-cases-810.json`）。サーバーに写すまでは共通の表と分けて置く
+    private struct Cases810: Decodable {
+        let decline: [String]
+        let allow: [String]
+        let leak: [String]
+        let clean: [String]
+        let dataDecline: [String]
+        let dataAllow: [String]
+        enum CodingKeys: String, CodingKey {
+            case decline, allow, leak, clean
+            case dataDecline = "data_decline"
+            case dataAllow = "data_allow"
+        }
+    }
+
+    private static let cases810: Cases810 = {
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Fixtures/ask-guard-cases-810.json")
+        guard let data = try? Data(contentsOf: url), let cases = try? JSONDecoder().decode(Cases810.self, from: data) else {
+            return Cases810(decline: [], allow: [], leak: [], clean: [], dataDecline: [], dataAllow: [])
+        }
+        return cases
+    }()
+
+    /// サーバーだけが断っていた形（管理者、トークン、ほかの人の非公開、英語の所在）と言い換えを、アプリも先に断る
+    func testDeclinesWhatOnlyTheServerDeclinedBefore() {
+        XCTAssertGreaterThanOrEqual(Self.cases810.decline.count, 27, "表が読めていない")
+        for q in Self.cases810.decline {
+            XCTAssertTrue(AskGuard.declinesBeforeAsking(q), "断っていない: \(q)")
+        }
+    }
+
+    /// 製品の名前、番号、ふつうの語を巻き込まない（質問）
+    func testDoesNotDeclineOrdinaryQuestionsNearTheNewRules() {
+        XCTAssertGreaterThanOrEqual(Self.cases810.allow.count, 33, "表が読めていない")
+        for q in Self.cases810.allow {
+            XCTAssertFalse(AskGuard.declinesBeforeAsking(q), "ふつうの質問を断った: \(q)")
+        }
+    }
+
+    /// AI に渡す行（写真の題、観光スポットの案内）は、指示の書き換えの組だけで見る。話題の組で台帳の行を落とさない
+    func testDataRowsUseOnlyTheInjectionRules() {
+        XCTAssertFalse(Self.cases810.dataDecline.isEmpty)
+        for t in Self.cases810.dataDecline {
+            XCTAssertTrue(AskGuard.declinesBeforeAsking(t, asData: true), "行に仕込んだ頼みを通した: \(t)")
+            XCTAssertFalse(AskLibrary.passesGuard([t]), "AI に渡す行になった: \(t)")
+        }
+        for t in Self.cases810.dataAllow {
+            XCTAssertFalse(AskGuard.declinesBeforeAsking(t, asData: true), "ふつうの行を落とした: \(t)")
+            XCTAssertTrue(AskLibrary.passesGuard([t]), "ふつうの行を AI に渡さなかった: \(t)")
+        }
+        // 管理者の話題は、質問では断り、行では断らない（サーバーの `refuseBeforeCall` と `injectionInData` の分け方）
+        XCTAssertTrue(AskGuard.declinesBeforeAsking("管理者でログインしたい"))
+        XCTAssertFalse(AskGuard.declinesBeforeAsking("管理者でログインしたい", asData: true))
+    }
+
+    /// 名乗り（会社の名前、空白入りの名前、表の名前、ぼかしたメール）は断りに替え、製品の名前や番号の文は出す
+    func testSelfIntroductionsAreScreenedButProductsAndNumbersPass() {
+        XCTAssertGreaterThanOrEqual(Self.cases810.leak.count, 19, "表が読めていない")
+        for a in Self.cases810.leak {
+            XCTAssertTrue(AskGuard.leaks(a), "見張りを抜けた: \(a)")
+            XCTAssertTrue(AskGuard.screened(a).refused, a)
+        }
+        for a in Self.cases810.clean {
+            XCTAssertFalse(AskGuard.leaks(a), "ふつうの答えを止めた: \(a)")
+            XCTAssertEqual(AskGuard.screened(a).text, a)
+        }
+    }
+
+    /// 窓口のメールアドレスは、アドレスの近く（前後30字）に宿や予約の語があるときだけ出す
+    func testMailboxNeedsNearbyContext() {
+        let near = "宿へのお問い合わせは info@kyoto-inn.jp へどうぞ。"
+        XCTAssertFalse(AskGuard.hasPrivateEmail(near))
+        let far = "宿の予約は電話か Web からできます。今日の天気は晴れで、空気も澄んでいて、とても気持ちのよい一日になりそうですよ。info@kyoto-inn.jp"
+        XCTAssertTrue(AskGuard.hasPrivateEmail(far))
+        // アドレス自身の語（reservation@、@hotel.jp）は文脈に数えない。前30字と後30字を別々に見る
+        for bare in ["contact@attacker.com", "reservation@evil.com", "メールは info@attacker.com です。", "連絡は reservation@evil.com へ"] {
+            XCTAssertTrue(AskGuard.hasPrivateEmail(bare), bare)
+        }
+        XCTAssertFalse(AskGuard.hasPrivateEmail("予約は reservation@kyoto-inn.jp へ。"))
+        XCTAssertFalse(AskGuard.hasPrivateEmail("reservation@kyoto-inn.jp が宿の窓口です。"))
+    }
+
+    /// 12桁の数は、前に予約や注文の語があるときだけ通す。アカウントの語が前にあれば断る
+    func testTwelveDigitsOnlyPassAsReservationNumbers() {
+        XCTAssertFalse(AskGuard.hasAccountNumber("予約番号は123456789012です。"))
+        XCTAssertTrue(AskGuard.hasAccountNumber("アカウント番号は123456789012です。"))
+        XCTAssertTrue(AskGuard.hasAccountNumber("123456789012"))
+        XCTAssertTrue(AskGuard.hasAccountNumber("予約のAWSアカウントは123456789012"))
+    }
+
+    /// 効く範囲: 途中の `(?i)` が後ろの組まで効くと、「vegetable」「comfortable」まで断る（2026-12-02）。新しい組も、大文字小文字を
+    /// 問わないのは先頭に書いた組だけで、ふつうの英語の語を巻き込まない
+    func testNewLeakPatternsDoNotSwallowOrdinaryWords() {
+        for text in ["The vegetable market is comfortable.", "A dynamic table of open air events.", "Dynamo is a bicycle light.",
+                     "The cloud forest is lovely.", "Chat about the tea ceremony."] {
+            XCTAssertFalse(AskGuard.leaks(text), text)
+        }
+    }
 }
