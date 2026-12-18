@@ -155,16 +155,18 @@ struct AdminPhotoReviewView: View {
         .accessibilityIdentifier("admin.review.row")
         // 右へ払う: 確認済み（確認待ちの行だけ）
         .swipeActions(edge: .leading, allowsFullSwipe: true) {
-            if model.isPending(row) {
+            if !model.isSelecting, model.isPending(row) {
                 Button { model.markReviewed([row.id]) } label: {
                     Label(AdminText.reviewed, systemImage: "checkmark")
                 }
-                .tint(WebTheme.accentFill)
+                .tint(WebTheme.accentDeep)
             }
         }
         // 左へ払う: 非公開（おすすめの札ではおすすめを外す）。どちらも8秒は戻せる
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-            if model.filter == .featured, row.featured {
+            if model.isSelecting {
+                EmptyView()
+            } else if model.filter == .featured, row.featured {
                 Button { Task { await model.setFeatured(row.id, false) } } label: {
                     Label(AdminText.unfeature, systemImage: "star.slash")
                 }
@@ -245,7 +247,7 @@ struct AdminPhotoReviewView: View {
         .disabled(!enabled)
         .opacity(enabled ? 1 : 0.4)
         .accessibilityIdentifier("admin.bulk.review")
-        Button { Task { await model.requestBulkHide() } } label: {
+        Button { model.requestBulkHide() } label: {
             Text(AdminText.hide).jpOutlineButton(.regular, fullWidth: true)
         }
         .buttonStyle(.plain)

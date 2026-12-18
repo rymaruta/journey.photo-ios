@@ -38,7 +38,7 @@ struct AdminActivityView: View {
     private func entryRow(_ entry: AdminLogEntry) -> some View {
         let time = RelativeTime.ago(ServerDate.string(entry.at)) ?? ""
         // 開けるのは、1枚の操作で、いまも一覧にある写真だけ
-        if let id = entry.photoId, model.row(id) != nil, !model.deleting.contains(id) {
+        if let id = entry.photoId, let row = model.row(id), !row.isRestricted, !model.deleting.contains(id) {
             Button { openId = id } label: { JPRowLabel(title: entry.text, detail: time) }
                 .buttonStyle(JPRowButtonStyle())
         } else {

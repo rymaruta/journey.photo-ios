@@ -5,8 +5,9 @@ import SwiftUI
 /// 2026-12-18 判断（案 `iOS 管理画面案` の「1枚の画面」）:
 /// - 下の帯: おすすめ、非公開、確認済み（確認待ちのとき・主）、そのほか「…」（削除はこの中だけ）
 /// - **確認済みや非公開のあとは、今の一覧の次の写真へ進む**（なければ前の写真、それも無ければ一覧へ戻る）。
-///   写真を左右へ払うか、上のボタンでも前後へ移れる
-/// - 削除は「…」→ 確認（取り消せないと書く）→ 一覧から外して5秒待つ。待つ間は知らせの「元に戻す」で取りやめられる
+///   前後へは上の横向きの矢印のボタンで移る（画面の左端から払って戻る操作とぶつからないよう、払いは使わない）
+/// - 失敗は管理トップが「もう一度」つきの知らせで出す（一覧からの操作と同じ）
+/// - 削除は「…」→ 確認（取り消せないと書く）→ 一覧から外して8秒待つ。待つ間は知らせの「元に戻す」で取りやめられる
 /// - 保存・共有・書き出し・長押しのメニューは置かない（他人の写真は、その人のもの）
 struct AdminPhotoDetailView: View {
 
@@ -36,9 +37,6 @@ struct AdminPhotoDetailView: View {
             ToolbarItem(placement: .topBarTrailing) { stepButtons }
         }
         .onDisappear { if model.failure?.id == id { model.clearFailure() } }
-        // 効いたことを手にも知らせる（成功は軽く、失敗は強く）
-        .sensoryFeedback(.success, trigger: model.successTick)
-        .sensoryFeedback(.error, trigger: model.failureTick)
     }
 
     // MARK: - 前後へ
@@ -49,12 +47,12 @@ struct AdminPhotoDetailView: View {
     private var stepButtons: some View {
         HStack(spacing: 0) {
             Button { if let previous { id = previous } } label: {
-                Image(systemName: "chevron.up").frame(width: 44, height: 44)
+                Image(systemName: "chevron.left").frame(width: 44, height: 44)
             }
             .disabled(previous == nil)
             .accessibilityLabel(AdminText.previousPhoto)
             Button { if let next { id = next } } label: {
-                Image(systemName: "chevron.down").frame(width: 44, height: 44)
+                Image(systemName: "chevron.right").frame(width: 44, height: 44)
             }
             .disabled(next == nil)
             .accessibilityLabel(AdminText.nextPhoto)
@@ -91,20 +89,12 @@ struct AdminPhotoDetailView: View {
                     }) }
                     .clipShape(RoundedRectangle(cornerRadius: JPRadius.m))
                     .accessibilityLabel(row.photo.accessibilityText)
-                    .simultaneousGesture(DragGesture(minimumDistance: 30).onEnded { value in
-                        let width = value.translation.width
-                        guard abs(width) > 60, abs(width) > abs(value.translation.height) * 1.5 else { return }
-                        if width < 0, let next { id = next } else if width > 0, let previous { id = previous }
-                    })
                 Text(AdminPhotoText.title(row.photo))
                     .font(JPFont.screenTitle)
                     .foregroundStyle(WebTheme.text)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
                 facts(row, context)
-                if let failure = model.failure, failure.id == row.id {
-                    failureRow(failure)
-                }
                 Text(AdminText.viewOnly)
                     .font(JPFont.caption)
                     .foregroundStyle(WebTheme.text3)
@@ -165,21 +155,6 @@ struct AdminPhotoDetailView: View {
             if let place = row.photo.location, !place.isEmpty {
                 Text(place).font(JPFont.footnote).foregroundStyle(WebTheme.text3)
             }
-        }
-    }
-
-    private func failureRow(_ failure: AdminPhotosModel.Failure) -> some View {
-        HStack(spacing: JPSpace.s) {
-            Text(failure.message)
-                .font(JPFont.footnote)
-                .foregroundStyle(WebTheme.text2)
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
-            Button { Task { await model.retry(failure) } } label: {
-                Text(L("もう一度", "Try again")).jpOutlineButton(.inline)
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("admin.detail.retry")
         }
     }
 

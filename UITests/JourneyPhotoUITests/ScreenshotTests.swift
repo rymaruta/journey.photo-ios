@@ -1856,7 +1856,7 @@ final class ScreenshotTests: JPUITestCase {
         let review = app.buttons["admin.review"].firstMatch
         guard review.waitForExistence(timeout: 10) else { return }
         // 数が入るまで待つ（骨組みの「読み込み中」のままで撮らない）
-        _ = app.staticTexts["公開の写真"].firstMatch.waitForExistence(timeout: 10)
+        _ = app.descendants(matching: .any)["admin.todo.pending"].firstMatch.waitForExistence(timeout: 10)
         shoot(app, "02i-管理画面")
         review.tap()
         let first = app.buttons["admin.review.row"].firstMatch
@@ -1867,7 +1867,8 @@ final class ScreenshotTests: JPUITestCase {
         }
         shoot(app, "02j-写真の確認")
         first.tap()
-        guard app.buttons["admin.detail.delete"].firstMatch.waitForExistence(timeout: 10) else { return }
+        // 下に固定の帯の「…」（削除はこの中）。メニューなので型を決めずに探す
+        guard app.descendants(matching: .any)["admin.detail.more"].firstMatch.waitForExistence(timeout: 10) else { return }
         shoot(app, "02k-写真の確認（1枚）")
     }
 

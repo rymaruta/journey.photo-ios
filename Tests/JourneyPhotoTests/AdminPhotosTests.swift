@@ -305,6 +305,9 @@ final class AdminPhotosTests: XCTestCase {
         XCTAssertNotNil(model.row("p1"), "失敗したのに一覧から消している")
         XCTAssertFalse(model.deleting.contains("p1"), "失敗したのに一覧から外したまま")
         let failure = try XCTUnwrap(model.failure)
+        let notice = try XCTUnwrap(model.takeNotice(), "削除の送りの失敗が知らせに出ない")
+        XCTAssertTrue(notice.isFailure)
+        XCTAssertEqual(notice.retry, failure, "「もう一度」が付いていない")
         XCTAssertEqual(failure.action, .delete)
         XCTAssertEqual(failure.message, APIError.unreachable.localizedDescription)
         XCTAssertEqual(AdminAccess.failureMessage(APIError.server(status: 500, message: "DynamoDB ScanCommand failed")),
@@ -562,7 +565,7 @@ final class AdminPhotosTests: XCTestCase {
         await model.confirmDelete("p1")
         let notice = try XCTUnwrap(model.takeNotice())
         XCTAssertEqual(notice.undo, .cancelDelete("p1"))
-        XCTAssertEqual(notice.seconds, 5)
+        XCTAssertEqual(notice.seconds, 8, "削除の待ちは元に戻すの8秒とそろえる")
         XCTAssertTrue(fake.calls.isEmpty, "待つ間に送っている")
         let cancelled = await model.undo(.cancelDelete("p1"))
         XCTAssertTrue(cancelled)
@@ -581,6 +584,7 @@ final class AdminPhotosTests: XCTestCase {
         XCTAssertNil(model.neighbor(of: "p1", step: -1))
         XCTAssertNil(model.neighbor(of: "p2", step: 1))
         model.query = "ka_trip"
+        await model.flushSearch()
         XCTAssertEqual(model.allRows().map(\.id), ["p2"])
         XCTAssertNil(model.neighbor(of: "p2", step: -1), "探した一覧の外へ進んでいる")
         XCTAssertTrue(model.isListed("p2"))
@@ -594,9 +598,11 @@ final class AdminPhotosTests: XCTestCase {
         model.select(.latest)
         model.beginSelecting()
         model.toggleSelection("p1"); model.toggleSelection("p2")
-        await model.requestBulkHide()
-        // 2枚は確認なし。8秒戻せる
-        XCTAssertNil(model.pendingBulkHide)
+        model.requestBulkHide()
+        // 1枚でも2枚でも、確認が先
+        XCTAssertEqual(model.pendingBulkHide?.count, 2)
+        XCTAssertTrue(fake.calls.isEmpty, "確認の前に非公開にしている")
+        await model.confirmBulkHide(try XCTUnwrap(model.pendingBulkHide))
         XCTAssertEqual(fake.calls, ["published p1 false", "published p2 false"])
         let notice = try XCTUnwrap(model.takeNotice())
         XCTAssertEqual(notice.text, "2枚を非公開にしました")
@@ -612,7 +618,7 @@ final class AdminPhotosTests: XCTestCase {
         model2.select(.latest)
         model2.beginSelecting()
         for row in big.rows.prefix(5) { model2.toggleSelection(row.id) }
-        await model2.requestBulkHide()
+        model2.requestBulkHide()
         XCTAssertEqual(model2.pendingBulkHide?.count, 5)
         XCTAssertTrue(fake2.calls.isEmpty, "確認の前に非公開にしている")
         // 窓は押すと閉じて `pendingBulkHide` が空になる。それでも押した時点の ID で送ること
@@ -652,6 +658,112 @@ final class AdminPhotosTests: XCTestCase {
         XCTAssertEqual(model.count(.broken), 0)
     }
 
+
+    // MARK: - 失敗の知らせ・待ち・閉じたとき
+
+    func testFailuresFromTheListSurfaceAsNoticesWithRetry() async throws {
+        let fake = FakeAdminService(listResult: .success(try await book()))
+        let model = makeModel(fake)
+        await model.load()
+        // 一覧の払う操作（詳細の画面に居ない）でも、失敗は「もう一度」つきの知らせになる
+        fake.writeError = APIError.unreachable
+        await model.setPublished("p2", false)
+        let single = try XCTUnwrap(model.takeNotice())
+        XCTAssertTrue(single.isFailure)
+        XCTAssertEqual(single.retry?.action, .setPublished(false))
+        XCTAssertEqual(model.failureTick, 1)
+        // まとめて
+        model.select(.latest)
+        model.beginSelecting()
+        model.toggleSelection("p1")
+        model.requestBulkHide()
+        await model.confirmBulkHide(try XCTUnwrap(model.pendingBulkHide))
+        XCTAssertEqual(model.takeNotice()?.retry?.action, .setPublished(false))
+        // 「もう一度」は直った通信で通る
+        fake.writeError = nil
+        await model.retry(try XCTUnwrap(single.retry))
+        XCTAssertEqual(model.row("p2")?.published, false)
+    }
+
+    func testNothingReplacesTheDeleteNoticeWhileWaiting() async throws {
+        let fake = FakeAdminService(listResult: .success(try await book()))
+        let defaults = UserDefaults(suiteName: "admin.tests.\(UUID().uuidString)")!
+        let model = AdminPhotosModel(service: fake, store: AdminDeviceStore(defaults: defaults, userId: "t"),
+                                     now: { AdminPhotosTests.fixedNow }, deleteWait: .milliseconds(300))
+        await model.load()
+        model.requestDelete("p3")
+        await model.confirmDelete("p3")
+        XCTAssertEqual(model.takeNotice()?.undo, .cancelDelete("p3"))
+        // 待つ間の別の成功の知らせは出さない（取りやめる手立てを消さない）
+        await model.setFeatured("p2", true)
+        XCTAssertNil(model.takeNotice())
+        // 失敗の知らせは出す
+        fake.writeError = APIError.unreachable
+        await model.setFeatured("p1", false)
+        XCTAssertEqual(model.takeNotice()?.isFailure, true)
+        fake.writeError = nil
+        await model.flushDeletes()
+    }
+
+    func testLeavingTheScreenCancelsDeletesStillWaiting() async throws {
+        let fake = FakeAdminService(listResult: .success(try await book()))
+        let defaults = UserDefaults(suiteName: "admin.tests.\(UUID().uuidString)")!
+        let model = AdminPhotosModel(service: fake, store: AdminDeviceStore(defaults: defaults, userId: "t"),
+                                     now: { AdminPhotosTests.fixedNow }, deleteWait: .milliseconds(200))
+        await model.load()
+        model.requestDelete("p1")
+        await model.confirmDelete("p1")
+        XCTAssertEqual(model.cancelWaitingDeletes(), 1)
+        XCTAssertNotNil(model.allRows().first { $0.id == "p1" } ?? model.row("p1"), "取りやめたのに写真が戻らない")
+        XCTAssertFalse(model.deleting.contains("p1"))
+        try await Task.sleep(for: .milliseconds(450))
+        XCTAssertTrue(fake.calls.isEmpty, "画面を閉じたのに削除を送っている")
+        XCTAssertEqual(model.cancelWaitingDeletes(), 0)
+    }
+
+    func testUndoOfReviewFailsOnceThePositionMovedOn() async throws {
+        let fake = FakeAdminService(listResult: .success(try await book()))
+        let model = makeModel(fake)
+        await model.load()
+        model.markReviewed(["p1", "p2"])
+        // 引いて更新（読み直し）で位置が進み、確認済みの印が整理される
+        await model.load(force: true)
+        let ok = await model.undo(.unreview(["p1"]))
+        XCTAssertFalse(ok, "戻せなかったのに成功と答えている")
+        XCTAssertEqual(model.summary?.pending, 0)
+        XCTAssertFalse(AdminText.undoFailure(.unreview(["p1"])).contains("電波"), "端末の中の操作に通信の文を出している")
+    }
+
+    func testActionsDiscardedDuringAnActionAreReloadedAfterwards() async throws {
+        let fake = FakeAdminService(listResult: .success(try await book()))
+        let model = makeModel(fake)
+        await model.load()
+        fake.pause = true
+        async let action: Void = model.setPublished("p2", false)
+        while !model.busy.contains("p2") { await Task.yield() }
+        await model.load(force: true)   // 操作の最中に返る読み込みは捨てる
+        let before = fake.listCount
+        fake.resume()
+        await action
+        for _ in 0..<200 where fake.listCount == before { await Task.yield() }
+        XCTAssertGreaterThan(fake.listCount, before, "捨てた読み込みを、操作が済んだあとに読み直していない")
+    }
+
+    func testCountsAreKeptNotRecomputedAndFollowChanges() async throws {
+        let fake = FakeAdminService(listResult: .success(try await book()))
+        let model = makeModel(fake)
+        await model.load()
+        XCTAssertEqual(model.count(.latest), 2)
+        XCTAssertEqual(model.summary?.published, 2)
+        await model.setPublished("p2", false)
+        XCTAssertEqual(model.count(.latest), 1, "操作のあとに数が更新されない")
+        XCTAssertEqual(model.count(.drafts), 2)
+        model.markReviewed(["p1"])
+        XCTAssertEqual(model.count(.pending), 0)
+        model.noteImage("p1", loaded: false)
+        XCTAssertEqual(model.count(.broken), 1)
+    }
+
     // MARK: - 言葉
 
     func testTextsHideIdsAndNeverUseMiddleDots() async throws {
@@ -680,28 +792,34 @@ final class FakeAdminService: AdminPhotoServing {
     private(set) var calls: [String] = []
     var pause = false
     var staticPage: AdminStaticPage = .fresh
+    /// 読んだ回数（捨てた読み込みの読み直しを見る）
+    private(set) var listCount = 0
     private var waiter: CheckedContinuation<Void, Never>?
 
     init(listResult: Result<AdminPhotoBook, Error>) { self.listResult = listResult }
 
-    nonisolated func list() async throws -> AdminPhotoBook { try await MainActor.run { try listResult.get() } }
+    nonisolated func list() async throws -> AdminPhotoBook {
+        try await MainActor.run { listCount += 1; return try listResult.get() }
+    }
 
     nonisolated func setPublished(_ id: String, _ published: Bool) async throws -> AdminStaticPage {
-        try await write("published \(id) \(published)")
+        try await write("published \(id) \(published)") { $0.update(id) { $0.published = published } }
     }
 
     nonisolated func setFeatured(_ id: String, _ featured: Bool) async throws -> AdminStaticPage {
-        try await write("featured \(id) \(featured)")
+        try await write("featured \(id) \(featured)") { $0.update(id) { $0.featured = featured } }
     }
 
-    nonisolated func delete(_ id: String) async throws -> AdminStaticPage { try await write("delete \(id)") }
+    nonisolated func delete(_ id: String) async throws -> AdminStaticPage { try await write("delete \(id)") { $0.remove(id) } }
 
     func resume() { pause = false; waiter?.resume(); waiter = nil }
 
-    private func write(_ call: String) async throws -> AdminStaticPage {
+    /// 書けたら、サーバーの一覧にも反映する（本物の読み直しと同じ）
+    private func write(_ call: String, mirror: (inout AdminPhotoBook) -> Void) async throws -> AdminStaticPage {
         calls.append(call)
         if pause { await withCheckedContinuation { waiter = $0 } }
         if let writeError { throw writeError }
+        if case .success(var book) = listResult { mirror(&book); listResult = .success(book) }
         return staticPage
     }
 }

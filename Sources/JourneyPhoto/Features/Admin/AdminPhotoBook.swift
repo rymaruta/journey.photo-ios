@@ -61,6 +61,8 @@ struct AdminPhotoRow: Identifiable, Equatable {
         self.photo = photo
         self.published = photo.published != false
         self.featured = photo.featured == true
+        self.createdDate = photo.createdAt.flatMap(ServerDate.parse)
+        self.touchedDate = (photo.updatedAt ?? photo.createdAt).flatMap(ServerDate.parse)
         self.searchText = ([photo.displayTitle, photo.location ?? "", photo.displayName ?? ""] + (photo.tags ?? []))
             .joined(separator: " ").lowercased()
     }
@@ -72,12 +74,13 @@ struct AdminPhotoRow: Identifiable, Equatable {
     /// みんなに公開されている写真（下書きでも、範囲を絞った写真でもない）
     var isPublic: Bool { published && !isRestricted }
 
-    var createdDate: Date? { photo.createdAt.flatMap(ServerDate.parse) }
+    /// 投稿の時刻と、最後にさわった時刻。**読み込んだときに1回だけ読む**（描くたび・数えるたびに文字から読み直さない）
+    let createdDate: Date?
+    let touchedDate: Date?
 
     /// 持ち主が2週間以上さわっていない下書き（`updatedAt`、無ければ `createdAt` から数える）
     func isStaleDraft(now: Date) -> Bool {
-        guard !published, !isRestricted,
-              let touched = (photo.updatedAt ?? photo.createdAt).flatMap(ServerDate.parse) else { return false }
+        guard !published, !isRestricted, let touched = touchedDate else { return false }
         return now.timeIntervalSince(touched) >= Double(AdminPhotoFilter.staleDraftDays) * 86_400
     }
 

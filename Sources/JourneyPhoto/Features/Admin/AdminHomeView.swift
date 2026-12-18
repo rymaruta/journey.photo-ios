@@ -32,6 +32,7 @@ private struct AdminHomeScreen: View {
 
     @StateObject private var model: AdminPhotosModel
     @Environment(\.openURL) private var openURL
+    @ToastSender private var toasts
     @State private var route: AdminRoute?
 
     init(service: any AdminPhotoServing, userId: String?) {
@@ -52,6 +53,15 @@ private struct AdminHomeScreen: View {
         .refreshable { await model.load(force: true) }
         .task { await model.load() }
         .modifier(AdminNoticeToast(model: model))
+        // 効いたことを手にも知らせる（成功は軽く、失敗は強く）。一覧と1枚の画面の操作もここで受ける
+        .sensoryFeedback(.success, trigger: model.successTick)
+        .sensoryFeedback(.error, trigger: model.failureTick)
+        .onDisappear {
+            // 子の画面へ進んだだけのときは続ける。管理画面を閉じたら、送る前の削除は取りやめる
+            if route == nil, model.cancelWaitingDeletes() > 0 {
+                toasts.show(AdminText.deleteCancelledOnLeave, kind: .success)
+            }
+        }
         .navigationDestination(item: $route) { route in
             switch route {
             case .review: AdminPhotoReviewView(model: model)
@@ -327,7 +337,7 @@ private struct AdminNumberTile: View {
     }
 }
 
-/// 操作の結果を知らせに出す。戻せる操作は「元に戻す」を添える（8秒・削除の待ちは5秒）。
+/// 操作の結果を知らせに出す。戻せる操作は「元に戻す」を添える（8秒・削除の待ちも8秒）。
 /// 管理トップが1か所だけで受ける（一覧や1枚の画面が重なって開いていても、知らせは1回）
 struct AdminNoticeToast: ViewModifier {
     @ObservedObject var model: AdminPhotosModel
@@ -336,8 +346,15 @@ struct AdminNoticeToast: ViewModifier {
     func body(content: Content) -> some View {
         content.onChange(of: model.notice) { _, notice in
             guard notice != nil, let taken = model.takeNotice() else { return }
+            if let failure = taken.retry {
+                // 失敗は「もう一度」つき
+                toasts.show(taken.text, kind: .failure, actionTitle: L("もう一度", "Try again")) {
+                    Task { await model.retry(failure) }
+                }
+                return
+            }
             let undo = taken.undo.map { action in
-                ToastCenter.Undo(title: L("元に戻す", "Undo")) { await model.undo(action) }
+                ToastCenter.Undo(title: L("元に戻す", "Undo"), failure: AdminText.undoFailure(action)) { await model.undo(action) }
             }
             toasts.show(taken.text, kind: taken.isFailure ? .failure : .success, seconds: taken.seconds, undo: undo)
         }
@@ -360,15 +377,15 @@ enum AdminText {
     static var settingsDetail: String { L("確認待ち、写真の確認、トップの写真", "To review, photos, top photo") }
     static var todayHeader: String { L("今日やること", "To do today") }
     static var pendingTitle: String { L("確認待ちの写真", "Photos to review") }
-    static var pendingDetail: String { L("この端末で確認したあとの、新しい投稿", "New posts since you last reviewed on this device") }
+    static var pendingDetail: String { L("この端末で最後に確認したあとの、新しい投稿", "New posts since you last reviewed on this device") }
     static var staleTitle: String { L("古い下書き", "Old drafts") }
     static func staleDetail(days: Int) -> String {
         L("\(days)日以上、持ち主がそのままにしています", "Left untouched by the owner for \(days) days or more")
     }
     /// 確認待ちの数え方の注記（運営が2人いるときの見え方）
     static var deviceNote: String {
-        L("確認待ちは、この端末が覚えた位置から数えています。運営が2人いると、端末ごとに別の数になります。",
-          "To review is counted from where this device left off. With two admins, each device shows its own count.")
+        L("確認待ちは、この端末で最後に確認した所から数えています。運営が2人いると、端末ごとに別の数になります。",
+          "To review is counted from where you last reviewed on this device. With two admins, each device shows its own count.")
     }
     static func start(_ count: Int) -> String { L("確認を始める（\(count)）", "Start reviewing (\(count))") }
     static var previousPhoto: String { L("前の写真", "Previous photo") }
@@ -382,10 +399,21 @@ enum AdminText {
           "Kept on this device only: photo ID, time and action. No titles or names. Never sent to the server.")
     }
     static var activityClear: String { L("記録を消す", "Clear the record") }
-    static var entranceHeader: String { L("入口", "Tools") }
+    static var entranceHeader: String { L("道具", "Tools") }
+    static var deleteCancelledOnLeave: String {
+        L("画面を閉じたので、送る前の削除を取りやめました", "Closed the screen, so the pending deletion was cancelled")
+    }
+    /// 「元に戻す」が効かなかったときの文。確認済みは端末の中だけなので、通信の文は合わない
+    static func undoFailure(_ undo: AdminUndo) -> String {
+        if case .unreview = undo {
+            return L("確認の位置が進んだため、元に戻せませんでした", "The review position has moved on, so it couldn't be undone")
+        }
+        return L("取り消せませんでした。電波のあるところでもう一度お試しください",
+                 "Couldn\u{2019}t undo. Try again where you have a signal.")
+    }
     // 写真の確認
     static var reviewed: String { L("確認済み", "Reviewed") }
-    static var hide: String { L("非公開", "Private") }
+    static var hide: String { L("非公開", "Make private") }
     static var feature: String { L("おすすめ", "Feature") }
     static var unfeature: String { L("おすすめを外す", "Unfeature") }
     static var select: String { L("選ぶ", "Select") }

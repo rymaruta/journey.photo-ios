@@ -41,8 +41,8 @@ enum AdminPhotoText {
 
     static var deleteTitle: String { L("この写真を削除しますか", "Delete this photo?") }
     static var deleteMessage: String {
-        L("投稿した人の画面からも消えます。元に戻せません。送る前の5秒だけ、取りやめられます。",
-          "It will also disappear from the owner's account. This can't be undone. You can cancel during the 5 seconds before it is sent.")
+        L("投稿した人の画面からも消えます。元に戻せません。送る前の8秒だけ、取りやめられます。",
+          "It will also disappear from the owner's account. This can't be undone. You can cancel during the 8 seconds before it is sent.")
     }
     static var republishTitle: String { L("この写真を公開に戻しますか", "Publish this photo again?") }
     static var republishMessage: String {

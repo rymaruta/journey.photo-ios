@@ -459,7 +459,7 @@ enum SettingsOutline {
 
     /// 下の画面へ移した行（行の目印 → その画面の中の目印）
     static let subpages: [String: [String]] = [
-        "settings.admin": ["admin.review", "admin.siteHero", "admin.web"],
+        "settings.admin": ["admin.review", "admin.siteHero", "admin.activity", "admin.web"],
         "settings.trunkPrivacy": ["settings.showTrunk", "settings.ticketInTrunk", "settings.showTrunk.preview"],
         "settings.storage": ["settings.cache", "settings.clearCache"],
     ]

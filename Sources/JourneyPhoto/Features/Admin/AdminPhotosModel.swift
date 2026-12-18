@@ -6,7 +6,7 @@ enum AdminUndo: Equatable {
     case setFeatured([String], Bool)
     /// 確認済みを外す（この端末の中だけ）
     case unreview([String])
-    /// 削除の取りやめ（送る前の5秒だけ）
+    /// 削除の取りやめ（送る前の8秒だけ）
     case cancelDelete(String)
 }
 
@@ -16,7 +16,7 @@ enum AdminUndo: Equatable {
 /// `GET /admin/photos` は全件を返す重い口なので、一覧と1枚の画面は同じ model を使い回し、開くたびには読まない
 /// （管理トップを開いたときの1回と、引いて更新・「もう一度」でだけ読む）。操作の最中に返った読み込みは捨てる。
 /// 押した瞬間に画面を替え（楽観的な更新）、失敗したらその行だけ戻して「もう一度」を出す。
-/// 非公開・おすすめ・確認済みは8秒、削除は確認のあと送る前の5秒だけ、知らせの「元に戻す」で戻せる
+/// 非公開・おすすめ・確認済みは8秒、削除は確認のあと送る前の8秒だけ、知らせの「元に戻す」で戻せる
 @MainActor
 final class AdminPhotosModel: ObservableObject {
 
@@ -44,26 +44,33 @@ final class AdminPhotosModel: ObservableObject {
         /// 読み直しの失敗など（成功の知らせと見た目を分ける）
         var isFailure = false
         var undo: AdminUndo?
+        /// 失敗のときの「もう一度」（一覧の払う操作、まとめて、削除の送りでも、知らせで出す）
+        var retry: Failure?
         /// 出す秒数（戻せる操作は 8 秒、削除の待ちは 5 秒）
         var seconds: TimeInterval = AdminPhotosModel.undoSeconds
     }
 
     nonisolated static let pageSize = 60
     nonisolated static let undoSeconds: TimeInterval = 8
-    nonisolated static let deleteWait: TimeInterval = 5
-    /// これ以上まとめて非公開にするときは確認を出す
-    nonisolated static let bulkConfirmCount = 5
+    /// 削除を送るまでの待ち（元に戻すの8秒とそろえる）
+    nonisolated static let deleteWait: TimeInterval = undoSeconds
 
-    @Published private(set) var phase: Phase = .loading
-    @Published private(set) var filter: AdminPhotoFilter = .pending
+    @Published private(set) var phase: Phase = .loading { didSet { rebuild() } }
+    @Published private(set) var filter: AdminPhotoFilter = .pending { didSet { rebuild() } }
     /// 探す文字（題、場所、タグ、投稿した人）。読み込んだ一覧を端末の中で絞る（通信は増えない）
-    @Published var query = "" { didSet { if query != oldValue { shownCount = Self.pageSize } } }
-    @Published private(set) var review: AdminReviewState
+    @Published var query = "" {
+        didSet {
+            guard query != oldValue else { return }
+            shownCount = Self.pageSize
+            scheduleSearch()
+        }
+    }
+    @Published private(set) var review: AdminReviewState { didSet { rebuild() } }
     @Published private(set) var log: AdminActionLog
     /// 画像が読めなかった写真（一覧に出したものだけ）
-    @Published private(set) var broken: Set<String> = []
-    /// 消す予定の写真（送る前の5秒。一覧から外して見せる）
-    @Published private(set) var deleting: Set<String> = []
+    @Published private(set) var broken: Set<String> = [] { didSet { rebuild() } }
+    /// 消す予定の写真（送る前の8秒。一覧から外して見せる）
+    @Published private(set) var deleting: Set<String> = [] { didSet { rebuild() } }
     /// 削除の確認を出している写真（取り消せないので、押してすぐには消さない）
     @Published private(set) var pendingDelete: AdminPhotoRow?
     /// 公開に戻す確認を出している写真（持ち主が非公開にしていた写真かもしれないので確かめる）
@@ -85,6 +92,21 @@ final class AdminPhotosModel: ObservableObject {
     /// 通信の絞り。いちばん新しい読み込みだけが答えを書く
     private var loadToken = 0
     private var deleteTasks: [String: Task<Void, Never>] = [:]
+    /// 操作の最中に返って捨てた読み込みがあった（操作が済んだら読み直す）
+    private var needsReload = false
+    private var searchTask: Task<Void, Never>?
+
+    /// 描くたびには数えない。読み込み・操作・札・探す文字が変わったときだけ作り直す（`rebuild`）
+    private struct Derived {
+        var rows: [AdminPhotoRow] = []
+        var rowIndex: [String: Int] = [:]
+        var listed: [String: Int] = [:]
+        var counts: [AdminPhotoFilter: Int] = [:]
+        var summary: AdminSummary?
+    }
+    private var derived = Derived()
+    /// 探す文字をまだ反映していない間の、前の探す文字（反映したもの）
+    private var appliedQuery = ""
 
     private let service: any AdminPhotoServing
     private let store: AdminDeviceStore
@@ -101,6 +123,7 @@ final class AdminPhotosModel: ObservableObject {
         self.review = review
         self.log = store.log()
         store.save(review)   // 初めての端末は位置を決めて残す（開くたびに動かさない）
+        rebuild()
     }
 
     var book: AdminPhotoBook? {
@@ -112,14 +135,57 @@ final class AdminPhotosModel: ObservableObject {
         AdminFilterContext(now: now(), review: review, broken: broken, deleting: deleting)
     }
 
-    func row(_ id: String) -> AdminPhotoRow? { book?.rows.first { $0.id == id } }
-
-    /// 画面から消えた写真（もう無い・消す予定）
-    func isGone(_ id: String) -> Bool { row(id) == nil || deleting.contains(id) }
+    func row(_ id: String) -> AdminPhotoRow? {
+        guard let index = derived.rowIndex[id], case .loaded(let book) = phase, book.rows.indices.contains(index) else { return nil }
+        return book.rows[index]
+    }
 
     func isPending(_ row: AdminPhotoRow) -> Bool { review.isPending(row) }
 
-    var summary: AdminSummary? { book?.summary(context) }
+    var summary: AdminSummary? { derived.summary }
+
+    /// 札と探す文字で絞った全部の行（続きの分も含む）
+    func allRows() -> [AdminPhotoRow] { derived.rows }
+
+    /// 札の数（探す文字は見ない）
+    func count(_ filter: AdminPhotoFilter) -> Int { derived.counts[filter] ?? 0 }
+
+    /// 今の一覧に出ているか
+    func isListed(_ id: String) -> Bool { derived.listed[id] != nil }
+
+    /// 作り直す。**読み込み・操作・札・探す文字が変わったときだけ**（`didSet` から）
+    private func rebuild() {
+        guard case .loaded(let book) = phase else { derived = Derived(); return }
+        let context = self.context
+        var next = Derived()
+        for (index, row) in book.rows.enumerated() { next.rowIndex[row.id] = index }
+        for filter in AdminPhotoFilter.allCases { next.counts[filter] = book.count(for: filter, context) }
+        next.summary = book.summary(context)
+        let rows = book.rows(for: filter, context)
+        next.rows = appliedQuery.isEmpty ? rows : rows.filter { $0.matches(query: appliedQuery) }
+        for (index, row) in next.rows.enumerated() { next.listed[row.id] = index }
+        derived = next
+    }
+
+    /// 探す文字が変わったら、前の作り直しを取り消して、少し待ってから作り直す（打つたびに全件を絞らない）。
+    /// 空にしたときはすぐ戻す
+    private func scheduleSearch() {
+        searchTask?.cancel()
+        if query.isEmpty {
+            appliedQuery = ""
+            rebuild()
+            return
+        }
+        searchTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(150))
+            guard !Task.isCancelled, let self else { return }
+            self.appliedQuery = self.query
+            self.rebuild()
+        }
+    }
+
+    /// 探す文字の反映を待つ（試験用）
+    func flushSearch() async { await searchTask?.value }
 
     // MARK: - 読み込み
 
@@ -132,7 +198,9 @@ final class AdminPhotosModel: ObservableObject {
         do {
             let book = try await service.list()
             // 操作の最中に返った一覧は古い（行が戻る・巻き戻しを上書きする）ので捨てる
-            guard token == loadToken, busy.isEmpty else { return }
+            guard token == loadToken else { return }
+            // 操作の最中に返った一覧は古い（行が戻る・巻き戻しを上書きする）ので捨てて、操作が済んでから読み直す
+            guard busy.isEmpty else { needsReload = true; return }
             phase = .loaded(book)
             var next = review
             next.compact(book.rows)
@@ -161,34 +229,19 @@ final class AdminPhotosModel: ObservableObject {
         shownCount = Self.pageSize
     }
 
-    /// 札と探す文字で絞った全部の行（続きの分も含む）
-    func allRows() -> [AdminPhotoRow] {
-        guard let book else { return [] }
-        let rows = book.rows(for: filter, context)
-        return query.isEmpty ? rows : rows.filter { $0.matches(query: query) }
-    }
-
     /// いま出す行と、続きがあるか
     func visibleRows() -> (rows: [AdminPhotoRow], hasMore: Bool) {
-        let all = allRows()
-        return (Array(all.prefix(shownCount)), all.count > shownCount)
+        (Array(derived.rows.prefix(shownCount)), derived.rows.count > shownCount)
     }
-
-    /// 札の数（探す文字は見ない）
-    func count(_ filter: AdminPhotoFilter) -> Int { book?.count(for: filter, context) ?? 0 }
 
     /// 一覧の終わりまで来たら続きを足す
     func showMore() { shownCount += Self.pageSize }
 
     /// 今の一覧で、前（-1）・次（1）の写真。1枚の画面から続けて進める
     func neighbor(of id: String, step: Int) -> String? {
-        let ids = allRows().map(\.id)
-        guard let index = ids.firstIndex(of: id), ids.indices.contains(index + step) else { return nil }
-        return ids[index + step]
+        guard let index = derived.listed[id], derived.rows.indices.contains(index + step) else { return nil }
+        return derived.rows[index + step].id
     }
-
-    /// 今の一覧に出ているか
-    func isListed(_ id: String) -> Bool { allRows().contains { $0.id == id } }
 
     /// 画像が読めたか（一覧の写真が教える）。読めなかった写真は「画像が読めない」の札に入る
     func noteImage(_ id: String, loaded: Bool) {
@@ -202,9 +255,17 @@ final class AdminPhotosModel: ObservableObject {
         return notice
     }
 
-    private func post(_ text: String, isFailure: Bool = false, undo: AdminUndo? = nil,
+    /// 知らせを出す。**削除の待ち（8秒の「元に戻す」）の間は、ほかの成功の知らせで置き換えない**
+    /// （置き換えると、取りやめる手立てが消える）。失敗の知らせはいつでも出す
+    private func post(_ text: String, isFailure: Bool = false, undo: AdminUndo? = nil, retry: Failure? = nil,
                       seconds: TimeInterval = AdminPhotosModel.undoSeconds) {
-        notice = Notice(text: text, isFailure: isFailure, undo: undo, seconds: seconds)
+        if !isFailure, !deleteTasks.isEmpty, !isCancelDelete(undo) { return }
+        notice = Notice(text: text, isFailure: isFailure, undo: undo, retry: retry, seconds: seconds)
+    }
+
+    private func isCancelDelete(_ undo: AdminUndo?) -> Bool {
+        if case .cancelDelete? = undo { return true }
+        return false
     }
 
     private func record(_ kind: AdminLogEntry.Kind, _ ids: [String]) {
@@ -273,7 +334,8 @@ final class AdminPhotosModel: ObservableObject {
         case .unreview(let ids):
             review.unmark(ids)
             store.save(review)
-            return true
+            // 引いて更新で位置が進んだあとは、外しても確認待ちに戻らない。戻せなかったら失敗として扱う
+            return ids.allSatisfy { id in row(id).map(isPending) ?? false }
         case .cancelDelete(let id):
             guard let task = deleteTasks.removeValue(forKey: id) else { return false }
             task.cancel()
@@ -308,7 +370,7 @@ final class AdminPhotosModel: ObservableObject {
         await setPublished(id, true)
     }
 
-    // MARK: - 削除（確認つき・送る前に5秒）
+    // MARK: - 削除（確認つき・送る前に8秒）
 
     /// 削除ボタン。**ここでは消さない**（確認を出すだけ）
     func requestDelete(_ id: String) { pendingDelete = row(id) }
@@ -317,21 +379,33 @@ final class AdminPhotosModel: ObservableObject {
     func cancelDelete() { pendingDelete = nil }
 
     /// 確認の「削除」。**押した時点の ID を受け取る**（確認の窓は押すと閉じて `pendingDelete` が先に空になる）。
-    /// すぐには送らず、一覧から外して5秒待つ。待つ間は知らせの「元に戻す」で取りやめられる。受け付けたら true
+    /// すぐには送らず、一覧から外して8秒待つ。待つ間は知らせの「元に戻す」で取りやめられる。受け付けたら true
     @discardableResult
     func confirmDelete(_ id: String) async -> Bool {
         pendingDelete = nil
         guard row(id) != nil, deleteTasks[id] == nil, !busy.contains(id) else { return false }
         deleting.insert(id)
-        post(L("削除します。5秒後に送ります", "Deleting in 5 seconds"), undo: .cancelDelete(id), seconds: Self.deleteWait)
+        post(L("削除します。8秒後に送ります", "Deleting in 8 seconds"), undo: .cancelDelete(id), seconds: Self.deleteWait)
         deleteTasks[id] = Task { [weak self, delay = deleteDelay] in
             try? await Task.sleep(for: delay)
             guard !Task.isCancelled, let self else { return }
             self.deleteTasks[id] = nil
+            // 先に待ちを外してから送る（「削除しました」の知らせは出せるように）
             let sent = await self.deletePhoto(id)
             if !sent { self.deleting.remove(id) }
         }
         return true
+    }
+
+    /// 管理画面を閉じたとき、送る前の削除を**すべて取りやめる**。
+    /// 「元に戻す」の知らせは画面と一緒に消えるので、閉じたあとに黙って消えるより、取りやめる方が安全
+    /// （確認は済んでいても、取りやめられる画面が無い状態で消さない）。取りやめた数を返す
+    @discardableResult
+    func cancelWaitingDeletes() -> Int {
+        let ids = Array(deleteTasks.keys)
+        for id in ids { deleteTasks.removeValue(forKey: id)?.cancel() }
+        deleting.subtract(ids)
+        return ids.count
     }
 
     /// 待っている削除が全部済むまで待つ（試験用）
@@ -355,7 +429,7 @@ final class AdminPhotosModel: ObservableObject {
         guard !busy.contains(id) else { return false }
         busy.insert(id)
         loadToken += 1
-        defer { busy.remove(id); loadToken += 1 }
+        defer { busy.remove(id); loadToken += 1; reloadIfNeeded() }
         failure = nil
         do {
             let page = try await service.delete(id)
@@ -405,11 +479,11 @@ final class AdminPhotosModel: ObservableObject {
         post(L("\(done.count)枚をおすすめに出しました", "Featured \(Plural.count(done.count, "photo"))"), undo: .setFeatured(done, false))
     }
 
-    /// 非公開にする。件数が多いときは確認を先に出す（押し間違えると広く効くので）
-    func requestBulkHide() async {
+    /// 非公開にする。**確認を先に出す**（枚数が何枚でも）
+    func requestBulkHide() {
         let ids = selectedIds.filter { id in row(id)?.isPublic ?? false }
         guard !ids.isEmpty else { return }
-        if ids.count >= Self.bulkConfirmCount { pendingBulkHide = ids } else { await confirmBulkHide(ids) }
+        pendingBulkHide = ids   // 1枚でも、確認を先に出す（まとめての操作は押し間違いが広く効く）
     }
 
     func cancelBulkHide() { pendingBulkHide = nil }
@@ -438,7 +512,7 @@ final class AdminPhotosModel: ObservableObject {
         guard !busy.contains(id), let before = row(id) else { return nil }
         busy.insert(id)
         loadToken += 1   // 走っている読み込みの答えは古くなる
-        defer { busy.remove(id); loadToken += 1 }
+        defer { busy.remove(id); loadToken += 1; reloadIfNeeded() }
         failure = nil
         mutate(apply)
         do {
@@ -451,6 +525,13 @@ final class AdminPhotosModel: ObservableObject {
             report(id, action, error)
             return nil
         }
+    }
+
+    /// 操作の最中に捨てた読み込みがあったら、操作がすべて済んだところで読み直す
+    private func reloadIfNeeded() {
+        guard needsReload, busy.isEmpty else { return }
+        needsReload = false
+        Task { await load(force: true) }
     }
 
     private func mutate(_ change: (inout AdminPhotoBook) -> Void) {
@@ -469,8 +550,11 @@ final class AdminPhotosModel: ObservableObject {
             post(L("この写真はもうありません", "This photo no longer exists"))
         } else {
             deleting.remove(id)
-            failure = Failure(id: id, action: action, message: AdminAccess.failureMessage(error))
+            let failure = Failure(id: id, action: action, message: AdminAccess.failureMessage(error))
+            self.failure = failure
             failureTick += 1
+            // 一覧の払う操作・まとめて・削除の送りは、詳細の画面に居ない。失敗は「もう一度」つきの知らせで出す
+            post(failure.message, isFailure: true, retry: failure)
         }
     }
 }
