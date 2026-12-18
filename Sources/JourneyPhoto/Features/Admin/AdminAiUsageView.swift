@@ -60,17 +60,9 @@ private struct AdminAiUsageScreen: View {
                     .font(JPFont.footnote)
                     .foregroundStyle(WebTheme.text2)
             } else {
-                HStack(alignment: .firstTextBaseline, spacing: JPSpace.xs) {
-                    Text(AdminAiUsageText.yen(month?.costYen))
-                        .font(JPFont.figureLarge)
-                        .foregroundStyle(month?.costYen == nil ? WebTheme.text3 : WebTheme.text)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.6)
-                    Text("/ \(AdminAiUsageText.yen(usage.flatMap { AdminAiUsageText.globalCap($0, month: month) }))")
-                        .font(JPFont.footnote.monospacedDigit())
-                        .foregroundStyle(WebTheme.text3)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: JPSpace.xs) { heroCost(month); heroCap(usage, month) }
+                    VStack(alignment: .leading, spacing: JPSpace.xxs) { heroCost(month); heroCap(usage, month) }
                 }
                 AdminAiUsageBar(ratio: month?.usedRatio, level: level)
                 if let text = AdminAiUsageText.levelText(level), let symbol = AdminAiUsageText.levelSymbol(level) {
@@ -90,10 +82,30 @@ private struct AdminAiUsageScreen: View {
                     .font(JPFont.caption)
                     .foregroundStyle(WebTheme.text3)
                     .fixedSize(horizontal: false, vertical: true)
+                Text(AdminAiUsageText.dailyStopNote)
+                    .font(JPFont.caption)
+                    .foregroundStyle(WebTheme.text3)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let asOf = AdminAiUsageText.asOf(usage.generatedAt) {
+                    Text(asOf).font(JPFont.caption).foregroundStyle(WebTheme.text3)
+                        .accessibilityIdentifier("admin.aiUsage.asOf")
+                }
             }
         }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier(isLoading ? "admin.aiUsage.loading" : "admin.aiUsage.month")
+    }
+
+    private func heroCost(_ month: AdminAiUsage.Month?) -> some View {
+        Text(AdminAiUsageText.yen(month?.costYen))
+            .font(JPFont.figureLarge)
+            .foregroundStyle(month?.costYen == nil ? WebTheme.text3 : WebTheme.text)
+    }
+
+    private func heroCap(_ usage: AdminAiUsage?, _ month: AdminAiUsage.Month?) -> some View {
+        Text("/ \(AdminAiUsageText.yen(usage.flatMap { AdminAiUsageText.globalCap($0, month: month) }))")
+            .font(JPFont.footnote.monospacedDigit())
+            .foregroundStyle(WebTheme.text3)
     }
 
     /// 読めなかったとき。数を 0 と見せず、何が起きたかと「もう一度」をその場に出す
@@ -170,7 +182,7 @@ private struct AdminAiUsageScreen: View {
                     .fixedSize(horizontal: false, vertical: true)
                 peopleButton(title: AdminAiUsageText.retry)
             case .failed(let message):
-                ErrorBanner(title: AdminAiUsageText.loadFailedTitle, message: message) {
+                ErrorBanner(title: AdminAiUsageText.peopleFailedTitle, message: message) {
                     Task { await model.loadPeople() }
                 }
             case .idle, .loading:
@@ -239,17 +251,24 @@ private struct AdminAiFigureRow: View {
     let value: String
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: JPSpace.s) {
-            Text(label)
-                .font(JPFont.footnote)
-                .foregroundStyle(WebTheme.text2)
-            Spacer(minLength: JPSpace.xs)
-            Text(value)
-                .font(JPFont.mono(15, relativeTo: .subheadline))
-                .foregroundStyle(value == "—" ? WebTheme.text3 : WebTheme.text)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: JPSpace.s) {
+                name
+                Spacer(minLength: JPSpace.xs)
+                number.lineLimit(1)
+            }
+            VStack(alignment: .leading, spacing: JPSpace.xxs) { name; number }
         }
+    }
+
+    private var name: some View {
+        Text(label).font(JPFont.footnote).foregroundStyle(WebTheme.text2)
+    }
+
+    private var number: some View {
+        Text(value)
+            .font(JPFont.mono(15, relativeTo: .subheadline))
+            .foregroundStyle(value == "—" ? WebTheme.text3 : WebTheme.text)
     }
 }
 
@@ -335,17 +354,15 @@ private struct AdminAiCompareRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: JPSpace.xxs) {
-            HStack(alignment: .firstTextBaseline, spacing: JPSpace.s) {
-                Text(label).font(JPFont.footnote).foregroundStyle(WebTheme.text2)
-                Spacer(minLength: JPSpace.xs)
-                if loaded && month == nil {
-                    Text(AdminAiUsageText.noRecord).font(JPFont.footnote).foregroundStyle(WebTheme.text3)
-                } else {
-                    Text("\(AdminAiUsageText.yen(month?.costYen))  \(AdminAiUsageText.callCount(month?.calls))")
-                        .font(JPFont.mono(15, relativeTo: .subheadline))
-                        .foregroundStyle(WebTheme.text)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
+            if loaded && month == nil {
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: JPSpace.s) { name; Spacer(minLength: JPSpace.xs); empty }
+                    VStack(alignment: .leading, spacing: JPSpace.xxs) { name; empty }
+                }
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: JPSpace.s) { name; Spacer(minLength: JPSpace.xs); figures.lineLimit(1) }
+                    VStack(alignment: .leading, spacing: JPSpace.xxs) { name; figures }
                 }
             }
             if let cost = month?.costYen, scale > 0 {
@@ -357,5 +374,13 @@ private struct AdminAiCompareRow: View {
             }
         }
         .accessibilityElement(children: .combine)
+    }
+
+    var name: some View { Text(label).font(JPFont.footnote).foregroundStyle(WebTheme.text2) }
+    var empty: some View { Text(AdminAiUsageText.noRecord).font(JPFont.footnote).foregroundStyle(WebTheme.text3) }
+    var figures: some View {
+        Text("\(AdminAiUsageText.yen(month?.costYen))  \(AdminAiUsageText.callCount(month?.calls))")
+            .font(JPFont.mono(15, relativeTo: .subheadline))
+            .foregroundStyle(WebTheme.text)
     }
 }

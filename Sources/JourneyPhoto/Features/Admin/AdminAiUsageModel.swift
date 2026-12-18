@@ -121,11 +121,25 @@ enum AdminAiUsageText {
     static var compareHeader: String { L("先月との比べ", "Compared with last month") }
     static var peopleHeader: String { L("利用者の内訳", "Users") }
     static var retry: String { L("もう一度", "Try again") }
+    static var peopleFailedTitle: String { L("利用者の内訳を読み込めませんでした", "Couldn't load the user breakdown") }
+    /// 「いつ時点の数か」（引いて更新で変わる）。読めない時刻は出さない
+    static func asOf(_ generatedAt: String?) -> String? {
+        guard let generatedAt, let date = ServerDate.parse(generatedAt) else { return nil }
+        let f = DateFormatter()
+        f.dateFormat = L("M月d日 H:mm", "M/d H:mm")
+        f.timeZone = TimeZone(identifier: "Asia/Tokyo")
+        return L("\(f.string(from: date)) 時点", "As of \(f.string(from: date))")
+    }
     static var loadFailedTitle: String { L("AI の使用量を読み込めませんでした", "Couldn't load AI usage") }
     static var thisMonthSoFar: String { L("今月（ここまで）", "This month so far") }
     static var lastMonthLabel: String { L("先月", "Last month") }
-    static var usedShare: String { L("使った割合", "Used") }
+    static var usedShare: String { L("月の上限に対する割合", "Share of the monthly limit") }
     static var calls: String { L("回数", "Calls") }
+    /// 実際の止めは日割り（サーバーの `globalAllowance`）。アプリは日割りを計算せず、「止まっていない」とも言わない
+    static var dailyStopNote: String {
+        L("実際の止めは日割りなので、月の途中でも止まることがあります。",
+          "The actual stop is prorated by day, so it can happen mid-month.")
+    }
     static var gapNote: String { L("棒の無い日は、記録がありません", "Days without a bar have no records") }
 
     // 利用者の内訳
@@ -144,7 +158,7 @@ enum AdminAiUsageText {
     static var tripCalls: String { L("旅行プランの回数", "Trip plan calls") }
     static var askCalls: String { L("AI に頼むの回数", "Ask AI calls") }
     static var peopleNote: String {
-        L("人数と回数の合計だけです。人ごとの記録は出ません。", "Totals only. Nothing per person.")
+        L("人数と回数の合計だけです。人ごとの記録は出ません。回数には、端末の AI の回も含みます。", "Totals only. Nothing per person. Calls include on-device AI.")
     }
 
     // MARK: 数
@@ -158,12 +172,6 @@ enum AdminAiUsageText {
         formatter.maximumFractionDigits = 1
         let text = formatter.string(from: NSNumber(value: value)) ?? "\(value)"
         return L("\(text)円", "¥\(text)")
-    }
-
-    /// 回数。nil は「—」
-    static func count(_ value: Int?) -> String {
-        guard let value else { return "—" }
-        return value.formatted()
     }
 
     static func callCount(_ value: Int?) -> String {
@@ -230,9 +238,9 @@ enum AdminAiUsageText {
         switch level {
         case .unknown, .normal: return nil
         case .near:
-            return L("上限が近づいています（\(percent(nearRatio))を超えました）", "Getting close to the limit (over \(percent(nearRatio)))")
+            return L("月の枠が近づいています（\(percent(nearRatio))を超えました）", "Close to the monthly limit (over \(percent(nearRatio)))")
         case .reached:
-            return L("上限に達しました。サーバーの AI は止まっています", "The limit is reached. Server AI is stopped.")
+            return L("月の上限に達しました。サーバーの AI は止まっています", "The monthly limit is reached. Server AI is stopped.")
         }
     }
 

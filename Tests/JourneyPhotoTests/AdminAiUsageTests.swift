@@ -144,7 +144,6 @@ final class AdminAiUsageTests: XCTestCase {
         XCTAssertEqual(AdminAiUsageText.yen(0), "0円", "本当の 0 円は 0 円と出す（—と区別する）")
         XCTAssertEqual(AdminAiUsageText.yen(142), "142円")
         XCTAssertEqual(AdminAiUsageText.yen(1204.5), "1,204.5円")
-        XCTAssertEqual(AdminAiUsageText.count(nil), "—")
         XCTAssertEqual(AdminAiUsageText.callCount(nil), "—")
         XCTAssertEqual(AdminAiUsageText.callCount(1204), "1,204回")
         XCTAssertEqual(AdminAiUsageText.peopleCount(nil), "—")
@@ -170,8 +169,9 @@ final class AdminAiUsageTests: XCTestCase {
         XCTAssertNil(AdminAiUsageText.levelText(.unknown), "割合が分からないのに「近い」と言っている")
         let near = try XCTUnwrap(AdminAiUsageText.levelText(.near))
         let reached = try XCTUnwrap(AdminAiUsageText.levelText(.reached))
-        XCTAssertTrue(near.contains("上限が近づいています"))
-        XCTAssertTrue(reached.contains("上限に達しました"))
+        XCTAssertTrue(near.contains("月の枠が近づいています"))
+        XCTAssertTrue(reached.contains("月の上限に達しました。サーバーの AI は止まっています"))
+        XCTAssertFalse(near.contains("止まっていません"), "日割りの止めは分からないので、止まっていないとは言わない")
         XCTAssertNotEqual(AdminAiUsageText.levelSymbol(.near), AdminAiUsageText.levelSymbol(.reached), "形（印）も分ける")
         XCTAssertNotNil(AdminAiUsageText.levelSymbol(.near))
     }
@@ -192,6 +192,20 @@ final class AdminAiUsageTests: XCTestCase {
         XCTAssertEqual(AdminAiUsageText.globalCap(usage), 77, "limits が無いときだけ月の行の上限を使う")
         let both = AdminAiUsage(limits: AdminAiUsage.Limits(globalMonthCapYen: 123), thisMonth: AdminAiUsage.Month(capYen: 77))
         XCTAssertEqual(AdminAiUsageText.globalCap(both), 123, "サーバーが返した limits を先に使う")
+    }
+
+    func testWordingDoesNotClaimMonthlyShareIsTheStopLine() {
+        XCTAssertEqual(AdminAiUsageText.usedShare, "月の上限に対する割合")
+        XCTAssertTrue(AdminAiUsageText.dailyStopNote.contains("日割り"))
+        XCTAssertTrue(AdminAiUsageText.dailyStopNote.contains("月の途中でも止まることがあります"))
+        XCTAssertTrue(AdminAiUsageText.peopleNote.contains("端末の AI"))
+        XCTAssertNotEqual(AdminAiUsageText.peopleFailedTitle, AdminAiUsageText.loadFailedTitle)
+    }
+
+    func testAsOfShowsTimeOnlyWhenReadable() {
+        XCTAssertEqual(AdminAiUsageText.asOf("2026-12-18T05:00:00.000Z"), "12月18日 14:00 時点")
+        XCTAssertNil(AdminAiUsageText.asOf(nil))
+        XCTAssertNil(AdminAiUsageText.asOf("昨日"))
     }
 
     func testDailySlotsLeaveGapsForDaysWithoutRecords() throws {
