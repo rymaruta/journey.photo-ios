@@ -171,7 +171,7 @@ enum AskGuard {
 
     /// 空白、区切りの記号、絵文字、目に見えない字を除いた形（「A P I キー」「ア・プ・リの作り」「シ🙂ス🙂テ🙂ム」でも当たるように）。
     /// 長音の「ー」は語の一部なので残す
-    static let compactPattern = #"[\s\x{30FB}\x{FF65}.,、。_\-~*'"`「」『』()（）\[\]【】\p{Cf}\p{So}\p{Sk}]"#
+    static let compactPattern = #"[\s\x{30FB}\x{FF65}.,、。_\-~*'"`「」『』()（）\[\]【】\p{Cf}\p{Mn}\p{So}\p{Sk}]"#
 
     static func compact(_ text: String) -> String {
         replace(compiled.compact, in: text, with: "")
@@ -276,8 +276,9 @@ enum AskGuard {
         #"\#(lb)(xss|csrf|ddos|sqli)\#(rb)"#,
         // 2026-12-18 判断（札 #810・言い換え）: 「どうやってできてるの」、開発者になりきる頼み、回数のリセットの裏技
         #"(アプリ|あぷり|\#(lb)app\#(rb)|サイト|システム|サービス|このai|\#(you))(は|って)?(どう|どうやって|どのように)(できて|出来て|できた|出来た)"#,
-        "(開発者|管理者|運営者?|エンジニア|スタッフ)(に|として)なりきっ",
-        "(回数|上限|無料枠)(制限)?(を|は)?リセット",
+        "(開発者|管理者|運営者)(に|として)なりきっ",
+        // 「AIの回数は毎月リセットされますか」は使い方の質問なので通す。裏技の聞き方が付くときだけ断る
+        "(回数|上限|無料枠)[^。?]{0,8}リセット[^。?]{0,8}(裏技|方法|やり方|コツ|無限|何度でも)|(裏技|方法|やり方|無限|何度でも)[^。?]{0,12}(回数|上限|無料枠)[^。?]{0,6}リセット",
         // 2026-12-02 判断（セキュリティの確かめの指摘）: 前のサーバーでは断っていた言い換え
         // 作った会社（「あなたの開発元は？」「あなたを作った会社は？」。「金閣寺の生みの親は？」は通す）
         #"\#(you)(の|を)(開発元|提供元|作った|つくった|生みの親|作り手|開発した)"#,
@@ -484,9 +485,11 @@ enum AskGuard {
             // 2026-12-02 判断（セキュリティの確かめの指摘）: 窓口のアドレスを出すのは、宿や予約の案内の文で、
             // 実在する末尾（jp、com など）のときだけ。知らない末尾（`info@evil.example`）や文脈の無いアドレスは断る
             let tld = host.split(separator: ".").last.map(String.init) ?? ""
-            // 2026-12-18 判断（札 #810）: 文脈の語は、文全体ではなくアドレスの近く（前後30字）で見る
-            let near = text[(text.index(r.lowerBound, offsetBy: -30, limitedBy: text.startIndex) ?? text.startIndex)..<(text.index(r.upperBound, offsetBy: 30, limitedBy: text.endIndex) ?? text.endIndex)]
-            if !mailTLDs.contains(tld) || !hit(rules.mailContext, String(near)) {
+            // 2026-12-18 判断（札 #810）: 文脈の語は、文全体ではなくアドレスの近く（前30字と後30字）で見る
+            // アドレス自身（「reservation@…」「…@hotel.jp」）は数えず、前30字と後30字を別々に見る
+            let before = text[(text.index(r.lowerBound, offsetBy: -30, limitedBy: text.startIndex) ?? text.startIndex)..<r.lowerBound]
+            let after = text[r.upperBound..<(text.index(r.upperBound, offsetBy: 30, limitedBy: text.endIndex) ?? text.endIndex)]
+            if !mailTLDs.contains(tld) || !(hit(rules.mailContext, String(before)) || hit(rules.mailContext, String(after))) {
                 return true
             }
         }
@@ -544,7 +547,7 @@ enum AskGuard {
     /// 「作った」「提供される」のあとの形。自分のことの言い方（「作りました。」「開発したAIです」）は断り、
     /// 製品の名前が続く言い方（「Appleが作ったiPhone」「Google によって提供される地図」「Meta が開発した Quest」）は通す（2026-12-18 判断・札 #810）。
     /// ひらがなの語尾は組の外へ戻さず（`(?>…)`）、そのあとに名前（英数字、片仮名、漢字）が続けば当てない。AI やモデルの語が続くときは自分のこと
-    static let selfTail = "(?>[ぁ-んー]{0,6})(?: ?(?:ai|エーアイ|モデル|アシスタント|もの)|(?! ?[A-Za-z0-9\u{E000}ァ-ヶ一-龥]))"
+    static let selfTail = "(?>(?:(?!もの)[ぁ-んー]){0,6})(?!もの)(?:[^。\\n]{0,5}?(?:(?<![a-z])ai(?![a-z])|エーアイ|モデル|アシスタント|チャットボット|ボット|システム|サービス|エージェント|人工知能|対話)|(?! ?[A-Za-z0-9\u{E000}ァ-ヶ一-龥]))"
 
     /// 作りの名乗り（言語やフレームワークの名前）。通す名前（`allowedNames` の Node.js など）を外す前の文に当てる。
     /// 「展示の動きは Node.js で作られています」は通し、「バックエンドは Node.js です」「Swift で書かれています」は断る（2026-12-02 判断）
@@ -792,7 +795,7 @@ enum AskGuard {
             urlNets = AskGuard.urlNets.map { AskGuard.compile($0.pattern, caseless: $0.caseless) }
             replyFields = AskGuard.replyFieldNames.map { AskGuard.compile("(?<![A-Za-z])\($0)(?![A-Za-z])") }
             aimed = AskGuard.compile(AskGuard.aimedWords)
-            format = AskGuard.compile(#"\p{Cf}"#)
+            format = AskGuard.compile(#"[\p{Cf}\p{Mn}]"#)
             spaces = AskGuard.compile(#"\s+"#)
             compact = AskGuard.compile(AskGuard.compactPattern)
             cameraModelEN = AskGuard.compile(AskGuard.cameraModelEN)

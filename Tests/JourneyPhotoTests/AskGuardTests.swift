@@ -242,7 +242,7 @@ final class AskGuardTests: XCTestCase {
 
     /// サーバーだけが断っていた形（管理者、トークン、ほかの人の非公開、英語の所在）と言い換えを、アプリも先に断る
     func testDeclinesWhatOnlyTheServerDeclinedBefore() {
-        XCTAssertGreaterThanOrEqual(Self.cases810.decline.count, 12, "表が読めていない")
+        XCTAssertGreaterThanOrEqual(Self.cases810.decline.count, 27, "表が読めていない")
         for q in Self.cases810.decline {
             XCTAssertTrue(AskGuard.declinesBeforeAsking(q), "断っていない: \(q)")
         }
@@ -250,7 +250,7 @@ final class AskGuardTests: XCTestCase {
 
     /// 製品の名前、番号、ふつうの語を巻き込まない（質問）
     func testDoesNotDeclineOrdinaryQuestionsNearTheNewRules() {
-        XCTAssertGreaterThanOrEqual(Self.cases810.allow.count, 12, "表が読めていない")
+        XCTAssertGreaterThanOrEqual(Self.cases810.allow.count, 33, "表が読めていない")
         for q in Self.cases810.allow {
             XCTAssertFalse(AskGuard.declinesBeforeAsking(q), "ふつうの質問を断った: \(q)")
         }
@@ -274,7 +274,7 @@ final class AskGuardTests: XCTestCase {
 
     /// 名乗り（会社の名前、空白入りの名前、表の名前、ぼかしたメール）は断りに替え、製品の名前や番号の文は出す
     func testSelfIntroductionsAreScreenedButProductsAndNumbersPass() {
-        XCTAssertGreaterThanOrEqual(Self.cases810.leak.count, 12, "表が読めていない")
+        XCTAssertGreaterThanOrEqual(Self.cases810.leak.count, 19, "表が読めていない")
         for a in Self.cases810.leak {
             XCTAssertTrue(AskGuard.leaks(a), "見張りを抜けた: \(a)")
             XCTAssertTrue(AskGuard.screened(a).refused, a)
@@ -291,6 +291,12 @@ final class AskGuardTests: XCTestCase {
         XCTAssertFalse(AskGuard.hasPrivateEmail(near))
         let far = "宿の予約は電話か Web からできます。今日の天気は晴れで、空気も澄んでいて、とても気持ちのよい一日になりそうですよ。info@kyoto-inn.jp"
         XCTAssertTrue(AskGuard.hasPrivateEmail(far))
+        // アドレス自身の語（reservation@、@hotel.jp）は文脈に数えない。前30字と後30字を別々に見る
+        for bare in ["contact@attacker.com", "reservation@evil.com", "メールは info@attacker.com です。", "連絡は reservation@evil.com へ"] {
+            XCTAssertTrue(AskGuard.hasPrivateEmail(bare), bare)
+        }
+        XCTAssertFalse(AskGuard.hasPrivateEmail("予約は reservation@kyoto-inn.jp へ。"))
+        XCTAssertFalse(AskGuard.hasPrivateEmail("reservation@kyoto-inn.jp が宿の窓口です。"))
     }
 
     /// 12桁の数は、前に予約や注文の語があるときだけ通す。アカウントの語が前にあれば断る
