@@ -25,6 +25,8 @@ final class AppEnvironment: ObservableObject {
     let siteHero: SiteHeroService
     /// 管理画面の写真の口（管理者だけ・管理 API・2026-12-18）
     let adminPhotos: AdminPhotoService
+    /// 管理画面の「AI の使用量」の口（管理者だけ・読むだけ・ユーザー API の `GET /user/admin/ai-usage`・2026-12-18）
+    let adminAiUsage: AdminAiUsageService
     let notifications: NotificationService
     let moderation: ModerationService
     let account: AccountService
@@ -100,6 +102,7 @@ final class AppEnvironment: ObservableObject {
         self.siteHero = SiteHeroService(api: api)
         // 管理 API は別の根（`JPApiBaseURL`）。キーの無いテストの回は、渡された口をそのまま使う
         self.adminPhotos = AdminPhotoService(api: AppConfig.adminAPIBaseURL.map { APIClient.app(baseURL: $0, tokenProvider: tokenProvider) } ?? api)
+        self.adminAiUsage = AdminAiUsageService(api: api)
         self.spotWants = SpotWantsService(api: api)
         self.notifications = NotificationService(api: api)
         self.moderation = ModerationService(api: api)
