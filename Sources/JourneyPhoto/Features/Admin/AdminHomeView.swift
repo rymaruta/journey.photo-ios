@@ -6,6 +6,8 @@ enum AdminRoute: Hashable {
     case detail(String)
     case activity
     case siteHero
+    case feedback
+    case reports
 }
 
 /// 管理画面のトップ（管理者だけ・設定の「管理画面」から）。
@@ -77,6 +79,8 @@ private struct AdminHomeScreen: View {
             case .detail(let id): AdminPhotoDetailView(model: model, photoId: id)
             case .activity: AdminActivityView(model: model)
             case .siteHero: SiteHeroAdminView()
+            case .feedback: AdminFeedbackView()
+            case .reports: AdminReportsView()
             }
         }
     }
@@ -140,6 +144,21 @@ private struct AdminHomeScreen: View {
             }
             .buttonStyle(JPRowButtonStyle())
             .accessibilityIdentifier("admin.siteHero")
+            JPCardDivider()
+            // 意見箱と通報（読むだけ・件数は出さない）。1つの Group にして、ビルダーの子の上限（10）を越えない
+            Group {
+                Button { route = .feedback } label: {
+                    JPRowLabel(title: AdminInboxText.feedbackTitle, detail: AdminInboxText.feedbackDetail)
+                }
+                .buttonStyle(JPRowButtonStyle())
+                .accessibilityIdentifier("admin.feedback")
+                JPCardDivider()
+                Button { route = .reports } label: {
+                    JPRowLabel(title: AdminInboxText.reportsTitle, detail: AdminInboxText.reportsDetail)
+                }
+                .buttonStyle(JPRowButtonStyle())
+                .accessibilityIdentifier("admin.reports")
+            }
             JPCardDivider()
             Button { route = .activity } label: {
                 JPRowLabel(title: AdminText.activity, detail: AdminText.activityDetail)
