@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Web のトップの大きな写真を決める画面（管理者だけ・設定の「管理画面」から・`AdminSettingsPage`）。
+/// Web のトップの大きな写真を決める画面（管理者だけ・設定の「管理画面」から・`AdminHomeView`）。
 ///
 /// 2026-12-16 ひゃんさん「管理者だけ変更できる機能も欲しい。選択かランダムにできるのがいい」「アプリ側から変更できると嬉しい」。
 /// Web の管理画面の「トップの大きな写真」（`app/admin/SiteHeroPanel.tsx`）と同じ口・同じ言葉。
@@ -12,6 +12,8 @@ struct SiteHeroAdminView: View {
     @ToastSender private var toasts
     @State private var state: SiteHeroState?
     @State private var loadError: String?
+    /// 権限が無い（サーバーが 404・管理者でない人には口があることも見せない）。中身は出さない（2026-12-18）
+    @State private var unavailable = false
     @State private var isLoading = false
     /// 画面の上で選んでいる設定（保存するまでサーバーには送らない）
     @State private var draft: SiteHeroSetting?
@@ -32,7 +34,9 @@ struct SiteHeroAdminView: View {
                     .foregroundStyle(WebTheme.text2)
                     .fixedSize(horizontal: false, vertical: true)
 
-                if let loadError {
+                if unavailable {
+                    AdminUnavailableView()
+                } else if let loadError {
                     ErrorBanner(title: L("設定を読み込めませんでした", "Couldn't load the setting"),
                                 message: loadError, isBusy: isLoading) {
                         Task { await load() }
@@ -152,7 +156,13 @@ struct SiteHeroAdminView: View {
         } catch is CancellationError {
             return
         } catch {
-            loadError = error.localizedDescription
+            if AdminAccess.isUnavailable(error) {
+                unavailable = true
+                state = nil
+                draft = nil
+            } else {
+                loadError = error.localizedDescription
+            }
         }
     }
 
@@ -169,7 +179,11 @@ struct SiteHeroAdminView: View {
         } catch is CancellationError {
             return
         } catch {
-            toasts.show(error.localizedDescription, kind: .failure)
+            if AdminAccess.isUnavailable(error) {
+                unavailable = true
+            } else {
+                toasts.show(error.localizedDescription, kind: .failure)
+            }
         }
     }
 }

@@ -86,8 +86,14 @@ enum AppConfig {
     /// ＝叩かない（既存の試験が知らない口を叩いて落ちないように）。
     /// 本物のビルドでキーが無いのは設定ミスなので、今までどおり落とす。
     static var livePhotosURL: URL? {
+        adminAPIBaseURL?.appendingPathComponent("photos")
+    }
+
+    /// 管理 API（photo-gallery の `api/`）の根。公開の写真の一覧（`livePhotosURL`）と、管理画面の写真の口
+    /// （`AdminPhotoService`・2026-12-18）が使う。テストで `testOverrides` がこのキーを持たない回は nil
+    static var adminAPIBaseURL: URL? {
         if let overrides = testOverrides, overrides["JPApiBaseURL"] == nil { return nil }
-        return requireURL("JPApiBaseURL").appendingPathComponent("photos")
+        return requireURL("JPApiBaseURL")
     }
 
     /// 静的サイトの根。公開写真の一覧 JSON をここから取る。

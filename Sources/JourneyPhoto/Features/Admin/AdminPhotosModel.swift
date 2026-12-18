@@ -1,0 +1,218 @@
+import SwiftUI
+
+/// 管理画面（トップ、写真の確認、1枚の画面）が共有する写真の一覧と操作。
+///
+/// 2026-12-18 判断: 一覧は管理トップが1回だけ読み、写真の確認と1枚の画面は同じ値を見る。
+/// `GET /admin/photos` は全件を返す重い口なので、画面を開くたびには読まない（引いて更新・「もう一度」でだけ読み直す）。
+/// 非公開・おすすめ・削除は、成功したらその場で一覧を書き換える（読み直さない）
+@MainActor
+final class AdminPhotosModel: ObservableObject {
+
+    enum Phase: Equatable {
+        case loading
+        case loaded(AdminPhotoBook)
+        /// 読めなかった（圏外・サーバーの失敗）。文は画面にそのまま出す
+        case failed(String)
+        /// 権限が無い（サーバーが 403 / 404）。**中身は何も出さない**
+        case unavailable
+    }
+
+    /// 操作の失敗。画面は文と「もう一度」を出す
+    struct Failure: Equatable, Identifiable {
+        enum Action: Equatable { case setPublished(Bool), setFeatured(Bool), delete }
+        let id: String
+        let action: Action
+        let message: String
+    }
+
+    @Published private(set) var phase: Phase = .loading
+    @Published var filter: AdminPhotoFilter = .latest
+    /// 削除の確認を出している写真（取り消せないので、押してすぐには消さない）
+    @Published private(set) var pendingDelete: AdminPhotoRow?
+    /// 公開に戻す確認を出している写真（持ち主が非公開にしていた写真かもしれないので確かめる）
+    @Published private(set) var pendingRepublish: AdminPhotoRow?
+    /// 操作中の写真（二度押しを止める）
+    @Published private(set) var busy: Set<String> = []
+    @Published private(set) var failure: Failure?
+    /// 直前の操作の結果（画面が知らせに出す・出したら `takeNotice` で空にする）
+    @Published private(set) var notice: Notice?
+
+    struct Notice: Equatable {
+        let text: String
+        /// 読み直しの失敗など（成功の知らせと見た目を分ける）
+        var isFailure = false
+    }
+    /// 通信の絞り。いちばん新しい読み込みだけが答えを書く
+    private var loadToken = 0
+
+    private let service: any AdminPhotoServing
+
+    init(service: any AdminPhotoServing) {
+        self.service = service
+    }
+
+    var book: AdminPhotoBook? {
+        if case .loaded(let book) = phase { return book }
+        return nil
+    }
+
+    func row(_ id: String) -> AdminPhotoRow? { book?.rows.first { $0.id == id } }
+
+    // MARK: - 読み込み
+
+    /// 読む。**最初の1回だけ**骨組みを出し、読み直しの間は今の一覧を見せたままにする
+    func load(force: Bool = false) async {
+        if !force, case .loaded = phase { return }
+        loadToken += 1
+        let token = loadToken
+        if book == nil { phase = .loading }
+        do {
+            let book = try await service.list()
+            guard token == loadToken else { return }
+            phase = .loaded(book)
+        } catch is CancellationError {
+            return
+        } catch {
+            guard token == loadToken else { return }
+            if AdminAccess.isUnavailable(error) {
+                phase = .unavailable
+            } else if case .loaded = phase {
+                // 読み直しに失敗しても、見えている一覧は消さない
+                notice = Notice(text: error.localizedDescription, isFailure: true)
+            } else {
+                phase = .failed(error.localizedDescription)
+            }
+        }
+    }
+
+    func takeNotice() -> Notice? {
+        defer { notice = nil }
+        return notice
+    }
+
+    // MARK: - 非公開・おすすめ
+
+    func setPublished(_ id: String, _ published: Bool) async {
+        await perform(id, .setPublished(published)) {
+            try await self.service.setPublished(id, published)
+        } apply: { book in
+            book.update(id) { row in
+                row.published = published
+                // 下書きに戻した写真のおすすめは、サーバーでは残る（公開に戻すと出る）。印は触らない
+            }
+        } done: {
+            published ? L("公開に戻しました", "Published again") : L("非公開にしました", "Made private")
+        }
+    }
+
+    func setFeatured(_ id: String, _ featured: Bool) async {
+        await perform(id, .setFeatured(featured)) {
+            try await self.service.setFeatured(id, featured)
+        } apply: { book in
+            book.update(id) { $0.featured = featured }
+        } done: {
+            featured ? L("おすすめに出しました", "Added to featured") : L("おすすめから外しました", "Removed from featured")
+        }
+    }
+
+    // MARK: - 公開に戻す（確認つき）
+
+    func requestRepublish(_ id: String) {
+        pendingRepublish = row(id)
+    }
+
+    func cancelRepublish() { pendingRepublish = nil }
+
+    func confirmRepublish() async {
+        guard let row = pendingRepublish else { return }
+        pendingRepublish = nil
+        await setPublished(row.id, true)
+    }
+
+    // MARK: - 削除（確認つき）
+
+    /// 削除ボタン。**ここでは消さない**（確認を出すだけ）
+    func requestDelete(_ id: String) {
+        pendingDelete = row(id)
+    }
+
+    /// 確認の「キャンセル」。何も送らない
+    func cancelDelete() { pendingDelete = nil }
+
+    /// 確認の「削除」。消せたら true（画面は一覧へ戻る）
+    @discardableResult
+    func confirmDelete() async -> Bool {
+        guard let row = pendingDelete else { return false }
+        pendingDelete = nil
+        return await deletePhoto(row.id)
+    }
+
+    /// 失敗のあとの「もう一度」（削除は確認を済ませた後なので、そのまま送る）
+    func retry(_ failure: Failure) async {
+        switch failure.action {
+        case .setPublished(let value): await setPublished(failure.id, value)
+        case .setFeatured(let value): await setFeatured(failure.id, value)
+        case .delete: await deletePhoto(failure.id)
+        }
+    }
+
+    func clearFailure() { failure = nil }
+
+    @discardableResult
+    private func deletePhoto(_ id: String) async -> Bool {
+        guard !busy.contains(id) else { return false }
+        busy.insert(id)
+        defer { busy.remove(id) }
+        failure = nil
+        do {
+            try await service.delete(id)
+            mutate { $0.remove(id) }
+            notice = Notice(text: L("削除しました", "Deleted"))
+            return true
+        } catch is CancellationError {
+            return false
+        } catch {
+            report(id, .delete, error)
+            return false
+        }
+    }
+
+    // MARK: - 共通
+
+    private func perform(_ id: String, _ action: Failure.Action,
+                         call: () async throws -> Void,
+                         apply: (inout AdminPhotoBook) -> Void,
+                         done: () -> String) async {
+        guard !busy.contains(id) else { return }
+        busy.insert(id)
+        defer { busy.remove(id) }
+        failure = nil
+        do {
+            try await call()
+            mutate(apply)
+            notice = Notice(text: done())
+        } catch is CancellationError {
+            return
+        } catch {
+            report(id, action, error)
+        }
+    }
+
+    private func mutate(_ change: (inout AdminPhotoBook) -> Void) {
+        guard case .loaded(var book) = phase else { return }
+        change(&book)
+        phase = .loaded(book)
+    }
+
+    /// 失敗の扱い: 権限が無ければ画面ごと「使えません」へ。写真がもう無ければ一覧から外す。ほかは文と「もう一度」
+    private func report(_ id: String, _ action: Failure.Action, _ error: Error) {
+        if case .server(403, _)? = error as? APIError {
+            phase = .unavailable
+        } else if SocialService.isNotFound(error) {
+            mutate { $0.remove(id) }
+            notice = Notice(text: L("この写真はもうありません", "This photo no longer exists"))
+        } else {
+            failure = Failure(id: id, action: action, message: error.localizedDescription)
+        }
+    }
+}
