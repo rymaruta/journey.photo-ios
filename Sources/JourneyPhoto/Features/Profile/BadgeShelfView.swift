@@ -266,6 +266,15 @@ struct BadgeShelfView: View {
         .accessibilityHidden(true)
     }
 
+    /// 進み具合の行の高さを取る見えない2行（`BadgeShelfRules.progressPlaceholder`）
+    private var reservedProgress: some View {
+        Text(BadgeShelfRules.progressPlaceholder)
+            .font(JPFont.caption.monospacedDigit())
+            .lineLimit(2)
+            .opacity(0)
+            .accessibilityHidden(true)
+    }
+
     @ViewBuilder
     private func tile(_ item: BadgeCatalog.ShelfItem) -> some View {
         let content = VStack(spacing: JPSpace.xxs) {
@@ -284,11 +293,18 @@ struct BadgeShelfView: View {
                 .lineLimit(1)
                 .minimumScaleFactor(WebTheme.minimumScale(forTextSize: 13))
             if let progress = item.progress {
-                Text(progress)
-                    .font(JPFont.caption.monospacedDigit())
-                    .foregroundStyle(WebTheme.text3)
-                    .multilineTextAlignment(.center)
-                    .lineLimit(2)
+                ZStack(alignment: .top) {
+                    if BadgeShelfRules.reservesProgress(mode: mode) { reservedProgress }
+                    Text(progress)
+                        .font(JPFont.caption.monospacedDigit())
+                        .foregroundStyle(WebTheme.text3)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(2)
+                }
+            } else if BadgeShelfRules.reservesProgress(mode: mode) {
+                // 2026-12-18 判断（札 #572）: 進み具合が読めるまで・読めなかったときも、2行分の高さを空けておく
+                // （読めたあとに行が出て、棚が1行分押し下げられるのを防ぐ）
+                reservedProgress
             }
         }
         .padding(.vertical, JPSpace.xs)
@@ -345,6 +361,15 @@ enum BadgeShelfRules {
 
     /// メダルの絵の一辺（板 v2 Shelf: 84。v1 は 72 の札の中）
     static let medalSide: CGFloat = 84
+
+    /// 進み具合の行が使う高さ（キャプション2行）を取る、見えない文字。1行だけの「達成」のときも高さを変えない
+    static let progressPlaceholder = " \n "
+
+    /// 進み具合の行の高さを先に取るか。自分の棚だけ（人の棚は進み具合を出さない）
+    static func reservesProgress(mode: BadgeShelfView.Mode) -> Bool {
+        if case .mine = mode { return true }
+        return false
+    }
 
     /// 進み線の割合（0〜1）。全部が 0 なら 0（0 で割らない）
     static func progress(earned: Int, total: Int) -> CGFloat {

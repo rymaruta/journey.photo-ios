@@ -218,6 +218,12 @@ enum BadgeCatalog {
         }
         guard let progress, let next = progress.next else { return nil }
         let left = max(1, next - progress.count)
+        if key == "prefectures" {
+            // 2026-12-18 判断（札 #572）: 数え方（写真の撮影地）を棚にも出す。行った県の地図は別の記録で、バッジの数に入らない
+            let nextWord = tierWord(key, progress.tier + 1)
+            return L("撮影地で\(progress.count)県\nあと\(left)県で\(nextWord)",
+                     "\(progress.count) from photo locations\n\(left) more for \(nextWord)")
+        }
         let unitEn = kind.unitEn.isEmpty ? "" : " " + (left == 1 ? kind.unitEn : kind.unitEn + "s")
         if earned {
             return L("あと\(left)\(kind.unitJa)で次", "\(left) more\(unitEn) to next")

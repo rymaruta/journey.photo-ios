@@ -109,6 +109,14 @@ final class VisitedMapViewportTests: XCTestCase {
         XCTAssertEqual(T.onRelease(moved: false, pinched: true, longPressFired: false, heldSeconds: 0.1), .none)
     }
 
+    /// 札 #572: 地図の祝いの眉は、バッジの縁の刻印（PREFECTURES）と同じ言葉にしない
+    func testCelebrationEyebrowDoesNotCollideWithBadgeStamp() {
+        let eyebrow = VisitedMapText.celebrationEyebrow(.allVisited)
+        XCTAssertFalse(eyebrow.uppercased().contains("PREFECTURES"), eyebrow)
+        XCTAssertFalse(eyebrow.contains("都道府県"), eyebrow)
+        XCTAssertFalse(eyebrow.contains("47"), eyebrow)
+    }
+
     /// 禁止語を使わない（全文言を走査する）
     func testNoForbiddenWordsInCopy() throws {
         var all: [String] = [
