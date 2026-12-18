@@ -384,7 +384,9 @@ for lic in ("OFL-ShipporiMincho.txt", "OFL-KleeOne.txt",
 # macOS の /bin/bash（3.2）は `$MARKETING（` の「（」のバイトまで名前として
 # 読み、`set -u` の下で「unbound variable」で止まる。Linux の bash では
 # 起きないので手元では気づけない（TestFlight run #92 がここで落ちた）
-for shell_file in sorted([*(ROOT / ".github/workflows").glob("*.yml"), *(ROOT / "Tools").glob("*.sh"),
+# 2026-12-17: `.github/actions/*/action.yml` も見る（`$built（` で PR の検証の UI テストが止まった）
+for shell_file in sorted([*(ROOT / ".github/workflows").glob("*.yml"), *(ROOT / ".github/actions").glob("*/action.yml"),
+                          *(ROOT / "Tools").glob("*.sh"),
                           ROOT / "codemagic.yaml"]):
     if not shell_file.exists():
         continue
@@ -622,6 +624,25 @@ if testflight_yml.exists() and pr_yml.exists():
             or "python3 Tools/test-products.py pack derived" not in build_action_text or "name: test-products" not in build_action_text \
             or 'python3 Tools/test-products.py reuse "$GITHUB_REPOSITORY" "$GITHUB_SHA"' not in plan_body:
         fail("ios-testflight.yml のビルドだけの回が組んだ品を置いていないか、テストの回がそれを探していません（札 #811・#848）")
+    # **更新時刻の記録と復元・機種の UDID**（札 #961）。控えを作る回は組んだ後に `save`、読む側（`mac-test-build`）は `restore`。
+    # 片方が欠けると、変えていないファイルも全部組み直し（または古い記録で戻す）になる。UDID は起こす前に1回だけ決めて渡す
+    warm_step = re.search(r"- name: 控えを温める.*?(?=\n      - name: )", flow, re.S)
+    part_text = (ROOT / ".github/actions/mac-test-part/action.yml").read_text(encoding="utf-8")
+    # 順番: 記録の復元（restore）は、プロジェクトを作った（generate）後ろ・組む段より前。`compile: "false"` の回でも害がないよう `if:` を付けない
+    at_gen = build_action_text.find("bash Tools/toolchain.sh generate")
+    at_restore = build_action_text.find("python3 Tools/normalize-mtimes.py restore")
+    at_compile = build_action_text.find("    - name: 組む\n")
+    restore_block = build_action_text[max(0, build_action_text.rfind("    - name:", 0, at_restore)):at_restore] if at_restore >= 0 else ""
+    if not (-1 < at_gen < at_restore < at_compile) or "if:" in restore_block \
+            or not warm_step or "python3 Tools/normalize-mtimes.py save" not in warm_step.group(0) \
+            or "bash Tools/xcode-test.sh build" not in warm_step.group(0) \
+            or warm_step.group(0).index("xcode-test.sh build") > warm_step.group(0).index("normalize-mtimes.py save") \
+            or '|| echo "::warning::' not in warm_step.group(0).split("normalize-mtimes.py save", 1)[1].split("\n", 1)[0]:
+        fail("更新時刻の記録の復元（`restore`）は mac-test-build の generate の後・組む段の前に `if:` なしで、保存（`save`）は控えを温める段の組んだ後に落ちても止めない形で要ります（札 #961）")
+    udid_lines = [l.strip() for l in part_text.splitlines() if l.strip().startswith("echo ") and "GITHUB_ENV" in l]
+    if 'echo "SIM_UDID=$udid" >> "$GITHUB_ENV"' not in udid_lines or 'echo "SIM_UDID_FOR=$device" >> "$GITHUB_ENV"' not in udid_lines \
+            or part_text.index('echo "SIM_UDID=$udid"') > part_text.index("boot-simulator.sh start"):
+        fail("mac-test-part が、シミュレーターを起こす前に SIM_UDID と SIM_UDID_FOR を `echo … >> $GITHUB_ENV` で書いていません（起こしたあとの機種探しが数分戻らない・札 #961）")
     # **組む台は1つの action**（札 #848）。テスト用ビルドを準備・重さの記録が `mac-test-build` を使い、組んだ Xcode の版を流す台へ渡す
     perf_file = ROOT / ".github/workflows/ios-perf.yml"
     perf_flow = perf_file.read_text(encoding="utf-8") if perf_file.exists() else ""
@@ -1427,6 +1448,40 @@ for _shell_file in sorted(list((ROOT / ".github").rglob("*.yml")) + list((ROOT /
         if _hit:
             fail(f"{_shell_file.relative_to(ROOT)}:{_no} の {_hit.group(0)} のすぐ後ろに日本語の字があります。"
                  f"Mac の bash は変数の名前の続きと読むので、{{}} で括ってください")
+
+# ---- UI テストの壊れやすい書き方が増えない（2026-12-17・札 #961）-------------------------
+# `Thread.sleep`・`withNormalizedOffset`・30秒以上の `timeout:` などの数が、`Tools/ui-test-ratchet.json` の基準値と食い違ったら NG
+# （増えても減っても。減らした PR が基準値も下げる）。条件を待つ道具と閉じる道具は `UITests/JourneyPhotoUITests/JPUITestCase.swift`
+import ui_test_ratchet  # noqa: E402  Tools/ui_test_ratchet.py（数え方と比べ方。試験は Tools/test_ui_test_ratchet.py）
+
+for _message in ui_test_ratchet.check():
+    fail(_message)
+
+# ---- 単体テストが実装のソースの文字を照らす試験が増えない（2026-12-17・札 #961・#816）------------
+# `AppSources.text/code` で `Sources/` の実装を読む回数が、`Tools/source-reading-baseline.json` の基準値と食い違ったら NG
+# （増えても減っても。減らした PR が `python3 Tools/source_reading_ratchet.py --write` で基準を下げる）。
+# 文字でしか守れない不具合・審査・安全の配線は、基準値の keep に理由つきで置く。数え方と試験は Tools/source_reading_ratchet.py
+import source_reading_ratchet  # noqa: E402
+
+for _message in source_reading_ratchet.check():
+    fail(_message)
+
+# ---- 配信の `build` の job が Xcode を `Tools/select-xcode.sh` で選ぶ（2026-12-17・札 #858・PR #978）-------------
+# 「いちばん新しい版」を自分で選ぶと、main が書く控えの Xcode と、PR の検証が読む控えの Xcode がずれて、控えが更新されなくなる
+# （Xcode 27.3 の RC が台に入った日、組むのに 24 分かかって cancelled になった）。版は Tools/toolchain.env の JP_XCODE
+_testflight_text = (ROOT / ".github/workflows/ios-testflight.yml").read_text(encoding="utf-8")
+_select_step = re.search(r"- name: Xcodeを選択（iOS 27 SDK）.*?(?=\n      - name: )", _testflight_text, re.S)
+if not _select_step:
+    fail("ios-testflight.yml に「Xcodeを選択（iOS 27 SDK）」の段がありません")
+else:
+    if "bash Tools/select-xcode.sh" not in _select_step.group(0):
+        fail("ios-testflight.yml の「Xcodeを選択」の段が Tools/select-xcode.sh を呼んでいません"
+             "（版は Tools/toolchain.env の JP_XCODE で決める。控えの版が PR の検証とずれます）")
+    if re.search(r"^\s*[^#\s].*ls -d /Applications/Xcode_", _select_step.group(0), re.M):
+        fail("ios-testflight.yml の「Xcodeを選択」の段が、Xcode の一覧を直に読んでいます（`ls -d /Applications/Xcode_`）。"
+             "Tools/select-xcode.sh を使ってください")
+    if "toolchain.sh check-swift" in _select_step.group(0):
+        fail("ios-testflight.yml の「Xcodeを選択」の段が Swift の版の確認を2回呼んでいます（select-xcode.sh が済ませています）")
 
 # ---- 結果 -----------------------------------------------------------------
 if errors:

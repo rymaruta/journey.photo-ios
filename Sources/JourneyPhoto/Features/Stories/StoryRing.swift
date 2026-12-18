@@ -92,6 +92,10 @@ enum StoryRingMetrics {
     static let nameSpacing: CGFloat = 6
     /// 自分の輪の右下の「＋」の白い丸（板 22・黒 3 の縁）
     static let plusSize: CGFloat = 22
+    /// 「＋」の押せる枠（44）を、丸の中心から右下へずらす量（横, 縦）。枠の左上の端が輪の中心（size / 2）より外になる大きさ。
+    /// 横は 4: 右の端が 78（= 輪の幅 64 + 輪の間 `spacing` 14）で、隣の輪の左端に触れるだけで重ならない。
+    /// 縦は 6: 上の端を輪の中心から 4pt 離す。下の端は 80 で、輪の下の名前の行（輪 64 + 6 + 文字 14.3 ≈ 84）の中に収まる
+    static let plusHitInset = CGSize(width: 4, height: 6)
     /// 輪が無いときの行の顔（44）に付ける「＋」（板 18）
     static let smallPlusSize: CGFloat = 18
     /// 輪が無いときの行の幅（いちばん狭い iPhone の幅 320 − 左右の端 16×2）

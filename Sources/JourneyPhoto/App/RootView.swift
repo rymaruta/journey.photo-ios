@@ -1215,7 +1215,7 @@ struct RootView: View {
         guard let id = router.takePendingConversation() else { return }
         // **今の人の会話でなければ開かない**（ログアウト・切り替えの前に届いた前の人の通知を、次の人で開かない）
         if showMessages {
-            guard let me = auth.userId, GroupText.opens(id, me: me) else { return }
+            guard DMOpenRules.opensInInbox(conversationId: id, currentUser: auth.userId) else { return }
             messagesTarget = id
             return
         }
@@ -1231,8 +1231,9 @@ struct RootView: View {
             } while !Task.isCancelled && ModalProbe.isPresenting()
                 && Date().timeIntervalSince(started) <= Self.activityWaitLimit
             // ログインしていない・人が替わった・待ちきれなかった回は開かない（吹き出しから見られる）
-            guard !Task.isCancelled, let owner, auth.userId == owner, !ModalProbe.isPresenting(),
-                  GroupText.opens(id, me: owner) else { return }
+            guard !Task.isCancelled,
+                  DMOpenRules.opensAfterWaiting(conversationId: id, ownerWhenTapped: owner, currentUser: auth.userId,
+                                                otherScreenShowing: ModalProbe.isPresenting()) else { return }
             select(.home, at: "takeConversationRequest")
             messagesTarget = id
             showMessages = true

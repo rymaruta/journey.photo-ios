@@ -224,9 +224,8 @@ struct SettingsView: View {
             // 管理者だけ（`AuthStore.isAdmin`）。出し分けのある行なので節の最後（ほかの人の並びは動かない）
             if auth.isAdmin {
                 JPCardDivider()
-                NavigationLink { AdminSettingsPage() } label: {
-                    JPRowLabel(title: AdminText.title,
-                               detail: L("Web のトップの写真、写真の管理", "Website top photo, photos"))
+                NavigationLink { AdminHomeView() } label: {
+                    JPRowLabel(title: AdminText.title, detail: AdminText.settingsDetail)
                 }
                 .buttonStyle(JPRowButtonStyle())
                 .accessibilityIdentifier("settings.admin")
@@ -460,7 +459,7 @@ enum SettingsOutline {
 
     /// 下の画面へ移した行（行の目印 → その画面の中の目印）
     static let subpages: [String: [String]] = [
-        "settings.admin": ["admin.siteHero", "admin.webPhotos"],
+        "settings.admin": ["admin.review", "admin.siteHero", "admin.activity", "admin.web"],
         "settings.trunkPrivacy": ["settings.showTrunk", "settings.ticketInTrunk", "settings.showTrunk.preview"],
         "settings.storage": ["settings.cache", "settings.clearCache"],
     ]

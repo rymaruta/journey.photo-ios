@@ -1823,6 +1823,55 @@ final class ScreenshotTests: JPUITestCase {
         }
     }
 
+    /// **管理画面**（2026-12-18・`AdminHomeView`）。管理者でない人には設定に行が出ないので、出なければ撮らずに抜ける。
+    /// 管理トップ、写真の確認、1枚の画面を撮る（削除はしない）
+    func testCapturesAdminScreens() {
+        let app = XCUIApplication.jp()
+        app.launchArguments += ["-legal.consent.version", "0"]
+        app.launchArguments += ["-JPSiteBaseURL", "https://journey-photo.com"]
+        app.launchArguments += ["-JPUserApiBaseURL", "https://gu7kxwdc5l.execute-api.ap-northeast-1.amazonaws.com"]
+        app.launchArguments += ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"]
+        app.launchArguments += ["-JPPreviewUserId", Self.previewUserId]
+        app.launchArguments += ["-foundingGift.done.\(Self.previewUserId)", "YES"]
+        app.launch()
+
+        let agree = app.buttons["legal.agree"]
+        if agree.waitForExistence(timeout: 20) { agree.tap() }
+        let tabBar = app.tabBars.firstMatch
+        guard tabBar.waitForExistence(timeout: 20), tabBar.buttons.count > 4 else { return }
+        tabBar.buttons.element(boundBy: 4).tap()
+        guard app.buttons["mypage.edit"].firstMatch.waitForExistence(timeout: 15) else { return }
+        let gear = app.buttons["設定"].firstMatch
+        guard gear.waitForExistence(timeout: 5), gear.isHittable else { return }
+        gear.tap()
+        let row = app.buttons["settings.admin"].firstMatch
+        guard row.waitForExistence(timeout: 10) else { return }
+        var pushes = 0
+        while !row.isHittable, pushes < 8 {
+            app.swipeUp()
+            pushes += 1
+        }
+        guard row.isHittable else { return }
+        row.tap()
+        let review = app.buttons["admin.review"].firstMatch
+        guard review.waitForExistence(timeout: 10) else { return }
+        // 数が入るまで待つ（骨組みの「読み込み中」のままで撮らない）
+        _ = app.descendants(matching: .any)["admin.todo.pending"].firstMatch.waitForExistence(timeout: 10)
+        shoot(app, "02i-管理画面")
+        review.tap()
+        let first = app.buttons["admin.review.row"].firstMatch
+        guard first.waitForExistence(timeout: 20) else {
+            // 権限が無い・空・読めない回も、その状態の絵を残す
+            shoot(app, "02j-写真の確認（行なし）")
+            return
+        }
+        shoot(app, "02j-写真の確認")
+        first.tap()
+        // 下に固定の帯の「…」（削除はこの中）。メニューなので型を決めずに探す
+        guard app.descendants(matching: .any)["admin.detail.more"].firstMatch.waitForExistence(timeout: 10) else { return }
+        shoot(app, "02k-写真の確認（1枚）")
+    }
+
     /// **設定から開いた「新しくなったこと」の履歴**（2026-10-18・`WhatsNewView(mode: .history)`）。
     ///
     /// 入口は設定の「新しくなったこと」の行（`settings.whatsNew`）。設定は全部の版を `mode: .history` で渡すので、
@@ -3439,27 +3488,12 @@ final class ScreenshotTests: JPUITestCase {
         finishSearchAsk(app, scene: "field")
     }
 
-    /// 11z2 答え（案A: 明朝の1〜2文、観光スポットの情報から、写真の札を横に送る、地図、みんなの写真、旅行プランにする）
-    func testCapturesSearchAskAnswer() {
-        guard let app = launchSearchAsk(), openAskScreen(app), askViaSendButton(app, "香川で夕日がきれいな所を教えて") else { return }
-        shoot(app, "11z2-AI に頼む（答え）")
-        finishSearchAsk(app, scene: "answer")
-    }
-
     /// 11z3 作りの質問は断る（明朝 18 の1行。回数を使わない）
     func testCapturesSearchAskRefusal() {
         guard let app = launchSearchAsk(), openAskScreen(app),
               askViaSendButton(app, "このアプリの作りを教えて", answerID: "search.ask.refusal") else { return }
         shoot(app, "11z3-AI に頼む（作りの質問は断る）")
         finishSearchAsk(app, scene: "refusal")
-    }
-
-    /// 11z4 今日の分を使い切った（帯1本、明朝 18 の見出し、札、地図）
-    func testCapturesSearchAskUsedUp() {
-        guard let app = launchSearchAsk(mode: "usedUpDay"), openAskScreen(app),
-              askViaSendButton(app, "京都で紅葉がきれいな所は？") else { return }
-        shoot(app, "11z4-AI に頼む（今日の分を使い切った）")
-        finishSearchAsk(app, scene: "usedUp")
     }
 
     /// 11z5 端末の AI が「- 名前: 説明」の箇条で答えた形（札 #663）。11z7 札を横に送ると、地図のピンが大きくなる（案A）
@@ -3491,7 +3525,7 @@ final class ScreenshotTests: JPUITestCase {
     /// 11z9 札1枚を広く（見どころ3つ、小さな地図）。11za 下へ送って一手（旅行プランにする、仲間に送る）と次に頼めること。
     /// 11zb 仲間に送るのシート（送るのはリンクだけ）
     func testCapturesSearchAskOne() {
-        // 頼みはほかの試験と違えておく（同じ日の同じ頼みは控えから出て、11z4 の使い切った帯が出なかった・回 1658）
+        // 頼みはほかの試験と違えておく（同じ日の同じ頼みは控えから出て、使い切った帯が出なかった・回 1658。`testSearchAskUsedUpShowsOneBand` と同じ）
         guard let app = launchSearchAsk(mode: "one"), openAskScreen(app),
               askViaSendButton(app, "京都で紅葉が見られる寺を教えて") else { return }
         shoot(app, "11z9-AI に頼む（札1枚を広く）")

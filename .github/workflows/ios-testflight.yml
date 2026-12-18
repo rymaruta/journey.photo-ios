@@ -225,6 +225,8 @@ jobs:
           python3 Tools/pick-ui-tests.py --small "${SCREENS:-}" > /tmp/ui-small.txt
           if [ -s /tmp/ui-small.txt ]; then
             echo "small=true" >> "$GITHUB_OUTPUT"
+            # 2026-12-16（札 #953）: `いろいろな大きさ` なら、小さい iPhone に加えて標準・Pro・Air の大きさでも流す
+            echo "kinds=$(python3 Tools/pick-ui-tests.py --kinds "${SCREENS:-}")" >> "$GITHUB_OUTPUT"
             {
               echo "### 小さい iPhone（375pt）でも流す"
               sed 's/^/- /' /tmp/ui-small.txt
@@ -413,10 +415,12 @@ jobs:
 
           # `Xcode_26.3.0.app` → `26.3.0`。数字とドットだけのものに限る
           # （`Xcode.app` や `Xcode_beta.app` は版が読めないので外す）
-          ver="$(ls -d /Applications/Xcode_*.app 2>/dev/null \
-                 | sed 's#.*/Xcode_##; s#\.app$##' \
-                 | grep -E '^[0-9]+(\.[0-9]+)*$' \
-                 | sort -V | tail -1)"
+          # 2026-12-17 判断: 版の選び方は `Tools/select-xcode.sh`（PR の検証・テストの回と1か所）。Tools/toolchain.env の JP_XCODE を選び、
+          # 台に無ければ、いちばん新しい版にして警告する。ここだけ「いちばん新しい版」だと、main の回が RC の控えを書き、
+          # PR の検証は別の版の古い控えを読み続ける（理由は toolchain.env の JP_XCODE）
+          select_out="$(bash Tools/select-xcode.sh 2>&1)"
+          echo "$select_out" | grep '^::' || true
+          ver="$(echo "$select_out" | grep -v '^::' | grep -E '^[0-9]+(\.[0-9]+)*$' | head -1)"
           if [ -n "$ver" ] && [ -d "/Applications/Xcode_$ver.app/Contents/Developer" ]; then
             echo "DEVELOPER_DIR=/Applications/Xcode_$ver.app/Contents/Developer" >> "$GITHUB_ENV"
             export DEVELOPER_DIR="/Applications/Xcode_$ver.app/Contents/Developer"
@@ -435,8 +439,8 @@ jobs:
           case "$sdkmajor" in ''|*[!0-9]*) sdkmajor=0 ;; esac
           echo "いちばん新しい iOS SDK: ${sdk:-不明}"
           echo "### Xcode $ver / iOS SDK ${sdk:-不明}" >> "$GITHUB_STEP_SUMMARY"
-          # この Xcode の Swift の版を出し、手元と PR の検証の Linux の段の版（Tools/toolchain.env）と違えば警告（2026-11-25）
-          bash Tools/toolchain.sh check-swift
+          # Swift の版の確認（Tools/toolchain.env と違えば警告・2026-11-25）は、上の `select-xcode.sh` が済ませている。
+          # ここでもう一度呼ぶと、まとめの頁に同じ行が2本出る（2026-12-17）
 
           # **上げない回は止めない。** 絵を撮る用途は古い SDK でも成立するし、
           # そちらまで赤くすると「本物の SwiftUI で通るか」が読めなくなる
@@ -670,14 +674,36 @@ jobs:
         if: ${{ always() && steps.scope.outputs.small == 'true' && (steps.ui.outcome == 'success' || steps.ui.outcome == 'failure') }}
         # 上限を置く（2026-11-25・run 45609158163 はこの段が 28 分を越えても終わらず、手で止めたのでログも絵も残らなかった）。
         # 時間切れで落ちても、下の段（絵を置く・ログを集める）は走る
-        timeout-minutes: 20
+        # `いろいろな大きさ` の回は機種が4台なので長めに置く（2026-12-16・札 #953）
+        timeout-minutes: ${{ steps.scope.outputs.kinds == 'small' && 20 || 40 }}
+        env:
+          KINDS: ${{ steps.scope.outputs.kinds }}
         run: |
-          set -euo pipefail
-          echo "機種を選ぶ: $(date -u +%T)"
-          SMALL="$(python3 Tools/store-screenshots.py --device small)"
-          echo "### 小さい iPhone: $SMALL" >> "$GITHUB_STEP_SUMMARY"
-          echo "流し始め: $(date -u +%T)"
-          DEVICE="$SMALL" bash Tools/xcode-test.sh ui build/ios/test/Small.xcresult /tmp/ui-small.txt
+          set -uo pipefail
+          # 機種の組ごとに流す（`small` は小さい iPhone。ほかは `pick-ui-tests.py` の `SIZE_KINDS`）。
+          # 1台が落ちても残りの大きさは流し、最後に落とす（どの大きさでずれたかを一度に見る）
+          failed=""
+          for kind in ${KINDS:-small}; do
+            echo "機種を選ぶ（${kind}）: $(date -u +%T)"
+            if ! NAME="$(python3 Tools/store-screenshots.py --device "$kind")"; then
+              echo "::warning::${kind} の大きさの iPhone のシミュレータがありません。この大きさは流しません"
+              echo "### $kind: シミュレータが無いので流していない" >> "$GITHUB_STEP_SUMMARY"
+              continue
+            fi
+            echo "### ${kind} の iPhone: ${NAME}" >> "$GITHUB_STEP_SUMMARY"
+            if [ "$kind" = "small" ]; then BUNDLE=build/ios/test/Small.xcresult; else BUNDLE="build/ios/test/Size-$kind.xcresult"; fi
+            echo "流し始め（${NAME}）: $(date -u +%T)"
+            if DEVICE="$NAME" bash Tools/xcode-test.sh ui "$BUNDLE" /tmp/ui-small.txt; then
+              echo "- 通った" >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "- 落ちた" >> "$GITHUB_STEP_SUMMARY"
+              failed="$failed $kind"
+            fi
+          done
+          if [ -n "$failed" ]; then
+            echo "::error::次の大きさで落ちた:$failed"
+            exit 1
+          fi
 
       # 小さい iPhone の絵は、組 `small` として別に置く（`bash Tools/fetch-shots.sh <run>` の `small/`）
       - name: 小さい iPhone の画面写真を非公開の S3 に置く
@@ -935,17 +961,23 @@ jobs:
           # App Store Connect の「テスト情報」を埋めること）。
           #
           # 🔴 **テスターに知らせない**（2026-12-16 owner「テストフライトでリリースしたらテストユーザに通知されるのやめて欲しい迷惑」）。
-          # Apple の既定は、ビルドの処理が終わって自動配布のグループに入った時に、テスターへメールと TestFlight の通知を出す
-          # （ビルドごとの `autoNotifyEnabled`。画面では「テスターに自動で通知」）。アップロードと同時に
-          # `Tools/testflight-quiet.py` を裏で走らせ、ビルドが現れたら処理中のうちに切る。配る（グループに入る）ことは止めない。
-          # 切れなくても上げることは止めない（警告だけ）。`--testflight` の回は処理を待ってから外部の審査に出すので、
-          # 裏で走らせないと処理が終わった後になり間に合わない
-          python3 -I Tools/testflight-quiet.py --app-id "${APP_APPLE_ID:-}" --version "${MARKETING:-}" --build "${BUILD_NUMBER:-}" &
+          # ビルドが処理中に一覧に見えるかは、まだ分かっていない（1.5.16 は VALID で初めて見え、1.5.17 は3分20秒まで見えなかった）。
+          # `Tools/testflight-quiet.py` を裏で走らせ、処理中に見えたらその場で切る。VALID で初めて見えたら、
+          # 自動配布が有効な内部グループには警告し、無効なグループには、切ってから足す（詳しくは同ファイルの注記）。
+          # 切れなくても上げることは止めない（警告だけ）。裏で走らせるのは、`--testflight` の回の待ちと重ねるため
+          # アップロード完了の時刻は、publish が返った直後に作るファイルで知らせる（待ちの起点。`--testflight` の回は作らない）
+          DONE_FILE="${RUNNER_TEMP:-/tmp}/testflight-upload-done"
+          rm -f "$DONE_FILE" || true
+          python3 -I Tools/testflight-quiet.py --app-id "${APP_APPLE_ID:-}" --version "${MARKETING:-}" --build "${BUILD_NUMBER:-}" \
+            --done-file "$DONE_FILE" &
           quiet=$!
+          # publish が失敗して段が抜けても、裏の python を残さない
+          trap 'kill $quiet 2>/dev/null || true' EXIT
           if [ "${BETA_REVIEW:-}" = "true" ]; then
             app-store-connect publish --path "build/ios/ipa/*.ipa" --testflight
           else
             app-store-connect publish --path "build/ios/ipa/*.ipa"
+            touch "$DONE_FILE" || true
             echo "### TestFlight に上げました（内部テストはすぐ配れます）" >> "$GITHUB_STEP_SUMMARY"
             echo "外部テスターにも配るなら、App Store Connect の「テスト情報」を埋めてから \`betaReview: true\` で流し直してください" >> "$GITHUB_STEP_SUMMARY"
           fi
@@ -1050,6 +1082,10 @@ jobs:
           git checkout -- project.yml
           xcodegen generate
           XCODE_LOG=/tmp/xcodebuild-warm.log bash Tools/xcode-test.sh build
+          # 2026-12-17 判断（札 #961）: 組んだ後に、各ファイルの印と更新時刻を控えの中（DerivedData の Build）に残す。読む側（`mac-test-build`）が
+          # 印の同じファイルだけ時刻を戻すので、変えていないファイルは組み直されない（理由は `Tools/normalize-mtimes.py`）
+          # 記録を残せなくても控えの保存は止めない（控えのほうが記録より価値が大きい）
+          python3 Tools/normalize-mtimes.py save || echo "::warning::更新時刻の記録を残せませんでした。控えだけ保存します（次の回は全部組み直し）"
 
       - name: mainのビルドキャッシュを保存
         if: ${{ steps.warm.outcome == 'success' && github.ref == 'refs/heads/main' }}

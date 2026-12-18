@@ -240,25 +240,11 @@ final class SeasonReminderTests: XCTestCase {
         XCTAssertNil(router.takePendingMyPageTab(), "受け取るのは1回だけ")
     }
 
-    /// 押したときの道（`AppDelegate`）が、開くだけで返していないこと
-    func testAppDelegateRoutesTheReminder() throws {
-        let source = try AppSources.text("Sources/JourneyPhoto/App/AppDelegate.swift")
-        XCTAssertTrue(source.contains("SeasonReminder.destination(response.notification.request.content.userInfo)"))
-        XCTAssertFalse(source.contains("if kind == SeasonReminder.kind { return }"), "押しても開くだけに戻っている")
-    }
-
-    /// ホームは頁を積み、引けなければ「行きたい場所」へ。マイページは指された札を開く（冷えた起動も）
-    func testScreensTakeTheRequest() throws {
-        let read = { (path: String) in try AppSources.text("Sources/JourneyPhoto/" + path) }
-        let gallery = try read("Features/Gallery/GalleryView.swift")
-        XCTAssertTrue(gallery.contains("case .officialSpot(let slug):"))
-        XCTAssertTrue(gallery.contains("requestedSpot = RequestedSpot(spot: spot, spots: spots)"))
-        XCTAssertTrue(gallery.contains("tabRouter.openMyPage(tab: .wishlist)"), "引けないと押しても何も起きない")
-        XCTAssertTrue(gallery.contains(".navigationDestination(item: $requestedSpot)"))
-        let myPage = try read("Features/Profile/MyPageView.swift")
-        XCTAssertTrue(myPage.contains(".onChange(of: tabRouter.myPageRequests) { _, _ in takeRequestedTab() }"))
-        XCTAssertTrue(myPage.contains("takeRequestedTab()\n            refreshDraftCount()"), "出たときに受け取らない（冷えた起動）")
-        let rootView = try read("App/RootView.swift")
-        XCTAssertTrue(rootView.contains("if tabRouter.pendingMyPageTab != nil { select(.mypage, at: \"myPageRequests\") }"))
+    /// 押したときの道（`NotificationTap`）が、開くだけで返さず、行き先を決めること（2026-12-17 判断・札 #961: 値で確かめる）
+    func testTapOnTheReminderResolvesToItsDestination() {
+        XCTAssertEqual(NotificationTap.resolve(["kind": SeasonReminder.kind, SeasonReminder.slugsKey: ["ginzan-onsen"]]),
+                       .seasonReminder(.spot(slug: "ginzan-onsen")), "押しても開くだけに戻っている")
+        XCTAssertEqual(NotificationTap.resolve(["kind": SeasonReminder.kind, SeasonReminder.slugsKey: ["a", "b"]]),
+                       .seasonReminder(.wishlist))
     }
 }

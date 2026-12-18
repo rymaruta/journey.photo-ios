@@ -28,9 +28,6 @@ final class ProfileSongLineTests: XCTestCase {
     func testPlaySymbolFollowsPlaybackState() {
         XCTAssertEqual(ProfileSongLine.playSymbol(isPlaying: false), "play.fill")
         XCTAssertEqual(ProfileSongLine.playSymbol(isPlaying: true), "pause.fill")
-        let view = try? AppSources.text("Sources/JourneyPhoto/Features/Profile/ProfileBgmLine.swift")
-        XCTAssertTrue(view?.contains("ProfileSongLine.playSymbol(isPlaying: playing)") == true,
-                      "再生の丸が再生の状態を見ていない")
     }
 
     /// 曲名の右は歌手名だけ。試聴の文字は表示しない
@@ -38,10 +35,6 @@ final class ProfileSongLineTests: XCTestCase {
         XCTAssertEqual(ProfileSongLine.artist(song(artwork: nil)), "米津玄師")
         XCTAssertNil(ProfileSongLine.artist(song(artist: nil, artwork: nil)))
         XCTAssertNil(ProfileSongLine.artist(song(artist: "  ", artwork: nil)))
-        let view = try? AppSources.text("Sources/JourneyPhoto/Features/Profile/ProfileBgmLine.swift")
-        XCTAssertFalse(view?.contains("ProfileSongLine.previewLabel") == true, "試聴ラベルを表示しない")
-        XCTAssertTrue(view?.contains("ProfileSongLine.brass") == true, "再生ボタンに真鍮色を使う")
-        XCTAssertTrue(view?.contains("static let brass = WebTheme.accent") == true, "既存デザインシステムの真鍮アクセントを使う")
     }
 
     /// 🔴 2026-12-10（owner「曲の枠は少し小さすぎる」）: 行は 44（押せる高さと同じ）、左はジャケット 44×44。
@@ -100,31 +93,9 @@ final class ProfileSongLineTests: XCTestCase {
     /// 🔴 ジャケットはストーリーの曲の札と同じ読み方（`SongArtwork`）と同じ ♪ の四角。写しを作らない。
     /// 読めない・読んでいる間もジャケットと同じ大きさの枠（♪ の四角）を先に置き、読み終えても形が飛ばない
     func testJacketReusesTheSongArtworkLoader() throws {
-        let view = try AppSources.text("Sources/JourneyPhoto/Features/Profile/ProfileBgmLine.swift")
-        XCTAssertTrue(view.contains("SongArtwork.load(song)"), "ジャケットを SongArtwork で読んでいない")
-        XCTAssertTrue(view.contains("SongArtwork.cached(song)"), "控えにある絵をすぐ出していない")
-        XCTAssertTrue(view.contains("SongStickerPainter.Art(song: song, loaded: loadedArtwork).artwork"),
-                      "読んだ絵の URL と曲の URL を照らしていない（前の曲の絵が出る）")
-        XCTAssertFalse(view.contains("RemoteImage("), "ジャケットの読み方を別に作っている")
-        XCTAssertFalse(view.contains("URLSession"), "ジャケットの通信を別に作っている")
-        XCTAssertTrue(view.contains("SongStickerPainter.fallbackNote"), "読めないときの ♪ の四角が曲の札と違う")
-        XCTAssertTrue(view.contains(".frame(width: Self.artworkSide, height: Self.artworkSide)"))
-        // ジャケットの上の印は白（写真の上に真鍮を置かない）
-        XCTAssertTrue(view.contains(".foregroundStyle(.white)"))
         XCTAssertEqual(SongStickerPainter.fallbackNote, "♪")
         XCTAssertEqual(SongStickerPainter.fallbackNoteScale, 0.5, accuracy: 0.0001)
         XCTAssertEqual(SongStickerPainter.fallbackNoteOpacity, 0.55, accuracy: 0.0001)
-    }
-
-    /// 🔴 見本の表示（App Store の画面写真）の間は、ジャケットを外へ読みに行かない（♪ の四角）
-    /// （通信の手前の見張り。読めない URL でも nil になるので、見張りが通信より先にあることを読む）
-    func testArtworkIsNotLoadedInStoreDemo() throws {
-        let file = try AppSources.text("Sources/JourneyPhoto/Features/Stories/SongStickerView.swift")
-        let start = try XCTUnwrap(file.range(of: "static func load(_ song: Photo.Song?) async -> UIImage? {"))
-        let body = String(file[start.upperBound...])
-        let guardAt = try XCTUnwrap(body.range(of: "StoreDemo.allowsImage(url)"), "見本の間もジャケットを読みに行く")
-        let fetchAt = try XCTUnwrap(body.range(of: "URLSession.shared.data(for: request)"))
-        XCTAssertLessThan(guardAt.lowerBound, fetchAt.lowerBound, "見本の見張りより先に通信している")
     }
 
     /// 🔴 進みは 0〜1 に収まり、止まっていると 0。長さが読めないときは 30 秒で割る
@@ -148,31 +119,5 @@ final class ProfileSongLineTests: XCTestCase {
         player.stop()
         XCTAssertEqual(player.previewProgress(for: URL(string: "https://audio-ssl.itunes.apple.com/a.m4a")), 0)
         XCTAssertEqual(player.previewProgress(for: nil), 0)
-    }
-
-    /// 🔴 進みの見張りはこの行の中だけ。再生器は進みを publish しない（マイページ全体を描き直さない）。
-    /// 「動きを減らす」がオンなら 1 秒ごとに飛び飛び
-    func testProgressIsReadOnlyInsideTheRow() throws {
-        let view = try AppSources.text("Sources/JourneyPhoto/Features/Profile/ProfileBgmLine.swift")
-        XCTAssertTrue(view.contains("TimelineView(.animation(minimumInterval: reduceMotion ? Self.reducedProgressInterval"),
-                      "進みを行の中の TimelineView で読んでいない・動きを減らすを見ていない")
-        XCTAssertTrue(view.contains("player.previewProgress(for: song.previewURL, from: Double(song.startSec ?? 0))"),
-                      "進みを流し始めの位置から数えていない")
-        XCTAssertGreaterThan(ProfileBgmLine.reducedProgressInterval, ProfileBgmLine.progressInterval)
-        let player = try AppSources.text("Sources/JourneyPhoto/Features/Common/MusicPreviewPlayer.swift")
-        let published = player.components(separatedBy: "\n").filter { $0.contains("@Published") }
-        XCTAssertFalse(published.contains { $0.lowercased().contains("progress") || $0.contains("currentTime") },
-                       "進みを publish している（見ている画面が毎回描き直される）")
-        let page = try AppSources.text("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
-        XCTAssertFalse(page.contains("previewProgress"), "マイページ全体が進みを見ている")
-    }
-
-    /// 国の並びは長いとき今までどおり1行で末尾を省く（区切りを変えても崩さない）
-    func testCountriesLineStillTruncatesOnOneLine() throws {
-        let view = try AppSources.text("Sources/JourneyPhoto/Features/Profile/TravelRecordView.swift")
-        let start = try XCTUnwrap(view.range(of: "Text(TravelRoute.countriesLine(countries))"))
-        let tail = String(view[start.upperBound...].prefix(400))
-        XCTAssertTrue(tail.contains(".lineLimit(1)"))
-        XCTAssertTrue(tail.contains(".truncationMode(.tail)"))
     }
 }

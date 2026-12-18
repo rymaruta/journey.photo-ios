@@ -17,8 +17,7 @@ final class TabSwitchUnifyTests: XCTestCase {
     // MARK: - ホーム
 
     // 札 #595（2026-11-13 owner 決定）: ホームの「おすすめ・フォロー中・新着」の切り替えはやめ、1本の並びにした。
-    // ホームに札が無いことは `V2HomeSearchNotificationsTests.testHomeHasNoFeedTabs` と
-    // `HomeTidyTests.testHomeIsOneFeedWithFollowingOnTop` が見る（ここではマイページ以下の札の部品を見る）
+    // ホームに札が無いことは UI テストと画面写真が見る（ここではマイページ以下の札の部品を見る）
 
     /// 🔴 札の中身に横に流れる列があっても、その上で始まった指は列に渡す
     func testSwipeLeavesHorizontalScrollersAlone() throws {

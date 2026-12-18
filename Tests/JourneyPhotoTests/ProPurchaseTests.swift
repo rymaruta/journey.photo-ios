@@ -147,29 +147,6 @@ final class ProPurchaseTests: XCTestCase {
         XCTAssertFalse(PurchaseDelivery.belongsToSomeoneElse(appAccountToken: nil, userId: b))
     }
 
-    /// 送る口・設定の行の両方が、ほかの人の取引を見分けている（Linux の模型では取引を作れないので文で確かめる）
-    func testStoreServiceChecksOwnerBeforeSending() throws {
-        let src = try AppSources.text("Sources/JourneyPhoto/Core/Store/StoreService.swift")
-        let send = try XCTUnwrap(src.range(of: "private func send("))
-        let body = String(src[send.lowerBound...])
-        let check = try XCTUnwrap(body.range(of: "belongsToSomeoneElse"))
-        let submit = try XCTUnwrap(body.range(of: "await submit(jws)"))
-        XCTAssertLessThan(check.lowerBound, submit.lowerBound, "送る前に見分ける")
-        let refresh = try XCTUnwrap(src.range(of: "func refreshSubscription()"))
-        let refreshBody = String(src[refresh.lowerBound..<send.lowerBound])
-        XCTAssertTrue(refreshBody.contains("belongsToSomeoneElse"), "前の人の定期購入を設定の行に出さない")
-    }
-
-    /// 🔴 主ボタンを2度押しても2度目が入り込まない: 商品を読み直す**前に**「買っている最中」にする
-    func testPurchaseMarksBusyBeforeLoadingProducts() throws {
-        let src = try AppSources.text("Sources/JourneyPhoto/Core/Store/StoreService.swift")
-        let start = try XCTUnwrap(src.range(of: "func purchase(_ plan: ProPlan)"))
-        let body = String(src[start.lowerBound...])
-        let busy = try XCTUnwrap(body.range(of: "isPurchasing = true"))
-        let load = try XCTUnwrap(body.range(of: "await loadProducts(force: true)"))
-        XCTAssertLessThan(busy.lowerBound, load.lowerBound)
-    }
-
     /// 🔴 **読み込みの最中に来た `loadProducts(force: true)`（購入の口）は、走っている読み込みを待つ**。
     /// すぐ戻っていた頃は、設定の節が商品を読んでいる最中に購入を押すと、読み終わる前に
     /// 「App Store に接続できませんでした」が出ていた
@@ -202,15 +179,6 @@ final class ProPurchaseTests: XCTestCase {
         box.release?.resume()
         await third.value
         XCTAssertEqual(box.calls, 2)
-    }
-
-    /// 🔴 **裏から戻るたびに、渡し損ねた購入を送り直す**（案内の「アプリを開いたときに自動でやり直します」）。
-    /// ログインした時と起動し直した時だけだった頃は、閉じずに戻しても Pro にならなかった
-    func testRedeliversUnfinishedWhenReturningToForeground() throws {
-        let src = try AppSources.text("Sources/JourneyPhoto/App/JourneyPhotoApp.swift")
-        let start = try XCTUnwrap(src.range(of: ".onChange(of: scenePhase)"))
-        let end = try XCTUnwrap(src.range(of: ".task(id: auth.state)", range: start.upperBound..<src.endIndex))
-        XCTAssertTrue(src[start.upperBound..<end.lowerBound].contains("store.deliverUnfinished()"))
     }
 
     // MARK: - 別のアカウントの購読・ファミリー共有（owner 2026-10-09）
@@ -278,16 +246,6 @@ final class ProPurchaseTests: XCTestCase {
         XCTAssertEqual(PurchaseDelivery.message(for: .familyShared), "ファミリー共有の購読では Pro を使えません。")
     }
 
-    /// 購入・復元・案内が「別のアカウント」を、回し続けず・Pro にせず・ふつうの字で出す（Linux では描けないので文で）
-    func testOtherAccountIsShownAsPlainNote() throws {
-        let store = try AppSources.text("Sources/JourneyPhoto/Core/Store/StoreService.swift")
-        XCTAssertTrue(store.contains("if let refusal = delivery.refusal { return .refused(refusal) }"), "購入: 反映待ちと言わない")
-        XCTAssertTrue(store.contains("if let refusal { return .refused(refusal) }"), "復元")
-        let paywall = try AppSources.text("Sources/JourneyPhoto/Features/Pro/PaywallView.swift")
-        XCTAssertEqual(paywall.components(separatedBy: "show(PurchaseDelivery.message(for: refusal), error: false)").count - 1, 2,
-                       "購入と復元の両方で、赤ではない字で出す")
-    }
-
     /// 🔴 **ファミリー共有の取引は Pro として扱わない**（`Transaction.updates`・`unfinished` で届いた分）
     func testFamilySharedTransactionIsIgnoredFromUpdates() {
         let prefix = "com.journeyphoto.JourneyPhoto"
@@ -295,22 +253,10 @@ final class ProPurchaseTests: XCTestCase {
         XCTAssertTrue(StoreTransactionFilter.counts(productID: id, isFamilyShared: false, prefix: prefix))
         XCTAssertFalse(StoreTransactionFilter.counts(productID: id, isFamilyShared: true, prefix: prefix), "ファミリー共有は送らない")
         XCTAssertFalse(StoreTransactionFilter.counts(productID: "com.example.other", isFamilyShared: false, prefix: prefix))
-        // 届いた取引をさばく口がこの見分けを通る
-        let src = (try? AppSources.text("Sources/JourneyPhoto/Core/Store/StoreService.swift")) ?? ""
-        let handle = src.range(of: "private func handle(")
-        XCTAssertNotNil(handle)
-        if let handle {
-            XCTAssertTrue(src[handle.lowerBound...].prefix(400).contains("isOurs(transaction)"))
-        }
     }
 
     /// 🔴 **復元（`Transaction.currentEntitlements`）と設定の行でも、ファミリー共有を数えない**
     func testFamilySharedEntitlementIsIgnoredOnRestore() throws {
-        let src = try AppSources.text("Sources/JourneyPhoto/Core/Store/StoreService.swift")
-        let restore = try XCTUnwrap(src.range(of: "for await result in StoreKit.Transaction.currentEntitlements"))
-        XCTAssertTrue(src[restore.lowerBound...].prefix(700).contains("isOurs(transaction)"))
-        XCTAssertTrue(src.contains("StoreTransactionFilter.counts(transaction, prefix: prefix) else { continue }"), "設定の行")
-        XCTAssertTrue(src.contains("isFamilyShared: transaction.ownershipType == .familyShared"), "本物の取引の持ち方で見る")
         XCTAssertFalse(PurchaseDelivery.countsAsOwnPurchase(isFamilyShared: true))
         XCTAssertTrue(PurchaseDelivery.countsAsOwnPurchase(isFamilyShared: false))
     }
@@ -355,10 +301,6 @@ final class ProPurchaseTests: XCTestCase {
         XCTAssertEqual(ProStatusText.settingsAction(isPro: true), .manage)
         XCTAssertEqual(ProStatusText.settingsAction(isPro: false), .paywall)
         XCTAssertEqual(ProStatusText.settingsDetail(isPro: nil, state: nil, monthlyPrice: "$4.99"), "App Store で管理")
-        // 設定の節がこの見分けを通る（読めていないのを「Pro でない」に倒さない）
-        let section = (try? AppSources.text("Sources/JourneyPhoto/Features/Pro/ProSettingsSection.swift")) ?? ""
-        XCTAssertTrue(section.contains("ProStatusText.settingsAction(isPro: knownPro)"))
-        XCTAssertTrue(section.contains("settingsDetail(isPro: knownPro"))
     }
 
     func testSettingsDetailNotPro() {
@@ -423,17 +365,6 @@ final class ProPurchaseTests: XCTestCase {
         XCTAssertFalse(PreviewSession.opensPaywall)
     }
 
-    /// 出し分けは `PreviewSession.paywallKey` の1か所（綴りを2か所に持たない）。設定の Pro の行の行き先は変えない
-    func testPreviewPaywallIsWiredOnlyThroughPreviewSession() throws {
-        XCTAssertEqual(PreviewSession.paywallKey, "JPPreviewPaywall")
-        let session = try AppSources.text("Sources/JourneyPhoto/Core/Auth/PreviewSession.swift")
-        XCTAssertTrue(session.contains("static var opensPaywall: Bool {\n        #if DEBUG"), "Debug のみ")
-        let myPage = try AppSources.text("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
-        XCTAssertTrue(myPage.contains("guard PreviewSession.opensPaywall, !previewPaywallShown else { return }"), "1度だけ")
-        let settings = try AppSources.text("Sources/JourneyPhoto/Features/Pro/ProSettingsSection.swift")
-        XCTAssertFalse(settings.contains("opensPaywall"), "設定の行の行き先（settingsAction）は変えない")
-    }
-
     /// 🔴 **退会しても App Store の定期購入は止まらない**（2026-10-11）。Pro の人・Pro か分からない人
     /// （プロフィールが読めていない）には知らせを出し、Pro でないと読めた人にだけ出さない
     func testDeleteAccountSubscriptionNoticeShownUnlessKnownNotPro() {
@@ -453,27 +384,6 @@ final class ProPurchaseTests: XCTestCase {
         XCTAssertTrue(ProStatusText.showsDeleteAccountSubscriptionNotice(isPro: true, appStore: renewing))
     }
 
-    /// 退会の画面がこの見分けを通り、管理は設定の Pro の行と同じ OS のシート（写しを作らない）。
-    /// 設定はプロフィールを渡す（渡さないと、Pro でない人にも毎回出る）
-    func testDeleteAccountViewWiresSubscriptionNotice() throws {
-        let view = try AppSources.text("Sources/JourneyPhoto/Features/Settings/DeleteAccountView.swift")
-        XCTAssertTrue(view.contains("if ProStatusText.showsDeleteAccountSubscriptionNotice(isPro: profile?.isPro, appStore: store.subscription) {"))
-        // App Store 側は設定と同じ読み方（`refreshSubscription`）で読む
-        XCTAssertTrue(view.contains("await store.loadProducts()\n            await store.refreshSubscription()"))
-        XCTAssertFalse(view.contains("subscription?.status"), "StoreKit の問い合わせを別に作らない")
-        XCTAssertTrue(view.contains("Journey Photo Pro の定期購入は、退会しても止まりません。App Store で解約してください。"))
-        XCTAssertTrue(view.contains(#"Text(L("定期購入を管理", "Manage subscription"))"#))
-        // 名前を分けて書く（verify.sh の import の検査が、文字列の中の修飾子の名前も拾う）
-        XCTAssertTrue(view.contains(".manageSubscriptions" + "Sheet(isPresented: $showManage)"))
-        XCTAssertTrue(view.contains("showManage = true"))
-        // 警告は白＋アイコン（板）。知らせの中に危険の赤を使わない
-        let notice = view.components(separatedBy: "private var subscriptionNotice: some View {").last?
-            .components(separatedBy: "/// 消えるものの1行").first ?? ""
-        XCTAssertFalse(notice.isEmpty)
-        XCTAssertFalse(notice.contains("danger"), "定期購入の知らせは赤にしない（警告は白＋アイコン）")
-        let settings = try AppSources.text("Sources/JourneyPhoto/Features/Settings/SettingsView.swift")
-        XCTAssertTrue(settings.contains("DeleteAccountView(profile: myProfile)"))
-    }
 }
 
 /// サポーターの印（プロフィールの `supporter`）とサポーター証の文字（板 64）

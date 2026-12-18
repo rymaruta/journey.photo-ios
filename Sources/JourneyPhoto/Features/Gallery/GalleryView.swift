@@ -85,7 +85,7 @@ struct GalleryView: View {
     private let followingSeenStore = FollowingSeenStore()
     /// 「おすすめの人」でフォローしたあと、並びの頭へ送る合図（上にその人の写真が出る）
     @State private var scrollToTopRequests = 0
-    /// ホームの見方（「フィード | 一覧」・頁31・2026-12-16）。最後に見た方で開く（初めてはフィード）。
+    /// ホームの見方（「一覧 | フィード」・頁31・2026-12-16）。最後に見た方で開く（初めてはフィード）。
     /// 人ごとに端末で覚える（`DiscoverFeedMemory`）。読むまでは `nil`（切り替えの前に中身を出さない）
     @State private var homeSide: DiscoverFeedMemory.Side?
     /// 発見フィードを一度でも開いたか（開くまでは作らない。開いた後は一覧と並べて残し、戻っても位置を失わない）
@@ -106,7 +106,7 @@ struct GalleryView: View {
         VStack(spacing: 0) {
             // 範囲の切り替え（自分／フォロー中／すべて）は整理案 01c（2026-09-26）で、
             // フィードの切り替え（おすすめ／フォロー中／新着）は札 #595（2026-11-13）で外し、1本の並びにした。
-            // 2026-12-16（頁31）: その上に「フィード | 一覧」を置いた。一覧は今までのホームのまま。
+            // 2026-12-16（頁31）: その上に「一覧 | フィード」を置いた。一覧は今までのホームのまま。
             // フィードは全画面の縦写真をめくる発見フィード（`DiscoverFeedView`）。自分の写真はマイページが持ち場
             switch model.state {
             case .loading:
@@ -178,7 +178,7 @@ struct GalleryView: View {
         }
         // **ログイン状態が決まってから範囲を決める**（範囲は選んでいるフィードが決める）。
         // フォロー中の一覧は、その範囲を選ぶ人にだけ要る
-        // 「フィード | 一覧」のどちらで開くかは人ごとに覚える（人が替わったら、その人の最後の方で開き直す）
+        // 「一覧 | フィード」のどちらで開くかは人ごとに覚える（人が替わったら、その人の最後の方で開き直す）
         .task(id: auth.userId) { loadHomeSide() }
         .tabRouterHooks { tabRouter in
             Color.clear.onChange(of: tabRouter.homeTopRequests) { _, _ in
@@ -191,8 +191,10 @@ struct GalleryView: View {
             // 再開した時点の `auth.userId` で前の人の集合を記録しない
             let userId = auth.userId
             model.expect(viewerId: userId)
-            // 人が決まった・替わった → フォロー中の人の写真を上に出した所の基準を読み直す（札 #595）
-            followingBaseline.capture(viewer: userId, store: followingSeenStore)
+            // 人が決まった・替わった → フォロー中の人の写真を上に出した所の基準を読み直す（札 #595）。
+            // 2026-12-18 判断（札 #967）: **同じ人のままなら読み直さない。** 詳細から戻ると `.task` が走り直し、
+            // ここで覚え（上に出した端から進んでいる）を読み直すと、3件出ていた帯が0件になった。読み直すのは引き下げだけ
+            followingBaseline.captureIfViewerChanged(viewer: userId, store: followingSeenStore)
             // **人が替わったら一覧を読み直す**（前の人の限定公開を捨てる）。
             // 初回（`shownViewer` がまだ無い）は上の `.task` が読むので何もしない
             if let previous = shownViewer, previous != userId {
@@ -715,14 +717,14 @@ struct GalleryView: View {
 
     private static let feedTopID = "home-feed-top"
 
-    /// 「フィード | 一覧」のどちらで開くかを読む（UI テストは既定で一覧。`PreviewSession.homeSide`）
+    /// 「一覧 | フィード」のどちらで開くかを読む（UI テストは既定で一覧。`PreviewSession.homeSide`）
     private func loadHomeSide() {
         let side = PreviewSession.homeSide ?? DiscoverFeedMemory().side(for: auth.userId)
         homeSide = side
         if side == .feed { discoverBuilt = true }
     }
 
-    /// 「フィード | 一覧」を切り替える（すぐに覚える。次に開くときもこちら）
+    /// 「一覧 | フィード」を切り替える（すぐに覚える。次に開くときもこちら）
     private func chooseSide(_ side: DiscoverFeedMemory.Side) {
         guard side != homeSide else { return }
         if side == .feed { discoverBuilt = true }
@@ -1140,6 +1142,13 @@ struct FollowingBaseline: Equatable {
         seen = store.seen(for: viewer)
         shown = nil
         followees = []
+    }
+
+    /// 人が決まった・替わったときだけ `capture` する。同じ人のまま呼ばれたら（詳細から戻って `.task` が走り直した回）何もしない——
+    /// 上に出した端から進んだ覚えで読み直すと、いま出している帯が空になる（札 #967）
+    mutating func captureIfViewerChanged(viewer: String?, store: FollowingSeenStore) {
+        guard self.viewer != viewer else { return }
+        capture(viewer: viewer, store: store)
     }
 
     /// 「おすすめの人」で新しくフォローした（頭へ送るので、上に出す分も決め直す）

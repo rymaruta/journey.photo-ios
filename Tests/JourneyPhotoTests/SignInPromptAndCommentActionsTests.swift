@@ -267,7 +267,7 @@ final class CommentReportNoteTests: XCTestCase {
 }
 
 /// 画面が上の判定につながっていること（画面は Linux で描けないので、ソースのつなぎを見る。
-/// `ScreenWiringTests` と同じ考え——消したら落ちるのが目的）
+/// 消したら落ちるのが目的。つなぎを外すと利用者が困るものだけを残している）
 final class UsabilityWiringTests: XCTestCase {
 
     /// 写真の詳細: いいね・保存から「ログインする」、コメントの欄の代わりの1行、コメントの「…」

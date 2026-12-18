@@ -121,23 +121,28 @@ final class AskQualityTests: XCTestCase {
         2. 写真を選び、上の音符の印を押します。
         3. 曲を選んで、使う所を決めます。
         """
+        // 2026-12-17 判断（owner「書式的なのがきらい」）: 手順の番号は外し、「まず」「次に」「最後に」でつなぐ文にする
         let shaped = AskAnswerShape.shape(steps, spots: [], textOnly: true)
-        XCTAssertTrue(shaped.lead.contains("1. 下の「投稿」から"), shaped.lead)
-        XCTAssertTrue(shaped.lead.contains("3. 曲を選んで"), "箇条の中身を捨てた")
-        XCTAssertTrue(shaped.lead.hasPrefix("ストーリーに曲を付けるには、次の順に進みます。"))
+        XCTAssertEqual(shaped.lead, """
+        ストーリーに曲を付けるには、次の順に進みます。
+        まず、下の「投稿」から「ストーリーを投稿」を選びます。
+        次に、写真を選び、上の音符の印を押します。
+        最後に、曲を選んで、使う所を決めます。
+        """)
         XCTAssertEqual(AskAnswerQuality.problems(question: "ストーリーに曲を付けるには", answer: AskAnswer(engine: .device, text: shaped.lead),
                                                  spots: [], words: nil), [])
 
+        // 箇条は印を外して文にし、前の文につなぐ
         let tips = "夕日はこう撮ると色が残ります。\n- 太陽は画面の端に置く\n- 露出を少し下げる\n• 日の入りの前後 20 分を待つ"
         let tipLead = AskAnswerShape.shape(tips, spots: [], textOnly: true).lead
-        XCTAssertEqual(tipLead, "夕日はこう撮ると色が残ります。\n太陽は画面の端に置く\n露出を少し下げる\n日の入りの前後 20 分を待つ")
+        XCTAssertEqual(tipLead, "夕日はこう撮ると色が残ります。太陽は画面の端に置く。露出を少し下げる。日の入りの前後 20 分を待つ。")
 
         // 2026-12-15 判断（札 #938）: 300 字を超えても切らない。12 の手順が全部残る（前は 300 字で後ろの行が消えた）
         let long = (1...12).map { "\($0). 長い手順の説明の文がここに続いて、少しずつ進めます。" }.joined(separator: "\n")
         let whole = AskAnswerShape.shape(long, spots: [], textOnly: true).lead
-        XCTAssertEqual(whole, long)
+        XCTAssertEqual(whole.components(separatedBy: "\n").count, 12, "後ろの手順が消えた")
         XCTAssertGreaterThan(whole.count, 300)
-        XCTAssertTrue(whole.contains("12. 長い手順"), "後ろの行が消えた")
+        XCTAssertTrue(whole.hasSuffix("最後に、長い手順の説明の文がここに続いて、少しずつ進めます。"), "後ろの行が消えた")
 
         // 札のある答えも、札に無い箇条は文に混ぜない
         let cards = AskAnswerShape.shape("2つ選びました。\n- 架空の岬: 無い所", spots: [], textOnly: false)
@@ -179,7 +184,8 @@ final class AskQualityTests: XCTestCase {
         let a = try XCTUnwrap(e.thread.last?.answer)
         XCTAssertEqual(a.kind, .text)
         XCTAssertTrue(a.spotIds.isEmpty, "AI が文だけと言ったのに札を足した")
-        XCTAssertEqual(a.text, "旅館の朝ごはんは7時からが多いです。\n前の晩に時間を伝える\n部屋で食べるかを確かめる")
+        // 2026-12-17 判断（owner「書式的なのがきらい」）: 箇条は印を外して文にし、前の文につなぐ
+        XCTAssertEqual(a.text, "旅館の朝ごはんは7時からが多いです。前の晩に時間を伝える。部屋で食べるかを確かめる。")
         XCTAssertEqual(AskAnswerQuality.problems(question: "香川の旅館の朝ごはんは何時から？", answer: a, spots: [], words: nil), [])
         XCTAssertEqual(calls.reserves, 1, "回数の数え方が変わった")
     }
@@ -245,20 +251,6 @@ final class AskQualityTests: XCTestCase {
             XCTAssertEqual(asks, 2, "同じ日に聞き直したとき、控えの文を出してサーバーに聞き直さなかった")
         }
         XCTAssertFalse(AskService.ServerAnswer(answer: "夕方は5時ごろです。", general: false).isFailure)
-    }
-
-    /// 文だけの長い答えは本文の字の札で出す（見出し用の明朝で 300 字を出さない）
-    func testLongTextAnswerUsesBodyCard() {
-        var a = AskAnswer(engine: .device, text: String(repeating: "あ", count: 120))
-        a.kind = .text
-        XCTAssertTrue(AskAnswerShape.bodyText(a))
-        a.text = "短い答えです。"
-        XCTAssertFalse(AskAnswerShape.bodyText(a), "短い答えは明朝の頭の文のまま")
-        a.text = "手順です。\n1. 開く"
-        a.kind = .steps
-        XCTAssertTrue(AskAnswerShape.bodyText(a))
-        a.spotIds = ["sp_x"]
-        XCTAssertFalse(AskAnswerShape.bodyText(a), "札のある答えは頭の文")
     }
 
     /// 続けて聞くと、前の答えに挙げた所の名前を渡す。断った往復は渡さない

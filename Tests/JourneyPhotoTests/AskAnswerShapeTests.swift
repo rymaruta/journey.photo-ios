@@ -137,29 +137,23 @@ final class AskAnswerShapeTests: XCTestCase {
 
     // MARK: - 案A（2026-11-20 owner 承認）の頭の1〜2文と札のチップ
 
-    /// 頭の文は明朝 20pt。20pt で4行を超える長さ（68字より長い）なら 18pt。断り、使い切った、圏外は 18pt
-    func testLeadSizeAndLine() throws {
-        XCTAssertEqual(AskAnswerShape.leadPointSize("香川で夕日がきれいな所を2つ選びました。"), 20)
-        XCTAssertEqual(AskAnswerShape.leadPointSize(String(repeating: "あ", count: 69)), 18)
-        XCTAssertEqual(AskAnswerShape.leadPointSize(String(repeating: "あ", count: 68)), 20)
-        XCTAssertEqual(AskAnswerShape.leadPointSize("短い", small: true), 18)
+    /// 札の上の文: AI の答えは AI の文、AI を使わずに札を選んだ答えは決まり文（2026-12-17 から字の大きさは変えない）
+    func testLeadLine() throws {
         var ai = AskAnswer(engine: .device)
         ai.text = "愛知の2か所を選びました。"
         ai.spotIds = ["sp_a", "sp_b"]
         ai.heading = "観光スポット（2か所）"
-        XCTAssertEqual(AskAnswerShape.leadLine(ai)?.text, "愛知の2か所を選びました。")
-        XCTAssertEqual(AskAnswerShape.leadLine(ai)?.small, false)
+        XCTAssertEqual(AskAnswerShape.leadLine(ai), "愛知の2か所を選びました。")
         var table = AskAnswer(engine: .table)
         table.spotIds = ["sp_a"]
         table.heading = "冬の案内がある観光スポット（6か所）"
         // 2026-11-21 判断（札 #675 の答えの形・版3）: AI を使わずに札を選んだ答えの頭の文は決まり文
-        XCTAssertEqual(AskAnswerShape.leadLine(table)?.text, "合う所を1つ選びました。")
+        XCTAssertEqual(AskAnswerShape.leadLine(table), "合う所を1つ選びました。")
         table.chips = ["香川", "冬"]
-        XCTAssertEqual(AskAnswerShape.leadLine(table)?.text, "冬に向く所を1つ選びました。")
-        XCTAssertEqual(AskAnswerShape.leadLine(table)?.small, true)
+        XCTAssertEqual(AskAnswerShape.leadLine(table), "冬に向く所を1つ選びました。")
         var offline = AskAnswer(engine: .table, state: .offline)
         offline.spotIds = ["a", "b", "c", "d", "e"]
-        XCTAssertEqual(AskAnswerShape.leadLine(offline)?.text, "合う所を5つ選びました。")
+        XCTAssertEqual(AskAnswerShape.leadLine(offline), "合う所を5つ選びました。")
     }
 
     /// 札のチップは台帳に欄がある所だけ。季節を先に、時間帯は1つ、3つまで
