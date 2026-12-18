@@ -303,6 +303,61 @@ final class AdminPhotosTests: XCTestCase {
         XCTAssertEqual(fake.calls, ["featured p2 true"], "押し直しで二重に送っている")
     }
 
+
+    // MARK: - 押した直後の更新・続きの読み込み
+
+    func testChangeShowsAtOnceAndIsRolledBackWhenItFails() async throws {
+        let fake = FakeAdminService(listResult: .success(try await book()))
+        fake.pause = true
+        let model = AdminPhotosModel(service: fake)
+        await model.load()
+        async let task: Void = model.setPublished("p2", false)
+        while !model.busy.contains("p2") { await Task.yield() }
+        // 返事の前に、もう画面は替わっている
+        XCTAssertEqual(model.row("p2")?.published, false, "押した直後に効いていない")
+        fake.writeError = APIError.unreachable
+        fake.resume()
+        await task
+        XCTAssertEqual(model.row("p2")?.published, true, "失敗したのに戻していない")
+        XCTAssertEqual(model.failure?.action, .setPublished(false))
+        XCTAssertEqual(model.failureTick, 1)
+        XCTAssertEqual(model.successTick, 0)
+    }
+
+    func testSuccessTicksOnce() async throws {
+        let fake = FakeAdminService(listResult: .success(try await book()))
+        let model = AdminPhotosModel(service: fake)
+        await model.load()
+        await model.setFeatured("p2", true)
+        XCTAssertEqual(model.successTick, 1)
+    }
+
+    func testListShowsAPageAtATimeAndResetsWhenTheFilterChanges() async throws {
+        let rows = (0..<130).map {
+            #"{"id":"a\#($0)","src":"https://cdn.example.test/\#($0).jpg","createdAt":"2026-12-01T00:00:\#(String(format: "%02d", $0 % 60))Z"}"#
+        }
+        StubProtocol.respond(status: 200, body: "[" + rows.joined(separator: ",") + "]")
+        let big = try await service().list()
+        let model = AdminPhotosModel(service: FakeAdminService(listResult: .success(big)))
+        await model.load()
+        XCTAssertEqual(model.visibleRows().rows.count, AdminPhotosModel.pageSize)
+        XCTAssertTrue(model.visibleRows().hasMore)
+        model.showMore(); model.showMore()
+        XCTAssertEqual(model.visibleRows().rows.count, 130)
+        XCTAssertFalse(model.visibleRows().hasMore)
+        model.select(.drafts)
+        model.select(.latest)
+        XCTAssertEqual(model.visibleRows().rows.count, AdminPhotosModel.pageSize, "札を替えても続きの数が残っている")
+    }
+
+    func testRowLabelReadsEverythingAndNoIds() async throws {
+        let rows = try await book().rows
+        let p3 = try XCTUnwrap(rows.first { $0.id == "p3" })
+        let label = AdminPhotoText.rowLabel(p3, now: ServerDate.parse("2026-12-18T00:30:00Z")!)
+        XCTAssertTrue(label.contains("tabi_haru") && label.contains("非公開"), label)
+        XCTAssertFalse(label.contains("p3"))
+    }
+
     // MARK: - 言葉
 
     func testTextsHideIdsAndNeverUseMiddleDots() async throws {

@@ -26,7 +26,7 @@ final class AdminPhotosModel: ObservableObject {
     }
 
     @Published private(set) var phase: Phase = .loading
-    @Published var filter: AdminPhotoFilter = .latest
+    @Published private(set) var filter: AdminPhotoFilter = .latest
     /// 削除の確認を出している写真（取り消せないので、押してすぐには消さない）
     @Published private(set) var pendingDelete: AdminPhotoRow?
     /// 公開に戻す確認を出している写真（持ち主が非公開にしていた写真かもしれないので確かめる）
@@ -42,6 +42,12 @@ final class AdminPhotosModel: ObservableObject {
         /// 読み直しの失敗など（成功の知らせと見た目を分ける）
         var isFailure = false
     }
+    /// 触覚の合図の数（操作が成功した・失敗した回数。画面が `sensoryFeedback` の trigger に使う）
+    @Published private(set) var successTick = 0
+    @Published private(set) var failureTick = 0
+    /// 一覧に出している行の数（続きは下まで来たら足す）
+    @Published private(set) var shownCount = AdminPhotosModel.pageSize
+    static let pageSize = 60
     /// 通信の絞り。いちばん新しい読み込みだけが答えを書く
     private var loadToken = 0
 
@@ -84,6 +90,23 @@ final class AdminPhotosModel: ObservableObject {
             }
         }
     }
+
+    /// 札を替える。続きの数は最初に戻す（別の札を途中から見せない）
+    func select(_ filter: AdminPhotoFilter) {
+        guard filter != self.filter else { return }
+        self.filter = filter
+        shownCount = Self.pageSize
+    }
+
+    /// いま出す行と、続きがあるか
+    func visibleRows() -> (rows: [AdminPhotoRow], hasMore: Bool) {
+        guard let book else { return ([], false) }
+        let all = book.rows(for: filter)
+        return (Array(all.prefix(shownCount)), all.count > shownCount)
+    }
+
+    /// 一覧の終わりまで来たら続きを足す
+    func showMore() { shownCount += Self.pageSize }
 
     func takeNotice() -> Notice? {
         defer { notice = nil }
@@ -168,6 +191,7 @@ final class AdminPhotosModel: ObservableObject {
             try await service.delete(id)
             mutate { $0.remove(id) }
             notice = Notice(text: L("削除しました", "Deleted"))
+            successTick += 1
             return true
         } catch is CancellationError {
             return false
@@ -179,21 +203,24 @@ final class AdminPhotosModel: ObservableObject {
 
     // MARK: - 共通
 
+    /// 押した瞬間に画面を替え（楽観的な更新）、送る。失敗したらその行だけ元に戻して「もう一度」を出す
     private func perform(_ id: String, _ action: Failure.Action,
                          call: () async throws -> Void,
                          apply: (inout AdminPhotoBook) -> Void,
                          done: () -> String) async {
-        guard !busy.contains(id) else { return }
+        guard !busy.contains(id), let before = row(id) else { return }
         busy.insert(id)
         defer { busy.remove(id) }
         failure = nil
+        mutate(apply)
         do {
             try await call()
-            mutate(apply)
             notice = Notice(text: done())
+            successTick += 1
         } catch is CancellationError {
-            return
+            mutate { $0.update(id) { $0 = before } }
         } catch {
+            mutate { $0.update(id) { $0 = before } }
             report(id, action, error)
         }
     }
@@ -213,6 +240,7 @@ final class AdminPhotosModel: ObservableObject {
             notice = Notice(text: L("この写真はもうありません", "This photo no longer exists"))
         } else {
             failure = Failure(id: id, action: action, message: error.localizedDescription)
+            failureTick += 1
         }
     }
 }

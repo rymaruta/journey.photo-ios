@@ -75,7 +75,12 @@ private struct AdminNumbers: View {
     let phase: AdminPhotosModel.Phase
     let retry: () -> Void
 
-    private let columns = Array(repeating: GridItem(.flexible(), spacing: JPSpace.xs), count: 2)
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// 大きな文字のときは1列（数字が切れない）
+    private var columns: [GridItem] {
+        Array(repeating: GridItem(.flexible(), spacing: JPSpace.xs), count: typeSize.isAccessibilitySize ? 1 : 2)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: JPSpace.xs) {

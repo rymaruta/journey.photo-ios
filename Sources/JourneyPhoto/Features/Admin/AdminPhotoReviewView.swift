@@ -47,17 +47,22 @@ struct AdminPhotoReviewView: View {
             }
         case .loaded(let book):
             chips(book)
-            let rows = book.rows(for: model.filter)
-            if rows.isEmpty {
+            let page = model.visibleRows()
+            if page.rows.isEmpty {
                 EmptyState(title: model.filter.emptyText,
                            message: L("引いて、最新の状態に更新できます", "Pull down to refresh."))
             } else {
                 LazyVStack(spacing: 0) {
-                    ForEach(rows) { row in
+                    ForEach(page.rows) { row in
                         NavigationLink { AdminPhotoDetailView(model: model, photoId: row.id) } label: {
                             AdminPhotoRowView(row: row)
                         }
                         .buttonStyle(JPRowButtonStyle())
+                        .accessibilityIdentifier("admin.review.row")
+                        .onAppear {
+                            // 最後の行が見えたら続きを足す（1回に 60 行・全件を一度に組まない）
+                            if page.hasMore, row.id == page.rows.last?.id { model.showMore() }
+                        }
                         JPCardDivider()
                     }
                 }
@@ -74,7 +79,7 @@ struct AdminPhotoReviewView: View {
         HStack(spacing: JPSpace.xs) {
             ForEach(AdminPhotoFilter.allCases, id: \.self) { filter in
                 PillChip(title: filter.title, count: book.count(for: filter), selected: model.filter == filter) {
-                    model.filter = filter
+                    model.select(filter)
                 }
             }
         }
@@ -86,6 +91,7 @@ struct AdminPhotoReviewView: View {
 private struct AdminPhotoRowView: View {
 
     let row: AdminPhotoRow
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         HStack(spacing: JPSpace.s) {
@@ -98,7 +104,7 @@ private struct AdminPhotoRowView: View {
                 Text(AdminPhotoText.title(row.photo))
                     .font(JPFont.footnote.weight(.semibold))
                     .foregroundStyle(WebTheme.text)
-                    .lineLimit(1)
+                    .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
                 // 名前は白、時刻は小さい灰。中黒では区切らない（余白で分ける）
                 HStack(spacing: JPSpace.xs) {
                     Text(AdminPhotoText.author(row.photo))
@@ -109,9 +115,13 @@ private struct AdminPhotoRowView: View {
                     }
                 }
                 .font(JPFont.caption)
+                if typeSize.isAccessibilitySize, let status = AdminPhotoText.status(row) {
+                    Text(status).font(JPFont.caption).foregroundStyle(WebTheme.text2)
+                }
             }
             Spacer(minLength: JPSpace.xs)
-            if let status = AdminPhotoText.status(row) {
+            // 大きな文字のときは札を出さず、読み上げと下の文に任せる（行が横に詰まらない）
+            if !typeSize.isAccessibilitySize, let status = AdminPhotoText.status(row) {
                 Text(status)
                     .font(JPFont.caption)
                     .foregroundStyle(WebTheme.text2)
@@ -126,7 +136,9 @@ private struct AdminPhotoRowView: View {
         }
         .frame(minHeight: 64)
         .contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(AdminPhotoText.rowLabel(row))
+        .accessibilityHint(L("開いて、非公開やおすすめにします", "Opens to hide or feature this photo"))
     }
 }
 
@@ -151,6 +163,9 @@ struct AdminPhotoDetailView: View {
         .navigationTitle(AdminText.review)
         .navigationBarTitleDisplayMode(.inline)
         .modifier(AdminNoticeToast(model: model))
+        // 効いたことを手にも知らせる（成功は軽く、失敗は強く）
+        .sensoryFeedback(.success, trigger: model.successTick)
+        .sensoryFeedback(.error, trigger: model.failureTick)
     }
 
     private func detail(_ row: AdminPhotoRow) -> some View {
@@ -251,6 +266,7 @@ struct AdminPhotoDetailView: View {
                     Text(L("非公開にする", "Make private")).jpPillButton(.outline)
                 }
                 .buttonStyle(.plain)
+                .accessibilityHint(L("元に戻せます", "You can undo this"))
                 .accessibilityIdentifier("admin.detail.hide")
             } else if !row.published && !row.isRestricted {
                 Button { model.requestRepublish(row.id) } label: {
@@ -263,6 +279,7 @@ struct AdminPhotoDetailView: View {
                 Text(L("削除", "Delete")).jpOutlineButton(tone: .danger, fullWidth: true)
             }
             .buttonStyle(.plain)
+            .accessibilityHint(L("確認が出ます。削除すると元に戻せません", "Asks first. Deleting can't be undone"))
             .accessibilityIdentifier("admin.detail.delete")
         }
         .disabled(isBusy)
@@ -308,6 +325,12 @@ enum AdminPhotoText {
     static func stateLine(_ row: AdminPhotoRow) -> String {
         if !row.published { return L("非公開（下書き）", "Private (draft)") }
         return row.featured ? L("公開、おすすめに出しています", "Public, featured") : L("公開", "Public")
+    }
+
+    /// 一覧の1行の読み上げ（題、投稿した人、時刻、状態を続けて）
+    static func rowLabel(_ row: AdminPhotoRow, now: Date = Date()) -> String {
+        [title(row.photo), author(row.photo), RelativeTime.ago(row.photo.createdAt, now: now), status(row)]
+            .compactMap { $0 }.joined(separator: "、")
     }
 
     static var deleteTitle: String { L("この写真を削除しますか", "Delete this photo?") }
