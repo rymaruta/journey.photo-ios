@@ -1,22 +1,30 @@
 import SwiftUI
 
+/// 管理画面の行き先（画面の押し込みに使う）
+enum AdminRoute: Hashable {
+    case review
+    case detail(String)
+    case activity
+    case siteHero
+}
+
 /// 管理画面のトップ（管理者だけ・設定の「管理画面」から）。
 ///
-/// 2026-12-18 判断（案 `iOS 管理画面案` の第1段階）: 前は「Web のトップの写真」と「写真の管理（Web）」の2行だけで、
-/// 写真の管理は Safari で Web を開いていた。**公開の写真・今日の投稿・下書き・おすすめの数**を上に出し、
-/// 写真の確認（非公開・おすすめ・削除）とトップの大きな写真をアプリの中で触れるようにした。
-/// アップロードは Web に残す（押す回数: 設定 → 管理画面 の2回で数字と入口に着く）。
+/// 2026-12-18 判断（案 `iOS 管理画面案` の第1段階）: 上に**今日やること**（確認待ちの写真、古い下書き）を置き、
+/// 数（公開の写真、今日の投稿、下書き、おすすめ）は押すとその一覧へ行く。下の「確認を始める」で、確認待ちを1枚ずつ進める。
+/// アップロードは Web に残す。押す回数: 設定 → 管理画面の2回で数字に着き、「確認を始める」でもう1回で1枚目。
 ///
 /// 出すかどうかは `AuthStore.isAdmin`（設定の行）。**許すかどうかはいつもサーバー**で、管理者でなければ
 /// 403 が返り、この画面は数字も入口も出さず「この機能は使えません」だけにする。
-/// 数は読むだけの口（`GET /admin/photos`）から数える。読み込み中は骨組み、読めなければ「—」と「もう一度」
-/// （0 を出さない）。他人の写真は見るだけで、保存・共有・書き出しは置かない
+/// 数は読むだけの口（`GET /admin/photos`）から数える。読み込み中は骨組み、読めなければ「—」と「もう一度」（0 を出さない）。
+/// 確認待ちは**この端末が覚えた位置**から数える（運営が2人いると端末ごとに別の数になる）。他人の写真は見るだけ
 struct AdminHomeView: View {
 
     @EnvironmentObject private var environment: AppEnvironment
+    @EnvironmentObject private var auth: AuthStore
 
     var body: some View {
-        AdminHomeScreen(service: environment.adminPhotos)
+        AdminHomeScreen(service: environment.adminPhotos, userId: auth.userId)
     }
 }
 
@@ -24,9 +32,10 @@ private struct AdminHomeScreen: View {
 
     @StateObject private var model: AdminPhotosModel
     @Environment(\.openURL) private var openURL
+    @State private var route: AdminRoute?
 
-    init(service: any AdminPhotoServing) {
-        _model = StateObject(wrappedValue: AdminPhotosModel(service: service))
+    init(service: any AdminPhotoServing, userId: String?) {
+        _model = StateObject(wrappedValue: AdminPhotosModel(service: service, store: AdminDeviceStore(userId: userId)))
     }
 
     var body: some View {
@@ -34,27 +43,90 @@ private struct AdminHomeScreen: View {
             if model.phase == .unavailable {
                 AdminUnavailableView()
             } else {
-                AdminNumbers(phase: model.phase) { Task { await model.load(force: true) } }
+                todo
+                AdminNumbers(model: model) { filter in open(filter) }
                 entrances
             }
         }
+        .safeAreaInset(edge: .bottom) { startBar }
         .refreshable { await model.load(force: true) }
         .task { await model.load() }
+        .modifier(AdminNoticeToast(model: model))
+        .navigationDestination(item: $route) { route in
+            switch route {
+            case .review: AdminPhotoReviewView(model: model)
+            case .detail(let id): AdminPhotoDetailView(model: model, photoId: id)
+            case .activity: AdminActivityView(model: model)
+            case .siteHero: SiteHeroAdminView()
+            }
+        }
+    }
+
+    private func open(_ filter: AdminPhotoFilter) {
+        model.query = ""
+        model.select(filter)
+        route = .review
+    }
+
+    private var todo: some View {
+        VStack(alignment: .leading, spacing: JPSpace.xs) {
+            Text(eyebrow: AdminText.todayHeader)
+                .font(JPFont.eyebrow)
+                .foregroundStyle(WebTheme.accent)
+                .padding(.horizontal, JPSpace.xxs)
+                .accessibilityAddTraits(.isHeader)
+            AdminTodoCard(title: AdminText.pendingTitle, detail: AdminText.pendingDetail,
+                          count: model.summary?.pending, phase: model.phase, tone: .brass,
+                          id: "admin.todo.pending") { open(.pending) }
+            if let stale = model.summary?.staleDrafts, stale > 0 {
+                AdminTodoCard(title: AdminText.staleTitle, detail: AdminText.staleDetail(days: AdminPhotoFilter.staleDraftDays),
+                              count: stale, phase: model.phase, tone: .calm,
+                              id: "admin.todo.stale") { open(.staleDrafts) }
+            }
+            Text(AdminText.deviceNote)
+                .font(JPFont.caption)
+                .foregroundStyle(WebTheme.text3)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, JPSpace.xxs)
+        }
+    }
+
+    /// 下に固定する「確認を始める」。確認待ちが無いときは出さない（押すものが無い）
+    @ViewBuilder
+    private var startBar: some View {
+        if let pending = model.summary?.pending, pending > 0, model.phase != .unavailable {
+            Button {
+                model.query = ""
+                model.select(.pending)
+                if let first = model.allRows().first { route = .detail(first.id) }
+            } label: {
+                Text(AdminText.start(pending)).jpPillButton(.accent)
+            }
+            .buttonStyle(.plain)
+            .jpBottomBar()
+            .accessibilityIdentifier("admin.start")
+        }
     }
 
     private var entrances: some View {
         SettingsGroup(AdminText.entranceHeader) {
-            NavigationLink { AdminPhotoReviewView(model: model) } label: {
+            Button { open(.latest) } label: {
                 JPRowLabel(title: AdminText.review, detail: AdminText.reviewDetail)
             }
             .buttonStyle(JPRowButtonStyle())
             .accessibilityIdentifier("admin.review")
             JPCardDivider()
-            NavigationLink { SiteHeroAdminView() } label: {
+            Button { route = .siteHero } label: {
                 JPRowLabel(title: AdminText.siteHero, detail: AdminText.siteHeroDetail)
             }
             .buttonStyle(JPRowButtonStyle())
             .accessibilityIdentifier("admin.siteHero")
+            JPCardDivider()
+            Button { route = .activity } label: {
+                JPRowLabel(title: AdminText.activity, detail: AdminText.activityDetail)
+            }
+            .buttonStyle(JPRowButtonStyle())
+            .accessibilityIdentifier("admin.activity")
             JPCardDivider()
             // アップロードは Web に残す（アプリの外へ出るので ↗）
             Button {
@@ -69,12 +141,80 @@ private struct AdminHomeScreen: View {
     }
 }
 
-/// 4つの数（公開の写真・今日の投稿・下書き・おすすめ）。読み込み中は骨組み、失敗は「—」と「もう一度」
+/// 「今日やること」の札。左の太い線は真鍮（急ぎでない札は髪線の色）。数は大きく、押すとその一覧へ
+private struct AdminTodoCard: View {
+
+    enum Tone { case brass, calm }
+
+    let title: String
+    let detail: String
+    let count: Int?
+    let phase: AdminPhotosModel.Phase
+    let tone: Tone
+    let id: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: JPSpace.s) {
+                number
+                    .frame(minWidth: 44, alignment: .leading)
+                VStack(alignment: .leading, spacing: JPSpace.xxs) {
+                    Text(title)
+                        .font(JPFont.footnote.weight(.semibold))
+                        .foregroundStyle(WebTheme.text)
+                    Text(detail)
+                        .font(JPFont.caption)
+                        .foregroundStyle(WebTheme.text3)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: JPSpace.xs)
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(WebTheme.text3)
+                    .accessibilityHidden(true)
+            }
+            .padding(.vertical, JPSpace.s)
+            .padding(.leading, JPSpace.m + 4)
+            .padding(.trailing, JPSpace.m)
+            .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
+            .background(WebTheme.card)
+            .overlay(alignment: .leading) {
+                Rectangle().fill(tone == .brass ? WebTheme.accent : WebTheme.line).frame(width: 4)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: JPRadius.m))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(title)、\(numberText)")
+        .accessibilityHint(detail)
+        .accessibilityIdentifier(id)
+    }
+
+    private var numberText: String {
+        if case .loaded = phase, let count { return count.formatted() }
+        return phase == .loading ? L("読み込み中", "loading") : "—"
+    }
+
+    @ViewBuilder
+    private var number: some View {
+        if phase == .loading {
+            RoundedRectangle(cornerRadius: JPRadius.xs).fill(WebTheme.surface4).frame(width: 40, height: 28)
+        } else if case .loaded = phase, let count {
+            Text(count.formatted()).font(JPFont.figureLarge)
+                .foregroundStyle(tone == .calm && count == 0 ? WebTheme.text3 : WebTheme.text)
+        } else {
+            Text("—").font(JPFont.figureLarge).foregroundStyle(WebTheme.text3)
+        }
+    }
+}
+
+/// 4つの数（公開の写真・今日の投稿・下書き・おすすめ）。押すとその一覧へ。読み込み中は骨組み、失敗は「—」と「もう一度」
 private struct AdminNumbers: View {
 
-    let phase: AdminPhotosModel.Phase
-    let retry: () -> Void
-
+    @ObservedObject var model: AdminPhotosModel
+    let open: (AdminPhotoFilter) -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
 
     /// 大きな文字のときは1列（数字が切れない）
@@ -86,10 +226,10 @@ private struct AdminNumbers: View {
         VStack(alignment: .leading, spacing: JPSpace.xs) {
             LazyVGrid(columns: columns, spacing: JPSpace.xs) {
                 ForEach(AdminNumberKind.allCases, id: \.self) { kind in
-                    AdminNumberTile(kind: kind, phase: phase)
+                    AdminNumberTile(kind: kind, phase: model.phase, summary: model.summary) { open(kind.filter) }
                 }
             }
-            if case .failed(let message) = phase {
+            if case .failed(let message) = model.phase {
                 // 数を「0」と見せない。何が起きたかと「もう一度」をその場に出す
                 HStack(spacing: JPSpace.s) {
                     Text(message)
@@ -97,7 +237,7 @@ private struct AdminNumbers: View {
                         .foregroundStyle(WebTheme.text2)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
-                    Button(action: retry) {
+                    Button { Task { await model.load(force: true) } } label: {
                         Text(L("もう一度", "Try again")).jpOutlineButton(.inline)
                     }
                     .buttonStyle(.plain)
@@ -121,6 +261,16 @@ enum AdminNumberKind: CaseIterable {
         }
     }
 
+    /// 押したときに開く一覧
+    var filter: AdminPhotoFilter {
+        switch self {
+        case .published: return .latest
+        case .today: return .today
+        case .drafts: return .drafts
+        case .featured: return .featured
+        }
+    }
+
     func value(_ summary: AdminSummary) -> Int {
         switch self {
         case .published: return summary.published
@@ -135,38 +285,62 @@ private struct AdminNumberTile: View {
 
     let kind: AdminNumberKind
     let phase: AdminPhotosModel.Phase
+    let summary: AdminSummary?
+    let action: () -> Void
 
     /// 読み込み中でも枠の高さは変えない（数が入って下が押し下げられない）
     private var numberText: String {
-        if case .loaded(let book) = phase { return kind.value(book.summary()).formatted() }
+        if let summary { return kind.value(summary).formatted() }
         return "—"
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: JPSpace.xxs) {
-            Text(kind.title)
-                .font(JPFont.caption)
-                .foregroundStyle(WebTheme.text3)
-            if case .loading = phase {
-                RoundedRectangle(cornerRadius: JPRadius.xs)
-                    .fill(WebTheme.surface4)
-                    .frame(width: 56, height: 28)
-                    .accessibilityHidden(true)
-            } else {
-                Text(numberText)
-                    .font(JPFont.figureLarge)
-                    .foregroundStyle(WebTheme.text)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: JPSpace.xxs) {
+                Text(kind.title)
+                    .font(JPFont.caption)
+                    .foregroundStyle(WebTheme.text3)
+                if case .loading = phase {
+                    RoundedRectangle(cornerRadius: JPRadius.xs)
+                        .fill(WebTheme.surface4)
+                        .frame(width: 56, height: 28)
+                        .accessibilityHidden(true)
+                } else {
+                    Text(numberText)
+                        .font(JPFont.figureLarge)
+                        .foregroundStyle(WebTheme.text)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                }
             }
+            .frame(maxWidth: .infinity, minHeight: 72, alignment: .leading)
+            .padding(.horizontal, JPSpace.m)
+            .padding(.vertical, JPSpace.s)
+            .background(WebTheme.card, in: RoundedRectangle(cornerRadius: JPRadius.l))
+            .contentShape(Rectangle())
         }
-        .frame(maxWidth: .infinity, minHeight: 72, alignment: .leading)
-        .padding(.horizontal, JPSpace.m)
-        .padding(.vertical, JPSpace.s)
-        .background(WebTheme.card, in: RoundedRectangle(cornerRadius: JPRadius.l))
+        .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(phase == .loading ? "\(kind.title)、\(L("読み込み中", "loading"))" : "\(kind.title)、\(numberText)")
+        .accessibilityHint(L("一覧を開きます", "Opens the list"))
         .accessibilityIdentifier("admin.number.\(kind)")
+    }
+}
+
+/// 操作の結果を知らせに出す。戻せる操作は「元に戻す」を添える（8秒・削除の待ちは5秒）。
+/// 管理トップが1か所だけで受ける（一覧や1枚の画面が重なって開いていても、知らせは1回）
+struct AdminNoticeToast: ViewModifier {
+    @ObservedObject var model: AdminPhotosModel
+    @ToastSender private var toasts
+
+    func body(content: Content) -> some View {
+        content.onChange(of: model.notice) { _, notice in
+            guard notice != nil, let taken = model.takeNotice() else { return }
+            let undo = taken.undo.map { action in
+                ToastCenter.Undo(title: L("元に戻す", "Undo")) { await model.undo(action) }
+            }
+            toasts.show(taken.text, kind: taken.isFailure ? .failure : .success, seconds: taken.seconds, undo: undo)
+        }
     }
 }
 
@@ -183,13 +357,51 @@ enum AdminText {
     /// 設定の行の名前と、開いた画面の題
     static var title: String { L("管理画面", "Admin") }
     /// 設定の行の下の一行
-    static var settingsDetail: String { L("写真の確認、トップの写真", "Photo review, top photo") }
+    static var settingsDetail: String { L("確認待ち、写真の確認、トップの写真", "To review, photos, top photo") }
+    static var todayHeader: String { L("今日やること", "To do today") }
+    static var pendingTitle: String { L("確認待ちの写真", "Photos to review") }
+    static var pendingDetail: String { L("この端末で確認したあとの、新しい投稿", "New posts since you last reviewed on this device") }
+    static var staleTitle: String { L("古い下書き", "Old drafts") }
+    static func staleDetail(days: Int) -> String {
+        L("\(days)日以上、持ち主がそのままにしています", "Left untouched by the owner for \(days) days or more")
+    }
+    /// 確認待ちの数え方の注記（運営が2人いるときの見え方）
+    static var deviceNote: String {
+        L("確認待ちは、この端末が覚えた位置から数えています。運営が2人いると、端末ごとに別の数になります。",
+          "To review is counted from where this device left off. With two admins, each device shows its own count.")
+    }
+    static func start(_ count: Int) -> String { L("確認を始める（\(count)）", "Start reviewing (\(count))") }
+    static var previousPhoto: String { L("前の写真", "Previous photo") }
+    static var nextPhoto: String { L("次の写真", "Next photo") }
+    static var moreActions: String { L("そのほかの操作", "More actions") }
+    static var viewOnly: String { L("写真は見るだけです（保存や共有はできません）", "Photos are view-only (no saving or sharing)") }
+    static var activityEmpty: String { L("まだ操作の記録はありません", "No actions yet") }
+    static var activityEmptyHint: String { L("確認済み、非公開、おすすめ、削除をすると、ここに残ります", "Reviews, hides, features and deletes show up here") }
+    static var activityNote: String {
+        L("この端末だけに残る記録です。写真の ID と時刻と操作だけで、題や人の名前は入りません。サーバーには送りません。",
+          "Kept on this device only: photo ID, time and action. No titles or names. Never sent to the server.")
+    }
+    static var activityClear: String { L("記録を消す", "Clear the record") }
     static var entranceHeader: String { L("入口", "Tools") }
+    // 写真の確認
+    static var reviewed: String { L("確認済み", "Reviewed") }
+    static var hide: String { L("非公開", "Private") }
+    static var feature: String { L("おすすめ", "Feature") }
+    static var unfeature: String { L("おすすめを外す", "Unfeature") }
+    static var select: String { L("選ぶ", "Select") }
+    static var done: String { L("終わる", "Done") }
+    static func selecting(_ count: Int) -> String { L("\(count)枚を選んでいます", "\(Plural.count(count, "photo")) selected") }
+    static var selectingHint: String { L("確認済み、非公開、おすすめをまとめてできます。削除はまとめてできません", "Review, hide or feature in bulk. Delete isn't available in bulk") }
+    static var searchPlaceholder: String { L("投稿者、題、場所、タグで探す", "Search author, title, place, tag") }
+    static var noMatchTitle: String { L("見つかりません", "No matches") }
+    static func noMatch(_ query: String) -> String { L("「\(query)」に合う写真はありません", "No photos match \"\(query)\"") }
     static var review: String { L("写真の確認", "Photo review") }
     static var reviewDetail: String { L("新しい順に見て、非公開やおすすめにする", "Browse newest first, hide or feature") }
     /// Web のトップに大きく出す写真を決める（アプリの中の画面・`SiteHeroAdminView`）
     static var siteHero: String { L("Web のトップの写真", "Website top photo") }
     static var siteHeroDetail: String { L("固定かランダムかを選ぶ", "Pick one photo or shuffle") }
+    static var activity: String { L("最近の操作", "Recent actions") }
+    static var activityDetail: String { L("この端末の記録（20件まで）", "Kept on this device (up to 20)") }
     /// Web の /admin を開く。アプリの外へ出ることと、何をする所か（アップロードなど）を言う
     static var web: String { L("Web の管理を開く", "Open admin on the web") }
     static var webDetail: String { L("アップロードなど", "Uploads and more") }

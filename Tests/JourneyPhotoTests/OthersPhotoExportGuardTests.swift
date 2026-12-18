@@ -167,6 +167,7 @@ final class OthersPhotoExportGuardTests: XCTestCase {
         "Core/Text/FriendWish.swift#State": "友達が行きたい場所で撮った札の、今日出した1枚の id を端末に控えるだけ（同じ日は同じ札を出す印。画像は持たず、開くのは持ち主の写真・札 #710 の案9・2026-11-23 統合で足した）",
         "Core/Text/InspiredBy.swift#Pick": "「この写真から」の候補の縮小画像の URL（アプリの中で見せるだけ）",
         "Services/FeedbackService.swift#Body": "ご意見に、見ていた写真の公開の情報を添える（運営へ送るだけ）",
+        "Features/Admin/AdminDeviceStore.swift#AdminLogEntry": "管理者の端末の中の操作の記録。写真の id と時刻と種類だけ（画像も題も持たない・端末の外へ出さない・2026-12-18）",
         // 写真ではない
         "Models/Photo.swift#Song": "曲のジャケット（写真ではない）",
     ]

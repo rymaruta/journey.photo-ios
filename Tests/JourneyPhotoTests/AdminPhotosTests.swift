@@ -26,6 +26,21 @@ final class AdminPhotosTests: XCTestCase {
         super.tearDown()
     }
 
+    private static let fixedNow = ServerDate.parse("2026-12-18T00:30:00Z")!
+
+    /// 端末の置き場は試験ごとの空の箱（本物の `UserDefaults` を汚さない）。送る待ちは短くする
+    private func makeModel(_ fake: FakeAdminService, now: Date = AdminPhotosTests.fixedNow) -> AdminPhotosModel {
+        let defaults = UserDefaults(suiteName: "admin.tests.\(UUID().uuidString)")!
+        return AdminPhotosModel(service: fake, store: AdminDeviceStore(defaults: defaults, userId: "t"),
+                                now: { now }, deleteWait: .milliseconds(5))
+    }
+
+    private func context(now: Date = AdminPhotosTests.fixedNow, zone: String = "UTC") -> AdminFilterContext {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: zone)!
+        return AdminFilterContext(now: now, calendar: calendar, review: .initial(now: now))
+    }
+
     private func service(token: String? = "ID-TOKEN") -> AdminPhotoService {
         AdminPhotoService(api: APIClient(baseURL: URL(string: "https://admin-api.example.test")!,
                                          tokenProvider: StubTokenProvider(token: token), session: session))
@@ -87,35 +102,59 @@ final class AdminPhotosTests: XCTestCase {
         StubProtocol.respond(status: 200, body: "[]")
         let book = try await service().list()
         XCTAssertTrue(book.rows.isEmpty)
-        XCTAssertEqual(book.summary(), AdminSummary(published: 0, today: 0, drafts: 0, featured: 0))
+        XCTAssertEqual(book.summary(context()), AdminSummary(published: 0, today: 0, drafts: 0, featured: 0, pending: 0, staleDrafts: 0))
     }
 
     // MARK: - 絞り込みと数
 
     func testFilters() async throws {
         let book = try await book()
-        XCTAssertEqual(book.rows(for: .latest).map(\.id), ["p1", "p2"])
-        XCTAssertEqual(book.rows(for: .drafts).map(\.id), ["p3"])
-        XCTAssertEqual(book.rows(for: .featured).map(\.id), ["p1"])
+        let c = context()
+        XCTAssertEqual(book.rows(for: .latest, c).map(\.id), ["p1", "p2"])
+        XCTAssertEqual(book.rows(for: .drafts, c).map(\.id), ["p3"])
+        XCTAssertEqual(book.rows(for: .featured, c).map(\.id), ["p1"])
+        XCTAssertEqual(book.rows(for: .today, c).map(\.id), ["p1"])
+        // 確認待ち: 位置（初めての端末は7日前）より新しい公開の写真
+        XCTAssertEqual(book.rows(for: .pending, c).map(\.id), ["p1", "p2"])
         // 公開範囲を絞った写真は、どの札にも出さない（p4・p5・p6）
-        let shown = Set(AdminPhotoFilter.allCases.flatMap { book.rows(for: $0).map(\.id) })
+        let shown = Set(AdminPhotoFilter.allCases.flatMap { book.rows(for: $0, c).map(\.id) })
         XCTAssertTrue(shown.isDisjoint(with: ["p4", "p5", "p6"]))
-        XCTAssertEqual(book.count(for: .latest), 2)
+        XCTAssertEqual(book.count(for: .latest, c), 2)
     }
 
     func testSummaryCountsTodayInTheGivenCalendar() async throws {
         let book = try await book()
-        var tokyo = Calendar(identifier: .gregorian)
-        tokyo.timeZone = TimeZone(identifier: "Asia/Tokyo")!
-        // 2026-12-18 09:00 JST。p1（00:12Z＝09:12 JST）は今日。p2（12-17）は昨日
-        let now = ServerDate.parse("2026-12-18T00:30:00Z")!
-        XCTAssertEqual(book.summary(now: now, calendar: tokyo), AdminSummary(published: 2, today: 1, drafts: 1, featured: 1))
-        // 暦が UTC でも、同じ12-18の写真（p1）は今日。翌日の昼なら0
-        var utc = Calendar(identifier: .gregorian)
-        utc.timeZone = TimeZone(identifier: "UTC")!
-        XCTAssertEqual(book.summary(now: now, calendar: utc).today, 1)
+        // 2026-12-18 09:30 JST。p1（00:12Z＝09:12 JST）は今日。p2（12-17）は昨日
+        XCTAssertEqual(book.summary(context(zone: "Asia/Tokyo")),
+                       AdminSummary(published: 2, today: 1, drafts: 1, featured: 1, pending: 2, staleDrafts: 0))
+        XCTAssertEqual(book.summary(context(zone: "UTC")).today, 1)
         let nextDay = ServerDate.parse("2026-12-19T03:00:00Z")!
-        XCTAssertEqual(book.summary(now: nextDay, calendar: utc).today, 0)
+        XCTAssertEqual(book.summary(context(now: nextDay, zone: "UTC")).today, 0)
+    }
+
+    func testStaleDraftsAndSearch() async throws {
+        StubProtocol.respond(status: 200, body: """
+        [{"id":"d1","src":"https://cdn.example.test/d1.jpg","title":{"ja":"古い棚田"},"location":"石川県","tags":["秋","棚田"],"displayName":"mio_sora",
+          "published":false,"createdAt":"2026-11-20T00:00:00.000Z","updatedAt":"2026-11-21T00:00:00.000Z"},
+         {"id":"d2","src":"https://cdn.example.test/d2.jpg","published":false,"createdAt":"2026-12-17T00:00:00.000Z"},
+         {"id":"d3","src":"https://cdn.example.test/d3.jpg","published":false,"createdAt":"2026-11-01T00:00:00.000Z","updatedAt":"2026-12-17T00:00:00.000Z"},
+         {"id":"d4","src":"https://cdn.example.test/d4.jpg","published":false,"audience":"followers","createdAt":"2026-10-01T00:00:00.000Z"}]
+        """)
+        let book = try await service().list()
+        let c = context()
+        // 2週間以上さわっていない下書きだけ（最近直した下書き・最近の下書き・範囲を絞った下書きは入れない）
+        XCTAssertEqual(book.rows(for: .staleDrafts, c).map(\.id), ["d1"])
+        XCTAssertEqual(book.summary(c).staleDrafts, 1)
+        // 探す: 題、場所、タグ、投稿した人。語はすべて含むこと。大文字小文字は見ない
+        let d1 = try XCTUnwrap(book.rows.first { $0.id == "d1" })
+        XCTAssertTrue(d1.matches(query: "棚田"))
+        XCTAssertTrue(d1.matches(query: "石川"))
+        XCTAssertTrue(d1.matches(query: "秋"))
+        XCTAssertTrue(d1.matches(query: "MIO"))
+        XCTAssertTrue(d1.matches(query: "棚田 石川"))
+        XCTAssertFalse(d1.matches(query: "棚田 京都"))
+        XCTAssertTrue(d1.matches(query: "  "), "空の探す文字で全部を外している")
+        XCTAssertFalse(book.rows[2].matches(query: "棚田"))
     }
 
     // MARK: - 書く口
@@ -168,7 +207,7 @@ final class AdminPhotosTests: XCTestCase {
 
     func testModelShowsNothingWhenServerSaysForbidden() async {
         let fake = FakeAdminService(listResult: .failure(APIError.server(status: 403, message: "管理者権限が必要です")))
-        let model = AdminPhotosModel(service: fake)
+        let model = makeModel(fake)
         await model.load()
         XCTAssertEqual(model.phase, .unavailable)
         XCTAssertNil(model.book, "権限が無いのに中身を持っている")
@@ -178,7 +217,7 @@ final class AdminPhotosTests: XCTestCase {
 
     func testFailureIsNotZeroAndRetryRecovers() async throws {
         let fake = FakeAdminService(listResult: .failure(APIError.unreachable))
-        let model = AdminPhotosModel(service: fake)
+        let model = makeModel(fake)
         await model.load()
         guard case .failed(let message) = model.phase else { return XCTFail("失敗の状態になっていない: \(model.phase)") }
         XCTAssertEqual(message, APIError.unreachable.localizedDescription)
@@ -190,7 +229,7 @@ final class AdminPhotosTests: XCTestCase {
 
     func testRefreshFailureKeepsTheListAndSaysSo() async throws {
         let fake = FakeAdminService(listResult: .success(try await book()))
-        let model = AdminPhotosModel(service: fake)
+        let model = makeModel(fake)
         await model.load()
         fake.listResult = .failure(APIError.unreachable)
         await model.load(force: true)
@@ -200,7 +239,7 @@ final class AdminPhotosTests: XCTestCase {
 
     func testForbiddenOnAnActionHidesEverything() async throws {
         let fake = FakeAdminService(listResult: .success(try await book()))
-        let model = AdminPhotosModel(service: fake)
+        let model = makeModel(fake)
         await model.load()
         fake.writeError = APIError.server(status: 403, message: "編集権限がありません")
         await model.setFeatured("p2", true)
@@ -211,20 +250,23 @@ final class AdminPhotosTests: XCTestCase {
 
     func testSetPublishedMovesThePhotoBetweenFilters() async throws {
         let fake = FakeAdminService(listResult: .success(try await book()))
-        let model = AdminPhotosModel(service: fake)
+        let model = makeModel(fake)
         await model.load()
         await model.setPublished("p2", false)
         XCTAssertEqual(fake.calls, ["published p2 false"])
-        XCTAssertEqual(model.book?.rows(for: .drafts).map(\.id).sorted(), ["p2", "p3"])
-        XCTAssertEqual(model.book?.rows(for: .latest).map(\.id), ["p1"])
+        model.select(.drafts)
+        XCTAssertEqual(model.allRows().map(\.id).sorted(), ["p2", "p3"])
+        model.select(.latest)
+        XCTAssertEqual(model.allRows().map(\.id), ["p1"])
         XCTAssertEqual(model.takeNotice()?.text, "非公開にしました")
         await model.setFeatured("p1", false)
-        XCTAssertEqual(model.book?.rows(for: .featured).count, 0)
+        model.select(.featured)
+        XCTAssertEqual(model.allRows().count, 0)
     }
 
     func testDeleteAsksFirstAndSendsNothingUntilConfirmed() async throws {
         let fake = FakeAdminService(listResult: .success(try await book()))
-        let model = AdminPhotosModel(service: fake)
+        let model = makeModel(fake)
         await model.load()
         model.requestDelete("p1")
         XCTAssertEqual(model.pendingDelete?.id, "p1")
@@ -242,6 +284,9 @@ final class AdminPhotosTests: XCTestCase {
         model.cancelDelete()
         let done = await model.confirmDelete("p1")
         XCTAssertTrue(done)
+        XCTAssertTrue(model.deleting.contains("p1"), "待つ間は一覧から外している印が無い")
+        XCTAssertNil(model.allRows().first { $0.id == "p1" })
+        await model.flushDeletes()
         XCTAssertEqual(fake.calls, ["delete p1"])
         XCTAssertNil(model.row("p1"))
         XCTAssertNil(model.pendingDelete)
@@ -250,13 +295,15 @@ final class AdminPhotosTests: XCTestCase {
 
     func testFailedDeleteKeepsThePhotoAndRetryDeletes() async throws {
         let fake = FakeAdminService(listResult: .success(try await book()))
-        let model = AdminPhotosModel(service: fake)
+        let model = makeModel(fake)
         await model.load()
         fake.writeError = APIError.unreachable
         model.requestDelete("p1")
-        let first = await model.confirmDelete("p1")
-        XCTAssertFalse(first)
+        let accepted = await model.confirmDelete("p1")
+        XCTAssertTrue(accepted)
+        await model.flushDeletes()
         XCTAssertNotNil(model.row("p1"), "失敗したのに一覧から消している")
+        XCTAssertFalse(model.deleting.contains("p1"), "失敗したのに一覧から外したまま")
         let failure = try XCTUnwrap(model.failure)
         XCTAssertEqual(failure.action, .delete)
         XCTAssertEqual(failure.message, APIError.unreachable.localizedDescription)
@@ -271,7 +318,7 @@ final class AdminPhotosTests: XCTestCase {
 
     func testRepublishAsksFirst() async throws {
         let fake = FakeAdminService(listResult: .success(try await book()))
-        let model = AdminPhotosModel(service: fake)
+        let model = makeModel(fake)
         await model.load()
         model.requestRepublish("p3")
         XCTAssertTrue(fake.calls.isEmpty)
@@ -286,7 +333,7 @@ final class AdminPhotosTests: XCTestCase {
 
     func testPhotoAlreadyGoneIsDroppedFromTheList() async throws {
         let fake = FakeAdminService(listResult: .success(try await book()))
-        let model = AdminPhotosModel(service: fake)
+        let model = makeModel(fake)
         await model.load()
         fake.writeError = APIError.server(status: 404, message: "写真が見つかりません")
         await model.setPublished("p2", false)
@@ -297,7 +344,7 @@ final class AdminPhotosTests: XCTestCase {
     func testSecondTapWhileBusyIsIgnored() async throws {
         let fake = FakeAdminService(listResult: .success(try await book()))
         fake.pause = true
-        let model = AdminPhotosModel(service: fake)
+        let model = makeModel(fake)
         await model.load()
         async let first: Void = model.setFeatured("p2", true)
         while !model.busy.contains("p2") { await Task.yield() }
@@ -313,7 +360,7 @@ final class AdminPhotosTests: XCTestCase {
     func testChangeShowsAtOnceAndIsRolledBackWhenItFails() async throws {
         let fake = FakeAdminService(listResult: .success(try await book()))
         fake.pause = true
-        let model = AdminPhotosModel(service: fake)
+        let model = makeModel(fake)
         await model.load()
         async let task: Void = model.setPublished("p2", false)
         while !model.busy.contains("p2") { await Task.yield() }
@@ -330,7 +377,7 @@ final class AdminPhotosTests: XCTestCase {
 
     func testSuccessTicksOnce() async throws {
         let fake = FakeAdminService(listResult: .success(try await book()))
-        let model = AdminPhotosModel(service: fake)
+        let model = makeModel(fake)
         await model.load()
         await model.setFeatured("p2", true)
         XCTAssertEqual(model.successTick, 1)
@@ -342,22 +389,29 @@ final class AdminPhotosTests: XCTestCase {
         }
         StubProtocol.respond(status: 200, body: "[" + rows.joined(separator: ",") + "]")
         let big = try await service().list()
-        let model = AdminPhotosModel(service: FakeAdminService(listResult: .success(big)))
+        let model = makeModel(FakeAdminService(listResult: .success(big)), now: ServerDate.parse("2026-12-02T00:00:00Z")!)
         await model.load()
+        model.select(.latest)
         XCTAssertEqual(model.visibleRows().rows.count, AdminPhotosModel.pageSize)
         XCTAssertTrue(model.visibleRows().hasMore)
+        model.select(.latest)
+        XCTAssertEqual(model.visibleRows().rows.count, AdminPhotosModel.pageSize)
         model.showMore(); model.showMore()
         XCTAssertEqual(model.visibleRows().rows.count, 130)
         XCTAssertFalse(model.visibleRows().hasMore)
         model.select(.drafts)
         model.select(.latest)
         XCTAssertEqual(model.visibleRows().rows.count, AdminPhotosModel.pageSize, "札を替えても続きの数が残っている")
+        model.showMore()
+        model.query = "x"
+        model.query = ""
+        XCTAssertEqual(model.visibleRows().rows.count, AdminPhotosModel.pageSize, "探す文字を替えても続きの数が残っている")
     }
 
     func testRowLabelReadsEverythingAndNoIds() async throws {
         let rows = try await book().rows
         let p3 = try XCTUnwrap(rows.first { $0.id == "p3" })
-        let label = AdminPhotoText.rowLabel(p3, now: ServerDate.parse("2026-12-18T00:30:00Z")!)
+        let label = AdminPhotoText.rowLabel(p3, context())
         XCTAssertTrue(label.contains("tabi_haru") && label.contains("非公開"), label)
         XCTAssertFalse(label.contains("p3"))
     }
@@ -366,7 +420,7 @@ final class AdminPhotosTests: XCTestCase {
     func testStaticPageNoticeFollowsTheWebWording() async throws {
         let fake = FakeAdminService(listResult: .success(try await book()))
         fake.staticPage = .pending
-        let model = AdminPhotosModel(service: fake)
+        let model = makeModel(fake)
         await model.load()
         await model.setPublished("p2", false)
         XCTAssertEqual(model.takeNotice()?.text, "非公開にしました。検索から開ける個別ページは、次のサイト更新まで残ることがあります")
@@ -376,6 +430,7 @@ final class AdminPhotosTests: XCTestCase {
         fake.staticPage = .pending
         model.requestDelete("p3")
         await model.confirmDelete("p3")
+        await model.flushDeletes()
         XCTAssertEqual(model.takeNotice()?.text, "削除しました。検索から開ける個別ページは、次のサイト更新まで残ることがあります")
     }
 
@@ -397,7 +452,7 @@ final class AdminPhotosTests: XCTestCase {
     func testListThatReturnsDuringAnActionIsDropped() async throws {
         let first = try await book()
         let fake = FakeAdminService(listResult: .success(first))
-        let model = AdminPhotosModel(service: fake)
+        let model = makeModel(fake)
         await model.load()
         fake.pause = true
         async let action: Void = model.setPublished("p2", false)
@@ -408,6 +463,193 @@ final class AdminPhotosTests: XCTestCase {
         fake.resume()
         await action
         XCTAssertEqual(model.row("p2")?.published, false)
+    }
+
+
+    // MARK: - 確認待ち（この端末が覚える位置）
+
+    func testReviewMarkMovesAPhotoOutOfPendingAndUndoBringsItBack() async throws {
+        let fake = FakeAdminService(listResult: .success(try await book()))
+        let model = makeModel(fake)
+        await model.load()
+        XCTAssertEqual(model.summary?.pending, 2)
+        model.markReviewed(["p2"])
+        XCTAssertEqual(model.summary?.pending, 1)
+        XCTAssertTrue(fake.calls.isEmpty, "確認済みはサーバーに送らない（端末の中だけ）")
+        let notice = try XCTUnwrap(model.takeNotice())
+        XCTAssertEqual(notice.undo, .unreview(["p2"]))
+        XCTAssertEqual(notice.seconds, 8)
+        await model.undo(try XCTUnwrap(notice.undo))
+        XCTAssertEqual(model.summary?.pending, 2, "元に戻したのに確認待ちが戻らない")
+    }
+
+    func testReviewStateCompactsAndSurvivesRestartPerUser() async throws {
+        let defaults = UserDefaults(suiteName: "admin.tests.\(UUID().uuidString)")!
+        let list = try await book()
+        let fake = FakeAdminService(listResult: .success(list))
+        let first = AdminPhotosModel(service: fake, store: AdminDeviceStore(defaults: defaults, userId: "u1"),
+                                     now: { AdminPhotosTests.fixedNow }, deleteWait: .milliseconds(5))
+        await first.load()
+        first.markReviewed(["p1"])
+        // 作り直しても（アプリを開き直しても）覚えている。別の人の分は混ざらない
+        let again = AdminPhotosModel(service: fake, store: AdminDeviceStore(defaults: defaults, userId: "u1"),
+                                     now: { AdminPhotosTests.fixedNow }, deleteWait: .milliseconds(5))
+        await again.load()
+        XCTAssertEqual(again.summary?.pending, 1)
+        let other = AdminPhotosModel(service: fake, store: AdminDeviceStore(defaults: defaults, userId: "u2"),
+                                     now: { AdminPhotosTests.fixedNow }, deleteWait: .milliseconds(5))
+        await other.load()
+        XCTAssertEqual(other.summary?.pending, 2)
+        // 位置は、まだの写真のいちばん古いものの直前まで進み、覚える数が増え続けない
+        var state = AdminReviewState.initial(now: AdminPhotosTests.fixedNow)
+        state.markReviewed(["p1"])
+        state.compact(list.rows)
+        XCTAssertTrue(state.reviewed.isEmpty || state.reviewed == ["p1"])
+        XCTAssertEqual(list.rows.filter { state.isPending($0) }.map(\.id), ["p2"])
+        state.markReviewed(["p2"])
+        state.compact(list.rows)
+        XCTAssertTrue(state.reviewed.isEmpty, "全部確認したのに覚える数が残っている")
+        XCTAssertTrue(list.rows.allSatisfy { !state.isPending($0) })
+    }
+
+    func testDeviceRecordHoldsNoNamesAndIsLimited() async throws {
+        let fake = FakeAdminService(listResult: .success(try await book()))
+        let defaults = UserDefaults(suiteName: "admin.tests.\(UUID().uuidString)")!
+        let model = AdminPhotosModel(service: fake, store: AdminDeviceStore(defaults: defaults, userId: "u1"),
+                                     now: { AdminPhotosTests.fixedNow }, deleteWait: .milliseconds(5))
+        await model.load()
+        model.markReviewed(["p1"])
+        await model.setPublished("p2", false)
+        XCTAssertEqual(model.log.entries.map(\.kind), [.hidden, .reviewed])
+        let raw = try XCTUnwrap(defaults.data(forKey: "admin.log.v1.u1"))
+        let text = String(decoding: raw, as: UTF8.self)
+        for secret in ["mio_sora", "ka_trip", "夕暮れの棚田", "tabi_haru"] {
+            XCTAssertFalse(text.contains(secret), "記録に題や名前が入っている: \(secret)")
+        }
+        var log = AdminActionLog()
+        for index in 0..<(AdminActionLog.limit + 5) { log.add(.reviewed, ids: ["a\(index)"]) }
+        XCTAssertEqual(log.entries.count, AdminActionLog.limit)
+        XCTAssertEqual(log.entries.first?.photoId, "a24")
+        model.clearLog()
+        XCTAssertTrue(model.log.entries.isEmpty)
+        XCTAssertTrue(AdminLogEntry(id: UUID(), at: Date(), kind: .hidden, count: 3, photoId: nil).text.contains("3枚を非公開"))
+    }
+
+    // MARK: - 元に戻す・続けて進める・まとめて
+
+    func testHideCanBeUndoneAndCarriesEightSeconds() async throws {
+        let fake = FakeAdminService(listResult: .success(try await book()))
+        let model = makeModel(fake)
+        await model.load()
+        await model.setPublished("p2", false)
+        let notice = try XCTUnwrap(model.takeNotice())
+        XCTAssertEqual(notice.undo, .setPublished(["p2"], true))
+        XCTAssertEqual(notice.seconds, 8)
+        let ok = await model.undo(try XCTUnwrap(notice.undo))
+        XCTAssertTrue(ok)
+        XCTAssertEqual(model.row("p2")?.published, true)
+        XCTAssertEqual(fake.calls, ["published p2 false", "published p2 true"])
+    }
+
+    func testDeleteWaitsAndCanBeCancelledBeforeItIsSent() async throws {
+        let fake = FakeAdminService(listResult: .success(try await book()))
+        let defaults = UserDefaults(suiteName: "admin.tests.\(UUID().uuidString)")!
+        // 取りやめてから、待ち時間が過ぎるのを見届ける
+        let model = AdminPhotosModel(service: fake, store: AdminDeviceStore(defaults: defaults, userId: "t"),
+                                     now: { AdminPhotosTests.fixedNow }, deleteWait: .milliseconds(200))
+        await model.load()
+        model.requestDelete("p1")
+        await model.confirmDelete("p1")
+        let notice = try XCTUnwrap(model.takeNotice())
+        XCTAssertEqual(notice.undo, .cancelDelete("p1"))
+        XCTAssertEqual(notice.seconds, 5)
+        XCTAssertTrue(fake.calls.isEmpty, "待つ間に送っている")
+        let cancelled = await model.undo(.cancelDelete("p1"))
+        XCTAssertTrue(cancelled)
+        XCTAssertNotNil(model.allRows().first { $0.id == "p1" }, "取りやめたのに一覧に戻らない")
+        await model.flushDeletes()
+        try await Task.sleep(for: .milliseconds(450))   // 待ち時間を過ぎても送らない
+        XCTAssertTrue(fake.calls.isEmpty, "取りやめたのに送っている")
+    }
+
+    func testNeighborFollowsTheCurrentListAndSearch() async throws {
+        let fake = FakeAdminService(listResult: .success(try await book()))
+        let model = makeModel(fake)
+        await model.load()
+        model.select(.latest)
+        XCTAssertEqual(model.neighbor(of: "p1", step: 1), "p2")
+        XCTAssertNil(model.neighbor(of: "p1", step: -1))
+        XCTAssertNil(model.neighbor(of: "p2", step: 1))
+        model.query = "ka_trip"
+        XCTAssertEqual(model.allRows().map(\.id), ["p2"])
+        XCTAssertNil(model.neighbor(of: "p2", step: -1), "探した一覧の外へ進んでいる")
+        XCTAssertTrue(model.isListed("p2"))
+        XCTAssertFalse(model.isListed("p1"))
+    }
+
+    func testBulkActionsAndTheConfirmThreshold() async throws {
+        let fake = FakeAdminService(listResult: .success(try await book()))
+        let model = makeModel(fake)
+        await model.load()
+        model.select(.latest)
+        model.beginSelecting()
+        model.toggleSelection("p1"); model.toggleSelection("p2")
+        await model.requestBulkHide()
+        // 2枚は確認なし。8秒戻せる
+        XCTAssertNil(model.pendingBulkHide)
+        XCTAssertEqual(fake.calls, ["published p1 false", "published p2 false"])
+        let notice = try XCTUnwrap(model.takeNotice())
+        XCTAssertEqual(notice.text, "2枚を非公開にしました")
+        XCTAssertEqual(notice.undo, .setPublished(["p1", "p2"], true))
+        XCTAssertFalse(model.isSelecting)
+        // 5枚以上は、確認が先
+        let rows = (0..<6).map { #"{"id":"b\#($0)","src":"https://cdn.example.test/\#($0).jpg","createdAt":"2026-12-17T0\#($0):00:00Z"}"# }
+        StubProtocol.respond(status: 200, body: "[" + rows.joined(separator: ",") + "]")
+        let big = try await service().list()
+        let fake2 = FakeAdminService(listResult: .success(big))
+        let model2 = makeModel(fake2)
+        await model2.load()
+        model2.select(.latest)
+        model2.beginSelecting()
+        for row in big.rows.prefix(5) { model2.toggleSelection(row.id) }
+        await model2.requestBulkHide()
+        XCTAssertEqual(model2.pendingBulkHide?.count, 5)
+        XCTAssertTrue(fake2.calls.isEmpty, "確認の前に非公開にしている")
+        // 窓は押すと閉じて `pendingBulkHide` が空になる。それでも押した時点の ID で送ること
+        let ids = try XCTUnwrap(model2.pendingBulkHide)
+        model2.cancelBulkHide()
+        await model2.confirmBulkHide(ids)
+        XCTAssertEqual(fake2.calls.count, 5)
+    }
+
+    func testBulkNeverDeletesAndSkipsRowsThatDoNotApply() async throws {
+        let fake = FakeAdminService(listResult: .success(try await book()))
+        let model = makeModel(fake)
+        await model.load()
+        model.select(.latest)
+        model.beginSelecting()
+        model.toggleSelection("p1")   // 公開・おすすめ済み
+        await model.bulkFeature()
+        XCTAssertTrue(fake.calls.isEmpty, "すでにおすすめの写真に送っている")
+        model.beginSelecting()
+        model.toggleSelection("p2")
+        await model.bulkFeature()
+        XCTAssertEqual(fake.calls, ["featured p2 true"])
+        XCTAssertFalse(fake.calls.contains { $0.hasPrefix("delete") })
+    }
+
+    func testBrokenImagesAreMarkedAndClearedWhenTheyLoad() async throws {
+        let fake = FakeAdminService(listResult: .success(try await book()))
+        let model = makeModel(fake)
+        await model.load()
+        XCTAssertEqual(model.count(.broken), 0)
+        model.noteImage("p2", loaded: false)
+        model.select(.broken)
+        XCTAssertEqual(model.allRows().map(\.id), ["p2"])
+        let row = try XCTUnwrap(model.row("p2"))
+        XCTAssertTrue(AdminPhotoText.marks(row, model.context).contains("画像が読めません"))
+        model.noteImage("p2", loaded: true)
+        XCTAssertEqual(model.count(.broken), 0)
     }
 
     // MARK: - 言葉

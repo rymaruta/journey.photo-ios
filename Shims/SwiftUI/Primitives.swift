@@ -341,6 +341,8 @@ public struct Edge {
 }
 /// `safeAreaInset(edge:)` が受ける上下。本物は `CaseIterable` の enum
 public enum VerticalEdge { case top, bottom }
+/// `swipeActions(edge:)` が受ける左右（本物は `CaseIterable` の enum）
+public enum HorizontalEdge { case leading, trailing }
 
 public struct Animation: Equatable {
     /// 試験で見分けるための名前（本物も `Equatable`。模型は初速を持つばねだけ値で見分ける）
