@@ -87,6 +87,6 @@ final class PostedShelfTests: XCTestCase {
     func testWordingHasNoMiddleDot() {
         let shelf = PostedShelf(prefecture: "山形県", before: 2, after: 3, thumbs: [])
         XCTAssertFalse(PostedShelfText.spoken(shelf).contains("・"))
-        XCTAssertEqual(PostedShelfText.title("山形県"), "山形県のあなたの写真")
+        XCTAssertEqual(PostedShelfText.title("山形県"), L("山形県のあなたの写真", "Your photos in 山形県"))
     }
 }
