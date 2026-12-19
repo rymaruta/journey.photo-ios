@@ -21,9 +21,9 @@ import PackageDescription
 let package = Package(
     name: "JourneyPhotoDependencies",
     dependencies: [
-        .package(url: "https://github.com/aws-amplify/amplify-swift", exact: "2.64.0"),
+        .package(url: "https://github.com/aws-amplify/amplify-swift", exact: "2.65.0"),
         .package(url: "https://github.com/google/GoogleSignIn-iOS", exact: "7.1.0"),
-        .package(url: "https://github.com/awslabs/aws-crt-swift", exact: "0.64.5"),
+        .package(url: "https://github.com/awslabs/aws-crt-swift", exact: "0.64.6"),
     ],
     targets: []
 )
