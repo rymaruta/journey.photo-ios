@@ -1347,11 +1347,11 @@ else:
              f"——アプリの権限だけではサイトのリンクでアプリが開きません（札 #545 の第2段）")
 
 # ---- Swift の部品と Dependabot の写し ---------------------------------------
-# 2026-11-30 判断: Dependabot は project.yml（XcodeGen）を読めないので、`.github/dependabot-swift/Package.swift` に
+# 2026-11-30 判断: Dependabot は project.yml（XcodeGen）を読めないので、`Tools/dependabot-swift/Package.swift` に
 # 同じ部品を「下限の版を exact:」で写して見せる。Dependabot の PR は写しだけを上げるので、
 # **project.yml の下限も同じ版にそろうまで、ここで落とす**（そろえずにマージすると、アプリは古い版のまま）。
 # もう1つ、CLAUDE.md「使っている部品（ライブラリ）は新しい版にする」: project.yml で `exactVersion:` / `version:` で止めない。
-SPM_MIRROR = ROOT / ".github/dependabot-swift/Package.swift"
+SPM_MIRROR = ROOT / "Tools/dependabot-swift/Package.swift"
 _SPM_LOWER_KEYS = ("from", "minVersion", "majorVersion", "minorVersion")
 
 
@@ -1424,6 +1424,9 @@ if project is not None:
         _dependabot = {}
     _updates = {u.get("package-ecosystem"): u for u in _dependabot.get("updates") or []}
     _mirror_dir = "/" + str(SPM_MIRROR.parent.relative_to(ROOT))
+    # `.github/` の下に置くと、Dependabot の PR を出す所が 400 で断る（2026-11-30〜12-14 の3回とも PR が出なかった）
+    if _mirror_dir.startswith("/.github"):
+        fail(f"Dependabot の Swift の写し（{_mirror_dir}）を .github/ の下に置かない——PR が出せない（create_pull_request が 400）")
     if (_updates.get("swift") or {}).get("directory") != _mirror_dir:
         fail(f".github/dependabot.yml の swift が {_mirror_dir} を見ていません")
     for eco in ("swift", "github-actions"):

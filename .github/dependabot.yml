@@ -7,12 +7,15 @@
 # - PR の向き先は main。PR の検証（ios-pr.yml）は Secrets を使わないので、Dependabot の PR でもそのまま全部走る
 #
 # Swift の部品は `project.yml`（XcodeGen）で決めていて Dependabot が読めないので、
-# `.github/dependabot-swift/Package.swift` の写しを見せる（取り込み方はそのファイルの頭の注記）。
+# `Tools/dependabot-swift/Package.swift` の写しを見せる（取り込み方はそのファイルの頭の注記）。
+# **写しを `.github/` の下に置かない（2026-12-19）。** 前は `.github/dependabot-swift/` に置いていたが、
+# Dependabot の PR を出す所（create_pull_request）が 400「invalid or unauthorized changes」で毎週断り、
+# 11/30・12/7・12/14 の3回とも PR が1本も出なかった（aws-crt-swift 0.64.5 → 0.64.6 を見つけていたのに）
 # 設定の形は `Tools/check-config.py` が確かめる（週1回・3日の cooldown・写しと project.yml の版がそろっていること）。
 version: 2
 updates:
   - package-ecosystem: "swift"
-    directory: "/.github/dependabot-swift"
+    directory: "/Tools/dependabot-swift"
     schedule:
       interval: "weekly"
       day: "monday"
