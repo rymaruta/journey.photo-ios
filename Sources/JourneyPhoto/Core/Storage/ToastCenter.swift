@@ -27,10 +27,13 @@ final class ToastCenter: ObservableObject {
         var secondaryAction: (() -> Void)? = nil
         /// 知らせの印（文が替わっても同じ知らせだと分かる・`dismiss(tagged:)`）。無ければ nil
         var tag: Tag? = nil
+        /// 投稿の知らせに足すその県の写真の列（`PostedShelf`・頁32 下の案8）。あとから足す（`attach`）
+        var shelf: PostedShelf? = nil
 
         static func == (lhs: Message, rhs: Message) -> Bool {
             lhs.id == rhs.id && lhs.text == rhs.text && lhs.kind == rhs.kind && lhs.actionTitle == rhs.actionTitle
                 && lhs.secondaryTitle == rhs.secondaryTitle && lhs.detail == rhs.detail && lhs.tag == rhs.tag
+                && lhs.shelf == rhs.shelf
         }
 
         /// `info`: 成功でも失敗でもない案内（届く時期など・2026-10-09）
@@ -133,6 +136,19 @@ final class ToastCenter: ObservableObject {
             self?.undo = nil
         }
     }
+
+    /// 出ている投稿の知らせに、その県の写真の列を足す（頁32 下の案8）。知らせはすぐ出し、列は読めたら足す
+    /// （列を待って「投稿しました」を遅らせない）。もう消えていた・別の知らせに替わっていたら何もしない。
+    /// 列が出たら、見終わるまで少し長く出しておく（`shelfDuration`）
+    func attach(_ shelf: PostedShelf, toTagged tag: Tag) {
+        guard var message = current, message.tag == tag, message.shelf == nil, undo == nil else { return }
+        message.shelf = shelf
+        current = message
+        scheduleHide(Self.shelfDuration)
+    }
+
+    /// 列を足した知らせを出しておく長さ（列が滑り込み、数が上がるのを見終わるまで）
+    static let shelfDuration: TimeInterval = 5
 
     func dismiss() {
         hideTask?.cancel()

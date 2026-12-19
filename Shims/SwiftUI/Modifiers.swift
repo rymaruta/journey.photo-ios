@@ -488,6 +488,8 @@ extension View {
     /// 大きさ・位置の変化を値で受ける（本物と同じ・iOS 16 から使える）
     public func onGeometryChange<T: Equatable>(for type: T.Type, of transform: @escaping (GeometryProxy) -> T,
                                                action: @escaping (T) -> Void) -> Self { self }
+    /// 字の入れ替わり方（iOS 16。数がくるっと回る `numericText`・2026-12-19 留守の札と県の列）
+    public func contentTransition(_ transition: ContentTransition) -> Self { self }
     /// 値が変わったら端末を震わせる（iOS 17）
     public func sensoryFeedback<T: Equatable>(_ feedback: SensoryFeedback, trigger: T) -> Self { self }
     /// 鳴らすかを古い値・新しい値で決める（本物と同じ・iOS 17）
@@ -559,6 +561,14 @@ public struct NamedCoordinateSpace {
     public static var local: NamedCoordinateSpace { NamedCoordinateSpace() }
     /// 画面の座標（本物と同じ・iOS 17。手に取って運ぶ・2026-11-12）
     public static var global: NamedCoordinateSpace { NamedCoordinateSpace() }
+}
+
+/// 字の入れ替わり方（本物と同じ形・iOS 16）
+public struct ContentTransition {
+    public static let identity = ContentTransition()
+    public static let opacity = ContentTransition()
+    public static func numericText(countsDown: Bool = false) -> ContentTransition { ContentTransition() }
+    public static func numericText(value: Double) -> ContentTransition { ContentTransition() }
 }
 
 /// 端末の振動（iOS 17 の `sensoryFeedback`）
