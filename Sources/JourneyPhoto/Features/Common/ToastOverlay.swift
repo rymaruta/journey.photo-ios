@@ -114,7 +114,7 @@ struct ToastOverlay: View {
 
     /// 知らせの印。案内（`info`）に成功の ✓ や失敗の △ を付けない
     /// 知らせの形。ふつうは丸い帯、列を足したら角の丸い札（半径 22。高さの半分より大きい角は帯の形に丸まる）
-    nonisolated static func shape(_ message: ToastCenter.Message) -> RoundedRectangle {
+    static func shape(_ message: ToastCenter.Message) -> RoundedRectangle {
         RoundedRectangle(cornerRadius: message.shelf == nil ? 999 : 22, style: .continuous)
     }
 
