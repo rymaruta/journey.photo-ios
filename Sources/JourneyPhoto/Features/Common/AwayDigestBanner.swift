@@ -28,7 +28,7 @@ struct AwayDigestBanner: View {
                             HStack(spacing: 4) {
                                 Text(part.label)
                                 Text("\(counted ? part.count : 0)")
-                                    .monospacedDigit()
+                                    .font(JPFont.footnote.weight(.semibold).monospacedDigit())
                                     .contentTransition(.numericText(value: Double(counted ? part.count : 0)))
                             }
                         }
@@ -67,7 +67,7 @@ struct AwayDigestBanner: View {
                 counted = true
             } else {
                 try? await Task.sleep(nanoseconds: 250_000_000)
-                withAnimation(.snappy(duration: 0.6)) { counted = true }
+                withAnimation(.spring(response: 0.5, dampingFraction: 0.85)) { counted = true }
             }
             try? await Task.sleep(nanoseconds: UInt64(AwayDigestGate.seconds * 1_000_000_000))
             guard !Task.isCancelled else { return }

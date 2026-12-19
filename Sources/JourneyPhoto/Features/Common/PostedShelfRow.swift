@@ -33,8 +33,7 @@ struct PostedShelfRow: View {
                     .foregroundStyle(WebTheme.text2)
                     .lineLimit(1)
                 Text(PostedShelfText.count(arrived ? shelf.after : shelf.before))
-                    .font(JPFont.footnote.weight(.semibold))
-                    .monospacedDigit()
+                    .font(JPFont.footnote.weight(.semibold).monospacedDigit())
                     .contentTransition(.numericText(value: Double(arrived ? shelf.after : shelf.before)))
                     .foregroundStyle(WebTheme.foreground)
             }
