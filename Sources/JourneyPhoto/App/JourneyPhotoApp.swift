@@ -334,6 +334,13 @@ struct JourneyPhotoApp: App {
                                                         memory: WishVisitMemory(),
                                                         fetch: { [spotService] in await spotService.fetchIndexRows() })
                     }
+                    // 投稿の知らせに、その県の自分の写真の列を足す（頁32 下の案8）。今ある口を読むだけ（`PostedShelf.resolve`）
+                    let photoService = environment.photos
+                    PostUploadCenter.shared.postedShelf = { posted, known in
+                        await PostedShelf.resolve(posted: posted, known: known,
+                                                  mine: { [photoService] in try? await photoService.myPhotos() },
+                                                  index: { [spotService] in await spotService.fetchIndexRows() })
+                    }
                     StoryUploadCenter.shared.configure(
                         currentUserId: { auth.userId },
                         send: { job, record in

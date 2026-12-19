@@ -94,6 +94,9 @@ final class PostUploadCenter: ObservableObject {
     /// （`PostedPlaceNotice.resolve`）
     var placeNotice: (@MainActor (_ posted: [Photo], _ spot: UploadSpotTarget?, _ postedToSpot: Int, _ ownerId: String?,
                                   _ known: [OfficialSpot]) async -> PostedPlaceNotice?)?
+    /// 投稿の知らせに、その県の自分の写真の列を足す口（頁32 下の案8・`PostedShelf.resolve`）。起動のときに渡す。
+    /// `known` は投稿の画面が読んでいた観光スポットの索引。知らせは先に出し、列は読めたら足す（`ToastCenter.attach`）
+    var postedShelf: (@MainActor (_ posted: [Photo], _ known: [OfficialSpot]) async -> PostedShelf?)?
     /// 「投稿しました」の1枚（`PostedSummaryCenter`）。試験は差し替える
     var summaries: PostedSummaryCenter = .shared
 
@@ -263,6 +266,7 @@ final class PostUploadCenter: ObservableObject {
             // （1枚が先に出て、その後ろから知らせが出る順にしない・2026-11-23 確かめ役の指摘）
             if summaries.presented(for: job.ownerId, since: finishedAt) { return }
             notice(.posted(card: model.quietPostedCard != nil), job: job, card: model.quietPostedCard, place: place)
+            addShelf(posted: model.savedPhotos, known: model.spotIndexForSubmit, ownerId: job.ownerId)
         case .postedWithNote(let note):
             finish(job)
             notice(.postedWithNote(note), job: job)
@@ -278,6 +282,17 @@ final class PostUploadCenter: ObservableObject {
             failures += 1
             recompute()
             notice(.failedNeedsEditing(message), job: job)
+        }
+    }
+
+    /// 出した「投稿しました」に、その県の自分の写真の列を足す（頁32 下の案8）。試験の口（`onNotice`）のときは足さない。
+    /// 読んでいる間に人が替わっていたら足さない
+    private func addShelf(posted: [Photo], known: [OfficialSpot], ownerId: String?) {
+        guard onNotice == nil, let postedShelf, let toasts else { return }
+        Task { @MainActor [weak self] in
+            guard let shelf = await postedShelf(posted, known),
+                  self?.ownedByCurrentUser(ownerId) == true else { return }
+            toasts.attach(shelf, toTagged: .posted)
         }
     }
 

@@ -21,6 +21,8 @@ extension XCUIApplication {
         app.launchArguments += ["-JPNoSounds", "YES"]
         // ホームは今までの一覧で開く（`PreviewSession.homeSide`・2026-12-16 頁31。発見フィードの試験は `feed` に替える）
         app.launchArguments += ["-JPHomeSide", "list"]
+        // 「留守の間に」の札を出さない（`AwayDigestGate`・2026-12-19）。上の見出しや切り替えを押す試験をふさがない
+        app.launchArguments += ["-JPNoAwayDigest", "YES"]
         // 自分の試験で起動したアプリは自分の試験の終わりに閉じる（次の試験の launch に閉じる仕事を残さない・札 #681）
         JPUITestCase.running?.closeAtEnd(app)
         return app
