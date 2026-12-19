@@ -51,6 +51,8 @@ struct RootView: View {
     /// 地図の札の積み重ねの番号。上げると地図の札が根から作り直される（詳細を積んだ所から語を持って地図へ送るとき）
     @State private var mapStackId = 0
     @State private var unread = 0
+    /// 留守の間に届いたもの（`AwayDigest`・頁32 下の案5）。ホームの上に1回だけ出す札
+    @State private var awayDigest: AwayDigest?
     @Environment(\.scenePhase) private var scenePhase
     /// 投稿の「＋」から開くもの（写真の一覧・案 B1・2026-11-18）
     @State private var showPostChoice = false
@@ -277,23 +279,28 @@ struct RootView: View {
     ///   `unreadOwner` で 0 に倒す。お知らせを閉じた回も残す——既読にできた回は
     ///   `readMarks` で先に 0 になっており、既読化に失敗した回はアイコンの数も残るので、
     ///   ここで 0 に倒すとベルだけ 0 に割れる
-    private func refreshUnread(keepOnFailure: Bool = false) async {
+    ///
+    /// - Parameter announce: 開いた・前面に戻った回だけ true。まだ出していない未読があれば「留守の間に」の札を出す（`AwayDigest`）
+    private func refreshUnread(keepOnFailure: Bool = false, announce: Bool = false) async {
         guard auth.userId != nil else {
             unread = 0
             unreadOwner = nil
+            awayDigest = nil
             return
         }
         let owner = auth.userId
         unreadGeneration += 1
         let generation = unreadGeneration
         // ベルの未読（メッセージの受信箱に入ったストーリーの返信は数えない・`Page.bellUnread`）
-        let fetched = try? await environment.notifications.fetch().bellUnread
+        let page = try? await environment.notifications.fetch()
+        let fetched = page?.bellUnread
         // **返ってくる間に人が替わっていた・もっと新しい取得が始まっていたら捨てる**
         // （失敗の回も。古い1本の失敗で、新しい1本の数を 0 に倒さない）
         guard !Task.isCancelled, auth.userId == owner, generation == unreadGeneration else { return }
         if let fetched {
             unread = fetched
             unreadOwner = owner
+            if announce, let page, let owner { announceAway(page, owner: owner) }
         } else if !keepOnFailure || unreadOwner != owner {
             unread = 0
             unreadOwner = owner
@@ -429,6 +436,20 @@ struct RootView: View {
                   !showNotifications, !ModalProbe.isPresenting() else { return }
             showNotifications = true
         }
+    }
+
+    /// 留守の間に届いたものを出す（ホームを見ているときだけ・同じ未読で2回出さない・`AwayDigest`）。
+    /// ホーム以外のタブにいる回は出さず、覚えもしない（次にホームで開いたときに出る）
+    private func announceAway(_ page: NotificationService.Page, owner: String) {
+        guard AwayDigestGate.enabled, selection == .home, !showNotifications, !ModalProbe.isPresenting(),
+              let digest = AwayDigest.make(items: page.items, unread: page.unread, blocked: hidden.blockedUserIds),
+              AwayDigestMemory().isNew(digest, for: owner) else { return }
+        AwayDigestMemory().markShown(digest, for: owner)
+        withAnimation(.spring(response: 0.42, dampingFraction: 0.82)) { awayDigest = digest }
+    }
+
+    private func closeAwayDigest() {
+        withAnimation(.easeOut(duration: 0.24)) { awayDigest = nil }
     }
 
     /// 通知を押したあと、ほかのシートが閉じられるのを待つ長さ
@@ -1767,20 +1788,21 @@ struct RootView: View {
         // tint（白）を札に使うことがある（2026-10-02 の調査）。選択色はタブバーそのものに
         // 書いてある（`TabBarStyle.apply`・起動時）。ここの tint は残す（同じ色の念押し）
         .tint(WebTheme.accent)
-        .task(id: auth.userId) { await refreshUnread() }
+        .task(id: auth.userId) { await refreshUnread(announce: true) }
         // **人が替わったら待ちをやめる。** `.task(id:)` の中で取り消すと、
         // 出てきた瞬間（`onAppear` で待ちを作った直後）にも走って、
         // 冷えた起動で押した分を自分で消してしまう。`onChange` は初回に走らない
         // （ログインの確認が終わった nil → ID は「替わった」ではない）
         .onChange(of: auth.userId) { previous, _ in
             if previous != nil { cancelActivityWait() }
+            awayDigest = nil
         }
         // **前面に戻ったら数え直す。** 裏にいる間に届いた通知の分が、
         // お知らせを開くかログインし直すまでベルに出ていなかった
         .onChange(of: scenePhase) { _, phase in
             // 端末の写真の一冊は前面にいる間だけ読む（`DeviceTripShelfStore.setActive`・2026-10-16）
             DeviceTripShelfStore.shared.setActive(phase == .active)
-            if phase == .active { Task { await refreshUnread(keepOnFailure: true) } }
+            if phase == .active { Task { await refreshUnread(keepOnFailure: true, announce: true) } }
             if phase == .background { cancelActivityWait() }
         }
         .onDisappear { cancelActivityWait() }
@@ -1859,6 +1881,17 @@ struct RootView: View {
             TripAIBannerView().padding(.top, TripAIBannerLayout.belowNavigationBar)
                 .animation(.easeOut(duration: 0.24), value: tripAIJobs.banner)
         }
+        // 留守の間に届いたもの（頁32 下の案5）。ホームの見出しと「一覧 | フィード」の下に出す。ほかのタブへ移ったら消す
+        .overlay(alignment: .top) {
+            if let digest = awayDigest, selection == .home {
+                AwayDigestBanner(digest: digest,
+                                 open: { closeAwayDigest(); openNotificationsFromBell() },
+                                 close: { closeAwayDigest() })
+                    .padding(.top, AwayDigestGate.topPadding)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
+        .onChange(of: selection) { _, tab in if tab != .home { awayDigest = nil } }
         .sheet(isPresented: Binding(get: { tripAIJobs.openPlanId != nil },
                                     set: { if !$0 { tripAIJobs.openPlanId = nil } })) {
             if let planId = tripAIJobs.openPlanId {
