@@ -113,9 +113,17 @@ final class WhatsNewTests: XCTestCase {
     func testBundledJSONDecodes() async throws {
         let data = try AppSources.data("Sources/JourneyPhoto/Resources/WhatsNew.json")
         let all = WhatsNew.decode(data)
-        XCTAssertEqual(all.map(\.version), ["1.5.23", "1.5.14", "1.5.11", "1.5.10", "1.5.9", "1.5.6", "1.5.3", "1.4.23", "1.4.11", "1.1.99", "1.1.97", "1.1.96", "1.1.95", "1.1.94", "1.1.93", "1.1.92", "1.1.91", "1.1.90", "1.1.87", "1.1.86", "1.1.85", "1.1.84", "1.1.83", "1.1.82", "1.1.81", "1.1.80", "1.1.79", "1.1.78", "1.1.77", "1.1.76", "1.1.75", "1.1.74", "1.1.72", "1.1.18", "1.1.16", "1.1.15", "1.1.14", "1.0.82", "1.0.73", "1.0.67"])
+        XCTAssertEqual(all.map(\.version), ["1.5.24", "1.5.23", "1.5.14", "1.5.11", "1.5.10", "1.5.9", "1.5.6", "1.5.3", "1.4.23", "1.4.11", "1.1.99", "1.1.97", "1.1.96", "1.1.95", "1.1.94", "1.1.93", "1.1.92", "1.1.91", "1.1.90", "1.1.87", "1.1.86", "1.1.85", "1.1.84", "1.1.83", "1.1.82", "1.1.81", "1.1.80", "1.1.79", "1.1.78", "1.1.77", "1.1.76", "1.1.75", "1.1.74", "1.1.72", "1.1.18", "1.1.16", "1.1.15", "1.1.14", "1.0.82", "1.0.73", "1.0.67"])
+        // 1.5.24（2026-12-20）: 光の時刻の精密化と、板の頁12「最高の案」の8案。告知のシートは出さない
+        let v1524 = try XCTUnwrap(all.first)
+        XCTAssertEqual(v1524.date, WhatsNew.Day(year: 2026, month: 12, day: 20))
+        XCTAssertEqual(v1524.items.map(\.title.ja), ["光の時刻がより正確に", "着く頃の光", "カメラに光の残り時間", "この人のほかの写真",
+                                                    "いいねしてくれた人", "共通のフォロー", "ひとことの候補", "題の候補がどの機種でも", "メッセージにハート"])
+        XCTAssertEqual(v1524.items.map(\.destination), [.map, .map, .map, .home, .mypage, .search, .home, nil, nil])
+        XCTAssertFalse(v1524.items.contains { $0.detail.ja.contains("・") || $0.title.ja.contains("・") }, "中黒で区切らない")
+        XCTAssertFalse(v1524.announce)
         // 1.5.23（2026-12-19・札 #991）: 留守の間に届いたもの（行き先はホーム）と、投稿がその県の写真に並ぶ。告知のシートは出さない
-        let v1523 = try XCTUnwrap(all.first)
+        let v1523 = try XCTUnwrap(all.first { $0.version == "1.5.23" })
         XCTAssertEqual(v1523.date, WhatsNew.Day(year: 2026, month: 12, day: 19))
         XCTAssertEqual(v1523.items.map(\.title.ja), ["留守の間に届いたもの", "投稿がその県の写真に並ぶ"])
         XCTAssertEqual(v1523.items.map(\.destination), [.home, nil])

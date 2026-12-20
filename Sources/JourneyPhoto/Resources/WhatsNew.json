@@ -2,6 +2,64 @@
   "_comment": "「新しくなったこと」の中身（WhatsNew.swift）。版ごとに1つ足す。version はその項目が初めて入る版（MARKETING_VERSION）。新しい版を上に。destination は home / search / map / mypage（下の札）か passBook / visitedMap / tripPlans（ホームに積む画面）のどれか（無ければ説明だけ）。symbol は SF Symbols の名前。announce: true を付けた版だけ起動でシートを出す（無ければホームの印だけ・札 #628。大きく変わる版にだけ付ける、決めるのは owner）",
   "releases": [
     {
+      "version": "1.5.24",
+      "date": "2026-12-20",
+      "items": [
+        {
+          "symbol": "sun.horizon",
+          "title": { "ja": "光の時刻がより正確に", "en": "More accurate light times" },
+          "detail": { "ja": "日の出、日の入り、ゴールデンアワー、ブルーアワーの時刻を、国立天文台の暦と分まで合う計算に替えました。これまでは約1分遅く出ていました。", "en": "Sunrise, sunset, golden hour and blue hour now match the National Astronomical Observatory of Japan almanac to the minute. They used to show about a minute late." },
+          "destination": "map"
+        },
+        {
+          "symbol": "car",
+          "title": { "ja": "着く頃の光", "en": "Light when you arrive" },
+          "detail": { "ja": "観光スポットのページで、今から車で出るといつ着くか、そのとき日の入りの何分前かが分かります。位置情報を許可しているときだけ出ます。", "en": "On spot pages, see when you would arrive by car if you left now, and how that compares with sunset. Shown only when location access is allowed." },
+          "destination": "map"
+        },
+        {
+          "symbol": "camera",
+          "title": { "ja": "カメラに光の残り時間", "en": "Light countdown in the camera" },
+          "detail": { "ja": "作例を重ねて撮るカメラの上に「夕方のいい光 あと18分」のように、いい光の残り時間が出ます。", "en": "The compose camera shows how long the good light lasts, such as “Golden hour, 18 min left”." },
+          "destination": "map"
+        },
+        {
+          "symbol": "square.grid.2x2",
+          "title": { "ja": "この人のほかの写真", "en": "More from this photographer" },
+          "detail": { "ja": "写真の詳細で、撮った人のほかの写真が4枚並びます。「すべて見る」でその人のページへ。", "en": "Photo details now show four more photos by the same person. Tap See all to open their page." },
+          "destination": "home"
+        },
+        {
+          "symbol": "heart",
+          "title": { "ja": "いいねしてくれた人", "en": "See who liked your photo" },
+          "detail": { "ja": "自分の写真のいいねの数を押すと、いいねしてくれた人の一覧が開き、その場でフォローを返せます。", "en": "Tap the like count on your photo to see who liked it and follow them back." },
+          "destination": "mypage"
+        },
+        {
+          "symbol": "person.2",
+          "title": { "ja": "共通のフォロー", "en": "Followed by people you follow" },
+          "detail": { "ja": "ほかの人のページに、あなたがフォローしている人のうち、その人をフォローしている人が顔つきで出ます。", "en": "Profiles now show which people you follow also follow them." },
+          "destination": "search"
+        },
+        {
+          "symbol": "text.bubble",
+          "title": { "ja": "ひとことの候補", "en": "Comment suggestions" },
+          "detail": { "ja": "コメント欄が空のとき、「行ってみたいです」などの候補が出ます。押すと欄に入るだけで、送りはしません。", "en": "When the comment box is empty, suggestions like “I’d love to go” appear. Tapping one only fills the box." },
+          "destination": "home"
+        },
+        {
+          "symbol": "textformat",
+          "title": { "ja": "題の候補がどの機種でも", "en": "Title ideas on every device" },
+          "detail": { "ja": "端末の AI が使えない機種でも、撮った時刻と場所から題の候補が出ます。", "en": "Title ideas based on when and where you shot now appear even on devices without on-device AI." }
+        },
+        {
+          "symbol": "message",
+          "title": { "ja": "メッセージにハート", "en": "Heart a message" },
+          "detail": { "ja": "メッセージの吹き出しを2回押すとハートが付きます。もう一度押すと外れます。", "en": "Double-tap a message bubble to add a heart. Double-tap again to remove it." }
+        }
+      ]
+    },
+    {
       "version": "1.5.23",
       "date": "2026-12-19",
       "items": [
