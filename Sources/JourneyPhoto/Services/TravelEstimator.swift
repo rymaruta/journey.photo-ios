@@ -99,12 +99,19 @@ final class TravelEstimator: ObservableObject {
         }
     }
 
-    private enum Outcome { case answer(Answer), throttled, failedNetwork }
+    enum Outcome { case answer(Answer), throttled, failedNetwork }
 
     private static func ask(_ leg: TripTravel.Leg, mode: TripTravel.Mode) async -> Outcome {
+        await eta(from: coordinate(leg.from.coords), to: coordinate(leg.to.coords), mode: mode)
+    }
+
+    /// 1区間の到着見込みを1回だけ聞く（旅行プランの区間と、観光スポットの頁の「着く頃の光」で共通・`SpotDirections.driveSeconds`）。
+    /// 地点は座標から中で作る（作りたての地点だけを地図の係へ渡す・Swift 6 の受け渡しの決まり）
+    static func eta(from source: CLLocationCoordinate2D, to destination: CLLocationCoordinate2D,
+                    mode: TripTravel.Mode) async -> Outcome {
         let request = MKDirections.Request()
-        request.source = MKMapItem(placemark: MKPlacemark(coordinate: coordinate(leg.from.coords)))
-        request.destination = MKMapItem(placemark: MKPlacemark(coordinate: coordinate(leg.to.coords)))
+        request.source = MKMapItem(placemark: MKPlacemark(coordinate: source))
+        request.destination = MKMapItem(placemark: MKPlacemark(coordinate: destination))
         request.transportType = transport(mode)
         do {
             let eta = try await MKDirections(request: request).calculateETA()

@@ -180,7 +180,7 @@ URL が入るまでは今の一文のままにする（無い URL を貼らな�
 | 5.1.2 | App のプライバシーと実際の取り方 | 下の表（`PrivacyInfo.xcprivacy` の10種と同じ）。**判断が分かれる所が1つ**（意見に添える記録） | ほぼ合っている | 下の「判断が分かれる所」 |
 | 5.1.2 | プライバシーポリシー | 2026-11-15 版で、メッセージの写真と観光スポット、ストーリーの動画とマイク、旅行プランの会話の通報、意見に添える記録、行った県を足した | 合っている（本番に出したあと） | journey.photo-web #650（本番）、#651（develop） |
 | 5.1.1 / 5.1.2 | 写真の権限 | 選ぶ、保存（追加のみ）、端末の写真から旅（説明の札の「続ける」で初めて尋ねる）。説明文は用途を3つとも書いている | 合っている | `project.yml` の `NSPhotoLibraryUsageDescription`、`NSPhotoLibraryAddUsageDescription`、`DeviceTrips.swift` |
-| 5.1.1 / 5.1.2 | 位置 | 使用中のみ。撮影地マップの現在地、許可済みのときだけ観光スポットを近い順、すれちがいの市区町村名（約1kmに丸めて Apple の地図へ）。サーバーへは送らない。説明文にこの3つを書いてある | 合っている | `NSLocationWhenInUseUsageDescription`、`CurrentLocation.swift`、`PassRadio.swift` |
+| 5.1.1 / 5.1.2 | 位置 | 使用中のみ。撮影地マップの現在地、許可済みのときだけ観光スポットを近い順、すれちがいの市区町村名（約1kmに丸めて Apple の地図へ）、観光スポットの頁の車の所要時間（約1kmに丸めて Apple の地図へ・2026-12-19）。サーバーへは送らない。説明文にこの4つを書いてある | 合っている | `NSLocationWhenInUseUsageDescription`、`CurrentLocation.swift`、`PassRadio.swift`、`SpotDirections.driveSeconds` |
 | 5.1.1 / 4.5.4 | 通知 | 起動時には尋ねない。初めての投稿かフォローのあとに短い説明とボタン1つを出し（`PushPrimerStore.reachedOut`）、押したときに `requestAuthorization`。通知の画面、設定、すれちがい、光の知らせで「受け取る」を押したときも同じ。断っても使える | 合っている | `PushCenter.enable`、呼ぶのは `PushPrimerView`、`NotificationsView`、`SettingsView`、`PassSettingsView`、`LightAlertSettingsRows` |
 | 5.1.1 | マイク | ストーリーの動画を撮るときだけ | 合っている | `StoryCameraView.swift`（`AVCaptureDevice.requestAccess(for: .audio)`）、`NSMicrophoneUsageDescription` |
 | 2.5.4 | 背景の Bluetooth | すれちがい乗車券だけ。既定はオフ。差し戻されたときの返答は Artifact の 3-4 | 合っている（差し戻しの心配は残る） | `PassRadio.swift`、`UIBackgroundModes` |

@@ -12,7 +12,13 @@ enum SpotDetailParts {
     ///
     /// **v2（2026-10-14・板 SpotDetail の `.act`）**: 同じ幅の大きな札（高さ 64・角 14・白 7%）に
     /// 印（18pt）と 13pt の太字の名前を縦に積む。印も白（押した状態は白 94% に墨）。v1 は 48 の横並び
-    static func actionLabel(icon: String, title: String, filled: Bool, busy: Bool = false) -> some View {
+    ///
+    /// `note` は名前の下の小さな真鍮の字（「経路」の「車 1時間12分」・頁40 案2）。
+    /// `fillsHeight` は、渡された高さまで札を伸ばす（`ActionTilesLayout` の並びで、1つだけ `note` で高くなっても
+    /// 札の高さがそろう）。高さを決めない並び（縦に積む・スクロールの中）では今までどおりの高さ
+    /// `notePending` は `note` を待っている間の骨組み（同じ字の大きさの灰の棒。届いてから札の高さが跳ねない）
+    static func actionLabel(icon: String, title: String, filled: Bool, busy: Bool = false, note: String? = nil,
+                            notePending: Bool = false, fillsHeight: Bool = false) -> some View {
         VStack(spacing: JPSpace.xxs) {
             // 待っている間は記号の代わりに輪（名前は替えない・札の幅に収める）
             if busy {
@@ -26,8 +32,22 @@ enum SpotDetailParts {
                 .font(actionTitleFont)
                 .lineLimit(1)
                 .minimumScaleFactor(WebTheme.minimumScale(forTextSize: JPTypeScale.footnote))
+            if let note {
+                Text(note)
+                    .font(JPFont.number(12, weight: .medium, relativeTo: .caption))
+                    .foregroundStyle(filled ? WebTheme.accentText : WebTheme.accent)
+                    .lineLimit(1)
+                    .minimumScaleFactor(WebTheme.minimumScale(forTextSize: JPTypeScale.caption))
+            } else if notePending {
+                Text(L("車 00分", "Drive 00 min"))
+                    .font(JPFont.number(12, weight: .medium, relativeTo: .caption))
+                    .lineLimit(1)
+                    .foregroundStyle(Color.clear)
+                    .background(RoundedRectangle(cornerRadius: 4).fill(Color.white.opacity(0.08)))
+                    .accessibilityHidden(true)
+            }
         }
-        .frame(maxWidth: .infinity)
+        .frame(maxWidth: .infinity, maxHeight: fillsHeight ? .infinity : nil)
         .frame(minHeight: actionHeight)
         .background(filled ? AnyShapeStyle(WebTheme.accentBackground) : AnyShapeStyle(WebTheme.surface),
                     in: RoundedRectangle(cornerRadius: JPRadius.m))
