@@ -539,7 +539,11 @@ struct DMConversationView: View {
                             : DMSpotShare.remainder(message.text, siteBase: AppConfig.siteBaseURL) {
                             DMBubble(text: text, mine: message.mine, time: time,
                                      joinsPrevious: DMText.joinsPrevious(current: message, previous: previous),
-                                     maxWidth: DMLook.bubbleMaxWidth(container: threadWidth))
+                                     maxWidth: DMLook.bubbleMaxWidth(container: threadWidth), heart: message.heart)
+                                // 相手の吹き出しを2回押すとハート、もう一度で外れる（案7・`DMHeart`）
+                                .onTapGesture(count: 2) {
+                                    if DMHeart.canHeart(message) { Task { await toggleHeart(message) } }
+                                }
                                 .contextMenu { bubbleMenu(message, text: text) }
                                 .id(message.id)
                         } else if let time {
@@ -603,6 +607,13 @@ struct DMConversationView: View {
             Button { Task { await addToTrip(text) } } label: {
                 Label(L("旅行プランに入れる", "Add to a trip"), systemImage: "plus")
             }
+        }
+        // ハート（案7）。2回押すのを知らない人のために、長押しにも置く
+        if DMHeart.canHeart(message) {
+            Button { Task { await toggleHeart(message) } } label: {
+                Label(DMHeart.menuTitle(on: message.heart), systemImage: message.heart ? "heart.slash" : "heart")
+            }
+            .accessibilityIdentifier("dm.heart")
         }
         Button { UIPasteboard.general.string = text } label: {
             Label(L("コピー", "Copy"), systemImage: "doc.on.doc")
@@ -1177,6 +1188,19 @@ struct DMConversationView: View {
     /// 押したらすぐ消し、文字だけの通は文を入力欄へ（送れる会話だけ）。答えで3つに分ける（`DMUnsend.Outcome`）:
     /// 消えた → そのまま。断られた（ブロックの関係など）→ 1通と欄を戻して赤の一言。分からない（時間切れ）→ 1通は戻すが
     /// 戻した文は欄に残す（サーバーで消えていたら次の読み直しで消え、文は失わない）
+    /// 相手の1通のハートを付ける・外す（案7）。**答えを待たずに入れ替え**、断られたら戻して1行で知らせる
+    private func toggleHeart(_ message: DMMessage) async {
+        let on = !(log.messages.first(where: { $0.id == message.id })?.heart ?? message.heart)
+        guard let before = log.setHeart(message.id, on) else { return }
+        actionError = nil
+        do {
+            try await environment.dm.react(conversationId, messageId: message.id, heart: on)
+        } catch {
+            log.setHeart(message.id, before)
+            actionError = DMHeart.failed
+        }
+    }
+
     private func unsend(_ message: DMMessage) async {
         guard let removed = log.unsend(message.id) else { return }
         // 見張り（UI テストのときだけ）: 押した時点から数える。答えを待つ間に届いた読み直しで戻っても `readded` に出る

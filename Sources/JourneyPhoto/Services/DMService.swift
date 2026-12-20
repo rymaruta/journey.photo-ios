@@ -109,6 +109,16 @@ struct DMService {
         }
     }
 
+    /// 相手の1通にハートを付ける・外す（2026-12-19 板「最高の案」の案7・`dm.ts` の `reactMessage`）。何度押しても同じ。
+    /// 自分の通は 400 `ownMessage`、無い通は 404 `messageNotFound`、会話が見られないは 404 `notFound`。
+    /// 口は送る口の本文 `{react, heart}`（経路を足さない）。**古いサーバーは空の本文として 400 で断る**
+    func react(_ id: String, messageId: String, heart: Bool) async throws {
+        struct Body: Encodable { let react: String; let heart: Bool }
+        try await refusing {
+            _ = try await api.authorizedVoid(.post, "/dm/\(encoded(id))/messages", body: Body(react: messageId, heart: heart))
+        }
+    }
+
     func markRead(_ id: String) async throws {
         try await refusing { _ = try await api.authorizedVoid(.put, "/dm/\(encoded(id))/read") }
     }
@@ -271,6 +281,9 @@ struct DMMessage: Decodable, Identifiable, Equatable {
     /// グループの会話の真ん中の1行（作った・足した…・2026-11-20 札 #582）。**1対1の会話では来ない**（DM の答えからは読まない）。
     /// グループの通を DM の部品（`DMThreadLog`・吹き出し・写真の札）で描くために持つ（`GroupMessage.asDM`）
     let groupEvent: GroupEvent?
+    /// 受け取った人がこの通にハートを付けた（2026-12-19 板「最高の案」の案7・`dm.ts` の `heart`）。1対1なので付けられるのは
+    /// 送り主ではない方だけ。**自分の通なら相手が、相手の通なら自分が付けた**（`DMHeart`）。古いサーバーは送らない（false）
+    var heart = false
 
     var isStoryReply: Bool { via == "story" || storyId != nil }
     /// 写真を送った通
@@ -283,7 +296,8 @@ struct DMMessage: Decodable, Identifiable, Equatable {
 
     init(id: String, from: String, mine: Bool, text: String, t: String, via: String? = nil,
          storyId: String? = nil, story: DMStoryQuote? = nil,
-         photoId: String? = nil, photoOnly: Bool = false, photo: DMPhotoQuote? = nil, groupEvent: GroupEvent? = nil) {
+         photoId: String? = nil, photoOnly: Bool = false, photo: DMPhotoQuote? = nil, groupEvent: GroupEvent? = nil,
+         heart: Bool = false) {
         self.id = id
         self.from = from
         self.mine = mine
@@ -296,9 +310,10 @@ struct DMMessage: Decodable, Identifiable, Equatable {
         self.photoOnly = photoOnly
         self.photo = photo
         self.groupEvent = groupEvent
+        self.heart = heart
     }
 
-    private enum CodingKeys: String, CodingKey { case id, from, mine, text, t, via, storyId, story, photoId, photoOnly, photo }
+    private enum CodingKeys: String, CodingKey { case id, from, mine, text, t, via, storyId, story, photoId, photoOnly, photo, heart }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -316,6 +331,8 @@ struct DMMessage: Decodable, Identifiable, Equatable {
         photoOnly = photoId != nil && (try? c.decodeIfPresent(Bool.self, forKey: .photoOnly)) == true
         photo = try? c.decodeIfPresent(DMPhotoQuote.self, forKey: .photo)
         groupEvent = nil
+        // ハートは飾り。壊れていても1通は落とさない
+        heart = ((try? c.decodeIfPresent(Bool.self, forKey: .heart)) ?? nil) ?? false
     }
 }
 
