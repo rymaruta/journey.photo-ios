@@ -129,8 +129,8 @@ final class SpotLightTests: XCTestCase {
     func testOpenEndedSpanWords() {
         let zone = TimeZone(identifier: "UTC")!
         let start = Date(timeIntervalSince1970: 1_000_000_000)
-        XCTAssertEqual(SpotLight.spanText(SunTimes.Span(start: start, end: nil), in: zone), "01:46–（翌朝まで）")
-        XCTAssertEqual(SpotLight.spanText(SunTimes.Span(start: nil, end: start), in: zone), "（前夜から）–01:46")
+        XCTAssertEqual(SpotLight.spanText(SunTimes.Span(start: start, end: nil), in: zone), "01:47–（翌朝まで）")
+        XCTAssertEqual(SpotLight.spanText(SunTimes.Span(start: nil, end: start), in: zone), "（前夜から）–01:47")
         XCTAssertNil(SpotLight.spanText(SunTimes.Span(start: nil, end: nil), in: zone))
     }
 

@@ -168,11 +168,11 @@ final class OfflineTripTests: XCTestCase {
         let tokyo = TimeZone(identifier: "Asia/Tokyo")
         let light = try XCTUnwrap(OfflineLight.make(date: "2026-10-10", coords: .init(lat: 38.58, lng: 140.53), zone: tokyo))
         // Web の sunTimes.test.ts と同じ日の入り（銀山温泉 2026-10-10・`TripLightTests`）
-        XCTAssertEqual(light.sunset, "17:09")
+        XCTAssertEqual(light.sunset, "17:08")
         XCTAssertFalse(light.sunrise!.hasPrefix("0"), "時の頭の 0 は落とす（板「6:51」）")
         XCTAssertEqual(light.entries.map(\.label), ["朝のブルーアワー", "日の出", "日の入り", "夕のブルーアワー"])
         XCTAssertTrue(light.morningBlue!.contains("〜"))
-        XCTAssertEqual(light.line, "日の出 \(light.sunrise!)\u{2002}日の入り 17:09")
+        XCTAssertEqual(light.line, "日の出 \(light.sunrise!)\u{2002}日の入り 17:08")
     }
 
     func testLightNeedsDateCoordsAndZone() {

@@ -248,7 +248,7 @@ enum PhotoTrip {
         }
         guard let next = spans.min(by: { $0.start < $1.start }),
               let text = SunTimes.span(next.span, in: zone),
-              let startDay = SpotLight.ymd(offset: 0, from: next.start, in: zone) else { return nil }
+              let startDay = SpotLight.ymd(offset: 0, from: SunTimes.roundedToMinute(next.start), in: zone) else { return nil }
         let day: String
         if startDay <= today {
             // 始まっていて、まだ終わっていない（今まさにゴールデンアワー）も「今日」
