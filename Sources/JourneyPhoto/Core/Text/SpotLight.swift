@@ -3,7 +3,7 @@ import Foundation
 /// 撮影スポットの画面の「**光の時刻**」の節（2026-10-03）。写真が無い場所でも役に立つ、
 /// その日の日の出・日の入りの時刻と方角、ゴールデンアワー・ブルーアワーの時間帯。
 ///
-/// **計算は端末の中だけ**（`SunTimes`・NOAA の簡略式）。通信しない・有料の API を使わない。
+/// **計算は端末の中だけ**（`SunTimes`・Meeus 25章の太陽の式）。通信しない・有料の API を使わない。
 ///
 /// ## 決まりごと
 ///
@@ -50,7 +50,7 @@ enum SpotLight {
     /// 日付を送れる幅（今日から前後この日数まで）
     static let maxOffset = 366
 
-    private static let horizon = -0.833
+    private static let horizon = SunTimes.sunriseAltitude
 
     // MARK: - 時刻帯・日付
 

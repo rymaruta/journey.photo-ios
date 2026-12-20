@@ -6,18 +6,22 @@ import Foundation
 /// 使い道（owner・2026-09-30）: 旅行プランの前日から最終日まで、その日と翌日に予定した撮影スポットの
 /// 光の時刻をホームの札に出す（毎日全員にではなく、行く人にだけ）。
 ///
-/// 式は日の出の方程式（NOAA の簡略式）。誤差はおおむね1〜2分で、座標は約1km に丸めてある（台帳）。
+/// **式（2026-12-20 に精密な式へ替えた）**: 太陽の位置は Meeus『Astronomical Algorithms』25章
+/// （NOAA の太陽計算表と同じ）。視赤緯・均時差・地球との距離をその瞬間ごとに出し、時刻はくり返しで詰める。
+/// 以前は日の出の方程式（簡略式）の写しで、**すべての時刻が約69秒遅れていた**（0.0008 日の補正を
+/// 丸めの外で足していた）うえ、表示で秒を切り捨てていた。国立天文台の暦（2026年・5都市・3,650件）と
+/// 分まで合うのは 36.8% → いまは 98.0%（残りは ±1分）。座標は約1km に丸めてある（台帳）。
 ///
-///  - 日の出・日の入り   太陽の上端が地平線（高度 −0.833°）
-///  - ゴールデンアワー   高度 +6°〜−4°（Web は「マジックアワー」と呼ぶ。アプリは 2026-10-03 owner 判断で揃えた）
+///  - 日の出・日の入り   太陽の上端が地平線。暦と同じ大気差 35′08″・その日の視半径・視差 8.8″
+///  - ゴールデンアワー   太陽の中心の高度 +6°〜−4°（Web は「マジックアワー」と呼んでいた。2026-10-03 owner 判断で揃えた）
 ///  - ブルーアワー       高度 −4°〜−6°
 ///
+/// 表示（`clock`）は分へ**四捨五入**（暦と同じ）。標高は入れない（暦と同じ海抜 0m）。
 /// 白夜・極夜で太陽がその高度を通らない日は nil（作り話の時刻を出さない）。
 ///
 /// **方角（2026-10-03・撮影スポットの「光の時刻」）**: 日の出・日の入りの方位角を、北から時計回りの度で持つ
-/// （東 90°・南 180°・西 270°）。同じ赤緯から球面三角の式で出す（Web の `sunTimes.ts` にはまだ無い）。
-/// 国立天文台の暦（東京の夏至・冬至・春分、根室の夏至、鹿児島の冬至）と 0.5° 以内で合う（`SpotLightTests`。
-/// 時刻は ±2分・方角は ±2° で判定し、方角は 0.5° でも見る）。
+/// （東 90°・南 180°・西 270°）。日の出・日の入り**それぞれの瞬間の**赤緯から球面三角の式で出す。
+/// 国立天文台の暦と 0.1° 以内で合う（`SunTimesTests`）。
 struct SunTimes: Equatable {
     struct Span: Equatable {
         let start: Date?
@@ -38,73 +42,170 @@ struct SunTimes: Equatable {
     private static let rad = Double.pi / 180
     private static let j2000 = 2451545.0
     private static let jdUnixEpoch = 2440587.5
+    private static let dayMs = 86_400_000.0
+    /// TT − UT（秒）。2020年代はおよそ 69 秒。太陽の位置への効きは 0.001° に満たない
+    private static let deltaT = 69.0
+    /// 日の出・日の入りの大気差（国立天文台の暦と同じ 35′08″）
+    private static let refraction = 35.0 / 60 + 8.0 / 3600
+    /// 太陽の赤道地平視差（8.794″）。見る場所の高度は地心の高度よりこのぶん低い
+    private static let parallax = 8.794 / 3600
+    /// 1天文単位での太陽の視半径（度）
+    private static let semidiameter1AU = 959.63 / 3600
+    /// **日の出・日の入りがあるかどうか**を決める地平線の高さ（太陽の中心・度）＝ −(35′08″＋15′59.6″) ≈ −0.852°。
+    /// 白夜・極夜の言い分け（`altitudeRange` と比べる側: `TripLight`・`SpotLight`）は**必ずこの値で比べる**。
+    /// `compute` も「その日に日の出・日の入りがあるか」をこの値と南中の赤緯で決めるので、両者は食い違わない
+    /// （時刻そのものは、その日の視半径で詰める）。Web の `SUNRISE_ALTITUDE` と同じ値。2026-12-20 までは −0.833° だった
+    static let sunriseAltitude = -(refraction + semidiameter1AU)
 
-    private static func toJulian(_ date: Date) -> Double { date.timeIntervalSince1970 / 86_400 + jdUnixEpoch }
-    private static func fromJulian(_ jd: Double) -> Date {
-        // Web は Date をミリ秒に丸める。秒の端数で分の表示がずれないように同じく丸める
-        Date(timeIntervalSince1970: ((jd - jdUnixEpoch) * 86_400_000).rounded() / 1000)
+    private struct Position {
+        let decl: Double
+        let eqTimeMin: Double
+        let semidiameter: Double
     }
 
-    /// その暦日（`ymd` は "YYYY-MM-DD"・その場所の暦）の南中と赤緯
-    private static func solarDay(_ ymd: String, lng: Double) -> (transit: Double, decl: Double)? {
-        guard lng.isFinite, let (y, m, d) = TakenDay.ymd(ymd) else { return nil }
+    /// 求める高度。`edge` は日の出・日の入り（上端・大気差込み）、`center` は太陽の中心の高度（度）
+    private enum Target: Equatable {
+        case edge
+        case center(Double)
+        func altitude(_ p: Position) -> Double {
+            switch self {
+            case .edge: return -(SunTimes.refraction + p.semidiameter)
+            case .center(let a): return a
+            }
+        }
+    }
+
+    /// 剰余を 0 以上に（Web の `((x % 360) + 360) % 360` と同じ）
+    private static func mod(_ x: Double, _ m: Double) -> Double {
+        let r = x.truncatingRemainder(dividingBy: m)
+        return r < 0 ? r + m : r
+    }
+
+    /// その瞬間（UT の ms）の太陽の視赤緯（ラジアン）・均時差（分）・視半径（度）。Meeus 25章
+    private static func position(_ ms: Double) -> Position {
+        let T = (ms / dayMs + jdUnixEpoch + deltaT / 86_400 - j2000) / 36525
+        let L0 = mod(280.46646 + T * (36000.76983 + 0.0003032 * T), 360)
+        let M = 357.52911 + T * (35999.05029 - 0.0001537 * T)
+        let e = 0.016708634 - T * (0.000042037 + 0.0000001267 * T)
+        let Mr = M * rad
+        let C = sin(Mr) * (1.914602 - T * (0.004817 + 0.000014 * T))
+            + sin(2 * Mr) * (0.019993 - 0.000101 * T)
+            + sin(3 * Mr) * 0.000289
+        let omega = (125.04 - 1934.136 * T) * rad
+        let lambda = (L0 + C - 0.00569 - 0.00478 * sin(omega)) * rad
+        let eps0 = 23 + (26 + (21.448 - T * (46.815 + T * (0.00059 - T * 0.001813))) / 60) / 60
+        let eps = (eps0 + 0.00256 * cos(omega)) * rad
+        let decl = asin(sin(eps) * sin(lambda))
+        let y = pow(tan(eps / 2), 2)
+        let L0r = L0 * rad
+        let E = y * sin(2 * L0r) - 2 * e * sin(Mr) + 4 * e * y * sin(Mr) * cos(2 * L0r)
+            - 0.5 * y * y * sin(4 * L0r) - 1.25 * e * e * sin(2 * Mr)
+        let distance = 1.000001018 * (1 - e * e) / (1 + e * cos(Mr + C * rad))
+        return Position(decl: decl, eqTimeMin: 4 * E / rad, semidiameter: semidiameter1AU / distance)
+    }
+
+    /// その暦日（"YYYY-MM-DD"）の 00:00 UT（ms）
+    private static func dayStart(_ ymd: String) -> Double? {
+        guard let (y, m, d) = TakenDay.ymd(ymd) else { return nil }
         var utc = Calendar(identifier: .gregorian)
         utc.timeZone = TimeZone(identifier: "UTC")!
-        guard let noon = utc.date(from: DateComponents(year: y, month: m, day: d, hour: 12)) else { return nil }
-        let n = (toJulian(noon) - j2000).rounded() + 0.0008
-        let jStar = n - lng / 360
-        let M = (357.5291 + 0.98560028 * jStar).truncatingRemainder(dividingBy: 360)
-        let Mr = M * rad
-        let C = 1.9148 * sin(Mr) + 0.02 * sin(2 * Mr) + 0.0003 * sin(3 * Mr)
-        let lambda = (M + C + 180 + 102.9372).truncatingRemainder(dividingBy: 360) * rad
-        let transit = j2000 + jStar + 0.0053 * sin(Mr) - 0.0069 * sin(2 * lambda)
-        let decl = asin(sin(lambda) * sin(23.4397 * rad))
-        return (transit, decl)
+        guard let day = utc.date(from: DateComponents(year: y, month: m, day: d)) else { return nil }
+        return day.timeIntervalSince1970 * 1000
     }
 
-    /// 太陽がその高度（度）を通る、南中から何日ぶん前後か。通らなければ nil
-    private static func hourAngleDays(_ altitude: Double, lat: Double, decl: Double) -> Double? {
+    /// 均時差 `eqTimeMin` のときの、その暦日の南中（UT の ms）
+    private static func noon(_ day0: Double, lng: Double, eqTimeMin: Double) -> Double {
+        day0 + (720 - 4 * lng - eqTimeMin) * 60_000
+    }
+
+    /// その暦日の南中（UT の ms）。均時差をその時刻で取り直して詰める
+    private static func transit(_ day0: Double, lng: Double) -> Double {
+        var t = noon(day0, lng: lng, eqTimeMin: 0)
+        for _ in 0..<3 { t = noon(day0, lng: lng, eqTimeMin: position(t).eqTimeMin) }
+        return t
+    }
+
+    /// 見る場所での高度（度）を、地心の高度に直す（視差のぶん高い）
+    private static func geocentric(_ altitude: Double) -> Double { altitude + parallax * cos(altitude * rad) }
+
+    /// 太陽の中心が地心の高度（度）を通る時角（ラジアン）。通らなければ nil
+    private static func hourAngle(_ altitude: Double, lat: Double, decl: Double) -> Double? {
         let phi = lat * rad
-        let cosW = (sin(altitude * rad) - sin(phi) * sin(decl)) / (cos(phi) * cos(decl))
-        guard cosW.isFinite, cosW >= -1, cosW <= 1 else { return nil }
-        return acos(cosW) / (2 * Double.pi)
+        let c = (sin(altitude * rad) - sin(phi) * sin(decl)) / (cos(phi) * cos(decl))
+        guard c.isFinite, c >= -1, c <= 1 else { return nil }
+        return acos(c)
     }
 
-    /// 太陽がその高度（度）にあるときの、朝側の方位角（度・北から時計回り）。夕方側は 360 から引いた値。
-    /// 通らなければ nil
-    private static func risingAzimuth(_ altitude: Double, lat: Double, decl: Double) -> Double? {
-        let phi = lat * rad, h = altitude * rad
-        let cosA = (sin(decl) - sin(phi) * sin(h)) / (cos(phi) * cos(h))
-        guard cosA.isFinite, cosA >= -1, cosA <= 1 else { return nil }
-        return acos(cosA) / rad
+    /// 太陽がその高度を通る瞬間（UT の ms）と、その瞬間の位置。`side` −1 は朝・+1 は夕。
+    ///
+    /// **通るかどうかは、その日の南中の赤緯で決める**（`altitudeRange` と同じ赤緯・同じ高さ）。朝と夕で同じ判定なので、
+    /// 日の出だけ・日の入りだけが無い日は作らない（白夜・極夜の言い分けが「両方あるか、両方無いか」を前提にしている）。
+    /// 通る日は、その時刻の赤緯・均時差で取り直して詰める（1秒より小さく動かなくなるまで・最大 12 回）。
+    /// 白夜・極夜の境目で詰める途中に通らなくなったら、南中の赤緯で出した時刻を使う（Web の `crossing` と同じ）
+    private static func crossing(_ day0: Double, lat: Double, lng: Double, _ target: Target, _ side: Double) -> (ms: Double, pos: Position)? {
+        let noonMs = transit(day0, lng: lng)
+        let p0 = position(noonMs)
+        let classify: Double
+        switch target {
+        case .edge: classify = sunriseAltitude
+        case .center(let a): classify = a
+        }
+        guard let w0 = hourAngle(geocentric(classify), lat: lat, decl: p0.decl) else { return nil }
+        let first = noon(day0, lng: lng, eqTimeMin: p0.eqTimeMin) + side * (w0 / rad) * 4 * 60_000
+        var t = noonMs
+        for _ in 0..<12 {
+            let p = position(t)
+            guard let w = hourAngle(geocentric(target.altitude(p)), lat: lat, decl: p.decl) else {
+                return (first, position(first))
+            }
+            let next = noon(day0, lng: lng, eqTimeMin: p.eqTimeMin) + side * (w / rad) * 4 * 60_000
+            let done = abs(next - t) < 1000
+            t = next
+            if done { break }
+        }
+        return (t, position(t))
     }
+
+    /// その瞬間の方位角（度・北から時計回り）。朝は東側、夕は西側
+    private static func azimuth(_ target: Target, lat: Double, _ p: Position, _ side: Double) -> Double? {
+        let phi = lat * rad, h = target.altitude(p) * rad
+        let c = (sin(p.decl) - sin(phi) * sin(h)) / (cos(phi) * cos(h))
+        guard c.isFinite, c >= -1, c <= 1 else { return nil }
+        let a = acos(c) / rad
+        return side < 0 ? a : 360 - a
+    }
+
+    /// Web は Date をミリ秒に丸める。秒の端数で分の表示がずれないように同じく丸める
+    private static func date(_ ms: Double) -> Date { Date(timeIntervalSince1970: ms.rounded() / 1000) }
 
     /// その暦日の太陽の高さの幅（度）: 南中の高さと、その反対側（Web の `sunAltitudeRange` と同じ）。
     /// 時刻が出ない理由を言い分けるのに使う（白夜＝いちばん低くても沈まない・終日＝いちばん高くても 6° に届かない）
     static func altitudeRange(_ ymd: String, lat: Double, lng: Double) -> (max: Double, min: Double)? {
-        guard lat.isFinite, abs(lat) <= 90, let day = solarDay(ymd, lng: lng) else { return nil }
-        let decl = day.decl / rad
-        return (90 - abs(lat - decl), abs(lat + decl) - 90)
+        guard lat.isFinite, abs(lat) <= 90, lng.isFinite, let day0 = dayStart(ymd) else { return nil }
+        let decl = position(transit(day0, lng: lng)).decl / rad
+        // 見る場所からの高さ（視差のぶん低い）。`compute` の「通るか」の判定と同じ物差しにする
+        func topo(_ geo: Double) -> Double { geo - parallax * cos(geo * rad) }
+        return (topo(90 - abs(lat - decl)), topo(abs(lat + decl) - 90))
     }
 
     /// 日付が読めない・緯度が範囲外なら nil
     static func compute(_ ymd: String, lat: Double, lng: Double) -> SunTimes? {
-        guard lat.isFinite, abs(lat) <= 90, let day = solarDay(ymd, lng: lng) else { return nil }
+        guard lat.isFinite, abs(lat) <= 90, lng.isFinite, let day0 = dayStart(ymd) else { return nil }
         func at(_ altitude: Double, _ side: Double) -> Date? {
-            hourAngleDays(altitude, lat: lat, decl: day.decl).map { fromJulian(day.transit + side * $0) }
+            crossing(day0, lat: lat, lng: lng, .center(altitude), side).map { date($0.ms) }
         }
         // 日の出・日の入りの時刻が出る日だけ方角を出す（時刻の無い日に方角だけ言わない）
-        let rises = hourAngleDays(-0.833, lat: lat, decl: day.decl) != nil
-        let azimuth = rises ? risingAzimuth(-0.833, lat: lat, decl: day.decl) : nil
+        let rise = crossing(day0, lat: lat, lng: lng, .edge, -1)
+        let set = crossing(day0, lat: lat, lng: lng, .edge, 1)
         return SunTimes(
-            sunrise: at(-0.833, -1),
-            sunset: at(-0.833, 1),
+            sunrise: rise.map { date($0.ms) },
+            sunset: set.map { date($0.ms) },
             morningBlue: Span(start: at(-6, -1), end: at(-4, -1)),
             morningGolden: Span(start: at(-4, -1), end: at(6, -1)),
             eveningGolden: Span(start: at(6, 1), end: at(-4, 1)),
             eveningBlue: Span(start: at(-4, 1), end: at(-6, 1)),
-            sunriseAzimuth: azimuth,
-            sunsetAzimuth: azimuth.map { 360 - $0 }
+            sunriseAzimuth: rise.flatMap { azimuth(.edge, lat: lat, $0.pos, -1) },
+            sunsetAzimuth: set.flatMap { azimuth(.edge, lat: lat, $0.pos, 1) }
         )
     }
 
@@ -234,14 +335,22 @@ struct SunTimes: Equatable {
         timeZone(named: name) ?? timeZone(forCountry: country)
     }
 
-    /// その時刻帯での "HH:MM"（24時間）。nil は nil のまま（画面は行ごと出さない）
+    /// その時刻帯での "HH:MM"（24時間・分へ**四捨五入**）。nil は nil のまま（画面は行ごと出さない）。
+    /// 2026-12-20 から四捨五入（Web の `clockIn` と同じ）。秒を切り捨てると、国立天文台の暦
+    /// （分未満を四捨五入）より平均 30 秒早い時刻を言うことになる
     static func clock(_ date: Date?, in zone: TimeZone) -> String? {
         guard let date else { return nil }
         var c = Calendar(identifier: .gregorian)
         c.timeZone = zone
-        let parts = c.dateComponents([.hour, .minute], from: date)
+        let parts = c.dateComponents([.hour, .minute], from: roundedToMinute(date))
         guard let h = parts.hour, let m = parts.minute else { return nil }
         return String(format: "%02d:%02d", h, m)
+    }
+
+    /// 分へ四捨五入した瞬間。**時刻（`clock`）と日付を同じ瞬間から出す**ときに使う
+    /// （23:59:30 以降を時刻だけ繰り上げると、日付は今日のまま「00:00」になる・Web の `roundToMinute`）
+    static func roundedToMinute(_ date: Date) -> Date {
+        Date(timeIntervalSince1970: ((date.timeIntervalSince1970 + 30) / 60).rounded(.down) * 60)
     }
 
     /// "HH:MM–HH:MM"。どちらかの端が無ければ nil

@@ -34,7 +34,7 @@ enum TripLight {
     /// 季節の案内をここまでに切る
     static let guideLimit = 38
 
-    private static let horizon = -0.833
+    private static let horizon = SunTimes.sunriseAltitude
     private static let goldenTop = 6.0
 
     /// "HH:MM" どうしで、後ろの方が早ければ翌日（日付をまたいだ）。Web の `nextDay` と同じ

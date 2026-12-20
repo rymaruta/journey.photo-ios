@@ -27,11 +27,11 @@ final class TripLightTests: XCTestCase {
         XCTAssertTrue(e.isTomorrow)
         XCTAssertEqual(e.dayNumber, 1)
         // Web の sunTimes.test.ts と同じ値（銀山温泉 2026-10-10）
-        XCTAssertEqual(e.eveningGolden, "16:34–17:26")
-        XCTAssertEqual(e.sunset, "17:09")
+        XCTAssertEqual(e.eveningGolden, "16:32–17:24")
+        XCTAssertEqual(e.sunset, "17:08")
         XCTAssertEqual(e.season, "autumn")
         // 札はほかの札と同じ2行まで（季節の案内は札に出さない＝並びの背を揃えても写真を押し下げない）
-        XCTAssertEqual(TripLight.line(e), "明日\u{2002}銀山温泉\u{2002}ゴールデンアワー 16:34–17:26\u{2002}日の入り 17:09")
+        XCTAssertEqual(TripLight.line(e), "明日\u{2002}銀山温泉\u{2002}ゴールデンアワー 16:32–17:24\u{2002}日の入り 17:08")
         XCTAssertTrue(e.seasonGuide!.hasSuffix("…"), "長い案内は切る")
     }
 
@@ -79,7 +79,7 @@ final class TripLightTests: XCTestCase {
         XCTAssertEqual(ny.timeZone, "America/New_York")
         let p = plan(start: "2026-07-15", end: "2026-07-15", days: [["sp_ny"]])
         let e = try XCTUnwrap(TripLight.entry(plan: p, today: day("2026-07-15"), spots: [ny]))
-        XCTAssertEqual(e.sunset, "20:27", "夏時間（EDT）の時計")
+        XCTAssertEqual(e.sunset, "20:26", "夏時間（EDT）の時計")
     }
 
     /// 最終日より後の日（日程が日付より長い）は拾わない
@@ -109,13 +109,13 @@ final class TripLightTests: XCTestCase {
         }
         let jan = try entry("2026-01-15")
         XCTAssertEqual(jan.eveningGolden, "終日")
-        XCTAssertEqual(jan.sunset, "14:32")
+        XCTAssertEqual(jan.sunset, "14:34")
         let jun = try entry("2026-06-15")
         XCTAssertEqual(jun.sunset, "白夜")
-        XCTAssertEqual(jun.eveningGolden, "22:18–（沈まない）")
-        XCTAssertEqual(try entry("2026-07-15").sunset, "翌00:10")
+        XCTAssertEqual(jun.eveningGolden, "22:17–（沈まない）")
+        XCTAssertEqual(try entry("2026-07-15").sunset, "翌00:05")
         // 7月は沈むので「沈まない」とは言わない（明け方までつながる）
-        XCTAssertEqual(try entry("2026-07-15").eveningGolden, "21:59–（明け方まで）")
-        XCTAssertEqual(try entry("2026-05-15").eveningGolden, "21:16–翌00:18")
+        XCTAssertEqual(try entry("2026-07-15").eveningGolden, "21:57–（明け方まで）")
+        XCTAssertEqual(try entry("2026-05-15").eveningGolden, "21:17–翌00:27")
     }
 }
