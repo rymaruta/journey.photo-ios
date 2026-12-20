@@ -4,7 +4,8 @@ import XCTest
 ///
 /// - 絵: 標準の文字・大きい文字（AX5）。題の欄の下の題の候補、説明の欄の下の説明の候補、先頭に並んだタグの候補
 /// - 札を押すと題に入り、題の候補が消える（押す回数は1回）。欄は押すまで空のまま（勝手に書き換えない）
-/// - 端末の AI が使えない機種と同じ（`-JPOnDeviceAI off`）では、候補の札が1つも出ない
+/// - 端末の AI が使えない機種と同じ（`-JPOnDeviceAI off`）では、AI の候補（説明・タグ・AI の題）は出ない。
+///   題の候補は、材料があれば決まった文の型で出る（2026-12-19 案4・`PostTitleIdeas`。「AI」と言わず、作り方の1行を添える）
 ///
 /// Mac のシミュレーターは端末の AI を持たないことがあるので、絵の回は決まった候補（`-JPOnDeviceAI sample`・
 /// Debug のみ・AI は呼ばない）で見る。**AI の出来はここでは見ない**（`OnDeviceAIProbeTests` の数で見る）。
@@ -28,18 +29,24 @@ final class UploadSuggestTests: JPUITestCase {
         capture(extra: Self.largeText, tag: "大きい文字")
     }
 
-    /// 端末の AI が使えない機種・OS と同じ: 候補の札は1つも出ない（今と同じ見え方）
+    /// 端末の AI が使えない機種・OS と同じ: AI の候補は出ない。題の候補が出るなら、決まった文の型のもの（案4）
     func testNoSuggestionsWhenOnDeviceAIUnavailable() {
         guard let app = openUpload(mode: "off", extra: []) else { return fail(nil, "投稿の画面（見本の1枚）まで行けない") }
         let title = app.textFields["upload.title"].firstMatch
         XCTAssertTrue(title.waitForExistence(timeout: 10), "題の欄が無い")
         // 候補を作り始めるまでの待ち（0.8 秒）より十分に長く待つ
         Thread.sleep(forTimeInterval: 4)
-        XCTAssertFalse(app.buttons["upload.suggest.title.0"].firstMatch.exists, "使えない機種で題の候補が出た")
+        let chip = app.buttons["upload.suggest.title.0"].firstMatch
+        if chip.exists {
+            XCTAssertFalse(chip.label.contains("AI"), "使えない機種の題の候補を AI と言っている（\(chip.label)）")
+            XCTAssertTrue(app.staticTexts["upload.suggest.templateNote"].firstMatch.exists, "型の候補なのに作り方の1行が無い")
+        }
         XCTAssertFalse(app.buttons["upload.suggest.caption"].firstMatch.exists, "使えない機種で説明の候補が出た")
         XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label CONTAINS 'AI の候補'")).firstMatch.exists,
                        "使えない機種でタグの候補の印が出た")
-        shoot(app, "622c-投稿（端末の AI が使えない機種、候補なし）")
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label CONTAINS 'AI の題の候補'")).firstMatch.exists,
+                       "使えない機種で AI の題の候補が出た")
+        shoot(app, "622c-投稿（端末の AI が使えない機種、AI の候補なし）")
     }
 
     // MARK: - 流れ

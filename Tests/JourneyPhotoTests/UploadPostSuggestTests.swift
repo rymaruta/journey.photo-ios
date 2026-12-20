@@ -59,21 +59,40 @@ final class UploadPostSuggestTests: XCTestCase {
         XCTAssertNil(model.captionSuggestion(for: model.items[0]))
     }
 
-    /// 端末の AI が使えない機種・OS では、候補の仕組みを何も動かさない（鍵が nil・作る口も呼ばない）
-    func testUnavailableDeviceDoesNothing() async {
+    /// 端末の AI が使えない機種・OS では、AI を呼ばない。説明とタグの候補は出さない。
+    /// 題の候補は決まった文の型で作る（2026-12-19 案4・`PostTitleIdeas`）が、材料が撮影地だけなら作れないので出さない
+    func testUnavailableDeviceNeverCallsAI() async {
         UserDefaults.standard.set("off", forKey: OnDeviceAI.modeKey)
         let model = model()
         let calls = Counter()
         model.runPostSuggest = { _, _ in await calls.bump(); return PostSuggest.sample }
         let photo = pending(location: "兼六園")
         model.items = [photo]
-        XCTAssertNil(model.postSuggestKey(for: photo), "使えない機種では画面の作る仕組み（task）も動かない")
         await model.loadPostSuggestion(for: photo.id)
         let count = await calls.value
-        XCTAssertEqual(count, 0)
+        XCTAssertEqual(count, 0, "使えない機種で AI を呼んだ")
         XCTAssertEqual(model.titleSuggestions(for: photo), [])
         XCTAssertNil(model.captionSuggestion(for: photo))
         XCTAssertEqual(model.suggestedTags, [])
+    }
+
+    /// 🔴 AI の使えない機種の題の候補（案4）: 撮った時刻と日と場所から決まった文の型で作る。
+    /// AI の候補と見分ける印が立ち、回数の上限には数えない（費用0）
+    func testUnavailableDeviceOffersTemplateTitles() async {
+        UserDefaults.standard.set("off", forKey: OnDeviceAI.modeKey)
+        let model = model()
+        let usedBefore = model.postSuggestQuota.usedToday
+        let photo = pending(location: "兼六園, 石川県金沢市", takenOn: "2026-11-03",
+                            exif: ExifFields(dateTimeOriginal: "2026:11:03 16:42:10"))
+        model.items = [photo]
+        XCTAssertNotNil(model.postSuggestKey(for: photo), "使えない機種でも題の候補を作る仕組みは動く")
+        await model.loadPostSuggestion(for: photo.id)
+        XCTAssertEqual(model.titleSuggestions(for: model.items[0]), ["夕方の兼六園", "秋の兼六園"])
+        XCTAssertTrue(model.titleSuggestionsFromTemplate(for: model.items[0]))
+        XCTAssertNil(model.captionSuggestion(for: model.items[0]), "型では説明を作らない")
+        XCTAssertEqual(model.suggestedTags, [], "型ではタグを作らない")
+        XCTAssertNil(model.postSuggestLimitLine(for: model.items[0]))
+        XCTAssertEqual(model.postSuggestQuota.usedToday, usedBefore, "型の候補を AI の回数に数えた")
     }
 
     /// 材料（撮影地）が同じなら作り直さない。変われば作り直す

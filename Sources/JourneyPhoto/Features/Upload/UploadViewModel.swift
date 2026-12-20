@@ -908,8 +908,9 @@ final class UploadViewModel: ObservableObject {
     private var postSuggestKeys: [UUID: String] = [:]
     /// 候補を作る口（試験は差し替える）。端末の AI が使えない機種・OS では nil を返す（`PostSuggester.live`）
     var runPostSuggest: PostSuggester.Run = PostSuggester.live
-    /// 写真の中身（Vision の分類）は写真ごとに1回だけ見る（撮影地が変わっても写真は同じ）
-    private var postSuggestLabels: [UUID: [String]] = [:]
+    /// 写真の中身（Vision の分類）は写真ごとに1回だけ見る（撮影地が変わっても写真は同じ）。
+    /// **読んだときの確からしさの下限も覚える**——AI の材料（0.3）で読んだ分類を、題に直に入れる型（0.6）に使わない
+    private var postSuggestLabels: [UUID: (minimum: Float, labels: [String])] = [:]
     /// 候補の回数（1日20回かつ月300回・端末の中だけで数える・札 #658）。試験は差し替える
     var postSuggestQuota = OnDeviceAIQuota(OnDeviceAIQuota.postSuggest)
     /// 見本の候補（`-JPOnDeviceAI sample`・画面写真の試験）の回も数えるか。ふだんは数えない（同じ模擬機で流し直すと
@@ -919,7 +920,8 @@ final class UploadViewModel: ObservableObject {
     /// 上限に達して候補を出さなかった（候補の場所に小さく1行。投稿は止めない）
     @Published private(set) var postSuggestBlocked: OnDeviceAIQuota.Block?
 
-    /// 端末の AI が使えるか（使えなければ候補の仕組みを何も動かさない＝今と同じ見え方）
+    /// 端末の AI が使えるか。使えない機種では、題の候補だけを決まった文の型で作る
+    /// （2026-12-19 板「最高の案」の案4・`PostTitleIdeas`。説明とタグの候補は出さない。回数も数えない）
     var suggestsPosts: Bool { OnDeviceAI.isAvailable }
 
     /// 候補の材料（端末の中にあるものだけ: 撮影地・結んだ観光スポットと台帳の季節と時間帯・撮った日時）
@@ -941,21 +943,24 @@ final class UploadViewModel: ObservableObject {
         }
         input.takenOn = item.prepared.takenOn
         input.takenHour = PostSuggest.hour(fromExif: item.prepared.exif?.dateTimeOriginal)
-        input.labels = postSuggestLabels[item.id] ?? []
+        input.labels = postSuggestLabels[item.id]?.labels ?? []
         return input
     }
 
-    /// 候補を作り直す鍵（画面の `.task(id:)` が見る）。使えない機種では nil（何も動かさない）
+    /// 候補を作り直す鍵（画面の `.task(id:)` が見る）。AI か決まった文の型かも入れる（設定で Apple Intelligence を切り替えたら作り直す）
     func postSuggestKey(for item: PendingPhoto) -> String? {
-        guard suggestsPosts else { return nil }
-        return item.id.uuidString + "|" + PostSuggest.key(postSuggestInput(for: item))
+        item.id.uuidString + "|" + (suggestsPosts ? "ai" : "template") + "|" + PostSuggest.key(postSuggestInput(for: item))
     }
 
     /// 1枚の候補を作る（材料が変わったときだけ）。失敗しても何も出さないだけ（投稿は止めない）
     func loadPostSuggestion(for id: UUID) async {
-        guard suggestsPosts, let item = items.first(where: { $0.id == id }) else { return }
-        let key = PostSuggest.key(postSuggestInput(for: item))
+        guard let item = items.first(where: { $0.id == id }) else { return }
+        let key = (suggestsPosts ? "ai|" : "template|") + PostSuggest.key(postSuggestInput(for: item))
         guard postSuggestKeys[id] != key else { return }
+        guard suggestsPosts else {
+            await loadTemplateTitles(for: item, key: key)
+            return
+        }
         // 札 #658: 上限に達していたら AI を呼ばず、候補を出さない（ダイアログは出さない）
         if postSuggestQuotaOn, let block = postSuggestQuota.blocked {
             postSuggestBlocked = block
@@ -963,18 +968,35 @@ final class UploadViewModel: ObservableObject {
         }
         postSuggestKeys[id] = key
         // 写真の中身（Vision の分類）は写真ごとに1回だけ。試験の切り替え（`-JPOnDeviceAI`）の回は写真を読まない
-        if postSuggestLabels[id] == nil {
-            postSuggestLabels[id] = OnDeviceAI.mode == nil
-                ? await PostSuggester.labels(for: item.prepared.thumbnail ?? item.prepared.data) : []
-        }
         var filled = postSuggestInput(for: item)
-        filled.labels = postSuggestLabels[id] ?? []
+        filled.labels = await photoLabels(for: item, minimum: PostSuggest.labelConfidence)
         let result = await runPostSuggest(filled, nil)
         // 待っている間に材料が変わった・写真が外れた回は捨てる（新しい回が作り直す）
         guard postSuggestKeys[id] == key, items.contains(where: { $0.id == id }) else { return }
         postSuggestions[id] = result
         // 数えるのは候補を画面に出した回だけ（AI が答えなかった回は数えない）
         if result != nil, postSuggestQuotaOn { postSuggestQuota.count() }
+    }
+
+    /// 端末の AI が使えない機種の題の候補（案4・`PostTitleIdeas`）。AI を呼ばないので回数は数えない。
+    /// 写っているものは確からしさ `PostTitleIdeas.labelConfidence` 以上の分類だけ
+    private func loadTemplateTitles(for item: PendingPhoto, key: String) async {
+        let id = item.id
+        postSuggestKeys[id] = key
+        var filled = postSuggestInput(for: item)
+        filled.labels = await photoLabels(for: item, minimum: PostTitleIdeas.labelConfidence)
+        let titles = PostTitleIdeas.titles(filled)
+        guard postSuggestKeys[id] == key, items.contains(where: { $0.id == id }) else { return }
+        postSuggestions[id] = titles.isEmpty ? nil : PostSuggest.Result(titles: titles, fromTemplate: true)
+    }
+
+    /// 写真の中身（Vision の分類）。写真ごと、下限ごとに1回だけ読む。試験の切り替え（`-JPOnDeviceAI`）の回は写真を読まない
+    private func photoLabels(for item: PendingPhoto, minimum: Float) async -> [String] {
+        if let cached = postSuggestLabels[item.id], cached.minimum == minimum { return cached.labels }
+        let labels = OnDeviceAI.mode == nil
+            ? await PostSuggester.labels(for: item.prepared.thumbnail ?? item.prepared.data, minimum: minimum) : []
+        postSuggestLabels[item.id] = (minimum, labels)
+        return labels
     }
 
     /// 題の候補の場所に出す1行（上限に達して、この写真に候補が無いとき）
@@ -986,6 +1008,11 @@ final class UploadViewModel: ObservableObject {
     /// 題の欄の下に出す候補（欄が空のときだけ）
     func titleSuggestions(for item: PendingPhoto) -> [String] {
         PostSuggest.showsTitles(postSuggestions[item.id], title: item.title)
+    }
+
+    /// 題の候補が決まった文の型で作ったものか（AI の使えない機種・札の印と下の1行を変える）
+    func titleSuggestionsFromTemplate(for item: PendingPhoto) -> Bool {
+        postSuggestions[item.id]?.fromTemplate == true
     }
 
     /// 説明の欄の下に出す候補（欄が空のときだけ）
