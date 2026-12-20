@@ -8,10 +8,16 @@ import SwiftUI
 /// - 光の時刻の節（日付を送れる詳しい表）はこの下にそのまま残す
 /// - 2026-12-16（頁29 案1）: 帯を作れる日は、3つの時刻の代わりに **1日の光の帯**（`SpotDayBand`）を出す。
 ///   白い線が今、その上に「〜まで あと34分」。棒は帯と同じ目盛りにそろえる。帯を作れない日（白夜、極夜）は3つの時刻のまま
+/// - 2026-12-19（頁40 案2）: 帯の下に「いま出ると 16:42 に着きます」（`SpotDayBandView` の `travelSeconds`）。
+///   帯を作れない日は出さない（光との前後を言えないので）
 struct SpotGoldenCard: View {
     let light: SpotShotHours.Light?
     let hours: SpotShotHours.Hours?
     var band: SpotDayBand? = nil
+    /// 今いる場所からの車の所要時間（秒）。帯の下の「いま出ると…に着きます」に使う（頁40 案2・`SpotArrival`）
+    var travelSeconds: Int? = nil
+    /// 所要時間を聞いている最中（帯の下に行の骨組みを出す）
+    var travelPending = false
 
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -26,7 +32,7 @@ struct SpotGoldenCard: View {
                     .foregroundStyle(WebTheme.accent)
                     .accessibilityAddTraits(.isHeader)
                 if let band {
-                    SpotDayBandView(band: band)
+                    SpotDayBandView(band: band, travelSeconds: travelSeconds, arrivalPending: travelPending)
                 } else if let light {
                     lightRow(light)
                 }

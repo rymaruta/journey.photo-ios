@@ -98,7 +98,7 @@ final class SpotLightEditUXTests: XCTestCase {
     func testDirectionsTileKeepsItsNameWhileOpening() async throws {
         let page = try AppSources.code("Sources/JourneyPhoto/Features/Spots/OfficialSpotView.swift")
         XCTAssertFalse(page.contains(#"L("開いています…", "Opening…")"#), "探している間に札の名前が替わる")
-        XCTAssertTrue(page.contains("filled: false, busy: openingDirections)"), "探している間の輪が無い")
+        XCTAssertTrue(page.contains("filled: false, busy: openingDirections,"), "探している間の輪が無い")
         let parts = try AppSources.code("Sources/JourneyPhoto/Features/Spots/SpotDetailParts.swift")
         XCTAssertTrue(parts.contains("if busy {\n                ProgressView()"), "札に輪を出す口が無い")
     }

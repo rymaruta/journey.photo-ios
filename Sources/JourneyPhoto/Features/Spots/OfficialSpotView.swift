@@ -85,6 +85,12 @@ struct OfficialSpotView: View {
     @State private var directionsTask: Task<Void, Never>?
     /// 頁が出ているか（「経路」を探している間に離れたら開かない）
     @State private var onScreen = false
+    /// 今いる場所（頁40 案2「着く頃の光」）。**許可を尋ねない**——もう許されている人だけ km 級で1回取る（`locateIfAllowed`）
+    @StateObject private var location = CurrentLocation()
+    /// 今いる場所からの車の所要時間（秒）。取れなければ nil で、「経路」の下の字も帯の下の行も出さない（`SpotArrival`）
+    @State private var driveSeconds: Int?
+    /// 聞き終えた（取れた・取れなかった）。聞いている間だけ骨組みを出す（`drivePending`）
+    @State private var driveSettled = false
     /// 文字サイズ。アクセシビリティの大きさでは「光の時刻」の行を縦に積む
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -181,7 +187,8 @@ struct OfficialSpotView: View {
                 actions
                 // 撮影に向く時間帯（案6・板 15g）: 今日の日の出・夕焼け・日の入りと、写真が多く撮られた時間の棒
                 // 2026-12-16（頁29 案1）: 帯を作れる日は、3つの時刻の代わりに1日の光の帯
-                SpotGoldenCard(light: goldenLight, hours: shotHours, band: dayBand)
+                SpotGoldenCard(light: goldenLight, hours: shotHours, band: dayBand, travelSeconds: driveSeconds,
+                               travelPending: drivePending)
                 // 「この観光スポットから、次の一枚へ（見つける → 行く → 撮る → 残す）」の説明の帯は消した
                 // （2026-11-23 判断: CLAUDE.md「見れば分かる・説明文に頼らない」。押せない説明の行で、各段は
                 // この頁の本物の操作——経路・作例を重ねて撮る・投稿する——が担う。板 SpotDetail にも無い）
@@ -244,6 +251,9 @@ struct OfficialSpotView: View {
             guard !spot.isDraft else { wantEntry = nil; return }
             wantEntry = await environment.spotWants.file()?.entry(slug: spot.slug)
         }
+        // 着く頃の光（頁40 案2）: 頁を開いたら、許可がある人だけ位置を1回取り、取れたら車の所要時間を1回聞く。
+        // 頁を離れたら取り消す（`.task` が止める）。スポットや位置が変わったときだけ聞き直す
+        .task(id: driveTaskKey) { await loadDriveTime() }
         .task(id: "links|\(spot.spotId)|\(linkRevision.value)") {
             let links = await environment.spots.fetchPhotoLinks()
             guard !Task.isCancelled else { return }
@@ -565,7 +575,7 @@ struct OfficialSpotView: View {
             } label: {
                 // 行きたい＝旗（2026-11-14 判断・#593。いいねのハートと紛れないよう旗にそろえる。保存済みは塗り・まだは線）
                 SpotDetailParts.actionLabel(icon: wanted ? "flag.fill" : "flag",
-                                            title: L("行きたい", "Want to go"), filled: wanted)
+                                            title: L("行きたい", "Want to go"), filled: wanted, fillsHeight: true)
             }
             .buttonStyle(.plain)
             // 読み上げでも、もう入れてあるかが分かるように（見た目は旗の塗りだけで分けている）
@@ -577,7 +587,7 @@ struct OfficialSpotView: View {
                 tripAdd = TripAddTarget(place: TripDraft.place(spot: shown), wishKey: wishKey)
             } label: {
                 SpotDetailParts.actionLabel(icon: "calendar.badge.plus", title: L("旅行プランに入れる", "Add to trip"),
-                                            filled: false)
+                                            filled: false, fillsHeight: true)
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("spot.official.trip")
@@ -597,17 +607,61 @@ struct OfficialSpotView: View {
             } label: {
                 // 探している間も名前は「経路」のまま、記号の代わりに輪を出す（2026-10-11 判断:
                 // 「開いています…」は3つ並びの札に入らず、大きな文字で切れた）
+                // 名前の下に車の所要時間（頁40 案2・取れたときだけ）
                 SpotDetailParts.actionLabel(icon: "arrow.triangle.turn.up.right.diamond",
                                             title: L("経路", "Directions"),
-                                            filled: false, busy: openingDirections)
+                                            filled: false, busy: openingDirections,
+                                            note: SpotArrival.driveText(driveSeconds), notePending: drivePending,
+                                            fillsHeight: true)
             }
             .buttonStyle(.plain)
             .disabled(openingDirections)
-            .accessibilityValue(openingDirections ? L("開いています", "Opening") : "")
+            .accessibilityValue(openingDirections ? L("開いています", "Opening") : (SpotArrival.driveSpoken(driveSeconds) ?? ""))
             .accessibilityLabel(L("\(spot.name)への経路", "Directions to \(spot.name)"))
             .accessibilityHint(L("Apple のマップで開きます", "Opens in Apple Maps"))
             .accessibilityIdentifier("spot.official.directions")
         }
+    }
+
+    // MARK: - 着く頃の光（頁40 案2・2026-12-19）
+
+    /// 取れた位置（km 級）。まだ・取れない・許可が無いときは nil
+    private var locatedOrigin: Photo.Coords? {
+        guard case let .located(lat, lng) = location.state else { return nil }
+        return Photo.Coords(lat: lat, lng: lng)
+    }
+
+    /// 車の所要時間を待っている間か（位置を取っている、取れて聞いている）。許可の無い人・取れなかった人は false
+    private var drivePending: Bool {
+        guard spot.coords != nil, driveSeconds == nil, !driveSettled else { return false }
+        switch location.state {
+        case .locating, .located: return true
+        default: return false
+        }
+    }
+
+    private var driveTaskKey: String {
+        let origin = locatedOrigin.map { "\($0.lat),\($0.lng)" } ?? "-"
+        return "drive|\(spot.slug)|\(origin)"
+    }
+
+    /// 位置がまだなら（許可がある人だけ）取りにいく。取れていれば車の所要時間を聞く。
+    /// 取れない・返らない・時間切れは nil のまま（行ごと出さない）
+    private func loadDriveTime() async {
+        driveSettled = false
+        guard let coords = spot.coords else {
+            driveSeconds = nil
+            return
+        }
+        guard let origin = locatedOrigin else {
+            driveSeconds = nil
+            location.locateIfAllowed()
+            return
+        }
+        let seconds = await SpotDirections.driveSeconds(slug: spot.slug, name: spot.name, coords: coords, from: origin)
+        guard !Task.isCancelled else { return }
+        driveSeconds = seconds
+        driveSettled = true
     }
 
     /// 今いる場所からの経路。探している間に頁を離れたら開かない（`SpotDirections.openDirections`）

@@ -42,6 +42,34 @@ enum SpotDirections {
         ])
     }
 
+    /// 車の所要時間を聞いて待つ上限（秒）。行き先を探し直す `directionsTimeout` を含む。過ぎたら出さない
+    static let driveTimeout: Double = 8
+
+    /// 聞いた所要時間の控え（アプリを開いている間だけ・`SpotArrival.DriveMemo`）
+    private static var driveMemo = SpotArrival.DriveMemo()
+
+    /// 今いる場所（km 級の座標）から観光スポットまでの**車の所要時間（秒）**（頁40 案2「着く頃の光」）。
+    /// 行き先は「経路」と同じく名前で探し直した地点。返らない・断られた・`driveTimeout` 秒で返らない・
+    /// 取り消された（頁を離れた）ときは nil（画面は行ごと出さない）。
+    /// 同じスポット・ほぼ同じ所から10分以内に聞いた答えがあれば、聞き直さない
+    static func driveSeconds(slug: String, name: String, coords: Photo.Coords, from origin: Photo.Coords) async -> Int? {
+        guard SpotArrival.asksDrive(from: origin, to: coords) else { return nil }
+        if let memo = driveMemo.seconds(slug: slug, origin: origin, now: Date()) { return memo }
+        let seconds = await AsyncTimeout.firstWithin(seconds: driveTimeout) { () async -> Int? in
+            // 見込みに要るのは座標だけ（行き先は「経路」と同じく名前で探し直した地点の座標）
+            let target = await item(name: name, coords: coords).placemark.coordinate
+            // 出発は約1kmに丸めて渡す（位置の説明文と `docs/APP_REVIEW.md` のとおり。控えの升目と同じ丸め）
+            let source = CLLocationCoordinate2D(latitude: (origin.lat * 100).rounded() / 100,
+                                                longitude: (origin.lng * 100).rounded() / 100)
+            guard case .answer(.seconds(let s)) = await TravelEstimator.eta(from: source, to: target,
+                                                                            mode: .automobile) else { return nil }
+            return s
+        }
+        guard let seconds, !Task.isCancelled else { return nil }
+        driveMemo.store(seconds, slug: slug, origin: origin, now: Date())
+        return seconds
+    }
+
     /// 探し終えたあとに Apple のマップを開いてよいか。**取り消された・画面を離れた回は開かない**
     /// （判断を値で試せるように切り出した・2026-10-11）
     nonisolated static func shouldOpen(cancelled: Bool, stillWanted: Bool) -> Bool {
