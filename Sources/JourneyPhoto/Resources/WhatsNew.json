@@ -2,6 +2,18 @@
   "_comment": "「新しくなったこと」の中身（WhatsNew.swift）。版ごとに1つ足す。version はその項目が初めて入る版（MARKETING_VERSION）。新しい版を上に。destination は home / search / map / mypage（下の札）か passBook / visitedMap / tripPlans（ホームに積む画面）のどれか（無ければ説明だけ）。symbol は SF Symbols の名前。announce: true を付けた版だけ起動でシートを出す（無ければホームの印だけ・札 #628。大きく変わる版にだけ付ける、決めるのは owner）",
   "releases": [
     {
+      "version": "1.5.25",
+      "date": "2026-12-21",
+      "items": [
+        {
+          "symbol": "photo.on.rectangle.angled",
+          "title": { "ja": "今日撮った写真をすぐ載せる", "en": "Post today's photos right away" },
+          "detail": { "ja": "その日に撮った写真が2枚以上あると、ホームの一番上に札が出ます。場所ごとに分けてあるので、「見て載せる」から選んでそのまま載せられます。家の近くで撮った写真も出ます。", "en": "When you take two or more photos in a day, a card appears at the top of Home. Photos are grouped by place, so tap Review and post to pick and post them. Photos taken near home show up too." },
+          "destination": "home"
+        }
+      ]
+    },
+    {
       "version": "1.5.24",
       "date": "2026-12-20",
       "items": [

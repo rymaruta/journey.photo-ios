@@ -17,7 +17,13 @@ final class NoGuideNeededTests: XCTestCase {
         XCTAssertFalse(TripAlbumDraft.eyebrowSpoken.contains("現像"))
         let card = try AppSources.text("Sources/JourneyPhoto/Features/Gallery/HomeTripDraftCard.swift")
         XCTAssertTrue(card.contains("Text(DeviceTrips.tripTitle(of: trip, name: name))"), "札の題が旅の名前でない")
-        XCTAssertTrue(card.contains("Text(eyebrow: TripAlbumDraft.eyebrow)"))
+        XCTAssertTrue(card.contains("Text(eyebrow: TripAlbumDraft.eyebrow(for: trip))"))
+        // 今日撮った写真の一冊は眉だけ替える（2026-12-21・`TodayDraft`）
+        let trip = LibraryTrip(id: "a1", shots: [], start: Date(), end: Date(), days: [], center: nil, timeZone: .current)
+        let today = LibraryTrip(id: TodayDraft.idPrefix + "2026-12-21", shots: [], start: Date(), end: Date(), days: [],
+                                center: nil, timeZone: .current)
+        XCTAssertEqual(TripAlbumDraft.eyebrow(for: trip), "旅の下書きができました")
+        XCTAssertEqual(TripAlbumDraft.eyebrow(for: today), "今日撮った写真")
         for path in ["Sources/JourneyPhoto/Features/Gallery/HomeTopCardView.swift",
                      "Sources/JourneyPhoto/Features/Gallery/HomeTripDraftCard.swift"] {
             XCTAssertNil(try AppSources.text(path).range(of: #"L\("[^"]*現像"#, options: .regularExpression),

@@ -30,7 +30,7 @@ enum DevelopPreview {
 
     /// 見本の旅（帰ってきたばかりの3日の旅と、1年前の今日の旅）。見本でなければ空
     static func trips(now: Date = Date()) -> [LibraryTrip] {
-        guard PreviewSession.develop else { return [] }
+        guard PreviewSession.develop, !PreviewSession.developToday else { return [] }
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = .current
         let today = calendar.startOfDay(for: now)
@@ -42,6 +42,21 @@ enum DevelopPreview {
         let old = make(start: calendar.date(byAdding: .day, value: -1, to: yearAgoDay) ?? yearAgoDay, days: 3,
                        perDay: 3, lat: 24.33, lng: 124.09, offset: 4, calendar: calendar)
         return [recent, old]
+    }
+
+    /// 今日撮った写真の見本（`PreviewSession.developToday`）。家（東京）の近くで朝から6枚、うち1枚は位置なし。見本でなければ空
+    static func todayShots(now: Date = Date()) -> [LibraryShot] {
+        guard PreviewSession.developToday else { return [] }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .current
+        let start = calendar.startOfDay(for: now).addingTimeInterval(8 * 3600)
+        return (0..<6).map { k in
+            let date = start.addingTimeInterval(Double(k) * 20 * 60)
+            let located = k != 3
+            return LibraryShot(id: "\(idPrefix)\(assets[k % assets.count])", date: date,
+                               lat: located ? 35.68 + Double(k) * 0.001 : nil,
+                               lng: located ? 139.76 + Double(k) * 0.001 : nil)
+        }
     }
 
     /// 見本の地名（旅の id → 地名）

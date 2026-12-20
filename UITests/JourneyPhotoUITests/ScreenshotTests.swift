@@ -13235,6 +13235,32 @@ final class ScreenshotTests: JPUITestCase {
         shoot(again, "120j-ホーム（「あとで」の後）")
     }
 
+    /// **今日撮った写真の札**（2026-12-21・板 41b・`TodayDraft`）。見本（`-JPPreviewDevelopToday`・家の近くで今日6枚、
+    /// 1枚は位置なし）で、ホームの札 → 見直し（6枚すべてを選んだまま）→ 戻って「あとで」で札が畳まれる、を見る
+    func testCapturesTodayDraft() {
+        let app = launchTrunk(["-JPPreviewDevelop", "YES", "-JPPreviewDevelopToday", "YES"])
+        let card = app.descendants(matching: .any)["home.todayDraft"].firstMatch
+        guard expect(card.waitForExistence(timeout: 25), "ホームの今日撮った写真の札", app) else { return }
+        XCTAssertFalse(app.descendants(matching: .any)["home.tripDraft"].exists, "今日の見本で旅の札も出ている")
+        waitUntilStill(card)
+        shoot(app, "121a-ホーム（今日撮った写真の札）")
+        let review = app.buttons["home.develop"].firstMatch
+        guard expect(review.isHittable, "押せる「見て載せる」", app) else { return }
+        XCTAssertGreaterThanOrEqual(review.frame.height, 44, "「見て載せる」が 44pt 未満")
+        review.tap()
+        let post = app.buttons["tripDraft.post"].firstMatch
+        guard expect(post.waitForExistence(timeout: 10), "今日の写真の見直し", app) else { return }
+        // 位置の無い1枚も初めから選んである
+        XCTAssertTrue(post.label.contains("6"), "今日の6枚が初めから選ばれていない（\(post.label)）")
+        waitUntilStill(post)
+        shoot(app, "121b-今日の写真（場所ごとの見直し）")
+        app.buttons["tripDraft.close"].firstMatch.tap()
+        let later = app.buttons["home.tripDraft.later"].firstMatch
+        guard expect(later.waitForExistence(timeout: 10) && later.isHittable, "今日の札の「あとで」", app) else { return }
+        later.tap()
+        XCTAssertTrue(card.waitForNonExistence(timeout: 5), "「あとで」を押しても今日の札が残る")
+    }
+
     /// **①②の状態**（2026-11-12 札 #543・章「状態」）。一部の写真だけ許可（札の一言）と、
     /// 圏外（1年前の閲覧の一言）。見本で必ず出るので、**出なければ落とす**
     func testCapturesDevelopStates() {
