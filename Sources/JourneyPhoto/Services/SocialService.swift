@@ -262,6 +262,9 @@ struct SocialService {
         /// ——50人で切ったぶん・一覧が追いついていないぶん・ブロックで
         /// 落としたぶんがあるため（`api-user/src/follow.ts` の注記）。
         let total: Int
+        /// 一覧に入っている人数（サーバーがブロックの関係を落としたあと）。古いサーバー・フォロー一覧の画面は読まない。
+        /// いいねした人（`photoLikers`）では、`total − listed` が名前の出ない前のいいね（`PhotoLikers.earlier`）
+        var listed: Int?
     }
 
     /// 誰でも読める（フォロワー数・フォロー数）。
@@ -292,6 +295,13 @@ struct SocialService {
 
     func followers(userId: String) async throws -> FollowList {
         try await api.authorized(.get, "/users/\(encoded(userId))/followers", as: FollowList.self)
+    }
+
+    /// 自分の写真にいいねした人（新しい順・50人ずつ・持ち主だけ・2026-12-19 案5・`api-user/src/likers.ts`）。
+    /// 他人の写真・無い写真は 404
+    func photoLikers(photoId: String, offset: Int = 0) async throws -> FollowList {
+        try await api.authorized(.get, "/user/photos/\(encoded(photoId))/likers",
+                                 query: offset > 0 ? ["offset": "\(offset)"] : [:], as: FollowList.self)
     }
 }
 
