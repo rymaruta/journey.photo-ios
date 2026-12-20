@@ -20,19 +20,32 @@ struct PostSuggestChips: View {
 
     let kind: Kind
     let candidates: [String]
+    /// 題の候補を、端末の AI ではなく決まった文の型で作った（AI の使えない機種・2026-12-19 板「最高の案」の案4・40h）。
+    /// 印はきらめき（AI）ではなく真鍮の場所の印にし、読み上げで「AI」と言わない。並びの下に作り方の1行を添える
+    var fromTemplate = false
     let onPick: (String) -> Void
 
     var body: some View {
         switch kind {
         case .title:
-            FlowLayout(spacing: JPSpace.xs, lineSpacing: 0) {
-                ForEach(Array(candidates.enumerated()), id: \.offset) { index, text in
-                    titleChip(text)
-                        .accessibilityIdentifier("upload.suggest.title.\(index)")
+            VStack(alignment: .leading, spacing: 2) {
+                FlowLayout(spacing: JPSpace.xs, lineSpacing: 0) {
+                    ForEach(Array(candidates.enumerated()), id: \.offset) { index, text in
+                        titleChip(text)
+                            .accessibilityIdentifier("upload.suggest.title.\(index)")
+                    }
+                }
+                // 札の上下の押せるだけの余白（5＋5）のぶん、並びを欄に寄せる（見た目の間は前の欄の間のまま）
+                .padding(.vertical, -PillChip.tapSlack)
+                if fromTemplate {
+                    // 板 40h: どう作った候補か（AI ではないこと）を1行で
+                    Text(PostTitleIdeas.note)
+                        .font(JPFont.caption)
+                        .foregroundStyle(WebTheme.text3)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("upload.suggest.templateNote")
                 }
             }
-            // 札の上下の押せるだけの余白（5＋5）のぶん、並びを欄に寄せる（見た目の間は前の欄の間のまま）
-            .padding(.vertical, -PillChip.tapSlack)
         case .caption:
             ForEach(Array(candidates.prefix(1).enumerated()), id: \.offset) { _, text in
                 captionChip(text)
@@ -41,9 +54,9 @@ struct PostSuggestChips: View {
         }
     }
 
-    /// 真鍮のきらめき（AI の候補の印）。読み上げは札の名前で言うので隠す
+    /// 真鍮のきらめき（AI の候補の印）。決まった文の型の題の候補は場所の印（板 40h）。読み上げは札の名前で言うので隠す
     private var mark: some View {
-        Image(systemName: "sparkles")
+        Image(systemName: fromTemplate && kind == .title ? "mappin.and.ellipse" : "sparkles")
             .font(.caption.weight(.semibold))
             .foregroundStyle(WebTheme.accent)
             .accessibilityHidden(true)
@@ -66,7 +79,8 @@ struct PostSuggestChips: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(L("AI の題の候補 \(text)", "AI title suggestion \(text)"))
+        .accessibilityLabel(fromTemplate ? L("題の候補 \(text)", "Title idea \(text)")
+                                         : L("AI の題の候補 \(text)", "AI title suggestion \(text)"))
         .accessibilityHint(L("押すと題に入ります", "Puts this in the title"))
     }
 

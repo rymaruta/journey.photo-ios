@@ -33,8 +33,9 @@ enum PostSuggester {
         return await generate(filled)
     }
 
-    /// 写真に写っているもの（Vision の分類の識別子）。読めなければ空
-    static func labels(for image: Data) async -> [String] {
+    /// 写真に写っているもの（Vision の分類の識別子）。読めなければ空。
+    /// `minimum` は確からしさの下限（AI の材料は `PostSuggest.labelConfidence`、題に直に入れる型は `PostTitleIdeas.labelConfidence`）
+    static func labels(for image: Data, minimum: Float = PostSuggest.labelConfidence) async -> [String] {
         #if canImport(Vision) && os(iOS)
         return await Task.detached(priority: .utility) { () -> [String] in
             let request = VNClassifyImageRequest()
@@ -42,7 +43,7 @@ enum PostSuggester {
             do { try handler.perform([request]) } catch { return [] }
             let observations = request.results ?? []
             return observations
-                .filter { $0.confidence >= PostSuggest.labelConfidence }
+                .filter { $0.confidence >= minimum }
                 .sorted { $0.confidence > $1.confidence }
                 .prefix(PostSuggest.labelCount)
                 .map(\.identifier)

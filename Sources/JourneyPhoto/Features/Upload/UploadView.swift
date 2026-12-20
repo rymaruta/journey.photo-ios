@@ -1599,10 +1599,11 @@ struct UploadView: View {
                 .id(UploadFieldFocus.title(item.id))
                 count(item.title, limit: PostLimits.title)
                 // 端末の AI の題の候補（札 #622・2026-11-15 判断）。欄が空のときだけ出し、押したときだけ入れる。
-                // 使えない機種・OS では候補が無いので、何も出ない（今と同じ見え方）
+                // 使えない機種・OS では、撮った時刻と場所と写っているものから決まった文の型で作る（2026-12-19 案4・`PostTitleIdeas`）
                 let titleIdeas = model.titleSuggestions(for: item)
                 if !titleIdeas.isEmpty && !model.isWorking {
-                    PostSuggestChips(kind: .title, candidates: titleIdeas) { photo.wrappedValue.title = $0 }
+                    PostSuggestChips(kind: .title, candidates: titleIdeas,
+                                     fromTemplate: model.titleSuggestionsFromTemplate(for: item)) { photo.wrappedValue.title = $0 }
                 } else if let line = model.postSuggestLimitLine(for: item), item.title.isEmpty {
                     // 札 #658: 候補の上限（1日20回かつ月300回）。投稿は止めず、候補の場所に小さく1行だけ
                     Text(line)
