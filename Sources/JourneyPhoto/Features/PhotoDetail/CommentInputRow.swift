@@ -15,6 +15,10 @@ struct CommentInputRow: View {
     var onPickMention: (CommentMentions.Candidate) -> Void = { _ in }
     /// 初めて `@` を打った（フォロー中の人をここで読む）
     var onMentionStart: () -> Void = {}
+    /// 「ひとことの候補」を決める2つ（`CommentSuggestions.shows`）。自分の写真・返信中には出さない。
+    /// 既定は自分の写真の扱い（渡さない呼び元では出さない）
+    var isMine = true
+    var replying = false
 
     var body: some View {
         // 打ちかけの `@…` は1回だけ求める（1文字ごとに3回求めていた）
@@ -37,12 +41,37 @@ struct CommentInputRow: View {
                     }
                 }
             }
+            if CommentSuggestions.shows(text: draft.text, isMine: isMine, replying: replying) {
+                suggestions
+                    .transition(.opacity)
+            }
             field
         }
         .animation(.easeOut(duration: 0.15), value: query == nil)
+        .animation(.easeOut(duration: 0.15), value: draft.text.isEmpty)
         .onChange(of: query != nil) { _, typing in
             if typing { onMentionStart() }
         }
+    }
+
+    /// 「ひとことの候補」（2026-12-19 板「最高の案」の案6・40l）。**押すと欄に入るだけで送らない**。
+    /// 札は探すや並べ替えと同じ `PillChip`（34、当たり 44）。欄に入れたら欄へ指を移し、書き足せるようにする
+    private var suggestions: some View {
+        FlowLayout(spacing: JPSpace.xs, lineSpacing: 0) {
+            ForEach(Array(CommentSuggestions.phrases.enumerated()), id: \.offset) { index, phrase in
+                PillChip(title: phrase, selected: false) {
+                    draft.text = CommentSuggestions.filled(phrase, into: draft.text)
+                    focus.wrappedValue = true
+                }
+                .accessibilityHint(L("押すとコメントの欄に入ります。送るのは送信ボタンです", "Puts this in the comment field. Send it with the send button"))
+                .accessibilityIdentifier("photo.commentSuggestion.\(index)")
+            }
+        }
+        // 札の上下の押せるだけの余白（5＋5）のぶん、並びを欄に寄せる（投稿の題の候補と同じ）
+        .padding(.vertical, -PillChip.tapSlack)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(L("ひとことの候補", "Quick comments"))
+        .accessibilityIdentifier("photo.commentSuggestions")
     }
 
     private var field: some View {
