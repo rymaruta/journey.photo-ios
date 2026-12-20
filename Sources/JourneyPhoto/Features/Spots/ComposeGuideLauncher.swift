@@ -42,6 +42,8 @@ struct ComposeGuidePresenter: ViewModifier {
     @ObservedObject var launcher: ComposeGuideLauncher
     /// 撮影地の名前（作例なしの入口は nil）
     let spotName: String?
+    /// 光の残り時間の札に使う場所（観光スポットの座標と時刻帯・頁40 案3）。作例なしの入口は nil（札を出さない）
+    var lightPlace: ComposeLight.Place? = nil
     /// 撮った1枚を投稿へ進める（投稿のシートの入口・撮影スポットの作例の入口）。nil なら「投稿する」を出さない
     var onPost: ((CameraCapture) -> Void)?
     /// 撮る画面を閉じきった
@@ -50,7 +52,8 @@ struct ComposeGuidePresenter: ViewModifier {
     func body(content: Content) -> some View {
         content
             .fullScreenCover(item: $launcher.launch, onDismiss: { onDismiss?() }) { launch in
-                ComposeGuideView(spotName: spotName, samples: launch.samples, startIndex: launch.start, onPost: onPost)
+                ComposeGuideView(spotName: spotName, samples: launch.samples, startIndex: launch.start,
+                                 lightPlace: lightPlace, onPost: onPost)
             }
     }
 }
@@ -58,8 +61,10 @@ struct ComposeGuidePresenter: ViewModifier {
 extension View {
     /// 撮る画面（`ComposeGuidePresenter`）
     func composeGuidePresenter(_ launcher: ComposeGuideLauncher, spotName: String?,
+                               lightPlace: ComposeLight.Place? = nil,
                                onPost: ((CameraCapture) -> Void)? = nil,
                                onDismiss: (() -> Void)? = nil) -> some View {
-        modifier(ComposeGuidePresenter(launcher: launcher, spotName: spotName, onPost: onPost, onDismiss: onDismiss))
+        modifier(ComposeGuidePresenter(launcher: launcher, spotName: spotName, lightPlace: lightPlace,
+                                       onPost: onPost, onDismiss: onDismiss))
     }
 }
