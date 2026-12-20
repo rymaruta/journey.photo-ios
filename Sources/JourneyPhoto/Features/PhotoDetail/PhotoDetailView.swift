@@ -228,6 +228,8 @@ struct PhotoDetailView: View {
     /// 隣の写真と同じく先に灯す——この画面の1枚は答えが来るまで値が替わらない
     @State private var viewerPendingLikes: [String: Bool] = [:]
     @State private var showUnfollowConfirm = false
+    /// 自分の写真の「いいねしてくれた人」のシート（案5・`PhotoLikersSheet`）
+    @State private var showLikers = false
     /// この画面が出ているか・裏にいる間にブロック／通報があったか（`hidden.revision`）
     @State private var isOnScreen = false
     @State private var needsRefilter = false
@@ -2099,6 +2101,9 @@ struct PhotoDetailView: View {
     /// 段の左: いいね・コメント（読む操作）
     @ViewBuilder
     private func readActions(_ proxy: ScrollViewProxy) -> some View {
+        // 自分の写真でいいねがあれば、数は別のボタン（押すと「いいねしてくれた人」・案5・`PhotoLikers`）
+        let opensLikers = !postPreview && PhotoLikers.opens(isMine: isMine, likes: model.likes)
+        HStack(spacing: 0) {
         Button {
             // 端末側のハートも合わせる（圏外でも一覧が出る）
             Task { await toggleLikeHere() }
@@ -2108,15 +2113,34 @@ struct PhotoDetailView: View {
             // **分からない数は出さない**（読み込み前・圏外に「0」と描かない。
             // `actionLabel` は数が nil なら印だけ）
             actionLabel(systemImage: model.liked ? "heart.fill" : "heart",
-                        count: model.likes, pops: likePops)
+                        count: opensLikers ? nil : model.likes, pops: likePops)
         }
         .buttonStyle(.plain)
         // 読み上げは「いいね、N」（印の名前と数字を連ねない）
         .accessibilityLabel(L("いいね", "Like"))
-        .accessibilityValue(model.likes.map { "\($0)" } ?? "")
+        .accessibilityValue(opensLikers ? "" : model.likes.map { "\($0)" } ?? "")
         .accessibilityAddTraits(model.liked ? .isSelected : [])
         // UI テストが名指しで押す（`CriticalFlowTests`・2026-10-22）
         .accessibilityIdentifier("photo.like")
+        if opensLikers, let likes = model.likes {
+            // 数だけのボタン（板 40j）。ハートのすぐ右（ハートの右の余白 6 のあと、字の間がほぼ同じ 5 に見える）。
+            // 当たりは右へだけ広げ、ハートの当たりに重ねない
+            Button {
+                showLikers = true
+            } label: {
+                Text("\(likes)")
+                    .font(JPFont.body.monospacedDigit())
+                    .foregroundStyle(Color.white)
+                    .padding(.trailing, 6)
+                    .frame(minWidth: WebTheme.minTapTarget, minHeight: WebTheme.minTapTarget, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .padding(.leading, -1)
+            .accessibilityLabel(PhotoLikers.buttonLabel(likes))
+            .accessibilityIdentifier("photo.likers")
+        }
+        }
 
         // 吹き出しを押すと下のコメントへ送る。**数は取れたときだけ**
         // ——読み込み前・圏外に「0」を出すと「まだ無い」と読まれる。
@@ -2184,6 +2208,8 @@ struct PhotoDetailView: View {
                 }
             }
             .padding(.horizontal, -6)
+            // 「いいねしてくれた人」（案5）。**`screenBody` の鎖に足さない**（型検査が時間内に終わらなくなる）
+            .sheet(isPresented: $showLikers) { PhotoLikersSheet(photoId: current.id) }
             // 2026-12-11（札 #875）: 段が写真のすぐ下に来たので、段の下の区切り線は引かない（案の模型どおり。
             // 写真と題の間に段があり、線で切ると題が段から離れて見える）。区切りは下のコメント2件の上の線
             // **いま押した操作の知らせを先に出す。** 前に出た `model.errorMessage`
