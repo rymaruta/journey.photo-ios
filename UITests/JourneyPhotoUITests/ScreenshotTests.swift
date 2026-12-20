@@ -8231,11 +8231,12 @@ final class ScreenshotTests: JPUITestCase {
     func testCapturesMapWishlistBar() {
         let app = launchTrunk(["-JPTripPlanFixture", "YES", "-JPPreviewWishlist", "YES"])
         defer { app.terminate() }
-        simulateLocation()
         let tabBar = app.tabBars.firstMatch
         guard tabBar.waitForExistence(timeout: 20), tabBar.buttons.count > 3 else {
             return unreached(app, "下のタブ")
         }
+        // 現在地は下のタブが出てから渡す（近くの写真の試験と同じ順）
+        simulateLocation()
         tabBar.buttons.element(boundBy: 3).tap()
         let wish = app.buttons["map.wishlist"].firstMatch
         guard wish.waitForExistence(timeout: 25) else { return unreached(app, "マップの行きたい場所の札", probes: ["map.wishlist"]) }
@@ -8244,7 +8245,7 @@ final class ScreenshotTests: JPUITestCase {
         // 件数が読み終わるのを待つ（骨組みのまま撮らない）
         waitForPredicate(plans, "label CONTAINS %@", ["件"], timeout: 15)
         let nearby = app.buttons["map.nearby"].firstMatch
-        _ = nearby.waitForExistence(timeout: 10)
+        _ = nearby.waitForExistence(timeout: 20)
         waitUntilStill(wish)
         shoot(app, "13w-マップ（行きたい場所と旅行プランの札・18b）")
         XCTAssertTrue(wish.label.contains("行きたい場所 5"), "行きたい場所の数が見本の5か所でない: \(wish.label)")
