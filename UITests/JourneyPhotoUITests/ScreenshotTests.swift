@@ -8225,7 +8225,7 @@ final class ScreenshotTests: JPUITestCase {
     }
 
     /// **マップの行きたい場所と旅行プランの札**（板「12 最高の案」18b・2026-12-20）。行きたい場所を5か所と、
-    /// 見本の旅行プラン2つ（`-JPTripPlanFixture`）を持つ見本の利用者で地図を開く。札が2つの口（行きたい場所・旅行プランの件数）で、
+    /// 見本の旅行プラン3つ（`-JPTripPlanFixture`: 金沢・福井、函館、京都とブラジル）を持つ見本の利用者で地図を開く。札が2つの口（行きたい場所・旅行プランの件数）で、
     /// 近くの写真と1段に並ぶこと、右の口を押すと旅行プランの一覧が1回で開くことを確かめる。
     /// 近くの写真は現在地が取れた回だけ出るので、出たときだけ同じ段かを見る
     func testCapturesMapWishlistBar() {
@@ -8248,7 +8248,7 @@ final class ScreenshotTests: JPUITestCase {
         waitUntilStill(wish)
         shoot(app, "13w-マップ（行きたい場所と旅行プランの札・18b）")
         XCTAssertTrue(wish.label.contains("行きたい場所 5"), "行きたい場所の数が見本の5か所でない: \(wish.label)")
-        XCTAssertTrue(plans.label.contains("旅行プラン 2件"), "旅行プランの件数が見本の2件でない: \(plans.label)")
+        XCTAssertTrue(plans.label.contains("旅行プラン 3件"), "旅行プランの件数が見本の3件でない: \(plans.label)")
         XCTAssertGreaterThanOrEqual(wish.frame.height, 44, "行きたい場所の口が 44pt 未満")
         XCTAssertGreaterThanOrEqual(plans.frame.height, 44, "旅行プランの口が 44pt 未満")
         XCTAssertGreaterThanOrEqual(plans.frame.width, 44, "旅行プランの口の幅が 44pt 未満")
