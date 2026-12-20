@@ -279,6 +279,9 @@ final class SunTimesTests: XCTestCase {
                 for ymd in days2026 {
                     let s = try XCTUnwrap(SunTimes.compute(ymd, lat: lat, lng: lng))
                     let r = try XCTUnwrap(SunTimes.altitudeRange(ymd, lat: lat, lng: lng))
+                    // 時刻がある日は方角もある（境目で方角だけ抜けない）
+                    if (s.sunrise == nil) != (s.sunriseAzimuth == nil) { oneSided.append("\(lat),\(lng) \(ymd) 日の出の方角") }
+                    if (s.sunset == nil) != (s.sunsetAzimuth == nil) { oneSided.append("\(lat),\(lng) \(ymd) 日の入りの方角") }
                     for (h, a, b) in pairs(s) {
                         if (a == nil) != (b == nil) { oneSided.append("\(lat),\(lng) \(ymd) \(h)") }
                         let crosses = r.min <= h && r.max > h

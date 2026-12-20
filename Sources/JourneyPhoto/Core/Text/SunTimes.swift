@@ -170,8 +170,10 @@ struct SunTimes: Equatable {
     private static func azimuth(_ target: Target, lat: Double, _ p: Position, _ side: Double) -> Double? {
         let phi = lat * rad, h = target.altitude(p) * rad
         let c = (sin(p.decl) - sin(phi) * sin(h)) / (cos(phi) * cos(h))
-        guard c.isFinite, c >= -1, c <= 1 else { return nil }
-        let a = acos(c) / rad
+        guard c.isFinite else { return nil }
+        // 時刻がある日は方角も出す。白夜・極夜の境目では c が ±1 をほんの少し越える（真北・真南の近く）。
+        // 越えたぶんは端に寄せる（Web の `azimuthAt` と同じ・2026-12-20 のレビュー）
+        let a = acos(max(-1, min(1, c))) / rad
         return side < 0 ? a : 360 - a
     }
 
