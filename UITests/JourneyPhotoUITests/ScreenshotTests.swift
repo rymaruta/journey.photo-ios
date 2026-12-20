@@ -8224,6 +8224,50 @@ final class ScreenshotTests: JPUITestCase {
         close.tap()
     }
 
+    /// **マップの行きたい場所と旅行プランの札**（板「12 最高の案」18b・2026-12-20）。行きたい場所を5か所と、
+    /// 見本の旅行プラン2つ（`-JPTripPlanFixture`）を持つ見本の利用者で地図を開く。札が2つの口（行きたい場所・旅行プランの件数）で、
+    /// 近くの写真と1段に並ぶこと、右の口を押すと旅行プランの一覧が1回で開くことを確かめる。
+    /// 近くの写真は現在地が取れた回だけ出るので、出たときだけ同じ段かを見る
+    func testCapturesMapWishlistBar() {
+        let app = launchTrunk(["-JPTripPlanFixture", "YES", "-JPPreviewWishlist", "YES"])
+        defer { app.terminate() }
+        simulateLocation()
+        let tabBar = app.tabBars.firstMatch
+        guard tabBar.waitForExistence(timeout: 20), tabBar.buttons.count > 3 else {
+            return unreached(app, "下のタブ")
+        }
+        tabBar.buttons.element(boundBy: 3).tap()
+        let wish = app.buttons["map.wishlist"].firstMatch
+        guard wish.waitForExistence(timeout: 25) else { return unreached(app, "マップの行きたい場所の札", probes: ["map.wishlist"]) }
+        let plans = app.buttons["map.tripPlans"].firstMatch
+        XCTAssertTrue(plans.waitForExistence(timeout: 10), "行きたい場所の札に旅行プランの口が無い")
+        // 件数が読み終わるのを待つ（骨組みのまま撮らない）
+        waitForPredicate(plans, "label CONTAINS %@", ["件"], timeout: 15)
+        let nearby = app.buttons["map.nearby"].firstMatch
+        _ = nearby.waitForExistence(timeout: 10)
+        waitUntilStill(wish)
+        shoot(app, "13w-マップ（行きたい場所と旅行プランの札・18b）")
+        XCTAssertTrue(wish.label.contains("行きたい場所 5"), "行きたい場所の数が見本の5か所でない: \(wish.label)")
+        XCTAssertTrue(plans.label.contains("旅行プラン 2件"), "旅行プランの件数が見本の2件でない: \(plans.label)")
+        XCTAssertGreaterThanOrEqual(wish.frame.height, 44, "行きたい場所の口が 44pt 未満")
+        XCTAssertGreaterThanOrEqual(plans.frame.height, 44, "旅行プランの口が 44pt 未満")
+        XCTAssertGreaterThanOrEqual(plans.frame.width, 44, "旅行プランの口の幅が 44pt 未満")
+        XCTAssertEqual(wish.frame.midY, plans.frame.midY, accuracy: 1, "2つの口が1つの札に並んでいない")
+        XCTAssertLessThanOrEqual(wish.frame.maxX, plans.frame.minX + 1, "2つの口が重なっている")
+        if nearby.exists {
+            XCTAssertEqual(nearby.frame.midY, wish.frame.midY, accuracy: 2, "近くの写真が行きたい場所の札と同じ段に無い")
+            XCTAssertLessThan(plans.frame.maxX, nearby.frame.minX, "旅行プランの口と近くの写真が重なっている")
+        } else {
+            note(app, "マップの行きたい場所の札", "現在地が取れず、近くの写真が出なかった（同じ段かは見ていない）")
+        }
+        guard plans.isHittable else { return XCTFail("旅行プランの口が押せない") }
+        plans.tap()
+        XCTAssertTrue(app.navigationBars["旅行プラン"].firstMatch.waitForExistence(timeout: 20),
+                      "旅行プランの口を押しても旅行プランの一覧が開かない")
+        waitUntilStill(app.navigationBars["旅行プラン"].firstMatch)
+        shoot(app, "13x-旅行プラン（マップの札から1回）")
+    }
+
     /// **はじめてのいいね**（お知らせ・`-JPPreviewFirstReaction`・2026-11-08・案 A）。見本の行は必ず出るが、
     /// お知らせが開けなければ撮らずに抜ける。出たのに「はじめて」の一言が無いなら落とす
     func testCapturesFirstReaction() {
