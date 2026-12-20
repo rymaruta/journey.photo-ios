@@ -2323,7 +2323,9 @@ struct PhotoDetailView: View {
                 // `@` で人を呼ぶ（札 #901）
                 mentionCandidates: { model.mentionCandidates(query: $0) },
                 onPickMention: { model.pickMention($0) },
-                onMentionStart: { Task { await model.loadMentionFollowing() } }
+                onMentionStart: { Task { await model.loadMentionFollowing() } },
+                // 欄が空のときの「ひとことの候補」（案6）。自分の写真と返信中には出さない
+                isMine: isMine, replying: model.replyingTo != nil
             )
           }
             .padding(.horizontal, 16)
