@@ -78,10 +78,11 @@ final class LightweightPassTests: XCTestCase {
         XCTAssertEqual(plainRemoteImages(mine), 0)
         let search = try AppSources.code("Sources/JourneyPhoto/Features/Search/SearchGrid.swift")
         XCTAssertEqual(plainRemoteImages(search), 0, "探すの格子が展開した絵を控えない部品に戻っている")
-        let detail = try AppSources.code("Sources/JourneyPhoto/Features/PhotoDetail/PhotoDetailView.swift")
-        XCTAssertTrue(detail.contains("DownsampledRemoteImage(url: item.gridImageURL, contentMode: .fill,"), "近くの写真の格子が縮めて読んでいない")
+        // 写真の詳細の近くの写真と「〇〇さんの写真」（案1）の格子は同じ部品（`DetailPhotoGrid`・2026-12-19 に切り出した）。
         // 大きな写真は今までどおり（ImageDownsampleWiringTests.testLargeFramesKeepTheRemoteImage）
-        XCTAssertTrue(detail.contains("RemoteImage(url: item.detailImageURL, alignment: item.gridAlignment)"))
+        let grid = try AppSources.code("Sources/JourneyPhoto/Features/PhotoDetail/AuthorMorePhotosSection.swift")
+        XCTAssertTrue(grid.contains("DownsampledRemoteImage(url: item.gridImageURL, contentMode: .fill,"), "近くの写真の格子が縮めて読んでいない")
+        XCTAssertEqual(plainRemoteImages(grid), 0, "写真の詳細の格子が展開した絵を控えない部品に戻っている")
     }
 
     /// 印の絵は 44pt を 3 倍で覆う大きさまで縮める（256px の版でも足りる）
