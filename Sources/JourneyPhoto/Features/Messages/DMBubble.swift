@@ -18,6 +18,10 @@ struct DMBubble: View {
     var maxWidth: CGFloat = DMLook.bubbleMaxWidth(container: 0)
     var outgoing: DMOutgoing.Phase? = nil
     var onRetry: (() -> Void)? = nil
+    /// 受け取った人が付けたハート（2026-12-19 案7・`DMHeart`）。吹き出しの右下に小さな白いハート（板 40n）
+    var heart = false
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(alignment: mine ? .trailing : .leading, spacing: 2) {
@@ -37,6 +41,13 @@ struct DMBubble: View {
                     }
                 }
                 .opacity(outgoing == .sending ? 0.6 : 1)
+                .overlay(alignment: .bottomTrailing) {
+                    if heart {
+                        heartBadge
+                            .transition(reduceMotion ? .opacity : .scale(scale: 0.4).combined(with: .opacity))
+                    }
+                }
+                .animation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.55), value: heart)
                 .frame(maxWidth: maxWidth, alignment: mine ? .trailing : .leading)
                 .accessibilityLabel(spokenText)
             if let time {
@@ -44,12 +55,33 @@ struct DMBubble: View {
                     .font(JPFont.caption.monospacedDigit())
                     .foregroundStyle(WebTheme.text3)
                     .padding(.horizontal, JPSpace.xxs)
+                    // ハートが吹き出しの下へ 14 はみ出すので、時刻はその下へ（板 40n: margin-top 10）
+                    .padding(.top, heart ? Self.heartDrop - 4 : 0)
                     .accessibilityHidden(true)
+            } else if heart {
+                Color.clear.frame(height: Self.heartDrop - 2)
             }
             DMOutgoingStatus(phase: outgoing, onRetry: onRetry)
         }
         .frame(maxWidth: .infinity, alignment: mine ? .trailing : .leading)
     }
+
+    /// 吹き出しの右下のハート（板 40n: 28×24 の丸札・地は surface-2・白 14% の縁・白い塗りのハート 14）。
+    /// 吹き出しの右端から 6 外へ、下端から 14 下へはみ出す。**白のまま**（いいねのハートと同じ色・CLAUDE.md）
+    private var heartBadge: some View {
+        Image(systemName: "heart.fill")
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(Color.white)
+            .frame(minWidth: 28, minHeight: 24)
+            // 高さ 24 の丸札（角 12）。押すボタンではないので線のボタンの部品（`jpOutlineButton`）は使わない
+            .background(WebTheme.sheet, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(WebTheme.line, lineWidth: JPStroke.hairline))
+            .offset(x: 6, y: Self.heartDrop)
+            .accessibilityHidden(true)
+    }
+
+    /// ハートが吹き出しの下端からはみ出す量
+    static let heartDrop: CGFloat = 14
 
     /// 本文にリンクを付けた形（見つけた URL だけ・http と https だけ）。字の並びはそのまま、リンクの所だけ印を付けてつなぐ
     static func linked(_ text: String) -> AttributedString {
@@ -92,7 +124,8 @@ struct DMBubble: View {
         switch outgoing {
         case .sending?: return "\(who): \(text)、" + L("送信中", "sending")
         case .failed?: return "\(who): \(text)、" + L("送れませんでした", "not sent")
-        case nil: return "\(who): \(text)" + (time.map { "、\($0)" } ?? "")
+        case nil:
+            return "\(who): \(text)" + (time.map { "、\($0)" } ?? "") + (heart ? "、" + DMHeart.spoken(mine: mine) : "")
         }
     }
 }

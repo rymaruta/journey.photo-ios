@@ -269,6 +269,16 @@ struct DMThreadLog: Equatable {
         merge([message])
     }
 
+    /// 相手の1通のハートを、答えを待たずに入れ替える（2026-12-19 案7）。**相手の通だけ**（自分の通・無い id は nil で何もしない）。
+    /// 入れ替える前の値を返す（失敗したら同じ関数で戻す）
+    @discardableResult
+    mutating func setHeart(_ id: String, _ on: Bool) -> Bool? {
+        guard let i = messages.firstIndex(where: { $0.id == id }), DMHeart.canHeart(messages[i]) else { return nil }
+        let before = messages[i].heart
+        messages[i].heart = on
+        return before
+    }
+
     /// 送っている最中の1通があるか（同じ時に2通を走らせない）
     var isSending: Bool { outgoing.contains { $0.phase == .sending } }
 
@@ -277,9 +287,34 @@ struct DMThreadLog: Equatable {
         messages = messages.map { m in
             guard m.storyId == storyId || m.story?.id == storyId else { return m }
             return DMMessage(id: m.id, from: m.from, mine: m.mine, text: m.text, t: m.t, via: m.via,
-                             storyId: m.storyId ?? storyId, story: DMStoryQuote(id: storyId, state: "ended"))
+                             storyId: m.storyId ?? storyId, story: DMStoryQuote(id: storyId, state: "ended"), heart: m.heart)
         }
     }
+}
+
+/// 1通のハート（2026-12-19 板「最高の案」の案7・40n）。吹き出しを2回押すと付き、もう一度で外れる。
+///
+/// - 付けられるのは**相手の通**だけ（1対1の会話。サーバーも自分の通は断る）。グループの会話・会話の真ん中の1行には無い
+/// - 付いたハートは、ハートの付いた吹き出しの右下に小さな白いハートで出す。相手の画面では自分の吹き出しに出る
+///   （「相手がハートを付けました」）。受信箱や通知には出さない（サーバーも変えない）
+/// - 2回押すのを知らない人・指の動かしにくい人のために、長押しのメニューにも「ハートを付ける／外す」を置く
+enum DMHeart {
+    static func canHeart(_ message: DMMessage) -> Bool {
+        !message.mine && message.groupEvent == nil
+    }
+
+    /// 長押しのメニューの言葉
+    static func menuTitle(on: Bool) -> String {
+        on ? L("ハートを外す", "Remove heart") : L("ハートを付ける", "Add a heart")
+    }
+
+    /// 吹き出しの下のハートの読み上げ（板 40n）
+    static func spoken(mine: Bool) -> String {
+        mine ? L("相手がハートを付けました", "They added a heart") : L("あなたがハートを付けました", "You added a heart")
+    }
+
+    /// 付けられなかったときの1行
+    static var failed: String { L("ハートを付けられませんでした。もう一度お試しください。", "Couldn't update the heart. Please try again.") }
 }
 
 // MARK: - 画面の言葉
