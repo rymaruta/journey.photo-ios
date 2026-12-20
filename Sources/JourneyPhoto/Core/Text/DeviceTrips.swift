@@ -278,6 +278,8 @@ enum DeviceTrips {
 
     /// 旅の記録の外で使う題（ホームの札・払う画面・投稿の流れの旅の一覧）。「金沢市の旅」、引けなければ期間
     static func tripTitle(of trip: LibraryTrip, name: String?) -> String {
+        // 今日撮った写真の一冊は旅ではない（「明月院の写真」「今日の写真」・2026-12-21）
+        if TodayDraft.isToday(trip) { return TodayDraft.title(name: name) }
         if let name, !name.trimmingCharacters(in: .whitespaces).isEmpty {
             return L("\(name)の旅", "Trip to \(name)")
         }

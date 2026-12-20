@@ -42,8 +42,10 @@ enum DevelopTrips {
     }
 
     /// 初めから選んでおく写真（旅の並び＝日時順の id）。**今の自動の選び方**（日ごとにばらける・`LibraryTrips.spreadPick`）
+    /// 今日撮った写真の一冊は、位置の無い写真も選ぶ（`TodayDraft.frames`・2026-12-21）
     static func frames(of trip: LibraryTrip) -> [String] {
-        LibraryTrips.spreadPick(trip, limit: frameLimit)
+        if TodayDraft.isToday(trip) { return TodayDraft.frames(of: trip, limit: frameLimit) }
+        return LibraryTrips.spreadPick(trip, limit: frameLimit)
     }
 
     /// 旅の下書き・1年前から来た投稿を**公開で始めるか**。owner の判断が出るまで、main の「旅の写真から」と同じく
