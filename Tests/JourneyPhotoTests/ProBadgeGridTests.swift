@@ -318,7 +318,11 @@ final class ProBadgeGridTests: XCTestCase {
         XCTAssertFalse(profile.contains("person.badge.plus"))
         let countLink = try slice(profile, from: "private func countLink", to: "private func countText")
         XCTAssertTrue(countLink.contains("FollowListView(userId: userId, kind: kind)"), "数の札の口は残す")
-        XCTAssertEqual(profile.components(separatedBy: "FollowListView(").count - 1, 1, "一覧への口は数の札だけ")
+        // 2026-12-19（板「最高の案」の案8）: 共通のフォローの行（「A、B ほかN人がフォローしています」）も
+        // フォロワーの一覧を開く。見出しの丸は戻さない
+        let mutual = try slice(profile, from: "private var mutualRow", to: "private func mutualText")
+        XCTAssertTrue(mutual.contains("FollowListView(userId: userId, kind: .followers)"))
+        XCTAssertEqual(profile.components(separatedBy: "FollowListView(").count - 1, 2, "一覧への口は数の札と共通のフォローの行だけ")
     }
 
     // MARK: - 見本の Pro（Debug のみ）

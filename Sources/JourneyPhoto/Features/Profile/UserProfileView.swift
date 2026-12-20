@@ -172,6 +172,10 @@ struct UserProfileView: View {
         })
         // トランクは写真の一覧と別に読む（遅くても見出し・格子を待たせない）
         .task(id: "trunk|\(userId)|\(auth.userId ?? "")") { await loadTrunk() }
+        // 共通のフォロー（案8・`MutualFollowers`）。プロフィールの読み込みと並べて読む（格子を待たせない）
+        .task(id: "mutual|\(userId)|\(auth.userId ?? "")") {
+            await model.loadMutual(userId: userId, environment: environment, viewerId: auth.userId)
+        }
     }
 
     /// 退会した・見つからない人（404）の頁（2026-11-30 判断）。**「もう一度試す」は出さない**（読み直しても同じ）。
@@ -225,6 +229,8 @@ struct UserProfileView: View {
                     }
                     if model.profile != nil {
                         counts
+                        // 「A、B ほかN人がフォローしています」（案8・板 40p: 数のすぐ下）
+                        mutualRow
                         // 旅のトランク（板 ProfileTrunk: 数のすぐ下・訪れた場所の上）
                         theirTrunk
                         // 旅の記録と旅の一冊（2026-10-16 owner「他人のプロフィールでも旅の記録を」）。
@@ -564,6 +570,61 @@ struct UserProfileView: View {
         .padding(.horizontal, ProfileV2.gutter)
     }
 
+    /// 共通のフォロー（2026-12-19 板「最高の案」の案8・40p）。顔を3つ重ね、名前を2人まで。押すとこの人のフォロワーの一覧。
+    /// 出すのはフォローなどを押せる相手（`canAct`）で、見つかったときだけ（0人の行は出さない）
+    @ViewBuilder
+    private var mutualRow: some View {
+        if canAct, let source = model.mutualSource,
+           let summary = MutualFollowers.summary(followers: source.users, total: source.total,
+                                                 myFollowing: source.myFollowing, me: auth.userId,
+                                                 hidden: hidden.blockedUserIds) {
+            NavigationLink {
+                FollowListView(userId: userId, kind: .followers)
+            } label: {
+                HStack(spacing: 10) {
+                    HStack(spacing: -8) {
+                        ForEach(summary.faces) { user in
+                            FaceImage(url: UserProfile.profileAssetURL(userId: user.id, suffix: nil, cacheBust: nil),
+                                      name: user.displayName)
+                                .frame(width: Self.mutualFace, height: Self.mutualFace)
+                                .clipShape(Circle())
+                                // 重なりの境目は黒の縁（板 40p: 黒 2px）
+                                .overlay(Circle().strokeBorder(Color.black, lineWidth: 2))
+                        }
+                    }
+                    .accessibilityHidden(true)
+                    mutualText(summary)
+                        .font(JPFont.footnote)
+                        .foregroundStyle(WebTheme.text2)
+                        .multilineTextAlignment(.leading)
+                        .lineLimit(2)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .frame(minHeight: WebTheme.minTapTarget)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(MutualFollowers.accessibilityLabel(summary))
+            .accessibilityAddTraits(.isButton)
+            .accessibilityIdentifier("profile.mutualFollowers")
+            .padding(.horizontal, ProfileV2.gutter)
+            .transition(.opacity)
+        }
+    }
+
+    /// 名前だけ白の太字（板 40p）。文の組み立ては `MutualFollowers.segments`
+    private func mutualText(_ summary: MutualFollowers.Summary) -> Text {
+        MutualFollowers.segments(summary).reduce(Text("")) { text, part in
+            text + (part.isName
+                    ? Text(part.text).fontWeight(.semibold).foregroundStyle(Color.white)
+                    : Text(part.text))
+        }
+    }
+
+    /// 共通のフォローの顔の大きさ（板 40p: 26）
+    private static let mutualFace: CGFloat = 26
+
     @ViewBuilder
     private func countLink(_ item: ProfileLine.Count, kind: FollowListView.Kind, count: Int) -> some View {
         if FollowCounts.isTappable(signedIn: auth.userId != nil, count: count) {
@@ -712,6 +773,15 @@ final class UserProfileViewModel: ObservableObject {
     /// フォロー・ブロックの失敗。**読み込みの失敗（`errorMessage`）と分ける**
     /// ——同じ欄だと、押し損ねただけで格子と地図が知らせ1枚に置き換わっていた
     @Published private(set) var actionMessage: String?
+    /// 共通のフォロー（案8）の材料: この人のフォロワー（新しい順の最大50人）と、自分のフォロー中。
+    /// 突き合わせは画面が `MutualFollowers.summary` で行う（ブロックの絞りを画面の今の値で掛ける）
+    @Published private(set) var mutualSource: MutualSource?
+
+    struct MutualSource: Equatable {
+        let users: [FollowUser]
+        let total: Int
+        let myFollowing: Set<String>
+    }
 
     var followerCount: ProfileLine.PhotoCount { followCount(followers) }
     var followingCount: ProfileLine.PhotoCount { followCount(following) }
@@ -850,6 +920,30 @@ final class UserProfileViewModel: ObservableObject {
             }
         }
     }
+
+    /// 共通のフォローを読む（案8）。**自分のフォロー中が0人なら、相手のフォロワーは読まない**（読んでも出せる人がいない）。
+    /// 相手のフォロワーは今の口が返す最大50人だけ（名前を1人ずつ引く口なので、サーバーが切っている）。
+    /// 読めなかった回は行を出さない（「0人」とは言わない）
+    func loadMutual(userId: String, environment: AppEnvironment, viewerId: String?) async {
+        guard let viewerId, viewerId != userId else {
+            mutualSource = nil
+            return
+        }
+        // 人が替わったら前の人の行を残さない
+        if mutualFor != "\(userId)|\(viewerId)" { mutualSource = nil }
+        guard let ids = try? await environment.social.myFollowingIds(), !Task.isCancelled else { return }
+        let mine = Set(ids).subtracting([viewerId, userId])
+        guard !mine.isEmpty else {
+            mutualSource = nil
+            return
+        }
+        guard let list = try? await environment.social.followers(userId: userId), !Task.isCancelled else { return }
+        mutualSource = MutualSource(users: list.users, total: list.total, myFollowing: mine)
+        mutualFor = "\(userId)|\(viewerId)"
+    }
+
+    /// `mutualSource` を誰（相手と自分）の分として読んだか
+    private var mutualFor: String?
 
     /// 画面に出す名前。
     ///
