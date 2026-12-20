@@ -116,6 +116,9 @@ struct PhotoDetailView: View {
     @State private var nearbyShelf = NearbyShelf(blank: [])
     /// 裏にいる間に持ち越した読み直しを、出直したときに走らせる（近くの写真の `.task` の鍵に入れる）
     @State private var nearbyReloads = 0
+    /// 「〇〇さんの写真」（案1・`AuthorMorePhotos`）。近くの写真と同じく、答えを入れるのは画面に出ている間だけ
+    @State private var authorShelf = OnScreenShelf<AuthorMorePhotos.Shelf>(blank: .empty)
+    @State private var authorReloads = 0
     private var nearby: [Photo] { nearbyShelf.photos }
     /// 「この場所のスポット」の行き先。**台帳にも写真にも辿り着けたときだけ入る**。
     /// 近くの写真と同じく、答えを入れるのは画面に出ている間だけ（`SpotLeadShelf`）
@@ -510,6 +513,12 @@ struct PhotoDetailView: View {
             guard PhotoDetailRules.rereadPlan(key, contentFor: nearbyShelf.contentFor,
                                               viewerClosedAt: viewerClosedAt, now: Date()).read else { return }
             await loadNearby()
+        }
+        // 「〇〇さんの写真」（案1）。写真・持ち主・自分かどうかが替わったら拾い直す（通信は一覧の控えだけ）
+        .task(id: "\(authorMoreKey)#\(authorReloads)") {
+            guard PhotoDetailRules.rereadPlan(authorMoreKey, contentFor: authorShelf.contentFor,
+                                              viewerClosedAt: viewerClosedAt, now: Date()).read else { return }
+            await loadAuthorMore()
         }
         // 閉じた印。閉じ始め（束ねた値が false になったとき）に立てる——下の画面が出直すのは
         // 閉じる動きの終わりなので、走り直しより先に立つ（確かめていない・上の注記）
@@ -1009,6 +1018,7 @@ struct PhotoDetailView: View {
                 paragraphs
                 commentPreview(proxy)
                 authorRow
+                authorMoreSection
                 inspiredRow
                 inspiredProbe
                 storySourceRow
@@ -2238,33 +2248,7 @@ struct PhotoDetailView: View {
                     }
                     .buttonStyle(.plain)
                 }
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Self.nearbyGap),
-                                         count: Self.nearbyColumns),
-                          spacing: Self.nearbyGap) {
-                    ForEach(nearby) { item in
-                        NavigationLink {
-                            PhotoDetailView(photo: item, context: nearby)
-                        } label: {
-                            Color.clear
-                                .aspectRatio(1, contentMode: .fit)
-                                .overlay {
-                                    // 縮めて展開した絵を控える部品（2026-12-13・近くの写真の格子）
-                                    DownsampledRemoteImage(url: item.gridImageURL, contentMode: .fill,
-                                                           aspectRatio: item.aspectRatio.map { CGFloat($0) },
-                                                           alignment: item.gridAlignment,
-                                                           assumedRatioLimit: PhotoFrame.assumedRatioLimit,
-                                                           appearAnimation: .easeOut(duration: 0.15))
-                                }
-                                .clipped()
-                                .contentShape(Rectangle())
-                                .accessibilityLabel(item.accessibilityText)
-                        }
-                        .buttonStyle(.plain)
-                        // UI テストの目印（積んだ次の詳細は広がらない・`testPhotoZoomReturnsToGridCell`）
-                        .accessibilityIdentifier("photo.nearby")
-                    }
-                }
-                .clipShape(RoundedRectangle(cornerRadius: JPRadius.field))
+                DetailPhotoGrid(photos: nearby, context: nearby, identifier: "photo.nearby")
             }
         } else if PinchToMap.showsMapLink(hasPlace: shown.coords != nil, nearbyCount: nearby.count) {
             // 近くの写真が無くても、撮影地があれば「地図で見る ›」は出す（つまむと地図の、指を使わない道・
@@ -2339,7 +2323,9 @@ struct PhotoDetailView: View {
                 // `@` で人を呼ぶ（札 #901）
                 mentionCandidates: { model.mentionCandidates(query: $0) },
                 onPickMention: { model.pickMention($0) },
-                onMentionStart: { Task { await model.loadMentionFollowing() } }
+                onMentionStart: { Task { await model.loadMentionFollowing() } },
+                // 欄が空のときの「ひとことの候補」（案6）。自分の写真と返信中には出さない
+                isMine: isMine, replying: model.replyingTo != nil
             )
           }
             .padding(.horizontal, 16)
@@ -2922,6 +2908,7 @@ struct PhotoDetailView: View {
         }
         // 裏にいる間に撮影地が変わって持ち越した近くの写真の読み直し（`NearbyShelf.appear`）
         if nearbyShelf.appear() { nearbyReloads += 1 }
+        if authorShelf.appear() { authorReloads += 1 }
         if spotShelf.appear() { spotReloads += 1 }
     }
 
@@ -2929,6 +2916,7 @@ struct PhotoDetailView: View {
     /// スポットの行き先は落としたあとで**数え直す**——2枚を割れば行を消す
     private func refilterHidden() {
         nearbyShelf.refilter(to: hidden.visible(nearby))
+        authorShelf.refilter(to: authorShelf.value.keeping(hidden.visible(authorShelf.value.photos)))
         if let lead = spotLead {
             let label = (shown.location ?? "").trimmingCharacters(in: .whitespaces)
             spotShelf.refilter(to: PhotoDetailSpotLead.make(label, in: hidden.visible(lead.photos)))
@@ -2962,6 +2950,40 @@ struct PhotoDetailView: View {
         }
         nearbyShelf.land(NearbyPhotos.around(shown, in: hidden.visible(fetched), context: siblings),
                          for: key, onScreen: isOnScreen)
+    }
+
+    /// 「〇〇さんの写真」の鍵（写真・持ち主・自分の写真か）
+    private var authorMoreKey: String { "\(shown.id)#\(ownerId ?? "")#\(isMine)" }
+
+    /// 「〇〇さんの写真」を、読み込み済みの公開写真から拾う（`AuthorMorePhotos.shelf`・`loadNearby` と同じ読み方）
+    private func loadAuthorMore() async {
+        let key = authorMoreKey
+        authorShelf.beginLoad()
+        guard !postPreview, !isMine, ownerId != nil else {
+            authorShelf.land(.empty, for: key, onScreen: isOnScreen)
+            return
+        }
+        let fetched = try? await environment.gallery.fetchPhotos()
+        guard !Task.isCancelled else {
+            authorShelf.cancelled(onScreen: isOnScreen)
+            return
+        }
+        guard let fetched else {
+            authorShelf.fail(onScreen: isOnScreen)
+            return
+        }
+        authorShelf.land(AuthorMorePhotos.shelf(for: shown, in: hidden.visible(fetched), context: siblings, isMine: isMine),
+                         for: key, onScreen: isOnScreen)
+    }
+
+    /// 作者の行のすぐ下の「〇〇さんの写真」（案1・`AuthorMorePhotosSection`）。ブロックした人の写真は出さない
+    @ViewBuilder
+    private var authorMoreSection: some View {
+        if let ownerId, !hidden.blockedUserIds.contains(ownerId) {
+            AuthorMorePhotosSection(ownerId: ownerId,
+                                    name: AuthorName.shown(profile: model.owner, photoDisplayName: shown.displayName),
+                                    shelf: authorShelf.value)
+        }
     }
 
     private func block(_ userId: String) async {
