@@ -54,6 +54,9 @@ import ImageIO
 ///   読み上げの「撮影」（2本指のダブルタップ）で撮れる
 /// - 拡大の段（0.5×/1×/2×/望遠・端末のレンズに応じて）とピンチ、タップでピントと明るさ・長押しで固定・
 ///   上下にずらして明るさ、シャッターの振動と暗転、撮った直後の左下の見本。指の割り当ては「指」の節の注記
+///
+/// **2026-12-19（頁40 案3「カメラに光の残り時間」）**: 観光スポットから開いたときは、映像の上の真ん中に
+/// 「夕方のいい光 あと18分」のガラスの札（`ComposeLightBadge`・中身は `ComposeLight`）。隠している間は出さない
 struct ComposeGuideView: View {
 
     /// 撮影地の名前（作例なしの入口は nil）
@@ -61,6 +64,8 @@ struct ComposeGuideView: View {
     let samples: [SpotSample]
     /// 撮った1枚を投稿へ進める（投稿のシートの入口・撮影スポットの作例の入口）。nil なら「投稿」を出さない
     let onPost: ((CameraCapture) -> Void)?
+    /// 光の残り時間の札の場所（観光スポットから開いたときだけ・頁40 案3・`ComposeLightBadge`）
+    let lightPlace: ComposeLight.Place?
 
     @StateObject private var camera = ComposeCamera()
     /// 傾き（水準器・持った向き）。🔴 **`@State` で持つだけで見張らない**——見張ると角度が変わるたびに
@@ -130,10 +135,12 @@ struct ComposeGuideView: View {
     ///     範囲の外は内側へ戻す（`ComposeGuide.normalized`）
     ///   - initialComposition: 始める構図。nil なら前回の構図（初めてなら三分割）
     init(spotName: String?, samples: [SpotSample], startIndex: Int = 0,
-         initialComposition: CompositionKind? = nil, onPost: ((CameraCapture) -> Void)? = nil) {
+         initialComposition: CompositionKind? = nil, lightPlace: ComposeLight.Place? = nil,
+         onPost: ((CameraCapture) -> Void)? = nil) {
         self.spotName = spotName
         self.samples = samples
         self.onPost = onPost
+        self.lightPlace = lightPlace
         _index = State(initialValue: ComposeGuide.normalized(startIndex, count: samples.count))
         let prefs = CompositionPreferences()
         let kind = initialComposition ?? prefs.lastKind
@@ -304,7 +311,13 @@ struct ComposeGuideView: View {
                     // 押した瞬間の暗転（シャッターの手応え・標準のカメラ App と同じ）
                     .overlay { Color.black.opacity(shutterFlash ? 1 : 0).allowsHitTesting(false) }
                     .overlay { focusOverlay(frame: frame) }
-                    .overlay(alignment: .top) { lockBadge }
+                    // 上に光の残り時間の札（頁40 案3・スポットから開いたときだけ）、その下に AE/AF ロック
+                    .overlay(alignment: .top) {
+                        VStack(spacing: 0) {
+                            if let lightPlace, !uiHidden { ComposeLightBadge(place: lightPlace).padding(.top, 12) }
+                            lockBadge
+                        }
+                    }
                     .overlay(alignment: .bottom) {
                         if let notice { noticeView(notice).padding(.horizontal, 16).padding(.bottom, 16) }
                     }
