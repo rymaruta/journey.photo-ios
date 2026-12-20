@@ -19,14 +19,17 @@ struct HomeTripDraftCard: View {
 
     @State private var places: [TripAlbumDraft.Place] = []
 
+    /// 今日撮った写真の札（`TodayDraft`・2026-12-21・板 41b）。見た目と動きは旅の下書きと同じで、字だけ替える
+    private var isToday: Bool { TodayDraft.isToday(trip) }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .center) {
-                Text(eyebrow: TripAlbumDraft.eyebrow)
+                Text(eyebrow: TripAlbumDraft.eyebrow(for: trip))
                     .foregroundStyle(WebTheme.accent)
                     // 札は横いっぱい（回る札より広い）。大きな文字では切らずに2行へ
                     .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityLabel(TripAlbumDraft.eyebrowSpoken)
+                    .accessibilityLabel(TripAlbumDraft.eyebrowSpoken(for: trip))
                 Spacer(minLength: 8)
                 Button(action: onClose) {
                     Image(systemName: "xmark")
@@ -38,7 +41,7 @@ struct HomeTripDraftCard: View {
                 .buttonStyle(.plain)
                 .padding(.vertical, -12)
                 .padding(.trailing, -12)
-                .accessibilityLabel(L("この旅は出さない", "Don't show this trip"))
+                .accessibilityLabel(isToday ? TodayDraft.closeLabel : L("この旅は出さない", "Don't show this trip"))
                 .accessibilityIdentifier("home.tripDraft.close")
             }
             Text(DeviceTrips.tripTitle(of: trip, name: name))
@@ -65,7 +68,8 @@ struct HomeTripDraftCard: View {
                     Text(L("あとで", "Later")).jpPillButton(.outline, height: JPHeight.primaryButton)
                 }
                 .buttonStyle(.plain)
-                .accessibilityHint(L("\(TripAlbumDraft.laterDays)日後にもう一度出します", "Shows again in \(TripAlbumDraft.laterDays) days"))
+                .accessibilityHint(isToday ? TodayDraft.laterHint
+                             : L("\(TripAlbumDraft.laterDays)日後にもう一度出します", "Shows again in \(TripAlbumDraft.laterDays) days"))
                 .accessibilityIdentifier("home.tripDraft.later")
             }
             Text(limited || trip.postedCount > 0 ? DevelopTrips.cardDetail(limited: limited, posted: trip.postedCount)
@@ -81,7 +85,7 @@ struct HomeTripDraftCard: View {
             .strokeBorder(WebTheme.accent.opacity(0.35), lineWidth: 1))
         .padding(.horizontal, JPSpace.gutter)
         .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("home.tripDraft")
+        .accessibilityIdentifier(isToday ? "home.todayDraft" : "home.tripDraft")
         .task(id: "\(trip.id)#\(trip.shots.count)#\(spots.count)") {
             places = TripAlbumDraft.places(trip, spots: spots)
         }

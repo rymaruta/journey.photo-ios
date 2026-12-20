@@ -93,6 +93,7 @@ enum TripAlbumDraft {
 
     /// 「12月6日〜8日」（同じ日なら「12月6日」、月をまたげば「12月30日〜1月2日」）。旅の土地の暦で数える
     static func dateRange(_ trip: LibraryTrip) -> String {
+        if TodayDraft.isToday(trip) { return TodayDraft.dayLabel }
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = trip.timeZone
         let a = calendar.dateComponents([.year, .month, .day], from: trip.start)
@@ -163,6 +164,11 @@ enum TripAlbumDraft {
 
     static var eyebrow: String { L("旅の下書きができました", "YOUR TRIP DRAFT IS READY") }
     static var eyebrowSpoken: String { L("旅の下書きができました", "Your trip draft is ready") }
+    /// 札の眉。今日撮った写真の一冊なら「今日撮った写真」（`TodayDraft`・2026-12-21）
+    static func eyebrow(for trip: LibraryTrip) -> String { TodayDraft.isToday(trip) ? TodayDraft.eyebrow : eyebrow }
+    static func eyebrowSpoken(for trip: LibraryTrip) -> String {
+        TodayDraft.isToday(trip) ? TodayDraft.eyebrowSpoken : eyebrowSpoken
+    }
     static var footnote: String { L("写真の日付と場所から、この iPhone の中でまとめました", "Put together on this iPhone from your photos' dates and places") }
 
     private static func monthName(_ month: Int) -> String {

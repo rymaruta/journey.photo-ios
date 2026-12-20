@@ -1189,6 +1189,19 @@ enum PreviewSession {
         #endif
     }
 
+    /// 今日撮った写真の札を撮る（`TodayDraft`・2026-12-21）。`-JPPreviewDevelopToday YES`。`develop` のときだけ効き、
+    /// 旅の見本は作らない（旅の札が先に出るため）。Release では必ず false
+    static let developTodayKey = "JPPreviewDevelopToday"
+
+    static var developToday: Bool {
+        #if DEBUG
+        guard develop else { return false }
+        return UserDefaults.standard.bool(forKey: developTodayKey)
+        #else
+        return false
+        #endif
+    }
+
     /// 圏外として撮る（`developState == "offline"`）
     static var developOffline: Bool { developState == "offline" }
     /// 一部の写真だけ許可として撮る（`developState == "limited"`）

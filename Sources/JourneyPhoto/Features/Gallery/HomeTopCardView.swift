@@ -272,16 +272,29 @@ struct HomeTopCardView: View {
     }
 
     private func developName(_ trip: LibraryTrip) -> String? {
-        DevelopPreview.names(now: cardsNow)[trip.id] ?? deviceTrips.names[trip.id]
+        if TodayDraft.isToday(trip) { return TodayDraft.placeName(TripAlbumDraft.places(trip, spots: spots)) }
+        return DevelopPreview.names(now: cardsNow)[trip.id] ?? deviceTrips.names[trip.id]
     }
 
-    /// ホームに出す「現像前の旅」の札（`DevelopTrips.candidate`）。`developRevision` で閉じた旅を読み直す
+    /// 今日撮った写真の一冊（`TodayDraft`・2026-12-21）。見本の通信では同梱の見本（`DevelopPreview.todayShots`）
+    private var todayTrip: LibraryTrip? {
+        let preview = DevelopPreview.todayShots(now: cardsNow)
+        // 端末の写真は新しい順。今日の分は頭にあるので、頭の2000枚だけを見る（描くたびに全部を回さない）
+        let shots = preview.isEmpty ? Array(deviceTrips.shots.prefix(2000)) : preview
+        return TodayDraft.trip(shots: shots, posted: memo.postedShots(myPhotos), now: Date())
+    }
+
+    /// ホームに出す「旅の下書き」の札（`DevelopTrips.candidate`）。旅が無ければ、今日撮った写真の札（`TodayDraft`）。
+    /// `developRevision` で閉じた旅を読み直す
     private var developChoice: HomeTopCard.Choice? {
         _ = developRevision
         guard auth.userId != nil else { return nil }
-        guard let trip = DevelopTrips.candidate(books: deviceBooks, now: cardsNow,
-                                                closed: developStore.hidden(for: auth.userId, now: cardsNow)) else { return nil }
-        return .develop(trip: trip, name: developName(trip))
+        let hidden = developStore.hidden(for: auth.userId, now: cardsNow)
+        if let trip = DevelopTrips.candidate(books: deviceBooks, now: cardsNow, closed: hidden) {
+            return .develop(trip: trip, name: developName(trip))
+        }
+        guard let today = todayTrip, !hidden.contains(today.id) else { return nil }
+        return .develop(trip: today, name: developName(today))
     }
 
     /// 友達が行きたい場所で撮った写真の、今日の1枚（札 #710 の案9）。印は描いたあとに付ける（`recordFriendWish`）
