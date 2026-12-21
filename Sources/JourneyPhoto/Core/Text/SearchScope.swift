@@ -92,9 +92,9 @@ enum SearchScope: String, CaseIterable, Identifiable {
         }
     }
 
+    /// かなと「ヶ」もそろえる（`SearchFold.loose`・2026-12-21）
     private static func fold(_ text: String) -> String {
-        text.trimmingCharacters(in: .whitespacesAndNewlines)
-            .folding(options: [.caseInsensitive, .widthInsensitive], locale: nil)
+        SearchFold.loose(text.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 }
 
