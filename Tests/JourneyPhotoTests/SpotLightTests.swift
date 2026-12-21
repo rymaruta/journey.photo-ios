@@ -197,6 +197,29 @@ final class SpotLightTests: XCTestCase {
         XCTAssertTrue(SpotLight.note(tokyo).contains("ゴールデンアワーは太陽の高さが 6° から −4°"))
     }
 
+    /// 旅行プランの日程から開いたとき: 旅の日で始まる。過ぎた旅・日付の無いプラン・遠すぎる日は今日のまま
+    func testStartsOnThePlanDay() throws {
+        // 日本時間の 2026-12-21 08:00（UTC ではまだ 12-20）。今日はその土地の暦で数える
+        let now = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-12-20T23:00:00Z"))
+        func start(_ ymd: String?, country: String? = nil) -> Int {
+            SpotLight.startOffset(for: ymd.map { SpotLight.PlanDay(ymd: $0, number: 2) }, country: country, now: now)
+        }
+        XCTAssertEqual(start("2026-12-25"), 4)
+        XCTAssertEqual(start("2027-01-02"), 12, "年をまたぐ")
+        XCTAssertEqual(start("2026-12-21"), 0)
+        XCTAssertEqual(start("2026-12-20"), 0, "過ぎた日は今日")
+        XCTAssertEqual(start(nil), 0)
+        XCTAssertEqual(start("2028-06-01"), 0, "送れる幅より先")
+        XCTAssertEqual(start("2026-12-25", country: "フランス"), 5, "パリはまだ 20 日")
+        // 節の日付が旅の日になる
+        let sheet = try XCTUnwrap(SpotLight.sheet(country: nil, lat: 36.56, lng: 136.66, offset: start("2026-12-25"), now: now))
+        XCTAssertEqual(sheet.ymd, "2026-12-25")
+        let day = SpotLight.PlanDay(ymd: "2026-12-25", number: 2)
+        XCTAssertEqual(SpotLight.planDayNote(day, showing: sheet.ymd), L("旅の2日目", "Day 2 of your trip"))
+        XCTAssertNil(SpotLight.planDayNote(day, showing: sheet.todayYMD), "今日に戻したら添えない")
+        XCTAssertNil(SpotLight.planDayNote(nil, showing: sheet.ymd))
+    }
+
     /// 台帳の時間帯の文: 夜明け・朝は朝の段、夕方の斜光・日没後は夕の段、日中・夜は撮影ガイドに残す。
     /// 節を出さないときは全部を撮影ガイドに残す
     func testGuidesSplit() throws {

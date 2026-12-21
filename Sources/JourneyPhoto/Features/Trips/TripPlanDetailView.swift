@@ -1470,7 +1470,8 @@ struct TripPlanDetailView: View {
                 if pending {
                     TripStopSkeleton(number: number)
                 } else {
-                    itemLink(item, name: name, number: number, season: season, chips: chips, time: time, thumb: thumb)
+                    itemLink(item, name: name, number: number, season: season, chips: chips, time: time, thumb: thumb,
+                             planDay: ymd.map { SpotLight.PlanDay(ymd: $0, number: di + 1) })
                     TripStopPhotoSlot(invites: invites, name: name) { invitePost(item) }
                     itemMenu(di, ii, item, name: name)
                     if TripPlanEdit.showsHandles(reordering: reordering, days: days) {
@@ -1974,12 +1975,14 @@ struct TripPlanDetailView: View {
     /// 名前を押すとその場所へ。**開ける先が無いものは行だけ**（押しても何も起きない札を作らない）
     @ViewBuilder
     private func itemLink(_ item: TripItem, name: String, number: Int, season: String?, chips: [TripDraft.TimeChip],
-                          time: TripTimes.Row? = nil, thumb: TripStopThumb? = nil) -> some View {
+                          time: TripTimes.Row? = nil, thumb: TripStopThumb? = nil,
+                          planDay: SpotLight.PlanDay? = nil) -> some View {
         switch item {
         case .spot(let spotId, _):
             if let spot = lookup.spot(spotId) {
                 NavigationLink {
-                    OfficialSpotView(spot: spot, spots: index, photos: photos, photosKnown: gotPhotos)
+                    // 光の時刻はこの旅の日で始める（日付の無いプランは今日）
+                    OfficialSpotView(spot: spot, spots: index, photos: photos, photosKnown: gotPhotos, planDay: planDay)
                 } label: {
                     itemLabel(name, number: number, isSpot: true, note: item.note, season: season, chips: chips, by: addedByText(item), fresh: isFresh(item), time: time,
                               thumb: thumb)

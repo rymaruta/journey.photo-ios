@@ -238,7 +238,8 @@ final class AIQuality1123Tests: XCTestCase {
         XCTAssertTrue(src.contains("""
                     TripStopSkeleton(number: number)
                 } else {
-                    itemLink(item, name: name, number: number, season: season, chips: chips, time: time, thumb: thumb)
+                    itemLink(item, name: name, number: number, season: season, chips: chips, time: time, thumb: thumb,
+                             planDay: ymd.map { SpotLight.PlanDay(ymd: $0, number: di + 1) })
                     TripStopPhotoSlot(invites: invites, name: name) { invitePost(item) }
                     itemMenu(di, ii, item, name: name)
                     if TripPlanEdit.showsHandles(reordering: reordering, days: days) {
