@@ -7,7 +7,7 @@ import XCTest
 /// 札の画面上の枠（XCUI の `frame`）を、**動かす前と後に**読んで 1 行ずつ残す（`STORYMOVE …`）。
 ///
 /// 測る相手（どれも 1 回の起動で 6 回ずつ、上下に交互に指で運ぶ）:
-///  - `chip`: 右の「場所」の道具で入れた撮影地の札（写真の真ん中の左の、丸い札・`captionBlock` の中）
+///  - `chip`: 右の「足す」の「撮影地」で入れた撮影地の札（写真の真ん中の左の、丸い札・`captionBlock` の中）
 ///  - `song`: 見本の曲の札（動かせる札の基準。ここが動かなければ操作の仕組みごと壊れている）
 ///  - `text` / `place`: 打ち終えた文字の札・スタンプのトレイから置いた「撮影地」の札（動かせる札）
 ///
@@ -95,8 +95,15 @@ final class StoryPlaceMoveTests: JPUITestCase {
         return condition()
     }
 
+    /// 右の丸から道具を開き、押す先を返す（2026-12-21 案6: 写真の下の名前つきの札は無くなった）。
+    /// 「文字」は丸を押して出る選択肢の「写真の上に文字を置く」、ほか（スタンプ・撮影地）は「足す」の一覧の行
     private func tool(_ app: XCUIApplication, _ name: String) -> XCUIElement {
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
+        let text = name == "文字"
+        let rail = app.buttons[text ? "story.rail.text" : "story.rail.add"].firstMatch
+        guard rail.waitForExistence(timeout: 5) else { return rail }
+        rail.tap()
+        let item = text ? "写真の上に文字を置く" : name
+        return app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", item)).firstMatch
     }
 
     /// キーボードのピントを持つ要素（打つ欄）
@@ -206,7 +213,7 @@ final class StoryPlaceMoveTests: JPUITestCase {
 
     // MARK: - 試験
 
-    /// 右の「場所」の道具で撮影地を入れた後、その札と、曲の札を動かす
+    /// 右の「足す」の「撮影地」で撮影地を入れた後、その札と、曲の札を動かす
     func testMovesAfterPlaceTool() {
         guard let app = launch() else { return }
         log("開いた probe=\(probe(app))")

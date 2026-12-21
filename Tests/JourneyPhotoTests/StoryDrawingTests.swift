@@ -457,7 +457,7 @@ final class StoryDrawingTests: XCTestCase {
         XCTAssertLessThan(canvas.lowerBound, surface.lowerBound, "描く面が写真の枠の下にある（札を掴む）")
         XCTAssertTrue(composer.contains("StoryDrawPanel(pen: $pen)"))
         XCTAssertTrue(composer.contains("drawHistoryButtons"), "取り消し・やり直しが無い")
-        XCTAssertTrue(composer.contains("if drawMode {\n                drawHistoryButtons\n            } else {"), "描いている間に ✕ が押せる")
+        XCTAssertTrue(composer.contains("if drawMode { drawHistoryButtons } else { closeButton }"), "描いている間に ✕ が押せる")
         XCTAssertTrue(composer.contains("Button { drawMode = false } label: {"), "描かずに進む「完了」が無い")
         XCTAssertTrue(composer.contains("shots[current].drawing.undo()"))
         XCTAssertTrue(composer.contains("shots[current].drawing.redo()"))
@@ -468,8 +468,11 @@ final class StoryDrawingTests: XCTestCase {
         XCTAssertTrue(composer.contains("song: songArt, filter: shot.filter, drawing: shot.drawing),"), "焼き込みに描画を渡していない")
         XCTAssertTrue(composer.contains("filter: filter, drawing: drawing)"), "動画の書き出しに描画を渡していない")
         XCTAssertTrue(composer.contains("done.drawings[$0.id] == $0.drawing"), "描き足しても書き出し直さない")
-        // 読み上げ: 描けないことと、描かずに進めることを言う
-        XCTAssertTrue(composer.contains("読み上げでは描けません。描かずに進めます"))
+        // 読み上げ: 描けないことと、描かずに進めることを言う（2026-12-21 案6: 上の丸から「足す」の「描く」へ移った）
+        XCTAssertTrue(StoryComposeRail.AddItem.draw.accessibilityHint?.contains(L("読み上げでは描けません。描かずに進めます",
+                                                                               "This can't be done with VoiceOver. You can continue without drawing")) == true)
+        XCTAssertTrue(composer.contains(".accessibilityHint(row.item.accessibilityHint ?? \"\")"), "「描く」の行に説明を付けていない")
+        XCTAssertTrue(composer.contains("case .draw: openDraw()"), "「足す」の「描く」で描き始めない")
     }
 
     /// 線の層は写真と札の間（「ひとこと」の欄の下・札の下）

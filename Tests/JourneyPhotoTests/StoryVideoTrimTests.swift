@@ -214,14 +214,17 @@ final class StoryVideoTrimTests: XCTestCase {
         XCTAssertTrue(pipeline.contains("if await hasLocationMetadata(out)"))
     }
 
-    /// 画面: 長さの札から開く・「…」からも開く・切ったあとで書き出しを確かめる・長い動画は取り込みで開く
+    /// 画面: 長さの札から開く・右の「整える」からも開く・切ったあとで書き出しを確かめる・長い動画は取り込みで開く
     func testComposerWiresTheTrimSheet() throws {
         let composer = try AppSources.text("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
         XCTAssertTrue(composer.contains(".sheet(isPresented: trimSheetShown, onDismiss: {"))
         XCTAssertTrue(composer.contains("StoryVideoTrimSheet(clip: clip,"))
         XCTAssertTrue(composer.contains("applyTrim(trim, to: id)"))
-        XCTAssertTrue(composer.contains("Button { openTrim() } label: {"), "長さの札から切り取りを開けない")
-        XCTAssertTrue(composer.contains("systemImage: \"scissors\""), "「…」に切り取りが無い")
+        // 2026-12-21 案6: 「…」から右の「整える」へ移った（動画のときだけ・表示秒数の代わり）
+        XCTAssertEqual(StoryComposeRail.adjustRows(videoLength: "0:12", durationSec: 5, framingIsIdentity: true,
+                                                   filterActive: false).last, .trim(length: "0:12"), "「整える」に切り取りが無い")
+        XCTAssertTrue(composer.contains("case .trim:\n            // 動画の切り取り（2026-11-09）。長さの札からも開く\n            Button { openTrim() }"),
+                      "「整える」の切り取りで切り取りの画面が開かない")
         XCTAssertTrue(composer.contains("done.trims[$0.id] == $0.video?.trim"), "切り直しを送る直前に見ていない")
         XCTAssertTrue(composer.contains("done.trims[id] = clip.trim"))
         XCTAssertTrue(composer.contains("imported.clip.durationSec > StoryVideoRules.maxSeconds + 0.5"),
@@ -230,6 +233,9 @@ final class StoryVideoTrimTests: XCTestCase {
         // 当たりは 44
         let badge = try XCTUnwrap(composer.components(separatedBy: "private func videoBadge").dropFirst().first?
             .components(separatedBy: "// MARK: - 動画の切り取り").first)
+        // 長さの札から開く。**札の中だけを見る**（ファイル全体で探すと「整える」の切り取りの行にも当たり、
+        // 札の配線を壊しても通った・2026-12-21 のレビュー）
+        XCTAssertTrue(badge.contains("Button { openTrim() } label: {"), "長さの札から切り取りを開けない")
         XCTAssertTrue(badge.contains(".frame(minHeight: WebTheme.minTapTarget)"))
         XCTAssertTrue(badge.contains(".contentShape(Rectangle())"))
     }
