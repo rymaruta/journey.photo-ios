@@ -193,6 +193,13 @@ struct HomeFeedTile: View {
                     .contentShape(RoundedRectangle(cornerRadius: HomeMosaic.corner))
             }
             .buttonStyle(.plain)
+            // 長押しのメニューに「リンクを送る」（最高の案 18i・2026-12-21 判断）。**送るのはページの URL だけ**で、
+            // 画像は渡さない（他人の写真はその人のもの）。公開の範囲を絞った写真と下書きは Web で開けないので出さない
+            .contextMenu {
+                if let url = HomeTileText.shareURL(photo) {
+                    ShareLink(item: url) { Label(HomeTileText.menuShareLink, systemImage: "link") }
+                }
+            }
             // 2回たたくといいね（案1・2026-12-11）。**付けるだけで、外さない**（`DoubleTapLike` と同じ約束）。
             // 1回押しは、2回押しが成り立たなかったときに詳細を開く（写真の詳細の `PinchToMapHero` と同じ形）
             .highPriorityGesture(TapGesture(count: 2).onEnded { doubleTaps += 1 })
@@ -508,6 +515,16 @@ enum HomeTileText {
         let trimmed = (location ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let head = trimmed.split(whereSeparator: { ",、，".contains($0) }).first.map(String.init) ?? trimmed
         return head.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// 長押しのメニューの「リンクを送る」（最高の案 18i）
+    static var menuShareLink: String { L("リンクを送る", "Send link") }
+
+    /// 長押しで送るリンク。**写真のページの URL だけ**（画像は渡さない）。
+    /// Web で開けない写真（公開の範囲を絞った写真、下書き）は nil
+    static func shareURL(_ photo: Photo) -> URL? {
+        guard CollectionScreen.isShareable(photo) else { return nil }
+        return PhotoLink.url(photoId: photo.id, isPublished: true)
     }
 
     /// はじめての投稿の印の文（札 #537 案1・Web と同じ）
