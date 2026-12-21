@@ -163,6 +163,16 @@ struct TripPlanDetailView: View {
     @State private var myPhotos: [Photo] = []
     /// 点線の枠から開く投稿（観光スポットを撮影地に入れて開く）
     @State private var stopPost: TripStopPostTarget?
+    /// 端末の写真（帰着済みのプランの「おかえりなさい」の札・`TripHomecoming`）
+    @ObservedObject private var deviceTrips = DeviceTripShelfStore.shared
+    /// 「おかえりなさい」の札から開く旅の日の写真の見直し。閉じたあとに投稿の画面を開くなら `homecomingPost`
+    @State private var homecomingReview: LibraryTrip?
+    @State private var homecomingPost: (trip: LibraryTrip, ids: [String])?
+    /// 旅の日の端末の写真の一冊（描くたびに端末の写真を回さないよう、材料が変わったときだけ作る）。作り終えるまで札を出さない
+    @State private var homecomingLibrary: LibraryTrip?
+    @State private var homecomingKey: String?
+    /// 自分の写真を読み終えたか（読み終える前に「写真の無い場所」を数えない）
+    @State private var gotMine = false
     @State private var loadedIndex: [OfficialSpot] = []
     /// 名前と座標を引く索引。読み込む前は、AI で作ったときの候補で引く（2026-11-23 判断・作り終えた直後に `sp_…` が見えていた）
     private var index: [OfficialSpot] {
@@ -253,7 +263,7 @@ struct TripPlanDetailView: View {
         var mine: [Photo]?
         if auth.userId != nil { mine = try? await environment.photos.myPhotos() }
         // 自分の写真だけ（`PhotoOwnership`・持ち主の分からない行も入れない）
-        if let mine { myPhotos = PhotoOwnership.mine(mine, me: auth.userId) }
+        if let mine { myPhotos = PhotoOwnership.mine(mine, me: auth.userId); gotMine = true }
         // 別名は取れなくてもよい（名前と読みで当たる・`fetchAliases` は投げない）
         let fetchedAliases = await environment.spots.fetchAliases()
         if !fetchedAliases.isEmpty { aliases = fetchedAliases }
@@ -409,6 +419,14 @@ struct TripPlanDetailView: View {
                             pick: { swapAI(target, to: $0) })
         }
         .fullScreenCover(isPresented: $aiShowPro) { PaywallView(origin: .tripAI) }
+        // 「おかえりなさい」の札から: 旅の日の写真の見直し（ホームの旅の下書きと同じ画面）。「N枚を載せる」なら、閉じきってから投稿の画面へ
+        .fullScreenCover(item: $homecomingReview, onDismiss: {
+            guard let post = homecomingPost else { return }
+            homecomingPost = nil
+            DevelopPhotos.openUploadScreen(ids: post.ids, trip: post.trip)
+        }) { trip in
+            TripDraftReviewView(trip: trip, name: plan?.displayTitle, spots: index) { ids in homecomingPost = (trip, ids) }
+        }
         // 点線の枠から開く投稿（札 #710 の案3）。閉じたら自分の写真を読み直して、枠を写真に替える
         .sheet(item: $stopPost, onDismiss: {
             TabRouter.shared.postSheetClosed()
@@ -846,7 +864,11 @@ struct TripPlanDetailView: View {
     private func editorScroll(_ plan: TripPlan, layout: TravelLayout, today: Int?, proxy: ScrollViewProxy) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                header(plan)
+                // 並びの子は 10 までなので、見出しと「おかえりなさい」の札を1つにまとめる（Group は間隔を変えない）
+                Group {
+                    header(plan)
+                    homecomingSlot(plan)
+                }
 
                 // AI の札は1行に畳んで出す（2026-11-16 判断・A6・`TripAICard.open`）。
                 // 2026-11-20 判断（札 #667）: 「元に戻す」は下の組み直しの列に1つだけ置く（札の中には出さない）。
@@ -950,6 +972,8 @@ struct TripPlanDetailView: View {
                 TripReplanActions(working: replanWorking != nil, discard: discardReplan, accept: acceptReplan)
             }
         }
+        // 帰着済みのプランの「おかえりなさい」の札の一冊（材料が変わったときだけ作る・`TripHomecoming`）
+        .task(id: homecomingSourceKey(plan)) { refreshHomecoming(plan) }
         // 旅の日にホームの札から開いた: 今日の日まで送る（日程が読めて、今日の日があるときの1回だけ・A2）
         .onChange(of: today, initial: true) { _, index in
             scrollToToday(index, proxy: proxy)
@@ -1431,7 +1455,7 @@ struct TripPlanDetailView: View {
         // - 読み上げの人は ≡ を上下にスワイプで上へ・下へ、操作で「N日目へ」「外す」（`TripPlanEdit.accessibilityMoves`）
         // 右の印は今どおり「…」と ≡ の2つ。AI で作ったプランの「替える」は名前の下（番号の丸の右・36）に置く
         // （2026-11-15 確かめ役の指摘「右に3つが混み合う」。押す回数は替える1回のまま）
-        // 自分の写真で埋まる（札 #710 の案3）: その日に撮った自分の1枚。今日のまだの観光スポットは点線の「＋」
+        // 自分の写真で埋まる（札 #710 の案3）: その日に撮った自分の1枚。今日までの日のまだの観光スポットは点線の「＋」
         let ymd = days.indices.contains(di) ? TripPlanText.dayDate(index: di, day: days[di], start: start, end: end) : nil
         let mine = TripPlanPhotos.mine(for: item, on: ymd, mine: myPhotos)
         let invites = TripPlanPhotos.invites(item, on: ymd, today: TripPlanText.ymd(pickedIn: .current, Date()),
@@ -1460,6 +1484,59 @@ struct TripPlanDetailView: View {
         .dropDestination(for: String.self) { items, _ in
             drop(items.first, toDay: di, toItem: ii)
         } isTargeted: { setDropTarget($0, DropSpot(day: di, item: ii)) }
+    }
+
+    /// 帰着済みのプランの頭の「おかえりなさい」の札（`TripHomecoming`・最高の案「新しい案」1・2026-12-21）。
+    /// 写真の無い観光スポットがあるときだけ。端末の旅の日の写真が読めれば見直しの画面、読めなければ1か所目の投稿の画面
+    @ViewBuilder
+    private func homecomingSlot(_ plan: TripPlan) -> some View {
+        let today = TripPlanText.ymd(pickedIn: .current, Date())
+        // 一冊を作り終えるまで出さない（あとから一行が足されて札が伸びない）。作るのは `refreshHomecoming`
+        if homecomingKey == homecomingSourceKey(plan),
+           auth.userId != nil, gotMine, indexTried, TripStyle.isFinished(end: end ?? start, today: today) {
+            let missing = homecomingMissing(today: today)
+            if TripHomecoming.showsCard(end: end ?? start, today: today, missing: missing.count) {
+                let first = missing.first.map {
+                    TripPlanText.displayName(for: $0, lookup: lookup, places: places, loading: false)
+                }
+                TripHomecomingCard(missing: missing.count, firstName: first,
+                                   libraryCount: homecomingLibrary?.shots.count) {
+                    if let library = homecomingLibrary {
+                        homecomingReview = library
+                    } else if let item = missing.first {
+                        invitePost(item)
+                    }
+                }
+            }
+        }
+    }
+
+    /// 写真をまだ載せていない観光スポット（今日までの日）
+    private func homecomingMissing(today: String) -> [TripItem] {
+        let dated = days.indices.map { di in
+            (date: TripPlanText.dayDate(index: di, day: days[di], start: start, end: end), items: days[di].items)
+        }
+        return TripHomecoming.missingSpots(days: dated, today: today, mine: myPhotos)
+    }
+
+    /// 一冊の材料の鍵（日付、自分の写真、端末の写真、許可が変わったら作り直す）
+    private func homecomingSourceKey(_ plan: TripPlan) -> String {
+        let readable = PhotoLibrary.canRead(deviceTrips.status)
+        return "\(plan.planId)|\(start ?? "")|\(end ?? "")|\(myPhotos.count)|\(deviceTrips.shots.count)|\(readable)"
+    }
+
+    /// 札の一冊を作り直す（`editorScroll` の `.task(id:)`）。帰着済みのプランだけ端末の写真を回す
+    private func refreshHomecoming(_ plan: TripPlan) {
+        let today = TripPlanText.ymd(pickedIn: .current, Date())
+        homecomingLibrary = TripStyle.isFinished(end: end ?? start, today: today) ? homecomingTrip(plan) : nil
+        homecomingKey = homecomingSourceKey(plan)
+    }
+
+    /// 旅の日に撮った端末の写真の一冊（載せた写真は外す）。許可が無い、少なければ nil
+    private func homecomingTrip(_ plan: TripPlan) -> LibraryTrip? {
+        guard PhotoLibrary.canRead(deviceTrips.status) else { return nil }
+        return TripHomecoming.trip(planId: plan.planId, start: start, end: end ?? start, shots: deviceTrips.shots,
+                                   posted: LibraryTrips.postedShots(of: myPhotos))
     }
 
     /// 点線の枠: その観光スポットを撮影地に入れて投稿の画面を開く（札 #710 の案3）。押す回数 枠 → 写真 → 投稿 = 3
