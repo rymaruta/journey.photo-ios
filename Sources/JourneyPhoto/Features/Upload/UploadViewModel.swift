@@ -1106,7 +1106,9 @@ final class UploadViewModel: ObservableObject {
     ///   写真ばかり見ていたので、写真を選ぶ前に入れたこれらが確認なしで消えていた（48b2481 のレビュー）
     /// 最初から入っているタグ・スポットの紐付けは本人が書いたものではないので数えない
     var hasDraft: Bool {
-        !items.isEmpty || isLoadingPicked || preparingCaptures > 0 || isRestoringDraft
+        // 下の長い式に足さない（型検査が重くなる）
+        if !companions.isEmpty { return true }
+        return !items.isEmpty || isLoadingPicked || preparingCaptures > 0 || isRestoringDraft
             // 読めなかった写真も選んだ写真（2026-12-06・札 #793）。読めた写真が無くても、確かめずに閉じて黙って失わない
             || !unreadableLibraryIds.isEmpty
             // 公開範囲は初期値と比べる（旅の写真から来たときは非公開で始まる。
@@ -1296,6 +1298,9 @@ final class UploadViewModel: ObservableObject {
                 ? inspired : nil)
         // 束の印（途中まで送った束を続きから送ると、同じ投稿に入る・`UploadGrouping.groupIdForSubmit`）
         fields.groupId = groupId
+        if !companions.isEmpty {
+            fields.companions = companions.map { .init(id: $0.id, name: $0.name, username: $0.username) }
+        }
         // 開いている本人の下書き（自動の枠・控えから続きを戻したとき、その下書きの続きにする・#400）
         if restoredDraft || !draftKeys.isEmpty { fields.entryId = draftEntryId }
         // 読めなかった写真も id と並びの場所で残す（開き直したときに読み直し、選んだ順に戻す・札 #793）。
@@ -1564,6 +1569,9 @@ final class UploadViewModel: ObservableObject {
         audience = Audience(rawValue: draft.audience) ?? .everyone
         song = draft.song
         inspired = draft.inspired
+        companions = (draft.companions ?? []).map {
+            FollowUser(id: $0.id, name: $0.name, deleted: nil, username: $0.username)
+        }
         selectedAlbumId = draft.selectedAlbumId
         groupsAsOnePost = draft.groupsAsOnePost
         // 写真ごとに書いた下書き: 1組に畳まない（畳むと書いた値が見えず、送るときに先頭の値で上書きされる・案 B3）
