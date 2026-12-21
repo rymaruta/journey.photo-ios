@@ -149,4 +149,10 @@ final class LightStickerTests: XCTestCase {
         XCTAssertEqual(back, overlay)
         XCTAssertEqual(back.kind, .light)
     }
+
+    /// トレイの格子（投票、撮影地、曲、時刻、日付、タグ）には並べない。光の札は先頭の「この写真の光」からだけ置く
+    func testTrayGridLeavesLightOut() {
+        XCTAssertFalse(StickerTray.kinds.contains(.light))
+        XCTAssertEqual(StickerTray.kinds, [.place, .song, .time, .date, .hashtag])
+    }
 }
