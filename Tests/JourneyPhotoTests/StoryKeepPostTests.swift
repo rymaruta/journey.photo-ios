@@ -172,6 +172,33 @@ final class StoryKeepPostTests: XCTestCase {
         XCTAssertGreaterThan(trigger.timeInterval, 0)
     }
 
+    /// 取り消した1本がいちばん早い候補でも、ほかの残せる1本を予約する（取り消した1本を毎回選んでは外さない）
+    func testForgottenStoryDoesNotBlockOthers() async throws {
+        let scheduler = StoryKeepReminderScheduler(defaults: defaults(), add: { _ in }, removePending: { _ in })
+        await scheduler.forget(storyId: "s1", now: Self.now)
+        let s1 = try story("s1", expiresIn: 10 * Self.hour)   // いちばん早い
+        let s2 = try story("s2", expiresIn: 20 * Self.hour)
+        await scheduler.update(stories: [s1, s2], viewerId: Self.me, allowed: true, now: Self.now)
+        XCTAssertEqual(scheduler.scheduled?.storyId, "s2", "取り消した1本に塞がれて、ほかの1本が予約されない")
+    }
+
+    /// 入れ替えの途中で取り消されたら、残りの候補から選び直す
+    func testForgetDuringAnUpdatePicksTheNextOne() async throws {
+        let gate = KeepReminderGate()
+        let scheduler = StoryKeepReminderScheduler(defaults: defaults(), add: { _ in await gate.wait() },
+                                                   removePending: { _ in })
+        let s1 = try story("s1", expiresIn: 10 * Self.hour)
+        let s2 = try story("s2", expiresIn: 20 * Self.hour)
+        let updating = Task { @MainActor in
+            await scheduler.update(stories: [s1, s2], viewerId: Self.me, allowed: true, now: Self.now)
+        }
+        await gate.untilWaiting()
+        await scheduler.forget(storyId: "s1", now: Self.now)
+        await gate.open()
+        await updating.value
+        XCTAssertEqual(scheduler.scheduled?.storyId, "s2", "途中で取り消したあと、ほかの1本を選び直していない")
+    }
+
     /// 入れ替えを待っている間に来た取り消しも効く（覚えた id がまだ書かれていない間の空振りをしない）
     func testForgetDuringAnUpdateStillCancels() async throws {
         let gate = KeepReminderGate()

@@ -33,14 +33,23 @@ final class StoryKeepReminderScheduler: LocalReminderScheduler<StoryKeepReminder
     /// 一覧から予約を決めて入れ替え、予約した時刻を覚える。
     /// - Parameter allowed: 受け取る設定がオンで、端末の許可があるか（無ければ前の予約も消す）
     func update(stories: [Story], viewerId: String?, allowed: Bool, now: Date = Date()) async {
-        let candidates = stories.filter { !forgotten.contains($0.id) }
-        let plan = allowed ? StoryKeepReminder.plan(stories: candidates, viewerId: viewerId, now: now,
-                                                    lastFireAt: lastFireAt) : nil
-        await reschedule(plan, allowed: allowed)
-        // 🔴 **入れ替えを待っている間に取り消された1本なら、ここで外す**（2026-12-21 のレビュー）。
-        // その間は覚えた id がまだ書かれておらず、`forget` が空振りしていた
+        // 取り消した1本は候補から外してから選ぶ（外さないと、取り消した1本がいちばん早いときに毎回それが選ばれ、
+        // ほかの残せる1本が一度も予約されない）
+        let lastFire = lastFireAt
+        func choose() -> StoryKeepReminder.Plan? {
+            guard allowed else { return nil }
+            return StoryKeepReminder.plan(stories: stories.filter { !forgotten.contains($0.id) }, viewerId: viewerId,
+                                          now: now, lastFireAt: lastFire)
+        }
+        await reschedule(choose(), allowed: allowed)
+        // 🔴 **入れ替えを待っている間に取り消された1本なら、残りの候補から選び直す**（2026-12-21 のレビュー）。
+        // その間は覚えた id がまだ書かれておらず、`forget` が空振りしていた。選び直しは1回だけ——その間にまた
+        // 取り消されたら予約を消す（繰り返さない。残りは次に一覧を読んだときに決め直す）
         if let placed = scheduled, forgotten.contains(placed.storyId) {
-            await reschedule(nil, allowed: false)
+            await reschedule(choose(), allowed: allowed)
+            if let again = scheduled, forgotten.contains(again.storyId) {
+                await reschedule(nil, allowed: false)
+            }
         }
         remember(scheduled: scheduled, now: now)
     }
