@@ -66,7 +66,9 @@ final class SiteLinkTests: XCTestCase {
         XCTAssertEqual(inApp("https://journey-photo.com/?photo=p_123"), .photo("p_123"))
         XCTAssertEqual(inApp("https://journey-photo.com?photo=p_123"), .photo("p_123"))
         XCTAssertEqual(inApp("https://journey-photo.com/?p=A0E0E987"), .shortPhoto("a0e0e987"))
-        // アプリが配る短縮リンクをそのまま読める
+        // アプリが配る短縮リンクをそのまま読める（Linux には Info.plist が無いので、サイトの場所を渡す）
+        AppConfig.testOverrides = ["JPSiteBaseURL": "https://journey-photo.com"]
+        defer { AppConfig.testOverrides = nil }
         let short = try XCTUnwrap(PhotoLink.shortURL(photoId: "a0e0e987-0000-4111-8222-333344445555"))
         XCTAssertEqual(SiteLink.parseInApp(short), .shortPhoto("a0e0e987"))
         // 外から届くリンクと同じ形も読む
