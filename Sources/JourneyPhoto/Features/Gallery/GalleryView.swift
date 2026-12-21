@@ -116,7 +116,12 @@ struct GalleryView: View {
                 if connectivity.isOffline {
                     // 2026-11-12 判断（第2章「画面の状態とそろえ」）: **控えが1枚も無いときだけ**中央の状態。
                     // 電波が無いことを先に言う（「読み込めませんでした」だと何が起きたか分からない）
-                    ScrollView { HomeOfflineState(isBusy: isRefreshing) { retryHome() } }
+                    // 端末に保存した旅があれば、その下に開く口（最高の案「新しい案」3）
+                    ScrollView {
+                        HomeOfflineState(isBusy: isRefreshing) { retryHome() }
+                        HomeOfflineTrips()
+                            .padding(.top, JPSpace.l)
+                    }
                 } else {
                     ErrorBanner(message: message, isBusy: isRefreshing) {
                         retryHome()
@@ -128,6 +133,7 @@ struct GalleryView: View {
                 // 前に見た写真（端末の控え）をそのまま出し、上に帯で知らせる。写真を見るまで 0 回、読み直しは 1 回
                 if connectivity.isOffline {
                     HomeOfflineBand(isBusy: isRefreshing) { retryHome() }
+                    HomeOfflineTrips()
                 }
                 if let side = homeSide {
                     HomeSideSwitch(side: Binding(get: { side }, set: { chooseSide($0) }))
