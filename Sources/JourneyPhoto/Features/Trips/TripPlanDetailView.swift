@@ -2087,6 +2087,7 @@ struct TripPlanDetailView: View {
         }
         .sheet(isPresented: $editingDates) {
             TripPlanDatesSheet(start: start, end: end) { s, e in
+                days = TripPlanEdit.fitting(days, start: s, end: e)
                 start = s
                 end = e
             }
@@ -2245,7 +2246,9 @@ struct TripPlanDetailView: View {
     private var addDayButton: some View {
         let full = days.count >= TripPlanService.daysMax
         return Button {
-            days.append(TripDay())
+            guard let next = TripPlanEdit.addingDay(days, start: start, end: end) else { return }
+            days = next.days
+            end = next.end
         } label: {
             // v2 の副ボタン（44・白 14% の線・Components 01）
             Label(L("日を追加", "Add a day"), systemImage: "plus")

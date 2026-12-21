@@ -145,6 +145,8 @@ enum TripShareText {
     /// - 自分が**外した**場所は外す（仲間がもう外していれば何もしない）
     /// - 自分が**動かした**場所は、自分が置いた日・位置へ動かす（仲間が外していれば戻さない）
     /// - ひとことは自分が変えた項目だけ写す
+    /// - 自分が足した空の日は残し、自分が減らした日は後ろの空の日から落とす（日付と日の数をそろえるため・2026-12-21 判断。
+    ///   前は場所の動きだけを重ねていたので、日付を延ばして足した空の日が消えた）
     /// - ほかの仲間の変更（足した・外した・動かした・ひとこと）は残す
     static func rebase(base: [TripDay], mine: [TripDay], server: [TripDay]) -> [TripDay] {
         let baseKeys = keyed(base), mineKeys = keyed(mine)
@@ -212,7 +214,11 @@ enum TripShareText {
             let before = d < base.count ? base[d].date : nil
             if mine[d].date != before { dates[d] = mine[d].date }
         }
-        return result.indices.map { TripDay(date: dates[$0], items: result[$0].map(\.item)) }
+        if mine.count > base.count { ensureDay(mine.count - 1) }
+        let merged = result.indices.map { TripDay(date: dates[$0], items: result[$0].map(\.item)) }
+        guard mine.count < base.count else { return merged }
+        // 仲間がその間に足した日の数は減らさない。仲間が場所を入れた日は落とさない
+        return TripPlanEdit.droppingEmptyTail(merged, downTo: mine.count + max(0, server.count - base.count))
     }
 
     /// 日付（出発・帰着）は、自分が変えたときだけ自分の値・そうでなければ読み直した値

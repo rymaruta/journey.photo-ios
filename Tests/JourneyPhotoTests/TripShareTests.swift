@@ -108,6 +108,27 @@ final class TripShareTests: XCTestCase {
         XCTAssertEqual(ids(TripShareText.rebase(base: base, mine: [day("n", "a", "b")], server: server)), [["n", "a", "x", "b"]])
     }
 
+    /// 空の日: 自分が日付を延ばして足した日は残り、縮めて落とした日は後ろの空の日だけ落ちる
+    func testRebaseKeepsMyDayCount() {
+        let base = [day("a"), day()]
+        // 4日へ延ばした間に、仲間が1か所足した
+        XCTAssertEqual(ids(TripShareText.rebase(base: base, mine: [day("a"), day(), day(), day()], server: [day("a", "x"), day()])),
+                       [["a", "x"], [], [], []])
+        // 2人とも1日足した: 2日ではなく1日だけ増える
+        XCTAssertEqual(ids(TripShareText.rebase(base: base, mine: base + [day()], server: base + [day("x")])), [["a"], [], ["x"]])
+        // 1日へ縮めた: 空の日は落ちる
+        XCTAssertEqual(ids(TripShareText.rebase(base: base, mine: [day("a")], server: [day("a", "x"), day()])), [["a", "x"]])
+        // 縮めた日に仲間が場所を入れていたら残す
+        XCTAssertEqual(ids(TripShareText.rebase(base: base, mine: [day("a")], server: [day("a"), day("x")])), [["a"], ["x"]])
+        // 縮めた間に仲間が日を足していたら、その分は残す
+        XCTAssertEqual(ids(TripShareText.rebase(base: base, mine: [day("a")], server: base + [day()])), [["a"], []])
+        // 2人とも同じだけ縮めた: それ以上は落とさない
+        XCTAssertEqual(ids(TripShareText.rebase(base: [day("a"), day(), day()], mine: base, server: base)), [["a"], []])
+        // 自分が日の数を変えていなければ、仲間の日の数のまま
+        XCTAssertEqual(ids(TripShareText.rebase(base: base, mine: [day("a", "n"), day()], server: [day("a"), day(), day()])),
+                       [["a", "n"], [], []])
+    }
+
     func testRebaseCopiesOnlyMyNote() {
         let base = [TripDay(items: [.spot(spotId: "a", note: nil), .spot(spotId: "b", note: nil)])]
         let mine = [TripDay(items: [.spot(spotId: "a", note: "朝いち"), .spot(spotId: "b", note: nil)])]

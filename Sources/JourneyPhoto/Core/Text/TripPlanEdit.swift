@@ -33,6 +33,45 @@ enum TripPlanEdit {
         reordering ? L("完了", "Done") : L("並べ替え", "Reorder")
     }
 
+    // MARK: - 日付と日の数（2026-12-21 判断）
+    //
+    // 前は日付を変えても日の数が変わらず、2日の旅を4日に延ばしても2日目までしか出なかった（「日を追加」を2回押していた）。
+    // 帰着日を越える日に日付を出さない決まり（`TripPlanText.dayHeading`）は変えない
+
+    /// 日付を変えたあとの日程。出発と帰着から決まる日数に合わせる。
+    /// - 足りなければ、空の日を後ろに足す
+    /// - 多ければ、**後ろの空の日だけ**落とす（場所のある日は残す）
+    /// - 出発か帰着が無ければ何も変えない
+    static func fitting(_ days: [TripDay], start: String?, end: String?) -> [TripDay] {
+        guard let count = TripPicker.dayCount(start: start, end: end) else { return days }
+        var out = days
+        while out.count < count { out.append(TripDay()) }
+        return droppingEmptyTail(out, downTo: count)
+    }
+
+    /// 後ろの空の日を、`count` 日になるまで落とす（場所のある日で止まる）
+    static func droppingEmptyTail(_ days: [TripDay], downTo count: Int) -> [TripDay] {
+        var out = days
+        while out.count > max(count, 0), out.last?.items.isEmpty == true { out.removeLast() }
+        return out
+    }
+
+    /// 「日を追加」。後ろに空の日を1日足す。出発と帰着のあるプランで、足した日が帰着を越えるなら帰着も1日延ばす
+    /// （前は、足した日に日付が付かなかった）。上限（`TripPlanService.daysMax`）なら nil
+    static func addingDay(_ days: [TripDay], start: String?, end: String?) -> (days: [TripDay], end: String?)? {
+        guard days.count < TripPlanService.daysMax else { return nil }
+        let out = days + [TripDay()]
+        return (out, endAfterAddingDay(count: out.count, start: start, end: end))
+    }
+
+    /// 日を1日足して `count` 日になったあとの帰着の日
+    static func endAfterAddingDay(count: Int, start: String?, end: String?) -> String? {
+        guard let dated = TripPicker.dayCount(start: start, end: end), count > dated,
+              let last = TripPlanText.date(fromYMD: end),
+              let next = TripPlanText.calendar.date(byAdding: .day, value: 1, to: last) else { return end }
+        return TripPlanText.ymd(next)
+    }
+
     // MARK: - 日を消す
 
     /// 日を消す前に確かめるか。**予定の入った日だけ**（空の日はすぐ消す）。

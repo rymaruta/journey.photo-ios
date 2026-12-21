@@ -332,8 +332,16 @@ struct TripAddSheet: View {
                 return
             }
             let dayNumber = (chosenDay ?? (next.count - 1)) + 1
+            let current = fresh.first { $0.planId == plan.planId }
             var patch = TripPlanService.Patch()
             patch.days = next
+            // 「日を足す」で帰着を越えるなら、帰着も1日延ばす（日程の画面の「日を追加」と同じ）
+            if chosenDay == nil, let end = current?.endDate {
+                let extended = TripPlanEdit.endAfterAddingDay(count: next.count, start: current?.startDate, end: end)
+                if extended != end { patch.endDate = extended }
+            }
+            // 共有したプランは版を添える（添えないと、サーバーが日程の書き込みをいつも断る・`updateSharedTrip`）
+            patch.rev = current?.share?.rev
             guard await plans.update(plan.planId, patch, environment: environment) else {
                 error = plans.errorMessage ?? L("入れられませんでした。もう一度お試しください。", "Couldn't add it. Please try again.")
                 plans.clearError()
