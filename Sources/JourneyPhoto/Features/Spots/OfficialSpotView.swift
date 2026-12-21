@@ -989,7 +989,7 @@ struct OfficialSpotView: View {
         if let sheet = lightSheet {
             let guides = SpotLight.guides(spotBody?.timeOfDayGuide ?? [])
             VStack(alignment: .leading, spacing: JPSpace.s) {
-                SpotDetailParts.sectionHeader(L("光の時刻", "Light"),
+                SpotDetailParts.sectionHeader(L("おすすめの時間", "Light"),
                                               eyebrow: SpotScreen.sectionEyebrow(.light).text,
                                               spoken: SpotScreen.sectionEyebrow(.light).spoken)
                 lightDateBar(SpotLight.dateLabel(sheet.ymd, offset: lightOffset, todayYMD: sheet.todayYMD))

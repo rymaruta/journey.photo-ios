@@ -246,14 +246,14 @@ enum LightForecastText {
     static func card(for place: LightForecast.Place, now: Date) -> Card {
         let today = today(for: place, now: now) ?? ""
         guard let pick = best(for: place, now: now) else {
-            return Card(id: place.id, name: place.shownName, when: L("今週の光の時刻はありません", "No sun times this week"),
+            return Card(id: place.id, name: place.shownName, when: L("今週のおすすめの時間はありません", "No sun times this week"),
                         weather: L("予報なし", "No forecast"), kind: "", tone: .none, chance: nil, isBest: false,
                         sortKey: (2, 0, 0))
         }
         let when = whenLine(pick, today: today)
         guard let outlook = pick.outlook else {
             return Card(id: place.id, name: place.shownName, when: when,
-                        weather: L("予報なし", "No forecast"), kind: L("光の時刻だけ", "Sun times only"),
+                        weather: L("予報なし", "No forecast"), kind: L("おすすめの時間だけ", "Sun times only"),
                         tone: .none, chance: nil, isBest: false, sortKey: (1, pick.offset, pick.moment.rawValue))
         }
         let tone: Tone
@@ -371,7 +371,7 @@ enum LightForecastText {
     static func emptyTitle(_ empty: Empty) -> String {
         switch empty {
         case .noWishes: return L("行きたい場所がまだありません", "No places on your wishlist yet")
-        case .noSpots: return L("光を出せる観光スポットがありません", "No photo spots to forecast")
+        case .noSpots: return L("予報を出せる観光スポットがありません", "No photo spots to forecast")
         }
     }
 
@@ -381,7 +381,7 @@ enum LightForecastText {
             return L("観光スポットの画面で「行きたい」を押すと、ここに今週の光と天気が並びます。",
                      "Tap \u{201C}Want to go\u{201D} on a photo spot, and this week\u{2019}s light and weather will appear here.")
         case .noSpots:
-            return L("地名で入れた「行きたい」は決まった位置が無いので、光の時刻を出せません。観光スポットの画面で「行きたい」を押してください。",
+            return L("地名で入れた「行きたい」は決まった位置が無いので、おすすめの時間を出せません。観光スポットの画面で「行きたい」を押してください。",
                      "Places saved by name have no fixed location, so sun times can\u{2019}t be worked out. Tap \u{201C}Want to go\u{201D} on a photo spot.")
         }
     }
