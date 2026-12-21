@@ -98,12 +98,15 @@ final class SpotAutoLinkWiringTests: XCTestCase {
                                           links: links, rule: nil, pendingOff: nil), "本人が選んだ spotId に出した")
     }
 
-    /// 言葉は Web の `SpotAutoNotice.tsx` と同じ（「結ぶ」にそろえ、「まとめ」は使わない）
+    /// 言葉（「まとめ」は使わない）。2026-12-21: 呼び方を「観光スポットのページ」にそろえ、「結ぶ」
+    /// 「サイトの更新」のような中の言葉をやめた
     func testNoticeWordingMatchesWeb() {
         XCTAssertEqual(SpotAutoNoticeText.title(spotName: "蔵王キツネ村", off: false),
-                       L("観光スポット「蔵王キツネ村」に結びました", "Linked to the photo spot “蔵王キツネ村”"))
+                       L("観光スポット「蔵王キツネ村」のページに並んでいます", "Shown on the “蔵王キツネ村” spot page"))
         XCTAssertEqual(SpotAutoNoticeText.title(spotName: "蔵王キツネ村", off: true),
-                       L("「蔵王キツネ村」への自動の結びつけを外しています", "Automatic link to “蔵王キツネ村” removed"))
+                       L("観光スポット「蔵王キツネ村」のページから外しています", "Removed from the “蔵王キツネ村” spot page"))
+        XCTAssertEqual(SpotAutoNoticeText.saved(nowOff: true), L("外しました。反映まで少し時間がかかります",
+                                                                 "Removed. It may take a little while to update."))
         XCTAssertEqual(SpotAutoNoticeText.button(off: false), L("違う場所なので外す", "Different place — remove"))
         XCTAssertEqual(SpotAutoNoticeText.button(off: true), L("元に戻す", "Restore"))
         XCTAssertEqual(SpotAutoNoticeText.eyebrow, L("あなたにだけ表示", "Only you can see this"))
@@ -111,6 +114,16 @@ final class SpotAutoLinkWiringTests: XCTestCase {
                      SpotAutoNoticeText.body(off: true), SpotUploadAuto.note(on: true), SpotAutoLink.spotPageNote] {
             XCTAssertFalse(text.contains("まとめ"), text)
             XCTAssertFalse(text.contains("撮りどき"), text)
+        }
+        // 中の言葉（頁、結ぶ、サイトの更新）を見せない
+        for text in [SpotAutoNoticeText.title(spotName: "x", off: false), SpotAutoNoticeText.title(spotName: "x", off: true),
+                     SpotAutoNoticeText.body(off: false), SpotAutoNoticeText.body(off: true),
+                     SpotAutoNoticeText.saved(nowOff: true), SpotAutoNoticeText.saved(nowOff: false),
+                     SpotUploadAuto.title(spotName: "x"), SpotUploadAuto.note(on: true), SpotUploadAuto.note(on: false),
+                     SpotAutoLink.spotPageNote] {
+            for word in ["頁", "結ん", "結び", "結ぶ", "結ば", "サイトの更新"] {
+                XCTAssertFalse(text.contains(word), "「\(word)」が出ている: \(text)")
+            }
         }
     }
 

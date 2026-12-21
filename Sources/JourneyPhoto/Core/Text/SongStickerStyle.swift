@@ -45,8 +45,9 @@ enum SongStickerStyle: String, Codable, CaseIterable, Identifiable {
 
     var label: String {
         switch self {
-        case .glass: return L("ガラスの札", "Glass card")
-        case .white: return L("白い札", "White card")
+        // 2026-12-21 判断: 中の言葉「札」を出さない
+        case .glass: return L("ガラス", "Glass")
+        case .white: return L("白", "White")
         case .pill: return L("小さな帯", "Small pill")
         case .sleeve: return L("ジャケット大", "Large cover")
         case .disc: return L("レコード", "Record")

@@ -53,6 +53,8 @@ enum Labels {
 
     enum Gallery {
         static var empty: String { L("該当する写真がありません。", "No photos found.") }
+        /// ホームが0枚のとき。2026-12-21 判断: ホームは絞り込みが無いので「該当する」と言わない
+        static var homeEmpty: String { L("まだ写真がありません", "No photos yet") }
         static var search: String { L("写真を検索（タイトル、説明、タグなど）", "Search photos") }
     }
 

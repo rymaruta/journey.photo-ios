@@ -112,10 +112,10 @@ struct SignatureShareCardSheet: View {
                     .onAppear { reader.scrollTo(style.rawValue, anchor: .center) }
                 }
                 .accessibilityElement(children: .contain)
-                .accessibilityLabel(L("共有画像の型", "Share image style"))
+                .accessibilityLabel(ShareCardWording.style)
                 .accessibilityIdentifier("signatureShare.style")
 
-                Picker(L("共有画像の比率", "Share image ratio"), selection: $ratio) {
+                Picker(ShareCardWording.ratio, selection: $ratio) {
                     Text("4:5").tag(SignatureShareCardRenderer.Ratio.portrait)
                     Text("9:16").tag(SignatureShareCardRenderer.Ratio.story)
                     Text("1:1").tag(SignatureShareCardRenderer.Ratio.square)
@@ -135,16 +135,16 @@ struct SignatureShareCardSheet: View {
                         Image(uiImage: image)
                             .resizable()
                             .scaledToFit()
-                            .accessibilityLabel(L("SNS共有画像のプレビュー", "Social share image preview"))
+                            .accessibilityLabel(ShareCardWording.preview)
                     } else if preparing {
                         VStack(spacing: 12) {
                             ProgressView()
-                            Text(L("共有画像を準備しています…", "Preparing image…"))
+                            Text(ShareCardWording.preparing)
                         }
                     } else {
                         VStack(spacing: 8) {
                             Image(systemName: "photo.badge.exclamationmark")
-                            Text(L("画像を生成できませんでした", "Could not create image"))
+                            Text(ShareCardWording.failed)
                             Text(L("別の比率を選ぶか、もう一度お試しください", "Choose another ratio or try again"))
                             Button(Labels.Common.retry) {
                                 renderedByKey.removeValue(forKey: CardKey(ratio: ratio, style: style,
@@ -164,7 +164,7 @@ struct SignatureShareCardSheet: View {
                     showShare = true
                     didShare = true
                 } label: {
-                    Text(posted == nil ? L("この画像を共有", "Share this image") : L("カードを共有", "Share card"))
+                    Text(ShareCardWording.share)
                         .frame(maxWidth: .infinity)
                 }
                 .webPrimaryButton()
@@ -176,7 +176,7 @@ struct SignatureShareCardSheet: View {
             }
             .background(Color.black)
             .foregroundStyle(.white)
-            .navigationTitle(posted == nil ? L("SNSに共有", "Share to social media") : "")
+            .navigationTitle(posted == nil ? ShareCardWording.title : "")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 // 投稿の完了では「閉じる」は下に置く（資料の模型・頭は「投稿しました」の見出し）
@@ -380,7 +380,19 @@ extension SignatureShareCardSheet {
 /// 投稿の完了のカードの言葉（試験で見る）
 enum PostedShareCardText {
     static var eyebrow: String { L("投稿しました", "Posted") }
-    static var title: String { L("カードにして、ほかの SNS にも", "Turn it into a card for other social apps") }
+    static var title: String { L("カードにして SNS に載せる", "Make a card for social apps") }
+}
+
+/// 共有のカードの呼び名（試験で見る）。2026-12-21 判断: 同じ物が「SNS共有画像」「共有画像」「この画像」「カード」と
+/// 呼び分けられていたので「カード」にそろえた。入口と題は「SNS に載せる」、主ボタンは「カードを共有」
+enum ShareCardWording {
+    static var title: String { L("SNS に載せる", "Share to social apps") }
+    static var share: String { L("カードを共有", "Share card") }
+    static var preparing: String { L("カードを作っています…", "Making your card…") }
+    static var failed: String { L("カードを作れませんでした", "Couldn\u{2019}t make the card") }
+    static var preview: String { L("カードの見本", "Card preview") }
+    static var style: String { L("カードの型", "Card style") }
+    static var ratio: String { L("カードの比率", "Card ratio") }
 }
 
 /// 共有画像の型の並びと名前（2026-11-14・試験で見る）。名前は短く（チップに1語）。

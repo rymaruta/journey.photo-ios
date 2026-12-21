@@ -590,7 +590,8 @@ struct StoryCanvas: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(overlay.text)
             .accessibilityHint(SongSticker.shape(of: overlay, song: songArt?.song) == nil ? ""
-                               : L("押すと札の形が替わります", "Tap to change the sticker style"))
+                               // 2026-12-21 判断: 中の言葉「札」を出さない。曲の見せ方が替わる（`SongSticker.shape`）
+                               : L("押すと曲の見せ方が替わります", "Tap to change the music sticker style"))
             .accessibilityIdentifier(overlay.kind == .song ? "story.songSticker" : "")
             // VoiceOver では指で運べないので、消す操作を別に出す
             .accessibilityAction(named: L("消す", "Delete")) { onDelete(overlay.id) }
@@ -778,15 +779,23 @@ struct OverlayChip: View {
     var selected = false
     var action: () -> Void
 
+    /// 字の大きさ。2026-12-21 判断: 選ぶと 12→13 に替わり、列の幅が変わって隣のチップが跳ねていた。
+    /// 大きさは選んでも同じにし、太さだけ替える。幅は太い方で取っておく（`body` の見えない太字）
+    static let textSize: CGFloat = 12
+
     var body: some View {
         Button(action: action) {
             HStack(spacing: 5) {
                 if let systemImage {
-                    Image(systemName: systemImage).font(.system(size: 12))
+                    Image(systemName: systemImage).font(.system(size: Self.textSize))
                 }
-                Text(title)
+                ZStack {
+                    // 幅を取るだけの太字（見せない、読まない）。選んでも選ばなくても幅が同じになる
+                    Text(title).fontWeight(.semibold).hidden().accessibilityHidden(true)
+                    Text(title).fontWeight(selected ? .semibold : .regular)
+                }
             }
-            .font(.system(size: selected ? 13 : 12, weight: selected ? .semibold : .regular))
+            .font(.system(size: Self.textSize))
             .foregroundStyle(selected ? WebTheme.accentText : Color.white)
             .padding(.horizontal, 14)
             .frame(minHeight: 36)

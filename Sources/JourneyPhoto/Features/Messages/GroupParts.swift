@@ -175,7 +175,7 @@ struct GroupPickedChip: View {
                 .buttonStyle(.plain)
                 .padding(.vertical, -(WebTheme.minTapTarget - GroupLook.pickedChipHeight) / 2)
                 .padding(.horizontal, -9)
-                .accessibilityLabel(L("\(user.displayName) を外す", "Remove \(user.displayName)"))
+                .accessibilityLabel(L("\(user.displayName)を外す", "Remove \(user.displayName)"))
                 .accessibilityIdentifier("group.pick.remove")
             }
         }

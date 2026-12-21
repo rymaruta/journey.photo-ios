@@ -196,8 +196,9 @@ enum DraftsText {
         let days = Int(DraftLibrary.storyLifetime / 86_400)
         return [
             Fact(symbol: "iphone",
-                 text: L("この iPhone にだけ残ります。ログアウトしても消えません。",
-                         "Kept on this iPhone only. Signing out keeps them.")),
+                 // 2026-12-21 判断: iPad でも同じ文が出るので「この端末」と言う
+                 text: L("この端末にだけ残ります。ログアウトしても消えません。",
+                         "Kept on this device only. Signing out keeps them.")),
             Fact(symbol: "clock",
                  text: L("ストーリーの下書きは\(days)日で消えます。", "Story drafts are deleted after \(days) days.")),
             Fact(symbol: "shippingbox",

@@ -385,7 +385,7 @@ struct StoriesRow: View {
             .buttonStyle(.plain)
             .accessibilityLabel(L("あなたのストーリー", "Your story"))
             // 読み上げでは「＋」を別の要素にせず、輪の操作として選べるようにする
-            .accessibilityAction(named: L("ストーリーを追加", "Add to your story")) { showComposer = true }
+            .accessibilityAction(named: SendSheetLayout.storyLabel) { showComposer = true }
             .overlay(alignment: .topLeading) {
                 Button {
                     showComposer = true
@@ -422,7 +422,8 @@ struct StoriesRow: View {
                 .frame(width: StoryRingMetrics.size)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(L("ストーリーを投稿", "Post a story"))
+            // 2026-12-21 判断: 前は「ストーリーを投稿」。入口の名前を「ストーリーに載せる」にそろえた
+            .accessibilityLabel(SendSheetLayout.storyLabel)
         }
     }
 
@@ -459,7 +460,7 @@ struct StoriesRow: View {
             .accessibilityHidden(true)
     }
 
-    /// **フォロー中の輪が無いとき**（v2 StoryRings の4つ目）。自分の顔＋「＋」・「ストーリーを追加」だけ
+    /// **フォロー中の輪が無いとき**（v2 StoryRings の4つ目）。自分の顔＋「＋」と「ストーリーに載せる」だけ
     /// （板の一行の説明は 2026-11-11 owner「説明長すぎてめんどい」で外した）。重複する「探す」へのリンクは置かない。
     private var emptyRow: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -475,9 +476,10 @@ struct StoriesRow: View {
                                 .scaleEffect(StoryRingMetrics.smallPlusSize / StoryRingMetrics.plusSize)
                                 .offset(x: 6, y: 6)
                         }
-                    // 2026-11-11 owner「説明長すぎてめんどい」: 説明の一行は置かない。顔＋「＋」と「ストーリーを追加」だけで
+                    // 2026-11-11 owner「説明長すぎてめんどい」: 説明の一行は置かない。顔＋「＋」と入口の名前だけで
                     // 押せば何が起きるか分かる（CLAUDE.md「直感的で簡単に」の「見れば分かる」）
-                    Text(L("ストーリーを追加", "Add a story"))
+                    // 2026-12-21 判断: 入口の名前を「ストーリーに載せる」にそろえた（送る札、ふり返り、1年前の今日と同じ）
+                    Text(SendSheetLayout.storyLabel)
                         .font(JPFont.bodyEmphasis)
                         .foregroundStyle(WebTheme.text)
                     Spacer(minLength: 0)

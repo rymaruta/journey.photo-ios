@@ -66,7 +66,7 @@ struct PostedShareCardSheet: View {
             } else {
                 VStack(spacing: 12) {
                     ProgressView()
-                    Text(L("共有画像を準備しています…", "Preparing image…"))
+                    Text(ShareCardWording.preparing)
                         .font(JPFont.footnote)
                         .foregroundStyle(WebTheme.text2)
                 }
@@ -152,7 +152,8 @@ enum PostedCardHabit {
 
     /// 知らせだけの回の言葉
     static var quietText: String { L("投稿しました", "Posted") }
-    static var quietAction: String { L("カードにする", "Make a card") }
+    /// 2026-12-21 判断: 前は「カードにする」。入口の名前を写真の ⋯ の「SNS に載せる」にそろえた
+    static var quietAction: String { ShareCardWording.title }
 }
 
 /// 知らせの「カードにする」で開くカード（投稿の画面はもう閉じているので、いちばん外の画面が開く・`RootView`）

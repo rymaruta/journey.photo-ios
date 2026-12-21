@@ -147,7 +147,9 @@ final class SignInLayoutTests: XCTestCase {
         let stack = try slice(view, from: "private var externalSection", to: "private func refreshExternal")
         XCTAssertLessThan(try position(of: "appleButton", in: stack), try position(of: "googleButton", in: stack),
                           "Apple のボタンがいちばん上でない")
-        XCTAssertTrue(view.contains(".frame(height: metrics.external)"), "Apple と Google の高さがそろっていない")
+        XCTAssertTrue(view.contains(".frame(height: metrics.external)"), "Apple のボタンの高さが決まっていない")
+        // 2026-12-21: Google は大きな文字で伸びるよう、同じ値を最小の高さにした（既定の大きさでは Apple とそろう）
+        XCTAssertTrue(view.contains(".frame(minHeight: metrics.external)"), "Google のボタンの最小の高さが Apple とそろっていない")
         // 上の段は見せられる高さから下の段を引いた残り（下から積む）
         XCTAssertTrue(view.contains(".frame(height: SignInLayout.headHeight(viewport: viewportHeight, form: formHeight, density: density))"))
         XCTAssertTrue(view.contains(".onGeometryChange(for: CGFloat.self) { $0.size.height } action: { formHeight = $0 }"))

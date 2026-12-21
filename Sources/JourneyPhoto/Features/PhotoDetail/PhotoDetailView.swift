@@ -1860,7 +1860,7 @@ struct PhotoDetailView: View {
                 if PhotoDetailRules.showsSocialCard(ownerId: ownerId, me: auth.userId,
                                                     shareable: CollectionScreen.isShareable(shown)) {
                     Button { Task { await prepareThreads() } } label: {
-                        Label(L("SNS に載せる", "Share to social apps"), systemImage: "square.and.arrow.up.on.square")
+                        Label(ShareCardWording.title, systemImage: "square.and.arrow.up.on.square")
                     }
                     .disabled(preparingThreads)
                     // 旅をストーリーに（第9章）は**この1行の中**（開いた画面の「投稿 | ストーリー」・
