@@ -391,7 +391,8 @@ struct EditPhotoView: View {
         }
         .foregroundStyle(isBusy ? WebTheme.faint : WebTheme.accent)
         .disabled(isBusy)
-        .accessibilityLabel(isSaving ? L("保存中…", "Saving…") : Labels.Common.save)
+        .accessibilityLabel(isSaving ? L("保存中…", "Saving…")
+                                     : StoryPhotoLink.editorSaveTitle(posting: posting, published: published))
         .accessibilityIdentifier("editPhoto.save")
     }
 
