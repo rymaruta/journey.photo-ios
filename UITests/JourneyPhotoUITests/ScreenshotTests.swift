@@ -12036,9 +12036,10 @@ final class ScreenshotTests: JPUITestCase {
     }
 
     /// **曲の流し始め**（2026-11-12・設計の案「ストーリーのデザイン 残り」03）: 曲の絵を大きく・30 秒の帯と白い枠・
-    /// 下の「この位置にする」。`-JPPreviewStorySong YES` の見本の曲（通信しない）で作る画面を開き、道具の「曲」の
-    /// メニューから「流し始め」を開く。試聴の URL は見本なので、鳴らない回は「流せない」の段で撮れる。**出なければ撮らずに抜ける**
-    func testCapturesStorySongStart() {
+    /// 下の「この位置にする」。`-JPPreviewStorySong YES` の見本の曲（通信しない）で作る画面を開き、右の「追加」の「曲」の
+    /// メニューから「流し始め」を開く。試聴の URL は見本なので、鳴らない回は「流せない」の段で撮れる。
+    /// 起動とタブ（端末の都合で出ないことがある）が出なければ撮らずに抜ける。作る画面が開いた後の部品が無ければ XCTSkip
+    func testCapturesStorySongStart() throws {
         let app = launchTrunk(["-JPPreviewStorySong", "YES", "-story.captionHintShown", "YES"])
         let tabBar = app.tabBars.firstMatch
         guard tabBar.waitForExistence(timeout: 20), tabBar.buttons.count > 2 else { return }
@@ -12046,11 +12047,31 @@ final class ScreenshotTests: JPUITestCase {
         let toStory = app.buttons["post.choice.story"].firstMatch
         guard toStory.waitForExistence(timeout: 5), toStory.isHittable else { return }
         toStory.tap()
-        let songTool = app.buttons["曲・入れてあります"].firstMatch
-        guard songTool.waitForExistence(timeout: 20), songTool.isHittable else { return }
+        // 2026-12-21: 曲は右の「追加」の一覧の行（前の名前つきの札「曲・入れてあります」は案6で無くなり、
+        // この試験は前の名前を探して**撮らずに黙って抜けていた**）。
+        // 作る画面が開いた後の部品が無いときは **XCTSkip**（結果に「skipped」と残る・札 #531 の「撮らずに黙って緑」を防ぐ）。
+        // XCTFail にしないのは、この試験が TestFlight の配信の画面の絵の段でも流れ、落ちると配信が止まるため
+        // 見本の曲は開いた後に付く（`Task` で付けて曲の札を置く）。付く前に「追加」を開くと「流し始め」が出ないので、札を待つ
+        let songSticker = app.descendants(matching: .any)["story.songSticker"].firstMatch
+        guard songSticker.waitForExistence(timeout: 20) else {
+            throw XCTSkip("撮れなかった: 見本の曲の札（story.songSticker）が出ない")
+        }
+        let addRail = app.buttons["story.rail.add"].firstMatch
+        guard addRail.waitForExistence(timeout: 10), addRail.isHittable else {
+            throw XCTSkip("撮れなかった: 作る画面の右の「追加」の丸が出ない")
+        }
+        addRail.tap()
+        // 「曲」の行は Menu の中の入れ子の Menu。読み上げの名前「曲、追加済み」が届かず、表示の文字（「曲」
+        // 「曲, 追加済み」）になることがあるので、頭の「曲」で探す（隣の `StoryPlaceMoveTests.tool()` と同じく名前で）
+        let songTool = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "曲")).firstMatch
+        guard songTool.waitForExistence(timeout: 5) else {
+            throw XCTSkip("撮れなかった: 「追加」の一覧に「曲」の行が無い")
+        }
         songTool.tap()
         let startItem = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "流し始め")).firstMatch
-        guard startItem.waitForExistence(timeout: 5) else { return }
+        guard startItem.waitForExistence(timeout: 5) else {
+            throw XCTSkip("撮れなかった: 曲のメニューに「流し始め」が無い")
+        }
         startItem.tap()
         let done = app.buttons["songStart.done"].firstMatch
         guard done.waitForExistence(timeout: 10) else { return }
