@@ -74,9 +74,6 @@ enum UploadSharedFields {
         grouping && count > 1 && !perPhoto && !ownText
     }
 
-    /// 🔴 **2枚目より後に、本人が書いた値があるか。** あれば欄を1組に畳まない（「写真ごとに書く」を開いたままにする）——
-    /// 畳むと書いた値が見えないまま、送るときに先頭の値で上書きされて消える。
-    /// 写真の位置から自動で入れた撮影地（`photoPlaceName` のまま）は本人が書いた値に数えない
     /// 1組で書いている間に、**2枚目より後が自分の自動の地名で送られる**か（2026-12-21・#1011）。
     /// 先頭も後ろも写真の位置から入れた地名のままで、先頭と違う地名がある時だけ真
     /// （`PendingPhoto.copySharedFields` が後ろの地名を残すので、欄に見えている先頭の地名だけでは分からない）
@@ -93,6 +90,9 @@ enum UploadSharedFields {
           "Each photo keeps the place found from its own location")
     }
 
+    /// 🔴 **2枚目より後に、本人が書いた値があるか。** あれば欄を1組に畳まない（「写真ごとに書く」を開いたままにする）——
+    /// 畳むと書いた値が見えないまま、送るときに先頭の値で上書きされて消える。
+    /// 写真の位置から自動で入れた撮影地（`photoPlaceName` のまま）は本人が書いた値に数えない
     static func hasOwnText(_ items: [PendingPhoto]) -> Bool {
         guard let first = items.first else { return false }
         return items.dropFirst().contains { item in
