@@ -215,7 +215,7 @@ struct StoryCanvas: View {
                     }
                     .accessibilityElement()
                     .accessibilityLabel(L("写真", "Photo"))
-                    .accessibilityHint(L("2本指で拡大、回転、指で動かします。押すとひとことを書きます",
+                    .accessibilityHint(L("指で動かし、2本指で拡大と回転ができます。押すとひとことを書けます",
                                          "Pinch or twist to zoom and rotate, drag to move. Tap to write a caption"))
                     .accessibilityAction(named: L("ひとことを書く", "Write a caption")) { onWriteCaption() }
                     // UI テストが写真の枠の位置を見る（作る画面が窓の上の端から始まるか・2026-10-30 #406）
@@ -265,6 +265,13 @@ struct StoryCanvas: View {
                         )
                         .onTapGesture { onTapVote() }
                         .accessibilityAction(named: L("投票を編集", "Edit poll")) { onTapVote() }
+                }
+                // 三分割の線（構図の目安・2026-12-21）。札・投票を指で動かしている間だけ（`StoryTextEditing.showsThirdsGrid`）。
+                // 写真の枠いっぱいに引く（写真は枠を埋めて切っているので、見えている写真の三分割になる）
+                if StoryTextEditing.showsThirdsGrid(draggingOverlay: dragId != nil, dragSpoiled: dragSpoiled,
+                                                    draggingVote: voteDragging, voteDragSpoiled: voteDragSpoiled) {
+                    ThirdsGridLines()
+                        .frame(width: geometry.size.width, height: geometry.size.height)
                 }
                 // 札を動かしている間だけ: 真ん中の目安の線と、下のゴミ箱（写真の上に置くのは白だけ）
                 // 2本指が入って相殺された回は出さない（つまんでいる間じゅうゴミ箱が出ていた）
@@ -591,7 +598,7 @@ struct StoryCanvas: View {
             .accessibilityLabel(overlay.text)
             .accessibilityHint(SongSticker.shape(of: overlay, song: songArt?.song) == nil ? ""
                                // 2026-12-21 判断: 中の言葉「札」を出さない。曲の見せ方が替わる（`SongSticker.shape`）
-                               : L("押すと曲の見せ方が替わります", "Tap to change the music sticker style"))
+                               : L("押すと曲の表示が変わります", "Tap to change the music sticker style"))
             .accessibilityIdentifier(overlay.kind == .song ? "story.songSticker" : "")
             // VoiceOver では指で運べないので、消す操作を別に出す
             .accessibilityAction(named: L("消す", "Delete")) { onDelete(overlay.id) }
@@ -891,7 +898,7 @@ struct VotePanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                field(L("問い", "Question"), .question, text: Binding(
+                field(L("質問", "Question"), .question, text: Binding(
                     get: { vote.question },
                     set: { vote.question = StoryVoteDraft.limited(old: vote.question, new: $0, max: StoryVoteDraft.questionMax) }))
                 if focused != nil {
@@ -918,7 +925,7 @@ struct VotePanel: View {
             HStack {
                 // 欠けた投票は送れない（サーバーが黙って落とす）。**どこが欠けているかを言う**
                 if !vote.isComplete {
-                    Text(L("問いと2つの選択肢を入れてください", "Fill in the question and both options"))
+                    Text(L("質問と2つの選択肢を入力してください", "Fill in the question and both options"))
                         .font(.system(size: 12))
                         .foregroundStyle(WebTheme.muted2)
                 }

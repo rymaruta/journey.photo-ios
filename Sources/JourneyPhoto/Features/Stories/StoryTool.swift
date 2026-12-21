@@ -3,7 +3,7 @@ import SwiftUI
 /// ストーリーに入れる物の4つの種類（文字・スタンプ・曲・撮影地）の名前・絵と、入れてあるかの判定。
 ///
 /// 2026-12-21 から写真の下の名前つきの札（4つ）は無い（案6）。文字は右の「文字」の丸、
-/// スタンプ・曲・撮影地は右の「足す」の一覧（`StoryComposeRail`）が、ここの名前・絵・判定を使う。
+/// スタンプ・曲・撮影地は右の「追加」の一覧（`StoryComposeRail`）が、ここの名前・絵・判定を使う。
 /// 点の大きさ（`dotSize`）は写真を整える画面の印（`PhotoEditPanels`）も使う。
 enum StoryTool: CaseIterable, Identifiable {
     case text, sticker, song, place
