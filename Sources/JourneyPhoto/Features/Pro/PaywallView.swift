@@ -372,22 +372,22 @@ struct ProBenefit: Identifiable, Equatable {
                        title: L("AI に頼む、旅行プランを作る", "Ask AI and plan trips"),
                        body: L("「探す」で AI に聞くのは1日\(AskLimits.proDay)回、月\(AskLimits.proMonth)回。旅行プランは月\(TripAILimits.pro)回",
                                "Ask AI in Search \(AskLimits.proDay) a day, \(AskLimits.proMonth) a month. Trip plans \(TripAILimits.pro) a month")),
-            // 2026-12-10 判断（設定の案 A）: 特典の名前を設定の行と同じ呼び名に（「行きたい場所の光と天気」「圏外で開ける旅」）。
+            // 2026-12-10 判断（設定の案 A）: 特典の名前を設定の行と同じ呼び名に（当時は「行きたい場所の光と天気」「圏外で開ける旅」。2026-12-21 に「朝焼けと夕焼けの予報」）。
             // 説明は言い切る短い文に
             ProBenefit(icon: .light,
                        title: LightForecastText.screenTitle,
-                       body: L("朝焼けが見えそうなら、前の晩に知らせます",
-                               "We\u{2019}ll tell you the evening before a likely sunrise glow")),
+                       body: L("行きたい場所の今週の予報。朝焼けが見えそうなら、前の晩に知らせます",
+                               "This week\u{2019}s forecast for your wishlist places, and an alert the evening before a likely sunrise glow")),
             ProBenefit(icon: .offline,
                        title: OfflineTripText.featureName,
                        // 2026-10-09 owner: 「迷わない」をやめる（道案内はしない。地図は画像で、拡大も経路も無い）
                        body: L("地図、写真、おすすめの時間を保存。圏外でも開けます",
                                "Save maps, photos and light times. Open them with no signal")),
             ProBenefit(icon: .chapter,
-                       title: L("Pro マークと Pro 限定の章", "Pro mark & Pro-only chapters"),
+                       title: L("Pro マークと Pro 限定のメダル", "Pro mark & Pro-only medals"),
                        // 2026-11-26 判断（審査 3.1.2 と 2.1）: 配る仕組みの無い「道具を使い込んだ証の章」は約束しない（`ProChapters` の注記）
-                       body: L("名前の横に Pro マーク。季節ごとに届く七宝の章",
-                               "A Pro mark next to your name and enamel chapters every season")),
+                       body: L("名前の横に Pro マーク。季節ごとに届く七宝のメダル",
+                               "A Pro mark next to your name and enamel medals every season")),
             // 2026-10-17: すれちがいの「特別な乗車券」（券面を選べる・`PassTicketFaceStyle`）
             ProBenefit(icon: .card,
                        title: L("特別な乗車券", "Special Pass tickets"),

@@ -527,8 +527,11 @@ struct TrunkInsideContents: Equatable {
 
     func subtitle(_ held: TrunkHeld) -> String {
         switch held {
-        case .medal:
-            return L("押すと、表と裏を指で回して見られます", "Open it to turn it over in your fingers")
+        case .medal(let badge):
+            let turn = L("押すと、表と裏を指で回して見られます", "Open it to turn it over in your fingers")
+            // 季節のメダルは題が「秋 2026」だけなので、何のメダルかを先に言う（2026-12-21）
+            guard let note = BadgeCatalog.seasonNote(badge.key) else { return turn }
+            return L("\(note)。\(turn)", "\(note). \(turn)")
         case .more:
             let shown = hiddenMedals.prefix(3).map { BadgeCatalog.name($0.key) }
             let names = shown.joined(separator: L("、", ", ")) + (hiddenMedals.count > 3 ? L(" ほか", " and more") : "")

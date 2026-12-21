@@ -270,7 +270,7 @@ enum AskFixture {
         let query = AskLibrary.query(reading: reading, intent: intent, sentence: question, spots: library.spots)
         if intent.howTo, let page = AskHelpPages.matching(question).first {
             return .init(text: page.lines.joined(separator: "\n"), general: false, picks: [], photoIds: [],
-                         sources: [.init(kind: .help, label: L("使い方の頁「\(page.title)」", "Help: \(page.title)"))], kind: "steps")
+                         sources: [.init(kind: .help, label: L("使い方のページ「\(page.title)」", "Help: \(page.title)"))], kind: "steps")
         }
         if intent.spots, mode == "bullets" {
             // 1.1.107 の実機で出た形（札 #663）: 長い前置きと「- 名前: 説明」の箇条。札に無い名前（「架空の岬」）も混ぜる

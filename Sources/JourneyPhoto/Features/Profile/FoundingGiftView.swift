@@ -38,13 +38,13 @@ struct FoundingGiftView: View {
                             .accessibilityHidden(true)
                     }
                     .padding(.top, FoundingGiftLayout.topInset)
-                    .accessibilityLabel(L("初期ユーザー章", "Founding member medal"))
+                    .accessibilityLabel(L("初期ユーザーのメダル", "Founding member medal"))
                 Text(eyebrow: L("初期ユーザーのみなさんへ", "FOR OUR FIRST MEMBERS"))
                     .jpEyebrow()
                     .foregroundStyle(WebTheme.accent)
                     .padding(.top, 28)
                 VStack(spacing: JPSpace.s) {
-                    Text(L("初期ユーザー章を\nお贈りします", "A founding member\nmedal for you"))
+                    Text(L("初期ユーザーの\nメダルを贈ります", "A founding member\nmedal for you"))
                         .font(JPFont.display(FoundingGiftLayout.titleSize, relativeTo: .largeTitle))
                         .lineSpacing(FoundingGiftLayout.titleSize * 0.4 - 6)
                         .multilineTextAlignment(.center)
@@ -55,7 +55,7 @@ struct FoundingGiftView: View {
                             .font(JPFont.body)
                             .foregroundStyle(WebTheme.text2)
                     }
-                    Text(L("Journey Photo を最初から使ってくださった方だけの章です。この先に登録する方には贈られません。",
+                    Text(L("Journey Photo を最初から使ってくださった方だけのメダルです。この先に登録する方には贈られません。",
                            "This medal is only for people who have used Journey Photo from the start. It won't be given to anyone who joins later."))
                         .font(JPFont.body)
                         .lineSpacing(15 * 0.8 - 6)

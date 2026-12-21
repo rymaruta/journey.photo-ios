@@ -370,7 +370,7 @@ struct TripPlanDetailView: View {
         }
         // ひとこと（項目に添えるメモ・200字まで）。**変えたら日程と一緒に保存する**
         // （保存ボタンと「保存せずに戻る？」の確認は、ほかの変更と同じ扱い）
-        .alert(L("ひとこと", "Note"),
+        .alert(L("メモ", "Note"),
                isPresented: Binding(get: { noteTarget != nil },
                                     set: { if !$0 { noteTarget = nil } })) {
             TextField(L("例: 朝いちばんに行く", "e.g. Go first thing in the morning"), text: $noteText)
@@ -384,7 +384,7 @@ struct TripPlanDetailView: View {
                 } else {
                     // 書いている間に項目が外れた（別の端末・保存の応答で差し替わった）。
                     // 黙って捨てずに下の帯で知らせる（2026-11-25 判断・窓をやめた。もう一度しても同じなので「閉じる」）
-                    fail(.note, L("書いている間に項目が変わったため、ひとことを入れられませんでした。もう一度書いてください。",
+                    fail(.note, L("書いている間に項目が変わったため、メモを入れられませんでした。もう一度書いてください。",
                                   "The item changed while you were writing, so the note wasn't added. Please try again."))
                 }
             }
@@ -1051,7 +1051,7 @@ struct TripPlanDetailView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(field.map { $0.label + L("、", ", ") + $0.value } ?? L("日付を入れる", "Set dates"))
-        .accessibilityHint(L("押すと暦が開きます", "Opens the calendar"))
+        .accessibilityHint(L("押すとカレンダーが開きます", "Opens the calendar"))
         .accessibilityIdentifier("tripPlan.dates")
     }
 
@@ -1677,7 +1677,7 @@ struct TripPlanDetailView: View {
                 noteText = item.note ?? ""
                 noteTarget = NoteTarget(day: di, item: ii, original: item)
             } label: {
-                Label(item.note == nil ? L("ひとことを書く", "Add a note") : L("ひとことを直す", "Edit note"),
+                Label(item.note == nil ? L("メモを書く", "Add a note") : L("メモを直す", "Edit note"),
                       systemImage: "text.bubble")
             }
             // 外す（2026-11-11: 行の × をここへ畳んだ）。押した時点の日程で同じ項目を探し直す。

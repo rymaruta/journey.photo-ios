@@ -112,7 +112,7 @@ enum TripDraft {
         for window in shortWindows {
             let n = primaries.filter { $0 == window }.count
             if n >= 2, let label = SpotBodyText.timeLabel(window) {
-                return L("\(label)が\(n)か所あります。1日では回りきれないかもしれません",
+                return L("\(label)に向く場所が\(n)か所あります。1日では回りきれないかもしれません",
                          "\(Plural.count(n, "place")) for \(label.lowercased()). You may not make it to all of them in one day.")
             }
         }

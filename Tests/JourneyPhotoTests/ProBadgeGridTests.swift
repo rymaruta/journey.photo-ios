@@ -274,15 +274,15 @@ final class ProBadgeGridTests: XCTestCase {
         XCTAssertEqual(note("proWinter2026", day(2026, 10)), "2026年12月から届きます")
         XCTAssertEqual(note("proSpring2027", day(2026, 10)), "2027年3月から届きます")
         XCTAssertEqual(note("proSummer2027", day(2026, 10)), "2027年6月から届きます")
-        XCTAssertEqual(note("proAutumn2026", day(2026, 10)), "いまの季節の章です。まもなく届きます")
+        XCTAssertEqual(note("proAutumn2026", day(2026, 10)), "いまの季節のメダルです。まもなく届きます")
         // 冬 2026 は 2027年1月も「いまの季節」（12月の年の鍵）
-        XCTAssertEqual(note("proWinter2026", day(2027, 1)), "いまの季節の章です。まもなく届きます")
+        XCTAssertEqual(note("proWinter2026", day(2027, 1)), "いまの季節のメダルです。まもなく届きます")
         XCTAssertEqual(note("proWinter2026", day(2026, 11, 30)), "2026年12月から届きます")
         // 日本時間で見る: 世界時の 11/30 15:00 は日本の 12/1 0:00
         var utc = Calendar(identifier: .gregorian)
         utc.timeZone = TimeZone(identifier: "UTC")!
         let edge = utc.date(from: DateComponents(year: 2026, month: 11, day: 30, hour: 15))!
-        XCTAssertEqual(note("proWinter2026", edge), "いまの季節の章です。まもなく届きます")
+        XCTAssertEqual(note("proWinter2026", edge), "いまの季節のメダルです。まもなく届きます")
         XCTAssertEqual(ProChapters.startMonth(.spring), 3)
         XCTAssertEqual(ProChapters.startMonth(.summer), 6)
         XCTAssertEqual(ProChapters.startMonth(.autumn), 9)
