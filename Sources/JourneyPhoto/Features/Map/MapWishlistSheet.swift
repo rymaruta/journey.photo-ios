@@ -1,0 +1,464 @@
+import SwiftUI
+
+/// マップの札（`MapWishlistBar`）を押すと、地図の上に半分の高さで開くシート（板「journey.photo 最高の案」18c）。
+///
+///     ╭────────────────────────────────╮
+///     │            ───                 │
+///     │ ［行きたい場所 12］［旅行プラン 1］│
+///     │ 今日の日の入りと天気   この中から旅行プランを作る │
+///     │ ▢ 伏見稲荷大社  日の入り 16:46、晴れ  ○ │
+///     │ ▢ 高屋神社      日の入り 17:05、くもり ○ │
+///     ╰────────────────────────────────╯
+///
+/// 2026-12-21 判断（ひゃんさんの許可「最高の案作業していいよ！」）:
+/// - 地図は上に見えたまま（半分の高さ。上に引けば全部の高さ）。地図の見える所を減らす帯は足さない（札を押したときだけ開く）
+/// - 行きたい場所の側: 場所ごとに今日の日の入り（端末で計算）と、Pro の人には夕方の天気（光と天気の知らせと同じ口）。
+///   行を押すと選ぶ／外す。作る口は、何も選んでいなければ全部から、選んだらその場所で作る流れの日付の段を開く。
+///   押す回数: 行きたい場所から旅行プランを作るまで 3 → 2（札、作る）
+/// - 旅行プランの側: プランの一覧。押すとそのプランの日程を開く
+/// - 今までの行き先（ピンを選ぶ地図・旅行プランの一覧）は、それぞれの側のいちばん下の行から開く
+/// - 天気を出すときは Apple Weather の印と法的な出典を添える（WeatherKit の表示の決まり・`AppleWeatherAttributionRow`）
+struct MapWishlistSheet: View {
+
+    let initialTab: MapWishlistSheetText.Tab
+    let keys: Set<String>
+    let photos: [Photo]
+    let officialSpots: [OfficialSpot]
+    let photosKnown: Bool
+    /// 札と同じ旅行プランの一覧（札が件数を読んでいる・読み直しもここで）
+    @ObservedObject var plans: TripPlansModel
+
+    @EnvironmentObject private var environment: AppEnvironment
+    @EnvironmentObject private var auth: AuthStore
+    @ToastSender private var toasts
+
+    @State private var tab: MapWishlistSheetText.Tab
+    @State private var detent: PresentationDetent = .medium
+    /// 行きたい場所の行。読み終えるまで nil（骨組み）。写真をなめるのでメインの外で作る
+    @State private var split: SavedSpotsMap.Split?
+    @State private var selection = SavedSpotsTrip.Selection()
+    @State private var weather: Weather = .unknown
+    /// 日の入りを計算した時刻（開いたとき）
+    @State private var now = Date()
+    @State private var showCreate = false
+    /// 作る流れで保存したプラン。**全画面が閉じ切ってから積む**
+    @State private var pendingPlanId: String?
+    @State private var openedPlanId: String?
+    @State private var showMap = false
+    @State private var showAllPlans = false
+
+    /// 天気（Pro の人の観光スポットだけ）
+    enum Weather: Equatable {
+        /// 読んでいる（Pro かどうかも含めて）
+        case unknown
+        /// 出さない（Pro でない・ログインしていない・読めなかった）
+        case none
+        case loaded(LightForecast)
+    }
+
+    init(initialTab: MapWishlistSheetText.Tab, keys: Set<String>, photos: [Photo], officialSpots: [OfficialSpot],
+         photosKnown: Bool, plans: TripPlansModel) {
+        self.initialTab = initialTab
+        self.keys = keys
+        self.photos = photos
+        self.officialSpots = officialSpots
+        self.photosKnown = photosKnown
+        _plans = ObservedObject(wrappedValue: plans)
+        _tab = State(initialValue: initialTab)
+    }
+
+    private var items: [SavedSpotsMap.Item] {
+        guard let split else { return [] }
+        return split.pinned + split.unplaced
+    }
+
+    private var selectedItems: [SavedSpotsMap.Item] { selection.items(in: items) }
+
+    private var forecastByKey: [String: LightForecast.Place] {
+        if case .loaded(let forecast) = weather { return MapWishlistSheetText.forecastByKey(forecast) }
+        return [:]
+    }
+
+    private var showsWeather: Bool {
+        guard case .loaded(let forecast) = weather else { return false }
+        return forecast.places.contains { $0.forecast }
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: JPSpace.s) {
+                    tabs
+                    switch tab {
+                    case .wishes: wishes
+                    case .plans: planList
+                    }
+                }
+                .padding(.horizontal, JPSpace.l)
+                .padding(.top, JPSpace.xs)
+                .padding(.bottom, JPSpace.xl)
+            }
+            .webScreen()
+            .toolbar(.hidden, for: .navigationBar)
+            .navigationDestination(isPresented: $showMap) {
+                if let split {
+                    SavedSpotsMapView(split: split, officialSpots: officialSpots, photos: photos, photosKnown: photosKnown)
+                }
+            }
+            .navigationDestination(isPresented: $showAllPlans) { TripPlansView() }
+            .navigationDestination(item: $openedPlanId) { planId in
+                TripPlanDetailView(planId: planId, model: plans)
+            }
+        }
+        .jpSheetDetents([.medium, .large], selection: $detent)
+        .presentationDragIndicator(.visible)
+        .presentationBackground(WebTheme.sheet)
+        // 半分の高さの間は、上の地図も触れる（地図を見ながら選ぶ）
+        .presentationBackgroundInteraction(.enabled(upThrough: .medium))
+        .accessibilityIdentifier("map.wishSheet")
+        .fullScreenCover(isPresented: $showCreate, onDismiss: {
+            guard let planId = pendingPlanId else { return }
+            pendingPlanId = nil
+            selection = SavedSpotsTrip.Selection()
+            open(planId)
+        }) {
+            createCover
+        }
+        // 先の画面を開いたら全部の高さにする（半分のまま日程や地図を読ませない）
+        .onChange(of: showMap) { _, shown in if shown { detent = .large } }
+        .onChange(of: showAllPlans) { _, shown in if shown { detent = .large } }
+        .task { await loadItems() }
+        .task(id: auth.userId) { await loadWeather() }
+    }
+
+    // MARK: - 2つの側
+
+    /// 行きたい場所と旅行プランの切り替え（板 18c: 選んだ側は白 14% の地に真鍮の字）
+    private var tabs: some View {
+        HStack(spacing: 0) {
+            tabButton(.wishes, title: MapWishlistLink.title(count: keys.count))
+            tabButton(.plans, title: plansTitle)
+        }
+        .padding(3)
+        .background(WebTheme.surface3, in: RoundedRectangle(cornerRadius: 18))
+    }
+
+    private var plansTitle: String {
+        if case .known(let n) = MapWishlistLink.planCount(status: plans.status, count: plans.plans.count) {
+            return L("旅行プラン \(n)", "Trip plans \(n)")
+        }
+        return L("旅行プラン", "Trip plans")
+    }
+
+    private func tabButton(_ value: MapWishlistSheetText.Tab, title: String) -> some View {
+        let chosen = tab == value
+        return Button { tab = value } label: {
+            Text(title)
+                .font(.footnote.weight(.semibold))
+                .monospacedDigit()
+                .lineLimit(1)
+                .foregroundStyle(chosen ? WebTheme.accent : WebTheme.text2)
+                .frame(maxWidth: .infinity)
+                .webTappable(width: false)
+                .background(chosen ? WebTheme.raised : Color.clear, in: RoundedRectangle(cornerRadius: 15))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(chosen ? [.isButton, .isSelected] : .isButton)
+        .accessibilityIdentifier(value == .wishes ? "map.wishSheet.tab.wishes" : "map.wishSheet.tab.plans")
+    }
+
+    // MARK: - 行きたい場所
+
+    @ViewBuilder
+    private var wishes: some View {
+        HStack(alignment: .center, spacing: JPSpace.s) {
+            Text(eyebrow: MapWishlistSheetText.eyebrow(showsWeather: showsWeather))
+                .jpEyebrow()
+                // 天気を出すかが決まるまでは字を伏せる（「と天気」が後から足されて跳ねない）
+                .opacity(weather == .unknown ? 0 : 1)
+            Spacer(minLength: JPSpace.xs)
+            Button { startCreate() } label: {
+                Text(MapWishlistSheetText.createLabel(selected: selection.count))
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(WebTheme.accent)
+                    .lineLimit(1)
+                    .webTappable(width: false, alignment: .trailing)
+            }
+            .buttonStyle(.plain)
+            .disabled(split == nil || items.isEmpty)
+            .accessibilityIdentifier("map.wishSheet.create")
+        }
+        if let split {
+            let byKey = forecastByKey
+            VStack(spacing: 0) {
+                ForEach(items) { item in
+                    row(item, forecast: byKey[item.key])
+                }
+                if !split.pinned.isEmpty {
+                    linkRow(MapWishlistSheetText.mapLink, systemImage: "map", id: "map.wishSheet.map") { showMap = true }
+                }
+            }
+            if showsWeather, case .loaded(let forecast) = weather {
+                AppleWeatherAttributionRow(legalURL: forecast.attribution.legalURL)
+                    .padding(.top, JPSpace.xs)
+            }
+        } else {
+            JPLoadingState(kind: .rows)
+        }
+    }
+
+    private func row(_ item: SavedSpotsMap.Item, forecast: LightForecast.Place?) -> some View {
+        let order = selection.number(of: item.key)
+        let line = MapWishlistSheetText.line(for: item, forecast: forecast, now: now)
+        return Button { toggle(item) } label: {
+            HStack(spacing: JPSpace.s) {
+                thumbnail(item)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(item.name)
+                        .jpSystemFont(15, weight: .semibold)
+                        .foregroundStyle(WebTheme.text)
+                        .lineLimit(1)
+                    secondLine(item, line: line)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                mark(order: order, selectable: SavedSpotsTrip.canSelect(item))
+            }
+            .frame(minHeight: MapWishlistSheet.rowHeight)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(MapWishlistSheetText.rowAccessibility(name: item.name, line: line ?? item.subtitle,
+                                                                   selected: order != nil, order: order))
+        .accessibilityHint(SavedSpotsTrip.canSelect(item) ? MapWishlistSheetText.rowHint : "")
+        .accessibilityAddTraits(order != nil ? [.isButton, .isSelected] : .isButton)
+        .accessibilityIdentifier("map.wishSheet.row")
+    }
+
+    /// 予報を待つ行か（Pro かどうか読んでいる間の観光スポット）。待つ間は字の代わりに薄い棒（後から字が替わって跳ねない）
+    private func waitsForWeather(_ item: SavedSpotsMap.Item) -> Bool {
+        guard weather == .unknown, case .official = item.target else { return false }
+        return true
+    }
+
+    @ViewBuilder
+    private func secondLine(_ item: SavedSpotsMap.Item, line: String?) -> some View {
+        if waitsForWeather(item) {
+            Capsule()
+                .fill(WebTheme.border)
+                .frame(width: 120, height: 10)
+                .padding(.vertical, 3)
+        } else if let text = line ?? item.subtitle {
+            Text(text)
+                .font(JPFont.mono(12))
+                .foregroundStyle(WebTheme.text2)
+                .lineLimit(1)
+        }
+    }
+
+    private func thumbnail(_ item: SavedSpotsMap.Item) -> some View {
+        Group {
+            if let url = item.imageURL {
+                SpotThumbImage(url: url, fallbackURL: item.imageFallbackURL)
+            } else {
+                // 写真の無い場所は地図のピンと同じカメラの印（空の枠にしない）
+                Image(systemName: "camera.fill")
+                    .font(.system(size: 17))
+                    .foregroundStyle(WebTheme.text3)
+            }
+        }
+        .frame(width: MapWishlistSheet.thumbSize, height: MapWishlistSheet.thumbSize)
+        .background(WebTheme.surface3)
+        .clipShape(RoundedRectangle(cornerRadius: JPRadius.s))
+        .accessibilityHidden(true)
+    }
+
+    /// 右の丸。選んだら真鍮の塗りに墨の番号（色だけで言わない——数も出す）。選べない場所は出さない
+    @ViewBuilder
+    private func mark(order: Int?, selectable: Bool) -> some View {
+        if !selectable {
+            Color.clear.frame(width: MapWishlistSheet.markSize, height: MapWishlistSheet.markSize)
+        } else if let order {
+            Text("\(order)")
+                .font(JPFont.number(13, weight: .semibold, relativeTo: .footnote))
+                .foregroundStyle(WebTheme.accentText)
+                .frame(width: MapWishlistSheet.markSize, height: MapWishlistSheet.markSize)
+                .background(WebTheme.accentFill, in: Circle())
+        } else {
+            Circle()
+                .stroke(WebTheme.muted2, lineWidth: 1.5)
+                .frame(width: MapWishlistSheet.markSize, height: MapWishlistSheet.markSize)
+        }
+    }
+
+    private func linkRow(_ title: String, systemImage: String, id: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: JPSpace.s) {
+                Image(systemName: systemImage)
+                    .font(.footnote)
+                    .foregroundStyle(WebTheme.text2)
+                    .frame(width: MapWishlistSheet.thumbSize)
+                    .accessibilityHidden(true)
+                Text(title)
+                    .font(.subheadline)
+                    .foregroundStyle(WebTheme.text)
+                Spacer(minLength: JPSpace.xs)
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(WebTheme.text3)
+                    .accessibilityHidden(true)
+            }
+            .webTappable(width: false)
+            .padding(.vertical, JPSpace.xxs)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(id)
+    }
+
+    // MARK: - 旅行プラン
+
+    @ViewBuilder
+    private var planList: some View {
+        switch plans.status {
+        case .loading:
+            JPLoadingState(kind: .rows)
+        case .failed:
+            VStack(alignment: .leading, spacing: JPSpace.xs) {
+                Text(MapWishlistSheetText.plansFailed)
+                    .font(.subheadline)
+                    .foregroundStyle(WebTheme.text)
+                Button {
+                    Task { await plans.load(environment: environment) }
+                } label: {
+                    Text(MapWishlistSheetText.retry)
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(WebTheme.accent)
+                        .webTappable(width: false, alignment: .leading)
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.top, JPSpace.xs)
+        case .loaded:
+            VStack(spacing: 0) {
+                if plans.plans.isEmpty {
+                    Text(MapWishlistSheetText.noPlansTitle)
+                        .font(.subheadline)
+                        .foregroundStyle(WebTheme.text2)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.vertical, JPSpace.m)
+                }
+                ForEach(plans.plans) { plan in
+                    planRow(plan)
+                }
+                linkRow(MapWishlistSheetText.allPlansLink, systemImage: "calendar", id: "map.wishSheet.allPlans") {
+                    showAllPlans = true
+                }
+            }
+        }
+    }
+
+    private func planRow(_ plan: TripPlan) -> some View {
+        Button { open(plan.planId) } label: {
+            HStack(spacing: JPSpace.s) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(plan.title.isEmpty ? L("無題のプラン", "Untitled plan") : plan.title)
+                        .jpSystemFont(15, weight: .semibold)
+                        .foregroundStyle(WebTheme.text)
+                        .lineLimit(1)
+                    Text(MapWishlistSheetText.planLine(plan))
+                        .font(JPFont.mono(12))
+                        .foregroundStyle(WebTheme.text2)
+                        .lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(WebTheme.text3)
+                    .accessibilityHidden(true)
+            }
+            .frame(minHeight: MapWishlistSheet.rowHeight)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
+        }
+        .accessibilityIdentifier("map.wishSheet.plan")
+    }
+
+    // MARK: - 作る
+
+    /// 何も選んでいなければ行きたい場所を全部選んだ状態で、選んでいればその場所で、作る流れの日付の段を開く
+    @ViewBuilder
+    private var createCover: some View {
+        if selectedItems.isEmpty {
+            WishlistTripCreateCover(plans: plans) { planId in finishCreate(planId) }
+        } else {
+            TripCreateView(plans: plans, initial: SavedSpotsTrip.draftPlaces(selectedItems), startAtDates: true) { planId in
+                finishCreate(planId)
+            }
+        }
+    }
+
+    private func startCreate() {
+        pendingPlanId = nil
+        showCreate = true
+    }
+
+    private func finishCreate(_ planId: String) {
+        pendingPlanId = planId
+        showCreate = false
+    }
+
+    private func open(_ planId: String) {
+        detent = .large
+        openedPlanId = planId
+    }
+
+    private func toggle(_ item: SavedSpotsMap.Item) {
+        guard SavedSpotsTrip.canSelect(item) else { return }
+        guard selection.toggle(item.key) else {
+            toasts.show(SavedSpotsTrip.limitText, kind: .failure)
+            return
+        }
+    }
+
+    // MARK: - 読む
+
+    /// 行きたい場所の行を作る（マイページの「地図で見る」と同じ並べ方・写真をなめるのでメインの外で）
+    private func loadItems() async {
+        let keys = keys
+        let photos = photos
+        let index = officialSpots
+        let made = await OffMain.run {
+            SavedSpotsMap.split(places: ProfileSections.wantedPlaces(keys: keys, pool: photos),
+                                officialRows: OfficialWishlist.rows(keys: keys, index: index))
+        }
+        guard !Task.isCancelled else { return }
+        now = Date()
+        split = made
+    }
+
+    /// 天気は Pro の人だけ読む（光と天気の知らせと同じ口・サーバーが1時間控えている）。読めなければ日の入りだけ
+    private func loadWeather() async {
+        guard auth.userId != nil else {
+            weather = auth.isResolving ? .unknown : .none
+            return
+        }
+        guard (try? await environment.profiles.myProfile())?.isPro == true else {
+            if !Task.isCancelled { weather = .none }
+            return
+        }
+        let forecast = try? await LightForecastService(api: environment.api).fetch()
+        guard !Task.isCancelled else { return }
+        weather = forecast.map(Weather.loaded) ?? .none
+    }
+
+    /// 行の高さ（板 18c の 68）・写真の四角（52・角 10）・右の丸（24）
+    static let rowHeight: CGFloat = 68
+    static let thumbSize: CGFloat = 52
+    static let markSize: CGFloat = 24
+}

@@ -101,6 +101,9 @@ enum StoryLibraryRules {
     /// 印を付けたマスの濃さ（案 B1: 75%）
     static let markedOpacity: Double = 0.75
 
+    /// カメラのマスの字（板 18k・2026-12-21）。読み上げは「カメラ」と添えの一言
+    static var cameraShortTitle: String { L("撮る", "Camera") }
+
     /// 「構図を重ねて撮る」のマスの名前（読み上げは長い方・マスの字は短い方）
     static var compositionTitle: String { L("構図を重ねて撮る", "Composition guide") }
     static var compositionShortTitle: String { L("構図", "Guide") }

@@ -217,7 +217,7 @@ struct SavedSpotsMapView: View {
         focused = result.focused
         guard !result.hitLimit else {
             // 上限: 選ばずに札だけ出し、写真から選ぶ板（`TripPickerView.choose`）と同じ知らせを出す
-            toasts.show(limitText, kind: .failure)
+            toasts.show(SavedSpotsTrip.limitText, kind: .failure)
             return
         }
         selection = result.selection
@@ -230,11 +230,6 @@ struct SavedSpotsMapView: View {
     private func removedText(_ item: SavedSpotsMap.Item) -> String {
         L("\(item.name) を外しました。選んだ場所\(selection.count)か所",
           "Removed \(item.name). \(selection.count) selected")
-    }
-
-    private var limitText: String {
-        L("一度に選べるのは\(SavedSpotsTrip.selectMax)か所までです",
-          "You can select up to \(SavedSpotsTrip.selectMax) places at a time")
     }
 
     /// 読み上げ（選んだ・外したを、焦点を動かさずに伝える）

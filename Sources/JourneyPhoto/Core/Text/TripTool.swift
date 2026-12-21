@@ -5,8 +5,12 @@ import Foundation
 /// 2026-12-11 判断（札 #875 の3・owner 承認・案の頁「使いづらい画面の案」の 3）: **荷札は旅行プランと共同アルバムの2つだけ**（4 → 2）。
 /// すれちがい帳と旅のトランク（集める楽しみ）が、計画する旅行プランと同じ形で並び、トランクは件数の点で旅行プランより目立つ日があった。
 /// 2つは ≡ のメニューの「旅の楽しみ」（`SiteMenuView`）へ移した。トランクの件数は、メニューの行の件数バッジと ≡ の点（`SiteMenuDot`）に出す
+///
+/// 2026-12-21 判断（板「journey.photo 最高の案」18e・ひゃんさんの許可「最高の案作業していいよ！」）: 旅のスタンプ帳を3つ目に足した。
+/// 3つは幅に収まらないので横に送る列にし、右の端を薄くして送れると分かるようにする（`MyPageView.tripToolsCard`）。
+/// スタンプ帳はメニューの行も残す（同じ行き先 `StampBookEntry.destination`）
 enum TripTool: String, CaseIterable, Identifiable {
-    case plans, albums
+    case plans, albums, stamps
 
     var id: String { rawValue }
 
@@ -15,6 +19,7 @@ enum TripTool: String, CaseIterable, Identifiable {
         switch self {
         case .plans: return "trips.plans"
         case .albums: return "trips.albums"
+        case .stamps: return "trips.stampBook"
         }
     }
 
@@ -22,6 +27,7 @@ enum TripTool: String, CaseIterable, Identifiable {
         switch self {
         case .plans: return L("旅行プラン", "Trip plans")
         case .albums: return Labels.Navigation.albums
+        case .stamps: return StampBookEntry.title
         }
     }
 
@@ -30,6 +36,7 @@ enum TripTool: String, CaseIterable, Identifiable {
         switch self {
         case .plans: return "calendar"
         case .albums: return "rectangle.stack"
+        case .stamps: return StampBookEntry.systemImage
         }
     }
 
@@ -39,6 +46,9 @@ enum TripTool: String, CaseIterable, Identifiable {
     static func wrapsTags(isAccessibilitySize: Bool) -> Bool {
         isAccessibilitySize
     }
+
+    /// 横に送る列の右の端の薄くする幅（板 18e）。最後の札がここに掛からないよう、列の終わりにも同じだけ余白を足す
+    nonisolated static let fadeWidth: CGFloat = 28
 }
 
 /// ≡ のメニューの印に、旅のトランクの点を出すか（2026-12-11 札 #875 の3）。

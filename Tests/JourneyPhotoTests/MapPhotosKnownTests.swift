@@ -95,7 +95,7 @@ final class MapPhotosKnownTests: XCTestCase {
         // シートを先に置く（下で `MapWishlistLink` より後ろを切るので）
         let text = try AppSources.text("Sources/JourneyPhoto/Features/Map/MapListSheet.swift")
             + (try AppSources.text("Sources/JourneyPhoto/Features/Map/PhotoMapView.swift"))
-        // 地図の本体だけを数える（下の `MapWishlistDestination` は受け取った値を渡すだけ）
+        // 地図の本体だけを数える（`enum MapWishlistLink` より後ろは地図の本体ではない）
         let mapBody = text.components(separatedBy: "enum MapWishlistLink {").first ?? text
         let passed = mapBody.components(separatedBy: "photosKnown:").count - 1
         // 2026-11-23（札 #710 の案7）: 札の「最初の1枚を投稿する」も同じ値で決める

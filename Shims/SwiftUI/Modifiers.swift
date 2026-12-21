@@ -159,6 +159,13 @@ public struct PresentationDetent: Hashable {
     public static func height(_ h: CGFloat) -> PresentationDetent { PresentationDetent() }
     public static func fraction(_ f: CGFloat) -> PresentationDetent { PresentationDetent() }
 }
+/// 下の高さのシートの後ろ（地図など）を触らせるか（本物と同じ形・iOS 16.4〜）
+public struct PresentationBackgroundInteraction {
+    public static let automatic = PresentationBackgroundInteraction()
+    public static let disabled = PresentationBackgroundInteraction()
+    public static let enabled = PresentationBackgroundInteraction()
+    public static func enabled(upThrough detent: PresentationDetent) -> PresentationBackgroundInteraction { PresentationBackgroundInteraction() }
+}
 public struct VisibilityShim {
     public static let automatic = VisibilityShim()
     public static let visible = VisibilityShim()
@@ -345,6 +352,9 @@ extension View {
     public func presentationDragIndicator(_ v: VisibilityShim) -> ModifiedContent<Self, Mod.Style> { ModifiedContent() }
     /// シートの高さ（本物と同じ）
     public func presentationDetents(_ detents: Set<PresentationDetent>) -> ModifiedContent<Self, Mod.Style> { ModifiedContent() }
+    /// シートの高さと、今の高さ（本物と同じ）
+    public func presentationDetents(_ detents: Set<PresentationDetent>, selection: Binding<PresentationDetent>) -> ModifiedContent<Self, Mod.Style> { ModifiedContent() }
+    public func presentationBackgroundInteraction(_ i: PresentationBackgroundInteraction) -> ModifiedContent<Self, Mod.Style> { ModifiedContent() }
     public func contentShape<T: Shape>(_ shape: T) -> ModifiedContent<Self, Mod.Style> { ModifiedContent() }
     // 黒地に揃えるために使う（`WebTheme`）。模型なので何も描かない
     public func scrollContentBackground(_ v: VisibilityShim) -> ModifiedContent<Self, Mod.Style> { ModifiedContent() }

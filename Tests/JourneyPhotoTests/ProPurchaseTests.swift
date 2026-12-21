@@ -289,6 +289,20 @@ final class ProPurchaseTests: XCTestCase {
                        "2027年10月9日まで、App Store で管理")
     }
 
+    /// Pro の頁の上の札の1行（板 18m）。設定の行の2行目と同じ日の言い方。日が分からなければ出さない
+    func testRenewalLineForProPage() {
+        let renewing = ProSubscriptionState(plan: .monthly, renewalDate: date("2027-01-09T03:00:00Z"),
+                                            willAutoRenew: true, displayPrice: nil)
+        XCTAssertEqual(ProStatusText.renewalLine(state: renewing, now: date("2026-12-21T03:00:00Z"), timeZone: tokyo),
+                       "次の更新 2027年1月9日")
+        let ending = ProSubscriptionState(plan: .monthly, renewalDate: date("2026-12-30T03:00:00Z"),
+                                          willAutoRenew: false, displayPrice: nil)
+        XCTAssertEqual(ProStatusText.renewalLine(state: ending, now: date("2026-12-21T03:00:00Z"), timeZone: tokyo), "12月30日まで")
+        XCTAssertNil(ProStatusText.renewalLine(state: nil))
+        XCTAssertNil(ProStatusText.renewalLine(state: ProSubscriptionState(plan: .yearly, renewalDate: nil,
+                                                                          willAutoRenew: true, displayPrice: nil)))
+    }
+
     /// Pro だが、この端末の App Store では読めない（別の Apple ID など）
     func testSettingsDetailProWithoutState() {
         XCTAssertEqual(ProStatusText.settingsDetail(isPro: true, state: nil), "App Store で管理")
@@ -298,7 +312,8 @@ final class ProPurchaseTests: XCTestCase {
     /// 押すと App Store の管理、2行目は値段ではなく「App Store で管理」
     func testSettingsRowWhenProfileUnknown() {
         XCTAssertEqual(ProStatusText.settingsAction(isPro: nil), .manage)
-        XCTAssertEqual(ProStatusText.settingsAction(isPro: true), .manage)
+        // 2026-12-21（板 18m）: Pro の人は Pro の頁へ（管理は頁の上の札から）
+        XCTAssertEqual(ProStatusText.settingsAction(isPro: true), .page)
         XCTAssertEqual(ProStatusText.settingsAction(isPro: false), .paywall)
         XCTAssertEqual(ProStatusText.settingsDetail(isPro: nil, state: nil, monthlyPrice: "$4.99"), "App Store で管理")
     }

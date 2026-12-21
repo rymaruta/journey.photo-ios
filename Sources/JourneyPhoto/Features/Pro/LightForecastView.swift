@@ -57,8 +57,6 @@ struct LightForecastView: View {
     @State private var directionsTask: Task<Void, Never>?
     /// 画面が出ているか（「経路」を探している間に離れたら開かない。「スポットを見る」で積んだときも離れた扱い）
     @State private var onScreen = false
-    /// Apple Weather の印（出典の口から読んだもの・読めなければ nil のまま字の印）
-    @State private var weatherMarks: WeatherAttributionMarks?
 
     var body: some View {
         // 2026-12-10 判断（設定の案 A）: 題は設定の行と同じ名前の大見出し（設定の下の画面と同じ入れ物 `SettingsPage`）。
@@ -293,55 +291,9 @@ struct LightForecastView: View {
 
     // MARK: - 注記・出典
 
-    /// Apple Weather の印（左・白・高さ 14）と法的な出典のリンク（右・真鍮・外へ出る）。WeatherKit の表示の決まり
-    /// （印と法的な出典のリンクを天気の近くに出す）。印の画像は出典の口から読む（`WeatherAttribution`）。
-    /// 読めない間は字の印。黒地の上の外へ出るリンクは真鍮（CLAUDE.md・板 LightAlert の出典のリンクと同じ 12・下線）
+    /// Apple Weather の印と法的な出典のリンク（WeatherKit の表示の決まり・`AppleWeatherAttributionRow`）
     private func attributionRow(_ forecast: LightForecast) -> some View {
-        HStack(spacing: JPSpace.s) {
-            appleWeatherMark
-            Spacer(minLength: JPSpace.xs)
-            Link(destination: forecast.attribution.legalURL) {
-                Text(LightForecastText.legalLink)
-                    .font(JPFont.caption)
-                    .foregroundStyle(WebTheme.accent)
-                    .underline()
-                    .frame(minHeight: WebTheme.minTapTarget, alignment: .trailing)
-                    .contentShape(Rectangle())
-            }
-            .accessibilityIdentifier("lightForecast.attribution")
-        }
-        .task { weatherMarks = await WeatherAttribution.load() }
-    }
-
-    /// 印の画像（読めたら）か、字の印（読めない間・読めないとき）。読み上げは「Apple Weather」
-    @ViewBuilder
-    private var appleWeatherMark: some View {
-        if let url = weatherMarks?.darkMark, StoreDemo.allowsImage(url) {
-            // 画像は 3x（高さ 42px）。高さ 14pt の枠に縦横比のまま収める
-            AsyncImage(url: url) { phase in
-                switch phase {
-                case .success(let image):
-                    image.resizable().aspectRatio(contentMode: .fit)
-                default:
-                    textMark
-                }
-            }
-            .frame(height: WeatherAttributionMarks.markHeight)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(weatherMarks?.serviceName ?? "Apple Weather")
-            .accessibilityIdentifier("lightForecast.appleWeather")
-        } else {
-            textMark
-                .accessibilityLabel("Apple Weather")
-                .accessibilityIdentifier("lightForecast.appleWeather")
-        }
-    }
-
-    private var textMark: some View {
-        Text(WeatherAttribution.textMark)
-            .font(JPFont.footnote.weight(.semibold))
-            .foregroundStyle(WebTheme.text)
-            .fixedSize()
+        AppleWeatherAttributionRow(legalURL: forecast.attribution.legalURL)
     }
 
     private func footer(_ forecast: LightForecast) -> some View {

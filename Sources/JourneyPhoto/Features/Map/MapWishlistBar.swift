@@ -15,12 +15,14 @@ import SwiftUI
 /// - 旅行プランは本人だけの物なので、**ログイン中だけ**右の口を出す（≡ の「旅行プラン」と同じ）
 /// - 件数は**読めたときだけ**数で出す。読んでいる間は同じ幅の骨組み、読めなかったら「—」
 ///   （「0」と言い切らない・CLAUDE.md「よく出る指摘」）
-/// - 札を押したときに地図の上へ半分の高さで開く形（板 18c）は、まだ入れていない
-struct MapWishlistBar<Wishes: View, Plans: View>: View {
+/// - 2026-12-21（板 18c・ひゃんさんの許可「最高の案作業していいよ！」）: どちらの口も、押すと地図の上に半分の高さの
+///   シート（`MapWishlistSheet`）を開く。左の口は行きたい場所の側、右の口は旅行プランの側から開く。
+///   今までの行き先（行きたい場所の地図・旅行プランの一覧）は、シートの中の行から開ける
+struct MapWishlistBar: View {
     let wishCount: Int
     @ObservedObject var plans: TripPlansModel
-    @ViewBuilder let wishes: () -> Wishes
-    @ViewBuilder let tripPlans: () -> Plans
+    /// 口を押した（どちらの側から開くか）
+    let open: (MapWishlistSheetText.Tab) -> Void
 
     @EnvironmentObject private var auth: AuthStore
 
@@ -33,7 +35,7 @@ struct MapWishlistBar<Wishes: View, Plans: View>: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            NavigationLink { wishes() } label: {
+            Button { open(.wishes) } label: {
                 HStack(spacing: JPSpace.xs) {
                     // 行きたい＝旗（2026-11-14 判断・#593。行きたい場所の一覧と同じ塗りの旗）
                     Image(systemName: "flag.fill")
@@ -61,7 +63,7 @@ struct MapWishlistBar<Wishes: View, Plans: View>: View {
                     .fill(WebTheme.border)
                     .frame(width: JPStroke.hairline, height: MapWishlistLink.dividerHeight)
                     .accessibilityHidden(true)
-                NavigationLink { tripPlans() } label: {
+                Button { open(.plans) } label: {
                     HStack(spacing: JPSpace.xs) {
                         Image(systemName: "calendar")
                             .font(.footnote)

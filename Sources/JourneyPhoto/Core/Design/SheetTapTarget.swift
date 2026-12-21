@@ -44,6 +44,13 @@ extension View {
             .environment(\.jpTapTarget, JPSheetTap.target)
             .presentationDetents(detents)
     }
+
+    /// `jpSheetDetents` の、今の高さを持つ形（先の画面を開いたら全部の高さにする・`MapWishlistSheet`）
+    func jpSheetDetents(_ detents: Set<PresentationDetent>, selection: Binding<PresentationDetent>) -> some View {
+        self
+            .environment(\.jpTapTarget, JPSheetTap.target)
+            .presentationDetents(detents, selection: selection)
+    }
 }
 
 /// 当たりの枠。**見た目は変えず**、環境の `jpTapTarget` まで枠を広げて四角で押せるようにする（`webTappable` の中身）。
