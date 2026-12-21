@@ -90,15 +90,14 @@ enum TripHomecoming {
 
     /// 「写真をまだ載せていない場所が 3か所あります」
     static func line(missing: Int) -> String {
-        L("写真をまだ載せていない場所が \(missing)か所あります", missing == 1
-          ? "1 place on this trip has no photo yet"
-          : "\(missing) places on this trip have no photo yet")
+        L("写真をまだ載せていない場所が \(missing)か所あります",
+          missing == 1 ? "1 place on this trip has no photo yet" : "\(missing) places on this trip have no photo yet")
     }
 
     /// 端末の写真を差し出せるとき「旅の日の写真が 24枚あります。場所ごとに分けて、撮影地も入れておきます」
     static func libraryLine(count: Int) -> String {
         L("旅の日の写真が \(count)枚あります。場所ごとに分けて、撮影地も入れておきます",
-          "You took \(count) photos on this trip. We'll group them by place and fill in the locations.")
+          count == 1 ? "You took 1 photo on this trip. We'll fill in its location." : "You took \(count) photos on this trip. We'll group them by place and fill in the locations.")
     }
 
     /// 主ボタン。端末の写真を差し出せるときは見直しの画面、無いときは1か所目の投稿の画面

@@ -63,8 +63,6 @@ struct MyPageView: View {
     /// 取り直す**——描くたびに今の集合から作ると、開いたスポットで♥を外した瞬間に
     /// 元の行が消え、そのスポットの画面が閉じる（`savedIds` と同じ形）
     @State private var wishIds: Set<String> = []
-    /// 行きたい場所の行の長押しから「旅行プランに入れる」（`wishMenu`）
-    @State private var wishTripAdd: TripAddTarget?
     @EnvironmentObject private var hidden: ModerationStore
     /// カバー写真が出せたか（板 05c／出せなければ 05d）。見出しを重ねるかを決める
     @State private var hasCover = false
@@ -1058,7 +1056,8 @@ struct MyPageView: View {
                     .padding(.horizontal, ProfileV2.gutter)
                 }
                 // 2026-12-21（最高の案「新しい案」4）: まだ行っていない所を上に、行った所を下に（撮影地とスポットをまたいで）。
-                // 行を長押しすると「旅行プランに入れる」「地図で見る」「行きたい場所から外す」（見た目は変えない）
+                // 行を長押しすると「地図で見る」「行きたい場所から外す」（見た目は変えない）。
+                // 「旅行プランに入れる」はマイページに置かない（2026-11-10 owner「マイページはかえなくていい」・札 #519）
                 ForEach(wanted.filter { visits[$0.slug] == nil }) { place in
                     wantedPlaceLink(place, pool: pool, visit: nil)
                 }
@@ -1074,10 +1073,9 @@ struct MyPageView: View {
                 }
             }
         }
-        .tripAddSheet($wishTripAdd)
     }
 
-    /// 撮影地の行きたい場所の行（押すと撮影地の頁・長押しで旅行プランと地図と外す）
+    /// 撮影地の行きたい場所の行（押すと撮影地の頁・長押しで地図と外す）
     private func wantedPlaceLink(_ place: DerivedSpot.Place, pool: [Photo], visit: Photo?) -> some View {
         NavigationLink {
             SpotDetailView(spot: place, photos: pool)
@@ -1086,8 +1084,7 @@ struct MyPageView: View {
         }
         .buttonStyle(.plain)
         .contextMenu {
-            wishMenu(name: LocationMatch.display(place.label), key: place.slug,
-                     tripPlace: TripDraft.place(location: place))
+            wishMenu(name: LocationMatch.display(place.label), key: place.slug, onMap: true)
         }
     }
 
@@ -1102,22 +1099,17 @@ struct MyPageView: View {
                 officialWishlistRow(row, visit: visit)
             }
             .buttonStyle(.plain)
-            .contextMenu { wishMenu(name: row.name, key: row.key, tripPlace: TripDraft.place(spot: spot)) }
+            .contextMenu { wishMenu(name: row.name, key: row.key, onMap: true) }
         } else {
             officialWishlistRow(row, visit: visit)
-                .contextMenu { wishMenu(name: row.name, key: row.key, tripPlace: nil) }
+                .contextMenu { wishMenu(name: row.name, key: row.key, onMap: false) }
         }
     }
 
     /// 行きたい場所の行の長押し（最高の案「新しい案」4・2026-12-21）。外すは行の旗と同じ動き
     @ViewBuilder
-    private func wishMenu(name: String, key: String, tripPlace: TripDraft.Place?) -> some View {
-        if let tripPlace {
-            Button {
-                wishTripAdd = TripAddTarget(place: tripPlace, wishKey: key)
-            } label: {
-                Label(L("旅行プランに入れる", "Add to trip"), systemImage: "calendar.badge.plus")
-            }
+    private func wishMenu(name: String, key: String, onMap: Bool) -> some View {
+        if onMap {
             Button {
                 TabRouter.shared.openMap(query: name)
             } label: {

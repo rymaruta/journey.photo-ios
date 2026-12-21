@@ -55,7 +55,7 @@ struct HomeOfflineState: View {
     }
 }
 
-/// 圏外のホームの「この iPhone に保存した旅」（最高の案「新しい案」3・2026-12-21 ひゃんさん「まかせる」）。
+/// 圏外のホームの「圏外で開ける旅」（最高の案「新しい案」3・2026-12-21 ひゃんさん「まかせる」）。
 ///
 /// 山や島で電波が無いときにいちばん要るのは、端末に保存した旅（地図と行き先）。前は ≡ のメニュー、設定、旅行プランの一覧の
 /// 頭からしか開けなかった。**保存した旅があるときだけ**、圏外の状態と帯の下に出す（無い人には何も足さない）。
@@ -103,7 +103,7 @@ struct HomeOfflineTrips: View {
         }
     }
 
-    static var heading: String { L("この iPhone に保存した旅", "Trips saved on this iPhone") }
+    static var heading: String { OfflineTripText.featureName }
     static var note: String { L("電波が無くても、地図と行き先は開けます", "Maps and stops open without a signal") }
 }
 

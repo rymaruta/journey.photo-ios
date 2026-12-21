@@ -118,7 +118,7 @@ final class WhatsNewTests: XCTestCase {
         let v1528 = try XCTUnwrap(all.first)
         XCTAssertEqual(v1528.version, "1.5.28")
         XCTAssertEqual(v1528.items.map(\.title.ja), ["旅から帰ったら、残りを載せる", "言葉の揺れでも見つかる",
-                                                      "電波が無いホームから、保存した旅へ", "行きたい場所を長押しで",
+                                                      "電波が無いホームから、圏外で開ける旅へ", "行きたい場所を長押しで",
                                                       "お知らせの未読が分かりやすく"])
         XCTAssertEqual(v1528.items.map(\.destination), [.tripPlans, .search, .home, .mypage, nil])
         XCTAssertFalse(v1528.items.contains { $0.detail.ja.contains("・") }, "中黒で区切らない")
