@@ -2,6 +2,17 @@
   "_comment": "「新しくなったこと」の中身（WhatsNew.swift）。版ごとに1つ足す。version はその項目が初めて入る版（MARKETING_VERSION）。新しい版を上に。destination は home / search / map / mypage（下の札）か passBook / visitedMap / tripPlans（ホームに積む画面）のどれか（無ければ説明だけ）。symbol は SF Symbols の名前。announce: true を付けた版だけ起動でシートを出す（無ければホームの印だけ・札 #628。大きく変わる版にだけ付ける、決めるのは owner）",
   "releases": [
     {
+      "version": "1.5.32",
+      "date": "2026-12-21",
+      "items": [
+        {
+          "symbol": "rectangle.portrait",
+          "title": { "ja": "ストーリーを作る画面がすっきり", "en": "A cleaner story editor" },
+          "detail": { "ja": "写真は見る人に届くのと同じ大きさで見えます。道具は右の3つの丸にまとめ、文字、足す（スタンプや曲や撮影地や描く）、整える（フィルターや秒数）から選べます。下は載せるボタンだけになりました。", "en": "Your photo now shows at the same size your viewers see. Tools sit in three circles on the right: Text, Add (stickers, songs, places, drawing) and Adjust (filters, duration). Only the Share button stays at the bottom." }
+        }
+      ]
+    },
+    {
       "version": "1.5.31",
       "date": "2026-12-21",
       "items": [
