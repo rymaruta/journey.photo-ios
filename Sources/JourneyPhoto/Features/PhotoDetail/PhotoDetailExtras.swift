@@ -12,6 +12,8 @@ struct PhotoDetailExtras: View {
     var body: some View {
         VStack(alignment: .leading, spacing: JPSpace.xs) {
             FriendWishPhotoLine(photo: photo)
+            // 一緒に行った人（最高の案 21h）。認めた人の名前と、持ち主と本人だけに見える確認待ち
+            PhotoCompanionsLine(photo: photo)
             JapaneseColorLine(photo: photo)
         }
         // 写真ごとに作り直す（束を送ったとき、前の写真の行を残さない）

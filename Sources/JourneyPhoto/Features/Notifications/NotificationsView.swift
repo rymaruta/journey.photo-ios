@@ -23,6 +23,8 @@ struct NotificationsView: View {
     @ObservedObject private var router = NotificationRouter.shared
     @StateObject private var model = NotificationsViewModel()
     @State private var filter: NotificationFilter = .all
+    /// 写真の「一緒に行った人」の確認待ち（最高の案 21h・`CompanionRequestsSection`）
+    @State private var companionRequests: [CompanionService.Request] = []
     /// 押した先。**行を `NavigationLink` で包まない**——行の中にアイコンの
     /// ボタン（プロフィール）とフォローバックが並ぶので、包むと
     /// リンクの中にボタンが入れ子になり、押した所によって二重に遷移したり、
@@ -60,6 +62,10 @@ struct NotificationsView: View {
             model.forget()
             route = nil
             mentionedStory = nil
+        }
+        // 写真の「一緒に行った人」の確認待ち（最高の案 21h）。読めなければ出さない（一覧の本体は止めない）
+        .task(id: auth.userId ?? "") {
+            companionRequests = auth.userId == nil ? [] : ((try? await environment.companions.requests()) ?? [])
         }
         .navigationTitle(L("お知らせ", "Activity"))
         // 題は上のバーの真ん中に 17 の太字（板 Notifications の見出し・板 02 の Headline「ナビ、シートの題」）。
@@ -225,6 +231,13 @@ struct NotificationsView: View {
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
                 .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
+            // 写真の「一緒に行った人」の確認待ち（最高の案 21h）。あるときだけ出し、その場で認める、断るができる
+            if !companionRequests.isEmpty {
+                CompanionRequestsSection(requests: $companionRequests)
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                    .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
+            }
 
             // v2（Components 06）: 読めなかった回は共通の `ErrorBanner`（灰の三角・「もう一度試す」）。
             // 以前は赤い字だけだった——読めないのは人の誤りではなく、危険の色は使わない

@@ -63,6 +63,8 @@ final class AppEnvironment: ObservableObject {
     let trunk: TrunkService
     /// メッセージ（`/dm`・1対1・文字だけ・2026-11-10 札 #505）
     let dm: DMService
+    /// 写真の「一緒に行った人」（2026-12-21・最高の案 21h）
+    let companions: CompanionService
     /// グループの DM（`/groups`・2026-11-20 札 #582）。本番に口が出るまでは一覧が読めず、入口は出ない
     let groups: GroupService
     /// 旅行プランを仲間と使う口（`/trip-share`・2026-11-12 札 #553）
@@ -125,6 +127,7 @@ final class AppEnvironment: ObservableObject {
         self.purchases = PurchaseService(api: api)
         self.trunk = TrunkService(api: api)
         self.dm = DMService(api: api)
+        self.companions = CompanionService(api: api)
         self.groups = GroupService(api: api)
         self.tripShare = TripShareService(api: api)
         self.feedback = FeedbackService(api: api)

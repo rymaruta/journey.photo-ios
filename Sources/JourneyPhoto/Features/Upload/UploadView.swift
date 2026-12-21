@@ -23,6 +23,8 @@ struct UploadView: View {
     @State private var draftMegabytes = 0
     @State private var showCamera = false
     @State private var showSongPicker = false
+    /// 一緒に行った人を選ぶシート（最高の案 21h）
+    @State private var showCompanionPicker = false
     /// 「この写真を見て撮影」の元の写真を選ぶ画面（`InspiredPickerView`・2026-10-14）
     @State private var showInspiredPicker = false
     @State private var showLibrary = false
@@ -151,6 +153,8 @@ struct UploadView: View {
                 photos: PhotoService(api: api),
                 discovery: DiscoveryService(api: api)
             )
+            // 一緒に行った人（最高の案 21h）を、上がった写真ごとに付ける口
+            model.companionService = CompanionService(api: api)
             // 保存が通った行を外へ渡す（下の「投稿」から開いたときだけ・`TabRouter.notePosted`）
             model.onSaved = onSaved
             // グループの「写真を足す」から来た: 行き先のアルバムを決めて開く（2026-12-11・札 #875 の 6）
@@ -1611,6 +1615,8 @@ struct UploadView: View {
                         .foregroundStyle(WebTheme.text3)
                         .accessibilityIdentifier("upload.suggest.usedUp")
                 }
+                // 一緒に行った人（最高の案 21h・板 CompanionPick: 題と説明の間）。投稿の写真全部に付くので1枚目の欄の下だけ
+                if item.id == model.items.first?.id { companionsRow }
                 JPField(L("説明", "Description"), multiline: true) {
                     JPTextField(L("どんな写真ですか", "What is this photo about?"),
                               text: photo.caption, axis: .vertical)
@@ -1912,6 +1918,30 @@ struct UploadView: View {
     }
 
     @ViewBuilder
+    /// 「一緒に行った人」の行（最高の案 21h）。押すと、おたがいにフォローしている人から選ぶシート。
+    /// 選んだ人の名前を並べ、相手が認めると写真に名前が出ることを1行で添える
+    private var companionsRow: some View {
+        VStack(alignment: .leading, spacing: JPSpace.xxs) {
+            Button { showCompanionPicker = true } label: {
+                JPRowLabel(title: PhotoCompanions.title, systemImage: "person.2",
+                           detail: model.companions.isEmpty ? PhotoCompanions.addHint
+                               : model.companions.map(\.displayName).joined(separator: L("、", ", ")))
+            }
+            .buttonStyle(JPRowButtonStyle())
+            .disabled(model.isWorking)
+            .accessibilityIdentifier("upload.companions")
+            if !model.companions.isEmpty {
+                Text(PhotoCompanions.acceptNote)
+                    .font(JPFont.caption)
+                    .foregroundStyle(WebTheme.text3)
+                    .padding(.horizontal, 4)
+            }
+        }
+        .sheet(isPresented: $showCompanionPicker) {
+            CompanionPickSheet(initial: model.companions) { model.companions = $0 }
+        }
+    }
+
     private var songRow: some View {
         if let song = model.song {
             Menu {
