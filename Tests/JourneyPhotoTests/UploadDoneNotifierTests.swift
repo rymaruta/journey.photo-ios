@@ -22,6 +22,7 @@ final class UploadDoneNotifierTests: XCTestCase {
         XCTAssertEqual(UploadDoneNotifier.stoppedTitle(done: 2, total: 5), "5枚のうち2枚で止まりました")
         XCTAssertEqual(UploadDoneNotifier.stoppedTitle(done: 0, total: 5), "投稿を送れませんでした")
         XCTAssertNil(UploadDoneNotifier.tab(["kind": UploadDoneNotifier.stoppedKind]), "止まったのにマイページを開く")
+        XCTAssertNotEqual(UploadDoneNotifier.stoppedIdentifier, UploadDoneNotifier.identifier, "消すと「載せました」も消える")
         XCTAssertEqual(NotificationTap.resolve(["kind": UploadDoneNotifier.stoppedKind]), .uploadStopped)
         XCTAssertFalse(NotificationTap.countsAsActivity(kind: UploadDoneNotifier.stoppedKind))
     }

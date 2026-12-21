@@ -60,6 +60,8 @@ struct DMInboxView: View {
     @State private var picked: DMPeerSeed?
     /// 「新しいメッセージ」で作ったグループ（シートが閉じてから積む）
     @State private var pickedGroup: GroupReady?
+    /// 「新しいメッセージ」の空の「写真を見に行く」を押した（シートが閉じてからホームへ移る）
+    @State private var browsesHome = false
     /// 空の受信箱の顔の列（フォロー中の人・読めなければ列を出さない）
     @State private var faces: [FollowUser] = []
     /// 旅行プランの会話（入っている共有プラン・2026-11-12）。読めなければ出さない（DM の一覧は止めない）
@@ -97,6 +99,11 @@ struct DMInboxView: View {
             }
         }
         .sheet(isPresented: $showNewMessage, onDismiss: {
+            if browsesHome {
+                browsesHome = false
+                TabRouter.shared.openHome()
+                return
+            }
             if let ready = pickedGroup {
                 pickedGroup = nil
                 route = .group(GroupOpen.created(ready))
@@ -114,6 +121,9 @@ struct DMInboxView: View {
                     showNewMessage = false
                 }, onGroup: { ready in
                     pickedGroup = ready
+                    showNewMessage = false
+                }, onBrowse: {
+                    browsesHome = true
                     showNewMessage = false
                 })
                 .toolbar {

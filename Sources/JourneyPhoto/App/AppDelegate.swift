@@ -142,7 +142,6 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
             let failureInfo = NotificationActions.failureUserInfo(userInfo)
             let sent = await NotificationActionPerformer.perform(step)
             if !sent {
-                await NotificationActionPerformer.keepUnsent(step)
                 await NotificationActionPerformer.noteFailure(step, userInfo: failureInfo)
             }
             return

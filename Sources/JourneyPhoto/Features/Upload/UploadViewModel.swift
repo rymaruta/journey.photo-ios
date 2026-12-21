@@ -2577,6 +2577,8 @@ final class UploadViewModel: ObservableObject {
         /// 上がった写真（道の駅のスタンプを端末で読む・札 #829）
         var michiSources: [MichiStampPromptCenter.Source] = []
         let queue = items.map(\.id)
+        // 前の回の「途中で止まりました」の知らせは、送り直し始めたら消す（`UploadDoneNotifier`）
+        Task { await UploadDoneNotifier.clearStopped() }
         // 🔴 **送り始める前に、送るものを控えに書く**（2026-10-16 判断）。以前は下書きから開き直した
         // 写真にしか印が無く、送っている途中でアプリが終了されると、まだ送れていない写真と題が
         // 知らせも無く消えた。上がった1枚ずつ控えから外れ（`markDraft(.posted)`）、全部上がれば消える。

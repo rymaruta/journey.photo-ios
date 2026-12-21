@@ -464,7 +464,7 @@ struct EditPhotoView: View {
         case .ready(let others):
             JPToggleRow(title: EditPhotoChanges.applyTitle(count: others.count + 1),
                         detail: EditPhotoChanges.applyDetail(on: appliesToPost,
-                                                             sharesPlace: EditPhotoChanges.sharesPlace(photo, others: others)),
+                                                             shared: EditPhotoChanges.shared(photo, others: others)),
                         isOn: $appliesToPost)
                 .disabled(isBusy)
                 .accessibilityIdentifier("editPhoto.applyToPost")

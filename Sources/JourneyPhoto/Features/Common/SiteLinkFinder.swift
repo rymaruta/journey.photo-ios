@@ -115,6 +115,8 @@ struct ConversationLinks: ViewModifier {
             guard !Task.isCancelled else { return }
             opening = nil
             switch found {
+            // 自分の頁ならマイページへ（人の頁の形で自分を出さない・`GalleryView.openLinkedPerson` と同じ）
+            case .target(.person(let userId)) where userId == auth.userId: TabRouter.shared.openMyPage()
             case .target(let hit): target = hit
             case .gone(let text), .failed(let text): notice = text
             }

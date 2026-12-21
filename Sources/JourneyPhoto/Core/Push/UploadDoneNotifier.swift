@@ -15,6 +15,7 @@ enum UploadDoneNotifier {
     static let identifier = "upload.done"
     /// 途中で止まった知らせの種類（押すとホーム。上の自分の輪から送り直せる・2026-12-21）
     static let stoppedKind = "upload.stopped"
+    static let stoppedIdentifier = "upload.stopped"
 
     /// 「京都の旅 42枚を載せました」。撮影地が無ければ「42枚を載せました」、1枚なら「京都の写真を載せました」
     static func title(place rawPlace: String, count: Int) -> String {
@@ -68,18 +69,28 @@ enum UploadDoneNotifier {
     /// 裏で上がり終えたら鳴らす。前面に居るときは何もしない
     static func notify(place: String, count: Int, inBackground: Bool) async {
         guard count > 0 else { return }
-        await post(title: title(place: place, count: count), body: body(count: count),
+        await clearStopped()
+        await post(identifier, title: title(place: place, count: count), body: body(count: count),
                    userInfo: ["kind": kind, "count": count], inBackground: inBackground)
     }
 
     /// 裏で送っている途中に通信が切れて止まったら鳴らす（2026-12-21）
     static func notifyStopped(done: Int, total: Int, inBackground: Bool) async {
-        await post(title: stoppedTitle(done: done, total: total), body: stoppedBody,
+        await post(stoppedIdentifier, title: stoppedTitle(done: done, total: total), body: stoppedBody,
                    userInfo: ["kind": stoppedKind], inBackground: inBackground)
     }
 
-    /// 知らせを1つ出す。**同じ枠（`identifier`）を使う**——送り直して上がり終えたら、止まった知らせは入れ替わる
-    private static func post(title: String, body: String, userInfo: [String: Any], inBackground: Bool) async {
+    /// 出ている「止まりました」を消す（送り始めた・上がり終えた）。残すと、もう済んだ投稿を「残りを送れます」と言い続ける。
+    /// **通知の窓口は主スレッドの外で呼ぶ**（`PushCenter.setBadge` の注記・#647）
+    static func clearStopped() async {
+        guard !PendingNotificationRemoval.disabled else { return }
+        await Task.detached(priority: .utility) {
+            UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [stoppedIdentifier])
+        }.value
+    }
+
+    /// 知らせを1つ出す（同じ枠の前の知らせは入れ替わる）
+    private static func post(_ identifier: String, title: String, body: String, userInfo: [String: Any], inBackground: Bool) async {
         guard inBackground, !PendingNotificationRemoval.disabled else { return }
         let settings = await UNUserNotificationCenter.current().notificationSettings()
         guard settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else { return }

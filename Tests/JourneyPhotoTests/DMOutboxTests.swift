@@ -128,14 +128,27 @@ final class DMOutboxTests: XCTestCase {
         XCTAssertTrue(follow.isNear, "下へ戻ったのに気づかない")
     }
 
-    /// 通知から書いた返信が送れなかった: 会話を開くと欄に入っている。打ちかけがあれば消さずに後ろへ足す
-    func testUnsentNotificationReplyGoesBackToTheField() {
-        let store = Locked(TypingDrafts())
-        NotificationActionPerformer.keepUnsent(.replyDM(conversationId: "a_b", text: "今から行く"), in: store)
-        XCTAssertEqual(TypingDrafts.recalled(.dm("a_b"), from: store), "今から行く")
-        NotificationActionPerformer.keepUnsent(.replyDM(conversationId: "a_b", text: "10分後"), in: store)
-        XCTAssertEqual(TypingDrafts.recalled(.dm("a_b"), from: store), "今から行く\n10分後")
-        NotificationActionPerformer.keepUnsent(.followBack(userId: "u1"), in: store)
-        XCTAssertEqual(TypingDrafts.recalled(.dm("u1"), from: store), "")
+    /// 通知から書いた返信が送れなかった: 会話に「もう一度送る」で残り、鍵は送ったときと同じ（答えだけ落ちていても二重に届かない）
+    @MainActor
+    func testUnsentNotificationReplyStaysWithTheSameKey() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [StubProtocol.self]
+        let api = APIClient(baseURL: try XCTUnwrap(URL(string: "https://api.example.test")),
+                            tokenProvider: StubTokenProvider(token: "t"), session: URLSession(configuration: config))
+        let box = DMOutbox()
+        StubProtocol.reset()
+        StubProtocol.respond(status: 500, body: "{}")
+        let sent = await NotificationActionPerformer.perform(.replyDM(conversationId: "a_b", text: "今から行く"),
+                                                             api: api, outbox: box)
+        XCTAssertFalse(sent)
+        let left = try XCTUnwrap(box.items(on: place).first)
+        XCTAssertEqual(left.text, "今から行く")
+        guard case .failed = left.phase else { return XCTFail("送れなかったのに送っている途中のまま") }
+        let body = try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(StubProtocol.lastBody)) as? [String: Any])
+        XCTAssertEqual(body["clientId"] as? String, left.clientId, "鍵が替わると、送り直しで二重に届く")
+
+        // ほかの知らせのボタンは、会話に何も残さない
+        _ = await NotificationActionPerformer.perform(.followBack(userId: "u1"), api: api, outbox: box)
+        XCTAssertEqual(box.items(on: place).count, 1)
     }
 }

@@ -44,11 +44,25 @@ final class EditPostTests: XCTestCase {
         XCTAssertEqual(sent[1].patch.title, .plain("新しい題"))
     }
 
-    /// もう同じ値の写真には送らない（空の本文はサーバーが 400 で断る）
+    /// もう同じ題の写真には送らない（空の本文はサーバーが 400 で断る）
     func testPhotosAlreadyAtTheNewValueAreSkipped() throws {
-        let opened = try photo("a", #","category":"海""#)
-        let sent = jobs(opened, [try photo("b", #","category":"山""#), try photo("c")]) { $0.category = "山" }
+        let opened = try photo("a", #","title":"海""#)
+        let sent = jobs(opened, [try photo("b", #","title":"山""#), try photo("c")]) { $0.title = "山" }
         XCTAssertEqual(sent.map(\.photo.id), ["a", "c"])
+    }
+
+    /// 🔴 タグ・カテゴリは、元の値が全部同じときだけほかの写真にも入れる（1枚に足したら、ほかの写真のタグが消えない）
+    func testTagsAndCategoryStayOnThisPhotoWhenTheyDiffer() throws {
+        let opened = try photo("a", #","tags":["海"],"category":"風景""#)
+        let change: (inout EditPhotoChanges.Fields) -> Void = {
+            $0.tagsText = "海, 夕日"
+            $0.category = "自然"
+        }
+        let same = jobs(opened, [try photo("b", #","tags":["海"],"category":"風景""#)], change)
+        XCTAssertEqual(same.map(\.patch.tags), [["海", "夕日"], ["海", "夕日"]])
+        XCTAssertEqual(same.map(\.patch.category), ["自然", "自然"])
+        let differ = jobs(opened, [try photo("b", #","tags":["海"],"category":"風景""#), try photo("c", #","tags":["猫"]"#)], change)
+        XCTAssertEqual(differ.map(\.photo.id), ["a"])
     }
 
     /// 英語の題を持つ写真は、英語を残して日本語だけ替える
@@ -73,7 +87,7 @@ final class EditPostTests: XCTestCase {
     func testPlaceStaysOnThisPhotoWhenPlacesDiffer() throws {
         let opened = try photo("a", #","location":"京都","title":"旅""#)
         let others = [try photo("b", #","location":"京都","title":"旅""#), try photo("c", #","location":"大阪","title":"旅""#)]
-        XCTAssertFalse(EditPhotoChanges.sharesPlace(opened, others: others))
+        XCTAssertFalse(EditPhotoChanges.shared(opened, others: others).place)
         let sent = jobs(opened, others) {
             $0.location = "奈良"
             $0.pickedCoords = Photo.Coords(lat: 34.7, lng: 135.8)
@@ -106,14 +120,14 @@ final class EditPostTests: XCTestCase {
         XCTAssertEqual(withSong.song, song, "前提")
 
         XCTAssertTrue(jobs(withSong, []) { _ in }.isEmpty, "触っていない曲を送っている")
-        // 付ける: もう同じ曲の写真には送らない
-        let added = jobs(bare, [withSong, try photo("c")]) { $0.song = song }
-        XCTAssertEqual(added.map(\.photo.id), ["a", "c"])
-        XCTAssertEqual(added.first?.patch.song, song)
+        // 付ける
+        XCTAssertEqual(jobs(bare, [try photo("c")]) { $0.song = song }.map(\.patch.song), [song, song])
+        // 写真ごとに曲が違うなら、この1枚だけ
+        XCTAssertEqual(jobs(bare, [withSong, try photo("c")]) { $0.song = song }.map(\.photo.id), ["a"])
         // 替える
-        XCTAssertEqual(jobs(withSong, [bare]) { $0.song = other }.map(\.patch.song), [other, other])
-        // 外す: 曲の無い写真には送らない
-        let removed = jobs(withSong, [bare, try photo("d", songJSON)]) { $0.song = nil }
+        XCTAssertEqual(jobs(withSong, [try photo("d", songJSON)]) { $0.song = other }.map(\.patch.song), [other, other])
+        // 外す
+        let removed = jobs(withSong, [try photo("d", songJSON)]) { $0.song = nil }
         XCTAssertEqual(removed.map(\.photo.id), ["b", "d"])
         for job in removed {
             XCTAssertFalse(job.patch.isEmpty)
@@ -123,19 +137,39 @@ final class EditPostTests: XCTestCase {
         }
     }
 
-    /// 公開と公開範囲は、変えたときだけ、その写真の今の値と比べて送る。知らない範囲の写真は触らない
-    func testVisibilityFollowsTheOpenedPhoto() throws {
+    /// 公開と公開範囲は、元の設定が全部同じときだけほかの写真にも入れる
+    func testVisibilityGoesToEveryPhotoWhenAllShareIt() throws {
         let opened = try photo("a", #","published":true"#)
-        let others = [try photo("b", #","published":false"#), try photo("c", #","published":true"#),
-                      try photo("d", #","published":true,"audience":"future""#)]
-        let hiddenJobs = jobs(opened, others) { $0.published = false }
-        XCTAssertEqual(hiddenJobs.map(\.photo.id), ["a", "c", "d"], "もう非公開の写真にも送っている")
-        XCTAssertTrue(hiddenJobs.allSatisfy { $0.patch.published == false && $0.patch.audience == nil })
+        let others = [try photo("b"), try photo("c", #","published":true"#)]
+        let hidden = jobs(opened, others) { $0.published = false }
+        XCTAssertEqual(hidden.map(\.patch.published), [false, false, false])
+        XCTAssertTrue(hidden.allSatisfy { $0.patch.audience == nil })
         let narrowed = jobs(opened, others) { $0.audience = .followers }
-        XCTAssertEqual(narrowed.map(\.photo.id), ["a", "b", "c"], "知らない公開範囲を書き換えている")
-        XCTAssertNil(narrowed[1].patch.published, "公開範囲だけ変えたのに、非公開の写真を公開している")
-        // 題だけの保存で、公開範囲を触らない
+        XCTAssertEqual(narrowed.map(\.patch.audience), Array(repeating: Audience.followers.patchValue, count: 3))
+        XCTAssertTrue(narrowed.allSatisfy { $0.patch.published == nil }, "公開範囲だけ変えたのに、公開を送っている")
+        // 題だけの保存で、公開を触らない
         XCTAssertNil(jobs(opened, others) { $0.title = "題" }[1].patch.published)
+    }
+
+    /// 🔴 非公開の1枚を公開しても、ほかの非公開の写真は公開しない。知らない公開範囲の写真も触らない
+    func testPublishingOnePhotoKeepsTheOthersPrivate() throws {
+        let opened = try photo("a", #","published":false"#)
+        let mixed = [try photo("b", #","published":true"#), try photo("c", #","published":false"#)]
+        XCTAssertEqual(jobs(opened, mixed) { $0.published = true }.map(\.photo.id), ["a"])
+        let open = try photo("a", #","published":true"#)
+        let unknown = [try photo("d", #","published":true,"audience":"future""#)]
+        XCTAssertEqual(jobs(open, unknown) { $0.audience = .followers }.map(\.photo.id), ["a"])
+    }
+
+    /// 撮影地がどれも空の投稿: 撮った位置が近ければ一緒に入れる。遠い・分からないならこの1枚だけ
+    func testEmptyPlacesAreSharedOnlyWhenTakenNearby() throws {
+        let opened = try photo("a", #","coords":{"lat":35.0,"lng":135.7}"#)
+        let near = try photo("b", #","coords":{"lat":35.01,"lng":135.71}"#)
+        let far = try photo("c", #","coords":{"lat":34.7,"lng":135.5}"#)
+        let place: (inout EditPhotoChanges.Fields) -> Void = { $0.location = "京都" }
+        XCTAssertEqual(jobs(opened, [near], place).map(\.patch.location), ["京都", "京都"])
+        XCTAssertEqual(jobs(opened, [near, far], place).map(\.photo.id), ["a"])
+        XCTAssertEqual(jobs(opened, [try photo("d")], place).map(\.photo.id), ["a"])
     }
 
     /// 題と説明が全部同じなら入れて始める。書き分けた投稿は切って始める
@@ -148,9 +182,11 @@ final class EditPostTests: XCTestCase {
 
     func testSwitchWording() {
         XCTAssertEqual(EditPhotoChanges.applyTitle(count: 5), "この投稿の5枚すべてに反映")
-        XCTAssertTrue(EditPhotoChanges.applyDetail(on: true, sharesPlace: false).contains("撮影地と撮影日はこの写真だけ"))
-        XCTAssertFalse(EditPhotoChanges.applyDetail(on: true, sharesPlace: true).contains("撮影地"))
-        XCTAssertEqual(EditPhotoChanges.applyDetail(on: false, sharesPlace: false), "この写真だけを直します。")
+        XCTAssertEqual(EditPhotoChanges.applyDetail(on: true, shared: .init()),
+                       "変えた項目だけ、ほかの写真にも入ります。撮影日は、この写真だけに入ります。")
+        XCTAssertEqual(EditPhotoChanges.applyDetail(on: true, shared: .init(place: false, visibility: false)),
+                       "変えた項目だけ、ほかの写真にも入ります。撮影地、公開の設定、撮影日は、この写真だけに入ります。")
+        XCTAssertEqual(EditPhotoChanges.applyDetail(on: false, shared: .init()), "この写真だけを直します。")
     }
 
     /// 索引を待つのは、直す写真のどれか1枚でも要るとき

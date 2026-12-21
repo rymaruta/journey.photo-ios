@@ -379,10 +379,6 @@ struct DMConversationView: View {
         .onAppear { router.conversationOpened(conversationId) }
         // 打ちかけの文を欄に戻す（会話から戻って開き直したとき。積んだ画面から戻っただけなら欄はそのまま）
         .onAppear { if draft.text.isEmpty { draft.text = TypingDrafts.recalled(.dm(conversationId)) } }
-        // 会話を開いたまま裏にいる間に、通知から書いた返信が送れなかった: 前面に戻ったら欄に戻す
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .active, draft.text.isEmpty { draft.text = TypingDrafts.recalled(.dm(conversationId)) }
-        }
         .onDisappear { router.conversationClosed(conversationId) }
         // この会話の通知が前面で届いた: 10秒を待たずに読み直す
         .onChange(of: router.dmArrival) { _, arrival in

@@ -12,11 +12,40 @@ extension EditPhotoChanges {
         let patch: PhotoPatch
     }
 
-    /// 撮影地も一緒に入れてよいか。**ほかの写真の撮影地が全部、開いた写真の元の撮影地と同じときだけ**
-    /// ——何か所も回った投稿で、1枚の撮影地を直したら全部がその場所になる、をしない
-    static func sharesPlace(_ photo: Photo, others: [Photo]) -> Bool {
-        others.allSatisfy {
+    /// ほかの写真にも一緒に入れてよい項目。**ほかの写真の今の値が全部、開いた写真の元の値と同じ項目だけ。**
+    /// 写真ごとに違う項目は、開いた写真だけを直す——1枚を公開したら非公開の写真まで公開された、
+    /// 1枚の撮影地を直したら全部がその場所になった、をしない。題と説明は切り替えを入れた人が選んだものなので、いつも入れる
+    struct Shared: Equatable {
+        var place = true
+        var tags = true
+        var category = true
+        var song = true
+        /// 公開するかと公開範囲
+        var visibility = true
+    }
+
+    static func shared(_ photo: Photo, others: [Photo]) -> Shared {
+        func same<Value: Equatable>(_ value: (Photo) -> Value) -> Bool {
+            let opened = value(photo)
+            return others.allSatisfy { value($0) == opened }
+        }
+        return Shared(place: sharesPlace(photo, others: others),
+                      tags: same { TagInput.parse(($0.tags ?? []).joined(separator: ", ")) },
+                      category: same { ($0.category ?? "").trimmingCharacters(in: .whitespacesAndNewlines) },
+                      song: same(\.song),
+                      visibility: same { $0.published != false } && same { openedAudience($0) })
+    }
+
+    /// 撮影地。**全部が空なら、撮った位置がどれも近いときだけ**（空だけでは同じ場所か分からない）
+    private static func sharesPlace(_ photo: Photo, others: [Photo]) -> Bool {
+        guard others.allSatisfy({
             !EditPlaceRules.changedByUser(openedLocation: photo.location, currentLocation: $0.location ?? "")
+        }) else { return false }
+        guard (photo.location ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return true }
+        guard let here = photo.coords else { return others.isEmpty }
+        return others.allSatisfy {
+            guard let there = $0.coords else { return false }
+            return TravelDistance.kilometers(from: here, to: there) <= PlaceCoordsRule.photoKm
         }
     }
 
@@ -36,37 +65,33 @@ extension EditPhotoChanges {
                      spots: [OfficialSpot]? = []) -> [Job] {
         let own = patch(photo: photo, openedAudience: openedAudience, fields: fields, spots: spots)
         guard !own.isEmpty else { return [] }
-        let place = sharesPlace(photo, others: others)
+        let shared = shared(photo, others: others)
         let rest = others.map { Job(photo: $0, patch: patch(other: $0, following: own, fields: fields,
-                                                            sharesPlace: place, spots: spots)) }
+                                                            shared: shared, spots: spots)) }
         return [Job(photo: photo, patch: own)] + rest.filter { !$0.patch.isEmpty }
     }
 
-    /// ほかの写真1枚に送るもの。**開いた写真で送る項目（`own`）だけを、その写真の今の値と比べて**作る。
+    /// ほかの写真1枚に送るもの。**開いた写真で送る項目（`own`）のうち、一緒に入れてよいもの（`shared`）だけ**。
     /// 撮影日と「この写真を見て撮影」は写真ごとのものなので入れない
     private static func patch(other: Photo, following own: PhotoPatch, fields f: Fields,
-                              sharesPlace: Bool, spots: [OfficialSpot]?) -> PhotoPatch {
+                              shared: Shared, spots: [OfficialSpot]?) -> PhotoPatch {
         var patch = PhotoPatch()
         if own.title != nil { patch.title = LocalizedEdit.title(original: other.title, field: f.title) }
         if own.description != nil {
             patch.description = LocalizedEdit.description(original: other.description, field: f.caption)
         }
-        if let tags = own.tags, tags != TagInput.parse((other.tags ?? []).joined(separator: ", ")) {
-            patch.tags = tags
+        // ここから下は元の値が全部同じなので、開いた写真と同じものを送る
+        if shared.tags { patch.tags = own.tags }
+        if shared.category { patch.category = own.category }
+        if shared.song {
+            patch.song = own.song
+            patch.clearSong = own.clearSong
         }
-        if let category = own.category,
-           category != (other.category ?? "").trimmingCharacters(in: .whitespacesAndNewlines) {
-            patch.category = category
+        if shared.visibility {
+            patch.published = own.published
+            patch.audience = own.audience
         }
-        if let song = own.song, song != other.song { patch.song = song }
-        patch.clearSong = own.clearSong && other.song != nil
-        // 公開と公開範囲は、その写真の今の値と比べる（知らない範囲の写真は触らない・`EditVisibilityRules`）
-        let visibility = EditVisibilityRules.patch(openedPublished: other.published != false,
-                                                   openedAudience: openedAudience(other),
-                                                   published: f.published, audience: f.audience)
-        if own.published != nil { patch.published = visibility.published }
-        if own.audience != nil { patch.audience = visibility.audience }
-        if sharesPlace, own.location != nil {
+        if shared.place, own.location != nil {
             patch.location = f.location
             patch.coords = f.pickedCoords
             // 座標とスポットの紐付けを残すかは、**その写真の位置と紐付け**で決める
@@ -82,7 +107,7 @@ extension EditPhotoChanges {
 
     /// 保存の前に観光スポットの索引を待つか（どれか1枚でも要るなら・`EditPlaceRules.needsIndexBeforeSave`）
     static func needsIndexBeforeSave(photo: Photo, fields: Fields, others: [Photo]) -> Bool {
-        let targets = [photo] + (sharesPlace(photo, others: others) ? others : [])
+        let targets = [photo] + (shared(photo, others: others).place ? others : [])
         return targets.contains {
             EditPlaceRules.needsIndexBeforeSave(openedLocation: $0.location, currentLocation: fields.location,
                                                 pickedCoords: fields.pickedCoords != nil, photoCoords: $0.coords,
@@ -107,13 +132,25 @@ extension EditPhotoChanges {
     }
 
     /// 切り替えの下の一言。**何がこの1枚だけに入るか**を言う
-    static func applyDetail(on: Bool, sharesPlace: Bool) -> String {
+    static func applyDetail(on: Bool, shared: Shared) -> String {
         guard on else { return L("この写真だけを直します。", "Only this photo changes.") }
-        return sharesPlace
-            ? L("変えた項目だけ、ほかの写真にも入ります。撮影日はこの写真だけに入ります。",
-                "Only what you change is applied to the other photos. The date taken stays on this photo.")
-            : L("変えた項目だけ、ほかの写真にも入ります。撮影地が写真ごとに違うので、撮影地と撮影日はこの写真だけに入ります。",
-                "Only what you change is applied to the other photos. Places differ, so the place and date taken stay on this photo.")
+        let own = ownOnly(shared)
+        let ja = own.map { $0.ja }.joined(separator: "、")
+        let en = own.map { $0.en }.joined(separator: ", ")
+        return L("変えた項目だけ、ほかの写真にも入ります。\(ja)は、この写真だけに入ります。",
+                 "Only what you change is applied to the other photos. Stays on this photo: \(en).")
+    }
+
+    /// この1枚だけに入る項目の名前（写真ごとに違うものと、いつも写真ごとの撮影日）
+    private static func ownOnly(_ shared: Shared) -> [(ja: String, en: String)] {
+        var own: [(ja: String, en: String)] = []
+        if !shared.place { own.append(("撮影地", "place")) }
+        if !shared.tags { own.append(("タグ", "tags")) }
+        if !shared.category { own.append(("カテゴリ", "category")) }
+        if !shared.song { own.append(("曲", "song")) }
+        if !shared.visibility { own.append(("公開の設定", "visibility")) }
+        own.append(("撮影日", "date taken"))
+        return own
     }
 
     static var postLoading: String {
