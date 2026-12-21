@@ -2844,18 +2844,19 @@ struct StoryComposerView: View {
     /// 3枚並べて保存しても開き直すと1枚になっていた
     private func saveDraft(asNew: Bool = false) {
         guard !shots.isEmpty else { return }
+        // 動画が入っている・読み込み中は書かない。**いっぱいの確かめより先に見る**（動画の回に「いっぱいです」と
+        // 別の理由を出さない）。読み込み中は書かない（閉じる確認・上の段の「下書きに保存」の両方で止めているが、確認を出した後に
+        // 読み込みが始まった回の念のため）。書かずに閉じもしないが、**黙って戻らない**——
+        // 押した人には何も起きないように見える。理由を知らせに出す
+        if let blocked = Self.draftSaveBlockedNote(loading: loadingPicks > 0, hasVideo: hasVideoShot) {
+            message = blocked
+            return
+        }
         // 🔴 **新しい下書きは、いっぱいなら書かない**（黙って古いものを消して保存しない・#400）。
         // 閉じる確認は「下書きを整理する」を出す。上の段の「下書きに保存」からはここで理由を言う
         let creates = asNew || !openedSavedDraft
         if creates && DraftLibrary.isFull(count: draftCount) {
             message = DraftsText.fullMessage(megabytes: draftMegabytes)
-            return
-        }
-        // 読み込み中は書かない（閉じる確認・上の段の「下書きに保存」の両方で止めているが、確認を出した後に
-        // 読み込みが始まった回の念のため）。書かずに閉じもしないが、**黙って戻らない**——
-        // 押した人には何も起きないように見える。理由を知らせに出す
-        if let blocked = Self.draftSaveBlockedNote(loading: loadingPicks > 0, hasVideo: hasVideoShot) {
-            message = blocked
             return
         }
         // 「別の下書きとして保存」は新しい1件に書く（開いていた下書きはそのまま残す）
