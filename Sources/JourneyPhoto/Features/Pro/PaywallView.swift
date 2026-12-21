@@ -381,7 +381,7 @@ struct ProBenefit: Identifiable, Equatable {
             ProBenefit(icon: .offline,
                        title: OfflineTripText.featureName,
                        // 2026-10-09 owner: 「迷わない」をやめる（道案内はしない。地図は画像で、拡大も経路も無い）
-                       body: L("地図、写真、光の時刻を保存。圏外でも開けます",
+                       body: L("地図、写真、おすすめの時間を保存。圏外でも開けます",
                                "Save maps, photos and light times. Open them with no signal")),
             ProBenefit(icon: .chapter,
                        title: L("Pro マークと Pro 限定の章", "Pro mark & Pro-only chapters"),

@@ -1533,6 +1533,59 @@ else:
 _delete_fn = re.search(r"private func deleteStory\(.*?\n    \}\n", _viewer, re.S)
 if not _delete_fn or "forget(storyId: story.id)" not in _delete_fn.group(0):
     fail("StoryViewerView.swift の deleteStory が、消した1本の消える前の知らせを取り消していません")
+# ---- 作る画面の目安の線を、書き出す絵に焼かない（2026-12-21）---------------------------------
+# 三分割の線（`ThirdsGrid`）は、ストーリーを作る画面が文字を打つ間と札を動かす間だけ描く見た目。書き出す画像
+# （`TextOverlayRenderer.burn`）・動画の重ね（`overlayImage`）・下書き・送る物は、データ（札・線・合わせ方・フィルター）
+# から描き直すので線は入らない。**画面を写して絵にする道**（ImageRenderer・drawHierarchy・layer.render・snapshotView）を
+# ストーリーの書き出しの経路に作ると、出ている線ごと焼き込まれる。書き出しの経路が線の部品を参照しても同じ
+_GRID_EXPORT_PATHS = [
+    *sorted((ROOT / "Sources/JourneyPhoto/Features/Stories").glob("*.swift")),
+    ROOT / "Sources/JourneyPhoto/Services/TextOverlayRenderer.swift",
+    ROOT / "Sources/JourneyPhoto/Services/StoryVideoPipeline.swift",
+    ROOT / "Sources/JourneyPhoto/Services/SongStickerPainter.swift",
+    *sorted((ROOT / "Sources/JourneyPhoto/Core/Storage").glob("Story*.swift")),
+]
+_SNAPSHOT = re.compile(r"\bImageRenderer\s*\(|\bdrawHierarchy\s*\(|\.layer\.render\s*\(|\bsnapshotView\s*\(")
+_GRID_RENDER_FILES = {"TextOverlayRenderer.swift", "StoryVideoPipeline.swift", "SongStickerPainter.swift"}
+for _path in _GRID_EXPORT_PATHS:
+    if not _path.exists():
+        fail(f"{_path.relative_to(ROOT)} がありません（目安の線を焼かない見張りの対象）")
+        continue
+    _code = "\n".join(line for line in _path.read_text(encoding="utf-8").splitlines()
+                      if not line.lstrip().startswith("//"))
+    if _SNAPSHOT.search(_code):
+        fail(f"{_path.relative_to(ROOT)} が画面を写して絵にしています。作る画面の目安の線（三分割）が書き出しに焼き込まれます。"
+             "書き出しはデータから描き直す（TextOverlayRenderer.burn）")
+    if (_path.name in _GRID_RENDER_FILES or _path.parent.name == "Storage") and "ThirdsGrid" in _code:
+        fail(f"{_path.relative_to(ROOT)} が三分割の線（ThirdsGrid）を参照しています。線は作る画面だけの目安で、書き出しや下書きに入れない")
+
+# 線を描く2か所の配線（2026-12-21 のレビュー）。画面だけの部品は Linux の単体テストで描けず、単体テストで実装の文字を
+# 読む試験は増やせない（source_reading_ratchet）ので、ここで見る。消すと線が黙って出なくなる。
+# 書き方（引数の改行・行末の注記・条件を変数に置く）では落ちないよう、「部品を描いている」「決めた条件の関数を、
+# 動かしている状態（札と投票）を渡して呼んでいる」の2つだけを見る
+_GRID_WIRING = {
+    # ストーリーを作る画面: 札・投票を動かす間だけ、決めた条件で出す
+    "Sources/JourneyPhoto/Features/Stories/TextOverlayEditor.swift": ["dragId", "dragSpoiled", "voteDragging", "voteDragSpoiled"],
+    # 写真の切り抜きの枠: 引いている間（条件は枠の中の `start != nil`）
+    "Sources/JourneyPhoto/Features/Upload/PhotoCropOverlay.swift": None,
+}
+_GRID_CALL = re.compile(r"StoryTextEditing\.showsThirdsGrid\s*\(([^)]*)\)", re.S)
+for _rel, _args in _GRID_WIRING.items():
+    _path = ROOT / _rel
+    if not _path.exists():
+        fail(f"{_rel} がありません（三分割の線の配線の見張りの対象。ファイルを移したらここも直す）")
+        continue
+    # 注記を除く（行ごとの注記と、行末の注記）
+    _code = "\n".join(re.sub(r"\s//.*$", "", line) for line in _path.read_text(encoding="utf-8").splitlines()
+                      if not line.lstrip().startswith("//"))
+    if not re.search(r"\bThirdsGridLines\s*\(\s*\)", _code):
+        fail(f"{_rel} が三分割の線（ThirdsGridLines()）を描いていません。"
+             "消したのでなく書き方を変えただけなら、Tools/check-config.py のこの見張りも直す")
+    if _args:
+        _calls = [m.group(1) for m in _GRID_CALL.finditer(_code)]
+        if not any(all(re.search(rf"\b{name}\b", call) for name in _args) for call in _calls):
+            fail(f"{_rel} が三分割の線を出す条件（StoryTextEditing.showsThirdsGrid に {'、'.join(_args)} を渡す）を呼んでいません。"
+                 "消したのでなく書き方を変えただけなら、Tools/check-config.py のこの見張りも直す")
 
 # ---- 結果 -----------------------------------------------------------------
 if errors:

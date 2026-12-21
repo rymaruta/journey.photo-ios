@@ -8,7 +8,7 @@
         {
           "symbol": "rectangle.portrait",
           "title": { "ja": "ストーリーを作る画面がすっきり", "en": "A cleaner story editor" },
-          "detail": { "ja": "写真は見る人に届くのと同じ大きさで見えます。道具は右の3つの丸にまとめ、文字、足す（スタンプや曲や撮影地や描く）、整える（フィルターや秒数）から選べます。下は載せるボタンだけになりました。", "en": "Your photo now shows at the same size your viewers see. Tools sit in three circles on the right: Text, Add (stickers, songs, places, drawing) and Adjust (filters, duration). Only the Share button stays at the bottom." }
+          "detail": { "ja": "写真は見る人に届くのと同じ大きさで見えます。道具は右の3つの丸にまとめ、「文字」「追加」（スタンプ、曲、撮影地、描く）「編集」（フィルター、表示時間）から選べます。下は載せるボタンだけになりました。", "en": "Your photo now shows at the same size your viewers see. Tools sit in three circles on the right: Text, Add (stickers, songs, places, drawing) and Edit (filters, duration). Only the Share button stays at the bottom." }
         }
       ]
     },

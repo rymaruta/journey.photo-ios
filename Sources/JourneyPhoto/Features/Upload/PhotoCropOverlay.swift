@@ -34,7 +34,10 @@ struct PhotoCropOverlay: View {
                 .fill(Color.black.opacity(0.55), style: FillStyle(eoFill: true))
                 .allowsHitTesting(false)
                 if start != nil {
-                    thirds(rect)
+                    // 三分割の線（ストーリーを作る画面と同じ部品・`ThirdsGridLines`）
+                    ThirdsGridLines()
+                        .frame(width: rect.width, height: rect.height)
+                        .position(x: rect.midX, y: rect.midY)
                 }
                 Rectangle()
                     .strokeBorder(Color.white, lineWidth: 1)
@@ -66,21 +69,6 @@ struct PhotoCropOverlay: View {
     static func accessibilityValue(_ geometry: PhotoGeometry) -> String {
         L("縦横比 \(geometry.aspect.label)、傾き \(PhotoEditScreen.degreesText(geometry.straighten))",
           "Aspect \(geometry.aspect.label), straighten \(PhotoEditScreen.degreesText(geometry.straighten))")
-    }
-
-    private func thirds(_ rect: CGRect) -> some View {
-        Path { path in
-            for i in 1...2 {
-                let x = rect.minX + rect.width * CGFloat(i) / 3
-                path.move(to: CGPoint(x: x, y: rect.minY))
-                path.addLine(to: CGPoint(x: x, y: rect.maxY))
-                let y = rect.minY + rect.height * CGFloat(i) / 3
-                path.move(to: CGPoint(x: rect.minX, y: y))
-                path.addLine(to: CGPoint(x: rect.maxX, y: y))
-            }
-        }
-        .stroke(Color.white.opacity(0.6), lineWidth: 0.5)
-        .allowsHitTesting(false)
     }
 
     private func moveGesture(image: CGRect) -> some Gesture {

@@ -237,9 +237,9 @@ final class StorySimpleRulesTests: XCTestCase {
     }
 
     func testAccessibilityLabelReadsState() {
-        // 読み上げの「入れてあります」は「足す」の一覧の行が持つ（案6・`StoryComposeRail.AddRow`）
+        // 読み上げの「追加済み」は「追加」の一覧の行が持つ（案6・`StoryComposeRail.AddRow`）
         XCTAssertEqual(StoryComposeRail.AddRow(item: .song, added: true).accessibilityLabel,
-                       L("曲、入れてあります", "Song, added"))
+                       L("曲、追加済み", "Song, added"))
         XCTAssertEqual(StoryComposeRail.AddRow(item: .song, added: false).accessibilityLabel, L("曲", "Song"))
         // 道具の札の名前は、開くシートの題とそろえる（2026-11-30・「場所」から「撮影地」へ）
         XCTAssertEqual(StoryTool.place.label, L("撮影地", "Place"))

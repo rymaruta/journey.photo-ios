@@ -468,11 +468,11 @@ final class StoryDrawingTests: XCTestCase {
         XCTAssertTrue(composer.contains("song: songArt, filter: shot.filter, drawing: shot.drawing),"), "焼き込みに描画を渡していない")
         XCTAssertTrue(composer.contains("filter: filter, drawing: drawing)"), "動画の書き出しに描画を渡していない")
         XCTAssertTrue(composer.contains("done.drawings[$0.id] == $0.drawing"), "描き足しても書き出し直さない")
-        // 読み上げ: 描けないことと、描かずに進めることを言う（2026-12-21 案6: 上の丸から「足す」の「描く」へ移った）
-        XCTAssertTrue(StoryComposeRail.AddItem.draw.accessibilityHint?.contains(L("読み上げでは描けません。描かずに進めます",
-                                                                               "This can't be done with VoiceOver. You can continue without drawing")) == true)
+        // 読み上げ: 描けないことと、描かなくても投稿できることを言う（2026-12-21 案6: 上の丸から「追加」の「描く」へ移った）
+        XCTAssertTrue(StoryComposeRail.AddItem.draw.accessibilityHint?.contains(L("読み上げの操作では描けませんが、描かなくても投稿できます",
+                                                                               "This can't be done with VoiceOver, but you can post without drawing")) == true)
         XCTAssertTrue(composer.contains(".accessibilityHint(row.item.accessibilityHint ?? \"\")"), "「描く」の行に説明を付けていない")
-        XCTAssertTrue(composer.contains("case .draw: openDraw()"), "「足す」の「描く」で描き始めない")
+        XCTAssertTrue(composer.contains("case .draw: openDraw()"), "「追加」の「描く」で描き始めない")
     }
 
     /// 線の層は写真と札の間（「ひとこと」の欄の下・札の下）

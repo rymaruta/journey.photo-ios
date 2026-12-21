@@ -7,10 +7,10 @@ import SwiftUI
 /// 押す回数: 前「場所」→ 全部打つ →「決める」、今「場所」→ 数文字 → 候補を押す（押したら決めて閉じる）。
 /// 写真の位置があれば、打つ前から近くの撮影スポットが並ぶ（`PlaceSpotSuggestions` の空の語）。
 ///
-/// - 候補に無い名前は、打って右下のキー（完了）か右上の「決める」で決める（前と同じことができる）
+/// - 候補に無い名前は、打って右下のキー（完了）か右上の「完了」で決める（前と同じことができる）
 /// - 座標は欄からは受け取らない。送る座標は今までどおり作る画面が決める（`StorySpotSuggestion.Place.coordsToSend`）
 /// - 写真の位置は**近くの候補を先に出すためだけ**に使う（「撮影地の位置を付ける」がオフなら渡さない）
-/// - 形は板の決まり: 閉じるは左上（`SheetCloseButton(onContent:)`）、右上は決める操作だけ（黒地なので真鍮の字）
+/// - 形は板の決まり: 閉じるは左上（`SheetCloseButton(onContent:)`）、右上は「完了」だけ（黒地なので真鍮の字）
 struct StoryPlaceSheet: View {
 
     /// 開いたときの撮影地（空＝まだ付けていない）
@@ -96,7 +96,7 @@ struct StoryPlaceSheet: View {
             Button {
                 finish(trimmed)
             } label: {
-                Text(L("決める", "Set"))
+                Text(L("完了", "Done"))
                     .font(.body.weight(.semibold))
                     .foregroundStyle(trimmed.isEmpty ? WebTheme.text3 : WebTheme.accent)
                     .frame(minWidth: WebTheme.minTapTarget, minHeight: WebTheme.minTapTarget)
