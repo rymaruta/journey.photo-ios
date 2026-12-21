@@ -110,6 +110,7 @@ enum PhotoGroups {
 
     /// 並びに居ない兄弟を、その写真のすぐ後ろに足す（束の中の順は出す側がそろえる・`inPostOrderWithinGroups`）
     static func adding(_ mates: [Photo], of photo: Photo, to photos: [Photo]) -> [Photo] {
+        guard !mates.isEmpty else { return photos }
         let known = Set(photos.map(\.id))
         let missing = mates.filter { !known.contains($0.id) }
         guard !missing.isEmpty else { return photos }

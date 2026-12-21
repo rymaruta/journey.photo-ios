@@ -110,6 +110,16 @@ struct PhotoDetailView: View {
     /// 自分の、まとめて出した投稿の写真（下書きも入る・この写真を含む・投稿の順）。**自分の一覧から**引く
     /// ——開いた並びには一部しか居ないことがある。読めるまで nil（`loadPost`・2026-12-21）
     @State private var ownPost: [Photo]?
+    /// 開いた並びに居なかった、同じ投稿のほかの写真（2026-12-21・`PhotoGroups.missingMates`）。
+    /// お知らせ・保存・検索・リンクから1枚だけ開いても、投稿の全部を左右に送れる
+    @State private var foundMates: [Photo] = []
+    /// 大きく見る画面を開いている間に読み終えた分。**閉じてから足す**——大きく見る画面は今の位置を番号で
+    /// 持つので、開いたまま前に足すと、見ている写真が替わる
+    @State private var waitingMates: [Photo] = []
+    /// 1枚の写真を、左右に送れる束へ替えるあいだ上に残しておくか（読み直しの一瞬の黒を見せない）
+    @State private var coversHero = false
+    /// `coversHero` を下ろすまで（束の中の同じ写真が控えから描き終わるくらい）
+    nonisolated private static let heroCoverSeconds: TimeInterval = 0.6
     /// 途中で止まった「N 枚とも削除」。残りだけを続けられる
     @State private var stoppedDeletion: StoppedDeletion?
     @State private var showStoppedDeletion = false
@@ -289,7 +299,13 @@ struct PhotoDetailView: View {
 
     /// 大きく見るときに送れる並び。**渡されていなければこの1枚だけ**
     /// ——「送れるはずなのに送れない」より、送りが出ない方がまし。
-    var siblings: [Photo] { context.isEmpty ? [photo] : context }
+    var siblings: [Photo] { PhotoGroups.adding(foundMates, of: photo, to: opened) }
+    /// 開いたときの並び
+    private var opened: [Photo] { context.isEmpty ? [photo] : context }
+    /// まとめて出した投稿なのに、開いた並びに兄弟が居ない（一覧から足す）
+    private var lacksMates: Bool {
+        !postPreview && PhotoGroups.isGrouped(photo) && PhotoGroups.siblings(of: photo, in: opened).count == 1
+    }
 
     /// 自分の、まとめて出した投稿の写真（消した写真を除く）。1枚だけの投稿・人の写真・読めていない間は空
     private var post: [Photo] { (ownPost ?? []).filter { !hidden.deletedPhotoIds.contains($0.id) } }
@@ -825,8 +841,12 @@ struct PhotoDetailView: View {
                     }
                 }
                 .tabViewStyle(.page(indexDisplayMode: .never))
-            } else {
+            }
+            // **上の `if` の else にしない**: 束があとから出たとき（`landMates`）も同じ部品のまま残し、
+            // 写真を読み直させない。残している間の指は下の束へ通す
+            if group.count <= 1 || coversHero {
                 heroImage(shown)
+                    .allowsHitTesting(group.count <= 1)
             }
             // 裾の暗がり（v2 の板: 下 150pt・黒 72% → 0）。題はもう重ねないので黒まで溶かさない
             LinearGradient(colors: [Color.black.opacity(0), Color.black.opacity(Self.heroFootShade.opacity)],
@@ -949,6 +969,9 @@ struct PhotoDetailView: View {
         .task(id: nearbySpotKey ?? "") { await loadNearbySpot() }
         // まとめて出した投稿の写真（2026-12-21）
         .task(id: postKey) { await loadPost() }
+        .onChange(of: showViewer) { _, isPresented in
+            if !isPresented { landWaitingMates() }
+        }
         // 途中で止まった「N 枚とも削除」。終わった分は消えたまま、残りだけを続ける
         .alert(stoppedDeletion.map { PostBatch.deleteStoppedTitle(done: $0.total - $0.ids.count, total: $0.total) } ?? "",
                isPresented: $showStoppedDeletion, presenting: stoppedDeletion) { stop in
@@ -962,12 +985,57 @@ struct PhotoDetailView: View {
     /// 投稿の写真を読む鍵（束ねた印・自分の写真か・人）
     private var postKey: String { "\(PhotoGroups.groupKey(of: photo))|\(isMine)|\(auth.userId ?? "")" }
 
-    /// まとめて出した投稿の、自分の写真を引く（編集の「すべてに反映」と「N 枚とも削除」に使う）
+    /// まとめて出した投稿の写真を引く（2026-12-21）。
+    /// - 自分の写真: 自分の一覧から（編集の「すべてに反映」と「N 枚とも削除」にも使う）
+    /// - 人の写真: 開いた並びに兄弟が居ないときだけ、公開の一覧から（控えが効く・`loadNearby` と同じ読み方）
     private func loadPost() async {
-        guard !postPreview, isMine, ownPost == nil, PhotoGroups.isGrouped(photo) else { return }
-        let mine = try? await environment.photos.myPhotos()
-        guard !Task.isCancelled, let mine else { return }
-        ownPost = PhotoGroups.siblings(of: photo, in: mine)
+        guard !postPreview, PhotoGroups.isGrouped(photo) else { return }
+        let mine = isMine
+        let lacks = lacksMates && foundMates.isEmpty && waitingMates.isEmpty
+        guard mine ? ownPost == nil : lacks else { return }
+        let all: [Photo]?
+        if mine {
+            all = try? await environment.photos.myPhotos()
+        } else {
+            all = try? await environment.gallery.fetchPhotos()
+        }
+        guard !Task.isCancelled, let all else { return }
+        if mine { ownPost = PhotoGroups.siblings(of: photo, in: all) }
+        // ブロック・通報・消した写真は、ほかの並びと同じく落とす
+        if lacks { landMates(PhotoGroups.missingMates(of: photo, in: hidden.visible(all))) }
+    }
+
+    private func landMates(_ mates: [Photo]) {
+        guard !mates.isEmpty else { return }
+        guard !showViewer else {
+            waitingMates = mates
+            return
+        }
+        coversHero = true
+        foundMates = mates
+        Task {
+            try? await Task.sleep(nanoseconds: UInt64(Self.heroCoverSeconds * 1_000_000_000))
+            coversHero = false
+        }
+    }
+
+    /// 大きく見る画面を閉じ終えてから足す（閉じる動きの間は、まだ上に見えている）
+    private func landWaitingMates() {
+        guard !waitingMates.isEmpty else { return }
+        Task {
+            try? await Task.sleep(nanoseconds: UInt64(Self.heroCoverSeconds * 1_000_000_000))
+            // 待っている間にまた開いていたら、次に閉じたときに足す
+            guard !showViewer else { return }
+            let mates = waitingMates
+            waitingMates = []
+            landMates(mates)
+        }
+    }
+
+    /// 近くの写真・「〇〇さんの写真」から除く並び。**あとから上に足す兄弟も入れる**（同じ写真を二度並べない）
+    private func lineup(with all: [Photo]) -> [Photo] {
+        guard lacksMates else { return siblings }
+        return PhotoGroups.adding(PhotoGroups.missingMates(of: photo, in: all), of: photo, to: siblings)
     }
 
     /// 束のページの点（v2 の板: 6pt・今の1枚は白、ほかは白 40%）。**1枚だけなら出さない**。
@@ -1122,6 +1190,11 @@ struct PhotoDetailView: View {
                 Text(headline)
                     .font(JPFont.mono(JPTypeScale.footnote, relativeTo: .footnote))
                     .foregroundStyle(WebTheme.text3)
+            } else if lacksMates {
+                // 兄弟をあとから足す写真: 枚数の行の高さを先に取る（「1/3枚」が出ても下が跳ねない・2026-12-21）
+                Text(" ")
+                    .font(JPFont.mono(JPTypeScale.footnote, relativeTo: .footnote))
+                    .accessibilityHidden(true)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -3028,7 +3101,8 @@ struct PhotoDetailView: View {
             nearbyShelf.fail(onScreen: isOnScreen)
             return
         }
-        nearbyShelf.land(NearbyPhotos.around(shown, in: hidden.visible(fetched), context: siblings),
+        let visible = hidden.visible(fetched)
+        nearbyShelf.land(NearbyPhotos.around(shown, in: visible, context: lineup(with: visible)),
                          for: key, onScreen: isOnScreen)
     }
 
@@ -3052,7 +3126,8 @@ struct PhotoDetailView: View {
             authorShelf.fail(onScreen: isOnScreen)
             return
         }
-        authorShelf.land(AuthorMorePhotos.shelf(for: shown, in: hidden.visible(fetched), context: siblings, isMine: isMine),
+        let visible = hidden.visible(fetched)
+        authorShelf.land(AuthorMorePhotos.shelf(for: shown, in: visible, context: lineup(with: visible), isMine: isMine),
                          for: key, onScreen: isOnScreen)
     }
 
