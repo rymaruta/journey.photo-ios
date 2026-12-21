@@ -1028,13 +1028,14 @@ struct MyPageView: View {
                     wantedPlaceLink(place, pool: pool, visit: nil)
                 }
                 ForEach(officialRows.filter { visits[$0.key] == nil }) { row in
-                    officialRowLink(row, pool: pool, visit: nil)
+                    officialRowLink(row, pool: pool, visit: nil, photosKnown: !sourceFailed && feedLoaded && model.hasLoadedPhotos)
                 }
                 ForEach(wanted.filter { visits[$0.slug] != nil }) { place in
                     wantedPlaceLink(place, pool: pool, visit: visits[place.slug])
                 }
                 ForEach(officialRows.filter { visits[$0.key] != nil }) { row in
-                    officialRowLink(row, pool: pool, visit: visits[row.key])
+                    officialRowLink(row, pool: pool, visit: visits[row.key],
+                                    photosKnown: !sourceFailed && feedLoaded && model.hasLoadedPhotos)
                 }
             }
         }
@@ -1057,13 +1058,11 @@ struct MyPageView: View {
 
     /// 台帳のスポットの行。**索引に無い鍵は行だけ**（開く先が無い・長押しは外すだけ）
     @ViewBuilder
-    private func officialRowLink(_ row: OfficialWishlist.Row, pool: [Photo], visit: Photo?) -> some View {
+    /// `photosKnown`: pool には自分の写真が混ざり、公開一覧が取れなくても空にならない。pool の空では決めず、読み込みの状態だけで決める
+    private func officialRowLink(_ row: OfficialWishlist.Row, pool: [Photo], visit: Photo?, photosKnown: Bool) -> some View {
         if let spot = row.spot {
             NavigationLink {
-                OfficialSpotView(spot: spot, spots: officialSpots, photos: pool,
-                                 // pool には自分の写真が混ざり、公開一覧が取れなくても空にならない。
-                                 // pool の空では決めず、読み込みの状態だけで決める
-                                 photosKnown: !sourceFailed && feedLoaded && model.hasLoadedPhotos)
+                OfficialSpotView(spot: spot, spots: officialSpots, photos: pool, photosKnown: photosKnown)
             } label: {
                 officialWishlistRow(row, visit: visit)
             }
