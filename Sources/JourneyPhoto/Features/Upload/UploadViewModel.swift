@@ -674,6 +674,10 @@ final class UploadViewModel: ObservableObject {
     /// 一度でも投稿できたか。**閉じる合図に使う**（待ち行列が空になった
     /// だけでは閉じない——選び直しの読み込み中も空になる）
     @Published private(set) var didPostAll = false
+    /// 一緒に行った人（2026-12-21・最高の案 21h）。この投稿の写真全部に付ける。相手が認めるまで名前は2人にだけ見える
+    @Published var companions: [FollowUser] = []
+    /// 一緒に行った人を付ける口（画面が渡す。無ければ付けない）
+    var companionService: CompanionService?
     /// 投稿のあとに共有カード（`postedCard`）を出すために、載せてよい写真（公開・全体に公開）の絵を控えるか。
     ///
     /// 1.1.83（資料「SNS をもっと SNS に」①・2026-11-12）: **投稿画面の「SNS にも載せる」の行は無くした。**
@@ -2466,6 +2470,19 @@ final class UploadViewModel: ObservableObject {
         cancelled = true
     }
 
+    /// 上がった写真に一緒に行った人を付ける。選んでいなければ何もしない（true）。付けられなかった人がいれば false
+    @discardableResult
+    func attachCompanions(photoId: String?) async -> Bool {
+        guard !companions.isEmpty else { return true }
+        guard let companionService, let photoId, !photoId.isEmpty else { return false }
+        do {
+            let listing = try await companionService.set(photoId: photoId, uids: companions.map(\.id))
+            return (listing.notAdded ?? 0) == 0
+        } catch {
+            return false
+        }
+    }
+
     func submit() async {
         commitPendingRemoval()
         // 🔴 **二度押しで二重に出さない**（`StoryComposerView.post` と同じ穴）。
@@ -2588,6 +2605,8 @@ final class UploadViewModel: ObservableObject {
                                           day: item.prepared.takenOn, photoId: outcome.photoId))
                 done.append(item.id)
                 donePlaces.append(item.location)
+                // 一緒に行った人を付ける（送れなくても投稿は止めない。持ち主は写真の詳細の「付け直す」から直せる）
+                await attachCompanions(photoId: outcome.photoId)
                 // 上がった1枚はすぐ下書きから外す（束の終わりまで待たない）
                 markDraft(item.id, .posted)
             } catch {
@@ -2966,6 +2985,7 @@ final class UploadViewModel: ObservableObject {
         items = []
         groupId = nil
         song = nil
+        companions = []
         inspired = nil
         inspiredCarrier = InspiredBy.Carrier()
         tagsText = ""
