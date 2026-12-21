@@ -35,6 +35,10 @@ struct TypingDrafts: Equatable {
     }
 
     private var drafts: [Place: Entry] = [:]
+    /// 書きかけが返信なら、その相手のコメントの id（写真のコメントだけが使う・2026-12-21）。
+    /// 文だけ戻って相手が消え、返信のつもりの文がふつうのコメントで出ていた。
+    /// 「返信」を押してから打ち始めるので文とは別に持ち、**文が無ければ返さない**（`replyTarget`）
+    private var replyTargets: [Place: String] = [:]
     /// 書きかけを持っている人（人が替わったら捨てる）
     private var owner: String?
 
@@ -59,8 +63,20 @@ struct TypingDrafts: Equatable {
     /// 今の人を知らせる。**別の人が入ったら、前の人の書きかけを捨てる**（ログアウトの nil では捨てない）
     mutating func use(owner next: String?) {
         guard let next else { return }
-        if let owner, owner != next { drafts = [:] }
+        if let owner, owner != next {
+            drafts = [:]
+            replyTargets = [:]
+        }
         owner = next
+    }
+
+    /// その場所の書きかけの、返信の相手のコメントの id。書きかけが無ければ nil
+    func replyTarget(on place: Place, now: Date = Date()) -> String? {
+        text(on: place, now: now).isEmpty ? nil : replyTargets[place]
+    }
+
+    mutating func setReplyTarget(_ commentId: String?, on place: Place) {
+        replyTargets[place] = commentId
     }
 
     /// 送れる文字が入っているか（空白・改行だけは数えない）
@@ -71,6 +87,21 @@ struct TypingDrafts: Equatable {
     /// その場所の書きかけを `store` から読む（画面を開いたとき・別の場所へ移ったとき）
     static func recalled(_ place: Place, from store: Locked<TypingDrafts> = session, now: Date = Date()) -> String {
         store.withLock { $0.text(on: place, now: now) }
+    }
+
+    /// 返信の相手を `store` から読む（画面を開いたとき・別の写真へ移ったとき）。
+    /// 書きかけの文が無い回は忘れる——次に打つ文まで、前に押した「返信」の相手に付けない
+    static func recalledReply(_ place: Place, from store: Locked<TypingDrafts> = session) -> String? {
+        store.withLock { drafts -> String? in
+            let target = drafts.replyTarget(on: place)
+            drafts.setReplyTarget(target, on: place)
+            return target
+        }
+    }
+
+    /// 返信の相手を `store` に覚える（nil なら忘れる）
+    static func rememberReply(_ commentId: String?, on place: Place, in store: Locked<TypingDrafts> = session) {
+        store.withLock { $0.setReplyTarget(commentId, on: place) }
     }
 
     /// その場所の書きかけを `store` に覚える（空なら忘れる・送ったあとは空で呼ぶ）
@@ -94,6 +125,7 @@ struct TypingDrafts: Equatable {
         store.withLock { drafts in
             guard drafts.text(on: place).trimmingCharacters(in: .whitespacesAndNewlines) == sent else { return }
             drafts.set("", on: place)
+            drafts.setReplyTarget(nil, on: place)
         }
     }
 

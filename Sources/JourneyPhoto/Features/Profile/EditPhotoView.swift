@@ -19,6 +19,8 @@ struct EditPhotoView: View {
     /// **「公開する」を入れた状態**で開き、題と右上を投稿の言葉にする（`StoryPhotoLink.editorTitle`）。
     /// 公開するかはこの画面で本人が決める（切って保存すれば非公開のまま残る）
     let posting: Bool
+    /// 保存できた写真の id を呼び手へ渡す（詳細が、直した写真を全部引き直す・2026-12-21）
+    let onSaved: ([String]) -> Void
 
     @EnvironmentObject private var environment: AppEnvironment
     /// 非公開にした・公開に戻した写真を、公開一覧から落とす／戻す（`hideGone`）
@@ -71,10 +73,44 @@ struct EditPhotoView: View {
     @State private var replacedData: Data?
     /// 「この写真を見て撮影」の元の写真を外す（保存で `inspiredBy: null`・2026-10-14）。付け直しはここでは無い
     @State private var removeInspired = false
+    /// 付けた曲（付ける・替える・外すは保存で効く・2026-12-21。前は投稿のときにしか付けられなかった）
+    @State private var song: Photo.Song?
+    @State private var showSongPicker = false
+    /// 同じ投稿のほかの写真（2026-12-21・`PostMates`）。まとめて出した投稿だけ読む
+    @State private var mates: PostMates
+    /// 「この投稿の N 枚すべてに反映」。題と説明が全部の写真で同じなら入れて始める（`startsApplyingToPost`）
+    @State private var appliesToPost: Bool
+    /// 途中で止まった保存。残りだけを続けられる
+    @State private var stopped: StoppedSave?
+    @State private var showStopped = false
 
-    init(photo: Photo, posting: Bool = false) {
+    /// 同じ投稿のほかの写真の、読めた・読めないの段
+    enum PostMates: Equatable {
+        /// 1枚だけの投稿（切り替えを出さない）
+        case none
+        case loading
+        /// この写真を除いた、投稿の順の写真
+        case ready([Photo])
+        case failed
+    }
+
+    private struct StoppedSave {
+        let jobs: [EditPhotoChanges.Job]
+        let total: Int
+        let reason: String
+        var done: Int { total - jobs.count }
+    }
+
+    /// - Parameter post: 同じ投稿の写真（この写真を含む・自分の一覧から引いたもの）。まだ読めていなければ nil
+    ///   （まとめて出した投稿なら、この画面が読む）
+    init(photo: Photo, posting: Bool = false, post: [Photo]? = nil,
+         onSaved: @escaping ([String]) -> Void = { _ in }) {
         self.photo = photo
         self.posting = posting
+        self.onSaved = onSaved
+        let mates = Self.mates(of: photo, in: post)
+        _mates = State(initialValue: mates)
+        _appliesToPost = State(initialValue: EditPhotoChanges.startsApplyingToPost(photo, others: Self.photos(mates)))
         // 開いたときの欄は `EditPhotoChanges.Fields(opening:)`（閉じるときの「変えたか」と同じ起点）。
         // 投稿の形は「公開する」だけ入れて開く（`EditPhotoChanges.Fields(opening:posting:)`）
         let opened = EditPhotoChanges.Fields(opening: photo, posting: posting)
@@ -86,12 +122,50 @@ struct EditPhotoView: View {
         _date = State(initialValue: opened.date)
         _published = State(initialValue: opened.published)
         _audience = State(initialValue: opened.audience)
+        _song = State(initialValue: opened.song)
         let known = EditPhotoChanges.openedAudience(photo)
         audienceKnown = known != nil
         openedAudience = known
     }
 
+    /// 開いたときの段。束ねていない写真は読まない
+    private static func mates(of photo: Photo, in post: [Photo]?) -> PostMates {
+        guard PhotoGroups.isGrouped(photo) else { return .none }
+        guard let post else { return .loading }
+        let others = PhotoGroups.siblings(of: photo, in: post).filter { $0.id != photo.id }
+        return others.isEmpty ? .none : .ready(others)
+    }
+
+    private static func photos(_ mates: PostMates) -> [Photo] {
+        if case .ready(let others) = mates { return others }
+        return []
+    }
+
+    /// 保存で一緒に直す写真（切り替えが入っているときだけ）
+    private var others: [Photo] { appliesToPost ? Self.photos(mates) : [] }
+
+    /// **`editor` の鎖に足さない**: 長い鎖に足すと Xcode の型検査が時間内に終わらないことがある
     var body: some View {
+        editor
+            .task { await loadMates() }
+            .sheet(isPresented: $showSongPicker) {
+                // 包まないと見出し・閉じる・検索欄が出ない（投稿の画面と同じ）
+                NavigationStack {
+                    SongPickerView { picked in song = picked }
+                }
+            }
+            // 途中で止まった保存（2026-12-21）。終わった分はそのまま、残りだけを続ける。
+            // **直した内容をこの画面で書き換えさせない**（続きが前の分と食い違うため、選べるのは続けるか閉じるかだけ）
+            .alert(stopped.map { PostBatch.editStoppedTitle(done: $0.done, total: $0.total) } ?? "",
+                   isPresented: $showStopped, presenting: stopped) { stop in
+                Button(PostBatch.retryRest) { Task { await send(stop.jobs, total: stop.total) } }
+                Button(Labels.Common.close, role: .cancel) { dismiss() }
+            } message: { stop in
+                Text(PostBatch.editStoppedMessage(left: stop.jobs.count, reason: stop.reason))
+            }
+    }
+
+    private var editor: some View {
         Form {
             // v2 の板 EditPhoto（2026-10-14）: 左に 112×140 の写真、右に線のボタン2つ（44）と一言
             Section {
@@ -132,6 +206,8 @@ struct EditPhotoView: View {
                 }
                 .listRowBackground(Color.clear)
             }
+
+            postSection
 
             // 題・説明は板の欄（上に 12pt の名前・`JPField`）
             Section {
@@ -178,6 +254,8 @@ struct EditPhotoView: View {
                 CategoryField(category: $category)
             }
             .listRowBackground(Color.clear)
+
+            songSection
 
             // v2 の板 EditPhoto: 「公開する」と「誰に見せるか」を1枚の札（surface-1）に。
             // 説明は行の中の 12 の text-3（以前は節の下の注記）
@@ -361,6 +439,70 @@ struct EditPhotoView: View {
         }
     }
 
+    /// 「この投稿の N 枚すべてに反映」（2026-12-21）。まとめて出した投稿だけに出す。
+    /// 読んでいる間と読めなかったときも同じ札に出し、下の欄を動かさない
+    @ViewBuilder
+    private var postSection: some View {
+        if mates != .none {
+            Section {
+                postRow
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(WebTheme.card)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var postRow: some View {
+        switch mates {
+        case .none:
+            EmptyView()
+        case .loading:
+            postNote(EditPhotoChanges.postLoading, retry: false)
+        case .failed:
+            postNote(EditPhotoChanges.postLoadFailed, retry: true)
+        case .ready(let others):
+            JPToggleRow(title: EditPhotoChanges.applyTitle(count: others.count + 1),
+                        detail: EditPhotoChanges.applyDetail(on: appliesToPost,
+                                                             sharesPlace: EditPhotoChanges.sharesPlace(photo, others: others)),
+                        isOn: $appliesToPost)
+                .disabled(isBusy)
+                .accessibilityIdentifier("editPhoto.applyToPost")
+        }
+    }
+
+    private func postNote(_ text: String, retry: Bool) -> some View {
+        HStack(spacing: JPSpace.xs) {
+            Text(text)
+                .font(JPFont.caption)
+                .foregroundStyle(WebTheme.text3)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if retry {
+                RetryButton(isBusy: false, compact: true) {
+                    mates = .loading
+                    Task { await loadMates() }
+                }
+            }
+        }
+        .padding(.horizontal, 14)
+        .frame(minHeight: JPRowStyle.rowMinHeight)
+    }
+
+    /// 同じ投稿のほかの写真を、**自分の一覧から**引く（開いた一覧には一部しか居ないことがある）
+    private func loadMates() async {
+        guard mates == .loading else { return }
+        let loaded = try? await environment.photos.myPhotos()
+        guard !Task.isCancelled, mates == .loading else { return }
+        guard let loaded else {
+            mates = .failed
+            return
+        }
+        let found = Self.mates(of: photo, in: loaded)
+        appliesToPost = EditPhotoChanges.startsApplyingToPost(photo, others: Self.photos(found))
+        mates = found
+    }
+
     /// 差し替え・読み込みの途中の1行（ボタン2つの代わりに出す）
     private func busyLine(_ text: String) -> some View {
         HStack(spacing: JPSpace.xs) {
@@ -462,6 +604,21 @@ struct EditPhotoView: View {
         }
     }
 
+    /// 曲（投稿の画面と同じ行と、試し聴きできる形）
+    private var songSection: some View {
+        Section {
+            SongChoiceRow(song: $song) { showSongPicker = true }
+                .disabled(isBusy)
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(WebTheme.card)
+                .accessibilityIdentifier("editPhoto.song")
+            if let song {
+                SongRow(song: song)
+                    .listRowBackground(Color.clear)
+            }
+        }
+    }
+
     /// 元の写真の節。**外すは保存で効く**（ほかの欄と同じ）——押した時点では送らず、文言と印で
     /// 「保存すると外れます」と言う。色だけで状態を言わない（行の字と記号が変わる）
     private var inspiredSection: some View {
@@ -523,7 +680,7 @@ struct EditPhotoView: View {
         EditPhotoChanges.Fields(title: title, caption: caption, location: location,
                                 pickedCoords: pickedCoords, tagsText: tagsText, category: category,
                                 date: date, published: published, audience: audience,
-                                removeInspired: removeInspired)
+                                removeInspired: removeInspired, song: song)
     }
 
     /// 「閉じる」・下へ払うの扱い（`EditPhotoChanges.leave`）
@@ -693,57 +850,94 @@ struct EditPhotoView: View {
         guard !PhotoRecolor.blocksSaving(isSaving: isSaving, isReplacing: isReplacing,
                                          isLoadingRecolor: isLoadingRecolor) else { return }
         recolorLoad?.cancel()
-        // 送るとサーバーが黙って切る長さなら、保存させずに知らせる
-        if let over = LocalizedEdit.descriptionOverLimit(original: photo.description, field: caption) {
-            saveError = over
-            return
-        }
         isSaving = true
         message = nil
         defer { isSaving = false }
 
-        // 差分の決まりは `EditPhotoChanges.patch`（閉じるときの確認と同じ判断）
+        // 同じ投稿のほかの写真をまだ読んでいる: 読み終えてから送る（読む前に送ると、1枚だけ直って閉じる）
+        if mates == .loading {
+            await loadMates()
+            if mates == .failed {
+                saveError = EditPhotoChanges.postLoadFailed
+                return
+            }
+        }
+        let others = self.others
+        // 送るとサーバーが黙って切る長さなら、保存させずに知らせる
+        if let over = EditPhotoChanges.descriptionOverLimit(photo: photo, fields: fields, others: others) {
+            saveError = over
+            return
+        }
+
+        // 差分の決まりは `EditPhotoChanges.jobs`（開いた写真の差分は、閉じるときの確認と同じ `patch`）
         // 書き換えた撮影地が写真の近くのスポットを指すか（`PlaceCoordsRule`）を見る索引。要るときだけ少し待つ。
         // **読めなかった（nil）ときは座標を消さない**（分からないまま消すと、サーバーのピンが消える）
         let spots = await PlaceCoordsRule.lookup(
             current: [],
-            needed: EditPlaceRules.needsIndexBeforeSave(openedLocation: photo.location, currentLocation: location,
-                                                        pickedCoords: pickedCoords != nil, photoCoords: photo.coords,
-                                                        spotId: photo.spotId),
+            needed: EditPhotoChanges.needsIndexBeforeSave(photo: photo, fields: fields, others: others),
             fetch: { [spots = environment.spots] in await spots.fetchIndexRows() })
-        let patch = EditPhotoChanges.patch(photo: photo, openedAudience: openedAudience, fields: fields, spots: spots)
+        let jobs = EditPhotoChanges.jobs(photo: photo, openedAudience: openedAudience, fields: fields,
+                                         others: others, spots: spots)
 
         // **何も変えていなければ送らない。** 空の本文はサーバーが 400「更新項目が
         // ありません」で断る（公開を毎回送っていた頃はそれが覆っていた）
-        if patch.isEmpty {
+        if jobs.isEmpty {
             dismiss()
             return
         }
+        await send(jobs, total: jobs.count)
+    }
+
+    /// 1枚ずつ順に送る。途中で止まったら、終わった分はそのままにして残りを `stopped` に置く。
+    /// 1枚も送れなければ、これまでどおり「保存できませんでした」（欄を直して保存し直せる）
+    private func send(_ jobs: [EditPhotoChanges.Job], total: Int) async {
+        isSaving = true
+        defer { isSaving = false }
         // 送る**前に**取る（待っている間に人が替わっていたら印を付けない）
         let owner = hidden.owner
-        do {
-            let dealt = try await environment.photos.update(photoId: photo.id, patch: patch)
-            // 旅のトランク（2026-10-17）: 下書きを初めて公開した回は、投稿と同じく届いた画面（または一言）を出す。
-            // 出すのはこの画面が閉じてから（`RootView` が待つ）
-            if patch.published == true {
-                TrunkArrivals.shared.deliver(dealt, photoTitle: title.trimmingCharacters(in: .whitespacesAndNewlines),
-                                             photoURL: photo.gridImageURL)
-            }
-            // 🔴 **非公開にしたら公開一覧から落とす。** 一覧は建て直しまで古い
-            // 静的 JSON なので、非公開にした写真がホーム・探す・地図に出続けていた。
-            // **公開に戻したら印を外す**（外さないと、建て直した後もこの端末でだけ出ない）。
-            // 公開を触っていない回（`patch.published` が nil）は何もしない
-            if let published = patch.published {
-                if published {
-                    await hidden.unhideGone(photo.id, for: owner, environment: environment)
-                } else {
-                    await hidden.hideGone(photo.id, for: owner, environment: environment)
-                }
-            }
+        let outcome = await PostBatch.run(jobs.map(\.photo.id)) { id in
+            guard let job = jobs.first(where: { $0.photo.id == id }) else { return }
+            try await send(job, owner: owner)
+        }
+        if !outcome.done.isEmpty { onSaved(outcome.done) }
+        guard let error = outcome.error else {
             dismiss()
-        } catch {
-            saveError = (error as? LocalizedError)?.errorDescription
-                ?? L("もう一度お試しください", "Please try again")
+            return
+        }
+        let reason = (error as? LocalizedError)?.errorDescription ?? L("もう一度お試しください", "Please try again")
+        let left = jobs.filter { outcome.left.contains($0.photo.id) }
+        if left.count == total {
+            saveError = reason
+        } else {
+            stopped = StoppedSave(jobs: left, total: total, reason: reason)
+            showStopped = true
+        }
+    }
+
+    private func send(_ job: EditPhotoChanges.Job, owner: String?) async throws {
+        let dealt: TrunkDealt
+        do {
+            dealt = try await environment.photos.update(photoId: job.photo.id, patch: job.patch)
+        } catch where job.photo.id != photo.id && SocialService.isNotFound(error) {
+            // 別の端末で先に消したほかの写真。残りを止めない
+            return
+        }
+        guard let published = job.patch.published else { return }
+        // 旅のトランク（2026-10-17）: 下書きを初めて公開した回は、投稿と同じく届いた画面（または一言）を出す。
+        // 出すのはこの画面が閉じてから（`RootView` が待つ）
+        if published {
+            let name = job.photo.id == photo.id || job.patch.title != nil
+                ? title.trimmingCharacters(in: .whitespacesAndNewlines) : job.photo.displayTitle
+            TrunkArrivals.shared.deliver(dealt, photoTitle: name, photoURL: job.photo.gridImageURL)
+        }
+        // 🔴 **非公開にしたら公開一覧から落とす。** 一覧は建て直しまで古い
+        // 静的 JSON なので、非公開にした写真がホーム・探す・地図に出続けていた。
+        // **公開に戻したら印を外す**（外さないと、建て直した後もこの端末でだけ出ない）。
+        // 公開を触っていない回（`patch.published` が nil）は何もしない
+        if published {
+            await hidden.unhideGone(job.photo.id, for: owner, environment: environment)
+        } else {
+            await hidden.hideGone(job.photo.id, for: owner, environment: environment)
         }
     }
 }

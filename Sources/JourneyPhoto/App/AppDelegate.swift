@@ -150,6 +150,8 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
             await MainActor.run { TabRouter.shared.openSeasonReminder(destination) }
         case .storyKeepReminder:
             await MainActor.run { TabRouter.shared.openHome() }
+        case .uploadStopped:
+            await MainActor.run { TabRouter.shared.openHome() }
         case .uploadDone(let tab):
             await MainActor.run { TabRouter.shared.openMyPage(tab: tab) }
         case .passBundle:
