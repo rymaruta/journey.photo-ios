@@ -73,14 +73,18 @@ final class YubiReviewTests: XCTestCase {
         XCTAssertFalse(PhotoLift.allowsStory(ownerId: nil, me: "me"))
     }
 
-    func testDevelopPostStartsPrivate() {
-        XCTAssertFalse(DevelopTrips.startsPublic, "旅の写真から来た投稿を公開で始めた")
-        XCTAssertTrue(DevelopTrips.uploadStartsPrivate(hasTripPhotos: true, chosePublic: false))
+    /// 2026-12-21 owner「おすすめで」: 旅の写真から来た投稿は**公開で始める**（#1011）
+    func testDevelopPostStartsPublic() {
+        XCTAssertTrue(DevelopTrips.startsPublic, "旅の写真から来た投稿を非公開で始めた")
+        XCTAssertFalse(DevelopTrips.uploadStartsPrivate(hasTripPhotos: true, chosePublic: false), "旅の写真から来たら非公開で始めた")
+        // 公開で始めるので、旅の写真から来た回は公開範囲の行を畳まずに見せる（ほかの道は畳んで始める）
+        XCTAssertTrue(UploadDetails.opensAtStart(fromTripImport: true), "旅の写真の投稿で、公開範囲を畳んだまま始めた")
+        XCTAssertFalse(UploadDetails.opensAtStart(fromTripImport: false))
         XCTAssertFalse(DevelopTrips.uploadStartsPrivate(hasTripPhotos: true, chosePublic: true), "選んだ公開が届かない")
         XCTAssertFalse(DevelopTrips.uploadStartsPrivate(hasTripPhotos: false, chosePublic: false))
     }
 
-    /// 旅の下書きから来た投稿は非公開で始める（コードの形で縛る・2026-12-11 案3 で払う画面を見直しの画面に替えた）
+    /// 旅の下書きから来た投稿の公開範囲は `DevelopTrips.startsPublic` で決める（コードの形で縛る・2026-12-11 案3 で払う画面を見直しの画面に替えた）
     func testDevelopWiring() throws {
         let photos = try AppSources.text("Sources/JourneyPhoto/Features/Trips/DevelopPhotos.swift")
         XCTAssertTrue(photos.contains("published: Bool = DevelopTrips.startsPublic"))

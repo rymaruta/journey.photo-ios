@@ -53,6 +53,8 @@ struct UploadView: View {
     /// 「詳しい設定」（公開範囲・曲・アルバム・SNS・カテゴリ）を開いているか。**畳んで始める**
     /// （2026-10-03 判断・`UploadDetails`）。畳んでいても今の値は行の右に出る
     @State private var showsDetails = false
+    /// 旅の写真から来た回に「詳しい設定」を開いたか（一度だけ開く）
+    @State private var openedDetailsForTrip = false
     /// 写真の一覧の段（2026-11-18 判断・案 B1）。写真がまだ無い間は、欄の代わりに写真の一覧を出す
     /// （前は開いて 0.9 秒待ってから OS の写真選びを開いていた・`UploadDetails.showsLibraryStage`）。
     /// 一覧は投稿の写真だけ（動画は並べない）
@@ -231,6 +233,12 @@ struct UploadView: View {
             let openingSpot = appliedInitialSpot ? nil : initialSpot
             if openingSpot != nil { appliedInitialSpot = true }
             model.applyOpening(spot: openingSpot, photos: initialPhotos, startPrivate: startPrivate)
+            // 旅の写真から来たら「詳しい設定」を開いて始める（2026-12-21・公開で始めるので、公開範囲の行を畳んだまま送らせない）。
+            // 一度だけ（本人が畳んだあと、曲やアルバムの画面から戻っても開き直さない）
+            if !openedDetailsForTrip, UploadDetails.opensAtStart(fromTripImport: model.fromTripImport) {
+                openedDetailsForTrip = true
+                showsDetails = true
+            }
             // 撮った1枚も一度だけ（外したあとに戻さない）
             if let initialCapture, !appliedInitialCapture {
                 appliedInitialCapture = true
