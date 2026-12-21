@@ -9,13 +9,14 @@ enum AdminRoute: Hashable {
     case feedback
     case reports
     case aiUsage
+    case aiConfig
 }
 
 /// 管理画面のトップ（管理者だけ・設定の「管理画面」から）。
 ///
 /// 2026-12-18 判断（案 `iOS 管理画面案` の第1段階）: 上に**今日やること**（確認待ちの写真、古い下書き）を置き、
 /// 数（公開の写真、今日の投稿、下書き、おすすめ）は押すとその一覧へ行く。下の「確認を始める」で、確認待ちを1枚ずつ進める。
-/// アップロードは Web に残す。押す回数: 設定 → 管理画面の2回で数字に着き、「確認を始める」でもう1回で1枚目。
+/// 投稿はアプリのふつうの画面から（Web の管理画面は 2026-12-21 に消した）。押す回数: 設定 → 管理画面の2回で数字に着き、「確認を始める」でもう1回で1枚目。
 ///
 /// 入口の確かめは `AdminEntryGate`（端末の確認・確認の手段が無い端末は確かめずに入れる）。
 /// 出すかどうかは `AuthStore.isAdmin`（設定の行）。**許すかどうかはいつもサーバー**で、管理者でなければ
@@ -39,7 +40,6 @@ struct AdminHomeView: View {
 private struct AdminHomeScreen: View {
 
     @StateObject private var model: AdminPhotosModel
-    @Environment(\.openURL) private var openURL
     @ToastSender private var toasts
     @State private var route: AdminRoute?
 
@@ -59,6 +59,7 @@ private struct AdminHomeScreen: View {
                     route = .review
                 }
                 entrances
+                settings
             }
         }
         .safeAreaInset(edge: .bottom) { startBar }
@@ -83,6 +84,7 @@ private struct AdminHomeScreen: View {
             case .feedback: AdminFeedbackView()
             case .reports: AdminReportsView()
             case .aiUsage: AdminAiUsageView()
+            case .aiConfig: AdminAiConfigView()
             }
         }
     }
@@ -173,16 +175,18 @@ private struct AdminHomeScreen: View {
             }
             .buttonStyle(JPRowButtonStyle())
             .accessibilityIdentifier("admin.activity")
-            JPCardDivider()
-            // アップロードは Web に残す（アプリの外へ出るので ↗）
-            Button {
-                openURL(AppConfig.siteBaseURL.appendingPathComponent("admin"))
-            } label: {
-                JPRowLabel(title: AdminText.web, detail: AdminText.webDetail, external: true)
+        }
+        // 2026-12-21 ひゃんさん承認: Web の管理画面を消したので「Web の管理を開く」の行も消した。管理はここだけ
+    }
+
+    /// 管理者が変えられる設定（2026-12-21「管理画面で設定できること増やしたいな！」。いまは AI の回数と金額だけ）
+    private var settings: some View {
+        SettingsGroup(AdminAiConfigText.settingsHeader) {
+            Button { route = .aiConfig } label: {
+                JPRowLabel(title: AdminAiConfigText.title, detail: AdminAiConfigText.detail)
             }
             .buttonStyle(JPRowButtonStyle())
-            .accessibilityHint(L("Web の管理画面を開きます", "Opens the admin page on the web"))
-            .accessibilityIdentifier("admin.web")
+            .accessibilityIdentifier("admin.aiConfig")
         }
     }
 }
@@ -472,6 +476,4 @@ enum AdminText {
     static var activity: String { L("最近の操作", "Recent actions") }
     static var activityDetail: String { L("この端末の記録（20件まで）", "Kept on this device (up to 20)") }
     /// Web の /admin を開く。アプリの外へ出ることと、何をする所か（アップロードなど）を言う
-    static var web: String { L("Web の管理を開く", "Open admin on the web") }
-    static var webDetail: String { L("アップロードなど", "Uploads and more") }
 }

@@ -61,7 +61,8 @@ final class V2HomeSearchNotificationsTests: XCTestCase {
     func testAdminEntryLivesInSettings() throws {
         XCTAssertEqual(AdminText.title, "管理画面")
         XCTAssertEqual(AdminText.review, "写真の確認")
-        XCTAssertEqual(AdminText.web, "Web の管理を開く")
+        // 2026-12-21: Web の管理画面を消したので「Web の管理を開く」は無い。設定は「AI の回数と金額」
+        XCTAssertEqual(AdminAiConfigText.title, "AI の回数と金額")
         XCTAssertEqual(AdminText.siteHero, "Web のトップの写真")
     }
 }
