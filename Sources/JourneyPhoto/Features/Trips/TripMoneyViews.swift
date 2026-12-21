@@ -225,7 +225,7 @@ struct TripMoneyEditSheet: View {
     /// 上限はサーバーと同じ `TripMoney.amountMax`（1,000万円）
     nonisolated static func amountHint(_ text: String) -> String? {
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, TripMoney.parseAmount(text) == nil else { return nil }
-        return L("1円から1,000万円まで", "From ¥1 up to ¥10,000,000")
+        return L("1円から1000万円まで", "From ¥1 up to ¥10,000,000")
     }
 
     /// 打ちかけがあるか（閉じる前に確かめる）。足すときは何か打ったら、直すときは開いた時から変えたら

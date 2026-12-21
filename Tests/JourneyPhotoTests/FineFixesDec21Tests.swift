@@ -74,7 +74,7 @@ final class FineFixesDec21Tests: XCTestCase {
         XCTAssertNil(TripMoneyEditSheet.amountHint("10000000"))
         XCTAssertNotNil(TripMoneyEditSheet.amountHint("0"), "0円で黙って押せなくなる")
         XCTAssertNotNil(TripMoneyEditSheet.amountHint("10000001"), "上限を超えて黙って押せなくなる")
-        XCTAssertEqual(TripMoneyEditSheet.amountHint("0"), L("1円から1,000万円まで", "From ¥1 up to ¥10,000,000"))
+        XCTAssertEqual(TripMoneyEditSheet.amountHint("0"), L("1円から1000万円まで", "From ¥1 up to ¥10,000,000"))
     }
 
     func testMoneySheetKnowsWhenSomethingWasTyped() {
