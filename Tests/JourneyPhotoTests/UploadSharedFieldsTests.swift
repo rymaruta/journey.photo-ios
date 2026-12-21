@@ -113,6 +113,48 @@ final class UploadSharedFieldsTests: XCTestCase {
         XCTAssertNil(third.coordsToSend(spots: []), "空にした撮影地を写したのに座標を送る")
     }
 
+    /// 🔴 **元もこの写真も自動の地名のままなら、この写真の地名を残す**（2026-12-21・#1011）。
+    /// 前は何か所も回った写真が全部1枚目の町の名前になり、「写真の位置から入れました」の扱いのまま送られていた
+    func testEachPhotosOwnAutomaticPlaceIsKept() async {
+        var first = photo(1, coords: Photo.Coords(lat: 34.1, lng: 133.6))
+        first.fillAutomatically("観音寺市")
+        var second = photo(2, coords: Photo.Coords(lat: 35.0, lng: 135.7))
+        second.fillAutomatically("京都市")
+        second.copySharedFields(from: first)
+        XCTAssertEqual(second.location, "京都市", "1枚目の自動の地名で上書きした")
+        XCTAssertEqual(second.coordsToSend(spots: []), Photo.Coords(lat: 35.0, lng: 135.7))
+        // 本人が1枚目を書き直したら、今までどおり全部に写す
+        first.location = "高屋神社"
+        var third = photo(3, coords: Photo.Coords(lat: 35.0, lng: 135.7))
+        third.fillAutomatically("京都市")
+        third.copySharedFields(from: first)
+        XCTAssertEqual(third.location, "高屋神社", "本人が書いた撮影地が写っていない")
+        // 本人が1枚目を空にしたら、ほかの写真も空にする（自宅の近くを伏せたい人の座標を送らない）
+        var cleared = photo(4, coords: Photo.Coords(lat: 34.1, lng: 133.6))
+        cleared.fillAutomatically("観音寺市")
+        cleared.location = ""
+        var fourth = photo(5, coords: Photo.Coords(lat: 34.1, lng: 133.6))
+        fourth.fillAutomatically("観音寺市")
+        fourth.copySharedFields(from: cleared)
+        XCTAssertEqual(fourth.location, "")
+        XCTAssertNil(fourth.coordsToSend(spots: []), "空にした撮影地を写したのに座標を送る")
+    }
+
+    /// 送ったときも、写真ごとの自動の地名がそのまま届く（題と説明は1組のまま）
+    func testSubmitSendsEachPhotosOwnAutomaticPlace() async {
+        scriptUpload()
+        let m = model()
+        var a = photo(1, coords: Photo.Coords(lat: 34.1, lng: 133.6)); a.fillAutomatically("観音寺市")
+        var b = photo(2, coords: Photo.Coords(lat: 35.0, lng: 135.7)); b.fillAutomatically("京都市")
+        var c = photo(3, coords: Photo.Coords(lat: 34.7, lng: 135.5)); c.fillAutomatically("大阪市")
+        m.items = [a, b, c]
+        m.items[0].title = "冬の旅"
+        await m.submit()
+        let bodies = saveBodies()
+        XCTAssertEqual(bodies.compactMap { $0["location"] as? String }, ["観音寺市", "京都市", "大阪市"])
+        XCTAssertEqual(bodies.compactMap { $0["title"] as? String }, Array(repeating: "冬の旅", count: 3))
+    }
+
     /// 「それぞれ別の投稿」は前と同じ（写さない・束にしない）
     func testSeparatePostsKeepEachPhotosFields() async {
         scriptUpload()
