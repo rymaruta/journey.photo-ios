@@ -140,6 +140,19 @@ final class UploadSharedFieldsTests: XCTestCase {
         XCTAssertNil(fourth.coordsToSend(spots: []), "空にした撮影地を写したのに座標を送る")
     }
 
+    /// 欄に見えているのは先頭の地名だけなので、ほかの写真が自分の撮影地で送られる時だけ一言を出す
+    func testOwnPlaceNoteOnlyWhenOthersDiffer() {
+        var a = photo(1, coords: Photo.Coords(lat: 34.1, lng: 133.6)); a.fillAutomatically("観音寺市")
+        var b = photo(2, coords: Photo.Coords(lat: 35.0, lng: 135.7)); b.fillAutomatically("京都市")
+        var same = photo(3, coords: Photo.Coords(lat: 34.1, lng: 133.6)); same.fillAutomatically("観音寺市")
+        XCTAssertTrue(UploadSharedFields.othersKeepOwnPlace([a, b]))
+        XCTAssertFalse(UploadSharedFields.othersKeepOwnPlace([a, same]), "同じ地名なのに一言を出す")
+        XCTAssertFalse(UploadSharedFields.othersKeepOwnPlace([a, photo(4)]), "後ろに地名が無いのに一言を出す")
+        var typed = a; typed.location = "高屋神社"
+        XCTAssertFalse(UploadSharedFields.othersKeepOwnPlace([typed, b]), "先頭を書き直したら全部に写るのに一言を出す")
+        XCTAssertFalse(UploadSharedFields.ownPlaceNote.contains("・"), "中黒で区切らない")
+    }
+
     /// 送ったときも、写真ごとの自動の地名がそのまま届く（題と説明は1組のまま）
     func testSubmitSendsEachPhotosOwnAutomaticPlace() async {
         scriptUpload()
