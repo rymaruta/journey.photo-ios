@@ -1289,7 +1289,7 @@ struct TripPlanDetailView: View {
         }
     }
 
-    /// その日の着く時刻の目安（札 #677）。滞在は観光スポットの種類から、移動は区間の見込み（`TripTimes.planMoves`）
+    /// その日の着く時刻の目安（札 #677）。滞在は観光スポットの種類から、移動は区間の見込み（`TripTimes.planDay`・「旅のいま」と同じ）
     private func dayTimes(_ day: TripDay, resolved: [TripDraft.Place], numbers: [Int], legs: [TripTravel.Leg],
                           estimates: [[TripTravel.Estimate]], ymd: String?, sun: TripDraft.Sun?,
                           startMinutes: Int) -> TripTimes.Day {
@@ -1305,17 +1305,12 @@ struct TripPlanDetailView: View {
                            stay: TripTimes.stayMinutes(for: spots[ii]),
                            times: resolved.indices.contains(ii) ? resolved[ii].times : [])
         }
-        let long = legs.indices.map { i in
-            TripTravel.showsAsLong(legs[i], estimates: estimates[i],
-                                   settled: travel.isSettled(legs[i], modes: TripTravel.modes(for: legs[i],
-                                                                     transitAvailable: TravelEstimator.transitAvailable)))
-        }
         let coords = day.items.indices.map { resolved.indices.contains($0) ? resolved[$0].coords : nil }
-        let moves = TripTimes.planMoves(numbers: Array(numbers.prefix(day.items.count)), coords: coords, legs: legs,
-                                        estimates: estimates, long: long)
         // 日付のある日は日の出の行と同じ計算を使い回す。日付の無いプランだけ今日で計算する
         let light = TripTimes.light(ymd != nil ? sun : TripDraft.sun(ymd: TripTimes.todayYMD(), spots: spots.compactMap { $0 }))
-        return TripTimes.schedule(start: startMinutes, stops: stops, moves: moves, light: light)
+        return TripTimes.planDay(start: startMinutes, stops: stops, numbers: Array(numbers.prefix(day.items.count)),
+                                 coords: coords, legs: legs, estimates: estimates, settled: legs.map { travel.isSettled($0) },
+                                 light: light)
     }
 
     /// その日の撮影スポット（日程の順）
@@ -1341,8 +1336,7 @@ struct TripPlanDetailView: View {
 
     /// 返った見込み（先に出す手段の順・最大2つ）
     private func estimates(for leg: TripTravel.Leg) -> [TripTravel.Estimate] {
-        TripTravel.shown(TripTravel.modes(for: leg, transitAvailable: TravelEstimator.transitAvailable),
-                         results: travel.results(for: leg))
+        travel.estimates(for: leg)
     }
 
 
