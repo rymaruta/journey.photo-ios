@@ -153,7 +153,8 @@ struct PendingPhoto: Identifiable {
     /// 撮影地の欄で台帳の撮影スポットの候補を選んだときのスポット（2026-10-14）。保存で `spotId` を付け、
     /// そのスポットの頁の「この場所の写真」に並ぶ。**手で書き換えたら外す**（`PlaceSearchField`）
     var pickedSpot: UploadSpotTarget?
-    /// ライブラリから選んだ写真の印（カメラで撮った分は nil）。
+    /// ライブラリから選んだ写真の印（カメラで撮った分・下書きから戻した分は nil）。写真の一覧（`LibraryGrid`）から
+    /// 選んだ分も、端末の写真の id から作って持つ（2026-12-21・「追加」で開いたときに印が付く）。
     /// 選び直しのときに「まだ選ばれているか」を見るのに使う
     var pickerItem: PhotosPickerItem?
 
@@ -324,6 +325,16 @@ final class UploadViewModel: ObservableObject {
     /// 一度に扱う数はここで抑える（多すぎると、どれを書いているか見失う）。
     /// 画面の外（旅の写真を選ぶ画面の init）からも読むので MainActor に縛らない
     nonisolated static let maxSelection = 10
+
+    /// 「追加」で OS の写真選びに渡す上限（2026-12-21）。写真選びは印の付いた写真も数えるので、引くのは
+    /// **印の付かない写真**（カメラ・下書き・id の分からない写真）と、読めずに残っている一覧の写真だけ。
+    /// 前はいつも10で、カメラの写真などと合わせると10枚を超えられた。1 を切ったら開かせない
+    var pickerLimit: Int {
+        Self.maxSelection - unreadableAssets.count - items.filter { $0.pickerItem?.itemIdentifier == nil }.count
+    }
+
+    /// 並んでいる写真が上限か（カメラで足させない）
+    var isFull: Bool { items.count >= Self.maxSelection }
 
     /// スポットの画面から開いたときの行き先（`UploadSpotTarget`）。外すと普通の投稿に戻る
     @Published var spot: UploadSpotTarget?
@@ -2086,7 +2097,7 @@ final class UploadViewModel: ObservableObject {
         // **選び直しは差分で。** 外した分だけ落とし、足した分だけ読む。
         // 以前は丸ごと入れ替えていて、「追加」を押すと打った題やカメラで撮った
         // 分まで消えていた（2026-09-26 のレビュー）
-        let diff = PickerReconcile.reconcile(existing: items.map(\.pickerItem), picked: picked)
+        let diff = PickerReconcile.reconcile(items: items.map(\.pickerItem), picked: picked)
         // 🔴 **本当に選び足したときだけ読む。** 読めなかった写真の扱いは `toLoad` の注記
         let plan = PickerReconcile.toLoad(added: diff.added, picked: picked, unreadable: unreadable,
                                           retry: retryingUnreadable)
@@ -2109,11 +2120,21 @@ final class UploadViewModel: ObservableObject {
             forgetStoredCopies(of: id)
         }
         items.removeAll { dropped.contains($0.id) }
+        // 残した写真の印は、写真選びが返した方に替える（あとで外す・送ったあとに選択から抜くとき、`==` で引く）
+        for index in items.indices {
+            guard let mark = items[index].pickerItem,
+                  let returned = picked.first(where: { PickerReconcile.key($0) == PickerReconcile.key(mark) }),
+                  returned != mark else { continue }
+            items[index].pickerItem = returned
+        }
         // **束の印を捨てるのは、前の写真が1枚も残らないときだけ。** 「追加」は
         // 前の写真を残すので、押し直しで公開済みの分と同じ投稿に入るべき
         // （印を捨てると、途中まで上がった投稿が2つに割れる）
         if items.isEmpty { groupId = nil }
         guard !added.isEmpty else { return }
+        // 一覧から読めなかった写真を、写真選びで選び直した。ここで読むので「もう一度読み込む」には残さない（2枚入らない）
+        let reloading = Set(added.compactMap(\.itemIdentifier))
+        unreadableAssets.removeAll { reloading.contains($0) }
 
         // 🔴 **選び直しの競合。** 前の読み込みは取り消されても `await` から戻ってくる。
         // 戻った先で確かめずに足すと、選び直した一覧に外したはずの写真が混ざり、
@@ -2326,7 +2347,9 @@ final class UploadViewModel: ObservableObject {
     func loadLibraryAssets(_ ids: [String], retrying: Bool = false) async -> Bool {
         guard !ids.isEmpty, !isWorking, !isLoadingPicked else { return false }
         let room = max(0, Self.maxSelection - items.count)
-        let wanted = Array(ids.prefix(room))
+        // もう並んでいる写真は読まない（同じ写真を2枚入れない）
+        let present = Set(items.compactMap { $0.pickerItem?.itemIdentifier })
+        let wanted = Array(ids.filter { !present.contains($0) }.prefix(room))
         guard !wanted.isEmpty else { return false }
         pickGeneration += 1
         let generation = pickGeneration
@@ -2394,7 +2417,10 @@ final class UploadViewModel: ObservableObject {
             case .success(let (prepared, source)):
                 pendingAssets.removeAll { $0 == id }
                 loadProgress?.done += 1
-                append(prepared, editSource: source, anchor: unreadableAnchors.removeValue(forKey: id))
+                // 「追加」で OS の写真選びを開いたときに印が付くよう、選択にも入れる（読み直しは走らせない）
+                let mark = PhotosPickerItem(itemIdentifier: id)
+                append(prepared, pickerItem: mark, editSource: source, anchor: unreadableAnchors.removeValue(forKey: id))
+                setSelectionQuietly(pickerItems.filter { $0.itemIdentifier != id } + [mark])
             case .failure:
                 fail(id)
             }
@@ -2970,9 +2996,10 @@ final class UploadViewModel: ObservableObject {
     /// didSet を通しても、今は読めなかった写真を読み直さない（`unreadable`）が、
     /// 送信の後始末で走らせる理由も無い（一部だけ上がった回の「残りは投稿できて
     /// いません」を、読み込みの知らせで消しかけた経緯がある）。
-    /// **送信の後始末と、1枚も読めていないうちに読み込みをやめたとき（`stopLoading`）と、読めなかった写真を外すとき
-    /// （`dropUnreadable`）だけ。** どれも走っている読み込みは無い（送信中は選び直せない。やめたときは先に止めている。
-    /// 外すのは読み込み中でないときだけ）
+    /// **使うのは、送信の後始末と、1枚も読めていないうちに読み込みをやめたとき（`stopLoading`）と、読めなかった写真を外すとき
+    /// （`dropUnreadable`）と、写真の一覧から読み終えた写真に印を付けるとき（`readLibraryAssets`・2026-12-21）だけ。**
+    /// どれも写真選びの分の読み込みは走っていない（送信中は選び直せない。やめたときは先に止めている。
+    /// 外すのは読み込み中でないときだけ。一覧の分は読み終えた1枚を足すだけ）
     private func setSelectionQuietly(_ selection: [PhotosPickerItem]) {
         isSettingSelectionQuietly = true
         defer { isSettingSelectionQuietly = false }
@@ -3142,6 +3169,26 @@ enum PickerReconcile {
     static func dropPosted<Key: Hashable>(picked: [Key], posted: [Key?]) -> [Key] {
         let gone = Set(posted.compactMap { $0 })
         return picked.filter { !gone.contains($0) }
+    }
+
+    /// 写真を見分ける鍵。**端末の写真の id で比べる**（2026-12-21）——写真の一覧から選んだ写真の印はこちらで作った物で、
+    /// 写真選びが返す同じ写真の印と `==` になるとは限らない。id の無い写真は印そのもの
+    enum PhotoKey: Hashable {
+        case asset(String)
+        case item(PhotosPickerItem)
+    }
+
+    static func key(_ item: PhotosPickerItem) -> PhotoKey {
+        item.itemIdentifier.map(PhotoKey.asset) ?? .item(item)
+    }
+
+    /// 投稿の写真の選び直しの差分（`reconcile(existing:picked:)` を id で）。
+    /// **id の無い写真は外さない**: 写真選びに印を付けられず、返る選択に入らないので、外したのと見分けられない
+    static func reconcile(items existing: [PhotosPickerItem?], picked: [PhotosPickerItem])
+        -> (keep: [Bool], added: [PhotosPickerItem]) {
+        let diff = reconcile(existing: existing.map { $0.map(key) }, picked: picked.map(key))
+        let keep = zip(existing, diff.keep).map { $1 || $0?.itemIdentifier == nil }
+        return (keep, diff.added.compactMap { wanted in picked.first { key($0) == wanted } })
     }
 
     /// 選び直しの差分。**残す印と、新しく読む印**を返す。
