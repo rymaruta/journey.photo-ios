@@ -7,8 +7,8 @@ import SwiftUI
 /// 🔴 **マイページの「行きたい場所」の行には置かない**（2026-11-10 owner「マイページはかえなくていい」・札 #519）。
 /// 仕様の「行きたい場所の一覧からの入口」は、マイページの外にある入口（行きたい場所の地図 `SavedSpotsMapView` の
 /// 「この N か所で旅行プランを作る」・撮影スポット／撮影地の頁の札・このシート）で足りるので、今回は作らない
-/// **出発が近いプランを先に選んで開く**（`TripPlanEdit.defaultPlan`）・入れる日は入れる場所にいちばん近い場所がある日
-/// （`TripPlanEdit.suggestedDay`）。押す回数は「旅行プランに入れる → 2 日目 → 入れる」の 3 回（別のプランなら +1）。
+/// **旅の最中のプラン、無ければ出発が近いプランを先に選んで開く**（`TripPlanEdit.defaultPlan`）・入れる日は、旅の最中なら今日、
+/// 旅の前なら入れる場所にいちばん近い場所がある日（`TripPlanEdit.suggestedDay`）。押す回数は「旅行プランに入れる → 2 日目 → 入れる」の 3 回（別のプランなら +1）。
 /// 今は「行きたい → マイページ → 旅行プラン → プラン → 追加… → 選ぶ → 追加 → 保存」の 8 回。
 ///
 /// - 入れた場所は「行きたい」にも入る（写真から選ぶと同じ・`WishlistSync`）
@@ -44,6 +44,7 @@ struct TripAddSheet: View {
     @State private var adding = false
 
     private var selectedPlan: TripPlan? { planId.flatMap { plans.plan($0) } }
+    private var today: String { TripPlanText.ymd(pickedIn: .current, Date()) }
 
     var body: some View {
         Group {
@@ -140,7 +141,7 @@ struct TripAddSheet: View {
                 Button { add(to: plan) } label: {
                     HStack(spacing: JPSpace.xs) {
                         if plans.busy != nil || adding { ProgressView().tint(WebTheme.accentText) }
-                        Text(Self.addTitle(day: day))
+                        Text(Self.addTitle(day: day, already: isAlreadyIn(plan)))
                     }
                     .jpPillButton(.main(onPhoto: false))
                 }
@@ -167,7 +168,7 @@ struct TripAddSheet: View {
                             .foregroundStyle(WebTheme.foreground)
                             .lineLimit(2)
                         Text(TripStyle.planLine(start: plan.startDate, end: plan.endDate, places: plan.itemCount,
-                                                finished: false))
+                                                finished: TripStyle.isFinished(end: plan.endDate ?? plan.startDate, today: today)))
                             .font(JPFont.meta)
                             .foregroundStyle(WebTheme.text3)
                         if let best, VisitMonths.isQuiet(planStart: plan.startDate, pick: best) {
@@ -279,17 +280,17 @@ struct TripAddSheet: View {
     private func chooseDefault() {
         guard !chose, plans.status == .loaded else { return }
         chose = true
-        let today = TripPlanText.ymd(pickedIn: .current, Date())
         guard let plan = TripPlanEdit.defaultPlan(plans.plans, today: today) else { return }
-        // 写真のいちばん多いころから外れたプランは先に選ばない（「新しい旅行プラン」をその月の週末で作る方を勧める）
-        if let best, VisitMonths.isQuiet(planStart: plan.startDate, pick: best) { return }
+        // 写真のいちばん多いころから外れたプランは先に選ばない（「新しい旅行プラン」をその月の週末で作る方を勧める）。
+        // 旅の最中は別: いま居る旅に入れるのが先
+        if let best, !TripPlanEdit.isOnTrip(plan, today: today), VisitMonths.isQuiet(planStart: plan.startDate, pick: best) { return }
         planId = plan.planId
         day = suggestedDay(plan)
     }
 
     private func suggestedDay(_ plan: TripPlan) -> Int? {
         let places: [DerivedSpot.Place] = []
-        return TripPlanEdit.suggestedDay(plan.days, coords: place.coords) { item in
+        return TripPlanEdit.suggestedDay(in: plan, adding: place.item, coords: place.coords, today: today) { item in
             TripDraft.place(for: item, index: index, places: places).coords
         }
     }
@@ -297,13 +298,17 @@ struct TripAddSheet: View {
     /// 「新しい旅行プラン」で選んでおく出発日（写真のいちばん多い月の、明日以降で最初の土曜）
     private var newPlanStart: String? {
         guard let best else { return nil }
-        let today = TripPlanText.ymd(pickedIn: .current, Date())
         guard let (y, m, d) = TakenDay.ymd(today) else { return nil }
         return VisitMonths.suggestedStart(month: best.month, today: (y, m, d))
     }
 
     private func canAdd(_ plan: TripPlan) -> Bool {
-        TripPlanEdit.adding(place.item, to: plan.days, day: day) != nil
+        !isAlreadyIn(plan) && TripPlanEdit.adding(place.item, to: plan.days, day: day) != nil
+    }
+
+    /// 選んでいる日にもう入っている（主ボタンは「◯日目に入っています」で押せない。ほかの日へは入れられる）
+    private func isAlreadyIn(_ plan: TripPlan) -> Bool {
+        day.map { TripPlanEdit.contains(place.item, in: plan.days, day: $0) } ?? false
     }
 
     /// 🔴 **送る前に読み直し、いまのサーバーの日程に足す**（2026-11-10 確かめ役の指摘・札 #521）。
@@ -352,15 +357,17 @@ struct TripAddSheet: View {
         }
     }
 
-    /// いまのサーバーの日程（`fresh`）に足した日程。プランが無い・入れられない日なら nil
+    /// いまのサーバーの日程（`fresh`）に足した日程。プランが無い・入れられない日・その日にもう入っているなら nil
     nonisolated static func daysAdding(_ item: TripItem, to planId: String, day: Int?, in fresh: [TripPlan]) -> [TripDay]? {
         guard let current = fresh.first(where: { $0.planId == planId }) else { return nil }
+        if let day, TripPlanEdit.contains(item, in: current.days, day: day) { return nil }
         return TripPlanEdit.adding(item, to: current.days, day: day)
     }
 
-    /// 「2 日目に入れる」（nil は新しい日）
-    nonisolated static func addTitle(day: Int?) -> String {
+    /// 「2 日目に入れる」（nil は新しい日）。その日にもう入っていれば「2 日目に入っています」
+    nonisolated static func addTitle(day: Int?, already: Bool = false) -> String {
         guard let day else { return L("新しい日に入れる", "Add as a new day") }
+        if already { return L("\(day + 1)日目に入っています", "Already on day \(day + 1)") }
         return L("\(day + 1)日目に入れる", "Add to day \(day + 1)")
     }
 }
