@@ -1053,7 +1053,7 @@ struct OfficialSpotView: View {
     }
 
     private func lightDateText(_ label: String, note: String?) -> Text {
-        let date = Text(label)
+        let date: Text = Text(label)
             .font(JPFont.mono(15, medium: true, relativeTo: .subheadline))
             .foregroundStyle(WebTheme.foreground)
         guard let note else { return date }

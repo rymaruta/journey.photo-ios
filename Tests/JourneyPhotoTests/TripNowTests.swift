@@ -152,9 +152,9 @@ final class TripNowTests: XCTestCase {
         let far = TripNow.Stop(key: "spot:far", name: "東京駅", coords: Photo.Coords(lat: 35.681, lng: 139.767))
         XCTAssertNil(TripNow.moveLine(from: higashi, to: far), "遠すぎる区間は概算を言わない")
         // Apple の見込みがあれば、着く時刻に使った数と同じ数で言う
-        XCTAssertEqual(TripNow.moveLine(from: kenrokuen, to: port, estimate: .init(mode: .automobile, seconds: 25 * 60)),
+        XCTAssertEqual(TripNow.moveLine(from: kenrokuen, to: port, estimate: TripTravel.Estimate(mode: .automobile, seconds: 25 * 60)),
                        L("兼六園から車で約25分", "By car from 兼六園, about 25 min"))
-        XCTAssertEqual(TripNow.moveLine(from: higashi, to: far, estimate: .init(mode: .transit, seconds: 9000)),
+        XCTAssertEqual(TripNow.moveLine(from: higashi, to: far, estimate: TripTravel.Estimate(mode: .transit, seconds: 9000)),
                        L("ひがし茶屋街から電車などで約2時間30分", "By transit from ひがし茶屋街, about 2 h 30 min"))
     }
 

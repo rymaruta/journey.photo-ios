@@ -97,7 +97,7 @@ struct TripNowOpenView: View {
     var body: some View {
         Group {
             if let day {
-                TripNowView(day: day, offlineSaved: manifest != nil, refresh: refresh)
+                TripNowView(day: day, offlineSaved: manifest != nil, refresh: { refresh() })
             } else if opensPlan {
                 TripPlanOpenView(planId: planId, opensToday: true)
             } else if model.status == .failed {
