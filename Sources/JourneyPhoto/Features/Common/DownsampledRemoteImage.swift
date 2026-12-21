@@ -19,8 +19,9 @@ import FoundationNetworking
 /// （ログアウトで空にする控えもこれ・`AuthStore.responseCache`）。
 ///
 /// 見た目は `RemoteImage` と同じ（地の色・読み込み中の輪・失敗の記号・自動で1回だけ読み直す）。
-/// 押して読み直す記号は出さない——旅の一冊ではページ全体が `NavigationLink` なので、
-/// ボタンを置くと押下を奪う（`RemoteImage.allowsManualRetry` の注記と同じ理由）
+/// 押して読み直す記号は**既定では出さない**——旅の一冊ではページ全体が `NavigationLink` なので、
+/// ボタンを置くと押下を奪う（`RemoteImage.allowsManualRetry` の注記と同じ理由）。出してよい所だけ
+/// 呼ぶ側が `allowsManualRetry` を true にする（2026-12-21: ホームの写真と発見フィード）
 struct DownsampledRemoteImage: View {
 
     let url: URL?
@@ -52,6 +53,9 @@ struct DownsampledRemoteImage: View {
     /// サーバーに「無い」（404）と言われた URL の覚え。渡せば、覚えている URL は取りに行かずにすぐ出せないと決め、
     /// 404 では自動の読み直しを待たない。人の顔だけ（`FaceImage.missing`）
     var missingMemory: MissingImageMemory? = nil
+    /// 自動の1回のあと、**押して読み直せる**記号を出すか（`RemoteImage.allowsManualRetry` と同じ・既定は出さない）。
+    /// 2026-12-21 判断: ホームと発見フィードの写真が、読めないと記号のまま戻せなかった
+    var allowsManualRetry = false
 
     /// 縮めて展開した絵の控え（2026-10-28 判断・マイページの送りの重さ）。`@State` の絵は格子のマスが
     /// 画面の外へ出ると捨てられ、戻るたびに取り直し・展開し直していた。URL ごとに1枚、いちばん大きく
@@ -69,6 +73,8 @@ struct DownsampledRemoteImage: View {
     @State private var size: CGSize = .zero
     /// 自動で読み直した回数（上限は `RemoteImageRetry.automaticLimit`）
     @State private var automaticRetries = 0
+    /// 押して読み直した回数（上限は `RemoteImageRetry.manualLimit`）
+    @State private var manualRetries = 0
 
     var body: some View {
         ZStack {
@@ -81,6 +87,12 @@ struct DownsampledRemoteImage: View {
                 // URL の無い写真も記号（読み込み中の輪を回し続けない・前の `RemoteImage` と同じ）
                 if let placeholderInitial {
                     FaceInitialMark(initial: placeholderInitial)
+                } else if Self.offersManualRetry(allowed: allowsManualRetry, manualDone: manualRetries,
+                                                 settlesAtOnce: Self.settlesAtOnce(url, missingMemory: missingMemory)) {
+                    ImageRetryButton(symbol: placeholderSymbol) {
+                        manualRetries += 1
+                        failed = false
+                    }
                 } else {
                     Image(systemName: placeholderSymbol)
                         .font(.title2)
@@ -100,7 +112,7 @@ struct DownsampledRemoteImage: View {
                     .onChange(of: g.size) { _, newSize in size = newSize }
             }
         }
-        .task(id: LoadKey(url: url, pixels: neededPixels, attempt: automaticRetries)) {
+        .task(id: LoadKey(url: url, pixels: neededPixels, attempt: automaticRetries, manual: manualRetries)) {
             // 読み込み中の数（AI に頼むの UI テストのときだけ数える・回 1644 の調べ）
             AskCarouselStats.shared.imageStarted()
             defer { AskCarouselStats.shared.imageEnded() }
@@ -113,7 +125,15 @@ struct DownsampledRemoteImage: View {
             loadedPixels = 0
             failed = false
             automaticRetries = 0
+            manualRetries = 0
         }
+    }
+
+    /// 失敗の段に「押して読み直す」を置くか。読みに行く先が無い・「無い」と分かっている URL には置かない
+    /// （読み直しても出ない）。押せる回数は `RemoteImage` と同じ（`RemoteImageRetry.manualLimit`）
+    nonisolated static func offersManualRetry(allowed: Bool, manualDone: Int, settlesAtOnce: Bool) -> Bool {
+        RemoteImageRetry.step(automaticDone: RemoteImageRetry.automaticLimit, manualDone: manualDone,
+                              allowsManualRetry: allowed && !settlesAtOnce) == .offerTap
     }
 
     /// 前に「無い」と言われた URL（取りに行く前から出せないと決める・`missingMemory`）
@@ -155,6 +175,7 @@ struct DownsampledRemoteImage: View {
         let url: URL?
         let pixels: Int?
         let attempt: Int
+        let manual: Int
     }
 
     private func load() async {
@@ -216,6 +237,33 @@ struct DownsampledRemoteImage: View {
                 onSettled?(false)
             }
         }
+    }
+}
+
+/// 読めなかった写真の「押して読み直す」（写真の記号に小さな読み直しの印・`RemoteImage` の `offerTap` と同じ見た目）。
+/// 押せる幅は 44pt まで（小さな枠では枠に収める——隣を奪わない）
+struct ImageRetryButton: View {
+    let symbol: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.title2)
+                .foregroundStyle(.tertiary)
+                .overlay(alignment: .bottomTrailing) {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(.secondary)
+                        .offset(x: 7, y: 4)
+                        .accessibilityHidden(true)
+                }
+                .frame(maxWidth: 44, maxHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(L("画像を読み込めませんでした。読み直す", "Image failed to load. Reload"))
+        .accessibilityAddTraits(.isButton)
     }
 }
 

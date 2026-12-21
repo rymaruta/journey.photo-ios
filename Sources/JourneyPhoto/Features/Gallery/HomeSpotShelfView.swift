@@ -247,7 +247,7 @@ struct HomeSpotShelfView: View {
         let service = environment.spots
         await withTaskGroup(of: (String, SpotBody?).self) { group in
             for slug in slugs {
-                group.addTask { (slug, await service.fetchBody(slug: slug)) }
+                group.addTask { (slug, await service.fetchBody(slug: slug).body) }
             }
             for await (slug, fetched) in group {
                 // 画面を離れて止められた回は書かない（取り消しを「無い」と覚えない）

@@ -36,6 +36,8 @@ struct HomeMosaic: View {
     nonisolated static let edge: CGFloat = JPSpace.xs
     /// 写真の角（v2 の radius-m・写真の札）
     nonisolated static let corner: CGFloat = JPRadius.m
+    /// 撮った人の行の右の余白（右下のいいねの丸を避ける・丸は見た目 32、外に 6 の当たり）
+    nonisolated static let likeClearance: CGFloat = 70
 
     var body: some View {
         let _ = PerfChangeLog.note(Self.self)   // なぜ評価し直したか（UI テストのときだけ・札 #594 の下調べ）
@@ -157,6 +159,9 @@ struct HomeFeedTile: View {
     @EnvironmentObject private var auth: AuthStore
     /// 写真を2回たたいた回数（右下のいいねに渡す。付けるだけで外さない）
     @State private var doubleTaps = 0
+    /// 読み上げの「保存」「送る」をログインしていない間に選んだときのログインの案内（いいねと同じ `SignInPrompt`）
+    @State private var signInAsk: SignInRequest?
+    @State private var signInOpen: SignInRequest?
     var body: some View {
         let _ = PerfChangeLog.note(Self.self)   // なぜ評価し直したか（UI テストのときだけ・札 #594 の下調べ）
         let _ = PerfRecorder.shared.hit("home.tile.body")
@@ -172,14 +177,15 @@ struct HomeFeedTile: View {
                             // `RemoteImage`（`AsyncImage`）は 1920px の元を縮めずに展開し、ホームを流すと段ごとに
                             // 約 11MB を抱えた。敷き方は `.fill` で、写真の縦横比から「枠を覆う大きさ」を出すので、
                             // 縦長の写真でもぼやけない（縦横比が無い写真は上限で読む）
+                            // 読めなかったら押して読み直せる（2026-12-21・`allowsManualRetry`）
                             DownsampledRemoteImage(url: photo.detailImageURL, contentMode: .fill,
                                                    aspectRatio: photo.aspectRatio.map { CGFloat($0) },
-                                                   alignment: photo.gridAlignment)
+                                                   alignment: photo.gridAlignment, allowsManualRetry: true)
                         } else {
                             DownsampledRemoteImage(url: photo.gridImageURL, contentMode: .fill,
                                                    aspectRatio: photo.aspectRatio.map { CGFloat($0) },
                                                    alignment: photo.gridAlignment,
-                                                   appearAnimation: .easeOut(duration: 0.15))
+                                                   appearAnimation: .easeOut(duration: 0.15), allowsManualRetry: true)
                         }
                     }
                     .overlay(alignment: .bottomLeading) { caption }
@@ -220,6 +226,7 @@ struct HomeFeedTile: View {
 
             HomeTileLikeButton(photo: photo, doubleTaps: doubleTaps)
         }
+        .signInPrompt(ask: $signInAsk, open: $signInOpen)
     }
 
     /// 「あなたの投稿」の枠と札（`marksAsYours`）。札は左上・黒 60% の地に白の 12pt（マイページの「非公開」の札と同じ形）
@@ -241,7 +248,12 @@ struct HomeFeedTile: View {
 
     /// 読み上げの操作から（指を使わない道）。行き先を直に選ぶ（送るは顔の段を開く）
     private func liftByAction(_ target: PhotoLift.Target?) {
-        guard auth.userId != nil else { return }
+        // 2026-12-21 判断: ログインしていない間は、黙って何もしないのをやめ、いいねと同じくログインの案内を出す
+        // （起動直後の確認中は出さない・`SignInPrompt.request`）
+        guard auth.userId != nil else {
+            signInAsk = Self.liftSignInRequest(target, userId: auth.userId, isResolving: auth.isResolving)
+            return
+        }
         let center = PhotoLiftCenter.shared
         switch target {
         case nil:
@@ -249,6 +261,18 @@ struct HomeFeedTile: View {
         case let target?:
             center.choose(photo, target: target)
         }
+    }
+
+    /// 読み上げの「保存」「送る」を、ログインしていない間に選んだときの案内。ログイン済みと確認中は nil
+    nonisolated static func liftSignInRequest(_ target: PhotoLift.Target?, userId: String?,
+                                              isResolving: Bool) -> SignInRequest? {
+        if target == .save {
+            return SignInPrompt.request(SignInPrompt.save, signUpReason: SignInPrompt.saveSignUp,
+                                        userId: userId, isResolving: isResolving)
+        }
+        return SignInPrompt.request(L("写真を送るにはログインしてください", "Sign in to send photos"),
+                                    signUpReason: L("登録すると、写真を送れます", "Sign up to send photos"),
+                                    userId: userId, isResolving: isResolving)
     }
 
     /// **`userId` が無く `uploadedBy` だけの写真もある**（詳細の `ownerId` と同じ読み方）
@@ -267,20 +291,23 @@ struct HomeFeedTile: View {
         if !place.isEmpty {
             VStack(alignment: .leading, spacing: 2) {
                 // 写真の上は白だけ（CLAUDE.md）。明朝は字の段の 22（大きい段）と 18（2枚の段・明朝の下限）
+                // 2026-12-21 判断: 撮影地は右端まで使い、2行まで（2枚並びで5、6字で切れていた）。
+                // いいねの丸を避ける右の余白は、丸と同じ高さにある撮った人の行だけに付ける
                 Text(place)
                     .font(large ? JPFont.cardTitle : JPFont.rowTitle)
                     .foregroundStyle(Color.white)
                     .shadow(color: Color.black.opacity(0.4), radius: 4, x: 0, y: 1)
-                    .lineLimit(1)
+                    .lineLimit(2)
+                    .padding(.trailing, JPSpace.m)
                 // 写真の上の副文は透過の白（不透明の灰は明るい写真の上で沈む・`WebTheme.muted2` の注記）
                 Text(byline)
                     .font(large ? JPFont.footnote : JPFont.caption)
                     .foregroundStyle(WebTheme.muted)
                     .lineLimit(1)
+                    // いいねの丸と重ならないよう右を空ける
+                    .padding(.trailing, HomeMosaic.likeClearance)
             }
-            // いいねの丸と重ならないよう右を空ける
             .padding(.leading, JPSpace.m)
-            .padding(.trailing, 70)
             .padding(.bottom, JPSpace.m)
             .padding(.top, JPSpace.emptyTop)
             .frame(maxWidth: .infinity, alignment: .leading)
