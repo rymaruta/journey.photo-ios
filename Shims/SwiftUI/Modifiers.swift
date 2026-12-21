@@ -713,6 +713,8 @@ public struct SubmitLabel {
 
 extension Text {
     public enum TruncationMode: Sendable { case head, tail, middle }
+    /// 数字を等幅に（本物は `Text` を返す・iOS 15。マップのシートの札 #1010）
+    public func monospacedDigit() -> Text { self }
 }
 
 /// `scrollTargetBehavior` に渡すもの（本物と同じ名前）
