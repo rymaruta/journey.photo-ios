@@ -1486,6 +1486,53 @@ else:
     if "toolchain.sh check-swift" in _select_step.group(0):
         fail("ios-testflight.yml の「Xcodeを選択」の段が Swift の版の確認を2回呼んでいます（select-xcode.sh が済ませています）")
 
+# ---- 「投稿として残す」と消える前の知らせの配線（2026-12-21・最高の案 43b）-------------------------
+# 値で確かめられない画面と起動の配線だけをここで見る（単体テストにソースを読む試験を増やさない決まり・札 #961）。
+# 判断そのもの（出す条件・知らせの時刻・取り消し・未読に数えない）は単体テスト（`StoryKeepPostTests` ほか）が値で見る
+def _src(path):
+    return (ROOT / "Sources/JourneyPhoto" / path).read_text(encoding="utf-8")
+
+_keep_wiring = [
+    ("Core/Push/PushCenter.swift", "StoryKeepReminderScheduler.shared.update(stories: [], viewerId: nil, allowed: false)",
+     "ログアウトで、ストーリーが消える前の知らせを消していない（前の人の撮影地で鳴る）"),
+    ("Features/Stories/StoriesRow.swift", "StoryKeepReminderScheduler.shared.update(stories:",
+     "ストーリーの一覧を読んだときに、消える前の知らせを入れ替えていない"),
+    ("App/AppDelegate.swift", "NotificationTap.countsAsActivity(kind: kind)",
+     "前面で届いた知らせを未読に数えるかを NotificationTap.countsAsActivity で決めていない（端末の中の知らせがベルの数に入る）"),
+    ("App/AppDelegate.swift", "case .storyKeepReminder:",
+     "ストーリーが消える前の知らせを押した先（ホーム）が無い"),
+    ("Features/Stories/StoryViewerView.swift", "EditPhotoView(photo: photo, posting: keptPhotoPosting)",
+     "写真の画面を「投稿として残す」の形（公開を入れた状態）で開いていない"),
+]
+for _path, _needle, _why in _keep_wiring:
+    if _needle not in _src(_path):
+        fail(f"{_path}: {_why}（`{_needle}` が見つかりません）")
+
+_viewer = _src("Features/Stories/StoryViewerView.swift")
+# 止める条件（`frozen` の sheetOpen）に写真の画面が入っているか。**行の折り方・空白には依らない**
+_frozen = re.search(r"sheetOpen:(.*?)replyFocused:", _viewer, re.S)
+if not _frozen or not re.search(r"\|\|\s*openedKeptPhoto\s*!=\s*nil", _frozen.group(1)):
+    fail("StoryViewerView.swift: 写真の画面を開いている間にストーリーを止めていない（編集の間に次の1本へ進む）"
+         "（止める条件 sheetOpen に `openedKeptPhoto != nil` が見つかりません）")
+_open_fn = re.search(r"private func openKeptPhoto\(_ photoId: String\) async \{.*?\n    \}\n", _viewer, re.S)
+if not _open_fn or not re.search(r"guard\s+!isSending\s+else\s*\{\s*return\s*\}", _open_fn.group(0)):
+    fail("StoryViewerView.swift の openKeptPhoto が、「投稿として残す」を待っている間も写真の画面を開こうとしています"
+         "（投稿の形の印が下りて、「公開する」が入ったまま「保存」の画面になる）")
+_keep_fn = re.search(r"private func keepAsPost\(_ story: Story\) async \{.*?\n    \}\n", _viewer, re.S)
+if not _keep_fn:
+    fail("StoryViewerView.swift に keepAsPost が見つかりません")
+else:
+    _body = _keep_fn.group(0)
+    if "forget(storyId: story.id)" not in _body:
+        fail("StoryViewerView.swift の keepAsPost が、残した1本の消える前の知らせを取り消していません")
+    if "!otherScreenOpen" not in _body:
+        fail("StoryViewerView.swift の keepAsPost が、ほかの画面が出ているときに写真の画面を出そうとしています（止まったままになる）")
+    _flag, _open = _body.find("keptPhotoPosting = true"), _body.find("openedKeptPhoto = photo")
+    if _flag < 0 or _open < 0 or _flag > _open:
+        fail("StoryViewerView.swift の keepAsPost で、投稿の形の印（keptPhotoPosting）を立てる前に写真の画面を開いています")
+_delete_fn = re.search(r"private func deleteStory\(.*?\n    \}\n", _viewer, re.S)
+if not _delete_fn or "forget(storyId: story.id)" not in _delete_fn.group(0):
+    fail("StoryViewerView.swift の deleteStory が、消した1本の消える前の知らせを取り消していません")
 # ---- 作る画面の目安の線を、書き出す絵に焼かない（2026-12-21）---------------------------------
 # 三分割の線（`ThirdsGrid`）は、ストーリーを作る画面が文字を打つ間と札を動かす間だけ描く見た目。書き出す画像
 # （`TextOverlayRenderer.burn`）・動画の重ね（`overlayImage`）・下書き・送る物は、データ（札・線・合わせ方・フィルター）

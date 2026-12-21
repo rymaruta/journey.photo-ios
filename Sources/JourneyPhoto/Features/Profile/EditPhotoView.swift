@@ -15,6 +15,10 @@ import UIKit
 struct EditPhotoView: View {
 
     let photo: Photo
+    /// 「投稿として残す」から開いた（2026-12-21・最高の案 43b）。ストーリーから作ったばかりの非公開の写真を、
+    /// **「公開する」を入れた状態**で開き、題と右上を投稿の言葉にする（`StoryPhotoLink.editorTitle`）。
+    /// 公開するかはこの画面で本人が決める（切って保存すれば非公開のまま残る）
+    let posting: Bool
 
     @EnvironmentObject private var environment: AppEnvironment
     /// 非公開にした・公開に戻した写真を、公開一覧から落とす／戻す（`hideGone`）
@@ -68,10 +72,12 @@ struct EditPhotoView: View {
     /// 「この写真を見て撮影」の元の写真を外す（保存で `inspiredBy: null`・2026-10-14）。付け直しはここでは無い
     @State private var removeInspired = false
 
-    init(photo: Photo) {
+    init(photo: Photo, posting: Bool = false) {
         self.photo = photo
-        // 開いたときの欄は `EditPhotoChanges.Fields(opening:)`（閉じるときの「変えたか」と同じ起点）
-        let opened = EditPhotoChanges.Fields(opening: photo)
+        self.posting = posting
+        // 開いたときの欄は `EditPhotoChanges.Fields(opening:)`（閉じるときの「変えたか」と同じ起点）。
+        // 投稿の形は「公開する」だけ入れて開く（`EditPhotoChanges.Fields(opening:posting:)`）
+        let opened = EditPhotoChanges.Fields(opening: photo, posting: posting)
         _title = State(initialValue: opened.title)
         _caption = State(initialValue: opened.caption)
         _location = State(initialValue: opened.location)
@@ -229,21 +235,21 @@ struct EditPhotoView: View {
             }
         }
         .webScreen()
-        .navigationTitle(L("写真を編集", "Edit photo"))
+        .navigationTitle(StoryPhotoLink.editorTitle(posting: posting))
         .navigationBarTitleDisplayMode(.inline)
         // 🔴 **直した欄を黙って捨てさせない**（バグ探し 2026-10-03）。以前は保存・差し替えの
         // 最中しか止めず、題や撮影地を直したあと下へ払う・「閉じる」で確かめもなく消えた。
         // 変更がある間は払っても閉じず、「閉じる」で確かめる（ストーリー作成と同じ `unsavedCloseGuard`）。
         // 保存・差し替えの最中は払っても閉じない（`.wait`）
+        // 投稿の形で公開を入れたまま閉じるときは、投稿の言葉で聞く（`EditPhotoChanges.closeWording`）
         .unsavedCloseGuard(leave, isPresented: $showLeaveConfirm,
-                           title: L("変更を保存しますか？", "Save your changes?"),
+                           title: closeWording.title,
                            // 説明が上限を超えている間は出さない（保存と同じ関所・`canSaveAndClose`）。
                            // 保存・差し替えの最中は `.wait` で確認そのものが出ない
                            canSave: EditPhotoChanges.canSaveAndClose(photo: photo, fields: fields),
-                           saveTitle: L("保存して閉じる", "Save and close"),
-                           discardTitle: L("保存せずに閉じる", "Close without saving"),
-                           message: L("保存せずに閉じると、直した内容は残りません。",
-                                      "If you close without saving, your edits will be lost."),
+                           saveTitle: closeWording.save,
+                           discardTitle: closeWording.discard,
+                           message: closeWording.message,
                            // 保存は成功したときだけ閉じる（失敗なら開いたまま知らせを出す・`save`）
                            onSave: { Task { await save() } },
                            onDiscard: { dismiss() })
@@ -378,14 +384,15 @@ struct EditPhotoView: View {
             if isSaving {
                 ProgressView().tint(WebTheme.accent)
             } else {
-                // v2 の板: 17 の太字・真鍮（黒地のナビの文字ボタン）
-                Text(Labels.Common.save)
+                // v2 の板: 17 の太字・真鍮（黒地のナビの文字ボタン）。投稿の形で公開を選んでいる間は「投稿する」
+                Text(StoryPhotoLink.editorSaveTitle(posting: posting, published: published))
                     .font(.body.weight(.semibold))
             }
         }
         .foregroundStyle(isBusy ? WebTheme.faint : WebTheme.accent)
         .disabled(isBusy)
-        .accessibilityLabel(isSaving ? L("保存中…", "Saving…") : Labels.Common.save)
+        .accessibilityLabel(isSaving ? L("保存中…", "Saving…")
+                                     : StoryPhotoLink.editorSaveTitle(posting: posting, published: published))
         .accessibilityIdentifier("editPhoto.save")
     }
 
@@ -501,6 +508,11 @@ struct EditPhotoView: View {
                    "Removing it takes the “Inspired by” line off the photo page (the site updates within a few minutes). It can't be re-attached here."))
         }
         .listRowBackground(Color.clear)
+    }
+
+    /// 閉じるときの確認の言葉（投稿の形で公開を選んでいる間は投稿の言葉）
+    private var closeWording: EditPhotoChanges.CloseWording {
+        EditPhotoChanges.closeWording(posting: posting, published: published)
     }
 
     /// 保存・差し替え・色の編集の元を読んでいる最中か（閉じる・保存・先へ進むを止める門）

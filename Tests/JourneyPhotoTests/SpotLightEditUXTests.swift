@@ -213,8 +213,10 @@ final class SpotLightEditUXTests: XCTestCase {
         let edit = try AppSources.code("Sources/JourneyPhoto/Features/Profile/EditPhotoView.swift")
         XCTAssertTrue(edit.contains("ToolbarItem(placement: .confirmationAction) { saveButton }"), "保存が右上に無い")
         XCTAssertTrue(edit.contains(#".accessibilityIdentifier("editPhoto.save")"#))
-        // 保存の字は右上の1か所（字と読み上げ）。下のボタンが戻ると増える
-        XCTAssertEqual(count("Labels.Common.save", in: edit), 2, "保存ボタンが2つある")
+        // 保存の字は右上の1か所（字と読み上げ）。下のボタンが戻ると増える。
+        // 2026-12-21: 「投稿として残す」から開いた回は「投稿する」になるので、字は `StoryPhotoLink.editorSaveTitle` から取る
+        XCTAssertEqual(count("StoryPhotoLink.editorSaveTitle(", in: edit), 2, "保存ボタンが2つある")
+        XCTAssertEqual(count("Labels.Common.save", in: edit), 0, "保存の字を別に書いている（投稿の形で「投稿する」にならない）")
         XCTAssertTrue(edit.contains(#"JPField(L("題", "Title"))"#))
         XCTAssertTrue(edit.contains(#"JPField(L("説明", "Description"), multiline: true)"#))
         XCTAssertTrue(edit.contains(#"Text(L("撮影地", "Place"))"#))

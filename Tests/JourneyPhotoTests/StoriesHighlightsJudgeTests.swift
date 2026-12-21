@@ -25,7 +25,7 @@ final class StoriesHighlightsJudgeTests: XCTestCase {
         XCTAssertFalse(StoryComposerView.keepsDraft(stamp: "t2", keptStamp: "t1", unansweredStamp: nil))
     }
 
-    // MARK: D13 自分用（アーカイブ）のストーリーも「写真として残す」を出す（2026-11-11 から。前は出さなかった）
+    // MARK: D13 自分用（アーカイブ）のストーリーも残せる（2026-11-11 から。前は出さなかった。2026-12-21 から「投稿として残す」）
 
     private func story(_ extra: String) throws -> Story {
         try JSONDecoder.api.decode(Story.self, from: Data("""
@@ -35,7 +35,7 @@ final class StoriesHighlightsJudgeTests: XCTestCase {
 
     /// 画面（`StoryViewerView`）と同じ見分け（`StoryPhotoLink.canKeep`）
     private func canKeep(_ story: Story) -> Bool {
-        StoryPhotoLink.canKeep(isVideo: story.isVideo, keptPhotoId: story.keptAs)
+        StoryPhotoLink.canKeep(story, keptPhotoId: story.keptAs)
     }
 
     func testArchiveStoryCanBeKept() throws {

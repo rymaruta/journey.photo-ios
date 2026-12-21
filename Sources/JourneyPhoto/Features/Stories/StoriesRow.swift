@@ -19,6 +19,8 @@ struct StoriesRow: View {
     @EnvironmentObject private var hidden: ModerationStore
     /// 見たかどうか（リングの色）。**サーバーに口が無いので端末に覚える**
     @EnvironmentObject private var seen: SeenStoriesStore
+    /// ストーリーが消える前の知らせを予約してよいか（受け取る設定と端末の許可・`StoryKeepReminder`）
+    @EnvironmentObject private var push: PushCenter
     @StateObject private var model = StoriesViewModel()
     @State private var opened: Story?
     /// 開いたときの兄弟の並び。**開いた瞬間に写して、閉じるまで変えない**
@@ -673,6 +675,15 @@ struct StoriesRow: View {
         // **この回で実際に入れた一覧だけ**、**読み始めた人と今の人が同じときだけ**（`publish` が見る）
         if let applied {
             StoryRingDirectory.shared.publish(applied, loadedFor: viewer, current: auth.userId)
+            // 消える前の知らせ（2026-12-21・最高の案 43b）。**読めた回だけ**入れ替える（読めなかった回に
+            // 空の一覧で前の予約を消さない）。残した・消した1本はこの一覧で候補から外れ、予約が消える。
+            // 通知の窓口を待つので、読み直し（「もう一度」の輪・先読み）を待たせないよう別の仕事で回す
+            // （入れ替えは部品の中で1本ずつ順に流れる・`LocalReminderScheduler`）
+            if viewer == auth.userId {
+                let allowed = viewer != nil && push.isEnabled && push.isAuthorized
+                let stories = model.stories
+                Task { await StoryKeepReminderScheduler.shared.update(stories: stories, viewerId: viewer, allowed: allowed) }
+            }
         }
         prefetchFirstVideo()
     }

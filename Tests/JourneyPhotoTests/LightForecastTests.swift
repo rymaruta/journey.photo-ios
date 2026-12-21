@@ -56,7 +56,7 @@ final class LightForecastTests: XCTestCase {
                    "morningBlue":{"start":{"at":"2026-10-09T20:10:00.000Z","clock":"05:10"},"end":null},
                    "eveningBlue":{"start":null,"end":null},
                    "morning":{"weather":"clear","chance":"high"},"evening":{"weather":"partlyCloudy","chance":"mid"},"night":null}]}],
-         "note":"天気は外部の予報から。光の時刻はアプリで計算。Apple Weather のデータをもとに Journey Photo が計算した見込みです。見込みは目安で、外れることがあります。",
+         "note":"天気は外部の予報から。おすすめの時間はアプリで計算。Apple Weather のデータをもとに Journey Photo が計算した見込みです。見込みは目安で、外れることがあります。",
          "attribution":{"serviceName":"Apple Weather","legalUrl":"https://weatherkit.apple.com/legal-attribution.html"}}
         """#)
         XCTAssertEqual(f.places.count, 1)
@@ -129,13 +129,13 @@ final class LightForecastTests: XCTestCase {
         XCTAssertEqual(best?.moment, .evening, "12:00 に今日の日の出（5:42）を選んでいる")
     }
 
-    /// 予報の無い場所は、次の日の出（光の時刻だけ）
+    /// 予報の無い場所は、次の日の出（おすすめの時間だけ）
     func testNoForecastFallsBackToNextSunTime() async {
         let p = place(1, forecast: false, [day("2026-10-09"), day("2026-10-10")])
         let card = LightForecastText.card(for: p, now: noon)
         XCTAssertEqual(card.when, "今日\u{2002}日の入り 17:21")
         XCTAssertEqual(card.weather, "予報なし")
-        XCTAssertEqual(card.kind, "光の時刻だけ")
+        XCTAssertEqual(card.kind, "おすすめの時間だけ")
         XCTAssertEqual(card.tone, .none)
         XCTAssertNil(card.chance)
     }
@@ -235,7 +235,10 @@ final class LightForecastTests: XCTestCase {
         XCTAssertEqual(LightForecastText.empty(wishlist: []), .noWishes)
         XCTAssertEqual(LightForecastText.empty(wishlist: ["kyoto"]), .noSpots)
         XCTAssertEqual(LightForecastText.emptyTitle(.noWishes), "行きたい場所がまだありません")
-        XCTAssertEqual(LightForecastText.emptyTitle(.noSpots), "光を出せる観光スポットがありません")
+        XCTAssertEqual(LightForecastText.emptyTitle(.noSpots), "予報を出せる観光スポットがありません")
+        // 2026-12-21 owner: 画面の「光の時刻」は「おすすめの時間」に
+        XCTAssertTrue(LightForecastText.emptyBody(.noSpots).contains("おすすめの時間を出せません"))
+        XCTAssertFalse(LightForecastText.emptyBody(.noSpots).contains("光の時刻"))
     }
 
     func testFailureKinds() async {

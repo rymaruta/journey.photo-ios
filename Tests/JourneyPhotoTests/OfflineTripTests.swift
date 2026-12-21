@@ -271,7 +271,7 @@ final class OfflineTripTests: XCTestCase {
         // owner 2026-10-09: 「迷わない」をやめる。2026-12-10: 呼び名を設定とそろえ、説明を言い切る短い文に
         let offline = ProBenefit.all.first { $0.icon == .offline }
         XCTAssertEqual(offline?.title, "圏外で開ける旅")
-        XCTAssertEqual(offline?.body, "地図、写真、光の時刻を保存。圏外でも開けます")
+        XCTAssertEqual(offline?.body, "地図、写真、おすすめの時間を保存。圏外でも開けます")
         XCTAssertFalse(offline?.body.contains("迷わない") ?? true)
     }
 }

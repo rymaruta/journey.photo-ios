@@ -41,8 +41,12 @@ enum EditPhotoChanges {
         }
 
         /// 開いたときの欄（画面の初期値）。**知らない公開範囲は「全体」で置く**
-        /// ——その段は出さず、送りもしない（`openedAudience` が nil）
-        init(opening photo: Photo) {
+        /// ——その段は出さず、送りもしない（`openedAudience` が nil）。
+        ///
+        /// - Parameter posting: 「投稿として残す」から開いた（2026-12-21・最高の案 43b）。**「公開する」を入れて開く**
+        ///   （ほかの欄は写真のまま）。写真は非公開なので、そのまま「投稿する」を押せば公開を送る。
+        ///   閉じるときは「変更あり」として確かめる（`closeWording` の投稿の言葉）
+        init(opening photo: Photo, posting: Bool = false) {
             self.init(title: LocalizedEdit.titleField(photo.title),
                       caption: LocalizedEdit.descriptionField(photo.description),
                       location: photo.location ?? "",
@@ -50,7 +54,7 @@ enum EditPhotoChanges {
                       tagsText: (photo.tags ?? []).joined(separator: ", "),
                       category: photo.category ?? "",
                       date: EditDay.field(date: photo.date),
-                      published: photo.published != false,
+                      published: posting || photo.published != false,
                       audience: EditPhotoChanges.openedAudience(photo) ?? .everyone)
         }
     }
@@ -134,6 +138,34 @@ enum EditPhotoChanges {
     /// （「変更を捨てる」「キャンセル」だけ。戻って説明を縮めれば保存できる）
     static func canSaveAndClose(photo: Photo, fields: Fields) -> Bool {
         LocalizedEdit.descriptionOverLimit(original: photo.description, field: fields.caption) == nil
+    }
+
+    /// 閉じるときの確認の言葉
+    struct CloseWording: Equatable {
+        let title: String
+        let save: String
+        let discard: String
+        let message: String
+    }
+
+    /// 閉じるときの確認の言葉。**投稿の形（「投稿として残す」）で公開を選んでいる間は投稿の言葉**で聞く
+    /// ——「変更を保存しますか？」だと、投稿をやめたのか分からない。閉じても写真は非公開で残る
+    /// （ストーリーの「写真にしました ›」とマイページから開き直せる）ことを書く。「捨てる」は使わない
+    static func closeWording(posting: Bool, published: Bool) -> CloseWording {
+        if posting && published {
+            return CloseWording(
+                title: L("投稿しますか？", "Post this photo?"),
+                save: L("投稿する", "Post"),
+                discard: L("投稿せずに閉じる", "Close without posting"),
+                message: L("投稿せずに閉じても、写真は非公開でマイページに残ります。",
+                           "If you close without posting, the photo stays private on your page."))
+        }
+        return CloseWording(
+            title: L("変更を保存しますか？", "Save your changes?"),
+            save: L("保存して閉じる", "Save and close"),
+            discard: L("保存せずに閉じる", "Close without saving"),
+            message: L("保存せずに閉じると、直した内容は残りません。",
+                       "If you close without saving, your edits will be lost."))
     }
 
     /// 閉じようとしたときの扱い（`UnsavedLeave`）。保存・差し替えの最中は閉じさせない

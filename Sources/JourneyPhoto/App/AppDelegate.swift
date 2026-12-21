@@ -98,7 +98,7 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
     ) async -> UNNotificationPresentationOptions {
         // **ベルの数も合わせる。** バナーだけ出してベルが古い数のままだと、
         // 前面に戻るかお知らせを開くまで届いたことが数に出なかった。
-        // 見頃のお知らせ（端末の中の予約）はお知らせの出来事ではないので数え直さない
+        // 見頃のお知らせ・ストーリーが消える前の知らせ（端末の中の予約）はお知らせの出来事ではないので数え直さない
         let kind = notification.request.content.userInfo["kind"] as? String
         // メッセージ（2026-11-10 札 #505）: **その会話を開いている間は帯を出さず**、会話がすぐ読み直す。
         // ほかの画面にいるときは帯を出す（受信箱の点・アイコンの数字は `noteArrival` の読み直しで合う）
@@ -111,7 +111,7 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
         }
         // すれちがいの束が前面で届いた: ホームの札を「いま」で出し直す
         if kind == PassBundleNotifier.kind { await MainActor.run { PassStore.shared.noteArrival() } }
-        if kind != SeasonReminder.kind && kind != PassBundleNotifier.kind && kind != UploadDoneNotifier.kind {
+        if NotificationTap.countsAsActivity(kind: kind) {
             await MainActor.run { NotificationRouter.shared.noteArrival() }
         }
         return [.banner, .list, .sound, .badge]
@@ -148,6 +148,8 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
         switch NotificationTap.resolve(userInfo) {
         case .seasonReminder(let destination):
             await MainActor.run { TabRouter.shared.openSeasonReminder(destination) }
+        case .storyKeepReminder:
+            await MainActor.run { TabRouter.shared.openHome() }
         case .uploadDone(let tab):
             await MainActor.run { TabRouter.shared.openMyPage(tab: tab) }
         case .passBundle:
