@@ -98,6 +98,9 @@ enum BadgeCatalog {
     static func hasTiers(_ key: String) -> Bool { (kind(key)?.maxTier ?? 1) > 1 }
 
     /// 読み上げ・お知らせに使う名前（「都道府県 · 銀」「続けた年 · 1年目」「秋の章 2026」）。段の無いものは名前だけ
+    /// 季節のメダルにだけ添える説明（「2026年の秋（9〜11月）を Pro で過ごした」）。ほかは nil
+    static func seasonNote(_ key: String) -> String? { ProChapters.parse(key)?.note }
+
     static func fullName(_ key: String, tier: Int) -> String {
         if let chapter = ProChapters.parse(key) { return chapter.fullName }
         return hasTiers(key) ? "\(name(key))\u{2002}\(tierWord(key, tier))" : name(key)

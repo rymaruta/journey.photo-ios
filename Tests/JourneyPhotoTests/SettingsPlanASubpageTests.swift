@@ -127,9 +127,10 @@ final class SettingsPlanASubpageTests: XCTestCase {
         XCTAssertTrue(whatsNew.contains("minHeight: JPHeight.primaryButton"))
         XCTAssertFalse(whatsNew.contains("minHeight: 52"))
         XCTAssertEqual(JPHeight.primaryButton, 50)
-        // 意見を送る: 欄の名前は「内容」、添える物は 13
+        // 意見を送る: 欄の名前は「ご意見」（2026-12-21 に「内容」から。Web と同じ）、添える物は 13
         let feedback = try AppSources.code("Sources/JourneyPhoto/Features/Settings/FeedbackSheet.swift")
-        XCTAssertTrue(feedback.contains("JPField(L(\"内容\""))
+        XCTAssertTrue(feedback.contains("JPField(Self.fieldTitle"))
+        XCTAssertEqual(FeedbackSheet.fieldTitle, "ご意見")
         XCTAssertFalse(feedback.contains("JPField(L(\"ひとこと\""))
         // 構図一覧: 上のバーの題「撮影ガイド」をやめ、端は 16
         let comp = try AppSources.code("Sources/JourneyPhoto/Features/Settings/CompositionCatalogView.swift")

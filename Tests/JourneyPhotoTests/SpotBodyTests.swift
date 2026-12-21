@@ -76,7 +76,7 @@ final class SpotBodyTests: XCTestCase {
 
     /// 日本語の呼び名は Web の `TIME_LABEL`・`SEASON_LABEL` と同じ（6つ・4つ全部）
     func testLabelsMatchTheWeb() {
-        let web = ["dawn": "夜明け", "morning": "朝", "day": "日中", "goldenHour": "夕方の斜光", "dusk": "日没後", "night": "夜"]
+        let web = ["dawn": "夜明け", "morning": "朝", "day": "日中", "goldenHour": "夕方", "dusk": "日没後", "night": "夜"]
         let english = ["dawn": "Dawn", "morning": "Morning", "day": "Daytime", "goldenHour": "Golden hour", "dusk": "Blue hour", "night": "Night"]
         for key in SpotBodyText.timeOrder {
             XCTAssertEqual(SpotBodyText.timeLabel(key), L(web[key]!, english[key]!), key)

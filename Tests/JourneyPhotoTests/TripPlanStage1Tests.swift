@@ -146,7 +146,7 @@ final class TripPlanStage1Tests: XCTestCase {
     /// 短い時間帯（夜明け・夕方の斜光・日没後）が同じ日に2つ以上なら1行。朝が重なっても言わない
     func testOverlapNoteOnlyForShortWindows() {
         XCTAssertEqual(TripDraft.overlapNote([["goldenHour"], ["goldenHour"], ["morning"]]),
-                       "夕方の斜光が2か所あります。1日では回りきれないかもしれません")
+                       "夕方に向く場所が2か所あります。1日では回りきれないかもしれません")
         XCTAssertNil(TripDraft.overlapNote([["morning"], ["morning"]]))
         XCTAssertNil(TripDraft.overlapNote([["morning", "goldenHour"], ["goldenHour"]]),
                      "並べるときの時間帯（いちばん早いもの）で数える")
@@ -324,14 +324,14 @@ final class TripPlanStage1Tests: XCTestCase {
         XCTAssertEqual(plain.text, "14:30 ごろに出ると、日の入り 16:47 の前に着く見込み")
         XCTAssertEqual(plain.clock, "14:30")
         let evening = try XCTUnwrap(TripTravel.departureHint(travelSeconds: 2 * 3600, destinationTimes: ["goldenHour"], sun: sun))
-        XCTAssertEqual(evening.text, "14:00 ごろに出ると、夕方の斜光（16:00〜）に間に合う見込み")
+        XCTAssertEqual(evening.text, "14:00 ごろに出ると、夕方（16:00〜）に間に合う見込み")
         let tooFar = try XCTUnwrap(TripTravel.departureHint(travelSeconds: 11 * 3600, destinationTimes: [], sun: sun))
         XCTAssertNil(tooFar.clock)
         XCTAssertNil(TripTravel.departureHint(travelSeconds: 3600, destinationTimes: [], sun: nil))
         // 前の場所の時間帯: 夕方の斜光（16:00〜）を見てから 14:30 に出るのは無理 → 一言添える。朝の場所なら添えない
         let afterEvening = try XCTUnwrap(TripTravel.departureHint(travelSeconds: 2 * 3600, destinationTimes: [], sun: sun,
                                                                   previous: ("金沢城公園", ["morning", "goldenHour"])))
-        XCTAssertEqual(afterEvening.caution, "金沢城公園の夕方の斜光を見てからだと、間に合わない見込みです")
+        XCTAssertEqual(afterEvening.caution, "金沢城公園で夕方まで撮っていると、間に合わない見込みです")
         let afterMorning = try XCTUnwrap(TripTravel.departureHint(travelSeconds: 2 * 3600, destinationTimes: [], sun: sun,
                                                                   previous: ("ひがし茶屋街", ["dawn", "morning"])))
         XCTAssertNil(afterMorning.caution)

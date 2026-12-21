@@ -284,7 +284,7 @@ struct TrunkPrivacyPreview: View {
                     .lineSpacing(3)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
-                Text(L("トランクの札は出ません。閉じたトランクも置きません（ラベルの土地が、行った場所の記録になるため）。",
+                Text(L("トランクのカードは出ません。閉じたトランクも置きません（ラベルの土地が、行った場所の記録になるため）。",
                        "No trunk appears \u{2014} not even a closed one, since label places record where you\u{2019}ve been."))
                     .font(.caption)
                     .foregroundStyle(WebTheme.text3)

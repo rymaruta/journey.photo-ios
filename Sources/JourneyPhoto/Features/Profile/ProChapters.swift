@@ -43,6 +43,16 @@ enum ProChapters {
         var en: String { keyName }
 
         var label: String { L(ja, en) }
+
+        /// 季節の月（Web の `SEASON_NAMES` の `months` と同じ）
+        var months: String {
+            switch self {
+            case .spring: return "3〜5月"
+            case .summer: return "6〜8月"
+            case .autumn: return "9〜11月"
+            case .winter: return "12〜2月"
+            }
+        }
     }
 
     /// 季節の章1つ
@@ -53,8 +63,13 @@ enum ProChapters {
         var key: String { "pro\(season.keyName)\(year)" }
         /// 名前の横の画面の札（板: 「秋 2026」）
         var shortName: String { "\(season.label) \(year)" }
-        /// 読み上げ・お知らせ（「秋の章 2026」）
-        var fullName: String { L("\(season.ja)の章 \(year)", "\(season.en) chapter \(year)") }
+        /// 読み上げ・お知らせ（「秋 2026」）。2026-12-21 に「秋の章 2026」から改めた。**「章」「メダル」を名前に入れない**
+        /// ——読み上げ（「〜 のメダル」）、トランク（「メダル: 〜」）、お知らせ（「〜のメダルを手に入れました」）が後ろに足すので二重になる
+        var fullName: String { shortName }
+        /// 名前だけだと日付に見えるので、題の下に添える1行（2026-12-21。Web の `badgeDescription` と同じ文）
+        var note: String {
+            L("\(year)年の\(season.ja)（\(season.months)）を Pro で過ごした", "Was Pro in \(season.en.lowercased()) \(year)")
+        }
         /// 絵の名前（`medal-pro-autumn-2026`。小さい絵は `-s`）
         var imageBase: String { "medal-pro-\(season.rawValue)-\(year)" }
     }
@@ -180,7 +195,7 @@ enum ProChapters {
             let c = calendar.dateComponents([.year, .month], from: now)
             let nowIndex = (c.year ?? 0) * 12 + (c.month ?? 1)
             if nowIndex >= chapter.year * 12 + month {
-                return L("いまの季節の章です。まもなく届きます", "This season's chapter. It arrives soon")
+                return L("いまの季節のメダルです。まもなく届きます", "This season's medal. It arrives soon")
             }
             return L("\(chapter.year)年\(month)月から届きます",
                      "Arrives from \(englishMonths[month - 1]) \(chapter.year)")

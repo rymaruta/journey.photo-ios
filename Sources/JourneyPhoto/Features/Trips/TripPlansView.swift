@@ -292,7 +292,7 @@ struct TripPlansView: View {
             if model.plans.isEmpty {
                 // 空の状態（v2 Components 06: 明朝の見出し → どうすれば埋まるか）
                 EmptyState(title: L("旅行プランはまだありません", "No trips yet"),
-                           message: L("上の札を押すと、AI が日ごとの日程を作ります。自分で選んで作ることもできます。",
+                           message: L("上のカードを押すと、AI が日ごとの日程を作ります。自分で選んで作ることもできます。",
                                       "Tap a card above and AI makes a day-by-day plan. You can also pick places yourself."))
                     .padding(.top, JPSpace.xl)
             } else {

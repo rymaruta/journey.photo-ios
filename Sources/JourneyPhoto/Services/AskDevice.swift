@@ -395,7 +395,7 @@ struct AskHelpTool: Tool {
     func call(arguments: Arguments) async throws -> String {
         let pages = AskHelpPages.matching(arguments.topic)
         for p in pages {
-            collector.add(source: .init(kind: .help, label: L("使い方の頁「\(p.title)」", "Help: \(p.title)")))
+            collector.add(source: .init(kind: .help, label: L("使い方のページ「\(p.title)」", "Help: \(p.title)")))
         }
         return AskHelpPages.lines(pages)
     }

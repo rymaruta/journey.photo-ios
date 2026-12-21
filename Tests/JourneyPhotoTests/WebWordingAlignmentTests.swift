@@ -77,6 +77,11 @@ final class WebWordingAlignmentTests: XCTestCase {
         XCTAssertTrue(SpotSwipe.pauseTitle(wants: 3).hasPrefix("選んだ3か所を"))
     }
 
+    /// 意見を送る欄の名前は Web と同じ「ご意見」（2026-12-21。前は iOS が「内容」、Web が「ひとこと」で割れていた）
+    func testFeedbackFieldMatchesTheWeb() {
+        XCTAssertEqual(FeedbackSheet.fieldTitle, "ご意見")
+    }
+
     // MARK: - 眉ラベル
 
     /// 英字だけの字（大文字の語。差し込みと `\u{…}` は除いて見る）
