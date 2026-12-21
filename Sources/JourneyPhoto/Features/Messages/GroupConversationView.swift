@@ -114,6 +114,8 @@ struct GroupConversationView: View {
                 conversation
             }
         }
+        // 届いたリンクのうち、このサイトの写真・人・観光スポットは会話の上に積む（1対1と同じ）
+        .modifier(ConversationLinks(notice: $actionError))
         // 写真を足したあと: 一言を出し、会話の「写真を足しました」の1行を読み直す
         .onChange(of: album.notice) { _, notice in
             guard let notice else { return }

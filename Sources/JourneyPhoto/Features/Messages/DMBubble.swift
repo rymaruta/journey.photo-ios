@@ -8,7 +8,8 @@ import SwiftUI
 /// - 自分は accent-soft の塗り＋真鍮 1pt の縁＋白の字・右下の角 6。相手は surface-8・白の字・左下の角 6
 /// - 続けて送った吹き出し（`joinsPrevious`）は、上の付け根の側の角も 6 に詰めて1かたまりに見せる
 /// - 最大幅は会話の幅の 78%（`maxWidth`）
-/// - 本文の URL は押せるリンク（真鍮・下線・`DMLinks`）。開く先は Safari（SwiftUI のリンクの既定の動き）
+/// - 本文の URL は押せるリンク（真鍮・下線・`DMLinks`）。このサイトの写真、人、観光スポットなどは会話の上に積み
+///   （`ConversationLinks`）、ほかは Safari で開く
 /// - 送っている最中は薄く、送れなかったら破線の縁＋「送れませんでした ・ もう一度送る」（真鍮の下線・当たり 44）
 struct DMBubble: View {
     let text: String

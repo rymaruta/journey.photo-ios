@@ -19,7 +19,7 @@ import UIKit
 /// **2026-11-11 作り直し（札 #541・owner 承認の案C「黒塗りに真鍮の縁」）**:
 /// - 自分の吹き出しは accent-soft の塗り＋真鍮 1pt の縁＋白の字（`DMBubbleColors`）。続けて送った吹き出しは付け根の側の角を
 ///   6 に詰めて1かたまりに（`DMText.joinsPrevious`）。最大幅は会話の幅の 78%（固定の 304 をやめた）
-/// - 本文の URL は押せるリンク（真鍮の下線・`DMLinks`・開く先は Safari）。承認前は今までどおりサーバーが URL を断る
+/// - 本文の URL は押せるリンク（真鍮の下線・`DMLinks`・このサイトの頁は `ConversationLinks`、ほかは Safari）。承認前は今までどおりサーバーが URL を断る
 /// - 送った写真の札（`DMPhotoQuote`・幅 220 の 4:5・押すと写真の詳細）。ストーリーへの返信の写真は 104×138
 /// - 送るボタンは真鍮の塗りに墨（板「写真の無い画面の主ボタン＝送信」・今までは白）。入力欄の縁は outline #666666
 ///   （白 20% は黒地 1.66:1 で部品の縁の 3:1 に届かなかった）。リクエストの帯の「承認」も真鍮の塗り・「削除」の縁は outline
@@ -242,6 +242,8 @@ struct DMConversationView: View {
                 footer
             }
         }
+        // 届いたリンクのうち、このサイトの写真・人・観光スポットは会話の上に積む
+        .modifier(ConversationLinks(peerId: peerId, notice: $actionError))
         // 承認した直後の知らせ（上に出す。下は書く欄とキーボード・2026-11-16 判断 A8・模型 MBEk の A8）
         .overlay(alignment: .top) {
             if let acceptedNotice {
@@ -747,6 +749,8 @@ struct DMConversationView: View {
                     .foregroundStyle(WebTheme.text2)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
+                // 欄が無いので、写真やリンクを開けなかった一言はここに出す（グループの外された会話と同じ）
+                if let actionError { noteRow(actionError, error: true) }
                 // 2026-11-14 判断（前回の点検の残り・板「危険の色は danger #F0565A（削除、通報）」）: 危険の線のボタン
                 // （`JPOutlineTone.danger`）。前は白の線のボタンで、消す操作に見えなかった。確かめのダイアログは今のまま。
                 // 2026-11-21 判断（札 #679）: 線から赤の塗りに白の字へ（iOS のふつうの「削除」・アプリ全体でそろえた）
