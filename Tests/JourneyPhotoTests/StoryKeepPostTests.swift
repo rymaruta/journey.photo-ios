@@ -191,4 +191,14 @@ final class StoryKeepPostTests: XCTestCase {
         let limit = APIError.server(status: 403, message: "アップロード上限（100枚）に達しています")
         XCTAssertEqual(StoryPhotoLink.keepFailureMessage(limit), limit.errorDescription, "上限の文まで替えている")
     }
+
+    /// 前面で届いた端末の中の知らせは、お知らせの未読に数えない
+    func testLocalRemindersAreNotCountedAsActivity() {
+        XCTAssertFalse(NotificationTap.countsAsActivity(kind: StoryKeepReminder.kind), "消える前の知らせをベルの数に入れている")
+        XCTAssertFalse(NotificationTap.countsAsActivity(kind: SeasonReminder.kind))
+        XCTAssertFalse(NotificationTap.countsAsActivity(kind: UploadDoneNotifier.kind))
+        XCTAssertFalse(NotificationTap.countsAsActivity(kind: PassBundleNotifier.kind))
+        XCTAssertTrue(NotificationTap.countsAsActivity(kind: nil), "サーバーからの知らせを数えていない")
+        XCTAssertTrue(NotificationTap.countsAsActivity(kind: "like"))
+    }
 }

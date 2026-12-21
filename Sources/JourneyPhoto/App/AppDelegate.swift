@@ -111,8 +111,7 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
         }
         // すれちがいの束が前面で届いた: ホームの札を「いま」で出し直す
         if kind == PassBundleNotifier.kind { await MainActor.run { PassStore.shared.noteArrival() } }
-        if kind != SeasonReminder.kind && kind != PassBundleNotifier.kind && kind != UploadDoneNotifier.kind
-            && kind != StoryKeepReminder.kind {
+        if NotificationTap.countsAsActivity(kind: kind) {
             await MainActor.run { NotificationRouter.shared.noteArrival() }
         }
         return [.banner, .list, .sound, .badge]

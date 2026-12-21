@@ -16,6 +16,13 @@ enum NotificationTap: Equatable {
     case conversation(String)
     case activity(AppNotification?)
 
+    /// 前面で届いた知らせを、お知らせの未読（ベルの数）として数え直すか。**端末の中で予約した知らせ**
+    /// （見頃・ストーリーが消える前・投稿の完了）と、すれちがいの束はお知らせの出来事ではないので数えない
+    static func countsAsActivity(kind: String?) -> Bool {
+        guard let kind else { return true }
+        return ![SeasonReminder.kind, PassBundleNotifier.kind, UploadDoneNotifier.kind, StoryKeepReminder.kind].contains(kind)
+    }
+
     static func resolve(_ userInfo: [AnyHashable: Any]) -> NotificationTap {
         if let destination = SeasonReminder.destination(userInfo) { return .seasonReminder(destination) }
         if StoryKeepReminder.isReminder(userInfo) { return .storyKeepReminder }
