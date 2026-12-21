@@ -401,6 +401,16 @@ struct Story: Decodable, Identifiable, Equatable {
     /// その1本ごと返さず、本人にはこの欄を落として返す（`api-user/src/storyPhotoShare.ts`）。
     /// 形の崩れた値は読まない（`PathID.isSafe`）
     let sharedPhotoId: String?
+    /// 見せる範囲（`audience`）。**本人の行にだけ意味がある**（`api-user/src/storyAudience.ts`）。
+    /// 無い・`"everyone"` は全員向け。それ以外は親しい友達だけ（空や知らない値も狭い側に読む・サーバーの
+    /// `storyAudienceOf` と同じ）
+    let audience: String?
+
+    /// 親しい友達だけに見せる1本か。**この1本は投稿として残せない**（サーバーが 400 で断る・`storyKeep.ts`）
+    var isCloseFriendsOnly: Bool {
+        guard let audience else { return false }
+        return audience != "everyone"
+    }
 
     /// 見る画面に固定の撮影地の札を出すか。焼き込んだ1本は出さない
     var showsLocationCard: Bool { locationOnPhoto != true }
@@ -428,7 +438,7 @@ struct Story: Decodable, Identifiable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case id, src, userId, displayName, caption, mediaType, location, coords
         case createdAt, expiresAt, replyCount, durationSec, song, allowReplies, archive, keptAs, texts, vote
-        case songOnPhoto, locationOnPhoto, sharedPhotoId
+        case songOnPhoto, locationOnPhoto, sharedPhotoId, audience
     }
 
     /// **曲だけは壊れていても捨てる。** 一覧は配列1本で復号するので、
@@ -462,6 +472,12 @@ struct Story: Decodable, Identifiable, Equatable {
         // 紹介した写真の id。形の崩れた値（`/` を含む等）は捨てる（行き先の URL に入れるため）
         let shared = (try? c.decodeIfPresent(String.self, forKey: .sharedPhotoId)) ?? nil
         sharedPhotoId = shared.flatMap { PathID.isSafe($0) ? $0 : nil }
+        // 形が崩れていても一覧ごと落とさない。**文字でない値は狭い側**（親しい友達）に読む
+        if c.contains(.audience), (try? c.decodeNil(forKey: .audience)) == false {
+            audience = (try? c.decode(String.self, forKey: .audience)) ?? "closeFriends"
+        } else {
+            audience = nil
+        }
     }
 }
 

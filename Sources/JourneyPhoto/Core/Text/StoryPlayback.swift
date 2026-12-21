@@ -596,8 +596,6 @@ enum StoryPlayback {
         case hideCaption
         case block
         case report
-        /// 自分の投稿を写真として残す（足元の「…」から・2026-09-29）
-        case keep
         /// 自分の投稿を消す（確かめてから）
         case delete
     }
@@ -610,20 +608,18 @@ enum StoryPlayback {
     ///   写真に焼き込んだ文字は消せない
     /// - ブロック・通報は他人の投稿だけ（自分は通報できない。サーバーも 400）。
     ///   ブロックは相手が分かるときだけ
-    /// - 写真として残す・削除は自分の投稿だけ（足元を1行にしたので「…」にしまう）。
-    ///   残すのは `canKeep`（動画・自分用の投稿はサーバーが断る）のときだけ。
+    /// - 削除は自分の投稿だけ（足元を1行にしたので「…」にしまう）。
     ///   **ハイライトの中では出さない**（以前もハイライトには無かった操作）
+    /// - 2026-12-21 判断: 「写真として残す」はここから外した。写真の下の「投稿として残す」のボタン
+    ///   （`StoryPhotoLink.offersPost`）と同じ操作で、出る条件も同じ（入口を2つ置かない）
     static func menuItems(isMine: Bool, isVideo: Bool, hasSong: Bool = false,
-                          hasCaption: Bool, hasOwner: Bool, canKeep: Bool = false,
+                          hasCaption: Bool, hasOwner: Bool,
                           inHighlight: Bool = false) -> [MenuItem] {
         var items: [MenuItem] = [.pause]
         if isVideo || hasSong { items.append(.mute) }
         if hasCaption { items.append(.hideCaption) }
         if isMine {
-            if !inHighlight {
-                if canKeep { items.append(.keep) }
-                items.append(.delete)
-            }
+            if !inHighlight { items.append(.delete) }
         } else {
             if hasOwner { items.append(.block) }
             items.append(.report)

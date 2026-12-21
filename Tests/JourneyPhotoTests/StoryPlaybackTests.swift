@@ -293,15 +293,15 @@ final class StoryPlaybackTests: XCTestCase {
 
         let mine = StoryPlayback.menuItems(isMine: true, isVideo: false, hasCaption: true, hasOwner: true)
         XCTAssertEqual(mine, [.pause, .hideCaption, .delete], "自分は通報もブロックもできず、削除ができる")
-        // 残せる投稿だけ「写真として残す」。人の投稿には残す・削除を出さない
-        XCTAssertEqual(StoryPlayback.menuItems(isMine: true, isVideo: false, hasCaption: false, hasOwner: true,
-                                               canKeep: true), [.pause, .keep, .delete])
-        let theirs = StoryPlayback.menuItems(isMine: false, isVideo: false, hasCaption: false, hasOwner: true,
-                                             canKeep: true)
-        XCTAssertFalse(theirs.contains(.keep) || theirs.contains(.delete))
-        // ハイライトの中では残す・削除を出さない（以前も無かった操作）
+        // 2026-12-21: 「写真として残す」は「…」に出さない（写真の下の「投稿として残す」のボタンと同じ操作）。
+        // 人の投稿には削除を出さない
+        XCTAssertEqual(StoryPlayback.menuItems(isMine: true, isVideo: false, hasCaption: false, hasOwner: true),
+                       [.pause, .delete])
+        let theirs = StoryPlayback.menuItems(isMine: false, isVideo: false, hasCaption: false, hasOwner: true)
+        XCTAssertFalse(theirs.contains(.delete))
+        // ハイライトの中では削除を出さない（以前も無かった操作）
         XCTAssertEqual(StoryPlayback.menuItems(isMine: true, isVideo: true, hasCaption: false, hasOwner: true,
-                                               canKeep: true, inHighlight: true), [.pause, .mute])
+                                               inHighlight: true), [.pause, .mute])
     }
 
     /// 上の「…」。自分の投稿は足元に「…」があるので出さない。**ハイライトの中なら音が無くても出す**

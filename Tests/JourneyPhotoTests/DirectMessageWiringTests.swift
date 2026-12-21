@@ -50,6 +50,8 @@ final class DirectMessageWiringTests: XCTestCase {
         XCTAssertEqual(NotificationTap.resolve(["kind": UploadDoneNotifier.kind, "count": 1]), .uploadDone(.posts))
         XCTAssertEqual(NotificationTap.resolve(["kind": UploadDoneNotifier.kind, "count": 3]), .uploadDone(.trips))
         XCTAssertEqual(NotificationTap.resolve(["kind": PassBundleNotifier.kind]), .passBundle)
+        XCTAssertEqual(NotificationTap.resolve(["kind": StoryKeepReminder.kind]), .storyKeepReminder,
+                       "ストーリーが消える前の知らせをお知らせ一覧へ送っている")
         XCTAssertEqual(NotificationTap.resolve(["type": NotificationRouter.signinMethodsPushType]), .signinMethods)
     }
 
