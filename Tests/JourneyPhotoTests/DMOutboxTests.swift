@@ -1,5 +1,8 @@
 import XCTest
 @testable import JourneyPhoto
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 /// 会話の、送っている途中と送れなかった1通の箱（2026-12-21・`DMOutbox`）。会話から戻っても跡なく消えないこと
 @MainActor
