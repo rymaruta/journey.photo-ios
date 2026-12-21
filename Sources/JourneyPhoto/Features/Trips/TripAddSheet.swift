@@ -58,10 +58,11 @@ struct TripAddSheet: View {
                 // 下の高さに開くので、「閉じる」は中身の見出しの行（バーの「閉じる」は縮んで 44pt を割る・札 #779）
                 content
                     .jpSheetHeader(closeIdentifier: "tripAdd.close", closeDisabled: plans.busy != nil || adding)
+                    // ログインの画面には付けない（確認コードの間に払って閉じるのを `SignInView` が止める。外から「止めない」を重ねない）
+                    .sheetSwipeGuard(.busy(plans.busy != nil || adding))
             }
         }
         .webScreen()
-        .sheetSwipeGuard(.busy(plans.busy != nil || adding))
         .task {
             await plans.load(environment: environment)
             let fetched = try? await environment.spots.fetchIndex()
