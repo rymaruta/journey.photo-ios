@@ -25,6 +25,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         // **押したときの行き先のために、自分を受け手にしておく。**
         // 許可を取るのは設定画面（`PushCenter.enable`）——起動時に聞かない
         UNUserNotificationCenter.current().delegate = self
+        // 知らせを押さえたときのボタン（返信、フォローを返すなど・2026-12-21・最高の案 21b・`NotificationActions`）。
+        // 許可を聞くことはしない（許可が無ければ知らせ自体が来ない）
+        UNUserNotificationCenter.current().setNotificationCategories(NotificationActions.categories())
         // **クラッシュ・ハング・起動時間の診断を受け取って端末のログに出す**（2026-11-07・`MetricKitReceiver`）。
         // OS は起動の早い時期に登録した購読者へ届けるので、ここで登録する。サーバーには送らない
         MetricKitReceiver.shared.start()
@@ -125,8 +128,24 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
         _ center: UNUserNotificationCenter,
         didReceive response: UNNotificationResponse
     ) async {
+        let userInfo = response.notification.request.content.userInfo
+        // 知らせを押さえて出したボタン（返信、コメントにいいね、フォローを返す・2026-12-21・最高の案 21b）。
+        // アプリを開かずに送り、送れなければ端末の中の知らせで伝える（押すと元の知らせと同じ所が開く）
+        let typed = (response as? UNTextInputNotificationResponse)?.userText
+        let step = NotificationActions.step(actionIdentifier: response.actionIdentifier, userInfo: userInfo, text: typed)
+        switch step {
+        case .open:
+            break
+        case .none:
+            return
+        default:
+            let failureInfo = NotificationActions.failureUserInfo(userInfo)
+            let sent = await NotificationActionPerformer.perform(step)
+            if !sent { await NotificationActionPerformer.noteFailure(step, userInfo: failureInfo) }
+            return
+        }
         // どこへ行くかの順番と判断は `NotificationTap.resolve`（値で試験している）。ここは行き先を開くだけ
-        switch NotificationTap.resolve(response.notification.request.content.userInfo) {
+        switch NotificationTap.resolve(userInfo) {
         case .seasonReminder(let destination):
             await MainActor.run { TabRouter.shared.openSeasonReminder(destination) }
         case .uploadDone(let tab):
