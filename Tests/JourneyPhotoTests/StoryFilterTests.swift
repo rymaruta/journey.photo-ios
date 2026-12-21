@@ -175,6 +175,8 @@ final class StoryFilterTests: XCTestCase {
         XCTAssertTrue(composer.contains("Button { openFilters() } label: { menuRowLabel(row.title, note: row.note, symbol: row.symbol) }"),
                       "「整える」のフィルターでフィルターの欄が開かない")
         XCTAssertTrue(composer.contains("if !votePanelOpen && !sidePanelOpen {"), "欄を開いても足元が隠れない")
+        // 足元の帯は見る画面の足元と同じ高さの値を使う（写真の枠を見る人に届く枠と同じにする・案6）
+        XCTAssertTrue(composer.contains(".frame(height: StoryComposeRail.footerHeight)"), "作る画面の足元が見る画面と同じ高さでない")
         // `Optional.none` と取り違える書き方を持ち込まない
         XCTAssertFalse(composer.contains("?? .none"))
     }

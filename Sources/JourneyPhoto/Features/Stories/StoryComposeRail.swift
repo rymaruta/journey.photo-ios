@@ -16,8 +16,14 @@ enum StoryComposeRail {
 
     /// 丸の大きさ（板 40）。押せる所は 44 まで広げる（`WebTheme.minTapTarget`）
     static let circle: CGFloat = 40
-    /// 丸の間（板 8）
+    /// 丸の見た目の間（板 8）
     static let spacing: CGFloat = 8
+
+    /// 並べるときの間。丸は押せる所（`tapTarget`・44）の真ん中に描くので、見た目の間が板の 8 になるよう、
+    /// 押せる所の余り（上下 2 ずつ）を引く（引かないと見た目が 12 空いた・2026-12-21 のレビュー）
+    static func stackSpacing(tapTarget: CGFloat) -> CGFloat {
+        max(0, spacing - max(0, tapTarget - circle))
+    }
     /// 列の上端（安全域の上端から）。上の段（高さ 44＋上 2）の下に 14 空ける（板は上の段 52〜96・列 116）
     static let railTop: CGFloat = 60
     /// 写真の右端の暗がりの幅と濃さ（板 96・黒 32%）。白い丸を明るい写真の上でも読めるように
@@ -28,6 +34,8 @@ enum StoryComposeRail {
     /// 作る画面の写真の枠を、見る人に届く枠と同じにする（2026-12-21 判断）。
     /// 知らせの文（読み込めなかった等）はこの帯に足さず、写真の下の方に重ねて出す（帯の高さを変えない）
     static let footerHeight: CGFloat = StoryViewerMetrics.footerHeight
+    /// 写真の下の方に重ねる案内と知らせの並びの下端（写真の下端から）。左下の写真の並び（下 20＋高さ 56）の上
+    static let notesBottom: CGFloat = 92
 
     // MARK: 上の段の置き場所
 
@@ -112,6 +120,39 @@ enum StoryComposeRail {
     }
 
     static let textChoiceTitle = L("文字", "Text")
+
+    /// 選んでから開くまで待つ時間。**選択肢が閉じ切ってから開く**——閉じる動きの最中に打つ画面を開くと、
+    /// キーボードが出ないことがある（トレイの `pendingPick`・前の「…」の「ひとことを書く」と同じ理由・同じ 350ms）。
+    /// 写真の上に文字を置くときも、下にひとことを書くときも同じ
+    static func openDelay(after choice: TextChoice) -> Duration {
+        switch choice {
+        case .placeOnPhoto, .caption: return .milliseconds(350)
+        }
+    }
+
+    // MARK: 上の段の「下書きに保存」
+
+    enum SaveDraftState: Equatable {
+        /// 押せる
+        case enabled
+        /// 押せない（薄く・押しても何も起きない）。読み込み中・写真が無い・残すと決めた下書きがある間（前と同じ）
+        case disabled
+        /// 押せない理由がある（薄く出し、押すと理由を知らせる）。**押せない理由が見えない物を置かない**
+        /// ——前は名前に「（動画が入っていると保存できません）」と出していた（2026-12-21 のレビュー）
+        case explains(String)
+    }
+
+    static let videoDraftNote = L("動画が入っていると、下書きに保存できません",
+                                  "You can't save a draft while a video is included")
+
+    /// 前の「…」の「下書きに保存」と同じ条件（`prepared == nil || !canSaveDraft || loadingPicks > 0` で押せない）。
+    /// そのうち動画だけは、押すと理由を出す
+    static func saveDraftState(hasPhoto: Bool, hasVideo: Bool, keepsOtherDraft: Bool, loading: Bool) -> SaveDraftState {
+        if !hasPhoto || loading { return .disabled }
+        if hasVideo { return .explains(videoDraftNote) }
+        if keepsOtherDraft { return .disabled }
+        return .enabled
+    }
 
     // MARK: 「足す」の一覧
 

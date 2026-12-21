@@ -457,7 +457,7 @@ final class StoryDrawingTests: XCTestCase {
         XCTAssertLessThan(canvas.lowerBound, surface.lowerBound, "描く面が写真の枠の下にある（札を掴む）")
         XCTAssertTrue(composer.contains("StoryDrawPanel(pen: $pen)"))
         XCTAssertTrue(composer.contains("drawHistoryButtons"), "取り消し・やり直しが無い")
-        XCTAssertTrue(composer.contains("if drawMode {\n                drawHistoryButtons\n            } else {"), "描いている間に ✕ が押せる")
+        XCTAssertTrue(composer.contains("if drawMode { drawHistoryButtons } else { closeButton }"), "描いている間に ✕ が押せる")
         XCTAssertTrue(composer.contains("Button { drawMode = false } label: {"), "描かずに進む「完了」が無い")
         XCTAssertTrue(composer.contains("shots[current].drawing.undo()"))
         XCTAssertTrue(composer.contains("shots[current].drawing.redo()"))

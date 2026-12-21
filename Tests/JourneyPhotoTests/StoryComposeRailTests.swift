@@ -17,6 +17,42 @@ final class StoryComposeRailTests: XCTestCase {
         XCTAssertEqual(StoryComposeRail.spacing, 8)
     }
 
+    /// 丸は押せる所（44）の真ん中に描くので、並べる間は余りを引いて、見た目の間を板の 8 にする
+    func testVisibleGapIsEight() {
+        let tap: CGFloat = 44
+        let gap = StoryComposeRail.stackSpacing(tapTarget: tap)
+        XCTAssertEqual(gap + (tap - StoryComposeRail.circle), StoryComposeRail.spacing, "見た目の間が 8 でない")
+        XCTAssertEqual(StoryComposeRail.stackSpacing(tapTarget: 40), 8)
+    }
+
+    /// 選択肢が閉じ切ってから開く（閉じる動きの最中に打つ画面を開くとキーボードが出ないことがある）
+    func testTextChoicesOpenAfterTheDialogCloses() {
+        for choice in StoryComposeRail.TextChoice.allCases {
+            XCTAssertEqual(StoryComposeRail.openDelay(after: choice), .milliseconds(350), "\(choice) が閉じ切る前に開く")
+        }
+    }
+
+    // MARK: 上の段の「下書きに保存」
+
+    private func saveState(photo: Bool = true, video: Bool = false, keeps: Bool = false,
+                           loading: Bool = false) -> StoryComposeRail.SaveDraftState {
+        StoryComposeRail.saveDraftState(hasPhoto: photo, hasVideo: video, keepsOtherDraft: keeps, loading: loading)
+    }
+
+    func testSaveDraftState() {
+        XCTAssertEqual(saveState(), .enabled)
+        // 前の「…」と同じく押せない条件
+        XCTAssertEqual(saveState(photo: false), .disabled)
+        XCTAssertEqual(saveState(loading: true), .disabled)
+        XCTAssertEqual(saveState(keeps: true), .disabled)
+        // 🔴 動画は押せないが、理由を見せる（前は名前に出していた。押せない理由が見えない物を置かない）
+        XCTAssertEqual(saveState(video: true), .explains(L("動画が入っていると、下書きに保存できません",
+                                                           "You can't save a draft while a video is included")))
+        XCTAssertEqual(saveState(video: true, keeps: true), .explains(StoryComposeRail.videoDraftNote))
+        // 読み込み中・写真が無いときは前と同じく黙って止める（読み込みは閉じる確認でも言う）
+        XCTAssertEqual(saveState(video: true, loading: true), .disabled)
+    }
+
     /// 写真の下の帯は見る画面の足元と同じ高さ（写真の枠を見る人に届く枠と同じにする）
     func testFooterMatchesViewer() {
         XCTAssertEqual(StoryComposeRail.footerHeight, StoryViewerMetrics.footerHeight)

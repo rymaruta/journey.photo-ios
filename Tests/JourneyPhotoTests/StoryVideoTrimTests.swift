@@ -220,7 +220,6 @@ final class StoryVideoTrimTests: XCTestCase {
         XCTAssertTrue(composer.contains(".sheet(isPresented: trimSheetShown, onDismiss: {"))
         XCTAssertTrue(composer.contains("StoryVideoTrimSheet(clip: clip,"))
         XCTAssertTrue(composer.contains("applyTrim(trim, to: id)"))
-        XCTAssertTrue(composer.contains("Button { openTrim() } label: {"), "長さの札から切り取りを開けない")
         // 2026-12-21 案6: 「…」から右の「整える」へ移った（動画のときだけ・表示秒数の代わり）
         XCTAssertEqual(StoryComposeRail.adjustRows(videoLength: "0:12", durationSec: 5, framingIsIdentity: true,
                                                    filterActive: false).last, .trim(length: "0:12"), "「整える」に切り取りが無い")
@@ -234,6 +233,9 @@ final class StoryVideoTrimTests: XCTestCase {
         // 当たりは 44
         let badge = try XCTUnwrap(composer.components(separatedBy: "private func videoBadge").dropFirst().first?
             .components(separatedBy: "// MARK: - 動画の切り取り").first)
+        // 長さの札から開く。**札の中だけを見る**（ファイル全体で探すと「整える」の切り取りの行にも当たり、
+        // 札の配線を壊しても通った・2026-12-21 のレビュー）
+        XCTAssertTrue(badge.contains("Button { openTrim() } label: {"), "長さの札から切り取りを開けない")
         XCTAssertTrue(badge.contains(".frame(minHeight: WebTheme.minTapTarget)"))
         XCTAssertTrue(badge.contains(".contentShape(Rectangle())"))
     }
