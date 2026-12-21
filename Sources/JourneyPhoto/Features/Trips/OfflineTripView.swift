@@ -374,9 +374,9 @@ struct OfflineSpotView: View {
         }
     }
 
-    /// 「光の時刻 · 1 日目 12月24日」
+    /// 「おすすめの時間 1日目 12月24日」
     private var lightHeading: String {
-        var head = L("光の時刻\u{2002}\(day.number)日目", "Light\u{2002}Day \(day.number)")
+        var head = L("おすすめの時間\u{2002}\(day.number)日目", "Light\u{2002}Day \(day.number)")
         if let date = OfflineTripText.shortDate(ymd: day.date) { head += " \(date)" }
         return head
     }

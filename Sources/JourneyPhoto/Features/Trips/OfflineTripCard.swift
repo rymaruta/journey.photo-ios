@@ -258,7 +258,7 @@ struct OfflineTripCard: View {
                     // Pro の印（板 6: 真鍮の線の札・眉ラベルと同じ字）
                     ProTag()
                 }
-                Text(L("写真、光の時刻、メモと周りの地図を端末に保存して、圏外でも旅を確かめられます。",
+                Text(L("写真、おすすめの時間、メモと周りの地図を端末に保存して、圏外でも旅を確かめられます。",
                        "Save photos, light times, notes and map images to your iPhone to check your trip with no signal."))
                     .font(JPFont.footnote)
                     .lineSpacing(4)
