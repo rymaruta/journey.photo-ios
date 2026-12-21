@@ -115,6 +115,14 @@ public final class UNCalendarNotificationTrigger: UNNotificationTrigger {
         self.repeats = repeats
     }
 }
+public final class UNTimeIntervalNotificationTrigger: UNNotificationTrigger {
+    public let timeInterval: TimeInterval
+    public let repeats: Bool
+    public init(timeInterval: TimeInterval, repeats: Bool) {
+        self.timeInterval = timeInterval
+        self.repeats = repeats
+    }
+}
 public final class UNNotification {
     public var request: UNNotificationRequest { UNNotificationRequest() }
 }

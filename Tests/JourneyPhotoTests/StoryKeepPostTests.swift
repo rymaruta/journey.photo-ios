@@ -149,17 +149,48 @@ final class StoryKeepPostTests: XCTestCase {
         XCTAssertTrue(added.isEmpty, "通知を受け取らない人に予約している")
     }
 
-    /// 🔴 **時刻帯をまたいでも、消える3時間前に鳴る**（2026-12-21 のレビュー）。時刻帯の無い暦の成分は
-    /// 「どこでも同じ壁時計の時刻」なので、東京で予約してパリへ移ると8時間遅れて（消えたあとに）鳴っていた
-    func testReminderFiresAtTheSameMomentAcrossTimeZones() throws {
+    /// 🔴 **時刻帯をまたいでも、消える3時間前に鳴る**（2026-12-21 のレビュー）。壁時計の時刻（暦の成分）で予約すると、
+    /// 東京で予約してパリへ移ると8時間遅れて（消えたあとに）鳴り、時刻帯つきの成分は夏時間の重なりで早く鳴りうる。
+    /// 「今から何秒後」で予約する（時刻帯に依らない）
+    func testReminderIsScheduledAsSecondsFromNow() throws {
         let plan = StoryKeepReminder.Plan(storyId: "s1", fireAt: Self.now.addingTimeInterval(17 * Self.hour),
                                           title: "t", body: "b")
-        let made = StoryKeepReminderScheduler.content(plan, timeZone: TimeZone(identifier: "Asia/Tokyo")!)
-        for zone in ["Europe/Paris", "America/Los_Angeles", "Asia/Tokyo"] {
-            var traveller = Calendar(identifier: .gregorian)
-            traveller.timeZone = TimeZone(identifier: zone)!
-            XCTAssertEqual(traveller.date(from: made.fireAt), plan.fireAt, "\(zone) へ移ると別の瞬間に鳴る")
+        let made = StoryKeepReminderScheduler.content(plan, now: Self.now)
+        XCTAssertEqual(made.when, .after(17 * Self.hour), "壁時計の時刻で予約している（時刻帯をまたぐとずれる）")
+        // 窓口は 0 以下の秒を受けない
+        XCTAssertEqual(StoryKeepReminderScheduler.content(plan, now: plan.fireAt.addingTimeInterval(5)).when, .after(1))
+    }
+
+    /// 予約の要求も秒の予約で出る（見頃のお知らせは暦の成分のまま）
+    func testRequestUsesTimeIntervalTrigger() async throws {
+        var added: [UNNotificationRequest] = []
+        let scheduler = StoryKeepReminderScheduler(defaults: defaults(), add: { added.append($0) }, removePending: { _ in })
+        await scheduler.update(stories: [try story("s1", expiresIn: 20 * Self.hour)], viewerId: Self.me,
+                               allowed: true, now: Self.now)
+        let trigger = try XCTUnwrap(added.first?.trigger as? UNTimeIntervalNotificationTrigger)
+        XCTAssertFalse(trigger.repeats)
+        XCTAssertGreaterThan(trigger.timeInterval, 0)
+    }
+
+    /// 入れ替えを待っている間に来た取り消しも効く（覚えた id がまだ書かれていない間の空振りをしない）
+    func testForgetDuringAnUpdateStillCancels() async throws {
+        let gate = KeepReminderGate()
+        var removed: [[String]] = []
+        let scheduler = StoryKeepReminderScheduler(defaults: defaults(), add: { _ in await gate.wait() },
+                                                   removePending: { removed.append($0) })
+        let s = try story("s1", expiresIn: 20 * Self.hour)
+        let updating = Task { @MainActor in
+            await scheduler.update(stories: [s], viewerId: Self.me, allowed: true, now: Self.now)
         }
+        await gate.untilWaiting()
+        await scheduler.forget(storyId: "s1", now: Self.now)   // 入れ替えの途中（予約を入れている最中）
+        await gate.open()
+        await updating.value
+        XCTAssertNil(scheduler.scheduled, "入れ替えの途中に残した1本の知らせが残っている")
+        XCTAssertEqual(removed.last, [StoryKeepReminder.identifier])
+        // 古い一覧（`keptAs` の無い姿）で読み直しても、取り消した1本は二度と予約しない
+        await scheduler.update(stories: [s], viewerId: Self.me, allowed: true, now: Self.now)
+        XCTAssertNil(scheduler.scheduled)
     }
 
     /// 残した・消した1本の予約は、その場で取り消す（ホームの一覧を読み直すまで待たない）。ほかの1本の予約は消さない
@@ -200,5 +231,28 @@ final class StoryKeepPostTests: XCTestCase {
         XCTAssertFalse(NotificationTap.countsAsActivity(kind: PassBundleNotifier.kind))
         XCTAssertTrue(NotificationTap.countsAsActivity(kind: nil), "サーバーからの知らせを数えていない")
         XCTAssertTrue(NotificationTap.countsAsActivity(kind: "like"))
+    }
+}
+
+/// 予約を入れている最中で止めておく門（`testForgetDuringAnUpdateStillCancels`）
+private actor KeepReminderGate {
+    private var waiter: CheckedContinuation<Void, Never>?
+    private var watchers: [CheckedContinuation<Void, Never>] = []
+    private var opened = false
+
+    func wait() async {
+        guard !opened else { return }
+        await withCheckedContinuation { waiter = $0; watchers.forEach { $0.resume() }; watchers = [] }
+    }
+
+    func untilWaiting() async {
+        guard waiter == nil else { return }
+        await withCheckedContinuation { watchers.append($0) }
+    }
+
+    func open() {
+        opened = true
+        waiter?.resume()
+        waiter = nil
     }
 }

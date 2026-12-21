@@ -1054,6 +1054,7 @@ struct StoryViewerView: View {
                         .padding(.vertical, -15)
                     }
                     .buttonStyle(.plain)
+                    .disabled(isSending)
                     .accessibilityLabel(L("写真にしました。写真を開く", "Made into a photo. Open the photo"))
                     .accessibilityIdentifier("story.viewer.keptPhoto")
                 }
@@ -2460,6 +2461,10 @@ struct StoryViewerView: View {
 
     /// 「写真にしました ›」: 写真（下書き）を本人の一覧から引いて、編集の画面で開く
     private func openKeptPhoto(_ photoId: String) async {
+        // 🔴 **「投稿として残す」を待っている間は何もしない**（2026-12-21 のレビュー）。待つ間に札が出て押せると、
+        // 後から返ったこちらが投稿の形の印を下ろし、「公開する」が入ったまま「写真を編集」「保存」の画面になって、
+        // 保存で公開されていた。札もその間は押せない見た目にする
+        guard !isSending else { return }
         do {
             let photo = try await environment.photos.myPhoto(id: photoId)
             if let photo {

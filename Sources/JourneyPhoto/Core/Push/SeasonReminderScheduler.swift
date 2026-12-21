@@ -65,7 +65,11 @@ class LocalReminderScheduler<Plan: Equatable> {
         body.body = made.body
         body.sound = .default
         body.userInfo = made.userInfo
-        let trigger = UNCalendarNotificationTrigger(dateMatching: made.fireAt, repeats: false)
+        let trigger: UNNotificationTrigger
+        switch made.when {
+        case .dateMatching(let parts): trigger = UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)
+        case .after(let seconds): trigger = UNTimeIntervalNotificationTrigger(timeInterval: seconds, repeats: false)
+        }
         do {
             try await add(UNNotificationRequest(identifier: identifier, content: body, trigger: trigger))
             scheduled = wanted
@@ -81,8 +85,15 @@ struct LocalReminderContent: Sendable {
     let title: String
     let body: String
     let userInfo: [String: any Sendable]
-    /// 鳴らす時刻（暦の成分。時刻帯を付けなければ、鳴る時点のその土地の時刻）
-    let fireAt: DateComponents
+    /// いつ鳴らすか
+    let when: When
+
+    enum When: Sendable, Equatable {
+        /// 暦の成分（時刻帯を付けない＝鳴る時点のその土地の時刻。見頃のお知らせの「朝9時」）
+        case dateMatching(DateComponents)
+        /// 今から何秒後（世界で1つの瞬間。ストーリーが消える3時間前）
+        case after(TimeInterval)
+    }
 }
 
 /// 本物の通知の窓口（試験では差し替える）
@@ -116,6 +127,6 @@ final class SeasonReminderScheduler: LocalReminderScheduler<SeasonReminder.Plan>
         LocalReminderContent(title: wanted.title, body: wanted.body,
                              userInfo: ["kind": SeasonReminder.kind, "season": wanted.season,
                                         SeasonReminder.slugsKey: wanted.slugs],
-                             fireAt: wanted.fireAt)
+                             when: .dateMatching(wanted.fireAt))
     }
 }

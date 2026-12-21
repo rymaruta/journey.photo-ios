@@ -1503,14 +1503,21 @@ _keep_wiring = [
      "ストーリーが消える前の知らせを押した先（ホーム）が無い"),
     ("Features/Stories/StoryViewerView.swift", "EditPhotoView(photo: photo, posting: keptPhotoPosting)",
      "写真の画面を「投稿として残す」の形（公開を入れた状態）で開いていない"),
-    ("Features/Stories/StoryViewerView.swift", "|| openedConversation != nil || sharedPhoto != nil || openedKeptPhoto != nil,",
-     "写真の画面を開いている間にストーリーを止めていない（編集の間に次の1本へ進む）"),
 ]
 for _path, _needle, _why in _keep_wiring:
     if _needle not in _src(_path):
         fail(f"{_path}: {_why}（`{_needle}` が見つかりません）")
 
 _viewer = _src("Features/Stories/StoryViewerView.swift")
+# 止める条件（`frozen` の sheetOpen）に写真の画面が入っているか。**行の折り方・空白には依らない**
+_frozen = re.search(r"sheetOpen:(.*?)replyFocused:", _viewer, re.S)
+if not _frozen or not re.search(r"\|\|\s*openedKeptPhoto\s*!=\s*nil", _frozen.group(1)):
+    fail("StoryViewerView.swift: 写真の画面を開いている間にストーリーを止めていない（編集の間に次の1本へ進む）"
+         "（止める条件 sheetOpen に `openedKeptPhoto != nil` が見つかりません）")
+_open_fn = re.search(r"private func openKeptPhoto\(_ photoId: String\) async \{.*?\n    \}\n", _viewer, re.S)
+if not _open_fn or not re.search(r"guard\s+!isSending\s+else\s*\{\s*return\s*\}", _open_fn.group(0)):
+    fail("StoryViewerView.swift の openKeptPhoto が、「投稿として残す」を待っている間も写真の画面を開こうとしています"
+         "（投稿の形の印が下りて、「公開する」が入ったまま「保存」の画面になる）")
 _keep_fn = re.search(r"private func keepAsPost\(_ story: Story\) async \{.*?\n    \}\n", _viewer, re.S)
 if not _keep_fn:
     fail("StoryViewerView.swift に keepAsPost が見つかりません")
