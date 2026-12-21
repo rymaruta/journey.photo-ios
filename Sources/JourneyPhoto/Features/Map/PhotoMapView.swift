@@ -64,6 +64,8 @@ struct PhotoMapView: View {
     /// 行きたい場所の札に出す旅行プランの件数（板 18b）。**地図の本体では見張らない**（`@State` に置くだけ）
     /// ——件数が届くたびに地図ぜんぶを描き直さない。見張るのは札（`MapWishlistBar`）だけ
     @State private var tripPlans = TripPlansModel()
+    /// 行きたい場所と旅行プランのシート（板 18c）。札のどちらの口から開いたか
+    @State private var wishSheet: MapWishlistSheetText.Tab?
     @StateObject private var location = CurrentLocation()
     /// 取れた現在地。**この画面が開いている間だけ**持つ
     /// （保存も送信もしない——`CurrentLocation` の約束をここでも守る）
@@ -312,6 +314,11 @@ struct PhotoMapView: View {
                                   couldNotLoad: !model.loaded || model.loadFailed,
                                   onRetry: model.loaded && model.loadFailed ? { retryLoad() } : nil)
             }
+        }
+        // 札から開く行きたい場所と旅行プランのシート（板 18c）。中で開いた写真でブロックした回も、閉じたときに落とす
+        .sheet(item: $wishSheet, onDismiss: { if needsDrop { dropHidden() } }) { tab in
+            MapWishlistSheet(initialTab: tab, keys: wishlist.spotIds, photos: model.photos,
+                             officialSpots: model.officialSpots, photosKnown: model.photosKnown, plans: tripPlans)
         }
         // 一覧のシートの中の詳細でブロックした回は、地図は見え続けていて
         // `onAppear` が来ない。閉じたときに落とす
@@ -731,7 +738,7 @@ struct PhotoMapView: View {
     private var bottomControls: some View {
         VStack(alignment: .leading, spacing: 10) {
             // 2026-11-12 判断（デザインの案 第10章「どこに何を置くか」・マップ＝計画する）: 行きたい場所があれば、
-            // 地図の下に行きたい場所の札。押すと行きたい場所の地図（選んで旅行プランを作る・`SavedSpotsMapView`）。
+            // 地図の下に行きたい場所の札。押すと地図の上に半分の高さのシート（日の入りと天気、旅行プランを作る・`MapWishlistSheet`）。
             // 札（ピン・スポット・地点）が出ている間は出さない。
             // 2026-12-20 判断（板 18b「マップ、今の札を入口に」）: 札は足さず、行きたい場所と旅行プランの件数の
             // 2つの口にして、近くの写真と**1段に並べる**（今までは2段。地図の見える所が1段ぶん広い）。
@@ -1477,11 +1484,8 @@ struct PhotoMapView: View {
     /// 行きたい場所と旅行プランの札（板 18b・`MapWishlistBar`）。行き先はここで作る
     /// （地図の写真の値 `photosKnown` を渡す所を地図の本体に残す・`MapPhotosKnownTests`）
     private var wishlistBar: some View {
-        MapWishlistBar(wishCount: wishlist.spotIds.count, plans: tripPlans) {
-            MapWishlistDestination(keys: wishlist.spotIds, photos: model.photos, officialSpots: model.officialSpots,
-                                   photosKnown: model.photosKnown)
-        } tripPlans: {
-            TripPlansView()
+        MapWishlistBar(wishCount: wishlist.spotIds.count, plans: tripPlans) { tab in
+            wishSheet = tab
         }
     }
 
@@ -2335,23 +2339,6 @@ enum MapWishlistLink {
     static let dividerHeight: CGFloat = 18
     /// 件数を読んでいる間の骨組みの棒の高さ
     static let skeletonHeight: CGFloat = 10
-}
-
-/// 行きたい場所の地図の行き先。**押されて開くときだけ並べる**（`NavigationLink` の行き先は先に作られるので、
-/// 撮影地を写真から束ねる計算を地図を描くたびにしない）。並べ方はマイページの「地図で見る」と同じ
-/// （`ProfileSections.wantedPlaces`・`OfficialWishlist.rows`・`SavedSpotsMap.split`）。引き当て先は地図の写真（公開の一覧）
-struct MapWishlistDestination: View {
-    let keys: Set<String>
-    let photos: [Photo]
-    let officialSpots: [OfficialSpot]
-    let photosKnown: Bool
-
-    var body: some View {
-        let places = ProfileSections.wantedPlaces(keys: keys, pool: photos)
-        let rows = OfficialWishlist.rows(keys: keys, index: officialSpots)
-        SavedSpotsMapView(split: SavedSpotsMap.split(places: places, officialRows: rows),
-                          officialSpots: officialSpots, photos: photos, photosKnown: photosKnown)
-    }
 }
 
 /// 地図の写真の印の絵（地図タブの印と束、マイページの地図。2026-12-13・軽量化）。

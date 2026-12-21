@@ -1,0 +1,119 @@
+import Foundation
+
+/// マップの札を押すと地図の上に半分の高さで開くシートの言葉と決まり（板「journey.photo 最高の案」18c）。
+///
+/// 2026-12-21 判断（ひゃんさんの許可「最高の案作業していいよ！」）: 札の2つの口（行きたい場所・旅行プラン）を
+/// 押すと、地図の上に半分の高さのシートが開く。地図は上に見えたまま。行きたい場所の側は、場所ごとに**今日の日の入り**を
+/// 並べ、Pro の人には**夕方の天気**も添える（光と天気の知らせと同じ `GET /user/light-forecast`・サーバーの回数は増やさない）。
+/// 押す回数: 行きたい場所から旅行プランを作るまで 3 → 2（札、「この中から旅行プランを作る」）。
+///
+/// - 日の入りは端末で計算する（`SunTimes`・通信しない）。時刻帯が決まらない場所は出さない（作り話の時刻を言わない）
+/// - 天気は Pro の人の観光スポットだけ（予報はサーバーが WeatherKit で取る）。予報の無い場所は日の入りだけ
+/// - 作る口の字は、今ある2つの入口とそろえる（何も選んでいなければ「この中から旅行プランを作る」、
+///   選んだら「このNか所で旅行プランを作る」）
+enum MapWishlistSheetText {
+
+    /// シートの2つの側（札の口と同じ順）
+    enum Tab: String, Identifiable, Equatable, CaseIterable {
+        case wishes
+        case plans
+
+        var id: String { rawValue }
+    }
+
+    /// 行きたい場所の側の眉。天気を出すときだけ「と天気」
+    static func eyebrow(showsWeather: Bool) -> String {
+        showsWeather ? L("今日の日の入りと天気", "Today's sunset and weather")
+                     : L("今日の日の入り", "Today's sunset")
+    }
+
+    /// 作る口の字。何も選んでいなければ全部から（`MyPageWishlistText.makeTrip`）、選んだらその数で（`SavedSpotsTrip.createLabel`）
+    static func createLabel(selected: Int) -> String {
+        selected == 0 ? MyPageWishlistText.makeTrip : SavedSpotsTrip.createLabel(count: selected)
+    }
+
+    /// 行きたい場所の地図への行（今までの札の行き先・ピンを地図で選ぶ画面）
+    static var mapLink: String { L("地図で見る", "View on map") }
+
+    /// 旅行プランの一覧への行
+    static var allPlansLink: String { L("旅行プランの一覧", "All trip plans") }
+
+    static var noPlansTitle: String { L("旅行プランはまだありません", "No trip plans yet") }
+
+    static var plansFailed: String {
+        L("旅行プランを読み込めませんでした", "Couldn't load your trip plans")
+    }
+
+    static var retry: String { L("もう一度試す", "Try again") }
+
+    /// 旅行プランの行の2行目: 「12月26日〜28日、3か所」。日付が無ければ「日付未定、3か所」
+    static func planLine(_ plan: TripPlan) -> String {
+        let period = TripPlanText.period(start: plan.startDate, end: plan.endDate) ?? L("日付未定", "No dates yet")
+        return period + L("、", ", ") + TripPlanText.placeCount(plan.itemCount)
+    }
+
+    // MARK: - 日の入りと天気
+
+    /// 行の2行目: 「日の入り 16:46、晴れ」。天気が無ければ「日の入り 16:46」。日の入りが出せなければ nil
+    /// （画面は地域の行に戻す）
+    static func line(sunset: String?, weather: LightForecast.Weather?) -> String? {
+        guard let sunset else { return nil }
+        let head = L("日の入り \(LightForecastText.shortClock(sunset))", "Sunset \(LightForecastText.shortClock(sunset))")
+        guard let weather else { return head }
+        return head + L("、", ", ") + LightForecastText.weatherWord(weather)
+    }
+
+    /// その場所の今日の行。予報（Pro）に今日の日があればその日の入りと夕方の天気、無ければ端末で計算した日の入り
+    static func line(for item: SavedSpotsMap.Item, forecast: LightForecast.Place?, now: Date) -> String? {
+        if let forecast, let today = LightForecastText.today(for: forecast, now: now),
+           let day = forecast.days.first(where: { $0.date == today }), let sunset = day.sunset {
+            return line(sunset: sunset.clock, weather: forecast.forecast ? day.evening?.weather : nil)
+        }
+        return line(sunset: sunset(for: item, now: now), weather: nil)
+    }
+
+    /// 端末で計算した今日の日の入り（その土地の時計の "HH:MM"）。座標か時刻帯が無い、日が沈まない日は nil
+    static func sunset(for item: SavedSpotsMap.Item, now: Date) -> String? {
+        guard let coords = item.coords, let zone = zone(for: item),
+              let ymd = SpotLight.ymd(offset: 0, from: now, in: zone),
+              let times = SunTimes.compute(ymd, lat: coords.lat, lng: coords.lng) else { return nil }
+        return SunTimes.clock(times.sunset, in: zone)
+    }
+
+    /// 場所の時刻帯。観光スポットは台帳の行（`timeZone` が先、無ければ国）。撮影地は国を持たないので、
+    /// **座標が日本の中のときだけ**日本の時刻帯（海外の撮影地に日本の時計で時刻を言わない）
+    static func zone(for item: SavedSpotsMap.Item) -> TimeZone? {
+        switch item.target {
+        case .official(let row):
+            guard let spot = row.spot else { return nil }
+            return SunTimes.timeZone(named: spot.timeZone, country: spot.region?.country)
+        case .place:
+            guard let coords = item.coords, isInJapan(coords) else { return nil }
+            return SunTimes.timeZone(forCountry: nil)
+        }
+    }
+
+    /// 日本のおおよその範囲（与那国島〜択捉島、沖ノ鳥島〜宗谷岬）。撮影地の時刻帯を決めるためだけに使う
+    static func isInJapan(_ c: Photo.Coords) -> Bool {
+        (20.0...45.6).contains(c.lat) && (122.9...153.99).contains(c.lng)
+    }
+
+    /// 予報の場所を、行きたい場所の鍵（`SPOT-<slug>`）で引けるようにする
+    static func forecastByKey(_ forecast: LightForecast?) -> [String: LightForecast.Place] {
+        guard let forecast else { return [:] }
+        return Dictionary(forecast.places.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    // MARK: - 読み上げ
+
+    static func rowAccessibility(name: String, line: String?, selected: Bool, order: Int?) -> String {
+        var parts = [name]
+        if let line { parts.append(line) }
+        if selected, let order {
+            parts.append(L("\(order)番目に選んでいます", "Selected, number \(order)"))
+        }
+        return parts.joined(separator: L("、", ", "))
+    }
+
+    static var rowHint: String { L("押すと選ぶ、もう一度押すと外す", "Tap to select, tap again to deselect") }
+}

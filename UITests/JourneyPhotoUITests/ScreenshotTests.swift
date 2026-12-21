@@ -8226,8 +8226,9 @@ final class ScreenshotTests: JPUITestCase {
 
     /// **マップの行きたい場所と旅行プランの札**（板「12 最高の案」18b・2026-12-20）。行きたい場所を5か所と、
     /// 見本の旅行プラン3つ（`-JPTripPlanFixture`: 金沢・福井、函館、京都とブラジル）を持つ見本の利用者で地図を開く。札が2つの口（行きたい場所・旅行プランの件数）で、
-    /// 近くの写真と1段に並ぶこと、右の口を押すと旅行プランの一覧が1回で開くことを確かめる。
-    /// 近くの写真は現在地が取れた回だけ出るので、出たときだけ同じ段かを見る
+    /// 近くの写真と1段に並ぶことを確かめる。
+    /// 近くの写真は現在地が取れた回だけ出るので、出たときだけ同じ段かを見る。
+    /// 2026-12-21（板 18c）: 口を押すと地図の上に半分の高さのシートが開くことも見る
     func testCapturesMapWishlistBar() {
         let app = launchTrunk(["-JPTripPlanFixture", "YES", "-JPPreviewWishlist", "YES"])
         defer { app.terminate() }
@@ -8261,12 +8262,36 @@ final class ScreenshotTests: JPUITestCase {
         } else {
             note(app, "マップの行きたい場所の札", "現在地が取れず、近くの写真が出なかった（同じ段かは見ていない）")
         }
+        // 板 18c（2026-12-21）: 口を押すと地図の上に半分の高さのシート。右の口は旅行プランの側から開く
         guard plans.isHittable else { return XCTFail("旅行プランの口が押せない") }
         plans.tap()
+        let allPlans = app.buttons["map.wishSheet.allPlans"].firstMatch
+        XCTAssertTrue(allPlans.waitForExistence(timeout: 20), "旅行プランの口を押してもシートの旅行プランの側が開かない")
+        XCTAssertEqual(app.buttons.matching(identifier: "map.wishSheet.plan").count, 3, "シートに見本の旅行プラン3件が並ばない")
+        waitUntilStill(allPlans)
+        shoot(app, "13x-マップのシート（旅行プランの側・18c）")
+        // 行きたい場所の側: 5か所が並び、地図は上に見えたまま（半分の高さ）
+        let wishesTab = app.buttons["map.wishSheet.tab.wishes"].firstMatch
+        guard wishesTab.waitForExistence(timeout: 10) else { return XCTFail("シートに行きたい場所の側の切り替えが無い") }
+        wishesTab.tap()
+        let row = app.buttons["map.wishSheet.row"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 20), "シートに行きたい場所の行が出ない")
+        XCTAssertEqual(app.buttons.matching(identifier: "map.wishSheet.row").count, 5, "行きたい場所が見本の5か所でない")
+        XCTAssertGreaterThan(row.frame.minY, app.frame.height * 0.4, "シートが半分の高さで開いていない（地図が隠れる）")
+        XCTAssertGreaterThanOrEqual(row.frame.height, 44, "行きたい場所の行が 44pt 未満")
+        let create = app.buttons["map.wishSheet.create"].firstMatch
+        XCTAssertTrue(create.waitForExistence(timeout: 10), "シートに旅行プランを作る口が無い")
+        XCTAssertTrue(create.label.contains("この中から旅行プランを作る"), "何も選んでいないのに作る口の字が違う: \(create.label)")
+        row.tap()
+        waitForPredicate(create, "label CONTAINS %@", ["1か所で旅行プランを作る"], timeout: 10)
+        waitUntilStill(row)
+        shoot(app, "13y-マップのシート（行きたい場所を1か所選んだ・18c）")
+        // 旅行プランの一覧へは、シートの旅行プランの側のいちばん下の行から
+        app.buttons["map.wishSheet.tab.plans"].firstMatch.tap()
+        guard allPlans.waitForExistence(timeout: 10) else { return XCTFail("旅行プランの一覧への行が無い") }
+        allPlans.tap()
         XCTAssertTrue(app.navigationBars["旅行プラン"].firstMatch.waitForExistence(timeout: 20),
-                      "旅行プランの口を押しても旅行プランの一覧が開かない")
-        waitUntilStill(app.navigationBars["旅行プラン"].firstMatch)
-        shoot(app, "13x-旅行プラン（マップの札から1回）")
+                      "シートから旅行プランの一覧が開かない")
     }
 
     /// **はじめてのいいね**（お知らせ・`-JPPreviewFirstReaction`・2026-11-08・案 A）。見本の行は必ず出るが、
