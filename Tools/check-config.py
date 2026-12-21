@@ -1513,24 +1513,32 @@ for _path in _GRID_EXPORT_PATHS:
         fail(f"{_path.relative_to(ROOT)} が三分割の線（ThirdsGrid）を参照しています。線は作る画面だけの目安で、書き出しや下書きに入れない")
 
 # 線を描く2か所の配線（2026-12-21 のレビュー）。画面だけの部品は Linux の単体テストで描けず、単体テストで実装の文字を
-# 読む試験は増やせない（source_reading_ratchet）ので、ここで見る。消すと線が黙って出なくなる
+# 読む試験は増やせない（source_reading_ratchet）ので、ここで見る。消すと線が黙って出なくなる。
+# 書き方（引数の改行・行末の注記・条件を変数に置く）では落ちないよう、「部品を描いている」「決めた条件の関数を、
+# 動かしている状態（札と投票）を渡して呼んでいる」の2つだけを見る
 _GRID_WIRING = {
     # ストーリーを作る画面: 札・投票を動かす間だけ、決めた条件で出す
-    "Sources/JourneyPhoto/Features/Stories/TextOverlayEditor.swift": [
-        r"if StoryTextEditing\.showsThirdsGrid\(draggingOverlay: dragId != nil, dragSpoiled: dragSpoiled,\s*"
-        r"draggingVote: voteDragging, voteDragSpoiled: voteDragSpoiled\) \{\s*ThirdsGridLines\(\)",
-    ],
-    # 写真の切り抜きの枠: 引いている間
-    "Sources/JourneyPhoto/Features/Upload/PhotoCropOverlay.swift": [
-        r"if start != nil \{\s*(?://[^\n]*\n\s*)*ThirdsGridLines\(\)",
-    ],
+    "Sources/JourneyPhoto/Features/Stories/TextOverlayEditor.swift": ["dragId", "dragSpoiled", "voteDragging", "voteDragSpoiled"],
+    # 写真の切り抜きの枠: 引いている間（条件は枠の中の `start != nil`）
+    "Sources/JourneyPhoto/Features/Upload/PhotoCropOverlay.swift": None,
 }
-for _rel, _patterns in _GRID_WIRING.items():
-    _code = "\n".join(line for line in (ROOT / _rel).read_text(encoding="utf-8").splitlines()
+_GRID_CALL = re.compile(r"StoryTextEditing\.showsThirdsGrid\s*\(([^)]*)\)", re.S)
+for _rel, _args in _GRID_WIRING.items():
+    _path = ROOT / _rel
+    if not _path.exists():
+        fail(f"{_rel} がありません（三分割の線の配線の見張りの対象。ファイルを移したらここも直す）")
+        continue
+    # 注記を除く（行ごとの注記と、行末の注記）
+    _code = "\n".join(re.sub(r"\s//.*$", "", line) for line in _path.read_text(encoding="utf-8").splitlines()
                       if not line.lstrip().startswith("//"))
-    for _pattern in _patterns:
-        if not re.search(_pattern, _code):
-            fail(f"{_rel} が三分割の線（ThirdsGridLines）を決めた条件で描いていません（{_pattern[:40]}…）")
+    if not re.search(r"\bThirdsGridLines\s*\(\s*\)", _code):
+        fail(f"{_rel} が三分割の線（ThirdsGridLines()）を描いていません。"
+             "消したのでなく書き方を変えただけなら、Tools/check-config.py のこの見張りも直す")
+    if _args:
+        _calls = [m.group(1) for m in _GRID_CALL.finditer(_code)]
+        if not any(all(re.search(rf"\b{name}\b", call) for name in _args) for call in _calls):
+            fail(f"{_rel} が三分割の線を出す条件（StoryTextEditing.showsThirdsGrid に {'、'.join(_args)} を渡す）を呼んでいません。"
+                 "消したのでなく書き方を変えただけなら、Tools/check-config.py のこの見張りも直す")
 
 # ---- 結果 -----------------------------------------------------------------
 if errors:

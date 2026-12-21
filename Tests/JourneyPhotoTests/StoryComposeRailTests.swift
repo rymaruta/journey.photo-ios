@@ -167,7 +167,7 @@ final class StoryComposeRailTests: XCTestCase {
         XCTAssertEqual(StoryTextTypingView.title(for: .text), L("文字", "Text"))
         // 札は種類の名前（一律「スタンプ」にしない・2026-12-21 のレビュー）
         XCTAssertEqual(StoryTextTypingView.title(for: .place), L("撮影地", "Place"))
-        XCTAssertEqual(StoryTextTypingView.title(for: .song), L("曲", "Music"))
+        XCTAssertEqual(StoryTextTypingView.title(for: .song), L("曲", "Song"))
         XCTAssertEqual(StoryTextTypingView.title(for: .hashtag), L("タグ", "Tag"))
     }
 

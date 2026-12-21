@@ -378,7 +378,8 @@ struct TextOverlay: Identifiable, Equatable, Codable {
             // 板 24b「文字と札」のチップの言い方
             case .text: return L("文字", "Text")
             case .place: return L("撮影地", "Place")
-            case .song: return L("曲", "Music")
+            // 英語は「追加」の一覧（`StoryTool.song`）と同じ Song（2026-12-21。前は Music で、打つ画面の題と割れた）
+            case .song: return L("曲", "Song")
             case .time: return L("時刻", "Time")
             case .date: return L("日付", "Date")
             case .hashtag: return L("タグ", "Tag")
