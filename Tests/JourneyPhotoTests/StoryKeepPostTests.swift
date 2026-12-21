@@ -1,7 +1,9 @@
 import XCTest
+import UserNotifications
 @testable import JourneyPhoto
 
-/// 「投稿として残す」（2026-12-21 owner 承認・最高の案 43b）。投稿の画面の開き方（`EditPhotoChanges` の `posting`）
+/// 「投稿として残す」（2026-12-21 owner 承認・最高の案 43b）。投稿の画面の開き方（`EditPhotoChanges` の `posting`）と、
+/// 消える前の知らせ（`StoryKeepReminder`・`StoryKeepReminderScheduler`）
 @MainActor
 final class StoryKeepPostTests: XCTestCase {
 
@@ -48,5 +50,102 @@ final class StoryKeepPostTests: XCTestCase {
         XCTAssertEqual(EditPhotoChanges.closeWording(posting: true, published: false),
                        EditPhotoChanges.closeWording(posting: false, published: true))
         XCTAssertEqual(EditPhotoChanges.closeWording(posting: false, published: true).title, "変更を保存しますか？")
+    }
+
+    // MARK: - 消える前の知らせ（決め方）
+
+    private func plan(_ stories: [Story], viewer: String? = me, last: Date? = nil) -> StoryKeepReminder.Plan? {
+        StoryKeepReminder.plan(stories: stories, viewerId: viewer, now: Self.now, lastFireAt: last)
+    }
+
+    /// 消える3時間前に1件。撮影地があれば題に入れる
+    func testRemindsThreeHoursBeforeItDisappears() throws {
+        let s = try story("s1", expiresIn: 20 * Self.hour, extra: #","location":"京都市, 京都府""#)
+        let p = try XCTUnwrap(plan([s]))
+        XCTAssertEqual(p.storyId, "s1")
+        XCTAssertEqual(p.fireAt, Self.now.addingTimeInterval(17 * Self.hour))
+        XCTAssertTrue(p.title.hasSuffix("のストーリーはあと3時間で消えます"), p.title)
+        XCTAssertEqual(p.body, "投稿として残せます")
+        XCTAssertEqual(StoryKeepReminder.title(place: nil), "ストーリーはあと3時間で消えます")
+    }
+
+    /// 知らせるのは「投稿として残す」が出る自分の1本だけ
+    func testOnlyOwnKeepablePhotoStories() throws {
+        XCTAssertNil(plan([try story("s1", user: "u-other", expiresIn: 20 * Self.hour)]), "人のストーリーで鳴らしている")
+        XCTAssertNil(plan([try story("s1", expiresIn: 20 * Self.hour, extra: #","mediaType":"video""#)]), "動画で鳴らしている")
+        XCTAssertNil(plan([try story("s1", expiresIn: 20 * Self.hour, extra: #","keptAs":"p1""#)]),
+                     "残した1本で鳴らしている（取り消せていない）")
+        XCTAssertNil(plan([try story("s1", expiresIn: 20 * Self.hour, extra: #","audience":"closeFriends""#)]),
+                     "残せない親しい友達だけの1本で鳴らしている")
+        XCTAssertNil(plan([try story("s1", expiresIn: 20 * Self.hour)], viewer: nil), "ログインしていないのに鳴らしている")
+        XCTAssertNil(plan([]), "消した（一覧に無い）のに予約を残している")
+    }
+
+    /// もう3時間を切った1本は知らせない（開いた瞬間に鳴らさない）。いちばん早く鳴る1本を選ぶ
+    func testPicksEarliestAndSkipsTooLate() throws {
+        let late = try story("late", expiresIn: 2 * Self.hour)
+        let a = try story("a", expiresIn: 23 * Self.hour)
+        let b = try story("b", expiresIn: 10 * Self.hour)
+        XCTAssertNil(plan([late]))
+        XCTAssertEqual(plan([late, a, b])?.storyId, "b")
+    }
+
+    /// 前の知らせが鳴ってから12時間は、次を鳴らさない。まだ鳴っていない予約（未来の時刻）は邪魔しない
+    func testQuietGapAfterAReminderFired() throws {
+        let soon = try story("soon", expiresIn: 10 * Self.hour)       // 7時間後に鳴る
+        let later = try story("later", expiresIn: 23 * Self.hour)     // 20時間後に鳴る
+        let firedAnHourAgo = Self.now.addingTimeInterval(-Self.hour)
+        XCTAssertEqual(plan([soon, later], last: firedAnHourAgo)?.storyId, "later", "続けて鳴らしている")
+        XCTAssertNil(plan([soon], last: firedAnHourAgo))
+        XCTAssertEqual(plan([soon], last: Self.now.addingTimeInterval(5 * Self.hour))?.storyId, "soon",
+                       "まだ鳴っていない予約を「鳴った」と数えている")
+    }
+
+    /// 覚える時刻: 予約したらその時刻。予約しなかった回は、まだ来ていない時刻（鳴る前に取り消した）を忘れる
+    func testNextRecord() {
+        let past = Self.now.addingTimeInterval(-Self.hour)
+        let future = Self.now.addingTimeInterval(Self.hour)
+        XCTAssertEqual(StoryKeepReminder.nextRecord(previous: past, scheduled: future, now: Self.now), future)
+        XCTAssertEqual(StoryKeepReminder.nextRecord(previous: past, scheduled: nil, now: Self.now), past)
+        XCTAssertNil(StoryKeepReminder.nextRecord(previous: future, scheduled: nil, now: Self.now),
+                     "取り消した予約を「鳴った」と覚えている")
+        XCTAssertNil(StoryKeepReminder.nextRecord(previous: nil, scheduled: nil, now: Self.now))
+    }
+
+    // MARK: - 消える前の知らせ（予約の入れ替え）
+
+    private func defaults() -> UserDefaults {
+        let name = "StoryKeepPostTests.\(UUID().uuidString)"
+        let d = UserDefaults(suiteName: name)!
+        d.removePersistentDomain(forName: name)
+        return d
+    }
+
+    /// 許可があれば1件入れ、残したら（`keptAs` が立った一覧）消す。許可が無ければ入れない
+    func testSchedulerAddsAndCancels() async throws {
+        var added: [UNNotificationRequest] = []
+        var removed: [[String]] = []
+        let store = defaults()
+        let scheduler = StoryKeepReminderScheduler(defaults: store, add: { added.append($0) },
+                                                   removePending: { removed.append($0) })
+        let s = try story("s1", expiresIn: 20 * Self.hour)
+        await scheduler.update(stories: [s], viewerId: Self.me, allowed: true, now: Self.now)
+        XCTAssertEqual(added.count, 1)
+        XCTAssertEqual(added.first?.identifier, StoryKeepReminder.identifier)
+        XCTAssertEqual(added.first?.content.userInfo["kind"] as? String, StoryKeepReminder.kind)
+        XCTAssertEqual(scheduler.lastFireAt, Self.now.addingTimeInterval(17 * Self.hour))
+
+        // 残した: 候補から外れて予約を消す。まだ鳴っていないので覚えた時刻も忘れる
+        removed = []
+        let kept = try story("s1", expiresIn: 20 * Self.hour, extra: #","keptAs":"p1""#)
+        await scheduler.update(stories: [kept], viewerId: Self.me, allowed: true, now: Self.now)
+        XCTAssertEqual(removed, [[StoryKeepReminder.identifier]], "残したのに予約を消していない")
+        XCTAssertNil(scheduler.scheduled)
+        XCTAssertNil(scheduler.lastFireAt)
+
+        // 許可が無い人には入れない（新しく許可も求めない）
+        added = []
+        await scheduler.update(stories: [s], viewerId: Self.me, allowed: false, now: Self.now)
+        XCTAssertTrue(added.isEmpty, "通知を受け取らない人に予約している")
     }
 }

@@ -475,6 +475,8 @@ final class PushCenter: ObservableObject {
         // 端末の中で予約した見頃のお知らせも消す（前の人の行きたい場所の名前で鳴らさない）。
         // **スケジューラーを通す**——直接消すと覚えている中身が残り、次の人の同じ中身を入れ直さなかった
         await SeasonReminderScheduler.shared.reschedule(nil, allowed: false)
+        // ストーリーが消える前の知らせも消す（前の人の撮影地で鳴らさない）
+        await StoryKeepReminderScheduler.shared.update(stories: [], viewerId: nil, allowed: false)
     }
 
     /// お知らせを読んだ。アイコンの数字は**メッセージの未読会話の分だけ残す**（2026-11-10 札 #505）。
