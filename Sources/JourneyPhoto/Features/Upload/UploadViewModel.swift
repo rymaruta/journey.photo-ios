@@ -2522,6 +2522,8 @@ final class UploadViewModel: ObservableObject {
         savedPhotos = []
         savedPhotoOwner = nil
         var failures: [String] = []
+        /// 通信が届かず、途中で止めた（`UploadSummary.stopsSending`）
+        var stoppedByNetwork = false
         /// 写真は上がったが曲を付けられなかった枚数。**成功に数えない**
         var songFailures = 0
         /// 前の送信の保存が通っていた（「保存済み」の 409）枚数。上がったものとして外し、知らせる
@@ -2641,6 +2643,11 @@ final class UploadViewModel: ObservableObject {
                 if APIError.isContentRejected(error) { failureNeedsEditing = true }
                 failures.append((error as? LocalizedError)?.errorDescription
                                 ?? L("投稿できませんでした", "Couldn't post"))
+                // 🔴 **通信が届かないなら、次の写真へ進まずにここで止める。** 残りは並んだまま、「n枚目からもう一度」で順に続ける
+                if UploadSummary.stopsSending(error) {
+                    stoppedByNetwork = true
+                    break
+                }
             }
         }
 
@@ -2737,6 +2744,13 @@ final class UploadViewModel: ObservableObject {
                                       cancelled: cancelled, songFailures: songFailures),
                 savedEarlier: savedEarlier), skipped: shareSkipped), dropped: inspiredDropped)
             songFailuresShown = songFailures
+            if stoppedByNetwork {
+                // アプリを離れている間に止まったら知らせる（許可は新しく求めない・`UploadDoneNotifier`・2026-12-21）
+                let sent = done.count
+                let total = queue.count
+                let inBackground = UIApplication.shared.applicationState == .background
+                Task { await UploadDoneNotifier.notifyStopped(done: sent, total: total, inBackground: inBackground) }
+            }
             // 送れなかった写真が残っていれば、そこからの送り直しを出す（やめた回・送れなかった写真が無い回は出さない）
             resendFrom = UploadSummary.resendAfterSubmit(queue: queue, failed: failedIds, cancelled: cancelled)
         }

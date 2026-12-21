@@ -13,6 +13,8 @@ enum UploadDoneNotifier {
     /// 知らせの種類（`AppDelegate` が押した先を分ける）
     static let kind = "upload.done"
     static let identifier = "upload.done"
+    /// 途中で止まった知らせの種類（押すとホーム。上の自分の輪から送り直せる・2026-12-21）
+    static let stoppedKind = "upload.stopped"
 
     /// 「京都の旅 42枚を載せました」。撮影地が無ければ「42枚を載せました」、1枚なら「京都の写真を載せました」
     static func title(place rawPlace: String, count: Int) -> String {
@@ -53,16 +55,39 @@ enum UploadDoneNotifier {
         return (userInfo["count"] as? Int ?? 0) >= 2 ? .trips : .posts
     }
 
+    /// 「5枚のうち2枚で止まりました」。1枚も送れていなければ「投稿を送れませんでした」
+    static func stoppedTitle(done: Int, total: Int) -> String {
+        done > 0 ? L("\(total)枚のうち\(done)枚で止まりました", "Stopped after \(done) of \(total) photos")
+                 : L("投稿を送れませんでした", "Your post couldn't be sent")
+    }
+
+    static var stoppedBody: String {
+        L("通信が届きませんでした。押すと、残りを続きから送れます", "The connection dropped. Tap to send the rest.")
+    }
+
     /// 裏で上がり終えたら鳴らす。前面に居るときは何もしない
     static func notify(place: String, count: Int, inBackground: Bool) async {
-        guard inBackground, count > 0, !PendingNotificationRemoval.disabled else { return }
+        guard count > 0 else { return }
+        await post(title: title(place: place, count: count), body: body(count: count),
+                   userInfo: ["kind": kind, "count": count], inBackground: inBackground)
+    }
+
+    /// 裏で送っている途中に通信が切れて止まったら鳴らす（2026-12-21）
+    static func notifyStopped(done: Int, total: Int, inBackground: Bool) async {
+        await post(title: stoppedTitle(done: done, total: total), body: stoppedBody,
+                   userInfo: ["kind": stoppedKind], inBackground: inBackground)
+    }
+
+    /// 知らせを1つ出す。**同じ枠（`identifier`）を使う**——送り直して上がり終えたら、止まった知らせは入れ替わる
+    private static func post(title: String, body: String, userInfo: [String: Any], inBackground: Bool) async {
+        guard inBackground, !PendingNotificationRemoval.disabled else { return }
         let settings = await UNUserNotificationCenter.current().notificationSettings()
         guard settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else { return }
         let content = UNMutableNotificationContent()
-        content.title = title(place: place, count: count)
-        content.body = body(count: count)
+        content.title = title
+        content.body = body
         content.sound = .default
-        content.userInfo = ["kind": kind, "count": count]
+        content.userInfo = userInfo
         do {
             try await UNUserNotificationCenter.current()
                 .add(UNNotificationRequest(identifier: identifier, content: content, trigger: nil))

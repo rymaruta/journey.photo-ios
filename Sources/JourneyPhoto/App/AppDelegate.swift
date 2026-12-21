@@ -148,7 +148,7 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
         switch NotificationTap.resolve(userInfo) {
         case .seasonReminder(let destination):
             await MainActor.run { TabRouter.shared.openSeasonReminder(destination) }
-        case .storyKeepReminder:
+        case .storyKeepReminder, .uploadStopped:
             await MainActor.run { TabRouter.shared.openHome() }
         case .uploadDone(let tab):
             await MainActor.run { TabRouter.shared.openMyPage(tab: tab) }
