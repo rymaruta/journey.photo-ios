@@ -572,4 +572,30 @@ final class NotificationRouteTests: XCTestCase {
         let like = try notification(#"{"type":"like","photoId":"p","photoSrc":"https://x/p.jpg","byId":"u"}"#)
         XCTAssertEqual(NotificationText.thumbnailURL(like)?.absoluteString, "https://x/p.jpg")
     }
+
+    // MARK: 押した行の既読と、種類ごとの未読の数（最高の案「新しい案」5・2026-12-21）
+
+    /// まとめた行は、中の行の id を全部持つ（押したら全部の点を消す）
+    func testCollapsedEntryKeepsMemberIds() throws {
+        let rows = [try row("like", by: "a", t: "2026-09-21T11:00:00.000Z"),
+                    try row("like", by: "b", t: "2026-09-21T10:00:00.000Z"),
+                    try row("follow", by: "c", photo: nil, t: "2026-09-21T09:00:00.000Z")]
+        let entries = NotificationText.collapse(rows)
+        XCTAssertEqual(entries.count, 2)
+        XCTAssertEqual(entries[0].memberIds, [rows[0].id, rows[1].id])
+        XCTAssertEqual(entries[1].memberIds, [rows[2].id])
+    }
+
+    /// 種類のチップの未読の数は、一覧と同じ絞り方で数える（ブロックした人の行は数えない）
+    func testUnreadCountPerFilter() throws {
+        let rows = [try row("like", by: "a", t: "2026-09-21T11:00:00.000Z"),
+                    try row("comment", by: "b", t: "2026-09-21T10:00:00.000Z"),
+                    try row("follow", by: "c", photo: nil, t: "2026-09-21T09:00:00.000Z"),
+                    try row("follow", by: "blocked", photo: nil, t: "2026-09-21T08:00:00.000Z")]
+        let unread = Set(rows.map(\.id))
+        XCTAssertEqual(NotificationsView.unreadCount(rows, unreadIds: unread, blocked: ["blocked"], filter: .follow), 1)
+        XCTAssertEqual(NotificationsView.unreadCount(rows, unreadIds: unread, blocked: [], filter: .comment), 1)
+        XCTAssertEqual(NotificationsView.unreadCount(rows, unreadIds: [], blocked: [], filter: .like), 0)
+        XCTAssertFalse(NotificationText.endOfList.contains("・"))
+    }
 }
