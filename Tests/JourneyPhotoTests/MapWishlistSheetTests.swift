@@ -60,6 +60,23 @@ final class MapWishlistSheetTests: XCTestCase {
         XCTAssertTrue(MapWishlistSheetText.isInJapan(Photo.Coords(lat: 26.2124, lng: 127.6809)), "那覇が入らない")
         XCTAssertTrue(MapWishlistSheetText.isInJapan(Photo.Coords(lat: 45.5228, lng: 141.9367)), "宗谷岬が入らない")
         XCTAssertFalse(MapWishlistSheetText.isInJapan(Photo.Coords(lat: 37.5665, lng: 126.978)), "ソウルが入る")
+        let inside: [(String, Double, Double)] = [
+            ("与那国島", 24.4676, 122.9876), ("父島", 27.0942, 142.1919), ("福岡", 33.5902, 130.4017),
+            ("五島の福江", 32.6953, 128.8406), ("対馬", 34.2033, 129.2876), ("足摺岬", 32.7253, 133.0186),
+            ("萩", 34.4081, 131.3989), ("隠岐", 36.2056, 133.3225), ("佐渡", 38.0186, 138.3681),
+            ("函館", 41.7687, 140.7288), ("知床", 44.0700, 145.1300),
+        ]
+        for (name, lat, lng) in inside {
+            XCTAssertTrue(MapWishlistSheetText.isInJapan(Photo.Coords(lat: lat, lng: lng)), "\(name)が入らない")
+        }
+        let outside: [(String, Double, Double)] = [
+            ("釜山", 35.1796, 129.0756), ("蔚山", 35.5384, 129.3114), ("済州島", 33.4996, 126.5312),
+            ("鬱陵島", 37.4844, 130.9057), ("台北", 25.0330, 121.5654), ("上海", 31.2304, 121.4737),
+            ("ウラジオストク", 43.1155, 131.8855), ("ユジノサハリンスク", 46.9591, 142.7380),
+        ]
+        for (name, lat, lng) in outside {
+            XCTAssertFalse(MapWishlistSheetText.isInJapan(Photo.Coords(lat: lat, lng: lng)), "\(name)が入る")
+        }
     }
 
     /// 座標の無い場所は出さない

@@ -7420,7 +7420,9 @@ final class ScreenshotTests: JPUITestCase {
     /// タブと重なる行（撮影地マップ・マイページ・保存）は無い。見本（`-JPPreviewTrunk`）ではトランクの行が必ず出るので、
     /// 出なければ落とす。とおまわり号の行は 2026-11-23 に消した（札 #709）ので、無いことも見る
     func testCapturesSiteMenuTools() {
-        let app = launchTrunk(["-JPPreviewTrunk", "YES", "-JPPreviewTrunkCoins", "3", "-JPPreviewPass", "YES"])
+        // 見本の利用者を Pro の人の姿にする（`-JPPreviewPro`）。Pro でない人は Pro の行で案内が開き、Pro の頁には来ない
+        let app = launchTrunk(["-JPPreviewTrunk", "YES", "-JPPreviewTrunkCoins", "3", "-JPPreviewPass", "YES",
+                               "-JPPreviewPro", "YES"])
         let menu = app.buttons["header.menu"].firstMatch
         guard menu.waitForExistence(timeout: 20) else { return XCTFail("見出しにメニューが無い") }
         menu.tap()
@@ -7446,7 +7448,7 @@ final class ScreenshotTests: JPUITestCase {
         XCTAssertTrue(app.buttons["menu.pass"].firstMatch.label.contains("すれちがい帳"), "メニューの呼び名が先の題とずれている")
         Thread.sleep(forTimeInterval: 1)
         shoot(app, "102n-メニュー（旅を残す）")
-        // 一番上の Pro の行 → Pro の頁（見本の利用者は Pro かどうか読めないので、頁を開く・`SiteMenuView.proRow`）
+        // 一番上の Pro の行 → Pro の頁（Pro の人だけ。`SiteMenuView.proRow`）
         let pro = app.buttons["menu.pro"].firstMatch
         var pulls = 0
         while pro.exists, !pro.isHittable, pulls < 5 {
