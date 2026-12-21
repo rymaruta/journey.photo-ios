@@ -599,8 +599,20 @@ final class BadgeNameJoinTests: XCTestCase {
         }
         XCTAssertEqual(BadgeCatalog.fullName("proAutumn2026", tier: 1), BadgeCatalog.name("proAutumn2026"),
                        "季節の名前は短い名前と同じ（Web の「秋（2026）」と同じ中身）")
-        XCTAssertEqual(TrunkInsideContents.slotLabel(.medal(EarnedBadge(key: "proAutumn2026", tier: 1, at: nil))), "メダル: 秋 2026")
-        XCTAssertEqual(String(format: "%@のメダルを手に入れました", BadgeCatalog.fullName("proAutumn2026", tier: 1)),
-                       "秋 2026のメダルを手に入れました")
+        let autumn = EarnedBadge(key: "proAutumn2026", tier: 1, at: nil)
+        XCTAssertEqual(TrunkInsideContents.slotLabel(.medal(autumn)), "メダル: 秋 2026")
+        // プッシュの `NOTIF_BADGE`（「%@のメダルを手に入れました」）に入るのはサーバーの名前「秋（2026）」。
+        // そちらは Web の `lib/data/__tests__/badges.test.ts` が「秋（2026）のメダルを手に入れました」を見ている
+    }
+
+    /// 季節のメダルは名前が「秋 2026」だけで日付に見えるので、Web の `badgeDescription` と同じ1行を添える（2026-12-21）
+    func testSeasonMedalsCarryANote() {
+        XCTAssertEqual(BadgeCatalog.seasonNote("proAutumn2026"), "2026年の秋（9〜11月）を Pro で過ごした")
+        XCTAssertEqual(BadgeCatalog.seasonNote("proWinter2026"), "2026年の冬（12〜2月）を Pro で過ごした")
+        XCTAssertNil(BadgeCatalog.seasonNote("morning"))
+        let trunk = TrunkInsideContents(medals: [EarnedBadge(key: "proAutumn2026", tier: 1, at: nil)], showsCard: false, ticketCount: 0)
+        XCTAssertEqual(trunk.subtitle(.medal(EarnedBadge(key: "proAutumn2026", tier: 1, at: nil))),
+                       "2026年の秋（9〜11月）を Pro で過ごした。押すと、表と裏を指で回して見られます")
+        XCTAssertEqual(trunk.subtitle(.medal(EarnedBadge(key: "morning", tier: 1, at: nil))), "押すと、表と裏を指で回して見られます")
     }
 }

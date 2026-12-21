@@ -63,7 +63,7 @@ struct LightForecastView: View {
         // 前は上のバーの題「光と天気の知らせ」で、行の名前とも、ほかの設定の下の画面（明朝 30 の大見出し）ともずれていた
         SettingsPage(LightForecastText.screenTitle) {
             VStack(alignment: .leading, spacing: LightForecastStyle.cardSpacing) {
-                JPEyebrowLine(L("今週", "This week"))
+                JPEyebrowLine(LightForecastText.weekEyebrow)
                 content
             }
             .frame(maxWidth: .infinity, alignment: .leading)

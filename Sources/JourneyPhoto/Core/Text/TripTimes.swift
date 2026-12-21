@@ -128,7 +128,7 @@ enum TripTimes {
         let arrive: Int?
         /// 着く前のあき（分）。夜・夕方の場所で日の入り・斜光まで待つとき
         var wait = 0
-        /// 何まで待つか（「日の入り」「夕方の斜光」）と、その時刻（分）
+        /// 何まで待つか（「日の入り」「夕方」）と、その時刻（分）
         var waitFor: (label: String, at: Int)? = nil
         /// 朝の場所に遅れて着く（その時間帯の名前「朝」「夜明け」）
         var lateMorning: String? = nil

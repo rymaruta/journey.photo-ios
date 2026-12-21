@@ -81,7 +81,7 @@ struct SiteMenuView: View {
                             // Pro でない人には一覧の画面が Pro の案内を出す（`LightForecastView` の `.notPro`）
                             NavigationLink { LightForecastView() } label: {
                                 SiteMenuRow(title: LightForecastText.screenTitle, systemImage: "sun.max",
-                                            note: L("今週の予報\u{2002}Pro", "This week\u{2019}s forecast\u{2002}Pro"))
+                                            note: LightForecastText.menuNote)
                             }
                             .buttonStyle(.plain)
                             .accessibilityIdentifier("menu.lightForecast")

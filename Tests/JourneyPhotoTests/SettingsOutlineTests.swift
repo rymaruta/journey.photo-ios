@@ -120,6 +120,9 @@ final class SettingsOutlineTests: XCTestCase {
     func testNamesMatchAcrossScreens() throws {
         XCTAssertEqual(OfflineTripText.featureName, "圏外で開ける旅")
         XCTAssertEqual(LightForecastText.screenTitle, "朝焼けと夕焼けの予報")
+        // 題から外した「行きたい場所の」は一覧の眉とメニューの小さい字で補う（Web の眉と同じ・2026-12-21）
+        XCTAssertEqual(LightForecastText.weekEyebrow, "行きたい場所の今週の予報")
+        XCTAssertEqual(LightForecastText.menuNote, "行きたい場所の今週の予報\u{2002}Pro")
         XCTAssertEqual(NameSideText.title, "名前の横のバッジ")
         XCTAssertEqual(NameSideText.none, "なし")
         XCTAssertEqual(CompositionCatalogText.title, "構図一覧")

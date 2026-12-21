@@ -32,6 +32,12 @@ enum LightForecastText {
     /// 画面の題と、設定の行の名前（2026-12-10 判断: 同じ名前にそろえた。Pro の案内の特典の名前も同じ）
     static var screenTitle: String { L("朝焼けと夕焼けの予報", "Sunrise and sunset forecast") }
 
+    /// 一覧の眉（Web の `/user/light` の眉と同じ）。題から外した「行きたい場所の」をここで補う（2026-12-21。前は「今週」だけ）
+    static var weekEyebrow: String { L("行きたい場所の今週の予報", "This week\u{2019}s forecast for your wishlist places") }
+
+    /// メニューの行の小さい字（眉と同じ言い方に Pro を添える。1行に収まる長さ）
+    static var menuNote: String { weekEyebrow + "\u{2002}Pro" }
+
     // MARK: - 時間帯
 
     /// 朝焼け・夕焼け・夜景。並びの順（朝 → 夕 → 夜）
