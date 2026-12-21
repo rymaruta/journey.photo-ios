@@ -90,10 +90,10 @@ struct FeedbackSheet: View {
         }
         // 書いた文があれば、下へ払っても「閉じる」と同じ確かめを出す（送っている間は今までどおり閉じさせない）
         .unsavedCloseGuard(leave, isPresented: $confirmClose,
-                           title: L("書いた内容を消して閉じますか？", "Discard what you wrote?"),
+                           title: L("書いた内容を消して閉じますか？", "Close without sending?"),
                            canSave: false,
                            saveTitle: "",
-                           discardTitle: L("保存せずに閉じる", "Close without saving"),
+                           discardTitle: L("送らずに閉じる", "Close without sending"),
                            message: L("閉じると、書いた内容は残りません。", "If you close, what you wrote will be lost."),
                            onSave: {},
                            onDiscard: { dismiss() })

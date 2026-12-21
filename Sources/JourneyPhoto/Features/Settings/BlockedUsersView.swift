@@ -220,7 +220,10 @@ struct BlockedUsersView: View {
 /// ブロックした人の画面の言葉と、解除を元に戻すときの並べ方（2026-12-21・細かい直し 14）
 enum BlockedUsersText {
     static func unblocked(_ name: String) -> String {
-        L("\(name)さんのブロックを解除しました", "Unblocked \(name)")
+        let trimmed = name.trimmingCharacters(in: .whitespaces)
+        // 名前の無い人に「さん」だけを付けない
+        guard !trimmed.isEmpty else { return L("ブロックを解除しました", "Unblocked") }
+        return L("\(trimmed)さんのブロックを解除しました", "Unblocked \(trimmed)")
     }
     static var undo: String { L("元に戻す", "Undo") }
     static var unblockFailed: String { L("解除できませんでした", "Couldn't unblock") }

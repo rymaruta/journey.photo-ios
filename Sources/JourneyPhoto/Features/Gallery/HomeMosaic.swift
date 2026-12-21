@@ -38,6 +38,8 @@ struct HomeMosaic: View {
     nonisolated static let corner: CGFloat = JPRadius.m
     /// 撮った人の行の右の余白（右下のいいねの丸を避ける・丸は見た目 32、外に 6 の当たり）
     nonisolated static let likeClearance: CGFloat = 70
+    /// 撮影地の行の右の余白（2行目がいいねの丸の上の端にかかっても重ならない幅・丸 32 と外の 6 と間 6）
+    nonisolated static let placeClearance: CGFloat = 44
 
     var body: some View {
         let _ = PerfChangeLog.note(Self.self)   // なぜ評価し直したか（UI テストのときだけ・札 #594 の下調べ）
@@ -292,13 +294,13 @@ struct HomeFeedTile: View {
             VStack(alignment: .leading, spacing: 2) {
                 // 写真の上は白だけ（CLAUDE.md）。明朝は字の段の 22（大きい段）と 18（2枚の段・明朝の下限）
                 // 2026-12-21 判断: 撮影地は右端まで使い、2行まで（2枚並びで5、6字で切れていた）。
-                // いいねの丸を避ける右の余白は、丸と同じ高さにある撮った人の行だけに付ける
+                // 撮った人の行は丸と同じ高さなので 70 空け、撮影地の行は丸の幅だけ（44）空ける
                 Text(place)
                     .font(large ? JPFont.cardTitle : JPFont.rowTitle)
                     .foregroundStyle(Color.white)
                     .shadow(color: Color.black.opacity(0.4), radius: 4, x: 0, y: 1)
                     .lineLimit(2)
-                    .padding(.trailing, JPSpace.m)
+                    .padding(.trailing, HomeMosaic.placeClearance)
                 // 写真の上の副文は透過の白（不透明の灰は明るい写真の上で沈む・`WebTheme.muted2` の注記）
                 Text(byline)
                     .font(large ? JPFont.footnote : JPFont.caption)

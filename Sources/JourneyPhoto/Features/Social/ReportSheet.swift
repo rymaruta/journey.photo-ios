@@ -258,10 +258,10 @@ struct ReportSheet: View {
         // 見落とす。そのあと送信が成立しても後始末は二度と呼ばれない
         // 補足を書いていれば、下へ払っても「閉じる」と同じ確かめを出す
         .unsavedCloseGuard(leave, isPresented: $confirmClose,
-                           title: L("書いた補足を消して閉じますか？", "Discard your details?"),
+                           title: L("書いた補足を消して閉じますか？", "Close without sending?"),
                            canSave: false,
                            saveTitle: "",
-                           discardTitle: L("保存せずに閉じる", "Close without saving"),
+                           discardTitle: L("送らずに閉じる", "Close without sending"),
                            message: L("閉じると、書いた補足は残りません。通報も送られません。",
                                       "If you close, your details will be lost and the report won't be sent."),
                            onSave: {},

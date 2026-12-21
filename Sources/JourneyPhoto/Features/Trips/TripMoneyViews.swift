@@ -347,7 +347,7 @@ struct TripMoneyEditSheet: View {
             }
         }
         .unsavedCloseGuard(leave, isPresented: $confirmClose,
-                           title: L("書いたメモを残しますか？", "Keep this item?"),
+                           title: L("書いた内容を残しますか？", "Keep what you wrote?"),
                            canSave: canSave,
                            saveTitle: isAdding ? L("足して閉じる", "Add and close") : L("保存して閉じる", "Save and close"),
                            discardTitle: L("保存せずに閉じる", "Close without saving"),

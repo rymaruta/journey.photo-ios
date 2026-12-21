@@ -193,9 +193,10 @@ struct DiscoverFeedView: View {
         let input = photos
         let rows = spotRows
         let table = links
-        let built = await Task.detached(priority: .userInitiated) {
+        // 並びが替わったら前の分を取り消す（`OffMain`）
+        let built = await OffMain.run {
             DiscoverFeedPlaces.make(feed: feed, photos: input, spots: rows, links: table)
-        }.value
+        }
         guard !Task.isCancelled else { return }
         places = built
         placesReady = true
@@ -359,9 +360,10 @@ struct DiscoverFeedView: View {
                     .font(JPFont.footnote.weight(.semibold))
                     .foregroundStyle(WebTheme.muted)
                     .lineLimit(1)
-                    // 2026-12-21 判断: 押せる高さは 44（`minTapTarget`）。並びの上の高さは今までの 32 のまま
-                    // （見た目を変えない。上下にはみ出した分は場所の名前の行と撮影情報の行に重なるだけ）
-                    .frame(minHeight: WebTheme.minTapTarget, alignment: .leading)
+                    // 2026-12-21 判断: 押せる高さは 44（`minTapTarget`）。並びの上の高さは今までの max(32, 字) のまま
+                    // （見た目を変えない。上下に広げた当たりは場所の名前の行と撮影情報の行に重なるだけ）
+                    .frame(minHeight: 32, alignment: .leading)
+                    .padding(.vertical, Self.bylineTapSlack)
                     .contentShape(Rectangle())
                     .padding(.vertical, -Self.bylineTapSlack)
             }
