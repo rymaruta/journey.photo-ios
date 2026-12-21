@@ -253,7 +253,7 @@ struct MapWishlistSheet: View {
                 .padding(.vertical, 3)
         } else if let text = line ?? item.subtitle {
             Text(text)
-                .font(JPFont.number(12, relativeTo: .caption))
+                .font(JPFont.mono(12))
                 .foregroundStyle(WebTheme.text2)
                 .lineLimit(1)
         }
@@ -369,7 +369,7 @@ struct MapWishlistSheet: View {
                         .foregroundStyle(WebTheme.text)
                         .lineLimit(1)
                     Text(MapWishlistSheetText.planLine(plan))
-                        .font(JPFont.number(12, relativeTo: .caption))
+                        .font(JPFont.mono(12))
                         .foregroundStyle(WebTheme.text2)
                         .lineLimit(1)
                 }

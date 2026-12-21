@@ -7416,7 +7416,7 @@ final class ScreenshotTests: JPUITestCase {
         }
     }
 
-    /// **≡ メニューの置き場**（2026-11-12・デザインの案 第10章「どこに何を置くか」）: 旅の準備・旅の楽しみ・ほか。
+    /// **≡ メニューの置き場**（2026-11-12・デザインの案 第10章「どこに何を置くか」）: 2026-12-21（板 18g）から Pro・旅を計画する・旅を残す・ほか。
     /// タブと重なる行（撮影地マップ・マイページ・保存）は無い。見本（`-JPPreviewTrunk`）ではトランクの行が必ず出るので、
     /// 出なければ落とす。とおまわり号の行は 2026-11-23 に消した（札 #709）ので、無いことも見る
     func testCapturesSiteMenuTools() {
@@ -7430,19 +7430,38 @@ final class ScreenshotTests: JPUITestCase {
             XCTAssertFalse(app.buttons[id].firstMatch.exists, "タブと重なる \(id) が残っている")
         }
         Thread.sleep(forTimeInterval: 2)
-        shoot(app, "102m-メニュー（旅の準備）")
+        shoot(app, "102m-メニュー（Pro と旅を計画する）")
         let trunk = app.buttons["menu.trunk"].firstMatch
         guard trunk.waitForExistence(timeout: 10) else { return XCTFail("メニューに旅のトランクの行が無い") }
         scrollTo(trunk, in: app)
         XCTAssertFalse(app.buttons["menu.camper"].firstMatch.exists, "消したとおまわり号の行が残っている")
-        // 旅のスタンプ帳の行（2026-11-23・札 #712）。とおまわり号の行があった所（トランクの下）
-        for id in ["menu.tripPlans", "menu.albums", "menu.lightForecast", "menu.pass", "menu.trunk", "menu.stampBook"] {
+        // 旅のスタンプ帳の行（2026-11-23・札 #712）。2026-12-21（板 18g）: 一番上に Pro、行きたい場所の行も
+        for id in ["menu.pro", "menu.wishlist", "menu.tripPlans", "menu.albums", "menu.lightForecast", "menu.pass",
+                   "menu.trunk", "menu.stampBook"] {
             let row = app.buttons[id].firstMatch
             XCTAssertTrue(row.exists, "メニューに \(id) が無い")
             if row.exists { XCTAssertGreaterThanOrEqual(row.frame.height, 44, "\(id) が 44pt 未満") }
         }
+        // すれちがい帳の行の呼び名は押した先の題と同じ（板 18g）
+        XCTAssertTrue(app.buttons["menu.pass"].firstMatch.label.contains("すれちがい帳"), "メニューの呼び名が先の題とずれている")
         Thread.sleep(forTimeInterval: 1)
-        shoot(app, "102n-メニュー（旅の楽しみ）")
+        shoot(app, "102n-メニュー（旅を残す）")
+        // 一番上の Pro の行 → Pro の頁（見本の利用者は Pro かどうか読めないので、頁を開く・`SiteMenuView.proRow`）
+        let pro = app.buttons["menu.pro"].firstMatch
+        var pulls = 0
+        while pro.exists, !pro.isHittable, pulls < 5 {
+            app.swipeDown()
+            pulls += 1
+        }
+        guard pro.isHittable else { return XCTFail("メニューの Pro の行に届かない") }
+        pro.tap()
+        let manage = app.buttons["proPage.manage"].firstMatch
+        guard manage.waitForExistence(timeout: 15) else { return XCTFail("メニューの Pro の行を押しても Pro の頁が開かない") }
+        XCTAssertGreaterThanOrEqual(manage.frame.height, 44, "Pro の頁の「App Store で管理」が 44pt 未満")
+        XCTAssertTrue(app.buttons["proPage.aiTrips"].firstMatch.waitForExistence(timeout: 10), "Pro の頁に AI の行が無い")
+        XCTAssertTrue(app.buttons["proPage.pass"].firstMatch.exists, "Pro の頁に特別な乗車券の行が無い")
+        waitUntilStill(manage)
+        shoot(app, "102p-Pro の頁（18m）")
     }
 
     /// 「サインインの方法」（札 #601・2026-11-23 owner）。設定の「アカウント」の行 → 画面 → 「解除」→ 確かめ → 解除した後。
