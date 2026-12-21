@@ -43,7 +43,21 @@ final class PhotoDetailViewModel: ObservableObject {
     /// **返信している相手のコメント**（2026-11-11・札 #541 の ②）。コメントの下の「返信」で入り、
     /// 欄の上に「〇〇さんに返信中」と ×。送れたら外す。隣へ送る（`show`）・相手のコメントが一覧から
     /// 消えた（`applyComments`・`deleteComment`）ときも外す——無い相手に「返信中」を出さない
-    @Published var replyingTo: PhotoComment?
+    ///
+    /// 2026-12-21: **書きかけの文と一緒に相手も覚える**（`TypingDrafts.rememberReply`）。写真から戻っても、隣へ送って
+    /// 戻っても、返信のまま続きを書ける
+    @Published var replyingTo: PhotoComment? {
+        didSet {
+            guard replyingTo?.id != oldValue?.id, !isSwitchingPhoto else { return }
+            waitingReplyId = nil
+            TypingDrafts.rememberReply(replyingTo?.id, on: .comment(photoId))
+        }
+    }
+    /// 覚えていた返信の相手の id。**コメントを読み終えるまで待ってから付ける**（`applyComments`）——相手のコメントが
+    /// もう無ければ付けない
+    private var waitingReplyId: String?
+    /// 隣の写真へ入れ替えている最中（前の写真の相手を、次の写真の書きかけとして書かない）
+    private var isSwitchingPhoto = false
     /// コメントを送れなかった知らせ。**入力欄のすぐ上に出す**（`errorMessage` は操作の段に出るので、
     /// 欄から遠く、送れなかったことに気づかれなかった）。書いた文は残す（下で消さない）。
     /// 2026-10-21 判断: 送り直す・打ち直す（`draftComment`）・隣へ送る（`show`）・人が替わる（`setUser`）ときに消す
@@ -115,6 +129,7 @@ final class PhotoDetailViewModel: ObservableObject {
         self.likes = initialLikes
         // 前に開いたときの打ちかけのコメント（init の中なので覚え直さない）
         comment.text = TypingDrafts.recalled(.comment(photoId))
+        waitingReplyId = TypingDrafts.recalledReply(.comment(photoId))
         // 打ち直したら古い失敗を消し、写真ごとに覚える（init で戻した文は覚え直さないので、つなぐのは後）
         comment.onEdit = { [weak self] text in self?.commentEdited(text) }
     }
@@ -132,6 +147,8 @@ final class PhotoDetailViewModel: ObservableObject {
         // 人が替わったら、前の人で確かめたハートを信じない
         if userId != self.userId {
             likedConfirmedAt = nil
+            // 前の人が書きかけた返信の相手も持ち越さない（開いた直後の「まだ分からない」からは持ち越す）
+            if self.userId != nil { waitingReplyId = nil }
             // 前の人の「送れなかった」を次の人の欄に出さない（2026-10-21）
             commentPostError = nil
             // 前の人のフォロー中を、次の人の候補に出さない
@@ -154,6 +171,9 @@ final class PhotoDetailViewModel: ObservableObject {
     ///   - answeredAt: 押した回の答えの時刻（`LikeCountStore.Entry.at`）。無ければ nil
     func show(photoId: String, initialLikes: Int?, liked: Bool, answeredAt: Date? = nil) {
         if photoId != self.photoId {
+            isSwitchingPhoto = true
+            replyingTo = nil
+            isSwitchingPhoto = false
             self.photoId = photoId
             likes = initialLikes
             likesFromServer = false
@@ -166,8 +186,8 @@ final class PhotoDetailViewModel: ObservableObject {
             commentsUnavailable = false
             // 前の1枚の書きかけは前の1枚に覚えてある。この1枚の書きかけを欄に戻す
             draftComment = TypingDrafts.recalled(.comment(photoId))
+            waitingReplyId = TypingDrafts.recalledReply(.comment(photoId))
             comment.picks = []
-            replyingTo = nil
             errorMessage = nil
             commentPostError = nil
         } else if !likesFromServer, let initialLikes {
@@ -286,6 +306,20 @@ final class PhotoDetailViewModel: ObservableObject {
         commentCount = merged.count
         commentsPhotoId = id
         if let target = replyingTo, !comments.contains(where: { $0.id == target.id }) { replyingTo = nil }
+        restoreReplyTarget()
+    }
+
+    /// 書きかけの返信の相手を戻す（2026-12-21）。相手のコメントが消えた・退会した人なら付けず、覚えも消す。
+    /// ログインしているか分かる前は待つ
+    private func restoreReplyTarget() {
+        guard let id = waitingReplyId, userId != nil else { return }
+        waitingReplyId = nil
+        let target = comments.first { $0.id == id }
+        guard let target, CommentThreads.canReply(to: target, viewerId: userId, acceptsComments: true) else {
+            TypingDrafts.rememberReply(nil, on: .comment(photoId))
+            return
+        }
+        replyingTo = target
     }
 
     /// **数は自分で足さない。** サーバーが押したあとの数を返すので、
@@ -436,12 +470,13 @@ final class PhotoDetailViewModel: ObservableObject {
         defer { isPosting = false }
         let id = photoId
         // **押した時点の相手**を掴む（送っている間に「返信」を押し替えても、送った文の相手は変えない）
-        let target = replyingTo
+        // コメントを読み終える前に送ったら、覚えていた相手へ（もう無ければサーバーがふつうのコメントにする・`comments.ts`）
+        let target = replyingTo?.id ?? waitingReplyId
         // 呼んだ人も押した時点で掴む（本文から消した人は呼ばない）
         let picks = CommentMentions.restored(self.comment.picks, in: text, comments: comments, owner: owner,
                                              following: self.comment.following, me: userId)
         do {
-            let comment = try await social.postComment(photoId: id, text: text, replyTo: target?.id,
+            let comment = try await social.postComment(photoId: id, text: text, replyTo: target,
                                                        mentions: picks.map(\.uid))
             // 送った先の1枚に控える（隣へ送った後に届いても、戻ったときに出す）
             postedComments[id, default: []].append(comment)
@@ -465,7 +500,8 @@ final class PhotoDetailViewModel: ObservableObject {
                 self.comment.picks = []
             }
             // 送った相手への返信中だけ外す（送っている間に別の人へ押し替えていたら残す）
-            if replyingTo?.id == target?.id { replyingTo = nil }
+            if replyingTo?.id == target { replyingTo = nil }
+            if waitingReplyId == target { waitingReplyId = nil }
         } catch {
             // **送った先の1枚でも失敗は出す。** 送れなかった文は欄と `TypingDrafts` に残る（送れたときだけ忘れる・
             // 隣へ送っていても、戻ったら `show` が欄に戻す）が、黙ると「入った」と思われる。

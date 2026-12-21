@@ -1823,7 +1823,8 @@ struct PhotoDetailView: View {
         if PreviewSession.arrivalScrollOnly { return }
         if let target = PhotoDetailRules.replyTargetOnArrival(id, comments: shown, viewerId: auth.userId,
                                                               acceptsComments: acceptsReactions) {
-            model.replyingTo = target
+            // 別の人への返信を書きかけていたら、その相手のまま（書いた文を違う人へ送らない・2026-12-21）
+            if model.replyingTo == nil { model.replyingTo = target }
             commentFieldFocused = true
             arrivalPinId = id
             arrivalPin.start()
@@ -3789,7 +3790,8 @@ enum PhotoDetailRules {
         // 束の写真は詳細の上（`PhotoGroups.siblings`）と同じ選んだ順に。渡された順のままだと
         // 上では右へ送る写真が、大きく見る画面では左にあった
         let photos = PhotoGroups.inPostOrderWithinGroups(siblings)
-            .filter { $0.id == current.id || kept.contains($0.id) }
+            // 消した下書きは `visible` では落ちない（非公開にしただけの写真を残すため）ので、ここで落とす
+            .filter { $0.id == current.id || (kept.contains($0.id) && !hiding.deleted.contains($0.id)) }
         guard !photos.isEmpty else { return ([current], 0) }
         return (photos, photos.firstIndex(where: { $0.id == current.id }) ?? 0)
     }
