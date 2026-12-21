@@ -61,6 +61,9 @@ struct PhotoMapView: View {
     @State private var front = FrontConfirm()
     @State private var frontSettle: Task<Void, Never>?
     @StateObject private var model = PhotoMapViewModel()
+    /// 行きたい場所の札に出す旅行プランの件数（板 18b）。**地図の本体では見張らない**（`@State` に置くだけ）
+    /// ——件数が届くたびに地図ぜんぶを描き直さない。見張るのは札（`MapWishlistBar`）だけ
+    @State private var tripPlans = TripPlansModel()
     @StateObject private var location = CurrentLocation()
     /// 取れた現在地。**この画面が開いている間だけ**持つ
     /// （保存も送信もしない——`CurrentLocation` の約束をここでも守る）
@@ -142,6 +145,8 @@ struct PhotoMapView: View {
         GeometryReader { geo in
             mapArea(topInset: geo.safeAreaInsets.top)
         }
+        // 行きたい場所の札の旅行プランの件数（板 18b）。読むのはこの見えない部品だけ
+        .background { MapTripPlanCountLoader(plans: tripPlans, wants: !wishlist.spotIds.isEmpty) }
         .webScreen()
         .navigationTitle(Labels.Navigation.mapTab)  // 見た目はロゴ（AppHeaderItems）。この字は次の画面の「戻る」と読み上げに使う
         .navigationBarTitleDisplayMode(.inline)
@@ -726,19 +731,31 @@ struct PhotoMapView: View {
     private var bottomControls: some View {
         VStack(alignment: .leading, spacing: 10) {
             // 2026-11-12 判断（デザインの案 第10章「どこに何を置くか」・マップ＝計画する）: 行きたい場所があれば、
-            // 地図の下に「行きたい場所 N · 旅行プランを作る」。押すと行きたい場所の地図（選んで旅行プランを作る・
-            // `SavedSpotsMapView`）。旅行プランを作るまで 3 → 2回。札（ピン・スポット・地点）が出ている間は出さない
-            if showsWishlistLink {
-                wishlistLink
+            // 地図の下に行きたい場所の札。押すと行きたい場所の地図（選んで旅行プランを作る・`SavedSpotsMapView`）。
+            // 札（ピン・スポット・地点）が出ている間は出さない。
+            // 2026-12-20 判断（板 18b「マップ、今の札を入口に」）: 札は足さず、行きたい場所と旅行プランの件数の
+            // 2つの口にして、近くの写真と**1段に並べる**（今までは2段。地図の見える所が1段ぶん広い）。
+            // 「このエリアを検索」（指で地図を動かした後だけ）は、行きたい場所の札がある間はその上の段に置く
+            if showsWishlistLink, showsAreaControl {
+                areaControl
                     .padding(.horizontal, 16)
             }
-            if showsAreaRow {
-                HStack(alignment: .bottom) {
-                    areaControl
-                    Spacer(minLength: 8)
-                    // 近くの写真への入口。**現在地が取れた回だけ**出す
-                    if here != nil {
-                        nearbyButton
+            if showsWishlistLink || showsAreaRow {
+                // 狭い画面や大きな文字で1段に入らないときは、今までどおり2段にする（字を切らない）
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .bottom) {
+                        bottomLeading
+                        Spacer(minLength: 8)
+                        // 近くの写真への入口。**現在地が取れた回だけ**出す
+                        if here != nil {
+                            nearbyButton
+                        }
+                    }
+                    VStack(alignment: .leading, spacing: 10) {
+                        bottomLeading
+                        if here != nil {
+                            nearbyButton
+                        }
                     }
                 }
                 .padding(.horizontal, 16)
@@ -774,12 +791,26 @@ struct PhotoMapView: View {
         .padding(.bottom, 34)
     }
 
+    /// 下の段の左: 行きたい場所の札があればそれ、無ければ範囲の札
+    @ViewBuilder
+    private var bottomLeading: some View {
+        if showsWishlistLink {
+            wishlistBar
+        } else {
+            areaControl
+        }
+    }
+
+    /// 範囲の札（「このエリアを検索」か、絞った結果と解除）を出すか
+    private var showsAreaControl: Bool {
+        model.areaFrame != nil || MapAreaButton.shows(areaApplied: false, movedByUser: movedSinceAreaSearch)
+    }
+
     /// 範囲の札・近くの写真の段を出すか（どちらも無い回に空の段で余白を作らない）。
     /// **札が出ている間は出さない**——札は背が高く、段が右の操作列（拡大・縮小）の上に重なった（Mac run 2364 の 13c）
     private var showsAreaRow: Bool {
         guard selected == nil, selectedOfficial == nil, chosenPlace == nil else { return false }
-        return model.areaFrame != nil || here != nil
-            || MapAreaButton.shows(areaApplied: false, movedByUser: movedSinceAreaSearch)
+        return showsAreaControl || here != nil
     }
 
     /// 地図を押した所の座標を測る名前（`MapCardDismiss`）
@@ -1443,32 +1474,15 @@ struct PhotoMapView: View {
                               cardShown: selected != nil || selectedOfficial != nil || chosenPlace != nil)
     }
 
-    /// 「行きたい場所 N · 旅行プランを作る」（地図の上なのでガラスの地に白の字・CLAUDE.md「写真・地図の上は白」）
-    private var wishlistLink: some View {
-        NavigationLink {
+    /// 行きたい場所と旅行プランの札（板 18b・`MapWishlistBar`）。行き先はここで作る
+    /// （地図の写真の値 `photosKnown` を渡す所を地図の本体に残す・`MapPhotosKnownTests`）
+    private var wishlistBar: some View {
+        MapWishlistBar(wishCount: wishlist.spotIds.count, plans: tripPlans) {
             MapWishlistDestination(keys: wishlist.spotIds, photos: model.photos, officialSpots: model.officialSpots,
                                    photosKnown: model.photosKnown)
-        } label: {
-            HStack(spacing: JPSpace.xs) {
-                // 行きたい＝旗（2026-11-14 判断・#593。いいねのハートと紛れないよう旗にそろえる。行きたい場所の一覧と同じ塗りの旗）
-                Image(systemName: "flag.fill")
-                    .font(.footnote)
-                    .accessibilityHidden(true)
-                Text(MapWishlistLink.title(count: wishlist.spotIds.count))
-                    .font(.subheadline.weight(.semibold))
-                    .lineLimit(1)
-                Image(systemName: "chevron.right")
-                    .font(.caption.weight(.semibold))
-                    .accessibilityHidden(true)
-            }
-            .foregroundStyle(WebTheme.foreground)
-            .padding(.horizontal, 14)
-            .frame(minHeight: WebTheme.minTapTarget)
-            .jpGlass(in: Capsule())
-            .contentShape(Capsule())
+        } tripPlans: {
+            TripPlansView()
         }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("map.wishlist")
     }
 
     /// 近くの写真へ。**現在地は端末の中だけ**（送らない・残さない）
@@ -2269,15 +2283,58 @@ struct MapPinSkeleton: View {
     }
 }
 
-/// 地図の下の「行きたい場所」の口（2026-11-12・案 第10章）。出す決まりと文（試験で見る）
+/// 地図の下の「行きたい場所」の口（2026-11-12・案 第10章。2026-12-20 に板 18b の2つの口 `MapWishlistBar` にした）。
+/// 出す決まりと文（試験で見る）
 enum MapWishlistLink {
     static func shows(wishCount: Int, cardShown: Bool) -> Bool {
         wishCount > 0 && !cardShown
     }
 
+    /// 左の口の字（板 18b「行きたい場所 12」）
     static func title(count: Int) -> String {
-        L("行きたい場所 \(count)\u{2002}旅行プランを作る", "Wishlist \(count)\u{2002}Plan a trip")
+        L("行きたい場所 \(count)", "Wishlist \(count)")
     }
+
+    static func wishAccessibility(count: Int) -> String {
+        L("行きたい場所 \(count)か所", "Wishlist, \(Plural.count(count, "place"))")
+    }
+
+    /// 旅行プランの件数の出し方。**読めたときだけ数**（読めなかった人に「0」と言い切らない）
+    enum PlanCount: Equatable {
+        case loading
+        case known(Int)
+        case failed
+    }
+
+    static func planCount(status: TripPlansModel.Status, count: Int) -> PlanCount {
+        switch status {
+        case .loading: return .loading
+        case .loaded: return .known(count)
+        case .failed: return .failed
+        }
+    }
+
+    /// 右の口の数。読んでいる間は骨組みの元（同じ幅の「0」を伏せて描く）、読めなかったら「—」
+    static func planCountText(_ count: PlanCount) -> String {
+        switch count {
+        case .loading: return "0"
+        case .known(let n): return "\(n)"
+        case .failed: return "—"
+        }
+    }
+
+    static func planAccessibility(_ count: PlanCount) -> String {
+        switch count {
+        case .known(let n): return L("旅行プラン \(n)件", "Trip plans, \(n)")
+        case .loading: return L("旅行プラン、読み込み中", "Trip plans, loading")
+        case .failed: return L("旅行プラン", "Trip plans")
+        }
+    }
+
+    /// 2つの口の間の線の高さ（板 18b）
+    static let dividerHeight: CGFloat = 18
+    /// 件数を読んでいる間の骨組みの棒の高さ
+    static let skeletonHeight: CGFloat = 10
 }
 
 /// 行きたい場所の地図の行き先。**押されて開くときだけ並べる**（`NavigationLink` の行き先は先に作られるので、

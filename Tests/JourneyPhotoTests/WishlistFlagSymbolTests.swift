@@ -42,7 +42,8 @@ final class WishlistFlagSymbolTests: XCTestCase {
             ("Features/Spots/OfficialSpotView.swift", #".actionLabel(icon: wanted ? "flag.fill" : "flag","#),
             ("Features/PhotoDetail/PhotoTripSection.swift", #".actionLabel(icon: wanted ? "flag.fill" : "flag","#),
             ("Features/Gallery/HomeSpotShelfView.swift", #"Image(systemName: wanted ? "flag.fill" : "flag")"#),
-            ("Features/Map/PhotoMapView.swift", #"Image(systemName: "flag.fill")"#),
+            // 2026-12-20（板 18b）: 地図の下の札は `MapWishlistBar` に分けた
+            ("Features/Map/MapWishlistBar.swift", #"Image(systemName: "flag.fill")"#),
             ("Features/Trips/TripPickerView.swift", #"stamp(L("行きたい", "Want to go"), icon: "flag.fill")"#),
             ("Features/Trips/TripPickerView.swift", #"Label(L("行きたい", "Want to go"), systemImage: "flag.fill")"#),
         ]
