@@ -337,7 +337,7 @@ enum TripTravel {
         let text: String
         /// 地図のアプリで合わせる時刻（間に合わない日は nil）
         let clock: String?
-        /// 前の場所の時間帯の案内と合わないときの一言（「金沢城公園の夕方の斜光を見てからだと間に合わない見込み」）
+        /// 前の場所の時間帯の案内と合わないときの一言（「金沢城公園で夕方まで撮っていると、間に合わない見込み」）
         var caution: String? = nil
     }
 
@@ -376,7 +376,7 @@ enum TripTravel {
                 .compactMap { t in windowStart(t, sun: sun).map { (t, $0) } }
                 .first { $0.1 > rounded }
             if let (time, _) = late, let label = SpotBodyText.timeLabel(time) {
-                caution = L("\(previous.name)の\(label)を見てからだと、間に合わない見込みです",
+                caution = L("\(previous.name)で\(label)まで撮っていると、間に合わない見込みです",
                             "If you stay at \(previous.name) for \(label.lowercased()), you may not make it.")
             }
         }

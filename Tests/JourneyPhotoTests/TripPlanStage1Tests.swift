@@ -146,7 +146,7 @@ final class TripPlanStage1Tests: XCTestCase {
     /// 短い時間帯（夜明け・夕方の斜光・日没後）が同じ日に2つ以上なら1行。朝が重なっても言わない
     func testOverlapNoteOnlyForShortWindows() {
         XCTAssertEqual(TripDraft.overlapNote([["goldenHour"], ["goldenHour"], ["morning"]]),
-                       "夕方が2か所あります。1日では回りきれないかもしれません")
+                       "夕方に向く場所が2か所あります。1日では回りきれないかもしれません")
         XCTAssertNil(TripDraft.overlapNote([["morning"], ["morning"]]))
         XCTAssertNil(TripDraft.overlapNote([["morning", "goldenHour"], ["goldenHour"]]),
                      "並べるときの時間帯（いちばん早いもの）で数える")
@@ -331,7 +331,7 @@ final class TripPlanStage1Tests: XCTestCase {
         // 前の場所の時間帯: 夕方の斜光（16:00〜）を見てから 14:30 に出るのは無理 → 一言添える。朝の場所なら添えない
         let afterEvening = try XCTUnwrap(TripTravel.departureHint(travelSeconds: 2 * 3600, destinationTimes: [], sun: sun,
                                                                   previous: ("金沢城公園", ["morning", "goldenHour"])))
-        XCTAssertEqual(afterEvening.caution, "金沢城公園の夕方を見てからだと、間に合わない見込みです")
+        XCTAssertEqual(afterEvening.caution, "金沢城公園で夕方まで撮っていると、間に合わない見込みです")
         let afterMorning = try XCTUnwrap(TripTravel.departureHint(travelSeconds: 2 * 3600, destinationTimes: [], sun: sun,
                                                                   previous: ("ひがし茶屋街", ["dawn", "morning"])))
         XCTAssertNil(afterMorning.caution)
