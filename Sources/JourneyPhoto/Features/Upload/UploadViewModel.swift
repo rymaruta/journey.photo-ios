@@ -272,13 +272,20 @@ struct PendingPhoto: Identifiable {
 
     /// 1組だけ書いた撮影地・題・説明を写す（2026-11-18・案 B3・`UploadSharedFields`）。
     ///
-    /// 撮影地は**写した元の扱いのまま**写す: 元が写真の位置から自動で入れた地名なら、この写真でも自動の地名として扱い
+    /// 撮影地は**写した元の扱いのまま**写す。ただし元もこの写真も自動の地名のままなら、この写真の地名を残す（下の 🔴）。
+    /// 元が写真の位置から自動で入れた地名で、この写真にまだ地名が無ければ、この写真でも自動の地名として扱い
     /// （この写真の座標を送る・`PlaceCoordsRule` の (a)）、元が候補から選んだ場所なら選んだ座標とスポットも写す。
     /// 元で空にした印も写す（空にした撮影地の座標は送らない）
     mutating func copySharedFields(from source: PendingPhoto) {
         title = source.title
         caption = source.caption
         let sourceAuto = source.photoPlaceName.map { $0 == source.location } ?? false
+        // 🔴 **元もこの写真も「写真の位置から自動で入れた地名」のままなら、この写真の地名を残す**（2026-12-21・#1011）。
+        // 本人は撮影地を書いていないので、写すものが無い。前は1枚目の自動の地名で上書きし、しかも「自動の地名」の
+        // 扱いのまま送っていた——何か所も回った10枚が、全部1枚目の町の名前で公開されていた。
+        // 本人が1枚目の撮影地を書き直した・候補から選んだ・空にしたときは、今までどおり全部に写す
+        let ownAuto = !location.isEmpty && photoPlaceName.map { $0 == location } ?? false
+        if sourceAuto, !source.location.isEmpty, ownAuto, !locationClearedByUser { return }
         restorePlace(location: source.location,
                      photoPlaceName: sourceAuto && !source.location.isEmpty ? source.location : nil,
                      clearedByUser: source.locationClearedByUser)
