@@ -148,7 +148,7 @@ final class DMOutboxTests: XCTestCase {
         XCTAssertEqual(left.text, "今から行く")
         guard case .failed = left.phase else { return XCTFail("送れなかったのに送っている途中のまま") }
         let body = try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(StubProtocol.lastBody)) as? [String: Any])
-        XCTAssertEqual(body["clientId"] as? String, left.clientId, "鍵が替わると、送り直しで二重に届く")
+        XCTAssertEqual(body["id"] as? String, left.clientId, "鍵が替わると、送り直しで二重に届く")
 
         // ほかの知らせのボタンは、会話に何も残さない
         _ = await NotificationActionPerformer.perform(.followBack(userId: "u1"), api: api, outbox: box)
