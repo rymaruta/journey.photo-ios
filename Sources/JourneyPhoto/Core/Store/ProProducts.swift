@@ -346,36 +346,53 @@ enum ProStatusText {
             let price = monthlyPrice ?? ProPlan.monthly.fallbackPrice
             return L("月 \(price) から。サポーターバッジ付き", "From \(price)/month. Includes the supporter badge")
         }
-        guard let state, let date = state.renewalDate else { return L("App Store で管理", "Manage in App Store") }
-        let day = self.day(date, now: now, timeZone: timeZone)
-        let when = state.willAutoRenew ? L("次の更新 \(day)", "Renews \(day)") : L("\(day)まで", "Until \(day)")
+        guard let when = renewalLine(state: state, now: now, timeZone: timeZone) else {
+            return L("App Store で管理", "Manage in App Store")
+        }
         return when + L("、", ", ") + manage
     }
 
-    /// 設定の「Journey Photo Pro」の行を押したときの行き先
+    /// 「次の更新 1月9日」、解約の予約をしていれば「1月9日まで」。日が分からなければ nil（Pro の頁の上の札・設定の行の2行目）
+    static func renewalLine(state: ProSubscriptionState?, now: Date = Date(), timeZone: TimeZone = .current) -> String? {
+        guard let state, let date = state.renewalDate else { return nil }
+        let day = self.day(date, now: now, timeZone: timeZone)
+        return state.willAutoRenew ? L("次の更新 \(day)", "Renews \(day)") : L("\(day)まで", "Until \(day)")
+    }
+
+    /// 設定の「Journey Photo Pro」の行（とメニューの Pro の行）を押したときの行き先
     enum SettingsAction: Equatable {
         /// App Store の定期購入の管理
         case manage
         /// Pro の案内
         case paywall
+        /// Pro の頁（Pro で使えるものと Pro の設定を1か所に・板 18m・2026-12-21）
+        case page
     }
 
     /// **Pro でないと読めたときだけ案内を開く**（2026-10-09 判断）。プロフィールが読めていない
     /// （圏外・読み込みの失敗で nil）ときは管理を開く——払っている人に案内を出さない
     /// （権利を決めるのはサーバー。2026-10-17 までの「作例を重ねて撮る」の入口も同じ考えだった）
+    ///
+    /// 2026-12-21 判断（板「journey.photo 最高の案」18m・ひゃんさんの許可「最高の案作業していいよ！」）: Pro の人は Pro の頁へ
+    /// （前は App Store の管理が開くだけで、Pro の機能は設定の3つの節と、すれちがい、トランクに分かれていた）。
+    /// 管理は Pro の頁の上の札から開く。読めていない人は今までどおり管理
     static func settingsAction(isPro: Bool?) -> SettingsAction {
-        isPro == false ? .paywall : .manage
+        switch isPro {
+        case true?: return .page
+        case false?: return .paywall
+        case nil: return .manage
+        }
     }
 
     /// 退会の画面に「定期購入は、退会しても止まりません」を出すか（2026-10-11 判断）。
     /// **両方が「入っていない」と言うときだけ隠す**:
     /// - サーバー（`isPro`）: Pro か、読めていない（nil）なら出す——払っている人が知らずに退会して
-    ///   請求が続くより、払っていない人に1枚余計に見せるほうがよい（`settingsAction` と同じ見分け）
+    ///   請求が続くより、払っていない人に1枚余計に見せるほうがよい（隠すのは `settingsAction` が案内を開く人だけ）
     /// - App Store（`appStore`・`StoreService.subscription`）: 有効な定期購入が見えたら出す。
     ///   **サーバーが false でも請求は続いていることがある**（買った直後の届け出の失敗・請求の再試行中）。
     ///   `subscription` は有効・猶予・再試行中の分だけを持つ（`refreshSubscription`）
     static func showsDeleteAccountSubscriptionNotice(isPro: Bool?, appStore: ProSubscriptionState?) -> Bool {
-        settingsAction(isPro: isPro) == .manage || appStore != nil
+        settingsAction(isPro: isPro) != .paywall || appStore != nil
     }
 
     /// 設定の「サポーター証」の行の右の値（「No. 0001」。2026-12-10 判断: 前は「No. 0001 手に取って回せます」が

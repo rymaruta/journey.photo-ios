@@ -41,6 +41,8 @@ final class StoryLibraryFirstTests: XCTestCase {
         XCTAssertEqual(StoryLibraryRules.columns(accessibilitySize: true), 3)
         XCTAssertEqual(StoryLibraryRules.cellAspect, 1.0, "マスが正方形でない（模型の 95×95）")
         XCTAssertEqual(StoryLibraryRules.cameraIconSize, 30)
+        // 2026-12-21（板 18k）: カメラのマスにも構図のマスと同じ形で短い字を添える
+        XCTAssertEqual(StoryLibraryRules.cameraShortTitle, "撮る")
         XCTAssertEqual(StoryLibraryRules.markedOpacity, 0.75)
         XCTAssertGreaterThanOrEqual(StoryLibraryRules.maxItems, 1000)
     }

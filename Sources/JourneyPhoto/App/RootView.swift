@@ -1445,6 +1445,9 @@ struct RootView: View {
                 // ログインの有無を店に知らせる（ログインしていない間は前面に戻っても読まない）
                 DeviceTripShelfStore.shared.setSignedIn(auth.userId != nil)
                 if auth.userId != nil { DeviceTripShelfStore.shared.startIfAllowed() }
+                // 写真アプリの共有（拡張）から来た写真で投稿の画面を開く（`ShareInboxOpener`・板の頁12 案9）。
+                // 起動とログインのたびと、前面に戻るたび（下の scenePhase）。拡張が入るまで（札 #868）置き場が無く、何もしない
+                ShareInboxOpener.openIfAny()
             }
             // **閉じたら知らせる**（`TabRouter.postSheetsClosed`）。マイページの
             // 格子とストーリーの行はこれを見て読み直す
@@ -1802,6 +1805,7 @@ struct RootView: View {
         .onChange(of: scenePhase) { _, phase in
             // 端末の写真の一冊は前面にいる間だけ読む（`DeviceTripShelfStore.setActive`・2026-10-16）
             DeviceTripShelfStore.shared.setActive(phase == .active)
+            if phase == .active { ShareInboxOpener.openIfAny() }
             if phase == .active { Task { await refreshUnread(keepOnFailure: true, announce: true) } }
             if phase == .background { cancelActivityWait() }
         }

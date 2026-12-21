@@ -138,9 +138,8 @@ final class AppReviewFixesTests: XCTestCase {
             return XCTFail("天気の出典の行が一覧に無い")
         }
         XCTAssertLessThan(row.lowerBound, cards.lowerBound, "天気の出典が札より後ろにある")
-        XCTAssertTrue(view.contains("Link(destination: forecast.attribution.legalURL)"))
-        XCTAssertTrue(view.contains(".accessibilityIdentifier(\"lightForecast.appleWeather\")"))
-        XCTAssertTrue(view.contains("weatherMarks = await WeatherAttribution.load()"))
+        // 印と出典のリンクは、天気を出す画面で同じ部品（2026-12-21 にマップのシートでも使うので出した）
+        XCTAssertTrue(view.contains("AppleWeatherAttributionRow(legalURL: forecast.attribution.legalURL)"))
         XCTAssertEqual(LightForecastText.legalLink, "天気データの法的な出典")
     }
 }

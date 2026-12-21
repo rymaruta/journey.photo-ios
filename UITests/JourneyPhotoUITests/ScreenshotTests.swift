@@ -1847,8 +1847,9 @@ final class ScreenshotTests: JPUITestCase {
     }
 
     /// 設定の「管理画面」を開いて、管理トップの入口（`admin.review`）が出るまで進める。管理者でなければ nil（撮らずに抜ける）
-    private func openAdminHome() -> XCUIApplication? {
+    private func openAdminHome(localBackend: Bool = false) -> XCUIApplication? {
         let app = XCUIApplication.jp()
+        if localBackend { app.launchArguments += ["-JPPreviewLocalBackend", "YES"] }
         app.launchArguments += ["-legal.consent.version", "0"]
         app.launchArguments += ["-JPSiteBaseURL", "https://journey-photo.com"]
         app.launchArguments += ["-JPUserApiBaseURL", "https://gu7kxwdc5l.execute-api.ap-northeast-1.amazonaws.com"]
@@ -1900,6 +1901,42 @@ final class ScreenshotTests: JPUITestCase {
         let retry = app.descendants(matching: .any)["admin.aiUsage.retry"].firstMatch
         guard pollUntil(timeout: 20, what: "AI の使用量の数か、使えない・失敗の表示", { month.exists || unavailable.exists || retry.exists }) else { return }
         shoot(app, "02l-AI の使用量")
+    }
+
+    /// **管理画面の「AI の回数と金額」**（2026-12-21・`AdminAiConfigView`）。管理者でなければ撮らずに抜ける。
+    /// 中身は見本の通信（`PreviewBackend` の `/user/admin/ai-config`）が答える。範囲の外の値で保存を押せないことも見る
+    func testCapturesAdminAiConfig() {
+        guard let app = openAdminHome(localBackend: true) else { return }
+        let entrance = app.buttons["admin.aiConfig"].firstMatch
+        guard entrance.waitForExistence(timeout: 10) else { return }
+        var pushes = 0
+        while !entrance.isHittable, pushes < 6 {
+            app.swipeUp()
+            pushes += 1
+        }
+        guard entrance.isHittable else { return }
+        entrance.tap()
+        let serverAi = app.descendants(matching: .any)["admin.aiConfig.serverAi"].firstMatch
+        let unavailable = app.descendants(matching: .any)["admin.unavailable"].firstMatch
+        let retry = app.descendants(matching: .any)["admin.aiConfig.retry"].firstMatch
+        guard pollUntil(timeout: 20, what: "AI の回数と金額の中身か、使えない・失敗の表示",
+                        { serverAi.exists || unavailable.exists || retry.exists }) else { return }
+        shoot(app, "02m-AI の回数と金額")
+        guard serverAi.exists else { return }
+        // 1人の月の金額を天井（100円）より上にすると、保存は押せず、直す所が出る
+        let userCap = app.textFields["admin.aiConfig.userCap"].firstMatch
+        pushes = 0
+        while userCap.exists && !userCap.isHittable && pushes < 6 {
+            app.swipeUp()
+            pushes += 1
+        }
+        guard userCap.exists, userCap.isHittable else { return }
+        userCap.tap()
+        userCap.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 4) + "150")
+        let invalid = app.descendants(matching: .any)["admin.aiConfig.invalid"].firstMatch
+        XCTAssertTrue(invalid.waitForExistence(timeout: 5), "範囲の外の金額で、直す所が出ない")
+        XCTAssertFalse(app.buttons["admin.aiConfig.save"].firstMatch.isEnabled, "範囲の外の金額で、保存が押せる")
+        shoot(app, "02n-AI の回数と金額（範囲の外）")
     }
 
     /// **設定から開いた「新しくなったこと」の履歴**（2026-10-18・`WhatsNewView(mode: .history)`）。
@@ -6280,7 +6317,8 @@ final class ScreenshotTests: JPUITestCase {
     /// たくさんの回は県のページと、1つのスタンプの札も撮る。
     /// `-JPPreviewStampBook empty|few|many`（Debug のみ・`PreviewSession.stampBookSample`）で見本の帳面を入れる
     /// （見本の利用者は自分の写真の口を叩けないため）。**出なければ撮らずに抜ける**。サーバーには何も送らない。
-    /// 2026-11-29 判断（札 #763）: マイページの「スタンプ帳」の荷札はなくした（入口は行った県の中）
+    /// 2026-11-29 判断（札 #763）: マイページの「スタンプ帳」の荷札はなくした（入口は行った県の中）。
+    /// 2026-12-21（板 18e）に旅の記録のタブの荷札へ戻した（`assertToolTags`）
     func testCapturesStampBook() {
         for (kind, tag) in [("empty", "87a-スタンプ帳（空）"), ("few", "87b-スタンプ帳（少し）"), ("many", "87c-スタンプ帳（たくさん）")] {
             let app = XCUIApplication.jp()
@@ -6299,7 +6337,6 @@ final class ScreenshotTests: JPUITestCase {
             let tabBar = app.tabBars.firstMatch
             guard tabBar.waitForExistence(timeout: 20), tabBar.buttons.count > 4 else { return }
             tabBar.buttons.element(boundBy: 4).tap()
-            XCTAssertFalse(app.buttons["trips.stampBook"].waitForExistence(timeout: 3), "マイページにスタンプ帳の荷札が残っている")
             // 2026-12-02（札 #794）: 「行った県」の札は、マイページの旅の記録の札を押した先の画面にある
             guard openTravelRecord(app) else { return XCTFail("マイページの旅の記録の札から旅の記録の画面へ行けない") }
             let visited = app.descendants(matching: .any)["profile.visitedMap"].firstMatch
@@ -6550,7 +6587,6 @@ final class ScreenshotTests: JPUITestCase {
         let travelSummary = app.descendants(matching: .any)["profile.travelSummary"].firstMatch
         guard travelSummary.waitForExistence(timeout: 20) else { return XCTFail("マイページに旅の記録の札が無い") }
         XCTAssertTrue(waitForLabel(travelSummary, "行った県 35 / 47", timeout: 10, contains: true), "旅の記録の札の数: \(travelSummary.label)")
-        XCTAssertFalse(app.buttons["trips.stampBook"].exists, "マイページにスタンプ帳の荷札が残っている")
         shoot(app, "86a-マイページの旅の記録の札（行った県の列）")
         // 旅の記録の画面の「行った県」の札（右にスタンプの数）
         guard openTravelRecord(app) else { return XCTFail("旅の記録の札から旅の記録の画面へ行けない") }
@@ -7278,9 +7314,10 @@ final class ScreenshotTests: JPUITestCase {
         return selectTripsTab(app)
     }
 
-    /// 頭の荷札の列（旅行プランと共同アルバムだけ・高さ 44pt）。トランクとすれちがい帳は 2026-12-11 にメニューへ移した（札 #875 の3）
+    /// 頭の荷札の列（旅行プラン、共同アルバム、旅のスタンプ帳・高さ 44pt）。トランクとすれちがい帳は 2026-12-11 にメニューへ移した
+    /// （札 #875 の3）。スタンプ帳は 2026-12-21 に足した（板 18e・横に送る列の3つ目）
     private func assertToolTags(_ app: XCUIApplication) {
-        for id in ["trips.plans", "trips.albums"] {
+        for id in ["trips.plans", "trips.albums", "trips.stampBook"] {
             let tag = app.buttons[id].firstMatch
             guard tag.waitForExistence(timeout: 10) else { XCTFail("荷札 \(id) が無い"); continue }
             // 端数の丸め（run 2156: 43.99999999999994）を許す。ほかの 44pt の見張りと同じ `44 - 0.01`
@@ -7416,11 +7453,13 @@ final class ScreenshotTests: JPUITestCase {
         }
     }
 
-    /// **≡ メニューの置き場**（2026-11-12・デザインの案 第10章「どこに何を置くか」）: 旅の準備・旅の楽しみ・ほか。
+    /// **≡ メニューの置き場**（2026-11-12・デザインの案 第10章「どこに何を置くか」）: 2026-12-21（板 18g）から Pro・旅を計画する・旅を残す・ほか。
     /// タブと重なる行（撮影地マップ・マイページ・保存）は無い。見本（`-JPPreviewTrunk`）ではトランクの行が必ず出るので、
     /// 出なければ落とす。とおまわり号の行は 2026-11-23 に消した（札 #709）ので、無いことも見る
     func testCapturesSiteMenuTools() {
-        let app = launchTrunk(["-JPPreviewTrunk", "YES", "-JPPreviewTrunkCoins", "3", "-JPPreviewPass", "YES"])
+        // 見本の利用者を Pro の人の姿にする（`-JPPreviewPro`）。Pro でない人は Pro の行で案内が開き、Pro の頁には来ない
+        let app = launchTrunk(["-JPPreviewTrunk", "YES", "-JPPreviewTrunkCoins", "3", "-JPPreviewPass", "YES",
+                               "-JPPreviewPro", "YES"])
         let menu = app.buttons["header.menu"].firstMatch
         guard menu.waitForExistence(timeout: 20) else { return XCTFail("見出しにメニューが無い") }
         menu.tap()
@@ -7430,19 +7469,38 @@ final class ScreenshotTests: JPUITestCase {
             XCTAssertFalse(app.buttons[id].firstMatch.exists, "タブと重なる \(id) が残っている")
         }
         Thread.sleep(forTimeInterval: 2)
-        shoot(app, "102m-メニュー（旅の準備）")
+        shoot(app, "102m-メニュー（Pro と旅を計画する）")
         let trunk = app.buttons["menu.trunk"].firstMatch
         guard trunk.waitForExistence(timeout: 10) else { return XCTFail("メニューに旅のトランクの行が無い") }
         scrollTo(trunk, in: app)
         XCTAssertFalse(app.buttons["menu.camper"].firstMatch.exists, "消したとおまわり号の行が残っている")
-        // 旅のスタンプ帳の行（2026-11-23・札 #712）。とおまわり号の行があった所（トランクの下）
-        for id in ["menu.tripPlans", "menu.albums", "menu.lightForecast", "menu.pass", "menu.trunk", "menu.stampBook"] {
+        // 旅のスタンプ帳の行（2026-11-23・札 #712）。2026-12-21（板 18g）: 一番上に Pro、行きたい場所の行も
+        for id in ["menu.pro", "menu.wishlist", "menu.tripPlans", "menu.albums", "menu.lightForecast", "menu.pass",
+                   "menu.trunk", "menu.stampBook"] {
             let row = app.buttons[id].firstMatch
             XCTAssertTrue(row.exists, "メニューに \(id) が無い")
             if row.exists { XCTAssertGreaterThanOrEqual(row.frame.height, 44, "\(id) が 44pt 未満") }
         }
+        // すれちがい帳の行の呼び名は押した先の題と同じ（板 18g）
+        XCTAssertTrue(app.buttons["menu.pass"].firstMatch.label.contains("すれちがい帳"), "メニューの呼び名が先の題とずれている")
         Thread.sleep(forTimeInterval: 1)
-        shoot(app, "102n-メニュー（旅の楽しみ）")
+        shoot(app, "102n-メニュー（旅を残す）")
+        // 一番上の Pro の行 → Pro の頁（Pro の人だけ。`SiteMenuView.proRow`）
+        let pro = app.buttons["menu.pro"].firstMatch
+        var pulls = 0
+        while pro.exists, !pro.isHittable, pulls < 5 {
+            app.swipeDown()
+            pulls += 1
+        }
+        guard pro.isHittable else { return XCTFail("メニューの Pro の行に届かない") }
+        pro.tap()
+        let manage = app.buttons["proPage.manage"].firstMatch
+        guard manage.waitForExistence(timeout: 15) else { return XCTFail("メニューの Pro の行を押しても Pro の頁が開かない") }
+        XCTAssertGreaterThanOrEqual(manage.frame.height, 44, "Pro の頁の「App Store で管理」が 44pt 未満")
+        XCTAssertTrue(app.buttons["proPage.aiTrips"].firstMatch.waitForExistence(timeout: 10), "Pro の頁に AI の行が無い")
+        XCTAssertTrue(app.buttons["proPage.pass"].firstMatch.exists, "Pro の頁に特別な乗車券の行が無い")
+        waitUntilStill(manage)
+        shoot(app, "102p-Pro の頁（18m）")
     }
 
     /// 「サインインの方法」（札 #601・2026-11-23 owner）。設定の「アカウント」の行 → 画面 → 「解除」→ 確かめ → 解除した後。
@@ -8226,8 +8284,9 @@ final class ScreenshotTests: JPUITestCase {
 
     /// **マップの行きたい場所と旅行プランの札**（板「12 最高の案」18b・2026-12-20）。行きたい場所を5か所と、
     /// 見本の旅行プラン3つ（`-JPTripPlanFixture`: 金沢・福井、函館、京都とブラジル）を持つ見本の利用者で地図を開く。札が2つの口（行きたい場所・旅行プランの件数）で、
-    /// 近くの写真と1段に並ぶこと、右の口を押すと旅行プランの一覧が1回で開くことを確かめる。
-    /// 近くの写真は現在地が取れた回だけ出るので、出たときだけ同じ段かを見る
+    /// 近くの写真と1段に並ぶことを確かめる。
+    /// 近くの写真は現在地が取れた回だけ出るので、出たときだけ同じ段かを見る。
+    /// 2026-12-21（板 18c）: 口を押すと地図の上に半分の高さのシートが開くことも見る
     func testCapturesMapWishlistBar() {
         let app = launchTrunk(["-JPTripPlanFixture", "YES", "-JPPreviewWishlist", "YES"])
         defer { app.terminate() }
@@ -8261,12 +8320,36 @@ final class ScreenshotTests: JPUITestCase {
         } else {
             note(app, "マップの行きたい場所の札", "現在地が取れず、近くの写真が出なかった（同じ段かは見ていない）")
         }
+        // 板 18c（2026-12-21）: 口を押すと地図の上に半分の高さのシート。右の口は旅行プランの側から開く
         guard plans.isHittable else { return XCTFail("旅行プランの口が押せない") }
         plans.tap()
+        let allPlans = app.buttons["map.wishSheet.allPlans"].firstMatch
+        XCTAssertTrue(allPlans.waitForExistence(timeout: 20), "旅行プランの口を押してもシートの旅行プランの側が開かない")
+        XCTAssertEqual(app.buttons.matching(identifier: "map.wishSheet.plan").count, 3, "シートに見本の旅行プラン3件が並ばない")
+        waitUntilStill(allPlans)
+        shoot(app, "13x-マップのシート（旅行プランの側・18c）")
+        // 行きたい場所の側: 5か所が並び、地図は上に見えたまま（半分の高さ）
+        let wishesTab = app.buttons["map.wishSheet.tab.wishes"].firstMatch
+        guard wishesTab.waitForExistence(timeout: 10) else { return XCTFail("シートに行きたい場所の側の切り替えが無い") }
+        wishesTab.tap()
+        let row = app.buttons["map.wishSheet.row"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 20), "シートに行きたい場所の行が出ない")
+        XCTAssertEqual(app.buttons.matching(identifier: "map.wishSheet.row").count, 5, "行きたい場所が見本の5か所でない")
+        XCTAssertGreaterThan(row.frame.minY, app.frame.height * 0.4, "シートが半分の高さで開いていない（地図が隠れる）")
+        XCTAssertGreaterThanOrEqual(row.frame.height, 44, "行きたい場所の行が 44pt 未満")
+        let create = app.buttons["map.wishSheet.create"].firstMatch
+        XCTAssertTrue(create.waitForExistence(timeout: 10), "シートに旅行プランを作る口が無い")
+        XCTAssertTrue(create.label.contains("この中から旅行プランを作る"), "何も選んでいないのに作る口の字が違う: \(create.label)")
+        row.tap()
+        waitForPredicate(create, "label CONTAINS %@", ["1か所で旅行プランを作る"], timeout: 10)
+        waitUntilStill(row)
+        shoot(app, "13y-マップのシート（行きたい場所を1か所選んだ・18c）")
+        // 旅行プランの一覧へは、シートの旅行プランの側のいちばん下の行から
+        app.buttons["map.wishSheet.tab.plans"].firstMatch.tap()
+        guard allPlans.waitForExistence(timeout: 10) else { return XCTFail("旅行プランの一覧への行が無い") }
+        allPlans.tap()
         XCTAssertTrue(app.navigationBars["旅行プラン"].firstMatch.waitForExistence(timeout: 20),
-                      "旅行プランの口を押しても旅行プランの一覧が開かない")
-        waitUntilStill(app.navigationBars["旅行プラン"].firstMatch)
-        shoot(app, "13x-旅行プラン（マップの札から1回）")
+                      "シートから旅行プランの一覧が開かない")
     }
 
     /// **はじめてのいいね**（お知らせ・`-JPPreviewFirstReaction`・2026-11-08・案 A）。見本の行は必ず出るが、

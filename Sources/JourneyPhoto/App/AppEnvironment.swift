@@ -29,6 +29,8 @@ final class AppEnvironment: ObservableObject {
     let adminInbox: AdminInboxService
     /// 管理画面の「AI の使用量」の口（管理者だけ・読むだけ・ユーザー API の `GET /user/admin/ai-usage`・2026-12-18）
     let adminAiUsage: AdminAiUsageService
+    /// 管理画面の「AI の回数と金額」の口（管理者だけ・ユーザー API の `GET/PUT /user/admin/ai-config`・2026-12-21）
+    let adminAiConfig: AdminAiConfigService
     let notifications: NotificationService
     let moderation: ModerationService
     let account: AccountService
@@ -106,6 +108,7 @@ final class AppEnvironment: ObservableObject {
         self.adminPhotos = AdminPhotoService(api: AppConfig.adminAPIBaseURL.map { APIClient.app(baseURL: $0, tokenProvider: tokenProvider) } ?? api)
         self.adminInbox = AdminInboxService(api: api)
         self.adminAiUsage = AdminAiUsageService(api: api)
+        self.adminAiConfig = AdminAiConfigService(api: api)
         self.spotWants = SpotWantsService(api: api)
         self.notifications = NotificationService(api: api)
         self.moderation = ModerationService(api: api)
