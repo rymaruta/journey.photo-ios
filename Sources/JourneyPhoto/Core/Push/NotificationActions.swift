@@ -162,6 +162,15 @@ enum NotificationActionPerformer {
         }
     }
 
+    /// 送れなかったメッセージの返信を、会話の欄に戻しておく（知らせを押して会話を開くと、書いた文が入っている・2026-12-21。
+    /// 前は知らせに「送り直せます」と出るのに、文はどこにも残っていなかった）。欄に打ちかけがあれば、後ろに足す
+    static func keepUnsent(_ step: NotificationActions.Step, in store: Locked<TypingDrafts> = TypingDrafts.session) {
+        guard case let .replyDM(conversationId, text) = step else { return }
+        let place = TypingDrafts.Place.dm(conversationId)
+        TypingDrafts.remember(DMUnsend.draft(current: TypingDrafts.recalled(place, from: store), returning: text),
+                              on: place, in: store)
+    }
+
     /// 送れなかったことを、端末の中の知らせで伝える（押すと元の知らせと同じ所が開く）
     static func noteFailure(_ step: NotificationActions.Step, userInfo: [String: String]) async {
         guard let body = NotificationActions.failureBody(step) else { return }

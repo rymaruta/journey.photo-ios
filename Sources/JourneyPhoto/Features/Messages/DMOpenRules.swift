@@ -21,6 +21,33 @@ enum DMOpenRules {
         return GroupText.opens(conversationId, me: owner)
     }
 
+    /// 待ったあとにすること
+    enum AfterWaiting: Equatable {
+        case open
+        /// 遅くなったので突然は開かず、吹き出しから見られると知らせる
+        case hint
+        /// ログインが切れていた
+        case signIn
+        /// 何も言わない（前の人あての通知、何分も後）
+        case nothing
+    }
+
+    /// ほかの画面が閉じたあとに、通知の会話をどうするか（お知らせの `takeActivityRequest` と同じ決まり・2026-12-21）。
+    /// - `openLimit` までに閉じられた回だけ開く。`hintLimit` までなら一言、それより後は何も言わない（何のことか分からない）
+    /// - 待っている間にログインした回は、開かずに一言だけ（今の人の会話のときだけ）
+    static func afterWaiting(conversationId: String, ownerWhenTapped: String?, currentUser: String?,
+                             waited: TimeInterval, openLimit: TimeInterval, hintLimit: TimeInterval) -> AfterWaiting {
+        guard let me = currentUser else {
+            return ownerWhenTapped == nil && waited <= hintLimit ? .signIn : .nothing
+        }
+        if waited <= openLimit,
+           opensAfterWaiting(conversationId: conversationId, ownerWhenTapped: ownerWhenTapped, currentUser: me,
+                             otherScreenShowing: false) { return .open }
+        guard ownerWhenTapped == nil || ownerWhenTapped == me, GroupText.opens(conversationId, me: me),
+              waited <= hintLimit else { return .nothing }
+        return .hint
+    }
+
     /// 開いている会話を10秒ごとに読み直してよいか（読み込み済みで、圏外でないとき）。
     /// 前面でない間は読み直しの輪そのものを回さない（`pollTaskKey`）
     static func refreshesNow(loaded: Bool, offline: Bool) -> Bool { loaded && !offline }

@@ -60,6 +60,34 @@ final class SiteLinkTests: XCTestCase {
         }
     }
 
+    /// アプリの中（会話）で押したリンクは、共有で配るトップの形（`/?photo=`・`/?p=`）も写真として読む
+    func testInAppReadsSharedTopForms() throws {
+        func inApp(_ text: String) -> SiteLink? { SiteLink.parseInApp(URL(string: text)!, base: base) }
+        XCTAssertEqual(inApp("https://journey-photo.com/?photo=p_123"), .photo("p_123"))
+        XCTAssertEqual(inApp("https://journey-photo.com?photo=p_123"), .photo("p_123"))
+        XCTAssertEqual(inApp("https://journey-photo.com/?p=A0E0E987"), .shortPhoto("a0e0e987"))
+        // アプリが配る短縮リンクをそのまま読める
+        let short = try XCTUnwrap(PhotoLink.shortURL(photoId: "a0e0e987-0000-4111-8222-333344445555"))
+        XCTAssertEqual(SiteLink.parseInApp(short), .shortPhoto("a0e0e987"))
+        // 外から届くリンクと同じ形も読む
+        XCTAssertEqual(inApp("https://journey-photo.com/spots/kiyomizudera"), .spot("kiyomizudera"))
+        for text in ["https://journey-photo.com/", "https://journey-photo.com/?p=xyz", "https://journey-photo.com/?photo=a%2Fb",
+                     "https://journey-photo.com/terms?photo=p_123", "https://example.com/?photo=p_123"] {
+            XCTAssertNil(inApp(text), text)
+        }
+    }
+
+    func testShortIdNeedsExactlyOneMatch() throws {
+        let one = try photo("a0e0e987-0000-4111-8222-333344445555")
+        let other = try photo("b0e0e987-0000-4111-8222-333344445555")
+        let same = try photo("A0E0E987-1111-4111-8222-333344445555")
+        XCTAssertEqual(SiteLinkPhotoLookup.photoId(short: "a0e0e987", in: [one, other]), one.id)
+        // 一覧と自分の写真の両方に在る同じ写真は1枚と数える
+        XCTAssertEqual(SiteLinkPhotoLookup.photoId(short: "a0e0e987", in: [one, one]), one.id)
+        XCTAssertNil(SiteLinkPhotoLookup.photoId(short: "a0e0e987", in: [one, same]), "2枚あるのに片方を開く")
+        XCTAssertNil(SiteLinkPhotoLookup.photoId(short: "ffffffff", in: [one]))
+    }
+
     func testIgnoresOtherSitesAndSchemes() {
         XCTAssertNil(parse("https://example.com/photo/p_123"))
         XCTAssertNil(parse("https://journey-photo.com.example.com/photo/p_123"))

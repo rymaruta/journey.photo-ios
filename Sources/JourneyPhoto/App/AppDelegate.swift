@@ -141,7 +141,10 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
         default:
             let failureInfo = NotificationActions.failureUserInfo(userInfo)
             let sent = await NotificationActionPerformer.perform(step)
-            if !sent { await NotificationActionPerformer.noteFailure(step, userInfo: failureInfo) }
+            if !sent {
+                await NotificationActionPerformer.keepUnsent(step)
+                await NotificationActionPerformer.noteFailure(step, userInfo: failureInfo)
+            }
             return
         }
         // どこへ行くかの順番と判断は `NotificationTap.resolve`（値で試験している）。ここは行き先を開くだけ
@@ -338,6 +341,18 @@ enum ModalProbe {
             // 間に「何も出ていない」と答えると、出せないシートを true にしてしまう
             for window in windowScene.windows {
                 if window.rootViewController?.presentedViewController != nil { return true }
+            }
+        }
+        return false
+    }
+
+    /// 出ている画面（シート）の上に、さらに画面が出ているか（お知らせから開いた写真の編集など）。
+    /// 下のシートを閉じると上の書きかけごと消えるので、閉じる前に見る（2026-12-21）
+    static func isStacked() -> Bool {
+        for scene in UIApplication.shared.connectedScenes {
+            guard let windowScene = scene as? UIWindowScene else { continue }
+            for window in windowScene.windows {
+                if window.rootViewController?.presentedViewController?.presentedViewController != nil { return true }
             }
         }
         return false

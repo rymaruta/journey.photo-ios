@@ -10,7 +10,7 @@ import UIKit
 /// - リクエストとして届いた会話は、上に案内の帯（承認／削除）。返信した時点で承認になる
 /// - 相手が退会: 過去のやりとりは読める。送信欄の代わりに理由と「会話を削除」
 /// - ブロック中（した側）は「ブロックを解除」、された側・消えた会話は「この会話は表示できません」
-/// - 圏外: 上に帯。送信は押せない。送れなかった1通は破線の縁＋「もう一度送る」
+/// - 圏外: 上に帯。送信は押せない。送れなかった1通は破線の縁＋「もう一度送る」。会話から戻って開き直しても残る（`DMOutbox`）
 /// - 開いている間は `?since=` で読み直す（`DMRules.pollInterval`・前面にいる間だけ）
 /// - **まだ会話が無い相手**（プロフィールの「メッセージ」・受信箱の「新しいメッセージ」から・2026-11-10 判断）は、
 ///   `GET` の 404 `notFound` を「これから始まる」と読み、空の会話の画面から1通目を送れる（サーバーは送れば会話を作る）。
@@ -19,7 +19,7 @@ import UIKit
 /// **2026-11-11 作り直し（札 #541・owner 承認の案C「黒塗りに真鍮の縁」）**:
 /// - 自分の吹き出しは accent-soft の塗り＋真鍮 1pt の縁＋白の字（`DMBubbleColors`）。続けて送った吹き出しは付け根の側の角を
 ///   6 に詰めて1かたまりに（`DMText.joinsPrevious`）。最大幅は会話の幅の 78%（固定の 304 をやめた）
-/// - 本文の URL は押せるリンク（真鍮の下線・`DMLinks`・開く先は Safari）。承認前は今までどおりサーバーが URL を断る
+/// - 本文の URL は押せるリンク（真鍮の下線・`DMLinks`・このサイトの頁は `ConversationLinks`、ほかは Safari）。承認前は今までどおりサーバーが URL を断る
 /// - 送った写真の札（`DMPhotoQuote`・幅 220 の 4:5・押すと写真の詳細）。ストーリーへの返信の写真は 104×138
 /// - 送るボタンは真鍮の塗りに墨（板「写真の無い画面の主ボタン＝送信」・今までは白）。入力欄の縁は outline #666666
 ///   （白 20% は黒地 1.66:1 で部品の縁の 3:1 に届かなかった）。リクエストの帯の「承認」も真鍮の塗り・「削除」の縁は outline
@@ -72,7 +72,7 @@ struct DMConversationView: View {
     /// 断られて欄に戻した本文。**戻したこと自体は「打ち始めた」に数えない**（2026-11-10 run 937 の数:
     /// 送った 1・断られた 1・断りの文が消えた 1——欄に戻した変化で、出したばかりの断りの文を消していた）
     @State private var restoredDraft: String?
-    /// 送るために欄を空にした（その変化では打ちかけの文を忘れない・送れたときだけ忘れる・`TypingDrafts.fieldChanged`）
+    /// 送るために欄を空にした（打ちかけの文は送り始めに `keep` が箱へ移す。その変化では触らない・`TypingDrafts.fieldChanged`）
     @State private var clearedToSend = false
     @State private var working = false
     @State private var showDeleteConfirm = false
@@ -91,6 +91,9 @@ struct DMConversationView: View {
     private var reduceMotion: Bool { systemReduceMotion || PreviewSession.reduceMotion }
     /// 会話の幅（吹き出しの最大幅＝この 78%）
     @State private var threadWidth: CGFloat = 0
+    /// いちばん下の近くにいるか（`DMBottomFollow`）と、離れて読んでいる間に届いた通があるか（`DMNewMessagesButton`）
+    @State private var follow = DMBottomFollow()
+    @State private var hasNew = false
     /// 引用札の見せ方に使う時刻。**開いている間に期限が来たら進めて描き直す**（「タップで見る」を残さない）
     @State private var cardClock = Date()
     @FocusState private var fieldFocused: Bool
@@ -129,6 +132,10 @@ struct DMConversationView: View {
     @State private var openedGroup: GroupOpen?
     /// 欄の左の「＋」のトレイ（2026-12-11・札 #875・`DMAttachModel`）。旅行プランは上の `tripPlans`（同じ一覧の口）を使う
     @StateObject private var attach = DMAttachModel()
+
+    /// 送っている・送れなかった通の箱と、その置き場（`DMOutbox`）
+    private var outbox: DMOutbox { DMOutbox.shared }
+    private var place: TypingDrafts.Place { .dm(conversationId) }
 
     /// 受信箱の行（読み込む前の見出しの名前に使う）
     private var seed: DMThread? { store.inbox.items.first { $0.id == conversationId } }
@@ -242,6 +249,9 @@ struct DMConversationView: View {
                 footer
             }
         }
+        // 届いたリンクのうち、このサイトの写真・人・観光スポットは会話の上に積む
+        .modifier(ConversationLinks(peerId: peerId, notice: $actionError))
+        .viewTypeBoundary()   // 型の境目（修飾子を足した分、型の入れ子を深くしない・`viewTypeBoundary`）
         // 承認した直後の知らせ（上に出す。下は書く欄とキーボード・2026-11-16 判断 A8・模型 MBEk の A8）
         .overlay(alignment: .top) {
             if let acceptedNotice {
@@ -351,6 +361,12 @@ struct DMConversationView: View {
                 arriveAccepted()
             }
         }
+        // 前に送れなかった通を戻し、離れている間に片づいた通を受け取る（先に受け口を作ってから戻す・間に片づいた分を落とさない）
+        .task(id: conversationId) {
+            let settlements = outbox.settlements(on: place)
+            log.adopt(outbox.items(on: place))
+            for await settled in settlements { await take(settled) }
+        }
         // 開いている間だけ読み直す（前面・電波あり）
         .task(id: DMOpenRules.pollTaskKey(conversationId: conversationId, foreground: scenePhase == .active)) { await poll() }
         // 引用札の期限が来たら描き直す（`since` の読み直しでは古い通の札は届き直さない・2026-11-10 再確認の指摘）
@@ -363,6 +379,10 @@ struct DMConversationView: View {
         .onAppear { router.conversationOpened(conversationId) }
         // 打ちかけの文を欄に戻す（会話から戻って開き直したとき。積んだ画面から戻っただけなら欄はそのまま）
         .onAppear { if draft.text.isEmpty { draft.text = TypingDrafts.recalled(.dm(conversationId)) } }
+        // 会話を開いたまま裏にいる間に、通知から書いた返信が送れなかった: 前面に戻ったら欄に戻す
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active, draft.text.isEmpty { draft.text = TypingDrafts.recalled(.dm(conversationId)) }
+        }
         .onDisappear { router.conversationClosed(conversationId) }
         // この会話の通知が前面で届いた: 10秒を待たずに読み直す
         .onChange(of: router.dmArrival) { _, arrival in
@@ -559,6 +579,7 @@ struct DMConversationView: View {
                         DMOutgoingRow(item: item, me: auth.userId, threadWidth: threadWidth) {
                             Task { await retry(item.clientId) }
                         }
+                        .modifier(DMUnsentMenu(item: item) { removeUnsent(item.clientId) })
                         .id(item.clientId)
                     }
                     Color.clear.frame(height: 1).id(Self.bottomId)
@@ -566,13 +587,18 @@ struct DMConversationView: View {
                 .padding(.horizontal, JPSpace.gutter)
                 .padding(.top, JPSpace.xxs)
                 .padding(.bottom, JPSpace.s)
+                .onGeometryChange(for: DMScrollPoint.self) { proxy in DMScrollPoint(proxy) } action: { point in
+                    follow.moved(to: point)
+                    if hasNew, follow.isNear { hasNew = false }
+                }
             }
             .scrollDismissesKeyboard(.interactively)
             // 吹き出しの最大幅（会話の幅の 78%）のために幅を読む
             .onGeometryChange(for: CGFloat.self) { proxy in proxy.size.width } action: { width in
                 threadWidth = width
             }
-            .onAppear { proxy.scrollTo(Self.bottomId, anchor: .bottom) }
+            // 昔のやりとりから写真や人の頁を開いて戻ったときは、読んでいた所のまま
+            .onAppear { if follow.isNear { proxy.scrollTo(Self.bottomId, anchor: .bottom) } }
             // 「＋」のトレイが開き終えたら、縮んだ会話の最後の通まで送る（模型: 会話が上へ押し上がる・`DMAttachModel.settledOpens`）
             .onChange(of: attach.settledOpens) { _, _ in
                 // 「視差効果を減らす」では動かさずに送る
@@ -581,11 +607,20 @@ struct DMConversationView: View {
                 }
             }
             .onChange(of: log.messages.count + log.outgoing.count) { old, new in
+                guard DMBottomScroll.follows(isNear: follow.isNear, sending: log.isSending) else {
+                    if new > old, log.messages.last?.mine == false { hasNew = true }
+                    return
+                }
                 // 通が減ったとき（送信の取り消し）は動きを付けずに送る（`DMBottomScroll`・2026-11-18 判断）
                 if DMBottomScroll.animates(from: old, to: new) {
                     withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(Self.bottomId, anchor: .bottom) }
                 } else {
                     proxy.scrollTo(Self.bottomId, anchor: .bottom)
+                }
+            }
+            .overlay(alignment: .bottom) {
+                if hasNew {
+                    DMNewMessagesButton { proxy.scrollTo(Self.bottomId, anchor: .bottom) }
                 }
             }
         }
@@ -747,6 +782,8 @@ struct DMConversationView: View {
                     .foregroundStyle(WebTheme.text2)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
+                // 欄が無いので、写真やリンクを開けなかった一言はここに出す（グループの外された会話と同じ）
+                if let actionError { noteRow(actionError, error: true) }
                 // 2026-11-14 判断（前回の点検の残り・板「危険の色は danger #F0565A（削除、通報）」）: 危険の線のボタン
                 // （`JPOutlineTone.danger`）。前は白の線のボタンで、消す操作に見えなかった。確かめのダイアログは今のまま。
                 // 2026-11-21 判断（札 #679）: 線から赤の塗りに白の字へ（iOS のふつうの「削除」・アプリ全体でそろえた）
@@ -766,7 +803,7 @@ struct DMConversationView: View {
     private func edited(old: String, new: String) {
         let kept = PostLimits.limited(old: old, new: new, limit: DMRules.textMax)
         if kept != new { draft.text = kept }
-        // 打ちかけの文を覚える。送るために空にした回は忘れない（送れたら `deliver` が忘れる）
+        // 打ちかけの文を覚える。送るために空にした回は触らない（`keep` が箱へ移してある）
         TypingDrafts.fieldChanged(kept, on: .dm(conversationId), clearedToSend: clearedToSend)
         clearedToSend = false
         let edit = DMOpenRules.fieldEdit(old: old, new: new, restoredDraft: restoredDraft, hasRefusal: fieldError != nil)
@@ -927,6 +964,7 @@ struct DMConversationView: View {
         guard canBeginAttached else { return nil }
         let clientId = DMRules.newClientId()
         guard log.begin(text: text, clientId: clientId, attached: true, photo: photo) else { return nil }
+        keep(clientId)
         actionError = nil
         setAttachOpen(false)
         return clientId
@@ -957,8 +995,12 @@ struct DMConversationView: View {
             _ = try await environment.tripShare.share(planId: plan.planId, with: peer.id)
         } catch {
             _ = log.withdraw(clientId)
-            actionError = (error as? LocalizedError)?.errorDescription
+            let reason = (error as? LocalizedError)?.errorDescription
                 ?? L("旅行プランを共有できませんでした", "Couldn't share the trip")
+            outbox.withdrawn(clientId, on: place, reason: reason)
+            actionError = reason
+            // 会話から離れていた回は、今いる画面で知らせる（共有していないので、知らせの1通は残さない）
+            if !isShowing { toasts.show(reason, kind: .failure) }
             return
         }
         await deliver(text: text, clientId: clientId, planShared: true)
@@ -1015,12 +1057,17 @@ struct DMConversationView: View {
     // MARK: - 読む
 
     private func load() async {
-        if meta == nil { phase = .loading }
+        if meta == nil {
+            phase = .loading
+            // 会話を描き直すので、下から見せる
+            follow = DMBottomFollow()
+        }
         do {
             let fetched = try await environment.dm.conversation(conversationId)
             guard !Task.isCancelled else { return }
             meta = fetched
             log.replace(with: fetched.items)
+            forgetArrived()
             phase = .loaded
             await markRead()
         } catch let refused as DMService.Refused where DMStart.loadOutcome(refused, starting: startingWith != nil) == .opensEmpty {
@@ -1071,6 +1118,7 @@ struct DMConversationView: View {
         } else {
             log.merge(fetched.items)
         }
+        forgetArrived()
         if PreviewSession.dm {
             let back = fetched.items.filter { unsendProbe.unsent.contains($0.id) && log.messages.map(\.id).contains($0.id) }
             unsendProbe.readded += back.count
@@ -1096,6 +1144,7 @@ struct DMConversationView: View {
         guard sendEnabled(draft.text), !text.isEmpty || photo != nil else { return }
         let clientId = DMRules.newClientId()
         guard log.begin(text: text, clientId: clientId, photo: photo) else { return }
+        keep(clientId)
         // 前の断りの文（「この写真は送れなくなりました」など）を残さない
         actionError = nil
         clearedToSend = true
@@ -1107,7 +1156,50 @@ struct DMConversationView: View {
     /// 送れなかった1通を、**同じ鍵のまま**もう一度送る
     private func retry(_ clientId: String) async {
         guard !connectivity.isOffline, !log.isSending, let item = log.retryItem(clientId) else { return }
+        keep(clientId)
         await deliver(text: item.text, clientId: clientId, photoId: item.photo?.id)
+    }
+
+    /// この会話を見ているか（人の頁などを上に積んでいる間・会話から戻ったあとは偽）
+    private var isShowing: Bool { router.openConversationId == conversationId }
+
+    /// 送り始めた1通を箱に覚える。打った文はここからは箱が持つので、欄の控えからは外す（開き直したときに、
+    /// 送っている吹き出しと欄の両方に同じ文を出さない）
+    private func keep(_ clientId: String) {
+        guard let item = log.outgoing.first(where: { $0.clientId == clientId }) else { return }
+        outbox.put(item, on: place)
+        if DMSendRules.forgetsTypingDraft(item) { TypingDrafts.sent(item.text, on: place) }
+    }
+
+    /// 読んだ会話に入っていた通は、箱からも外す（答えは落ちたが届いていた）
+    private func forgetArrived() {
+        outbox.remove(Set(log.messages.map(\.id)), on: place)
+    }
+
+    /// 送れなかった1通を消す（長押しの「削除」）
+    private func removeUnsent(_ clientId: String) {
+        _ = log.withdraw(clientId)
+        outbox.remove([clientId], on: place)
+    }
+
+    /// 前に開いていた画面から送った1通が片づいた。**この画面が送った分は `deliver` が済ませているので、控えにもう無い**
+    private func take(_ settled: DMOutbox.Settled) async {
+        switch settled.outcome {
+        case .failed:
+            log.adopt(outbox.items(on: place))
+        case .delivered(let message):
+            guard log.outgoing.contains(where: { $0.clientId == settled.clientId }) else { return }
+            log.succeed(settled.clientId, with: message)
+            await afterDelivered()
+        case .withdrawn(let toField, let reason):
+            guard let back = log.withdraw(settled.clientId) else { return }
+            if toField {
+                if !back.isEmpty { returnToField(back) }
+                fieldError = reason
+            } else {
+                actionError = reason
+            }
+        }
     }
 
     /// 1通を送る。`photoId` は「＋」から送る写真（`DMAttach`）
@@ -1121,28 +1213,18 @@ struct DMConversationView: View {
         do {
             let result = try await environment.dm.send(conversationId, text: text, clientId: clientId, photoId: photoId)
             log.succeed(clientId, with: result.message)
+            outbox.delivered(clientId, on: place, message: result.message)
             if draftPhoto { photoDraft.succeeded() }
-            // 送れたときだけ打ちかけの文を忘れる（送っている間に打ち直した文は残す）
-            if DMSendRules.forgetsTypingDraft(item) { TypingDrafts.sent(text, on: .dm(conversationId)) }
-            // 受け取ったリクエストに返信した＝承認（受信箱へ移す）
-            // 手元の会話も承認済みに（`accept()` と同じ・旅行プランの札などが止まったままにならない）
-            if isIncomingRequest {
-                store.apply { $0.accepting(conversationId) }
-                meta = meta?.acceptedLocally
-            }
-            if isNew {
-                // 1通目で会話ができた。会話をはじめから読み、受信箱にも出す（`since` はまだ無い）
-                newSent += 1
-                await adoptCreatedConversation()
-            } else {
-                // 残りの通数・置き場所はサーバーが正（送ったあとの姿を読み直す）
-                await refreshSince()
-            }
+            await afterDelivered()
         } catch let refused as DMService.Refused {
             probe.refusals += 1
-            switch DMSendRules.refusal(status: refused.status, code: refused.code, draftPhoto: draftPhoto, attached: attached) {
+            let refusal = DMSendRules.refusal(status: refused.status, code: refused.code, draftPhoto: draftPhoto, attached: attached)
+            switch DMSendRules.shown(refusal, isShowing: isShowing) {
             case .unavailable:
                 _ = log.withdraw(clientId)
+                outbox.withdrawn(clientId, on: place)
+                // 打った文は控えに残す（また話せるようになったら欄に戻る）
+                if DMSendRules.forgetsTypingDraft(item) { TypingDrafts.remember(text, on: place) }
                 phase = .unavailable
             case .photoDraft:
                 // 持ってきた写真の1通: 写真が見られなくなった・承認前なら札を下ろす。打った文は欄に戻す。
@@ -1150,22 +1232,49 @@ struct DMConversationView: View {
                 photoDraft.refused(code: refused.code)
                 if let back = log.withdraw(clientId), !back.isEmpty { returnToField(back) }
                 actionError = DMPhotoDraftRules.actionText(code: refused.code, fallback: refused.errorDescription)
+                outbox.withdrawn(clientId, on: place, toField: true, reason: actionError)
             case .attached:
                 // 押し直しても通らない断り（承認前・送れない写真など）: 札を外し、欄の上に訳を出す
                 _ = log.withdraw(clientId)
                 actionError = DMAttach.refusalText(refused, planShared: planShared)
+                outbox.withdrawn(clientId, on: place, reason: actionError)
             case .toField:
                 // 吹き出しにせず、入力に戻す（URL・上限・ブロック中など。押し直しても通らない）
                 if let back = log.withdraw(clientId) { returnToField(back) }
+                outbox.withdrawn(clientId, on: place, toField: true, reason: refused.errorDescription)
                 fieldError = refused.errorDescription
                 if refused.code == "requestLimit" { await refreshSince() }
             case .retry:
-                log.fail(clientId, reason: refused.errorDescription ?? L("送れませんでした", "Couldn't send"))
-                if planShared { actionError = DMAttach.planSharedButNotSent }
+                failed(clientId, refused, planShared: planShared)
             }
         } catch {
-            log.fail(clientId, reason: (error as? LocalizedError)?.errorDescription ?? L("送れませんでした", "Couldn't send"))
-            if planShared { actionError = DMAttach.planSharedButNotSent }
+            failed(clientId, error, planShared: planShared)
+        }
+    }
+
+    /// 送れなかった: 吹き出しに訳と「もう一度送る」を出す
+    private func failed(_ clientId: String, _ error: Error, planShared: Bool) {
+        let reason = (error as? LocalizedError)?.errorDescription ?? L("送れませんでした", "Couldn't send")
+        log.fail(clientId, reason: reason)
+        outbox.failed(clientId, on: place, reason: reason)
+        if planShared { actionError = DMAttach.planSharedButNotSent }
+    }
+
+    /// 1通が送れたあと
+    private func afterDelivered() async {
+        // 受け取ったリクエストに返信した＝承認（受信箱へ移す）
+        // 手元の会話も承認済みに（`accept()` と同じ・旅行プランの札などが止まったままにならない）
+        if isIncomingRequest {
+            store.apply { $0.accepting(conversationId) }
+            meta = meta?.acceptedLocally
+        }
+        if isNew {
+            // 1通目で会話ができた。会話をはじめから読み、受信箱にも出す（`since` はまだ無い）
+            newSent += 1
+            await adoptCreatedConversation()
+        } else {
+            // 残りの通数・置き場所はサーバーが正（送ったあとの姿を読み直す）
+            await refreshSince()
         }
     }
 
