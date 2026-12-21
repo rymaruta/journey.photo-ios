@@ -372,12 +372,12 @@ struct ProBenefit: Identifiable, Equatable {
                        title: L("AI に頼む、旅行プランを作る", "Ask AI and plan trips"),
                        body: L("「探す」で AI に聞くのは1日\(AskLimits.proDay)回、月\(AskLimits.proMonth)回。旅行プランは月\(TripAILimits.pro)回",
                                "Ask AI in Search \(AskLimits.proDay) a day, \(AskLimits.proMonth) a month. Trip plans \(TripAILimits.pro) a month")),
-            // 2026-12-10 判断（設定の案 A）: 特典の名前を設定の行と同じ呼び名に（「行きたい場所の朝焼けと夕焼けの予報」「圏外で開ける旅」）。
+            // 2026-12-10 判断（設定の案 A）: 特典の名前を設定の行と同じ呼び名に（当時は「行きたい場所の光と天気」「圏外で開ける旅」。2026-12-21 に「朝焼けと夕焼けの予報」）。
             // 説明は言い切る短い文に
             ProBenefit(icon: .light,
                        title: LightForecastText.screenTitle,
-                       body: L("朝焼けが見えそうなら、前の晩に知らせます",
-                               "We\u{2019}ll tell you the evening before a likely sunrise glow")),
+                       body: L("行きたい場所の今週の予報。朝焼けが見えそうなら、前の晩に知らせます",
+                               "This week\u{2019}s forecast for your wishlist places, and an alert the evening before a likely sunrise glow")),
             ProBenefit(icon: .offline,
                        title: OfflineTripText.featureName,
                        // 2026-10-09 owner: 「迷わない」をやめる（道案内はしない。地図は画像で、拡大も経路も無い）

@@ -1,6 +1,7 @@
 import Foundation
 
-/// 行きたい場所の朝焼けと夕焼けの予報（Pro・デザインの板 LightAlert・2026-10-09。2026-12-10 に「光と天気の知らせ」から、2026-12-21 に「行きたい場所の朝焼けと夕焼けの予報」から改めた）の
+/// 朝焼けと夕焼けの予報（Pro・デザインの板 LightAlert・2026-10-09。2026-12-10 に「光と天気の知らせ」から「行きたい場所の光と天気」へ、
+/// 2026-12-21 に今の名前へ改めた。メニューの1行に収まるよう「行きたい場所の」は題から外し、設定の行の説明と Pro の案内の説明に入れた）の
 /// **画面に出すものを決める純粋な部分**。
 /// 通信は `LightForecastService`、画面は `LightForecastView`。
 ///
@@ -29,7 +30,7 @@ import Foundation
 enum LightForecastText {
 
     /// 画面の題と、設定の行の名前（2026-12-10 判断: 同じ名前にそろえた。Pro の案内の特典の名前も同じ）
-    static var screenTitle: String { L("行きたい場所の朝焼けと夕焼けの予報", "Sunrise and sunset forecast for wishlist places") }
+    static var screenTitle: String { L("朝焼けと夕焼けの予報", "Sunrise and sunset forecast") }
 
     // MARK: - 時間帯
 

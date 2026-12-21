@@ -119,7 +119,7 @@ final class SettingsOutlineTests: XCTestCase {
     /// 呼び名をそろえる（2026-12-10 判断・案 A）
     func testNamesMatchAcrossScreens() throws {
         XCTAssertEqual(OfflineTripText.featureName, "圏外で開ける旅")
-        XCTAssertEqual(LightForecastText.screenTitle, "行きたい場所の朝焼けと夕焼けの予報")
+        XCTAssertEqual(LightForecastText.screenTitle, "朝焼けと夕焼けの予報")
         XCTAssertEqual(NameSideText.title, "名前の横のバッジ")
         XCTAssertEqual(NameSideText.none, "なし")
         XCTAssertEqual(CompositionCatalogText.title, "構図一覧")
