@@ -372,7 +372,7 @@ struct ProBenefit: Identifiable, Equatable {
                        title: L("AI に頼む、旅行プランを作る", "Ask AI and plan trips"),
                        body: L("「探す」で AI に聞くのは1日\(AskLimits.proDay)回、月\(AskLimits.proMonth)回。旅行プランは月\(TripAILimits.pro)回",
                                "Ask AI in Search \(AskLimits.proDay) a day, \(AskLimits.proMonth) a month. Trip plans \(TripAILimits.pro) a month")),
-            // 2026-12-10 判断（設定の案 A）: 特典の名前を設定の行と同じ呼び名に（「行きたい場所の光と天気」「圏外で開ける旅」）。
+            // 2026-12-10 判断（設定の案 A）: 特典の名前を設定の行と同じ呼び名に（「行きたい場所の朝焼けと夕焼けの予報」「圏外で開ける旅」）。
             // 説明は言い切る短い文に
             ProBenefit(icon: .light,
                        title: LightForecastText.screenTitle,
