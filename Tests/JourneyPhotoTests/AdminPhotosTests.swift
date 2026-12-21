@@ -774,7 +774,7 @@ final class AdminPhotosTests: XCTestCase {
         }
         let nameless = try XCTUnwrap(rows.first { $0.id == "p5" })
         XCTAssertEqual(AdminPhotoText.author(nameless.photo), "名前なし", "名前の無い写真に ID を出している")
-        let all = [AdminText.title, AdminText.review, AdminText.reviewDetail, AdminText.web, AdminText.webDetail,
+        let all = [AdminText.title, AdminText.review, AdminText.reviewDetail, AdminAiConfigText.title, AdminAiConfigText.detail,
                    AdminPhotoText.deleteTitle, AdminPhotoText.deleteMessage, AdminPhotoText.republishMessage]
             + AdminPhotoFilter.allCases.map(\.title) + AdminPhotoFilter.allCases.map(\.emptyText)
         for text in all {

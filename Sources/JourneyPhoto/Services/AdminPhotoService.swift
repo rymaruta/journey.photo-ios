@@ -20,7 +20,7 @@ protocol AdminPhotoServing: Sendable {
     @discardableResult func delete(_ id: String) async throws -> AdminStaticPage
 }
 
-/// 非公開・削除のあと、検索から開ける個別ページ（静的な HTML）が残るか。**言葉は Web の管理画面と同じ**
+/// 非公開・削除のあと、検索から開ける個別ページ（静的な HTML）が残るか。**言葉は前の Web の管理画面と同じ**
 /// （photo-gallery の `lib/utils/staticPage.ts`）。サーバーが作り直しを頼めなかったときだけ印が付く
 enum AdminStaticPage: Equatable {
     case fresh
