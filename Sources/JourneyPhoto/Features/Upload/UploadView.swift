@@ -1917,7 +1917,6 @@ struct UploadView: View {
             .clipShape(RoundedRectangle(cornerRadius: JPRadius.xs))
     }
 
-    @ViewBuilder
     /// 「一緒に行った人」の行（最高の案 21h）。押すと、おたがいにフォローしている人から選ぶシート。
     /// 選んだ人の名前を並べ、相手が認めると写真に名前が出ることを1行で添える
     private var companionsRow: some View {
@@ -1942,6 +1941,7 @@ struct UploadView: View {
         }
     }
 
+    @ViewBuilder
     private var songRow: some View {
         if let song = model.song {
             Menu {
