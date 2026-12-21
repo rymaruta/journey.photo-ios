@@ -53,8 +53,9 @@ enum ProChapters {
         var key: String { "pro\(season.keyName)\(year)" }
         /// 名前の横の画面の札（板: 「秋 2026」）
         var shortName: String { "\(season.label) \(year)" }
-        /// 読み上げ・お知らせ（「秋のメダル 2026」。2026-12-21 に「秋の章 2026」から）
-        var fullName: String { L("\(season.ja)のメダル \(year)", "\(season.en) medal \(year)") }
+        /// 読み上げ・お知らせ（「秋 2026」）。2026-12-21 に「秋の章 2026」から改めた。**「章」「メダル」を名前に入れない**
+        /// ——読み上げ（「〜 のメダル」）、トランク（「メダル: 〜」）、お知らせ（「〜のメダルを手に入れました」）が後ろに足すので二重になる
+        var fullName: String { shortName }
         /// 絵の名前（`medal-pro-autumn-2026`。小さい絵は `-s`）
         var imageBase: String { "medal-pro-\(season.rawValue)-\(year)" }
     }

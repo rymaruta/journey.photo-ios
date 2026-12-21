@@ -547,7 +547,7 @@ final class ProBadgeTests: XCTestCase {
         XCTAssertEqual(BadgeCatalog.metal("supporterYear", tier: 2), .brass)
         XCTAssertEqual(BadgeCatalog.metal("proAutumn2026", tier: 1), .brass)
         XCTAssertEqual(BadgeCatalog.name("proAutumn2026"), "秋 2026")
-        XCTAssertEqual(BadgeCatalog.fullName("proAutumn2026", tier: 1), "秋のメダル 2026")
+        XCTAssertEqual(BadgeCatalog.fullName("proAutumn2026", tier: 1), "秋 2026")
         XCTAssertEqual(BadgeCatalog.fullName("supporterYear", tier: 2), "続けた年\u{2002}2年目")
         XCTAssertEqual(BadgeCatalog.discRatio("proAutumn2026"), 0.91)
     }
@@ -582,5 +582,25 @@ final class ProBadgeTests: XCTestCase {
         XCTAssertEqual(BadgeCatalog.owned(badges).map(\.key), ["supporter", "proAutumn2026", "proWinter2026"])
         let shelf = BadgeCatalog.shelf(badges: badges, progress: nil).map(\.key)
         XCTAssertEqual(shelf, ["supporter", "proAutumn2026", "proWinter2026"])
+    }
+}
+
+/// メダルの名前は「〜 のメダル」「メダル: 〜」「〜のメダルを手に入れました」に続けても二重にならない（2026-12-21）。
+/// 季節の名前を「秋のメダル 2026」にしたら、読み上げが「秋のメダル 2026 のメダル」になった。名前に「章」「メダル」を入れない
+final class BadgeNameJoinTests: XCTestCase {
+
+    func testNamesNeverSayMedalTwice() {
+        let keys = BadgeCatalog.kinds.map(\.key) + ["proAutumn2026", "proWinter2026"]
+        for key in keys {
+            for tier in 1...3 {
+                let name = BadgeCatalog.fullName(key, tier: tier)
+                XCTAssertFalse(name.contains("メダル") || name.contains("章"), "\(key): \(name)")
+            }
+        }
+        XCTAssertEqual(BadgeCatalog.fullName("proAutumn2026", tier: 1), BadgeCatalog.name("proAutumn2026"),
+                       "季節の名前は短い名前と同じ（Web の「秋（2026）」と同じ中身）")
+        XCTAssertEqual(TrunkInsideContents.slotLabel(.medal(EarnedBadge(key: "proAutumn2026", tier: 1, at: nil))), "メダル: 秋 2026")
+        XCTAssertEqual(String(format: "%@のメダルを手に入れました", BadgeCatalog.fullName("proAutumn2026", tier: 1)),
+                       "秋 2026のメダルを手に入れました")
     }
 }
