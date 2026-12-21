@@ -941,8 +941,6 @@ struct StoryComposerView: View {
                 StoryCanvas(preview: preview, imageSize: previewSize, overlays: overlays, framing: framing,
                             // 打っている札は打つ画面の真ん中に出す（写真の上に二重に出さない）
                             hiddenId: typingShotId == shots[current].id ? typingId : nil,
-                            // 打っている間は写真に三分割の線を出す（`StoryTextEditing.showsThirdsGrid`）
-                            typing: typingId != nil,
                             onTap: { overlay in
                                 // 付けた曲の札は**押すたびに形が替わる**（2026-10-28・Instagram と同じ）
                                 if SongSticker.isSticker(overlay, of: song) {
@@ -1791,7 +1789,7 @@ struct StoryComposerView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(L("撮影地の候補 \(spot.name)。追加", "Suggested place \(spot.name). Add"))
-        .accessibilityHint(L("観光スポットの名前と位置を表示します", "Shows the spot's name and location to viewers"))
+        .accessibilityHint(L("観光スポットの名前と位置を見る人に表示します", "Shows the spot's name and location to viewers"))
     }
 
     /// 撮影地の候補を解き直す鍵（写真の座標の並びと索引の数）

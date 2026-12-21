@@ -190,11 +190,12 @@ struct StoryTextTypingView: View {
 
     // MARK: - 上のバー
 
-    /// 上の段の真ん中の題。打っている物の名前だけを出す（自由な文字は「文字」、タグ・撮影地・曲の札は「スタンプ」）。
+    /// 上の段の真ん中の題。打っている物の名前だけを出す（自由な文字は「文字」、札はその種類の名前「撮影地」「曲」「タグ」）。
+    /// 名前はスタンプの一覧のチップと同じ（`TextOverlay.Kind.toolLabel`）。
     /// 2026-12-21 判断（owner「表示おかしいとこ、全部シンプルに直して」）: 前は何を打っていても「文字とスタンプ」で、
-    /// 「文字を書く」から開いたのに題がスタンプも言っていた。札はスタンプの一覧（`StickerTray`）から置くので「スタンプ」
+    /// 「文字を書く」から開いたのに題がスタンプも言っていた
     nonisolated static func title(for kind: TextOverlay.Kind) -> String {
-        kind == .text ? L("文字", "Text") : L("スタンプ", "Stickers")
+        kind.toolLabel
     }
 
     /// 板 v2 `StoryComposerText` の上の段: 左「キャンセル」・真ん中の題（`title(for:)`）・右「完了」（どれも 17pt）。
@@ -365,7 +366,7 @@ struct StoryTextTypingView: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(L("色の一覧を閉じる", "Close the color list"))
+                .accessibilityLabel(L("5つの色に戻る", "Back to five colors"))
                 OverlayInkRow(overlay: $overlay)
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {

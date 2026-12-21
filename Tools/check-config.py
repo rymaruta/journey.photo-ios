@@ -1512,6 +1512,26 @@ for _path in _GRID_EXPORT_PATHS:
     if (_path.name in _GRID_RENDER_FILES or _path.parent.name == "Storage") and "ThirdsGrid" in _code:
         fail(f"{_path.relative_to(ROOT)} が三分割の線（ThirdsGrid）を参照しています。線は作る画面だけの目安で、書き出しや下書きに入れない")
 
+# 線を描く2か所の配線（2026-12-21 のレビュー）。画面だけの部品は Linux の単体テストで描けず、単体テストで実装の文字を
+# 読む試験は増やせない（source_reading_ratchet）ので、ここで見る。消すと線が黙って出なくなる
+_GRID_WIRING = {
+    # ストーリーを作る画面: 札・投票を動かす間だけ、決めた条件で出す
+    "Sources/JourneyPhoto/Features/Stories/TextOverlayEditor.swift": [
+        r"if StoryTextEditing\.showsThirdsGrid\(draggingOverlay: dragId != nil, dragSpoiled: dragSpoiled,\s*"
+        r"draggingVote: voteDragging, voteDragSpoiled: voteDragSpoiled\) \{\s*ThirdsGridLines\(\)",
+    ],
+    # 写真の切り抜きの枠: 引いている間
+    "Sources/JourneyPhoto/Features/Upload/PhotoCropOverlay.swift": [
+        r"if start != nil \{\s*(?://[^\n]*\n\s*)*ThirdsGridLines\(\)",
+    ],
+}
+for _rel, _patterns in _GRID_WIRING.items():
+    _code = "\n".join(line for line in (ROOT / _rel).read_text(encoding="utf-8").splitlines()
+                      if not line.lstrip().startswith("//"))
+    for _pattern in _patterns:
+        if not re.search(_pattern, _code):
+            fail(f"{_rel} が三分割の線（ThirdsGridLines）を決めた条件で描いていません（{_pattern[:40]}…）")
+
 # ---- 結果 -----------------------------------------------------------------
 if errors:
     for message in errors:

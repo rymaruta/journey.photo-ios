@@ -77,8 +77,8 @@ enum StoryComposeRail {
         /// 読み上げの補い（開くと何が出るか）
         var accessibilityHint: String {
             switch self {
-            case .text: return L("文字を書くか、ひとことを書くかを選びます",
-                                 "Choose to add text or write a caption")
+            case .text: return L("写真の上に文字を書くか、写真の下にひとことを書くかを選びます",
+                                 "Choose to add text on the photo or write a caption below it")
             case .add: return L("スタンプ、曲、撮影地、描く", "Stickers, song, place, draw")
             case .adjust: return L("フィルター、表示時間など", "Filters, duration and more")
             }
@@ -254,7 +254,7 @@ enum StoryComposeRail {
             case .filter: return L("フィルター", "Filters")
             case .duration: return L("表示時間", "Duration")
             case .trim: return L("動画を切り取る", "Trim video")
-            case .resetFraming: return L("写真の位置を戻す", "Reset photo position")
+            case .resetFraming: return L("写真を元に戻す", "Reset photo")
             }
         }
 

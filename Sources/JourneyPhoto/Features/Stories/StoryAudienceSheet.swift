@@ -13,7 +13,7 @@ import SwiftUI
 /// サーバーが受けるようになったら、ここに選ぶ口を足して `CloseFriendsView` へつなぐ。
 ///
 /// 地は黒、行は共通の札（`JPCard`・v2 の surface-1）。トグルのオンは暗い真鍮（#796440）。
-/// 写真の無いシートなので、主ボタン「決める」は accent-fill（#B8955A）に墨（owner の好み「白より真鍮」）。
+/// 写真の無いシートなので、主ボタン「完了」は accent-fill（#B8955A）に墨（owner の好み「白より真鍮」）。
 struct StoryAudienceSheet: View {
 
     @Binding var allowReplies: Bool
@@ -49,7 +49,7 @@ struct StoryAudienceSheet: View {
             // （v2 StoryComposer の「切ると、見る人に返信欄と ♡ が出ません」）
             JPCard {
                 JPToggleRow(title: L("返信を受け取る", "Receive replies"),
-                            detail: L("オフにすると、返信欄と ♡ が表示されません",
+                            detail: L("オフにすると、見る人に返信欄と ♡ が表示されません",
                                       "If off, viewers won't see the reply field or ♡"),
                             isOn: $allowReplies)
                 JPCardDivider()

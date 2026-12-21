@@ -145,12 +145,19 @@ final class StoryComposeRailTests: XCTestCase {
         XCTAssertEqual(rows[1].note, "0:12")
     }
 
-    /// 写真の位置を戻すのは、写真を動かしたときだけ（前の「…」と同じ条件）
+    /// 写真を元に戻す（倍率・ずれ・回し）のは、写真を動かしたときだけ（前の「…」と同じ条件）
     func testResetFramingOnlyWhenMoved() {
         let moved = StoryComposeRail.adjustRows(videoLength: nil, durationSec: 10, framingIsIdentity: false,
                                                 filterActive: false)
         XCTAssertEqual(moved, [.filter(active: false), .duration(seconds: 10), .resetFraming])
-        XCTAssertEqual(moved.last?.title, L("写真の位置を戻す", "Reset photo position"))
+        XCTAssertEqual(moved.last?.title, L("写真を元に戻す", "Reset photo"))
+    }
+
+    /// 「文字」の丸の読み上げのヒントは、2つの選択肢の違い（写真の上か、写真の下か）を言う（2026-12-21 のレビュー）
+    func testTextHintTellsTheTwoChoicesApart() {
+        XCTAssertEqual(StoryComposeRail.Item.text.accessibilityHint,
+                       L("写真の上に文字を書くか、写真の下にひとことを書くかを選びます",
+                         "Choose to add text on the photo or write a caption below it"))
     }
 
     // MARK: 打つ画面の題
@@ -158,9 +165,10 @@ final class StoryComposeRailTests: XCTestCase {
     /// 打つ画面の真ん中の題は、打っている物の名前だけ（2026-12-21）。前は何を打っても「文字とスタンプ」だった
     func testTypingTitleNamesWhatIsBeingTyped() {
         XCTAssertEqual(StoryTextTypingView.title(for: .text), L("文字", "Text"))
-        for kind in [TextOverlay.Kind.hashtag, .place, .song] {
-            XCTAssertEqual(StoryTextTypingView.title(for: kind), L("スタンプ", "Stickers"), "\(kind)")
-        }
+        // 札は種類の名前（一律「スタンプ」にしない・2026-12-21 のレビュー）
+        XCTAssertEqual(StoryTextTypingView.title(for: .place), L("撮影地", "Place"))
+        XCTAssertEqual(StoryTextTypingView.title(for: .song), L("曲", "Music"))
+        XCTAssertEqual(StoryTextTypingView.title(for: .hashtag), L("タグ", "Tag"))
     }
 
     /// フィルターは前の上の丸と同じ UI テストの名前を引き継ぐ

@@ -61,12 +61,17 @@ enum StoryTextEditing {
     // MARK: - 三分割の線（2026-12-21）
 
     /// 写真に三分割の線（`ThirdsGridLines`）を出すか。owner「文字書くときとかなど写真にグリッドでたほうがいいね」。
-    ///  - 文字を打っている間（打つ画面の後ろの写真に出す）
-    ///  - 文字・札・スタンプを指で動かしている間。**2本指が入って相殺された回は出さない**（ゴミ箱と真ん中の線と同じ条件）
-    ///  - ひとことの欄を打つ間は出さない。ひとことは決まった所に出て置き場所を選ばないので、目安の線は要らない
+    /// **置き場所を決めるのは指で動かす時**なので、出すのは動かしている間だけ:
+    ///  - 文字・札・スタンプを指で動かしている間（`draggingOverlay`）
+    ///  - 投票の札を指で動かしている間（`draggingVote`）
+    ///  - どちらも**2本指が入って相殺された回は出さない**（ゴミ箱と真ん中の線と同じ条件）
+    /// 文字を打つ間は出さない（2026-12-21 のレビュー）: 打つ画面の黒 55% の幕の下でほとんど見えず、打っている文字は
+    /// 置いた位置ではなく画面の真ん中に出るので、置き場所の目安にもならない。ひとことの欄を打つ間も出さない
+    /// （ひとことは決まった所に出て置き場所を選ばない）。
     /// 書き出しはデータから描き直すので、出していても線は焼き込まれない（`ThirdsGrid` の注記）
-    static func showsThirdsGrid(typing: Bool, draggingOverlay: Bool, dragSpoiled: Bool) -> Bool {
-        typing || (draggingOverlay && !dragSpoiled)
+    static func showsThirdsGrid(draggingOverlay: Bool, dragSpoiled: Bool,
+                                draggingVote: Bool, voteDragSpoiled: Bool) -> Bool {
+        (draggingOverlay && !dragSpoiled) || (draggingVote && !voteDragSpoiled)
     }
 
     // MARK: - 置いた直後の案内（板 v2「指で動かす · 2本指で回す」）

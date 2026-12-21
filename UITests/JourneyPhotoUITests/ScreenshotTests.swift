@@ -12036,8 +12036,9 @@ final class ScreenshotTests: JPUITestCase {
     }
 
     /// **曲の流し始め**（2026-11-12・設計の案「ストーリーのデザイン 残り」03）: 曲の絵を大きく・30 秒の帯と白い枠・
-    /// 下の「この位置にする」。`-JPPreviewStorySong YES` の見本の曲（通信しない）で作る画面を開き、道具の「曲」の
-    /// メニューから「流し始め」を開く。試聴の URL は見本なので、鳴らない回は「流せない」の段で撮れる。**出なければ撮らずに抜ける**
+    /// 下の「この位置にする」。`-JPPreviewStorySong YES` の見本の曲（通信しない）で作る画面を開き、右の「追加」の「曲」の
+    /// メニューから「流し始め」を開く。試聴の URL は見本なので、鳴らない回は「流せない」の段で撮れる。
+    /// 起動とタブ（端末の都合で出ないことがある）が出なければ撮らずに抜ける。作る画面が開いた後の部品が無ければ落とす
     func testCapturesStorySongStart() {
         let app = launchTrunk(["-JPPreviewStorySong", "YES", "-story.captionHintShown", "YES"])
         let tabBar = app.tabBars.firstMatch
@@ -12046,15 +12047,28 @@ final class ScreenshotTests: JPUITestCase {
         let toStory = app.buttons["post.choice.story"].firstMatch
         guard toStory.waitForExistence(timeout: 5), toStory.isHittable else { return }
         toStory.tap()
-        // 2026-12-21: 曲は右の「追加」の一覧の行（前の名前つきの札「曲・入れてあります」は案6で無くなった）
+        // 2026-12-21: 曲は右の「追加」の一覧の行（前の名前つきの札「曲・入れてあります」は案6で無くなり、
+        // この試験は前の名前を探して**撮らずに黙って抜けていた**）。作る画面が開いた後の自分の画面の部品は、
+        // 見つからなければ XCTFail で知らせる（撮らずに緑になるのを防ぐ・札 #531 と同じ考え）。
+        // メニューの行は識別子が届かないことがあるので、隣の `StoryPlaceMoveTests.tool()` と同じく名前で探す
         let addRail = app.buttons["story.rail.add"].firstMatch
-        guard addRail.waitForExistence(timeout: 20), addRail.isHittable else { return }
+        guard addRail.waitForExistence(timeout: 20), addRail.isHittable else {
+            XCTFail("作る画面の右の「追加」の丸が出ない（撮れていない）")
+            return
+        }
         addRail.tap()
-        let songTool = app.buttons["story.addMenu.song"].firstMatch
-        guard songTool.waitForExistence(timeout: 5) else { return }
+        // 見本の曲が付いているので、行は「曲、追加済み」
+        let songTool = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "曲、")).firstMatch
+        guard songTool.waitForExistence(timeout: 5) else {
+            XCTFail("「追加」の一覧に「曲」の行が無い（撮れていない）")
+            return
+        }
         songTool.tap()
         let startItem = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "流し始め")).firstMatch
-        guard startItem.waitForExistence(timeout: 5) else { return }
+        guard startItem.waitForExistence(timeout: 5) else {
+            XCTFail("曲のメニューに「流し始め」が無い（撮れていない）")
+            return
+        }
         startItem.tap()
         let done = app.buttons["songStart.done"].firstMatch
         guard done.waitForExistence(timeout: 10) else { return }
