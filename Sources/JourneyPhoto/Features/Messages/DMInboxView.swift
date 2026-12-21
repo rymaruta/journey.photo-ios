@@ -86,20 +86,10 @@ struct DMInboxView: View {
         .navigationTitle(DMText.title)
         .navigationBarTitleDisplayMode(.inline)
         .navigationDestination(item: $route) { route in
-            switch route {
-            case .conversation(let id):
-                DMConversationView(conversationId: id)
-            case .requests:
-                DMRequestsView()
-            case .start(let peer):
-                if let id = DMStart.conversationId(me: auth.userId, peer: peer.id) {
-                    DMConversationView(conversationId: id, startingWith: peer)
-                }
-            case .trip(let planId):
-                TripPlanOpenView(planId: planId, startTab: .chat)
-            case .group(let open):
-                GroupConversationView(groupId: open.groupId, seed: open.seed, notice: open.notice, onLeft: { self.route = nil })
-            }
+            // 会話を開いたまま別の会話の知らせを押したとき、前の会話の画面の状態（読んだ通、打ちかけの文、名前）を
+            // 引き継がない（お知らせの `NotificationsView` と同じ理由と形・2026-12-21）
+            destinationView(route)
+                .id(route)
         }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -144,6 +134,25 @@ struct DMInboxView: View {
         .onChange(of: auth.userId) { _, _ in route = nil; trips = [] }
         .onAppear { takeOpenRequest() }
         .onChange(of: openConversation) { _, _ in takeOpenRequest() }
+    }
+
+    /// 積む画面
+    @ViewBuilder
+    private func destinationView(_ route: DMRoute) -> some View {
+        switch route {
+        case .conversation(let id):
+            DMConversationView(conversationId: id)
+        case .requests:
+            DMRequestsView()
+        case .start(let peer):
+            if let id = DMStart.conversationId(me: auth.userId, peer: peer.id) {
+                DMConversationView(conversationId: id, startingWith: peer)
+            }
+        case .trip(let planId):
+            TripPlanOpenView(planId: planId, startTab: .chat)
+        case .group(let open):
+            GroupConversationView(groupId: open.groupId, seed: open.seed, notice: open.notice, onLeft: { self.route = nil })
+        }
     }
 
     /// 通知から開く会話を積む（1回だけ）

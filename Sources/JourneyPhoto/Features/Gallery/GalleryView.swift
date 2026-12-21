@@ -300,12 +300,15 @@ struct GalleryView: View {
         .navigationDestination(isPresented: $showTripPlans) { TripPlansView() }
         .navigationDestination(item: $requestedSpot) { opened in
             OfficialSpotView(spot: opened.spot, spots: opened.spots, photos: visibleAllPhotos)
+                .id(opened)   // 開いたまま別の観光スポットのリンクを押したとき、前の頁の状態を引き継がない
         }
         .navigationDestination(item: $linkedPhoto) { opened in
             PhotoDetailView(photo: opened.photo, fromPublicFeed: opened.fromPublicFeed, context: [opened.photo])
+                .id(opened)
         }
         .navigationDestination(item: $linkedPerson) { opened in
             UserProfileView(userId: opened.userId)
+                .id(opened)
         }
         // 「新しくなったこと」の項目 → ホームに積む（札 #519）。ホームがまだ出ていなかった回は出たときに受け取る
         .tabRouterHooks { tabRouter in
