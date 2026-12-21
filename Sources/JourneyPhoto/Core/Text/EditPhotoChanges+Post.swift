@@ -58,6 +58,8 @@ extension EditPhotoChanges {
            category != (other.category ?? "").trimmingCharacters(in: .whitespacesAndNewlines) {
             patch.category = category
         }
+        if let song = own.song, song != other.song { patch.song = song }
+        patch.clearSong = own.clearSong && other.song != nil
         // 公開と公開範囲は、その写真の今の値と比べる（知らない範囲の写真は触らない・`EditVisibilityRules`）
         let visibility = EditVisibilityRules.patch(openedPublished: other.published != false,
                                                    openedAudience: openedAudience(other),

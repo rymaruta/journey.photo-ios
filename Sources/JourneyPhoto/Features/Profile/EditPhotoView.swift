@@ -73,6 +73,9 @@ struct EditPhotoView: View {
     @State private var replacedData: Data?
     /// 「この写真を見て撮影」の元の写真を外す（保存で `inspiredBy: null`・2026-10-14）。付け直しはここでは無い
     @State private var removeInspired = false
+    /// 付けた曲（付ける・替える・外すは保存で効く・2026-12-21。前は投稿のときにしか付けられなかった）
+    @State private var song: Photo.Song?
+    @State private var showSongPicker = false
     /// 同じ投稿のほかの写真（2026-12-21・`PostMates`）。まとめて出した投稿だけ読む
     @State private var mates: PostMates
     /// 「この投稿の N 枚すべてに反映」。題と説明が全部の写真で同じなら入れて始める（`startsApplyingToPost`）
@@ -119,6 +122,7 @@ struct EditPhotoView: View {
         _date = State(initialValue: opened.date)
         _published = State(initialValue: opened.published)
         _audience = State(initialValue: opened.audience)
+        _song = State(initialValue: opened.song)
         let known = EditPhotoChanges.openedAudience(photo)
         audienceKnown = known != nil
         openedAudience = known
@@ -144,6 +148,12 @@ struct EditPhotoView: View {
     var body: some View {
         editor
             .task { await loadMates() }
+            .sheet(isPresented: $showSongPicker) {
+                // 包まないと見出し・閉じる・検索欄が出ない（投稿の画面と同じ）
+                NavigationStack {
+                    SongPickerView { picked in song = picked }
+                }
+            }
             // 途中で止まった保存（2026-12-21）。終わった分はそのまま、残りだけを続ける。
             // **直した内容をこの画面で書き換えさせない**（続きが前の分と食い違うため、選べるのは続けるか閉じるかだけ）
             .alert(stopped.map { PostBatch.editStoppedTitle(done: $0.done, total: $0.total) } ?? "",
@@ -244,6 +254,8 @@ struct EditPhotoView: View {
                 CategoryField(category: $category)
             }
             .listRowBackground(Color.clear)
+
+            songSection
 
             // v2 の板 EditPhoto: 「公開する」と「誰に見せるか」を1枚の札（surface-1）に。
             // 説明は行の中の 12 の text-3（以前は節の下の注記）
@@ -592,6 +604,21 @@ struct EditPhotoView: View {
         }
     }
 
+    /// 曲（投稿の画面と同じ行と、試し聴きできる形）
+    private var songSection: some View {
+        Section {
+            SongChoiceRow(song: $song) { showSongPicker = true }
+                .disabled(isBusy)
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(WebTheme.card)
+                .accessibilityIdentifier("editPhoto.song")
+            if let song {
+                SongRow(song: song)
+                    .listRowBackground(Color.clear)
+            }
+        }
+    }
+
     /// 元の写真の節。**外すは保存で効く**（ほかの欄と同じ）——押した時点では送らず、文言と印で
     /// 「保存すると外れます」と言う。色だけで状態を言わない（行の字と記号が変わる）
     private var inspiredSection: some View {
@@ -653,7 +680,7 @@ struct EditPhotoView: View {
         EditPhotoChanges.Fields(title: title, caption: caption, location: location,
                                 pickedCoords: pickedCoords, tagsText: tagsText, category: category,
                                 date: date, published: published, audience: audience,
-                                removeInspired: removeInspired)
+                                removeInspired: removeInspired, song: song)
     }
 
     /// 「閉じる」・下へ払うの扱い（`EditPhotoChanges.leave`）

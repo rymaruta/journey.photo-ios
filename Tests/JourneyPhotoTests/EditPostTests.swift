@@ -96,6 +96,33 @@ final class EditPostTests: XCTestCase {
         XCTAssertEqual(sent.map(\.photo.id), ["a"])
     }
 
+    /// 曲はあとから付ける・替える・外すができ、全部の写真に入る。外すは `"song": null`
+    func testSongIsAddedChangedAndRemoved() throws {
+        let song = Photo.Song(title: "海", artist: "A", artwork: nil, previewUrl: "https://x/a.m4a", trackUrl: nil)
+        let other = Photo.Song(title: "山", artist: nil, artwork: nil, previewUrl: "https://x/b.m4a", trackUrl: nil)
+        let songJSON = #","song":{"title":"海","artist":"A","previewUrl":"https://x/a.m4a"}"#
+        let bare = try photo("a")
+        let withSong = try photo("b", songJSON)
+        XCTAssertEqual(withSong.song, song, "前提")
+
+        XCTAssertTrue(jobs(withSong, []) { _ in }.isEmpty, "触っていない曲を送っている")
+        // 付ける: もう同じ曲の写真には送らない
+        let added = jobs(bare, [withSong, try photo("c")]) { $0.song = song }
+        XCTAssertEqual(added.map(\.photo.id), ["a", "c"])
+        XCTAssertEqual(added.first?.patch.song, song)
+        // 替える
+        XCTAssertEqual(jobs(withSong, [bare]) { $0.song = other }.map(\.patch.song), [other, other])
+        // 外す: 曲の無い写真には送らない
+        let removed = jobs(withSong, [bare, try photo("d", songJSON)]) { $0.song = nil }
+        XCTAssertEqual(removed.map(\.photo.id), ["b", "d"])
+        for job in removed {
+            XCTAssertFalse(job.patch.isEmpty)
+            let body = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(job.patch)) as? [String: Any])
+            XCTAssertEqual(Set(body.keys), ["song"])
+            XCTAssertTrue(body["song"] is NSNull, "外すのに null を送っていない")
+        }
+    }
+
     /// 公開と公開範囲は、変えたときだけ、その写真の今の値と比べて送る。知らない範囲の写真は触らない
     func testVisibilityFollowsTheOpenedPhoto() throws {
         let opened = try photo("a", #","published":true"#)
