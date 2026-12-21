@@ -120,7 +120,7 @@ final class StoryLibraryFirstTests: JPUITestCase {
 
         // 3. 1枚押す → そのまま作る段（「＋ → 選ぶ」の2回）
         firstItem.tap()
-        let share = app.buttons["シェアする"].firstMatch
+        let share = app.buttons["載せる"].firstMatch
         let canvas = app.descendants(matching: .any)["story.canvas"].firstMatch
         let deadline = Date().addingTimeInterval(30)
         while Date() < deadline, !(canvas.exists || share.exists) {

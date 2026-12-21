@@ -95,8 +95,8 @@ final class StoryViewPolishTests: XCTestCase {
         XCTAssertFalse(c.hidesChrome, "書きかけで止めた間に返信欄を隠している")
         XCTAssertEqual(c.note, .draft)
         XCTAssertEqual(StoryPlayback.pausedNote(c.note),
-                       L("書きかけの返信があります。送るか消すと続きが流れます",
-                         "You have an unsent reply. Send or clear it to continue."))
+                       L("返信が書きかけです。送るか消すと続きます",
+                         "Reply not sent. Send or clear it to continue."))
         XCTAssertFalse(StoryPlayback.pausedNote(c.note).contains("—"))
         XCTAssertFalse(StoryPlayback.pausedNote(c.note).contains("・"))
         // 長押ししても「指を離すと続きから」とは言わない（離しても書きかけで止まったまま）

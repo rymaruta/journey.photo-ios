@@ -1,10 +1,10 @@
 import XCTest
 
-/// **ストーリーで写真をライブラリから選んだら、「シェアする」が押せるようになる**（2026-10-09）。
+/// **ストーリーで写真をライブラリから選んだら、「載せる」が押せるようになる**（2026-10-09）。
 ///
 /// owner の報告（TestFlight 1.0.72・1.0.73）: ストーリーを作り、ライブラリから写真を選ぶと、
 /// 投稿のボタンが灰色（押せない）のまま戻らない。ここで実際にシミュレータの写真の見本を選び、
-/// 各段を撮り、「シェアする」が決まった時間のうちに押せるようになるかを確かめる。
+/// 各段を撮り、「載せる」が決まった時間のうちに押せるようになるかを確かめる。
 ///
 /// 写真を選ぶ画面（PHPicker）は別プロセスで、中が木（accessibility）に出ない回がある。
 /// **選ぶ所まで行けなかった回は落とさない**（撮れる所まで撮り、何が見えたかを書き残して抜ける）。
@@ -18,7 +18,7 @@ final class StoryPickerTests: JPUITestCase {
     /// 巡回（`ScreenshotTests`）と同じ、鍵を持たないログインの利用者
     private static let previewUserId = "67d49a68-80f1-7083-b0e0-c767886ef868"
 
-    /// 「シェアする」が押せるようになるまで待つ上限（秒）。
+    /// 「載せる」が押せるようになるまで待つ上限（秒）。
     /// 読み込みの上限（1枚 60 秒）より短く——返らない読み込みを「待てば直る」と見逃さない
     private static let shareDeadline: TimeInterval = 30
 
@@ -109,9 +109,9 @@ final class StoryPickerTests: JPUITestCase {
         return cells
     }
 
-    /// 「シェアする」が押せるまで待つ。途中を撮る。押せたら秒数、押せなければ nil
+    /// 「載せる」が押せるまで待つ。途中を撮る。押せたら秒数、押せなければ nil
     private func waitForShare(_ app: XCUIApplication, tag: String) -> TimeInterval? {
-        let share = app.buttons["シェアする"].firstMatch
+        let share = app.buttons["載せる"].firstMatch
         let start = Date()
         var shotAt: Set<Int> = []
         var log: [String] = []
@@ -192,7 +192,7 @@ final class StoryPickerTests: JPUITestCase {
 
         let took = waitForShare(app, tag: "\(tag)-4")
         shoot(app, "\(tag)-5-おわり")
-        XCTAssertNotNil(took, "\(count)枚を選んで「次へ」の後、\(Int(Self.shareDeadline))秒たっても「シェアする」が押せない")
+        XCTAssertNotNil(took, "\(count)枚を選んで「次へ」の後、\(Int(Self.shareDeadline))秒たっても「載せる」が押せない")
         if let took { note("\(tag)-押せるまで", String(format: "%.1f 秒", took)) }
 
         // 続けて、仕上げる段の「＋」→「ライブラリから選ぶ」（シートの写真選び）から1枚足す
@@ -200,7 +200,7 @@ final class StoryPickerTests: JPUITestCase {
         addFromLibrarySheet(app, tag: "\(tag)-6", before: count)
     }
 
-    /// 仕上げる段の並びの「＋」→「ライブラリから選ぶ」で1枚足す。足した後も「シェアする」が押せること。
+    /// 仕上げる段の並びの「＋」→「ライブラリから選ぶ」で1枚足す。足した後も「載せる」が押せること。
     /// `before` は足す前に並んでいる枚数
     private func addFromLibrarySheet(_ app: XCUIApplication, tag: String, before: Int) {
         let plus = app.buttons["写真を追加"].firstMatch
@@ -242,8 +242,8 @@ final class StoryPickerTests: JPUITestCase {
         }
         note("\(tag)-追加を押せた", added.description)
         shoot(app, "\(tag)-3-追加の直後")
-        // 🔴 **足した1枚が並びに出るのを待ってから**「シェアする」を見る（2026-10-16）。前の写真だけで
-        // 「シェアする」は押せるので、待たないと読み込みの前に通ってしまい、足した1枚が届かなくても緑になった
+        // 🔴 **足した1枚が並びに出るのを待ってから**「載せる」を見る（2026-10-16）。前の写真だけで
+        // 「載せる」は押せるので、待たないと読み込みの前に通ってしまい、足した1枚が届かなくても緑になった
         let addedShot = app.buttons["\(before + 1)枚目"].firstMatch
         guard addedShot.waitForExistence(timeout: Self.shareDeadline) else {
             shoot(app, "\(tag)-並びに出ない")
@@ -252,7 +252,7 @@ final class StoryPickerTests: JPUITestCase {
             return
         }
         let took = waitForShare(app, tag: "\(tag)-4")
-        XCTAssertNotNil(took, "＋から1枚足した後、「シェアする」が押せない")
+        XCTAssertNotNil(took, "＋から1枚足した後、「載せる」が押せない")
     }
 
     func testPickOnePhotoEnablesShare() {

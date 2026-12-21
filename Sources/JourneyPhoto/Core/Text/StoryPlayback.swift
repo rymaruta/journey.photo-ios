@@ -754,11 +754,13 @@ enum StoryPlayback {
     /// 離す指が無い。書きかけの返信で止めているなら、そう言う
     static func pausedNote(_ note: PauseNote) -> String {
         switch note {
-        case .release: return L("一時停止中 — 指を離すと続きから", "Paused — release to continue")
-        case .tap: return L("一時停止中 — 押すと続きから", "Paused — tap to continue")
+        // 2026-12-21 判断: 長押しとメニューの札もダッシュで区切らず句点で区切る（書きかけの札と同じ形）。
+        // 書きかけの札は1行の札に収まるよう短くした
+        case .release: return L("一時停止中。指を離すと続きから", "Paused. Release to continue")
+        case .tap: return L("一時停止中。押すと続きから", "Paused. Tap to continue")
         // 2026-11-30 判断: 「—」「・」で区切らず、どうすれば続くかまで言う（確かめ役の指摘）
-        case .draft: return L("書きかけの返信があります。送るか消すと続きが流れます",
-                              "You have an unsent reply. Send or clear it to continue.")
+        case .draft: return L("返信が書きかけです。送るか消すと続きます",
+                              "Reply not sent. Send or clear it to continue.")
         }
     }
 

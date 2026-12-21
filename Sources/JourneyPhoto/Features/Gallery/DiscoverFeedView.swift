@@ -88,6 +88,10 @@ struct DiscoverFeedView: View {
     @State private var doubleTaps: [String: Int] = [:]
     @State private var spotRows: [OfficialSpot]?
     @State private var links: SpotPhotoLinks?
+    /// 写真ごとの観光スポットと、撮影地の頁が開けるか（写真と台帳が届いたときに1回だけ作る・`DiscoverFeedPlaces`）
+    @State private var places = DiscoverFeedPlaces()
+    /// `places` を一度でも作ったか（初めの1回は、作り終えるまで骨組みのまま。行き先のボタンが後から出て跳ねない）
+    @State private var placesReady = false
     @State private var opened: Opened?
     @State private var reporting: Photo?
     @State private var prefetched = Set<URL>()
@@ -95,6 +99,8 @@ struct DiscoverFeedView: View {
     @StateObject private var probe = DiscoverProbe()
 
     private static let endID = "discover-end"
+    /// 撮った人の名前の行の高さ（見た目 32）と、押せる高さ 44 の差の半分
+    nonisolated static let bylineTapSlack: CGFloat = (WebTheme.minTapTarget - 32) / 2
     private var memory: DiscoverFeedMemory { DiscoverFeedMemory() }
 
     var body: some View {
@@ -110,6 +116,10 @@ struct DiscoverFeedView: View {
         }
         .task(id: arrangeKey) { await arrange() }
         .task { await loadSpots() }
+        // 並びか台帳が変わったら作り直す（変わるたびに前の分は止まる）
+        .task(id: PlacesKey(arranged: arrangedKey, spotCount: spotRows?.count, hasLinks: links != nil)) {
+            await buildPlaces()
+        }
         .onChange(of: current) { _, id in pageChanged(id) }
         .onChange(of: nextRequests) { _, _ in goNext() }
         .navigationDestination(item: $opened) { destination($0) }
@@ -169,12 +179,35 @@ struct DiscoverFeedView: View {
 
     private var all: [Photo] { arranged.fresh + arranged.seen }
 
+    private struct PlacesKey: Equatable {
+        let arranged: ArrangeKey?
+        let spotCount: Int?
+        let hasLinks: Bool
+    }
+
+    /// 写真ごとの観光スポットと、開ける撮影地を1回だけ引く（メインの外で）。
+    /// 2026-12-21 判断: 1枚めくるたびに観光スポットの全件を頭から探し、撮影地の頁が開けるかを何度も数えていた
+    private func buildPlaces() async {
+        guard arrangedKey != nil else { return }
+        let feed = all
+        let input = photos
+        let rows = spotRows
+        let table = links
+        // 並びが替わったら前の分を取り消す（`OffMain`）
+        let built = await OffMain.run {
+            DiscoverFeedPlaces.make(feed: feed, photos: input, spots: rows, links: table)
+        }
+        guard !Task.isCancelled else { return }
+        places = built
+        placesReady = true
+    }
+
     // MARK: - 画面
 
     /// `size` は切り替えの下からタブバーの上まで（見えている所）。`bottom` はタブバーとホームの線の分
     @ViewBuilder
     private func content(_ size: CGSize, bottom: CGFloat) -> some View {
-        if arrangedKey == nil {
+        if arrangedKey == nil || !placesReady {
             // 並べ終えるまでは骨組み（板 31g。0.3 秒より早ければ見えない）
             loadingPage(size)
         } else if arranged.isEmpty {
@@ -267,6 +300,8 @@ struct DiscoverFeedView: View {
         .modifier(DiscoverWishAction(key: wishKey(photo)) { toggleWish(photo) })
         .modifier(DiscoverPlaceAction(enabled: hasPlace(photo),
                                       label: spot(for: photo) != nil ? DiscoverFeed.menuSpot : DiscoverFeed.menuPlace) { openPlace(photo) })
+        // 撮った人を見る（長押しのメニューと同じ言葉。頁は1つの要素なので、名前のボタンに読み上げでは届かない）
+        .modifier(DiscoverPersonAction(owner: DiscoverFeed.owner(of: photo)) { opened = .person($0) })
         .accessibilityAction(named: DiscoverFeed.menuDetail) { opened = .detail(photo.id) }
         .accessibilityIdentifier("discover.page")
     }
@@ -281,9 +316,10 @@ struct DiscoverFeedView: View {
 
     /// 縦の写真は画面いっぱい（板 31a）
     private func portraitImage(_ photo: Photo) -> some View {
+        // 読めなかったら押して読み直せる（2026-12-21・`allowsManualRetry`）
         DownsampledRemoteImage(url: photo.detailImageURL, contentMode: .fill,
                                aspectRatio: photo.aspectRatio.map { CGFloat($0) },
-                               alignment: photo.gridAlignment, showsProgress: false)
+                               alignment: photo.gridAlignment, showsProgress: false, allowsManualRetry: true)
             .accessibilityHidden(true)
     }
 
@@ -301,7 +337,7 @@ struct DiscoverFeedView: View {
                     .accessibilityHidden(true)
             }
             DownsampledRemoteImage(url: photo.detailImageURL, contentMode: .fit,
-                                   aspectRatio: ratio, showsProgress: false)
+                                   aspectRatio: ratio, showsProgress: false, allowsManualRetry: true)
                 .frame(width: size.width, height: height)
                 // 文字の段の分だけ上へ（写真に文字を重ねない）
                 .offset(y: photoOnly ? 0 : -size.height * 0.08)
@@ -324,8 +360,12 @@ struct DiscoverFeedView: View {
                     .font(JPFont.footnote.weight(.semibold))
                     .foregroundStyle(WebTheme.muted)
                     .lineLimit(1)
+                    // 2026-12-21 判断: 押せる高さは 44（`minTapTarget`）。並びの上の高さは今までの max(32, 字) のまま
+                    // （見た目を変えない。上下に広げた当たりは場所の名前の行と撮影情報の行に重なるだけ）
                     .frame(minHeight: 32, alignment: .leading)
+                    .padding(.vertical, Self.bylineTapSlack)
                     .contentShape(Rectangle())
+                    .padding(.vertical, -Self.bylineTapSlack)
             }
             .buttonStyle(.plain)
             // 大きな文字では撮影情報をたたむ（板 31j）
@@ -501,8 +541,7 @@ struct DiscoverFeedView: View {
     }
 
     private func spot(for photo: Photo) -> OfficialSpot? {
-        let id = links?.spotId(for: photo) ?? photo.spotId
-        return PhotoTrip.spot(id: id, in: spotRows)
+        places.spots[photo.id]
     }
 
     private func destinationOf(_ photo: Photo) -> PhotoTrip.Destination? {
@@ -513,16 +552,13 @@ struct DiscoverFeedView: View {
 
     /// 行き先のボタンを出すか。観光スポットか、頁の建つ撮影地（2枚以上）があるとき
     private func hasPlace(_ photo: Photo) -> Bool {
-        if spot(for: photo) != nil { return true }
-        guard let label = photo.location?.trimmingCharacters(in: .whitespaces), !label.isEmpty else { return false }
-        return DerivedSpot.openable(label, in: photos) != nil
+        places.hasPlace(photo.id)
     }
 
     private func openPlace(_ photo: Photo) {
         if let spot = spot(for: photo) {
             opened = .spot(slug: spot.slug)
-        } else if let label = photo.location?.trimmingCharacters(in: .whitespaces), !label.isEmpty,
-                  DerivedSpot.openable(label, in: photos) != nil {
+        } else if let label = places.openableLabels[photo.id] {
             opened = .place(label: label)
         }
     }
@@ -603,6 +639,47 @@ struct DiscoverFeedView: View {
     }
 }
 
+/// 発見フィードの写真ごとの行き先（観光スポットと、開ける撮影地）。写真と台帳が届いたときに1回だけ作り、
+/// 頁では引くだけにする（2026-12-21 判断: めくるたびに全件を探していた）
+struct DiscoverFeedPlaces: Equatable {
+    /// 写真 id → 観光スポット（自動の結び → 写真の `spotId` の順。`PhotoTrip.spot` と同じ）
+    var spots: [String: OfficialSpot] = [:]
+    /// 写真 id → 頁の建つ撮影地の名前（2枚以上・`DerivedSpot.openable`）
+    var openableLabels: [String: String] = [:]
+
+    /// 行き先のボタンを出すか
+    func hasPlace(_ photoId: String) -> Bool {
+        spots[photoId] != nil || openableLabels[photoId] != nil
+    }
+
+    /// - Parameters:
+    ///   - feed: フィードに並べた写真（引く側）
+    ///   - photos: 撮影地の枚数を数える公開の写真の全部
+    static func make(feed: [Photo], photos: [Photo], spots: [OfficialSpot]?,
+                     links: SpotPhotoLinks?) -> DiscoverFeedPlaces {
+        var result = DiscoverFeedPlaces()
+        // 台帳は spotId で1回だけ索く（同じ id が2行あれば先の行・`PhotoTrip.spot` と同じ）
+        let byId = Dictionary((spots ?? []).map { ($0.spotId, $0) }, uniquingKeysWith: { first, _ in first })
+        // 撮影地の頁が開けるかは、名前ごとに1回だけ数える
+        var openable: [String: Bool] = [:]
+        for photo in feed {
+            if let id = PhotoTrip.normalizedSpotId(links?.spotId(for: photo) ?? photo.spotId), let spot = byId[id] {
+                result.spots[photo.id] = spot
+            }
+            guard let label = photo.location?.trimmingCharacters(in: .whitespaces), !label.isEmpty else { continue }
+            let opens: Bool
+            if let known = openable[label] {
+                opens = known
+            } else {
+                opens = DerivedSpot.openable(label, in: photos) != nil
+                openable[label] = opens
+            }
+            if opens { result.openableLabels[photo.id] = label }
+        }
+        return result
+    }
+}
+
 /// 読み上げの「行きたい」（行き先のある写真だけ）
 private struct DiscoverWishAction: ViewModifier {
     let key: String?
@@ -626,6 +703,20 @@ private struct DiscoverPlaceAction: ViewModifier {
     func body(content: Content) -> some View {
         if enabled {
             content.accessibilityAction(named: label, action)
+        } else {
+            content
+        }
+    }
+}
+
+/// 読み上げの「撮った人を見る」（撮った人が分かる写真だけ・2026-12-21）
+private struct DiscoverPersonAction: ViewModifier {
+    let owner: String?
+    let action: (String) -> Void
+
+    func body(content: Content) -> some View {
+        if let owner {
+            content.accessibilityAction(named: DiscoverFeed.menuPerson) { action(owner) }
         } else {
             content
         }

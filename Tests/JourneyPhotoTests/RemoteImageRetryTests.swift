@@ -37,12 +37,12 @@ final class RemoteImageRetryTests: XCTestCase {
         XCTAssertEqual(RemoteImageRetry.step(automaticDone: 1, manualDone: 0, allowsManualRetry: false), .giveUp)
     }
 
-    /// 押して読み直せるのは、周りに押す操作の無い所だけ（今は写真の編集の1枚）。
-    /// ストーリー・一覧（NavigationLink の中）・旅の本では出さない
+    /// 押して読み直せるのは、決めた所だけ（写真の編集の1枚と、2026-12-21 からホームの写真と発見フィード）。
+    /// ストーリー・旅の本では出さない
     func testOnlyCallersWithoutSurroundingTapsAllowManualRetry() throws {
         let allowing = try AppSources.swiftFiles()
             .filter { $0.name != "RemoteImage.swift" && $0.text.contains("allowsManualRetry: true") }.map(\.name)
-        XCTAssertEqual(allowing.sorted(), ["EditPhotoView.swift"])
+        XCTAssertEqual(allowing.sorted(), ["DiscoverFeedView.swift", "EditPhotoView.swift", "HomeMosaic.swift"])
     }
 
     func testGivesUpAfterTheManualLimit() {

@@ -81,7 +81,7 @@ final class UploadSpotAutoTests: XCTestCase {
         m.items = [fox, item(2, location: "東京")]
         XCTAssertEqual(m.autoSpotRow(for: m.items[0]), .init(spotId: "sp_fox", name: "蔵王キツネ村", on: true))
         XCTAssertNil(m.autoSpotRow(for: m.items[1]), "候補の無い写真に切り替えを出した")
-        XCTAssertEqual(SpotUploadAuto.title(spotName: "蔵王キツネ村"), L("観光スポット「蔵王キツネ村」に結ぶ", "Link to “蔵王キツネ村”"))
+        XCTAssertEqual(SpotUploadAuto.title(spotName: "蔵王キツネ村"), L("観光スポット「蔵王キツネ村」のページにも載せる", "Also show on the “蔵王キツネ村” spot page"))
     }
 
     /// 撮影スポットの画面から来て、その `spotId` を送る写真には出さない（帯が受け持つ）

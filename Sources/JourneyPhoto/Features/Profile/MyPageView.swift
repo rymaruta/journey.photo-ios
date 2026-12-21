@@ -769,17 +769,19 @@ struct MyPageView: View {
     /// **顔の右**（`header` の顔の段・2026-10-30 owner #415）。列は残りの幅を三等分（間 8）し、押せる高さは 44pt
     private var stats: some View {
         HStack(alignment: .bottom, spacing: MyPageHeaderLayout.statColumnGap) {
-            statCell(value: ProfileLine.statValue(model.photoCount), label: L("投稿", "Posts"))
+            statCell(value: ProfileLine.statValue(model.photoCount), label: L("投稿", "Posts"), unit: ProfileLine.postUnit)
             NavigationLink {
                 FollowListView(userId: model.profile?.userId ?? auth.userId ?? "", kind: .followers)
             } label: {
-                statCell(value: ProfileLine.statValue(model.followerCount), label: L("フォロワー", "Followers"))
+                statCell(value: ProfileLine.statValue(model.followerCount), label: L("フォロワー", "Followers"),
+                         unit: ProfileLine.personUnit)
             }
             .buttonStyle(.plain)
             NavigationLink {
                 FollowListView(userId: model.profile?.userId ?? auth.userId ?? "", kind: .following)
             } label: {
-                statCell(value: ProfileLine.statValue(model.followingCount), label: L("フォロー中", "Following"))
+                statCell(value: ProfileLine.statValue(model.followingCount), label: L("フォロー中", "Following"),
+                         unit: ProfileLine.personUnit)
             }
             .buttonStyle(.plain)
         }
@@ -790,8 +792,8 @@ struct MyPageView: View {
 
     /// - Parameter value: nil は読み込み中。**数を出さずに高さだけ取る**（出たときに並びが動かない）
     /// 形は人のページと同じ `ProfileStat`（v2: 数字の下に 12pt の text-3 の名前）
-    private func statCell(value: String?, label: String) -> some View {
-        ProfileStat(value: value, label: label)
+    private func statCell(value: String?, label: String, unit: String) -> some View {
+        ProfileStat(value: value, label: label, spokenUnit: unit)
             // 顔の右で列が狭い（幅 375 で約 65〜79pt）。6 桁や大きい文字でも数と名前を折らずに1行で縮める
             // （人のページの `ProfileStat` は広いまま・2026-10-30 #415 の確かめ）
             .lineLimit(1)
@@ -1199,7 +1201,7 @@ struct MyPageView: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(L("\(row.name) を「行きたい」から外す", "Remove \(row.name)"))
+            .accessibilityLabel(L("\(row.name)を「行きたい」から外す", "Remove \(row.name)"))
         }
         .padding(.horizontal, ProfileV2.gutter)
         .frame(minHeight: 72)

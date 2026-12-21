@@ -646,7 +646,9 @@ struct UserProfileView: View {
     }
 
     private func countText(_ item: ProfileLine.Count) -> some View {
-        ProfileStat(value: item.value, label: item.label)
+        // 読み上げの単位はマイページと同じ（2026-12-21・細かい直し 19）
+        ProfileStat(value: item.value, label: item.label,
+                    spokenUnit: item.kind == .photos ? ProfileLine.postUnit : ProfileLine.personUnit)
             .accessibilityElement(children: .combine)
     }
 
