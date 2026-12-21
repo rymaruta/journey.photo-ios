@@ -10,6 +10,12 @@ import Foundation
 /// **`@MainActor` の型に置かない**（`UploadGrouping` と同じ理由——試験から直に呼ぶ）。
 enum UploadDetails {
 
+    /// 「詳しい設定」を**開いて始める**か（2026-12-21）。旅の写真から来た投稿は公開で始める（`DevelopTrips.startsPublic`）ので、
+    /// 公開範囲の行を畳んだまま送らせない（何十枚の旅の写真が、本人の目に触れずに公開されない）。ほかの道は今までどおり畳んで始める
+    static func opensAtStart(fromTripImport: Bool) -> Bool {
+        fromTripImport && DevelopTrips.startsPublic
+    }
+
     /// 「詳しい設定」の行に出す、いまの値のまとめ。
     ///
     /// **公開範囲はいつも先頭に出す**（既定の「全体に公開」でも省かない）。旅の写真から来た回は
