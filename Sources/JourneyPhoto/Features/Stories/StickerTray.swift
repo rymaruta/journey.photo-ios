@@ -98,12 +98,13 @@ struct StickerTray: View {
                     .multilineTextAlignment(.trailing)
             }
             FlowLayout(spacing: 8, lineSpacing: 0) {
-                ForEach(lights, id: \.self) { light in
+                ForEach(Array(lights.enumerated()), id: \.element) { index, light in
                     OverlayChip(title: light.text, systemImage: light.systemImage, lit: true) { onPick(.light(light)) }
                         .disabled(full)
                         .opacity(full ? 0.4 : 1)
                         .accessibilityLabel(light.spoken)
-                        .accessibilityIdentifier("story.add.light")
+                        // 2つ並ぶので順で分ける（UI テストで押し分ける）
+                        .accessibilityIdentifier("story.add.light.\(index)")
                 }
             }
             Rectangle()
