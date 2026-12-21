@@ -89,6 +89,23 @@ final class DirectMessageWiringTests: XCTestCase {
                        "待った後に、前の人の会話を開く")
     }
 
+    /// 開けなかった回も黙らない: 遅くなったら吹き出しの案内、ログインが切れていたらその旨。前の人あてと、ずっと後は何も言わない
+    func testAfterWaitingOpensHintsOrAsksToSignIn() async {
+        func after(owner: String?, current: String?, waited: TimeInterval, id: String? = nil) -> DMOpenRules.AfterWaiting {
+            DMOpenRules.afterWaiting(conversationId: id ?? Self.conv, ownerWhenTapped: owner, currentUser: current,
+                                     waited: waited, openLimit: 5, hintLimit: 60)
+        }
+        XCTAssertEqual(after(owner: Self.me, current: Self.me, waited: 1), .open)
+        XCTAssertEqual(after(owner: Self.me, current: Self.me, waited: 20), .hint, "遅れて閉じた回に何も言わない")
+        XCTAssertEqual(after(owner: Self.me, current: Self.me, waited: 300), .nothing, "何分も後に知らせる")
+        XCTAssertEqual(after(owner: nil, current: nil, waited: 1), .signIn, "ログインが切れているのに黙る")
+        XCTAssertEqual(after(owner: nil, current: nil, waited: 300), .nothing)
+        XCTAssertEqual(after(owner: nil, current: Self.me, waited: 1), .hint, "待っている間にログインした回は案内だけ")
+        XCTAssertEqual(after(owner: Self.me, current: Self.peer, waited: 1), .nothing, "人が替わったのに案内する")
+        XCTAssertEqual(after(owner: Self.me, current: Self.me, waited: 1, id: DMRules.conversationId("someone", "else")),
+                       .nothing, "前の人あての会話を案内する")
+    }
+
     // MARK: - 送る
 
     /// 送る1通の鍵は1回だけ作る。押し直しは同じ鍵・同じ写真で送り、二重に控えへ入れない

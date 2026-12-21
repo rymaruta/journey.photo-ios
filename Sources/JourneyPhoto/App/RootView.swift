@@ -159,7 +159,7 @@ struct RootView: View {
     @StateObject private var router = NotificationRouter.shared
     /// 通知を押したあと、ほかのシートが閉じるのを待っている間の仕事
     @State private var activityWait: Task<Void, Never>?
-    /// ベルから開き直すまでの間の仕事（`openNotificationsFromBell`）
+    /// ベルや吹き出しから開き直すまでの間の仕事（`openHeaderSheet`）
     @State private var bellReopen: Task<Void, Never>?
     /// ベルの数え直しの世代。**最後に始めた取得だけを画面に出す**
     /// （既読にする前の遅い応答が、あとから古い数で上書きしないように）
@@ -418,24 +418,45 @@ struct RootView: View {
         }
     }
 
-    /// ベルを押した。**true のまま出ていない回**（SwiftUI が黙って無視した）は
+    private func openNotificationsFromBell() { openHeaderSheet($showNotifications) }
+
+    /// ベル・吹き出しを押した。**true のまま出ていない回**（SwiftUI が黙って無視した）は
     /// 一度戻してから開く——そのままだと true → true で何も起きない
-    private func openNotificationsFromBell() {
+    private func openHeaderSheet(_ shown: Binding<Bool>) {
         bellReopen?.cancel()
-        guard showNotifications, !ModalProbe.isPresenting() else {
-            showNotifications = true
+        guard shown.wrappedValue, !ModalProbe.isPresenting() else {
+            shown.wrappedValue = true
             return
         }
-        showNotifications = false
+        shown.wrappedValue = false
         let owner = auth.userId
         bellReopen = Task { @MainActor in
             try? await Task.sleep(nanoseconds: 300_000_000)
             // 待つ間にほかのシートが出た・人が替わった・もう開いた: 開かない
             // （ほかのシートの裏で true にすると、また出ないまま残る）
             guard !Task.isCancelled, auth.userId == owner,
-                  !showNotifications, !ModalProbe.isPresenting() else { return }
-            showNotifications = true
+                  !shown.wrappedValue, !ModalProbe.isPresenting() else { return }
+            shown.wrappedValue = true
         }
+    }
+
+    /// **開いたはずなのに出ていない**（ほかのシートが閉じる途中にベルや吹き出しを
+    /// 押した回など、SwiftUI が黙って無視した）ときは戻す。残すと、この先
+    /// 押しても true → true で何も起きない。描画が済むのを待ってから見る
+    private func resetIfNotShown(_ shown: Binding<Bool>) {
+        guard shown.wrappedValue else { return }
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            if shown.wrappedValue && !ModalProbe.isPresenting() { shown.wrappedValue = false }
+        }
+    }
+
+    /// 押した知らせ・リンクの行き先が、開いているお知らせやメッセージの下に隠れないように閉じる（2026-12-21）。
+    /// **その上に編集などの画面が出ている間は閉じない**（書きかけごと消える・`ModalProbe.isStacked`）
+    private func closeHeaderSheetsIfAlone() {
+        guard !ModalProbe.isStacked() else { return }
+        showNotifications = false
+        showMessages = false
     }
 
     /// 留守の間に届いたものを出す（ホームを見ているときだけ・同じ未読で2回出さない・`AwayDigest`）。
@@ -1172,7 +1193,13 @@ struct RootView: View {
             // 見出しの吹き出し → 受信箱
             .onChange(of: tabRouter.messagesRequests) { _, _ in
                 showMenu = false
-                showMessages = true
+                openHeaderSheet($showMessages)
+            }
+            // 開いたはずなのに出ていない回は戻す（お知らせと同じ守り）
+            .onChange(of: showMessages) { _, shown in
+                // 出せなかった回の行き先は残さない（後で吹き出しから開いた回に勝手に積まない）
+                if !shown { messagesTarget = nil }
+                resetIfNotShown($showMessages)
             }
             // ホームへ移るときは受信箱のシートも下ろす（2026-11-23 判断: 新しいメッセージの空の「写真を見に行く」。
             // 下ろさないと札が替わってもシートが上に残り、移った先が見えない——メニュー・お知らせと同じ判断）
@@ -1231,33 +1258,59 @@ struct RootView: View {
     }
 
     /// メッセージの通知を受け取る。受信箱が出ていればそこへ積み、ほかの画面が出ていれば閉じられるのを待つ
-    /// （お知らせと同じ待ち方・`activityWaitLimit`。勝手に閉じない——書きかけを抱えた画面がある）
+    /// （お知らせと同じ待ち方・`activityWaitLimit`。勝手に閉じない——書きかけを抱えた画面がある）。
+    ///
+    /// 2026-12-21 判断: **お知らせだけはこちらで閉じる**（書きかけを抱えない。前は待つだけで、お知らせを見ている間に
+    /// 押しても何も起きなかった）。待ちきれなかった回とログインが切れていた回は、いいねなどの知らせと同じ形の一言を出す
     private func takeConversationRequest() {
         guard let id = router.takePendingConversation() else { return }
-        // **今の人の会話でなければ開かない**（ログアウト・切り替えの前に届いた前の人の通知を、次の人で開かない）
-        if showMessages {
+        messagesWait?.cancel()
+        if showMessages, !ModalProbe.isPresenting() {
+            // 出ていないのに true のまま（出せなかった回）。戻してから開く
+            showMessages = false
+        }
+        // **今の人の会話でなければ開かない**（ログアウト・切り替えの前に届いた前の人の通知を、次の人で開かない）。
+        // 会話の上に編集などの画面が出ている間は、下の待ちで閉じられるのを待つ（会話を替えると書きかけごと消える）
+        if showMessages, !ModalProbe.isStacked() {
             guard DMOpenRules.opensInInbox(conversationId: id, currentUser: auth.userId) else { return }
             messagesTarget = id
             return
         }
-        messagesWait?.cancel()
+        if !showMessages { closeHeaderSheetsIfAlone() }
         messagesWait = Task { @MainActor in
-            let started = Date()
             while !Task.isCancelled && auth.isResolving {
                 try? await Task.sleep(nanoseconds: 300_000_000)
             }
             let owner = auth.userId
+            // 数えるのは、ほかの画面が閉じるのを待った長さだけ（冷えた起動のログインの確認は含めない）
+            let started = Date()
+            // 受信箱が出ていれば、その上の画面だけを待つ
             repeat {
                 try? await Task.sleep(nanoseconds: 300_000_000)
-            } while !Task.isCancelled && ModalProbe.isPresenting()
-                && Date().timeIntervalSince(started) <= Self.activityWaitLimit
-            // ログインしていない・人が替わった・待ちきれなかった回は開かない（吹き出しから見られる）
-            guard !Task.isCancelled,
-                  DMOpenRules.opensAfterWaiting(conversationId: id, ownerWhenTapped: owner, currentUser: auth.userId,
-                                                otherScreenShowing: ModalProbe.isPresenting()) else { return }
-            select(.home, at: "takeConversationRequest")
-            messagesTarget = id
-            showMessages = true
+            } while !Task.isCancelled && (showMessages ? ModalProbe.isStacked() : ModalProbe.isPresenting())
+            guard !Task.isCancelled else { return }
+            switch DMOpenRules.afterWaiting(conversationId: id, ownerWhenTapped: owner, currentUser: auth.userId,
+                                            waited: Date().timeIntervalSince(started),
+                                            openLimit: Self.activityWaitLimit, hintLimit: Self.activityHintLimit) {
+            case .open:
+                if !showMessages { select(.home, at: "takeConversationRequest") }
+                messagesTarget = id
+                showMessages = true
+            case .hint:
+                // 受信箱が出ていれば、一覧に出ている
+                if !showMessages {
+                    toasts.show(L("新しいメッセージは、右上の吹き出しから見られます",
+                                  "Your new message is waiting in the chat bubble at the top right"))
+                }
+            case .signIn:
+                toasts.show(SignUpBenefit.message.signInReason, kind: .info,
+                            actionTitle: SignInPrompt.signUpLabel,
+                            action: { notificationsSignIn = SignInRequest(reason: SignUpBenefit.message.signUpReason, entry: .signUp) },
+                            secondaryTitle: SignInPrompt.loginLabel,
+                            secondaryAction: { notificationsSignIn = SignInRequest(reason: SignUpBenefit.message.signInReason) })
+            case .nothing:
+                break
+            }
         }
     }
 
@@ -1298,13 +1351,21 @@ struct RootView: View {
         // 「新しくなったこと」の項目 → ホームの札へ
         .onChange(of: tabRouter.homeRequests) { _, _ in
             showMenu = false
+            // 見頃のお知らせやサイトのリンクは、お知らせを閉じてからホームに積む（下で開いて見えなかった・2026-12-21）
+            closeHeaderSheetsIfAlone()
             select(.home, at: "homeRequests")
         }
         // **札へ移るときはメニューのシートも下ろす**（2026-10-04 判断: メニュー → 設定 →
         // 「新しくなったこと」から札へ移ると、メニューのシートが上に残って移った先が見えない。
         // メニュー自身の行は先に閉じている）。札を切り替えるのは `tabs` の側
-        .onChange(of: tabRouter.myPageRequests) { _, _ in showMenu = false }
-        .onChange(of: tabRouter.searchRequests) { _, _ in showMenu = false }
+        .onChange(of: tabRouter.myPageRequests) { _, _ in
+            showMenu = false
+            closeHeaderSheetsIfAlone()
+        }
+        .onChange(of: tabRouter.searchRequests) { _, _ in
+            showMenu = false
+            closeHeaderSheetsIfAlone()
+        }
         // お知らせのシートも下ろす（2026-10-21: お知らせ → 光と天気の知らせの空の「撮影スポットを探す」から
         // 地図へ移ると、シートが上に残って地図が見えない）
         .onChange(of: tabRouter.mapRequests) { _, _ in
@@ -1810,16 +1871,8 @@ struct RootView: View {
             if phase == .background { cancelActivityWait() }
         }
         .onDisappear { cancelActivityWait() }
-        // **開いたはずなのに出ていない**（ほかのシートが閉じる途中にベルを
-        // 押した回など、SwiftUI が黙って無視した）ときは戻す。残すと、この先
-        // ベルを押しても true → true で何も起きない。描画が済むのを待ってから見る
-        .onChange(of: showNotifications) { _, shown in
-            guard shown else { return }
-            Task { @MainActor in
-                try? await Task.sleep(nanoseconds: 1_000_000_000)
-                if showNotifications && !ModalProbe.isPresenting() { showNotifications = false }
-            }
-        }
+        // 開いたはずなのに出ていない回は戻す
+        .onChange(of: showNotifications) { _, _ in resetIfNotShown($showNotifications) }
         // **押した通知の行き先。** 数で見るのは、2回続けて押したときに
         // 「変わっていない」と見なされて2回目が効かなくなるため
         .onChange(of: router.openActivityRequests) { _, _ in
