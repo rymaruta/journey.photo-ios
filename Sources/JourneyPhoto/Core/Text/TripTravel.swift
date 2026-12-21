@@ -381,7 +381,7 @@ enum TripTravel {
             }
         }
         if evening, let goldenStart = sun.goldenStart, let g = SunTimes.clock(goldenStart, in: sun.zone) {
-            return Departure(text: L("\(clock) ごろに出ると、夕方の斜光（\(g)〜）に間に合う見込み",
+            return Departure(text: L("\(clock) ごろに出ると、夕方（\(g)〜）に間に合う見込み",
                                      "Leave around \(clock) to arrive for golden hour (from \(g))."),
                              clock: clock, caution: caution)
         }

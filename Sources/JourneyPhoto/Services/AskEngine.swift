@@ -651,7 +651,7 @@ final class AskEngine: ObservableObject {
             let pages = AskHelpPages.matching(question)
             if let page = pages.first {
                 answer.text = page.lines.joined(separator: "\n")
-                answer.sources = pages.map { .init(kind: .help, label: L("使い方の頁「\($0.title)」", "Help: \($0.title)")) }
+                answer.sources = pages.map { .init(kind: .help, label: L("使い方のページ「\($0.title)」", "Help: \($0.title)")) }
             } else if aiFailed {
                 answer.state = .failed
                 answer.text = AskText.aiFailedLine
