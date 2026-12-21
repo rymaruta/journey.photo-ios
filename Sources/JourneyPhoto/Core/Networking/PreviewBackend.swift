@@ -507,9 +507,27 @@ enum PreviewBackend {
             guard p[1] == store.with({ $0.qrToken() }) else { return .json(["error": "この QR コードは使えません"], status: 404) }
             return .json(["userId": uid])
 
+        // 管理画面の「AI の回数と金額」（2026-12-21・`api-user/src/adminAiConfig.ts`）。既定の値を返し、保存は送られた形をそのまま返す
+        case ("GET", let p) where p == ["user", "admin", "ai-config"]:
+            return .json(["config": previewAiConfig, "bounds": previewAiBounds, "defaults": previewAiConfig])
+        case ("PUT", let p) where p == ["user", "admin", "ai-config"]:
+            return .json(["config": json, "bounds": previewAiBounds, "defaults": previewAiConfig])
+
         default:
             return .unsupported
         }
+    }
+
+    /// 「AI の回数と金額」の見本（サーバーの既定 `tripAiConfig.ts` と同じ値）
+    private static var previewAiConfig: [String: Any] { [
+        "limits": [
+            "ask": ["free": ["day": 20, "month": 300], "pro": ["day": 50, "month": 1000]],
+            "trip": ["free": ["day": 5, "month": 30], "pro": ["day": 20, "month": 300]],
+        ],
+        "userCapYen": 90, "globalCapYen": 400, "serverAi": true,
+    ] }
+    private static var previewAiBounds: [String: Any] {
+        ["userCapMaxYen": 100, "globalCapMaxYen": 500, "dayMax": 500, "monthMax": 10_000, "appliesWithinSeconds": 60]
     }
 
     /// 答え手の1本（`PreviewBackendProtocol.startLoading` が呼ぶ・試験が直に呼ぶ）。

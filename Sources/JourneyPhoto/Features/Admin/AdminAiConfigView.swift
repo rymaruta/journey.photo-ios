@@ -203,11 +203,9 @@ private struct AdminAiTierRow: View {
     private var fields: some View {
         HStack(spacing: JPSpace.s) {
             AdminAiNumberField(prefix: AdminAiConfigText.perDay, suffix: AdminAiConfigText.times, text: $day,
-                               spoken: AdminAiConfigText.spokenDay(kind: kind, tier: name))
-                .accessibilityIdentifier("admin.aiConfig.\(id).day")
+                               spoken: AdminAiConfigText.spokenDay(kind: kind, tier: name), id: "admin.aiConfig.\(id).day")
             AdminAiNumberField(prefix: AdminAiConfigText.perMonth, suffix: AdminAiConfigText.times, text: $month,
-                               spoken: AdminAiConfigText.spokenMonth(kind: kind, tier: name))
-                .accessibilityIdentifier("admin.aiConfig.\(id).month")
+                               spoken: AdminAiConfigText.spokenMonth(kind: kind, tier: name), id: "admin.aiConfig.\(id).month")
         }
     }
 }
@@ -231,8 +229,7 @@ private struct AdminAiYenRow: View {
             }
             Spacer(minLength: 0)
             AdminAiNumberField(prefix: nil, suffix: AdminAiConfigText.yen, text: $text,
-                               spoken: AdminAiConfigText.spokenYen(name))
-                .accessibilityIdentifier("admin.aiConfig.\(id)")
+                               spoken: AdminAiConfigText.spokenYen(name), id: "admin.aiConfig.\(id)")
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
@@ -246,6 +243,7 @@ private struct AdminAiNumberField: View {
     let suffix: String
     @Binding var text: String
     let spoken: String
+    let id: String
 
     var body: some View {
         HStack(spacing: 4) {
@@ -260,6 +258,7 @@ private struct AdminAiNumberField: View {
                 .multilineTextAlignment(.trailing)
                 .font(.subheadline.monospacedDigit())
                 .accessibilityLabel(spoken)
+                .accessibilityIdentifier(id)
                 .frame(width: 44)
                 .jpFieldBox(height: 44)
                 .frame(width: 72)
