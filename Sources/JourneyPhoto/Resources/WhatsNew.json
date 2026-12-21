@@ -2,6 +2,34 @@
   "_comment": "「新しくなったこと」の中身（WhatsNew.swift）。版ごとに1つ足す。version はその項目が初めて入る版（MARKETING_VERSION）。新しい版を上に。destination は home / search / map / mypage（下の札）か passBook / visitedMap / tripPlans（ホームに積む画面）のどれか（無ければ説明だけ）。symbol は SF Symbols の名前。announce: true を付けた版だけ起動でシートを出す（無ければホームの印だけ・札 #628。大きく変わる版にだけ付ける、決めるのは owner）",
   "releases": [
     {
+      "version": "1.5.28",
+      "date": "2026-12-21",
+      "items": [
+        {
+          "symbol": "bell.badge",
+          "title": { "ja": "通知からそのまま返事", "en": "Reply right from notifications" },
+          "detail": { "ja": "コメントやメッセージの通知を長押しすると、アプリを開かずに返事を書けます。コメントへのいいねや、フォローを返すのも通知から押せます。", "en": "Press and hold a comment or message notification to reply without opening the app. You can also like a comment or follow back from the notification." }
+        },
+        {
+          "symbol": "person.2",
+          "title": { "ja": "一緒に行った人を写真に", "en": "Who you went with" },
+          "detail": { "ja": "投稿するときに、一緒に行った人を付けられます。付けられた人が認めるまで、名前はほかの人に出ません。", "en": "When you post, you can add the people you went with. Their names stay hidden from others until they accept." }
+        },
+        {
+          "symbol": "calendar",
+          "title": { "ja": "みんなで埋める旅行プラン", "en": "Plan trips together" },
+          "detail": { "ja": "共有した旅行プランは、開いている間にほかの人が足した場所がすぐ出て、「新しい」の印が付きます。", "en": "In a shared trip plan, places others add show up while you have it open, marked New." },
+          "destination": "tripPlans"
+        },
+        {
+          "symbol": "link",
+          "title": { "ja": "長押しでリンクを送る", "en": "Send a link with a long press" },
+          "detail": { "ja": "ホームの写真を長押しすると、その写真のページのリンクを送れます。", "en": "Press and hold a photo on Home to send a link to its page." },
+          "destination": "home"
+        }
+      ]
+    },
+    {
       "version": "1.5.27",
       "date": "2026-12-21",
       "items": [
