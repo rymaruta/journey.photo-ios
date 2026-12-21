@@ -32,7 +32,7 @@ struct StoryComposerView: View {
     @State private var draftMegabytes = 0
     /// 上の段の「下書きに保存」を下書きから開いた回に押した（「この下書きを更新／別の下書きとして保存」）
     @State private var showSaveChoice = false
-    /// 右の「文字」を押した: 写真の上に文字を置く／下にひとことを書く を選ぶ（案6・2026-12-21）
+    /// 右の「文字」を押した: 文字を書く／ひとことを書く を選ぶ（案6・2026-12-21）
     @State private var showTextChoice = false
     /// 下書きの一覧から開いた下書き（`DraftLibrary.Entry.id`）。尋ねずに戻す
     private let openDraft: String?
@@ -199,7 +199,7 @@ struct StoryComposerView: View {
     private var sidePanelOpen: Bool { filterPanelOpen || drawMode }
     /// ひとことを打っている（上に「完了」を出す。複数行なので Return では閉じない）
     @FocusState private var captionFocused: Bool
-    /// ひとことを打ち始めようとしている（写真を押した・右の「文字」の「下にひとことを書く」）。ピントが入る前に欄を出す
+    /// ひとことを打ち始めようとしている（写真を押した・右の「文字」の「ひとことを書く」）。ピントが入る前に欄を出す
     /// ——描いていない欄にはピントを渡せない。ピントが外れたら下ろす（2026-10-29 判断 #404）
     @State private var captionOpening = false
     /// 入口の案内「写真を押してひとこと」（端末に1回だけ・数秒で消える・2026-10-29 判断 #404）
@@ -313,7 +313,7 @@ struct StoryComposerView: View {
     }
 
     /// ひとことのうち画面全体の見え方を決める所（2026-12-14 軽量化・札 #899）。
-    /// 画面がひとことを読むのは「空か」（欄を出すか・案内の帯・右の「文字」の「下にひとことを書く／ひとことを直す」）と、
+    /// 画面がひとことを読むのは「空か」（欄を出すか・案内の帯・右の「文字」の「ひとことを書く／ひとことを直す」）と、
     /// 閉じる確認（`leave`）の「開いた下書きと同じか」だけ。この2つが変わったときだけ画面全体を描き直す
     struct CaptionMark: Equatable {
         let isEmpty: Bool
@@ -1046,7 +1046,7 @@ struct StoryComposerView: View {
         }
         .overlay(alignment: .bottomTrailing) {
             if typingId == nil && !votePanelOpen && !sidePanelOpen && preview != nil && (shots.count > 1 || currentClip != nil) {
-                // 何枚目か（等幅）。表示秒数は右の「整える」にある。動画の1本は長さの札を上に重ねる（札 #500）
+                // 何枚目か（等幅）。表示秒数は右の「編集」にある。動画の1本は長さの札を上に重ねる（札 #500）
                 VStack(alignment: .trailing, spacing: 6) {
                     if let clip = currentClip { videoBadge(clip) }
                     if shots.count > 1 { shotCounter }
@@ -1376,7 +1376,7 @@ struct StoryComposerView: View {
             .contentShape(Circle())
     }
 
-    /// 「文字」: 押すと 写真の上に文字を置く／下にひとことを書く を選ぶ（前の「文字」の札と「…」の「ひとことを書く」）
+    /// 「文字」: 押すと 文字を書く／ひとことを書く を選ぶ（前の「文字」の札と「…」の「ひとことを書く」）
     private var textRailButton: some View {
         let item = StoryComposeRail.Item.text
         return Button { showTextChoice = true } label: { railCircle(item) }
@@ -1410,12 +1410,12 @@ struct StoryComposerView: View {
                                                       currentShot: nowShot) else { return }
                 startNewText()
             }
-        // 下にひとことを書く（前の「…」の「ひとことを書く」と同じ待ち）
+        // ひとことを書く（前の「…」の「ひとことを書く」と同じ待ち）
         case .caption: startCaption(after: delay)
         }
     }
 
-    /// 「足す」の一覧（スタンプ・曲・撮影地・描く）。入れてある物は「入れてあります」
+    /// 「追加」の一覧（スタンプ・曲・撮影地・描く）。入れてある物は「追加済み」
     private var addRows: [StoryComposeRail.AddRow] {
         StoryComposeRail.addRows(overlays: overlays.wrappedValue, hasVote: vote.wrappedValue != nil,
                                  hasSong: song != nil, location: place.location,
@@ -1436,7 +1436,7 @@ struct StoryComposerView: View {
         .accessibilityIdentifier(item.identifier)
     }
 
-    /// 一覧の1行。名前・絵・（入れてあれば）「入れてあります」
+    /// 一覧の1行。名前・絵・（入れてあれば）「追加済み」
     @ViewBuilder
     private func addMenuRow(_ row: StoryComposeRail.AddRow) -> some View {
         switch row.item {
@@ -1483,7 +1483,7 @@ struct StoryComposerView: View {
         Image(systemName: symbol)
     }
 
-    /// 「整える」の一覧（フィルター・表示秒数／動画を切り取る・写真の合わせ方を戻す）
+    /// 「編集」の一覧（フィルター・表示秒数／動画を切り取る・写真の合わせ方を戻す）
     private var adjustRows: [StoryComposeRail.AdjustRow] {
         StoryComposeRail.adjustRows(videoLength: currentClip?.durationLabel, durationSec: durationSec,
                                     framingIsIdentity: framing.wrappedValue.isIdentity,
@@ -1562,7 +1562,7 @@ struct StoryComposerView: View {
         captionShown || (!place.location.isEmpty && !placeOnPhoto) || place.chip != nil
     }
 
-    /// ひとことを打ち始める（写真を押した・右の「文字」の「下にひとことを書く」・入口の案内・VoiceOver の操作）。
+    /// ひとことを打ち始める（写真を押した・右の「文字」の「ひとことを書く」・入口の案内・VoiceOver の操作）。
     /// **欄を先に出し、出した状態が反映されてからピントを渡す**（`captionOpening` の `onChange` →
     /// `captionOpened`）。同じ回に渡すと、まだ見えない欄でキーボードが出ないことがある（2026-10-29 のレビュー:
     /// `Task.yield()` は描き直しの後を保証しない）。`delay` はメニューが閉じ切るのを待つ分
@@ -1615,7 +1615,7 @@ struct StoryComposerView: View {
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .accessibilityHint(L("ひとことを打ち始めます", "Starts writing a caption"))
+        .accessibilityHint(L("ひとことを書きます", "Write a caption"))
         .accessibilityIdentifier("story.captionHint")
         .transition(.opacity)
     }
@@ -1730,7 +1730,7 @@ struct StoryComposerView: View {
         let placed = String(text.prefix(TextOverlay.maxLength))
         guard !shots.contains(where: { $0.overlays.contains { $0.kind == .song && $0.text == placed } })
         else { return nil }
-        return L("文字とスタンプがいっぱいなので、曲は置けません",
+        return L("文字とスタンプがいっぱいなので、曲のスタンプは追加できません",
                  "No room for the song sticker on this photo")
     }
 
@@ -1788,8 +1788,8 @@ struct StoryComposerView: View {
             .padding(.vertical, -7)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(L("撮影地の候補 \(spot.name)。付ける", "Suggested place \(spot.name). Add"))
-        .accessibilityHint(L("観光スポットの名前と位置を見る人に見せます", "Shows the photo spot's name and location to viewers"))
+        .accessibilityLabel(L("撮影地の候補 \(spot.name)。追加", "Suggested place \(spot.name). Add"))
+        .accessibilityHint(L("観光スポットの名前と位置を表示します", "Shows the spot's name and location to viewers"))
     }
 
     /// 撮影地の候補を解き直す鍵（写真の座標の並びと索引の数）
@@ -2004,7 +2004,7 @@ struct StoryComposerView: View {
         .buttonStyle(.plain)
         .accessibilityLabel(L("見せる相手: フォロワー", "Audience: Followers"))
         .accessibilityIdentifier("story.audience")
-        .accessibilityHint(L("返信と、24時間後も残すかもここで決めます",
+        .accessibilityHint(L("返信を受け取るかと、24時間後も残すかを選べます",
                              "Also set replies and whether to keep it after 24 hours"))
     }
 
@@ -2402,11 +2402,11 @@ struct StoryComposerView: View {
             voteSelected = false
         case .kind(let kind):
             guard overlays.wrappedValue.count < TextOverlay.maxCount else { return }
-            // 曲を付けてあれば、その曲の札（「足す」の「曲」と同じ札・打たなくてよい）
+            // 曲を付けてあれば、その曲の札（「追加」の「曲」と同じ札・打たなくてよい）
             if kind == .song, let song, let sticker = SongSticker.make(for: song, style: SongStickerStyle.remembered(),
                                                                                       image: previewSize,
                                                                                       band: songStickerBand) {
-                // 同じ写真に付けた曲の札が既にあれば置かない（「足す」の「曲」と同じく1枚）
+                // 同じ写真に付けた曲の札が既にあれば置かない（「追加」の「曲」と同じく1枚）
                 if !SongSticker.retext(overlays.wrappedValue, from: song, to: song).found {
                     overlays.wrappedValue.append(sticker)
                 }
@@ -2542,7 +2542,7 @@ struct StoryComposerView: View {
                 try ImagePreparer.prepare(data: data, fileName: "story")
             }.value
             guard shots.count < StoryQueue.maxShots else {
-                message = L("一度に出せるのは\(StoryQueue.maxShots)枚までです",
+                message = L("一度に投稿できるのは\(StoryQueue.maxShots)枚までです",
                             "You can post up to \(StoryQueue.maxShots) at once")
                 return
             }
@@ -2576,7 +2576,7 @@ struct StoryComposerView: View {
             }.value
             guard shots.count < StoryQueue.maxShots else {
                 discard(imported.clip)
-                message = L("一度に出せるのは\(StoryQueue.maxShots)枚までです",
+                message = L("一度に投稿できるのは\(StoryQueue.maxShots)枚までです",
                             "You can post up to \(StoryQueue.maxShots) at once")
                 return
             }
@@ -2597,8 +2597,8 @@ struct StoryComposerView: View {
                    !showSongPicker, !showCamera {
                     trimmingShotId = shot.id
                 }
-                message = L("60秒を超える動画は、先頭の60秒を残してあります。「切り取り」で範囲を選べます",
-                            "Videos over 60 seconds keep their first 60 seconds. Use Trim to choose a different part")
+                message = L("60秒を超える動画は、最初の60秒を使います。「編集」の「動画を切り取る」で範囲を選べます",
+                            "Videos over 60 seconds use their first 60 seconds. Choose a different part in Edit > Trim video")
             }
         } catch {
             discard(imported.clip)
@@ -2797,19 +2797,19 @@ struct StoryComposerView: View {
         if hasVideo {
             return LeaveDialog(
                 title: L("閉じますか？", "Close?"), canSave: false,
-                message: L("動画が入っていると下書きに残せません。閉じると、選んだ写真、動画と置いた文字は消えます。",
+                message: L("動画が入っていると下書きに残せません。閉じると、選んだ写真、動画と書いた文字は消えます。",
                            "A draft can't include a video. If you close now, the photos, videos and text you added will be lost."))
         }
         guard canSaveDraft else {
             return LeaveDialog(
                 title: L("閉じますか？", "Close?"), canSave: false,
-                message: L("選んだ写真と置いた文字は消えます。前の下書きはそのまま残ります。",
+                message: L("選んだ写真と書いた文字は消えます。前の下書きはそのまま残ります。",
                            "The photos and text you added will be lost. Your earlier draft stays."))
         }
         guard !loading else {
             return LeaveDialog(
                 title: L("閉じますか？", "Close?"), canSave: false,
-                message: L("写真を読み込んでいる間は、下書きに保存できません。閉じると、選んだ写真と置いた文字は消えます。",
+                message: L("写真を読み込んでいる間は、下書きに保存できません。閉じると、選んだ写真と書いた文字は消えます。",
                            "You can't save a draft while photos are loading. If you close now, the photos and text you added will be lost."))
         }
         if openedDraft {
@@ -2828,7 +2828,7 @@ struct StoryComposerView: View {
             message: restored
                 ? L("閉じると、下書きを開いてからの変更は消えます（前の下書きは残ります）。",
                     "If you close now, your changes since opening the draft will be lost. The draft itself stays.")
-                : L("閉じると、選んだ写真と置いた文字は消えます。下書きはこの端末にだけ残ります",
+                : L("閉じると、選んだ写真と書いた文字は消えます。下書きはこの端末にだけ残ります",
                     "If you close now, the photos and text you added will be lost. Drafts stay on this device only")
                     + (draftCount.map(DraftsText.countNote) ?? "") + L("。", ".") + lifetime)
     }
@@ -3418,7 +3418,7 @@ struct StoryComposerView: View {
         // **欠けた投票は送らない**（サーバーが黙って落とす＝置いたのに出ない）。どの写真かを言う
         if let index = shots.firstIndex(where: { $0.vote.map { !$0.isComplete } ?? false }) {
             current = index
-            message = L("\(index + 1)枚目の投票に、問いと2つの選択肢を入れてください",
+            message = L("\(index + 1)枚目の投票に、質問と2つの選択肢を入力してください",
                         "Fill in the question and both options of the poll on photo \(index + 1)")
             return
         }

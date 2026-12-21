@@ -69,18 +69,18 @@ enum StoryComposeRail {
         var accessibilityLabel: String {
             switch self {
             case .text: return L("文字", "Text")
-            case .add: return L("足す", "Add")
-            case .adjust: return L("整える", "Adjust")
+            case .add: return L("追加", "Add")
+            case .adjust: return L("編集", "Edit")
             }
         }
 
         /// 読み上げの補い（開くと何が出るか）
         var accessibilityHint: String {
             switch self {
-            case .text: return L("写真の上に文字を置くか、下にひとことを書くかを選びます",
-                                 "Choose to place text on the photo or write a caption")
+            case .text: return L("文字を書くか、ひとことを書くかを選びます",
+                                 "Choose to add text or write a caption")
             case .add: return L("スタンプ、曲、撮影地、描く", "Stickers, song, place, draw")
-            case .adjust: return L("フィルター、表示秒数など", "Filters, duration and more")
+            case .adjust: return L("フィルター、表示時間など", "Filters, duration and more")
             }
         }
 
@@ -105,8 +105,8 @@ enum StoryComposeRail {
         /// 選択肢の言葉。ひとことが入っていれば「ひとことを直す」（前の「…」と同じ言い方）
         func title(captionEmpty: Bool) -> String {
             switch self {
-            case .placeOnPhoto: return L("写真の上に文字を置く", "Place text on the photo")
-            case .caption: return captionEmpty ? L("下にひとことを書く", "Write a caption below")
+            case .placeOnPhoto: return L("文字を書く", "Add text")
+            case .caption: return captionEmpty ? L("ひとことを書く", "Write a caption")
                                                : L("ひとことを直す", "Edit caption")
             }
         }
@@ -123,7 +123,7 @@ enum StoryComposeRail {
 
     /// 選んでから開くまで待つ時間。**選択肢が閉じ切ってから開く**——閉じる動きの最中に打つ画面を開くと、
     /// キーボードが出ないことがある（トレイの `pendingPick`・前の「…」の「ひとことを書く」と同じ理由・同じ 350ms）。
-    /// 写真の上に文字を置くときも、下にひとことを書くときも同じ
+    /// 文字を書くときも、ひとことを書くときも同じ
     static func openDelay(after choice: TextChoice) -> Duration {
         switch choice {
         case .placeOnPhoto, .caption: return .milliseconds(350)
@@ -159,7 +159,7 @@ enum StoryComposeRail {
         return .enabled
     }
 
-    // MARK: 「足す」の一覧
+    // MARK: 「追加」の一覧
 
     enum AddItem: CaseIterable, Equatable {
         case sticker, song, place, draw
@@ -186,8 +186,8 @@ enum StoryComposeRail {
         /// （前の上の「描画」の丸と同じ説明）
         var accessibilityHint: String? {
             switch self {
-            case .draw: return L("写真に絵や文字を描きます。指でなぞって描くので、読み上げでは描けません。描かずに進めます",
-                                 "Draw on the photo with your finger. This can't be done with VoiceOver. You can continue without drawing")
+            case .draw: return L("指でなぞって写真に描きます。読み上げの操作では描けませんが、描かなくても投稿できます",
+                                 "Draw on the photo with your finger. This can't be done with VoiceOver, but you can post without drawing")
             case .sticker, .song, .place: return nil
             }
         }
@@ -205,21 +205,21 @@ enum StoryComposeRail {
 
     struct AddRow: Equatable {
         let item: AddItem
-        /// 入れてあるか（前の名前つきの札の「入れてあります」と同じ判定・`StoryTool.isUsed`。描くは線があるか）
+        /// 入れてあるか（前の名前つきの札の「追加済み」と同じ判定・`StoryTool.isUsed`。描くは線があるか）
         let added: Bool
 
         /// 名前の右（下）に小さく出す一言
         var note: String? { added ? Self.addedNote : nil }
 
-        /// 読み上げ（「曲、入れてあります」）。前の名前つきの札と同じ言い方
+        /// 読み上げ（「曲、追加済み」）。前の名前つきの札と同じ言い方
         var accessibilityLabel: String {
-            added ? L("\(item.title)、入れてあります", "\(item.title), added") : item.title
+            added ? L("\(item.title)、追加済み", "\(item.title), added") : item.title
         }
 
-        static let addedNote = L("入れてあります", "Added")
+        static let addedNote = L("追加済み", "Added")
     }
 
-    /// 「足す」の一覧。並びはいつも スタンプ・曲・撮影地・描く
+    /// 「追加」の一覧。並びはいつも スタンプ・曲・撮影地・描く
     static func addRows(overlays: [TextOverlay], hasVote: Bool, hasSong: Bool, location: String,
                         hasInk: Bool) -> [AddRow] {
         AddItem.allCases.map { item in
@@ -237,7 +237,7 @@ enum StoryComposeRail {
         }
     }
 
-    // MARK: 「整える」の一覧
+    // MARK: 「編集」の一覧
 
     enum AdjustRow: Equatable {
         /// フィルター（`active` はかけているか）
@@ -252,9 +252,9 @@ enum StoryComposeRail {
         var title: String {
             switch self {
             case .filter: return L("フィルター", "Filters")
-            case .duration: return L("表示秒数", "Duration")
+            case .duration: return L("表示時間", "Duration")
             case .trim: return L("動画を切り取る", "Trim video")
-            case .resetFraming: return L("写真の合わせ方を戻す", "Reset photo framing")
+            case .resetFraming: return L("写真の位置を戻す", "Reset photo position")
             }
         }
 
@@ -270,7 +270,7 @@ enum StoryComposeRail {
         /// 名前の右（下）に出す今の値
         var note: String? {
             switch self {
-            case .filter(let active): return active ? L("かけています", "On") : nil
+            case .filter(let active): return active ? L("使用中", "On") : nil
             case .duration(let seconds): return L("\(seconds)秒", "\(seconds)s")
             case .trim(let length): return length
             case .resetFraming: return nil
@@ -287,7 +287,7 @@ enum StoryComposeRail {
         }
     }
 
-    /// 「整える」の一覧。前の右上の「フィルター」と「…」の中身（表示秒数／切り取り・合わせ方を戻す）と同じ出し分け:
+    /// 「編集」の一覧。前の右上の「フィルター」と「…」の中身（表示秒数／切り取り・合わせ方を戻す）と同じ出し分け:
     ///  - 写真なら表示秒数、動画なら切り取り（動画の長さは動画で決まる・札 #500）
     ///  - 合わせ方を戻すのは、写真で、合わせ方を変えたときだけ
     /// - Parameter videoLength: 動画の1本ならその長さの言葉（`StoryVideoClip.durationLabel`）。写真なら nil

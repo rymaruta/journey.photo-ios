@@ -118,7 +118,7 @@ enum StoryTextEditing {
     }
 
     /// 入口の案内の文言（写真の上・白・本文 13pt）
-    static var captionHint: String { L("写真を押してひとこと", "Tap the photo to add a caption") }
+    static var captionHint: String { L("写真を押すと、ひとことを書けます", "Tap the photo to add a caption") }
 
     /// 入口の案内を出しておく秒数（読んだら消える。押しても消える）
     static let captionHintSeconds: Double = 4

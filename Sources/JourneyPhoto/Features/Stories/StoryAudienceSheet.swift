@@ -49,7 +49,7 @@ struct StoryAudienceSheet: View {
             // （v2 StoryComposer の「切ると、見る人に返信欄と ♡ が出ません」）
             JPCard {
                 JPToggleRow(title: L("返信を受け取る", "Receive replies"),
-                            detail: L("切ると、見る人に返信欄と ♡ が出ません",
+                            detail: L("オフにすると、返信欄と ♡ が表示されません",
                                       "If off, viewers won't see the reply field or ♡"),
                             isOn: $allowReplies)
                 JPCardDivider()
@@ -58,7 +58,7 @@ struct StoryAudienceSheet: View {
                 // 紹介した写真だけのときは出さない（`StorySharedPhoto.keepToggle`・札 #541）
                 if case .shown(let note) = keepToggle {
                     JPToggleRow(title: L("24時間後も自分用に残す", "Keep for me after 24 hours"),
-                                detail: [L("ハイライトに入れられます", "You can add it to highlights"), note]
+                                detail: [L("ハイライトに追加できます", "You can add it to highlights"), note]
                                     .compactMap { $0 }.joined(separator: L("。", ". ")),
                                 isOn: $keepInArchive)
                     JPCardDivider()
@@ -73,7 +73,7 @@ struct StoryAudienceSheet: View {
             Spacer(minLength: 8)
 
             Button(action: onDone) {
-                Text(L("決める", "Done"))
+                Text(L("完了", "Done"))
                     // 写真の無いシートの主ボタンは accent-fill に墨（owner の好み「白より真鍮」・v2 の 50）
                     .jpPillButton(.main(onPhoto: false))
             }

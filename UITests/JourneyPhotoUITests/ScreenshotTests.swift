@@ -12046,8 +12046,12 @@ final class ScreenshotTests: JPUITestCase {
         let toStory = app.buttons["post.choice.story"].firstMatch
         guard toStory.waitForExistence(timeout: 5), toStory.isHittable else { return }
         toStory.tap()
-        let songTool = app.buttons["曲・入れてあります"].firstMatch
-        guard songTool.waitForExistence(timeout: 20), songTool.isHittable else { return }
+        // 2026-12-21: 曲は右の「追加」の一覧の行（前の名前つきの札「曲・入れてあります」は案6で無くなった）
+        let addRail = app.buttons["story.rail.add"].firstMatch
+        guard addRail.waitForExistence(timeout: 20), addRail.isHittable else { return }
+        addRail.tap()
+        let songTool = app.buttons["story.addMenu.song"].firstMatch
+        guard songTool.waitForExistence(timeout: 5) else { return }
         songTool.tap()
         let startItem = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "流し始め")).firstMatch
         guard startItem.waitForExistence(timeout: 5) else { return }

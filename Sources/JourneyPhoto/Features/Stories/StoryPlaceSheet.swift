@@ -96,7 +96,7 @@ struct StoryPlaceSheet: View {
             Button {
                 finish(trimmed)
             } label: {
-                Text(L("決める", "Set"))
+                Text(L("完了", "Done"))
                     .font(.body.weight(.semibold))
                     .foregroundStyle(trimmed.isEmpty ? WebTheme.text3 : WebTheme.accent)
                     .frame(minWidth: WebTheme.minTapTarget, minHeight: WebTheme.minTapTarget)
