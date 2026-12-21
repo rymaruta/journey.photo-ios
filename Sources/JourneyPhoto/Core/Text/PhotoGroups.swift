@@ -75,6 +75,9 @@ enum PhotoGroups {
         return "group#\(owner)#\(groupId)"
     }
 
+    /// 「同じときに出した写真」の印を持つか（1枚だけ残っていても true・兄弟が居るかは `siblings`）
+    static func isGrouped(_ photo: Photo) -> Bool { groupKey(of: photo).hasPrefix("group#") }
+
     /// ページで読んだ並びの**末尾の束を、続きが届くまで出さない**（2026-10-09）。
     ///
     /// 🔴 複数枚の投稿がページの境目（30枚）をまたぐと、前半だけの束が出ていた。続きが届くと
@@ -83,8 +86,8 @@ enum PhotoGroups {
     /// 続きが届けば束は末尾でなくなるので、そろった形で出る
     static func holdingBackTrailingGroup(_ photos: [Photo], hasMore: Bool) -> [Photo] {
         guard hasMore, let last = photos.last else { return photos }
+        guard isGrouped(last) else { return photos }
         let key = groupKey(of: last)
-        guard key.hasPrefix("group#") else { return photos }
         return photos.filter { groupKey(of: $0) != key }
     }
 
@@ -94,6 +97,26 @@ enum PhotoGroups {
         let key = groupKey(of: photo)
         let found = inPostOrder(photos.filter { groupKey(of: $0) == key })
         return found.isEmpty ? [photo] : found
+    }
+
+    /// 開いた並びに兄弟が居ないとき（お知らせ・保存・検索・リンクから1枚だけ開いた）に、一覧から足す写真
+    /// （投稿の順・この写真は除く・2026-12-21）。
+    /// 下書き（非公開）は足さない——自分の一覧から引くと混ざるため。この写真も下書きなら足す
+    static func missingMates(of photo: Photo, in all: [Photo]) -> [Photo] {
+        siblings(of: photo, in: all).filter {
+            $0.id != photo.id && ($0.published != false || photo.published == false)
+        }
+    }
+
+    /// 並びに居ない兄弟を、その写真のすぐ後ろに足す（束の中の順は出す側がそろえる・`inPostOrderWithinGroups`）
+    static func adding(_ mates: [Photo], of photo: Photo, to photos: [Photo]) -> [Photo] {
+        let known = Set(photos.map(\.id))
+        let missing = mates.filter { !known.contains($0.id) }
+        guard !missing.isEmpty else { return photos }
+        var result = photos
+        let index = photos.firstIndex { $0.id == photo.id }.map { $0 + 1 } ?? photos.count
+        result.insert(contentsOf: missing, at: index)
+        return result
     }
 
     /// 一覧の並びはそのまま、**束の写真どうしだけ選んだ順に入れ替える**。

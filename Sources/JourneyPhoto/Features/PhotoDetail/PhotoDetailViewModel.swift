@@ -381,6 +381,15 @@ final class PhotoDetailViewModel: ObservableObject {
         }
     }
 
+    /// まとめて出した投稿の写真を順に消す（`PostBatch.run`・2026-12-21）。**どれか1枚でも消している最中なら
+    /// 送らずに断る**（nil）。途中で失敗したら、残りを `left` に入れて返す
+    func deletePhotos(_ ids: [String], photos: PhotoService) async -> PostBatch.Outcome? {
+        guard deletingPhotoIds.isDisjoint(with: ids) else { return nil }
+        deletingPhotoIds.formUnion(ids)
+        defer { deletingPhotoIds.subtract(ids) }
+        return await PostBatch.run(ids) { id in try await photos.delete(photoId: id) }
+    }
+
     // MARK: - コメントで人を呼ぶ（札 #901）
 
     /// 欄で打ちかけの `@…` に合う候補
