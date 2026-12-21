@@ -73,10 +73,19 @@ struct LibraryGrid: View {
         let enabled = cameraAvailable && StoryLibraryRules.cameraEnabled(selecting: selecting, loading: loading)
         return Button(action: onCamera) {
             tile {
-                // 案 B1: #1A1A1C に白い印（30pt）。字は置かない（印だけで分かる・読み上げは名前で言う）
-                Image(systemName: "camera")
-                    .font(.system(size: StoryLibraryRules.cameraIconSize, weight: .regular))
-                    .foregroundStyle(WebTheme.foreground)
+                // 案 B1: #1A1A1C に白い印（30pt）。2026-12-21（板「journey.photo 最高の案」18k・ひゃんさんの許可）: 隣の構図のマスと
+                // 同じ形で、印の下に「撮る」と添える（印だけでは押すと何が起きるか分かりにくい）
+                VStack(spacing: 6) {
+                    Image(systemName: "camera")
+                        .font(.system(size: StoryLibraryRules.cameraIconSize - 4, weight: .regular))
+                        .foregroundStyle(WebTheme.foreground)
+                    Text(StoryLibraryRules.cameraShortTitle)
+                        .font(JPFont.caption.weight(.semibold))
+                        .foregroundStyle(WebTheme.text)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
+                .padding(4)
             }
         }
         .buttonStyle(.plain)
