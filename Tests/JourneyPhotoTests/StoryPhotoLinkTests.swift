@@ -33,11 +33,69 @@ final class StoryPhotoLinkTests: XCTestCase {
         XCTAssertNil(try photo("").sourceStoryId)
     }
 
-    /// 自分用に残すストーリーも写真にできる。動画・写真にしたあとは出さない
-    func testCanKeep() {
-        XCTAssertTrue(StoryPhotoLink.canKeep(isVideo: false, keptPhotoId: nil))
-        XCTAssertFalse(StoryPhotoLink.canKeep(isVideo: true, keptPhotoId: nil))
-        XCTAssertFalse(StoryPhotoLink.canKeep(isVideo: false, keptPhotoId: "p1"))
+    /// 自分用に残すストーリーも写真にできる。動画・写真にしたあとは出さない。
+    /// **サーバーが断る1本（親しい友達だけ・写真の紹介）も出さない**（2026-12-21。前は押すと断りの文が出た）
+    func testCanKeep() throws {
+        XCTAssertTrue(StoryPhotoLink.canKeep(try story(""), keptPhotoId: nil))
+        XCTAssertFalse(StoryPhotoLink.canKeep(try story(#","mediaType":"video""#), keptPhotoId: nil))
+        XCTAssertFalse(StoryPhotoLink.canKeep(try story(""), keptPhotoId: "p1"))
+        XCTAssertTrue(StoryPhotoLink.canKeep(try story(""), keptPhotoId: ""), "空の id は残していないのと同じ")
+        XCTAssertFalse(StoryPhotoLink.canKeep(try story(#","audience":"closeFriends""#), keptPhotoId: nil),
+                       "親しい友達だけの1本はサーバーが 400 で断る")
+        XCTAssertTrue(StoryPhotoLink.canKeep(try story(#","audience":"everyone""#), keptPhotoId: nil))
+        XCTAssertFalse(StoryPhotoLink.canKeep(try story(#","sharedPhotoId":"p7""#), keptPhotoId: nil),
+                       "写真を紹介した1本はサーバーが 409 で断る")
+    }
+
+    /// 見せる範囲はサーバー（`storyAudienceOf`）と同じ読み方: 無い・"everyone" だけが全員向け、
+    /// 空・知らない値・文字でない値は狭い側（親しい友達）
+    func testStoryReadsAudienceTheServerWay() throws {
+        XCTAssertFalse(try story("").isCloseFriendsOnly)
+        XCTAssertFalse(try story(#","audience":null"#).isCloseFriendsOnly)
+        XCTAssertFalse(try story(#","audience":"everyone""#).isCloseFriendsOnly)
+        XCTAssertTrue(try story(#","audience":"closeFriends""#).isCloseFriendsOnly)
+        XCTAssertTrue(try story(#","audience":"""#).isCloseFriendsOnly)
+        XCTAssertTrue(try story(#","audience":"later""#).isCloseFriendsOnly)
+        XCTAssertTrue(try story(#","audience":3"#).isCloseFriendsOnly, "形が崩れていても一覧ごと落とさず、狭い側に読む")
+    }
+
+    // MARK: 投稿として残す（2026-12-21・最高の案 43b）
+
+    private static let now = Date(timeIntervalSince1970: 1_800_000_000)
+    private static func iso(_ offset: TimeInterval) -> String {
+        ISO8601DateFormatter().string(from: now.addingTimeInterval(offset))
+    }
+
+    /// ボタンは自分の、残せる、まだ消えていない1本だけ。ハイライトの中・人の1本には出さない
+    func testOffersPostOnlyOnOwnLiveKeepableStory() throws {
+        let live = try story(#","expiresAt":"\#(Self.iso(3600))""#)
+        func offers(_ s: Story, mine: Bool = true, highlight: Bool = false, kept: String? = nil) -> Bool {
+            StoryPhotoLink.offersPost(s, isMine: mine, inHighlight: highlight, keptPhotoId: kept, now: Self.now)
+        }
+        XCTAssertTrue(offers(live))
+        XCTAssertFalse(offers(live, mine: false), "人のストーリーに出している")
+        XCTAssertFalse(offers(live, highlight: true), "ハイライトの中に出している")
+        XCTAssertFalse(offers(live, kept: "p1"), "もう残した1本に出している（「写真にしました ›」の札が出る）")
+        XCTAssertFalse(offers(try story(#","mediaType":"video","expiresAt":"\#(Self.iso(3600))""#)), "動画に出している")
+        XCTAssertFalse(offers(try story(#","expiresAt":"\#(Self.iso(-1))""#)), "消えた1本に出している（サーバーが 404）")
+        XCTAssertTrue(offers(try story("")), "期限が分からない1本は出す（押せばサーバーが確かめる）")
+    }
+
+    /// 投稿の画面の言葉。公開を選んでいる間だけ「投稿する」。ふだんの編集は今までどおり
+    func testEditorWording() {
+        XCTAssertEqual(StoryPhotoLink.editorTitle(posting: true), "投稿として残す")
+        XCTAssertEqual(StoryPhotoLink.editorTitle(posting: false), "写真を編集")
+        XCTAssertEqual(StoryPhotoLink.editorSaveTitle(posting: true, published: true), "投稿する")
+        XCTAssertEqual(StoryPhotoLink.editorSaveTitle(posting: true, published: false), Labels.Common.save)
+        XCTAssertEqual(StoryPhotoLink.editorSaveTitle(posting: false, published: true), Labels.Common.save)
+        XCTAssertFalse(StoryPhotoLink.postButtonTitle.contains("ギャラリー"))
+    }
+
+    /// 作った直後の写真の読み直しは、決まった回数で必ず終わる（合わせて数秒）
+    func testKeptPhotoRetryIsBounded() {
+        let total = StoryPhotoLink.keptPhotoRetryDelays.reduce(Duration.zero, +)
+        XCTAssertLessThanOrEqual(total, .seconds(3))
+        XCTAssertFalse(StoryPhotoLink.keptPhotoRetryDelays.isEmpty, "作った直後は一覧に載っていないことがある")
     }
 
     /// 消す確認: 写真のいいね・コメントがあれば数を添える。無ければ添えない

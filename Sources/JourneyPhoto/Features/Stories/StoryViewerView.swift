@@ -117,6 +117,9 @@ struct StoryViewerView: View {
     @State private var keptIds: [String: String] = [:]
     /// 「写真にしました ›」で開いた写真（下書きなので編集の画面で開く・2026-11-11）
     @State private var openedKeptPhoto: Photo?
+    /// 開いた写真の画面を「投稿として残す」の形（公開を選んだ状態・`EditPhotoView` の `posting`）で出すか。
+    /// 「投稿として残す」のボタンから開いた回だけ立てる（「写真にしました ›」からは今までどおりの編集）
+    @State private var keptPhotoPosting = false
     /// 写真にした1本を消す確認に出す、写真のいいね・コメントの数（読めなければ nil）
     @State private var keptCounts: (likes: Int?, comments: Int?)?
 
@@ -286,7 +289,7 @@ struct StoryViewerView: View {
             menuOpen: showMenu,
             sheetOpen: showReplies || showInsights || showReport || showBlockConfirm
                 || showAuthor || showDeleteConfirm || guideSpot != nil || showReactions || isHeld
-                || openedConversation != nil || sharedPhoto != nil,
+                || openedConversation != nil || sharedPhoto != nil || openedKeptPhoto != nil,
             replyFocused: replyFocused,
             isSending: isSending,
             mediaReady: mediaReady,
@@ -693,8 +696,10 @@ struct StoryViewerView: View {
         }
         // 撮影地から開いた撮影スポットのガイド。**見ている間は止める**（`frozen` の sheetOpen）
         // 「写真にしました ›」（2026-11-11 判断）。写真は下書きで作るので、編集の画面で開く（Web と同じ）
+        // 2026-12-21: 「投稿として残す」から開いた回は投稿の形（`keptPhotoPosting`）。**見ている間は止める**
+        // （`frozen` の sheetOpen。前は止めておらず、編集している間に次の1本へ進んでいた）
         .sheet(item: $openedKeptPhoto) { photo in
-            NavigationStack { EditPhotoView(photo: photo) }
+            NavigationStack { EditPhotoView(photo: photo, posting: keptPhotoPosting) }
         }
         .sheet(item: $guideSpot) { spot in
             NavigationStack {
@@ -768,6 +773,10 @@ struct StoryViewerView: View {
 
             // 型の境目（札 #596・`storyTypeBoundary`）
             tapZones.storyTypeBoundary()
+                // 「投稿として残す」（2026-12-21 owner 承認・最高の案 43b）。写真の下の方・足元の上の真ん中に、
+                // ガラスの丸い札。**送る的の上に重ねる**（押せるように。ZStack の子を増やさず、`photoArea` の
+                // 型を深くしない・札 #596）。止めている間は隠す（ひとことと同じ）
+                .overlay(alignment: .bottom) { keepPostLayer(for: story) }
 
             // Web で置いた文字・スタンプ・投票（`texts`）。**送る的より上**——投票のボタンを
             // 押せるように（ほかは指を素通りさせる）。「テキストを非表示」で隠す（Web と同じ）
@@ -848,6 +857,22 @@ struct StoryViewerView: View {
         // **止めている間は写真をわずかに縮める**（v2 StoryViewerPaused・名前やひとことを消しても
         // 「止まった」が形で分かる）。動きは `chrome` の切り替えに付いている
         .scaleEffect(chrome.showsPill ? StoryViewerMetrics.pausedScale : 1)
+    }
+
+    /// 「投稿として残す」のボタン（`StoryKeepPostButton`）。出す条件は `StoryPhotoLink.offersPost`。
+    /// 知らせ（`message`）が出ている間は同じ場所に重なるので引っ込める（知らせは数秒で消える）
+    private func keepPostLayer(for story: Story) -> AnyView {
+        guard message == nil,
+              StoryPhotoLink.offersPost(story, isMine: isMine(story), inHighlight: highlight != nil,
+                                        keptPhotoId: keptPhotoId(story)) else { return AnyView(EmptyView()) }
+        return StoryKeepPostButton(busy: isSending) {
+            Task { await keepAsPost(story) }
+        }
+        .padding(.bottom, StoryViewerMetrics.keepPostBottom)
+        .opacity(chrome.hidesChrome ? 0 : 1)
+        .allowsHitTesting(!chrome.hidesChrome)
+        // 型の境目（札 #596・`storyTypeBoundary`）
+        .storyTypeBoundary()
     }
 
     /// 写真・動画（`StoryMedia`）を枠いっぱいに敷いた層。`photoArea` の一番下（札 #596 で分けた）
@@ -1768,7 +1793,6 @@ struct StoryViewerView: View {
             hasSong: StoryPlayback.songURL(for: story) != nil,
             hasCaption: story.caption?.isEmpty == false || !story.texts.isEmpty,
             hasOwner: story.userId != nil,
-            canKeep: StoryPhotoLink.canKeep(isVideo: story.isVideo, keptPhotoId: keptPhotoId(story)),
             inHighlight: highlight != nil
         )
         // 2026-11-14 判断（人間工学の点検「追加の点検 4」）: 文字の大きさの上限（AX1）を外した。項目はボタンなので
@@ -1813,15 +1837,6 @@ struct StoryViewerView: View {
                         reportingStory = story
                         showReport = true
                     }
-                }
-                // 24時間で消える前に、自分の写真として残す。
-                // **動画には出さない**（サーバーが 400 で断る・`storyKeep.ts`）
-                // **自分用（アーカイブ）の投稿にも出さない**（サーバーが 409 で断る・`storyKeep.ts`）
-                if items.contains(.keep) {
-                    menuRow(symbol: "bookmark", title: L("写真として残す", "Keep as photo")) {
-                        Task { await keep(story) }
-                    }
-                    .disabled(isSending)
                 }
                 // **確かめてから消す**（以前は押した瞬間に消えていた）
                 if items.contains(.delete) {
@@ -2139,7 +2154,7 @@ struct StoryViewerView: View {
     private func footer(for story: Story) -> some View {
         if isMine(story) {
             // **1行にまとめる**（owner が候補Bを選んだ・2026-09-29）。左に反応（顔と数・押すと
-            // 反応の画面）、右に返信と「…」の丸。写真として残す・削除は「…」の中へ。
+            // 反応の画面）、右に返信と「…」の丸。削除は「…」の中へ（「投稿として残す」は写真の下のボタン・2026-12-21）。
             // **高さは他の人のストーリーの返信欄と同じ**（上下 7 ＋ 46）——自分の投稿と
             // 人の投稿を行き来しても写真の枠が変わらない。以前は反応の札と丸の列の2段で
             // 足元が 134pt あり、写真が小さくなっていた
@@ -2445,6 +2460,7 @@ struct StoryViewerView: View {
         do {
             let photo = try await environment.photos.myPhoto(id: photoId)
             if let photo {
+                keptPhotoPosting = false
                 openedKeptPhoto = photo
             } else {
                 message = L("写真が見つかりませんでした", "Couldn't find the photo")
@@ -2592,7 +2608,7 @@ struct StoryViewerView: View {
         .accessibilityLabel(replyTitle(for: story))
     }
 
-    /// 「…」。写真として残す・削除をしまう（**削除の赤をふだん見せない**）。
+    /// 「…」。削除をしまう（**削除の赤をふだん見せない**）。
     /// **標準の `Menu` は使わない**——開いているかを画面が知れず、開いている間も
     /// 再生が進んで次の1本へ移ってしまう。人の投稿の「…」と同じ下からのシート（止まる）
     private var moreButton: some View {
@@ -2602,9 +2618,9 @@ struct StoryViewerView: View {
             ownCircle(symbol: "ellipsis")
         }
         .buttonStyle(.plain)
-        // 上の「…」と同じ名前（同じシートを開く）。残す・削除がこの奥にあることをヒントで言う
+        // 上の「…」と同じ名前（同じシートを開く）。削除がこの奥にあることをヒントで言う
         .accessibilityLabel(L("その他の操作", "More actions"))
-        .accessibilityHint(L("写真として残す、削除", "Keep as photo, delete"))
+        .accessibilityHint(L("削除など", "Delete and more"))
         .accessibilityIdentifier("story.viewer.more")
     }
 
@@ -2839,19 +2855,49 @@ struct StoryViewerView: View {
         await sendReply(failure.retryText(draft: reply), to: story, clearsDraft: failure.fromDraft)
     }
 
-    /// 残している間も止める（Web の `keeping`）。終わる前に次へ送られると
-    /// 「残しました」が別の1本の画面に出る
-    private func keep(_ story: Story) async {
+    /// 「投稿として残す」（2026-12-21 owner 承認・最高の案 43b）。
+    ///
+    /// 既にある道を2つつなぐ: ① ストーリーの口 `POST /stories/{id}/keep` が、撮影地・座標・ひとこと（題）を
+    /// 引き継いだ**非公開の写真**を作る（`storyKeep.ts`）② その写真を、公開を選んだ状態の編集の画面
+    /// （`EditPhotoView` の `posting`）で開く。本人が「投稿する」を押したときに初めて公開になる
+    /// （サーバーの公開の道 `PUT /photos/{id}` そのまま。新しい口・新しい項目は作らない）。
+    ///
+    /// 残している間も止める（Web の `keeping`）。終わる前に次へ送られると、開く画面が別の1本の上に出る
+    private func keepAsPost(_ story: Story) async {
         guard !isSending else { return }
         isSending = true
         defer { isSending = false }
         do {
-            let photoId = try await environment.stories.keep(id: story.id)
-            if let photoId { keptIds[story.id] = photoId }
-            message = L("自分の写真として残しました", "Kept as a photo")
+            guard let photoId = try await environment.stories.keep(id: story.id) else {
+                // 残すのはできている（id だけ読めなかった）。写真はマイページにある
+                message = L("非公開の写真として残しました。マイページから公開できます",
+                            "Kept as a private photo. You can publish it from your page")
+                return
+            }
+            keptIds[story.id] = photoId
+            guard let photo = await findKeptPhoto(photoId) else {
+                message = L("非公開の写真として残しました。マイページから公開できます",
+                            "Kept as a private photo. You can publish it from your page")
+                return
+            }
+            keptPhotoPosting = true
+            openedKeptPhoto = photo
         } catch {
             message = (error as? LocalizedError)?.errorDescription ?? L("残せませんでした", "Couldn't keep it")
         }
+    }
+
+    /// 作ったばかりの写真を、本人の一覧から引く。**一覧は索引から読むので、作った直後は載っていないことがある**
+    /// ——少し待って読み直す（`StoryPhotoLink.keptPhotoRetryDelays` の回数と間だけ。必ず終わる）
+    private func findKeptPhoto(_ photoId: String) async -> Photo? {
+        for delay in [Duration.zero] + StoryPhotoLink.keptPhotoRetryDelays {
+            if delay > .zero { try? await Task.sleep(for: delay) }
+            if Task.isCancelled { return nil }
+            // ⚠️ `if let x = try? await …` は構文検査（tree-sitter）が読めない。2文に割る
+            let found = try? await environment.photos.myPhoto(id: photoId)
+            if let found { return found }
+        }
+        return nil
     }
 
     /// `withPhoto` があれば「写真も一緒に消す」——写真の口に `withStory=1` で頼む（2026-11-11・
