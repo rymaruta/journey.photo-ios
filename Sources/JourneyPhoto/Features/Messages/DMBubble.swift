@@ -225,6 +225,32 @@ struct DMOutgoingRow: View {
     }
 }
 
+/// 送れなかった1通の長押し（2026-12-21）: コピーと削除。会話から戻っても残るようにしたので、いらない1通を消せるようにした
+struct DMUnsentMenu: ViewModifier {
+    let item: DMOutgoing
+    let onRemove: () -> Void
+    @ToastSender private var toasts
+
+    private var isFailed: Bool { item.phase != .sending }
+
+    func body(content: Content) -> some View {
+        content.modifier(DMContextMenuIf(enabled: isFailed) {
+            if !item.attached && !item.text.isEmpty {
+                Button {
+                    UIPasteboard.general.string = item.text
+                    toasts.show(DMBubble.copiedNotice)
+                } label: {
+                    Label(L("コピー", "Copy"), systemImage: "doc.on.doc")
+                }
+            }
+            Button(role: .destructive, action: onRemove) {
+                Label(Labels.Common.delete, systemImage: "trash")
+            }
+            .accessibilityIdentifier("dm.unsent.remove")
+        })
+    }
+}
+
 /// 日付の区切り（「今日」「昨日」「11月3日」）。両側に白 8% の細い線（2026-11-11 案C）
 struct DMDayDivider: View {
     let text: String

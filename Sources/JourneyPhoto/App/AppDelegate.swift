@@ -141,7 +141,10 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
         default:
             let failureInfo = NotificationActions.failureUserInfo(userInfo)
             let sent = await NotificationActionPerformer.perform(step)
-            if !sent { await NotificationActionPerformer.noteFailure(step, userInfo: failureInfo) }
+            if !sent {
+                await NotificationActionPerformer.keepUnsent(step)
+                await NotificationActionPerformer.noteFailure(step, userInfo: failureInfo)
+            }
             return
         }
         // どこへ行くかの順番と判断は `NotificationTap.resolve`（値で試験している）。ここは行き先を開くだけ

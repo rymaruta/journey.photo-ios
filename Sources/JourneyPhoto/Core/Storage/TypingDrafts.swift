@@ -80,7 +80,7 @@ struct TypingDrafts: Equatable {
     }
 
     /// 欄の文が変わったときに覚える（メッセージとグループの欄）。**送るために欄を空にした回（`clearedToSend`）は覚え直さない**——
-    /// 送れるまで送った文を覚えておき、送れたら `sent` で忘れる。断られて欄に戻したら `remember` で覚え直す。
+    /// 送った文はメッセージなら送り始めに会話の箱（`DMOutbox`・2026-12-21）へ移し、`sent` で忘れる。断られて欄に戻したら `remember` で覚え直す。
     /// 2026-11-30 判断（確かめ役の指摘）: 前は送るを押した時点で空で覚え直して忘れていたので、送っている間に会話から戻ると
     /// 送れなかった文が消えた。写真のコメント（`PhotoDetailViewModel.postComment`・送れるまで欄を空にしない）と同じ持ち方にした
     static func fieldChanged(_ text: String, on place: Place, clearedToSend: Bool, in store: Locked<TypingDrafts> = session) {

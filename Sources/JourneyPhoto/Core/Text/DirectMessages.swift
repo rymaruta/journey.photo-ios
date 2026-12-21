@@ -255,6 +255,12 @@ struct DMThreadLog: Equatable {
         return outgoing.remove(at: i).text
     }
 
+    /// 会話の箱（`DMOutbox`）が覚えている通に合わせる（開き直した・離れている間に片づいた）。もう届いて一覧に在る通は足さない
+    mutating func adopt(_ items: [DMOutgoing]) {
+        let known = Set(messages.map(\.id))
+        outgoing = items.filter { !known.contains($0.clientId) }
+    }
+
     /// 送信を取り消す: 自分の1通を一覧から外す（押したらすぐ消える・2026-11-12）。外した1通を返す（失敗したら `restore` で戻す）。
     /// **自分の通だけ**（相手の通・無い id は nil で何もしない）
     mutating func unsend(_ id: String) -> DMMessage? {

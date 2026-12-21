@@ -1,0 +1,115 @@
+import XCTest
+@testable import JourneyPhoto
+
+/// 会話の、送っている途中と送れなかった1通の箱（2026-12-21・`DMOutbox`）。会話から戻っても跡なく消えないこと
+@MainActor
+final class DMOutboxTests: XCTestCase {
+
+    private let place = DMOutbox.Place.dm("a_b")
+
+    private func sending(_ id: String, _ text: String = "やあ", attached: Bool = false) -> DMOutgoing {
+        DMOutgoing(clientId: id, text: text, createdAt: Date(timeIntervalSince1970: 0), phase: .sending, attached: attached)
+    }
+
+    private func message(_ id: String) -> DMMessage {
+        DMMessage(id: id, from: "a", mine: true, text: "やあ", t: "2026-12-21T00:00:00.000Z")
+    }
+
+    /// 会話ごとに覚え、送れなかった1通は同じ鍵のまま戻る
+    func testKeepsFailedMessagesPerConversationWithTheSameKey() {
+        let box = DMOutbox()
+        box.put(sending("k-1"), on: place)
+        box.put(sending("k-2", "集合は9時"), on: .group("g1"))
+        box.failed("k-1", on: place, reason: "圏外です")
+        XCTAssertEqual(box.items(on: place).map(\.clientId), ["k-1"])
+        XCTAssertEqual(box.items(on: place).first?.phase, .failed("圏外です"))
+        XCTAssertEqual(box.items(on: .group("g1")).map(\.text), ["集合は9時"])
+        XCTAssertEqual(box.items(on: .dm("g1")), [], "同じ id でも種類が違えば別の会話")
+        // 送り直し: 同じ鍵の1通を2つにしない
+        box.put(sending("k-1"), on: place)
+        XCTAssertEqual(box.items(on: place).map(\.phase), [.sending])
+    }
+
+    /// 届いた・消した・読んだ会話に入っていた通は忘れる。無い通の失敗で生き返らない
+    func testForgetsSettledMessages() {
+        let box = DMOutbox()
+        box.put(sending("k-1"), on: place)
+        box.put(sending("k-2"), on: place)
+        box.delivered("k-1", on: place, message: message("k-1"))
+        XCTAssertEqual(box.items(on: place).map(\.clientId), ["k-2"])
+        box.remove(["k-2"], on: place)
+        box.failed("k-2", on: place, reason: "x")
+        XCTAssertEqual(box.items(on: place), [], "読み直しで届いていた1通を、送れなかったとして戻した")
+        box.put(sending("k-3"), on: place)
+        box.removeAll(on: place)
+        XCTAssertEqual(box.items(on: place), [])
+    }
+
+    /// 別の人が入ったら捨てる。ログアウトだけ、同じ人の入り直しでは残す
+    func testDropsWhenAnotherPersonSignsIn() {
+        let box = DMOutbox()
+        box.userChanged(to: "a")
+        box.put(sending("k-1"), on: place)
+        box.userChanged(to: nil)
+        box.userChanged(to: "a")
+        XCTAssertEqual(box.items(on: place).count, 1)
+        box.userChanged(to: "b")
+        XCTAssertEqual(box.items(on: place), [], "前の人の文を次の人に見せた")
+    }
+
+    /// 画面を離れたあとに片づいた通が、開き直した画面に届く（ほかの会話の分は届かない）
+    func testReopenedScreenHearsWhatSettledLater() async {
+        let box = DMOutbox()
+        box.put(sending("k-1"), on: place)
+        box.put(sending("k-2"), on: place)
+        box.put(sending("k-9"), on: .dm("a_c"))
+        // 開き直した画面
+        let settlements = box.settlements(on: place)
+        var log = DMThreadLog()
+        log.adopt(box.items(on: place))
+        XCTAssertTrue(log.isSending)
+        // 前の画面から送った分が、あとで片づく
+        box.delivered("k-9", on: .dm("a_c"), message: message("k-9"))
+        box.delivered("k-1", on: place, message: message("k-1"))
+        box.failed("k-2", on: place, reason: "圏外です")
+        var iterator = settlements.makeAsyncIterator()
+        let first = await iterator.next()
+        XCTAssertEqual(first, DMOutbox.Settled(clientId: "k-1", outcome: .delivered(message("k-1"))))
+        log.succeed("k-1", with: message("k-1"))
+        let second = await iterator.next()
+        XCTAssertEqual(second, DMOutbox.Settled(clientId: "k-2", outcome: .failed))
+        log.adopt(box.items(on: place))
+        XCTAssertEqual(log.messages.map(\.id), ["k-1"])
+        XCTAssertEqual(log.outgoing.map(\.phase), [.failed("圏外です")])
+        XCTAssertFalse(log.isSending, "片づいたのに次を送れない")
+    }
+
+    /// 会話を読んだら入っていた通（答えだけ落ちた）は、送れなかったとして並べない
+    func testAdoptSkipsMessagesAlreadyDelivered() {
+        var log = DMThreadLog(messages: [message("k-1")])
+        var failed = sending("k-2")
+        failed.phase = .failed("x")
+        log.adopt([sending("k-1"), failed])
+        XCTAssertEqual(log.outgoing.map(\.clientId), ["k-2"])
+    }
+
+    /// 会話を見ていない間に断られた1通は、訳を付けて残す。会話ごと見られないときは今までどおり
+    func testRefusalWhileAwayStaysWithItsReason() {
+        for refusal in [DMSendRules.Refusal.toField, .attached, .photoDraft, .retry] {
+            XCTAssertEqual(DMSendRules.shown(refusal, isShowing: true), refusal)
+            XCTAssertEqual(DMSendRules.shown(refusal, isShowing: false), .retry, "見ていない間に跡なく外している")
+        }
+        XCTAssertEqual(DMSendRules.shown(.unavailable, isShowing: false), .unavailable)
+    }
+
+    /// 通知から書いた返信が送れなかった: 会話を開くと欄に入っている。打ちかけがあれば消さずに後ろへ足す
+    func testUnsentNotificationReplyGoesBackToTheField() {
+        let store = Locked(TypingDrafts())
+        NotificationActionPerformer.keepUnsent(.replyDM(conversationId: "a_b", text: "今から行く"), in: store)
+        XCTAssertEqual(TypingDrafts.recalled(.dm("a_b"), from: store), "今から行く")
+        NotificationActionPerformer.keepUnsent(.replyDM(conversationId: "a_b", text: "10分後"), in: store)
+        XCTAssertEqual(TypingDrafts.recalled(.dm("a_b"), from: store), "今から行く\n10分後")
+        NotificationActionPerformer.keepUnsent(.followBack(userId: "u1"), in: store)
+        XCTAssertEqual(TypingDrafts.recalled(.dm("u1"), from: store), "")
+    }
+}
