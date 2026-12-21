@@ -148,4 +148,47 @@ final class StoryKeepPostTests: XCTestCase {
         await scheduler.update(stories: [s], viewerId: Self.me, allowed: false, now: Self.now)
         XCTAssertTrue(added.isEmpty, "通知を受け取らない人に予約している")
     }
+
+    /// 🔴 **時刻帯をまたいでも、消える3時間前に鳴る**（2026-12-21 のレビュー）。時刻帯の無い暦の成分は
+    /// 「どこでも同じ壁時計の時刻」なので、東京で予約してパリへ移ると8時間遅れて（消えたあとに）鳴っていた
+    func testReminderFiresAtTheSameMomentAcrossTimeZones() throws {
+        let plan = StoryKeepReminder.Plan(storyId: "s1", fireAt: Self.now.addingTimeInterval(17 * Self.hour),
+                                          title: "t", body: "b")
+        let made = StoryKeepReminderScheduler.content(plan, timeZone: TimeZone(identifier: "Asia/Tokyo")!)
+        for zone in ["Europe/Paris", "America/Los_Angeles", "Asia/Tokyo"] {
+            var traveller = Calendar(identifier: .gregorian)
+            traveller.timeZone = TimeZone(identifier: zone)!
+            XCTAssertEqual(traveller.date(from: made.fireAt), plan.fireAt, "\(zone) へ移ると別の瞬間に鳴る")
+        }
+    }
+
+    /// 残した・消した1本の予約は、その場で取り消す（ホームの一覧を読み直すまで待たない）。ほかの1本の予約は消さない
+    func testForgetCancelsOnlyThatStory() async throws {
+        var removed: [[String]] = []
+        let store = defaults()
+        let scheduler = StoryKeepReminderScheduler(defaults: store, add: { _ in }, removePending: { removed.append($0) })
+        await scheduler.update(stories: [try story("s1", expiresIn: 20 * Self.hour)], viewerId: Self.me,
+                               allowed: true, now: Self.now)
+        removed = []
+        await scheduler.forget(storyId: "s2", now: Self.now)
+        XCTAssertTrue(removed.isEmpty, "予約していない1本で、ほかの1本の予約を消している")
+        XCTAssertNotNil(scheduler.scheduled)
+
+        // 開き直したあと（覚えている中身が空）でも、端末に覚えた1本で取り消せる
+        let reopened = StoryKeepReminderScheduler(defaults: store, add: { _ in }, removePending: { removed.append($0) })
+        await reopened.forget(storyId: "s1", now: Self.now)
+        XCTAssertEqual(removed, [[StoryKeepReminder.identifier]], "残した1本の知らせが残っている")
+        XCTAssertNil(reopened.lastFireAt, "鳴る前に取り消した予約を「鳴った」と覚えている")
+        XCTAssertNil(store.string(forKey: StoryKeepReminderScheduler.storyIdKey))
+    }
+
+    /// 残せなかったとき、サーバーの「ギャラリー」の文を出さない（アプリに無い言葉）
+    func testKeepFailureMessageAvoidsServerWording() {
+        let shared = StoryPhotoLink.keepFailureMessage(APIError.server(status: 409, message: "写真を紹介したストーリーはギャラリーに残せません"))
+        XCTAssertEqual(shared, "この写真は紹介したストーリーなので、投稿として残せません")
+        let video = StoryPhotoLink.keepFailureMessage(APIError.server(status: 400, message: "動画はギャラリーに残せません（写真だけ）"))
+        XCTAssertFalse(video.contains("ギャラリー"), video)
+        let limit = APIError.server(status: 403, message: "アップロード上限（100枚）に達しています")
+        XCTAssertEqual(StoryPhotoLink.keepFailureMessage(limit), limit.errorDescription, "上限の文まで替えている")
+    }
 }

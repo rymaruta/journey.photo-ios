@@ -2169,6 +2169,9 @@ struct StoryViewerView: View {
                 }
                 moreButton.storyTypeBoundary()
             }
+            // 送っている間（返信・残す・削除）は足元を押させない。「投稿として残す」を待つ間に反応や返信の画面を
+            // 開くと、写真の画面が出せずにストーリーが止まったままになった（2026-12-21 のレビュー）
+            .disabled(isSending)
             .frame(height: 46)
             .padding(.horizontal, 12)
             .padding(.vertical, 7)
@@ -2870,21 +2873,31 @@ struct StoryViewerView: View {
         do {
             guard let photoId = try await environment.stories.keep(id: story.id) else {
                 // 残すのはできている（id だけ読めなかった）。写真はマイページにある
-                message = L("非公開の写真として残しました。マイページから公開できます",
-                            "Kept as a private photo. You can publish it from your page")
+                message = StoryPhotoLink.keptPrivately
                 return
             }
             keptIds[story.id] = photoId
-            guard let photo = await findKeptPhoto(photoId) else {
-                message = L("非公開の写真として残しました。マイページから公開できます",
-                            "Kept as a private photo. You can publish it from your page")
+            // 残した1本の「消える前の知らせ」は、その場で取り消す（ほかの入口から開いた回も）
+            Task { await StoryKeepReminderScheduler.shared.forget(storyId: story.id) }
+            let photo = await findKeptPhoto(photoId)
+            // 🔴 **待っている間にほかの画面が出ていたら、写真の画面は出さない**（シートは1枚しか出せず、値だけ残って
+            // ストーリーが止まったままになる）。そのときは知らせで伝える（写真の上は「写真にしました ›」の札に替わる）
+            guard let photo, !otherScreenOpen else {
+                message = StoryPhotoLink.keptPrivately
                 return
             }
             keptPhotoPosting = true
             openedKeptPhoto = photo
         } catch {
-            message = (error as? LocalizedError)?.errorDescription ?? L("残せませんでした", "Couldn't keep it")
+            message = StoryPhotoLink.keepFailureMessage(error)
         }
+    }
+
+    /// 閲覧の上にほかの画面（シート・確認・メニュー）が出ているか（写真の画面を重ねて出せない）
+    private var otherScreenOpen: Bool {
+        showMenu || showReplies || showInsights || showReport || showBlockConfirm || showAuthor || showDeleteConfirm
+            || guideSpot != nil || showReactions || openedConversation != nil || sharedPhoto != nil
+            || openedKeptPhoto != nil
     }
 
     /// 作ったばかりの写真を、本人の一覧から引く。**一覧は索引から読むので、作った直後は載っていないことがある**
@@ -2931,6 +2944,8 @@ struct StoryViewerView: View {
                 try await environment.stories.delete(id: story.id)
             }
             onDeleted?(story.id)
+            // 消した1本の「消える前の知らせ」は、その場で取り消す
+            Task { await StoryKeepReminderScheduler.shared.forget(storyId: story.id) }
             // 🔴 **残りがあれば閉じない。** 以前は1本消すと画面ごと閉じ、3本のうち
             // 1本を消しただけで残りの2本が見られなくなった。通報で落としたときと
             // 同じく並びから外し、次の1本へ詰める（一覧は閉じたときに読み直す）

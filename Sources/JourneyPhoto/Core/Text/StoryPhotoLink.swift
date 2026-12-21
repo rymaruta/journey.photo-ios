@@ -51,6 +51,31 @@ enum StoryPhotoLink {
     /// 最初の1回のあと、この間をあけて読み直す。合わせて 2 秒で必ず終わる
     static let keptPhotoRetryDelays: [Duration] = [.milliseconds(700), .milliseconds(1300)]
 
+    /// 残したが投稿の画面を開けなかったとき（写真の id が読めない・一覧に載る前・ほかの画面が出ていた）
+    static var keptPrivately: String {
+        L("非公開の写真として残しました。マイページから公開できます",
+          "Kept as a private photo. You can publish it from your page")
+    }
+
+    /// 残せなかったときの知らせ。**サーバーの断りの文に「ギャラリー」が残っている**（`storyKeep.ts`）ので、
+    /// アプリの言葉に替える（2026-12-21 のレビュー）。
+    ///  - 409: 写真を紹介したストーリー。紹介した写真が見られなくなった自分の1本は、一覧が `sharedPhotoId` を
+    ///    落として返す（`stories.ts`）ので、押す前には見分けられない
+    ///  - 「ギャラリー」を含むほかの断り（動画・親しい友達だけ）: 「このストーリーは投稿として残せません」
+    ///  - それ以外（上限・圏外など）はサーバーと通信の文のまま
+    static func keepFailureMessage(_ error: Error) -> String {
+        if case .server(let status, let text)? = error as? APIError {
+            if status == 409 {
+                return L("この写真は紹介したストーリーなので、投稿として残せません",
+                         "This story shares a photo, so it can't be kept as a post")
+            }
+            if text.contains("ギャラリー") {
+                return L("このストーリーは投稿として残せません", "This story can't be kept as a post")
+            }
+        }
+        return (error as? LocalizedError)?.errorDescription ?? L("残せませんでした", "Couldn't keep it")
+    }
+
     /// 投稿の画面の題。ふだんの写真の編集は「写真を編集」
     static func editorTitle(posting: Bool) -> String {
         posting ? postButtonTitle : L("写真を編集", "Edit photo")

@@ -12,12 +12,15 @@ final class StoryKeepReminderScheduler: LocalReminderScheduler<StoryKeepReminder
 
     private let defaults: UserDefaults
     static let lastFireKey = "storyKeepReminder.lastFireAt"
+    /// 予約している1本の id（`forget` が、開き直したあとでも予約の相手を分かるように）
+    static let storyIdKey = "storyKeepReminder.storyId"
 
     init(defaults: UserDefaults = .standard,
          add: @escaping (UNNotificationRequest) async throws -> Void = LocalReminderSystem.add,
          removePending: @escaping ([String]) async -> Void = LocalReminderSystem.removePending) {
         self.defaults = defaults
-        super.init(identifier: StoryKeepReminder.identifier, content: Self.content, add: add, removePending: removePending)
+        super.init(identifier: StoryKeepReminder.identifier, content: { Self.content($0) }, add: add,
+                   removePending: removePending)
     }
 
     /// 前に予約した知らせの時刻（無ければ nil）
@@ -29,14 +32,38 @@ final class StoryKeepReminderScheduler: LocalReminderScheduler<StoryKeepReminder
         let plan = allowed ? StoryKeepReminder.plan(stories: stories, viewerId: viewerId, now: now,
                                                     lastFireAt: lastFireAt) : nil
         await reschedule(plan, allowed: allowed)
-        let record = StoryKeepReminder.nextRecord(previous: lastFireAt, scheduled: scheduled?.fireAt, now: now)
-        if let record { defaults.set(record, forKey: Self.lastFireKey) } else { defaults.removeObject(forKey: Self.lastFireKey) }
+        remember(scheduled: scheduled, now: now)
     }
 
-    nonisolated private static func content(_ wanted: StoryKeepReminder.Plan) -> LocalReminderContent {
-        // 鳴らす時刻は端末の時刻帯の暦で（秒まで）。消える時刻から逆に数えた瞬間そのもの
-        let fireAt = Calendar(identifier: .gregorian).dateComponents(
-            [.year, .month, .day, .hour, .minute, .second], from: wanted.fireAt)
+    /// その1本の予約を、その場で取り消す（残した・削除した・投稿の画面を開いた。2026-12-21 のレビュー）。
+    /// 一覧を読み直すのはホームの輪（`StoriesRow`）だけなので、ほかの入口から開いて残した1本の知らせが
+    /// 残っていた。**予約しているのがその1本のときだけ**消す（ほかの1本の予約は次に一覧を読んだときに決め直す）
+    func forget(storyId: String, now: Date = Date()) async {
+        guard defaults.string(forKey: Self.storyIdKey) == storyId else { return }
+        await reschedule(nil, allowed: false)
+        remember(scheduled: nil, now: now)
+    }
+
+    /// 予約した時刻と1本を覚える（`StoryKeepReminder.nextRecord`）。予約が無ければ1本は忘れる
+    private func remember(scheduled plan: StoryKeepReminder.Plan?, now: Date) {
+        let record = StoryKeepReminder.nextRecord(previous: lastFireAt, scheduled: plan?.fireAt, now: now)
+        if let record { defaults.set(record, forKey: Self.lastFireKey) } else { defaults.removeObject(forKey: Self.lastFireKey) }
+        if let plan { defaults.set(plan.storyId, forKey: Self.storyIdKey) } else { defaults.removeObject(forKey: Self.storyIdKey) }
+    }
+
+    /// 知らせの中身と鳴らす時刻。
+    ///
+    /// 🔴 **鳴らす時刻に時刻帯を付ける。** 付けない暦の成分は「どこでも同じ壁時計の時刻」になり、東京で予約したまま
+    /// パリへ移ると、その土地の同じ時刻（8時間後）に鳴る＝ストーリーが消えたあとに鳴る（2026-12-21 のレビュー）。
+    /// 消える時刻は世界で1つの瞬間なので、時刻帯つきで「その瞬間」を指す。見頃のお知らせ（朝9時・その土地の時刻で
+    /// よい）は付けないまま
+    nonisolated static func content(_ wanted: StoryKeepReminder.Plan,
+                                    timeZone: TimeZone = .current) -> LocalReminderContent {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        var fireAt = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: wanted.fireAt)
+        fireAt.calendar = calendar
+        fireAt.timeZone = timeZone
         return LocalReminderContent(title: wanted.title, body: wanted.body,
                                     userInfo: ["kind": StoryKeepReminder.kind], fireAt: fireAt)
     }
