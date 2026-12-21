@@ -25,8 +25,8 @@ struct StickerTray: View {
     let hasVote: Bool
     var onPick: (Pick) -> Void
 
-    /// トレイに並べる札（文字は「Aa」から・スタンプは下の格子）
-    static let kinds: [TextOverlay.Kind] = TextOverlay.Kind.allCases.filter { $0 != .text && $0 != .stamp }
+    /// トレイに並べる札（文字は「Aa」から・スタンプは下の格子）。光の札（`.light`）は写真から出すもので、ここには並べない
+    static let kinds: [TextOverlay.Kind] = TextOverlay.Kind.allCases.filter { $0 != .text && $0 != .stamp && $0 != .light }
 
     private var full: Bool { count >= TextOverlay.maxCount }
 
