@@ -167,8 +167,7 @@ final class SpotLightEditUXTests: XCTestCase {
         XCTAssertTrue(view.contains("SpotDirections.openDirections(name: name, coords: coords, stillWanted: { onScreen })"))
         XCTAssertTrue(view.contains(#".accessibilityIdentifier("lightForecast.directions")"#))
         // 出典（Apple が表示を求めている）
-        XCTAssertTrue(view.contains("Link(destination: forecast.attribution.legalURL)"))
-        XCTAssertTrue(view.contains(#".accessibilityIdentifier("lightForecast.attribution")"#))
+        XCTAssertTrue(view.contains("AppleWeatherAttributionRow(legalURL: forecast.attribution.legalURL)"))
     }
 
     // MARK: - 3. 写真を編集

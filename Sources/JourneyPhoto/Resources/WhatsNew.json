@@ -2,6 +2,29 @@
   "_comment": "「新しくなったこと」の中身（WhatsNew.swift）。版ごとに1つ足す。version はその項目が初めて入る版（MARKETING_VERSION）。新しい版を上に。destination は home / search / map / mypage（下の札）か passBook / visitedMap / tripPlans（ホームに積む画面）のどれか（無ければ説明だけ）。symbol は SF Symbols の名前。announce: true を付けた版だけ起動でシートを出す（無ければホームの印だけ・札 #628。大きく変わる版にだけ付ける、決めるのは owner）",
   "releases": [
     {
+      "version": "1.5.27",
+      "date": "2026-12-21",
+      "items": [
+        {
+          "symbol": "sun.horizon",
+          "title": { "ja": "マップで今日の日の入りを見る", "en": "Today's sunset on the map" },
+          "detail": { "ja": "マップの下の行きたい場所の札を押すと、地図の上に半分の高さで一覧が開きます。場所ごとに今日の日の入りが並び、Pro の方には夕方の天気も出ます。選んでそのまま旅行プランを作れます。", "en": "Tap the wishlist bar under the map to open a half-height list over the map. Each place shows today's sunset, and Pro members also see the evening weather. Pick places and plan a trip right there." },
+          "destination": "map"
+        },
+        {
+          "symbol": "line.3.horizontal",
+          "title": { "ja": "メニューに全部の機能", "en": "Everything in the menu" },
+          "detail": { "ja": "メニューに全部の機能が並びました。一番上の Journey Photo Pro を押すと、Pro で使えるものと Pro の設定が1つの頁にまとまっています。", "en": "The menu now lists every feature. Tap Journey Photo Pro at the top to see what Pro includes and its settings on one page." }
+        },
+        {
+          "symbol": "circle.circle",
+          "title": { "ja": "マイページから旅のスタンプ帳", "en": "Stamp book from My Page" },
+          "detail": { "ja": "旅の記録のタブの道具の札に、旅のスタンプ帳が加わりました。保存のタブの一番上からは、いいねした写真が開けます。", "en": "Your travel stamp book is now in the tools on the Travel record tab. Liked photos open from the top of the Saved tab." },
+          "destination": "mypage"
+        }
+      ]
+    },
+    {
       "version": "1.5.26",
       "date": "2026-12-21",
       "items": [

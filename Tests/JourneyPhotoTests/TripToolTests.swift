@@ -17,13 +17,16 @@ final class TripToolTests: XCTestCase, TripShelfFixture {
     }
 
 
-    /// 並びは決まった順。2026-12-11 判断（札 #875 の3）: 荷札は旅行プランと共同アルバムの2つだけ。
-    /// すれちがい帳と旅のトランクは ≡ のメニューの「旅の楽しみ」へ移した（機能は消さない）
-    func testToolOrderIsPlansAndAlbums() throws {
-        XCTAssertEqual(TripTool.allCases, [.plans, .albums])
+    /// 並びは決まった順。2026-12-11 判断（札 #875 の3）: 荷札は旅行プランと共同アルバムの2つにした。
+    /// すれちがい帳と旅のトランクは ≡ のメニューの「旅の楽しみ」へ移した（機能は消さない）。
+    /// 2026-12-21（板 18e）: 旅のスタンプ帳を3つ目に足した（メニューの行も残す）
+    func testToolOrderIsPlansAlbumsAndStamps() throws {
+        XCTAssertEqual(TripTool.allCases, [.plans, .albums, .stamps])
         // 今までの目印は変えない（UI テスト）
-        XCTAssertEqual(TripTool.allCases.map(\.identifier), ["trips.plans", "trips.albums"])
-        XCTAssertEqual(TripTool.allCases.map(\.systemImage), ["calendar", "rectangle.stack"])
+        XCTAssertEqual(TripTool.allCases.map(\.identifier), ["trips.plans", "trips.albums", "trips.stampBook"])
+        XCTAssertEqual(TripTool.allCases.map(\.systemImage), ["calendar", "rectangle.stack", StampBookEntry.systemImage])
+        // スタンプ帳の荷札はメニューの行と同じ呼び名
+        XCTAssertEqual(TripTool.stamps.title, StampBookEntry.title)
         for tool in TripTool.allCases {
             XCTAssertFalse(tool.title.contains("・") || tool.title.contains("·"), tool.title)
         }
@@ -90,7 +93,7 @@ final class TripToolTests: XCTestCase, TripShelfFixture {
         XCTAssertTrue(tag.contains("pressed && !reduceMotion ? Self.pressedScale : 1"))
     }
 
-    /// 🔴 道具の列は旅の記録のタブの頭（旅の棚より上）。2つで幅を分け合う（横に送らない）
+    /// 🔴 道具の列は旅の記録のタブの頭（旅の棚より上）。2026-12-21 から3つを横に送る列
     func testToolStripSitsAboveTheShelf() throws {
         let page = try source("Features/Profile/MyPageView.swift")
         let area = try XCTUnwrap(page.range(of: "private var tripsArea: some View {"))
@@ -100,9 +103,11 @@ final class TripToolTests: XCTestCase, TripShelfFixture {
         XCTAssertLessThan(tools.lowerBound, shelf.lowerBound, "道具の列が旅の棚の下にある")
         let card = try XCTUnwrap(page.range(of: "private var tripToolsCard: some View {"))
         let strip = String(page[card.upperBound...].prefix(3000))
-        XCTAssertFalse(strip.contains("ScrollView(.horizontal"), "2つなのに横に送る列のまま")
+        // 2026-12-21（板 18e）: 3つは幅に収まらないので横に送る列。右の端を薄くし、列の終わりにも同じ幅の余白
+        XCTAssertTrue(strip.contains("ScrollView(.horizontal, showsIndicators: false)"), "3つなのに横に送れない")
+        XCTAssertTrue(strip.contains(".frame(width: TripTool.fadeWidth)"), "右の端が薄くなっていない（送れると分からない）")
+        XCTAssertTrue(strip.contains(".padding(.trailing, ProfileV2.gutter + TripTool.fadeWidth)"), "送り切っても最後の札が薄いまま")
         XCTAssertTrue(strip.contains("ForEach(TripTool.allCases)"))
-        XCTAssertTrue(strip.contains("fillsWidth: true"), "荷札が幅を分け合っていない")
         XCTAssertTrue(strip.contains(".accessibilityIdentifier(tool.identifier)"))
         XCTAssertFalse(strip.contains("JPRowLabel"), "縦の行が残っている")
     }

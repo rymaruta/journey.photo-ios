@@ -154,6 +154,11 @@ enum SavedSpotsTrip {
         return Draft(title: title, days: TripDraft.tripDays(days))
     }
 
+    /// 上限で選べなかったときの知らせ（地図のピンとマップのシートで同じ・写真から選ぶ板と同じ）
+    static var limitText: String {
+        L("一度に選べるのは\(selectMax)か所までです", "You can select up to \(SavedSpotsTrip.selectMax) places at a time")
+    }
+
     /// 主ボタンの文言（板 WishlistTab「この3か所で旅行プランを作る」）
     static func createLabel(count: Int) -> String {
         L("この\(count)か所で旅行プランを作る",
