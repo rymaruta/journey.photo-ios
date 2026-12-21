@@ -1847,8 +1847,9 @@ final class ScreenshotTests: JPUITestCase {
     }
 
     /// 設定の「管理画面」を開いて、管理トップの入口（`admin.review`）が出るまで進める。管理者でなければ nil（撮らずに抜ける）
-    private func openAdminHome() -> XCUIApplication? {
+    private func openAdminHome(localBackend: Bool = false) -> XCUIApplication? {
         let app = XCUIApplication.jp()
+        if localBackend { app.launchArguments += ["-JPPreviewLocalBackend", "YES"] }
         app.launchArguments += ["-legal.consent.version", "0"]
         app.launchArguments += ["-JPSiteBaseURL", "https://journey-photo.com"]
         app.launchArguments += ["-JPUserApiBaseURL", "https://gu7kxwdc5l.execute-api.ap-northeast-1.amazonaws.com"]
@@ -1900,6 +1901,42 @@ final class ScreenshotTests: JPUITestCase {
         let retry = app.descendants(matching: .any)["admin.aiUsage.retry"].firstMatch
         guard pollUntil(timeout: 20, what: "AI の使用量の数か、使えない・失敗の表示", { month.exists || unavailable.exists || retry.exists }) else { return }
         shoot(app, "02l-AI の使用量")
+    }
+
+    /// **管理画面の「AI の回数と金額」**（2026-12-21・`AdminAiConfigView`）。管理者でなければ撮らずに抜ける。
+    /// 中身は見本の通信（`PreviewBackend` の `/user/admin/ai-config`）が答える。範囲の外の値で保存を押せないことも見る
+    func testCapturesAdminAiConfig() {
+        guard let app = openAdminHome(localBackend: true) else { return }
+        let entrance = app.buttons["admin.aiConfig"].firstMatch
+        guard entrance.waitForExistence(timeout: 10) else { return }
+        var pushes = 0
+        while !entrance.isHittable, pushes < 6 {
+            app.swipeUp()
+            pushes += 1
+        }
+        guard entrance.isHittable else { return }
+        entrance.tap()
+        let serverAi = app.descendants(matching: .any)["admin.aiConfig.serverAi"].firstMatch
+        let unavailable = app.descendants(matching: .any)["admin.unavailable"].firstMatch
+        let retry = app.descendants(matching: .any)["admin.aiConfig.retry"].firstMatch
+        guard pollUntil(timeout: 20, what: "AI の回数と金額の中身か、使えない・失敗の表示",
+                        { serverAi.exists || unavailable.exists || retry.exists }) else { return }
+        shoot(app, "02m-AI の回数と金額")
+        guard serverAi.exists else { return }
+        // 1人の月の金額を天井（100円）より上にすると、保存は押せず、直す所が出る
+        let userCap = app.textFields["admin.aiConfig.userCap"].firstMatch
+        pushes = 0
+        while userCap.exists && !userCap.isHittable && pushes < 6 {
+            app.swipeUp()
+            pushes += 1
+        }
+        guard userCap.exists, userCap.isHittable else { return }
+        userCap.tap()
+        userCap.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 4) + "150")
+        let invalid = app.descendants(matching: .any)["admin.aiConfig.invalid"].firstMatch
+        XCTAssertTrue(invalid.waitForExistence(timeout: 5), "範囲の外の金額で、直す所が出ない")
+        XCTAssertFalse(app.buttons["admin.aiConfig.save"].firstMatch.isEnabled, "範囲の外の金額で、保存が押せる")
+        shoot(app, "02n-AI の回数と金額（範囲の外）")
     }
 
     /// **設定から開いた「新しくなったこと」の履歴**（2026-10-18・`WhatsNewView(mode: .history)`）。

@@ -146,7 +146,7 @@ enum FirstPhotoInvite {
     static var unreadable: String { L("写真を読み込めませんでした", "Couldn't load the photo") }
 
     /// 投稿の画面を**公開で始める**か（2026-11-29 判断）。この札は観光スポットの頁に載せるための入口なので公開で始める
-    /// （旅の写真から来たふつうの投稿は非公開で始める・`DevelopTrips.startsPublic`）。公開範囲は投稿の画面に出ていて、
+    /// （旅の写真から来たふつうの投稿も 2026-12-21 から公開で始める・`DevelopTrips.startsPublic`）。公開範囲は投稿の画面に出ていて、
     /// 「投稿する」の前に1回押せば変えられる
     static let startsPublic = true
 }

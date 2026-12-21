@@ -53,15 +53,17 @@ struct ComposeLightBadge: View {
 
     private func pill(_ badge: ComposeLight.Badge) -> some View {
         HStack(spacing: 8) {
+            // 🔴 **写真の上なので白**（2026-12-21 owner「おすすめで」）。真鍮は黒い地の上だけ（CLAUDE.md・写真の上では読めない）。
+            // 板 40f は真鍮で描いていたが、決まりに合わせて白にした
             Image(systemName: "sun.max")
                 .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(WebTheme.accent)
+                .foregroundStyle(WebTheme.foreground)
             Text(badge.title)
                 .font(JPFont.body.weight(.semibold))
                 .foregroundStyle(WebTheme.foreground)
             Text(badge.remaining)
                 .font(JPFont.number(15, weight: .semibold, relativeTo: .subheadline))
-                .foregroundStyle(WebTheme.accent)
+                .foregroundStyle(WebTheme.foreground)
         }
         .lineLimit(1)
         .minimumScaleFactor(WebTheme.minimumScale(forTextSize: JPTypeScale.footnote))
@@ -70,11 +72,11 @@ struct ComposeLightBadge: View {
         .jpGlass(in: Capsule())
         .overlay {
             if badge.glowing {
-                Capsule().strokeBorder(WebTheme.accent.opacity(0.75), lineWidth: 1)
+                Capsule().strokeBorder(Color.white.opacity(0.75), lineWidth: 1)
             }
         }
-        // いい光の間だけ、真鍮の光がゆっくり行き来する（板の jpGlow・0 → 6pt → 0）
-        .shadow(color: WebTheme.accent.opacity(badge.glowing && pulse && !reduceMotion ? 0.35 : 0),
+        // いい光の間だけ、白い光がゆっくり行き来する（板の jpGlow・0 → 6pt → 0。色は写真の上なので白）
+        .shadow(color: Color.white.opacity(badge.glowing && pulse && !reduceMotion ? 0.35 : 0),
                 radius: badge.glowing && pulse && !reduceMotion ? 6 : 0)
         .onChange(of: badge.glowing && !reduceMotion, initial: true) { _, on in
             if on {
@@ -94,7 +96,7 @@ struct ComposeLightBadge: View {
             .frame(width: Self.barWidth, height: Self.barHeight)
             .overlay(alignment: .leading) {
                 Capsule()
-                    .fill(WebTheme.accent)
+                    .fill(Color.white)
                     .frame(width: Self.barWidth * CGFloat(progress), height: Self.barHeight)
             }
             .clipShape(Capsule())

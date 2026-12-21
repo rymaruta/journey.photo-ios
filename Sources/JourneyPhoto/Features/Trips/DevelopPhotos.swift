@@ -5,7 +5,7 @@ import SwiftUI
 enum DevelopPhotos {
 
     /// 選んだ写真を読んで整え、今の投稿の画面に並べて開く（見直しの画面が閉じきってから呼ぶ）。
-    /// 公開範囲は非公開で始める（`DevelopTrips.startsPublic`・題と公開範囲は投稿の画面で決める）
+    /// 公開範囲は `DevelopTrips.startsPublic`（2026-12-21 から公開で始める）。題と公開範囲は投稿の画面で決める
     @MainActor
     static func openUploadScreen(ids: [String], trip: LibraryTrip, published: Bool = DevelopTrips.startsPublic) {
         Task {

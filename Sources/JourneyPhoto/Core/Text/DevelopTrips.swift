@@ -48,14 +48,16 @@ enum DevelopTrips {
         return LibraryTrips.spreadPick(trip, limit: frameLimit)
     }
 
-    /// 旅の下書き・1年前から来た投稿を**公開で始めるか**。owner の判断が出るまで、main の「旅の写真から」と同じく
-    /// **非公開で始める**（`RootView` の `startPrivate`）。公開範囲は投稿の画面で替えられる
-    static let startsPublic = false
+    /// 旅の下書き・1年前から来た投稿・「旅の写真から」の投稿を**公開で始めるか**。
+    /// **2026-12-21 owner「おすすめで」: 公開で始める**（#1011 の調べ）。前は「owner の判断が出るまで」非公開で始めていて、
+    /// 公開に替える所が「詳しい設定」の中に畳まれていたので（+3回）、身近な人に見せたい旅が黙って非公開のまま上がっていた。
+    /// 非公開の写真は共同アルバムにも入らない（`upload.ts`）。公開範囲は今までどおり投稿の画面で替えられる
+    static let startsPublic = true
 
-    /// 旅の写真から来た投稿の画面を非公開で始めるか。**旅の写真から来たら非公開**（main と同じ）。
-    /// 本人が公開を選んで来たときだけ公開で始める
+    /// 旅の写真から来た投稿の画面を非公開で始めるか。`startsPublic` が真なら、旅の写真から来ても公開で始める。
+    /// 本人が公開を選んで来たときも公開で始める
     static func uploadStartsPrivate(hasTripPhotos: Bool, chosePublic: Bool) -> Bool {
-        hasTripPhotos && !chosePublic
+        hasTripPhotos && !chosePublic && !startsPublic
     }
 
     // MARK: - 状態の字（章「状態」・2026-11-12 札 #543）
