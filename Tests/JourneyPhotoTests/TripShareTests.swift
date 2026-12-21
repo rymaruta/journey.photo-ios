@@ -142,6 +142,13 @@ final class TripShareTests: XCTestCase {
         XCTAssertEqual(TripShareText.rebaseDate(base: "2026-11-22", mine: "2026-11-21", server: "2026-11-23"), "2026-11-21")
     }
 
+    /// 題: 自分が直したときだけ自分の題。仲間が直した題は残す
+    func testRebaseTitle() {
+        XCTAssertEqual(TripShareText.rebaseTitle(base: "冬", mine: "冬の金沢", server: "金沢"), "冬の金沢")
+        XCTAssertEqual(TripShareText.rebaseTitle(base: "冬", mine: "冬", server: "金沢"), "金沢")
+        XCTAssertEqual(TripShareText.rebaseTitle(base: "冬", mine: nil, server: "金沢"), "金沢")
+    }
+
     // MARK: - 受信箱・知らせ
 
 

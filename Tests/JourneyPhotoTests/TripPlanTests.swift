@@ -250,6 +250,23 @@ final class TripPlanTests: XCTestCase {
                        TripPlanService.Patch(days: more))
     }
 
+    /// 題を直した: 題だけを送る。空にしたら前の題のまま（サーバーは空の題を断る）
+    func testRenaming() {
+        func patch(_ title: String?) -> TripPlanService.Patch {
+            TripPlanText.patch(plan: base, days: base.days, start: "2026-12-24", end: nil, title: title)
+        }
+        let next = TripPlanText.renamed("  冬の金沢 ", from: base.title)
+        XCTAssertEqual(next, "冬の金沢")
+        XCTAssertTrue(TripPlanText.isDirty(plan: base, days: base.days, start: "2026-12-24", end: nil, title: next))
+        XCTAssertEqual(patch(next), TripPlanService.Patch(title: "冬の金沢"))
+        for empty in ["", "  \n "] {
+            let same = TripPlanText.renamed(empty, from: base.title)
+            XCTAssertEqual(same, base.title)
+            XCTAssertFalse(TripPlanText.isDirty(plan: base, days: base.days, start: "2026-12-24", end: nil, title: same))
+        }
+        XCTAssertEqual(patch(nil), TripPlanService.Patch(), "下書きを入れる前は触っていない")
+    }
+
     // MARK: - 通信
 
     private var session: URLSession!
@@ -343,6 +360,9 @@ final class TripPlanTitleTests: XCTestCase {
         XCTAssertEqual(TripPlanService.titleToSend("  冬のフィンランド  "), "冬のフィンランド")
         let long = String(repeating: "あ", count: 150)
         XCTAssertEqual(TripPlanService.titleToSend(long).count, TripPlanService.titleMax)
+        // 制御文字はサーバーと同じく落とす（返ってきた題と違うままだと、自動保存が送り直しを繰り返す）
+        XCTAssertEqual(TripPlanService.titleToSend("冬の\n金沢\u{0007}"), "冬の金沢")
+        XCTAssertEqual(TripPlanService.titleToSend("👨‍👩‍👧と金沢"), "👨‍👩‍👧と金沢")
     }
 }
 

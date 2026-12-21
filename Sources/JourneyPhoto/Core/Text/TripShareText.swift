@@ -225,4 +225,10 @@ enum TripShareText {
     static func rebaseDate(base: String?, mine: String?, server: String?) -> String? {
         (base ?? "") != (mine ?? "") ? mine : server
     }
+
+    /// 題も同じ: 自分が直したときだけ自分の題
+    static func rebaseTitle(base: String, mine: String?, server: String) -> String {
+        guard let mine, mine != base else { return server }
+        return mine
+    }
 }

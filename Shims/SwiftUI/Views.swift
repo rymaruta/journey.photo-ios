@@ -7,6 +7,8 @@ public struct Text: View {
     public init<S: StringProtocol>(_ s: S) {}
     /// 訳さずにそのまま出す字（本物と同じ）
     public init(verbatim content: String) {}
+    /// 字の並びの中に置く印（`Text(題) + Text(Image(systemName: "pencil"))`）。本物は iOS 14〜
+    public init(_ image: Image) {}
     /// 部分にリンク（`.link`）を付けた文字。本物は iOS 15〜
     public init(_ attributed: AttributedString) {}
     public var body: Never { fatalError("模型") }
