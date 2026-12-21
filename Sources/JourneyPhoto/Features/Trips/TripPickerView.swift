@@ -20,6 +20,9 @@ import SwiftUI
 ///  - 数は選んだ数だけ（数えた値）。順位・人数は出さない
 struct TripPickerView: View {
 
+    /// 札の下の季節の案内の行数（2026-12-21・細かい直し 6b。前は1行で切れた）
+    nonisolated static let seasonHintLines = 2
+
     /// 札の山と決めごと（作る流れが持つ——タブを替えても、めくった札と選んだ場所を残す）
     @ObservedObject var model: TripPickerModel
     /// 山から除く鍵を足す（撮影スポットを払う画面: 前に払った札・`SpotSwipeProgress.seen`）。
@@ -244,7 +247,8 @@ struct TripPickerView: View {
                 Text("\(hint.label)\u{2002}\(hint.text)")
                     .font(.footnote)
                     .foregroundStyle(WebTheme.muted2)
-                    .lineLimit(1)
+                    // 2026-12-21 判断（細かい直し 6b）: 1行だと案内の後ろが「…」で切れて読めなかった。2行まで出す
+                    .lineLimit(Self.seasonHintLines)
             }
             // **出典は写真と必ず一緒に**（CC BY・CC BY-SA の条件）。押すと出典・ライセンスへ
             if let photo = spot.photo {

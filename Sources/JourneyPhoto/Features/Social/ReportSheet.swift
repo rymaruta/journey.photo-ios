@@ -143,6 +143,17 @@ struct ReportSheet: View {
     @State private var isWorking = false
     @State private var errorMessage: String?
     @State private var done = false
+    /// 補足を書いたまま閉じるときの確かめ（`unsavedCloseGuard`）
+    @State private var confirmClose = false
+
+    /// 閉じるときの扱い（`UnsavedLeave`）。2026-12-21 判断（細かい直し 5）: 補足を書いたまま「閉じる」や下へ払うと、
+    /// 確かめなしに消えていた。受け付けたあと（`done`）は書いた補足も届いているので確かめない
+    nonisolated static func leave(note: String, done: Bool, isWorking: Bool) -> UnsavedLeave {
+        let typed = !note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return UnsavedLeave.decide(hasChanges: typed && !done, isSaving: isWorking)
+    }
+
+    private var leave: UnsavedLeave { Self.leave(note: note, done: done, isWorking: isWorking) }
 
     var body: some View {
         // 板 47: 左寄せの明朝の見出しと右の ×、理由は丸の選択の札、
@@ -223,6 +234,8 @@ struct ReportSheet: View {
                                     if kept != new { note = kept }
                                 }
                         }
+                        // 上限の手前で残りを出す（黙って打てなくならない・2026-12-21 細かい直し 10）
+                        RemainingCount(text: note, limit: noteLimit)
                         if blockTarget != nil {
                             JPCard(fill: WebTheme.surface) {
                                 JPToggleRow(
@@ -243,7 +256,16 @@ struct ReportSheet: View {
         // **送っている間は閉じさせない。** 閉じた瞬間に呼び出し側の後始末
         // （ストーリーの `afterReport`）が走り、まだ記録されていない通報を
         // 見落とす。そのあと送信が成立しても後始末は二度と呼ばれない
-        .sheetSwipeGuard(.busy(isWorking))
+        // 補足を書いていれば、下へ払っても「閉じる」と同じ確かめを出す
+        .unsavedCloseGuard(leave, isPresented: $confirmClose,
+                           title: L("書いた補足を消して閉じますか？", "Discard your details?"),
+                           canSave: false,
+                           saveTitle: "",
+                           discardTitle: L("保存せずに閉じる", "Close without saving"),
+                           message: L("閉じると、書いた補足は残りません。通報も送られません。",
+                                      "If you close, your details will be lost and the report won't be sent."),
+                           onSave: {},
+                           onDiscard: { dismiss() })
         .safeAreaInset(edge: .bottom) { footer }
         .background(Self.sheetBackground)
         .presentationBackground(Self.sheetBackground)
@@ -257,8 +279,10 @@ struct ReportSheet: View {
     private var header: some View {
         // 閉じるは左上のシートの「閉じる」（2026-11-13 owner 承認・#187。前は v2 の板どおり右上のガラスの ×）
         HStack(spacing: JPSpace.s) {
-            SheetCloseButton(onContent: true)
-                .disabled(isWorking)
+            SheetCloseButton(onContent: true, action: {
+                if leave == .confirm { confirmClose = true } else { dismiss() }
+            })
+            .disabled(isWorking)
             // v2 の板は明朝 24。字の段（32/26/22/20/18）に無いので、画面の題の 26 にそろえた
             Text(title)
                 .font(JPFont.screenTitle)

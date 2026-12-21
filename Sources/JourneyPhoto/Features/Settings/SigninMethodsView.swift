@@ -17,7 +17,10 @@ struct SigninMethodsView: View {
 
     @State private var methods: [SigninMethod] = []
     @State private var isLoading = true
+    /// 解除を送れなかった（行の上の赤い字）
     @State private var errorMessage: String?
+    /// 一覧を読めなかった（「もう一度試す」つきの帯・ブロックした人の頁と同じ `ErrorBanner`）
+    @State private var loadError: String?
     /// 確かめのダイアログを出している相手
     @State private var confirming: SigninMethod.Provider?
     /// いま解除を送っている相手（二度押しで2回投げない）
@@ -30,6 +33,13 @@ struct SigninMethodsView: View {
                 .font(JPFont.footnote)
                 .foregroundStyle(WebTheme.text2)
                 .padding(.horizontal, JPSpace.xxs)
+            // 2026-12-21 判断（細かい直し 7b）: 読み込み中は行の骨組み、読めなかったときは「もう一度試す」つきの帯
+            // （ブロックした人の頁と同じ形）。前は真ん中の回る印と、赤い字の下の「もう一度試す」だった
+            if let loadError {
+                ErrorBanner(message: loadError, isBusy: isLoading) { Task { await load() } }
+            } else if isLoading && methods.isEmpty {
+                JPLoadingState(kind: .rows)
+            }
             if let errorMessage {
                 // 板の失敗の印（丸に「!」）と危険の色の字。色だけで伝えない（印と文）
                 Label {
@@ -44,11 +54,6 @@ struct SigninMethodsView: View {
                 }
                 .padding(.horizontal, JPSpace.xxs)
                 .accessibilityIdentifier("signinMethods.error")
-                // 一覧を読めなかったとき（何も出ていない）は、その場で読み直せる
-                if methods.isEmpty {
-                    RetryButton(isBusy: isLoading) { Task { await load() } }
-                        .padding(.horizontal, JPSpace.xxs)
-                }
             }
             if !methods.isEmpty {
                 SettingsGroup(nil) {
@@ -59,7 +64,6 @@ struct SigninMethodsView: View {
                 }
             }
         }
-        .overlay { if isLoading && methods.isEmpty { ProgressView() } }
         .task(id: auth.userId) { await load() }
         .confirmationDialog(confirming.map(SigninMethodsText.confirmTitle) ?? "",
                             isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }),
@@ -138,12 +142,13 @@ struct SigninMethodsView: View {
             let list = try await environment.signinMethods.list()
             guard auth.userId == owner else { return }
             methods = list ?? []
-            errorMessage = list == nil ? SigninMethodsText.loadFailed : nil
+            loadError = list == nil ? SigninMethodsText.loadFailed : nil
+            errorMessage = nil
         } catch is CancellationError {
             // 画面を離れた。失敗と言わない
         } catch {
             guard auth.userId == owner else { return }
-            errorMessage = SigninMethodsText.failure(error, fallback: SigninMethodsText.loadFailed)
+            loadError = SigninMethodsText.failure(error, fallback: SigninMethodsText.loadFailed)
         }
     }
 

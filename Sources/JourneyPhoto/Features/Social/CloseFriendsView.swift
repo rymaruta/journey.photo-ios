@@ -83,7 +83,8 @@ struct CloseFriendsView: View {
                 .jpPlainListRow(top: JPSpace.xs, bottom: JPSpace.s)
 
             if let errorMessage {
-                ErrorBanner(message: errorMessage) { Task { await load() } }
+                // 読み直している間は「もう一度試す」を止める（続けて押すと古い答えが新しい答えを上書きする）
+                ErrorBanner(message: errorMessage, isBusy: isLoading) { Task { await load() } }
                     .jpPlainListRow()
             } else if isLoading {
                 JPLoadingState(kind: .personRows(trailing: .none))
@@ -124,11 +125,11 @@ struct CloseFriendsView: View {
                         .jpPlainListRow(top: 6, bottom: 0)
                 }
                 // フォローが0人のときは段ごと出さない（見出しだけの段を作らない）
-                // 絞った結果が0人のときも出さない（「選んだ人 N」は全体の数なので、
-                // 絞っても見出しの数は変わらない）
+                // 絞った結果が0人のときも出さない（選んだ数は全体の数なので、絞っても変わらない）
                 if !shownFollowing.isEmpty {
-                    // v2: 眉ラベル（真鍮＋右へ消える線）に件数を等幅で（`JPEyebrowLine`）
-                    JPEyebrowLine(L("選んだ人 \(chosen.count)", "\(chosen.count) picked"))
+                    // 2026-12-21 判断（細かい直し 13b）: 見出しは並んでいる人の名前の「フォロー中」にし、選んだ数は線の右に添える。
+                    // 前は「選んだ人 N」で、選んでいない人も並ぶ一覧の見出しが「選んだ人」になっていた
+                    JPEyebrowLine(CloseFriendsText.followingTitle, trailing: CloseFriendsText.chosenCount(chosen.count))
                         .jpPlainListRow(top: JPSpace.m, bottom: 0)
                     ForEach(shownFollowing) { user in
                         row(user)
@@ -402,6 +403,10 @@ struct CloseFriendsView: View {
 
 /// 親しい友達の画面の言葉（2026-12-10 判断・設定の案 A で縮めた。意味は同じ）
 enum CloseFriendsText {
+    /// フォロー中の人の一覧の見出し
+    static var followingTitle: String { L("フォロー中", "Following") }
+    /// 選んだ数（見出しの線の右に添える）
+    static func chosenCount(_ count: Int) -> String { L("\(count)人を選択中", "\(count) selected") }
     /// 「公開範囲を」は、写真を載せる画面の公開範囲の選択と同じ言葉の「親しい友達」で分かるので省いた
     static var lead: String {
         L("「親しい友達」にした写真は、選んだ人だけが見られます。相手には知らせません。",

@@ -110,7 +110,8 @@ struct ProfileEditView: View {
 
             // 見本の上から下と同じ順（名前 → @ユーザー名と居住地 → ひとこと → 自己紹介）
             Section {
-                labeled(L("表示名", "Display name"), over: PostLimits.overLimitNote(displayName, limit: PostLimits.Profile.displayName)) {
+                labeled(L("表示名", "Display name"), over: PostLimits.overLimitNote(displayName, limit: PostLimits.Profile.displayName),
+                        counting: (displayName, PostLimits.Profile.displayName)) {
                     JPTextField("", text: $displayName)
                         .onChange(of: displayName, limitLength($displayName, to: PostLimits.Profile.displayName, loaded: \.displayName))
                 }
@@ -119,16 +120,18 @@ struct ProfileEditView: View {
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                 }
-                labeled(L("居住地", "Where you're based"), over: PostLimits.overLimitNote(homeLocation, limit: PostLimits.Profile.homeLocation)) {
+                labeled(L("居住地", "Where you're based"), over: PostLimits.overLimitNote(homeLocation, limit: PostLimits.Profile.homeLocation),
+                        counting: (homeLocation, PostLimits.Profile.homeLocation)) {
                     JPTextField(L("例: 東京都", "e.g. Tokyo"), text: $homeLocation)
                         .onChange(of: homeLocation, limitLength($homeLocation, to: PostLimits.Profile.homeLocation, loaded: \.homeLocation))
                 }
-                labeled(L("ひとこと", "Status"), over: PostLimits.overLimitNote(statusText, limit: PostLimits.Profile.statusText)) {
+                labeled(L("ひとこと", "Status"), over: PostLimits.overLimitNote(statusText, limit: PostLimits.Profile.statusText),
+                        counting: (statusText, PostLimits.Profile.statusText)) {
                     JPTextField(L("短いひとこと", "A short status"), text: $statusText)
                         .onChange(of: statusText, limitLength($statusText, to: PostLimits.Profile.statusText, loaded: \.statusText))
                 }
                 labeled(L("自己紹介", "Bio"), over: PostLimits.overLimitNote(bio, limit: PostLimits.Profile.bio),
-                        multiline: true) {
+                        counting: (bio, PostLimits.Profile.bio), multiline: true) {
                     // 行数は `bioLines` の注記（owner 2026-10-12: 枠が小さい）
                     JPTextField(L("好きな写真や旅について", "Tell people about your photography and travels"), text: $bio, axis: .vertical)
                         .lineLimit(Self.bioLines)
@@ -136,6 +139,9 @@ struct ProfileEditView: View {
                 }
             }
             .listRowBackground(Color.clear)
+            // 2026-12-21 判断（細かい直し 6）: **読めるまで欄を押させない。** 読み込み中や読めなかった間に打った字は、
+            // 読めたときに `load()` がサーバーの値で上書きしていた（打ったのに消える）。色と BGM、リンクも同じ
+            .disabled(!loaded)
 
             // アイコンの周りの細い輪の色（見本の顔にすぐ出る）
             Section {
@@ -143,13 +149,16 @@ struct ProfileEditView: View {
                     .listRowInsets(EdgeInsets(top: 8, leading: ProfileV2.gutter, bottom: 8, trailing: ProfileV2.gutter))
             }
             .listRowBackground(Color.clear)
+            .disabled(!loaded)
 
             bgmSection
+                .disabled(!loaded)
 
             // ストーリーハイライトの1件目はここから（マイページの列は0件の間は出さない・2026-12-02 札 #794）
             HighlightCreateSection()
 
             linksSection
+                .disabled(!loaded)
 
             // 2026-11-12 owner 案 A: 「バッジ」の節（名前の横のバッジの行）は外した。入口はマイページの名前の横
             // （飾っていない人には点線の丸・`MyPageNameSlot`）
@@ -250,6 +259,13 @@ struct ProfileEditView: View {
         }
     }
 
+    /// 画像（アイコン・カバー）を上げられなかったときの文。2026-12-21 判断（細かい直し 10b）: 押すボタンの名前は
+    /// 右上のボタンと同じ「保存する」（`Labels.Common.save`）から作る。前は「もう一度『保存』で」とボタンと違う言葉だった
+    nonisolated static func imageSaveFailure(name: String, reason: String) -> String {
+        L("\(name)を保存できませんでした。保存済みの項目は反映されています。もう一度「\(Labels.Common.save)」で残りを試せます。\n\(reason)",
+          "Couldn't save \(name). Completed changes are already applied. Tap \(Labels.Common.save) to retry the remaining changes.\n\(reason)")
+    }
+
     /// 写真を選んだあとの知らせ（見本に入った・保存で反映）
     static var stagedNote: String {
         L("写真を選びました。右上の「保存する」で反映されます。", "Photo selected. Tap Save to apply it.")
@@ -345,7 +361,10 @@ struct ProfileEditView: View {
     /// 複数行（自己紹介）は名前を上にそろえる
     /// - Parameter over: 保存されていた値が上限を超えているときの知らせ（`PostLimits.overLimitNote`）。
     ///   超えていなければ nil で、何も出さない
-    private func labeled<Field: View>(_ title: String, over: String? = nil, multiline: Bool = false,
+    /// - Parameter counting: 上限で止める欄の今の文と上限。残りが2割を切ったら欄の下に「あと12字」を出す
+    ///   （`RemainingCount`・2026-12-21 細かい直し 10。前は黙って打てなくなった）。超えている知らせ（`over`）があればそちらだけ
+    private func labeled<Field: View>(_ title: String, over: String? = nil, counting: (text: String, limit: Int)? = nil,
+                                      multiline: Bool = false,
                                       @ViewBuilder field: () -> Field) -> some View {
         VStack(alignment: .leading, spacing: JPSpace.xxs) {
             HStack(alignment: multiline ? .firstTextBaseline : .center, spacing: 0) {
@@ -369,6 +388,10 @@ struct ProfileEditView: View {
                 Text(over)
                     .font(.caption)
                     .foregroundStyle(WebTheme.danger)
+                    .padding(.leading, Self.labelColumn)
+                    .padding(.bottom, JPSpace.xs)
+            } else if let counting, PostLimits.remainingNote(counting.text, limit: counting.limit) != nil {
+                RemainingCount(text: counting.text, limit: counting.limit)
                     .padding(.leading, Self.labelColumn)
                     .padding(.bottom, JPSpace.xs)
             }
@@ -670,8 +693,7 @@ struct ProfileEditView: View {
                 guard Self.keepsSave(sender: sender, viewer: auth.userId) else { return }
                 let name = kind == .avatar ? L("アイコン", "Avatar") : L("カバー", "Cover")
                 let reason = (error as? LocalizedError)?.errorDescription ?? L("通信を確認してください", "Check your connection")
-                saveError = L("\(name)を保存できませんでした。保存済みの項目は反映されています。もう一度「保存」で残りを試せます。\n\(reason)",
-                              "Couldn't save \(name). Completed changes are already applied. Tap Save to retry the remaining changes.\n\(reason)")
+                saveError = Self.imageSaveFailure(name: name, reason: reason)
                 return
             }
         }

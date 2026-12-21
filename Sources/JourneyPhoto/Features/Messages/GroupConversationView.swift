@@ -31,6 +31,7 @@ struct GroupConversationView: View {
     @EnvironmentObject private var connectivity: Connectivity
     @EnvironmentObject private var store: DMInboxStore
     @EnvironmentObject private var push: PushCenter
+    @ToastSender private var toasts
     @ObservedObject private var router = NotificationRouter.shared
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
@@ -339,7 +340,7 @@ struct GroupConversationView: View {
                 DMBubble(text: text, mine: true, time: row.time, joinsPrevious: row.joinsPrevious,
                          maxWidth: DMLook.bubbleMaxWidth(container: threadWidth))
                     .contextMenu {
-                        Button { UIPasteboard.general.string = text } label: { Label(L("コピー", "Copy"), systemImage: "doc.on.doc") }
+                        Button { copy(text) } label: { Label(L("コピー", "Copy"), systemImage: "doc.on.doc") }
                     }
             } else if let time = row.time {
                 DMTimeLabel(text: time, mine: true)
@@ -373,7 +374,7 @@ struct GroupConversationView: View {
                     }
                     .buttonStyle(.plain)
                     .padding(-GroupLook.senderHitSlack)
-                    .accessibilityLabel(L("\(name) のプロフィール", "\(name)'s profile"))
+                    .accessibilityLabel(L("\(name)のプロフィール", "\(name)'s profile"))
                 } else {
                     Color.clear.frame(width: GroupLook.senderAvatar, height: 1)
                 }
@@ -398,11 +399,17 @@ struct GroupConversationView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    /// 吹き出しの文をコピーして、押せたことを知らせる（1対1の会話と同じ・2026-12-21 細かい直し 8。前は何も返らなかった）
+    private func copy(_ text: String) {
+        UIPasteboard.general.string = text
+        toasts.show(DMBubble.copiedNotice)
+    }
+
     /// 相手の文の長押し: コピー・通報・ブロック（言葉と印は DM・旅行プランの会話と同じ）
     @ViewBuilder
     private func theirMenu(_ message: DMMessage, name: String, text: String?) -> some View {
         if let text {
-            Button { UIPasteboard.general.string = text } label: { Label(L("コピー", "Copy"), systemImage: "doc.on.doc") }
+            Button { copy(text) } label: { Label(L("コピー", "Copy"), systemImage: "doc.on.doc") }
         }
         Button {
             reportTarget = ReportTarget(report: .init(groupId: groupId, messageId: message.id, authorName: name, text: text),

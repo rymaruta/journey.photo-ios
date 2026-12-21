@@ -192,6 +192,8 @@ struct TripMoneyEditSheet: View {
     @State private var working = false
     @State private var error: String?
     @State private var confirmingDelete = false
+    /// 打ちかけのまま閉じるときの確かめ（`unsavedCloseGuard`）
+    @State private var confirmClose = false
 
     init(planId: String, target: TripMoneyEditTarget, book: TripMoney.Book, me: String?,
          onSaved: @escaping (TripMoney.Book) -> Void) {
@@ -215,7 +217,30 @@ struct TripMoneyEditSheet: View {
     private var trimmedTitle: String { title.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var amount: Int? { TripMoney.parseAmount(amountText) }
     private var canSave: Bool {
-        !working && !trimmedTitle.isEmpty && trimmedTitle.count <= TripMoney.titleMax && amount != nil && paidBy != nil
+        !working && !trimmedTitle.isEmpty && PostLimits.length(trimmedTitle) <= TripMoney.titleMax && amount != nil && paidBy != nil
+    }
+
+    /// 金額の欄の下の一言。**打った金額が受け付けられないときだけ**出す（空の間は出さない）。
+    /// 2026-12-21 判断（細かい直し 23）: 0円や1,000万円を超える額で「足す」が黙って薄くなり、理由が分からなかった。
+    /// 上限はサーバーと同じ `TripMoney.amountMax`（1,000万円）
+    nonisolated static func amountHint(_ text: String) -> String? {
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, TripMoney.parseAmount(text) == nil else { return nil }
+        return L("1円から1,000万円まで", "From ¥1 up to ¥10,000,000")
+    }
+
+    /// 打ちかけがあるか（閉じる前に確かめる）。足すときは何か打ったら、直すときは開いた時から変えたら
+    nonisolated static func hasChanges(target: TripMoneyEditTarget, title: String, amountText: String, paidBy: String?) -> Bool {
+        switch target {
+        case .add:
+            return !(title + amountText).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        case .edit(let item):
+            return title != item.title || amountText != String(item.amount) || paidBy != item.paidBy
+        }
+    }
+
+    private var leave: UnsavedLeave {
+        UnsavedLeave.decide(hasChanges: Self.hasChanges(target: target, title: title, amountText: amountText, paidBy: paidBy),
+                            isSaving: working)
     }
 
     /// 選べる払った人（今の仲間。直す行が抜けた人の払いなら、その人も残す）
@@ -234,9 +259,17 @@ struct TripMoneyEditSheet: View {
                     JPField(L("何に", "For")) {
                         JPTextField(L("例: 宿（2泊）", "e.g. Hotel (2 nights)"), text: $title)
                     }
+                    // 40字の手前で残りを出す（黙って打てなくならない・2026-12-21 細かい直し 23）
+                    RemainingCount(text: title, limit: TripMoney.titleMax)
                     JPField(L("いくら（円）", "Amount (yen)")) {
                         JPTextField(L("例: 12800", "e.g. 12800"), text: $amountText)
                             .keyboardType(.numberPad)
+                    }
+                    if let hint = Self.amountHint(amountText) {
+                        Text(hint)
+                            .font(JPFont.caption)
+                            .foregroundStyle(WebTheme.danger)
+                            .accessibilityIdentifier("tripMoney.amountHint")
                     }
                     VStack(alignment: .leading, spacing: 6) {
                         JPFieldTitle(L("出した人", "Paid by"))
@@ -289,7 +322,11 @@ struct TripMoneyEditSheet: View {
             .navigationTitle(isAdding ? L("使ったお金を足す", "Add an expense") : L("使ったお金を直す", "Edit expense"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { SheetCloseButton() }
+                ToolbarItem(placement: .cancellationAction) {
+                    // 打ちかけがあれば「保存せずに閉じる」を確かめる（下へ払っても同じ・`unsavedCloseGuard`）
+                    SheetCloseButton(action: { if leave == .confirm { confirmClose = true } else { dismiss() } })
+                        .disabled(working)
+                }
             }
             .safeAreaInset(edge: .bottom) {
                 Button {
@@ -309,8 +346,20 @@ struct TripMoneyEditSheet: View {
                 Button(Labels.Common.cancel, role: .cancel) {}
             }
         }
-        .onChange(of: title) { _, new in
-            if new.count > TripMoney.titleMax { title = String(new.prefix(TripMoney.titleMax)) }
+        .unsavedCloseGuard(leave, isPresented: $confirmClose,
+                           title: L("書いたメモを残しますか？", "Keep this item?"),
+                           canSave: canSave,
+                           saveTitle: isAdding ? L("足して閉じる", "Add and close") : L("保存して閉じる", "Save and close"),
+                           discardTitle: L("保存せずに閉じる", "Close without saving"),
+                           message: L("保存せずに閉じると、書いた内容は残りません。", "If you close without saving, what you wrote will be lost."),
+                           onSave: { Task { await save() } },
+                           onDiscard: { dismiss() })
+        // 40字で止める。2026-12-21 判断: サーバー（`t.length`）と同じ UTF-16 で数え、入れようとした字のほうを削る
+        // （`PostLimits.limited`）。前は字の数で数えて末尾を切っていたので、貼った文の終わりが黙って消え、
+        // 絵文字を入れるとサーバーに断られることがあった
+        .onChange(of: title) { old, new in
+            let kept = PostLimits.limited(old: old, new: new, limit: TripMoney.titleMax)
+            if kept != new { title = kept }
         }
     }
 
