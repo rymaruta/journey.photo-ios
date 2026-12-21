@@ -199,7 +199,7 @@ struct SavedSpotsMapView: View {
         .accessibilityHint(selectable
             ? (number != nil ? L("押すと選択を外します", "Double-tap to deselect")
                              : L("押すと旅行プランに入れる場所として選びます", "Double-tap to select for a trip"))
-            : L("押すと下に場所の札を出します", "Double-tap to show this place below"))
+            : L("押すと下に場所のカードを出します", "Double-tap to show this place below"))
         .accessibilityIdentifier("savedMap.pin")
     }
 
@@ -402,7 +402,7 @@ struct SavedSpotsMapView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(L("選んだ場所の並び: ", "Selected places: ") + SavedSpotsTrip.orderLine(selectedItems))
-        .accessibilityHint(L("押すと次の場所の札を出します", "Double-tap to show the next place"))
+        .accessibilityHint(L("押すと次の場所のカードを出します", "Double-tap to show the next place"))
         .accessibilityIdentifier("savedMap.order")
     }
 

@@ -547,7 +547,7 @@ final class ProBadgeTests: XCTestCase {
         XCTAssertEqual(BadgeCatalog.metal("supporterYear", tier: 2), .brass)
         XCTAssertEqual(BadgeCatalog.metal("proAutumn2026", tier: 1), .brass)
         XCTAssertEqual(BadgeCatalog.name("proAutumn2026"), "秋 2026")
-        XCTAssertEqual(BadgeCatalog.fullName("proAutumn2026", tier: 1), "秋の章 2026")
+        XCTAssertEqual(BadgeCatalog.fullName("proAutumn2026", tier: 1), "秋のメダル 2026")
         XCTAssertEqual(BadgeCatalog.fullName("supporterYear", tier: 2), "続けた年\u{2002}2年目")
         XCTAssertEqual(BadgeCatalog.discRatio("proAutumn2026"), 0.91)
     }

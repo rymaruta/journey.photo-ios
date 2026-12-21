@@ -384,10 +384,10 @@ struct ProBenefit: Identifiable, Equatable {
                        body: L("地図、写真、光の時刻を保存。圏外でも開けます",
                                "Save maps, photos and light times. Open them with no signal")),
             ProBenefit(icon: .chapter,
-                       title: L("Pro マークと Pro 限定の章", "Pro mark & Pro-only chapters"),
+                       title: L("Pro マークと Pro 限定のメダル", "Pro mark & Pro-only medals"),
                        // 2026-11-26 判断（審査 3.1.2 と 2.1）: 配る仕組みの無い「道具を使い込んだ証の章」は約束しない（`ProChapters` の注記）
-                       body: L("名前の横に Pro マーク。季節ごとに届く七宝の章",
-                               "A Pro mark next to your name and enamel chapters every season")),
+                       body: L("名前の横に Pro マーク。季節ごとに届く七宝のメダル",
+                               "A Pro mark next to your name and enamel medals every season")),
             // 2026-10-17: すれちがいの「特別な乗車券」（券面を選べる・`PassTicketFaceStyle`）
             ProBenefit(icon: .card,
                        title: L("特別な乗車券", "Special Pass tickets"),
