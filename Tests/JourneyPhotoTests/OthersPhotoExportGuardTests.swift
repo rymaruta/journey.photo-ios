@@ -53,6 +53,7 @@ final class OthersPhotoExportGuardTests: XCTestCase {
         "Features/Gallery/CollectionPhotosScreen.swift": (["shareLink"], "まとめの題・件数・リンクの文"),
         "Features/Gallery/DailyQuizView.swift": (["shareLink"], "クイズの結果の文"),
         "Features/Gallery/DiscoverFeedView.swift": (["shareLink"], "発見フィードの長押し。写真のページのリンク（`PhotoLink.url`、画像は渡さない）"),
+        "Features/Gallery/HomeMosaic.swift": (["shareLink"], "ホームの写真の長押し「リンクを送る」。写真のページのリンク（`HomeTileText.shareURL`、画像は渡さない）"),
         "Features/PhotoDetail/PhotoViewerView.swift": (["shareLink"], "写真のページのリンク（`shareURL`）"),
         "Features/Profile/ProfileQRView.swift": (["shareLink"], "プロフィールのリンク"),
         "Features/Profile/UserProfileView.swift": (["shareLink"], "プロフィールのリンク"),
