@@ -1205,10 +1205,14 @@ struct SearchView: View {
     /// 欄を押している間の候補（札 #797・`SearchSuggestionsView`）
     private var suggestionsPanel: some View {
         let typed = !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        // 2026-12-21 判断: 索引が読めない・空の回は段を作れない。骨組みを出したまま終えない
+        let indexState = SearchSuggestionsView.spotIndexState(hasIndex: suggestIndex != nil,
+                                                              hasSpots: !officialSpots.isEmpty, load: spotIndexLoad)
         return SearchSuggestionsView(
             query: query,
             // 今の字で作り終えた候補だけ（前の字の候補を出さない・作っている間は「ありません」と言わない）
-            result: suggestionsFor == query ? suggestions : (typed ? nil : SearchSuggestions.Result()),
+            result: suggestionsFor == query ? suggestions
+                : (typed && indexState != .empty ? nil : SearchSuggestions.Result()),
             people: typed && SearchViewModel.isSearchablePeopleQuery(query) ? dropped.users(model.users) : [],
             peopleSearching: typed && model.isSearching,
             picks: PlaceTilePicker.pick(month: month, counts: placeViews),
@@ -1234,7 +1238,10 @@ struct SearchView: View {
             onPeople: {
                 model.select(scope: .people)
                 submitFromKeyboard()
-            })
+            },
+            spotsFailed: indexState == .failed,
+            spotsRetrying: spotIndexRetrying,
+            onRetrySpots: retrySpotIndex)
     }
 
     /// 今日の一問の段（2026-11-12 にホームの上の札から移した・案 第10章）。札の面はホームの上の札と同じ（`TopCardFace`）

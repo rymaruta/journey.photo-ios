@@ -147,7 +147,7 @@ struct YearRecapView: View {
         VStack(alignment: .leading, spacing: JPSpace.xs) {
             HStack(spacing: 10) {
                 Button { Task { await run(.story) } } label: {
-                    label(L("ストーリーに載せる", "Add to story"), for: .story)
+                    label(SendSheetLayout.storyLabel, for: .story)
                 }
                 .jpPillButton(.primary)
                 .accessibilityIdentifier("yearRecap.story")

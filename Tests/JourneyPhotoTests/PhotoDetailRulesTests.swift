@@ -184,8 +184,9 @@ final class PhotoDetailRulesTests: XCTestCase {
                       "削除の成功で閉じるかを、写真で決めていない")
         XCTAssertFalse(success.contains("appliesHere"), "人が替わると、消した1枚の画面に残る")
         let blocked = try AppSources.text("Sources/JourneyPhoto/Features/Settings/BlockedUsersView.swift")
-        XCTAssertEqual(blocked.components(separatedBy: "Self.keepsUnblock(sender: sender, viewer: auth.userId)").count - 1, 2,
-                       "解除の成功か失敗が次の人の一覧に残る")
+        // 解除の成功と失敗（2）と、「元に戻す」のブロックし直しの前と後（2・2026-12-21）
+        XCTAssertEqual(blocked.components(separatedBy: "Self.keepsUnblock(sender: sender, viewer: auth.userId)").count - 1, 4,
+                       "解除の成功か失敗、元に戻すが次の人の一覧に残る")
     }
 
     // MARK: - 大きく見る画面を閉じた後の読み直し（2026-10-03）

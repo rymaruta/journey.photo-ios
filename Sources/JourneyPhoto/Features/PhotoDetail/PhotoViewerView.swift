@@ -398,33 +398,46 @@ struct PhotoViewerView: View {
     @ViewBuilder
     private var thumbnailStrip: some View {
         if photos.count > 1 {
-            ScrollView(.horizontal, showsIndicators: false) {
-                // 2026-10-28 判断: **`LazyHStack` で並べる**（見えている札だけを作る）。束が長いと `HStack` は
-                // 全部の札と写真の読み込みを一度に作っていた。札は 52pt の決まった大きさなので並びは同じ
-                LazyHStack(spacing: 6) {
-                    ForEach(Array(photos.enumerated()), id: \.offset) { offset, photo in
-                        Button {
-                            index = offset
-                            // 送ったら倍率は戻す（拡大したまま別の写真に移らない）
-                            resetZoom()
-                        } label: {
-                            RemoteImage(url: photo.gridImageURL, alignment: photo.gridAlignment)
-                                .frame(width: 52, height: 52)
-                                .clipShape(RoundedRectangle(cornerRadius: 8))
-                                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(
-                                    offset == index ? Color.white : Color.white.opacity(0.25),
-                                    lineWidth: offset == index ? 2.5 : 1))
-                                .opacity(offset == index ? 1 : 0.65)
+            // 2026-12-21 判断: 写真を払って送ったら、帯も今の1枚を真ん中へ送る（帯が付いてこず、今の1枚が帯の外に隠れていた）
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    // 2026-10-28 判断: **`LazyHStack` で並べる**（見えている札だけを作る）。束が長いと `HStack` は
+                    // 全部の札と写真の読み込みを一度に作っていた。札は 52pt の決まった大きさなので並びは同じ
+                    LazyHStack(spacing: 6) {
+                        ForEach(Array(photos.enumerated()), id: \.offset) { offset, photo in
+                            Button {
+                                index = offset
+                                // 送ったら倍率は戻す（拡大したまま別の写真に移らない）
+                                resetZoom()
+                            } label: {
+                                RemoteImage(url: photo.gridImageURL, alignment: photo.gridAlignment)
+                                    .frame(width: 52, height: 52)
+                                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                                    .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(
+                                        offset == index ? Color.white : Color.white.opacity(0.25),
+                                        lineWidth: offset == index ? 2.5 : 1))
+                                    .opacity(offset == index ? 1 : 0.65)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(L("\(offset + 1)枚目", "Photo \(offset + 1)"))
+                            // 今の1枚は読み上げでも「選択中」と分かる
+                            .accessibilityAddTraits(offset == index ? .isSelected : [])
+                            .id(offset)
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(L("\(offset + 1)枚目", "Photo \(offset + 1)"))
+                    }
+                    .padding(.horizontal, 16)
+                }
+                .frame(height: 60)
+                // UI テストが「1回押すと消え、もう1回で戻る」を見る所
+                .accessibilityIdentifier("viewer.strip")
+                .onAppear { proxy.scrollTo(index, anchor: .center) }
+                .onChange(of: index) { _, now in
+                    // 動きを減らす設定のときは動かさずに送る
+                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) {
+                        proxy.scrollTo(now, anchor: .center)
                     }
                 }
-                .padding(.horizontal, 16)
             }
-            .frame(height: 60)
-            // UI テストが「1回押すと消え、もう1回で戻る」を見る所
-            .accessibilityIdentifier("viewer.strip")
         }
     }
 

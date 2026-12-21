@@ -220,10 +220,11 @@ final class SheetClosePlacementTests: XCTestCase {
     func testContentHeaderSheetsPutCloseFirst() throws {
         let cases: [(path: String, order: [String])] = [
             ("Features/Settings/FeedbackSheet.swift",        // 意見を送る（前は右上の ×）
-             ["SheetCloseButton(onContent: true)", ".disabled(isSending)", "L(\"意見を送る\"", "Spacer(minLength: 0)"]),
+             // 書いた文があれば閉じる前に確かめる（2026-12-21 細かい直し 5・`action` に確かめを渡す）
+             ["SheetCloseButton(onContent: true, action:", ".disabled(isSending)", "L(\"意見を送る\"", "Spacer(minLength: 0)"]),
             ("Features/Social/ReportSheet.swift",            // 通報（前は右上の ×）
              // 見出しの言葉は何を通報するかで分ける（`title`・2026-12-07 札 #782 で人と返信を足した）
-             ["SheetCloseButton(onContent: true)", ".disabled(isWorking)", "Text(title)", "Spacer(minLength: 0)"]),
+             ["SheetCloseButton(onContent: true, action:", ".disabled(isWorking)", "Text(title)", "Spacer(minLength: 0)"]),
             ("Features/Spots/CompositionPicker.swift",       // 構図（前は右の × の丸）
              ["SheetCloseButton(onContent: true)", "\"composition.close\"", "L(\"構図\"", "Spacer(minLength: 0)"]),
             ("Features/Profile/VisitedPrefectureCard.swift", // 行った県の札（前は右の真鍮の字）

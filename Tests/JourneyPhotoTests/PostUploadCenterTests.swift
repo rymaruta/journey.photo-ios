@@ -401,7 +401,7 @@ final class PostUploadCenterTests: XCTestCase {
         XCTAssertEqual(PostUploadOutcome.failedText, L("送れませんでした", "Couldn\u{2019}t post"))
         XCTAssertEqual(PostUploadOutcome.retryAction, L("もう一度", "Try again"))
         XCTAssertEqual(PostedCardHabit.quietText, L("投稿しました", "Posted"))
-        XCTAssertEqual(PostedCardHabit.quietAction, L("カードにする", "Make a card"))
+        XCTAssertEqual(PostedCardHabit.quietAction, L("SNS に載せる", "Share to social apps"))
     }
 
     /// 輪は1つ。送っている方を先に見せ（満ちていく）、止まった方を押すと送り直す

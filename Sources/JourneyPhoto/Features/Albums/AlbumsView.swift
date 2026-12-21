@@ -27,6 +27,43 @@ struct AlbumsView: View {
     /// 対象が消えていることがある）
     @State private var showDelete = false
     @State private var deleting: Album?
+    /// 招待リンクの作り直し・取り消しの確かめ（2026-12-21 判断・細かい直し 13: 前は1回押すだけで効き、
+    /// 配ったリンクが確かめなしに開けなくなった）
+    /// 表示と対象を別々に持つ（消す前の確認と同じ理由・閉じる合図で対象を空にしない）
+    @State private var showInviteAsk = false
+    @State private var inviteAsk: InviteAsk?
+
+    /// 確かめる招待リンクの操作
+    struct InviteAsk: Identifiable, Equatable {
+        enum Kind: Equatable { case recreate, revoke }
+        let albumId: String
+        let kind: Kind
+        var id: String { "\(albumId)#\(kind)" }
+
+        /// 確かめの題
+        nonisolated static func title(_ kind: Kind) -> String {
+            switch kind {
+            case .recreate: return L("招待リンクを作り直しますか？", "Recreate the invite link?")
+            case .revoke: return L("招待リンクを取り消しますか？", "Revoke the invite link?")
+            }
+        }
+
+        /// 確かめの説明（何が起きるか）。作り直すの説明は、前は行の下にいつも出していた
+        nonisolated static func message(_ kind: Kind) -> String {
+            switch kind {
+            case .recreate: return L("作り直すと、前のリンクは使えなくなります。", "Recreating stops the previous link from working.")
+            case .revoke: return L("配ったリンクは開けなくなります。", "Links you've shared will no longer open.")
+            }
+        }
+
+        /// 決めるボタンの字（押したボタンと同じ言葉）
+        nonisolated static func confirmTitle(_ kind: Kind) -> String {
+            switch kind {
+            case .recreate: return L("作り直す", "Recreate")
+            case .revoke: return L("取り消す", "Revoke")
+            }
+        }
+    }
 
     var body: some View {
         Group {
@@ -118,6 +155,23 @@ struct AlbumsView: View {
         } message: {
             Text(L("招待リンクは使えなくなり、参加者はこのアルバムを開けなくなります。写真そのものは消えません。",
                    "The invite link will stop working and members will no longer be able to open this album. The photos themselves are not deleted."))
+        }
+        // 招待リンクの作り直し・取り消しの確かめ（`InviteAsk`）
+        .confirmationDialog(inviteAsk.map { InviteAsk.title($0.kind) } ?? "",
+                            isPresented: $showInviteAsk, titleVisibility: .visible) {
+            if let ask = inviteAsk {
+                Button(InviteAsk.confirmTitle(ask.kind), role: ask.kind == .revoke ? .destructive : nil) {
+                    Task {
+                        switch ask.kind {
+                        case .recreate: await model.createInvite(ask.albumId, environment: environment)
+                        case .revoke: await model.revokeInvite(ask.albumId, environment: environment)
+                        }
+                    }
+                }
+            }
+            Button(Labels.Common.cancel, role: .cancel) {}
+        } message: {
+            if let ask = inviteAsk { Text(InviteAsk.message(ask.kind)) }
         }
         .alert(L("招待リンクから参加", "Join with a link"), isPresented: $showJoin) {
             joinAlertButtons
@@ -441,7 +495,13 @@ struct AlbumsView: View {
                 // **期限内でも作り直せる**（Web の /user/albums と同じ——配ったリンクを
                 // 止めて出し直したいとき）。切れていたらこれが唯一の出口
                 Button {
-                    Task { await model.createInvite(album.id, environment: environment) }
+                    // 使えるリンクがあるときは、前のリンクが止まることを確かめてから（切れていたら確かめない）
+                    if expiry == .expired {
+                        Task { await model.createInvite(album.id, environment: environment) }
+                    } else {
+                        inviteAsk = InviteAsk(albumId: album.id, kind: .recreate)
+                        showInviteAsk = true
+                    }
                 } label: {
                     Text(expiry == .expired ? L("招待リンクを作り直す", "Recreate invite link")
                                             : L("作り直す", "Recreate"))
@@ -455,11 +515,13 @@ struct AlbumsView: View {
                 .disabled(model.inviteWorking.contains(album.id))
                 .buttonStyle(.borderless)
                 Button {
-                    Task { await model.revokeInvite(album.id, environment: environment) }
+                    inviteAsk = InviteAsk(albumId: album.id, kind: .revoke)
+                    showInviteAsk = true
                 } label: {
-                    Text(L("取り消す", "Revoke"))
+                    Text(InviteAsk.confirmTitle(.revoke))
                         .font(JPFont.footnote)
-                        .foregroundStyle(WebTheme.text2)
+                        // 戻せない操作なので危険の色（隣の「作り直す」と見分ける・2026-12-21）
+                        .foregroundStyle(WebTheme.danger)
                         .webTappable()
                 }
                 .disabled(model.inviteWorking.contains(album.id))
@@ -485,10 +547,8 @@ struct AlbumsView: View {
             case .unknown:
                 EmptyView()
             }
-            // **前のリンクが死ぬことを書く**（Web と同じ文）。書かないと、配ったリンクが黙って切れる
-            Text(L("作り直すと、前のリンクは使えなくなります。", "Recreating stops the previous link from working."))
-                .font(JPFont.caption)
-                .foregroundStyle(WebTheme.text3)
+            // 2026-12-21 判断: 「作り直すと、前のリンクは使えなくなります。」は全部の行にいつも出ていたので、
+            // 「作り直す」を押したときの確かめ（`InviteAsk.message(.recreate)`）へ移した
         } else {
             Button {
                 Task { await model.createInvite(album.id, environment: environment) }

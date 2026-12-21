@@ -241,8 +241,9 @@ struct DraftsView: View {
             chips
                 .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 0) {
-                layoutButton(.grid, symbol: "square.grid.3x3.fill", label: L("格子", "Grid"))
-                layoutButton(.rows, symbol: "list.bullet", label: L("行の一覧", "List"))
+                // 2026-12-21 判断: 読み上げを中の言葉（格子、行の一覧）でなく、押すと何になるかで言う
+                layoutButton(.grid, symbol: "square.grid.3x3.fill", label: L("グリッドで表示", "Show as grid"))
+                layoutButton(.rows, symbol: "list.bullet", label: L("リストで表示", "Show as list"))
             }
             // 上下の 2 は中の押せる範囲（44）に入れた。見た目は前と同じ（地は 44・選んだ面は 40）
             .padding(.horizontal, 2)

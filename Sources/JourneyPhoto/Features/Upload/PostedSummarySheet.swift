@@ -191,7 +191,7 @@ struct PostedSummarySheet: View {
 /// 「投稿しました」の言葉（札 #628）
 enum PostedSummaryText {
     static var title: String { L("投稿しました", "Posted") }
-    static var shareCard: String { L("カードを共有", "Share card") }
+    static var shareCard: String { ShareCardWording.share }
     static var pushRow: String { L("いいねや返事が来たら知らせる", "Get notified about likes and replies") }
     /// 2026-11-26 判断（審査 5.1.1(iv)）: 押すと iOS の確認が出るので、通知の説明（`PushPrimerText.proceed`）と同じ「続ける」。
     /// 「オンにする」「許可」とは呼ばない

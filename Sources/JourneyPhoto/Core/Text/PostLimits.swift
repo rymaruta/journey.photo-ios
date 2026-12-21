@@ -51,6 +51,15 @@ enum PostLimits {
         length(text) >= Int(Double(limit) * 0.8)
     }
 
+    /// 欄の下に出す「あと12字」（残りが2割を切ってから。それまでは nil で何も出さない）。
+    /// 2026-12-21 判断（細かい直し 10）: 上限で止める欄は、止まる手前で残りを見せる。前は数を出さずに
+    /// 黙って打てなくなっていた（自己紹介、ひとこと、居住地、表示名、意見、通報の補足）。数え方はサーバーと同じ UTF-16
+    static func remainingNote(_ text: String, limit: Int) -> String? {
+        guard limit > 0, shouldShowCount(text, limit: limit) else { return nil }
+        let left = max(0, limit - length(text))
+        return L("あと\(left)字", "\(left) characters left")
+    }
+
     /// 欄が変わったときに残す文。**ブラウザの `maxLength` に寄せて、入れようとした字のほうを削る。**
     ///
     /// 先頭から残して末尾を切ると、上限いっぱいの文の途中に打ち込んだ・貼った回に、画面の外の

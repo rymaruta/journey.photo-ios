@@ -34,7 +34,59 @@ public final class UNUserNotificationCenter: @unchecked Sendable {
     public func removeDeliveredNotifications(withIdentifiers identifiers: [String]) {}
     public func add(_ request: UNNotificationRequest) async throws {}
     public func removePendingNotificationRequests(withIdentifiers identifiers: [String]) {}
+    /// 知らせを押さえたときのボタンの種類（iOS 10 以降）
+    public func setNotificationCategories(_ categories: Set<UNNotificationCategory>) {}
 }
+
+public struct UNNotificationActionOptions: OptionSet, Sendable {
+    public let rawValue: Int
+    public init(rawValue: Int) { self.rawValue = rawValue }
+    public static let authenticationRequired = UNNotificationActionOptions(rawValue: 1 << 0)
+    public static let destructive = UNNotificationActionOptions(rawValue: 1 << 1)
+    public static let foreground = UNNotificationActionOptions(rawValue: 1 << 2)
+}
+public struct UNNotificationCategoryOptions: OptionSet, Sendable {
+    public let rawValue: Int
+    public init(rawValue: Int) { self.rawValue = rawValue }
+    public static let customDismissAction = UNNotificationCategoryOptions(rawValue: 1 << 0)
+}
+/// ボタンの絵（iOS 15 以降）
+public final class UNNotificationActionIcon: @unchecked Sendable {
+    public init(systemImageName: String) {}
+}
+public class UNNotificationAction: @unchecked Sendable {
+    public let identifier: String
+    public let title: String
+    public let options: UNNotificationActionOptions
+    public init(identifier: String, title: String, options: UNNotificationActionOptions, icon: UNNotificationActionIcon?) {
+        self.identifier = identifier
+        self.title = title
+        self.options = options
+    }
+}
+public final class UNTextInputNotificationAction: UNNotificationAction, @unchecked Sendable {
+    public let textInputButtonTitle: String
+    public let textInputPlaceholder: String
+    public init(identifier: String, title: String, options: UNNotificationActionOptions, icon: UNNotificationActionIcon?,
+                textInputButtonTitle: String, textInputPlaceholder: String) {
+        self.textInputButtonTitle = textInputButtonTitle
+        self.textInputPlaceholder = textInputPlaceholder
+        super.init(identifier: identifier, title: title, options: options, icon: icon)
+    }
+}
+public final class UNNotificationCategory: Hashable, @unchecked Sendable {
+    public let identifier: String
+    public let actions: [UNNotificationAction]
+    public init(identifier: String, actions: [UNNotificationAction], intentIdentifiers: [String],
+                options: UNNotificationCategoryOptions) {
+        self.identifier = identifier
+        self.actions = actions
+    }
+    public static func == (a: UNNotificationCategory, b: UNNotificationCategory) -> Bool { a.identifier == b.identifier }
+    public func hash(into hasher: inout Hasher) { hasher.combine(identifier) }
+}
+public let UNNotificationDefaultActionIdentifier = "com.apple.UNNotificationDefaultActionIdentifier"
+public let UNNotificationDismissActionIdentifier = "com.apple.UNNotificationDismissActionIdentifier"
 
 public protocol UNUserNotificationCenterDelegate: AnyObject {}
 
@@ -77,8 +129,13 @@ public final class UNNotificationRequest {
         self.trigger = trigger
     }
 }
-public final class UNNotificationResponse {
+public class UNNotificationResponse {
     public var notification: UNNotification { UNNotification() }
+    public var actionIdentifier: String { UNNotificationDefaultActionIdentifier }
+}
+/// 文を打って返すボタンの答え
+public final class UNTextInputNotificationResponse: UNNotificationResponse {
+    public var userText: String { "" }
 }
 public struct UNNotificationPresentationOptions: OptionSet, Sendable {
     public let rawValue: Int

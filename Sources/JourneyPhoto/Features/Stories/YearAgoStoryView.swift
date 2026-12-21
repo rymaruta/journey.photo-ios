@@ -217,7 +217,7 @@ struct YearAgoStoryView: View {
                     if loadingShare {
                         ProgressView().tint(WebTheme.accentText)
                     } else {
-                        Text(L("ストーリーに出す", "Share to story"))
+                        Text(SendSheetLayout.storyLabel)
                     }
                 }
                 .jpPillButton(.primary)

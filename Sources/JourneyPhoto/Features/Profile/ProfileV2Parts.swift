@@ -46,6 +46,8 @@ struct ProfileStat: View {
     /// nil は読み込み中。**数を出さずに高さだけ取る**（出たときに並びが動かない）
     let value: String?
     let label: String
+    /// 読み上げの単位（「人」「件」）。見た目には出さない
+    var spokenUnit: String = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -53,12 +55,14 @@ struct ProfileStat: View {
                 .font(JPFont.statNumber)
                 .foregroundStyle(WebTheme.foreground)
                 .opacity(value == nil ? 0 : 1)
-                .accessibilityHidden(value == nil)
             Text(label)
                 .font(JPFont.caption)
                 .foregroundStyle(WebTheme.text3)
                 .lineLimit(1)
         }
+        // 2026-12-21 判断: 数と名前を1回で読む。読み込み中と読めなかったときも言葉で言う（`ProfileLine.statSpoken`）
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(ProfileLine.statSpoken(value: value, label: label, unit: spokenUnit))
     }
 }
 

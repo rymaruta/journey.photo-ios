@@ -368,6 +368,11 @@ struct StoryComposerView: View {
         L("ストーリーを投稿するにはログインしてください", "Sign in to post a story")
     }
 
+    /// 作る画面の主ボタンの文。2026-12-21 判断: 入口（送る札、ふり返り、1年前の今日、ホームの輪）は
+    /// 「ストーリーに載せる」（`SendSheetLayout.storyLabel`）にそろえ、ここは同じ動きの「載せる」にした。
+    /// 前は「シェアする」で、同じ動きの名前が画面ごとに4通りあった
+    nonisolated static var postLabel: String { L("載せる", "Share") }
+
     var body: some View {
         switch Self.stage(userId: auth.userId, isResolving: auth.isResolving) {
         case .resolving:
@@ -2059,14 +2064,14 @@ struct StoryComposerView: View {
                 if loadingPicks > 0 || isWaitingForSpots {
                     ProgressView().tint(WebTheme.accentText)
                 } else {
-                    Text(L("シェアする", "Share"))
+                    Text(Self.postLabel)
                 }
             }
             // v2: 写真のある画面の主ボタン（白・50）。横いっぱい
             .jpPillButton(.main(onPhoto: true))
             .opacity(prepared == nil ? 0.5 : 1)
             // 輪を出している間も読み上げは空にしない
-            .accessibilityLabel(L("シェアする", "Share"))
+            .accessibilityLabel(Self.postLabel)
             .accessibilityValue(loadingPicks > 0 ? L("写真を読み込んでいます", "Loading photos")
                                 : isWaitingForSpots ? L("送る準備をしています", "Getting ready to share") : "")
         }

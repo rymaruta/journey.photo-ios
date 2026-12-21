@@ -112,17 +112,16 @@ final class WordingConsistencyTests: XCTestCase {
     }
 
     /// 「もう一度送る」は `Labels.Common.sendAgain` の1か所にだけ書く（画面が写しを持たない）。
-    /// 2026-12-10 判断: `FeedbackSheet.swift` は別の担当の枝（`claude/longtext-move`）が触っているので残した。
-    /// その枝が入ったら `Labels.Common.sendAgain` に替えて、ここから消す
+    /// 2026-12-21: 残していた `FeedbackSheet.swift` も `Labels.Common.sendAgain` に替えた
     func testSendAgainIsWrittenOnlyInLabels() throws {
-        let allowed: Set<String> = ["Labels.swift", "FeedbackSheet.swift"]
+        let allowed: Set<String> = ["Labels.swift"]
         let files = try AppSources.swiftFiles()
         let writers = files.filter { $0.text.contains("L(\"もう一度送る\"") }.map(\.name)
         XCTAssertEqual(Set(writers).subtracting(allowed), [], "「もう一度送る」を直に書いている（Labels.Common.sendAgain を使う）")
         XCTAssertEqual(Set(writers), allowed, "許した所が直った。ここから消す")
         // 送り直すボタンが共通の文を読んでいること
         for name in ["StoriesRow.swift", "StoryComposerView.swift", "StoryViewerView.swift", "UploadSummary.swift",
-                     "DMBubble.swift"] {  // 会話の送り直しは 2026-12-11 に DMBubble.swift（`DMOutgoingStatus`）へ分けた
+                     "DMBubble.swift", "FeedbackSheet.swift"] {  // 会話の送り直しは 2026-12-11 に DMBubble.swift（`DMOutgoingStatus`）へ分けた
             let file = try XCTUnwrap(files.first { $0.name == name }, name)
             XCTAssertTrue(file.text.contains("Labels.Common.sendAgain"), name)
         }

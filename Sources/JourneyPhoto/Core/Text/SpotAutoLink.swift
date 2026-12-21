@@ -28,8 +28,8 @@ enum SpotAutoLink {
 
     /// 撮影スポットの頁の写真の節の注記（自動で結んだ写真を含むときだけ・Web の `SpotGuideClient` と同じ言葉）
     static var spotPageNote: String {
-        L("撮影地の名前と位置から自動で結んだ写真を含みます。",
-          "Includes photos linked automatically by place name and location.")
+        L("撮影地の名前と位置から自動で選んだ写真も並んでいます。",
+          "Includes photos added automatically by place name and location.")
     }
 
     /// 本人が選んだ `spotId`（前後の空白を落とした・空なら nil）
@@ -409,20 +409,22 @@ struct SpotMatcher: Sendable {
 
 // MARK: - 写真の詳細の知らせ（本人だけ）
 
-/// 写真の詳細の「外す」の札の言葉（Web の `SpotAutoNotice.tsx` と同じ）
+/// 写真の詳細の「外す」の札の言葉（Web の `SpotAutoNotice.tsx` と同じ）。
+/// 2026-12-21 判断: 呼び方を「観光スポットのページ」にそろえ、「結ぶ」「サイトの更新」のような中の言葉をやめた
+/// （Web の `SpotAutoNotice.tsx` の文は、この直しではまだそろえていない）
 enum SpotAutoNoticeText {
     static var eyebrow: String { L("あなたにだけ表示", "Only you can see this") }
 
     static func title(spotName: String, off: Bool) -> String {
-        off ? L("「\(spotName)」への自動の結びつけを外しています", "Automatic link to “\(spotName)” removed")
-            : L("観光スポット「\(spotName)」に結びました", "Linked to the photo spot “\(spotName)”")
+        off ? L("観光スポット「\(spotName)」のページから外しています", "Removed from the “\(spotName)” spot page")
+            : L("観光スポット「\(spotName)」のページに並んでいます", "Shown on the “\(spotName)” spot page")
     }
 
     static func body(off: Bool) -> String {
-        off ? L("観光スポットの頁には並びません。同じ場所なら元に戻せます。",
+        off ? L("観光スポットのページには並びません。同じ場所なら元に戻せます。",
                 "It won’t appear on the spot page. Restore it if this is the same place.")
-            : L("撮影地の名前と写真の位置から、自動で結んでいます。違う場所なら外してください。",
-                "Linked automatically by place name and location. Remove it if this is a different place.")
+            : L("撮影地の名前と写真の位置から、自動で選びました。違う場所なら外してください。",
+                "Added automatically by place name and location. Remove it if this is a different place.")
     }
 
     static func button(off: Bool) -> String {
@@ -431,10 +433,10 @@ enum SpotAutoNoticeText {
 
     /// 保存できたときの知らせ（`nowOff` は保存したあとの状態）
     static func saved(nowOff: Bool) -> String {
-        nowOff ? L("外しました。観光スポットの頁から外れるのは、サイトの更新が終わってからです",
-                   "Removed. The spot page updates after the site is rebuilt.")
-               : L("元に戻しました。サイトの更新が終わると、観光スポットの頁に並びます",
-                   "Restored. It will appear on the spot page after the site is rebuilt.")
+        nowOff ? L("外しました。反映まで少し時間がかかります",
+                   "Removed. It may take a little while to update.")
+               : L("元に戻しました。反映まで少し時間がかかります",
+                   "Restored. It may take a little while to update.")
     }
 
     static var failed: String {
@@ -485,13 +487,13 @@ enum SpotAutoNotice {
 enum SpotUploadAuto {
 
     static func title(spotName: String) -> String {
-        L("観光スポット「\(spotName)」に結ぶ", "Link to “\(spotName)”")
+        L("観光スポット「\(spotName)」のページにも載せる", "Also show on the “\(spotName)” spot page")
     }
 
     static func note(on: Bool) -> String {
-        on ? L("撮影地の名前と写真の位置から、自動で選んであります。投稿のあと、観光スポットの頁に並びます。ここで撮っていなければ外してください。",
+        on ? L("撮影地の名前と写真の位置から、自動で選んであります。投稿のあと、観光スポットのページに並びます。ここで撮っていなければ外してください。",
                "Chosen automatically from the place name and photo location. It will appear on the spot page. Turn off if you didn’t take it here.")
-           : L("観光スポットには結ばずに投稿します。", "This photo won’t be linked to the spot.")
+           : L("観光スポットのページには載せずに投稿します。", "This photo won’t be shown on the spot page.")
     }
 
     /// 投稿する写真の候補（撮影地・題・説明・写真の位置。Web の `autoUploadSpot` と同じく、位置は撮影時のもの）

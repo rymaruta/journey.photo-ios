@@ -143,7 +143,7 @@ final class MoreInfoLinkTests: XCTestCase {
         XCTAssertTrue(ProfileTravelRecord.distanceNote(isMine: true).contains(L("実際の道のりではありません", "Not the route")))
         let facts = DraftsText.facts(count: 3, megabytes: 42).map(\.text)
         XCTAssertEqual(facts.count, 3)
-        XCTAssertTrue(facts[0].contains(L("この iPhone にだけ", "this iPhone only")))
+        XCTAssertTrue(facts[0].contains(L("この端末にだけ", "this device only")))
         XCTAssertTrue(facts[2].contains(L("いま3件、42 MB", "Now 3, 42 MB")))
     }
 

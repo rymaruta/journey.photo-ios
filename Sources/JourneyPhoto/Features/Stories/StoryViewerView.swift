@@ -1049,7 +1049,8 @@ struct StoryViewerView: View {
                         .padding(.vertical, -15)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(L("観光スポットの画面を開く", "Open the tourist spot"))
+                    // 2026-12-21 判断: 「画面」「頁」と揺れていた呼び方を「観光スポットのページ」にそろえた
+                    .accessibilityLabel(L("観光スポットのページを開く", "Open the spot page"))
                     .accessibilityIdentifier("story.viewer.spotEntry")
                 }
                 if let place {
@@ -1074,8 +1075,8 @@ struct StoryViewerView: View {
                             .padding(.vertical, -15)
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel(L("撮影地 \(place)。観光スポットの画面を開く",
-                                              "Location \(place). Open the tourist spot"))
+                        .accessibilityLabel(L("撮影地 \(place)。観光スポットのページを開く",
+                                              "Location \(place). Open the spot page"))
                     } else {
                         // 結べた行と同じく詰める（索引が届いた瞬間に文字が変わらないように）
                         photoMeta(symbol: "mappin", text: StorySpotLink.shortened(place))

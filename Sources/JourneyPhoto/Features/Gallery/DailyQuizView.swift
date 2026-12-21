@@ -26,8 +26,22 @@ struct DailyQuizView: View {
     private enum Load: Equatable {
         case loading
         case none(date: String)
-        case failed(date: String)
+        /// `offline` は通信が届かなかった回（`APIError.unreachable`）
+        case failed(date: String, offline: Bool)
         case ready(DailyQuiz, chosen: String?)
+    }
+
+    /// 読めなかったときの2行目。2026-12-21 判断: 前はどんな失敗でも「通信が途切れたようです」と言っていた。
+    /// 通信が届かなかった回だけそう言い、ほか（サーバーの失敗、応答が読めない）は時間をおく話をする
+    nonisolated static func failureMessage(offline: Bool) -> String {
+        offline ? L("通信が途切れたようです。電波のあるところでもう一度試してください",
+                    "The connection dropped. Try again where you have a signal.")
+                : L("時間をおいて、もう一度試してください", "Please try again in a little while.")
+    }
+
+    /// 失敗が通信の届かなかった回か
+    nonisolated static func isOffline(_ error: Error) -> Bool {
+        (error as? APIError) == .unreachable
     }
 
     @State private var load: Load = .loading
@@ -82,7 +96,7 @@ struct DailyQuizView: View {
     private var shownDate: String? {
         switch load {
         case .loading: return nil
-        case .none(let date), .failed(let date): return date
+        case .none(let date), .failed(let date, _): return date
         case .ready(let quiz, _): return quiz.date
         }
     }
@@ -107,10 +121,9 @@ struct DailyQuizView: View {
         case .none:
             EmptyState(title: L("今日の一問はまだありません", "No question yet today"),
                        message: L("時間をおいて開き直してください", "Please check back later."))
-        case .failed:
+        case .failed(_, let offline):
             ErrorBanner(title: L("今日の一問を読み込めませんでした", "Couldn't load today's question"),
-                        message: L("通信が途切れたようです。電波のあるところでもう一度試してください",
-                                   "The connection dropped. Try again where you have a signal.")) {
+                        message: Self.failureMessage(offline: offline)) {
                 load = .loading
                 attempt &+= 1
             }
@@ -286,7 +299,7 @@ struct DailyQuizView: View {
             }
         } catch {
             guard !Task.isCancelled else { return }
-            load = .failed(date: date)
+            load = .failed(date: date, offline: Self.isOffline(error))
         }
     }
 

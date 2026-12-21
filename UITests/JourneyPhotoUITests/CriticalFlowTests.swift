@@ -706,7 +706,7 @@ final class CriticalFlowTests: JPUITestCase {
         for line in slow.suffix(3) { print("[mainSamples] 遅い行の最後: \(String(line.prefix(480)))") }
     }
 
-    /// 見本の1枚を投稿 → 共有カードの「ストーリーに載せる」→ 作る画面の「シェアする」を `shares` 回 → カードを閉じる、まで。
+    /// 見本の1枚を投稿 → 共有カードの「ストーリーに載せる」→ 作る画面の「載せる」を `shares` 回 → カードを閉じる、まで。
     /// どの段も**出なければ落とす**（この組の決まり）
     private func postAndShare(_ app: XCUIApplication, shares: Int, tag: String) {
         noteTimeline(app, "\(tag).beforeUploadTab")
@@ -745,7 +745,7 @@ final class CriticalFlowTests: JPUITestCase {
         if card { makeCard.tap() }
         let uploadOpen = thumb.exists
         storyCrashStep(app, "\(tag).upload.submitted toast card=\(card) uploadOpen=\(uploadOpen)")
-        XCTAssertTrue(card, "裏で送っても「カードにする」の知らせが出ない")
+        XCTAssertTrue(card, "裏で送っても「SNS に載せる」の知らせが出ない")
         XCTAssertFalse(uploadOpen, "「投稿する」で投稿の画面が閉じない")
 
         let toStory = app.buttons["postedCard.story"].firstMatch
@@ -755,15 +755,15 @@ final class CriticalFlowTests: JPUITestCase {
             XCTAssertTrue(toStory.waitForExistence(timeout: 15) && waitForPredicate(toStory, "hittable == true", timeout: 10),
                           "\(round)回目: カードの「ストーリーに載せる」が押せない")
             toStory.tap()
-            // 作る画面（`StoryComposerView(sharing:)`）。札の絵が入ると「シェアする」が押せる
-            let share = app.buttons.matching(NSPredicate(format: "label == %@", "シェアする")).firstMatch
+            // 作る画面（`StoryComposerView(sharing:)`）。札の絵が入ると「載せる」が押せる
+            let share = app.buttons.matching(NSPredicate(format: "label == %@", "載せる")).firstMatch
             XCTAssertTrue(share.waitForExistence(timeout: 30), "\(round)回目: 「ストーリーに載せる」で作る画面が開かない")
             XCTAssertTrue(waitForPredicate(share, "enabled == true", timeout: 30),
-                          "\(round)回目: 作る画面の「シェアする」が押せるようにならない（札の絵が入らない）")
+                          "\(round)回目: 作る画面の「載せる」が押せるようにならない（札の絵が入らない）")
             storyCrashStep(app, "\(tag).composer\(round).ready")
             share.tap()
             // 押すと作る画面が閉じ、カードの画面に戻る（送るのは裏の係）
-            XCTAssertTrue(share.waitForNonExistence(timeout: 30), "\(round)回目: 「シェアする」を押しても作る画面が閉じない")
+            XCTAssertTrue(share.waitForNonExistence(timeout: 30), "\(round)回目: 「載せる」を押しても作る画面が閉じない")
             storyCrashStep(app, "\(tag).composer\(round).shared")
         }
         let close = app.buttons["postedCard.close"].firstMatch

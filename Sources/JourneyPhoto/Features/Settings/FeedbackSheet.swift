@@ -43,10 +43,21 @@ struct FeedbackSheet: View {
     @State private var heldId: String?
     /// 添える記録の中身（言葉を合わせる）
     @State private var trailContents: ExitTrail.Contents?
+    /// 書いた文があるまま閉じるときの確かめ（`unsavedCloseGuard`）
+    @State private var confirmClose = false
     @FocusState private var focused: Bool
 
     private var trimmed: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var canSend: Bool { !trimmed.isEmpty && !isSending && !isPreparingPhoto }
+
+    /// 閉じるときの扱い（`UnsavedLeave`）。2026-12-21 判断（細かい直し 5）: 書いた文があるまま「閉じる」や下へ払うと、
+    /// 確かめなしに消えていた。**断られて残っている下書き（`heldId`）は閉じても残る**（`keepOrForgetHeld`）ので確かめない
+    nonisolated static func leave(text: String, heldId: String?, isSending: Bool) -> UnsavedLeave {
+        let typed = !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return UnsavedLeave.decide(hasChanges: typed && heldId == nil, isSaving: isSending)
+    }
+
+    private var leave: UnsavedLeave { Self.leave(text: text, heldId: heldId, isSending: isSending) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -67,6 +78,8 @@ struct FeedbackSheet: View {
                             }
                             .accessibilityIdentifier("feedback.text")
                     }
+                    // 上限の手前で残りを出す（黙って打てなくならない・2026-12-21 細かい直し 10）
+                    RemainingCount(text: text, limit: FeedbackService.textMax)
                     extras
                 }
                 .padding(.horizontal, JPSpace.gutter)
@@ -75,7 +88,15 @@ struct FeedbackSheet: View {
             }
             .scrollDismissesKeyboard(.interactively)
         }
-        .sheetSwipeGuard(.busy(isSending))
+        // 書いた文があれば、下へ払っても「閉じる」と同じ確かめを出す（送っている間は今までどおり閉じさせない）
+        .unsavedCloseGuard(leave, isPresented: $confirmClose,
+                           title: L("書いた内容を消して閉じますか？", "Close without sending?"),
+                           canSave: false,
+                           saveTitle: "",
+                           discardTitle: L("送らずに閉じる", "Close without sending"),
+                           message: L("閉じると、書いた内容は残りません。", "If you close, what you wrote will be lost."),
+                           onSave: {},
+                           onDiscard: { dismiss() })
         .safeAreaInset(edge: .bottom) { footer }
         .background(WebTheme.sheet)
         .presentationBackground(WebTheme.sheet)
@@ -96,8 +117,10 @@ struct FeedbackSheet: View {
     private var header: some View {
         // 閉じるは左上のシートの「閉じる」（2026-11-13 owner 承認・#187。前は右上のガラスの ×）
         HStack(spacing: JPSpace.s) {
-            SheetCloseButton(onContent: true)
-                .disabled(isSending)
+            SheetCloseButton(onContent: true, action: {
+                if leave == .confirm { confirmClose = true } else { dismiss() }
+            })
+            .disabled(isSending)
             Text(L("意見を送る", "Send feedback"))
                 .font(JPFont.screenTitle)
                 .foregroundStyle(WebTheme.text)
@@ -268,7 +291,7 @@ struct FeedbackSheet: View {
                         }
                     } else if heldId != nil {
                         // 断られて残っている（理由はすぐ上の赤字）。押せば同じ下書きをもう一度送る
-                        Text(L("もう一度送る", "Send again"))
+                        Text(Labels.Common.sendAgain)
                     } else {
                         Text(L("送る", "Send"))
                     }
