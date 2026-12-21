@@ -210,6 +210,10 @@ jobs:
           set -o pipefail
           mkdir -p build
           swift test --skip-build 2>&1 | tee build/linux-tests.log | grep -E "error|failed|Executed [0-9]+ tests" | tail -n 60
+      # 上の段は終わりの60行だけを出すので、途中で落ちた試験の名前と値が見えなかった（2026-12-22）
+      - name: 落ちた試験の行
+        if: ${{ failure() }}
+        run: grep -E ": error:" build/linux-tests.log | head -n 60 || true
       - name: テストの結果を残す
         if: ${{ always() }}
         uses: actions/upload-artifact@v7
