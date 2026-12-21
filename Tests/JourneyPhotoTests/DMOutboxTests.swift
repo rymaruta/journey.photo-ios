@@ -102,6 +102,32 @@ final class DMOutboxTests: XCTestCase {
         XCTAssertEqual(DMSendRules.shown(.unavailable, isShowing: false), .unavailable)
     }
 
+    // MARK: - 読んでいる位置（2026-12-21）
+
+    /// 離れて読んでいる間は動かさない。下の近くにいるときと、自分が送ったときだけ下へ送る
+    func testFollowsTheBottomOnlyWhenNearOrSending() {
+        XCTAssertTrue(DMBottomScroll.follows(isNear: true, sending: false))
+        XCTAssertTrue(DMBottomScroll.follows(isNear: false, sending: true), "自分が送ったのに見えない")
+        XCTAssertFalse(DMBottomScroll.follows(isNear: false, sending: false), "読んでいる途中で下へ飛ぶ")
+    }
+
+    /// 動かしたときだけ決め直す。届いた1通で伸びた・キーボードで縮んだだけでは、下にいた人を「離れた」にしない
+    func testNearIsDecidedOnlyByMoving() {
+        let follow = DMBottomFollow()
+        XCTAssertTrue(follow.isNear, "開いた直後は下から")
+        follow.moved(to: DMScrollPoint(top: 0, gap: 2000))
+        XCTAssertTrue(follow.isNear, "下へ送る前の最初の値で「離れた」にした")
+        follow.moved(to: DMScrollPoint(top: 2000, gap: 0))
+        follow.moved(to: DMScrollPoint(top: 2000, gap: 300))
+        XCTAssertTrue(follow.isNear, "中身が伸びただけで「離れた」にした")
+        follow.moved(to: DMScrollPoint(top: 1500, gap: 800))
+        XCTAssertFalse(follow.isNear)
+        follow.moved(to: DMScrollPoint(top: 1500, gap: 500))
+        XCTAssertFalse(follow.isNear)
+        follow.moved(to: DMScrollPoint(top: 2250, gap: 50))
+        XCTAssertTrue(follow.isNear, "下へ戻ったのに気づかない")
+    }
+
     /// 通知から書いた返信が送れなかった: 会話を開くと欄に入っている。打ちかけがあれば消さずに後ろへ足す
     func testUnsentNotificationReplyGoesBackToTheField() {
         let store = Locked(TypingDrafts())

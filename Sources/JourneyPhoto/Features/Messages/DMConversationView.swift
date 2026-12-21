@@ -91,6 +91,9 @@ struct DMConversationView: View {
     private var reduceMotion: Bool { systemReduceMotion || PreviewSession.reduceMotion }
     /// 会話の幅（吹き出しの最大幅＝この 78%）
     @State private var threadWidth: CGFloat = 0
+    /// いちばん下の近くにいるか（`DMBottomFollow`）と、離れて読んでいる間に届いた通があるか（`DMNewMessagesButton`）
+    @State private var follow = DMBottomFollow()
+    @State private var hasNew = false
     /// 引用札の見せ方に使う時刻。**開いている間に期限が来たら進めて描き直す**（「タップで見る」を残さない）
     @State private var cardClock = Date()
     @FocusState private var fieldFocused: Bool
@@ -584,13 +587,18 @@ struct DMConversationView: View {
                 .padding(.horizontal, JPSpace.gutter)
                 .padding(.top, JPSpace.xxs)
                 .padding(.bottom, JPSpace.s)
+                .onGeometryChange(for: DMScrollPoint.self) { proxy in DMScrollPoint(proxy) } action: { point in
+                    follow.moved(to: point)
+                    if hasNew, follow.isNear { hasNew = false }
+                }
             }
             .scrollDismissesKeyboard(.interactively)
             // 吹き出しの最大幅（会話の幅の 78%）のために幅を読む
             .onGeometryChange(for: CGFloat.self) { proxy in proxy.size.width } action: { width in
                 threadWidth = width
             }
-            .onAppear { proxy.scrollTo(Self.bottomId, anchor: .bottom) }
+            // 昔のやりとりから写真や人の頁を開いて戻ったときは、読んでいた所のまま
+            .onAppear { if follow.isNear { proxy.scrollTo(Self.bottomId, anchor: .bottom) } }
             // 「＋」のトレイが開き終えたら、縮んだ会話の最後の通まで送る（模型: 会話が上へ押し上がる・`DMAttachModel.settledOpens`）
             .onChange(of: attach.settledOpens) { _, _ in
                 // 「視差効果を減らす」では動かさずに送る
@@ -599,11 +607,20 @@ struct DMConversationView: View {
                 }
             }
             .onChange(of: log.messages.count + log.outgoing.count) { old, new in
+                guard DMBottomScroll.follows(isNear: follow.isNear, sending: log.isSending) else {
+                    if new > old, log.messages.last?.mine == false { hasNew = true }
+                    return
+                }
                 // 通が減ったとき（送信の取り消し）は動きを付けずに送る（`DMBottomScroll`・2026-11-18 判断）
                 if DMBottomScroll.animates(from: old, to: new) {
                     withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(Self.bottomId, anchor: .bottom) }
                 } else {
                     proxy.scrollTo(Self.bottomId, anchor: .bottom)
+                }
+            }
+            .overlay(alignment: .bottom) {
+                if hasNew {
+                    DMNewMessagesButton { proxy.scrollTo(Self.bottomId, anchor: .bottom) }
                 }
             }
         }
@@ -1040,7 +1057,11 @@ struct DMConversationView: View {
     // MARK: - 読む
 
     private func load() async {
-        if meta == nil { phase = .loading }
+        if meta == nil {
+            phase = .loading
+            // 会話を描き直すので、下から見せる
+            follow = DMBottomFollow()
+        }
         do {
             let fetched = try await environment.dm.conversation(conversationId)
             guard !Task.isCancelled else { return }

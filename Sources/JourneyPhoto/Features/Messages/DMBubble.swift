@@ -296,4 +296,72 @@ struct DMTimeLabel: View {
 /// 通が増えたとき（送った・届いた）は今までどおり動きを付ける
 enum DMBottomScroll {
     static func animates(from old: Int, to new: Int) -> Bool { new > old }
+
+    /// 通が増えた・減ったとき、下へ送るか（2026-12-21）。**昔のやりとりを読んでいる間は動かさない**——いちばん下の近くにいる
+    /// ときと、自分が送ったときだけ
+    static func follows(isNear: Bool, sending: Bool) -> Bool { isNear || sending }
+}
+
+/// 会話の見えている所（`top` は会話の頭からの距離、`gap` はいちばん下までの残り）
+struct DMScrollPoint: Equatable, Sendable {
+    let top: CGFloat
+    let gap: CGFloat
+
+    init(top: CGFloat, gap: CGFloat) {
+        self.top = top
+        self.gap = gap
+    }
+
+    /// 会話の中身の側に付けた `onGeometryChange` から読む
+    init(_ content: GeometryProxy) {
+        let frame = content.frame(in: .scrollView)
+        self.init(top: -frame.minY, gap: frame.maxY - (content.bounds(of: .scrollView)?.height ?? frame.maxY))
+    }
+}
+
+/// いちばん下の近くにいるか。**動かしたときだけ決め直す**——届いた1通で中身が伸びた、キーボードで枠が縮んだだけなら、
+/// 前の答えのまま（下にいた人は下にいるまま）。払っている間ずっと変わるので、描き直しに使わない（参照で持つ）
+final class DMBottomFollow {
+    /// これより下に残りが少なければ「近く」（吹き出し2、3個ほど）
+    static let nearGap: CGFloat = 160
+
+    private(set) var isNear = true
+    private var top: CGFloat?
+
+    func moved(to point: DMScrollPoint) {
+        guard let last = top else {
+            top = point.top
+            return
+        }
+        guard abs(point.top - last) > 0.5 else { return }
+        top = point.top
+        isNear = point.gap <= Self.nearGap
+    }
+}
+
+/// 昔のやりとりを読んでいる間に新しい1通が届いたときの、下に浮く丸いボタン。押すといちばん下へ
+struct DMNewMessagesButton: View {
+    let scrollToBottom: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Button {
+            withAnimation(DMAttachMotion.scrollAnimation(reduceMotion: reduceMotion)) { scrollToBottom() }
+        } label: {
+            HStack(spacing: JPSpace.xxs) {
+                Image(systemName: "arrow.down")
+                    .accessibilityHidden(true)
+                Text(L("新しいメッセージ", "New messages"))
+            }
+            .font(JPFont.footnote.weight(.semibold))
+            .foregroundStyle(WebTheme.foreground)
+            .padding(.horizontal, 14)
+            .frame(minHeight: JPHeight.inlineButton)
+            .jpGlass(in: Capsule())
+            .webTappable(width: false)
+        }
+        .buttonStyle(.plain)
+        .padding(.bottom, JPSpace.xxs)
+        .accessibilityIdentifier("dm.newMessages")
+    }
 }

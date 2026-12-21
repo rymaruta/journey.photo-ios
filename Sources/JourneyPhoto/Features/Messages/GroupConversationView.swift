@@ -57,6 +57,9 @@ struct GroupConversationView: View {
     @State private var working = false
     @FocusState private var fieldFocused: Bool
     @State private var threadWidth: CGFloat = 0
+    /// いちばん下の近くにいるか（`DMBottomFollow`）と、離れて読んでいる間に届いた通があるか（`DMNewMessagesButton`）
+    @State private var follow = DMBottomFollow()
+    @State private var hasNew = false
     @State private var showDetail = false
     @State private var profileTarget: String?
     @State private var reportTarget: ReportTarget?
@@ -119,6 +122,11 @@ struct GroupConversationView: View {
         }
         // 届いたリンクのうち、このサイトの写真・人・観光スポットは会話の上に積む（1対1と同じ）
         .modifier(ConversationLinks(notice: $actionError))
+        // 写真の側へ替えると会話は作り直されるので、戻ったら下から見せる
+        .onChange(of: tab) { _, _ in
+            follow = DMBottomFollow()
+            hasNew = false
+        }
         // 写真を足したあと: 一言を出し、会話の「写真を足しました」の1行を読み直す
         .onChange(of: album.notice) { _, notice in
             guard let notice else { return }
@@ -321,17 +329,31 @@ struct GroupConversationView: View {
                 .padding(.horizontal, JPSpace.gutter)
                 .padding(.top, JPSpace.xxs)
                 .padding(.bottom, JPSpace.s)
+                .onGeometryChange(for: DMScrollPoint.self) { proxy in DMScrollPoint(proxy) } action: { point in
+                    follow.moved(to: point)
+                    if hasNew, follow.isNear { hasNew = false }
+                }
             }
             .scrollDismissesKeyboard(.interactively)
             .onGeometryChange(for: CGFloat.self) { proxy in proxy.size.width } action: { width in
                 threadWidth = width
             }
-            .onAppear { proxy.scrollTo(Self.bottomId, anchor: .bottom) }
+            // 昔のやりとりから写真や人の頁を開いて戻ったときは、読んでいた所のまま
+            .onAppear { if follow.isNear { proxy.scrollTo(Self.bottomId, anchor: .bottom) } }
             .onChange(of: log.messages.count + log.outgoing.count) { old, new in
+                guard DMBottomScroll.follows(isNear: follow.isNear, sending: log.isSending) else {
+                    if new > old, let last = visible.last, !last.mine, last.id == log.messages.last?.id { hasNew = true }
+                    return
+                }
                 if DMBottomScroll.animates(from: old, to: new) {
                     withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(Self.bottomId, anchor: .bottom) }
                 } else {
                     proxy.scrollTo(Self.bottomId, anchor: .bottom)
+                }
+            }
+            .overlay(alignment: .bottom) {
+                if hasNew {
+                    DMNewMessagesButton { proxy.scrollTo(Self.bottomId, anchor: .bottom) }
                 }
             }
         }
