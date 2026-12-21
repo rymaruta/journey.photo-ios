@@ -867,9 +867,44 @@ struct MyPageView: View {
     ///
     /// 以前の中身はいいねした写真で、見出し（英語は "Saved"）と食い違い、
     /// 保存した写真を見返す場所がどこにも無かった（2026-09-26 のキャンバスとの
-    /// 突き合わせ 6・8）。いいねした写真はメニューと設定から開く（`FavoritesView`）
+    /// 突き合わせ 6・8）。いいねした写真はメニューと、この欄の一番上の行から開く（`FavoritesView`）。
+    ///
+    /// 2026-12-21 判断（板 18e・ひゃんさんの許可）: 一番上に「いいねした写真」の行を置く（前は保存の下の一行の文で
+    /// 「メニューの『いいねした写真』」と案内していた）。押す回数 3（≡、いいねした写真…）→ 2（保存、行）
     @ViewBuilder
     private var favoritesArea: some View {
+        likedPhotosRow
+        savedPhotosArea
+    }
+
+    /// 保存のタブの一番上の「いいねした写真」の行（板 18e）。メニューの行と同じ行き先・同じ呼び名
+    private var likedPhotosRow: some View {
+        NavigationLink { FavoritesView() } label: {
+            HStack(spacing: JPSpace.s) {
+                Image(systemName: "heart")
+                    .font(.subheadline)
+                    .foregroundStyle(WebTheme.text2)
+                    .accessibilityHidden(true)
+                Text(Labels.Navigation.favorites)
+                    .font(JPFont.body)
+                    .foregroundStyle(WebTheme.text)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(WebTheme.text3)
+                    .accessibilityHidden(true)
+            }
+            .frame(minHeight: JPHeight.secondaryButton)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, ProfileV2.gutter)
+        .accessibilityIdentifier("mypage.likedPhotos")
+    }
+
+    /// 保存した写真の格子（空・読み込み中・失敗の形も）
+    @ViewBuilder
+    private var savedPhotosArea: some View {
         // ブロック・通報した人の写真を落とす（`FavoritesView`・`SavedPhotosView` と同じ）
         // **先に公開一覧を絞ってから引き当てる**（`SavedPhotosView` と同じ順）。引き当ててから
         // 絞ると、公開一覧の古い写しが先に当たって落ち、自分の非公開の写し（新しい方）が
@@ -920,8 +955,8 @@ struct MyPageView: View {
             }
             // 押したマスから写真の詳細が広がる（`PhotoZoom`）
             .photoZoomScope(saved)
-            Text(L("保存した写真。あなただけに見え、作者には届きません（いいねした写真はメニューの「いいねした写真」）",
-                   "Photos you saved. Only you can see them, and the photographer isn't notified (liked photos are under Liked Photos in the menu)."))
+            Text(L("保存した写真。あなただけに見え、作者には届きません",
+                   "Photos you saved. Only you can see them, and the photographer isn't notified."))
                 .font(JPFont.caption)
                 .foregroundStyle(WebTheme.text3)
                 .fixedSize(horizontal: false, vertical: true)
@@ -1293,24 +1328,37 @@ struct MyPageView: View {
     /// 2026-10-07 に縦の札の行で置いた入口を、荷札の列に替えた。旅の一冊の下にあると旅が増えるほど道具が下がった（約1.5画面）。
     /// 並びは決まった順（`TripTool`）。
     ///
-    /// 2026-12-11 判断（札 #875 の3・owner 承認）: 荷札は旅行プランと共同アルバムの2つ。**2つで幅いっぱいに分ける**（横に送らない）。
+    /// 2026-12-11 判断（札 #875 の3・owner 承認）: 荷札は旅行プランと共同アルバムの2つにした。
     /// すれちがい帳と旅のトランクは ≡ のメニューの「旅の楽しみ」へ移した（トランクの件数の点もそちらへ・`SiteMenuDot`）。
-    /// 大きな字では縦に積む（横に2つ並べると名前が折れて札が伸びる）
+    /// 2026-12-21 判断（板 18e・ひゃんさんの許可）: 旅のスタンプ帳を3つ目に足した。3つは幅に収まらないので**横に送る列**にし、
+    /// 右の端を薄くして送れると分かるようにする（`TripTool.fadeWidth`）。列の終わりにも同じ幅の余白を足し、送り切ったら
+    /// 最後の札は薄くならない。大きな字では縦に積む（横の列では名前が折れて札が伸びる）
     private var tripToolsCard: some View {
         Group {
             if TripTool.wrapsTags(isAccessibilitySize: typeSize.isAccessibilitySize) {
                 VStack(spacing: TripToolTag.spacing) { tripToolTags }
+                    .padding(.horizontal, ProfileV2.gutter)
             } else {
-                HStack(spacing: TripToolTag.spacing) { tripToolTags }
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: TripToolTag.spacing) { tripToolTags }
+                        .padding(.leading, ProfileV2.gutter)
+                        .padding(.trailing, ProfileV2.gutter + TripTool.fadeWidth)
+                }
+                .mask {
+                    HStack(spacing: 0) {
+                        Color.black
+                        LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
+                            .frame(width: TripTool.fadeWidth)
+                    }
+                }
             }
         }
-        .padding(.horizontal, ProfileV2.gutter)
         .padding(.vertical, 2)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(L("旅の道具", "Travel tools"))
     }
 
-    /// 荷札の印の色（旅行プランは真鍮・共同アルバムは字と同じ白）
+    /// 荷札の印の色（旅行プランは真鍮・ほかは字と同じ白）
     private func tagTint(_ tool: TripTool) -> Color {
         tool == .plans ? WebTheme.accent : Color.white.opacity(TripToolTag.textOpacity)
     }
@@ -1322,10 +1370,13 @@ struct MyPageView: View {
                 switch tool {
                 case .plans: TripPlansView()
                 case .albums: AlbumsView()
+                case .stamps: StampBookEntry.destination()
                 }
             } label: {
-                // 旅行プランの印は真鍮（案の模型どおり・黒地の上の合図）、共同アルバムは字と同じ白
-                TripToolTag(title: tool.title, systemImage: tool.systemImage, iconTint: tagTint(tool), fillsWidth: true)
+                // 旅行プランの印は真鍮（案の模型どおり・黒地の上の合図）、ほかは字と同じ白。
+                // 縦に積むとき（大きな字）は幅いっぱい、横の列では名前の長さ
+                TripToolTag(title: tool.title, systemImage: tool.systemImage, iconTint: tagTint(tool),
+                            fillsWidth: TripTool.wrapsTags(isAccessibilitySize: typeSize.isAccessibilitySize))
             }
             .buttonStyle(TripToolTagStyle())
             .modifier(TripToolTapFeedback())

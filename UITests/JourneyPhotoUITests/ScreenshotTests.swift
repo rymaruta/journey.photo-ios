@@ -6280,7 +6280,8 @@ final class ScreenshotTests: JPUITestCase {
     /// たくさんの回は県のページと、1つのスタンプの札も撮る。
     /// `-JPPreviewStampBook empty|few|many`（Debug のみ・`PreviewSession.stampBookSample`）で見本の帳面を入れる
     /// （見本の利用者は自分の写真の口を叩けないため）。**出なければ撮らずに抜ける**。サーバーには何も送らない。
-    /// 2026-11-29 判断（札 #763）: マイページの「スタンプ帳」の荷札はなくした（入口は行った県の中）
+    /// 2026-11-29 判断（札 #763）: マイページの「スタンプ帳」の荷札はなくした（入口は行った県の中）。
+    /// 2026-12-21（板 18e）に旅の記録のタブの荷札へ戻した（`assertToolTags`）
     func testCapturesStampBook() {
         for (kind, tag) in [("empty", "87a-スタンプ帳（空）"), ("few", "87b-スタンプ帳（少し）"), ("many", "87c-スタンプ帳（たくさん）")] {
             let app = XCUIApplication.jp()
@@ -6299,7 +6300,6 @@ final class ScreenshotTests: JPUITestCase {
             let tabBar = app.tabBars.firstMatch
             guard tabBar.waitForExistence(timeout: 20), tabBar.buttons.count > 4 else { return }
             tabBar.buttons.element(boundBy: 4).tap()
-            XCTAssertFalse(app.buttons["trips.stampBook"].waitForExistence(timeout: 3), "マイページにスタンプ帳の荷札が残っている")
             // 2026-12-02（札 #794）: 「行った県」の札は、マイページの旅の記録の札を押した先の画面にある
             guard openTravelRecord(app) else { return XCTFail("マイページの旅の記録の札から旅の記録の画面へ行けない") }
             let visited = app.descendants(matching: .any)["profile.visitedMap"].firstMatch
@@ -6550,7 +6550,6 @@ final class ScreenshotTests: JPUITestCase {
         let travelSummary = app.descendants(matching: .any)["profile.travelSummary"].firstMatch
         guard travelSummary.waitForExistence(timeout: 20) else { return XCTFail("マイページに旅の記録の札が無い") }
         XCTAssertTrue(waitForLabel(travelSummary, "行った県 35 / 47", timeout: 10, contains: true), "旅の記録の札の数: \(travelSummary.label)")
-        XCTAssertFalse(app.buttons["trips.stampBook"].exists, "マイページにスタンプ帳の荷札が残っている")
         shoot(app, "86a-マイページの旅の記録の札（行った県の列）")
         // 旅の記録の画面の「行った県」の札（右にスタンプの数）
         guard openTravelRecord(app) else { return XCTFail("旅の記録の札から旅の記録の画面へ行けない") }
@@ -7278,9 +7277,10 @@ final class ScreenshotTests: JPUITestCase {
         return selectTripsTab(app)
     }
 
-    /// 頭の荷札の列（旅行プランと共同アルバムだけ・高さ 44pt）。トランクとすれちがい帳は 2026-12-11 にメニューへ移した（札 #875 の3）
+    /// 頭の荷札の列（旅行プラン、共同アルバム、旅のスタンプ帳・高さ 44pt）。トランクとすれちがい帳は 2026-12-11 にメニューへ移した
+    /// （札 #875 の3）。スタンプ帳は 2026-12-21 に足した（板 18e・横に送る列の3つ目）
     private func assertToolTags(_ app: XCUIApplication) {
-        for id in ["trips.plans", "trips.albums"] {
+        for id in ["trips.plans", "trips.albums", "trips.stampBook"] {
             let tag = app.buttons[id].firstMatch
             guard tag.waitForExistence(timeout: 10) else { XCTFail("荷札 \(id) が無い"); continue }
             // 端数の丸め（run 2156: 43.99999999999994）を許す。ほかの 44pt の見張りと同じ `44 - 0.01`
