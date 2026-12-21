@@ -166,8 +166,14 @@ final class StoryFilterTests: XCTestCase {
         XCTAssertTrue(composer.contains("filters: shots.map(\\.filter),"), "フィルターを変えても「変更あり」にならない")
         XCTAssertTrue(composer.contains("shots.indices.contains(current) ? shots[current].shownPreview : nil"),
                       "作る画面がフィルターをかけた絵を出さない")
-        XCTAssertFalse(composer.contains("if currentClip == nil { filterButton }"), "動画（段 2b）にフィルターの口が出ない")
-        XCTAssertTrue(composer.contains("                    filterButton\n                    drawButton\n                    moreMenu"))
+        // 2026-12-21 案6: フィルターの口は右の「整える」の先頭。写真でも動画（段 2b）でも出す
+        for video in [nil, "0:12"] as [String?] {
+            XCTAssertEqual(StoryComposeRail.adjustRows(videoLength: video, durationSec: 5, framingIsIdentity: true,
+                                                       filterActive: false).first, .filter(active: false),
+                           video == nil ? "写真にフィルターの口が出ない" : "動画（段 2b）にフィルターの口が出ない")
+        }
+        XCTAssertTrue(composer.contains("Button { openFilters() } label: { menuRowLabel(row.title, note: row.note, symbol: row.symbol) }"),
+                      "「整える」のフィルターでフィルターの欄が開かない")
         XCTAssertTrue(composer.contains("if !votePanelOpen && !sidePanelOpen {"), "欄を開いても足元が隠れない")
         // `Optional.none` と取り違える書き方を持ち込まない
         XCTAssertFalse(composer.contains("?? .none"))

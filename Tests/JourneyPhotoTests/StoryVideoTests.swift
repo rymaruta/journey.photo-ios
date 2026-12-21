@@ -247,8 +247,12 @@ final class StoryVideoTests: XCTestCase {
         XCTAssertTrue(composer.contains(".overlay { if isExportingVideo { exportOverlay } }"), "書き出し中に編集を止めていない")
         XCTAssertTrue(composer.contains("guard !uploads.isBusy else"), "ほかのストーリーを送っている間も書き出している")
         XCTAssertTrue(composer.contains("StoryVideoRules.exportCheck("), "送る直前に動画の書き出しを確かめていない")
-        XCTAssertTrue(composer.contains("if currentClip == nil {\n                Menu {\n                    durationOptions"), "動画に表示秒数を出している")
-        XCTAssertTrue(composer.contains("if currentClip == nil, !framing.wrappedValue.isIdentity"), "動画に合わせ方を出している")
+        // 2026-12-21 案6: 表示秒数と合わせ方を戻すは右の「整える」。動画（`currentClip` がある）には出さない
+        let video = StoryComposeRail.adjustRows(videoLength: "0:12", durationSec: 5, framingIsIdentity: false, filterActive: false)
+        XCTAssertFalse(video.contains(.duration(seconds: 5)), "動画に表示秒数を出している")
+        XCTAssertFalse(video.contains(.resetFraming), "動画に合わせ方を出している")
+        XCTAssertTrue(composer.contains("StoryComposeRail.adjustRows(videoLength: currentClip?.durationLabel,"),
+                      "「整える」が今の1枚が動画かどうかを見ていない")
         XCTAssertTrue(composer.contains("AsyncTimeout.firstWithin(\n                    seconds: StorySimpleRules.pickLoadTimeout"), "動画の読み込みに時間切れが無い")
         XCTAssertTrue(composer.contains("hasVideo: hasVideoShot"))
         // 閉じる・外す・投稿のどの経路でも消す

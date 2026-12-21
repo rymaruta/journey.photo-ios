@@ -14,7 +14,7 @@ final class StoryComposerLeaveTests: XCTestCase {
                              allowReplies: allowReplies)
     }
 
-    /// 🔴 **写真の読み込み中は、閉じる確認に「下書きに保存」を出さない。** 右上の「…」の
+    /// 🔴 **写真の読み込み中は、閉じる確認に「下書きに保存」を出さない。** 上の段の「下書きに保存」（前は右上の「…」）の
     /// 下書き保存は止めていたのに、閉じる確認からは通り、読み込み中の写真を落とした下書きを書いていた
     func testLeaveDialogHidesDraftSaveWhileLoading() {
         let loading = StoryComposerView.leaveDialog(canSaveDraft: true, loading: true, restored: false)
