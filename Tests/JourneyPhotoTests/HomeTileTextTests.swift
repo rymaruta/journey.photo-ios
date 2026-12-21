@@ -40,6 +40,27 @@ final class HomeTileTextTests: XCTestCase {
         XCTAssertEqual(HomeTileText.byline(author: "旅人", ago: nil), "旅人")
         XCTAssertEqual(HomeTileText.byline(author: "旅人", ago: ""), "旅人")
     }
+}
+
+/// 長押しのメニューの「リンクを送る」（最高の案 18i）。サイトの URL を読むので、設定を試験の値に替える
+final class HomeTileShareLinkTests: XCTestCase {
+
+    override func setUp() {
+        super.setUp()
+        AppConfig.testOverrides = [
+            "JPEnvironmentName": "staging",
+            "JPSiteBaseURL": "https://site.example.test",
+            "JPUserApiBaseURL": "https://api.example.test",
+            "JPCognitoUserPoolId": "pool",
+            "JPCognitoClientId": "client",
+            "JPCognitoRegion": "ap-northeast-1",
+        ]
+    }
+
+    override func tearDown() {
+        AppConfig.testOverrides = nil
+        super.tearDown()
+    }
 
     private static func photo(_ fields: [String: Any]) throws -> Photo {
         var row: [String: Any] = ["id": "abc123", "src": "https://example.com/a.jpg"]
@@ -50,7 +71,7 @@ final class HomeTileTextTests: XCTestCase {
     /// 長押しで送るのは写真のページの URL だけ。画像の URL は送らない
     func testShareURLIsPhotoPageNotImage() throws {
         let url = try XCTUnwrap(HomeTileText.shareURL(Self.photo([:])))
-        XCTAssertEqual(url.path, "/photo/abc123")
+        XCTAssertEqual(url.absoluteString, "https://site.example.test/photo/abc123")
         XCTAssertFalse(url.absoluteString.contains("example.com"))
         XCTAssertEqual(HomeTileText.menuShareLink, L("リンクを送る", "Send link"))
     }
