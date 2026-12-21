@@ -255,7 +255,7 @@ final class SNSMoreTests: XCTestCase {
         let toasts = ToastCenter()
         var opened = false
         toasts.show(PostedCardHabit.quietText, actionTitle: PostedCardHabit.quietAction) { opened = true }
-        XCTAssertEqual(toasts.current?.actionTitle, L("カードにする", "Make a card"))
+        XCTAssertEqual(toasts.current?.actionTitle, L("SNS に載せる", "Share to social apps"))
         toasts.current?.action?()
         XCTAssertTrue(opened)
         toasts.show("x")
@@ -318,9 +318,11 @@ final class SNSMoreTests: XCTestCase {
     /// 投稿の完了のカードの画面: 頭に「投稿しました」、主ボタンは「カードを共有」、下に「ストーリーに載せる」「リンクをコピー」「閉じる」
     func testPostedCardSheetWording() throws {
         XCTAssertEqual(PostedShareCardText.eyebrow, L("投稿しました", "Posted"))
-        XCTAssertEqual(PostedShareCardText.title, L("カードにして、ほかの SNS にも", "Turn it into a card for other social apps"))
+        XCTAssertEqual(PostedShareCardText.title, L("カードにして SNS に載せる", "Make a card for social apps"))
+        // 2026-12-21: 主ボタンは写真の ⋯ から開いても投稿の完了から開いても「カードを共有」（呼び名を「カード」にそろえた）
+        XCTAssertEqual(ShareCardWording.share, L("カードを共有", "Share card"))
+        XCTAssertEqual(PostedSummaryText.shareCard, ShareCardWording.share)
         let sheet = try AppSources.text("Sources/JourneyPhoto/Features/Common/SignatureShareCardSheet.swift")
-        XCTAssertTrue(sheet.contains("posted == nil ? L(\"この画像を共有\", \"Share this image\") : L(\"カードを共有\", \"Share card\")"))
         for id in ["postedCard.story", "postedCard.copyLink", "postedCard.close", "postedCard.header"] {
             XCTAssertTrue(sheet.contains("\"\(id)\""), id)
         }

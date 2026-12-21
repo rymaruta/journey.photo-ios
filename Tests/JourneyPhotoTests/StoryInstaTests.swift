@@ -403,7 +403,7 @@ final class StoryInstaTests: XCTestCase {
         let noStory = try XCTUnwrap(mine.range(of: "} else {"))
         XCTAssertLessThan(open.lowerBound, add.lowerBound)
         XCTAssertLessThan(add.lowerBound, noStory.lowerBound, "「＋」がストーリーのある枝に無い")
-        XCTAssertTrue(mine.contains(".accessibilityAction(named: L(\"ストーリーを追加\", \"Add to your story\"))"))
+        XCTAssertTrue(mine.contains(".accessibilityAction(named: SendSheetLayout.storyLabel)"))
         // 丸の中心は輪が無いときの「＋」と同じ所（輪の右下・外へ 2pt）
         XCTAssertEqual(StoriesRow.plusCenter, 52)
         // 押せる枠の位置は値で見る（`plusHitOrigin`・ビューと同じ値）。自分の輪の真ん中を押すと閲覧画面が開く（札 #972）

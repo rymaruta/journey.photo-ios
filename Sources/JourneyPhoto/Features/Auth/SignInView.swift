@@ -632,14 +632,17 @@ struct SignInView: View {
                     .resizable()
                     .frame(width: 20, height: 20)
                     .accessibilityHidden(true)
+                // 2026-12-21 判断: 大きな文字の設定に追従させる（前は 17 のまま止まっていた）。高さは最小の値にし、
+                // 字が大きくなったら札も伸ばす（既定の大きさでは前と同じ高さ）。Google の決まりの色と印はそのまま
                 Text(mode == .signUp ? L("Google で登録", "Sign up with Google") : L("Google でログイン", "Sign in with Google"))
-                    .font(.system(size: 17, weight: .medium))
+                    .jpSystemFont(17, weight: .medium, relativeTo: .body)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
                     .foregroundStyle(GoogleButtonColors.text)
             }
             .frame(maxWidth: .infinity)
-            .frame(height: metrics.external)
+            .padding(.vertical, JPSpace.xs)
+            .frame(minHeight: metrics.external)
             .background(Capsule().fill(GoogleButtonColors.fill))
             .overlay(Capsule().stroke(GoogleButtonColors.stroke, lineWidth: 1))
             .contentShape(Capsule())

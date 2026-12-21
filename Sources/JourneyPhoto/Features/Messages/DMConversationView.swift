@@ -45,6 +45,7 @@ struct DMConversationView: View {
     @EnvironmentObject private var wishlist: WishlistStore
     /// 読んだ会話の通知を通知センターから消す（2026-11-10 札 #505・`PushCenter.removeDelivered`）
     @EnvironmentObject private var push: PushCenter
+    @ToastSender private var toasts
     /// 前面で届いたこの会話の通知（帯を出さずに読み直す・`NotificationRouter.noteDMArrival`）
     @ObservedObject private var router = NotificationRouter.shared
     @Environment(\.dismiss) private var dismiss
@@ -428,7 +429,7 @@ struct DMConversationView: View {
         }
         .buttonStyle(.plain)
         .disabled(isDeletedPeer)
-        .accessibilityLabel(isDeletedPeer ? peerName : L("\(peerName) のプロフィール", "\(peerName)'s profile"))
+        .accessibilityLabel(isDeletedPeer ? peerName : L("\(peerName)のプロフィール", "\(peerName)'s profile"))
         .accessibilityIdentifier("dm.header")
     }
 
@@ -539,7 +540,8 @@ struct DMConversationView: View {
                             : DMSpotShare.remainder(message.text, siteBase: AppConfig.siteBaseURL) {
                             DMBubble(text: text, mine: message.mine, time: time,
                                      joinsPrevious: DMText.joinsPrevious(current: message, previous: previous),
-                                     maxWidth: DMLook.bubbleMaxWidth(container: threadWidth), heart: message.heart)
+                                     maxWidth: DMLook.bubbleMaxWidth(container: threadWidth), heart: message.heart,
+                                     peerName: message.mine ? nil : peerName)
                                 // 相手の吹き出しを2回押すとハート、もう一度で外れる（案7・`DMHeart`）
                                 .onTapGesture(count: 2) {
                                     if DMHeart.canHeart(message) { Task { await toggleHeart(message) } }
@@ -615,7 +617,11 @@ struct DMConversationView: View {
             }
             .accessibilityIdentifier("dm.heart")
         }
-        Button { UIPasteboard.general.string = text } label: {
+        Button {
+            UIPasteboard.general.string = text
+            // 押せたことを知らせる（リンクのコピーと同じ形・2026-12-21 細かい直し 8。前は何も返らなかった）
+            toasts.show(DMBubble.copiedNotice)
+        } label: {
             Label(L("コピー", "Copy"), systemImage: "doc.on.doc")
         }
         if message.mine { unsendButton(message) }

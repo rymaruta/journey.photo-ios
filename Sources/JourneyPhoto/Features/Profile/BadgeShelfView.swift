@@ -207,8 +207,7 @@ struct BadgeShelfView: View {
         let count = BadgeCatalog.shelfCount(shown)
         return VStack(alignment: .leading, spacing: JPSpace.xs) {
             HStack(alignment: .firstTextBaseline) {
-                Text(eyebrow: isMine ? L("獲得したメダル", "Medals")
-                            : L("\(profile?.name ?? "") のメダル", "\(profile?.name ?? "")'s medals"))
+                Text(eyebrow: BadgeShelfRules.title(isMine: isMine, name: profile?.name))
                     .jpEyebrow()
                     .foregroundStyle(WebTheme.accent)
                     .lineLimit(1)
@@ -369,6 +368,16 @@ enum BadgeShelfRules {
     static func reservesProgress(mode: BadgeShelfView.Mode) -> Bool {
         if case .mine = mode { return true }
         return false
+    }
+
+    /// 棚の眉。2026-12-21 判断: 人の名前と「の」の間の空白をやめ（ほかの画面と同じ）、名前が無いときは
+    /// 「 のメダル」と出さず「メダル」とだけ言う
+    static func title(isMine: Bool, name: String?) -> String {
+        if isMine { return L("獲得したメダル", "Medals") }
+        guard let name = name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else {
+            return L("メダル", "Medals")
+        }
+        return L("\(name)のメダル", "\(name)'s medals")
     }
 
     /// 進み線の割合（0〜1）。全部が 0 なら 0（0 で割らない）

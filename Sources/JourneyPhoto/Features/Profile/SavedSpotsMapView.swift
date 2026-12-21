@@ -223,12 +223,12 @@ struct SavedSpotsMapView: View {
         selection = result.selection
         createError = nil
         guard SavedSpotsTrip.canSelect(item) else { return }
-        announce(wasSelected ? removedText(item) : L("\(item.name) を選びました。選んだ場所\(selection.count)か所",
+        announce(wasSelected ? removedText(item) : L("\(item.name)を選びました。選んだ場所\(selection.count)か所",
                                                      "Selected \(item.name). \(selection.count) selected"))
     }
 
     private func removedText(_ item: SavedSpotsMap.Item) -> String {
-        L("\(item.name) を外しました。選んだ場所\(selection.count)か所",
+        L("\(item.name)を外しました。選んだ場所\(selection.count)か所",
           "Removed \(item.name). \(selection.count) selected")
     }
 

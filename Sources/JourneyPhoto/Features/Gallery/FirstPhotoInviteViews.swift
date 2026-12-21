@@ -119,7 +119,8 @@ extension View {
                         .frame(width: WebTheme.minTapTarget, height: WebTheme.minTapTarget, alignment: .trailing)
                         .contentShape(Rectangle())
                 }
-                .accessibilityLabel(L("この札のメニュー", "Card menu"))
+                // 2026-12-21 判断: 中の言葉「札」を読み上げない。中身の名前で言う
+                .accessibilityLabel(L("最初の1枚の案内のメニュー", "First photo suggestion menu"))
                 .accessibilityIdentifier("home.firstPhoto.menu")
                 .padding(.trailing, inCarousel ? 0 : JPSpace.gutter)
             }

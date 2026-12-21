@@ -20,6 +20,8 @@ struct DMBubble: View {
     var onRetry: (() -> Void)? = nil
     /// 受け取った人が付けたハート（2026-12-19 案7・`DMHeart`）。吹き出しの右下に小さな白いハート（板 40n）
     var heart = false
+    /// 相手の名前（1対1の会話の相手の吹き出しを、名前で読み上げる）。nil や空なら「相手」
+    var peerName: String? = nil
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -119,8 +121,19 @@ struct DMBubble: View {
             : UnevenRoundedRectangle(topLeadingRadius: top, bottomLeadingRadius: bottom, bottomTrailingRadius: r, topTrailingRadius: r)
     }
 
+    /// 吹き出しの「コピー」を押したあとの知らせ（1対1、グループ、旅行プランの会話で同じ・リンクのコピーの「リンクをコピーしました」と同じ形）
+    nonisolated static var copiedNotice: String { L("コピーしました", "Copied") }
+
+    /// 読み上げで誰の通かを言う語。2026-12-21 判断（細かい直し 9）: 1対1の会話の相手の吹き出しは「相手」ではなく
+    /// 相手の名前で読む（見出しの名前と同じ）。名前が無いときだけ「相手」
+    nonisolated static func speaker(mine: Bool, peerName: String?) -> String {
+        if mine { return L("あなた", "You") }
+        let name = peerName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return name.isEmpty ? L("相手", "Them") : name
+    }
+
     private var spokenText: String {
-        let who = mine ? L("あなた", "You") : L("相手", "Them")
+        let who = Self.speaker(mine: mine, peerName: peerName)
         switch outgoing {
         case .sending?: return "\(who): \(text)、" + L("送信中", "sending")
         case .failed?: return "\(who): \(text)、" + L("送れませんでした", "not sent")

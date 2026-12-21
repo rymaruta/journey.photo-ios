@@ -108,7 +108,7 @@ final class UploadPreviewTests: JPUITestCase {
         XCTAssertTrue(app.buttons["upload.thumb.0"].firstMatch.waitForNonExistence(timeout: 30),
                       "プレビューから投稿しても投稿の画面が閉じない")
         XCTAssertTrue(app.buttons["toast.action"].firstMatch.waitForExistence(timeout: 60),
-                      "プレビューから投稿しても「カードにする」の知らせが出ない（上がっていない）")
+                      "プレビューから投稿しても「SNS に載せる」の知らせが出ない（上がっていない）")
     }
 
     // MARK: - 流れ

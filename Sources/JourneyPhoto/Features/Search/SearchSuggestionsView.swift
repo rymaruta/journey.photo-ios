@@ -34,6 +34,37 @@ struct SearchSuggestionsView: View {
     let onTag: (String) -> Void
     /// 人を探す（範囲を「人」にして送る）
     let onPeople: () -> Void
+    /// 観光スポットの索引が読めなかった（段を作れない）。骨組みの代わりに「もう一度」の帯を出す
+    var spotsFailed = false
+    /// 索引を読み直している最中（帯の「もう一度」を止める）
+    var spotsRetrying = false
+    /// 帯の「もう一度」
+    var onRetrySpots: (() -> Void)?
+
+    /// 打っている途中の観光スポットの段を作れるか（2026-12-21 判断: 索引が読めない回に骨組みが終わらなかった）
+    enum SpotIndexState: Equatable {
+        /// 段を作っている（索引を読んでいる・材料を作っている）。骨組み
+        case building
+        /// 段を作れる
+        case ready
+        /// 索引が読めなかった。「観光スポットを読み込めませんでした」と「もう一度」
+        case failed
+        /// 索引は読めたが空。「ありません」
+        case empty
+    }
+
+    /// 段の材料（`hasIndex`）、索引の行があるか（`hasSpots`）、索引を読んだ結果から、打っている途中の段の出し方を決める
+    nonisolated static func spotIndexState(hasIndex: Bool, hasSpots: Bool,
+                                           load: SpotPrefectureIndex.Load) -> SpotIndexState {
+        if hasIndex { return .ready }
+        // 行はある（前に読めた分も含む）。材料を作っている途中
+        if hasSpots { return .building }
+        switch load {
+        case .loading: return .building
+        case .failed: return .failed
+        case .ready: return .empty
+        }
+    }
 
     private var trimmed: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
 
@@ -92,7 +123,15 @@ struct SearchSuggestionsView: View {
 
     @ViewBuilder
     private var typed: some View {
-        if let result {
+        if spotsFailed {
+            // 観光スポットは出せない。写真、タグ、人の行はそのまま出す
+            JPStateBand(kind: .partial, title: L("観光スポットを読み込めませんでした", "Couldn't load spots"),
+                        isBusy: spotsRetrying, actionIdentifier: "search.suggest.spots.retry", action: onRetrySpots)
+                .padding(.horizontal, JPSpace.gutter)
+                .padding(.vertical, JPSpace.xs)
+            peopleRows
+            tail
+        } else if let result {
             if result.isEmpty && people.isEmpty && !peopleSearching {
                 empty
             } else {
@@ -138,20 +177,25 @@ struct SearchSuggestionsView: View {
                             identifier: "search.suggest.season") { open(.filtered(item.filter)) }
                     }
                 }
-                if !people.isEmpty {
-                    heading(L("人", "People"))
-                    ForEach(people.prefix(3)) { user in
-                        row(icon: .person(user), title: marked(SearchSuggestions.mark(user.name, KanaRomaji.normalized(trimmed))),
-                            kind: L("人", "Person"),
-                            sub: user.username.map { marked(SearchSuggestions.mark("@" + $0, KanaRomaji.normalized(trimmed))) },
-                            identifier: "search.suggest.person") { open(.person(userId: user.userId)) }
-                    }
-                }
+                peopleRows
                 tail
             }
         } else {
             // 索引の段を作っている間（初めて欄を押した直後だけ・ほとんど一瞬）。「ありません」と言わない
             JPLoadingState(kind: .rows)
+        }
+    }
+
+    @ViewBuilder
+    private var peopleRows: some View {
+        if !people.isEmpty {
+            heading(L("人", "People"))
+            ForEach(people.prefix(3)) { user in
+                row(icon: .person(user), title: marked(SearchSuggestions.mark(user.name, KanaRomaji.normalized(trimmed))),
+                    kind: L("人", "Person"),
+                    sub: user.username.map { marked(SearchSuggestions.mark("@" + $0, KanaRomaji.normalized(trimmed))) },
+                    identifier: "search.suggest.person") { open(.person(userId: user.userId)) }
+            }
         }
     }
 

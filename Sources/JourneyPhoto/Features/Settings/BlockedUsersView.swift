@@ -17,12 +17,11 @@ struct BlockedUsersView: View {
     @EnvironmentObject private var environment: AppEnvironment
     @EnvironmentObject private var hidden: ModerationStore
     @EnvironmentObject private var auth: AuthStore
+    @ToastSender private var toasts
     @State private var users: [FollowUser] = []
     @State private var isLoading = true
     /// 一覧を読めなかった（「もう一度試す」を出す）
     @State private var loadError: String?
-    /// 解除を送れなかった（一覧の上の1行）
-    @State private var errorMessage: String?
     /// 一度でも読み終えたか。**「ブロックしている人はいません」は読み終えてから**
     /// ——最初の読み込みが取り消されると、空の一覧のまま「いません」と出ていた
     @State private var hasLoaded = false
@@ -48,11 +47,6 @@ struct BlockedUsersView: View {
                 .foregroundStyle(WebTheme.text2)
                 .padding(.horizontal, JPSpace.xxs)
                 .jpPlainListRow(top: 6, bottom: JPSpace.s)
-            if let errorMessage {
-                Text(errorMessage).foregroundStyle(WebTheme.danger).font(.callout)
-                    .padding(.horizontal, 4)
-                    .jpPlainListRow()
-            }
             switch BlockedUsersPhase.of(isLoading: isLoading, hasLoaded: hasLoaded, isEmpty: users.isEmpty,
                                         failed: loadError != nil) {
             case .loading:
@@ -76,7 +70,7 @@ struct BlockedUsersView: View {
                     // ブロック中を見ておらず、「フォローする」が出て押すとサーバーに断られる
                     person(user)
                     Button {
-                        Task { await unblock(user.id) }
+                        Task { await unblock(user) }
                     } label: {
                         // 余白と枠は**中身の側**に置く。外に付けると押せるのは文字だけで、
                         // 枠の縁を押すと行の方が反応していた
@@ -137,7 +131,6 @@ struct BlockedUsersView: View {
         loadGeneration += 1
         let generation = loadGeneration
         isLoading = true
-        errorMessage = nil
         loadError = nil
         defer { if generation == loadGeneration { isLoading = false } }
         let owner = auth.userId
@@ -167,12 +160,16 @@ struct BlockedUsersView: View {
         await environment.gallery.setHidden(hidden.snapshot)
     }
 
-    private func unblock(_ userId: String) async {
+    /// 解除する。2026-12-21 判断（細かい直し 14）: 解除はすぐ効いて戻せず、失敗の文は一覧の上（画面の外のことがある）に
+    /// 出ていた。**解除したら「元に戻す」付きの知らせ**（約6秒・`ToastCenter.Undo`）、**失敗も知らせで「もう一度試す」付き**にした
+    private func unblock(_ user: FollowUser) async {
+        let userId = user.id
         guard !working.contains(userId) else { return }
         working.insert(userId)
         defer { working.remove(userId) }
-        errorMessage = nil
         let owner = hidden.owner
+        // 元に戻すときに同じ位置へ戻す
+        let index = users.firstIndex { $0.id == userId }
         // 押した人。🔴 **次の人の読み込みを捨てない**（2026-10-17）。
         // ここで世代を進めると、人が替わったあとに始まった読み込みの答えが落ち、
         // 前の人の一覧から1人消した姿が次の人の画面に残る
@@ -185,15 +182,58 @@ struct BlockedUsersView: View {
             hidden.unblock(userId, for: owner)
             await apply()
             users.removeAll { $0.id == userId }
+            toasts.show(BlockedUsersText.unblocked(user.displayName),
+                        undo: ToastCenter.Undo(title: BlockedUsersText.undo) {
+                            await reblock(user, at: index, sender: sender)
+                        })
         } catch {
             guard Self.keepsUnblock(sender: sender, viewer: auth.userId) else { return }
-            errorMessage = (error as? LocalizedError)?.errorDescription ?? L("解除できませんでした", "Couldn't unblock")
+            let reason = (error as? LocalizedError)?.errorDescription ?? BlockedUsersText.unblockFailed
+            toasts.show(reason, kind: .failure, actionTitle: Labels.Common.retry,
+                        action: { Task { await unblock(user) } })
         }
+    }
+
+    /// 「元に戻す」: ブロックし直して、一覧の同じ位置へ戻す（ブロックの通信はほかの画面と同じ `blockAndHide`）。
+    /// 戻せたかを返す（戻せなければ知らせが「取り消せませんでした」を出す）
+    private func reblock(_ user: FollowUser, at index: Int?, sender: String?) async -> Bool {
+        guard Self.keepsUnblock(sender: sender, viewer: auth.userId) else { return false }
+        do {
+            try await hidden.blockAndHide(user.id, environment: environment)
+        } catch {
+            return false
+        }
+        guard Self.keepsUnblock(sender: sender, viewer: auth.userId) else { return true }
+        // 戻す前に始めた読み込みの返事は捨てる（解除と同じ・戻した人が一覧から消えない）
+        loadGeneration += 1
+        isLoading = false
+        users = BlockedUsersText.restoring(user, at: index, in: users)
+        return true
     }
 
     /// 解除の答えを書くか。**押した人が、まだその人のときだけ**
     static func keepsUnblock(sender: String?, viewer: String?) -> Bool {
         sender != nil && sender == viewer
+    }
+}
+
+/// ブロックした人の画面の言葉と、解除を元に戻すときの並べ方（2026-12-21・細かい直し 14）
+enum BlockedUsersText {
+    static func unblocked(_ name: String) -> String {
+        let trimmed = name.trimmingCharacters(in: .whitespaces)
+        // 名前の無い人に「さん」だけを付けない
+        guard !trimmed.isEmpty else { return L("ブロックを解除しました", "Unblocked") }
+        return L("\(trimmed)さんのブロックを解除しました", "Unblocked \(trimmed)")
+    }
+    static var undo: String { L("元に戻す", "Undo") }
+    static var unblockFailed: String { L("解除できませんでした", "Couldn't unblock") }
+
+    /// 元に戻した人を一覧へ戻す。**前と同じ位置**（並びが変わると、戻ったのか分かりにくい）。もう居れば何もしない
+    static func restoring(_ user: FollowUser, at index: Int?, in users: [FollowUser]) -> [FollowUser] {
+        guard !users.contains(where: { $0.id == user.id }) else { return users }
+        var next = users
+        next.insert(user, at: min(max(index ?? 0, 0), next.count))
+        return next
     }
 }
 

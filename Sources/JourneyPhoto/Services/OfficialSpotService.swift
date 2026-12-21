@@ -605,19 +605,24 @@ actor OfficialSpotService {
 
     /// 取れた本文と、取れなかった（404）ことの控え。**開くたびに叩き直さない**
     /// 本文の控え。`until` を過ぎたら取り直す（本文・無い・読めない で長さが違う）
-    private var bodies: [String: (body: SpotBody?, until: Date)] = [:]
+    private var bodies: [String: (result: SpotBodyFetch, until: Date)] = [:]
 
-    /// 撮影スポットの本文。索引の隣の `spots/<slug>.json`。
+    /// 撮影スポットの本文。索引の隣の `spots/<slug>.json`。投げない。
     ///
-    /// **取れなければ nil**（まだ本番に無い 404・圏外・HTML・壊れた中身）。
-    /// 画面は本文の節を出さないだけで、索引の内容はそのまま出す——投げない。
+    /// - `.loaded`: 取れた本文
+    /// - `.missing`: 本文が無い（まだ本番に無い 404・綴りがおかしい slug・中身の slug が違う）
+    /// - `.failed`: 読めなかった（圏外・5xx・HTML・壊れた中身）。圏外のときは前回見た本文があればそれを返す
+    ///
+    /// 2026-12-21 判断: 「無い」と「読めなかった」を分けて返す。観光スポットの頁が、読めなかった回に
+    /// 本文の節を黙って消さず「もう一度」を出せるように（無い回は今までどおり何も出さない）。
+    /// `refresh` は控えを飛ばして取り直す（「もう一度」を押した回）。
     /// 綴りが `[a-z0-9-]` でない slug は叩かない（パスに混ぜない）
-    func fetchBody(slug: String) async -> SpotBody? {
+    func fetchBody(slug: String, refresh: Bool = false) async -> SpotBodyFetch {
         guard !slug.isEmpty, slug.allSatisfy({ $0.isASCII && ($0.isLowercase || $0.isNumber || $0 == "-") }) else {
-            return nil
+            return .missing
         }
-        if let hit = bodies[slug], Date() < hit.until {
-            return hit.body
+        if !refresh, let hit = bodies[slug], Date() < hit.until {
+            return hit.result
         }
         let bodyURL = url.deletingLastPathComponent()
             .appendingPathComponent("spots")
@@ -629,27 +634,38 @@ actor OfficialSpotService {
             (data, response) = try await session.data(from: bodyURL)
         } catch {
             // 圏外は前回見た本文を出す（開き直すまでの間だけ・端末に書き残さない）
-            return bodies[slug]?.body
+            return Self.offlineFallback(bodies[slug]?.result)
         }
-        guard let http = response as? HTTPURLResponse else { return nil }
+        guard let http = response as? HTTPURLResponse else { return Self.offlineFallback(bodies[slug]?.result) }
         guard (200..<300).contains(http.statusCode), !Self.isHTML(http) else {
             if http.statusCode == 404 {
                 // 無い（下書きに戻した・まだ出ていない）。**古い本文を出さない**
-                bodies[slug] = (nil, Date().addingTimeInterval(missingBodyLifetime))
-                return nil
+                bodies[slug] = (.missing, Date().addingTimeInterval(missingBodyLifetime))
+                return .missing
             }
-            return bodies[slug]?.body
+            return Self.offlineFallback(bodies[slug]?.result)
         }
-        guard let body = try? JSONDecoder.api.decode(SpotBody.self, from: data), body.slug == slug else {
+        guard let body = try? JSONDecoder.api.decode(SpotBody.self, from: data) else {
             DevLog.print("[spots] 本文が読めませんでした: \(slug)")
             // 読めない本文で前回のぶんを出し続けない。覚えるのは**本文と同じ短さ**——
             // 開くたびに取り直さないが、`text/html` を名乗らないログイン画面（キャプティブ
             // ポータル）を掴んだ回を10分引きずらない
-            bodies[slug] = (nil, Date().addingTimeInterval(bodyLifetime))
-            return nil
+            bodies[slug] = (.failed, Date().addingTimeInterval(bodyLifetime))
+            return .failed
         }
-        bodies[slug] = (body, Date().addingTimeInterval(bodyLifetime))
-        return body
+        guard body.slug == slug else {
+            // 別の場所の本文は出さない（この場所の本文は無いものとして扱う）
+            bodies[slug] = (.missing, Date().addingTimeInterval(bodyLifetime))
+            return .missing
+        }
+        bodies[slug] = (.loaded(body), Date().addingTimeInterval(bodyLifetime))
+        return .loaded(body)
+    }
+
+    /// 通信できなかった回に返すもの。前回見た本文か「無い」はそのまま、それ以外は「読めなかった」
+    static func offlineFallback(_ previous: SpotBodyFetch?) -> SpotBodyFetch {
+        guard let previous else { return .failed }
+        return previous
     }
 
     // MARK: - 写真の自動の結び（`spot-photo-links.json`・`spot-match.json`・2026-10-31・#425）
@@ -814,5 +830,22 @@ actor OfficialSpotService {
             return type.lowercased().hasPrefix("text/html")
         }
         return false
+    }
+}
+
+/// 撮影スポットの本文を取りに行った結果（`OfficialSpotService.fetchBody`）。
+/// 2026-12-21 判断: 「無い」と「読めなかった」を呼び手が分けられるようにした
+enum SpotBodyFetch: Equatable {
+    /// 取れた本文
+    case loaded(SpotBody)
+    /// 本文が無い（404 など）。画面は本文の節を出さない
+    case missing
+    /// 読めなかった（圏外・5xx・壊れた中身）。画面は「もう一度」を出す
+    case failed
+
+    /// 取れた本文（無い・読めなかったは nil）
+    var body: SpotBody? {
+        if case .loaded(let body) = self { return body }
+        return nil
     }
 }

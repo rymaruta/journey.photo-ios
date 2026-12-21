@@ -2,7 +2,7 @@
   "_comment": "「新しくなったこと」の中身（WhatsNew.swift）。版ごとに1つ足す。version はその項目が初めて入る版（MARKETING_VERSION）。新しい版を上に。destination は home / search / map / mypage（下の札）か passBook / visitedMap / tripPlans（ホームに積む画面）のどれか（無ければ説明だけ）。symbol は SF Symbols の名前。announce: true を付けた版だけ起動でシートを出す（無ければホームの印だけ・札 #628。大きく変わる版にだけ付ける、決めるのは owner）",
   "releases": [
     {
-      "version": "1.5.29",
+      "version": "1.5.31",
       "date": "2026-12-21",
       "items": [
         {
@@ -26,6 +26,22 @@
           "title": { "ja": "長押しでリンクを送る", "en": "Send a link with a long press" },
           "detail": { "ja": "ホームの写真を長押しすると、その写真のページのリンクを送れます。", "en": "Press and hold a photo on Home to send a link to its page." },
           "destination": "home"
+        }
+      ]
+    },
+    {
+      "version": "1.5.29",
+      "date": "2026-12-21",
+      "items": [
+        {
+          "symbol": "mappin.and.ellipse",
+          "title": { "ja": "撮影地は写真ごとに", "en": "Each photo keeps its place" },
+          "detail": { "ja": "違う場所で撮った写真をまとめて載せるとき、撮影地はそれぞれの写真の位置から入れた地名のまま送られます。欄の下の一言でも分かります。", "en": "When you post photos from different places together, each one keeps the place found from its own location. A note under the fields tells you so." }
+        },
+        {
+          "symbol": "globe",
+          "title": { "ja": "旅の写真は公開で始まる", "en": "Trip photos start public" },
+          "detail": { "ja": "旅の記録から載せる写真も、ほかの投稿と同じく公開で始まります。公開する範囲は、最初に開く詳しい設定でそのまま変えられます。", "en": "Photos you post from a trip now start public, like other posts. You can change who sees them in the detailed settings that open first." }
         }
       ]
     },

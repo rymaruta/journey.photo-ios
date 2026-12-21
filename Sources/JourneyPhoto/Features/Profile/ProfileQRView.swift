@@ -353,7 +353,7 @@ enum ProfileQRText {
         L("QR コードを更新できませんでした。もう一度お試しください", "Couldn't update your QR code. Please try again")
     }
     static func codeLabel(_ name: String) -> String {
-        L("\(name) のプロフィールの QR", "Profile QR code for \(name)")
+        L("\(name)のプロフィールの QR", "Profile QR code for \(name)")
     }
     /// QR の白い札の幅の上限（画面の幅が広くても大きくしすぎない）
     static let codeSide: CGFloat = 280

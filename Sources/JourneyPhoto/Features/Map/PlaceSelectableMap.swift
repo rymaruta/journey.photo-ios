@@ -128,7 +128,8 @@ struct PlaceSelectableMap<Pins: MapContent>: View {
     /// 待たせずに札を出して、引けたら差し替える
     private func choose(_ feature: MapFeature) {
         let coordinate = feature.coordinate
-        let name = feature.title ?? L("名前のない場所", "Unnamed place")
+        // 呼び名は地図のほかの札とそろえる（2026-12-21 判断:「名前のない場所」と2通りあった）
+        let name = feature.title ?? L("場所の名前なし", "No place name")
         let id = "\(coordinate.latitude),\(coordinate.longitude),\(name)"
         let coords = Photo.Coords(lat: coordinate.latitude, lng: coordinate.longitude)
         chosen = ChosenPlace(id: id, name: name, coords: coords, lookup: .loading)

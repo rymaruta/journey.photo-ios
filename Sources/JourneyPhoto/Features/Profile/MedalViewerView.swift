@@ -110,7 +110,7 @@ struct MedalViewerView: View {
                 .foregroundStyle(WebTheme.foreground)
                 .multilineTextAlignment(.center)
             if let date = BadgeCatalog.awardDate(badge.at) {
-                Text(L("\(date) に受け取りました", "Received \(date)"))
+                Text(L("\(date)に受け取りました", "Received \(date)"))
                     .font(JPFont.mono(12))
                     .foregroundStyle(WebTheme.muted2)
             }

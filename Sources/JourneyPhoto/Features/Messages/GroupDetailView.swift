@@ -63,7 +63,7 @@ struct GroupDetailView: View {
                     memberRow(member, owner: current.isOwner)
                         .profileListRow(divider: true)
                         .swipeActions(allowsFullSwipe: false) {
-                            if current.isOwner && member.id != auth.userId {
+                            if Self.canRemove(member, isOwner: current.isOwner, me: auth.userId) {
                                 Button(role: .destructive) { removeTarget = member } label: {
                                     Label(L("外す", "Remove"), systemImage: "person.badge.minus")
                                 }
@@ -245,10 +245,19 @@ struct GroupDetailView: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
-        .accessibilityAction(named: L("外す", "Remove")) {
-            if owner && !isMe { removeTarget = member }
+        // 2026-12-21 判断: 読み上げの「外す」は、払って外せる行（作った人が他人の行を見ているとき）にだけ置く。
+        // 前はどの行にも出ていて、選んでも何も起きない人がいた
+        .accessibilityActions {
+            if Self.canRemove(member, isOwner: owner, me: auth.userId) {
+                Button(L("外す", "Remove")) { removeTarget = member }
+            }
         }
         .accessibilityIdentifier("group.member")
+    }
+
+    /// その人を外せるか。**作った人だけが、自分以外を外せる**（払う「外す」と読み上げの「外す」で同じ決まり）
+    nonisolated static func canRemove(_ member: GroupMember, isOwner: Bool, me: String?) -> Bool {
+        isOwner && member.id != me
     }
 
     private func invitedRow(_ invitee: GroupInvitee, owner: Bool) -> some View {

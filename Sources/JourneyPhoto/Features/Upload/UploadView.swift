@@ -1511,6 +1511,14 @@ struct UploadView: View {
         // 送るときに全部の写真に写す（`UploadViewModel.applySharedFields`）。写真ごとに書くのは畳んだ「写真ごとに書く ›」から
         detailFields(model.sharesFields ? Array(model.items.prefix(1)) : model.items)
         if model.sharesFields {
+            // 欄に見えているのは先頭の地名だけなので、ほかの写真が自分の撮影地で送られることを一言で言う（2026-12-21・#1011）
+            if UploadSharedFields.othersKeepOwnPlace(model.items) {
+                Text(UploadSharedFields.ownPlaceNote)
+                    .font(JPFont.caption)
+                    .foregroundStyle(WebTheme.text3)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("upload.ownPlaceNote")
+            }
             perPhotoLink
         }
     }
@@ -1535,8 +1543,8 @@ struct UploadView: View {
         }
         .buttonStyle(.plain)
         .disabled(model.isWorking)
-        .accessibilityHint(L("撮影地、題、説明を写真ごとに書きます。いまの値はどの写真にも入っています",
-                             "Write the place, title and description per photo. Each starts with what you wrote."))
+        .accessibilityHint(L("撮影地、題、説明を写真ごとに書きます。いまの題と説明はどの写真にも入っています",
+                             "Write the place, title and description per photo. Each starts with your title and description."))
         .accessibilityIdentifier("upload.perPhoto")
     }
 

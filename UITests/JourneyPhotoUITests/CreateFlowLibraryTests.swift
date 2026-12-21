@@ -183,7 +183,7 @@ final class CreateFlowLibraryTests: JPUITestCase {
              + " ring=\(ringAt.map { String(format: "%.2f", $0) } ?? "none")"
              + " card=\(cardAt.map { String(format: "%.2f", $0) } ?? "none")")
         XCTAssertNotNil(closedAt, "「投稿する」で画面が閉じない（送り終えるのを待っている）")
-        XCTAssertNotNil(cardAt, "裏で送っても「投稿しました　カードにする」が出ない")
+        XCTAssertNotNil(cardAt, "裏で送っても「投稿しました　SNS に載せる」が出ない")
         shoot(app, "40l-投稿（投稿しました　カードにする）")
     }
 
