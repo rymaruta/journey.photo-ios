@@ -264,8 +264,15 @@ final class ScreenWiringTests: XCTestCase {
         let composer = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
         XCTAssertTrue(composer.contains("canSave: leaveDialog.canSave"))
         XCTAssertTrue(composer.contains("loading: loadingPicks > 0"))
-        XCTAssertTrue(composer.contains("if let blocked = Self.draftSaveBlockedNote(loading: loadingPicks > 0) {"),
-                      "読み込み中の下書き保存が黙って戻る")
+        XCTAssertTrue(composer.contains("if let blocked = Self.draftSaveBlockedNote(loading: loadingPicks > 0, hasVideo: hasVideoShot) {"),
+                      "読み込み中・動画入りの下書き保存が黙って戻る／動画を下書きに書く")
+        // 上の段の「下書きに保存」: 理由がある（動画）ときは書かずに理由を知らせる（2026-12-21 のレビュー）
+        let save = try XCTUnwrap(composer.components(separatedBy: "private var saveDraftButton: some View").dropFirst().first?
+            .components(separatedBy: "private var saveDraftLabel").first)
+        let explains = try XCTUnwrap(save.components(separatedBy: "case .explains(let reason):").dropFirst().first?
+            .components(separatedBy: "case ").first)
+        XCTAssertTrue(explains.contains("message = reason"), "動画のとき押しても理由を出さない")
+        XCTAssertFalse(explains.contains("saveDraft"), "動画のとき下書きに書きにいく")
     }
 
     /// 地図のリスト: 空と失敗を `listEmpty` で分けている

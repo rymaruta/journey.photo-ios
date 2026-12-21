@@ -130,6 +130,11 @@ enum StoryComposeRail {
         }
     }
 
+    /// 待ち明けに写真の上の文字を開いてよいか。待つ間に別の物を打ち始めていない・押したときと同じ1枚のときだけ
+    static func opensAfterWait(typing: Bool, pressedShot: UUID?, currentShot: UUID?) -> Bool {
+        !typing && pressedShot != nil && pressedShot == currentShot
+    }
+
     // MARK: 上の段の「下書きに保存」
 
     enum SaveDraftState: Equatable {

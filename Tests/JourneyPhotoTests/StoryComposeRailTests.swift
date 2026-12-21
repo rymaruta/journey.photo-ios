@@ -32,6 +32,15 @@ final class StoryComposeRailTests: XCTestCase {
         }
     }
 
+    /// 待ち明けに開くのは、打ち始めていない・押したときと同じ1枚のときだけ
+    func testOpensAfterWaitOnlyOnTheSamePhoto() {
+        let a = UUID(), b = UUID()
+        XCTAssertTrue(StoryComposeRail.opensAfterWait(typing: false, pressedShot: a, currentShot: a))
+        XCTAssertFalse(StoryComposeRail.opensAfterWait(typing: false, pressedShot: a, currentShot: b), "別の写真に文字を足す")
+        XCTAssertFalse(StoryComposeRail.opensAfterWait(typing: true, pressedShot: a, currentShot: a), "打っている間に重ねて開く")
+        XCTAssertFalse(StoryComposeRail.opensAfterWait(typing: false, pressedShot: nil, currentShot: nil))
+    }
+
     // MARK: 上の段の「下書きに保存」
 
     private func saveState(photo: Bool = true, video: Bool = false, keeps: Bool = false,

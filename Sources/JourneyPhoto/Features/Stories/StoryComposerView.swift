@@ -1395,10 +1395,14 @@ struct StoryComposerView: View {
         let delay = StoryComposeRail.openDelay(after: choice)
         switch choice {
         // 写真の上で打つ（前の「文字」の札と同じ）。待つ間に別の物を打ち始めていたら開かない
+        // 押したときの1枚を覚え、待つ間に別の写真へ移っていたら開かない（違う写真に文字が足される）
         case .placeOnPhoto:
+            let pressedShot = shots.indices.contains(current) ? shots[current].id : nil
             Task { @MainActor in
                 try? await Task.sleep(for: delay)
-                guard typingId == nil else { return }
+                let nowShot = shots.indices.contains(current) ? shots[current].id : nil
+                guard StoryComposeRail.opensAfterWait(typing: typingId != nil, pressedShot: pressedShot,
+                                                      currentShot: nowShot) else { return }
                 startNewText()
             }
         // 下にひとことを書く（前の「…」の「ひとことを書く」と同じ待ち）
@@ -1850,26 +1854,29 @@ struct StoryComposerView: View {
     /// 前の右上の「…」の下書き保存と同じ処理）。描く・投票・フィルターの欄・ひとことを打っている間は、
     /// 右は「完了」で、真ん中は出さない（前のまま）
     private var topBar: some View {
-        HStack(spacing: 8) {
+        // 間は必要な所だけ（並びの spacing を 0 にする。8 だと Spacer の両側にも付き、375 幅で真ん中が省かれた）
+        HStack(spacing: 0) {
             if topBarShowsAudience {
                 // **左・真ん中・右を1つの並びに**（2026-12-21 のレビュー）。前は真ん中を上に重ねていて、大きな文字では
                 // 「下書きに保存」と重なり、重なった所は真ん中が指を取った。読み上げも左から順にならなかった。
                 // 左右の幅を揃えて（相手の見えない写しを重ねる）、真ん中を画面の真ん中に保つ。詰まったら真ん中が縮む
+                // 写しはボタンではなく同じ字・同じ大きさの見えない物（識別子・読み上げを持たせない）
                 ZStack(alignment: .leading) {
-                    saveDraftButton.hidden()
+                    saveDraftLabel.hidden().accessibilityHidden(true)
                     closeButton
                 }
                 Spacer(minLength: 0)
                 audienceButton
                 Spacer(minLength: 0)
                 ZStack(alignment: .trailing) {
-                    closeButton.hidden()
+                    Color.clear.frame(width: WebTheme.minTapTarget, height: WebTheme.minTapTarget)
+                        .accessibilityHidden(true)
                     saveDraftButton
                 }
             } else {
                 // 描いている間は ✕ を隠して取り消し・やり直しを置く（描いた線を誤って閉じて失わない・2026-11-09）
                 if drawMode { drawHistoryButtons } else { closeButton }
-                Spacer()
+                Spacer(minLength: 8)
                 topBarDone
             }
         }
@@ -2015,14 +2022,7 @@ struct StoryComposerView: View {
             case .enabled: if openedSavedDraft { showSaveChoice = true } else { saveDraft() }
             }
         } label: {
-            // 写真の上なので白（真鍮・灰は置かない）
-            Text(L("下書きに保存", "Save draft"))
-                .font(JPFont.bodyEmphasis)
-                .foregroundStyle(.white)
-                .lineLimit(1)
-                .fixedSize()
-                .padding(.horizontal, 12)
-                .frame(minHeight: WebTheme.minTapTarget)
+            saveDraftLabel
                 .contentShape(Rectangle())
                 .opacity(state == .enabled ? 1 : 0.4)
         }
@@ -2030,6 +2030,18 @@ struct StoryComposerView: View {
         .disabled(state == .disabled)
         .accessibilityHint({ if case .explains(let reason) = state { return reason } else { return "" } }())
         .accessibilityIdentifier("story.saveDraft")
+    }
+
+    /// 「下書きに保存」の字の形（ボタンと、左の幅合わせの見えない写しで同じ物を使う）。
+    /// 写真の上なので白（真鍮・灰は置かない）。左右の内側は 8（12 だと 375 幅で真ん中が省かれる見込み）
+    private var saveDraftLabel: some View {
+        Text(L("下書きに保存", "Save draft"))
+            .font(JPFont.bodyEmphasis)
+            .foregroundStyle(.white)
+            .lineLimit(1)
+            .fixedSize()
+            .padding(.horizontal, 8)
+            .frame(minHeight: WebTheme.minTapTarget)
     }
 
     // MARK: - 足元
@@ -2816,11 +2828,14 @@ struct StoryComposerView: View {
                     + (draftCount.map(DraftsText.countNote) ?? "") + L("。", ".") + lifetime)
     }
 
-    /// 下書きに保存できないときの一言（`saveDraft`）。保存できるなら nil
-    nonisolated static func draftSaveBlockedNote(loading: Bool) -> String? {
-        loading ? L("写真の読み込み中は下書きに保存できません。読み込み終わってからお試しください",
-                    "You can't save a draft while photos are loading. Try again when they finish.")
-                : nil
+    /// 下書きに保存できないときの一言（`saveDraft`）。保存できるなら nil。
+    /// **動画が入っていたら書かない**（札 #500・下書きは写真の中身だけを書くので、残すと動画が表紙の写真に化ける）。
+    /// 上の段のボタンも動画なら呼ばないが、呼び元の分岐1か所だけに任せない（2026-12-21 のレビュー）
+    nonisolated static func draftSaveBlockedNote(loading: Bool, hasVideo: Bool) -> String? {
+        if hasVideo { return StoryComposeRail.videoDraftNote }
+        return loading ? L("写真の読み込み中は下書きに保存できません。読み込み終わってからお試しください",
+                           "You can't save a draft while photos are loading. Try again when they finish.")
+                       : nil
     }
 
     /// 下書きにする。**焼き込む前の文字のまま残す**
@@ -2839,7 +2854,7 @@ struct StoryComposerView: View {
         // 読み込み中は書かない（閉じる確認・上の段の「下書きに保存」の両方で止めているが、確認を出した後に
         // 読み込みが始まった回の念のため）。書かずに閉じもしないが、**黙って戻らない**——
         // 押した人には何も起きないように見える。理由を知らせに出す
-        if let blocked = Self.draftSaveBlockedNote(loading: loadingPicks > 0) {
+        if let blocked = Self.draftSaveBlockedNote(loading: loadingPicks > 0, hasVideo: hasVideoShot) {
             message = blocked
             return
         }

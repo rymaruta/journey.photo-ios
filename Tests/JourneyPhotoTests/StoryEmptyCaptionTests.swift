@@ -131,8 +131,13 @@ final class StoryEmptyCaptionTests: XCTestCase {
         // 写真を押すと打ち始める
         XCTAssertTrue(composer.contains("onTapPhoto: { tapPhoto() }"), "写真を押してもひとことを打ち始めない")
         // 逃げ道（2026-12-21 案6: 「…」から右の「文字」の選択肢へ移った）
-        let choose = slice(composer, from: "private func chooseText(", to: "/// 「足す」の一覧")
-        XCTAssertTrue(choose.contains("case .caption: startCaption(after:"), "「文字」に「下にひとことを書く」が無い")
+        let choose = slice(composer, from: "private func chooseText(", to: "private var addRows: [StoryComposeRail.AddRow]")
+        XCTAssertTrue(choose.contains("case .caption: startCaption(after: delay)"), "「文字」に「下にひとことを書く」が無い／閉じ切る前に開く")
+        // 写真の上の文字も選択肢が閉じ切ってから開く（閉じる動きの最中だとキーボードが出ない）。押した1枚と違えば開かない
+        XCTAssertTrue(choose.contains("let delay = StoryComposeRail.openDelay(after: choice)"))
+        XCTAssertTrue(choose.contains("try? await Task.sleep(for: delay)"), "写真の上の文字を閉じ切る前に開く")
+        XCTAssertTrue(choose.contains("guard StoryComposeRail.opensAfterWait(typing: typingId != nil, pressedShot: pressedShot,"),
+                      "待ち明けに打ち中・別の写真かを見ていない")
         XCTAssertTrue(StoryComposeRail.TextChoice.allCases.contains(.caption))
         XCTAssertEqual(StoryComposeRail.TextChoice.caption.title(captionEmpty: true), L("下にひとことを書く", "Write a caption below"))
         // 案内は写真の上なので白・真鍮は使わない
@@ -197,7 +202,7 @@ final class StoryEmptyCaptionTests: XCTestCase {
         XCTAssertTrue(composer.contains("onWriteCaption: { startCaption() },"))
         XCTAssertTrue(composer.contains(".accessibilityIdentifier(captionShown ? \"story.caption\" : \"story.caption.hidden\")"))
         // 2026-12-21 案6: 「…」から右の「整える」へ移った
-        let menu = slice(composer, from: "private func adjustMenuRow(", to: "/// 写真の上の「ひとこと」の層")
+        let menu = slice(composer, from: "private func adjustMenuRow(", to: "private var captionLayer: some View")
         XCTAssertTrue(menu.contains("case .resetFraming:"), "合わせ方を戻す口が無くなった")
         XCTAssertTrue(menu.contains("framing.wrappedValue = .identity"), "合わせ方を戻す口が無くなった")
     }
