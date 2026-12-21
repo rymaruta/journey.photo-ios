@@ -199,8 +199,8 @@ final class SpotLightTests: XCTestCase {
 
     /// 旅行プランの日程から開いたとき: 旅の日で始まる。過ぎた旅・日付の無いプラン・遠すぎる日は今日のまま
     func testStartsOnThePlanDay() throws {
-        // 日本時間の 2026-12-21 08:00（UTC ではまだ 12-20）。今日はその土地の暦で数える
-        let now = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-12-20T23:00:00Z"))
+        // 日本時間の 2026-12-21 07:00（パリは 12-20 の 23:00）。今日はその土地の暦で数える
+        let now = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-12-20T22:00:00Z"))
         func start(_ ymd: String?, country: String? = nil) -> Int {
             SpotLight.startOffset(for: ymd.map { SpotLight.PlanDay(ymd: $0, number: 2) }, country: country, now: now)
         }

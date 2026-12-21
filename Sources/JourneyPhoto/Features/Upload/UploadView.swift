@@ -199,10 +199,10 @@ struct UploadView: View {
         // **元の形のまま受け取る（`.current`）**（2026-10-16・ストーリーの埋め込みの写真選びと同じ理由）。
         // 既定（`.automatic`）だと写真を JPEG などに作り直し終えるまで選択が知らされず、大きな写真・
         // iCloud の写真ほど長く待たされる。読み込みは `Data` で受けて `ImagePreparer` が整えるので HEIC のままで困らない
+        // 選べる数は、印の付かない写真（カメラなど）の分だけ減らす。0 は「上限なし」になるので 1 を切らせない
+        // （足せないときは入口を押せなくしてある・`addTile`）
         .photosPicker(isPresented: $showLibrary,
                       selection: $model.pickerItems,
-                      // 印の付かない写真（カメラなど）の分だけ減らす。0 は「上限なし」になるので 1 を切らせない
-                      // （足せないときは入口を押せなくしてある・`addTile`）
                       maxSelectionCount: max(1, model.pickerLimit),
                       matching: .images,
                       preferredItemEncoding: .current,
