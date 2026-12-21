@@ -299,3 +299,25 @@ extension OfflineTripTests {
         XCTAssertLessThan(detached.lowerBound, read.lowerBound, "ファイルを読むのは Task.detached の中")
     }
 }
+
+extension OfflineTripTests {
+    /// 読めなかったときに、端末に保存した旅を出すか（2026-12-21: 弱い電波で「読み込めませんでした」だけになっていた）
+    func testUnreadablePlanFallsBackToTheSavedTrip() {
+        func shows(_ status: TripPlansModel.Status, offline: Bool = false, failedOnce: Bool = false) -> Bool {
+            TripPlanOpenView.showsSaved(status: status, offline: offline, failedOnce: failedOnce)
+        }
+        XCTAssertTrue(shows(.failed), "圏外と判定されていなくても、読めなければ出す")
+        XCTAssertTrue(shows(.loading, offline: true), "圏外なら待たせない")
+        XCTAssertFalse(shows(.loading), "読んでいる途中は骨組み")
+        XCTAssertTrue(shows(.loading, failedOnce: true), "読み直している間も引っ込めない")
+        XCTAssertFalse(shows(.loaded, offline: true, failedOnce: true), "消されたプランは「見つかりません」")
+    }
+
+    /// 圏外と言い切れないときは「電波がありません」と言わない
+    func testUnreachableBannerDoesNotClaimNoSignal() {
+        XCTAssertFalse(OfflineTripText.unreachableBanner.contains(L("電波", "signal")))
+        let detail = OfflineTripText.bannerDetail(savedAt: Date(timeIntervalSince1970: 0), unreachable: true)
+        XCTAssertFalse(detail.contains(L("電波", "online")))
+        XCTAssertNotEqual(detail, OfflineTripText.bannerDetail(savedAt: Date(timeIntervalSince1970: 0)))
+    }
+}
