@@ -23,6 +23,9 @@ struct StoryCanvas: View {
     @Binding var framing: PhotoFraming
     /// 描かない札（写真の上で直接打っている札。打つ画面の真ん中に出ている）
     var hiddenId: UUID? = nil
+    /// 文字を打っている（呼ぶ側の `typingId != nil`）。打っている間は写真に三分割の線を出す
+    /// （`StoryTextEditing.showsThirdsGrid`。札を動かしている間はこの枠が自分で決める）
+    var typing = false
     /// 札を押した
     var onTap: (TextOverlay) -> Void = { _ in }
     /// 写真（札の無い所）を1回押した（呼ぶ側は投票の欄を閉じる・ひとことを打ち始める／打ち終える）
@@ -265,6 +268,13 @@ struct StoryCanvas: View {
                         )
                         .onTapGesture { onTapVote() }
                         .accessibilityAction(named: L("投票を編集", "Edit poll")) { onTapVote() }
+                }
+                // 三分割の線（構図の目安・2026-12-21）。文字を打っている間と、札を動かしている間。
+                // 写真の枠いっぱいに引く（写真は枠を埋めて切っているので、見えている写真の三分割になる）
+                if StoryTextEditing.showsThirdsGrid(typing: typing, draggingOverlay: dragId != nil,
+                                                    dragSpoiled: dragSpoiled) {
+                    ThirdsGridLines()
+                        .frame(width: geometry.size.width, height: geometry.size.height)
                 }
                 // 札を動かしている間だけ: 真ん中の目安の線と、下のゴミ箱（写真の上に置くのは白だけ）
                 // 2本指が入って相殺された回は出さない（つまんでいる間じゅうゴミ箱が出ていた）

@@ -941,6 +941,8 @@ struct StoryComposerView: View {
                 StoryCanvas(preview: preview, imageSize: previewSize, overlays: overlays, framing: framing,
                             // 打っている札は打つ画面の真ん中に出す（写真の上に二重に出さない）
                             hiddenId: typingShotId == shots[current].id ? typingId : nil,
+                            // 打っている間は写真に三分割の線を出す（`StoryTextEditing.showsThirdsGrid`）
+                            typing: typingId != nil,
                             onTap: { overlay in
                                 // 付けた曲の札は**押すたびに形が替わる**（2026-10-28・Instagram と同じ）
                                 if SongSticker.isSticker(overlay, of: song) {

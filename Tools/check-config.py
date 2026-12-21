@@ -1486,6 +1486,32 @@ else:
     if "toolchain.sh check-swift" in _select_step.group(0):
         fail("ios-testflight.yml の「Xcodeを選択」の段が Swift の版の確認を2回呼んでいます（select-xcode.sh が済ませています）")
 
+# ---- 作る画面の目安の線を、書き出す絵に焼かない（2026-12-21）---------------------------------
+# 三分割の線（`ThirdsGrid`）は、ストーリーを作る画面が文字を打つ間と札を動かす間だけ描く見た目。書き出す画像
+# （`TextOverlayRenderer.burn`）・動画の重ね（`overlayImage`）・下書き・送る物は、データ（札・線・合わせ方・フィルター）
+# から描き直すので線は入らない。**画面を写して絵にする道**（ImageRenderer・drawHierarchy・layer.render・snapshotView）を
+# ストーリーの書き出しの経路に作ると、出ている線ごと焼き込まれる。書き出しの経路が線の部品を参照しても同じ
+_GRID_EXPORT_PATHS = [
+    *sorted((ROOT / "Sources/JourneyPhoto/Features/Stories").glob("*.swift")),
+    ROOT / "Sources/JourneyPhoto/Services/TextOverlayRenderer.swift",
+    ROOT / "Sources/JourneyPhoto/Services/StoryVideoPipeline.swift",
+    ROOT / "Sources/JourneyPhoto/Services/SongStickerPainter.swift",
+    *sorted((ROOT / "Sources/JourneyPhoto/Core/Storage").glob("Story*.swift")),
+]
+_SNAPSHOT = re.compile(r"\bImageRenderer\s*\(|\bdrawHierarchy\s*\(|\.layer\.render\s*\(|\bsnapshotView\s*\(")
+_GRID_RENDER_FILES = {"TextOverlayRenderer.swift", "StoryVideoPipeline.swift", "SongStickerPainter.swift"}
+for _path in _GRID_EXPORT_PATHS:
+    if not _path.exists():
+        fail(f"{_path.relative_to(ROOT)} がありません（目安の線を焼かない見張りの対象）")
+        continue
+    _code = "\n".join(line for line in _path.read_text(encoding="utf-8").splitlines()
+                      if not line.lstrip().startswith("//"))
+    if _SNAPSHOT.search(_code):
+        fail(f"{_path.relative_to(ROOT)} が画面を写して絵にしています。作る画面の目安の線（三分割）が書き出しに焼き込まれます。"
+             "書き出しはデータから描き直す（TextOverlayRenderer.burn）")
+    if (_path.name in _GRID_RENDER_FILES or _path.parent.name == "Storage") and "ThirdsGrid" in _code:
+        fail(f"{_path.relative_to(ROOT)} が三分割の線（ThirdsGrid）を参照しています。線は作る画面だけの目安で、書き出しや下書きに入れない")
+
 # ---- 結果 -----------------------------------------------------------------
 if errors:
     for message in errors:

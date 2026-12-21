@@ -58,6 +58,17 @@ enum StoryTextEditing {
         return overlays.map { $0.id == id ? original : $0 }
     }
 
+    // MARK: - 三分割の線（2026-12-21）
+
+    /// 写真に三分割の線（`ThirdsGridLines`）を出すか。owner「文字書くときとかなど写真にグリッドでたほうがいいね」。
+    ///  - 文字を打っている間（打つ画面の後ろの写真に出す）
+    ///  - 文字・札・スタンプを指で動かしている間。**2本指が入って相殺された回は出さない**（ゴミ箱と真ん中の線と同じ条件）
+    ///  - ひとことの欄を打つ間は出さない。ひとことは決まった所に出て置き場所を選ばないので、目安の線は要らない
+    /// 書き出しはデータから描き直すので、出していても線は焼き込まれない（`ThirdsGrid` の注記）
+    static func showsThirdsGrid(typing: Bool, draggingOverlay: Bool, dragSpoiled: Bool) -> Bool {
+        typing || (draggingOverlay && !dragSpoiled)
+    }
+
     // MARK: - 置いた直後の案内（板 v2「指で動かす · 2本指で回す」）
 
     /// 案内の文言（本文 12pt 以上で出す）
