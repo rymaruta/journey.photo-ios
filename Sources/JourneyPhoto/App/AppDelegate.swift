@@ -124,22 +124,50 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
     /// 今までどおりお知らせ画面で、そこが読み終えてから、**一覧の行を押したのと
     /// 同じ決まり**（`NotificationsViewModel.route(for:)`）で行き先を積む。
     /// 引けない写真・ストーリーの返信は一覧に留まる（空振りを作らない）。戻れば一覧
+    ///
+    /// 🔴 **終わりの合図（`completionHandler`）は主スレッドで呼ぶ**（2026-12-22）。前は `async` の形で受けていて、合図が
+    /// 主スレッドの外で返っていた。UIKit はそこで画面の控えを撮り直すので「Call must be made on main thread」で落ちる
+    /// 報告がある（Apple の開発者フォーラム 709563）。知らせのボタンは毎回ここを通る
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,
-        didReceive response: UNNotificationResponse
-    ) async {
-        let userInfo = response.notification.request.content.userInfo
+        didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping () -> Void
+    ) {
+        let received = ReceivedResponse(actionIdentifier: response.actionIdentifier,
+                                        typed: (response as? UNTextInputNotificationResponse)?.userText,
+                                        userInfo: response.notification.request.content.userInfo,
+                                        done: completionHandler)
+        Task { @MainActor in
+            await Self.handle(received)
+            received.done()
+        }
+    }
+
+    /// 通知の側の糸から主スレッドへ渡す中身。作ったあとは読むだけで、`done` は主スレッドで1回だけ呼ぶ
+    private struct ReceivedResponse: @unchecked Sendable {
+        let actionIdentifier: String
+        let typed: String?
+        let userInfo: [AnyHashable: Any]
+        let done: () -> Void
+    }
+
+    @MainActor
+    private static func handle(_ received: ReceivedResponse) async {
+        let userInfo = received.userInfo
         // 知らせを押さえて出したボタン（返信、コメントにいいね、フォローを返す・2026-12-21・最高の案 21b）。
         // アプリを開かずに送り、送れなければ端末の中の知らせで伝える（押すと元の知らせと同じ所が開く）
-        let typed = (response as? UNTextInputNotificationResponse)?.userText
-        let step = NotificationActions.step(actionIdentifier: response.actionIdentifier, userInfo: userInfo, text: typed)
+        let step = NotificationActions.step(actionIdentifier: received.actionIdentifier, userInfo: userInfo,
+                                            text: received.typed)
         switch step {
         case .open:
-            break
+            NotificationActions.restoreReply(userInfo)
         case .none:
             return
         default:
-            let failureInfo = NotificationActions.failureUserInfo(userInfo)
+            // アプリを開かずに送るので、裏で動ける時間をもらう（電波が弱いと、答えを待つ間に止められる）
+            let window = BackgroundWindow(name: "notification-action")
+            defer { window.end() }
+            let failureInfo = NotificationActions.failureUserInfo(userInfo, step: step)
             let sent = await NotificationActionPerformer.perform(step)
             if !sent {
                 await NotificationActionPerformer.noteFailure(step, userInfo: failureInfo)
@@ -149,24 +177,22 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
         // どこへ行くかの順番と判断は `NotificationTap.resolve`（値で試験している）。ここは行き先を開くだけ
         switch NotificationTap.resolve(userInfo) {
         case .seasonReminder(let destination):
-            await MainActor.run { TabRouter.shared.openSeasonReminder(destination) }
+            TabRouter.shared.openSeasonReminder(destination)
         case .storyKeepReminder:
-            await MainActor.run { TabRouter.shared.openHome() }
+            TabRouter.shared.openHome()
         case .uploadStopped:
-            await MainActor.run { TabRouter.shared.openHome() }
+            TabRouter.shared.openHome()
         case .uploadDone(let tab):
-            await MainActor.run { TabRouter.shared.openMyPage(tab: tab) }
+            TabRouter.shared.openMyPage(tab: tab)
         case .passBundle:
-            await MainActor.run {
-                TabRouter.shared.openHome()
-                PassStore.shared.requestOpen()
-            }
+            TabRouter.shared.openHome()
+            PassStore.shared.requestOpen()
         case .signinMethods:
-            await MainActor.run { NotificationRouter.shared.openSigninMethods() }
+            NotificationRouter.shared.openSigninMethods()
         case .conversation(let conversationId):
-            await MainActor.run { NotificationRouter.shared.openConversation(conversationId) }
+            NotificationRouter.shared.openConversation(conversationId)
         case .activity(let target):
-            await MainActor.run { NotificationRouter.shared.openActivity(target: target) }
+            NotificationRouter.shared.openActivity(target: target)
         }
     }
 }

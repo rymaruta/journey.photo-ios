@@ -199,7 +199,7 @@ enum WhatsNew {
     static func sections(_ releases: [Release], mode: Mode, now: Date = Date()) -> [Section] {
         switch mode {
         case .launch:
-            let items = releases.flatMap(\.items)
+            let items = launchItems(releases)
             return items.isEmpty ? [] : [Section(id: "all", heading: nil, items: items)]
         case .history:
             return releases.enumerated().map { index, release in
@@ -209,6 +209,17 @@ enum WhatsNew {
                         items: release.items)
             }
         }
+    }
+
+    /// 起動の知らせに並べる項目の目安。App Store の更新は TestFlight の何十版分にもなり、全部を並べると60を超える
+    /// （1.4.22 → 1.5.39 で66項目・2026-12-22）。残りは設定の「新しくなったこと」の履歴で読める
+    static let launchItemLimit = 12
+
+    /// 新しい版から順に、目安に届くまで版ごと入れる（版の途中では切らない）
+    static func launchItems(_ releases: [Release]) -> [Item] {
+        var items: [Item] = []
+        for release in releases where items.count < launchItemLimit { items += release.items }
+        return items
     }
 
     /// 版の区切りの見出し: 「1.0.82 · 10月10日」（英語 "1.0.82 · Oct 10"）。日付が無ければ版だけ。

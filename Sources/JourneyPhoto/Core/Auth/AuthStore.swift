@@ -499,6 +499,8 @@ final class AuthStore: ObservableObject {
         TripAIJobs.shared.signOut()
         // 旅行プランの出発の時刻の覚え（プランの番号と日付）も次の人に残さない（札 #677）
         TripStartStore.shared.forgetAll()
+        // 「旅のいま」で着いた場所と、最後に「着いた」を押した所も同じ（2026-12-22）
+        TripNowProgress.shared.forgetAll()
         // 旅のスタンプ帳の前回の帳面（自分の写真と撮った場所・同じ起動の間だけの覚え）も次の人に残さない（札 #712）
         StampBookModel.forget()
         // Google でログインした人の、部品（GoogleSignIn-iOS）の中のログインも外す（札 #715・2026-11-23 確かめ役の3回目）。

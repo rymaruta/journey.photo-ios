@@ -70,6 +70,20 @@ final class TripTogetherTests: XCTestCase {
         XCTAssertFalse(TripTogether.allFilled([]), "日の無いプランを埋まったと言っている")
     }
 
+    /// 読み直しの答えは、読んでいる間に何も変わっていないときだけ映す（2026-12-22。足した場所や題が古い姿で消えていた）
+    func testAnswerIsDroppedWhenSomethingChangedWhileReading() {
+        let a = plan(days: [[kiyomizu]])
+        let b = plan(rev: 2, days: [[kiyomizu, bamboo]])
+        XCTAssertEqual(TripTogether.step(asked: a, now: a, fresh: b, mayReplace: true), .show(before: a, after: b))
+        XCTAssertEqual(TripTogether.step(asked: a, now: a, fresh: b, mayReplace: false), .askAgain, "直しの上に重ねた")
+        // 読んでいる間に自分の直しを送り終えた。届いた姿は自分の直しより前のもの
+        let saved = plan(rev: 2, days: [[kiyomizu, nishiki]])
+        XCTAssertEqual(TripTogether.step(asked: a, now: saved, fresh: a, mayReplace: true), .askAgain, "古い姿に戻した")
+        XCTAssertEqual(TripTogether.step(asked: saved, now: saved, fresh: a, mayReplace: true), .askAgain, "前の版の姿に戻した")
+        XCTAssertEqual(TripTogether.step(asked: a, now: a, fresh: a, mayReplace: true), .same)
+        XCTAssertEqual(TripTogether.step(asked: a, now: a, fresh: nil, mayReplace: true), .same, "読めなかった回で上書きした")
+    }
+
     func testWordsHaveNoMiddleDot() {
         for text in [TripTogether.filledToast, TripTogether.newMark] { XCTAssertFalse(text.contains("・"), text) }
     }

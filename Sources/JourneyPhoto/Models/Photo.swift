@@ -193,7 +193,7 @@ struct Photo: Identifiable, Decodable, Equatable {
         /// サーバーと同じ丸め（`stories.ts`: 0 以下は無し・29 まで・四捨五入）
         static func clampStart(_ raw: Double?) -> Int? {
             guard let raw, raw.isFinite, raw > 0 else { return nil }
-            let start = min(29, Int(raw.rounded()))
+            let start = Int(min(29, raw.rounded()))
             return start > 0 ? start : nil
         }
 

@@ -354,6 +354,9 @@ final class PushCenter: ObservableObject {
         // **意思を残す。** 残さないと、OS の許可が生きているので
         // 次の起動で勝手に復活する
         setEnabled(false)
+        // 端末の中で予約した「ストーリーはあと◯時間で消えます」も止める（2026-12-22。オフにしたあとに1回鳴っていた）
+        // 宛先を外すのを待たせないよう別の仕事で回す（入れ替えは部品の中で1本ずつ順に流れる）
+        Task { await StoryKeepReminderScheduler.shared.update(stories: [], viewerId: nil, allowed: false) }
         defer { isRegistered = false }
         // 前の人の宛先が残っていたら（預け直しで上書きできないまま）端末ごと外す
         // （この人の DELETE はこの人の集合からしか消せない）

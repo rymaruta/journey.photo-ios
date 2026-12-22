@@ -12,10 +12,11 @@ final class StoryTripHighlightTests: XCTestCase {
     private let now = ServerDate.parse("2026-12-18T03:00:00Z")!
 
     private func story(_ id: String, _ day: String, _ location: String? = nil, video: Bool = false,
-                       coords: (Double, Double)? = nil) throws -> Story {
+                       coords: (Double, Double)? = nil, audience: String? = nil) throws -> Story {
         var fields = ["\"id\":\"\(id)\"", "\"src\":\"https://x.test/\(id)\"", "\"userId\":\"me\"",
                       "\"createdAt\":\"\(day)T05:00:00.000Z\"", "\"mediaType\":\"\(video ? "video" : "image")\""]
         if let location { fields.append("\"location\":\"\(location)\"") }
+        if let audience { fields.append("\"audience\":\"\(audience)\"") }
         if let coords { fields.append("\"coords\":{\"lat\":\(coords.0),\"lng\":\(coords.1)}") }
         return try JSONDecoder.api.decode(Story.self, from: Data("{\(fields.joined(separator: ","))}".utf8))
     }
@@ -61,6 +62,14 @@ final class StoryTripHighlightTests: XCTestCase {
     func testOneLongTripIsStillATrip() throws {
         let trip = try (1...16).map { try story("f\($0)", String(format: "2026-12-%02d", $0), "パリ, フランス") }
         XCTAssertEqual(suggest(trip)?.title, "フランス")
+    }
+
+    /// 親しい友達だけの1本は材料にしない（場所の名前がフォロワー全員に出る・2026-12-22）
+    func testCloseFriendsStoriesDoNotNameTheHighlight() throws {
+        let secret = try story("s", "2026-12-15", "大阪府大阪市", audience: "close")
+        let s = try XCTUnwrap(suggest(try kyoto() + [secret]))
+        XCTAssertEqual(s.title, "京都", "親しい友達にだけ見せた場所が名前に出た")
+        XCTAssertFalse(s.storyIds.contains("s"))
     }
 
     func testTwoStoriesOrAnOldTripAreNotSuggested() throws {

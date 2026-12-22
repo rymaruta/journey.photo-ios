@@ -206,6 +206,42 @@ final class DayWordsTests: XCTestCase {
         XCTAssertEqual(model.phase, .loading)
     }
 
+    /// 写真を1枚見て戻っただけなら、残す前の下書きも読めたことばも残る。人が替わったら空にする（2026-12-22）
+    func testComingBackKeepsTheDraftUntilThePersonChanges() async {
+        let loads = Box(0)
+        let backend = DayWordsModel.Backend(load: { loads.value += 1; return ["2026-09-11": "着いた日。"] }, save: { _, _ in [:] })
+        let model = DayWordsModel(drafter: { _ in "朝は兼六園で雪吊りを見た。" }, defaults: defaults())
+        await model.open(owner: "me", backend: backend)
+        await model.draft(day: "2026-09-12", input: input())
+        await model.open(owner: "me", backend: backend)
+        XCTAssertEqual(model.drafts["2026-09-12"], "朝は兼六園で雪吊りを見た。", "戻ったら下書きが消えた")
+        XCTAssertEqual(model.phase, .ready, "戻るたびに読み込み中の形に戻った")
+        XCTAssertEqual(loads.value, 1)
+        await model.open(owner: nil, backend: backend)
+        XCTAssertEqual(model.drafts, [:])
+        XCTAssertEqual(model.words, [:], "前の人のことばが残った")
+        XCTAssertEqual(loads.value, 1, "ログインしていないのに読んだ")
+        await model.open(owner: "other", backend: backend)
+        XCTAssertEqual(loads.value, 2)
+    }
+
+    /// 下書きを待つ間に人が替わったら、前の人の下書きを入れない
+    func testDraftForThePreviousPersonIsDropped() async {
+        let backend = DayWordsModel.Backend(load: { [:] }, save: { _, _ in [:] })
+        let hold = Box<CheckedContinuation<Void, Never>?>(nil)
+        let model = DayWordsModel(drafter: { _ in
+            await withCheckedContinuation { hold.value = $0 }
+            return "朝は兼六園で雪吊りを見た。"
+        }, defaults: defaults())
+        await model.open(owner: "me", backend: backend)
+        let writing = Task { await model.draft(day: "2026-09-12", input: input()) }
+        while hold.value == nil { await Task.yield() }
+        await model.open(owner: "other", backend: backend)
+        hold.value?.resume()
+        await writing.value
+        XCTAssertEqual(model.drafts, [:], "前の人の下書きが次の人に出た")
+    }
+
     func testUnavailableDeviceGivesNoDraft() async {
         UserDefaults.standard.set("off", forKey: OnDeviceAI.modeKey)
         XCTAssertFalse(OnDeviceAI.isAvailable)

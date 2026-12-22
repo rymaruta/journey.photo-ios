@@ -70,19 +70,39 @@ final class DayWordsModel: ObservableObject {
     /// 自分のことばを読む。人が替わったら前の人の分を消してから読む
     func load(_ backend: Backend) async {
         phase = .loading
+        let started = generation
         do {
             let loaded = try await backend.load()
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, started == generation else { return }
             words = loaded
             phase = .ready
         } catch {
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, started == generation else { return }
             phase = .failed
         }
     }
 
+    /// いま持っている分の持ち主（`open`）
+    private var owner: String?
+    /// 人が替わるたびに進む番号。待っている間に替わっていたら、前の人の答えを入れない
+    private var generation = 0
+
+    /// 一冊の画面が出た。**写真を1枚見て戻っただけのときは、下書きも読めたことばも残す**（2026-12-22。
+    /// 前は出るたびに空にしていたので、残す前の下書きが消え、作った回数だけが減っていた）。
+    /// 人が替わったときだけ空にする。まだ読めていなければ読む。`owner` が nil なら読まない
+    func open(owner next: String?, backend: Backend) async {
+        if next != owner {
+            reset()
+            owner = next
+        }
+        guard next != nil, phase != .ready else { return }
+        await load(backend)
+    }
+
     /// サインアウトや人の替わりで、前の人の分を残さない
     func reset() {
+        generation += 1
+        owner = nil
         phase = .loading
         words = [:]
         drafts = [:]
@@ -104,7 +124,9 @@ final class DayWordsModel: ObservableObject {
         }
         drafting.insert(day)
         draftFailed.remove(day)
+        let started = generation
         let text = await drafter(input)
+        guard started == generation else { return }
         drafting.remove(day)
         guard let text, !text.isEmpty else {
             draftFailed.insert(day)
@@ -134,12 +156,16 @@ final class DayWordsModel: ObservableObject {
         }
         saving.insert(day)
         saveErrors[day] = nil
-        defer { saving.remove(day) }
+        let started = generation
+        defer { if started == generation { saving.remove(day) } }
         do {
-            words = try await backend.save(day, cleaned)
+            let saved = try await backend.save(day, cleaned)
+            guard started == generation else { return true }
+            words = saved
             drafts[day] = nil
             return true
         } catch {
+            guard started == generation else { return false }
             saveErrors[day] = Self.failureLine(error)
             return false
         }

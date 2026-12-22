@@ -24,6 +24,7 @@ struct DiscoverFeedMemory {
     static let hiddenLimit = 500
 
     private static let sideKey = "journey-photo-home-side"
+    private static let lastSideKey = "journey-photo-home-last-side"
     private static let seenKey = "journey-photo-discover-seen"
     private static let hiddenKey = "journey-photo-discover-hidden"
 
@@ -46,6 +47,12 @@ struct DiscoverFeedMemory {
     func setSide(_ side: Side, for userId: String?) {
         defaults.set(side.rawValue, forKey: key(Self.sideKey, userId))
     }
+
+    /// この端末で最後に見ていた方（人を問わない）。冷えた起動でログインを確かめている間は、誰の見方か分からないので
+    /// これで開く（2026-12-22。前はログインしていない人の見方を読み、「一覧」の人にもフィードが先に出てから替わっていた）
+    var lastSide: Side { defaults.string(forKey: Self.lastSideKey).flatMap(Side.init(rawValue:)) ?? .feed }
+
+    func noteLastSide(_ side: Side) { defaults.set(side.rawValue, forKey: Self.lastSideKey) }
 
     // MARK: - 見た写真
 

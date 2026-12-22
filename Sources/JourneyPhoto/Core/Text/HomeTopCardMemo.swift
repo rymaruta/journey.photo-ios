@@ -63,6 +63,31 @@ final class HomeTopCardMemo {
         let day: Int
     }
 
+    /// 今日撮った写真の一冊の鍵（端末の写真、自分の投稿、端末の暦の日と時間帯）
+    struct TodayKey: Equatable {
+        let shots: [LibraryShot]
+        let myPhotos: [Photo]
+        let day: Date
+        let timeZone: TimeZone
+
+        init(shots: [LibraryShot], myPhotos: [Photo], now: Date, timeZone: TimeZone = .current) {
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = timeZone
+            self.shots = shots
+            self.myPhotos = myPhotos
+            self.day = calendar.startOfDay(for: now)
+            self.timeZone = timeZone
+        }
+    }
+
+    /// 今日の一冊の題に使う場所の鍵（索引そのものの代わりに書き換えの番号）
+    struct TodayPlaceKey: Equatable {
+        let trip: LibraryTrip
+        let spotsRevision: Int
+    }
+
+    private let today = DerivedMemo<TodayKey, LibraryTrip?>()
+    private let place = DerivedMemo<TodayPlaceKey, String?>()
     private let pool = DerivedMemo<Int, SpotSwipe.CoverPool>()
     private let season = DerivedMemo<SeasonKey, HomeTopCard.SeasonCards>()
     private let swipe = DerivedMemo<SwipeKey, OfficialSpot?>()
@@ -123,7 +148,20 @@ final class HomeTopCardMemo {
         posted.value(for: myPhotos) { LibraryTrips.postedShots(of: myPhotos) }
     }
 
+    /// 今日撮った写真の一冊（`TodayDraft.trip`）。鍵が変わったときだけ作る
+    func todayTrip(_ key: TodayKey) -> LibraryTrip? {
+        today.value(for: key) {
+            TodayDraft.trip(shots: key.shots, posted: postedShots(key.myPhotos), now: key.day, timeZone: key.timeZone)
+        }
+    }
+
+    /// 今日の一冊の題に使う場所の名前。約7,000件の観光スポットと突き合わせるので、写真か索引が替わったときだけ
+    func todayPlace(_ key: TodayPlaceKey, spots: [OfficialSpot]) -> String? {
+        place.value(for: key) { TodayDraft.placeName(TripAlbumDraft.places(key.trip, spots: spots)) }
+    }
+
     /// 計算した回数（テスト用）
+    var todayComputes: Int { today.computeCount }
     var photoCardsComputes: Int { photo.computeCount }
     var postedShotsComputes: Int { posted.computeCount }
     var poolBuilds: Int { pool.computeCount }

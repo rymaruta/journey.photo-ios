@@ -1976,11 +1976,13 @@ struct SearchView: View {
             .frame(maxWidth: .infinity)
             .padding(.horizontal, 16)
             .padding(.vertical, 24)
-            .task(id: searched) {
+            // 索引が後から届いたら探し直す（空の索引で出した「候補なし」を残さない・2026-12-22）
+            .task(id: "\(officialSpots.count)#\(searched)") {
                 let query = searched, spots = officialSpots
                 let found = await Task.detached(priority: .userInitiated) {
                     SpotSuggest.closest(query: query, spots: spots)
                 }.value
+                guard !Task.isCancelled else { return }
                 didYouMean = (query, found)
             }
         }

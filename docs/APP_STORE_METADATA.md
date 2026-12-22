@@ -1,4 +1,4 @@
-# App Store の掲載情報（1.4 の版で審査に出す分）
+# App Store の掲載情報（1.5 の版で審査に出す分）
 
 App Store Connect に入れる文面。**2026-11-15 に 1.1.91 で書き、2026-11-22 に 1.1.118 で見直し、2026-12-02 に main 3af9e8f（1.3.9 の後）の中身で書き直した**（札 #604）。
 貼る順と押す所は App Store の Artifact（https://claude.ai/artifact/DViFKiSAyfKaQiW1ayZ1TT）にも絵で置いてある。
@@ -8,16 +8,17 @@ App Store Connect に入れる文面。**2026-11-15 に 1.1.91 で書き、2026-
   囲みの外（「入ったら足す行」など）は読まない。字数の上限を超えた囲みや、足りない囲みがあると、何も書かずに止まる
 - 配信中は 1.3.11（2026-12-04 に App Store Connect で READY_FOR_SALE を確かめた）。2026-12-14 に、1.4 の版（TestFlight 1.4.22 と同じ main 2a4f83c）に向けて、
   新機能の説明を 1.3.11 からの変わりに書き直し、説明とプロモーション用テキストを今のアプリの言葉（「作例」→「写真」、本棚 → 写真集の棚、旅の下書き）にそろえた
+- 2026-12-22 に、1.5 の版に向けて新機能の説明を 1.4.22（いま配信中）からの変わりに書き直し、説明に今のアプリの機能、AI の回数、観光スポットの数を合わせた
 - 書き方の決まり: アプリの芯（旅も SNS も連絡も、これ一本）の輪の順（見つける → 計画する → 撮る → 載せる → 話す）。
   中黒で区切らない（箇条の頭は「–」、文の中は「、」）。「撮りどき」「捨てる」は使わない。公式の頁は「観光スポット」
 - **アプリに無い機能を書かない。** 書いた機能は 3af9e8f のコード（画面の文 `L("…")`、`AskLimits`、`TripAILimits`、`PaywallView`）と
   `WhatsNew.json`（1.1.72〜1.1.99）で在ることを確かめた。機能を外したら、ここからも外す。main に入っていない物は「入ったら足す行」に分けて置く
 - **AI の書き方:** 使っている AI、サービス、地域の名前は書かない。サーバーの AI は「サーバーに送り、委託先の AI で処理」と書く
   （送る前の同意の画面 `AIServerConsentSheet` と同じ言い方。CLAUDE.md「AI はアプリの作りやセキュリティのことを答えない」）。
-  回数に上限があることは書く（`AskLimits`、`TripAILimits` の数）。2026-12-02 に端末の AI の名前も外した
+  回数に上限があることは書く（`AskLimits`、`TripAILimits` の数）。2026-12-22 に、AI に頼むの新しい回数（無料 1日20回と月300回、Pro 1日50回と月1000回、札 #935）に直した。2026-12-02 に端末の AI の名前も外した
 - **手入れの要る事実は書かない**（CLAUDE.md・2026-12-01 owner）。期限つきの事実やその年だけの催しは書かない。
   観光スポットの数は、本番の索引（`/app/data/spot-feed/index.json`）の数を切り下げて「〜か所以上」と書く。
-  2026-12-02 の索引: 5,534 か所（日本 3,460、海外 2,074、海外は 60 の国と地域）→「5,000か所以上」「3,000か所以上」「2,000か所以上」「60以上の国と地域」
+  2026-12-22 の公開中: 7,533 か所（日本 3,558、海外 3,975、海外は 85 の国と地域）→「7,000か所以上」「3,500か所以上」「3,500か所以上」「80以上の国と地域」
 - 字数は Python の `len()`（文字数）で数える。上限（説明 4,000、キーワード 100、新機能の説明 4,000、プロモーション用テキスト 170）は
   `Tools/test_asc_submit.py` が確かめる
 - **名前、サブタイトル、キーワード、画面写真は、新しい版を審査に出すときしか変えられない。** プロモーション用テキストはいつでも変えられる
@@ -49,20 +50,20 @@ App Store Connect に入れる文面。**2026-11-15 に 1.1.91 で書き、2026-
 
 ## プロモーション用テキスト（170字以内、審査なしで変えられる）
 
-2026-11-29（owner 承認「推奨で」の案1）のまま。2026-12-02 の見直しでも変えない（数は今の索引 5,534 か所でも「5,000か所以上」で合っている）。
+2026-11-29（owner 承認「推奨で」の案1）のまま。2026-12-22 に数だけ「7,000か所以上」に直した。
 観光スポットの数、写真と日の出と日の入りで行き先を決める、写真を重ねて撮る、みんなに見せて話す、の順。
 2026-12-14 に「作例」を「写真」に替えた（アプリの画面の言い方に合わせた・#851）。
 
-日本語（102字）:
+日本語（104字）:
 
 ```asc:promotionalText:ja
-観光スポット5,000か所以上。その場所の写真と、日の出と日の入りの時刻を見て、行き先を決められます。写真をカメラに薄く重ねれば、同じ構図で撮れます（無料）。撮った写真はみんなに見せて、メッセージで話せます。
+観光スポット7,000か所以上。その場所の写真と、日の出と日の入りの時刻を見て、行き先を決められます。写真をカメラに薄く重ねれば、同じ構図で撮れます（無料）。撮った写真はみんなに見せて、メッセージで話せます。
 ```
 
-英語（162字。2026-12-02 に最後を「Share and chat.」に縮めた）:
+英語（155字。2026-12-02 に最後を「Share and chat.」に縮めた）:
 
 ```asc:promotionalText:en-US
-5,000+ sightseeing spots. Pick a place by its photos and sunrise and sunset times. Overlay a photo on your camera for the same shot (free). Share and chat.
+7,000+ sightseeing spots. Pick a place by its photos and sunrise and sunset times. Overlay a photo on your camera for the same shot (free). Share and chat.
 ```
 
 ## 説明（4000字以内）
@@ -75,7 +76,7 @@ App Store Connect に入れる文面。**2026-11-15 に 1.1.91 で書き、2026-
 - 端末の AI の名前を外した。「台帳」「頁」を「観光スポット」「ページ」に
 - 英語は 4,000 字に収めるため、細かい行（撮影地マップ、今日の一問、今週のお題、作例の出典、プランの下書きなど）を入れていない
 
-日本語（3,179字）:
+日本語（3,756字）:
 
 ```asc:description:ja
 旅先で出会った一瞬を載せて、みんなの写真から次の行き先を見つける。旅の計画も、写真の投稿も、仲間との連絡も、Journey Photo ひとつで。
@@ -83,16 +84,19 @@ App Store Connect に入れる文面。**2026-11-15 に 1.1.91 で書き、2026-
 
 ■ みんなの写真から見つける
 – ホームは1本の並び。フォロー中の人の新しい写真、選ばれた写真、いいねの多い写真が続き、3日以内の新しい投稿も混ざります
+– ホームを「フィード」に切り替えると、みんなの写真を1枚ずつ大きくめくれます
 – ホームの上に、週ごとに替わる「今週のお題」。「参加する」でお題のタグを入れて投稿できます
-– 観光スポットは5,000か所以上。日本の47都道府県で3,000か所以上、海外の60以上の国と地域で2,000か所以上
+– 観光スポットは7,000か所以上。日本の47都道府県で3,500か所以上、海外の80以上の国と地域で3,500か所以上
 – 観光スポットの一覧は、日本は地方と県から、海外は地域と国からたどれます。名前で絞ることもできます
 – 探すで「京都 紅葉 夜」のように打つと、季節や時間帯で絞り込みます
-– 探すの「AI に頼む」で、旅のことを文で頼めます（ログインして1日3回、月10回まで。Pro なら1日20回、月300回）
+– 探すの「AI に頼む」で、旅のことを文で頼めます（ログインして1日20回、月300回まで。Pro なら1日50回、月1000回）
 – 観光スポットの写真には、作者と出典を表示しています
 – 日の出と日の入り、ゴールデンアワーとブルーアワーの時刻、太陽の方角
 – ホームで観光スポットを左右にスワイプして、行きたい場所へ。ページには今月の「行きたい」の数が出ます
 – 撮影地マップで、旅先の近くの写真を探せます
 – 行きたい場所の近くでホームを開くと、その場所の写真を見たり撮ったりできる案内が出ます
+– 「いまから回る」で、日の入りまでに行ける近くの観光スポットが順番に出ます。そのまま今日の旅行プランになります
+– 旅のスクリーンショットから、写っている観光スポットをまとめて行きたい場所に入れられます。読み取りは端末の中だけです
 – 毎日の今日の一問「この写真はどこ？」
 
 ■ 旅行プランを立てる
@@ -102,7 +106,7 @@ App Store Connect に入れる文面。**2026-11-15 に 1.1.91 で書き、2026-
 – 対応する iPhone では端末の中の AI で組み、文を外に送りません。それ以外の iPhone では、Pro なら頼みの内容と日程をサーバーに送り、委託先の AI で組みます
 – AI で作るのは、ログインして1日5回、月30回まで。Pro なら1日20回、月300回
 – 観光スポットや行きたい場所から、日付を選んでそのまま入れられます
-– 場所を足す画面で探して、押すだけで日程へ
+– 場所を足す画面で探して、押すだけで日程へ。地図を指で囲んで、中の観光スポットをまとめて選ぶこともできます
 – ≡ を押さえたまま動かすと、順番や日を入れ替えられます
 – 場所と場所の間に移動の目安。押すと Apple のマップで経路が開きます
 – 招待リンクで仲間を誘って、日程を一緒に直し、プランの中で話せます。使ったお金のメモも残せます
@@ -111,6 +115,8 @@ App Store Connect に入れる文面。**2026-11-15 に 1.1.91 で書き、2026-
 
 ■ 撮る、載せる
 – 旅の写真も、日常の好きな一枚も、気軽に投稿できます
+– 写真へのアクセスを許可すると、その日に撮った写真が場所ごとに分かれてホームに出ます。選ぶだけで載せられます
+– 一緒に行った人を写真に付けられます。名前が出るのは、その人が認めてからです
 – 観光スポットの写真をカメラに重ねて撮れます（だれでも無料）。構図の一覧もあります
 – 対応する iPhone では、題や説明やタグの候補を端末の AI が出します。写真は外に送りません
 – 投稿する前に、写真の詳細、ホーム、マイページでの見え方をプレビューできます
@@ -128,7 +134,7 @@ App Store Connect に入れる文面。**2026-11-15 に 1.1.91 で書き、2026-
 
 ■ 話す
 – いいね（写真を2回たたいても付けられます）、コメント（返信といいねもできます）、フォロー、保存。返信やメンションは通知で届きます
-– フォローしている人と、1対1のメッセージ
+– フォローしている人とのメッセージ。グループの会話もできます
 – 写真や観光スポットを送れます。届いた観光スポットは、すぐ行きたい場所に
 – 相手が承認するまでは3通までで、リンクは送れません。写真は相手自身の写真だけ送れます
 – 送ったメッセージは取り消せます。会話からその場で通報、ブロックもできます
@@ -153,9 +159,9 @@ App Store Connect に入れる文面。**2026-11-15 に 1.1.91 で書き、2026-
 – カードはその場で届きます。夕方にまとめて受け取ることもできます
 
 ■ Journey Photo Pro（任意、自動更新の定期購入）
-– AI に頼む、旅行プランを作る：それぞれ1日20回、月300回まで（無料は、AI に頼むが1日3回と月10回、旅行プランが1日5回と月30回）。端末の AI が使えない iPhone でも、サーバーの AI で答えます
-– 光と天気の知らせ：行きたい場所が「明日の朝、晴れて朝焼け」なら前の晩に
-– 電波なしで使える旅：地図、観光スポットの写真、光の時刻を端末に
+– AI に頼む：1日50回、月1000回まで（無料は1日20回、月300回）。旅行プランを作る：1日20回、月300回まで（無料は1日5回、月30回）。端末の AI が使えない iPhone でも、サーバーの AI で答えます
+– 朝焼けと夕焼けの予報：行きたい場所の今週の予報。朝焼けが見えそうなら前の晩にお知らせ
+– 圏外で開ける旅：地図、写真、おすすめの時間を端末に保存
 – Pro マーク
 – 特別な乗車券：真鍮、漆、革などの券面
 – 旅のトランクをもっと：特別なトランク6型、好きなデザインを2投稿ごとに、手持ち150枚（無料は30枚）
@@ -173,14 +179,14 @@ App Store Connect に入れる文面。**2026-11-15 に 1.1.91 で書き、2026-
 – 設定の「意見を送る」から、運営に声を届けられます
 ```
 
-英語（3,899字）:
+英語（3,987字）:
 
 ```asc:description:en-US
 Share moments from your trips and find your next destination in everyone's photos. Plan trips, post and keep in touch with travel friends, all in one app.
 
 FIND IDEAS IN EVERYONE'S PHOTOS
 - Home: new photos from people you follow, then featured and popular ones
-- 5,000+ sightseeing spots: 3,000+ in all 47 prefectures of Japan and 2,000+ in 60+ countries and regions. Browse by region or country
+- 7,000+ sightseeing spots: 3,500+ in all 47 prefectures of Japan and 3,500+ in 80+ countries and regions. Browse by region or country
 - Search with a phrase like "Kyoto autumn night", or Ask AI in Search
 - Sunrise, sunset, golden hour and blue hour times, and the sun's direction
 - Swipe through spots on Home and save them to "Want to go"
@@ -189,7 +195,7 @@ PLAN TRIPS
 - Write one line like "Kanazawa, 2 days, autumn" and AI plans each day from real spots, never made-up places
 - Rework it with "Slower pace" or "If it rains", and undo anytime
 - Runs on device where supported; otherwise, with Pro, on our servers via an AI provider
-- With an account, Ask AI 3 times a day and 10 a month, and AI plans 5 a day and 30 a month
+- With an account, Ask AI 20 times a day and 300 a month, and AI plans 5 a day and 30 a month
 - Add spots on the day you choose, and drag ≡ to reorder places and days
 - Travel times between places; tap to open the route in Apple Maps
 - Invite friends by link to edit, chat and track expenses in the plan
@@ -200,6 +206,7 @@ SHOOT AND POST
 - Shoot with a photo overlay, free for everyone
 - On-device AI suggests a title and tags where supported. Preview your post before you share it
 - Edit colors after posting and keep drafts
+- Tag who you went with. Names show only after they approve
 - Share cards (Mat, Film, Vertical and more) right after posting
 - Photo location data is removed on your device; places are rounded to about 1 km
 
@@ -211,32 +218,28 @@ STORIES
 
 TALK
 - Likes (or double-tap a photo), comments with replies and likes, follows and saves
-- Chat one to one with people you follow
-- Send photos and spots
+- Chat one to one or in groups, and send photos and spots
 - Before someone accepts, up to 3 messages, no links, and only the recipient's own photos
 - Unsend messages
 
 KEEP YOUR TRIPS
 - Travel stamp book: shoot at a sightseeing spot to get its stamp. Only you can see it
-- A roadside station stamp book, listed by prefecture
+- A roadside station stamp book
 - Your map of Japan fills in as you post
 - Allow photo access and your past trips line up as photo books on My Page. Photos are checked only on your device
 - After a trip, a draft appears on Home with photos grouped by place
-- Turn a trip book into a 15-second video
-- Shared albums
+- 15-second trip videos and shared albums
 
 TRAVEL TRUNK
-- Stick the travel labels you get for posting on your own trunk. The compass on the lid points to places you want to go. Labels fit on the back too
+- Stick the travel labels you get for posting on your own trunk. The compass on the lid points to places you want to go
 - Earn coins by posting publicly and get trunk parts from the capsule machine. A part you already have returns your coin. Coins and parts cannot be bought
 
 PASS TICKETS (OPTIONAL, OFF BY DEFAULT)
 - When on, swap a ticket card (one public photo and a note) with nearby users over Bluetooth. No location or contacts are sent
 
 JOURNEY PHOTO PRO (OPTIONAL, AUTO-RENEWABLE SUBSCRIPTION)
-- Ask AI and AI trip plans: 20 a day and 300 a month each, on any iPhone
-- Light and weather alerts
-- Offline trips
-- A Pro mark
+- Ask AI 50 a day and 1,000 a month; AI trip plans 20 a day and 300 a month, on any iPhone
+- Sunrise and sunset forecast, offline trips and a Pro mark
 - Special Pass ticket designs
 - Travel trunk: 6 special trunks, a custom label every 2 posts, 150 labels (30 free)
 - 500 yen per month or 5,000 yen per year. No free trial. Payment is charged to your Apple ID at confirmation of purchase and renews automatically unless canceled at least 24 hours before the end of the period. Manage or cancel in your App Store account settings. Family Sharing is not supported
@@ -270,44 +273,39 @@ FEEL SAFE
 japan,sightseeing,itinerary,ai,golden hour,sunrise,sunset,sakura,autumn,landscape,camera,map,social
 ```
 
-## このバージョンの最新情報（新機能の説明。1.3.11 の人が読む）
+## このバージョンの最新情報（新機能の説明。1.4.22 の人が読む）
 
-App Store に出ているのは 1.3.11 なので、1.3.11 から 1.4.22（main 2a4f83c）までに増えた、利用者に分かる変わりを8行で書く（`test_asc_submit.py` が5〜8行を見る）（2026-12-14）。
-材料は main に入った PR（#833〜#900）と `WhatsNew.json` の 1.4.11。書いた機能は画面の文 `L("…")` で在ることを確かめた
-（旅の下書き、15秒の動画、道の駅のスタンプ帳、カレンダー、お金のメモ、コメントのいいね、トランクの棚）。
-「今年の旅」の札は12月と1月のはじめだけ出るので書かない（手入れの要る事実）。サーバーの口（コメントのいいね、お金のメモ）は
-journey.photo-web #925 で本番に出ている。
+App Store に出ているのは 1.4.22 なので、1.4.22 から 1.5 の版までに増えた、利用者に分かる変わりを8行で書く（`test_asc_submit.py` が5〜8行を見る）（2026-12-22）。
+材料は `WhatsNew.json` の 1.4.23〜1.5.39。書いた機能は画面の文 `L("…")` で在ることを確かめた。
+日本語でしか出ない機能（「見どころを聞く」）は書かない。
 
 日本語:
 
 ```asc:whatsNew:ja
-1.3.11 からの更新です。
-– 旅から帰ると、ホームに旅の下書きができます。写真は場所ごとに分けてあるので、選ぶだけで載せられます
-– マイページの旅の記録が、写真集の棚になりました。旅の一冊は15秒の動画にもできます
-– 道の駅のスタンプ帳：県ごとに全部の道の駅が並び、スタンプの写った写真を載せると押せます
-– 旅行プランを iPhone のカレンダーに入れられます。共有したプランには、使ったお金のメモも残せます
-– 写真を2回たたいて、いいね。コメントにも、いいねを付けられます
-– 行きたい場所の近くでホームを開くと、その場所の写真を見たり撮ったりできる案内が出ます
-– 旅のトランクを、集める棚と飾る棚の形に作り直しました。トランクの背面にもラベルを貼れます
-– 設定を見やすく作り直し、アプリ全体の動きを軽くしました。細かな使いやすさも見直しています
+1.4.22 からの更新です。
+– ホームに「フィード」が加わりました。みんなの写真を1枚ずつ大きくめくり、気になった場所のページへそのまま進めます
+– その日に撮った写真が、場所ごとに分かれてホームに出ます。選ぶだけで投稿やストーリーにできます
+– 「いまから回る」で、日の入りまでに行ける近くの観光スポットが順番に出ます。そのまま今日の旅行プランになります
+– 旅のスクリーンショットから、写っている観光スポットをまとめて行きたい場所に入れられます
+– 共有した旅行プランに、仲間が足した場所がすぐ出ます。途中で寄れる観光スポットも見つかります
+– 一緒に行った人を写真に付けられます。名前が出るのは、その人が認めてからです
+– 通知を長押しして、アプリを開かずに返事を書けます
+– 写真の編集を細かくし、ストーリーを作る画面を分かりやすく作り直しました。細かな不具合も直しています
 ```
 
 英語:
 
 ```asc:whatsNew:en-US
-What's new since 1.3.11.
-- After a trip, a draft appears on Home. Photos are grouped by place, so just pick and post
-- Trips on My Page now line up as photo books on a shelf. Turn a trip book into a 15-second video
-- Roadside station stamp book: every station is listed by prefecture. Post a photo of a station stamp to add it
-- Add trip plans to your iPhone Calendar. Shared plans can keep track of expenses
-- Double-tap a photo to like it. You can also like comments
-- Open Home near a place you want to visit to see its photos or take your own
-- The travel trunk is rebuilt with shelves to collect and to display. Labels now fit on the back too
-- A clearer Settings screen, a lighter app overall, and many small usability fixes
+What's new since 1.4.22.
+- Feed on Home: flip through everyone's photos one at a time and go straight to the page of a place you like
+- Photos you took today appear on Home, grouped by place. Just pick them to post or make a story
+- See nearby sightseeing spots you can reach before sunset, in order, and turn them into today's trip plan
+- Pick travel screenshots to add the sightseeing spots in them to Want to go
+- Places your friends add to a shared trip plan show up right away, and you can find spots to stop at on the way
+- Tag who you went with. Names show only after they approve
+- Touch and hold a notification to reply without opening the app
+- Finer photo editing, a clearer story editor, and many small fixes
 ```
-
-次の版で足すもの（まだ 1.4.22 に入っていない。台本は読まない）: コメントで人を呼ぶ、アプリのアイコンを選ぶ（#905）、
-道の駅のスタンプの磨き上げ（#909）、軽くする続き（#907）。
 
 ## 画面写真
 

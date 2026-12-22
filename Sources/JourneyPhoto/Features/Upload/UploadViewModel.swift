@@ -153,6 +153,9 @@ struct PendingPhoto: Identifiable {
     /// 撮影地の欄で台帳の撮影スポットの候補を選んだときのスポット（2026-10-14）。保存で `spotId` を付け、
     /// そのスポットの頁の「この場所の写真」に並ぶ。**手で書き換えたら外す**（`PlaceSearchField`）
     var pickedSpot: UploadSpotTarget?
+    /// 「写真の近くの場所」のチップで選んだ場所。ほかの写真へ写すときに、場所の座標から写真ごとに作り直す（2026-12-22）。
+    /// 撮影地の字がこの名前のままの間だけ使う（書き換えたら効かない・`sharedPickedCoords`）
+    var pickedNearby: NearbyPlace?
     /// ライブラリから選んだ写真の印（カメラで撮った分・下書きから戻した分は nil）。写真の一覧（`LibraryGrid`）から
     /// 選んだ分も、端末の写真の id から作って持つ（2026-12-21・「追加」で開いたときに印が付く）。
     /// 選び直しのときに「まだ選ばれているか」を見るのに使う
@@ -291,6 +294,7 @@ struct PendingPhoto: Identifiable {
                      photoPlaceName: sourceAuto && !source.location.isEmpty ? source.location : nil,
                      clearedByUser: source.locationClearedByUser)
         pickedSpot = source.pickedSpot
+        pickedNearby = source.pickedNearby
         pickedCoords = Self.sharedPickedCoords(from: source, to: prepared.coords)
     }
 
@@ -301,6 +305,11 @@ struct PendingPhoto: Identifiable {
     static func sharedPickedCoords(from source: PendingPhoto, to photo: Photo.Coords?) -> Photo.Coords? {
         if let spot = source.pickedSpot {
             return PlaceCoordsRule.coordsForPickedSpot(spot.coords, photo: photo)
+        }
+        // 写真の近くの場所を選んだ: 観光スポットと同じく、写す先の写真ごとに作り直す。前は元の写真の位置と同じ座標が
+        // 入っているので写さず、まとめて投稿した2枚目から地図のピンが付かなかった（2026-12-22）
+        if let place = source.pickedNearby, source.pickedCoords != nil, place.name == source.location {
+            return PlaceCoordsRule.coordsForPickedSpot(place.coordsToSend, photo: photo)
         }
         guard let picked = source.pickedCoords, picked != source.prepared.coords else { return nil }
         return picked
@@ -543,8 +552,11 @@ final class UploadViewModel: ObservableObject {
     /// 開いたときの行き先（観光スポット）と写真を入れる。🔴 **行き先を写真より先に入れる**（2026-11-29・写真の無い観光スポットへの
     /// 誘い `FirstPhotoInvite`）: 写真を足すとき（`append`）に行き先があれば、撮影地をその観光スポットの名前にする。後から入れると
     /// 撮影地が写真から引いた地名のままで、`spotId` が付かない（`UploadSpotTarget.spotIdToSend` は撮影地に名前を含むときだけ付ける）
-    func applyOpening(spot target: UploadSpotTarget?, photos: [ImagePreparer.Prepared], startPrivate: Bool) {
+    func applyOpening(spot target: UploadSpotTarget?, photos: [ImagePreparer.Prepared], startPrivate: Bool,
+                      notice: String? = nil) {
         if let target { spot = target }
+        // 読めなかった枚数は、写真を入れる最初の1回だけ言う（曲やアルバムの画面から戻っても言い直さない）
+        if let notice, !appliedInitialPhotos { errorMessage = notice }
         applyInitialPhotos(photos, startPrivate: startPrivate)
     }
 

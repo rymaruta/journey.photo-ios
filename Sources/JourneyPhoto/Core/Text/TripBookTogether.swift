@@ -54,6 +54,11 @@ enum TripBookTogether {
             endDate = try c.decodeIfPresent(String.self, forKey: .endDate)
         }
 
+        /// 写真だけをふるいに通した一冊（通報した写真、ブロックした人の写真を外す）
+        func showing(_ keep: ([Photo]) -> [Photo]) -> Book {
+            Book(members: members, photos: keep(photos), startDate: startDate, endDate: endDate)
+        }
+
         /// 旅の日付があるか（無ければサーバーは写真を返さない）
         var hasDates: Bool { TripPlanText.date(fromYMD: startDate ?? endDate) != nil }
 

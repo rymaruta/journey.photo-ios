@@ -119,10 +119,8 @@ struct TripBookView: View {
         }
         // 自分のことばを読む（人が替わったら前の人の分を消して読み直す）。人の一冊では読まない
         .task(id: isMine ? auth.userId : nil) {
-            dayWords.reset()
             dayWords.isPro = auth.isAdmin || MyProfileCache.shared.profile(for: auth.userId)?.isPro == true
-            guard isMine, auth.userId != nil else { return }
-            await dayWords.load(dayWordsBackend)
+            await dayWords.open(owner: isMine ? auth.userId : nil, backend: dayWordsBackend)
         }
         .sheet(isPresented: $showStory) {
             if let story = storySource {

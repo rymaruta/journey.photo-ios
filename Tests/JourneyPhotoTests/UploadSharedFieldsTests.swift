@@ -305,6 +305,28 @@ final class UploadSharedFieldsTests: XCTestCase {
         XCTAssertEqual(target.pickedCoords, Photo.Coords(lat: 33.0, lng: 131.0))
     }
 
+    /// 「写真の近くの場所」のチップで選んだ場所は、2枚目からも写真ごとの座標で送る（ピンが付く・2026-12-22）。
+    /// 名前を書き換えたら効かない
+    func testNearbyPlaceGivesEveryPhotoItsOwnCoords() async {
+        let mine = Photo.Coords(lat: 34.10, lng: 133.60)
+        let place = NearbyPlace(name: "父母ヶ浜", coords: Photo.Coords(lat: 34.11, lng: 133.61), kind: .sight)
+        var lead = photo(1, coords: mine)
+        lead.pickedNearby = place
+        lead.location = place.name
+        lead.pickedCoords = mine
+        let close = Photo.Coords(lat: 34.12, lng: 133.61)
+        var near = photo(2, coords: close)
+        near.copySharedFields(from: lead)
+        XCTAssertEqual(near.pickedCoords, close, "近くで撮った2枚目に、その写真の位置が付かない")
+        var bare = photo(3)
+        bare.copySharedFields(from: lead)
+        XCTAssertEqual(bare.pickedCoords, place.coordsToSend, "位置の無い写真に場所の座標が付かない")
+        lead.location = "香川のどこか"
+        var other = photo(4, coords: close)
+        other.copySharedFields(from: lead)
+        XCTAssertNil(other.pickedCoords, "書き換えた名前に前の場所の座標が付いた")
+    }
+
     /// 旅の写真からの投稿は1組に畳まない（何か所も回った旅が全部1枚目の撮影地になる）
     func testTripImportKeepsPerPhotoFields() async {
         let m = model()

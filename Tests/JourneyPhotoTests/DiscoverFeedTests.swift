@@ -172,6 +172,16 @@ final class DiscoverFeedTests: XCTestCase {
         XCTAssertEqual(memory.side(for: nil), .feed)
     }
 
+    /// ログインを確かめている間に開く見方（この端末で最後に見ていた方・2026-12-22）。人ごとの覚えは変えない
+    func testLastSideIsForTheDeviceOnly() {
+        let memory = DiscoverFeedMemory(defaults: freshDefaults())
+        XCTAssertEqual(memory.lastSide, .feed)
+        memory.noteLastSide(.list)
+        XCTAssertEqual(memory.lastSide, .list)
+        XCTAssertEqual(memory.side(for: "a"), .feed)
+        XCTAssertEqual(memory.side(for: nil), .feed)
+    }
+
     /// 見た印は新しい順に上限まで。同じ写真は後ろへ移る
     func testSeenIsCappedAndDeduplicated() {
         let memory = DiscoverFeedMemory(defaults: freshDefaults())

@@ -242,8 +242,9 @@ struct NotificationsView: View {
                 .listRowSeparator(.hidden)
                 .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
             // 写真の「一緒に行った人」の確認待ち（最高の案 21h）。あるときだけ出し、その場で認める、断るができる
-            if !companionRequests.isEmpty {
-                CompanionRequestsSection(requests: $companionRequests)
+            // お知らせを開いたまま、その人をブロックして戻ったときも外す（一覧の行と同じく描くたびに絞る）
+            if companionRequests.contains(where: { !hidden.blockedUserIds.contains($0.owner.uid) }) {
+                CompanionRequestsSection(requests: $companionRequests, blocked: hidden.blockedUserIds)
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
                     .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))

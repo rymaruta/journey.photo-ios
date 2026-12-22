@@ -11,7 +11,11 @@ struct TripBookTogetherPane: View {
 
     @EnvironmentObject private var environment: AppEnvironment
     @EnvironmentObject private var connectivity: Connectivity
+    @EnvironmentObject private var hidden: ModerationStore
 
+    /// サーバーの答えのまま（出す前の材料）
+    @State private var fetched: TripBookTogether.Book?
+    /// 画面に出す一冊。通報した写真とブロックした人の写真を外したもの（2026-12-22。前は外していなかった）
     @State private var book: TripBookTogether.Book?
     @State private var phase: Phase = .loading
     @State private var scope: TripBookTogether.Scope = .all
@@ -42,6 +46,8 @@ struct TripBookTogetherPane: View {
             .padding(.bottom, JPSpace.xl)
         }
         .accessibilityIdentifier("tripBook.pane")
+        // 写真を1枚見て戻ったときもここを通る。見ている最中に並びは変えず、戻ったときに通報とブロックを効かせる
+        .onAppear { regroup() }
         .task(id: planId) { await reload() }
         .onChange(of: scope) { _, _ in regroup() }
     }
@@ -211,6 +217,7 @@ struct TripBookTogetherPane: View {
     }
 
     private func regroup() {
+        book = fetched?.showing(hidden.snapshot.visible)
         guard let book else { days = []; return }
         days = TripBookTogether.days(TripBookTogether.photos(book, scope: scope, me: me),
                                      startDate: book.startDate, endDate: book.endDate)
@@ -219,8 +226,7 @@ struct TripBookTogetherPane: View {
     private func reload() async {
         if book == nil { phase = .loading }
         do {
-            let fetched = try await environment.tripShare.book(planId: planId)
-            book = fetched
+            fetched = try await environment.tripShare.book(planId: planId)
             regroup()
             phase = .loaded
         } catch {
@@ -235,7 +241,7 @@ struct TripBookTogetherPane: View {
         changeFailed = false
         defer { working = false }
         do {
-            book = try await environment.tripShare.setBook(planId: planId, inBook: value)
+            fetched = try await environment.tripShare.setBook(planId: planId, inBook: value)
             // やめたら「自分の写真」は空になるので、みんなの写真へ戻す
             if !value { scope = .all }
             regroup()

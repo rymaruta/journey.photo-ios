@@ -128,12 +128,29 @@ enum NotificationActions {
     }
 
     /// 送れなかったときの知らせに載せる中身。元の知らせの行き先の値だけを写す（`aps` は写さない）
-    static func failureUserInfo(_ userInfo: [AnyHashable: Any]) -> [String: String] {
+    /// 送れなかったコメントの返信は、打った文も載せる（押して写真を開いたときに欄へ戻す・`restoreReply`）
+    static func failureUserInfo(_ userInfo: [AnyHashable: Any], step: Step = .none) -> [String: String] {
         var copy: [String: String] = [:]
         for key in ["type", "photoId", "commentId", "byId", "targetUserId", "convId"] {
             if let value = userInfo[key] as? String { copy[key] = value }
         }
+        if case let .replyComment(_, _, text) = step { copy[replyTextKey] = text }
         return copy
+    }
+
+    /// 送れなかった返信の文（端末の中の知らせにだけ載せる）
+    static let replyTextKey = "jpReplyText"
+
+    /// 「返信を送れませんでした」の知らせを押した: 打った文と返信の相手を、写真のコメントの欄の書きかけに戻す（2026-12-22。
+    /// 前は「送り直せます」と言いながら、開いた欄が空だった）。もう別の文を打ちかけていたら触らない
+    static func restoreReply(_ userInfo: [AnyHashable: Any], in store: Locked<TypingDrafts> = TypingDrafts.session) {
+        guard let text = userInfo[replyTextKey] as? String, TypingDrafts.hasText(text),
+              let photoId = userInfo["photoId"] as? String, PathID.isSafe(photoId),
+              let commentId = userInfo["commentId"] as? String, PathID.isSafe(commentId) else { return }
+        let place = TypingDrafts.Place.comment(photoId)
+        guard TypingDrafts.recalled(place, from: store).isEmpty else { return }
+        TypingDrafts.remember(text, on: place, in: store)
+        TypingDrafts.rememberReply(commentId, on: place, in: store)
     }
 }
 

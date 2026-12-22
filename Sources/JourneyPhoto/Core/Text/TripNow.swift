@@ -328,6 +328,14 @@ final class TripNowProgress {
             defaults.set(oldCounts, forKey: Self.oldDefaultsKey)
         }
     }
+
+    /// 全部忘れる（ログアウトと退会。着いた場所と時刻を次の人の端末に残さない・2026-12-22）
+    func forgetAll() {
+        values = [:]
+        oldCounts = [:]
+        for key in [Self.defaultsKey, Self.oldDefaultsKey, Self.hereKey] { defaults.removeObject(forKey: key) }
+    }
+
     // MARK: - いま居る所
 
     /// その日の、最後に「着いた」を押した場所。別の日・別のプランで押したものは nil
