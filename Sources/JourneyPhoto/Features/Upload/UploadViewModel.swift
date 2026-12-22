@@ -1762,30 +1762,43 @@ final class UploadViewModel: ObservableObject {
     ///
     /// 🔴 **JPEG にするのも画面の処理の外で**（`CameraCapture` の注記）。撮影日・機種は
     /// カメラが付けた撮影情報から付け直す（無ければ撮った時刻・`ImagePreparer.applyingCaptureInfo`）
+    ///
+    /// 続けて撮って何枚か残したとき（`CameraCapture.following`・2026-12-22）は、撮った順に1枚ずつ整えて並べる
     func accept(capture: CameraCapture) {
-        preparingCaptures += 1
+        let captures = [capture] + capture.following
+        preparingCaptures += captures.count
         let prepare = prepareData
         Task { [weak self] in
-            let keep = self?.keepEditSource
-            let result: Result<(ImagePreparer.Prepared, URL?), Error> = await Task.detached(priority: .userInitiated) {
-                Result {
-                    guard let data = capture.jpegData() else { throw ImagePreparer.PrepareError.unreadable }
-                    let prepared = try prepare(data)
-                    // 編集の元は撮った JPEG（撮影情報は持たない。`prepared` は付け直したもの）
-                    return (ImagePreparer.applyingCaptureInfo(prepared, metadata: capture.metadata,
-                                                              capturedAt: capture.capturedAt),
-                            keep?(data))
+            var failure: Error?
+            for capture in captures {
+                let keep = self?.keepEditSource
+                let result: Result<(ImagePreparer.Prepared, URL?), Error> = await Task.detached(priority: .userInitiated) {
+                    Result {
+                        guard let data = capture.jpegData() else { throw ImagePreparer.PrepareError.unreadable }
+                        let prepared = try prepare(data)
+                        // 編集の元は撮った JPEG（撮影情報は持たない。`prepared` は付け直したもの）
+                        return (ImagePreparer.applyingCaptureInfo(prepared, metadata: capture.metadata,
+                                                                  capturedAt: capture.capturedAt),
+                                keep?(data))
+                    }
+                }.value
+                guard let self else {
+                    // 画面が先に閉じた。残した元は誰も消さないので、ここで消す
+                    if case .success(let (_, url)) = result, let url { try? FileManager.default.removeItem(at: url) }
+                    return
                 }
-            }.value
-            guard let self else {
-                // 画面が先に閉じた。残した元は誰も消さないので、ここで消す
-                if case .success(let (_, url)) = result, let url { try? FileManager.default.removeItem(at: url) }
-                return
+                self.preparingCaptures -= 1
+                switch result {
+                case .success(let (prepared, source)): self.append(prepared, editSource: source)
+                case .failure(let error): failure = error
+                }
             }
-            self.preparingCaptures -= 1
-            switch result {
-            case .success(let (prepared, source)):
-                self.append(prepared, editSource: source)
+            guard let self else { return }
+            if let failure {
+                self.songFailuresShown = 0
+                self.errorMessage = (failure as? LocalizedError)?.errorDescription
+                    ?? L("写真を読み込めませんでした", "Couldn't load the photo")
+            } else {
                 // **読めなかったライブラリの写真が選ばれたままなら、それを言い直す。**
                 // ただ消すと、その写真が抜けていることが二度と出ない（写真を外しても
                 // 読み直さない）。前の知らせを残すと、撮り直しで直ったカメラの失敗や
@@ -1793,10 +1806,6 @@ final class UploadViewModel: ObservableObject {
                 self.errorMessage = UploadSummary.afterCapture(unreadable: self.unreadable.count,
                                                                songFailures: self.songFailuresShown)
                 if let earlier = capture.earlierPhotoId { await self.loadEarlierPhoto(earlier) }
-            case .failure(let error):
-                self.songFailuresShown = 0
-                self.errorMessage = (error as? LocalizedError)?.errorDescription
-                    ?? L("写真を読み込めませんでした", "Couldn't load the photo")
             }
         }
     }
