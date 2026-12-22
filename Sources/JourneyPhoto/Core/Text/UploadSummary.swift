@@ -29,6 +29,15 @@ enum UploadSummary {
         cancelled ? nil : resendStart(queue: queue, failed: failed)
     }
 
+    /// この失敗で**次の写真へ進まずに止める**か（2026-12-21）。通信が届かない・時間切れのときだけ。
+    ///
+    /// 🔴 止めずに進むと、1枚目だけ届かず2枚目から上がることがある。投稿の並びは保存した順（`createdAt`）なので、
+    /// あとから送り直した1枚目が最後に回り、順番と表紙が入れ替わっていた。写真そのものの断り（言葉の判定・
+    /// 大きさ・形式）は、その1枚だけの理由なので次へ進む
+    static func stopsSending(_ error: Error) -> Bool {
+        (error as? APIError) == .unreachable
+    }
+
     /// 写真の並び（id の順）が変わっていなければ、送り直しの番号を残してよい。外した・足した・並べ替えたら下ろす
     /// （題や説明を直しただけなら残す）
     static func keepsResend<ID: Equatable>(old: [ID], new: [ID]) -> Bool {

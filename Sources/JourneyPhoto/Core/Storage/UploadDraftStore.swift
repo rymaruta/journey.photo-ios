@@ -103,6 +103,16 @@ final class UploadDraftStore {
         /// 読めなかった写真ごとの、読めた写真と合わせた並びの何番目か（`unreadableAssetIds` と同じ順・`UnreadableOrder`）。
         /// 読み直したとき、選んだ順の場所へ戻す。無い・数が合わなければ一番後ろ
         var unreadablePositions: [Int]? = nil
+        /// 「一緒に行った人」に選んだ人（2026-12-21）。前は入れておらず、開き直すと黙って消えていた。
+        /// 選んでいなければ nil。前の版の下書きには無い（nil）
+        var companions: [Companion]? = nil
+
+        /// 選んだ人（`FollowUser` の写し）。付けてよい相手かは送るときにサーバーが見る
+        struct Companion: Codable, Equatable {
+            var id: String
+            var name: String?
+            var username: String?
+        }
 
         /// スポットの紐付け（`UploadSpotTarget` の写し）
         struct Spot: Codable, Equatable {

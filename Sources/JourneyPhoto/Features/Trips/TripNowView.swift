@@ -11,6 +11,8 @@ struct TripNowDay: Equatable {
     /// 今日の日付（`YYYY-MM-DD`）
     let ymd: String
     let stops: [TripNow.Stop]
+    /// 今日の光の時刻（夜・夕方の場所で待つ先・日程の画面と同じ計算）。端末に保存した中身は時間帯の案内を持たないので nil
+    var light: TripTimes.Light? = nil
     /// 明日の1か所目（全部着いたあとの一行）
     let tomorrowFirst: String?
     /// 明日の出発の時刻（分）
@@ -22,11 +24,13 @@ struct TripNowDay: Equatable {
         guard let di = TripPlanText.todayIndex(days: plan.days, start: plan.startDate, end: plan.endDate, now: now, in: .current),
               plan.days.indices.contains(di) else { return nil }
         let lookup = TripPlanText.SpotLookup(index)
+        let spots = plan.days[di].items.compactMap { lookup.spot(for: $0) }
         let stops = plan.days[di].items.map { item -> TripNow.Stop in
             let place = TripDraft.place(for: item, index: index, places: places)
             let spot = lookup.spot(for: item)
             return TripNow.Stop(key: SavedSpotsTrip.itemKey(item), name: place.name, coords: place.coords,
-                                stay: TripTimes.stayMinutes(for: spot), times: spot?.timeKeys ?? [])
+                                stay: TripTimes.stayMinutes(for: spot), times: spot?.timeKeys ?? [],
+                                country: spot.map(TripTravel.country(of:)))
         }
         let next = di + 1
         let tomorrow = plan.days.indices.contains(next) ? plan.days[next].items.first : nil
@@ -35,7 +39,7 @@ struct TripNowDay: Equatable {
         let ymd = TripPlanText.dayDate(index: di, day: plan.days[di], start: plan.startDate, end: plan.endDate)
             ?? TripPlanText.ymd(pickedIn: .current, now)
         return TripNowDay(planId: plan.planId, title: plan.displayTitle, dayNumber: di + 1, dayIndex: di, ymd: ymd,
-                          stops: stops,
+                          stops: stops, light: TripTimes.light(TripDraft.sun(ymd: ymd, spots: spots)),
                           tomorrowFirst: tomorrow.map { TripDraft.place(for: $0, index: index, places: places).name },
                           tomorrowStart: TripStartStore.shared.minutes(planId: plan.planId, ymd: tomorrowYMD, day: next))
     }
@@ -53,10 +57,25 @@ struct TripNowDay: Equatable {
                           tomorrowFirst: next?.stops.first?.name,
                           tomorrowStart: TripStartStore.shared.minutes(planId: manifest.planId, ymd: next?.date, day: day.number))
     }
+
+    /// 何から組むか
+    enum Source: Equatable { case plan, saved, nothing }
+
+    /// 2026-12-21 判断: 圏外と判定されていなくても、**読み込みに失敗したら端末に保存した中身で組む**（弱い電波で
+    /// 「読み込めませんでした」だけになっていた）。プランは読めて観光スポットの索引だけ読めなかったときも、
+    /// 名前も時刻も出せない画面より保存した中身を出す
+    /// - `hasSaved`: 端末に保存した中身に今日の日がある
+    static func source(hasPlan: Bool, indexTried: Bool, hasIndex: Bool, hasSaved: Bool, offline: Bool,
+                       failed: Bool) -> Source {
+        if hasPlan, indexTried, hasIndex || !hasSaved { return .plan }
+        if hasSaved, offline || failed || (hasPlan && indexTried) { return .saved }
+        return .nothing
+    }
 }
 
 /// ホームの「旅の途中」の札から開く（2026-12-14・頁23の案3）。プランを読んでから「旅のいま」を出す。
-/// **圏外で端末に保存した旅があれば、それで組む**（サーバーを待たない）。今日がプランの日でなければ、今までどおり日程を開く
+/// **圏外か、読み込めなかったときは、端末に保存した旅があればそれで組む**（`TripNowDay.source`）。
+/// 今日がプランの日でなければ、今までどおり日程を開く
 struct TripNowOpenView: View {
     let planId: String
     @StateObject private var model = TripPlansModel()
@@ -69,15 +88,17 @@ struct TripNowOpenView: View {
     /// 索引を聞き終えたか（成否を問わない）。聞き終えるまでは骨組みを出す（`sp_…` を名前として見せない）
     @State private var indexTried = false
     @State private var day: TripNowDay?
+    /// 今日がプランの日に入っていない（日付を変えた・日付の無いプラン・旅が終わった）: 今までどおりの日程を出す。
+    /// 一度出したら替えない（日程を直している途中で画面を入れ替えない）
+    @State private var opensPlan = false
 
     private var manifest: OfflineTripManifest? { offline.manifest(planId) }
 
     var body: some View {
         Group {
             if let day {
-                TripNowView(day: day, offlineSaved: manifest != nil)
-            } else if model.plan(planId) != nil, indexTried {
-                // 今日がプランの日に入っていない（日付を変えた・日付の無いプラン）: 今までどおりの日程
+                TripNowView(day: day, offlineSaved: manifest != nil, refresh: { refresh() })
+            } else if opensPlan {
                 TripPlanOpenView(planId: planId, opensToday: true)
             } else if model.status == .failed {
                 ErrorBanner(title: Labels.Common.loadFailed, message: Labels.Common.checkConnection) {
@@ -92,22 +113,34 @@ struct TripNowOpenView: View {
         .webScreen()
         .task { await load() }
         .onChange(of: model.plans) { _, _ in rebuild() }
+        // 電波が戻ったらプランで組み直す
+        .onChange(of: connectivity.isOffline) { _, offline in
+            if !offline { Task { await load() } }
+        }
     }
 
     private func load() async {
-        // 圏外で保存した旅があれば、まずそれで出す（電波が戻ったらプランで組み直す）
-        if connectivity.isOffline, let manifest, let saved = TripNowDay.make(manifest: manifest) {
-            day = saved
-        }
+        // 圏外で保存した旅があれば、まずそれで出す
+        rebuild()
         // 索引とプランを同時に聞く（日程の画面の `loadSources` と同じ形）
         async let indexCall = try? await environment.spots.fetchIndex()
         await model.load(environment: environment)
+        // 読めなかったら、索引を待たずに保存した中身で出す
+        rebuild()
         let fetchedIndex = await indexCall
         if let fetchedIndex { index = fetchedIndex }
         indexTried = true
         rebuild()
+        guard let plan = model.plan(planId) else { return }
+        // 時刻帯が複数ある国の日の入りは詳細にだけ載る（日程の画面と同じ光の時刻にするため、今日の分だけ重ねる）
+        let lookup = TripPlanText.SpotLookup(index)
+        let needs = SpotDetailNeeds.indexOnly(todayItems(plan).compactMap { lookup.spot(for: $0) })
+        if !needs.isEmpty {
+            index = await environment.spots.withDetails(index, for: needs)
+            rebuild()
+        }
         // 撮影地（`location`）が今日の日程にあるときだけ、名前と座標のために写真の一覧を読む（重いので、要らない日は読まない）
-        guard let plan = model.plan(planId), needsPlaces(plan),
+        guard todayItems(plan).contains(where: { if case .location = $0 { return true } else { return false } }),
               let photos = try? await environment.gallery.fetchPhotos() else { return }
         places = await Self.buildPlaces(photos, dropped: hidden.snapshot)
         rebuild()
@@ -118,22 +151,38 @@ struct TripNowOpenView: View {
         await OffMain.run { DerivedSpot.allMergedBySlug(in: dropped.visible(photos)) }
     }
 
-    private func needsPlaces(_ plan: TripPlan) -> Bool {
+    /// 画面に名前を出す場所（今日の場所と、明日の1か所目）
+    private func todayItems(_ plan: TripPlan) -> [TripItem] {
         guard let di = TripPlanText.todayIndex(days: plan.days, start: plan.startDate, end: plan.endDate,
                                                now: Date(), in: .current),
-              plan.days.indices.contains(di) else { return false }
-        let items = plan.days[di].items + (plan.days.indices.contains(di + 1) ? Array(plan.days[di + 1].items.prefix(1)) : [])
-        return items.contains { if case .location = $0 { return true } else { return false } }
+              plan.days.indices.contains(di) else { return [] }
+        return plan.days[di].items + (plan.days.indices.contains(di + 1) ? Array(plan.days[di + 1].items.prefix(1)) : [])
     }
 
-    /// 材料が変わったときだけ組み直す（描くたびに引かない）
-    private func rebuild() {
-        guard indexTried else { return }
-        if let plan = model.plan(planId) {
-            day = TripNowDay.make(plan: plan, index: index, places: places)
-        } else if connectivity.isOffline, let manifest {
-            day = TripNowDay.make(manifest: manifest)
+    /// 材料か日付が変わったときだけ組み直す（描くたびに引かない）
+    private func rebuild(now: Date = Date()) {
+        guard !opensPlan else { return }
+        let plan = model.plan(planId)
+        let saved = manifest.flatMap { TripNowDay.make(manifest: $0, now: now) }
+        switch TripNowDay.source(hasPlan: plan != nil, indexTried: indexTried, hasIndex: !index.isEmpty,
+                                 hasSaved: saved != nil, offline: connectivity.isOffline, failed: model.status == .failed) {
+        case .plan:
+            day = plan.flatMap { TripNowDay.make(plan: $0, index: index, places: places, now: now) }
+        case .saved:
+            day = saved
+        case .nothing:
+            // 読んでいる途中は今の画面のまま。前の日の画面は残さない
+            if day?.ymd != TripPlanText.ymd(pickedIn: .current, now) { day = nil }
         }
+        let readPlan = plan != nil && indexTried
+        let readSaved = manifest != nil && (connectivity.isOffline || model.status == .failed)
+        if day == nil, readPlan || readSaved { opensPlan = true }
+    }
+
+    /// アプリが前に戻った・日付が変わった: 今日の日で組み直す。読めていなかったら読み直す
+    private func refresh() {
+        rebuild()
+        if model.status == .failed { Task { await load() } }
     }
 }
 
@@ -142,31 +191,45 @@ struct TripNowView: View {
     let day: TripNowDay
     /// 端末に保存した旅か（圏外でも見られると書くのは、そのときだけ）
     let offlineSaved: Bool
+    /// 前に戻った・日付が変わったときに、今日の日で組み直してもらう（`TripNowOpenView.refresh`）
+    let refresh: () -> Void
 
     @ObservedObject private var starts = TripStartStore.shared
-    @State private var arrived = 0
-    @State private var loadedProgress = false
+    /// 移動の見込みの控え（日程の画面と同じもの）
+    @ObservedObject private var travel = TravelEstimator.shared
+    @EnvironmentObject private var connectivity: Connectivity
+    @Environment(\.scenePhase) private var scenePhase
+    /// 着いた場所（`TripNow.arrivedKeys`）
+    @State private var arrived: Set<String> = []
     @State private var now = Date()
     @State private var onScreen = false
 
     private var start: Int { starts.minutes(planId: day.planId, ymd: day.ymd, day: day.dayIndex) }
-    private var rows: [TripNow.Row] { TripNow.rows(day.stops, arrived: arrived, start: start) }
-    private var nextIndex: Int? { TripNow.nextIndex(arrived: arrived, count: day.stops.count) }
+    private var nextIndex: Int? { TripNow.nextIndex(day.stops, arrived: arrived) }
+    private var isOffline: Bool { connectivity.isOffline || TripPlanFixture.offline }
+
+    private func rows(_ legs: [TripTravel.Leg]) -> [TripNow.Row] {
+        let arrive = TripNow.arrivals(day.stops, start: start, light: day.light,
+                                      estimates: { travel.estimates(for: $0) }, settled: { travel.isSettled($0) })
+        return TripNow.rows(day.stops, arrived: arrived, arrive: arrive)
+    }
 
     var body: some View {
-        let rows = self.rows
+        let legs = TripNow.legs(day.stops)
+        let rows = self.rows(legs)
         ScrollView {
             VStack(alignment: .leading, spacing: JPSpace.l) {
                 header
                 if day.stops.isEmpty {
                     emptyCard
                 } else if let ni = nextIndex, rows.indices.contains(ni) {
-                    nextCard(rows[ni], previous: ni > 0 ? day.stops[ni - 1] : nil)
+                    nextCard(rows[ni], previous: ni > 0 ? day.stops[ni - 1] : nil,
+                             estimate: legs.first { $0.to.number == ni + 1 }.flatMap { travel.estimates(for: $0).first })
                 } else {
                     doneCard
                 }
                 if !rows.isEmpty { todayList(rows) }
-                footer
+                footer(fromMaps: legs.contains { !travel.estimates(for: $0).isEmpty })
             }
             .padding(.horizontal, JPSpace.gutter)
             .padding(.top, JPSpace.s)
@@ -191,18 +254,43 @@ struct TripNowView: View {
         }
         .onAppear {
             onScreen = true
-            guard !loadedProgress else { return }
-            loadedProgress = true
-            arrived = TripNow.clamp(TripNowProgress.shared.arrived(planId: day.planId, ymd: day.ymd), count: day.stops.count)
+            readProgress(day)
         }
         .onDisappear { onScreen = false }
+        // 日程が変わった・次の日になった: その日の印を読み直す（前の日の「済」を持ち越さない）
+        .onChange(of: day) { _, next in readProgress(next) }
+        // 裏から戻った: 残りの時間と、今日の日を直す。上に日程を開いている間は触らない（戻ったときに読み直す）
+        .onChange(of: scenePhase) { _, phase in
+            guard phase == .active, onScreen else { return }
+            now = Date()
+            refresh()
+        }
         // 日の入りまでの残りを1分ごとに直す（画面を離れたら止まる）
         .task {
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 60_000_000_000)
-                now = Date()
+                guard !Task.isCancelled else { return }
+                tick()
             }
         }
+        // 移動の見込みを聞く（日程の画面と同じ区間・同じ控え。圏外では聞かない）
+        .task(id: travelKey(legs)) {
+            if !isOffline { travel.request(legs) }
+        }
+    }
+
+    private func travelKey(_ legs: [TripTravel.Leg]) -> String {
+        legs.map(\.key).joined(separator: ";") + (isOffline ? "#offline" : "")
+    }
+
+    private func readProgress(_ day: TripNowDay) {
+        arrived = TripNowProgress.shared.arrived(planId: day.planId, ymd: day.ymd, stops: day.stops)
+    }
+
+    /// 今の時刻を入れ直す。日付が変わっていたら、親に今日の日で組み直してもらう
+    private func tick() {
+        now = Date()
+        if TripPlanText.ymd(pickedIn: .current, now) != day.ymd { refresh() }
     }
 
     // MARK: - 見出し
@@ -225,8 +313,8 @@ struct TripNowView: View {
 
     // MARK: - 次の場所
 
-    private func nextCard(_ row: TripNow.Row, previous: TripNow.Stop?) -> some View {
-        let move = TripNow.moveLine(from: previous, to: row.stop)
+    private func nextCard(_ row: TripNow.Row, previous: TripNow.Stop?, estimate: TripTravel.Estimate?) -> some View {
+        let move = TripNow.moveLine(from: previous, to: row.stop, estimate: estimate)
         let light = lightLine(row.stop)
         return VStack(alignment: .leading, spacing: JPSpace.xs) {
             Text(eyebrow: L("次の場所", "Next stop"))
@@ -254,7 +342,7 @@ struct TripNowView: View {
                     .accessibilityHint(L("Apple のマップで、今いる所からの経路を開きます", "Opens directions in Apple Maps"))
                 }
                 Button {
-                    setArrived(row.index + 1)
+                    setArrived(TripNow.arriving(at: row.index, day.stops, arrived: arrived))
                 } label: {
                     Text(L("着いた", "I'm here"))
                         .frame(maxWidth: .infinity)
@@ -305,7 +393,7 @@ struct TripNowView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             Button {
-                setArrived(max(0, day.stops.count - 1))
+                setArrived(TripNow.makingNext(day.stops.count - 1, day.stops, arrived: arrived))
             } label: {
                 Text(L("最後の場所に戻す", "Back to the last stop"))
                     .font(JPFont.footnote)
@@ -347,7 +435,7 @@ struct TripNowView: View {
             ForEach(rows) { row in
                 Button {
                     // 行を押すと、その場所を次にする（「着いた」を押しすぎたとき・順を変えて回ったときに戻せる）
-                    setArrived(row.index)
+                    setArrived(TripNow.makingNext(row.index, day.stops, arrived: arrived))
                 } label: {
                     listRow(row)
                 }
@@ -400,7 +488,7 @@ struct TripNowView: View {
 
     // MARK: - 足元
 
-    private var footer: some View {
+    private func footer(fromMaps: Bool) -> some View {
         VStack(alignment: .leading, spacing: JPSpace.xxs) {
             if offlineSaved {
                 Label(TripNow.offlineNote, systemImage: "antenna.radiowaves.left.and.right.slash")
@@ -411,6 +499,13 @@ struct TripNowView: View {
                 Text(TripNow.estimateNote)
                     .font(JPFont.footnote)
                     .foregroundStyle(WebTheme.text3)
+            }
+            // 出どころ（Apple のマップの見込みを使ったとき・日程の画面と同じ文）
+            if fromMaps {
+                Text(TripTravel.sourceNote)
+                    .font(JPFont.footnote)
+                    .foregroundStyle(WebTheme.text3)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -430,8 +525,7 @@ struct TripNowView: View {
         .accessibilityIdentifier("tripNow.post")
     }
 
-    private func setArrived(_ value: Int) {
-        let next = TripNow.clamp(value, count: day.stops.count)
+    private func setArrived(_ next: Set<String>) {
         withAnimation(.easeOut(duration: 0.2)) { arrived = next }
         TripNowProgress.shared.set(next, planId: day.planId, ymd: day.ymd)
     }

@@ -17,6 +17,16 @@ final class UploadDoneNotifierTests: XCTestCase {
         XCTAssertEqual(UploadDoneNotifier.mainPlace([]), "")
     }
 
+    /// 途中で止まった知らせ（2026-12-21）。1枚も送れていないのに「0枚で」と言わない
+    func testStoppedWording() {
+        XCTAssertEqual(UploadDoneNotifier.stoppedTitle(done: 2, total: 5), "5枚のうち2枚で止まりました")
+        XCTAssertEqual(UploadDoneNotifier.stoppedTitle(done: 0, total: 5), "投稿を送れませんでした")
+        XCTAssertNil(UploadDoneNotifier.tab(["kind": UploadDoneNotifier.stoppedKind]), "止まったのにマイページを開く")
+        XCTAssertNotEqual(UploadDoneNotifier.stoppedIdentifier, UploadDoneNotifier.identifier, "消すと「載せました」も消える")
+        XCTAssertEqual(NotificationTap.resolve(["kind": UploadDoneNotifier.stoppedKind]), .uploadStopped)
+        XCTAssertFalse(NotificationTap.countsAsActivity(kind: UploadDoneNotifier.stoppedKind))
+    }
+
     /// 押した先: 2枚以上は旅の記録、1枚は投稿。ほかの知らせは拾わない
     func testTapOpensTripsOrPosts() {
         XCTAssertEqual(UploadDoneNotifier.tab(["kind": UploadDoneNotifier.kind, "count": 42]), .trips)
