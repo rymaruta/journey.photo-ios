@@ -435,6 +435,8 @@ enum TripBookReading {
     static func neighbors(of id: String, in books: [TripBookshelf.Book],
                           isMine: Bool) -> (previous: TripBookshelf.Book?, next: TripBookshelf.Book?) {
         let shown = books
+            // 旅行プランの白い本には開く一冊の頁が無い
+            .filter { !$0.isPlan }
             .filter { isMine || ($0.id == id) || (!$0.isPrivate && !$0.isDevice) }
             .sorted { a, b in a.start != b.start ? a.start < b.start : a.id < b.id }
         guard let index = shown.firstIndex(where: { $0.id == id }) else { return (nil, nil) }
