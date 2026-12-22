@@ -289,7 +289,8 @@ final class TripTimesTests: XCTestCase {
 
     func testTripPlanPageShowsTimes() throws {
         let page = try AppSources.text("Sources/JourneyPhoto/Features/Trips/TripPlanDetailView.swift")
-        XCTAssertTrue(page.contains("TripTimes.planMoves("))
+        // 2026-12-21: 「旅のいま」と同じ計算（`TripTimes.planDay`）に通す
+        XCTAssertTrue(page.contains("TripTimes.planDay("))
         XCTAssertTrue(page.contains("TripStartButton(start: startMinutes, open: startOpen)"))
         XCTAssertTrue(page.contains("timeCaution: time.flatMap(TripTimes.cautionLine)"))
         XCTAssertTrue(page.contains("TripTimeNote()"))

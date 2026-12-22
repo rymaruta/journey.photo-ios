@@ -60,6 +60,8 @@ struct DMInboxView: View {
     @State private var picked: DMPeerSeed?
     /// 「新しいメッセージ」で作ったグループ（シートが閉じてから積む）
     @State private var pickedGroup: GroupReady?
+    /// 「新しいメッセージ」の空の「写真を見に行く」を押した（シートが閉じてからホームへ移る）
+    @State private var browsesHome = false
     /// 空の受信箱の顔の列（フォロー中の人・読めなければ列を出さない）
     @State private var faces: [FollowUser] = []
     /// 旅行プランの会話（入っている共有プラン・2026-11-12）。読めなければ出さない（DM の一覧は止めない）
@@ -86,20 +88,10 @@ struct DMInboxView: View {
         .navigationTitle(DMText.title)
         .navigationBarTitleDisplayMode(.inline)
         .navigationDestination(item: $route) { route in
-            switch route {
-            case .conversation(let id):
-                DMConversationView(conversationId: id)
-            case .requests:
-                DMRequestsView()
-            case .start(let peer):
-                if let id = DMStart.conversationId(me: auth.userId, peer: peer.id) {
-                    DMConversationView(conversationId: id, startingWith: peer)
-                }
-            case .trip(let planId):
-                TripPlanOpenView(planId: planId, startTab: .chat)
-            case .group(let open):
-                GroupConversationView(groupId: open.groupId, seed: open.seed, notice: open.notice, onLeft: { self.route = nil })
-            }
+            // 会話を開いたまま別の会話の知らせを押したとき、前の会話の画面の状態（読んだ通、打ちかけの文、名前）を
+            // 引き継がない（お知らせの `NotificationsView` と同じ理由と形・2026-12-21）
+            destinationView(route)
+                .id(route)
         }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -107,6 +99,11 @@ struct DMInboxView: View {
             }
         }
         .sheet(isPresented: $showNewMessage, onDismiss: {
+            if browsesHome {
+                browsesHome = false
+                TabRouter.shared.openHome()
+                return
+            }
             if let ready = pickedGroup {
                 pickedGroup = nil
                 route = .group(GroupOpen.created(ready))
@@ -124,6 +121,9 @@ struct DMInboxView: View {
                     showNewMessage = false
                 }, onGroup: { ready in
                     pickedGroup = ready
+                    showNewMessage = false
+                }, onBrowse: {
+                    browsesHome = true
                     showNewMessage = false
                 })
                 .toolbar {
@@ -144,6 +144,25 @@ struct DMInboxView: View {
         .onChange(of: auth.userId) { _, _ in route = nil; trips = [] }
         .onAppear { takeOpenRequest() }
         .onChange(of: openConversation) { _, _ in takeOpenRequest() }
+    }
+
+    /// 積む画面
+    @ViewBuilder
+    private func destinationView(_ route: DMRoute) -> some View {
+        switch route {
+        case .conversation(let id):
+            DMConversationView(conversationId: id)
+        case .requests:
+            DMRequestsView()
+        case .start(let peer):
+            if let id = DMStart.conversationId(me: auth.userId, peer: peer.id) {
+                DMConversationView(conversationId: id, startingWith: peer)
+            }
+        case .trip(let planId):
+            TripPlanOpenView(planId: planId, startTab: .chat)
+        case .group(let open):
+            GroupConversationView(groupId: open.groupId, seed: open.seed, notice: open.notice, onLeft: { self.route = nil })
+        }
     }
 
     /// 通知から開く会話を積む（1回だけ）

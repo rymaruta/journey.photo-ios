@@ -699,8 +699,15 @@ struct UserProfileView: View {
                 // 押してからログインまで間が空くので、済んだことを一言で知らせる（案の模型 A4）
                 toasts.show(ProfileLine.followedNotice(name: model.shownName))
             }
-            await StoryRingDirectory.shared.refresh(environment: environment, auth: auth)
+            await refreshAfterFollow()
         }
+    }
+
+    /// フォローした・外したあと、見え方の変わるものだけ読み直す: 「フォロワーのみ」の写真と、顔の輪のストーリー
+    /// （ストーリーは読めなければ前の控えのまま・失敗の控えで圏外のたびには読まない・`StoryRingDirectory`）
+    private func refreshAfterFollow() async {
+        await model.reloadPhotosIfFollowChanged(userId: userId, environment: environment)
+        await StoryRingDirectory.shared.refresh(environment: environment, auth: auth)
     }
 
     /// 「フォローする」（白 94% に墨）／「フォロー中 ▾」（線）。板 v2 UserProfile の見出しのボタン
@@ -724,8 +731,7 @@ struct UserProfileView: View {
             } else {
                 Task {
                     await model.toggleFollow(userId: userId, environment: environment, follow: true)
-                    // フォローで見えるストーリーが変わる。顔の輪の控えを読み直す
-                    await StoryRingDirectory.shared.refresh(environment: environment, auth: auth)
+                    await refreshAfterFollow()
                 }
             }
         } label: {
@@ -740,9 +746,7 @@ struct UserProfileView: View {
             // 書いても、「外す」を選んだのに follow を送らない
             Task {
                 await model.toggleFollow(userId: userId, environment: environment, follow: false)
-                // 外したら見えなくなるストーリーがある。顔の輪の控えを読み直す（読めなければ前の控えのまま・
-                // 失敗の控えで圏外のたびには読まない・`StoryRingDirectory`）
-                await StoryRingDirectory.shared.refresh(environment: environment, auth: auth)
+                await refreshAfterFollow()
             }
         }
     }
@@ -806,6 +810,10 @@ final class UserProfileViewModel: ObservableObject {
     /// ブロックが受け付けられた回数。**ブロックで変わるのは「フォロー中か」だけ**なので、
     /// こちらはフォロワー数を止めない
     private var blockWrites = 0
+    /// フォローが変わって、まだ写真を読み直していない（`reloadPhotosIfFollowChanged`）
+    private var photosNeedReload = false
+    /// 写真を読む回。**後から始まった回があれば、前の回は書かない**（フォローの前に読み始めた一覧で戻さない）
+    private var photoReads = 0
 
     /// 前回の読み込みで見ていた人
     private var lastViewerId: String??
@@ -902,10 +910,27 @@ final class UserProfileViewModel: ObservableObject {
                 followReadFor = viewerId
             }
         }
+        await readPhotos(userId: userId, environment: environment, blocks: blocks, current: current)
+    }
+
+    /// フォローが変わったら、限定公開の控えを古いにして、写真だけ読み直す（2026-12-21。前は「フォロワーのみ」の写真が、
+    /// 頁を開き直すまで出ない・外しても残っていた）。**読み終えるまで今の格子のまま**（骨格に戻さない・跳ねさせない）
+    func reloadPhotosIfFollowChanged(userId: String, environment: AppEnvironment) async {
+        guard photosNeedReload else { return }
+        photosNeedReload = false
+        await environment.gallery.expireRestricted()
+        let seq = loadSeq
+        await readPhotos(userId: userId, environment: environment, blocks: blockWrites) { seq == self.loadSeq }
+    }
+
+    private func readPhotos(userId: String, environment: AppEnvironment, blocks: Int, current: () -> Bool) async {
+        photoReads += 1
+        let read = photoReads
         // **その人の写真は公開 JSON から絞る。** 「ある人の公開写真」を返す
         // 口が api-user に無いため（Web も静的ページを書き出している）
         let all = try? await environment.gallery.fetchPhotos()
-        guard current() else { return }
+        // 後から始まった回があれば書かない。ただし、まだ何も出していなければ先に出す（後の回が書き直す）
+        guard current(), read == photoReads || photoCount == .pending else { return }
         // 読んでいる間にブロックした（`block` が格子を空にした）なら、写真を戻さない。
         // **失敗とも言わない**——取れなかった枝（下の else）に落とすと、初回は
         // 「読み込めませんでした」が出ていた（84aaf23 の回帰）
@@ -1012,6 +1037,7 @@ final class UserProfileViewModel: ObservableObject {
             // 次の人の読み込みも直さなくなる）
             guard lastViewerId == viewer else { return }
             followWrites += 1
+            photosNeedReload = true
             isFollowing = result.following
             // サーバーの答えは確かな値——外したあとにフォローし直すとき、また取り直しに行かない
             followUnknown = false

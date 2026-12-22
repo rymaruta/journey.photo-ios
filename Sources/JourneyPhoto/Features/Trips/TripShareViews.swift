@@ -608,14 +608,24 @@ struct TripPlanOpenView: View {
     var opensToday = false
     @StateObject private var model = TripPlansModel()
     @EnvironmentObject private var environment: AppEnvironment
+    @EnvironmentObject private var offline: OfflineTripStore
+    @EnvironmentObject private var connectivity: Connectivity
+    /// 一度読めなかった（読み直している間も、出している保存した中身を引っ込めない）
+    @State private var failedOnce = false
+    /// この画面がいちばん上に出ているか（保存した場所を開いている間は、読み直して画面を入れ替えない）
+    @State private var onTop = false
 
     var body: some View {
         Group {
             if model.plan(planId) != nil {
                 TripPlanDetailView(planId: planId, model: model, startTab: startTab, opensToday: opensToday)
+            } else if Self.showsSaved(status: model.status, offline: connectivity.isOffline, failedOnce: failedOnce),
+                      let manifest = offline.manifest(planId) {
+                // 2026-12-21 判断: 圏外や弱い電波で読めなければ、端末に保存した旅を出す（「読み込めませんでした」で止めない）
+                OfflineTripView(manifest: manifest, retry: { Task { await load() } }, retrying: model.status == .loading)
             } else if model.status == .failed {
                 ErrorBanner(title: Labels.Common.loadFailed, message: Labels.Common.checkConnection) {
-                    Task { await model.load(environment: environment) }
+                    Task { await load() }
                 }
             } else if model.status == .loaded {
                 ErrorBanner(message: L("プランが見つかりません", "Trip not found"))
@@ -624,6 +634,27 @@ struct TripPlanOpenView: View {
             }
         }
         .webScreen()
-        .task { await model.load(environment: environment) }
+        .onAppear { onTop = true }
+        .onDisappear { onTop = false }
+        .task { await load() }
+        // 電波が戻ったら読み直す（上に何か開いているときは、戻ったときに上の `.task` が読み直す）
+        .onChange(of: connectivity.isOffline) { _, offline in
+            if !offline, onTop, model.plan(planId) == nil { Task { await load() } }
+        }
+    }
+
+    /// プランが手元に無いときに、端末に保存した旅を出すか（保存していなければ今までどおりの帯）。
+    /// 読めた一覧に無かった（消された）ときは出さない
+    nonisolated static func showsSaved(status: TripPlansModel.Status, offline: Bool, failedOnce: Bool) -> Bool {
+        switch status {
+        case .loaded: return false
+        case .failed: return true
+        case .loading: return offline || failedOnce
+        }
+    }
+
+    private func load() async {
+        await model.load(environment: environment)
+        if model.status == .failed { failedOnce = true }
     }
 }

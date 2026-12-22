@@ -287,4 +287,71 @@ final class UploadLoadingWaysOutTests: XCTestCase {
         model.noteSignedInUser("u3")
         XCTAssertNil(model.draftOwner)
     }
+
+    // MARK: - 「追加」で開く写真選びの印（2026-12-21）
+
+    /// 🔴 写真の一覧から選んだ写真は、OS の写真選びにも印が付く。選び足しても同じ写真が2枚入らず、書いた題も残る
+    func testGridPhotosAreMarkedInTheSystemPicker() async {
+        let model = model()
+        model.readLibraryAsset = { _, _ in Data([1]) }
+        model.loadPickedData = { _ in Data([2]) }
+        await model.loadLibraryAssets(["a", "b"])
+        XCTAssertEqual(model.pickerItems.map(\.itemIdentifier), ["a", "b"], "「追加」を開いても印が付かない")
+        model.items[0].title = "海"
+        XCTAssertFalse(model.isLoadingPicked)
+
+        // 写真選びが返す選択: 前の2枚と、足した1枚
+        model.pickerItems = [PhotosPickerItem(itemIdentifier: "a"), PhotosPickerItem(itemIdentifier: "b"),
+                             PhotosPickerItem(itemIdentifier: "c")]
+        await waitUntil("足した1枚が並ぶ") { model.items.count == 3 && !model.isLoadingPicked }
+        XCTAssertEqual(model.items.map(\.pickerItem?.itemIdentifier), ["a", "b", "c"], "同じ写真が2枚入った")
+        XCTAssertEqual(model.items[0].title, "海")
+
+        // 印を外したら、並びからも外れる
+        model.pickerItems = [PhotosPickerItem(itemIdentifier: "a"), PhotosPickerItem(itemIdentifier: "c")]
+        await waitUntil("外した1枚が消える") { model.items.count == 2 }
+        XCTAssertEqual(model.items.map(\.pickerItem?.itemIdentifier), ["a", "c"])
+
+        // もう並んでいる写真は、一覧の道からも読まない
+        let again = await model.loadLibraryAssets(["a"])
+        XCTAssertFalse(again)
+        XCTAssertEqual(model.items.count, 2)
+    }
+
+    /// 写真選びの上限は「10 − 印の付かない写真」。印の付く写真は写真選びの側が数える
+    func testPickerLimitCountsPhotosThatCannotBeMarked() async {
+        let model = model()
+        model.readLibraryAsset = { id, _ in id == "bad" ? nil : Data([1]) }
+        XCTAssertEqual(model.pickerLimit, 10)
+        await model.loadLibraryAssets(["a", "b"])
+        XCTAssertEqual(model.pickerLimit, 10)
+        // カメラの写真は印が付かない
+        let camera = ImagePreparer.Prepared(data: Data([9]), fileName: "p.jpg", contentType: "image/jpeg",
+                                            exif: nil, coords: nil, takenOn: nil)
+        for _ in 0..<3 { model.append(camera) }
+        XCTAssertEqual(model.pickerLimit, 7)
+        XCTAssertFalse(model.isFull)
+        for _ in 0..<5 { model.append(camera) }
+        XCTAssertTrue(model.isFull)
+        XCTAssertEqual(model.pickerLimit, 2)
+
+        let failed = self.model()
+        failed.readLibraryAsset = { id, _ in id == "bad" ? nil : Data([1]) }
+        await failed.loadLibraryAssets(["a", "bad"])
+        XCTAssertEqual(failed.pickerLimit, 9, "読み直せる写真の席を空けていない")
+        // 読めなかった写真を写真選びで選び直したら、「もう一度読み込む」には残さない
+        failed.loadPickedData = { _ in Data([2]) }
+        failed.pickerItems = [PhotosPickerItem(itemIdentifier: "a"), PhotosPickerItem(itemIdentifier: "bad")]
+        await waitUntil("選び直した1枚が並ぶ") { failed.items.count == 2 && !failed.isLoadingPicked }
+        XCTAssertTrue(failed.unreadableAssets.isEmpty, "あとで読み直すと2枚になる")
+    }
+
+    /// カメラの写真（印なし）は、選び直しで外れない
+    func testUnmarkedPhotosStayWhenReselecting() {
+        let a = PhotosPickerItem(itemIdentifier: "a")
+        let b = PhotosPickerItem(itemIdentifier: "b")
+        let diff = PickerReconcile.reconcile(items: [nil, a], picked: [b, b])
+        XCTAssertEqual(diff.keep, [true, false])
+        XCTAssertEqual(diff.added, [b])
+    }
 }
