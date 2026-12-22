@@ -98,7 +98,8 @@ struct NotificationsView: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: JPSpace.xs) {
                 ForEach(NotificationFilter.allCases) { option in
-                    PillChip(title: option.label, selected: filter == option) {
+                    // 種類ごとの未読の数（「すべて」と 0 件には出さない・最高の案「新しい案」5）
+                    PillChip(title: option.label, count: chipUnread(option), selected: filter == option) {
                         filter = option
                     }
                 }
@@ -117,6 +118,13 @@ struct NotificationsView: View {
         Self.shown(model.rows, blocked: hidden.blockedUserIds, filter: filter)
     }
 
+    /// チップに添える未読の数（`Self.unreadCount`）。0 と「すべて」は nil
+    private func chipUnread(_ option: NotificationFilter) -> Int? {
+        guard option != .all else { return nil }
+        let n = Self.unreadCount(model.rows, unreadIds: model.unreadIds, blocked: hidden.blockedUserIds, filter: option)
+        return n > 0 ? n : nil
+    }
+
     /// 1件ぶん。**押せるようにする**——行き止まりの一覧は「壊れている」に見える。
     /// 行き先が分からないものは押せないまま出す（空振りを作らない）
     private func rowLink(_ entry: NotificationText.Entry) -> some View {
@@ -124,8 +132,9 @@ struct NotificationsView: View {
         return NotificationRow(entry: entry, following: model.following,
                                followBackSending: model.followBackSending,
                                onFollowBack: { await model.followBack($0, environment: environment) },
-                               onOpen: target.map { target in { open(target) } },
-                               onOpenProfile: { route = .user($0) },
+                               // 押した行の未読の点は、その場で消す（最高の案「新しい案」5・2026-12-21。前は開き直すまで残った）
+                               onOpen: target.map { target in { model.markRead(entry.memberIds); open(target) } },
+                               onOpenProfile: { model.markRead(entry.memberIds); route = .user($0) },
                                isOpening: target.map(model.isFinding) ?? false)
     }
 
@@ -285,6 +294,17 @@ struct NotificationsView: View {
                         .padding(.bottom, JPSpace.xxs)
                 }
             }
+            // 一覧の終わりの一言（下まで見た人に、続きがあるのか分からないままにしない）
+            if !rows.isEmpty, !model.isLoading {
+                Text(NotificationText.endOfList)
+                    .font(JPFont.caption)
+                    .foregroundStyle(WebTheme.text3)
+                    .frame(maxWidth: .infinity, alignment: .center)
+                    .padding(.vertical, JPSpace.l)
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                    .accessibilityIdentifier("notifications.end")
+            }
         }
         // v2: 行を札で囲まない（板の行は黒地にそのまま並ぶ）
         .listStyle(.plain)
@@ -349,6 +369,12 @@ extension NotificationsView {
     /// ブロックして戻ると、読み直すまでその人の名前・顔・行が残っていた。
     /// 種類の分からないお知らせは「すべて」にだけ出す——捨てると届いたことが伝わらないし、
     /// 当て推量で仕分けると嘘になる
+    /// その種類の未読の行の数（一覧に出す行と同じ絞り方で数える）
+    nonisolated static func unreadCount(_ rows: [AppNotification], unreadIds: Set<String>, blocked: Set<String>,
+                                        filter: NotificationFilter) -> Int {
+        shown(rows, blocked: blocked, filter: filter).filter { unreadIds.contains($0.id) }.count
+    }
+
     nonisolated static func shown(_ rows: [AppNotification], blocked: Set<String>,
                                   filter: NotificationFilter) -> [AppNotification] {
         BlockFilter.notifications(rows, blocked: blocked).filter { row in
@@ -792,6 +818,12 @@ final class NotificationsViewModel: ObservableObject {
     /// シートは人が替わっても閉じないので、捨てないと次の人のログイン直後に
     /// 前の人の行が描かれ、押すと前の人の写真（下書きを含む）が開いていた。
     /// 走っている前の人の読み込みの答えも、世代を進めて書かせない
+    /// 押した行を既読にする（端末の中だけ。サーバーは一覧を読めた時点で全部を既読にしている）
+    func markRead(_ ids: [String]) {
+        guard !ids.isEmpty, !unreadIds.isDisjoint(with: ids) else { return }
+        unreadIds.subtract(ids)
+    }
+
     func forget() {
         userEra += 1
         generation += 1

@@ -63,6 +63,8 @@ struct SearchView: View {
     /// 字をそろえ終えた索引（`SearchSpotHits.prepare`）。当てる材料・別名が替わったら**主スレッドの外で**作り直す
     /// （2026-11-13 判断・札 #590）。作り直している間は前のものを使う
     @State private var spotSearchIndex: OfficialSpotIndex.Prepared?
+    /// 0件のときの「もしかして」（`SpotSuggest`・最高の案「新しい案」2）。語が変わったときだけ、主スレッドの外で作る
+    @State private var didYouMean: (query: String, spots: [OfficialSpot]) = ("", [])
     /// `spotSearchIndex` を作った世代（`spotMaterialGeneration` のどれで作ったか）
     @State private var spotSearchIndexGeneration: Int?
     /// 当てる材料（`SearchSpotHits.sameMaterial`）か別名が替わったときだけ進む。詳細を重ねただけでは進まない
@@ -1952,6 +1954,10 @@ struct SearchView: View {
                     .font(JPFont.stateTitle)
                     .foregroundStyle(WebTheme.text)
                     .multilineTextAlignment(.center)
+                // 観光スポットにも当たらないときは、名前と読みの近いものを「もしかして」で（3件まで）
+                if spotHitsResult.isEmpty, !spotHitsResult.pending, didYouMean.query == searched, !didYouMean.spots.isEmpty {
+                    didYouMeanList(didYouMean.spots)
+                }
                 // 打った語を地図へ持っていく（地図で打ち直させない。タグの語は除く）。
                 // 2026-11-16 判断（A10・案の模型）: 0件の画面の一手なので**主ボタン**（写真の無い画面＝真鍮の塗りに墨・高さ 50）
                 Button { tabRouter.openMap(query: model.scope.mapQuery(for: searched)) } label: {
@@ -1968,7 +1974,39 @@ struct SearchView: View {
             .frame(maxWidth: .infinity)
             .padding(.horizontal, 16)
             .padding(.vertical, 24)
+            .task(id: searched) {
+                let query = searched, spots = officialSpots
+                let found = await Task.detached(priority: .userInitiated) {
+                    SpotSuggest.closest(query: query, spots: spots)
+                }.value
+                didYouMean = (query, found)
+            }
         }
+    }
+
+    /// 「もしかして」の行（押すとその観光スポットの頁）。札は撮影スポットの節と同じ `JPCard`
+    private func didYouMeanList(_ spots: [OfficialSpot]) -> some View {
+        VStack(alignment: .leading, spacing: JPSpace.xs) {
+            Text(SpotSuggest.heading)
+                .font(JPFont.footnote)
+                .foregroundStyle(WebTheme.text2)
+                .accessibilityAddTraits(.isHeader)
+            JPCard {
+                ForEach(Array(spots.enumerated()), id: \.element.id) { i, spot in
+                    if i > 0 { JPCardDivider() }
+                    NavigationLink {
+                        OfficialSpotView(spot: spot, spots: officialSpots, photos: model.everything,
+                                         photosKnown: SpotScreen.photosKnown(loadFailed: model.loadFailed || !model.hasLoaded,
+                                                                             photos: model.everything))
+                    } label: {
+                        spotRow(spot)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityIdentifier("search.didYouMean")
     }
 }
 

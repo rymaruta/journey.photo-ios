@@ -152,13 +152,19 @@ enum PhotoQuery {
     /// （`SearchScope.prompt`・板 Search の欄の字）なのに、説明を探していなかった。
     /// 説明は長いので、探す画面は一覧が変わったときに `searchTexts` で畳んだ字を作っておき、
     /// `texts` に渡す（描くたびに全写真の説明を畳み直さない）。無い写真はその場で作る
+    ///
+    /// 2026-12-21（最高の案「新しい案」2）: かなと「ヶ」もそろえ、空白も見ない（`SearchFold`）。「キヨミズ」で「清水寺（きよみずでら）」の
+    /// タグに、「清水 寺」で「清水寺」に当たる。欄と欄の間は空白ではなく区切りの字でつなぐ（題の終わりと説明の頭をまたいで当てない）
     static func match(_ photos: [Photo], query: String, texts: [String: String] = [:]) -> [Photo] {
-        let needle = query.folding(options: [.caseInsensitive, .widthInsensitive], locale: nil)
+        let needle = SearchFold.compact(SearchFold.loose(query))
         guard !needle.isEmpty else { return [] }
         return photos.filter { photo in
             (texts[photo.id] ?? searchText(photo)).contains(needle)
         }
     }
+
+    /// 欄と欄、タグとタグの区切り（打てない字。語がまたいで当たらない）
+    static let fieldSeparator = "\u{1F}"
 
     /// `match` が当てる字（畳んだもの）
     static func searchText(_ photo: Photo) -> String {
@@ -167,9 +173,9 @@ enum PhotoQuery {
             photo.paragraphs.joined(separator: " "),
             photo.location ?? "",
             photo.category ?? "",
-            (photo.tags ?? []).joined(separator: " "),
-        ].joined(separator: " ")
-            .folding(options: [.caseInsensitive, .widthInsensitive], locale: nil)
+            (photo.tags ?? []).joined(separator: fieldSeparator),
+        ].map { SearchFold.compact(SearchFold.loose($0)) }
+            .joined(separator: fieldSeparator)
     }
 
     /// 写真 id → `searchText`。一覧が変わったときに1回だけ作る
