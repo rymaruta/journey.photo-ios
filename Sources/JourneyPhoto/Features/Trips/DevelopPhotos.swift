@@ -6,14 +6,39 @@ enum DevelopPhotos {
 
     /// 選んだ写真を読んで整え、今の投稿の画面に並べて開く（見直しの画面が閉じきってから呼ぶ）。
     /// 公開範囲は `DevelopTrips.startsPublic`（2026-12-21 から公開で始める）。題と公開範囲は投稿の画面で決める
+    ///
+    /// 1枚も読めなければ（iCloud にある写真を圏外で読んだ回など）投稿の画面は開かず、知らせと「もう一度」を出す（2026-12-22。
+    /// 前は押しても何も起きず、ホームの札だけが消えていた）。何枚か読めなければ、開いた投稿の画面で枚数を言う。
+    /// `opened` は投稿の画面を開くときに1回だけ呼ぶ（ホームは、ここで初めて札を下ろす）
     @MainActor
-    static func openUploadScreen(ids: [String], trip: LibraryTrip, published: Bool = DevelopTrips.startsPublic) {
+    static func openUploadScreen(ids: [String], trip: LibraryTrip, published: Bool = DevelopTrips.startsPublic,
+                                 toasts: ToastCenter, opened: @escaping @MainActor () -> Void = {}) {
         Task {
             let loaded = await prepare(ids: ids, trip: trip)
-            guard !loaded.photos.isEmpty else { return }
-            TabRouter.shared.openDevelopUpload(loaded.photos, published: published)
+            guard !loaded.photos.isEmpty else {
+                toasts.show(unreadable, kind: .failure, actionTitle: Labels.Common.retry) {
+                    openUploadScreen(ids: ids, trip: trip, published: published, toasts: toasts, opened: opened)
+                }
+                return
+            }
+            opened()
+            TabRouter.shared.openDevelopUpload(loaded.photos, published: published, notice: missingNotice(loaded.failed))
         }
     }
+
+    static var unreadable: String {
+        L("写真を読み込めませんでした。電波のある所でもう一度お試しください",
+          "Couldn't load your photos. Try again where you have a signal.")
+    }
+
+    /// 読めなかった枚数（無ければ nil）
+    static func missingNotice(_ failed: Int) -> String? {
+        guard failed > 0 else { return nil }
+        return L("\(failed)枚は読み込めませんでした", "\(failed) photo(s) couldn't be loaded")
+    }
+
+    /// 1枚を読むのを待つ上限（秒）。iCloud から届かない1枚で、押したあと何も起きないままにしない（投稿の画面の読み込みと同じ60秒）
+    static let loadTimeout: Double = 60
 
     static func prepare(ids: [String], trip: LibraryTrip) async -> (photos: [ImagePreparer.Prepared], failed: Int) {
         let byId = Dictionary(trip.shots.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
@@ -22,7 +47,8 @@ enum DevelopPhotos {
         var failed = 0
         for id in ids {
             if Task.isCancelled { break }
-            guard let shot = byId[id], let data = await imageData(for: id) else {
+            guard let shot = byId[id],
+                  let data = await AsyncTimeout.firstWithin(seconds: loadTimeout, { await imageData(for: id) }) else {
                 failed += 1
                 continue
             }

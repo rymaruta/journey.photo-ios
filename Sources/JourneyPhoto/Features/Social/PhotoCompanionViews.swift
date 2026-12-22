@@ -157,7 +157,9 @@ struct PhotoCompanionsLine: View {
     private var isMine: Bool { PhotoOwnership.isMine(photo: photo, me: auth.userId) }
 
     var body: some View {
-        Group {
+        // 🔴 **`Group` にしない**（2026-12-22）。読む前は中身が空で、空の `Group` に付けた `.task` は走らないことがある
+        // ——走らないと読み込みが始まらず、一緒に行った人の行がずっと出ない（`PassHomeSlot` の注記と同じ）
+        VStack(alignment: .leading, spacing: 0) {
             if let listing, !listing.companions.isEmpty || (listing.canEdit && isMine) {
                 VStack(alignment: .leading, spacing: JPSpace.xs) {
                     HStack(alignment: .firstTextBaseline, spacing: JPSpace.xs) {
@@ -290,6 +292,8 @@ struct PhotoCompanionsLine: View {
 /// その場で認める、断るができる
 struct CompanionRequestsSection: View {
     @Binding var requests: [CompanionService.Request]
+    /// ブロックした人からの確認は出さない（お知らせを開いたままブロックした回も・2026-12-22）
+    let blocked: Set<String>
 
     @EnvironmentObject private var environment: AppEnvironment
     @ToastSender private var toasts
@@ -300,7 +304,7 @@ struct CompanionRequestsSection: View {
             Text(PhotoCompanions.requestsTitle)
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(WebTheme.text2)
-            ForEach(requests) { request in row(request) }
+            ForEach(requests.filter { !blocked.contains($0.owner.uid) }) { request in row(request) }
         }
         .padding(.horizontal, JPSpace.gutter)
         .padding(.vertical, JPSpace.s)

@@ -42,7 +42,7 @@ enum DevelopTrips {
     }
 
     /// 初めから選んでおく写真（旅の並び＝日時順の id）。**今の自動の選び方**（日ごとにばらける・`LibraryTrips.spreadPick`）
-    /// 今日撮った写真の一冊は、位置の無い写真も選ぶ（`TodayDraft.frames`・2026-12-21）
+    /// 今日撮った写真の一冊は `TodayDraft.frames`（位置の付いた写真から。1枚も無い日だけ全部から・2026-12-22）
     static func frames(of trip: LibraryTrip, limit: Int = frameLimit) -> [String] {
         if TodayDraft.isToday(trip) { return TodayDraft.frames(of: trip, limit: limit) }
         return LibraryTrips.spreadPick(trip, limit: limit)

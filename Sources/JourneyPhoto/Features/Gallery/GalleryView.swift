@@ -96,6 +96,8 @@ struct GalleryView: View {
     @State private var homeSide: DiscoverFeedMemory.Side?
     /// 発見フィードを一度でも開いたか（開くまでは作らない。開いた後は一覧と並べて残し、戻っても位置を失わない）
     @State private var discoverBuilt = false
+    /// ログインの確認中に押して選んだ見方（確認が終わったら本人の分として覚える・`loadHomeSide`）
+    @State private var pickedSideWhileResolving: DiscoverFeedMemory.Side?
     /// フィードを開いたまま「ホーム」をもう一度押した数（次の写真へ送る合図）
     @State private var discoverNextRequests = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -192,7 +194,7 @@ struct GalleryView: View {
         // **ログイン状態が決まってから範囲を決める**（範囲は選んでいるフィードが決める）。
         // フォロー中の一覧は、その範囲を選ぶ人にだけ要る
         // 「一覧 | フィード」のどちらで開くかは人ごとに覚える（人が替わったら、その人の最後の方で開き直す）
-        .task(id: auth.userId) { loadHomeSide() }
+        .task(id: auth.state) { loadHomeSide() }
         .tabRouterHooks { tabRouter in
             Color.clear.onChange(of: tabRouter.homeTopRequests) { _, _ in
                 // フィードを見ているときの「ホーム」は次の写真へ（一覧の頭へ戻すのは一覧のときだけ）
@@ -429,6 +431,13 @@ struct GalleryView: View {
     /// サイトのリンクで開いた頁をアプリの画面で開く（札 #545 の第2段・2026-12-16）。**開けないときは一言を出す**
     /// （リンクを押したのに、ホームが出ただけで何も起きない、にしない）
     private func openSiteLink(_ link: SiteLink) async {
+        // 冷えた起動では、ログインの確認が終わってから引き当てる（2026-12-22）。確認中は自分が誰か分からず、
+        // 自分の非公開の写真が「見つからない」になり、自分の頁が人の頁の形で開いていた。長くても10秒で進む
+        let asked = Date()
+        while !Task.isCancelled, auth.isResolving, Date().timeIntervalSince(asked) < 10 {
+            try? await Task.sleep(nanoseconds: 100_000_000)
+        }
+        guard !Task.isCancelled else { return }
         let found = await SiteLinkFinder.find(link, environment: environment, me: auth.userId, hiding: hidden.snapshot,
                                               offline: connectivity.isOffline)
         guard !Task.isCancelled else { return }
@@ -707,9 +716,22 @@ struct GalleryView: View {
 
     private static let feedTopID = "home-feed-top"
 
-    /// 「一覧 | フィード」のどちらで開くかを読む（UI テストは既定で一覧。`PreviewSession.homeSide`）
+    /// 「一覧 | フィード」のどちらで開くかを読む（UI テストは既定で一覧。`PreviewSession.homeSide`）。
+    /// ログインの確認中は、この端末で最後に見ていた方で開いておき、確認が終わったら本人の見方にする
     private func loadHomeSide() {
-        let side = PreviewSession.homeSide ?? DiscoverFeedMemory().side(for: auth.userId)
+        let memory = DiscoverFeedMemory()
+        let side: DiscoverFeedMemory.Side
+        if let fixed = PreviewSession.homeSide {
+            side = fixed
+        } else if auth.isResolving {
+            side = memory.lastSide
+        } else {
+            // 確認中に押して選んだ分は、本人の選んだこととして残す
+            if let picked = pickedSideWhileResolving { memory.setSide(picked, for: auth.userId) }
+            pickedSideWhileResolving = nil
+            side = memory.side(for: auth.userId)
+            memory.noteLastSide(side)
+        }
         homeSide = side
         if side == .feed { discoverBuilt = true }
     }
@@ -723,7 +745,11 @@ struct GalleryView: View {
         } else {
             withAnimation(.easeInOut(duration: 0.2)) { homeSide = side }
         }
-        if PreviewSession.homeSide == nil {
+        guard PreviewSession.homeSide == nil else { return }
+        DiscoverFeedMemory().noteLastSide(side)
+        if auth.isResolving {
+            pickedSideWhileResolving = side
+        } else {
             DiscoverFeedMemory().setSide(side, for: auth.userId)
         }
     }

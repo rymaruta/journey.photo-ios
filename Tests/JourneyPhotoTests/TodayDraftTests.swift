@@ -37,8 +37,20 @@ final class TodayDraftTests: XCTestCase {
         XCTAssertEqual(trip.postedCount, 0)
     }
 
-    /// 旅と違い、位置の無い写真も初めから選ぶ（今日撮った写真は今日の写真だと確か）
-    func testFramesIncludeShotsWithoutLocation() throws {
+    /// 位置の付いた写真があれば、それだけを初めから選ぶ（保存した画像やもらった写真を、選んだ形で公開へ送らない・2026-12-22）
+    func testSavedImagesAreShownButNotPicked() throws {
+        let mixed = [LibraryShot(id: "cam1", date: date(21, 9), lat: 35.3, lng: 139.5),
+                     LibraryShot(id: "saved", date: date(21, 10), lat: nil, lng: nil),
+                     LibraryShot(id: "cam2", date: date(21, 11), lat: 35.3, lng: 139.5)]
+        let trip = try XCTUnwrap(TodayDraft.trip(shots: mixed, posted: [], now: date(21, 20), timeZone: tokyo))
+        XCTAssertEqual(trip.shots.map(\.id), ["cam1", "saved", "cam2"], "並べるのは全部")
+        XCTAssertEqual(DevelopTrips.frames(of: trip), ["cam1", "cam2"])
+        XCTAssertEqual(TripAlbumDraft.initialSelection(trip), ["cam1", "cam2"])
+    }
+
+    /// 位置の付いた写真が1枚も無い日（カメラの位置情報がオフの人）は、全部から選ぶ
+    func testFramesUseEveryShotWhenNoneHasLocation() throws {
+        let shots = self.shots.map { LibraryShot(id: $0.id, date: $0.date, lat: nil, lng: nil) }
         let trip = try XCTUnwrap(TodayDraft.trip(shots: shots, posted: [], now: date(21, 20), timeZone: tokyo))
         XCTAssertEqual(DevelopTrips.frames(of: trip), ["t1", "t2", "t3", "t4"])
         XCTAssertEqual(TripAlbumDraft.initialSelection(trip), ["t1", "t2", "t3", "t4"])

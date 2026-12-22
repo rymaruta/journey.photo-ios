@@ -36,6 +36,23 @@ enum TripTogether {
         !dirty && !sending && !hasProblem && !reviewing
     }
 
+    /// 読み直しの答えが届いたときにすること
+    enum Step: Equatable {
+        /// 今回は使わない（読んでいる間に直し始めた、または自分の直しを送り終えて答えが古くなった）。次の回に読み直す
+        case askAgain
+        /// 変わっていない（読めなかった回も同じ）
+        case same
+        /// 仲間の変更がある。`before` は今の姿、`after` は届いた姿
+        case show(before: TripPlan, after: TripPlan)
+    }
+
+    /// 届いた答えを使ってよいか。`asked` は読み始めたときの姿、`now` は届いたときの姿（2026-12-22）
+    static func step(asked: TripPlan?, now: TripPlan?, fresh: TripPlan?, mayReplace: Bool) -> Step {
+        guard mayReplace, asked == now else { return .askAgain }
+        guard let fresh, let now, changed(before: now, after: fresh) else { return .same }
+        return .show(before: now, after: fresh)
+    }
+
     /// サーバーの姿が、いま見ている姿と違うか（版、日程、日付、題）
     static func changed(before: TripPlan, after: TripPlan) -> Bool {
         before.share?.rev != after.share?.rev || before.days != after.days

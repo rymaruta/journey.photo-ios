@@ -359,6 +359,15 @@ final class WhatsNewTests: XCTestCase {
         XCTAssertEqual(WhatsNew.sections([], mode: .launch), [])
     }
 
+    /// 何十版もまたいだ人には、新しい版から目安の数までを版ごとに出す（App Store の更新で66項目が並んだ・2026-12-22）
+    func testLaunchSheetStopsAtTheLimit() async {
+        let releases = (0..<40).map { release("1.5.\(40 - $0)") }
+        let items = WhatsNew.sections(releases, mode: .launch, now: now).first?.items ?? []
+        XCTAssertGreaterThanOrEqual(items.count, WhatsNew.launchItemLimit)
+        XCTAssertLessThan(items.count, WhatsNew.launchItemLimit + (releases.first?.items.count ?? 0))
+        XCTAssertEqual(items.first, releases.first?.items.first, "新しい版が上に無い")
+    }
+
     /// 🔴 **1.1.18 の項目は、次に Actions で出す版（testflight/1.1.17 の次 = 1.1.18）で出る**（2026-10-19）。
     /// 1.1.17（キャンピングカー・アイコンとカバー）には項目が無かったので、その2つも 1.1.18 で知らせる。
     /// 比べ方は数（`isNewer`）。1.1.17・1.1.16 を見た人には 1.1.18 の分だけ、1.1.15 を見た人には 1.1.16 とまとめて出す。

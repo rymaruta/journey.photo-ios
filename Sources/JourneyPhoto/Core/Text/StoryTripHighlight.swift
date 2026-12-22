@@ -50,7 +50,9 @@ enum StoryTripHighlight {
                            region: (Story) -> String?, now: Date,
                            calendar: Calendar = .current) -> Suggestion? {
         guard highlights.count < HighlightService.perUser else { return nil }
-        let items: [Item] = archive.compactMap { story in
+        // 親しい友達だけに見せた1本は材料にしない（2026-12-22）。中身はサーバーが隠すが、ハイライトの名前はフォロワー全員に
+        // 出るので、親しい友達にだけ見せた場所が「京都と大阪」のように伝わる。入れたければ編集の画面で足せる
+        let items: [Item] = archive.filter { !$0.isCloseFriendsOnly }.compactMap { story in
             guard let date = ServerDate.parse(story.createdAt ?? "") else { return nil }
             return Item(story: story, date: date, region: region(story))
         }.sorted { $0.date < $1.date }
