@@ -137,6 +137,97 @@ final class SNSShareReplyTests: XCTestCase {
         XCTAssertNil(model.replyingTo)
     }
 
+    // MARK: - 書きかけの返信（2026-12-21）
+
+    private func serveComments(_ ids: [String]) {
+        let items = ids.map { #"{"id":"\#($0)","uid":"k","name":"けんじ","text":"本文"}"# }.joined(separator: ",")
+        StubProtocol.respond(path: "/user/comments/p1", status: 200, body: "{\"items\":[\(items)],\"count\":\(ids.count)}")
+    }
+
+    private func detail() -> PhotoDetailViewModel {
+        let model = PhotoDetailViewModel(photoId: "p1", social: SocialService(api: api()))
+        model.setSignedIn(true)
+        return model
+    }
+
+    /// 🔴 返信を書きかけて戻ると、文だけ残って相手が消えていた。開き直しても、隣へ送って戻っても相手ごと戻す
+    func testReplyTargetComesBackWithTheDraft() async {
+        prepare()
+        serveComments(["c2", "c1"])
+        let first = detail()
+        first.replyingTo = comment("c1", uid: "k", name: "けんじ")
+        first.draftComment = "坂の上"
+
+        let second = detail()
+        XCTAssertEqual(second.draftComment, "坂の上")
+        XCTAssertNil(second.replyingTo, "コメントを読む前に相手を付けた")
+        await second.reloadComments()
+        XCTAssertEqual(second.replyingTo?.id, "c1")
+
+        second.show(photoId: "p2", initialLikes: nil, liked: false)
+        XCTAssertNil(second.replyingTo, "隣の写真に前の相手が残った")
+        XCTAssertNil(TypingDrafts.recalledReply(.comment("p2")))
+        second.show(photoId: "p1", initialLikes: nil, liked: false)
+        await second.reloadComments()
+        XCTAssertEqual(second.replyingTo?.id, "c1", "隣へ送って戻ると相手が消えた")
+    }
+
+    /// 相手のコメントが消えていたら付けない。× でやめた・文を書いていない返信は覚えない
+    func testReplyTargetIsNotRestoredWhenItNoLongerApplies() async {
+        prepare()
+        serveComments(["c2"])
+        let gone = detail()
+        gone.replyingTo = comment("c1")
+        gone.draftComment = "坂の上"
+        let reopened = detail()
+        await reopened.reloadComments()
+        XCTAssertNil(reopened.replyingTo, "消えたコメントに返信中と出している")
+        XCTAssertEqual(reopened.draftComment, "坂の上", "文まで消した")
+        XCTAssertNil(TypingDrafts.recalledReply(.comment("p1")))
+
+        reopened.replyingTo = comment("c2")
+        reopened.replyingTo = nil
+        XCTAssertNil(TypingDrafts.recalledReply(.comment("p1")), "× でやめた相手を覚えている")
+
+        reopened.replyingTo = comment("c2")
+        reopened.draftComment = ""
+        XCTAssertNil(TypingDrafts.recalledReply(.comment("p1")), "文の無い返信を覚えている")
+        reopened.draftComment = "ふつうのコメント"
+        XCTAssertNil(TypingDrafts.recalledReply(.comment("p1")), "前に押した相手を、あとで打った文に付けている")
+    }
+
+    /// コメントを読み終える前に送っても、覚えていた相手への返信として送る。送れたら忘れる
+    func testSendingBeforeCommentsLoadKeepsTheReplyTarget() async throws {
+        prepare()
+        StubProtocol.respond(path: "/photos/p1/comments", status: 200,
+                             body: #"{"comment":{"id":"c9","uid":"me","name":"me","text":"坂の上"}}"#)
+        let first = detail()
+        first.replyingTo = comment("c1")
+        first.draftComment = "坂の上"
+        let second = detail()
+        await second.postComment()
+        XCTAssertEqual(try bodyJSON()["replyTo"] as? String, "c1")
+        XCTAssertEqual(second.draftComment, "")
+        XCTAssertNil(TypingDrafts.recalledReply(.comment("p1")))
+    }
+
+    /// 人が替わったら、前の人の相手も捨てる。文を送れたら相手も忘れる
+    func testReplyTargetIsForgottenWithTheDraft() async {
+        let store = Locked(TypingDrafts())
+        TypingDrafts.userChanged(to: "a", in: store)
+        TypingDrafts.remember("坂の上", on: .comment("p1"), in: store)
+        TypingDrafts.rememberReply("c1", on: .comment("p1"), in: store)
+        TypingDrafts.sent("別の文", on: .comment("p1"), in: store)
+        XCTAssertEqual(TypingDrafts.recalledReply(.comment("p1"), from: store), "c1")
+        TypingDrafts.sent("坂の上", on: .comment("p1"), in: store)
+        TypingDrafts.remember("次の文", on: .comment("p1"), in: store)
+        XCTAssertNil(TypingDrafts.recalledReply(.comment("p1"), from: store), "送った返信の相手が次の文に付く")
+        TypingDrafts.rememberReply("c1", on: .comment("p1"), in: store)
+        TypingDrafts.userChanged(to: "b", in: store)
+        TypingDrafts.remember("Bさんの文", on: .comment("p1"), in: store)
+        XCTAssertNil(TypingDrafts.recalledReply(.comment("p1"), from: store))
+    }
+
     // MARK: - 知らせ（`storyshare`・`commentreply`）
 
     func testNewNotificationKindsDecodeAndHaveLines() async throws {

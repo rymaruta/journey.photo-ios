@@ -262,6 +262,8 @@ struct PhotoPatch: Encodable {
     /// 投稿のあとに `PUT /photos/{id}` で付ける（`api-user/src/upload.ts` の
     /// 本文には song が無く、`photoUpdate.ts` にはある）
     var song: Photo.Song?
+    /// 付けた曲を**外す**（本文に `"song": null`・2026-12-21）。`song` の nil は「触らない」
+    var clearSong = false
 
     /// 公開範囲。**`nil` は「触らない」**。外すときは空文字を送る
     /// ——キーが本文に無いと、サーバーは既にある印をそのまま残す
@@ -296,7 +298,7 @@ struct PhotoPatch: Encodable {
         title == nil && description == nil && location == nil
             && category == nil && tags == nil && date == nil && published == nil
             && song == nil && coords == nil && audience == nil && !clearCoords && !clearSpotId
-            && !clearInspiredBy && spotAuto == nil
+            && !clearInspiredBy && !clearSong && spotAuto == nil
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -320,7 +322,11 @@ struct PhotoPatch: Encodable {
         } else if clearCoords {
             try c.encodeNil(forKey: .coords)
         }
-        try c.encodeIfPresent(song, forKey: .song)
+        if let song {
+            try c.encode(song, forKey: .song)
+        } else if clearSong {
+            try c.encodeNil(forKey: .song)
+        }
         try c.encodeIfPresent(audience, forKey: .audience)
         if clearSpotId { try c.encodeNil(forKey: .spotId) }
         if clearInspiredBy { try c.encodeNil(forKey: .inspiredBy) }

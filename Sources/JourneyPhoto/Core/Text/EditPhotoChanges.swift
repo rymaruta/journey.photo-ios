@@ -24,10 +24,12 @@ enum EditPhotoChanges {
         var audience: Audience
         /// 「この写真を見て撮影」の元の写真を外す（2026-10-14）。開いたときは false
         var removeInspired: Bool
+        /// 付けた曲（2026-12-21）。無ければ nil
+        var song: Photo.Song?
 
         init(title: String, caption: String, location: String, pickedCoords: Photo.Coords?,
              tagsText: String, category: String, date: String, published: Bool, audience: Audience,
-             removeInspired: Bool = false) {
+             removeInspired: Bool = false, song: Photo.Song? = nil) {
             self.title = title
             self.caption = caption
             self.location = location
@@ -38,6 +40,7 @@ enum EditPhotoChanges {
             self.published = published
             self.audience = audience
             self.removeInspired = removeInspired
+            self.song = song
         }
 
         /// 開いたときの欄（画面の初期値）。**知らない公開範囲は「全体」で置く**
@@ -55,7 +58,8 @@ enum EditPhotoChanges {
                       category: photo.category ?? "",
                       date: EditDay.field(date: photo.date),
                       published: posting || photo.published != false,
-                      audience: EditPhotoChanges.openedAudience(photo) ?? .everyone)
+                      audience: EditPhotoChanges.openedAudience(photo) ?? .everyone,
+                      song: photo.song)
         }
     }
 
@@ -121,6 +125,11 @@ enum EditPhotoChanges {
         patch.date = EditDay.toSend(opened: EditDay.field(date: photo.date), field: f.date)
         // 元の写真は**付いている写真で、外すを選んだときだけ** null を送る（付いていない写真に送らない）
         patch.clearInspiredBy = f.removeInspired && InspiredBy.isAttached(photo)
+        // 曲は替えたときだけ。外したら null を送る（サーバーは null で外す・`photoUpdate.ts`）
+        if f.song != photo.song {
+            patch.song = f.song
+            patch.clearSong = f.song == nil
+        }
         return patch
     }
 

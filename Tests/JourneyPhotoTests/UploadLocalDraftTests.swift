@@ -129,6 +129,38 @@ final class UploadLocalDraftTests: XCTestCase {
         XCTAssertTrue(next.canSubmit, "戻した写真で投稿できない")
     }
 
+    /// 選んだ「一緒に行った人」も戻る。選んだだけで書きかけに数える（確かめずに閉じて失わない）
+    func testDraftKeepsCompanions() async {
+        let first = model(owner: "a")
+        XCTAssertFalse(first.hasDraft, "前提: 何も選んでいない")
+        first.companions = [FollowUser(id: "u1", name: "mika_trip", deleted: nil, username: "mika"),
+                            FollowUser(id: "u2", name: "ken", deleted: nil)]
+        XCTAssertTrue(first.hasDraft, "選んだ人があるのに書きかけに数えない")
+        first.items = [PendingPhoto(prepared: shot(1))]
+        XCTAssertTrue(first.saveDraft())
+
+        let next = model(owner: "a")
+        let restored = await next.restoreDraft()
+        XCTAssertTrue(restored)
+        XCTAssertEqual(next.companions, first.companions)
+
+        // 外して保存し直したら、もう戻らない
+        next.companions = []
+        XCTAssertTrue(next.saveDraft())
+        let last = model(owner: "a")
+        let restoredAgain = await last.restoreDraft()
+        XCTAssertTrue(restoredAgain)
+        XCTAssertTrue(last.companions.isEmpty)
+    }
+
+    /// 前の版が書いた下書き（一緒に行った人の欄が無い）も読める
+    func testDraftWithoutCompanionsStillReads() throws {
+        let old = #"{"items":[],"tagsText":"海","category":"","published":true,"audience":"everyone","groupsAsOnePost":false,"savedAt":"2026-12-01T00:00:00Z"}"#
+        let draft = try JSONDecoder().decode(UploadDraftStore.Draft.self, from: Data(old.utf8))
+        XCTAssertEqual(draft.tagsText, "海")
+        XCTAssertNil(draft.companions)
+    }
+
     /// 🔴 **自動で入れた地名は、戻しても「自動の地名」のまま**（座標を送る）。空にした写真は戻しても送らない
     /// ——欄の文字だけ戻すと、自動の地名が「人が書いた地名」になってピンが消える（`PlaceCoordsRule`）
     func testRestoredPlaceKeepsTheCoordsRule() async {

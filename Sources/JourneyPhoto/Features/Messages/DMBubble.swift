@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 // 会話の吹き出しまわりの部品（吹き出し・送っている1通の行・日付の区切り・時刻）。1対1とグループの会話で同じ部品。
 // 2026-12-11（札 #875）: `DMConversationView.swift` が 1,480 行になったので、見た目と動きを変えずにここへ分けた
@@ -8,7 +9,8 @@ import SwiftUI
 /// - 自分は accent-soft の塗り＋真鍮 1pt の縁＋白の字・右下の角 6。相手は surface-8・白の字・左下の角 6
 /// - 続けて送った吹き出し（`joinsPrevious`）は、上の付け根の側の角も 6 に詰めて1かたまりに見せる
 /// - 最大幅は会話の幅の 78%（`maxWidth`）
-/// - 本文の URL は押せるリンク（真鍮・下線・`DMLinks`）。開く先は Safari（SwiftUI のリンクの既定の動き）
+/// - 本文の URL は押せるリンク（真鍮・下線・`DMLinks`）。このサイトの写真、人、観光スポットなどは会話の上に積み
+///   （`ConversationLinks`）、ほかは Safari で開く
 /// - 送っている最中は薄く、送れなかったら破線の縁＋「送れませんでした ・ もう一度送る」（真鍮の下線・当たり 44）
 struct DMBubble: View {
     let text: String
@@ -224,6 +226,32 @@ struct DMOutgoingRow: View {
     }
 }
 
+/// 送れなかった1通の長押し（2026-12-21）: コピーと削除。会話から戻っても残るようにしたので、いらない1通を消せるようにした
+struct DMUnsentMenu: ViewModifier {
+    let item: DMOutgoing
+    let onRemove: () -> Void
+    @ToastSender private var toasts
+
+    private var isFailed: Bool { item.phase != .sending }
+
+    func body(content: Content) -> some View {
+        content.modifier(DMContextMenuIf(enabled: isFailed) {
+            if !item.attached && !item.text.isEmpty {
+                Button {
+                    UIPasteboard.general.string = item.text
+                    toasts.show(DMBubble.copiedNotice)
+                } label: {
+                    Label(L("コピー", "Copy"), systemImage: "doc.on.doc")
+                }
+            }
+            Button(role: .destructive, action: onRemove) {
+                Label(Labels.Common.delete, systemImage: "trash")
+            }
+            .accessibilityIdentifier("dm.unsent.remove")
+        })
+    }
+}
+
 /// 日付の区切り（「今日」「昨日」「11月3日」）。両側に白 8% の細い線（2026-11-11 案C）
 struct DMDayDivider: View {
     let text: String
@@ -269,4 +297,72 @@ struct DMTimeLabel: View {
 /// 通が増えたとき（送った・届いた）は今までどおり動きを付ける
 enum DMBottomScroll {
     static func animates(from old: Int, to new: Int) -> Bool { new > old }
+
+    /// 通が増えた・減ったとき、下へ送るか（2026-12-21）。**昔のやりとりを読んでいる間は動かさない**——いちばん下の近くにいる
+    /// ときと、自分が送ったときだけ
+    static func follows(isNear: Bool, sending: Bool) -> Bool { isNear || sending }
+}
+
+/// 会話の見えている所（`top` は会話の頭からの距離、`gap` はいちばん下までの残り）
+struct DMScrollPoint: Equatable, Sendable {
+    let top: CGFloat
+    let gap: CGFloat
+
+    init(top: CGFloat, gap: CGFloat) {
+        self.top = top
+        self.gap = gap
+    }
+
+    /// 会話の中身の側に付けた `onGeometryChange` から読む
+    init(_ content: GeometryProxy) {
+        let frame = content.frame(in: .scrollView)
+        self.init(top: -frame.minY, gap: frame.maxY - (content.bounds(of: .scrollView)?.height ?? frame.maxY))
+    }
+}
+
+/// いちばん下の近くにいるか。**動かしたときだけ決め直す**——届いた1通で中身が伸びた、キーボードで枠が縮んだだけなら、
+/// 前の答えのまま（下にいた人は下にいるまま）。払っている間ずっと変わるので、描き直しに使わない（参照で持つ）
+final class DMBottomFollow {
+    /// これより下に残りが少なければ「近く」（吹き出し2、3個ほど）
+    static let nearGap: CGFloat = 160
+
+    private(set) var isNear = true
+    private var top: CGFloat?
+
+    func moved(to point: DMScrollPoint) {
+        guard let last = top else {
+            top = point.top
+            return
+        }
+        guard abs(point.top - last) > 0.5 else { return }
+        top = point.top
+        isNear = point.gap <= Self.nearGap
+    }
+}
+
+/// 昔のやりとりを読んでいる間に新しい1通が届いたときの、下に浮く丸いボタン。押すといちばん下へ
+struct DMNewMessagesButton: View {
+    let scrollToBottom: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Button {
+            withAnimation(DMAttachMotion.scrollAnimation(reduceMotion: reduceMotion)) { scrollToBottom() }
+        } label: {
+            HStack(spacing: JPSpace.xxs) {
+                Image(systemName: "arrow.down")
+                    .accessibilityHidden(true)
+                Text(L("新しいメッセージ", "New messages"))
+            }
+            .font(JPFont.footnote.weight(.semibold))
+            .foregroundStyle(WebTheme.foreground)
+            .padding(.horizontal, 14)
+            .frame(minHeight: JPHeight.inlineButton)
+            .jpGlass(in: Capsule())
+            .webTappable(width: false)
+        }
+        .buttonStyle(.plain)
+        .padding(.bottom, JPSpace.xxs)
+        .accessibilityIdentifier("dm.newMessages")
+    }
 }

@@ -105,6 +105,29 @@ struct PhotoDetailView: View {
     /// ので、戻って入り直すまで「保存されていない」ように見えた）
     /// 写真ごとに持つ（束の別の1枚に、前の1枚の編集後の姿を出さない）
     @State private var edits: [String: Photo] = [:]
+    /// 編集の画面で保存できた写真（まとめて直した投稿では何枚も）。閉じたら引き直す（`reloadPhoto`）
+    @State private var editedIds: Set<String> = []
+    /// 自分の、まとめて出した投稿の写真（下書きも入る・この写真を含む・投稿の順）。**自分の一覧から**引く
+    /// ——開いた並びには一部しか居ないことがある。読めるまで nil（`loadPost`・2026-12-21）
+    @State private var ownPost: [Photo]?
+    /// 開いた並びに居なかった、同じ投稿のほかの写真（2026-12-21・`PhotoGroups.missingMates`）。
+    /// お知らせ・保存・検索・リンクから1枚だけ開いても、投稿の全部を左右に送れる
+    @State private var foundMates: [Photo] = []
+    /// 大きく見る画面を開いている間に読み終えた分。**閉じてから足す**——大きく見る画面は今の位置を番号で
+    /// 持つので、開いたまま前に足すと、見ている写真が替わる
+    @State private var waitingMates: [Photo] = []
+    /// 1枚の写真を、左右に送れる束へ替えるあいだ上に残しておくか（読み直しの一瞬の黒を見せない）
+    @State private var coversHero = false
+    /// `coversHero` を下ろすまで（束の中の同じ写真が控えから描き終わるくらい）
+    nonisolated private static let heroCoverSeconds: TimeInterval = 0.6
+    /// 途中で止まった「N 枚とも削除」。残りだけを続けられる
+    @State private var stoppedDeletion: StoppedDeletion?
+    @State private var showStoppedDeletion = false
+    private struct StoppedDeletion {
+        let ids: [String]
+        let total: Int
+        let reason: String
+    }
     /// **いま上に出ている1枚。** 束を左右に送ると替わる。
     ///
     /// 🔴 以前は開いた1枚（`photo`）のままで、2枚目へ送っても題・いいね・
@@ -276,7 +299,16 @@ struct PhotoDetailView: View {
 
     /// 大きく見るときに送れる並び。**渡されていなければこの1枚だけ**
     /// ——「送れるはずなのに送れない」より、送りが出ない方がまし。
-    var siblings: [Photo] { context.isEmpty ? [photo] : context }
+    var siblings: [Photo] { PhotoGroups.adding(foundMates, of: photo, to: opened) }
+    /// 開いたときの並び
+    private var opened: [Photo] { context.isEmpty ? [photo] : context }
+    /// まとめて出した投稿なのに、開いた並びに兄弟が居ない（一覧から足す）
+    private var lacksMates: Bool {
+        !postPreview && PhotoGroups.isGrouped(photo) && PhotoGroups.siblings(of: photo, in: opened).count == 1
+    }
+
+    /// 自分の、まとめて出した投稿の写真（消した写真を除く）。1枚だけの投稿・人の写真・読めていない間は空
+    private var post: [Photo] { (ownPost ?? []).filter { !hidden.deletedPhotoIds.contains($0.id) } }
 
     private var ownerId: String? { current.userId ?? current.uploadedBy }
     private var isMine: Bool { PhotoOwnership.isMine(photo: current, me: auth.userId) }
@@ -634,7 +666,7 @@ struct PhotoDetailView: View {
         // **閉じたら引き直す。** 保存はできているのに画面が古いままだと、
         // 保存できていないように見える
         .sheet(isPresented: $showEdit, onDismiss: { Task { await reloadPhoto() } }) {
-            NavigationStack { EditPhotoView(photo: shown) }
+            NavigationStack { EditPhotoView(photo: shown, post: ownPost == nil ? nil : post, onSaved: { editedIds.formUnion($0) }) }
         }
         // つまむと地図（2026-11-12 札 #543）。行き先は「地図で見る ›」と同じ（この写真と近くの写真の地図）
         .navigationDestination(isPresented: $pinchOpensMap) {
@@ -669,22 +701,9 @@ struct PhotoDetailView: View {
             )
         }
         .alert(L("この写真を削除しますか？", "Delete this photo?"), isPresented: $showDeleteConfirm) {
-            if sourceStory?.photoId == shown.id, sourceStory?.story != nil {
-                // 2026-11-11 判断: 元のストーリーがあれば2つの選び方（既定の選び方は無し）。
-                // 危険の色はストーリーも消える側だけ（確認の部品は系統のまま）
-                Button(StoryPhotoLink.deleteWithStory, role: .destructive) { Task { await deletePhoto(withStory: true) } }
-                Button(StoryPhotoLink.deletePhotoOnly) { Task { await deletePhoto(withStory: false) } }
-            } else {
-                // 元があると分かっていてもう無い回は「写真だけ」（古い動きで残りを巻き込まない）
-                Button(Labels.Common.delete, role: .destructive) {
-                    Task { await deletePhoto(withStory: sourceStory?.known == true ? false : nil) }
-                }
-            }
-            Button(Labels.Common.cancel, role: .cancel) {}
+            deleteButtons
         } message: {
-            Text(sourceStory?.photoId == shown.id && sourceStory?.story != nil
-                 ? StoryPhotoLink.photoDeleteMessage
-                 : L("元に戻せません。画像そのものも消えます。", "This cannot be undone. The image file is deleted too."))
+            Text(deleteConfirmMessage)
         }
         .task(id: "storySource|\(shown.id)|\(isMine)|\(shown.sourceStoryId ?? "")") { await loadSourceStory() }
         .fullScreenCover(item: $openedSourceStory) { story in
@@ -740,6 +759,36 @@ struct PhotoDetailView: View {
         .signInPrompt(ask: $signInAsk, open: $signInOpen, onSignedIn: { afterSignIn = $0 })
     }
 
+    /// 削除の確認で「N 枚とも」を選べるか（2026-12-21）。まとめて出した自分の投稿だけ。ストーリーから作った写真は、
+    /// 元のストーリーを一緒に消すかを選ぶ今の形のまま
+    private var offersWholePost: Bool { post.count > 1 && sourceStory == nil }
+
+    /// 削除の確認のボタン。**`screenBody` の鎖の中に書かない**（型検査が時間内に終わらなくなる）
+    @ViewBuilder
+    private var deleteButtons: some View {
+        if offersWholePost {
+            Button(PostBatch.deleteOnlyThis, role: .destructive) { Task { await deletePhoto() } }
+            Button(PostBatch.deleteAll(post.count), role: .destructive) { Task { await deletePost() } }
+        } else if sourceStory?.photoId == shown.id, sourceStory?.story != nil {
+            // 2026-11-11 判断: 元のストーリーがあれば2つの選び方（既定の選び方は無し）。
+            // 危険の色はストーリーも消える側だけ（確認の部品は系統のまま）
+            Button(StoryPhotoLink.deleteWithStory, role: .destructive) { Task { await deletePhoto(withStory: true) } }
+            Button(StoryPhotoLink.deletePhotoOnly) { Task { await deletePhoto(withStory: false) } }
+        } else {
+            // 元があると分かっていてもう無い回は「写真だけ」（古い動きで残りを巻き込まない）
+            Button(Labels.Common.delete, role: .destructive) {
+                Task { await deletePhoto(withStory: sourceStory?.known == true ? false : nil) }
+            }
+        }
+        Button(Labels.Common.cancel, role: .cancel) {}
+    }
+
+    private var deleteConfirmMessage: String {
+        if offersWholePost { return PostBatch.deletePostMessage(post) }
+        if sourceStory?.photoId == shown.id, sourceStory?.story != nil { return StoryPhotoLink.photoDeleteMessage }
+        return PostBatch.deleteMessage
+    }
+
     /// 写真を下に引いて前の画面へ戻る（2026-11-13 owner 決定・札 #592）。判定と量は `PhotoDetailPull`、
     /// 指の受け方（縦の送りに UIKit のパンを足す理由）は `DetailPullCatcher` の注記。
     ///
@@ -792,8 +841,12 @@ struct PhotoDetailView: View {
                     }
                 }
                 .tabViewStyle(.page(indexDisplayMode: .never))
-            } else {
+            }
+            // **上の `if` の else にしない**: 束があとから出たとき（`landMates`）も同じ部品のまま残し、
+            // 写真を読み直させない。残している間の指は下の束へ通す
+            if group.count <= 1 || coversHero {
                 heroImage(shown)
+                    .allowsHitTesting(group.count <= 1)
             }
             // 裾の暗がり（v2 の板: 下 150pt・黒 72% → 0）。題はもう重ねないので黒まで溶かさない
             LinearGradient(colors: [Color.black.opacity(0), Color.black.opacity(Self.heroFootShade.opacity)],
@@ -914,6 +967,75 @@ struct PhotoDetailView: View {
         // **`body` ではなくここに付ける**: `body` の修飾の鎖に足すと、Xcode の型検査が時間内に終わらず
         // ビルドが落ちた（2026-10-17・PR #262 の Mac の検証）。この裾は写真があるあいだ常に描かれる
         .task(id: nearbySpotKey ?? "") { await loadNearbySpot() }
+        // まとめて出した投稿の写真（2026-12-21）
+        .task(id: postKey) { await loadPost() }
+        .onChange(of: showViewer) { _, isPresented in
+            if !isPresented { landWaitingMates() }
+        }
+        // 途中で止まった「N 枚とも削除」。終わった分は消えたまま、残りだけを続ける
+        .alert(stoppedDeletion.map { PostBatch.deleteStoppedTitle(done: $0.total - $0.ids.count, total: $0.total) } ?? "",
+               isPresented: $showStoppedDeletion, presenting: stoppedDeletion) { stop in
+            Button(PostBatch.deleteRest, role: .destructive) { Task { await deletePhotos(stop.ids, total: stop.total) } }
+            Button(Labels.Common.close, role: .cancel) {}
+        } message: { stop in
+            Text(PostBatch.deleteStoppedMessage(left: stop.ids.count, reason: stop.reason))
+        }
+    }
+
+    /// 投稿の写真を読む鍵（束ねた印・自分の写真か・人）
+    private var postKey: String { "\(PhotoGroups.groupKey(of: photo))|\(isMine)|\(auth.userId ?? "")" }
+
+    /// まとめて出した投稿の写真を引く（2026-12-21）。
+    /// - 自分の写真: 自分の一覧から（編集の「すべてに反映」と「N 枚とも削除」にも使う）
+    /// - 人の写真: 開いた並びに兄弟が居ないときだけ、公開の一覧から（控えが効く・`loadNearby` と同じ読み方）
+    private func loadPost() async {
+        guard !postPreview, PhotoGroups.isGrouped(photo) else { return }
+        let mine = isMine
+        let lacks = lacksMates && foundMates.isEmpty && waitingMates.isEmpty
+        guard mine ? ownPost == nil : lacks else { return }
+        let all: [Photo]?
+        if mine {
+            all = try? await environment.photos.myPhotos()
+        } else {
+            all = try? await environment.gallery.fetchPhotos()
+        }
+        guard !Task.isCancelled, let all else { return }
+        if mine { ownPost = PhotoGroups.siblings(of: photo, in: all) }
+        // ブロック・通報・消した写真は、ほかの並びと同じく落とす
+        if lacks { landMates(PhotoGroups.missingMates(of: photo, in: hidden.visible(all))) }
+    }
+
+    private func landMates(_ mates: [Photo]) {
+        guard !mates.isEmpty else { return }
+        guard !showViewer else {
+            waitingMates = mates
+            return
+        }
+        coversHero = true
+        foundMates = mates
+        Task {
+            try? await Task.sleep(nanoseconds: UInt64(Self.heroCoverSeconds * 1_000_000_000))
+            coversHero = false
+        }
+    }
+
+    /// 大きく見る画面を閉じ終えてから足す（閉じる動きの間は、まだ上に見えている）
+    private func landWaitingMates() {
+        guard !waitingMates.isEmpty else { return }
+        Task {
+            try? await Task.sleep(nanoseconds: UInt64(Self.heroCoverSeconds * 1_000_000_000))
+            // 待っている間にまた開いていたら、次に閉じたときに足す
+            guard !showViewer else { return }
+            let mates = waitingMates
+            waitingMates = []
+            landMates(mates)
+        }
+    }
+
+    /// 近くの写真・「〇〇さんの写真」から除く並び。**あとから上に足す兄弟も入れる**（同じ写真を二度並べない）
+    private func lineup(with all: [Photo]) -> [Photo] {
+        guard lacksMates else { return siblings }
+        return PhotoGroups.adding(PhotoGroups.missingMates(of: photo, in: all), of: photo, to: siblings)
     }
 
     /// 束のページの点（v2 の板: 6pt・今の1枚は白、ほかは白 40%）。**1枚だけなら出さない**。
@@ -1068,6 +1190,11 @@ struct PhotoDetailView: View {
                 Text(headline)
                     .font(JPFont.mono(JPTypeScale.footnote, relativeTo: .footnote))
                     .foregroundStyle(WebTheme.text3)
+            } else if lacksMates {
+                // 兄弟をあとから足す写真: 枚数の行の高さを先に取る（「1/3枚」が出ても下が跳ねない・2026-12-21）
+                Text(" ")
+                    .font(JPFont.mono(JPTypeScale.footnote, relativeTo: .footnote))
+                    .accessibilityHidden(true)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1696,7 +1823,8 @@ struct PhotoDetailView: View {
         if PreviewSession.arrivalScrollOnly { return }
         if let target = PhotoDetailRules.replyTargetOnArrival(id, comments: shown, viewerId: auth.userId,
                                                               acceptsComments: acceptsReactions) {
-            model.replyingTo = target
+            // 別の人への返信を書きかけていたら、その相手のまま（書いた文を違う人へ送らない・2026-12-21）
+            if model.replyingTo == nil { model.replyingTo = target }
             commentFieldFocused = true
             arrivalPinId = id
             arrivalPin.start()
@@ -2974,7 +3102,8 @@ struct PhotoDetailView: View {
             nearbyShelf.fail(onScreen: isOnScreen)
             return
         }
-        nearbyShelf.land(NearbyPhotos.around(shown, in: hidden.visible(fetched), context: siblings),
+        let visible = hidden.visible(fetched)
+        nearbyShelf.land(NearbyPhotos.around(shown, in: visible, context: lineup(with: visible)),
                          for: key, onScreen: isOnScreen)
     }
 
@@ -2998,7 +3127,8 @@ struct PhotoDetailView: View {
             authorShelf.fail(onScreen: isOnScreen)
             return
         }
-        authorShelf.land(AuthorMorePhotos.shelf(for: shown, in: hidden.visible(fetched), context: siblings, isMine: isMine),
+        let visible = hidden.visible(fetched)
+        authorShelf.land(AuthorMorePhotos.shelf(for: shown, in: visible, context: lineup(with: visible), isMine: isMine),
                          for: key, onScreen: isOnScreen)
     }
 
@@ -3090,18 +3220,59 @@ struct PhotoDetailView: View {
 
     private func reloadPhoto() async {
         guard isMine else { return }
-        let id = current.id
+        // 今の1枚と、まとめて直した同じ投稿の写真
+        let ids = editedIds.union([current.id])
+        editedIds = []
         // 送ったときの人と控えの回（`PhotoEditLedger.mark`）を**待つ前に**取る
         let sender = auth.userId
         let mark = environment.gallery.edits.mark
-        guard let fresh = try? await environment.photos.myPhoto(id: id) else { return }
+        guard let mine = try? await environment.photos.myPhotos() else { return }
         // 🔴 **待っている間に人が替わったら書かない。** 答えがログアウト（`clear`）の後に
         // 戻ると、前の人の行を控えに書き戻し、次の人の一覧に重ねていた
         guard auth.userId == sender else { return }
-        edits[id] = fresh
-        // **ほかの画面にも渡す**（`PhotoEditLedger`）。公開一覧に重ね、別の画面から
-        // 開き直した詳細もこの姿で出す。捨てられた後の答えは書かない（`since`）
-        environment.gallery.edits.record(fresh, since: mark)
+        for fresh in mine where ids.contains(fresh.id) {
+            edits[fresh.id] = fresh
+            // **ほかの画面にも渡す**（`PhotoEditLedger`）。公開一覧に重ね、別の画面から
+            // 開き直した詳細もこの姿で出す。捨てられた後の答えは書かない（`since`）
+            environment.gallery.edits.record(fresh, since: mark)
+        }
+        // 続けて直す・消すときの元も新しくする
+        if PhotoGroups.isGrouped(photo) { ownPost = PhotoGroups.siblings(of: photo, in: mine) }
+    }
+
+    /// まとめて出した投稿の写真を全部消す。いま見ている1枚は最後（`PostBatch.deletionOrder`）
+    private func deletePost() async {
+        let ids = PostBatch.deletionOrder(current: current.id, in: post)
+        await deletePhotos(ids, total: ids.count)
+    }
+
+    private func deletePhotos(_ ids: [String], total: Int) async {
+        guard model.deletingPhotoIds.isDisjoint(with: ids) else { return }
+        clearNotices()
+        // 何枚も順に消すので、終わるまで少しかかる。押したことが分かるように言う
+        actionNotice = PostBatch.deleting
+        // 送る**前に**取る（待っている間に人が替わっていたら印を付けない）
+        let owner = hidden.owner
+        let sender = auth.userId
+        guard let outcome = await model.deletePhotos(ids, photos: environment.photos) else { return }
+        actionNotice = nil
+        // 公開一覧からも落とす（`deletePhoto` と同じ理由）
+        await hidden.hideDeleted(outcome.done, for: owner, environment: environment)
+        guard let error = outcome.error else {
+            // 全部消えた。どの1枚を見ていても、もう無い写真の画面に留まらせない
+            dismiss()
+            return
+        }
+        // 途中で横へ送って、消えた1枚を見ていたら、残っている写真へ移す
+        if outcome.done.contains(current.id), let next = post.first { current = next }
+        guard auth.userId == sender else { return }
+        let reason = (error as? LocalizedError)?.errorDescription ?? L("もう一度お試しください", "Please try again")
+        if outcome.left.count == total {
+            actionError = reason
+        } else {
+            stoppedDeletion = StoppedDeletion(ids: outcome.left, total: total, reason: reason)
+            showStoppedDeletion = true
+        }
     }
 
     private func deletePhoto(withStory: Bool? = nil) async {
@@ -3619,7 +3790,8 @@ enum PhotoDetailRules {
         // 束の写真は詳細の上（`PhotoGroups.siblings`）と同じ選んだ順に。渡された順のままだと
         // 上では右へ送る写真が、大きく見る画面では左にあった
         let photos = PhotoGroups.inPostOrderWithinGroups(siblings)
-            .filter { $0.id == current.id || kept.contains($0.id) }
+            // 消した下書きは `visible` では落ちない（非公開にしただけの写真を残すため）ので、ここで落とす
+            .filter { $0.id == current.id || (kept.contains($0.id) && !hiding.deleted.contains($0.id)) }
         guard !photos.isEmpty else { return ([current], 0) }
         return (photos, photos.firstIndex(where: { $0.id == current.id }) ?? 0)
     }

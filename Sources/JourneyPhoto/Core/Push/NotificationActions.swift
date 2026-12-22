@@ -142,7 +142,8 @@ enum NotificationActions {
 @MainActor
 enum NotificationActionPerformer {
     /// - Returns: 送れたか
-    static func perform(_ step: NotificationActions.Step, api: APIClient = .app()) async -> Bool {
+    static func perform(_ step: NotificationActions.Step, api: APIClient = .app(),
+                        outbox: DMOutbox = .shared) async -> Bool {
         do {
             switch step {
             case .open, .none:
@@ -154,7 +155,7 @@ enum NotificationActionPerformer {
             case let .followBack(userId):
                 _ = try await SocialService(api: api).follow(userId: userId)
             case let .replyDM(conversationId, text):
-                _ = try await DMService(api: api).send(conversationId, text: text, clientId: UUID().uuidString)
+                try await sendReply(text, to: conversationId, api: api, outbox: outbox)
             }
             return true
         } catch {
@@ -162,11 +163,27 @@ enum NotificationActionPerformer {
         }
     }
 
+    /// 会話の画面から送るのと同じく、送る1通を箱に覚えてから送る（2026-12-21）。送れなければ、会話を開くと
+    /// 「送れませんでした」と「もう一度送る」で残っている。**鍵（`clientId`）が同じなので、答えだけ落ちていても二重に届かない**
+    private static func sendReply(_ text: String, to conversationId: String, api: APIClient, outbox: DMOutbox) async throws {
+        let place = DMOutbox.Place.dm(conversationId)
+        let clientId = DMRules.newClientId()
+        outbox.put(DMOutgoing(clientId: clientId, text: text, createdAt: Date(), phase: .sending), on: place)
+        do {
+            let result = try await DMService(api: api).send(conversationId, text: text, clientId: clientId)
+            outbox.delivered(clientId, on: place, message: result.message)
+        } catch {
+            outbox.failed(clientId, on: place,
+                          reason: (error as? LocalizedError)?.errorDescription ?? L("送れませんでした", "Couldn't send"))
+            throw error
+        }
+    }
+
     /// 送れなかったことを、端末の中の知らせで伝える（押すと元の知らせと同じ所が開く）
     static func noteFailure(_ step: NotificationActions.Step, userInfo: [String: String]) async {
         guard let body = NotificationActions.failureBody(step) else { return }
         let content = UNMutableNotificationContent()
-                content.body = body
+        content.body = body
         content.sound = .default
         content.userInfo = userInfo
         let request = UNNotificationRequest(identifier: "jp.action.failed.\(UUID().uuidString)", content: content, trigger: nil)
