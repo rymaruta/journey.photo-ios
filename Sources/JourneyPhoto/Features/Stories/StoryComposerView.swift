@@ -3563,7 +3563,6 @@ struct StoryComposerView: View {
         // いたら（送信中にもう一度開いて保存した）、それは消さない
         let draftStamp = drafts.draft?.savedAt
         let auth = auth
-        let toasts = toasts
         let started = uploads.start(jobs, ownerId: ownerId,
                                     currentUserId: { auth.userId },
                                     // 起動し直して送り終えたときの片づけ（下の onAllSent と同じ条件）
@@ -3575,9 +3574,8 @@ struct StoryComposerView: View {
             // 出し終えたら下書きは要らない（残すと次に開いたときにまた尋ねる）。
             // 🔴 **ただし復元を保留した古い下書きは消さない**——この回の投稿とは別物
             if !keepExistingDraft, drafts.draft?.savedAt == draftStamp { drafts.clear() }
-        }, onFailed: { message in
-            toasts.show(message, kind: .failure)
         })
+        // 送っている・載せた・送れなかったの知らせは係が出す（どの画面の上でも・`StoryUploadNotice`・2026-12-22）
         guard started else {
             // 係が片付いていない。**送っている最中か、失敗した残りを持っているか**で言い分けを変える
             message = uploadsBusyNote
