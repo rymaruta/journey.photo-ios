@@ -37,7 +37,8 @@ enum CommentAnswers {
 
     /// 写真1枚ぶんのコメントの一覧を読んだ結果
     enum Reading: Equatable {
-        case comments([PhotoComment])
+        /// `isWhole`: 一覧に全部入っている（入っていなければ、見つからないコメントが消えたとは言えない）
+        case comments([PhotoComment], isWhole: Bool = true)
         /// 写真が見られなくなった（消した・非公開にした）
         case gone
         /// 読めなかった（通信の失敗・圏外）
@@ -49,6 +50,8 @@ enum CommentAnswers {
         var items: [Item] = []
         /// もう返した・数えないと分かったコメント（`SettledComments` に覚える）
         var settled: [String] = []
+        /// 消された、退会した人のものになったコメント（もう返せないので、これも `SettledComments` に覚える。覚えないと開くたびに読みに行く）
+        var missing: [String] = []
         /// 全部の写真を読めたか。読めない写真や上限で読まなかった写真があれば false——行に件数を書かない
         var isExact = true
     }
@@ -87,13 +90,19 @@ enum CommentAnswers {
         var result = Result()
         for candidate in candidates {
             switch readings[candidate.source.photo.id] {
-            case .comments(let list):
-                guard let comment = list.first(where: { $0.id == candidate.commentId }) else { continue }
+            case .comments(let list, let isWhole):
+                guard let comment = list.first(where: { $0.id == candidate.commentId }) else {
+                    if isWhole { result.missing.append(candidate.commentId) }
+                    continue
+                }
                 if comment.uid == me || comment.replyTo != nil || isAnswered(comment.id, by: me, in: list) {
                     result.settled.append(comment.id)
-                } else if !blocked.contains(comment.uid),
-                          CommentThreads.canReply(to: comment, viewerId: me, acceptsComments: true) {
-                    result.items.append(Item(comment: comment, source: candidate.source))
+                } else if !blocked.contains(comment.uid) {
+                    if CommentThreads.canReply(to: comment, viewerId: me, acceptsComments: true) {
+                        result.items.append(Item(comment: comment, source: candidate.source))
+                    } else {
+                        result.missing.append(comment.id)
+                    }
                 }
             case .gone:
                 continue
@@ -129,6 +138,8 @@ enum CommentAnswers {
     }
 
     static var skip: String { L("この人には返さない", "Don't reply to this person") }
+    /// もう返せていて、書き足した文だけが残っているとき
+    static var next: String { L("次のコメントへ", "Next comment") }
     static var openPhoto: String { L("写真を開く", "Open photo") }
     static var undoSkip: String { L("ひとつ前のコメントに戻る", "Back to the previous comment") }
     static var placeholder: String { L("返信を書く", "Write a reply") }

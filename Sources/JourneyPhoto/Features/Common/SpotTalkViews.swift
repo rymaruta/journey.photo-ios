@@ -28,7 +28,9 @@ struct SpotTalkButton: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        if reader.hasVoice, !voiceOver {
+        if !reader.isChecked, !voiceOver, look == .pill, loading || source.map(SpotTalk.hasLines) == true {
+            placeholder
+        } else if reader.hasVoice, !voiceOver {
             if let source, SpotTalk.hasLines(source) {
                 Button { reader.toggle(owner, lines: SpotTalk.lines(source)) } label: { face }
                     .buttonStyle(.plain)
@@ -37,11 +39,15 @@ struct SpotTalkButton: View {
                     .accessibilityLabel(talking ? Self.stopTitle : Self.title)
                     .accessibilityIdentifier("spot.talk")
             } else if loading, look == .pill {
-                Capsule().fill(WebTheme.surface4)
-                    .frame(height: JPHeight.secondaryButton)
-                    .accessibilityHidden(true)
+                placeholder
             }
         }
+    }
+
+    private var placeholder: some View {
+        Capsule().fill(WebTheme.surface4)
+            .frame(height: JPHeight.secondaryButton)
+            .accessibilityHidden(true)
     }
 
     private var talking: Bool { reader.now?.owner == owner }

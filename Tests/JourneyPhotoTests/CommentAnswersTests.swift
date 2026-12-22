@@ -107,7 +107,10 @@ final class CommentAnswersTests: XCTestCase {
         }
         let result = CommentAnswers.evaluate(candidates, readings: ["p1": .comments(list)], me: me, blocked: ["bad"])
         XCTAssertEqual(result.items.map(\.id), ["open"], "ほかの人が返していても、自分がまだなら出す")
-        XCTAssertEqual(Set(result.settled), ["answered", "toOthers"], "消えたコメントとブロックは覚えない（戻ることがある）")
+        XCTAssertEqual(Set(result.settled), ["answered", "toOthers"], "ブロックは覚えない（戻ることがある）")
+        XCTAssertEqual(result.missing, ["left", "deleted"], "消されたコメントを覚えず、開くたびに読みに行く")
+        XCTAssertEqual(CommentAnswers.evaluate(candidates, readings: ["p1": .comments(list, isWhole: false)], me: me,
+                                               blocked: ["bad"]).missing, ["left"], "続きのある一覧で、消えたと決めた")
         XCTAssertTrue(result.isExact)
         // 見られなくなった写真は確かに 0 件、読めなかった写真は分からない
         let gone = CommentAnswers.evaluate(candidates, readings: ["p1": .gone], me: me, blocked: [])
@@ -291,6 +294,28 @@ final class CommentAnswersTests: XCTestCase {
         XCTAssertNil(again)
         XCTAssertEqual(count("POST"), 1)
         XCTAssertNil(flow.queue.current)
+    }
+
+    /// 写真の画面で返して戻ったら、読み直しの答えを待たずに外す（読めない回も、同じ人へもう一度返させない）
+    func testReturningDropsAnsweredBeforeReading() async throws {
+        let flow = makeSession([try item("c1"), try item("c2", uid: "b")])
+        SettledComments.add(["c1"], for: me, defaults: defaults)
+        StubProtocol.respond(status: 500, body: "{}")
+        await flow.recheck()
+        XCTAssertEqual(flow.queue.currentId, "c2")
+    }
+
+    /// 送り終えたコメントは、画面を閉じたあとでも入口へ知らせる
+    func testAnsweredIsReported() async throws {
+        StubProtocol.respond(path: "/photos/p1/comments", status: 200, body: posted("r1", text: "ありがとう", replyTo: "c1"))
+        let flow = makeSession([try item("c1"), try item("c2", uid: "b")])
+        var told: [String] = []
+        flow.onAnswered = { told.append($0) }
+        flow.isClosed = true
+        flow.composer?.draftComment = "ありがとう"
+        _ = await flow.send()
+        XCTAssertEqual(told, ["c1"])
+        XCTAssertFalse(flow.isAnswered, "次のコメントに、前の人へ返した印が残った")
     }
 
     /// 返事だけが届かなかった回: 返信はもう付いているので、同じ文を2件付けない

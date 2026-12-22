@@ -49,6 +49,28 @@
           "title": { "ja": "地図を囲んで旅を作る", "en": "Circle spots on the map" },
           "detail": { "ja": "旅行プランを作るとき、地図を指でぐるっと囲むと、中の観光スポットをまとめて選べます。", "en": "When you make a trip plan, draw a circle on the map to pick all the photo spots inside." },
           "destination": "tripPlans"
+        },
+        {
+          "symbol": "arrow.triangle.branch",
+          "title": { "ja": "途中で寄れる所", "en": "Stops along the way" },
+          "detail": { "ja": "旅行プランの場所と場所の間に、遠回りの少ない観光スポットが出ます。増える車の時間を見て、そのまま間に入れられます。", "en": "Between two stops in your plan, see photo spots that add little driving, and drop them right in." },
+          "destination": "tripPlans"
+        },
+        {
+          "symbol": "rotate.3d",
+          "title": { "ja": "行く前に、まわりを下見", "en": "Look around before you go" },
+          "detail": { "ja": "観光スポットの「下見」で、空から見た立体の地図がまわりをゆっくり回ります。地上の写真がある所は、そちらも見られます。", "en": "Tap Look around on a photo spot to circle it from above in 3D. Street-level views show where available." },
+          "destination": "search"
+        },
+        {
+          "symbol": "speaker.wave.2",
+          "title": { "ja": "見どころを聞く", "en": "Listen to highlights" },
+          "detail": { "ja": "着いた所の案内と観光スポットのページで、見どころを声で聞けます。景色を見ながら歩けます。", "en": "Hear a spot's highlights read aloud while you walk. Spot texts are in Japanese for now." }
+        },
+        {
+          "symbol": "bubble.left.and.bubble.right",
+          "title": { "ja": "コメントに続けて返す", "en": "Reply to comments one by one" },
+          "detail": { "ja": "まだ返していないコメントが2件以上あるとき、「お知らせ」の一番上から1件ずつ続けて返せます。", "en": "When two or more comments are waiting, answer them one after another from the top of Notifications." }
         }
       ]
     },

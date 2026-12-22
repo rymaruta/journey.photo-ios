@@ -78,7 +78,7 @@ final class CommentAnswersModel: ObservableObject {
         }
         var found = CommentAnswers.evaluate(candidates, readings: readings.mapValues { $0.reading }, me: me, blocked: blocked)
         if failed { found.isExact = false }
-        SettledComments.add(found.settled, for: me, defaults: defaults)
+        SettledComments.add(found.settled + found.missing, for: me, defaults: defaults)
         show(found)
     }
 
@@ -94,6 +94,12 @@ final class CommentAnswersModel: ObservableObject {
 
     private func closed(_ ended: CommentAnswerSession) {
         ended.isClosed = true
+        // 送っている途中で閉じた: 送り終えたら入口の件数からも外す
+        ended.onAnswered = { [weak self] id in
+            guard let self else { return }
+            self.result.items.removeAll { $0.id == id }
+            self.show(self.result)
+        }
         result.items = ended.queue.pending
         show(result)
     }
@@ -133,7 +139,8 @@ final class CommentAnswersModel: ObservableObject {
 
     nonisolated static func read(_ photoId: String, social: SocialService) async -> CommentAnswers.Reading {
         do {
-            return .comments(try await social.comments(photoId: photoId, signedIn: true).items)
+            let page = try await social.comments(photoId: photoId, signedIn: true)
+            return .comments(page.items, isWhole: page.items.count >= page.count)
         } catch {
             return SocialService.isNotFound(error) ? .gone : .failed
         }
@@ -155,6 +162,10 @@ final class CommentAnswerSession: ObservableObject, Identifiable {
     @Published private(set) var sentCount = 0
     /// 画面を閉じた（送っている途中で閉じたら、失敗をお知らせの画面で言う）
     var isClosed = false
+    /// 返し終えたコメントを知らせる（閉じたあとに送り終えた分を、入口の件数に合わせる）
+    var onAnswered: ((String) -> Void)?
+    /// いまの人にはもう返せている（送る間に書き足した文が欄に残っているので、次へ進んでいない）
+    @Published private(set) var isAnswered = false
 
     private let me: String
     private let social: SocialService
@@ -197,7 +208,9 @@ final class CommentAnswerSession: ObservableObject, Identifiable {
         }
         // 送っている間に続きを書いていたら、同じ人への返信のまま残す（打った文を失わない）
         if TypingDrafts.hasText(composer.draftComment) {
-            sentCount += 1
+            if !isAnswered { sentCount += 1 }
+            isAnswered = true
+            onAnswered?(item.id)
             composer.replyingTo = item.comment
             return nil
         }
@@ -205,9 +218,13 @@ final class CommentAnswerSession: ObservableObject, Identifiable {
         return nil
     }
 
-    /// 「この人には返さない」
+    /// 「この人には返さない」。もう返せていれば、このコメントを終えて次へ（同じ人のほかのコメントは飛ばさない）
     func skip() {
         guard !isSending else { return }
+        if isAnswered, let id = queue.currentId {
+            queue.answer(id)
+            return prepareComposer()
+        }
         SettledComments.add(queue.skipCurrentPerson(), for: me, defaults: defaults)
         prepareComposer()
     }
@@ -221,12 +238,19 @@ final class CommentAnswerSession: ObservableObject, Identifiable {
 
     /// 写真の画面から戻った。その写真のコメントを読み直し、あちらで返したもの、消えたものを外す。読めなければそのまま
     func recheck() async {
+        // 写真の画面で返した分は端末がもう覚えている。読み直しを待つ間に、同じ人へもう一度返させない
+        let known = SettledComments.ids(for: me, defaults: defaults)
+        let answered = queue.pending.map(\.id).filter { known.contains($0) }
+        if !answered.isEmpty, !isSending {
+            answered.forEach { queue.answer($0) }
+            prepareComposer()
+        }
         guard let photoId = queue.current?.photo.id else { return }
         let reading = await CommentAnswersModel.read(photoId, social: social)
         guard reading != .failed, !isSending else { return }
         let targets = queue.pending.filter { $0.photo.id == photoId }
         let found = CommentAnswers.evaluate(targets.map(\.candidate), readings: [photoId: reading], me: me, blocked: blocked)
-        SettledComments.add(found.settled, for: me, defaults: defaults)
+        SettledComments.add(found.settled + found.missing, for: me, defaults: defaults)
         found.settled.forEach { queue.answer($0) }
         queue.remove(Set(targets.map(\.id)).subtracting(found.items.map(\.id)).subtracting(found.settled))
         prepareComposer()
@@ -242,13 +266,15 @@ final class CommentAnswerSession: ObservableObject, Identifiable {
     private func finish(_ item: CommentAnswers.Item) {
         // 送る口も覚えるが、相手のコメントが消えていてふつうのコメントになった回は覚えないので、ここでも覚える
         SettledComments.add([item.id], for: me, defaults: defaults)
-        sentCount += 1
+        // 書き足した分を送った回は、もう数えてある
+        if !isAnswered { sentCount += 1 }
         queue.answer(item.id)
+        onAnswered?(item.id)
         prepareComposer()
     }
 
     private func isPosted(_ text: String, to item: CommentAnswers.Item) async -> Bool {
-        guard case .comments(let list) = await CommentAnswersModel.read(item.photo.id, social: social) else { return false }
+        guard case .comments(let list, _) = await CommentAnswersModel.read(item.photo.id, social: social) else { return false }
         return CommentAnswers.isAnswered(item.id, by: me, text: text, in: list)
     }
 
@@ -257,6 +283,7 @@ final class CommentAnswerSession: ObservableObject, Identifiable {
         guard composerId != queue.currentId else { return }
         composerId = queue.currentId
         failedText = nil
+        isAnswered = false
         composer = queue.current.map { item in
             let composer = PhotoDetailViewModel(photoId: item.photo.id, social: social, answering: item.comment)
             composer.setUser(me)

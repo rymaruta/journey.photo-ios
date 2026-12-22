@@ -2,6 +2,13 @@
 // 使う口（1本の `KeyframeTrack` と `LinearKeyframe`）だけを写している。型の引数の名前は本物と違う
 import Foundation
 
+#if canImport(FoundationNetworking)
+extension ProcessInfo {
+    /// 省電力の設定（Linux の Foundation には無い）
+    public var isLowPowerModeEnabled: Bool { false }
+}
+#endif
+
 public protocol Keyframes<Root> {
     associatedtype Root
 }
@@ -16,9 +23,9 @@ public struct LinearKeyframe<Value>: KeyframeTrackContent {
 }
 
 /// 1つの値（`keyPath`）を動かす列
-public struct KeyframeTrack<Root, Content: KeyframeTrackContent>: Keyframes {
-    public init(_ keyPath: WritableKeyPath<Root, Content.Value>,
-                @KeyframeTrackContentBuilder<Content.Value> content: () -> Content) {}
+public struct KeyframeTrack<Root, Value, Content: KeyframeTrackContent>: Keyframes where Content.Value == Value {
+    public init(_ keyPath: WritableKeyPath<Root, Value>,
+                @KeyframeTrackContentBuilder<Value> content: () -> Content) {}
 }
 
 @resultBuilder

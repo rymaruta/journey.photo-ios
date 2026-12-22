@@ -33,6 +33,8 @@ final class SpotTalkReader: ObservableObject {
     @Published private(set) var now: Now?
     /// アプリの言葉の声が端末にあるか（聞くまでは false＝ボタンを出さない）
     @Published private(set) var hasVoice = false
+    /// 声があるかを調べ終えた（調べている間は、着いた所の案内のボタンの場所を空けておく）
+    @Published private(set) var isChecked = false
 
     private let voice: any SpotTalkVoicing
     private var lines: [SpotTalk.Line] = []
@@ -45,7 +47,9 @@ final class SpotTalkReader: ObservableObject {
     /// 声があるかを調べておく（画面を開いたとき。見つかったら聞き直さない）
     func prepare() async {
         guard !hasVoice else { return }
-        if await voice.find(language: Locale.preferredAppLanguage) { hasVoice = true }
+        let found = await voice.find(language: Locale.preferredAppLanguage)
+        if found { hasVoice = true }
+        isChecked = true
     }
 
     /// 「見どころを聞く」と「止める」

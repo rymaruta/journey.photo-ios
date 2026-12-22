@@ -11,7 +11,11 @@ struct SpotLookEntry: View {
     @State private var showing = false
 
     var body: some View {
-        Button { showing = true } label: {
+        Button {
+            // 全画面でかぶせるだけなので、下の頁の声は自分では止まらない
+            SpotTalkReader.shared.stop()
+            showing = true
+        } label: {
             SpotDetailParts.mapRowLabel(title: SpotLook.entryTitle, icon: "rotate.3d", chevron: false)
         }
         .buttonStyle(.plain)

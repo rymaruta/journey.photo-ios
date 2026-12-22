@@ -174,6 +174,7 @@ struct CommentAnswerScreen: View {
                 }
                 // 次のコメントへ進んでも欄は同じ部品のまま（キーボードを閉じて開き直さない）
                 CommentAnswerComposer(composer: composer, isSending: session.isSending, focus: $fieldFocused,
+                                      skipTitle: session.isAnswered ? CommentAnswers.next : CommentAnswers.skip,
                                       onSend: { send() }, onSkip: { session.skip() }) {
                     openedPhoto = item.source
                     photoIsOpen = true
@@ -295,6 +296,7 @@ private struct CommentAnswerComposer: View {
     @ObservedObject var composer: PhotoDetailViewModel
     let isSending: Bool
     var focus: FocusState<Bool>.Binding
+    let skipTitle: String
     let onSend: () -> Void
     let onSkip: () -> Void
     let onOpenPhoto: () -> Void
@@ -334,7 +336,7 @@ private struct CommentAnswerComposer: View {
     }
 
     private var skipButton: some View {
-        quietButton(CommentAnswers.skip, identifier: "commentAnswers.skip", action: onSkip)
+        quietButton(skipTitle, identifier: "commentAnswers.skip", action: onSkip)
     }
 
     private var openButton: some View {
