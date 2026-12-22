@@ -15,7 +15,7 @@ import UIKit
 ///
 /// そこで、**位置の比べは SwiftUI の目印（anchor）に頼らず、実際の位置で行う**:
 /// コメントの行の窓の中の枠と、入力欄の帯の上端（`composerTop`）・送りの枠の見える下端（`adjustedContentInset` を引いた所）の
-/// 低い方を比べ、はみ出した分だけ `UIScrollView` の送りの量を動かす（`ArrivalPinRule`）。キーボードが出る動き・
+/// 低い方を比べ、はみ出した分だけ `UIScrollView` の送りの量を動かす（`ScrollRevealRule`）。キーボードが出る動き・
 /// 上の段（近くの写真など）が後から読み込まれて押し下げる動きにも付いていけるよう、着いてから `ArrivalPinRule.duration` 秒の間
 /// 画面の刻みごとに確かめる。指で送り始めたらすぐやめる（利用者の送りと取り合わない）
 enum ArrivalPinRule {
@@ -25,25 +25,6 @@ enum ArrivalPinRule {
     static let duration: Double = 4
     /// 上のバー（戻る・「…」）の高さ。上の安全域の下にこの分を足した所を見える上端とする
     static let barHeight: Double = 44
-
-    /// 送りの量に足す量（正で中身を上へ送る）。行が見える所（上端 `visibleTop`・下端 `visibleBottom`、
-    /// どれも同じ向きの座標）に余白ごと収まっていれば 0。行が見える高さより高ければ、行の頭を見せる
-    static func shift(rowTop: Double, rowBottom: Double, visibleTop: Double, visibleBottom: Double) -> Double {
-        let top = visibleTop + margin
-        let bottom = visibleBottom - margin
-        if rowTop >= top, rowBottom <= bottom { return 0 }
-        // 上に外れた行は頭を上端へ（いちばん少ない動き）。下に外れた行は下端を下端へ、ただし頭が上に外れるなら頭を上端へ
-        guard rowTop >= top else { return rowTop - top }
-        return min(rowBottom - bottom, rowTop - top)
-    }
-
-    /// 送れる範囲に収める（上は上の余白の分まで、下は中身の終わり＋下の余白まで）
-    static func clamp(offset: Double, insetTop: Double, insetBottom: Double,
-                      contentHeight: Double, viewportHeight: Double) -> Double {
-        let lowest = -insetTop
-        let highest = max(lowest, contentHeight + insetBottom - viewportHeight)
-        return min(max(offset, lowest), highest)
-    }
 }
 
 /// 留める仕事を持つ箱。**画面の `@StateObject` に置く**（`PhotoDetailPullHolder` と同じく、何も知らせない＝
@@ -83,7 +64,7 @@ final class ArrivalCommentPin: NSObject, ObservableObject {
     @objc private func tick() {
         let now = CACurrentMediaTime()
         guard now - startedAt < ArrivalPinRule.duration else { return stop() }
-        guard let row, let window = row.window, let scroll = Self.enclosingScroll(of: row) else { return }
+        guard let row, let window = row.window, let scroll = UIScrollView.jpEnclosing(row) else { return }
         // 指で送り始めたら、利用者の送りを優先してやめる
         if scroll.isTracking || scroll.isDragging { return stop() }
         // 前に動かした送りが終わるまでは待つ（動いている途中の位置で比べ直さない）
@@ -94,23 +75,17 @@ final class ArrivalCommentPin: NSObject, ObservableObject {
         if let composerTop { visibleBottom = min(visibleBottom, composerTop) }
         let visibleTop = max(Double(visible.minY + inset.top), Double(window.safeAreaInsets.top) + ArrivalPinRule.barHeight)
         let rect = row.convert(row.bounds, to: nil)
-        let delta = ArrivalPinRule.shift(rowTop: Double(rect.minY), rowBottom: Double(rect.maxY),
-                                         visibleTop: visibleTop, visibleBottom: visibleBottom)
+        let delta = ScrollRevealRule.shift(rowTop: Double(rect.minY), rowBottom: Double(rect.maxY),
+                                           visibleTop: visibleTop, visibleBottom: visibleBottom,
+                                           margin: ArrivalPinRule.margin)
         guard abs(delta) > 0.5 else { return }
-        let target = ArrivalPinRule.clamp(offset: Double(scroll.contentOffset.y) + delta,
-                                          insetTop: Double(inset.top), insetBottom: Double(inset.bottom),
-                                          contentHeight: Double(scroll.contentSize.height),
-                                          viewportHeight: Double(scroll.bounds.height))
+        let target = ScrollRevealRule.clamp(offset: Double(scroll.contentOffset.y) + delta,
+                                            insetTop: Double(inset.top), insetBottom: Double(inset.bottom),
+                                            contentHeight: Double(scroll.contentSize.height),
+                                            viewportHeight: Double(scroll.bounds.height))
         guard abs(target - Double(scroll.contentOffset.y)) > 0.5 else { return }
         scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: target), animated: true)
         settlingUntil = now + 0.35
-    }
-
-    /// いちばん近い祖先の縦の送り（写真の詳細の `ScrollView`）
-    fileprivate static func enclosingScroll(of view: UIView) -> UIScrollView? {
-        var current = view.superview
-        while let candidate = current, !(candidate is UIScrollView) { current = candidate.superview }
-        return current as? UIScrollView
     }
     #endif
 }
