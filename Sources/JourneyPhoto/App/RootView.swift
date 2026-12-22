@@ -1973,7 +1973,7 @@ struct RootView: View {
         .onChange(of: tabRouter.mapRequests) { _, _ in
             // 地図の札の中で詳細を積んだ所から語を持って来た回は、積み重ねを根まで戻す
             // （根の `onAppear` が預けた語を受け取る・`TabRouter.resetsMapStack`）
-            if TabRouter.resetsMapStack(hasQuery: tabRouter.pendingMapQuery != nil,
+            if TabRouter.resetsMapStack(hasQuery: tabRouter.hasPendingMapFilter,
                                         mapSelected: selection == .map,
                                         rootOnScreen: tabRouter.mapRootOnScreen) {
                 mapStackId += 1

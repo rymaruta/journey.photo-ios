@@ -111,6 +111,8 @@ struct PhotoMapView: View {
     /// 探すから受け取った語で寄せる印（`MapQueryFraming`）。読み込みの前に受け取った回は
     /// 枠が決まってから寄せ、開いたときの自動の現在地で上書きしない
     @State private var queryFraming = MapQueryFraming()
+    /// 場所のバッジで絞った所へ、まだ寄せていないか（台帳と現在地がそろってから1度だけ寄せる・`framePlaceIfReady`）
+    @State private var placeWaiting = false
     /// 拡大・縮小を続けて押したときの土台（`MapFraming.ZoomChain`）
     @State private var zoomChain = MapFraming.ZoomChain()
     /// 方位磁針を地図の外（右の操作列）に置くための名前。
@@ -258,6 +260,7 @@ struct PhotoMapView: View {
         }
         .onChange(of: model.officialIndexState) { _, _ in
             frameToQueryIfReady()
+            framePlaceIfReady()
         }
         .onChange(of: model.officialPins) { _, _ in
             // 探すからの語がスポットの名前だけで当たる回は、索引が届いて初めて枠が決まる。
@@ -276,6 +279,10 @@ struct PhotoMapView: View {
         .onChange(of: location.state) { _, state in
             guard case .located(let latitude, let longitude) = state else { return }
             here = Photo.Coords(lat: latitude, lng: longitude)
+            if placeWaiting {
+                framePlaceIfReady()
+                return
+            }
             // 探すからの語で寄せている間・指で動かしたあとは、開いたときの自動の現在地で
             // 上書きしない（ボタンで取った回は寄せる）
             guard queryFraming.followsLocation(requestedByUser: location.requestedByUser) else { return }
@@ -362,6 +369,16 @@ struct PhotoMapView: View {
     /// 探すから渡された語で絞り、地図の表示にする（一度きり・根が出ているときだけ）。
     /// 範囲（このエリアを検索）とカテゴリは外す——残すと語で当たる所が範囲の外で0件になる
     private func applyPendingQuery() {
+        if let place = tabRouter.takePendingMapPlace(rootOnScreen: tabRouter.mapRootOnScreen) {
+            model.show(place: place)
+            showList = false
+            queryFraming.cleared()
+            placeWaiting = true
+            // ここでは許可を尋ねない（尋ねるのは地図を開いたときの今までの道）。許していれば、取れたところで近くへ寄る
+            if here == nil { location.locateIfAllowed() }
+            framePlaceIfReady()
+            return
+        }
         guard let query = tabRouter.takePendingMapQuery(rootOnScreen: tabRouter.mapRootOnScreen) else { return }
         model.clearArea()
         model.select(category: nil)
@@ -373,6 +390,16 @@ struct PhotoMapView: View {
         guard !query.isEmpty else { return }
         // 読み込み済みならその場で寄せる。まだなら `.task` と索引の知らせが寄せる
         frameToQueryIfReady()
+    }
+
+    /// 場所のバッジで絞った所へ寄せる（近い3か所と自分の位置が入る枠・`BadgePlace.frame`）。位置が取れなければ、
+    /// 見ている場所のまま印だけを絞る
+    private func framePlaceIfReady() {
+        guard placeWaiting, let place = model.place, model.officialIndexState == .ready,
+              let target = place.frame(model.officialSpots, from: here) else { return }
+        placeWaiting = false
+        framedToPhotos = true
+        frame(target)
     }
 
     /// 探すからの語の当たりへ寄せる（`MapQueryFraming`）。写真を読み終えてから。
@@ -419,10 +446,12 @@ struct PhotoMapView: View {
                 chosenCategoryChip(category)
             } else if model.withoutPhotos {
                 chosenWithoutPhotosChip
+            } else if let place = model.place {
+                chosenChip(place.name, identifier: "map.place.clear") { model.show(place: nil) }
             }
         }
         .padding(.leading, JPSpace.m)
-        .padding(.trailing, model.showsChosenCategoryChip || model.withoutPhotos ? JPSpace.xxs : JPSpace.xs)
+        .padding(.trailing, model.showsChosenCategoryChip || model.hidesPhotos ? JPSpace.xxs : JPSpace.xs)
         // 大きな文字の設定では字に合わせて伸ばす（44 は下限）
         .frame(minHeight: Self.searchFieldHeight)
         .jpGlass(in: Capsule())
@@ -482,7 +511,7 @@ struct PhotoMapView: View {
                 .foregroundStyle(WebTheme.foreground)
                 .frame(width: WebTheme.minTapTarget, height: WebTheme.minTapTarget)
                 .overlay(alignment: .topTrailing) {
-                    if model.activeCategory != nil || model.withoutPhotos {
+                    if model.activeCategory != nil || model.hidesPhotos {
                         Circle()
                             .fill(WebTheme.foreground)
                             .frame(width: Self.filterDotSize, height: Self.filterDotSize)
@@ -496,7 +525,8 @@ struct PhotoMapView: View {
         .buttonStyle(.plain)
         .accessibilityLabel(L("種類で絞る", "Filter by category"))
         .accessibilityValue(model.withoutPhotos ? PhotoMapViewModel.withoutPhotosLabel
-                            : model.activeCategory.map { Labels.Category.name($0) } ?? Labels.Category.all)
+                            : model.place?.name ?? model.activeCategory.map { Labels.Category.name($0) }
+                                ?? Labels.Category.all)
         .accessibilityAddTraits(showsCategories ? .isSelected : [])
         .accessibilityIdentifier("map.filter")
     }
@@ -518,7 +548,7 @@ struct PhotoMapView: View {
                     }
                     .accessibilityIdentifier("map.withoutPhotos")
                 }
-                chip(Labels.Category.all, selected: model.activeCategory == nil && !model.withoutPhotos) {
+                chip(Labels.Category.all, selected: model.activeCategory == nil && !model.hidesPhotos) {
                     model.select(category: nil)
                 }
                 ForEach(model.categories, id: \.self) { category in
@@ -1046,6 +1076,7 @@ struct PhotoMapView: View {
         // （現在地が無いまま読み込みの間に寄せた回、読み終えて写真の範囲へ戻り、札も消えていた）
         if camera.positionedByUser {
             queryFraming.userMovedCamera()
+            placeWaiting = false
             framedToPhotos = true
             // 「このエリアを検索」を出す（2026-11-16 判断 A9・`MapAreaButton`）
             if !movedSinceAreaSearch {
@@ -1062,7 +1093,7 @@ struct PhotoMapView: View {
         // 字と「もう一度試す」だけの丸い札は、何が起きたかが印で分からなかった。現在地の様子は今までどおりの札
         let choice = Self.stateBand(offline: connectivity.isOffline, loaded: model.loaded, empty: emptyKind,
                                     areaOnly: model.areaFrame != nil && MapSearch.fold(model.query).isEmpty
-                                        && model.activeCategory == nil && !model.withoutPhotos,
+                                        && model.activeCategory == nil && !model.hidesPhotos,
                                     hasLocationNote: locationNote != nil, photosFailed: loadFailedNote != nil,
                                     categoryEmpty: model.categoryEmptyHere)
         if choice == .offlineNothing {
@@ -1293,7 +1324,7 @@ struct PhotoMapView: View {
     private var stateProbeValue: String {
         let choice = Self.stateBand(offline: connectivity.isOffline, loaded: model.loaded, empty: emptyKind,
                                     areaOnly: model.areaFrame != nil && MapSearch.fold(model.query).isEmpty
-                                        && model.activeCategory == nil && !model.withoutPhotos,
+                                        && model.activeCategory == nil && !model.hidesPhotos,
                                     hasLocationNote: locationNote != nil, photosFailed: loadFailedNote != nil,
                                     categoryEmpty: model.categoryEmptyHere)
         return "choice=\(choice) offline=\(connectivity.isOffline) loaded=\(model.loaded) "
