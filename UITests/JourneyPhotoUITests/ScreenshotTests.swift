@@ -13373,6 +13373,95 @@ final class ScreenshotTests: JPUITestCase {
         XCTAssertTrue(card.waitForNonExistence(timeout: 5), "「あとで」を押しても今日の札が残る")
     }
 
+    /// **旅行プランの行き先を足す道**（2026-12-22・板 Trv2New・Trv8New）。行きたい場所を5か所持つ見本の利用者で
+    /// ホームの札から作る流れを開き、1つ戻った「行き先を選ぶ」の「スクショから見つける」と「地図で囲む」を見る
+    func testCapturesTripCreateMapAndScreenshots() {
+        let app = launchTrunk(["-JPTripPlanFixture", "YES", "-JPTripPlanFixtureNone", "YES", "-JPPreviewWishlist", "YES"])
+        let entry = app.buttons.matching(identifier: "home.planEntry")
+            .matching(NSPredicate(format: "label CONTAINS %@", "旅行プランを作る")).firstMatch
+        guard entry.waitForExistence(timeout: 25), entry.isHittable else { return unreached(app, "ホームの旅行プランの札") }
+        entry.tap()
+        guard app.buttons["tripCreate.undated"].firstMatch.waitForExistence(timeout: 20) else { return unreached(app, "日付の段") }
+        goBack(app)
+        let screenshots = app.buttons["tripCreate.screenshots"].firstMatch
+        guard expect(screenshots.waitForExistence(timeout: 10) && screenshots.isHittable, "「スクショから見つける」の行", app) else { return }
+        waitUntilStill(screenshots)
+        shoot(app, "123a-行き先を選ぶ（スクショから見つける）")
+        screenshots.tap()
+        guard expect(app.buttons["screenshots.pick"].firstMatch.waitForExistence(timeout: 10), "スクショを選ぶ画面", app) else { return }
+        waitUntilStill(app.buttons["screenshots.pick"].firstMatch)
+        shoot(app, "123b-スクショから見つける")
+        goBack(app)
+
+        let tab = app.buttons["tripCreate.tab.map"].firstMatch
+        guard expect(tab.waitForExistence(timeout: 10) && tab.isHittable, "「地図で囲む」のタブ", app) else { return }
+        tab.tap()
+        let visible = app.buttons["tripCreate.map.visible"].firstMatch
+        guard expect(visible.waitForExistence(timeout: 20), "地図で囲む画面", app) else { return }
+        // 観光スポットを読み終えて、下の1行が落ち着くのを待つ
+        waitUntilStill(app.descendants(matching: .any)["tripCreate.map.status"].firstMatch, timeout: 10, stablePolls: 12)
+        shoot(app, "123c-地図で囲む")
+        let draw = app.buttons["tripCreate.map.draw"].firstMatch
+        XCTAssertGreaterThanOrEqual(draw.frame.height, 44, "「囲む」が 44pt 未満")
+        visible.tap()
+        waitUntilStill(app.descendants(matching: .any)["tripCreate.map.status"].firstMatch)
+        shoot(app, "123d-地図で囲む（見えている範囲を選んだ）")
+        let clear = app.buttons["tripCreate.map.clear"].firstMatch
+        XCTAssertGreaterThanOrEqual(clear.frame.height, 44, "「やり直す」が 44pt 未満")
+    }
+
+    /// **ほかの人の旅を同じ順で旅行プランに**（2026-12-22・板 Trv7New）。一冊の下の帯から日付の段が開く
+    func testCapturesTripRouteCopy() {
+        let app = launchTrunk(["-JPPreviewTripShelf", "others"])
+        guard openTripShelf(app) else { return XCTFail("旅の記録のタブを開けない") }
+        guard openBook(app, titled: "金沢") else { return XCTFail("一冊を開けない") }
+        let copy = app.buttons["trips.copyRoute"].firstMatch
+        guard expect(copy.waitForExistence(timeout: 10) && copy.isHittable, "「同じ順で旅行プランにする」", app) else { return }
+        XCTAssertGreaterThanOrEqual(copy.frame.height, 44, "「同じ順で旅行プランにする」が 44pt 未満")
+        waitUntilStill(copy)
+        shoot(app, "124a-ほかの人の一冊（同じ順で旅行プランにする）")
+        copy.tap()
+        let toDraft = app.buttons["tripCreate.toDraft"].firstMatch
+        guard expect(toDraft.waitForExistence(timeout: 20), "写した旅の日付の段", app) else { return }
+        waitUntilStill(toDraft)
+        shoot(app, "124b-同じ順の旅行プラン（日付）")
+    }
+
+    /// **いまから回る**（2026-12-22・板 Trv1New）。現在地を京都にして、探すの「近くの観光スポット」の頭の行から開く。
+    /// 見本の時刻は Mac の時計のままなので、夜や朝の形でもよい（形ごとの決まりは `NowRouteTests`）
+    func testCapturesNowRoute() {
+        if #available(iOS 16.4, *) {
+            XCUIDevice.shared.location = XCUILocation(location: CLLocation(latitude: 35.0037, longitude: 135.7788))
+        }
+        let app = launchTrunk([])
+        let tabBar = app.tabBars.firstMatch
+        guard tabBar.waitForExistence(timeout: 20), tabBar.buttons.count > 1 else { return unreached(app, "下のタブ") }
+        tabBar.buttons.element(boundBy: 1).tap()
+        let near = app.buttons["search.near"].firstMatch
+        guard near.waitForExistence(timeout: 20), near.isHittable else { return unreached(app, "近くの観光スポットの行") }
+        near.tap()
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        if springboard.alerts.firstMatch.waitForExistence(timeout: 5) {
+            let alert = springboard.alerts.firstMatch
+            let allow = ["アプリの使用中は許可", "Allow While Using App", "1度だけ許可", "Allow Once"]
+                .map { alert.buttons[$0] }.first { $0.exists }
+            (allow ?? alert.buttons.element(boundBy: 0)).tap()
+        }
+        let now = app.buttons["placeList.now"].firstMatch
+        guard now.waitForExistence(timeout: 25), now.isHittable else {
+            return unreached(app, "「いまから回る」の行", probes: ["placeList.header", "placeList.list"])
+        }
+        waitUntilStill(now)
+        shoot(app, "125a-近くの観光スポット（いまから回る）")
+        now.tap()
+        let go = app.buttons["nowRoute.go"].firstMatch
+        guard go.waitForExistence(timeout: 20) else {
+            return unreached(app, "回る順番", probes: ["nowRoute.header", "nowRoute.back"])
+        }
+        waitUntilStill(go, stablePolls: 8)
+        shoot(app, "125b-いまから回る（順番）")
+    }
+
     /// **似た写真の束**（2026-12-22・板 Trv6New・`SimilarShots`）。見本（`-JPPreviewDevelopSimilar`・同じ絵が続く20枚）で、
     /// 見直し（束から1枚ずつの7枚）→ 束を押して見くらべる → 隣へ払って「この写真にする」→ もう一度開いて何枚も選ぶ、の順に見る
     func testCapturesSimilarShots() {
