@@ -42,6 +42,11 @@ final class SavedPhotosStore: ObservableObject {
     /// 同期で一覧を取りに行く**前に**取る。`replace(with:for:since:)` に渡す
     var syncMark: LocalEdits.Mark { edits.mark }
 
+    /// 使っている途中の同期の印。`since` より後に押した分も残す（nil なら `syncMark` と同じ・`LocalEdits.mark(keepingSince:)`）
+    func syncMark(keepingSince since: Date?) -> LocalEdits.Mark {
+        since.map { edits.mark(keepingSince: $0) } ?? edits.mark
+    }
+
     func contains(_ photoId: String) -> Bool { ids.contains(photoId) }
 
     /// 押した後の状態を返す（画面の知らせに使う）

@@ -160,9 +160,10 @@ final class ModerationStore: ObservableObject {
     private var blockFetchSeq = 0
     private var appliedBlockFetchSeq = 0
 
-    func beginBlockFetch() -> BlockFetch {
+    /// - Parameter since: 使っている途中の同期では少し前の時刻を渡す。それより後に押した分も残す（`LocalEdits.mark(keepingSince:)`）
+    func beginBlockFetch(keepingSince since: Date? = nil) -> BlockFetch {
         blockFetchSeq += 1
-        return BlockFetch(mark: blockEdits.mark, seq: blockFetchSeq)
+        return BlockFetch(mark: since.map { blockEdits.mark(keepingSince: $0) } ?? blockEdits.mark, seq: blockFetchSeq)
     }
 
     /// サーバーの一覧で入れ替える。**後に始まった取得の答えが既に入っていたら書かない**。

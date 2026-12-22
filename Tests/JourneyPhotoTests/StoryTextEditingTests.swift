@@ -89,12 +89,12 @@ final class StoryTextEditingTests: XCTestCase {
                                                      "Drag to move · Twist with two fingers to rotate"))
     }
 
-    /// 押すと打つ画面を開くのはスタンプ以外（時刻・日付は書体・色・大きさを直す）
+    /// 押すと打つ画面を開くのはスタンプ以外（時刻、日付、光の札は書体、色、大きさを直す）
     func testWhichOverlaysOpenTyping() {
         let opens = TextOverlay.Kind.allCases.filter {
             StoryTextEditing.opensTyping(TextOverlay(text: "x", kind: $0))
         }
-        XCTAssertEqual(Set(opens), [.text, .place, .song, .hashtag, .time, .date])
+        XCTAssertEqual(Set(opens), [.text, .place, .song, .hashtag, .time, .date, .light])
     }
 
     /// **打つ画面で暗い文字に明るい下敷きを敷く**（owner 2026-09-30「文字入力してるけど出てこない」）。

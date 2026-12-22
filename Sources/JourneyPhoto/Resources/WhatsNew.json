@@ -2,6 +2,137 @@
   "_comment": "「新しくなったこと」の中身（WhatsNew.swift）。版ごとに1つ足す。version はその項目が初めて入る版（MARKETING_VERSION）。新しい版を上に。destination は home / search / map / mypage（下の札）か passBook / visitedMap / tripPlans（ホームに積む画面）のどれか（無ければ説明だけ）。symbol は SF Symbols の名前。announce: true を付けた版だけ起動でシートを出す（無ければホームの印だけ・札 #628。大きく変わる版にだけ付ける、決めるのは owner）",
   "releases": [
     {
+      "version": "1.5.38",
+      "date": "2026-12-22",
+      "items": [
+        {
+          "symbol": "square.stack",
+          "title": { "ja": "旅のストーリーをまとめる", "en": "Bundle your trip stories" },
+          "detail": { "ja": "出かけた先のストーリーが消えたあと、マイページに「京都のストーリー 6本を、ハイライトにまとめる」のように出ます。押すと、地名の付いたハイライトになります。", "en": "After your stories from a place expire, your profile offers to turn them into a highlight named after that place." },
+          "destination": "mypage"
+        },
+        {
+          "symbol": "paperplane",
+          "title": { "ja": "送れなかったメッセージが残る", "en": "Unsent messages stay" },
+          "detail": { "ja": "電波の悪い所で送れなかったメッセージは、アプリを終了しても会話に残ります。「もう一度送る」で送り直せます。", "en": "If a message couldn't be sent, it stays in the chat even after you close the app. Tap to try sending it again." }
+        }
+      ]
+    },
+    {
+      "version": "1.5.37",
+      "date": "2026-12-22",
+      "items": [
+        {
+          "symbol": "plus.circle.dashed",
+          "title": { "ja": "今日の写真からすぐストーリー", "en": "Stories from today's photos" },
+          "detail": { "ja": "ホームの「今日撮った写真」で「ストーリーにする」を押すと、場所ごとにまとまった写真から選べます。写真と撮影地が入った状態で、作る画面が開きます。", "en": "Tap Make a story on Today's photos on Home and pick a set by place. The editor opens with your photos and the place already added." },
+          "destination": "home"
+        },
+        {
+          "symbol": "sun.horizon",
+          "title": { "ja": "撮った時間帯のスタンプ", "en": "Time of day stickers" },
+          "detail": { "ja": "ストーリーのスタンプに「日の入りの12分前」や「ゴールデンアワー」が出ます。写真を撮った時刻と場所から決まるので、あとから載せても正しい時間です。", "en": "Story stickers now include lines like 12 min before sunset or Golden hour. They come from when and where you took the photo, so they stay right even if you share later." }
+        },
+        {
+          "symbol": "speaker.wave.2",
+          "title": { "ja": "ストーリーの音と送信が分かりやすく", "en": "Clearer story sound and sending" },
+          "detail": { "ja": "見ているストーリーの音は、上のスピーカーを1回押すと消えます。送っている間や送れなかったときは、どの画面にいてもお知らせします。", "en": "Tap the speaker at the top to mute a story. You also see when a story is sending or couldn't be sent, whichever screen you are on." }
+        },
+        {
+          "symbol": "arrow.clockwise",
+          "title": { "ja": "しばらくぶりに開いても新しい", "en": "Up to date when you come back" },
+          "detail": { "ja": "長く離れて戻ると、ホームの写真が新しくなります。Webでのブロックやいいねも、アプリを終了しなくても反映されます。行きたい場所は500か所になると、入れる前にお知らせします。", "en": "Home shows new photos when you return after a while, and blocks and likes from the web appear without restarting. If you reach 500 places in Want to go, we tell you before adding more." }
+        }
+      ]
+    },
+    {
+      "version": "1.5.36",
+      "date": "2026-12-22",
+      "items": [
+        {
+          "symbol": "suitcase",
+          "title": {
+            "ja": "旅から帰ったら、残りを載せる",
+            "en": "Post the rest after your trip"
+          },
+          "detail": {
+            "ja": "帰ってきた旅行プランの上に、写真をまだ載せていない場所の数が出ます。押すと旅の日の写真が場所ごとに分かれて並び、撮影地も入った状態で載せられます。過ぎた日の場所にも「＋」が出ます。",
+            "en": "Finished trip plans now show how many places still have no photo. Tap to see your trip-day photos grouped by place, with locations filled in. Past days also get the + button."
+          },
+          "destination": "tripPlans"
+        },
+        {
+          "symbol": "magnifyingglass",
+          "title": {
+            "ja": "言葉の揺れでも見つかる",
+            "en": "Search that forgives spelling"
+          },
+          "detail": {
+            "ja": "探すで、カタカナとひらがな、「ヶ」と「ケ」、空白の違いで外れなくなりました。見つからないときは、近い名前の観光スポットを「もしかして」で出します。",
+            "en": "Search now matches across katakana and hiragana, ヶ and ケ, and spaces. When nothing matches, Did you mean suggests close tourist spots."
+          },
+          "destination": "search"
+        },
+        {
+          "symbol": "wifi.slash",
+          "title": {
+            "ja": "電波が無いホームから、圏外で開ける旅へ",
+            "en": "Offline trips from Home"
+          },
+          "detail": {
+            "ja": "電波が無いとき、圏外で開ける旅をホームからすぐ開けます。",
+            "en": "When you're offline, your offline trips open right from Home."
+          },
+          "destination": "home"
+        },
+        {
+          "symbol": "flag",
+          "title": {
+            "ja": "行きたい場所を長押しで",
+            "en": "Long-press your wishlist"
+          },
+          "detail": {
+            "ja": "マイページの行きたい場所を長押しすると、地図で見る、外すが選べます。まだ行っていない場所が上に、行った場所が下に並びます。",
+            "en": "Long-press a place in your wishlist to show it on the map or remove it. Places you haven't visited come first."
+          },
+          "destination": "mypage"
+        },
+        {
+          "symbol": "bell",
+          "title": {
+            "ja": "お知らせの未読が分かりやすく",
+            "en": "Clearer unread activity"
+          },
+          "detail": {
+            "ja": "押したお知らせは、その場で未読の点が消えます。いいね、コメント、フォローのチップに未読の数が出ます。",
+            "en": "Tapping an item clears its unread dot right away. The Likes, Comments and Follows chips show unread counts."
+          }
+        }
+      ]
+    },
+    {
+      "version": "1.5.35",
+      "date": "2026-12-22",
+      "items": [
+        {
+          "symbol": "square.and.arrow.down.on.square",
+          "title": { "ja": "ストーリーを投稿として残す", "en": "Keep a story as a post" },
+          "detail": { "ja": "自分の写真のストーリーの下に「投稿として残す」が出ます。押すと撮影地とひとことが入った投稿の画面が開き、そのまま公開できます。消える前にも一度お知らせします。夜中には鳴りません。", "en": "Tap Keep as post under your photo story. The post screen opens with the place and caption filled in, ready to share. We also remind you once before it disappears, never at night." },
+          "destination": "home"
+        },
+        {
+          "symbol": "squareshape.split.3x3",
+          "title": { "ja": "文字を動かすと目安の線", "en": "Guides while you move text" },
+          "detail": { "ja": "ストーリーで文字やスタンプを指で動かしている間、写真を3つに分ける線が出ます。指を離すと消えます。", "en": "While you move text or stickers on a story, lines split the photo into thirds. They disappear when you let go." }
+        },
+        {
+          "symbol": "text.bubble",
+          "title": { "ja": "分かりやすい言葉に", "en": "Clearer words" },
+          "detail": { "ja": "観光スポットの「光の時刻」は「おすすめの時間」に、予報は「朝焼けと夕焼けの予報」になりました。ほかの画面の言葉も、普段使う言い方にそろえました。", "en": "Words across the app are simpler, including on photo spot pages and in the sunrise and sunset forecast." }
+        }
+      ]
+    },
+    {
       "version": "1.5.34",
       "date": "2026-12-22",
       "items": [

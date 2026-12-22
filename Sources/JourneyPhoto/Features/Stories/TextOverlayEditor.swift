@@ -784,37 +784,54 @@ struct OverlayChip: View {
     let title: String
     var systemImage: String? = nil
     var selected = false
+    /// この写真の光のチップ（板 43d）。地は surface-2、縁と絵は真鍮、字は 13pt の太字。
+    /// 置ける札の中でいちばん先に目に入るように、ほかのチップより一段強くする（地は黒なので真鍮を置ける）
+    var lit = false
     var action: () -> Void
 
     /// 字の大きさ。2026-12-21 判断: 選ぶと 12→13 に替わり、列の幅が変わって隣のチップが跳ねていた。
     /// 大きさは選んでも同じにし、太さだけ替える。幅は太い方で取っておく（`body` の見えない太字）
     static let textSize: CGFloat = 12
+    /// 光のチップの字の大きさ（板 43d）。選ぶ状態を持たないので跳ねない
+    static let litTextSize: CGFloat = 13
+
+    private var size: CGFloat { lit ? Self.litTextSize : Self.textSize }
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 5) {
                 if let systemImage {
-                    Image(systemName: systemImage).font(.system(size: Self.textSize))
+                    Image(systemName: systemImage).font(.system(size: size))
+                        .foregroundStyle(lit ? WebTheme.accent : (selected ? WebTheme.accentText : Color.white))
                 }
                 ZStack {
                     // 幅を取るだけの太字（見せない、読まない）。選んでも選ばなくても幅が同じになる
                     Text(title).fontWeight(.semibold).hidden().accessibilityHidden(true)
-                    Text(title).fontWeight(selected ? .semibold : .regular)
+                    Text(title).fontWeight(selected || lit ? .semibold : .regular)
                 }
             }
-            .font(.system(size: Self.textSize))
+            .font(.system(size: size))
             .foregroundStyle(selected ? WebTheme.accentText : Color.white)
             .padding(.horizontal, 14)
             .frame(minHeight: 36)
-            .background(selected ? AnyShapeStyle(WebTheme.accentBackground) : AnyShapeStyle(Color.black.opacity(0.55)),
-                        in: Capsule())
-            .overlay(Capsule().strokeBorder(Color.white.opacity(selected ? 0 : 0.14), lineWidth: 1))
+            .background(background, in: Capsule())
+            .overlay(Capsule().strokeBorder(border, lineWidth: 1))
             // 見た目は 36 の札のまま、押せる所は 44（CLAUDE.md の最小）
             .frame(minHeight: WebTheme.minTapTarget)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private var background: AnyShapeStyle {
+        if selected { return AnyShapeStyle(WebTheme.accentBackground) }
+        return lit ? AnyShapeStyle(WebTheme.sheet) : AnyShapeStyle(Color.black.opacity(0.55))
+    }
+
+    private var border: Color {
+        if selected { return .clear }
+        return lit ? WebTheme.accent.opacity(0.45) : Color.white.opacity(0.14)
     }
 }
 

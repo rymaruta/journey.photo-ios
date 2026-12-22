@@ -70,6 +70,14 @@ enum DiscoverFeed {
                         seen: order(seen, context: context, day: day))
     }
 
+    /// 見ている1枚を頭に置き、その次からまだ見ていない写真を続ける（長く離れて戻ったとき）。
+    /// 並びに無い写真（消えた・ブロックした）なら、そのまま返す
+    static func resumed(_ arranged: Arranged, from id: String) -> Arranged {
+        guard let current = (arranged.fresh + arranged.seen).first(where: { $0.id == id }) else { return arranged }
+        return Arranged(fresh: [current] + arranged.fresh.filter { $0.id != id },
+                        seen: arranged.seen.filter { $0.id != id })
+    }
+
     /// 出してよい写真（1つの投稿から1枚・先に出てきた1枚）
     static func eligible(_ photos: [Photo], viewerId: String?, hidden: Set<String>) -> [Photo] {
         var groups = Set<String>()

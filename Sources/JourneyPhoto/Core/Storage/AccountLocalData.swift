@@ -5,11 +5,12 @@ import Foundation
 /// 🔴 **退会しても端末に本人の控えが残っていた。** 控えは人ごとの鍵に分けて
 /// あるので次の人には見えないが、消えるべきもの（いいね・保存・行きたい場所・
 /// ブロック・参加したアルバム・見たストーリー・すれちがいの帳・最近の曲・最近の検索・ストーリーと写真の投稿の書きかけ
-/// とその画像・登録の確認の控え・通知の設定・サーバーの AI への同意・投稿の「撮影地の位置を付ける」・ホームの札から開いた一冊の印・電波なしで使える旅・スタンプ帳の道の駅の段）が端末に残り続けていた。
+/// とその画像・登録の確認の控え・通知の設定・サーバーの AI への同意・投稿の「撮影地の位置を付ける」・ホームの札から開いた一冊の印・電波なしで使える旅・スタンプ帳の道の駅の段・送れなかったメッセージ）が端末に残り続けていた。
 /// 審査 5.1.1(v) の「アカウントの削除」は、端末に残した本人のデータも含む。
 ///
 /// **鍵の形は各控えが持つ**（ここで綴りを写すと、片方だけ変えたときに
 /// 消し損ねる）。ここは呼ぶ順番を1か所にまとめるだけ。
+/// 人ごとの鍵を持つ型がここに無ければ `Tools/check-config.py` が落ちる。
 @MainActor
 enum AccountLocalData {
 
@@ -22,6 +23,7 @@ enum AccountLocalData {
     ///   - offlineTripsRoot: 電波なしで使える旅の置き場（試験で差し替える）
     ///   - passRoot: すれちがいの帳の置き場（試験で差し替える）
     ///   - feedbackRoot: 意見箱の送れていない下書きの置き場（試験で差し替える）
+    ///   - dmOutboxRoot: 送れなかったメッセージの置き場（試験で差し替える）
     ///   - michiStampsRoot: 道の駅のスタンプの台帳の置き場（試験で差し替える）
     static func remove(userId: String, username: String?,
                        defaults: UserDefaults = .standard,
@@ -29,6 +31,7 @@ enum AccountLocalData {
                        offlineTripsRoot: URL? = nil,
                        passRoot: URL? = nil,
                        feedbackRoot: URL? = nil,
+                       dmOutboxRoot: URL? = nil,
                        michiStampsRoot: URL? = nil) {
         guard !userId.isEmpty else { return }
         // 🔴 **すれちがいの電波を先に止める**（2026-10-16）。止めないと、消した後も前の乗車券を出し続け、
@@ -78,6 +81,8 @@ enum AccountLocalData {
         UploadLocationPreference(defaults: defaults).removeData(for: userId)
         // ストーリーの「24時間後も自分用に残す」の選んだ値（2026-11-11）
         StoryArchivePreference(defaults: defaults).removeData(for: userId)
+        // 旅のストーリーをまとめる提案で、断った・まとめた束（2026-12-22・板 43h）
+        StoryTripHighlightStore(defaults: defaults).removeData(for: userId)
         OpenedTripBooks(defaults: defaults).removeData(for: userId)
         // ホームの上の札に出さない旅・消すのを待っている旅行プラン（2026-11-12）
         HomeHiddenTrips(defaults: defaults).removeData(for: userId)
@@ -92,6 +97,8 @@ enum AccountLocalData {
         PassStore.removeData(for: userId, root: passRoot, defaults: defaults)
         // 意見箱の送れていない下書き（2026-11-11 札 #546）
         FeedbackOutbox(root: feedbackRoot).removeData(for: userId)
+        // 送れなかったメッセージ（1対1とグループ・2026-12-22）
+        DMOutboxStore(root: dmOutboxRoot).removeData(for: userId)
         // 旅のトランク（2026-10-17）: 入口を出すかの覚え・古び方の区切りの知らせを出した印
         TrunkAvailability.removeData(for: userId, defaults: defaults)
         // 回す箱の正面の絵の端末の置き場（2026-11-11・貼ったラベルの地名が描かれている）
@@ -120,6 +127,13 @@ enum AccountLocalData {
         FirstPhotoInviteMemory(defaults: defaults).removeAll(for: userId)
         // ホームの見方、発見フィードで見た写真と出さない写真（2026-12-16・頁31）
         DiscoverFeedMemory(defaults: defaults).removeAll(for: userId)
+        // ホームの札と輪の控え（現像室の進み具合・1年前の輪を見た日と出した日・留守の間のまとめ・行きたい場所の近く・2026-12-22）
+        DevelopProgressStore(defaults: defaults).removeData(for: userId)
+        YearAgoRingStore(defaults: defaults).removeData(for: userId)
+        AwayDigestMemory(defaults: defaults).removeData(for: userId)
+        NearbyWish.removeData(for: userId, defaults: defaults)
+        // 運営の画面の確認と操作の記録（2026-12-22）
+        AdminDeviceStore.removeData(for: userId, defaults: defaults)
         // 共有のために書いた旅の一冊の画像（表紙の写真を含む）
         TripBookCard.removeAll()
         if let username, !username.isEmpty {

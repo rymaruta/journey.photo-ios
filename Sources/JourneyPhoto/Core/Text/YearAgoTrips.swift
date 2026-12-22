@@ -178,6 +178,12 @@ final class YearAgoRingStore {
     private func seenKey(_ userId: String) -> String { "yearAgo.seenDay.\(userId)" }
     private func postedKey(_ userId: String) -> String { "yearAgo.postedDay.\(userId)" }
 
+    /// 退会した人の控えを消す（`AccountLocalData`）
+    func removeData(for userId: String) {
+        defaults.removeObject(forKey: seenKey(userId))
+        defaults.removeObject(forKey: postedKey(userId))
+    }
+
     func seenDay(for userId: String?) -> String? {
         userId.flatMap { defaults.string(forKey: seenKey($0)) }
     }

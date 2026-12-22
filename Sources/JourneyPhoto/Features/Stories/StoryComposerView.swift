@@ -517,7 +517,9 @@ struct StoryComposerView: View {
                 place(pick)
             }
         }) {
-            StickerTray(count: overlays.wrappedValue.count, hasVote: vote.wrappedValue != nil) { pick in
+            // この写真の光は、いま見ている写真の撮った時刻と場所から（下書きから戻した写真には無い・`LightSticker`）
+            StickerTray(count: overlays.wrappedValue.count, hasVote: vote.wrappedValue != nil,
+                        lights: LightSticker.labels(for: prepared?.placeHint)) { pick in
                 pendingPick = pick
                 showStickerTray = false
             }
@@ -664,11 +666,21 @@ struct StoryComposerView: View {
             if let seed, shots.isEmpty, openDraft == nil {
                 autoSlotOwned = !hasAuto
                 Task {
-                    await accept(seed.photo)
+                    switch seed.photos {
+                    case .data(let data):
+                        await accept(data)
+                    case .library(let ids):
+                        // 今日撮った写真の束（板 43f）。一覧で選んだマスと同じ道（上限時間・「n枚を読み込めませんでした」）。
+                        // 札は1枚目に置くので、読み終えたら1枚目を見せる
+                        await loadLibraryItems(ids.map { StoryLibraryRules.Item(id: $0, isVideo: false, duration: 0, date: nil) },
+                                               readPhoto: { await DevelopPhotos.imageData(for: $0) })
+                        if !shots.isEmpty { current = 0 }
+                    }
                     if !seed.text.isEmpty, shots.indices.contains(current),
                        shots[current].overlays.count < TextOverlay.maxCount {
                         shots[current].overlays.append(StoryComposerSeed.overlay(seed.text))
                     }
+                    if let place = seed.place, !shots.isEmpty, self.place.location.isEmpty { setPlace(place) }
                 }
                 return
             }
@@ -2393,7 +2405,7 @@ struct StoryComposerView: View {
     }
 
     /// トレイで選んだものを置く（`StickerTray`）。**撮影地・タグ・曲は置いたらすぐ打つ画面へ**
-    /// （空のまま打つ画面を閉じれば置かない）。時刻・日付・スタンプはそのまま置く
+    /// （空のまま打つ画面を閉じれば置かない）。時刻、日付、光の札、スタンプはそのまま置く
     private func place(_ pick: StickerTray.Pick) {
         guard shots.indices.contains(current) else { return }
         switch pick {
@@ -2406,6 +2418,11 @@ struct StoryComposerView: View {
             // 文字より大きく、真ん中に（どこに置いたか分かるように）
             overlays.wrappedValue.append(TextOverlay(text: emoji, x: 0.5, y: 0.5, size: TextOverlay.stampSize,
                                                      kind: .stamp))
+            voteSelected = false
+        case .light(let light):
+            guard overlays.wrappedValue.count < TextOverlay.maxCount else { return }
+            // 時刻、日付の札と同じ所と形（真ん中より少し下、ゴシックの帯）。文字は直させない（`Kind.isEditable`）
+            overlays.wrappedValue.append(TextOverlay(text: light.text, x: 0.5, y: 0.6, kind: .light, face: .gothic))
             voteSelected = false
         case .kind(let kind):
             guard overlays.wrappedValue.count < TextOverlay.maxCount else { return }
@@ -2444,10 +2461,12 @@ struct StoryComposerView: View {
 
     /// 一覧（`LibraryGrid`）で選んだマスを順に足す（札 #627）。写真選び（`load`）と同じ道——
     /// 1件ごとの上限時間・動画の断りの理由・「n枚を読み込めませんでした」。読んでいるマスに丸を出す
-    private func loadLibraryItems(_ items: [StoryLibraryRules.Item]) async {
+    /// `readPhoto` は今日の写真の束だけ替える（画面写真の試験の見本の絵も読める `DevelopPhotos.imageData`）
+    private func loadLibraryItems(_ items: [StoryLibraryRules.Item],
+                                  readPhoto: @escaping @Sendable (String) async -> Data? = { await PhotoLibrary.imageData(for: $0) }) async {
         await loadPicks(items, isVideo: { $0.isVideo },
                         importVideo: { try await StoryVideoPipeline.importAsset(id: $0.id) },
-                        readPhoto: { await PhotoLibrary.imageData(for: $0.id) },
+                        readPhoto: { await readPhoto($0.id) },
                         willRead: { loadingAssetId = $0.id })
         loadingAssetId = nil
     }
@@ -3570,7 +3589,6 @@ struct StoryComposerView: View {
         // いたら（送信中にもう一度開いて保存した）、それは消さない
         let draftStamp = drafts.draft?.savedAt
         let auth = auth
-        let toasts = toasts
         let started = uploads.start(jobs, ownerId: ownerId,
                                     currentUserId: { auth.userId },
                                     // 起動し直して送り終えたときの片づけ（下の onAllSent と同じ条件）
@@ -3582,9 +3600,8 @@ struct StoryComposerView: View {
             // 出し終えたら下書きは要らない（残すと次に開いたときにまた尋ねる）。
             // 🔴 **ただし復元を保留した古い下書きは消さない**——この回の投稿とは別物
             if !keepExistingDraft, drafts.draft?.savedAt == draftStamp { drafts.clear() }
-        }, onFailed: { message in
-            toasts.show(message, kind: .failure)
         })
+        // 送っている・載せた・送れなかったの知らせは係が出す（どの画面の上でも・`StoryUploadNotice`・2026-12-22）
         guard started else {
             // 係が片付いていない。**送っている最中か、失敗した残りを持っているか**で言い分けを変える
             message = uploadsBusyNote
@@ -3602,13 +3619,36 @@ struct StoryComposerView: View {
     }
 }
 
-/// ②「1年前」から作る画面を開くときの写真と文字（2026-11-12 札 #543）
+/// 作る画面を、最初から写真を並べて開くときの中身。②「1年前」（2026-11-12 札 #543）、ホームで手に取った写真、
+/// 今日撮った写真の束（2026-12-21 板 43f）
 struct StoryComposerSeed: Identifiable {
+    /// 最初に並べる写真
+    enum Photos {
+        /// 写真の本体1枚（作る画面が整える・`accept`）
+        case data(Data)
+        /// 端末の写真（`PHAsset.localIdentifier`・日時順）。写真の一覧で選んだマスと同じ道で読む（`loadLibraryItems`）。
+        /// ホームの「今日撮った写真」の札の「ストーリーにする」（`TodayStory`・板 43f）
+        case library([String])
+    }
+
     let id = UUID()
-    /// 端末の写真の本体（作る画面が整える・`accept`）
-    let photo: Data
+    let photos: Photos
     /// 最初から置く文字（「1年前の今日、竹富町」）。空なら置かない（ホームで手に取った写真の「ストーリーで紹介」）
     let text: String
+    /// 最初から決めておく撮影地。1枚目に撮影地の札を置く（場所ツールで決めたのと同じ・`setPlace`）。nil なら付けない
+    let place: String?
+
+    init(photo: Data, text: String) {
+        photos = .data(photo)
+        self.text = text
+        place = nil
+    }
+
+    init(libraryIds: [String], place: String?) {
+        photos = .library(libraryIds)
+        text = ""
+        self.place = place
+    }
 
     /// 置く札。明朝・下の方（ひとことの欄より上）。**ふつうの文字の札**なので動かせる・消せる
     static func overlay(_ text: String) -> TextOverlay {

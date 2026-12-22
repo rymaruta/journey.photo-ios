@@ -1587,6 +1587,127 @@ for _rel, _args in _GRID_WIRING.items():
             fail(f"{_rel} が三分割の線を出す条件（StoryTextEditing.showsThirdsGrid に {'、'.join(_args)} を渡す）を呼んでいません。"
                  "消したのでなく書き方を変えただけなら、Tools/check-config.py のこの見張りも直す")
 
+# ---- 人ごとの控えは、退会で消す（2026-12-22）-------------------------------------------
+# 端末に人ごとの鍵で残す控えを足したら、`AccountLocalData.remove` で消す（審査 5.1.1(v)・退会は端末に残した本人の物も含む）。
+# 前は足した人が思い出すだけで、5種類が消えずに残っていた。
+# 見るのは「鍵を作る所」: 名前に key / prefix の付く関数・変数の中で、利用者の ID を埋めた文字列と、人ごとのファイルの名前。
+# その型（`struct`・`class`・`enum`）の名前が AccountLocalData.swift に無ければ落ちる
+_ACCOUNT_KEY_EXEMPT = {
+    # 鍵の形だけを貸す部品（使う側の `UploadLocationPreference`・`StoryArchivePreference` が消す）
+    "PerUserFlag",
+    # 同じく（`PrefectureViewLog`・`RecentSpotsStore`・`SpotListSortStore` が消す）
+    "SearchPlaceMemory",
+    # UI テストの見本の通信（Debug だけ・控えではない）
+    "PreviewBackend",
+}
+_USER_IN_STRING = re.compile(r'"[^"\n]*\\\((?:userId|ownerId|owner|uid|user|viewerId|suffix)\b[^"\n]*"')
+# 人ごとのファイル（名前は利用者の ID の16進・`OfflineTripStore.hex`。送れなかったメッセージ `DMOutboxStore` など・2026-12-22）
+_USER_FILE = re.compile(r"\bappendingPathComponent\((?:\w+\.)?hex\((?:userId|ownerId|owner|uid)\b")
+_KEY_DECL = re.compile(r"\b(?:func|var|let)\s+\w*(?:key|prefix)\w*", re.I)
+_TOP_TYPE = re.compile(r"^(?:@\w+(?:\([^)]*\))?\s+)*(?:public |final |private |fileprivate |nonisolated |indirect )*"
+                       r"(?:class|struct|enum|actor|extension)\s+(\w+)")
+
+
+def _account_key_types(text):
+    """人ごとの鍵を作る型の名前（最初の行つき）"""
+    found, owner, depth, inside = {}, None, 0, False
+    # 端末の置き場（`UserDefaults`・人ごとのファイル）に触らないファイル
+    if "efaults" not in text and not _USER_FILE.search(text):
+        return found
+    for number, line in enumerate(text.splitlines(), 1):
+        if line.lstrip().startswith("//"):
+            continue
+        top = _TOP_TYPE.match(line)
+        if top:
+            owner = top.group(1)
+        # 宣言の行と、その波かっこの中だけを見る（読み上げの目印や通信の道は鍵ではない）
+        declares = _KEY_DECL.search(line)
+        if declares:
+            inside, depth = True, 0
+        if owner and (((inside or "forKey:" in line) and _USER_IN_STRING.search(line)) or _USER_FILE.search(line)):
+            found.setdefault(owner, number)
+        if inside:
+            depth += line.count("{") - line.count("}")
+            inside = depth > 0
+    return found
+
+
+_sample = _account_key_types('''// UserDefaults
+struct Memo {
+    private func key(_ userId: String) -> String { "memo.\\(userId)" }
+}
+struct Row { var id: String { "row.\\(userId)" } }''')
+if list(_sample) != ["Memo"]:
+    fail(f"人ごとの控えの見張りが、自分の例を読み違えています: {_sample}")
+_sample = _account_key_types('''struct Box {
+    private func fileURL(for userId: String) -> URL { root.appendingPathComponent(OfflineTripStore.hex(userId) + ".json") }
+    private func planURL(_ planId: String) -> URL { root.appendingPathComponent(Self.hex(planId)) }
+}''')
+if list(_sample) != ["Box"]:
+    fail(f"人ごとのファイルの見張りが、自分の例を読み違えています: {_sample}")
+
+_account_local = _src("Core/Storage/AccountLocalData.swift")
+_account_seen = set()
+for _path in sorted((ROOT / "Sources/JourneyPhoto").rglob("*.swift")):
+    for _type, _line in _account_key_types(_path.read_text(encoding="utf-8")).items():
+        _account_seen.add(_type)
+        if _type not in _ACCOUNT_KEY_EXEMPT and not re.search(rf"\b{_type}\b", _account_local):
+            fail(f"{_path.relative_to(ROOT)}:{_line} の {_type} は人ごとの鍵で端末に控えを残しますが、"
+                 "AccountLocalData.swift（退会で消す一覧）にありません。消す口を足して呼んでください")
+if len(_account_seen) < 25:
+    fail(f"人ごとの控えの見張りが {len(_account_seen)} 個の型しか見つけていません（鍵の書き方が変わったら、見張りも直す）")
+
+# ---- 長く使い続ける人のためのつなぎ（2026-12-22）---------------------------------------
+# 判断は単体テスト（`LongUse*Tests`・`AccountListSyncTests`）が値で見る。ここは「起動と画面がそれを呼んでいるか」だけ。
+# 呼び出しを消しても単体テストは緑のままなので、行ごと消えたら落とす
+def _code_of(path):
+    return "\n".join(line for line in _src(path).splitlines() if not line.lstrip().startswith("//"))
+
+
+def _between(code, start, end, where):
+    """`start` から次の `end` まで。見つからなければ落とす（空を返す）"""
+    head = code.find(start)
+    tail = code.find(end, head + len(start)) if head >= 0 else -1
+    if tail < 0:
+        fail(f"{where}: `{start}` から `{end}` までが見つかりません（形を変えたら、Tools/check-config.py のつなぎの見張りも直す）")
+        return ""
+    return code[head:tail]
+
+
+_app_code = _code_of("App/JourneyPhotoApp.swift")
+_home_code = _code_of("Features/Gallery/GalleryView.swift")
+_on_active = _between(_app_code, ".onChange(of: scenePhase)", ".task(id: auth.state)", "JourneyPhotoApp.swift")
+_uploads = _between(_app_code, "StoryUploadCenter.shared.configure(", "offlineTrips.use(userId:", "JourneyPhotoApp.swift")
+_launch = _app_code[_app_code.find("AccountListSync.marks(of: accountStores)\n"):]
+_home_phase = _between(_home_code, ".onChange(of: scenePhase)", ".task {", "GalleryView.swift")
+_home_land = _between(_home_code, "private func landOnScreen(", "private func reloadMyPhotos(", "GalleryView.swift")
+_home_refresh = _between(_home_code, "private func refreshAll()", "beginFollowingFetch()", "GalleryView.swift")
+_long_use_wiring = [
+    (_on_active, r"accountSync\.returned\(owner:.*syncAccountLists\(", "JourneyPhotoApp.swift: 裏から戻ったときに、ブロックなどの控えを取り直していない"),
+    (_launch, r"await syncAccountLists\(owner: owner, marks: marks", "JourneyPhotoApp.swift: 起動のときに、ブロックなどの控えを合わせていない"),
+    (_app_code, r"\bTempFileSweep\.run\(\)", "JourneyPhotoApp.swift: 起動の後に、残った一時ファイルを片づけていない"),
+    (_uploads, r"FeedbackOutboxRunner\.flush\(", "JourneyPhotoApp.swift: 開き直した直後に、意見箱の下書きを送っていない"),
+    (_home_phase, r"away\.left\(\).*away\.returned\(.*refreshAfterLongAway\(\)", "GalleryView.swift: 長く離れて戻ったときに、ホームの写真を読み直していない"),
+    (_home_land, r"away\.refreshesOnLanding\(.*refreshAfterLongAway\(\)", "GalleryView.swift: 別のタブや詳細からホームに着いたときに、長く離れた回の読み直しをしていない"),
+    (_home_refresh, r"model\.load\(force: true\).*if away\.refreshed\(\) \{ discoverRestarts &\+= 1 \}",
+     "GalleryView.swift: フィードを並べ直す合図を、写真を読んだ直後（フォロー一覧の通信より前）に出していない"),
+    (_home_code, r"restarts: discoverRestarts\b", "GalleryView.swift: 並べ直す合図をフィードに渡していない"),
+    (_between(_home_code, ".onDisappear {", "model.leaveScreen()", "GalleryView.swift"), r"staleRefresh\?\.cancel\(\)",
+     "GalleryView.swift: 画面を離れても読み直しを止めていない（開いたばかりの詳細が閉じる）"),
+]
+for _code, _pattern, _why in _long_use_wiring:
+    if not re.search(_pattern, _code, re.S):
+        fail(_why)
+if re.search(r"signedOutByExpiry\s*\{\s*return\s*\}", _uploads[:_uploads.find("FeedbackOutboxRunner.flush(")]):
+    fail("JourneyPhotoApp.swift: 期限切れのまま開き直した回に、意見箱の下書きを送る前に終わっている")
+
+# ---- メッセージ（2026-12-22）--------------------------------------------------------------
+# 判断と控えは単体テスト（`DMRetentionTests`・`DMOutboxStoreTests`）が値で見る。ここは「会話の画面がそれを呼んでいるか」だけ
+for _file, _room in (("DMConversationView", "direct"), ("GroupConversationView", "group")):
+    if not re.search(rf"if DMRetention\.showsNotice\([\w.]+, room: \.{_room}\) \{{ DMRetentionLine\(\) \}}",
+                     _code_of(f"Features/Messages/{_file}.swift")):
+        fail(f"{_file}.swift: 長い会話の「古いメッセージは表示されなくなります」（DMRetention）を出していない")
+
 # ---- 結果 -----------------------------------------------------------------
 if errors:
     for message in errors:

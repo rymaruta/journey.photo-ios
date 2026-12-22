@@ -109,6 +109,11 @@ struct AwayDigestMemory {
     func markShown(_ digest: AwayDigest, for userId: String) {
         defaults.set(digest.newestId, forKey: key(userId))
     }
+
+    /// 退会した人の控えを消す（`AccountLocalData`）
+    func removeData(for userId: String) {
+        defaults.removeObject(forKey: key(userId))
+    }
 }
 
 /// 札を出してよいか。UI テスト（`-JPNoAwayDigest`）では出さない（上の見出しや切り替えを押す試験をふさがない）

@@ -166,7 +166,8 @@ enum ImagePreparer {
             // サムネイル（画素だけ・撮影情報なし）は付け直す前のものをそのまま使う
             thumbnail: prepared.thumbnail,
             // 撮った時刻は分かっている（位置はカメラが付けない）。同じ頃の写真から撮影地の候補を探せる
-            placeHint: PhotoPlaceHint(exactCoords: prepared.placeHint?.exactCoords, takenAt: capturedAt)
+            placeHint: PhotoPlaceHint(exactCoords: prepared.placeHint?.exactCoords, takenAt: capturedAt,
+                                      takenAtIsExact: true)
         )
     }
 
@@ -202,8 +203,11 @@ enum ImagePreparer {
             takenOn: takenOn,
             dominantColor: prepared.dominantColor,
             thumbnail: prepared.thumbnail,
+            // 写真ライブラリの作成日は保存した時刻のことがあるので、撮った瞬間として確かとしない（元の印はそのまま）
             placeHint: PhotoPlaceHint(exactCoords: prepared.placeHint?.exactCoords,
-                                      takenAt: prepared.placeHint?.takenAt ?? takenAt)
+                                      takenAt: prepared.placeHint?.takenAt ?? takenAt,
+                                      takenAtIsExact: prepared.placeHint?.takenAt != nil
+                                          && prepared.placeHint?.takenAtIsExact == true)
         )
     }
 
@@ -405,10 +409,14 @@ enum ImagePreparer {
     /// 撮影地の候補を探す手がかり（丸める前の位置・撮った時刻・2026-12-14）。どちらも無ければ nil
     static func readPlaceHint(from properties: [CFString: Any]) -> PhotoPlaceHint? {
         let exif = properties[kCGImagePropertyExifDictionary] as? [CFString: Any] ?? [:]
+        let offset = exif[kCGImagePropertyExifOffsetTimeOriginal] as? String
+        let takenAt = PhotoPlaceHints.takenAt(dateTimeOriginal: exif[kCGImagePropertyExifDateTimeOriginal] as? String,
+                                              offset: offset)
         let hint = PhotoPlaceHint(
             exactCoords: readExactCoords(from: properties),
-            takenAt: PhotoPlaceHints.takenAt(dateTimeOriginal: exif[kCGImagePropertyExifDateTimeOriginal] as? String,
-                                             offset: exif[kCGImagePropertyExifOffsetTimeOriginal] as? String)
+            takenAt: takenAt,
+            // 時差が読めたときだけ撮った瞬間として確か（無ければ端末の時間帯で読んだ時刻）
+            takenAtIsExact: takenAt != nil && offset.flatMap(PhotoPlaceHints.timeZone(offset:)) != nil
         )
         return hint.exactCoords == nil && hint.takenAt == nil ? nil : hint
     }

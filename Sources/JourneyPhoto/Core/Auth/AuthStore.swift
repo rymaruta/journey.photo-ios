@@ -21,11 +21,13 @@ final class AuthStore: ObservableObject {
 
     @Published private(set) var state: State = .unknown {
         // 自分の顔は「無い」を覚えない（顔写真を入れた直後に頭文字のまま残らない・`FaceImage.setOwner`）。
-        // サーバーの AI への同意も今の人のものを見る（札 #826・`AIServerConsent.userChanged`）
+        // サーバーの AI への同意も今の人のものを見る（札 #826・`AIServerConsent.userChanged`）。
+        // 送れなかったメッセージの箱も今の人のものに替える（会話の画面が開くより先に・`DMOutbox.userChanged`）
         didSet {
             guard oldValue != state else { return }
             FaceImage.setOwner(userId: userId)
             AIServerConsent.userChanged(to: userId)
+            DMOutbox.shared.userChanged(to: userId, mayReturn: signedOutByExpiry || isSignedOutUncertain)
         }
     }
     @Published var errorMessage: String?
@@ -59,8 +61,21 @@ final class AuthStore: ObservableObject {
     private(set) var isSignedOutUncertain = false
     /// 直近のログアウトが**期限切れ**によるものか（本人が押したのではない）。
     /// 期限切れは同じ人がすぐ入り直すことが多いので、裏で送っていたストーリーの
-    /// 残りを捨てない（`StoryUploadCenter`）——別の人が入れば `userChanged` が捨てる
-    private(set) var signedOutByExpiry = false
+    /// 残りを捨てない（`StoryUploadCenter`）——別の人が入れば `userChanged` が捨てる。
+    ///
+    /// 🔴 **端末に残す。** メモリだけだと、期限切れのあとアプリを終了して開き直した回が「本人が押した」と同じになり、
+    /// 送れなかったストーリーが消えた。下ろすのは、本人が押したログアウト・退会・誰かのログイン
+    private(set) var signedOutByExpiry: Bool {
+        get { trailDefaults.bool(forKey: Self.signedOutByExpiryKey) }
+        set {
+            if newValue {
+                trailDefaults.set(true, forKey: Self.signedOutByExpiryKey)
+            } else {
+                trailDefaults.removeObject(forKey: Self.signedOutByExpiryKey)
+            }
+        }
+    }
+    private static let signedOutByExpiryKey = "journey-photo-signed-out-by-expiry"
 
     private var expiryObserver: NSObjectProtocol?
     private var deletionObserver: NSObjectProtocol?
@@ -277,6 +292,7 @@ final class AuthStore: ObservableObject {
             return
         }
         if let id {
+            signedOutByExpiry = false
             state = .signedIn(userId: id)
             await refreshAdmin()
         } else {
@@ -515,6 +531,7 @@ final class AuthStore: ObservableObject {
         }
         _ = await gateway.signOut()
         ExitTrail.keepSignOut(.accountDeleted, defaults: trailDefaults)
+        signedOutByExpiry = false
         settleSignedOut()
     }
 

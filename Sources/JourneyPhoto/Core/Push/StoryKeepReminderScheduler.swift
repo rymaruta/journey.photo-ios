@@ -32,14 +32,15 @@ final class StoryKeepReminderScheduler: LocalReminderScheduler<StoryKeepReminder
 
     /// 一覧から予約を決めて入れ替え、予約した時刻を覚える。
     /// - Parameter allowed: 受け取る設定がオンで、端末の許可があるか（無ければ前の予約も消す）
-    func update(stories: [Story], viewerId: String?, allowed: Bool, now: Date = Date()) async {
+    func update(stories: [Story], viewerId: String?, allowed: Bool, now: Date = Date(),
+                timeZone: TimeZone = .current) async {
         // 取り消した1本は候補から外してから選ぶ（外さないと、取り消した1本がいちばん早いときに毎回それが選ばれ、
         // ほかの残せる1本が一度も予約されない）
         let lastFire = lastFireAt
         func choose() -> StoryKeepReminder.Plan? {
             guard allowed else { return nil }
             return StoryKeepReminder.plan(stories: stories.filter { !forgotten.contains($0.id) }, viewerId: viewerId,
-                                          now: now, lastFireAt: lastFire)
+                                          now: now, lastFireAt: lastFire, timeZone: timeZone)
         }
         await reschedule(choose(), allowed: allowed)
         // 🔴 **入れ替えを待っている間に取り消された1本なら、残りの候補から選び直す**（2026-12-21 のレビュー）。

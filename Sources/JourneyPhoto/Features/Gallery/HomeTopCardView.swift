@@ -128,6 +128,8 @@ struct HomeTopCardView: View {
     /// 旅の下書きの見直し（案3・板 15e）。閉じたあとに投稿の画面を開くなら `draftPost`
     @State private var draftReviewing: LibraryTrip?
     @State private var draftPost: (trip: LibraryTrip, ids: [String])?
+    /// 今日撮った写真の束から開くストーリーの作る画面（板 43f・`TodayStory`）
+    @State private var todayStory: StoryComposerSeed?
     /// 現像の控え（払った途中・閉じた旅）を読み直す合図（画面を閉じたら上げる）
     @State private var developRevision = 0
     /// 札から消した・抜けた旅行プランと、ホームに出さない印（2026-11-12・`TripPlanRemovalQueue`）
@@ -258,6 +260,10 @@ struct HomeTopCardView: View {
                 DevelopPhotos.openUploadScreen(ids: post.ids, trip: post.trip)
             }) { trip in
                 TripDraftReviewView(trip: trip, name: developName(trip), spots: spots) { ids in draftPost = (trip, ids) }
+            }
+            // 今日の写真の束からストーリーを作る（板 43f）。写真は端末の写真のまま渡し、作る画面が一覧と同じ道で読む
+            .fullScreenCover(item: $todayStory) { seed in
+                NavigationStack { StoryComposerView(seed: seed) }
             }
     }
 
@@ -556,6 +562,9 @@ struct HomeTopCardView: View {
                               onClose: {
                                   developStore.close(trip.id, for: auth.userId, now: cardsNow)
                                   developRevision += 1
+                              },
+                              onStory: { choice in
+                                  todayStory = StoryComposerSeed(libraryIds: choice.picked, place: choice.sticker)
                               })
         case .oneYearAgo(let photo, let byUploadDate):
             NavigationLink {

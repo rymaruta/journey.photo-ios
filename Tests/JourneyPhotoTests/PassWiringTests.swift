@@ -12,7 +12,7 @@ final class PassWiringTests: XCTestCase {
         XCTAssertFalse(slot.contains("Task.sleep"), "時計で 18 時を待っている")
         XCTAssertFalse(slot.contains("@State"), "札が自分で「いま」を持っている")
         let gallery = try AppSources.code("Sources/JourneyPhoto/Features/Gallery/GalleryView.swift")
-        XCTAssertTrue(gallery.contains("await pass.resolve(gallery: environment.gallery, profiles: environment.profiles, now: now)"))
+        XCTAssertTrue(gallery.contains("await pass.resolve(gallery: environment.gallery, profiles: environment.profiles, scope: .unopened, now: now)"))
         XCTAssertTrue(gallery.contains("if phase == .active { passNow = Date() }"), "前面に来ても「いま」を入れ直さない")
         XCTAssertTrue(gallery.contains(".onChange(of: pass.openRequests) { _, _ in\n            passNow = Date()"),
                       "知らせを押しても「いま」を入れ直さない")

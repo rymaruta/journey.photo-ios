@@ -10,7 +10,7 @@ import UIKit
 /// - リクエストとして届いた会話は、上に案内の帯（承認／削除）。返信した時点で承認になる
 /// - 相手が退会: 過去のやりとりは読める。送信欄の代わりに理由と「会話を削除」
 /// - ブロック中（した側）は「ブロックを解除」、された側・消えた会話は「この会話は表示できません」
-/// - 圏外: 上に帯。送信は押せない。送れなかった1通は破線の縁＋「もう一度送る」。会話から戻って開き直しても残る（`DMOutbox`）
+/// - 圏外: 上に帯。送信は押せない。送れなかった1通は破線の縁＋「もう一度送る」。会話から戻っても、アプリを終了して開き直しても残る（`DMOutbox`）
 /// - 開いている間は `?since=` で読み直す（`DMRules.pollInterval`・前面にいる間だけ）
 /// - **まだ会話が無い相手**（プロフィールの「メッセージ」・受信箱の「新しいメッセージ」から・2026-11-10 判断）は、
 ///   `GET` の 404 `notFound` を「これから始まる」と読み、空の会話の画面から1通目を送れる（サーバーは送れば会話を作る）。
@@ -533,6 +533,7 @@ struct DMConversationView: View {
                 LazyVStack(alignment: .leading, spacing: 6) {
                     if isNew && log.messages.isEmpty && log.outgoing.isEmpty { newIntro }
                     let messages = log.messages
+                    if DMRetention.showsNotice(messages, room: .direct) { DMRetentionLine() }
                     ForEach(Array(messages.enumerated()), id: \.element.id) { index, message in
                         let previous = index > 0 ? messages[index - 1] : nil
                         let next = index + 1 < messages.count ? messages[index + 1] : nil
@@ -955,12 +956,13 @@ struct DMConversationView: View {
     }
 
     /// 送り始める前のそろえ（押せるか・トレイを閉じる・前の断りの文を消す）
-    private func beginAttached(text: String, photo: DMPhotoQuote? = nil) -> String? {
+    /// `savesNow` が偽なら、まだ端末に書かない（`DMOutbox.put`）
+    private func beginAttached(text: String, photo: DMPhotoQuote? = nil, savesNow: Bool = true) -> String? {
         // 送っている最中・共有を待つ間は次を送らない（同じ時に2通を走らせない・欄の送信と同じ決まり）
         guard canBeginAttached else { return nil }
         let clientId = DMRules.newClientId()
         guard log.begin(text: text, clientId: clientId, attached: true, photo: photo) else { return nil }
-        keep(clientId)
+        keep(clientId, savesNow: savesNow)
         actionError = nil
         setAttachOpen(false)
         return clientId
@@ -986,7 +988,7 @@ struct DMConversationView: View {
     private func sendAttached(plan: TripPlan) async {
         guard canSharePlan, let peer = tripSharePeer else { return }
         let text = DMAttach.planMessage(plan)
-        guard let clientId = beginAttached(text: text) else { return }
+        guard let clientId = beginAttached(text: text, savesNow: false) else { return }
         do {
             _ = try await environment.tripShare.share(planId: plan.planId, with: peer.id)
         } catch {
@@ -999,6 +1001,7 @@ struct DMConversationView: View {
             if !isShowing { toasts.show(reason, kind: .failure) }
             return
         }
+        outbox.save(clientId)
         await deliver(text: text, clientId: clientId, planShared: true)
     }
 
@@ -1161,9 +1164,9 @@ struct DMConversationView: View {
 
     /// 送り始めた1通を箱に覚える。打った文はここからは箱が持つので、欄の控えからは外す（開き直したときに、
     /// 送っている吹き出しと欄の両方に同じ文を出さない）
-    private func keep(_ clientId: String) {
+    private func keep(_ clientId: String, savesNow: Bool = true) {
         guard let item = log.outgoing.first(where: { $0.clientId == clientId }) else { return }
-        outbox.put(item, on: place)
+        outbox.put(item, on: place, savesNow: savesNow)
         if DMSendRules.forgetsTypingDraft(item) { TypingDrafts.sent(item.text, on: place) }
     }
 
@@ -1250,7 +1253,7 @@ struct DMConversationView: View {
 
     /// 送れなかった: 吹き出しに訳と「もう一度送る」を出す
     private func failed(_ clientId: String, _ error: Error, planShared: Bool) {
-        let reason = (error as? LocalizedError)?.errorDescription ?? L("送れませんでした", "Couldn't send")
+        let reason = (error as? LocalizedError)?.errorDescription ?? DMText.sendFailed
         log.fail(clientId, reason: reason)
         outbox.failed(clientId, on: place, reason: reason)
         if planShared { actionError = DMAttach.planSharedButNotSent }
@@ -1387,6 +1390,7 @@ struct DMConversationView: View {
         do {
             try await environment.dm.decline(conversationId)
             store.apply { $0.removing(conversationId) }
+            outbox.removeAll(on: place)
             dismiss()
         } catch {
             actionError = (error as? LocalizedError)?.errorDescription ?? L("削除できませんでした", "Couldn't delete")

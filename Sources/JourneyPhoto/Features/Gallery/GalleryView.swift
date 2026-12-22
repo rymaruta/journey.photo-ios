@@ -50,6 +50,12 @@ struct GalleryView: View {
     /// 背面へ行ったか（戻るときは background → inactive → active と段を踏むので、
     /// 直前の値だけでは「背面から戻った」と分からない）
     @State private var wentToBackground = false
+    /// 離れていた長さ（3時間以上なら写真も読み直す・`HomeReturn`）
+    @State private var away = HomeReturn()
+    /// その読み直し。**画面を離れたら止める**（詳細を開いた後に並びを書き換えない・`GalleryViewModel.keepsShownFeed`）
+    @State private var staleRefresh: Task<Void, Never>?
+    /// 発見フィードを、見ている1枚の次から新しい順にする合図
+    @State private var discoverRestarts = 0
     /// いまこの画面が出ているか。**詳細を上に積んでいる間は読み直さない**
     @State private var isOnScreen = false
     /// 出ていない間にブロック／通報があった。戻ってきたときに読み直す
@@ -116,7 +122,12 @@ struct GalleryView: View {
                 if connectivity.isOffline {
                     // 2026-11-12 判断（第2章「画面の状態とそろえ」）: **控えが1枚も無いときだけ**中央の状態。
                     // 電波が無いことを先に言う（「読み込めませんでした」だと何が起きたか分からない）
-                    ScrollView { HomeOfflineState(isBusy: isRefreshing) { retryHome() } }
+                    // 端末に保存した旅があれば、その下に開く口（最高の案「新しい案」3）
+                    ScrollView {
+                        HomeOfflineState(isBusy: isRefreshing) { retryHome() }
+                        HomeOfflineTrips()
+                            .padding(.top, JPSpace.l)
+                    }
                 } else {
                     ErrorBanner(message: message, isBusy: isRefreshing) {
                         retryHome()
@@ -128,6 +139,7 @@ struct GalleryView: View {
                 // 前に見た写真（端末の控え）をそのまま出し、上に帯で知らせる。写真を見るまで 0 回、読み直しは 1 回
                 if connectivity.isOffline {
                     HomeOfflineBand(isBusy: isRefreshing) { retryHome() }
+                    HomeOfflineTrips()
                 }
                 if let side = homeSide {
                     HomeSideSwitch(side: Binding(get: { side }, set: { chooseSide($0) }))
@@ -145,6 +157,7 @@ struct GalleryView: View {
                     if discoverBuilt {
                         DiscoverFeedView(photos: visibleAllPhotos,
                                          nextRequests: discoverNextRequests,
+                                         restarts: discoverRestarts,
                                          onOpenList: { chooseSide(.list) })
                             .opacity(homeSide == .feed ? 1 : 0)
                             .allowsHitTesting(homeSide == .feed)
@@ -261,11 +274,18 @@ struct GalleryView: View {
         // ここで印を立てる（前面に来たとき輪を読み直す）
         .onAppear { if scenePhase == .background { wentToBackground = true } }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .background { wentToBackground = true }
+            if phase == .background {
+                wentToBackground = true
+                away.left()
+            }
             if phase == .active { passNow = Date() }
             if phase == .active, wentToBackground {
                 wentToBackground = false
-                storiesRefresh &+= 1
+                if away.returned(isOnTop: isOnScreen && !ModalProbe.isPresenting(), offline: connectivity.isOffline) {
+                    refreshAfterLongAway()   // 輪もこの中で読み直す
+                } else {
+                    storiesRefresh &+= 1
+                }
             }
         }
         // **限定公開の取り口が入れ替わった後にも読み直す。** `auth.userId` の変化と
@@ -327,7 +347,7 @@ struct GalleryView: View {
                                  hidden: hidden.revision)) {
             let now = Date()
             guard pass.hasDelivered(now: now) else { return }
-            await pass.resolve(gallery: environment.gallery, profiles: environment.profiles, now: now)
+            await pass.resolve(gallery: environment.gallery, profiles: environment.profiles, scope: .unopened, now: now)
         }
         // **ブロック／通報の直後に消す。** 手元に読み終えた配列が残るので、
         // 読み直さないと画面は変わらない。
@@ -369,6 +389,7 @@ struct GalleryView: View {
             frontSettle = nil
             front.disappear()
             isOnScreen = false
+            staleRefresh?.cancel()
             model.leaveScreen()
         }
     }
@@ -466,10 +487,16 @@ struct GalleryView: View {
         // 合図が来ない変わり方がある——すでに「消した」印の付いた写真を消した・
         // 下書きを公開にした（`hidden.revision` が進まない）。
         // `reloadHidden` は自分の写真も読むので、その回は二重に取りに行かない
+        // 長く離れて戻ったときに別のタブ・詳細を開いていた回は、ここで読み直す（`HomeReturn`・自分の写真もこの中で読む）
+        let staleOnLanding = away.refreshesOnLanding(offline: connectivity.isOffline)
         if needsReload {
             reloadHidden()
-        } else if reloadMy {
+        } else if reloadMy, !staleOnLanding {
             reloadMyPhotos()
+        }
+        if staleOnLanding {
+            reloadAfterReconnect = false
+            refreshAfterLongAway()
         }
         // 出ていない間に電波が戻った（2026-11-12 第2章・`HomeReconnect`）。前に見た写真の帯を残さない
         if HomeReconnect.reloadOnLanding(pending: reloadAfterReconnect, offline: connectivity.isOffline) {
@@ -899,6 +926,14 @@ struct GalleryView: View {
         Task { await refreshAll() }
     }
 
+    /// 長く離れて戻った（`HomeReturn`）。一覧は頭へ送ってから読み直す——3時間前に見ていた所は、新しい写真が
+    /// 上に入ると別の写真の並びになる。フィードは見ていた1枚を残し、その次から新しい写真にする
+    private func refreshAfterLongAway() {
+        if topCardsAway { scrollToTopRequests &+= 1 }
+        staleRefresh?.cancel()
+        staleRefresh = Task { await refreshAll() }
+    }
+
     private func refreshAll() async {
         guard !isRefreshing else { return }
         isRefreshing = true
@@ -908,12 +943,16 @@ struct GalleryView: View {
         // 上に出したフォロー中の人の写真は、引き下げたら上から外す（並べる基準を覚えた所まで進める）
         followingBaseline.capture(viewer: auth.userId, store: followingSeenStore)
         await model.load(force: true)
+        // 取り消された（読んでいる間に写真を開いた）回は何も書いていない。離れた時刻を持ち続け、次にホームに着いたときに読み直す
+        guard !Task.isCancelled else { return }
+        // 🔴 並べ直しの合図は写真が入った直後に出す。後ろの通信を待つと、合図の無い並べ直しが先に走って2回動く
+        if away.refreshed() { discoverRestarts &+= 1 }
         // **フォロー一覧も取り直す**（取れなかった回の出口は引き下げ）
         if let userId = auth.userId {
             let ticket = model.beginFollowingFetch()
             let following = await fetchFollowing()
             // 待っている間に人が替わっていたら捨てる
-            guard auth.userId == userId else { return }
+            guard auth.userId == userId, !Task.isCancelled else { return }
             model.refreshFollowing(following, viewerId: userId, ticket: ticket)
             // 今週のお題の「参加済み」も取り直す（`.task(id:)` は人が替わらないと走らない）
             await model.loadMyPhotos(environment.photos, viewerId: userId)

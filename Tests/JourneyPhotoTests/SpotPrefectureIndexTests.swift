@@ -76,9 +76,9 @@ final class SpotPrefectureIndexTests: XCTestCase {
             try spot(slug, prefecture: nil, lat: 10, lng: 10, country: name)
         }
         let list = [try country("台湾", "tw"), try country("アメリカ", "us"), try country("イタリア", "it"),
-                    try country("フランス", "fr"), try country("ブータン", "bt")]
+                    try country("フランス", "fr"), try country("表に無い国", "zz")]
         let national = SpotPrefectureIndex.nationalSections(RegionList.sections(photos: [], spots: list, from: nil))
-        XCTAssertEqual(national.map(\.title), ["フランス", "イタリア", "アメリカ", "台湾", "ブータン"])
+        XCTAssertEqual(national.map(\.title), ["フランス", "イタリア", "アメリカ", "台湾", "表に無い国"])
         XCTAssertEqual(SpotPrefectureIndex.jumps(national).map(\.id),
                        ["world:ヨーロッパ", "world:北米", "world:アジア", "abroad"])
     }
