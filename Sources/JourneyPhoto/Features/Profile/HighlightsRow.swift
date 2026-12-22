@@ -24,6 +24,8 @@ struct HighlightsRow: View {
     @State private var highlights: [Highlight] = []
     @State private var loaded = false
     @State private var showEditor = false
+    /// 旅が終わったら出す「ハイライトにまとめる」の提案（自分のページだけ・板 43h・`StoryTripHighlight`）
+    @State private var suggestion: StoryTripHighlight.Suggestion?
     /// 作った・直した・消した回数（プロフィールの編集の「ハイライトを作る」から戻ったときに列を出す）
     @ObservedObject private var revision = HighlightRevision.shared
 
@@ -41,9 +43,18 @@ struct HighlightsRow: View {
                     circles
                 }
                 .padding(.bottom, bottomGap)
-            } else {
+            } else if suggestion == nil {
                 // 読み終わる前も中身を1つ置き、`.task` を必ず走らせる（StoriesRow の 1.1.5 と同じ守り・2026-10-16）
                 StoriesRow.loadingAnchor
+            }
+            if let suggestion {
+                HighlightSuggestionCard(suggestion: suggestion,
+                                        // 列が出ていれば見出しは列にある。0件のときだけ札に付ける
+                                        showsEyebrow: highlights.isEmpty,
+                                        onDone: { closeSuggestion(suggestion, made: true) },
+                                        onLater: { closeSuggestion(suggestion, made: false) })
+                    .padding(.horizontal, ProfileV2.gutter)
+                    .padding(.bottom, bottomGap)
             }
         }
         // 人が替わったとき・作った／直した／消したとき（`HighlightRevision`）に読み直す
@@ -174,6 +185,20 @@ struct HighlightsRow: View {
         let list = try? await environment.highlights.list(userId: userId)
         if let list { highlights = list }
         loaded = true
+        // 一覧が読めた回だけ探す（読めないと、もうまとめた旅をもう一度出しうる）
+        if isMine, list != nil {
+            let found = await StoryTripHighlightFinder.find(userId: userId, highlights: highlights, environment: environment)
+            // 人が替わった・読み直しが始まった回の答えは使わない
+            guard !Task.isCancelled else { return }
+            suggestion = found
+        }
+    }
+
+    /// 断った・まとめた束は、もう出さない。まとめた回は列を読み直して、できた輪を出す
+    private func closeSuggestion(_ item: StoryTripHighlight.Suggestion, made: Bool) {
+        StoryTripHighlightStore().close(item.storyIds, userId: userId)
+        withAnimation(.easeOut(duration: 0.2)) { suggestion = nil }
+        if made { HighlightRevision.shared.bump() }
     }
 }
 

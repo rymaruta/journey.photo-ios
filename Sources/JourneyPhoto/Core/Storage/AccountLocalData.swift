@@ -79,6 +79,8 @@ enum AccountLocalData {
         UploadLocationPreference(defaults: defaults).removeData(for: userId)
         // ストーリーの「24時間後も自分用に残す」の選んだ値（2026-11-11）
         StoryArchivePreference(defaults: defaults).removeData(for: userId)
+        // 旅のストーリーをまとめる提案で、断った・まとめた束（2026-12-22・板 43h）
+        StoryTripHighlightStore(defaults: defaults).removeData(for: userId)
         OpenedTripBooks(defaults: defaults).removeData(for: userId)
         // ホームの上の札に出さない旅・消すのを待っている旅行プラン（2026-11-12）
         HomeHiddenTrips(defaults: defaults).removeData(for: userId)
