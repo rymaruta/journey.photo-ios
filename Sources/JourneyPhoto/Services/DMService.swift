@@ -340,7 +340,7 @@ struct DMMessage: Decodable, Identifiable, Equatable {
 ///
 ///     {id, state:"live", src, title?, location?, ownerId?}   見られる（`src` は縮小版 512px）
 ///     {id, state:"gone"}                                     見られない（消した・非公開・範囲の外・ブロック。理由は区別しない）
-struct DMPhotoQuote: Decodable, Equatable {
+struct DMPhotoQuote: Codable, Equatable {
     let id: String
     let state: String
     let src: String?

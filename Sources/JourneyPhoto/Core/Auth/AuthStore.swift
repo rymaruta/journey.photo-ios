@@ -21,11 +21,13 @@ final class AuthStore: ObservableObject {
 
     @Published private(set) var state: State = .unknown {
         // 自分の顔は「無い」を覚えない（顔写真を入れた直後に頭文字のまま残らない・`FaceImage.setOwner`）。
-        // サーバーの AI への同意も今の人のものを見る（札 #826・`AIServerConsent.userChanged`）
+        // サーバーの AI への同意も今の人のものを見る（札 #826・`AIServerConsent.userChanged`）。
+        // 送れなかったメッセージの箱も今の人のものに替える（会話の画面が開くより先に・`DMOutbox.userChanged`）
         didSet {
             guard oldValue != state else { return }
             FaceImage.setOwner(userId: userId)
             AIServerConsent.userChanged(to: userId)
+            DMOutbox.shared.userChanged(to: userId, mayReturn: signedOutByExpiry || isSignedOutUncertain)
         }
     }
     @Published var errorMessage: String?
