@@ -21,6 +21,7 @@ struct LocalEdits {
     private struct Edit {
         let at: Int
         let on: Bool
+        let time: Date
     }
 
     /// 押した回数。**人が替わっても戻さない**（前の人の印が新しい人の記録に当たらない）
@@ -31,6 +32,15 @@ struct LocalEdits {
 
     var mark: Mark { Mark(owner: owner, count: count) }
 
+    /// 裏から戻ったときの同期の印。**`since` より後に押した分は「印の後」に数える**（一覧で消さない）。
+    ///
+    /// 起動の同期は控えを切り替えた直後なので押した分が無いが、使っている途中の同期では、
+    /// 直前に押したいいねがまだサーバーに書かれていないうちに一覧を取りうる
+    func mark(keepingSince since: Date) -> Mark {
+        let recent = last.values.filter { $0.time >= since }.map(\.at).min()
+        return Mark(owner: owner, count: recent.map { $0 - 1 } ?? count)
+    }
+
     /// 人が替わった（`use(userId:)`）。前の人の記録は捨てる
     mutating func reset(owner: String?) {
         self.owner = owner
@@ -38,9 +48,9 @@ struct LocalEdits {
     }
 
     /// 手元で入れた（`on`）・外した
-    mutating func note(_ id: String, on: Bool) {
+    mutating func note(_ id: String, on: Bool, at time: Date = Date()) {
         count += 1
-        last[id] = Edit(at: count, on: on)
+        last[id] = Edit(at: count, on: on, time: time)
     }
 
     /// サーバーの一覧に、印の後に押した分を重ねる。**印が別の人のものなら nil**（書かない）

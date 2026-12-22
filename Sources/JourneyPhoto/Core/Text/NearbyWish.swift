@@ -80,4 +80,9 @@ enum NearbyWish {
         guard let data = try? JSONEncoder().encode(memo) else { return }
         defaults.set(data, forKey: memoKey(userId: userId))
     }
+
+    /// 退会した人の控えを消す（`AccountLocalData`）
+    static func removeData(for userId: String, defaults: UserDefaults = .standard) {
+        defaults.removeObject(forKey: memoKey(userId: userId))
+    }
 }

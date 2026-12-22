@@ -127,11 +127,13 @@ enum OfficialSpotIndex {
         }
     }
 
-    /// Web の `normalizeSpotName`（`lib/utils/spots.ts`）と同じ。**判定にしか使わない**。
-    /// 写真の撮影地の当て方（`MapSearch.matches`）には使わない
+    /// Web の `normalizeSpotName`（`lib/utils/spots.ts`）に、かなのそろえを足したもの。**判定にしか使わない**。
+    /// 写真の撮影地の当て方（`MapSearch.matches`）には使わない。
+    ///
+    /// 2026-12-21（最高の案「新しい案」2）: カタカナをひらがなに、「ヶ」「ヵ」を「け」「か」にそろえる（`SearchFold.kana`）。
+    /// 読みはひらがなで持つので「キヨミズデラ」で清水寺に、「霞ヶ浦」で霞ケ浦に当たる。Web はまだそろえていない
     static func spotName(_ value: String?) -> String {
-        (value ?? "").precomposedStringWithCompatibilityMapping
-            .lowercased()
+        SearchFold.kana((value ?? "").precomposedStringWithCompatibilityMapping.lowercased())
             .filter { !$0.isWhitespace && !"()（）「」『』,、，".contains($0) }
     }
 

@@ -23,7 +23,7 @@ final class FavoritesStore: ObservableObject {
     /// 一覧の読み取りは強い整合でなく（`userList.ts` の `readUserRows`）、
     /// 外した直後に開くと**外したいいねが古い一覧で戻ってくる**。その画面は
     /// ここに載っているものを引く（`listedIds(server:)`）。控えそのものは
-    /// 書き換えない——書き換えるのは起動時の `syncLikes` だけ
+    /// 書き換えない——書き換えるのは`AccountListSync`（起動と、裏から戻ったとき）だけ
     private(set) var removedHere: Set<String> = []
 
     private let defaults: UserDefaults
@@ -53,6 +53,11 @@ final class FavoritesStore: ObservableObject {
 
     /// 同期で一覧を取りに行く**前に**取る。`replace(with:for:since:)` に渡す
     var syncMark: LocalEdits.Mark { edits.mark }
+
+    /// 使っている途中の同期の印。`since` より後に押した分も残す（nil なら `syncMark` と同じ・`LocalEdits.mark(keepingSince:)`）
+    func syncMark(keepingSince since: Date?) -> LocalEdits.Mark {
+        since.map { edits.mark(keepingSince: $0) } ?? edits.mark
+    }
 
     /// 「いいねした写真」に並べる ID。**サーバーの一覧 ∪ 端末の控え − この起動中に
     /// この端末で外したもの**。
@@ -91,6 +96,8 @@ final class FavoritesStore: ObservableObject {
             next = merged
         }
         ids = next
+        // この端末で外した後に Web や別の端末で付け直した分。印が残ると「いいねした写真」に出なかった（`listedIds`）
+        removedHere.subtract(next)
         defaults.set(Array(ids), forKey: key(for: userId))
     }
 

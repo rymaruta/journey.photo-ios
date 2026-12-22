@@ -19,6 +19,7 @@ final class NoMiddleDotSweepTests: XCTestCase {
         "PrefectureMapGeometry.swift|・",                // 出すときに「、」へ替える字（`displayName`）
         "StorySpotLink.swift|旧・",                      // 撮影スポットの旧名を読むための目印
         "SunTimes.swift|ボスニア・ヘルツェゴビナ",          // 国の名前
+        "WorldRegions.swift|ボスニア・ヘルツェゴビナ",      // 国の名前（台帳の表記と同じ綴りで地域を引く）
         "ModerationService.swift|\\(passNoteMarker) 署名なし（写真の持ち主が書いたとは限らない・写真の通報ではない）",
         "OfficialSpotService.swift|[spots] 読めなかった・重複した索引の行を\\(list.dropped)件落としました",  // ログ
         "OfficialSpotService.swift|[spots] 読めなかった・重複した索引の行・区分を\\(parsed.dropped)件落としました",

@@ -167,28 +167,7 @@ struct OfflineSavedView: View {
             NavigationLink {
                 OfflineTripView(manifest: manifest, preview: true)
             } label: {
-                HStack(spacing: JPSpace.s) {
-                    OfflineStoredImage(url: offline.fileURL(planId: manifest.planId,
-                                                            file: manifest.days.lazy.flatMap(\.stops).first { !$0.samples.isEmpty }?.samples.first?.file))
-                        .frame(width: TripStyle.savedThumb, height: TripStyle.savedThumb)
-                        .clipShape(RoundedRectangle(cornerRadius: JPRadius.s))
-                        .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 2) {
-                        // 板は 17 だが、明朝の下限 18（`JPTypeScale.title3`）を守る
-                        Text(manifest.displayTitle)
-                            .font(JPFont.rowTitle)
-                            .foregroundStyle(WebTheme.text)
-                            .multilineTextAlignment(.leading)
-                        Text(OfflineTripText.savedRow(manifest))
-                            .font(JPFont.meta)
-                            .foregroundStyle(WebTheme.text3)
-                            .multilineTextAlignment(.leading)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .padding(.vertical, 10)
-                .frame(maxWidth: .infinity, minHeight: TripStyle.savedRowMinHeight, alignment: .leading)
-                .contentShape(Rectangle())
+                OfflineTripRowLabel(manifest: manifest)
             }
             .buttonStyle(JPRowButtonStyle())
             Button {
@@ -228,5 +207,37 @@ struct OfflineSavedSettingsRow: View {
             .buttonStyle(JPRowButtonStyle())
             .accessibilityIdentifier("settings.offlineTrips")
         }
+    }
+}
+
+/// 端末に保存した旅の行の中身（左に作例 → 明朝の題 → 等幅の1行・v2 の板 OfflineSaved）。
+/// 端末に保存した旅の一覧（`OfflineSavedView`）と、圏外のホームの「この iPhone に保存した旅」（`HomeOfflineTrips`）で使う
+struct OfflineTripRowLabel: View {
+    let manifest: OfflineTripManifest
+    @EnvironmentObject private var offline: OfflineTripStore
+
+    var body: some View {
+        HStack(spacing: JPSpace.s) {
+            OfflineStoredImage(url: offline.fileURL(planId: manifest.planId,
+                                                    file: manifest.days.lazy.flatMap(\.stops).first { !$0.samples.isEmpty }?.samples.first?.file))
+                .frame(width: TripStyle.savedThumb, height: TripStyle.savedThumb)
+                .clipShape(RoundedRectangle(cornerRadius: JPRadius.s))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                // 板は 17 だが、明朝の下限 18（`JPTypeScale.title3`）を守る
+                Text(manifest.displayTitle)
+                    .font(JPFont.rowTitle)
+                    .foregroundStyle(WebTheme.text)
+                    .multilineTextAlignment(.leading)
+                Text(OfflineTripText.savedRow(manifest))
+                    .font(JPFont.meta)
+                    .foregroundStyle(WebTheme.text3)
+                    .multilineTextAlignment(.leading)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, minHeight: TripStyle.savedRowMinHeight, alignment: .leading)
+        .contentShape(Rectangle())
     }
 }

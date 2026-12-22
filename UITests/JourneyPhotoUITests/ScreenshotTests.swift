@@ -6772,9 +6772,8 @@ final class ScreenshotTests: JPUITestCase {
     // MARK: - 旅のトランク（2026-10-17・モック「旅のトランク」）
 
     /// 旅のトランクの見本で起動する（`-JPPreviewTrunk`・Debug のみ。サーバーには何も送らない）
-    private func launchTrunk(_ extra: [String], zone: String? = nil) -> XCUIApplication {
+    private func launchTrunk(_ extra: [String]) -> XCUIApplication {
         let app = XCUIApplication.jp()
-        if let zone { app.launchEnvironment["TZ"] = zone }
         app.launchArguments += ["-legal.consent.version", "0"]
         app.launchArguments += ["-JPSiteBaseURL", "https://journey-photo.com"]
         app.launchArguments += ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"]
@@ -13373,7 +13372,8 @@ final class ScreenshotTests: JPUITestCase {
     }
 
     /// **今日撮った写真の札**（2026-12-21・板 41b・`TodayDraft`）。見本（`-JPPreviewDevelopToday`・家の近くで今日6枚、
-    /// 1枚は位置なし）で、ホームの札 → 見直し（6枚すべてを選んだまま）→ 戻って「あとで」で札が畳まれる、を見る
+    /// 1枚は位置なし）で、ホームの札 → 見直し（6枚すべてを選んだまま）→ 戻って「ストーリーにする」で作る画面（板 43f）→
+    /// 開き直して × で札が畳まれる、を見る
     func testCapturesTodayDraft() {
         let app = launchTrunk(["-JPPreviewDevelop", "YES", "-JPPreviewDevelopToday", "YES"])
         let card = app.descendants(matching: .any)["home.todayDraft"].firstMatch
@@ -13392,10 +13392,31 @@ final class ScreenshotTests: JPUITestCase {
         waitUntilStill(post)
         shoot(app, "121b-今日の写真（場所ごとの見直し）")
         app.buttons["tripDraft.close"].firstMatch.tap()
-        let later = app.buttons["home.tripDraft.later"].firstMatch
-        guard expect(later.waitForExistence(timeout: 10) && later.isHittable, "今日の札の「あとで」", app) else { return }
-        later.tap()
-        XCTAssertTrue(card.waitForNonExistence(timeout: 5), "「あとで」を押しても今日の札が残る")
+        // 板 43f: 今日の札の「あとで」は「ストーリーにする」に替わった（ボタンの数は同じ）
+        let story = app.buttons["home.todayDraft.story"].firstMatch
+        guard expect(story.waitForExistence(timeout: 10) && story.isHittable, "今日の札の「ストーリーにする」", app) else { return }
+        XCTAssertFalse(app.buttons["home.tripDraft.later"].exists, "今日の札に「あとで」が残っている")
+        XCTAssertGreaterThanOrEqual(story.frame.height, 44, "「ストーリーにする」が 44pt 未満")
+        story.tap()
+        // 束が2つ以上ならメニュー（最後の行が「今日の写真ぜんぶ」）。1つならすぐ作る画面が開く
+        let canvas = app.descendants(matching: .any)["story.canvas"].firstMatch
+        if !canvas.waitForExistence(timeout: 3) {
+            let all = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "今日の写真ぜんぶ")).firstMatch
+            guard expect(all.waitForExistence(timeout: 5), "「ストーリーにする」の束のメニュー", app) else { return }
+            shoot(app, "121c-今日の写真（ストーリーにする束のメニュー）")
+            all.tap()
+        }
+        guard expect(canvas.waitForExistence(timeout: 20), "今日の写真から開くストーリーの作る画面", app) else { return }
+        waitUntilStill(canvas)
+        shoot(app, "121d-今日の写真からストーリー（作る画面）")
+        // 「今日はもう出さない」は × に残る。開き直して × で札が畳まれるのを見る
+        app.terminate()
+        let again = launchTrunk(["-JPPreviewDevelop", "YES", "-JPPreviewDevelopToday", "YES"])
+        let close = again.buttons["home.tripDraft.close"].firstMatch
+        guard expect(close.waitForExistence(timeout: 25) && close.isHittable, "今日の札の ×", again) else { return }
+        close.tap()
+        XCTAssertTrue(again.descendants(matching: .any)["home.todayDraft"].firstMatch.waitForNonExistence(timeout: 5),
+                      "× を押しても今日の札が残る")
     }
 
     /// **旅行プランの行き先を足す道**（2026-12-22・板 Trv2New・Trv8New）。行きたい場所を5か所持つ見本の利用者で
@@ -13486,7 +13507,11 @@ final class ScreenshotTests: JPUITestCase {
             XCUIDevice.shared.location = XCUILocation(location: CLLocation(latitude: 35.0037, longitude: 135.7788))
         }
         // CI の Mac の時刻帯は日本ではないので、現在地に合わせる（日の出と日の入りが合わず「朝から」の形で空になった・run 1099）
-        let app = launchTrunk([], zone: "Asia/Tokyo")
+        let app = launchTrunk([])
+        app.terminate()
+        app.launchEnvironment["TZ"] = "Asia/Tokyo"
+        app.launch()
+        agreeToTerms(app)
         let tabBar = app.tabBars.firstMatch
         guard tabBar.waitForExistence(timeout: 20), tabBar.buttons.count > 1 else { return unreached(app, "下のタブ") }
         tabBar.buttons.element(boundBy: 1).tap()

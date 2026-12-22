@@ -52,19 +52,19 @@ final class PerfProbeTests: XCTestCase {
                       "sweepOrphans を包んでいない")
         XCTAssertTrue(app.contains("PerfSignpost.measure(.launchSyncDraftPrepare) { DraftLibrary.shared.prepare(for: userId) }"),
                       "DraftLibrary.prepare を包んでいない")
-        // 頭 → Store の use → 終わり → syncWishlist の前、の順
+        // 頭 → Store の use → 終わり → 行きたい場所の前の待ちの前、の順
         let begin = try XCTUnwrap(app.range(of: "PerfSignpost.begin(.launchSync)"))
         let storesBegin = try XCTUnwrap(app.range(of: "PerfSignpost.begin(.launchSyncStores)"))
         let favorites = try XCTUnwrap(app.range(of: "favorites.use(userId: auth.userId)"))
         let seen = try XCTUnwrap(app.range(of: "seenStories.use(userId: auth.userId)"))
         let storesEnd = try XCTUnwrap(app.range(of: "PerfSignpost.end(launchStores)"))
         let end = try XCTUnwrap(app.range(of: "PerfSignpost.end(launchSync)"))
-        let wishlist = try XCTUnwrap(app.range(of: "await syncWishlist(since: wishMark)"))
+        let deferral = try XCTUnwrap(app.range(of: "LaunchDeferral.shared.waitOnce("))
         XCTAssertLessThan(begin.lowerBound, storesBegin.lowerBound)
         XCTAssertLessThan(storesBegin.lowerBound, favorites.lowerBound)
         XCTAssertLessThan(seen.lowerBound, storesEnd.lowerBound)
         XCTAssertLessThan(storesEnd.lowerBound, end.lowerBound)
-        XCTAssertLessThan(end.lowerBound, wishlist.lowerBound, "launchSync は syncWishlist の前で終える")
+        XCTAssertLessThan(end.lowerBound, deferral.lowerBound, "launchSync は行きたい場所の前の待ちより前で終える")
     }
 
     /// 🔴 UI テストが同期の区間を `XCTOSSignpostMetric` で取っている

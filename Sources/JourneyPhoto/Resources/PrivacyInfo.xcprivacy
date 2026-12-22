@@ -231,6 +231,20 @@
                 <string>35F9.1</string>
             </array>
         </dict>
+
+        <!--
+          ファイルの時刻（`TempFileSweep` の `lstat`）。
+          2026-12-22 判断: 理由コード C617.1 = アプリの置き場の中のファイルの時刻だけを読む
+          （一時フォルダに残った古い動画と写真を片づける）。端末の外へは送らない
+        -->
+        <dict>
+            <key>NSPrivacyAccessedAPIType</key>
+            <string>NSPrivacyAccessedAPICategoryFileTimestamp</string>
+            <key>NSPrivacyAccessedAPITypeReasons</key>
+            <array>
+                <string>C617.1</string>
+            </array>
+        </dict>
     </array>
 </dict>
 </plist>

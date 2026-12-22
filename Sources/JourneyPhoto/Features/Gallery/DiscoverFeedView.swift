@@ -70,6 +70,8 @@ struct DiscoverFeedView: View {
     let photos: [Photo]
     /// 「ホーム」をもう一度押した回数。増えたら次の写真へ（頁31 m）
     let nextRequests: Int
+    /// 長く離れて戻り、写真を読み直した回数。増えたら、見ている1枚の次からまだ見ていない写真を並べる（`DiscoverFeed.resumed`）
+    var restarts = 0
     /// 写真が尽きたときの「一覧で見る」
     let onOpenList: () -> Void
 
@@ -136,11 +138,12 @@ struct DiscoverFeedView: View {
         let last: String?
         let viewer: String?
         let day: String
+        let restarts: Int
     }
 
     private var arrangeKey: ArrangeKey {
         ArrangeKey(count: photos.count, first: photos.first?.id, last: photos.last?.id, viewer: auth.userId,
-                   day: DiscoverFeed.dayKey(Date(), calendar: DiscoverFeed.japanCalendar))
+                   day: DiscoverFeed.dayKey(Date(), calendar: DiscoverFeed.japanCalendar), restarts: restarts)
     }
 
     /// 並べ直す（写真の一覧、人、日付が変わったときだけ）。重い計算はメインの外で。
@@ -162,11 +165,15 @@ struct DiscoverFeedView: View {
                                            seen: Set(memory.seen(for: auth.userId)),
                                            hidden: Set(memory.hidden(for: auth.userId)), near: near)
         let input = photos
-        let result = await Task.detached(priority: .userInitiated) {
+        var result = await Task.detached(priority: .userInitiated) {
             DiscoverFeed.arrange(input, context: context)
         }.value
         guard !Task.isCancelled else { return }
         let keep = current
+        // 見ている1枚はもう「見た写真」なので、そのままだと末尾の「前に見た写真」の途中に取り残される
+        if let before = arrangedKey, before.restarts != key.restarts, let keep {
+            result = DiscoverFeed.resumed(result, from: keep)
+        }
         arranged = result
         arrangedKey = key
         let all = result.fresh + result.seen

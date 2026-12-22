@@ -45,6 +45,8 @@ final class ToastCenter: ObservableObject {
     enum Tag: Equatable {
         /// 写真の投稿が上がった知らせ（「投稿しました」と、場所で言い替えた知らせ）
         case posted
+        /// ストーリーを送っている知らせ（2行目の「2本中1本目」を替える・`StoryUploadNotice`・2026-12-22）
+        case storySending
     }
 
     /// 出している時間。Web と同じ 3 秒
@@ -82,11 +84,13 @@ final class ToastCenter: ObservableObject {
         show(text, kind: kind, actionTitle: actionTitle, action: action, secondaryTitle: nil, secondaryAction: nil)
     }
 
-    /// 2行で出す（札 #710 の案1・7）。1行目は太い字、2行目（`detail`）は小さな字。空の2行目は出さない
+    /// 2行で出す（札 #710 の案1・7）。1行目は太い字、2行目（`detail`）は小さな字。空の2行目は出さない。
+    /// `seconds` を渡すと出しておく長さを替える（ストーリーの「送っています」・`StoryUploadNotice.sendingSeconds`）
     func show(_ text: String, detail: String?, kind: Message.Kind = .success, tag: Tag? = nil,
-              actionTitle: String? = nil, action: (() -> Void)? = nil) {
+              seconds: TimeInterval? = nil, actionTitle: String? = nil, action: (() -> Void)? = nil) {
         show(text, kind: kind, actionTitle: actionTitle, action: action, secondaryTitle: nil, secondaryAction: nil)
         guard let message = current, message.text == text.trimmingCharacters(in: .whitespacesAndNewlines) else { return }
+        if let seconds { scheduleHide(max(1, seconds)) }
         let line = detail?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         var next = message
         if !line.isEmpty { next.detail = line }
@@ -145,6 +149,16 @@ final class ToastCenter: ObservableObject {
         message.shelf = shelf
         current = message
         scheduleHide(Self.shelfDuration)
+    }
+
+    /// 出ている知らせがこの印のときだけ、2行目を替える（ストーリーの「2本中1本目」→「2本中2本目」）。
+    /// 同じ知らせのまま替える（出し直すと消えて出る動きが見える）。消し時計は替えない。
+    /// 押して下ろした・別の知らせに替わった後は何もしない（下ろした知らせを出し直さない）
+    func updateDetail(_ detail: String?, tagged tag: Tag) {
+        guard var message = current, message.tag == tag else { return }
+        let line = detail?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        message.detail = line.isEmpty ? nil : line
+        if message != current { current = message }
     }
 
     /// 列を足した知らせを出しておく長さ（列が滑り込み、数が上がるのを見終わるまで）

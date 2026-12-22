@@ -312,7 +312,7 @@ struct MyPageView: View {
         .onChange(of: wishlist.spotIds) { _, next in
             if isOnScreen { wishIds = next }
         }
-        // 起動時の同期（`syncSaves`）が後から届いたぶんは拾う。**増えたときだけ**
+        // 起動時・裏から戻ったときの同期（`AccountListSync`）が後から届いたぶんは拾う。**増えたときだけ**
         // ——減ったときに取り直すと、詳細でしおりを外した瞬間に詳細が閉じる。
         // **画面に出ている間だけ**（`isOnScreen`）。詳細の上で保存しても
         // 増えるので、そこで取り込むと詳細が閉じる。戻れば `onAppear` が拾う
@@ -552,7 +552,7 @@ struct MyPageView: View {
         // **端末の控えを写すだけ**で、サーバーには聞き直さない——保存の一覧の
         // 読み取りも強い整合でなく（`userList.ts` の `readUserRows`）、外した
         // 直後に入れ替えると外した保存が控えに戻る（いいねで踏んだのと同じ形）。
-        // サーバーに合わせるのは起動時・ログイン時の `syncSaves` だけ
+        // サーバーに合わせるのは`AccountListSync`（起動・ログイン・裏から戻ったとき）だけ
         await loadFeed(force: true)
         refreshSavedIds()
     }
@@ -1057,31 +1057,74 @@ struct MyPageView: View {
                     }
                     .padding(.horizontal, ProfileV2.gutter)
                 }
-                ForEach(wanted) { place in
-                    NavigationLink {
-                        SpotDetailView(spot: place, photos: pool)
-                    } label: {
-                        wishlistRow(place, visit: visits[place.slug])
-                    }
-                    .buttonStyle(.plain)
+                // 2026-12-21（最高の案「新しい案」4）: まだ行っていない所を上に、行った所を下に（撮影地とスポットをまたいで）。
+                // 行を長押しすると「地図で見る」「行きたい場所から外す」（見た目は変えない）。
+                // 「旅行プランに入れる」はマイページに置かない（2026-11-10 owner「マイページはかえなくていい」・札 #519）
+                ForEach(wanted.filter { visits[$0.slug] == nil }) { place in
+                    wantedPlaceLink(place, pool: pool, visit: nil)
                 }
-                // 台帳のスポット。**索引に無い鍵は行だけ**（開く先が無い）
-                ForEach(officialRows) { row in
-                    if let spot = row.spot {
-                        NavigationLink {
-                            OfficialSpotView(spot: spot, spots: officialSpots, photos: pool,
-                                             // pool には自分の写真が混ざり、公開一覧が取れなくても空にならない。
-                                             // pool の空では決めず、読み込みの状態だけで決める
-                                             photosKnown: !sourceFailed && feedLoaded && model.hasLoadedPhotos)
-                        } label: {
-                            officialWishlistRow(row, visit: visits[row.key])
-                        }
-                        .buttonStyle(.plain)
-                    } else {
-                        officialWishlistRow(row, visit: visits[row.key])
-                    }
+                ForEach(officialRows.filter { visits[$0.key] == nil }) { row in
+                    officialRowLink(row, pool: pool, visit: nil, photosKnown: !sourceFailed && feedLoaded && model.hasLoadedPhotos)
+                }
+                ForEach(wanted.filter { visits[$0.slug] != nil }) { place in
+                    wantedPlaceLink(place, pool: pool, visit: visits[place.slug])
+                }
+                ForEach(officialRows.filter { visits[$0.key] != nil }) { row in
+                    officialRowLink(row, pool: pool, visit: visits[row.key],
+                                    photosKnown: !sourceFailed && feedLoaded && model.hasLoadedPhotos)
                 }
             }
+        }
+    }
+
+    /// 撮影地の行きたい場所の行（押すと撮影地の頁・長押しで地図と外す）
+    private func wantedPlaceLink(_ place: DerivedSpot.Place, pool: [Photo], visit: Photo?) -> some View {
+        NavigationLink {
+            SpotDetailView(spot: place, photos: pool)
+        } label: {
+            wishlistRow(place, visit: visit)
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+            wishMenu(name: LocationMatch.display(place.label), key: place.slug, onMap: true)
+        }
+    }
+
+    /// 台帳のスポットの行。**索引に無い鍵は行だけ**（開く先が無い・長押しは外すだけ）
+    @ViewBuilder
+    /// `photosKnown`: pool には自分の写真が混ざり、公開一覧が取れなくても空にならない。pool の空では決めず、読み込みの状態だけで決める
+    private func officialRowLink(_ row: OfficialWishlist.Row, pool: [Photo], visit: Photo?, photosKnown: Bool) -> some View {
+        if let spot = row.spot {
+            NavigationLink {
+                OfficialSpotView(spot: spot, spots: officialSpots, photos: pool, photosKnown: photosKnown)
+            } label: {
+                officialWishlistRow(row, visit: visit)
+            }
+            .buttonStyle(.plain)
+            .contextMenu { wishMenu(name: row.name, key: row.key, onMap: true) }
+        } else {
+            officialWishlistRow(row, visit: visit)
+                .contextMenu { wishMenu(name: row.name, key: row.key, onMap: false) }
+        }
+    }
+
+    /// 行きたい場所の行の長押し（最高の案「新しい案」4・2026-12-21）。外すは行の旗と同じ動き
+    @ViewBuilder
+    private func wishMenu(name: String, key: String, onMap: Bool) -> some View {
+        if onMap {
+            Button {
+                TabRouter.shared.openMap(query: name)
+            } label: {
+                Label(L("地図で見る", "Show on map"), systemImage: "map")
+            }
+        }
+        Button(role: .destructive) {
+            Task {
+                let outcome = await WishlistSync.set(key, wanted: false, store: wishlist, service: environment.savedSpots)
+                if let notice = WishlistSync.removalNotice(for: outcome) { toasts.show(notice.text, kind: notice.kind) }
+            }
+        } label: {
+            Label(L("行きたい場所から外す", "Remove from list"), systemImage: "flag.slash")
         }
     }
 

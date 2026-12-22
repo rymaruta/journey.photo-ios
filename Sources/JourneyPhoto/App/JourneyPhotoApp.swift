@@ -48,6 +48,8 @@ struct JourneyPhotoApp: App {
     @Environment(\.scenePhase) private var scenePhase
     /// 裏に入ったか（前面に戻ったときの通知の宛先の合わせ直しを、裏から戻った回だけにする）
     @State private var wentToBackground = false
+    /// 端末の控え（ブロック・保存・いいね・行きたい場所）をサーバーに合わせる係。最後に合わせた時刻を持つ
+    @State private var accountSync = AccountListSync()
 
     init() {
         // 起動の区間の始め（最初の画面で終える・`PerfSignpost`・2026-10-31 札 #429）
@@ -150,51 +152,33 @@ struct JourneyPhotoApp: App {
         await environment.gallery.setRestrictedLoader { try await photos.restrictedFeed() }
     }
 
-    /// いいねした写真をサーバーに合わせる。
-    ///
-    /// **取れた回だけ入れ替える。** 足すのではなく入れ替えるのは、
-    /// 保存といいねが同じ入れ物を使っていた頃の端末に、**保存しただけの
-    /// 写真の id が残っている**ため（足すだけだと出続ける）。
-    ///
-    /// **返ってくる間に人が替わっていたら書かない**（`replace(with:for:since:)`）。
-    /// 書くと、前の人のいいねが次の人の控えに入る
-    ///
-    /// - Parameter mark: 控えを次の人に切り替えた直後（`use` の後、次の await の前）に取った `syncMark`。
-    ///   **その後に押した分は残す**——起動直後にホームで押したいいねが、押す前の
-    ///   一覧で消えていた
-    private func syncLikes(since mark: LocalEdits.Mark) async {
-        guard let owner = auth.userId else { return }
-        let ids = try? await environment.social.myLikedPhotoIds()
-        // **いまのログインとも照らす。** ストアはまだ前の人を指していることがある
-        // （退会で控えを消した直後、`.task` が取り消される前に続きが戻る回）
-        guard !Task.isCancelled, auth.userId == owner, let ids else { return }
-        favorites.replace(with: ids, for: owner, since: mark)
+    /// 端末に控えを持つ一覧（ブロック・保存・いいね・行きたい場所）
+    private var accountStores: AccountListSync.Stores {
+        AccountListSync.Stores(hidden: hidden, saved: savedPhotos, favorites: favorites, wishlist: wishlist)
     }
 
-    /// 保存した写真をサーバーに合わせる。
+    /// 端末の控えをサーバーに合わせる。**起動・ログインの直後と、裏から戻ったときの両方がここを通る**
+    /// （順番と書き方は `AccountListSync.run`）。
     ///
-    /// **取れた回だけ上書きする。** 圏外で空にすると、端末の控えごと
-    /// 消えて「保存した写真が全部消えた」になる。
-    /// ログアウトしたら控えは鍵ごと切り替わる（`use(userId:)`）ので、
-    /// ここでは何もしない。
-    private func syncSaves(since mark: LocalEdits.Mark) async {
-        guard let owner = auth.userId else { return }
-        let ids = try? await environment.saves.mySaves()
-        guard !Task.isCancelled, auth.userId == owner, let ids else { return }
-        savedPhotos.replace(with: ids, for: owner, since: mark)
-    }
-
-    /// 「行きたい場所」をサーバーに合わせる（`syncSaves` と同じ照合）。
-    ///
-    /// **取れた回だけ入れ替え、端末にしか無い分を送る**（`WishlistSync.sync`）。
-    /// この仕組みより前に端末だけに入れた場所・未ログインで押した場所を、
-    /// 入れ替えで消さずにサーバーへ上げる
-    private func syncWishlist(since mark: LocalEdits.Mark) async {
-        guard let owner = auth.userId else { return }
+    /// - Parameter marks: 最初の await の前に取った印（`AccountListSync.marks`）
+    private func syncAccountLists(owner: String, marks: AccountListSync.Marks,
+                                  beforeWishes: () async -> Bool = { true }) async {
         let auth = auth
-        await WishlistSync.sync(owner: owner, since: mark, store: wishlist,
-                                service: environment.savedSpots,
-                                isCurrent: { auth.userId == owner })
+        let wishlist = wishlist
+        let services = environment
+        await accountSync.run(
+            owner: owner, marks: marks, stores: accountStores,
+            server: AccountListSync.Server(
+                blocks: { try await services.moderation.blocks().blockedIds },
+                saves: { try await services.saves.mySaves() },
+                likes: { try await services.social.myLikedPhotoIds() },
+                wishes: { mark in
+                    await WishlistSync.sync(owner: owner, since: mark, store: wishlist, service: services.savedSpots,
+                                            isCurrent: { auth.userId == owner })
+                }),
+            isCurrent: { auth.userId == owner },
+            blocksApplied: { await applyModeration() },
+            beforeWishes: beforeWishes)
     }
 
     var body: some Scene {
@@ -227,6 +211,12 @@ struct JourneyPhotoApp: App {
                 // `AppDelegate` の起動から居る1つ（`PassStore.shared`）を配る
                 .environmentObject(PassStore.shared)
                 .task { connectivity.start() }
+                // 前の起動が残した一時ファイル（動画・編集の元）を片づける。起動の山が過ぎてから、画面の処理の外で1回
+                .task {
+                    try? await Task.sleep(nanoseconds: 5_000_000_000)
+                    guard !Task.isCancelled else { return }
+                    await Task.detached(priority: .background) { _ = TempFileSweep.run() }.value
+                }
                 // 意見箱: 電波が戻ったら、圏外で残した下書きを送る（2026-11-11 札 #546）。ログインの確認中は待つ
                 .onChange(of: connectivity.isOffline) { _, offline in
                     guard !offline, !auth.isResolving, !auth.isSignedOutUncertain else { return }
@@ -294,7 +284,15 @@ struct JourneyPhotoApp: App {
                     wentToBackground = false
                     guard !auth.isResolving, !auth.isSignedOutUncertain else { return }
                     let userId = auth.userId
-                    Task { await push.use(userId: userId) }
+                    Task {
+                        await push.use(userId: userId)
+                        // 前の同期から30分以上なら、ブロック・保存・いいね・行きたい場所を取り直す（`AccountListSync`）。
+                        // 待っている間に押した分も残すよう、印は取りに行く直前に取る
+                        guard let userId, auth.userId == userId, accountSync.returned(owner: userId) else { return }
+                        let recent = Date().addingTimeInterval(-AccountListSync.recentEdits)
+                        await syncAccountLists(owner: userId,
+                                               marks: AccountListSync.marks(of: accountStores, keepingSince: recent))
+                    }
                     discardOrphanTransfers()
                     // 意見箱の送れていない下書きを送り直す（2026-11-11 札 #546・`FeedbackOutbox`）
                     FeedbackOutboxRunner.flush(environment: environment, userId: userId)
@@ -341,7 +339,9 @@ struct JourneyPhotoApp: App {
                                                   mine: { [photoService] in try? await photoService.myPhotos() },
                                                   index: { [spotService] in await spotService.fetchIndexRows() })
                     }
+                    // ストーリーを裏で送る係。様子（送っています・載せました・送れませんでした）は知らせで出す（板 P41 案3）
                     StoryUploadCenter.shared.configure(
+                        toasts: toasts,
                         currentUserId: { auth.userId },
                         send: { job, record in
                             guard let ownerId = auth.userId else { throw APIError.notAuthenticated }
@@ -361,10 +361,12 @@ struct JourneyPhotoApp: App {
                     guard !auth.isResolving, !auth.isSignedOutUncertain else { return }
                     // **期限切れのログアウトでも捨てない**（同じ人が入り直せば送り直せる）。
                     // 別の人が入ったときは、その人の ID で `userChanged` が捨てる
-                    if auth.userId == nil, auth.signedOutByExpiry { return }
-                    StoryUploadCenter.shared.userChanged(to: auth.userId)
-                    // 写真の投稿も同じ（裏で送る係・2026-11-18 案 B2）。別の人が入ったら持っている投稿を手放す
-                    PostUploadCenter.shared.userChanged(to: auth.userId)
+                    // **ここで終わらない**——下の意見箱の下書きは、期限切れのまま開き直した回にも送る
+                    if auth.userId != nil || !auth.signedOutByExpiry {
+                        StoryUploadCenter.shared.userChanged(to: auth.userId)
+                        // 写真の投稿も同じ（裏で送る係・2026-11-18 案 B2）。別の人が入ったら持っている投稿を手放す
+                        PostUploadCenter.shared.userChanged(to: auth.userId)
+                    }
                     discardOrphanTransfers()
                     // 意見箱: 起動し直した直後（ログインの確かめが済んだ時）にも、送れていない下書きを1回送る
                     // （2026-11-11 確かめ役の指摘。前面に戻る・電波が戻るだけだと、閉じて開き直した回に送らない）
@@ -420,7 +422,7 @@ struct JourneyPhotoApp: App {
                     // 差し替えの後に捨てていた頃は、その間に始まった読み直しが
                     // `merged` まで進むと、前の人の編集後の姿が次の人の一覧に重なった
                     // 起動後の同期の区間（`PerfSignpost.launchSync*`・2026-11-04 札 #435 / #429）。**測るだけで動作は変えない**。
-                    // `launchSync` は頭から保存・いいねの同期の終わりまで（待ちを含む。2026-11-07 から、端末登録・行きたい場所・購入の送り直しは `LaunchDeferral` の待ちの後ろなので含めない）、`launchSyncStores` はその中の待たない部分
+                    // `launchSync` は頭からブロック・保存・いいねの同期の終わりまで（待ちを含む。ブロックは 2026-12-22 から。2026-11-07 から、端末登録・行きたい場所・購入の送り直しは `LaunchDeferral` の待ちの後ろなので含めない）、`launchSyncStores` はその中の待たない部分
                     // （メインスレッドを占める時間）。UI テストのときだけ、始めと終わりを記録にも残す（`PerfRecorder`）
                     let probe = PerfRecorder.shared.beginTask("auth.state.sync")
                     defer { PerfRecorder.shared.endTask(probe) }
@@ -459,10 +461,7 @@ struct JourneyPhotoApp: App {
                     AppDelegate.push = push
                     // **同期の印は最初の await の前に取る**（`LocalEdits`）。この後の
                     // 待ちの間に押したいいね・保存・ブロックを、同期の一覧で消さない
-                    let likesMark = favorites.syncMark
-                    let savesMark = savedPhotos.syncMark
-                    let wishMark = wishlist.syncMark
-                    let blocksFetch = hidden.beginBlockFetch()
+                    let marks = AccountListSync.marks(of: accountStores)
                     // **確認中は通知の宛先に触らない。** まだ誰か分からないのに
                     // 「前の人の宛先が残っている」と見なして端末ごと外していた
                     // 起動時に本人の ID が取れなかっただけのログアウトも同じ
@@ -471,33 +470,29 @@ struct JourneyPhotoApp: App {
                         await push.use(userId: auth.userId)
                     }
                     await applyModeration()
-                    await syncSaves(since: savesMark)
-                    await syncLikes(since: likesMark)
-                    PerfSignpost.end(launchSync)
-                    // ログイン中なら、ブロック一覧をサーバーに合わせる。**遅らせない**(2026-11-07): 新しい端末・
-                    // 入れ直した直後は端末の控えが空で、ブロックした相手が見える窓になる(審査 1.2)。その窓を広げない
-                    // （同期を始めた後にブロック・解除した分は残す・後に始まった取得の答えは上書きしない——`blocksFetch`）
-                    if let owner = auth.userId {
-                        let blocks = try? await environment.moderation.blocks()
-                        if !Task.isCancelled, auth.userId == owner, let blocks {
-                            hidden.replaceBlocked(with: blocks.blockedIds, for: owner, fetch: blocksFetch)
-                            await applyModeration()
-                        }
+                    guard let owner = auth.userId else {
+                        PerfSignpost.end(launchSync)
+                        return
                     }
-                    // 🔴 **ここから先（行きたい場所・購入の送り直し）は、最初の画面が出たあとへ少し遅らせる**
+                    // ブロック・保存・いいねは**遅らせない**(2026-11-07): 新しい端末・入れ直した直後は端末の控えが空で、
+                    // ブロックした相手が見える窓になる(審査 1.2)。その窓を広げない
+                    //
+                    // 🔴 **行きたい場所と購入の送り直しは、最初の画面が出たあとへ少し遅らせる**
                     // （2026-11-07 判断・`LaunchDeferral`）。本番の Lambda は同時実行の上限が 10 で、
                     // 起動直後にホーム・未読通知・プロフィールの読み込みとこの同期が重なると 503 になっていた。
-                    // 印（`wishMark`）は上で取り済みなので、待つ間に押した分は消えない。
-                    // 起動して最初の「ログイン中の回」だけ待つ（ログアウトの回は後ろで何も送らないので待たず、1回も使わない）。
+                    // 印（`marks`）は上で取り済みなので、待つ間に押した分は消えない。
+                    // 起動して最初の「ログイン中の回」だけ待つ（ログアウトの回は上で終わり、1回も使わない）。
                     // 待っている間に状態が変わって取り消されたら、新しい回が引き継ぐのでここで終わる
-                    guard await LaunchDeferral.shared.waitOnce(eligible: auth.userId != nil,
-                                                               skip: PreviewSession.userId != nil) else { return }
-                    // **行きたい場所は最後。** 端末にしか無い分を1本ずつ送るので、回線が
-                    // 詰まっていると長く待つ——その間ブロック一覧の同期が止まっていた
-                    await syncWishlist(since: wishMark)
+                    var goesOn = false
+                    await syncAccountLists(owner: owner, marks: marks, beforeWishes: {
+                        PerfSignpost.end(launchSync)
+                        goesOn = await LaunchDeferral.shared.waitOnce(skip: PreviewSession.userId != nil)
+                        return goesOn
+                    })
+                    guard goesOn, !Task.isCancelled else { return }
                     // **渡し損ねた購入を送り直す**（買った時に圏外・ログインが切れていた分）。
                     // 鍵を持たない絵の撮影（`PreviewSession`）では送らない
-                    if auth.userId != nil, PreviewSession.userId == nil {
+                    if PreviewSession.userId == nil {
                         await store.deliverUnfinished()
                     }
                 }

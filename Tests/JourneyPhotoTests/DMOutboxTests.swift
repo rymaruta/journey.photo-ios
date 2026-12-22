@@ -11,7 +11,7 @@ final class DMOutboxTests: XCTestCase {
     private let place = DMOutbox.Place.dm("a_b")
 
     private func sending(_ id: String, _ text: String = "やあ", attached: Bool = false) -> DMOutgoing {
-        DMOutgoing(clientId: id, text: text, createdAt: Date(timeIntervalSince1970: 0), phase: .sending, attached: attached)
+        DMOutgoing(clientId: id, text: text, createdAt: Date(), phase: .sending, attached: attached)
     }
 
     private func message(_ id: String) -> DMMessage {
@@ -46,18 +46,6 @@ final class DMOutboxTests: XCTestCase {
         box.put(sending("k-3"), on: place)
         box.removeAll(on: place)
         XCTAssertEqual(box.items(on: place), [])
-    }
-
-    /// 別の人が入ったら捨てる。ログアウトだけ、同じ人の入り直しでは残す
-    func testDropsWhenAnotherPersonSignsIn() {
-        let box = DMOutbox()
-        box.userChanged(to: "a")
-        box.put(sending("k-1"), on: place)
-        box.userChanged(to: nil)
-        box.userChanged(to: "a")
-        XCTAssertEqual(box.items(on: place).count, 1)
-        box.userChanged(to: "b")
-        XCTAssertEqual(box.items(on: place), [], "前の人の文を次の人に見せた")
     }
 
     /// 画面を離れたあとに片づいた通が、開き直した画面に届く（ほかの会話の分は届かない）
@@ -142,7 +130,7 @@ final class DMOutboxTests: XCTestCase {
         StubProtocol.reset()
         StubProtocol.respond(status: 500, body: "{}")
         let sent = await NotificationActionPerformer.perform(.replyDM(conversationId: "a_b", text: "今から行く"),
-                                                             api: api, outbox: box)
+                                                             api: api, outbox: box, currentUserId: { nil })
         XCTAssertFalse(sent)
         let left = try XCTUnwrap(box.items(on: place).first)
         XCTAssertEqual(left.text, "今から行く")

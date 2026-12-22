@@ -91,7 +91,7 @@ struct ProPageView: View {
                     .font(JPFont.display(JPTypeScale.stateTitle, relativeTo: .title3))
                     .foregroundStyle(WebTheme.text)
             }
-            if let renewal = ProStatusText.renewalLine(state: store.subscription) {
+            if let renewal = ProStatusText.renewalLine(isPro: shown?.isPro, state: store.subscription) {
                 Text(renewal)
                     .font(JPFont.mono(13, relativeTo: .footnote))
                     .foregroundStyle(WebTheme.text2)

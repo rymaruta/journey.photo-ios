@@ -162,14 +162,14 @@ final class StoryUploadCenterTests: XCTestCase {
     func testLogoutMidSendStopsThenDropsOnUserChange() async {
         let center = StoryUploadCenter()
         var failures: [String] = []
+        center.onNotice = { if case .failed(let message, _) = $0 { failures.append(message) } }
         var sent: [UInt8] = []
         center.start([job(1), job(2)], ownerId: "me",
                      currentUserId: { [unowned self] in self.currentUser },
                      send: { [unowned self] j, _ in
                          sent.append(j.imageData[0])
                          self.currentUser = nil      // 1本目を送っている間にログアウトした
-                     },
-                     onFailed: { failures.append($0) })
+                     })
         await settle(center)
         guard case .failed(let message, let remaining) = center.phase else {
             return XCTFail("止まっていない: \(center.phase)")
@@ -208,8 +208,9 @@ final class StoryUploadCenterTests: XCTestCase {
     func testFailureIsReportedOnce() async {
         let center = StoryUploadCenter()
         var reported: [String] = []
+        center.onNotice = { if case .failed(let message, _) = $0 { reported.append(message) } }
         center.start([job(1)], ownerId: "me", currentUserId: { "me" },
-                     send: { _, _ in throw Boom() }, onFailed: { reported.append($0) })
+                     send: { _, _ in throw Boom() })
         await settle(center)
         XCTAssertEqual(reported.count, 1)
     }
