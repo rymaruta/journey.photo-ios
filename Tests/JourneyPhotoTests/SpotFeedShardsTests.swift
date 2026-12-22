@@ -51,13 +51,14 @@ final class SpotFeedShardsTests: XCTestCase {
         super.tearDown()
     }
 
-    private func service(prefix: String? = nil, budget: Int = OfficialSpotService.detailPrefetchBudget) -> OfficialSpotService {
+    private func service(prefix: String? = nil, budget: Int = OfficialSpotService.detailPrefetchBudget,
+                         beforeShardRequest: (@Sendable () async -> Void)? = nil) -> OfficialSpotService {
         let prefix = prefix ?? UUID().uuidString
         if !prefixes.contains(prefix) { prefixes.append(prefix) }
         let legacy = UUID().uuidString
         snapshotNames.append(legacy)
         return OfficialSpotService(url: url, session: session, snapshot: SpotSnapshotStore(fileName: legacy),
-                                   feedSnapshotPrefix: prefix, detailPrefetchBudget: budget)
+                                   feedSnapshotPrefix: prefix, detailPrefetchBudget: budget, beforeShardRequest: beforeShardRequest)
     }
 
     // MARK: - 試験の置き場（Web の `spotFeedShards.ts` と同じ形）
@@ -160,6 +161,26 @@ final class SpotFeedShardsTests: XCTestCase {
         // 重ね済みの行だけを渡しても通信しない
         _ = await spots.withDetails(again, for: [after])
         XCTAssertEqual(count("/app/data/spot-feed/jp-kanto.json"), 1)
+    }
+
+    /// 「AI に聞く」は詳細を決めた時間しか待たない。過ぎたら索引の行のまま返り、読み込みは続いて次に使える
+    func testWithDetailsWithinGivesUpWaiting() async throws {
+        serve()
+        let gate = expectation(description: "区分を読みに行った")
+        gate.assertForOverFulfill = false
+        let spots = service(budget: 0, beforeShardRequest: {
+            gate.fulfill()
+            try? await Task.sleep(nanoseconds: 800_000_000)
+        })
+        let rows = try await spots.fetchIndex()
+        let start = Date()
+        let early = await spots.withDetails(rows, for: rows, within: 0.1)
+        XCTAssertLessThan(Date().timeIntervalSince(start), 0.7, "決めた時間を過ぎても待った")
+        XCTAssertEqual(early.map(\.spotId), rows.map(\.spotId), "並びが変わった")
+        XCTAssertTrue(early.allSatisfy(\.isIndexOnly))
+        await fulfillment(of: [gate], timeout: 2)
+        let late = await spots.withDetails(rows, for: rows, within: 5)
+        XCTAssertTrue(late.contains { !$0.isIndexOnly }, "読み込みを続けていない")
     }
 
     // MARK: - 3. 指紋が合う控えは取りに行かない・替わった区分だけ取り直す
