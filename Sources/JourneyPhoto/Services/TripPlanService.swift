@@ -8,7 +8,7 @@ import Foundation
 /// 断られた回に嘘の状態を残さない）。
 ///
 /// **端末に控えを持たない。** 同じ端末を使う別の人に見えるため
-/// （Web も持たない）。
+/// （Web も持たない）。旅の本棚の白い本のためにメモリにだけ覚え、ログアウトで空にする（`TripPlanMemory`）。
 struct TripPlanService {
 
     private let api: APIClient

@@ -47,13 +47,16 @@ struct GroupDetailView: View {
     private var current: GroupMembership? { gone ? nil : (membership ?? seed) }
     private var group: GroupInfo? { current?.group ?? info }
 
+    /// 失敗の一言の行（そこまで送る先）
+    private static let errorRow = "group.error"
+
     var body: some View {
         List {
             headerSection
                 .profileListRow()
             // 名前や知らせを変えられなかった一言は、変えた所（見出し）のすぐ下に出す（一番下だと画面の外で見えなかった・2026-12-12）
             if let errorMessage {
-                DMNoteRow(text: errorMessage, error: true).profileListRow()
+                DMNoteRow(text: errorMessage, error: true).profileListRow().id(Self.errorRow)
             }
             if let current {
                 if current.seatsLeft > 0 {
@@ -101,6 +104,8 @@ struct GroupDetailView: View {
                 JPLoadingState(kind: .people).profileListRow()
             }
         }
+        // 通知、外す、抜けるの行は仲間の一覧の下にあり、押した所から上の一言が見えないので送る（2026-12-22 判断）
+        .jpScrolls(to: Self.errorRow, whenShown: errorMessage)
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
         .webScreen()

@@ -87,6 +87,9 @@ struct TripAddSheet: View {
         }
     }
 
+    /// 失敗の文の行（そこまで送る先）
+    private static let errorRow = "tripAdd.error"
+
     private var content: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: JPSpace.m) {
@@ -131,12 +134,15 @@ struct TripAddSheet: View {
                     Text(error)
                         .font(JPFont.footnote)
                         .foregroundStyle(WebTheme.danger)
+                        .id(Self.errorRow)
                 }
             }
             .padding(.horizontal, JPSpace.l)
             .padding(.top, JPSpace.xs)
             .padding(.bottom, JPSpace.xl)
         }
+        // 「入れる」は下に固定、失敗の文はプランの一覧の下。プランが多いと画面の外に出るので送る（2026-12-22 判断）
+        .jpScrolls(to: Self.errorRow, whenShown: error)
         .safeAreaInset(edge: .bottom) {
             if let plan = selectedPlan {
                 Button { add(to: plan) } label: {

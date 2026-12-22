@@ -388,6 +388,9 @@ extension View {
 /// - 並びは iOS の確認と板の系統の確認と同じ「キャンセル｜削除する」（消す側が右）。横に入らない大きな文字では縦に積み、
 ///   消す側を上に置く（系統の確認の縦の並びと同じ）
 /// - 札の内側は 20（前は 16・`carded` のとき）
+///
+/// 2026-12-22 判断（owner「旅行プラン削除するとき見切れてる」）: 開いたら札ぜんたいが見える所まで自分で送り
+/// （`jpRevealsWhenShown`）、読み上げの焦点を問いへ移す。使う側の用意は要らない
 struct JPDeleteConfirm: View {
     let question: String
     /// 問いの下の補足（消えるものの大きさなど）
@@ -402,8 +405,19 @@ struct JPDeleteConfirm: View {
     let onCancel: () -> Void
 
     @Environment(\.dynamicTypeSize) private var typeSize
+    @AccessibilityFocusState private var questionFocused: Bool
 
     var body: some View {
+        card
+            .task {
+                // 送りの動きと、押したメニューが閉じるのを待ってから移す（先に移すと、閉じたときに焦点を取り返される）
+                try? await Task.sleep(nanoseconds: 600_000_000)
+                if !Task.isCancelled { questionFocused = true }
+            }
+    }
+
+    @ViewBuilder
+    private var card: some View {
         let content = VStack(alignment: .leading, spacing: JPSpace.s) {
             VStack(alignment: .leading, spacing: JPSpace.xxs) {
                 Text(question)
@@ -411,6 +425,7 @@ struct JPDeleteConfirm: View {
                     .foregroundStyle(WebTheme.text)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
+                    .accessibilityFocused($questionFocused)
                 if let detail {
                     Text(detail)
                         .font(JPFont.body)
@@ -435,8 +450,11 @@ struct JPDeleteConfirm: View {
             content
                 .padding(JPSpace.l)
                 .jpCardFace()
+                .jpRevealsWhenShown()
         } else {
+            // 使う側の札の余白（16）の分まで見せる
             content
+                .jpRevealsWhenShown(margin: ScrollRevealRule.margin + Double(JPSpace.m))
         }
     }
 

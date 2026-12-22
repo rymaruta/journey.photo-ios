@@ -6,8 +6,8 @@ import SwiftUI
 /// 責める言い方をしない。押すとプロフィールの編集へ進み、カバーを選ぶシートがすぐ開く（`ProfileEditView.opensCover`）。**人のページには出さない**（黒のまま・板 31）
 struct CoverFrameBand: View {
 
-    /// 板 52: 高さ 150・左右 12・角 14
-    nonisolated static let height: CGFloat = 150
+    /// 高さはカバーと同じ（カバーを入れたときに下の並びが跳ねない）・左右 12・角 14（板 52）
+    nonisolated static let height: CGFloat = ProfileCover.height
 
     var body: some View {
         NavigationLink { ProfileEditView(opensCover: true) } label: {
@@ -22,7 +22,7 @@ struct CoverFrameBand: View {
                     .foregroundStyle(WebTheme.text3)
             }
             .foregroundStyle(WebTheme.accent)
-            .padding(.top, 30)
+            .padding(.top, 55)
             .frame(maxWidth: .infinity, alignment: .top)
             .frame(height: Self.height, alignment: .top)
             .overlay(RoundedRectangle(cornerRadius: JPRadius.m)

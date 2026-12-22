@@ -92,7 +92,7 @@ final class CommentNoticeTests: XCTestCase {
     /// 知らせから来たコメントを入力欄の帯より上に留める量（`ArrivalPinRule`・2026-11-30）。
     /// 数は Mac の回 1973（iPhone の画面 440×956）: コメントの行 y=1006〜1024、入力欄の帯の上端 505、上の安全域 62＋バー 44
     func testArrivalPinMovesTheCommentAboveTheComposer() {
-        let delta = ArrivalPinRule.shift(rowTop: 1006, rowBottom: 1024, visibleTop: 106, visibleBottom: 505)
+        let delta = ScrollRevealRule.shift(rowTop: 1006, rowBottom: 1024, visibleTop: 106, visibleBottom: 505, margin: ArrivalPinRule.margin)
         // 下端を 505 − 12 に合わせる量
         XCTAssertEqual(delta, 1024 - (505 - ArrivalPinRule.margin), accuracy: 0.001)
         XCTAssertGreaterThanOrEqual(1006 - delta, 106 + ArrivalPinRule.margin, "送ったあとコメントの頭が上のバーの裏に入る")
@@ -101,22 +101,22 @@ final class CommentNoticeTests: XCTestCase {
 
     /// もう見えていれば動かさない。上のバーの裏にあれば下へ戻す。見える高さより高い行は頭を見せる
     func testArrivalPinLeavesAVisibleCommentAndShowsTheHeadOfATallOne() {
-        XCTAssertEqual(ArrivalPinRule.shift(rowTop: 300, rowBottom: 360, visibleTop: 106, visibleBottom: 505), 0)
-        XCTAssertEqual(ArrivalPinRule.shift(rowTop: 40, rowBottom: 100, visibleTop: 106, visibleBottom: 505),
+        XCTAssertEqual(ScrollRevealRule.shift(rowTop: 300, rowBottom: 360, visibleTop: 106, visibleBottom: 505, margin: ArrivalPinRule.margin), 0)
+        XCTAssertEqual(ScrollRevealRule.shift(rowTop: 40, rowBottom: 100, visibleTop: 106, visibleBottom: 505, margin: ArrivalPinRule.margin),
                        40 - (106 + ArrivalPinRule.margin), accuracy: 0.001, "上のバーの裏の行を下へ戻していない")
         // 高さ 600 の行（見える高さ 399 より高い）: 下端ではなく頭を見える上端に
-        XCTAssertEqual(ArrivalPinRule.shift(rowTop: 700, rowBottom: 1300, visibleTop: 106, visibleBottom: 505),
+        XCTAssertEqual(ScrollRevealRule.shift(rowTop: 700, rowBottom: 1300, visibleTop: 106, visibleBottom: 505, margin: ArrivalPinRule.margin),
                        700 - (106 + ArrivalPinRule.margin), accuracy: 0.001)
     }
 
     /// 送れる範囲（上の余白の分から、中身の終わり＋下の余白まで）に収める
     func testArrivalPinClampsToTheScrollableRange() {
         // 中身 1100・枠 956・下の余白（入力欄の帯＋キーボード）450 → 送れる最大は 594
-        XCTAssertEqual(ArrivalPinRule.clamp(offset: 800, insetTop: 0, insetBottom: 450, contentHeight: 1100, viewportHeight: 956), 594)
-        XCTAssertEqual(ArrivalPinRule.clamp(offset: -30, insetTop: 0, insetBottom: 450, contentHeight: 1100, viewportHeight: 956), 0)
-        XCTAssertEqual(ArrivalPinRule.clamp(offset: 531, insetTop: 0, insetBottom: 450, contentHeight: 1100, viewportHeight: 956), 531)
+        XCTAssertEqual(ScrollRevealRule.clamp(offset: 800, insetTop: 0, insetBottom: 450, contentHeight: 1100, viewportHeight: 956), 594)
+        XCTAssertEqual(ScrollRevealRule.clamp(offset: -30, insetTop: 0, insetBottom: 450, contentHeight: 1100, viewportHeight: 956), 0)
+        XCTAssertEqual(ScrollRevealRule.clamp(offset: 531, insetTop: 0, insetBottom: 450, contentHeight: 1100, viewportHeight: 956), 531)
         // 中身が枠より短い: 送らない
-        XCTAssertEqual(ArrivalPinRule.clamp(offset: 100, insetTop: 0, insetBottom: 0, contentHeight: 500, viewportHeight: 956), 0)
+        XCTAssertEqual(ScrollRevealRule.clamp(offset: 100, insetTop: 0, insetBottom: 0, contentHeight: 500, viewportHeight: 956), 0)
     }
 
     // MARK: - 見本の通信（UI テスト `testCommentNoticeOpensReply` が使う）

@@ -4825,7 +4825,7 @@ final class ScreenshotTests: JPUITestCase {
             row.tap()
             let confirm = app.buttons["trip.delete.confirm"].firstMatch
             guard confirm.waitForExistence(timeout: 5) else { return unreached(app, "プランの削除の確かめ（\(tag)）") }
-            app.swipeUp()
+            // 自分では送らない。開いた札が、ひとりでに見える所まで来る（2026-12-22 owner「見切れてる」）
             Thread.sleep(forTimeInterval: 1)
             shoot(app, "65h-旅行プランの削除の確かめ（\(tag)）")
             let cancel = app.buttons["trip.delete.cancel"].firstMatch
@@ -4834,6 +4834,8 @@ final class ScreenshotTests: JPUITestCase {
             XCTContext.runActivity(named: line) { _ in }
             XCTAssertGreaterThanOrEqual(confirm.frame.height, 44, "「削除する」が 44 より低い（\(tag)）")
             XCTAssertGreaterThanOrEqual(cancel.frame.height, 44, "キャンセルが 44 より低い（\(tag)）")
+            let screenBottom = app.windows.firstMatch.frame.maxY
+            XCTAssertLessThanOrEqual(max(confirm.frame.maxY, cancel.frame.maxY), screenBottom - 16, "確かめの札の下が画面の外に出ている（\(tag)）")
             cancel.tap()
             XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: confirm)], timeout: 3), .completed, "キャンセルで札が閉じない（\(tag)）")
         }
@@ -7030,6 +7032,57 @@ final class ScreenshotTests: JPUITestCase {
         Thread.sleep(forTimeInterval: 1.5)
         XCTAssertFalse(app.buttons["trips.share"].firstMatch.exists, "見本で見開きに止まらず一冊の頁へ移った")
         shoot(app, "34g-写真集の棚（開いたあと・最初の見開き）")
+    }
+
+    /// **これからの旅行プランの白い背表紙**（2026-12-23）: 見本のプラン（30日後）が白い布の背で並び、押すと見開きで止まる。
+    /// 「棚に戻る」で閉じ、「旅行プランを開く」で日程の画面へ
+    func testCapturesTripPlanSpines() {
+        let app = launchTrunk(["-JPPreviewTripShelf", "many", "-JPTripPlanFixture", "YES"])
+        guard let spine = planSpine(app) else { return XCTFail("これからの旅の白い背表紙が無い") }
+        XCTAssertTrue(spine.label.hasPrefix("これからの旅、"), "白い背表紙の読み上げ: \(spine.label)")
+        XCTAssertGreaterThanOrEqual(spine.frame.width, 44 - 0.01, "白い背表紙の押せる幅が 44pt 未満")
+        shoot(app, "34h-これからの旅の白い背表紙")
+        spine.tap()
+        let open = app.buttons["trips.planBook.open"].firstMatch
+        guard open.waitForExistence(timeout: 5) else { return XCTFail("押しても見開きが開かない") }
+        waitUntilStill(open)
+        shoot(app, "34i-白い本を開いたところ")
+        app.buttons["trips.planBook.close"].firstMatch.tap()
+        XCTAssertTrue(open.waitForNonExistence(timeout: 5), "「棚に戻る」で閉じない")
+        spine.tap()
+        guard open.waitForExistence(timeout: 5) else { return XCTFail("閉じたあと、もう一度開かない") }
+        waitUntilStill(open)
+        open.tap()
+        XCTAssertTrue(open.waitForNonExistence(timeout: 8), "「旅行プランを開く」で日程の画面へ移らない")
+    }
+
+    /// **旅の途中の背表紙**（帯「2日目」）と、本も旅行プランも無いときの点線の背「旅を計画する」（2026-12-23）
+    func testCapturesTripPlanSpineDuringTripAndNewTrip() {
+        let during = launchTrunk(["-JPPreviewTripShelf", "many", "-JPTripPlanFixture", "YES", "-JPTripPlanFixtureOnTrip", "YES"])
+        guard planSpine(during) != nil else { return XCTFail("旅の途中の背表紙が無い") }
+        shoot(during, "34j-旅の途中の背表紙")
+        during.terminate()
+
+        let none = launchTrunk(["-JPPreviewTripShelf", "empty", "-JPTripPlanFixture", "YES", "-JPTripPlanFixtureNone", "YES"])
+        guard openTripShelf(none) else { return XCTFail("旅の記録のタブを開けない") }
+        let newTrip = none.buttons["trips.newTrip"].firstMatch
+        guard newTrip.waitForExistence(timeout: 20) else { return XCTFail("点線の背「旅を計画する」が無い") }
+        waitUntilStill(newTrip)
+        shoot(none, "34k-旅を計画する")
+    }
+
+    /// 旅の記録のタブを開き、白い背表紙が押せる所まで送る
+    private func planSpine(_ app: XCUIApplication) -> XCUIElement? {
+        guard openTripShelf(app) else { return nil }
+        let spine = app.descendants(matching: .any)["trips.planBook"].firstMatch
+        guard spine.waitForExistence(timeout: 20) else { return nil }
+        var pushes = 0
+        while !spine.isHittable, pushes < 3 {
+            app.swipeUp()
+            waitUntilStill(spine)
+            pushes += 1
+        }
+        return waitUntilStill(spine, hittable: true) ? spine : nil
     }
 
     /// **背表紙を押して本が開いたとき**: 開き切った一冊。左へ払って次の日へめくる。「戻る」で棚へ閉じる
