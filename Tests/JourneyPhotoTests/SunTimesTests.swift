@@ -54,7 +54,7 @@ final class SunTimesTests: XCTestCase {
         XCTAssertEqual(SunTimes.timeZone(forCountry: nil)?.identifier, "Asia/Tokyo")
         XCTAssertEqual(SunTimes.timeZone(forCountry: "フランス")?.identifier, "Europe/Paris")
         XCTAssertNil(SunTimes.timeZone(forCountry: "アメリカ"))
-        XCTAssertEqual(SunTimes.countryTimeZones.count, 87)
+        XCTAssertEqual(SunTimes.countryTimeZones.count, 89)
         // 2026-10-07: 時刻帯が1つの国を足した。複数ある国は表に入れない（行の timeZone で決める）
         XCTAssertEqual(SunTimes.timeZone(forCountry: "韓国")?.identifier, "Asia/Seoul")
         XCTAssertEqual(SunTimes.timeZone(forCountry: "ペルー")?.identifier, "America/Lima")
