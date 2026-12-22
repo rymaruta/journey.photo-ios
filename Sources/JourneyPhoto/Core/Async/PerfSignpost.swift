@@ -13,7 +13,7 @@ import os
 /// - `spotMatch`: 撮影スポットを語で当てる1回（`OfficialSpotIndex.matches`）。**UI テストのときだけ**（2026-11-13 札 #590）
 /// - `spotIndexDecode`: 撮影スポットの索引（`spot-feed/index.json`・約 1.1MB・2,853件 2026-10-31）を解析する間
 ///
-/// - `launchSync` ほか: 起動後の `.task(id: auth.state)` の同期の区間（`launchSync` は保存・いいねの同期の終わりまで。ブロック・行きたい場所・購入の送り直しは区間に含めない(行きたい場所と購入の送り直しは `LaunchDeferral` の待ちの後ろ)・2026-11-07。2026-11-04・札 #435 / #429。**包むだけで動作は変えない**）
+/// - `launchSync` ほか: 起動後の `.task(id: auth.state)` の同期の区間（`launchSync` はブロック・保存・いいねの同期の終わりまで（ブロックは 2026-12-22 から）。行きたい場所・購入の送り直しは区間に含めない(行きたい場所と購入の送り直しは `LaunchDeferral` の待ちの後ろ)・2026-11-07。2026-11-04・札 #435 / #429。**包むだけで動作は変えない**）
 ///
 /// 名前（`subsystem`・`category`・区間の名前）は UI テストの `XCTOSSignpostMetric` と Instruments で引くので、
 /// 変えるときは `PerformanceTests` も合わせる。Linux の模型（`os` が無い）では何もしない
@@ -29,7 +29,7 @@ enum PerfSignpost {
         case homeSnapshotProcess = "HomeSnapshotProcess"
         case homeFirstPage = "HomeFirstPage"
         case spotIndexDecode = "SpotIndexDecode"
-        /// 起動後の `.task(id: auth.state)`（`JourneyPhotoApp`）の頭から `syncWishlist` の前まで（待ちを含む）
+        /// 起動後の `.task(id: auth.state)`（`JourneyPhotoApp`）の頭から行きたい場所の同期の前まで（待ちを含む）
         case launchSync = "LaunchSync"
         /// その中の、待たない（同期の）部分: 6つの Store の `use` から `seenStories.use` まで（メインスレッドを占める時間）
         case launchSyncStores = "LaunchSyncStores"

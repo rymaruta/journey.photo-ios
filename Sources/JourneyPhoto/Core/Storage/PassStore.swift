@@ -43,6 +43,8 @@ final class PassStore: ObservableObject {
 
     private let root: URL
     private let defaults: UserDefaults
+    /// 日と時の区切り。**端末の時間帯に付いていく**（`.autoupdatingCurrent`）——この入れ物は起動からずっと1つなので、
+    /// `.current` を持つと、違う国に着いてもアプリを終了するまで前の国の日付で「今日」を決めていた
     private let calendar: Calendar
     private let fileManager: FileManager
     /// 知らせを予約する（試験で差し替える）。`instant` はすぐ届く形の知らせ（`PassBundleNotifier.scheduleInstant`）、
@@ -54,7 +56,7 @@ final class PassStore: ObservableObject {
 
     static let lastUserKey = "journey-photo-pass-last-user"
 
-    init(root: URL? = nil, defaults: UserDefaults = .standard, calendar: Calendar = .current,
+    init(root: URL? = nil, defaults: UserDefaults = .standard, calendar: Calendar = .autoupdatingCurrent,
          fileManager: FileManager = .default,
          schedule: ((_ day: String, _ at: Date, _ count: Int, _ instant: Bool) async -> Void)? = nil) {
         self.root = root ?? Self.defaultRoot(fileManager)

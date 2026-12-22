@@ -5,7 +5,7 @@ import Foundation
 /// **仕掛けは写真の保存と同じ。** 押した瞬間に控えを変えて送り、失敗したら
 /// **押した人の控えだけ**戻す（`PhotoDetailView.toggleSave`）。起動・ログインの
 /// 同期は印を取ってから一覧を取り、印の後に押した分を残して入れ替える
-/// （`JourneyPhotoApp.syncSaves`・`LocalEdits`）。2つ目の同期の仕組みは作らない。
+/// （`AccountListSync`・`LocalEdits`）。2つ目の同期の仕組みは作らない。
 ///
 /// 違いは2つ:
 ///
@@ -164,17 +164,19 @@ enum WishlistSync {
     ///   - owner: 取りに行く人（`auth.userId`）
     ///   - mark: **最初の await の前に**取った `store.syncMark`
     ///   - isCurrent: いまもその人がログインしているか。**待つたびに見る**
-    ///     （ストアがまだ前の人を指していることがある——`syncSaves` と同じ照合）
+    ///     （ストアがまだ前の人を指していることがある——`AccountListSync.run` と同じ照合）
+    /// - Returns: サーバーの一覧を取れたか（取れなければ、裏から戻ったときに取り直す・`AccountListSync.isDue`）
+    @discardableResult
     static func sync(owner: String, since mark: LocalEdits.Mark,
                      store: WishlistStore, service: SavedSpotService,
-                     isCurrent: () -> Bool) async {
+                     isCurrent: () -> Bool) async -> Bool {
         let slugs = try? await service.mySpots()
-        guard !Task.isCancelled, isCurrent(), let slugs else { return }
+        guard !Task.isCancelled, isCurrent(), let slugs else { return false }
         let toSend = store.replace(with: slugs, for: owner, since: mark)
         // **1本ずつ送る。** サーバーは1行を CAS で書くので、並べて飛ばすと
         // 競合して 503 になる（`userList.ts`）
         for key in toSend {
-            guard !Task.isCancelled, isCurrent() else { return }
+            guard !Task.isCancelled, isCurrent() else { return true }
             // 🔴 **待っている間に外したものは送らない**
             guard store.isUnsent(key, for: owner), !store.isSending(key) else { continue }
             store.beginSending(key)
@@ -194,5 +196,6 @@ enum WishlistSync {
                 _ = try? await service.unsave(key)
             }
         }
+        return true
     }
 }

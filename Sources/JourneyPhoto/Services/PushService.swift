@@ -24,7 +24,9 @@ struct PushService {
     static let pushKeys = 4
 
     /// 端末を登録する。`POST /user/devices`
-    func register(token: String) async throws {
+    ///
+    /// - Parameter timeZone: 送る時間帯。呼び手（`PushCenter`）が送れた値を覚え、違う国へ移ったら送り直す
+    func register(token: String, timeZone: String = TimeZone.current.identifier) async throws {
         struct Body: Encodable {
             let token: String
             /// 文言の段（上）。古いサーバーは読まない
@@ -33,7 +35,7 @@ struct PushService {
             let timeZone: String
         }
         try await api.authorizedVoid(.post, "/user/devices",
-                                     body: Body(token: token, pushKeys: Self.pushKeys, timeZone: TimeZone.current.identifier))
+                                     body: Body(token: token, pushKeys: Self.pushKeys, timeZone: timeZone))
     }
 
     /// 端末を外す。`DELETE /user/devices`

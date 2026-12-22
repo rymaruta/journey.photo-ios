@@ -50,6 +50,12 @@ struct GalleryView: View {
     /// 背面へ行ったか（戻るときは background → inactive → active と段を踏むので、
     /// 直前の値だけでは「背面から戻った」と分からない）
     @State private var wentToBackground = false
+    /// 離れていた長さ（3時間以上なら写真も読み直す・`HomeReturn`）
+    @State private var away = HomeReturn()
+    /// その読み直し。**画面を離れたら止める**（詳細を開いた後に並びを書き換えない・`GalleryViewModel.keepsShownFeed`）
+    @State private var staleRefresh: Task<Void, Never>?
+    /// 発見フィードを、見ている1枚の次から新しい順にする合図
+    @State private var discoverRestarts = 0
     /// いまこの画面が出ているか。**詳細を上に積んでいる間は読み直さない**
     @State private var isOnScreen = false
     /// 出ていない間にブロック／通報があった。戻ってきたときに読み直す
@@ -145,6 +151,7 @@ struct GalleryView: View {
                     if discoverBuilt {
                         DiscoverFeedView(photos: visibleAllPhotos,
                                          nextRequests: discoverNextRequests,
+                                         restarts: discoverRestarts,
                                          onOpenList: { chooseSide(.list) })
                             .opacity(homeSide == .feed ? 1 : 0)
                             .allowsHitTesting(homeSide == .feed)
@@ -261,11 +268,18 @@ struct GalleryView: View {
         // ここで印を立てる（前面に来たとき輪を読み直す）
         .onAppear { if scenePhase == .background { wentToBackground = true } }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .background { wentToBackground = true }
+            if phase == .background {
+                wentToBackground = true
+                away.left()
+            }
             if phase == .active { passNow = Date() }
             if phase == .active, wentToBackground {
                 wentToBackground = false
-                storiesRefresh &+= 1
+                if away.returned(isOnTop: isOnScreen && !ModalProbe.isPresenting(), offline: connectivity.isOffline) {
+                    refreshAfterLongAway()   // 輪もこの中で読み直す
+                } else {
+                    storiesRefresh &+= 1
+                }
             }
         }
         // **限定公開の取り口が入れ替わった後にも読み直す。** `auth.userId` の変化と
@@ -366,6 +380,7 @@ struct GalleryView: View {
             frontSettle = nil
             front.disappear()
             isOnScreen = false
+            staleRefresh?.cancel()
             model.leaveScreen()
         }
     }
@@ -936,6 +951,18 @@ struct GalleryView: View {
         Task { await refreshAll() }
     }
 
+    /// 長く離れて戻った（`HomeReturn`）。一覧は頭へ送ってから読み直す——3時間前に見ていた所は、新しい写真が
+    /// 上に入ると別の写真の並びになる。フィードは見ていた1枚を残し、その次から新しい写真にする
+    private func refreshAfterLongAway() {
+        if topCardsAway { scrollToTopRequests &+= 1 }
+        staleRefresh?.cancel()
+        staleRefresh = Task {
+            await refreshAll()
+            guard !Task.isCancelled else { return }
+            discoverRestarts &+= 1
+        }
+    }
+
     private func refreshAll() async {
         guard !isRefreshing else { return }
         isRefreshing = true
@@ -945,12 +972,15 @@ struct GalleryView: View {
         // 上に出したフォロー中の人の写真は、引き下げたら上から外す（並べる基準を覚えた所まで進める）
         followingBaseline.capture(viewer: auth.userId, store: followingSeenStore)
         await model.load(force: true)
+        // 取り消された（読んでいる間に写真を開いた）回は何も書いていない。離れた時刻を持ち続け、次に戻ったときに読み直す
+        guard !Task.isCancelled else { return }
+        away.refreshed()
         // **フォロー一覧も取り直す**（取れなかった回の出口は引き下げ）
         if let userId = auth.userId {
             let ticket = model.beginFollowingFetch()
             let following = await fetchFollowing()
             // 待っている間に人が替わっていたら捨てる
-            guard auth.userId == userId else { return }
+            guard auth.userId == userId, !Task.isCancelled else { return }
             model.refreshFollowing(following, viewerId: userId, ticket: ticket)
             // 今週のお題の「参加済み」も取り直す（`.task(id:)` は人が替わらないと走らない）
             await model.loadMyPhotos(environment.photos, viewerId: userId)
