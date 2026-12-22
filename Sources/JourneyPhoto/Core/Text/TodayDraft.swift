@@ -11,8 +11,8 @@ import Foundation
 /// - 旅の下書きが出る日は、旅の札を先に出す（`HomeTopCardView.developChoice`）
 /// - 位置の無い写真も選ぶ（旅と違い、今日撮った写真は今日の写真だと確か）
 /// - 載せた写真は外す（撮影日時の壁時計で突き合わせる。合わない投稿は数えないだけで、札は消さない）
-/// - 札の id は `today:YYYY-MM-DD`。「あとで」と × は旅の下書きと同じ控え（`DevelopProgressStore`）に残り、
-///   日が替われば別の札になる
+/// - 札の id は `today:YYYY-MM-DD`。× は旅の下書きと同じ控え（`DevelopProgressStore`）に残り、日が替われば別の札になる
+///   （＝今日はもう出さない）。「あとで」は置かず、その場所は「ストーリーにする」（`TodayStory`・板 43f）
 enum TodayDraft {
 
     static let idPrefix = "today:"
@@ -56,7 +56,11 @@ enum TodayDraft {
 
     /// 初めから選んでおく写真。**位置の無い写真も選ぶ**。多ければ1日の中で均等に間引く（日時順の id）
     static func frames(of trip: LibraryTrip, limit: Int = DevelopTrips.frameLimit) -> [String] {
-        let ids = trip.shots.map(\.id)
+        spread(trip.shots.map(\.id), limit: limit)
+    }
+
+    /// 並び（日時順）を `limit` 枚まで均等に間引く。少なければそのまま（ストーリーの束も使う・`TodayStory`）
+    static func spread(_ ids: [String], limit: Int) -> [String] {
         guard limit > 0, ids.count > limit else { return ids }
         let step = Double(ids.count) / Double(limit)
         return (0..<limit).map { ids[min(ids.count - 1, Int((Double($0) + 0.5) * step))] }
@@ -82,7 +86,8 @@ enum TodayDraft {
     static var eyebrow: String { L("今日撮った写真", "TODAY'S PHOTOS") }
     static var eyebrowSpoken: String { L("今日撮った写真", "Today's photos") }
     static var closeLabel: String { L("今日の写真は出さない", "Don't show today's photos") }
-    static var laterHint: String { L("今日はもう出しません", "Hides it for today") }
+    /// × の読み上げの補足（今日の札には「あとで」が無い・`TodayStory`）
+    static var closeHint: String { L("今日はもう出しません", "Hides it for today") }
     /// 日付の代わりの字（「今日　8枚　2か所」）
     static var dayLabel: String { L("今日", "Today") }
 
