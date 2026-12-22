@@ -36,6 +36,8 @@ struct NowRouteView: View {
     @State private var failure: String?
     /// この画面で保存したプラン（戻ってきて同じ順番のまま押したら、もう1つ作らずに開く）
     @State private var saved: Saved?
+    /// 保存したプランがまだあるかを確かめている
+    @State private var checking = false
     @State private var openedPlanId: String?
     @State private var signInAsk: SignInRequest?
     @State private var signInOpen: SignInRequest?
@@ -157,8 +159,8 @@ struct NowRouteView: View {
             }
             .buttonStyle(.plain)
             // 起動直後の、ログインしているか確かめている間は待つ（押しても何も起きない時間を作らない）
-            .disabled(busy || auth.isResolving)
-            .opacity(busy || auth.isResolving ? 0.6 : 1)
+            .disabled(busy || checking || auth.isResolving)
+            .opacity(busy || checking || auth.isResolving ? 0.6 : 1)
             .accessibilityIdentifier("nowRoute.go")
         }
         .jpBottomBar()
@@ -190,17 +192,18 @@ struct NowRouteView: View {
         built = true
     }
 
-    /// 時刻を今に直す。日が沈んだ、日付が変わったときは、いまの時刻で選び直す（選び直したら true）
+    /// 時刻を今に直す。間に合わなくなった、日付が変わったときは、いまの時刻で選び直して知らせる（選び直したら true）
     private func refresh() async -> Bool {
         now = Date()
         guard plans.busy == nil, let route,
               route.isStale(today: TripPlanText.ymd(pickedIn: .current, now), now: minute) else { return false }
         await build()
+        toasts.show(L("時間がたったので、いまの時刻で選び直しました", "Updated for the current time"), kind: .info)
         return true
     }
 
     private func replaceStop(_ index: Int) {
-        guard var next = route, next.swap(at: index) else {
+        guard var next = route, next.swap(at: index, now: start(next)) else {
             toasts.show(NowRoute.noSwap, kind: .info)
             return
         }
@@ -221,13 +224,18 @@ struct NowRouteView: View {
 
     // MARK: - これで行く
 
+    /// 保存したプランが残っているか。読めなければ「ある」と読む（開いた先に「もう一度」がある）
+    private func stillExists(_ planId: String) async -> Bool {
+        checking = true
+        defer { checking = false }
+        await plans.load(environment: environment)
+        return plans.status != .loaded || plans.plan(planId) != nil
+    }
+
     private func go() async {
         // 選び直したら、見てもらってから保存する
-        if await refresh() {
-            toasts.show(L("時間がたったので、いまの時刻で選び直しました", "Updated for the current time"), kind: .info)
-            return
-        }
-        guard let route, plans.busy == nil else { return }
+        if await refresh() { return }
+        guard let route, plans.busy == nil, !checking else { return }
         if let request = SignInPrompt.request(AskEntry.planSignIn, signUpReason: AskEntry.planSignUp,
                                               userId: auth.userId, isResolving: auth.isResolving) {
             signInAsk = request
@@ -236,8 +244,12 @@ struct NowRouteView: View {
         guard let userId = auth.userId else { return }
         let ids = route.stops.map(\.spotId)
         if let saved, saved.spotIds == ids, saved.ymd == route.ymd, saved.userId == userId {
-            openedPlanId = saved.planId
-            return
+            if await stillExists(saved.planId) {
+                openedPlanId = saved.planId
+                return
+            }
+            // 「旅のいま」の先で消していた: もう一度作る
+            self.saved = nil
         }
         failure = nil
         // 「旅のいま」の出発の時刻は、1か所目に着く時刻

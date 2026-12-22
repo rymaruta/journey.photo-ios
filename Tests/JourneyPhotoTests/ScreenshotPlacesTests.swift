@@ -210,7 +210,7 @@ final class ScreenshotPlacesTests: XCTestCase {
         let found = try read("山口\n元乃隅神社\n角島大橋\n別府弁天池").found
         XCTAssertEqual(ScreenshotPlaces.tripPlaces(found, selected: ["sp_tsunoshima"], added: ["sp_motonosumi"],
                                                    taken: ["sp_motonosumi", "sp_beppu-benten"]).map(\.slug),
-                       ["motonosumi", "tsunoshima"], "選んだ所と、いま入れた所")
+                       ["motonosumi", "tsunoshima", "beppu-benten"], "前から入っている所が黙って抜けている")
         XCTAssertEqual(ScreenshotPlaces.tripPlaces(found, selected: [], added: [], taken: ["sp_beppu-benten"]).map(\.slug),
                        ["beppu-benten"], "全部もう入っているなら、それで作る")
         XCTAssertEqual(ScreenshotPlaces.tripPlaces(found, selected: [], added: [], taken: []), [])

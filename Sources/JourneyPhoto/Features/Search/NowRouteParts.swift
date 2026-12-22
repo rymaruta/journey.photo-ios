@@ -112,6 +112,7 @@ struct NowRouteTimeline: View {
 private struct NowRouteStopRow: View {
     let row: NowRoute.Row
     let spot: OfficialSpot
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     static let numberSize: CGFloat = 24
     private static let photoSize: CGFloat = 64
@@ -133,15 +134,7 @@ private struct NowRouteStopRow: View {
                     .multilineTextAlignment(.leading)
                     .lineLimit(3)
                     .fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: JPSpace.xs) {
-                    Text(NowRoute.arriveLine(row.arrive))
-                    if let note = row.note { Text(note) }
-                }
-                .font(JPFont.footnote.monospacedDigit())
-                .foregroundStyle(WebTheme.accent)
-                // 移動の見込みで書き換わっても、行の高さを変えない
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
+                arrive
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -149,6 +142,29 @@ private struct NowRouteStopRow: View {
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(NowRoute.spoken(row))
+    }
+
+    /// 着く時刻と「夕日のころ」。移動の見込みで書き換わっても行の高さを変えないよう1行に収める。
+    /// アクセシビリティの大きさでは切れるので、縦に並べて折り返す
+    @ViewBuilder
+    private var arrive: some View {
+        if typeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 2) { arriveTexts }
+                .fixedSize(horizontal: false, vertical: true)
+        } else {
+            HStack(spacing: JPSpace.xs) { arriveTexts }
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+        }
+    }
+
+    private var arriveTexts: some View {
+        Group {
+            Text(NowRoute.arriveLine(row.arrive))
+            if let note = row.note { Text(note) }
+        }
+        .font(JPFont.footnote.monospacedDigit())
+        .foregroundStyle(WebTheme.accent)
     }
 
     private var photo: some View {
@@ -170,12 +186,13 @@ private struct NowRouteStopRow: View {
 /// 場所と場所の間（線と「歩いて約18分」）
 private struct NowRouteMoveRow: View {
     let text: String
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         Text(text)
             .font(JPFont.caption.monospacedDigit())
             .foregroundStyle(WebTheme.text3)
-            .lineLimit(1)
+            .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
             .minimumScaleFactor(0.6)
             .padding(.leading, NowRouteStopRow.numberSize + JPSpace.s)
             .frame(maxWidth: .infinity, minHeight: 30, alignment: .leading)

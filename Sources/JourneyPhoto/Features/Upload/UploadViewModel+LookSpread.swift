@@ -10,12 +10,16 @@ extension UploadViewModel {
         case done(before: [UUID: PhotoRecipe], after: [UUID: PhotoRecipe])
     }
 
-    /// 編集画面の「完了」。その1枚に入れて、色を変えていたら「ほかの写真も」を出す
+    /// 編集画面の「完了」。その1枚に入れて、色を変えていたら「ほかの写真も」を出す。
+    /// 色を変えていない回（切り抜いただけなど）は、出ている「元に戻す」を残す
     func finishEdit(_ photoId: UUID, recipe: PhotoRecipe) {
         guard let before = items.first(where: { $0.id == photoId })?.recipe,
               applyEdit(photoId, recipe: recipe) else { return }
-        lookOffer = LookSpread.offers(before: before, after: recipe)
-            ? .offer(source: photoId, look: recipe, previous: before) : nil
+        if LookSpread.offers(before: before, after: recipe) {
+            lookOffer = .offer(source: photoId, look: recipe, previous: before)
+        } else if case .offer = lookOffer {
+            lookOffer = nil
+        }
     }
 
     /// 今出すもの。写せる写真が無い（送っている間、もう全部同じ色）なら nil

@@ -20,7 +20,7 @@
         {
           "symbol": "mappin.and.ellipse",
           "title": { "ja": "着いたら、そこの案内に", "en": "A guide when you arrive" },
-          "detail": { "ja": "「旅のいま」で「着いた」を押すと、見どころと写真が出て、そのまま構図を重ねて撮れます。", "en": "Tap Arrived in Trip now to see highlights and photos, and line up your shot right there." },
+          "detail": { "ja": "「旅のいま」で「着いた」を押すと、見どころと写真が出て、そのまま構図を重ねて撮れます。", "en": "Tap I'm here in Trip now to see highlights and photos, and line up your shot right there." },
           "destination": "tripPlans"
         },
         {

@@ -152,10 +152,11 @@ final class NowRouteTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(rows(route).first?.arrive ?? 0, TripTimes.defaultStart)
     }
 
-    /// 日が沈んだ、日付が変わったら選び直す
+    /// 間に合わなくなった、日が沈んだ、日付が変わったら選び直す
     func testStale() throws {
         let today = try XCTUnwrap(NowRoute.make(try city(), input: input(13, 5)))
-        XCTAssertFalse(today.isStale(today: "2026-12-22", now: 16 * 60))
+        XCTAssertFalse(today.isStale(today: "2026-12-22", now: 13 * 60 + 10))
+        XCTAssertTrue(today.isStale(today: "2026-12-22", now: 15 * 60), "もう間に合わない3か所を出し続けている")
         XCTAssertTrue(today.isStale(today: "2026-12-22", now: 17 * 60))
         XCTAssertTrue(today.isStale(today: "2026-12-23", now: 13 * 60))
         let tomorrow = try XCTUnwrap(NowRoute.make(try city(), input: input(23)))
