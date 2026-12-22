@@ -17,6 +17,7 @@ final class MusicPreviewPlayerTests: XCTestCase {
         MainActor.assumeIsolated {
             let player = MusicPreviewPlayer.shared
             player.stop(releaseSession: false)
+            player.endTalk()
             for token in tokens { player.endStoryViewing(token) }
         }
         super.tearDown()
@@ -149,5 +150,50 @@ final class MusicPreviewPlayerTests: XCTestCase {
         XCTAssertFalse(player.hasPendingRelease)
         player.endStoryViewing(tokens[0])
         XCTAssertTrue(player.hasPendingRelease, "持ったままの場は閉じたときに返す")
+    }
+
+    // MARK: - 「見どころを聞く」の声と重なるとき（2026-12-22）
+
+    /// 曲は止めずに小さくし、読み終えたら戻す。読んでいる間に鳴らし直した曲も小さい
+    func testTalkLowersTheSongAndPutsItBack() async {
+        let player = MusicPreviewPlayer.shared
+        player.play(url)
+        XCTAssertEqual(player.songVolume, 1)
+        player.beginTalk {}
+        XCTAssertTrue(player.isSounding, "曲を止めた")
+        XCTAssertEqual(player.songVolume, MusicPreviewPlayer.talkVolume)
+        player.play(url)
+        XCTAssertEqual(player.songVolume, MusicPreviewPlayer.talkVolume)
+        player.endTalk()
+        XCTAssertEqual(player.songVolume, 1)
+    }
+
+    /// 曲が先に終わっても、読んでいる間は場を返さない（返すと声まで切れる）。読み終えたら返す
+    func testSongEndingDuringTalkKeepsTheSession() async {
+        let player = MusicPreviewPlayer.shared
+        player.play(url)
+        player.beginTalk {}
+        player.stop()
+        XCTAssertFalse(player.hasPendingRelease)
+        player.endTalk()
+        XCTAssertTrue(player.hasPendingRelease)
+        XCTAssertEqual(player.activeStoryViewers, 0)
+    }
+
+    /// 電話などの中断と、イヤホンが外れたときは、読むのを止めてもらう。ほかの理由の出口の変化では止めない
+    func testInterruptionCutsTheTalk() async {
+        let player = MusicPreviewPlayer.shared
+        let cut = expectation(description: "cut")
+        cut.expectedFulfillmentCount = 2
+        player.beginTalk { cut.fulfill() }
+        let center = NotificationCenter.default
+        center.post(name: AVAudioSession.routeChangeNotification, object: nil,
+                    userInfo: ["AVAudioSessionRouteChangeReasonKey": UInt(3)])
+        center.post(name: AVAudioSession.routeChangeNotification, object: nil,
+                    userInfo: ["AVAudioSessionRouteChangeReasonKey": UInt(2)])
+        center.post(name: AVAudioSession.interruptionNotification, object: nil,
+                    userInfo: ["AVAudioSessionInterruptionTypeKey": UInt(1)])
+        await fulfillment(of: [cut], timeout: 2)
+        player.endTalk()
     }
 }

@@ -78,6 +78,8 @@ open class UIApplication {
     public func unregisterForRemoteNotifications() {}
     public var connectedScenes: Set<UIScene> { [] }
     public var applicationIconBadgeNumber: Int = 0
+    /// 触らない間に画面を自動で消さないか（本物と同じ名前）
+    public var isIdleTimerDisabled: Bool = false
     /// 前面に居るか（本物と同じ名前）。模型はいつも前面
     public enum State: Int { case active, inactive, background }
     public var applicationState: State { .active }

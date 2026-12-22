@@ -241,7 +241,7 @@ struct TripNowFlip: ViewModifier {
 
 // MARK: - 札
 
-/// いま居る所の案内（模型 Trv4New）: 写真と名前、見どころ、ここで撮られた写真、カメラ
+/// いま居る所の案内（模型 Trv4New、Mr3New）: 写真と名前、見どころ、ここで撮られた写真、見どころを聞く、カメラ
 struct TripNowHereCard: View {
     let stop: TripNow.Stop
     let kind: TripNowGuide.Kind
@@ -257,6 +257,8 @@ struct TripNowHereCard: View {
 
     /// 写真の高さ（模型の 190）
     nonisolated static let heroHeight: CGFloat = 190
+    /// 「見どころを聞く」の画面の印（下の帯は `TripNowView`）
+    nonisolated static let talkScreen = "tripNow"
     /// 写真3枚の縦横比（模型の 106×84）
     nonisolated static let stripAspect: CGFloat = 1.26
 
@@ -268,6 +270,8 @@ struct TripNowHereCard: View {
             VStack(alignment: .leading, spacing: JPSpace.s) {
                 tips
                 strip
+                SpotTalkButton(owner: SpotTalkReader.Owner(screen: Self.talkScreen, place: stop.key), source: guide.talk(kind),
+                               loading: guide.tips(kind, offline: offline) == .loading, look: .pill)
                 cameraButton(onPhoto: hero != .none)
             }
             .padding(.horizontal, JPSpace.m)

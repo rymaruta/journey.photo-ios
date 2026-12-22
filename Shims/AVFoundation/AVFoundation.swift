@@ -22,6 +22,8 @@ open class AVPlayer {
     public private(set) var currentItem: AVPlayerItem? = AVPlayerItem()
     /// 本物と同じ形。ミュートの実体
     public var isMuted: Bool = false
+    /// 本物と同じ形（音の大きさ 0〜1）
+    public var volume: Float = 1
     /// 本物と同じ形（再生の速さ）
     public var rate: Float = 0
     /// 本物と同じ形（止めている・読み込みを待っている・鳴っている）
@@ -87,7 +89,20 @@ extension NSNotification.Name {
 
 public final class AVAudioSession {
     public struct Category { public static let ambient = Category(), playback = Category() }
-    public struct Mode { public static let `default` = Mode() }
+    public struct Mode { public static let `default` = Mode(), spokenAudio = Mode() }
+    /// 本物と同じ形（ほかの音との重ね方）
+    public struct CategoryOptions: OptionSet {
+        public let rawValue: UInt
+        public init(rawValue: UInt) { self.rawValue = rawValue }
+        public static let mixWithOthers = CategoryOptions(rawValue: 1)
+        public static let duckOthers = CategoryOptions(rawValue: 2)
+    }
+    /// 本物と同じ形（いまの場。声で読み終えたら元に戻す・`SpotTalkVoice`）
+    public var category: Category { .ambient }
+    public var mode: Mode { .default }
+    public var categoryOptions: CategoryOptions { [] }
+    /// 本物と同じ形（ほかのアプリの音が鳴っているか）
+    public var isOtherAudioPlaying: Bool { false }
     public static func sharedInstance() -> AVAudioSession { AVAudioSession() }
     /// 電話・Siri などで音が止められた・戻された知らせ（本物と同じ名前）。
     /// 種類は `userInfo["AVAudioSessionInterruptionTypeKey"]`（1 が始まり）
@@ -95,7 +110,7 @@ public final class AVAudioSession {
     /// イヤホン・Bluetooth の抜き差しなど音の出口が変わった知らせ(本物と同じ名前)。
     /// 理由は `userInfo["AVAudioSessionRouteChangeReasonKey"]`(2 が前の出口が無くなった)
     public static let routeChangeNotification = Notification.Name("AVAudioSessionRouteChangeNotification")
-    public func setCategory(_ c: Category, mode: Mode) throws {}
+    public func setCategory(_ category: Category, mode: Mode, options: CategoryOptions = []) throws {}
     /// **本物と同じ形にする。** 引数を省いた模型にしておくと、
     /// `options:` を渡すコードが Linux では通らず、Mac でしか気づけない
     public struct SetActiveOptions: OptionSet {
