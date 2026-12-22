@@ -592,7 +592,6 @@ enum StoryPlayback {
 
     enum MenuItem: Equatable, CaseIterable {
         case pause
-        case mute
         case hideCaption
         case block
         case report
@@ -602,8 +601,8 @@ enum StoryPlayback {
 
     /// 出す項目。**押しても何も起きない項目は出さない。**
     ///
-    /// - ミュートは音が出るときだけ＝動画か、曲が付いているとき
-    ///   （Web の `hasAudio = isVideo || !!item.song`）
+    /// - 2026-12-22 判断（板 P41 案2）: 「音を消す」はここから外した。見出しの段のスピーカーの丸
+    ///   （`showsSpeaker`）と同じ操作で、出る条件も同じ（入口を2つ置かない）
     /// - 「テキストを非表示」はサーバーの `caption` があるときだけ。
     ///   写真に焼き込んだ文字は消せない
     /// - ブロック・通報は他人の投稿だけ（自分は通報できない。サーバーも 400）。
@@ -612,11 +611,9 @@ enum StoryPlayback {
     ///   **ハイライトの中では出さない**（以前もハイライトには無かった操作）
     /// - 2026-12-21 判断: 「写真として残す」はここから外した。写真の下の「投稿として残す」のボタン
     ///   （`StoryPhotoLink.offersPost`）と同じ操作で、出る条件も同じ（入口を2つ置かない）
-    static func menuItems(isMine: Bool, isVideo: Bool, hasSong: Bool = false,
-                          hasCaption: Bool, hasOwner: Bool,
+    static func menuItems(isMine: Bool, hasCaption: Bool, hasOwner: Bool,
                           inHighlight: Bool = false) -> [MenuItem] {
         var items: [MenuItem] = [.pause]
-        if isVideo || hasSong { items.append(.mute) }
         if hasCaption { items.append(.hideCaption) }
         if isMine {
             if !inHighlight { items.append(.delete) }
@@ -625,6 +622,24 @@ enum StoryPlayback {
             items.append(.report)
         }
         return items
+    }
+
+    /// 見出しの段に音の入切の丸（スピーカー）を出すか（板 P41 案2・2026-12-22）。**音が出る1本だけ**
+    /// ＝動画か、曲が付いているとき（Web の `hasAudio = isVideo || !!item.song`）。自分の1本にも人の1本にも、
+    /// ハイライトにも出す。写真だけで曲の無い1本には出さない（押しても何も変わらない丸を置かない）。
+    /// 動画は曲が無くても自分の音を持つ（`StoryVideoPipeline` が音の線を残す）ので出す
+    static func showsSpeaker(isVideo: Bool, hasSong: Bool) -> Bool {
+        isVideo || hasSong
+    }
+
+    /// スピーカーの丸の読み上げ（押すと起きること。前に「…」にあった行と同じ言葉）
+    static func speakerLabel(muted: Bool) -> String {
+        muted ? L("音を出す", "Unmute") : L("音を消す", "Mute")
+    }
+
+    /// スピーカーの丸の印は**いまの状態**（板: 鳴っている間は波、消している間は斜線）
+    static func speakerSymbol(muted: Bool) -> String {
+        muted ? "speaker.slash" : "speaker.wave.2"
     }
 
     /// 上（見出しの横）に「…」を出すか。人の投稿は必ず（通報とブロックの入口・審査 1.2）。

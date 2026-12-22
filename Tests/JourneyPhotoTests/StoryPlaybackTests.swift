@@ -283,25 +283,23 @@ final class StoryPlaybackTests: XCTestCase {
 
     /// 押しても何も起きない項目は出さない。
     func testMenuItemsHideDeadControls() {
-        let plain = StoryPlayback.menuItems(isMine: false, isVideo: false, hasCaption: false, hasOwner: true)
+        let plain = StoryPlayback.menuItems(isMine: false, hasCaption: false, hasOwner: true)
         XCTAssertEqual(plain, [.pause, .block, .report])
-        XCTAssertFalse(plain.contains(.mute), "写真のストーリーに消す音は無い")
         XCTAssertFalse(plain.contains(.hideCaption), "消せる文字が無い（焼き込みは消せない）")
 
-        XCTAssertTrue(StoryPlayback.menuItems(isMine: false, isVideo: true, hasCaption: false, hasOwner: true).contains(.mute))
-        XCTAssertTrue(StoryPlayback.menuItems(isMine: false, isVideo: false, hasCaption: true, hasOwner: true).contains(.hideCaption))
+        XCTAssertTrue(StoryPlayback.menuItems(isMine: false, hasCaption: true, hasOwner: true).contains(.hideCaption))
 
-        let mine = StoryPlayback.menuItems(isMine: true, isVideo: false, hasCaption: true, hasOwner: true)
+        let mine = StoryPlayback.menuItems(isMine: true, hasCaption: true, hasOwner: true)
         XCTAssertEqual(mine, [.pause, .hideCaption, .delete], "自分は通報もブロックもできず、削除ができる")
         // 2026-12-21: 「写真として残す」は「…」に出さない（写真の下の「投稿として残す」のボタンと同じ操作）。
         // 人の投稿には削除を出さない
-        XCTAssertEqual(StoryPlayback.menuItems(isMine: true, isVideo: false, hasCaption: false, hasOwner: true),
+        XCTAssertEqual(StoryPlayback.menuItems(isMine: true, hasCaption: false, hasOwner: true),
                        [.pause, .delete])
-        let theirs = StoryPlayback.menuItems(isMine: false, isVideo: false, hasCaption: false, hasOwner: true)
+        let theirs = StoryPlayback.menuItems(isMine: false, hasCaption: false, hasOwner: true)
         XCTAssertFalse(theirs.contains(.delete))
         // ハイライトの中では削除を出さない（以前も無かった操作）
-        XCTAssertEqual(StoryPlayback.menuItems(isMine: true, isVideo: true, hasCaption: false, hasOwner: true,
-                                               inHighlight: true), [.pause, .mute])
+        XCTAssertEqual(StoryPlayback.menuItems(isMine: true, hasCaption: false, hasOwner: true,
+                                               inHighlight: true), [.pause])
     }
 
     /// 上の「…」。自分の投稿は足元に「…」があるので出さない。**ハイライトの中なら音が無くても出す**
@@ -313,10 +311,8 @@ final class StoryPlaybackTests: XCTestCase {
                        "足元の「…」と上下に2つ並ぶ")
         XCTAssertTrue(StoryPlayback.showsTopMenu(isMine: true, inHighlight: true),
                       "写真だけの自分のハイライトで、止める・文字を隠すができない")
-        XCTAssertTrue(StoryPlayback.showsTopMenu(isMine: true, inHighlight: true),
-                      "ハイライトでは音を消す口がここにしか無い")
 
-        let unknownOwner = StoryPlayback.menuItems(isMine: false, isVideo: false, hasCaption: false, hasOwner: false)
+        let unknownOwner = StoryPlayback.menuItems(isMine: false, hasCaption: false, hasOwner: false)
         XCTAssertEqual(unknownOwner, [.pause, .report], "相手が分からなければブロックは出せない")
     }
 
@@ -441,10 +437,26 @@ final class StoryPlaybackTests: XCTestCase {
                        "別の人に切り替わったら前の人の輪を見せない")
     }
 
-    /// 曲のある写真にも「音を消す」を出す（Web の `hasAudio = isVideo || !!item.song`）
-    func testMenuOffersMuteWhenSongAttached() {
-        XCTAssertTrue(StoryPlayback.menuItems(isMine: false, isVideo: false, hasSong: true,
-                                              hasCaption: false, hasOwner: true).contains(.mute))
+    /// 音の入切は見出しの段のスピーカーの丸（板 P41 案2・2026-12-22）。**音が出る1本だけ**＝動画か曲のある1本
+    /// （Web の `hasAudio = isVideo || !!item.song`）。自分の1本でも人の1本でも同じ
+    func testSpeakerShowsOnlyWhenTheStoryHasSound() {
+        XCTAssertTrue(StoryPlayback.showsSpeaker(isVideo: false, hasSong: true), "曲のある写真")
+        XCTAssertTrue(StoryPlayback.showsSpeaker(isVideo: true, hasSong: false), "動画は自分の音を持つ")
+        XCTAssertTrue(StoryPlayback.showsSpeaker(isVideo: true, hasSong: true))
+        XCTAssertFalse(StoryPlayback.showsSpeaker(isVideo: false, hasSong: false), "写真だけの1本に押しても変わらない丸を置かない")
+    }
+
+    /// 丸の読み上げは押すと起きること（前に「…」にあった行と同じ言葉）、印はいまの状態
+    func testSpeakerLabelAndSymbolFollowTheMutedState() {
+        XCTAssertEqual(StoryPlayback.speakerLabel(muted: false), L("音を消す", "Mute"))
+        XCTAssertEqual(StoryPlayback.speakerLabel(muted: true), L("音を出す", "Unmute"))
+        XCTAssertEqual(StoryPlayback.speakerSymbol(muted: false), "speaker.wave.2")
+        XCTAssertEqual(StoryPlayback.speakerSymbol(muted: true), "speaker.slash")
+    }
+
+    /// 「…」に「音を消す」を置かない（見出しの丸と入口を2つにしない）。音のある1本でも「…」の項目は同じ
+    func testMenuNoLongerCarriesMute() {
+        XCTAssertEqual(StoryPlayback.MenuItem.allCases, [.pause, .hideCaption, .block, .report, .delete])
     }
 
     /// 曲のある動画は動画の音を常に消す（2つ重ねて鳴らさない）

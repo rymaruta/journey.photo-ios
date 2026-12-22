@@ -1207,9 +1207,23 @@ struct StoryViewerView: View {
 
     // MARK: - 見出し
 
-    /// アバター34・名前14・経過時間12を1行に。右に「…」と ✕（地なし・44）。
-    /// 名前を押すと投稿者のページ（板のリンク）
+    /// アバター34・名前14・経過時間12を1行に。右に音の丸・「…」と ✕（44）。
+    /// 名前を押すと投稿者のページ（板のリンク）。
+    /// 2026-12-22（板 P41 案2）: 曲の頁へのリンクは名前の下の段へ移した（同じ段に音の丸が入り、名前が詰まるため）
     private func header(for story: Story) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            headerRow(for: story)
+            // 曲の頁へのリンク（2026-11-26・審査 5.2.5）。曲の試聴を流しているストーリーだけ。写真の上なので白。
+            // 名前の列の左端（12＋顔 34＋間 10）にそろえる
+            if let song = story.song, StoryPlayback.songURL(for: story) != nil {
+                AppleMusicLink(song: song, ground: .photo, compact: true)
+                    .padding(.leading, 12 + 34 + 10)
+            }
+        }
+    }
+
+    /// 見出しの1段目（顔と名前、音の丸、「…」、✕）
+    private func headerRow(for story: Story) -> some View {
         HStack(spacing: 10) {
             // 自分の名前は押せない形で描く（自分のページはマイページ）。
             // 無効のボタンにすると薄く描かれ、読み上げも「使用不可」になる
@@ -1231,12 +1245,26 @@ struct StoryViewerView: View {
                 .accessibilityShowsLargeContentViewer()
             }
             Spacer(minLength: 0)
-            // 曲の頁へのリンク（2026-11-26・審査 5.2.5）。曲の試聴を流しているストーリーだけ。写真の上なので白
-            if let song = story.song, StoryPlayback.songURL(for: story) != nil {
-                AppleMusicLink(song: song, ground: .photo, compact: true)
+            // 音の入切の丸（板 P41 案2・2026-12-22）。音が出る1本だけ（`StoryPlayback.showsSpeaker`）。
+            // 1回で消せる・戻せる（前は「…」の奥にあった）。覚え方は前と同じ `muted`（`StoryAudioPreference` へ書く）。
+            // 写真の上なのでガラスの丸に白の印
+            if StoryPlayback.showsSpeaker(isVideo: story.isVideo, hasSong: StoryPlayback.songURL(for: story) != nil) {
+                Button {
+                    muted.toggle()
+                } label: {
+                    Image(systemName: StoryPlayback.speakerSymbol(muted: muted))
+                        .font(.body.weight(.medium))
+                        .foregroundStyle(.white)
+                        .frame(width: WebTheme.minTapTarget, height: WebTheme.minTapTarget)
+                        .jpGlass(in: Circle())
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(StoryPlayback.speakerLabel(muted: muted))
+                .accessibilityIdentifier("story.viewer.speaker")
             }
             // 上の「…」は人の投稿（通報とブロックの入口・審査 1.2。人のハイライトも）と、
-            // **自分のハイライト**（足元に「…」が無く、止める・文字を隠す・音を消す口がここにしか無い）。
+            // **自分のハイライト**（足元に「…」が無く、止める・文字を隠す口がここにしか無い）。
             // 自分のストーリー（ハイライト以外）は足元の「…」が同じシートを開くので出さない
             // （同じ印が上下に2つ並ぶ）
             if StoryPlayback.showsTopMenu(isMine: isMine(story), inHighlight: highlight != nil) {
@@ -1790,8 +1818,6 @@ struct StoryViewerView: View {
     private func menuPanel(for story: Story) -> some View {
         let items = StoryPlayback.menuItems(
             isMine: isMine(story),
-            isVideo: story.isVideo,
-            hasSong: StoryPlayback.songURL(for: story) != nil,
             hasCaption: story.caption?.isEmpty == false || !story.texts.isEmpty,
             hasOwner: story.userId != nil,
             inHighlight: highlight != nil
@@ -1809,12 +1835,6 @@ struct StoryViewerView: View {
                     menuRow(symbol: paused ? "play" : "pause",
                             title: paused ? L("再開", "Resume") : L("一時停止", "Pause")) {
                         paused.toggle()
-                    }
-                }
-                if items.contains(.mute) {
-                    menuRow(symbol: muted ? "speaker.wave.2" : "speaker.slash",
-                            title: muted ? L("音を出す", "Unmute") : L("音を消す", "Mute")) {
-                        muted.toggle()
                     }
                 }
                 if items.contains(.hideCaption) {
@@ -3071,6 +3091,7 @@ extension StoryViewerView {
             ("mediaRetryButton", D.name { v.mediaRetryButton }),
             ("progressBar", D.name(v.progressBar(for:))),
             ("header", D.name(v.header(for:))),
+            ("headerRow", D.name(v.headerRow(for:))),
             ("highlightLabel", D.name(v.highlightLabel(_:story:))),
             ("authorLabel", D.name(v.authorLabel(for:))),
             ("highlightFooter", D.name(v.highlightFooter(for:highlight:))),
