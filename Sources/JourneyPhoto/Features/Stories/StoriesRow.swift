@@ -21,6 +21,7 @@ struct StoriesRow: View {
     @EnvironmentObject private var seen: SeenStoriesStore
     /// ストーリーが消える前の知らせを予約してよいか（受け取る設定と端末の許可・`StoryKeepReminder`）
     @EnvironmentObject private var push: PushCenter
+    @ToastSender private var toasts
     @StateObject private var model = StoriesViewModel()
     @State private var opened: Story?
     /// 開いたときの兄弟の並び。**開いた瞬間に写して、閉じるまで変えない**
@@ -297,7 +298,7 @@ struct StoriesRow: View {
         .fullScreenCover(item: $developTrip, onDismiss: {
             guard let ids = developEdit, let trip = yearAgoPick?.trip else { return }
             developEdit = nil
-            DevelopPhotos.openUploadScreen(ids: ids, trip: trip)
+            DevelopPhotos.openUploadScreen(ids: ids, trip: trip, toasts: toasts)
         }) { trip in
             TripDraftReviewView(trip: trip, name: yearAgoName(trip)) { developEdit = $0 }
         }

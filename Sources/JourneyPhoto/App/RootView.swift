@@ -148,6 +148,8 @@ struct RootView: View {
     @State private var pendingTripPublic = false
     /// 並べた写真の行き先の観光スポット（写真の無い観光スポットへの誘い・2026-11-29 `FirstPhotoInvite`）。閉じたら忘れる
     @State private var pendingTripSpot: UploadSpotTarget?
+    /// 並べた写真のうち、読めなかった枚数の一言（`DevelopPhotos.missingNotice`）。閉じたら忘れる
+    @State private var pendingTripNotice: String?
     /// 端末の写真の一冊から「この旅の写真を投稿する」で来たときに開く旅（`TabRouter.openTripImport`）。
     /// 流れを閉じたら忘れる
     @State private var importTrip: LibraryTrip?
@@ -1496,6 +1498,7 @@ struct RootView: View {
                 pendingTripPhotos = request.photos
                 pendingTripPublic = request.published
                 pendingTripSpot = request.spot
+                pendingTripNotice = request.notice
                 showPhotoUpload = true
             }
             // 端末の写真の一冊を後ろで読む（許されていれば・起動とログインのたび）。読むのは前回より新しい写真だけ
@@ -1573,6 +1576,7 @@ struct RootView: View {
             UploadView(initialTag: pendingThemeTag, spot: pendingTripSpot, initialPhotos: pendingTripPhotos,
                        startPrivate: DevelopTrips.uploadStartsPrivate(hasTripPhotos: !pendingTripPhotos.isEmpty,
                                                                    chosePublic: pendingTripPublic),
+                       openingNotice: pendingTripNotice,
                        initialCapture: pendingCapture,
                        resumeJournal: resumeJournalId,
                        openDraft: openPostDraftId,
@@ -1597,6 +1601,7 @@ struct RootView: View {
                     pendingTripPhotos = []
                     pendingTripPublic = false
                     pendingTripSpot = nil
+                    pendingTripNotice = nil
                     // 構図を重ねて撮った1枚も同じ
                     pendingCapture = nil
                     // 送れなかった投稿の「続きから」も1回だけ

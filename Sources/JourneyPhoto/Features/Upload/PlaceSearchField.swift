@@ -23,6 +23,8 @@ struct PlaceSearchField: View {
     /// 台帳の撮影スポットの候補を選んだときのスポット（投稿画面だけ・2026-10-14）。保存で `spotId` を付ける。
     /// **選んだ名前から書き換えたら外す**（`UploadSpotTarget.keepsPicked`）。nil の画面（写真の編集）は持たない
     var pickedSpot: Binding<UploadSpotTarget?>? = nil
+    /// 「写真の近くの場所」のチップで選んだ場所（投稿画面だけ・`PendingPhoto.pickedNearby`）
+    var pickedNearby: Binding<NearbyPlace?>? = nil
     /// 欄に枠を付けるか（投稿画面）。**タイトル・説明と同じ枠**（`jpFieldBox`）にして、押せる欄だと分かるようにする
     /// （2026-10-21・撮影地の欄だけ枠が無く、地の上の灰の字に見えた・run 609 の 42・43）。
     /// 写真の編集も付ける（2026-11-14・前回の点検の残り。板 EditPhoto の撮影地も枠の欄）
@@ -177,6 +179,7 @@ struct PlaceSearchField: View {
         pickedLabel = place.name
         coords = PlaceCoordsRule.coordsForPickedSpot(place.coordsToSend, photo: near)
         pickedSpot?.wrappedValue = nil
+        pickedNearby?.wrappedValue = place
         location = place.name
         spotSuggestions = []
         suggestions = []

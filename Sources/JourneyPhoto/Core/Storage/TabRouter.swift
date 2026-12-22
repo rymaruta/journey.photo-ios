@@ -252,10 +252,13 @@ final class TabRouter: ObservableObject {
         let published: Bool
         /// 行き先の観光スポット（写真の無い観光スポットへの誘い・2026-11-29 `FirstPhotoInvite`）。無ければふつうの投稿
         var spot: UploadSpotTarget? = nil
+        /// 開いた投稿の画面で言うこと（「2枚は読み込めませんでした」）。無ければ何も出さない
+        var notice: String? = nil
     }
 
-    func openDevelopUpload(_ photos: [ImagePreparer.Prepared], published: Bool, spot: UploadSpotTarget? = nil) {
-        pendingDevelopUpload = DevelopUploadRequest(photos: photos, published: published, spot: spot)
+    func openDevelopUpload(_ photos: [ImagePreparer.Prepared], published: Bool, spot: UploadSpotTarget? = nil,
+                           notice: String? = nil) {
+        pendingDevelopUpload = DevelopUploadRequest(photos: photos, published: published, spot: spot, notice: notice)
         developUploadRequests += 1
     }
 

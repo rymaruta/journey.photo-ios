@@ -211,6 +211,24 @@ final class TripNowTests: XCTestCase {
         XCTAssertNil(defaults.dictionary(forKey: TripNowProgress.defaultsKey)?["p1|2026-12-14"])
     }
 
+    /// ログアウトと退会で、着いた場所も最後に押した所も残さない（2026-12-22）
+    @MainActor
+    func testForgetAllLeavesNothing() throws {
+        let suite = "TripNowTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(["p2|2026-12-14": 2], forKey: TripNowProgress.oldDefaultsKey)
+        let store = TripNowProgress(defaults: defaults)
+        store.set(arrived(day, 0, 1), planId: "p1", ymd: "2026-12-14")
+        store.setHere(.init(key: "k", at: Date()), planId: "p1", ymd: "2026-12-14")
+        store.forgetAll()
+        XCTAssertEqual(store.arrived(planId: "p1", ymd: "2026-12-14", stops: day), [])
+        XCTAssertNil(store.here(planId: "p1", ymd: "2026-12-14"))
+        for key in [TripNowProgress.defaultsKey, TripNowProgress.oldDefaultsKey, TripNowProgress.hereKey] {
+            XCTAssertNil(defaults.object(forKey: key), key)
+        }
+    }
+
     /// 前の版の「押した数」は、読んだときに先頭からその数ぶんの場所に読み替える（そのあとは場所で覚える）
     @MainActor
     func testOldCountsBecomePlaces() throws {

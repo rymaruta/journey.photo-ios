@@ -95,4 +95,32 @@ final class NotificationActionsTests: XCTestCase {
             XCTAssertFalse(body.contains("・"), body)
         }
     }
+
+    /// 送れなかったコメントの返信は、知らせを押すと文と相手が欄の書きかけに戻る（2026-12-22）。打ちかけの文は上書きしない
+    func testFailedCommentReplyComesBackToTheField() {
+        let step = A.step(actionIdentifier: A.ActionID.replyComment, userInfo: comment, text: "ありがとう")
+        let info: [AnyHashable: Any] = A.failureUserInfo(comment, step: step)
+        let store = Locked(TypingDrafts())
+        A.restoreReply(info, in: store)
+        XCTAssertEqual(TypingDrafts.recalled(.comment("p1"), from: store), "ありがとう")
+        XCTAssertEqual(TypingDrafts.recalledReply(.comment("p1"), from: store), "c1")
+
+        let busy = Locked(TypingDrafts())
+        TypingDrafts.remember("書きかけ", on: .comment("p1"), in: busy)
+        A.restoreReply(info, in: busy)
+        XCTAssertEqual(TypingDrafts.recalled(.comment("p1"), from: busy), "書きかけ")
+
+        let plain = Locked(TypingDrafts())
+        A.restoreReply(comment, in: plain)
+        XCTAssertEqual(TypingDrafts.recalled(.comment("p1"), from: plain), "", "ふつうの知らせで欄に何か入った")
+    }
+
+    #if canImport(Darwin)
+    /// OS が探す名前で、押したときの受け口がある（引数の形が違うと、警告だけで黙って呼ばれなくなる）
+    @MainActor
+    func testTapHandlerIsVisibleToTheSystem() {
+        let name = "userNotificationCenter:didReceiveNotificationResponse:withCompletionHandler:"
+        XCTAssertTrue(AppDelegate.instancesRespond(to: NSSelectorFromString(name)))
+    }
+    #endif
 }

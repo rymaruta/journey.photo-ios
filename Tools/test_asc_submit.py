@@ -57,6 +57,7 @@ class Fake:
                        "contactLastName": "B", "contactPhone": "+81 90", "contactEmail": "a@example.invalid"}
         self.build = None
         self.phased = None
+        self.phased_sticks = False  # 外したのに残る（App Store Connect の側の都合）
         self.shots = shots
         self.subs = subs
         self.submissions = {}
@@ -165,6 +166,10 @@ class Fake:
         if method == "POST" and path == "/v1/appStoreVersionPhasedReleases":
             self.phased = {"id": "ph1", "attributes": {"phasedReleaseState": "INACTIVE"}}
             return {"data": self.phased}
+        if method == "DELETE" and path == "/v1/appStoreVersionPhasedReleases/ph1":
+            if not self.phased_sticks:
+                self.phased = None
+            return {}
         if method == "POST" and path == "/v1/subscriptionSubmissions":
             # 初めての定期購入は、版が入った申請の下書きが無いと Apple が 409 で断る（2026-12-03、1.3.11 の提出で起きた）
             # 初めての定期購入は、ここでは出せない。Apple は 409 で断る（2026-12-03、1.3.11 の提出で、
@@ -194,7 +199,8 @@ class Fake:
 
 
 class Args:
-    def __init__(self, apply, version="1.2.6", no_submit=False, release=None):
+    def __init__(self, apply, version="1.2.6", no_submit=False, release=None, rollout="phased"):
+        self.rollout = rollout
         self.apply, self.version, self.no_submit, self.release = apply, version, no_submit, release
         self.bundle_id = "com.journeyphoto.JourneyPhoto"
 
@@ -663,6 +669,34 @@ class Test(unittest.TestCase):
         self.assertEqual(f3.writes, [])
         self.assertIn("-- 承認のあとの公開", out)
 
+    def test_rollout_all_takes_phased_release_off(self):
+        """一度に全員へ配る（2026-12-22）: 段階的リリースを付けず、付いていれば外す。外れなければ審査に出さない"""
+        f = Fake(editable=("1.2.6", "PREPARE_FOR_SUBMISSION"))
+        code, out = go(f, Args(apply=True, rollout="all"))
+        self.assertEqual(code, 0, out)
+        self.assertIsNone(f.phased)
+        self.assertFalse([w for w in f.writes if "PhasedRelease" in w[1]], out)
+        self.assertIn("段階的リリース: なし（一度に全員へ配る）", out)
+        # もう付いているものは外してから出す
+        f2 = Fake(editable=("1.2.6", "PREPARE_FOR_SUBMISSION"))
+        f2.phased = {"id": "ph1", "attributes": {"phasedReleaseState": "INACTIVE"}}
+        code, out = go(f2, Args(apply=True, rollout="all"))
+        self.assertEqual(code, 0, out)
+        self.assertIsNone(f2.phased)
+        self.assertEqual(f2.submissions["rs1"], "WAITING_FOR_REVIEW")
+        # 外れなければ止まる
+        f3 = Fake(editable=("1.2.6", "PREPARE_FOR_SUBMISSION"))
+        f3.phased, f3.phased_sticks = {"id": "ph1", "attributes": {"phasedReleaseState": "INACTIVE"}}, True
+        code, out = go(f3, Args(apply=True, rollout="all"))
+        self.assertEqual(code, 1, out)
+        self.assertFalse([w for w in f3.writes if "reviewSubmissions" in w[1]], out)
+        # 下見は書かない
+        f4 = Fake(editable=("1.2.6", "PREPARE_FOR_SUBMISSION"))
+        f4.phased = {"id": "ph1", "attributes": {"phasedReleaseState": "INACTIVE"}}
+        code, out = go(f4, Args(apply=False, rollout="all"))
+        self.assertEqual(f4.writes, [])
+        self.assertIn("外す（一度に全員へ配る）", out)
+
     def test_listing_texts_follow_the_writing_rules(self):
         """掲載の文の書き方の決まり（docs/APP_STORE_METADATA.md の頭・CLAUDE.md）"""
         for field, what, limit in sub.LOCALE_FIELDS:
@@ -681,13 +715,14 @@ class Test(unittest.TestCase):
                         self.assertNotIn(name, text)
         # 観光スポットの数は「〜か所以上」（本番の索引を切り下げる・手入れの要る事実は書かない）
         for field in ("description", "promotionalText"):
-            self.assertIn("5,000か所以上", TEXTS[field]["ja"])
-            self.assertIn("5,000+", TEXTS[field]["en-US"])
+            self.assertIn("7,000か所以上", TEXTS[field]["ja"])
+            self.assertIn("7,000+", TEXTS[field]["en-US"])
         self.assertNotIn("約4,600", TEXTS["description"]["ja"])
         # AI は回数に上限があることを書く（AskLimits・TripAILimits の数）
-        for n in ("1日3回、月10回", "1日5回、月30回", "1日20回、月300回"):
+        for n in ("1日20回、月300回", "1日50回、月1000回", "1日5回、月30回"):
             self.assertIn(n, TEXTS["description"]["ja"])
-        self.assertIn("20 a day and 300 a month", TEXTS["description"]["en-US"])
+        for n in ("20 times a day and 300 a month", "50 a day and 1,000 a month", "20 a day and 300 a month"):
+            self.assertIn(n, TEXTS["description"]["en-US"])
         # 定期購入の審査 3.1.2: 自動更新の説明とリンク
         self.assertIn("自動で更新されます", TEXTS["description"]["ja"])
         self.assertIn("renews automatically", TEXTS["description"]["en-US"])

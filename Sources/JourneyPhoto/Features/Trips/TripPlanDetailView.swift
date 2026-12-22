@@ -434,7 +434,7 @@ struct TripPlanDetailView: View {
         .fullScreenCover(item: $homecomingReview, onDismiss: {
             guard let post = homecomingPost else { return }
             homecomingPost = nil
-            DevelopPhotos.openUploadScreen(ids: post.ids, trip: post.trip)
+            DevelopPhotos.openUploadScreen(ids: post.ids, trip: post.trip, toasts: toasts)
         }) { trip in
             TripDraftReviewView(trip: trip, name: plan?.displayTitle, spots: index) { ids in homecomingPost = (trip, ids) }
         }
@@ -733,15 +733,22 @@ struct TripPlanDetailView: View {
             guard !Task.isCancelled else { return }
             guard TripTogether.mayReplace(dirty: isDirty, sending: sending, hasProblem: problem != nil,
                                           reviewing: replan != nil) else { quiet = 0; continue }
+            let base = plan
             let fresh = try? await environment.trips.list().first { $0.planId == planId }
-            guard let fresh, let before = plan, TripTogether.changed(before: before, after: fresh) else { quiet += 1; continue }
-            // 読んでいる間に直し始めていたら、今回は重ねない（次の回に読み直す）
-            guard TripTogether.mayReplace(dirty: isDirty, sending: sending, hasProblem: problem != nil,
-                                          reviewing: replan != nil) else { quiet = 0; continue }
-            quiet = 0
-            let added = TripTogether.newFromOthers(before: before, after: fresh, me: auth.userId)
-            await reloadFromServer()
-            freshKeys.formUnion(added)
+            // 🔴 **読み終わってから映し終わるまで待ちを挟まない**（2026-12-22）。前はここでもう一度読み直してから映していたので、
+            // その間に足した場所や直した題が、知らせも無く古い姿で上書きされていた
+            switch TripTogether.step(asked: base, now: plan, fresh: fresh,
+                                     mayReplace: TripTogether.mayReplace(dirty: isDirty, sending: sending,
+                                                                         hasProblem: problem != nil, reviewing: replan != nil)) {
+            case .askAgain: quiet = 0
+            case .same: quiet += 1
+            case .show(let before, let after):
+                quiet = 0
+                rebases = 0
+                model.adopt(after)
+                show(after)
+                freshKeys.formUnion(TripTogether.newFromOthers(before: before, after: after, me: auth.userId))
+            }
         }
     }
 
@@ -750,8 +757,22 @@ struct TripPlanDetailView: View {
         // 送り直しの数を0に戻す（2026-11-12 確かめ役の見直し2: 戻さないと、上限で止まって読み直したあとの
         // 最初のぶつかりで重ね直さずにまた止まった）
         rebases = 0
-        await model.load(environment: environment)
-        guard let plan else { return }
+        // 読めなかったら、手元の直しと「読み直す」の札をそのまま残す（前は古い姿で上書きして、札も消していた）
+        guard let fresh = await model.fetchFresh(environment: environment) else {
+            toasts.show(Labels.Common.checkConnection, kind: .failure)
+            return
+        }
+        // 読めたのに無い（仲間から外れた・消された）ときは、一覧ごと読み直す
+        guard let next = fresh.first(where: { $0.planId == planId }) else {
+            await model.load(environment: environment)
+            return
+        }
+        model.adopt(next)
+        show(next)
+    }
+
+    /// サーバーの姿をそのまま画面に入れる（手元の直しは残らない。残っていないと確かめてから呼ぶ）
+    private func show(_ plan: TripPlan) {
         loadedFrom = plan
         sent = nil
         days = plan.days

@@ -81,7 +81,7 @@ struct TripReviewBoard: Equatable {
     }
 
     private mutating func layOut() {
-        let preferred = Set((TodayDraft.isToday(trip) ? trip.shots : trip.locatedShots).map(\.id))
+        let preferred = Set((TodayDraft.isToday(trip) ? TodayDraft.preferred(of: trip) : trip.locatedShots).map(\.id))
         sections = (places ?? []).map { place in
             Section(place: place, stacks: SimilarShots.stacks(place.shotIds, reading: reading, preferred: preferred))
         }

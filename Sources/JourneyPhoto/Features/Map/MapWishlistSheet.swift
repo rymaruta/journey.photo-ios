@@ -128,7 +128,7 @@ struct MapWishlistSheet: View {
         .onChange(of: showMap) { _, shown in if shown { detent = .large } }
         .onChange(of: showAllPlans) { _, shown in if shown { detent = .large } }
         .task { await loadItems() }
-        .task(id: auth.userId) { await loadWeather() }
+        .task(id: auth.state) { await loadWeather() }
     }
 
     // MARK: - 2つの側

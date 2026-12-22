@@ -111,6 +111,8 @@ struct UploadView: View {
     private let initialPhotos: [ImagePreparer.Prepared]
     /// 非公開で始める（旅の写真から来たとき）。**変えられる**——決めつけない
     private let startPrivate: Bool
+    /// 開いたときに一度だけ言うこと（旅の写真のうち読めなかった枚数）
+    private let openingNotice: String?
     /// 最初から入れておく、カメラで撮った1枚（投稿のシートの「構図を重ねて撮る」で撮って
     /// 「投稿」を押したとき・2026-10-10）。帯の「追加」→カメラと同じ道（`UploadViewModel.accept(capture:)`）で入れる
     private let initialCapture: CameraCapture?
@@ -121,6 +123,7 @@ struct UploadView: View {
 
     init(initialTag: String? = nil, spot: UploadSpotTarget? = nil, onPosted: ((Int) -> Void)? = nil,
          initialPhotos: [ImagePreparer.Prepared] = [], startPrivate: Bool = false,
+         openingNotice: String? = nil,
          initialCapture: CameraCapture? = nil,
          resumeJournal: String? = nil,
          openDraft: String? = nil,
@@ -141,6 +144,7 @@ struct UploadView: View {
         self.onPosted = onPosted
         self.initialPhotos = initialPhotos
         self.startPrivate = startPrivate
+        self.openingNotice = openingNotice
         // AppEnvironment を init で受け取れない（EnvironmentObject は body 以降）
         // ため、ここでは既定の組み立てを使う
         let api = APIClient.app()
@@ -234,7 +238,7 @@ struct UploadView: View {
             // （印は model が持つ）。行き先は写真より先に入れる（`UploadViewModel.applyOpening`・2026-11-29）
             let openingSpot = appliedInitialSpot ? nil : initialSpot
             if openingSpot != nil { appliedInitialSpot = true }
-            model.applyOpening(spot: openingSpot, photos: initialPhotos, startPrivate: startPrivate)
+            model.applyOpening(spot: openingSpot, photos: initialPhotos, startPrivate: startPrivate, notice: openingNotice)
             // 旅の写真から来たら「詳しい設定」を開いて始める（2026-12-21・公開で始めるので、公開範囲の行を畳んだまま送らせない）。
             // 一度だけ（本人が畳んだあと、曲やアルバムの画面から戻っても開き直さない）
             if !openedDetailsForTrip, UploadDetails.opensAtStart(fromTripImport: model.fromTripImport) {
@@ -1576,7 +1580,7 @@ struct UploadView: View {
                     JPFieldTitle(L("撮影地", "Place"))
                     PlaceSearchField(location: photo.location, coords: photo.pickedCoords,
                                      near: item.prepared.coords, offersSpots: true,
-                                     pickedSpot: photo.pickedSpot, boxed: true,
+                                     pickedSpot: photo.pickedSpot, pickedNearby: photo.pickedNearby, boxed: true,
                                      externalPick: Binding(get: { placeChipPicks[item.id] },
                                                            set: { placeChipPicks[item.id] = $0 }),
                                      focusRequests: placeFocusRequests[item.id] ?? 0)

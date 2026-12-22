@@ -28,7 +28,8 @@ enum YouTubeLink {
     /// 流し始めの丸め（0 以下・読めない値は頭から＝無し。24 時間まで。小数は切り捨て）
     static func clampStart(_ raw: Double?) -> Int? {
         guard let raw, raw.isFinite, raw >= 1 else { return nil }
-        return min(maxStart, Int(raw.rounded(.down)))
+        // 上限で切ってから Int にする（リンクの `t=1e300` のような値を先に Int にすると、アプリが落ちる）
+        return Int(min(Double(maxStart), raw.rounded(.down)))
     }
 
     /// 貼った文から動画の ID と流し始めを読む。読めなければ nil。

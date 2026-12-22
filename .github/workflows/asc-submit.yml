@@ -33,6 +33,11 @@ on:
         type: choice
         options: [keep, after_approval, manual]
         default: keep
+      rollout:
+        description: "承認のあとの配り方（phased は7日で段階的に・all は一度に全員へ）"
+        type: choice
+        options: [phased, all]
+        default: phased
 
 permissions:
   contents: read
@@ -61,6 +66,7 @@ jobs:
           APPLY: ${{ (inputs.apply == true || inputs.apply == 'true') && 'true' || 'false' }}
           SUBMIT: ${{ (inputs.submit == false || inputs.submit == 'false') && 'false' || 'true' }}
           RELEASE: ${{ inputs.release }}
+          ROLLOUT: ${{ inputs.rollout }}
           APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
           APP_STORE_CONNECT_KEY_IDENTIFIER: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
           APP_STORE_CONNECT_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
@@ -74,6 +80,10 @@ jobs:
             keep) ;;
             after_approval|manual) args+=(--release "$RELEASE") ;;
             *) echo "::error::release の値が変です（keep、after_approval、manual）"; exit 1 ;;
+          esac
+          case "${ROLLOUT:-phased}" in
+            phased|all) args+=(--rollout "${ROLLOUT:-phased}") ;;
+            *) echo "::error::rollout の値が変です（phased、all）"; exit 1 ;;
           esac
           status=0
           python3 -I Tools/asc-submit.py "${args[@]}" || status=$?

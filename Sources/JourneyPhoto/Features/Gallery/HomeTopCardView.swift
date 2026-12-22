@@ -86,6 +86,9 @@ struct HomeTopCardView: View {
     @State private var spots: [OfficialSpot] = []
     /// `spots` を書き換えた回数（段の中身を `seasonShelf` へ渡し直す合図。1,400件の配列を毎回比べない）
     @State private var spotsRevision = 0
+    @ToastSender private var toasts
+    /// 「N枚を載せる」を押して、写真を読んでいる途中の旅。読む間は札を出さない（もう一度押すと投稿の画面が2回開く）
+    @State private var openingDevelopId: String?
     /// 重い計算の控え（写真の候補の並び・季節の段・詳細を取りに行く場所。材料が変わったときだけ計算し直す・
     /// `HomeTopCardMemo`・2026-11-14 札 #594）。中身を書き換えても画面は描き直さない（入れ物は同じ）
     @State private var memo = HomeTopCardMemo()
@@ -254,10 +257,15 @@ struct HomeTopCardView: View {
             .fullScreenCover(item: $draftReviewing, onDismiss: {
                 guard let post = draftPost else { developRevision += 1; return }
                 draftPost = nil
-                // 載せると決めた旅は札から下ろす（投稿の画面を途中で閉じても、送信の控えの「続きから」で戻れる）
-                developStore.close(post.trip.id, for: auth.userId, now: cardsNow)
                 developRevision += 1
-                DevelopPhotos.openUploadScreen(ids: post.ids, trip: post.trip)
+                // 載せると決めた旅は札から下ろす（投稿の画面を途中で閉じても、送信の控えの「続きから」で戻れる）。
+                // **下ろすのは写真を読めて投稿の画面を開くとき**（2026-12-22。読めなかった回に札だけ消えていた）
+                DevelopPhotos.openUploadScreen(ids: post.ids, trip: post.trip, toasts: toasts,
+                                               loading: { openingDevelopId = $0 ? post.trip.id : nil }) {
+                    developStore.close(post.trip.id, for: auth.userId, now: cardsNow)
+                    openingDevelopId = nil
+                    developRevision += 1
+                }
             }) { trip in
                 TripDraftReviewView(trip: trip, name: developName(trip), spots: spots) { ids in draftPost = (trip, ids) }
             }
@@ -278,7 +286,9 @@ struct HomeTopCardView: View {
     }
 
     private func developName(_ trip: LibraryTrip) -> String? {
-        if TodayDraft.isToday(trip) { return TodayDraft.placeName(TripAlbumDraft.places(trip, spots: spots)) }
+        if TodayDraft.isToday(trip) {
+            return memo.todayPlace(.init(trip: trip, spotsRevision: spotsRevision), spots: spots)
+        }
         return DevelopPreview.names(now: cardsNow)[trip.id] ?? deviceTrips.names[trip.id]
     }
 
@@ -287,7 +297,8 @@ struct HomeTopCardView: View {
         let preview = DevelopPreview.todayShots(now: cardsNow)
         // 端末の写真は新しい順。今日の分は頭にあるので、頭の2000枚だけを見る（描くたびに全部を回さない）
         let shots = preview.isEmpty ? Array(deviceTrips.shots.prefix(2000)) : preview
-        return TodayDraft.trip(shots: shots, posted: memo.postedShots(myPhotos), now: Date())
+        // 写真、投稿、日付が替わったときだけ作る（2026-12-22。描くたびに最大2000枚を投稿と突き合わせていた）
+        return memo.todayTrip(.init(shots: shots, myPhotos: myPhotos, now: Date()))
     }
 
     /// ホームに出す「旅の下書き」の札（`DevelopTrips.candidate`）。旅が無ければ、今日撮った写真の札（`TodayDraft`）。
@@ -295,7 +306,8 @@ struct HomeTopCardView: View {
     private var developChoice: HomeTopCard.Choice? {
         _ = developRevision
         guard auth.userId != nil else { return nil }
-        let hidden = developStore.hidden(for: auth.userId, now: cardsNow)
+        var hidden = developStore.hidden(for: auth.userId, now: cardsNow)
+        if let openingDevelopId { hidden.insert(openingDevelopId) }
         if let trip = DevelopTrips.candidate(books: deviceBooks, now: cardsNow, closed: hidden) {
             return .develop(trip: trip, name: developName(trip))
         }

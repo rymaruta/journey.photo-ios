@@ -39,6 +39,9 @@ final class YouTubeLinkTests: XCTestCase {
 
     /// 流し始めの丸め（サーバーの `safeYoutubeStart` と同じ: 1 未満は頭から・24 時間まで・小数は切り捨て）
     func testClampStart() {
+        // Int に入らない秒数のリンクで落ちない（2026-12-22）
+        XCTAssertEqual(YouTubeLink.clampStart(1e300), YouTubeLink.maxStart)
+        XCTAssertEqual(YouTubeLink.parse("https://youtu.be/dQw4w9WgXcQ?t=99999999999999999999")?.start, YouTubeLink.maxStart)
         XCTAssertNil(YouTubeLink.clampStart(0))
         XCTAssertNil(YouTubeLink.clampStart(0.9))
         XCTAssertNil(YouTubeLink.clampStart(-3))

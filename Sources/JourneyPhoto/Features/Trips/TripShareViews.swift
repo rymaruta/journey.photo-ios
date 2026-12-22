@@ -518,7 +518,8 @@ struct TripChatPane: View {
             messages.append(sent)
             // 送れた文だけ忘れる（送れなかった文は欄と控えに残る）
             TypingDrafts.sent(text, on: .trip(planId))
-            draft = ""
+            // 送っている間に続きを打っていたら、その文は消さない
+            if draft.trimmingCharacters(in: .whitespacesAndNewlines) == text { draft = "" }
         } catch {
             // 書いた文は欄に残す（送れなかった文を消さない）
             sendError = (error as? LocalizedError)?.errorDescription ?? L("送れませんでした。もう一度お試しください。", "Couldn't send. Please try again.")

@@ -9,7 +9,9 @@ import Foundation
 ///
 /// - **端末の中だけで決める。** 送るのは最後に投稿した写真だけ（旅の下書きと同じ）
 /// - 旅の下書きが出る日は、旅の札を先に出す（`HomeTopCardView.developChoice`）
-/// - 位置の無い写真も選ぶ（旅と違い、今日撮った写真は今日の写真だと確か）
+/// - はじめに選んでおくのは、位置の付いた写真だけ（2026-12-22）。ほかのアプリから保存した画像も端末の日付は今日になり、
+///   位置は付いていない。もらった写真や書類の画像を、選んだ形で公開の投稿へ送らない。位置の付いた写真が1枚も無い日
+///   （カメラの位置情報がオフの人）は、今までどおり全部から選ぶ。どちらも画面には全部並び、押せば足せる
 /// - 載せた写真は外す（撮影日時の壁時計で突き合わせる。合わない投稿は数えないだけで、札は消さない）
 /// - 札の id は `today:YYYY-MM-DD`。× は旅の下書きと同じ控え（`DevelopProgressStore`）に残り、日が替われば別の札になる
 ///   （＝今日はもう出さない）。「あとで」は置かず、その場所は「ストーリーにする」（`TodayStory`・板 43f）
@@ -54,9 +56,15 @@ enum TodayDraft {
         }
     }
 
-    /// 初めから選んでおく写真。**位置の無い写真も選ぶ**。多ければ1日の中で均等に間引く（日時順の id）
+    /// 初めから選んでおく写真（`preferred`）。多ければ1日の中で均等に間引く（日時順の id）
     static func frames(of trip: LibraryTrip, limit: Int = DevelopTrips.frameLimit) -> [String] {
-        spread(trip.shots.map(\.id), limit: limit)
+        spread(preferred(of: trip).map(\.id), limit: limit)
+    }
+
+    /// はじめに選んでよい写真。位置の付いた写真があればそれだけ、1枚も無ければ全部
+    static func preferred(of trip: LibraryTrip) -> [LibraryShot] {
+        let located = trip.locatedShots
+        return located.isEmpty ? trip.shots : located
     }
 
     /// 並び（日時順）を `limit` 枚まで均等に間引く。少なければそのまま（ストーリーの束も使う・`TodayStory`）
