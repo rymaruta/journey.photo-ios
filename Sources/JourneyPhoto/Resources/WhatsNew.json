@@ -2,6 +2,30 @@
   "_comment": "「新しくなったこと」の中身（WhatsNew.swift）。版ごとに1つ足す。version はその項目が初めて入る版（MARKETING_VERSION）。新しい版を上に。destination は home / search / map / mypage（下の札）か passBook / visitedMap / tripPlans（ホームに積む画面）のどれか（無ければ説明だけ）。symbol は SF Symbols の名前。announce: true を付けた版だけ起動でシートを出す（無ければホームの印だけ・札 #628。大きく変わる版にだけ付ける、決めるのは owner）",
   "releases": [
     {
+      "version": "1.6.2",
+      "date": "2026-12-23",
+      "items": [
+        {
+          "symbol": "medal",
+          "title": { "ja": "バッジに金と虹、新しい12種", "en": "Gold, rainbow and 12 new badges" },
+          "detail": { "ja": "銅、銀、金、虹の4段になり、投稿した写真、夕方の光、山や城など12種が増えました。まだのバッジを押すと、あといくつかが分かります。", "en": "Badges now go bronze, silver, gold and rainbow, with 12 new kinds such as photos posted, evening light, mountains and castles. Tap one you don't have to see how many are left." },
+          "destination": "mypage"
+        },
+        {
+          "symbol": "rotate.3d",
+          "title": { "ja": "メダルを指で回せる", "en": "Turn your medals" },
+          "detail": { "ja": "持っているメダルを開いて払うと、裏返って止まります。裏には名前と受け取った日が入っています。", "en": "Open a medal and flick it to turn it over. Your name and the date are on the back." },
+          "destination": "mypage"
+        },
+        {
+          "symbol": "calendar",
+          "title": { "ja": "1年のふり返りに、毎月の1枚", "en": "A photo for every month" },
+          "detail": { "ja": "「2026年の旅」に月ごとの1枚が並びます。マイページの旅した距離を押した先から、いつでも開けます。", "en": "Your year in travel now shows one photo a month. Open it anytime by tapping your distance on My Page." },
+          "destination": "mypage"
+        }
+      ]
+    },
+    {
       "version": "1.6.1",
       "date": "2026-12-23",
       "items": [
