@@ -41,6 +41,7 @@ final class OthersPhotoExportGuardTests: XCTestCase {
         "Features/Common/TravelStorySheet.swift": (["shareSheet", "pasteboardImage"],
             "旅をストーリーにの絵。自分の写真（`SocialShareSheet`）と自分の一冊（`TripBook.canShare(_:isMine:)`）からだけ開く"),
         "Features/Profile/MedalViewerView.swift": (["shareSheet"], "メダルの絵（写真は入らない・`MedalShareArt`）。ボタンは自分のメダルだけ（`own != nil`）"),
+        "Features/Profile/MedalEarnedView.swift": (["shareSheet"], "自分が受け取ったメダルの絵（写真は入らない・`MedalShareArt`）"),
         "Features/Upload/CameraPicker.swift": (["photoLibrary"], "自分で撮った写真を端末に残す"),
         "Features/Spots/ComposeCamera.swift": (["photoLibrary"], "自分で撮った写真と、自分の一冊から作った動画（`TripReelView`）を端末に残す"),
         "Features/Stories/StoryCameraView.swift": (["photoLibrary"], "自分で撮った動画を端末に残す"),

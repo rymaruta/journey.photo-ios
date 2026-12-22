@@ -332,6 +332,8 @@ struct BadgeShelfView: View {
             if let newProfile { profile = newProfile }
             if let newStatus {
                 status = newStatus
+                // 開いて数え直したことで上がった段も、1度だけ見せる
+                MedalEarnedCenter.shared.note(newStatus, for: auth.userId)
             }
             // 進み具合が読めなくても、プロフィールの `badges` で持っているものは出す
             errorMessage = (newStatus == nil && status == nil)

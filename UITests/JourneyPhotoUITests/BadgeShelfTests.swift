@@ -56,6 +56,17 @@ final class BadgeShelfTests: JPUITestCase {
         shoot(app, "城だけの地図")
     }
 
+    func testNewTierIsShownOnce() {
+        let app = launch(["-JPPreviewBadges", "evening:3", "-JPPreviewMedalEarned", "evening:3"])
+        let close = app.buttons["medalEarned.close"].firstMatch
+        XCTAssertTrue(pollUntil(timeout: 29) { close.exists && close.isHittable }, "新しい段の全画面が出ない")
+        _ = holdsFor(seconds: 3) { close.exists }
+        shoot(app, "新しい段になったとき")
+        close.tap()
+        XCTAssertTrue(waitUntilGone(close, timeout: 20), "新しい段の全画面が閉じない")
+        XCTAssertTrue(holdsFor(seconds: 5) { !close.exists }, "閉じたのにもう一度出た")
+    }
+
     // MARK: - 道具
 
     private func launch(_ extra: [String]) -> XCUIApplication {

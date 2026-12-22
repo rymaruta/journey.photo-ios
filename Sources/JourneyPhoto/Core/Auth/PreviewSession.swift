@@ -152,6 +152,18 @@ enum PreviewSession {
         #endif
     }
 
+    /// UI テストで、起動のあとに見せる新しい段（Debug のみ）。`-JPPreviewMedalEarned "evening:3"`。Release では必ず `nil`
+    static var medalEarned: EarnedBadge? {
+        #if DEBUG
+        guard userId != nil, let raw = UserDefaults.standard.string(forKey: "JPPreviewMedalEarned") else { return nil }
+        let parts = raw.split(separator: ":")
+        guard parts.count == 2, let tier = Int(parts[1]) else { return nil }
+        return EarnedBadge(key: String(parts[0]), tier: tier, at: "2026-12-23T09:00:00Z")
+        #else
+        return nil
+        #endif
+    }
+
     /// UI テストで名前の横に出すバッジの鍵（Debug のみ）。`-JPPreviewDisplayBadge earlyUser`。
     ///
     /// 見本の利用者は名前の横のバッジを選んでいないので、マイページの名前の横（`NameMarks`）に

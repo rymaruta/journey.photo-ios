@@ -138,3 +138,86 @@ final class BadgePlaceTests: XCTestCase {
         XCTAssertFalse(router.hasPendingMapFilter)
     }
 }
+
+/// 新しい段に気づく（1度だけ・いちばん高い1枚・最初の1回は出さない）
+@MainActor
+final class MedalEarnedCenterTests: XCTestCase {
+
+    private var defaults: UserDefaults!
+    private let suite = "MedalEarnedCenterTests"
+
+    override func setUp() async throws {
+        defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defaults.removePersistentDomain(forName: suite)
+    }
+
+    override func tearDown() async throws { defaults.removePersistentDomain(forName: suite) }
+
+    private func status(_ tiers: [String: Int], newServer: Bool = true) -> BadgeStatus {
+        BadgeStatus(badges: BadgeSet(tiers.map { EarnedBadge(key: $0.key, tier: $0.value, at: nil) }),
+                    progress: newServer ? ["photos": BadgeProgress(count: 100, tier: 3, next: 500)] : [:])
+    }
+
+    func testFirstReadIsSilentThenANewTierShowsOnce() async {
+        let center = MedalEarnedCenter(defaults: defaults)
+        XCTAssertTrue(center.needsBaseline(for: "u1"))
+        center.note(status(["photos": 2, "castle": 1, "evening": 3]), for: "u1")
+        XCTAssertNil(center.pending, "更新した直後の最初の読み込みで出した")
+        XCTAssertFalse(center.needsBaseline(for: "u1"))
+
+        center.note(status(["photos": 3, "castle": 1, "evening": 3]), for: "u1")
+        XCTAssertEqual(center.pending?.badge.key, "photos")
+        XCTAssertEqual(center.pending?.progress?.count, 100)
+        center.present()
+        XCTAssertEqual(center.presented?.badge.tier, 3)
+        XCTAssertNil(center.pending)
+        center.presented = nil
+        center.note(status(["photos": 3, "castle": 1, "evening": 3]), for: "u1")
+        XCTAssertNil(center.pending, "同じ段を2度出した")
+        // 開き直しても出さない
+        let reopened = MedalEarnedCenter(defaults: defaults)
+        reopened.note(status(["photos": 3, "castle": 1, "evening": 3]), for: "u1")
+        XCTAssertNil(reopened.pending)
+    }
+
+    func testManyAtOnceShowsOnlyTheHighest() async {
+        let center = MedalEarnedCenter(defaults: defaults)
+        center.note(status(["photos": 1]), for: "u1")
+        center.note(status(["photos": 2, "castle": 1, "night": 4, "shrine": 2]), for: "u1")
+        XCTAssertEqual(center.pending?.badge.key, "night")
+        // 待っている間にもっと低い段が来ても、入れ替えない
+        center.note(status(["photos": 2, "castle": 2, "night": 4, "shrine": 2]), for: "u1")
+        XCTAssertEqual(center.pending?.badge.key, "night")
+    }
+
+    /// サーバーが12種を数え始めた最初の回（前からの写真の分がまとめて付く）は出さない
+    func testServerUpgradeIsSilent() async {
+        let center = MedalEarnedCenter(defaults: defaults)
+        center.note(status(["morning": 3], newServer: false), for: "u1")
+        center.note(status(["morning": 4, "photos": 3, "castle": 2]), for: "u1")
+        XCTAssertNil(center.pending)
+    }
+
+    /// 退会で、端末に残した段の控えも消える
+    func testAccountRemovalClearsTheMemory() async {
+        let center = MedalEarnedCenter(defaults: defaults)
+        center.note(status(["photos": 1]), for: "u1")
+        let temp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        AccountLocalData.remove(userId: "u1", username: nil, defaults: defaults, draftDirectory: temp, offlineTripsRoot: temp, passRoot: temp)
+        XCTAssertTrue(center.needsBaseline(for: "u1"))
+    }
+
+    /// 人が替わったら前の人の分を捨てる。初期ユーザーと Pro は別の画面があるので入れない
+    func testUserChangeAndClosedKinds() async {
+        let center = MedalEarnedCenter(defaults: defaults)
+        center.note(status(["photos": 1]), for: "u1")
+        center.note(status(["photos": 1, "earlyUser": 1, "supporter": 1]), for: "u1")
+        XCTAssertNil(center.pending)
+        center.note(status(["photos": 2]), for: "u1")
+        XCTAssertNotNil(center.pending)
+        center.noteUser("u2")
+        XCTAssertNil(center.pending)
+        center.note(status(["photos": 4]), for: nil)
+        XCTAssertNil(center.pending)
+    }
+}

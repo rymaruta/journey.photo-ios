@@ -187,6 +187,7 @@ struct NameSideBadgeView: View {
         let status = try? await profiles.myBadges()
         if let status {
             badges = status.badges
+            MedalEarnedCenter.shared.note(status, for: profile.userId)
         }
         refreshed = true
     }
