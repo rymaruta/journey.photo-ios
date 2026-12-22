@@ -380,6 +380,7 @@ struct PlaceSpotListView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("placeList.row")
+                .spotWishFlag(row.spot, inset: JPSpace.gutter)
                 .onAppear {
                     let next = depth.seen(i, query: depthKey, category: nil)
                     if next != depth { depth = next }
