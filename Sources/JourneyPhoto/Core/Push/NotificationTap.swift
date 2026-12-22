@@ -11,22 +11,26 @@ enum NotificationTap: Equatable {
     /// ストーリーが消える前の知らせ（`StoryKeepReminder`・2026-12-21）。ホームを開く（いちばん上に自分の輪がある）
     case storyKeepReminder
     case uploadDone(ProfileTab)
+    /// 投稿が途中で止まった知らせ（2026-12-21）。ホームを開く（いちばん上の自分の輪から送り直せる）
+    case uploadStopped
     case passBundle
     case signinMethods
     case conversation(String)
     case activity(AppNotification?)
 
     /// 前面で届いた知らせを、お知らせの未読（ベルの数）として数え直すか。**端末の中で予約した知らせ**
-    /// （見頃・ストーリーが消える前・投稿の完了）と、すれちがいの束はお知らせの出来事ではないので数えない
+    /// （見頃・ストーリーが消える前・投稿の完了と中断）と、すれちがいの束はお知らせの出来事ではないので数えない
     static func countsAsActivity(kind: String?) -> Bool {
         guard let kind else { return true }
-        return ![SeasonReminder.kind, PassBundleNotifier.kind, UploadDoneNotifier.kind, StoryKeepReminder.kind].contains(kind)
+        return ![SeasonReminder.kind, PassBundleNotifier.kind, UploadDoneNotifier.kind, UploadDoneNotifier.stoppedKind,
+                 StoryKeepReminder.kind].contains(kind)
     }
 
     static func resolve(_ userInfo: [AnyHashable: Any]) -> NotificationTap {
         if let destination = SeasonReminder.destination(userInfo) { return .seasonReminder(destination) }
         if StoryKeepReminder.isReminder(userInfo) { return .storyKeepReminder }
         if let tab = UploadDoneNotifier.tab(userInfo) { return .uploadDone(tab) }
+        if userInfo["kind"] as? String == UploadDoneNotifier.stoppedKind { return .uploadStopped }
         if userInfo["kind"] as? String == PassBundleNotifier.kind { return .passBundle }
         if NotificationRouter.isSigninMethods(userInfo) { return .signinMethods }
         if let conversationId = NotificationRouter.dmConversationId(userInfo) { return .conversation(conversationId) }

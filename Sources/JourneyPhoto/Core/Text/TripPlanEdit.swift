@@ -33,6 +33,45 @@ enum TripPlanEdit {
         reordering ? L("完了", "Done") : L("並べ替え", "Reorder")
     }
 
+    // MARK: - 日付と日の数（2026-12-21 判断）
+    //
+    // 前は日付を変えても日の数が変わらず、2日の旅を4日に延ばしても2日目までしか出なかった（「日を追加」を2回押していた）。
+    // 帰着日を越える日に日付を出さない決まり（`TripPlanText.dayHeading`）は変えない
+
+    /// 日付を変えたあとの日程。出発と帰着から決まる日数に合わせる。
+    /// - 足りなければ、空の日を後ろに足す
+    /// - 多ければ、**後ろの空の日だけ**落とす（場所のある日は残す）
+    /// - 出発か帰着が無ければ何も変えない
+    static func fitting(_ days: [TripDay], start: String?, end: String?) -> [TripDay] {
+        guard let count = TripPicker.dayCount(start: start, end: end) else { return days }
+        var out = days
+        while out.count < count { out.append(TripDay()) }
+        return droppingEmptyTail(out, downTo: count)
+    }
+
+    /// 後ろの空の日を、`count` 日になるまで落とす（場所のある日で止まる）
+    static func droppingEmptyTail(_ days: [TripDay], downTo count: Int) -> [TripDay] {
+        var out = days
+        while out.count > max(count, 0), out.last?.items.isEmpty == true { out.removeLast() }
+        return out
+    }
+
+    /// 「日を追加」。後ろに空の日を1日足す。出発と帰着のあるプランで、足した日が帰着を越えるなら帰着も1日延ばす
+    /// （前は、足した日に日付が付かなかった）。上限（`TripPlanService.daysMax`）なら nil
+    static func addingDay(_ days: [TripDay], start: String?, end: String?) -> (days: [TripDay], end: String?)? {
+        guard days.count < TripPlanService.daysMax else { return nil }
+        let out = days + [TripDay()]
+        return (out, endAfterAddingDay(count: out.count, start: start, end: end))
+    }
+
+    /// 日を1日足して `count` 日になったあとの帰着の日
+    static func endAfterAddingDay(count: Int, start: String?, end: String?) -> String? {
+        guard let dated = TripPicker.dayCount(start: start, end: end), count > dated,
+              let last = TripPlanText.date(fromYMD: end),
+              let next = TripPlanText.calendar.date(byAdding: .day, value: 1, to: last) else { return end }
+        return TripPlanText.ymd(next)
+    }
+
     // MARK: - 日を消す
 
     /// 日を消す前に確かめるか。**予定の入った日だけ**（空の日はすぐ消す）。
@@ -147,27 +186,77 @@ enum TripPlanEdit {
         return days.firstIndex { $0.items.contains { SavedSpotsTrip.itemKey($0) == key } }
     }
 
-    /// 先に選んで開くプラン。**出発が近いプラン**（今日以降に出発するもののうち最も早い）→ 旅の最中 →
-    /// 日付の無いプラン → 一覧の先頭。帰着済みは最後
-    static func defaultPlan(_ plans: [TripPlan], today: String) -> TripPlan? {
-        func rank(_ p: TripPlan) -> (Int, String) {
-            let s = p.startDate ?? "", e = p.endDate ?? p.startDate ?? ""
-            if !s.isEmpty, s >= today { return (0, s) }
-            if !s.isEmpty, !e.isEmpty, s <= today, e >= today { return (1, s) }
-            if s.isEmpty && e.isEmpty { return (2, "") }
-            return (3, "")
-        }
-        return plans.enumerated().min { a, b in
-            let (ra, rb) = (rank(a.element), rank(b.element))
-            return ra != rb ? ra < rb : a.offset < b.offset
-        }?.element
+    /// その日にもう入っているか
+    static func contains(_ item: TripItem, in days: [TripDay], day: Int) -> Bool {
+        let key = SavedSpotsTrip.itemKey(item)
+        return days.indices.contains(day) && days[day].items.contains { SavedSpotsTrip.itemKey($0) == key }
     }
 
-    /// 先に選ぶ日。**入れる場所にいちばん近い場所がある日**（直線の距離）。座標が分からなければ最後の日。
-    /// いっぱいの日は選ばない。日が無ければ nil（新しい日に入れる）
-    static func suggestedDay(_ days: [TripDay], coords: Photo.Coords?,
+    /// 今日が旅の日か（出発の日から帰着の日まで。帰着の無いプランは出発の日だけ）
+    static func isOnTrip(_ plan: TripPlan, today: String) -> Bool {
+        guard let start = plan.startDate, !start.isEmpty else { return false }
+        return start <= today && (plan.endDate ?? start) >= today
+    }
+
+    /// 先に選んで開くプラン。**旅の最中のプラン** → 出発が近いプラン（最も早い）→ それ以外（日付の無いプラン・一覧の先頭）。
+    /// 帰着済みのプランは先に選ばない（それしか無ければ nil・何も選ばずに開く）。
+    /// 2026-12-21 判断: 前は出発が近いプランが旅の最中より先で、旅先で見つけた場所が次の旅に入りかけていた
+    static func defaultPlan(_ plans: [TripPlan], today: String) -> TripPlan? {
+        func rank(_ p: TripPlan) -> (Int, String) {
+            if isOnTrip(p, today: today) { return (0, p.startDate ?? "") }
+            if let s = p.startDate, !s.isEmpty { return (1, s) }
+            return (2, "")
+        }
+        return plans.filter { !TripStyle.isFinished(end: $0.endDate ?? $0.startDate, today: today) }
+            .enumerated().min { a, b in
+                let (ra, rb) = (rank(a.element), rank(b.element))
+                return ra != rb ? ra < rb : a.offset < b.offset
+            }?.element
+    }
+
+    /// 旅の最中に、今日より後の日を先に選んでよい近さ（km・まっすぐの距離）。
+    /// 10km は街の中なら車で 20〜30 分（`TripTimes.roughMoveMinutes` の見積もりで 25 分）で、
+    /// その日の予定を大きく変えずに寄れる目安
+    static let nearbyKm = 10.0
+
+    /// 「旅行プランに入れる」で先に選ぶ日（nil は新しい日）。いっぱいの日と、もう入っている日は選ばない。
+    ///
+    /// - 旅の最中: **過ぎた日は選ばない。** 今日（いっぱいなら次の日）。ただし、今日より後にすぐ近く（`nearbyKm`）の
+    ///   場所がある日があり、今日にはすぐ近くの場所が無ければその日（近くへ行く日に寄せる）
+    /// - 旅の前・日付の無いプラン: 今までどおり、入れる場所にいちばん近い場所がある日
+    /// - 選べる日が全部「もう入っている日」なら、その日（主ボタンが「◯日目に入っています」になる）
+    static func suggestedDay(in plan: TripPlan, adding item: TripItem, coords: Photo.Coords?, today: String,
                              coordsOf: (TripItem) -> Photo.Coords?) -> Int? {
-        let open = days.indices.filter { days[$0].items.count < TripPlanService.itemsPerDayMax }
+        let days = plan.days
+        let taken = days.indices.filter { contains(item, in: days, day: $0) }
+        let picked: Int?
+        if isOnTrip(plan, today: today) {
+            let ahead = days.indices.filter { di in
+                guard !taken.contains(di), days[di].items.count < TripPlanService.itemsPerDayMax else { return false }
+                guard let date = TripPlanText.dayDate(index: di, day: days[di], start: plan.startDate, end: plan.endDate)
+                else { return true }
+                return date >= today
+            }
+            let near = ahead.first { di in
+                days[di].items.contains { other in
+                    guard let coords, let c = coordsOf(other) else { return false }
+                    return TravelDistance.kilometers(from: coords, to: c) <= nearbyKm
+                }
+            }
+            picked = near ?? ahead.first
+        } else {
+            picked = suggestedDay(days, coords: coords, skipping: taken, coordsOf: coordsOf)
+        }
+        return picked ?? taken.first
+    }
+
+    /// 旅の前に先に選ぶ日。**入れる場所にいちばん近い場所がある日**（直線の距離）。座標が分からなければ最後の日。
+    /// いっぱいの日と `skipping`（もう入っている日）は選ばない。日が無ければ nil（新しい日に入れる）
+    static func suggestedDay(_ days: [TripDay], coords: Photo.Coords?, skipping: [Int] = [],
+                             coordsOf: (TripItem) -> Photo.Coords?) -> Int? {
+        let open = days.indices.filter {
+            days[$0].items.count < TripPlanService.itemsPerDayMax && !skipping.contains($0)
+        }
         guard !open.isEmpty else { return nil }
         guard let coords else { return open.last }
         var best: (day: Int, km: Double)?

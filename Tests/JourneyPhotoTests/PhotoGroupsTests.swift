@@ -154,4 +154,50 @@ final class MultiPhotoMarkTests: XCTestCase {
         ])
         XCTAssertTrue(ids.isEmpty)
     }
+
+    // MARK: - 1枚だけ開いた投稿に、残りの写真を足す（2026-12-21）
+
+    private func posted(_ id: String, at hour: Int, group: String? = "g", user: String = "me",
+                        published: Bool = true) throws -> Photo {
+        let g = group.map { ",\"groupId\":\"\($0)\"" } ?? ""
+        return try JSONDecoder.api.decode(Photo.self, from: Data(
+            "{\"id\":\"\(id)\",\"src\":\"/\(id).jpg\",\"userId\":\"\(user)\",\"published\":\(published),\"createdAt\":\"2026-12-01T0\(hour):00:00Z\"\(g)}".utf8))
+    }
+
+    /// 投稿の順で、この写真は除く。人の写真と、ほかの投稿は混ぜない
+    func testMissingMatesAreTheRestOfThePost() throws {
+        let opened = try posted("p2", at: 2)
+        let all = [try posted("p3", at: 3), opened, try posted("p1", at: 1), try posted("x", at: 1, group: "other"),
+                   try posted("y", at: 1, user: "someone"), try posted("z", at: 1, group: nil)]
+        XCTAssertEqual(PhotoGroups.missingMates(of: opened, in: all).map(\.id), ["p1", "p3"])
+        XCTAssertTrue(PhotoGroups.missingMates(of: try posted("z", at: 1, group: nil), in: all).isEmpty)
+    }
+
+    /// 自分の一覧には下書きも居る。公開の写真を見ているときは足さない
+    func testMissingMatesLeaveDraftsOut() throws {
+        let all = [try posted("p1", at: 1), try posted("p2", at: 2, published: false), try posted("p3", at: 3, published: false)]
+        XCTAssertTrue(PhotoGroups.missingMates(of: all[0], in: all).isEmpty)
+        XCTAssertEqual(PhotoGroups.missingMates(of: all[1], in: all).map(\.id), ["p1", "p3"], "下書きを見ているときは足す")
+    }
+
+    /// 足しても今見ている写真は替わらず、上の束は投稿の順。開いた並びのほかの写真は動かない
+    func testAddingMatesKeepsTheCurrentPhoto() throws {
+        let opened = try posted("p2", at: 2)
+        let context = [try posted("a", at: 1, group: nil), opened, try posted("b", at: 1, group: nil)]
+        let mates = [try posted("p1", at: 1), try posted("p3", at: 3)]
+        let lineup = PhotoGroups.adding(mates, of: opened, to: context)
+        XCTAssertEqual(lineup.map(\.id), ["a", "p2", "p1", "p3", "b"])
+        let hero = PhotoDetailRules.heroGroup(lineup, current: opened, hiding: ModerationSnapshot())
+        XCTAssertEqual(hero.photos.map(\.id), ["p1", "p2", "p3"])
+        XCTAssertEqual(hero.index, 1, "見ている写真が替わった")
+        let viewer = PhotoDetailRules.viewerLineup(lineup, current: opened, hiding: ModerationSnapshot())
+        XCTAssertEqual(viewer.photos.map(\.id), ["a", "p1", "p2", "p3", "b"])
+        XCTAssertEqual(viewer.index, 2)
+        // もう居る写真は二度足さない・足す物が無ければそのまま
+        XCTAssertEqual(PhotoGroups.adding(mates, of: opened, to: lineup).map(\.id), lineup.map(\.id))
+        XCTAssertEqual(PhotoGroups.adding([], of: opened, to: context).map(\.id), context.map(\.id))
+        // ブロックした人の写真は、今の決まりどおり上の束からも落ちる
+        let blocked = PhotoDetailRules.heroGroup(lineup, current: opened, hiding: ModerationSnapshot(blocked: ["me"]))
+        XCTAssertEqual(blocked.photos.map(\.id), ["p2"])
+    }
 }

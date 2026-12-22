@@ -57,6 +57,9 @@ struct GroupConversationView: View {
     @State private var working = false
     @FocusState private var fieldFocused: Bool
     @State private var threadWidth: CGFloat = 0
+    /// いちばん下の近くにいるか（`DMBottomFollow`）と、離れて読んでいる間に届いた通があるか（`DMNewMessagesButton`）
+    @State private var follow = DMBottomFollow()
+    @State private var hasNew = false
     @State private var showDetail = false
     @State private var profileTarget: String?
     @State private var reportTarget: ReportTarget?
@@ -84,6 +87,9 @@ struct GroupConversationView: View {
     }
 
     private var conversationKey: String { GroupText.conversationId(groupId: groupId) }
+    /// 送っている・送れなかった通の箱と、その置き場（1対1の会話と同じ・`DMOutbox`）
+    private var outbox: DMOutbox { DMOutbox.shared }
+    private var place: TypingDrafts.Place { .group(groupId) }
     private var shownInfo: GroupInfo? { info ?? seed ?? store.groups.groups.first { $0.id == groupId }?.info }
     private var title: String { shownInfo.map(GroupText.title) ?? L("グループ", "Group") }
     private var canSend: Bool { phase == .loaded && canSendHere && !removed }
@@ -113,6 +119,13 @@ struct GroupConversationView: View {
             } else {
                 conversation
             }
+        }
+        // 届いたリンクのうち、このサイトの写真・人・観光スポットは会話の上に積む（1対1と同じ）
+        .modifier(ConversationLinks(notice: $actionError))
+        // 写真の側へ替えると会話は作り直されるので、戻ったら下から見せる
+        .onChange(of: tab) { _, _ in
+            follow = DMBottomFollow()
+            hasNew = false
         }
         // 写真を足したあと: 一言を出し、会話の「写真を足しました」の1行を読み直す
         .onChange(of: album.notice) { _, notice in
@@ -183,6 +196,12 @@ struct GroupConversationView: View {
             await load()
         }
         .task(id: "\(groupId)#\(scenePhase == .active)") { await poll() }
+        // 前に送れなかった通を戻し、離れている間に片づいた通を受け取る（1対1の会話と同じ）
+        .task(id: groupId) {
+            let settlements = outbox.settlements(on: place)
+            log.adopt(outbox.items(on: place))
+            for await settled in settlements { take(settled) }
+        }
         .onAppear { router.conversationOpened(conversationKey) }
         // 打ちかけの文を欄に戻す（1対1の会話と同じ・`TypingDrafts`・2026-11-30）
         .onAppear { if draft.text.isEmpty { draft.text = TypingDrafts.recalled(.group(groupId)) } }
@@ -201,7 +220,7 @@ struct GroupConversationView: View {
     private func edited(old: String, new: String) {
         let kept = PostLimits.limited(old: old, new: new, limit: DMRules.textMax)
         if kept != new { draft.text = kept }
-        // 打ちかけの文を覚える。送るために空にした回は忘れない（送れたら `deliver` が忘れる）
+        // 打ちかけの文を覚える。送るために空にした回は触らない（`keep` が箱へ移してある）
         TypingDrafts.fieldChanged(kept, on: .group(groupId), clearedToSend: clearedToSend)
         clearedToSend = false
         if new == restoredDraft { return }
@@ -302,6 +321,7 @@ struct GroupConversationView: View {
                         DMBubble(text: item.text, mine: true, time: nil,
                                  maxWidth: DMLook.bubbleMaxWidth(container: threadWidth), outgoing: item.phase,
                                  onRetry: { Task { await retry(item.clientId) } })
+                            .modifier(DMUnsentMenu(item: item) { removeUnsent(item.clientId) })
                             .id(item.clientId)
                     }
                     Color.clear.frame(height: 1).id(Self.bottomId)
@@ -309,17 +329,31 @@ struct GroupConversationView: View {
                 .padding(.horizontal, JPSpace.gutter)
                 .padding(.top, JPSpace.xxs)
                 .padding(.bottom, JPSpace.s)
+                .onGeometryChange(for: DMScrollPoint.self) { proxy in DMScrollPoint(proxy) } action: { point in
+                    follow.moved(to: point)
+                    if hasNew, follow.isNear { hasNew = false }
+                }
             }
             .scrollDismissesKeyboard(.interactively)
             .onGeometryChange(for: CGFloat.self) { proxy in proxy.size.width } action: { width in
                 threadWidth = width
             }
-            .onAppear { proxy.scrollTo(Self.bottomId, anchor: .bottom) }
+            // 昔のやりとりから写真や人の頁を開いて戻ったときは、読んでいた所のまま
+            .onAppear { if follow.isNear { proxy.scrollTo(Self.bottomId, anchor: .bottom) } }
             .onChange(of: log.messages.count + log.outgoing.count) { old, new in
+                guard DMBottomScroll.follows(isNear: follow.isNear, sending: log.isSending) else {
+                    if new > old, let last = visible.last, !last.mine, last.id == log.messages.last?.id { hasNew = true }
+                    return
+                }
                 if DMBottomScroll.animates(from: old, to: new) {
                     withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(Self.bottomId, anchor: .bottom) }
                 } else {
                     proxy.scrollTo(Self.bottomId, anchor: .bottom)
+                }
+            }
+            .overlay(alignment: .bottom) {
+                if hasNew {
+                    DMNewMessagesButton { proxy.scrollTo(Self.bottomId, anchor: .bottom) }
                 }
             }
         }
@@ -538,6 +572,8 @@ struct GroupConversationView: View {
             removed = page.state == .removed
             canSendHere = page.canSend
             log.replace(with: fresh, keepingAddedSince: startedWith)
+            // 答えは落ちたが届いていた通は、箱からも外す
+            outbox.remove(Set(log.messages.map(\.id)), on: place)
             phase = .loaded
             // サーバーは読んだ位置を進めた。点と通知センターも合わせる
             store.applyGroups { $0.markingRead(groupId) }
@@ -568,6 +604,7 @@ struct GroupConversationView: View {
         guard sendEnabled(draft.text), !text.isEmpty else { return }
         let clientId = DMRules.newClientId()
         guard log.begin(text: text, clientId: clientId) else { return }
+        keep(clientId)
         clearedToSend = true
         draft.text = ""
         fieldError = nil
@@ -576,7 +613,35 @@ struct GroupConversationView: View {
 
     private func retry(_ clientId: String) async {
         guard !connectivity.isOffline, !log.isSending, let text = log.retry(clientId) else { return }
+        keep(clientId)
         await deliver(text: text, clientId: clientId)
+    }
+
+    /// 送り始めた1通を箱に覚え、打った文を欄の控えから外す（1対1の会話と同じ）
+    private func keep(_ clientId: String) {
+        guard let item = log.outgoing.first(where: { $0.clientId == clientId }) else { return }
+        outbox.put(item, on: place)
+        TypingDrafts.sent(item.text, on: place)
+    }
+
+    /// 送れなかった1通を消す（長押しの「削除」）
+    private func removeUnsent(_ clientId: String) {
+        _ = log.withdraw(clientId)
+        outbox.remove([clientId], on: place)
+    }
+
+    /// 前に開いていた画面から送った1通が片づいた（この画面が送った分は `deliver` が済ませている）
+    private func take(_ settled: DMOutbox.Settled) {
+        switch settled.outcome {
+        case .failed:
+            log.adopt(outbox.items(on: place))
+        case .delivered(let message):
+            log.succeed(settled.clientId, with: message)
+        case .withdrawn(let toField, let reason):
+            guard let back = log.withdraw(settled.clientId) else { return }
+            if toField { returnToField(back) }
+            fieldError = reason
+        }
     }
 
     private func deliver(text: String, clientId: String) async {
@@ -584,28 +649,40 @@ struct GroupConversationView: View {
         do {
             let sent = try await environment.groups.send(groupId, text: text, clientId: clientId)
             log.succeed(clientId, with: sent.asDM)
-            // 送れたときだけ打ちかけの文を忘れる（送っている間に打ち直した文は残す）
-            TypingDrafts.sent(text, on: .group(groupId))
+            outbox.delivered(clientId, on: place, message: sent.asDM)
         } catch let refused as DMService.Refused {
             if refused.status == 404 && refused.code == "notFound" {
                 _ = log.withdraw(clientId)
+                outbox.withdrawn(clientId, on: place)
+                // 打った文は控えに残す
+                TypingDrafts.remember(text, on: place)
                 phase = .unavailable
-            } else if GroupText.returnsToField(code: refused.code) {
-                // 送っている間に打ち足していても、送れなかった文は消さない（後ろに足す・`DMUnsend.draft`・2026-11-26）
-                if let back = log.withdraw(clientId) {
-                    let restored = DMUnsend.draft(current: draft.text, returning: back)
-                    restoredDraft = restored
-                    draft.text = restored
-                    // 会話から戻っていても、欄に戻した文を覚え直す（次に開いたときに欄に戻す）
-                    TypingDrafts.remember(restored, on: .group(groupId))
-                }
+            } else if GroupText.returnsToField(code: refused.code), router.openConversationId == conversationKey {
+                // 会話を見ていない間の断りは、訳を付けて吹き出しに残す（下・`DMSendRules.shown` と同じ考え）
+                if let back = log.withdraw(clientId) { returnToField(back) }
+                outbox.withdrawn(clientId, on: place, toField: true, reason: refused.groupMessage)
                 fieldError = refused.groupMessage
             } else {
-                log.fail(clientId, reason: refused.groupMessage)
+                failed(clientId, reason: refused.groupMessage)
             }
         } catch {
-            log.fail(clientId, reason: (error as? LocalizedError)?.errorDescription ?? L("送れませんでした", "Couldn't send"))
+            failed(clientId, reason: (error as? LocalizedError)?.errorDescription ?? L("送れませんでした", "Couldn't send"))
         }
+    }
+
+    /// 送れなかった: 吹き出しに訳と「もう一度送る」を出す
+    private func failed(_ clientId: String, reason: String) {
+        log.fail(clientId, reason: reason)
+        outbox.failed(clientId, on: place, reason: reason)
+    }
+
+    /// 断られた文を欄に戻す。送っている間に打ち足していても、送れなかった文は消さない（後ろに足す・`DMUnsend.draft`・2026-11-26）
+    private func returnToField(_ back: String) {
+        let restored = DMUnsend.draft(current: draft.text, returning: back)
+        restoredDraft = restored
+        draft.text = restored
+        // 会話から戻っていても、欄に戻した文を覚え直す（次に開いたときに欄に戻す）
+        TypingDrafts.remember(restored, on: .group(groupId))
     }
 
     // MARK: - 操作
@@ -649,6 +726,7 @@ struct GroupConversationView: View {
     /// 抜けた・消した: 一覧から外して閉じる
     private func left() {
         store.applyGroups { $0.removing(groupId) }
+        outbox.removeAll(on: place)
         showDetail = false
         if let onLeft { onLeft() } else { dismiss() }
     }

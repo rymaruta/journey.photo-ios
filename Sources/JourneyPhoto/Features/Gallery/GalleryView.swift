@@ -300,12 +300,15 @@ struct GalleryView: View {
         .navigationDestination(isPresented: $showTripPlans) { TripPlansView() }
         .navigationDestination(item: $requestedSpot) { opened in
             OfficialSpotView(spot: opened.spot, spots: opened.spots, photos: visibleAllPhotos)
+                .id(opened)   // 開いたまま別の観光スポットのリンクを押したとき、前の頁の状態を引き継がない
         }
         .navigationDestination(item: $linkedPhoto) { opened in
             PhotoDetailView(photo: opened.photo, fromPublicFeed: opened.fromPublicFeed, context: [opened.photo])
+                .id(opened)
         }
         .navigationDestination(item: $linkedPerson) { opened in
             UserProfileView(userId: opened.userId)
+                .id(opened)
         }
         // 「新しくなったこと」の項目 → ホームに積む（札 #519）。ホームがまだ出ていなかった回は出たときに受け取る
         .tabRouterHooks { tabRouter in
@@ -405,56 +408,16 @@ struct GalleryView: View {
     /// サイトのリンクで開いた頁をアプリの画面で開く（札 #545 の第2段・2026-12-16）。**開けないときは一言を出す**
     /// （リンクを押したのに、ホームが出ただけで何も起きない、にしない）
     private func openSiteLink(_ link: SiteLink) async {
-        switch link {
-        case .spot(let slug):
-            do {
-                let spots = try await environment.spots.fetchIndex()
-                guard !Task.isCancelled else { return }
-                if let spot = spots.first(where: { $0.slug == slug }) {
-                    requestedSpot = RequestedSpot(spot: spot, spots: spots)
-                } else {
-                    toasts.show(SiteLinkText.spotGone, kind: .failure)
-                }
-            } catch {
-                guard !Task.isCancelled else { return }
-                showRetry(SiteLinkText.spotFailed, link: link)
-            }
-        case .person(let userId):
-            openLinkedPerson(userId)
-        case .pass(let pass):
-            do {
-                let userId = try await ProfileQRSources.current(api: environment.api).resolve(pass: pass)
-                guard !Task.isCancelled else { return }
-                if let userId {
-                    openLinkedPerson(userId)
-                } else {
-                    toasts.show(SiteLinkText.passNotValid, kind: .failure)
-                }
-            } catch {
-                guard !Task.isCancelled else { return }
-                showRetry(SiteLinkText.passCheckFailed, link: link)
-            }
-        case .photo(let photoId):
-            // 写真1枚を読む口は無いので、取り直した一覧と自分の写真から探す（お知らせの `findPhoto` と同じ考え）
-            let published = try? await environment.gallery.fetchPhotos(force: true)
-            let mine = await ownPhotosForLink()
-            guard !Task.isCancelled else { return }
-            let visible = published.map { hidden.snapshot.visible($0) }
-            switch SiteLinkPhotoLookup.find(photoId, published: visible, mine: mine, offline: connectivity.isOffline) {
-            case .found(let photo, let fromPublicFeed):
-                linkedPhoto = LinkedPhoto(photo: photo, fromPublicFeed: fromPublicFeed)
-            case .gone:
-                toasts.show(NotificationText.photoGoneMessage, kind: .failure)
-            case .failed:
-                showRetry(NotificationText.photoOpenFailedMessage, link: link)
-            }
+        let found = await SiteLinkFinder.find(link, environment: environment, me: auth.userId, hiding: hidden.snapshot,
+                                              offline: connectivity.isOffline)
+        guard !Task.isCancelled else { return }
+        switch found {
+        case .target(.spot(let spot)): requestedSpot = spot
+        case .target(.photo(let photo)): linkedPhoto = photo
+        case .target(.person(let userId)): openLinkedPerson(userId)
+        case .gone(let text): toasts.show(text, kind: .failure)
+        case .failed(let text): showRetry(text, link: link)
         }
-    }
-
-    /// 自分の写真（下書き・非公開も）。ログインしていない・読めなかったら空
-    private func ownPhotosForLink() async -> [Photo] {
-        guard auth.userId != nil else { return [] }
-        return (try? await environment.photos.myPhotos()) ?? []
     }
 
     /// 自分の頁ならマイページへ（人の頁の形で自分を出さない）。ほかの人は人の頁を積む

@@ -36,6 +36,10 @@ final class InputPlaceholderTests: XCTestCase {
         "Features/Messages/GroupDetailView.swift": [
             #"TextField(L("グループの名前", "Group name"), text: $renameText)"#,
         ],
+        // 旅行プランの題（2026-12-21・グループの名前を変えると同じ確かめの画面の欄）
+        "Features/Trips/TripTitleButton.swift": [
+            #"TextField(L("旅行プランの題", "Trip title"), text: $text)"#,
+        ],
         "Features/Trips/TripPlanDetailView.swift": [
             #"TextField(L("例: 朝いちばんに行く", "e.g. Go first thing in the morning"), text: $noteText)"#,
         ],
