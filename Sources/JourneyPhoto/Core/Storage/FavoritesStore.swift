@@ -96,6 +96,8 @@ final class FavoritesStore: ObservableObject {
             next = merged
         }
         ids = next
+        // この端末で外した後に Web や別の端末で付け直した分。印が残ると「いいねした写真」に出なかった（`listedIds`）
+        removedHere.subtract(next)
         defaults.set(Array(ids), forKey: key(for: userId))
     }
 

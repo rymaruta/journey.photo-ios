@@ -38,7 +38,7 @@ final class LongUseLimitsTests: XCTestCase {
         StubProtocol.respond(status: 200, body: #"{"saved":true,"slugs":[]}"#)
         let store = wishlist(500)
         let outcome = await WishlistSync.toggle("SPOT-new", store: store, service: SavedSpotService(api: api))
-        XCTAssertEqual(outcome, .full)
+        XCTAssertEqual(outcome, .full(removing: 1))
         XCTAssertFalse(store.contains("SPOT-new"))
         XCTAssertEqual(StubProtocol.requests, [], "送ると一番古い場所が消える")
         XCTAssertEqual(WishlistSync.notice(for: outcome)?.text, "行きたい場所は500か所までです。どこかを外すと入れられます")
@@ -55,6 +55,23 @@ final class LongUseLimitsTests: XCTestCase {
         XCTAssertEqual(added, .synced(wanted: true))
     }
 
+    /// 上限を超えて持っている人には、1か所外しても入らないので数で言う
+    func testOverfullWishlistSaysHowManyToRemove() async {
+        let outcome = await WishlistSync.toggle("SPOT-new", store: wishlist(503), service: SavedSpotService(api: api))
+        XCTAssertEqual(outcome, .full(removing: 4))
+        XCTAssertEqual(WishlistSync.notice(for: outcome)?.text, "行きたい場所は500か所までです。4か所外すと入れられます")
+    }
+
+    /// Web で付け直したいいねは、この端末で外した印が残っていても「いいねした写真」に出る
+    func testRelikedElsewhereComesBackToTheList() {
+        let likes = FavoritesStore(defaults: UserDefaults(suiteName: UUID().uuidString)!)
+        likes.use(userId: "u1")
+        likes.set("付け直した", favorite: false)
+        likes.set("外したまま", favorite: false)
+        likes.replace(with: ["付け直した"], for: "u1", since: likes.syncMark)
+        XCTAssertEqual(likes.listedIds(server: ["付け直した", "外したまま"]), ["付け直した"])
+    }
+
     /// 🔴 端末にしか無い分を送る同期でも、上限を超えて送らない（残りは端末に残す）
     func testSyncSendsOnlyWhatFits() async throws {
         let server = (0..<499).map { "SPOT-s\($0)" }
@@ -69,27 +86,35 @@ final class LongUseLimitsTests: XCTestCase {
 
     // MARK: - Pro の支払い
 
-    private func subscription(needsPayment: Bool, willAutoRenew: Bool = true) -> ProSubscriptionState {
+    private func subscription(_ payment: ProSubscriptionState.Payment) -> ProSubscriptionState {
         ProSubscriptionState(plan: .monthly, renewalDate: Date(timeIntervalSince1970: 1_800_000_000),
-                             willAutoRenew: willAutoRenew, displayPrice: "¥500", needsPayment: needsPayment)
+                             willAutoRenew: true, displayPrice: "¥500", payment: payment)
     }
 
-    /// 🔴 支払いに失敗している間は、過ぎた日付ではなく理由を出す
-    func testPaymentProblemReplacesThePastDate() {
-        let failing = subscription(needsPayment: true)
-        XCTAssertEqual(ProStatusText.renewalLine(state: failing), "お支払いを確認できませんでした")
-        XCTAssertEqual(ProStatusText.settingsDetail(isPro: true, state: failing),
-                       "お支払いを確認できませんでした、App Store で管理")
-        XCTAssertTrue(ProStatusText.renewalLine(state: subscription(needsPayment: false))?.hasPrefix("次の更新") == true)
+    private let problem = "お支払いを確認できませんでした、App Store で管理"
+
+    /// 🔴 猶予の間は、過ぎた日付ではなく理由を出す
+    func testGraceReplacesThePastDate() {
+        XCTAssertEqual(ProStatusText.renewalLine(isPro: true, state: subscription(.grace)), "お支払いを確認できませんでした")
+        XCTAssertEqual(ProStatusText.settingsDetail(isPro: true, state: subscription(.grace)), problem)
+        XCTAssertTrue(ProStatusText.renewalLine(isPro: true, state: subscription(.fine))?.hasPrefix("次の更新") == true)
+    }
+
+    /// 🔴 **別の Apple ID で払い直した人に言わない**（サーバーは Pro・この端末には前の購読がやり直しのまま残る）。
+    /// 過ぎた日付も出さない。Pro か分からないときも言わない
+    func testRetryingIsSilentWhileTheServerSaysPro() {
+        for isPro in [true, nil] as [Bool?] {
+            XCTAssertNil(ProStatusText.renewalLine(isPro: isPro, state: subscription(.retrying)))
+            XCTAssertEqual(ProStatusText.settingsDetail(isPro: isPro, state: subscription(.retrying)), "App Store で管理")
+        }
     }
 
     /// Pro が切れた後も、もう一度買う案内ではなく支払い方法を直す所へ
     func testPaymentProblemLeadsToManageEvenWithoutPro() {
-        XCTAssertEqual(ProStatusText.settingsAction(isPro: false, needsPayment: true), .manage)
-        XCTAssertEqual(ProStatusText.settingsAction(isPro: false), .paywall)
-        XCTAssertEqual(ProStatusText.settingsAction(isPro: true, needsPayment: true), .page)
-        XCTAssertEqual(ProStatusText.settingsDetail(isPro: false, state: subscription(needsPayment: true)),
-                       "お支払いを確認できませんでした、App Store で管理")
+        XCTAssertEqual(ProStatusText.settingsAction(isPro: false, state: subscription(.retrying)), .manage)
+        XCTAssertEqual(ProStatusText.settingsAction(isPro: false, state: subscription(.fine)), .paywall)
+        XCTAssertEqual(ProStatusText.settingsAction(isPro: true, state: subscription(.grace)), .page)
+        XCTAssertEqual(ProStatusText.settingsDetail(isPro: false, state: subscription(.retrying)), problem)
     }
 
     // MARK: - すれちがいの持ち主

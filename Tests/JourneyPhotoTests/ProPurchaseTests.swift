@@ -293,13 +293,13 @@ final class ProPurchaseTests: XCTestCase {
     func testRenewalLineForProPage() {
         let renewing = ProSubscriptionState(plan: .monthly, renewalDate: date("2027-01-09T03:00:00Z"),
                                             willAutoRenew: true, displayPrice: nil)
-        XCTAssertEqual(ProStatusText.renewalLine(state: renewing, now: date("2026-12-21T03:00:00Z"), timeZone: tokyo),
+        XCTAssertEqual(ProStatusText.renewalLine(isPro: true, state: renewing, now: date("2026-12-21T03:00:00Z"), timeZone: tokyo),
                        "次の更新 2027年1月9日")
         let ending = ProSubscriptionState(plan: .monthly, renewalDate: date("2026-12-30T03:00:00Z"),
                                           willAutoRenew: false, displayPrice: nil)
-        XCTAssertEqual(ProStatusText.renewalLine(state: ending, now: date("2026-12-21T03:00:00Z"), timeZone: tokyo), "12月30日まで")
-        XCTAssertNil(ProStatusText.renewalLine(state: nil))
-        XCTAssertNil(ProStatusText.renewalLine(state: ProSubscriptionState(plan: .yearly, renewalDate: nil,
+        XCTAssertEqual(ProStatusText.renewalLine(isPro: true, state: ending, now: date("2026-12-21T03:00:00Z"), timeZone: tokyo), "12月30日まで")
+        XCTAssertNil(ProStatusText.renewalLine(isPro: true, state: nil))
+        XCTAssertNil(ProStatusText.renewalLine(isPro: true, state: ProSubscriptionState(plan: .yearly, renewalDate: nil,
                                                                           willAutoRenew: true, displayPrice: nil)))
     }
 

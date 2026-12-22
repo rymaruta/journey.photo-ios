@@ -36,7 +36,8 @@ final class WishlistStore: ObservableObject {
     /// サーバーが持てる数（`savedSpots.ts` の `SAVED_SPOTS_MAX`）。**超えて送ると、一番古い場所が黙って消える**ので、
     /// 足す前に端末で止める（`WishlistSync.apply`・`sync`）
     nonisolated static let limit = 500
-    var isFull: Bool { spotIds.count >= Self.limit }
+    /// 新しく1か所入れるのに、先に外す数（0 なら入る）。**未ログインで押した分を引き継ぐと、上限を超えて持つことがある**
+    var excess: Int { max(0, spotIds.count + 1 - Self.limit) }
 
     private let defaults: UserDefaults
     private var userId: String?

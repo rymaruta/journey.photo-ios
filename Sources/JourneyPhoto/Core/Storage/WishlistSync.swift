@@ -29,8 +29,8 @@ enum WishlistSync {
         /// 端末では外したが、外す要求がサーバーに届かなかった（未送信のはずの鍵）。
         /// サーバーに在ったなら次の同期で戻る
         case removedOnThisDevice
-        /// もう入らない（`WishlistStore.limit`）。控えも変えていない
-        case full
+        /// もう入らない（`WishlistStore.limit`）。`removing` か所外せば入る。控えは変えていない
+        case full(removing: Int)
         /// 何もしなかった（空の鍵・送っている最中の連打）
         case ignored
     }
@@ -67,7 +67,7 @@ enum WishlistSync {
                               store: WishlistStore, service: SavedSpotService) async -> Outcome {
         guard !key.isEmpty, !store.isSending(key) else { return .ignored }
         // 🔴 **入る数を超えたら足さない。** サーバーは超えた分だけ一番古い場所を落とす（知らせも無い）。外すのは止めない
-        if wanted, !store.contains(key), store.isFull { return .full }
+        if wanted, !store.contains(key), store.excess > 0 { return .full(removing: store.excess) }
         // 戻すのは押した人の控えだけ（待っている間に人が替わったら書かない）
         let owner = store.owner
         // **未送信の鍵を外すのは端末の中だけで済む**（直前の同期でサーバーに無かった鍵）。
@@ -133,9 +133,10 @@ enum WishlistSync {
                 ? L("行きたい場所に入れられませんでした", "Couldn't add to Want to go")
                 : L("行きたい場所から外せませんでした", "Couldn't remove from Want to go")
             return ("\(head)（\(message)）", .failure)
-        case .full:
-            return (L("行きたい場所は\(WishlistStore.limit)か所までです。どこかを外すと入れられます",
-                      "You can save up to \(Plural.count(WishlistStore.limit, "place")). Remove one to add another."), .failure)
+        case .full(let removing):
+            let limit = WishlistStore.limit
+            return (L("行きたい場所は\(limit)か所までです。" + (removing > 1 ? "\(removing)か所" : "どこかを") + "外すと入れられます",
+                      "You can save up to \(Plural.count(limit, "place")). Remove \(removing) to add another."), .failure)
         case .removedOnThisDevice:
             // 知らせは2行まで（`ToastOverlay`）。注意の印で出す（✓ だと「残るかも」と食い違う）
             // サーバーに在った鍵なら、次の同期でこの端末にも戻る（言い切らない）
@@ -180,7 +181,7 @@ enum WishlistSync {
     ///   - mark: **最初の await の前に**取った `store.syncMark`
     ///   - isCurrent: いまもその人がログインしているか。**待つたびに見る**
     ///     （ストアがまだ前の人を指していることがある——`AccountListSync.run` と同じ照合）
-    /// - Returns: サーバーの一覧を取れたか（取れなければ、裏から戻ったときに取り直す・`AccountListSync.isDue`）
+    /// - Returns: サーバーの一覧を取れたか（取れなければ、裏から戻ったときに取り直す・`AccountListSync.returned`）
     @discardableResult
     static func sync(owner: String, since mark: LocalEdits.Mark,
                      store: WishlistStore, service: SavedSpotService,
