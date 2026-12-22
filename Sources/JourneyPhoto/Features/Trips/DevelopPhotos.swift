@@ -9,15 +9,20 @@ enum DevelopPhotos {
     ///
     /// 1枚も読めなければ（iCloud にある写真を圏外で読んだ回など）投稿の画面は開かず、知らせと「もう一度」を出す（2026-12-22。
     /// 前は押しても何も起きず、ホームの札だけが消えていた）。何枚か読めなければ、開いた投稿の画面で枚数を言う。
-    /// `opened` は投稿の画面を開くときに1回だけ呼ぶ（ホームは、ここで初めて札を下ろす）
+    /// `opened` は投稿の画面を開くときに1回だけ呼ぶ（ホームは、ここで初めて札を下ろす）。
+    /// `loading` は読み始めに true、読めなかったときに false で呼ぶ（読む間、ホームの札をもう一度押させない）
     @MainActor
     static func openUploadScreen(ids: [String], trip: LibraryTrip, published: Bool = DevelopTrips.startsPublic,
-                                 toasts: ToastCenter, opened: @escaping @MainActor () -> Void = {}) {
+                                 toasts: ToastCenter, loading: @escaping @MainActor (Bool) -> Void = { _ in },
+                                 opened: @escaping @MainActor () -> Void = {}) {
+        loading(true)
         Task {
             let loaded = await prepare(ids: ids, trip: trip)
             guard !loaded.photos.isEmpty else {
+                loading(false)
                 toasts.show(unreadable, kind: .failure, actionTitle: Labels.Common.retry) {
-                    openUploadScreen(ids: ids, trip: trip, published: published, toasts: toasts, opened: opened)
+                    openUploadScreen(ids: ids, trip: trip, published: published, toasts: toasts, loading: loading,
+                                     opened: opened)
                 }
                 return
             }

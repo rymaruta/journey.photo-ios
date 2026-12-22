@@ -79,6 +79,7 @@ final class TripTogetherTests: XCTestCase {
         // 読んでいる間に自分の直しを送り終えた。届いた姿は自分の直しより前のもの
         let saved = plan(rev: 2, days: [[kiyomizu, nishiki]])
         XCTAssertEqual(TripTogether.step(asked: a, now: saved, fresh: a, mayReplace: true), .askAgain, "古い姿に戻した")
+        XCTAssertEqual(TripTogether.step(asked: saved, now: saved, fresh: a, mayReplace: true), .askAgain, "前の版の姿に戻した")
         XCTAssertEqual(TripTogether.step(asked: a, now: a, fresh: a, mayReplace: true), .same)
         XCTAssertEqual(TripTogether.step(asked: a, now: a, fresh: nil, mayReplace: true), .same, "読めなかった回で上書きした")
     }

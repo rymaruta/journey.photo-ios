@@ -49,6 +49,8 @@ enum TripTogether {
     /// 届いた答えを使ってよいか。`asked` は読み始めたときの姿、`now` は届いたときの姿（2026-12-22）
     static func step(asked: TripPlan?, now: TripPlan?, fresh: TripPlan?, mayReplace: Bool) -> Step {
         guard mayReplace, asked == now else { return .askAgain }
+        // サーバーが少し古い姿を返した回は使わない（保存した直後の読み直しで、足した場所が一度消えて見える）
+        if let seen = now?.share?.rev, let got = fresh?.share?.rev, got < seen { return .askAgain }
         guard let fresh, let now, changed(before: now, after: fresh) else { return .same }
         return .show(before: now, after: fresh)
     }
