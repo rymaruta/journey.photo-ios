@@ -69,6 +69,7 @@ struct PassCardContent: Identifiable, Equatable {
     static func == (lhs: PassCardContent, rhs: PassCardContent) -> Bool {
         lhs.card == rhs.card && lhs.photo.id == rhs.photo.id && lhs.owner?.userId == rhs.owner?.userId
             && lhs.owner?.showsPassFace == rhs.owner?.showsPassFace
+            && lhs.owner?.name == rhs.owner?.name
             && lhs.fromPrefecture == rhs.fromPrefecture && lhs.meetingCount == rhs.meetingCount
     }
 }

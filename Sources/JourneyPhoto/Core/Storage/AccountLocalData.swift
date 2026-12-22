@@ -10,6 +10,7 @@ import Foundation
 ///
 /// **鍵の形は各控えが持つ**（ここで綴りを写すと、片方だけ変えたときに
 /// 消し損ねる）。ここは呼ぶ順番を1か所にまとめるだけ。
+/// 人ごとの鍵を持つ型がここに無ければ `Tools/check-config.py` が落ちる。
 @MainActor
 enum AccountLocalData {
 
@@ -120,6 +121,13 @@ enum AccountLocalData {
         FirstPhotoInviteMemory(defaults: defaults).removeAll(for: userId)
         // ホームの見方、発見フィードで見た写真と出さない写真（2026-12-16・頁31）
         DiscoverFeedMemory(defaults: defaults).removeAll(for: userId)
+        // ホームの札と輪の控え（現像室の進み具合・1年前の輪を見た日と出した日・留守の間のまとめ・行きたい場所の近く・2026-12-22）
+        DevelopProgressStore(defaults: defaults).removeData(for: userId)
+        YearAgoRingStore(defaults: defaults).removeData(for: userId)
+        AwayDigestMemory(defaults: defaults).removeData(for: userId)
+        NearbyWish.removeData(for: userId, defaults: defaults)
+        // 運営の画面の確認と操作の記録（2026-12-22）
+        AdminDeviceStore.removeData(for: userId, defaults: defaults)
         // 共有のために書いた旅の一冊の画像（表紙の写真を含む）
         TripBookCard.removeAll()
         if let username, !username.isEmpty {

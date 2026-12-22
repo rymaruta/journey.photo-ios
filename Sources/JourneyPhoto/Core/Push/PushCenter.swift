@@ -125,10 +125,14 @@ final class PushCenter: ObservableObject {
         guard defaults.bool(forKey: Self.ownerKnownKey) else { return true }
         return owner.map { $0 != userId } ?? false
     }
-    /// サーバーに預けられた（登録・引き取り）。**2つの印をこの人にする**
-    private func noteRegistered(by userId: String) {
+    /// サーバーに最後に送れた時間帯。**通知の「夜」はサーバーがこの時間帯で決める**ので、
+    /// 違う国へ移ったまま送り直さないと、前の国の夜で知らせが止まる（`apply`）。人ではなく端末に付く
+    private static let registeredTimeZoneKey = "photo-gallery-push-registered-timezone"
+    /// サーバーに預けられた（登録・引き取り）。**2つの印をこの人にし、送った時間帯を覚える**
+    private func noteRegistered(by userId: String, timeZone: String) {
         owner = userId
         registeredOwner = userId
+        defaults.set(timeZone, forKey: Self.registeredTimeZoneKey)
     }
     /// この人の認証でサーバーから外せた。**この人の印だけ消す**——前の人の印
     /// （預け直しが落ちて残ったもの）は、この人の認証では外れていない
@@ -148,6 +152,9 @@ final class PushCenter: ObservableObject {
     /// 許可を尋ねる（OS のダイアログ）。試験で差し替える——本物は答える人のいない試験で
     /// 返ってこず、Mac の試験が2時間止まった（2026-10-11）
     private let requestPermission: () async throws -> Bool
+    /// いまの端末の時間帯。試験で差し替える。**読む前に端末の値を読み直させる**——`TimeZone.current` は
+    /// アプリが動いている間は前の値を持ち続けることがある
+    private let currentTimeZone: () -> String
 
     init(service: @escaping () -> PushService = { PushService(api: .app()) },
          defaults: UserDefaults = .standard,
@@ -162,6 +169,10 @@ final class PushCenter: ObservableObject {
          requestPermission: @escaping () async throws -> Bool = {
              try await UNUserNotificationCenter.current()
                  .requestAuthorization(options: [.alert, .badge, .sound])
+         },
+         currentTimeZone: @escaping () -> String = {
+             NSTimeZone.resetSystemTimeZone()
+             return TimeZone.current.identifier
          }) {
         self.service = service
         self.defaults = defaults
@@ -169,6 +180,7 @@ final class PushCenter: ObservableObject {
         self.readAuthorization = readAuthorization
         self.readPermission = readPermission
         self.requestPermission = requestPermission
+        self.currentTimeZone = currentTimeZone
         self.isEnabled = defaults.bool(forKey: Self.legacyEnabledKey)
     }
 
@@ -280,8 +292,12 @@ final class PushCenter: ObservableObject {
         // 判断すると、自分でオフにしたのに再起動で復活する
         // 待っている間にログアウト・退会が始まっていたら預けない
         guard userId != nil, isEnabled, isAuthorized, !isSigningOut else { return }
-        // 同じ人で預けてあるなら繋ぎ直さない（前面に戻るたびに登録を流さない）
-        if previous == userId, isRegistered { return }
+        // 同じ人で預けてあるなら繋ぎ直さない（前面に戻るたびに登録を流さない）。
+        // **時間帯が変わっていたら、同じトークンで送り直す**（違う国へ着いた。上書きなので増えない）
+        if previous == userId, isRegistered {
+            if defaults.string(forKey: Self.registeredTimeZoneKey) != currentTimeZone() { await registerIfPossible() }
+            return
+        }
         // トークンは復元や入れ直しで変わる。**預け直すのは APNs が
         // 返してきた新しいトークン**——手元の古い値を送ると、他人の端末の
         // 枠（`DEVICES_MAX`）を食ったまま 410 が出るまで残る
@@ -414,8 +430,9 @@ final class PushCenter: ObservableObject {
     /// 次の `use` でやり直せる。受け取る人は外さない（外すと、このあと APNs
     /// からトークンが返らなかった回に、その人の通知まで止まる）
     private func releasePreviousOwner(token: String, as userId: String) async {
-        guard (try? await service().register(token: token)) != nil else { return }
-        noteRegistered(by: userId)
+        let timeZone = currentTimeZone()
+        guard (try? await service().register(token: token, timeZone: timeZone)) != nil else { return }
+        noteRegistered(by: userId, timeZone: timeZone)
         if self.userId != userId { await settleLateRegistration() }
     }
 
@@ -533,11 +550,12 @@ final class PushCenter: ObservableObject {
     /// 試験から失敗の経路を通すため internal（画面からは呼ばない）
     func registerIfPossible() async {
         guard let token, let owner = userId, isEnabled, isAuthorized, !isSigningOut else { return }
+        let timeZone = currentTimeZone()
         do {
-            try await service().register(token: token)
+            try await service().register(token: token, timeZone: timeZone)
             // **呼んだ時点の人を控える**（返ってくる間に替わっていても、
             // サーバーに預けたのはこの人の宛先・次の `use` が引き取る手がかり）
-            noteRegistered(by: owner)
+            noteRegistered(by: owner, timeZone: timeZone)
             // 画面の「預けてある」は、いまの人のぶんだけ
             guard userId == owner else {
                 await settleLateRegistration()

@@ -165,7 +165,7 @@ struct TrunkOpenView: View {
         }
         // 乗車券は端末の中の帳から。届いているのに写真がまだ引けていなければ、帳と同じ口で引く
         if pass.hasDelivered(), ticketContents.isEmpty {
-            await pass.resolve(gallery: environment.gallery, profiles: environment.profiles)
+            await pass.resolve(gallery: environment.gallery, profiles: environment.profiles, scope: .photosOnly)
         }
         guard profile == nil else { return }
         do {

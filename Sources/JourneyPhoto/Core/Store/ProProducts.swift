@@ -316,9 +316,35 @@ struct ProSubscriptionState: Equatable {
     let willAutoRenew: Bool
     /// 値段（StoreKit の字。読めなければ nil）
     let displayPrice: String?
+    var payment: Payment = .fine
+
+    /// 更新の支払い。`fine` でない間、`renewalDate` はもう過ぎている
+    enum Payment: Equatable {
+        case fine
+        /// 失敗したが、猶予の間（この購読でまだ使える）
+        case grace
+        /// 失敗し、App Store が請求をやり直している（この購読の権利は切れている）
+        case retrying
+    }
+
+    /// 「お支払いを確認できませんでした」と言ってよいか。
+    ///
+    /// 🔴 **やり直しの間は、サーバーが Pro でないと言ったときだけ。** 別の Apple ID で払い直した人は Pro なのに、
+    /// この端末の App Store には前の購読がやり直しのまま（最長60日）残り、払っているのに言い続ける。
+    /// プロフィールが読めていない（nil）ときも言わない
+    func hasPaymentProblem(isPro: Bool?) -> Bool {
+        switch payment {
+        case .fine: return false
+        case .grace: return true
+        case .retrying: return isPro == false
+        }
+    }
 }
 
 enum ProStatusText {
+
+    /// 支払いができていないときの1行（過ぎた「次の更新」の代わり）
+    static var paymentProblem: String { L("お支払いを確認できませんでした", "We couldn't confirm your payment") }
 
     /// 「11月9日」（今年）か「2027年10月9日」。2026-11-30 判断: アプリの日付の書き方（`TakenDay.label`）にそろえた。
     /// 前は板 43 の「2026.11.09」で、ここだけ別の形だった
@@ -333,6 +359,8 @@ enum ProStatusText {
     /// - Pro で、この端末の App Store で買った定期購入が読めた → 「次の更新 11月9日、App Store で管理」。
     ///   解約を予約していれば「次の更新」の代わりに「11月9日まで」
     /// - Pro だが読めない（別の Apple ID・読み込み中）→ 「App Store で管理」だけ
+    /// - 更新の支払いができていない（`hasPaymentProblem`）→ 「お支払いを確認できませんでした、App Store で管理」
+    ///   （Pro が切れていても・2026-12-22）
     /// - Pro でない → 値段と、案内の一言。**値段は App Store の字**（`monthlyPrice`・`Product.displayPrice`）。
     ///   読めないときだけ板の値段（2026-10-09 判断: 日本以外の App Store では円ではないのに「¥500」と出ていた）
     /// - プロフィールが読めていない（`isPro` が nil）→ Pro と同じ形（「App Store で管理」）。案内の値段は出さない
@@ -342,19 +370,24 @@ enum ProStatusText {
     static func settingsDetail(isPro: Bool?, state: ProSubscriptionState?, monthlyPrice: String? = nil,
                                now: Date = Date(), timeZone: TimeZone = .current) -> String {
         let manage = L("App Store で管理", "manage in App Store")
-        if isPro == false {
+        if isPro == false, state?.hasPaymentProblem(isPro: isPro) != true {
             let price = monthlyPrice ?? ProPlan.monthly.fallbackPrice
             return L("月 \(price) から。サポーターバッジ付き", "From \(price)/month. Includes the supporter badge")
         }
-        guard let when = renewalLine(state: state, now: now, timeZone: timeZone) else {
+        guard let when = renewalLine(isPro: isPro, state: state, now: now, timeZone: timeZone) else {
             return L("App Store で管理", "Manage in App Store")
         }
         return when + L("、", ", ") + manage
     }
 
     /// 「次の更新 1月9日」、解約の予約をしていれば「1月9日まで」。日が分からなければ nil（Pro の頁の上の札・設定の行の2行目）
-    static func renewalLine(state: ProSubscriptionState?, now: Date = Date(), timeZone: TimeZone = .current) -> String? {
-        guard let state, let date = state.renewalDate else { return nil }
+    ///
+    /// 🔴 支払いができていない間は日付を出さない——App Store の期限はもう過ぎていて、「次の更新 12月9日」が昨日の日付で残った
+    static func renewalLine(isPro: Bool?, state: ProSubscriptionState?, now: Date = Date(),
+                            timeZone: TimeZone = .current) -> String? {
+        guard let state else { return nil }
+        if state.hasPaymentProblem(isPro: isPro) { return paymentProblem }
+        guard state.payment == .fine, let date = state.renewalDate else { return nil }
         let day = self.day(date, now: now, timeZone: timeZone)
         return state.willAutoRenew ? L("次の更新 \(day)", "Renews \(day)") : L("\(day)まで", "Until \(day)")
     }
@@ -376,9 +409,12 @@ enum ProStatusText {
     /// 2026-12-21 判断（板「journey.photo 最高の案」18m・ひゃんさんの許可「最高の案作業していいよ！」）: Pro の人は Pro の頁へ
     /// （前は App Store の管理が開くだけで、Pro の機能は設定の3つの節と、すれちがい、トランクに分かれていた）。
     /// 管理は Pro の頁の上の札から開く。読めていない人は今までどおり管理
-    static func settingsAction(isPro: Bool?) -> SettingsAction {
+    ///
+    /// 支払いができていない人（`hasPaymentProblem`）が Pro でなくなっていたら、案内（もう一度買う）ではなく管理へ——直すのは支払い方法
+    static func settingsAction(isPro: Bool?, state: ProSubscriptionState? = nil) -> SettingsAction {
         switch isPro {
         case true?: return .page
+        case false? where state?.hasPaymentProblem(isPro: isPro) == true: return .manage
         case false?: return .paywall
         case nil: return .manage
         }
