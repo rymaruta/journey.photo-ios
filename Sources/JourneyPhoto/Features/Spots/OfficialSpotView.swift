@@ -181,7 +181,16 @@ struct OfficialSpotView: View {
                                                          siteBase: AppConfig.siteBaseURL))
     }
 
+    /// 「見どころを聞く」の持ち主（2026-12-22）。場所ごとに分ける（近くの観光スポットのページを重ねて開ける）
+    private var talkOwner: SpotTalkReader.Owner { SpotTalkReader.Owner(screen: "spot.\(spot.slug)", place: spot.slug) }
+
     var body: some View {
+        page
+            .safeAreaInset(edge: .bottom, spacing: 0) { SpotTalkBand(screen: talkOwner.screen) }
+            .modifier(SpotTalkScreen())
+    }
+
+    private var page: some View {
         ScrollView {
             // v2（2026-10-14）: 間は 20 で一つにそろえる（板 SpotDetail は頭の段 12・節の間 32。
             // 下書きの帯・説明の帯が節の間に挟まるので、一つの値にした）
@@ -740,7 +749,9 @@ struct OfficialSpotView: View {
                 VStack(alignment: .leading, spacing: JPSpace.s) {
                     SpotDetailParts.sectionHeader(L("この観光スポットの魅力", "What makes it special"),
                                                   eyebrow: SpotScreen.sectionEyebrow(.about).text,
-                                                  spoken: SpotScreen.sectionEyebrow(.about).spoken)
+                                                  spoken: SpotScreen.sectionEyebrow(.about).spoken) {
+                        SpotTalkButton(owner: talkOwner, source: body, look: .heading)
+                    }
                     if let text = body.description {
                         Text(text)
                             .font(JPFont.body)
@@ -1443,6 +1454,7 @@ struct OfficialSpotView: View {
         Button {
             // 「最初の1枚」と言ってよいかは、押した時点で0枚と読めていたかで決める（`FirstPhoto.announces`）
             firstAtOpen = FirstPhoto.announces(photosKnown: photosKnown, count: linked.count) && !postedHere
+            SpotTalkReader.shared.stop()
             showUpload = true
         } label: {
             Label(Self.postLabel(hasLinked: !linked.isEmpty), systemImage: "camera")

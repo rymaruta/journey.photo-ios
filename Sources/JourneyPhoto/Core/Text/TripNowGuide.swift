@@ -108,6 +108,11 @@ struct TripNowGuide: Equatable {
         }
     }
 
+    /// 「見どころを聞く」で読む本文（撮影地は本文を持たない）
+    func talk(_ kind: Kind) -> SpotBody? {
+        kind == .spot ? body?.body : nil
+    }
+
     // MARK: - ここで撮られた写真
 
     /// 札に並べる写真。上に大きく出した1枚は繰り返さない。無ければ段ごと出さない

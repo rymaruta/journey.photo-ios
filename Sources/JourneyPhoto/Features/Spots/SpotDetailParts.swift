@@ -113,7 +113,13 @@ enum SpotDetailParts {
     ///   - eyebrow: 眉の字（「ABOUT」「LIGHT · 時間帯」）。無ければ見出しだけ
     ///   - spoken: 眉の読み上げ（英字の眉を日本語で読ませる）
     static func sectionHeader(_ title: String, eyebrow: String? = nil, spoken: String? = nil) -> some View {
-        JPSectionHeading(eyebrow: eyebrow, spoken: spoken, title: title, titleLineLimit: nil)
+        sectionHeader(title, eyebrow: eyebrow, spoken: spoken) { EmptyView() }
+    }
+
+    /// 眉の行の右に、押す物を1つ置く形（「見どころを聞く」）
+    static func sectionHeader<Trailing: View>(_ title: String, eyebrow: String? = nil, spoken: String? = nil,
+                                              @ViewBuilder trailing: () -> Trailing) -> some View {
+        JPSectionHeading(eyebrow: eyebrow, spoken: spoken, title: title, titleLineLimit: nil) { trailing() }
             .padding(.horizontal, JPSpace.m)
     }
 

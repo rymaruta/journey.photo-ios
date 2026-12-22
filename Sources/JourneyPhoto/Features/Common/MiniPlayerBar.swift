@@ -338,3 +338,28 @@ private struct SeeThroughTextShadow: ViewModifier {
                     radius: MiniPlayerBar.textGlowRadius, x: 0, y: 0)
     }
 }
+
+/// 画面の下に置いた帯を、下の再生器と重なる間だけ再生器の上へ積む（探すの欄 `SearchBottomField`、「見どころを聞く」の帯
+/// `SpotTalkBand`）。量の決まりは `MiniPlayerPlacement.clearance`
+private struct StaysAboveMiniPlayer: ViewModifier {
+    @ObservedObject private var placement = MiniPlayerPlacementStore.shared
+    /// 持ち上げる前の帯の所（画面全体の座標）
+    @State private var resting: CGRect = .zero
+
+    func body(content: Content) -> some View {
+        let lift = MiniPlayerPlacement.clearance(field: resting, player: placement.restingFrame)
+        content
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
+                // 測った所は持ち上げた後なので、持ち上げた分を戻して控える
+                let unlifted = frame.offsetBy(dx: 0, dy: lift)
+                if resting != unlifted { resting = unlifted }
+            }
+            .padding(.bottom, lift)
+            .animation(.easeOut(duration: 0.2), value: lift)
+    }
+}
+
+extension View {
+    /// 下の再生器と重なる間だけ、その上へ積む（`StaysAboveMiniPlayer`）
+    func staysAboveMiniPlayer() -> some View { modifier(StaysAboveMiniPlayer()) }
+}

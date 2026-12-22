@@ -259,6 +259,7 @@ struct TripNowView: View {
                 withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { proxy.scrollTo(Self.topId, anchor: .top) }
             }
         }
+        .modifier(SpotTalkScreen())
     }
 
     private var page: some View {
@@ -282,7 +283,12 @@ struct TripNowView: View {
             .padding(.top, JPSpace.s)
             .padding(.bottom, JPSpace.screenEnd)
         }
-        .safeAreaInset(edge: .bottom) { postButton }
+        .safeAreaInset(edge: .bottom) {
+            VStack(spacing: 0) {
+                SpotTalkBand(screen: TripNowHereCard.talkScreen)
+                postButton
+            }
+        }
         .navigationTitle(L("旅のいま", "Trip now"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -721,6 +727,7 @@ struct TripNowView: View {
 
     private var postButton: some View {
         Button {
+            SpotTalkReader.shared.stop()
             MissionRouter.shared.post()
         } label: {
             Label(L("撮った写真を投稿する", "Post your photos"), systemImage: "plus")
