@@ -62,7 +62,11 @@ struct SimilarShotsCompareView: View {
             .contentShape(Rectangle())
             .onTapGesture { if several { board.toggle(id) } }
             .modifier(SimilarShotSpoken(position: position(of: id), isOn: isOn, turn: { turn($0) },
-                                        toggle: { board.toggle(id) }))
+                                        toggle: {
+                                            // 印を付け外しするなら何枚も選ぶ形に（下の「この写真にする」で消さない）
+                                            several = true
+                                            board.toggle(id)
+                                        }))
             .overlay { if failed.contains(id) { retry(id) } }
     }
 

@@ -178,8 +178,8 @@ enum SimilarShots {
             for x in 1..<(width - 1) {
                 let i = y * width + x
                 let here = Double(gray[i])
-                let around = Double(gray[i - 1]) + Double(gray[i + 1]) + Double(gray[i - width]) + Double(gray[i + width])
-                let edge = around - 4 * here
+                let around = Int(gray[i - 1]) + Int(gray[i + 1]) + Int(gray[i - width]) + Int(gray[i + width])
+                let edge = Double(around) - 4 * here
                 edges += edge
                 edgesSquared += edge * edge
                 light += here

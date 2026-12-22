@@ -135,6 +135,8 @@ struct ComposeGuideView: View {
     @State private var lastShot: ComposeShot?
     /// 最後に撮れた1枚の小さな絵（「投稿」のカプセルに入れる・v2）。撮ったときに一度だけ縮めて作る
     @State private var lastShotThumb: UIImage?
+    /// 前の写真を重ねて撮り、見くらべる画面を出すまでの間。続けて撮らせない（2枚目が消える・画面が開き直す）
+    @State private var finishingAgain = false
     private let preferences = CompositionPreferences()
 
     /// - Parameters:
@@ -228,7 +230,7 @@ struct ComposeGuideView: View {
     }
     private var canShoot: Bool {
         ComposeControls.canShoot(ready: camera.state == .ready, capturing: camera.isCapturing,
-                                 sheetOpen: showPicker || comparison != nil)
+                                 sheetOpen: showPicker || comparison != nil || finishingAgain)
     }
 
     var body: some View {
@@ -1150,6 +1152,7 @@ struct ComposeGuideView: View {
                 .contentShape(Capsule())
             }
             .buttonStyle(.plain)
+            .disabled(finishingAgain)
             .accessibilityLabel(L("撮った写真を投稿する", "Post the photo you took"))
             .accessibilityIdentifier("composeGuide.post")
         }
@@ -1293,6 +1296,8 @@ struct ComposeGuideView: View {
         // 押した時点で重ねていた、前の自分の写真（あれば撮ったあとに見くらべる）
         let earlier = referenceShown && reference.source == .library ? again.overlaid : nil
         let earlierImage = libraryImage
+        finishingAgain = earlier != nil && earlierImage != nil
+        defer { finishingAgain = false }
         guard let shot = await camera.capture() else {
             show(ComposeGuide.message(for: .failed), isError: true)
             return

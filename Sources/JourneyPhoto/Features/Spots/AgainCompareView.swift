@@ -94,6 +94,8 @@ struct AgainCompareView: View {
                 .accessibilityIdentifier("again.note")
             buttons
         }
+        // 送れない1画面なので、文字の大きさに上限を付ける（写真とボタンを画面の外へ出さない）
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .background { Color.black.ignoresSafeArea() }
         .preferredColorScheme(.dark)
         .accessibilityAction(.escape) { onDone() }

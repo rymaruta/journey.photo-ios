@@ -95,12 +95,14 @@ enum TripRouteCopy {
     ///   それでも `target` 日に収まらなければ日を増やす（サーバーは越えた分を黙って切り捨てるので、場所を落とさない）
     static func fitted(_ days: [[TripDraft.Place]], to target: Int) -> [[TripDraft.Place]] {
         let wanted = max(1, target)
-        var out = days
-        while out.count < wanted { out.append([]) }
         let cap = TripPlanService.itemsPerDayMax
+        // 1日で上限を越える日（同じ所を何度も行き来した日）は、先に分けておく
+        var out = days.flatMap { $0.count <= cap ? [$0] : evenly($0, days: 1, cap: cap) }
+        while out.count < wanted { out.append([]) }
+        func load(_ at: Int) -> Int { out[at].count + out[at + 1].count }
         while out.count > wanted {
-            let pairs = out.indices.dropLast().filter { out[$0].count + out[$0 + 1].count <= cap }
-            guard let at = pairs.min(by: { out[$0].count + out[$0 + 1].count < out[$1].count + out[$1 + 1].count }) else {
+            let pairs = out.indices.dropLast().filter { load($0) <= cap }
+            guard let at = pairs.min(by: { load($0) < load($1) }) else {
                 return evenly(out.flatMap { $0 }, days: wanted, cap: cap)
             }
             // つなぎ目で同じ場所が続いたら1つにする
@@ -141,6 +143,34 @@ enum TripRouteCopy {
             out[at].append(extra)
         }
         return out
+    }
+
+    /// 下書きで出している `item` 番目を外した、元の日の分け方。出している並び（日の数に合わせてまとめたもの）で
+    /// 元を置き換えない——日の数を戻したときに、日の分け方が消えてしまう。
+    /// つなぎ目で1つにまとまった同じ場所は、まとめた分を全部外す
+    static func removing(day: Int, item: Int, shown: [[TripDraft.Place]], from days: [[TripDraft.Place]]) -> [[TripDraft.Place]] {
+        let known = Set(days.flatMap { $0.map(\.id) })
+        // 足した場所は元に無いので、並びを突き合わせる前に抜く
+        var ids: [String] = []
+        var target: Int?
+        for (d, row) in shown.enumerated() {
+            for (i, place) in row.enumerated() where known.contains(place.id) {
+                if d == day, i == item { target = ids.count }
+                ids.append(place.id)
+            }
+        }
+        guard let target else { return days }
+        var at = 0
+        return days.map { row in
+            row.filter { place in
+                if at < ids.count, ids[at] == place.id {
+                    at += 1
+                    return at - 1 != target
+                }
+                // 前と同じ場所（まとめた分）か、行き先の段で外してある場所
+                return !(at > 0 && ids[at - 1] == place.id && at - 1 == target)
+            }
+        }
     }
 
     // MARK: - 日付

@@ -103,14 +103,13 @@ final class TripCreateModel: ObservableObject {
         }
     }
 
-    /// 下書きの段の×。写した旅は同じ場所が別の日にもあるので、**押した1つだけ**を外す（いま出している並びを元にし直す）
+    /// 下書きの段の×。写した旅は同じ場所が別の日にもあるので、**押した1つだけ**を外す（日の分け方は一冊のまま残す）
     func remove(day: Int, item: Int, from shown: [[TripDraft.Place]]) {
         guard shown.indices.contains(day), shown[day].indices.contains(item) else { return }
         let id = shown[day][item].id
-        guard isRoute else { return remove(id) }
-        var next = shown
-        next[day].remove(at: item)
-        routeDays = next
+        guard let routeDays else { return remove(id) }
+        let next = TripRouteCopy.removing(day: day, item: item, shown: shown, from: routeDays)
+        self.routeDays = next
         if !next.contains(where: { $0.contains { $0.id == id } }) { remove(id) }
     }
 

@@ -24,6 +24,7 @@ struct AgainPhotoBadge: View {
                 card(candidate).padding(.top, JPSpace.s).transition(.opacity)
             }
         }
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: model.current)
     }
 

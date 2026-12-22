@@ -125,6 +125,32 @@ final class TripRouteCopyTests: XCTestCase {
         XCTAssertEqual(TripRouteCopy.fitted(days, to: 1).map(\.count), [20, 20], "1日に40か所は入らない")
     }
 
+    /// 1日で上限を越える日は、日の数が足りていても分ける（サーバーが越えた分を黙って落とす）
+    func testFittingSplitsADayOverTheLimit() {
+        let long = (0..<25).map { "a\($0)" }
+        let one = TripRouteCopy.fitted(places([long]), to: 1)
+        XCTAssertEqual(one.map(\.count), [13, 12])
+        let three = TripRouteCopy.fitted(places([["x"], long, ["y"]]), to: 3)
+        XCTAssertTrue(three.allSatisfy { $0.count <= TripPlanService.itemsPerDayMax })
+        XCTAssertEqual(three.count, 3)
+        XCTAssertEqual(three.flatMap { $0.map(\.name) }, ["x"] + long + ["y"], "場所を落としている")
+    }
+
+    /// 日をまとめて見ている間に1つ外しても、元の日の分け方は残る
+    func testRemovingKeepsTheOriginalDays() {
+        let days = places([["a", "b"], ["b", "c"], ["a"]])
+        let shown = TripRouteCopy.fitted(days, to: 1)
+        XCTAssertEqual(names(shown), [["a", "b", "c", "a"]])
+        XCTAssertEqual(names(TripRouteCopy.removing(day: 0, item: 2, shown: shown, from: days)), [["a", "b"], ["b"], ["a"]])
+        XCTAssertEqual(names(TripRouteCopy.removing(day: 0, item: 3, shown: shown, from: days)), [["a", "b"], ["b", "c"], []],
+                       "同じ名前の別の1つまで外している")
+        XCTAssertEqual(names(TripRouteCopy.removing(day: 0, item: 1, shown: shown, from: days)), [["a"], ["c"], ["a"]],
+                       "まとめた同じ場所が残って、もう一度出てくる")
+        // 足した場所は元の並びに無い
+        let added = [shown[0] + places([["z"]])[0]]
+        XCTAssertEqual(names(TripRouteCopy.removing(day: 0, item: 4, shown: added, from: days)), names(days))
+    }
+
     // MARK: - 日付と題
 
     /// 出発を押すと帰着も入り、続けて後ろの日を押すと帰着だけ変わる。もう一度押すと選び直し
