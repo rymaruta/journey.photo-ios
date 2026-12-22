@@ -43,7 +43,7 @@ struct TripPlanDetailView: View {
     /// 画面の外でプランが書き換わった知らせ（「旅行プランに入れる」のシート）
     @ObservedObject private var outsideChanges = TripPlanChanges.shared
     /// 送れていない直しの、端末の置き場
-    private var unsent: TripPlanUnsentCenter { .shared }
+    @ObservedObject private var unsent = TripPlanUnsentCenter.shared
     /// AI で作ったプラン（札 #621）: 並べた理由・押すだけの直し・替える・元に戻す（アプリを開いている間だけ）
     @ObservedObject private var aiNotes = TripAINotes.shared
     /// 報告して隠した AI の理由（2026-11-26・審査 1.2 と 4.7）
@@ -667,7 +667,7 @@ struct TripPlanDetailView: View {
 
     private var leaveAction: TripAutosave.Leave {
         TripAutosave.leave(dirty: isDirty, sending: sending, problem: problem, offline: isOffline,
-                           kept: unsent.unsent(planId) != nil)
+                           kept: unsent.waitingIds.contains(planId))
     }
 
     /// 戻るを押した。**送れる状態なら確かめずに送ってから戻る**（送れなければ確かめを出す）
