@@ -4102,6 +4102,16 @@ final class ScreenshotTests: JPUITestCase {
             winter.tap()
             Thread.sleep(forTimeInterval: 2)
             shoot(app, "11l-県の一覧（冬で絞った）")
+            // 絞ったままの一覧だけの地図（2026-12-22）
+            let map = app.buttons["placeList.map"].firstMatch
+            if map.exists, map.isHittable {
+                map.tap()
+                if app.buttons["placeList.mapPin"].firstMatch.waitForExistence(timeout: 15) {
+                    Thread.sleep(forTimeInterval: 3)
+                    shoot(app, "11l2-県の一覧の地図（冬で絞った）")
+                }
+                goBack(app)
+            }
         }
         let sort = app.buttons["placeList.sort"].firstMatch
         if sort.exists, sort.isHittable {

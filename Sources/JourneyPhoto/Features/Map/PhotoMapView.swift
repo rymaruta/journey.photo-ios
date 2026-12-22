@@ -1,6 +1,5 @@
 import SwiftUI
 import MapKit
-import UIKit
 
 /// 撮影地の地図（モック3）。
 ///
@@ -29,7 +28,6 @@ struct PhotoMapView: View {
     /// 投稿の入口（`RootView` の2択）。地点に写真が無いときの「写真を投稿する」から開く
     var onPost: () -> Void = {}
 
-    @Environment(\.openURL) private var openURL
     @EnvironmentObject private var environment: AppEnvironment
     /// 下の「マップ」をもう一度押した合図（`MapTabReselect`）
     private var tabRouter: TabRouter { TabRouter.shared }
@@ -1061,7 +1059,7 @@ struct PhotoMapView: View {
     private var statusLine: some View {
         // 2026-11-12 判断（デザインの案 第2章「画面の状態とそろえ」）: 地図の上の失敗・空・電波なしは
         // **ガラスの帯**（`JPStateBand`・黒地の帯と同じ並び——印・見出しと説明・右に一手）。
-        // 字と「もう一度試す」だけの丸い札は、何が起きたかが印で分からなかった。現在地の様子は `locationBand`
+        // 字と「もう一度試す」だけの丸い札は、何が起きたかが印で分からなかった。現在地の様子は `MapLocationBand`
         let choice = Self.stateBand(offline: connectivity.isOffline, loaded: model.loaded, empty: emptyKind,
                                     areaOnly: model.areaFrame != nil && MapSearch.fold(model.query).isEmpty
                                         && model.activeCategory == nil && !model.withoutPhotos,
@@ -1199,7 +1197,7 @@ struct PhotoMapView: View {
         case areaEmpty
         /// 見つからない・撮影地の分かる写真が無い（字は `emptyMessage`）
         case empty
-        /// 現在地の様子（`locationBand`）
+        /// 現在地の様子（`MapLocationBand`）
         case location
         /// 電波が無いが、前に読めたピンがある
         case offlinePins
@@ -1311,35 +1309,9 @@ struct PhotoMapView: View {
             .accessibilityIdentifier("map.stateBand")
     }
 
-    /// 現在地の様子の1本。探している間は短い札、使えない・取れなかったはその場で直せる帯（2026-12-22。
-    /// 前は「設定で変更できます」と字で言うだけで、設定を自分で探させていた）
-    @ViewBuilder
     private func locationBand(_ note: CurrentLocation.Note) -> some View {
-        switch note {
-        case .searching:
-            Text(L("現在地を探しています…", "Finding your location…"))
-                .font(.subheadline)
-                .foregroundStyle(WebTheme.foreground)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 8)
-                // 地図の上の札はガラス（v2 の板 Map・`jpGlass`）
-                .jpGlass(in: Capsule())
-                .padding(.top, JPSpace.xxs)
-        case .off:
-            mapBand(JPStateBand(kind: .empty(symbol: "location.slash"),
-                                title: L("現在地を使えません", "Can't use your location"),
-                                message: L("位置情報がオフになっています", "Location is turned off"),
-                                skin: .glass, actionTitle: L("設定を開く", "Open Settings"),
-                                actionIdentifier: "map.location.settings") {
-                if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
-            })
-        case .failed:
-            mapBand(JPStateBand(kind: .partial, title: L("現在地を取れませんでした", "Couldn't get your location"),
-                                skin: .glass, actionTitle: Labels.Common.retry,
-                                actionIdentifier: "map.location.retry") {
-                location.locate()
-            })
-        }
+        MapLocationBand(note: note) { location.locate() }
+            .padding(.top, JPSpace.xxs)
     }
 
     /// 🔴 **撮影スポットのピンだけ出ている回も、写真が取れなかったことを言う**
