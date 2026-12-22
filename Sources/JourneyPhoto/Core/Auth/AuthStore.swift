@@ -28,6 +28,8 @@ final class AuthStore: ObservableObject {
             FaceImage.setOwner(userId: userId)
             AIServerConsent.userChanged(to: userId)
             DMOutbox.shared.userChanged(to: userId, mayReturn: signedOutByExpiry || isSignedOutUncertain)
+            // 送れていない旅行プランの直しも同じ（`TripPlanUnsentCenter`）
+            TripPlanUnsentCenter.shared.userChanged(to: userId, mayReturn: signedOutByExpiry || isSignedOutUncertain)
         }
     }
     @Published var errorMessage: String?

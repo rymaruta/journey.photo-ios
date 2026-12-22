@@ -206,11 +206,22 @@ final class TripPlanStage1Tests: XCTestCase {
 
     /// 自動保存: 戻るとき（送れるなら送ってから・送れないなら確かめ・送っている間は待つ）
     func testAutosaveLeave() {
-        XCTAssertEqual(TripAutosave.leave(dirty: false, sending: false, problem: nil, offline: false), .now)
-        XCTAssertEqual(TripAutosave.leave(dirty: true, sending: false, problem: nil, offline: false), .sendThenLeave)
-        XCTAssertEqual(TripAutosave.leave(dirty: true, sending: false, problem: nil, offline: true), .confirm)
-        XCTAssertEqual(TripAutosave.leave(dirty: true, sending: false, problem: .failed("x"), offline: false), .confirm)
-        XCTAssertEqual(TripAutosave.leave(dirty: true, sending: true, problem: nil, offline: false), .wait)
+        func leave(dirty: Bool = true, sending: Bool = false, _ problem: TripAutosave.Problem? = nil, offline: Bool = false,
+                   kept: Bool = true) -> TripAutosave.Leave {
+            TripAutosave.leave(dirty: dirty, sending: sending, problem: problem, offline: offline, kept: kept)
+        }
+        XCTAssertEqual(leave(dirty: false), .now)
+        XCTAssertEqual(leave(), .sendThenLeave)
+        XCTAssertEqual(leave(sending: true), .wait)
+        // 電波を待つだけなら、端末に残してあるので確かめずに戻れる（2026-12-22）。残せていなければ今までどおり確かめる
+        XCTAssertEqual(leave(offline: true), .now)
+        XCTAssertEqual(leave(.offline, offline: true), .now)
+        XCTAssertEqual(leave(.unreachable), .now)
+        XCTAssertEqual(leave(offline: true, kept: false), .confirm)
+        XCTAssertEqual(leave(.unreachable, kept: false), .confirm)
+        // 断られた・選んでもらう所があるときは、圏外でも確かめる
+        XCTAssertEqual(leave(.failed("x")), .confirm)
+        XCTAssertEqual(leave(.conflict, offline: true), .confirm)
         XCTAssertEqual(TripAutosave.unsaved(.sendThenLeave), .confirm, "自前の戻るを出す")
         XCTAssertEqual(TripAutosave.unsaved(.now), .now)
         XCTAssertFalse(TripAutosave.shouldSend(dirty: true, busy: false, problem: .conflict), "別の端末の変更があれば止める")

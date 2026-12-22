@@ -7,8 +7,8 @@ import Foundation
 /// 返ってきた一覧をそのまま映す（Web の `useTripPlans` と同じ判断——
 /// 断られた回に嘘の状態を残さない）。
 ///
-/// **端末に控えを持たない。** 同じ端末を使う別の人に見えるため
-/// （Web も持たない）。
+/// **読んだ一覧の控えは端末に持たない。** 同じ端末を使う別の人に見えるため（Web も持たない）。
+/// 端末に残すのは、まだ送れていない自分の直しだけ（`TripPlanUnsentCenter`・人ごと・2026-12-22）。
 struct TripPlanService {
 
     private let api: APIClient
@@ -130,6 +130,7 @@ struct TripPlanService {
         }
         // 消せたら、このプランの出発の時刻の覚えも消す（札 #677）
         await TripStartStore.shared.forget(planId: planId)
+        await TripPlanUnsentCenter.shared.forget(planId)
         return list
     }
 }

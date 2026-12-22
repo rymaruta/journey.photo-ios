@@ -221,6 +221,8 @@ struct JourneyPhotoApp: App {
                 .onChange(of: connectivity.isOffline) { _, offline in
                     guard !offline, !auth.isResolving, !auth.isSignedOutUncertain else { return }
                     FeedbackOutboxRunner.flush(environment: environment, userId: auth.userId)
+                    // 送れていない旅行プランの直しも送る（2026-12-22）
+                    TripPlanUnsentCenter.shared.sendWaiting(trips: environment.trips, toasts: toasts)
                 }
                 // すれちがいの設定が変わったら、旅のトランクに入れた乗車券を揃える（本人がオンにしたときだけ置き、
                 // 外れたら外す・断られたら一言・`TrunkTicketSync`）。設定の画面に頼らず、変えた所の後ろで必ず走る
@@ -296,6 +298,8 @@ struct JourneyPhotoApp: App {
                     discardOrphanTransfers()
                     // 意見箱の送れていない下書きを送り直す（2026-11-11 札 #546・`FeedbackOutbox`）
                     FeedbackOutboxRunner.flush(environment: environment, userId: userId)
+                    // 送れていない旅行プランの直しも送る（2026-12-22）
+                    TripPlanUnsentCenter.shared.sendWaiting(trips: environment.trips, toasts: toasts)
                     // **渡し損ねた購入も、裏から戻るたびに送り直す**（2026-10-09 判断）。買った時に圏外・
                     // サーバーの不調だった回は、案内に「アプリを開いたときに自動でやり直します」と出すが、
                     // 送り直すのはログインした時（人が決まるたびに走る下の task）と、起動し直した時に
@@ -371,6 +375,8 @@ struct JourneyPhotoApp: App {
                     // 意見箱: 起動し直した直後（ログインの確かめが済んだ時）にも、送れていない下書きを1回送る
                     // （2026-11-11 確かめ役の指摘。前面に戻る・電波が戻るだけだと、閉じて開き直した回に送らない）
                     FeedbackOutboxRunner.flush(environment: environment, userId: auth.userId)
+                    // 送れていない旅行プランの直しも送る（2026-12-22）
+                    TripPlanUnsentCenter.shared.sendWaiting(trips: environment.trips, toasts: toasts)
                 }
                 // 電波なしで使える旅の置き場を人に合わせる。**圏外で起動して本人の ID が取れなかった回は、
                 // 前に使っていた人の置き場を出す**（圏外で使うための機能なので、圏外の起動で消えては困る）。

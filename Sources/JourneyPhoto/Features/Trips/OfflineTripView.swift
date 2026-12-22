@@ -162,6 +162,7 @@ struct OfflineTripContent: View {
     var unreachable = false
 
     @EnvironmentObject private var offline: OfflineTripStore
+    @ObservedObject private var unsent = TripPlanUnsentCenter.shared
 
     private var bannerTitle: String {
         if preview { return OfflineTripText.previewBanner }
@@ -172,6 +173,12 @@ struct OfflineTripContent: View {
         VStack(alignment: .leading, spacing: 14) {
             OfflineBanner(title: bannerTitle,
                           detail: OfflineTripText.bannerDetail(savedAt: manifest.savedAt, unreachable: unreachable))
+            if !preview, unsent.waitingIds.contains(manifest.planId) {
+                Text(TripAutosave.waitingOfflineNote)
+                    .font(JPFont.footnote)
+                    .foregroundStyle(WebTheme.text2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
 
             // 題（v2 の板 OfflineTrip: 明朝 26 → 13 の text-2 の等幅の1行）
             VStack(alignment: .leading, spacing: JPSpace.xxs) {

@@ -7,9 +7,10 @@ import UIKit
 /// 手を止めてから少し待ってまとめて送る（`TripAutosave`）。送るのは**変えた項目だけ**（`TripPlanText.patch`）。
 /// 送る前に読み直し、別の端末で変わっていたら知らせて止める。
 ///
-/// 🔴 **送れなかった直しを黙って失わない。** 圏外・断られたときは画面の上に「まだ送れていません」と
-/// 「もう一度試す」を残し、戻るときは今の「保存せずに戻る」の確かめを出す（`unsavedLeaveGuard`）。
-/// 送れる状態なら、戻るときに確かめずに送ってから戻る。端末に控えは持たない（今の決まりのまま）。
+/// 🔴 **送れなかった直しを黙って失わない。** 変えるたびに端末へ残し（`TripPlanUnsentCenter`・2026-12-22）、送れたら消す。
+/// 圏外なら確かめずに戻れて、画面を離れても、アプリを閉じても、つながったら送る。断られた・別の端末で変わっていたときは
+/// 画面の上に「まだ送れていません」を残し、戻るときは「保存せずに戻る」の確かめを出す（`unsavedLeaveGuard`）。
+/// 送れる状態なら、戻るときに確かめずに送ってから戻る。
 ///
 /// 並べ替えは行の右の**運ぶ印を押さえて運ぶ**（同じ日の中も、別の日へも・`TripPlanEdit.dropped`）。
 /// 運ぶ印 ≡ は、右上の「並べ替え」を押している間だけ出す（2026-12-11 札 #875・12-02 の決定）。
@@ -41,6 +42,8 @@ struct TripPlanDetailView: View {
     @ObservedObject private var travel = TravelEstimator.shared
     /// 画面の外でプランが書き換わった知らせ（「旅行プランに入れる」のシート）
     @ObservedObject private var outsideChanges = TripPlanChanges.shared
+    /// 送れていない直しの、端末の置き場
+    private var unsent: TripPlanUnsentCenter { .shared }
     /// AI で作ったプラン（札 #621）: 並べた理由・押すだけの直し・替える・元に戻す（アプリを開いている間だけ）
     @ObservedObject private var aiNotes = TripAINotes.shared
     /// 報告して隠した AI の理由（2026-11-26・審査 1.2 と 4.7）
@@ -72,6 +75,10 @@ struct TripPlanDetailView: View {
     @State private var autosave = TripAutosaveDebouncer()
     /// 送りを1本にまとめる（2秒の待ち・戻る・撮影スポットを開く・裏に回るが重なっても2本走らせない）
     @State private var flusher = TripAutosaveFlusher()
+    /// 別の変更とぶつかって止まり、「変えた分を残す」を選べる（消されたプランには重ねられない）
+    @State private var canKeepMine = false
+    /// 「変えた分を残す」を選んだ。送れるまで覚えておく
+    @State private var keepsMine = false
     /// 「保存せずに戻る」を選んだ（消える間に送らない）
     @State private var discarding = false
     /// 運んでいる行の落とし先（その行の上に真鍮の線を出す）。日の末尾は `item == nil`
@@ -239,6 +246,7 @@ struct TripPlanDetailView: View {
 
     /// 前面が確定したときだけ、撮影地の行を作り直す
     private func landPlanFront() {
+        if !onTop { unsent.beginEditing(planId) }
         onTop = true
         dropped = hidden.snapshot
         refreshPlaces()
@@ -307,8 +315,9 @@ struct TripPlanDetailView: View {
     }
 
     /// 圏外で、端末に保存した中身がある（板 72c）。**このときはプランを変えさせない**（電波が戻るまで）
+    /// ただし送れていない直しがある間は、今の日程を出したままにする（直した分が消えたように見せない）
     private var offlineManifest: OfflineTripManifest? {
-        connectivity.isOffline ? offline.manifest(planId) : nil
+        connectivity.isOffline && !(plan != nil && isDirty) ? offline.manifest(planId) : nil
     }
 
     var body: some View {
@@ -354,6 +363,7 @@ struct TripPlanDetailView: View {
                            onDiscard: {
                                discarding = true
                                autosave.cancel()
+                               unsent.forget(planId)
                                dismiss()
                            })
         .toolbar {
@@ -473,7 +483,16 @@ struct TripPlanDetailView: View {
         }
         .onDisappear {
             // 離れるとき（撮影スポットを積む・戻る）は待たずに送る。「保存せずに戻る」の回は送らない
-            if !discarding, isDirty, problem == nil { Task { _ = await flush() } }
+            let leaving = onTop
+            Task {
+                // 直してすぐ戻ると、上の「まだ送れていません」を見ないまま画面が消えるので、残したことを知らせる
+                if !discarding, isDirty, problem == nil, await !flush(), TripAutosave.waitsForSignal(problem),
+                   unsent.unsent(planId) != nil {
+                    toasts.show(TripAutosave.keptToast, kind: .info)
+                }
+                // ここから先は、画面の外の口が送ってよい
+                if leaving { unsent.endEditing(planId) }
+            }
             // 組み直しは取り消す（取り消した回は回数に数えない・札 #667 の確かめ役）
             replanTask?.cancel()
             replanTask = nil
@@ -506,6 +525,8 @@ struct TripPlanDetailView: View {
         // 裏で少しだけ続けさせてもらう（`beginBackgroundTask`）
         // background のときだけ（inactive と background の2回で2本にしない・確かめ役の指摘 F）
         .onChange(of: scenePhase) { _, phase in
+            // 前面に戻ったら、届かなかった直しをもう一度送る
+            if phase == .active, problem == .unreachable { scheduleAutosave() }
             guard TripAutosave.sendsOnScenePhase(phase), isDirty, !discarding, problem == nil else { return }
             let window = TripBackgroundWindow(name: "trip-autosave")
             Task { @MainActor in
@@ -522,7 +543,7 @@ struct TripPlanDetailView: View {
         // 電波が戻ったら、送れていなかった直しを送る
         .onChange(of: connectivity.isOffline) { _, offline in
             guard !offline else { return }
-            if problem == .offline { problem = nil }
+            if TripAutosave.waitsForSignal(problem) { problem = nil }
             scheduleAutosave()
             requestTravel(travelLayout().all)
         }
@@ -588,12 +609,25 @@ struct TripPlanDetailView: View {
     /// 待つ間も日の追加や項目の削除はできるので、返事で丸ごと上書きすると
     /// その間に打った編集が黙って消えていた。残した分は「保存」が押せる
     /// （比べる相手が新しいサーバーの姿になる）
+    ///
+    /// 🔴 **比べる相手（`loadedFrom`）も、直し始めたときの姿のまま残す**（2026-12-22）。前は届いた姿に替えていたので、
+    /// 送る前の「別の人が先に変えたか」がいつも「変わっていない」になり、その人の変更を知らせずに上書きできた。
+    /// 替えるのは自分の保存の返事のときだけ
     private func resetIfNeeded() {
         guard let plan, plan != loadedFrom else { return }
+        // 前に送れなかった直しがあれば、続きから出す
+        if loadedFrom == nil, let kept = unsent.unsent(planId) {
+            if TripPlanMerge.differs(kept.mine, from: plan) {
+                loadedFrom = kept.base.plan
+                return fill(kept.mine)
+            }
+            unsent.forget(planId)
+        }
         let untouched = loadedFrom.map {
             !TripPlanText.isDirty(plan: $0, days: days, start: start, end: end, title: title)
         } ?? true
         let keep = !untouched && draft != sent
+        if keep, sent == nil, isDirty { return }
         loadedFrom = plan
         sent = nil
         guard !keep else { return }
@@ -601,6 +635,18 @@ struct TripPlanDetailView: View {
         start = plan.startDate
         end = plan.endDate
         title = plan.title
+    }
+
+    private func fill(_ next: TripPlanUnsent.Draft) {
+        days = next.days
+        start = next.start
+        end = next.end
+        title = next.title
+    }
+
+    /// 送る・端末に残す形の下書き
+    private func outgoing(_ plan: TripPlan) -> TripPlanUnsent.Draft {
+        TripPlanUnsent.Draft(days: days, start: start, end: end, title: title ?? plan.title)
     }
 
     /// 下書きと比べる相手。**下書きにサーバーの姿を入れる前（開いた最初の1コマ）は無い**
@@ -620,7 +666,8 @@ struct TripPlanDetailView: View {
     private var sending: Bool { model.busy != nil && sent != nil }
 
     private var leaveAction: TripAutosave.Leave {
-        TripAutosave.leave(dirty: isDirty, sending: sending, problem: problem, offline: isOffline)
+        TripAutosave.leave(dirty: isDirty, sending: sending, problem: problem, offline: isOffline,
+                           kept: unsent.unsent(planId) != nil)
     }
 
     /// 戻るを押した。**送れる状態なら確かめずに送ってから戻る**（送れなければ確かめを出す）
@@ -628,20 +675,35 @@ struct TripPlanDetailView: View {
         Binding(get: { confirmLeave }, set: { wanted in
             guard wanted, leaveAction == .sendThenLeave else { confirmLeave = wanted; return }
             Task {
-                if await flush(force: true) { dismiss() } else { confirmLeave = true }
+                if await flush(force: true) { dismiss() } else if leaveAction == .now { leaveKept() } else { confirmLeave = true }
             }
         })
+    }
+
+    /// 送れないまま戻る（端末に残してある）
+    private func leaveKept() {
+        toasts.show(TripAutosave.keptToast, kind: .info)
+        dismiss()
     }
 
     // MARK: - 自動保存
 
     /// 手を止めてから少し待って送る。打ち直すたびに待ち直す（書き込みの回数を抑える）
     private func scheduleAutosave() {
+        keepUnsent()
         guard isDirty, !discarding else {
             autosave.cancel()
+            // 元に戻して、待っている直しが無くなった
+            if !isDirty, TripAutosave.waitsForSignal(problem) { problem = nil }
             return
         }
         autosave.schedule { _ = await flush() }
+    }
+
+    /// 変えた分を端末に残す（待たずにすぐ）。元に戻して変わる所が無くなったら消す
+    private func keepUnsent() {
+        guard !discarding, let base = loadedFrom, let plan else { return }
+        if isDirty { unsent.keep(base: base, mine: outgoing(plan)) } else { unsent.forget(planId) }
     }
 
     /// 送る。**送れたか**を返す（変えていなければ true）。
@@ -667,34 +729,47 @@ struct TripPlanDetailView: View {
             return false
         }
         guard let fresh = await model.fetchFresh(environment: environment) else {
-            problem = isOffline ? .offline
-                : .failed(Labels.Common.checkConnection)
+            problem = isOffline ? .offline : .unreachable
             return false
         }
-        if TripAutosave.conflicted(base: loadedFrom, server: fresh.first { $0.planId == planId }) {
-            // 共有したプラン: ほかの仲間の変更の上に、自分が変えた分だけを重ね直して送る（`TripShareText.rebase`）。
-            // 本人だけのプラン（別の端末）は今までどおり止めて知らせる
-            guard let server = fresh.first(where: { $0.planId == planId }), server.share != nil,
-                  let base = loadedFrom, rebases < TripAutosave.maxRebases else {
-                problem = .conflict
-                return false
-            }
+        // 読んでいる間に「保存せずに戻る」を選んだ
+        guard !discarding, let base = loadedFrom, let opened = plan else { return false }
+        let server = fresh.first { $0.planId == planId }
+        // 共有したプランは、ほかの仲間の変更の上に自分が変えた分だけを重ねる。重ねられない所がある・本人だけのプランが
+        // 別の端末で変わっていたときは、止めて選んでもらう（`TripPlanMerge.step`）
+        let step = TripPlanMerge.step(base: base, mine: outgoing(opened), tried: unsent.unsent(planId)?.tried,
+                                      server: server, keepsMine: keepsMine)
+        let changed = TripAutosave.conflicted(base: base, server: server)
+        guard let server, step != .ask, step != .gone, !changed || rebases < TripAutosave.maxRebases else {
+            canKeepMine = server != nil
+            keepsMine = false
+            rebases = 0
+            problem = .conflict
+            unsent.stop(planId)
+            return false
+        }
+        if changed {
             rebases += 1
-            let mineDays = days, mineStart = start, mineEnd = end, mineTitle = title
             loadedFrom = server
             sent = nil
             model.adopt(server)
-            days = TripShareText.rebase(base: base.days, mine: mineDays, server: server.days)
-            start = TripShareText.rebaseDate(base: base.startDate, mine: mineStart, server: server.startDate)
-            end = TripShareText.rebaseDate(base: base.endDate, mine: mineEnd, server: server.endDate)
-            title = TripShareText.rebaseTitle(base: base.title, mine: mineTitle, server: server.title)
-            guard isDirty else { problem = nil; return true }
         }
+        guard case .send(let next) = step else {
+            // もう同じ中身がサーバーにある（前の送信が届いていた）
+            show(server)
+            unsent.forget(planId)
+            return true
+        }
+        if next != outgoing(server) { fill(next) }
+        keepUnsent()
+        unsent.willSend(planId, next)
         let ok = await save()
-        let next = TripAutosave.afterSave(ok: ok, conflict: model.lastConflict, rebases: rebases)
+        let after = TripAutosave.afterSave(ok: ok, conflict: model.lastConflict, rebases: rebases)
         if ok {
             rebases = 0
+            keepsMine = false
             problem = nil
+            unsent.sent(planId, next, now: plan)
             // 🔴 **送れたらその場で比べる相手を新しい版に**（確かめ役の指摘 F: 古い版のまま次の読み直しと比べると、
             // 自分の書き込みを「別の端末の変更」と誤って止めた）。送っている間の直しは残す（下で送り直す）
             if let plan {
@@ -704,15 +779,19 @@ struct TripPlanDetailView: View {
                 sent = nil
             }
             if isDirty { scheduleAutosave() }
-        } else if case .retry(let counted) = next {
+        } else if case .retry(let counted) = after {
             // 読み直してから送るまでの間に、ほかの仲間が先に書いた（409）。もう一度読み直して重ね直す。
             // 🔴 **この道でも回数を数える**（2026-11-12 確かめ役の指摘: 数えておらず、読み直しが古い姿を返し続けると
             // 上限なしに送り直した）。手元が共有と知らないプランでも、409 は共有したプランにしか返らないので送り直す
             rebases = counted
             model.clearError()
             return await flushNow(force: force)
+        } else if model.lastUnreachable {
+            problem = isOffline ? .offline : .unreachable
+            model.clearError()
         } else {
             problem = .failed(model.errorMessage ?? L("もう一度お試しください。", "Please try again."))
+            unsent.stop(planId)
             // 文は上の「まだ送れていません」の札で出す（赤い行と二重にしない）
             model.clearError()
         }
@@ -780,12 +859,21 @@ struct TripPlanDetailView: View {
         end = plan.endDate
         title = plan.title
         problem = nil
+        keepsMine = false
+    }
+
+    /// 「変えた分を残す」: 届いた変更の上に、この画面で変えた分を重ねて送る
+    private func keepMine() async {
+        keepsMine = true
+        problem = nil
+        _ = await flush(force: true)
     }
 
     nonisolated static func problemText(_ problem: TripAutosave.Problem?, shared: Bool = false) -> String {
         switch problem {
         case .failed(let message)?: return message
         case .offline?: return L("圏外のため送れませんでした。", "You're offline.")
+        case .unreachable?: return Labels.Common.checkConnection
         case .conflict?: return TripAutosave.conflictLead(shared: shared)
         case nil: return L("もう一度お試しください", "Please try again.")
         }
@@ -802,10 +890,10 @@ struct TripPlanDetailView: View {
     /// 送れていない直しの札（画面の上・板 Components 06 の灰の印 → 何が起きたか → 押せる一手）
     @ViewBuilder
     private var autosaveBanner: some View {
-        if let text = TripAutosave.banner(problem, dirty: isDirty, shared: plan?.share != nil) {
+        if let text = TripAutosave.banner(problem, dirty: isDirty, shared: plan?.share != nil, canKeep: canKeepMine) {
             VStack(alignment: .leading, spacing: JPSpace.xs) {
                 HStack(alignment: .firstTextBaseline, spacing: JPSpace.xs) {
-                    Image(systemName: problem == .offline ? "wifi.slash" : "exclamationmark.triangle")
+                    Image(systemName: TripAutosave.waitsForSignal(problem) ? "wifi.slash" : "exclamationmark.triangle")
                         .foregroundStyle(WebTheme.faint)
                         .accessibilityHidden(true)
                     Text(text)
@@ -814,6 +902,12 @@ struct TripPlanDetailView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if problem == .conflict {
+                    if canKeepMine {
+                        TripOutlineButton(title: L("変えた分を残す", "Keep my changes")) {
+                            Task { await keepMine() }
+                        }
+                        .disabled(sending)
+                    }
                     TripOutlineButton(title: L("読み直す", "Reload")) {
                         Task { await reloadFromServer() }
                     }
@@ -2062,6 +2156,9 @@ struct TripPlanDetailView: View {
             if await flush(force: true) {
                 clearFailure()
                 dismiss()
+            } else if leaveAction == .now {
+                clearFailure()
+                leaveKept()
             } else {
                 fail(.save, Self.problemText(problem, shared: plan?.share != nil), retry: { saveAndLeave() })
             }
