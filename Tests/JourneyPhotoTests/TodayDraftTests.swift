@@ -86,7 +86,7 @@ final class TodayDraftTests: XCTestCase {
         XCTAssertEqual(DeviceTrips.tripTitle(of: trip, name: "長谷寺"), "長谷寺の写真")
         XCTAssertEqual(TripAlbumDraft.summary(trip, places: []), "今日　4枚")
         XCTAssertEqual(TripAlbumDraft.reviewSubtitle(trip), "今日、場所ごと")
-        for text in [TodayDraft.eyebrow, TodayDraft.closeLabel, TodayDraft.laterHint] {
+        for text in [TodayDraft.eyebrow, TodayDraft.closeLabel, TodayDraft.closeHint] {
             XCTAssertFalse(text.contains("・") || text.contains("旅"), text)
         }
     }
