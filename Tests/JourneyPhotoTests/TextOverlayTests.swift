@@ -204,6 +204,7 @@ extension TextOverlayTests {
     func testClockKindsAreNotEditable() {
         XCTAssertFalse(TextOverlay.Kind.time.isEditable)
         XCTAssertFalse(TextOverlay.Kind.date.isEditable)
+        XCTAssertFalse(TextOverlay.Kind.light.isEditable, "写真の撮った時刻と場所から採った値")
         XCTAssertTrue(TextOverlay.Kind.text.isEditable)
         XCTAssertTrue(TextOverlay.Kind.hashtag.isEditable)
     }

@@ -312,6 +312,9 @@ struct TextOverlay: Identifiable, Equatable, Codable {
         case date
         /// ハッシュタグ
         case hashtag
+        /// この写真の光（「日の入りの12分前」「ゴールデンアワー」・`LightSticker`）。**撮った時刻と場所から**出す。
+        /// 投稿では画像に焼き込むので、サーバーと Web はこの種類を知らなくてよい（下書きにだけ種類が残る）
+        case light
         /// 絵文字のスタンプ（owner の「スタンプが少ない」・2026-09-29）。**飾りだけ**
         /// ——持っているデータを出す札ではないが、押しても何も起きないと誤解される
         /// 形（天気・質問）ではない。`TextOverlay.stamps` から選ぶ
@@ -326,6 +329,7 @@ struct TextOverlay: Identifiable, Equatable, Codable {
             case .time: return "🕘"
             case .date: return "📅"
             case .hashtag: return "#"
+            case .light: return "🌅"
             case .stamp: return nil
             }
         }
@@ -359,11 +363,11 @@ struct TextOverlay: Identifiable, Equatable, Codable {
             }
         }
 
-        /// 置いたあとに文字を直せるか。**時刻と日付は直させない**
-        /// （端末から採った値なので、直せると「いつの話か」が嘘になる）。
+        /// 置いたあとに文字を直せるか。**時刻と日付、光の札は直させない**
+        /// （端末と写真から採った値なので、直せると「いつの話か」が嘘になる）。
         /// スタンプは選び直す（打つものではない）
         var isEditable: Bool {
-            self != .time && self != .date && self != .stamp
+            self != .time && self != .date && self != .light && self != .stamp
         }
 
         /// 書体・色を選べるか。**スタンプは絵文字なので効かない**（出すと押しても変わらない）
@@ -383,6 +387,8 @@ struct TextOverlay: Identifiable, Equatable, Codable {
             case .time: return L("時刻", "Time")
             case .date: return L("日付", "Date")
             case .hashtag: return L("タグ", "Tag")
+            // トレイの見出し（`StickerTray`）と同じ言い方
+            case .light: return L("撮った時間帯", "Time of day")
             case .stamp: return L("スタンプ", "Stickers")
             }
         }
@@ -395,6 +401,7 @@ struct TextOverlay: Identifiable, Equatable, Codable {
             case .time: return "clock"
             case .date: return "calendar"
             case .hashtag: return "number"
+            case .light: return "sun.horizon"
             case .stamp: return "face.smiling"
             }
         }

@@ -517,7 +517,9 @@ struct StoryComposerView: View {
                 place(pick)
             }
         }) {
-            StickerTray(count: overlays.wrappedValue.count, hasVote: vote.wrappedValue != nil) { pick in
+            // この写真の光は、いま見ている写真の撮った時刻と場所から（下書きから戻した写真には無い・`LightSticker`）
+            StickerTray(count: overlays.wrappedValue.count, hasVote: vote.wrappedValue != nil,
+                        lights: LightSticker.labels(for: prepared?.placeHint)) { pick in
                 pendingPick = pick
                 showStickerTray = false
             }
@@ -2396,7 +2398,7 @@ struct StoryComposerView: View {
     }
 
     /// トレイで選んだものを置く（`StickerTray`）。**撮影地・タグ・曲は置いたらすぐ打つ画面へ**
-    /// （空のまま打つ画面を閉じれば置かない）。時刻・日付・スタンプはそのまま置く
+    /// （空のまま打つ画面を閉じれば置かない）。時刻、日付、光の札、スタンプはそのまま置く
     private func place(_ pick: StickerTray.Pick) {
         guard shots.indices.contains(current) else { return }
         switch pick {
@@ -2409,6 +2411,11 @@ struct StoryComposerView: View {
             // 文字より大きく、真ん中に（どこに置いたか分かるように）
             overlays.wrappedValue.append(TextOverlay(text: emoji, x: 0.5, y: 0.5, size: TextOverlay.stampSize,
                                                      kind: .stamp))
+            voteSelected = false
+        case .light(let light):
+            guard overlays.wrappedValue.count < TextOverlay.maxCount else { return }
+            // 時刻、日付の札と同じ所と形（真ん中より少し下、ゴシックの帯）。文字は直させない（`Kind.isEditable`）
+            overlays.wrappedValue.append(TextOverlay(text: light.text, x: 0.5, y: 0.6, kind: .light, face: .gothic))
             voteSelected = false
         case .kind(let kind):
             guard overlays.wrappedValue.count < TextOverlay.maxCount else { return }

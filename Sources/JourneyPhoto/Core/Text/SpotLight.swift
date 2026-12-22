@@ -185,40 +185,83 @@ enum SpotLight {
         return nil
     }
 
-    /// その日の朝・夕の段。行が1つも無い段は落とす
+    /// その日の光の時間帯（ゴールデンアワー、ブルーアワー）の1本
+    struct LightSpan: Equatable {
+        enum Kind: Equatable { case golden, blue }
+        let kind: Kind
+        /// 朝の段に並べるか（昼をまたいで1本につながった帯も朝の段）
+        let isMorning: Bool
+        /// 端の無い側は開いたまま（「翌朝まで」「前夜から」）。どちらの端も無い帯は数えない
+        let span: SunTimes.Span
+        /// 昼をまたいで1本につながった帯（太陽が一日中その帯の上端まで上がらない）
+        let allDay: Bool
+
+        /// その瞬間がこの帯の中か。始まりは含み、終わりは含まない（次の帯の始まり）。
+        /// 開いた端は、その暦日の端まで続くとみなす（`SunTimes` の帯は南中の前後 12 時間の内に収まる）
+        func contains(_ t: Date) -> Bool {
+            guard span.start != nil || span.end != nil else { return false }
+            if let s = span.start, t < s { return false }
+            if let e = span.end, t >= e { return false }
+            return true
+        }
+    }
+
+    /// その日の光の時間帯。**頁の段（`blocks`）と、ストーリーの光の札（`LightSticker`）が同じ判定を使う**
+    /// （同じ写真で頁は「ゴールデンアワー（翌朝まで）」、札は出ない、のように食い違わせない・2026-12-21）。
     ///
     ///  - 極夜（日が昇らない）の日はゴールデンアワーを出さない（Web の表・ホームの札と同じ言い分け）
-    ///  - 昼のあいだ太陽が 6° まで上がらない日は、ゴールデンアワーが朝から夕まで1本（「一日中」と添える）。
+    ///  - 昼のあいだ太陽が 6° まで上がらない日は、ゴールデンアワーが朝から夕まで1本（`allDay`）。
     ///    ブルーアワーも −4° まで上がらない日は同じく1本にする
+    ///  - 並びは朝のブルーアワー、朝のゴールデンアワー、夕のゴールデンアワー、夕のブルーアワー
+    static func lightSpans(_ times: SunTimes, altitude: (max: Double, min: Double)?) -> [LightSpan] {
+        let polarNight = altitude.map { $0.max <= horizon } ?? false
+        var list: [LightSpan] = []
+        let blueJoined = joinedAcrossNoon(times.morningBlue, times.eveningBlue)
+        list.append(LightSpan(kind: .blue, isMorning: true, span: blueJoined ?? times.morningBlue, allDay: blueJoined != nil))
+        var eveningGolden: LightSpan?
+        if !polarNight {
+            if let joined = joinedAcrossNoon(times.morningGolden, times.eveningGolden) {
+                list.append(LightSpan(kind: .golden, isMorning: true, span: joined, allDay: true))
+            } else {
+                list.append(LightSpan(kind: .golden, isMorning: true, span: times.morningGolden, allDay: false))
+                eveningGolden = LightSpan(kind: .golden, isMorning: false, span: times.eveningGolden, allDay: false)
+            }
+        }
+        if let eveningGolden { list.append(eveningGolden) }
+        if blueJoined == nil {
+            list.append(LightSpan(kind: .blue, isMorning: false, span: times.eveningBlue, allDay: false))
+        }
+        return list
+    }
+
+    /// その日の朝・夕の段。行が1つも無い段は落とす。光の時間帯は `lightSpans`
     static func blocks(_ times: SunTimes, altitude: (max: Double, min: Double)?, in zone: TimeZone) -> [Block] {
         let golden = L("ゴールデンアワー", "Golden hour")
         let blue = L("ブルーアワー", "Blue hour")
         let noSun = noSunWord(altitude)
-        let polarNight = altitude.map { $0.max <= horizon } ?? false
-        let goldenJoined = polarNight ? nil : joinedAcrossNoon(times.morningGolden, times.eveningGolden)
-        let blueJoined = joinedAcrossNoon(times.morningBlue, times.eveningBlue)
+        let spans = lightSpans(times, altitude: altitude)
+        func rows(morning: Bool, _ kind: LightSpan.Kind) -> [Row] {
+            spans.filter { $0.isMorning == morning && $0.kind == kind }.compactMap { light in
+                spanText(light.span, in: zone).map { text in
+                    light.kind == .golden
+                        ? Row(label: golden, value: light.allDay
+                              ? text + L("（一日中、太陽が 6° より上がらない）", " (all day, sun stays below 6°)") : text)
+                        : Row(label: blue, value: text)
+                }
+            }
+        }
 
         // 朝は時刻の順: ブルーアワー → 日の出 → ゴールデンアワー
-        var morning: [Row] = []
-        if let s = spanText(blueJoined ?? times.morningBlue, in: zone) { morning.append(Row(label: blue, value: s)) }
+        var morning: [Row] = rows(morning: true, .blue)
         if let rise = SunTimes.clock(times.sunrise, in: zone) {
             morning.append(Row(label: L("日の出", "Sunrise"), value: rise, detail: direction(times.sunriseAzimuth)))
         } else if let noSun {
             morning.append(Row(label: L("日の出", "Sunrise"), value: noSun))
         }
-        if let joined = goldenJoined {
-            if let s = spanText(joined, in: zone) {
-                morning.append(Row(label: golden, value: s + L("（一日中、太陽が 6° より上がらない）", " (all day, sun stays below 6°)")))
-            }
-        } else if !polarNight, let s = spanText(times.morningGolden, in: zone) {
-            morning.append(Row(label: golden, value: s))
-        }
+        morning += rows(morning: true, .golden)
 
         // 夕も時刻の順: ゴールデンアワー → 日の入り → ブルーアワー
-        var evening: [Row] = []
-        if goldenJoined == nil, !polarNight, let s = spanText(times.eveningGolden, in: zone) {
-            evening.append(Row(label: golden, value: s))
-        }
+        var evening: [Row] = rows(morning: false, .golden)
         if let set = SunTimes.clock(times.sunset, in: zone) {
             let rise = SunTimes.clock(times.sunrise, in: zone)
             evening.append(Row(label: L("日の入り", "Sunset"), value: rise.map { nextDay($0, set) } ?? set,
@@ -226,7 +269,7 @@ enum SpotLight {
         } else if let noSun {
             evening.append(Row(label: L("日の入り", "Sunset"), value: noSun))
         }
-        if blueJoined == nil, let s = spanText(times.eveningBlue, in: zone) { evening.append(Row(label: blue, value: s)) }
+        evening += rows(morning: false, .blue)
 
         return [Block(title: L("朝", "Morning"), isMorning: true, rows: morning),
                 Block(title: L("夕", "Evening"), isMorning: false, rows: evening)].filter { !$0.rows.isEmpty }
