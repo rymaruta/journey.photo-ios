@@ -20,6 +20,11 @@
           "symbol": "speaker.wave.2",
           "title": { "ja": "ストーリーの音と送信が分かりやすく", "en": "Clearer story sound and sending" },
           "detail": { "ja": "見ているストーリーの音は、上のスピーカーを1回押すと消えます。送っている間や送れなかったときは、どの画面にいてもお知らせします。", "en": "Tap the speaker at the top to mute a story. You also see when a story is sending or couldn't be sent, whichever screen you are on." }
+        },
+        {
+          "symbol": "arrow.clockwise",
+          "title": { "ja": "しばらくぶりに開いても新しい", "en": "Up to date when you come back" },
+          "detail": { "ja": "長く離れて戻ると、ホームの写真が新しくなります。Webでのブロックやいいねも、アプリを終了しなくても反映されます。行きたい場所は500か所になると、入れる前にお知らせします。", "en": "Home shows new photos when you return after a while, and blocks and likes from the web appear without restarting. If you reach 500 places in Want to go, we tell you before adding more." }
         }
       ]
     },
