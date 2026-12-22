@@ -323,6 +323,62 @@ final class UploadServiceTests: XCTestCase {
         XCTAssertEqual(model.tagsText, "夕焼け", "片付けたあとテーマのタグが空のまま")
     }
 
+    /// 🔴 **通信が切れたら、次の写真へ進まずに止める**（2026-12-21）。進むと、落ちた1枚があとから最後に入り、
+    /// 投稿の順番と表紙が入れ替わる。やり直すと、残りが元の順で上がる
+    @MainActor
+    func testStopsAtTheFirstNetworkFailureAndKeepsTheOrder() async throws {
+        let ok: [ScriptedProtocol.Step] = [
+            .init(match: "/upload/presigned-url", status: 200, body: presignBody),
+            .init(match: "/put", status: 200, body: ""),
+            .init(match: "/upload/save", status: 200, body: #"{"success":true,"photo":{"id":"p1","src":"https://x/p1.jpg"}}"#),
+        ]
+        // 1枚目は上がり、2枚目の保存で切れる
+        let first: [ScriptedProtocol.Step] = [
+            .init(match: "/upload/save", status: 200, body: #"{"success":true,"photo":{"id":"p0","src":"https://x/p0.jpg"}}"#, once: true),
+            .init(match: "/upload/save", status: 0, body: "", once: true, offline: true),
+        ]
+        ScriptedProtocol.script = first + ok
+        let api = APIClient(baseURL: URL(string: "https://api.example.test")!,
+                            tokenProvider: StubTokenProvider(token: "t"), session: session)
+        let model = UploadViewModel(uploads: service(), albums: AlbumService(api: api),
+                                    photos: PhotoService(api: api), discovery: DiscoveryService(api: api))
+        // 送った順を題で見る（写真ごとに書いた投稿）
+        model.writesPerPhoto = true
+        let photos = (1...4).map { number -> PendingPhoto in
+            var photo = PendingPhoto(prepared: ImagePreparer.Prepared(
+                data: Data(repeating: 0xFF, count: 16), fileName: "photo.jpg", contentType: "image/jpeg",
+                exif: nil, coords: nil, takenOn: nil))
+            photo.title = "\(number)枚目"
+            return photo
+        }
+        model.items = photos
+        func sentTitles() -> [String] {
+            ScriptedProtocol.calls.filter { $0.path == "/upload/save" }.compactMap { call in
+                call.body.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }?["title"] as? String
+            }
+        }
+
+        await model.submit()
+
+        XCTAssertEqual(sentTitles(), ["1枚目", "2枚目"], "切れたあとも次の写真を送っている")
+        XCTAssertEqual(model.items.map(\.id), photos.dropFirst().map(\.id), "残りの順が変わった")
+        XCTAssertEqual(model.resendFrom, 2)
+        XCTAssertFalse(model.failureNeedsEditing)
+
+        await model.submit()
+        XCTAssertEqual(sentTitles(), ["1枚目", "2枚目", "2枚目", "3枚目", "4枚目"])
+        XCTAssertTrue(model.items.isEmpty)
+        XCTAssertTrue(model.didPostAll)
+    }
+
+    /// 写真そのものの断り（形式など）は、その1枚だけの理由なので次へ進む
+    func testOnlyNetworkFailuresStopSending() {
+        XCTAssertTrue(UploadSummary.stopsSending(APIError.unreachable))
+        XCTAssertFalse(UploadSummary.stopsSending(APIError.server(status: 400, message: "対応していない形式です")))
+        XCTAssertFalse(UploadSummary.stopsSending(APIError.server(status: 500, message: "")))
+        XCTAssertFalse(UploadSummary.stopsSending(CancellationError()))
+    }
+
     /// 🔴 **持ち主が消したアルバムは、行き先から外して止める。** 保存は「見つかりません」
     /// （会員でない＝`isAlbumMember`）で断られる。止めずに続けると残りも全部同じ理由で落ち、
     /// 行き先に残るので押し直しても直らなかった
@@ -764,6 +820,8 @@ final class ScriptedProtocol: URLProtocol {
         /// 1回使ったら外す。**同じ口に1回目・2回目で別の答え**を返すのに使う
         /// （本体とサムネイルの presign に別の鍵を返し、取り違えを捕まえる）
         var once = false
+        /// 答えを返さずに切れる（圏外）。`status` と `body` は見ない
+        var offline = false
     }
 
     struct Call {
@@ -827,6 +885,10 @@ final class ScriptedProtocol: URLProtocol {
             host: request.url?.host,
             query: request.url?.query
         ), path: path)
+        if step?.offline == true {
+            client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
+            return
+        }
         let response = HTTPURLResponse(
             url: request.url!,
             statusCode: step?.status ?? 404,

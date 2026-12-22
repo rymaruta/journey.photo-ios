@@ -118,12 +118,16 @@ struct OfflineTripView: View {
     let manifest: OfflineTripManifest
     /// 電波があるときに「見え方を確かめる」で開いた（帯の文を変える）
     var preview = false
+    /// 読み込めなかったので代わりに出している: 読み直す（右上の「もう一度試す」）
+    var retry: (() -> Void)?
+    /// 読み直している最中
+    var retrying = false
 
-    @EnvironmentObject private var offline: OfflineTripStore
+    @EnvironmentObject private var connectivity: Connectivity
 
     var body: some View {
         ScrollView {
-            OfflineTripContent(manifest: manifest, preview: preview)
+            OfflineTripContent(manifest: manifest, preview: preview, unreachable: retry != nil && !connectivity.isOffline)
                 .padding(.horizontal, JPSpace.gutter)
                 .padding(.top, JPSpace.xxs)
                 .padding(.bottom, JPSpace.screenEnd)
@@ -131,6 +135,21 @@ struct OfflineTripView: View {
         .webScreen()
         .navigationTitle(L("旅行プラン", "Trip plans"))
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if let retry {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(action: retry) {
+                        Text(Labels.Common.retry)
+                            .font(JPFont.bodyEmphasis)
+                            .foregroundStyle(WebTheme.text)
+                            .webTappable()
+                    }
+                    .disabled(retrying)
+                    .opacity(retrying ? TripStyle.disabledOpacity : 1)
+                    .accessibilityIdentifier("offlineTrip.retry")
+                }
+            }
+        }
     }
 }
 
@@ -139,13 +158,20 @@ struct OfflineTripContent: View {
 
     let manifest: OfflineTripManifest
     var preview = false
+    /// 圏外と判定されていないのに読み込めなかった（弱い電波など）
+    var unreachable = false
 
     @EnvironmentObject private var offline: OfflineTripStore
 
+    private var bannerTitle: String {
+        if preview { return OfflineTripText.previewBanner }
+        return unreachable ? OfflineTripText.unreachableBanner : OfflineTripText.offlineBanner
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            OfflineBanner(title: preview ? OfflineTripText.previewBanner : OfflineTripText.offlineBanner,
-                          detail: OfflineTripText.bannerDetail(savedAt: manifest.savedAt))
+            OfflineBanner(title: bannerTitle,
+                          detail: OfflineTripText.bannerDetail(savedAt: manifest.savedAt, unreachable: unreachable))
 
             // 題（v2 の板 OfflineTrip: 明朝 26 → 13 の text-2 の等幅の1行）
             VStack(alignment: .leading, spacing: JPSpace.xxs) {

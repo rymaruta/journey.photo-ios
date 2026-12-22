@@ -379,7 +379,7 @@ final class TripPlanStage1Tests: XCTestCase {
         XCTAssertEqual(TripPlanAddSheetTitle.title(nil), "新しい日に入れる")
     }
 
-    /// 先に選ぶプラン: 出発が近い → 旅の最中 → 日付なし → 帰着済み
+    /// 先に選ぶプラン: 旅の最中 → 出発が近い → 日付なし。帰着済みは先に選ばない
     func testDefaultPlanIsTheNextDeparture() {
         let past = TripPlan(planId: "past", title: "p", startDate: "2026-10-01", endDate: "2026-10-02")
         let later = TripPlan(planId: "later", title: "l", startDate: "2027-01-10", endDate: "2027-01-12")
@@ -387,7 +387,12 @@ final class TripPlanStage1Tests: XCTestCase {
         let undated = TripPlan(planId: "undated", title: "u")
         XCTAssertEqual(TripPlanEdit.defaultPlan([past, later, undated, soon], today: "2026-11-10")?.planId, "soon")
         XCTAssertEqual(TripPlanEdit.defaultPlan([past, undated], today: "2026-11-10")?.planId, "undated")
-        XCTAssertEqual(TripPlanEdit.defaultPlan([past], today: "2026-11-10")?.planId, "past")
+        XCTAssertNil(TripPlanEdit.defaultPlan([past], today: "2026-11-10"), "帰着済みしか無ければ何も選ばない")
+        // 旅の最中（出発の日・途中・帰着の日）は、次の出発より先
+        for today in ["2026-12-24", "2026-12-25"] {
+            XCTAssertEqual(TripPlanEdit.defaultPlan([past, later, undated, soon], today: today)?.planId, "soon", today)
+        }
+        XCTAssertEqual(TripPlanEdit.defaultPlan([past, later, undated, soon], today: "2026-12-26")?.planId, "later")
         XCTAssertNil(TripPlanEdit.defaultPlan([], today: "2026-11-10"))
     }
 
@@ -402,6 +407,49 @@ final class TripPlanStage1Tests: XCTestCase {
         XCTAssertEqual(near, 1, "越前岬は福井の日")
         XCTAssertEqual(TripPlanEdit.suggestedDay(d, coords: nil) { _ in nil }, 1, "座標が分からなければ最後の日")
         XCTAssertNil(TripPlanEdit.suggestedDay([], coords: nil) { _ in nil })
+        XCTAssertEqual(TripPlanEdit.suggestedDay(d, coords: coords["fukui"], skipping: [1]) { _ in nil }, 0, "もう入っている日は避ける")
+    }
+
+    /// 旅の最中に先に選ぶ日: 過ぎた日は選ばず、今日。すぐ近くへ行く日が後にあればその日
+    func testSuggestedDayOnTripIsToday() {
+        let kanazawa = Photo.Coords(lat: 36.56, lng: 136.66), fukui = Photo.Coords(lat: 36.06, lng: 136.22)
+        func item(_ id: String) -> TripItem { .spot(spotId: id, note: nil) }
+        func plan(_ days: [[String]]) -> TripPlan {
+            TripPlan(planId: "p", title: "旅", startDate: "2026-12-20", endDate: "2026-12-23",
+                     days: days.map { TripDay(items: $0.map(item)) })
+        }
+        func suggest(_ plan: TripPlan, _ coords: Photo.Coords?, today: String = "2026-12-21") -> Int? {
+            TripPlanEdit.suggestedDay(in: plan, adding: item("new"), coords: coords, today: today) { other in
+                guard case .spot(let id, _) = other else { return nil }
+                return id.hasPrefix("k") ? kanazawa : (id.hasPrefix("f") ? fukui : nil)
+            }
+        }
+        let trip = plan([["k1"], ["x"], ["x2"], ["f1"]])
+        XCTAssertEqual(suggest(trip, kanazawa), 1, "いちばん近くても、過ぎた日は選ばない")
+        XCTAssertEqual(suggest(trip, fukui), 3, "すぐ近くへ行く日が後にある")
+        XCTAssertEqual(suggest(trip, nil), 1, "座標が分からなくても今日")
+        XCTAssertEqual(suggest(trip, kanazawa, today: "2026-12-10"), 0, "旅の前は今までどおり近い日")
+        XCTAssertEqual(suggest(plan([[], ["f1"], [], ["f2"]]), fukui), 1, "今日も近ければ今日")
+        // 今日がいっぱいなら次の日
+        let full = (0..<TripPlanService.itemsPerDayMax).map { "x\($0)" }
+        XCTAssertEqual(suggest(plan([[], full, [], []]), kanazawa), 2)
+        // もう入っている日は避ける。ほかに選べる日が無ければ、入っている日を見せる
+        XCTAssertEqual(suggest(plan([[], ["new"], [], []]), kanazawa), 2)
+        XCTAssertEqual(suggest(plan([["x"], ["x"], ["x"], ["new"]]), kanazawa, today: "2026-12-23"), 3)
+        XCTAssertNil(suggest(plan([["x"]]), kanazawa), "今日より後の日がまだ無ければ新しい日")
+    }
+
+    /// もう入っている日を選んでいるときは「◯日目に入っています」。同じ日に二重に足さない
+    func testAlreadyOnTheChosenDay() {
+        let item = TripItem.spot(spotId: "s2", note: "ひとこと")
+        let d = days([1, 2])
+        XCTAssertTrue(TripPlanEdit.contains(.spot(spotId: "s2", note: nil), in: d, day: 1), "ひとことが違っても同じ場所")
+        XCTAssertFalse(TripPlanEdit.contains(item, in: d, day: 0))
+        XCTAssertFalse(TripPlanEdit.contains(item, in: d, day: 9))
+        XCTAssertEqual(TripAddSheet.addTitle(day: 1, already: true), L("2日目に入っています", "Already on day 2"))
+        let fresh = [TripPlan(planId: "p", title: "旅", days: d)]
+        XCTAssertNil(TripAddSheet.daysAdding(item, to: "p", day: 1, in: fresh), "開いている間に同じ日に入った")
+        XCTAssertNotNil(TripAddSheet.daysAdding(item, to: "p", day: 0, in: fresh), "ほかの日へは入れられる")
     }
 
     /// 撮影スポットの頁の札: 行きたい・旅行プランに入れる・経路。地図で見るは下の1行

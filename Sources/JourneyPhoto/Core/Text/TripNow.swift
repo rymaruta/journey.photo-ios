@@ -3,9 +3,11 @@ import Foundation
 /// 「旅のいま」（2026-12-14・デザインの頁23の案3・owner「3つとも作る」）の、画面を持たない決まり。
 ///
 /// 旅の日にホームの「旅の途中」の札を押すと開く1枚。**次に行く場所を大きく1つ**、その下に今日の予定を並べる。
-/// 「着いた」を押すと次の場所へ進む（進み具合は端末にだけ残す・`TripNowProgress`）。
+/// 「着いた」を押すと次の場所へ進む（着いた場所は端末にだけ残す・`TripNowProgress`）。
 ///
-/// 時刻と移動は**端末で計算する目安**（`TripTimes` と同じ見積もり）。サーバーもプランの形も変えない。
+/// 時刻と移動は**端末で計算する目安**。日程の画面と同じ計算（`TripTimes.planDay`）に通し、同じ場所は同じ時刻になる
+/// （2026-12-21 判断: 前は待ちと Apple の見込みを抜いた別の積み方で、日程の画面と違う時刻を出していた）。
+/// サーバーもプランの形も変えない。
 /// 画面は `Features/Trips/TripNowView.swift`
 enum TripNow {
 
@@ -19,15 +21,19 @@ enum TripNow {
         let stay: Int
         /// 時間帯の案内（`TripTimes.Stop.times` と同じ綴り）
         let times: [String]
+        /// 国（`TripTravel.country(of:)`・国をまたぐ区間を見分ける）。撮影地・端末に保存した中身は nil
+        let country: String?
 
         var id: String { key }
 
-        init(key: String, name: String, coords: Photo.Coords?, stay: Int = TripTimes.defaultStay, times: [String] = []) {
+        init(key: String, name: String, coords: Photo.Coords?, stay: Int = TripTimes.defaultStay, times: [String] = [],
+             country: String? = nil) {
             self.key = key
             self.name = name
             self.coords = coords
             self.stay = stay
             self.times = times
+            self.country = country
         }
     }
 
@@ -54,38 +60,79 @@ enum TripNow {
         var id: Int { index }
     }
 
-    // MARK: - 進み具合
+    // MARK: - 着いた場所
+    //
+    // 2026-12-21 判断: 着いた場所は**個数ではなく場所の鍵**で覚える。前は「着いた」を押した数だけを覚え、日程で場所を足す、
+    // 外す、並べ替えると、着いていない場所が「済」になった。次の場所は、まだ着いていない最初の場所
 
-    /// 「着いた」を押した数を、今日の場所の数に収める（日程が減ったあとに大きいまま残っていても崩さない）
-    static func clamp(_ arrived: Int, count: Int) -> Int {
-        min(max(0, arrived), max(0, count))
+    /// 着いた場所の鍵。同じ日に同じ場所が2回あるときのために、何回目かを添える（`TripShareText.keyed` と同じ考え）
+    static func arrivedKeys(_ stops: [Stop]) -> [String] {
+        var seen: [String: Int] = [:]
+        return stops.map { stop in
+            let n = seen[stop.key, default: 0]
+            seen[stop.key] = n + 1
+            return "\(stop.key)#\(n)"
+        }
     }
 
-    /// 次の場所（0 から）。全部着いたら nil
-    static func nextIndex(arrived: Int, count: Int) -> Int? {
-        let done = clamp(arrived, count: count)
-        return done < count ? done : nil
+    /// 前の版で覚えた数を、先頭からその数ぶんの場所に読み替える（日程が減ったあとの大きすぎる数は全部）
+    static func arrived(count: Int, of stops: [Stop]) -> Set<String> {
+        Set(arrivedKeys(stops).prefix(max(0, count)))
     }
 
-    /// 今日の予定の行（着く時刻の目安と印）。時刻は `TripTimes.schedule` と同じ積み方（出発の時刻から、滞在と移動を足す）
-    static func rows(_ stops: [Stop], arrived: Int, start: Int) -> [Row] {
-        let done = clamp(arrived, count: stops.count)
-        let arrive = arrivals(stops, start: start)
+    /// 次の場所（0 から）＝まだ着いていない最初の場所。全部着いたら nil
+    static func nextIndex(_ stops: [Stop], arrived: Set<String>) -> Int? {
+        arrivedKeys(stops).firstIndex { !arrived.contains($0) }
+    }
+
+    /// 「着いた」を押した
+    static func arriving(at index: Int, _ stops: [Stop], arrived: Set<String>) -> Set<String> {
+        let keys = arrivedKeys(stops)
+        guard keys.indices.contains(index) else { return arrived }
+        return arrived.union([keys[index]])
+    }
+
+    /// 行を押して、その場所を次にする。前の場所は着いたことにする。
+    /// 着いた場所を押したとき（押しすぎて戻す・「最後の場所に戻す」）は、その場所から後ろを着いていないに戻す。
+    /// まだの場所へ進むときは、後ろの着いた場所（並べ替えで後ろへ回った場所）をそのまま残す
+    static func makingNext(_ index: Int, _ stops: [Stop], arrived: Set<String>) -> Set<String> {
+        let keys = arrivedKeys(stops)
+        guard keys.indices.contains(index), index != nextIndex(stops, arrived: arrived) else { return arrived }
+        let before = arrived.union(keys[..<index])
+        return arrived.contains(keys[index]) ? before.subtracting(keys[index...]) : before
+    }
+
+    // MARK: - 着く時刻
+
+    /// 今日の予定の行（着く時刻の目安 `arrive` と印）
+    static func rows(_ stops: [Stop], arrived: Set<String>, arrive: [Int?]) -> [Row] {
+        let next = nextIndex(stops, arrived: arrived)
+        let keys = arrivedKeys(stops)
         return stops.enumerated().map { i, stop in
-            let mark: Mark = i < done ? .done : (i == done ? .next : .later)
+            let mark: Mark = i == next ? .next : (arrived.contains(keys[i]) ? .done : .later)
             return Row(index: i, stop: stop, arrive: arrive.indices.contains(i) ? arrive[i] : nil, mark: mark)
         }
     }
 
-    /// 着く時刻の目安（分）。1か所目は出発の時刻。**座標の分からない区間・遠い区間より後は nil**
-    /// （`TripTimes.scheduleMoveMinutes` が nil を返す所から先は時刻を言わない）
-    static func arrivals(_ stops: [Stop], start: Int) -> [Int?] {
-        let moves: [Int?] = stops.indices.map { i in
-            i == 0 ? 0 : TripTimes.scheduleMoveMinutes(stops[i - 1].coords, stops[i].coords)
-        }
-        let day = TripTimes.schedule(start: start,
-                                     stops: stops.map { TripTimes.Stop(name: $0.name, stay: $0.stay, times: $0.times) },
-                                     moves: moves, light: nil)
+    /// 今日の区間（場所と場所の間）。移動の見込みの控えは座標で引くので、日程の画面で聞いた答えがそのまま使える
+    static func legs(_ stops: [Stop]) -> [TripTravel.Leg] {
+        TripTravel.legs(stops.enumerated().map { i, stop in
+            TripTravel.Stop(stop.name, stop.coords, i + 1, country: stop.country)
+        })
+    }
+
+    /// 着く時刻の目安（分）。日程の画面と同じ計算（`TripTimes.planDay`）。1か所目は出発の時刻。
+    /// **座標の分からない区間・遠い区間より後は nil**
+    /// - `light`: その日の光の時刻（夜・夕方の場所で待つ先）。端末に保存した中身では分からないので nil（待たせない）
+    /// - `estimates`・`settled`: 移動の見込みの控え（`TravelEstimator`）
+    static func arrivals(_ stops: [Stop], start: Int, light: TripTimes.Light? = nil,
+                         estimates: (TripTravel.Leg) -> [TripTravel.Estimate] = { _ in [] },
+                         settled: (TripTravel.Leg) -> Bool = { _ in false }) -> [Int?] {
+        let legs = Self.legs(stops)
+        let day = TripTimes.planDay(start: start,
+                                    stops: stops.map { TripTimes.Stop(name: $0.name, stay: $0.stay, times: $0.times) },
+                                    numbers: stops.indices.map { $0 + 1 }, coords: stops.map(\.coords), legs: legs,
+                                    estimates: legs.map(estimates), settled: legs.map(settled), light: light)
         return day.rows.map(\.arrive)
     }
 
@@ -103,9 +150,18 @@ enum TripNow {
     static let walkLimit = 25
 
     /// 前の場所からの移動の目安。「ひがし茶屋街から歩いて約15分」「金沢城公園から車で約25分」。
-    /// 座標が分からない・遠すぎる（`TripTimes.roughKm` より先）・同じ場所なら nil
-    static func moveLine(from previous: Stop?, to stop: Stop) -> String? {
+    /// 座標が分からない・遠すぎる（`TripTimes.roughKm` より先）・同じ場所なら nil。
+    /// `estimate`: Apple のマップの見込みがあればそれで言う（着く時刻と日程の区間の行に使う数と同じ）
+    static func moveLine(from previous: Stop?, to stop: Stop, estimate: TripTravel.Estimate? = nil) -> String? {
         guard let previous, let a = previous.coords, let b = stop.coords, a != b else { return nil }
+        if let estimate {
+            let time = TripTravel.duration(estimate.seconds)
+            switch estimate.mode {
+            case .walking: return L("\(previous.name)から歩いて\(time)", "On foot from \(previous.name), \(time)")
+            case .automobile: return L("\(previous.name)から車で\(time)", "By car from \(previous.name), \(time)")
+            case .transit: return L("\(previous.name)から電車などで\(time)", "By transit from \(previous.name), \(time)")
+            }
+        }
         let km = TripAICandidates.km(a, b)
         let walk = max(1, Int((km * 1.3 / walkKmPerHour * 60).rounded()))
         if walk <= walkLimit {
@@ -161,7 +217,7 @@ enum TripNow {
     }
 }
 
-/// 「着いた」を押した数（端末にだけ残す。プランと日付ごと）。サーバーには送らない
+/// 着いた場所（端末にだけ残す。プランと日付ごと・場所の鍵 `TripNow.arrivedKeys`）。サーバーには送らない
 @MainActor
 final class TripNowProgress {
     /// 見本のプラン（`-JPTripPlanFixture`）の間は、開くたびに初めから（UI テストを何度流しても同じ画面になるように）
@@ -172,32 +228,48 @@ final class TripNowProgress {
     }()
     nonisolated static let fixtureSuite = "JPTripNowFixture"
 
-    nonisolated static let defaultsKey = "tripNowArrived.v1"
+    nonisolated static let defaultsKey = "tripNowArrived.v2"
+    /// 「着いた」を押した数だけを覚えていた前の版。読んだときに場所の鍵へ読み替えて消す
+    nonisolated static let oldDefaultsKey = "tripNowArrived.v1"
     /// 古い日の分を残さない数（旅は長くても数十日）
     nonisolated static let keep = 60
 
     private let defaults: UserDefaults
-    private var values: [String: Int]
+    private var values: [String: [String]]
+    private var oldCounts: [String: Int]
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        self.values = (defaults.dictionary(forKey: Self.defaultsKey) as? [String: Int]) ?? [:]
+        self.values = (defaults.dictionary(forKey: Self.defaultsKey) as? [String: [String]]) ?? [:]
+        self.oldCounts = (defaults.dictionary(forKey: Self.oldDefaultsKey) as? [String: Int]) ?? [:]
     }
 
     nonisolated static func key(planId: String, ymd: String) -> String { "\(planId)|\(ymd)" }
 
-    func arrived(planId: String, ymd: String) -> Int {
-        values[Self.key(planId: planId, ymd: ymd)] ?? 0
+    /// その日に着いた場所。前の版の数が残っていれば、`stops` の先頭からその数ぶんに読み替えて覚え直す
+    func arrived(planId: String, ymd: String, stops: [TripNow.Stop]) -> Set<String> {
+        let k = Self.key(planId: planId, ymd: ymd)
+        if let saved = values[k] { return Set(saved) }
+        guard let count = oldCounts[k], !stops.isEmpty else { return [] }
+        let keys = TripNow.arrived(count: count, of: stops)
+        set(keys, planId: planId, ymd: ymd)
+        return keys
     }
 
-    func set(_ arrived: Int, planId: String, ymd: String) {
+    func set(_ arrived: Set<String>, planId: String, ymd: String) {
         let k = Self.key(planId: planId, ymd: ymd)
-        values[k] = arrived > 0 ? arrived : nil
+        values[k] = arrived.isEmpty ? nil : arrived.sorted()
         // 日付の古い順に落とす（鍵の後ろが YYYY-MM-DD）
         if values.count > Self.keep {
             let sorted = values.keys.sorted { ($0.split(separator: "|").last ?? "") < ($1.split(separator: "|").last ?? "") }
             for old in sorted.prefix(values.count - Self.keep) { values[old] = nil }
         }
         defaults.set(values, forKey: Self.defaultsKey)
+        guard oldCounts.removeValue(forKey: k) != nil else { return }
+        if oldCounts.isEmpty {
+            defaults.removeObject(forKey: Self.oldDefaultsKey)
+        } else {
+            defaults.set(oldCounts, forKey: Self.oldDefaultsKey)
+        }
     }
 }

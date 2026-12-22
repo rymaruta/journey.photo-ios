@@ -28,6 +28,12 @@ extension ModerationStore {
         await environment.gallery.setHidden(snapshot)
     }
 
+    /// まとめて消した写真を落とす（2026-12-21）。印を全部付けてから1回だけ一覧へ渡す
+    func hideDeleted(_ photoIds: [String], for owner: String?, environment: AppEnvironment) async {
+        for id in photoIds { markGone(id, for: owner, deleted: true) }
+        await environment.gallery.setHidden(snapshot)
+    }
+
     /// 公開に戻した写真の印を外す（`unmarkGone`）。一覧に戻るのは、サイトの建て直しで
     /// `photos.json` に載ってから
     func unhideGone(_ photoId: String, for owner: String?, environment: AppEnvironment) async {

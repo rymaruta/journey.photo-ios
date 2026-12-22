@@ -291,9 +291,16 @@ enum TripPlanText {
 
     // MARK: - 保存
 
-    /// **変えていなければ保存を押させない**（無駄な往復と、他の端末の編集の打ち消しを避ける）
-    static func isDirty(plan: TripPlan, days: [TripDay], start: String?, end: String?) -> Bool {
-        plan.days != days || (plan.startDate ?? "") != (start ?? "") || (plan.endDate ?? "") != (end ?? "")
+    /// 題を直したあとの題（2026-12-21）。サーバーと同じ決まり（`updateTrip`・`updateSharedTrip` は空の題を 400 で断り、
+    /// 100 字で切る）で整え、**空にしたら前の題のまま**
+    static func renamed(_ raw: String, from current: String) -> String {
+        let next = TripPlanService.titleToSend(raw)
+        return next.isEmpty ? current : next
+    }
+
+    /// **変えていなければ保存を押させない**（無駄な往復と、他の端末の編集の打ち消しを避ける）。`title`: nil は触っていない
+    static func isDirty(plan: TripPlan, days: [TripDay], start: String?, end: String?, title: String? = nil) -> Bool {
+        plan.title != (title ?? plan.title) || plan.days != days || (plan.startDate ?? "") != (start ?? "") || (plan.endDate ?? "") != (end ?? "")
     }
 
     /// 戻ろうとしたときの扱い（`UnsavedLeave`・親しい友達と同じ判断）。
@@ -313,8 +320,10 @@ enum TripPlanText {
 
     /// 送る差分。**変えた項目だけ**（Web の `/user/edit` と同じ——他の端末の編集を消さない）。
     /// 日付を消したときは空文字を送る（サーバーが消す）
-    static func patch(plan: TripPlan, days: [TripDay], start: String?, end: String?) -> TripPlanService.Patch {
+    static func patch(plan: TripPlan, days: [TripDay], start: String?, end: String?,
+                      title: String? = nil) -> TripPlanService.Patch {
         var p = TripPlanService.Patch()
+        if let title, plan.title != title { p.title = title }
         if plan.days != days { p.days = days }
         if (plan.startDate ?? "") != (start ?? "") { p.startDate = start ?? "" }
         if (plan.endDate ?? "") != (end ?? "") { p.endDate = end ?? "" }
