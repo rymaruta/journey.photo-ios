@@ -6,7 +6,8 @@ import SwiftUI
 /// 空のプランから始めない。日ごとの割り振りと日の中の並びは下書きで出す（`TripDraft`）。
 ///
 /// - ① 行き先: 「行きたい場所」のタブ（撮影スポットと撮影地・押すと選ぶ／押し直すと外れる）と
-///   「写真から選ぶ」のタブ（`TripPickerView`・払った場所も同じ下書きに入る）
+///   「写真から」のタブ（`TripPickerView`・払った場所も同じ下書きに入る）と、
+///   「地図で囲む」のタブ（`TripMapPickView`・指で囲んだ中の観光スポットを選ぶ・2026-12-22）
 /// - ② 日付: 暦で出発と帰着を押す。「日付を決めずに、日数だけ選ぶ」もできる（日付は後から入れられる）
 /// - ③ 下書き: 題（行き先から案を出す・直せる）・並べた理由の1行・日ごとの日の出と日の入り・重なりの1行
 /// - 保存は1回（題・日程・日付を1回で送る今の口 `TripPlansModel.create`）。サーバー・プランの形は変えない
@@ -121,6 +122,8 @@ struct TripCreatePickStep: View {
                 }
             case .photos:
                 TripPickerView(model: model.picker)
+            case .map:
+                TripMapPickView(trip: model, map: model.map, index: index, loaded: loaded, retry: reload)
             }
         }
         .webScreen()
@@ -169,11 +172,7 @@ struct TripCreatePickStep: View {
             JPLoadingState(kind: .rows)
         } else if rows.isEmpty && failed {
             ErrorBanner(title: L("行きたい場所を読み込めませんでした", "Couldn't load your saved places"),
-                        message: Labels.Common.checkConnection) {
-                loaded = false
-                failed = false
-                attempt += 1
-            }
+                        message: Labels.Common.checkConnection, retry: reload)
         } else if rows.isEmpty {
             EmptyState(title: L("行きたい場所はまだありません", "No saved places yet"),
                        message: L("写真を見て選ぶと、そのまま旅行プランの下書きになります",
@@ -190,6 +189,13 @@ struct TripCreatePickStep: View {
                 ForEach(rows) { choiceRow($0) }
             }
         }
+    }
+
+    /// 「もう一度試す」
+    private func reload() {
+        loaded = false
+        failed = false
+        attempt += 1
     }
 
     /// スクショから足した場所（行きたい場所にある分は下の一覧に出るので、ここには出さない）
@@ -218,23 +224,26 @@ struct TripCreatePickStep: View {
     }
 }
 
-/// 「行きたい場所 12 ｜ 写真から選ぶ」（選んでいるタブは真鍮の字と下線・owner の好み「選んでいるタブ＝真鍮」）
+/// 「行きたい場所 12 ｜ 写真から ｜ 地図で囲む」（選んでいるタブは真鍮の字と下線・owner の好み「選んでいるタブ＝真鍮」）。
+/// 大きな文字や狭い画面で入らないときは横に送れる
 struct TripCreateTabs: View {
     @Binding var tab: TripCreateModel.Tab
     let wishlistCount: Int?
 
     var body: some View {
-        HStack(spacing: JPSpace.l) {
-            item(.wishlist, L("行きたい場所", "Want to go"), count: wishlistCount)
-            item(.photos, L("写真から選ぶ", "By photo"), count: nil)
-            Spacer(minLength: 0)
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: JPSpace.l) {
+                item(.wishlist, L("行きたい場所", "Want to go"), count: wishlistCount, identifier: "tripCreate.tab.wishlist")
+                item(.photos, L("写真から", "By photo"), count: nil, identifier: "tripCreate.tab.photos")
+                item(.map, TripMapLasso.tabTitle, count: nil, identifier: "tripCreate.tab.map")
+            }
         }
         .overlay(alignment: .bottom) {
             Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
         }
     }
 
-    private func item(_ value: TripCreateModel.Tab, _ title: String, count: Int?) -> some View {
+    private func item(_ value: TripCreateModel.Tab, _ title: String, count: Int?, identifier: String) -> some View {
         let on = tab == value
         return Button { tab = value } label: {
             HStack(spacing: 6) {
@@ -245,6 +254,7 @@ struct TripCreateTabs: View {
                 }
             }
             .foregroundStyle(on ? WebTheme.accent : WebTheme.text2)
+            .lineLimit(1)
             .frame(minHeight: WebTheme.minTapTarget)
             .overlay(alignment: .bottom) {
                 if on { Rectangle().fill(WebTheme.accent).frame(height: 2) }
@@ -253,7 +263,7 @@ struct TripCreateTabs: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(on ? .isSelected : [])
-        .accessibilityIdentifier(value == .wishlist ? "tripCreate.tab.wishlist" : "tripCreate.tab.photos")
+        .accessibilityIdentifier(identifier)
     }
 }
 

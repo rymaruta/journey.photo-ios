@@ -4,7 +4,7 @@ import SwiftUI
 @MainActor
 final class TripCreateModel: ObservableObject {
 
-    enum Tab: Hashable { case wishlist, photos }
+    enum Tab: Hashable { case wishlist, photos, map }
 
     /// 選んだ場所の鍵（選んだ順。最初に選んだ場所の地域から日を始める）
     @Published private(set) var selected: [String] = []
@@ -27,6 +27,8 @@ final class TripCreateModel: ObservableObject {
 
     /// 写真から選ぶ（札の山と決めごと）。タブを替えても残す
     let picker = TripPickerModel()
+    /// 地図で囲む（見ていた所とここで選んだ所）。タブを替えても残す
+    let map = TripMapPickModel()
 
     /// ほかの人の旅から写した日ごとの並び（`TripRouteCopy`）。nil はふだんの作る流れ（近い順に並べ直す）
     @Published private(set) var routeDays: [[TripDraft.Place]]?
