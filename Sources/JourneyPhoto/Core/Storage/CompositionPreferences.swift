@@ -53,6 +53,12 @@ struct CompositionPreferences {
         defaults.set(CompositionGuide.recents(adding: kind, to: recents).map(\.rawValue), forKey: Key.recents)
     }
 
+    /// 構図の説明の「この構図で撮る」（2026-12-22）。説明の絵で見ていた向きのまま撮り始める
+    func choose(_ kind: CompositionKind, variant: Int) {
+        select(kind)
+        if kind.hasVariants { setVariant(variant, for: kind) }
+    }
+
     /// 構図ごとの向き（覚えていなければ 0）
     func variant(for kind: CompositionKind) -> Int {
         let map = defaults.dictionary(forKey: Key.variants) as? [String: Int] ?? [:]

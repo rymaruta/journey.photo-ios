@@ -308,6 +308,8 @@ struct VisitedPrefectureCard: View {
                     .labelsHidden()
                     .tint(WebTheme.accent)
                     .accessibilityIdentifier("visitedMap.card.date.picker")
+                    // 日付の行は札の下の方。暦の半分以上が札の下に隠れて開くので送る（2026-12-22 判断）
+                    .jpRevealsWhenShown()
             }
         }
     }

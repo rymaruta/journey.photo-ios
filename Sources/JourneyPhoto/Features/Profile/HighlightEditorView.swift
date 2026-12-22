@@ -46,6 +46,8 @@ struct HighlightEditorView: View {
 
     /// 上の輪の大きさ（設計の案 04: 88）
     static let ringSide: CGFloat = 88
+    /// 保存や削除の失敗の文の行（そこまで送る先）
+    private static let messageRow = "highlightEditor.messageRow"
 
     init(existing: Highlight?) {
         self.existing = existing
@@ -66,6 +68,7 @@ struct HighlightEditorView: View {
                             .padding(.horizontal, JPSpace.m)
                             .padding(.top, JPSpace.s)
                             .accessibilityIdentifier("highlightEditor.message")
+                            .id(Self.messageRow)
                     }
                     stories
                         .padding(.top, JPSpace.xl)
@@ -73,6 +76,8 @@ struct HighlightEditorView: View {
                 }
                 .padding(.bottom, JPSpace.screenEnd)
             }
+            // 「このハイライトを削除」は格子のいちばん下。上の失敗の文が画面の外なので送る（2026-12-22 判断）
+            .jpScrolls(to: Self.messageRow, whenShown: message)
             .background(WebTheme.background)
             .webScreen()
             // 🔴 **選んだストーリー・打った名前を黙って捨てさせない**（`HighlightService.leave`・
@@ -553,6 +558,7 @@ struct HighlightEditorView: View {
 
     private func remove() async {
         guard let existing else { return }
+        message = nil
         saving = true
         do {
             try await environment.highlights.delete(id: existing.id)

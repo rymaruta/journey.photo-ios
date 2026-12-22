@@ -112,6 +112,9 @@ struct InviteView: View {
         .task { if preview == nil { await load() } }
     }
 
+    /// 参加を断られた理由の行（そこまで送る先）
+    private static let errorRow = "invite.error"
+
     /// 招待の中身（板 v2 Invite）: 上半分に写真の組み絵（大1・小2）、黒地に眉「SHARED ALBUM · 招待されています」と
     /// 明朝 32 の題・人数と枚数（等幅）、「このアルバムの写真」の4列の格子、下に固定の主ボタン
     /// （写真のある画面なので白・CLAUDE.md）。
@@ -184,10 +187,13 @@ struct InviteView: View {
                         .foregroundStyle(WebTheme.danger)
                         .padding(.horizontal, JPSpace.l)
                         .padding(.top, JPSpace.m)
+                        .id(Self.errorRow)
                 }
             }
             .padding(.bottom, JPSpace.screenEnd)
         }
+        // 「このアルバムに参加する」は下に固定、断られた理由は写真の格子の下。写真が多いと画面の外に出るので送る（2026-12-22 判断）
+        .jpScrolls(to: Self.errorRow, whenShown: message)
         .safeAreaInset(edge: .bottom) { joinBar(preview) }
         // 未ログインの「新規登録」「ログイン」から今のログイン画面（ログインできたら閉じて、参加のボタンが出る）
         .signInPrompt(ask: $signInAsk, open: $signInOpen)

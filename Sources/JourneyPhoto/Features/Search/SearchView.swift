@@ -1761,6 +1761,7 @@ struct SearchView: View {
                             spotRow(spot)
                         }
                         .buttonStyle(.plain)
+                        .spotWishFlag(spot, inset: JPSpace.m)
                     }
                 }
                 if hits.count > 5 {
@@ -1818,11 +1819,8 @@ struct SearchView: View {
                 }
             }
             .padding(.vertical, JPSpace.s)
-            Spacer(minLength: JPSpace.xs)
-            Image(systemName: "chevron.right")
-                .font(.caption)
-                .foregroundStyle(WebTheme.text3)
-                .accessibilityHidden(true)
+            Spacer(minLength: 0)
+            SpotWishFlagSpace()
         }
         .padding(.horizontal, JPSpace.m)
         .frame(minHeight: JPHeight.tallRow)
@@ -2006,6 +2004,7 @@ struct SearchView: View {
                         spotRow(spot)
                     }
                     .buttonStyle(.plain)
+                    .spotWishFlag(spot, inset: JPSpace.m)
                 }
             }
         }

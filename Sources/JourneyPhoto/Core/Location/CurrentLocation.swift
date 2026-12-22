@@ -148,9 +148,29 @@ final class CurrentLocation: NSObject, ObservableObject {
         }
     }
 
+    /// 画面に出す現在地の様子
+    enum Note: Equatable {
+        /// 探している（許可を尋ねている間も）
+        case searching
+        /// 位置情報がオフ（設定を開くまで直らない）
+        case off
+        /// 許可はあるが取れなかった（もう一度で取れることがある）
+        case failed
+    }
+
+    /// 様子を言葉にするか。**拒否・失敗は自分でボタンを押した回だけ**（断った人に、地図を開くたびに出さない）
+    nonisolated static func note(state: State, requestedByUser: Bool) -> Note? {
+        switch state {
+        case .idle, .located: return nil
+        case .asking, .locating: return .searching
+        case .denied: return requestedByUser ? .off : nil
+        case .failed: return requestedByUser ? .failed : nil
+        }
+    }
+
     // MARK: - 委譲から届くもの（テストは直接呼ぶ）
 
-    /// 権限が変わった。**尋ねている最中にだけ動く**——iOS は管理者を作った
+    /// 権限が変わった。**尋ねている最中と、断られていたのを設定で直した回にだけ動く**——iOS は管理者を作った
     /// 直後にも同じ知らせを送るので、そこで位置を要求すると押していないのに
     /// 取りにいく。取り終えたあとに再び届いても再要求しない（1回だけ）
     func handle(status: CLAuthorizationStatus) {
@@ -164,7 +184,10 @@ final class CurrentLocation: NSObject, ObservableObject {
             }
             return
         }
-        guard state == .asking else { return }
+        // 断られていると言ったあとで、設定でオンにして戻ってきた（帯の「設定を開く」）。自分で押した回の続きなので、
+        // もう一度押させずに取る。自動の回（地図を開いただけ）の続きでは取らない
+        let backFromSettings = state == .denied && requestedByUser
+        guard state == .asking || backFromSettings else { return }
         switch status {
         case .notDetermined:
             break

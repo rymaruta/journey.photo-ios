@@ -4102,6 +4102,17 @@ final class ScreenshotTests: JPUITestCase {
             winter.tap()
             Thread.sleep(forTimeInterval: 2)
             shoot(app, "11l-県の一覧（冬で絞った）")
+            // 絞ったままの一覧だけの地図（2026-12-22）
+            let map = app.buttons["placeList.map"].firstMatch
+            if map.exists, map.isHittable {
+                map.tap()
+                let pin = app.buttons["placeList.mapPin"].firstMatch
+                if pin.waitForExistence(timeout: 15) {
+                    waitUntilStill(pin)
+                    shoot(app, "11l2-県の一覧の地図（冬で絞った）")
+                }
+                goBack(app)
+            }
         }
         let sort = app.buttons["placeList.sort"].firstMatch
         if sort.exists, sort.isHittable {
@@ -4814,7 +4825,7 @@ final class ScreenshotTests: JPUITestCase {
             row.tap()
             let confirm = app.buttons["trip.delete.confirm"].firstMatch
             guard confirm.waitForExistence(timeout: 5) else { return unreached(app, "プランの削除の確かめ（\(tag)）") }
-            app.swipeUp()
+            // 自分では送らない。開いた札が、ひとりでに見える所まで来る（2026-12-22 owner「見切れてる」）
             Thread.sleep(forTimeInterval: 1)
             shoot(app, "65h-旅行プランの削除の確かめ（\(tag)）")
             let cancel = app.buttons["trip.delete.cancel"].firstMatch
@@ -4823,6 +4834,8 @@ final class ScreenshotTests: JPUITestCase {
             XCTContext.runActivity(named: line) { _ in }
             XCTAssertGreaterThanOrEqual(confirm.frame.height, 44, "「削除する」が 44 より低い（\(tag)）")
             XCTAssertGreaterThanOrEqual(cancel.frame.height, 44, "キャンセルが 44 より低い（\(tag)）")
+            let screenBottom = app.windows.firstMatch.frame.maxY
+            XCTAssertLessThanOrEqual(max(confirm.frame.maxY, cancel.frame.maxY), screenBottom - 16, "確かめの札の下が画面の外に出ている（\(tag)）")
             cancel.tap()
             XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: confirm)], timeout: 3), .completed, "キャンセルで札が閉じない（\(tag)）")
         }

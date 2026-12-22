@@ -29,11 +29,14 @@ enum TripMapLasso {
 
     /// 地図に置く観光スポット。日本の、公開済みの、座標のある行だけ
     static func dots(_ index: [OfficialSpot]) -> [Dot] {
-        index.compactMap { spot in
-            guard !spot.isDraft, !spot.isAbroad, let coords = SavedSpotsMap.usable(spot.coords) else { return nil }
-            return Dot(place: TripDraft.place(spot: spot), coords: coords,
-                       wishKey: SavedSpotKey.official(spot.slug), hasPhoto: spot.hasPhoto)
-        }
+        index.filter { !$0.isDraft && !$0.isAbroad }.compactMap(dot)
+    }
+
+    /// 1か所の点。座標が無ければ nil（一覧の地図 `SpotListMap` は海外の行もここから作る）
+    static func dot(_ spot: OfficialSpot) -> Dot? {
+        guard let coords = SavedSpotsMap.usable(spot.coords) else { return nil }
+        return Dot(place: TripDraft.place(spot: spot), coords: coords,
+                   wishKey: SavedSpotKey.official(spot.slug), hasPhoto: spot.hasPhoto)
     }
 
     // MARK: - 指の跡
@@ -158,10 +161,12 @@ enum TripMapLasso {
     /// 地図に描く点。見えている範囲（少し外まで）を升に分け、1升に1点。`keep`（選んだ点、外したばかりの点）は必ず描く。
     ///
     /// 升は地図の座標に固定し、大きさは2倍ずつの段にする——少し動かすたびに別の点に入れ替わって見えないように
-    static func thinned(_ dots: [Dot], in frame: MapFraming.Frame, keep: Set<String>, wished: Set<String>) -> [Dot] {
+    /// - Parameter perSide: 一辺を割る升の数の目安（大きい印を置く地図は少なくする）
+    static func thinned(_ dots: [Dot], in frame: MapFraming.Frame, keep: Set<String>, wished: Set<String>,
+                        perSide: Double = cellsPerSide) -> [Dot] {
         let span = max(frame.latitudeSpan, frame.longitudeSpan)
         guard span > 0, span.isFinite else { return dots.filter { keep.contains($0.id) } }
-        let size = pow(2, (log2(span / cellsPerSide)).rounded(.up))
+        let size = pow(2, (log2(span / perSide)).rounded(.up))
         struct Cell: Hashable { let row: Int, column: Int }
         var best: [Cell: (dot: Dot, rank: Int)] = [:]
         var kept: [Dot] = []
