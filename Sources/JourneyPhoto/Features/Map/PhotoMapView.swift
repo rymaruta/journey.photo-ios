@@ -279,7 +279,8 @@ struct PhotoMapView: View {
         .onChange(of: location.state) { _, state in
             guard case .located(let latitude, let longitude) = state else { return }
             here = Photo.Coords(lat: latitude, lng: longitude)
-            if placeWaiting {
+            // 絞り込みを先に外していたら、いつもどおり現在地へ寄せる
+            if placeWaiting, model.place != nil {
                 framePlaceIfReady()
                 return
             }
