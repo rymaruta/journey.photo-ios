@@ -83,6 +83,8 @@ enum AccountLocalData {
         StoryArchivePreference(defaults: defaults).removeData(for: userId)
         // 旅のストーリーをまとめる提案で、断った・まとめた束（2026-12-22・板 43h）
         StoryTripHighlightStore(defaults: defaults).removeData(for: userId)
+        // グループの「同じ日に撮ったあなたの写真」の札を閉じた日（2026-12-22）
+        GroupPhotoShareStore(defaults: defaults).removeData(for: userId)
         OpenedTripBooks(defaults: defaults).removeData(for: userId)
         // ホームの上の札に出さない旅・消すのを待っている旅行プラン（2026-11-12）
         HomeHiddenTrips(defaults: defaults).removeData(for: userId)

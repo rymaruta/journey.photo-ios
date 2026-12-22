@@ -90,6 +90,16 @@ extension PreviewBackend {
 
     static let groupStore = GroupStore()
 
+    /// グループの写真の見本を、仲間2人が見本の旅（`DevelopPreview.trips`・4日前から3日間）の1日目と2日目に撮った写真にする
+    static func groupPhotosOfSampleTrip(_ rows: [[String: Any]], now: Date) -> [[String: Any]] {
+        rows.enumerated().map { index, row in
+            var row = row
+            row["userId"] = dmPeers[index % 2].id
+            row["date"] = TripPlanText.ymd(pickedIn: .current, now.addingTimeInterval(-Double(4 - index % 2) * 86_400))
+            return row
+        }
+    }
+
     /// `/groups` の答え。知らない口は nil（ふだんの 503 へ）。`names` は名前の表（見本の相手とフォロー中の人）
     static func groupReply(method: String, parts: [String], json: [String: Any], me: String, now: Date,
                            names: [String: String], albumSample: [[String: Any]] = [],

@@ -13301,6 +13301,62 @@ final class ScreenshotTests: JPUITestCase {
         shoot(app, "86g10-グループ（写真を足す）")
     }
 
+    /// **旅の写真を、グループに持ち寄る**（2026-12-22・板 Tz1New・`GroupPhotoShare`）。見本の旅（`-JPPreviewDevelop`・同じ絵が続く
+    /// 20枚）のうち、仲間が写真を足した1日目と2日目の18枚を、格子の上の札で差し出す → 「選んで足す」→ 見直し →
+    /// 「N枚を載せる」→ 写真の並んだ投稿の画面 → やめて戻る → × で札が消え、「写真」を開き直しても出ない
+    func testCapturesGroupPhotoShare() {
+        guard let app = launchDMPreview(["-JPPreviewGroups", "YES", "-JPPreviewDevelop", "YES", "-JPPreviewDevelopSimilar", "YES"]) else {
+            return XCTFail("見本の通信で起動しない")
+        }
+        let bubble = app.buttons["header.messages"].firstMatch
+        guard expect(bubble.waitForExistence(timeout: 20), "見出しの吹き出し", app) else { return }
+        bubble.tap()
+        let seeded = app.buttons.matching(identifier: "dm.group").matching(NSPredicate(format: "label CONTAINS %@", "兼六園")).firstMatch
+        guard expect(seeded.waitForExistence(timeout: 20), "はじめから在るグループ", app) else { return }
+        seeded.tap()
+        let photosTab = app.buttons["group.tab.photos"].firstMatch
+        guard expect(photosTab.waitForExistence(timeout: 15), "「会話 | 写真」の写真の札", app) else { return }
+        photosTab.tap()
+
+        let choose = app.buttons["group.share.choose"].firstMatch
+        guard expect(choose.waitForExistence(timeout: 20), "「選んで足す」の札", app) else { return }
+        waitUntilStill(choose)
+        let line = app.staticTexts["group.share.line"].firstMatch
+        XCTAssertTrue(line.label.contains("18枚"), "同じ日の写真の数が違う（\(line.label)）")
+        XCTAssertGreaterThanOrEqual(choose.frame.height, 44, "「選んで足す」が 44pt 未満")
+        let close = app.buttons["group.share.close"].firstMatch
+        XCTAssertGreaterThanOrEqual(close.frame.height, 44, "札の × が 44pt 未満")
+        XCTAssertTrue(app.buttons["group.photos.add"].firstMatch.exists, "「写真を足す」が無い")
+        shoot(app, "86g11-グループ（同じ日に撮ったあなたの写真）")
+
+        choose.tap()
+        let post = app.buttons["tripDraft.post"].firstMatch
+        guard expect(post.waitForExistence(timeout: 15), "場所ごとの見直し", app) else { return }
+        waitUntilStill(post)
+        shoot(app, "86g12-グループ（足す写真の見直し）")
+        post.tap()
+        guard expect(app.buttons["upload.thumb.0"].firstMatch.waitForExistence(timeout: 25), "写真の並んだ投稿の画面", app) else { return }
+        waitUntilStill(app.buttons["upload.thumb.0"].firstMatch)
+        shoot(app, "86g13-グループ（足す写真の投稿の画面）")
+        XCTAssertTrue(app.buttons["upload.thumb.1"].firstMatch.exists, "選んだ写真が並んでいない")
+        app.buttons["キャンセル"].firstMatch.tap()
+        let stop = app.buttons["投稿をやめる"].firstMatch
+        guard expect(stop.waitForExistence(timeout: 5), "投稿をやめる確かめ", app) else { return }
+        stop.tap()
+
+        // 投稿しなかったので札は残る。× で閉じたら、開き直しても出ない
+        guard expect(waitForPredicate(close, "isHittable == true", timeout: 15), "戻ったあとの札", app) else { return }
+        close.tap()
+        XCTAssertTrue(waitUntilGone(choose, timeout: 5), "× で札が消えない")
+        let grid = app.descendants(matching: .any)["group.photos.grid"].firstMatch
+        XCTAssertTrue(grid.waitForExistence(timeout: 5), "札を閉じたら格子も消えた")
+        app.buttons["group.tab.chat"].firstMatch.tap()
+        photosTab.tap()
+        XCTAssertTrue(grid.waitForExistence(timeout: 20), "開き直した格子が出ない")
+        XCTAssertTrue(holdsFor(seconds: 3) { !choose.exists }, "閉じた札がまた出た")
+        shoot(app, "86g14-グループ（札を閉じたあと）")
+    }
+
     /// 第6章の絵の試験の歯止め: 出るはずのものが出なければ**落とす**（黙って抜けない・2026-11-12 確かめ役）
     private func expect(_ ok: Bool, _ what: String, _ app: XCUIApplication) -> Bool {
         if !ok {

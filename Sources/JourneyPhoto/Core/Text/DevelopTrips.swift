@@ -43,8 +43,11 @@ enum DevelopTrips {
 
     /// 初めから選んでおく写真（旅の並び＝日時順の id）。**今の自動の選び方**（日ごとにばらける・`LibraryTrips.spreadPick`）
     /// 今日撮った写真の一冊は `TodayDraft.frames`（位置の付いた写真から。1枚も無い日だけ全部から・2026-12-22）
+    /// 日だけで決めた一冊（グループに持ち寄る写真・旅行プラン）も、位置の付いた写真が1枚も無ければ全部から選ぶ（2026-12-22。
+    /// カメラの位置情報を切っている人は、見直しの画面が「0枚」から始まっていた）
     static func frames(of trip: LibraryTrip, limit: Int = frameLimit) -> [String] {
-        if TodayDraft.isToday(trip) { return TodayDraft.frames(of: trip, limit: limit) }
+        let byDays = GroupPhotoShare.isGroup(trip) || TripHomecoming.isPlan(trip)
+        if TodayDraft.isToday(trip) || (byDays && trip.locatedShots.isEmpty) { return TodayDraft.frames(of: trip, limit: limit) }
         return LibraryTrips.spreadPick(trip, limit: limit)
     }
 

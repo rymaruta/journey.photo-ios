@@ -33,20 +33,10 @@ struct HomeTripDraftCard: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityLabel(TripAlbumDraft.eyebrowSpoken(for: trip))
                 Spacer(minLength: 8)
-                Button(action: onClose) {
-                    Image(systemName: "xmark")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(WebTheme.text3)
-                        .frame(width: WebTheme.minTapTarget, height: WebTheme.minTapTarget)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .padding(.vertical, -12)
-                .padding(.trailing, -12)
-                .accessibilityLabel(isToday ? TodayDraft.closeLabel : L("この旅は出さない", "Don't show this trip"))
                 // 今日の札は「あとで」が無いので、今日はもう出さないことを × で言う（板 43f）
-                .accessibilityHint(isToday ? TodayDraft.closeHint : "")
-                .accessibilityIdentifier("home.tripDraft.close")
+                OfferCloseButton(label: isToday ? TodayDraft.closeLabel : L("この旅は出さない", "Don't show this trip"),
+                                 hint: isToday ? TodayDraft.closeHint : "", identifier: "home.tripDraft.close",
+                                 action: onClose)
             }
             Text(DeviceTrips.tripTitle(of: trip, name: name))
                 .font(JPFont.display(24, relativeTo: .title2))
@@ -87,11 +77,7 @@ struct HomeTripDraftCard: View {
                 .foregroundStyle(WebTheme.text3)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(14)
-        .background(WebTheme.card, in: RoundedRectangle(cornerRadius: JPRadius.l))
-        // 板 15d: 真鍮 35% の縁（端末が用意した下書きの札の印・近くの行きたい場所の札と同じ）
-        .overlay(RoundedRectangle(cornerRadius: JPRadius.l)
-            .strokeBorder(WebTheme.accent.opacity(0.35), lineWidth: 1))
+        .offerCard()
         .padding(.horizontal, JPSpace.gutter)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(isToday ? "home.todayDraft" : "home.tripDraft")

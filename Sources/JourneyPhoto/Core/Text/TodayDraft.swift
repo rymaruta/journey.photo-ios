@@ -18,12 +18,10 @@ import Foundation
 enum TodayDraft {
 
     static let idPrefix = "today:"
-    /// 札に出す最小の枚数（一冊と同じ2枚から・`TripBook.minPhotos`）
-    static let minPhotos = TripBook.minPhotos
 
     static func isToday(_ trip: LibraryTrip) -> Bool { trip.id.hasPrefix(idPrefix) }
 
-    /// 今日撮った写真の一冊。今日の写真が `minPhotos` 枚に届かなければ nil。
+    /// 今日撮った写真の一冊。今日の写真が2枚に届かなければ nil（`LibraryTrips.ofDays`）。
     ///
     /// - `shots`: 端末の写真（新しい順でも古い順でもよい・スクリーンショットは入っていない）
     /// - `posted`: 自分の投稿の撮影日と撮影日時（`LibraryTrips.postedShots`）
@@ -32,19 +30,9 @@ enum TodayDraft {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
         let start = calendar.startOfDay(for: now)
-        guard let end = calendar.date(byAdding: .day, value: 1, to: start) else { return nil }
-        let today = shots.filter { $0.date >= start && $0.date < end }.sorted { $0.date < $1.date }
-        guard today.count >= minPhotos else { return nil }
-
         let key = dayKey(start, calendar: calendar)
-        let stamps = Set(posted.filter { $0.key == key }.compactMap(\.stamp))
-        let kept = today.filter { !isPosted($0, stamps: stamps, calendar: calendar) }
-        guard kept.count >= minPhotos else { return nil }
-
-        let base = LibraryTrip(id: idPrefix + key, shots: [], start: kept[0].date, end: kept[kept.count - 1].date,
-                               days: [], center: LibraryTrips.busiestCellCenter(of: kept), timeZone: timeZone,
-                               zoneIsKnown: true)
-        return LibraryTrips.keeping(base, shots: kept, postedCount: today.count - kept.count)
+        return LibraryTrips.ofDays(id: idPrefix + key, first: key, last: key, shots: shots,
+                                   posted: posted.filter { $0.key == key }, timeZone: timeZone)
     }
 
     /// 投稿の撮影日時（壁時計・秒まで）と同じか。端末の時刻と EXIF は1秒ずれることがあるので前後1秒も見る
