@@ -1961,15 +1961,15 @@ struct UploadView: View {
     private var songRow: some View {
         if let song = model.song {
             Menu {
-                Button { showSongPicker = true } label: { Label(L("曲を変える", "Change song"), systemImage: "music.note") }
+                Button { showSongPicker = true } label: { Label(L("曲を変える", "Change song"), systemImage: StoryTool.songEntrySymbol) }
                 Button(role: .destructive) { model.song = nil } label: { Label(L("曲を外す", "Remove song"), systemImage: "xmark") }
             } label: {
-                JPRowLabel(title: L("曲（任意）", "Song (optional)"), systemImage: "music.note", value: song.title)
+                JPRowLabel(title: L("曲（任意）", "Song (optional)"), systemImage: StoryTool.songEntrySymbol, value: song.title)
             }
             .buttonStyle(JPRowButtonStyle())
         } else {
             Button { showSongPicker = true } label: {
-                JPRowLabel(title: L("曲（任意）", "Song (optional)"), systemImage: "music.note",
+                JPRowLabel(title: L("曲（任意）", "Song (optional)"), systemImage: StoryTool.songEntrySymbol,
                            value: L("曲を付ける", "Add a song"))
             }
             .buttonStyle(JPRowButtonStyle())

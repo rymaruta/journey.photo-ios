@@ -1,4 +1,7 @@
 import XCTest
+#if os(iOS)
+import UIKit
+#endif
 @testable import JourneyPhoto
 
 /// ストーリーを作る画面の右の丸3つ（案6・2026-12-21）の出し分け（`StoryComposeRail`）。
@@ -117,6 +120,35 @@ final class StoryComposeRailTests: XCTestCase {
         XCTAssertEqual(addRows(ink: true).map(\.added), [false, false, false, true])
         // 文字の札は「追加」のどれにも数えない（文字は別の丸）
         XCTAssertEqual(addRows(overlays: [TextOverlay(text: "旅")]).map(\.added), [false, false, false, false])
+    }
+
+    /// 2026-12-22 owner「スタンプ、曲、撮影地などのアイコンはもっと適したアイコンあるとおもう」:
+    /// 4つとも別の絵で、トレイ・投稿画面の同じ物と食い違わない
+    func testAddIconsMatchTheSameThingElsewhere() {
+        XCTAssertEqual(StoryComposeRail.AddItem.allCases.map(\.icon),
+                       [.asset("StorySticker"), .system("music.quarternote.3"), .system("mappin.and.ellipse"),
+                        .system("pencil.and.scribble")])
+        XCTAssertEqual(StoryTool.song.icon, .system(TextOverlay.Kind.song.toolSymbol))
+        XCTAssertEqual(StoryTool.place.icon, .system(TextOverlay.Kind.place.toolSymbol))
+    }
+
+    /// 絵の入れ物に在り、iOS 17 の SF Symbols に在る（無い名前だと一覧の絵が黙って消える）
+    func testAddIconsExist() throws {
+        for item in StoryComposeRail.AddItem.allCases {
+            switch item.icon {
+            case .asset(let name):
+                let svg = AppSources.root.appendingPathComponent("Assets.xcassets/\(name).imageset")
+                XCTAssertTrue(FileManager.default.fileExists(atPath: svg.appendingPathComponent("Contents.json").path), name)
+                #if os(iOS)
+                XCTAssertNotNil(UIImage(named: name), name)
+                #endif
+            case .system(let name):
+                XCTAssertFalse(name.isEmpty)
+                #if os(iOS)
+                XCTAssertNotNil(UIImage(systemName: name), name)
+                #endif
+            }
+        }
     }
 
     /// 描くは前の上の丸と同じ UI テストの名前を引き継ぐ

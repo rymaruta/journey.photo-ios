@@ -1449,13 +1449,13 @@ struct StoryComposerView: View {
                          "Start point (\(Photo.Song.startLabel(song?.startSec)))")) { showSongStart = true }
                 Button(L("曲を外す", "Remove song"), role: .destructive) { applySong(nil) }
             } label: {
-                menuRowLabel(row.item.title, note: row.note, symbol: row.item.symbol)
+                menuRowLabel(row.item.title, note: row.note, icon: row.item.icon)
             }
             .accessibilityLabel(row.accessibilityLabel)
             .accessibilityIdentifier(row.item.identifier)
         default:
             Button { add(row.item) } label: {
-                menuRowLabel(row.item.title, note: row.note, symbol: row.item.symbol)
+                menuRowLabel(row.item.title, note: row.note, icon: row.item.icon)
             }
             .accessibilityLabel(row.accessibilityLabel)
             .accessibilityHint(row.item.accessibilityHint ?? "")
@@ -1477,10 +1477,17 @@ struct StoryComposerView: View {
 
     /// 系統のメニューの1行（名前・小さな一言・絵）。一言は名前の下に小さく出る
     @ViewBuilder
-    private func menuRowLabel(_ title: String, note: String?, symbol: String) -> some View {
+    private func menuRowLabel(_ title: String, note: String?, icon: StoryComposeRail.Icon) -> some View {
         Text(title)
         if let note { Text(note) }
-        Image(systemName: symbol)
+        switch icon {
+        case .system(let name): Image(systemName: name)
+        case .asset(let name): Image(name)
+        }
+    }
+
+    private func menuRowLabel(_ title: String, note: String?, symbol: String) -> some View {
+        menuRowLabel(title, note: note, icon: .system(symbol))
     }
 
     /// 「編集」の一覧（フィルター・表示秒数／動画を切り取る・写真の合わせ方を戻す）

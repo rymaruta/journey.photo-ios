@@ -161,6 +161,15 @@ enum StoryComposeRail {
 
     // MARK: 「追加」の一覧
 
+    /// 一覧の絵。**意味の合う SF Symbols が無いもの（スタンプ）だけ、アプリの絵を使う**（2026-12-22 owner
+    /// 「スタンプ、曲、撮影地などのアイコンはもっと適したアイコンあるとおもう」）
+    enum Icon: Equatable {
+        /// SF Symbols の名前
+        case system(String)
+        /// `Assets.xcassets` の絵の名前（型抜き・地の色に染まる）
+        case asset(String)
+    }
+
     enum AddItem: CaseIterable, Equatable {
         case sticker, song, place, draw
 
@@ -173,12 +182,13 @@ enum StoryComposeRail {
             }
         }
 
-        var symbol: String {
+        var icon: Icon {
             switch self {
-            case .sticker: return StoryTool.sticker.symbol
-            case .song: return StoryTool.song.symbol
-            case .place: return StoryTool.place.symbol
-            case .draw: return "pencil.tip.crop.circle"
+            case .sticker: return StoryTool.sticker.icon
+            case .song: return StoryTool.song.icon
+            case .place: return StoryTool.place.icon
+            // 鉛筆と線（前の「丸の中のペン先」は、何をする物か読み取れなかった）
+            case .draw: return .system("pencil.and.scribble")
             }
         }
 
