@@ -57,9 +57,11 @@ enum SpotDetailParts {
 
     /// 「地図で見る」の段（2026-11-10 札 #521: 行動の札に「旅行プランに入れる」を足して3つにしたので、
     /// 地図は札の行の下の1行へ寄せた。撮影スポット・撮影地の頁で同じ形）
-    static func mapRowLabel(title: String) -> some View {
+    ///
+    /// 観光スポットの頁では「下見」と半分ずつ並べる（2026-12-22）。375 の画面で名前が縮まず入るよう、右の「>」を出さない（`chevron`）
+    static func mapRowLabel(title: String, icon: String = "map", chevron: Bool = true) -> some View {
         HStack(spacing: JPSpace.s) {
-            Image(systemName: "map")
+            Image(systemName: icon)
                 .font(.system(size: 16))
                 .foregroundStyle(WebTheme.text2)
                 .accessibilityHidden(true)
@@ -67,10 +69,12 @@ enum SpotDetailParts {
                 .font(JPFont.bodyEmphasis)
                 .foregroundStyle(WebTheme.foreground)
             Spacer(minLength: 0)
-            Image(systemName: "chevron.right")
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(WebTheme.text3)
-                .accessibilityHidden(true)
+            if chevron {
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(WebTheme.text3)
+                    .accessibilityHidden(true)
+            }
         }
         .padding(.horizontal, JPSpace.m)
         .frame(maxWidth: .infinity, minHeight: JPHeight.field)

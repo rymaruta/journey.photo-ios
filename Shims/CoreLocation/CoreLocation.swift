@@ -65,6 +65,12 @@ open class CLLocationManager: NSObject {
     public var location: CLLocation? { nil }
 }
 
+/// 地理の範囲（本物の `CLRegion`・円は `CLCircularRegion`）。地点の広さを読む（「下見」・2026-12-22）
+open class CLRegion: NSObject {}
+open class CLCircularRegion: CLRegion {
+    open var radius: CLLocationDistance { 0 }
+}
+
 /// 地名（住所の部品）。使うのは市区町村と都道府県と、その土地の時間帯
 open class CLPlacemark: NSObject {
     open var locality: String? { nil }

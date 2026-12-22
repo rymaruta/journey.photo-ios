@@ -54,10 +54,11 @@ final class SpotLightEditUXTests: XCTestCase {
     func testOfficialActionsHaveDirectionsAndNoShare() async {
         // 2026-11-10（札 #521）: 「旅行プランに入れる」を足し、「地図で見る」は札の行の下の1行へ
         XCTAssertEqual(SpotScreen.officialActions(hasCoords: true), [.wish, .trip, .directions])
-        XCTAssertTrue(SpotScreen.officialMapRow(hasCoords: true))
-        // 座標が無い地点に「地図で見る」「経路」を置かない（押しても空になる札を作らない）
+        // 2026-12-22: 「下見」は「地図で見る」と同じ段（上の札の行は3つのまま）
+        XCTAssertEqual(SpotScreen.officialMapActions(hasCoords: true), [.map, .look])
+        // 座標が無い地点に「地図で見る」「下見」「経路」を置かない（押しても空になる札を作らない）
         XCTAssertEqual(SpotScreen.officialActions(hasCoords: false), [.wish, .trip])
-        XCTAssertFalse(SpotScreen.officialMapRow(hasCoords: false))
+        XCTAssertEqual(SpotScreen.officialMapActions(hasCoords: false), [])
     }
 
     /// 画面: 札の行は `officialActions` で並べ、「地図で見る」はアプリの中の地図へ。外へは経路だけ

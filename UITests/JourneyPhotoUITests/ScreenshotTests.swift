@@ -269,6 +269,7 @@ final class ScreenshotTests: JPUITestCase {
         XCTAssertTrue(app.buttons["spot.official.trip"].firstMatch.exists, "スポットの頁に「旅行プランに入れる」が無い")
         let shares = app.buttons.matching(NSPredicate(format: "label == %@", "共有"))
         XCTAssertEqual(shares.count, 1, "スポットの頁に共有が2つある")
+        shootSpotLook(app)
         guard toMap.exists, toMap.isHittable else { return }
         toMap.tap()
         let screen = app.descendants(matching: .any).matching(identifier: "spot.official.mapScreen").firstMatch
@@ -281,6 +282,29 @@ final class ScreenshotTests: JPUITestCase {
         shoot(app, "13g-撮影スポット（アプリの中の地図）")
         goBack(app)
         Thread.sleep(forTimeInterval: 1)
+    }
+
+    /// **「下見」**（2026-12-22）。「地図で見る」と同じ段にあり、押すと空から見た地図が全画面で出て、閉じると頁へ戻る。
+    /// 「地上から」は Apple のマップに写真がある所だけなので、出たときだけ押して撮る（地図は `-JPNoSpotLookSpin` で回さない）
+    private func shootSpotLook(_ app: XCUIApplication) {
+        let entry = app.buttons["spot.official.look"].firstMatch
+        XCTAssertTrue(entry.exists, "スポットの頁に「下見」が無い")
+        guard entry.exists, entry.isHittable else { return }
+        entry.tap()
+        let close = app.buttons["spotLook.close"].firstMatch
+        XCTAssertTrue(close.waitForExistence(timeout: 5), "「下見」が開かない")
+        guard close.exists else { return }
+        // 場所と地上の写真を探し終えるまで（上限 5秒ずつ）。無い所では出ないまま
+        let ground = app.buttons["spotLook.side.ground"].firstMatch
+        let hasGround = ground.waitForExistence(timeout: 12)
+        shoot(app, "13h-観光スポット（下見、空から）")
+        if hasGround {
+            ground.tap()
+            waitForPredicate(ground, "isSelected == true", timeout: 5)
+            shoot(app, "13h2-観光スポット（下見、地上から）")
+        }
+        close.tap()
+        XCTAssertTrue(waitUntilGone(close, timeout: 5), "「下見」が閉じない")
     }
 
     /// 撮影スポットの画面で、光の時刻の日付の帯を画面の上の方へ寄せる（朝・夕の段と注記まで1枚に入れる）。

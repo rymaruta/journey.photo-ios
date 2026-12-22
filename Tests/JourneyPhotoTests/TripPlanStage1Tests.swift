@@ -456,7 +456,7 @@ final class TripPlanStage1Tests: XCTestCase {
     func testSpotPageActions() throws {
         XCTAssertEqual(SpotScreen.officialActions(hasCoords: true), [.wish, .trip, .directions])
         XCTAssertEqual(SpotScreen.officialActions(hasCoords: false), [.wish, .trip])
-        XCTAssertTrue(SpotScreen.officialMapRow(hasCoords: true))
+        XCTAssertEqual(SpotScreen.officialMapActions(hasCoords: true), [.map, .look])
         XCTAssertTrue(try AppSources.text("Sources/JourneyPhoto/Features/Spots/OfficialSpotView.swift").contains("TripAddTarget(place: TripDraft.place(spot: shown)"))
         XCTAssertTrue(try AppSources.text("Sources/JourneyPhoto/Features/Spots/SpotDetailView.swift").contains("TripAddTarget(place: TripDraft.place(location: spot)"))
         XCTAssertTrue(try AppSources.text("Sources/JourneyPhoto/Features/PhotoDetail/PhotoTripSection.swift").contains("TripAddTarget(place: Self.tripPlace(destination)"))
