@@ -115,6 +115,7 @@ struct GroupThreadRow: View {
 /// 会話の真ん中の短い1行（作った・足した・参加した・抜けた・外した・名前を変えた）。12pt・text-3・真ん中寄せ
 struct GroupEventLine: View {
     let text: String
+    var identifier = "group.event"
 
     var body: some View {
         Text(text)
@@ -126,7 +127,15 @@ struct GroupEventLine: View {
             .padding(.horizontal, JPSpace.xs)
             .padding(.vertical, JPSpace.xxs)
             .frame(maxWidth: .infinity)
-            .accessibilityIdentifier("group.event")
+            .accessibilityIdentifier(identifier)
+    }
+}
+
+/// 長い会話のいちばん上の「古いメッセージは表示されなくなります」（`DMRetention`・1対1とグループで同じ）。
+/// 見た目は会話の真ん中の1行（`GroupEventLine`）と同じ
+struct DMRetentionLine: View {
+    var body: some View {
+        GroupEventLine(text: DMRetention.notice, identifier: "dm.retention")
     }
 }
 

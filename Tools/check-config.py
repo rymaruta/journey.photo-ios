@@ -1590,7 +1590,7 @@ for _rel, _args in _GRID_WIRING.items():
 # ---- 人ごとの控えは、退会で消す（2026-12-22）-------------------------------------------
 # 端末に人ごとの鍵で残す控えを足したら、`AccountLocalData.remove` で消す（審査 5.1.1(v)・退会は端末に残した本人の物も含む）。
 # 前は足した人が思い出すだけで、5種類が消えずに残っていた。
-# 見るのは「鍵を作る所」: 名前に key / prefix の付く関数・変数の中で、利用者の ID を埋めた文字列。
+# 見るのは「鍵を作る所」: 名前に key / prefix の付く関数・変数の中で、利用者の ID を埋めた文字列と、人ごとのファイルの名前。
 # その型（`struct`・`class`・`enum`）の名前が AccountLocalData.swift に無ければ落ちる
 _ACCOUNT_KEY_EXEMPT = {
     # 鍵の形だけを貸す部品（使う側の `UploadLocationPreference`・`StoryArchivePreference` が消す）
@@ -1601,6 +1601,8 @@ _ACCOUNT_KEY_EXEMPT = {
     "PreviewBackend",
 }
 _USER_IN_STRING = re.compile(r'"[^"\n]*\\\((?:userId|ownerId|owner|uid|user|viewerId|suffix)\b[^"\n]*"')
+# 人ごとのファイル（名前は利用者の ID の16進・`OfflineTripStore.hex`。送れなかったメッセージ `DMOutboxStore` など・2026-12-22）
+_USER_FILE = re.compile(r"\bappendingPathComponent\((?:\w+\.)?hex\((?:userId|ownerId|owner|uid)\b")
 _KEY_DECL = re.compile(r"\b(?:func|var|let)\s+\w*(?:key|prefix)\w*", re.I)
 _TOP_TYPE = re.compile(r"^(?:@\w+(?:\([^)]*\))?\s+)*(?:public |final |private |fileprivate |nonisolated |indirect )*"
                        r"(?:class|struct|enum|actor|extension)\s+(\w+)")
@@ -1609,7 +1611,8 @@ _TOP_TYPE = re.compile(r"^(?:@\w+(?:\([^)]*\))?\s+)*(?:public |final |private |f
 def _account_key_types(text):
     """人ごとの鍵を作る型の名前（最初の行つき）"""
     found, owner, depth, inside = {}, None, 0, False
-    if "efaults" not in text:   # 端末の置き場（`UserDefaults`）に触らないファイル
+    # 端末の置き場（`UserDefaults`・人ごとのファイル）に触らないファイル
+    if "efaults" not in text and not _USER_FILE.search(text):
         return found
     for number, line in enumerate(text.splitlines(), 1):
         if line.lstrip().startswith("//"):
@@ -1621,7 +1624,7 @@ def _account_key_types(text):
         declares = _KEY_DECL.search(line)
         if declares:
             inside, depth = True, 0
-        if (inside or "forKey:" in line) and _USER_IN_STRING.search(line) and owner:
+        if owner and (((inside or "forKey:" in line) and _USER_IN_STRING.search(line)) or _USER_FILE.search(line)):
             found.setdefault(owner, number)
         if inside:
             depth += line.count("{") - line.count("}")
@@ -1636,6 +1639,12 @@ struct Memo {
 struct Row { var id: String { "row.\\(userId)" } }''')
 if list(_sample) != ["Memo"]:
     fail(f"人ごとの控えの見張りが、自分の例を読み違えています: {_sample}")
+_sample = _account_key_types('''struct Box {
+    private func fileURL(for userId: String) -> URL { root.appendingPathComponent(OfflineTripStore.hex(userId) + ".json") }
+    private func planURL(_ planId: String) -> URL { root.appendingPathComponent(Self.hex(planId)) }
+}''')
+if list(_sample) != ["Box"]:
+    fail(f"人ごとのファイルの見張りが、自分の例を読み違えています: {_sample}")
 
 _account_local = _src("Core/Storage/AccountLocalData.swift")
 _account_seen = set()
@@ -1691,6 +1700,13 @@ for _code, _pattern, _why in _long_use_wiring:
         fail(_why)
 if re.search(r"signedOutByExpiry\s*\{\s*return\s*\}", _uploads[:_uploads.find("FeedbackOutboxRunner.flush(")]):
     fail("JourneyPhotoApp.swift: 期限切れのまま開き直した回に、意見箱の下書きを送る前に終わっている")
+
+# ---- メッセージ（2026-12-22）--------------------------------------------------------------
+# 判断と控えは単体テスト（`DMRetentionTests`・`DMOutboxStoreTests`）が値で見る。ここは「会話の画面がそれを呼んでいるか」だけ
+for _file, _room in (("DMConversationView", "direct"), ("GroupConversationView", "group")):
+    if not re.search(rf"if DMRetention\.showsNotice\([\w.]+, room: \.{_room}\) \{{ DMRetentionLine\(\) \}}",
+                     _code_of(f"Features/Messages/{_file}.swift")):
+        fail(f"{_file}.swift: 長い会話の「古いメッセージは表示されなくなります」（DMRetention）を出していない")
 
 # ---- 結果 -----------------------------------------------------------------
 if errors:

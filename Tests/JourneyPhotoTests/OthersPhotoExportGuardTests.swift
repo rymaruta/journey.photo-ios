@@ -161,6 +161,7 @@ final class OthersPhotoExportGuardTests: XCTestCase {
         "Core/Text/PassBook.swift#PassSettings": "すれちがいの札の写真。自分の公開写真だけ（`PassCardPickView.pick` が `PhotoOwnership.mine`）",
         // 人の写真を id で指すだけ（画像は持たない。持ち主が消す・非公開にすると見えなくなる）
         "Services/DMService.swift#Body": "DM で写真を引用して送る（持ち主の写真へ連れて行くだけ）",
+        "Services/DMService.swift#DMPhotoQuote": "DM で引用した写真の札。送れなかった1通を端末に残すために保存する（番号と、会話の中で見せる縮小画像の URL だけ。画像は持たない。送り直すと、見せてよい写真かをサーバーが確かめ直す・`DMOutboxStore`・2026-12-22）",
         "Services/GroupService.swift#Body": "グループで写真を引用して送る（同上）",
         "Services/GroupService.swift#AlbumAddedBody": "グループの写真に今足した自分の写真の id を知らせるだけ（画像は持たない。サーバーがアルバムに入った本人の写真だけを数える）",
         "Core/Text/PassBook.swift#PassEncounter": "すれちがった相手の札（相手が自分で選んだ公開写真の id）",

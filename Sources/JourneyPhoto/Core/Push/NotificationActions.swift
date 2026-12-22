@@ -143,7 +143,8 @@ enum NotificationActions {
 enum NotificationActionPerformer {
     /// - Returns: 送れたか
     static func perform(_ step: NotificationActions.Step, api: APIClient = .app(),
-                        outbox: DMOutbox = .shared) async -> Bool {
+                        outbox: DMOutbox = .shared,
+                        currentUserId: () async -> String? = { try? await AuthGateway.currentUserId() }) async -> Bool {
         do {
             switch step {
             case .open, .none:
@@ -155,7 +156,7 @@ enum NotificationActionPerformer {
             case let .followBack(userId):
                 _ = try await SocialService(api: api).follow(userId: userId)
             case let .replyDM(conversationId, text):
-                try await sendReply(text, to: conversationId, api: api, outbox: outbox)
+                try await sendReply(text, to: conversationId, api: api, outbox: outbox, currentUserId: currentUserId)
             }
             return true
         } catch {
@@ -165,16 +166,20 @@ enum NotificationActionPerformer {
 
     /// 会話の画面から送るのと同じく、送る1通を箱に覚えてから送る（2026-12-21）。送れなければ、会話を開くと
     /// 「送れませんでした」と「もう一度送る」で残っている。**鍵（`clientId`）が同じなので、答えだけ落ちていても二重に届かない**
-    private static func sendReply(_ text: String, to conversationId: String, api: APIClient, outbox: DMOutbox) async throws {
+    ///
+    /// アプリの画面が無いまま起こされた回は、箱がまだ誰の物か知らない。本人の ID を教えて、終了しても残るようにする（2026-12-22）
+    private static func sendReply(_ text: String, to conversationId: String, api: APIClient, outbox: DMOutbox,
+                                  currentUserId: () async -> String?) async throws {
         let place = DMOutbox.Place.dm(conversationId)
         let clientId = DMRules.newClientId()
         outbox.put(DMOutgoing(clientId: clientId, text: text, createdAt: Date(), phase: .sending), on: place)
+        if let me = await currentUserId() { outbox.userChanged(to: me) }
         do {
             let result = try await DMService(api: api).send(conversationId, text: text, clientId: clientId)
             outbox.delivered(clientId, on: place, message: result.message)
         } catch {
             outbox.failed(clientId, on: place,
-                          reason: (error as? LocalizedError)?.errorDescription ?? L("送れませんでした", "Couldn't send"))
+                          reason: (error as? LocalizedError)?.errorDescription ?? DMText.sendFailed)
             throw error
         }
     }

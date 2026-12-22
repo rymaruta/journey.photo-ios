@@ -373,6 +373,8 @@ enum DMText {
     }
     /// 会話を消すボタン（「…」・長押しのメニュー・確かめ）
     static var deleteConversation: String { L("会話を削除", "Delete conversation") }
+    /// 送れなかった1通の訳（通信の側に言葉が無いとき・開き直して戻した通）
+    static var sendFailed: String { L("送れませんでした", "Couldn't send") }
     /// 消せなかったときの一言
     static var deleteFailed: String { L("削除できませんでした", "Couldn't delete") }
 
