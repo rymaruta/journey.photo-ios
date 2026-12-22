@@ -6748,8 +6748,9 @@ final class ScreenshotTests: JPUITestCase {
     // MARK: - 旅のトランク（2026-10-17・モック「旅のトランク」）
 
     /// 旅のトランクの見本で起動する（`-JPPreviewTrunk`・Debug のみ。サーバーには何も送らない）
-    private func launchTrunk(_ extra: [String]) -> XCUIApplication {
+    private func launchTrunk(_ extra: [String], zone: String? = nil) -> XCUIApplication {
         let app = XCUIApplication.jp()
+        if let zone { app.launchEnvironment["TZ"] = zone }
         app.launchArguments += ["-legal.consent.version", "0"]
         app.launchArguments += ["-JPSiteBaseURL", "https://journey-photo.com"]
         app.launchArguments += ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"]
@@ -13433,7 +13434,8 @@ final class ScreenshotTests: JPUITestCase {
         if #available(iOS 16.4, *) {
             XCUIDevice.shared.location = XCUILocation(location: CLLocation(latitude: 35.0037, longitude: 135.7788))
         }
-        let app = launchTrunk([])
+        // CI の Mac の時刻帯は日本ではないので、現在地に合わせる（日の出と日の入りが合わず「朝から」の形で空になった・run 1099）
+        let app = launchTrunk([], zone: "Asia/Tokyo")
         let tabBar = app.tabBars.firstMatch
         guard tabBar.waitForExistence(timeout: 20), tabBar.buttons.count > 1 else { return unreached(app, "下のタブ") }
         tabBar.buttons.element(boundBy: 1).tap()
