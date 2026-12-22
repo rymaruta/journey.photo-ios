@@ -139,7 +139,9 @@ final class StoryLibraryFirstTests: XCTestCase {
         XCTAssertEqual(composer.components(separatedBy: "AsyncTimeout.firstWithin(").count, 2,
                        "動画の読み込みの上限時間を2か所に書いている")
         XCTAssertTrue(composer.contains("importVideo: { try await StoryVideoPipeline.importAsset(id: $0.id) }"))
-        XCTAssertTrue(composer.contains("readPhoto: { await PhotoLibrary.imageData(for: $0.id) }"))
+        // 読み方の既定は端末の写真（今日の写真の束だけ、試験の見本も読める読み方を渡す・`TodayStory`）
+        XCTAssertTrue(composer.contains("readPhoto: { await readPhoto($0.id) }"))
+        XCTAssertTrue(composer.contains("= { await PhotoLibrary.imageData(for: $0) }"))
     }
 
     /// ライブラリの動画は、写す前に長さを確かめ、編集後のものを使い、iCloud からも落とす

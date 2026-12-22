@@ -16,6 +16,8 @@ struct HomeTripDraftCard: View {
     let onReview: () -> Void
     let onLater: () -> Void
     let onClose: () -> Void
+    /// 今日の札の「ストーリーにする」で束を選んだ（板 43f・`TodayStory`）。今日の札では「あとで」の代わりに出す
+    var onStory: (TodayStory.Choice) -> Void = { _ in }
 
     @State private var places: [TripAlbumDraft.Place] = []
 
@@ -42,6 +44,8 @@ struct HomeTripDraftCard: View {
                 .padding(.vertical, -12)
                 .padding(.trailing, -12)
                 .accessibilityLabel(isToday ? TodayDraft.closeLabel : L("この旅は出さない", "Don't show this trip"))
+                // 今日の札は「あとで」が無いので、今日はもう出さないことを × で言う（板 43f）
+                .accessibilityHint(isToday ? TodayDraft.closeHint : "")
                 .accessibilityIdentifier("home.tripDraft.close")
             }
             Text(DeviceTrips.tripTitle(of: trip, name: name))
@@ -64,13 +68,18 @@ struct HomeTripDraftCard: View {
                 .buttonStyle(.plain)
                 // 前の「まだ載せていない旅」の札と同じ識別子（押すと見直しの画面が開く）
                 .accessibilityIdentifier("home.develop")
-                Button(action: onLater) {
-                    Text(L("あとで", "Later")).jpPillButton(.outline, height: JPHeight.primaryButton)
+                if TodayStory.offers(trip) {
+                    // 今日の札は「あとで」を「ストーリーにする」に替える（ボタンの数は増やさない・板 43f）。
+                    // 今日はもう出さないのは × で足りる（今日の札の id は日ごとに替わる）
+                    HomeTodayStoryButton(choices: TodayStory.choices(trip, places: places), onPick: onStory)
+                } else {
+                    Button(action: onLater) {
+                        Text(L("あとで", "Later")).jpPillButton(.outline, height: JPHeight.primaryButton)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint(L("\(TripAlbumDraft.laterDays)日後にもう一度出します", "Shows again in \(TripAlbumDraft.laterDays) days"))
+                    .accessibilityIdentifier("home.tripDraft.later")
                 }
-                .buttonStyle(.plain)
-                .accessibilityHint(isToday ? TodayDraft.laterHint
-                             : L("\(TripAlbumDraft.laterDays)日後にもう一度出します", "Shows again in \(TripAlbumDraft.laterDays) days"))
-                .accessibilityIdentifier("home.tripDraft.later")
             }
             Text(limited || trip.postedCount > 0 ? DevelopTrips.cardDetail(limited: limited, posted: trip.postedCount)
                                                   : TripAlbumDraft.footnote)
