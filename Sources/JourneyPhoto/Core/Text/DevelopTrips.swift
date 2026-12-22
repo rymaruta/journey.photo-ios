@@ -43,9 +43,9 @@ enum DevelopTrips {
 
     /// 初めから選んでおく写真（旅の並び＝日時順の id）。**今の自動の選び方**（日ごとにばらける・`LibraryTrips.spreadPick`）
     /// 今日撮った写真の一冊は、位置の無い写真も選ぶ（`TodayDraft.frames`・2026-12-21）
-    static func frames(of trip: LibraryTrip) -> [String] {
-        if TodayDraft.isToday(trip) { return TodayDraft.frames(of: trip, limit: frameLimit) }
-        return LibraryTrips.spreadPick(trip, limit: frameLimit)
+    static func frames(of trip: LibraryTrip, limit: Int = frameLimit) -> [String] {
+        if TodayDraft.isToday(trip) { return TodayDraft.frames(of: trip, limit: limit) }
+        return LibraryTrips.spreadPick(trip, limit: limit)
     }
 
     /// 旅の下書き・1年前から来た投稿・「旅の写真から」の投稿を**公開で始めるか**。

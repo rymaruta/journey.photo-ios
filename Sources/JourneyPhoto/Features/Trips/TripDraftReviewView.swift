@@ -1,47 +1,92 @@
 import SwiftUI
 
-/// 旅の下書きの見直し（案3・2026-12-11・板 15e）。場所ごとに写真を並べ、押して載せる、外すを切り替える。
+/// 旅の下書きの見直し（案3・2026-12-11・板 15e。似た写真の束は 2026-12-22・板 Trv6New）。
+/// 場所ごとに写真を並べ、押して載せる、外すを切り替える。似た写真は重ねて1つにし、いい1枚を選んでおく。
 ///
 /// 「N枚を載せる」で閉じ、選んだ写真を今の投稿の画面に並べて開く（題と公開範囲はそこで決める・
 /// `DevelopPhotos.openUploadScreen`）。この画面からは何も送らない。
+///
+/// 何を並べて何を選ぶか、いつ替えてよいかは `TripReviewBoard`（画面の外の値）が決める
 struct TripDraftReviewView: View {
 
-    let trip: LibraryTrip
     let name: String?
     /// 観光スポットの索引。空で渡したら（「1年前」の輪から開いたとき）ここで読む
-    var spots: [OfficialSpot] = []
+    let spots: [OfficialSpot]
     /// 「載せる」を押した（載せる順の写真の id）。画面を閉じてから呼ぶ側が投稿の画面を開く
     let onPost: ([String]) -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @EnvironmentObject private var environment: AppEnvironment
-    @State private var places: [TripAlbumDraft.Place] = []
-    @State private var selected: Set<String> = []
-    @State private var refused = false
+    @State private var board: TripReviewBoard
+    /// 見くらべている束
+    @State private var comparing: SimilarShots.Stack?
 
-    private static let columns = Array(repeating: GridItem(.flexible(), spacing: 2), count: 4)
+    /// 似た写真の読み取りを待つ間（骨組みを出す）。過ぎたら今までの選びで出す
+    private static let grace: Duration = .milliseconds(600)
+    /// 観光スポットの索引を待つ上限（秒）。過ぎたら場所の名前なしで並べる（つながりにくい所で待たせ続けない）
+    private static let indexLimit: Double = 5
+
+    init(trip: LibraryTrip, name: String?, spots: [OfficialSpot] = [], onPost: @escaping ([String]) -> Void) {
+        self.name = name
+        self.spots = spots
+        self.onPost = onPost
+        _board = State(initialValue: TripReviewBoard(trip: trip))
+    }
+
+    private var trip: LibraryTrip { board.trip }
 
     var body: some View {
         VStack(spacing: 0) {
             topBar
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 18) {
-                    ForEach(places) { place in section(place) }
-                }
-                .padding(.vertical, 12)
-            }
+            ScrollView { content }
             bottomBar
         }
         .background { Color.black.ignoresSafeArea() }
-        .task(id: trip.id) {
-            if selected.isEmpty { selected = TripAlbumDraft.initialSelection(trip) }
-            // 索引は読み終えてから一度に並べる（並べたあとで場所の束が組み替わらないように）。
-            // 読めなければ、場所の名前なしで並べる
-            var index = spots
-            if index.isEmpty { index = (try? await environment.spots.fetchIndex()) ?? [] }
-            places = TripAlbumDraft.places(trip, spots: index)
+        .task { await load() }
+        .sensoryFeedback(.warning, trigger: board.refused) { _, now in now }
+        .sheet(item: $comparing) { stack in
+            SimilarShotsCompareView(stack: stack, board: $board)
         }
-        .sensoryFeedback(.warning, trigger: refused) { _, now in now }
+    }
+
+    // MARK: - 読む
+
+    /// 場所の並び・短い待ち・似た写真の読み取りを同時に進める。どれが先でも `TripReviewBoard` が出してよい形にそろえる。
+    /// 画面を離れたら3つとも取り消される
+    private func load() async {
+        async let places: Void = loadPlaces()
+        async let grace: Void = waitGrace()
+        async let reading: Void = readSimilar()
+        _ = await (places, grace, reading)
+    }
+
+    private func loadPlaces() async {
+        // 索引は読み終えてから一度に並べる（並べたあとで場所の束が組み替わらないように）。
+        // 読めなければ、場所の名前なしで並べる
+        var index = spots
+        if index.isEmpty {
+            let service = environment.spots
+            index = await AsyncTimeout.firstWithin(seconds: Self.indexLimit) { () async -> [OfficialSpot]? in
+                try? await service.fetchIndex()
+            } ?? []
+        }
+        guard !Task.isCancelled else { return }
+        board.placesArrived(TripAlbumDraft.places(trip, spots: index))
+    }
+
+    private func waitGrace() async {
+        guard (try? await Task.sleep(for: Self.grace)) != nil else { return }
+        board.graceEnded()
+    }
+
+    private func readSimilar() async {
+        let reading = await SimilarShotStore.shared.reading(for: trip)
+        guard !Task.isCancelled else { return }
+        withAnimation(reduceMotion || !board.isReady ? nil : .easeOut(duration: 0.25)) {
+            board.readingArrived(reading, canRearrange: !voiceOver)
+        }
     }
 
     // MARK: - 上の帯
@@ -78,65 +123,27 @@ struct TripDraftReviewView: View {
 
     // MARK: - 場所ごと
 
-    private func section(_ place: TripAlbumDraft.Place) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(place.name)
-                    .font(JPFont.display(18, relativeTo: .headline))
-                    .foregroundStyle(WebTheme.foreground)
-                    .accessibilityAddTraits(.isHeader)
-                Spacer(minLength: 8)
-                Text(L("\(place.shotIds.count)枚", "\(place.shotIds.count)"))
-                    .font(JPFont.mono(12, relativeTo: .caption))
+    @ViewBuilder
+    private var content: some View {
+        if board.isReady {
+            LazyVStack(alignment: .leading, spacing: 18) {
+                Text(TripAlbumDraft.pickedLine(total: trip.shots.count, picked: board.pickedCount, hasStacks: board.hasStacks))
+                    .font(JPFont.caption)
                     .foregroundStyle(WebTheme.text3)
-            }
-            .padding(.horizontal, 16)
-            LazyVGrid(columns: Self.columns, spacing: 2) {
-                ForEach(Array(place.shotIds.enumerated()), id: \.element) { index, id in
-                    tile(id, index: index, of: place)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, JPSpace.gutter)
+                    .accessibilityIdentifier("tripDraft.picked")
+                ForEach(board.sections) { section in
+                    TripDraftSectionView(section: section, board: $board) { comparing = $0 }
                 }
             }
-        }
-    }
-
-    private func tile(_ id: String, index: Int, of place: TripAlbumDraft.Place) -> some View {
-        let isOn = selected.contains(id)
-        return Button {
-            let result = TripAlbumDraft.toggle(id, in: selected)
-            selected = result.selected
-            refused = result.refused
-        } label: {
-            Color.clear
-                .frame(height: 84)
-                .frame(maxWidth: .infinity)
-                .overlay { LibraryShotImage(id: id, side: 96) }
-                .clipped()
-                .opacity(isOn ? 1 : 0.35)
-                .overlay(alignment: .topTrailing) { mark(isOn).padding(4) }
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(L("\(place.name)の写真 \(index + 1)枚目", "\(place.name), photo \(index + 1)"))
-        .accessibilityValue(isOn ? L("載せる", "Will post") : L("載せない", "Won't post"))
-        .accessibilityAddTraits(isOn ? .isSelected : [])
-        .accessibilityIdentifier("tripDraft.photo")
-    }
-
-    /// 右上の印: 選んでいれば白の丸に墨のチェック、外していれば白の輪。
-    /// 2026-12-12 判断: 写真の上なので真鍮を置かない（板: 写真の上は白だけ）。`InspiredPickerView` の選んだ印と同じ形
-    @ViewBuilder
-    private func mark(_ isOn: Bool) -> some View {
-        if isOn {
-            Image(systemName: "checkmark")
-                .font(.system(size: 11, weight: .bold))
-                .foregroundStyle(WebTheme.accentText)
-                .frame(width: 20, height: 20)
-                .background(Color.white, in: Circle())
+            .padding(.vertical, 12)
+            // 下へ送ったら「触った」。見ている所の並びを、後から替えない
+            .onGeometryChange(for: Bool.self) { $0.frame(in: .scrollView).minY < -8 } action: { scrolled in
+                if scrolled { board.touch() }
+            }
         } else {
-            Circle()
-                .strokeBorder(Color.white.opacity(0.8), lineWidth: 1.5)
-                .background(Circle().fill(Color.black.opacity(0.3)))
-                .frame(width: 20, height: 20)
+            TripDraftSkeleton(count: min(trip.shots.count, 12))
         }
     }
 
@@ -144,23 +151,28 @@ struct TripDraftReviewView: View {
 
     private var bottomBar: some View {
         VStack(spacing: 8) {
-            Text(TripAlbumDraft.footer(selected: selected.count, refused: refused))
+            Text(TripAlbumDraft.footer(selected: board.selected.count, refused: board.refused, hasStacks: board.hasStacks))
                 .font(JPFont.caption)
                 .foregroundStyle(WebTheme.text3)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
+                // 選び終えるまでは場所だけ取る（出たときに帯が跳ねない）
+                .opacity(board.isReady ? 1 : 0)
+                .accessibilityHidden(!board.isReady)
                 .accessibilityIdentifier("tripDraft.footer")
             Button {
-                let order = TripAlbumDraft.uploadOrder(trip, selected: selected)
+                let order = TripAlbumDraft.uploadOrder(trip, selected: board.selected)
                 dismiss()
                 onPost(order)
             } label: {
-                Text(TripAlbumDraft.postTitle(selected.count)).jpPillButton(.accent)
+                Text(board.isReady ? TripAlbumDraft.postTitle(board.selected.count) : TripAlbumDraft.postTitleWhileChoosing)
+                    .jpPillButton(.accent)
             }
             .buttonStyle(.plain)
-            .disabled(selected.isEmpty)
-            .opacity(selected.isEmpty ? 0.5 : 1)
-            .accessibilityIdentifier("tripDraft.post")
+            .disabled(board.selected.isEmpty)
+            .opacity(board.selected.isEmpty ? 0.5 : 1)
+            // 選び終えるまでは別の名前（UI テストが枚数の出る前のボタンを読まないように）
+            .accessibilityIdentifier(board.isReady ? "tripDraft.post" : "tripDraft.choosing")
         }
         .padding(.horizontal, 16)
         .padding(.top, 12)

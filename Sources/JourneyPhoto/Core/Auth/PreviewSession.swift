@@ -1202,6 +1202,19 @@ enum PreviewSession {
         #endif
     }
 
+    /// 似た写真の束を撮る（`SimilarShots`・2026-12-22）。`-JPPreviewDevelopSimilar YES`。`develop` のときだけ効き、
+    /// 帰ってきた旅の見本を、同じ絵が何枚か続く20枚の旅に替える。Release では必ず false
+    static let developSimilarKey = "JPPreviewDevelopSimilar"
+
+    static var developSimilar: Bool {
+        #if DEBUG
+        guard develop else { return false }
+        return UserDefaults.standard.bool(forKey: developSimilarKey)
+        #else
+        return false
+        #endif
+    }
+
     /// 圏外として撮る（`developState == "offline"`）
     static var developOffline: Bool { developState == "offline" }
     /// 一部の写真だけ許可として撮る（`developState == "limited"`）

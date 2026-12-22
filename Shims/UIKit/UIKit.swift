@@ -198,6 +198,9 @@ extension UIImageShim {
     public init(cgImage: CGImage) { self.init() }
     /// 画素（名前の横のバッジを縮めて描く元・本物と同じ）
     public var cgImage: CGImage? { nil }
+    /// 画素の向き（本物と同じ並びと値）
+    public enum Orientation: Int { case up, down, left, right, upMirrored, downMirrored, leftMirrored, rightMirrored }
+    public var imageOrientation: Orientation { .up }
 }
 
 public final class UIColor {

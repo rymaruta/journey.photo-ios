@@ -9,7 +9,8 @@ import Foundation
 ///   サーバーへ送るのは、利用者が「載せる」を押して投稿の画面で送ったものだけ
 /// - 場所は、観光スポットから `placeRadiusKm` 以内の写真を、いちばん近い観光スポットにまとめる。
 ///   どこにも当たらない写真は「そのほかの写真」に入れ、最後に置く（「か所」には数えない）
-/// - 選ぶのは一度に `maxSelection` 枚まで（今の投稿の画面が一度に扱える数）。はじめは端末が選んだコマ（`DevelopTrips.frames`）。
+/// - 選ぶのは一度に `maxSelection` 枚まで（今の投稿の画面が一度に扱える数）。はじめは端末が選んだコマ（`DevelopTrips.frames`。
+///   似た写真が読めたら、束から1枚ずつ・`TripReviewBoard.picks`・2026-12-22）。
 ///   板の「39枚を載せる」は、投稿が一度に10枚までなので、この数に合わせた（2026-12-11 判断）
 /// - 「あとで」は一度だけ畳み、`laterDays` 日後にもう一度出す。2回目の「あとで」と × は、もう出さない
 enum TripAlbumDraft {
@@ -150,9 +151,12 @@ enum TripAlbumDraft {
     }
 
     /// 見直しの画面の下の一言
-    static func footer(selected: Int, refused: Bool) -> String {
+    static func footer(selected: Int, refused: Bool, hasStacks: Bool = false) -> String {
         if refused || selected >= maxSelection {
             return L("一度に載せられるのは\(maxSelection)枚までです", "You can post up to \(maxSelection) at a time")
+        }
+        if hasStacks {
+            return L("重なった写真を押すと、大きく見くらべて替えられます", "Tap stacked photos to compare them and switch")
         }
         return L("写真を押すと、載せるか外すかを切り替えます", "Tap a photo to add or remove it")
     }
@@ -160,6 +164,55 @@ enum TripAlbumDraft {
     /// 「10枚を載せる」
     static func postTitle(_ count: Int) -> String {
         L("\(count)枚を載せる", count == 1 ? "Post 1 photo" : "Post \(count) photos")
+    }
+
+    /// 写真を選び終えるまでのボタンの字（枚数を出すと、出したあとで数が替わる）
+    static var postTitleWhileChoosing: String { L("写真を選んでいます", "Choosing photos") }
+
+    /// 見直しの写真の上の一言（「42枚から10枚を選びました」。似た写真の束があれば、まとめたことも言う）
+    static func pickedLine(total: Int, picked: Int, hasStacks: Bool) -> String {
+        let line = picked == total
+            ? L("\(total)枚すべてを選びました", "Picked all \(Plural.count(total, "photo"))")
+            : L("\(total)枚から\(picked)枚を選びました", "Picked \(picked) of \(Plural.count(total, "photo"))")
+        return hasStacks ? line + L("。似た写真は重ねてあります", ". Similar photos are stacked") : line
+    }
+
+    // MARK: - 似た写真の束（`SimilarShots`・2026-12-22）
+
+    /// 束の左下の札「4枚」。何枚も選んでいれば「4枚から2枚」
+    static func stackBadge(count: Int, selected: Int) -> String {
+        guard selected > 1 else { return L("\(count)枚", "\(count)") }
+        return L("\(count)枚から\(selected)枚", "\(selected) of \(count)")
+    }
+
+    /// 見くらべる画面の題
+    static func compareTitle(_ count: Int) -> String {
+        L("似た写真 \(count)枚", Plural.count(count, "similar photo"))
+    }
+
+    /// 見くらべる画面の「4枚中2枚目」
+    static func comparePosition(_ index: Int, of count: Int) -> String {
+        L("\(count)枚中\(index + 1)枚目", "\(index + 1) of \(count)")
+    }
+
+    static var compareLabel: String { L("似た写真を見くらべる", "Compare similar photos") }
+    static var useThisPhoto: String { L("この写真にする", "Use this photo") }
+    static var pickSeveral: String { L("この束から何枚も選ぶ", "Pick several from this stack") }
+    /// 何枚も選ぶときに「4枚中2枚目」に続ける一言
+    static var severalHint: String { L("、写真を押すと印が付きます", ". Tap a photo to mark it") }
+    static var postLabel: String { L("載せる", "Post") }
+    static var skipLabel: String { L("載せない", "Don't post") }
+
+    /// 何枚も選ぶときの、終えるボタン
+    static func pickedSeveralTitle(_ count: Int) -> String {
+        count == 0 ? L("この束からは載せない", "Post none of these")
+                   : L("この\(count)枚にする", "Use \(Plural.count(count, "photo"))")
+    }
+
+    /// 見くらべる画面で、上限のためにもう足せないときの一言
+    static var fullInCompare: String {
+        L("一度に載せられるのは\(maxSelection)枚までです。ほかの写真を外すと選べます",
+          "You can post up to \(maxSelection) at a time. Remove another photo to add this one")
     }
 
     static var eyebrow: String { L("旅の下書きができました", "YOUR TRIP DRAFT IS READY") }
