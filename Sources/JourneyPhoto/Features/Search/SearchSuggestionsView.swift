@@ -2,7 +2,7 @@ import SwiftUI
 
 /// 探すの欄を押した後の候補（札 #797・2026-12-02・案A の模型 `.p-sug`）。結果の代わりに、欄に焦点がある間だけ出す。
 ///
-/// **欄が空のとき**: 近くの観光スポット → 場所から探す（札の6つと同じ県のチップと「47都道府県」）→ 季節 →
+/// **欄が空のとき**: 近くの観光スポット → スクショから見つける → 場所から探す（札の6つと同じ県のチップと「47都道府県」）→ 季節 →
 /// 最近見た観光スポット（2つ）→ 最近の検索（`RecentSearchesSection`）
 ///
 /// **打っている途中**（段の並びと当て方は `SearchSuggestions`）: 県と季節の組み合わせ → 場所（都道府県、市町村）→
@@ -86,6 +86,8 @@ struct SearchSuggestionsView: View {
     private var blank: some View {
         row(icon: .symbol("location.fill", round: true), title: Text(L("近くの観光スポット", "Spots near you")),
             sub: Text(L("現在地から近い順", "Closest first")), identifier: "search.suggest.near") { open(.near) }
+        row(icon: .symbol(ScreenshotEntryRow.symbol, round: true), title: Text(ScreenshotPlacesText.title),
+            sub: Text(ScreenshotPlacesText.entryNote), identifier: "search.suggest.screenshots") { open(.screenshots) }
         heading(L("場所から探す", "Browse by place"))
         chips {
             ForEach(picks, id: \.self) { p in

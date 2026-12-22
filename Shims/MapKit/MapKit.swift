@@ -37,10 +37,36 @@ public struct MapReader<Content: View>: View {
     public var body: Never { fatalError("模型") }
 }
 
+/// 地図を見るカメラ（iOS 17）。長さは m、向きと傾きは度
+public struct MapCamera {
+    public var centerCoordinate: CLLocationCoordinate2D
+    public var distance: Double
+    public var heading: Double
+    public var pitch: Double
+    public init(centerCoordinate: CLLocationCoordinate2D, distance: Double, heading: Double = 0, pitch: Double = 0) {
+        self.centerCoordinate = centerCoordinate
+        self.distance = distance
+        self.heading = heading
+        self.pitch = pitch
+    }
+}
+
+/// 地図の絵の種類（iOS 17）。使う `imagery`（空からの写真）だけを写している
+public struct MapStyle {
+    public struct Elevation {
+        public static let automatic = Elevation()
+        public static let flat = Elevation()
+        public static let realistic = Elevation()
+    }
+    public static func imagery(elevation: Elevation = .automatic) -> MapStyle { MapStyle() }
+}
+
 /// 地図がどこを見ているか。
 public struct MapCameraPosition {
     public static let automatic = MapCameraPosition()
     public static func region(_ region: MKCoordinateRegion) -> MapCameraPosition { MapCameraPosition() }
+    /// 見る真ん中・長さ・向き・傾きを決めて見る（iOS 17）
+    public static func camera(_ camera: MapCamera) -> MapCameraPosition { MapCameraPosition() }
     /// 自分の位置を追う（iOS 17）。`followsHeading` で向きにも合わせて地図を回す
     public static func userLocation(followsHeading: Bool = false,
                                     fallback: MapCameraPosition) -> MapCameraPosition {
@@ -72,6 +98,11 @@ extension View {
     public func onMapCameraChange(frequency: MapCameraUpdateFrequency = .onEnd,
                                   _ action: @escaping (MapCameraUpdateContext) -> Void)
         -> ModifiedContent<Self, Mod.Lifecycle> { ModifiedContent() }
+    public func mapStyle(_ style: MapStyle) -> ModifiedContent<Self, Mod.Style> { ModifiedContent() }
+    /// カメラをキーフレームで動かす（iOS 17）。`trigger` が替わると始まり、指で動かすと外れる
+    public func mapCameraKeyframeAnimator<T: Equatable, K: Keyframes>(
+        trigger: T, @KeyframesBuilder<MapCamera> keyframes: @escaping (MapCamera) -> K
+    ) -> ModifiedContent<Self, Mod.Lifecycle> where K.Root == MapCamera { ModifiedContent() }
 }
 
 public struct MKCoordinateSpan {
@@ -181,6 +212,8 @@ public struct MapSelection<Value: Hashable>: Hashable {
 open class MKPlacemark: NSObject {
     public let coordinate: CLLocationCoordinate2D
     public var title: String? { nil }
+    /// 地点の範囲（本物は親の `CLPlacemark` の口）
+    public var region: CLRegion? { nil }
     public init(coordinate: CLLocationCoordinate2D) { self.coordinate = coordinate }
 }
 
@@ -362,6 +395,24 @@ extension View {
     public func mapFeatureSelectionDisabled(_ isDisabled: @escaping (MapFeature) -> Bool) -> ModifiedContent<Self, Mod.Input> { ModifiedContent() }
     /// Apple の詳細カード（iOS 18）。`item` が nil で閉じる
     public func mapItemDetailSheet(item: Binding<MKMapItem?>, displaysMap: Bool = true) -> ModifiedContent<Self, Mod.Navigation> { ModifiedContent() }
+}
+
+// MARK: - 地上の写真（Look Around・「下見」・2026-12-22）
+
+/// 地上から見た1か所の景色（本物は iOS 16〜）
+open class MKLookAroundScene: NSObject {}
+
+/// その座標に地上の写真があるかを Apple に聞く（本物は iOS 16〜）。無ければ nil
+open class MKLookAroundSceneRequest: NSObject {
+    public init(coordinate: CLLocationCoordinate2D) {}
+    public var scene: MKLookAroundScene? { get async throws { nil } }
+    open func cancel() {}
+}
+
+/// 地上の写真を見せる部品（iOS 17）
+public struct LookAroundPreview: View {
+    public init(initialScene: MKLookAroundScene?) {}
+    public var body: Never { fatalError("模型") }
 }
 
 // MARK: - 地図の画像（電波なしで使える旅・2026-10-09）

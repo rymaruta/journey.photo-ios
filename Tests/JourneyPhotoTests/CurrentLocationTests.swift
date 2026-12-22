@@ -79,8 +79,9 @@ final class CurrentLocationTests: XCTestCase {
         XCTAssertEqual(location.state, .locating)
         XCTAssertEqual(fake.locationRequests, 1)
 
-        location.handle(latitude: 35.68, longitude: 139.76)
+        location.handle(latitude: 35.68, longitude: 139.76, accuracy: 65)
         XCTAssertEqual(location.state, .located(latitude: 35.68, longitude: 139.76))
+        XCTAssertEqual(location.accuracy, 65)
 
         // iOS は権限の知らせを何度も送る。**押していないのに再要求しない**
         location.handle(status: .authorizedWhenInUse)

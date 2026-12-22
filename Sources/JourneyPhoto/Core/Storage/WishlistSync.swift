@@ -54,13 +54,54 @@ enum WishlistSync {
     static func set(_ key: String, wanted: Bool,
                     store: WishlistStore, service: SavedSpotService) async -> Outcome {
         let outcome = await apply(key, wanted: wanted, store: store, service: service)
-        switch outcome {
-        case .synced(wanted: true), .local(wanted: true):
+        if outcome == .synced(wanted: true) || outcome == .local(wanted: true) {
             ReviewPromptStore.shared.noteHappyMoment()
-        default:
-            break
         }
         return outcome
+    }
+
+    /// まとめて入れた結果
+    struct Batch: Equatable {
+        /// 入れられた鍵（送った順）
+        var added: [String] = []
+        /// 入れられなかった鍵。控えは戻してある（画面は選んだまま残して、もう一度押せるようにする）
+        var failed: [String] = []
+        /// 上限（`WishlistStore.limit`）で入らなかった分があるとき、あと何か所外せば残りも入るか。無ければ 0
+        var removing = 0
+    }
+
+    /// いくつかを続けて入れる（「スクショから見つける」・2026-12-22）。サーバーの口は1件ずつなので1件ずつ順に送り、
+    /// 途中の1件が失敗しても残りは送る。**途中で人が替わったら、残りはその人の控えに入れない**
+    static func addAll(_ keys: [String], store: WishlistStore, service: SavedSpotService) async -> Batch {
+        let owner = store.owner
+        var batch = Batch()
+        var sent = false
+        var over = 0
+        for key in keys {
+            guard store.owner == owner else {
+                batch.failed.append(key)
+                continue
+            }
+            if store.contains(key), !store.isSending(key) {
+                batch.added.append(key)
+                continue
+            }
+            switch await apply(key, wanted: true, store: store, service: service) {
+            case .synced, .local:
+                batch.added.append(key)
+                sent = true
+            case .full:
+                batch.failed.append(key)
+                over += 1
+            case .failed, .removedOnThisDevice, .ignored:
+                batch.failed.append(key)
+            }
+        }
+        // `excess` は「次の1件」に要る数なので、2件目からの分を足す
+        if over > 0 { batch.removing = store.excess + over - 1 }
+        // 評価をお願いする頃合いは、何か所入れても1回と数える
+        if sent { ReviewPromptStore.shared.noteHappyMoment() }
+        return batch
     }
 
     private static func apply(_ key: String, wanted: Bool,

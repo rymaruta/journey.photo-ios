@@ -113,7 +113,7 @@ struct DMOutboxStore {
             switch place {
             case .dm(let id): (kind, self.id) = ("dm", id)
             case .group(let id): (kind, self.id) = ("group", id)
-            case .story, .comment, .trip: return nil
+            case .story, .comment, .commentReply, .trip: return nil
             }
             clientId = item.clientId
             text = item.text

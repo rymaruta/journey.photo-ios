@@ -13,13 +13,15 @@ protocol LocationRequesting: AnyObject {
 
 extension CLLocationManager: LocationRequesting {}
 
-/// 現在地を**1回だけ**取る。取りにいくのは5つの時だけ:
+/// 現在地を**1回だけ**取る。取りにいくのは6つの時だけ:
 /// **地図を開いた最初の1回**（既定の場所を自分の今の場所にする・owner 2026-09-26）と、
 /// **現在地ボタン**（モック3）と、**探すの撮影スポットの一覧を開いたとき**（`locateIfAllowed`・
 /// 許可済みのときだけ・尋ねない・近い順に並べるだけ・2026-11-11 札 #524）と、
 /// **行きたい場所があるときにホームを開いたとき**（`locateIfAllowed`・尋ねない・近くの札を出すだけ・
 /// 2026-12-11 案7・`NearbyWish`）と、**道の駅の全国の頁と駅の札を開いたとき**（`locateIfAllowed`・許可済みのときだけ・
-/// 尋ねない・次に寄れる駅を近い順に並べて距離を出すだけ・2026-12-13 `MichiNearby`）。
+/// 尋ねない・次に寄れる駅を近い順に並べて距離を出すだけ・2026-12-13 `MichiNearby`）と、
+/// **構図を重ねて撮るカメラを開いたとき**（`locateIfAllowed`・尋ねない・この近くで前に撮った自分の写真を選ぶだけ・
+/// 2026-12-22 `AgainShot`）。
 ///
 /// 使い道は「地図をそこへ寄せる」と「近くの写真」の中心。**このクラスは
 /// 追跡しない・保存しない・送らない**——取った座標はカメラに渡して終わり。
@@ -46,6 +48,10 @@ final class CurrentLocation: NSObject, ObservableObject {
     }
 
     @Published private(set) var state: State = .idle
+
+    /// 取れた位置がどれだけ外れうるか（m・`CLLocation.horizontalAccuracy`）。分からなければ nil。`state` より先に入る。
+    /// 頼む精度は km 級のまま。「ここ」と「この近く」を言い分けるのに使う（`AgainShot`）
+    private(set) var accuracy: Double?
 
     /// 自分でボタンを押して取りにいった回か。**地図を開いたときの自動の回は
     /// `false`**——その回の拒否・失敗は画面が言葉にしない（断った人に、
@@ -172,8 +178,9 @@ final class CurrentLocation: NSObject, ObservableObject {
         }
     }
 
-    func handle(latitude: Double, longitude: Double) {
+    func handle(latitude: Double, longitude: Double, accuracy: Double? = nil) {
         guard state == .locating else { return }
+        self.accuracy = accuracy
         state = .located(latitude: latitude, longitude: longitude)
     }
 
@@ -193,10 +200,12 @@ extension CurrentLocation: CLLocationManagerDelegate {
     }
 
     nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-        guard let coordinate = locations.last?.coordinate else { return }
-        let latitude = coordinate.latitude
-        let longitude = coordinate.longitude
-        Task { @MainActor in self.handle(latitude: latitude, longitude: longitude) }
+        guard let location = locations.last else { return }
+        let latitude = location.coordinate.latitude
+        let longitude = location.coordinate.longitude
+        // 負の値は「位置が使えない」の印
+        let accuracy = location.horizontalAccuracy >= 0 ? location.horizontalAccuracy : nil
+        Task { @MainActor in self.handle(latitude: latitude, longitude: longitude, accuracy: accuracy) }
     }
 
     nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {

@@ -719,6 +719,7 @@ struct UploadView: View {
             // （同じ画面を開く入口が2つ重なっていた。札は常に見える・`UploadEditEntry.thumbTag`。写真を選んだ直後は
             // 一度だけ「写真を押すと編集できます」・`editHint`）
             strip
+            UploadLookBar(model: model)
         }
     }
 
@@ -1074,14 +1075,14 @@ struct UploadView: View {
                                    onRemove: { model.inspired = nil })
             }
         }
-        // 写真の編集（帯のサムネを押す）。**その写真だけ**にレシピを入れる（`applyEdit`）
+        // 写真の編集（帯のサムネを押す）。その写真にレシピを入れ、色を直したら「ほかの写真も」を帯の下に出す（`finishEdit`）
         .fullScreenCover(item: $editing) { target in
             if let item = model.items.first(where: { $0.id == target.id }) {
                 PhotoEditView(recipe: item.recipe, source: item.editSourceReader,
                               // 編集済みなら帯の編集後サムネを仮に出す（無編集なら nil）
                               placeholder: item.recipe.isIdentity ? nil : item.editedPreview,
                               onDone: { recipe in
-                                  model.applyEdit(target.id, recipe: recipe)
+                                  model.finishEdit(target.id, recipe: recipe)
                                   editing = nil
                               },
                               onCancel: { editing = nil })

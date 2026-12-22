@@ -31,6 +31,8 @@ final class ComposeGuideLauncher: ObservableObject {
     @discardableResult
     func open(make: () -> ComposeGuide.Launch) -> Outcome {
         guard launch == nil else { return .ignored }
+        // 撮る画面は全画面でかぶさる（下の画面は「離れた」にならない）ので、見どころを読む声はここで止める
+        SpotTalkReader.shared.stop()
         launch = make()
         return .opened
     }

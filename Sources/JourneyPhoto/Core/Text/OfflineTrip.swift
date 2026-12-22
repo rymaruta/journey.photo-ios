@@ -37,6 +37,12 @@ struct OfflineTripManifest: Codable, Equatable, Identifiable {
     /// 何か所保存したか（日をまたいで数える）
     var stopCount: Int { days.reduce(0) { $0 + $1.stops.count } }
 
+    /// 場所の鍵（`Stop.key`）で引く。同じ場所が2日にあれば、その日（`ymd`）の方
+    func stop(key: String, ymd: String) -> (day: Day, stop: Stop)? {
+        let found = days.compactMap { day in day.stops.first { $0.key == key }.map { (day: day, stop: $0) } }
+        return found.first { $0.day.date == ymd } ?? found.first
+    }
+
     struct Day: Codable, Equatable {
         /// 1から
         let number: Int

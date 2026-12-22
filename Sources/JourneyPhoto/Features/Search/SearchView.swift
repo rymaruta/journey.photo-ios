@@ -1201,6 +1201,8 @@ struct SearchView: View {
             }
         case .person(let userId):
             UserProfileView(userId: userId)
+        case .screenshots:
+            ScreenshotPlacesView()
         }
     }
 

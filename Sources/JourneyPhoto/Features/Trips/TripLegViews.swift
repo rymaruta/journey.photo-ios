@@ -24,6 +24,8 @@ struct TripLegRow: View {
     let settled: Bool
     let offline: Bool
     let throttled: Bool
+    /// 途中で寄れる所の数と、押したとき（無い区間は nil で、行の形は変わらない）
+    var via: Via? = nil
     /// 区間のシート（出る時刻の目安・Google マップ。長い移動は Google フライト）
     let details: () -> Void
 
@@ -34,6 +36,11 @@ struct TripLegRow: View {
     /// 縦の線の太さ（番号の丸の線と同じ 1.5）・濃さ（白 18%）
     nonisolated static let connectorWidth: CGFloat = TripStyle.stopNumberStroke
     nonisolated static let connectorOpacity = 0.18
+
+    struct Via {
+        let count: Int
+        let open: () -> Void
+    }
 
     enum Look: Equatable {
         case loading, offline, unavailable, long, estimates
@@ -78,6 +85,27 @@ struct TripLegRow: View {
     @State private var rowHeight: CGFloat = 0
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            route
+            if let via { TripViaLink(leg: leg, count: via.count, open: via.open) }
+        }
+        // 🔴 **縦の線は行の高さに合わせて描く**（確かめ役の指摘: ScrollView の中では `maxHeight: .infinity` が
+        // 行の高さまで伸びない見込みだった）。番号の丸の列の真ん中に、上の端から下の端まで（「途中に3か所」の段も通す）
+        .background(alignment: .leading) {
+            Rectangle()
+                .fill(Color.white.opacity(Self.connectorOpacity))
+                .frame(width: Self.connectorWidth)
+                .frame(maxHeight: .infinity)
+                .frame(width: TripStyle.stopNumberSide)
+                .measuringHeight(Self.measures) { connectorHeight = $0 }
+                .accessibilityHidden(true)
+        }
+        .measuringHeight(Self.measures) { rowHeight = $0 }
+        .onDisappear { openTask?.cancel() }
+    }
+
+    /// 見込みの行（押すと Apple のマップ）と右端の「i」
+    private var route: some View {
         HStack(spacing: 0) {
             Button(action: tap) {
                 HStack(spacing: JPSpace.s) {
@@ -124,19 +152,6 @@ struct TripLegRow: View {
                 .accessibilityIdentifier("trip.leg.more")
             }
         }
-        // 🔴 **縦の線は行の高さに合わせて描く**（確かめ役の指摘: ScrollView の中では `maxHeight: .infinity` が
-        // 行の高さまで伸びない見込みだった）。番号の丸の列の真ん中に、上の端から下の端まで
-        .background(alignment: .leading) {
-            Rectangle()
-                .fill(Color.white.opacity(Self.connectorOpacity))
-                .frame(width: Self.connectorWidth)
-                .frame(maxHeight: .infinity)
-                .frame(width: TripStyle.stopNumberSide)
-                .measuringHeight(Self.measures) { connectorHeight = $0 }
-                .accessibilityHidden(true)
-        }
-        .measuringHeight(Self.measures) { rowHeight = $0 }
-        .onDisappear { openTask?.cancel() }
     }
 
     /// 右端の印。Apple のマップへ出る行は外へ出る矢印（真鍮・黒地の上のリンク）、探している間は回る印。

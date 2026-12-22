@@ -173,6 +173,65 @@ final class WishlistSyncTests: XCTestCase {
         XCTAssertEqual(StubProtocol.requests, ["POST /user/spots"])
     }
 
+    // MARK: - まとめて入れる（スクショから見つける）
+
+    /// 1件ずつ順に送る。途中の1件が失敗しても残りは送り、**失敗した分だけ**を返す（控えにも入れない）
+    func testAddAllKeepsOnlyTheFailedOnes() async {
+        let wishlist = store(defaults(), user: "u1")
+        StubProtocol.respondInOrder([(200, #"{"saved":true,"slugs":[]}"#),
+                                     (500, #"{"error":"保存に失敗しました"}"#),
+                                     (200, #"{"saved":true,"slugs":[]}"#)])
+        let batch = await WishlistSync.addAll(["SPOT-a", "SPOT-b", "SPOT-c"], store: wishlist, service: service())
+        XCTAssertEqual(batch, WishlistSync.Batch(added: ["SPOT-a", "SPOT-c"], failed: ["SPOT-b"]))
+        XCTAssertEqual(postedSlugs(), ["SPOT-a", "SPOT-b", "SPOT-c"])
+        XCTAssertEqual(wishlist.spotIds, ["SPOT-a", "SPOT-c"])
+        // 残した分だけをもう一度
+        let again = await WishlistSync.addAll(batch.failed, store: wishlist, service: service())
+        XCTAssertEqual(again, WishlistSync.Batch(added: ["SPOT-b"], failed: []))
+        XCTAssertEqual(wishlist.spotIds, ["SPOT-a", "SPOT-b", "SPOT-c"])
+    }
+
+    /// 上限を超える分は送らず、残りも入れるのにあと何か所外せばよいかを返す
+    func testAddAllStopsAtTheLimit() async {
+        let wishlist = store(defaults(), user: nil)
+        for i in 1..<WishlistStore.limit { wishlist.set("SPOT-\(i)", wanted: true) }
+        let batch = await WishlistSync.addAll(["SPOT-a", "SPOT-b", "SPOT-c"], store: wishlist, service: service())
+        XCTAssertEqual(batch, WishlistSync.Batch(added: ["SPOT-a"], failed: ["SPOT-b", "SPOT-c"], removing: 2))
+        XCTAssertEqual(wishlist.spotIds.count, WishlistStore.limit)
+        XCTAssertEqual(StubProtocol.requests, [])
+    }
+
+    /// もう入っている所は送らずに済んだことにする。未ログインは端末にだけ残す（今ある決まりのまま）
+    func testAddAllSkipsSavedOnesAndWorksSignedOut() async {
+        let signedIn = store(defaults(), user: "u1")
+        signedIn.set("SPOT-a", wanted: true)
+        let saved = await WishlistSync.addAll(["SPOT-a"], store: signedIn, service: service())
+        XCTAssertEqual(saved.added, ["SPOT-a"])
+        let signedOut = store(defaults(), user: nil)
+        let local = await WishlistSync.addAll(["SPOT-a", "SPOT-b"], store: signedOut, service: service())
+        XCTAssertEqual(local, WishlistSync.Batch(added: ["SPOT-a", "SPOT-b"], failed: []))
+        XCTAssertEqual(signedOut.spotIds, ["SPOT-a", "SPOT-b"])
+        XCTAssertEqual(StubProtocol.requests, [])
+    }
+
+    /// 🔴 送っている途中で人が替わったら、残りを次の人の控えに入れない
+    func testAddAllStopsWhenTheUserChanges() async {
+        let wishlist = store(defaults(), user: "u1")
+        StubProtocol.respond(status: 200, body: #"{"saved":true,"slugs":[]}"#)
+        let gate = Gate(holds: 1)
+        let gated = SavedSpotService(api: APIClient(baseURL: URL(string: "https://api.example.test")!,
+                                                    tokenProvider: GatedTokenProvider(token: "t", gate: gate),
+                                                    session: session))
+        let task = Task { await WishlistSync.addAll(["SPOT-a", "SPOT-b"], store: wishlist, service: gated) }
+        await gate.untilWaiting()
+        wishlist.use(userId: "u2")
+        await gate.open()
+        let batch = await task.value
+        XCTAssertEqual(batch, WishlistSync.Batch(added: ["SPOT-a"], failed: ["SPOT-b"]))
+        XCTAssertEqual(wishlist.spotIds, [])
+        XCTAssertEqual(postedSlugs(), ["SPOT-a"])
+    }
+
     /// 外すのに失敗したら、入った状態に戻す
     func testRemoveRevertsOnFailure() async {
         let wishlist = store(defaults(), user: "u1")

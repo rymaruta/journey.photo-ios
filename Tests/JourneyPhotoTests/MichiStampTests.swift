@@ -25,11 +25,11 @@ final class MichiStampTests: XCTestCase {
 
     private static let stations = MichiStations(all: [fujiyoshida, narusawa, onoIwate, onoOita, mikasa, ashibetsu, newStation])
 
-    private static func line(_ text: String, x: Double = 0.4, y: Double = 0.6, w: Double = 0.2, h: Double = 0.05) -> MichiOCRLine {
-        MichiOCRLine(texts: [text], box: CGRect(x: x, y: y, width: w, height: h))
+    private static func line(_ text: String, x: Double = 0.4, y: Double = 0.6, w: Double = 0.2, h: Double = 0.05) -> ImageTextLine {
+        ImageTextLine(texts: [text], box: CGRect(x: x, y: y, width: w, height: h))
     }
 
-    private func find(_ lines: [MichiOCRLine], near: [Photo.Coords] = [], day: String? = "2026-11-03") -> [MichiStampFind] {
+    private func find(_ lines: [ImageTextLine], near: [Photo.Coords] = [], day: String? = "2026-11-03") -> [MichiStampFind] {
         MichiStampMatcher.find(lines: lines, stations: Self.stations, near: near, day: day)
     }
 
@@ -120,7 +120,7 @@ final class MichiStampTests: XCTestCase {
 
     /// 読みの候補の2番目で当たっても決める
     func testUsesLaterCandidates() {
-        let line = MichiOCRLine(texts: ["道の駅 冨士吉田", "道の駅 富士吉田"], box: CGRect(x: 0.4, y: 0.6, width: 0.2, height: 0.05))
+        let line = ImageTextLine(texts: ["道の駅 冨士吉田", "道の駅 富士吉田"], box: CGRect(x: 0.4, y: 0.6, width: 0.2, height: 0.05))
         XCTAssertEqual(find([line]).first?.station, Self.fujiyoshida)
     }
 

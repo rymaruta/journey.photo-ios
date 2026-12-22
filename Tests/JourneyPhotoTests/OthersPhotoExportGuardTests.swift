@@ -112,6 +112,7 @@ final class OthersPhotoExportGuardTests: XCTestCase {
         "Features/Spots/ComposeCamera.swift": "自分で撮った写真",
         "Features/Upload/CameraPicker.swift": "自分で撮った写真",
         "Features/Upload/UploadViewModel.swift": "自分が上げる写真",
+        "Services/AgainPairRenderer.swift": "あの日と今日を並べた絵。端末の自分の写真と、カメラで撮った1枚だけ（`AgainCompareView`・2026-12-22）",
         "Services/YearRecapStoryCard.swift": "今年の旅のストーリーの絵。渡すのは自分の写真だけ（`YearRecapView` が `PhotoOwnership.isMine` で確かめる・2026-12-13）",
         "Services/MichiStampReader.swift": "道の駅のスタンプ: 自分が投稿した・撮った・選んだ写真から切り抜く（端末の中だけ・札 #829）",
         "Features/Profile/MichiStampPrompt.swift": "道の駅のスタンプ: 自分が投稿した・撮った写真の小さな絵（端末の中だけ・札 #829）",

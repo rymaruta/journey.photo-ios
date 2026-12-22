@@ -49,6 +49,31 @@ struct SpotThumbImage: View {
     }
 }
 
+/// 観光スポットの行の写真の四角（角 10・飾り）。写真の無い所はカメラの印。
+/// 索引だけの行で写真を読んでいる間は地だけにする（印から写真へ替わって見えないように）
+struct SpotThumbTile: View {
+    let spot: OfficialSpot
+    let side: CGFloat
+
+    var body: some View {
+        Group {
+            if let image = spot.photo {
+                SpotThumbImage(image: image)
+            } else if !spot.hasPhoto {
+                Image(systemName: "camera")
+                    .font(.system(size: 20))
+                    .foregroundStyle(WebTheme.text3)
+            } else {
+                Color.clear
+            }
+        }
+        .frame(width: side, height: side)
+        .background(WebTheme.surface3)
+        .clipShape(RoundedRectangle(cornerRadius: JPRadius.s))
+        .accessibilityHidden(true)
+    }
+}
+
 /// 小さな写真の読み先の決め方（画面を持たない）。**切り替えは一度だけ**——元の画像も
 /// 読めなければそのまま失敗の記号を出す（行き来しない）
 struct SpotThumbFallback: Equatable {
