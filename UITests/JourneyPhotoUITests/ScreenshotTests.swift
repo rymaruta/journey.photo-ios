@@ -7032,13 +7032,13 @@ final class ScreenshotTests: JPUITestCase {
         spine.tap()
         let open = app.buttons["trips.planBook.open"].firstMatch
         guard open.waitForExistence(timeout: 5) else { return XCTFail("押しても見開きが開かない") }
-        Thread.sleep(forTimeInterval: 1)
+        waitUntilStill(open)
         shoot(app, "34i-白い本を開いたところ")
         app.buttons["trips.planBook.close"].firstMatch.tap()
         XCTAssertTrue(open.waitForNonExistence(timeout: 5), "「棚に戻る」で閉じない")
         spine.tap()
         guard open.waitForExistence(timeout: 5) else { return XCTFail("閉じたあと、もう一度開かない") }
-        Thread.sleep(forTimeInterval: 1)
+        waitUntilStill(open)
         open.tap()
         XCTAssertTrue(open.waitForNonExistence(timeout: 8), "「旅行プランを開く」で日程の画面へ移らない")
     }
@@ -7054,7 +7054,7 @@ final class ScreenshotTests: JPUITestCase {
         guard openTripShelf(none) else { return XCTFail("旅の記録のタブを開けない") }
         let newTrip = none.buttons["trips.newTrip"].firstMatch
         guard newTrip.waitForExistence(timeout: 20) else { return XCTFail("点線の背「旅を計画する」が無い") }
-        Thread.sleep(forTimeInterval: 1)
+        waitUntilStill(newTrip)
         shoot(none, "34k-旅を計画する")
     }
 
@@ -7066,11 +7066,10 @@ final class ScreenshotTests: JPUITestCase {
         var pushes = 0
         while !spine.isHittable, pushes < 3 {
             app.swipeUp()
-            Thread.sleep(forTimeInterval: 1)
+            waitUntilStill(spine)
             pushes += 1
         }
-        Thread.sleep(forTimeInterval: 2)
-        return spine.isHittable ? spine : nil
+        return waitUntilStill(spine, hittable: true) ? spine : nil
     }
 
     /// **背表紙を押して本が開いたとき**: 開き切った一冊。左へ払って次の日へめくる。「戻る」で棚へ閉じる
