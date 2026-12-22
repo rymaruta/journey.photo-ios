@@ -388,7 +388,7 @@ struct TextOverlay: Identifiable, Equatable, Codable {
             case .date: return L("日付", "Date")
             case .hashtag: return L("タグ", "Tag")
             // トレイの見出し（`StickerTray`）と同じ言い方
-            case .light: return L("この写真の光", "Light in this photo")
+            case .light: return L("撮った時間帯", "Time of day")
             case .stamp: return L("スタンプ", "Stickers")
             }
         }

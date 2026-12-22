@@ -250,7 +250,7 @@ final class LightStickerTests: XCTestCase {
         XCTAssertEqual(overlay.style, .banner)
         XCTAssertEqual(overlay.ink, .white, "写真の上の字は白")
         XCTAssertEqual(overlay.displayText, "🌅 日の入りの12分前")
-        XCTAssertEqual(kind.toolLabel, L("この写真の光", "Light in this photo"))
+        XCTAssertEqual(kind.toolLabel, L("撮った時間帯", "Time of day"))
     }
 
     /// 下書きを行き来しても光の札のまま（下書きには種類が残る）
