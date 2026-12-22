@@ -44,11 +44,8 @@ enum WishlistSync {
     static func set(_ key: String, wanted: Bool,
                     store: WishlistStore, service: SavedSpotService) async -> Outcome {
         let outcome = await apply(key, wanted: wanted, store: store, service: service)
-        switch outcome {
-        case .synced(wanted: true), .local(wanted: true):
+        if outcome == .synced(wanted: true) || outcome == .local(wanted: true) {
             ReviewPromptStore.shared.noteHappyMoment()
-        default:
-            break
         }
         return outcome
     }
@@ -66,6 +63,7 @@ enum WishlistSync {
     static func addAll(_ keys: [String], store: WishlistStore, service: SavedSpotService) async -> Batch {
         let owner = store.owner
         var batch = Batch()
+        var sent = false
         for key in keys {
             guard store.owner == owner else {
                 batch.failed.append(key)
@@ -75,13 +73,16 @@ enum WishlistSync {
                 batch.added.append(key)
                 continue
             }
-            switch await set(key, wanted: true, store: store, service: service) {
+            switch await apply(key, wanted: true, store: store, service: service) {
             case .synced, .local:
                 batch.added.append(key)
+                sent = true
             case .failed, .removedOnThisDevice, .ignored:
                 batch.failed.append(key)
             }
         }
+        // 評価をお願いする頃合いは、何か所入れても1回と数える
+        if sent { ReviewPromptStore.shared.noteHappyMoment() }
         return batch
     }
 

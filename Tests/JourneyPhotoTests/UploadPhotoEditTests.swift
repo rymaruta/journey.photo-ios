@@ -139,6 +139,9 @@ final class UploadPhotoEditTests: XCTestCase {
         XCTAssertEqual(model.items[3].recipe.preset?.id, "dusk")
         XCTAssertEqual(model.lookBar, .done(count: 2))
 
+        // 色を変えずに「完了」を押しても、「元に戻す」は残る
+        model.finishEdit(ids[2], recipe: PhotoRecipe(exposure: 0.4))
+        XCTAssertEqual(model.lookBar, .done(count: 2))
         // 写したあとに自分で直した写真は、戻さない
         model.applyEdit(ids[3], recipe: PhotoRecipe(contrast: 0.2))
         XCTAssertEqual(model.lookBar, .done(count: 1))

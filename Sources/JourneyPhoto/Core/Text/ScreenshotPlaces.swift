@@ -385,10 +385,10 @@ extension ScreenshotPlaces {
         Set(found.filter { $0.isSure && !taken.contains($0.id) }.prefix(max(0, room)).map(\.id))
     }
 
-    /// 旅行プランにする場所: 選んでいる所と、この画面で行きたい場所に入れた所。どちらも無ければ、もう入っている所
+    /// 旅行プランにする場所: 選んでいる所と、行きたい場所に入っている所（この画面で入れた所も、前から入っている所も。
+    /// 画面ではどちらも「入っています」なので、片方だけ抜けると理由が分からない）。要らない所は次の画面で外せる
     static func tripPlaces(_ found: [Found], selected: Set<String>, added: Set<String>, taken: Set<String>) -> [OfficialSpot] {
-        let chosen = found.filter { selected.contains($0.id) || added.contains($0.id) }
-        return (chosen.isEmpty ? found.filter { taken.contains($0.id) } : chosen).map(\.spot)
+        found.filter { selected.contains($0.id) || added.contains($0.id) || taken.contains($0.id) }.map(\.spot)
     }
 }
 

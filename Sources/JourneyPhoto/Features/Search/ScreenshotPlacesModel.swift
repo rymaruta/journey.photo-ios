@@ -32,6 +32,8 @@ final class ScreenshotPlacesModel: ObservableObject {
     static let shotLimit = 10
     /// 1枚を読む上限（秒）。過ぎたらその1枚はあきらめて次へ
     static let readLimit: TimeInterval = 15
+    /// 1枚を写真アプリから受け取るのを待つ上限（投稿の `pickedLoadTimeout` と同じ）
+    static let loadLimit: TimeInterval = 60
 
     @Published private(set) var phase: Phase = .start
     /// 選んだ画像の小さな絵。まだ読んでいない・読めなかった画像は nil
@@ -129,7 +131,10 @@ final class ScreenshotPlacesModel: ObservableObject {
             while pages.count < items.count {
                 let at = pages.count
                 phase = .reading(current: at + 1, total: items.count)
-                let data = try? await items[at].loadTransferable(type: Data.self)
+                // iCloud にしか無い画像は返らないことがある。投稿の写真と同じ上限で「読めなかった」に回す
+                let data = await AsyncTimeout.firstWithin(seconds: Self.loadLimit) {
+                    try? await items[at].loadTransferable(type: Data.self)
+                }
                 guard !Task.isCancelled else { return }
                 var page: ScreenshotTextReader.Page?
                 if let data {
@@ -200,6 +205,7 @@ final class ScreenshotPlacesModel: ObservableObject {
     /// 選ぶ・外す。`room` か所を越えては選ばない。選べたか外せたら true
     @discardableResult
     func toggle(_ item: ScreenshotPlaces.Found, room: Int) -> Bool {
+        failedCount = 0
         if selected.contains(item.id) {
             selected.remove(item.id)
             return true

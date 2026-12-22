@@ -8,7 +8,8 @@ import Foundation
 /// - 移動と滞在の見込み（`TripTimes` と同じ数）を足して、日の入りを過ぎる分は入れない
 /// - 最後は、日の入りごろに着ける「夕方」「日没後」「夜」の案内がある所。無ければふつうの所で終わる
 /// - 日の入りのあとは、「夜」の案内がある所を 1〜3 か所。無ければ明日の朝から始める
-/// - 時刻は「旅のいま」と同じ積み方（`TripTimes.schedule`）。これで作ったプランを開いても同じ時刻になる
+/// - 時刻は「旅のいま」と同じ積み方（`TripTimes.schedule`）。Apple の見込みが返っていれば、これで作ったプランを開いても同じ時刻になる
+///   （返るまでの目安は、ここは近い区間を歩き、日程の画面は車で見る）
 ///
 /// 台帳に開いている時間は無いので、画面はいつも `hoursNote` を添える。画面は `Features/Search/NowRouteView.swift`
 enum NowRoute {
@@ -121,12 +122,13 @@ enum NowRoute {
 
         /// `index` 番目を、近い別の所に替える。押すたびに次の候補へ進み、一巡したら初めの所に戻る。
         /// 替えられる所が無ければ false（そのまま）
-        mutating func swap(at index: Int) -> Bool {
+        /// - Parameter now: 今の出発の時刻（画面を開いたまま時間がたっていても、間に合う所だけを出す）
+        mutating func swap(at index: Int, now: Int? = nil) -> Bool {
             guard stops.indices.contains(index) else { return false }
-            var next = NowRoute.replacement(for: index, in: self, skipping: shown[index])
-            if next == nil, shown[index].count > 1 {
-                shown[index] = [stops[index].spotId]
-                next = NowRoute.replacement(for: index, in: self, skipping: shown[index])
+            var next = NowRoute.replacement(for: index, in: self, start: now ?? start, skipping: shown[index])
+            if next == nil, stops[index].spotId != origins[index].spotId {
+                next = origins[index]
+                shown[index] = []
             }
             guard let next else { return false }
             stops[index] = next
@@ -134,11 +136,10 @@ enum NowRoute {
             return true
         }
 
-        /// 時間がたって、この順番ではもう回れないか（日付が変わった、日が沈んだ、夜が更けた）
+        /// 時間がたって、この順番ではもう回れないか（日付が変わった、今から出ても日の入りや夜の終わりに間に合わない）
         func isStale(today: String, now: Int) -> Bool {
             switch when {
-            case .today: return today != ymd || now > (light?.sunset ?? NowRoute.usualSunset)
-            case .tonight: return today != ymd || now > NowRoute.nightLast
+            case .today, .tonight: return today != ymd || !NowRoute.stillFits(self, start: now)
             case .morning: return today != ymd || now > start
             case .tomorrow: return today >= ymd
             }
@@ -370,11 +371,22 @@ enum NowRoute {
         }
     }
 
+    /// 今から出ても、全部の所に間に合うか（日の入り、夜は `nightLast` まで）
+    fileprivate static func stillFits(_ route: Route, start: Int) -> Bool {
+        let frame = Frame(here: route.here, start: start, light: route.light)
+        let last = route.when == .tonight ? nightLast : frame.sunset + sunsetGrace
+        let list = route.stops.compactMap { stop in
+            stop.coords.map { Candidate(stop, coords: $0, km: 0, input: nil) }
+        }
+        return start <= last && schedule(list, frame).rows.allSatisfy { ($0.arrive ?? .max) <= last }
+    }
+
     // MARK: - 替える
 
     /// 近い順で、時間に収まる次の所。日の入りごろの所を替えるときは、同じころに着ける夕方の所、夜の所を先に
-    fileprivate static func replacement(for index: Int, in route: Route, skipping shown: Set<String>) -> OfficialSpot? {
-        let frame = Frame(here: route.here, start: route.start, light: route.light)
+    fileprivate static func replacement(for index: Int, in route: Route, start: Int,
+                                        skipping shown: Set<String>) -> OfficialSpot? {
+        let frame = Frame(here: route.here, start: start, light: route.light)
         let used = shown.union(route.stops.map(\.spotId))
         let isLast = index == route.stops.count - 1
         let pool = route.pool.filter { spot in

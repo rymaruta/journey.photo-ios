@@ -44,12 +44,12 @@ enum LookSpread {
 
     static func offerTitle(_ count: Int) -> String {
         count == 1 ? L("もう1枚も同じ色にする", "Use this look on the other photo")
-                   : L("ほかの\(count)枚も同じ色にする", "Use this look on the other \(count) photos")
+                   : L("ほかの\(count)枚も同じ色にする", "Use this look on the other \(Plural.count(count, "photo"))")
     }
 
     static func doneTitle(_ count: Int) -> String {
         count == 1 ? L("もう1枚も同じ色にしました", "Applied to the other photo")
-                   : L("ほかの\(count)枚も同じ色にしました", "Applied to the other \(count) photos")
+                   : L("ほかの\(count)枚も同じ色にしました", "Applied to the other \(Plural.count(count, "photo"))")
     }
 
     static var undoTitle: String { L("元に戻す", "Undo") }
