@@ -10,8 +10,7 @@ import SwiftUI
 /// 2026-11-10 判断:
 /// - 並びと行は板 FollowList の人の行（64・顔 44・区切り白 8%）。右はフォローの札の代わりに矢印（押すと会話）
 /// - 名前で探す欄は親しい友達と同じ部品（`PeopleSearchField`・`ListIdentity.filter`）
-/// - 名前つきの一覧はサーバーが50人で切る（`FOLLOWING_PAGE`）。その外の人は、語を打ったときだけ人の検索
-///   （`/users/search`）で探し、**フォロー中の全員の ID**（`/user/following`）に入っている人だけ足す
+/// - 名前つきの一覧はサーバーが50人で切る。その外の人は、語を打ったときだけ探して足す（`FollowingSearch`）
 /// - 状態: 読み込み中（人の行の骨格）・失敗（もう一度）・0人（フォローすると送れる）・見つからない・圏外（帯）
 ///
 /// **2026-11-20 判断（グループの DM・札 #582・案「グループチャットを簡単に」の推奨 C）**: グループの口があるサーバー
@@ -57,13 +56,8 @@ struct DMNewMessageView: View {
     /// フォロー中の全員の ID（50人の外を検索で探すときの門）。読めなければ nil（検索で足さない）
     @State private var followingIds: Set<String>?
     @State private var query = ""
-    /// 50人の外で、語に当たったフォロー中の人
-    @State private var beyond: [FollowUser] = []
-    @State private var searching = false
-    /// 50人の外を探せなかった（「見つかりませんでした」と混ぜない・2026-12-12 判断）
-    @State private var searchFailed = false
-    /// 同じ語でもう一度探す（`task(id:)` は語が同じだと走り直さないので、回数を鍵に足す）
-    @State private var searchAttempt = 0
+    /// 50人の外を語で探す
+    @StateObject private var search = FollowingSearch()
     /// 選んだ人（選んだ順・何人でも選べる形のときだけ）
     @State private var selected: [FollowUser] = []
     /// グループを作っている・人を足している最中
@@ -83,7 +77,7 @@ struct DMNewMessageView: View {
     }
 
     private var shown: [FollowUser] {
-        DMStart.filter(candidates, query: query) + DMStart.candidates(beyond, me: auth.userId, blocked: hidden.blockedUserIds)
+        DMStart.filter(candidates, query: query) + DMStart.candidates(search.beyond, me: auth.userId, blocked: hidden.blockedUserIds)
             .filter { !excluded.contains($0.id) }
     }
 
@@ -118,8 +112,11 @@ struct DMNewMessageView: View {
         .onChange(of: connectivity.isOffline) { _, offline in
             if !offline, phase == .failed { Task { await load() } }
         }
-        // 50人の外を探す（打ち終わるのを 0.3 秒待つ・語が変わったら前の検索は取り消す）
-        .task(id: "\(searchAttempt):\(query)") { await searchBeyond(query) }
+        // 50人の外を探す（語が変わったら前の検索は取り消す）
+        .task(id: "\(search.attempt):\(query)") {
+            await search.run(query, followingIds: hasMoreThanShown ? followingIds : nil, listed: following,
+                             me: auth.userId, blocked: hidden.blockedUserIds) { try await environment.search.search(query: $0) }
+        }
         .accessibilityIdentifier("dm.new")
         // 主ボタンは画面の札（`dm.new`）の外に置く。中に置くと札の印が主ボタンの印（`group.pick.go`）を上書きし、
         // UI テストが主ボタンを見つけられなかった（Mac run 1627・画面写真には出ている・2026-11-20）
@@ -177,11 +174,11 @@ struct DMNewMessageView: View {
                     row(user)
                 }
                 if shown.isEmpty {
-                    if searchFailed && !searching {
-                        ErrorBanner(message: Labels.Common.loadFailed) { searchAttempt += 1 }
+                    if search.failed && !search.searching {
+                        ErrorBanner(message: Labels.Common.loadFailed) { search.retry() }
                             .padding(.vertical, JPSpace.m)
                     } else {
-                        Text(searching ? L("探しています…", "Searching…") : L("見つかりませんでした", "No matches"))
+                        Text(search.searching ? L("探しています…", "Searching…") : L("見つかりませんでした", "No matches"))
                             .font(JPFont.footnote)
                             .foregroundStyle(WebTheme.text2)
                             .frame(maxWidth: .infinity)
@@ -399,26 +396,5 @@ struct DMNewMessageView: View {
             // 一度読めていれば一覧を残す
             if following.isEmpty { phase = .failed }
         }
-    }
-
-    /// 50人の外を語で探す。一覧に全員が載っている・語が空・全員の ID が読めていないときは探さない
-    private func searchBeyond(_ text: String) async {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, hasMoreThanShown, let followingIds else {
-            beyond = []
-            searching = false
-            searchFailed = false
-            return
-        }
-        searching = true
-        searchFailed = false
-        try? await Task.sleep(nanoseconds: 300_000_000)
-        guard !Task.isCancelled else { return }
-        let profiles = try? await environment.search.search(query: trimmed)
-        guard !Task.isCancelled, trimmed == query.trimmingCharacters(in: .whitespacesAndNewlines) else { return }
-        searchFailed = profiles == nil
-        beyond = DMStart.searchHits(profiles ?? [], following: followingIds, me: auth.userId,
-                                    blocked: hidden.blockedUserIds, excluding: Set(following.map(\.id)))
-        searching = false
     }
 }

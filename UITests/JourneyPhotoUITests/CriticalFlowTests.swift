@@ -1665,6 +1665,15 @@ final class CriticalFlowTests: JPUITestCase {
         XCTAssertTrue(app.buttons["placeList.chip.season.winter"].firstMatch.isSelected, "戻ったら冬のチップが外れた")
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier == 'placeList.row' AND label BEGINSWITH %@", name))
             .firstMatch.exists, "戻ったら見ていた行が無い")
+
+        // 一覧の行の旗だけを押す: 頁は開かず、その場で「行きたい」に入る。もう一度押すと外れる（2026-12-22）
+        let flag = app.buttons.matching(identifier: "spotRow.wish").firstMatch
+        XCTAssertTrue(flag.waitForExistence(timeout: 10), "一覧の行に「行きたい」の旗が無い")
+        flag.tap()
+        XCTAssertTrue(waitForPredicate(flag, "value == '保存済み'", timeout: 10), "旗を押しても入らない")
+        XCTAssertFalse(app.buttons["spot.official.wish"].firstMatch.exists, "旗を押したのに観光スポットの頁が開いた")
+        flag.tap()
+        XCTAssertTrue(waitForPredicate(flag, "value == '未保存'", timeout: 10), "もう一度押しても外れない")
     }
 
     /// **47都道府県 → 地方のチップ「沖縄」→ 沖縄県 → 一覧**。流すと今の地方のチップに印が移る（札 #797）

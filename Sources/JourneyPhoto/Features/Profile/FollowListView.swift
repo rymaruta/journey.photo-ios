@@ -57,6 +57,10 @@ struct FollowListView: View {
     @State private var appeared = false
     /// この画面でフォローを押した回数（読み直しの古い答えで上書きしない目印）
     @State private var followEdits = 0
+    /// 名前で探す欄の字（フォロワーとフォロー中で同じ字を使う・2026-12-22）
+    @State private var query = ""
+    /// 自分のフォロー中の、一覧に載っていない人を探す（「新しいメッセージ」と同じ物）
+    @StateObject private var search = FollowingSearch()
     /// いま送っている相手（二度押しで2回投げない）
     @State private var working: Set<String> = []
     /// 外す確認。**出すかどうかと相手は別々に持つ**——1つの Optional で兼ねると、
@@ -90,6 +94,21 @@ struct FollowListView: View {
     private func users(_ which: Kind) -> [FollowUser] { dropped.follows(lists[which]?.users ?? []) }
     private func total(_ which: Kind) -> Int { lists[which]?.total ?? 0 }
 
+    private var typing: Bool { !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+    /// 語で探すとき、一覧に載っていない人まで探せるか。**自分のフォロー中だけ**——ほかの人の一覧とフォロワーは、
+    /// 全員の ID をサーバーが返さないので、読めている分だけを探す
+    private func searchesEveryone(_ which: Kind) -> Bool {
+        which == .following && userId == auth.userId && total(which) > (lists[which]?.users.count ?? 0) && myFollowing != nil
+    }
+
+    /// 並べる人（語があれば、当たる人だけ）
+    private func shownUsers(_ which: Kind) -> [FollowUser] {
+        guard typing else { return users(which) }
+        let hits = DMStart.filter(users(which), query: query)
+        return searchesEveryone(which) ? hits + dropped.follows(search.beyond) : hits
+    }
+
     var body: some View {
         // 2026-10-31 判断（#426）: `List` から縦の送り（`ScrollView`）に替え、切り替えをマイページと同じ札
         // （`ProfileTabSection`——下線が滑る・当たりが広い・中身を横にめくる）にした。フォロワーとフォロー中は
@@ -102,6 +121,13 @@ struct FollowListView: View {
                 }
                 .padding(.horizontal, ProfileV2.gutter)
             }
+        }
+        .scrollDismissesKeyboard(.interactively)
+        // 一覧に載っていないフォロー中の人を探す（語が変わったら前の検索は取り消す）
+        .task(id: "\(search.attempt):\(searchesEveryone(.following)):\(query)") {
+            await search.run(query, followingIds: searchesEveryone(.following) ? myFollowing : nil,
+                             listed: lists[.following]?.users ?? [], me: auth.userId,
+                             blocked: []) { try await environment.search.search(query: $0) }
         }
         .onGeometryChange(for: CGFloat.self) { proxy in
             proxy.size.height
@@ -215,7 +241,8 @@ struct FollowListView: View {
     /// 未ログイン・読めなかったは両方の札で同じ（`load` は2つを一度に読む）
     @ViewBuilder
     private func listContent(_ which: Kind) -> some View {
-        let shown = users(which)
+        let shown = shownUsers(which)
+        let loaded = users(which)
         let count = total(which)
         if needsSignIn {
             signInPrompt
@@ -223,8 +250,13 @@ struct FollowListView: View {
             // v2 Components 06: 失敗は共通の並び（何が起きたか → もう一度）
             ErrorBanner(message: errorMessage, isBusy: isLoading) { Task { await load() } }
                 .padding(.vertical, JPSpace.xs)
-        } else if shown.isEmpty && !isLoading && count == 0 {
+        } else if loaded.isEmpty && !isLoading && count == 0 {
             EmptyState(icon: "person.2", message: L("まだいません", "No one yet"))
+        }
+
+        if !needsSignIn, !loaded.isEmpty {
+            PeopleSearchField(query: $query, identifier: "followList.search")
+                .padding(.vertical, JPSpace.xs)
         }
 
         ForEach(shown) { user in
@@ -239,13 +271,38 @@ struct FollowListView: View {
         // **一覧の長さと数え札は一致しない。** 50人で切ったぶん・一覧が
         // 追いついていないぶん・ブロックで落としたぶんがある
         // （api-user/src/follow.ts の注記）。黙って食い違わせない
-        if count > shown.count {
-            Text(L("全\(count)人のうち\(shown.count)人を表示しています", "Showing \(shown.count) of \(count)"))
+        if typing, shown.isEmpty, !loaded.isEmpty {
+            noMatch(searchesEveryone(which))
+        }
+        // 全員から探しているときは言わない（「50人だけ」と読めてしまう）
+        if count > loaded.count, !(typing && searchesEveryone(which)) {
+            Text(Self.partialLine(total: count, loaded: loaded.count, typing: typing))
                 .font(JPFont.caption.monospacedDigit())
                 .foregroundStyle(WebTheme.text3)
                 .frame(maxWidth: .infinity)
                 .multilineTextAlignment(.center)
                 .padding(.vertical, JPSpace.s)
+        }
+    }
+
+    /// 一覧が全員ではないときの1行。探している間は「この中から」と分かるように言う
+    nonisolated static func partialLine(total: Int, loaded: Int, typing: Bool) -> String {
+        typing ? L("全\(total)人のうち\(loaded)人の中から探しています", "Searching \(loaded) of \(total)")
+               : L("全\(total)人のうち\(loaded)人を表示しています", "Showing \(loaded) of \(total)")
+    }
+
+    /// 語に当たる人がいない。一覧の外を探している間と、探せなかったときを分ける
+    @ViewBuilder
+    private func noMatch(_ everyone: Bool) -> some View {
+        if everyone, search.failed, !search.searching {
+            ErrorBanner(message: Labels.Common.loadFailed) { search.retry() }
+                .padding(.vertical, JPSpace.m)
+        } else {
+            Text(everyone && search.searching ? L("探しています…", "Searching…") : L("見つかりませんでした", "No matches"))
+                .font(JPFont.footnote)
+                .foregroundStyle(WebTheme.text2)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, JPSpace.xl)
         }
     }
 

@@ -70,6 +70,35 @@ final class CurrentLocationTests: XCTestCase {
         XCTAssertEqual(fake.locationRequests, 0)
     }
 
+    /// 押して断られていると言ったあと、設定でオンにして戻ったら、もう一度押さなくても1回取る。
+    /// 地図を開いただけの自動の回（押していない）では取らない
+    func testTurningOnInSettingsResumesTheTap() async {
+        for tapped in [true, false] {
+            let fake = FakeRequester(status: .denied)
+            let location = CurrentLocation(manager: fake)
+            location.locate(requestedByUser: tapped)
+            XCTAssertEqual(location.state, .denied)
+            location.handle(status: .denied)
+            XCTAssertEqual(location.state, .denied, "変わっていないなら断られたまま")
+            location.handle(status: .authorizedWhenInUse)
+            XCTAssertEqual(location.state, tapped ? .locating : .denied)
+            XCTAssertEqual(fake.locationRequests, tapped ? 1 : 0)
+        }
+    }
+
+    /// 地図の帯: 断られた（設定へ）と、取れなかった（もう一度）を分ける。自動の回は言わない
+    func testNoteSeparatesOffFromFailed() {
+        typealias C = CurrentLocation
+        XCTAssertEqual(C.note(state: .denied, requestedByUser: true), .off)
+        XCTAssertEqual(C.note(state: .failed, requestedByUser: true), .failed)
+        XCTAssertNil(C.note(state: .denied, requestedByUser: false))
+        XCTAssertNil(C.note(state: .failed, requestedByUser: false))
+        XCTAssertEqual(C.note(state: .asking, requestedByUser: false), .searching)
+        XCTAssertEqual(C.note(state: .locating, requestedByUser: true), .searching)
+        XCTAssertNil(C.note(state: .idle, requestedByUser: true))
+        XCTAssertNil(C.note(state: .located(latitude: 35, longitude: 139), requestedByUser: true))
+    }
+
     /// 許可されたら位置を1回だけ要求し、取れたら止まる（追跡しない）
     func testAuthorizedRequestsExactlyOnceAndStops() async {
         let fake = FakeRequester(status: .notDetermined)
