@@ -30,6 +30,8 @@ public enum CLAuthorizationStatus {
 
 open class CLLocation: NSObject {
     public let coordinate: CLLocationCoordinate2D
+    /// どれだけ外れうるか（m・負なら使えない位置。本物と同じ）
+    public let horizontalAccuracy: CLLocationAccuracy = 0
     /// 取れた時刻（すれちがいが「新しい位置か」を見る・2026-10-16）
     public let timestamp: Date
     public init(latitude: CLLocationDegrees, longitude: CLLocationDegrees) {

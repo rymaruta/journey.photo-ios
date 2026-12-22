@@ -12,6 +12,9 @@ struct CameraCapture: @unchecked Sendable {
     let metadata: [CFString: Any]
     /// 撮った時刻（撮影情報に撮影日時が無いときの撮影日）
     let capturedAt: Date
+    /// 一緒に投稿する、前に撮った自分の写真（端末の写真の id・`PHAsset.localIdentifier`）。撮った1枚の前に並べる
+    /// （「2枚で投稿する」・2026-12-22 `AgainCompareView`）。本体は投稿の画面が読む（`UploadViewModel.accept(capture:)`）
+    private(set) var earlierPhotoId: String?
     private let encode: () -> Data?
 
     init(image: UIImage, metadata: [CFString: Any], capturedAt: Date) {
@@ -27,6 +30,13 @@ struct CameraCapture: @unchecked Sendable {
         self.metadata = metadata
         self.capturedAt = capturedAt
         self.encode = encode
+    }
+
+    /// 前に撮った写真と2枚で投稿する形
+    func paired(withEarlier id: String) -> CameraCapture {
+        var copy = self
+        copy.earlierPhotoId = id
+        return copy
     }
 
     /// JPEG にする。**重いので画面の処理の外で呼ぶ**

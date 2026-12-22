@@ -1777,11 +1777,26 @@ final class UploadViewModel: ObservableObject {
                 // 「全部読めなかった」の文言が、今の状態と合わないまま残る
                 self.errorMessage = UploadSummary.afterCapture(unreadable: self.unreadable.count,
                                                                songFailures: self.songFailuresShown)
+                if let earlier = capture.earlierPhotoId { await self.loadEarlierPhoto(earlier) }
             case .failure(let error):
                 self.songFailuresShown = 0
                 self.errorMessage = (error as? LocalizedError)?.errorDescription
                     ?? L("写真を読み込めませんでした", "Couldn't load the photo")
             }
+        }
+    }
+
+    /// 「2枚で投稿する」の、前に撮った写真（2026-12-22）。**撮った1枚を並べてから**読み、その前（先頭）に差し込む。
+    /// 前の写真が iCloud にあって遅い・読めないときも、撮った1枚は先に並んでいて失わない。読めなければ
+    /// 写真の一覧の分と同じく「もう一度読み込む」で読み直せる（`loadLibraryAssets`）
+    private func loadEarlierPhoto(_ id: String) async {
+        // 整えている間に「追加」で選んだ写真を読んでいたら、終わるのを待つ（読み込みは1本ずつ）
+        if isLoadingPicked { await loadTask?.value }
+        unreadableAnchors[id] = UnreadableOrder.Anchor(after: nil)
+        let loaded = await loadLibraryAssets([id])
+        // 受けてもらえなかった・途中で選び直された。黙って1枚にしない
+        if !loaded, !unreadableAssets.contains(id), !items.contains(where: { $0.pickerItem?.itemIdentifier == id }) {
+            unreadableAssets.append(id)
         }
     }
 
@@ -2496,6 +2511,9 @@ final class UploadViewModel: ObservableObject {
         if index == 0, sharesFields, let lead = items.first {
             photo.copySharedFields(from: lead)
             items.insert(photo, at: 0)
+            // 写しても撮影地が空なら（位置を持たないカメラの1枚が先頭だった）、この写真の位置から引く。
+            // 入っている・本人が空にしたときは引かない（`startPlaceLookup`）
+            startPlaceLookup(for: photo)
             return
         }
         if let spot, spot.covers(photo.prepared) {
