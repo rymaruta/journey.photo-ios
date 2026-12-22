@@ -4106,8 +4106,9 @@ final class ScreenshotTests: JPUITestCase {
             let map = app.buttons["placeList.map"].firstMatch
             if map.exists, map.isHittable {
                 map.tap()
-                if app.buttons["placeList.mapPin"].firstMatch.waitForExistence(timeout: 15) {
-                    Thread.sleep(forTimeInterval: 3)
+                let pin = app.buttons["placeList.mapPin"].firstMatch
+                if pin.waitForExistence(timeout: 15) {
+                    waitUntilStill(pin)
                     shoot(app, "11l2-県の一覧の地図（冬で絞った）")
                 }
                 goBack(app)

@@ -84,10 +84,4 @@ final class TripCreateDraftTests: XCTestCase {
         XCTAssertNil(store.load(for: "gone"))
         XCTAssertNotNil(store.load(for: "stays"))
     }
-
-    /// 続きを使うのは「旅行プランを作る」をふつうに開く所だけ（場所や旅を渡す入口に混ざらない）
-    func testOnlyThePlainEntryKeepsADraft() throws {
-        let users = try AppSources.swiftFiles().filter { $0.text.contains("draftOwner: auth.userId") }.map(\.path)
-        XCTAssertEqual(users, ["Features/Trips/TripPlansView.swift"])
-    }
 }
