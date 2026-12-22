@@ -23,6 +23,10 @@ struct TripCreateView: View {
     @StateObject private var model: TripCreateModel
     @State private var showDates: Bool
     @State private var showDraft = false
+    /// 書きかけを端末に残す持ち主。nil は残さない（場所や旅を渡して開く入口）
+    private let draftOwner: String?
+    /// 書きかけを読み終えた（読む前の空で上書きしない）・まだ保存していない
+    @State private var keepsDraft = false
 
     /// - `initial`: はじめから選んだ場所（地図から・撮影スポットの頁から）
     /// - `startAtDates`: ②から始める（①に戻れば選んだ場所が並んでいる）
@@ -31,11 +35,13 @@ struct TripCreateView: View {
     ///   週末を渡す（`VisitMonths.suggestedStart`・2026-12-14）。暦はその月で開き、変えられる
     /// - `title`: はじめから入れておく題（旅の一冊の「次の旅の種」が、下書きの名前を渡す・`NextTripSeeds`・2026-12-14）。変えられる
     /// - `route`: ほかの人の旅と同じ順で作る（`TripRouteCopy`・2026-12-22）。渡したら `initial` は使わず、日の分け方と順番を変えない
+    /// - `draftOwner`: 「旅行プランを作る」をふつうに開いた人。渡すと、途中で閉じた続きから始め、選んだ物を端末に残す（`TripCreateDraftStore`）
     init(plans: TripPlansModel, initial: [TripDraft.Place] = [], startAtDates: Bool = false, notice: String? = nil,
          start: String? = nil, title: String? = nil, route: TripRouteCopy.Route? = nil,
-         onSaved: @escaping (String) -> Void) {
+         draftOwner: String? = nil, onSaved: @escaping (String) -> Void) {
         self.plans = plans
         self.onSaved = onSaved
+        self.draftOwner = draftOwner
         let model: TripCreateModel
         if let route {
             model = TripCreateModel(route: route)
@@ -55,7 +61,7 @@ struct TripCreateView: View {
                 .navigationDestination(isPresented: $showDates) {
                     TripCreateDatesStep(model: model, next: { showDraft = true })
                         .navigationDestination(isPresented: $showDraft) {
-                            TripCreateDraftStep(model: model, plans: plans, onSaved: onSaved)
+                            TripCreateDraftStep(model: model, plans: plans, onSaved: finish)
                         }
                 }
         }
@@ -64,6 +70,30 @@ struct TripCreateView: View {
         .overlay(alignment: .bottom) {
             ToastOverlay().padding(.bottom, 84)
         }
+        .onAppear(perform: resumeDraft)
+        // 閉じたときではなく変わるたびに残す（アプリごと終了しても続きがある）
+        .onChange(of: draftOwner == nil ? nil : model.draft) { _, draft in
+            guard keepsDraft, let draftOwner, let draft else { return }
+            TripCreateDraftStore().save(draft, for: draftOwner)
+        }
+    }
+
+    private func resumeDraft() {
+        guard let draftOwner, !keepsDraft else { return }
+        if let draft = TripCreateDraftStore().load(for: draftOwner)?
+            .resumable(today: TripPlanText.ymd(pickedIn: .current, Date())) {
+            model.resume(draft)
+        }
+        keepsDraft = true
+    }
+
+    /// 保存できた。書きかけを消してから渡す
+    private func finish(_ planId: String) {
+        if let draftOwner {
+            keepsDraft = false
+            TripCreateDraftStore().removeData(for: draftOwner)
+        }
+        onSaved(planId)
     }
 }
 

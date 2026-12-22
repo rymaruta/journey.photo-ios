@@ -114,7 +114,7 @@ final class TripPlanStage1Tests: XCTestCase {
     /// 一覧の主ボタンは1つ（題から作る欄・写真から選ぶ入口は作る流れの中へ）
     func testListHasOneCreateButton() throws {
         let list = try AppSources.text("Sources/JourneyPhoto/Features/Trips/TripPlansView.swift")
-        XCTAssertTrue(list.contains("TripCreateView(plans: model)"))
+        XCTAssertTrue(list.contains("TripCreateView(plans: model, draftOwner: auth.userId)"))
         // 2026-11-15（札 #621）: 作る流れの口「＋ 自分で選んで作る」は `TripAIEntrySection` の中（目印は同じ）
         XCTAssertTrue(try AppSources.text("Sources/JourneyPhoto/Features/Trips/AI/TripAIViews.swift").contains("\"trips.create\""))
         XCTAssertTrue(list.contains("TripAIEntrySection("))

@@ -92,6 +92,7 @@ struct TripCreatePickStep: View {
                             searchList
                         } else {
                             VStack(spacing: 0) {
+                                if model.resumed { resumedRow }
                                 ScreenshotEntryRow { showScreenshots = true }
                                 extraList
                             }
@@ -194,6 +195,36 @@ struct TripCreatePickStep: View {
         loaded = false
         failed = false
         attempt += 1
+    }
+
+    /// 前回の続きから始めたとき。「最初から選ぶ」は押し間違えても、知らせの「元に戻す」で戻せる
+    private var resumedRow: some View {
+        HStack(spacing: JPSpace.s) {
+            Text(L("前回選んだ場所が残っています", "Your last picks are still here"))
+                .font(JPFont.footnote)
+                .foregroundStyle(WebTheme.text2)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Button {
+                let draft = model.draft
+                model.startOver()
+                toasts.show(L("選んだ場所を外しました", "Cleared your picks"), undo: ToastCenter.Undo(
+                    title: L("元に戻す", "Undo"), failure: L("元に戻せませんでした", "Couldn't undo")) {
+                        model.startOver()
+                        model.resume(draft)
+                        return true
+                    })
+            } label: {
+                Text(L("最初から選ぶ", "Start over"))
+                    .font(JPFont.footnote.weight(.semibold))
+                    .foregroundStyle(WebTheme.accent)
+                    .frame(minHeight: WebTheme.minTapTarget)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .fixedSize()
+            .accessibilityIdentifier("tripCreate.startOver")
+        }
     }
 
     /// 行きたい場所に無い、足した場所と選んだ場所（スクショ・探す欄・写真から・地図で囲む・前回の続き）。

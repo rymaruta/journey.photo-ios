@@ -99,6 +99,40 @@ final class TripCreateModel: ObservableObject {
         if !found.contains(where: { $0.id == place.id }) { found.append(place) }
     }
 
+    // MARK: - 書きかけ（端末に残す・`TripCreateDraft`）
+
+    /// 前回の続きから始めた（行き先の段に「前回選んだ場所が残っています」を出す）
+    @Published private(set) var resumed = false
+
+    /// いまの書きかけ
+    var draft: TripCreateDraft {
+        TripCreateDraft(spots: picked.map(TripCreateDraft.Spot.init), start: start, end: end,
+                        undated: undated, dayCount: dayCount, title: title)
+    }
+
+    /// 前回の続きから始める
+    func resume(_ draft: TripCreateDraft) {
+        for spot in draft.spots { add(spot.place) }
+        start = draft.start
+        end = draft.end
+        undated = draft.undated
+        dayCount = draft.dayCount
+        title = draft.title
+        resumed = true
+    }
+
+    /// 「最初から選ぶ」。選んだ場所、日付、題を全部外す
+    func startOver() {
+        selected.forEach(remove)
+        found = []
+        start = nil
+        end = nil
+        undated = false
+        dayCount = suggestedDayCount
+        title = ""
+        resumed = false
+    }
+
     /// 外す（「行きたい」からは外さない）。写真から選んだ場所は札の決めごとからも外す
     func remove(_ id: String) {
         selected.removeAll { $0 == id }
