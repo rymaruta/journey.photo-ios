@@ -199,10 +199,28 @@ struct TripBookFigureRow: View {
 
 /// たどった場所: 真鍮の眉 → 図（番号の丸と真鍮の実線。距離が出せれば上に ROUTE の行）→ 1か所1行（番号・何日目・地名・›）。
 /// 行を押すと、その日の見出しへ飛ぶ。**2か所以上のときだけ**（呼ぶ側が `isEmpty` で出し分ける）
+///
+/// 写真が足りる旅（`trace`）では、図の上に写真の窓を出し、線を指でなぞると写真が旅の順にめくれる
+/// （2026-12-22・`TripRouteTrace`、`TripTraceModel`、`TripRouteTraceViews`）
 struct TripBookRouteCard: View {
     let stops: [TripBook.RouteStop]
     /// 「ROUTE 128 km」。距離が出せない旅は nil（行ごと出さない）
     let routeLine: String?
+    /// 線をなぞって写真をめくる並び。写真や場所が足りない旅は nil（図だけ）
+    let trace: TripRouteTrace?
+    /// 写真に個別ページが在るか（`TripBookView.isPublic`）
+    let isPublic: (Photo) -> Bool
+
+    /// なぞる段取り。**見張らない箱**に置く（指が動くたびにこの札と行を描き直さない）
+    @State private var tracing: TripTraceModel
+
+    init(stops: [TripBook.RouteStop], routeLine: String?, trace: TripRouteTrace?, isPublic: @escaping (Photo) -> Bool) {
+        self.stops = stops
+        self.routeLine = routeLine
+        self.trace = trace
+        self.isPublic = isPublic
+        _tracing = State(initialValue: TripTraceModel(trace: trace))
+    }
 
     @Environment(\.tripDayFlip) private var flip
 
@@ -217,6 +235,9 @@ struct TripBookRouteCard: View {
         VStack(alignment: .leading, spacing: 10) {
             // v2: 真鍮の眉と右へ消える線（板 TripBook）
             JPEyebrowLine(L("たどった場所", "Where you went"))
+            if trace != nil {
+                TripTraceWindow(model: tracing, isPublic: isPublic)
+            }
             VStack(alignment: .leading, spacing: 0) {
                 if let routeLine {
                     Text(routeLine)
@@ -232,40 +253,51 @@ struct TripBookRouteCard: View {
                     drawing(width: proxy.size.width)
                 }
                 .frame(height: TripRouteLayout.height)
+                .background { if trace != nil { TripTraceBand(flip: flip, model: tracing) } }
             }
             .jpCardFace(fill: Self.ground)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Self.spokenLabel(stops))
+            .modifier(TripTraceSpoken(model: tracing, isOn: trace != nil))
             // スクリーンショットの `31-旅の足取り` がここまで送って撮る
             .accessibilityIdentifier("trips.route")
+            if trace != nil, tracing.showsHint {
+                TripTraceHint(model: tracing)
+            }
             VStack(spacing: 0) {
                 ForEach(Array(stops.enumerated()), id: \.offset) { index, stop in
                     row(index: index, stop: stop)
                 }
             }
         }
+        .onChange(of: trace) { _, next in tracing.use(next) }
+        // 小さい版の写真を先に読む。本を開く動きの間は始めない（`TripBookView` のカード作りと同じ待ち）
+        .task(id: trace != nil) {
+            guard trace != nil else { return }
+            try? await Task.sleep(nanoseconds: UInt64(TripBookMotion.openTotal * 1_000_000_000))
+            guard !Task.isCancelled else { return }
+            tracing.loadPictures()
+        }
+        .onDisappear { tracing.stopLoading() }
     }
 
-    /// 番号の丸と、丸をつなぐ真鍮の細い実線（v1 の淡い帯と点線をやめた）
+    /// 番号の丸と、丸をつなぐ真鍮の細い実線（v1 の淡い帯と点線をやめた）。なぞれる旅では、通った所を太く重ねて玉を置く
     private func drawing(width: CGFloat) -> some View {
         let points = TripRouteLayout.layout(count: stops.count, width: width).points
-        let line = Path { path in
-            guard let first = points.first else { return }
-            path.move(to: first)
-            for index in points.indices.dropFirst() {
-                let from = points[index - 1], to = points[index]
-                let half = (to.x - from.x) / 2
-                path.addCurve(to: to,
-                              control1: CGPoint(x: from.x + half, y: from.y),
-                              control2: CGPoint(x: to.x - half, y: to.y))
-            }
-        }
+        let curves = TripRouteLayout.curves(points)
         return ZStack(alignment: .topLeading) {
-            line.stroke(WebTheme.accent, style: StrokeStyle(lineWidth: TripStyle.routeLineWidth,
-                                                            lineCap: .round, lineJoin: .round))
+            Path(route: curves)
+                .stroke(WebTheme.accent.opacity(trace == nil ? 1 : TripStyle.routeIdleOpacity),
+                        style: StrokeStyle(lineWidth: TripStyle.routeLineWidth, lineCap: .round, lineJoin: .round))
+            if trace != nil {
+                TripTraceWalkedLine(ball: tracing.ball, curves: curves)
+            }
             ForEach(Array(points.enumerated()), id: \.offset) { index, point in
                 TripBookStopDot(number: index + 1, isLast: index == points.count - 1)
                     .position(x: point.x, y: point.y)
+            }
+            if trace != nil {
+                TripTraceBallView(model: tracing, ball: tracing.ball, curves: curves, width: width)
             }
         }
     }
@@ -332,6 +364,32 @@ private struct TripBookStopDot: View {
             .background(isLast ? WebTheme.accent : Color.black, in: Circle())
             .overlay(Circle().strokeBorder(WebTheme.accent, lineWidth: TripStyle.stopNumberStroke))
             .accessibilityHidden(true)
+    }
+}
+
+// MARK: - 写真を開く
+
+/// 一冊の中の写真から写真の詳細へ。旅の一冊の写真は持ち主の写真だけ（`TripBook.shelfTrips`）。
+/// 投稿直後の写真は個別ページがまだ無い（`PhotoLink`）ので、公開一覧に載っているかを呼ぶ側が渡す。
+/// 載っているかと並びは、**開くときにだけ**引く（行を描くたびに一冊の写真を絞り直さない）
+struct TripBookPhotoLink<Label: View>: View {
+    let photo: Photo
+    let isPublic: (Photo) -> Bool
+    /// 詳細で左右に送る並び（一冊の写真）
+    let context: () -> [Photo]
+    let label: Label
+
+    var body: some View {
+        NavigationLink {
+            PhotoDetailView(photo: photo, fromPublicFeed: isPublic(photo), context: context())
+        } label: {
+            label
+                // 絵だけのリンク。写真の題（無ければ撮影地）を読み上げる
+                .accessibilityElement(children: .ignore)
+                .accessibilityAddTraits(.isImage)
+                .accessibilityLabel(photo.accessibilityText)
+        }
+        .buttonStyle(.plain)
     }
 }
 

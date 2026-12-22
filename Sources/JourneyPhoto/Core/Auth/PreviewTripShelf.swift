@@ -1,6 +1,6 @@
 import Foundation
 
-/// UI テストで旅の記録の本棚（札 #714）を決まった中身で撮る（Debug のみ）。`-JPPreviewTripShelf empty|many|spread`。
+/// UI テストで旅の記録の本棚（札 #714）を決まった中身で撮る（Debug のみ）。`-JPPreviewTripShelf empty|many|spread|states|others|lots|trace`。
 ///
 /// - `empty`: 旅が無いとき（投稿の旅も端末の旅も出さない）。旅が無いときの1行と、頭の荷札の列を撮る
 /// - `many`: 旅が増えたとき。見本の利用者の写真から、3年に分けた14冊を作る（背の厚さ・高さ・段の折り返しを撮る）
@@ -9,6 +9,7 @@ import Foundation
 /// - `others`: `states` と同じ4冊を、人の棚として開く（持ち主の行・前と次の一冊は公開している一冊だけ。札 #859）
 /// - `lots`: 80冊（16年に分けた、画面の外まで続く棚）。背の絵の控えの上限（60冊）より多い。見えている段だけ組むか、
 ///   控えが上限で止まるかを数で見る（2026-12-09）
+/// - `trace`: たどった場所が4つある1冊（撮影地と撮影日時も見本）。線を指でなぞって写真をめくる（2026-12-22）
 ///
 /// 入っている見本の利用者のときだけ効く。Release では必ず効かない（中身はそのまま）
 extension PreviewSession {
@@ -53,6 +54,7 @@ extension PreviewSession {
         case "many", "spread": return PreviewTripShelf.many(photos: photos)
         case "lots": return PreviewTripShelf.many(photos: photos, count: PreviewTripShelf.lotsCount)
         case "states", "others": return PreviewTripShelf.states(photos: photos)
+        case "trace": return PreviewTripShelf.trace(photos: photos)
         default: return trips
         }
     }
@@ -127,6 +129,30 @@ enum PreviewTripShelf {
             return TripBook.Trip(id: "preview-states-\(index)", place: sample.place, start: start, end: end,
                                  photos: picked, timeZone: TimeZone(identifier: "UTC")!, isPrivate: sample.isPrivate)
         }
+    }
+
+    /// 線をなぞる一冊の見本の、場所と撮った時刻（旅の順）
+    static let traceShots: [(place: String, stamp: String)] = [
+        ("兼六園", "2026-11-21T07:12:00"), ("兼六園", "2026-11-21T08:05:00"),
+        ("ひがし茶屋街", "2026-11-21T15:40:00"), ("ひがし茶屋街", "2026-11-21T16:20:00"), ("ひがし茶屋街", "2026-11-21T16:52:00"),
+        ("近江町市場", "2026-11-22T09:10:00"),
+        ("内灘海岸", "2026-11-22T16:31:00"), ("内灘海岸", "2026-11-22T16:48:00"),
+    ]
+
+    /// たどった場所が4つある1冊（Debug の見本だけ）
+    static func trace(photos: [Photo]) -> [TripBook.Trip] {
+        #if DEBUG
+        let picked = zip(photos, traceShots).compactMap { photo, shot -> Photo? in
+            guard let at = ServerDate.parse(shot.stamp + "Z") else { return nil }
+            return PreviewSNSLoopSample.remade(photo, createdAt: at, addTag: nil, owner: nil, taken: shot)
+        }
+        let days = picked.compactMap { TripBook.day(of: $0) }
+        guard let start = days.min(), let end = days.max() else { return [] }
+        return [TripBook.Trip(id: "preview-trace", place: "金沢", start: start, end: end, photos: picked,
+                              timeZone: TimeZone(identifier: "UTC")!)]
+        #else
+        return []
+        #endif
     }
 
     /// 写真の日を `at` に置き直す（見本の中だけ・Debug のみ。Release では渡したまま）

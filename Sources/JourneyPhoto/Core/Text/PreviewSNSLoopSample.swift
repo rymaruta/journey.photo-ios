@@ -50,13 +50,16 @@ enum PreviewSNSLoopSample {
     nonisolated(unsafe) private static var lastReplaced: [String: Photo] = [:]
 
     /// 写真を見本の投稿日で作り直す（撮影日 `date` は持たせない＝日は投稿日で数える）。旅の本棚の見本（`PreviewTripShelf`）も使う。
-    /// `keepsLocation` が偽なら撮影地を落とす（撮影地の無い一冊の見本・札 #859）
-    static func remade(_ photo: Photo, createdAt: Date, addTag: String?, owner: String?, keepsLocation: Bool = true) -> Photo? {
+    /// `keepsLocation` が偽なら撮影地を落とす（撮影地の無い一冊の見本・札 #859）。
+    /// `taken` を渡すと、その撮影地と撮影日時に置き直す（たどった場所の線をなぞる一冊の見本・2026-12-22）
+    static func remade(_ photo: Photo, createdAt: Date, addTag: String?, owner: String?, keepsLocation: Bool = true,
+                       taken: (place: String, stamp: String)? = nil) -> Photo? {
         var fields: [String: Any] = ["id": photo.id, "src": photo.src, "createdAt": ServerDate.string(createdAt, fractionalSeconds: true)]
         let optional: [String: Any?] = [
             "thumbSrc": photo.thumbSrc, "src256": photo.src256, "thumbAvif": photo.thumbAvif, "thumbSm": photo.thumbSm,
             "thumbSmAvif": photo.thumbSmAvif, "srcAvif": photo.srcAvif, "dominantColor": photo.dominantColor,
-            "category": photo.category, "location": keepsLocation ? photo.location : nil,
+            "category": photo.category, "location": taken?.place ?? (keepsLocation ? photo.location : nil),
+            "date": taken.map { String($0.stamp.prefix(10)) }, "exif": taken.map { ["dateTimeOriginal": $0.stamp] },
             "published": photo.published, "likes": photo.likes,
             "displayName": photo.displayName, "width": photo.width, "height": photo.height,
             "userId": owner ?? photo.userId, "uploadedBy": owner == nil ? photo.uploadedBy : nil,

@@ -7110,6 +7110,60 @@ final class ScreenshotTests: JPUITestCase {
         shoot(app, "34l-旅の一冊（撮影地なし）")
     }
 
+    /// **たどった場所の線を指でなぞる**（2026-12-22・`TripRouteTrace`）。見本 `trace` の一冊（兼六園 → ひがし茶屋街 → 近江町市場 → 内灘海岸）。
+    /// 線の上を右へ動かすと場所の名前が替わり、同じ指の動きで日はめくれない。線の外を左へ払えば今までどおり1日目へめくれ、
+    /// 線の上から縦に動かした指は今までどおり送るだけで、写真は替わらない
+    func testTripBookRouteTrace() {
+        let app = launchTrunk(["-JPPreviewTripShelf", "trace", "-JPPreviewLayoutProbe", "YES"])
+        guard openTripShelf(app) else { return XCTFail("旅の記録のタブを開けない") }
+        guard openBook(app, titled: "金沢") else { return XCTFail("一冊を開けない") }
+        let route = app.descendants(matching: .any)["trips.route"].firstMatch
+        let window = app.descendants(matching: .any)["trips.trace.window"].firstMatch
+        let day1 = app.descendants(matching: .any)["trips.day.1"].firstMatch
+        let probe = app.descendants(matching: .any)["trips.flip.probe"].firstMatch
+        func spoken() -> String { route.value as? String ?? "" }
+        func facts() -> String { "値=\(spoken()) 図=\(route.frame) 窓=\(window.frame) 記録=[\(probe.value as? String ?? "無し")]" }
+        // 窓と線が、上のバーと下の帯の間に収まる所まで送る
+        let share = app.buttons["trips.share"].firstMatch
+        guard route.waitForExistence(timeout: 15), share.waitForExistence(timeout: 15) else { return XCTFail("たどった場所が無い") }
+        for _ in 0..<4 where route.frame.maxY > share.frame.minY {
+            app.swipeUp(velocity: .slow)
+            waitUntilStill(route)
+        }
+        guard window.exists, route.isHittable else { return XCTFail("写真の窓か線が無い \(facts())") }
+        XCTAssertGreaterThanOrEqual(route.frame.height, 44 - 0.01, "線の帯が 44pt 未満")
+        XCTAssertTrue(spoken().contains("兼六園"), "触る前に1か所目の写真が出ていない \(facts())")
+        XCTAssertTrue(waitForPredicate(window, "isHittable == true", timeout: 10), "写真の窓を押せない \(facts())")
+        shoot(app, "34s-旅の一冊（たどった場所の写真の窓）")
+
+        // 右へなぞると、後の場所へ替わる。日はめくれず、図は動かない
+        let before = route.frame
+        route.swipeRight(velocity: .slow)
+        XCTAssertTrue(pollUntil(timeout: 5, what: "場所の名前が替わる") { !spoken().isEmpty && !spoken().contains("兼六園") },
+                      "なぞっても場所の名前が替わらない \(facts())")
+        waitUntilStill(route)
+        XCTAssertEqual(route.frame.minY, before.minY, accuracy: 1, "なぞったら画面が動いた \(facts())")
+        let traced = spoken()
+        shoot(app, "34t-旅の一冊（線をなぞったあと）")
+
+        // 線の上から縦に動かした指は送るだけ
+        route.swipeUp(velocity: .slow)
+        waitUntilStill(route)
+        XCTAssertLessThan(route.frame.minY, before.minY - 40, "線の上から縦に送れない \(facts())")
+        XCTAssertEqual(spoken(), traced, "縦に動かした指で写真が替わった \(facts())")
+
+        // 線の外（表紙の側）を左へ払えば、1日目へめくれる
+        for _ in 0..<4 where !(window.isHittable && window.frame.minY > 160) {
+            app.swipeDown(velocity: .slow)
+            waitUntilStill(route)
+        }
+        window.swipeLeft()
+        let top = app.navigationBars.firstMatch.exists ? app.navigationBars.firstMatch.frame.maxY : 100
+        XCTAssertTrue(pollUntil(timeout: 10, what: "1日目の見出しが上へ来る") { day1.exists && day1.frame.minY < top + 120 },
+                      "線の外を左へ払っても日がめくれない 見出し=\(day1.exists ? "\(day1.frame)" : "無し") \(facts())")
+        XCTAssertEqual(spoken(), traced, "日をめくる払いで写真が替わった \(facts())")
+    }
+
     /// **その日のことば**（デザインの頁24 案4・札 #942）。自分の一冊の1日目の見出しの下で「下書き」を押す →
     /// 下書き（まだ残していない）→「このまま残す」→ 残した文。端末の AI は見本（`-JPOnDeviceAI sample`・決まった下書き）、
     /// 残す口は端末の中の見本の通信（`-JPPreviewLocalBackend`）。サーバーには何も送らない

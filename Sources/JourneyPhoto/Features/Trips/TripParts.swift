@@ -19,6 +19,14 @@ enum TripStyle {
     static let routeLineWidth: CGFloat = 1.5
     /// 図の番号の丸（板 r9・終点だけ r10 の真鍮の塗り）
     static let routeDot: CGFloat = 18
+    /// 線を指でなぞる図（頁の案「旅の線を、指でなぞる」・2026-12-22）: まだ通っていない線の濃さ、通った線の太さ、
+    /// 白い玉と周りの淡い輪の直径（案の頁の 22 と 40 を、図の幅 350 に合わせて縮めた値）
+    static let routeIdleOpacity = 0.45
+    static let routeWalkedWidth: CGFloat = 3
+    static let routeBall: CGFloat = 20
+    static let routeBallHalo: CGFloat = 36
+    /// 線の上の写真の窓の高さ（案の頁の 228。いつも同じ高さで場所を取る）
+    static let routeWindowHeight: CGFloat = 228
 
     // MARK: 旅行プラン（板 TripPlans・TripPlanDays・TripPlanPick）
 
