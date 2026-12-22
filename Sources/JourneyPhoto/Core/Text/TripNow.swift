@@ -190,28 +190,35 @@ enum TripNow {
     /// 歩いて行ける目安（分）。これより長ければ乗り物の目安を出す
     static let walkLimit = 25
 
+    /// 歩いて行く分の目安（1分から）
+    static func walkMinutes(_ a: Photo.Coords, _ b: Photo.Coords) -> Int {
+        max(1, Int((TripAICandidates.km(a, b) * 1.3 / walkKmPerHour * 60).rounded()))
+    }
+
     /// 前の場所からの移動の目安。「ひがし茶屋街から歩いて約15分」「金沢城公園から車で約25分」。
     /// 座標が分からない・遠すぎる（`TripTimes.roughKm` より先）・同じ場所なら nil。
-    /// `estimate`: Apple のマップの見込みがあればそれで言う（着く時刻と日程の区間の行に使う数と同じ）
-    static func moveLine(from previous: Stop?, to stop: Stop, estimate: TripTravel.Estimate? = nil) -> String? {
+    /// - `estimate`: Apple のマップの見込みがあればそれで言う（着く時刻と日程の区間の行に使う数と同じ）
+    /// - `showsFrom`: 前の場所の名前を頭に付ける。場所と場所の間に置く行（「いまから回る」）は付けない
+    static func moveLine(from previous: Stop?, to stop: Stop, estimate: TripTravel.Estimate? = nil,
+                         showsFrom: Bool = true) -> String? {
         guard let previous, let a = previous.coords, let b = stop.coords, a != b else { return nil }
+        let ja = showsFrom ? "\(previous.name)から" : ""
+        let en = showsFrom ? " from \(previous.name)" : ""
         if let estimate {
             let time = TripTravel.duration(estimate.seconds)
             switch estimate.mode {
-            case .walking: return L("\(previous.name)から歩いて\(time)", "On foot from \(previous.name), \(time)")
-            case .automobile: return L("\(previous.name)から車で\(time)", "By car from \(previous.name), \(time)")
-            case .transit: return L("\(previous.name)から電車などで\(time)", "By transit from \(previous.name), \(time)")
+            case .walking: return L("\(ja)歩いて\(time)", "On foot\(en), \(time)")
+            case .automobile: return L("\(ja)車で\(time)", "By car\(en), \(time)")
+            case .transit: return L("\(ja)電車などで\(time)", "By transit\(en), \(time)")
             }
         }
-        let km = TripAICandidates.km(a, b)
-        let walk = max(1, Int((km * 1.3 / walkKmPerHour * 60).rounded()))
+        let walk = walkMinutes(a, b)
         if walk <= walkLimit {
-            return L("\(previous.name)から歩いて約\(walk)分", "About \(walk) min on foot from \(previous.name)")
+            return L("\(ja)歩いて約\(walk)分", "About \(walk) min on foot\(en)")
         }
-        guard km <= TripTimes.roughKm else { return nil }
+        guard TripAICandidates.km(a, b) <= TripTimes.roughKm else { return nil }
         let ride = TripTimes.roughMoveMinutes(a, b)
-        return L("\(previous.name)から車で約\(TripTimes.duration(ride))",
-                 "About \(TripTimes.duration(ride)) by car from \(previous.name)")
+        return L("\(ja)車で約\(TripTimes.duration(ride))", "About \(TripTimes.duration(ride)) by car\(en)")
     }
 
     /// 日の入りの言い方。3時間より前は時刻、3時間を切ったら残り、沈んだあとは言わない

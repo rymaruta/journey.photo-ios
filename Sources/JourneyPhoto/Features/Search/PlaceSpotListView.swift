@@ -5,7 +5,8 @@ import UIKit
 ///
 /// - **県の一覧**（`prefecture`）: 場所の札・47都道府県・候補の県から。市町村の候補からは、その市町村だけ（`city`）
 /// - **季節の一覧**（`filtered`）: 「季節で探す」の札・候補の季節から。上に県のチップ（全国と多い県から8つ）
-/// - **近くの一覧**（`near`）: 「近くの観光スポット」から。開いたときに位置を聞く（まだ聞いていなければ）
+/// - **近くの一覧**（`near`）: 「近くの観光スポット」から。開いたときに位置を聞く（まだ聞いていなければ）。
+///   頭に「いまから回る」（`NowRouteEntryRow`）
 /// - **当たった観光スポット**（`matched`）: 候補の観光スポットの「すべて見る」から
 ///
 /// 並び（上から）: 題と件数 → 名前で絞る欄 → 季節のチップ → 件数と並び → 場所の札の行（`PlaceSpotRow`）。
@@ -367,6 +368,7 @@ struct PlaceSpotListView: View {
                 prefectureChip = nil
             }
         } else {
+            nowRouteEntry(nearestKm: shown.first?.km)
             // 絞っていない県の一覧の頭に「今月いちばん行きたい」3つ（並びの既定は変えない）
             if case .prefecture = kind, state.filter == nil, state.name.isEmpty { wantsTop(shown) }
             ForEach(Array(shown.enumerated()), id: \.element.id) { i, row in
@@ -388,6 +390,14 @@ struct PlaceSpotListView: View {
                 .foregroundStyle(WebTheme.text3)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, JPSpace.l)
+        }
+    }
+
+    /// 近くの一覧の頭の「いまから回る」（現在地が分かっていて、回れる近さに観光スポットがあるときだけ）
+    @ViewBuilder
+    private func nowRouteEntry(nearestKm: Double?) -> some View {
+        if case .near = kind, let here, let nearestKm, nearestKm <= NowRoute.farKm {
+            NowRouteEntryRow(here: here, spots: source, photos: photos, photosKnown: photosKnown)
         }
     }
 
