@@ -121,6 +121,17 @@ public struct ButtonStyleConfiguration {
     public let label: Label
     public let isPressed: Bool
 }
+/// 押し方そのものを自前にする形（本物と同じ）。押したことは `trigger()` で伝える
+@MainActor public protocol PrimitiveButtonStyle {
+    associatedtype Body: View
+    typealias Configuration = PrimitiveButtonStyleConfiguration
+    @ViewBuilder @MainActor func makeBody(configuration: Configuration) -> Body
+}
+public struct PrimitiveButtonStyleConfiguration {
+    public struct Label: View { public var body: Never { fatalError("模型") } }
+    public let label: Label
+    public func trigger() {}
+}
 public struct PrimitiveButtonStyleShim {
     public static let plain = PrimitiveButtonStyleShim()
     public static let bordered = PrimitiveButtonStyleShim()
@@ -375,6 +386,7 @@ extension View {
     public func buttonStyle(_ s: PrimitiveButtonStyleShim) -> ModifiedContent<Self, Mod.Style> { ModifiedContent() }
     /// 自前の押し方（本物と同じ）
     public func buttonStyle<S: ButtonStyle>(_ s: S) -> ModifiedContent<Self, Mod.Style> { ModifiedContent() }
+    public func buttonStyle<S: PrimitiveButtonStyle>(_ s: S) -> ModifiedContent<Self, Mod.Style> { ModifiedContent() }
     public func pickerStyle(_ s: PickerStyleShim) -> ModifiedContent<Self, Mod.Style> { ModifiedContent() }
     public func datePickerStyle(_ s: DatePickerStyleShim) -> ModifiedContent<Self, Mod.Style> { ModifiedContent() }
     public func textFieldStyle(_ s: TextFieldStyleShim) -> ModifiedContent<Self, Mod.Style> { ModifiedContent() }

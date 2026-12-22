@@ -14,6 +14,8 @@ import Vision
 /// - 顔は、束になった写真だけを読む
 /// - `seconds` 秒を超えたらやめる。見た目を読み終えていなければ nil（呼ぶ側は今までの選び方のまま）
 /// - 画面の処理の外で、`workers` 枚ずつ。画面を離れたら（呼んだ Task が取り消されたら）次の1枚へ進まない
+///
+/// 続けて撮ったばかりの写真（まだ端末の写真に入っていない）も、画像データから同じ読み方をする（`read(burst:)`）
 enum SimilarShotReader {
 
     static let photoLimit = 200
@@ -48,6 +50,22 @@ enum SimilarShotReader {
         let grouped = reading.groups.flatMap { $0 }
         if let found = await readAll(grouped, until: deadline, faces) { reading.faces = found }
         return Task.isCancelled ? nil : reading
+    }
+
+    /// 続けて撮った写真を読む（`BurstShooting`）。みな1つの束とわかっているので、似ているかは読まず、ぶれと顔だけ。
+    /// 読めなければ nil（呼ぶ側は1枚目を見せたまま）
+    static func read(burst shots: [String: ComposeShot]) async -> SimilarShots.Reading? {
+        let job = Task.detached(priority: .userInitiated) { () -> SimilarShots.Reading? in
+            let ids = shots.keys.sorted()
+            let deadline = Date().addingTimeInterval(seconds)
+            guard let sharp = await readAll(ids, until: deadline, { shots[$0]?.image(pixels: Int(lookPixels))?.cgImage.flatMap(sharpness) }),
+                  !sharp.isEmpty else { return nil }
+            var reading = SimilarShots.Reading(sharpness: sharp)
+            let found = await readAll(ids, until: deadline) { shots[$0]?.image(pixels: Int(facePixels)).flatMap(faces(in:)) }
+            if let found { reading.faces = found }
+            return Task.isCancelled ? nil : reading
+        }
+        return await withTaskCancellationHandler { await job.value } onCancel: { job.cancel() }
     }
 
     /// `workers` 枚ずつ読む。時間切れ・取り消しなら nil
@@ -92,7 +110,11 @@ enum SimilarShotReader {
     }
 
     @Sendable private static func faces(_ id: String) async -> SimilarShots.Faces? {
-        guard let image = await thumbnail(id, pixels: facePixels), let pixels = image.cgImage else { return nil }
+        await thumbnail(id, pixels: facePixels).flatMap(faces(in:))
+    }
+
+    private static func faces(in image: UIImage) -> SimilarShots.Faces? {
+        guard let pixels = image.cgImage else { return nil }
         let request = VNDetectFaceCaptureQualityRequest()
         guard perform(request, on: image, pixels) else { return nil }
         let grades = (request.results ?? []).filter { $0.boundingBox.height >= faceHeight }.map { Double($0.faceCaptureQuality ?? 0) }

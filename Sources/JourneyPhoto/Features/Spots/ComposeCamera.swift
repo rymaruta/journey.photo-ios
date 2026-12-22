@@ -2,6 +2,7 @@
 // 撮影の場は専用の列（`queue`）でだけ触る決まりで使っている。外の部品が対応するまで @preconcurrency で読む
 @preconcurrency import AVFoundation
 import AVKit
+import ImageIO
 import Photos
 import SwiftUI
 import UIKit
@@ -57,6 +58,8 @@ final class ComposeCamera: ObservableObject {
     private var rotation: AVCaptureDevice.RotationCoordinator?
     /// 使っている後ろのカメラ（仮想カメラなら拡大でレンズが切り替わる）
     private var device: AVCaptureDevice?
+    /// 見本で撮った枚数（`PreviewSession.burst`）
+    private var previewTaken = 0
     /// 見張りの札。deinit（アクタに属さない）からも外すので、ロックの箱に置く（2026-11-25 Swift 6）
     private let subjectObserverBox = Locked<NSObjectProtocol?>(nil)
     private var subjectObserver: NSObjectProtocol? {
@@ -82,6 +85,10 @@ final class ComposeCamera: ObservableObject {
         guard !starting else { return }
         starting = true
         defer { starting = false }
+        if PreviewSession.burst {
+            state = .ready
+            return
+        }
         guard AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back) != nil else {
             state = .unavailable
             return
@@ -289,39 +296,64 @@ final class ComposeCamera: ObservableObject {
 
     /// 1枚撮る。撮れた写真（ファイルの中身と撮影情報）。撮れなければ nil
     func capture() async -> ComposeShot? {
-        guard state == .ready, !isCapturing else { return nil }
-        isCapturing = true
-        defer { isCapturing = false }
-        let output = output
+        guard beginSeries() else { return nil }
+        defer { endSeries() }
+        return await takePhoto(fast: false)
+    }
+
+    /// 出力に1枚頼む。`fast` なら画質より速さを先にする（続けて撮る）。
+    /// **必ず返る**: 知らせが来ないまま `BurstShooting.answerLimit` 秒たったら、撮れなかったことにする
+    private func takePhoto(fast: Bool) async -> ComposeShot? {
+        if PreviewSession.burst { return await previewShot() }
+        let output = output, session = session
         // 係の角度は `CGFloat`（本物の SDK）。計算は Double で、つなぎに渡すときに戻す
         let angle = CGFloat(ComposeGuide.captureAngle(
             coordinator: rotation.map { Double($0.videoRotationAngleForHorizonLevelCapture) }))
         return await withCheckedContinuation { continuation in
             let delegate = PhotoCaptureDelegate()
             let key = ObjectIdentifier(delegate)
+            let watchdog = Task {
+                try? await Task.sleep(nanoseconds: UInt64(BurstShooting.answerLimit * 1_000_000_000))
+                if !Task.isCancelled { delegate.finish(nil) }
+            }
             delegate.done = { [weak self] shot in
+                watchdog.cancel()
                 continuation.resume(returning: shot)
                 Task { @MainActor in self?.pending[key] = nil }
             }
             pending[key] = delegate
             queue.async {
+                // 電話やほかのアプリで映像が止まっている間は頼まない（頼むと例外で落ちることがある）
+                guard session.isRunning else { return delegate.finish(nil) }
                 // 2026-10-10 判断: 端末の向きで回す。以前は 90°（縦）決め打ちで、横に持って撮った写真が
                 // 横倒しのまま残る疑いがあった（画面は縦だけでも、写真は持った向きで残すのが標準のカメラと同じ）
                 if let connection = output.connection(with: .video), connection.isVideoRotationAngleSupported(angle) {
                     connection.videoRotationAngle = angle
                 }
-                output.capturePhoto(with: AVCapturePhotoSettings(), delegate: delegate)
+                let settings = AVCapturePhotoSettings()
+                if fast { settings.photoQualityPrioritization = .speed }
+                output.capturePhoto(with: settings, delegate: delegate)
             }
         }
     }
 
     /// 撮った1枚を端末の写真に足す（追加だけの許可）
     static func save(_ data: Data) async -> ComposeGuide.SaveOutcome {
+        await save([data])
+    }
+
+    /// 撮った写真を、渡した順に端末の写真へ足す。**全部入るか、1枚も入らないか**（1回の変更にまとめる）ので、
+    /// 空き容量が足りずに失敗しても、押し直して同じ写真が二重に入らない
+    static func save(_ photos: [Data]) async -> ComposeGuide.SaveOutcome {
+        // 見本の写真は端末の写真に入れない
+        if PreviewSession.burst { return .saved }
         let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
         guard status == .authorized || status == .limited else { return .denied }
         do {
             try await PHPhotoLibrary.shared().performChanges {
-                PHAssetCreationRequest.forAsset().addResource(with: .photo, data: data, options: nil)
+                for data in photos {
+                    PHAssetCreationRequest.forAsset().addResource(with: .photo, data: data, options: nil)
+                }
             }
             return .saved
         } catch {
@@ -344,6 +376,28 @@ final class ComposeCamera: ObservableObject {
     }
 }
 
+/// 続けて撮る（`BurstShooter`・2026-12-22）。始めてから終えるまで `isCapturing` のままにして、ほかの撮り方
+/// （音量ボタン、読み上げの「撮影」）を割り込ませない
+extension ComposeCamera: BurstCamera {
+
+    func beginSeries() -> Bool {
+        guard state == .ready, !isCapturing else { return false }
+        isCapturing = true
+        return true
+    }
+
+    func seriesShot() async -> ComposeShot? { await takePhoto(fast: true) }
+
+    func endSeries() { isCapturing = false }
+
+    /// UI テストの見本（`PreviewSession.burst`）: カメラの代わりに、同梱の絵が1枚ずつ撮れる
+    private func previewShot() async -> ComposeShot? {
+        previewTaken += 1
+        try? await Task.sleep(nanoseconds: 60_000_000)
+        return DevelopPreview.burstShot(previewTaken)
+    }
+}
+
 /// 撮れた1枚（ファイルの中身＝HEIF か JPEG と、カメラが付けた撮影情報）。
 /// 投稿へ進めるときは `cameraCapture` で投稿のカメラと同じ形（`CameraCapture`）にする
 struct ComposeShot: @unchecked Sendable {
@@ -356,6 +410,18 @@ struct ComposeShot: @unchecked Sendable {
         let data = data
         return CameraCapture(metadata: CameraCapture.metadata(from: metadata), capturedAt: capturedAt,
                              encode: { data })
+    }
+
+    /// 何枚か残したときに投稿の画面へ渡す形。撮った順に並ぶ1つの投稿になる
+    static func cameraCapture(_ shots: [ComposeShot]) -> CameraCapture? {
+        shots.first?.cameraCapture.followed(by: shots.dropFirst().map(\.cameraCapture))
+    }
+
+    /// 縮めて画面に出せる絵（`pixels` は長い辺・向きは焼く）。読めなければ nil。大きい絵は画面の処理の外で呼ぶ
+    func image(pixels: Int) -> UIImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let image = ImagePreparer.downsampledImage(source: source, maxPixelSize: pixels) else { return nil }
+        return UIImage(cgImage: image)
     }
 }
 
@@ -373,16 +439,24 @@ final class PhotoCaptureDelegate: NSObject, AVCapturePhotoCaptureDelegate, Senda
         set { doneBox.value = newValue }
     }
 
-    func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
-        let finish = doneBox.withLock { done -> (@Sendable (ComposeShot?) -> Void)? in
+    /// 答えを返す。2回目からは何もしない
+    func finish(_ shot: ComposeShot?) {
+        let done = doneBox.withLock { done -> (@Sendable (ComposeShot?) -> Void)? in
             defer { done = nil }
             return done
         }
-        guard error == nil, let data = photo.fileDataRepresentation() else {
-            finish?(nil)
-            return
-        }
-        finish?(ComposeShot(data: data, metadata: photo.metadata, capturedAt: Date()))
+        done?(shot)
+    }
+
+    func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
+        guard error == nil, let data = photo.fileDataRepresentation() else { return finish(nil) }
+        finish(ComposeShot(data: data, metadata: photo.metadata, capturedAt: Date()))
+    }
+
+    /// 頼みが終わった。写真が届かないまま終わった（撮っている途中で映像が止まった）ときも、待っている側を返す
+    func photoOutput(_ output: AVCapturePhotoOutput, didFinishCaptureFor resolvedSettings: AVCaptureResolvedPhotoSettings,
+                     error: Error?) {
+        finish(nil)
     }
 }
 

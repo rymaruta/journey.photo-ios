@@ -77,7 +77,7 @@ final class ComposeGuideTests: XCTestCase {
         XCTAssertTrue(view.contains("ReferencePhotoLoader.previewJPEG(from: data)"))
         XCTAssertTrue(view.contains("libraryImage = image"))
         XCTAssertTrue(view.contains("reference.useLibrary()"))
-        XCTAssertTrue(camera.contains("output.capturePhoto(with: AVCapturePhotoSettings(), delegate: delegate)"))
+        XCTAssertTrue(camera.contains("output.capturePhoto(with: settings, delegate: delegate)"))
         XCTAssertTrue(camera.contains("PHAssetCreationRequest.forAsset().addResource(with: .photo, data: data"))
         XCTAssertFalse(view.contains("uploadProfileImage"), "参考画像をサーバーに送っている")
     }

@@ -130,7 +130,12 @@ open class AVCaptureSession: NSObject {
 
 open class AVCapturePhotoSettings: NSObject {
     public override init() {}
+    /// 速さと画質のどちらを先にするか（続けて撮る・2026-12-22）
+    open var photoQualityPrioritization: AVCapturePhotoOutput.QualityPrioritization = .balanced
 }
+
+/// 頼んだ1枚の、決まった設定
+open class AVCaptureResolvedPhotoSettings: NSObject {}
 
 /// 撮れた1枚
 open class AVCapturePhoto: NSObject {
@@ -144,10 +149,21 @@ open class AVCapturePhoto: NSObject {
 /// 取り違えたまま「呼ばれない口」を作っても、本物は黙って通してしまうので、模型で落とす
 public protocol AVCapturePhotoCaptureDelegate: AnyObject {
     func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?)
+    /// 1枚の頼みが終わった知らせ（成功でも失敗でも、いちばん最後に1回）
+    func photoOutput(_ output: AVCapturePhotoOutput, didFinishCaptureFor resolvedSettings: AVCaptureResolvedPhotoSettings,
+                     error: Error?)
+}
+
+extension AVCapturePhotoCaptureDelegate {
+    /// 使わない受け手（`StoryCameraModel`）は書かなくてよい（本物と同じ）
+    public func photoOutput(_ output: AVCapturePhotoOutput,
+                            didFinishCaptureFor resolvedSettings: AVCaptureResolvedPhotoSettings, error: Error?) {}
 }
 
 open class AVCapturePhotoOutput: AVCaptureOutput {
     public override init() {}
+    /// 本物と同じ並び
+    public enum QualityPrioritization: Int, Sendable { case speed = 1, balanced, quality }
     open func capturePhoto(with settings: AVCapturePhotoSettings, delegate: AVCapturePhotoCaptureDelegate) {}
 }
 

@@ -6,6 +6,9 @@ import Foundation
 extension ProcessInfo {
     /// 省電力の設定（Linux の Foundation には無い）
     public var isLowPowerModeEnabled: Bool { false }
+    /// 本体の熱さ（同じく無い。並びは本物と同じ）
+    public enum ThermalState: Int, Sendable { case nominal, fair, serious, critical }
+    public var thermalState: ThermalState { .nominal }
 }
 #endif
 
