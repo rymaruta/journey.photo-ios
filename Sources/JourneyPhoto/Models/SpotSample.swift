@@ -67,6 +67,15 @@ struct SpotSample: Equatable, Identifiable {
     /// 撮った年と月（本文の `takenAt`＝撮影日の文字。書き方が混在するので、読めなければ nil・2026-10-07）。
     /// ホームの「いまの季節のスポット」が、季節の合う作例を選ぶのに使う（`HomeSpotShelf.picture`）
     var takenAt: TakenAt? = nil
+    /// 端末に保存した作例（`saved`）の出典の1行。保存したときの文をそのまま出す（部品に分けて残していない）
+    var savedCredit: String? = nil
+
+    /// 端末に保存した旅の作例（圏外で「重ねて撮る」に渡す）。`file` は端末の中の画像、大きさは読んだ画像のもの
+    static func saved(_ sample: OfflineTripManifest.Sample, file: URL, width: Double, height: Double) -> SpotSample {
+        SpotSample(src: file, width: width, height: height, title: sample.title, author: "", license: "",
+                   licenseUrl: nil, sourceUrl: sample.sourceUrl ?? file, origin: .other(""),
+                   creditText: sample.credit, savedCredit: sample.credit)
+    }
 
     /// 撮った年と月（`takenAt` の読み取り結果）
     struct TakenAt: Equatable {
@@ -198,6 +207,7 @@ struct SpotSample: Equatable, Identifiable {
     /// `credit` と**同じ文字のまま**、ライセンス → 文面・出どころの名前 → その写真のページ に
     /// リンクを付けたもの（Web と同じリンク先）
     var linkedCredit: AttributedString {
+        if let savedCredit { return AttributedString(savedCredit) }
         var licensePart = AttributedString(license)
         licensePart.link = licenseUrl
         var source = AttributedString(origin.name)
@@ -212,6 +222,8 @@ struct SpotSample: Equatable, Identifiable {
     /// 規約の文面が写真のページに載っている提供元（Web は licenseUrl＝写真のページで配る）は、同じ行き先が
     /// 2つ並ぶ（メニューの id も重なる）ので、写真のページの1つだけにする（2026-10-04）
     var creditLinks: [CreditLink] {
+        // 端末に保存した作例は文字だけ（圏外ではリンクを開けない・`OfflineSampleViewer` と同じ）
+        guard savedCredit == nil else { return [] }
         let licenseLinks = licenseUrl.flatMap { $0 == sourceUrl ? nil : [CreditLink.license(license, url: $0)] } ?? []
         return licenseLinks + [CreditLink.sourcePage(origin.name, url: sourceUrl)]
     }

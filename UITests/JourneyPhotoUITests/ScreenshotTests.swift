@@ -4561,6 +4561,13 @@ final class ScreenshotTests: JPUITestCase {
         arrived.tap()
         Thread.sleep(forTimeInterval: 1)
         shoot(app, "67c-旅のいま（着いたを1回）")
+        // 2026-12-22: 着いた所の案内（写真、見どころ、カメラ）。索引が読めない回は出ない
+        if app.descendants(matching: .any)["tripNow.here"].firstMatch.exists {
+            let onward = app.buttons["tripNow.arrived"].firstMatch
+            XCTAssertTrue(onward.exists, "下の次の場所の1行に「着いた」が無い（次へ出る操作が増える）")
+        } else {
+            note(app, "旅のいま", "「着いた」のあとに、いま居る所の案内が無い")
+        }
         // 右上の「日程」から、今日の日まで送った日程
         let plan = app.buttons["tripNow.plan"].firstMatch
         guard plan.waitForExistence(timeout: 5) else {
