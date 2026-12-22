@@ -13,6 +13,8 @@ import UIKit
 /// - 縦の送りは、こちらが「始めない」と決まってから動く（縦に読む指は今までどおり）
 /// - 「戻る」の払い（端からの払い・iOS 26 の画面のどこからでもの払い）も、こちらが「始めない」と決まってから動く。
 ///   **右へ払って前の日があるときだけ**こちらが受け、1日目と表紙では「戻る」に譲る。左の端から始めた指は必ず「戻る」へ
+/// - 「たどった場所」の線の帯の上で横に動かし始めた指は、日をめくらずに線をなぞる（`TripTraceModel`・2026-12-22）。
+///   同じ1本のパンで受けるので、縦の送りと「戻る」との順は日めくりと同じ
 ///
 /// めくる見た目は、ページが背（左の辺）を軸に少し回って替わる（`DayTurnFollow`）。`UIPageViewController` の `.pageCurl` は
 /// 使わない: 一冊は下へ流れる1本の読み物（表紙・数字・足取り・日の段）で、日ごとの頁に割っていない。`.pageCurl` は頁ごとに
@@ -67,6 +69,8 @@ final class DayFlipModel: ObservableObject {
     var passed: Set<String> = []
     var reduceMotion = false
     var scroll: ((String) -> Void)?
+    /// 「たどった場所」の線をなぞる段取り（線の帯がある一冊だけ・`TripTraceBand` が置く）
+    weak var tracer: TripTraceModel?
     private var turning = false
     /// UI テストのときだけの記録（`trips.flip.probe`）
     let log = DayFlipProbeLog()
@@ -84,6 +88,13 @@ final class DayFlipModel: ObservableObject {
                  + "now=\(TripBookPageFlip.current(dayIDs: dayIDs, passed: passed)) days=\(dayIDs.count) turning=\(turning) "
                  + "-> \(direction.map { "\($0)" } ?? "no")")
         return direction != nil
+    }
+
+    /// 線の帯の上で動き始めた指で、線をなぞるか。縦に動かし始めた指と左の端からの指は、日めくりと同じく受けない
+    func beginsTrace(dx: Double, dy: Double, startX: Double) -> Bool {
+        let begins = !turning && tracer?.trace != nil && TripBookPageFlip.isSideways(dx: dx, dy: dy, startX: startX)
+        log.note("trace dx=\(DayFlipProbeLog.n(dx)) dy=\(DayFlipProbeLog.n(dy)) x0=\(DayFlipProbeLog.n(startX)) -> \(begins)")
+        return begins
     }
 
     /// 指に付いて少しだけ回る
@@ -266,6 +277,8 @@ struct TripDayFlipPanHost: UIViewRepresentable {
         weak var model: DayFlipModel?
         private weak var probe: UIView?
         private weak var host: UIScrollView?
+        /// いまの指は日めくりでなく、線をなぞっている
+        private var isTracing = false
         private lazy var pan: UIPanGestureRecognizer = {
             let pan = UIPanGestureRecognizer(target: self, action: #selector(handle(_:)))
             pan.maximumNumberOfTouches = 1
@@ -290,13 +303,17 @@ struct TripDayFlipPanHost: UIViewRepresentable {
         /// 外す。払いの途中なら元へ戻して終える
         func detach() {
             if pan.state == .began || pan.state == .changed {
-                model?.release(dx: 0, velocityX: 0)
+                if isTracing { endTrace() } else { model?.release(dx: 0, velocityX: 0) }
             }
             pan.view?.removeGestureRecognizer(pan)
             host = nil
         }
 
         @objc private func handle(_ pan: UIPanGestureRecognizer) {
+            if isTracing {
+                trace(pan)
+                return
+            }
             let move = pan.translation(in: nil)
             let width = Double(host?.bounds.width ?? 390)
             switch pan.state {
@@ -312,19 +329,51 @@ struct TripDayFlipPanHost: UIViewRepresentable {
             }
         }
 
+        /// 線をなぞる指。帯の中の横の位置だけを渡す（帯の外まで動いても、離すまで線の上を追う）
+        private func trace(_ pan: UIPanGestureRecognizer) {
+            switch pan.state {
+            case .began, .changed:
+                guard let tracer = model?.tracer, let band = tracer.band else { return }
+                tracer.follow(x: Double(pan.location(in: band).x), width: Double(band.bounds.width))
+            case .ended, .cancelled, .failed:
+                endTrace()
+            default:
+                break
+            }
+        }
+
+        private func endTrace() {
+            isTracing = false
+            model?.tracer?.release(reduceMotion: model?.reduceMotion ?? false)
+        }
+
+        /// 画面の座標の点が、線の帯の上か
+        private func isOnBand(_ point: CGPoint) -> Bool {
+            guard let band = model?.tracer?.band, band.window != nil else { return false }
+            return band.bounds.contains(band.convert(point, from: nil))
+        }
+
         /// 一冊の中身の枠の中で始まった指だけ
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
             guard gestureRecognizer === pan, let probe, probe.window != nil, model != nil else { return false }
             return probe.bounds.contains(touch.location(in: probe))
         }
 
-        /// 横に払い、その向きにめくる日があるときだけ始める（左の端から・1日目と表紙で右へ払う指は「戻る」へ）
+        /// 横に払い、その向きにめくる日があるときだけ始める（左の端から・1日目と表紙で右へ払う指は「戻る」へ）。
+        /// 線の帯の上で始めた指は、日めくりには渡さず、線をなぞるか、始めないか（縦の送り、「戻る」）のどちらか
         func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
             guard gestureRecognizer === pan else { return true }
             guard pan.numberOfTouches <= 1 else { return false }
             var move = pan.translation(in: nil)
             if move == .zero { move = pan.velocity(in: nil) }
-            let startX = Double(pan.location(in: nil).x - pan.translation(in: nil).x)
+            let here = pan.location(in: nil), moved = pan.translation(in: nil)
+            let start = CGPoint(x: here.x - moved.x, y: here.y - moved.y)
+            let startX = Double(start.x)
+            isTracing = false
+            if isOnBand(start) {
+                isTracing = model?.beginsTrace(dx: Double(move.x), dy: Double(move.y), startX: startX) ?? false
+                return isTracing
+            }
             return model?.begins(dx: Double(move.x), dy: Double(move.y), startX: startX) ?? false
         }
 

@@ -200,6 +200,8 @@ public struct AnyTransitionShim {
     /// （2026-12-22「旅のいま」の札がめくれるように替わる）
     @MainActor public static func modifier<E: ViewModifier>(active: E, identity: E) -> AnyTransitionShim { AnyTransitionShim() }
     public static func asymmetric(insertion: AnyTransitionShim, removal: AnyTransitionShim) -> AnyTransitionShim { AnyTransitionShim() }
+    /// 出し入れに動きを付けない（本物の `AnyTransition.identity`）
+    public static var identity: AnyTransitionShim { AnyTransitionShim() }
     public func animation(_ animation: Animation?) -> AnyTransitionShim { self }
 }
 public typealias AnyTransition = AnyTransitionShim

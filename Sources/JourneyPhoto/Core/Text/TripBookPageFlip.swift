@@ -25,9 +25,15 @@ enum TripBookPageFlip {
     /// 指を受ける向き（左へ払う = 次の日 = +1、右へ払う = 前の日 = -1）。受けないなら nil。
     /// **その向きにめくる日があるときだけ受ける**——1日目と表紙で右へ払う指、左の端からの指は「戻る」へ譲る
     static func beginDirection(dx: Double, dy: Double, startX: Double, dayIDs: [String], passed: Set<String>) -> Int? {
-        guard startX > backEdge, dx != 0, abs(dx) > abs(dy) * dominance else { return nil }
+        guard isSideways(dx: dx, dy: dy, startX: startX) else { return nil }
         let direction = dx < 0 ? 1 : -1
         return targetID(dayIDs: dayIDs, passed: passed, direction: direction) == nil ? nil : direction
+    }
+
+    /// 横に動かし始めた指か。縦の送りの指と、左の端からの「戻る」の指は偽
+    /// （日めくりと、たどった場所の線をなぞる指（`TripRouteTrace`）で同じ見分け方をする）
+    static func isSideways(dx: Double, dy: Double, startX: Double) -> Bool {
+        startX > backEdge && dx != 0 && abs(dx) > abs(dy) * dominance
     }
 
     /// 離したときにめくる向き。距離か速さが足りなければ nil（元へ戻す）

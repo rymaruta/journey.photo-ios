@@ -43,4 +43,71 @@ enum TripRouteLayout {
         }
         return Layout(points: points, height: height)
     }
+
+    // MARK: - 線
+
+    /// 隣り合う2つの丸をつなぐ曲線（3次のベジェ）。横の中ほどで上下が入れ替わる、板の波打つ線
+    struct Curve: Equatable {
+        let from: CGPoint
+        let control1: CGPoint
+        let control2: CGPoint
+        let to: CGPoint
+
+        init(from: CGPoint, control1: CGPoint, control2: CGPoint, to: CGPoint) {
+            self.from = from
+            self.control1 = control1
+            self.control2 = control2
+            self.to = to
+        }
+
+        init(from: CGPoint, to: CGPoint) {
+            let half = (to.x - from.x) / 2
+            self.init(from: from, control1: CGPoint(x: from.x + half, y: from.y),
+                      control2: CGPoint(x: to.x - half, y: to.y), to: to)
+        }
+
+        /// 横の割合（0 = 始まりの丸、1 = 次の丸）の所までの曲線。**終わりの点 `to` は、いつもこの線の上の点**
+        ///
+        /// 横の割合から曲線の媒介変数を二分探索で引き（横は左から右へ戻らずに進む）、その点で曲線を割る（ド・カステリョ）
+        func head(toFraction fraction: CGFloat) -> Curve {
+            let u = parameter(atFraction: fraction)
+            func mix(_ a: CGPoint, _ b: CGPoint) -> CGPoint {
+                CGPoint(x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u)
+            }
+            let a = mix(from, control1), b = mix(control1, control2), c = mix(control2, to)
+            let ab = mix(a, b), bc = mix(b, c)
+            return Curve(from: from, control1: a, control2: ab, to: mix(ab, bc))
+        }
+
+        private func parameter(atFraction fraction: CGFloat) -> CGFloat {
+            let target = min(1, max(0, fraction))
+            let width = to.x - from.x
+            // 端と、幅が無い図（丸が縦に重なる）は、割合をそのまま使う
+            guard target > 0, target < 1, width > 0 else { return target }
+            var low: CGFloat = 0, high: CGFloat = 1
+            for _ in 0..<24 {
+                let u = (low + high) / 2
+                let v = 1 - u
+                let near: CGFloat = 3 * v * v * u * (control1.x - from.x)
+                let far: CGFloat = 3 * v * u * u * (control2.x - from.x)
+                let x: CGFloat = near + far + u * u * u * width
+                if x < target * width { low = u } else { high = u }
+            }
+            return (low + high) / 2
+        }
+    }
+
+    /// 丸を順につなぐ曲線（丸が1つ以下なら空）
+    static func curves(_ points: [CGPoint]) -> [Curve] {
+        zip(points, points.dropFirst()).map { Curve(from: $0, to: $1) }
+    }
+
+    /// 始まりの丸から `position`（丸の番号の並び。1.5 は2つ目と3つ目の丸の真ん中）までの曲線。
+    /// 最後の曲線の終わりが、指に付いて動く玉の場所（`TripRouteTrace`）
+    static func walked(_ curves: [Curve], to position: Double) -> [Curve] {
+        guard !curves.isEmpty else { return [] }
+        let place = min(Double(curves.count), max(0, position))
+        let index = min(curves.count - 1, Int(place))
+        return Array(curves[..<index]) + [curves[index].head(toFraction: CGFloat(place - Double(index)))]
+    }
 }
