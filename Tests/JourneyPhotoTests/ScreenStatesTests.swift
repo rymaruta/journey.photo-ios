@@ -74,7 +74,7 @@ final class ScreenStatesTests: XCTestCase {
             ("Features/Map/MapListSheet.swift", "ErrorBanner(title: PhotoMapView.loadFailedText, message: ErrorBanner.defaultMessage"),
             ("Features/Trips/TripPlansView.swift", "ErrorBanner(title: L(\"旅行プランを読み込めませんでした\""),
             ("Features/Trips/TripAddSheet.swift", "ErrorBanner(title: L(\"旅行プランを読み込めませんでした\""),
-            ("Features/Trips/TripCreateView.swift", "ErrorBanner(title: L(\"行きたい場所を読み込めませんでした\""),
+            ("Features/Trips/TripCreatePickStep.swift", "ErrorBanner(title: L(\"行きたい場所を読み込めませんでした\""),
             ("Features/Trips/TripPlanPickSheet.swift", "ErrorBanner(title: L(\"行きたい場所を読み込めませんでした\""),
         ]
         for (path, call) in expected {

@@ -10,7 +10,7 @@ final class TripCreateModel: ObservableObject {
     @Published private(set) var selected: [String] = []
     /// 鍵 → 場所（行きたい場所・写真から選んだ場所・はじめから渡された場所）
     @Published private(set) var known: [String: TripDraft.Place] = [:]
-    /// 「スクショから見つける」で足した場所（足した順。外しても一覧に残す）
+    /// 行きたい場所に無い、足した場所（スクショ・探す欄。足した順。外しても一覧に残す）
     @Published private(set) var found: [TripDraft.Place] = []
     @Published var tab: Tab = .wishlist
     @Published var start: String?
@@ -89,9 +89,14 @@ final class TripCreateModel: ObservableObject {
     /// スクショから見つけた場所を足す。行きたい場所に無い所も、行き先の段の一覧で外したり戻したりできるように覚えておく
     func addFound(_ places: [TripDraft.Place]) {
         for place in places {
-            if !found.contains(where: { $0.id == place.id }) { found.append(place) }
+            remember(place)
             add(place)
         }
+    }
+
+    /// 選ばずに覚えるだけ（探す欄で押した場所も、外したあと行を残す）
+    func remember(_ place: TripDraft.Place) {
+        if !found.contains(where: { $0.id == place.id }) { found.append(place) }
     }
 
     /// 外す（「行きたい」からは外さない）。写真から選んだ場所は札の決めごとからも外す
