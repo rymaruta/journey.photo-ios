@@ -25,10 +25,10 @@ struct StoryCanvas: View {
     var hiddenId: UUID? = nil
     /// 札を押した
     var onTap: (TextOverlay) -> Void = { _ in }
-    /// 写真（札の無い所）を1回押した（呼ぶ側は投票の欄を閉じる・ひとことを打ち始める／打ち終える）
+    /// 写真（札の無い所）を1回押した（呼ぶ側は投票の欄を閉じる・文字を書き始める）
     var onTapPhoto: () -> Void = {}
-    /// VoiceOver の「ひとことを書く」（写真に付ける操作。見えない空の欄の代わりの入口・2026-10-29）
-    var onWriteCaption: () -> Void = {}
+    /// VoiceOver の「文字を書く」（写真に付ける操作。右の「文字」と同じ）
+    var onWriteText: () -> Void = {}
     /// 札をゴミ箱へ運んで離した（VoiceOver の「消す」も同じ口）
     var onDelete: (UUID) -> Void = { _ in }
     /// 札を指で動かし始めた・終えた（呼ぶ側は動かしている間、周りの道具を隠してゴミ箱を見せる）
@@ -215,9 +215,9 @@ struct StoryCanvas: View {
                     }
                     .accessibilityElement()
                     .accessibilityLabel(L("写真", "Photo"))
-                    .accessibilityHint(L("指で動かし、2本指で拡大と回転ができます。押すとひとことを書けます",
-                                         "Pinch or twist to zoom and rotate, drag to move. Tap to write a caption"))
-                    .accessibilityAction(named: L("ひとことを書く", "Write a caption")) { onWriteCaption() }
+                    .accessibilityHint(L("指で動かし、2本指で拡大と回転ができます。押すと文字を書けます",
+                                         "Pinch or twist to zoom and rotate, drag to move. Tap to add text"))
+                    .accessibilityAction(named: L("文字を書く", "Add text")) { onWriteText() }
                     // UI テストが写真の枠の位置を見る（作る画面が窓の上の端から始まるか・2026-10-30 #406）
                     .accessibilityIdentifier("story.canvas")
                 // 描画の線（2026-11-09）。写真の上・「ひとこと」の欄と札の下（焼き込みと同じ順）

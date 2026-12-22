@@ -32,8 +32,6 @@ struct StoryComposerView: View {
     @State private var draftMegabytes = 0
     /// 上の段の「下書きに保存」を下書きから開いた回に押した（「この下書きを更新／別の下書きとして保存」）
     @State private var showSaveChoice = false
-    /// 右の「文字」を押した: 文字を書く／ひとことを書く を選ぶ（案6・2026-12-21）
-    @State private var showTextChoice = false
     /// 下書きの一覧から開いた下書き（`DraftLibrary.Entry.id`）。尋ねずに戻す
     private let openDraft: String?
     /// 開いたらカメラを先頭に出す（札 #500・アイコン長押しの「ストーリーを撮る」）。2026-11-15（札 #627）から
@@ -97,12 +95,13 @@ struct StoryComposerView: View {
     @State private var shots: [StoryShot] = []
     /// いま編集している写真の位置
     @State private var current = 0
-    /// 写真の上のひとこと（2026-12-14 軽量化・札 #899）。**画面は箱を見張らずに持ち、欄の部品（`TextDraftReader`）だけが見る。**
+    /// 前の版のひとこと。2026-12-22 から新しく書く入口は無い（「文字」1つにまとめた）が、下書きに在るものは
+    /// そのまま出して直せる（2026-12-14 軽量化・札 #899）。**画面は箱を見張らずに持ち、欄の部品（`TextDraftReader`）だけが見る。**
     /// 前は画面の `@State` の文で、1字打つたびに（変換の途中の字も）約 3,500 行の画面全体を描き直していた。
     /// 読むのも書くのも `caption` を通す（下書き・自動の書きかけ・投稿は、いつも今の字を読む）
     @State private var captionDraft = TextDraft()
     /// ひとことのうち、画面全体の見え方が変わる所だけの写し（空か・開いた下書きのひとことと同じか）。
-    /// 変わったときだけ画面を描き直す（欄の出し入れ・帯・「文字」の選択肢の文・閉じる確認は、どれもこの2つでしか変わらない）
+    /// 変わったときだけ画面を描き直す（欄の出し入れ・帯・文字があるかの判定・閉じる確認は、どれもこの2つでしか変わらない）
     @State private var captionMark = CaptionMark(caption: "", restored: nil)
     /// 撮影地と、その候補（`StorySpotSuggestion.Place`）。撮影地が変わるのは本人が決めたときだけ
     @State private var place = StorySpotSuggestion.Place()
@@ -165,7 +164,7 @@ struct StoryComposerView: View {
     @State private var typingShotId: UUID?
     /// 写真の枠の大きさ（**キーボードで縮む前**）。打つ画面の文字を焼き込みと同じ大きさで見せる
     @State private var canvasSize: CGSize = .zero
-    /// 「ひとことを書く」の欄（撮影地の札・候補を含む）の高さ（pt）。曲の札を欄に重ねずに置くため（0 は未計測）
+    /// 前の版のひとことの欄（撮影地の札・候補を含む）の高さ（pt）。曲の札を欄に重ねずに置くため（0 は未計測）
     @State private var captionHeight: CGFloat = 0
     /// 打ち始めた瞬間の `canvasSize`（打っている間はキーボードで枠が縮むので、こちらで測る）
     @State private var typingCanvas: CGSize = .zero
@@ -180,6 +179,8 @@ struct StoryComposerView: View {
     /// 打ち始める前の札（「キャンセル」で戻す先）。**nil は打つ画面を開くときに新しく足した札**
     /// （キャンセルで消す）。`StoryTextEditing.cancel`
     @State private var typingOriginal: TextOverlay?
+    /// 打っている文字を、打ち終えたらほかの写真にも入れる（`StoryTextEditing.offersAllShots`）
+    @State private var typingForAllShots = false
     /// 置いた直後の案内「指で動かす · 2本指で回す」（板 v2・端末に1回だけ）
     @State private var showPlaceHint = false
     /// 札を指で動かしている最中（周りの道具を隠し、下のゴミ箱を見せる）
@@ -199,11 +200,8 @@ struct StoryComposerView: View {
     private var sidePanelOpen: Bool { filterPanelOpen || drawMode }
     /// ひとことを打っている（上に「完了」を出す。複数行なので Return では閉じない）
     @FocusState private var captionFocused: Bool
-    /// ひとことを打ち始めようとしている（写真を押した・右の「文字」の「ひとことを書く」）。ピントが入る前に欄を出す
-    /// ——描いていない欄にはピントを渡せない。ピントが外れたら下ろす（2026-10-29 判断 #404）
-    @State private var captionOpening = false
-    /// 入口の案内「写真を押してひとこと」（端末に1回だけ・数秒で消える・2026-10-29 判断 #404）
-    @State private var showCaptionHint = false
+    /// 入口の案内「写真を押すと、文字を書けます」（端末に1回だけ・数秒で消える・2026-10-29 判断 #404）
+    @State private var showTextHint = false
     /// 撮影地を打つ（写真の下の道具の「場所」）
     @State private var showPlaceEditor = false
     /// 写真を選ぶ画面（並びの帯の「＋」から開く・足すとき）
@@ -313,7 +311,7 @@ struct StoryComposerView: View {
     }
 
     /// ひとことのうち画面全体の見え方を決める所（2026-12-14 軽量化・札 #899）。
-    /// 画面がひとことを読むのは「空か」（欄を出すか・案内の帯・右の「文字」の「ひとことを書く／ひとことを直す」）と、
+    /// 画面がひとことを読むのは「空か」（欄を出すか・案内の帯・`currentHasText`）と、
     /// 閉じる確認（`leave`）の「開いた下書きと同じか」だけ。この2つが変わったときだけ画面全体を描き直す
     struct CaptionMark: Equatable {
         let isEmpty: Bool
@@ -473,6 +471,7 @@ struct StoryComposerView: View {
                                         photo: TextOverlay.filledRect(
                                             image: shots.first { $0.id == typingShotId }?.imageSize ?? typingCanvas,
                                             in: typingCanvas),
+                                        allShots: offersAllShots ? $typingForAllShots : nil,
                                         onDelete: { deleteTyping() },
                                         onCancel: { cancelTyping() }) { finishTyping() }
                 }
@@ -533,15 +532,14 @@ struct StoryComposerView: View {
         .onChange(of: current) { _, _ in voteSelected = false }
         // キーボードを避けたい欄に移ったら、写真の枠もキーボードを避ける側へ戻す
         .onChange(of: captionFocused) { _, focused in
-            if focused { photoIgnoresKeyboard = false } else { captionOpening = false }
+            if focused { photoIgnoresKeyboard = false; clearSongStickersOfCaption() }
         }
-        // 欄を出したらピントを渡し、置いたままの曲の札を欄の外へ（2026-10-29 判断 #404）。
-        // 打っている間に欄が伸びたときも（`clearSongStickersOfCaption` は打っていなければ何もしない）
-        .onChange(of: captionOpening) { _, opening in if opening { captionOpened() } }
+        // 打っている間に欄が伸びたときも、置いたままの曲の札を欄の外へ（`clearSongStickersOfCaption` は
+        // 打っていなければ何もしない）
         .onChange(of: captionHeight) { _, _ in clearSongStickersOfCaption() }
-        // 写真が入ったら、入口の案内を一度だけ（`StoryTextEditing.shouldShowCaptionHint`）
-        .onChange(of: preview != nil) { _, loaded in if loaded { offerCaptionHint() } }
-        .onAppear { if preview != nil { offerCaptionHint() } }
+        // 写真が入ったら、入口の案内を一度だけ（`StoryTextEditing.shouldShowTextHint`）
+        .onChange(of: preview != nil) { _, loaded in if loaded { offerTextHint() } }
+        .onAppear { if preview != nil { offerTextHint() } }
         .onChange(of: votePanelOpen) { _, open in if open { photoIgnoresKeyboard = false } }
         .sheet(isPresented: $showSongPicker) {
             NavigationStack {
@@ -962,11 +960,11 @@ struct StoryComposerView: View {
                                 // **押したらすぐ打つ画面へ**（時刻・日付は書体・色・大きさだけ）。スタンプは何もしない
                                 if StoryTextEditing.opensTyping(overlay) { startTyping(overlay.id) }
                             },
-                            // 写真を押したら投票の欄を閉じる。何も無い所を押したら、ひとことを打ち始める・
-                            // 打ち終える（2026-10-29 判断 #404・`StoryTextEditing.photoTap`）
+                            // 写真を押したら投票の欄を閉じる。何も無い所を押したら、文字を書き始める
+                            // （まだ文字の無い写真だけ・`StoryTextEditing.photoTap`）
                             onTapPhoto: { tapPhoto() },
-                            // VoiceOver の入口（見えない空の欄は読み上げから外している）
-                            onWriteCaption: { startCaption() },
+                            // VoiceOver の入口（右の「文字」と同じ）
+                            onWriteText: { startNewText() },
                             // ゴミ箱へ運んで離した（VoiceOver の「消す」も）。**表示中の写真の札**
                             onDelete: { id in deleteOverlay(id) },
                             onDraggingChange: { dragging in
@@ -1011,14 +1009,14 @@ struct StoryComposerView: View {
                     .allowsHitTesting(false)
             }
         }
-        // 入口の案内「写真を押してひとこと」と知らせ（読み込めなかった・曲の札を置けない等）。
+        // 入口の案内「写真を押すと、文字を書けます」と知らせ（読み込めなかった・曲の札を置けない等）。
         // 知らせは前は写真の下の帯に積んでいたが、帯の高さが変わると写真の枠が見る画面とずれる（案6・2026-12-21 判断）
         // ので、写真の下の方に小さく重ねる。**案内と知らせは1つの縦の並びに置く**——別々に重ねると同じ高さに出て
         // 重なった（2026-12-21 のレビュー）。両方出るときは案内が上。知らせは指を素通りさせる（案内は押せる）
         .overlay(alignment: .bottom) {
             VStack(spacing: 8) {
-                if showCaptionHint && typingId == nil && !draggingOverlay && !votePanelOpen && !sidePanelOpen && !captionShown {
-                    captionHint
+                if showTextHint && typingId == nil && !draggingOverlay && !votePanelOpen && !sidePanelOpen && !currentHasText {
+                    textHint
                 }
                 if typingId == nil && !votePanelOpen && !sidePanelOpen && prepared != nil && !photoNotes.isEmpty {
                     VStack(spacing: 6) {
@@ -1388,43 +1386,14 @@ struct StoryComposerView: View {
             .contentShape(Circle())
     }
 
-    /// 「文字」: 押すと 文字を書く／ひとことを書く を選ぶ（前の「文字」の札と「…」の「ひとことを書く」）
+    /// 「文字」: 押したらすぐ写真の上で打つ（2026-12-22・前は「文字を書く」「ひとことを書く」を選ばせていた）
     private var textRailButton: some View {
         let item = StoryComposeRail.Item.text
-        return Button { showTextChoice = true } label: { railCircle(item) }
+        return Button { startNewText() } label: { railCircle(item) }
             .buttonStyle(.plain)
             .accessibilityLabel(item.accessibilityLabel)
             .accessibilityHint(item.accessibilityHint)
             .accessibilityIdentifier(item.identifier)
-            .confirmationDialog(StoryComposeRail.textChoiceTitle, isPresented: $showTextChoice,
-                                titleVisibility: .hidden) {
-                ForEach(StoryComposeRail.TextChoice.allCases, id: \.self) { choice in
-                    Button(choice.title(captionEmpty: caption.isEmpty)) { chooseText(choice) }
-                        .accessibilityIdentifier(choice.identifier)
-                }
-                Button(Labels.Common.cancel, role: .cancel) {}
-            }
-    }
-
-    /// **選択肢が閉じ切ってから開く**（`StoryComposeRail.openDelay`）。閉じる動きの最中に打つ画面を開くと、
-    /// 打つ画面がすぐ渡すピントが入らずキーボードが出ないことがある（トレイの `pendingPick` と同じ理由）
-    private func chooseText(_ choice: StoryComposeRail.TextChoice) {
-        let delay = StoryComposeRail.openDelay(after: choice)
-        switch choice {
-        // 写真の上で打つ（前の「文字」の札と同じ）。待つ間に別の物を打ち始めていたら開かない
-        // 押したときの1枚を覚え、待つ間に別の写真へ移っていたら開かない（違う写真に文字が足される）
-        case .placeOnPhoto:
-            let pressedShot = shots.indices.contains(current) ? shots[current].id : nil
-            Task { @MainActor in
-                try? await Task.sleep(for: delay)
-                let nowShot = shots.indices.contains(current) ? shots[current].id : nil
-                guard StoryComposeRail.opensAfterWait(typing: typingId != nil, pressedShot: pressedShot,
-                                                      currentShot: nowShot) else { return }
-                startNewText()
-            }
-        // ひとことを書く（前の「…」の「ひとことを書く」と同じ待ち）
-        case .caption: startCaption(after: delay)
-        }
     }
 
     /// 「追加」の一覧（スタンプ・曲・撮影地・描く）。入れてある物は「追加済み」
@@ -1545,7 +1514,7 @@ struct StoryComposerView: View {
                 .accessibilityIdentifier(row.identifier)
         case .resetFraming:
             // 写真を拡大・移動・回転したら、元へ戻す口（2026-10-29 から**ここだけ**。写真の2回押しで戻すのは
-            // やめた——1回押しでひとことを打ち始めるのが、2回押しを待つ分 0.3 秒遅れた）
+            // やめた——1回押しで打ち始めるのが、2回押しを待つ分 0.3 秒遅れた）
             Button { framing.wrappedValue = .identity } label: {
                 menuRowLabel(row.title, note: row.note, symbol: row.symbol)
             }
@@ -1569,11 +1538,11 @@ struct StoryComposerView: View {
         }
     }
 
-    /// 「ひとこと」の欄が見えているか（書いてある・打っている・打ち始めた直後）。`StoryTextEditing.showsCaptionField`
+    /// 前の版の「ひとこと」の欄が見えているか（書いてある・打っている）。`StoryTextEditing.showsCaptionField`
     private var captionShown: Bool {
         // 空になった・書き始めたときに描き直す（ひとことの字は箱にあり、画面は見張っていない・札 #899）
         _ = captionMark
-        return StoryTextEditing.showsCaptionField(caption: caption, focused: captionFocused, opening: captionOpening)
+        return StoryTextEditing.showsCaptionField(caption: caption, focused: captionFocused)
     }
 
     /// 写真の真ん中に何か出ているか（ひとことの欄か、撮影地の札・候補）。曲の札はこれを避ける
@@ -1581,51 +1550,29 @@ struct StoryComposerView: View {
         captionShown || (!place.location.isEmpty && !placeOnPhoto) || place.chip != nil
     }
 
-    /// ひとことを打ち始める（写真を押した・右の「文字」の「ひとことを書く」・入口の案内・VoiceOver の操作）。
-    /// **欄を先に出し、出した状態が反映されてからピントを渡す**（`captionOpening` の `onChange` →
-    /// `captionOpened`）。同じ回に渡すと、まだ見えない欄でキーボードが出ないことがある（2026-10-29 のレビュー:
-    /// `Task.yield()` は描き直しの後を保証しない）。`delay` はメニューが閉じ切るのを待つ分
-    private func startCaption(after delay: Duration = .zero) {
-        guard typingId == nil, shots.indices.contains(current) else { return }
-        voteSelected = false
-        showCaptionHint = false
-        guard delay > .zero else {
-            captionOpening = true
-            return
-        }
-        Task { @MainActor in
-            try? await Task.sleep(for: delay)
-            captionOpening = true
-        }
-    }
-
-    /// 欄を出した（`captionOpening` が立った）後。ここでピントを渡し、置いたままの曲の札を欄の外へ。
-    /// ピントが入らず（別のシートが開いた等）空のままなら、欄を下ろす（空の欄を出したままにしない）
-    private func captionOpened() {
-        captionFocused = true
-        clearSongStickersOfCaption()
-        Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(600))
-            if !captionFocused && caption.isEmpty { captionOpening = false }
-        }
+    /// いま出している1枚に、もう文字があるか（`StoryTextEditing.hasText`）
+    private var currentHasText: Bool {
+        // 前の版のひとことが空になった・書き始めたときに描き直す（`captionMark`）
+        _ = captionMark
+        return StoryTextEditing.hasText(caption: caption, overlays: overlays.wrappedValue)
     }
 
     /// 写真の何も無い所を押した（札・投票は札が先に取る）。`StoryTextEditing.photoTap`
     private func tapPhoto() {
-        switch StoryTextEditing.photoTap(caption: caption, captionFocused: captionFocused, voteOpen: voteSelected) {
+        switch StoryTextEditing.photoTap(hasText: currentHasText, captionFocused: captionFocused, voteOpen: voteSelected) {
         case .closeVote: voteSelected = false
         case .endCaption: captionFocused = false
-        case .startCaption: startCaption()
+        case .startText: startNewText()
         case .none: break
         }
     }
 
-    /// 入口の案内「写真を押してひとこと」（2026-10-29 判断 #404・板 v2 の「指で動かす · 2本指で回す」と
+    /// 入口の案内「写真を押すと、文字を書けます」（2026-10-29 判断 #404・板 v2 の「指で動かす · 2本指で回す」と
     /// 同じ形: 写真の上なので白い字に黒の地・13pt・真鍮は使わない）。**押すとそのまま打ち始める**。
-    /// 置き場は写真の下の方（真ん中は曲の札とひとことの欄が来る所）。知らせと同じ縦の並びの上（`photoArea`）
-    private var captionHint: some View {
-        Button { startCaption() } label: {
-            Text(StoryTextEditing.captionHint)
+    /// 置き場は写真の下の方（真ん中は曲の札が来る所）。知らせと同じ縦の並びの上（`photoArea`）
+    private var textHint: some View {
+        Button { startNewText() } label: {
+            Text(StoryTextEditing.textHint)
                 .font(.footnote.weight(.medium))
                 .foregroundStyle(.white)
                 .padding(.horizontal, 14)
@@ -1634,32 +1581,32 @@ struct StoryComposerView: View {
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .accessibilityHint(L("ひとことを書きます", "Write a caption"))
-        .accessibilityIdentifier("story.captionHint")
+        .accessibilityHint(L("文字を書きます", "Add text"))
+        .accessibilityIdentifier("story.textHint")
         .transition(.opacity)
     }
 
-    /// 入口の案内を出す（写真が入った・ひとことが空・端末で1回だけ）。数秒で消す
-    private func offerCaptionHint() {
-        guard !shots.isEmpty, typingId == nil, !captionShown,
-              StoryTextEditing.shouldShowCaptionHint(caption: caption) else { return }
-        StoryTextEditing.markCaptionHintShown()
-        withAnimation(.easeOut(duration: 0.2)) { showCaptionHint = true }
+    /// 入口の案内を出す（写真が入った・文字がまだ無い・端末で1回だけ）。数秒で消す
+    private func offerTextHint() {
+        guard !shots.isEmpty, typingId == nil,
+              StoryTextEditing.shouldShowTextHint(hasText: currentHasText) else { return }
+        StoryTextEditing.markTextHintShown()
+        withAnimation(.easeOut(duration: 0.2)) { showTextHint = true }
         Task { @MainActor in
-            try? await Task.sleep(for: .seconds(StoryTextEditing.captionHintSeconds))
-            withAnimation(.easeOut(duration: 0.3)) { showCaptionHint = false }
+            try? await Task.sleep(for: .seconds(StoryTextEditing.textHintSeconds))
+            withAnimation(.easeOut(duration: 0.3)) { showTextHint = false }
         }
     }
 
     /// 打ち始めた・打っている間に欄が伸びたら、置いたままの曲の札で欄に掛かるものを欄の外へ
     /// （`SongSticker.clearedOfCaption`）。写真ごとに大きさが違うので、欄の端は写真ごとに測り直す。
-    /// 🔴 **打ち始めた（`captionOpening`・`captionFocused`）ときだけ動かす**（2026-10-29 のレビュー）。
+    /// 🔴 **打ち始めた（`captionFocused`）ときだけ動かす**（2026-10-29 のレビュー）。
     /// 下書きを開いた・欄を測っただけで動かすと、開いたときの中身（`restoredContent`）とずれて、
     /// 何もしていないのに閉じるときに確認が出た。
     /// つまんで大きくしただけの札（`songMoved` は立たない）は置き直しの対象（意図どおり: 置いた位置のまま
     /// 大きくした札は、まだ「置いたまま」とみなす）
     private func clearSongStickersOfCaption() {
-        guard captionOpening || captionFocused, let song else { return }
+        guard captionFocused, let song else { return }
         for i in shots.indices {
             let band = SongSticker.captionBand(height: Double(captionHeight), canvas: canvasSize,
                                                image: shots[i].imageSize)
@@ -1680,7 +1627,7 @@ struct StoryComposerView: View {
             // 2026-12-14 軽量化・札 #899: 打った字を見るのはこの欄だけ（箱 `captionDraft` を見張る）。
             // 画面全体は、空になった・書き始めた・開いた下書きと同じになった、のときだけ描き直す（`captionMark`）
             TextDraftReader(draft: captionDraft) { _ in
-                TextField(L("ひとことを書く", "Write a caption"), text: Binding(
+                TextField(L("文字を書く", "Add text"), text: Binding(
                     get: { caption },
                     // サーバーが 200字で切る（`stories.ts`）。**改行は入れない**（見る画面は1段落）
                     // 数え方はサーバーと同じ UTF-16（`PostLimits.limited`）。字で数えると絵文字の入った文が
@@ -1688,7 +1635,7 @@ struct StoryComposerView: View {
                     set: { caption = PostLimits.limited(old: caption,
                                                         new: $0.replacingOccurrences(of: "\n", with: " "),
                                                         limit: PostLimits.storyCaption) }
-                ), prompt: Text(L("ひとことを書く", "Write a caption"))
+                ), prompt: Text(L("文字を書く", "Add text"))
                     .foregroundStyle(Color.white.opacity(Self.captionHintOpacity)),
                    axis: .vertical)
                     .focused($captionFocused)
@@ -1710,8 +1657,8 @@ struct StoryComposerView: View {
                         }
                     }
                     // 🔴 2026-10-29 判断（#404）: **空で打っていない欄は描かない**（帯も案内も・高さも取らない）。
-                    // 入口は写真を押す・右の「文字」・一度だけの案内。木からは外さず見えなくするだけ（外すと、写真を
-                    // 押したときにピントを渡す欄が無い）。見えない間は指も読み上げも素通り。撮影地の札は今のまま出す
+                    // 2026-12-22: 前の版の下書きに在るひとことだけが出る。木からは外さず見えなくするだけ（打っている間に
+                    // 空にしても、キーボードが急に閉じない）。見えない間は指も読み上げも素通り。撮影地の札は今のまま出す
                     .frame(height: captionShown ? nil : 0)
                     .opacity(captionShown ? 1 : 0)
                     .allowsHitTesting(captionShown)
@@ -1774,7 +1721,7 @@ struct StoryComposerView: View {
 
     /// ひとことの大きさ（見る画面の `captionBlock` と同じ 30）・札の高さと地（v2 の板）
     nonisolated static let captionSize: Double = 30
-    /// 「ひとことを書く」の案内の字の白さ（写真の上は白だけ。灰の既定は写真に溶けた・2026-10-21）
+    /// 空にしたひとことの欄の案内の字の白さ（写真の上は白だけ。灰の既定は写真に溶けた・2026-10-21）
     static let captionHintOpacity: Double = 0.9
     /// 何も書いていない間だけ案内の下に敷く黒の薄い帯（写真を隠しすぎない薄さ）
     static let captionHintScrim: Double = 0.35
@@ -2172,6 +2119,7 @@ struct StoryComposerView: View {
         typingSongSticker = overlays.wrappedValue.first { $0.id == id }.map { SongSticker.isSticker($0, of: song) } ?? false
         typingPlaceSticker = overlays.wrappedValue.first { $0.id == id }.map { PlaceSticker.isSticker($0, of: place.location) } ?? false
         typingOriginal = isNew ? nil : overlays.wrappedValue.first { $0.id == id }
+        typingForAllShots = false
         showPlaceHint = false
         photoIgnoresKeyboard = true
         typingId = id
@@ -2206,6 +2154,7 @@ struct StoryComposerView: View {
                 StoryTextEditing.markPlaceHintShown()
                 showPlaceHint = true
             }
+            if placed, typingForAllShots, offersAllShots { copyToOtherShots(id, from: i) }
             // 曲の札を空にして閉じた＝札を消した（ゴミ箱と同じ扱い）
             let removed = shots[i].overlays.contains { $0.id == id } ? nil : before
             if typingSongSticker, removed != nil,
@@ -2220,6 +2169,26 @@ struct StoryComposerView: View {
         typingSongSticker = false
         typingPlaceSticker = false
         typingOriginal = nil
+        typingForAllShots = false
+    }
+
+    /// 打つ画面に「すべてに入れる」を出すか
+    private var offersAllShots: Bool {
+        let typing = shots.first { $0.id == typingShotId }?.overlays.first { $0.id == typingId }
+        return StoryTextEditing.offersAllShots(shotCount: shots.count, isNew: typingOriginal == nil, kind: typing?.kind)
+    }
+
+    /// 書いた文字をほかの写真にも入れる（写しは1枚ずつ別の札。動かす・消すのも1枚ずつ）
+    private func copyToOtherShots(_ id: UUID, from source: Int) {
+        guard let overlay = shots[source].overlays.first(where: { $0.id == id }) else { return }
+        let from = StoryTextEditing.photoShortSide(canvas: typingCanvas, image: shots[source].imageSize)
+        var full = false
+        for i in shots.indices where i != source {
+            guard shots[i].overlays.count < TextOverlay.maxCount else { full = true; continue }
+            let to = StoryTextEditing.photoShortSide(canvas: typingCanvas, image: shots[i].imageSize)
+            shots[i].overlays.append(StoryTextEditing.copy(overlay, fromShortSide: from, toShortSide: to))
+        }
+        if full { message = StoryTextEditing.copyFullMessage }
     }
 
     /// 打っている札への窓。**打ち始めた写真の中を id で引く**（表示中の写真が移っても同じ札）
@@ -2335,7 +2304,6 @@ struct StoryComposerView: View {
         showAudience || showStickerTray || showSongPicker || showSongStart || showCamera || showLibrary
             || typingId != nil || votePanelOpen || showPlaceEditor || showRestoreAuto || showRestore
             || showPendingFailure || showLeaveConfirm || showDrafts || showSaveChoice || trimmingShotId != nil
-            || showTextChoice
     }
 
     /// 付けた曲を流さない覆い（シート・カメラ・写真選び）。曲の札の動きを止める `songStickersCovered` の
@@ -2368,7 +2336,7 @@ struct StoryComposerView: View {
         }
     }
 
-    /// 「ひとことを書く」の欄の上下の端（写真の割合）。曲の札を欄に重ねずに置く（`SongSticker.placedY`）。
+    /// 前の版のひとことの欄の上下の端（写真の割合）。曲の札を欄に重ねずに置く（`SongSticker.placedY`）。
     /// 欄の高さは実際に測った値（`captionHeight`）。測れていなければ既定の帯。
     /// **欄が出ていなければ nil**（避けずに真ん中へ置く・欄が出たら `clearSongStickersOfCaption` で外へ）
     private var songStickerBand: ClosedRange<Double>? {
@@ -3567,7 +3535,9 @@ struct StoryComposerView: View {
                 video: shot.video == nil ? nil : exported?.urls[shot.id]
                     .map { StoryUploadCenter.Video(fileURL: $0, fileType: StoryVideoRules.exportFileType) },
                 // 紹介した写真の id（札 #541）。紹介の札の1枚だけ
-                sharedPhotoId: shot.sharedPhotoId)
+                sharedPhotoId: shot.sharedPhotoId,
+                // 写真に焼き込んだ文字の文（残したときの題と読み上げ・2026-12-22）
+                photoText: StoryTextEditing.photoText(shot.overlays))
         }
         // 言葉の判定で断られたときに、この画面へ戻せる形を持たせる（動画の1本は戻せないので持たせない・2026-11-26）
         let inputs = shotInputs

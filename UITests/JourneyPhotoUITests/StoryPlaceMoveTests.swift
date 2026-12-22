@@ -96,14 +96,13 @@ final class StoryPlaceMoveTests: JPUITestCase {
     }
 
     /// 右の丸から道具を開き、押す先を返す（2026-12-21 案6: 写真の下の名前つきの札は無くなった）。
-    /// 「文字」は丸を押して出る選択肢の「文字を書く」、ほか（スタンプ・撮影地）は「追加」の一覧の行
+    /// 「文字」は丸そのもの（押したらすぐ書く・2026-12-22）、ほか（スタンプ・撮影地）は「追加」の一覧の行
     private func tool(_ app: XCUIApplication, _ name: String) -> XCUIElement {
         let text = name == "文字"
         let rail = app.buttons[text ? "story.rail.text" : "story.rail.add"].firstMatch
-        guard rail.waitForExistence(timeout: 5) else { return rail }
+        guard rail.waitForExistence(timeout: 5), !text else { return rail }
         rail.tap()
-        let item = text ? "文字を書く" : name
-        return app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", item)).firstMatch
+        return app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
     }
 
     /// キーボードのピントを持つ要素（打つ欄）

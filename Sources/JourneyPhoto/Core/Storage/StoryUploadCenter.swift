@@ -48,6 +48,8 @@ final class StoryUploadCenter: ObservableObject {
         var uploaded: StoryService.UploadedMedia?
         /// 紹介した写真の id（札 #541 の ①・写真の詳細の「ストーリーに載せる」）。紹介でなければ nil
         var sharedPhotoId: String? = nil
+        /// 写真に焼き込んだ文字の文（`StoryTextEditing.photoText`）。無ければ nil
+        var photoText: String? = nil
         /// 作る画面に戻すための、焼き込む前の1枚（文字・投票を動かせる形）。**メモリだけ**（端末には書かない）。
         /// 言葉の判定で断られたとき、作る画面へ戻して書いた文を直してもらう（`takeBackForEditing`・2026-11-26 判断）。
         /// 動画の1本・起動し直して戻した並びは nil（戻せないので「やめる」だけ）
@@ -59,7 +61,7 @@ final class StoryUploadCenter: ObservableObject {
              songOnPhoto: Bool = false, locationOnPhoto: Bool = false,
              video: Video? = nil,
              uploaded: StoryService.UploadedMedia? = nil,
-             sharedPhotoId: String? = nil) {
+             sharedPhotoId: String? = nil, photoText: String? = nil) {
             self.id = id
             self.imageData = imageData
             self.caption = caption
@@ -75,6 +77,7 @@ final class StoryUploadCenter: ObservableObject {
             self.video = video
             self.uploaded = uploaded
             self.sharedPhotoId = sharedPhotoId
+            self.photoText = photoText
         }
     }
 
@@ -439,6 +442,8 @@ final class StoryUploadCenter: ObservableObject {
             /// 紹介した写真の id（札 #541）。**書かないと、途中で落ちて戻したときに「写真を見る」の無い
             /// ストーリーとして出て、持ち主にも知らせが届かない**。前の版には無い（nil＝紹介ではない）
             let sharedPhotoId: String?
+            /// 写真に焼き込んだ文字の文。**書かないと、途中で落ちて戻したときに題と読み上げが無くなる**。前の版には無い
+            let photoText: String?
         }
         let ownerId: String
         let total: Int
@@ -485,7 +490,7 @@ final class StoryUploadCenter: ObservableObject {
                                locationOnPhoto: job.locationOnPhoto ? true : nil,
                                videoExtension: job.video.map { Self.videoExtension($0) },
                                videoFileType: job.video?.fileType,
-                               sharedPhotoId: job.sharedPhotoId)
+                               sharedPhotoId: job.sharedPhotoId, photoText: job.photoText)
             }, draftToClear: draftToClear)
             try JSONEncoder().encode(manifest).write(to: manifestURL, options: .atomic)
         } catch {
@@ -546,7 +551,7 @@ final class StoryUploadCenter: ObservableObject {
                        archive: entry.archive, allowReplies: entry.allowReplies != false,
                        texts: entry.texts, songOnPhoto: entry.songOnPhoto == true,
                        locationOnPhoto: entry.locationOnPhoto == true, video: video, uploaded: entry.uploaded,
-                       sharedPhotoId: entry.sharedPhotoId)
+                       sharedPhotoId: entry.sharedPhotoId, photoText: entry.photoText)
         }
         guard !jobs.isEmpty, !manifest.ownerId.isEmpty else {
             clearStorage()

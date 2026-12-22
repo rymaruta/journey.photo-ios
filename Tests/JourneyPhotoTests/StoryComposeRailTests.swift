@@ -28,22 +28,6 @@ final class StoryComposeRailTests: XCTestCase {
         XCTAssertEqual(StoryComposeRail.stackSpacing(tapTarget: 40), 8)
     }
 
-    /// 選択肢が閉じ切ってから開く（閉じる動きの最中に打つ画面を開くとキーボードが出ないことがある）
-    func testTextChoicesOpenAfterTheDialogCloses() {
-        for choice in StoryComposeRail.TextChoice.allCases {
-            XCTAssertEqual(StoryComposeRail.openDelay(after: choice), .milliseconds(350), "\(choice) が閉じ切る前に開く")
-        }
-    }
-
-    /// 待ち明けに開くのは、打ち始めていない・押したときと同じ1枚のときだけ
-    func testOpensAfterWaitOnlyOnTheSamePhoto() {
-        let a = UUID(), b = UUID()
-        XCTAssertTrue(StoryComposeRail.opensAfterWait(typing: false, pressedShot: a, currentShot: a))
-        XCTAssertFalse(StoryComposeRail.opensAfterWait(typing: false, pressedShot: a, currentShot: b), "別の写真に文字を足す")
-        XCTAssertFalse(StoryComposeRail.opensAfterWait(typing: true, pressedShot: a, currentShot: a), "打っている間に重ねて開く")
-        XCTAssertFalse(StoryComposeRail.opensAfterWait(typing: false, pressedShot: nil, currentShot: nil))
-    }
-
     // MARK: 上の段の「下書きに保存」
 
     private func saveState(photo: Bool = true, video: Bool = false, keeps: Bool = false,
@@ -72,19 +56,9 @@ final class StoryComposeRailTests: XCTestCase {
         XCTAssertEqual(StoryComposeRail.topBarPlacement, .overPhoto)
     }
 
-    // MARK: 「文字」の選択肢
-
-    func testTextChoices() {
-        XCTAssertEqual(StoryComposeRail.TextChoice.allCases, [.placeOnPhoto, .caption])
-        XCTAssertEqual(StoryComposeRail.TextChoice.placeOnPhoto.title(captionEmpty: true),
-                       L("文字を書く", "Add text"))
-        XCTAssertEqual(StoryComposeRail.TextChoice.caption.title(captionEmpty: true),
-                       L("ひとことを書く", "Write a caption"))
-        // ひとことが入っていれば、前の「…」と同じ「ひとことを直す」
-        XCTAssertEqual(StoryComposeRail.TextChoice.caption.title(captionEmpty: false),
-                       L("ひとことを直す", "Edit caption"))
-        XCTAssertEqual(StoryComposeRail.TextChoice.placeOnPhoto.title(captionEmpty: false),
-                       L("文字を書く", "Add text"))
+    /// 「文字」は選ばせずにすぐ書く（2026-12-22 owner「同じ機能だとおもうまとめて」）
+    func testTextHintSaysItAddsText() {
+        XCTAssertEqual(StoryComposeRail.Item.text.accessibilityHint, L("写真の上に文字を書きます", "Add text on the photo"))
     }
 
     // MARK: 「追加」の一覧
@@ -183,13 +157,6 @@ final class StoryComposeRailTests: XCTestCase {
                                                 filterActive: false)
         XCTAssertEqual(moved, [.filter(active: false), .duration(seconds: 10), .resetFraming])
         XCTAssertEqual(moved.last?.title, L("写真を元に戻す", "Reset photo"))
-    }
-
-    /// 「文字」の丸の読み上げのヒントは、2つの選択肢の違い（写真の上か、写真の下か）を言う（2026-12-21 のレビュー）
-    func testTextHintTellsTheTwoChoicesApart() {
-        XCTAssertEqual(StoryComposeRail.Item.text.accessibilityHint,
-                       L("写真の上に文字を書くか、写真の下にひとことを書くかを選びます",
-                         "Choose to add text on the photo or write a caption below it"))
     }
 
     // MARK: 打つ画面の題

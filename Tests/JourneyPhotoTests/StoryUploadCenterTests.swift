@@ -312,6 +312,33 @@ final class StoryUploadCenterTests: XCTestCase {
         center.userChanged(to: nil)
     }
 
+    /// 焼き込んだ文字の文も戻す（落ちて戻したときに、残したときの題と読み上げが無くならない・2026-12-22）
+    func testPhotoTextSurvivesARelaunch() async throws {
+        let dir = tempDir()
+        let center = StoryUploadCenter(directory: dir)
+        var release = false
+        center.start([StoryUploadCenter.Job(imageData: Data([7]), caption: "", location: "", coords: nil,
+                                            song: nil, durationSec: 5, archive: false, photoText: "雲海の朝"),
+                      StoryUploadCenter.Job(imageData: Data([8]), caption: "", location: "", coords: nil,
+                                            song: nil, durationSec: 5, archive: false)],
+                     ownerId: "me", currentUserId: { "me" },
+                     send: { _, _ in
+            while !release { await Task.yield() }
+            throw Boom()
+        })
+        for _ in 0..<200 { await Task.yield() }
+
+        let relaunched = StoryUploadCenter(directory: dir)
+        var sent: [String?] = []
+        relaunched.configure(currentUserId: { "me" }, send: { j, _ in sent.append(j.photoText) },
+                             discardUpload: { _ in })
+        relaunched.retry()
+        await settle(relaunched)
+        XCTAssertEqual(sent, ["雲海の朝", nil])
+        release = true
+        center.userChanged(to: nil)
+    }
+
     /// 撮影地の札を焼き込んだ印も戻す（落ちて戻したときに撮影地が2か所に出ない・札 #499）
     func testLocationOnPhotoSurvivesARelaunch() async throws {
         let dir = tempDir()

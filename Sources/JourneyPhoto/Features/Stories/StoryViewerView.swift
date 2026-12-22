@@ -1532,7 +1532,10 @@ struct StoryViewerView: View {
         if let highlight { return L("\(highlight.title)、\(position)", "\(highlight.title), \(position)") }
         guard let story = current else { return L("ストーリー", "Story") }
         let name = isMine(story) ? L("あなた", "You") : story.authorName
-        return L("\(name)のストーリー、\(position)", "\(name)'s story, \(position)")
+        let label = L("\(name)のストーリー、\(position)", "\(name)'s story, \(position)")
+        // 写真に焼き込んだ文字は絵なので、読み上げにはここで渡す
+        guard let text = story.photoText else { return label }
+        return L("\(label)、写真の文字、\(text)", "\(label), text on photo, \(text)")
     }
 
     private func leftTap() {
