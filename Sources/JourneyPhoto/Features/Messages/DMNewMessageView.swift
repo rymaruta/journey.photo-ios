@@ -29,13 +29,16 @@ struct DMNewMessageView: View {
     let onPick: (DMPeerSeed) -> Void
     /// グループができた・人を足した（呼ぶ側がシートを閉じて会話を積む）
     var onGroup: ((GroupReady) -> Void)?
+    /// フォロー中0人の「写真を見に行く」を押した（受信箱が、このシートを閉じてからホームへ移る）
+    var onBrowse: (() -> Void)?
 
     init(mode: GroupPick.Mode = .single, groupId: String? = nil, onPick: @escaping (DMPeerSeed) -> Void,
-         onGroup: ((GroupReady) -> Void)? = nil) {
+         onGroup: ((GroupReady) -> Void)? = nil, onBrowse: (() -> Void)? = nil) {
         self.mode = mode
         self.groupId = groupId
         self.onPick = onPick
         self.onGroup = onGroup
+        self.onBrowse = onBrowse
     }
 
     @EnvironmentObject private var environment: AppEnvironment
@@ -139,14 +142,14 @@ struct DMNewMessageView: View {
         case .loaded:
             if candidates.isEmpty && !hasMoreThanShown {
                 // 2026-11-23 判断: 押せる一手（ホームへ・`GroupPick.offersBrowseWhenNoFollowing`）。
-                // 受信箱のシートは `RootView` がホームへ移るときに下ろす
+                // このシートを閉じてからホームへ移る（上に重なっている間は、`RootView` が受信箱を下ろさない・2026-12-21）
                 let browse = GroupPick.offersBrowseWhenNoFollowing(mode)
                 EmptyState(icon: "person.2", title: L("フォローしている人がいません", "You're not following anyone yet"),
                            message: L("メッセージを送れるのは、フォローしている人です。気になる人をフォローすると、ここから選べます。",
                                       "You can message people you follow. Follow someone and they'll show up here."),
                            actionTitle: browse ? MyPageEmpty.browseTitle : nil,
                            actionIdentifier: "dm.new.emptyBrowse",
-                           action: browse ? { TabRouter.shared.openHome() } : nil)
+                           action: browse ? { onBrowse?() } : nil)
                     .padding(.top, JPSpace.emptyTop)
             } else {
                 PeopleSearchField(query: $query, placeholder: L("フォロー中の人を探す", "Search people you follow"),

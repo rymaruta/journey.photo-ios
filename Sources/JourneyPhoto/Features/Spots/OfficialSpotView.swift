@@ -35,6 +35,8 @@ struct OfficialSpotView: View {
     /// ——写真の一覧を持たない画面（ストーリーの撮影地から開いたとき）が空を渡すと、
     /// 紐づいた写真があっても「まだありません」と事実と違うことを言っていた
     var photosKnown = true
+    /// 旅行プランの日程から開いたときの、その旅の日。「おすすめの時間」の節をこの日で始める（`SpotLight.startOffset`）
+    var planDay: SpotLight.PlanDay? = nil
 
     @EnvironmentObject private var wishlist: WishlistStore
     @ToastSender private var toasts
@@ -84,8 +86,13 @@ struct OfficialSpotView: View {
     @State private var postedHere = false
     /// 投稿の画面を開いたとき、写真が0枚と読めていたか（札 #710 の案7・投稿のあとの「最初の1枚になりました」）
     @State private var firstAtOpen = false
-    /// 「光の時刻」で見ている日（今日から何日ずらしたか・その土地の暦）
-    @State private var lightOffset = 0
+    /// 「光の時刻」で自分で送った日（今日から何日ずらしたか・その土地の暦）。送る前は nil
+    @State private var pickedLightOffset: Int?
+    /// 「光の時刻」で見ている日。送る前は、旅行プランの日程から開いたならその旅の日、それ以外は今日
+    private var lightOffset: Int {
+        pickedLightOffset ?? SpotLight.startOffset(for: planDay, country: shown.region?.country,
+                                                   timeZone: shown.timeZone ?? spotBody?.timeZone, now: Date())
+    }
     /// 「経路」を探している最中（連打で2つ開かない）・その仕事（頁を離れたら取り消す）
     @State private var openingDirections = false
     @State private var directionsTask: Task<Void, Never>?
@@ -992,7 +999,8 @@ struct OfficialSpotView: View {
                 SpotDetailParts.sectionHeader(L("おすすめの時間", "Light"),
                                               eyebrow: SpotScreen.sectionEyebrow(.light).text,
                                               spoken: SpotScreen.sectionEyebrow(.light).spoken)
-                lightDateBar(SpotLight.dateLabel(sheet.ymd, offset: lightOffset, todayYMD: sheet.todayYMD))
+                lightDateBar(SpotLight.dateLabel(sheet.ymd, offset: lightOffset, todayYMD: sheet.todayYMD),
+                             note: SpotLight.planDayNote(planDay, showing: sheet.ymd))
                 // v2 の札（`JPCard`・surface-1 と白 8% の縁）。朝と夕の間は札の中の線
                 JPCard {
                     ForEach(Array(sheet.blocks.enumerated()), id: \.offset) { index, block in
@@ -1014,12 +1022,10 @@ struct OfficialSpotView: View {
 
     /// 日付を送る帯: ‹ 10月3日（土）· 今日 ›。矢印・「今日」は当たり 44pt（label の内側で取る）。
     /// 日付は**切らない**（年付きでも折り返す）。アクセシビリティの大きさでは日付を上の行に出し、
-    /// 矢印と「今日」をその下に並べる
+    /// 矢印と「今日」をその下に並べる。`note`: 旅の日を見ているときの「旅の2日目」（日付の横に小さく。入らなければ折り返す）
     @ViewBuilder
-    private func lightDateBar(_ label: String) -> some View {
-        let date = Text(label)
-            .font(JPFont.mono(15, medium: true, relativeTo: .subheadline))
-            .foregroundStyle(WebTheme.foreground)
+    private func lightDateBar(_ label: String, note: String?) -> some View {
+        let date = lightDateText(label, note: note)
             .fixedSize(horizontal: false, vertical: true)
             .layoutPriority(1)
             .accessibilityIdentifier("spot.official.light.date")
@@ -1046,11 +1052,19 @@ struct OfficialSpotView: View {
         }
     }
 
+    private func lightDateText(_ label: String, note: String?) -> Text {
+        let date: Text = Text(label)
+            .font(JPFont.mono(15, medium: true, relativeTo: .subheadline))
+            .foregroundStyle(WebTheme.foreground)
+        guard let note else { return date }
+        return date + Text("\u{2002}\(note)").font(JPFont.caption).foregroundStyle(WebTheme.text3)
+    }
+
     /// 前の日（-1）・次の日（+1）の矢印。当たりは 44pt
     private func lightStepButton(_ step: Int) -> some View {
         let atEdge = step < 0 ? lightOffset <= -SpotLight.maxOffset : lightOffset >= SpotLight.maxOffset
         return Button {
-            lightOffset = min(max(lightOffset + step, -SpotLight.maxOffset), SpotLight.maxOffset)
+            pickedLightOffset = min(max(lightOffset + step, -SpotLight.maxOffset), SpotLight.maxOffset)
         } label: {
             Image(systemName: step < 0 ? "chevron.left" : "chevron.right")
                 .font(.subheadline.weight(.semibold))
@@ -1070,7 +1084,7 @@ struct OfficialSpotView: View {
     private var lightTodayButton: some View {
         if lightOffset != 0 {
             Button {
-                lightOffset = 0
+                pickedLightOffset = 0
             } label: {
                 Text(L("今日", "Today"))
                     .font(.subheadline.weight(.semibold))

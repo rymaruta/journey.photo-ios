@@ -23,9 +23,13 @@ struct TripPlanService {
 
     /// 作るときに送る題。**サーバーと同じく UTF-16 の単位で数えて、字の途中では切らない**
     /// （`sanitizeText(title, TRIP_TITLE_MAX)`）。字の数で切っていたので、絵文字60個の題は
-    /// 60字として全部送られ、サーバーが黙って50個に切っていた
+    /// 60字として全部送られ、サーバーが黙って50個に切っていた。
+    /// 改行などの制御文字もサーバーと同じく先に落とす（`stripControlChars`。貼り付けた題が、送ったあとに違う字で返らないように）
     static func titleToSend(_ raw: String) -> String {
-        PostLimits.clamp(raw.trimmingCharacters(in: .whitespacesAndNewlines), limit: titleMax)
+        let kept = String(String.UnicodeScalarView(raw.unicodeScalars.filter { scalar in
+            !(0x00...0x1F).contains(scalar.value) && !(0x7F...0x9F).contains(scalar.value)
+        }))
+        return PostLimits.clamp(kept.trimmingCharacters(in: .whitespacesAndNewlines), limit: titleMax)
     }
     static let daysMax = 60
     static let itemsPerDayMax = 20

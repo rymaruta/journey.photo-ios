@@ -199,9 +199,11 @@ struct UploadView: View {
         // **元の形のまま受け取る（`.current`）**（2026-10-16・ストーリーの埋め込みの写真選びと同じ理由）。
         // 既定（`.automatic`）だと写真を JPEG などに作り直し終えるまで選択が知らされず、大きな写真・
         // iCloud の写真ほど長く待たされる。読み込みは `Data` で受けて `ImagePreparer` が整えるので HEIC のままで困らない
+        // 選べる数は、印の付かない写真（カメラなど）の分だけ減らす。0 は「上限なし」になるので 1 を切らせない
+        // （足せないときは入口を押せなくしてある・`addTile`）
         .photosPicker(isPresented: $showLibrary,
                       selection: $model.pickerItems,
-                      maxSelectionCount: UploadViewModel.maxSelection,
+                      maxSelectionCount: max(1, model.pickerLimit),
                       matching: .images,
                       preferredItemEncoding: .current,
                       // **前の選択に印を付けて開く。** 無いと毎回まっさらで開き、
@@ -1407,14 +1409,21 @@ struct UploadView: View {
     /// 理由＝4.2 で、旅先でいちばん使う入口でもある）
     private var addTile: some View {
         Menu {
+            // 上限まで並んでいるときは、足せない理由を先に言う（ライブラリは選び直しのために開ける）
+            if model.isFull {
+                Text(L("一度に投稿できるのは\(UploadViewModel.maxSelection)枚までです",
+                       "You can post up to \(UploadViewModel.maxSelection) photos at a time"))
+            }
             if CameraPicker.isAvailable {
                 Button { showCamera = true } label: {
                     Label(L("写真を撮る", "Take a photo"), systemImage: "camera")
                 }
+                .disabled(model.isFull)
             }
             Button { openLibrary() } label: {
                 Label(L("ライブラリから選ぶ", "Choose from library"), systemImage: "photo.on.rectangle")
             }
+            .disabled(model.pickerLimit < 1)
         } label: {
             // v2 Upload:「写真を追加で選ぶ」は**真鍮の点線と真鍮の字**（黒地の上・owner の好み
             // 「旅の写真からの『写真を追加で選ぶ』は真鍮」と同じ扱い）
@@ -1957,23 +1966,8 @@ struct UploadView: View {
         }
     }
 
-    @ViewBuilder
     private var songRow: some View {
-        if let song = model.song {
-            Menu {
-                Button { showSongPicker = true } label: { Label(L("曲を変える", "Change song"), systemImage: "music.note") }
-                Button(role: .destructive) { model.song = nil } label: { Label(L("曲を外す", "Remove song"), systemImage: "xmark") }
-            } label: {
-                JPRowLabel(title: L("曲（任意）", "Song (optional)"), systemImage: "music.note", value: song.title)
-            }
-            .buttonStyle(JPRowButtonStyle())
-        } else {
-            Button { showSongPicker = true } label: {
-                JPRowLabel(title: L("曲（任意）", "Song (optional)"), systemImage: "music.note",
-                           value: L("曲を付ける", "Add a song"))
-            }
-            .buttonStyle(JPRowButtonStyle())
-        }
+        SongChoiceRow(song: $model.song) { showSongPicker = true }
     }
 
     private var albumRow: some View {

@@ -317,6 +317,9 @@ final class TripReplanTests: XCTestCase {
         current[0].items.append(s("z"))
         XCTAssertEqual(TripReplan.undo(step, current: current)[0].items, [s("a"), s("d"), s("b"), s("z")])
         XCTAssertEqual(TripReplan.undo(step, current: after), before, "何も足していなければそのまま戻る")
+        // 組み直したあとに日付を延ばした: 場所だけが戻り、延ばした日の数は残る（日付と日の数がずれない）
+        let extended = TripPlanEdit.fitting(after, start: "2026-12-24", end: "2026-12-26")
+        XCTAssertEqual(TripReplan.undo(step, current: extended), before + [TripDay(), TripDay()])
     }
 
     /// 画面の作り: 案は日程の所に出し、「この案にする」まで `days` を書き換えない。置き換えは自動保存（rev・409）に乗る

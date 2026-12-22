@@ -190,6 +190,20 @@ enum TripTimes {
         return Day(rows: rows, end: stops.isEmpty ? nil : t)
     }
 
+    /// 日程の1日の着く時刻。**日程の画面と「旅のいま」は、ここを通して同じ場所に同じ時刻を出す**（2026-12-21 判断）。
+    /// 移動は区間の見込み（`planMoves`）、長い移動の区間から先は時刻を出さない（`TripTravel.showsAsLong`）、
+    /// 夜・夕方の場所は光の時刻まで待つ（`schedule`）
+    /// - `estimates`・`settled`: `legs` と同じ並びの、返った見込みと、聞き終えたか（`TravelEstimator`）
+    static func planDay(start: Int, stops: [Stop], numbers: [Int], coords: [Photo.Coords?], legs: [TripTravel.Leg],
+                        estimates: [[TripTravel.Estimate]], settled: [Bool], light: Light?) -> Day {
+        let long = legs.indices.map { i in
+            TripTravel.showsAsLong(legs[i], estimates: estimates.indices.contains(i) ? estimates[i] : [],
+                                   settled: settled.indices.contains(i) && settled[i])
+        }
+        let moves = planMoves(numbers: numbers, coords: coords, legs: legs, estimates: estimates, long: long)
+        return schedule(start: start, stops: stops, moves: moves, light: light)
+    }
+
     /// 待つ先。日没後・夜は日の入り、夕方の斜光は斜光の始まり。
     /// 2026-11-21 判断（回 1672 の絵: 朝と夕方の斜光の両方の案内がある金沢城公園を、10:20 に着くのに日の入りまで
     /// 6時間待たせていた）: **朝・夜明け・日中の案内もある場所は待たせない**（着いた時刻でも向いている）。
