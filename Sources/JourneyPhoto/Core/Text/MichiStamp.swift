@@ -185,13 +185,6 @@ struct MichiStampLedger: Codable, Equatable, Sendable {
 
 // MARK: - 写真の字から駅を決める
 
-/// 写真の中で読めた1行（Vision の答え）。`box` は写真の中の位置（0〜1・左上が原点）
-struct MichiOCRLine: Equatable, Sendable {
-    /// 読みの候補（よい順）
-    var texts: [String]
-    var box: CGRect
-}
-
 /// 写真の中の1つのスタンプ
 struct MichiStampFind: Equatable, Sendable {
     enum Kind: Equatable, Sendable {
@@ -277,7 +270,7 @@ enum MichiStampMatcher {
     /// - Parameters:
     ///   - near: 写真の位置。先頭が写真そのもの、続けて同じ日の写真の位置（家でまとめて撮ったとき）
     ///   - day: 写真の撮影日（`YYYY-MM-DD`）
-    static func find(lines: [MichiOCRLine], stations: MichiStations, near: [Photo.Coords],
+    static func find(lines: [ImageTextLine], stations: MichiStations, near: [Photo.Coords],
                      day: String?) -> [MichiStampFind] {
         let open = stations.all.filter { opened($0, by: day) }
         let keyed = open.map { (station: $0, key: key($0.name)) }.filter { $0.key.count >= 2 }
@@ -342,7 +335,7 @@ enum MichiStampMatcher {
 
     /// 速い下読み（縮めた画像）の行に、スタンプらしい行があるか。無ければ精度の高い読み取りをしない
     /// （投稿のたびに全部の写真を大きく読まない・2026-12-06 確かめ役の指摘）。「道の駅」「駅」の字か、駅の名前らしい行
-    static func worthReading(_ lines: [MichiOCRLine], stations: MichiStations) -> Bool {
+    static func worthReading(_ lines: [ImageTextLine], stations: MichiStations) -> Bool {
         guard !lines.isEmpty else { return false }
         if lines.contains(where: { $0.texts.contains { mentionsMichi($0) || $0.contains("駅") } }) { return true }
         let keyed = stations.all.map { (station: $0, key: key($0.name)) }.filter { $0.key.count >= 2 }
@@ -356,7 +349,7 @@ enum MichiStampMatcher {
     }
 
     /// 1行に含まれる、いちばん長い名前の駅（同じ長さの駅は全部）。読みの候補のどれかで当たればよい
-    private static func bestMatch(_ line: MichiOCRLine, keyed: [(station: MichiStation, key: String)]) -> Hit? {
+    private static func bestMatch(_ line: ImageTextLine, keyed: [(station: MichiStation, key: String)]) -> Hit? {
         var best: Hit?
         for text in line.texts {
             let lineKey = key(text)

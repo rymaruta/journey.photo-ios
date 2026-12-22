@@ -1,4 +1,4 @@
-// Vision の模型（Linux で型検査するためだけのもの）。道の駅のスタンプの字を読む（`MichiStampReader`・札 #829）が
+// Vision の模型（Linux で型検査するためだけのもの）。写真の字を読む（`ImageTextReader`。道の駅のスタンプとスクショから見つける）が
 // 使う口の**形**だけを置く。どれも何も読まない（答えは空）。名前と形は本物の Vision と同じ
 import Foundation
 import ImageIO
