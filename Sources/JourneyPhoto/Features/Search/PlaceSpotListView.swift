@@ -324,7 +324,11 @@ struct PlaceSpotListView: View {
             guard awaitingNearest else { return }
             awaitingNearest = false
             toasts.show(L("位置情報がオフのため、おすすめ順のままです", "Location is off, so the list stays in recommended order"),
-                        kind: .info)
+                        kind: .info, actionTitle: L("設定を開く", "Open Settings")) {
+                // 設定でオンにして戻ったら、選んだとおり近い順に並ぶ（`CurrentLocation.handle(status:)`）
+                awaitingNearest = true
+                openSettings()
+            }
         case .failed:
             guard awaitingNearest else { return }
             awaitingNearest = false
@@ -495,9 +499,13 @@ struct PlaceSpotListView: View {
                    message: L("近い順に並べるには、設定で位置情報をオンにしてください。県から選ぶこともできます。",
                               "Turn on location in Settings, or pick a prefecture."),
                    actionTitle: L("設定を開く", "Open Settings"), actionIdentifier: "placeList.openSettings") {
-            if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+            openSettings()
         }
         prefecturesLink
+    }
+
+    private func openSettings() {
+        if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
     }
 
     private var prefecturesLink: some View {

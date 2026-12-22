@@ -1,5 +1,6 @@
 import SwiftUI
 import MapKit
+import UIKit
 
 /// 撮影地の地図（モック3）。
 ///
@@ -28,6 +29,7 @@ struct PhotoMapView: View {
     /// 投稿の入口（`RootView` の2択）。地点に写真が無いときの「写真を投稿する」から開く
     var onPost: () -> Void = {}
 
+    @Environment(\.openURL) private var openURL
     @EnvironmentObject private var environment: AppEnvironment
     /// 下の「マップ」をもう一度押した合図（`MapTabReselect`）
     private var tabRouter: TabRouter { TabRouter.shared }
@@ -1059,7 +1061,7 @@ struct PhotoMapView: View {
     private var statusLine: some View {
         // 2026-11-12 判断（デザインの案 第2章「画面の状態とそろえ」）: 地図の上の失敗・空・電波なしは
         // **ガラスの帯**（`JPStateBand`・黒地の帯と同じ並び——印・見出しと説明・右に一手）。
-        // 字と「もう一度試す」だけの丸い札は、何が起きたかが印で分からなかった。現在地の様子は今までどおりの札
+        // 字と「もう一度試す」だけの丸い札は、何が起きたかが印で分からなかった。現在地の様子は `locationBand`
         let choice = Self.stateBand(offline: connectivity.isOffline, loaded: model.loaded, empty: emptyKind,
                                     areaOnly: model.areaFrame != nil && MapSearch.fold(model.query).isEmpty
                                         && model.activeCategory == nil && !model.withoutPhotos,
@@ -1092,7 +1094,7 @@ struct PhotoMapView: View {
             mapBand(JPStateBand(kind: .empty(symbol: "mappin"), title: message, skin: .glass))
         } else if choice == .location, let note = locationNote {
             // 現在地の様子が先（押した回の答えを隠さない・`loadFailedNote` の注記）
-            statusCapsule(note, retry: false)
+            locationBand(note)
         } else if choice == .offlinePinsAndLocation, let note = locationNote {
             // 2026-11-12（run 1132 の記録）: 電波が無いのに現在地の札だけが出て、許可を待つ間ずっと電波なしを
             // 知らせていなかった（choice=location offline=true location=asking・ピン 16 本）。両方を重ねて出す
@@ -1102,7 +1104,7 @@ struct PhotoMapView: View {
                                     skin: .glass, isBusy: model.isLoading, actionIdentifier: "map.offline.retry") {
                     retryLoad()
                 })
-                statusCapsule(note, retry: false)
+                locationBand(note)
             }
         } else if choice == .offlinePins {
             // 電波が無くても前に読めたピンはそのまま（画面は閉じない）。ピンがあるときだけここに来る
@@ -1197,11 +1199,11 @@ struct PhotoMapView: View {
         case areaEmpty
         /// 見つからない・撮影地の分かる写真が無い（字は `emptyMessage`）
         case empty
-        /// 現在地の様子（今までどおりの丸い札）
+        /// 現在地の様子（`locationBand`）
         case location
         /// 電波が無いが、前に読めたピンがある
         case offlinePins
-        /// 電波が無く前に読めたピンがあり、現在地の様子もある（帯の下に現在地の札を重ねる・どちらも隠さない）
+        /// 電波が無く前に読めたピンがあり、現在地の様子もある（帯の下に現在地の様子を重ねる・どちらも隠さない）
         case offlinePinsAndLocation
         /// スポットのピンは出ているが写真を読めなかった
         case photosFailed
@@ -1298,7 +1300,7 @@ struct PhotoMapView: View {
                                     categoryEmpty: model.categoryEmptyHere)
         return "choice=\(choice) offline=\(connectivity.isOffline) loaded=\(model.loaded) "
             + "empty=\(emptyKind.map { "\($0)" } ?? "nil") location=\(location.state) "
-            + "locationNote=\(locationNote ?? "nil") photoCount=\(model.photos.count) shownCount=\(model.shown.count) "
+            + "locationNote=\(locationNote.map { "\($0)" } ?? "nil") photoCount=\(model.photos.count) shownCount=\(model.shown.count) "
             + "pinCount=\(model.pins.count) spotPinCount=\(model.officialPins.count) loadFailed=\(model.loadFailed)"
     }
 
@@ -1309,31 +1311,35 @@ struct PhotoMapView: View {
             .accessibilityIdentifier("map.stateBand")
     }
 
-    /// 地図の上の帯1本。`retry` なら右に「もう一度試す」
-    private func statusCapsule(_ text: String, retry: Bool) -> some View {
-        HStack(spacing: 10) {
-            Text(text)
+    /// 現在地の様子の1本。探している間は短い札、使えない・取れなかったはその場で直せる帯（2026-12-22。
+    /// 前は「設定で変更できます」と字で言うだけで、設定を自分で探させていた）
+    @ViewBuilder
+    private func locationBand(_ note: CurrentLocation.Note) -> some View {
+        switch note {
+        case .searching:
+            Text(L("現在地を探しています…", "Finding your location…"))
                 .font(.subheadline)
                 .foregroundStyle(WebTheme.foreground)
-            if retry {
-                // 当たりは**ラベルの中で** 44pt に（ボタンの外の余白は押せない）
-                Button { retryLoad() } label: {
-                    Text(Labels.Common.retry)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(WebTheme.foreground)
-                        .frame(minHeight: WebTheme.minTapTarget)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .disabled(model.isLoading)
-                .opacity(model.isLoading ? 0.4 : 1)
-            }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                // 地図の上の札はガラス（v2 の板 Map・`jpGlass`）
+                .jpGlass(in: Capsule())
+                .padding(.top, JPSpace.xxs)
+        case .off:
+            mapBand(JPStateBand(kind: .empty(symbol: "location.slash"),
+                                title: L("現在地を使えません", "Can't use your location"),
+                                message: L("位置情報がオフになっています", "Location is turned off"),
+                                skin: .glass, actionTitle: L("設定を開く", "Open Settings"),
+                                actionIdentifier: "map.location.settings") {
+                if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+            })
+        case .failed:
+            mapBand(JPStateBand(kind: .partial, title: L("現在地を取れませんでした", "Couldn't get your location"),
+                                skin: .glass, actionTitle: Labels.Common.retry,
+                                actionIdentifier: "map.location.retry") {
+                location.locate()
+            })
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, retry ? 0 : 8)
-        // 地図の上の札はガラス（v2 の板 Map・`jpGlass`）
-        .jpGlass(in: Capsule())
-        .padding(.top, JPSpace.xxs)
     }
 
     /// 🔴 **撮影スポットのピンだけ出ている回も、写真が取れなかったことを言う**
@@ -1347,21 +1353,9 @@ struct PhotoMapView: View {
         return Self.loadFailedText
     }
 
-    /// 現在地の様子。**取れる前・拒否・失敗を言葉にする**（黙って何も起きない状態にしない）。
-    /// ただし拒否・失敗は**ボタンを押した回だけ**——開いたときの自動の回は、
-    /// 写真に合わせた地図がそのまま答えになる（断った人に毎回出さない）
-    private var locationNote: String? {
-        switch location.state {
-        case .idle, .located: return nil
-        case .asking, .locating: return L("現在地を探しています…", "Finding your location…")
-        case .denied:
-            guard location.requestedByUser else { return nil }
-            return L("位置情報が許可されていません（設定で変更できます）",
-                     "Location access is off (you can change it in Settings)")
-        case .failed:
-            guard location.requestedByUser else { return nil }
-            return L("現在地を取れませんでした", "Couldn't get your location")
-        }
+    /// 現在地の様子。**取れる前・拒否・失敗を言葉にする**（黙って何も起きない状態にしない・`CurrentLocation.note`）
+    private var locationNote: CurrentLocation.Note? {
+        CurrentLocation.note(state: location.state, requestedByUser: location.requestedByUser)
     }
 
     /// 「このエリアを検索」。適用中は**数えた結果**と解除の口に変わる。

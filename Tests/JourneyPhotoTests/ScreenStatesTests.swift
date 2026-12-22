@@ -278,7 +278,7 @@ final class ScreenStatesTests: XCTestCase {
                        "} else if choice == .areaEmpty {", "actionTitle: L(\"写真全体を見る\"", "model.clearArea()",
                        "} else if choice == .empty", "} else if choice == .location",
                        "} else if choice == .offlinePinsAndLocation, let note = locationNote {",
-                       "JPStateBand(kind: .offline", "statusCapsule(note, retry: false)",
+                       "JPStateBand(kind: .offline", "locationBand(note)",
                        "} else if choice == .offlinePins {", "前に見たピンだけを出しています"], in: line, "地図の上の帯")
         // 右の操作列に重ねない（2026-12-11: 帯と操作列を同じ段に横に並べる）
         let controls = slice(map, from: "private var topControls: some View", to: "// MARK: - 地図")
