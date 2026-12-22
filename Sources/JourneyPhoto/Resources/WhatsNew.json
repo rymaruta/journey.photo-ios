@@ -2,7 +2,7 @@
   "_comment": "「新しくなったこと」の中身（WhatsNew.swift）。版ごとに1つ足す。version はその項目が初めて入る版（MARKETING_VERSION）。新しい版を上に。destination は home / search / map / mypage（下の札）か passBook / visitedMap / tripPlans（ホームに積む画面）のどれか（無ければ説明だけ）。symbol は SF Symbols の名前。announce: true を付けた版だけ起動でシートを出す（無ければホームの印だけ・札 #628。大きく変わる版にだけ付ける、決めるのは owner）",
   "releases": [
     {
-      "version": "1.5.35",
+      "version": "1.5.36",
       "date": "2026-12-22",
       "items": [
         {
@@ -27,6 +27,50 @@
           "symbol": "paintbrush",
           "title": { "ja": "1枚の色を、ほかの写真にも", "en": "One look for every photo" },
           "detail": { "ja": "投稿の前に1枚の色を直すと、ほかの写真も同じ色にできます。気に入らなければ、その場で元に戻せます。", "en": "Edit the color of one photo and use the same look on the rest. Undo it on the spot if you change your mind." }
+        },
+        {
+          "symbol": "arrow.triangle.2.circlepath.camera",
+          "title": { "ja": "あの日と同じ場所で、もう一度", "en": "Same place, years later" },
+          "detail": { "ja": "前に撮った場所で「構図を重ねて撮る」を開くと、その時の自分の写真を薄く重ねて撮れます。撮ったあとは、指で動かして見くらべられます。使うのは iPhone の中の写真だけです。", "en": "Open the guided camera where you took a photo before and line up the new shot with the old one, then drag to compare. Only photos on your iPhone are used." }
+        },
+        {
+          "symbol": "square.stack",
+          "title": { "ja": "似た写真は、いい1枚だけ", "en": "Similar photos, stacked" },
+          "detail": { "ja": "「旅の下書き」と「今日撮った写真」で、似た写真を1つに重ね、いちばんきれいに撮れた1枚を選んでおきます。押せば見くらべて選び直せます。", "en": "In trip drafts and today's photos, similar shots are stacked with the best one picked for you. Tap a stack to compare and change it." },
+          "destination": "home"
+        },
+        {
+          "symbol": "point.topleft.down.to.point.bottomright.curvepath",
+          "title": { "ja": "同じ順で旅行プランに", "en": "Follow someone's trip" },
+          "detail": { "ja": "ほかの人の「旅の一冊」の下から、同じ場所を同じ順で自分の旅行プランに入れられます。日にちは自分で選べます。", "en": "At the bottom of someone's trip book, turn the same places in the same order into your own plan. You pick the dates." }
+        },
+        {
+          "symbol": "lasso",
+          "title": { "ja": "地図を囲んで旅を作る", "en": "Circle spots on the map" },
+          "detail": { "ja": "旅行プランを作るとき、地図を指でぐるっと囲むと、中の観光スポットをまとめて選べます。", "en": "When you make a trip plan, draw a circle on the map to pick all the photo spots inside." },
+          "destination": "tripPlans"
+        }
+      ]
+    },
+    {
+      "version": "1.5.35",
+      "date": "2026-12-22",
+      "items": [
+        {
+          "symbol": "square.and.arrow.down.on.square",
+          "title": { "ja": "ストーリーを投稿として残す", "en": "Keep a story as a post" },
+          "detail": { "ja": "自分の写真のストーリーの下に「投稿として残す」が出ます。押すと撮影地とひとことが入った投稿の画面が開き、そのまま公開できます。消える前にも一度お知らせします。夜中には鳴りません。", "en": "Tap Keep as post under your photo story. The post screen opens with the place and caption filled in, ready to share. We also remind you once before it disappears, never at night." },
+          "destination": "home"
+        },
+        {
+          "symbol": "squareshape.split.3x3",
+          "title": { "ja": "文字を動かすと目安の線", "en": "Guides while you move text" },
+          "detail": { "ja": "ストーリーで文字やスタンプを指で動かしている間、写真を3つに分ける線が出ます。指を離すと消えます。", "en": "While you move text or stickers on a story, lines split the photo into thirds. They disappear when you let go." }
+        },
+        {
+          "symbol": "text.bubble",
+          "title": { "ja": "分かりやすい言葉に", "en": "Clearer words" },
+          "detail": { "ja": "観光スポットの「光の時刻」は「おすすめの時間」に、予報は「朝焼けと夕焼けの予報」になりました。ほかの画面の言葉も、普段使う言い方にそろえました。", "en": "Words across the app are simpler, including on photo spot pages and in the sunrise and sunset forecast." }
         }
       ]
     },
