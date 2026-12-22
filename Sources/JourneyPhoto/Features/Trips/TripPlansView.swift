@@ -493,11 +493,13 @@ final class TripPlansModel: ObservableObject {
         let run = loadRuns
         // 取り直している間も、取れていた一覧は出したまま（引き下げ更新で消さない）
         if status != .loaded { status = .loading }
+        let ticket = TripPlanMemory.shared.ticket(revision: TripPlanChanges.shared.revision)
         do {
             let list = try await environment.trips.list()
             guard started == writes, run > settledRun else { return }
             settledRun = run
             plans = list
+            TripPlanMemory.shared.adopt(list, ticket: ticket)
             status = .loaded
             // **取れたら前の失敗の文を消す。** 残すと、成功したあとも赤い行が出続ける
             errorMessage = nil
@@ -589,6 +591,7 @@ final class TripPlansModel: ObservableObject {
         // 人が替わった後に返った前の人の書き込みは、次の人の「送っている最中」を外さない
         defer { if myEra == era { busy = nil } }
         lastConflict = false
+        let ticket = TripPlanMemory.shared.ticket(revision: TripPlanChanges.shared.revision)
         do {
             let response = try await call()
             let list = Self.merged(previous: plans, response: response)
@@ -598,6 +601,7 @@ final class TripPlansModel: ObservableObject {
             // 成功した回だけ進める（断られた回に最初の読み込みを捨てると「読み込み中」のまま残る）
             writes += 1
             plans = list
+            TripPlanMemory.shared.adopt(list, ticket: ticket)
             status = .loaded
             return list
         } catch {

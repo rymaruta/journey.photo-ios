@@ -10,9 +10,9 @@ import XCTest
 /// 2026-12-10（owner「曲の枠は少し小さすぎる」）: BGM の行だけ 44 に上げた（格子はその分 16pt 下がる）
 final class ProfileGridFirstTests: XCTestCase {
 
-    /// 🔴 表紙は細く（150・額縁と同じ）。下の 2 割で黒へ溶かす
-    func testCoverIsThin() {
-        XCTAssertEqual(ProfileCover.height, 150)
+    /// 🔴 表紙は 200（2026-12-23 owner。前は 150）・額縁と同じ。下の 2 割で黒へ溶かす
+    func testCoverHeight() {
+        XCTAssertEqual(ProfileCover.height, 200)
         XCTAssertEqual(ProfileCover.height, CoverFrameBand.height, "カバーと額縁で帯の高さが割れている")
         XCTAssertEqual(ProfileCoverFade.fadeStart, 0.8, accuracy: 0.0001)
     }
