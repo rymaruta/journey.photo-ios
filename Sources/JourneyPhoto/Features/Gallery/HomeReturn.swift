@@ -6,8 +6,8 @@ import Foundation
 /// （前は、戻ったときに読み直すのはストーリーの輪だけ）。
 ///
 /// - **3時間以上離れた回だけ。** 短い離席で1ページ目を替えないのは、見ている並びをずらさないための判断（#595）
-/// - **ホームが一番上に出ていて、シートも出ていないときだけ。** 詳細を積んだまま並びを替えると、開いている詳細が閉じる。
-///   そのとき読み直せなかった回は離れた時刻を持ち続け、次に前面へ戻ってホームが出ていれば読み直す
+/// - **ホームに着いたときに読む。** 戻ったときにホームが一番上に出ていて、シートも出ていなければその場で。
+///   別のタブや詳細を開いたまま離れた人は、ホームに着いたとき（詳細を積んだまま並びを替えると、開いている詳細が閉じる）
 /// - 圏外なら読まない（電波が戻ったときの読み直し・`HomeReconnect` が拾う）
 struct HomeReturn: Equatable {
 
@@ -15,6 +15,8 @@ struct HomeReturn: Equatable {
 
     /// 離れた時刻（読み直しがまだなら、いちばん古い回のもの）
     private(set) var leftAt: Date?
+    /// 長く離れて戻ったのに、まだ読み直していない
+    private(set) var owesRefresh = false
 
     mutating func left(at now: Date = Date()) {
         if leftAt == nil { leftAt = now }
@@ -27,9 +29,20 @@ struct HomeReturn: Equatable {
             self.leftAt = nil
             return false
         }
+        owesRefresh = true
         return isOnTop && !offline
     }
 
+    /// ホームに着いた（別のタブ・詳細から戻った）。読み直すなら true
+    func refreshesOnLanding(offline: Bool) -> Bool { owesRefresh && !offline }
+
     /// 写真を読み直した（引き下げ・「もう一度」も）
-    mutating func refreshed() { leftAt = nil }
+    /// - Returns: 長く離れたあとの読み直しだったか（フィードを新しい写真から並べ直す）
+    mutating func refreshed() -> Bool {
+        defer {
+            leftAt = nil
+            owesRefresh = false
+        }
+        return owesRefresh
+    }
 }

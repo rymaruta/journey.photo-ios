@@ -52,10 +52,18 @@ final class AccountListSync {
     /// 全部取れた最後の同期（誰の・始めた時刻）
     private var last: (owner: String, at: Date)?
     private var running = 0
+    /// 同期の最中に裏から戻った人（その回が揃わずに終わったら、もう1回取る）
+    private var returnedWhileRunning: String?
 
-    /// 裏から戻ったこの人の控えを取り直すか。同期の最中は始めない。**前の同期が途中で落ちていたら待たずに取り直す**
-    func isDue(owner: String, now: Date = Date()) -> Bool {
-        guard running == 0 else { return false }
+    /// 裏から戻った。この人の控えを取り直すなら true。**前の同期が途中で落ちていたら待たずに取り直す**。
+    ///
+    /// 同期の最中は始めず、印だけ残す——裏にいる間に通信が切れて落ちていることがあり、その回が揃わなければ
+    /// `run` が続けてもう1回取る（前は、次に裏から戻るまで古いままだった）
+    func returned(owner: String, now: Date = Date()) -> Bool {
+        guard running == 0 else {
+            returnedWhileRunning = owner
+            return false
+        }
         guard let last, last.owner == owner else { return true }
         return now.timeIntervalSince(last.at) >= Self.interval
     }
@@ -66,11 +74,26 @@ final class AccountListSync {
     ///   - isCurrent: いまもその人がログインしているか。**待つたびに見る**（返ってくる間に人が替わったら書かない）
     ///   - blocksApplied: ブロックを入れ替えた（公開一覧の側へ「見せない」を渡す）
     ///   - beforeWishes: 行きたい場所の前に**必ず1回**呼ぶ（起動ではここで少し待つ）。false なら続けない
-    func run(owner: String, marks: Marks, stores: Stores, server: Server, now: Date = Date(),
+    func run(owner: String, marks: Marks, stores: Stores, server: Server, now: () -> Date = Date.init,
              isCurrent: () -> Bool, blocksApplied: () async -> Void,
              beforeWishes: () async -> Bool = { true }) async {
         running += 1
         defer { running -= 1 }
+        var done = await runOnce(owner: owner, marks: marks, stores: stores, server: server, startedAt: now(),
+                                 isCurrent: isCurrent, blocksApplied: blocksApplied, beforeWishes: beforeWishes)
+        while !done, returnedWhileRunning == owner, !Task.isCancelled, isCurrent() {
+            returnedWhileRunning = nil
+            let again = Self.marks(of: stores, keepingSince: now().addingTimeInterval(-Self.recentEdits))
+            done = await runOnce(owner: owner, marks: again, stores: stores, server: server, startedAt: now(),
+                                 isCurrent: isCurrent, blocksApplied: blocksApplied, beforeWishes: { true })
+        }
+        if returnedWhileRunning == owner { returnedWhileRunning = nil }
+    }
+
+    /// - Returns: 全部の一覧が揃ったか
+    private func runOnce(owner: String, marks: Marks, stores: Stores, server: Server, startedAt: Date,
+                         isCurrent: () -> Bool, blocksApplied: () async -> Void,
+                         beforeWishes: () async -> Bool) async -> Bool {
         var complete = true
 
         func fetch(_ load: () async throws -> [String]) async -> [String]? {
@@ -94,8 +117,9 @@ final class AccountListSync {
         if let ids = await fetch(server.likes) {
             stores.favorites.replace(with: ids, for: owner, since: marks.likes)
         }
-        guard await beforeWishes(), !Task.isCancelled, isCurrent() else { return }
-        guard await server.wishes(marks.wishes), complete, isCurrent() else { return }
-        last = (owner, now)
+        guard await beforeWishes(), !Task.isCancelled, isCurrent() else { return false }
+        guard await server.wishes(marks.wishes), complete, isCurrent() else { return false }
+        last = (owner, startedAt)
+        return true
     }
 }

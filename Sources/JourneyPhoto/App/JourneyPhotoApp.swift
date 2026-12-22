@@ -288,7 +288,7 @@ struct JourneyPhotoApp: App {
                         await push.use(userId: userId)
                         // 前の同期から30分以上なら、ブロック・保存・いいね・行きたい場所を取り直す（`AccountListSync`）。
                         // 待っている間に押した分も残すよう、印は取りに行く直前に取る
-                        guard let userId, auth.userId == userId, accountSync.isDue(owner: userId) else { return }
+                        guard let userId, auth.userId == userId, accountSync.returned(owner: userId) else { return }
                         let recent = Date().addingTimeInterval(-AccountListSync.recentEdits)
                         await syncAccountLists(owner: userId,
                                                marks: AccountListSync.marks(of: accountStores, keepingSince: recent))
@@ -359,10 +359,12 @@ struct JourneyPhotoApp: App {
                     guard !auth.isResolving, !auth.isSignedOutUncertain else { return }
                     // **期限切れのログアウトでも捨てない**（同じ人が入り直せば送り直せる）。
                     // 別の人が入ったときは、その人の ID で `userChanged` が捨てる
-                    if auth.userId == nil, auth.signedOutByExpiry { return }
-                    StoryUploadCenter.shared.userChanged(to: auth.userId)
-                    // 写真の投稿も同じ（裏で送る係・2026-11-18 案 B2）。別の人が入ったら持っている投稿を手放す
-                    PostUploadCenter.shared.userChanged(to: auth.userId)
+                    // **ここで終わらない**——下の意見箱の下書きは、期限切れのまま開き直した回にも送る
+                    if auth.userId != nil || !auth.signedOutByExpiry {
+                        StoryUploadCenter.shared.userChanged(to: auth.userId)
+                        // 写真の投稿も同じ（裏で送る係・2026-11-18 案 B2）。別の人が入ったら持っている投稿を手放す
+                        PostUploadCenter.shared.userChanged(to: auth.userId)
+                    }
                     discardOrphanTransfers()
                     // 意見箱: 起動し直した直後（ログインの確かめが済んだ時）にも、送れていない下書きを1回送る
                     // （2026-11-11 確かめ役の指摘。前面に戻る・電波が戻るだけだと、閉じて開き直した回に送らない）

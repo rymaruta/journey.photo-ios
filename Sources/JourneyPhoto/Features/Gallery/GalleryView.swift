@@ -481,10 +481,16 @@ struct GalleryView: View {
         // 合図が来ない変わり方がある——すでに「消した」印の付いた写真を消した・
         // 下書きを公開にした（`hidden.revision` が進まない）。
         // `reloadHidden` は自分の写真も読むので、その回は二重に取りに行かない
+        // 長く離れて戻ったときに別のタブ・詳細を開いていた回は、ここで読み直す（`HomeReturn`・自分の写真もこの中で読む）
+        let staleOnLanding = away.refreshesOnLanding(offline: connectivity.isOffline)
         if needsReload {
             reloadHidden()
-        } else if reloadMy {
+        } else if reloadMy, !staleOnLanding {
             reloadMyPhotos()
+        }
+        if staleOnLanding {
+            reloadAfterReconnect = false
+            refreshAfterLongAway()
         }
         // 出ていない間に電波が戻った（2026-11-12 第2章・`HomeReconnect`）。前に見た写真の帯を残さない
         if HomeReconnect.reloadOnLanding(pending: reloadAfterReconnect, offline: connectivity.isOffline) {
@@ -919,11 +925,7 @@ struct GalleryView: View {
     private func refreshAfterLongAway() {
         if topCardsAway { scrollToTopRequests &+= 1 }
         staleRefresh?.cancel()
-        staleRefresh = Task {
-            await refreshAll()
-            guard !Task.isCancelled else { return }
-            discoverRestarts &+= 1
-        }
+        staleRefresh = Task { await refreshAll() }
     }
 
     private func refreshAll() async {
@@ -935,9 +937,10 @@ struct GalleryView: View {
         // 上に出したフォロー中の人の写真は、引き下げたら上から外す（並べる基準を覚えた所まで進める）
         followingBaseline.capture(viewer: auth.userId, store: followingSeenStore)
         await model.load(force: true)
-        // 取り消された（読んでいる間に写真を開いた）回は何も書いていない。離れた時刻を持ち続け、次に戻ったときに読み直す
+        // 取り消された（読んでいる間に写真を開いた）回は何も書いていない。離れた時刻を持ち続け、次にホームに着いたときに読み直す
         guard !Task.isCancelled else { return }
-        away.refreshed()
+        // 🔴 並べ直しの合図は写真が入った直後に出す。後ろの通信を待つと、合図の無い並べ直しが先に走って2回動く
+        if away.refreshed() { discoverRestarts &+= 1 }
         // **フォロー一覧も取り直す**（取れなかった回の出口は引き下げ）
         if let userId = auth.userId {
             let ticket = model.beginFollowingFetch()

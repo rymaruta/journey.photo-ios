@@ -1648,6 +1648,50 @@ for _path in sorted((ROOT / "Sources/JourneyPhoto").rglob("*.swift")):
 if len(_account_seen) < 25:
     fail(f"人ごとの控えの見張りが {len(_account_seen)} 個の型しか見つけていません（鍵の書き方が変わったら、見張りも直す）")
 
+# ---- 長く使い続ける人のためのつなぎ（2026-12-22）---------------------------------------
+# 判断は単体テスト（`LongUse*Tests`・`AccountListSyncTests`）が値で見る。ここは「起動と画面がそれを呼んでいるか」だけ。
+# 呼び出しを消しても単体テストは緑のままなので、行ごと消えたら落とす
+def _code_of(path):
+    return "\n".join(line for line in _src(path).splitlines() if not line.lstrip().startswith("//"))
+
+
+def _between(code, start, end, where):
+    """`start` から次の `end` まで。見つからなければ落とす（空を返す）"""
+    head = code.find(start)
+    tail = code.find(end, head + len(start)) if head >= 0 else -1
+    if tail < 0:
+        fail(f"{where}: `{start}` から `{end}` までが見つかりません（形を変えたら、Tools/check-config.py のつなぎの見張りも直す）")
+        return ""
+    return code[head:tail]
+
+
+_app_code = _code_of("App/JourneyPhotoApp.swift")
+_home_code = _code_of("Features/Gallery/GalleryView.swift")
+_on_active = _between(_app_code, ".onChange(of: scenePhase)", ".task(id: auth.state)", "JourneyPhotoApp.swift")
+_uploads = _between(_app_code, "StoryUploadCenter.shared.configure(", "offlineTrips.use(userId:", "JourneyPhotoApp.swift")
+_launch = _app_code[_app_code.find("AccountListSync.marks(of: accountStores)\n"):]
+_home_phase = _between(_home_code, ".onChange(of: scenePhase)", ".task {", "GalleryView.swift")
+_home_land = _between(_home_code, "private func landOnScreen(", "private func reloadMyPhotos(", "GalleryView.swift")
+_home_refresh = _between(_home_code, "private func refreshAll()", "beginFollowingFetch()", "GalleryView.swift")
+_long_use_wiring = [
+    (_on_active, r"accountSync\.returned\(owner:.*syncAccountLists\(", "JourneyPhotoApp.swift: 裏から戻ったときに、ブロックなどの控えを取り直していない"),
+    (_launch, r"await syncAccountLists\(owner: owner, marks: marks", "JourneyPhotoApp.swift: 起動のときに、ブロックなどの控えを合わせていない"),
+    (_app_code, r"\bTempFileSweep\.run\(\)", "JourneyPhotoApp.swift: 起動の後に、残った一時ファイルを片づけていない"),
+    (_uploads, r"FeedbackOutboxRunner\.flush\(", "JourneyPhotoApp.swift: 開き直した直後に、意見箱の下書きを送っていない"),
+    (_home_phase, r"away\.left\(\).*away\.returned\(.*refreshAfterLongAway\(\)", "GalleryView.swift: 長く離れて戻ったときに、ホームの写真を読み直していない"),
+    (_home_land, r"away\.refreshesOnLanding\(.*refreshAfterLongAway\(\)", "GalleryView.swift: 別のタブや詳細からホームに着いたときに、長く離れた回の読み直しをしていない"),
+    (_home_refresh, r"model\.load\(force: true\).*if away\.refreshed\(\) \{ discoverRestarts &\+= 1 \}",
+     "GalleryView.swift: フィードを並べ直す合図を、写真を読んだ直後（フォロー一覧の通信より前）に出していない"),
+    (_home_code, r"restarts: discoverRestarts\b", "GalleryView.swift: 並べ直す合図をフィードに渡していない"),
+    (_between(_home_code, ".onDisappear {", "model.leaveScreen()", "GalleryView.swift"), r"staleRefresh\?\.cancel\(\)",
+     "GalleryView.swift: 画面を離れても読み直しを止めていない（開いたばかりの詳細が閉じる）"),
+]
+for _code, _pattern, _why in _long_use_wiring:
+    if not re.search(_pattern, _code, re.S):
+        fail(_why)
+if re.search(r"signedOutByExpiry\s*\{\s*return\s*\}", _uploads[:_uploads.find("FeedbackOutboxRunner.flush(")]):
+    fail("JourneyPhotoApp.swift: 期限切れのまま開き直した回に、意見箱の下書きを送る前に終わっている")
+
 # ---- 結果 -----------------------------------------------------------------
 if errors:
     for message in errors:

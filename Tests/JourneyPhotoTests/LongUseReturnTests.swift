@@ -21,8 +21,22 @@ final class LongUseReturnTests: XCTestCase {
         away.left(at: left)
         XCTAssertTrue(away.returned(at: left.addingTimeInterval(3 * 3600), isOnTop: true, offline: false),
                       "3時間離れたのに古い写真のまま")
-        away.refreshed()
+        XCTAssertTrue(away.refreshed(), "フィードを並べ直す合図が出ない")
         XCTAssertNil(away.leftAt)
+        XCTAssertFalse(away.refreshed(), "ふつうの引き下げでもフィードを並べ直している")
+    }
+
+    /// 🔴 別のタブや詳細を開いたまま離れた人は、ホームに着いたときに1回読む
+    func testHomeRefreshesOnLandingWhenAnotherScreenWasOpen() {
+        var away = HomeReturn()
+        XCTAssertFalse(away.refreshesOnLanding(offline: false), "ふつうに戻ったときまで並びを替えている")
+        away.left(at: left)
+        XCTAssertFalse(away.refreshesOnLanding(offline: false), "離れた途端に読み直そうとしている")
+        XCTAssertFalse(away.returned(at: left.addingTimeInterval(4 * 3600), isOnTop: false, offline: false))
+        XCTAssertFalse(away.refreshesOnLanding(offline: true))
+        XCTAssertTrue(away.refreshesOnLanding(offline: false), "ホームに着いても昨日の写真のまま")
+        XCTAssertTrue(away.refreshed())
+        XCTAssertFalse(away.refreshesOnLanding(offline: false), "着くたびに読み直している")
     }
 
     /// 詳細やシートを開いたまま戻った・圏外の回は読まず、次に戻ったときに読む
@@ -99,7 +113,7 @@ final class AccountListSyncTests: XCTestCase {
     private func run(_ sync: AccountListSync, _ server: AccountListSync.Server, owner: String = "u1", at date: Date? = nil,
                      marks: AccountListSync.Marks? = nil, isCurrent: @escaping () -> Bool = { true }) async {
         await sync.run(owner: owner, marks: marks ?? AccountListSync.marks(of: stores), stores: stores, server: server,
-                       now: date ?? now, isCurrent: isCurrent, blocksApplied: { self.calls.append("applied") })
+                       now: { date ?? self.now }, isCurrent: isCurrent, blocksApplied: { self.calls.append("applied") })
     }
 
     /// 🔴 ブロックを最初に、1本ずつ順に（同時に出さない）
@@ -113,11 +127,11 @@ final class AccountListSyncTests: XCTestCase {
 
     func testDueAfterThirtyMinutes() async {
         let sync = AccountListSync()
-        XCTAssertTrue(sync.isDue(owner: "u1", now: now))
+        XCTAssertTrue(sync.returned(owner: "u1", now: now))
         await run(sync, server())
-        XCTAssertFalse(sync.isDue(owner: "u1", now: now.addingTimeInterval(29 * 60)), "戻るたびに取り直している")
-        XCTAssertTrue(sync.isDue(owner: "u1", now: now.addingTimeInterval(30 * 60)))
-        XCTAssertTrue(sync.isDue(owner: "u2", now: now), "別の人の時刻で待たせている")
+        XCTAssertFalse(sync.returned(owner: "u1", now: now.addingTimeInterval(29 * 60)), "戻るたびに取り直している")
+        XCTAssertTrue(sync.returned(owner: "u1", now: now.addingTimeInterval(30 * 60)))
+        XCTAssertTrue(sync.returned(owner: "u2", now: now), "別の人の時刻で待たせている")
     }
 
     /// 取れなかった一覧があれば、控えは残し、30分待たずに取り直す
@@ -127,15 +141,40 @@ final class AccountListSyncTests: XCTestCase {
         await run(sync, server(blocks: nil))
         XCTAssertEqual(stores.hidden.blockedUserIds, ["前から"], "取れなかったのに空にしている")
         XCTAssertEqual(stores.favorites.ids, ["l"], "1つ落ちたら残りも止まっている")
-        XCTAssertTrue(sync.isDue(owner: "u1", now: now), "落ちた回を合わせ終えたことにしている")
+        XCTAssertTrue(sync.returned(owner: "u1", now: now), "落ちた回を合わせ終えたことにしている")
     }
 
     /// 同期の最中に戻ってきても、もう1本始めない
     func testDoesNotStartTwiceAtOnce() async {
         let sync = AccountListSync()
         var due: [Bool] = []
-        await run(sync, server(during: { due.append(sync.isDue(owner: "u1", now: self.now)) }))
+        await run(sync, server(during: { due.append(sync.returned(owner: "u1", now: self.now)) }))
         XCTAssertEqual(due, [false, false, false])
+    }
+
+    /// 🔴 同期の途中で裏へ回って落ちた回は、戻っていれば続けてもう1回だけ取る
+    func testReturnDuringABrokenRunFetchesOnceMore() async {
+        let sync = AccountListSync()
+        var tries = 0
+        let base = server()
+        let flaky = AccountListSync.Server(blocks: {
+            tries += 1
+            if tries == 1 {
+                XCTAssertFalse(sync.returned(owner: "u1", now: self.now))
+                throw URLError(.networkConnectionLost)
+            }
+            return ["いや"]
+        }, saves: base.saves, likes: base.likes, wishes: base.wishes)
+        await run(sync, flaky)
+        XCTAssertEqual(tries, 2, "次に裏から戻るまで取り直さない")
+        XCTAssertEqual(stores.hidden.blockedUserIds, ["いや"])
+        XCTAssertFalse(sync.returned(owner: "u1", now: now))
+
+        // 戻っていなければ、落ちたままで終わる（使っていない間に繰り返さない）
+        tries = 0
+        await run(AccountListSync(), .init(blocks: { tries += 1; throw URLError(.timedOut) }, saves: base.saves,
+                                           likes: base.likes, wishes: base.wishes))
+        XCTAssertEqual(tries, 1)
     }
 
     /// 途中で人が替わったら書かない・合わせ終えたことにしない
@@ -145,7 +184,7 @@ final class AccountListSyncTests: XCTestCase {
         await run(sync, server(during: { current = false; self.use("u2") }), isCurrent: { current })
         XCTAssertTrue(stores.hidden.blockedUserIds.isEmpty)
         XCTAssertEqual(calls, ["blocks>", "blocks<"], "替わった後も取りに行っている")
-        XCTAssertTrue(sync.isDue(owner: "u1", now: now))
+        XCTAssertTrue(sync.returned(owner: "u1", now: now))
     }
 
     /// 🔴 **戻る直前に押したいいねを消さない。** 取りに行く前に押していても、サーバーにまだ書かれていないことがある
