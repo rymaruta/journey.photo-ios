@@ -69,6 +69,8 @@ final class TripCreateModel: ObservableObject {
     @Published private(set) var selected: [String] = []
     /// 鍵 → 場所（行きたい場所・写真から選んだ場所・はじめから渡された場所）
     @Published private(set) var known: [String: TripDraft.Place] = [:]
+    /// 「スクショから見つける」で足した場所（足した順。外しても一覧に残す）
+    @Published private(set) var found: [TripDraft.Place] = []
     @Published var tab: Tab = .wishlist
     @Published var start: String?
     @Published var end: String?
@@ -116,6 +118,14 @@ final class TripCreateModel: ObservableObject {
         known[place.id] = place
         guard !selected.contains(place.id), !isFull else { return }
         selected.append(place.id)
+    }
+
+    /// スクショから見つけた場所を足す。行きたい場所に無い所も、行き先の段の一覧で外したり戻したりできるように覚えておく
+    func addFound(_ places: [TripDraft.Place]) {
+        for place in places {
+            if !found.contains(where: { $0.id == place.id }) { found.append(place) }
+            add(place)
+        }
     }
 
     /// 外す（「行きたい」からは外さない）。写真から選んだ場所は札の決めごとからも外す
@@ -204,6 +214,8 @@ struct TripCreatePickStep: View {
     @State private var failed = false
     /// 「もう一度試す」で読み直す
     @State private var attempt = 0
+    /// 「スクショから見つける」（見つかった場所を、この行き先に足す）
+    @State private var showScreenshots = false
 
     private var choices: [TripDraft.Place] {
         TripPlanText.choices(wishlistKeys: wishlist.spotIds, places: places, index: index)
@@ -226,7 +238,17 @@ struct TripCreatePickStep: View {
 
             switch model.tab {
             case .wishlist:
-                ScrollView { wishlistList.padding(.horizontal, JPSpace.gutter).padding(.bottom, JPSpace.xl) }
+                ScrollView {
+                    VStack(alignment: .leading, spacing: JPSpace.s) {
+                        VStack(spacing: 0) {
+                            ScreenshotEntryRow { showScreenshots = true }
+                            foundList
+                        }
+                        wishlistList
+                    }
+                    .padding(.horizontal, JPSpace.gutter)
+                    .padding(.bottom, JPSpace.xl)
+                }
             case .photos:
                 TripPickerView(model: model.picker)
             }
@@ -251,6 +273,7 @@ struct TripCreatePickStep: View {
             .accessibilityIdentifier("tripCreate.next")
             .jpBottomBar()
         }
+        .navigationDestination(isPresented: $showScreenshots) { ScreenshotPlacesView(trip: model) }
         .task(id: attempt) {
             guard !loaded else { return }
             let fetchedIndex = try? await environment.spots.fetchIndex()
@@ -294,15 +317,26 @@ struct TripCreatePickStep: View {
                     .font(JPFont.caption)
                     .foregroundStyle(WebTheme.text3)
                     .padding(.bottom, JPSpace.xs)
-                ForEach(rows) { place in
-                    TripChoiceRow(place: place, isOn: model.isSelected(place.id),
-                                  locked: model.isFull && !model.isSelected(place.id)) {
-                        if !model.toggle(place) {
-                            toasts.show(L("選べるのは\(TripPicker.pickMax)か所までです",
-                                          "You can pick up to \(TripPicker.pickMax) places."), kind: .failure)
-                        }
-                    }
-                }
+                ForEach(rows) { choiceRow($0) }
+            }
+        }
+    }
+
+    /// スクショから足した場所（行きたい場所にある分は下の一覧に出るので、ここには出さない）
+    @ViewBuilder
+    private var foundList: some View {
+        if !model.found.isEmpty {
+            let wished = Set(choices.map(\.id))
+            ForEach(model.found.filter { !wished.contains($0.id) }) { choiceRow($0) }
+        }
+    }
+
+    private func choiceRow(_ place: TripDraft.Place) -> some View {
+        TripChoiceRow(place: place, isOn: model.isSelected(place.id),
+                      locked: model.isFull && !model.isSelected(place.id)) {
+            if !model.toggle(place) {
+                toasts.show(L("選べるのは\(TripPicker.pickMax)か所までです",
+                              "You can pick up to \(TripPicker.pickMax) places."), kind: .failure)
             }
         }
     }

@@ -53,6 +53,38 @@ enum WishlistSync {
         return outcome
     }
 
+    /// まとめて入れた結果
+    struct Batch: Equatable {
+        /// 入れられた鍵（送った順）
+        var added: [String] = []
+        /// 入れられなかった鍵。控えは戻してある（画面は選んだまま残して、もう一度押せるようにする）
+        var failed: [String] = []
+    }
+
+    /// いくつかを続けて入れる（「スクショから見つける」・2026-12-22）。サーバーの口は1件ずつなので1件ずつ順に送り、
+    /// 途中の1件が失敗しても残りは送る。**途中で人が替わったら、残りはその人の控えに入れない**
+    static func addAll(_ keys: [String], store: WishlistStore, service: SavedSpotService) async -> Batch {
+        let owner = store.owner
+        var batch = Batch()
+        for key in keys {
+            guard store.owner == owner else {
+                batch.failed.append(key)
+                continue
+            }
+            if store.contains(key), !store.isSending(key) {
+                batch.added.append(key)
+                continue
+            }
+            switch await set(key, wanted: true, store: store, service: service) {
+            case .synced, .local:
+                batch.added.append(key)
+            case .failed, .removedOnThisDevice, .ignored:
+                batch.failed.append(key)
+            }
+        }
+        return batch
+    }
+
     private static func apply(_ key: String, wanted: Bool,
                               store: WishlistStore, service: SavedSpotService) async -> Outcome {
         guard !key.isEmpty, !store.isSending(key) else { return .ignored }
