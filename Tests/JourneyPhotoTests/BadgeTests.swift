@@ -603,6 +603,13 @@ final class BadgeNotificationTests: XCTestCase {
         XCTAssertNil(NotificationText.thumbnailURL(n))
     }
 
+    /// 季節のメダルのお知らせの行（実際に一覧に出る形）。名前に「メダル」が入らないので二重にならない（2026-12-21）
+    func testSeasonBadgeLineIsNotDoubled() throws {
+        let n = try notification(#"{"type":"badge","key":"proAutumn2026","tier":1}"#)
+        let line = try XCTUnwrap(NotificationText.badgeLine(n))
+        XCTAssertEqual(line.plain, L("秋 2026のメダルを手に入れました", "Autumn 2026 medal earned"))
+    }
+
     /// 知らない鍵・鍵の無いメダルは**出さない**（既定の文言で嘘を出さない）
     func testUnknownBadgeIsNotShown() throws {
         let unknown = try notification(#"{"type":"badge","key":"springChapter","tier":1}"#)

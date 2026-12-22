@@ -115,7 +115,7 @@ final class AskFormTests: XCTestCase {
         let ledger = try AskSamples.ledger()
         let kagawa = [ledger[0], ledger[1]]
         let cards = AskNextAsks.make(for: answer(spots: kagawa.map(\.spotId)), layout: .spotCarousel, spots: kagawa)
-        XCTAssertEqual(cards.first, "この中で夕方の斜光に向く所は？")
+        XCTAssertEqual(cards.first, "この中で夕方に向く所は？")
         XCTAssertTrue(cards.contains("香川で2日の旅行プランにして"))
         XCTAssertEqual(AskEntry.route("香川で2日の旅行プランにして"), .tripPlan, "旅行プランの次に頼めることが旅行プランの AI へ行かない")
         let wide = AskNextAsks.make(for: answer(spots: [ledger[2].spotId]), layout: .spotWide, spots: [ledger[2]])

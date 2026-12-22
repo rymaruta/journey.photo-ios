@@ -17,6 +17,9 @@ import UIKit
 /// 欄の中身もそのまま、理由の下の主ボタンが「もう一度送る」になる（押す回数 1）。閉じても、次に開いたら欄に戻る。
 /// 自動の送り直しには乗せない（同じ理由で断られ続ける）。要らなければ欄を空にして閉じれば消える。
 struct FeedbackSheet: View {
+    /// 書く欄の名前。Web の意見の欄（`app/feedback/page.tsx`）と同じ「ご意見」（2026-12-21。前は「内容」で Web と割れていた）
+    nonisolated static var fieldTitle: String { L("ご意見", "Your feedback") }
+
 
     /// どの画面から開いたか（英数字の短い名前。サーバーの `screen`）
     let screen: String
@@ -65,7 +68,7 @@ struct FeedbackSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: JPSpace.s) {
                     // 2026-12-10 判断（設定の案 A）: 欄の名前は「内容」（12行まで広がり長く書けるのに「ひとこと」は短い文を思わせた）
-                    JPField(L("内容", "Your feedback"), multiline: true) {
+                    JPField(Self.fieldTitle, multiline: true) {
                         JPTextField(L("困ったこと、欲しい機能など、自由にどうぞ",
                                     "Anything you got stuck on or would like to see"),
                                   text: $text, axis: .vertical)

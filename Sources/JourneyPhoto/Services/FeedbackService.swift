@@ -129,7 +129,7 @@ struct FeedbackService {
 
     /// 本文は届いたが、写真だけ送れなかった（署名つき PUT が 4xx・署名が読めない）。**送り直さない**
     struct PhotoFailed: LocalizedError, Equatable {
-        var errorDescription: String? { L("ひとことは届きました。写真は送れませんでした", "Your note arrived, but the photo couldn't be sent.") }
+        var errorDescription: String? { L("ご意見は届きました。写真は送れませんでした", "Your note arrived, but the photo couldn't be sent.") }
     }
 
     /// アプリの版（設定の最下部と同じ「1.1.20 (3)」の形）
