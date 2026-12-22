@@ -55,6 +55,58 @@ struct HomeOfflineState: View {
     }
 }
 
+/// 圏外のホームの「圏外で開ける旅」（最高の案「新しい案」3・2026-12-21 ひゃんさん「まかせる」）。
+///
+/// 山や島で電波が無いときにいちばん要るのは、端末に保存した旅（地図と行き先）。前は ≡ のメニュー、設定、旅行プランの一覧の
+/// 頭からしか開けなかった。**保存した旅があるときだけ**、圏外の状態と帯の下に出す（無い人には何も足さない）。
+/// 押す回数: 今 3（タブ → 旅行プラン → 旅）→ 案 1
+struct HomeOfflineTrips: View {
+    @EnvironmentObject private var offline: OfflineTripStore
+
+    /// 出す数の上限（多い人は一覧へ）
+    static let limit = 3
+
+    var body: some View {
+        let saved = offline.saved
+        if !saved.isEmpty {
+            VStack(alignment: .leading, spacing: JPSpace.xs) {
+                JPEyebrowLine(Self.heading)
+                JPCard {
+                    ForEach(Array(saved.prefix(Self.limit).enumerated()), id: \.element.id) { i, manifest in
+                        if i > 0 { JPCardDivider() }
+                        NavigationLink {
+                            OfflineTripView(manifest: manifest, preview: false)
+                        } label: {
+                            // 札の中の左右は行の部品（`JPRowLabel`）と同じ 14
+                            OfflineTripRowLabel(manifest: manifest)
+                                .padding(.horizontal, 14)
+                        }
+                        .buttonStyle(JPRowButtonStyle())
+                    }
+                    if saved.count > Self.limit {
+                        JPCardDivider()
+                        NavigationLink { OfflineSavedView() } label: {
+                            JPRowLabel(title: L("すべて見る（\(saved.count)件）", "See all (\(saved.count))"))
+                        }
+                        .buttonStyle(JPRowButtonStyle())
+                    }
+                }
+                Text(Self.note)
+                    .font(JPFont.caption)
+                    .foregroundStyle(WebTheme.text3)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.horizontal, JPSpace.gutter)
+            .padding(.vertical, JPSpace.s)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("home.offline.trips")
+        }
+    }
+
+    static var heading: String { OfflineTripText.featureName }
+    static var note: String { L("電波が無くても、地図と行き先は開けます", "Maps and stops open without a signal") }
+}
+
 /// 電波が戻ったときにホームを読み直すかの決まり（2026-11-12・確かめ役の指摘）。
 ///
 /// 画面に出ている間に戻ればすぐ読み直す。**別のタブ・上に詳細を積んでいる間に戻ったら印だけ立て**、
