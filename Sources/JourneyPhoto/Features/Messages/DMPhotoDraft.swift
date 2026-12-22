@@ -133,10 +133,16 @@ enum DMSendRules {
         canSend && !offline && !sending && (!draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || hasPhoto)
     }
 
-    /// 送れたあと、打ちかけの文を忘れるか。**打った文の1通だけ**（「＋」から送った1通は欄の文ではない）。
+    /// 送り始めたら、欄の打ちかけの控えから外すか（送り終えるまでは `DMOutbox` が持つ）。**打った文の1通だけ**（「＋」から送った1通は欄の文ではない）。
     /// 写真の札を付けて欄から送った1通も打った文（`attached` は立てない）
     static func forgetsTypingDraft(_ item: DMOutgoing?) -> Bool {
         item?.attached != true
+    }
+
+    /// 断られたとき、会話を見ていなければ、欄に戻さず外しもせずに訳を付けて残す（開いたときに何が送れなかったか分かる・
+    /// 2026-12-21）。「もう一度送る」を押せば、見ている間の断りとして扱う。会話ごと見られないときはそのまま
+    static func shown(_ refusal: Refusal, isShowing: Bool) -> Refusal {
+        isShowing || refusal == .unavailable ? refusal : .retry
     }
 
     /// 断られたあとの扱い

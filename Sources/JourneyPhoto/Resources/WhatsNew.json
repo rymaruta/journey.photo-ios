@@ -2,7 +2,7 @@
   "_comment": "「新しくなったこと」の中身（WhatsNew.swift）。版ごとに1つ足す。version はその項目が初めて入る版（MARKETING_VERSION）。新しい版を上に。destination は home / search / map / mypage（下の札）か passBook / visitedMap / tripPlans（ホームに積む画面）のどれか（無ければ説明だけ）。symbol は SF Symbols の名前。announce: true を付けた版だけ起動でシートを出す（無ければホームの印だけ・札 #628。大きく変わる版にだけ付ける、決めるのは owner）",
   "releases": [
     {
-      "version": "1.5.34",
+      "version": "1.5.35",
       "date": "2026-12-22",
       "items": [
         {
@@ -63,6 +63,28 @@
             "ja": "押したお知らせは、その場で未読の点が消えます。いいね、コメント、フォローのチップに未読の数が出ます。",
             "en": "Tapping an item clears its unread dot right away. The Likes, Comments and Follows chips show unread counts."
           }
+        }
+      ]
+    },
+    {
+      "version": "1.5.34",
+      "date": "2026-12-22",
+      "items": [
+        {
+          "symbol": "square.stack",
+          "title": { "ja": "まとめて出した投稿を、まとめて直す", "en": "Edit a whole post at once" },
+          "detail": { "ja": "何枚かで出した投稿の題や説明を、一度に全部の写真へ反映できます。消すときは、1枚だけか全部かを選べます。投稿したあとの曲も、編集の画面で変えられます。", "en": "Change the title or description once and apply it to every photo in the post. When you delete, choose just one photo or all of them. You can also change the song after posting." }
+        },
+        {
+          "symbol": "location.north.line",
+          "title": { "ja": "旅の当日がもっと正確に", "en": "A more accurate trip day" },
+          "detail": { "ja": "「旅のいま」の時刻が日程の画面と同じになりました。旅の途中で「旅行プランに入れる」を押すと、いまの旅と今日が先に選ばれます。旅行プランの題はあとから直せて、日付を変えると日の数も合います。", "en": "Trip now shows the same times as your plan. While you travel, Add to a trip starts with the current trip and today. You can rename a trip, and changing its dates adjusts the number of days." },
+          "destination": "tripPlans"
+        },
+        {
+          "symbol": "bubble.left.and.bubble.right",
+          "title": { "ja": "送れなかったメッセージが残る", "en": "Unsent messages stay" },
+          "detail": { "ja": "電波が無くて送れなかった写真や文は、会話を開き直しても残り、そのまま送り直せます。会話で届いた写真や観光スポットのリンクは、アプリの中で開きます。", "en": "Photos and text that failed to send stay in the chat so you can try again. Links to photos and spots now open inside the app." }
         }
       ]
     },

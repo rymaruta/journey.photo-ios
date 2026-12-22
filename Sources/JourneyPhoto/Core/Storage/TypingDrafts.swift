@@ -35,6 +35,10 @@ struct TypingDrafts: Equatable {
     }
 
     private var drafts: [Place: Entry] = [:]
+    /// 書きかけが返信なら、その相手のコメントの id（写真のコメントだけが使う・2026-12-21）。
+    /// 文だけ戻って相手が消え、返信のつもりの文がふつうのコメントで出ていた。
+    /// 「返信」を押してから打ち始めるので文とは別に持ち、**文が無ければ返さない**（`replyTarget`）
+    private var replyTargets: [Place: String] = [:]
     /// 書きかけを持っている人（人が替わったら捨てる）
     private var owner: String?
 
@@ -59,8 +63,20 @@ struct TypingDrafts: Equatable {
     /// 今の人を知らせる。**別の人が入ったら、前の人の書きかけを捨てる**（ログアウトの nil では捨てない）
     mutating func use(owner next: String?) {
         guard let next else { return }
-        if let owner, owner != next { drafts = [:] }
+        if let owner, owner != next {
+            drafts = [:]
+            replyTargets = [:]
+        }
         owner = next
+    }
+
+    /// その場所の書きかけの、返信の相手のコメントの id。書きかけが無ければ nil
+    func replyTarget(on place: Place, now: Date = Date()) -> String? {
+        text(on: place, now: now).isEmpty ? nil : replyTargets[place]
+    }
+
+    mutating func setReplyTarget(_ commentId: String?, on place: Place) {
+        replyTargets[place] = commentId
     }
 
     /// 送れる文字が入っているか（空白・改行だけは数えない）
@@ -73,6 +89,21 @@ struct TypingDrafts: Equatable {
         store.withLock { $0.text(on: place, now: now) }
     }
 
+    /// 返信の相手を `store` から読む（画面を開いたとき・別の写真へ移ったとき）。
+    /// 書きかけの文が無い回は忘れる——次に打つ文まで、前に押した「返信」の相手に付けない
+    static func recalledReply(_ place: Place, from store: Locked<TypingDrafts> = session) -> String? {
+        store.withLock { drafts -> String? in
+            let target = drafts.replyTarget(on: place)
+            drafts.setReplyTarget(target, on: place)
+            return target
+        }
+    }
+
+    /// 返信の相手を `store` に覚える（nil なら忘れる）
+    static func rememberReply(_ commentId: String?, on place: Place, in store: Locked<TypingDrafts> = session) {
+        store.withLock { $0.setReplyTarget(commentId, on: place) }
+    }
+
     /// その場所の書きかけを `store` に覚える（空なら忘れる・送ったあとは空で呼ぶ）
     static func remember(_ text: String, on place: Place, expiresAt: Date? = nil,
                          in store: Locked<TypingDrafts> = session, now: Date = Date()) {
@@ -80,7 +111,7 @@ struct TypingDrafts: Equatable {
     }
 
     /// 欄の文が変わったときに覚える（メッセージとグループの欄）。**送るために欄を空にした回（`clearedToSend`）は覚え直さない**——
-    /// 送れるまで送った文を覚えておき、送れたら `sent` で忘れる。断られて欄に戻したら `remember` で覚え直す。
+    /// 送った文はメッセージなら送り始めに会話の箱（`DMOutbox`・2026-12-21）へ移し、`sent` で忘れる。断られて欄に戻したら `remember` で覚え直す。
     /// 2026-11-30 判断（確かめ役の指摘）: 前は送るを押した時点で空で覚え直して忘れていたので、送っている間に会話から戻ると
     /// 送れなかった文が消えた。写真のコメント（`PhotoDetailViewModel.postComment`・送れるまで欄を空にしない）と同じ持ち方にした
     static func fieldChanged(_ text: String, on place: Place, clearedToSend: Bool, in store: Locked<TypingDrafts> = session) {
@@ -94,6 +125,7 @@ struct TypingDrafts: Equatable {
         store.withLock { drafts in
             guard drafts.text(on: place).trimmingCharacters(in: .whitespacesAndNewlines) == sent else { return }
             drafts.set("", on: place)
+            drafts.setReplyTarget(nil, on: place)
         }
     }
 

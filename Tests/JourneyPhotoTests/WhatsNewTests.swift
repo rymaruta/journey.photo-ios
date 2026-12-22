@@ -113,15 +113,19 @@ final class WhatsNewTests: XCTestCase {
     func testBundledJSONDecodes() async throws {
         let data = try AppSources.data("Sources/JourneyPhoto/Resources/WhatsNew.json")
         let all = WhatsNew.decode(data)
-        XCTAssertEqual(all.map(\.version), ["1.5.34", "1.5.32", "1.5.31", "1.5.29", "1.5.27", "1.5.26", "1.5.25", "1.5.24", "1.5.23", "1.5.14", "1.5.11", "1.5.10", "1.5.9", "1.5.6", "1.5.3", "1.4.23", "1.4.11", "1.1.99", "1.1.97", "1.1.96", "1.1.95", "1.1.94", "1.1.93", "1.1.92", "1.1.91", "1.1.90", "1.1.87", "1.1.86", "1.1.85", "1.1.84", "1.1.83", "1.1.82", "1.1.81", "1.1.80", "1.1.79", "1.1.78", "1.1.77", "1.1.76", "1.1.75", "1.1.74", "1.1.72", "1.1.18", "1.1.16", "1.1.15", "1.1.14", "1.0.82", "1.0.73", "1.0.67"])
-        // 1.5.34（2026-12-22）: 最高の案「新しい案」の iOS の5案（ひゃんさん「まかせる」）。告知のシートは出さない
-        let v1534 = try XCTUnwrap(all.first)
-        XCTAssertEqual(v1534.version, "1.5.34")
-        XCTAssertEqual(v1534.items.map(\.title.ja), ["旅から帰ったら、残りを載せる", "言葉の揺れでも見つかる",
+        XCTAssertEqual(all.map(\.version), ["1.5.35", "1.5.34", "1.5.32", "1.5.31", "1.5.29", "1.5.27", "1.5.26", "1.5.25", "1.5.24", "1.5.23", "1.5.14", "1.5.11", "1.5.10", "1.5.9", "1.5.6", "1.5.3", "1.4.23", "1.4.11", "1.1.99", "1.1.97", "1.1.96", "1.1.95", "1.1.94", "1.1.93", "1.1.92", "1.1.91", "1.1.90", "1.1.87", "1.1.86", "1.1.85", "1.1.84", "1.1.83", "1.1.82", "1.1.81", "1.1.80", "1.1.79", "1.1.78", "1.1.77", "1.1.76", "1.1.75", "1.1.74", "1.1.72", "1.1.18", "1.1.16", "1.1.15", "1.1.14", "1.0.82", "1.0.73", "1.0.67"])
+        // 1.5.35（2026-12-22）: 最高の案「新しい案」の iOS の5案（ひゃんさん「まかせる」）。告知のシートは出さない
+        let v1535 = try XCTUnwrap(all.first)
+        XCTAssertEqual(v1535.version, "1.5.35")
+        XCTAssertEqual(v1535.items.map(\.title.ja), ["旅から帰ったら、残りを載せる", "言葉の揺れでも見つかる",
                                                       "電波が無いホームから、圏外で開ける旅へ", "行きたい場所を長押しで",
                                                       "お知らせの未読が分かりやすく"])
-        XCTAssertEqual(v1534.items.map(\.destination), [.tripPlans, .search, .home, .mypage, nil])
-        XCTAssertFalse(v1534.items.contains { $0.detail.ja.contains("・") }, "中黒で区切らない")
+        XCTAssertEqual(v1535.items.map(\.destination), [.tripPlans, .search, .home, .mypage, nil])
+        XCTAssertFalse(v1535.items.contains { $0.detail.ja.contains("・") }, "中黒で区切らない")
+        XCTAssertFalse(v1535.announce)
+        // 1.5.34（2026-12-22）: 使い続けて困る所の直し（#1026・最高の案）。告知のシートは出さない
+        let v1534 = try XCTUnwrap(all.first { $0.version == "1.5.34" })
+        XCTAssertEqual(v1534.items.map(\.destination), [nil, .tripPlans, nil])
         XCTAssertFalse(v1534.announce)
         // 1.5.32（2026-12-21）: ストーリーを作る画面（#1020・板 42k）。行き先は無い（作る画面はホームの輪から開く）
         let v1532 = try XCTUnwrap(all.first { $0.version == "1.5.32" })

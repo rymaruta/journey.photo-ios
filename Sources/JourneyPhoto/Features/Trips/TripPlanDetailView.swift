@@ -113,6 +113,8 @@ struct TripPlanDetailView: View {
     @State private var days: [TripDay] = []
     @State private var start: String?
     @State private var end: String?
+    /// 直した題（下書きにサーバーの姿を入れる前は nil）
+    @State private var title: String?
     @State private var loadedFrom: TripPlan?
     /// 保存で送った下書き。応答が届いたとき、**それ以降に打った編集があれば残す**
     @State private var sent: Draft?
@@ -212,8 +214,9 @@ struct TripPlanDetailView: View {
         var days: [TripDay]
         var start: String?
         var end: String?
+        var title: String?
     }
-    private var draft: Draft { Draft(days: days, start: start, end: end) }
+    private var draft: Draft { Draft(days: days, start: start, end: end, title: title) }
 
     private var plan: TripPlan? { model.plan(planId) }
     /// 撮影地の行。**描くたびに導かない**（項目ごとに2回引くので重い）——読めたときと
@@ -588,7 +591,7 @@ struct TripPlanDetailView: View {
     private func resetIfNeeded() {
         guard let plan, plan != loadedFrom else { return }
         let untouched = loadedFrom.map {
-            !TripPlanText.isDirty(plan: $0, days: days, start: start, end: end)
+            !TripPlanText.isDirty(plan: $0, days: days, start: start, end: end, title: title)
         } ?? true
         let keep = !untouched && draft != sent
         loadedFrom = plan
@@ -597,6 +600,7 @@ struct TripPlanDetailView: View {
         days = plan.days
         start = plan.startDate
         end = plan.endDate
+        title = plan.title
     }
 
     /// 下書きと比べる相手。**下書きにサーバーの姿を入れる前（開いた最初の1コマ）は無い**
@@ -606,7 +610,7 @@ struct TripPlanDetailView: View {
 
     private var isDirty: Bool {
         guard let plan = comparedPlan else { return false }
-        return TripPlanText.isDirty(plan: plan, days: days, start: start, end: end)
+        return TripPlanText.isDirty(plan: plan, days: days, start: start, end: end, title: title)
     }
 
     /// 圏外か。UI テストの見本（`-JPTripPlanFixtureOffline`・Debug のときだけ）でも圏外として扱う
@@ -676,13 +680,14 @@ struct TripPlanDetailView: View {
                 return false
             }
             rebases += 1
-            let mineDays = days, mineStart = start, mineEnd = end
+            let mineDays = days, mineStart = start, mineEnd = end, mineTitle = title
             loadedFrom = server
             sent = nil
             model.adopt(server)
             days = TripShareText.rebase(base: base.days, mine: mineDays, server: server.days)
             start = TripShareText.rebaseDate(base: base.startDate, mine: mineStart, server: server.startDate)
             end = TripShareText.rebaseDate(base: base.endDate, mine: mineEnd, server: server.endDate)
+            title = TripShareText.rebaseTitle(base: base.title, mine: mineTitle, server: server.title)
             guard isDirty else { problem = nil; return true }
         }
         let ok = await save()
@@ -693,6 +698,8 @@ struct TripPlanDetailView: View {
             // 🔴 **送れたらその場で比べる相手を新しい版に**（確かめ役の指摘 F: 古い版のまま次の読み直しと比べると、
             // 自分の書き込みを「別の端末の変更」と誤って止めた）。送っている間の直しは残す（下で送り直す）
             if let plan {
+                // 送った題は、返ってきた題に合わせる（サーバーが整えた題との差で送り直しを繰り返さない）
+                if title == sent?.title { title = plan.title }
                 loadedFrom = plan
                 sent = nil
             }
@@ -750,6 +757,7 @@ struct TripPlanDetailView: View {
         days = plan.days
         start = plan.startDate
         end = plan.endDate
+        title = plan.title
         problem = nil
     }
 
@@ -871,7 +879,7 @@ struct TripPlanDetailView: View {
     /// 送る。**通ったか**を返す（「保存して戻る」は通ったときだけ閉じる）
     private func save() async -> Bool {
         guard let plan else { return false }
-        var patch = TripPlanText.patch(plan: plan, days: days, start: start, end: end)
+        var patch = TripPlanText.patch(plan: plan, days: days, start: start, end: end, title: title)
         // 共有したプランは版を添える（ほかの仲間が先に変えていたら 409 で断られ、読み直して重ね直す）
         patch.rev = plan.share?.rev
         saveAttempt &+= 1
@@ -1313,7 +1321,7 @@ struct TripPlanDetailView: View {
         }
     }
 
-    /// その日の着く時刻の目安（札 #677）。滞在は観光スポットの種類から、移動は区間の見込み（`TripTimes.planMoves`）
+    /// その日の着く時刻の目安（札 #677）。滞在は観光スポットの種類から、移動は区間の見込み（`TripTimes.planDay`・「旅のいま」と同じ）
     private func dayTimes(_ day: TripDay, resolved: [TripDraft.Place], numbers: [Int], legs: [TripTravel.Leg],
                           estimates: [[TripTravel.Estimate]], ymd: String?, sun: TripDraft.Sun?,
                           startMinutes: Int) -> TripTimes.Day {
@@ -1329,17 +1337,12 @@ struct TripPlanDetailView: View {
                            stay: TripTimes.stayMinutes(for: spots[ii]),
                            times: resolved.indices.contains(ii) ? resolved[ii].times : [])
         }
-        let long = legs.indices.map { i in
-            TripTravel.showsAsLong(legs[i], estimates: estimates[i],
-                                   settled: travel.isSettled(legs[i], modes: TripTravel.modes(for: legs[i],
-                                                                     transitAvailable: TravelEstimator.transitAvailable)))
-        }
         let coords = day.items.indices.map { resolved.indices.contains($0) ? resolved[$0].coords : nil }
-        let moves = TripTimes.planMoves(numbers: Array(numbers.prefix(day.items.count)), coords: coords, legs: legs,
-                                        estimates: estimates, long: long)
         // 日付のある日は日の出の行と同じ計算を使い回す。日付の無いプランだけ今日で計算する
         let light = TripTimes.light(ymd != nil ? sun : TripDraft.sun(ymd: TripTimes.todayYMD(), spots: spots.compactMap { $0 }))
-        return TripTimes.schedule(start: startMinutes, stops: stops, moves: moves, light: light)
+        return TripTimes.planDay(start: startMinutes, stops: stops, numbers: Array(numbers.prefix(day.items.count)),
+                                 coords: coords, legs: legs, estimates: estimates, settled: legs.map { travel.isSettled($0) },
+                                 light: light)
     }
 
     /// その日の撮影スポット（日程の順）
@@ -1365,8 +1368,7 @@ struct TripPlanDetailView: View {
 
     /// 返った見込み（先に出す手段の順・最大2つ）
     private func estimates(for leg: TripTravel.Leg) -> [TripTravel.Estimate] {
-        TripTravel.shown(TripTravel.modes(for: leg, transitAvailable: TravelEstimator.transitAvailable),
-                         results: travel.results(for: leg))
+        travel.estimates(for: leg)
     }
 
 
@@ -1500,7 +1502,8 @@ struct TripPlanDetailView: View {
                 if pending {
                     TripStopSkeleton(number: number)
                 } else {
-                    itemLink(item, name: name, number: number, season: season, chips: chips, time: time, thumb: thumb)
+                    itemLink(item, name: name, number: number, season: season, chips: chips, time: time, thumb: thumb,
+                             planDay: ymd.map { SpotLight.PlanDay(ymd: $0, number: di + 1) })
                     TripStopPhotoSlot(invites: invites, name: name) { invitePost(item) }
                     itemMenu(di, ii, item, name: name)
                     if TripPlanEdit.showsHandles(reordering: reordering, days: days) {
@@ -2057,12 +2060,14 @@ struct TripPlanDetailView: View {
     /// 名前を押すとその場所へ。**開ける先が無いものは行だけ**（押しても何も起きない札を作らない）
     @ViewBuilder
     private func itemLink(_ item: TripItem, name: String, number: Int, season: String?, chips: [TripDraft.TimeChip],
-                          time: TripTimes.Row? = nil, thumb: TripStopThumb? = nil) -> some View {
+                          time: TripTimes.Row? = nil, thumb: TripStopThumb? = nil,
+                          planDay: SpotLight.PlanDay? = nil) -> some View {
         switch item {
         case .spot(let spotId, _):
             if let spot = lookup.spot(spotId) {
                 NavigationLink {
-                    OfficialSpotView(spot: spot, spots: index, photos: photos, photosKnown: gotPhotos)
+                    // 光の時刻はこの旅の日で始める（日付の無いプランは今日）
+                    OfficialSpotView(spot: spot, spots: index, photos: photos, photosKnown: gotPhotos, planDay: planDay)
                 } label: {
                     itemLabel(name, number: number, isSpot: true, note: item.note, season: season, chips: chips, by: addedByText(item), fresh: isFresh(item), time: time,
                               thumb: thumb)
@@ -2143,11 +2148,11 @@ struct TripPlanDetailView: View {
     /// 題・出発と帰着・仲間の段（日程の画面の頭。式を分けて型の推論を軽くする）
     private func header(_ plan: TripPlan) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            // 題（v2 の板 TripPlanDays: 明朝の大見出し・Title 1）
-            Text(plan.displayTitle)
-                .font(JPFont.screenTitle)
-                .foregroundStyle(WebTheme.foreground)
-                .accessibilityAddTraits(.isHeader)
+            // 題（v2 の板 TripPlanDays: 明朝の大見出し・Title 1）。押すと直せる（仲間も直せる・`updateSharedTrip`）。
+            // 直しは日程と同じく自動で保存する
+            TripTitleButton(title: title ?? plan.title) { raw in
+                title = TripPlanText.renamed(raw, from: title ?? plan.title)
+            }
 
             // 「日付」の欄と、その右に「誘う」（2026-11-16 判断・A5・A6）。誘うは圏外の間は出さない（送れない）
             HStack(spacing: JPSpace.xs) {
@@ -2158,7 +2163,7 @@ struct TripPlanDetailView: View {
             // 「カレンダーに入れる」（2026-12-13・案3）。日付の決まった日があり、場所の名前が読めてから出す
             // （読み込み中の仮の名前で入れない）
             if indexTried {
-                let entries = TripPlanCalendar.entries(title: plan.displayTitle, days: days, start: start, end: end) {
+                let entries = TripPlanCalendar.entries(title: TripPlan.displayTitle(title ?? plan.title), days: days, start: start, end: end) {
                     TripPlanText.displayName(for: $0, lookup: lookup, places: places, loading: false)
                 }
                 if !entries.isEmpty { TripPlanCalendarButton(planId: planId, entries: entries) }
@@ -2170,6 +2175,7 @@ struct TripPlanDetailView: View {
         }
         .sheet(isPresented: $editingDates) {
             TripPlanDatesSheet(start: start, end: end) { s, e in
+                days = TripPlanEdit.fitting(days, start: s, end: e)
                 start = s
                 end = e
             }
@@ -2328,7 +2334,9 @@ struct TripPlanDetailView: View {
     private var addDayButton: some View {
         let full = days.count >= TripPlanService.daysMax
         return Button {
-            days.append(TripDay())
+            guard let next = TripPlanEdit.addingDay(days, start: start, end: end) else { return }
+            days = next.days
+            end = next.end
         } label: {
             // v2 の副ボタン（44・白 14% の線・Components 01）
             Label(L("日を追加", "Add a day"), systemImage: "plus")

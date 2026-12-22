@@ -130,6 +130,17 @@ actor PublicGalleryService {
         return true
     }
 
+    /// フォローした・外した（2026-12-21）: 「フォロワーのみ」の写真の見え方が変わったので、限定公開の控えを「古い」にする。
+    /// 中身は捨てない（取り直しに失敗した回に、ほかの人の絞った写真まで消えない・上と同じ）。
+    /// いま読んでいる途中の答えは変わる前のものかもしれないので、控えに書かせない（`restrictedTurn`）
+    func expireRestricted() {
+        restrictedCachedAt = nil
+        restrictedTurn += 1
+    }
+
+    /// 限定公開の見え方が変わった回数（`expireRestricted()`）
+    private var restrictedTurn = 0
+
     /// 絞られたぶんを取る。**失敗しても公開一覧は出す。**
     /// ここで投げると、絞った写真が1枚も無い大多数の人まで
     /// 「読み込めませんでした」になる。
@@ -144,6 +155,7 @@ actor PublicGalleryService {
         }
         let startedAt = Date()
         let epoch = restrictedEpoch
+        let turn = restrictedTurn
         // **catch の中で await しない**（Xcode 26.3 の SILGen が落ちた形に近い）。
         // 結果を外へ持ち出してから分ける
         let loaded: Result<[Photo], Error>
@@ -167,8 +179,10 @@ actor PublicGalleryService {
             // 空で返しもしない——返した一覧を持ち続ける画面（ホーム）で、
             // 次の読み直しまで限定公開の写真が欠けたままになる。今の口で読み直す
             guard epoch == restrictedEpoch else { return await restrictedPhotos(force: true) }
-            restrictedCache = photos
-            restrictedCachedAt = Date()
+            if turn == restrictedTurn {
+                restrictedCache = photos
+                restrictedCachedAt = Date()
+            }
             return (photos, epoch)
         case .failure(let error):
             DevLog.print("[gallery] 公開範囲を絞った写真を取れませんでした: \(error)")

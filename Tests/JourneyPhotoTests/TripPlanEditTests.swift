@@ -170,3 +170,42 @@ final class TripPlanEditTests: XCTestCase {
         XCTAssertNil(TripPlanEdit.removeDay([twin], at: 0, snapshot: [twin, twin]))
     }
 }
+
+// MARK: - 日付と日の数（2026-12-21）
+
+extension TripPlanEditTests {
+    private func day(_ id: String) -> TripDay { TripDay(items: [.spot(spotId: id, note: nil)]) }
+
+    func testChangingDatesFitsTheDayCount() {
+        let two = [day("a"), day("b")]
+        // 4日へ延ばす: 空の日が後ろに2つ
+        XCTAssertEqual(TripPlanEdit.fitting(two, start: "2026-12-24", end: "2026-12-27"), two + [TripDay(), TripDay()])
+        // 縮める: 落とすのは後ろの空の日だけ
+        XCTAssertEqual(TripPlanEdit.fitting(two + [TripDay(), TripDay()], start: "2026-12-24", end: "2026-12-26"), two + [TripDay()])
+        XCTAssertEqual(TripPlanEdit.fitting(two, start: "2026-12-24", end: "2026-12-24"), two, "場所のある日を落とした")
+        let gap = [day("a"), TripDay(), day("c"), TripDay()]
+        XCTAssertEqual(TripPlanEdit.fitting(gap, start: "2026-12-24", end: "2026-12-24"), Array(gap.prefix(3)), "間の空の日は残す")
+        // 同じ日数・日付が無い・片方だけ・前後が逆なら変えない
+        XCTAssertEqual(TripPlanEdit.fitting(two, start: "2026-12-24", end: "2026-12-25"), two)
+        XCTAssertEqual(TripPlanEdit.fitting(two, start: nil, end: nil), two)
+        XCTAssertEqual(TripPlanEdit.fitting(two, start: "2026-12-24", end: nil), two)
+        XCTAssertEqual(TripPlanEdit.fitting(two, start: "2026-12-25", end: "2026-12-20"), two)
+        // 上限まで
+        XCTAssertEqual(TripPlanEdit.fitting([], start: "2026-01-01", end: "2026-12-31").count, TripPlanService.daysMax)
+    }
+
+    func testAddingADayExtendsTheReturnDate() {
+        let two = [day("a"), day("b")]
+        let next = TripPlanEdit.addingDay(two, start: "2026-12-30", end: "2026-12-31")
+        XCTAssertEqual(next?.days, two + [TripDay()])
+        XCTAssertEqual(next?.end, "2027-01-01")
+        // 足した日に日付が付く
+        XCTAssertEqual(TripPlanText.dayDate(index: 2, day: TripDay(), start: "2026-12-30", end: next?.end), "2027-01-01")
+        // まだ日付に余りがあれば帰着は動かさない・日付の無いプランは日だけ足す
+        XCTAssertEqual(TripPlanEdit.addingDay([day("a")], start: "2026-12-30", end: "2026-12-31")?.end, "2026-12-31")
+        XCTAssertEqual(TripPlanEdit.addingDay(two, start: nil, end: nil)?.days.count, 3)
+        XCTAssertNil(TripPlanEdit.addingDay(two, start: nil, end: nil)?.end)
+        XCTAssertNil(TripPlanEdit.addingDay(two, start: "2026-12-30", end: nil)?.end)
+        XCTAssertNil(TripPlanEdit.addingDay(Array(repeating: TripDay(), count: TripPlanService.daysMax), start: nil, end: nil), "上限")
+    }
+}

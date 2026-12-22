@@ -328,10 +328,14 @@ final class PhotoTripTests: XCTestCase {
                                                           spotId: nil), "座標の決まりの分も残っている")
         XCTAssertFalse(EditPlaceRules.needsIndexBeforeSave(openedLocation: "高屋神社", currentLocation: "",
                                                            pickedCoords: false, photoCoords: nil, spotId: "sp_0123456789ab"))
-        let edit = try AppSources.text("Sources/JourneyPhoto/Features/Profile/EditPhotoView.swift")
-        XCTAssertTrue(edit.contains("needed: EditPlaceRules.needsIndexBeforeSave(openedLocation: photo.location, currentLocation: location,"),
+        // 編集の画面の保存は `EditPhotoChanges.needsIndexBeforeSave` を見る（同じ投稿のほかの写真も数える・`EditPostTests`）
+        let linked = try JSONDecoder.api.decode(Photo.self, from: Data(
+            #"{"id":"p","src":"/p.jpg","location":"高屋神社","spotId":"sp_0123456789ab"}"#.utf8))
+        var linkedFields = EditPhotoChanges.Fields(opening: linked)
+        XCTAssertFalse(EditPhotoChanges.needsIndexBeforeSave(photo: linked, fields: linkedFields, others: []))
+        linkedFields.location = "東京タワー"
+        XCTAssertTrue(EditPhotoChanges.needsIndexBeforeSave(photo: linked, fields: linkedFields, others: []),
                       "写真の編集の保存が、紐付けを外すのに要る索引を待っていない")
-        XCTAssertTrue(edit.contains("spotId: photo.spotId),"))
 
         // 送る本文は "spotId": null（サーバーは null で外す）。外さない回はキーごと載せない
         var patch = PhotoPatch()
