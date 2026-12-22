@@ -57,6 +57,10 @@ import ImageIO
 ///
 /// **2026-12-19（頁40 案3「カメラに光の残り時間」）**: 観光スポットから開いたときは、映像の上の真ん中に
 /// 「夕方のいい光 あと18分」のガラスの札（`ComposeLightBadge`・中身は `ComposeLight`）。隠している間は出さない
+///
+/// **2026-12-22（あの日と同じ場所で、もう一度撮る）**: 近くで前に撮った自分の端末の写真があれば、映像の左上に札
+/// 「2年前のここ」（`AgainPhotoBadge`・選び方は `AgainShot`）。押すと参考写真として重なり（濃さ、反転、動かす指は
+/// 写真ライブラリの写真と同じ）、そのまま撮ると、あの日と今日を見くらべる画面（`AgainCompareView`）が出る
 struct ComposeGuideView: View {
 
     /// 撮影地の名前（作例なしの入口は nil）
@@ -78,6 +82,9 @@ struct ComposeGuideView: View {
     @State private var librarySelection: PhotosPickerItem?
     @State private var libraryImage: UIImage?
     @State private var loadingLibrary = false
+    /// 前にこの近くで撮った自分の写真（2026-12-22）と、撮ったあとに見くらべる組
+    @StateObject private var again = AgainPhotoModel()
+    @State private var comparison: AgainComparison?
     /// ライブラリから読めた回数（選び直したら参考写真が替わった合図・`referenceIdentity`）
     @State private var libraryLoads = 0
     @GestureState private var dragTranslation: CGSize = .zero
@@ -220,7 +227,8 @@ struct ComposeGuideView: View {
         ComposeControls.snappedCumulative(rotation + ComposeControls.effectiveTwist(rotation: twist, state: twistState))
     }
     private var canShoot: Bool {
-        ComposeControls.canShoot(ready: camera.state == .ready, capturing: camera.isCapturing, sheetOpen: showPicker)
+        ComposeControls.canShoot(ready: camera.state == .ready, capturing: camera.isCapturing,
+                                 sheetOpen: showPicker || comparison != nil)
     }
 
     var body: some View {
@@ -237,6 +245,10 @@ struct ComposeGuideView: View {
             CaptureButtonInteraction(enabled: canShoot) { Task { await shootIfReady() } }
                 .frame(width: 0, height: 0)
                 .accessibilityHidden(true)
+            // 前にこの近くで撮った写真を探す部品と、見くらべる画面を出す部品（どちらも見えない・2026-12-22）
+            AgainPhotoFeed(model: again).frame(width: 0, height: 0)
+            AgainCompareHost(comparison: $comparison, canPost: onPost != nil, onPost: postPair, onClosed: resumeCamera)
+                .frame(width: 0, height: 0)
         }
         // シャッターの押し心地（軽い振動）・0/90/180/270 に吸い付いたときの軽い合図
         .sensoryFeedback(.impact(weight: .light), trigger: shotCount)
@@ -266,6 +278,7 @@ struct ComposeGuideView: View {
             camera.stopObservingSubjectArea()
             level.stop()
             noticeTask?.cancel()
+            again.cancelLoading()
         }
         .sheet(isPresented: $showPicker) {
             CompositionPicker(selected: composition, recents: preferences.recents,
@@ -286,6 +299,8 @@ struct ComposeGuideView: View {
         // 裏に回ったら止め、戻ったら流し直す（撮影の場は OS も止めるが、こちらからも止めて電池を守る）
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
+                // 見くらべている間は止めたまま（閉じたら `resumeCamera` が流し直す）
+                guard comparison == nil else { return }
                 Task { await camera.start() }
                 updateLevel()
             } else if phase == .background {
@@ -311,13 +326,6 @@ struct ComposeGuideView: View {
                     // 押した瞬間の暗転（シャッターの手応え・標準のカメラ App と同じ）
                     .overlay { Color.black.opacity(shutterFlash ? 1 : 0).allowsHitTesting(false) }
                     .overlay { focusOverlay(frame: frame) }
-                    // 上に光の残り時間の札（頁40 案3・スポットから開いたときだけ）、その下に AE/AF ロック
-                    .overlay(alignment: .top) {
-                        VStack(spacing: 0) {
-                            if let lightPlace, !uiHidden { ComposeLightBadge(place: lightPlace).padding(.top, 12) }
-                            lockBadge
-                        }
-                    }
                     .overlay(alignment: .bottom) {
                         if let notice { noticeView(notice).padding(.horizontal, 16).padding(.bottom, 16) }
                     }
@@ -335,6 +343,8 @@ struct ComposeGuideView: View {
                     .simultaneousGesture(zoomGesture, including: libraryShown && !uiHidden ? .subviews : .all)
                     .simultaneousGesture(twistGesture)
                     .accessibilityIdentifier("composeGuide.viewfinder")
+                    // 札は指の外側に重ねる（「2年前のここ」を押す・払う指を、ピントの指に渡さない・2026-12-22）
+                    .overlay(alignment: .top) { topBadges }
                     .position(x: Double(geo.size.width) / 2, y: Double(geo.size.height) / 2)
                 // 隠している間のシャッター: 枠の下の黒い余りに置けるときだけ（枠に重ねない）。
                 // 置けなければ音量ボタン・読み上げの「撮影」（2本指のダブルタップ）で撮る
@@ -558,6 +568,19 @@ struct ComposeGuideView: View {
                       y: min(max(Double(p.y), box / 2), Double(frame.height) - box / 2))
             .allowsHitTesting(false)
             .accessibilityHidden(true)
+        }
+    }
+
+    /// 映像の上の札: 光の残り時間（頁40 案3・スポットから開いたときだけ）、前にこの近くで撮った写真、AE/AF ロック
+    private var topBadges: some View {
+        VStack(spacing: 0) {
+            if let lightPlace, !uiHidden { ComposeLightBadge(place: lightPlace).padding(.top, 12) }
+            if !uiHidden, camera.state == .ready {
+                AgainPhotoBadge(model: again, shown: againShown, onTap: tapAgain, onMove: moveAgain)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, JPSpace.m)
+            }
+            lockBadge
         }
     }
 
@@ -1267,6 +1290,9 @@ struct ComposeGuideView: View {
     /// 撮って保存し、結果を知らせる。作例なしの入口では、撮れた1枚を「投稿」へ進められるようにする
     /// （写真への保存を断られても、撮れた1枚は投稿できる）
     private func shoot() async {
+        // 押した時点で重ねていた、前の自分の写真（あれば撮ったあとに見くらべる）
+        let earlier = referenceShown && reference.source == .library ? again.overlaid : nil
+        let earlierImage = libraryImage
         guard let shot = await camera.capture() else {
             show(ComposeGuide.message(for: .failed), isError: true)
             return
@@ -1275,6 +1301,70 @@ struct ComposeGuideView: View {
         lastShotThumb = Self.thumbnail(of: shot.data)
         let outcome = await ComposeCamera.save(shot.data)
         show(ComposeGuide.message(for: outcome), isError: outcome != .saved)
+        guard let earlier, let earlierImage else { return }
+        comparison = AgainComparison(candidate: earlier, before: earlierImage, shot: shot, thumb: lastShotThumb,
+                                     saveProblem: outcome == .saved ? nil : ComposeGuide.message(for: outcome))
+        camera.stop()
+        level.stop()
+    }
+
+    // MARK: - あの日と同じ場所で、もう一度撮る（2026-12-22）
+
+    /// 札の写真を、いま映像に重ねて見せているか
+    private var againShown: Bool {
+        again.currentIsOverlaid && reference.source == .library && !reference.hidden
+    }
+
+    /// 札を押した。まだ読んでいなければ読んで重ね、重ねてあれば隠す・出す
+    private func tapAgain() {
+        guard again.currentIsOverlaid else { return overlayAgain() }
+        if reference.source == .library {
+            reference.hidden.toggle()
+        } else {
+            // 観光スポットの写真に替えていた。読んだ絵は残っているので、読み直さずに戻す
+            reference.useLibrary()
+        }
+        announce(ComposeGuide.overlayToggleAnnouncement(.library, hidden: reference.hidden))
+    }
+
+    /// 札を払った。重ねている・読んでいる最中なら、替えた写真を重ね直す
+    private func moveAgain(to next: Int) {
+        let overlays = againShown || again.loadingId != nil
+        guard again.move(to: next) else { return }
+        if overlays { overlayAgain() }
+    }
+
+    private func overlayAgain() {
+        again.load { image in
+            guard let image else {
+                show(L("写真を読み込めませんでした。もう一度押すと読み直します", "Couldn't load the photo. Tap again to retry."),
+                     isError: true)
+                return
+            }
+            reference.mirrored = false
+            showReference(image)
+            announce(ComposeGuide.overlayToggleAnnouncement(.library, hidden: false))
+        }
+    }
+
+    /// 読めた写真を参考写真として重ねる（写真ライブラリから選んだ1枚と、前にこの近くで撮った1枚）
+    private func showReference(_ image: UIImage) {
+        libraryImage = image
+        libraryLoads += 1
+        reference.useLibrary()
+    }
+
+    /// 「2枚で投稿する」。前の写真、今日の写真の順で投稿の画面へ（`CameraCapture.earlierPhotoId`）
+    private func postPair(_ pair: AgainComparison) {
+        onPost?(pair.shot.cameraCapture.paired(withEarlier: pair.candidate.id))
+        dismiss()
+    }
+
+    /// 見くらべる画面から戻った。止めていたカメラを流し直す
+    private func resumeCamera() {
+        notice = nil
+        Task { await camera.start() }
+        updateLevel()
     }
 
     /// Picker の戻る・キャンセルでは選択が変わらない。読めたときだけ画像と出典を切り替える。
@@ -1297,9 +1387,8 @@ struct ComposeGuideView: View {
                 show(L("写真を表示できませんでした", "Couldn't display the photo"), isError: true)
                 return
             }
-            libraryImage = image
-            libraryLoads += 1
-            reference.useLibrary()
+            again.release()
+            showReference(image)
         } catch {
             show(L("写真を読み込めませんでした。別の写真をお試しください",
                    "Couldn't load the photo. Try another one."), isError: true)
