@@ -71,9 +71,24 @@ enum ProfileLine {
     static func statValue(_ count: PhotoCount) -> String? {
         switch count {
         case .pending: return nil
-        case .failed: return "—"
+        case .failed: return failedMark
         case .loaded(let n): return "\(n)"
         }
+    }
+
+    /// 数を読めなかったときの印
+    static let failedMark = "—"
+    /// 読み上げの単位（日本語だけ付ける。英語は名前が数の後ろに来るので要らない）
+    static var personUnit: String { L("人", "") }
+    static var postUnit: String { L("件", "") }
+
+    /// 数の札（`ProfileStat`）の読み上げ。2026-12-21 判断: 読み込み中は数の字を隠すだけで「フォロワー」としか
+    /// 読まれず、読めなかったときは「—」が読まれずに何も分からなかった。状態を言葉で言う
+    /// - Parameter value: `statValue` の値（nil は読み込み中、`failedMark` は読めなかった）
+    static func statSpoken(value: String?, label: String, unit: String) -> String {
+        guard let value else { return L("\(label)、読み込み中", "\(label), loading") }
+        if value == failedMark { return L("\(label)、読み込めませんでした", "\(label), couldn\u{2019}t load") }
+        return L("\(label) \(value)\(unit)", "\(value) \(label)")
     }
 
     /// 人のページの数の並び。**フォロワー・フォロー中も写真と同じ決まり**——

@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// 行きたい場所の光と天気（Pro・デザインの板 LightAlert・2026-10-09。2026-12-10 に前の名前「光と天気の知らせ」から改めた）。今週の一覧。
+/// 朝焼けと夕焼けの予報（Pro・デザインの板 LightAlert・2026-10-09。2026-12-10 に「光と天気の知らせ」から「行きたい場所の光と天気」へ、2026-12-21 に今の名前へ改めた）。今週の一覧。
 ///
-/// 入口は2つ: 設定の「旅と写真」の「行きたい場所の光と天気」（`LightForecastSettingsRow`）と、前の晩 20:00 のプッシュ（`type: "light"`・
+/// 入口は2つ: 設定の「旅と写真」の「朝焼けと夕焼けの予報」（`LightForecastSettingsRow`）と、前の晩 20:00 のプッシュ（`type: "light"`・
 /// お知らせの画面の上に積む `NotificationsViewModel.Route.light`）。
 ///
 /// 板のとおり:
@@ -63,7 +63,7 @@ struct LightForecastView: View {
         // 前は上のバーの題「光と天気の知らせ」で、行の名前とも、ほかの設定の下の画面（明朝 30 の大見出し）ともずれていた
         SettingsPage(LightForecastText.screenTitle) {
             VStack(alignment: .leading, spacing: LightForecastStyle.cardSpacing) {
-                JPEyebrowLine(L("今週", "This week"))
+                JPEyebrowLine(LightForecastText.weekEyebrow)
                 content
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -159,8 +159,8 @@ struct LightForecastView: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(card.accessibilityLabel)
             .accessibilityValue(opens ? LightForecastText.disclosureValue(isOpen: isOpen) : "")
-            .accessibilityHint(!opens ? "" : (isOpen ? L("今週の光を閉じます", "Hides this week")
-                                                  : L("今週の光を開きます", "Shows this week")))
+            .accessibilityHint(!opens ? "" : (isOpen ? L("今週の予報を閉じます", "Hides this week")
+                                                  : L("今週の予報を開きます", "Shows this week")))
             .accessibilityIdentifier("lightForecast.card")
 
             if isOpen {

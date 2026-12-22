@@ -73,6 +73,9 @@ struct MyPhotosMap: View {
                                         .strokeBorder(Color.white.opacity(0.6), lineWidth: 2))
                             }
                             .buttonStyle(.plain)
+                            // 2026-12-21 判断: 見た目は写真だけで、読み上げに名前が無かった。地図タブのピンと同じ言い方
+                            .accessibilityLabel(PhotoMapViewModel.pinSpokenLabel(
+                                place: pin.hasPlaceName ? LocationMatch.display(pin.title) : nil, count: pin.photos.count))
                         }
                     }
                 }

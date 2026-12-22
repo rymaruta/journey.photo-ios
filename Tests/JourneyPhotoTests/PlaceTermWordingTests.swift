@@ -80,7 +80,7 @@ final class PlaceTermWordingTests: XCTestCase {
         XCTAssertFalse(derived.isEmpty)
         XCTAssertEqual(derived.filter { $0.text.contains("スポット") }.map(\.at), [],
                        "撮影地の頁が「スポット」と名乗っている")
-        XCTAssertTrue(derived.contains { $0.text.hasPrefix("この撮影地の写真") })
+        XCTAssertTrue(derived.contains { $0.text.hasPrefix("この撮影地の写真 ") })
         XCTAssertTrue(derived.contains { $0.text == "近くの撮影地" })
     }
 
@@ -90,7 +90,7 @@ final class PlaceTermWordingTests: XCTestCase {
         for text in ["この観光スポットの魅力", "この観光スポットの写真を投稿", "近くの観光スポット"] {
             XCTAssertTrue(official.contains { $0.text == text }, "公式の頁に「\(text)」が無い")
         }
-        XCTAssertTrue(official.contains { $0.text.hasPrefix("この観光スポットの写真（") })
+        XCTAssertTrue(official.contains { $0.text.hasPrefix("この観光スポットの写真 ") })
         XCTAssertEqual(official.filter { $0.text.contains("このスポット") }.map(\.at), [],
                        "公式の頁が「このスポット」と短く呼んでいる")
     }

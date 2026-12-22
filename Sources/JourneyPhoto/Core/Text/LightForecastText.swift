@@ -1,6 +1,7 @@
 import Foundation
 
-/// 行きたい場所の光と天気（Pro・デザインの板 LightAlert・2026-10-09。2026-12-10 に前の名前「光と天気の知らせ」から改めた）の
+/// 朝焼けと夕焼けの予報（Pro・デザインの板 LightAlert・2026-10-09。2026-12-10 に「光と天気の知らせ」から「行きたい場所の光と天気」へ、
+/// 2026-12-21 に今の名前へ改めた。メニューの1行に収まるよう「行きたい場所の」は題から外し、設定の行の説明と Pro の案内の説明に入れた）の
 /// **画面に出すものを決める純粋な部分**。
 /// 通信は `LightForecastService`、画面は `LightForecastView`。
 ///
@@ -10,7 +11,7 @@ import Foundation
 ///
 ///  - 左: 色の四角（見込みの種類の色・`Tone`）
 ///  - 名前・いつ（「明日 · 日の出 5:42」）
-///  - 右: 天気（「晴れ」）と見込み（「朝焼け 見込み高」。低いときは板どおり「見込み低」だけ）
+///  - 右: 天気（「晴れ」）と見込み（「朝焼け 見えそう」。低いときは板どおり「難しそう」だけ）
 ///
 /// いちばん良いもの = 見込みが高い → 早い日 → 朝・夕・夜の順。**もう過ぎた時間帯は選ばない**
 /// （今日の朝焼けを夕方に勧めない）。
@@ -29,7 +30,13 @@ import Foundation
 enum LightForecastText {
 
     /// 画面の題と、設定の行の名前（2026-12-10 判断: 同じ名前にそろえた。Pro の案内の特典の名前も同じ）
-    static var screenTitle: String { L("行きたい場所の光と天気", "Light & weather at wishlist places") }
+    static var screenTitle: String { L("朝焼けと夕焼けの予報", "Sunrise and sunset forecast") }
+
+    /// 一覧の眉（Web の `/user/light` の眉と同じ）。題から外した「行きたい場所の」をここで補う（2026-12-21。前は「今週」だけ）
+    static var weekEyebrow: String { L("行きたい場所の今週の予報", "This week\u{2019}s forecast for your wishlist places") }
+
+    /// メニューの行の小さい字（眉と同じ言い方に Pro を添える。1行に収まる長さ）
+    static var menuNote: String { weekEyebrow + "\u{2002}Pro" }
 
     // MARK: - 時間帯
 
@@ -84,16 +91,16 @@ enum LightForecastText {
         }
     }
 
-    /// 「見込み高」（板の書き方）
+    /// 「見えそう」「五分五分」「難しそう」（2026-12-21 owner。前は板の書き方の「見込み高／中／低」）
     static func chanceWord(_ chance: LightForecast.Chance) -> String {
         switch chance {
-        case .high: return L("見込み高", "High chance")
-        case .mid: return L("見込み中", "Fair chance")
-        case .low: return L("見込み低", "Low chance")
+        case .high: return L("見えそう", "Likely")
+        case .mid: return L("五分五分", "Even chance")
+        case .low: return L("難しそう", "Unlikely")
         }
     }
 
-    /// 札の右下: 「朝焼け 見込み高」。**低いときは「見込み低」だけ**（板の4枚目）
+    /// 札の右下: 「朝焼け 見えそう」。**低いときは「難しそう」だけ**（板の4枚目）
     static func kindLine(_ moment: Moment, _ chance: LightForecast.Chance) -> String {
         chance == .low ? chanceWord(.low) : L("\(moment.word) \(chanceWord(chance))", "\(moment.word)\u{2002}\(chanceWord(chance))")
     }
@@ -221,7 +228,7 @@ enum LightForecastText {
         let when: String
         /// 右上: 天気（「晴れ」）。予報の無い場所は「予報なし」
         let weather: String
-        /// 右下: 「朝焼け 見込み高」
+        /// 右下: 「朝焼け 見えそう」
         let kind: String
         let tone: Tone
         /// 札の見込み（予報の無い場所は nil）
@@ -246,14 +253,14 @@ enum LightForecastText {
     static func card(for place: LightForecast.Place, now: Date) -> Card {
         let today = today(for: place, now: now) ?? ""
         guard let pick = best(for: place, now: now) else {
-            return Card(id: place.id, name: place.shownName, when: L("今週の光の時刻はありません", "No sun times this week"),
+            return Card(id: place.id, name: place.shownName, when: L("今週のおすすめの時間はありません", "No sun times this week"),
                         weather: L("予報なし", "No forecast"), kind: "", tone: .none, chance: nil, isBest: false,
                         sortKey: (2, 0, 0))
         }
         let when = whenLine(pick, today: today)
         guard let outlook = pick.outlook else {
             return Card(id: place.id, name: place.shownName, when: when,
-                        weather: L("予報なし", "No forecast"), kind: L("光の時刻だけ", "Sun times only"),
+                        weather: L("予報なし", "No forecast"), kind: L("おすすめの時間だけ", "Sun times only"),
                         tone: .none, chance: nil, isBest: false, sortKey: (1, pick.offset, pick.moment.rawValue))
         }
         let tone: Tone
@@ -303,7 +310,7 @@ enum LightForecastText {
         struct Item: Equatable {
             /// 「日の出 5:42」
             let event: String
-            /// 「朝焼け 見込み高 · 晴れ」。予報の無い時間帯は「予報なし」
+            /// 「朝焼け 見えそう · 晴れ」。予報の無い時間帯は「予報なし」
             let outlook: String
             let chance: LightForecast.Chance?
         }
@@ -371,17 +378,17 @@ enum LightForecastText {
     static func emptyTitle(_ empty: Empty) -> String {
         switch empty {
         case .noWishes: return L("行きたい場所がまだありません", "No places on your wishlist yet")
-        case .noSpots: return L("光を出せる観光スポットがありません", "No photo spots to forecast")
+        case .noSpots: return L("予報を出せる観光スポットがありません", "No photo spots to forecast")
         }
     }
 
     static func emptyBody(_ empty: Empty) -> String {
         switch empty {
         case .noWishes:
-            return L("観光スポットの画面で「行きたい」を押すと、ここに今週の光と天気が並びます。",
-                     "Tap \u{201C}Want to go\u{201D} on a photo spot, and this week\u{2019}s light and weather will appear here.")
+            return L("観光スポットの画面で「行きたい」を押すと、ここに今週の朝焼けと夕焼けの予報が並びます。",
+                     "Tap \u{201C}Want to go\u{201D} on a photo spot, and this week\u{2019}s sunrise and sunset forecast will appear here.")
         case .noSpots:
-            return L("地名で入れた「行きたい」は決まった位置が無いので、光の時刻を出せません。観光スポットの画面で「行きたい」を押してください。",
+            return L("地名で入れた「行きたい」は決まった位置が無いので、おすすめの時間を出せません。観光スポットの画面で「行きたい」を押してください。",
                      "Places saved by name have no fixed location, so sun times can\u{2019}t be worked out. Tap \u{201C}Want to go\u{201D} on a photo spot.")
         }
     }
@@ -425,8 +432,8 @@ enum LightForecastText {
     static func failureBody(_ failure: Failure) -> String {
         switch failure {
         case .notPro:
-            return L("行きたい場所の今週の光と天気、前の晩の知らせは Journey Photo Pro で使えます。",
-                     "This week\u{2019}s light and weather for your wishlist, and the evening-before alert, come with Journey Photo Pro.")
+            return L("行きたい場所の今週の朝焼けと夕焼けの予報と、前の晩の知らせは Journey Photo Pro で使えます。",
+                     "This week\u{2019}s sunrise and sunset forecast for your wishlist, and the evening-before alert, come with Journey Photo Pro.")
         case .unavailable:
             return L("天気の予報の受け取り先に繋がっていません。しばらくしてからもう一度開いてください。",
                      "We can\u{2019}t reach the weather service. Please try again later.")

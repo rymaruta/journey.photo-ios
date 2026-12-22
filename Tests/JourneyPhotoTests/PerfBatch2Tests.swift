@@ -33,7 +33,9 @@ final class PerfBatch2Tests: XCTestCase {
             XCTAssertFalse(tile.contains(store), "札が \(store) を見ている（♥やブロックのたびに札が全部描き直される）")
         }
         XCTAssertTrue(tile.contains("HomeTileLikeButton(photo: photo, doubleTaps: doubleTaps)"))
-        XCTAssertFalse(tile.contains("Menu {"), "札に「…」のメニューが戻った")
+        // 長押しのメニュー（`.contextMenu`、「リンクを送る」・最高の案 18i）はよい。見えている「…」のボタン（`Menu {`）は戻さない
+        XCTAssertFalse(tile.replacingOccurrences(of: ".contextMenu {", with: "").contains("Menu {"), "札に「…」のメニューが戻った")
+        XCTAssertTrue(tile.contains(".contextMenu {"), "長押しの「リンクを送る」が無い")
 
         let like = try between(mosaic, "struct HomeTileLikeButton: View {", "enum HomeTileText")
         XCTAssertTrue(like.contains("@EnvironmentObject private var favorites: FavoritesStore"))

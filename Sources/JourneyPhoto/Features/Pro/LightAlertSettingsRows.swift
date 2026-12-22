@@ -130,7 +130,7 @@ struct LightAlertSettingsRows: View {
     }
 }
 
-/// 設定の「旅と写真」の「行きたい場所の光と天気」の行（Pro・2026-10-09）。今週の予報の一覧（`LightForecastView`）を開く。
+/// 設定の「旅と写真」の「朝焼けと夕焼けの予報」の行（Pro・2026-10-09）。今週の予報の一覧（`LightForecastView`）を開く。
 ///
 /// 2026-12-10 判断（設定の案 A）: 前は Pro の節の「光と天気の知らせ」で、行の名前と開く中身（今週の予報の一覧）がずれていた。
 /// 「知らせ」は前の晩の入切のほう（`LightAlertSettingsRows`・「通知」の札）。**Pro でなければ押すと Pro の案内**。
@@ -160,7 +160,7 @@ struct LightForecastSettingsRow: View {
     }
 
     private var label: some View {
-        JPRowLabel(title: LightForecastText.screenTitle, detail: L("今週の予報を見る", "See this week\u{2019}s forecast"),
+        JPRowLabel(title: LightForecastText.screenTitle, detail: L("行きたい場所の今週の予報を見る", "See this week\u{2019}s forecast for your wishlist places"),
                    pro: true)
     }
 }

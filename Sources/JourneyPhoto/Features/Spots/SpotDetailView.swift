@@ -418,7 +418,8 @@ struct SpotDetailView: View {
     @ViewBuilder
     private var spotPhotos: some View {
         VStack(alignment: .leading, spacing: 10) {
-            JPSectionHeading(eyebrow: nil, title: L("この撮影地の写真\(linked.count)枚", "Photos here: \(linked.count)"),
+            // 数の書き方は観光スポットの頁とそろえる（2026-12-21 判断:「この撮影地の写真 12枚」）
+            JPSectionHeading(eyebrow: nil, title: L("この撮影地の写真 \(linked.count)枚", "Photos here: \(linked.count)"),
                              titleLineLimit: nil) {
                 if linked.count > SpotPhotoGrid.previewCount {
                     NavigationLink {

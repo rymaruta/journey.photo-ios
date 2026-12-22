@@ -1,14 +1,10 @@
 import SwiftUI
 
-/// 仕上げる画面の写真の下に並ぶ4つの道具（文字・スタンプ・曲・場所）。
+/// ストーリーに入れる物の4つの種類（文字・スタンプ・曲・撮影地）の名前・絵と、入れてあるかの判定。
 ///
-/// **アイコン・名前・色はここ1か所。** owner がアイコンにこだわりたいと言っている
-/// （2026-10-02 に C 案に決めた）。替えるときはこの型だけを直す——4つのボタンはここから描く
-/// （`StoryComposerView.toolRow`）。
-///
-/// 色: ふだんは白（線は太め）。**使ったときは真鍮＋右上に真鍮の 8pt の点。**
-/// 道具の面は黒地（#121212）なので、真鍮を置いてよい（デザインシステム「黒塗りの真鍮」:
-/// 真鍮は黒い地の上だけ）。
+/// 2026-12-21 から写真の下の名前つきの札（4つ）は無い（案6）。文字は右の「文字」の丸、
+/// スタンプ・曲・撮影地は右の「追加」の一覧（`StoryComposeRail`）が、ここの名前・絵・判定を使う。
+/// 点の大きさ（`dotSize`）は写真を整える画面の印（`PhotoEditPanels`）も使う。
 enum StoryTool: CaseIterable, Identifiable {
     case text, sticker, song, place
 
@@ -34,19 +30,8 @@ enum StoryTool: CaseIterable, Identifiable {
         }
     }
 
-    /// アイコンの線の太さ（owner の C 案: 太め）
-    static let symbolWeight: Font.Weight = .semibold
-    /// ふだんのアイコンの色
-    @MainActor static var idleColor: Color { WebTheme.foreground }
-    /// 使ったときのアイコンと点の色
-    @MainActor static var usedColor: Color { WebTheme.accent }
-    /// 使ったときの点の大きさ
+    /// 入れてある印の点の大きさ
     static let dotSize: CGFloat = 8
-
-    /// 読み上げ（「文字・入れてあります」）。状態も読ませる
-    func accessibilityLabel(used: Bool) -> String {
-        used ? L("\(label)、入れてあります", "\(label), added") : label
-    }
 
     /// この道具を使ったか。**表示中の1枚の札**と、全体で1つの曲・撮影地で決める。
     ///  - 文字: 表示中の1枚に文字の札が1つ以上

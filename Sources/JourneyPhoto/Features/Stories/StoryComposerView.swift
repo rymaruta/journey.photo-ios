@@ -7,9 +7,10 @@ import UIKit
 ///
 /// **かんたん版**（owner・2026-10-02 に候補を見て「めっちゃいい」）。3つの段:
 ///  1. 写真を選ぶ — 写真が0枚なら、開いてすぐ最近の写真の格子（埋め込みの写真選び）。下の白い「次へ（N枚）」
-///  2. 仕上げる — 写真を大きく、その下に名前つきの道具4つ（文字・スタンプ・曲・場所・`StoryTool`）。
-///     表示秒数・写真の合わせ方を戻す・下書き保存は右上の「…」
-///  3. 誰に見せる — 下の「フォロワー ▾」でシート（`StoryAudienceSheet`）、右の白い「シェアする」で投稿
+///  2. 仕上げる — 写真を見る人と同じ枠で大きく。写真の右端に丸3つ（文字・足す・整える・`StoryComposeRail`）。
+///     足すは スタンプ・曲・撮影地・描く、整えるは フィルター・表示秒数（動画は切り取り）・写真の合わせ方を戻す
+///  3. 誰に見せる — 上の真ん中の「フォロワーへ ⌄」でシート（`StoryAudienceSheet`）、下の白い「シェアする」で投稿。
+///     下書き保存は上の右（2026-12-21 案6。前は写真の下に名前つきの札4つと2段のボタン、右上に「…」）
 ///
 /// 段は**写真の有無で決める**（`shots.isEmpty` なら1）。段の状態は新しく持たない——
 /// 下書き・送信・文字のデータ・写真の合わせ方の中身は前のまま、置き場所だけを変えた。
@@ -29,8 +30,10 @@ struct StoryComposerView: View {
     /// 下書きの件数（上限に数えるもの）と合計の大きさ
     @State private var draftCount = 0
     @State private var draftMegabytes = 0
-    /// 「…」の「下書きに保存」を下書きから開いた回に押した（「この下書きを更新／別の下書きとして保存」）
+    /// 上の段の「下書きに保存」を下書きから開いた回に押した（「この下書きを更新／別の下書きとして保存」）
     @State private var showSaveChoice = false
+    /// 右の「文字」を押した: 文字を書く／ひとことを書く を選ぶ（案6・2026-12-21）
+    @State private var showTextChoice = false
     /// 下書きの一覧から開いた下書き（`DraftLibrary.Entry.id`）。尋ねずに戻す
     private let openDraft: String?
     /// 開いたらカメラを先頭に出す（札 #500・アイコン長押しの「ストーリーを撮る」）。2026-11-15（札 #627）から
@@ -99,7 +102,7 @@ struct StoryComposerView: View {
     /// 読むのも書くのも `caption` を通す（下書き・自動の書きかけ・投稿は、いつも今の字を読む）
     @State private var captionDraft = TextDraft()
     /// ひとことのうち、画面全体の見え方が変わる所だけの写し（空か・開いた下書きのひとことと同じか）。
-    /// 変わったときだけ画面を描き直す（欄の出し入れ・帯・「…」の文・閉じる確認は、どれもこの2つでしか変わらない）
+    /// 変わったときだけ画面を描き直す（欄の出し入れ・帯・「文字」の選択肢の文・閉じる確認は、どれもこの2つでしか変わらない）
     @State private var captionMark = CaptionMark(caption: "", restored: nil)
     /// 撮影地と、その候補（`StorySpotSuggestion.Place`）。撮影地が変わるのは本人が決めたときだけ
     @State private var place = StorySpotSuggestion.Place()
@@ -189,14 +192,14 @@ struct StoryComposerView: View {
     /// キーボードが出ないことがある・bf7bb00 のレビュー）
     @State private var pendingPick: StickerTray.Pick?
 
-    /// 投票の欄を開いている（足元と右の列を隠す——残すとキーボードで写真の枠が縮み、小さい画面で
+    /// 投票の欄を開いている（足元と右の丸を隠す——残すとキーボードで写真の枠が縮み、小さい画面で
     /// 欄が上のバーに潜った・bf7bb00 のレビュー）
     private var votePanelOpen: Bool { voteSelected && typingId == nil && vote.wrappedValue != nil }
     /// 足元と並びを隠して下に欄を出している（2026-11-09・フィルター。描画の段で足す）。投票の欄と同じ扱い
     private var sidePanelOpen: Bool { filterPanelOpen || drawMode }
     /// ひとことを打っている（上に「完了」を出す。複数行なので Return では閉じない）
     @FocusState private var captionFocused: Bool
-    /// ひとことを打ち始めようとしている（写真を押した・「…」の「ひとことを書く」）。ピントが入る前に欄を出す
+    /// ひとことを打ち始めようとしている（写真を押した・右の「文字」の「ひとことを書く」）。ピントが入る前に欄を出す
     /// ——描いていない欄にはピントを渡せない。ピントが外れたら下ろす（2026-10-29 判断 #404）
     @State private var captionOpening = false
     /// 入口の案内「写真を押してひとこと」（端末に1回だけ・数秒で消える・2026-10-29 判断 #404）
@@ -310,7 +313,7 @@ struct StoryComposerView: View {
     }
 
     /// ひとことのうち画面全体の見え方を決める所（2026-12-14 軽量化・札 #899）。
-    /// 画面がひとことを読むのは「空か」（欄を出すか・案内の帯・「…」の「ひとことを書く／直す」）と、
+    /// 画面がひとことを読むのは「空か」（欄を出すか・案内の帯・右の「文字」の「ひとことを書く／ひとことを直す」）と、
     /// 閉じる確認（`leave`）の「開いた下書きと同じか」だけ。この2つが変わったときだけ画面全体を描き直す
     struct CaptionMark: Equatable {
         let isEmpty: Bool
@@ -365,6 +368,11 @@ struct StoryComposerView: View {
         L("ストーリーを投稿するにはログインしてください", "Sign in to post a story")
     }
 
+    /// 作る画面の主ボタンの文。2026-12-21 判断: 入口（送る札、ふり返り、1年前の今日、ホームの輪）は
+    /// 「ストーリーに載せる」（`SendSheetLayout.storyLabel`）にそろえ、ここは同じ動きの「載せる」にした。
+    /// 前は「シェアする」で、同じ動きの名前が画面ごとに4通りあった
+    nonisolated static var postLabel: String { L("載せる", "Share") }
+
     var body: some View {
         switch Self.stage(userId: auth.userId, isResolving: auth.isResolving) {
         case .resolving:
@@ -418,9 +426,13 @@ struct StoryComposerView: View {
                     .dynamicTypeSize(...StoryViewerView.chromeTypeLimit)
             } else {
                 VStack(spacing: 0) {
+                    // 上の段を黒い帯に分ける形（`StoryComposeRail.topBarPlacement`）なら、写真の上に置く
+                    if typingId == nil && StoryComposeRail.topBarPlacement == .aboveFrame {
+                        topBarRow
+                    }
                     photoArea
                         .dynamicTypeSize(...StoryViewerView.chromeTypeLimit)
-                        .ignoresSafeArea(edges: .top)
+                        .ignoresSafeArea(edges: StoryComposeRail.topBarPlacement == .overPhoto ? .top : [])
                     if !votePanelOpen && !sidePanelOpen {
                         footer
                             .dynamicTypeSize(...StoryViewerView.chromeTypeLimit)
@@ -438,11 +450,20 @@ struct StoryComposerView: View {
                 .ignoresSafeArea(.keyboard, edges: photoIgnoresKeyboard ? .bottom : [])
                 // 打っている間は後ろを読ませない（VoiceOver で投稿・他の札へ移れた）
                 .accessibilityHidden(typingId != nil)
-                if typingId == nil {
-                    topBar
+                if typingId == nil && StoryComposeRail.topBarPlacement == .overPhoto {
+                    topBarRow
+                }
+                // 写真の右端の丸3つ（案6）。欄を開いている間・札を運んでいる間は隠す
+                if railShown {
+                    rail
                         .dynamicTypeSize(...StoryViewerView.chromeTypeLimit)
-                        .padding(.horizontal, 8)
-                        .padding(.top, 2)
+                        // 上の段（高さ 44＋上 2）の下。上の段をどちらに置いても同じ高さ
+                        .padding(.top, StoryComposeRail.railTop)
+                        .padding(.trailing, 12)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                        .opacity(draggingOverlay ? 0 : 1)
+                        .allowsHitTesting(!draggingOverlay)
+                        .accessibilityHidden(draggingOverlay)
                 }
                 // 写真の上で直接打つ（開いたらすぐキーボード）
                 if let typingId {
@@ -777,7 +798,7 @@ struct StoryComposerView: View {
         // 「続きから」の「下書きを削除」は下書きごと消すので、言葉を分ける。
         // **「捨てる」という言い方は使わない**（owner の好み・2026-10-09）
         //
-        // 🔴 **写真の読み込み中は「下書きに保存」を出さない**（`leaveDialog`）。右上の「…」の
+        // 🔴 **写真の読み込み中は「下書きに保存」を出さない**（`leaveDialog`）。上の段の「下書きに保存」の
         // 下書き保存と同じ条件——片方だけ止めると、読み込み中の写真を落とした下書きが別の口から書けた
         //
         // 2026-10-29（#400）: 下書きから開いた回は「この下書きを更新」（先頭・既定）／「別の下書きとして保存」／
@@ -804,7 +825,7 @@ struct StoryComposerView: View {
                                clearAutoDraft()
                                dismiss()
                            })
-        // 「…」の「下書きに保存」を下書きから開いた回に押した
+        // 上の段の「下書きに保存」を下書きから開いた回に押した
         .confirmationDialog(DraftsText.updateTitle, isPresented: $showSaveChoice, titleVisibility: .visible) {
             Button(DraftsText.update) { saveDraft() }
             if !DraftLibrary.isFull(count: draftCount) {
@@ -910,8 +931,8 @@ struct StoryComposerView: View {
 
     // MARK: - 写真
 
-    /// 写真を画面いっぱいに（下の角だけ半径24）。上下の暗がり、右の道具の列、
-    /// 写真の上のひとこと・撮影地（曲は動かせる札）、左下の並び、右下の秒数（板 24）
+    /// 写真を画面いっぱいに（下の角だけ半径24）。上下と右端の暗がり、
+    /// 写真の上のひとこと・撮影地（曲は動かせる札）、左下の並び、右下の何枚目か、下の方の知らせ（板 24・案6）
     private var photoArea: some View {
         ZStack(alignment: .bottomLeading) {
             // 写真の後ろの地は黒（紺はパレットに無い）（デザインシステム「黒塗りの真鍮」）
@@ -969,14 +990,46 @@ struct StoryComposerView: View {
                 .frame(height: 170)
                 .allowsHitTesting(false)
         }
+        // 右端の薄い暗がり（白い丸3つを明るい写真の上でも読めるように・板 96・黒 32%）。丸と一緒に出し入れする
+        .overlay(alignment: .trailing) {
+            if railShown {
+                LinearGradient(colors: [Color.black.opacity(0), Color.black.opacity(StoryComposeRail.edgeShadeOpacity)],
+                               startPoint: .leading, endPoint: .trailing)
+                    .frame(width: StoryComposeRail.edgeShadeWidth)
+                    .allowsHitTesting(false)
+            }
+        }
+        // 入口の案内「写真を押してひとこと」と知らせ（読み込めなかった・曲の札を置けない等）。
+        // 知らせは前は写真の下の帯に積んでいたが、帯の高さが変わると写真の枠が見る画面とずれる（案6・2026-12-21 判断）
+        // ので、写真の下の方に小さく重ねる。**案内と知らせは1つの縦の並びに置く**——別々に重ねると同じ高さに出て
+        // 重なった（2026-12-21 のレビュー）。両方出るときは案内が上。知らせは指を素通りさせる（案内は押せる）
+        .overlay(alignment: .bottom) {
+            VStack(spacing: 8) {
+                if showCaptionHint && typingId == nil && !draggingOverlay && !votePanelOpen && !sidePanelOpen && !captionShown {
+                    captionHint
+                }
+                if typingId == nil && !votePanelOpen && !sidePanelOpen && prepared != nil && !photoNotes.isEmpty {
+                    VStack(spacing: 6) {
+                        ForEach(photoNotes, id: \.self) { note in
+                            Text(note)
+                                .font(JPFont.footnote)
+                                .foregroundStyle(.white)
+                                .multilineTextAlignment(.center)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 8)
+                                .jpGlass(in: Capsule())
+                        }
+                    }
+                    .allowsHitTesting(false)
+                    .opacity(draggingOverlay ? 0 : 1)
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.bottom, StoryComposeRail.notesBottom)
+        }
         .overlay(alignment: .center) {
             if showPlaceHint && typingId == nil && !draggingOverlay {
                 placeHint
-            }
-        }
-        .overlay(alignment: .bottom) {
-            if showCaptionHint && typingId == nil && !draggingOverlay && !votePanelOpen && !sidePanelOpen && !captionShown {
-                captionHint
             }
         }
         .overlay(alignment: .bottomLeading) {
@@ -993,7 +1046,7 @@ struct StoryComposerView: View {
         }
         .overlay(alignment: .bottomTrailing) {
             if typingId == nil && !votePanelOpen && !sidePanelOpen && preview != nil && (shots.count > 1 || currentClip != nil) {
-                // 何枚目か（等幅）。表示秒数は右上の「…」へ移した。動画の1本は長さの札を上に重ねる（札 #500）
+                // 何枚目か（等幅）。表示秒数は右の「編集」にある。動画の1本は長さの札を上に重ねる（札 #500）
                 VStack(alignment: .trailing, spacing: 6) {
                     if let clip = currentClip { videoBadge(clip) }
                     if shots.count > 1 { shotCounter }
@@ -1292,86 +1345,193 @@ struct StoryComposerView: View {
         .disabled(!next.enabled)
     }
 
-    // MARK: - 道具（写真の下の4つ）
+    // MARK: - 道具（写真の右端の丸3つ・案6）
 
-    /// 文字・スタンプ・曲・場所を横に等分（面 #121212・角丸・高さ 64・アイコン＋名前 13pt）。
-    /// 形と色は `StoryTool` の1か所から
-    private var toolRow: some View {
-        HStack(spacing: 8) {
-            ForEach(StoryTool.allCases) { tool in
-                toolControl(tool)
-            }
+    /// 丸3つを出すか。打っている間・投票やフィルターや描く欄の間・写真を読めていない間は出さない
+    private var railShown: Bool {
+        typingId == nil && !votePanelOpen && !sidePanelOpen && preview != nil && !shots.isEmpty
+    }
+
+    /// 写真の右端の縦1列: 文字・足す・整える（`StoryComposeRail`）。絵だけの丸（40・ガラス）。
+    /// 足す・整えるは押すと名前つきの一覧（系統のメニュー。選ぶか外を押すと閉じる）
+    private var rail: some View {
+        // 見た目の間が板の 8 になるよう、押せる所の余りを引く
+        VStack(spacing: StoryComposeRail.stackSpacing(tapTarget: WebTheme.minTapTarget)) {
+            textRailButton
+            addMenu
+            adjustMenu
         }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(L("道具", "Tools"))
+    }
+
+    /// 丸1つの見た目（絵だけ・40・ガラス）。押せる所は 44
+    private func railCircle(_ item: StoryComposeRail.Item) -> some View {
+        Image(systemName: item.symbol)
+            .font(.body.weight(.semibold))
+            .foregroundStyle(.white)
+            .frame(width: StoryComposeRail.circle, height: StoryComposeRail.circle)
+            .jpGlass(in: Circle())
+            .frame(width: WebTheme.minTapTarget, height: WebTheme.minTapTarget)
+            .contentShape(Circle())
+    }
+
+    /// 「文字」: 押すと 文字を書く／ひとことを書く を選ぶ（前の「文字」の札と「…」の「ひとことを書く」）
+    private var textRailButton: some View {
+        let item = StoryComposeRail.Item.text
+        return Button { showTextChoice = true } label: { railCircle(item) }
+            .buttonStyle(.plain)
+            .accessibilityLabel(item.accessibilityLabel)
+            .accessibilityHint(item.accessibilityHint)
+            .accessibilityIdentifier(item.identifier)
+            .confirmationDialog(StoryComposeRail.textChoiceTitle, isPresented: $showTextChoice,
+                                titleVisibility: .hidden) {
+                ForEach(StoryComposeRail.TextChoice.allCases, id: \.self) { choice in
+                    Button(choice.title(captionEmpty: caption.isEmpty)) { chooseText(choice) }
+                        .accessibilityIdentifier(choice.identifier)
+                }
+                Button(Labels.Common.cancel, role: .cancel) {}
+            }
+    }
+
+    /// **選択肢が閉じ切ってから開く**（`StoryComposeRail.openDelay`）。閉じる動きの最中に打つ画面を開くと、
+    /// 打つ画面がすぐ渡すピントが入らずキーボードが出ないことがある（トレイの `pendingPick` と同じ理由）
+    private func chooseText(_ choice: StoryComposeRail.TextChoice) {
+        let delay = StoryComposeRail.openDelay(after: choice)
+        switch choice {
+        // 写真の上で打つ（前の「文字」の札と同じ）。待つ間に別の物を打ち始めていたら開かない
+        // 押したときの1枚を覚え、待つ間に別の写真へ移っていたら開かない（違う写真に文字が足される）
+        case .placeOnPhoto:
+            let pressedShot = shots.indices.contains(current) ? shots[current].id : nil
+            Task { @MainActor in
+                try? await Task.sleep(for: delay)
+                let nowShot = shots.indices.contains(current) ? shots[current].id : nil
+                guard StoryComposeRail.opensAfterWait(typing: typingId != nil, pressedShot: pressedShot,
+                                                      currentShot: nowShot) else { return }
+                startNewText()
+            }
+        // ひとことを書く（前の「…」の「ひとことを書く」と同じ待ち）
+        case .caption: startCaption(after: delay)
+        }
+    }
+
+    /// 「追加」の一覧（スタンプ・曲・撮影地・描く）。入れてある物は「追加済み」
+    private var addRows: [StoryComposeRail.AddRow] {
+        StoryComposeRail.addRows(overlays: overlays.wrappedValue, hasVote: vote.wrappedValue != nil,
+                                 hasSong: song != nil, location: place.location,
+                                 hasInk: shots.indices.contains(current) && shots[current].drawing.hasInk)
+    }
+
+    private var addMenu: some View {
+        let item = StoryComposeRail.Item.add
+        return Menu {
+            ForEach(addRows, id: \.item) { row in
+                addMenuRow(row)
+            }
+        } label: {
+            railCircle(item)
+        }
+        .accessibilityLabel(item.accessibilityLabel)
+        .accessibilityHint(item.accessibilityHint)
+        .accessibilityIdentifier(item.identifier)
+    }
+
+    /// 一覧の1行。名前・絵・（入れてあれば）「追加済み」
+    @ViewBuilder
+    private func addMenuRow(_ row: StoryComposeRail.AddRow) -> some View {
+        switch row.item {
+        case .song where song != nil:
+            // 付けた曲は変える・流し始め・外す（前の「曲」の札のメニューと同じ）
+            Menu {
+                Button(L("曲を変える", "Change song")) { showSongPicker = true }
+                // 流し始め（Web の「好きな部分」と同じ `startSec`）。いまの位置をメニューに出す
+                Button(L("流し始め（\(Photo.Song.startLabel(song?.startSec))）",
+                         "Start point (\(Photo.Song.startLabel(song?.startSec)))")) { showSongStart = true }
+                Button(L("曲を外す", "Remove song"), role: .destructive) { applySong(nil) }
+            } label: {
+                menuRowLabel(row.item.title, note: row.note, symbol: row.item.symbol)
+            }
+            .accessibilityLabel(row.accessibilityLabel)
+            .accessibilityIdentifier(row.item.identifier)
+        default:
+            Button { add(row.item) } label: {
+                menuRowLabel(row.item.title, note: row.note, symbol: row.item.symbol)
+            }
+            .accessibilityLabel(row.accessibilityLabel)
+            .accessibilityHint(row.item.accessibilityHint ?? "")
+            .accessibilityIdentifier(row.item.identifier)
+        }
+    }
+
+    private func add(_ item: StoryComposeRail.AddItem) {
+        switch item {
+        // 札とスタンプのトレイ。投票もここ（前の「スタンプ」の札と同じ）
+        case .sticker:
+            captionFocused = false
+            showStickerTray = true
+        case .song: showSongPicker = true
+        case .place: showPlaceEditor = true
+        case .draw: openDraw()
+        }
+    }
+
+    /// 系統のメニューの1行（名前・小さな一言・絵）。一言は名前の下に小さく出る
+    @ViewBuilder
+    private func menuRowLabel(_ title: String, note: String?, symbol: String) -> some View {
+        Text(title)
+        if let note { Text(note) }
+        Image(systemName: symbol)
+    }
+
+    /// 「編集」の一覧（フィルター・表示秒数／動画を切り取る・写真の合わせ方を戻す）
+    private var adjustRows: [StoryComposeRail.AdjustRow] {
+        StoryComposeRail.adjustRows(videoLength: currentClip?.durationLabel, durationSec: durationSec,
+                                    framingIsIdentity: framing.wrappedValue.isIdentity,
+                                    filterActive: shots.indices.contains(current) && !shots[current].filter.isNone)
+    }
+
+    private var adjustMenu: some View {
+        let item = StoryComposeRail.Item.adjust
+        return Menu {
+            ForEach(adjustRows, id: \.identifier) { row in
+                adjustMenuRow(row)
+            }
+        } label: {
+            railCircle(item)
+        }
+        .accessibilityLabel(item.accessibilityLabel)
+        .accessibilityHint(item.accessibilityHint)
+        .accessibilityIdentifier(item.identifier)
     }
 
     @ViewBuilder
-    private func toolControl(_ tool: StoryTool) -> some View {
-        let used = StoryTool.isUsed(tool, overlays: overlays.wrappedValue, hasVote: vote.wrappedValue != nil,
-                                    hasSong: song != nil, location: place.location)
-        switch tool {
-        case .text:
-            // 押したらすぐ写真の上で打つ（前の右の列の「Aa」と同じ）
-            Button { startNewText() } label: { toolCell(tool, used: used) }
-                .buttonStyle(.plain)
-                .accessibilityLabel(tool.accessibilityLabel(used: used))
-        case .sticker:
-            // 札とスタンプのトレイ。投票もここ（前の右の列と同じ）
-            Button {
-                captionFocused = false
-                showStickerTray = true
-            } label: { toolCell(tool, used: used) }
-                .buttonStyle(.plain)
-                .accessibilityLabel(tool.accessibilityLabel(used: used))
-        case .song:
-            if song == nil {
-                Button { showSongPicker = true } label: { toolCell(tool, used: used) }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(tool.accessibilityLabel(used: used))
-            } else {
-                // 付けた曲は変える・流し始め・外す（前の右の列のメニューと同じ）
-                Menu {
-                    Button(L("曲を変える", "Change song")) { showSongPicker = true }
-                    // 流し始め（Web の「好きな部分」と同じ `startSec`）。いまの位置をメニューに出す
-                    Button(L("流し始め（\(Photo.Song.startLabel(song?.startSec))）",
-                             "Start point (\(Photo.Song.startLabel(song?.startSec)))")) { showSongStart = true }
-                    Button(L("曲を外す", "Remove song"), role: .destructive) { applySong(nil) }
-                } label: {
-                    toolCell(tool, used: used)
-                }
-                .accessibilityLabel(tool.accessibilityLabel(used: used))
+    private func adjustMenuRow(_ row: StoryComposeRail.AdjustRow) -> some View {
+        switch row {
+        case .duration:
+            // 5・10・15 秒（前の「…」の「表示秒数」と同じ選び方）
+            Menu {
+                durationOptions
+            } label: {
+                menuRowLabel(row.title, note: row.note, symbol: row.symbol)
             }
-        case .place:
-            Button {
-                showPlaceEditor = true
-            } label: { toolCell(tool, used: used) }
-                .buttonStyle(.plain)
-                .accessibilityLabel(tool.accessibilityLabel(used: used))
+            .accessibilityIdentifier(row.identifier)
+        case .filter:
+            // 2026-11-09: フィルター（写真は段 2a・動画は段 2b。動画は作る画面では表紙の1コマにかけて見せ、
+            // 送るときに全コマへかける）
+            Button { openFilters() } label: { menuRowLabel(row.title, note: row.note, symbol: row.symbol) }
+                .accessibilityIdentifier(row.identifier)
+        case .trim:
+            // 動画の切り取り（2026-11-09）。長さの札からも開く
+            Button { openTrim() } label: { menuRowLabel(row.title, note: row.note, symbol: row.symbol) }
+                .accessibilityIdentifier(row.identifier)
+        case .resetFraming:
+            // 写真を拡大・移動・回転したら、元へ戻す口（2026-10-29 から**ここだけ**。写真の2回押しで戻すのは
+            // やめた——1回押しでひとことを打ち始めるのが、2回押しを待つ分 0.3 秒遅れた）
+            Button { framing.wrappedValue = .identity } label: {
+                menuRowLabel(row.title, note: row.note, symbol: row.symbol)
+            }
+            .accessibilityIdentifier(row.identifier)
         }
-    }
-
-    /// 道具の1つ。**使ったらアイコンを真鍮にし、右上に真鍮の点**（黒地の面の上なので真鍮を置ける）
-    private func toolCell(_ tool: StoryTool, used: Bool) -> some View {
-        VStack(spacing: 6) {
-            Image(systemName: tool.symbol)
-                .font(.title3.weight(StoryTool.symbolWeight))
-                .foregroundStyle(used ? StoryTool.usedColor : StoryTool.idleColor)
-                .frame(height: 24)
-                .overlay(alignment: .topTrailing) {
-                    if used {
-                        Circle()
-                            .fill(StoryTool.usedColor)
-                            .frame(width: StoryTool.dotSize, height: StoryTool.dotSize)
-                            .offset(x: 7, y: -3)
-                    }
-                }
-            Text(tool.label)
-                .font(.footnote)
-                .foregroundStyle(WebTheme.text)
-                .lineLimit(1)
-        }
-        .frame(maxWidth: .infinity, minHeight: 64)
-        .background(WebTheme.surface, in: RoundedRectangle(cornerRadius: JPRadius.m))
-        .contentShape(RoundedRectangle(cornerRadius: JPRadius.m))
     }
 
     /// 写真の上の「ひとこと」の層（左寄せ・縦は真ん中）。**`StoryCanvas` が写真と札の間に敷く**
@@ -1402,7 +1562,7 @@ struct StoryComposerView: View {
         captionShown || (!place.location.isEmpty && !placeOnPhoto) || place.chip != nil
     }
 
-    /// ひとことを打ち始める（写真を押した・「…」の「ひとことを書く」・入口の案内・VoiceOver の操作）。
+    /// ひとことを打ち始める（写真を押した・右の「文字」の「ひとことを書く」・入口の案内・VoiceOver の操作）。
     /// **欄を先に出し、出した状態が反映されてからピントを渡す**（`captionOpening` の `onChange` →
     /// `captionOpened`）。同じ回に渡すと、まだ見えない欄でキーボードが出ないことがある（2026-10-29 のレビュー:
     /// `Task.yield()` は描き直しの後を保証しない）。`delay` はメニューが閉じ切るのを待つ分
@@ -1443,7 +1603,7 @@ struct StoryComposerView: View {
 
     /// 入口の案内「写真を押してひとこと」（2026-10-29 判断 #404・板 v2 の「指で動かす · 2本指で回す」と
     /// 同じ形: 写真の上なので白い字に黒の地・13pt・真鍮は使わない）。**押すとそのまま打ち始める**。
-    /// 置き場は写真の下の方（真ん中は曲の札とひとことの欄が来る所）
+    /// 置き場は写真の下の方（真ん中は曲の札とひとことの欄が来る所）。知らせと同じ縦の並びの上（`photoArea`）
     private var captionHint: some View {
         Button { startCaption() } label: {
             Text(StoryTextEditing.captionHint)
@@ -1455,9 +1615,8 @@ struct StoryComposerView: View {
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .accessibilityHint(L("ひとことを打ち始めます", "Starts writing a caption"))
+        .accessibilityHint(L("ひとことを書きます", "Write a caption"))
         .accessibilityIdentifier("story.captionHint")
-        .padding(.bottom, 96)
         .transition(.opacity)
     }
 
@@ -1532,7 +1691,7 @@ struct StoryComposerView: View {
                         }
                     }
                     // 🔴 2026-10-29 判断（#404）: **空で打っていない欄は描かない**（帯も案内も・高さも取らない）。
-                    // 入口は写真を押す・「…」・一度だけの案内。木からは外さず見えなくするだけ（外すと、写真を
+                    // 入口は写真を押す・右の「文字」・一度だけの案内。木からは外さず見えなくするだけ（外すと、写真を
                     // 押したときにピントを渡す欄が無い）。見えない間は指も読み上げも素通り。撮影地の札は今のまま出す
                     .frame(height: captionShown ? nil : 0)
                     .opacity(captionShown ? 1 : 0)
@@ -1571,7 +1730,7 @@ struct StoryComposerView: View {
         let placed = String(text.prefix(TextOverlay.maxLength))
         guard !shots.contains(where: { $0.overlays.contains { $0.kind == .song && $0.text == placed } })
         else { return nil }
-        return L("文字とスタンプがいっぱいなので、曲は置けません",
+        return L("文字とスタンプがいっぱいなので、曲のスタンプは追加できません",
                  "No room for the song sticker on this photo")
     }
 
@@ -1629,8 +1788,8 @@ struct StoryComposerView: View {
             .padding(.vertical, -7)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(L("撮影地の候補 \(spot.name)。付ける", "Suggested place \(spot.name). Add"))
-        .accessibilityHint(L("観光スポットの名前と位置を見る人に見せます", "Shows the photo spot's name and location to viewers"))
+        .accessibilityLabel(L("撮影地の候補 \(spot.name)。追加", "Suggested place \(spot.name). Add"))
+        .accessibilityHint(L("観光スポットの名前と位置を見る人に表示します", "Shows the spot's name and location to viewers"))
     }
 
     /// 撮影地の候補を解き直す鍵（写真の座標の並びと索引の数）
@@ -1688,251 +1847,244 @@ struct StoryComposerView: View {
 
     // MARK: - 上のバー
 
-    /// 左上は ✕（閉じる・確認つき）、右上は「…」（表示秒数・写真の合わせ方を戻す・下書き保存）。
-    /// 投票の欄・ひとことを打っている間は、右上は「完了」（前のまま）
+    /// 上の段を置く形（文字の大きさの上限・左右の余白）。置き場所は `StoryComposeRail.topBarPlacement` の1か所で決める
+    private var topBarRow: some View {
+        topBar
+            .dynamicTypeSize(...StoryViewerView.chromeTypeLimit)
+            .padding(.horizontal, 8)
+            .padding(.top, 2)
+    }
+
+    /// 左は ✕（閉じる・確認つき）、真ん中は「フォロワーへ ⌄」、右は「下書きに保存」（案6・2026-12-21。
+    /// 前の右上の「…」の下書き保存と同じ処理）。描く・投票・フィルターの欄・ひとことを打っている間は、
+    /// 右は「完了」で、真ん中は出さない（前のまま）
     private var topBar: some View {
-        HStack {
-            // **閉じる。** この段は写真がある間だけ出るので、前の ✕ と同じ確認（下書きに保存しますか）を通す。
-            // 写真を全部外すと、ここを押さなくても写真を選ぶ段へ戻る
-            // 描いている間は ✕ を隠して取り消し・やり直しを置く（描いた線を誤って閉じて失わない・2026-11-09）
-            if drawMode {
-                drawHistoryButtons
+        // 間は必要な所だけ（並びの spacing を 0 にする。8 だと Spacer の両側にも付き、375 幅で真ん中が省かれた）
+        HStack(spacing: 0) {
+            if topBarShowsAudience {
+                // **左・真ん中・右を1つの並びに**（2026-12-21 のレビュー）。前は真ん中を上に重ねていて、大きな文字では
+                // 「下書きに保存」と重なり、重なった所は真ん中が指を取った。読み上げも左から順にならなかった。
+                // 左右の幅を揃えて（相手の見えない写しを重ねる）、真ん中を画面の真ん中に保つ。詰まったら真ん中が縮む
+                // 写しはボタンではなく同じ字・同じ大きさの見えない物（識別子・読み上げを持たせない）
+                ZStack(alignment: .leading) {
+                    saveDraftLabel.hidden().accessibilityHidden(true)
+                    closeButton
+                }
+                Spacer(minLength: 0)
+                audienceButton
+                Spacer(minLength: 0)
+                ZStack(alignment: .trailing) {
+                    Color.clear.frame(width: WebTheme.minTapTarget, height: WebTheme.minTapTarget)
+                        .accessibilityHidden(true)
+                    saveDraftButton
+                }
             } else {
-                Button {
-                    switch StorySimpleRules.close(leave) {
-                    case .closeClearingAutoDraft: closeWithoutChanges()
-                    case .confirm: showLeaveConfirm = true
-                    case .stay: break
-                    }
-                } label: {
-                    // 押すと画面ごと閉じる（確認つき）ので、見た目は ✕・読み上げは「閉じる」
-                    Image(systemName: "xmark")
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(.white)
-                        .frame(width: 44, height: 44)
-                        .jpGlass(in: Circle())
-                        // 角の物は当たりを角の側へ 60pt 四方まで広げる（見た目はそのまま・`CornerTapArea`・2026-11-14）
-                        .cornerTapArea(.topLeading)
-                }
-                .buttonStyle(.plain)
-                .disabled(leave == .wait)
-                .accessibilityLabel(Labels.Common.close)
-            }
-            Spacer()
-            if drawMode {
-                // 描画を終える（欄の間は投稿ボタンが隠れるので、閉じる口を見える所に出す・投票の欄と同じ）。
-                // 描かずに進む道でもある（読み上げでは描けない）
-                Button { drawMode = false } label: {
-                    Text(L("完了", "Done"))
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(WebTheme.accentText)
-                        .padding(.horizontal, 14)
-                        .frame(minHeight: 36)
-                        .background(WebTheme.accentBackground, in: Capsule())
-                        .frame(minHeight: WebTheme.minTapTarget)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(L("描画を終える", "Finish drawing"))
-                .accessibilityIdentifier("story.draw.done")
-            } else if votePanelOpen {
-                // 投票の欄を閉じる（欄の間は投稿ボタンが隠れるので、閉じる口を見える所に出す）
-                Button { voteSelected = false } label: {
-                    Text(L("完了", "Done"))
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(WebTheme.accentText)
-                        .padding(.horizontal, 14)
-                        .frame(minHeight: 36)
-                        .background(WebTheme.accentBackground, in: Capsule())
-                        .frame(minHeight: WebTheme.minTapTarget)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(L("投票の編集を終える", "Finish editing poll"))
-            } else if filterPanelOpen {
-                // フィルターの欄を閉じる（欄の間は投稿ボタンが隠れるので、閉じる口を見える所に出す・投票の欄と同じ）
-                Button { filterPanelOpen = false } label: {
-                    Text(L("完了", "Done"))
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(WebTheme.accentText)
-                        .padding(.horizontal, 14)
-                        .frame(minHeight: 36)
-                        .background(WebTheme.accentBackground, in: Capsule())
-                        .frame(minHeight: WebTheme.minTapTarget)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(L("フィルターを終える", "Finish choosing a filter"))
-                .accessibilityIdentifier("story.filter.done")
-            } else if captionFocused {
-                // ひとことのキーボードを閉じる（複数行なので Return では閉じない）
-                Button { captionFocused = false } label: {
-                    Text(L("完了", "Done"))
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(WebTheme.accentText)
-                        .padding(.horizontal, 14)
-                        .frame(minHeight: 36)
-                        .background(WebTheme.accentBackground, in: Capsule())
-                        // 見た目は 36 の札のまま、押せる所は 44（CLAUDE.md の最小）
-                        .frame(minHeight: WebTheme.minTapTarget)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-            } else {
-                HStack(spacing: 8) {
-                    // 2026-11-09: フィルター（写真は段 2a・動画は段 2b。動画は作る画面では表紙の1コマにかけて見せ、
-                    // 送るときに全コマへかける）
-                    filterButton
-                    drawButton
-                    moreMenu
-                }
+                // 描いている間は ✕ を隠して取り消し・やり直しを置く（描いた線を誤って閉じて失わない・2026-11-09）
+                if drawMode { drawHistoryButtons } else { closeButton }
+                Spacer(minLength: 8)
+                topBarDone
             }
         }
     }
 
-    /// 上の「フィルター」（ガラスの丸・44）。かけているときは白い点（写真の上なので真鍮は置かない）
-    private var filterButton: some View {
-        let active = shots.indices.contains(current) && !shots[current].filter.isNone
-        return Button { openFilters() } label: {
-            Image(systemName: "camera.filters")
+    /// 真ん中の「フォロワーへ ⌄」と右の「下書きに保存」を出すか。描く・投票・フィルターの欄・ひとことを
+    /// 打っている間は出さず、右は「完了」（前のまま）
+    private var topBarShowsAudience: Bool {
+        !drawMode && !votePanelOpen && !filterPanelOpen && !captionFocused
+    }
+
+    /// **閉じる。** この段は写真がある間だけ出るので、前の ✕ と同じ確認（下書きに保存しますか）を通す。
+    /// 写真を全部外すと、ここを押さなくても写真を選ぶ段へ戻る
+    private var closeButton: some View {
+        Button {
+            switch StorySimpleRules.close(leave) {
+            case .closeClearingAutoDraft: closeWithoutChanges()
+            case .confirm: showLeaveConfirm = true
+            case .stay: break
+            }
+        } label: {
+            // 押すと画面ごと閉じる（確認つき）ので、見た目は ✕・読み上げは「閉じる」
+            Image(systemName: "xmark")
                 .font(.body.weight(.semibold))
                 .foregroundStyle(.white)
                 .frame(width: 44, height: 44)
                 .jpGlass(in: Circle())
-                .overlay(alignment: .topTrailing) {
-                    if active {
-                        Circle().fill(Color.white).frame(width: 8, height: 8).offset(x: -8, y: 8)
-                    }
-                }
+                // 角の物は当たりを角の側へ 60pt 四方まで広げる（見た目はそのまま・`CornerTapArea`・2026-11-14）
+                .cornerTapArea(.topLeading)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(L("フィルター", "Filters"))
-        .accessibilityValue(active ? L("かけています", "On") : "")
-        .accessibilityIdentifier("story.filterButton")
+        .disabled(leave == .wait)
+        .accessibilityLabel(Labels.Common.close)
     }
 
-    /// 右上の「…」。前は右の列（表示秒数・合わせ方を戻す）・右下の札（表示秒数）・右上（下書き保存）に
-    /// 散っていたものをまとめた。中身の動きは前のまま
-    private var moreMenu: some View {
-        Menu {
-            // 5・10・15 秒（前の右下の「表示 5 秒」と同じ選び方）。**動画には無い**(長さは動画の長さ・札 #500)
-            if currentClip == nil {
-                Menu {
-                    durationOptions
-                } label: {
-                    Label(L("表示秒数（\(durationSec)秒）", "Duration (\(durationSec)s)"), systemImage: "timer")
-                }
+    /// 欄を開いている間の右の「完了」（描く・投票・フィルター・ひとこと）
+    @ViewBuilder
+    private var topBarDone: some View {
+        if drawMode {
+            // 描画を終える（欄の間は投稿ボタンが隠れるので、閉じる口を見える所に出す・投票の欄と同じ）。
+            // 描かずに進む道でもある（読み上げでは描けない）
+            Button { drawMode = false } label: {
+                Text(L("完了", "Done"))
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(WebTheme.accentText)
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 36)
+                    .background(WebTheme.accentBackground, in: Capsule())
+                    .frame(minHeight: WebTheme.minTapTarget)
+                    .contentShape(Rectangle())
             }
-            // 動画の切り取り（2026-11-09）。長さの札からも開く
-            if let clip = currentClip {
-                Button {
-                    openTrim()
-                } label: {
-                    Label(L("動画を切り取る（\(clip.durationLabel)）", "Trim video (\(clip.durationLabel))"),
-                          systemImage: "scissors")
-                }
+            .buttonStyle(.plain)
+            .accessibilityLabel(L("描画を終える", "Finish drawing"))
+            .accessibilityIdentifier("story.draw.done")
+        } else if votePanelOpen {
+            // 投票の欄を閉じる（欄の間は投稿ボタンが隠れるので、閉じる口を見える所に出す）
+            Button { voteSelected = false } label: {
+                Text(L("完了", "Done"))
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(WebTheme.accentText)
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 36)
+                    .background(WebTheme.accentBackground, in: Capsule())
+                    .frame(minHeight: WebTheme.minTapTarget)
+                    .contentShape(Rectangle())
             }
-            // 写真を拡大・移動・回転したら、元へ戻す口（2026-10-29 から**ここだけ**。写真の2回押しで戻すのは
-            // やめた——1回押しでひとことを打ち始めるのが、2回押しを待つ分 0.3 秒遅れた）
-            if currentClip == nil, !framing.wrappedValue.isIdentity {
-                Button {
-                    framing.wrappedValue = .identity
-                } label: {
-                    Label(L("写真の合わせ方を戻す", "Reset photo framing"), systemImage: "arrow.counterclockwise")
-                }
+            .buttonStyle(.plain)
+            .accessibilityLabel(L("投票の編集を終える", "Finish editing poll"))
+        } else if filterPanelOpen {
+            // フィルターの欄を閉じる（欄の間は投稿ボタンが隠れるので、閉じる口を見える所に出す・投票の欄と同じ）
+            Button { filterPanelOpen = false } label: {
+                Text(L("完了", "Done"))
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(WebTheme.accentText)
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 36)
+                    .background(WebTheme.accentBackground, in: Capsule())
+                    .frame(minHeight: WebTheme.minTapTarget)
+                    .contentShape(Rectangle())
             }
-            // ひとことの入口（写真を押すと打ち始める、が見つからない人の逃げ道・2026-10-29 判断 #404）。
-            // メニューが閉じ切ってからピントを渡す
-            Button {
-                startCaption(after: .milliseconds(350))
-            } label: {
-                Label(caption.isEmpty ? L("ひとことを書く", "Write a caption") : L("ひとことを直す", "Edit caption"),
-                      systemImage: "character.cursor.ibeam")
+            .buttonStyle(.plain)
+            .accessibilityLabel(L("フィルターを終える", "Finish choosing a filter"))
+            .accessibilityIdentifier("story.filter.done")
+        } else if captionFocused {
+            // ひとことのキーボードを閉じる（複数行なので Return では閉じない）
+            Button { captionFocused = false } label: {
+                Text(L("完了", "Done"))
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(WebTheme.accentText)
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 36)
+                    .background(WebTheme.accentBackground, in: Capsule())
+                    // 見た目は 36 の札のまま、押せる所は 44（CLAUDE.md の最小）
+                    .frame(minHeight: WebTheme.minTapTarget)
+                    .contentShape(Rectangle())
             }
-            // **写真が無ければ下書きにできない。** 文字だけ残しても「続きから」で出すものが無い。
-            // 残すと決めた下書きがある間・読み込み中も止める（前の「下書きに保存」と同じ条件）
-            Button {
-                // 下書きから開いた回は「この下書きを更新／別の下書きとして保存」を尋ねる（#400）
-                if openedSavedDraft { showSaveChoice = true } else { saveDraft() }
-            } label: {
-                // 動画が入っていて押せないときは、理由を名前に出す(押せない理由が見えない行を置かない)
-                Label(hasVideoShot ? L("下書きに保存（動画が入っていると保存できません）",
-                                      "Save draft (not available with a video)")
-                                   : L("下書きに保存", "Save draft"),
-                      systemImage: "square.and.arrow.down")
-            }
-            .disabled(prepared == nil || !canSaveDraft || loadingPicks > 0)
-        } label: {
-            Image(systemName: "ellipsis")
-                .font(.body.weight(.semibold))
-                .foregroundStyle(.white)
-                .frame(width: 44, height: 44)
-                .jpGlass(in: Circle())
+            .buttonStyle(.plain)
         }
-        .accessibilityLabel(L("その他", "More"))
+    }
+
+    /// 上の真ん中の「フォロワーへ ⌄」。誰に見せる（シート）。🔴 **ストーリーはフォロワーだけが見る**（2026-09-22・owner の
+    /// 判断。`api-user/src/storyVisibility.ts`）ので、いまは「フォロワー」だけ。前は写真の下の線のボタン
+    private var audienceButton: some View {
+        Button { showAudience = true } label: {
+            HStack(spacing: 6) {
+                // 詰まったら縮め、それでも入らなければ末尾を省く（左右のボタンの当たりを奪わない）
+                Text(L("フォロワーへ", "To followers"))
+                    .font(JPFont.bodyEmphasis)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .minimumScaleFactor(WebTheme.minimumScale(forTextSize: CGFloat(JPTypeScale.body)))
+                Image(systemName: "chevron.down")
+                    .font(.caption.weight(.semibold))
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 10)
+            .frame(minHeight: WebTheme.minTapTarget)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(L("見せる相手: フォロワー", "Audience: Followers"))
+        .accessibilityIdentifier("story.audience")
+        .accessibilityHint(L("返信を受け取るかと、24時間後も残すかを選べます",
+                             "Also set replies and whether to keep it after 24 hours"))
+    }
+
+    /// 上の右の「下書きに保存」（文字のボタン）。前の右上の「…」の下書き保存と同じ処理・同じ条件。
+    /// **写真が無ければ下書きにできない。** 文字だけ残しても「続きから」で出すものが無い。
+    /// 残すと決めた下書きがある間・読み込み中も止める（閉じる確認の「下書きに保存」と同じ条件）
+    /// 動画が入っているときは薄くしたまま押せて、押すと理由を知らせる（前は名前に理由を出していた。
+    /// **押せない理由が見えない物を置かない**・`StoryComposeRail.saveDraftState`）
+    private var saveDraftButton: some View {
+        let state = StoryComposeRail.saveDraftState(
+            hasPhoto: prepared != nil, hasVideo: hasVideoShot,
+            keepsOtherDraft: Self.keepsDraft(stamp: drafts.draft?.savedAt, keptStamp: keptDraftStamp,
+                                             unansweredStamp: unansweredDraftStamp),
+            loading: loadingPicks > 0)
+        return Button {
+            switch state {
+            case .explains(let reason): message = reason
+            case .disabled: break
+            // 下書きから開いた回は「この下書きを更新／別の下書きとして保存」を尋ねる（#400）
+            case .enabled: if openedSavedDraft { showSaveChoice = true } else { saveDraft() }
+            }
+        } label: {
+            saveDraftLabel
+                .contentShape(Rectangle())
+                .opacity(state == .enabled ? 1 : 0.4)
+        }
+        .buttonStyle(.plain)
+        .disabled(state == .disabled)
+        .accessibilityHint({ if case .explains(let reason) = state { return reason } else { return "" } }())
+        .accessibilityIdentifier("story.saveDraft")
+    }
+
+    /// 「下書きに保存」の字の形（ボタンと、左の幅合わせの見えない写しで同じ物を使う）。
+    /// 写真の上なので白（真鍮・灰は置かない）。左右の内側は 8（12 だと 375 幅で真ん中が省かれる見込み）
+    private var saveDraftLabel: some View {
+        Text(L("下書きに保存", "Save draft"))
+            .font(JPFont.bodyEmphasis)
+            .foregroundStyle(.white)
+            .lineLimit(1)
+            .fixedSize()
+            .padding(.horizontal, 8)
+            .frame(minHeight: WebTheme.minTapTarget)
     }
 
     // MARK: - 足元
 
-    /// 写真の下: 知らせ・道具4つ・「フォロワー ▾」と白い「シェアする」
+    /// 写真の下: 白い「シェアする」1つだけ（案6・2026-12-21）。帯の高さは見る画面の足元と同じ
+    /// （`StoryComposeRail.footerHeight`）——写真の枠を見る人に届く枠と同じにする。知らせの文はここに積まず、
+    /// 写真の下の方に重ねる（`photoNotes`）
     private var footer: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            if let message, prepared != nil {
-                Text(message).font(JPFont.footnote).foregroundStyle(WebTheme.text2)
-            }
-            if let songNote, prepared != nil {
-                Text(songNote).font(JPFont.footnote).foregroundStyle(WebTheme.text2)
-            }
-            toolRow
-            HStack(spacing: 10) {
-                // 誰に見せる（シート）。🔴 **ストーリーはフォロワーだけが見る**（2026-09-22・owner の
-                // 判断。`api-user/src/storyVisibility.ts`）ので、いまは「フォロワー」だけ
-                Button { showAudience = true } label: {
-                    HStack(spacing: 6) {
-                        Text(L("フォロワー", "Followers"))
-                            .lineLimit(1)
-                        Image(systemName: "chevron.down")
-                            .font(.caption.weight(.semibold))
-                    }
-                    .fixedSize()
-                    .padding(.horizontal, JPSpace.l)
-                    // v2: 線の副ボタン（白 14% の縁）。主ボタンと並ぶので高さは主と同じ 50（跳ねない）
-                    .jpPillButton(.outline, height: JPHeight.primaryButton)
-                    .fixedSize(horizontal: true, vertical: false)
+        Button {
+            post()
+        } label: {
+            // 押したら画面を閉じる。**送信中は自分の輪に出る**（板 27）
+            // 送る前の索引を待っている間も同じ輪（押しても何も起きないように見せない）
+            Group {
+                if loadingPicks > 0 || isWaitingForSpots {
+                    ProgressView().tint(WebTheme.accentText)
+                } else {
+                    Text(Self.postLabel)
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(L("見せる相手: フォロワー", "Audience: Followers"))
-                .accessibilityIdentifier("story.audience")
-                .accessibilityHint(L("返信と、24時間後も残すかもここで決めます",
-                                     "Also set replies and whether to keep it after 24 hours"))
-
-                Button {
-                    post()
-                } label: {
-                    // 押したら画面を閉じる。**送信中は自分の輪に出る**（板 27）
-                    // 送る前の索引を待っている間も同じ輪（押しても何も起きないように見せない）
-                    Group {
-                        if loadingPicks > 0 || isWaitingForSpots {
-                            ProgressView().tint(WebTheme.accentText)
-                        } else {
-                            Text(L("シェアする", "Share"))
-                        }
-                    }
-                    // v2: 写真のある画面の主ボタン（白・50）
-                    .jpPillButton(.main(onPhoto: true))
-                    .opacity(prepared == nil ? 0.5 : 1)
-                    // 輪を出している間も読み上げは空にしない
-                    .accessibilityLabel(L("シェアする", "Share"))
-                    .accessibilityValue(loadingPicks > 0 ? L("写真を読み込んでいます", "Loading photos")
-                                        : isWaitingForSpots ? L("送る準備をしています", "Getting ready to share") : "")
-                }
-                .buttonStyle(.plain)
-                .disabled(prepared == nil || loadingPicks > 0)
             }
+            // v2: 写真のある画面の主ボタン（白・50）。横いっぱい
+            .jpPillButton(.main(onPhoto: true))
+            .opacity(prepared == nil ? 0.5 : 1)
+            // 輪を出している間も読み上げは空にしない
+            .accessibilityLabel(Self.postLabel)
+            .accessibilityValue(loadingPicks > 0 ? L("写真を読み込んでいます", "Loading photos")
+                                : isWaitingForSpots ? L("送る準備をしています", "Getting ready to share") : "")
         }
-        .padding(.horizontal, 16)
-        .padding(.top, 12)
-        .padding(.bottom, 4)
+        .buttonStyle(.plain)
+        .disabled(prepared == nil || loadingPicks > 0)
+        .padding(.horizontal, 12)
+        .frame(maxWidth: .infinity)
+        .frame(height: StoryComposeRail.footerHeight)
+    }
+
+    /// 写真の下の方に重ねる知らせ（前は写真の下の帯に積んでいた `message` と `songNote`）
+    private var photoNotes: [String] {
+        [message, songNote].compactMap { $0 }
     }
 
     // MARK: - 文字と札
@@ -2164,6 +2316,7 @@ struct StoryComposerView: View {
         showAudience || showStickerTray || showSongPicker || showSongStart || showCamera || showLibrary
             || typingId != nil || votePanelOpen || showPlaceEditor || showRestoreAuto || showRestore
             || showPendingFailure || showLeaveConfirm || showDrafts || showSaveChoice || trimmingShotId != nil
+            || showTextChoice
     }
 
     /// 付けた曲を流さない覆い（シート・カメラ・写真選び）。曲の札の動きを止める `songStickersCovered` の
@@ -2249,11 +2402,11 @@ struct StoryComposerView: View {
             voteSelected = false
         case .kind(let kind):
             guard overlays.wrappedValue.count < TextOverlay.maxCount else { return }
-            // 曲を付けてあれば、その曲の札（右の列の「曲」と同じ札・打たなくてよい）
+            // 曲を付けてあれば、その曲の札（「追加」の「曲」と同じ札・打たなくてよい）
             if kind == .song, let song, let sticker = SongSticker.make(for: song, style: SongStickerStyle.remembered(),
                                                                                       image: previewSize,
                                                                                       band: songStickerBand) {
-                // 同じ写真に付けた曲の札が既にあれば置かない（右の列の「曲」と同じく1枚）
+                // 同じ写真に付けた曲の札が既にあれば置かない（「追加」の「曲」と同じく1枚）
                 if !SongSticker.retext(overlays.wrappedValue, from: song, to: song).found {
                     overlays.wrappedValue.append(sticker)
                 }
@@ -2389,7 +2542,7 @@ struct StoryComposerView: View {
                 try ImagePreparer.prepare(data: data, fileName: "story")
             }.value
             guard shots.count < StoryQueue.maxShots else {
-                message = L("一度に出せるのは\(StoryQueue.maxShots)枚までです",
+                message = L("一度に投稿できるのは\(StoryQueue.maxShots)枚までです",
                             "You can post up to \(StoryQueue.maxShots) at once")
                 return
             }
@@ -2423,7 +2576,7 @@ struct StoryComposerView: View {
             }.value
             guard shots.count < StoryQueue.maxShots else {
                 discard(imported.clip)
-                message = L("一度に出せるのは\(StoryQueue.maxShots)枚までです",
+                message = L("一度に投稿できるのは\(StoryQueue.maxShots)枚までです",
                             "You can post up to \(StoryQueue.maxShots) at once")
                 return
             }
@@ -2444,8 +2597,8 @@ struct StoryComposerView: View {
                    !showSongPicker, !showCamera {
                     trimmingShotId = shot.id
                 }
-                message = L("60秒を超える動画は、先頭の60秒を残してあります。「切り取り」で範囲を選べます",
-                            "Videos over 60 seconds keep their first 60 seconds. Use Trim to choose a different part")
+                message = L("60秒を超える動画は、最初の60秒を使います。「編集」の「動画を切り取る」で範囲を選べます",
+                            "Videos over 60 seconds use their first 60 seconds. Choose a different part in Edit > Trim video")
             }
         } catch {
             discard(imported.clip)
@@ -2628,7 +2781,7 @@ struct StoryComposerView: View {
 
     /// 閉じる確認の中身を決める。
     ///
-    /// 🔴 **2026-10-07 判断: 写真の読み込み中は「下書きに保存」を出さない。** 右上の「…」の
+    /// 🔴 **2026-10-07 判断: 写真の読み込み中は「下書きに保存」を出さない。** 上の段（前は右上の「…」）の
     /// 下書き保存は読み込み中は押せないのに、閉じる確認からは通り、読み込み中の写真を
     /// 落とした下書きを書いて閉じていた。待てば読み込みは終わる（上限は
     /// `StorySimpleRules.pickLoadTimeout`）ので、「キャンセル」して待ってもらう
@@ -2644,19 +2797,19 @@ struct StoryComposerView: View {
         if hasVideo {
             return LeaveDialog(
                 title: L("閉じますか？", "Close?"), canSave: false,
-                message: L("動画が入っていると下書きに残せません。閉じると、選んだ写真、動画と置いた文字は消えます。",
+                message: L("動画が入っていると下書きに残せません。閉じると、選んだ写真、動画と書いた文字は消えます。",
                            "A draft can't include a video. If you close now, the photos, videos and text you added will be lost."))
         }
         guard canSaveDraft else {
             return LeaveDialog(
                 title: L("閉じますか？", "Close?"), canSave: false,
-                message: L("選んだ写真と置いた文字は消えます。前の下書きはそのまま残ります。",
+                message: L("選んだ写真と書いた文字は消えます。前の下書きはそのまま残ります。",
                            "The photos and text you added will be lost. Your earlier draft stays."))
         }
         guard !loading else {
             return LeaveDialog(
                 title: L("閉じますか？", "Close?"), canSave: false,
-                message: L("写真を読み込んでいる間は、下書きに保存できません。閉じると、選んだ写真と置いた文字は消えます。",
+                message: L("写真を読み込んでいる間は、下書きに保存できません。閉じると、選んだ写真と書いた文字は消えます。",
                            "You can't save a draft while photos are loading. If you close now, the photos and text you added will be lost."))
         }
         if openedDraft {
@@ -2675,16 +2828,19 @@ struct StoryComposerView: View {
             message: restored
                 ? L("閉じると、下書きを開いてからの変更は消えます（前の下書きは残ります）。",
                     "If you close now, your changes since opening the draft will be lost. The draft itself stays.")
-                : L("閉じると、選んだ写真と置いた文字は消えます。下書きはこの端末にだけ残ります",
+                : L("閉じると、選んだ写真と書いた文字は消えます。下書きはこの端末にだけ残ります",
                     "If you close now, the photos and text you added will be lost. Drafts stay on this device only")
                     + (draftCount.map(DraftsText.countNote) ?? "") + L("。", ".") + lifetime)
     }
 
-    /// 下書きに保存できないときの一言（`saveDraft`）。保存できるなら nil
-    nonisolated static func draftSaveBlockedNote(loading: Bool) -> String? {
-        loading ? L("写真の読み込み中は下書きに保存できません。読み込み終わってからお試しください",
-                    "You can't save a draft while photos are loading. Try again when they finish.")
-                : nil
+    /// 下書きに保存できないときの一言（`saveDraft`）。保存できるなら nil。
+    /// **動画が入っていたら書かない**（札 #500・下書きは写真の中身だけを書くので、残すと動画が表紙の写真に化ける）。
+    /// 上の段のボタンも動画なら呼ばないが、呼び元の分岐1か所だけに任せない（2026-12-21 のレビュー）
+    nonisolated static func draftSaveBlockedNote(loading: Bool, hasVideo: Bool) -> String? {
+        if hasVideo { return StoryComposeRail.videoDraftNote }
+        return loading ? L("写真の読み込み中は下書きに保存できません。読み込み終わってからお試しください",
+                           "You can't save a draft while photos are loading. Try again when they finish.")
+                       : nil
     }
 
     /// 下書きにする。**焼き込む前の文字のまま残す**
@@ -2693,18 +2849,19 @@ struct StoryComposerView: View {
     /// 3枚並べて保存しても開き直すと1枚になっていた
     private func saveDraft(asNew: Bool = false) {
         guard !shots.isEmpty else { return }
+        // 動画が入っている・読み込み中は書かない。**いっぱいの確かめより先に見る**（動画の回に「いっぱいです」と
+        // 別の理由を出さない）。読み込み中は書かない（閉じる確認・上の段の「下書きに保存」の両方で止めているが、確認を出した後に
+        // 読み込みが始まった回の念のため）。書かずに閉じもしないが、**黙って戻らない**——
+        // 押した人には何も起きないように見える。理由を知らせに出す
+        if let blocked = Self.draftSaveBlockedNote(loading: loadingPicks > 0, hasVideo: hasVideoShot) {
+            message = blocked
+            return
+        }
         // 🔴 **新しい下書きは、いっぱいなら書かない**（黙って古いものを消して保存しない・#400）。
-        // 閉じる確認は「下書きを整理する」を出す。「…」からはここで理由を言う
+        // 閉じる確認は「下書きを整理する」を出す。上の段の「下書きに保存」からはここで理由を言う
         let creates = asNew || !openedSavedDraft
         if creates && DraftLibrary.isFull(count: draftCount) {
             message = DraftsText.fullMessage(megabytes: draftMegabytes)
-            return
-        }
-        // 読み込み中は書かない（閉じる確認・「…」の両方で止めているが、確認を出した後に
-        // 読み込みが始まった回の念のため）。書かずに閉じもしないが、**黙って戻らない**——
-        // 押した人には何も起きないように見える。理由を知らせに出す
-        if let blocked = Self.draftSaveBlockedNote(loading: loadingPicks > 0) {
-            message = blocked
             return
         }
         // 「別の下書きとして保存」は新しい1件に書く（開いていた下書きはそのまま残す）
@@ -2819,30 +2976,6 @@ struct StoryComposerView: View {
     }
 
     // MARK: - 描画（2026-11-09）
-
-    /// 上の「描画」（ガラスの丸・44）。線を描いてあるときは白い点（写真の上なので真鍮は置かない）。
-    /// 読み上げでは描けないので、説明を添える（描かずに進める・「完了」で戻れる）
-    private var drawButton: some View {
-        let active = shots.indices.contains(current) && shots[current].drawing.hasInk
-        return Button { openDraw() } label: {
-            Image(systemName: "pencil.tip.crop.circle")
-                .font(.body.weight(.semibold))
-                .foregroundStyle(.white)
-                .frame(width: 44, height: 44)
-                .jpGlass(in: Circle())
-                .overlay(alignment: .topTrailing) {
-                    if active {
-                        Circle().fill(Color.white).frame(width: 8, height: 8).offset(x: -8, y: 8)
-                    }
-                }
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(L("描画", "Draw"))
-        .accessibilityValue(active ? L("描いてあります", "Has a drawing") : "")
-        .accessibilityHint(L("写真に絵や文字を描きます。指でなぞって描くので、読み上げでは描けません。描かずに進めます",
-                             "Draw on the photo with your finger. This can't be done with VoiceOver. You can continue without drawing"))
-        .accessibilityIdentifier("story.drawButton")
-    }
 
     /// 描いている間の上の左: 取り消し・やり直し（ガラスの丸・44）。描いた線が無い・取り消した線が無いときは押せない
     private var drawHistoryButtons: some View {
@@ -3285,7 +3418,7 @@ struct StoryComposerView: View {
         // **欠けた投票は送らない**（サーバーが黙って落とす＝置いたのに出ない）。どの写真かを言う
         if let index = shots.firstIndex(where: { $0.vote.map { !$0.isComplete } ?? false }) {
             current = index
-            message = L("\(index + 1)枚目の投票に、問いと2つの選択肢を入れてください",
+            message = L("\(index + 1)枚目の投票に、質問と2つの選択肢を入力してください",
                         "Fill in the question and both options of the poll on photo \(index + 1)")
             return
         }

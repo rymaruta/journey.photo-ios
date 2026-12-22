@@ -277,6 +277,7 @@ struct TripChatPane: View {
     @EnvironmentObject private var environment: AppEnvironment
     @EnvironmentObject private var hidden: ModerationStore
     @EnvironmentObject private var connectivity: Connectivity
+    @ToastSender private var toasts
     @State private var messages: [TripChatMessage] = []
     @State private var phase: Phase = .loading
     @State private var draft = ""
@@ -360,7 +361,11 @@ struct TripChatPane: View {
         .onChange(of: draft) { old, new in
             let kept = TripShareText.limitedDraft(old: old, new: new)
             if kept != new { draft = kept }
+            // 打ちかけを覚える（日程やお金のタブへ替えて戻っても消えない・1対1の会話と同じ `TypingDrafts`・2026-12-21）
+            TypingDrafts.remember(kept, on: .trip(planId))
         }
+        // 打ちかけの文を欄に戻す（タブを替えて戻ったとき）
+        .onAppear { if draft.isEmpty { draft = TypingDrafts.recalled(.trip(planId)) } }
         // 開いている間は 15 秒ごとに読み直す（プッシュが届かない端末でも会話が進む）
         .task(id: planId) {
             await reload()
@@ -422,7 +427,11 @@ struct TripChatPane: View {
                 }
                 DMBubble(text: text, mine: message.mine, time: nil)
                     .modifier(TripMessageMenu(actions: TripShareText.messageActions(message, authorDeleted: isDeleted(message.from)),
-                                              copy: { UIPasteboard.general.string = text },
+                                              copy: {
+                                                  UIPasteboard.general.string = text
+                                                  // 押せたことを知らせる（1対1とグループの会話と同じ・2026-12-21）
+                                                  toasts.show(DMBubble.copiedNotice)
+                                              },
                                               report: { report(message, text: text) },
                                               block: { blockTarget = BlockTarget(userId: message.from, name: name(message.from)) }))
             }
@@ -507,6 +516,8 @@ struct TripChatPane: View {
         do {
             let sent = try await environment.tripShare.send(planId: planId, text: text)
             messages.append(sent)
+            // 送れた文だけ忘れる（送れなかった文は欄と控えに残る）
+            TypingDrafts.sent(text, on: .trip(planId))
             draft = ""
         } catch {
             // 書いた文は欄に残す（送れなかった文を消さない）

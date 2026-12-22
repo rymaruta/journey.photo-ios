@@ -36,7 +36,7 @@ struct TripPlanFailure: Equatable {
     var title: String {
         switch kind {
         case .save: return L("保存できませんでした", "Couldn't save")
-        case .note: return L("ひとことを入れられませんでした", "Couldn't add the note")
+        case .note: return L("メモを入れられませんでした", "Couldn't add the note")
         case .move: return L("動かせませんでした", "Couldn't move")
         case .share: return L("共有できませんでした", "Couldn't share")
         case .delete: return L("削除できませんでした", "Couldn't delete")

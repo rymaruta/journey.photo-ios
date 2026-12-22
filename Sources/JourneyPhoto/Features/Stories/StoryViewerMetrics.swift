@@ -58,6 +58,10 @@ enum StoryViewerMetrics {
     /// ハイライトの日付の行（板 `rgba(255,255,255,.82)`・13 の等幅数字）
     static let highlightDateOpacity = 0.82
 
+    /// 「投稿として残す」の札の下の余白（写真の下の端から・最高の案 43b）。ひとことの塊は下から 96 の所で
+    /// 終わるので、高さ 44 の札を 28 に置くと、ひとことの下に 24 空く（足元の操作の帯は写真の外）
+    static let keepPostBottom: CGFloat = 28
+
     // MARK: 暗幕
 
     /// 「…」のシート（板 50%）

@@ -34,7 +34,7 @@ struct StickerTray: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 8)], alignment: .leading, spacing: 8) {
-                    OverlayChip(title: hasVote ? L("投票を直す", "Edit poll") : L("投票", "Poll"),
+                    OverlayChip(title: hasVote ? L("投票を編集", "Edit poll") : L("投票", "Poll"),
                                 systemImage: "chart.bar.xaxis") { onPick(.vote) }
                         .accessibilityIdentifier("story.add.vote")
                     ForEach(Self.kinds, id: \.rawValue) { kind in

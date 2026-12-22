@@ -11,7 +11,7 @@ import SwiftUI
 ///    「Aa 明朝」の書体ボタン（押すたびに次の書体）・背景ボタン（無し → 帯 → 縁取り）・
 ///    色の丸5つ（板 v2: 白・黒・真鍮・空色・珊瑚。「ほかの色」で12色と好きな色の列に替わる）・
 ///    消す（ゴミ箱・危険の赤）。回し方と色の寄せ方は `StorySimpleRules`
-///  - 上の段は板 v2 `StoryComposerText` どおり「キャンセル／文字とスタンプ／完了」の3つ（2026-10-16。真ん中の題は 2026-11-30 に「文字と札」から替えた）。
+///  - 上の段は板 v2 `StoryComposerText` どおり「キャンセル／題／完了」の3つ（2026-10-16。真ん中の題は 2026-12-21 に「文字とスタンプ」から、打っている物の名前に替えた）。
 ///    キャンセルは打ち始める前に戻す（呼ぶ側が `StoryTextEditing.cancel` を通す）
 ///  - 揃えのボタンは板 v2 に無い。2026-10-16 判断: 消さずに今の場所（上の段の左）に残し、
 ///    「キャンセル」の右に置く。押すたびに次へ
@@ -156,11 +156,11 @@ struct StoryTextTypingView: View {
 
     static func notice(_ overflow: StoryTextEditing.Overflow) -> String {
         switch (overflow.width, overflow.height) {
-        case (true, true): return L("写真の幅と高さを超えています。はみ出た所は切れます",
+        case (true, true): return L("写真の幅と高さを超えています。はみ出た部分は切れます",
                                     "Larger than the photo. The overflow will be cut off")
-        case (false, true): return L("写真の高さを超えています。はみ出た所は切れます",
+        case (false, true): return L("写真の高さを超えています。はみ出た部分は切れます",
                                      "Taller than the photo. The overflow will be cut off")
-        default: return L("写真の幅を超えています。はみ出た所は切れます",
+        default: return L("写真の幅を超えています。はみ出た部分は切れます",
                           "Wider than the photo. The overflow will be cut off")
         }
     }
@@ -190,11 +190,19 @@ struct StoryTextTypingView: View {
 
     // MARK: - 上のバー
 
-    /// 板 v2 `StoryComposerText` の上の段: 左「キャンセル」・真ん中「文字とスタンプ」・右「完了」（どれも 17pt）。
+    /// 上の段の真ん中の題。打っている物の名前だけを出す（自由な文字は「文字」、札はその種類の名前「撮影地」「曲」「タグ」）。
+    /// 名前はスタンプの一覧のチップと同じ（`TextOverlay.Kind.toolLabel`）。
+    /// 2026-12-21 判断（owner「表示おかしいとこ、全部シンプルに直して」）: 前は何を打っていても「文字とスタンプ」で、
+    /// 「文字を書く」から開いたのに題がスタンプも言っていた
+    nonisolated static func title(for kind: TextOverlay.Kind) -> String {
+        kind.toolLabel
+    }
+
+    /// 板 v2 `StoryComposerText` の上の段: 左「キャンセル」・真ん中の題（`title(for:)`）・右「完了」（どれも 17pt）。
     /// 写真の上なので字は白（板「黒塗りの真鍮」: 写真の上に真鍮を置かない）
     private var topBar: some View {
         ZStack {
-            Text(L("文字とスタンプ", "Text & stickers"))
+            Text(Self.title(for: overlay.kind))
                 .font(.system(size: Self.barFontSize, weight: .semibold))
                 .foregroundStyle(.white)
                 .lineLimit(1)
@@ -358,7 +366,7 @@ struct StoryTextTypingView: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(L("色の丸5つに戻る", "Back to five colors"))
+                .accessibilityLabel(L("5つの色に戻る", "Back to five colors"))
                 OverlayInkRow(overlay: $overlay)
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -398,7 +406,7 @@ struct StoryTextTypingView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(L("書体: \(overlay.face.label)", "Font: \(overlay.face.label)"))
-        .accessibilityHint(L("押すと次の書体に替わります", "Tap for the next font"))
+        .accessibilityHint(L("押すと書体が変わります", "Tap to change the font"))
     }
 
     /// 背景（無し → 帯 → 縁取り）。いまの段を「A」の見本で見せる
@@ -422,7 +430,7 @@ struct StoryTextTypingView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(L("背景: \(backdrop.label)", "Background: \(backdrop.label)"))
-        .accessibilityHint(L("押すと次の背景に替わります", "Tap for the next background"))
+        .accessibilityHint(L("押すと背景が変わります", "Tap to change the background"))
     }
 
     private func inkDot(_ ink: TextOverlay.Ink) -> some View {

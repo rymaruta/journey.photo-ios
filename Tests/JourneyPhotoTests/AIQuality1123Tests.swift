@@ -379,12 +379,12 @@ final class AIQuality1123Tests: XCTestCase {
 
     func testTimeChipsAreSeparateAndHighlightArrival() {
         let none = TripDraft.timeChips(["morning", "goldenHour"])
-        XCTAssertEqual(none.map(\.text), ["朝", "夕方の斜光"])
+        XCTAssertEqual(none.map(\.text), ["朝", "夕方"])
         XCTAssertEqual(none.map(\.emphasis), [.plain, .plain])
-        // 17時に着く: 夕方の斜光だけ明るい
+        // 17時に着く: 夕方だけ明るい
         let evening = TripDraft.timeChips(["morning", "goldenHour"], arrive: 17 * 60)
         XCTAssertEqual(evening.map(\.emphasis), [.other, .match])
-        XCTAssertEqual(evening.last?.spoken, "夕方の斜光、着く時間帯")
+        XCTAssertEqual(evening.last?.spoken, "夕方、着く時間帯")
         // 8時に着く: 朝だけ明るい
         XCTAssertEqual(TripDraft.timeChips(["morning", "goldenHour"], arrive: 8 * 60).map(\.emphasis), [.match, .other])
         // 3つあっても2枚まで。着く時間帯の札は必ず入れる

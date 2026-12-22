@@ -19,6 +19,8 @@ struct StoriesRow: View {
     @EnvironmentObject private var hidden: ModerationStore
     /// 見たかどうか（リングの色）。**サーバーに口が無いので端末に覚える**
     @EnvironmentObject private var seen: SeenStoriesStore
+    /// ストーリーが消える前の知らせを予約してよいか（受け取る設定と端末の許可・`StoryKeepReminder`）
+    @EnvironmentObject private var push: PushCenter
     @StateObject private var model = StoriesViewModel()
     @State private var opened: Story?
     /// 開いたときの兄弟の並び。**開いた瞬間に写して、閉じるまで変えない**
@@ -385,7 +387,7 @@ struct StoriesRow: View {
             .buttonStyle(.plain)
             .accessibilityLabel(L("あなたのストーリー", "Your story"))
             // 読み上げでは「＋」を別の要素にせず、輪の操作として選べるようにする
-            .accessibilityAction(named: L("ストーリーを追加", "Add to your story")) { showComposer = true }
+            .accessibilityAction(named: SendSheetLayout.storyLabel) { showComposer = true }
             .overlay(alignment: .topLeading) {
                 Button {
                     showComposer = true
@@ -422,7 +424,8 @@ struct StoriesRow: View {
                 .frame(width: StoryRingMetrics.size)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(L("ストーリーを投稿", "Post a story"))
+            // 2026-12-21 判断: 前は「ストーリーを投稿」。入口の名前を「ストーリーに載せる」にそろえた
+            .accessibilityLabel(SendSheetLayout.storyLabel)
         }
     }
 
@@ -459,7 +462,7 @@ struct StoriesRow: View {
             .accessibilityHidden(true)
     }
 
-    /// **フォロー中の輪が無いとき**（v2 StoryRings の4つ目）。自分の顔＋「＋」・「ストーリーを追加」だけ
+    /// **フォロー中の輪が無いとき**（v2 StoryRings の4つ目）。自分の顔＋「＋」と「ストーリーに載せる」だけ
     /// （板の一行の説明は 2026-11-11 owner「説明長すぎてめんどい」で外した）。重複する「探す」へのリンクは置かない。
     private var emptyRow: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -475,9 +478,10 @@ struct StoriesRow: View {
                                 .scaleEffect(StoryRingMetrics.smallPlusSize / StoryRingMetrics.plusSize)
                                 .offset(x: 6, y: 6)
                         }
-                    // 2026-11-11 owner「説明長すぎてめんどい」: 説明の一行は置かない。顔＋「＋」と「ストーリーを追加」だけで
+                    // 2026-11-11 owner「説明長すぎてめんどい」: 説明の一行は置かない。顔＋「＋」と入口の名前だけで
                     // 押せば何が起きるか分かる（CLAUDE.md「直感的で簡単に」の「見れば分かる」）
-                    Text(L("ストーリーを追加", "Add a story"))
+                    // 2026-12-21 判断: 入口の名前を「ストーリーに載せる」にそろえた（送る札、ふり返り、1年前の今日と同じ）
+                    Text(SendSheetLayout.storyLabel)
                         .font(JPFont.bodyEmphasis)
                         .foregroundStyle(WebTheme.text)
                     Spacer(minLength: 0)
@@ -671,6 +675,15 @@ struct StoriesRow: View {
         // **この回で実際に入れた一覧だけ**、**読み始めた人と今の人が同じときだけ**（`publish` が見る）
         if let applied {
             StoryRingDirectory.shared.publish(applied, loadedFor: viewer, current: auth.userId)
+            // 消える前の知らせ（2026-12-21・最高の案 43b）。**読めた回だけ**入れ替える（読めなかった回に
+            // 空の一覧で前の予約を消さない）。残した・消した1本はこの一覧で候補から外れ、予約が消える。
+            // 通知の窓口を待つので、読み直し（「もう一度」の輪・先読み）を待たせないよう別の仕事で回す
+            // （入れ替えは部品の中で1本ずつ順に流れる・`LocalReminderScheduler`）
+            if viewer == auth.userId {
+                let allowed = viewer != nil && push.isEnabled && push.isAuthorized
+                let stories = model.stories
+                Task { await StoryKeepReminderScheduler.shared.update(stories: stories, viewerId: viewer, allowed: allowed) }
+            }
         }
         prefetchFirstVideo()
     }

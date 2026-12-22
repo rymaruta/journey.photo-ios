@@ -59,8 +59,14 @@ struct OfficialSpotView: View {
     @State private var frontSettle: Task<Void, Never>?
 
     @State private var camera: MapCameraPosition = .automatic
-    /// 本文（公開済みの場所だけ取りに行く）。取れなければ nil のまま
-    @State private var spotBody: SpotBody?
+    /// 本文を取りに行った結果（公開済みの場所だけ取りに行く）。nil は読んでいる最中。
+    /// 2026-12-21 判断: 読む間は本文の節の高さの骨組み、読めなかった回は「もう一度」の帯を出す
+    /// （本文が後から入って下が跳ね、読めないと黙って消えていた）。無い（404）回は今までどおり何も出さない
+    @State private var bodyFetch: SpotBodyFetch?
+    /// 「もう一度」を押した回数（本文を取る `.task` を走り直させる）
+    @State private var bodyRetry = 0
+    /// 取れた本文。無い・読めない・読んでいる最中は nil
+    private var spotBody: SpotBody? { bodyFetch?.body }
     /// 「旅行プランに入れる」のシート（2026-11-10 札 #521）
     @State private var tripAdd: TripAddTarget?
     /// 詳細を重ねた行（分けた置き場の索引だけの行で開いたとき・2026-10-07）。取れなければ nil のまま
@@ -235,14 +241,17 @@ struct OfficialSpotView: View {
             // 探すの「最近見た観光スポット」に覚える（端末の中だけ・下書きは覚えない・札 #797）
             if !spot.isDraft { RecentSpotsStore().remember(spot.slug, userId: auth.userId) }
             brokenSamples = []
+        }
+        // 本文。「もう一度」で走り直す（そのときは控えを飛ばして取り直す）
+        .task(id: "body|\(spot.slug)|\(spot.isDraft)|\(bodyRetry)") {
             // 下書きは取りに行かない（本文は公開済みの場所にしか無い）
             guard !spot.isDraft else {
-                spotBody = nil
+                bodyFetch = .missing
                 return
             }
-            let fetched = await environment.spots.fetchBody(slug: spot.slug)
+            let fetched = await environment.spots.fetchBody(slug: spot.slug, refresh: bodyRetry > 0)
             guard !Task.isCancelled else { return }
-            spotBody = fetched
+            bodyFetch = fetched
         }
         // 自動の結びの表（2026-10-31 #425）。索引と同じ口で控えがあれば通信しない。
         // 写真の詳細で外した・戻したら（`SpotLinkRevision`）読み直し、端末に重ねた分をすぐ映す
@@ -694,8 +703,31 @@ struct OfficialSpotView: View {
 
     // MARK: - 本文（この場所の魅力・撮影ガイド）
 
+    /// 本文を読んでいる間の骨組みの高さ（本文の節1つ分——見出しと数行の説明——に寄せる。
+    /// 読み終えたときに下の節が大きく跳ねないように）
+    nonisolated static let bodySkeletonHeight: CGFloat = 200
+
     @ViewBuilder
     private var bodySections: some View {
+        switch bodyFetch {
+        case nil:
+            JPLoadingState(kind: .rows)
+                .padding(.horizontal, JPSpace.m)
+                .frame(minHeight: Self.bodySkeletonHeight, alignment: .top)
+        case .failed:
+            JPStateBand(kind: .partial, title: L("撮影ガイドを読み込めませんでした", "Couldn't load the shooting guide"),
+                        action: {
+                            bodyFetch = nil
+                            bodyRetry += 1
+                        })
+                .padding(.horizontal, JPSpace.m)
+        case .loaded, .missing:
+            loadedBodySections
+        }
+    }
+
+    @ViewBuilder
+    private var loadedBodySections: some View {
         if let body = spotBody, body.hasContent {
             if body.description != nil || !body.highlights.isEmpty {
                 VStack(alignment: .leading, spacing: JPSpace.s) {
@@ -741,8 +773,8 @@ struct OfficialSpotView: View {
                             VStack(alignment: .leading, spacing: JPSpace.xs) {
                                 guideLabel(L("構図のヒント", "Composition"))
                                 ForEach(Array(body.compositionTips.enumerated()), id: \.offset) { _, tip in
-                                    // 行頭は Web と同じ「・」（見どころは「—」）
-                                    bullet(tip, mark: "・")
+                                    // 行頭は見どころと同じ「—」（2026-12-21 判断: 中黒で区切らない決まりにそろえた）
+                                    bullet(tip)
                                 }
                             }
                             if SpotCompositionLink.shows(tips: body.compositionTips) {
@@ -957,7 +989,7 @@ struct OfficialSpotView: View {
         if let sheet = lightSheet {
             let guides = SpotLight.guides(spotBody?.timeOfDayGuide ?? [])
             VStack(alignment: .leading, spacing: JPSpace.s) {
-                SpotDetailParts.sectionHeader(L("光の時刻", "Light"),
+                SpotDetailParts.sectionHeader(L("おすすめの時間", "Light"),
                                               eyebrow: SpotScreen.sectionEyebrow(.light).text,
                                               spoken: SpotScreen.sectionEyebrow(.light).spoken)
                 lightDateBar(SpotLight.dateLabel(sheet.ymd, offset: lightOffset, todayYMD: sheet.todayYMD))
@@ -1248,9 +1280,12 @@ struct OfficialSpotView: View {
         season == current
     }
 
-    private func bullet(_ text: String, mark: String = "—") -> some View {
+    /// 箇条の行頭の印（構図のヒント）。2026-12-21 判断: 中黒「・」をやめ「—」にそろえた
+    nonisolated static let bulletMark = "—"
+
+    private func bullet(_ text: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(mark).foregroundStyle(WebTheme.text3).accessibilityHidden(true)
+            Text(Self.bulletMark).foregroundStyle(WebTheme.text3).accessibilityHidden(true)
             Text(text)
                 .font(JPFont.body)
                 .foregroundStyle(WebTheme.text2)
@@ -1295,7 +1330,8 @@ struct OfficialSpotView: View {
         VStack(alignment: .leading, spacing: JPSpace.s) {
             // 写真が0枚の回は下の破線の札が見出しを持つ（同じことを二度言わない）
             if (photosKnown || !linked.isEmpty) && !showsEmptyPhotosCard {
-                SpotDetailParts.sectionHeader(L("この観光スポットの写真（\(linked.count)）", "Photos here (\(linked.count))"))
+                // 数の書き方は撮影地の頁とそろえる（2026-12-21 判断:「この観光スポットの写真 12枚」）
+                SpotDetailParts.sectionHeader(L("この観光スポットの写真 \(linked.count)枚", "Photos here: \(linked.count)"))
             }
             if linkedHasAuto {
                 // 自動で結んだ写真を含むときだけ（案の板 SpotIOS・Web の `spot-auto-note`）。黒地の注記は text-3

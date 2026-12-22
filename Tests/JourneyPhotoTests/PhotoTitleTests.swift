@@ -59,7 +59,7 @@ final class LabelsTests: XCTestCase {
     /// **`L` は端末の言語で選ぶだけ。** 片方が空だと、その言語で文字が消える。
     func testBothLanguagesArePresent() {
         let pairs: [(String, String)] = [
-            (Labels.Navigation.gallery, "ギャラリー"),
+            (Labels.Navigation.favorites, "いいねした写真"),
             (Labels.Navigation.mypage, "マイページ"),
             (Labels.Common.close, "閉じる"),
             (Labels.Common.retry, "もう一度試す"),

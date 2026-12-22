@@ -457,7 +457,7 @@ struct TripCreateDatesStep: View {
                     model.undated.toggle()
                     if model.undated { model.dayCount = TripDraft.suggestedDayCount(places: model.count) }
                 } label: {
-                    Text(model.undated ? L("暦で日付を選ぶ", "Pick dates on the calendar")
+                    Text(model.undated ? L("カレンダーで日付を選ぶ", "Pick dates on the calendar")
                                        : L("日付を決めずに、日数だけ選ぶ", "Choose the number of days instead"))
                         .font(JPFont.bodyEmphasis)
                         .foregroundStyle(WebTheme.accent)

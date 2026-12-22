@@ -93,7 +93,7 @@ final class TripTimesTests: XCTestCase {
         let light = TripTimes.Light(sunset: 16 * 60 + 32, goldenStart: 15 * 60 + 40)
         let day = TripTimes.schedule(start: 12 * 60, stops: [stop("a"), stop("屋島", times: ["goldenHour"])], moves: [0, 20], light: light)
         XCTAssertEqual(day.rows[1].arrive, 15 * 60 + 40)
-        XCTAssertEqual(TripTimes.waitLine(day.rows[1]), "夕方の斜光 15:40 まで 2時間20分あき")
+        XCTAssertEqual(TripTimes.waitLine(day.rows[1]), "夕方 15:40 まで 2時間20分あき")
         // 日の光が分からない（座標・時刻帯が無い）ときは待たない
         let unknown = TripTimes.schedule(start: 9 * 60, stops: [stop("a"), stop("屋島", times: ["goldenHour"])], moves: [0, 20], light: nil)
         XCTAssertEqual(unknown.rows[1].arrive, 10 * 60 + 20)
@@ -144,7 +144,7 @@ final class TripTimesTests: XCTestCase {
         // 夕方の斜光
         let g = TripTimes.schedule(start: 9 * 60, stops: [stop("屋島", times: ["goldenHour"])], moves: [0], light: light)
         XCTAssertEqual(g.rows[0].arrive, 9 * 60)
-        XCTAssertEqual(TripTimes.cautionLine(g.rows[0]), "夕方の斜光は 15:40 から")
+        XCTAssertEqual(TripTimes.cautionLine(g.rows[0]), "夕方は 15:40 から")
         let parts = (try? AppSources.text("Sources/JourneyPhoto/Features/Search/AskAnswerParts.swift")) ?? ""
         XCTAssertTrue(parts.contains("TripTimes.cautionLine(row)"), "AI の画面に日の入りの一言が出ない")
     }

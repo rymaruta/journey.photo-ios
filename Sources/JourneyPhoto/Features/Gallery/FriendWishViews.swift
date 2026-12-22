@@ -22,7 +22,8 @@ extension View {
                         .frame(width: WebTheme.minTapTarget, height: WebTheme.minTapTarget, alignment: .trailing)
                         .contentShape(Rectangle())
                 }
-                .accessibilityLabel(L("この札のメニュー", "Card menu"))
+                // 2026-12-21 判断: 中の言葉「札」を読み上げない。中身の名前で言う
+                .accessibilityLabel(L("行きたい場所の知らせのメニュー", "Wish list update menu"))
                 .accessibilityIdentifier("home.friendWish.menu")
                 .padding(.trailing, inCarousel ? 0 : JPSpace.gutter)
             }

@@ -4,7 +4,7 @@ import Foundation
 
 /// #404（2026-10-29）: ストーリーを作る画面で、**何も書いていない「ひとことを書く」の欄が写真の真ん中に
 /// 出続けて写真を隠した**（owner「ひとことを書くに何も入力しなかった場合も残っちゃうの嫌だな」）。
-/// 空で打っていない欄は描かない。入口は写真を押す（Instagram の文字入れと同じ）・「…」・一度だけの案内。
+/// 空で打っていない欄は描かない。入口は写真を押す（Instagram の文字入れと同じ）・右の「文字」・一度だけの案内。
 /// 曲の札は欄が出ていなければ真ん中に置き、欄が出たら置いたままの札だけ欄の外へ置き直す
 final class StoryEmptyCaptionTests: XCTestCase {
 
@@ -59,7 +59,7 @@ final class StoryEmptyCaptionTests: XCTestCase {
         XCTAssertFalse(StoryTextEditing.shouldShowCaptionHint(caption: "", defaults: defaults), "毎回出る")
         XCTAssertGreaterThan(StoryTextEditing.captionHintSeconds, 0)
         XCTAssertLessThanOrEqual(StoryTextEditing.captionHintSeconds, 6, "案内が写真の上に長く残る")
-        XCTAssertEqual(StoryTextEditing.captionHint, "写真を押してひとこと")
+        XCTAssertEqual(StoryTextEditing.captionHint, L("写真を押すと、ひとことを書けます", "Tap the photo to add a caption"))
     }
 
     // MARK: - 曲の札の置き場
@@ -130,10 +130,16 @@ final class StoryEmptyCaptionTests: XCTestCase {
         XCTAssertTrue(composer.contains("StoryTextEditing.showsCaptionField(caption: caption, focused: captionFocused, opening: captionOpening)"))
         // 写真を押すと打ち始める
         XCTAssertTrue(composer.contains("onTapPhoto: { tapPhoto() }"), "写真を押してもひとことを打ち始めない")
-        // 「…」の逃げ道
-        let menu = slice(composer, from: "private var moreMenu: some View", to: "// MARK: - 足元")
-        XCTAssertTrue(menu.contains("startCaption(after:"), "「…」に「ひとことを書く」が無い")
-        XCTAssertTrue(menu.contains("L(\"ひとことを書く\""))
+        // 逃げ道（2026-12-21 案6: 「…」から右の「文字」の選択肢へ移った）
+        let choose = slice(composer, from: "private func chooseText(", to: "private var addRows: [StoryComposeRail.AddRow]")
+        XCTAssertTrue(choose.contains("case .caption: startCaption(after: delay)"), "「文字」に「ひとことを書く」が無い／閉じ切る前に開く")
+        // 写真の上の文字も選択肢が閉じ切ってから開く（閉じる動きの最中だとキーボードが出ない）。押した1枚と違えば開かない
+        XCTAssertTrue(choose.contains("let delay = StoryComposeRail.openDelay(after: choice)"))
+        XCTAssertTrue(choose.contains("try? await Task.sleep(for: delay)"), "写真の上の文字を閉じ切る前に開く")
+        XCTAssertTrue(choose.contains("guard StoryComposeRail.opensAfterWait(typing: typingId != nil, pressedShot: pressedShot,"),
+                      "待ち明けに打ち中・別の写真かを見ていない")
+        XCTAssertTrue(StoryComposeRail.TextChoice.allCases.contains(.caption))
+        XCTAssertEqual(StoryComposeRail.TextChoice.caption.title(captionEmpty: true), L("ひとことを書く", "Write a caption"))
         // 案内は写真の上なので白・真鍮は使わない
         let hint = slice(composer, from: "private var captionHint: some View", to: "private func offerCaptionHint()")
         XCTAssertTrue(hint.contains(".foregroundStyle(.white)"))
@@ -185,7 +191,7 @@ final class StoryEmptyCaptionTests: XCTestCase {
                                                        twoFingerEndedAt: now.addingTimeInterval(-1), now: now))
     }
 
-    /// 🔴 写真の1回押しを2回押しで待たせない（合わせ方を戻すのは「…」だけ）。VoiceOver の入口がある
+    /// 🔴 写真の1回押しを2回押しで待たせない（合わせ方を戻すのは右の「編集」だけ）。VoiceOver の入口がある
     func testPhotoTapIsNotDelayedAndVoiceOverCanWrite() throws {
         let editor = try AppSources.code("Sources/JourneyPhoto/Features/Stories/TextOverlayEditor.swift")
         XCTAssertFalse(editor.contains("onTapGesture(count: 2)"), "1回押しが2回押しを待って遅れる")
@@ -195,7 +201,9 @@ final class StoryEmptyCaptionTests: XCTestCase {
         let composer = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
         XCTAssertTrue(composer.contains("onWriteCaption: { startCaption() },"))
         XCTAssertTrue(composer.contains(".accessibilityIdentifier(captionShown ? \"story.caption\" : \"story.caption.hidden\")"))
-        let menu = slice(composer, from: "private var moreMenu: some View", to: "// MARK: - 足元")
+        // 2026-12-21 案6: 「…」から右の「編集」へ移った
+        let menu = slice(composer, from: "private func adjustMenuRow(", to: "private var captionLayer: some View")
+        XCTAssertTrue(menu.contains("case .resetFraming:"), "合わせ方を戻す口が無くなった")
         XCTAssertTrue(menu.contains("framing.wrappedValue = .identity"), "合わせ方を戻す口が無くなった")
     }
 

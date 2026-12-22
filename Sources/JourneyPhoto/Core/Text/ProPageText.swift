@@ -32,6 +32,6 @@ enum ProPageText {
 
     /// メニューの Pro の行の一言（板 18g）
     static var menuNote: String {
-        L("光と天気、圏外で開ける旅、Pro の設定", "Light & weather, offline trips, Pro settings")
+        L("朝焼けと夕焼けの予報、圏外で開ける旅、Pro の設定", "Sunrise and sunset forecast, offline trips, Pro settings")
     }
 }

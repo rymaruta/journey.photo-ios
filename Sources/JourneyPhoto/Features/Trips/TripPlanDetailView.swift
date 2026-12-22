@@ -63,6 +63,8 @@ struct TripPlanDetailView: View {
     @State private var aiShowPro = false
     @State private var aiSwap: TripAISwapTarget?
     @Environment(\.scenePhase) private var scenePhase
+    /// みんなで埋める旅行プラン（最高の案 16・`TripTogether`）: この画面を開いている間に、ほかの仲間が足した場所
+    @State private var freshKeys: Set<String> = []
 
     /// 自動保存で送れていない事情（圏外・断られた・別の端末の変更）。送れたら消す
     @State private var problem: TripAutosave.Problem?
@@ -378,7 +380,7 @@ struct TripPlanDetailView: View {
         }
         // ひとこと（項目に添えるメモ・200字まで）。**変えたら日程と一緒に保存する**
         // （保存ボタンと「保存せずに戻る？」の確認は、ほかの変更と同じ扱い）
-        .alert(L("ひとこと", "Note"),
+        .alert(L("メモ", "Note"),
                isPresented: Binding(get: { noteTarget != nil },
                                     set: { if !$0 { noteTarget = nil } })) {
             TextField(L("例: 朝いちばんに行く", "e.g. Go first thing in the morning"), text: $noteText)
@@ -392,7 +394,7 @@ struct TripPlanDetailView: View {
                 } else {
                     // 書いている間に項目が外れた（別の端末・保存の応答で差し替わった）。
                     // 黙って捨てずに下の帯で知らせる（2026-11-25 判断・窓をやめた。もう一度しても同じなので「閉じる」）
-                    fail(.note, L("書いている間に項目が変わったため、ひとことを入れられませんでした。もう一度書いてください。",
+                    fail(.note, L("書いている間に項目が変わったため、メモを入れられませんでした。もう一度書いてください。",
                                   "The item changed while you were writing, so the note wasn't added. Please try again."))
                 }
             }
@@ -406,6 +408,12 @@ struct TripPlanDetailView: View {
             }
         }
         .task(id: plan?.share?.memberIds ?? []) { await loadShare() }
+        // 共有したプランを開いている間は、数秒おきに読み直して仲間の直しをすぐ出す（最高の案 16・`TripTogether`）
+        .task(id: togetherKey) { await pollTogether() }
+        .onChange(of: days) { old, new in
+            guard plan?.share != nil, TripTogether.justFilled(before: old, after: new) else { return }
+            toasts.show(TripTogether.filledToast)
+        }
         .onAppear { adoptAINote() }
         .aiAnswerReport($aiReportTarget)
         .sheet(item: $aiSwap) { target in
@@ -702,6 +710,32 @@ struct TripPlanDetailView: View {
             model.clearError()
         }
         return ok
+    }
+
+    /// 読み直しを始め直す合図（共有か、圏外か、前に出ているか）
+    private var togetherKey: String {
+        "\(TripTogether.polls(plan: plan, offline: isOffline, active: scenePhase == .active))"
+    }
+
+    /// 共有したプランを数秒おきに読み直す（最高の案 16）。手元で直している間は上書きしない
+    private func pollTogether() async {
+        guard TripTogether.polls(plan: plan, offline: isOffline, active: scenePhase == .active) else { return }
+        var quiet = 0
+        while !Task.isCancelled {
+            try? await Task.sleep(for: TripTogether.interval(quietRounds: quiet))
+            guard !Task.isCancelled else { return }
+            guard TripTogether.mayReplace(dirty: isDirty, sending: sending, hasProblem: problem != nil,
+                                          reviewing: replan != nil) else { quiet = 0; continue }
+            let fresh = try? await environment.trips.list().first { $0.planId == planId }
+            guard let fresh, let before = plan, TripTogether.changed(before: before, after: fresh) else { quiet += 1; continue }
+            // 読んでいる間に直し始めていたら、今回は重ねない（次の回に読み直す）
+            guard TripTogether.mayReplace(dirty: isDirty, sending: sending, hasProblem: problem != nil,
+                                          reviewing: replan != nil) else { quiet = 0; continue }
+            quiet = 0
+            let added = TripTogether.newFromOthers(before: before, after: fresh, me: auth.userId)
+            await reloadFromServer()
+            freshKeys.formUnion(added)
+        }
     }
 
     /// 別の端末の変更を読み直す（この画面で変えた分は残らない）
@@ -1041,7 +1075,7 @@ struct TripPlanDetailView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(field.map { $0.label + L("、", ", ") + $0.value } ?? L("日付を入れる", "Set dates"))
-        .accessibilityHint(L("押すと暦が開きます", "Opens the calendar"))
+        .accessibilityHint(L("押すとカレンダーが開きます", "Opens the calendar"))
         .accessibilityIdentifier("tripPlan.dates")
     }
 
@@ -1720,7 +1754,7 @@ struct TripPlanDetailView: View {
                 noteText = item.note ?? ""
                 noteTarget = NoteTarget(day: di, item: ii, original: item)
             } label: {
-                Label(item.note == nil ? L("ひとことを書く", "Add a note") : L("ひとことを直す", "Edit note"),
+                Label(item.note == nil ? L("メモを書く", "Add a note") : L("メモを直す", "Edit note"),
                       systemImage: "text.bubble")
             }
             // 外す（2026-11-11: 行の × をここへ畳んだ）。押した時点の日程で同じ項目を探し直す。
@@ -2030,12 +2064,12 @@ struct TripPlanDetailView: View {
                 NavigationLink {
                     OfficialSpotView(spot: spot, spots: index, photos: photos, photosKnown: gotPhotos)
                 } label: {
-                    itemLabel(name, number: number, isSpot: true, note: item.note, season: season, chips: chips, by: addedByText(item), time: time,
+                    itemLabel(name, number: number, isSpot: true, note: item.note, season: season, chips: chips, by: addedByText(item), fresh: isFresh(item), time: time,
                               thumb: thumb)
                 }
                 .buttonStyle(.plain)
             } else {
-                itemLabel(name, number: number, isSpot: true, note: item.note, season: season, chips: chips, by: addedByText(item), time: time,
+                itemLabel(name, number: number, isSpot: true, note: item.note, season: season, chips: chips, by: addedByText(item), fresh: isFresh(item), time: time,
                           thumb: thumb)
             }
         case .location(let slug, _):
@@ -2043,12 +2077,12 @@ struct TripPlanDetailView: View {
                 NavigationLink {
                     SpotDetailView(spot: place, photos: photos)
                 } label: {
-                    itemLabel(name, number: number, isSpot: false, note: item.note, season: nil, chips: [], by: addedByText(item), time: time,
+                    itemLabel(name, number: number, isSpot: false, note: item.note, season: nil, chips: [], by: addedByText(item), fresh: isFresh(item), time: time,
                               thumb: thumb)
                 }
                 .buttonStyle(.plain)
             } else {
-                itemLabel(name, number: number, isSpot: false, note: item.note, season: nil, chips: [], by: addedByText(item), time: time,
+                itemLabel(name, number: number, isSpot: false, note: item.note, season: nil, chips: [], by: addedByText(item), fresh: isFresh(item), time: time,
                           thumb: thumb)
             }
         }
@@ -2056,8 +2090,8 @@ struct TripPlanDetailView: View {
 
     /// 行の中身（v2 の板 TripPlanDays・F30: 番号の丸 → 名前 → 季節の一文と時間帯の札 → ひとこと・`TripStopLabel`）
     private func itemLabel(_ name: String, number: Int, isSpot: Bool, note: String?,
-                           season: String?, chips: [TripDraft.TimeChip], by: TripShareText.AddedBy? = nil, time: TripTimes.Row? = nil,
-                           thumb: TripStopThumb? = nil) -> some View {
+                           season: String?, chips: [TripDraft.TimeChip], by: TripShareText.AddedBy? = nil, fresh: Bool = false,
+                           time: TripTimes.Row? = nil, thumb: TripStopThumb? = nil) -> some View {
         let byLeading: CGFloat = time == nil ? 36 : 36 + timeLeading
         return VStack(alignment: .leading, spacing: 2) {
             TripStopLabel(number: number, name: name, isSpot: isSpot, season: season, timeChips: chips, note: note,
@@ -2066,13 +2100,22 @@ struct TripPlanDetailView: View {
             // 共有したプランで、ほかの仲間が足した場所（「あおが足しました」）。名前は太く明るく、続きは細く暗く
             // ——空白で区切らない（2026-11-23 判断）
             if let by {
-                (Text(by.lead).foregroundStyle(WebTheme.text3)
-                    + Text(by.name).fontWeight(.semibold).foregroundStyle(WebTheme.text2)
-                    + Text(by.tail).foregroundStyle(WebTheme.text3))
-                    .font(JPFont.caption)
-                    .accessibilityLabel(by.text)
-                    .padding(.leading, byLeading)
-                    .accessibilityIdentifier("tripPlan.addedBy")
+                HStack(spacing: JPSpace.xs) {
+                    (Text(by.lead).foregroundStyle(WebTheme.text3)
+                        + Text(by.name).fontWeight(.semibold).foregroundStyle(WebTheme.text2)
+                        + Text(by.tail).foregroundStyle(WebTheme.text3))
+                        .font(JPFont.caption)
+                        .accessibilityLabel(by.text)
+                        .accessibilityIdentifier("tripPlan.addedBy")
+                    // この画面を開いている間に仲間が足した場所（最高の案 16）。黒い地の上なので真鍮
+                    if fresh {
+                        Text(TripTogether.newMark)
+                            .font(JPFont.caption.weight(.semibold))
+                            .foregroundStyle(WebTheme.accent)
+                            .accessibilityIdentifier("tripPlan.freshMark")
+                    }
+                }
+                .padding(.leading, byLeading)
             }
         }
     }
@@ -2080,6 +2123,10 @@ struct TripPlanDetailView: View {
     /// 時刻の列のぶんの左の余白（大きな字の設定では列を作らないので 0・札 #677）
     private var timeLeading: CGFloat {
         typeSize.isAccessibilitySize ? 0 : timeWidth + TripTimeStyle.columnGap
+    }
+
+    private func isFresh(_ item: TripItem) -> Bool {
+        freshKeys.contains(TripShareText.itemKey(item))
     }
 
     private func addedByText(_ item: TripItem) -> TripShareText.AddedBy? {

@@ -25,6 +25,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         // **押したときの行き先のために、自分を受け手にしておく。**
         // 許可を取るのは設定画面（`PushCenter.enable`）——起動時に聞かない
         UNUserNotificationCenter.current().delegate = self
+        // 知らせを押さえたときのボタン（返信、フォローを返すなど・2026-12-21・最高の案 21b・`NotificationActions`）。
+        // 許可を聞くことはしない（許可が無ければ知らせ自体が来ない）
+        UNUserNotificationCenter.current().setNotificationCategories(NotificationActions.categories())
         // **クラッシュ・ハング・起動時間の診断を受け取って端末のログに出す**（2026-11-07・`MetricKitReceiver`）。
         // OS は起動の早い時期に登録した購読者へ届けるので、ここで登録する。サーバーには送らない
         MetricKitReceiver.shared.start()
@@ -95,7 +98,7 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
     ) async -> UNNotificationPresentationOptions {
         // **ベルの数も合わせる。** バナーだけ出してベルが古い数のままだと、
         // 前面に戻るかお知らせを開くまで届いたことが数に出なかった。
-        // 見頃のお知らせ（端末の中の予約）はお知らせの出来事ではないので数え直さない
+        // 見頃のお知らせ・ストーリーが消える前の知らせ（端末の中の予約）はお知らせの出来事ではないので数え直さない
         let kind = notification.request.content.userInfo["kind"] as? String
         // メッセージ（2026-11-10 札 #505）: **その会話を開いている間は帯を出さず**、会話がすぐ読み直す。
         // ほかの画面にいるときは帯を出す（受信箱の点・アイコンの数字は `noteArrival` の読み直しで合う）
@@ -108,7 +111,7 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
         }
         // すれちがいの束が前面で届いた: ホームの札を「いま」で出し直す
         if kind == PassBundleNotifier.kind { await MainActor.run { PassStore.shared.noteArrival() } }
-        if kind != SeasonReminder.kind && kind != PassBundleNotifier.kind && kind != UploadDoneNotifier.kind {
+        if NotificationTap.countsAsActivity(kind: kind) {
             await MainActor.run { NotificationRouter.shared.noteArrival() }
         }
         return [.banner, .list, .sound, .badge]
@@ -125,10 +128,28 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
         _ center: UNUserNotificationCenter,
         didReceive response: UNNotificationResponse
     ) async {
+        let userInfo = response.notification.request.content.userInfo
+        // 知らせを押さえて出したボタン（返信、コメントにいいね、フォローを返す・2026-12-21・最高の案 21b）。
+        // アプリを開かずに送り、送れなければ端末の中の知らせで伝える（押すと元の知らせと同じ所が開く）
+        let typed = (response as? UNTextInputNotificationResponse)?.userText
+        let step = NotificationActions.step(actionIdentifier: response.actionIdentifier, userInfo: userInfo, text: typed)
+        switch step {
+        case .open:
+            break
+        case .none:
+            return
+        default:
+            let failureInfo = NotificationActions.failureUserInfo(userInfo)
+            let sent = await NotificationActionPerformer.perform(step)
+            if !sent { await NotificationActionPerformer.noteFailure(step, userInfo: failureInfo) }
+            return
+        }
         // どこへ行くかの順番と判断は `NotificationTap.resolve`（値で試験している）。ここは行き先を開くだけ
-        switch NotificationTap.resolve(response.notification.request.content.userInfo) {
+        switch NotificationTap.resolve(userInfo) {
         case .seasonReminder(let destination):
             await MainActor.run { TabRouter.shared.openSeasonReminder(destination) }
+        case .storyKeepReminder:
+            await MainActor.run { TabRouter.shared.openHome() }
         case .uploadDone(let tab):
             await MainActor.run { TabRouter.shared.openMyPage(tab: tab) }
         case .passBundle:

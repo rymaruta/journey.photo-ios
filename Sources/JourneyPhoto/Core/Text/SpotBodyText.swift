@@ -30,7 +30,7 @@ enum SpotBodyText {
         case "dawn": return L("夜明け", "Dawn")
         case "morning": return L("朝", "Morning")
         case "day": return L("日中", "Daytime")
-        case "goldenHour": return L("夕方の斜光", "Golden hour")
+        case "goldenHour": return L("夕方", "Golden hour")
         case "dusk": return L("日没後", "Blue hour")
         case "night": return L("夜", "Night")
         default: return nil

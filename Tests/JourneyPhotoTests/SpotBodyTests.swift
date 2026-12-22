@@ -76,7 +76,7 @@ final class SpotBodyTests: XCTestCase {
 
     /// 日本語の呼び名は Web の `TIME_LABEL`・`SEASON_LABEL` と同じ（6つ・4つ全部）
     func testLabelsMatchTheWeb() {
-        let web = ["dawn": "夜明け", "morning": "朝", "day": "日中", "goldenHour": "夕方の斜光", "dusk": "日没後", "night": "夜"]
+        let web = ["dawn": "夜明け", "morning": "朝", "day": "日中", "goldenHour": "夕方", "dusk": "日没後", "night": "夜"]
         let english = ["dawn": "Dawn", "morning": "Morning", "day": "Daytime", "goldenHour": "Golden hour", "dusk": "Blue hour", "night": "Night"]
         for key in SpotBodyText.timeOrder {
             XCTAssertEqual(SpotBodyText.timeLabel(key), L(web[key]!, english[key]!), key)
@@ -150,7 +150,7 @@ final class SpotBodyTests: XCTestCase {
     }
 }
 
-/// 本文を取りに行く口（`OfficialSpotService.fetchBody`）。**取れなければ nil で、投げない**
+/// 本文を取りに行く口（`OfficialSpotService.fetchBody`）。**投げない**。無い（`.missing`）と読めなかった（`.failed`）を分けて返す
 final class SpotBodyServiceTests: XCTestCase {
 
     private var session: URLSession!
@@ -176,26 +176,65 @@ final class SpotBodyServiceTests: XCTestCase {
 
     func testFetchesTheBodyNextToTheIndex() async {
         StubProtocol.respond(status: 200, body: SpotBodyTests.aiBody)
-        let body = await service().fetchBody(slug: "kinkakuji")
+        let body = await service().fetchBody(slug: "kinkakuji").body
         XCTAssertEqual(body?.slug, "kinkakuji")
         XCTAssertEqual(StubProtocol.lastRequest?.url?.absoluteString,
                        "https://site.example.test/app/data/spots/kinkakuji.json")
     }
 
-    /// まだ本番に無い（404）・HTML（キャプティブポータル）は nil。404 は覚えて叩き直さない
-    func testMissingOrHTMLGivesNil() async {
+    /// まだ本番に無い（404）は「無い」、HTML（キャプティブポータル）は「読めなかった」。404 は覚えて叩き直さない
+    func testMissingOrHTMLGivesNoBody() async {
         let s = service()
         StubProtocol.respond(status: 404, body: "")
         let missing = await s.fetchBody(slug: "kinkakuji")
-        XCTAssertNil(missing)
+        XCTAssertEqual(missing, .missing)
         let again = await s.fetchBody(slug: "kinkakuji")
-        XCTAssertNil(again)
+        XCTAssertEqual(again, .missing)
         XCTAssertEqual(StubProtocol.requestCount, 1, "無いことを覚えて叩き直さない")
 
         // 種別が HTML なら、中身が本文として読めても使わない（キャプティブポータル）
         StubProtocol.respond(status: 200, body: SpotBodyTests.aiBody, contentType: "text/html; charset=utf-8")
         let html = await service().fetchBody(slug: "kinkakuji")
-        XCTAssertNil(html)
+        XCTAssertEqual(html, .failed, "読めなかった回を「無い」と言うと、画面が「もう一度」を出せない")
+    }
+
+    /// 2026-12-21: 5xx は「読めなかった」。404 だけが「無い」
+    func testServerErrorIsFailedNotMissing() async {
+        StubProtocol.respond(status: 503, body: "")
+        let result = await service().fetchBody(slug: "kinkakuji")
+        XCTAssertEqual(result, .failed)
+        XCTAssertNil(result.body)
+    }
+
+    /// 2026-12-21: 読めなかったあとに取れた本文は控えに残り、次に読めなかった回（圏外など）はそれを出す
+    func testFailureAfterABodyServesThePreviousBody() async {
+        let s = service(bodyLifetime: 0)
+        StubProtocol.respond(status: 200, body: SpotBodyTests.aiBody)
+        let first = await s.fetchBody(slug: "kinkakuji")
+        XCTAssertEqual(first.body?.slug, "kinkakuji")
+        StubProtocol.respond(status: 503, body: "")
+        let after = await s.fetchBody(slug: "kinkakuji")
+        XCTAssertEqual(after.body?.slug, "kinkakuji", "前回見た本文を出していない")
+    }
+
+    /// 2026-12-21:「もう一度」（`refresh`）は、読めなかった回の控えを飛ばして取り直す
+    func testRefreshSkipsTheFailedMemo() async {
+        let s = service()
+        StubProtocol.respond(status: 200, body: "<html>login</html>", contentType: "text/plain")
+        let portal = await s.fetchBody(slug: "kinkakuji")
+        XCTAssertEqual(portal, .failed)
+        StubProtocol.respond(status: 200, body: SpotBodyTests.aiBody)
+        let memo = await s.fetchBody(slug: "kinkakuji")
+        XCTAssertEqual(memo, .failed, "控えの間は取り直さない")
+        let retried = await s.fetchBody(slug: "kinkakuji", refresh: true)
+        XCTAssertEqual(retried.body?.slug, "kinkakuji", "「もう一度」で取り直していない")
+    }
+
+    /// 通信できなかった回に返すもの（前回の本文か「無い」はそのまま・それ以外は「読めなかった」）
+    func testOfflineFallback() {
+        XCTAssertEqual(OfficialSpotService.offlineFallback(nil), .failed)
+        XCTAssertEqual(OfficialSpotService.offlineFallback(.failed), .failed)
+        XCTAssertEqual(OfficialSpotService.offlineFallback(.missing), .missing)
     }
 
     /// 🔴 **下書きに戻した（404 になった）場所の古い本文を出さない**
@@ -203,10 +242,10 @@ final class SpotBodyServiceTests: XCTestCase {
         let s = service(bodyLifetime: 0)
         StubProtocol.respond(status: 200, body: SpotBodyTests.aiBody)
         let first = await s.fetchBody(slug: "kinkakuji")
-        XCTAssertNotNil(first)
+        XCTAssertNotNil(first.body)
         StubProtocol.respond(status: 404, body: "")
         let after = await s.fetchBody(slug: "kinkakuji")
-        XCTAssertNil(after, "消えた本文を控えから出している")
+        XCTAssertEqual(after, .missing, "消えた本文を控えから出している")
     }
 
     /// 既定の控えは短い（索引と同じ60秒）。長く覚えるのは「無い」だけ（10分）
@@ -217,14 +256,14 @@ final class SpotBodyServiceTests: XCTestCase {
         XCTAssertEqual(missing, 600)
     }
 
-    /// 読めない本文（知らない印の種類など）も「無い」と同じく覚え、開くたびに取り直さない
+    /// 読めない本文（知らない印の種類など）は「読めなかった」。覚えて、開くたびに取り直さない
     func testUnreadableBodyIsRemembered() async {
         let s = service()
         StubProtocol.respond(status: 200, body: #"{"slug":"kinkakuji","check":{"kind":"both"}}"#)
         let first = await s.fetchBody(slug: "kinkakuji")
-        XCTAssertNil(first)
+        XCTAssertEqual(first, .failed)
         let again = await s.fetchBody(slug: "kinkakuji")
-        XCTAssertNil(again)
+        XCTAssertEqual(again, .failed)
         XCTAssertEqual(StubProtocol.requestCount, 1, "読めない本文を開くたびに取り直している")
     }
 
@@ -235,9 +274,9 @@ final class SpotBodyServiceTests: XCTestCase {
                                     bodyLifetime: 0, missingBodyLifetime: 600)
         StubProtocol.respond(status: 200, body: "<html>login</html>", contentType: "text/plain")
         let portal = await s.fetchBody(slug: "kinkakuji")
-        XCTAssertNil(portal)
+        XCTAssertEqual(portal, .failed)
         StubProtocol.respond(status: 200, body: SpotBodyTests.aiBody)
-        let body = await s.fetchBody(slug: "kinkakuji")
+        let body = await s.fetchBody(slug: "kinkakuji").body
         XCTAssertEqual(body?.slug, "kinkakuji", "読めなかった回を10分引きずっている")
     }
 
@@ -246,11 +285,11 @@ final class SpotBodyServiceTests: XCTestCase {
         StubProtocol.respond(status: 200, body: SpotBodyTests.aiBody)
         let s = service()
         let odd = await s.fetchBody(slug: "../photos")
-        XCTAssertNil(odd)
+        XCTAssertEqual(odd, .missing)
         let upper = await s.fetchBody(slug: "Kinkakuji")
-        XCTAssertNil(upper)
+        XCTAssertEqual(upper, .missing)
         XCTAssertEqual(StubProtocol.requestCount, 0)
         let mismatched = await s.fetchBody(slug: "ginkakuji")
-        XCTAssertNil(mismatched, "別の場所の本文を出さない")
+        XCTAssertEqual(mismatched, .missing, "別の場所の本文を出さない")
     }
 }

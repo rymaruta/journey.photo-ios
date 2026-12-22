@@ -909,7 +909,7 @@ struct GalleryView: View {
     /// 0枚のとき。**v2（2026-10-14・Components 06）**: 共通の `EmptyState`（明朝 20 の見出し → 15 の text-2 → 一手）。
     /// 一手は `EmptyState` の主ボタン（写真の無い所＝真鍮の塗り＋墨・CLAUDE.md の owner の好み）
     private var feedEmptyState: some View {
-        EmptyState(title: nil, message: Labels.Gallery.empty,
+        EmptyState(title: nil, message: Labels.Gallery.homeEmpty,
                    actionTitle: L("撮影地を地図で探す", "Explore shooting places"),
                    actionIdentifier: "home.emptyAction") {
             tabRouter.openMap()

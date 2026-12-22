@@ -109,8 +109,15 @@ struct MedalViewerView: View {
                 .font(JPFont.cardTitle)
                 .foregroundStyle(WebTheme.foreground)
                 .multilineTextAlignment(.center)
+            // 季節のメダルは名前が「秋 2026」だけで日付に見えるので、何のメダルかを1行添える（2026-12-21）
+            if let note = BadgeCatalog.seasonNote(badge.key) {
+                Text(note)
+                    .font(JPFont.footnote)
+                    .foregroundStyle(WebTheme.muted2)
+                    .multilineTextAlignment(.center)
+            }
             if let date = BadgeCatalog.awardDate(badge.at) {
-                Text(L("\(date) に受け取りました", "Received \(date)"))
+                Text(L("\(date)に受け取りました", "Received \(date)"))
                     .font(JPFont.mono(12))
                     .foregroundStyle(WebTheme.muted2)
             }
