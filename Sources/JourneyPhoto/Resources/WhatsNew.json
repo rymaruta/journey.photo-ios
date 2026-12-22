@@ -8,7 +8,7 @@
         {
           "symbol": "square.and.arrow.down.on.square",
           "title": { "ja": "ストーリーを投稿として残す", "en": "Keep a story as a post" },
-          "detail": { "ja": "自分の写真のストーリーの下に「投稿として残す」が出ます。押すと撮影地とひとことが入った投稿の画面が開き、そのまま公開できます。消える3時間前にも一度お知らせします。", "en": "Tap Keep as post under your photo story. The post screen opens with the place and caption filled in, ready to share. We also remind you once, three hours before it disappears." },
+          "detail": { "ja": "自分の写真のストーリーの下に「投稿として残す」が出ます。押すと撮影地とひとことが入った投稿の画面が開き、そのまま公開できます。消える前にも一度お知らせします。夜中には鳴りません。", "en": "Tap Keep as post under your photo story. The post screen opens with the place and caption filled in, ready to share. We also remind you once before it disappears, never at night." },
           "destination": "home"
         },
         {
