@@ -318,6 +318,7 @@ struct PlaceSpotListView: View {
     /// 並びを選んだ。近い順は位置が要る（まだ聞いていなければ聞く。許されなければ おすすめ のまま知らせる）
     private func choose(_ sort: SpotListSort) {
         guard sort == .nearest, here == nil else {
+            awaitingNearest = false
             state.sort = sort
             return
         }

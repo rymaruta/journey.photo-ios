@@ -58,6 +58,7 @@ struct TripCreatePickStep: View {
     /// 探し直す合図（字・材料が届いた・行きたい場所が変わった）
     private struct SearchNeed: Hashable {
         let query: String
+        let loaded: Bool
         let index: Int
         let places: Int
         let aliases: Int
@@ -65,7 +66,7 @@ struct TripCreatePickStep: View {
     }
 
     private var searchNeed: SearchNeed {
-        SearchNeed(query: query, index: index.count, places: places.count, aliases: aliases.count, wished: wished.rows.count)
+        SearchNeed(query: query, loaded: loaded, index: index.count, places: places.count, aliases: aliases.count, wished: wished.rows.count)
     }
 
     var body: some View {
