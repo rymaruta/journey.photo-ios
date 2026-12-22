@@ -296,13 +296,18 @@ enum PreviewBackend {
                 if let id = row["id"] as? String, let name = row["name"] as? String { names[id] = name }
             }
             // グループの写真の見本は公開の一覧の写真（写真の口のときだけ読む）
-            let albumSample = parts.count == 3 && parts[2] == "album"
+            var albumSample = parts.count == 3 && parts[2] == "album"
                 ? Array(await publicFeed().filter { $0["id"] is String && $0["src"] is String }.prefix(12)) : []
+            // 端末の見本の旅（`-JPPreviewDevelop`）があるときは、仲間が同じ日に撮った写真にする（`GroupPhotoShare`・2026-12-22）
+            if PreviewSession.develop { albumSample = groupPhotosOfSampleTrip(albumSample, now: now) }
             if let answer = groupReply(method: method, parts: parts, json: json, me: uid, now: now, names: names,
                                        albumSample: albumSample) {
                 return answer
             }
         }
+
+        // 自分の写真は無いことにする（上の「仲間と同じ日の写真」の見本のときだけ。載せた写真を外すのに読む）
+        if groups, PreviewSession.develop, method == "GET", parts == ["user", "photos"] { return .json([Any]()) }
 
         // 「サインインの方法」（`-JPPreviewSigninMethods` のときだけ・札 #601）
         if let shape = signinMethods, parts.count >= 2, parts[0] == "user", parts[1] == "signin-methods",

@@ -21,9 +21,6 @@ enum TripHomecoming {
 
     static func isPlan(_ trip: LibraryTrip) -> Bool { trip.id.hasPrefix(idPrefix) }
 
-    /// 札に出す最小の枚数（一冊と同じ2枚から）
-    static let minPhotos = TripBook.minPhotos
-
     /// 札を出すか。**帰着済み**（帰着の日が今日より前）で、写真の無い観光スポットが1つでもあるとき
     static func showsCard(end: String?, today: String, missing: Int) -> Bool {
         missing > 0 && TripStyle.isFinished(end: end, today: today)
@@ -53,34 +50,12 @@ enum TripHomecoming {
         return out
     }
 
-    /// 旅の日（`start`〜`end`・`YYYY-MM-DD`）に撮った端末の写真の一冊。**載せた写真は外す**（撮影日時で突き合わせる）。
-    /// 写真が `minPhotos` 枚に届かない、日付が読めなければ nil
-    ///
-    /// - `shots`: 端末の写真（並びは問わない・スクリーンショットは入っていない）
-    /// - `posted`: 自分の投稿の撮影日と撮影日時（`LibraryTrips.postedShots`）
+    /// 旅の日（`start`〜`end`・`YYYY-MM-DD`）に撮った端末の写真の一冊。載せた写真を外し、少なければ nil（`LibraryTrips.ofDays`）
     static func trip(planId: String, start: String?, end: String?, shots: [LibraryShot],
                      posted: [LibraryTrips.PostedShot], timeZone: TimeZone = .current) -> LibraryTrip? {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = timeZone
-        guard let first = TripPlanText.pickerDate(fromYMD: start, in: timeZone),
-              let last = TripPlanText.pickerDate(fromYMD: end ?? start, in: timeZone) else { return nil }
-        let from = calendar.startOfDay(for: first)
-        guard let until = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: last)), from < until else {
-            return nil
-        }
-        let inTrip = shots.filter { $0.date >= from && $0.date < until }.sorted { $0.date < $1.date }
-        guard inTrip.count >= minPhotos else { return nil }
-
-        let firstKey = start ?? ""
-        let lastKey = end ?? firstKey
-        let stamps = Set(posted.filter { $0.key >= firstKey && $0.key <= lastKey }.compactMap(\.stamp))
-        let kept = inTrip.filter { !TodayDraft.isPosted($0, stamps: stamps, calendar: calendar) }
-        guard kept.count >= minPhotos else { return nil }
-
-        let base = LibraryTrip(id: idPrefix + planId, shots: [], start: kept[0].date, end: kept[kept.count - 1].date,
-                               days: [], center: LibraryTrips.busiestCellCenter(of: kept), timeZone: timeZone,
-                               zoneIsKnown: true)
-        return LibraryTrips.keeping(base, shots: kept, postedCount: inTrip.count - kept.count)
+        guard let first = start, let last = end ?? start else { return nil }
+        return LibraryTrips.ofDays(id: idPrefix + planId, first: first, last: last, shots: shots,
+                                   posted: posted.filter { $0.key >= first && $0.key <= last }, timeZone: timeZone)
     }
 
     // MARK: - 札の字
