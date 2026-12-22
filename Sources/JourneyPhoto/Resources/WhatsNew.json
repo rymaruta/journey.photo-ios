@@ -2,6 +2,35 @@
   "_comment": "「新しくなったこと」の中身（WhatsNew.swift）。版ごとに1つ足す。version はその項目が初めて入る版（MARKETING_VERSION）。新しい版を上に。destination は home / search / map / mypage（下の札）か passBook / visitedMap / tripPlans（ホームに積む画面）のどれか（無ければ説明だけ）。symbol は SF Symbols の名前。announce: true を付けた版だけ起動でシートを出す（無ければホームの印だけ・札 #628。大きく変わる版にだけ付ける、決めるのは owner）",
   "releases": [
     {
+      "version": "1.5.35",
+      "date": "2026-12-22",
+      "items": [
+        {
+          "symbol": "figure.walk.motion",
+          "title": { "ja": "いまから回る", "en": "Go now" },
+          "detail": { "ja": "「探す」の「近くの観光スポット」から、日の入りまでに行ける所を順番に出します。そのまま今日の旅行プランになります。", "en": "From nearby photo spots in Search, get a route you can finish before sunset, ready as today's plan." },
+          "destination": "search"
+        },
+        {
+          "symbol": "text.viewfinder",
+          "title": { "ja": "スクショから行きたい場所へ", "en": "Places from screenshots" },
+          "detail": { "ja": "旅のスクショを選ぶと、写っている名前から観光スポットを見つけて、まとめて「行きたい場所」に入れられます。読むのは iPhone の中だけです。", "en": "Pick travel screenshots and we find the photo spots named in them, so you can save them all at once. Text is read only on your iPhone." },
+          "destination": "search"
+        },
+        {
+          "symbol": "mappin.and.ellipse",
+          "title": { "ja": "着いたら、そこの案内に", "en": "A guide when you arrive" },
+          "detail": { "ja": "「旅のいま」で「着いた」を押すと、見どころと写真が出て、そのまま構図を重ねて撮れます。", "en": "Tap Arrived in Trip now to see highlights and photos, and line up your shot right there." },
+          "destination": "tripPlans"
+        },
+        {
+          "symbol": "paintbrush",
+          "title": { "ja": "1枚の色を、ほかの写真にも", "en": "One look for every photo" },
+          "detail": { "ja": "投稿の前に1枚の色を直すと、ほかの写真も同じ色にできます。気に入らなければ、その場で元に戻せます。", "en": "Edit the color of one photo and use the same look on the rest. Undo it on the spot if you change your mind." }
+        }
+      ]
+    },
+    {
       "version": "1.5.34",
       "date": "2026-12-22",
       "items": [
