@@ -307,6 +307,8 @@ struct GroupConversationView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 6) {
+                    // 数えるのは届いた通の全部（隠している通も、サーバーの上限には入っている）
+                    if DMRetention.showsNotice(log.messages, room: .group) { DMRetentionLine() }
                     let rows = GroupRows.build(visible)
                     ForEach(rows) { row in
                         if row.startsDay, let date = ServerDate.parse(row.message.t) {
@@ -581,6 +583,8 @@ struct GroupConversationView: View {
         } catch let refused as DMService.Refused where refused.status == 404 {
             guard !Task.isCancelled else { return }
             phase = .unavailable
+            // 別の端末で抜けた・グループが無くなった: 送れなかった通も残さない
+            if refused.code == "notFound" { outbox.removeAll(on: place) }
         } catch {
             guard !Task.isCancelled else { return }
             // 一度読めていれば中身を残す（読み直しの失敗で消さない）
@@ -666,7 +670,7 @@ struct GroupConversationView: View {
                 failed(clientId, reason: refused.groupMessage)
             }
         } catch {
-            failed(clientId, reason: (error as? LocalizedError)?.errorDescription ?? L("送れませんでした", "Couldn't send"))
+            failed(clientId, reason: (error as? LocalizedError)?.errorDescription ?? DMText.sendFailed)
         }
     }
 

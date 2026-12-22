@@ -2,6 +2,23 @@
   "_comment": "「新しくなったこと」の中身（WhatsNew.swift）。版ごとに1つ足す。version はその項目が初めて入る版（MARKETING_VERSION）。新しい版を上に。destination は home / search / map / mypage（下の札）か passBook / visitedMap / tripPlans（ホームに積む画面）のどれか（無ければ説明だけ）。symbol は SF Symbols の名前。announce: true を付けた版だけ起動でシートを出す（無ければホームの印だけ・札 #628。大きく変わる版にだけ付ける、決めるのは owner）",
   "releases": [
     {
+      "version": "1.5.38",
+      "date": "2026-12-22",
+      "items": [
+        {
+          "symbol": "square.stack",
+          "title": { "ja": "旅のストーリーをまとめる", "en": "Bundle your trip stories" },
+          "detail": { "ja": "出かけた先のストーリーが消えたあと、マイページに「京都のストーリー 6本を、ハイライトにまとめる」のように出ます。押すと、地名の付いたハイライトになります。", "en": "After your stories from a place expire, your profile offers to turn them into a highlight named after that place." },
+          "destination": "mypage"
+        },
+        {
+          "symbol": "paperplane",
+          "title": { "ja": "送れなかったメッセージが残る", "en": "Unsent messages stay" },
+          "detail": { "ja": "電波の悪い所で送れなかったメッセージは、アプリを終了しても会話に残ります。「もう一度送る」で送り直せます。", "en": "If a message couldn't be sent, it stays in the chat even after you close the app. Tap to try sending it again." }
+        }
+      ]
+    },
+    {
       "version": "1.5.37",
       "date": "2026-12-22",
       "items": [

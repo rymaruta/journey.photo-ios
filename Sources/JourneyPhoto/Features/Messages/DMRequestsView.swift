@@ -346,6 +346,7 @@ struct DMRequestsView: View {
         do {
             try await environment.dm.decline(request.id)
             store.apply { $0.removing(request.id) }
+            DMOutbox.shared.removeAll(on: .dm(request.id))
             toast = ToastState(text: L("リクエストを削除しました", "Request deleted"))
         } catch {
             errorMessage = (error as? LocalizedError)?.errorDescription ?? L("削除できませんでした", "Couldn't delete")
@@ -358,6 +359,7 @@ struct DMRequestsView: View {
         do {
             _ = try await environment.dm.declineAll()
             store.apply { inbox in DMInbox(rebuilding: inbox.items.filter { !ids.contains($0.id) }) }
+            for id in ids { DMOutbox.shared.removeAll(on: .dm(id)) }
             toast = ToastState(text: L("リクエストをすべて削除しました", "All requests deleted"))
             // サーバーの側で残った分（読んだあとに届いた分）を映す
             await store.refresh(service: environment.dm, owner: auth.userId)
