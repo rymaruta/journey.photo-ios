@@ -338,7 +338,7 @@ struct GalleryView: View {
                                  hidden: hidden.revision)) {
             let now = Date()
             guard pass.hasDelivered(now: now) else { return }
-            await pass.resolve(gallery: environment.gallery, profiles: environment.profiles, now: now)
+            await pass.resolve(gallery: environment.gallery, profiles: environment.profiles, scope: .unopened, now: now)
         }
         // **ブロック／通報の直後に消す。** 手元に読み終えた配列が残るので、
         // 読み直さないと画面は変わらない。

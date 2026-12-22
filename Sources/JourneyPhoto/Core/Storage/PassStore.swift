@@ -22,6 +22,8 @@ final class PassStore: ObservableObject {
     @Published private(set) var photos: [String: Photo] = [:]
     /// カードの持ち主の公開プロフィール（名前・アイコン・居住地）
     @Published private(set) var owners: [String: UserProfile] = [:]
+    /// 持ち主のプロフィールを引いた時刻（`owners` のうち、サーバーから引いた分だけ）
+    private var ownersAt: [String: Date] = [:]
     /// 通知を押した（束を開く）合図。**数で持つ**（続けて2回押しても2回目が効く）
     @Published private(set) var openRequests = 0
     /// カードが届いた合図（ホームが「いま」を入れ直す）。夕方の知らせが前面で届いた・**すぐ届く形で綴じた**
@@ -117,6 +119,7 @@ final class PassStore: ObservableObject {
         saveBlocked = false
         photos = [:]
         owners = [:]
+        ownersAt = [:]
         away = nil
         homeLocation = nil
         noticeAt = nil
@@ -129,6 +132,11 @@ final class PassStore: ObservableObject {
         encounters = file.encounters
         homeLocation = file.homeLocation
         noticeAt = file.noticeAt
+        for (id, note) in file.owners ?? [:] {
+            guard let profile = note.profile(userId: id) else { continue }
+            owners[id] = profile
+            ownersAt[id] = note.at
+        }
         if let day = file.awayDay, let value = file.awayValue { away = (day, value) }
         // 前の版で受け取って、まだ夕方を待っていたカード（「すぐ」の人）は、ここで届いた扱いにする
         catchUpInstant()
@@ -454,21 +462,31 @@ final class PassStore: ObservableObject {
 
     /// 届いたカードの写真と持ち主を引く。**写真は公開一覧から**（ブロックした人・通報した写真・
     /// 自分で消した写真は一覧の側で落ちている）。公開範囲を絞った写真はカードにしない
+    ///
+    /// **持ち主は1人1要求なので、要る分だけ引く**（`PassOwnerFetch.ids`）。前は帳の全員を、アプリを開き直すたびに
+    /// ホームで引いていた（100人とすれちがった人は、起動のたびに100本）。引いた分は帳と同じ置き場に覚える
     /// - Returns: 写真の一覧を読めなかったら false（すれちがい帳が「まだありません」と言わずに失敗と「もう一度」を出す・2026-12-12）
     @discardableResult
-    func resolve(gallery: PublicGalleryService, profiles: ProfileService, now: Date = Date()) async -> Bool {
+    func resolve(gallery: PublicGalleryService, profiles: ProfileService, scope: PassOwnerFetch.Scope = .book,
+                 now: Date = Date()) async -> Bool {
         let owner = userId
         let due = encounters.filter { $0.deliverAt <= now }
         guard owner != nil, !due.isEmpty else { return true }
         guard let all = try? await gallery.fetchPhotos() else { return false }
         guard userId == owner else { return true }
         let found = applyResolved(all: all, now: now)
-        let ownerIds = Set(found.values.compactMap { $0.userId ?? $0.uploadedBy })
-        for id in ownerIds where owners[id] == nil {
+        let shown = encounters.filter { $0.deliverAt <= now && found[$0.photoId] != nil }
+        var fetched = false
+        for id in PassOwnerFetch.ids(for: shown, scope: scope, fetchedAt: ownersAt, now: now) {
+            // 画面を離れて取り消された（残りは次に開いたときに引く）
+            guard !Task.isCancelled else { break }
             guard let profile = try? await profiles.publicProfile(userId: id) else { continue }
             guard userId == owner else { return true }
             owners[id] = profile
+            ownersAt[id] = now
+            fetched = true
         }
+        if fetched { save() }
         return true
     }
 
@@ -598,6 +616,8 @@ final class PassStore: ObservableObject {
         var homeLocation: String?
         /// すぐ届く形で最後に知らせた時（2026-11-10・前の版の帳には無い）
         var noticeAt: Date?
+        /// カードの持ち主の、券面に出す分だけ（2026-12-22・前の版の帳には無い）
+        var owners: [String: PassOwnerNote]?
     }
 
     /// 🔴 読めなかった帳を、次の保存で空のまま上書きしない(2026-11-07)。
@@ -625,10 +645,19 @@ final class PassStore: ObservableObject {
     /// 読めなかった帳を持つ間は書かない(`load`)
     private var saveBlocked = false
 
+    /// 帳に残っているカードの持ち主の分だけ（帳から消した人のものは残さない）
+    private func ownerNotes() -> [String: PassOwnerNote] {
+        let kept = Set(encounters.compactMap(\.ownerId))
+        return ownersAt.reduce(into: [:]) { notes, entry in
+            guard kept.contains(entry.key), let profile = owners[entry.key] else { return }
+            notes[entry.key] = PassOwnerNote(profile, at: entry.value)
+        }
+    }
+
     private func save() {
         guard let id = userId, !saveBlocked else { return }
         let file = File(settings: settings, encounters: encounters, awayDay: away?.day, awayValue: away?.value,
-                        homeLocation: homeLocation, noticeAt: noticeAt)
+                        homeLocation: homeLocation, noticeAt: noticeAt, owners: ownerNotes())
         guard let data = try? Self.encoder.encode(file) else { return }
         do {
             try fileManager.createDirectory(at: root, withIntermediateDirectories: true)

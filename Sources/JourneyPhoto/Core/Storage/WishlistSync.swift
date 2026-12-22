@@ -29,8 +29,18 @@ enum WishlistSync {
         /// 端末では外したが、外す要求がサーバーに届かなかった（未送信のはずの鍵）。
         /// サーバーに在ったなら次の同期で戻る
         case removedOnThisDevice
+        /// もう入らない（`WishlistStore.limit`）。控えも変えていない
+        case full
         /// 何もしなかった（空の鍵・送っている最中の連打）
         case ignored
+    }
+
+    /// 入れようとして入らなかったときの知らせ（ほかの操作のついでに入れる画面用——入った回は言わない）
+    static func addProblemNotice(for outcome: Outcome) -> (text: String, kind: ToastCenter.Message.Kind)? {
+        switch outcome {
+        case .failed, .full: return notice(for: outcome)
+        case .synced, .local, .removedOnThisDevice, .ignored: return nil
+        }
     }
 
     /// 押すたびに入れ替える
@@ -56,6 +66,8 @@ enum WishlistSync {
     private static func apply(_ key: String, wanted: Bool,
                               store: WishlistStore, service: SavedSpotService) async -> Outcome {
         guard !key.isEmpty, !store.isSending(key) else { return .ignored }
+        // 🔴 **入る数を超えたら足さない。** サーバーは超えた分だけ一番古い場所を落とす（知らせも無い）。外すのは止めない
+        if wanted, !store.contains(key), store.isFull { return .full }
         // 戻すのは押した人の控えだけ（待っている間に人が替わったら書かない）
         let owner = store.owner
         // **未送信の鍵を外すのは端末の中だけで済む**（直前の同期でサーバーに無かった鍵）。
@@ -121,6 +133,9 @@ enum WishlistSync {
                 ? L("行きたい場所に入れられませんでした", "Couldn't add to Want to go")
                 : L("行きたい場所から外せませんでした", "Couldn't remove from Want to go")
             return ("\(head)（\(message)）", .failure)
+        case .full:
+            return (L("行きたい場所は\(WishlistStore.limit)か所までです。どこかを外すと入れられます",
+                      "You can save up to \(WishlistStore.limit) places. Remove one to add another."), .failure)
         case .removedOnThisDevice:
             // 知らせは2行まで（`ToastOverlay`）。注意の印で出す（✓ だと「残るかも」と食い違う）
             // サーバーに在った鍵なら、次の同期でこの端末にも戻る（言い切らない）
@@ -141,7 +156,7 @@ enum WishlistSync {
         switch outcome {
         case .synced(true), .local(true): return .view
         case .synced(false), .local(false): return .undo
-        case .failed, .removedOnThisDevice, .ignored: return nil
+        case .failed, .full, .removedOnThisDevice, .ignored: return nil
         }
     }
 
@@ -154,7 +169,7 @@ enum WishlistSync {
         switch outcome {
         case .failed, .removedOnThisDevice: return notice(for: outcome)
         // 種類が増えたら、ここで言うか黙るかを決めさせる（`default` にしない）
-        case .synced, .local, .ignored: return nil
+        case .synced, .local, .full, .ignored: return nil
         }
     }
 
@@ -175,7 +190,11 @@ enum WishlistSync {
         let toSend = store.replace(with: slugs, for: owner, since: mark)
         // **1本ずつ送る。** サーバーは1行を CAS で書くので、並べて飛ばすと
         // 競合して 503 になる（`userList.ts`）
+        // 🔴 **入る分だけ送る**（未ログインの間に押した分を足して上限を超えたとき、古い場所を押し出さない）。
+        // 残りは端末に残り、どこかを外すと次の同期で送る
+        var room = WishlistStore.limit - Set(slugs).count
         for key in toSend {
+            guard room > 0 else { break }
             guard !Task.isCancelled, isCurrent() else { return true }
             // 🔴 **待っている間に外したものは送らない**
             guard store.isUnsent(key, for: owner), !store.isSending(key) else { continue }
@@ -190,6 +209,7 @@ enum WishlistSync {
             }
             store.endSending(key)
             guard sent else { continue }
+            room -= 1
             store.markSent(key, for: owner)
             // 送っている間に外した（外す要求が先に着いた）なら、外し直す
             if isCurrent(), store.owner == owner, !store.contains(key) {

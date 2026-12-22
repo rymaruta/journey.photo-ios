@@ -336,20 +336,20 @@ struct TripAddSheet: View {
             }
             // 開いている日程の画面に知らせる（版をそろえる・`TripPlanChanges`）
             TripPlanChanges.shared.changed(plan.planId)
-            await wish()
+            let problem = await wish()
             let title = plan.displayTitle
-            toasts.show(L("「\(title)」の\(dayNumber)日目に入れました", "Added to day \(dayNumber) of “\(title)”"))
+            toasts.show(L("「\(title)」の\(dayNumber)日目に入れました", "Added to day \(dayNumber) of “\(title)”"),
+                        detail: problem)
             dismiss()
         }
     }
 
     /// 入れた場所は「行きたい」にも入れる（もう入っていれば何もしない）
-    private func wish() async {
-        guard !wishlist.contains(wishKey) else { return }
+    /// - Returns: 入らなかった理由。**日程に入れた知らせの2行目に出す**（別に出すと、すぐ後の知らせに替わって読めない）
+    private func wish() async -> String? {
+        guard !wishlist.contains(wishKey) else { return nil }
         let outcome = await WishlistSync.set(wishKey, wanted: true, store: wishlist, service: environment.savedSpots)
-        if case .failed = outcome, let notice = WishlistSync.notice(for: outcome) {
-            toasts.show(notice.text, kind: notice.kind)
-        }
+        return WishlistSync.addProblemNotice(for: outcome)?.text
     }
 
     /// いまのサーバーの日程（`fresh`）に足した日程。プランが無い・入れられない日なら nil

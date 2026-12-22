@@ -269,8 +269,11 @@ final class StoreService: ObservableObject {
                 }
                 var willRenew = true
                 if case .verified(let renewal) = status.renewalInfo { willRenew = renewal.willAutoRenew }
-                best = ProSubscriptionState(plan: plan, renewalDate: transaction.expirationDate,
-                                            willAutoRenew: willRenew, displayPrice: product.displayPrice)
+                let found = ProSubscriptionState(plan: plan, renewalDate: transaction.expirationDate,
+                                                 willAutoRenew: willRenew, displayPrice: product.displayPrice,
+                                                 needsPayment: status.state != .subscribed)
+                // 月と年の片方が有効なら、支払いに失敗したもう片方より先に見せる
+                if best == nil || !found.needsPayment { best = found }
             }
         }
         subscription = best

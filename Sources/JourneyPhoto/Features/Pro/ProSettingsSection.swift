@@ -29,7 +29,9 @@ struct ProSettingsSection: View {
 
     /// Pro かどうか。プロフィールが読めていなければ nil（`ProStatusText.settingsAction` の注記）
     private var knownPro: Bool? { profile?.isPro }
-    private var action: ProStatusText.SettingsAction { ProStatusText.settingsAction(isPro: knownPro) }
+    private var action: ProStatusText.SettingsAction {
+        ProStatusText.settingsAction(isPro: knownPro, needsPayment: store.subscription?.needsPayment == true)
+    }
 
     var body: some View {
         SettingsGroup(SettingsOutline.Part.pro.title) {
