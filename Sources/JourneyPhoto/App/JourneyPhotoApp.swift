@@ -341,7 +341,9 @@ struct JourneyPhotoApp: App {
                                                   mine: { [photoService] in try? await photoService.myPhotos() },
                                                   index: { [spotService] in await spotService.fetchIndexRows() })
                     }
+                    // ストーリーを裏で送る係。様子（送っています・載せました・送れませんでした）は知らせで出す（板 P41 案3）
                     StoryUploadCenter.shared.configure(
+                        toasts: toasts,
                         currentUserId: { auth.userId },
                         send: { job, record in
                             guard let ownerId = auth.userId else { throw APIError.notAuthenticated }

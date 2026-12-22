@@ -62,7 +62,7 @@ final class StoryV2RingsFixTests: XCTestCase {
     func testOwnHighlightAlwaysHasTheTopMenu() {
         XCTAssertTrue(StoryPlayback.showsTopMenu(isMine: true, inHighlight: true))
         // 「…」を開けば止められる（音が無くても中身が空にならない）
-        let items = StoryPlayback.menuItems(isMine: true, isVideo: false, hasCaption: true, hasOwner: true,
+        let items = StoryPlayback.menuItems(isMine: true, hasCaption: true, hasOwner: true,
                                             inHighlight: true)
         XCTAssertEqual(items, [.pause, .hideCaption])
         // ハイライト以外の自分の投稿は足元の「…」と2つ並べない（今まで通り）
