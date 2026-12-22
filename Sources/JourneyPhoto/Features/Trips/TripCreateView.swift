@@ -29,16 +29,23 @@ struct TripCreateView: View {
     /// - `start`: はじめから選んでおく出発日（「2027-08-07」）。写真の詳細の「旅行プランに入れる」が、写真のいちばん多い月の
     ///   週末を渡す（`VisitMonths.suggestedStart`・2026-12-14）。暦はその月で開き、変えられる
     /// - `title`: はじめから入れておく題（旅の一冊の「次の旅の種」が、下書きの名前を渡す・`NextTripSeeds`・2026-12-14）。変えられる
+    /// - `route`: ほかの人の旅と同じ順で作る（`TripRouteCopy`・2026-12-22）。渡したら `initial` は使わず、日の分け方と順番を変えない
     init(plans: TripPlansModel, initial: [TripDraft.Place] = [], startAtDates: Bool = false, notice: String? = nil,
-         start: String? = nil, title: String? = nil, onSaved: @escaping (String) -> Void) {
+         start: String? = nil, title: String? = nil, route: TripRouteCopy.Route? = nil,
+         onSaved: @escaping (String) -> Void) {
         self.plans = plans
         self.onSaved = onSaved
-        let model = TripCreateModel(initial: initial)
-        model.startNotice = notice
+        let model: TripCreateModel
+        if let route {
+            model = TripCreateModel(route: route)
+        } else {
+            model = TripCreateModel(initial: initial)
+        }
+        if let notice { model.startNotice = notice }
         model.start = start
         if let title { model.title = String(title.prefix(TripPlanService.titleMax)) }
         _model = StateObject(wrappedValue: model)
-        _showDates = State(initialValue: startAtDates && !initial.isEmpty)
+        _showDates = State(initialValue: startAtDates && model.count > 0)
     }
 
     var body: some View {
@@ -56,143 +63,6 @@ struct TripCreateView: View {
         .overlay(alignment: .bottom) {
             ToastOverlay().padding(.bottom, 84)
         }
-    }
-}
-
-/// 作る流れの状態。**段の画面ではなくここに持つ**（戻って開き直しても、選んだ場所・日付・題を消さない）
-@MainActor
-final class TripCreateModel: ObservableObject {
-
-    enum Tab: Hashable { case wishlist, photos }
-
-    /// 選んだ場所の鍵（選んだ順。最初に選んだ場所の地域から日を始める）
-    @Published private(set) var selected: [String] = []
-    /// 鍵 → 場所（行きたい場所・写真から選んだ場所・はじめから渡された場所）
-    @Published private(set) var known: [String: TripDraft.Place] = [:]
-    /// 「スクショから見つける」で足した場所（足した順。外しても一覧に残す）
-    @Published private(set) var found: [TripDraft.Place] = []
-    @Published var tab: Tab = .wishlist
-    @Published var start: String?
-    @Published var end: String?
-    /// 日付を決めずに日数だけ
-    @Published var undated = false
-    @Published var dayCount = 1
-    @Published var title = ""
-    @Published var error: String?
-    /// 日付の段の頭に出す1行（`TripCreateView.init` の `notice`）。無ければ出さない
-    var startNotice: String?
-    /// 保存の最中（閉じさせない・二度押しさせない）
-    @Published var saving = false
-
-    /// 写真から選ぶ（札の山と決めごと）。タブを替えても残す
-    let picker = TripPickerModel()
-
-    init(initial: [TripDraft.Place] = []) {
-        for place in initial { add(place) }
-        dayCount = TripDraft.suggestedDayCount(places: initial.count)
-        // 写真から「行きたい」にした札は下書きに入り、「ひとつ戻す」で外れる
-        picker.onPickedChange = { [weak self] in
-            Task { @MainActor in self?.syncPicker() }
-        }
-    }
-
-    var picked: [TripDraft.Place] { selected.compactMap { known[$0] } }
-    var count: Int { selected.count }
-    var isFull: Bool { selected.count >= TripPicker.pickMax }
-
-    func isSelected(_ id: String) -> Bool { selected.contains(id) }
-
-    /// 選ぶ・外す。上限（`TripPicker.pickMax`）を越えては選ばない。選べたか外せたら true
-    @discardableResult
-    func toggle(_ place: TripDraft.Place) -> Bool {
-        if selected.contains(place.id) {
-            remove(place.id)
-            return true
-        }
-        guard !isFull else { return false }
-        add(place)
-        return true
-    }
-
-    func add(_ place: TripDraft.Place) {
-        known[place.id] = place
-        guard !selected.contains(place.id), !isFull else { return }
-        selected.append(place.id)
-    }
-
-    /// スクショから見つけた場所を足す。行きたい場所に無い所も、行き先の段の一覧で外したり戻したりできるように覚えておく
-    func addFound(_ places: [TripDraft.Place]) {
-        for place in places {
-            if !found.contains(where: { $0.id == place.id }) { found.append(place) }
-            add(place)
-        }
-    }
-
-    /// 外す（「行きたい」からは外さない）。写真から選んだ場所は札の決めごとからも外す
-    func remove(_ id: String) {
-        selected.removeAll { $0 == id }
-        if case .spot(let spotId, _)? = known[id]?.item,
-           picker.picked.contains(where: { $0.spotId == spotId }) {
-            picker.remove(spotId)
-        }
-    }
-
-    /// 札の「行きたい」を下書きに映す（足した札は足し、戻した札は外す）
-    private var pickerIds: [String] = []
-    private func syncPicker() {
-        let now = picker.picked.map { TripDraft.place(spot: $0) }
-        let ids = now.map(\.id)
-        for place in now where !pickerIds.contains(place.id) { add(place) }
-        for gone in pickerIds where !ids.contains(gone) { selected.removeAll { $0 == gone } }
-        pickerIds = ids
-    }
-
-    /// 割り振る日数。日付を決めたら出発〜帰着（帰着がまだなら出発の1日）、決めないなら選んだ日数
-    var plannedDayCount: Int? {
-        undated ? dayCount : TripPicker.dayCount(start: start, end: end ?? start)
-    }
-
-    var days: [[TripDraft.Place]] { TripDraft.plan(picked, dayCount: plannedDayCount) }
-    var suggestedTitle: String { TripPicker.defaultTitle(TripPicker.grouped(picked)) }
-
-    /// 日付の段の「下書きを見る」を押せるか
-    var datesReady: Bool { !selected.isEmpty && (undated || start != nil) }
-
-    /// 送る日付。日付を決めないときは送らない。帰着がまだなら出発と同じ日（日帰り）
-    var sendDates: (start: String?, end: String?) {
-        undated ? (nil, nil) : (start, end ?? start)
-    }
-
-    /// 保存する（題・日程・日付を1回で）。作れたらプランの ID、作れなければ nil（`error` に理由）。
-    /// 下書きの段と、DM から作る流れの日付の段（2026-11-12）が同じここを通る
-    func save(plans: TripPlansModel, environment: AppEnvironment) async -> String? {
-        guard !picked.isEmpty, !saving, plans.busy == nil else { return nil }
-        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        let sendTitle = TripPlanService.titleToSend(trimmed.isEmpty ? suggestedTitle : trimmed)
-        // **押した時点の日程を送る**
-        let sendDays = TripDraft.tripDays(days)
-        let dates = sendDates
-        saving = true
-        error = nil
-        defer { saving = false }
-        // **題・日程・日付を1回で作る**（作ってから日程を別に送ると、2回目で落ちた回に空のプランが残る）
-        guard let made = await plans.create(title: sendTitle, days: sendDays,
-                                            startDate: dates.start, endDate: dates.end,
-                                            environment: environment) else {
-            error = plans.errorMessage
-                ?? L("旅行プランを作れませんでした。もう一度お試しください。", "Couldn't create the trip. Please try again.")
-            // 文はこの画面で出す（一覧の model に残すと、板を閉じたあと一覧の上に赤い行が残る）
-            plans.clearError()
-            return nil
-        }
-        return made.planId
-    }
-
-    /// 休みの組を押した（出発と帰着の2日をまとめて入れる・2026-11-12 資料 2a）
-    func choose(_ pair: TripHolidays.Pair) {
-        undated = false
-        start = pair.start
-        end = pair.end
     }
 }
 
@@ -478,18 +348,14 @@ struct TripCreateDatesStep: View {
                     undatedCard
                 } else {
                     TripCalendar(month: $month, start: model.start, end: model.end,
-                                 today: TripPlanText.ymd(pickedIn: .current, Date())) { day in
-                        let next = TripDraft.tap(start: model.start, end: model.end, day: day)
-                        model.start = next.start
-                        model.end = next.end
-                    }
+                                 today: TripPlanText.ymd(pickedIn: .current, Date())) { model.tap(day: $0) }
                     holidayPairs
                     summary
                 }
 
                 Button {
                     model.undated.toggle()
-                    if model.undated { model.dayCount = TripDraft.suggestedDayCount(places: model.count) }
+                    if model.undated { model.dayCount = model.suggestedDayCount }
                 } label: {
                     Text(model.undated ? L("カレンダーで日付を選ぶ", "Pick dates on the calendar")
                                        : L("日付を決めずに、日数だけ選ぶ", "Choose the number of days instead"))
@@ -560,12 +426,13 @@ struct TripCreateDatesStep: View {
                 Text(line)
                     .font(JPFont.bodyEmphasis)
                     .foregroundStyle(WebTheme.foreground)
-                Text(TripDraft.allocationNote(places: model.count, days: model.plannedDayCount ?? 1))
+                Text(model.allocationNote(days: model.plannedDayCount ?? 1))
                     .font(JPFont.caption)
                     .foregroundStyle(WebTheme.text3)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
-                Text(L("出発の日を押し、続けて帰着の日を押してください", "Tap the day you leave, then the day you return."))
+                Text(model.routeDayCount.map(TripRouteCopy.pickHint)
+                     ?? L("出発の日を押し、続けて帰着の日を押してください", "Tap the day you leave, then the day you return."))
                     .font(JPFont.footnote)
                     .foregroundStyle(WebTheme.text3)
             }
@@ -583,7 +450,7 @@ struct TripCreateDatesStep: View {
                     .font(JPFont.figureLarge)
                     .foregroundStyle(WebTheme.foreground)
             }
-            Text(TripDraft.allocationNote(places: model.count, days: model.dayCount))
+            Text(model.allocationNote(days: model.dayCount))
                 .font(JPFont.caption)
                 .foregroundStyle(WebTheme.text3)
                 .fixedSize(horizontal: false, vertical: true)
@@ -919,11 +786,12 @@ struct TripCreateDraftStep: View {
                         .accessibilityIdentifier("tripCreate.title")
                     // 並べた理由（入っていないものは「入っていません」）。細かい点は使い方へ（2026-12-10）
                     VStack(alignment: .leading, spacing: 0) {
-                        Text(TripDraft.explanation)
+                        Text(model.isRoute ? TripRouteCopy.explanation : TripDraft.explanation)
                             .font(JPFont.caption)
                             .foregroundStyle(WebTheme.text3)
                             .fixedSize(horizontal: false, vertical: true)
-                        MoreInfoLink(TripDraft.explanationMoreInfo)
+                        // 写した旅は近い順に並べ直さないので、並べ方の説明へは飛ばさない
+                        if !model.isRoute { MoreInfoLink(TripDraft.explanationMoreInfo) }
                     }
                 }
 
@@ -935,7 +803,7 @@ struct TripCreateDraftStep: View {
                 }
 
                 ForEach(Array(days.enumerated()), id: \.offset) { di, day in
-                    daySection(di, day, start: dates.start, end: dates.end,
+                    daySection(di, day, in: days, start: dates.start, end: dates.end,
                                numbers: numbers.indices.contains(di) ? numbers[di] : [])
                 }
             }
@@ -975,8 +843,8 @@ struct TripCreateDraftStep: View {
         }
     }
 
-    private func daySection(_ di: Int, _ day: [TripDraft.Place], start: String?, end: String?,
-                            numbers: [Int]) -> some View {
+    private func daySection(_ di: Int, _ day: [TripDraft.Place], in days: [[TripDraft.Place]],
+                            start: String?, end: String?, numbers: [Int]) -> some View {
         let ymd = TripPlanText.dayDate(index: di, day: TripDay(), start: start, end: end)
         let spots = day.compactMap { place -> OfficialSpot? in
             guard case .spot(let id, _) = place.item else { return nil }
@@ -1000,9 +868,12 @@ struct TripCreateDraftStep: View {
                         .foregroundStyle(WebTheme.text3)
                         .frame(maxWidth: .infinity, minHeight: JPHeight.row, alignment: .leading)
                 }
-                ForEach(Array(day.enumerated()), id: \.element.id) { ii, place in
+                // 写した旅は同じ日に同じ場所が2度あることがある（間に別の場所をはさんだとき）ので、位置で見分ける
+                ForEach(Array(day.enumerated()), id: \.offset) { ii, place in
                     if ii > 0 { Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline) }
-                    row(place, number: numbers.indices.contains(ii) ? numbers[ii] : ii + 1)
+                    row(place, number: numbers.indices.contains(ii) ? numbers[ii] : ii + 1) {
+                        model.remove(day: di, item: ii, from: days)
+                    }
                 }
             }
             .padding(.horizontal, JPSpace.m)
@@ -1010,7 +881,7 @@ struct TripCreateDraftStep: View {
         }
     }
 
-    private func row(_ place: TripDraft.Place, number: Int) -> some View {
+    private func row(_ place: TripDraft.Place, number: Int, remove: @escaping () -> Void) -> some View {
         HStack(spacing: JPSpace.xs) {
             TripStopLabel(number: number, name: place.name, isSpot: place.isSpot,
                           timeChips: TripDraft.timeChips(place.times))
@@ -1025,7 +896,7 @@ struct TripCreateDraftStep: View {
             // **この下書きから外すだけ**（「行きたい」には残る）。保存の間は外させない
             Button {
                 guard !model.saving else { return }
-                model.remove(place.id)
+                remove()
             } label: {
                 Image(systemName: "xmark")
                     .font(.subheadline)

@@ -52,6 +52,8 @@ struct TripBookView: View {
     @StateObject private var dayWords = DayWordsModel()
     /// 書く、直すシートで開いている日
     @State private var editingWords: DayWordsEdit?
+    /// ほかの人の一冊の「同じ順で旅行プランにする」を押した（`TripRouteCopyHost` が受けて false に戻す）
+    @State private var copyingRoute = false
 
     var body: some View {
         ScrollView {
@@ -74,6 +76,8 @@ struct TripBookView: View {
                 // 次の旅の種（頁23の案5）。自分の一冊だけ。種が無ければ何も出さない
                 if isMine {
                     NextTripSeedsSection(book: book)
+                } else {
+                    TripRouteCopyHost(book: book, isRequested: $copyingRoute)
                 }
                 TripBookColophon(note: TripBookReading.colophonNote(byUploadDate: TripStyle.groupedByUploadDate(book.photos)))
                     .padding(.horizontal, JPSpace.gutter)
@@ -99,6 +103,8 @@ struct TripBookView: View {
                 .opacity(summary == nil ? 0.35 : 1)
                 .allowsHitTesting(summary != nil)
                 .jpBottomBar()
+            } else if !isMine {
+                TripRouteCopyBar(book: book) { copyingRoute = true }
             }
         }
         // 旅をストーリーに（第9章・2026-11-12 判断）。一冊はもう帰ってきた旅なので、搭乗券は「ただいま」から
