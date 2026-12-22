@@ -2,6 +2,51 @@
   "_comment": "「新しくなったこと」の中身（WhatsNew.swift）。版ごとに1つ足す。version はその項目が初めて入る版（MARKETING_VERSION）。新しい版を上に。destination は home / search / map / mypage（下の札）か passBook / visitedMap / tripPlans（ホームに積む画面）のどれか（無ければ説明だけ）。symbol は SF Symbols の名前。announce: true を付けた版だけ起動でシートを出す（無ければホームの印だけ・札 #628。大きく変わる版にだけ付ける、決めるのは owner）",
   "releases": [
     {
+      "version": "1.6.0",
+      "date": "2026-12-23",
+      "items": [
+        {
+          "symbol": "text.magnifyingglass",
+          "title": { "ja": "行き先を名前で探す", "en": "Find places by name" },
+          "detail": { "ja": "旅行プランを作る画面で、行きたい観光スポットの名前を打って、そのまま選べます。", "en": "Type a spot's name while making a trip plan and add it right there." },
+          "destination": "tripPlans"
+        },
+        {
+          "symbol": "bookmark",
+          "title": { "ja": "一覧のまま「行きたい」へ", "en": "Save from the list" },
+          "detail": { "ja": "観光スポットの一覧の右の旗を押すと、ページを開かずに「行きたい場所」に入ります。", "en": "Tap the flag on the right of a list to save a spot without opening it." },
+          "destination": "search"
+        },
+        {
+          "symbol": "arrow.uturn.backward.circle",
+          "title": { "ja": "旅行プランの続きから", "en": "Pick up your plan" },
+          "detail": { "ja": "旅行プランを作る途中で閉じても、選んだ場所が残っています。", "en": "Close a plan halfway and the places you chose are still there." },
+          "destination": "tripPlans"
+        },
+        {
+          "symbol": "map",
+          "title": { "ja": "見ている一覧だけを地図に", "en": "Map just this list" },
+          "detail": { "ja": "一覧の「地図で見る」で、いま見ている観光スポットだけが地図に出ます。", "en": "View on map now shows only the spots in the list you're looking at." },
+          "destination": "search"
+        },
+        {
+          "symbol": "camera.viewfinder",
+          "title": { "ja": "この構図で撮る", "en": "Shoot this composition" },
+          "detail": { "ja": "構図の説明から、その線が出たカメラをすぐ開けます。", "en": "Open the camera with the guide lines straight from a composition page." }
+        },
+        {
+          "symbol": "person.crop.circle.badge.questionmark",
+          "title": { "ja": "フォロー中の人を名前で探す", "en": "Find people you follow" },
+          "detail": { "ja": "フォロー中とフォロワーの一覧の上で、名前を打って探せます。", "en": "Search by name at the top of your following and followers lists." }
+        },
+        {
+          "symbol": "trash",
+          "title": { "ja": "削除の確かめが見切れない", "en": "Confirmations stay in view" },
+          "detail": { "ja": "旅行プランなどの削除を押すと、確かめのボタンが全部見える所まで動きます。", "en": "When you delete a trip plan, the screen moves so every button is visible." }
+        }
+      ]
+    },
+    {
       "version": "1.5.39",
       "date": "2026-12-22",
       "items": [

@@ -4825,7 +4825,7 @@ final class ScreenshotTests: JPUITestCase {
             row.tap()
             let confirm = app.buttons["trip.delete.confirm"].firstMatch
             guard confirm.waitForExistence(timeout: 5) else { return unreached(app, "プランの削除の確かめ（\(tag)）") }
-            app.swipeUp()
+            // 自分では送らない。開いた札が、ひとりでに見える所まで来る（2026-12-22 owner「見切れてる」）
             Thread.sleep(forTimeInterval: 1)
             shoot(app, "65h-旅行プランの削除の確かめ（\(tag)）")
             let cancel = app.buttons["trip.delete.cancel"].firstMatch
@@ -4834,6 +4834,8 @@ final class ScreenshotTests: JPUITestCase {
             XCTContext.runActivity(named: line) { _ in }
             XCTAssertGreaterThanOrEqual(confirm.frame.height, 44, "「削除する」が 44 より低い（\(tag)）")
             XCTAssertGreaterThanOrEqual(cancel.frame.height, 44, "キャンセルが 44 より低い（\(tag)）")
+            let screenBottom = app.windows.firstMatch.frame.maxY
+            XCTAssertLessThanOrEqual(max(confirm.frame.maxY, cancel.frame.maxY), screenBottom - 16, "確かめの札の下が画面の外に出ている（\(tag)）")
             cancel.tap()
             XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: confirm)], timeout: 3), .completed, "キャンセルで札が閉じない（\(tag)）")
         }
