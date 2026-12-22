@@ -113,6 +113,8 @@ enum AccountLocalData {
         LeftoverCamperData.removeData(for: userId, defaults: defaults)
         // はじめてのいいね・コメントを祝った印（2026-11-08）
         FirstReaction.removeData(for: userId, defaults: defaults)
+        // お知らせの「コメントに続けて返す」で、返した・返さないと決めたコメント（2026-12-22）
+        SettledComments.removeData(for: userId, defaults: defaults)
         // 友達の行きたい場所の札の印と、「行きたい場所に行けました」を知らせた鍵（2026-11-23・札 #710）
         FriendWishMemory(defaults: defaults).removeAll(for: userId)
         WishVisitMemory(defaults: defaults).removeAll(for: userId)

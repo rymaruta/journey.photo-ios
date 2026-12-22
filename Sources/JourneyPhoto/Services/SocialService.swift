@@ -217,6 +217,8 @@ struct SocialService {
         ).comment
         // 返事が来る理由ができた: 通知の説明の合図（初めての1回だけ出る・`PushPrimerStore`・2026-11-15 札 #618）
         PushPrimerStore.reachedOut()
+        // 返したコメントは、お知らせの「コメントに続けて返す」でもう数えない（どの画面から返しても・2026-12-22）
+        if let target = posted.replyTo { SettledComments.add([target.id], for: posted.uid) }
         return posted
     }
 

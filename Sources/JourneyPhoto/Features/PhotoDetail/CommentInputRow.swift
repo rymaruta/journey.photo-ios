@@ -19,6 +19,9 @@ struct CommentInputRow: View {
     /// 既定は自分の写真の扱い（渡さない呼び元では出さない）
     var isMine = true
     var replying = false
+    var placeholder = L("コメントを書く", "Write a comment")
+    /// 送信の丸の色。写真の上を流れる帯は白（既定）。写真の上でない黒地の画面だけ真鍮を渡す
+    var sendFill = WebTheme.accentBackground
 
     var body: some View {
         // 打ちかけの `@…` は1回だけ求める（1文字ごとに3回求めていた）
@@ -76,7 +79,7 @@ struct CommentInputRow: View {
 
     private var field: some View {
         HStack(spacing: JPSpace.xs) {
-            JPTextField(L("コメントを書く", "Write a comment"), text: $draft.text, axis: .vertical)
+            JPTextField(placeholder, text: $draft.text, axis: .vertical)
                 .focused(focus)
                 // **サーバーの上限で止める。** 超えたぶんは黙って切られ、送った文と同じとして
                 // 下書きも消えるので、後ろが二度と戻らなかった（Web は maxLength=500）
@@ -113,7 +116,7 @@ struct CommentInputRow: View {
                 }
                     .foregroundStyle(WebTheme.accentText)
                     .frame(width: WebTheme.minTapTarget, height: WebTheme.minTapTarget)
-                    .background(WebTheme.accentBackground, in: Circle())
+                    .background(sendFill, in: Circle())
                     // 送れない間は薄く（形は同じまま・押せないことは読み上げの「無効」でも伝わる）
                     .opacity(canSend || sending ? 1 : 0.4)
                     .contentShape(Circle())
