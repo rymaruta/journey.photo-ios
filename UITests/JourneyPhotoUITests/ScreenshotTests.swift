@@ -13428,6 +13428,33 @@ final class ScreenshotTests: JPUITestCase {
         shoot(app, "124b-同じ順の旅行プラン（日付）")
     }
 
+    /// **途中で寄れる所**（2026-12-22・板 Mr1New）。見本の金沢のプランで、金沢城公園と千里浜の間の行の「途中に〇か所」を押し、
+    /// 1つ入れて（入れました）、もう一度押して取り消す
+    func testCapturesTripVia() {
+        let app = launchTrunk(["-JPTripPlanFixture", "YES"])
+        guard openFixturePlan(app) else { return unreached(app, "見本の旅行プラン") }
+        let link = app.buttons["trip.via"].firstMatch
+        guard link.waitForExistence(timeout: 25) else { return unreached(app, "「途中に〇か所」", probes: ["trip.leg"]) }
+        for _ in 0..<4 where !link.isHittable { app.swipeUp() }
+        waitUntilStill(link, stablePolls: 8)
+        XCTAssertGreaterThanOrEqual(link.frame.height, 44, "「途中に〇か所」が 44pt 未満")
+        shoot(app, "126a-旅行プランの日程（途中に〇か所）")
+        link.tap()
+        let row = app.buttons["trip.via.row"].firstMatch
+        guard expect(row.waitForExistence(timeout: 10), "途中で寄れる所のシート", app) else { return }
+        waitUntilStill(row, stablePolls: 8)
+        shoot(app, "126b-途中で寄れる所")
+        row.tap()
+        let added = NSPredicate(format: "value CONTAINS %@", "入れました")
+        XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: added, object: row)], timeout: 5), .completed,
+                       "押しても「入れました」にならない")
+        shoot(app, "126c-途中で寄れる所（入れました）")
+        row.tap()
+        let undone = NSPredicate(format: "NOT (value CONTAINS %@)", "入れました")
+        XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: undone, object: row)], timeout: 5), .completed,
+                       "もう一度押しても取り消されない")
+    }
+
     /// **いまから回る**（2026-12-22・板 Trv1New）。現在地を京都にして、探すの「近くの観光スポット」の頭の行から開く。
     /// 見本の時刻は Mac の時計のままなので、夜や朝の形でもよい（形ごとの決まりは `NowRouteTests`）
     func testCapturesNowRoute() {

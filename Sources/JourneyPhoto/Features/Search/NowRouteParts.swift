@@ -126,7 +126,7 @@ private struct NowRouteStopRow: View {
                 .minimumScaleFactor(0.5)
                 .frame(width: Self.numberSize, height: Self.numberSize)
                 .background(WebTheme.accent, in: Circle())
-            photo
+            SpotThumbTile(spot: spot, side: Self.photoSize)
             VStack(alignment: .leading, spacing: 2) {
                 Text(row.spot.name)
                     .font(JPFont.headline)
@@ -165,21 +165,6 @@ private struct NowRouteStopRow: View {
         }
         .font(JPFont.footnote.monospacedDigit())
         .foregroundStyle(WebTheme.accent)
-    }
-
-    private var photo: some View {
-        Group {
-            if let image = spot.photo {
-                SpotThumbImage(image: image)
-            } else {
-                Image(systemName: "camera")
-                    .font(.system(size: 20))
-                    .foregroundStyle(WebTheme.text3)
-            }
-        }
-        .frame(width: Self.photoSize, height: Self.photoSize)
-        .background(WebTheme.surface3)
-        .clipShape(RoundedRectangle(cornerRadius: JPRadius.s))
     }
 }
 

@@ -168,16 +168,25 @@ enum TripPlanEdit {
     // MARK: - どの頁からも「旅行プランに入れる」（2026-11-10・札 #521）
 
     /// 入れる。`day` が nil なら新しい日を足してそこへ。**いっぱいの日・60日を越える日は断る**（nil）
-    static func adding(_ item: TripItem, to days: [TripDay], day: Int?) -> [TripDay]? {
+    /// - `at`: その日の何番目に入れるか（nil は末尾。日が短くなっていて無い位置も末尾）
+    static func adding(_ item: TripItem, to days: [TripDay], day: Int?, at: Int? = nil) -> [TripDay]? {
         var out = days
         if let day {
             guard out.indices.contains(day), out[day].items.count < TripPlanService.itemsPerDayMax else { return nil }
-            out[day].items.append(item)
+            let end = out[day].items.count
+            out[day].items.insert(item, at: min(max(at ?? end, 0), end))
         } else {
             guard out.count < TripPlanService.daysMax else { return nil }
             out.append(TripDay(items: [item]))
         }
         return out
+    }
+
+    /// 日程に入っている観光スポットの鍵
+    static func spotIds(in days: [TripDay]) -> Set<String> {
+        Set(days.flatMap(\.items).compactMap { item -> String? in
+            if case .spot(let id, _) = item { return id } else { return nil }
+        })
     }
 
     /// もう入っている日（いちばん前の日）。無ければ nil
@@ -325,12 +334,8 @@ enum TripPlanEdit {
 
     /// 戻す。**外したときの日・位置へ**（位置が無くなっていれば日の末尾）。日が無い・いっぱい・もう入っているときは nil
     static func restoring(_ days: [TripDay], _ removed: Removed) -> [TripDay]? {
-        guard days.indices.contains(removed.day),
-              days[removed.day].items.count < TripPlanService.itemsPerDayMax,
-              dayContaining(removed.item, in: days) == nil else { return nil }
-        var out = days
-        out[removed.day].items.insert(removed.item, at: min(max(removed.index, 0), out[removed.day].items.count))
-        return out
+        guard dayContaining(removed.item, in: days) == nil else { return nil }
+        return adding(removed.item, to: days, day: removed.day, at: removed.index)
     }
 
     /// その日の下に出す控え。**もう日程に戻っている場所は出さない**（検索から足し直したときなど）

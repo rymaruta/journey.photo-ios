@@ -63,10 +63,12 @@ enum TripTimes {
 
     /// まっすぐの距離から移動の分（道のり 1.3 倍、時速 30km・5分の単位・最小 5 分）。AI の画面の流れと同じ見積もり
     static func roughMoveMinutes(_ a: Photo.Coords, _ b: Photo.Coords) -> Int {
-        let straight = TripAICandidates.km(a, b)
-        let minutes = Int((straight * 1.3 / 30 * 60).rounded())
+        let minutes = Int(roughDriveMinutes(km: TripAICandidates.km(a, b)).rounded())
         return max(5, Int((Double(minutes) / 5).rounded()) * 5)
     }
+
+    /// まっすぐ `km` を車で行く分（丸める前）。道のり 1.3 倍、時速 30km
+    static func roughDriveMinutes(km: Double) -> Double { km * 1.3 / 30 * 60 }
 
     /// 概算（時速 30km）で時刻を積むのは、まっすぐ 60km 以内の区間だけ（2026-11-21 判断・札 #677 の確かめ役）。
     /// 前は 500km 未満まで積み、東京から京都で 16 時間になった。遠い区間は新幹線・飛行機で、概算が大きく外れる
