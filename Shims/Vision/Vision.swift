@@ -5,6 +5,8 @@ import ImageIO
 
 open class VNRequest {
     public init() {}
+    /// 使うモデルの版（本物と同じ）
+    public var revision: Int = 1
     /// 走っている頼みを取り消す（本物と同じ）
     public func cancel() {}
 }
@@ -39,6 +41,7 @@ public struct VNImageOption: Hashable, RawRepresentable {
 
 public final class VNImageRequestHandler {
     public init(cgImage: CGImage, options: [VNImageOption: Any] = [:]) {}
+    public init(cgImage: CGImage, orientation: CGImagePropertyOrientation, options: [VNImageOption: Any] = [:]) {}
     public func perform(_ requests: [VNRequest]) throws {}
 }
 
@@ -57,4 +60,35 @@ public final class VNSaliencyImageObservation {
 
 public final class VNRectangleObservation {
     public var boundingBox: CGRect { .zero }
+}
+
+// MARK: - 似た写真を束ねる（`SimilarShotReader`・2026-12-22）
+
+/// 写真の見た目の特徴の頼み（本物は `VNImageBasedRequest` の子）
+public final class VNGenerateImageFeaturePrintRequest: VNRequest {
+    public var imageCropAndScaleOption: VNImageCropAndScaleOption = .centerCrop
+    public var results: [VNFeaturePrintObservation]? { nil }
+    public override init() {}
+}
+
+/// iOS 17 からの版（本物と同じ名前の定数）
+public let VNGenerateImageFeaturePrintRequestRevision2: Int = 2
+
+public enum VNImageCropAndScaleOption: UInt { case centerCrop = 0, scaleFit, scaleFill }
+
+/// 見た目の特徴。2枚の遠さを `outDistance` に書く（小さいほど似ている・本物と同じ形）
+public final class VNFeaturePrintObservation {
+    public func computeDistance(_ outDistance: UnsafeMutablePointer<Float>, to featurePrint: VNFeaturePrintObservation) throws {}
+}
+
+/// 顔の写り具合の頼み（本物は `VNImageBasedRequest` の子）
+public final class VNDetectFaceCaptureQualityRequest: VNRequest {
+    public var results: [VNFaceObservation]? { nil }
+    public override init() {}
+}
+
+/// 見つけた顔。`faceCaptureQuality` は 0〜1（大きいほどよく写っている）。`boundingBox` は 0〜1 で左下が原点（本物と同じ）
+public final class VNFaceObservation {
+    public var boundingBox: CGRect { .zero }
+    public var faceCaptureQuality: Float? { nil }
 }

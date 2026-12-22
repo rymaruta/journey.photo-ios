@@ -175,9 +175,9 @@ final class ScreenStatesTests: XCTestCase {
     func testSkeletonKindsMatchTheContent() throws {
         let states = try AppSources.code("Sources/JourneyPhoto/Features/Common/ErrorBanner.swift")
         let loading = slice(states, from: "struct JPLoadingState", to: "\n}\n")
-        for part in ["case .photoGrid(let count):", "case .personRows(let trailing):", "case .places:",
+        for part in ["case .photoGrid(let count, let spacing, let corner):", "case .personRows(let trailing):", "case .places:",
                      "case .cards(let width, let height):", "case .comments:", "case .albums:", "case .profile:",
-                     "GridItem(.flexible(), spacing: 2), count: 3"] {
+                     "spacing: CGFloat = 2", "GridItem(.flexible(), spacing: spacing), count: 3"] {
             XCTAssertTrue(loading.contains(part), "骨格の形「\(part)」が無い")
         }
         XCTAssertFalse(loading.contains("ProgressView("), "骨格に回る輪を使っている")

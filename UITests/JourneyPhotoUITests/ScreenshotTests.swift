@@ -13373,6 +13373,52 @@ final class ScreenshotTests: JPUITestCase {
         XCTAssertTrue(card.waitForNonExistence(timeout: 5), "「あとで」を押しても今日の札が残る")
     }
 
+    /// **似た写真の束**（2026-12-22・板 Trv6New・`SimilarShots`）。見本（`-JPPreviewDevelopSimilar`・同じ絵が続く20枚）で、
+    /// 見直し（束から1枚ずつの7枚）→ 束を押して見くらべる → 隣へ払って「この写真にする」→ もう一度開いて何枚も選ぶ、の順に見る
+    func testCapturesSimilarShots() {
+        let app = launchTrunk(["-JPPreviewDevelop", "YES", "-JPPreviewDevelopSimilar", "YES"])
+        let card = app.buttons["home.develop"].firstMatch
+        guard expect(card.waitForExistence(timeout: 25) && card.isHittable, "ホームの旅の下書きの札", app) else { return }
+        card.tap()
+        let post = app.buttons["tripDraft.post"].firstMatch
+        guard expect(post.waitForExistence(timeout: 10), "場所ごとの見直し", app) else { return }
+        XCTAssertTrue(post.label.contains("7"), "束から1枚ずつの7枚になっていない（\(post.label)）")
+        let stack = app.buttons.matching(identifier: "tripDraft.stack").firstMatch
+        guard expect(stack.waitForExistence(timeout: 5) && stack.isHittable, "似た写真の束", app) else { return }
+        waitUntilStill(stack)
+        shoot(app, "122a-旅の下書き（似た写真の束）")
+
+        stack.tap()
+        let use = app.buttons["similar.use"].firstMatch
+        guard expect(use.waitForExistence(timeout: 10), "似た写真の見くらべ", app) else { return }
+        waitUntilStill(use)
+        XCTAssertGreaterThanOrEqual(use.frame.height, 44, "「この写真にする」が 44pt 未満")
+        let caption = app.staticTexts["similar.caption"].firstMatch
+        let first = caption.label
+        shoot(app, "122b-似た写真（見くらべ）")
+        app.swipeRight()
+        waitUntilStill(use)
+        XCTAssertNotEqual(caption.label, first, "横に払っても隣の写真へ移らない")
+        use.tap()
+        XCTAssertTrue(use.waitForNonExistence(timeout: 5), "「この写真にする」で閉じない")
+        XCTAssertTrue(post.label.contains("7"), "写真を替えただけで枚数が替わった（\(post.label)）")
+
+        stack.tap()
+        let several = app.buttons["similar.several"].firstMatch
+        guard expect(several.waitForExistence(timeout: 10), "「この束から何枚も選ぶ」", app) else { return }
+        waitUntilStill(several)
+        several.tap()
+        app.swipeRight()
+        waitUntilStill(use)
+        app.tap()
+        waitUntilStill(use)
+        shoot(app, "122c-似た写真（何枚も選ぶ）")
+        use.tap()
+        XCTAssertTrue(use.waitForNonExistence(timeout: 5), "選び終えても閉じない")
+        XCTAssertTrue(post.label.contains("8"), "同じ束からもう1枚選んでも枚数が増えない（\(post.label)）")
+        shoot(app, "122d-旅の下書き（束から2枚）")
+    }
+
     /// **①②の状態**（2026-11-12 札 #543・章「状態」）。一部の写真だけ許可（札の一言）と、
     /// 圏外（1年前の閲覧の一言）。見本で必ず出るので、**出なければ落とす**
     func testCapturesDevelopStates() {
