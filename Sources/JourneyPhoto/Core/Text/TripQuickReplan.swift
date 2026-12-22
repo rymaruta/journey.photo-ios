@@ -36,7 +36,7 @@ enum TripQuickReplan {
         return max(2, min(3, most - 1))
     }
 
-    /// 1日の数を上限まで減らす。あふれた所は、寄り道がいちばん大きい所（前後の場所から外れている所）から順に外し、
+    /// 1日の数を上限まで減らす。あふれた所は、遠回りがいちばん大きい所（前後の場所から外れている所）から順に外し、
     /// 空きのある別の日で 30km 以内に近い所があればそこへ移す。無ければ「外しました　戻す」へ
     static func slower(_ days: [TripDay], coords: (TripItem) -> Photo.Coords?) -> Result {
         guard let cap = slowerCap(days.map(\.items.count)) else {
@@ -75,23 +75,15 @@ enum TripQuickReplan {
         return Result(days: out, dropped: dropped, moved: moved, swapped: 0, line: line)
     }
 
-    /// 寄り道がいちばん大きい所の番号（前後を結んだ線からの遠回り）。座標の無い所は外さない（最後の手段で末尾）
+    /// 遠回りがいちばん大きい所の番号（前後を結んだ線からの遠回り）。座標の無い所は外さない（最後の手段で末尾）
     static func mostOutOfWay(_ items: [TripItem], coords: (TripItem) -> Photo.Coords?) -> Int {
         let c = items.map(coords)
         var best = -1
         var bestDetour = -1.0
         for i in items.indices {
             guard let here = c[i] else { continue }
-            let prev = i > 0 ? c[i - 1] : nil
-            let next = i + 1 < items.count ? c[i + 1] : nil
-            let detour: Double
-            switch (prev, next) {
-            case let (p?, n?): detour = km(p, here) + km(here, n) - km(p, n)
-            case let (p?, nil): detour = km(p, here)
-            case let (nil, n?): detour = km(here, n)
-            default: detour = 0
-            }
-            if detour > bestDetour { bestDetour = detour; best = i }
+            let around = detour(here, from: i > 0 ? c[i - 1] : nil, to: i + 1 < items.count ? c[i + 1] : nil)
+            if around > bestDetour { bestDetour = around; best = i }
         }
         return best >= 0 ? best : items.count - 1
     }
@@ -111,18 +103,21 @@ enum TripQuickReplan {
         var at = row.count
         var cost = Double.greatestFiniteMagnitude
         for i in 0...row.count {
-            let p = i > 0 ? row[i - 1] : nil
-            let n = i < row.count ? row[i] : nil
-            let add: Double
-            switch (p, n) {
-            case let (p?, n?): add = km(p, here) + km(here, n) - km(p, n)
-            case let (p?, nil): add = km(p, here)
-            case let (nil, n?): add = km(here, n)
-            default: add = 0
-            }
+            let add = detour(here, from: i > 0 ? row[i - 1] : nil, to: i < row.count ? row[i] : nil)
             if add < cost { cost = add; at = i }
         }
         return (target, at)
+    }
+
+    /// `here` に寄ると増える距離（km・まっすぐの距離）。前か次が無ければ、ある方からの距離。
+    /// 「途中で寄れる所」（`TripVia`）も同じ数え方
+    static func detour(_ here: Photo.Coords, from previous: Photo.Coords?, to next: Photo.Coords?) -> Double {
+        switch (previous, next) {
+        case let (p?, n?): return km(p, here) + km(here, n) - km(p, n)
+        case let (p?, nil): return km(p, here)
+        case let (nil, n?): return km(here, n)
+        default: return 0
+        }
     }
 
     /// 別の日へ移してよい近さ（これより遠い日へは移さず「外しました」へ）
@@ -146,10 +141,7 @@ enum TripQuickReplan {
     /// 替えた元の所は「外しました　戻す」へ。近くに屋内が無い所はそのまま
     static func rain(_ days: [TripDay], spots lookup: [String: OfficialSpot], pool: [OfficialSpot]) -> Result {
         var out = days
-        var used = Set(days.flatMap(\.items).compactMap { item -> String? in
-            if case .spot(let id, _) = item { return id }
-            return nil
-        })
+        var used = TripPlanEdit.spotIds(in: days)
         let rooms = pool.filter { indoor.contains($0.category ?? "") && $0.coords != nil && !$0.isDraft }
         var dropped: [TripAIRevise.Dropped] = []
         var kept = 0
