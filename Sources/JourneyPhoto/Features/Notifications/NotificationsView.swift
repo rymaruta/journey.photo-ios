@@ -50,7 +50,7 @@ struct NotificationsView: View {
             } else if auth.userId == nil {
                 SignInView(reason: L("お知らせを見るにはログインしてください", "Sign in to see your activity"))
             } else {
-                list
+                CommentAnswersHost(notifications: model) { list }
             }
         }
         .webScreen()
@@ -227,6 +227,7 @@ struct NotificationsView: View {
                     .listRowSeparator(.hidden)
                     .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 4, trailing: 16))
             }
+            CommentAnswersEntry()
             filterChips
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)

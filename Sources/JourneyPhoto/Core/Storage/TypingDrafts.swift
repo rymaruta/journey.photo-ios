@@ -21,6 +21,9 @@ struct TypingDrafts: Equatable {
         case group(String)
         /// 写真のコメント（写真の id）
         case comment(String)
+        /// お知らせの「コメントに続けて返す」で書く、1つのコメントへの返信（写真の id とコメントの id・2026-12-22）。
+        /// 同じ写真に返す相手が何人もいるので、写真ごとの `comment` に置くと、前の人へ書きかけた文が次の人の欄に出る
+        case commentReply(photoId: String, commentId: String)
         /// 旅行プランの会話（プランの id）。2026-12-21 判断（細かい直し 11）: 日程やお金のタブへ替えると会話の画面ごと
         /// 作り直され、打ちかけが消えていた。1対1の会話と同じく開いたときに戻し、送れたら忘れる
         case trip(String)
