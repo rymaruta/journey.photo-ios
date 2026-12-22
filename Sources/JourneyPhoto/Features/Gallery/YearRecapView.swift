@@ -3,7 +3,7 @@ import SwiftUI
 /// 今年の旅のまとめ（2026-12-12 案「次のおすすめ6案」の1・デザインの板 頁20 の YearRecap）。
 ///
 /// ホームの札「2026年の旅」から開く。見出し（行った県と国、距離）→ 写真、旅、行った県の数 →
-/// いちばん「いいね」が集まった1枚 → 季節ごとの1枚 → 「ストーリーに載せる」「画像を保存」。
+/// いちばん「いいね」が集まった1枚 → 毎月の1枚（月が少なければ季節ごとの1枚） → 「ストーリーに載せる」「画像を保存」。
 /// 押す回数: 札 → ストーリーに載せる の2回で作る画面が開く。写っている写真は全部自分の、全体に公開した写真（`YearRecap`）
 struct YearRecapView: View {
 
@@ -35,7 +35,7 @@ struct YearRecapView: View {
                 }
                 statsRow
                 if let best = summary.best { bestPhoto(best) }
-                if !summary.seasons.isEmpty { seasonsRow }
+                if summary.showsMonths { monthsGrid } else if !summary.seasons.isEmpty { seasonsRow }
                 actions
             }
             .padding(.horizontal, JPSpace.m)
@@ -141,6 +141,38 @@ struct YearRecapView: View {
                 }
             }
         }
+    }
+
+    private var monthsGrid: some View {
+        VStack(alignment: .leading, spacing: JPSpace.xs) {
+            Text(L("毎月の1枚", "One photo a month"))
+                .font(JPFont.bodyEmphasis)
+                .foregroundStyle(WebTheme.text)
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6, alignment: .top), count: 4), spacing: 10) {
+                ForEach(summary.months) { pick in
+                    NavigationLink {
+                        PhotoDetailView(photo: pick.photo, fromPublicFeed: LikedPhotos.fromPublicFeed(publicPhotos)(pick.photo),
+                                        context: summary.months.map(\.photo))
+                    } label: {
+                        VStack(spacing: JPSpace.xxs) {
+                            Color.clear
+                                .aspectRatio(1, contentMode: .fit)
+                                .overlay { RemoteImage(url: pick.photo.gridImageURL, alignment: pick.photo.gridAlignment) }
+                                .clipShape(RoundedRectangle(cornerRadius: 8))
+                            Text(pick.label)
+                                .font(JPFont.caption)
+                                .foregroundStyle(WebTheme.text2)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(L("\(pick.label)の1枚", "\(pick.label) photo"))
+                    .accessibilityAddTraits(.isButton)
+                }
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("yearRecap.months")
     }
 
     private var actions: some View {
