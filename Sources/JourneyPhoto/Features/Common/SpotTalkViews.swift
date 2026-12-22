@@ -28,7 +28,7 @@ struct SpotTalkButton: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        if !reader.isChecked, !voiceOver, look == .pill, loading || source.map(SpotTalk.hasLines) == true {
+        if !reader.isChecked, !voiceOver, look == .pill, loading || SpotTalk.hasLines(source) {
             placeholder
         } else if reader.hasVoice, !voiceOver {
             if let source, SpotTalk.hasLines(source) {
