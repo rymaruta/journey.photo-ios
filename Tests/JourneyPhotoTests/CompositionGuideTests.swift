@@ -14,6 +14,18 @@ final class CompositionGuideTests: XCTestCase {
 
     // MARK: - 一覧
 
+    /// 構図の説明の「この構図で撮る」（2026-12-22）: 撮る画面が始める構図と、説明の絵で見ていた向きになる。
+    /// 前に回した角度は真っ直ぐに戻る（撮る画面のシートで選んだのと同じ）
+    func testChoosingFromTheGuideStartsTheCameraWithIt() {
+        let prefs = CompositionPreferences(defaults: UserDefaults(suiteName: UUID().uuidString)!)
+        prefs.setRotation(90, for: .goldenSpiral)
+        prefs.choose(.goldenSpiral, variant: 2)
+        XCTAssertEqual(prefs.lastKind, .goldenSpiral)
+        XCTAssertEqual(prefs.recents.first, .goldenSpiral)
+        XCTAssertEqual(prefs.variant(for: .goldenSpiral), 2)
+        XCTAssertEqual(prefs.rotation(for: .goldenSpiral), 0)
+    }
+
     func testThirtySevenKindsInSixSections() {
         XCTAssertEqual(CompositionKind.allCases.count, 37)
         XCTAssertEqual(CompositionSection.allCases.map { $0.kinds.count }, [9, 4, 7, 9, 5, 3])

@@ -103,8 +103,16 @@ struct CompositionExplanationView: View {
     @State private var exampleImage: UIImage?
     /// 開いている解説の段。最初は「どういう構図か」だけ開く（長い文を一度に並べない）
     @State private var openParts: Set<CompositionLesson.Part> = [.what]
+    /// 「この構図で撮る」（2026-12-22）。撮る画面と、そこから投稿までの流れは観光スポットの頁と同じ部品
+    @StateObject private var composeLauncher = ComposeGuideLauncher()
+    /// 撮る画面で「投稿する」を押した1枚
+    @State private var pendingCapture: CameraCapture?
+    @State private var showUpload = false
+
+    private static let pictureId = "composition.explanation.picture"
 
     var body: some View {
+        ScrollViewReader { proxy in
         ScrollView {
             VStack(alignment: .leading, spacing: JPSpace.m) {
                 // 板 v2: 明朝 30 の題の右に、難しさの札（12・text-2・白 14% の線）
@@ -121,16 +129,7 @@ struct CompositionExplanationView: View {
                         .overlay(RoundedRectangle(cornerRadius: JPRadius.s).strokeBorder(WebTheme.line, lineWidth: JPStroke.hairline))
                 }
 
-                // 作例写真は端末内だけで扱う。未選択時は従来の配置図を表示。
-                // 板 v2: 線のボタン（44・白 14% の縁）
-                PhotosPicker(selection: $selectedPhoto, matching: .images) {
-                    JPPillPickerLabel(title: L("自分の写真で構図を確認", "Try with your photo"),
-                                      systemImage: "photo.on.rectangle", style: .outline)
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("composition.explanation.choosePhoto")
-
-                // 作例の配置図。写真が選ばれた場合は写真の上に同じガイド線を重ねる。
+                // 作例の配置図。写真（端末の中だけで扱う）が選ばれた場合は写真の上に同じガイド線を重ねる。
                 VStack(alignment: .leading, spacing: 12) {
                     ZStack {
                         LinearGradient(colors: [Color(red: 0.20, green: 0.29, blue: 0.32),
@@ -165,6 +164,7 @@ struct CompositionExplanationView: View {
                     .overlay(RoundedRectangle(cornerRadius: JPRadius.m)
                         .strokeBorder(WebTheme.hairline, lineWidth: JPStroke.hairline))
                     .frame(maxWidth: .infinity)
+                    .id(Self.pictureId)
                     Text(exampleImage != nil
                          ? L("端末内の写真（アップロードされません）", "Photo on your device (not uploaded)")
                          : (UIImage(named: "composition-ai-\(kind.rawValue)") != nil
@@ -201,7 +201,25 @@ struct CompositionExplanationView: View {
             .padding(.top, JPSpace.xs)
             .padding(.bottom, JPSpace.section)
         }
+        // 下まで読んでから写真を選んでも、重ねた絵が見える所へ戻す
+        .onChange(of: selectedPhoto) { _, item in
+            if item != nil { proxy.scrollTo(Self.pictureId, anchor: .center) }
+        }
+        }
         .webScreen()
+        .safeAreaInset(edge: .bottom) { actions }
+        .composeGuidePresenter(composeLauncher, spotName: nil,
+                               onPost: { capture in pendingCapture = capture },
+                               onDismiss: { if SpotComposePost.opensUpload(pendingCapture) { showUpload = true } })
+        .sheet(isPresented: $showUpload, onDismiss: {
+            // 撮った1枚は次の投稿に持ち越さない
+            pendingCapture = nil
+            TabRouter.shared.postSheetClosed()
+        }) {
+            NavigationStack {
+                UploadView(initialCapture: pendingCapture, onSaved: { TabRouter.shared.notePosted($0) })
+            }
+        }
         .navigationTitle(kind.name)
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: selectedPhoto) { _, item in
@@ -215,6 +233,35 @@ struct CompositionExplanationView: View {
                 exampleImage = preview
             }
         }
+    }
+
+    /// 主ボタンは、いちばんしたい「この構図で撮る」。写真のある画面なので白（CLAUDE.md）。
+    /// 自分の写真で確かめるのは下の字だけのボタン
+    private var actions: some View {
+        VStack(spacing: 0) {
+            Button(action: shoot) {
+                Label(L("この構図で撮る", "Shoot with this composition"), systemImage: "camera")
+                    .jpPillButton(.main(onPhoto: true))
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("composition.explanation.shoot")
+            PhotosPicker(selection: $selectedPhoto, matching: .images) {
+                Text(L("自分の写真で構図を確認", "Try with your photo"))
+                    .font(JPFont.footnote)
+                    .foregroundStyle(WebTheme.text2)
+                    .frame(maxWidth: .infinity, minHeight: WebTheme.minTapTarget)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("composition.explanation.choosePhoto")
+        }
+        .jpBottomBar()
+    }
+
+    /// 構図を覚えてから撮る画面を開く（撮る画面は最後に選んだ構図で始まる）
+    private func shoot() {
+        CompositionPreferences().choose(kind, variant: variant)
+        composeLauncher.open(make: { ComposeGuide.Launch(sample: nil, samples: []) })
     }
 
     /// 解説の節（板 v2: 真鍮の眉と消えていく線 → 本文 15・text-2。札に入れない）
