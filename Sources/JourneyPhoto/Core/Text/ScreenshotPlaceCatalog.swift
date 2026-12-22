@@ -6,10 +6,13 @@ enum PlaceNameFold {
     /// 名前に使う字（ほかの字は、名前の中の飾りか、名前の切れ目）
     static func isNameCharacter(_ c: Character) -> Bool { c.isLetter || c.isNumber }
 
-    /// 比べるための形。索引の検索と同じ整え方（`OfficialSpotIndex.spotName`: 全角半角、大小、空白とかっこ）と、
-    /// 市区町村の表と同じ「ヶ」「ケ」（`MunicipalOffices.normalized`）に、看板や投稿の字でよく揺れる旧字と「ノ」を足す
+    /// 比べるための形。全角半角と大小をそろえ、市区町村の表と同じ「ヶ」「ケ」（`MunicipalOffices.normalized`）に、
+    /// 看板や投稿の字でよく揺れる旧字と「ノ」を足す。
+    /// **カタカナはひらがなにしない**（索引の検索の `OfficialSpotIndex.spotName` はそろえる）。言葉の切れ目を、
+    /// かなとカナの変わり目で見ている（`script`。「フランスのサンマロ」の「の」と「サ」の間）
     static func key(_ raw: String?) -> String {
-        String(MunicipalOffices.normalized(OfficialSpotIndex.spotName(raw)).compactMap { c in
+        let folded = (raw ?? "").precomposedStringWithCompatibilityMapping.lowercased()
+        return String(MunicipalOffices.normalized(folded).compactMap { c in
             isNameCharacter(c) ? (variants[c] ?? c) : nil
         })
     }
