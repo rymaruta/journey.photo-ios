@@ -25,6 +25,8 @@ enum NotificationText {
         let unread: Bool
         /// まとめた中に、その人にとって初めてのいいね・コメントが在るか（2026-11-08・`FirstReaction`）
         var firstReaction: FirstReaction.Kind? = nil
+        /// まとめた行の id（押したら全部を既読にする・最高の案「新しい案」5）
+        var memberIds: [String] = []
 
         var id: String { lead.id }
     }
@@ -51,6 +53,10 @@ enum NotificationText {
         Set(rows.prefix(max(0, unread)).map(\.id))
     }
 
+    /// 一覧の終わりの一言（最高の案「新しい案」5・2026-12-21）。サーバーは新しい方から50件だけ持つ（`notify.ts` の `NOTIFS_MAX`）。
+    /// 下まで見た人に、まだ続きがあるのか分からないままにしない
+    static var endOfList: String { L("これより前のお知らせはありません", "No earlier activity") }
+
     // MARK: - まとめ
 
     /// **同じ写真へのいいねを1行にまとめる**（板の「[user] ほか N人 が
@@ -67,6 +73,7 @@ enum NotificationText {
         var people: [String: [String]] = [:]
         var unread: [String: Bool] = [:]
         var firsts: [String: FirstReaction.Kind] = [:]
+        var members: [String: [String]] = [:]
         for row in rows {
             let key: String
             if row.kind == .like, let photo = row.photoId, !photo.isEmpty {
@@ -82,12 +89,13 @@ enum NotificationText {
             let person = personKey(row)
             if !(people[key]?.contains(person) ?? false) { people[key]?.append(person) }
             unread[key] = (unread[key] ?? false) || unreadIds.contains(row.id)
+            members[key, default: []].append(row.id)
             if let first = firstReactions[row.id] { firsts[key] = first }
         }
         return order.compactMap { key in
             guard let lead = leads[key] else { return nil }
             return Entry(lead: lead, others: max(0, (people[key]?.count ?? 1) - 1),
-                         unread: unread[key] ?? false, firstReaction: firsts[key])
+                         unread: unread[key] ?? false, firstReaction: firsts[key], memberIds: members[key] ?? [lead.id])
         }
     }
 

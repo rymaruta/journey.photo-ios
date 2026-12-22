@@ -36,10 +36,13 @@ final class TripPlanPhotosTests: XCTestCase {
         XCTAssertNil(TripPlanPhotos.mine(for: .spot(spotId: "sp_1", note: nil), on: nil, mine: mine))
     }
 
-    /// 点線の枠は、今日の日の、まだ写真の無い観光スポットだけ
-    func testInviteOnlyTodayAndOnlySpots() {
+    /// 点線の枠は、今日までの日の、まだ写真の無い観光スポットだけ（2026-12-21 から過ぎた日にも出す）
+    func testInviteUpToTodayAndOnlySpots() {
         let spot = TripItem.spot(spotId: "sp_1", note: nil)
         XCTAssertTrue(TripPlanPhotos.invites(spot, on: "2026-11-23", today: "2026-11-23", hasPhoto: false))
+        XCTAssertTrue(TripPlanPhotos.invites(spot, on: "2026-11-20", today: "2026-11-23", hasPhoto: false),
+                      "帰ってから開いても、過ぎた日の場所に「＋」が出る")
+        XCTAssertFalse(TripPlanPhotos.invites(spot, on: "2026-11-20", today: "2026-11-23", hasPhoto: true))
         XCTAssertFalse(TripPlanPhotos.invites(spot, on: "2026-11-23", today: "2026-11-23", hasPhoto: true))
         XCTAssertFalse(TripPlanPhotos.invites(spot, on: "2026-11-24", today: "2026-11-23", hasPhoto: false))
         XCTAssertFalse(TripPlanPhotos.invites(spot, on: nil, today: "2026-11-23", hasPhoto: false))
