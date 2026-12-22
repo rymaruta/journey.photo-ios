@@ -10,7 +10,7 @@ import Foundation
 struct EarnedBadge: Equatable, Identifiable {
     /// サーバーの鍵（`first`・`prefectures`・`earlyUser` など）
     let key: String
-    /// 段（1 銅・2 銀・3 白金）。段の無いバッジ（初期ユーザー）は 1
+    /// 段（1 銅・2 銀・3 金・4 虹）。段の無いバッジ（初期ユーザー）は 1
     let tier: Int
     /// 受け取った時刻（ISO8601）。古いサーバーは持たないことがある
     let at: String?
@@ -105,7 +105,11 @@ struct BadgeStatus: Decodable, Equatable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         badges = try c.decode(BadgeSet.self, forKey: .badges)
         let rows = (try? c.decodeIfPresent([String: Row].self, forKey: .progress)) ?? [:]
-        progress = rows.compactMapValues(\.value)
+        var read = rows.compactMapValues(\.value)
+        // 四季の数は 2026-12-22 に「そろった年の数」から「季節の数」に変わった。足した種類（`photos`）を数えていない
+        // 応答は古いサーバーなので、年の数を「つの季節」と読まない
+        if read["photos"] == nil { read["seasons"] = nil }
+        progress = read
     }
 }
 

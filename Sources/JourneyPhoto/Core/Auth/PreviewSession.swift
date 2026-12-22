@@ -134,6 +134,24 @@ enum PreviewSession {
         #endif
     }
 
+    /// UI テストで `GET /user/badges` の代わりに返す進み具合（Debug のみ）。`-JPPreviewBadgeStatus YES`。
+    /// 持ち物は `badges`（`-JPPreviewBadges`）、数は棚・まだのバッジの札・手に取った画面の絵が分かる見本。Release では必ず `nil`
+    static var badgeStatus: BadgeStatus? {
+        #if DEBUG
+        guard userId != nil, UserDefaults.standard.bool(forKey: "JPPreviewBadgeStatus") else { return nil }
+        let owned = badges ?? BadgeSet()
+        var progress: [String: BadgeProgress] = [:]
+        for kind in BadgeCatalog.kinds where !kind.closed {
+            let tier = owned[kind.key]?.tier ?? 0
+            progress[kind.key] = BadgeProgress(count: tier == 0 ? 2 : 128, tier: tier,
+                                               next: tier >= kind.maxTier ? nil : tier == 0 ? 3 : 200)
+        }
+        return BadgeStatus(badges: owned, progress: progress)
+        #else
+        return nil
+        #endif
+    }
+
     /// UI テストで名前の横に出すバッジの鍵（Debug のみ）。`-JPPreviewDisplayBadge earlyUser`。
     ///
     /// 見本の利用者は名前の横のバッジを選んでいないので、マイページの名前の横（`NameMarks`）に

@@ -28,6 +28,7 @@ struct TrunkOpenView: View {
     var theirs: TheirTrunkInside?
 
     @EnvironmentObject private var environment: AppEnvironment
+    @EnvironmentObject private var auth: AuthStore
     @EnvironmentObject private var pass: PassStore
     @EnvironmentObject private var hidden: ModerationStore
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -115,6 +116,14 @@ struct TrunkOpenView: View {
         .sensoryFeedback(.impact(weight: .medium), trigger: landings)
         .sensoryFeedback(.selection, trigger: picks)
         .task { await load() }
+        // メダルの全画面で飾った・外したら、次に開くメダルにも合わせる
+        .onChange(of: auth.profileRevision) { _, _ in
+            guard theirs == nil else { return }
+            Task {
+                let fresh = try? await environment.profiles.myProfile()
+                if let fresh { profile = fresh }
+            }
+        }
         .task(id: snapshotKey) {
             if let images = await TrunkLidImages.make(stage(contents)) { lidImages = images }
         }
@@ -126,7 +135,8 @@ struct TrunkOpenView: View {
             if TrunkLidCopy.opensOnAppear(p: p, dragging: dragStart != nil, holding: held != nil) { settle(to: 1) }
         }
         .fullScreenCover(item: $viewingMedal) { badge in
-            MedalViewerView(badge: badge, ownerName: theirs.map { TheirTrunkText.owner($0.name) } ?? profile?.name ?? ownerName ?? "")
+            MedalViewerView(badge: badge, ownerName: theirs.map { TheirTrunkText.owner($0.name) } ?? profile?.name ?? ownerName ?? "",
+                            own: ownMedal(badge))
         }
         .fullScreenCover(isPresented: $showTheirCard) {
             if let theirs { SupporterCardViewer(face: theirs.cardFace) }
@@ -148,6 +158,12 @@ struct TrunkOpenView: View {
         // 子の目印（押せるもの）を消さないよう、入れ物の要素にしてから名前を付ける（run 464 と同じ）
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("trunk.open.screen")
+    }
+
+    /// 自分のトランクのメダルなら、飾る・外すのボタンを付けて開く
+    private func ownMedal(_ badge: EarnedBadge) -> MedalViewerView.Own? {
+        guard theirs == nil else { return nil }
+        return MedalViewerView.Own(decorated: profile.map { $0.shownBadge?.key == badge.key })
     }
 
     // MARK: 読み込み
@@ -473,7 +489,7 @@ struct TrunkOpenView: View {
     private func heldItem(_ item: TrunkHeld, _ contents: TrunkInsideContents) -> some View {
         switch item {
         case .medal(let badge):
-            Image(BadgeCatalog.largeImage(badge.key, tier: badge.tier))
+            Image(medal: BadgeCatalog.largeImage(badge.key, tier: badge.tier))
                 .resizable()
                 .interpolation(.high)
                 .aspectRatio(contentMode: .fit)
@@ -485,7 +501,7 @@ struct TrunkOpenView: View {
             let fan = contents.fanMedals
             ZStack(alignment: .topLeading) {
                 ForEach(Array(fan.enumerated()), id: \.offset) { i, badge in
-                    Image(BadgeCatalog.largeImage(badge.key, tier: badge.tier))
+                    Image(medal: BadgeCatalog.largeImage(badge.key, tier: badge.tier))
                         .resizable()
                         .interpolation(.high)
                         .aspectRatio(contentMode: .fit)

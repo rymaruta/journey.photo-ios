@@ -159,7 +159,8 @@ struct NameSideBadgeView: View {
         .presentationDragIndicator(.visible)
         .sheetSwipeGuard(.busy(saving))
         .fullScreenCover(item: $viewing) { badge in
-            MedalViewerView(badge: badge, ownerName: profile.name)
+            // ここは選んでいる途中の画面なので、飾るボタンは出さない（決めるのは下の「決める」）
+            MedalViewerView(badge: badge, ownerName: profile.name, own: .init())
         }
         // 買えたら（サーバーが受け取ったら）この画面も閉じる。マイページが Pro の姿で読み直す
         .fullScreenCover(isPresented: $showPaywall, onDismiss: {
@@ -173,6 +174,10 @@ struct NameSideBadgeView: View {
             ToastOverlay().padding(.bottom, 110)
         }
         .task { await refreshBadges() }
+        // 棚の「近くの城を地図で見る」: 地図の札へ移るので、このシートも閉じる
+        .tabRouterHooks { tabRouter in
+            Color.clear.onChange(of: tabRouter.mapRequests) { _, _ in dismiss() }
+        }
     }
 
     /// サーバーに数え直してもらう（ここで新しく取れたメダルも選べるようになる）
@@ -180,7 +185,9 @@ struct NameSideBadgeView: View {
         guard !refreshed else { return }
         let profiles = environment.profiles
         let status = try? await profiles.myBadges()
-        if let status { badges = status.badges }
+        if let status {
+            badges = status.badges
+        }
         refreshed = true
     }
 

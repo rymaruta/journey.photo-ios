@@ -536,6 +536,31 @@ extension PhotoMapViewModelTests {
         XCTAssertEqual(model.listSpots.count, 3)
     }
 
+    /// 「近くの城を地図で見る」（2026-12-22）: 写真のピンを隠し、そのバッジが数える観光スポットだけにする。
+    /// 前の語と種類は外す。× で外すと写真のピンが戻る。種類を選んでも外れる
+    func testPlaceFilterShowsOnlyThatBadgesSpots() async {
+        let castles = spotsJSON.replacingOccurrences(of: "\"slug\":\"kotohira\"", with: "\"category\":\"城\",\"slug\":\"kotohira\"")
+        XCTAssertNotEqual(castles, spotsJSON, "見本に分類を足せていない")
+        let model = await loaded(spots: castles)
+        model.query = "たかや"
+        model.select(category: "建築")
+        model.show(place: .castle)
+        // 引いていても（枠が無くても）置く
+        XCTAssertEqual(model.officialPins.map(\.slug), ["kotohira"])
+        XCTAssertEqual(model.listSpots.map(\.slug), ["kotohira"])
+        XCTAssertTrue(model.shown.isEmpty)
+        XCTAssertNil(model.activeCategory)
+        XCTAssertEqual(model.query, "")
+        XCTAssertEqual(model.activeFilters.map(\.name), ["城"])
+        XCTAssertTrue(model.isFiltering)
+        model.clear(model.activeFilters[0])
+        XCTAssertNil(model.place)
+        XCTAssertEqual(model.shown.count, 4)
+        model.show(place: .castle)
+        model.select(category: "建築")
+        XCTAssertNil(model.place)
+    }
+
     /// 写真を読めなかった回は「写真がまだ無い所」を出さない（写真のある所を「まだ無い」と言わない）
     func testWithoutPhotosNeedsKnownPhotos() async {
         let model = PhotoMapViewModel()

@@ -130,10 +130,7 @@ final class ProfileV2DesignTests: XCTestCase {
 
     // MARK: - バッジの棚
 
-    func testShelfProgressAndMedals() throws {
-        XCTAssertEqual(BadgeShelfRules.medalSide, 84)
-        XCTAssertEqual(BadgeShelfRules.progress(earned: 7, total: 12), 7.0 / 12.0, accuracy: 0.0001)
-        XCTAssertEqual(BadgeShelfRules.progress(earned: 0, total: 0), 0)
-        XCTAssertEqual(BadgeShelfRules.progress(earned: 13, total: 12), 1, "持っている数が多くても線ははみ出さない")
+    func testShelfMedals() throws {
+        XCTAssertEqual(BadgeShelfRules.medalSide, 96)
     }
 }

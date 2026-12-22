@@ -16,7 +16,7 @@ enum MedalTextureLayout {
     /// 貼り絵の一辺（px）。画面に出る硬貨は最大 360pt＝3倍で約 1080px
     static let textureSide: Double = 1024
 
-    /// 裏の絵（`reverse-<metal>.png`）のうち、硬貨の円が占める割合（素材を測って 0.915）
+    /// 真鍮の裏の絵のうち、硬貨の円が占める割合（素材を測って 0.915）
     static let reverseDiscRatio: Double = 0.915
 
     /// 板の基準: 300pt の面で、無料のメダルの円の半径は 147.6
@@ -24,13 +24,29 @@ enum MedalTextureLayout {
     /// 硬貨の厚み（板: 18pt）。半径に対する比で持つ
     static let thicknessPerRadius: Double = 18 / boardDiscRadius
 
-    /// 裏に重ねる名前と日付の中心（板: 中心から下へ +86 / +102・300pt の面で）と字の大きさ（16 / 11）
-    static let nameOffset: Double = 86
-    static let dateOffset: Double = 102
-    static let nameFont: Double = 16
-    static let dateFont: Double = 11
-    /// 名前に使える幅（円の直径に対する割合）。はみ出す名前は縮め、それでも長ければ切る
-    static let nameMaxWidth: Double = 0.62
+    /// 裏に重ねる名前と日付の置き方。長さは板の 300pt の面で、中心から下への距離と字の大きさ
+    struct BackText: Equatable {
+        let nameOffset: Double
+        let dateOffset: Double
+        let nameFont: Double
+        let dateFont: Double
+        /// 名前に使える幅（円の直径に対する割合）。はみ出す名前は `minScale` まで縮め、それでも長ければ切る
+        let nameMaxWidth: Double
+        let minScale: Double
+
+        /// 真鍮の裏（初期ユーザー・サポーター・季節の章）: 下の「AWARDED TO」の下
+        static let brass = BackText(nameOffset: 86, dateOffset: 102, nameFont: 16, dateFont: 11, nameMaxWidth: 0.62, minScale: 0.7)
+        /// 銅・銀・金・虹の裏（2026-12-22・板 Md2New）: 絞り羽根の真ん中の六角の中
+        static let iris = BackText(nameOffset: -4, dateOffset: 16, nameFont: 19, dateFont: 10, nameMaxWidth: 0.3, minScale: 0.55)
+    }
+
+    static func backText(_ metal: BadgeCatalog.Metal) -> BackText { metal == .brass ? .brass : .iris }
+
+    /// 裏の絵のうち、硬貨の円が占める割合。銅・銀・金・虹は表の絵と同じ作り
+    static func reverseRatio(_ metal: BadgeCatalog.Metal) -> Double { metal == .brass ? reverseDiscRatio : 0.984 }
+
+    /// 縁の帯を円周に何回巻くか。銅・銀・金・虹の帯はちょうど1周ぶん（ギザ160本。虹の色が途切れない）
+    static func edgeTurns(_ metal: BadgeCatalog.Metal) -> Double { metal == .brass ? edgeRepeat() : 1 }
 
     /// 縁の帯（`edge-<metal>.png`）は 858pt 分の長さ。円周にこの回数だけ繰り返して巻く
     static let edgeStripLength: Double = 858
@@ -57,15 +73,19 @@ enum MedalTextureLayout {
     }
 
     /// 名前・日付の中心の高さ（貼り絵の上から）
-    static func nameCenterY(side: Double = textureSide) -> Double { side / 2 + boardToTexture(nameOffset, side: side) }
-    static func dateCenterY(side: Double = textureSide) -> Double { side / 2 + boardToTexture(dateOffset, side: side) }
+    static func nameCenterY(_ text: BackText, side: Double = textureSide) -> Double {
+        side / 2 + boardToTexture(text.nameOffset, side: side)
+    }
+    static func dateCenterY(_ text: BackText, side: Double = textureSide) -> Double {
+        side / 2 + boardToTexture(text.dateOffset, side: side)
+    }
 
-    /// 名前の字の大きさ。**幅に収まらなければ縮める**（板の 7 割まで）
-    static func nameFontSize(textWidthAtBase: Double, side: Double = textureSide) -> Double {
-        let base = boardToTexture(nameFont, side: side)
-        let limit = side * nameMaxWidth
+    /// 名前の字の大きさ。**幅に収まらなければ縮める**（`minScale` まで）
+    static func nameFontSize(_ text: BackText, textWidthAtBase: Double, side: Double = textureSide) -> Double {
+        let base = boardToTexture(text.nameFont, side: side)
+        let limit = side * text.nameMaxWidth
         guard textWidthAtBase > limit, textWidthAtBase > 0 else { return base }
-        return max(base * 0.7, base * limit / textWidthAtBase)
+        return max(base * text.minScale, base * limit / textWidthAtBase)
     }
 
     /// 縁の帯の繰り返しの回数（円周 ÷ 帯の長さ）。半径は板の 300pt の面で
@@ -90,14 +110,14 @@ enum MedalTextures {
 
     static func make(badge: EarnedBadge, ownerName: String) -> Faces {
         let metal = BadgeCatalog.metal(badge.key, tier: badge.tier)
-        let front = UIImage(named: BadgeCatalog.largeImage(badge.key, tier: badge.tier)).map {
+        let front = MedalArt.image(BadgeCatalog.largeImage(badge.key, tier: badge.tier)).map {
             disc($0, ratio: BadgeCatalog.discRatio(badge.key))
         }
         let back = UIImage(named: metal.reverseImage).map {
-            reverse($0, name: ownerName, date: BadgeCatalog.awardDate(badge.at))
+            reverse($0, metal: metal, name: ownerName, date: BadgeCatalog.awardDate(badge.at))
         }
         return Faces(front: front, back: back, edge: UIImage(named: metal.edgeImage),
-                   edgeRepeat: MedalTextureLayout.edgeRepeat(), metal: metal)
+                   edgeRepeat: MedalTextureLayout.edgeTurns(metal), metal: metal)
     }
 
     private static func renderer() -> UIGraphicsImageRenderer {
@@ -116,28 +136,42 @@ enum MedalTextures {
     }
 
     /// 裏: 金属の絞り羽根に、名前（明朝）と日付（等幅の数字）を重ねる
-    static func reverse(_ image: UIImage, name: String, date: String?) -> UIImage {
+    static func reverse(_ image: UIImage, metal: BadgeCatalog.Metal, name: String, date: String?) -> UIImage {
         let side = MedalTextureLayout.textureSide
-        // 板の文字の色（淡い真鍮）
-        let gold = UIColor(red: 233 / 255, green: 207 / 255, blue: 150 / 255, alpha: 1)
+        let layout = MedalTextureLayout.backText(metal)
+        let ink = backInk(metal)
         return renderer().image { _ in
-            image.draw(in: MedalTextureLayout.fillRect(discRatio: MedalTextureLayout.reverseDiscRatio))
+            image.draw(in: MedalTextureLayout.fillRect(discRatio: MedalTextureLayout.reverseRatio(metal)))
 
             let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
             if !trimmed.isEmpty {
-                let base = MedalTextureLayout.boardToTexture(MedalTextureLayout.nameFont)
+                let base = MedalTextureLayout.boardToTexture(layout.nameFont)
                 let measure = font(display: base)
                 let width = Double((trimmed as NSString).size(withAttributes: [.font: measure]).width)
-                let size = MedalTextureLayout.nameFontSize(textWidthAtBase: width)
-                drawCentered(trimmed, font: font(display: size), color: gold, kern: 0,
-                             centerY: MedalTextureLayout.nameCenterY(), maxWidth: side * MedalTextureLayout.nameMaxWidth)
+                let size = MedalTextureLayout.nameFontSize(layout, textWidthAtBase: width)
+                drawCentered(trimmed, font: font(display: size), color: ink, kern: 0,
+                             centerY: MedalTextureLayout.nameCenterY(layout), maxWidth: side * layout.nameMaxWidth)
             }
             if let date {
-                let size = MedalTextureLayout.boardToTexture(MedalTextureLayout.dateFont)
+                let size = MedalTextureLayout.boardToTexture(layout.dateFont)
                 drawCentered(date, font: UIFont.monospacedDigitSystemFont(ofSize: size, weight: .medium),
-                             color: gold.withAlphaComponent(0.8), kern: size * 0.16,
-                             centerY: MedalTextureLayout.dateCenterY(), maxWidth: side)
+                             color: ink.withAlphaComponent(0.8), kern: size * (metal == .brass ? 0.16 : 0.08),
+                             centerY: MedalTextureLayout.dateCenterY(layout), maxWidth: side)
             }
+        }
+    }
+
+    /// 裏の字の色（その金属の明るい側・真鍮は板の淡い真鍮）
+    private static func backInk(_ metal: BadgeCatalog.Metal) -> UIColor {
+        func ink(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat) -> UIColor {
+            UIColor(red: r / 255, green: g / 255, blue: b / 255, alpha: 1)
+        }
+        switch metal {
+        case .bronze: return ink(240, 195, 160)
+        case .silver: return ink(241, 244, 248)
+        case .gold: return ink(255, 240, 191)
+        case .rainbow: return ink(255, 255, 255)
+        case .brass: return ink(233, 207, 150)
         }
     }
 
@@ -158,6 +192,49 @@ enum MedalTextures {
         let size = (shown as NSString).size(withAttributes: attributes)
         let point = CGPoint(x: (side - Double(size.width)) / 2, y: centerY - Double(size.height) / 2)
         (shown as NSString).draw(at: point, withAttributes: attributes)
+    }
+}
+
+/// シェアする絵（1080px の正方形・黒地に、メダルと名前と持ち主の名前）
+enum MedalShareArt {
+    static let side: Double = 1080
+    static let medalSide: Double = 640
+
+    static func jpeg(badge: EarnedBadge, ownerName: String) -> Data? {
+        guard let art = MedalArt.image(BadgeCatalog.largeImage(badge.key, tier: badge.tier)) else { return nil }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        let owner = ownerName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let image = UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format).image { context in
+            UIColor.black.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: side, height: side))
+            art.draw(in: CGRect(x: (side - medalSide) / 2, y: 120, width: medalSide, height: medalSide))
+            line(BadgeCatalog.fullName(badge.key, tier: badge.tier), font: display(56), color: .white, centerY: 846)
+            if !owner.isEmpty {
+                line(owner, font: UIFont.systemFont(ofSize: 34), color: UIColor(white: 0.72, alpha: 1), centerY: 920)
+            }
+            // 黒地の上なので真鍮
+            line("Journey Photo", font: UIFont.systemFont(ofSize: 26, weight: .semibold),
+                 color: UIColor(red: 201 / 255, green: 166 / 255, blue: 107 / 255, alpha: 1), centerY: 1000)
+        }
+        return image.jpegData(compressionQuality: 0.92)
+    }
+
+    private static func display(_ size: Double) -> UIFont {
+        UIFont(name: JPFont.displayName, size: size) ?? UIFont.systemFont(ofSize: size, weight: .bold)
+    }
+
+    /// 真ん中に1行。はみ出す長い名前は末尾を「…」にする
+    private static func line(_ text: String, font: UIFont, color: UIColor, centerY: Double) {
+        let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color]
+        var shown = text
+        while shown.count > 1, Double((shown as NSString).size(withAttributes: attributes).width) > side - 120 {
+            shown = String(shown.dropLast(2)) + "…"
+        }
+        let size = (shown as NSString).size(withAttributes: attributes)
+        (shown as NSString).draw(at: CGPoint(x: (side - Double(size.width)) / 2, y: centerY - Double(size.height) / 2),
+                                 withAttributes: attributes)
     }
 }
 
@@ -183,9 +260,10 @@ enum MedalTextures {
 ///
 /// 強さは **`amount` の1つで調整する**。浮き彫りの割合と網目を捨てる幅は強さに比例、傾きの上限と面取りの
 /// 幅・深さは強さの平方根に比例（強くしても急になりすぎない）。0 にすると前の作り（ふくらみだけ）に戻る。
-/// **既定は 2.5**（2026-10-14 owner が選んだ。Mac run 427: 1 では前の作りと見分けがつかなかった・平均の差 6.5/255。
+/// 既定は 1.2（2026-12-22 owner「リアルすぎてちょっと気持ち悪い」で、絵の質感を主にした）。
+/// その前は 2.5（2026-10-14 owner が選んだ。Mac run 427: 1 では前の作りと見分けがつかなかった・平均の差 6.5/255。
 /// run 430: 4・6 ではピンや星のまわりににじみが出た）。比べる試作（https://claude.ai/artifact/C7gyZEE2VzgMqcMnZcQvvR）
-/// で owner が選んだ「B（ふくらみ・控えめな映り込み）」の光と映り込みはそのまま。
+/// で選んだ「B（ふくらみ・控えめな映り込み）」の光と映り込みも、2026-12-22 に弱めた。
 ///
 /// **画像の型を読まない**（数の配列だけ）ので Linux のテストで見張れる
 enum MedalRelief {
@@ -194,14 +272,14 @@ enum MedalRelief {
     /// 凹凸の強さ（大きいほど傾く）
     static let strength: Double = 1.1
     /// 面のふくらみ（中心と縁の高さの差・明るさ 0〜1 と同じ物差し）
-    static let dome: Double = 0.22
+    static let dome: Double = 0.12
     /// 縁の帯の凹凸の強さ（ギザの溝に光が乗る程度）
     static let edgeStrength: Double = 0.8
 
-    /// 🔴 **浮き彫りと面取りの強さ（この1つで調整する）。** 2.5＝既定（owner が選んだ・2026-10-14）。
+    /// 🔴 **浮き彫りと面取りの強さ（この1つで調整する）。** 1.2＝既定（2026-12-22）。2026-10-14 からは 2.5。
     /// 0＝前の作り（ふくらみだけ・凹凸なし）。候補は 2.5・4・6 を撮り比べた（Mac run 430）:
     /// 4 からはピンや星のまわりに灰色のにじみ、6 では黒い輪が出た。1 は前の作りと見分けがつかなかった
-    static let amount: Double = 2.5
+    static let amount: Double = 1.2
     /// 「視差効果を減らす」の人は半分にする（回すと動く光と陰を弱める）
     static let reducedMotionScale: Double = 0.5
 
