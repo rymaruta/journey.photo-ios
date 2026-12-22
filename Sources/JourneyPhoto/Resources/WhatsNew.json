@@ -6,6 +6,12 @@
       "date": "2026-12-22",
       "items": [
         {
+          "symbol": "square.stack",
+          "title": { "ja": "旅のストーリーをまとめる", "en": "Bundle your trip stories" },
+          "detail": { "ja": "出かけた先のストーリーが消えたあと、マイページに「京都のストーリー 6本を、ハイライトにまとめる」のように出ます。押すと、地名の付いたハイライトになります。", "en": "After your stories from a place expire, your profile offers to turn them into a highlight named after that place." },
+          "destination": "mypage"
+        },
+        {
           "symbol": "paperplane",
           "title": { "ja": "送れなかったメッセージが残る", "en": "Unsent messages stay" },
           "detail": { "ja": "電波の悪い所で送れなかったメッセージは、アプリを終了しても会話に残ります。「もう一度送る」で送り直せます。", "en": "If a message couldn't be sent, it stays in the chat even after you close the app. Tap to try sending it again." }
