@@ -14,7 +14,7 @@
         {
           "symbol": "rotate.3d",
           "title": { "ja": "メダルを指で回せる", "en": "Turn your medals" },
-          "detail": { "ja": "持っているメダルを開いて払うと、裏返って止まります。裏には名前と受け取った日が入っています。", "en": "Open a medal and flick it to turn it over. Your name and the date are on the back." },
+          "detail": { "ja": "持っているメダルを開いて横になぞると、裏返ります。裏には名前と受け取った日が入っています。", "en": "Open a medal and flick it to turn it over. Your name and the date are on the back." },
           "destination": "mypage"
         },
         {
