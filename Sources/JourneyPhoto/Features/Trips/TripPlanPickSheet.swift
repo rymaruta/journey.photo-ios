@@ -59,7 +59,7 @@ struct TripPlanPickSheet: View {
         TripPlanSearch.groups(query: query, wanted: choices, index: index, aliases: aliases)
     }
 
-    private var searching: Bool { !OfficialSpotIndex.spotName(query).isEmpty }
+    private var searching: Bool { TripPlanSearch.isSearching(query) }
 
     var body: some View {
         ScrollView {

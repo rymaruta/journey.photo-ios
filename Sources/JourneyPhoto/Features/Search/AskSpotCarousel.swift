@@ -621,19 +621,8 @@ struct AskSpotTags: View {
 struct AskWishButton: View {
     let spot: OfficialSpot
 
-    @EnvironmentObject private var environment: AppEnvironment
-    @EnvironmentObject private var wishlist: WishlistStore
-    @ToastSender private var toasts
-
     var body: some View {
-        let key = SavedSpotKey.official(spot.slug)
-        let wanted = wishlist.contains(key)
-        Button {
-            Task {
-                let outcome = await WishlistSync.toggle(key, store: wishlist, service: environment.savedSpots)
-                if let notice = WishlistSync.notice(for: outcome) { toasts.show(notice.text, kind: notice.kind) }
-            }
-        } label: {
+        SpotWishButton(spot: spot, identifier: "search.ask.wish") { wanted in
             HStack(spacing: 5) {
                 Image(systemName: wanted ? "flag.fill" : "flag")
                     .jpSystemFont(13, weight: .semibold, relativeTo: .footnote)
@@ -650,11 +639,6 @@ struct AskWishButton: View {
             .frame(minWidth: WebTheme.minTapTarget, minHeight: WebTheme.minTapTarget)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
         .fixedSize()
-        .disabled(wishlist.isSending(key))
-        .accessibilityLabel(HomeSpotShelf.wishSpokenLabel(spot.name))
-        .accessibilityValue(HomeSpotShelf.wishSpokenValue(saved: wanted))
-        .accessibilityIdentifier("search.ask.wish")
     }
 }

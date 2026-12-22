@@ -171,7 +171,7 @@ final class TripPlanLightweightTests: XCTestCase {
     }
 
     func testCreateFlowsBuildPlacesOffMain() throws {
-        let create = try AppSources.code("Sources/JourneyPhoto/Features/Trips/TripCreateView.swift")
+        let create = try AppSources.code("Sources/JourneyPhoto/Features/Trips/TripCreatePickStep.swift")
         XCTAssertTrue(create.contains("await OffMain.run { DerivedSpot.allMergedBySlug(in: snapshot.visible(fetchedPhotos)) }"))
         XCTAssertFalse(create.contains("places = DerivedSpot.allMergedBySlug("))
         let wish = try AppSources.code("Sources/JourneyPhoto/Features/Trips/WishlistTripCreate.swift")

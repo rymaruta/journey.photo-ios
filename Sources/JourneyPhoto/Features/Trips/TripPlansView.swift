@@ -161,7 +161,7 @@ struct TripPlansView: View {
             openedPlanId = planId
             showOpened = true
         }) {
-            TripCreateView(plans: model) { planId in
+            TripCreateView(plans: model, draftOwner: auth.userId) { planId in
                 guard showCreate else { return }
                 createdPlanId = planId
                 showCreate = false

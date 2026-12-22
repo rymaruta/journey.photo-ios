@@ -55,6 +55,16 @@ enum TripPlanSearch {
         return Groups(wanted: wantedHits, spots: Array(spots.prefix(max(limit, 0))))
     }
 
+    /// 字を打っているか（空白だけは打っていないのと同じ）
+    static func isSearching(_ query: String) -> Bool { !OfficialSpotIndex.spotName(query).isEmpty }
+
+    /// 作る流れの行き先の段で、いま出している一覧（`listed`）に無い場所の行。足した場所（`found`）→ 選んだ場所の順で、
+    /// 同じ所は1度だけ。**選んだのに見えない場所を作らない**（「3か所で次へ」の3つが全部見えて、外せる・2026-12-22）
+    static func extraRows(found: [TripDraft.Place], picked: [TripDraft.Place], listed: Set<String>) -> [TripDraft.Place] {
+        var seen = listed
+        return (found + picked).filter { seen.insert($0.id).inserted }
+    }
+
     // MARK: - 行の状態
 
     /// 結果の1行の状態

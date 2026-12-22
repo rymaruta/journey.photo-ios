@@ -59,6 +59,8 @@ struct MapListSheet: View {
                 EmptyView()
             }
         }
+        // シートの上では、アプリの下の知らせ（`RootView`）が隠れるので、ここにも置く（行の「行きたい」の旗）
+        .overlay(alignment: .bottom) { ToastOverlay().padding(.bottom, JPSpace.l) }
         .jpSheetDetents([.medium, .large])
         .presentationBackground(WebTheme.sheet)
         .presentationCornerRadius(JPRadius.xl)
@@ -184,6 +186,7 @@ struct MapListSheet: View {
                             }
                             .buttonStyle(.plain)
                             .accessibilityIdentifier("map.spotRow")
+                            .spotWishFlag(row.spot)
                             .onAppear {
                                 let next = spotListDepth.seen(index, query: model.query, category: model.category)
                                 if next != spotListDepth { spotListDepth = next }
@@ -372,6 +375,7 @@ struct MapListSheet: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("map.regionSpotRow")
+                    .spotWishFlag(row.spot)
                     .onAppear {
                         guard let index = openRows.firstIndex(where: { $0.spotId == row.id }) else { return }
                         let next = regionListDepth.seen(index, query: model.query, category: model.category)

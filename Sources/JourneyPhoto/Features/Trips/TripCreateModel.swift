@@ -10,7 +10,7 @@ final class TripCreateModel: ObservableObject {
     @Published private(set) var selected: [String] = []
     /// 鍵 → 場所（行きたい場所・写真から選んだ場所・はじめから渡された場所）
     @Published private(set) var known: [String: TripDraft.Place] = [:]
-    /// 「スクショから見つける」で足した場所（足した順。外しても一覧に残す）
+    /// 行きたい場所に無い、足した場所（スクショ・探す欄。足した順。外しても一覧に残す）
     @Published private(set) var found: [TripDraft.Place] = []
     @Published var tab: Tab = .wishlist
     @Published var start: String?
@@ -89,9 +89,48 @@ final class TripCreateModel: ObservableObject {
     /// スクショから見つけた場所を足す。行きたい場所に無い所も、行き先の段の一覧で外したり戻したりできるように覚えておく
     func addFound(_ places: [TripDraft.Place]) {
         for place in places {
-            if !found.contains(where: { $0.id == place.id }) { found.append(place) }
+            remember(place)
             add(place)
         }
+    }
+
+    /// 選ばずに覚えるだけ（探す欄で押した場所も、外したあと行を残す）
+    func remember(_ place: TripDraft.Place) {
+        if !found.contains(where: { $0.id == place.id }) { found.append(place) }
+    }
+
+    // MARK: - 書きかけ（端末に残す・`TripCreateDraft`）
+
+    /// 前回の続きから始めた（行き先の段に「前回選んだ場所が残っています」を出す）
+    @Published private(set) var resumed = false
+
+    /// いまの書きかけ
+    var draft: TripCreateDraft {
+        TripCreateDraft(spots: picked.map(TripCreateDraft.Spot.init), start: start, end: end,
+                        undated: undated, dayCount: dayCount, title: title)
+    }
+
+    /// 前回の続きから始める
+    func resume(_ draft: TripCreateDraft) {
+        for spot in draft.spots { add(spot.place) }
+        start = draft.start
+        end = draft.end
+        undated = draft.undated
+        dayCount = draft.dayCount
+        title = draft.title
+        resumed = true
+    }
+
+    /// 「最初から選ぶ」。選んだ場所、日付、題を全部外す
+    func startOver() {
+        selected.forEach(remove)
+        found = []
+        start = nil
+        end = nil
+        undated = false
+        dayCount = suggestedDayCount
+        title = ""
+        resumed = false
     }
 
     /// 外す（「行きたい」からは外さない）。写真から選んだ場所は札の決めごとからも外す
