@@ -279,6 +279,8 @@ struct SunTimes: Equatable {
         "ブータン": "Asia/Thimphu",
         "スリランカ": "Asia/Colombo",
         "モルディブ": "Indian/Maldives",
+        "ブルネイ": "Asia/Brunei",
+        "モーリシャス": "Indian/Mauritius",
         "ウズベキスタン": "Asia/Tashkent",
         // 中東
         "トルコ": "Europe/Istanbul",
