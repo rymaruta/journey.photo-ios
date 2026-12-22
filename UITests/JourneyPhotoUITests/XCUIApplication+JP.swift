@@ -23,6 +23,8 @@ extension XCUIApplication {
         app.launchArguments += ["-JPHomeSide", "list"]
         // 「留守の間に」の札を出さない（`AwayDigestGate`・2026-12-19）。上の見出しや切り替えを押す試験をふさがない
         app.launchArguments += ["-JPNoAwayDigest", "YES"]
+        // 「下見」の地図を自動で回さない（`SpotLook.stillArgument`・2026-12-22）。動き続ける画面は、落ち着くのを待つ試験が進まない
+        app.launchArguments += ["-JPNoSpotLookSpin", "YES"]
         // 自分の試験で起動したアプリは自分の試験の終わりに閉じる（次の試験の launch に閉じる仕事を残さない・札 #681）
         JPUITestCase.running?.closeAtEnd(app)
         return app
