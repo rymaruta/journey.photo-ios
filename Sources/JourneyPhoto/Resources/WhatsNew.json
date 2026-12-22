@@ -65,7 +65,7 @@
         {
           "symbol": "speaker.wave.2",
           "title": { "ja": "見どころを聞く", "en": "Listen to highlights" },
-          "detail": { "ja": "着いた所の案内と観光スポットのページで、見どころを声で聞けます。景色を見ながら歩けます。", "en": "Hear a spot's highlights read aloud while you walk. Spot texts are in Japanese for now." }
+          "detail": { "ja": "着いた所の案内と観光スポットのページで、見どころを声で聞けます。景色を見ながら歩けます。", "en": "Hear a spot's highlights read aloud while you walk. For now this works when the app is in Japanese." }
         },
         {
           "symbol": "bubble.left.and.bubble.right",
