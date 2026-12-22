@@ -20,7 +20,17 @@ enum DevelopPreview {
     /// 見本の1枚の絵
     static func image(for id: String) -> UIImage? {
         guard isSample(id) else { return nil }
-        return UIImage(named: String(id.dropFirst(idPrefix.count)))
+        return UIImage(named: assetName(id))
+    }
+
+    /// 見本の絵の名前。同じ絵を何枚も並べる見本（`PreviewSession.developSimilar`）は、名前の後ろに「~2」と付く
+    private static func assetName(_ id: String) -> String {
+        String(id.dropFirst(idPrefix.count).prefix { $0 != "~" })
+    }
+
+    /// 見本の「似た写真」（同じ絵どうしを1つの組にする。端末の読み取りは通さない）
+    static func similarReading(_ shots: [LibraryShot]) -> SimilarShots.Reading {
+        SimilarShots.Reading(groups: SimilarShots.groups(shots) { assetName($0) == assetName($1) ? 0 : nil })
     }
 
     /// 見本の1枚の本体（投稿の画面に渡す形・`DevelopPhotos.prepare`）。見本でなければ nil
@@ -35,8 +45,9 @@ enum DevelopPreview {
         calendar.timeZone = .current
         let today = calendar.startOfDay(for: now)
         // 帰ってきた旅: 3日前に始まり2日前に終わった（金沢のあたり）
-        let recent = make(start: calendar.date(byAdding: .day, value: -4, to: today) ?? today, days: 3,
-                          perDay: 4, lat: 36.56, lng: 136.65, offset: 0, calendar: calendar)
+        let recentStart = calendar.date(byAdding: .day, value: -4, to: today) ?? today
+        let recent = PreviewSession.developSimilar ? makeSimilar(start: recentStart, calendar: calendar) : make(
+            start: recentStart, days: 3, perDay: 4, lat: 36.56, lng: 136.65, offset: 0, calendar: calendar)
         // 1年前の今日を含む旅（2日目が今日の1年前）
         let yearAgoDay = calendar.date(byAdding: .year, value: -1, to: today) ?? today
         let old = make(start: calendar.date(byAdding: .day, value: -1, to: yearAgoDay) ?? yearAgoDay, days: 3,
@@ -77,6 +88,23 @@ enum DevelopPreview {
                                          lat: lat + Double(d) * 0.05, lng: lng + Double(k) * 0.01))
             }
         }
+        return trip(shots, start: start, calendar: calendar)
+    }
+
+    /// 似た写真の束の見本（板 Trv6New と同じ 4・3・1・5・2・3・2 枚の20枚。同じ絵を3秒おきに）
+    private static func makeSimilar(start: Date, calendar: Calendar) -> LibraryTrip {
+        var shots: [LibraryShot] = []
+        for (n, count) in [4, 3, 1, 5, 2, 3, 2].enumerated() {
+            let taken = start.addingTimeInterval(Double(n / 3) * 86_400 + 9 * 3600 + Double(n % 3) * 2 * 3600)
+            for k in 0..<count {
+                shots.append(LibraryShot(id: "\(idPrefix)\(assets[n])~\(k + 1)", date: taken.addingTimeInterval(Double(k) * 3),
+                                         lat: 36.56 + Double(n / 3) * 0.05, lng: 136.65 + Double(n % 3) * 0.01))
+            }
+        }
+        return trip(shots, start: start, calendar: calendar)
+    }
+
+    private static func trip(_ shots: [LibraryShot], start: Date, calendar: Calendar) -> LibraryTrip {
         // 見本の id は絵の名前なので、同じ絵が2つの旅に出ても重ならないよう日時で決める旅の id を付ける
         let found = LibraryTrips.find(shots, home: (lat: 35.68, lng: 139.76), timeZone: calendar.timeZone)
         return found.first ?? LibraryTrip(id: "preview", shots: shots, start: start, end: start, days: [],
@@ -96,15 +124,17 @@ struct LibraryShotImage: View {
     var onLoaded: () -> Void = {}
     /// 読み込み中に地の上に出す字（②の閲覧の「写真を読み込んでいます」。iCloud の本体を落としている間）。nil なら地だけ
     var loadingText: String?
+    /// `.fit` なら写真を切らずに全部見せる（似た写真の見くらべ・`SimilarShotsCompareView`。地の色は敷かない）
+    var contentMode: ContentMode = .fill
 
     @State private var image: UIImage?
     @State private var failed = false
 
     var body: some View {
-        WebTheme.surface4
+        (contentMode == .fit ? Color.clear : WebTheme.surface4)
             .overlay {
                 if let image {
-                    Image(uiImage: image).resizable().aspectRatio(contentMode: .fill)
+                    Image(uiImage: image).resizable().aspectRatio(contentMode: contentMode)
                 } else if let loadingText, !failed {
                     Text(loadingText)
                         .font(JPFont.body)

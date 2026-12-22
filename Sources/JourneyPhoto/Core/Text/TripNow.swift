@@ -3,7 +3,9 @@ import Foundation
 /// 「旅のいま」（2026-12-14・デザインの頁23の案3・owner「3つとも作る」）の、画面を持たない決まり。
 ///
 /// 旅の日にホームの「旅の途中」の札を押すと開く1枚。**次に行く場所を大きく1つ**、その下に今日の予定を並べる。
-/// 「着いた」を押すと次の場所へ進む（着いた場所は端末にだけ残す・`TripNowProgress`）。
+/// 「着いた」を押すと、いま居る所の案内（「いま」の札）になり、次の場所はその下の1行に下がる
+/// （2026-12-22・最高の案。前は「着いた」ですぐ次の場所の札に替わり、いま居る所の見どころも写真も出なかった）。
+/// 着いた場所は端末にだけ残す（`TripNowProgress`）。「いま」の札の中身は `TripNowGuide`。
 ///
 /// 時刻と移動は**端末で計算する目安**。日程の画面と同じ計算（`TripTimes.planDay`）に通し、同じ場所は同じ時刻になる
 /// （2026-12-21 判断: 前は待ちと Apple の見込みを抜いた別の積み方で、日程の画面と違う時刻を出していた）。
@@ -102,6 +104,45 @@ enum TripNow {
         return arrived.contains(keys[index]) ? before.subtracting(keys[index...]) : before
     }
 
+    // MARK: - どの札を出すか（2026-12-22）
+
+    /// いま居る所＝最後に「着いた」を押した場所と、押した時刻。**位置は見ない**（「着いた」を押した所だけ）
+    struct Here: Equatable {
+        /// 着いた場所の鍵（`arrivedKeys` の1つ）
+        let key: String
+        let at: Date
+    }
+
+    /// 上に大きく出す札
+    enum Card: Equatable {
+        /// 今日の場所が無い
+        case empty
+        /// 次の場所（番号は 0 から）
+        case next(Int)
+        /// いま居る所の案内。次の場所は下の1行に下げる
+        case here(Int)
+        /// 全部着いた
+        case done
+    }
+
+    /// 「いま」の札を出しておく長さ。**着いてから3時間**たったら、次の場所の札（最後の場所なら「今日はここまで」）に戻す。
+    /// 1か所の滞在の目安は長くても2時間ほどで、それを過ぎて開いたときは、もう出ていることの方が多い
+    static let hereLasts: TimeInterval = 3 * 60 * 60
+
+    /// いま居る所の番号。着いた印を外した・日程から外した・3時間たったら nil
+    static func hereIndex(_ stops: [Stop], arrived: Set<String>, here: Here?, now: Date) -> Int? {
+        guard let here, arrived.contains(here.key), now.timeIntervalSince(here.at) < hereLasts else { return nil }
+        return arrivedKeys(stops).firstIndex(of: here.key)
+    }
+
+    /// 出す札を決める。`hasGuide`: その場所に「いま」の札で見せるものがあるか（台帳に無くて写真も無い撮影地は false。
+    /// 今までどおり次の場所の札にする）
+    static func card(_ stops: [Stop], arrived: Set<String>, here: Here?, now: Date, hasGuide: (Stop) -> Bool) -> Card {
+        guard !stops.isEmpty else { return .empty }
+        if let i = hereIndex(stops, arrived: arrived, here: here, now: now), hasGuide(stops[i]) { return .here(i) }
+        return nextIndex(stops, arrived: arrived).map(Card.next) ?? .done
+    }
+
     // MARK: - 着く時刻
 
     /// 今日の予定の行（着く時刻の目安 `arrive` と印）
@@ -149,28 +190,35 @@ enum TripNow {
     /// 歩いて行ける目安（分）。これより長ければ乗り物の目安を出す
     static let walkLimit = 25
 
+    /// 歩いて行く分の目安（1分から）
+    static func walkMinutes(_ a: Photo.Coords, _ b: Photo.Coords) -> Int {
+        max(1, Int((TripAICandidates.km(a, b) * 1.3 / walkKmPerHour * 60).rounded()))
+    }
+
     /// 前の場所からの移動の目安。「ひがし茶屋街から歩いて約15分」「金沢城公園から車で約25分」。
     /// 座標が分からない・遠すぎる（`TripTimes.roughKm` より先）・同じ場所なら nil。
-    /// `estimate`: Apple のマップの見込みがあればそれで言う（着く時刻と日程の区間の行に使う数と同じ）
-    static func moveLine(from previous: Stop?, to stop: Stop, estimate: TripTravel.Estimate? = nil) -> String? {
+    /// - `estimate`: Apple のマップの見込みがあればそれで言う（着く時刻と日程の区間の行に使う数と同じ）
+    /// - `showsFrom`: 前の場所の名前を頭に付ける。場所と場所の間に置く行（「いまから回る」）は付けない
+    static func moveLine(from previous: Stop?, to stop: Stop, estimate: TripTravel.Estimate? = nil,
+                         showsFrom: Bool = true) -> String? {
         guard let previous, let a = previous.coords, let b = stop.coords, a != b else { return nil }
+        let ja = showsFrom ? "\(previous.name)から" : ""
+        let en = showsFrom ? " from \(previous.name)" : ""
         if let estimate {
             let time = TripTravel.duration(estimate.seconds)
             switch estimate.mode {
-            case .walking: return L("\(previous.name)から歩いて\(time)", "On foot from \(previous.name), \(time)")
-            case .automobile: return L("\(previous.name)から車で\(time)", "By car from \(previous.name), \(time)")
-            case .transit: return L("\(previous.name)から電車などで\(time)", "By transit from \(previous.name), \(time)")
+            case .walking: return L("\(ja)歩いて\(time)", "On foot\(en), \(time)")
+            case .automobile: return L("\(ja)車で\(time)", "By car\(en), \(time)")
+            case .transit: return L("\(ja)電車などで\(time)", "By transit\(en), \(time)")
             }
         }
-        let km = TripAICandidates.km(a, b)
-        let walk = max(1, Int((km * 1.3 / walkKmPerHour * 60).rounded()))
+        let walk = walkMinutes(a, b)
         if walk <= walkLimit {
-            return L("\(previous.name)から歩いて約\(walk)分", "About \(walk) min on foot from \(previous.name)")
+            return L("\(ja)歩いて約\(walk)分", "About \(walk) min on foot\(en)")
         }
-        guard km <= TripTimes.roughKm else { return nil }
+        guard TripAICandidates.km(a, b) <= TripTimes.roughKm else { return nil }
         let ride = TripTimes.roughMoveMinutes(a, b)
-        return L("\(previous.name)から車で約\(TripTimes.duration(ride))",
-                 "About \(TripTimes.duration(ride)) by car from \(previous.name)")
+        return L("\(ja)車で約\(TripTimes.duration(ride))", "About \(TripTimes.duration(ride)) by car\(en)")
     }
 
     /// 日の入りの言い方。3時間より前は時刻、3時間を切ったら残り、沈んだあとは言わない
@@ -200,14 +248,20 @@ enum TripNow {
 
     /// 次の場所の読み上げ（「次の場所、兼六園、11時ごろの予定」）
     static func spokenNext(_ row: Row, move: String?, light: String?) -> String {
-        var parts = [L("次の場所", "Next stop"), row.stop.name]
+        var parts = [nextLabel, row.stop.name]
         if let arrive = row.arrive { parts.append(L("\(TripTimes.spokenClock(arrive))ごろの予定", "planned around \(TripTimes.clock(arrive))")) }
         if let move { parts.append(move) }
         if let light { parts.append(light) }
         return parts.joined(separator: L("、", ", "))
     }
 
-    static var doneTitle: String { L("今日の予定はここまで", "That's everything for today") }
+    static var doneTitle: String { L("今日はここまで", "That's everything for today") }
+    static var nextLabel: String { L("次の場所", "Next stop") }
+    /// 「いま」の札の眉
+    static var hereLabel: String { L("いま", "You're here") }
+    /// 「いま」の札の読み上げと、「着いた」を押したあとの知らせ（「いま、兼六園」）
+    static func spokenHere(_ name: String) -> String { L("いま、\(name)", "You're here: \(name)") }
+
     static var emptyTitle: String { L("今日の予定はまだありません", "Nothing planned for today yet") }
     static var offlineNote: String {
         L("圏外でも、この画面と今日の予定は見られます", "You can see this screen and today's plan without a signal.")
@@ -233,6 +287,8 @@ final class TripNowProgress {
     nonisolated static let oldDefaultsKey = "tripNowArrived.v1"
     /// 古い日の分を残さない数（旅は長くても数十日）
     nonisolated static let keep = 60
+    /// いま居る所（`TripNow.Here`）。人が居るのは1か所だけなので、覚えるのも最後の1つだけ
+    nonisolated static let hereKey = "tripNowHere.v1"
 
     private let defaults: UserDefaults
     private var values: [String: [String]]
@@ -271,5 +327,24 @@ final class TripNowProgress {
         } else {
             defaults.set(oldCounts, forKey: Self.oldDefaultsKey)
         }
+    }
+    // MARK: - いま居る所
+
+    /// その日の、最後に「着いた」を押した場所。別の日・別のプランで押したものは nil
+    func here(planId: String, ymd: String) -> TripNow.Here? {
+        guard let saved = defaults.dictionary(forKey: Self.hereKey) as? [String: String],
+              saved["day"] == Self.key(planId: planId, ymd: ymd),
+              let key = saved["key"], let at = saved["at"].flatMap({ Double($0) }) else { return nil }
+        return TripNow.Here(key: key, at: Date(timeIntervalSince1970: at))
+    }
+
+    /// 「着いた」を押した（nil は、行を押して次の場所を選び直した・着いた印を外した）
+    func setHere(_ here: TripNow.Here?, planId: String, ymd: String) {
+        guard let here else {
+            defaults.removeObject(forKey: Self.hereKey)
+            return
+        }
+        defaults.set(["day": Self.key(planId: planId, ymd: ymd), "key": here.key,
+                      "at": String(here.at.timeIntervalSince1970)], forKey: Self.hereKey)
     }
 }

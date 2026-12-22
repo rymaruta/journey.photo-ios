@@ -78,6 +78,8 @@ open class UIApplication {
     public func unregisterForRemoteNotifications() {}
     public var connectedScenes: Set<UIScene> { [] }
     public var applicationIconBadgeNumber: Int = 0
+    /// 触らない間に画面を自動で消さないか（本物と同じ名前）
+    public var isIdleTimerDisabled: Bool = false
     /// 前面に居るか（本物と同じ名前）。模型はいつも前面
     public enum State: Int { case active, inactive, background }
     public var applicationState: State { .active }
@@ -198,6 +200,9 @@ extension UIImageShim {
     public init(cgImage: CGImage) { self.init() }
     /// 画素（名前の横のバッジを縮めて描く元・本物と同じ）
     public var cgImage: CGImage? { nil }
+    /// 画素の向き（本物と同じ並びと値）
+    public enum Orientation: Int { case up, down, left, right, upMirrored, downMirrored, leftMirrored, rightMirrored }
+    public var imageOrientation: Orientation { .up }
 }
 
 public final class UIColor {

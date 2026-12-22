@@ -115,7 +115,7 @@ final class MusicPreviewPlayer: ObservableObject {
             let type = note.userInfo?["AVAudioSessionInterruptionTypeKey"] as? UInt
             // 1 = 始まり（`AVAudioSession.InterruptionType.began`）
             guard type == 1 else { return }
-            MainActor.assumeIsolated { self?.markInterrupted() }
+            MainActor.assumeIsolated { self?.audioCut() }
         }
         // 🔴 **イヤホン・Bluetooth が外れたら「一時停止」に揃える**(2026-11-07)。OS はプレイヤーを止めるが、
         // 中断の通知(上)は来ないので、こちらの状態は「再生中」のまま残っていた(無音なのに ▶ が再生中の表示)
@@ -125,7 +125,7 @@ final class MusicPreviewPlayer: ObservableObject {
             let reason = note.userInfo?["AVAudioSessionRouteChangeReasonKey"] as? UInt
             MainActor.assumeIsolated {
                 guard Self.pausesOnRouteChange(reason: reason) else { return }
-                self?.markInterrupted()
+                self?.audioCut()
             }
         }
     }
@@ -134,6 +134,12 @@ final class MusicPreviewPlayer: ObservableObject {
     /// イヤホンを抜いた・Bluetooth が切れた)だけ。新しい出口がつながった・カテゴリの変更などでは止めない
     nonisolated static func pausesOnRouteChange(reason: UInt?) -> Bool {
         reason == 2
+    }
+
+    /// 音が途切れた（電話や別の音の中断、イヤホンが外れた）: 曲は一時停止に揃え、「見どころを聞く」は止める
+    private func audioCut() {
+        markInterrupted()
+        talkCut?()
     }
 
     /// 中断された（`interruptionNotification` の始まり）。鳴っていれば一時停止の扱いにする
@@ -249,6 +255,39 @@ final class MusicPreviewPlayer: ObservableObject {
         update(\.isPaused, false)
     }
 
+    /// 曲の音が出ているか（一時停止は含めない）
+    var isSounding: Bool { playingURL != nil && !isPaused }
+
+    // MARK: 「見どころを聞く」の声（`SpotTalkReader`・2026-12-22）
+
+    /// 声で読んでいる間の曲の大きさ。**止めずに小さくする**（同じアプリの音には `.duckOthers` が効かないので、ここで下げる）
+    nonisolated static let talkVolume: Float = 0.2
+    /// 声で読んでいる間だけ持つ札（場を返さない印を兼ねる・`storyViewers`）
+    private var talkToken: UUID?
+    /// 音が途切れたときに、読むのを止めてもらう
+    private var talkCut: (() -> Void)?
+
+    /// いまの曲の音の大きさ（テスト用に読める）。鳴らしていなければ nil
+    var songVolume: Float? { player?.volume }
+
+    /// 声で読み始める。曲を小さくし、**曲が先に終わっても場を返さない**（返すと声まで切れる）
+    func beginTalk(onCut: @escaping () -> Void) {
+        let token = talkToken ?? UUID()
+        talkToken = token
+        talkCut = onCut
+        beginStoryViewing(token)
+        player?.volume = Self.talkVolume
+    }
+
+    /// 声で読み終えた。曲の大きさを戻す（曲がもう終わっていれば、待たせていた場をここで返す）
+    func endTalk() {
+        guard let token = talkToken else { return }
+        talkToken = nil
+        talkCut = nil
+        player?.volume = 1
+        endStoryViewing(token)
+    }
+
     /// 消音。**止めない**——消音を解いたとき、映像と同じ位置で鳴っていてほしい
     func setMuted(_ muted: Bool) {
         player?.isMuted = muted
@@ -270,6 +309,7 @@ final class MusicPreviewPlayer: ObservableObject {
         try? AVAudioSession.sharedInstance().setActive(true)
 
         let player = AVPlayer(url: url)
+        if talkToken != nil { player.volume = Self.talkVolume }
         self.player = player
         update(\.playingURL, url)
         update(\.playingSong, song)
@@ -365,7 +405,8 @@ final class MusicPreviewPlayer: ObservableObject {
     ///
     /// **数ではなく札の集合で持つ。** onAppear が2回来ても同じ札なので増えず、
     /// 対の無い onDisappear は何も抜かない——数だと一度ずれたら永久に場を返さない
-    /// （他のアプリの音楽が戻らない）。作り直しで新旧が前後しても札が別なので崩れない
+    /// （他のアプリの音楽が戻らない）。作り直しで新旧が前後しても札が別なので崩れない。
+    /// 「見どころを聞く」の声も、読んでいる間は同じ札を持つ（`beginTalk`）
     private var storyViewers: Set<UUID> = []
     var activeStoryViewers: Int { storyViewers.count }
 

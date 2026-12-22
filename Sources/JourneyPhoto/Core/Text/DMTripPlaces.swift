@@ -87,7 +87,7 @@ enum DMTripPlaces {
         place(forLocation: raw, coords: coords, names: NameTable(index, aliases: aliases))
     }
 
-    private static func place(forLocation raw: String, coords: Photo.Coords?, names: NameTable) -> TripDraft.Place {
+    static func place(forLocation raw: String, coords: Photo.Coords?, names: NameTable) -> TripDraft.Place {
         if let head = headWord(raw), let spot = names.spot(named: head) {
             return TripDraft.place(spot: spot)
         }

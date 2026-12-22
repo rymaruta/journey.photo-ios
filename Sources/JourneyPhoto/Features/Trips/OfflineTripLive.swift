@@ -13,10 +13,7 @@ enum OfflineTripLive {
     /// **時刻帯が無いと、時刻帯が複数ある国の光の時刻を決められない**（`SunTimes.timeZone(named:country:)`）
     static func plannedStops(plan: TripPlan, environment: AppEnvironment, index: [OfficialSpot],
                              places: [DerivedSpot.Place]) async -> (stops: [OfflineTripPlan.Stop], index: [OfficialSpot]) {
-        let ids = Set(plan.days.flatMap(\.items).compactMap { item -> String? in
-            if case .spot(let spotId, _) = item { return spotId }
-            return nil
-        })
+        let ids = TripPlanEdit.spotIds(in: plan.days)
         let needed = index.filter { ids.contains($0.spotId) }
         let detailed = needed.isEmpty ? index : await environment.spots.withDetails(index, for: needed)
         return (OfflineTripPlan.stops(of: plan, index: detailed, places: places), detailed)

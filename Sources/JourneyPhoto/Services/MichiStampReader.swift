@@ -1,11 +1,10 @@
 import Foundation
 import ImageIO
 import UIKit
-import Vision
 
 /// 写真の中の道の駅のスタンプを読む（札 #829・2026-12-06 判断）。
 ///
-/// **端末の中だけで読む**（Apple の Vision の字の読み取り・費用0円・写真をどこにも送らない）。
+/// **端末の中だけで読む**（Apple の Vision の字の読み取り `ImageTextReader`・費用0円・写真をどこにも送らない）。
 /// 読んだ字から駅を決めるのは `MichiStampMatcher`（Linux の試験で確かめる）。ここは画像を読み、字を読み、切り出すだけ。
 /// - **2段で読む**（2026-12-06 確かめ役の指摘: 投稿のたびに全部の写真を大きく読まない）。先に長い辺 1024 画素の小さな画像で
 ///   下読みし、「道の駅」「駅」の字か駅の名前らしい行があった写真だけを、長い辺 2048 画素で読み直す
@@ -37,13 +36,13 @@ enum MichiStampReader {
               let source = CGImageSourceCreateWithData(data as CFData, nil), CGImageSourceGetCount(source) > 0,
               let quick = ImagePreparer.downsampledImage(source: source, maxPixelSize: quickPixels) else { return nil }
         // 下読み: スタンプらしい行が無ければ、ここで終わる（大きく読まない）
-        let quickLines = (try? recognize(quick, deadline: deadline)) ?? []
+        let quickLines = (try? ImageTextReader.lines(in: quick, deadline: deadline)) ?? []
         guard MichiStampMatcher.worthReading(quickLines, stations: stations) else {
             return Result(finds: [], stamps: [], photo: nil)
         }
         guard deadline?.isOver != true,
               let image = ImagePreparer.downsampledImage(source: source, maxPixelSize: readPixels) else { return nil }
-        let lines = (try? recognize(image, deadline: deadline)) ?? quickLines
+        let lines = (try? ImageTextReader.lines(in: image, deadline: deadline)) ?? quickLines
         guard deadline?.isOver != true else { return nil }
         let finds = MichiStampMatcher.find(lines: lines, stations: stations, near: near, day: day)
         guard !finds.isEmpty else { return Result(finds: [], stamps: [], photo: nil) }
@@ -54,25 +53,6 @@ enum MichiStampReader {
         let photo = ImagePreparer.downsampledImage(source: source, maxPixelSize: Int(MichiStampStore.photoPixels))
             .flatMap { try? ImagePreparer.encodeStripped($0) }
         return Result(finds: finds, stamps: stamps, photo: photo)
-    }
-
-    /// 字を読む。日本語を先に、ローマ字の印も読めるよう英語も。駅の名前は固有の名前なので、言葉の直しはしない
-    static func recognize(_ image: CGImage, deadline: MichiReadDeadline? = nil) throws -> [MichiOCRLine] {
-        let request = VNRecognizeTextRequest()
-        request.recognitionLevel = .accurate
-        request.recognitionLanguages = ["ja-JP", "en-US"]
-        request.usesLanguageCorrection = false
-        // 上限を過ぎたら、読んでいる途中でも取り消す（Vision の頼みは別の糸から取り消せる）
-        deadline?.onCancel { request.cancel() }
-        guard deadline?.isOver != true else { return [] }
-        try VNImageRequestHandler(cgImage: image, options: [:]).perform([request])
-        return (request.results ?? []).compactMap { observation in
-            let texts = observation.topCandidates(3).map(\.string).filter { !$0.isEmpty }
-            guard !texts.isEmpty else { return nil }
-            // Vision は左下が原点。左上が原点に直す
-            let b = observation.boundingBox
-            return MichiOCRLine(texts: texts, box: CGRect(x: b.minX, y: 1 - b.maxY, width: b.width, height: b.height))
-        }
     }
 
     /// 四角を切り出し、一辺 `side` 以下に縮めて JPEG にする

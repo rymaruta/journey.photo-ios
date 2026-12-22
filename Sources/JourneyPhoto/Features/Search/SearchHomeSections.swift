@@ -11,6 +11,8 @@ enum SearchDestination: Hashable {
     case matched(query: String, slugs: [String])
     case spot(slug: String)
     case person(userId: String)
+    /// スクショから見つける（`ScreenshotPlacesView`）
+    case screenshots
 }
 
 /// 探すの最初の画面の「近くの観光スポット」の1行（案A の模型 `.p-near`）。

@@ -12,10 +12,14 @@ enum SpotDirections {
 
     /// 行き先の地点。探し直せれば Apple の地点、だめなら丸めた座標に名前を付けたもの
     static func item(name: String, coords: Photo.Coords) async -> MKMapItem {
-        let found = await AsyncTimeout.firstWithin(seconds: OfficialSpotIndex.directionsTimeout) {
+        await match(name: name, coords: coords)?.item ?? rounded(name: name, coords: coords)
+    }
+
+    /// 名前で探し直せた地点だけ。見つからない・時間切れ・取り消された回は nil（「下見」`SpotLookView` は、丸めた座標かどうかで見せ方を変える）
+    static func match(name: String, coords: Photo.Coords) async -> Found? {
+        await AsyncTimeout.firstWithin(seconds: OfficialSpotIndex.directionsTimeout) {
             await search(name: name, coords: coords).map(Found.init)
         }
-        return found?.item ?? rounded(name: name, coords: coords)
     }
 
     /// 起点と行き先を並べて探すとき（`async let`）の形。探した地点を包んで返す

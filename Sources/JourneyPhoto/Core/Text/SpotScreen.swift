@@ -88,8 +88,10 @@ enum SpotScreen {
         case wish
         /// 旅行プランに入れる（`TripAddSheet`・2026-11-10 札 #521）
         case trip
-        /// アプリの中の地図でこのスポットを開く（`OfficialSpotMapView`）。**札の行の下の1行**（`officialMapRow`）
+        /// アプリの中の地図でこのスポットを開く（`OfficialSpotMapView`）。**札の行の下の段**（`officialMapActions`）
         case map
+        /// 下見（空から見た立体の地図・`SpotLookView`・2026-12-22）。「地図で見る」の右
+        case look
         /// 経路（Apple のマップ・`SpotDirections`）
         case directions
     }
@@ -106,13 +108,19 @@ enum SpotScreen {
     ///    札の行のシェアの枠に「経路」を入れた
     ///
     /// 2026-11-10（札 #521）: 「旅行プランに入れる」を足した。札が4つになると字が切れるので、
-    /// 「地図で見る」は札の行の下の1行へ寄せた（`officialMapRow`）
+    /// 「地図で見る」は札の行の下の段へ寄せた（`officialMapActions`）
     static func officialActions(hasCoords: Bool) -> [OfficialAction] {
         hasCoords ? [.wish, .trip, .directions] : [.wish, .trip]
     }
 
-    /// 札の行の下に「地図で見る」を置くか（座標があるときだけ）
-    static func officialMapRow(hasCoords: Bool) -> Bool { hasCoords }
+    /// 札の行の下の段（座標があるときだけ）。
+    ///
+    /// 2026-12-22 判断: 「下見」は上の札の行に足さず、「地図で見る」と半分ずつ並べる。上に4つ並べると、390 の画面でも
+    /// 札1つが 84pt しかなく「旅行プランに入れる」が入らない（全部が縦に積まれて頁が 200pt ほど長くなる）。
+    /// どちらも場所を地図で見る操作なので同じ段に置き、頁の長さも変わらない
+    static func officialMapActions(hasCoords: Bool) -> [OfficialAction] {
+        hasCoords ? [.map, .look] : []
+    }
 
     /// 小見出し（モックの "PHOTO SPOT"）。
     ///

@@ -181,7 +181,16 @@ struct OfficialSpotView: View {
                                                          siteBase: AppConfig.siteBaseURL))
     }
 
+    /// 「見どころを聞く」の持ち主（2026-12-22）。場所ごとに分ける（近くの観光スポットのページを重ねて開ける）
+    private var talkOwner: SpotTalkReader.Owner { SpotTalkReader.Owner(screen: "spot.\(spot.slug)", place: spot.slug) }
+
     var body: some View {
+        page
+            .safeAreaInset(edge: .bottom, spacing: 0) { SpotTalkBand(screen: talkOwner.screen) }
+            .modifier(SpotTalkScreen())
+    }
+
+    private var page: some View {
         ScrollView {
             // v2（2026-10-14）: 間は 20 で一つにそろえる（板 SpotDetail は頭の段 12・節の間 32。
             // 下書きの帯・説明の帯が節の間に挟まるので、一つの値にした）
@@ -554,8 +563,14 @@ struct OfficialSpotView: View {
                 ActionRowFitProbe(identifier: "spot.official.fit",
                                   titles: SpotScreen.officialActions(hasCoords: spot.coords != nil).map(Self.actionTitle))
             }
-            if SpotScreen.officialMapRow(hasCoords: spot.coords != nil) {
-                actionButton(.map)
+            // 字は縮めない（`scale: 1`）。大きな文字で半分に入らなくなったら縦に積む
+            let mapActions = SpotScreen.officialMapActions(hasCoords: spot.coords != nil)
+            if !mapActions.isEmpty {
+                ActionTilesLayout(scale: 1) {
+                    ForEach(mapActions, id: \.self) { action in
+                        actionButton(action)
+                    }
+                }
             }
         }
         .padding(.horizontal, JPSpace.m)
@@ -568,6 +583,7 @@ struct OfficialSpotView: View {
         case .wish: return L("行きたい", "Want to go")
         case .trip: return L("旅行プランに入れる", "Add to trip")
         case .map: return L("地図で見る", "View on map")
+        case .look: return SpotLook.entryTitle
         case .directions: return L("経路", "Directions")
         }
     }
@@ -608,14 +624,19 @@ struct OfficialSpotView: View {
             .buttonStyle(.plain)
             .accessibilityIdentifier("spot.official.trip")
         case .map:
-            // アプリの中の地図（マイページ・探すの「地図で見る」と同じくアプリの中・2026-10-11）。札の行の下の1行
+            // アプリの中の地図（マイページ・探すの「地図で見る」と同じくアプリの中・2026-10-11）。札の行の下の段の左
             NavigationLink {
                 OfficialSpotMapView(spot: shown)
             } label: {
-                SpotDetailParts.mapRowLabel(title: L("地図で見る", "View on map"))
+                SpotDetailParts.mapRowLabel(title: L("地図で見る", "View on map"), chevron: false)
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("spot.official.map")
+        case .look:
+            // 空から見た立体の地図で、まわりを確かめる（全画面・2026-12-22）
+            if let coords = spot.coords {
+                SpotLookEntry(spot: shown, coords: coords)
+            }
         case .directions:
             // 外の地図（Apple のマップ）へ出るのはここだけ。名前で探し直してから開く（`SpotDirections`）
             Button {
@@ -740,7 +761,9 @@ struct OfficialSpotView: View {
                 VStack(alignment: .leading, spacing: JPSpace.s) {
                     SpotDetailParts.sectionHeader(L("この観光スポットの魅力", "What makes it special"),
                                                   eyebrow: SpotScreen.sectionEyebrow(.about).text,
-                                                  spoken: SpotScreen.sectionEyebrow(.about).spoken)
+                                                  spoken: SpotScreen.sectionEyebrow(.about).spoken) {
+                        SpotTalkButton(owner: talkOwner, source: body, look: .heading)
+                    }
                     if let text = body.description {
                         Text(text)
                             .font(JPFont.body)
@@ -1443,6 +1466,7 @@ struct OfficialSpotView: View {
         Button {
             // 「最初の1枚」と言ってよいかは、押した時点で0枚と読めていたかで決める（`FirstPhoto.announces`）
             firstAtOpen = FirstPhoto.announces(photosKnown: photosKnown, count: linked.count) && !postedHere
+            SpotTalkReader.shared.stop()
             showUpload = true
         } label: {
             Label(Self.postLabel(hasLinked: !linked.isEmpty), systemImage: "camera")

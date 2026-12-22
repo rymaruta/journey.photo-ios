@@ -2,6 +2,79 @@
   "_comment": "「新しくなったこと」の中身（WhatsNew.swift）。版ごとに1つ足す。version はその項目が初めて入る版（MARKETING_VERSION）。新しい版を上に。destination は home / search / map / mypage（下の札）か passBook / visitedMap / tripPlans（ホームに積む画面）のどれか（無ければ説明だけ）。symbol は SF Symbols の名前。announce: true を付けた版だけ起動でシートを出す（無ければホームの印だけ・札 #628。大きく変わる版にだけ付ける、決めるのは owner）",
   "releases": [
     {
+      "version": "1.5.39",
+      "date": "2026-12-22",
+      "items": [
+        {
+          "symbol": "figure.walk.motion",
+          "title": { "ja": "いまから回る", "en": "Go now" },
+          "detail": { "ja": "「探す」の「近くの観光スポット」から、日の入りまでに行ける所を順番に出します。そのまま今日の旅行プランになります。", "en": "From nearby photo spots in Search, get a route you can finish before sunset, ready as today's plan." },
+          "destination": "search"
+        },
+        {
+          "symbol": "text.viewfinder",
+          "title": { "ja": "スクショから行きたい場所へ", "en": "Places from screenshots" },
+          "detail": { "ja": "旅のスクショを選ぶと、写っている名前から観光スポットを見つけて、まとめて「行きたい場所」に入れられます。読むのは iPhone の中だけです。", "en": "Pick travel screenshots and we find the photo spots named in them, so you can save them all at once. Text is read only on your iPhone." },
+          "destination": "search"
+        },
+        {
+          "symbol": "mappin.and.ellipse",
+          "title": { "ja": "着いたら、そこの案内に", "en": "A guide when you arrive" },
+          "detail": { "ja": "「旅のいま」で「着いた」を押すと、見どころと写真が出て、そのまま構図を重ねて撮れます。", "en": "Tap I'm here in Trip now to see highlights and photos, and line up your shot right there." },
+          "destination": "tripPlans"
+        },
+        {
+          "symbol": "paintbrush",
+          "title": { "ja": "1枚の色を、ほかの写真にも", "en": "One look for every photo" },
+          "detail": { "ja": "投稿の前に1枚の色を直すと、ほかの写真も同じ色にできます。気に入らなければ、その場で元に戻せます。", "en": "Edit the color of one photo and use the same look on the rest. Undo it on the spot if you change your mind." }
+        },
+        {
+          "symbol": "arrow.triangle.2.circlepath.camera",
+          "title": { "ja": "あの日と同じ場所で、もう一度", "en": "Same place, years later" },
+          "detail": { "ja": "前に撮った場所で「構図を重ねて撮る」を開くと、その時の自分の写真を薄く重ねて撮れます。撮ったあとは、指で動かして見くらべられます。使うのは iPhone の中の写真だけです。", "en": "Open the guided camera where you took a photo before and line up the new shot with the old one, then drag to compare. Only photos on your iPhone are used." }
+        },
+        {
+          "symbol": "square.stack",
+          "title": { "ja": "似た写真は、いい1枚だけ", "en": "Similar photos, stacked" },
+          "detail": { "ja": "「旅の下書き」と「今日撮った写真」で、似た写真を1つに重ね、いちばんきれいに撮れた1枚を選んでおきます。押せば見くらべて選び直せます。", "en": "In trip drafts and today's photos, similar shots are stacked with the best one picked for you. Tap a stack to compare and change it." },
+          "destination": "home"
+        },
+        {
+          "symbol": "point.topleft.down.to.point.bottomright.curvepath",
+          "title": { "ja": "同じ順で旅行プランに", "en": "Follow someone's trip" },
+          "detail": { "ja": "ほかの人の「旅の一冊」の下から、同じ場所を同じ順で自分の旅行プランに入れられます。日にちは自分で選べます。", "en": "At the bottom of someone's trip book, turn the same places in the same order into your own plan. You pick the dates." }
+        },
+        {
+          "symbol": "lasso",
+          "title": { "ja": "地図を囲んで旅を作る", "en": "Circle spots on the map" },
+          "detail": { "ja": "旅行プランを作るとき、地図を指でぐるっと囲むと、中の観光スポットをまとめて選べます。", "en": "When you make a trip plan, draw a circle on the map to pick all the photo spots inside." },
+          "destination": "tripPlans"
+        },
+        {
+          "symbol": "arrow.triangle.branch",
+          "title": { "ja": "途中で寄れる所", "en": "Stops along the way" },
+          "detail": { "ja": "旅行プランの場所と場所の間に、遠回りの少ない観光スポットが出ます。増える車の時間を見て、そのまま間に入れられます。", "en": "Between two stops in your plan, see photo spots that add little driving, and drop them right in." },
+          "destination": "tripPlans"
+        },
+        {
+          "symbol": "rotate.3d",
+          "title": { "ja": "行く前に、まわりを下見", "en": "Look around before you go" },
+          "detail": { "ja": "観光スポットの「下見」で、空から見た立体の地図がまわりをゆっくり回ります。地上の写真がある所は、そちらも見られます。", "en": "Tap Look around on a photo spot to circle it from above in 3D. Street-level views show where available." },
+          "destination": "search"
+        },
+        {
+          "symbol": "speaker.wave.2",
+          "title": { "ja": "見どころを聞く", "en": "Listen to highlights" },
+          "detail": { "ja": "着いた所の案内と観光スポットのページで、見どころを声で聞けます。景色を見ながら歩けます。", "en": "Hear a spot's highlights read aloud while you walk. For now this works when the app is in Japanese." }
+        },
+        {
+          "symbol": "bubble.left.and.bubble.right",
+          "title": { "ja": "コメントに続けて返す", "en": "Reply to comments one by one" },
+          "detail": { "ja": "まだ返していないコメントが2件以上あるとき、「お知らせ」の一番上から1件ずつ続けて返せます。", "en": "When two or more comments are waiting, answer them one after another from the top of Notifications." }
+        }
+      ]
+    },
+    {
       "version": "1.5.38",
       "date": "2026-12-22",
       "items": [

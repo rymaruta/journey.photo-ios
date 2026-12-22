@@ -80,6 +80,9 @@ struct TripPlanDetailView: View {
     @State private var reordering = false
     /// 開いている区間のシート
     @State private var legTarget: LegTarget?
+    /// 途中で寄れる所（区間の鍵ごと・`TripVia`）と、開いているシート
+    @State private var viaFound: [String: [TripVia.Candidate]] = [:]
+    @State private var viaTarget: TripVia.Target?
     /// 「日付」のシート（2026-11-16 判断・使い勝手の見直し A5）
     @State private var editingDates = false
     /// 今日の日まで送ったか（開いたときの1回だけ。あとで日程が変わっても送り直さない）
@@ -421,10 +424,7 @@ struct TripPlanDetailView: View {
         .aiAnswerReport($aiReportTarget)
         .sheet(item: $aiSwap) { target in
             let note = aiNotes.note(planId)
-            let used = Set(days.flatMap(\.items).compactMap { item -> String? in
-                if case .spot(let id, _) = item { return id }
-                return nil
-            })
+            let used = TripPlanEdit.spotIds(in: days)
             TripAISwapSheet(spot: target.spot,
                             choices: TripAISwap.choices(for: target.spot, candidates: note?.candidates ?? [], used: used),
                             pick: { swapAI(target, to: $0) })
@@ -816,9 +816,7 @@ struct TripPlanDetailView: View {
 
     /// 詳細（季節の文・時刻帯）を重ねる撮影スポット（日程にある・行きたいに入っていて、まだ索引だけのもの）
     private var planSpotsNeedingDetails: [OfficialSpot] {
-        let ids = Set(days.flatMap(\.items).compactMap { item -> String? in
-            if case .spot(let id, _) = item { return id } else { return nil }
-        })
+        let ids = TripPlanEdit.spotIds(in: days)
         // 候補のシートの季節の一文のために、「行きたい」の撮影スポットも（ふつうは数か所）
         let wanted = wishlist.spotIds
         let index = self.index
@@ -900,6 +898,9 @@ struct TripPlanDetailView: View {
         .task(id: layout.key) { requestTravel(layout.all) }
         // 電波なしの札の「Pro か」（サーバーが決める・読めなければ nil）。札を置かない間も読む（`offlineSlot`）
         .task { offlinePro = (try? await environment.profiles.myProfile())?.isPro }
+        // 途中で寄れる所（索引を読んでから。AI の候補だけで数えると、あとで数が変わる）
+        .modifier(TripViaFinder(key: TripVia.Key(legs: layout.all, index: gotIndex ? index : [], days: days), found: $viaFound))
+        .sheet(item: $viaTarget) { viaSheet($0) }
     }
 
     /// 日程の画面の中身（`ScrollViewReader` の中・今日の日まで送るため proxy を受ける）
@@ -1276,7 +1277,7 @@ struct TripPlanDetailView: View {
                                sun: sun, toTimes: resolved.indices.contains(ii) ? resolved[ii].times : [],
                                fromTimes: numbers.firstIndex(of: leg.from.number)
                                    .flatMap { resolved.indices.contains($0) ? resolved[$0].times : nil } ?? [],
-                               date: ymd)
+                               date: ymd, via: viaLink(leg, day: di, numbers: numbers))
                         // 時刻の列のぶん右へ（区間の縦の線を番号の丸にそろえる。区間の行の左には時刻を置かない）
                         .padding(.leading, timesInset)
                     } else if ii > 0 {
@@ -1373,11 +1374,11 @@ struct TripPlanDetailView: View {
 
 
     private func legRow(_ leg: TripTravel.Leg, estimates: [TripTravel.Estimate], sun: TripDraft.Sun?,
-                        toTimes: [String], fromTimes: [String], date: String?) -> some View {
+                        toTimes: [String], fromTimes: [String], date: String?, via: TripLegRow.Via?) -> some View {
         let modes = TripTravel.modes(for: leg, transitAvailable: TravelEstimator.transitAvailable)
         let settled = travel.isSettled(leg, modes: modes)
         return TripLegRow(leg: leg, estimates: estimates, settled: settled,
-                          offline: isOffline, throttled: travel.throttled) {
+                          offline: isOffline, throttled: travel.throttled, via: via) {
             legTarget = LegTarget(leg: leg, estimates: estimates,
                                   mode: TripTravel.mapsMode(estimates, leg: leg, settled: settled),
                                   sun: sun, destinationTimes: toTimes,
@@ -1385,6 +1386,43 @@ struct TripPlanDetailView: View {
                                   long: TripTravel.showsAsLong(leg, estimates: estimates, settled: settled),
                                   date: date)
         }
+    }
+
+    // MARK: - 途中で寄れる所（`TripVia`）
+
+    /// 区間の行の「途中に3か所」。寄れる所の無い区間は nil
+    private func viaLink(_ leg: TripTravel.Leg, day di: Int, numbers: [Int]) -> TripLegRow.Via? {
+        guard let candidates = viaFound[leg.key], days.indices.contains(di),
+              TripVia.offers(leg, estimates: estimates(for: leg), settled: travel.isSettled(leg)),
+              let target = TripVia.target(leg, day: di, items: days[di].items, numbers: numbers, candidates: candidates)
+        else { return nil }
+        return TripLegRow.Via(count: candidates.count) { viaTarget = target }
+    }
+
+    private func viaSheet(_ target: TripVia.Target) -> some View {
+        let leg = target.leg
+        let rate = TripVia.minutesPerKm(leg, estimates: estimates(for: leg), settled: travel.isSettled(leg))
+        return NavigationStack {
+            TripViaSheet(target: target, rows: TripVia.rows(target, in: days, minutesPerKm: rate) { coords(of: $0) }, days: days,
+                         onAdd: { addVia($0, to: target) }, onUndo: { undoVia($0, day: target.day) })
+        }
+        .jpSheetDetents([.medium, .large])
+    }
+
+    /// 2点の間に入れる。時刻は `days` から組み直り、保存は自動
+    private func addVia(_ spot: OfficialSpot, to target: TripVia.Target) -> Bool {
+        guard let next = TripVia.inserting(spot, target: target, in: days, coordsOf: { coords(of: $0) }) else { return false }
+        apply(next, said: L("「\(spot.name)」を入れました", "Added \(spot.name)"))
+        return true
+    }
+
+    private func undoVia(_ row: TripVia.Row, day: Int) {
+        guard let next = TripPlanSearch.undoing(row.item, day: day, in: days) else { return }
+        apply(next, said: L("「\(row.spot.name)」を取り消しました", "Removed \(row.spot.name)"))
+    }
+
+    private func coords(of item: TripItem) -> Photo.Coords? {
+        TripDraft.place(for: item, lookup: lookup, places: places).coords
     }
 
     // MARK: - 運ぶ

@@ -111,6 +111,80 @@ final class UploadPhotoEditTests: XCTestCase {
         XCTAssertFalse(UploadEditRules.needsExport(model.items[0].recipe))
     }
 
+    // MARK: - 1枚の色を、ほかの写真にも（`LookSpread`・2026-12-22）
+
+    private let dusk = PhotoRecipe(preset: .init(id: "dusk", strength: 0.8))
+
+    /// 色だけを写す。切り抜きは写す先のもの、自分で直した写真は変えない。「元に戻す」で全部戻る
+    @MainActor
+    func testLookSpreadsToTheOthersAndComesBack() {
+        let model = model()
+        model.items = (0..<4).map { _ in PendingPhoto(prepared: original()) }
+        let ids = model.items.map(\.id)
+        var turned = PhotoRecipe()
+        turned.geometry.quarterTurns = 1
+        model.items[1].recipe = turned
+        model.items[2].recipe = PhotoRecipe(exposure: 0.4)
+
+        var edited = dusk
+        edited.geometry.quarterTurns = 2
+        model.finishEdit(ids[0], recipe: edited)
+        XCTAssertEqual(model.lookBar, .offer(count: 2), "自分で直した写真まで数えている")
+
+        model.spreadLook()
+        XCTAssertEqual(model.items[1].recipe.preset?.id, "dusk")
+        XCTAssertEqual(model.items[1].recipe.geometry, turned.geometry, "切り抜きや回転まで写している")
+        XCTAssertEqual(model.items[2].recipe, PhotoRecipe(exposure: 0.4))
+        XCTAssertEqual(model.items[3].recipe.geometry, .identity)
+        XCTAssertEqual(model.items[3].recipe.preset?.id, "dusk")
+        XCTAssertEqual(model.lookBar, .done(count: 2))
+
+        // 色を変えずに「完了」を押しても、「元に戻す」は残る
+        model.finishEdit(ids[2], recipe: PhotoRecipe(exposure: 0.4))
+        XCTAssertEqual(model.lookBar, .done(count: 2))
+        // 写したあとに自分で直した写真は、戻さない
+        model.applyEdit(ids[3], recipe: PhotoRecipe(contrast: 0.2))
+        XCTAssertEqual(model.lookBar, .done(count: 1))
+        model.undoLookSpread()
+        XCTAssertEqual(model.items[1].recipe, turned)
+        XCTAssertEqual(model.items[3].recipe, PhotoRecipe(contrast: 0.2))
+        XCTAssertEqual(model.items[0].recipe.preset?.id, "dusk", "元の1枚まで戻している")
+        XCTAssertNil(model.lookBar)
+    }
+
+    /// 同じ1枚をもう一度直したら、前に写した写真にも新しい色を写せる
+    @MainActor
+    func testLookCanBeReplacedAfterSpreading() {
+        let model = model()
+        model.items = (0..<3).map { _ in PendingPhoto(prepared: original()) }
+        let first = model.items[0].id
+        model.finishEdit(first, recipe: dusk)
+        model.spreadLook()
+        model.finishEdit(first, recipe: PhotoRecipe(preset: .init(id: "sumi", strength: 1)))
+        XCTAssertEqual(model.lookBar, .offer(count: 2))
+        model.spreadLook()
+        XCTAssertEqual(model.items.map { $0.recipe.preset?.id }, ["sumi", "sumi", "sumi"])
+    }
+
+    /// 切り抜いただけ、色を元に戻した、1枚だけの投稿では出さない
+    @MainActor
+    func testLookIsNotOfferedWithoutAColorChange() {
+        let model = model()
+        model.items = [PendingPhoto(prepared: original()), PendingPhoto(prepared: original())]
+        let first = model.items[0].id
+        var turned = PhotoRecipe()
+        turned.geometry.quarterTurns = 1
+        model.finishEdit(first, recipe: turned)
+        XCTAssertNil(model.lookBar)
+        model.finishEdit(first, recipe: dusk)
+        XCTAssertEqual(model.lookBar, .offer(count: 1))
+        model.finishEdit(first, recipe: .identity)
+        XCTAssertNil(model.lookBar)
+        model.items.removeLast()
+        model.finishEdit(first, recipe: dusk)
+        XCTAssertNil(model.lookBar)
+    }
+
     // MARK: - 送るとき
 
     /// 編集した写真は**元から書き出したもの**を置く。サムネも書き出しのもの、代表色は取り直し、

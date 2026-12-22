@@ -33,6 +33,8 @@ public final class CGColorSpace {
     public static let extendedLinearDisplayP3: CFString = "kCGColorSpaceExtendedLinearDisplayP3"
 }
 public func CGColorSpaceCreateDeviceRGB() -> CGColorSpace { CGColorSpace() }
+/// 明るさだけの色空間（本物と同じ・似た写真のぶれの見積もり）
+public func CGColorSpaceCreateDeviceGray() -> CGColorSpace { CGColorSpace() }
 
 public struct CGBitmapInfo: OptionSet {
     public let rawValue: UInt32
@@ -41,6 +43,7 @@ public struct CGBitmapInfo: OptionSet {
 }
 
 public enum CGImageAlphaInfo: UInt32 {
+    case none = 0
     case premultipliedLast = 1
     case noneSkipLast = 6
 }

@@ -53,8 +53,9 @@ enum ComposeGuide {
 
     /// 左右に払ったときの行き先。**左へ払う＝次・右へ払う＝前**（写真の送りと同じ向き）。
     /// 短い払いは切り替えない（濃さのスライダーや撮影の指と紛れないように）
-    static func swiped(index: Int, count: Int, translationWidth: Double) -> Int {
-        guard count > 1, abs(translationWidth) >= swipeThreshold else { return normalized(index, count: count) }
+    static func swiped(index: Int, count: Int, translationWidth: Double,
+                       threshold: Double = ComposeGuide.swipeThreshold) -> Int {
+        guard count > 1, abs(translationWidth) >= threshold else { return normalized(index, count: count) }
         return translationWidth < 0 ? next(after: index, count: count) : previous(before: index, count: count)
     }
 

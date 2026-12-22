@@ -624,9 +624,12 @@ final class UploadViewModel: ObservableObject {
     @Published var writesPerPhoto = false
 
     /// 撮影地・題・説明を1組だけにしているか（`UploadSharedFields.sharesFields`）
-    var sharesFields: Bool {
+    var sharesFields: Bool { sharesFields(count: items.count) }
+
+    /// `count` 枚のとき、欄を1組にするか
+    private func sharesFields(count: Int) -> Bool {
         // 2026-11-18（確かめ役の指摘）: 旅の写真からの投稿は1組に畳まない（何か所も回った旅が、全部1枚目の撮影地になる）
-        UploadSharedFields.sharesFields(grouping: groupsAsOnePost && !fromTripImport, count: items.count, perPhoto: writesPerPhoto,
+        UploadSharedFields.sharesFields(grouping: groupsAsOnePost && !fromTripImport, count: count, perPhoto: writesPerPhoto,
                                         ownText: UploadSharedFields.hasOwnText(items))
     }
 
@@ -874,6 +877,8 @@ final class UploadViewModel: ObservableObject {
     private var stagedEdits: [UUID: (recipe: PhotoRecipe, dominantColor: String?)] = [:]
     /// 帯のサムネの編集後を描いている仕事（写真ごと。編集し直したら前のを捨てる）
     private var stripRenders: [UUID: Task<Void, Never>] = [:]
+    /// 「ほかの写真も同じ色に」の元（`UploadViewModel+LookSpread`）
+    @Published var lookOffer: LookOffer?
     /// ライブラリの写真を読む口。**試験でだけ差し替える**——シミュレータでは
     /// 本物の写真ライブラリに問い合わせるので、「読めなかった」回を決まった形で作れない
     var loadPickedData: (PhotosPickerItem) async throws -> Data? = { item in
@@ -1775,11 +1780,26 @@ final class UploadViewModel: ObservableObject {
                 // 「全部読めなかった」の文言が、今の状態と合わないまま残る
                 self.errorMessage = UploadSummary.afterCapture(unreadable: self.unreadable.count,
                                                                songFailures: self.songFailuresShown)
+                if let earlier = capture.earlierPhotoId { await self.loadEarlierPhoto(earlier) }
             case .failure(let error):
                 self.songFailuresShown = 0
                 self.errorMessage = (error as? LocalizedError)?.errorDescription
                     ?? L("写真を読み込めませんでした", "Couldn't load the photo")
             }
+        }
+    }
+
+    /// 「2枚で投稿する」の、前に撮った写真（2026-12-22）。**撮った1枚を並べてから**読み、その前（先頭）に差し込む。
+    /// 前の写真が iCloud にあって遅い・読めないときも、撮った1枚は先に並んでいて失わない。読めなければ
+    /// 写真の一覧の分と同じく「もう一度読み込む」で読み直せる（`loadLibraryAssets`）
+    private func loadEarlierPhoto(_ id: String) async {
+        // 整えている間に「追加」で選んだ写真を読んでいたら、終わるのを待つ（読み込みは1本ずつ）
+        if isLoadingPicked { await loadTask?.value }
+        unreadableAnchors[id] = UnreadableOrder.Anchor(after: nil)
+        let loaded = await loadLibraryAssets([id])
+        // 受けてもらえなかった・途中で選び直された。黙って1枚にしない
+        if !loaded, !unreadableAssets.contains(id), !items.contains(where: { $0.pickerItem?.itemIdentifier == id }) {
+            unreadableAssets.append(id)
         }
     }
 
@@ -1808,8 +1828,10 @@ final class UploadViewModel: ObservableObject {
     /// 編集画面の「完了」。**その写真だけ**にレシピを入れ、帯のサムネの編集後を描き直す。
     /// 開けない写真（`editLockReason`）・もう並びに居ない写真には何もしない（false）。
     /// 画面の `.disabled` は次の描画まで効かないので、ここでも確かめる
+    ///
+    /// - Parameter earlier: 先に描く仕事（何枚も続けて直すとき、1枚ずつ順に描く）
     @discardableResult
-    func applyEdit(_ photoId: UUID, recipe: PhotoRecipe) -> Bool {
+    func applyEdit(_ photoId: UUID, recipe: PhotoRecipe, after earlier: Task<Void, Never>? = nil) -> Bool {
         guard editLockReason(for: photoId) == nil,
               let index = items.firstIndex(where: { $0.id == photoId }) else { return false }
         let next = recipe.sanitized
@@ -1823,6 +1845,8 @@ final class UploadViewModel: ObservableObject {
         let read = items[index].editSourceReader
         let render = renderStripPreview
         stripRenders[photoId] = Task { [weak self] in
+            await earlier?.value
+            guard !Task.isCancelled else { return }
             let image = await Task.detached(priority: .userInitiated) {
                 render(read(), next)
             }.value
@@ -1835,6 +1859,9 @@ final class UploadViewModel: ObservableObject {
         }
         return true
     }
+
+    /// 帯のサムネを描いている仕事（続けて描く順番のため）
+    func stripRender(_ photoId: UUID) -> Task<Void, Never>? { stripRenders[photoId] }
 
     /// 送る1枚。**編集してあれば元から書き出したもの**（`UploadEditRules.needsExport`）、
     /// 無編集なら整えた `prepared` のまま。書き出しは画面の処理の外で
@@ -2477,16 +2504,20 @@ final class UploadViewModel: ObservableObject {
     /// 同じ写真の後ろを待っている読めなかった写真は、この写真の後ろへ付け替える（読み直しは選んだ順に進むので、
     /// 待っているのはこの写真より後ろの写真。前の写真がまた読めなかったときだけ、この写真の後ろへ回る——割り切り）。
     /// 🔴 1組だけ書いている間に先頭へ入るなら、書いた撮影地・題・説明を新しい先頭へ写す（欄は先頭の写真のもの・
-    /// `loadPicked` で先頭を外すときと同じ）。写した欄を撮影地の引き直しで上書きしない
+    /// `loadPicked` で先頭を外すときと同じ）。写した欄を撮影地の引き直しで上書きしない。
+    /// 1枚だけの所へ先頭が入る回も同じ（「2枚で投稿する」で、前の写真を待つ間に書いた題が2枚目だけに残らない・2026-12-22）
     private func insert(_ photo: PendingPhoto, at anchor: UnreadableOrder.Anchor) {
         var photo = photo
         let index = UnreadableOrder.insertIndex(items: items.map(\.id), anchor: anchor)
         for (id, other) in unreadableAnchors where other == anchor {
             unreadableAnchors[id] = UnreadableOrder.Anchor(after: photo.id)
         }
-        if index == 0, sharesFields, let lead = items.first {
+        if index == 0, sharesFields(count: items.count + 1), let lead = items.first {
             photo.copySharedFields(from: lead)
             items.insert(photo, at: 0)
+            // 写しても撮影地が空なら（位置を持たないカメラの1枚が先頭だった）、この写真の位置から引く。
+            // 入っている・本人が空にしたときは引かない（`startPlaceLookup`）
+            startPlaceLookup(for: photo)
             return
         }
         if let spot, spot.covers(photo.prepared) {
@@ -3033,6 +3064,7 @@ final class UploadViewModel: ObservableObject {
         placeTasks = [:]
         stripRenders.values.forEach { $0.cancel() }
         stripRenders = [:]
+        lookOffer = nil
         items = []
         groupId = nil
         song = nil

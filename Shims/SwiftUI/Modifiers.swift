@@ -196,7 +196,13 @@ public struct AnyTransitionShim {
     public static func scale(scale: Double, anchor: UnitPoint = .center) -> AnyTransitionShim { AnyTransitionShim() }
     public static func offset(x: Double = 0, y: Double = 0) -> AnyTransitionShim { AnyTransitionShim() }
     public func combined(with other: AnyTransitionShim) -> AnyTransitionShim { self }
+    /// 本物の `AnyTransition.modifier(active:identity:)`・`asymmetric(insertion:removal:)`・`animation(_:)`
+    /// （2026-12-22「旅のいま」の札がめくれるように替わる）
+    @MainActor public static func modifier<E: ViewModifier>(active: E, identity: E) -> AnyTransitionShim { AnyTransitionShim() }
+    public static func asymmetric(insertion: AnyTransitionShim, removal: AnyTransitionShim) -> AnyTransitionShim { AnyTransitionShim() }
+    public func animation(_ animation: Animation?) -> AnyTransitionShim { self }
 }
+public typealias AnyTransition = AnyTransitionShim
 
 public struct ControlSizeShim {
     public static let large = ControlSizeShim()

@@ -30,6 +30,8 @@ public enum CLAuthorizationStatus {
 
 open class CLLocation: NSObject {
     public let coordinate: CLLocationCoordinate2D
+    /// どれだけ外れうるか（m・負なら使えない位置。本物と同じ）
+    public let horizontalAccuracy: CLLocationAccuracy = 0
     /// 取れた時刻（すれちがいが「新しい位置か」を見る・2026-10-16）
     public let timestamp: Date
     public init(latitude: CLLocationDegrees, longitude: CLLocationDegrees) {
@@ -61,6 +63,12 @@ open class CLLocationManager: NSObject {
     public func requestLocation() {}
     /// 最後に取れた位置（取りにいかない・すれちがいの粗い場所に使う・2026-10-16）
     public var location: CLLocation? { nil }
+}
+
+/// 地理の範囲（本物の `CLRegion`・円は `CLCircularRegion`）。地点の広さを読む（「下見」・2026-12-22）
+open class CLRegion: NSObject {}
+open class CLCircularRegion: CLRegion {
+    open var radius: CLLocationDistance { 0 }
 }
 
 /// 地名（住所の部品）。使うのは市区町村と都道府県と、その土地の時間帯
