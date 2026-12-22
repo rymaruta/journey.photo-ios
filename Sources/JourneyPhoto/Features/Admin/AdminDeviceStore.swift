@@ -115,6 +115,13 @@ struct AdminDeviceStore {
 
     func save(_ log: AdminActionLog) { write(log, logKey) }
 
+    /// 退会した人の控えを消す（`AccountLocalData`）
+    static func removeData(for userId: String, defaults: UserDefaults = .standard) {
+        let store = AdminDeviceStore(defaults: defaults, userId: userId)
+        defaults.removeObject(forKey: store.reviewKey)
+        defaults.removeObject(forKey: store.logKey)
+    }
+
     private func read<T: Decodable>(_ key: String) -> T? {
         guard let data = defaults.data(forKey: key) else { return nil }
         let decoder = JSONDecoder()

@@ -2,6 +2,33 @@
   "_comment": "「新しくなったこと」の中身（WhatsNew.swift）。版ごとに1つ足す。version はその項目が初めて入る版（MARKETING_VERSION）。新しい版を上に。destination は home / search / map / mypage（下の札）か passBook / visitedMap / tripPlans（ホームに積む画面）のどれか（無ければ説明だけ）。symbol は SF Symbols の名前。announce: true を付けた版だけ起動でシートを出す（無ければホームの印だけ・札 #628。大きく変わる版にだけ付ける、決めるのは owner）",
   "releases": [
     {
+      "version": "1.5.37",
+      "date": "2026-12-22",
+      "items": [
+        {
+          "symbol": "plus.circle.dashed",
+          "title": { "ja": "今日の写真からすぐストーリー", "en": "Stories from today's photos" },
+          "detail": { "ja": "ホームの「今日撮った写真」で「ストーリーにする」を押すと、場所ごとにまとまった写真から選べます。写真と撮影地が入った状態で、作る画面が開きます。", "en": "Tap Make a story on Today's photos on Home and pick a set by place. The editor opens with your photos and the place already added." },
+          "destination": "home"
+        },
+        {
+          "symbol": "sun.horizon",
+          "title": { "ja": "撮った時間帯のスタンプ", "en": "Time of day stickers" },
+          "detail": { "ja": "ストーリーのスタンプに「日の入りの12分前」や「ゴールデンアワー」が出ます。写真を撮った時刻と場所から決まるので、あとから載せても正しい時間です。", "en": "Story stickers now include lines like 12 min before sunset or Golden hour. They come from when and where you took the photo, so they stay right even if you share later." }
+        },
+        {
+          "symbol": "speaker.wave.2",
+          "title": { "ja": "ストーリーの音と送信が分かりやすく", "en": "Clearer story sound and sending" },
+          "detail": { "ja": "見ているストーリーの音は、上のスピーカーを1回押すと消えます。送っている間や送れなかったときは、どの画面にいてもお知らせします。", "en": "Tap the speaker at the top to mute a story. You also see when a story is sending or couldn't be sent, whichever screen you are on." }
+        },
+        {
+          "symbol": "arrow.clockwise",
+          "title": { "ja": "しばらくぶりに開いても新しい", "en": "Up to date when you come back" },
+          "detail": { "ja": "長く離れて戻ると、ホームの写真が新しくなります。Webでのブロックやいいねも、アプリを終了しなくても反映されます。行きたい場所は500か所になると、入れる前にお知らせします。", "en": "Home shows new photos when you return after a while, and blocks and likes from the web appear without restarting. If you reach 500 places in Want to go, we tell you before adding more." }
+        }
+      ]
+    },
+    {
       "version": "1.5.36",
       "date": "2026-12-22",
       "items": [

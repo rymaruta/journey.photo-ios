@@ -312,7 +312,7 @@ struct MyPageView: View {
         .onChange(of: wishlist.spotIds) { _, next in
             if isOnScreen { wishIds = next }
         }
-        // 起動時の同期（`syncSaves`）が後から届いたぶんは拾う。**増えたときだけ**
+        // 起動時・裏から戻ったときの同期（`AccountListSync`）が後から届いたぶんは拾う。**増えたときだけ**
         // ——減ったときに取り直すと、詳細でしおりを外した瞬間に詳細が閉じる。
         // **画面に出ている間だけ**（`isOnScreen`）。詳細の上で保存しても
         // 増えるので、そこで取り込むと詳細が閉じる。戻れば `onAppear` が拾う
@@ -552,7 +552,7 @@ struct MyPageView: View {
         // **端末の控えを写すだけ**で、サーバーには聞き直さない——保存の一覧の
         // 読み取りも強い整合でなく（`userList.ts` の `readUserRows`）、外した
         // 直後に入れ替えると外した保存が控えに戻る（いいねで踏んだのと同じ形）。
-        // サーバーに合わせるのは起動時・ログイン時の `syncSaves` だけ
+        // サーバーに合わせるのは`AccountListSync`（起動・ログイン・裏から戻ったとき）だけ
         await loadFeed(force: true)
         refreshSavedIds()
     }

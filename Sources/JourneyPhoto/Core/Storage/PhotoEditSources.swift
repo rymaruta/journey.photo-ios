@@ -8,15 +8,17 @@ import Foundation
 /// 一時フォルダの中の自分のフォルダに置き、写真を外した・投稿した・画面を閉じたら消す。
 ///
 /// - 書けなければ nil（編集は整えた本体を元にする。投稿は止めない）
-/// - アプリが落ちて消し損ねた分は OS が一時フォルダごと片付ける。
-///   2026-10-02 判断: 起動時に掃除はしない（投稿画面が2つ開く経路があると、使っている元まで消す）
+/// - アプリが落ちて消し損ねた分は、次の起動で1日以上前の物だけ片づける（`TempFileSweep`・2026-12-22）。
+///   全部は消さない（起動直後に開いた投稿画面の、使っている元まで消す）
 /// - **MainActor に縛らない箱**（画面のモデルが消えるとき＝`deinit` にも片付けるため）。
 ///   触るのは MainActor の上と、書くときの画面の処理の外（`write` は static）
 final class PhotoEditSources: @unchecked Sendable {
 
+    static let folderName = "photo-edit-sources"
+
     /// 置き場（一時フォルダの中）
     static var directory: URL {
-        FileManager.default.temporaryDirectory.appendingPathComponent("photo-edit-sources", isDirectory: true)
+        FileManager.default.temporaryDirectory.appendingPathComponent(folderName, isDirectory: true)
     }
 
     /// 原本を一時ファイルに書く。**画面の処理の外で呼ぶ**（数 MB を書く）。書けなければ nil

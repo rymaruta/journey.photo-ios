@@ -8,6 +8,12 @@ struct PhotoPlaceHint: Equatable, Sendable {
     var exactCoords: Photo.Coords?
     /// 撮った時刻。EXIF の撮影日時を、時差（`OffsetTimeOriginal`）が書いてあればそれで、無ければ端末の時間帯で読む
     var takenAt: Date?
+    /// `takenAt` が撮った瞬間として確かか（2026-12-21・この写真の光の札 `LightSticker`）。
+    /// 確かなのは、EXIF に時差が書いてあったときと、端末のカメラで撮った時刻（端末の時計）だけ。
+    /// 時差の無い EXIF は端末の時間帯で読むので、旅先の写真は何時間もずれる（日本の端末でパリ 13:00 の写真が朝になる）。
+    /// 写真ライブラリの作成日（`fillingTakenDate`）は保存した時刻のことがあるので確かとしない。
+    /// 撮影地の候補（同じ頃の写真を探す）は数十分の幅で見るので、この印を見ない
+    var takenAtIsExact = false
 }
 
 /// 写真の近くの場所（Apple の地図の地点）

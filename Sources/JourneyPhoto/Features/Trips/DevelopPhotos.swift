@@ -36,8 +36,9 @@ enum DevelopPhotos {
         return (photos, failed)
     }
 
-    /// 端末の写真の本体。画面写真の試験の見本の旅は同梱の絵（`DevelopPreview.sampleData`・ふだんは見本の id が無いので通らない）
-    private static func imageData(for id: String) async -> Data? {
+    /// 端末の写真の本体。画面写真の試験の見本の旅は同梱の絵（`DevelopPreview.sampleData`・ふだんは見本の id が無いので通らない）。
+    /// 今日の写真からストーリーを作る道（`StoryComposerSeed.Photos.library`）も使う
+    static func imageData(for id: String) async -> Data? {
         if let sample = DevelopPreview.sampleData(for: id) { return sample }
         return await PhotoLibrary.imageData(for: id)
     }

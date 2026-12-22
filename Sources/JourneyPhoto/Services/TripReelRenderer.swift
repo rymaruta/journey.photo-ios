@@ -24,6 +24,9 @@ enum TripReelRenderer {
         case writer
     }
 
+    /// 一時ファイルの名前の頭（残った物は `TempFileSweep` が片づける）
+    static let temporaryPrefix = "trip-reel-"
+
     #if os(Linux)
     static func render(_ plan: TripReel.Plan, photos: [Data?], name: String,
                        progress: @escaping @Sendable (Double) -> Void) async throws -> URL {
@@ -44,7 +47,7 @@ enum TripReelRenderer {
         }
         guard shots.count >= TripReel.minimumPhotos else { throw Failure.photos }
 
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("trip-reel-\(safe(name)).mp4")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(temporaryPrefix)\(safe(name)).mp4")
         try? FileManager.default.removeItem(at: url)
         let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
         let input = AVAssetWriterInput(mediaType: .video, outputSettings: [

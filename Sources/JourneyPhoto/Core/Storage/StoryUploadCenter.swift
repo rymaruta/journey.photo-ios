@@ -108,7 +108,10 @@ final class StoryUploadCenter: ObservableObject {
     private var total = 0
     private var send: Send?
     private var onAllSent: (() -> Void)?
-    private var onFailed: ((String) -> Void)?
+    /// 様子の知らせ（`ToastCenter` へ・板 P41 案3）。どの画面の上でも出る
+    private weak var toasts: ToastCenter?
+    /// 試験で出来事を受ける口（渡されていれば `toasts` より先に呼ぶ）
+    var onNotice: ((StoryUploadNotice.Event) -> Void)?
     /// 🔴 **誰の投稿か。** 係はアプリに1つなので、ログインし直した別の人の
     /// トークンで前の人の写真を出してしまわないよう、送る前に毎回照らす
     private var ownerId: String?
@@ -157,10 +160,12 @@ final class StoryUploadCenter: ObservableObject {
     }
 
     /// 起動し直して戻した並びを送る手順を渡す（アプリの起動時に1回）
-    func configure(currentUserId: @escaping () -> String?,
+    func configure(toasts: ToastCenter? = nil,
+                   currentUserId: @escaping () -> String?,
                    send: @escaping Send,
                    discardUpload: @escaping (String) async -> Void,
                    clearDraft: @escaping (String) -> Void = { _ in }) {
+        if let toasts { self.toasts = toasts }
         defaultCurrentUserId = currentUserId
         defaultSend = send
         self.discardUpload = discardUpload
@@ -175,8 +180,7 @@ final class StoryUploadCenter: ObservableObject {
                currentUserId: @escaping () -> String?,
                draftToClear: String? = nil,
                send: @escaping Send,
-               onAllSent: @escaping () -> Void = {},
-               onFailed: @escaping (String) -> Void = { _ in }) -> Bool {
+               onAllSent: @escaping () -> Void = {}) -> Bool {
         guard !isBusy, !jobs.isEmpty, !ownerId.isEmpty else { return false }
         pending = jobs
         self.draftToClear = draftToClear
@@ -185,12 +189,13 @@ final class StoryUploadCenter: ObservableObject {
         self.currentUserId = currentUserId
         self.send = send
         self.onAllSent = onAllSent
-        self.onFailed = onFailed
         // 🔴 **その場で「送信中」にする。** 裏の `Task` が動き出すまで `.idle` のままだと、
         // その隙の二度押しをもう1本として受けてしまう（テストで捕まえた）。
         // 輪もこの瞬間から「送信中…」を出せる
         phase = .sending(done: 0, total: total)
         persist(writingImages: true)
+        // 作る画面はすぐ閉じるので、移った先の画面で「送っています」を出す
+        notice(.sending(done: 0, total: total))
         Task { await run() }
         return true
     }
@@ -209,6 +214,7 @@ final class StoryUploadCenter: ObservableObject {
         guard case .failed = phase, !pending.isEmpty, !needsEditing else { return }
         stopRequested = false
         phase = .sending(done: total - pending.count, total: total)
+        notice(.sending(done: total - pending.count, total: total))
         Task { await run() }
     }
 
@@ -265,6 +271,7 @@ final class StoryUploadCenter: ObservableObject {
     func userChanged(to userId: String?) {
         guard isBusy, userId != ownerId else { return }
         reset()
+        notice(.ended)
     }
 
     private func run() async {
@@ -292,10 +299,13 @@ final class StoryUploadCenter: ObservableObject {
                     reason: L("ログインしてから、もう一度送ってください",
                               "Sign in, then try sending again"))
                 phase = .failed(message: message, remaining: pending.count)
+                // 「送っています」は下ろす（送ってはいない）。失敗の知らせは出さない（上の理由）
+                notice(.ended)
                 return
             }
             guard current == ownerId else {
                 reset()
+                notice(.ended)
                 return
             }
             do {
@@ -313,13 +323,16 @@ final class StoryUploadCenter: ObservableObject {
                 phase = .sending(done: total - pending.count, total: total)
                 removeImage(of: job)
                 persist(writingImages: false)
-                // 本人が「送信をやめる」を押していたら、残りは上げ始めない（送れなかった並びとして持つ）
+                // 本人が「送信をやめる」を押していたら、残りは上げ始めない（送れなかった並びとして持つ）。
+                // 知らせは出さない（輪の確かめで本人が選んだ）
                 if stopRequested, !pending.isEmpty {
                     stopRequested = false
                     phase = .failed(message: StoryQueue.stoppedMessage(posted: total - pending.count, total: total),
                                     remaining: pending.count)
+                    notice(.ended)
                     return
                 }
+                if !pending.isEmpty { notice(.progressed(done: total - pending.count, total: total)) }
             } catch {
                 guard myGeneration == generation else { return }
                 stopRequested = false
@@ -329,8 +342,9 @@ final class StoryUploadCenter: ObservableObject {
                 let message = StoryQueue.partialFailure(posted: total - pending.count,
                                                         total: total, reason: reason)
                 phase = .failed(message: message, remaining: pending.count)
-                // **失敗は知らせる。** ホームの輪が見えない画面にいる人にも届くように
-                onFailed?(message)
+                // **失敗は知らせる。** ホームの輪が見えない画面にいる人にも届くように。
+                // 言葉の判定の断りは「もう一度」を付けない（同じ文では通らない。輪から作る画面へ戻して直す）
+                notice(.failed(message: message, canRetry: !needsEditing))
                 return
             }
         }
@@ -340,8 +354,29 @@ final class StoryUploadCenter: ObservableObject {
             // 起動し直して戻した並び（投稿画面の片づけが無い）
             clearDraft?(draftToClear)
         }
+        let sent = total
         reset()
         finished += 1
+        notice(.posted(total: sent))
+    }
+
+    /// 様子を知らせる（`StoryUploadNotice` が中身を決める）。試験の口があればそちらへ
+    private func notice(_ event: StoryUploadNotice.Event) {
+        if let onNotice {
+            onNotice(event)
+            return
+        }
+        guard let toasts else { return }
+        if let toast = StoryUploadNotice.toast(for: event) {
+            let retry: (() -> Void)? = toast.action == .retry ? { [weak self] in self?.retry() } : nil
+            toasts.show(toast.text, detail: toast.detail, kind: toast.kind,
+                        tag: event.isSending ? .storySending : nil, seconds: toast.seconds,
+                        actionTitle: retry == nil ? nil : PostUploadOutcome.retryAction, action: retry)
+        } else if case .progressed = event {
+            toasts.updateDetail(StoryUploadNotice.progressDetail(for: event), tagged: .storySending)
+        } else {
+            toasts.dismiss(tagged: .storySending)
+        }
     }
 
     private func reset() {
@@ -351,7 +386,6 @@ final class StoryUploadCenter: ObservableObject {
         total = 0
         send = nil
         onAllSent = nil
-        onFailed = nil
         ownerId = nil
         currentUserId = nil
         draftToClear = nil
