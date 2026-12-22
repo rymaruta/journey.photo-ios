@@ -23,6 +23,14 @@ final class EnglishPluralTests: XCTestCase {
         "\\(cap) places a day",                // 1日の上限（`TripPlanService.itemsPerDayMax`）
         "\\(SavedSpotsTrip.selectMax) places", // 選べる上限
         "\\(TripPicker.pickMax) places",       // 選べる上限
+        "\\(UploadViewModel.maxSelection) photos", // 一度に投稿できる上限
+        // まとめて出した投稿（2枚以上のときだけ出す文・`PostBatch`・`EditPhotoChanges+Post`）
+        "Apply to all \\(count) photos",
+        "Delete all \\(count) photos",
+        "This post has \\(post.count) photos",
+        "Deleted \\(done) of \\(total) photos",
+        "Updated \\(done) of \\(total) photos",
+        "Stopped after \\(done) of \\(total) photos", // 何枚か送れて残りがある＝2枚以上
     ]
 
     func testCountedNounsAreSingularWhenOne() throws {

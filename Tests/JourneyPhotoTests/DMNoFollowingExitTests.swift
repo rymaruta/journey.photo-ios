@@ -28,16 +28,16 @@ final class DMNoFollowingExitTests: XCTestCase {
         XCTAssertTrue(empty.contains("EmptyState("), "0人の空の部品が見つからない")
         XCTAssertTrue(empty.contains("GroupPick.offersBrowseWhenNoFollowing(mode)"), "形で一手を出し分けていない")
         XCTAssertTrue(empty.contains("actionTitle: browse ? MyPageEmpty.browseTitle : nil"), "一手の言葉が無い")
-        XCTAssertTrue(empty.contains("TabRouter.shared.openHome()"), "一手がホームへ出ない")
+        XCTAssertTrue(empty.contains("onBrowse?()"), "一手が呼ぶ側へ伝わらない")
         XCTAssertTrue(empty.contains("\"dm.new.emptyBrowse\""), "UI テストの道しるべが無い")
     }
 
-    /// ホームへ移るときは受信箱のシートを下ろす（残ると移った先が見えない）
+    /// ホームへ移るときは受信箱のシートを下ろす（残ると移った先が見えない）。「新しいメッセージ」が上に重なっている間は
+    /// 下ろさないので、先に閉じてから移る（2026-12-21）
     func testGoingHomeClosesTheInboxSheet() throws {
         let root = try AppSources.text("Sources/JourneyPhoto/App/RootView.swift")
-        let messages = slice(root, from: "private var tabsWithMessages: some View {", to: ".sheet(isPresented: $showMessages")
-        XCTAssertTrue(messages.contains(".onChange(of: tabRouter.homeRequests) { _, _ in showMessages = false }"),
-                      "ホームへ移っても受信箱のシートが残る")
+        let home = slice(root, from: ".onChange(of: tabRouter.homeRequests)", to: "select(.home")
+        XCTAssertTrue(home.contains("closeHeaderSheetsIfAlone()"), "ホームへ移っても受信箱のシートが残る")
     }
 
     // MARK: - 下ごしらえ

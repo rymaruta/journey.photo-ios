@@ -47,6 +47,15 @@ enum SpotLight {
         let blocks: [Block]
     }
 
+    /// 旅行プランの日程から開いたときの、その旅の日（2026-12-21 判断: 光の時刻をその日で始める。前は今日の時刻で、
+    /// 旅の日まで矢印を何度も押していた）
+    struct PlanDay: Equatable {
+        /// "YYYY-MM-DD"
+        let ymd: String
+        /// 何日目か（1 から）
+        let number: Int
+    }
+
     /// 日付を送れる幅（今日から前後この日数まで）
     static let maxOffset = 366
 
@@ -78,6 +87,23 @@ enum SpotLight {
         let p = c.dateComponents([.year, .month, .day], from: day)
         guard let y = p.year, let m = p.month, let d = p.day else { return nil }
         return String(format: "%04d-%02d-%02d", y, m, d)
+    }
+
+    /// 見ている日を自分で送る前の始まり（今日から何日先か）。旅の日が今日から先ならその日、過ぎた旅・日付を送れる幅より先・
+    /// 日付の無いプラン（nil）は今日（0）。今日は**その土地の今日**（`sheet` と同じ時刻帯）
+    static func startOffset(for day: PlanDay?, country: String?, timeZone: String? = nil, now: Date) -> Int {
+        guard let day, let zone = SunTimes.timeZone(named: timeZone, country: country),
+              let today = ymd(offset: 0, from: now, in: zone),
+              let from = TripPlanText.date(fromYMD: today), let to = TripPlanText.date(fromYMD: day.ymd),
+              let days = TripPlanText.calendar.dateComponents([.day], from: from, to: to).day,
+              (0...maxOffset).contains(days) else { return 0 }
+        return days
+    }
+
+    /// 日付に添える「旅の2日目」。旅の日を見ているときだけ
+    static func planDayNote(_ day: PlanDay?, showing ymd: String) -> String? {
+        guard let day, day.ymd == ymd else { return nil }
+        return L("旅の\(day.number)日目", "Day \(day.number) of your trip")
     }
 
     /// 日付の札: 「10月3日（土）· 今日」。年が今日と違えば年から（「2027年1月5日（火）」）

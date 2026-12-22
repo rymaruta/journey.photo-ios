@@ -609,14 +609,24 @@ enum OfflineTripText {
         L("電波がありません。保存した内容を出しています", "No signal. Showing what you saved.")
     }
 
+    /// 圏外と判定されていないのに読み込めず、保存した中身を出したときの帯（弱い電波など・2026-12-21）
+    static var unreachableBanner: String {
+        L("読み込めなかったので、保存した内容を出しています", "Couldn't load your trip. Showing what you saved.")
+    }
+
     /// 電波があるときに「見え方を確かめる」で開いた画面の帯
     static var previewBanner: String {
         L("電波がないときは、この内容を出します", "This is what you'll see with no signal.")
     }
 
     /// 帯の2行目「10月9日に保存 · 電波が戻るまでプランは変えられません」
-    static func bannerDetail(savedAt: Date, zone: TimeZone = .current) -> String {
-        L("\(shortDate(savedAt, in: zone))に保存、電波が戻るまでプランは変えられません",
+    /// `unreachable`: 電波が無いとは言い切れないので「読み込めるまで」と言う
+    static func bannerDetail(savedAt: Date, unreachable: Bool = false, zone: TimeZone = .current) -> String {
+        if unreachable {
+            return L("\(shortDate(savedAt, in: zone))に保存、読み込めるまでプランは変えられません",
+                     "Saved \(shortDate(savedAt, in: zone)), you can't edit the trip until it loads")
+        }
+        return L("\(shortDate(savedAt, in: zone))に保存、電波が戻るまでプランは変えられません",
           "Saved \(shortDate(savedAt, in: zone)), you can't edit the trip until you're back online")
     }
 

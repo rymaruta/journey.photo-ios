@@ -51,6 +51,16 @@ final class TravelEstimator: ObservableObject {
         return out
     }
 
+    /// 返った見込み（先に出す手段の順・最大2つ）。日程の画面と「旅のいま」で同じ引き方にする
+    func estimates(for leg: TripTravel.Leg) -> [TripTravel.Estimate] {
+        TripTravel.shown(TripTravel.modes(for: leg, transitAvailable: Self.transitAvailable), results: results(for: leg))
+    }
+
+    /// その区間で聞く手段を全部聞き終えたか
+    func isSettled(_ leg: TripTravel.Leg) -> Bool {
+        isSettled(leg, modes: TripTravel.modes(for: leg, transitAvailable: Self.transitAvailable))
+    }
+
     /// 聞き終えたか（返らなかった手段も含めて、頼んだ手段が全部そろった）
     func isSettled(_ leg: TripTravel.Leg, modes: [TripTravel.Mode]) -> Bool {
         let got = answers[leg.key] ?? [:]

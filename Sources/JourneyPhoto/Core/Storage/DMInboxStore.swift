@@ -176,6 +176,8 @@ final class DMInboxStore: ObservableObject {
     func remove(_ conversationId: String, service: DMService) async throws {
         try await service.remove(conversationId)
         apply { $0.removing(conversationId) }
+        // 消した会話の送れなかった通は、次に同じ人と話し始めたときに出さない
+        DMOutbox.shared.removeAll(on: .dm(conversationId))
     }
 
     /// 試験・見本のため（画面を持たない試験で、控えを置いた状態から始める）
