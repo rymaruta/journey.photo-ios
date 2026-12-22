@@ -43,18 +43,14 @@ struct HighlightsRow: View {
                     circles
                 }
                 .padding(.bottom, bottomGap)
-            } else if suggestion == nil {
-                // 読み終わる前も中身を1つ置き、`.task` を必ず走らせる（StoriesRow の 1.1.5 と同じ守り・2026-10-16）
-                StoriesRow.loadingAnchor
-            }
-            if let suggestion {
-                HighlightSuggestionCard(suggestion: suggestion,
-                                        // 列が出ていれば見出しは列にある。0件のときだけ札に付ける
-                                        showsEyebrow: highlights.isEmpty,
-                                        onDone: { closeSuggestion(suggestion, made: true) },
-                                        onLater: { closeSuggestion(suggestion, made: false) })
-                    .padding(.horizontal, ProfileV2.gutter)
-                    .padding(.bottom, bottomGap)
+                // 列が出ていれば見出しは列にある
+                suggestionCard(showsEyebrow: false)
+            } else {
+                VStack(spacing: 0) {
+                    // 読み終わる前も中身を1つ置き、`.task` を必ず走らせる（StoriesRow の 1.1.5 と同じ守り・2026-10-16）
+                    StoriesRow.loadingAnchor
+                    suggestionCard(showsEyebrow: true)
+                }
             }
         }
         // 人が替わったとき・作った／直した／消したとき（`HighlightRevision`）に読み直す
@@ -62,6 +58,18 @@ struct HighlightsRow: View {
         // 閉じたあとの読み直しは `HighlightRevision`（保存・削除で上がる）に任せる（閉じたときにもう一度読まない）
         .sheet(isPresented: $showEditor) {
             HighlightEditorView(existing: nil)
+        }
+    }
+
+    /// 旅のストーリーをまとめる提案（自分のページで、見つかったときだけ・板 43h）
+    @ViewBuilder
+    private func suggestionCard(showsEyebrow: Bool) -> some View {
+        if let suggestion {
+            HighlightSuggestionCard(suggestion: suggestion, showsEyebrow: showsEyebrow,
+                                    onDone: { closeSuggestion(suggestion, made: true) },
+                                    onLater: { closeSuggestion(suggestion, made: false) })
+                .padding(.horizontal, ProfileV2.gutter)
+                .padding(.bottom, bottomGap)
         }
     }
 
