@@ -105,9 +105,12 @@ enum StoryVideoPipeline {
         try? FileManager.default.removeItem(at: clip.url)
     }
 
+    /// 一時ファイルの名前の頭（残った物は `TempFileSweep` が片づける）
+    static let temporaryPrefix = "story-video-"
+
     static func temporaryURL(ext: String) -> URL {
         FileManager.default.temporaryDirectory
-            .appendingPathComponent("story-video-\(UUID().uuidString).\(ext)")
+            .appendingPathComponent("\(temporaryPrefix)\(UUID().uuidString).\(ext)")
     }
 }
 

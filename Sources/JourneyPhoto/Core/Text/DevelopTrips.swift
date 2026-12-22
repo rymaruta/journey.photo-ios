@@ -139,6 +139,11 @@ final class DevelopProgressStore {
         if let data = try? JSONEncoder().encode(entries) { defaults.set(data, forKey: key(userId)) }
     }
 
+    /// 退会した人の控えを消す（`AccountLocalData`）
+    func removeData(for userId: String) {
+        defaults.removeObject(forKey: key(userId))
+    }
+
     /// 札を閉じる（「この旅は出さない」・投稿した）
     func close(_ tripId: String, for userId: String?, now: Date = Date()) {
         var current = progress(tripId, for: userId) ?? DevelopProgress(updatedAt: now)

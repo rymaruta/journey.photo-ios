@@ -1587,6 +1587,67 @@ for _rel, _args in _GRID_WIRING.items():
             fail(f"{_rel} が三分割の線を出す条件（StoryTextEditing.showsThirdsGrid に {'、'.join(_args)} を渡す）を呼んでいません。"
                  "消したのでなく書き方を変えただけなら、Tools/check-config.py のこの見張りも直す")
 
+# ---- 人ごとの控えは、退会で消す（2026-12-22）-------------------------------------------
+# 端末に人ごとの鍵で残す控えを足したら、`AccountLocalData.remove` で消す（審査 5.1.1(v)・退会は端末に残した本人の物も含む）。
+# 前は足した人が思い出すだけで、5種類が消えずに残っていた。
+# 見るのは「鍵を作る所」: 名前に key / prefix の付く関数・変数の中で、利用者の ID を埋めた文字列。
+# その型（`struct`・`class`・`enum`）の名前が AccountLocalData.swift に無ければ落ちる
+_ACCOUNT_KEY_EXEMPT = {
+    # 鍵の形だけを貸す部品（使う側の `UploadLocationPreference`・`StoryArchivePreference` が消す）
+    "PerUserFlag",
+    # 同じく（`PrefectureViewLog`・`RecentSpotsStore`・`SpotListSortStore` が消す）
+    "SearchPlaceMemory",
+    # UI テストの見本の通信（Debug だけ・控えではない）
+    "PreviewBackend",
+}
+_USER_IN_STRING = re.compile(r'"[^"\n]*\\\((?:userId|ownerId|owner|uid|user|viewerId|suffix)\b[^"\n]*"')
+_KEY_DECL = re.compile(r"\b(?:func|var|let)\s+\w*(?:key|prefix)\w*", re.I)
+_TOP_TYPE = re.compile(r"^(?:@\w+(?:\([^)]*\))?\s+)*(?:public |final |private |fileprivate |nonisolated |indirect )*"
+                       r"(?:class|struct|enum|actor|extension)\s+(\w+)")
+
+
+def _account_key_types(text):
+    """人ごとの鍵を作る型の名前（最初の行つき）"""
+    found, owner, depth, inside = {}, None, 0, False
+    if "efaults" not in text:   # 端末の置き場（`UserDefaults`）に触らないファイル
+        return found
+    for number, line in enumerate(text.splitlines(), 1):
+        if line.lstrip().startswith("//"):
+            continue
+        top = _TOP_TYPE.match(line)
+        if top:
+            owner = top.group(1)
+        # 宣言の行と、その波かっこの中だけを見る（読み上げの目印や通信の道は鍵ではない）
+        declares = _KEY_DECL.search(line)
+        if declares:
+            inside, depth = True, 0
+        if (inside or "forKey:" in line) and _USER_IN_STRING.search(line) and owner:
+            found.setdefault(owner, number)
+        if inside:
+            depth += line.count("{") - line.count("}")
+            inside = depth > 0
+    return found
+
+
+_sample = _account_key_types('''// UserDefaults
+struct Memo {
+    private func key(_ userId: String) -> String { "memo.\\(userId)" }
+}
+struct Row { var id: String { "row.\\(userId)" } }''')
+if list(_sample) != ["Memo"]:
+    fail(f"人ごとの控えの見張りが、自分の例を読み違えています: {_sample}")
+
+_account_local = _src("Core/Storage/AccountLocalData.swift")
+_account_seen = set()
+for _path in sorted((ROOT / "Sources/JourneyPhoto").rglob("*.swift")):
+    for _type, _line in _account_key_types(_path.read_text(encoding="utf-8")).items():
+        _account_seen.add(_type)
+        if _type not in _ACCOUNT_KEY_EXEMPT and not re.search(rf"\b{_type}\b", _account_local):
+            fail(f"{_path.relative_to(ROOT)}:{_line} の {_type} は人ごとの鍵で端末に控えを残しますが、"
+                 "AccountLocalData.swift（退会で消す一覧）にありません。消す口を足して呼んでください")
+if len(_account_seen) < 25:
+    fail(f"人ごとの控えの見張りが {len(_account_seen)} 個の型しか見つけていません（鍵の書き方が変わったら、見張りも直す）")
+
 # ---- 結果 -----------------------------------------------------------------
 if errors:
     for message in errors:

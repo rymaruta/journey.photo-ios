@@ -211,6 +211,12 @@ struct JourneyPhotoApp: App {
                 // `AppDelegate` の起動から居る1つ（`PassStore.shared`）を配る
                 .environmentObject(PassStore.shared)
                 .task { connectivity.start() }
+                // 前の起動が残した一時ファイル（動画・編集の元）を片づける。起動の山が過ぎてから、画面の処理の外で1回
+                .task {
+                    try? await Task.sleep(nanoseconds: 5_000_000_000)
+                    guard !Task.isCancelled else { return }
+                    await Task.detached(priority: .background) { _ = TempFileSweep.run() }.value
+                }
                 // 意見箱: 電波が戻ったら、圏外で残した下書きを送る（2026-11-11 札 #546）。ログインの確認中は待つ
                 .onChange(of: connectivity.isOffline) { _, offline in
                     guard !offline, !auth.isResolving, !auth.isSignedOutUncertain else { return }
