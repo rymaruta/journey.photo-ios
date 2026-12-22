@@ -234,7 +234,7 @@ struct ScreenshotPlacesView: View {
                                 action: addToTrip)
         } else {
             ScreenshotPlacesBar(title: ScreenshotPlacesText.add(count: count), isReady: count > 0,
-                                isBusy: model.isSending, failedCount: model.failedCount, action: addToWishlist,
+                                isBusy: model.isSending, failure: model.failure, action: addToWishlist,
                                 makeTrip: tripAction)
         }
     }
@@ -250,7 +250,7 @@ struct ScreenshotPlacesView: View {
         Task {
             let count = await model.addToWishlist(store: wishlist, service: environment.savedSpots)
             // 入れられなかった数は下の帯に残す（もう一度押せる所に）。全部入ったときだけ知らせる
-            if count > 0, model.failedCount == 0 { toasts.show(ScreenshotPlacesText.added(count: count)) }
+            if count > 0, model.failure == nil { toasts.show(ScreenshotPlacesText.added(count: count)) }
         }
     }
 

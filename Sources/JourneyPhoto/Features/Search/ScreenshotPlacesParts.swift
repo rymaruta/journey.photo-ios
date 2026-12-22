@@ -141,14 +141,15 @@ struct ScreenshotPlacesBar: View {
     /// 選んだ場所がある
     let isReady: Bool
     var isBusy = false
-    var failedCount = 0
+    /// 入れられなかった訳（もう一度押せるよう、ボタンの上に残す）
+    var failure: String?
     let action: () -> Void
     var makeTrip: (() -> Void)?
 
     var body: some View {
         VStack(spacing: JPSpace.xxs) {
-            if failedCount > 0 {
-                Text(ScreenshotPlacesText.failed(count: failedCount))
+            if let failure {
+                Text(failure)
                     .font(JPFont.footnote)
                     .foregroundStyle(WebTheme.danger)
                     .fixedSize(horizontal: false, vertical: true)

@@ -191,6 +191,16 @@ final class WishlistSyncTests: XCTestCase {
         XCTAssertEqual(wishlist.spotIds, ["SPOT-a", "SPOT-b", "SPOT-c"])
     }
 
+    /// 上限を超える分は送らず、残りも入れるのにあと何か所外せばよいかを返す
+    func testAddAllStopsAtTheLimit() async {
+        let wishlist = store(defaults(), user: nil)
+        for i in 1..<WishlistStore.limit { wishlist.set("SPOT-\(i)", wanted: true) }
+        let batch = await WishlistSync.addAll(["SPOT-a", "SPOT-b", "SPOT-c"], store: wishlist, service: service())
+        XCTAssertEqual(batch, WishlistSync.Batch(added: ["SPOT-a"], failed: ["SPOT-b", "SPOT-c"], removing: 2))
+        XCTAssertEqual(wishlist.spotIds.count, WishlistStore.limit)
+        XCTAssertEqual(StubProtocol.requests, [])
+    }
+
     /// もう入っている所は送らずに済んだことにする。未ログインは端末にだけ残す（今ある決まりのまま）
     func testAddAllSkipsSavedOnesAndWorksSignedOut() async {
         let signedIn = store(defaults(), user: "u1")

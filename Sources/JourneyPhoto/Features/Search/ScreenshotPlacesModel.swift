@@ -45,7 +45,7 @@ final class ScreenshotPlacesModel: ObservableObject {
     @Published private(set) var added: Set<String> = []
     @Published private(set) var isSending = false
     /// 直前に入れられなかった数
-    @Published private(set) var failedCount = 0
+    @Published private(set) var failure: String?
     private(set) var unreadableCount = 0
 
     private var source: Source?
@@ -76,7 +76,7 @@ final class ScreenshotPlacesModel: ObservableObject {
         result = ScreenshotPlaces.Result()
         selected = []
         added = []
-        failedCount = 0
+        failure = nil
         reread(environment: environment)
     }
 
@@ -205,7 +205,7 @@ final class ScreenshotPlacesModel: ObservableObject {
     /// 選ぶ・外す。`room` か所を越えては選ばない。選べたか外せたら true
     @discardableResult
     func toggle(_ item: ScreenshotPlaces.Found, room: Int) -> Bool {
-        failedCount = 0
+        failure = nil
         if selected.contains(item.id) {
             selected.remove(item.id)
             return true
@@ -220,14 +220,19 @@ final class ScreenshotPlacesModel: ObservableObject {
         guard !isSending else { return 0 }
         let sending = picked
         isSending = true
-        failedCount = 0
+        failure = nil
         defer { isSending = false }
         let batch = await WishlistSync.addAll(sending.map(\.wishKey), store: store, service: service)
         let done = Set(batch.added)
         let ids = sending.filter { done.contains($0.wishKey) }.map(\.id)
         added.formUnion(ids)
         selected.subtract(ids)
-        failedCount = batch.failed.count
+        if batch.removing > 0 {
+            // いっぱいのときは、もう一度押しても入らない。外す数を伝える（ほかの画面と同じ文）
+            failure = WishlistSync.notice(for: .full(removing: batch.removing))?.text
+        } else if !batch.failed.isEmpty {
+            failure = ScreenshotPlacesText.failed(count: batch.failed.count)
+        }
         return ids.count
     }
 }
