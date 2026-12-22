@@ -272,6 +272,21 @@ final class AgainShotTests: XCTestCase {
         XCTAssertEqual(model.items.map { $0.prepared.data }, [Data([1]), Data([2])])
     }
 
+    /// 前の写真を待つ間に書いた題は、先頭に入った前の写真（欄の持ち主）へ移る。2枚目だけに残さない
+    @MainActor
+    func testTitleWrittenWhileWaitingMovesToTheFirstPhoto() async {
+        let earlier = Locked<Data?>(nil)
+        let model = uploadModel { _ in earlier.value }
+        model.accept(capture: todayWithEarlier)
+        await waitUntil("読めなかった印") { model.unreadableAssets == ["old"] && !model.isLoadingPicked }
+        model.items[0].title = "また来た橋"
+        earlier.value = Data([1])
+        model.retryUnreadable()
+        await waitUntil("2枚並ぶ") { model.items.count == 2 && !model.isLoadingPicked }
+        XCTAssertEqual(model.items[0].prepared.data, Data([1]))
+        XCTAssertEqual(model.items[0].title, "また来た橋")
+    }
+
     /// 1枚だけの投稿（今までの「投稿」）は、前の写真を読みにいかない
     @MainActor
     func testSingleCaptureReadsNothingElse() async {
