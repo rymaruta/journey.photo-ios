@@ -135,7 +135,7 @@ enum WishlistSync {
             return ("\(head)（\(message)）", .failure)
         case .full:
             return (L("行きたい場所は\(WishlistStore.limit)か所までです。どこかを外すと入れられます",
-                      "You can save up to \(WishlistStore.limit) places. Remove one to add another."), .failure)
+                      "You can save up to \(Plural.count(WishlistStore.limit, "place")). Remove one to add another."), .failure)
         case .removedOnThisDevice:
             // 知らせは2行まで（`ToastOverlay`）。注意の印で出す（✓ だと「残るかも」と食い違う）
             // サーバーに在った鍵なら、次の同期でこの端末にも戻る（言い切らない）
