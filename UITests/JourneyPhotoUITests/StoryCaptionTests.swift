@@ -78,16 +78,14 @@ final class StoryCaptionTests: JPUITestCase {
         shoot(app, "文字2（写真を押して打つ画面）")
 
         // (3) 書いて「完了」→ 文字が残り、もう一度写真を押しても打つ画面は開かない
-        let field = app.descendants(matching: .any).matching(NSPredicate(format: "hasKeyboardFocus == true")).firstMatch
-        guard field.waitForExistence(timeout: 8) else {
-            shoot(app, "文字（欄にピントが来ない）")
-            XCTFail("打つ画面の欄にピントが来ない")
-            return
-        }
-        app.typeText("Morning")
+        var typing: [String] = []
+        let typed = typeIntoFocusedField(app, "Morning", log: { typing.append($0) })
+        XCTAssertTrue(typed, "打った字が欄に入らない: \(typing)")
         done.tap()
         XCTAssertTrue(pollUntil(timeout: 6, what: "打つ画面が閉じる") { !app.keyboards.firstMatch.exists && !done.exists }, "「完了」で閉じない")
         shoot(app, "文字3（置いた）")
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Morning"))
+            .firstMatch.waitForExistence(timeout: 5), "「完了」を押したら、書いた文字が消えた")
         let rail = app.buttons["story.rail.text"].firstMatch
         XCTAssertTrue(rail.waitForExistence(timeout: 5))
         waitUntilStill(rail, hittable: true)

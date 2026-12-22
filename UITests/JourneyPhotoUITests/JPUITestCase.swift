@@ -140,6 +140,25 @@ extension JPUITestCase {
         }
     }
 
+    /// キーボードのピントを持つ欄に打ち、**打った字が欄に入ったこと**まで確かめる。入れば true。
+    /// 遅い Mac では、欄にピントが来ていても打った字が落ちることがある（run 42886441355・札 #522）。
+    /// 入っていなければピントを取り直して1回だけ打ち直し、何が起きたかを `log` に渡す
+    func typeIntoFocusedField(_ app: XCUIApplication, _ text: String, log: (String) -> Void) -> Bool {
+        let field = app.descendants(matching: .any).matching(NSPredicate(format: "hasKeyboardFocus == true")).firstMatch
+        guard field.waitForExistence(timeout: 8) else {
+            log("欄にピントが来ない(\(text)) kb=\(app.keyboards.count)")
+            return false
+        }
+        func typedIn() -> Bool { field.exists && (field.value as? String)?.contains(text) == true }
+        for attempt in 1...2 {
+            app.typeText(text)
+            if pollUntil(timeout: 3, interval: 0.2, what: "打った字が欄に入る", typedIn) { return true }
+            log("打った字が欄に入らない(\(text)) \(attempt) 回目 value=\(field.exists ? (field.value as? String) ?? "" : "欄なし")")
+            if field.exists, field.isHittable { field.tap() }
+        }
+        return false
+    }
+
     /// 「`seconds` 秒の間、`condition` が成り立ち続ける」ことを確かめる（「押したあとで印が戻らない」「札がすぐ閉じない」など、
     /// 何も起きないことの確かめ）。途中で崩れたらその場で false を返す（眠って待たない）。最後まで保てば true
     func holdsFor(seconds: TimeInterval, interval: TimeInterval = 0.1, _ condition: () -> Bool) -> Bool {
