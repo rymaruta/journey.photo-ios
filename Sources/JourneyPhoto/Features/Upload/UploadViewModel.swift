@@ -874,6 +874,8 @@ final class UploadViewModel: ObservableObject {
     private var stagedEdits: [UUID: (recipe: PhotoRecipe, dominantColor: String?)] = [:]
     /// 帯のサムネの編集後を描いている仕事（写真ごと。編集し直したら前のを捨てる）
     private var stripRenders: [UUID: Task<Void, Never>] = [:]
+    /// 「ほかの写真も同じ色に」の元（`UploadViewModel+LookSpread`）
+    @Published var lookOffer: LookOffer?
     /// ライブラリの写真を読む口。**試験でだけ差し替える**——シミュレータでは
     /// 本物の写真ライブラリに問い合わせるので、「読めなかった」回を決まった形で作れない
     var loadPickedData: (PhotosPickerItem) async throws -> Data? = { item in
@@ -1808,8 +1810,10 @@ final class UploadViewModel: ObservableObject {
     /// 編集画面の「完了」。**その写真だけ**にレシピを入れ、帯のサムネの編集後を描き直す。
     /// 開けない写真（`editLockReason`）・もう並びに居ない写真には何もしない（false）。
     /// 画面の `.disabled` は次の描画まで効かないので、ここでも確かめる
+    ///
+    /// - Parameter earlier: 先に描く仕事（何枚も続けて直すとき、1枚ずつ順に描く）
     @discardableResult
-    func applyEdit(_ photoId: UUID, recipe: PhotoRecipe) -> Bool {
+    func applyEdit(_ photoId: UUID, recipe: PhotoRecipe, after earlier: Task<Void, Never>? = nil) -> Bool {
         guard editLockReason(for: photoId) == nil,
               let index = items.firstIndex(where: { $0.id == photoId }) else { return false }
         let next = recipe.sanitized
@@ -1823,6 +1827,8 @@ final class UploadViewModel: ObservableObject {
         let read = items[index].editSourceReader
         let render = renderStripPreview
         stripRenders[photoId] = Task { [weak self] in
+            await earlier?.value
+            guard !Task.isCancelled else { return }
             let image = await Task.detached(priority: .userInitiated) {
                 render(read(), next)
             }.value
@@ -1835,6 +1841,9 @@ final class UploadViewModel: ObservableObject {
         }
         return true
     }
+
+    /// 帯のサムネを描いている仕事（続けて描く順番のため）
+    func stripRender(_ photoId: UUID) -> Task<Void, Never>? { stripRenders[photoId] }
 
     /// 送る1枚。**編集してあれば元から書き出したもの**（`UploadEditRules.needsExport`）、
     /// 無編集なら整えた `prepared` のまま。書き出しは画面の処理の外で
@@ -3033,6 +3042,7 @@ final class UploadViewModel: ObservableObject {
         placeTasks = [:]
         stripRenders.values.forEach { $0.cancel() }
         stripRenders = [:]
+        lookOffer = nil
         items = []
         groupId = nil
         song = nil
