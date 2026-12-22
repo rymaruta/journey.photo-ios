@@ -28,7 +28,9 @@ iPhone では版の文・ビルド・審査の情報を入れにくいので、C
      抜け・二重・字数の超え・説明に利用規約とプライバシーポリシーのリンクが無い、のどれかなら何も読まずに止める
   3. ビルド: その版の、処理済み（VALID）で期限の切れていない最新のビルドを選ぶ（PATCH …/relationships/build）
   4. 審査の情報の Notes（`docs/APP_REVIEW.md` の「英語（貼る）」）を入れる（PATCH /v1/appStoreReviewDetails/{id}・notes だけ）
-  5. 段階的リリース（7日）を付ける（無ければ POST /v1/appStoreVersionPhasedReleases・`docs/APP_REVIEW.md` の推奨）
+  5. 配り方（`--rollout`）。既定の phased は段階的リリース（7日）を付ける（無ければ POST /v1/appStoreVersionPhasedReleases・
+     `docs/APP_REVIEW.md` の推奨）。all は一度に全員へ配る: 付けず、付いていれば外す
+     （DELETE /v1/appStoreVersionPhasedReleases/{id}）。外れていると読み直して確かめるまで審査に出さない（2026-12-22）
      `--release after_approval|manual` を渡したときだけ、承認のあとの公開の仕方（releaseType）も合わせる
      （PATCH /v1/appStoreVersions/{id}・2026-12-14）。渡さなければ今の値のまま
   6. 定期購入が「提出の準備ができた」なら、版と一緒に審査に出す（POST /v1/subscriptionSubmissions）。
@@ -87,6 +89,8 @@ PRIVACY_URL = "journey-photo.com/privacy"
 MAX_TEXT = 4000
 # 承認のあとの公開の仕方（`--release` の値 → App Store Connect の releaseType）。2026-12-14
 RELEASE_TYPES = {"after_approval": "AFTER_APPROVAL", "manual": "MANUAL"}
+# 配り方（`--rollout`）。2026-12-22
+ROLLOUTS = ("phased", "all")
 RELEASE_LABELS = {"AFTER_APPROVAL": "承認されたら自動で公開", "MANUAL": "承認のあと手で公開",
                   "SCHEDULED": "日時を決めて公開"}
 
@@ -523,7 +527,8 @@ def review_problems(review: dict | None) -> list[str]:
 # ---- 計画と実行 -----------------------------------------------------------------------------
 
 def plan_version(c, vid: str, aid: str, version: str, notes: str,
-                 texts: dict[str, dict[str, str]], release: str | None = None) -> tuple[list[dict], dict]:
+                 texts: dict[str, dict[str, str]], release: str | None = None,
+                 rollout: str = "phased") -> tuple[list[dict], dict]:
     """版の中身について「今 → 入れる」の一覧。各項目: {"label", "now", "new", "method", "path", "body"}
     `texts` は `listing_texts()`（掲載の文）。1つの PATCH に1つの欄だけ入れる（ほかの欄はそのまま残る）"""
     cur = read_version(c, vid)
@@ -565,7 +570,14 @@ def plan_version(c, vid: str, aid: str, version: str, notes: str,
         print(f"   審査用のアカウント: サインインが必要 {'はい' if review['required'] else 'いいえ'}、"
               f"ユーザー名 {'あり' if review['has_name'] else 'なし'}、パスワード {'あり' if review['has_password'] else 'なし'}"
               f"（中身は出さない・上書きしない）、連絡先 {'あり' if review['has_contact'] else 'なし'}")
-    if not cur["phased"]:
+    if rollout == "all":
+        if cur["phased"]:
+            steps.append({"label": "段階的リリース", "now": "7日で段階的に配る", "new": "外す（一度に全員へ配る）",
+                          "method": "DELETE", "path": f"/v1/appStoreVersionPhasedReleases/{cur['phased']['id']}",
+                          "body": None})
+        else:
+            print("   段階的リリース: なし（一度に全員へ配る）")
+    elif not cur["phased"]:
         steps.append({"label": "段階的リリース", "now": "なし", "new": "7日で段階的に配る（承認のあとで始まる）",
                       "method": "POST", "path": "/v1/appStoreVersionPhasedReleases",
                       "body": {"data": {"type": "appStoreVersionPhasedReleases",
@@ -856,13 +868,14 @@ def run(c, a) -> int:
             build = latest_build(c, aid, a.version)
             print(f"-- ビルド\n   今: （版が無い）\n   入れる: {build_label(build)}")
             print(f"-- 審査の Notes\n   入れる: {short(notes, 60)}")
+            print(f"-- 配り方\n   入れる: {'一度に全員へ配る' if a.rollout == 'all' else '7日で段階的に配る'}")
             if a.release:
                 print(f"-- 承認のあとの公開\n   入れる: {RELEASE_LABELS[RELEASE_TYPES[a.release]]}")
             print_steps(sub_steps)
             problems = (sub_problems + ["画面写真: 版がまだ無い（作ってから storeShots の回で入れる）"]
                         + listing_problems(c, aid, None))
         else:
-            steps, cur = plan_version(c, target["id"], aid, a.version, notes, texts, a.release)
+            steps, cur = plan_version(c, target["id"], aid, a.version, notes, texts, a.release, a.rollout)
             print_steps(steps + sub_steps)
             problems = (sub_problems + review_problems(cur["review"]) + screenshot_problems(c, target["id"])
                         + listing_problems(c, aid, cur["locales"], texts["description"]))
@@ -874,7 +887,7 @@ def run(c, a) -> int:
             print("== 下見だけで終わりました。審査に出すときは apply=true で流し直す")
         return 0
     vid = ensure_version(w, c, aid, target, how, a.version)
-    steps, _ = plan_version(c, vid, aid, a.version, notes, texts, a.release)
+    steps, _ = plan_version(c, vid, aid, a.version, notes, texts, a.release, a.rollout)
     print_steps(steps)
     run_steps(w, c, vid, steps)
     # 書いたあとに読み直して、審査に出せるかを確かめる
@@ -882,6 +895,8 @@ def run(c, a) -> int:
     problems = sub_problems + review_problems(cur["review"]) + screenshot_problems(c, vid)
     if not cur["build"]:
         problems.append("ビルドが選ばれていません")
+    if a.rollout == "all" and cur["phased"]:
+        problems.append("段階的リリースが外れていません（一度に全員へ配る指定）")
     if problems:
         for p in problems:
             print(f"::error::{p}")
@@ -910,6 +925,8 @@ def main(argv=None) -> int:
     ap.add_argument("--bundle-id", default="com.journeyphoto.JourneyPhoto")
     ap.add_argument("--release", choices=sorted(RELEASE_TYPES), default=None,
                     help="承認のあとの公開の仕方（渡さなければ今のまま）")
+    ap.add_argument("--rollout", choices=ROLLOUTS, default="phased",
+                    help="承認のあとの配り方（phased は7日で段階的に、all は一度に全員へ）")
     a = ap.parse_args(argv)
     try:
         env = {k: os.environ.get(k, "") for k in
