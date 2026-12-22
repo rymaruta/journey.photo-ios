@@ -2,6 +2,28 @@
   "_comment": "「新しくなったこと」の中身（WhatsNew.swift）。版ごとに1つ足す。version はその項目が初めて入る版（MARKETING_VERSION）。新しい版を上に。destination は home / search / map / mypage（下の札）か passBook / visitedMap / tripPlans（ホームに積む画面）のどれか（無ければ説明だけ）。symbol は SF Symbols の名前。announce: true を付けた版だけ起動でシートを出す（無ければホームの印だけ・札 #628。大きく変わる版にだけ付ける、決めるのは owner）",
   "releases": [
     {
+      "version": "1.5.34",
+      "date": "2026-12-22",
+      "items": [
+        {
+          "symbol": "square.and.arrow.down.on.square",
+          "title": { "ja": "ストーリーを投稿として残す", "en": "Keep a story as a post" },
+          "detail": { "ja": "自分の写真のストーリーの下に「投稿として残す」が出ます。押すと撮影地とひとことが入った投稿の画面が開き、そのまま公開できます。消える3時間前にも一度お知らせします。", "en": "Tap Keep as post under your photo story. The post screen opens with the place and caption filled in, ready to share. We also remind you once, three hours before it disappears." },
+          "destination": "home"
+        },
+        {
+          "symbol": "squareshape.split.3x3",
+          "title": { "ja": "文字を動かすと目安の線", "en": "Guides while you move text" },
+          "detail": { "ja": "ストーリーで文字やスタンプを指で動かしている間、写真を3つに分ける線が出ます。指を離すと消えます。", "en": "While you move text or stickers on a story, lines split the photo into thirds. They disappear when you let go." }
+        },
+        {
+          "symbol": "text.bubble",
+          "title": { "ja": "分かりやすい言葉に", "en": "Clearer words" },
+          "detail": { "ja": "観光スポットの「光の時刻」は「おすすめの時間」に、予報は「朝焼けと夕焼けの予報」になりました。ほかの画面の言葉も、普段使う言い方にそろえました。", "en": "Words across the app are simpler, including on photo spot pages and in the sunrise and sunset forecast." }
+        }
+      ]
+    },
+    {
       "version": "1.5.32",
       "date": "2026-12-21",
       "items": [
